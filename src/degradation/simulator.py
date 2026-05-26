@@ -99,9 +99,9 @@ class DegradationModelConfig:
 
 @dataclass
 class ProtocolConfig:
-    period: str = "1 minute"
-    cycles_per_checkpoint: int = 5
-    n_checkpoints: int = 4
+    period: str = "30 seconds"
+    cycles_per_checkpoint: int = 10
+    n_checkpoints: int = 5
     ageing_cycle_steps: List[str] | Dict[str, Any] = field(default_factory=_default_ageing_steps)
     rpt_steps: List[str] = field(default_factory=_default_rpt_steps)
     rpt_extractors: Dict[str, Any] = field(default_factory=_default_extractors)

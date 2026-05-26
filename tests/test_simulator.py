@@ -111,3 +111,10 @@ def test_dqdv_smoothing():
     assert len(features_smooth.dq_dv) == len(features_raw.dq_dv)
     assert np.var(np.diff(features_smooth.dq_dv)) < np.var(np.diff(features_raw.dq_dv))
 
+def test_protocol_config_50_cycles():
+    protocol = ProtocolConfig()
+    assert protocol.period == "30 seconds"
+    assert protocol.cycles_per_checkpoint == 10
+    assert protocol.n_checkpoints == 5
+
+
