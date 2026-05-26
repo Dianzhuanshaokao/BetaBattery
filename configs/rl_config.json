@@ -1,0 +1,14 @@
+{
+  "soc_boundaries": [0.4, 0.7],
+  "min_c_rates": [0.1, 0.1, 0.1],
+  "max_c_rates": [3.0, 2.0, 1.0],
+  "weights": {
+    "time_weight": 0.05,
+    "degradation_weight": 10000.0
+  },
+  "training": {
+    "total_timesteps": 50000,
+    "learning_rate": 0.0003,
+    "batch_size": 256
+  }
+}

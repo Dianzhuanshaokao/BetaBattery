@@ -1,0 +1,14 @@
+[
+  {
+    "name": "sei_solvent_diffusivity",
+    "targets": ["Outer SEI solvent diffusivity [m2.s-1]"],
+    "transform": "log10",
+    "bounds": [-24.0, -18.0]
+  },
+  {
+    "name": "sei_reaction_rate",
+    "targets": ["SEI reaction exchange current density [A.m-2]"],
+    "transform": "log10",
+    "bounds": [-8.0, -5.0]
+  }
+]

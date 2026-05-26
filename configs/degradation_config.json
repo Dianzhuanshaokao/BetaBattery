@@ -1,0 +1,21 @@
+{
+  "model_type": "DFN",
+  "parameter_set": "OKane2023",
+  "options": {
+    "SEI": "interstitial-diffusion limited",
+    "SEI on cracks": "true",
+    "lithium plating": "partially reversible",
+    "lithium plating porosity change": "true",
+    "particle mechanics": "swelling and cracking",
+    "loss of active material": "stress-driven",
+    "contact resistance": "true",
+    "SEI film resistance": "distributed",
+    "SEI porosity change": "true",
+    "thermal": "isothermal"
+  },
+  "parameter_updates": {
+    "Ambient temperature [K]": 298.15,
+    "Initial temperature [K]": 298.15,
+    "Nominal cell capacity [A.h]": 5.0
+  }
+}
