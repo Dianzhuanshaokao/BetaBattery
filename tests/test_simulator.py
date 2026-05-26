@@ -47,3 +47,45 @@ def test_simulator_run():
     assert "soh_pct" in summary.columns
     assert "dcir_ohm" in summary.columns
     assert "capacity_01c_ah" in summary.columns
+
+def test_parse_protocol_mscc():
+    cfg = {
+        "type": "MSCC",
+        "c_rates": [1.5, 1.0, 0.5],
+        "soc_boundaries": [0.4, 0.7],
+        "target_soc": 0.8,
+        "max_voltage_v": 4.2,
+        "cutoff_current": 0.05,
+        "discharge_c_rate": 1.0,
+        "min_voltage_v": 2.5
+    }
+    steps = parse_protocol(cfg)
+    assert len(steps) == 5
+    assert "Discharge at 1.0C until 2.5V" in steps[0]
+    assert "Charge at 1.5C for 0.266667 hours or until 4.2V" in steps[1]
+    assert "Charge at 1.0C for 0.300000 hours or until 4.2V" in steps[2]
+    assert "Charge at 0.5C for 0.200000 hours or until 4.2V" in steps[3]
+    assert "Hold at 4.2V until 0.05A" in steps[4]
+
+def test_protocol_config_post_init_mscc():
+    cfg = {
+        "type": "MSCC",
+        "c_rates": [1.5, 1.0, 0.5],
+        "soc_boundaries": [0.4, 0.7],
+        "target_soc": 0.8,
+        "max_voltage_v": 4.2,
+        "cutoff_current": 0.05,
+        "discharge_c_rate": 1.0,
+        "min_voltage_v": 2.5
+    }
+    protocol_cfg = ProtocolConfig(ageing_cycle_steps=cfg)
+    assert len(protocol_cfg.ageing_cycle_steps) == 5
+    assert "Discharge at 1.0C until 2.5V" in protocol_cfg.ageing_cycle_steps[0]
+
+def test_default_ageing_steps_are_mscc():
+    protocol = ProtocolConfig()
+    steps = protocol.ageing_cycle_steps
+    assert len(steps) == 5
+    assert "Discharge at 1C" in steps[0]
+    assert "Charge at 1.5C" in steps[1]
+    assert "Hold at 4.2V" in steps[4]

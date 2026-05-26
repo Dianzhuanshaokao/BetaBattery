@@ -50,9 +50,11 @@ def _default_var_pts() -> Dict[str, int]:
 
 def _default_ageing_steps() -> List[str]:
     return [
-        "Discharge at 1C until 2.5 V",
-        "Charge at 0.3C until 4.2 V",
-        "Hold at 4.2 V until C/100",
+        "Discharge at 1C until 2.5V",
+        "Charge at 1.5C for 0.266667 hours or until 4.2V",
+        "Charge at 1.0C for 0.300000 hours or until 4.2V",
+        "Charge at 0.5C for 0.200000 hours or until 4.2V",
+        "Hold at 4.2V until C/100",
     ]
 
 
@@ -100,9 +102,14 @@ class ProtocolConfig:
     period: str = "1 minute"
     cycles_per_checkpoint: int = 5
     n_checkpoints: int = 4
-    ageing_cycle_steps: List[str] = field(default_factory=_default_ageing_steps)
+    ageing_cycle_steps: List[str] | Dict[str, Any] = field(default_factory=_default_ageing_steps)
     rpt_steps: List[str] = field(default_factory=_default_rpt_steps)
     rpt_extractors: Dict[str, Any] = field(default_factory=_default_extractors)
+
+    def __post_init__(self):
+        if isinstance(self.ageing_cycle_steps, dict):
+            from degradation.protocol import parse_protocol
+            self.ageing_cycle_steps = parse_protocol(self.ageing_cycle_steps)
 
 
 def select_solver(model_config: DegradationModelConfig) -> pybamm.BaseSolver:
