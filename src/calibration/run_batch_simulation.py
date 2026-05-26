@@ -28,9 +28,8 @@ def run_single_config(config_id, theta_raw, spec):
             
     # 2. Run simulator
     try:
-        # We use default configurations with O'Kane parameter set
         model_config = DegradationModelConfig(parameter_set="OKane2023")
-        protocol = ProtocolConfig()
+        protocol = ProtocolConfig(cycles_per_checkpoint=10, n_checkpoints=5)
         
         simulator = CoupledDegradationSimulator(model_config, protocol)
         df_summary, df_traces, df_features = simulator.run(parameter_overrides=parameter_overrides)
