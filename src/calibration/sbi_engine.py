@@ -140,3 +140,57 @@ class SBICalibrator:
             calibrated[s["name"]] = val
             
         return calibrated
+
+
+def extract_features_from_experimental_data(
+    summary_csv_path: str,
+    traces_csv_path: str,
+    checkpoints: list[int],
+    window_size: int = 5
+) -> np.ndarray:
+    """
+    Extracts the feature vector from experimental summary and trace files.
+    
+    summary_csv_path: Path to CSV containing:
+        - checkpoint: int (1, 2, 3...)
+        - cycle: int (10, 20, 30...)
+        - soh_pct: float (SOH %)
+        - dcir_ohm: float (DCIR in Ohm)
+        
+    traces_csv_path: Path to CSV containing:
+        - checkpoint: int (1, 2, 3...)
+        - voltage_v: float
+        - capacity_ah: float
+    """
+    summary_df = pd.read_csv(summary_csv_path)
+    traces_df = pd.read_csv(traces_csv_path)
+    from degradation.rpt_features import compute_dqdv_curve
+    
+    features = []
+    for cp in checkpoints:
+        # 1. Summary features
+        cp_summary = summary_df[summary_df["checkpoint"] == cp]
+        if not cp_summary.empty:
+            soh = float(cp_summary.iloc[0]["soh_pct"])
+            dcir = float(cp_summary.iloc[0]["dcir_ohm"])
+        else:
+            soh = 0.0
+            dcir = 1.0 # default high resistance
+            
+        features.extend([soh, dcir])
+        
+        # 2. Trace features
+        cp_trace = traces_df[traces_df["checkpoint"] == cp]
+        if not cp_trace.empty:
+            try:
+                # compute_dqdv_curve expects a DataFrame with columns "voltage_v" and "capacity_ah"
+                curve = compute_dqdv_curve(cp_trace, window_size=window_size)
+                features.extend([curve.peak_voltage_v, curve.peak_height, curve.area_abs])
+            except Exception as e:
+                print(f"[Warning] Failed to compute dQ/dV for checkpoint {cp}: {e}")
+                features.extend([2.5, 0.0, 0.0])
+        else:
+            features.extend([2.5, 0.0, 0.0])
+            
+    return np.array(features, dtype=float)
+
