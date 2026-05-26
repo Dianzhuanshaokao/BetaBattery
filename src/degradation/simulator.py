@@ -76,14 +76,7 @@ def _default_extractors() -> Dict[str, Any]:
         "hppc_pulse_step_index": 6,
         "low_rate_discharge_step_index": 1,
         "low_rate_charge_step_index": 3,
-        "pulse_pairs": [
-            {
-                "label": "100_soc",
-                "rest_step_index": 5,
-                "discharge_pulse_step_index": 6,
-                "charge_pulse_step_index": 8,
-            }
-        ],
+        "pulse_pairs": [],
     }
 
 
@@ -178,6 +171,19 @@ def solution_trace_frame(step_solution: pybamm.Solution, checkpoint: int, trace_
     )
 
 
+def diagnose_solver_failure(error: Exception) -> str:
+    msg = str(error).lower()
+    if "inconsistent initial conditions" in msg:
+        return "Inconsistent initial conditions (typically caused by invalid parameter combination for electrode stoichiometry or state of charge)"
+    if "ida_conv_fail" in msg or "ida solver" in msg:
+        return "Sundials IDA solver convergence failure (stiff equations, too large solver step size or parameter values out of physical bounds)"
+    if "step size" in msg or "too small" in msg:
+        return "Step size became too small (solver stiffness, often alleviated by increasing spatial grid resolution var_pts)"
+    if "singularity" in msg or "singular" in msg:
+        return "Model singularity (divide-by-zero or undefined gradients in physical options/parameters)"
+    return f"General Casadi/PyBaMM Solver Error: {type(error).__name__} ({str(error)})"
+
+
 class CoupledDegradationSimulator:
     def __init__(self, model_config: DegradationModelConfig | None = None, protocol: ProtocolConfig | None = None):
         self.model_config = model_config or DegradationModelConfig()
@@ -242,31 +248,15 @@ class CoupledDegradationSimulator:
                 feature_frames.append(feature_df)
                 starting_solution = solution
             except Exception as e:
-                print(f"[Simulator Warning] Simulation stopped early at checkpoint {checkpoint} due to error: {e}", flush=True)
-                # Pad remaining checkpoints with fallback values
-                for cp in range(checkpoint, self.protocol.n_checkpoints + 1):
-                    fallback_row = {
-                        "checkpoint": cp,
-                        "cycle": cp * self.protocol.cycles_per_checkpoint,
-                        "capacity_01c_ah": 0.0,
-                        "dcir_ohm": 1.0,
-                        "hppc_power_w": 0.0,
-                        "throughput_ah": float(cp * self.protocol.cycles_per_checkpoint * 4.0),
-                        "lli_pct": 100.0,
-                        "lam_ne_pct": 100.0,
-                        "lam_pe_pct": 100.0,
-                        "neg_porosity": 0.0,
-                        "voltage_v": 2.5,
-                        "loss_of_capacity_to_negative_sei_ah": 5.0,
-                        "dqdv_peak_v_discharge": 2.5,
-                        "dqdv_peak_h_discharge": 0.0,
-                        "ica_area_discharge": 0.0,
-                        "dqdv_peak_v_charge": 2.5,
-                        "dqdv_peak_h_charge": 0.0,
-                        "ica_area_charge": 0.0,
-                    }
-                    rows.append(fallback_row)
-                break
+                diagnosis = diagnose_solver_failure(e)
+                print(
+                    f"[Simulator Failure] Solver non-convergence at checkpoint {checkpoint}!\n"
+                    f"Parameters Overrides: {parameter_overrides}\n"
+                    f"Diagnosis: {diagnosis}\n"
+                    f"Original Error: {e}",
+                    flush=True
+                )
+                raise e
 
         summary = compute_soh_pct(pd.DataFrame(rows))
         traces = pd.concat(trace_frames, ignore_index=True) if trace_frames else pd.DataFrame()
