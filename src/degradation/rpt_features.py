@@ -62,7 +62,7 @@ def compute_soh_pct(summary_df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
-def compute_dqdv_curve(trace_df: pd.DataFrame, voltage_points: int = 256) -> CurveFeatures:
+def compute_dqdv_curve(trace_df: pd.DataFrame, voltage_points: int = 256, window_size: int = 5) -> CurveFeatures:
     validate_trace_columns(trace_df)
     trace = normalize_trace(trace_df)
     # Capacity must be monotonic for incremental capacity analysis.
@@ -83,6 +83,10 @@ def compute_dqdv_curve(trace_df: pd.DataFrame, voltage_points: int = 256) -> Cur
     voltage_grid = np.linspace(float(v_unique.min()), float(v_unique.max()), effective_points)
     q_interp = np.interp(voltage_grid, v_unique, q_unique)
     dq_dv = np.gradient(q_interp, voltage_grid)
+    
+    if window_size > 1:
+        dq_dv = pd.Series(dq_dv).rolling(window=window_size, center=True, min_periods=1).mean().to_numpy()
+        
     ica = dq_dv.copy()
 
     peak_idx = int(np.nanargmax(np.abs(ica)))

@@ -89,3 +89,25 @@ def test_default_ageing_steps_are_mscc():
     assert "Discharge at 1C" in steps[0]
     assert "Charge at 1.5C" in steps[1]
     assert "Hold at 4.2V" in steps[4]
+
+def test_dqdv_smoothing():
+    import pandas as pd
+    from degradation.rpt_features import compute_dqdv_curve
+    # Create mock trace data with added noise
+    np.random.seed(42)
+    volts = np.linspace(2.5, 4.2, 256)
+    caps = np.linspace(0.0, 5.0, 256) + np.random.normal(0, 0.05, 256)
+    trace_df = pd.DataFrame({
+        "checkpoint": 1,
+        "trace_role": "low_rate_discharge",
+        "time_s": np.arange(256) * 30.0,
+        "current_a": -0.5 * np.ones(256),
+        "voltage_v": volts,
+        "capacity_ah": caps,
+    })
+    features_raw = compute_dqdv_curve(trace_df, voltage_points=256, window_size=1)
+    features_smooth = compute_dqdv_curve(trace_df, voltage_points=256, window_size=5)
+    # Check that smoothing preserves shape but reduces the point-to-point variance (roughness)
+    assert len(features_smooth.dq_dv) == len(features_raw.dq_dv)
+    assert np.var(np.diff(features_smooth.dq_dv)) < np.var(np.diff(features_raw.dq_dv))
+
