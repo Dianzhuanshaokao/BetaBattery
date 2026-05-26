@@ -6,7 +6,7 @@
     "SEI on cracks": "true",
     "lithium plating": "partially reversible",
     "lithium plating porosity change": "true",
-    "particle mechanics": "swelling and cracking",
+    "particle mechanics": ["swelling and cracking", "swelling only"],
     "loss of active material": "stress-driven",
     "contact resistance": "true",
     "SEI film resistance": "distributed",

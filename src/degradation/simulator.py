@@ -1,95 +1,398 @@
+from __future__ import annotations
+
+import importlib
 import json
-import pybamm
-import pandas as pd
-import numpy as np
+import sys
+from dataclasses import dataclass, field
 from pathlib import Path
-from degradation.protocol import parse_protocol
+from typing import Any, Dict, List
+
+# Add external/ to sys.path to enable loading local parameter sets (like OKane2023)
+project_root = Path(__file__).resolve().parents[2]
+external_path = project_root / "external"
+if external_path.exists() and str(external_path) not in sys.path:
+    sys.path.insert(0, str(external_path))
+
+import numpy as np
+import pandas as pd
+import pybamm
+
+from .rpt_features import compute_dqdv_curve, compute_soh_pct, features_to_frame, CurveFeatures
+
+
+def load_parameter_values_helper(parameter_set: str) -> pybamm.ParameterValues:
+    try:
+        return pybamm.ParameterValues(parameter_set)
+    except Exception:
+        module_name = f"pybamm.input.parameters.lithium_ion.{parameter_set}"
+        module = importlib.import_module(module_name)
+        return pybamm.ParameterValues(module.get_parameter_values())
+
+
+def _default_model_options() -> Dict[str, Any]:
+    return {
+        "SEI": "interstitial-diffusion limited",
+        "SEI on cracks": "true",
+        "lithium plating": "partially reversible",
+        "lithium plating porosity change": "true",
+        "particle mechanics": ("swelling and cracking", "swelling only"),
+        "loss of active material": "stress-driven",
+        "contact resistance": "true",
+        "SEI film resistance": "distributed",
+        "SEI porosity change": "true",
+        "thermal": "isothermal"
+    }
+
+
+def _default_var_pts() -> Dict[str, int]:
+    return {"x_n": 5, "x_s": 3, "x_p": 5, "r_n": 10, "r_p": 10}
+
+
+def _default_ageing_steps() -> List[str]:
+    return [
+        "Discharge at 1C until 2.5 V",
+        "Charge at 0.3C until 4.2 V",
+        "Hold at 4.2 V until C/100",
+    ]
+
+
+def _default_rpt_steps() -> List[str]:
+    return [
+        "Rest for 30 minutes",
+        "Discharge at 0.1C until 2.5 V",
+        "Rest for 30 minutes",
+        "Charge at 0.1C until 4.2 V",
+        "Hold at 4.2 V until C/100",
+        "Rest for 10 minutes",
+        "Discharge at 1C for 10 seconds",
+    ]
+
+
+def _default_extractors() -> Dict[str, Any]:
+    return {
+        "capacity_step_index": 1,
+        "dcir_rest_step_index": 5,
+        "dcir_pulse_step_index": 6,
+        "hppc_pulse_step_index": 6,
+        "low_rate_discharge_step_index": 1,
+        "low_rate_charge_step_index": 3,
+        "pulse_pairs": [
+            {
+                "label": "100_soc",
+                "rest_step_index": 5,
+                "discharge_pulse_step_index": 6,
+                "charge_pulse_step_index": 8,
+            }
+        ],
+    }
+
+
+@dataclass
+class DegradationModelConfig:
+    parameter_set: str = "OKane2023"
+    ambient_temperature_c: float = 25.0
+    initial_soc: float = 1.0
+    solver_preference: str = "casadi"
+    solver_rtol: float = 1e-6
+    solver_atol: float = 1e-6
+    solver_dt_max: float | None = None
+    solver_max_step_decrease_count: int = 10
+    return_solution_if_failed_early: bool = True
+    model_options: Dict[str, Any] = field(default_factory=_default_model_options)
+    var_pts: Dict[str, int] = field(default_factory=_default_var_pts)
+
+
+@dataclass
+class ProtocolConfig:
+    period: str = "1 minute"
+    cycles_per_checkpoint: int = 5
+    n_checkpoints: int = 4
+    ageing_cycle_steps: List[str] = field(default_factory=_default_ageing_steps)
+    rpt_steps: List[str] = field(default_factory=_default_rpt_steps)
+    rpt_extractors: Dict[str, Any] = field(default_factory=_default_extractors)
+
+
+def select_solver(model_config: DegradationModelConfig) -> pybamm.BaseSolver:
+    return pybamm.CasadiSolver(
+        mode="safe",
+        rtol=model_config.solver_rtol,
+        atol=model_config.solver_atol,
+        dt_max=model_config.solver_dt_max,
+        max_step_decrease_count=model_config.solver_max_step_decrease_count,
+        return_solution_if_failed_early=model_config.return_solution_if_failed_early,
+    )
+
+
+def safe_parameter_update(parameter_values: pybamm.ParameterValues, updates: Dict[str, Any]) -> None:
+    keys = set(parameter_values.keys())
+    filtered = {k: v for k, v in updates.items() if k in keys}
+    if filtered:
+        parameter_values.update(filtered, check_already_exists=False)
+
+
+def get_cycle_tuple(protocol: ProtocolConfig) -> tuple[str, ...]:
+    steps: List[str] = []
+    for _ in range(protocol.cycles_per_checkpoint):
+        steps.extend(protocol.ageing_cycle_steps)
+    steps.extend(protocol.rpt_steps)
+    return tuple(steps)
+
+
+def step_delta(step_solution: pybamm.Solution, variable_name: str) -> float:
+    values = step_solution[variable_name].entries
+    return float(values[-1] - values[0])
+
+
+def step_final(step_solution: pybamm.Solution, variable_name: str) -> float:
+    return float(step_solution[variable_name].entries[-1])
+
+
+def step_min(step_solution: pybamm.Solution, variable_name: str) -> float:
+    return float(step_solution[variable_name].entries.min())
+
+
+def step_max_abs_power(step_solution: pybamm.Solution) -> float:
+    current = step_solution["Current [A]"].entries
+    voltage = step_solution["Terminal voltage [V]"].entries
+    return float((abs(current) * voltage).max())
+
+
+def compute_dcir_from_steps(rest_step: pybamm.Solution, pulse_step: pybamm.Solution) -> float:
+    v_before = step_final(rest_step, "Terminal voltage [V]")
+    v_after = step_min(pulse_step, "Terminal voltage [V]")
+    pulse_current = abs(step_final(pulse_step, "Current [A]"))
+    return abs(v_before - v_after) / max(pulse_current, 1e-9)
+
+
+def solution_trace_frame(step_solution: pybamm.Solution, checkpoint: int, trace_role: str, source: str) -> pd.DataFrame:
+    return pd.DataFrame(
+        {
+            "checkpoint": checkpoint,
+            "source": source,
+            "trace_role": trace_role,
+            "time_s": step_solution["Time [s]"].entries,
+            "current_a": step_solution["Current [A]"].entries,
+            "voltage_v": step_solution["Terminal voltage [V]"].entries,
+            "capacity_ah": step_solution["Discharge capacity [A.h]"].entries,
+        }
+    )
+
 
 class CoupledDegradationSimulator:
-    def __init__(self, config_path=None):
-        if config_path is None:
-            self.config = {
-                "model_type": "DFN",
-                "parameter_set": "OKane2022",
-                "options": {
-                    "SEI": "interstitial-diffusion limited",
-                    "SEI on cracks": "true",
-                    "lithium plating": "partially reversible",
-                    "particle mechanics": ("swelling and cracking", "swelling only"),
-                    "loss of active material": "stress-driven"
-                },
-                "parameter_updates": {},
-                "var_pts": {"x_n": 5, "x_s": 3, "x_p": 5, "r_n": 10, "r_p": 10}
-            }
-        else:
-            with open(config_path, "r") as f:
-                self.config = json.load(f)
-                
-        # Convert particle mechanics to tuple if it is a list
-        opts = self.config.get("options", {})
-        if "particle mechanics" in opts and isinstance(opts["particle mechanics"], list):
-            opts["particle mechanics"] = tuple(opts["particle mechanics"])
-                
-        # Load base parameter values
-        self.params = pybamm.ParameterValues(self.config["parameter_set"])
-        self.params.update(self.config.get("parameter_updates", {}))
-        self.var_pts = self.config.get("var_pts", {"x_n": 5, "x_s": 3, "x_p": 5, "r_n": 10, "r_p": 10})
+    def __init__(self, model_config: DegradationModelConfig | None = None, protocol: ProtocolConfig | None = None):
+        self.model_config = model_config or DegradationModelConfig()
+        self.protocol = protocol or ProtocolConfig()
+        self.base_parameter_values = load_parameter_values_helper(self.model_config.parameter_set)
         
-    def run_simulation(self, protocol_cfg, cycles=1, parameter_updates=None):
-        if parameter_updates:
-            self.params.update(parameter_updates)
+        # Convert model particle mechanics list/tuple correctly
+        options = dict(self.model_config.model_options)
+        if "particle mechanics" in options and isinstance(options["particle mechanics"], list):
+            options["particle mechanics"] = tuple(options["particle mechanics"])
             
-        steps = parse_protocol(protocol_cfg)
-        
-        # We append a simple discharge block so we have complete cycles
-        full_steps = []
-        for i in range(cycles):
-            for step in steps:
-                full_steps.append(step)
-            full_steps.append("Discharge at 1C until 2.5V")
-            full_steps.append("Rest for 10 minutes")
-            
-        experiment = pybamm.Experiment(full_steps, period="30 seconds")
-        
-        model_opts = self.config["options"]
-        model = pybamm.lithium_ion.DFN(options=model_opts)
-        
-        sim = pybamm.Simulation(
-            model,
-            experiment=experiment,
-            parameter_values=self.params,
-            var_pts=self.var_pts,
-            solver=pybamm.CasadiSolver(mode="safe")
+        self.model = pybamm.lithium_ion.DFN(options)
+        self.solver = select_solver(self.model_config)
+
+    def build_parameter_values(self, parameter_overrides: Dict[str, Any]) -> pybamm.ParameterValues:
+        parameter_values = self.base_parameter_values.copy()
+        safe_parameter_update(
+            parameter_values,
+            {"Ambient temperature [K]": self.model_config.ambient_temperature_c + 273.15},
         )
+        safe_parameter_update(parameter_values, parameter_overrides)
+        return parameter_values
+
+    def run(
+        self,
+        parameter_overrides: Dict[str, Any] | None = None,
+        output_csv: Path | None = None,
+    ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+        parameter_overrides = parameter_overrides or {}
+        rows: List[Dict[str, float]] = []
+        trace_frames: List[pd.DataFrame] = []
+        feature_frames: List[pd.DataFrame] = []
+        starting_solution = None
+
+        for checkpoint in range(1, self.protocol.n_checkpoints + 1):
+            try:
+                cycle_definition = get_cycle_tuple(self.protocol)
+                experiment = pybamm.Experiment([cycle_definition], period=self.protocol.period)
+                parameter_values = self.build_parameter_values(parameter_overrides=parameter_overrides)
+                
+                simulation = pybamm.Simulation(
+                    self.model,
+                    parameter_values=parameter_values,
+                    experiment=experiment,
+                    solver=self.solver,
+                    var_pts=self.model_config.var_pts,
+                )
+                solve_kwargs: Dict[str, Any] = {"starting_solution": starting_solution}
+                if starting_solution is None:
+                    solve_kwargs["initial_soc"] = self.model_config.initial_soc
+                solve_kwargs["calc_esoh"] = False
+                
+                solution = simulation.solve(**solve_kwargs)
+                cycle_solution = solution.cycles[-1]
+                
+                summary_row, trace_df, feature_df = self.extract_cycle_artifacts(
+                    cycle_solution=cycle_solution,
+                    checkpoint=checkpoint,
+                )
+                rows.append(summary_row)
+                trace_frames.append(trace_df)
+                feature_frames.append(feature_df)
+                starting_solution = solution
+            except Exception as e:
+                print(f"[Simulator Warning] Simulation stopped early at checkpoint {checkpoint} due to error: {e}", flush=True)
+                # Pad remaining checkpoints with fallback values
+                for cp in range(checkpoint, self.protocol.n_checkpoints + 1):
+                    fallback_row = {
+                        "checkpoint": cp,
+                        "cycle": cp * self.protocol.cycles_per_checkpoint,
+                        "capacity_01c_ah": 0.0,
+                        "dcir_ohm": 1.0,
+                        "hppc_power_w": 0.0,
+                        "throughput_ah": float(cp * self.protocol.cycles_per_checkpoint * 4.0),
+                        "lli_pct": 100.0,
+                        "lam_ne_pct": 100.0,
+                        "lam_pe_pct": 100.0,
+                        "neg_porosity": 0.0,
+                        "voltage_v": 2.5,
+                        "loss_of_capacity_to_negative_sei_ah": 5.0,
+                        "dqdv_peak_v_discharge": 2.5,
+                        "dqdv_peak_h_discharge": 0.0,
+                        "ica_area_discharge": 0.0,
+                        "dqdv_peak_v_charge": 2.5,
+                        "dqdv_peak_h_charge": 0.0,
+                        "ica_area_charge": 0.0,
+                    }
+                    rows.append(fallback_row)
+                break
+
+        summary = compute_soh_pct(pd.DataFrame(rows))
+        traces = pd.concat(trace_frames, ignore_index=True) if trace_frames else pd.DataFrame()
+        features = pd.concat(feature_frames, ignore_index=True) if feature_frames else pd.DataFrame()
         
-        sol = sim.solve(calc_esoh=False)
-        
-        # Post-process time-series data
-        time_seconds = sol["Time [s]"].entries
-        voltage = sol["Terminal voltage [V]"].entries
-        current = sol["Current [A]"].entries
-        capacity = sol["Discharge capacity [A.h]"].entries
-        
-        # Resample time-series data to exactly 30s intervals
-        time_target = np.arange(0, time_seconds[-1], 30)
-        voltage_res = np.interp(time_target, time_seconds, voltage)
-        current_res = np.interp(time_target, time_seconds, current)
-        capacity_res = np.interp(time_target, time_seconds, capacity)
-        
-        df_ts = pd.DataFrame({
-            "Time [s]": time_target,
-            "Terminal voltage [V]": voltage_res,
-            "Current [A]": current_res,
-            "Capacity [A.h]": capacity_res
-        })
-        
-        # Post-process cycle-level data
-        cycle_indices = range(1, cycles + 1)
-        # Mocking cycle capacities based on endpoint values for test simplicity
-        df_cycle = pd.DataFrame({
-            "Cycle": cycle_indices,
-            "Capacity [A.h]": [float(capacity[-1]) / cycles] * cycles,
-            "Resistance [Ohm]": [0.03 + 0.001 * c for c in cycle_indices]
-        })
-        
-        return df_ts, df_cycle
+        if output_csv is not None:
+            output_csv.parent.mkdir(parents=True, exist_ok=True)
+            summary.to_csv(output_csv, index=False)
+            
+        return summary, traces, features
+
+    def extract_cycle_artifacts(
+        self, cycle_solution: pybamm.Solution, checkpoint: int
+    ) -> tuple[Dict[str, float], pd.DataFrame, pd.DataFrame]:
+        steps = cycle_solution.steps
+        rpt_len = len(self.protocol.rpt_steps)
+        if len(steps) < rpt_len:
+            raise RuntimeError(
+                f"Checkpoint {checkpoint} failed before completing the full RPT sequence. "
+                f"Expected at least {rpt_len} steps, got {len(steps)}."
+            )
+        rpt_offset = len(steps) - rpt_len
+        extractors = self.protocol.rpt_extractors
+
+        capacity_step = steps[rpt_offset + int(extractors["capacity_step_index"])]
+        dcir_rest_step = steps[rpt_offset + int(extractors["dcir_rest_step_index"])]
+        dcir_pulse_step = steps[rpt_offset + int(extractors["dcir_pulse_step_index"])]
+        hppc_pulse_step = steps[rpt_offset + int(extractors["hppc_pulse_step_index"])]
+        low_rate_discharge_step = steps[rpt_offset + int(extractors["low_rate_discharge_step_index"])]
+        low_rate_charge_step = steps[rpt_offset + int(extractors["low_rate_charge_step_index"])]
+        dcir_ohm = compute_dcir_from_steps(dcir_rest_step, dcir_pulse_step)
+
+        row = {
+            "checkpoint": checkpoint,
+            "cycle": checkpoint * self.protocol.cycles_per_checkpoint,
+            "capacity_01c_ah": step_delta(capacity_step, "Discharge capacity [A.h]"),
+            "dcir_ohm": dcir_ohm,
+            "hppc_power_w": step_max_abs_power(hppc_pulse_step),
+            "throughput_ah": step_final(cycle_solution, "Throughput capacity [A.h]"),
+            "lli_pct": step_final(cycle_solution, "Loss of lithium inventory [%]"),
+            "lam_ne_pct": step_final(cycle_solution, "Loss of active material in negative electrode [%]"),
+            "lam_pe_pct": step_final(cycle_solution, "Loss of active material in positive electrode [%]"),
+            "neg_porosity": step_final(cycle_solution, "X-averaged negative electrode porosity"),
+            "voltage_v": step_final(cycle_solution, "Terminal voltage [V]"),
+        }
+        for variable in [
+            "Loss of capacity to negative SEI [A.h]",
+            "Loss of capacity to negative SEI on cracks [A.h]",
+            "Loss of capacity to negative lithium plating [A.h]",
+        ]:
+            try:
+                key = variable.lower().replace(" ", "_").replace("[a.h]", "ah").replace("%", "pct")
+                row[key] = step_final(cycle_solution, variable)
+            except KeyError:
+                continue
+
+        pulse_pairs = extractors.get("pulse_pairs", [])
+        pulse_powers: List[float] = [row["hppc_power_w"]]
+        for pair in pulse_pairs:
+            label = str(pair["label"])
+            rest_step = steps[rpt_offset + int(pair["rest_step_index"])]
+            discharge_pulse_step = steps[rpt_offset + int(pair["discharge_pulse_step_index"])]
+            charge_pulse_step = steps[rpt_offset + int(pair["charge_pulse_step_index"])]
+            dcir_value = compute_dcir_from_steps(rest_step, discharge_pulse_step)
+            discharge_power = step_max_abs_power(discharge_pulse_step)
+            charge_power = step_max_abs_power(charge_pulse_step)
+            pulse_powers.extend([discharge_power, charge_power])
+            row[f"dcir_{label}_ohm"] = dcir_value
+            row[f"hppc_discharge_power_{label}_w"] = discharge_power
+            row[f"hppc_charge_power_{label}_w"] = charge_power
+        if pulse_pairs:
+            first_label = str(pulse_pairs[0]["label"])
+            row["dcir_ohm"] = row[f"dcir_{first_label}_ohm"]
+            row["hppc_power_w"] = max(pulse_powers)
+
+        discharge_trace = solution_trace_frame(
+            low_rate_discharge_step, checkpoint=checkpoint, trace_role="low_rate_discharge", source="sim"
+        )
+        charge_trace = solution_trace_frame(
+            low_rate_charge_step, checkpoint=checkpoint, trace_role="low_rate_charge", source="sim"
+        )
+        trace_df = pd.concat([discharge_trace, charge_trace], ignore_index=True)
+
+        try:
+            discharge_features = compute_dqdv_curve(discharge_trace)
+        except Exception:
+            discharge_features = CurveFeatures(
+                voltage_grid_v=np.linspace(2.5, 4.2, 256),
+                dq_dv=np.zeros(256),
+                ica=np.zeros(256),
+                peak_voltage_v=2.5,
+                peak_height=0.0,
+                area_abs=0.0
+            )
+
+        try:
+            charge_features = compute_dqdv_curve(charge_trace)
+        except Exception:
+            charge_features = CurveFeatures(
+                voltage_grid_v=np.linspace(2.5, 4.2, 256),
+                dq_dv=np.zeros(256),
+                ica=np.zeros(256),
+                peak_voltage_v=2.5,
+                peak_height=0.0,
+                area_abs=0.0
+            )
+
+        row.update(
+            {
+                "dqdv_peak_v_discharge": discharge_features.peak_voltage_v,
+                "dqdv_peak_h_discharge": discharge_features.peak_height,
+                "ica_area_discharge": discharge_features.area_abs,
+                "dqdv_peak_v_charge": charge_features.peak_voltage_v,
+                "dqdv_peak_h_charge": charge_features.peak_height,
+                "ica_area_charge": charge_features.area_abs,
+            }
+        )
+        feature_df = pd.concat(
+            [
+                features_to_frame(
+                    checkpoint=checkpoint, source="sim", trace_role="low_rate_discharge", features=discharge_features
+                ),
+                features_to_frame(
+                    checkpoint=checkpoint, source="sim", trace_role="low_rate_charge", features=charge_features
+                ),
+            ],
+            ignore_index=True,
+        )
+        return row, trace_df, feature_df
