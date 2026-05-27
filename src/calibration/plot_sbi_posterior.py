@@ -29,7 +29,11 @@ def main():
     print("=== Visualizing SBI Calibration & Posterior Process ===", flush=True)
     
     # 1. Initialize calibrator and models
-    model_config = DegradationModelConfig(parameter_set="OKane2023")
+    config_path = project_root / "configs" / "degradation_config.json"
+    if config_path.exists():
+        model_config = DegradationModelConfig.from_config_file(config_path)
+    else:
+        model_config = DegradationModelConfig(parameter_set="OKane2023")
     protocol = ProtocolConfig(cycles_per_checkpoint=10, n_checkpoints=5)
     calibrator = SBICalibrator(
         spec_path=str(spec_path),

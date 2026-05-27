@@ -31,7 +31,11 @@ def run_single_config(config_id, theta_raw, spec):
             
     # 2. Run simulator
     try:
-        model_config = DegradationModelConfig(parameter_set="OKane2023")
+        config_path = project_root / "configs" / "degradation_config.json"
+        if config_path.exists():
+            model_config = DegradationModelConfig.from_config_file(config_path)
+        else:
+            model_config = DegradationModelConfig(parameter_set="OKane2023")
         protocol = ProtocolConfig(cycles_per_checkpoint=10, n_checkpoints=20)
         
         simulator = CoupledDegradationSimulator(model_config, protocol)

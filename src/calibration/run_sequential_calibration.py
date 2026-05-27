@@ -75,10 +75,15 @@ def run_multi_condition_simulation(
     """Runs simulation for each condition and concatenates their feature vectors."""
     global_features = []
     for cond in conditions:
-        model_config = DegradationModelConfig(
-            parameter_set="OKane2023",
-            ambient_temperature_c=cond["temp_c"]
-        )
+        config_path = project_root / "configs" / "degradation_config.json"
+        if config_path.exists():
+            model_config = DegradationModelConfig.from_config_file(config_path)
+            model_config.ambient_temperature_c = cond["temp_c"]
+        else:
+            model_config = DegradationModelConfig(
+                parameter_set="OKane2023",
+                ambient_temperature_c=cond["temp_c"]
+            )
         protocol = ProtocolConfig(
             cycles_per_checkpoint=10,
             n_checkpoints=max(checkpoints)

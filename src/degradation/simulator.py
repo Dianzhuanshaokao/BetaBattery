@@ -95,6 +95,20 @@ class DegradationModelConfig:
     return_solution_if_failed_early: bool = True
     model_options: Dict[str, Any] = field(default_factory=_default_model_options)
     var_pts: Dict[str, int] = field(default_factory=_default_var_pts)
+    parameter_updates: Dict[str, Any] = field(default_factory=dict)
+
+    @classmethod
+    def from_config_file(cls, config_path: Path | str) -> DegradationModelConfig:
+        with open(config_path, "r") as f:
+            data = json.load(f)
+        temp_k = data.get("parameter_updates", {}).get("Ambient temperature [K]", 298.15)
+        return cls(
+            parameter_set=data.get("parameter_set", "OKane2023"),
+            ambient_temperature_c=temp_k - 273.15,
+            model_options=data.get("options", _default_model_options()),
+            parameter_updates=data.get("parameter_updates", {}),
+        )
+
 
 
 @dataclass
@@ -193,7 +207,18 @@ def diagnose_solver_failure(error: Exception) -> str:
 
 class CoupledDegradationSimulator:
     def __init__(self, model_config: DegradationModelConfig | None = None, protocol: ProtocolConfig | None = None):
-        self.model_config = model_config or DegradationModelConfig()
+        if model_config is None:
+            config_path = project_root / "configs" / "degradation_config.json"
+            if config_path.exists():
+                try:
+                    model_config = DegradationModelConfig.from_config_file(config_path)
+                except Exception as e:
+                    print(f"[Warning] Failed to load config from {config_path}: {e}")
+                    model_config = DegradationModelConfig()
+            else:
+                model_config = DegradationModelConfig()
+                
+        self.model_config = model_config
         self.protocol = protocol or ProtocolConfig()
         self.base_parameter_values = load_parameter_values_helper(self.model_config.parameter_set)
         
@@ -207,6 +232,11 @@ class CoupledDegradationSimulator:
 
     def build_parameter_values(self, parameter_overrides: Dict[str, Any]) -> pybamm.ParameterValues:
         parameter_values = self.base_parameter_values.copy()
+        
+        # Apply any default parameter updates from configuration file
+        if self.model_config.parameter_updates:
+            safe_parameter_update(parameter_values, self.model_config.parameter_updates)
+            
         safe_parameter_update(
             parameter_values,
             {"Ambient temperature [K]": self.model_config.ambient_temperature_c + 273.15},
