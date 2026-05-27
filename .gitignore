@@ -37,3 +37,6 @@ external/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Downloaded Data
+data/

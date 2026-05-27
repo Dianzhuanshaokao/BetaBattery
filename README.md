@@ -9,26 +9,15 @@ BetaBattery is a physics-based battery degradation simulation and parameter cali
 ```
 BetaBattery/
 ├── configs/
-│   └── calibration_spec.json     # Configuration file defining the parameters to calibrate
+│   ├── calibration_spec.json     # Configuration file defining the parameters to calibrate
+│   └── degradation_config.json   # Simulation config (model options, parameter set)
 ├── data/
 │   ├── CALCE/                    # Cleaned and 30s-resampled CALCE experimental traces
-│   │   ├── SP1_25C_LC_OCV_11_5_2015.csv
-│   │   ├── SP1_Initial_capacity_10_16_2015.csv
-│   │   ├── SP2_25C_DST_50SOC.csv
-│   │   ├── SP2_25C_DST_80SOC.csv
-│   │   ├── SP2_25C_FUDS_50SOC.csv
-│   │   ├── SP2_25C_FUDS_80SOC.csv
-│   │   ├── SP2_25C_US06_50SOC.csv
-│   │   ├── SP2_25C_US06_80SOC.csv
-│   │   └── SP2_Initial_capacity_10_16_2015.csv
-│   ├── special_conditions.md     # Catalog of special operating conditions (FC, DST, HPPC)
-│   ├── experimental_summary_sample.csv
-│   ├── experimental_traces_sample.csv
-│   ├── SP1_25C_LC_OCV_11_5_2015.zip  # Samsung INR18650-20R Low Current OCV data
-│   ├── SP1_Initial%20capacity_10_16_2015.zip  # Samsung INR18650-20R SP1 Initial Capacity data
-│   ├── SP2_25C_DST.zip           # Samsung INR18650-20R DST Profile data
-│   ├── SP2_25C_FUDS.zip          # Samsung INR18650-20R FUDS Profile data
-│   └── SP2_Initial_capacity_10_16_2015.zip  # Samsung INR18650-20R SP2 Initial Capacity data
+│   ├── LG_M50T/                  # Raw LG M50T experimental datasets (10°C, 25°C, 40°C)
+│   ├── {temp}T_1C_{expt}_{cell}/ # Preprocessed & aligned experimental traces for calibration
+│   │   ├── summary.csv           # SOH and DCIR logs for each checkpoint
+│   │   └── traces.csv            # Downsampled OCV discharge curves
+│   └── special_conditions.md     # Catalog of special operating conditions (FC, DST, HPPC)
 ├── results/                      # Simulation output figures and parameter json files
 ├── slurm/
 │   ├── run_batch_simulation.sbatch  # SLURM script for parallel batch simulation
@@ -43,7 +32,9 @@ BetaBattery/
 │   │   ├── simulator.py              # DFN simulator with customized degradation physics
 │   │   └── rpt_features.py           # Feature extractors (SOH, dQ/dV peaks, DCIR)
 │   └── tests/                        # PyTest suite for verifying simulator mechanics
-└── tests/                        # PyTest suite for verifying simulator mechanics
+├── download_lg_m50.py            # Zenodo downloader script using aria2c
+├── process_lg_m50.py             # Data cleaning, resampling, and formatting script for LG M50T
+└── pyproject.toml                # Project configurations and dependencies
 ```
 
 ---
@@ -83,7 +74,10 @@ This iterates checkpoint-by-checkpoint (re-running calibration every time a new 
 
 ## 📈 Current Project Progress
 
-- [x] **Samsung INR18650-20R Datasets**: Downloaded, unzipped, and cleaned the CALCE experimental datasets (low-current OCV, DST, FUDS, US06, and initial capacity profiles), downsampling to a 30s record interval and exporting project-aligned traces under `data/CALCE/`.
+- [x] **Samsung INR18650-20R Datasets**: Downloaded and unzipped the CALCE experimental datasets (low-current OCV, DST, FUDS, US06, and initial capacity profiles), downsampling to a 30s record interval and exporting project-aligned traces under `data/CALCE/`.
+- [x] **LG M50T NCM811/Graphite Dataset**: Automated downloading (~48 GB across 5 experiments) via high-speed `aria2c` multi-threaded API from Zenodo.
+- [x] **Automated Preprocessing Script (`process_lg_m50.py`)**: Traverses experimental directories, cleans and aligns 0.1C OCV discharge traces, resamples timeseries to 30s intervals, interpolates missing DCIR values, and creates standard `{temp}T_1C_{expt}_{cell}/` folders.
+- [x] **Multi-Temperature Calibration Support**: Modified `run_sequential_calibration.py` to auto-detect nominal cell capacity (5.0 Ah for LG M50T vs 2.0 Ah for Samsung 20R) and handle folders with multiple underscores, enabling selective cell calibration via `--folders` flag.
 - [x] **Core Simulator Refactoring**: Integrated charge-first protocols and set initial SOC to 0.0. Added extraction mapping for RPT step indices.
 - [x] **Dynamic Termination**: Implemented SOH-based early stopping (terminating immediately if SOH < 90%) to save compute resources.
 - [x] **5-Parameter Specs**: Configured the 5 key physical parameters (`sei_solvent_diffusivity`, `plating_rate_constant`, `negative_lam_rate`, `negative_critical_stress`, `positive_lam_rate`) in the calibration spec.
@@ -94,14 +88,12 @@ This iterates checkpoint-by-checkpoint (re-running calibration every time a new 
 
 ## 📋 Future To-Dos & Next Steps
 
-1. **Populate Experimental Data**:
-   - Organize and copy real experimental aging datasets into the `data/` folder following the `{Temperature}T_{Rate}C` folder structure.
+1. **Complete LG M50T Download & Unzip**:
+   - Wait for background downloader (`download_lg_m50.py`) to finish unzipping remaining experiments (Expt 3, Expt 4, Expt 5).
+   - Re-run `process_lg_m50.py` to compile the remaining cells.
    
-2. **Multi-Condition Simulator Adaptation**:
-   - Extend `CoupledDegradationSimulator` to run nested loops across multiple temperatures and discharge rates matching the experimental directories.
+2. **Sequential Multi-Temperature Calibration Validation**:
+   - Run sequential calibration `--folders 10T_1C_Expt_1_cell_A,25T_1C_Expt_1_cell_D,40T_1C_Expt_1_cell_K` to extract physical parameter degradation trajectories under different ambient temperatures.
    
-3. **Calibrate on Real Multi-Temperature Data**:
-   - Run `run_sbi_calibration.sbatch` against the real structured experimental dataset to calibrate temperature-dependent parameters (activation energies).
-   
-4. **Validation (Posterior Predictive Check)**:
+3. **Posterior Predictive Check**:
    - Run `plot_predictive_check.py` on the calibrated output parameters to verify that the model correctly reproduces the experimental capacity fade and peak shifts.

@@ -6,10 +6,14 @@ import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 
-# Ensure project root is in sys.path
+# Ensure project root and src/ are in sys.path
 project_root = Path(__file__).resolve().parents[2]
+src_path = project_root / "src"
+if str(src_path) not in sys.path:
+    sys.path.insert(0, str(src_path))
 if str(project_root) not in sys.path:
     sys.path.insert(0, str(project_root))
+
 
 from degradation.simulator import DegradationModelConfig, ProtocolConfig
 from calibration.sbi_engine import SBICalibrator, extract_features_from_experimental_data, run_sbi_single_simulation_worker
@@ -29,11 +33,18 @@ def discover_experiment_conditions(data_dir: Path) -> list[dict]:
         for d in subdirs:
             name = d.name
             try:
-                # Parse temperature and rate from name (e.g., 25T_1C -> temp=25.0, rate=1.0)
-                temp_part, rate_part = name.split("_")
+                # Parse temperature and rate from name (e.g., 25T_1C_cellA -> temp=25.0, rate=1.0)
+                parts = name.split("_")
+                temp_part = parts[0]
+                rate_part = parts[1]
                 temp = float(temp_part.replace("T", ""))
-                rate = float(rate_part.replace("C", ""))
-            except ValueError:
+                # Handle rate part (e.g. 1C or DST)
+                rate_clean = rate_part.replace("C", "")
+                try:
+                    rate = float(rate_clean)
+                except ValueError:
+                    rate = 1.0
+            except Exception:
                 # If naming cannot be parsed, default to nominal values
                 temp = 25.0
                 rate = 1.0
@@ -70,7 +81,8 @@ def run_multi_condition_simulation(
     theta_np: np.ndarray,
     calibration_spec: list,
     conditions: list[dict],
-    checkpoints: list[int]
+    checkpoints: list[int],
+    cycles_per_checkpoint: int = 10
 ) -> np.ndarray:
     """Runs simulation for each condition and concatenates their feature vectors."""
     global_features = []
@@ -78,14 +90,19 @@ def run_multi_condition_simulation(
         config_path = project_root / "configs" / "degradation_config.json"
         if config_path.exists():
             model_config = DegradationModelConfig.from_config_file(config_path)
-            model_config.ambient_temperature_c = cond["temp_c"]
         else:
-            model_config = DegradationModelConfig(
-                parameter_set="OKane2023",
-                ambient_temperature_c=cond["temp_c"]
-            )
+            model_config = DegradationModelConfig(parameter_set="OKane2023")
+        # Determine capacity based on dataset/folder name
+        is_lg_m50 = "LG" in cond["name"] or "Expt" in cond["name"] or "M50" in cond["name"]
+        nominal_capacity = 5.0 if is_lg_m50 else 2.0
+        
+        # Override capacity and temperature parameter updates
+        model_config.parameter_updates["Nominal cell capacity [A.h]"] = nominal_capacity
+        model_config.parameter_updates["Ambient temperature [K]"] = cond["temp_c"] + 273.15
+        model_config.parameter_updates["Initial temperature [K]"] = cond["temp_c"] + 273.15
+        
         protocol = ProtocolConfig(
-            cycles_per_checkpoint=10,
+            cycles_per_checkpoint=cycles_per_checkpoint,
             n_checkpoints=max(checkpoints)
         )
         
@@ -108,7 +125,7 @@ class MultiConditionSBICalibrator(SBICalibrator):
         super().__init__(spec_path)
         self.conditions = conditions
 
-    def calibrate_multi(self, x_obs, checkpoints, n_simulations=10, n_jobs=-1):
+    def calibrate_multi(self, x_obs, checkpoints, n_simulations=10, n_jobs=-1, cycles_per_checkpoint=10):
         import torch
         from joblib import Parallel, delayed
         from sbi.inference import SNPE_C
@@ -123,6 +140,7 @@ class MultiConditionSBICalibrator(SBICalibrator):
                 calibration_spec=self.spec,
                 conditions=self.conditions,
                 checkpoints=checkpoints,
+                cycles_per_checkpoint=cycles_per_checkpoint,
             )
             for theta in theta_samples
         )
@@ -166,6 +184,24 @@ def main():
         default=10,
         help="Number of parallel jobs"
     )
+    parser.add_argument(
+        "--folders",
+        type=str,
+        default=None,
+        help="Comma-separated list of subfolders under data/ to calibrate. If None, all discovered folders are calibrated."
+    )
+    parser.add_argument(
+        "--max-checkpoints",
+        type=int,
+        default=None,
+        help="Maximum number of checkpoints to calibrate sequentially. If None, calibrates all."
+    )
+    parser.add_argument(
+        "--cycles",
+        type=int,
+        default=10,
+        help="Number of cycles per checkpoint simulation"
+    )
     args = parser.parse_args()
 
     spec_path = project_root / "configs" / "calibration_spec.json"
@@ -176,16 +212,26 @@ def main():
     print("=== Sequential RPT Calibration Pipeline ===", flush=True)
     
     # 1. Discover conditions
-    conditions = discover_experiment_conditions(data_dir)
-    print(f"Discovered {len(conditions)} condition(s):", flush=True)
+    all_conditions = discover_experiment_conditions(data_dir)
+    if args.folders:
+        folder_list = [f.strip() for f in args.folders.split(",") if f.strip()]
+        conditions = [c for c in all_conditions if c["name"] in folder_list]
+    else:
+        conditions = all_conditions
+        
+    print(f"Discovered {len(conditions)} condition(s) for calibration:", flush=True)
     for c in conditions:
         print(f"  - {c['name']} (Temp: {c['temp_c']}°C, Rate: {c['rate_c']}C)", flush=True)
 
     # 2. Determine available checkpoints from summary
     # We read the first condition to determine checkpoints
     first_summary = pd.read_csv(conditions[0]["summary"])
-    available_checkpoints = sorted(first_summary["checkpoint"].unique())
+    available_checkpoints = sorted([int(cp) for cp in first_summary["checkpoint"].unique() if cp > 0])
+    if args.max_checkpoints is not None:
+        available_checkpoints = available_checkpoints[:args.max_checkpoints]
     print(f"Available RPT checkpoints for sequential calibration: {available_checkpoints}", flush=True)
+
+
 
     # 3. Sequential calibration loop
     trajectory = []
@@ -217,7 +263,8 @@ def main():
             x_obs=x_obs_global,
             checkpoints=active_checkpoints,
             n_simulations=args.simulations,
-            n_jobs=args.jobs
+            n_jobs=args.jobs,
+            cycles_per_checkpoint=args.cycles
         )
         
         # Record iteration information
