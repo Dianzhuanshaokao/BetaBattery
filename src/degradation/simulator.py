@@ -276,6 +276,16 @@ class CoupledDegradationSimulator:
                 solution = simulation.solve(**solve_kwargs)
                 cycle_solution = solution.cycles[-1]
                 
+                # Check if the checkpoint completed all expected steps (RPT reached)
+                expected_steps = len(cycle_definition)
+                if len(cycle_solution.steps) < expected_steps:
+                    print(
+                        f"[Early Stopping] Simulation terminated early during checkpoint {checkpoint} "
+                        f"(completed {len(cycle_solution.steps)}/{expected_steps} steps). RPT not reached. Stopping simulation.",
+                        flush=True
+                    )
+                    break
+                
                 summary_row, trace_df, feature_df = self.extract_cycle_artifacts(
                     cycle_solution=cycle_solution,
                     checkpoint=checkpoint,
