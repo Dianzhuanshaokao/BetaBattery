@@ -1,0 +1,120 @@
+import pytest
+import numpy as np
+from degradation.protocol import parse_protocol
+from degradation.simulator import DegradationModelConfig, ProtocolConfig, CoupledDegradationSimulator
+
+def test_parse_protocol_simple():
+    cfg = {"charge_c_rate": 1.5, "max_voltage_v": 4.2, "cutoff_current_a": 0.05}
+    steps = parse_protocol(cfg)
+    assert len(steps) == 2
+    assert "Charge at 1.5C until 4.2V" in steps[0]
+    assert "Hold at 4.2V until 0.05A" in steps[1]
+
+def test_simulator_run():
+    # Coarse grid and extremely short steps to run pybamm in <3 seconds
+    model_cfg = DegradationModelConfig(
+        parameter_set="OKane2023",
+        var_pts={"x_n": 3, "x_s": 3, "x_p": 3, "r_n": 5, "r_p": 5}
+    )
+    protocol_cfg = ProtocolConfig(
+        cycles_per_checkpoint=1,
+        n_checkpoints=1,
+        ageing_cycle_steps=["Charge at 1C for 2 seconds"],
+        rpt_steps=[
+            "Rest for 1 second",
+            "Discharge at 0.1C for 1 second",
+            "Rest for 1 second",
+            "Charge at 0.1C for 1 second",
+            "Hold at 4.2 V until C/100",
+            "Rest for 1 second",
+            "Discharge at 1C for 1 second",
+        ],
+        rpt_extractors={
+            "capacity_step_index": 1,
+            "dcir_rest_step_index": 5,
+            "dcir_pulse_step_index": 6,
+            "hppc_pulse_step_index": 6,
+            "low_rate_discharge_step_index": 1,
+            "low_rate_charge_step_index": 3,
+            "pulse_pairs": [],
+        }
+    )
+    
+    sim = CoupledDegradationSimulator(model_config=model_cfg, protocol=protocol_cfg)
+    summary, traces, features = sim.run()
+    
+    assert len(summary) == 1
+    assert "soh_pct" in summary.columns
+    assert "dcir_ohm" in summary.columns
+    assert "capacity_01c_ah" in summary.columns
+
+def test_parse_protocol_mscc():
+    cfg = {
+        "type": "MSCC",
+        "c_rates": [1.5, 1.0, 0.5],
+        "soc_boundaries": [0.4, 0.7],
+        "target_soc": 0.8,
+        "max_voltage_v": 4.2,
+        "cutoff_current": 0.05,
+        "discharge_c_rate": 1.0,
+        "min_voltage_v": 2.5
+    }
+    steps = parse_protocol(cfg)
+    assert len(steps) == 5
+    assert "Discharge at 1.0C until 2.5V" in steps[0]
+    assert "Charge at 1.5C for 0.266667 hours or until 4.2V" in steps[1]
+    assert "Charge at 1.0C for 0.300000 hours or until 4.2V" in steps[2]
+    assert "Charge at 0.5C for 0.200000 hours or until 4.2V" in steps[3]
+    assert "Hold at 4.2V until 0.05A" in steps[4]
+
+def test_protocol_config_post_init_mscc():
+    cfg = {
+        "type": "MSCC",
+        "c_rates": [1.5, 1.0, 0.5],
+        "soc_boundaries": [0.4, 0.7],
+        "target_soc": 0.8,
+        "max_voltage_v": 4.2,
+        "cutoff_current": 0.05,
+        "discharge_c_rate": 1.0,
+        "min_voltage_v": 2.5
+    }
+    protocol_cfg = ProtocolConfig(ageing_cycle_steps=cfg)
+    assert len(protocol_cfg.ageing_cycle_steps) == 5
+    assert "Discharge at 1.0C until 2.5V" in protocol_cfg.ageing_cycle_steps[0]
+
+def test_default_ageing_steps_are_mscc():
+    protocol = ProtocolConfig()
+    steps = protocol.ageing_cycle_steps
+    assert len(steps) == 5
+    assert "Discharge at 1C" in steps[0]
+    assert "Charge at 1.5C" in steps[1]
+    assert "Hold at 4.2V" in steps[4]
+
+def test_dqdv_smoothing():
+    import pandas as pd
+    from degradation.rpt_features import compute_dqdv_curve
+    # Create mock trace data with added noise
+    np.random.seed(42)
+    volts = np.linspace(2.5, 4.2, 256)
+    caps = np.linspace(0.0, 5.0, 256) + np.random.normal(0, 0.05, 256)
+    trace_df = pd.DataFrame({
+        "checkpoint": 1,
+        "trace_role": "low_rate_discharge",
+        "time_s": np.arange(256) * 30.0,
+        "current_a": -0.5 * np.ones(256),
+        "voltage_v": volts,
+        "capacity_ah": caps,
+    })
+    features_raw = compute_dqdv_curve(trace_df, voltage_points=256, window_size=1)
+    features_smooth = compute_dqdv_curve(trace_df, voltage_points=256, window_size=5)
+    # Check that smoothing preserves shape but reduces the point-to-point variance (roughness)
+    assert len(features_smooth.dq_dv) == len(features_raw.dq_dv)
+    assert np.var(np.diff(features_smooth.dq_dv)) < np.var(np.diff(features_raw.dq_dv))
+
+def test_protocol_config_50_cycles():
+    protocol = ProtocolConfig()
+    assert protocol.period == "30 seconds"
+    assert protocol.cycles_per_checkpoint == 10
+    assert protocol.n_checkpoints == 5
+
+
