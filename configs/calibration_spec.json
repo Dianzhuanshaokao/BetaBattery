@@ -26,5 +26,12 @@
     "targets": ["Negative electrode critical stress [Pa]"],
     "transform": "log10",
     "bounds": [6.0, 9.0]
+  },
+  {
+    "name": "positive_lam_rate",
+    "kind": "parameter",
+    "targets": ["Positive electrode LAM constant proportional term [s-1]"],
+    "transform": "log10",
+    "bounds": [-14.0, -8.0]
   }
 ]
