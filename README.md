@@ -48,11 +48,20 @@ This runs the simulation of 10 configurations in parallel. Each simulation:
   - `dqdv_curves.png` (Incremental capacity analysis curves)
   - `rpt_degradation_metrics.png` (Cycle-by-cycle LAM_NE, LAM_PE, LLI, and DCIR)
 
-### 2. Run SBI Calibration
-To calibrate the 5 core physical parameters against experimental data:
+### 2. Run Static SBI Calibration
+To calibrate the 5 core physical parameters against a static snapshot of experimental data:
 ```bash
 sbatch slurm/run_sbi_calibration.sbatch
 ```
+
+### 3. Run Sequential RPT Checkpoint Calibration
+To trace physical parameter drift over aging cycles, run the sequential RPT calibration pipeline:
+```bash
+sbatch slurm/run_sequential_calibration.sbatch
+```
+This iterates checkpoint-by-checkpoint (re-running calibration every time a new RPT is added) and outputs:
+- `results/parameter_aging_trajectory.json`: The sequence of estimated parameter vectors $\{\theta_1, \theta_2, \dots, \theta_K\}$ over cycle numbers.
+- `results/parameter_drift_curves.png`: Time-series plots of each parameter showing their drift under historical cycling.
 
 ---
 
