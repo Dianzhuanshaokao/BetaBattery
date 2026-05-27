@@ -31,7 +31,7 @@ def download_file_aria2(url, dest_path):
     print(f"\n[ARIA2] Downloading {filename} via aria2c...")
     cmd = [
         "aria2c",
-        "-d", str(data_dir),
+        "-d", str(dest_path.parent),
         "-o", filename,
         "-x", "16",
         "-s", "16",
@@ -77,10 +77,25 @@ if __name__ == "__main__":
     print(f"aria2c available: {has_aria2}")
     
     for filename, url in files_to_download:
-        dest_file = data_dir / filename
+        # Check if the extracted directory already exists to avoid re-downloading
+        folder_renames = {
+            "Expt 1 - Si-based Degradation.zip": "Expt1_Si",
+            "Expt 2,2 - C-based Degradation 2.zip": "Expt2_C",
+            "Expt 3 - Cathode Degradation and Li-Plating.zip": "Expt3_Cathode_Plating",
+            "Expt 4 - Drive Cycle Aging (Control).zip": "Expt4_DriveCycle",
+            "Expt 5 - Standard Cycle Aging (Control).zip": "Expt5_StandardCycle"
+        }
+        if filename in folder_renames:
+            extracted_dir = output_dir / folder_renames[filename]
+            if extracted_dir.exists():
+                print(f"Extracted directory {extracted_dir.name} already exists. Skipping {filename}.")
+                continue
+                
+        dest_file = output_dir / filename
         
         # Check if zip is corrupted
         is_corrupted = False
+
         if filename.endswith(".zip") and dest_file.exists():
             try:
                 with zipfile.ZipFile(dest_file, 'r') as z:
@@ -111,7 +126,29 @@ if __name__ == "__main__":
         if filename.endswith(".zip"):
             try:
                 unzip_file(dest_file, output_dir)
+                
+                # Automatically rename extracted folders to clean names
+                folder_renames = {
+                    "Expt 1 - Si-based Degradation": "Expt1_Si",
+                    "Expt 2,2 - C-based Degradation 2": "Expt2_C",
+                    "Expt 3 - Cathode Degradation and Li-Plating": "Expt3_Cathode_Plating",
+                    "Expt 4 - Drive Cycle Aging (Control)": "Expt4_DriveCycle",
+                    "Expt 5 - Standard Cycle Aging (Control)": "Expt5_StandardCycle"
+                }
+                for raw_name, clean_name in folder_renames.items():
+                    raw_path = output_dir / raw_name
+                    clean_path = output_dir / clean_name
+                    if raw_path.exists():
+                        if clean_path.exists():
+                            shutil.rmtree(clean_path)
+                        os.rename(raw_path, clean_path)
+                        print(f"Renamed folder: {raw_name} -> {clean_name}")
+                        
                 print(f"Successfully processed {filename}.")
+                # Delete zip file to save disk space
+                if dest_file.exists():
+                    os.remove(dest_file)
+                    print(f"Removed zip file: {dest_file.name} to save space.")
             except Exception as e:
                 print(f"Error unzipping {filename}: {e}", file=sys.stderr)
                 # If unzipping failed, delete the zip file so next run can re-download
@@ -119,7 +156,7 @@ if __name__ == "__main__":
                     os.remove(dest_file)
                 continue
         else:
-            shutil.copy(dest_file, output_dir / filename)
-            print(f"Copied {filename} to {output_dir}.")
+            print(f"Successfully downloaded: {filename}")
 
     print("\nAll files downloaded and processed successfully!")
+

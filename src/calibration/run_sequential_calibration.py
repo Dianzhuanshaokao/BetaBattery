@@ -26,8 +26,14 @@ def discover_experiment_conditions(data_dir: Path) -> list[dict]:
     """
     conditions = []
     
-    # Check for subdirectories
-    subdirs = [d for d in data_dir.iterdir() if d.is_dir() and "T_" in d.name]
+    # Check for subdirectories recursively
+    subdirs = []
+    try:
+        for d in data_dir.rglob("*"):
+            if d.is_dir() and "T_" in d.name:
+                subdirs.append(d)
+    except Exception:
+        pass
     
     if subdirs:
         for d in subdirs:

@@ -60,7 +60,8 @@ def process_cell(expt_dir: Path, summary_file: Path):
     
     expt_name = expt_dir.name.split("-")[0].strip().replace(" ", "_")
     cell_folder_name = f"{temp_num}T_1C_{expt_name}_cell_{cell_id}"
-    cell_output_dir = data_dir / cell_folder_name
+    cell_output_dir = cleaned_dir / cell_folder_name
+
 
     
     print(f"\nProcessing {expt_dir.name} - Cell {cell_id} ({temp_str})")
