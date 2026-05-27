@@ -13,7 +13,12 @@ BetaBattery/
 ├── data/
 │   ├── special_conditions.md     # Catalog of special operating conditions (FC, DST, HPPC)
 │   ├── experimental_summary_sample.csv
-│   └── experimental_traces_sample.csv
+│   ├── experimental_traces_sample.csv
+│   ├── SP1_25C_LC_OCV_11_5_2015.zip  # Samsung INR18650-20R Low Current OCV data
+│   ├── SP1_Initial%20capacity_10_16_2015.zip  # Samsung INR18650-20R SP1 Initial Capacity data
+│   ├── SP2_25C_DST.zip           # Samsung INR18650-20R DST Profile data
+│   ├── SP2_25C_FUDS.zip          # Samsung INR18650-20R FUDS Profile data
+│   └── SP2_Initial_capacity_10_16_2015.zip  # Samsung INR18650-20R SP2 Initial Capacity data
 ├── results/                      # Simulation output figures and parameter json files
 ├── slurm/
 │   ├── run_batch_simulation.sbatch  # SLURM script for parallel batch simulation
@@ -25,8 +30,9 @@ BetaBattery/
 │   │   ├── sbi_engine.py             # Normalizing flows and SNPE calibration engine
 │   │   └── plot_predictive_check.py  # Validation utility comparing calibrated vs nominal curves
 │   └── degradation/
-│       ├── simulator.py              # DFN simulator with customized degradation physics
-│       └── rpt_features.py           # Feature extractors (SOH, dQ/dV peaks, DCIR)
+│   │   ├── simulator.py              # DFN simulator with customized degradation physics
+│   │   └── rpt_features.py           # Feature extractors (SOH, dQ/dV peaks, DCIR)
+│   └── tests/                        # PyTest suite for verifying simulator mechanics
 └── tests/                        # PyTest suite for verifying simulator mechanics
 ```
 
@@ -67,6 +73,7 @@ This iterates checkpoint-by-checkpoint (re-running calibration every time a new 
 
 ## 📈 Current Project Progress
 
+- [x] **Samsung INR18650-20R Datasets**: Downloaded and populated the `data/` folder with official CALCE open-source experimental datasets (low-current OCV, DST, FUDS, and initial capacity profiles).
 - [x] **Core Simulator Refactoring**: Integrated charge-first protocols and set initial SOC to 0.0. Added extraction mapping for RPT step indices.
 - [x] **Dynamic Termination**: Implemented SOH-based early stopping (terminating immediately if SOH < 90%) to save compute resources.
 - [x] **5-Parameter Specs**: Configured the 5 key physical parameters (`sei_solvent_diffusivity`, `plating_rate_constant`, `negative_lam_rate`, `negative_critical_stress`, `positive_lam_rate`) in the calibration spec.
