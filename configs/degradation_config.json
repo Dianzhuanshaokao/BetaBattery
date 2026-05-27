@@ -16,6 +16,7 @@
   "parameter_updates": {
     "Ambient temperature [K]": 298.15,
     "Initial temperature [K]": 298.15,
-    "Nominal cell capacity [A.h]": 2.0
+    "Nominal cell capacity [A.h]": 5.0
   }
 }
+
