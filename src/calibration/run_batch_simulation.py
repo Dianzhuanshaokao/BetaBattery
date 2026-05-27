@@ -32,7 +32,7 @@ def run_single_config(config_id, theta_raw, spec):
     # 2. Run simulator
     try:
         model_config = DegradationModelConfig(parameter_set="OKane2023")
-        protocol = ProtocolConfig(cycles_per_checkpoint=10, n_checkpoints=5)
+        protocol = ProtocolConfig(cycles_per_checkpoint=10, n_checkpoints=20)
         
         simulator = CoupledDegradationSimulator(model_config, protocol)
         df_summary, df_traces, df_features = simulator.run(parameter_overrides=parameter_overrides)
@@ -148,9 +148,6 @@ def main():
     axes_discharge = axes_discharge.flatten()
     axes_dqdv = axes_dqdv.flatten()
     
-    # 5 colors for 5 checkpoints (Cycles 10, 20, 30, 40, 50)
-    colors = plt.cm.viridis(np.linspace(0.1, 0.9, 5))
-    
     for r in results:
         config_id = r["config_id"]
         status = r["status"]
@@ -167,26 +164,29 @@ def main():
             
         # Plot Capacity-Voltage curves
         df_discharge_traces = df_traces[df_traces["trace_role"] == "low_rate_discharge"]
-        for checkpoint in range(1, 6):
+        unique_cps = sorted(df_discharge_traces["checkpoint"].unique())
+        colors = plt.cm.viridis(np.linspace(0.1, 0.9, max(len(unique_cps), 1)))
+        
+        for idx, checkpoint in enumerate(unique_cps):
             df_cp = df_discharge_traces[df_discharge_traces["checkpoint"] == checkpoint]
             if not df_cp.empty:
-                ax_d.plot(df_cp["capacity_ah"], df_cp["voltage_v"], label=f"Cycle {checkpoint*10}", color=colors[checkpoint-1], lw=1.5)
+                ax_d.plot(df_cp["capacity_ah"], df_cp["voltage_v"], label=f"Cycle {checkpoint*10}", color=colors[idx], lw=1.5)
                 
         ax_d.set_title(f"Config {config_id}", fontsize=12, fontweight='bold')
         ax_d.grid(True, linestyle="--", alpha=0.5)
         
         # Plot dQ/dV curves
         df_discharge_features = df_features[df_features["trace_role"] == "low_rate_discharge"]
-        for checkpoint in range(1, 6):
+        for idx, checkpoint in enumerate(unique_cps):
             df_cp = df_discharge_features[df_discharge_features["checkpoint"] == checkpoint]
             if not df_cp.empty:
-                ax_q.plot(df_cp["voltage_v"], df_cp["dq_dv"], label=f"Cycle {checkpoint*10}", color=colors[checkpoint-1], lw=1.5)
+                ax_q.plot(df_cp["voltage_v"], df_cp["dq_dv"], label=f"Cycle {checkpoint*10}", color=colors[idx], lw=1.5)
                 
         ax_q.set_title(f"Config {config_id}", fontsize=12, fontweight='bold')
         ax_q.grid(True, linestyle="--", alpha=0.5)
         
     # Label and format Capacity-Voltage figures
-    fig_discharge.suptitle("Discharge Capacity vs Voltage Curves (10 Configs, 50 Cycles)", fontsize=16, fontweight='bold')
+    fig_discharge.suptitle("Discharge Capacity vs Voltage Curves (10 Configs, SOH down to 90%)", fontsize=16, fontweight='bold')
     for ax in axes_discharge:
         ax.tick_params(labelsize=10)
     fig_discharge.text(0.5, 0.02, "Discharge Capacity (Ah)", ha="center", fontsize=14, fontweight='bold')
@@ -202,7 +202,7 @@ def main():
     plt.close(fig_discharge)
     
     # Label and format dQ/dV figures
-    fig_dqdv.suptitle("Incremental Capacity (dQ/dV) vs Voltage Curves (10 Configs, 50 Cycles)", fontsize=16, fontweight='bold')
+    fig_dqdv.suptitle("Incremental Capacity (dQ/dV) vs Voltage Curves (10 Configs, SOH down to 90%)", fontsize=16, fontweight='bold')
     for ax in axes_dqdv:
         ax.tick_params(labelsize=10)
     fig_dqdv.text(0.5, 0.02, "Voltage (V)", ha="center", fontsize=14, fontweight='bold')

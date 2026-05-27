@@ -50,21 +50,21 @@ def _default_var_pts() -> Dict[str, int]:
 
 def _default_ageing_steps() -> List[str]:
     return [
-        "Discharge at 1C until 2.5V",
         "Charge at 1.5C for 0.266667 hours or until 4.2V",
         "Charge at 1.0C for 0.300000 hours or until 4.2V",
         "Charge at 0.5C for 0.200000 hours or until 4.2V",
         "Hold at 4.2V until C/100",
+        "Discharge at 1C until 2.5V",
     ]
 
 
 def _default_rpt_steps() -> List[str]:
     return [
         "Rest for 30 minutes",
-        "Discharge at 0.1C until 2.5 V",
-        "Rest for 30 minutes",
         "Charge at 0.1C until 4.2 V",
         "Hold at 4.2 V until C/100",
+        "Rest for 30 minutes",
+        "Discharge at 0.1C until 2.5 V",
         "Rest for 10 minutes",
         "Discharge at 1C for 10 seconds",
     ]
@@ -72,12 +72,12 @@ def _default_rpt_steps() -> List[str]:
 
 def _default_extractors() -> Dict[str, Any]:
     return {
-        "capacity_step_index": 1,
+        "capacity_step_index": 4,
         "dcir_rest_step_index": 5,
         "dcir_pulse_step_index": 6,
         "hppc_pulse_step_index": 6,
-        "low_rate_discharge_step_index": 1,
-        "low_rate_charge_step_index": 3,
+        "low_rate_discharge_step_index": 4,
+        "low_rate_charge_step_index": 1,
         "pulse_pairs": [],
     }
 
@@ -86,7 +86,7 @@ def _default_extractors() -> Dict[str, Any]:
 class DegradationModelConfig:
     parameter_set: str = "OKane2023"
     ambient_temperature_c: float = 25.0
-    initial_soc: float = 1.0
+    initial_soc: float = 0.0
     solver_preference: str = "casadi"
     solver_rtol: float = 1e-6
     solver_atol: float = 1e-6
@@ -254,6 +254,16 @@ class CoupledDegradationSimulator:
                 trace_frames.append(trace_df)
                 feature_frames.append(feature_df)
                 starting_solution = solution
+                
+                # Check stopping criterion: SOH (discharge capacity) drops below 90% of the first RPT capacity
+                base_cap = rows[0]["capacity_01c_ah"]
+                soh = 100.0 * summary_row["capacity_01c_ah"] / max(base_cap, 1e-9)
+                if soh < 90.0:
+                    print(
+                        f"[Early Stopping] SOH dropped to {soh:.2f}% (< 90.0%) at checkpoint {checkpoint}. Stopping simulation.",
+                        flush=True
+                    )
+                    break
             except Exception as e:
                 diagnosis = diagnose_solver_failure(e)
                 print(
