@@ -11,6 +11,16 @@ BetaBattery/
 ├── configs/
 │   └── calibration_spec.json     # Configuration file defining the parameters to calibrate
 ├── data/
+│   ├── CALCE/                    # Cleaned and 30s-resampled CALCE experimental traces
+│   │   ├── SP1_25C_LC_OCV_11_5_2015.csv
+│   │   ├── SP1_Initial_capacity_10_16_2015.csv
+│   │   ├── SP2_25C_DST_50SOC.csv
+│   │   ├── SP2_25C_DST_80SOC.csv
+│   │   ├── SP2_25C_FUDS_50SOC.csv
+│   │   ├── SP2_25C_FUDS_80SOC.csv
+│   │   ├── SP2_25C_US06_50SOC.csv
+│   │   ├── SP2_25C_US06_80SOC.csv
+│   │   └── SP2_Initial_capacity_10_16_2015.csv
 │   ├── special_conditions.md     # Catalog of special operating conditions (FC, DST, HPPC)
 │   ├── experimental_summary_sample.csv
 │   ├── experimental_traces_sample.csv
@@ -73,7 +83,7 @@ This iterates checkpoint-by-checkpoint (re-running calibration every time a new 
 
 ## 📈 Current Project Progress
 
-- [x] **Samsung INR18650-20R Datasets**: Downloaded and populated the `data/` folder with official CALCE open-source experimental datasets (low-current OCV, DST, FUDS, and initial capacity profiles).
+- [x] **Samsung INR18650-20R Datasets**: Downloaded, unzipped, and cleaned the CALCE experimental datasets (low-current OCV, DST, FUDS, US06, and initial capacity profiles), downsampling to a 30s record interval and exporting project-aligned traces under `data/CALCE/`.
 - [x] **Core Simulator Refactoring**: Integrated charge-first protocols and set initial SOC to 0.0. Added extraction mapping for RPT step indices.
 - [x] **Dynamic Termination**: Implemented SOH-based early stopping (terminating immediately if SOH < 90%) to save compute resources.
 - [x] **5-Parameter Specs**: Configured the 5 key physical parameters (`sei_solvent_diffusivity`, `plating_rate_constant`, `negative_lam_rate`, `negative_critical_stress`, `positive_lam_rate`) in the calibration spec.
