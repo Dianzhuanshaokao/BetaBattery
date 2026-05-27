@@ -40,9 +40,9 @@ def main():
     print(f"Saved summary sample to: {summary_path}", flush=True)
     
     # 2. Save experimental traces sample
-    # Columns needed: checkpoint, voltage_v, capacity_ah for low_rate_discharge
+    # Columns needed: checkpoint, trace_role, time_s, current_a, voltage_v, capacity_ah for low_rate_discharge
     df_discharge_traces = df_traces[df_traces["trace_role"] == "low_rate_discharge"].copy()
-    trace_cols = ["checkpoint", "voltage_v", "capacity_ah"]
+    trace_cols = ["checkpoint", "trace_role", "time_s", "current_a", "voltage_v", "capacity_ah"]
     df_trace_sample = df_discharge_traces[trace_cols].copy()
     
     # Add minor measurement noise (e.g. 2mV voltage noise, 1mAh capacity noise)

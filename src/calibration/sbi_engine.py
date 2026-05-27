@@ -180,10 +180,18 @@ def extract_features_from_experimental_data(
         features.extend([soh, dcir])
         
         # 2. Trace features
-        cp_trace = traces_df[traces_df["checkpoint"] == cp]
+        cp_trace = traces_df[traces_df["checkpoint"] == cp].copy()
         if not cp_trace.empty:
+            # Automatically populate columns required by compute_dqdv_curve if they are missing
+            if "trace_role" not in cp_trace.columns:
+                cp_trace["trace_role"] = "low_rate_discharge"
+            if "time_s" not in cp_trace.columns:
+                # Mock time_s (since normalize_trace expects it for sorting and elapsed time)
+                cp_trace["time_s"] = np.arange(len(cp_trace), dtype=float)
+            if "current_a" not in cp_trace.columns:
+                cp_trace["current_a"] = -0.5  # mock negative current for discharge
+                
             try:
-                # compute_dqdv_curve expects a DataFrame with columns "voltage_v" and "capacity_ah"
                 curve = compute_dqdv_curve(cp_trace, window_size=window_size)
                 features.extend([curve.peak_voltage_v, curve.peak_height, curve.area_abs])
             except Exception as e:
@@ -193,4 +201,5 @@ def extract_features_from_experimental_data(
             features.extend([2.5, 0.0, 0.0])
             
     return np.array(features, dtype=float)
+
 

@@ -4,9 +4,8 @@
 #SBATCH -w c11
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=10
-#SBATCH --mem=32G
-#SBATCH --time=02:00:00
+#SBATCH --cpus-per-task=32
+#SBATCH --mem=64G
 #SBATCH --output=/home/zxsun/BetaBattery/logs/%x-%j.out
 #SBATCH --error=/home/zxsun/BetaBattery/logs/%x-%j.err
 
@@ -25,4 +24,5 @@ python src/calibration/run_sbi_calibration.py \
     --traces data/experimental_traces_sample.csv \
     --output results/calibrated_parameters.json \
     --simulations 500 \
-    --jobs 10
+    --jobs 32
+
