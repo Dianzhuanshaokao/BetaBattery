@@ -70,10 +70,14 @@ This iterates checkpoint-by-checkpoint (re-running calibration every time a new 
 - `results/parameter_aging_trajectory.json`: The sequence of estimated parameter vectors $\{\theta_1, \theta_2, \dots, \theta_K\}$ over cycle numbers.
 - `results/parameter_drift_curves.png`: Time-series plots of each parameter showing their drift under historical cycling.
 
+*Note: This pipeline supports **automatic checkpoint-level resume**. If the Slurm job is cancelled or interrupted, resubmitting the job will automatically detect the completed checkpoints from the JSON trajectory file and continue calibrating from where it left off. To force a clean start from checkpoint 1, pass the `--force-fresh` flag.*
+
 ---
 
 ## 📈 Current Project Progress
-
+- [x] **Auto-Resume and Atomic Iteration Saving**: Added automatic checkpoint-level recovery (`--force-fresh` override) and atomic `.tmp` file replacement with parameter drift plot updates at the end of every calibration iteration to protect against job hangs or cancellations.
+- [x] **Physical Protocol Alignment**: Resolved solver non-convergence by adjusting the constant voltage (CV) charge step transition from a current-based cutoff to a time-based duration cutoff, ensuring physical smoothness.
+- [x] **Solver Timeout and Step limits**: Refactored the simulation subprocess to enforce a maximum step limit of 2000 and a subprocess-level timeout of 180 seconds to prevent job deadlocks.
 - [x] **Samsung INR18650-20R Datasets**: Downloaded and unzipped the CALCE experimental datasets (low-current OCV, DST, FUDS, US06, and initial capacity profiles), downsampling to a 30s record interval and exporting project-aligned traces under `data/CALCE/`.
 - [x] **LG M50T NCM811/Graphite Dataset**: Automated downloading (~48 GB across 5 experiments) via high-speed `aria2c` multi-threaded API from Zenodo.
 - [x] **Automated Preprocessing Script (`process_lg_m50.py`)**: Traverses experimental directories, cleans and aligns 0.1C OCV discharge traces, resamples timeseries to 30s intervals, interpolates missing DCIR values, and creates standard `{temp}T_1C_{expt}_{cell}/` folders.
