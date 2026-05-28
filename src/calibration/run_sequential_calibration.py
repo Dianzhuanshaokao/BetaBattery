@@ -267,6 +267,11 @@ def main():
         default=10,
         help="Number of cycles per checkpoint simulation"
     )
+    parser.add_argument(
+        "--force-fresh",
+        action="store_true",
+        help="If set, ignore existing trajectory files and start a fresh calibration from scratch."
+    )
     args = parser.parse_args()
 
     spec_path = project_root / "configs" / "calibration_spec.json"
@@ -291,24 +296,36 @@ def main():
     # 2. Determine available checkpoints from summary
     # We read the first condition to determine checkpoints
     first_summary = pd.read_csv(conditions[0]["summary"])
-    available_checkpoints = sorted([int(cp) for cp in first_summary["checkpoint"].unique() if cp > 0])
+    all_checkpoints = sorted([int(cp) for cp in first_summary["checkpoint"].unique() if cp > 0])
     if args.max_checkpoints is not None:
-        available_checkpoints = available_checkpoints[:args.max_checkpoints]
-    print(f"Available RPT checkpoints for sequential calibration: {available_checkpoints}", flush=True)
-
-
+        all_checkpoints = all_checkpoints[:args.max_checkpoints]
+        
+    traj_path = results_dir / "parameter_aging_trajectory.json"
+    trajectory, available_checkpoints = load_and_filter_trajectory(
+        traj_path=traj_path,
+        all_checkpoints=all_checkpoints,
+        force_fresh=args.force_fresh
+    )
+    
+    print(f"Total available checkpoints: {all_checkpoints}", flush=True)
+    print(f"Remaining checkpoints to calibrate: {available_checkpoints}", flush=True)
+    
+    if not available_checkpoints:
+        print("\nAll checkpoints already calibrated. Nothing to do!", flush=True)
+        return
 
     # 3. Sequential calibration loop
-    trajectory = []
-    
     calibrator = MultiConditionSBICalibrator(spec_path=str(spec_path), conditions=conditions)
     
-    for k in range(1, len(available_checkpoints) + 1):
-        active_checkpoints = available_checkpoints[:k]
-        current_max_checkpoint = active_checkpoints[-1]
+    for idx, current_max_checkpoint in enumerate(available_checkpoints):
+        # Determine overall iteration index relative to all checkpoints
+        overall_idx = all_checkpoints.index(current_max_checkpoint) + 1
         current_cycle = int(first_summary[first_summary["checkpoint"] == current_max_checkpoint].iloc[0]["cycle"])
         
-        print(f"\n--- Iteration {k}/{len(available_checkpoints)}: Calibrating up to Checkpoint {current_max_checkpoint} (Cycle {current_cycle}) ---", flush=True)
+        print(f"\n--- Iteration {overall_idx}/{len(all_checkpoints)}: Calibrating up to Checkpoint {current_max_checkpoint} (Cycle {current_cycle}) ---", flush=True)
+        
+        # Build active checkpoints list up to current checkpoint (inclusive)
+        active_checkpoints = all_checkpoints[:all_checkpoints.index(current_max_checkpoint) + 1]
         
         # 3.1 Extract feature vector from experimental data for active checkpoints
         x_obs_global = []
@@ -344,39 +361,47 @@ def main():
         for name, value in calibrated_params.items():
             print(f"  {name}: {value:.4e}", flush=True)
             
-    # 4. Save trajectory to JSON
-    traj_path = results_dir / "parameter_aging_trajectory.json"
-    with open(traj_path, "w") as f:
-        json.dump(trajectory, f, indent=4)
-    print(f"\nSaved aging parameter trajectory to: {traj_path}", flush=True)
-
-    # 5. Plot Parameter Drift curves
-    df_traj = []
-    for r in trajectory:
-        row = {"cycle": r["cycle"], "checkpoint": r["checkpoint"]}
-        row.update(r["parameters"])
-        df_traj.append(row)
-    df_traj = pd.DataFrame(df_traj)
-    
-    param_names = list(trajectory[0]["parameters"].keys())
-    fig, axes = plt.subplots(len(param_names), 1, figsize=(8, 2.5 * len(param_names)), sharex=True)
-    if len(param_names) == 1:
-        axes = [axes]
-        
-    for idx, name in enumerate(param_names):
-        ax = axes[idx]
-        ax.plot(df_traj["cycle"], df_traj[name], marker='o', color='#1f77b4', lw=2)
-        ax.set_ylabel(name, fontsize=10, fontweight='bold')
-        ax.grid(True, linestyle="--", alpha=0.5)
-        
-    axes[-1].set_xlabel("Cycles", fontsize=11, fontweight='bold')
-    fig.suptitle("Physical Parameter Drift over Aging Cycles", fontsize=14, fontweight='bold')
-    plt.tight_layout(rect=[0, 0, 1, 0.96])
-    
-    drift_plot_path = results_dir / "parameter_drift_curves.png"
-    fig.savefig(drift_plot_path, dpi=150)
-    print(f"Saved parameter drift visualization to: {drift_plot_path}", flush=True)
-    plt.close(fig)
+        # 3.3 Atomic save to trajectory JSON
+        temp_path = traj_path.with_suffix(".json.tmp")
+        try:
+            with open(temp_path, "w") as f:
+                json.dump(trajectory, f, indent=4)
+            import os
+            os.replace(temp_path, traj_path)
+            print(f"Saved intermediate parameter trajectory to: {traj_path}", flush=True)
+        except Exception as e:
+            print(f"Warning: Failed to save trajectory JSON atomically: {e}", flush=True)
+            
+        # 3.4 Update Parameter Drift curves plot
+        try:
+            df_traj = []
+            for r in trajectory:
+                row = {"cycle": r["cycle"], "checkpoint": r["checkpoint"]}
+                row.update(r["parameters"])
+                df_traj.append(row)
+            df_traj = pd.DataFrame(df_traj)
+            
+            param_names = list(trajectory[0]["parameters"].keys())
+            fig, axes = plt.subplots(len(param_names), 1, figsize=(8, 2.5 * len(param_names)), sharex=True)
+            if len(param_names) == 1:
+                axes = [axes]
+                
+            for p_idx, name in enumerate(param_names):
+                ax = axes[p_idx]
+                ax.plot(df_traj["cycle"], df_traj[name], marker='o', color='#1f77b4', lw=2)
+                ax.set_ylabel(name, fontsize=10, fontweight='bold')
+                ax.grid(True, linestyle="--", alpha=0.5)
+                
+            axes[-1].set_xlabel("Cycles", fontsize=11, fontweight='bold')
+            fig.suptitle("Physical Parameter Drift over Aging Cycles", fontsize=14, fontweight='bold')
+            plt.tight_layout(rect=[0, 0, 1, 0.96])
+            
+            drift_plot_path = results_dir / "parameter_drift_curves.png"
+            fig.savefig(drift_plot_path, dpi=150)
+            plt.close(fig)
+            print(f"Updated parameter drift visualization at: {drift_plot_path}", flush=True)
+        except Exception as e:
+            print(f"Warning: Failed to update drift plot: {e}", flush=True)
 
 
 if __name__ == "__main__":
