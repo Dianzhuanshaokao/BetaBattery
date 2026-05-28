@@ -77,10 +77,11 @@ This iterates checkpoint-by-checkpoint (re-running calibration every time a new 
 ## 📈 Current Project Progress
 - [x] **Auto-Resume and Atomic Iteration Saving**: Added automatic checkpoint-level recovery (`--force-fresh` override) and atomic `.tmp` file replacement with parameter drift plot updates at the end of every calibration iteration to protect against job hangs or cancellations.
 - [x] **Physical Protocol Alignment**: Resolved solver non-convergence by adjusting the constant voltage (CV) charge step transition from a current-based cutoff to a time-based duration cutoff, ensuring physical smoothness.
-- [x] **Solver Timeout and Step limits**: Refactored the simulation subprocess to enforce a maximum step limit of 2000 and a subprocess-level timeout of 180 seconds to prevent job deadlocks.
+- [x] **Solver Timeout and Step limits**: Refactored the simulation subprocess to enforce a maximum step limit of 2000 and a subprocess-level timeout. Configured the timeout to scale dynamically (`max(checkpoints) * 600.0` seconds) to avoid premature termination during multi-cycle runs.
 - [x] **Samsung INR18650-20R Datasets**: Downloaded and unzipped the CALCE experimental datasets (low-current OCV, DST, FUDS, US06, and initial capacity profiles), downsampling to a 30s record interval and exporting project-aligned traces under `data/CALCE/`.
-- [x] **LG M50T NCM811/Graphite Dataset**: Automated downloading (~48 GB across 5 experiments) via high-speed `aria2c` multi-threaded API from Zenodo.
-- [x] **Automated Preprocessing Script (`process_lg_m50.py`)**: Traverses experimental directories, cleans and aligns 0.1C OCV discharge traces, resamples timeseries to 30s intervals, interpolates missing DCIR values, and creates standard `{temp}T_1C_{expt}_{cell}/` folders.
+- [x] **LG M50T NCM811/Graphite Dataset**: Automated downloading (~48 GB across all 5 experiments) via high-speed `aria2c` multi-threaded API from Zenodo.
+- [x] **Automated Preprocessing Script (`process_lg_m50.py`)**: Traverses experimental directories, cleans and aligns 0.1C OCV discharge traces, resamples timeseries to 30s intervals, interpolates missing DCIR values, and creates standard `{temp}T_1C_{expt}_{cell}/` folders. Resolves casing directory differences (e.g. Cell A vs cell A).
+- [x] **LG M50T Data Processing Completion**: Successfully processed all 5 experiments, compiling 40 experimental cells into standard cleaned schema directories.
 - [x] **Multi-Temperature Calibration Support**: Modified `run_sequential_calibration.py` to auto-detect nominal cell capacity (5.0 Ah for LG M50T vs 2.0 Ah for Samsung 20R) and handle folders with multiple underscores, enabling selective cell calibration via `--folders` flag.
 - [x] **Core Simulator Refactoring**: Integrated charge-first protocols and set initial SOC to 0.0. Added extraction mapping for RPT step indices.
 - [x] **Dynamic Termination**: Implemented SOH-based early stopping (terminating immediately if SOH < 90%) to save compute resources.
@@ -92,12 +93,11 @@ This iterates checkpoint-by-checkpoint (re-running calibration every time a new 
 
 ## 📋 Future To-Dos & Next Steps
 
-1. **Complete LG M50T Download & Unzip**:
-   - Wait for background downloader (`download_lg_m50.py`) to finish unzipping remaining experiments (Expt 3, Expt 4, Expt 5).
-   - Re-run `process_lg_m50.py` to compile the remaining cells.
+1. **Monitor Active Sequential Calibration**:
+   - Track progress of active Slurm job **30867** on node `c11` (currently calibrating Expt2 cell C at 25°C). Ensure it successfully generates `parameter_aging_trajectory.json` checkpoint files.
    
 2. **Sequential Multi-Temperature Calibration Validation**:
-   - Run sequential calibration `--folders 10T_1C_Expt_1_cell_A,25T_1C_Expt_1_cell_D,40T_1C_Expt_1_cell_K` to extract physical parameter degradation trajectories under different ambient temperatures.
+   - Run sequential calibration on other cells (e.g. `--folders 10T_1C_Expt2_C_cell_A,40T_1C_Expt2_C_cell_E`) to extract physical parameter degradation trajectories under different ambient temperatures.
    
 3. **Posterior Predictive Check**:
    - Run `plot_predictive_check.py` on the calibrated output parameters to verify that the model correctly reproduces the experimental capacity fade and peak shifts.
