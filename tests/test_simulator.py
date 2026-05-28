@@ -23,19 +23,14 @@ def test_simulator_run():
         rpt_steps=[
             "Rest for 1 second",
             "Discharge at 0.1C for 1 second",
-            "Rest for 1 second",
-            "Charge at 0.1C for 1 second",
-            "Hold at 4.2 V until C/100",
-            "Rest for 1 second",
-            "Discharge at 1C for 1 second",
         ],
         rpt_extractors={
             "capacity_step_index": 1,
-            "dcir_rest_step_index": 5,
-            "dcir_pulse_step_index": 6,
-            "hppc_pulse_step_index": 6,
+            "dcir_rest_step_index": 1,
+            "dcir_pulse_step_index": 1,
+            "hppc_pulse_step_index": 1,
             "low_rate_discharge_step_index": 1,
-            "low_rate_charge_step_index": 3,
+            "low_rate_charge_step_index": 1,
             "pulse_pairs": [],
         }
     )

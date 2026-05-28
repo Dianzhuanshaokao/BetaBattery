@@ -11,11 +11,25 @@ def run_sbi_single_simulation_worker(
     calibration_spec: list,
     model_config: Any,
     protocol: Any,
-    checkpoints: list
+    checkpoints: list,
+    timeout: float = 180.0
 ) -> np.ndarray:
     """Run a single simulation and extract features for SBI training."""
-    from degradation.simulator import CoupledDegradationSimulator
     from degradation.rpt_features import compute_dqdv_curve
+    import uuid
+    import subprocess
+    import sys
+    import os
+    import pickle
+    from pathlib import Path
+    
+    project_root = Path(__file__).resolve().parents[2]
+    scratch_dir = project_root / "scratch"
+    scratch_dir.mkdir(parents=True, exist_ok=True)
+    
+    unique_id = uuid.uuid4().hex
+    input_path = scratch_dir / f"sim_in_{unique_id}.pkl"
+    output_path = scratch_dir / f"sim_out_{unique_id}.pkl"
     
     # 1. Decode theta to parameter updates
     parameter_updates = {}
@@ -28,15 +42,61 @@ def run_sbi_single_simulation_worker(
         for target in spec.get("targets", []):
             parameter_updates[target] = val
             
-    # 2. Run simulation
+    # Write inputs to pickle
+    with open(input_path, "wb") as f:
+        pickle.dump({
+            "model_config": model_config,
+            "protocol": protocol,
+            "parameter_updates": parameter_updates
+        }, f)
+        
     sim_summary = pd.DataFrame()
     sim_trace = pd.DataFrame()
+    
     try:
-        simulator = CoupledDegradationSimulator(model_config, protocol)
-        sim_summary, sim_trace, _ = simulator.run(parameter_overrides=parameter_updates)
-    except Exception as e:
-        print(f"[SBI worker warning] Simulation failed: {e}", flush=True)
+        runner_path = project_root / "src" / "calibration" / "run_single_simulation_subproc.py"
+        env = dict(os.environ)
+        env["PYTHONPATH"] = str(project_root / "src")
         
+        result = subprocess.run(
+            [sys.executable, str(runner_path), str(input_path), str(output_path)],
+            timeout=timeout,
+            capture_output=True,
+            text=True,
+            env=env
+        )
+        
+        if result.returncode == 0 and output_path.exists():
+            with open(output_path, "rb") as f:
+                out_data = pickle.load(f)
+            if out_data.get("success", False):
+                sim_summary = out_data["sim_summary"]
+                sim_trace = out_data["sim_trace"]
+            else:
+                print(f"[SBI worker warning] Simulation subproc failed: {out_data.get('error')}", flush=True)
+                if "traceback" in out_data:
+                    print(out_data["traceback"], flush=True)
+        else:
+            print(f"[SBI worker warning] Simulation subproc exited with code {result.returncode}\n"
+                  f"stdout: {result.stdout}\nstderr: {result.stderr}", flush=True)
+                  
+    except subprocess.TimeoutExpired:
+        print(f"[SBI worker warning] Simulation timed out (exceeded {timeout}s)!", flush=True)
+    except Exception as e:
+        print(f"[SBI worker warning] Unexpected simulation error: {e}", flush=True)
+    finally:
+        # Clean up temp files
+        try:
+            if input_path.exists():
+                input_path.unlink()
+        except Exception:
+            pass
+        try:
+            if output_path.exists():
+                output_path.unlink()
+        except Exception:
+            pass
+            
     # 3. Extract features checkpoint by checkpoint
     features = []
     for cp in checkpoints:

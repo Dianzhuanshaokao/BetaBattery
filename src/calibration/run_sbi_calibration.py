@@ -58,10 +58,52 @@ def main():
         model_config = DegradationModelConfig.from_config_file(config_path)
     else:
         model_config = DegradationModelConfig(parameter_set="OKane2023")
-    protocol = ProtocolConfig(cycles_per_checkpoint=10, n_checkpoints=5)
+
+    import pandas as pd
+    sum_df = pd.read_csv(args.summary)
+    checkpoints = sorted([int(cp) for cp in sum_df["checkpoint"].unique() if cp > 0])
+    
+    cp1_row = sum_df[sum_df["checkpoint"] == 1]
+    if not cp1_row.empty:
+        dyn_cycles = int(cp1_row.iloc[0]["cycle"])
+    else:
+        dyn_cycles = 10
+        
+    summary_path = Path(args.summary).resolve()
+    path_str = str(summary_path).lower()
+    
+    protocol_kwargs = {
+        "cycles_per_checkpoint": dyn_cycles,
+        "n_checkpoints": max(checkpoints)
+    }
+    
+    if "expt1" in path_str:
+        protocol_kwargs["pre_ageing_steps"] = []
+        protocol_kwargs["ageing_cycle_steps"] = [
+            "Charge at 1C for 0.3 hours or until 4.2V",
+            "Discharge at 0.3C until 2.5V"
+        ]
+    elif "expt2" in path_str:
+        protocol_kwargs["pre_ageing_steps"] = [
+            "Charge at 1C for 0.7 hours or until 4.2V"
+        ]
+        protocol_kwargs["ageing_cycle_steps"] = [
+            "Charge at 1C for 0.15 hours or until 4.2V",
+            "Discharge at 0.3C for 0.5 hours or until 2.5V"
+        ]
+    elif "expt3" in path_str:
+        protocol_kwargs["pre_ageing_steps"] = [
+            "Charge at 1C for 0.85 hours or until 4.2V"
+        ]
+        protocol_kwargs["ageing_cycle_steps"] = [
+            "Charge at 1C until 4.2V",
+            "Hold at 4.2V until C/100",
+            "Discharge at 0.3C for 0.5 hours or until 2.5V"
+        ]
+        
+    protocol = ProtocolConfig(**protocol_kwargs)
     
     # 2. Extract feature vector from experimental data
-    checkpoints = list(range(1, protocol.n_checkpoints + 1))
     print(f"Extracting features for checkpoints: {checkpoints}...", flush=True)
     x_obs = extract_features_from_experimental_data(
         summary_csv_path=args.summary,

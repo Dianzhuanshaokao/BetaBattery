@@ -50,11 +50,11 @@ def _default_var_pts() -> Dict[str, int]:
 
 def _default_ageing_steps() -> List[str]:
     return [
+        "Discharge at 1C until 2.5V",
         "Charge at 1.5C for 0.266667 hours or until 4.2V",
         "Charge at 1.0C for 0.300000 hours or until 4.2V",
         "Charge at 0.5C for 0.200000 hours or until 4.2V",
         "Hold at 4.2V until C/100",
-        "Discharge at 1C until 2.5V",
     ]
 
 
@@ -64,19 +64,19 @@ def _default_rpt_steps() -> List[str]:
         "Charge at 0.1C until 4.2 V",
         "Hold at 4.2 V until C/100",
         "Rest for 30 minutes",
-        "Discharge at 0.1C until 2.5 V",
-        "Rest for 10 minutes",
         "Discharge at 1C for 10 seconds",
+        "Rest for 10 minutes",
+        "Discharge at 0.1C until 2.5 V",
     ]
 
 
 def _default_extractors() -> Dict[str, Any]:
     return {
-        "capacity_step_index": 4,
-        "dcir_rest_step_index": 5,
-        "dcir_pulse_step_index": 6,
-        "hppc_pulse_step_index": 6,
-        "low_rate_discharge_step_index": 4,
+        "capacity_step_index": 6,
+        "dcir_rest_step_index": 3,
+        "dcir_pulse_step_index": 4,
+        "hppc_pulse_step_index": 4,
+        "low_rate_discharge_step_index": 6,
         "low_rate_charge_step_index": 1,
         "pulse_pairs": [],
     }
@@ -116,6 +116,7 @@ class ProtocolConfig:
     period: str = "30 seconds"
     cycles_per_checkpoint: int = 10
     n_checkpoints: int = 5
+    pre_ageing_steps: List[str] = field(default_factory=list)
     ageing_cycle_steps: List[str] | Dict[str, Any] = field(default_factory=_default_ageing_steps)
     rpt_steps: List[str] = field(default_factory=_default_rpt_steps)
     rpt_extractors: Dict[str, Any] = field(default_factory=_default_extractors)
@@ -134,6 +135,7 @@ def select_solver(model_config: DegradationModelConfig) -> pybamm.BaseSolver:
         dt_max=model_config.solver_dt_max,
         max_step_decrease_count=model_config.solver_max_step_decrease_count,
         return_solution_if_failed_early=model_config.return_solution_if_failed_early,
+        extra_options_setup={"max_num_steps": 2000},
     )
 
 
@@ -146,6 +148,8 @@ def safe_parameter_update(parameter_values: pybamm.ParameterValues, updates: Dic
 
 def get_cycle_tuple(protocol: ProtocolConfig) -> tuple[str, ...]:
     steps: List[str] = []
+    if protocol.pre_ageing_steps:
+        steps.extend(protocol.pre_ageing_steps)
     for _ in range(protocol.cycles_per_checkpoint):
         steps.extend(protocol.ageing_cycle_steps)
     steps.extend(protocol.rpt_steps)
@@ -315,6 +319,9 @@ class CoupledDegradationSimulator:
                 )
                 raise e
 
+        if not rows:
+            return pd.DataFrame(), pd.DataFrame(), pd.DataFrame()
+            
         summary = compute_soh_pct(pd.DataFrame(rows))
         traces = pd.concat(trace_frames, ignore_index=True) if trace_frames else pd.DataFrame()
         features = pd.concat(feature_frames, ignore_index=True) if feature_frames else pd.DataFrame()

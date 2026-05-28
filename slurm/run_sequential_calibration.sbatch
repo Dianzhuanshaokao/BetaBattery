@@ -21,4 +21,5 @@ export PYTHONPATH=src
 # Runs iteration-by-iteration over RPT checkpoints, accumulating features
 python src/calibration/run_sequential_calibration.py \
     --simulations 200 \
-    --jobs 32
+    --jobs 32 \
+    --folders "25T_1C_Expt2_C_cell_C"

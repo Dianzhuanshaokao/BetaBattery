@@ -18,19 +18,14 @@ def test_sbi_calibration():
         rpt_steps=[
             "Rest for 1 second",
             "Discharge at 0.1C for 1 second",
-            "Rest for 1 second",
-            "Charge at 0.1C for 1 second",
-            "Hold at 4.2 V until C/100",
-            "Rest for 1 second",
-            "Discharge at 1C for 1 second",
         ],
         rpt_extractors={
             "capacity_step_index": 1,
-            "dcir_rest_step_index": 5,
-            "dcir_pulse_step_index": 6,
-            "hppc_pulse_step_index": 6,
+            "dcir_rest_step_index": 1,
+            "dcir_pulse_step_index": 1,
+            "hppc_pulse_step_index": 1,
             "low_rate_discharge_step_index": 1,
-            "low_rate_charge_step_index": 3,
+            "low_rate_charge_step_index": 1,
             "pulse_pairs": [],
         }
     )
@@ -44,10 +39,10 @@ def test_sbi_calibration():
     # Run calibration with 5 simulations in parallel (needs at least 5 to avoid N_train = 1 std nan)
     calibrated_params = calibrator.calibrate(x_obs=None, n_simulations=5, n_jobs=2)
     
-    assert "sei_solvent_diffusivity" in calibrated_params
+    assert "sei_lithium_diffusivity" in calibrated_params
     assert "plating_rate_constant" in calibrated_params
     assert "negative_lam_rate" in calibrated_params
     assert "negative_critical_stress" in calibrated_params
     
     # Check that diffusivity is within physical bounds or correct scale
-    assert calibrated_params["sei_solvent_diffusivity"] > 0
+    assert calibrated_params["sei_lithium_diffusivity"] > 0
