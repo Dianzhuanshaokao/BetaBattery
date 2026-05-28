@@ -12,7 +12,7 @@ def run_sbi_single_simulation_worker(
     model_config: Any,
     protocol: Any,
     checkpoints: list,
-    timeout: float = 180.0
+    timeout: float = 3600.0
 ) -> np.ndarray:
     """Run a single simulation and extract features for SBI training."""
     from degradation.rpt_features import compute_dqdv_curve

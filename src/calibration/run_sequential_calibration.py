@@ -177,7 +177,8 @@ def run_multi_condition_simulation(
             calibration_spec=calibration_spec,
             model_config=model_config,
             protocol=protocol,
-            checkpoints=checkpoints
+            checkpoints=checkpoints,
+            timeout=max(checkpoints) * 600.0
         )
         global_features.extend(features)
         
