@@ -19,6 +19,26 @@ from degradation.simulator import DegradationModelConfig, ProtocolConfig
 from calibration.sbi_engine import SBICalibrator, extract_features_from_experimental_data, run_sbi_single_simulation_worker
 
 
+def load_and_filter_trajectory(traj_path: Path, all_checkpoints: list[int], force_fresh: bool = False) -> tuple[list[dict], list[int]]:
+    """Loads existing trajectory data and filters the remaining checkpoints to run."""
+    trajectory = []
+    completed_checkpoints = set()
+    
+    if traj_path.exists() and not force_fresh:
+        try:
+            with open(traj_path, "r") as f:
+                trajectory = json.load(f)
+            for record in trajectory:
+                completed_checkpoints.add(record["checkpoint"])
+        except Exception as e:
+            print(f"Warning: Failed to parse existing trajectory JSON: {e}. Starting fresh.", flush=True)
+            trajectory = []
+            completed_checkpoints = set()
+            
+    remaining_checkpoints = [cp for cp in all_checkpoints if cp not in completed_checkpoints]
+    return trajectory, remaining_checkpoints
+
+
 def discover_experiment_conditions(data_dir: Path) -> list[dict]:
     """
     Scans the data directory for subfolders named like {temp}T_{rate}C (e.g. 25T_1C).
@@ -107,10 +127,49 @@ def run_multi_condition_simulation(
         model_config.parameter_updates["Ambient temperature [K]"] = cond["temp_c"] + 273.15
         model_config.parameter_updates["Initial temperature [K]"] = cond["temp_c"] + 273.15
         
-        protocol = ProtocolConfig(
-            cycles_per_checkpoint=cycles_per_checkpoint,
-            n_checkpoints=max(checkpoints)
-        )
+        # Determine dynamic cycles per checkpoint from summary data
+        sum_df = pd.read_csv(cond["summary"])
+        cp1_row = sum_df[sum_df["checkpoint"] == 1]
+        if not cp1_row.empty:
+            dyn_cycles = int(cp1_row.iloc[0]["cycle"])
+        else:
+            dyn_cycles = cycles_per_checkpoint
+
+        protocol_kwargs = {
+            "cycles_per_checkpoint": dyn_cycles,
+            "n_checkpoints": max(checkpoints)
+        }
+        
+        # Adjust protocol steps for specific experiments
+        name_lower = cond["name"].lower()
+        if "expt1" in name_lower:
+            # Expt 1: 0-30% SOC
+            protocol_kwargs["pre_ageing_steps"] = []
+            protocol_kwargs["ageing_cycle_steps"] = [
+                "Charge at 1C for 0.3 hours or until 4.2V",
+                "Discharge at 0.3C until 2.5V"
+            ]
+        elif "expt2" in name_lower:
+            # Expt 2: 70-85% SOC
+            protocol_kwargs["pre_ageing_steps"] = [
+                "Charge at 1C for 0.7 hours or until 4.2V"
+            ]
+            protocol_kwargs["ageing_cycle_steps"] = [
+                "Charge at 1C for 0.15 hours or until 4.2V",
+                "Discharge at 0.3C for 0.5 hours or until 2.5V"
+            ]
+        elif "expt3" in name_lower:
+            # Expt 3: 85-100% SOC
+            protocol_kwargs["pre_ageing_steps"] = [
+                "Charge at 1C for 0.85 hours or until 4.2V"
+            ]
+            protocol_kwargs["ageing_cycle_steps"] = [
+                "Charge at 1C until 4.2V",
+                "Hold at 4.2V until C/100",
+                "Discharge at 0.3C for 0.5 hours or until 2.5V"
+            ]
+            
+        protocol = ProtocolConfig(**protocol_kwargs)
         
         # Run worker simulation for this specific condition
         features = run_sbi_single_simulation_worker(
