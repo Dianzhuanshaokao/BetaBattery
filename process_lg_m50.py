@@ -95,13 +95,22 @@ def process_cell(expt_dir: Path, summary_file: Path):
             clean_sum["dcir_ohm"] = clean_sum["dcir_ohm"].fillna(0.025)
             
     # Timeseries directory
-    ts_dir = expt_dir / "Processed Timeseries Data" / "0.1C Voltage Curves" / f"cell {cell_id}"
-    if not ts_dir.exists():
-        # Try lowercase cell name
-        ts_dir = expt_dir / "Processed Timeseries Data" / "0.1C Voltage Curves" / f"cell {cell_id.lower()}"
-        if not ts_dir.exists():
-            print(f"  [WARNING] Timeseries directory not found: {ts_dir}")
-            return
+    candidates = [
+        f"cell {cell_id}",
+        f"cell {cell_id.lower()}",
+        f"Cell {cell_id}",
+        f"Cell {cell_id.lower()}"
+    ]
+    ts_dir = None
+    for candidate in candidates:
+        candidate_dir = expt_dir / "Processed Timeseries Data" / "0.1C Voltage Curves" / candidate
+        if candidate_dir.exists():
+            ts_dir = candidate_dir
+            break
+            
+    if ts_dir is None:
+        print(f"  [WARNING] Timeseries directory not found for cell {cell_id}")
+        return
             
     print(f"  Found timeseries directory: {ts_dir.relative_to(workspace_dir)}")
     
