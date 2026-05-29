@@ -226,12 +226,17 @@ def extract_features_from_experimental_data(
     traces_df = pd.read_csv(traces_csv_path)
     from degradation.rpt_features import compute_dqdv_curve
     
+    # Find SOH at checkpoint 1 to normalize experimental SOH relative to CP1
+    cp1_summary = summary_df[summary_df["checkpoint"] == 1]
+    soh_cp1 = float(cp1_summary.iloc[0]["soh_pct"]) if not cp1_summary.empty else 100.0
+    
     features = []
     for cp in checkpoints:
         # 1. Summary features
         cp_summary = summary_df[summary_df["checkpoint"] == cp]
         if not cp_summary.empty:
-            soh = float(cp_summary.iloc[0]["soh_pct"])
+            raw_soh = float(cp_summary.iloc[0]["soh_pct"])
+            soh = 100.0 * raw_soh / soh_cp1
             dcir = float(cp_summary.iloc[0]["dcir_ohm"])
         else:
             soh = 0.0

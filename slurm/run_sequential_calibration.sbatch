@@ -22,4 +22,8 @@ export PYTHONPATH=src
 python src/calibration/run_sequential_calibration.py \
     --simulations 200 \
     --jobs 32 \
-    --folders "25T_1C_Expt2_C_cell_C"
+    --folders "25T_1C_Expt2_C_cell_C" \
+    --force-fresh \
+    --max-checkpoints 3
+
+
