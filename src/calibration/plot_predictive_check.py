@@ -164,26 +164,31 @@ def main():
     exp_traces = pd.read_csv(traces_csv)
     
     # Filter experimental summary to match maximum simulated checkpoints
-    exp_summary_filtered = exp_summary[exp_summary["checkpoint"] <= args.max_checkpoints].copy()
+    exp_summary_filtered = exp_summary[
+        (exp_summary["checkpoint"] >= 1) & (exp_summary["checkpoint"] <= args.max_checkpoints)
+    ].copy()
     
-    # Prepend cycle 0 with 100% SOH to nominal and calibrated curves for plotting continuity
-    nom_soh_data = pd.DataFrame([{"cycle": 0, "soh_pct": 100.0}])
-    nom_soh_full = pd.concat([nom_soh_data, nom_summary[["cycle", "soh_pct"]]], ignore_index=True)
+    # Normalize SOH relative to Checkpoint 1 (Cycle 517)
+    exp_cp1_soh = exp_summary.loc[exp_summary["checkpoint"] == 1, "soh_pct"].values[0]
+    exp_summary_filtered["soh_normalized"] = 100.0 * exp_summary_filtered["soh_pct"] / exp_cp1_soh
     
-    cal_soh_data = pd.DataFrame([{"cycle": 0, "soh_pct": 100.0}])
-    cal_soh_full = pd.concat([cal_soh_data, cal_summary[["cycle", "soh_pct"]]], ignore_index=True)
+    nom_cp1_cap = nom_summary.loc[nom_summary["checkpoint"] == 1, "capacity_01c_ah"].values[0]
+    nom_summary["soh_normalized"] = 100.0 * nom_summary["capacity_01c_ah"] / nom_cp1_cap
+    
+    cal_cp1_cap = cal_summary.loc[cal_summary["checkpoint"] == 1, "capacity_01c_ah"].values[0]
+    cal_summary["soh_normalized"] = 100.0 * cal_summary["capacity_01c_ah"] / cal_cp1_cap
     
     # 4. Plot 3-Panel Comparison Dashboard
     fig, axes = plt.subplots(1, 3, figsize=(18, 5))
     
     # 4.1 Long-Loop SOH decay comparison
     ax_soh = axes[0]
-    ax_soh.plot(exp_summary_filtered["cycle"], exp_summary_filtered["soh_pct"], 'ko', label="Experimental Checkpoints", markersize=6)
-    ax_soh.plot(nom_soh_full["cycle"], nom_soh_full["soh_pct"], 'r--', label="Nominal (Uncalibrated)", linewidth=1.5)
-    ax_soh.plot(cal_soh_full["cycle"], cal_soh_full["soh_pct"], 'g-', label="SBI Calibrated (Segmented)", linewidth=2)
+    ax_soh.plot(exp_summary_filtered["cycle"], exp_summary_filtered["soh_normalized"], 'ko', label="Experimental Checkpoints", markersize=6)
+    ax_soh.plot(nom_summary["cycle"], nom_summary["soh_normalized"], 'r--', label="Nominal (Uncalibrated)", linewidth=1.5)
+    ax_soh.plot(cal_summary["cycle"], cal_summary["soh_normalized"], 'g-', label="SBI Calibrated (Segmented)", linewidth=2)
     ax_soh.set_title("Long-Loop SOH Capacity Fade Validation")
     ax_soh.set_xlabel("Cycle Number")
-    ax_soh.set_ylabel("State of Health (SOH %)")
+    ax_soh.set_ylabel("State of Health (SOH % relative to CP1)")
     ax_soh.grid(True, linestyle="--", alpha=0.6)
     ax_soh.legend()
     
