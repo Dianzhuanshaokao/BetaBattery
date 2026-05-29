@@ -11,12 +11,12 @@ project_root = Path(__file__).resolve().parents[2]
 if str(project_root) not in sys.path:
     sys.path.insert(0, str(project_root))
 
-from degradation.simulator import CoupledDegradationSimulator, DegradationModelConfig, ProtocolConfig
-from degradation.rpt_features import compute_dqdv_curve
+from degradation.simulator import CoupledDegradationSimulator, DegradationModelConfig, ProtocolConfig, get_cycle_tuple
+from degradation.rpt_features import compute_dqdv_curve, compute_soh_pct
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--checkpoint", type=int, default=1, help="Checkpoint to plot comparison for")
+    parser.add_argument("--max-checkpoints", type=int, default=4, help="Number of checkpoints to simulate for long-term validation")
     parser.add_argument("--cell-folder", type=str, default="25T_1C_Expt2_C_cell_C", help="Cell folder under data/LG_M50T/cleaned")
     args = parser.parse_args()
     
@@ -30,8 +30,8 @@ def main():
     trajectory_path = project_root / "results" / "parameter_aging_trajectory.json"
     results_dir = project_root / "results"
     
-    print("=== Running Posterior Predictive Check Comparison ===", flush=True)
-    print(f"Checkpoint: {args.checkpoint}", flush=True)
+    print("=== Running Posterior Segmented Predictive Check Comparison ===", flush=True)
+    print(f"Max Checkpoints to simulate: {args.max_checkpoints}", flush=True)
     print(f"Cell Folder: {args.cell_folder}", flush=True)
     
     if not trajectory_path.exists():
@@ -41,17 +41,6 @@ def main():
     with open(trajectory_path, "r") as f:
         trajectory = json.load(f)
         
-    # Find the record for the requested checkpoint
-    record = next((r for r in trajectory if int(r["checkpoint"]) == args.checkpoint), None)
-    if record is None:
-        print(f"Error: Checkpoint {args.checkpoint} not found in parameter aging trajectory.", flush=True)
-        sys.exit(1)
-        
-    calibrated_params = record["parameters"]
-    cycle_to_plot = record["cycle"]
-    print("Calibrated parameters loaded:")
-    print(json.dumps(calibrated_params, indent=4))
-    
     # Determine nominal capacity
     is_lg_m50 = "LG" in args.cell_folder or "Expt" in args.cell_folder or "M50" in args.cell_folder
     nominal_capacity = 5.0 if is_lg_m50 else 2.0
@@ -65,7 +54,7 @@ def main():
     # Setup protocol
     protocol_kwargs = {
         "cycles_per_checkpoint": 517,
-        "n_checkpoints": args.checkpoint
+        "n_checkpoints": args.max_checkpoints
     }
     name_lower = args.cell_folder.lower()
     if "expt1" in name_lower:
@@ -94,49 +83,131 @@ def main():
         
     protocol = ProtocolConfig(**protocol_kwargs)
     
-    # 3. Run Nominal (Uncalibrated) Simulation
+    # 1. Run Nominal (Uncalibrated) Simulation
     print("Running nominal (uncalibrated) simulation...", flush=True)
     nom_simulator = CoupledDegradationSimulator(model_config, protocol)
     nom_summary, nom_traces, _ = nom_simulator.run()
     
-    # 4. Run Calibrated (Posterior Mean) Simulation
-    print("Running calibrated simulation...", flush=True)
-    overrides = {
-        "Inner SEI lithium interstitial diffusivity [m2.s-1]": calibrated_params["sei_lithium_diffusivity"],
-        "Lithium plating kinetic rate constant [m.s-1]": calibrated_params["plating_rate_constant"],
-        "Negative electrode LAM constant proportional term [s-1]": calibrated_params["negative_lam_rate"],
-        "Negative electrode critical stress [Pa]": calibrated_params["negative_critical_stress"],
-        "Positive electrode LAM constant proportional term [s-1]": calibrated_params["positive_lam_rate"]
-    }
-    cal_simulator = CoupledDegradationSimulator(model_config, protocol)
-    cal_summary, cal_traces, _ = cal_simulator.run(parameter_overrides=overrides)
+    # 2. Run Calibrated (Segmented Parameter Drift) Simulation
+    print("Running calibrated segmented simulation...", flush=True)
+    cal_summary_rows = []
+    cal_traces_list = []
+    starting_solution = None
+    cal_simulator = CoupledDegradationSimulator(model_config, protocol=None)
     
-    # 5. Load Experimental Target
+    # Import pybamm
+    import pybamm
+    
+    for cp in range(1, args.max_checkpoints + 1):
+        print(f"Running calibrated simulation for segment {cp}/{args.max_checkpoints}...", flush=True)
+        # Find the record for this checkpoint
+        record = next((r for r in trajectory if int(r["checkpoint"]) == cp), None)
+        if record is None:
+            print(f"Error: Checkpoint {cp} not found in parameter trajectory JSON. Cannot run full segments.", flush=True)
+            sys.exit(1)
+            
+        calibrated_params = record["parameters"]
+        overrides = {
+            "Inner SEI lithium interstitial diffusivity [m2.s-1]": calibrated_params["sei_lithium_diffusivity"],
+            "Lithium plating kinetic rate constant [m.s-1]": calibrated_params["plating_rate_constant"],
+            "Negative electrode LAM constant proportional term [s-1]": calibrated_params["negative_lam_rate"],
+            "Negative electrode critical stress [Pa]": calibrated_params["negative_critical_stress"],
+            "Positive electrode LAM constant proportional term [s-1]": calibrated_params["positive_lam_rate"]
+        }
+        
+        # Segment protocol for exactly 1 checkpoint
+        segment_protocol = ProtocolConfig(
+            cycles_per_checkpoint=517,
+            n_checkpoints=1,
+            pre_ageing_steps=protocol_kwargs["pre_ageing_steps"] if cp == 1 else [],
+            ageing_cycle_steps=protocol_kwargs["ageing_cycle_steps"]
+        )
+        
+        cycle_definition = get_cycle_tuple(segment_protocol)
+        experiment = pybamm.Experiment([cycle_definition], period=segment_protocol.period)
+        parameter_values = cal_simulator.build_parameter_values(parameter_overrides=overrides)
+        
+        simulation = pybamm.Simulation(
+            cal_simulator.model,
+            parameter_values=parameter_values,
+            experiment=experiment,
+            solver=cal_simulator.solver,
+            var_pts=cal_simulator.model_config.var_pts,
+        )
+        
+        solve_kwargs = {"starting_solution": starting_solution}
+        if starting_solution is None:
+            solve_kwargs["initial_soc"] = cal_simulator.model_config.initial_soc
+        solve_kwargs["calc_esoh"] = False
+        
+        solution = simulation.solve(**solve_kwargs)
+        cycle_solution = solution.cycles[-1]
+        
+        summary_row, trace_df, _ = cal_simulator.extract_cycle_artifacts(
+            cycle_solution=cycle_solution,
+            checkpoint=cp
+        )
+        
+        # Map checkpoints and cycle offset correctly
+        summary_row["cycle"] = cp * 517
+        trace_df["checkpoint"] = cp
+        
+        cal_summary_rows.append(summary_row)
+        cal_traces_list.append(trace_df)
+        starting_solution = solution
+        
+    cal_summary = compute_soh_pct(pd.DataFrame(cal_summary_rows))
+    cal_traces = pd.concat(cal_traces_list, ignore_index=True)
+    
+    # 3. Load Experimental Target
+    exp_summary = pd.read_csv(summary_csv)
     exp_traces = pd.read_csv(traces_csv)
     
-    # 6. Plot comparisons at the requested checkpoint
-    fig, axes = plt.subplots(1, 2, figsize=(14, 5))
+    # Filter experimental summary to match maximum simulated checkpoints
+    exp_summary_filtered = exp_summary[exp_summary["checkpoint"] <= args.max_checkpoints].copy()
     
-    # 6.1 Discharge Curves comparison
-    ax_discharge = axes[0]
+    # Prepend cycle 0 with 100% SOH to nominal and calibrated curves for plotting continuity
+    nom_soh_data = pd.DataFrame([{"cycle": 0, "soh_pct": 100.0}])
+    nom_soh_full = pd.concat([nom_soh_data, nom_summary[["cycle", "soh_pct"]]], ignore_index=True)
+    
+    cal_soh_data = pd.DataFrame([{"cycle": 0, "soh_pct": 100.0}])
+    cal_soh_full = pd.concat([cal_soh_data, cal_summary[["cycle", "soh_pct"]]], ignore_index=True)
+    
+    # 4. Plot 3-Panel Comparison Dashboard
+    fig, axes = plt.subplots(1, 3, figsize=(18, 5))
+    
+    # 4.1 Long-Loop SOH decay comparison
+    ax_soh = axes[0]
+    ax_soh.plot(exp_summary_filtered["cycle"], exp_summary_filtered["soh_pct"], 'ko', label="Experimental Checkpoints", markersize=6)
+    ax_soh.plot(nom_soh_full["cycle"], nom_soh_full["soh_pct"], 'r--', label="Nominal (Uncalibrated)", linewidth=1.5)
+    ax_soh.plot(cal_soh_full["cycle"], cal_soh_full["soh_pct"], 'g-', label="SBI Calibrated (Segmented)", linewidth=2)
+    ax_soh.set_title("Long-Loop SOH Capacity Fade Validation")
+    ax_soh.set_xlabel("Cycle Number")
+    ax_soh.set_ylabel("State of Health (SOH %)")
+    ax_soh.grid(True, linestyle="--", alpha=0.6)
+    ax_soh.legend()
+    
+    # 4.2 Discharge Curves comparison at the final checkpoint
+    ax_discharge = axes[1]
     # Experimental
-    exp_cp = exp_traces[exp_traces["checkpoint"] == args.checkpoint]
+    exp_cp = exp_traces[exp_traces["checkpoint"] == args.max_checkpoints]
     ax_discharge.plot(exp_cp["capacity_ah"], exp_cp["voltage_v"], 'k-', label="Experimental Data", linewidth=2)
     # Nominal
-    nom_cp = nom_traces[(nom_traces["checkpoint"] == args.checkpoint) & (nom_traces["trace_role"] == "low_rate_discharge")]
+    nom_cp = nom_traces[(nom_traces["checkpoint"] == args.max_checkpoints) & (nom_traces["trace_role"] == "low_rate_discharge")]
     ax_discharge.plot(nom_cp["capacity_ah"], nom_cp["voltage_v"], 'r--', label="Nominal (Uncalibrated)", linewidth=1.5)
-    # Calibrated
-    cal_cp = cal_traces[(cal_traces["checkpoint"] == args.checkpoint) & (cal_traces["trace_role"] == "low_rate_discharge")]
-    ax_discharge.plot(cal_cp["capacity_ah"], cal_cp["voltage_v"], 'g-', label="SBI Calibrated", linewidth=2)
+    # Calibrated Segmented
+    cal_cp = cal_traces[(cal_traces["checkpoint"] == args.max_checkpoints) & (cal_traces["trace_role"] == "low_rate_discharge")]
+    ax_discharge.plot(cal_cp["capacity_ah"], cal_cp["voltage_v"], 'g-', label="SBI Calibrated (Segmented)", linewidth=2)
     
-    ax_discharge.set_title(f"Discharge Capacity-Voltage Curve (Cycle {cycle_to_plot})")
+    final_cycle = args.max_checkpoints * 517
+    ax_discharge.set_title(f"Discharge Profile (Cycle {final_cycle})")
     ax_discharge.set_xlabel("Discharge Capacity (Ah)")
     ax_discharge.set_ylabel("Voltage (V)")
     ax_discharge.grid(True, linestyle="--", alpha=0.6)
     ax_discharge.legend()
     
-    # 6.2 dQ/dV Curves comparison
-    ax_dqdv = axes[1]
+    # 4.3 dQ/dV Curves comparison at the final checkpoint
+    ax_dqdv = axes[2]
     
     # Experimental dQ/dV
     try:
@@ -159,19 +230,20 @@ def main():
     except Exception as e:
         print(f"Failed to plot nominal dQ/dV: {e}")
         
-    # Calibrated dQ/dV
+    # Calibrated Segmented dQ/dV
     try:
         cal_curve = compute_dqdv_curve(cal_cp, window_size=5)
-        ax_dqdv.plot(cal_curve.voltage_grid_v, cal_curve.dq_dv, 'g-', label="SBI Calibrated", linewidth=2)
+        ax_dqdv.plot(cal_curve.voltage_grid_v, cal_curve.dq_dv, 'g-', label="SBI Calibrated (Segmented)", linewidth=2)
     except Exception as e:
         print(f"Failed to plot calibrated dQ/dV: {e}")
         
-    ax_dqdv.set_title(f"dQ/dV Curve (Cycle {cycle_to_plot})")
+    ax_dqdv.set_title(f"dQ/dV Curve (Cycle {final_cycle})")
     ax_dqdv.set_xlabel("Voltage (V)")
     ax_dqdv.set_ylabel("dQ/dV (Ah/V)")
     ax_dqdv.grid(True, linestyle="--", alpha=0.6)
     ax_dqdv.legend()
     
+    plt.tight_layout()
     predictive_plot_path = results_dir / "sbi_predictive_check.png"
     plt.savefig(predictive_plot_path, dpi=300, bbox_inches="tight")
     print(f"Saved Predictive Check to: {predictive_plot_path}", flush=True)
