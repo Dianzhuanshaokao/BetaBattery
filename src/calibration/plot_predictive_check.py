@@ -1,5 +1,6 @@
 import sys
 import json
+import argparse
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
@@ -14,35 +15,84 @@ from degradation.simulator import CoupledDegradationSimulator, DegradationModelC
 from degradation.rpt_features import compute_dqdv_curve
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--checkpoint", type=int, default=1, help="Checkpoint to plot comparison for")
+    parser.add_argument("--cell-folder", type=str, default="25T_1C_Expt2_C_cell_C", help="Cell folder under data/LG_M50T/cleaned")
+    args = parser.parse_args()
+    
     # Use Agg backend for matplotlib headless support
     import matplotlib
     matplotlib.use("Agg")
     
-    summary_csv = project_root / "data" / "experimental_summary_sample.csv"
-    traces_csv = project_root / "data" / "experimental_traces_sample.csv"
-    calibrated_path = project_root / "results" / "calibrated_parameters.json"
+    cell_dir = project_root / "data" / "LG_M50T" / "cleaned" / args.cell_folder
+    summary_csv = cell_dir / "summary.csv"
+    traces_csv = cell_dir / "traces.csv"
+    trajectory_path = project_root / "results" / "parameter_aging_trajectory.json"
     results_dir = project_root / "results"
     
     print("=== Running Posterior Predictive Check Comparison ===", flush=True)
+    print(f"Checkpoint: {args.checkpoint}", flush=True)
+    print(f"Cell Folder: {args.cell_folder}", flush=True)
     
-    # 1. Load calibrated parameters
-    if not calibrated_path.exists():
-        print(f"Error: {calibrated_path} not found. Please run the calibration first.", flush=True)
+    if not trajectory_path.exists():
+        print(f"Error: {trajectory_path} not found. Please run the sequential calibration first.", flush=True)
         sys.exit(1)
         
-    with open(calibrated_path, "r") as f:
-        calibrated_params = json.load(f)
+    with open(trajectory_path, "r") as f:
+        trajectory = json.load(f)
         
+    # Find the record for the requested checkpoint
+    record = next((r for r in trajectory if int(r["checkpoint"]) == args.checkpoint), None)
+    if record is None:
+        print(f"Error: Checkpoint {args.checkpoint} not found in parameter aging trajectory.", flush=True)
+        sys.exit(1)
+        
+    calibrated_params = record["parameters"]
+    cycle_to_plot = record["cycle"]
     print("Calibrated parameters loaded:")
     print(json.dumps(calibrated_params, indent=4))
     
-    # 2. Setup simulator configs
-    config_path = project_root / "configs" / "degradation_config.json"
-    if config_path.exists():
-        model_config = DegradationModelConfig.from_config_file(config_path)
-    else:
-        model_config = DegradationModelConfig(parameter_set="OKane2023")
-    protocol = ProtocolConfig(cycles_per_checkpoint=10, n_checkpoints=5)
+    # Determine nominal capacity
+    is_lg_m50 = "LG" in args.cell_folder or "Expt" in args.cell_folder or "M50" in args.cell_folder
+    nominal_capacity = 5.0 if is_lg_m50 else 2.0
+    
+    # Setup simulator configs
+    model_config = DegradationModelConfig(parameter_set="OKane2023")
+    model_config.parameter_updates["Nominal cell capacity [A.h]"] = nominal_capacity
+    model_config.parameter_updates["Ambient temperature [K]"] = 25.0 + 273.15
+    model_config.parameter_updates["Initial temperature [K]"] = 25.0 + 273.15
+    
+    # Setup protocol
+    protocol_kwargs = {
+        "cycles_per_checkpoint": 517,
+        "n_checkpoints": args.checkpoint
+    }
+    name_lower = args.cell_folder.lower()
+    if "expt1" in name_lower:
+        protocol_kwargs["pre_ageing_steps"] = []
+        protocol_kwargs["ageing_cycle_steps"] = [
+            "Charge at 1C for 0.3 hours or until 4.2V",
+            "Discharge at 0.3C until 2.5V"
+        ]
+    elif "expt2" in name_lower:
+        protocol_kwargs["pre_ageing_steps"] = [
+            "Charge at 1C for 0.7 hours or until 4.2V"
+        ]
+        protocol_kwargs["ageing_cycle_steps"] = [
+            "Charge at 1C for 0.15 hours or until 4.2V",
+            "Discharge at 0.3C for 0.5 hours or until 2.5V"
+        ]
+    elif "expt3" in name_lower:
+        protocol_kwargs["pre_ageing_steps"] = [
+            "Charge at 1C for 0.85 hours or until 4.2V"
+        ]
+        protocol_kwargs["ageing_cycle_steps"] = [
+            "Charge at 1C until 4.2V",
+            "Hold at 4.2V until C/100",
+            "Discharge at 0.3C for 0.5 hours or until 2.5V"
+        ]
+        
+    protocol = ProtocolConfig(**protocol_kwargs)
     
     # 3. Run Nominal (Uncalibrated) Simulation
     print("Running nominal (uncalibrated) simulation...", flush=True)
@@ -52,10 +102,11 @@ def main():
     # 4. Run Calibrated (Posterior Mean) Simulation
     print("Running calibrated simulation...", flush=True)
     overrides = {
-        "Outer SEI solvent diffusivity [m2.s-1]": calibrated_params["sei_solvent_diffusivity"],
+        "Inner SEI lithium interstitial diffusivity [m2.s-1]": calibrated_params["sei_lithium_diffusivity"],
         "Lithium plating kinetic rate constant [m.s-1]": calibrated_params["plating_rate_constant"],
         "Negative electrode LAM constant proportional term [s-1]": calibrated_params["negative_lam_rate"],
-        "Negative electrode critical stress [Pa]": calibrated_params["negative_critical_stress"]
+        "Negative electrode critical stress [Pa]": calibrated_params["negative_critical_stress"],
+        "Positive electrode LAM constant proportional term [s-1]": calibrated_params["positive_lam_rate"]
     }
     cal_simulator = CoupledDegradationSimulator(model_config, protocol)
     cal_summary, cal_traces, _ = cal_simulator.run(parameter_overrides=overrides)
@@ -63,22 +114,19 @@ def main():
     # 5. Load Experimental Target
     exp_traces = pd.read_csv(traces_csv)
     
-    # 6. Plot comparisons at the final checkpoint (Checkpoint 5 / Cycle 50)
-    cp_to_plot = 5
-    cycle_to_plot = 50
-    
+    # 6. Plot comparisons at the requested checkpoint
     fig, axes = plt.subplots(1, 2, figsize=(14, 5))
     
     # 6.1 Discharge Curves comparison
     ax_discharge = axes[0]
     # Experimental
-    exp_cp = exp_traces[exp_traces["checkpoint"] == cp_to_plot]
+    exp_cp = exp_traces[exp_traces["checkpoint"] == args.checkpoint]
     ax_discharge.plot(exp_cp["capacity_ah"], exp_cp["voltage_v"], 'k-', label="Experimental Data", linewidth=2)
     # Nominal
-    nom_cp = nom_traces[(nom_traces["checkpoint"] == cp_to_plot) & (nom_traces["trace_role"] == "low_rate_discharge")]
+    nom_cp = nom_traces[(nom_traces["checkpoint"] == args.checkpoint) & (nom_traces["trace_role"] == "low_rate_discharge")]
     ax_discharge.plot(nom_cp["capacity_ah"], nom_cp["voltage_v"], 'r--', label="Nominal (Uncalibrated)", linewidth=1.5)
     # Calibrated
-    cal_cp = cal_traces[(cal_traces["checkpoint"] == cp_to_plot) & (cal_traces["trace_role"] == "low_rate_discharge")]
+    cal_cp = cal_traces[(cal_traces["checkpoint"] == args.checkpoint) & (cal_traces["trace_role"] == "low_rate_discharge")]
     ax_discharge.plot(cal_cp["capacity_ah"], cal_cp["voltage_v"], 'g-', label="SBI Calibrated", linewidth=2)
     
     ax_discharge.set_title(f"Discharge Capacity-Voltage Curve (Cycle {cycle_to_plot})")
