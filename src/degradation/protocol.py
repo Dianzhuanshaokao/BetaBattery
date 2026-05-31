@@ -1,13 +1,18 @@
 import sys
 from pathlib import Path
 
-# Add external/ to sys.path before importing pybamm
+# Configure path to allow loading custom local parameter sets (like OKane2023) from external/pybamm
 project_root = Path(__file__).resolve().parents[2]
-external_path = project_root / "external"
-if external_path.exists() and str(external_path) not in sys.path:
-    sys.path.insert(0, str(external_path))
+external_param_path = project_root / "external" / "pybamm" / "input" / "parameters" / "lithium_ion"
 
 import pybamm
+if external_param_path.exists():
+    try:
+        import pybamm.input.parameters.lithium_ion
+        if str(external_param_path) not in pybamm.input.parameters.lithium_ion.__path__:
+            pybamm.input.parameters.lithium_ion.__path__.append(str(external_param_path))
+    except Exception:
+        pass
 
 def parse_protocol(config):
     if "steps" in config:

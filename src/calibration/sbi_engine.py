@@ -12,7 +12,7 @@ def run_sbi_single_simulation_worker(
     model_config: Any,
     protocol: Any,
     checkpoints: list,
-    timeout: float = 3600.0
+    timeout: float | None = None
 ) -> np.ndarray:
     """Run a single simulation and extract features for SBI training."""
     from degradation.rpt_features import compute_dqdv_curve
@@ -172,7 +172,7 @@ class SBICalibrator:
                 model_config=self.model_config,
                 protocol=self.protocol,
                 checkpoints=checkpoints,
-                timeout=max(checkpoints) * 300.0
+                timeout=None
             )
             for theta in theta_samples
         )

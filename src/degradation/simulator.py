@@ -7,26 +7,51 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List
 
-# Add external/ to sys.path to enable loading local parameter sets (like OKane2023)
+# Configure path to allow loading custom local parameter sets (like OKane2023) from external/pybamm
 project_root = Path(__file__).resolve().parents[2]
-external_path = project_root / "external"
-if external_path.exists() and str(external_path) not in sys.path:
-    sys.path.insert(0, str(external_path))
+external_param_path = project_root / "external" / "pybamm" / "input" / "parameters" / "lithium_ion"
+
+import pybamm
+if external_param_path.exists():
+    try:
+        import pybamm.input.parameters.lithium_ion
+        if str(external_param_path) not in pybamm.input.parameters.lithium_ion.__path__:
+            pybamm.input.parameters.lithium_ion.__path__.append(str(external_param_path))
+    except Exception:
+        pass
 
 import numpy as np
 import pandas as pd
-import pybamm
 
 from .rpt_features import compute_dqdv_curve, compute_soh_pct, features_to_frame, CurveFeatures
 
 
 def load_parameter_values_helper(parameter_set: str) -> pybamm.ParameterValues:
     try:
-        return pybamm.ParameterValues(parameter_set)
+        params = pybamm.ParameterValues(parameter_set)
     except Exception:
         module_name = f"pybamm.input.parameters.lithium_ion.{parameter_set}"
         module = importlib.import_module(module_name)
-        return pybamm.ParameterValues(module.get_parameter_values())
+        params = pybamm.ParameterValues(module.get_parameter_values())
+    
+    # Inject missing keys required by PyBaMM 26+ for older parameter sets
+    if "Open-circuit voltage at 100% SOC [V]" not in params:
+        params["Open-circuit voltage at 100% SOC [V]"] = params.get("Upper voltage cut-off [V]", 4.2)
+    if "Open-circuit voltage at 0% SOC [V]" not in params:
+        params["Open-circuit voltage at 0% SOC [V]"] = params.get("Lower voltage cut-off [V]", 2.5)
+    if "Initial SEI thickness [m]" not in params:
+        initial_inner = params.get("Initial inner SEI thickness [m]", 0.0)
+        initial_outer = params.get("Initial outer SEI thickness [m]", 0.0)
+        params["Initial SEI thickness [m]"] = initial_inner + initial_outer
+    if "Initial SEI on cracks thickness [m]" not in params:
+        initial_inner = params.get("Initial inner SEI thickness [m]", 0.0)
+        initial_outer = params.get("Initial outer SEI thickness [m]", 0.0)
+        params["Initial SEI on cracks thickness [m]"] = initial_inner + initial_outer
+    if "SEI partial molar volume [m3.mol-1]" not in params:
+        params["SEI partial molar volume [m3.mol-1]"] = params.get("Outer SEI partial molar volume [m3.mol-1]", 9.585e-05)
+    if "SEI lithium interstitial diffusivity [m2.s-1]" not in params:
+        params["SEI lithium interstitial diffusivity [m2.s-1]"] = params.get("Inner SEI lithium interstitial diffusivity [m2.s-1]", 1e-20)
+    return params
 
 
 def _default_model_options() -> Dict[str, Any]:
@@ -87,7 +112,7 @@ class DegradationModelConfig:
     parameter_set: str = "OKane2023"
     ambient_temperature_c: float = 25.0
     initial_soc: float = 0.0
-    solver_preference: str = "casadi"
+    solver_preference: str = "idaklu"
     solver_rtol: float = 1e-6
     solver_atol: float = 1e-6
     solver_dt_max: float | None = None
@@ -107,6 +132,7 @@ class DegradationModelConfig:
             ambient_temperature_c=temp_k - 273.15,
             model_options=data.get("options", _default_model_options()),
             parameter_updates=data.get("parameter_updates", {}),
+            solver_preference=data.get("solver_preference", "idaklu"),
         )
 
 
@@ -128,15 +154,21 @@ class ProtocolConfig:
 
 
 def select_solver(model_config: DegradationModelConfig) -> pybamm.BaseSolver:
-    return pybamm.CasadiSolver(
-        mode="safe",
-        rtol=model_config.solver_rtol,
-        atol=model_config.solver_atol,
-        dt_max=model_config.solver_dt_max,
-        max_step_decrease_count=model_config.solver_max_step_decrease_count,
-        return_solution_if_failed_early=model_config.return_solution_if_failed_early,
-        extra_options_setup={"max_num_steps": 2000},
-    )
+    if model_config.solver_preference == "idaklu":
+        return pybamm.IDAKLUSolver(
+            rtol=model_config.solver_rtol,
+            atol=model_config.solver_atol,
+        )
+    else:
+        return pybamm.CasadiSolver(
+            mode="safe",
+            rtol=model_config.solver_rtol,
+            atol=model_config.solver_atol,
+            dt_max=model_config.solver_dt_max,
+            max_step_decrease_count=model_config.solver_max_step_decrease_count,
+            return_solution_if_failed_early=model_config.return_solution_if_failed_early,
+            extra_options_setup={"max_num_steps": 100000},
+        )
 
 
 def safe_parameter_update(parameter_values: pybamm.ParameterValues, updates: Dict[str, Any]) -> None:

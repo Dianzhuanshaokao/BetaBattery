@@ -178,7 +178,7 @@ def run_multi_condition_simulation(
             model_config=model_config,
             protocol=protocol,
             checkpoints=checkpoints,
-            timeout=max(checkpoints) * 300.0
+            timeout=None
         )
         if features is None:
             return None
