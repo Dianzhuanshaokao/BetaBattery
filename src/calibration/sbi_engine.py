@@ -103,7 +103,13 @@ def run_sbi_single_simulation_worker(
         matching_rows = sim_summary[sim_summary["checkpoint"] == cp] if not sim_summary.empty else pd.DataFrame()
         if not matching_rows.empty:
             sum_row = matching_rows.iloc[0]
-            features.extend([sum_row.get("soh_pct", 100.0), sum_row.get("dcir_ohm", 0.015)])
+            features.extend([
+                sum_row.get("soh_pct", 100.0),
+                sum_row.get("dcir_ohm", 0.015),
+                sum_row.get("lli_pct", 0.0),
+                sum_row.get("lam_ne_pct", 0.0),
+                sum_row.get("lam_pe_pct", 0.0)
+            ])
             cp_trace = sim_trace[(sim_trace["checkpoint"] == cp) & (sim_trace["trace_role"] == "low_rate_discharge")] if not sim_trace.empty else pd.DataFrame()
             if not cp_trace.empty:
                 try:
@@ -114,8 +120,7 @@ def run_sbi_single_simulation_worker(
             else:
                 features.extend([2.5, 0.0, 0.0])
         else:
-            features.extend([0.0, 1.0])       # soh_pct = 0.0, dcir_ohm = 1.0 (high resistance)
-            features.extend([2.5, 0.0, 0.0])  # dead voltage curve features
+            return None
             
     return np.array(features, dtype=float)
 
@@ -167,14 +172,24 @@ class SBICalibrator:
                 model_config=self.model_config,
                 protocol=self.protocol,
                 checkpoints=checkpoints,
+                timeout=max(checkpoints) * 300.0
             )
             for theta in theta_samples
         )
         
-        x_sims = np.array(results)
+        # Filter out failed simulations
+        valid_indices = [i for i, r in enumerate(results) if r is not None]
+        if len(valid_indices) == 0:
+            print("[Warning] All simulations failed! Falling back to raw results with dummy values to prevent crash.", flush=True)
+            valid_indices = list(range(len(results)))
+            x_sims = np.array([r if r is not None else np.full(x_obs.shape, 100.0) for r in results])
+        else:
+            x_sims = np.array([results[i] for i in valid_indices])
+            
+        theta_samples_valid = theta_samples[valid_indices]
         
         # 4. Train SBI density estimator
-        theta_tensor = torch.as_tensor(theta_samples, dtype=torch.float32)
+        theta_tensor = torch.as_tensor(theta_samples_valid, dtype=torch.float32)
         x_tensor = torch.as_tensor(x_sims, dtype=torch.float32)
         
         # Add tiny jitter to prevent zero-variance columns from crashing Normalizing Flows z-scoring
@@ -238,11 +253,17 @@ def extract_features_from_experimental_data(
             raw_soh = float(cp_summary.iloc[0]["soh_pct"])
             soh = 100.0 * raw_soh / soh_cp1
             dcir = float(cp_summary.iloc[0]["dcir_ohm"])
+            lli = float(cp_summary.iloc[0].get("lli_pct", 0.0))
+            lam_ne = float(cp_summary.iloc[0].get("lam_ne_pct", 0.0))
+            lam_pe = float(cp_summary.iloc[0].get("lam_pe_pct", 0.0))
         else:
             soh = 0.0
             dcir = 1.0 # default high resistance
+            lli = 100.0
+            lam_ne = 100.0
+            lam_pe = 100.0
             
-        features.extend([soh, dcir])
+        features.extend([soh, dcir, lli, lam_ne, lam_pe])
         
         # 2. Trace features
         cp_trace = traces_df[traces_df["checkpoint"] == cp].copy()

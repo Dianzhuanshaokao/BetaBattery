@@ -18,7 +18,7 @@
     "kind": "parameter",
     "targets": ["Negative electrode LAM constant proportional term [s-1]"],
     "transform": "log10",
-    "bounds": [-13.0, -7.0]
+    "bounds": [-13.0, -6.0]
   },
   {
     "name": "negative_critical_stress",
@@ -32,6 +32,6 @@
     "kind": "parameter",
     "targets": ["Positive electrode LAM constant proportional term [s-1]"],
     "transform": "log10",
-    "bounds": [-13.0, -7.0]
+    "bounds": [-13.0, -6.0]
   }
 ]

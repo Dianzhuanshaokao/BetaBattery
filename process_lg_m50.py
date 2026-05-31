@@ -83,16 +83,20 @@ def process_cell(expt_dir: Path, summary_file: Path):
         "checkpoint": sum_df["Ageing Sets"].astype(int),
         "cycle": sum_df["Ageing Cycles"].astype(int),
         "soh_pct": sum_df["SoH"].astype(float) * 100.0,
-        "dcir_ohm": sum_df["0.1s Resistance [Ohms]"].astype(float)
+        "dcir_ohm": sum_df["0.1s Resistance [Ohms]"].astype(float),
+        "lli_pct": (sum_df["LLI"].astype(float) * 100.0) if "LLI" in sum_df.columns else 0.0,
+        "lam_ne_pct": (sum_df["LAM NE_tot"].astype(float) * 100.0) if "LAM NE_tot" in sum_df.columns else 0.0,
+        "lam_pe_pct": (sum_df["LAM PE"].astype(float) * 100.0) if "LAM PE" in sum_df.columns else 0.0
     })
     
-    # Handle NaN in dcir_ohm by linear interpolation
-    if clean_sum["dcir_ohm"].isnull().any():
-        print("  Found missing resistance (DCIR) values. Interpolating...")
-        clean_sum["dcir_ohm"] = clean_sum["dcir_ohm"].interpolate(limit_direction="both")
-        # If still NaN (e.g. all values are NaN), fill with default
-        if clean_sum["dcir_ohm"].isnull().any():
-            clean_sum["dcir_ohm"] = clean_sum["dcir_ohm"].fillna(0.025)
+    # Handle NaN in columns by linear interpolation
+    for col in ["dcir_ohm", "lli_pct", "lam_ne_pct", "lam_pe_pct"]:
+        if col in clean_sum.columns and clean_sum[col].isnull().any():
+            print(f"  Found missing values in {col}. Interpolating...")
+            clean_sum[col] = clean_sum[col].interpolate(limit_direction="both")
+            if clean_sum[col].isnull().any():
+                default_val = 0.025 if col == "dcir_ohm" else 0.0
+                clean_sum[col] = clean_sum[col].fillna(default_val)
             
     # Timeseries directory
     candidates = [

@@ -178,8 +178,10 @@ def run_multi_condition_simulation(
             model_config=model_config,
             protocol=protocol,
             checkpoints=checkpoints,
-            timeout=max(checkpoints) * 600.0
+            timeout=max(checkpoints) * 300.0
         )
+        if features is None:
+            return None
         global_features.extend(features)
         
     return np.array(global_features, dtype=float)
@@ -211,8 +213,18 @@ class MultiConditionSBICalibrator(SBICalibrator):
             for theta in theta_samples
         )
         
-        x_sims = np.array(results)
-        theta_tensor = torch.as_tensor(theta_samples, dtype=torch.float32)
+        # Filter out failed simulations
+        valid_indices = [i for i, r in enumerate(results) if r is not None]
+        if len(valid_indices) == 0:
+            print("[Warning] All simulations failed! Falling back to raw results with dummy values to prevent crash.", flush=True)
+            valid_indices = list(range(len(results)))
+            x_sims = np.array([r if r is not None else np.full(x_obs.shape, 100.0) for r in results])
+        else:
+            x_sims = np.array([results[i] for i in valid_indices])
+            
+        theta_samples_valid = theta_samples[valid_indices]
+        
+        theta_tensor = torch.as_tensor(theta_samples_valid, dtype=torch.float32)
         x_tensor = torch.as_tensor(x_sims, dtype=torch.float32)
         x_tensor = x_tensor + torch.randn_like(x_tensor) * 1e-4
         
