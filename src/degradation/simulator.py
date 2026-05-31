@@ -189,19 +189,27 @@ def get_cycle_tuple(protocol: ProtocolConfig) -> tuple[str, ...]:
 
 
 def step_delta(step_solution: pybamm.Solution, variable_name: str) -> float:
+    if isinstance(step_solution, pybamm.EmptySolution) or type(step_solution).__name__ == "EmptySolution":
+        return 0.0
     values = step_solution[variable_name].entries
     return float(values[-1] - values[0])
 
 
 def step_final(step_solution: pybamm.Solution, variable_name: str) -> float:
+    if isinstance(step_solution, pybamm.EmptySolution) or type(step_solution).__name__ == "EmptySolution":
+        return 0.0
     return float(step_solution[variable_name].entries[-1])
 
 
 def step_min(step_solution: pybamm.Solution, variable_name: str) -> float:
+    if isinstance(step_solution, pybamm.EmptySolution) or type(step_solution).__name__ == "EmptySolution":
+        return 0.0
     return float(step_solution[variable_name].entries.min())
 
 
 def step_max_abs_power(step_solution: pybamm.Solution) -> float:
+    if isinstance(step_solution, pybamm.EmptySolution) or type(step_solution).__name__ == "EmptySolution":
+        return 0.0
     current = step_solution["Current [A]"].entries
     voltage = step_solution["Terminal voltage [V]"].entries
     return float((abs(current) * voltage).max())
@@ -215,6 +223,18 @@ def compute_dcir_from_steps(rest_step: pybamm.Solution, pulse_step: pybamm.Solut
 
 
 def solution_trace_frame(step_solution: pybamm.Solution, checkpoint: int, trace_role: str, source: str) -> pd.DataFrame:
+    if isinstance(step_solution, pybamm.EmptySolution) or type(step_solution).__name__ == "EmptySolution":
+        return pd.DataFrame(
+            {
+                "checkpoint": checkpoint,
+                "source": source,
+                "trace_role": trace_role,
+                "time_s": [],
+                "current_a": [],
+                "voltage_v": [],
+                "capacity_ah": [],
+            }
+        )
     return pd.DataFrame(
         {
             "checkpoint": checkpoint,
