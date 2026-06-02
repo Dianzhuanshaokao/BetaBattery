@@ -35,22 +35,25 @@ def load_parameter_values_helper(parameter_set: str) -> pybamm.ParameterValues:
         params = pybamm.ParameterValues(module.get_parameter_values())
     
     # Inject missing keys required by PyBaMM 26+ for older parameter sets
+    updates = {}
     if "Open-circuit voltage at 100% SOC [V]" not in params:
-        params["Open-circuit voltage at 100% SOC [V]"] = params.get("Upper voltage cut-off [V]", 4.2)
+        updates["Open-circuit voltage at 100% SOC [V]"] = params.get("Upper voltage cut-off [V]", 4.2)
     if "Open-circuit voltage at 0% SOC [V]" not in params:
-        params["Open-circuit voltage at 0% SOC [V]"] = params.get("Lower voltage cut-off [V]", 2.5)
+        updates["Open-circuit voltage at 0% SOC [V]"] = params.get("Lower voltage cut-off [V]", 2.5)
     if "Initial SEI thickness [m]" not in params:
         initial_inner = params.get("Initial inner SEI thickness [m]", 0.0)
         initial_outer = params.get("Initial outer SEI thickness [m]", 0.0)
-        params["Initial SEI thickness [m]"] = initial_inner + initial_outer
+        updates["Initial SEI thickness [m]"] = initial_inner + initial_outer
     if "Initial SEI on cracks thickness [m]" not in params:
         initial_inner = params.get("Initial inner SEI thickness [m]", 0.0)
         initial_outer = params.get("Initial outer SEI thickness [m]", 0.0)
-        params["Initial SEI on cracks thickness [m]"] = initial_inner + initial_outer
+        updates["Initial SEI on cracks thickness [m]"] = initial_inner + initial_outer
     if "SEI partial molar volume [m3.mol-1]" not in params:
-        params["SEI partial molar volume [m3.mol-1]"] = params.get("Outer SEI partial molar volume [m3.mol-1]", 9.585e-05)
+        updates["SEI partial molar volume [m3.mol-1]"] = params.get("Outer SEI partial molar volume [m3.mol-1]", 9.585e-05)
     if "SEI lithium interstitial diffusivity [m2.s-1]" not in params:
-        params["SEI lithium interstitial diffusivity [m2.s-1]"] = params.get("Inner SEI lithium interstitial diffusivity [m2.s-1]", 1e-20)
+        updates["SEI lithium interstitial diffusivity [m2.s-1]"] = params.get("Inner SEI lithium interstitial diffusivity [m2.s-1]", 1e-20)
+    if updates:
+        params.update(updates, check_already_exists=False)
     return params
 
 
@@ -243,7 +246,7 @@ def solution_trace_frame(step_solution: pybamm.Solution, checkpoint: int, trace_
             "time_s": step_solution["Time [s]"].entries,
             "current_a": step_solution["Current [A]"].entries,
             "voltage_v": step_solution["Terminal voltage [V]"].entries,
-            "capacity_ah": step_solution["Discharge capacity [A.h]"].entries,
+            "capacity_ah": np.abs(step_solution["Discharge capacity [A.h]"].entries - step_solution["Discharge capacity [A.h]"].entries[0]),
         }
     )
 
