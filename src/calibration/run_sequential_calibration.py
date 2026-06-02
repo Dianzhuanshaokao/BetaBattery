@@ -416,6 +416,25 @@ def main():
         except Exception as e:
             print(f"Warning: Failed to update drift plot: {e}", flush=True)
 
+    # 4. Generate predictive check comparison plot automatically
+    try:
+        print("\n=== Generating Post-Calibration Predictive Check Plot ===", flush=True)
+        import subprocess
+        cmd = [
+            sys.executable,
+            str(project_root / "src" / "calibration" / "plot_predictive_check.py"),
+            "--cell-folder", conditions[0]["name"],
+            "--max-checkpoints", str(all_checkpoints[-1])
+        ]
+        print(f"Executing: {' '.join(cmd)}", flush=True)
+        result = subprocess.run(cmd, capture_output=True, text=True, check=True)
+        print(result.stdout, flush=True)
+        print("Successfully generated predictive check comparison plot.", flush=True)
+    except Exception as e:
+        print(f"Warning: Failed to run predictive check plot script: {e}", flush=True)
+        if 'result' in locals() and result.stderr:
+            print("Stderr details:", result.stderr, flush=True)
+
 
 if __name__ == "__main__":
     main()
