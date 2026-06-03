@@ -5,6 +5,222 @@ import pandas as pd
 from typing import Any
 from sbi.inference import SNPE_C
 from sbi.utils import BoxUniform
+from torch.distributions import Distribution, Uniform, Normal
+
+class TruncatedNormal(Distribution):
+    has_rsample = True
+    
+    def __init__(self, loc, scale, low, high):
+        self.loc = torch.as_tensor(loc, dtype=torch.float32)
+        self.scale = torch.as_tensor(scale, dtype=torch.float32)
+        self.low = torch.as_tensor(low, dtype=torch.float32)
+        self.high = torch.as_tensor(high, dtype=torch.float32)
+        self.normal = Normal(self.loc, self.scale)
+        
+        self.cdf_low = self.normal.cdf(self.low)
+        self.cdf_high = self.normal.cdf(self.high)
+        self.cdf_diff = torch.clamp(self.cdf_high - self.cdf_low, min=1e-6)
+        
+        super().__init__(batch_shape=self.loc.shape, event_shape=torch.Size())
+        
+    def sample(self, sample_shape=torch.Size()):
+        with torch.no_grad():
+            return self.rsample(sample_shape)
+            
+    def rsample(self, sample_shape=torch.Size()):
+        shape = self._extended_shape(sample_shape)
+        u = torch.rand(shape, device=self.loc.device)
+        u_scaled = self.cdf_low + u * self.cdf_diff
+        u_scaled = torch.clamp(u_scaled, min=1e-7, max=1.0 - 1e-7)
+        return self.normal.icdf(u_scaled)
+        
+    def log_prob(self, value):
+        inside = (value >= self.low) & (value <= self.high)
+        log_p = self.normal.log_prob(value) - torch.log(self.cdf_diff)
+        return torch.where(inside, log_p, torch.full_like(log_p, float("-inf")))
+
+class HybridPrior(Distribution):
+    def __init__(self, specs):
+        self.specs = specs
+        self.dists = []
+        lows = []
+        highs = []
+        for s in specs:
+            prior_type = s.get("prior_type", "uniform")
+            bounds = s["bounds"]
+            lows.append(bounds[0])
+            highs.append(bounds[1])
+            if prior_type == "normal":
+                self.dists.append(TruncatedNormal(s["center"], s["std"], bounds[0], bounds[1]))
+            else:
+                self.dists.append(Uniform(bounds[0], bounds[1]))
+                
+        self.low = torch.tensor(lows, dtype=torch.float32)
+        self.high = torch.tensor(highs, dtype=torch.float32)
+        super().__init__(batch_shape=torch.Size([len(specs)]), event_shape=torch.Size())
+        
+    def sample(self, sample_shape=torch.Size()):
+        samples = [d.sample(sample_shape) for d in self.dists]
+        return torch.stack(samples, dim=-1)
+        
+    def rsample(self, sample_shape=torch.Size()):
+        samples = [d.rsample(sample_shape) for d in self.dists]
+        return torch.stack(samples, dim=-1)
+        
+    def log_prob(self, value):
+        if value.ndim == 1:
+            log_p = torch.stack([d.log_prob(value[i]) for i, d in enumerate(self.dists)])
+            return log_p.sum()
+        else:
+            log_p = torch.stack([d.log_prob(value[:, i]) for i, d in enumerate(self.dists)], dim=-1)
+            return log_p.sum(dim=-1)
+
+
+def clip_features(feat: np.ndarray, checkpoints: list[int]) -> np.ndarray:
+    n_feat_per_cp = 8
+    n_feat_per_cond = n_feat_per_cp * len(checkpoints)
+    
+    clipped = feat.copy()
+    if clipped.ndim == 1:
+        n_cond = len(clipped) // n_feat_per_cond
+        for cond_idx in range(n_cond):
+            cond_offset = cond_idx * n_feat_per_cond
+            for idx in range(len(checkpoints)):
+                offset = cond_offset + idx * n_feat_per_cp
+                clipped[offset + 0] = np.clip(clipped[offset + 0], 40.0, 105.0)     # soh_pct
+                clipped[offset + 1] = np.clip(clipped[offset + 1], 0.0, 0.2)        # dcir_ohm
+                clipped[offset + 2] = np.clip(clipped[offset + 2], 0.0, 30.0)       # lli_pct
+                clipped[offset + 3] = np.clip(clipped[offset + 3], 0.0, 30.0)       # lam_ne_pct
+                clipped[offset + 4] = np.clip(clipped[offset + 4], 0.0, 30.0)       # lam_pe_pct
+                clipped[offset + 5] = np.clip(clipped[offset + 5], 2.5, 4.5)        # peak_voltage_v
+                clipped[offset + 6] = np.clip(clipped[offset + 6], -50.0, 0.0)      # peak_height
+                clipped[offset + 7] = np.clip(clipped[offset + 7], 0.0, 30.0)       # area_abs
+    elif clipped.ndim == 2:
+        n_cond = clipped.shape[1] // n_feat_per_cond
+        for cond_idx in range(n_cond):
+            cond_offset = cond_idx * n_feat_per_cond
+            for idx in range(len(checkpoints)):
+                offset = cond_offset + idx * n_feat_per_cp
+                clipped[:, offset + 0] = np.clip(clipped[:, offset + 0], 40.0, 105.0)
+                clipped[:, offset + 1] = np.clip(clipped[:, offset + 1], 0.0, 0.2)
+                clipped[:, offset + 2] = np.clip(clipped[:, offset + 2], 0.0, 30.0)
+                clipped[:, offset + 3] = np.clip(clipped[:, offset + 3], 0.0, 30.0)
+                clipped[:, offset + 4] = np.clip(clipped[:, offset + 4], 0.0, 30.0)
+                clipped[:, offset + 5] = np.clip(clipped[:, offset + 5], 2.5, 4.5)
+                clipped[:, offset + 6] = np.clip(clipped[:, offset + 6], -50.0, 0.0)
+                clipped[:, offset + 7] = np.clip(clipped[:, offset + 7], 0.0, 30.0)
+    return clipped
+
+def sample_and_clip(posterior, num_samples, x_obs_tensor):
+    import torch
+    # Sample without rejection to avoid 0% acceptance hangs
+    samples = posterior.sample((num_samples,), x=x_obs_tensor, show_progress_bars=False, reject_outside_prior=False)
+    
+    # Clip samples to the prior support boundaries
+    if hasattr(posterior, 'prior') and hasattr(posterior.prior, 'low') and hasattr(posterior.prior, 'high'):
+        low = torch.as_tensor(posterior.prior.low, dtype=samples.dtype, device=samples.device)
+        high = torch.as_tensor(posterior.prior.high, dtype=samples.dtype, device=samples.device)
+        samples = torch.clamp(samples, min=low, max=high)
+    return samples
+
+def estimate_map_theta(posterior, x_obs_tensor, num_samples=5000):
+    import torch
+    samples = sample_and_clip(posterior, num_samples, x_obs_tensor)
+    log_probs = posterior.log_prob(samples, x=x_obs_tensor, norm_posterior=False)
+    best_sample_idx = torch.argmax(log_probs)
+    return samples[best_sample_idx].detach().cpu().numpy()
+
+def compute_weighted_loss(x_sim: np.ndarray, x_obs: np.ndarray, checkpoints: list[int], weights: dict[str, float] = None, use_mpe: bool = True) -> float | np.ndarray:
+    """
+    Computes the loss between simulated and observed features.
+    If use_mpe is True, computes the Mean Percentage Error (MPE) / MAPE.
+    Otherwise, computes the weighted MAE with the specified weights.
+    Features per checkpoint (8 elements):
+      0: soh_pct
+      1: dcir_ohm
+      2: lli_pct
+      3: lam_ne_pct
+      4: lam_pe_pct
+      5: peak_voltage_v (ignored in loss)
+      6: peak_height (ignored in loss)
+      7: area_abs (ignored in loss)
+    """
+    n_feat_per_cp = 8
+    
+    if use_mpe:
+        # Prevent division by zero with a small epsilon floor
+        eps = 1e-6
+        if x_sim.ndim == 1:
+            loss = 0.0
+            for idx in range(len(checkpoints)):
+                offset = idx * n_feat_per_cp
+                soh_err = abs(x_sim[offset + 0] - x_obs[offset + 0]) / max(abs(x_obs[offset + 0]), eps)
+                dcir_err = abs(x_sim[offset + 1] - x_obs[offset + 1]) / max(abs(x_obs[offset + 1]), eps)
+                lli_err = abs(x_sim[offset + 2] - x_obs[offset + 2]) / max(abs(x_obs[offset + 2]), eps)
+                lamne_err = abs(x_sim[offset + 3] - x_obs[offset + 3]) / max(abs(x_obs[offset + 3]), eps)
+                lampe_err = abs(x_sim[offset + 4] - x_obs[offset + 4]) / max(abs(x_obs[offset + 4]), eps)
+                
+                loss += (soh_err + dcir_err + lli_err + lamne_err + lampe_err)
+            return loss / (5.0 * len(checkpoints))
+        else:
+            losses = np.zeros(x_sim.shape[0])
+            for idx in range(len(checkpoints)):
+                offset = idx * n_feat_per_cp
+                soh_err = np.abs(x_sim[:, offset + 0] - x_obs[offset + 0]) / max(abs(x_obs[offset + 0]), eps)
+                dcir_err = np.abs(x_sim[:, offset + 1] - x_obs[offset + 1]) / max(abs(x_obs[offset + 1]), eps)
+                lli_err = np.abs(x_sim[:, offset + 2] - x_obs[offset + 2]) / max(abs(x_obs[offset + 2]), eps)
+                lamne_err = np.abs(x_sim[:, offset + 3] - x_obs[offset + 3]) / max(abs(x_obs[offset + 3]), eps)
+                lampe_err = np.abs(x_sim[:, offset + 4] - x_obs[offset + 4]) / max(abs(x_obs[offset + 4]), eps)
+                
+                losses += (soh_err + dcir_err + lli_err + lamne_err + lampe_err)
+            return losses / (5.0 * len(checkpoints))
+    else:
+        if weights is None:
+            # Default weights to balance scales (dcir has 1000.0 weight as requested)
+            weights = {
+                "soh": 1.0,
+                "dcir": 1000.0,
+                "lli": 1.0,
+                "lamne": 1.0,
+                "lampe": 1.0
+            }
+            
+        if x_sim.ndim == 1:
+            loss = 0.0
+            for idx in range(len(checkpoints)):
+                offset = idx * n_feat_per_cp
+                soh_err = abs(x_sim[offset + 0] - x_obs[offset + 0])
+                dcir_err = abs(x_sim[offset + 1] - x_obs[offset + 1])
+                lli_err = abs(x_sim[offset + 2] - x_obs[offset + 2])
+                lamne_err = abs(x_sim[offset + 3] - x_obs[offset + 3])
+                lampe_err = abs(x_sim[offset + 4] - x_obs[offset + 4])
+                
+                loss += (
+                    weights["soh"] * soh_err +
+                    weights["dcir"] * dcir_err +
+                    weights["lli"] * lli_err +
+                    weights["lamne"] * lamne_err +
+                    weights["lampe"] * lampe_err
+                )
+            return loss / (5.0 * len(checkpoints))
+        else:
+            losses = np.zeros(x_sim.shape[0])
+            for idx in range(len(checkpoints)):
+                offset = idx * n_feat_per_cp
+                soh_err = np.abs(x_sim[:, offset + 0] - x_obs[offset + 0])
+                dcir_err = np.abs(x_sim[:, offset + 1] - x_obs[offset + 1])
+                lli_err = np.abs(x_sim[:, offset + 2] - x_obs[offset + 2])
+                lamne_err = np.abs(x_sim[:, offset + 3] - x_obs[offset + 3])
+                lampe_err = np.abs(x_sim[:, offset + 4] - x_obs[offset + 4])
+                
+                losses += (
+                    weights["soh"] * soh_err +
+                    weights["dcir"] * dcir_err +
+                    weights["lli"] * lli_err +
+                    weights["lamne"] * lamne_err +
+                    weights["lampe"] * lampe_err
+                )
+            return losses / (5.0 * len(checkpoints))
 
 def run_sbi_single_simulation_worker(
     theta_np: np.ndarray,
@@ -130,10 +346,7 @@ class SBICalibrator:
         with open(spec_path, "r") as f:
             self.spec = json.load(f)
             
-        self.num_params = len(self.spec)
-        lows = torch.tensor([s["bounds"][0] for s in self.spec], dtype=torch.float32)
-        highs = torch.tensor([s["bounds"][1] for s in self.spec], dtype=torch.float32)
-        self.prior = BoxUniform(low=lows, high=highs)
+        self.prior = HybridPrior(self.spec)
         
         from degradation.simulator import DegradationModelConfig, ProtocolConfig
         self.model_config = model_config or DegradationModelConfig()
@@ -145,6 +358,8 @@ class SBICalibrator:
         from joblib import Parallel, delayed
         from sbi.inference import SNPE_C
         
+        checkpoints = list(range(1, self.protocol.n_checkpoints + 1))
+        
         # 1. If x_obs is not provided, generate a synthetic one using midpoints of parameter bounds
         if x_obs is None:
             midpoint_theta = np.array([0.5 * (s["bounds"][0] + s["bounds"][1]) for s in self.spec])
@@ -153,9 +368,10 @@ class SBICalibrator:
                 calibration_spec=self.spec,
                 model_config=self.model_config,
                 protocol=self.protocol,
-                checkpoints=list(range(1, self.protocol.n_checkpoints + 1))
+                checkpoints=checkpoints
             )
             
+        x_obs = clip_features(np.array(x_obs), checkpoints)
         x_obs_tensor = torch.as_tensor(x_obs, dtype=torch.float32)
         
         # 2. Sample parameters from prior
@@ -163,7 +379,6 @@ class SBICalibrator:
         
         # 3. Run parallel simulations
         print(f"Starting {n_simulations} parallel simulations via joblib with {n_jobs} jobs...", flush=True)
-        checkpoints = list(range(1, self.protocol.n_checkpoints + 1))
         
         results = Parallel(n_jobs=n_jobs, verbose=10)(
             delayed(run_sbi_single_simulation_worker)(
@@ -186,6 +401,7 @@ class SBICalibrator:
         else:
             x_sims = np.array([results[i] for i in valid_indices])
             
+        x_sims = clip_features(x_sims, checkpoints)
         theta_samples_valid = theta_samples[valid_indices]
         
         # 4. Train SBI density estimator
@@ -199,10 +415,50 @@ class SBICalibrator:
         density_estimator = inference.append_simulations(theta_tensor, x_tensor).train(show_train_summary=False)
         posterior = inference.build_posterior(density_estimator)
         
-        # 5. Sample from posterior conditioned on x_obs
-        samples = posterior.sample((1000,), x=x_obs_tensor, show_progress_bars=False)
-        best_theta = samples.mean(dim=0).numpy()
+        # 5. Find best parameters using weighted loss refinement
+        best_theta_map = estimate_map_theta(posterior, x_obs_tensor)
         
+        print("Refining parameter selection using the weighted loss function...", flush=True)
+        try:
+            candidate_samples = sample_and_clip(posterior, 500, x_obs_tensor)
+            log_probs = posterior.log_prob(candidate_samples, x=x_obs_tensor, norm_posterior=False)
+            
+            k_candidates = 20
+            top_k_indices = torch.topk(log_probs, k=k_candidates).indices
+            candidate_thetas = candidate_samples[top_k_indices]
+            
+            print(f"Simulating top {k_candidates} posterior candidates in parallel to find the one minimizing weighted loss...", flush=True)
+            candidate_results = Parallel(n_jobs=n_jobs, verbose=0)(
+                delayed(run_sbi_single_simulation_worker)(
+                    theta_np=theta.detach().cpu().numpy(),
+                    calibration_spec=self.spec,
+                    model_config=self.model_config,
+                    protocol=self.protocol,
+                    checkpoints=checkpoints,
+                    timeout=None
+                )
+                for theta in candidate_thetas
+            )
+            
+            best_idx = None
+            min_loss = float("inf")
+            for idx, res in enumerate(candidate_results):
+                if res is not None:
+                    loss = compute_weighted_loss(res, x_obs, checkpoints)
+                    if loss < min_loss:
+                        min_loss = loss
+                        best_idx = idx
+                        
+            if best_idx is not None:
+                best_theta = candidate_thetas[best_idx].detach().cpu().numpy()
+                print(f"Refinement successful! Selected candidate {best_idx} with weighted loss: {min_loss:.6f}", flush=True)
+            else:
+                print("[Warning] All candidate simulations failed. Falling back to default MAP estimate.", flush=True)
+                best_theta = best_theta_map
+        except Exception as e:
+            print(f"[Warning] Refinement failed: {e}. Falling back to default MAP estimate.", flush=True)
+            best_theta = best_theta_map
+            
         # Decode best parameters
         calibrated = {}
         for idx, s in enumerate(self.spec):
