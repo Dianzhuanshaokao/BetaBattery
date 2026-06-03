@@ -170,24 +170,38 @@ def main():
             solve_kwargs["initial_soc"] = cal_simulator.model_config.initial_soc
         solve_kwargs["calc_esoh"] = False
         
-        solution = simulation.solve(**solve_kwargs)
-        cycle_solution = solution.cycles[-1]
+        try:
+            solution = simulation.solve(**solve_kwargs)
+            cycle_solution = solution.cycles[-1]
+            
+            # Check if it completed the expected number of steps
+            expected_steps = len(cycle_definition)
+            if len(cycle_solution.steps) < expected_steps:
+                print(f"[Warning] Calibrated simulation terminated early at checkpoint {cp} ({len(cycle_solution.steps)}/{expected_steps} steps).", flush=True)
+                break
+                
+            summary_row, trace_df, _ = cal_simulator.extract_cycle_artifacts(
+                cycle_solution=cycle_solution,
+                checkpoint=cp
+            )
+            
+            # Map checkpoints and cycle offset correctly
+            summary_row["cycle"] = cp * dyn_cycles
+            trace_df["checkpoint"] = cp
+            
+            cal_summary_rows.append(summary_row)
+            cal_traces_list.append(trace_df)
+            starting_solution = solution
+        except Exception as e:
+            print(f"[Warning] Calibrated simulation failed at checkpoint {cp}: {e}. Stopping calibrated simulation here.", flush=True)
+            break
         
-        summary_row, trace_df, _ = cal_simulator.extract_cycle_artifacts(
-            cycle_solution=cycle_solution,
-            checkpoint=cp
-        )
-        
-        # Map checkpoints and cycle offset correctly
-        summary_row["cycle"] = cp * dyn_cycles
-        trace_df["checkpoint"] = cp
-        
-        cal_summary_rows.append(summary_row)
-        cal_traces_list.append(trace_df)
-        starting_solution = solution
-        
-    cal_summary = compute_soh_pct(pd.DataFrame(cal_summary_rows))
-    cal_traces = pd.concat(cal_traces_list, ignore_index=True)
+    if cal_summary_rows:
+        cal_summary = compute_soh_pct(pd.DataFrame(cal_summary_rows))
+        cal_traces = pd.concat(cal_traces_list, ignore_index=True)
+    else:
+        print("[Error] Calibrated simulation failed at the very first checkpoint. Exiting.", flush=True)
+        sys.exit(1)
     
     # 3. Load Experimental Target
     exp_summary = pd.read_csv(summary_csv)
@@ -230,14 +244,16 @@ def main():
     exp_cp = exp_traces[exp_traces["checkpoint"] == args.max_checkpoints]
     ax_discharge.plot(exp_cp["capacity_ah"], exp_cp["voltage_v"], 'k-', label="Experimental Data", linewidth=2)
     # Nominal
+    nom_max_cp = nom_summary["checkpoint"].max() if not nom_summary.empty else args.max_checkpoints
     if not nom_traces.empty:
-        nom_cp = nom_traces[(nom_traces["checkpoint"] == args.max_checkpoints) & (nom_traces["trace_role"] == "low_rate_discharge")]
-        ax_discharge.plot(nom_cp["capacity_ah"], nom_cp["voltage_v"], 'r--', label="Nominal (Uncalibrated)", linewidth=1.5)
+        nom_cp = nom_traces[(nom_traces["checkpoint"] == nom_max_cp) & (nom_traces["trace_role"] == "low_rate_discharge")]
+        ax_discharge.plot(nom_cp["capacity_ah"], nom_cp["voltage_v"], 'r--', label=f"Nominal (CP {nom_max_cp})", linewidth=1.5)
     # Calibrated Segmented
-    cal_cp = cal_traces[(cal_traces["checkpoint"] == args.max_checkpoints) & (cal_traces["trace_role"] == "low_rate_discharge")]
-    ax_discharge.plot(cal_cp["capacity_ah"], cal_cp["voltage_v"], 'g-', label="SBI Calibrated (Segmented)", linewidth=2)
+    cal_max_cp = cal_summary["checkpoint"].max() if not cal_summary.empty else args.max_checkpoints
+    cal_cp = cal_traces[(cal_traces["checkpoint"] == cal_max_cp) & (cal_traces["trace_role"] == "low_rate_discharge")]
+    ax_discharge.plot(cal_cp["capacity_ah"], cal_cp["voltage_v"], 'g-', label=f"SBI Calibrated (CP {cal_max_cp})", linewidth=2)
     
-    final_cycle = args.max_checkpoints * dyn_cycles
+    final_cycle = cal_max_cp * dyn_cycles
     ax_discharge.set_title(f"Discharge Profile (Cycle {final_cycle})")
     ax_discharge.set_xlabel("Discharge Capacity (Ah)")
     ax_discharge.set_ylabel("Voltage (V)")
