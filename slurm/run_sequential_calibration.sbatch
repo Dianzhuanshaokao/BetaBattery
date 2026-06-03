@@ -6,7 +6,6 @@
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=32
-#SBATCH --mem=64G
 #SBATCH --output=/home/zxsun/BetaBattery/logs/%x-%j.out
 #SBATCH --error=/home/zxsun/BetaBattery/logs/%x-%j.err
 
