@@ -6,12 +6,16 @@
     "SEI on cracks": "true",
     "lithium plating": "partially reversible",
     "lithium plating porosity change": "true",
-    "particle mechanics": ["swelling and cracking", "swelling only"],
+    "particle mechanics": [
+      "swelling and cracking",
+      "swelling only"
+    ],
     "loss of active material": "stress-driven",
     "contact resistance": "true",
+    "open-circuit potential": "current sigmoid",
     "SEI film resistance": "distributed",
     "SEI porosity change": "true",
-    "thermal": "isothermal"
+    "thermal": "lumped"
   },
   "parameter_updates": {
     "Ambient temperature [K]": 298.15,
@@ -19,4 +23,3 @@
     "Nominal cell capacity [A.h]": 5.0
   }
 }
-
