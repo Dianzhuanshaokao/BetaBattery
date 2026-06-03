@@ -5,7 +5,7 @@ import pandas as pd
 from typing import Any
 from sbi.inference import SNPE_C
 from sbi.utils import BoxUniform
-from torch.distributions import Distribution, Uniform, Normal
+from torch.distributions import Distribution, Uniform, Normal, constraints
 
 class TruncatedNormal(Distribution):
     has_rsample = True
@@ -59,6 +59,34 @@ class HybridPrior(Distribution):
         self.high = torch.tensor(highs, dtype=torch.float32)
         super().__init__(batch_shape=torch.Size([len(specs)]), event_shape=torch.Size())
         
+    @property
+    def support(self):
+        return constraints.interval(self.low, self.high)
+        
+    @property
+    def mean(self):
+        means = []
+        for d in self.dists:
+            if isinstance(d, Uniform):
+                means.append((d.low + d.high) / 2.0)
+            elif isinstance(d, TruncatedNormal):
+                means.append(d.loc)
+            else:
+                means.append(torch.tensor(0.0))
+        return torch.stack(means).to(self.low.device)
+        
+    @property
+    def stddev(self):
+        stddevs = []
+        for d in self.dists:
+            if isinstance(d, Uniform):
+                stddevs.append((d.high - d.low) / (12.0 ** 0.5))
+            elif isinstance(d, TruncatedNormal):
+                stddevs.append(d.scale)
+            else:
+                stddevs.append(torch.tensor(1.0))
+        return torch.stack(stddevs).to(self.low.device)
+
     def sample(self, sample_shape=torch.Size()):
         samples = [d.sample(sample_shape) for d in self.dists]
         return torch.stack(samples, dim=-1)
