@@ -4,13 +4,19 @@
     "kind": "parameter",
     "targets": ["Inner SEI lithium interstitial diffusivity [m2.s-1]"],
     "transform": "log10",
-    "bounds": [-22.0, -19.5]
+    "prior_type": "normal",
+    "center": -18.0,
+    "std": 1.0,
+    "bounds": [-22.0, -17.0]
   },
   {
     "name": "plating_rate_constant",
     "kind": "parameter",
     "targets": ["Lithium plating kinetic rate constant [m.s-1]"],
     "transform": "log10",
+    "prior_type": "normal",
+    "center": -10.0,
+    "std": 1.0,
     "bounds": [-12.0, -8.0]
   },
   {
@@ -18,6 +24,9 @@
     "kind": "parameter",
     "targets": ["Negative electrode LAM constant proportional term [s-1]"],
     "transform": "log10",
+    "prior_type": "normal",
+    "center": -8.55,
+    "std": 1.0,
     "bounds": [-12.0, -7.5]
   },
   {
@@ -25,20 +34,29 @@
     "kind": "parameter",
     "targets": ["Negative electrode critical stress [Pa]"],
     "transform": "log10",
-    "bounds": [6.5, 8.5]
+    "prior_type": "normal",
+    "center": 8.48,
+    "std": 0.5,
+    "bounds": [6.0, 9.0]
   },
   {
     "name": "positive_lam_rate",
     "kind": "parameter",
     "targets": ["Positive electrode LAM constant proportional term [s-1]"],
     "transform": "log10",
-    "bounds": [-9.0, -6.5]
+    "prior_type": "normal",
+    "center": -17.53,
+    "std": 1.5,
+    "bounds": [-19.0, -4.0]
   },
   {
     "name": "positive_critical_stress",
     "kind": "parameter",
     "targets": ["Positive electrode critical stress [Pa]"],
     "transform": "log10",
+    "prior_type": "normal",
+    "center": 8.64,
+    "std": 0.5,
     "bounds": [7.5, 9.5]
   }
 ]
