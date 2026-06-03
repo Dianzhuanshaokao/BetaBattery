@@ -208,8 +208,9 @@ class MultiConditionSBICalibrator(SBICalibrator):
         from sbi.inference import SNPE_C
         from calibration.sbi_engine import clip_features, estimate_map_theta, compute_weighted_loss, sample_and_clip
         
+        device = "cuda" if torch.cuda.is_available() else "cpu"
         x_obs = clip_features(np.array(x_obs), checkpoints)
-        x_obs_tensor = torch.as_tensor(x_obs, dtype=torch.float32)
+        x_obs_tensor = torch.as_tensor(x_obs, dtype=torch.float32).to(device)
         theta_samples = self.prior.sample((n_simulations,))
         
         print(f"Running {n_simulations} parallel simulations across {len(self.conditions)} conditions...", flush=True)
@@ -241,7 +242,7 @@ class MultiConditionSBICalibrator(SBICalibrator):
         x_tensor = torch.as_tensor(x_sims, dtype=torch.float32)
         x_tensor = x_tensor + torch.randn_like(x_tensor) * 1e-4
         
-        inference = SNPE_C(prior=self.prior, density_estimator="maf")
+        inference = SNPE_C(prior=self.prior, density_estimator="maf", device=device)
         density_estimator = inference.append_simulations(theta_tensor, x_tensor).train(show_train_summary=False)
         posterior = inference.build_posterior(density_estimator)
         
