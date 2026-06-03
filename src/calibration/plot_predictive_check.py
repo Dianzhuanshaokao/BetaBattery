@@ -56,10 +56,18 @@ def main():
     model_config.parameter_updates["Nominal cell capacity [A.h]"] = nominal_capacity
     model_config.parameter_updates["Ambient temperature [K]"] = 25.0 + 273.15
     model_config.parameter_updates["Initial temperature [K]"] = 25.0 + 273.15
+    model_config.early_stopping_soh_threshold = 30.0
     
+    # Determine dynamic cycles per checkpoint from summary data
+    sum_df = pd.read_csv(summary_csv)
+    cp1_row = sum_df[sum_df["checkpoint"] == 1]
+    dyn_cycles = 517
+    if not cp1_row.empty:
+        dyn_cycles = int(cp1_row.iloc[0]["cycle"])
+
     # Setup protocol
     protocol_kwargs = {
-        "cycles_per_checkpoint": 517,
+        "cycles_per_checkpoint": dyn_cycles,
         "n_checkpoints": args.max_checkpoints
     }
     name_lower = args.cell_folder.lower()
@@ -85,6 +93,13 @@ def main():
             "Charge at 1C until 4.2V",
             "Hold at 4.2V until C/100",
             "Discharge at 0.3C for 0.5 hours or until 2.5V"
+        ]
+    elif "expt5" in name_lower:
+        protocol_kwargs["pre_ageing_steps"] = []
+        protocol_kwargs["ageing_cycle_steps"] = [
+            "Charge at 1C until 4.2V",
+            "Hold at 4.2V until C/100",
+            "Discharge at 1C until 2.5V"
         ]
         
     protocol = ProtocolConfig(**protocol_kwargs)
@@ -126,15 +141,16 @@ def main():
             "Lithium plating kinetic rate constant [m.s-1]": calibrated_params["plating_rate_constant"],
             "Negative electrode LAM constant proportional term [s-1]": calibrated_params["negative_lam_rate"],
             "Negative electrode critical stress [Pa]": calibrated_params["negative_critical_stress"],
-            "Positive electrode LAM constant proportional term [s-1]": calibrated_params["positive_lam_rate"]
+            "Positive electrode LAM constant proportional term [s-1]": calibrated_params["positive_lam_rate"],
+            "Positive electrode critical stress [Pa]": calibrated_params["positive_critical_stress"]
         }
         
         # Segment protocol for exactly 1 checkpoint
         segment_protocol = ProtocolConfig(
-            cycles_per_checkpoint=517,
+            cycles_per_checkpoint=dyn_cycles,
             n_checkpoints=1,
-            pre_ageing_steps=protocol_kwargs["pre_ageing_steps"] if cp == 1 else [],
-            ageing_cycle_steps=protocol_kwargs["ageing_cycle_steps"]
+            pre_ageing_steps=protocol.pre_ageing_steps if cp == 1 else [],
+            ageing_cycle_steps=protocol.ageing_cycle_steps
         )
         
         cycle_definition = get_cycle_tuple(segment_protocol)
@@ -163,7 +179,7 @@ def main():
         )
         
         # Map checkpoints and cycle offset correctly
-        summary_row["cycle"] = cp * 517
+        summary_row["cycle"] = cp * dyn_cycles
         trace_df["checkpoint"] = cp
         
         cal_summary_rows.append(summary_row)
@@ -221,7 +237,7 @@ def main():
     cal_cp = cal_traces[(cal_traces["checkpoint"] == args.max_checkpoints) & (cal_traces["trace_role"] == "low_rate_discharge")]
     ax_discharge.plot(cal_cp["capacity_ah"], cal_cp["voltage_v"], 'g-', label="SBI Calibrated (Segmented)", linewidth=2)
     
-    final_cycle = args.max_checkpoints * 517
+    final_cycle = args.max_checkpoints * dyn_cycles
     ax_discharge.set_title(f"Discharge Profile (Cycle {final_cycle})")
     ax_discharge.set_xlabel("Discharge Capacity (Ah)")
     ax_discharge.set_ylabel("Voltage (V)")

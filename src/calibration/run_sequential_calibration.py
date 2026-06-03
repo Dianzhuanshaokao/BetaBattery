@@ -126,6 +126,7 @@ def run_multi_condition_simulation(
         model_config.parameter_updates["Nominal cell capacity [A.h]"] = nominal_capacity
         model_config.parameter_updates["Ambient temperature [K]"] = cond["temp_c"] + 273.15
         model_config.parameter_updates["Initial temperature [K]"] = cond["temp_c"] + 273.15
+        model_config.early_stopping_soh_threshold = 30.0
         
         # Determine dynamic cycles per checkpoint from summary data
         sum_df = pd.read_csv(cond["summary"])
@@ -168,6 +169,14 @@ def run_multi_condition_simulation(
                 "Hold at 4.2V until C/100",
                 "Discharge at 0.3C for 0.5 hours or until 2.5V"
             ]
+        elif "expt5" in name_lower:
+            # Expt 5: 0-100% SOC Standard Cycle (Control)
+            protocol_kwargs["pre_ageing_steps"] = []
+            protocol_kwargs["ageing_cycle_steps"] = [
+                "Charge at 1C until 4.2V",
+                "Hold at 4.2V until C/100",
+                "Discharge at 1C until 2.5V"
+            ]
             
         protocol = ProtocolConfig(**protocol_kwargs)
         
@@ -197,7 +206,9 @@ class MultiConditionSBICalibrator(SBICalibrator):
         import torch
         from joblib import Parallel, delayed
         from sbi.inference import SNPE_C
+        from calibration.sbi_engine import clip_features, estimate_map_theta, compute_weighted_loss, sample_and_clip
         
+        x_obs = clip_features(np.array(x_obs), checkpoints)
         x_obs_tensor = torch.as_tensor(x_obs, dtype=torch.float32)
         theta_samples = self.prior.sample((n_simulations,))
         
@@ -222,8 +233,10 @@ class MultiConditionSBICalibrator(SBICalibrator):
         else:
             x_sims = np.array([results[i] for i in valid_indices])
             
+        x_sims = clip_features(x_sims, checkpoints)
         theta_samples_valid = theta_samples[valid_indices]
         
+        # 4. Train SBI density estimator
         theta_tensor = torch.as_tensor(theta_samples_valid, dtype=torch.float32)
         x_tensor = torch.as_tensor(x_sims, dtype=torch.float32)
         x_tensor = x_tensor + torch.randn_like(x_tensor) * 1e-4
@@ -232,9 +245,60 @@ class MultiConditionSBICalibrator(SBICalibrator):
         density_estimator = inference.append_simulations(theta_tensor, x_tensor).train(show_train_summary=False)
         posterior = inference.build_posterior(density_estimator)
         
-        samples = posterior.sample((1000,), x=x_obs_tensor, show_progress_bars=False)
-        best_theta = samples.mean(dim=0).numpy()
+        # 5. Find best parameters using weighted loss refinement
+        best_theta_map = estimate_map_theta(posterior, x_obs_tensor)
         
+        print("Refining parameter selection using the weighted loss function...", flush=True)
+        try:
+            candidate_samples = sample_and_clip(posterior, 500, x_obs_tensor)
+            log_probs = posterior.log_prob(candidate_samples, x=x_obs_tensor, norm_posterior=False)
+            
+            k_candidates = 20
+            top_k_indices = torch.topk(log_probs, k=k_candidates).indices
+            candidate_thetas = candidate_samples[top_k_indices]
+            
+            print(f"Simulating top {k_candidates} posterior candidates in parallel to find the one minimizing weighted loss...", flush=True)
+            candidate_results = Parallel(n_jobs=n_jobs, verbose=0)(
+                delayed(run_multi_condition_simulation)(
+                    theta_np=theta.detach().cpu().numpy(),
+                    calibration_spec=self.spec,
+                    conditions=self.conditions,
+                    checkpoints=checkpoints,
+                    cycles_per_checkpoint=cycles_per_checkpoint,
+                )
+                for theta in candidate_thetas
+            )
+            
+            best_idx = None
+            min_loss = float("inf")
+            for idx, res in enumerate(candidate_results):
+                if res is not None:
+                    loss = 0.0
+                    n_feat_per_cp = 8
+                    n_cond = len(self.conditions)
+                    
+                    for cond_idx in range(n_cond):
+                        offset_start = cond_idx * (n_feat_per_cp * len(checkpoints))
+                        offset_end = (cond_idx + 1) * (n_feat_per_cp * len(checkpoints))
+                        cond_res = res[offset_start:offset_end]
+                        cond_obs = x_obs[offset_start:offset_end]
+                        loss += compute_weighted_loss(cond_res, cond_obs, checkpoints)
+                        
+                    loss /= n_cond
+                    if loss < min_loss:
+                        min_loss = loss
+                        best_idx = idx
+                        
+            if best_idx is not None:
+                best_theta = candidate_thetas[best_idx].detach().cpu().numpy()
+                print(f"Refinement successful! Selected candidate {best_idx} with weighted loss: {min_loss:.6f}", flush=True)
+            else:
+                print("[Warning] All candidate simulations failed. Falling back to default MAP estimate.", flush=True)
+                best_theta = best_theta_map
+        except Exception as e:
+            print(f"[Warning] Refinement failed: {e}. Falling back to default MAP estimate.", flush=True)
+            best_theta = best_theta_map
+            
         calibrated = {}
         for idx, s in enumerate(self.spec):
             raw = float(best_theta[idx])
