@@ -121,6 +121,7 @@ class DegradationModelConfig:
     solver_dt_max: float | None = None
     solver_max_step_decrease_count: int = 10
     return_solution_if_failed_early: bool = True
+    early_stopping_soh_threshold: float = 90.0
     model_options: Dict[str, Any] = field(default_factory=_default_model_options)
     var_pts: Dict[str, int] = field(default_factory=_default_var_pts)
     parameter_updates: Dict[str, Any] = field(default_factory=dict)
@@ -136,6 +137,13 @@ class DegradationModelConfig:
             model_options=data.get("options", _default_model_options()),
             parameter_updates=data.get("parameter_updates", {}),
             solver_preference=data.get("solver_preference", "idaklu"),
+            solver_rtol=data.get("solver_rtol", 1e-6),
+            solver_atol=data.get("solver_atol", 1e-6),
+            solver_dt_max=data.get("solver_dt_max", None),
+            solver_max_step_decrease_count=data.get("solver_max_step_decrease_count", 10),
+            return_solution_if_failed_early=data.get("return_solution_if_failed_early", True),
+            early_stopping_soh_threshold=data.get("early_stopping_soh_threshold", 90.0),
+            var_pts=data.get("var_pts", _default_var_pts()),
         )
 
 
@@ -354,12 +362,12 @@ class CoupledDegradationSimulator:
                 feature_frames.append(feature_df)
                 starting_solution = solution
                 
-                # Check stopping criterion: SOH (discharge capacity) drops below 90% of the first RPT capacity
+                # Check stopping criterion: SOH (discharge capacity) drops below threshold of the first RPT capacity
                 base_cap = rows[0]["capacity_01c_ah"]
                 soh = 100.0 * summary_row["capacity_01c_ah"] / max(base_cap, 1e-9)
-                if soh < 90.0:
+                if soh < self.model_config.early_stopping_soh_threshold:
                     print(
-                        f"[Early Stopping] SOH dropped to {soh:.2f}% (< 90.0%) at checkpoint {checkpoint}. Stopping simulation.",
+                        f"[Early Stopping] SOH dropped to {soh:.2f}% (< {self.model_config.early_stopping_soh_threshold:.1f}%) at checkpoint {checkpoint}. Stopping simulation.",
                         flush=True
                     )
                     break

@@ -52,7 +52,11 @@ def main():
     nominal_capacity = 5.0 if is_lg_m50 else 2.0
     
     # Setup simulator configs
-    model_config = DegradationModelConfig(parameter_set="OKane2023")
+    config_path = project_root / "configs" / "degradation_config.json"
+    if config_path.exists():
+        model_config = DegradationModelConfig.from_config_file(config_path)
+    else:
+        model_config = DegradationModelConfig(parameter_set="OKane2023")
     model_config.parameter_updates["Nominal cell capacity [A.h]"] = nominal_capacity
     model_config.parameter_updates["Ambient temperature [K]"] = 25.0 + 273.15
     model_config.parameter_updates["Initial temperature [K]"] = 25.0 + 273.15

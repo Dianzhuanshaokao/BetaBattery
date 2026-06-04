@@ -21,5 +21,14 @@
     "Ambient temperature [K]": 298.15,
     "Initial temperature [K]": 298.15,
     "Nominal cell capacity [A.h]": 5.0
+  },
+  "solver_rtol": 1e-4,
+  "solver_atol": 1e-4,
+  "var_pts": {
+    "x_n": 10,
+    "x_s": 5,
+    "x_p": 5,
+    "r_n": 20,
+    "r_p": 20
   }
 }

@@ -123,20 +123,19 @@ def process_cell(expt_dir: Path, summary_file: Path):
     for idx, row in clean_sum.iterrows():
         cp = int(row["checkpoint"])
         
-        # Search for the discharge file for this checkpoint
-        # Example filename: "Expt 1 - cell A - RPT0 - 0.1C discharge data.csv"
-        # Let's search using a glob pattern that is case-insensitive and flexible with spaces
-        pattern = f"*RPT{cp}*discharge*.csv"
-        matching_files = list(ts_dir.glob(pattern))
-        
+        # Search for the discharge file for this checkpoint using regex to match RPT{cp} exactly
+        matching_files = []
+        for f in ts_dir.glob("*.csv"):
+            name = f.name
+            match = re.search(r"RPT(\d+)", name, re.IGNORECASE)
+            if match and int(match.group(1)) == cp:
+                if "discharge" in name.lower():
+                    matching_files.append(f)
+                    
         if not matching_files:
-            # Try searching cell name with different case
-            pattern = f"*cell*RPT{cp}*discharge*.csv"
-            matching_files = [f for f in ts_dir.glob("*.csv") if f"rpt{cp}" in f.name.lower() and "discharge" in f.name.lower()]
-            if not matching_files:
-                print(f"  [WARNING] No OCV discharge file found for checkpoint {cp} (RPT {cp})")
-                continue
-                
+            print(f"  [WARNING] No OCV discharge file found for checkpoint {cp} (RPT {cp})")
+            continue
+            
         trace_file = matching_files[0]
         
         # Load trace CSV
