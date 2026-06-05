@@ -364,7 +364,18 @@ def run_sbi_single_simulation_worker(
             else:
                 features.extend([2.5, 0.0, 0.0])
         else:
-            return None
+            # Checkpoint not reached (simulation failed or terminated early)
+            # Append penalized/dummy values
+            features.extend([
+                0.0,    # soh_pct (will be clipped to 40.0)
+                1.0,    # dcir_ohm (will be clipped to 0.2)
+                100.0,  # lli_pct (will be clipped to 30.0)
+                100.0,  # lam_ne_pct (will be clipped to 30.0)
+                100.0,  # lam_pe_pct (will be clipped to 30.0)
+                2.5,    # peak_voltage_v
+                -100.0, # peak_height (will be clipped to -50.0)
+                0.0     # area_abs
+            ])
             
     return np.array(features, dtype=float)
 

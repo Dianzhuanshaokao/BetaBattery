@@ -41,7 +41,15 @@ BetaBattery/
 
 ## 🚀 Getting Started
 
-### 1. Run Parallel Batch Simulation
+### 1. Activate the Conda Environment
+This project uses the `pp` virtual environment created with Conda. Activate it before running local scripts or submitting Slurm jobs:
+```bash
+conda activate pp
+```
+
+The Slurm scripts also activate this environment before launching the calibration or simulation commands.
+
+### 2. Run Parallel Batch Simulation
 To verify the simulator with a set of 10 random parameter configurations, submit the batch simulation script to the SLURM cluster:
 ```bash
 sbatch slurm/run_batch_simulation.sbatch
@@ -55,13 +63,13 @@ This runs the simulation of 10 configurations in parallel. Each simulation:
   - `dqdv_curves.png` (Incremental capacity analysis curves)
   - `rpt_degradation_metrics.png` (Cycle-by-cycle LAM_NE, LAM_PE, LLI, and DCIR)
 
-### 2. Run Static SBI Calibration
-To calibrate the 5 core physical parameters against a static snapshot of experimental data:
+### 3. Run Static SBI Calibration
+To calibrate the core physical degradation parameters against a static snapshot of experimental data:
 ```bash
 sbatch slurm/run_sbi_calibration.sbatch
 ```
 
-### 3. Run Sequential RPT Checkpoint Calibration
+### 4. Run Sequential RPT Checkpoint Calibration
 To trace physical parameter drift over aging cycles, run the sequential RPT calibration pipeline:
 ```bash
 sbatch slurm/run_sequential_calibration.sbatch
@@ -85,7 +93,9 @@ This iterates checkpoint-by-checkpoint (re-running calibration every time a new 
 - [x] **Multi-Temperature Calibration Support**: Modified `run_sequential_calibration.py` to auto-detect nominal cell capacity (5.0 Ah for LG M50T vs 2.0 Ah for Samsung 20R) and handle folders with multiple underscores, enabling selective cell calibration via `--folders` flag.
 - [x] **Core Simulator Refactoring**: Integrated charge-first protocols and set initial SOC to 0.0. Added extraction mapping for RPT step indices.
 - [x] **Dynamic Termination**: Implemented SOH-based early stopping (terminating immediately if SOH < 90%) to save compute resources.
-- [x] **5-Parameter Specs**: Configured the 5 key physical parameters (`sei_solvent_diffusivity`, `plating_rate_constant`, `negative_lam_rate`, `negative_critical_stress`, `positive_lam_rate`) in the calibration spec.
+- [x] **6-Parameter Specs**: Configured the key physical parameters (`sei_lithium_diffusivity`, `plating_rate_constant`, `negative_lam_rate`, `negative_critical_stress`, `positive_lam_rate`, `positive_critical_stress`) in the calibration spec.
+- [x] **Standard-Cycle Cracking Stability**: Reduced the negative electrode cracking rate factor to keep Expt5 standard-cycle simulations from hitting the particle crack-length limit around cycle 99.
+- [x] **SBI Early-Termination Robustness**: Penalized incomplete simulations with boundary feature values instead of dropping them, allowing the density estimator to learn away from non-convergent parameter regions.
 - [x] **Merged Parallel Pipeline**: Combined simulation runs and figure plotting into `run_batch_simulation.py` to prevent redundant simulation loops, reducing batch simulation runtimes on 10 nodes to under 3 minutes.
 - [x] **Standardized Data Schema**: Established a directory layout convention under `data/` for organizing experiments by `{Temperature}T_{DischargeRate}C` and `{Temperature}T_{SpecialConditionAbbreviation}`.
 
@@ -94,7 +104,7 @@ This iterates checkpoint-by-checkpoint (re-running calibration every time a new 
 ## 📋 Future To-Dos & Next Steps
 
 1. **Monitor Active Sequential Calibration**:
-   - Track progress of active Slurm job **30867** on node `c11` (currently calibrating Expt2 cell C at 25°C). Ensure it successfully generates `parameter_aging_trajectory.json` checkpoint files.
+   - Track progress of active Slurm job **31598** on node `c1` for `25T_1C_Expt5_StandardCycle_cell_D`. Ensure it completes checkpoints 2 and 3 and updates `parameter_aging_trajectory.json`.
    
 2. **Sequential Multi-Temperature Calibration Validation**:
    - Run sequential calibration on other cells (e.g. `--folders 10T_1C_Expt2_C_cell_A,40T_1C_Expt2_C_cell_E`) to extract physical parameter degradation trajectories under different ambient temperatures.

@@ -20,7 +20,8 @@
   "parameter_updates": {
     "Ambient temperature [K]": 298.15,
     "Initial temperature [K]": 298.15,
-    "Nominal cell capacity [A.h]": 5.0
+    "Nominal cell capacity [A.h]": 5.0,
+    "Negative electrode cracking rate factor [m.(Pa.m0.5)-m_cr]": 3.9e-21
   },
   "solver_rtol": 1e-4,
   "solver_atol": 1e-4,
