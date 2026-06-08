@@ -78,6 +78,10 @@ This project uses a **cumulative calibration** interpretation. Checkpoint 0 is a
 
 The number of aging cycles simulated for each checkpoint is read from the experimental `summary.csv` cycle column, so checkpoint-specific simulations align with the actual cycle counts in the dataset.
 
+SOH is interpreted relative to the beginning-of-life checkpoint 0 baseline. Experimental `soh_pct` values are used as BOL-relative values directly and are not renormalized to CP1.
+
+The primary SBI refinement loss uses directly observable RPT features: SOH and DCIR/PUL resistance. `LLI`, `LAM_NE`, and `LAM_PE` are retained as model diagnostic outputs and plotting fields, but PyBaMM internal degradation variables are not used as hard supervision in the main SBI loss.
+
 This pipeline outputs:
 - `results/parameter_aging_trajectory.json`: The sequence of cumulative best-fit parameter vectors $\{\theta_0, \theta_1, \dots, \theta_K\}$ over checkpoint cycle numbers.
 - `results/parameter_drift_curves.png`: Time-series plots showing how the cumulative best-fit parameter estimates change as more RPT checkpoints are included.

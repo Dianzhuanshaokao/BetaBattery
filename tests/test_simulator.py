@@ -1,7 +1,27 @@
 import pytest
 import numpy as np
 from degradation.protocol import parse_protocol
-from degradation.simulator import DegradationModelConfig, ProtocolConfig, CoupledDegradationSimulator
+from degradation.simulator import (
+    CoupledDegradationSimulator,
+    DegradationModelConfig,
+    ProtocolConfig,
+    compute_average_dcir_from_steps,
+)
+
+
+class FakeStep:
+    def __init__(self, voltage, current):
+        self.values = {
+            "Terminal voltage [V]": np.asarray(voltage, dtype=float),
+            "Current [A]": np.asarray(current, dtype=float),
+        }
+
+    def __getitem__(self, variable):
+        class Variable:
+            def __init__(self, entries):
+                self.entries = entries
+
+        return Variable(self.values[variable])
 
 def test_parse_protocol_simple():
     cfg = {"charge_c_rate": 1.5, "max_voltage_v": 4.2, "cutoff_current_a": 0.05}
@@ -147,12 +167,40 @@ def test_capacity_ah_starts_at_zero():
 def test_pul_rpt_config():
     # Test initialization with use_pul_rpt=True
     protocol = ProtocolConfig(use_pul_rpt=True)
-    assert len(protocol.rpt_steps) == 23
-    assert protocol.rpt_steps[11] == "Discharge at 1C for 30 seconds"
-    assert protocol.rpt_steps[12] == "Discharge at 1.1C for 10 seconds"
+    assert protocol.period == "10 seconds"
+    assert len(protocol.rpt_steps) == 187
+    assert protocol.rpt_steps[0] == "Charge at 0.1C until 4.2 V"
+    assert protocol.rpt_steps[2] == "Discharge at 0.1C until 2.5 V"
+    assert protocol.rpt_steps[4] == "Charge at 0.1C until 4.2 V"
+    assert protocol.rpt_steps[7] == "Discharge at 1C for 30 seconds"
+    assert protocol.rpt_steps[8] == "Discharge at 1.1C for 10 seconds"
+    assert protocol.rpt_steps[-2] == "Discharge at 1C for 30 seconds"
+    assert protocol.rpt_steps[-1] == "Discharge at 0.5C for 10 seconds"
     assert "pulse_pairs" in protocol.rpt_extractors
-    assert len(protocol.rpt_extractors["pulse_pairs"]) == 3
-    assert protocol.rpt_extractors["pulse_pairs"][0]["label"] == "0.1C"
+    assert len(protocol.rpt_extractors["pulse_pairs"]) == 90
+    assert protocol.rpt_extractors["pulse_pairs"][0]["label"] == "pul01_1.1C"
+    assert protocol.rpt_extractors["pulse_pairs"][0]["baseline_step_index"] == 7
+    assert protocol.rpt_extractors["pulse_pairs"][0]["pulse_step_index"] == 8
+    assert protocol.rpt_extractors["pulse_pairs"][-1]["label"] == "pul15_0.5C"
+    assert protocol.rpt_extractors["pulse_pairs"][-1]["baseline_step_index"] == 185
+    assert protocol.rpt_extractors["pulse_pairs"][-1]["pulse_step_index"] == 186
+
+
+def test_average_pul_dcir_uses_mean_voltage_and_current_delta():
+    baseline = FakeStep(voltage=[4.00, 4.00, 4.00], current=[-5.0, -5.0, -5.0])
+    pulse = FakeStep(voltage=[3.95, 3.95], current=[-5.5, -5.5])
+
+    dcir = compute_average_dcir_from_steps(baseline, pulse, label="pul01_1.1C")
+
+    assert dcir == pytest.approx(0.05 / 0.5)
+
+
+def test_average_pul_dcir_fails_on_invalid_pulse():
+    baseline = FakeStep(voltage=[4.00, 3.99], current=[-5.0, -5.0])
+    pulse = FakeStep(voltage=[3.99], current=[-5.0])
+
+    with pytest.raises(RuntimeError, match="pul01_1.1C.*current difference"):
+        compute_average_dcir_from_steps(baseline, pulse, label="pul01_1.1C")
 
 
 def test_pul_rpt_run():
@@ -210,8 +258,6 @@ def test_pul_rpt_run():
         if m in row:
             print(f"  {m}: {row[m]:.6e}")
     print("--------------------------------")
-
-
 
 
 

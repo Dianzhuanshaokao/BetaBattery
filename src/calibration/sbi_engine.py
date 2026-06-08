@@ -166,9 +166,9 @@ def compute_weighted_loss(x_sim: np.ndarray, x_obs: np.ndarray, checkpoints: lis
     Features per checkpoint (8 elements):
       0: soh_pct
       1: dcir_ohm
-      2: lli_pct
-      3: lam_ne_pct
-      4: lam_pe_pct
+      2: lli_pct (diagnostic only, ignored in primary loss)
+      3: lam_ne_pct (diagnostic only, ignored in primary loss)
+      4: lam_pe_pct (diagnostic only, ignored in primary loss)
       5: peak_voltage_v (ignored in loss)
       6: peak_height (ignored in loss)
       7: area_abs (ignored in loss)
@@ -184,33 +184,24 @@ def compute_weighted_loss(x_sim: np.ndarray, x_obs: np.ndarray, checkpoints: lis
                 offset = idx * n_feat_per_cp
                 soh_err = abs(x_sim[offset + 0] - x_obs[offset + 0]) / max(abs(x_obs[offset + 0]), eps)
                 dcir_err = abs(x_sim[offset + 1] - x_obs[offset + 1]) / max(abs(x_obs[offset + 1]), eps)
-                lli_err = abs(x_sim[offset + 2] - x_obs[offset + 2]) / max(abs(x_obs[offset + 2]), eps)
-                lamne_err = abs(x_sim[offset + 3] - x_obs[offset + 3]) / max(abs(x_obs[offset + 3]), eps)
-                lampe_err = abs(x_sim[offset + 4] - x_obs[offset + 4]) / max(abs(x_obs[offset + 4]), eps)
                 
-                loss += (soh_err + dcir_err + lli_err + lamne_err + lampe_err)
-            return loss / (5.0 * len(checkpoints))
+                loss += (soh_err + dcir_err)
+            return loss / (2.0 * len(checkpoints))
         else:
             losses = np.zeros(x_sim.shape[0])
             for idx in range(len(checkpoints)):
                 offset = idx * n_feat_per_cp
                 soh_err = np.abs(x_sim[:, offset + 0] - x_obs[offset + 0]) / max(abs(x_obs[offset + 0]), eps)
                 dcir_err = np.abs(x_sim[:, offset + 1] - x_obs[offset + 1]) / max(abs(x_obs[offset + 1]), eps)
-                lli_err = np.abs(x_sim[:, offset + 2] - x_obs[offset + 2]) / max(abs(x_obs[offset + 2]), eps)
-                lamne_err = np.abs(x_sim[:, offset + 3] - x_obs[offset + 3]) / max(abs(x_obs[offset + 3]), eps)
-                lampe_err = np.abs(x_sim[:, offset + 4] - x_obs[offset + 4]) / max(abs(x_obs[offset + 4]), eps)
                 
-                losses += (soh_err + dcir_err + lli_err + lamne_err + lampe_err)
-            return losses / (5.0 * len(checkpoints))
+                losses += (soh_err + dcir_err)
+            return losses / (2.0 * len(checkpoints))
     else:
         if weights is None:
             # Default weights to balance scales (dcir has 1000.0 weight as requested)
             weights = {
                 "soh": 1.0,
                 "dcir": 1000.0,
-                "lli": 1.0,
-                "lamne": 1.0,
-                "lampe": 1.0
             }
             
         if x_sim.ndim == 1:
@@ -219,36 +210,24 @@ def compute_weighted_loss(x_sim: np.ndarray, x_obs: np.ndarray, checkpoints: lis
                 offset = idx * n_feat_per_cp
                 soh_err = abs(x_sim[offset + 0] - x_obs[offset + 0])
                 dcir_err = abs(x_sim[offset + 1] - x_obs[offset + 1])
-                lli_err = abs(x_sim[offset + 2] - x_obs[offset + 2])
-                lamne_err = abs(x_sim[offset + 3] - x_obs[offset + 3])
-                lampe_err = abs(x_sim[offset + 4] - x_obs[offset + 4])
                 
                 loss += (
                     weights["soh"] * soh_err +
-                    weights["dcir"] * dcir_err +
-                    weights["lli"] * lli_err +
-                    weights["lamne"] * lamne_err +
-                    weights["lampe"] * lampe_err
+                    weights["dcir"] * dcir_err
                 )
-            return loss / (5.0 * len(checkpoints))
+            return loss / (2.0 * len(checkpoints))
         else:
             losses = np.zeros(x_sim.shape[0])
             for idx in range(len(checkpoints)):
                 offset = idx * n_feat_per_cp
                 soh_err = np.abs(x_sim[:, offset + 0] - x_obs[offset + 0])
                 dcir_err = np.abs(x_sim[:, offset + 1] - x_obs[offset + 1])
-                lli_err = np.abs(x_sim[:, offset + 2] - x_obs[offset + 2])
-                lamne_err = np.abs(x_sim[:, offset + 3] - x_obs[offset + 3])
-                lampe_err = np.abs(x_sim[:, offset + 4] - x_obs[offset + 4])
                 
                 losses += (
                     weights["soh"] * soh_err +
-                    weights["dcir"] * dcir_err +
-                    weights["lli"] * lli_err +
-                    weights["lamne"] * lamne_err +
-                    weights["lampe"] * lampe_err
+                    weights["dcir"] * dcir_err
                 )
-            return losses / (5.0 * len(checkpoints))
+            return losses / (2.0 * len(checkpoints))
 
 
 def extract_simulation_features(
@@ -566,17 +545,12 @@ def extract_features_from_experimental_data(
     traces_df = pd.read_csv(traces_csv_path)
     from degradation.rpt_features import compute_dqdv_curve
     
-    # Find SOH at checkpoint 1 to normalize experimental SOH relative to CP1
-    cp1_summary = summary_df[summary_df["checkpoint"] == 1]
-    soh_cp1 = float(cp1_summary.iloc[0]["soh_pct"]) if not cp1_summary.empty else 100.0
-    
     features = []
     for cp in checkpoints:
         # 1. Summary features
         cp_summary = summary_df[summary_df["checkpoint"] == cp]
         if not cp_summary.empty:
-            raw_soh = float(cp_summary.iloc[0]["soh_pct"])
-            soh = 100.0 * raw_soh / soh_cp1
+            soh = float(cp_summary.iloc[0]["soh_pct"])
             dcir = float(cp_summary.iloc[0]["dcir_ohm"])
             lli = float(cp_summary.iloc[0].get("lli_pct", 0.0))
             lam_ne = float(cp_summary.iloc[0].get("lam_ne_pct", 0.0))

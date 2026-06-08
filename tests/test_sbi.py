@@ -1,7 +1,6 @@
-import pytest
 import numpy as np
 import pandas as pd
-from calibration.sbi_engine import SBICalibrator, extract_simulation_features
+from calibration.sbi_engine import SBICalibrator, compute_weighted_loss, extract_simulation_features
 from degradation.simulator import DegradationModelConfig, ProtocolConfig
 
 def test_sbi_calibration():
@@ -94,3 +93,40 @@ def test_extract_simulation_features_anchors_checkpoint_zero_when_missing():
 
     assert features is not None
     assert features.tolist() == [100.0, 0.015, 0.0, 0.0, 0.0, 2.5, 0.0, 0.0]
+
+
+def test_experimental_soh_uses_checkpoint_zero_bol_reference(tmp_path):
+    from calibration.sbi_engine import extract_features_from_experimental_data
+
+    summary = pd.DataFrame(
+        [
+            {"checkpoint": 0, "cycle": 0, "soh_pct": 100.0, "dcir_ohm": 0.02, "lli_pct": 0.0, "lam_ne_pct": 0.0, "lam_pe_pct": 0.0},
+            {"checkpoint": 1, "cycle": 78, "soh_pct": 95.0, "dcir_ohm": 0.03, "lli_pct": 5.0, "lam_ne_pct": 6.0, "lam_pe_pct": 7.0},
+        ]
+    )
+    traces = pd.DataFrame(
+        [
+            {"checkpoint": 1, "voltage_v": 2.5, "capacity_ah": 0.0},
+            {"checkpoint": 1, "voltage_v": 4.2, "capacity_ah": 5.0},
+        ]
+    )
+    summary_path = tmp_path / "summary.csv"
+    traces_path = tmp_path / "traces.csv"
+    summary.to_csv(summary_path, index=False)
+    traces.to_csv(traces_path, index=False)
+
+    features = extract_features_from_experimental_data(str(summary_path), str(traces_path), checkpoints=[1])
+
+    assert features[0] == 95.0
+
+
+def test_weighted_loss_ignores_model_internal_lli_and_lam():
+    # Feature order: SOH, DCIR, LLI, LAM_NE, LAM_PE, peak voltage, peak height, area.
+    x_obs = np.array([95.0, 0.025, 5.0, 6.0, 7.0, 3.7, -2.0, 1.0])
+    x_sim = np.array([95.0, 0.025, 25.0, 26.0, 27.0, 3.7, -2.0, 1.0])
+
+    assert compute_weighted_loss(x_sim, x_obs, checkpoints=[1], use_mpe=True) == 0.0
+
+    x_sim_with_observable_error = x_sim.copy()
+    x_sim_with_observable_error[0] = 90.0
+    assert compute_weighted_loss(x_sim_with_observable_error, x_obs, checkpoints=[1], use_mpe=True) > 0.0

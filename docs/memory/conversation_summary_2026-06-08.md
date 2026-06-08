@@ -77,3 +77,111 @@ The focus of this session was implementing the actual Pulse-Under-Load (PUL / å¸
 [VERIFY:remote_test_pul_rpt_run_passed_outputted_lli_1.3e-7_lam_ne_9.2e-9_lam_pe_1.3e-7]
 [COMMIT:uncommitted]
 ```
+
+---
+
+## 2026-06-08 Follow-Up: Confirmed RPT Simplification Semantics
+
+### Confirmed User Requirements
+The accepted simplified RPT protocol should contain:
+
+1. One complete 0.1C charge/discharge diagnostic:
+   * `Charge at 0.1C until 4.2 V`
+   * optional CV hold consistent with existing simulator convention
+   * `Discharge at 0.1C until 2.5 V`
+2. One additional 0.1C charge:
+   * `Charge at 0.1C until 4.2 V`
+   * optional CV hold consistent with existing simulator convention
+3. Fifteen repeated PUL tests.
+
+Each single PUL test uses the following 12-step discharge-only template:
+
+```text
+Discharge at 1C for 30 seconds
+Discharge at 1.1C for 10 seconds
+Discharge at 1C for 30 seconds
+Discharge at 0.9C for 10 seconds
+Discharge at 1C for 30 seconds
+Discharge at 1.25C for 10 seconds
+Discharge at 1C for 30 seconds
+Discharge at 0.75C for 10 seconds
+Discharge at 1C for 30 seconds
+Discharge at 1.5C for 10 seconds
+Discharge at 1C for 30 seconds
+Discharge at 0.5C for 10 seconds
+```
+
+### Confirmed PUL Sampling and DCIR Semantics
+* PUL simulation record time resolution should be `10 seconds`.
+* For each variable-rate PUL step, compute an average internal resistance against its immediately preceding 1C baseline step:
+  * `R_i = mean(abs(V_baseline - V_pulse)) / max(mean(abs(I_baseline - I_pulse)), eps)`
+* `dcir_ohm` must not be the first pulse resistance only.
+* `dcir_ohm` should aggregate all valid PUL pulse resistances, so the existing resistance MAE term retains information from the full 15-test PUL sequence.
+* The expected aggregate is the mean of all valid PUL pulse resistances across 15 tests x 6 variable-rate pulses.
+
+### Failure Handling Requirement
+PUL feature extraction must fail hard if any individual PUL pulse is invalid:
+
+* If a baseline step or pulse step is missing, empty, has invalid voltage/current samples, or has an average current difference too small for a meaningful resistance calculation, output the concrete reason and terminate that simulation/checkpoint.
+* Do not silently skip invalid PUL pulses.
+* Do not record partial PUL features and continue.
+* This is required so calibration does not train on partially corrupted resistance features.
+
+### Implementation Caution
+As of the last check, Slurm job `31663` was still running on node `c1`. Because the running job can continue launching worker subprocesses that import files from the current workspace, modifying `src/degradation/simulator.py` during that job could mix old and new RPT semantics inside one calibration run.
+
+Recommended next step: wait for job `31663` to finish, or intentionally cancel/discard it before implementing the RPT protocol change.
+
+### High-Density RecallMax Compression
+```text
+[SESSION:2026-06-08][RPT_SEMANTICS_CONFIRMED]
+[RPT:complete_0.1C_charge_discharge_plus_extra_0.1C_charge_plus_15x_PUL]
+[PUL_TEMPLATE:12_steps_discharge_only_1C_baseline_30s_then_1.1/0.9/1.25/0.75/1.5/0.5C_10s]
+[SAMPLING:PUL_period_10s]
+[DCIR:per_pulse_average_against_previous_1C_baseline;dcir_ohm_mean_all_15x6_pulses]
+[FAILURE:any_invalid_PUL_pulse_outputs_reason_and_terminates_no_partial_features]
+[CAUTION:do_not_edit_simulator_py_while_slurm_31663_running_unless_discarding_job]
+```
+
+---
+
+## 2026-06-08 Implementation Update: RPT, BOL, and SBI Loss
+
+### Slurm State
+* Slurm job `31663` was cancelled before editing simulator/calibration code.
+* `sacct` showed the job as `CANCELLED+`; it had completed CP0, CP1, CP2 and was in CP3 when cancelled.
+
+### Implemented Semantics
+* `ProtocolConfig(use_pul_rpt=True)` now uses `period = "10 seconds"` unless the caller explicitly overrides the period.
+* The PUL RPT protocol now contains:
+  * complete 0.1C charge/discharge diagnostic,
+  * one extra 0.1C charge,
+  * fifteen repetitions of the confirmed 12-step PUL discharge-only template.
+* The generated PUL RPT contains 187 steps and 90 pulse records.
+* Each PUL resistance is computed as the average voltage difference between the immediate 1C baseline step and variable-rate pulse step divided by the average current difference.
+* `dcir_ohm` is the mean over all valid PUL pulse resistances, not the first pulse.
+* Invalid PUL pulse data is a hard failure with a concrete error reason.
+
+### BOL and Loss Semantics
+* Experimental SOH is treated as CP0/BOL-relative and is no longer renormalized to CP1 in SBI feature extraction.
+* The primary SBI refinement loss now uses only directly observable RPT features: SOH and DCIR/PUL resistance.
+* PyBaMM internal `LLI`, `LAM_NE`, and `LAM_PE` remain in summary outputs and plots as model diagnostic states, but are not used as hard supervision in the primary SBI loss.
+
+### Verification
+* Targeted tests added for:
+  * PUL RPT step count, period, and pulse indices.
+  * average PUL DCIR computation.
+  * invalid PUL pulse hard failure.
+  * BOL-relative experimental SOH extraction.
+  * SBI weighted loss ignoring model-internal LLI/LAM.
+* `pytest tests/test_simulator.py tests/test_sbi.py tests/test_sequential_resume.py -q` passed: `25 passed`.
+
+### High-Density RecallMax Compression
+```text
+[IMPLEMENTED:RPT_187steps_15xPUL_period10s_90pulse_records]
+[IMPLEMENTED:dcir_ohm_mean_all_valid_PUL_average_resistances]
+[IMPLEMENTED:any_invalid_PUL_pulse_hard_failure_with_reason]
+[IMPLEMENTED:experimental_soh_raw_BOL_CP0_relative_no_CP1_renorm]
+[IMPLEMENTED:SBI_primary_loss_uses_SOH_and_DCIR_only;LLI_LAM_diagnostic_not_hard_supervision]
+[VERIFY:pytest_simulator_sbi_sequential_25_passed]
+```
