@@ -110,6 +110,60 @@ def _default_extractors() -> Dict[str, Any]:
     }
 
 
+def _pul_rpt_steps() -> List[str]:
+    initial_steps = [
+        "Charge at 0.1C until 4.2 V",
+        "Hold at 4.2 V until C/100",
+        "Discharge at 0.1C until 2.5 V",
+        "Rest for 30 minutes",
+        "Charge at 0.1C until 4.2 V",
+        "Hold at 4.2 V until C/100",
+        "Rest for 30 minutes",
+    ]
+    pul_template = [
+        "Discharge at 1C for 30 seconds",
+        "Discharge at 1.1C for 10 seconds",
+        "Discharge at 1C for 30 seconds",
+        "Discharge at 0.9C for 10 seconds",
+        "Discharge at 1C for 30 seconds",
+        "Discharge at 1.25C for 10 seconds",
+        "Discharge at 1C for 30 seconds",
+        "Discharge at 0.75C for 10 seconds",
+        "Discharge at 1C for 30 seconds",
+        "Discharge at 1.5C for 10 seconds",
+        "Discharge at 1C for 30 seconds",
+        "Discharge at 0.5C for 10 seconds",
+    ]
+    return initial_steps + pul_template * 15
+
+
+def _pul_extractors() -> Dict[str, Any]:
+    pul_labels = ["1.1C", "0.9C", "1.25C", "0.75C", "1.5C", "0.5C"]
+    pulse_pairs = []
+    first_pul_step = 7
+    steps_per_pul = 12
+    for pul_idx in range(15):
+        base = first_pul_step + pul_idx * steps_per_pul
+        for pulse_idx, label in enumerate(pul_labels):
+            baseline_step_index = base + pulse_idx * 2
+            pulse_step_index = baseline_step_index + 1
+            pulse_pairs.append({
+                "label": f"pul{pul_idx + 1:02d}_{label}",
+                "baseline_step_index": baseline_step_index,
+                "pulse_step_index": pulse_step_index,
+            })
+
+    return {
+        "capacity_step_index": 2,
+        "dcir_rest_step_index": 7,
+        "dcir_pulse_step_index": 8,
+        "hppc_pulse_step_index": 18,
+        "low_rate_discharge_step_index": 2,
+        "low_rate_charge_step_index": 4,
+        "pulse_pairs": pulse_pairs,
+    }
+
+
 @dataclass
 class DegradationModelConfig:
     parameter_set: str = "OKane2023"
@@ -155,13 +209,20 @@ class ProtocolConfig:
     n_checkpoints: int = 5
     pre_ageing_steps: List[str] = field(default_factory=list)
     ageing_cycle_steps: List[str] | Dict[str, Any] = field(default_factory=_default_ageing_steps)
-    rpt_steps: List[str] = field(default_factory=_default_rpt_steps)
-    rpt_extractors: Dict[str, Any] = field(default_factory=_default_extractors)
+    use_pul_rpt: bool = False
+    rpt_steps: List[str] = field(default_factory=list)
+    rpt_extractors: Dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self):
         if isinstance(self.ageing_cycle_steps, dict):
             from degradation.protocol import parse_protocol
             self.ageing_cycle_steps = parse_protocol(self.ageing_cycle_steps)
+        if self.use_pul_rpt and self.period == "30 seconds":
+            self.period = "10 seconds"
+        if not self.rpt_steps:
+            self.rpt_steps = _pul_rpt_steps() if self.use_pul_rpt else _default_rpt_steps()
+        if not self.rpt_extractors:
+            self.rpt_extractors = _pul_extractors() if self.use_pul_rpt else _default_extractors()
 
 
 def select_solver(model_config: DegradationModelConfig) -> pybamm.BaseSolver:
@@ -229,8 +290,49 @@ def step_max_abs_power(step_solution: pybamm.Solution) -> float:
 def compute_dcir_from_steps(rest_step: pybamm.Solution, pulse_step: pybamm.Solution) -> float:
     v_before = step_final(rest_step, "Terminal voltage [V]")
     v_after = step_min(pulse_step, "Terminal voltage [V]")
-    pulse_current = abs(step_final(pulse_step, "Current [A]"))
-    return abs(v_before - v_after) / max(pulse_current, 1e-9)
+    i_before = step_final(rest_step, "Current [A]")
+    i_after = step_final(pulse_step, "Current [A]")
+    di = abs(i_before - i_after)
+    return abs(v_before - v_after) / max(di, 1e-9)
+
+
+def compute_average_dcir_from_steps(
+    baseline_step: pybamm.Solution,
+    pulse_step: pybamm.Solution,
+    label: str,
+    eps: float = 1e-9,
+) -> float:
+    """Compute average PUL resistance from one baseline segment and one load pulse."""
+    if isinstance(baseline_step, pybamm.EmptySolution) or type(baseline_step).__name__ == "EmptySolution":
+        raise RuntimeError(f"PUL pulse {label} is invalid: baseline step is empty.")
+    if isinstance(pulse_step, pybamm.EmptySolution) or type(pulse_step).__name__ == "EmptySolution":
+        raise RuntimeError(f"PUL pulse {label} is invalid: pulse step is empty.")
+
+    try:
+        baseline_voltage = np.asarray(baseline_step["Terminal voltage [V]"].entries, dtype=float)
+        pulse_voltage = np.asarray(pulse_step["Terminal voltage [V]"].entries, dtype=float)
+        baseline_current = np.asarray(baseline_step["Current [A]"].entries, dtype=float)
+        pulse_current = np.asarray(pulse_step["Current [A]"].entries, dtype=float)
+    except Exception as exc:
+        raise RuntimeError(f"PUL pulse {label} is invalid: failed to read voltage/current samples ({exc}).") from exc
+
+    arrays = {
+        "baseline voltage": baseline_voltage,
+        "pulse voltage": pulse_voltage,
+        "baseline current": baseline_current,
+        "pulse current": pulse_current,
+    }
+    for name, values in arrays.items():
+        if values.size == 0:
+            raise RuntimeError(f"PUL pulse {label} is invalid: {name} has no samples.")
+        if not np.all(np.isfinite(values)):
+            raise RuntimeError(f"PUL pulse {label} is invalid: {name} contains non-finite samples.")
+
+    voltage_delta = abs(float(np.mean(baseline_voltage)) - float(np.mean(pulse_voltage)))
+    current_delta = abs(float(np.mean(baseline_current)) - float(np.mean(pulse_current)))
+    if current_delta <= eps:
+        raise RuntimeError(f"PUL pulse {label} is invalid: average current difference is too small.")
+    return voltage_delta / current_delta
 
 
 def solution_trace_frame(step_solution: pybamm.Solution, checkpoint: int, trace_role: str, source: str) -> pd.DataFrame:
@@ -442,21 +544,34 @@ class CoupledDegradationSimulator:
 
         pulse_pairs = extractors.get("pulse_pairs", [])
         pulse_powers: List[float] = [row["hppc_power_w"]]
+        pulse_dcir_values: List[float] = []
         for pair in pulse_pairs:
             label = str(pair["label"])
-            rest_step = steps[rpt_offset + int(pair["rest_step_index"])]
-            discharge_pulse_step = steps[rpt_offset + int(pair["discharge_pulse_step_index"])]
-            charge_pulse_step = steps[rpt_offset + int(pair["charge_pulse_step_index"])]
-            dcir_value = compute_dcir_from_steps(rest_step, discharge_pulse_step)
-            discharge_power = step_max_abs_power(discharge_pulse_step)
-            charge_power = step_max_abs_power(charge_pulse_step)
-            pulse_powers.extend([discharge_power, charge_power])
-            row[f"dcir_{label}_ohm"] = dcir_value
-            row[f"hppc_discharge_power_{label}_w"] = discharge_power
-            row[f"hppc_charge_power_{label}_w"] = charge_power
+            if "baseline_step_index" in pair and "pulse_step_index" in pair:
+                baseline_step = steps[rpt_offset + int(pair["baseline_step_index"])]
+                pulse_step = steps[rpt_offset + int(pair["pulse_step_index"])]
+                dcir_value = compute_average_dcir_from_steps(baseline_step, pulse_step, label=label)
+                pulse_power = step_max_abs_power(pulse_step)
+                pulse_powers.append(pulse_power)
+                pulse_dcir_values.append(dcir_value)
+                row[f"dcir_{label}_ohm"] = dcir_value
+                row[f"hppc_pulse_power_{label}_w"] = pulse_power
+            else:
+                rest_step = steps[rpt_offset + int(pair["rest_step_index"])]
+                discharge_pulse_step = steps[rpt_offset + int(pair["discharge_pulse_step_index"])]
+                charge_pulse_step = steps[rpt_offset + int(pair["charge_pulse_step_index"])]
+                dcir_value = compute_dcir_from_steps(rest_step, discharge_pulse_step)
+                discharge_power = step_max_abs_power(discharge_pulse_step)
+                charge_power = step_max_abs_power(charge_pulse_step)
+                pulse_powers.extend([discharge_power, charge_power])
+                pulse_dcir_values.append(dcir_value)
+                row[f"dcir_{label}_ohm"] = dcir_value
+                row[f"hppc_discharge_power_{label}_w"] = discharge_power
+                row[f"hppc_charge_power_{label}_w"] = charge_power
         if pulse_pairs:
-            first_label = str(pulse_pairs[0]["label"])
-            row["dcir_ohm"] = row[f"dcir_{first_label}_ohm"]
+            if not pulse_dcir_values:
+                raise RuntimeError("PUL extraction failed: no valid pulse DCIR values were computed.")
+            row["dcir_ohm"] = float(np.mean(pulse_dcir_values))
             row["hppc_power_w"] = max(pulse_powers)
 
         discharge_trace = solution_trace_frame(

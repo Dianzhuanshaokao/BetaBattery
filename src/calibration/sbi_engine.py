@@ -166,9 +166,9 @@ def compute_weighted_loss(x_sim: np.ndarray, x_obs: np.ndarray, checkpoints: lis
     Features per checkpoint (8 elements):
       0: soh_pct
       1: dcir_ohm
-      2: lli_pct
-      3: lam_ne_pct
-      4: lam_pe_pct
+      2: lli_pct (diagnostic only, ignored in primary loss)
+      3: lam_ne_pct (diagnostic only, ignored in primary loss)
+      4: lam_pe_pct (diagnostic only, ignored in primary loss)
       5: peak_voltage_v (ignored in loss)
       6: peak_height (ignored in loss)
       7: area_abs (ignored in loss)
@@ -184,33 +184,24 @@ def compute_weighted_loss(x_sim: np.ndarray, x_obs: np.ndarray, checkpoints: lis
                 offset = idx * n_feat_per_cp
                 soh_err = abs(x_sim[offset + 0] - x_obs[offset + 0]) / max(abs(x_obs[offset + 0]), eps)
                 dcir_err = abs(x_sim[offset + 1] - x_obs[offset + 1]) / max(abs(x_obs[offset + 1]), eps)
-                lli_err = abs(x_sim[offset + 2] - x_obs[offset + 2]) / max(abs(x_obs[offset + 2]), eps)
-                lamne_err = abs(x_sim[offset + 3] - x_obs[offset + 3]) / max(abs(x_obs[offset + 3]), eps)
-                lampe_err = abs(x_sim[offset + 4] - x_obs[offset + 4]) / max(abs(x_obs[offset + 4]), eps)
                 
-                loss += (soh_err + dcir_err + lli_err + lamne_err + lampe_err)
-            return loss / (5.0 * len(checkpoints))
+                loss += (soh_err + dcir_err)
+            return loss / (2.0 * len(checkpoints))
         else:
             losses = np.zeros(x_sim.shape[0])
             for idx in range(len(checkpoints)):
                 offset = idx * n_feat_per_cp
                 soh_err = np.abs(x_sim[:, offset + 0] - x_obs[offset + 0]) / max(abs(x_obs[offset + 0]), eps)
                 dcir_err = np.abs(x_sim[:, offset + 1] - x_obs[offset + 1]) / max(abs(x_obs[offset + 1]), eps)
-                lli_err = np.abs(x_sim[:, offset + 2] - x_obs[offset + 2]) / max(abs(x_obs[offset + 2]), eps)
-                lamne_err = np.abs(x_sim[:, offset + 3] - x_obs[offset + 3]) / max(abs(x_obs[offset + 3]), eps)
-                lampe_err = np.abs(x_sim[:, offset + 4] - x_obs[offset + 4]) / max(abs(x_obs[offset + 4]), eps)
                 
-                losses += (soh_err + dcir_err + lli_err + lamne_err + lampe_err)
-            return losses / (5.0 * len(checkpoints))
+                losses += (soh_err + dcir_err)
+            return losses / (2.0 * len(checkpoints))
     else:
         if weights is None:
             # Default weights to balance scales (dcir has 1000.0 weight as requested)
             weights = {
                 "soh": 1.0,
                 "dcir": 1000.0,
-                "lli": 1.0,
-                "lamne": 1.0,
-                "lampe": 1.0
             }
             
         if x_sim.ndim == 1:
@@ -219,36 +210,84 @@ def compute_weighted_loss(x_sim: np.ndarray, x_obs: np.ndarray, checkpoints: lis
                 offset = idx * n_feat_per_cp
                 soh_err = abs(x_sim[offset + 0] - x_obs[offset + 0])
                 dcir_err = abs(x_sim[offset + 1] - x_obs[offset + 1])
-                lli_err = abs(x_sim[offset + 2] - x_obs[offset + 2])
-                lamne_err = abs(x_sim[offset + 3] - x_obs[offset + 3])
-                lampe_err = abs(x_sim[offset + 4] - x_obs[offset + 4])
                 
                 loss += (
                     weights["soh"] * soh_err +
-                    weights["dcir"] * dcir_err +
-                    weights["lli"] * lli_err +
-                    weights["lamne"] * lamne_err +
-                    weights["lampe"] * lampe_err
+                    weights["dcir"] * dcir_err
                 )
-            return loss / (5.0 * len(checkpoints))
+            return loss / (2.0 * len(checkpoints))
         else:
             losses = np.zeros(x_sim.shape[0])
             for idx in range(len(checkpoints)):
                 offset = idx * n_feat_per_cp
                 soh_err = np.abs(x_sim[:, offset + 0] - x_obs[offset + 0])
                 dcir_err = np.abs(x_sim[:, offset + 1] - x_obs[offset + 1])
-                lli_err = np.abs(x_sim[:, offset + 2] - x_obs[offset + 2])
-                lamne_err = np.abs(x_sim[:, offset + 3] - x_obs[offset + 3])
-                lampe_err = np.abs(x_sim[:, offset + 4] - x_obs[offset + 4])
                 
                 losses += (
                     weights["soh"] * soh_err +
-                    weights["dcir"] * dcir_err +
-                    weights["lli"] * lli_err +
-                    weights["lamne"] * lamne_err +
-                    weights["lampe"] * lampe_err
+                    weights["dcir"] * dcir_err
                 )
-            return losses / (5.0 * len(checkpoints))
+            return losses / (2.0 * len(checkpoints))
+
+
+def extract_simulation_features(
+    sim_summary: pd.DataFrame,
+    sim_trace: pd.DataFrame,
+    checkpoints: list[int],
+    penalize_missing_checkpoints: bool = True,
+) -> np.ndarray | None:
+    """Extract SBI features, optionally filtering incomplete simulations for training."""
+    from degradation.rpt_features import compute_dqdv_curve
+
+    features = []
+    for cp in checkpoints:
+        matching_rows = sim_summary[sim_summary["checkpoint"] == cp] if not sim_summary.empty else pd.DataFrame()
+        if not matching_rows.empty:
+            sum_row = matching_rows.iloc[0]
+            features.extend([
+                sum_row.get("soh_pct", 100.0),
+                sum_row.get("dcir_ohm", 0.015),
+                sum_row.get("lli_pct", 0.0),
+                sum_row.get("lam_ne_pct", 0.0),
+                sum_row.get("lam_pe_pct", 0.0)
+            ])
+            cp_trace = sim_trace[(sim_trace["checkpoint"] == cp) & (sim_trace["trace_role"] == "low_rate_discharge")] if not sim_trace.empty else pd.DataFrame()
+            if not cp_trace.empty:
+                try:
+                    curve = compute_dqdv_curve(cp_trace)
+                    features.extend([curve.peak_voltage_v, curve.peak_height, curve.area_abs])
+                except Exception:
+                    features.extend([2.5, 0.0, 0.0])
+            else:
+                features.extend([2.5, 0.0, 0.0])
+        else:
+            if cp == 0:
+                features.extend([
+                    100.0,  # soh_pct at initial checkpoint
+                    0.015,  # dcir_ohm baseline placeholder when no simulated RPT exists
+                    0.0,    # lli_pct
+                    0.0,    # lam_ne_pct
+                    0.0,    # lam_pe_pct
+                    2.5,    # peak_voltage_v
+                    0.0,    # peak_height
+                    0.0     # area_abs
+                ])
+                continue
+            if not penalize_missing_checkpoints:
+                return None
+            features.extend([
+                0.0,    # soh_pct (will be clipped to 40.0)
+                1.0,    # dcir_ohm (will be clipped to 0.2)
+                100.0,  # lli_pct (will be clipped to 30.0)
+                100.0,  # lam_ne_pct (will be clipped to 30.0)
+                100.0,  # lam_pe_pct (will be clipped to 30.0)
+                2.5,    # peak_voltage_v
+                -100.0, # peak_height (will be clipped to -50.0)
+                0.0     # area_abs
+            ])
+
+    return np.array(features, dtype=float)
+
 
 def run_sbi_single_simulation_worker(
     theta_np: np.ndarray,
@@ -256,10 +295,10 @@ def run_sbi_single_simulation_worker(
     model_config: Any,
     protocol: Any,
     checkpoints: list,
-    timeout: float | None = None
+    timeout: float | None = None,
+    penalize_missing_checkpoints: bool = True,
 ) -> np.ndarray:
     """Run a single simulation and extract features for SBI training."""
-    from degradation.rpt_features import compute_dqdv_curve
     import uuid
     import subprocess
     import sys
@@ -341,32 +380,12 @@ def run_sbi_single_simulation_worker(
         except Exception:
             pass
             
-    # 3. Extract features checkpoint by checkpoint
-    features = []
-    for cp in checkpoints:
-        matching_rows = sim_summary[sim_summary["checkpoint"] == cp] if not sim_summary.empty else pd.DataFrame()
-        if not matching_rows.empty:
-            sum_row = matching_rows.iloc[0]
-            features.extend([
-                sum_row.get("soh_pct", 100.0),
-                sum_row.get("dcir_ohm", 0.015),
-                sum_row.get("lli_pct", 0.0),
-                sum_row.get("lam_ne_pct", 0.0),
-                sum_row.get("lam_pe_pct", 0.0)
-            ])
-            cp_trace = sim_trace[(sim_trace["checkpoint"] == cp) & (sim_trace["trace_role"] == "low_rate_discharge")] if not sim_trace.empty else pd.DataFrame()
-            if not cp_trace.empty:
-                try:
-                    curve = compute_dqdv_curve(cp_trace)
-                    features.extend([curve.peak_voltage_v, curve.peak_height, curve.area_abs])
-                except Exception:
-                    features.extend([2.5, 0.0, 0.0])
-            else:
-                features.extend([2.5, 0.0, 0.0])
-        else:
-            return None
-            
-    return np.array(features, dtype=float)
+    return extract_simulation_features(
+        sim_summary=sim_summary,
+        sim_trace=sim_trace,
+        checkpoints=checkpoints,
+        penalize_missing_checkpoints=penalize_missing_checkpoints,
+    )
 
 
 class SBICalibrator:
@@ -416,7 +435,8 @@ class SBICalibrator:
                 model_config=self.model_config,
                 protocol=self.protocol,
                 checkpoints=checkpoints,
-                timeout=None
+                timeout=None,
+                penalize_missing_checkpoints=False,
             )
             for theta in theta_samples
         )
@@ -424,9 +444,7 @@ class SBICalibrator:
         # Filter out failed simulations
         valid_indices = [i for i, r in enumerate(results) if r is not None]
         if len(valid_indices) == 0:
-            print("[Warning] All simulations failed! Falling back to raw results with dummy values to prevent crash.", flush=True)
-            valid_indices = list(range(len(results)))
-            x_sims = np.array([r if r is not None else np.full(x_obs.shape, 100.0) for r in results])
+            raise RuntimeError("All simulations failed before reaching requested checkpoints; cannot train SBI posterior.")
         else:
             x_sims = np.array([results[i] for i in valid_indices])
             
@@ -464,7 +482,8 @@ class SBICalibrator:
                     model_config=self.model_config,
                     protocol=self.protocol,
                     checkpoints=checkpoints,
-                    timeout=None
+                    timeout=None,
+                    penalize_missing_checkpoints=True,
                 )
                 for theta in candidate_thetas
             )
@@ -526,17 +545,12 @@ def extract_features_from_experimental_data(
     traces_df = pd.read_csv(traces_csv_path)
     from degradation.rpt_features import compute_dqdv_curve
     
-    # Find SOH at checkpoint 1 to normalize experimental SOH relative to CP1
-    cp1_summary = summary_df[summary_df["checkpoint"] == 1]
-    soh_cp1 = float(cp1_summary.iloc[0]["soh_pct"]) if not cp1_summary.empty else 100.0
-    
     features = []
     for cp in checkpoints:
         # 1. Summary features
         cp_summary = summary_df[summary_df["checkpoint"] == cp]
         if not cp_summary.empty:
-            raw_soh = float(cp_summary.iloc[0]["soh_pct"])
-            soh = 100.0 * raw_soh / soh_cp1
+            soh = float(cp_summary.iloc[0]["soh_pct"])
             dcir = float(cp_summary.iloc[0]["dcir_ohm"])
             lli = float(cp_summary.iloc[0].get("lli_pct", 0.0))
             lam_ne = float(cp_summary.iloc[0].get("lam_ne_pct", 0.0))
@@ -572,5 +586,3 @@ def extract_features_from_experimental_data(
             features.extend([2.5, 0.0, 0.0])
             
     return np.array(features, dtype=float)
-
-

@@ -39,6 +39,25 @@ def load_and_filter_trajectory(traj_path: Path, all_checkpoints: list[int], forc
     return trajectory, remaining_checkpoints
 
 
+def build_active_checkpoints(all_checkpoints: list[int], current_checkpoint: int) -> list[int]:
+    """Build the cumulative calibration window, anchored at checkpoint 0."""
+    active = all_checkpoints[:all_checkpoints.index(current_checkpoint) + 1]
+    return [0] + active if 0 not in active else active
+
+
+def discover_calibration_checkpoints(summary_rows, max_checkpoint: int | None = None) -> list[int]:
+    """Return cumulative calibration checkpoints, including checkpoint 0 as a real iteration."""
+    if isinstance(summary_rows, pd.DataFrame):
+        raw_checkpoints = summary_rows["checkpoint"].unique()
+    else:
+        raw_checkpoints = [row["checkpoint"] for row in summary_rows]
+
+    checkpoints = sorted(int(cp) for cp in raw_checkpoints if int(cp) >= 0)
+    if max_checkpoint is not None:
+        checkpoints = [cp for cp in checkpoints if cp <= max_checkpoint]
+    return checkpoints
+
+
 def discover_experiment_conditions(data_dir: Path) -> list[dict]:
     """
     Scans the data directory for subfolders named like {temp}T_{rate}C (e.g. 25T_1C).
@@ -108,7 +127,8 @@ def run_multi_condition_simulation(
     calibration_spec: list,
     conditions: list[dict],
     checkpoints: list[int],
-    cycles_per_checkpoint: int = 10
+    cycles_per_checkpoint: int = 10,
+    penalize_missing_checkpoints: bool = True,
 ) -> np.ndarray:
     """Runs simulation for each condition and concatenates their feature vectors."""
     global_features = []
@@ -187,7 +207,8 @@ def run_multi_condition_simulation(
             model_config=model_config,
             protocol=protocol,
             checkpoints=checkpoints,
-            timeout=None
+            timeout=None,
+            penalize_missing_checkpoints=penalize_missing_checkpoints,
         )
         if features is None:
             return None
@@ -221,6 +242,7 @@ class MultiConditionSBICalibrator(SBICalibrator):
                 conditions=self.conditions,
                 checkpoints=checkpoints,
                 cycles_per_checkpoint=cycles_per_checkpoint,
+                penalize_missing_checkpoints=False,
             )
             for theta in theta_samples
         )
@@ -228,9 +250,7 @@ class MultiConditionSBICalibrator(SBICalibrator):
         # Filter out failed simulations
         valid_indices = [i for i, r in enumerate(results) if r is not None]
         if len(valid_indices) == 0:
-            print("[Warning] All simulations failed! Falling back to raw results with dummy values to prevent crash.", flush=True)
-            valid_indices = list(range(len(results)))
-            x_sims = np.array([r if r is not None else np.full(x_obs.shape, 100.0) for r in results])
+            raise RuntimeError("All simulations failed before reaching requested checkpoints; cannot train SBI posterior.")
         else:
             x_sims = np.array([results[i] for i in valid_indices])
             
@@ -266,6 +286,7 @@ class MultiConditionSBICalibrator(SBICalibrator):
                     conditions=self.conditions,
                     checkpoints=checkpoints,
                     cycles_per_checkpoint=cycles_per_checkpoint,
+                    penalize_missing_checkpoints=True,
                 )
                 for theta in candidate_thetas
             )
@@ -374,9 +395,9 @@ def main():
     # 2. Determine available checkpoints from summary
     # We read the first condition to determine checkpoints
     first_summary = pd.read_csv(conditions[0]["summary"])
-    all_checkpoints = sorted([int(cp) for cp in first_summary["checkpoint"].unique() if cp > 0])
-    if args.max_checkpoints is not None:
-        all_checkpoints = all_checkpoints[:args.max_checkpoints]
+    all_checkpoints = discover_calibration_checkpoints(first_summary, max_checkpoint=args.max_checkpoints)
+    if not all_checkpoints:
+        raise RuntimeError("No calibration checkpoints were found in the first condition summary.")
         
     traj_path = results_dir / "parameter_aging_trajectory.json"
     trajectory, available_checkpoints = load_and_filter_trajectory(
@@ -402,8 +423,8 @@ def main():
         
         print(f"\n--- Iteration {overall_idx}/{len(all_checkpoints)}: Calibrating up to Checkpoint {current_max_checkpoint} (Cycle {current_cycle}) ---", flush=True)
         
-        # Build active checkpoints list up to current checkpoint (inclusive)
-        active_checkpoints = all_checkpoints[:all_checkpoints.index(current_max_checkpoint) + 1]
+        # Build active checkpoints list up to current checkpoint (inclusive), anchored at checkpoint 0
+        active_checkpoints = build_active_checkpoints(all_checkpoints, current_max_checkpoint)
         
         # 3.1 Extract feature vector from experimental data for active checkpoints
         x_obs_global = []

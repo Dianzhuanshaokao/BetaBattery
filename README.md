@@ -27,7 +27,7 @@ BetaBattery/
 │   │   ├── run_batch_simulation.py  # Parallel simulation runner and plotting tool
 │   │   ├── run_sbi_calibration.py    # Main script to run SBI calibration on experimental data
 │   │   ├── sbi_engine.py             # Normalizing flows and SNPE calibration engine
-│   │   └── plot_predictive_check.py  # Validation utility comparing calibrated vs nominal curves
+│   │   └── plot_predictive_check.py  # Validation utility comparing each cumulative SBI config
 │   └── degradation/
 │   │   ├── simulator.py              # DFN simulator with customized degradation physics
 │   │   └── rpt_features.py           # Feature extractors (SOH, dQ/dV peaks, DCIR)
@@ -41,7 +41,15 @@ BetaBattery/
 
 ## 🚀 Getting Started
 
-### 1. Run Parallel Batch Simulation
+### 1. Activate the Conda Environment
+This project uses the `pp` virtual environment created with Conda. Activate it before running local scripts or submitting Slurm jobs:
+```bash
+conda activate pp
+```
+
+The Slurm scripts also activate this environment before launching the calibration or simulation commands.
+
+### 2. Run Parallel Batch Simulation
 To verify the simulator with a set of 10 random parameter configurations, submit the batch simulation script to the SLURM cluster:
 ```bash
 sbatch slurm/run_batch_simulation.sbatch
@@ -55,22 +63,32 @@ This runs the simulation of 10 configurations in parallel. Each simulation:
   - `dqdv_curves.png` (Incremental capacity analysis curves)
   - `rpt_degradation_metrics.png` (Cycle-by-cycle LAM_NE, LAM_PE, LLI, and DCIR)
 
-### 2. Run Static SBI Calibration
-To calibrate the 5 core physical parameters against a static snapshot of experimental data:
+### 3. Run Static SBI Calibration
+To calibrate the core physical degradation parameters against a static snapshot of experimental data:
 ```bash
 sbatch slurm/run_sbi_calibration.sbatch
 ```
 
-### 3. Run Sequential RPT Checkpoint Calibration
-To trace physical parameter drift over aging cycles, run the sequential RPT calibration pipeline:
+### 4. Run Sequential RPT Checkpoint Calibration
+To calibrate degradation parameters with an expanding RPT observation window, run the sequential RPT calibration pipeline:
 ```bash
 sbatch slurm/run_sequential_calibration.sbatch
 ```
-This iterates checkpoint-by-checkpoint (re-running calibration every time a new RPT is added) and outputs:
-- `results/parameter_aging_trajectory.json`: The sequence of estimated parameter vectors $\{\theta_1, \theta_2, \dots, \theta_K\}$ over cycle numbers.
-- `results/parameter_drift_curves.png`: Time-series plots of each parameter showing their drift under historical cycling.
+This project uses a **cumulative calibration** interpretation. Checkpoint 0 is an explicit calibration iteration: CP0 uses only the observed CP0 initial-state data to estimate $\theta_0$, CP1 uses observed CP0..CP1 to estimate $\theta_1$, and so on through CP`k`, which uses observed CP0..CP`k`. For every iteration, the simulator starts from the same checkpoint-0 initial state and runs to the actual experimental cycle count for the current checkpoint. The resulting $\theta_k$ is therefore the best-fit parameter vector for the accumulated evidence up to checkpoint `k`, not a segment-only parameter to be stitched after $\theta_{k-1}$.
 
-*Note: This pipeline supports **automatic checkpoint-level resume**. If the Slurm job is cancelled or interrupted, resubmitting the job will automatically detect the completed checkpoints from the JSON trajectory file and continue calibrating from where it left off. To force a clean start from checkpoint 1, pass the `--force-fresh` flag.*
+The number of aging cycles simulated for each checkpoint is read from the experimental `summary.csv` cycle column, so checkpoint-specific simulations align with the actual cycle counts in the dataset.
+
+SOH is interpreted relative to the beginning-of-life checkpoint 0 baseline. Experimental `soh_pct` values are used as BOL-relative values directly and are not renormalized to CP1.
+
+The primary SBI refinement loss uses directly observable RPT features: SOH and DCIR/PUL resistance. `LLI`, `LAM_NE`, and `LAM_PE` are retained as model diagnostic outputs and plotting fields, but PyBaMM internal degradation variables are not used as hard supervision in the main SBI loss.
+
+This pipeline outputs:
+- `results/parameter_aging_trajectory.json`: The sequence of cumulative best-fit parameter vectors $\{\theta_0, \theta_1, \dots, \theta_K\}$ over checkpoint cycle numbers.
+- `results/parameter_drift_curves.png`: Time-series plots showing how the cumulative best-fit parameter estimates change as more RPT checkpoints are included.
+
+For posterior predictive checks under this cumulative interpretation, validate each calibrated config by rerunning from checkpoint 0 to the final check checkpoint. For example, a CP3 check plot compares $\theta_0$, $\theta_1$, $\theta_2$, and $\theta_3$ after each config is simulated through the CP3 cycle count. The check plot intentionally omits nominal/uncalibrated curves so the comparison focuses on how cumulative SBI evidence changes the calibrated model configuration.
+
+*Note: This pipeline supports **automatic checkpoint-level resume**. If the Slurm job is cancelled or interrupted, resubmitting the job will automatically detect the completed checkpoints from the JSON trajectory file and continue calibrating from where it left off. To force a clean start from checkpoint 0, pass the `--force-fresh` flag.*
 
 ---
 
@@ -85,7 +103,9 @@ This iterates checkpoint-by-checkpoint (re-running calibration every time a new 
 - [x] **Multi-Temperature Calibration Support**: Modified `run_sequential_calibration.py` to auto-detect nominal cell capacity (5.0 Ah for LG M50T vs 2.0 Ah for Samsung 20R) and handle folders with multiple underscores, enabling selective cell calibration via `--folders` flag.
 - [x] **Core Simulator Refactoring**: Integrated charge-first protocols and set initial SOC to 0.0. Added extraction mapping for RPT step indices.
 - [x] **Dynamic Termination**: Implemented SOH-based early stopping (terminating immediately if SOH < 90%) to save compute resources.
-- [x] **5-Parameter Specs**: Configured the 5 key physical parameters (`sei_solvent_diffusivity`, `plating_rate_constant`, `negative_lam_rate`, `negative_critical_stress`, `positive_lam_rate`) in the calibration spec.
+- [x] **6-Parameter Specs**: Configured the key physical parameters (`sei_lithium_diffusivity`, `plating_rate_constant`, `negative_lam_rate`, `negative_critical_stress`, `positive_lam_rate`, `positive_critical_stress`) in the calibration spec.
+- [x] **Standard-Cycle Cracking Stability**: Reduced the negative electrode cracking rate factor to keep Expt5 standard-cycle simulations from hitting the particle crack-length limit around cycle 99.
+- [x] **SBI Early-Termination Robustness**: Penalized incomplete simulations with boundary feature values instead of dropping them, allowing the density estimator to learn away from non-convergent parameter regions.
 - [x] **Merged Parallel Pipeline**: Combined simulation runs and figure plotting into `run_batch_simulation.py` to prevent redundant simulation loops, reducing batch simulation runtimes on 10 nodes to under 3 minutes.
 - [x] **Standardized Data Schema**: Established a directory layout convention under `data/` for organizing experiments by `{Temperature}T_{DischargeRate}C` and `{Temperature}T_{SpecialConditionAbbreviation}`.
 
@@ -94,10 +114,10 @@ This iterates checkpoint-by-checkpoint (re-running calibration every time a new 
 ## 📋 Future To-Dos & Next Steps
 
 1. **Monitor Active Sequential Calibration**:
-   - Track progress of active Slurm job **30867** on node `c11` (currently calibrating Expt2 cell C at 25°C). Ensure it successfully generates `parameter_aging_trajectory.json` checkpoint files.
+   - Track progress of active Slurm job **31598** on node `c1` for `25T_1C_Expt5_StandardCycle_cell_D`. Ensure it completes checkpoints 2 and 3 and updates `parameter_aging_trajectory.json`.
    
 2. **Sequential Multi-Temperature Calibration Validation**:
    - Run sequential calibration on other cells (e.g. `--folders 10T_1C_Expt2_C_cell_A,40T_1C_Expt2_C_cell_E`) to extract physical parameter degradation trajectories under different ambient temperatures.
    
 3. **Posterior Predictive Check**:
-   - Run `plot_predictive_check.py` on the calibrated output parameters to verify that the model correctly reproduces the experimental capacity fade and peak shifts.
+   - Extend the cumulative predictive check to more cells and temperatures after the CP0..CPK workflow is validated on `25T_1C_Expt5_StandardCycle_cell_D`.
