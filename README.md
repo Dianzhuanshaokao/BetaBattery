@@ -27,7 +27,7 @@ BetaBattery/
 │   │   ├── run_batch_simulation.py  # Parallel simulation runner and plotting tool
 │   │   ├── run_sbi_calibration.py    # Main script to run SBI calibration on experimental data
 │   │   ├── sbi_engine.py             # Normalizing flows and SNPE calibration engine
-│   │   └── plot_predictive_check.py  # Validation utility comparing calibrated vs nominal curves
+│   │   └── plot_predictive_check.py  # Validation utility comparing each cumulative SBI config
 │   └── degradation/
 │   │   ├── simulator.py              # DFN simulator with customized degradation physics
 │   │   └── rpt_features.py           # Feature extractors (SOH, dQ/dV peaks, DCIR)
@@ -70,15 +70,21 @@ sbatch slurm/run_sbi_calibration.sbatch
 ```
 
 ### 4. Run Sequential RPT Checkpoint Calibration
-To trace physical parameter drift over aging cycles, run the sequential RPT calibration pipeline:
+To calibrate degradation parameters with an expanding RPT observation window, run the sequential RPT calibration pipeline:
 ```bash
 sbatch slurm/run_sequential_calibration.sbatch
 ```
-This iterates checkpoint-by-checkpoint (re-running calibration every time a new RPT is added) and outputs:
-- `results/parameter_aging_trajectory.json`: The sequence of estimated parameter vectors $\{\theta_1, \theta_2, \dots, \theta_K\}$ over cycle numbers.
-- `results/parameter_drift_curves.png`: Time-series plots of each parameter showing their drift under historical cycling.
+This project uses a **cumulative calibration** interpretation. Checkpoint 0 is an explicit calibration iteration: CP0 uses only the observed CP0 initial-state data to estimate $\theta_0$, CP1 uses observed CP0..CP1 to estimate $\theta_1$, and so on through CP`k`, which uses observed CP0..CP`k`. For every iteration, the simulator starts from the same checkpoint-0 initial state and runs to the actual experimental cycle count for the current checkpoint. The resulting $\theta_k$ is therefore the best-fit parameter vector for the accumulated evidence up to checkpoint `k`, not a segment-only parameter to be stitched after $\theta_{k-1}$.
 
-*Note: This pipeline supports **automatic checkpoint-level resume**. If the Slurm job is cancelled or interrupted, resubmitting the job will automatically detect the completed checkpoints from the JSON trajectory file and continue calibrating from where it left off. To force a clean start from checkpoint 1, pass the `--force-fresh` flag.*
+The number of aging cycles simulated for each checkpoint is read from the experimental `summary.csv` cycle column, so checkpoint-specific simulations align with the actual cycle counts in the dataset.
+
+This pipeline outputs:
+- `results/parameter_aging_trajectory.json`: The sequence of cumulative best-fit parameter vectors $\{\theta_0, \theta_1, \dots, \theta_K\}$ over checkpoint cycle numbers.
+- `results/parameter_drift_curves.png`: Time-series plots showing how the cumulative best-fit parameter estimates change as more RPT checkpoints are included.
+
+For posterior predictive checks under this cumulative interpretation, validate each calibrated config by rerunning from checkpoint 0 to the final check checkpoint. For example, a CP3 check plot compares $\theta_0$, $\theta_1$, $\theta_2$, and $\theta_3$ after each config is simulated through the CP3 cycle count. The check plot intentionally omits nominal/uncalibrated curves so the comparison focuses on how cumulative SBI evidence changes the calibrated model configuration.
+
+*Note: This pipeline supports **automatic checkpoint-level resume**. If the Slurm job is cancelled or interrupted, resubmitting the job will automatically detect the completed checkpoints from the JSON trajectory file and continue calibrating from where it left off. To force a clean start from checkpoint 0, pass the `--force-fresh` flag.*
 
 ---
 
@@ -110,4 +116,4 @@ This iterates checkpoint-by-checkpoint (re-running calibration every time a new 
    - Run sequential calibration on other cells (e.g. `--folders 10T_1C_Expt2_C_cell_A,40T_1C_Expt2_C_cell_E`) to extract physical parameter degradation trajectories under different ambient temperatures.
    
 3. **Posterior Predictive Check**:
-   - Run `plot_predictive_check.py` on the calibrated output parameters to verify that the model correctly reproduces the experimental capacity fade and peak shifts.
+   - Extend the cumulative predictive check to more cells and temperatures after the CP0..CPK workflow is validated on `25T_1C_Expt5_StandardCycle_cell_D`.

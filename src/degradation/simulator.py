@@ -110,6 +110,65 @@ def _default_extractors() -> Dict[str, Any]:
     }
 
 
+def _pul_rpt_steps() -> List[str]:
+    return [
+        "Rest for 30 minutes",
+        "Charge at 0.1C until 4.2 V",
+        "Hold at 4.2 V until C/100",
+        "Rest for 30 minutes",
+        "Discharge at 0.1C until 2.5 V",
+        "Rest for 30 minutes",
+        "Charge at 0.1C until 4.2 V",
+        "Hold at 4.2 V until C/100",
+        "Rest for 30 minutes",
+        "Discharge at 1C for 0.5 hours",
+        "Rest for 30 minutes",
+        "Discharge at 1C for 30 seconds",
+        "Discharge at 1.1C for 10 seconds",
+        "Discharge at 1C for 30 seconds",
+        "Discharge at 0.9C for 10 seconds",
+        "Discharge at 1C for 30 seconds",
+        "Discharge at 1.25C for 10 seconds",
+        "Discharge at 1C for 30 seconds",
+        "Discharge at 0.75C for 10 seconds",
+        "Discharge at 1C for 30 seconds",
+        "Discharge at 1.5C for 10 seconds",
+        "Discharge at 1C for 30 seconds",
+        "Discharge at 0.5C for 10 seconds",
+    ]
+
+
+def _pul_extractors() -> Dict[str, Any]:
+    return {
+        "capacity_step_index": 4,
+        "dcir_rest_step_index": 10,
+        "dcir_pulse_step_index": 12,
+        "hppc_pulse_step_index": 20,
+        "low_rate_discharge_step_index": 4,
+        "low_rate_charge_step_index": 6,
+        "pulse_pairs": [
+            {
+                "label": "0.1C",
+                "rest_step_index": 11,
+                "discharge_pulse_step_index": 12,
+                "charge_pulse_step_index": 14,
+            },
+            {
+                "label": "0.25C",
+                "rest_step_index": 15,
+                "discharge_pulse_step_index": 16,
+                "charge_pulse_step_index": 18,
+            },
+            {
+                "label": "0.5C",
+                "rest_step_index": 19,
+                "discharge_pulse_step_index": 20,
+                "charge_pulse_step_index": 22,
+            },
+        ],
+    }
+
+
 @dataclass
 class DegradationModelConfig:
     parameter_set: str = "OKane2023"
@@ -155,13 +214,18 @@ class ProtocolConfig:
     n_checkpoints: int = 5
     pre_ageing_steps: List[str] = field(default_factory=list)
     ageing_cycle_steps: List[str] | Dict[str, Any] = field(default_factory=_default_ageing_steps)
-    rpt_steps: List[str] = field(default_factory=_default_rpt_steps)
-    rpt_extractors: Dict[str, Any] = field(default_factory=_default_extractors)
+    use_pul_rpt: bool = False
+    rpt_steps: List[str] = field(default_factory=list)
+    rpt_extractors: Dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self):
         if isinstance(self.ageing_cycle_steps, dict):
             from degradation.protocol import parse_protocol
             self.ageing_cycle_steps = parse_protocol(self.ageing_cycle_steps)
+        if not self.rpt_steps:
+            self.rpt_steps = _pul_rpt_steps() if self.use_pul_rpt else _default_rpt_steps()
+        if not self.rpt_extractors:
+            self.rpt_extractors = _pul_extractors() if self.use_pul_rpt else _default_extractors()
 
 
 def select_solver(model_config: DegradationModelConfig) -> pybamm.BaseSolver:
@@ -229,8 +293,10 @@ def step_max_abs_power(step_solution: pybamm.Solution) -> float:
 def compute_dcir_from_steps(rest_step: pybamm.Solution, pulse_step: pybamm.Solution) -> float:
     v_before = step_final(rest_step, "Terminal voltage [V]")
     v_after = step_min(pulse_step, "Terminal voltage [V]")
-    pulse_current = abs(step_final(pulse_step, "Current [A]"))
-    return abs(v_before - v_after) / max(pulse_current, 1e-9)
+    i_before = step_final(rest_step, "Current [A]")
+    i_after = step_final(pulse_step, "Current [A]")
+    di = abs(i_before - i_after)
+    return abs(v_before - v_after) / max(di, 1e-9)
 
 
 def solution_trace_frame(step_solution: pybamm.Solution, checkpoint: int, trace_role: str, source: str) -> pd.DataFrame:

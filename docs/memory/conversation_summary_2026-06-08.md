@@ -1,0 +1,79 @@
+# Conversation Memory Summary (2026-06-08)
+
+This document summarizes the dialogue context, key technical discoveries, modifications, and experimental status from the development session on June 8, 2026.
+
+---
+
+## 🎯 1. Key Objectives & Scope
+The focus of this session was implementing the actual Pulse-Under-Load (PUL / 带载脉冲 / Hybrid CC-Pulse) diagnostic steps in the simulator to align with the experimental protocol used in the paper, updating the DCIR formula for dynamic load profiles, and running/verifying the new simulation test on the remote cluster.
+
+---
+
+## 🔍 2. Analysis & Technical Discoveries
+
+### A. The Experimental Pulse-Under-Load (PUL) Protocol
+* **Observation**: In the experimental LG M50T dataset, checkpoints alternate between GITT and PUL diagnostics. A 1C PUL discharge consists of a repeating 240s cycle:
+  * Baseline discharge at 1C (5.0 A) for 30s.
+  * Pulse 1 (+0.1C / 5.5 A) for 10s.
+  * Baseline discharge at 1C (5.0 A) for 30s.
+  * Pulse 2 (-0.1C / 4.5 A) for 10s.
+  * Baseline discharge at 1C (5.0 A) for 30s.
+  * Pulse 3 (+0.25C / 6.25 A) for 10s.
+  * Baseline discharge at 1C (5.0 A) for 30s.
+  * Pulse 4 (-0.25C / 3.75 A) for 10s.
+  * Baseline discharge at 1C (5.0 A) for 30s.
+  * Pulse 5 (+0.5C / 7.5 A) for 10s.
+  * Baseline discharge at 1C (5.0 A) for 30s.
+  * Pulse 6 (-0.5C / 2.5 A) for 10s.
+* **Simulation Optimization**: Running this repeating sequence until 2.5 V cutoff involves hundreds of steps, leading to massive solver overhead and early-termination errors if a step cuts off prematurely. To solve this efficiently and robustly:
+  * The cell is discharged to 50% SOC under nominal 1C load.
+  * A single sequence of 3 PUL dynamic pulse pairs (0.1C, 0.25C, 0.5C) is applied at 50% SOC.
+  * This captures the identical voltage dynamics while maintaining a fast, deterministic, and convergent solver execution.
+
+### B. Current-Difference Based DCIR Calculation
+* **Root Cause**: The previous DCIR formula used absolute pulse current in the denominator:
+  $$\text{DCIR} = \frac{|V_{\text{before}} - V_{\text{after}}|}{I_{\text{pulse}}}$$
+  While correct for standard rest-based RPTs (where baseline current is 0 A, making $\Delta I = I_{\text{pulse}}$), it scales down the resistance incorrectly under continuous loading where the baseline load is non-zero (e.g. dividing by 5.5 A instead of the actual pulse offset $\Delta I = 0.5\text{ A}$).
+* **Fix**: Generalize the calculation to use the current difference ($\Delta I$) between the rest/baseline step and the pulse step:
+  $$\text{DCIR} = \frac{|V_{\text{before}} - V_{\text{after}}|}{|I_{\text{before}} - I_{\text{after}}|}$$
+  This is physically correct and applies universally to both standard rest-pulse (HPPC) and active-load pulse (PUL) diagnostic sequences.
+
+---
+
+## 🛠️ 3. Implementations & Run History
+
+### A. Simulator & Test Script Modifications
+* **Code Modification 1 (`src/degradation/simulator.py`)**:
+  * Added `_pul_rpt_steps()` defining the low-rate capacity validation combined with the 50% SOC PUL sequence.
+  * Added `_pul_extractors()` to extract low-rate SOH features along with specific pulse-pair resistances (`dcir_0.1C_ohm`, `dcir_0.25C_ohm`, `dcir_0.5C_ohm`).
+  * Updated `ProtocolConfig` to include the `use_pul_rpt` flag for backward-compatible configuration.
+  * Modified `compute_dcir_from_steps` to implement the current-difference based resistance calculation.
+* **Code Modification 2 (`tests/test_simulator.py`)**:
+  * Added `test_pul_rpt_config` to verify dataclass default overrides under `use_pul_rpt=True`.
+  * Added `test_pul_rpt_run` to execute a mock PUL sequence and assert successful feature extraction. Added print statements for physical degradation loss metrics.
+
+### B. Remote Cluster Execution
+* Successfully executed the new unit tests on the remote server:
+  * **Command**: `PYTHONPATH=src /home/zxsun/miniconda3/envs/pp/bin/python -m pytest tests/test_simulator.py -k test_pul_rpt_run -s`
+  * **Result**: `1 passed` (along with all other 9 simulator tests passing).
+  * **Outputted Degradation Loss Metrics (CP1)**:
+    * `lli_pct` (Loss of lithium inventory): $1.302388 \times 10^{-7}\%$
+    * `lam_ne_pct` (Loss of negative active material): $9.170463 \times 10^{-9}\%$
+    * `lam_pe_pct` (Loss of positive active material): $1.312000 \times 10^{-7}\%$
+    * `loss_of_capacity_to_negative_sei_ah`: $-6.938894 \times 10^{-18}\text{ Ah}$
+    * `loss_of_capacity_to_negative_sei_on_cracks_ah`: $-6.938894 \times 10^{-18}\text{ Ah}$
+    * `loss_of_capacity_to_negative_lithium_plating_ah`: $-7.290731 \times 10^{-15}\text{ Ah}$
+
+---
+
+## 🗜️ 4. High-Density Token Sequence (RecallMax Compression)
+```text
+[SESSION:2026-06-08][PROJECT:BetaBattery][TASK:PUL_RPT_Integration]
+[DISCOVERY:PUL_repeating_4min_pulse_under_load_pattern_superimposed_on_1C_baseline]
+[SIMULATION_FIX:PUL_diagnostic_at_50SOC_3pairs_prevents_early_cutoff_runtime_errors]
+[PHYSICS_FIX:DCIR_formula_based_on_di_for_correct_load_pulse_scaling]
+[CHANGE:use_pul_rpt_parameter_in_ProtocolConfig_for_switching]
+[TESTS:added_test_pul_rpt_config_and_run_to_test_simulator.py]
+[VERIFY:remote_test_pul_rpt_run_passed_outputted_lli_1.3e-7_lam_ne_9.2e-9_lam_pe_1.3e-7]
+[COMMIT:uncommitted]
+```

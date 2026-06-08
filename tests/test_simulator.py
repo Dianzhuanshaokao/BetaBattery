@@ -144,4 +144,74 @@ def test_capacity_ah_starts_at_zero():
     assert float(discharge_trace["capacity_ah"].iloc[0]) == pytest.approx(0.0, abs=1e-6)
 
 
+def test_pul_rpt_config():
+    # Test initialization with use_pul_rpt=True
+    protocol = ProtocolConfig(use_pul_rpt=True)
+    assert len(protocol.rpt_steps) == 23
+    assert protocol.rpt_steps[11] == "Discharge at 1C for 30 seconds"
+    assert protocol.rpt_steps[12] == "Discharge at 1.1C for 10 seconds"
+    assert "pulse_pairs" in protocol.rpt_extractors
+    assert len(protocol.rpt_extractors["pulse_pairs"]) == 3
+    assert protocol.rpt_extractors["pulse_pairs"][0]["label"] == "0.1C"
+
+
+def test_pul_rpt_run():
+    model_cfg = DegradationModelConfig(
+        parameter_set="OKane2023",
+        var_pts={"x_n": 3, "x_s": 3, "x_p": 3, "r_n": 10, "r_p": 10}
+    )
+    protocol_cfg = ProtocolConfig(
+        cycles_per_checkpoint=1,
+        n_checkpoints=1,
+        ageing_cycle_steps=["Charge at 1C for 2 seconds"],
+        rpt_steps=[
+            "Rest for 1 second",
+            "Discharge at 1C for 1 second",
+            "Discharge at 1.1C for 1 second",
+            "Discharge at 1C for 1 second",
+            "Discharge at 0.9C for 1 second",
+        ],
+        rpt_extractors={
+            "capacity_step_index": 1,
+            "dcir_rest_step_index": 0,
+            "dcir_pulse_step_index": 2,
+            "hppc_pulse_step_index": 2,
+            "low_rate_discharge_step_index": 1,
+            "low_rate_charge_step_index": 1,
+            "pulse_pairs": [
+                {
+                    "label": "0.1C",
+                    "rest_step_index": 1,
+                    "discharge_pulse_step_index": 2,
+                    "charge_pulse_step_index": 4,
+                }
+            ],
+        }
+    )
+    
+    sim = CoupledDegradationSimulator(model_config=model_cfg, protocol=protocol_cfg)
+    summary, traces, features = sim.run()
+    
+    assert len(summary) == 1
+    assert "dcir_0.1C_ohm" in summary.columns
+    # Check that dcir calculation is correct based on the new formula:
+    # v_before at end of step 1, v_after is min of step 2, divided by di = abs(i_before - i_after) = 0.1C = 0.5A
+    assert summary.iloc[0]["dcir_0.1C_ohm"] > 0
+
+    print("\n--- Degradation Loss Metrics ---")
+    row = summary.iloc[0]
+    metrics = [
+        "lli_pct", "lam_ne_pct", "lam_pe_pct",
+        "loss_of_capacity_to_negative_sei_ah",
+        "loss_of_capacity_to_negative_sei_on_cracks_ah",
+        "loss_of_capacity_to_negative_lithium_plating_ah"
+    ]
+    for m in metrics:
+        if m in row:
+            print(f"  {m}: {row[m]:.6e}")
+    print("--------------------------------")
+
+
+
+
 

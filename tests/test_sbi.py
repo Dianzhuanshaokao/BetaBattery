@@ -1,6 +1,7 @@
 import pytest
 import numpy as np
-from calibration.sbi_engine import SBICalibrator
+import pandas as pd
+from calibration.sbi_engine import SBICalibrator, extract_simulation_features
 from degradation.simulator import DegradationModelConfig, ProtocolConfig
 
 def test_sbi_calibration():
@@ -47,3 +48,49 @@ def test_sbi_calibration():
     
     # Check that diffusivity is within physical bounds or correct scale
     assert calibrated_params["sei_lithium_diffusivity"] > 0
+
+
+def test_extract_simulation_features_filters_missing_checkpoint_for_training():
+    sim_summary = pd.DataFrame(
+        [
+            {
+                "checkpoint": 1,
+                "soh_pct": 95.0,
+                "dcir_ohm": 0.03,
+                "lli_pct": 2.0,
+                "lam_ne_pct": 3.0,
+                "lam_pe_pct": 1.0,
+            }
+        ]
+    )
+    sim_trace = pd.DataFrame()
+
+    assert extract_simulation_features(
+        sim_summary=sim_summary,
+        sim_trace=sim_trace,
+        checkpoints=[1, 2],
+        penalize_missing_checkpoints=False,
+    ) is None
+
+    penalized = extract_simulation_features(
+        sim_summary=sim_summary,
+        sim_trace=sim_trace,
+        checkpoints=[1, 2],
+        penalize_missing_checkpoints=True,
+    )
+
+    assert penalized is not None
+    assert penalized.shape == (16,)
+    assert penalized[8:16].tolist() == [0.0, 1.0, 100.0, 100.0, 100.0, 2.5, -100.0, 0.0]
+
+
+def test_extract_simulation_features_anchors_checkpoint_zero_when_missing():
+    features = extract_simulation_features(
+        sim_summary=pd.DataFrame(),
+        sim_trace=pd.DataFrame(),
+        checkpoints=[0],
+        penalize_missing_checkpoints=False,
+    )
+
+    assert features is not None
+    assert features.tolist() == [100.0, 0.015, 0.0, 0.0, 0.0, 2.5, 0.0, 0.0]

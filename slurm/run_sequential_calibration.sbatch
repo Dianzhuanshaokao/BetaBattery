@@ -35,9 +35,3 @@ python src/calibration/run_sequential_calibration.py \
     --jobs 32 \
     --folders "25T_1C_Expt5_StandardCycle_cell_D" \
     --max-checkpoints 3
-
-# Generate predictive check comparison plots
-python src/calibration/plot_predictive_check.py \
-    --max-checkpoints 3 \
-    --cell-folder "25T_1C_Expt5_StandardCycle_cell_D"
-
