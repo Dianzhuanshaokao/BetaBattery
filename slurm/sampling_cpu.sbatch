@@ -32,7 +32,7 @@ FOLDERS=${FOLDERS:-25T_1C_Expt5_StandardCycle_cell_D}
 MAX_CHECKPOINTS=${MAX_CHECKPOINTS:-all}
 SOLVER=${SOLVER:-idaklu}
 SHARD_INDEX=${SHARD_INDEX:-0}
-SHARD_COUNT=${SHARD_COUNT:-2}
+SHARD_COUNT=${SHARD_COUNT:-1}
 export MPLCONFIGDIR=/home/zxsun/.cache/codex-tmp/matplotlib-slurm-${SHARD_INDEX}
 
 echo "=== CPU surrogate sampling shard $((SHARD_INDEX + 1))/${SHARD_COUNT} on ${SLURM_NODELIST} ==="

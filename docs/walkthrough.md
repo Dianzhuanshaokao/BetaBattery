@@ -27,7 +27,6 @@ BetaBattery/
 ├── src/
 │   ├── calibration/
 │   │   ├── __init__.py
-│   │   ├── run_batch_simulation.py
 │   │   ├── run_sbi_calibration.py
 │   │   ├── run_sequential_calibration.py
 │   │   ├── run_single_simulation_subproc.py

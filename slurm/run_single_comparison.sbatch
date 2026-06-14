@@ -20,5 +20,19 @@ export PYTHONPATH=src
 export PYTHONUNBUFFERED=1
 mkdir -p logs results
 
+echo "SLURM_JOB_ID=${SLURM_JOB_ID:-unknown}"
+echo "SLURM_SUBMIT_LINE=${SLURM_SUBMIT_LINE:-unknown}"
+echo "Received $# script argument(s)."
+arg_index=0
+for arg in "$@"; do
+    echo "  argv[$arg_index]=$arg"
+    arg_index=$((arg_index + 1))
+done
+
+if [[ "${1:-}" == "--" ]]; then
+    echo "Dropping leading sbatch argument separator '--'."
+    shift
+fi
+
 # Run simulation and comparison with passed arguments
 python -u src/calibration/run_single_comparison.py "$@"

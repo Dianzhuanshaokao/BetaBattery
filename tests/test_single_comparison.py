@@ -1,12 +1,18 @@
 import pytest
 import sys
+import json
 from pathlib import Path
 
 # Ensure project root and src/ are in sys.path
 project_root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(project_root / "src"))
 
-from calibration.run_single_comparison import parse_and_decode_args, run_simulation_with_overrides
+from calibration.run_single_comparison import (
+    build_protocol_for_cell,
+    parse_and_decode_args,
+    parse_cli_args,
+    run_simulation_with_overrides,
+)
 
 def test_parse_and_decode_args():
     # Test decoding with a subset of CLI arguments
@@ -22,6 +28,51 @@ def test_parse_and_decode_args():
     
     assert "SEI growth activation energy [J.mol-1]" in overrides
     assert overrides["SEI growth activation energy [J.mol-1]"] == 35000.0
+
+
+def test_parse_cli_args_decodes_overrides_and_runtime_options():
+    overrides, args = parse_cli_args([
+        "--sei_lithium_diffusivity", "-20.0",
+        "--n-checkpoints", "3",
+        "--output-plot", "results/simulation_comparison.png",
+    ])
+
+    assert overrides["Inner SEI lithium interstitial diffusivity [m2.s-1]"] == 10 ** -20.0
+    assert args.n_checkpoints == 3
+    assert args.output_plot == "results/simulation_comparison.png"
+
+
+def test_build_protocol_for_expt5_standard_cycle_uses_condition_specific_steps():
+    protocol = build_protocol_for_cell(
+        cell_folder="25T_1C_Expt5_StandardCycle_cell_D",
+        n_checkpoints=15,
+        cycles_per_checkpoint=78,
+        nominal_capacity=5.0,
+    )
+
+    assert protocol.cycles_per_checkpoint == 78
+    assert protocol.n_checkpoints == 15
+    assert protocol.ageing_cycle_steps == [
+        "Charge at 1C until 4.2V",
+        "Hold at 4.2V until C/100",
+        "Rest for 30 minutes",
+        "Discharge at 0.3C until 2.5V",
+        "Rest for 30 minutes",
+    ]
+
+
+def test_rpt_short_pul_discharge_steps_have_voltage_cutoff():
+    rpt_path = project_root / "configs" / "rpt_short.json"
+    with open(rpt_path, "r") as f:
+        rpt_config = json.load(f)
+
+    pul_steps = [
+        step for step in rpt_config["steps"]
+        if step.startswith("Discharge at ") and " for " in step
+    ]
+
+    assert pul_steps
+    assert all("or until 2.5 V" in step for step in pul_steps)
 
 def test_run_simulation_with_overrides():
     # Coarse config for extremely fast simulation
@@ -96,4 +147,3 @@ def test_compare_and_plot(tmp_path):
     )
     
     assert output_png.exists()
-

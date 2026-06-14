@@ -21,11 +21,10 @@ BetaBattery/
 │   └── special_conditions.md     # Catalog of special operating conditions (FC, DST, HPPC)
 ├── results/                      # Simulation output figures and parameter json files
 ├── slurm/
-│   ├── run_batch_simulation.sbatch      # SLURM script for parallel batch simulation
-│   └── run_surrogate_calibration.sbatch # SLURM script for multi-node surrogate calibration
+│   ├── sampling_cpu.sbatch              # CPU sampling entry for surrogate training data
+│   └── train_validate_gpu.sbatch        # GPU surrogate training, inverse fit, and validation
 ├── src/
 │   ├── calibration/
-│   │   ├── run_batch_simulation.py  # Parallel simulation runner and plotting tool
 │   │   ├── run_sbi_calibration.py    # Main script to run SBI calibration on experimental data
 │   │   ├── sbi_engine.py             # Normalizing flows and SNPE calibration engine
 │   │   └── plot_predictive_check.py  # Validation utility comparing each cumulative SBI config
@@ -52,26 +51,19 @@ conda activate pp
 
 The Slurm scripts also activate this environment before launching the calibration or simulation commands.
 
-### 2. Run Parallel Batch Simulation
-To verify the simulator with a set of 10 random parameter configurations, submit the batch simulation script to the SLURM cluster:
+### 2. Run CPU Surrogate Sampling
+To generate the forward-simulation dataset for surrogate calibration, submit the CPU sampling script to one CPU node:
 ```bash
-sbatch slurm/run_batch_simulation.sbatch
+sbatch -w c10 slurm/sampling_cpu.sbatch
 ```
-This runs the simulation of 10 configurations in parallel. Each simulation:
-- Starts from a fully discharged state (**SOC = 0.0**).
-- Follows a charge-first protocol.
-- Dynamically terminates if the state of health (SOH) drops below **90.0%**.
-- Automatically generates three output plots under `results/`:
-  - `discharge_curves.png` (Capacity-Voltage curves at checkpoints)
-  - `dqdv_curves.png` (Incremental capacity analysis curves)
-  - `rpt_degradation_metrics.png` (Cycle-by-cycle LAM_NE, LAM_PE, LLI, and DCIR)
+By default this uses all checkpoints, fixes the solver to `IDAKLUSolver`, and samples 1000 configurations into `results/surrogate_calibration/sample_shards/`.
 
-### 3. Run Surrogate Calibration on GPU Nodes
-To sample simulator outputs across GPU nodes, train the forward surrogate, invert parameters, and run validation:
+### 3. Train and Validate the Surrogate on a GPU Node
+After CPU sampling finishes, train the forward surrogate, invert parameters, and run PyBaMM validation:
 ```bash
-sbatch slurm/run_surrogate_calibration.sbatch
+sbatch slurm/train_validate_gpu.sbatch
 ```
-The Slurm script runs sample generation across `c1`, `c2`, and `c3`, writes logs under `logs/`, and stores all surrogate artifacts under `results/surrogate_calibration/`.
+The Slurm script reads sample shards from `results/surrogate_calibration/sample_shards/`, writes logs under `logs/`, and stores all surrogate artifacts under `results/surrogate_calibration/`.
 
 ### 4. Run Sequential RPT Checkpoint Calibration
 To calibrate degradation parameters with an expanding RPT observation window, run the sequential RPT calibration pipeline:
@@ -136,7 +128,6 @@ This workflow first samples parameter vectors from the configured uniform bounds
 - [x] **Literature-Aligned Calibration Specs**: Configured the active SBI spec around the literature hyperparameter set: SEI diffusivity, SEI partial molar volume, SEI growth activation energy, dead lithium decay, plating rate, positive/negative LAM rates, negative cracking-rate factor, and negative electrode diffusivity activation energy.
 - [x] **Standard-Cycle Cracking Stability**: Reduced the negative electrode cracking rate factor to keep Expt5 standard-cycle simulations from hitting the particle crack-length limit around cycle 99.
 - [x] **SBI Early-Termination Robustness**: Penalized incomplete simulations with boundary feature values instead of dropping them, allowing the density estimator to learn away from non-convergent parameter regions.
-- [x] **Merged Parallel Pipeline**: Combined simulation runs and figure plotting into `run_batch_simulation.py` to prevent redundant simulation loops, reducing batch simulation runtimes on 10 nodes to under 3 minutes.
 - [x] **Standardized Data Schema**: Established a directory layout convention under `data/` for organizing experiments by `{Temperature}T_{DischargeRate}C` and `{Temperature}T_{SpecialConditionAbbreviation}`.
 
 ---
