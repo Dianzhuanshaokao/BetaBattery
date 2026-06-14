@@ -106,7 +106,7 @@ def test_extract_simulation_features_filters_missing_checkpoint_for_training():
     assert penalized[8:16].tolist() == [0.0, 1.0, 100.0, 100.0, 100.0, 2.5, -100.0, 0.0]
 
 
-def test_extract_simulation_features_anchors_checkpoint_zero_when_missing():
+def test_extract_simulation_features_requires_checkpoint_zero_when_filtering_single_checkpoint():
     features = extract_simulation_features(
         sim_summary=pd.DataFrame(),
         sim_trace=pd.DataFrame(),
@@ -114,8 +114,7 @@ def test_extract_simulation_features_anchors_checkpoint_zero_when_missing():
         penalize_missing_checkpoints=False,
     )
 
-    assert features is not None
-    assert features.tolist() == [100.0, 0.015, 0.0, 0.0, 0.0, 2.5, 0.0, 0.0]
+    assert features is None
 
 
 def test_experimental_soh_uses_checkpoint_zero_bol_reference(tmp_path):
@@ -163,3 +162,18 @@ def test_weighted_loss_skips_checkpoint_zero():
     x_sim = np.concatenate([cp0_bad, cp1_same])
 
     assert compute_weighted_loss(x_sim, x_obs, checkpoints=[0, 1], use_mpe=True) == 0.0
+
+
+def test_extract_simulation_features_requires_checkpoint_zero_when_filtering_incomplete():
+    summary = pd.DataFrame(
+        [{"checkpoint": 1, "soh_pct": 95.0, "dcir_ohm": 0.03, "lli_pct": 1.0, "lam_ne_pct": 2.0, "lam_pe_pct": 3.0}]
+    )
+
+    features = extract_simulation_features(
+        sim_summary=summary,
+        sim_trace=pd.DataFrame(),
+        checkpoints=[0, 1],
+        penalize_missing_checkpoints=False,
+    )
+
+    assert features is None

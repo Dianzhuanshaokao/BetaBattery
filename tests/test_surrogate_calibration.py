@@ -1,6 +1,7 @@
 import numpy as np
 
 from calibration.run_surrogate_calibration import (
+    build_feasible_proposal_spec,
     optimize_parameters_against_surrogate,
     theta_to_parameter_dict,
     train_forward_surrogate,
@@ -17,6 +18,30 @@ def test_theta_to_parameter_dict_decodes_log_and_linear_values():
 
     assert params["log_param"] == 0.01
     assert params["linear_param"] == 3.0
+
+
+def test_build_feasible_proposal_spec_uses_existing_theta_quantiles_without_exceeding_bounds():
+    spec = [
+        {"name": "p0", "transform": "linear", "bounds": [0.0, 10.0]},
+        {"name": "p1", "transform": "linear", "bounds": [-5.0, 5.0]},
+    ]
+    theta = np.array(
+        [
+            [2.0, -1.0],
+            [3.0, 0.0],
+            [4.0, 1.0],
+            [5.0, 2.0],
+        ],
+        dtype=float,
+    )
+
+    proposal = build_feasible_proposal_spec(spec, theta, q_low=0.25, q_high=0.75, margin=0.5)
+
+    assert proposal[0]["bounds"][0] > spec[0]["bounds"][0]
+    assert proposal[0]["bounds"][1] < spec[0]["bounds"][1]
+    assert proposal[1]["bounds"][0] >= spec[1]["bounds"][0]
+    assert proposal[1]["bounds"][1] <= spec[1]["bounds"][1]
+    assert spec[0]["bounds"] == [0.0, 10.0]
 
 
 def test_surrogate_train_and_inverse_optimization_smoke():

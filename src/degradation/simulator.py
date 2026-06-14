@@ -166,6 +166,31 @@ def _pul_extractors() -> Dict[str, Any]:
     }
 
 
+def _default_bol_steps() -> List[str]:
+    bol_cycle = [
+        "Charge at 0.2C until 4.2 V",
+        "Hold at 4.2 V until C/100",
+        "Rest for 2 hours",
+        "Discharge at 0.2C until 2.5 V",
+        "Rest for 4 hours",
+    ]
+    return bol_cycle * 5
+
+
+def _default_bol_extractors(repeats: int = 5) -> Dict[str, Any]:
+    final_cycle_offset = max(int(repeats), 1) * 5 - 5
+    return {
+        "capacity_step_index": final_cycle_offset + 3,
+        "dcir_rest_step_index": final_cycle_offset + 2,
+        "dcir_pulse_step_index": final_cycle_offset + 3,
+        "hppc_pulse_step_index": final_cycle_offset + 3,
+        "low_rate_discharge_step_index": final_cycle_offset + 3,
+        "low_rate_charge_step_index": final_cycle_offset + 0,
+        "pulse_pairs": [],
+        "dcir_strategy": "bol_rest_to_0.2c_discharge",
+    }
+
+
 def _load_rpt_config(config_name_or_path: str) -> Dict[str, Any]:
     path = Path(config_name_or_path)
     if not path.suffix:
@@ -256,6 +281,11 @@ class ProtocolConfig:
     rpt_config: str | None = None
     rpt_steps: List[str] = field(default_factory=list)
     rpt_extractors: Dict[str, Any] = field(default_factory=dict)
+    include_bol_rpt: bool = False
+    bol_steps: List[str] = field(default_factory=list)
+    bol_repeats: int = 5
+    bol_period: str | None = None
+    bol_extractors: Dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self):
         if isinstance(self.ageing_cycle_steps, dict):
@@ -274,8 +304,13 @@ class ProtocolConfig:
             self.rpt_steps = _pul_rpt_steps() if self.use_pul_rpt else _default_rpt_steps()
         if not self.rpt_extractors:
             self.rpt_extractors = _pul_extractors() if self.use_pul_rpt else _default_extractors()
+        if not self.bol_steps:
+            self.bol_steps = list(self.rpt_steps) if self.include_bol_rpt else _default_bol_steps()
+        if not self.bol_extractors:
+            self.bol_extractors = dict(self.rpt_extractors) if self.include_bol_rpt else _default_bol_extractors(self.bol_repeats)
         self.ageing_period = str(self.ageing_period or "30 seconds")
         self.rpt_period = str(self.rpt_period)
+        self.bol_period = str(self.bol_period or self.rpt_period)
 
 
 def cycles_for_checkpoint(protocol: ProtocolConfig, checkpoint: int, previous_checkpoint: int = 0) -> int:
@@ -352,6 +387,10 @@ def get_experiment_cycle_steps(protocol: ProtocolConfig, checkpoint: int | None 
     return tuple(steps)
 
 
+def get_bol_experiment_steps(protocol: ProtocolConfig) -> tuple[Any, ...]:
+    return tuple(pybamm.step.string(step, period=protocol.bol_period) for step in protocol.bol_steps)
+
+
 def step_delta(step_solution: pybamm.Solution, variable_name: str) -> float:
     if isinstance(step_solution, pybamm.EmptySolution) or type(step_solution).__name__ == "EmptySolution":
         return 0.0
@@ -425,6 +464,89 @@ def compute_average_dcir_from_steps(
     if current_delta <= eps:
         raise RuntimeError(f"PUL pulse {label} is invalid: average current difference is too small.")
     return voltage_delta / current_delta
+
+
+def compute_average_dcir_from_steps_or_none(
+    baseline_step: pybamm.Solution,
+    pulse_step: pybamm.Solution,
+    label: str,
+    eps: float = 1e-9,
+) -> float | None:
+    try:
+        return compute_average_dcir_from_steps(
+            baseline_step=baseline_step,
+            pulse_step=pulse_step,
+            label=label,
+            eps=eps,
+        )
+    except RuntimeError as exc:
+        if "step is empty" in str(exc):
+            print(f"[Warning] Skipping PUL pulse {label}: {exc}", flush=True)
+            return None
+        raise
+
+
+@dataclass
+class PulDcirCollection:
+    values: List[float]
+    powers: List[float]
+    row_updates: Dict[str, float]
+    stopped_early: bool = False
+    stop_label: str | None = None
+
+    @property
+    def last_valid(self) -> float | None:
+        return self.values[-1] if self.values else None
+
+
+def collect_pul_dcir_until_invalid(
+    steps: list,
+    rpt_offset: int,
+    pulse_pairs: list[dict],
+) -> PulDcirCollection:
+    """Collect PUL DCIR values, stopping at the first empty/truncated PUL step."""
+    values: List[float] = []
+    powers: List[float] = []
+    row_updates: Dict[str, float] = {}
+
+    for pair in pulse_pairs:
+        label = str(pair["label"])
+        if "baseline_step_index" in pair and "pulse_step_index" in pair:
+            baseline_step = steps[rpt_offset + int(pair["baseline_step_index"])]
+            pulse_step = steps[rpt_offset + int(pair["pulse_step_index"])]
+            dcir_value = compute_average_dcir_from_steps_or_none(baseline_step, pulse_step, label=label)
+            if dcir_value is None:
+                print(
+                    f"[Warning] PUL extraction stopped at pulse {label}; "
+                    "using the last valid pulse DCIR and skipping remaining PUL pulses.",
+                    flush=True,
+                )
+                return PulDcirCollection(
+                    values=values,
+                    powers=powers,
+                    row_updates=row_updates,
+                    stopped_early=True,
+                    stop_label=label,
+                )
+            pulse_power = step_max_abs_power(pulse_step)
+            powers.append(pulse_power)
+            values.append(dcir_value)
+            row_updates[f"dcir_{label}_ohm"] = dcir_value
+            row_updates[f"hppc_pulse_power_{label}_w"] = pulse_power
+        else:
+            rest_step = steps[rpt_offset + int(pair["rest_step_index"])]
+            discharge_pulse_step = steps[rpt_offset + int(pair["discharge_pulse_step_index"])]
+            charge_pulse_step = steps[rpt_offset + int(pair["charge_pulse_step_index"])]
+            dcir_value = compute_dcir_from_steps(rest_step, discharge_pulse_step)
+            discharge_power = step_max_abs_power(discharge_pulse_step)
+            charge_power = step_max_abs_power(charge_pulse_step)
+            powers.extend([discharge_power, charge_power])
+            values.append(dcir_value)
+            row_updates[f"dcir_{label}_ohm"] = dcir_value
+            row_updates[f"hppc_discharge_power_{label}_w"] = discharge_power
+            row_updates[f"hppc_charge_power_{label}_w"] = charge_power
+
+    return PulDcirCollection(values=values, powers=powers, row_updates=row_updates)
 
 
 def solution_trace_frame(step_solution: pybamm.Solution, checkpoint: int, trace_role: str, source: str) -> pd.DataFrame:
@@ -516,6 +638,46 @@ class CoupledDegradationSimulator:
         feature_frames: List[pd.DataFrame] = []
         starting_solution = None
 
+        if self.protocol.include_bol_rpt:
+            try:
+                cycle_definition = get_bol_experiment_steps(self.protocol)
+                experiment = pybamm.Experiment([cycle_definition])
+                parameter_values = self.build_parameter_values(parameter_overrides=parameter_overrides)
+                simulation = pybamm.Simulation(
+                    self.model,
+                    parameter_values=parameter_values,
+                    experiment=experiment,
+                    solver=self.solver,
+                    var_pts=self.model_config.var_pts,
+                )
+                solution = simulation.solve(initial_soc=self.model_config.initial_soc, calc_esoh=False)
+                cycle_solution = solution.cycles[-1]
+                if len(cycle_solution.steps) < len(cycle_definition):
+                    raise RuntimeError(
+                        f"BOL/CP0 simulation terminated early "
+                        f"(completed {len(cycle_solution.steps)}/{len(cycle_definition)} steps)."
+                    )
+                summary_row, trace_df, feature_df = self.extract_cycle_artifacts(
+                    cycle_solution=cycle_solution,
+                    checkpoint=0,
+                    extractors=self.protocol.bol_extractors,
+                    sequence_len=len(self.protocol.bol_steps),
+                )
+                rows.append(summary_row)
+                trace_frames.append(trace_df)
+                feature_frames.append(feature_df)
+                starting_solution = solution
+            except Exception as e:
+                diagnosis = diagnose_solver_failure(e)
+                print(
+                    f"[Simulator Failure] Solver non-convergence during BOL/CP0 simulation!\n"
+                    f"Parameters Overrides: {parameter_overrides}\n"
+                    f"Diagnosis: {diagnosis}\n"
+                    f"Original Error: {e}",
+                    flush=True,
+                )
+                raise e
+
         for checkpoint in range(1, self.protocol.n_checkpoints + 1):
             try:
                 cycle_definition = get_experiment_cycle_steps(self.protocol, checkpoint=checkpoint)
@@ -590,17 +752,21 @@ class CoupledDegradationSimulator:
         return summary, traces, features
 
     def extract_cycle_artifacts(
-        self, cycle_solution: pybamm.Solution, checkpoint: int
+        self,
+        cycle_solution: pybamm.Solution,
+        checkpoint: int,
+        extractors: Dict[str, Any] | None = None,
+        sequence_len: int | None = None,
     ) -> tuple[Dict[str, float], pd.DataFrame, pd.DataFrame]:
         steps = cycle_solution.steps
-        rpt_len = len(self.protocol.rpt_steps)
-        if len(steps) < rpt_len:
+        sequence_len = sequence_len or len(self.protocol.rpt_steps)
+        if len(steps) < sequence_len:
             raise RuntimeError(
-                f"Checkpoint {checkpoint} failed before completing the full RPT sequence. "
-                f"Expected at least {rpt_len} steps, got {len(steps)}."
+                f"Checkpoint {checkpoint} failed before completing the full diagnostic sequence. "
+                f"Expected at least {sequence_len} steps, got {len(steps)}."
             )
-        rpt_offset = len(steps) - rpt_len
-        extractors = self.protocol.rpt_extractors
+        rpt_offset = len(steps) - sequence_len
+        extractors = extractors or self.protocol.rpt_extractors
         target_throughput_ah = self.protocol.checkpoint_throughput_targets_ah.get(checkpoint)
 
         capacity_step = steps[rpt_offset + int(extractors["capacity_step_index"])]
@@ -641,42 +807,35 @@ class CoupledDegradationSimulator:
 
         pulse_pairs = extractors.get("pulse_pairs", [])
         pulse_powers: List[float] = [row["hppc_power_w"]]
-        pulse_dcir_values: List[float] = []
-        for pair in pulse_pairs:
-            label = str(pair["label"])
-            if "baseline_step_index" in pair and "pulse_step_index" in pair:
-                baseline_step = steps[rpt_offset + int(pair["baseline_step_index"])]
-                pulse_step = steps[rpt_offset + int(pair["pulse_step_index"])]
-                dcir_value = compute_average_dcir_from_steps(baseline_step, pulse_step, label=label)
-                pulse_power = step_max_abs_power(pulse_step)
-                pulse_powers.append(pulse_power)
-                pulse_dcir_values.append(dcir_value)
-                row[f"dcir_{label}_ohm"] = dcir_value
-                row[f"hppc_pulse_power_{label}_w"] = pulse_power
-            else:
-                rest_step = steps[rpt_offset + int(pair["rest_step_index"])]
-                discharge_pulse_step = steps[rpt_offset + int(pair["discharge_pulse_step_index"])]
-                charge_pulse_step = steps[rpt_offset + int(pair["charge_pulse_step_index"])]
-                dcir_value = compute_dcir_from_steps(rest_step, discharge_pulse_step)
-                discharge_power = step_max_abs_power(discharge_pulse_step)
-                charge_power = step_max_abs_power(charge_pulse_step)
-                pulse_powers.extend([discharge_power, charge_power])
-                pulse_dcir_values.append(dcir_value)
-                row[f"dcir_{label}_ohm"] = dcir_value
-                row[f"hppc_discharge_power_{label}_w"] = discharge_power
-                row[f"hppc_charge_power_{label}_w"] = charge_power
+        pulse_collection = collect_pul_dcir_until_invalid(steps, rpt_offset, pulse_pairs)
+        pulse_powers.extend(pulse_collection.powers)
+        pulse_dcir_values = pulse_collection.values
+        row.update(pulse_collection.row_updates)
         if pulse_pairs:
             if not pulse_dcir_values:
-                raise RuntimeError("PUL extraction failed: no valid pulse DCIR values were computed.")
-            middle_idx = int(extractors.get("dcir_pulse_pair_index", len(pulse_dcir_values) // 2))
-            if middle_idx < 0 or middle_idx >= len(pulse_dcir_values):
-                raise RuntimeError(
-                    f"Pulse DCIR extraction failed: middle pulse index {middle_idx} "
-                    f"is outside {len(pulse_dcir_values)} available pulse pairs."
+                print(
+                    "[Warning] PUL extraction skipped all pulse pairs; keeping primary DCIR value.",
+                    flush=True,
                 )
-            row["dcir_ohm"] = float(pulse_dcir_values[middle_idx])
-            row["dcir_mean_ohm"] = float(np.mean(pulse_dcir_values))
-            row["hppc_power_w"] = max(pulse_powers)
+                row["dcir_mean_ohm"] = np.nan
+                row["hppc_power_w"] = max(pulse_powers)
+            elif pulse_collection.stopped_early:
+                row["dcir_ohm"] = float(pulse_dcir_values[-1])
+                row["dcir_mean_ohm"] = float(np.mean(pulse_dcir_values))
+                row["hppc_power_w"] = max(pulse_powers)
+                row["pul_dcir_status"] = f"stopped_at_{pulse_collection.stop_label}"
+            else:
+                middle_idx = int(extractors.get("dcir_pulse_pair_index", len(pulse_dcir_values) // 2))
+                if middle_idx < 0 or middle_idx >= len(pulse_dcir_values):
+                    print(
+                        f"[Warning] Pulse DCIR index {middle_idx} is outside "
+                        f"{len(pulse_dcir_values)} valid pulse pairs; using the middle valid pulse.",
+                        flush=True,
+                    )
+                    middle_idx = len(pulse_dcir_values) // 2
+                row["dcir_ohm"] = float(pulse_dcir_values[middle_idx])
+                row["dcir_mean_ohm"] = float(np.mean(pulse_dcir_values))
+                row["hppc_power_w"] = max(pulse_powers)
 
         discharge_trace = solution_trace_frame(
             low_rate_discharge_step, checkpoint=checkpoint, trace_role="low_rate_discharge", source="sim"

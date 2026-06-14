@@ -303,18 +303,6 @@ def extract_simulation_features(
             else:
                 features.extend([2.5, 0.0, 0.0])
         else:
-            if cp == 0:
-                features.extend([
-                    100.0,  # soh_pct at initial checkpoint
-                    0.015,  # dcir_ohm baseline placeholder when no simulated RPT exists
-                    0.0,    # lli_pct
-                    0.0,    # lam_ne_pct
-                    0.0,    # lam_pe_pct
-                    2.5,    # peak_voltage_v
-                    0.0,    # peak_height
-                    0.0     # area_abs
-                ])
-                continue
             if not penalize_missing_checkpoints:
                 return None
             features.extend([

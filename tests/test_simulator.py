@@ -6,6 +6,8 @@ from degradation.simulator import (
     DegradationModelConfig,
     ProtocolConfig,
     compute_average_dcir_from_steps,
+    compute_average_dcir_from_steps_or_none,
+    collect_pul_dcir_until_invalid,
     cycles_for_checkpoint,
     get_cycle_tuple,
 )
@@ -24,6 +26,10 @@ class FakeStep:
                 self.entries = entries
 
         return Variable(self.values[variable])
+
+
+class EmptySolution:
+    pass
 
 def test_parse_protocol_simple():
     cfg = {"charge_c_rate": 1.5, "max_voltage_v": 4.2, "cutoff_current_a": 0.05}
@@ -64,6 +70,76 @@ def test_simulator_run():
     assert "soh_pct" in summary.columns
     assert "dcir_ohm" in summary.columns
     assert "capacity_01c_ah" in summary.columns
+
+
+def test_simulator_run_includes_bol_checkpoint_zero_when_enabled():
+    model_cfg = DegradationModelConfig(
+        parameter_set="OKane2023",
+        var_pts={"x_n": 3, "x_s": 3, "x_p": 3, "r_n": 10, "r_p": 10}
+    )
+    protocol_cfg = ProtocolConfig(
+        cycles_per_checkpoint=1,
+        n_checkpoints=1,
+        include_bol_rpt=True,
+        bol_steps=[
+            "Charge at 0.2C for 1 second or until 4.2 V",
+            "Hold at 4.2 V until C/100",
+            "Rest for 1 second",
+            "Discharge at 0.2C for 1 second or until 2.5 V",
+            "Rest for 1 second",
+        ],
+        bol_repeats=1,
+        ageing_cycle_steps=["Charge at 1C for 2 seconds"],
+        rpt_steps=[
+            "Rest for 1 second",
+            "Discharge at 0.1C for 1 second",
+        ],
+        rpt_extractors={
+            "capacity_step_index": 1,
+            "dcir_rest_step_index": 1,
+            "dcir_pulse_step_index": 1,
+            "hppc_pulse_step_index": 1,
+            "low_rate_discharge_step_index": 1,
+            "low_rate_charge_step_index": 1,
+            "pulse_pairs": [],
+        }
+    )
+
+    sim = CoupledDegradationSimulator(model_config=model_cfg, protocol=protocol_cfg)
+    summary, traces, _ = sim.run()
+
+    assert summary["checkpoint"].tolist() == [0, 1]
+    cp0_trace = traces[(traces["checkpoint"] == 0) & (traces["trace_role"] == "low_rate_discharge")]
+    assert not cp0_trace.empty
+    assert summary.iloc[0]["dcir_ohm"] > 0.0
+
+
+def test_protocol_uses_rpt_protocol_for_checkpoint_zero_by_default():
+    rpt_steps = [
+        "Charge at 0.1C for 1 second or until 4.2 V",
+        "Discharge at 0.1C for 1 second or until 2.5 V",
+    ]
+    rpt_extractors = {
+        "capacity_step_index": 1,
+        "dcir_rest_step_index": 0,
+        "dcir_pulse_step_index": 1,
+        "hppc_pulse_step_index": 1,
+        "low_rate_discharge_step_index": 1,
+        "low_rate_charge_step_index": 0,
+        "pulse_pairs": [],
+    }
+
+    protocol_cfg = ProtocolConfig(
+        period="30 seconds",
+        rpt_period="1 second",
+        include_bol_rpt=True,
+        rpt_steps=rpt_steps,
+        rpt_extractors=rpt_extractors,
+    )
+
+    assert protocol_cfg.bol_steps == rpt_steps
+    assert protocol_cfg.bol_extractors == rpt_extractors
+    assert protocol_cfg.bol_period == "1 second"
 
 def test_parse_protocol_mscc():
     cfg = {
@@ -283,6 +359,39 @@ def test_average_pul_dcir_fails_on_invalid_pulse():
         compute_average_dcir_from_steps(baseline, pulse, label="pul01_1.1C")
 
 
+def test_average_pul_dcir_skips_empty_pulse():
+    baseline = FakeStep(voltage=[4.00, 4.00], current=[-5.0, -5.0])
+    pulse = EmptySolution()
+
+    dcir = compute_average_dcir_from_steps_or_none(baseline, pulse, label="pul15_1.1C")
+
+    assert dcir is None
+
+
+def test_pul_dcir_collection_stops_at_empty_pulse_and_keeps_last_valid():
+    steps = [
+        FakeStep(voltage=[4.00, 4.00], current=[-5.0, -5.0]),
+        FakeStep(voltage=[3.95, 3.95], current=[-5.5, -5.5]),
+        FakeStep(voltage=[3.90, 3.90], current=[-5.0, -5.0]),
+        EmptySolution(),
+        FakeStep(voltage=[3.80, 3.80], current=[-5.0, -5.0]),
+        FakeStep(voltage=[3.60, 3.60], current=[-6.5, -6.5]),
+    ]
+    pulse_pairs = [
+        {"label": "pul01", "baseline_step_index": 0, "pulse_step_index": 1},
+        {"label": "pul02", "baseline_step_index": 2, "pulse_step_index": 3},
+        {"label": "pul03", "baseline_step_index": 4, "pulse_step_index": 5},
+    ]
+
+    result = collect_pul_dcir_until_invalid(steps, rpt_offset=0, pulse_pairs=pulse_pairs)
+
+    assert result.stopped_early is True
+    assert result.stop_label == "pul02"
+    assert result.values == pytest.approx([0.1])
+    assert result.last_valid == pytest.approx(0.1)
+    assert "pul03" not in result.row_updates
+
+
 def test_pul_rpt_run():
     model_cfg = DegradationModelConfig(
         parameter_set="OKane2023",
@@ -338,4 +447,3 @@ def test_pul_rpt_run():
         if m in row:
             print(f"  {m}: {row[m]:.6e}")
     print("--------------------------------")
-

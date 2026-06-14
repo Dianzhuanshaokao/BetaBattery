@@ -1,4 +1,5 @@
 import argparse
+import copy
 import json
 import sys
 from pathlib import Path
@@ -65,6 +66,52 @@ def build_observation_vector(conditions: list[dict], checkpoints: list[int]) -> 
     return np.asarray(x_obs_global, dtype=float)
 
 
+def load_existing_theta_samples(sample_output_dir: Path) -> np.ndarray:
+    theta_parts = []
+    for shard_path in sorted(sample_output_dir.glob("shard_*.npz")):
+        shard = np.load(shard_path)
+        if "theta_train" in shard and len(shard["theta_train"]):
+            theta_parts.append(np.asarray(shard["theta_train"], dtype=float))
+    if not theta_parts:
+        raise RuntimeError(f"No existing theta samples found under {sample_output_dir}")
+    return np.concatenate(theta_parts, axis=0)
+
+
+def build_feasible_proposal_spec(
+    spec: list[dict],
+    theta_samples: np.ndarray,
+    q_low: float = 0.05,
+    q_high: float = 0.95,
+    margin: float = 0.25,
+) -> list[dict]:
+    theta = np.asarray(theta_samples, dtype=float)
+    if theta.ndim != 2 or theta.shape[1] != len(spec):
+        raise ValueError("theta_samples must have shape (n_samples, n_parameters).")
+    if theta.shape[0] < 2:
+        raise ValueError("At least two existing valid samples are required to build a feasible proposal.")
+    if not (0.0 <= q_low < q_high <= 1.0):
+        raise ValueError("q_low and q_high must satisfy 0 <= q_low < q_high <= 1.")
+    if margin < 0:
+        raise ValueError("margin must be non-negative.")
+
+    proposal = copy.deepcopy(spec)
+    lows = np.quantile(theta, q_low, axis=0)
+    highs = np.quantile(theta, q_high, axis=0)
+    for idx, item in enumerate(proposal):
+        original_low, original_high = map(float, spec[idx]["bounds"])
+        low = float(lows[idx])
+        high = float(highs[idx])
+        width = max(high - low, 0.0)
+        if width <= 1e-12:
+            width = 0.1 * (original_high - original_low)
+        pad = margin * width
+        item["bounds"] = [
+            max(original_low, low - pad),
+            min(original_high, high + pad),
+        ]
+    return proposal
+
+
 def simulate_training_dataset(
     spec: list[dict],
     conditions: list[dict],
@@ -74,10 +121,11 @@ def simulate_training_dataset(
     cycles_per_checkpoint: int,
     seed: int = 0,
     solver_preference: str | None = "idaklu",
+    sampling_spec: list[dict] | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     torch.manual_seed(seed)
     np.random.seed(seed)
-    prior = HybridPrior(spec)
+    prior = HybridPrior(sampling_spec or spec)
     theta_samples = prior.sample((n_simulations,)).detach().cpu().numpy()
 
     print(
@@ -279,6 +327,10 @@ def main():
     parser.add_argument("--device", choices=["auto", "cpu", "cuda"], default="auto")
     parser.add_argument("--multi-gpu", action="store_true", help="Use all visible GPUs for surrogate training.")
     parser.add_argument("--solver-preference", choices=["idaklu", "casadi"], default="idaklu")
+    parser.add_argument("--proposal-from-existing", action="store_true", help="Sample inside a proposal box fitted to existing valid shards.")
+    parser.add_argument("--proposal-q-low", type=float, default=0.05)
+    parser.add_argument("--proposal-q-high", type=float, default=0.95)
+    parser.add_argument("--proposal-margin", type=float, default=0.25)
     args = parser.parse_args()
 
     spec_path = project_root / "configs" / "calibration_spec.json"
@@ -303,6 +355,22 @@ def main():
     x_obs = build_observation_vector(conditions, checkpoints)
     output_dir = Path(args.output_dir)
     sample_output_dir = Path(args.sample_output_dir) if args.sample_output_dir else output_dir / "sample_shards"
+    sampling_spec = None
+    if args.proposal_from_existing:
+        existing_theta = load_existing_theta_samples(sample_output_dir)
+        sampling_spec = build_feasible_proposal_spec(
+            spec,
+            existing_theta,
+            q_low=args.proposal_q_low,
+            q_high=args.proposal_q_high,
+            margin=args.proposal_margin,
+        )
+        print(
+            f"Sampling from feasible proposal fitted to {len(existing_theta)} existing valid sample(s).",
+            flush=True,
+        )
+        for item in sampling_spec:
+            print(f"  {item['name']}: bounds={item['bounds']}", flush=True)
 
     if args.mode in {"full", "sample"}:
         shard_simulations = args.simulations
@@ -322,10 +390,13 @@ def main():
             cycles_per_checkpoint=args.cycles,
             seed=args.seed + args.sample_shard_index,
             solver_preference=args.solver_preference,
+            sampling_spec=sampling_spec,
         )
         if args.mode == "sample":
             sample_output_dir.mkdir(parents=True, exist_ok=True)
             shard_path = sample_output_dir / f"shard_{args.sample_shard_index:03d}.npz"
+            if shard_path.exists():
+                raise RuntimeError(f"Refusing to overwrite existing sample shard: {shard_path}")
             np.savez(shard_path, theta_train=theta_train, x_train=x_train)
             print(f"Saved sample shard to {shard_path}", flush=True)
             return

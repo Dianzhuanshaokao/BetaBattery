@@ -93,7 +93,6 @@ def estimated_total_throughput_per_cycle(condition_name: str, nominal_capacity_a
         return 2.0 * nominal_capacity_ah
     return 2.0 * nominal_capacity_ah
 
-
 def detect_nominal_capacity_ah(condition_name: str) -> float:
     if "Oxford" in condition_name or "Kokam" in condition_name:
         return 0.740
@@ -262,6 +261,7 @@ def run_multi_condition_simulation(
         protocol_kwargs = {
             "cycles_per_checkpoint": dyn_cycles,
             "n_checkpoints": max(checkpoints),
+            "include_bol_rpt": 0 in checkpoints,
             "checkpoint_throughput_targets_ah": build_checkpoint_throughput_targets(
                 sum_df,
                 cond["name"],
