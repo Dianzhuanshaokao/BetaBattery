@@ -131,8 +131,6 @@ def compare_and_plot(sim_summary, sim_traces, cell_folder, output_plot):
     if not exp_summary.empty:
         sim_summary = add_checkpoint_zero_baseline(sim_summary, exp_summary)
         sim_summary = apply_experimental_cycle_numbers(sim_summary, exp_summary)
-        max_cp = int(sim_summary["checkpoint"].max())
-        exp_summary = exp_summary[exp_summary["checkpoint"] <= max_cp]
         x_col = "throughput_ah" if "throughput_ah" in exp_summary.columns else "cycle"
         x_label = "Throughput (Ah)" if x_col == "throughput_ah" else "Cycle Number"
     else:
@@ -153,8 +151,10 @@ def compare_and_plot(sim_summary, sim_traces, cell_folder, output_plot):
     for key, title, ylabel, ax in metrics:
         if not exp_summary.empty and key in exp_summary.columns:
             ax.plot(exp_summary[x_col], exp_summary[key], "ko-", label="Experimental", markersize=6, lw=1.5)
-        if key in sim_summary.columns:
-            ax.plot(sim_summary[x_col], sim_summary[key], "r^-", label="Simulation", markersize=6, lw=2)
+        # Filter sim_summary to only rows that are present
+        sim_summary_valid = sim_summary[sim_summary[key].notna()] if sim_summary is not None else pd.DataFrame()
+        if not sim_summary_valid.empty and key in sim_summary_valid.columns:
+            ax.plot(sim_summary_valid[x_col], sim_summary_valid[key], "r^-", label="Simulation", markersize=6, lw=2)
         ax.set_title(title, fontsize=12, fontweight="bold")
         ax.set_xlabel(x_label)
         ax.set_ylabel(ylabel)
@@ -164,26 +164,42 @@ def compare_and_plot(sim_summary, sim_traces, cell_folder, output_plot):
     # Plot 6: dQ/dV comparison at the latest checkpoint
     ax_dqdv = axes[1, 2]
     try:
-        latest_cp = int(sim_summary["checkpoint"].max())
-        sim_trace_latest = sim_traces[
-            (sim_traces["checkpoint"] == latest_cp) &
-            (sim_traces["trace_role"] == "low_rate_discharge")
-        ]
+        # Determine the latest checkpoint that has simulation traces
+        sim_cps = sim_traces["checkpoint"].unique() if not sim_traces.empty else []
+        sim_cps = [cp for cp in sim_cps if cp >= 0]
         
-        if not sim_trace_latest.empty:
-            sim_curve = compute_dqdv_curve(sim_trace_latest, window_size=5)
-            ax_dqdv.plot(sim_curve.voltage_grid_v, sim_curve.dq_dv, "r-", label=f"Simulation (CP{latest_cp})", lw=2)
+        if sim_cps:
+            latest_cp = max(sim_cps)
+        else:
+            latest_cp = 0
             
-        if not exp_traces.empty:
+        # Plot simulation latest completed CP trace if available
+        if latest_cp > 0:
+            sim_trace_latest = sim_traces[
+                (sim_traces["checkpoint"] == latest_cp) &
+                (sim_traces["trace_role"] == "low_rate_discharge")
+            ]
+            if not sim_trace_latest.empty:
+                sim_curve = compute_dqdv_curve(sim_trace_latest, window_size=5)
+                ax_dqdv.plot(sim_curve.voltage_grid_v, sim_curve.dq_dv, "r-", label=f"Simulation (CP{latest_cp})", lw=2)
+            else:
+                ax_dqdv.text(0.5, 0.6, f"No simulation trace for CP{latest_cp}", ha="center", va="center", color="red", transform=ax_dqdv.transAxes)
+        else:
+            ax_dqdv.text(0.5, 0.6, "Simulation did not complete CP1", ha="center", va="center", color="red", transform=ax_dqdv.transAxes)
+            
+        # Plot experimental latest completed CP trace (or CP15 if none)
+        exp_cp_to_plot = latest_cp if latest_cp > 0 else (int(exp_summary["checkpoint"].max()) if not exp_summary.empty else 0)
+        
+        if not exp_traces.empty and exp_cp_to_plot >= 0:
             exp_trace_latest = exp_traces[
-                (exp_traces["checkpoint"] == latest_cp) &
+                (exp_traces["checkpoint"] == exp_cp_to_plot) &
                 (exp_traces["trace_role"] == "low_rate_discharge")
             ]
             if not exp_trace_latest.empty:
                 exp_curve = compute_dqdv_curve(exp_trace_latest, window_size=5)
-                ax_dqdv.plot(exp_curve.voltage_grid_v, exp_curve.dq_dv, "k-", label=f"Experimental (CP{latest_cp})", lw=1.5)
+                ax_dqdv.plot(exp_curve.voltage_grid_v, exp_curve.dq_dv, "k-", label=f"Experimental (CP{exp_cp_to_plot})", lw=1.5)
                 
-        ax_dqdv.set_title(f"dQ/dV Curve Comparison (CP{latest_cp})", fontsize=12, fontweight="bold")
+        ax_dqdv.set_title(f"dQ/dV Curve Comparison (CP{exp_cp_to_plot})", fontsize=12, fontweight="bold")
         ax_dqdv.set_xlabel("Voltage (V)")
         ax_dqdv.set_ylabel("dQ/dV (Ah/V)")
         ax_dqdv.grid(True, linestyle="--", alpha=0.5)
