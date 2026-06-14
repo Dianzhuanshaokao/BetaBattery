@@ -94,6 +94,14 @@ def estimated_total_throughput_per_cycle(condition_name: str, nominal_capacity_a
     return 2.0 * nominal_capacity_ah
 
 
+def detect_nominal_capacity_ah(condition_name: str) -> float:
+    if "Oxford" in condition_name or "Kokam" in condition_name:
+        return 0.740
+    if "LG" in condition_name or "Expt" in condition_name or "M50" in condition_name:
+        return 5.0
+    return 2.0
+
+
 def build_checkpoint_throughput_targets(
     summary_df: pd.DataFrame,
     condition_name: str,
@@ -223,6 +231,7 @@ def run_multi_condition_simulation(
     checkpoints: list[int],
     cycles_per_checkpoint: int = 10,
     penalize_missing_checkpoints: bool = True,
+    solver_preference: str | None = None,
 ) -> np.ndarray:
     """Runs simulation for each condition and concatenates their feature vectors."""
     global_features = []
@@ -232,15 +241,15 @@ def run_multi_condition_simulation(
             model_config = DegradationModelConfig.from_config_file(config_path)
         else:
             model_config = DegradationModelConfig(parameter_set="OKane2023")
-        # Determine capacity based on dataset/folder name
-        is_lg_m50 = "LG" in cond["name"] or "Expt" in cond["name"] or "M50" in cond["name"]
-        nominal_capacity = 5.0 if is_lg_m50 else 2.0
+        nominal_capacity = detect_nominal_capacity_ah(cond["name"])
         
         # Override capacity and temperature parameter updates
         model_config.parameter_updates["Nominal cell capacity [A.h]"] = nominal_capacity
         model_config.parameter_updates["Ambient temperature [K]"] = cond["temp_c"] + 273.15
         model_config.parameter_updates["Initial temperature [K]"] = cond["temp_c"] + 273.15
         model_config.early_stopping_soh_threshold = 30.0
+        if solver_preference:
+            model_config.solver_preference = solver_preference
         
         # Determine dynamic cycles per checkpoint from summary data
         sum_df = pd.read_csv(cond["summary"])

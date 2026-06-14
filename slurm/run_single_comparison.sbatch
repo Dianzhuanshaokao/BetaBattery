@@ -17,6 +17,8 @@ conda activate pp
 # Change directory and set PYTHONPATH
 cd /home/zxsun/BetaBattery
 export PYTHONPATH=src
+export PYTHONUNBUFFERED=1
+mkdir -p logs results
 
 # Run simulation and comparison with passed arguments
-python src/calibration/run_single_comparison.py "$@"
+python -u src/calibration/run_single_comparison.py "$@"

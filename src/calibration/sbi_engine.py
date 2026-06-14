@@ -158,7 +158,13 @@ def estimate_map_theta(posterior, x_obs_tensor, num_samples=5000):
     best_sample_idx = torch.argmax(log_probs)
     return samples[best_sample_idx].detach().cpu().numpy()
 
-def compute_weighted_loss(x_sim: np.ndarray, x_obs: np.ndarray, checkpoints: list[int], weights: dict[str, float] = None, use_mpe: bool = True) -> float | np.ndarray:
+def compute_weighted_loss(
+    x_sim: np.ndarray,
+    x_obs: np.ndarray,
+    checkpoints: list[int],
+    weights: dict[str, float] = None,
+    use_mpe: bool = True,
+) -> float | np.ndarray:
     """
     Computes the loss between simulated and observed features.
     If use_mpe is True, computes the Mean Percentage Error (MPE) / MAPE.
@@ -166,68 +172,104 @@ def compute_weighted_loss(x_sim: np.ndarray, x_obs: np.ndarray, checkpoints: lis
     Features per checkpoint (8 elements):
       0: soh_pct
       1: dcir_ohm
-      2: lli_pct (diagnostic only, ignored in primary loss)
-      3: lam_ne_pct (diagnostic only, ignored in primary loss)
-      4: lam_pe_pct (diagnostic only, ignored in primary loss)
+      2: lli_pct
+      3: lam_ne_pct
+      4: lam_pe_pct
       5: peak_voltage_v (ignored in loss)
       6: peak_height (ignored in loss)
       7: area_abs (ignored in loss)
+
+    CP0 is treated as the initial state anchor and is skipped entirely.
+    Percentage-error terms with near-zero observed denominators are skipped.
     """
     n_feat_per_cp = 8
+    feature_weights = weights or {
+        "soh": 0.5,
+        "dcir": 0.125,
+        "lli": 0.125,
+        "lam_ne": 0.125,
+        "lam_pe": 0.125,
+    }
+    weighted_features = [
+        ("soh", 0),
+        ("dcir", 1),
+        ("lli", 2),
+        ("lam_ne", 3),
+        ("lam_pe", 4),
+    ]
+    n_feat_per_cond = n_feat_per_cp * len(checkpoints)
     
     if use_mpe:
-        # Prevent division by zero with a small epsilon floor
         eps = 1e-6
         if x_sim.ndim == 1:
             loss = 0.0
-            for idx in range(len(checkpoints)):
-                offset = idx * n_feat_per_cp
-                soh_err = abs(x_sim[offset + 0] - x_obs[offset + 0]) / max(abs(x_obs[offset + 0]), eps)
-                dcir_err = abs(x_sim[offset + 1] - x_obs[offset + 1]) / max(abs(x_obs[offset + 1]), eps)
-                
-                loss += (soh_err + dcir_err)
-            return loss / (2.0 * len(checkpoints))
+            included = 0
+            n_cond = max(len(x_sim) // n_feat_per_cond, 1)
+            for cond_idx in range(n_cond):
+                cond_offset = cond_idx * n_feat_per_cond
+                for idx in range(len(checkpoints)):
+                    if int(checkpoints[idx]) == 0:
+                        continue
+                    offset = cond_offset + idx * n_feat_per_cp
+                    cp_loss = 0.0
+                    used_weight = 0.0
+                    for name, feat_idx in weighted_features:
+                        denom = abs(float(x_obs[offset + feat_idx]))
+                        if denom <= eps:
+                            continue
+                        err = abs(float(x_sim[offset + feat_idx]) - float(x_obs[offset + feat_idx])) / denom
+                        cp_loss += feature_weights[name] * err
+                        used_weight += feature_weights[name]
+                    if used_weight > 0:
+                        loss += cp_loss / used_weight
+                        included += 1
+            return loss / max(included, 1)
         else:
             losses = np.zeros(x_sim.shape[0])
+            included = 0
             for idx in range(len(checkpoints)):
+                if int(checkpoints[idx]) == 0:
+                    continue
                 offset = idx * n_feat_per_cp
-                soh_err = np.abs(x_sim[:, offset + 0] - x_obs[offset + 0]) / max(abs(x_obs[offset + 0]), eps)
-                dcir_err = np.abs(x_sim[:, offset + 1] - x_obs[offset + 1]) / max(abs(x_obs[offset + 1]), eps)
-                
-                losses += (soh_err + dcir_err)
-            return losses / (2.0 * len(checkpoints))
+                cp_losses = np.zeros(x_sim.shape[0])
+                used_weight = 0.0
+                for name, feat_idx in weighted_features:
+                    denom = abs(float(x_obs[offset + feat_idx]))
+                    if denom <= eps:
+                        continue
+                    err = np.abs(x_sim[:, offset + feat_idx] - x_obs[offset + feat_idx]) / denom
+                    cp_losses += feature_weights[name] * err
+                    used_weight += feature_weights[name]
+                if used_weight > 0:
+                    losses += cp_losses / used_weight
+                    included += 1
+            return losses / max(included, 1)
     else:
-        if weights is None:
-            # Default weights to balance scales (dcir has 1000.0 weight as requested)
-            weights = {
-                "soh": 1.0,
-                "dcir": 1000.0,
-            }
-            
         if x_sim.ndim == 1:
             loss = 0.0
-            for idx in range(len(checkpoints)):
-                offset = idx * n_feat_per_cp
-                soh_err = abs(x_sim[offset + 0] - x_obs[offset + 0])
-                dcir_err = abs(x_sim[offset + 1] - x_obs[offset + 1])
-                
-                loss += (
-                    weights["soh"] * soh_err +
-                    weights["dcir"] * dcir_err
-                )
-            return loss / (2.0 * len(checkpoints))
+            included = 0
+            n_cond = max(len(x_sim) // n_feat_per_cond, 1)
+            for cond_idx in range(n_cond):
+                cond_offset = cond_idx * n_feat_per_cond
+                for idx in range(len(checkpoints)):
+                    if int(checkpoints[idx]) == 0:
+                        continue
+                    offset = cond_offset + idx * n_feat_per_cp
+                    for name, feat_idx in weighted_features:
+                        loss += feature_weights[name] * abs(x_sim[offset + feat_idx] - x_obs[offset + feat_idx])
+                    included += 1
+            return loss / max(included, 1)
         else:
             losses = np.zeros(x_sim.shape[0])
+            included = 0
             for idx in range(len(checkpoints)):
+                if int(checkpoints[idx]) == 0:
+                    continue
                 offset = idx * n_feat_per_cp
-                soh_err = np.abs(x_sim[:, offset + 0] - x_obs[offset + 0])
-                dcir_err = np.abs(x_sim[:, offset + 1] - x_obs[offset + 1])
-                
-                losses += (
-                    weights["soh"] * soh_err +
-                    weights["dcir"] * dcir_err
-                )
-            return losses / (2.0 * len(checkpoints))
+                for name, feat_idx in weighted_features:
+                    losses += feature_weights[name] * np.abs(x_sim[:, offset + feat_idx] - x_obs[offset + feat_idx])
+                included += 1
+            return losses / max(included, 1)
 
 
 def extract_simulation_features(

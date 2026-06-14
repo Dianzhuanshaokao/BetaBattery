@@ -1,5 +1,6 @@
 import numpy as np
 import pandas as pd
+import pytest
 from calibration.sbi_engine import SBICalibrator, compute_weighted_loss, extract_simulation_features
 from degradation.simulator import DegradationModelConfig, ProtocolConfig
 
@@ -142,13 +143,23 @@ def test_experimental_soh_uses_checkpoint_zero_bol_reference(tmp_path):
     assert features[0] == 95.0
 
 
-def test_weighted_loss_ignores_model_internal_lli_and_lam():
+def test_weighted_loss_uses_weighted_mpe_for_observable_and_degradation_features():
     # Feature order: SOH, DCIR, LLI, LAM_NE, LAM_PE, peak voltage, peak height, area.
-    x_obs = np.array([95.0, 0.025, 5.0, 6.0, 7.0, 3.7, -2.0, 1.0])
-    x_sim = np.array([95.0, 0.025, 25.0, 26.0, 27.0, 3.7, -2.0, 1.0])
+    x_obs = np.array([100.0, 0.02, 10.0, 20.0, 30.0, 3.7, -2.0, 1.0])
+    x_sim = np.array([90.0, 0.022, 11.0, 22.0, 33.0, 3.7, -2.0, 1.0])
 
-    assert compute_weighted_loss(x_sim, x_obs, checkpoints=[1], use_mpe=True) == 0.0
+    loss = compute_weighted_loss(x_sim, x_obs, checkpoints=[1], use_mpe=True)
 
-    x_sim_with_observable_error = x_sim.copy()
-    x_sim_with_observable_error[0] = 90.0
-    assert compute_weighted_loss(x_sim_with_observable_error, x_obs, checkpoints=[1], use_mpe=True) > 0.0
+    assert loss == pytest.approx(0.1)
+
+
+def test_weighted_loss_skips_checkpoint_zero():
+    cp0_obs = np.array([100.0, 0.02, 0.0, 0.0, 0.0, 3.7, -2.0, 1.0])
+    cp1_obs = np.array([90.0, 0.03, 5.0, 6.0, 7.0, 3.6, -2.1, 1.1])
+    x_obs = np.concatenate([cp0_obs, cp1_obs])
+
+    cp0_bad = np.array([50.0, 0.10, 99.0, 99.0, 99.0, 2.5, -20.0, 10.0])
+    cp1_same = cp1_obs.copy()
+    x_sim = np.concatenate([cp0_bad, cp1_same])
+
+    assert compute_weighted_loss(x_sim, x_obs, checkpoints=[0, 1], use_mpe=True) == 0.0

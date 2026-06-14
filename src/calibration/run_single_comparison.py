@@ -12,49 +12,110 @@ def load_calibration_spec():
     with open(spec_path, "r") as f:
         return json.load(f)
 
-def parse_and_decode_args(argv=None):
-    spec = load_calibration_spec()
+def build_arg_parser(spec=None):
+    spec = spec or load_calibration_spec()
     parser = argparse.ArgumentParser(description="Run single simulation with custom parameters.")
-    
-    # Dynamically add arguments from spec
     for p in spec:
         name = p["name"]
         bounds = p["bounds"]
         transform = p.get("transform", "linear")
-        parser.add_argument(f"--{name}", type=float, help=f"{p.get('literature_label', name)} (transform: {transform}, bounds: {bounds})")
-        
+        parser.add_argument(
+            f"--{name}",
+            type=float,
+            help=f"{p.get('literature_label', name)} (transform: {transform}, bounds: {bounds})",
+        )
     parser.add_argument("--cell-folder", type=str, default="25T_1C_Expt5_StandardCycle_cell_D")
     parser.add_argument("--output-plot", type=str, default="results/simulation_comparison.png")
     parser.add_argument("--n-checkpoints", type=int, default=15)
-    
-    args = parser.parse_args(argv)
-    
-    # Decode parameters to pybamm names
-    parameter_overrides = {}
+    return parser
+
+
+def decode_parameter_overrides(args, spec=None):
+    spec = spec or load_calibration_spec()
     args_dict = vars(args)
+    parameter_overrides = {}
     for p in spec:
         name = p["name"]
         val_raw = args_dict.get(name)
-        if val_raw is not None:
-            transform = p.get("transform", "linear")
-            if transform == "log10":
-                val = 10 ** float(val_raw)
-            else:
-                val = float(val_raw)
-            for target in p.get("targets", []):
-                parameter_overrides[target] = val
-                
+        if val_raw is None:
+            continue
+        transform = p.get("transform", "linear")
+        if transform == "log10":
+            val = 10 ** float(val_raw)
+        else:
+            val = float(val_raw)
+        for target in p.get("targets", []):
+            parameter_overrides[target] = val
     return parameter_overrides
+
+
+def parse_cli_args(argv=None):
+    spec = load_calibration_spec()
+    parser = build_arg_parser(spec)
+    args = parser.parse_args(argv)
+    return decode_parameter_overrides(args, spec), args
+
+
+def parse_and_decode_args(argv=None):
+    overrides, _ = parse_cli_args(argv)
+    return overrides
 
 from degradation.simulator import CoupledDegradationSimulator, DegradationModelConfig, ProtocolConfig
 import pandas as pd
 from calibration.run_sequential_calibration import (
     build_checkpoint_throughput_targets,
+    default_rpt_config_for_condition,
     estimated_total_throughput_per_cycle,
     detect_nominal_capacity_ah
 )
 
-def run_simulation_with_overrides(overrides, cell_folder, n_checkpoints=15, cycles_per_checkpoint=78, rpt_config="short", rpt_steps=None, rpt_extractors=None):
+def build_protocol_for_cell(
+    cell_folder,
+    n_checkpoints=15,
+    cycles_per_checkpoint=78,
+    nominal_capacity=None,
+    rpt_config=None,
+    rpt_steps=None,
+    rpt_extractors=None,
+):
+    nominal_capacity = nominal_capacity or detect_nominal_capacity_ah(cell_folder)
+    cell_dir = project_root / "data" / "LG_M50T" / "cleaned" / cell_folder
+    summary_path = cell_dir / "summary.csv"
+
+    throughput_targets = {}
+    if summary_path.exists():
+        sum_df = pd.read_csv(summary_path)
+        throughput_targets = build_checkpoint_throughput_targets(sum_df, cell_folder, nominal_capacity)
+
+    protocol_kwargs = {
+        "cycles_per_checkpoint": cycles_per_checkpoint,
+        "n_checkpoints": n_checkpoints,
+        "checkpoint_throughput_targets_ah": throughput_targets,
+        "estimated_throughput_per_ageing_cycle_ah": estimated_total_throughput_per_cycle(cell_folder, nominal_capacity),
+    }
+
+    if "expt5" in cell_folder.lower():
+        protocol_kwargs["ageing_cycle_steps"] = [
+            "Charge at 1C until 4.2V",
+            "Hold at 4.2V until C/100",
+            "Rest for 30 minutes",
+            "Discharge at 0.3C until 2.5V",
+            "Rest for 30 minutes",
+        ]
+        if rpt_steps is None and rpt_config is None:
+            rpt_config = default_rpt_config_for_condition(cell_folder)
+
+    if rpt_config is not None:
+        protocol_kwargs["rpt_config"] = rpt_config
+    if rpt_steps is not None:
+        protocol_kwargs["rpt_steps"] = rpt_steps
+    if rpt_extractors is not None:
+        protocol_kwargs["rpt_extractors"] = rpt_extractors
+
+    return ProtocolConfig(**protocol_kwargs)
+
+
+def run_simulation_with_overrides(overrides, cell_folder, n_checkpoints=15, cycles_per_checkpoint=78, rpt_config=None, rpt_steps=None, rpt_extractors=None):
     config_path = project_root / "configs" / "degradation_config.json"
     if config_path.exists():
         model_config = DegradationModelConfig.from_config_file(config_path)
@@ -75,29 +136,16 @@ def run_simulation_with_overrides(overrides, cell_folder, n_checkpoints=15, cycl
     model_config.parameter_updates["Ambient temperature [K]"] = temp + 273.15
     model_config.parameter_updates["Initial temperature [K]"] = temp + 273.15
     model_config.early_stopping_soh_threshold = 30.0
-    
-    # Try loading experimental data for throughput alignment
-    cell_dir = project_root / "data" / "LG_M50T" / "cleaned" / cell_folder
-    summary_path = cell_dir / "summary.csv"
-    
-    throughput_targets = {}
-    if summary_path.exists():
-        sum_df = pd.read_csv(summary_path)
-        throughput_targets = build_checkpoint_throughput_targets(sum_df, cell_folder, nominal_capacity)
-        
-    protocol_kwargs = {
-        "cycles_per_checkpoint": cycles_per_checkpoint,
-        "n_checkpoints": n_checkpoints,
-        "checkpoint_throughput_targets_ah": throughput_targets,
-        "estimated_throughput_per_ageing_cycle_ah": estimated_total_throughput_per_cycle(cell_folder, nominal_capacity),
-        "rpt_config": rpt_config
-    }
-    if rpt_steps is not None:
-        protocol_kwargs["rpt_steps"] = rpt_steps
-    if rpt_extractors is not None:
-        protocol_kwargs["rpt_extractors"] = rpt_extractors
-        
-    protocol = ProtocolConfig(**protocol_kwargs)
+
+    protocol = build_protocol_for_cell(
+        cell_folder=cell_folder,
+        n_checkpoints=n_checkpoints,
+        cycles_per_checkpoint=cycles_per_checkpoint,
+        nominal_capacity=nominal_capacity,
+        rpt_config=rpt_config,
+        rpt_steps=rpt_steps,
+        rpt_extractors=rpt_extractors,
+    )
     
     # Force coarse grid in tests to be fast
     if cycles_per_checkpoint == 1:
@@ -216,19 +264,7 @@ def compare_and_plot(sim_summary, sim_traces, cell_folder, output_plot):
     print(f"Saved comparison plot to {output_plot}", flush=True)
 
 def main():
-    overrides = parse_and_decode_args()
-    
-    # Get other CLI options
-    spec = load_calibration_spec()
-    parser = argparse.ArgumentParser()
-    for p in spec:
-        name = p["name"]
-        parser.add_argument(f"--{name}", type=float)
-    parser.add_argument("--cell-folder", type=str, default="25T_1C_Expt5_StandardCycle_cell_D")
-    parser.add_argument("--output-plot", type=str, default="results/simulation_comparison.png")
-    parser.add_argument("--n-checkpoints", type=int, default=15)
-    
-    args, _ = parser.parse_known_args()
+    overrides, args = parse_cli_args()
     
     print(f"Running simulation for {args.cell_folder} up to {args.n_checkpoints} checkpoints...", flush=True)
     df_summary, df_traces, df_features = run_simulation_with_overrides(
@@ -244,4 +280,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-

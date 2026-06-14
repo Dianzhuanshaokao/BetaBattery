@@ -14,14 +14,15 @@ BetaBattery/
 ├── data/
 │   ├── CALCE/                    # Cleaned and 30s-resampled CALCE experimental traces
 │   ├── LG_M50T/                  # Raw LG M50T experimental datasets (10°C, 25°C, 40°C)
+│   ├── Oxford_Kokam/             # Oxford Kokam SLPB533459H4 740 mAh ageing dataset
 │   ├── {temp}T_1C_{expt}_{cell}/ # Preprocessed & aligned experimental traces for calibration
 │   │   ├── summary.csv           # SOH and DCIR logs for each checkpoint
 │   │   └── traces.csv            # Downsampled OCV discharge curves
 │   └── special_conditions.md     # Catalog of special operating conditions (FC, DST, HPPC)
 ├── results/                      # Simulation output figures and parameter json files
 ├── slurm/
-│   ├── run_batch_simulation.sbatch  # SLURM script for parallel batch simulation
-│   └── run_sbi_calibration.sbatch    # SLURM script for SBI calibration
+│   ├── run_batch_simulation.sbatch      # SLURM script for parallel batch simulation
+│   └── run_surrogate_calibration.sbatch # SLURM script for multi-node surrogate calibration
 ├── src/
 │   ├── calibration/
 │   │   ├── run_batch_simulation.py  # Parallel simulation runner and plotting tool
@@ -34,6 +35,8 @@ BetaBattery/
 │   └── tests/                        # PyTest suite for verifying simulator mechanics
 ├── download_lg_m50.py            # Zenodo downloader script using aria2c
 ├── process_lg_m50.py             # Data cleaning, resampling, and formatting script for LG M50T
+├── download_oxford_kokam.py      # ORA downloader for Oxford Kokam ageing data
+├── process_oxford_kokam.py       # Data cleaning script for Oxford Kokam pseudo-OCV traces
 └── pyproject.toml                # Project configurations and dependencies
 ```
 
@@ -63,16 +66,17 @@ This runs the simulation of 10 configurations in parallel. Each simulation:
   - `dqdv_curves.png` (Incremental capacity analysis curves)
   - `rpt_degradation_metrics.png` (Cycle-by-cycle LAM_NE, LAM_PE, LLI, and DCIR)
 
-### 3. Run Static SBI Calibration
-To calibrate the core physical degradation parameters against a static snapshot of experimental data:
+### 3. Run Surrogate Calibration on GPU Nodes
+To sample simulator outputs across GPU nodes, train the forward surrogate, invert parameters, and run validation:
 ```bash
-sbatch slurm/run_sbi_calibration.sbatch
+sbatch slurm/run_surrogate_calibration.sbatch
 ```
+The Slurm script runs sample generation across `c1`, `c2`, and `c3`, writes logs under `logs/`, and stores all surrogate artifacts under `results/surrogate_calibration/`.
 
 ### 4. Run Sequential RPT Checkpoint Calibration
 To calibrate degradation parameters with an expanding RPT observation window, run the sequential RPT calibration pipeline:
 ```bash
-sbatch slurm/run_sequential_calibration.sbatch
+python src/calibration/run_sequential_calibration.py --folders "25T_1C_Expt5_StandardCycle_cell_D" --max-checkpoints 3
 ```
 This project uses a **cumulative calibration** interpretation. Checkpoint 0 is an explicit calibration iteration: CP0 uses only the observed CP0 initial-state data to estimate $\theta_0$, CP1 uses observed CP0..CP1 to estimate $\theta_1$, and so on through CP`k`, which uses observed CP0..CP`k`. For every iteration, the simulator starts from the same checkpoint-0 initial state and runs to the experimental cumulative throughput target for the current checkpoint. The resulting $\theta_k$ is therefore the best-fit parameter vector for the accumulated evidence up to checkpoint `k`, not a segment-only parameter to be stitched after $\theta_{k-1}$.
 
@@ -92,6 +96,8 @@ SOH is interpreted relative to the beginning-of-life checkpoint 0 baseline. Expe
 
 The primary SBI refinement loss uses directly observable RPT features: SOH and DCIR/PUL resistance. For pulse-based diagnostics, the scalar `dcir_ohm` feature is extracted from the middle pulse pair of the selected RPT: the middle PUL pulse for short PUL RPT or the middle GITT pulse pair for long RPT. The simulator also records `dcir_mean_ohm` for pulse trains as a diagnostic, but the main scalar resistance feature is the middle-pulse value. `LLI`, `LAM_NE`, and `LAM_PE` are retained as model diagnostic outputs and plotting fields, but PyBaMM internal degradation variables are not used as hard supervision in the main SBI loss.
 
+The Oxford Kokam dataset is stored under `data/Oxford_Kokam/` and can be refreshed with `python download_oxford_kokam.py` followed by `python process_oxford_kokam.py`. It contains 8 Kokam SLPB533459H4 740 mAh pouch cells aged at 40°C with characterisation every 100 drive cycles. The cleaner exports each cell under `data/Oxford_Kokam/cleaned/40T_DriveCycle_Oxford_Kokam_cell_{n}/` using the same `summary.csv` and `traces.csv` schema as LG M50T. The public Oxford file provides 1C and pseudo-OCV characterisation curves but no pulse-resistance measurement, so `dcir_ohm` is currently a 0.015 Ohm placeholder to preserve the calibration input contract. `lli_pct`, `lam_ne_pct`, and `lam_pe_pct` are estimated from `OCVdc` by fitting graphite/positive-electrode OCP windows from the Marquis2019 parameter set, and the output includes `ocv_fit_rmse_v` plus `ocv_fit_voltage_offset_v` diagnostics. These OCV-derived degradation modes should be treated as inferred priors, not direct experimental labels.
+
 The literature-optimized model hyperparameters tracked by the project are: Inner SEI lithium interstitial diffusivity, Inner or outer SEI partial molar volume, SEI growth activation energy, Dead lithium decay constant, Lithium plating kinetic rate constant, Positive electrode LAM constant proportional term, Negative electrode LAM constant proportional term, Negative electrode cracking rate, and Negative electrode diffusivity activation energy. In PyBaMM the negative electrode cracking-rate law is represented as a function; `configs/calibration_spec.json` uses `Negative electrode cracking rate factor [m.(Pa.m0.5)-m_cr]` as the scalar calibration proxy. The active SBI prior is uniform over the configured initial bounds, so initial simulation sampling is not biased by a Gaussian center/std. The bounds are engineering search ranges around the local `OKane2023` defaults and should be narrowed after posterior checks identify stable, identifiable regions.
 
 This pipeline outputs:
@@ -101,6 +107,17 @@ This pipeline outputs:
 For posterior predictive checks under this cumulative interpretation, validate each calibrated config by rerunning from checkpoint 0 to the final check checkpoint. For example, a CP3 check plot compares $\theta_0$, $\theta_1$, $\theta_2$, and $\theta_3$ after each config is simulated through the CP3 throughput target. When experimental throughput is available, the check plot uses throughput capacity as the checkpoint x-axis. The check plot intentionally omits nominal/uncalibrated curves so the comparison focuses on how cumulative SBI evidence changes the calibrated model configuration.
 
 *Note: This pipeline supports **automatic checkpoint-level resume**. If the Slurm job is cancelled or interrupted, resubmitting the job will automatically detect the completed checkpoints from the JSON trajectory file and continue calibrating from where it left off. To force a clean start from checkpoint 0, pass the `--force-fresh` flag.*
+
+### 5. Train a Forward Surrogate before Parameter Inversion
+Before direct parameter identification, the project can train a neural forward surrogate from random simulator samples:
+```bash
+python src/calibration/run_surrogate_calibration.py \
+  --folders "25T_1C_Expt5_StandardCycle_cell_D" \
+  --max-checkpoints 3 \
+  --simulations 200 \
+  --jobs 8
+```
+This workflow first samples parameter vectors from the configured uniform bounds, runs PyBaMM forward simulations, filters failed samples, and trains a neural network to predict RPT features from model parameters. After the forward network is trained, it is frozen and optimized inversely against the real RPT features to predict a parameter vector. The predicted vector is then validated once with a real PyBaMM run and the validation status is written under `results/surrogate_calibration/`.
 
 ---
 
@@ -112,7 +129,8 @@ For posterior predictive checks under this cumulative interpretation, validate e
 - [x] **LG M50T NCM811/Graphite Dataset**: Automated downloading (~48 GB across all 5 experiments) via high-speed `aria2c` multi-threaded API from Zenodo.
 - [x] **Automated Preprocessing Script (`process_lg_m50.py`)**: Traverses experimental directories, cleans and aligns 0.1C OCV discharge traces, resamples timeseries to 30s intervals, interpolates missing DCIR values, and creates standard `{temp}T_1C_{expt}_{cell}/` folders. Resolves casing directory differences (e.g. Cell A vs cell A).
 - [x] **LG M50T Data Processing Completion**: Successfully processed all 5 experiments, compiling 40 experimental cells into standard cleaned schema directories.
-- [x] **Multi-Temperature Calibration Support**: Modified `run_sequential_calibration.py` to auto-detect nominal cell capacity (5.0 Ah for LG M50T vs 2.0 Ah for Samsung 20R) and handle folders with multiple underscores, enabling selective cell calibration via `--folders` flag.
+- [x] **Oxford Kokam Data Expansion**: Downloaded Oxford Battery Degradation Dataset 1 from ORA and added a cleaner for 8 Kokam SLPB533459H4 740 mAh pouch cells, exporting 519 checkpoints and 30s-resampled pseudo-OCV discharge traces in the project schema.
+- [x] **Multi-Temperature Calibration Support**: Modified `run_sequential_calibration.py` to auto-detect nominal cell capacity (5.0 Ah for LG M50T, 0.740 Ah for Oxford Kokam, and 2.0 Ah default for Samsung 20R/CALCE) and handle folders with multiple underscores, enabling selective cell calibration via `--folders` flag.
 - [x] **Core Simulator Refactoring**: Integrated charge-first protocols and set initial SOC to 0.0. Added extraction mapping for RPT step indices.
 - [x] **Dynamic Termination**: Implemented SOH-based early stopping (terminating immediately if SOH < 90%) to save compute resources.
 - [x] **Literature-Aligned Calibration Specs**: Configured the active SBI spec around the literature hyperparameter set: SEI diffusivity, SEI partial molar volume, SEI growth activation energy, dead lithium decay, plating rate, positive/negative LAM rates, negative cracking-rate factor, and negative electrode diffusivity activation energy.

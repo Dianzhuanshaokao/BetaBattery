@@ -5,6 +5,7 @@ from pathlib import Path
 from calibration.run_sequential_calibration import (
     build_checkpoint_throughput_targets,
     build_active_checkpoints,
+    detect_nominal_capacity_ah,
     discover_calibration_checkpoints,
     estimated_total_throughput_per_cycle,
     load_and_filter_trajectory,
@@ -59,6 +60,12 @@ def test_load_and_filter_trajectory_corrupted_json(tmp_path):
 def test_build_active_checkpoints_includes_checkpoint_zero_anchor():
     assert build_active_checkpoints([0, 1, 2, 3], 0) == [0]
     assert build_active_checkpoints([0, 1, 2, 3], 2) == [0, 1, 2]
+
+
+def test_detect_nominal_capacity_for_supported_datasets():
+    assert detect_nominal_capacity_ah("25T_1C_Expt5_StandardCycle_cell_D") == pytest.approx(5.0)
+    assert detect_nominal_capacity_ah("40T_DriveCycle_Oxford_Kokam_cell_1") == pytest.approx(0.740)
+    assert detect_nominal_capacity_ah("25T_1C_CALCE_cell_A") == pytest.approx(2.0)
 
 
 def test_discover_calibration_checkpoints_treats_max_as_checkpoint_id():
