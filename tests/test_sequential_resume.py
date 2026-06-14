@@ -1,12 +1,15 @@
 import json
 import pytest
+import pandas as pd
 from pathlib import Path
 from calibration.run_sequential_calibration import (
+    build_checkpoint_throughput_targets,
     build_active_checkpoints,
     discover_calibration_checkpoints,
+    estimated_total_throughput_per_cycle,
     load_and_filter_trajectory,
 )
-from calibration.plot_predictive_check import select_config_records
+from calibration.plot_predictive_check import final_checkpoint_reached, select_config_records
 
 def test_load_and_filter_trajectory_no_file(tmp_path):
     traj_path = tmp_path / "trajectory.json"
@@ -85,3 +88,96 @@ def test_select_config_records_rejects_missing_checkpoint_config():
 
     with pytest.raises(ValueError, match="Missing calibrated config"):
         select_config_records(trajectory, max_checkpoint=2)
+
+
+def test_final_checkpoint_reached_requires_final_checkpoint_and_throughput():
+    incomplete = pd.DataFrame(
+        [
+            {"checkpoint": 1, "throughput_ah": 700.0},
+            {"checkpoint": 2, "throughput_ah": 1400.0},
+        ]
+    )
+    reached, reason = final_checkpoint_reached(incomplete, final_checkpoint=3, target_throughput_ah=2000.0)
+    assert not reached
+    assert "only reached CP2" in reason
+
+    low_throughput = pd.DataFrame(
+        [
+            {"checkpoint": 3, "throughput_ah": 1500.0},
+        ]
+    )
+    reached, reason = final_checkpoint_reached(low_throughput, final_checkpoint=3, target_throughput_ah=2000.0)
+    assert not reached
+    assert "below target" in reason
+
+    complete = pd.DataFrame(
+        [
+            {"checkpoint": 3, "throughput_ah": 1980.0},
+        ]
+    )
+    reached, reason = final_checkpoint_reached(complete, final_checkpoint=3, target_throughput_ah=2000.0)
+    assert reached
+    assert reason == "complete"
+
+
+def test_checkpoint_throughput_targets_prefer_total_column():
+    summary = pd.DataFrame(
+        [
+            {"checkpoint": 0, "cycle": 0, "throughput_ah": 0.0},
+            {"checkpoint": 1, "cycle": 78, "throughput_ah": 1416.7},
+        ]
+    )
+
+    targets = build_checkpoint_throughput_targets(summary, "25T_1C_Expt5_cell_D", 5.0)
+
+    assert targets == {0: 0.0, 1: 1416.7}
+
+
+def test_checkpoint_throughput_targets_use_lg_charge_throughput_directly():
+    summary = pd.DataFrame(
+        [
+            {"checkpoint": 0, "cycle": 0, "Charge Throughput [A h]": 0.0},
+            {"checkpoint": 1, "cycle": 78, "Charge Throughput [A h]": 708.35},
+        ]
+    )
+
+    targets = build_checkpoint_throughput_targets(summary, "25T_1C_Expt5_cell_D", 5.0)
+
+    assert targets == {0: 0.0, 1: pytest.approx(708.35)}
+
+
+def test_checkpoint_throughput_targets_sum_charge_and_discharge_columns():
+    summary = pd.DataFrame(
+        [
+            {
+                "checkpoint": 0,
+                "cycle": 0,
+                "Cumulative Charge Throughput [A h]": 0.0,
+                "Cumulative Discharge Throughput [A h]": 0.0,
+            },
+            {
+                "checkpoint": 1,
+                "cycle": 78,
+                "Cumulative Charge Throughput [A h]": 710.0,
+                "Cumulative Discharge Throughput [A h]": 690.0,
+            },
+        ]
+    )
+
+    targets = build_checkpoint_throughput_targets(summary, "25T_1C_Expt5_cell_D", 5.0)
+
+    assert targets == {0: 0.0, 1: pytest.approx(1400.0)}
+
+
+def test_checkpoint_throughput_targets_fallback_from_protocol_cycles():
+    summary = pd.DataFrame(
+        [
+            {"checkpoint": 0, "cycle": 0},
+            {"checkpoint": 1, "cycle": 78},
+        ]
+    )
+
+    targets = build_checkpoint_throughput_targets(summary, "25T_1C_Expt5_cell_D", 5.0)
+
+    assert estimated_total_throughput_per_cycle("25T_1C_Expt5_cell_D", 5.0) == 10.0
+    assert targets == {0: 0.0, 1: 780.0}

@@ -6,6 +6,8 @@ from degradation.simulator import (
     DegradationModelConfig,
     ProtocolConfig,
     compute_average_dcir_from_steps,
+    cycles_for_checkpoint,
+    get_cycle_tuple,
 )
 
 
@@ -133,6 +135,21 @@ def test_protocol_config_50_cycles():
     assert protocol.n_checkpoints == 5
 
 
+def test_throughput_targets_determine_checkpoint_cycle_counts():
+    protocol = ProtocolConfig(
+        cycles_per_checkpoint=10,
+        n_checkpoints=2,
+        ageing_cycle_steps=["Charge at 1C for 1 second"],
+        rpt_steps=["Rest for 1 second"],
+        checkpoint_throughput_targets_ah={0: 0.0, 1: 21.0, 2: 42.0},
+        estimated_throughput_per_ageing_cycle_ah=10.0,
+    )
+
+    assert cycles_for_checkpoint(protocol, checkpoint=1, previous_checkpoint=0) == 3
+    assert cycles_for_checkpoint(protocol, checkpoint=2, previous_checkpoint=1) == 3
+    assert len(get_cycle_tuple(protocol, checkpoint=1)) == 4
+
+
 def test_capacity_ah_starts_at_zero():
     model_cfg = DegradationModelConfig(
         parameter_set="OKane2023",
@@ -186,6 +203,22 @@ def test_pul_rpt_config():
     assert protocol.rpt_extractors["pulse_pairs"][-1]["pulse_step_index"] == 186
 
 
+def test_rpt_config_files_load_short_and_long_protocols():
+    short_protocol = ProtocolConfig(rpt_config="short")
+    assert short_protocol.ageing_period == "30 seconds"
+    assert short_protocol.rpt_period == "10 seconds"
+    assert len(short_protocol.rpt_steps) == 187
+    assert len(short_protocol.rpt_extractors["pulse_pairs"]) == 90
+    assert short_protocol.rpt_extractors["dcir_pulse_pair_index"] == 45
+
+    long_protocol = ProtocolConfig(rpt_config="long")
+    assert long_protocol.ageing_period == "30 seconds"
+    assert long_protocol.rpt_period == "30 seconds"
+    assert len(long_protocol.rpt_steps) == 7
+    assert len(long_protocol.rpt_extractors["pulse_pairs"]) == 1
+    assert long_protocol.rpt_extractors["pulse_pairs"][0]["label"] == "gitt_mid"
+
+
 def test_average_pul_dcir_uses_mean_voltage_and_current_delta():
     baseline = FakeStep(voltage=[4.00, 4.00, 4.00], current=[-5.0, -5.0, -5.0])
     pulse = FakeStep(voltage=[3.95, 3.95], current=[-5.5, -5.5])
@@ -193,6 +226,53 @@ def test_average_pul_dcir_uses_mean_voltage_and_current_delta():
     dcir = compute_average_dcir_from_steps(baseline, pulse, label="pul01_1.1C")
 
     assert dcir == pytest.approx(0.05 / 0.5)
+
+
+def test_pulse_dcir_summary_uses_middle_pulse(tmp_path):
+    model_cfg = DegradationModelConfig(
+        parameter_set="OKane2023",
+        var_pts={"x_n": 3, "x_s": 3, "x_p": 3, "r_n": 10, "r_p": 10}
+    )
+    protocol_cfg = ProtocolConfig(
+        cycles_per_checkpoint=1,
+        n_checkpoints=1,
+        ageing_cycle_steps=["Charge at 1C for 2 seconds"],
+        rpt_steps=[
+            "Rest for 1 second",
+            "Discharge at 1C for 1 second",
+            "Discharge at 1.1C for 1 second",
+            "Discharge at 1C for 1 second",
+            "Discharge at 0.9C for 1 second",
+        ],
+        rpt_extractors={
+            "capacity_step_index": 1,
+            "dcir_rest_step_index": 0,
+            "dcir_pulse_step_index": 2,
+            "hppc_pulse_step_index": 2,
+            "low_rate_discharge_step_index": 1,
+            "low_rate_charge_step_index": 1,
+            "dcir_pulse_pair_index": 1,
+            "pulse_pairs": [
+                {
+                    "label": "first",
+                    "baseline_step_index": 1,
+                    "pulse_step_index": 2,
+                },
+                {
+                    "label": "middle",
+                    "baseline_step_index": 3,
+                    "pulse_step_index": 4,
+                },
+            ],
+        }
+    )
+
+    sim = CoupledDegradationSimulator(model_config=model_cfg, protocol=protocol_cfg)
+    summary, _, _ = sim.run()
+
+    row = summary.iloc[0]
+    assert row["dcir_ohm"] == pytest.approx(row["dcir_middle_ohm"])
+    assert "dcir_mean_ohm" in summary.columns
 
 
 def test_average_pul_dcir_fails_on_invalid_pulse():
@@ -258,6 +338,4 @@ def test_pul_rpt_run():
         if m in row:
             print(f"  {m}: {row[m]:.6e}")
     print("--------------------------------")
-
-
 

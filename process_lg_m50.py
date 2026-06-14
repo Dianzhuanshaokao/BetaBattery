@@ -76,12 +76,34 @@ def process_cell(expt_dir: Path, summary_file: Path):
     if missing:
         print(f"  [ERROR] Summary file missing columns: {missing}")
         return
+
+    charge_throughput_col = next(
+        (col for col in ["Charge Throughput [A h]", "Cumulative Charge Throughput [A h]"] if col in sum_df.columns),
+        None,
+    )
+    discharge_throughput_col = next(
+        (col for col in ["Discharge Throughput [A h]", "Cumulative Discharge Throughput [A h]"] if col in sum_df.columns),
+        None,
+    )
+    total_throughput_col = next(
+        (col for col in ["Throughput Capacity [A h]", "Cumulative Throughput [A h]"] if col in sum_df.columns),
+        None,
+    )
+    if total_throughput_col:
+        throughput_ah = sum_df[total_throughput_col].astype(float)
+    elif charge_throughput_col and discharge_throughput_col:
+        throughput_ah = sum_df[charge_throughput_col].astype(float) + sum_df[discharge_throughput_col].astype(float)
+    elif charge_throughput_col:
+        throughput_ah = sum_df[charge_throughput_col].astype(float)
+    else:
+        throughput_ah = np.nan
         
     # Build clean summary
     # map "Ageing Sets" to checkpoint, "Ageing Cycles" to cycle, SoH to soh_pct, 0.1s Resistance [Ohms] to dcir_ohm
     clean_sum = pd.DataFrame({
         "checkpoint": sum_df["Ageing Sets"].astype(int),
         "cycle": sum_df["Ageing Cycles"].astype(int),
+        "throughput_ah": throughput_ah,
         "soh_pct": sum_df["SoH"].astype(float) * 100.0,
         "dcir_ohm": sum_df["0.1s Resistance [Ohms]"].astype(float),
         "lli_pct": (sum_df["LLI"].astype(float) * 100.0) if "LLI" in sum_df.columns else 0.0,

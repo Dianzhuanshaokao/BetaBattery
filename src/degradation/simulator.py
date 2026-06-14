@@ -107,6 +107,7 @@ def _default_extractors() -> Dict[str, Any]:
         "low_rate_discharge_step_index": 6,
         "low_rate_charge_step_index": 1,
         "pulse_pairs": [],
+        "dcir_strategy": "middle_pulse",
     }
 
 
@@ -161,7 +162,45 @@ def _pul_extractors() -> Dict[str, Any]:
         "low_rate_discharge_step_index": 2,
         "low_rate_charge_step_index": 4,
         "pulse_pairs": pulse_pairs,
+        "dcir_strategy": "middle_pulse",
     }
+
+
+def _load_rpt_config(config_name_or_path: str) -> Dict[str, Any]:
+    path = Path(config_name_or_path)
+    if not path.suffix:
+        path = project_root / "configs" / f"rpt_{config_name_or_path}.json"
+    elif not path.is_absolute():
+        path = project_root / path
+    with open(path, "r") as f:
+        config = json.load(f)
+
+    repeat_block = config.get("repeat_block")
+    if repeat_block:
+        start = int(repeat_block["start_step_index"])
+        repeat_count = int(repeat_block["repeat_count"])
+        block_length = int(repeat_block["block_length"])
+        template_steps = list(config["steps"])
+        block = template_steps[start:start + block_length]
+        config["steps"] = template_steps[:start] + block * repeat_count
+
+        extractors = dict(config.get("extractors", {}))
+        if not extractors.get("pulse_pairs"):
+            pul_labels = ["1.1C", "0.9C", "1.25C", "0.75C", "1.5C", "0.5C"]
+            pulse_pairs = []
+            for pul_idx in range(repeat_count):
+                base = start + pul_idx * block_length
+                for pulse_idx, label in enumerate(pul_labels):
+                    baseline_step_index = base + pulse_idx * 2
+                    pulse_pairs.append({
+                        "label": f"pul{pul_idx + 1:02d}_{label}",
+                        "baseline_step_index": baseline_step_index,
+                        "pulse_step_index": baseline_step_index + 1,
+                    })
+            extractors["pulse_pairs"] = pulse_pairs
+            config["extractors"] = extractors
+
+    return config
 
 
 @dataclass
@@ -205,11 +244,16 @@ class DegradationModelConfig:
 @dataclass
 class ProtocolConfig:
     period: str = "30 seconds"
+    ageing_period: str = "30 seconds"
+    rpt_period: str | None = None
     cycles_per_checkpoint: int = 10
     n_checkpoints: int = 5
     pre_ageing_steps: List[str] = field(default_factory=list)
     ageing_cycle_steps: List[str] | Dict[str, Any] = field(default_factory=_default_ageing_steps)
+    checkpoint_throughput_targets_ah: Dict[int, float] = field(default_factory=dict)
+    estimated_throughput_per_ageing_cycle_ah: float | None = None
     use_pul_rpt: bool = False
+    rpt_config: str | None = None
     rpt_steps: List[str] = field(default_factory=list)
     rpt_extractors: Dict[str, Any] = field(default_factory=dict)
 
@@ -217,12 +261,38 @@ class ProtocolConfig:
         if isinstance(self.ageing_cycle_steps, dict):
             from degradation.protocol import parse_protocol
             self.ageing_cycle_steps = parse_protocol(self.ageing_cycle_steps)
+        if self.rpt_config:
+            rpt_config = _load_rpt_config(self.rpt_config)
+            self.rpt_steps = list(rpt_config.get("steps", self.rpt_steps))
+            self.rpt_extractors = dict(rpt_config.get("extractors", self.rpt_extractors))
+            self.rpt_period = str(rpt_config.get("period", self.rpt_period or self.period))
         if self.use_pul_rpt and self.period == "30 seconds":
             self.period = "10 seconds"
+        if self.rpt_period is None:
+            self.rpt_period = self.period
         if not self.rpt_steps:
             self.rpt_steps = _pul_rpt_steps() if self.use_pul_rpt else _default_rpt_steps()
         if not self.rpt_extractors:
             self.rpt_extractors = _pul_extractors() if self.use_pul_rpt else _default_extractors()
+        self.ageing_period = str(self.ageing_period or "30 seconds")
+        self.rpt_period = str(self.rpt_period)
+
+
+def cycles_for_checkpoint(protocol: ProtocolConfig, checkpoint: int, previous_checkpoint: int = 0) -> int:
+    """Return aging cycles needed to align this checkpoint to throughput targets."""
+    if not protocol.checkpoint_throughput_targets_ah:
+        return protocol.cycles_per_checkpoint
+
+    target = protocol.checkpoint_throughput_targets_ah.get(checkpoint)
+    if target is None:
+        return protocol.cycles_per_checkpoint
+
+    previous_target = protocol.checkpoint_throughput_targets_ah.get(previous_checkpoint, 0.0)
+    delta_throughput = max(float(target) - float(previous_target), 0.0)
+    per_cycle = protocol.estimated_throughput_per_ageing_cycle_ah
+    if per_cycle is None or per_cycle <= 0:
+        return protocol.cycles_per_checkpoint
+    return max(int(np.ceil(delta_throughput / per_cycle)), 0)
 
 
 def select_solver(model_config: DegradationModelConfig) -> pybamm.BaseSolver:
@@ -250,13 +320,35 @@ def safe_parameter_update(parameter_values: pybamm.ParameterValues, updates: Dic
         parameter_values.update(filtered, check_already_exists=False)
 
 
-def get_cycle_tuple(protocol: ProtocolConfig) -> tuple[str, ...]:
+def get_cycle_tuple(protocol: ProtocolConfig, checkpoint: int | None = None) -> tuple[str, ...]:
     steps: List[str] = []
     if protocol.pre_ageing_steps:
         steps.extend(protocol.pre_ageing_steps)
-    for _ in range(protocol.cycles_per_checkpoint):
+    previous_checkpoint = max((checkpoint or 1) - 1, 0)
+    n_cycles = (
+        cycles_for_checkpoint(protocol, checkpoint, previous_checkpoint)
+        if checkpoint is not None
+        else protocol.cycles_per_checkpoint
+    )
+    for _ in range(n_cycles):
         steps.extend(protocol.ageing_cycle_steps)
     steps.extend(protocol.rpt_steps)
+    return tuple(steps)
+
+
+def get_experiment_cycle_steps(protocol: ProtocolConfig, checkpoint: int | None = None) -> tuple[Any, ...]:
+    steps: List[Any] = []
+    if protocol.pre_ageing_steps:
+        steps.extend(pybamm.step.string(step, period=protocol.ageing_period) for step in protocol.pre_ageing_steps)
+    previous_checkpoint = max((checkpoint or 1) - 1, 0)
+    n_cycles = (
+        cycles_for_checkpoint(protocol, checkpoint, previous_checkpoint)
+        if checkpoint is not None
+        else protocol.cycles_per_checkpoint
+    )
+    for _ in range(n_cycles):
+        steps.extend(pybamm.step.string(step, period=protocol.ageing_period) for step in protocol.ageing_cycle_steps)
+    steps.extend(pybamm.step.string(step, period=protocol.rpt_period) for step in protocol.rpt_steps)
     return tuple(steps)
 
 
@@ -426,8 +518,8 @@ class CoupledDegradationSimulator:
 
         for checkpoint in range(1, self.protocol.n_checkpoints + 1):
             try:
-                cycle_definition = get_cycle_tuple(self.protocol)
-                experiment = pybamm.Experiment([cycle_definition], period=self.protocol.period)
+                cycle_definition = get_experiment_cycle_steps(self.protocol, checkpoint=checkpoint)
+                experiment = pybamm.Experiment([cycle_definition])
                 parameter_values = self.build_parameter_values(parameter_overrides=parameter_overrides)
                 
                 simulation = pybamm.Simulation(
@@ -509,6 +601,7 @@ class CoupledDegradationSimulator:
             )
         rpt_offset = len(steps) - rpt_len
         extractors = self.protocol.rpt_extractors
+        target_throughput_ah = self.protocol.checkpoint_throughput_targets_ah.get(checkpoint)
 
         capacity_step = steps[rpt_offset + int(extractors["capacity_step_index"])]
         dcir_rest_step = steps[rpt_offset + int(extractors["dcir_rest_step_index"])]
@@ -520,11 +613,15 @@ class CoupledDegradationSimulator:
 
         row = {
             "checkpoint": checkpoint,
-            "cycle": checkpoint * self.protocol.cycles_per_checkpoint,
+            "cycle": sum(
+                cycles_for_checkpoint(self.protocol, cp, max(cp - 1, 0))
+                for cp in range(1, checkpoint + 1)
+            ),
             "capacity_01c_ah": step_delta(capacity_step, "Discharge capacity [A.h]"),
             "dcir_ohm": dcir_ohm,
             "hppc_power_w": step_max_abs_power(hppc_pulse_step),
             "throughput_ah": step_final(cycle_solution, "Throughput capacity [A.h]"),
+            "target_throughput_ah": target_throughput_ah if target_throughput_ah is not None else np.nan,
             "lli_pct": step_final(cycle_solution, "Loss of lithium inventory [%]"),
             "lam_ne_pct": step_final(cycle_solution, "Loss of active material in negative electrode [%]"),
             "lam_pe_pct": step_final(cycle_solution, "Loss of active material in positive electrode [%]"),
@@ -571,7 +668,14 @@ class CoupledDegradationSimulator:
         if pulse_pairs:
             if not pulse_dcir_values:
                 raise RuntimeError("PUL extraction failed: no valid pulse DCIR values were computed.")
-            row["dcir_ohm"] = float(np.mean(pulse_dcir_values))
+            middle_idx = int(extractors.get("dcir_pulse_pair_index", len(pulse_dcir_values) // 2))
+            if middle_idx < 0 or middle_idx >= len(pulse_dcir_values):
+                raise RuntimeError(
+                    f"Pulse DCIR extraction failed: middle pulse index {middle_idx} "
+                    f"is outside {len(pulse_dcir_values)} available pulse pairs."
+                )
+            row["dcir_ohm"] = float(pulse_dcir_values[middle_idx])
+            row["dcir_mean_ohm"] = float(np.mean(pulse_dcir_values))
             row["hppc_power_w"] = max(pulse_powers)
 
         discharge_trace = solution_trace_frame(

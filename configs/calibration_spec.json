@@ -1,62 +1,87 @@
 [
   {
     "name": "sei_lithium_diffusivity",
+    "literature_label": "Inner SEI lithium interstitial diffusivity",
     "kind": "parameter",
     "targets": ["Inner SEI lithium interstitial diffusivity [m2.s-1]"],
     "transform": "log10",
-    "prior_type": "normal",
-    "center": -18.0,
-    "std": 1.0,
-    "bounds": [-22.0, -17.0]
+    "prior_type": "uniform",
+    "bounds": [-23.0, -17.0]
+  },
+  {
+    "name": "inner_outer_sei_partial_molar_volume",
+    "literature_label": "Inner or outer SEI partial molar volume",
+    "kind": "parameter",
+    "targets": [
+      "Inner SEI partial molar volume [m3.mol-1]",
+      "Outer SEI partial molar volume [m3.mol-1]"
+    ],
+    "transform": "log10",
+    "prior_type": "uniform",
+    "bounds": [-5.5, -3.5]
+  },
+  {
+    "name": "sei_growth_activation_energy",
+    "literature_label": "SEI growth activation energy",
+    "kind": "parameter",
+    "targets": ["SEI growth activation energy [J.mol-1]"],
+    "transform": "linear",
+    "prior_type": "uniform",
+    "bounds": [2000.0, 20000.0]
+  },
+  {
+    "name": "dead_lithium_decay_constant",
+    "literature_label": "Dead lithium decay constant",
+    "kind": "parameter",
+    "targets": ["Dead lithium decay constant [s-1]"],
+    "transform": "log10",
+    "prior_type": "uniform",
+    "bounds": [-8.0, -4.0]
   },
   {
     "name": "plating_rate_constant",
+    "literature_label": "Lithium plating kinetic rate constant",
     "kind": "parameter",
     "targets": ["Lithium plating kinetic rate constant [m.s-1]"],
     "transform": "log10",
-    "prior_type": "normal",
-    "center": -10.0,
-    "std": 1.0,
-    "bounds": [-12.0, -8.0]
-  },
-  {
-    "name": "negative_lam_rate",
-    "kind": "parameter",
-    "targets": ["Negative electrode LAM constant proportional term [s-1]"],
-    "transform": "log10",
-    "prior_type": "normal",
-    "center": -8.55,
-    "std": 1.0,
-    "bounds": [-12.0, -7.5]
-  },
-  {
-    "name": "negative_critical_stress",
-    "kind": "parameter",
-    "targets": ["Negative electrode critical stress [Pa]"],
-    "transform": "log10",
-    "prior_type": "normal",
-    "center": 8.48,
-    "std": 0.5,
-    "bounds": [6.0, 9.0]
+    "prior_type": "uniform",
+    "bounds": [-12.0, -7.0]
   },
   {
     "name": "positive_lam_rate",
+    "literature_label": "Positive electrode LAM constant proportional term",
     "kind": "parameter",
     "targets": ["Positive electrode LAM constant proportional term [s-1]"],
     "transform": "log10",
-    "prior_type": "normal",
-    "center": -17.53,
-    "std": 1.5,
-    "bounds": [-19.0, -4.0]
+    "prior_type": "uniform",
+    "bounds": [-10.0, -5.5]
   },
   {
-    "name": "positive_critical_stress",
+    "name": "negative_lam_rate",
+    "literature_label": "Negative electrode LAM constant proportional term",
     "kind": "parameter",
-    "targets": ["Positive electrode critical stress [Pa]"],
+    "targets": ["Negative electrode LAM constant proportional term [s-1]"],
     "transform": "log10",
-    "prior_type": "normal",
-    "center": 8.64,
-    "std": 0.5,
-    "bounds": [7.5, 9.5]
+    "prior_type": "uniform",
+    "bounds": [-10.0, -5.5]
+  },
+  {
+    "name": "negative_cracking_rate_factor",
+    "literature_label": "Negative electrode cracking rate",
+    "implementation_note": "PyBaMM represents the cracking-rate law as a function; this scalar factor is the calibrated proxy.",
+    "kind": "parameter",
+    "targets": ["Negative electrode cracking rate factor [m.(Pa.m0.5)-m_cr]"],
+    "transform": "log10",
+    "prior_type": "uniform",
+    "bounds": [-22.0, -18.0]
+  },
+  {
+    "name": "negative_electrode_diffusivity_activation_energy",
+    "literature_label": "Negative electrode diffusivity activation energy",
+    "kind": "parameter",
+    "targets": ["Negative electrode diffusivity activation energy [J.mol-1]"],
+    "transform": "linear",
+    "prior_type": "uniform",
+    "bounds": [5000.0, 40000.0]
   }
 ]

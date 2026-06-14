@@ -10,5 +10,32 @@
     "total_timesteps": 50000,
     "learning_rate": 0.0003,
     "batch_size": 256
+  },
+  "experiment_protocol_notes": {
+    "Expt5_StandardCycle": {
+      "aging_cycle": {
+        "repeat_per_aging_set": 78,
+        "record_period": "30 seconds",
+        "steps": [
+          "Charge at 1C until 4.2V",
+          "Hold at 4.2V until C/100",
+          "Rest for 30 minutes",
+          "Discharge at 0.3C until 2.5V",
+          "Rest for 30 minutes"
+        ]
+      },
+      "rpt_schedule": {
+        "contains_long_rpt": true,
+        "contains_short_rpt": true,
+        "long_rpt_config": "configs/rpt_long.json",
+        "short_rpt_config": "configs/rpt_short.json",
+        "default_rpt_config": "configs/rpt_short.json",
+        "parity_rule": "Long and short RPT are executed after alternating odd/even aging sets according to the source experiment schedule."
+      },
+      "throughput_capacity": {
+        "definition": "Cumulative absolute charge passed by charge, discharge, and RPT diagnostic steps.",
+        "include_rpt_capacity": true
+      }
+    }
   }
 }

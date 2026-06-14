@@ -185,3 +185,29 @@ Recommended next step: wait for job `31663` to finish, or intentionally cancel/d
 [IMPLEMENTED:SBI_primary_loss_uses_SOH_and_DCIR_only;LLI_LAM_diagnostic_not_hard_supervision]
 [VERIFY:pytest_simulator_sbi_sequential_25_passed]
 ```
+
+---
+
+## 2026-06-10 Update: Throughput-Aligned Checkpoints
+
+### Decision
+* Sequential SBI checkpoint alignment should use experimental cumulative throughput capacity as the aging-progress coordinate, not nominal cycle number.
+* Cycle number remains a schedule/debug field, but each checkpoint simulation should target the experimental accumulated throughput for that checkpoint before extracting RPT features.
+* SBI loss should still supervise observable RPT features such as SOH and DCIR/PUL resistance; throughput is an alignment coordinate rather than a fitted feature.
+
+### Implementation Semantics
+* `ProtocolConfig` now supports `checkpoint_throughput_targets_ah` and `estimated_throughput_per_ageing_cycle_ah`.
+* The calibration and predictive-check scripts build checkpoint throughput targets from `summary.csv`.
+* Total-throughput columns such as `throughput_ah`, `cumulative_throughput_ah`, and `Cumulative Throughput [A h]` are used directly.
+* LG-style charge-throughput columns such as `Charge Throughput [A h]` and `Cumulative Charge Throughput [A h]` are used directly as the experimental cumulative throughput coordinate.
+* If no throughput column is present, the pipeline falls back to protocol-estimated total throughput from cycle count and nominal cell capacity.
+* The current `25T_1C_Expt5_StandardCycle_cell_D/summary.csv` cleaned summary now carries a `throughput_ah` column copied from raw Performance Summary charge throughput.
+
+### High-Density RecallMax Compression
+```text
+[CHANGE:checkpoint_alignment_uses_experimental_cumulative_throughput_not_cycle_number]
+[SEMANTIC:throughput_is_alignment_coordinate_not_loss_feature]
+[IMPLEMENTED:ProtocolConfig_checkpoint_throughput_targets_ah_and_estimated_throughput_per_ageing_cycle_ah]
+[IMPLEMENTED:summary_total_throughput_columns_direct;LG_charge_throughput_columns_direct_as_experimental_throughput_coordinate]
+[DATA:cleaned_25T_1C_Expt5_cell_D_summary_has_throughput_ah_from_raw_charge_throughput]
+```

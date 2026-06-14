@@ -1,0 +1,41 @@
+{
+  "name": "short_pul_rpt",
+  "period": "10 seconds",
+  "steps": [
+    "Charge at 0.1C until 4.2 V",
+    "Hold at 4.2 V until C/100",
+    "Discharge at 0.1C until 2.5 V",
+    "Rest for 30 minutes",
+    "Charge at 0.1C until 4.2 V",
+    "Hold at 4.2 V until C/100",
+    "Rest for 30 minutes",
+    "Discharge at 1C for 30 seconds",
+    "Discharge at 1.1C for 10 seconds",
+    "Discharge at 1C for 30 seconds",
+    "Discharge at 0.9C for 10 seconds",
+    "Discharge at 1C for 30 seconds",
+    "Discharge at 1.25C for 10 seconds",
+    "Discharge at 1C for 30 seconds",
+    "Discharge at 0.75C for 10 seconds",
+    "Discharge at 1C for 30 seconds",
+    "Discharge at 1.5C for 10 seconds",
+    "Discharge at 1C for 30 seconds",
+    "Discharge at 0.5C for 10 seconds"
+  ],
+  "repeat_block": {
+    "start_step_index": 7,
+    "repeat_count": 15,
+    "block_length": 12
+  },
+  "extractors": {
+    "capacity_step_index": 2,
+    "dcir_rest_step_index": 7,
+    "dcir_pulse_step_index": 8,
+    "hppc_pulse_step_index": 18,
+    "low_rate_discharge_step_index": 2,
+    "low_rate_charge_step_index": 4,
+    "dcir_strategy": "middle_pulse",
+    "dcir_pulse_pair_index": 45,
+    "pulse_pairs": []
+  }
+}

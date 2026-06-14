@@ -58,6 +58,100 @@ def discover_calibration_checkpoints(summary_rows, max_checkpoint: int | None = 
     return checkpoints
 
 
+TOTAL_THROUGHPUT_COLUMNS = [
+    "throughput_ah",
+    "cumulative_throughput_ah",
+    "throughput_capacity_ah",
+    "Throughput capacity [A.h]",
+    "Throughput Capacity [A h]",
+    "Cumulative Throughput [A h]",
+]
+
+CHARGE_THROUGHPUT_COLUMNS = [
+    "charge_throughput_ah",
+    "Charge Throughput [A h]",
+    "Cumulative Charge Throughput [A h]",
+]
+
+DISCHARGE_THROUGHPUT_COLUMNS = [
+    "discharge_throughput_ah",
+    "Discharge Throughput [A h]",
+    "Cumulative Discharge Throughput [A h]",
+]
+
+
+def estimated_total_throughput_per_cycle(condition_name: str, nominal_capacity_ah: float) -> float:
+    """Estimate total absolute throughput per aging cycle for fallback alignment."""
+    name_lower = condition_name.lower()
+    if "expt1" in name_lower:
+        return 0.6 * nominal_capacity_ah
+    if "expt2" in name_lower:
+        return 0.3 * nominal_capacity_ah
+    if "expt3" in name_lower:
+        return 0.3 * nominal_capacity_ah
+    if "expt5" in name_lower:
+        return 2.0 * nominal_capacity_ah
+    return 2.0 * nominal_capacity_ah
+
+
+def build_checkpoint_throughput_targets(
+    summary_df: pd.DataFrame,
+    condition_name: str,
+    nominal_capacity_ah: float,
+) -> dict[int, float]:
+    """Build checkpoint total-throughput targets from experimental data or protocol fallback."""
+    for column in TOTAL_THROUGHPUT_COLUMNS:
+        if column in summary_df.columns:
+            return {
+                int(row["checkpoint"]): float(row[column])
+                for _, row in summary_df.iterrows()
+                if pd.notna(row[column])
+            }
+
+    charge_column = next((column for column in CHARGE_THROUGHPUT_COLUMNS if column in summary_df.columns), None)
+    discharge_column = next((column for column in DISCHARGE_THROUGHPUT_COLUMNS if column in summary_df.columns), None)
+    if charge_column and discharge_column:
+        return {
+            int(row["checkpoint"]): float(row[charge_column]) + float(row[discharge_column])
+            for _, row in summary_df.iterrows()
+            if pd.notna(row[charge_column]) and pd.notna(row[discharge_column])
+        }
+
+    for column in CHARGE_THROUGHPUT_COLUMNS:
+        if column in summary_df.columns:
+            # LG summary files expose a "Charge Throughput" field whose values
+            # are on the cumulative total-throughput scale for checkpoint alignment.
+            return {
+                int(row["checkpoint"]): float(row[column])
+                for _, row in summary_df.iterrows()
+                if pd.notna(row[column])
+            }
+
+    per_cycle = estimated_total_throughput_per_cycle(condition_name, nominal_capacity_ah)
+    return {
+        int(row["checkpoint"]): float(row["cycle"]) * per_cycle
+        for _, row in summary_df.iterrows()
+        if pd.notna(row["cycle"])
+    }
+
+
+def default_rpt_config_for_condition(condition_name: str) -> str | None:
+    """Read the condition's default RPT config from degradation_config metadata."""
+    if "expt5" not in condition_name.lower():
+        return None
+    config_path = project_root / "configs" / "degradation_config.json"
+    if not config_path.exists():
+        return "short"
+    try:
+        with open(config_path, "r") as f:
+            config = json.load(f)
+    except Exception:
+        return "short"
+    expt5_notes = config.get("experiment_protocol_notes", {}).get("Expt5_StandardCycle", {})
+    rpt_schedule = expt5_notes.get("rpt_schedule", {})
+    return rpt_schedule.get("default_rpt_config", "short")
+
+
 def discover_experiment_conditions(data_dir: Path) -> list[dict]:
     """
     Scans the data directory for subfolders named like {temp}T_{rate}C (e.g. 25T_1C).
@@ -158,7 +252,16 @@ def run_multi_condition_simulation(
 
         protocol_kwargs = {
             "cycles_per_checkpoint": dyn_cycles,
-            "n_checkpoints": max(checkpoints)
+            "n_checkpoints": max(checkpoints),
+            "checkpoint_throughput_targets_ah": build_checkpoint_throughput_targets(
+                sum_df,
+                cond["name"],
+                nominal_capacity,
+            ),
+            "estimated_throughput_per_ageing_cycle_ah": estimated_total_throughput_per_cycle(
+                cond["name"],
+                nominal_capacity,
+            ),
         }
         
         # Adjust protocol steps for specific experiments
@@ -190,12 +293,15 @@ def run_multi_condition_simulation(
                 "Discharge at 0.3C for 0.5 hours or until 2.5V"
             ]
         elif "expt5" in name_lower:
-            # Expt 5: 0-100% SOC Standard Cycle (Control)
+            # Expt 5: 1C charge, 0.3C discharge standard aging cycle.
             protocol_kwargs["pre_ageing_steps"] = []
+            protocol_kwargs["rpt_config"] = default_rpt_config_for_condition(cond["name"])
             protocol_kwargs["ageing_cycle_steps"] = [
                 "Charge at 1C until 4.2V",
                 "Hold at 4.2V until C/100",
-                "Discharge at 1C until 2.5V"
+                "Rest for 30 minutes",
+                "Discharge at 0.3C until 2.5V",
+                "Rest for 30 minutes"
             ]
             
         protocol = ProtocolConfig(**protocol_kwargs)
@@ -286,7 +392,7 @@ class MultiConditionSBICalibrator(SBICalibrator):
                     conditions=self.conditions,
                     checkpoints=checkpoints,
                     cycles_per_checkpoint=cycles_per_checkpoint,
-                    penalize_missing_checkpoints=True,
+                    penalize_missing_checkpoints=False,
                 )
                 for theta in candidate_thetas
             )
@@ -315,11 +421,9 @@ class MultiConditionSBICalibrator(SBICalibrator):
                 best_theta = candidate_thetas[best_idx].detach().cpu().numpy()
                 print(f"Refinement successful! Selected candidate {best_idx} with weighted loss: {min_loss:.6f}", flush=True)
             else:
-                print("[Warning] All candidate simulations failed. Falling back to default MAP estimate.", flush=True)
-                best_theta = best_theta_map
+                raise RuntimeError("All posterior refinement candidates failed to reach the requested checkpoints.")
         except Exception as e:
-            print(f"[Warning] Refinement failed: {e}. Falling back to default MAP estimate.", flush=True)
-            best_theta = best_theta_map
+            raise RuntimeError(f"Refinement failed to produce a complete calibrated candidate: {e}") from e
             
         calibrated = {}
         for idx, s in enumerate(self.spec):
@@ -516,6 +620,14 @@ def main():
         result = subprocess.run(cmd, capture_output=True, text=True, check=True)
         print(result.stdout, flush=True)
         print("Successfully generated predictive check comparison plot.", flush=True)
+    except subprocess.CalledProcessError as e:
+        print(f"Warning: Failed to run predictive check plot script: {e}", flush=True)
+        if e.stdout:
+            print("Predictive check stdout:", flush=True)
+            print(e.stdout, flush=True)
+        if e.stderr:
+            print("Predictive check stderr:", flush=True)
+            print(e.stderr, flush=True)
     except Exception as e:
         print(f"Warning: Failed to run predictive check plot script: {e}", flush=True)
         if 'result' in locals() and result.stderr:

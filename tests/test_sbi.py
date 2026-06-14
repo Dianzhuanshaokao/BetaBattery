@@ -40,13 +40,35 @@ def test_sbi_calibration():
     calibrated_params = calibrator.calibrate(x_obs=None, n_simulations=5, n_jobs=2)
     
     assert "sei_lithium_diffusivity" in calibrated_params
+    assert "inner_outer_sei_partial_molar_volume" in calibrated_params
+    assert "sei_growth_activation_energy" in calibrated_params
+    assert "dead_lithium_decay_constant" in calibrated_params
     assert "plating_rate_constant" in calibrated_params
     assert "negative_lam_rate" in calibrated_params
-    assert "negative_critical_stress" in calibrated_params
-    assert "positive_critical_stress" in calibrated_params
+    assert "positive_lam_rate" in calibrated_params
+    assert "negative_cracking_rate_factor" in calibrated_params
+    assert "negative_electrode_diffusivity_activation_energy" in calibrated_params
     
     # Check that diffusivity is within physical bounds or correct scale
     assert calibrated_params["sei_lithium_diffusivity"] > 0
+
+
+def test_project_calibration_spec_targets_exist_in_okane_parameter_set():
+    import json
+    from pathlib import Path
+    from degradation.simulator import load_parameter_values_helper
+
+    spec_path = Path(__file__).resolve().parents[1] / "configs" / "calibration_spec.json"
+    spec = json.loads(spec_path.read_text())
+    parameter_values = load_parameter_values_helper("OKane2023")
+    missing = [
+        target
+        for item in spec
+        for target in item["targets"]
+        if target not in parameter_values
+    ]
+
+    assert missing == []
 
 
 def test_extract_simulation_features_filters_missing_checkpoint_for_training():

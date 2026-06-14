@@ -483,7 +483,7 @@ class SBICalibrator:
                     protocol=self.protocol,
                     checkpoints=checkpoints,
                     timeout=None,
-                    penalize_missing_checkpoints=True,
+                    penalize_missing_checkpoints=False,
                 )
                 for theta in candidate_thetas
             )
@@ -501,11 +501,9 @@ class SBICalibrator:
                 best_theta = candidate_thetas[best_idx].detach().cpu().numpy()
                 print(f"Refinement successful! Selected candidate {best_idx} with weighted loss: {min_loss:.6f}", flush=True)
             else:
-                print("[Warning] All candidate simulations failed. Falling back to default MAP estimate.", flush=True)
-                best_theta = best_theta_map
+                raise RuntimeError("All posterior refinement candidates failed to reach the requested checkpoints.")
         except Exception as e:
-            print(f"[Warning] Refinement failed: {e}. Falling back to default MAP estimate.", flush=True)
-            best_theta = best_theta_map
+            raise RuntimeError(f"Refinement failed to produce a complete calibrated candidate: {e}") from e
             
         # Decode best parameters
         calibrated = {}

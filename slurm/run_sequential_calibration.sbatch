@@ -1,5 +1,5 @@
 #!/bin/bash
-#SBATCH --job-name=beta-sequential-calibration
+#SBATCH --job-name=beta-sbi-expanded
 #SBATCH --partition=GPUcompute
 #SBATCH -w c1
 #SBATCH --gres=gpu:1
@@ -34,4 +34,5 @@ python src/calibration/run_sequential_calibration.py \
     --simulations 1000 \
     --jobs 32 \
     --folders "25T_1C_Expt5_StandardCycle_cell_D" \
-    --max-checkpoints 3
+    --max-checkpoints 3 \
+    --force-fresh
