@@ -58,3 +58,42 @@ def test_run_simulation_with_overrides():
     assert "lam_pe_pct" in df_summary.columns
     assert "dcir_ohm" in df_summary.columns
 
+from calibration.run_single_comparison import compare_and_plot
+
+def test_compare_and_plot(tmp_path):
+    import pandas as pd
+    import numpy as np
+    
+    # Mock dataframes for fast testing
+    sim_summary = pd.DataFrame({
+        "checkpoint": [0, 1],
+        "cycle": [0, 10],
+        "throughput_ah": [0.0, 10.0],
+        "soh_pct": [100.0, 99.0],
+        "lli_pct": [0.0, 1.0],
+        "lam_ne_pct": [0.0, 0.5],
+        "lam_pe_pct": [0.0, 0.3],
+        "dcir_ohm": [0.03, 0.031]
+    })
+    
+    # Mock traces (must contain checkpoints)
+    sim_traces = pd.DataFrame({
+        "checkpoint": [1, 1],
+        "trace_role": ["low_rate_discharge", "low_rate_discharge"],
+        "time_s": [0, 10],
+        "current_a": [-0.5, -0.5],
+        "voltage_v": [4.2, 2.5],
+        "capacity_ah": [0.0, 5.0]
+    })
+    
+    output_png = tmp_path / "test_comparison.png"
+    
+    compare_and_plot(
+        sim_summary=sim_summary,
+        sim_traces=sim_traces,
+        cell_folder="25T_1C_Expt5_StandardCycle_cell_D",
+        output_plot=str(output_png)
+    )
+    
+    assert output_png.exists()
+

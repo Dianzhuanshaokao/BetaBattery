@@ -107,6 +107,125 @@ def run_simulation_with_overrides(overrides, cell_folder, n_checkpoints=15, cycl
     df_summary, df_traces, df_features = simulator.run(parameter_overrides=overrides)
     return df_summary, df_traces, df_features
 
+import matplotlib
+matplotlib.use('Agg')
+import matplotlib.pyplot as plt
+import numpy as np
+from degradation.rpt_features import compute_dqdv_curve
+from calibration.plot_predictive_check import add_checkpoint_zero_baseline, apply_experimental_cycle_numbers
+
+def compare_and_plot(sim_summary, sim_traces, cell_folder, output_plot):
+    cell_dir = project_root / "data" / "LG_M50T" / "cleaned" / cell_folder
+    exp_summary_path = cell_dir / "summary.csv"
+    exp_traces_path = cell_dir / "traces.csv"
+    
+    if not exp_summary_path.exists() or not exp_traces_path.exists():
+        print(f"Experimental data not found at {cell_dir}. Plotting simulation only.", flush=True)
+        exp_summary = pd.DataFrame()
+        exp_traces = pd.DataFrame()
+    else:
+        exp_summary = pd.read_csv(exp_summary_path)
+        exp_traces = pd.read_csv(exp_traces_path)
+        
+    # Align cycle/throughput numbers
+    if not exp_summary.empty:
+        sim_summary = add_checkpoint_zero_baseline(sim_summary, exp_summary)
+        sim_summary = apply_experimental_cycle_numbers(sim_summary, exp_summary)
+        max_cp = int(sim_summary["checkpoint"].max())
+        exp_summary = exp_summary[exp_summary["checkpoint"] <= max_cp]
+        x_col = "throughput_ah" if "throughput_ah" in exp_summary.columns else "cycle"
+        x_label = "Throughput (Ah)" if x_col == "throughput_ah" else "Cycle Number"
+    else:
+        x_col = "cycle"
+        x_label = "Cycle Number"
+        
+    fig, axes = plt.subplots(2, 3, figsize=(18, 12))
+    
+    # List of metrics for the first 5 plots
+    metrics = [
+        ("soh_pct", "State of Health (SOH)", "SOH (%)", axes[0, 0]),
+        ("lli_pct", "Loss of Lithium Inventory (LLI)", "LLI (%)", axes[0, 1]),
+        ("dcir_ohm", "Ohmic Resistance (R)", "DCIR (Ohm)", axes[0, 2]),
+        ("lam_ne_pct", "Loss of Active Material in NE", "LAM NE (%)", axes[1, 0]),
+        ("lam_pe_pct", "Loss of Active Material in PE", "LAM PE (%)", axes[1, 1]),
+    ]
+    
+    for key, title, ylabel, ax in metrics:
+        if not exp_summary.empty and key in exp_summary.columns:
+            ax.plot(exp_summary[x_col], exp_summary[key], "ko-", label="Experimental", markersize=6, lw=1.5)
+        if key in sim_summary.columns:
+            ax.plot(sim_summary[x_col], sim_summary[key], "r^-", label="Simulation", markersize=6, lw=2)
+        ax.set_title(title, fontsize=12, fontweight="bold")
+        ax.set_xlabel(x_label)
+        ax.set_ylabel(ylabel)
+        ax.grid(True, linestyle="--", alpha=0.5)
+        ax.legend()
+        
+    # Plot 6: dQ/dV comparison at the latest checkpoint
+    ax_dqdv = axes[1, 2]
+    try:
+        latest_cp = int(sim_summary["checkpoint"].max())
+        sim_trace_latest = sim_traces[
+            (sim_traces["checkpoint"] == latest_cp) &
+            (sim_traces["trace_role"] == "low_rate_discharge")
+        ]
+        
+        if not sim_trace_latest.empty:
+            sim_curve = compute_dqdv_curve(sim_trace_latest, window_size=5)
+            ax_dqdv.plot(sim_curve.voltage_grid_v, sim_curve.dq_dv, "r-", label=f"Simulation (CP{latest_cp})", lw=2)
+            
+        if not exp_traces.empty:
+            exp_trace_latest = exp_traces[
+                (exp_traces["checkpoint"] == latest_cp) &
+                (exp_traces["trace_role"] == "low_rate_discharge")
+            ]
+            if not exp_trace_latest.empty:
+                exp_curve = compute_dqdv_curve(exp_trace_latest, window_size=5)
+                ax_dqdv.plot(exp_curve.voltage_grid_v, exp_curve.dq_dv, "k-", label=f"Experimental (CP{latest_cp})", lw=1.5)
+                
+        ax_dqdv.set_title(f"dQ/dV Curve Comparison (CP{latest_cp})", fontsize=12, fontweight="bold")
+        ax_dqdv.set_xlabel("Voltage (V)")
+        ax_dqdv.set_ylabel("dQ/dV (Ah/V)")
+        ax_dqdv.grid(True, linestyle="--", alpha=0.5)
+        ax_dqdv.legend()
+        
+    except Exception as e:
+        ax_dqdv.text(0.5, 0.5, f"dQ/dV error:\n{e}", ha="center", va="center", color="red")
+        print(f"Warning: dQ/dV plotting failed: {e}")
+        
+    plt.tight_layout()
+    Path(output_plot).parent.mkdir(parents=True, exist_ok=True)
+    plt.savefig(output_plot, dpi=300, bbox_inches="tight")
+    plt.close(fig)
+    print(f"Saved comparison plot to {output_plot}", flush=True)
+
+def main():
+    overrides = parse_and_decode_args()
+    
+    # Get other CLI options
+    spec = load_calibration_spec()
+    parser = argparse.ArgumentParser()
+    for p in spec:
+        name = p["name"]
+        parser.add_argument(f"--{name}", type=float)
+    parser.add_argument("--cell-folder", type=str, default="25T_1C_Expt5_StandardCycle_cell_D")
+    parser.add_argument("--output-plot", type=str, default="results/simulation_comparison.png")
+    parser.add_argument("--n-checkpoints", type=int, default=15)
+    
+    args, _ = parser.parse_known_args()
+    
+    print(f"Running simulation for {args.cell_folder} up to {args.n_checkpoints} checkpoints...", flush=True)
+    df_summary, df_traces, df_features = run_simulation_with_overrides(
+        overrides=overrides,
+        cell_folder=args.cell_folder,
+        n_checkpoints=args.n_checkpoints,
+        cycles_per_checkpoint=78
+    )
+    
+    print("Generating comparison plots...", flush=True)
+    compare_and_plot(df_summary, df_traces, args.cell_folder, args.output_plot)
+    print("Simulation & comparison completed successfully!", flush=True)
+
 if __name__ == "__main__":
-    parse_and_decode_args()
+    main()
 
