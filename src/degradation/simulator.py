@@ -92,22 +92,25 @@ def _default_rpt_steps() -> List[str]:
         "Charge at 0.1C until 4.2 V",
         "Hold at 4.2 V until C/100",
         "Rest for 30 minutes",
-        "Discharge at 1C for 10 seconds",
-        "Rest for 10 minutes",
         "Discharge at 0.1C until 2.5 V",
+        "Rest for 30 minutes",
+        "Charge at 0.3C until 4.2 V",
+        "Hold at 4.2 V until C/100",
+        "Rest for 30 minutes",
+        "Discharge at 0.3C until 2.5 V",
     ]
 
 
 def _default_extractors() -> Dict[str, Any]:
     return {
-        "capacity_step_index": 6,
+        "capacity_step_index": 4,
         "dcir_rest_step_index": 3,
-        "dcir_pulse_step_index": 4,
-        "hppc_pulse_step_index": 4,
-        "low_rate_discharge_step_index": 6,
+        "dcir_reference_discharge_step_index": 4,
+        "dcir_measure_step_index": 9,
+        "power_step_index": 9,
+        "low_rate_discharge_step_index": 4,
         "low_rate_charge_step_index": 1,
-        "pulse_pairs": [],
-        "dcir_strategy": "middle_pulse",
+        "dcir_strategy": "two_rate_50pct_soc",
     }
 
 
@@ -427,6 +430,50 @@ def compute_dcir_from_steps(rest_step: pybamm.Solution, pulse_step: pybamm.Solut
     return abs(v_before - v_after) / max(di, 1e-9)
 
 
+def compute_two_rate_dcir_at_soc(
+    reference_step: pybamm.Solution,
+    measurement_step: pybamm.Solution,
+    target_soc: float = 0.5,
+    eps: float = 1e-9,
+) -> float:
+    """Estimate resistance from two discharge curves at the same state of charge."""
+
+    def voltage_at_soc(step: pybamm.Solution, label: str) -> tuple[float, float]:
+        if isinstance(step, pybamm.EmptySolution) or type(step).__name__ == "EmptySolution":
+            raise RuntimeError(f"Two-rate DCIR {label} step is empty.")
+
+        voltage = np.asarray(step["Terminal voltage [V]"].entries, dtype=float)
+        current = np.asarray(step["Current [A]"].entries, dtype=float)
+        discharge_capacity = np.asarray(step["Discharge capacity [A.h]"].entries, dtype=float)
+        if voltage.size < 2 or current.size != voltage.size or discharge_capacity.size != voltage.size:
+            raise RuntimeError(f"Two-rate DCIR {label} step has incompatible samples.")
+        if not all(np.all(np.isfinite(values)) for values in (voltage, current, discharge_capacity)):
+            raise RuntimeError(f"Two-rate DCIR {label} step contains non-finite samples.")
+
+        delivered_capacity = discharge_capacity - discharge_capacity[0]
+        total_capacity = float(delivered_capacity[-1])
+        if total_capacity <= eps:
+            raise RuntimeError(f"Two-rate DCIR {label} step has no delivered capacity.")
+
+        soc = 1.0 - delivered_capacity / total_capacity
+        order = np.argsort(soc)
+        unique_soc, unique_indices = np.unique(soc[order], return_index=True)
+        if unique_soc.size < 2 or target_soc < unique_soc[0] or target_soc > unique_soc[-1]:
+            raise RuntimeError(f"Two-rate DCIR {label} step does not span target SOC {target_soc:.3f}.")
+
+        return (
+            float(np.interp(target_soc, unique_soc, voltage[order][unique_indices])),
+            float(np.mean(current)),
+        )
+
+    reference_voltage, reference_current = voltage_at_soc(reference_step, "reference")
+    measurement_voltage, measurement_current = voltage_at_soc(measurement_step, "measurement")
+    current_difference = abs(measurement_current - reference_current)
+    if current_difference <= eps:
+        raise RuntimeError("Two-rate DCIR current difference is too small.")
+    return abs(measurement_voltage - reference_voltage) / current_difference
+
+
 def compute_average_dcir_from_steps(
     baseline_step: pybamm.Solution,
     pulse_step: pybamm.Solution,
@@ -605,10 +652,11 @@ class CoupledDegradationSimulator:
         self.protocol = protocol or ProtocolConfig()
         self.base_parameter_values = load_parameter_values_helper(self.model_config.parameter_set)
         
-        # Convert model particle mechanics list/tuple correctly
+        # Convert PyBaMM tuple-valued options loaded from JSON lists.
         options = dict(self.model_config.model_options)
-        if "particle mechanics" in options and isinstance(options["particle mechanics"], list):
-            options["particle mechanics"] = tuple(options["particle mechanics"])
+        for option_name in ("particle mechanics", "particle phases"):
+            if option_name in options and isinstance(options[option_name], list):
+                options[option_name] = tuple(options[option_name])
             
         self.model = pybamm.lithium_ion.DFN(options)
         self.solver = select_solver(self.model_config)
@@ -771,11 +819,23 @@ class CoupledDegradationSimulator:
 
         capacity_step = steps[rpt_offset + int(extractors["capacity_step_index"])]
         dcir_rest_step = steps[rpt_offset + int(extractors["dcir_rest_step_index"])]
-        dcir_pulse_step = steps[rpt_offset + int(extractors["dcir_pulse_step_index"])]
-        hppc_pulse_step = steps[rpt_offset + int(extractors["hppc_pulse_step_index"])]
+        dcir_measure_step_index = extractors.get("dcir_measure_step_index", extractors.get("dcir_pulse_step_index"))
+        power_step_index = extractors.get("power_step_index", extractors.get("hppc_pulse_step_index"))
+        if dcir_measure_step_index is None or power_step_index is None:
+            raise KeyError(
+                "RPT extractors require dcir_measure_step_index/power_step_index "
+                "or legacy dcir_pulse_step_index/hppc_pulse_step_index."
+            )
+        dcir_measure_step = steps[rpt_offset + int(dcir_measure_step_index)]
+        power_step = steps[rpt_offset + int(power_step_index)]
         low_rate_discharge_step = steps[rpt_offset + int(extractors["low_rate_discharge_step_index"])]
         low_rate_charge_step = steps[rpt_offset + int(extractors["low_rate_charge_step_index"])]
-        dcir_ohm = compute_dcir_from_steps(dcir_rest_step, dcir_pulse_step)
+        dcir_reference_step_index = extractors.get("dcir_reference_discharge_step_index")
+        if dcir_reference_step_index is None:
+            dcir_ohm = compute_dcir_from_steps(dcir_rest_step, dcir_measure_step)
+        else:
+            dcir_reference_step = steps[rpt_offset + int(dcir_reference_step_index)]
+            dcir_ohm = compute_two_rate_dcir_at_soc(dcir_reference_step, dcir_measure_step)
 
         row = {
             "checkpoint": checkpoint,
@@ -785,7 +845,7 @@ class CoupledDegradationSimulator:
             ),
             "capacity_01c_ah": step_delta(capacity_step, "Discharge capacity [A.h]"),
             "dcir_ohm": dcir_ohm,
-            "hppc_power_w": step_max_abs_power(hppc_pulse_step),
+            "hppc_power_w": step_max_abs_power(power_step),
             "throughput_ah": step_final(cycle_solution, "Throughput capacity [A.h]"),
             "target_throughput_ah": target_throughput_ah if target_throughput_ah is not None else np.nan,
             "lli_pct": step_final(cycle_solution, "Loss of lithium inventory [%]"),

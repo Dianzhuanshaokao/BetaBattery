@@ -1,5 +1,6 @@
 import pytest
 import numpy as np
+import degradation.simulator as simulator
 from degradation.protocol import parse_protocol
 from degradation.simulator import (
     CoupledDegradationSimulator,
@@ -14,10 +15,14 @@ from degradation.simulator import (
 
 
 class FakeStep:
-    def __init__(self, voltage, current):
+    def __init__(self, voltage, current, discharge_capacity=None):
         self.values = {
             "Terminal voltage [V]": np.asarray(voltage, dtype=float),
             "Current [A]": np.asarray(current, dtype=float),
+            "Discharge capacity [A.h]": np.asarray(
+                discharge_capacity if discharge_capacity is not None else np.arange(len(voltage)),
+                dtype=float,
+            ),
         }
 
     def __getitem__(self, variable):
@@ -30,6 +35,21 @@ class FakeStep:
 
 class EmptySolution:
     pass
+
+
+def test_two_rate_dcir_interpolates_50_percent_soc_voltage_and_current_difference():
+    reference = FakeStep([4.0, 3.8, 3.6], [-0.5, -0.5, -0.5], [0.0, 2.5, 5.0])
+    measurement = FakeStep([3.9, 3.65, 3.4], [-1.5, -1.5, -1.5], [0.0, 2.5, 5.0])
+
+    assert simulator.compute_two_rate_dcir_at_soc(reference, measurement) == pytest.approx(0.15)
+
+
+def test_two_rate_dcir_rejects_near_zero_current_difference():
+    reference = FakeStep([4.0, 3.8, 3.6], [-0.5, -0.5, -0.5], [0.0, 2.5, 5.0])
+    measurement = FakeStep([3.9, 3.65, 3.4], [-0.5, -0.5, -0.5], [0.0, 2.5, 5.0])
+
+    with pytest.raises(RuntimeError, match="current difference"):
+        simulator.compute_two_rate_dcir_at_soc(reference, measurement)
 
 def test_parse_protocol_simple():
     cfg = {"charge_c_rate": 1.5, "max_voltage_v": 4.2, "cutoff_current_a": 0.05}
@@ -282,17 +302,41 @@ def test_pul_rpt_config():
 def test_rpt_config_files_load_short_and_long_protocols():
     short_protocol = ProtocolConfig(rpt_config="short")
     assert short_protocol.ageing_period == "30 seconds"
-    assert short_protocol.rpt_period == "10 seconds"
-    assert len(short_protocol.rpt_steps) == 187
-    assert len(short_protocol.rpt_extractors["pulse_pairs"]) == 90
-    assert short_protocol.rpt_extractors["dcir_pulse_pair_index"] == 45
+    assert short_protocol.rpt_period == "30 seconds"
+    assert short_protocol.rpt_steps == [
+        "Rest for 30 minutes",
+        "Charge at 0.1C until 4.2 V",
+        "Hold at 4.2 V until C/100",
+        "Rest for 30 minutes",
+        "Discharge at 0.1C until 2.5 V",
+        "Rest for 30 minutes",
+        "Charge at 0.3C until 4.2 V",
+        "Hold at 4.2 V until C/100",
+        "Rest for 30 minutes",
+        "Discharge at 0.3C until 2.5 V",
+    ]
+    assert short_protocol.rpt_extractors.get("pulse_pairs", []) == []
+    assert short_protocol.rpt_extractors["capacity_step_index"] == 4
+    assert short_protocol.rpt_extractors["low_rate_discharge_step_index"] == 4
+    assert short_protocol.rpt_extractors["low_rate_charge_step_index"] == 1
+    assert short_protocol.rpt_extractors["dcir_reference_discharge_step_index"] == 4
+    assert short_protocol.rpt_extractors["dcir_measure_step_index"] == 9
+    assert short_protocol.rpt_extractors["power_step_index"] == 9
+    assert short_protocol.rpt_extractors["dcir_strategy"] == "two_rate_50pct_soc"
+    assert "dcir_measure_step_index" in short_protocol.rpt_extractors
+    assert "power_step_index" in short_protocol.rpt_extractors
+    assert "dcir_pulse_step_index" not in short_protocol.rpt_extractors
+    assert "hppc_pulse_step_index" not in short_protocol.rpt_extractors
 
     long_protocol = ProtocolConfig(rpt_config="long")
     assert long_protocol.ageing_period == "30 seconds"
     assert long_protocol.rpt_period == "30 seconds"
-    assert len(long_protocol.rpt_steps) == 7
-    assert len(long_protocol.rpt_extractors["pulse_pairs"]) == 1
-    assert long_protocol.rpt_extractors["pulse_pairs"][0]["label"] == "gitt_mid"
+    assert long_protocol.rpt_steps == short_protocol.rpt_steps
+    assert long_protocol.rpt_extractors.get("pulse_pairs", []) == []
+    assert "dcir_measure_step_index" in long_protocol.rpt_extractors
+    assert "power_step_index" in long_protocol.rpt_extractors
+    assert "dcir_pulse_step_index" not in long_protocol.rpt_extractors
+    assert "hppc_pulse_step_index" not in long_protocol.rpt_extractors
 
 
 def test_average_pul_dcir_uses_mean_voltage_and_current_delta():

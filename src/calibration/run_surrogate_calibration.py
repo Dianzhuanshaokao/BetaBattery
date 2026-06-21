@@ -238,10 +238,10 @@ def optimize_parameters_against_surrogate(
         x_pred_np = x_pred.detach().cpu().numpy()
         loss_value = compute_weighted_loss(x_pred_np, x_obs_np, checkpoints=checkpoints, use_mpe=True)
 
-        # Recompute the differentiable equivalent for backprop over the first five features.
+        # Recompute the differentiable equivalent for the active low-rate curve loss.
         loss = torch.zeros((), dtype=torch.float32, device=device)
         included = 0
-        feature_weights = [(0, 0.5), (1, 0.125), (2, 0.125), (3, 0.125), (4, 0.125)]
+        feature_weights = [(0, 0.5), (4, 0.125), (2, 0.125), (3, 0.125), (5, 0.125)]
         n_feat_per_cond = 8 * len(checkpoints)
         n_cond = max(len(x_obs_np) // n_feat_per_cond, 1)
         for cond_idx in range(n_cond):

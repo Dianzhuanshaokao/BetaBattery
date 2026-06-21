@@ -64,7 +64,6 @@ from degradation.simulator import CoupledDegradationSimulator, DegradationModelC
 import pandas as pd
 from calibration.run_sequential_calibration import (
     build_checkpoint_throughput_targets,
-    default_rpt_config_for_condition,
     estimated_total_throughput_per_cycle,
     detect_nominal_capacity_ah
 )
@@ -90,21 +89,19 @@ def build_protocol_for_cell(
     protocol_kwargs = {
         "cycles_per_checkpoint": cycles_per_checkpoint,
         "n_checkpoints": n_checkpoints,
+        "include_bol_rpt": True,
         "checkpoint_throughput_targets_ah": throughput_targets,
         "estimated_throughput_per_ageing_cycle_ah": estimated_total_throughput_per_cycle(cell_folder, nominal_capacity),
     }
 
     if "expt5" in cell_folder.lower():
         protocol_kwargs["ageing_cycle_steps"] = [
-            "Charge at 1C until 4.2V",
+            "Charge at 0.3C until 4.2V",
             "Hold at 4.2V until C/100",
             "Rest for 30 minutes",
-            "Discharge at 0.3C until 2.5V",
+            "Discharge at 1C until 2.5V",
             "Rest for 30 minutes",
         ]
-        if rpt_steps is None and rpt_config is None:
-            rpt_config = default_rpt_config_for_condition(cell_folder)
-
     if rpt_config is not None:
         protocol_kwargs["rpt_config"] = rpt_config
     if rpt_steps is not None:

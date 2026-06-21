@@ -1,30 +1,26 @@
 {
-  "name": "long_gitt_rpt",
+  "name": "low_rate_full_cycle_rpt",
   "period": "30 seconds",
   "steps": [
     "Rest for 30 minutes",
     "Charge at 0.1C until 4.2 V",
     "Hold at 4.2 V until C/100",
     "Rest for 30 minutes",
-    "Discharge at 1C for 10 seconds",
-    "Rest for 10 minutes",
-    "Discharge at 0.1C until 2.5 V"
+    "Discharge at 0.1C until 2.5 V",
+    "Rest for 30 minutes",
+    "Charge at 0.3C until 4.2 V",
+    "Hold at 4.2 V until C/100",
+    "Rest for 30 minutes",
+    "Discharge at 0.3C until 2.5 V"
   ],
   "extractors": {
-    "capacity_step_index": 6,
+    "capacity_step_index": 4,
     "dcir_rest_step_index": 3,
-    "dcir_pulse_step_index": 4,
-    "hppc_pulse_step_index": 4,
-    "low_rate_discharge_step_index": 6,
+    "dcir_reference_discharge_step_index": 4,
+    "dcir_measure_step_index": 9,
+    "power_step_index": 9,
+    "low_rate_discharge_step_index": 4,
     "low_rate_charge_step_index": 1,
-    "dcir_strategy": "middle_pulse",
-    "dcir_pulse_pair_index": 0,
-    "pulse_pairs": [
-      {
-        "label": "gitt_mid",
-        "baseline_step_index": 3,
-        "pulse_step_index": 4
-      }
-    ]
+    "dcir_strategy": "two_rate_50pct_soc"
   }
 }

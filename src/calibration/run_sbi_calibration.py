@@ -9,7 +9,6 @@ if str(project_root) not in sys.path:
     sys.path.insert(0, str(project_root))
 
 from calibration.sbi_engine import SBICalibrator, extract_features_from_experimental_data
-from calibration.run_sequential_calibration import default_rpt_config_for_condition
 from degradation.simulator import DegradationModelConfig, ProtocolConfig
 
 def main():
@@ -103,12 +102,11 @@ def main():
         ]
     elif "expt5" in path_str:
         protocol_kwargs["pre_ageing_steps"] = []
-        protocol_kwargs["rpt_config"] = default_rpt_config_for_condition(path_str)
         protocol_kwargs["ageing_cycle_steps"] = [
-            "Charge at 1C until 4.2V",
+            "Charge at 0.3C until 4.2V",
             "Hold at 4.2V until C/100",
             "Rest for 30 minutes",
-            "Discharge at 0.3C until 2.5V",
+            "Discharge at 1C until 2.5V",
             "Rest for 30 minutes",
         ]
         

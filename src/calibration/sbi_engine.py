@@ -171,11 +171,11 @@ def compute_weighted_loss(
     Otherwise, computes the weighted MAE with the specified weights.
     Features per checkpoint (8 elements):
       0: soh_pct
-      1: dcir_ohm
+      1: dcir_ohm (retained as diagnostic, ignored in loss)
       2: lli_pct
       3: lam_ne_pct
       4: lam_pe_pct
-      5: peak_voltage_v (ignored in loss)
+      5: peak_voltage_v
       6: peak_height (ignored in loss)
       7: area_abs (ignored in loss)
 
@@ -185,17 +185,17 @@ def compute_weighted_loss(
     n_feat_per_cp = 8
     feature_weights = weights or {
         "soh": 0.5,
-        "dcir": 0.125,
+        "lam_pe": 0.125,
         "lli": 0.125,
         "lam_ne": 0.125,
-        "lam_pe": 0.125,
+        "peak_voltage": 0.125,
     }
     weighted_features = [
         ("soh", 0),
-        ("dcir", 1),
+        ("lam_pe", 4),
         ("lli", 2),
         ("lam_ne", 3),
-        ("lam_pe", 4),
+        ("peak_voltage", 5),
     ]
     n_feat_per_cond = n_feat_per_cp * len(checkpoints)
     

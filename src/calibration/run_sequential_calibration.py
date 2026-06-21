@@ -148,15 +148,15 @@ def default_rpt_config_for_condition(condition_name: str) -> str | None:
         return None
     config_path = project_root / "configs" / "degradation_config.json"
     if not config_path.exists():
-        return "short"
+        return None
     try:
         with open(config_path, "r") as f:
             config = json.load(f)
     except Exception:
-        return "short"
+        return None
     expt5_notes = config.get("experiment_protocol_notes", {}).get("Expt5_StandardCycle", {})
     rpt_schedule = expt5_notes.get("rpt_schedule", {})
-    return rpt_schedule.get("default_rpt_config", "short")
+    return rpt_schedule.get("default_rpt_config")
 
 
 def discover_experiment_conditions(data_dir: Path) -> list[dict]:
@@ -302,14 +302,13 @@ def run_multi_condition_simulation(
                 "Discharge at 0.3C for 0.5 hours or until 2.5V"
             ]
         elif "expt5" in name_lower:
-            # Expt 5: 1C charge, 0.3C discharge standard aging cycle.
+            # Expt 5: 0.3C charge, 1C discharge standard aging cycle.
             protocol_kwargs["pre_ageing_steps"] = []
-            protocol_kwargs["rpt_config"] = default_rpt_config_for_condition(cond["name"])
             protocol_kwargs["ageing_cycle_steps"] = [
-                "Charge at 1C until 4.2V",
+                "Charge at 0.3C until 4.2V",
                 "Hold at 4.2V until C/100",
                 "Rest for 30 minutes",
-                "Discharge at 0.3C until 2.5V",
+                "Discharge at 1C until 2.5V",
                 "Rest for 30 minutes"
             ]
             

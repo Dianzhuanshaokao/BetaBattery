@@ -142,10 +142,11 @@ def test_experimental_soh_uses_checkpoint_zero_bol_reference(tmp_path):
     assert features[0] == 95.0
 
 
-def test_weighted_loss_uses_weighted_mpe_for_observable_and_degradation_features():
+def test_weighted_loss_uses_low_rate_curve_feature_contract():
     # Feature order: SOH, DCIR, LLI, LAM_NE, LAM_PE, peak voltage, peak height, area.
-    x_obs = np.array([100.0, 0.02, 10.0, 20.0, 30.0, 3.7, -2.0, 1.0])
-    x_sim = np.array([90.0, 0.022, 11.0, 22.0, 33.0, 3.7, -2.0, 1.0])
+    # Active loss: 1/2 SOH + 1/8 LAM_PE + 1/8 LLI + 1/8 LAM_NE + 1/8 dQ/dV peak voltage.
+    x_obs = np.array([100.0, 0.02, 10.0, 20.0, 30.0, 4.0, -2.0, 1.0])
+    x_sim = np.array([90.0, 0.20, 11.0, 22.0, 33.0, 4.4, -20.0, 10.0])
 
     loss = compute_weighted_loss(x_sim, x_obs, checkpoints=[1], use_mpe=True)
 

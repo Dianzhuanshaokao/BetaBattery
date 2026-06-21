@@ -53,6 +53,37 @@ def _relative_files(result_dir: Path, subdir: str, suffix: str) -> list[str]:
     return [str(path.relative_to(result_dir)) for path in sorted(root.glob(f"*{suffix}"))]
 
 
+def _shard_visualization_token(shard_path: Path) -> str:
+    return shard_path.stem.replace("_", "")
+
+
+def _visualizations_for_shard(result_dir: Path, shard_path: Path) -> dict[str, list[str]]:
+    root = result_dir / "visualizations"
+    if not root.exists():
+        return {"png": [], "json": []}
+
+    token = _shard_visualization_token(shard_path)
+    return {
+        "png": [str(path.relative_to(result_dir)) for path in sorted(root.glob(f"*{token}*.png"))],
+        "json": [str(path.relative_to(result_dir)) for path in sorted(root.glob(f"*{token}*.json"))],
+    }
+
+
+def _sample_rows(theta: np.ndarray, features: np.ndarray) -> list[dict[str, Any]]:
+    if theta.ndim != 2:
+        return []
+
+    rows = []
+    for idx, theta_row in enumerate(theta):
+        feature_row = features[idx] if features.ndim == 2 and idx < features.shape[0] else np.asarray([], dtype=float)
+        rows.append({
+            "index": idx,
+            "theta": np.asarray(theta_row, dtype=float).tolist(),
+            "features": np.asarray(feature_row, dtype=float).tolist(),
+        })
+    return rows
+
+
 def build_sample_index(result_dir: Path | str, project_root: Path | str | None = None) -> dict[str, Any]:
     result_dir = Path(result_dir)
     project_root = Path(project_root) if project_root else Path(__file__).resolve().parents[2]
@@ -76,6 +107,7 @@ def build_sample_index(result_dir: Path | str, project_root: Path | str | None =
             continue
 
         valid_samples = int(theta.shape[0]) if theta.ndim == 2 else 0
+        shard_visualizations = _visualizations_for_shard(result_dir, shard_path)
         total_valid += valid_samples
         shards.append({
             "name": shard_path.name,
@@ -83,7 +115,15 @@ def build_sample_index(result_dir: Path | str, project_root: Path | str | None =
             "valid_samples": valid_samples,
             "theta": _safe_stats(theta, parameter_names),
             "features": _safe_stats(features),
+            "samples": _sample_rows(theta, features),
+            "visualizations": shard_visualizations,
         })
+
+    visualization_png = []
+    visualization_json = []
+    for shard in shards:
+        visualization_png.extend(shard.get("visualizations", {}).get("png", []))
+        visualization_json.extend(shard.get("visualizations", {}).get("json", []))
 
     return {
         "generated_at": datetime.now().isoformat(timespec="seconds"),
@@ -93,8 +133,8 @@ def build_sample_index(result_dir: Path | str, project_root: Path | str | None =
         "total_valid_samples": total_valid,
         "shards": shards,
         "visualizations": {
-            "png": _relative_files(result_dir, "visualizations", ".png"),
-            "json": _relative_files(result_dir, "visualizations", ".json"),
+            "png": visualization_png,
+            "json": visualization_json,
         },
     }
 
@@ -185,6 +225,17 @@ def render_index_html(index: dict[str, Any]) -> str:
       grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
       gap: 14px;
     }}
+    details {{
+      border: 1px solid #e3e6eb;
+      border-radius: 8px;
+      margin-bottom: 8px;
+      padding: 8px;
+      background: #fbfcfd;
+    }}
+    summary {{
+      cursor: pointer;
+      font-weight: 600;
+    }}
     figure {{
       margin: 0;
       border: 1px solid #d9dee5;
@@ -223,6 +274,10 @@ def render_index_html(index: dict[str, Any]) -> str:
       <h2>Visualizations</h2>
       <div class="gallery" id="gallery"></div>
       <div id="json-links"></div>
+    </section>
+    <section>
+      <h2>Sample Details</h2>
+      <div id="sample-details"></div>
     </section>
     <section>
       <h2>Raw Index</h2>
@@ -264,6 +319,30 @@ def render_index_html(index: dict[str, Any]) -> str:
     document.getElementById('json-links').innerHTML = index.visualizations.json.map((path) =>
       `<p><a href="${{path}}">${{path}}</a></p>`
     ).join('');
+
+    const sampleDetails = index.shards.map((shard) => {{
+      const thetaNames = shard.theta?.names || [];
+      const featureNames = shard.features?.names || [];
+      const rows = (shard.samples || []).map((sample) => {{
+        const thetaText = sample.theta.map((value, idx) =>
+          `${{thetaNames[idx] || `theta_${{idx}}`}}=${{Number(value).toPrecision(6)}}`
+        ).join('\\n');
+        const featureText = sample.features.map((value, idx) =>
+          `${{featureNames[idx] || `feature_${{idx}}`}}=${{Number(value).toPrecision(6)}}`
+        ).join('\\n');
+        return `
+          <details>
+            <summary>${{shard.name}} sample ${{sample.index}}</summary>
+            <h3>Parameters</h3>
+            <code>${{thetaText}}</code>
+            <h3>Features</h3>
+            <code>${{featureText}}</code>
+          </details>
+        `;
+      }}).join('');
+      return `<h3>${{shard.name}}</h3>${{rows || '<p>No successful samples found in this shard.</p>'}}`;
+    }}).join('');
+    document.getElementById('sample-details').innerHTML = sampleDetails || '<p>No current shard files found.</p>';
   </script>
 </body>
 </html>

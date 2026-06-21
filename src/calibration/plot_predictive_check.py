@@ -16,7 +16,6 @@ from degradation.rpt_features import compute_dqdv_curve
 from degradation.simulator import CoupledDegradationSimulator, DegradationModelConfig, ProtocolConfig
 from calibration.run_sequential_calibration import (
     build_checkpoint_throughput_targets,
-    default_rpt_config_for_condition,
     estimated_total_throughput_per_cycle,
 )
 
@@ -108,12 +107,11 @@ def build_protocol(
         ]
     elif "expt5" in name_lower:
         protocol_kwargs["pre_ageing_steps"] = []
-        protocol_kwargs["rpt_config"] = default_rpt_config_for_condition(cell_folder)
         protocol_kwargs["ageing_cycle_steps"] = [
-            "Charge at 1C until 4.2V",
+            "Charge at 0.3C until 4.2V",
             "Hold at 4.2V until C/100",
             "Rest for 30 minutes",
-            "Discharge at 0.3C until 2.5V",
+            "Discharge at 1C until 2.5V",
             "Rest for 30 minutes",
         ]
     return ProtocolConfig(**protocol_kwargs)
