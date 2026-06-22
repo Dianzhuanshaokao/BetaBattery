@@ -37,6 +37,16 @@ class EmptySolution:
     pass
 
 
+def test_active_rpt_dcir_resolver_does_not_require_legacy_pulse_keys():
+    steps = list(range(10))
+    extractors = {
+        "dcir_reference_discharge_step_index": 4,
+        "dcir_measure_step_index": 9,
+    }
+
+    assert simulator.resolve_rpt_dcir_steps(steps, rpt_offset=0, extractors=extractors) == (4, 9)
+
+
 def test_two_rate_dcir_interpolates_50_percent_soc_voltage_and_current_difference():
     reference = FakeStep([4.0, 3.8, 3.6], [-0.5, -0.5, -0.5], [0.0, 2.5, 5.0])
     measurement = FakeStep([3.9, 3.65, 3.4], [-1.5, -1.5, -1.5], [0.0, 2.5, 5.0])
@@ -88,7 +98,7 @@ def test_simulator_run():
     
     assert len(summary) == 1
     assert "soh_pct" in summary.columns
-    assert "dcir_ohm" in summary.columns
+    assert "r50_ohm" in summary.columns
     assert "capacity_01c_ah" in summary.columns
 
 
@@ -131,7 +141,7 @@ def test_simulator_run_includes_bol_checkpoint_zero_when_enabled():
     assert summary["checkpoint"].tolist() == [0, 1]
     cp0_trace = traces[(traces["checkpoint"] == 0) & (traces["trace_role"] == "low_rate_discharge")]
     assert not cp0_trace.empty
-    assert summary.iloc[0]["dcir_ohm"] > 0.0
+    assert summary.iloc[0]["r50_ohm"] > 0.0
 
 
 def test_protocol_uses_rpt_protocol_for_checkpoint_zero_by_default():
@@ -391,7 +401,7 @@ def test_pulse_dcir_summary_uses_middle_pulse(tmp_path):
     summary, _, _ = sim.run()
 
     row = summary.iloc[0]
-    assert row["dcir_ohm"] == pytest.approx(row["dcir_middle_ohm"])
+    assert row["r50_ohm"] == pytest.approx(row["dcir_middle_ohm"])
     assert "dcir_mean_ohm" in summary.columns
 
 

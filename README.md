@@ -92,12 +92,12 @@ The sequential pipeline uses a **cumulative calibration** interpretation. CP0 es
 
 Checkpoint alignment is based on throughput capacity when available, not nominal cycle count. `Cycle Number` is still retained as metadata for cross-checking experimental schedules. Simulated summaries record both `throughput_ah` and `target_throughput_ah` so alignment error can be inspected.
 
-The active feature contract is now based on the low-rate full charge/discharge RPT curve. PUL pulse trains are excluded from calibration. The weighted MPE loss is:
-`1/2 MPE_SOH + 1/8 MPE_LAM_PE + 1/8 MPE_LLI + 1/8 MPE_LAM_NE + 1/8 MPE_dQ/dV_peak_voltage`.
+The active SBI feature contract is `SOH, R_50, LLI, LAM_NE, LAM_PE` per checkpoint. PUL pulse trains and dQ/dV features are excluded from calibration. The weighted MPE loss is:
+`1/2 MPE_SOH + 1/8 MPE_R50 + 1/8 MPE_LLI + 1/8 MPE_LAM_NE + 1/8 MPE_LAM_PE`.
 
 CP0 must come from a real BOL/RPT simulation. The old CP0 placeholder vector has been removed from `extract_simulation_features`, so missing checkpoint-zero simulator output is filtered or penalized like any other missing checkpoint. When `include_bol_rpt=True`, `ProtocolConfig` uses the configured RPT steps and extractors for CP0 unless explicit BOL steps are supplied.
 
-The default RPT uses two complete low-rate diagnostic cycles. The first is rest, 0.1C charge, CV hold, rest, and 0.1C discharge; it supplies capacity and dQ/dV features. The second repeats the sequence at 0.3C. `dcir_ohm` is the 50% SOC difference between the two discharge voltages divided by their actual mean-current difference. It remains a diagnostic column and is not part of the active calibration loss.
+The default RPT uses two complete low-rate diagnostic cycles. The first is rest, 0.1C charge, CV hold, rest, and 0.1C discharge; the second repeats the sequence at 0.3C. `r50_ohm` is the 50% SOC difference between the two discharge voltages divided by their actual mean-current difference, and it is included in the active calibration loss.
 
 The active prior is uniform over the configured bounds in `configs/calibration_spec.json`. The current spec tracks literature-relevant degradation parameters around `OKane2023`, including SEI transport/growth terms, dead lithium decay, plating rate, positive/negative LAM rates, negative cracking-rate factor, and negative electrode diffusivity activation energy.
 

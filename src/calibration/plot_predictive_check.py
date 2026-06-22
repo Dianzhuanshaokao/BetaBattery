@@ -137,7 +137,7 @@ def add_checkpoint_zero_baseline(summary: pd.DataFrame, exp_summary: pd.DataFram
         "cycle": int(cp0.get("cycle", 0)),
         "throughput_ah": float(cp0.get("throughput_ah", 0.0)),
         "capacity_01c_ah": np.nan,
-        "dcir_ohm": float(cp0.get("dcir_ohm", 0.0)),
+        "r50_ohm": float(cp0.get("r50_ohm", cp0.get("dcir_ohm", 0.0))),
         "lli_pct": float(cp0.get("lli_pct", 0.0)),
         "lam_ne_pct": float(cp0.get("lam_ne_pct", 0.0)),
         "lam_pe_pct": float(cp0.get("lam_pe_pct", 0.0)),

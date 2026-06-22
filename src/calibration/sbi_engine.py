@@ -104,39 +104,32 @@ class HybridPrior(Distribution):
             return log_p.sum(dim=-1)
 
 
+SBI_FEATURE_NAMES = ("soh_pct", "r50_ohm", "lli_pct", "lam_ne_pct", "lam_pe_pct")
+SBI_FEATURES_PER_CHECKPOINT = len(SBI_FEATURE_NAMES)
+SBI_FEATURE_CLIP_BOUNDS = (
+    (40.0, 105.0),
+    (0.0, 0.2),
+    (0.0, 30.0),
+    (0.0, 30.0),
+    (0.0, 30.0),
+)
+
+
 def clip_features(feat: np.ndarray, checkpoints: list[int]) -> np.ndarray:
-    n_feat_per_cp = 8
-    n_feat_per_cond = n_feat_per_cp * len(checkpoints)
-    
+    n_feat_per_cond = SBI_FEATURES_PER_CHECKPOINT * len(checkpoints)
     clipped = feat.copy()
-    if clipped.ndim == 1:
-        n_cond = len(clipped) // n_feat_per_cond
-        for cond_idx in range(n_cond):
-            cond_offset = cond_idx * n_feat_per_cond
-            for idx in range(len(checkpoints)):
-                offset = cond_offset + idx * n_feat_per_cp
-                clipped[offset + 0] = np.clip(clipped[offset + 0], 40.0, 105.0)     # soh_pct
-                clipped[offset + 1] = np.clip(clipped[offset + 1], 0.0, 0.2)        # dcir_ohm
-                clipped[offset + 2] = np.clip(clipped[offset + 2], 0.0, 30.0)       # lli_pct
-                clipped[offset + 3] = np.clip(clipped[offset + 3], 0.0, 30.0)       # lam_ne_pct
-                clipped[offset + 4] = np.clip(clipped[offset + 4], 0.0, 30.0)       # lam_pe_pct
-                clipped[offset + 5] = np.clip(clipped[offset + 5], 2.5, 4.5)        # peak_voltage_v
-                clipped[offset + 6] = np.clip(clipped[offset + 6], -50.0, 0.0)      # peak_height
-                clipped[offset + 7] = np.clip(clipped[offset + 7], 0.0, 30.0)       # area_abs
-    elif clipped.ndim == 2:
-        n_cond = clipped.shape[1] // n_feat_per_cond
-        for cond_idx in range(n_cond):
-            cond_offset = cond_idx * n_feat_per_cond
-            for idx in range(len(checkpoints)):
-                offset = cond_offset + idx * n_feat_per_cp
-                clipped[:, offset + 0] = np.clip(clipped[:, offset + 0], 40.0, 105.0)
-                clipped[:, offset + 1] = np.clip(clipped[:, offset + 1], 0.0, 0.2)
-                clipped[:, offset + 2] = np.clip(clipped[:, offset + 2], 0.0, 30.0)
-                clipped[:, offset + 3] = np.clip(clipped[:, offset + 3], 0.0, 30.0)
-                clipped[:, offset + 4] = np.clip(clipped[:, offset + 4], 0.0, 30.0)
-                clipped[:, offset + 5] = np.clip(clipped[:, offset + 5], 2.5, 4.5)
-                clipped[:, offset + 6] = np.clip(clipped[:, offset + 6], -50.0, 0.0)
-                clipped[:, offset + 7] = np.clip(clipped[:, offset + 7], 0.0, 30.0)
+    width = clipped.shape[0] if clipped.ndim == 1 else clipped.shape[1]
+    n_cond = width // n_feat_per_cond
+    for cond_idx in range(n_cond):
+        cond_offset = cond_idx * n_feat_per_cond
+        for checkpoint_idx in range(len(checkpoints)):
+            offset = cond_offset + checkpoint_idx * SBI_FEATURES_PER_CHECKPOINT
+            for feature_idx, (lower, upper) in enumerate(SBI_FEATURE_CLIP_BOUNDS):
+                target = offset + feature_idx
+                if clipped.ndim == 1:
+                    clipped[target] = np.clip(clipped[target], lower, upper)
+                elif clipped.ndim == 2:
+                    clipped[:, target] = np.clip(clipped[:, target], lower, upper)
     return clipped
 
 def sample_and_clip(posterior, num_samples, x_obs_tensor):
@@ -169,33 +162,25 @@ def compute_weighted_loss(
     Computes the loss between simulated and observed features.
     If use_mpe is True, computes the Mean Percentage Error (MPE) / MAPE.
     Otherwise, computes the weighted MAE with the specified weights.
-    Features per checkpoint (8 elements):
-      0: soh_pct
-      1: dcir_ohm (retained as diagnostic, ignored in loss)
-      2: lli_pct
-      3: lam_ne_pct
-      4: lam_pe_pct
-      5: peak_voltage_v
-      6: peak_height (ignored in loss)
-      7: area_abs (ignored in loss)
+    Features per checkpoint: SOH, R_50, LLI, LAM_NE, and LAM_PE.
 
     CP0 is treated as the initial state anchor and is skipped entirely.
     Percentage-error terms with near-zero observed denominators are skipped.
     """
-    n_feat_per_cp = 8
+    n_feat_per_cp = SBI_FEATURES_PER_CHECKPOINT
     feature_weights = weights or {
         "soh": 0.5,
-        "lam_pe": 0.125,
+        "r50": 0.125,
         "lli": 0.125,
         "lam_ne": 0.125,
-        "peak_voltage": 0.125,
+        "lam_pe": 0.125,
     }
     weighted_features = [
         ("soh", 0),
-        ("lam_pe", 4),
+        ("r50", 1),
         ("lli", 2),
         ("lam_ne", 3),
-        ("peak_voltage", 5),
+        ("lam_pe", 4),
     ]
     n_feat_per_cond = n_feat_per_cp * len(checkpoints)
     
@@ -279,41 +264,27 @@ def extract_simulation_features(
     penalize_missing_checkpoints: bool = True,
 ) -> np.ndarray | None:
     """Extract SBI features, optionally filtering incomplete simulations for training."""
-    from degradation.rpt_features import compute_dqdv_curve
-
     features = []
     for cp in checkpoints:
         matching_rows = sim_summary[sim_summary["checkpoint"] == cp] if not sim_summary.empty else pd.DataFrame()
         if not matching_rows.empty:
             sum_row = matching_rows.iloc[0]
             features.extend([
-                sum_row.get("soh_pct", 100.0),
-                sum_row.get("dcir_ohm", 0.015),
-                sum_row.get("lli_pct", 0.0),
-                sum_row.get("lam_ne_pct", 0.0),
-                sum_row.get("lam_pe_pct", 0.0)
+                float(sum_row.get("soh_pct", 100.0)),
+                float(sum_row.get("r50_ohm", 0.015)),
+                float(sum_row.get("lli_pct", 0.0)),
+                float(sum_row.get("lam_ne_pct", 0.0)),
+                float(sum_row.get("lam_pe_pct", 0.0)),
             ])
-            cp_trace = sim_trace[(sim_trace["checkpoint"] == cp) & (sim_trace["trace_role"] == "low_rate_discharge")] if not sim_trace.empty else pd.DataFrame()
-            if not cp_trace.empty:
-                try:
-                    curve = compute_dqdv_curve(cp_trace)
-                    features.extend([curve.peak_voltage_v, curve.peak_height, curve.area_abs])
-                except Exception:
-                    features.extend([2.5, 0.0, 0.0])
-            else:
-                features.extend([2.5, 0.0, 0.0])
         else:
             if not penalize_missing_checkpoints:
                 return None
             features.extend([
-                0.0,    # soh_pct (will be clipped to 40.0)
-                1.0,    # dcir_ohm (will be clipped to 0.2)
-                100.0,  # lli_pct (will be clipped to 30.0)
-                100.0,  # lam_ne_pct (will be clipped to 30.0)
-                100.0,  # lam_pe_pct (will be clipped to 30.0)
-                2.5,    # peak_voltage_v
-                -100.0, # peak_height (will be clipped to -50.0)
-                0.0     # area_abs
+                0.0,
+                1.0,
+                100.0,
+                100.0,
+                100.0,
             ])
 
     return np.array(features, dtype=float)
@@ -570,47 +541,25 @@ def extract_features_from_experimental_data(
         - capacity_ah: float
     """
     summary_df = pd.read_csv(summary_csv_path)
-    traces_df = pd.read_csv(traces_csv_path)
-    from degradation.rpt_features import compute_dqdv_curve
-    
+    if "r50_ohm" not in summary_df and "dcir_ohm" in summary_df:
+        summary_df = summary_df.rename(columns={"dcir_ohm": "r50_ohm"})
+
     features = []
     for cp in checkpoints:
-        # 1. Summary features
         cp_summary = summary_df[summary_df["checkpoint"] == cp]
         if not cp_summary.empty:
             soh = float(cp_summary.iloc[0]["soh_pct"])
-            dcir = float(cp_summary.iloc[0]["dcir_ohm"])
+            r50 = float(cp_summary.iloc[0]["r50_ohm"])
             lli = float(cp_summary.iloc[0].get("lli_pct", 0.0))
             lam_ne = float(cp_summary.iloc[0].get("lam_ne_pct", 0.0))
             lam_pe = float(cp_summary.iloc[0].get("lam_pe_pct", 0.0))
         else:
             soh = 0.0
-            dcir = 1.0 # default high resistance
+            r50 = 1.0
             lli = 100.0
             lam_ne = 100.0
             lam_pe = 100.0
-            
-        features.extend([soh, dcir, lli, lam_ne, lam_pe])
-        
-        # 2. Trace features
-        cp_trace = traces_df[traces_df["checkpoint"] == cp].copy()
-        if not cp_trace.empty:
-            # Automatically populate columns required by compute_dqdv_curve if they are missing
-            if "trace_role" not in cp_trace.columns:
-                cp_trace["trace_role"] = "low_rate_discharge"
-            if "time_s" not in cp_trace.columns:
-                # Mock time_s (since normalize_trace expects it for sorting and elapsed time)
-                cp_trace["time_s"] = np.arange(len(cp_trace), dtype=float)
-            if "current_a" not in cp_trace.columns:
-                cp_trace["current_a"] = -0.5  # mock negative current for discharge
-                
-            try:
-                curve = compute_dqdv_curve(cp_trace, window_size=window_size)
-                features.extend([curve.peak_voltage_v, curve.peak_height, curve.area_abs])
-            except Exception as e:
-                print(f"[Warning] Failed to compute dQ/dV for checkpoint {cp}: {e}")
-                features.extend([2.5, 0.0, 0.0])
-        else:
-            features.extend([2.5, 0.0, 0.0])
-            
+
+        features.extend([soh, r50, lli, lam_ne, lam_pe])
+
     return np.array(features, dtype=float)

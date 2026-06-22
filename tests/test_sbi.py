@@ -78,7 +78,7 @@ def test_extract_simulation_features_filters_missing_checkpoint_for_training():
             {
                 "checkpoint": 1,
                 "soh_pct": 95.0,
-                "dcir_ohm": 0.03,
+                "r50_ohm": 0.03,
                 "lli_pct": 2.0,
                 "lam_ne_pct": 3.0,
                 "lam_pe_pct": 1.0,
@@ -102,8 +102,9 @@ def test_extract_simulation_features_filters_missing_checkpoint_for_training():
     )
 
     assert penalized is not None
-    assert penalized.shape == (16,)
-    assert penalized[8:16].tolist() == [0.0, 1.0, 100.0, 100.0, 100.0, 2.5, -100.0, 0.0]
+    assert penalized.shape == (10,)
+    assert penalized[:5].tolist() == [95.0, 0.03, 2.0, 3.0, 1.0]
+    assert penalized[5:10].tolist() == [0.0, 1.0, 100.0, 100.0, 100.0]
 
 
 def test_extract_simulation_features_requires_checkpoint_zero_when_filtering_single_checkpoint():
@@ -139,14 +140,13 @@ def test_experimental_soh_uses_checkpoint_zero_bol_reference(tmp_path):
 
     features = extract_features_from_experimental_data(str(summary_path), str(traces_path), checkpoints=[1])
 
-    assert features[0] == 95.0
+    assert features.tolist() == [95.0, 0.03, 5.0, 6.0, 7.0]
 
 
-def test_weighted_loss_uses_low_rate_curve_feature_contract():
-    # Feature order: SOH, DCIR, LLI, LAM_NE, LAM_PE, peak voltage, peak height, area.
-    # Active loss: 1/2 SOH + 1/8 LAM_PE + 1/8 LLI + 1/8 LAM_NE + 1/8 dQ/dV peak voltage.
-    x_obs = np.array([100.0, 0.02, 10.0, 20.0, 30.0, 4.0, -2.0, 1.0])
-    x_sim = np.array([90.0, 0.20, 11.0, 22.0, 33.0, 4.4, -20.0, 10.0])
+def test_weighted_loss_uses_five_feature_r50_contract():
+    # Feature order: SOH, R_50, LLI, LAM_NE, LAM_PE.
+    x_obs = np.array([100.0, 0.02, 10.0, 20.0, 30.0])
+    x_sim = np.array([90.0, 0.022, 11.0, 22.0, 33.0])
 
     loss = compute_weighted_loss(x_sim, x_obs, checkpoints=[1], use_mpe=True)
 
@@ -154,11 +154,11 @@ def test_weighted_loss_uses_low_rate_curve_feature_contract():
 
 
 def test_weighted_loss_skips_checkpoint_zero():
-    cp0_obs = np.array([100.0, 0.02, 0.0, 0.0, 0.0, 3.7, -2.0, 1.0])
-    cp1_obs = np.array([90.0, 0.03, 5.0, 6.0, 7.0, 3.6, -2.1, 1.1])
+    cp0_obs = np.array([100.0, 0.02, 0.0, 0.0, 0.0])
+    cp1_obs = np.array([90.0, 0.03, 5.0, 6.0, 7.0])
     x_obs = np.concatenate([cp0_obs, cp1_obs])
 
-    cp0_bad = np.array([50.0, 0.10, 99.0, 99.0, 99.0, 2.5, -20.0, 10.0])
+    cp0_bad = np.array([50.0, 0.10, 99.0, 99.0, 99.0])
     cp1_same = cp1_obs.copy()
     x_sim = np.concatenate([cp0_bad, cp1_same])
 
@@ -167,7 +167,7 @@ def test_weighted_loss_skips_checkpoint_zero():
 
 def test_extract_simulation_features_requires_checkpoint_zero_when_filtering_incomplete():
     summary = pd.DataFrame(
-        [{"checkpoint": 1, "soh_pct": 95.0, "dcir_ohm": 0.03, "lli_pct": 1.0, "lam_ne_pct": 2.0, "lam_pe_pct": 3.0}]
+        [{"checkpoint": 1, "soh_pct": 95.0, "r50_ohm": 0.03, "lli_pct": 1.0, "lam_ne_pct": 2.0, "lam_pe_pct": 3.0}]
     )
 
     features = extract_simulation_features(

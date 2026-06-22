@@ -474,6 +474,24 @@ def compute_two_rate_dcir_at_soc(
     return abs(measurement_voltage - reference_voltage) / current_difference
 
 
+def resolve_rpt_dcir_steps(
+    steps: list,
+    rpt_offset: int,
+    extractors: Dict[str, Any],
+) -> tuple[pybamm.Solution, pybamm.Solution]:
+    """Resolve active two-rate steps without consulting retired pulse keys."""
+    reference_index = extractors.get("dcir_reference_discharge_step_index")
+    if reference_index is not None:
+        return (
+            steps[rpt_offset + int(reference_index)],
+            steps[rpt_offset + int(extractors["dcir_measure_step_index"])],
+        )
+    return (
+        steps[rpt_offset + int(extractors["dcir_rest_step_index"])],
+        steps[rpt_offset + int(extractors["dcir_pulse_step_index"])],
+    )
+
+
 def compute_average_dcir_from_steps(
     baseline_step: pybamm.Solution,
     pulse_step: pybamm.Solution,
@@ -818,7 +836,6 @@ class CoupledDegradationSimulator:
         target_throughput_ah = self.protocol.checkpoint_throughput_targets_ah.get(checkpoint)
 
         capacity_step = steps[rpt_offset + int(extractors["capacity_step_index"])]
-        dcir_rest_step = steps[rpt_offset + int(extractors["dcir_rest_step_index"])]
         dcir_measure_step_index = extractors.get("dcir_measure_step_index", extractors.get("dcir_pulse_step_index"))
         power_step_index = extractors.get("power_step_index", extractors.get("hppc_pulse_step_index"))
         if dcir_measure_step_index is None or power_step_index is None:
@@ -826,16 +843,15 @@ class CoupledDegradationSimulator:
                 "RPT extractors require dcir_measure_step_index/power_step_index "
                 "or legacy dcir_pulse_step_index/hppc_pulse_step_index."
             )
-        dcir_measure_step = steps[rpt_offset + int(dcir_measure_step_index)]
         power_step = steps[rpt_offset + int(power_step_index)]
         low_rate_discharge_step = steps[rpt_offset + int(extractors["low_rate_discharge_step_index"])]
         low_rate_charge_step = steps[rpt_offset + int(extractors["low_rate_charge_step_index"])]
         dcir_reference_step_index = extractors.get("dcir_reference_discharge_step_index")
+        dcir_reference_step, dcir_measure_step = resolve_rpt_dcir_steps(steps, rpt_offset, extractors)
         if dcir_reference_step_index is None:
-            dcir_ohm = compute_dcir_from_steps(dcir_rest_step, dcir_measure_step)
+            r50_ohm = compute_dcir_from_steps(dcir_reference_step, dcir_measure_step)
         else:
-            dcir_reference_step = steps[rpt_offset + int(dcir_reference_step_index)]
-            dcir_ohm = compute_two_rate_dcir_at_soc(dcir_reference_step, dcir_measure_step)
+            r50_ohm = compute_two_rate_dcir_at_soc(dcir_reference_step, dcir_measure_step)
 
         row = {
             "checkpoint": checkpoint,
@@ -844,7 +860,7 @@ class CoupledDegradationSimulator:
                 for cp in range(1, checkpoint + 1)
             ),
             "capacity_01c_ah": step_delta(capacity_step, "Discharge capacity [A.h]"),
-            "dcir_ohm": dcir_ohm,
+            "r50_ohm": r50_ohm,
             "hppc_power_w": step_max_abs_power(power_step),
             "throughput_ah": step_final(cycle_solution, "Throughput capacity [A.h]"),
             "target_throughput_ah": target_throughput_ah if target_throughput_ah is not None else np.nan,
@@ -880,7 +896,7 @@ class CoupledDegradationSimulator:
                 row["dcir_mean_ohm"] = np.nan
                 row["hppc_power_w"] = max(pulse_powers)
             elif pulse_collection.stopped_early:
-                row["dcir_ohm"] = float(pulse_dcir_values[-1])
+                row["r50_ohm"] = float(pulse_dcir_values[-1])
                 row["dcir_mean_ohm"] = float(np.mean(pulse_dcir_values))
                 row["hppc_power_w"] = max(pulse_powers)
                 row["pul_dcir_status"] = f"stopped_at_{pulse_collection.stop_label}"
@@ -893,7 +909,7 @@ class CoupledDegradationSimulator:
                         flush=True,
                     )
                     middle_idx = len(pulse_dcir_values) // 2
-                row["dcir_ohm"] = float(pulse_dcir_values[middle_idx])
+                row["r50_ohm"] = float(pulse_dcir_values[middle_idx])
                 row["dcir_mean_ohm"] = float(np.mean(pulse_dcir_values))
                 row["hppc_power_w"] = max(pulse_powers)
 

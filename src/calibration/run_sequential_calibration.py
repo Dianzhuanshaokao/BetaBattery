@@ -341,7 +341,13 @@ class MultiConditionSBICalibrator(SBICalibrator):
         import torch
         from joblib import Parallel, delayed
         from sbi.inference import SNPE_C
-        from calibration.sbi_engine import clip_features, estimate_map_theta, compute_weighted_loss, sample_and_clip
+        from calibration.sbi_engine import (
+            SBI_FEATURES_PER_CHECKPOINT,
+            clip_features,
+            compute_weighted_loss,
+            estimate_map_theta,
+            sample_and_clip,
+        )
         
         device = "cuda" if torch.cuda.is_available() else "cpu"
         x_obs = clip_features(np.array(x_obs), checkpoints)
@@ -410,7 +416,7 @@ class MultiConditionSBICalibrator(SBICalibrator):
             for idx, res in enumerate(candidate_results):
                 if res is not None:
                     loss = 0.0
-                    n_feat_per_cp = 8
+                    n_feat_per_cp = SBI_FEATURES_PER_CHECKPOINT
                     n_cond = len(self.conditions)
                     
                     for cond_idx in range(n_cond):

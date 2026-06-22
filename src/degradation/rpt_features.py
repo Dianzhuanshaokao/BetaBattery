@@ -13,7 +13,6 @@ RPT_SUMMARY_REQUIRED = {
     "checkpoint",
     "cycle",
     "capacity_01c_ah",
-    "dcir_ohm",
 }
 
 RPT_TRACE_REQUIRED = {

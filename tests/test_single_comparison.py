@@ -173,7 +173,7 @@ def test_run_simulation_with_overrides():
     assert "lli_pct" in df_summary.columns
     assert "lam_ne_pct" in df_summary.columns
     assert "lam_pe_pct" in df_summary.columns
-    assert "dcir_ohm" in df_summary.columns
+    assert "r50_ohm" in df_summary.columns
 
 from calibration.run_single_comparison import compare_and_plot
 
@@ -190,7 +190,7 @@ def test_compare_and_plot(tmp_path):
         "lli_pct": [0.0, 1.0],
         "lam_ne_pct": [0.0, 0.5],
         "lam_pe_pct": [0.0, 0.3],
-        "dcir_ohm": [0.03, 0.031]
+        "r50_ohm": [0.03, 0.031]
     })
     
     # Mock traces (must contain checkpoints)

@@ -9,6 +9,9 @@ from typing import Any
 import numpy as np
 
 
+SBI_FEATURE_NAMES = ("soh_pct", "r50_ohm", "lli_pct", "lam_ne_pct", "lam_pe_pct")
+
+
 def _json_default(value: Any) -> Any:
     if isinstance(value, np.integer):
         return int(value)
@@ -44,6 +47,16 @@ def _parameter_names(project_root: Path) -> list[str]:
     except json.JSONDecodeError:
         return []
     return [str(item.get("name", f"param_{idx:03d}")) for idx, item in enumerate(spec)]
+
+
+def _feature_names(columns: int) -> list[str]:
+    if columns <= 0 or columns % len(SBI_FEATURE_NAMES):
+        return [f"col_{idx:03d}" for idx in range(columns)]
+    return [
+        f"cp{checkpoint:03d}_{feature_name}"
+        for checkpoint in range(columns // len(SBI_FEATURE_NAMES))
+        for feature_name in SBI_FEATURE_NAMES
+    ]
 
 
 def _relative_files(result_dir: Path, subdir: str, suffix: str) -> list[str]:
@@ -114,7 +127,7 @@ def build_sample_index(result_dir: Path | str, project_root: Path | str | None =
             "path": str(shard_path.relative_to(result_dir)),
             "valid_samples": valid_samples,
             "theta": _safe_stats(theta, parameter_names),
-            "features": _safe_stats(features),
+            "features": _safe_stats(features, _feature_names(features.shape[1] if features.ndim == 2 else 0)),
             "samples": _sample_rows(theta, features),
             "visualizations": shard_visualizations,
         })

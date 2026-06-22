@@ -23,7 +23,12 @@ from calibration.run_sequential_calibration import (  # noqa: E402
     extract_features_from_experimental_data,
     run_multi_condition_simulation,
 )
-from calibration.sbi_engine import HybridPrior, clip_features, compute_weighted_loss  # noqa: E402
+from calibration.sbi_engine import (  # noqa: E402
+    HybridPrior,
+    SBI_FEATURES_PER_CHECKPOINT,
+    clip_features,
+    compute_weighted_loss,
+)
 
 
 def model_state_dict(model: torch.nn.Module) -> dict:
@@ -238,18 +243,18 @@ def optimize_parameters_against_surrogate(
         x_pred_np = x_pred.detach().cpu().numpy()
         loss_value = compute_weighted_loss(x_pred_np, x_obs_np, checkpoints=checkpoints, use_mpe=True)
 
-        # Recompute the differentiable equivalent for the active low-rate curve loss.
+        # Recompute the differentiable equivalent for the active five-feature loss.
         loss = torch.zeros((), dtype=torch.float32, device=device)
         included = 0
-        feature_weights = [(0, 0.5), (4, 0.125), (2, 0.125), (3, 0.125), (5, 0.125)]
-        n_feat_per_cond = 8 * len(checkpoints)
+        feature_weights = [(0, 0.5), (1, 0.125), (2, 0.125), (3, 0.125), (4, 0.125)]
+        n_feat_per_cond = SBI_FEATURES_PER_CHECKPOINT * len(checkpoints)
         n_cond = max(len(x_obs_np) // n_feat_per_cond, 1)
         for cond_idx in range(n_cond):
             cond_offset = cond_idx * n_feat_per_cond
             for cp_idx, checkpoint in enumerate(checkpoints):
                 if int(checkpoint) == 0:
                     continue
-                offset = cond_offset + cp_idx * 8
+                offset = cond_offset + cp_idx * SBI_FEATURES_PER_CHECKPOINT
                 cp_loss = torch.zeros((), dtype=torch.float32, device=device)
                 used_weight = 0.0
                 for feat_idx, weight in feature_weights:

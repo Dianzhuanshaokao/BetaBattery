@@ -171,6 +171,8 @@ def compare_and_plot(sim_summary, sim_traces, cell_folder, output_plot):
     else:
         exp_summary = pd.read_csv(exp_summary_path)
         exp_traces = pd.read_csv(exp_traces_path)
+        if "r50_ohm" not in exp_summary and "dcir_ohm" in exp_summary:
+            exp_summary = exp_summary.rename(columns={"dcir_ohm": "r50_ohm"})
         
     # Align cycle/throughput numbers
     if not exp_summary.empty:
@@ -188,7 +190,7 @@ def compare_and_plot(sim_summary, sim_traces, cell_folder, output_plot):
     metrics = [
         ("soh_pct", "State of Health (SOH)", "SOH (%)", axes[0, 0]),
         ("lli_pct", "Loss of Lithium Inventory (LLI)", "LLI (%)", axes[0, 1]),
-        ("dcir_ohm", "Ohmic Resistance (R)", "DCIR (Ohm)", axes[0, 2]),
+        ("r50_ohm", "50% SOC Resistance (R_50)", "R_50 (Ohm)", axes[0, 2]),
         ("lam_ne_pct", "Loss of Active Material in NE", "LAM NE (%)", axes[1, 0]),
         ("lam_pe_pct", "Loss of Active Material in PE", "LAM PE (%)", axes[1, 1]),
     ]
