@@ -9,7 +9,7 @@ from typing import Any
 import numpy as np
 
 
-SBI_FEATURE_NAMES = ("soh_pct", "r50_ohm", "lli_pct", "lam_ne_pct", "lam_pe_pct")
+SBI_FEATURE_NAMES = ("soh_pct", "lli_pct", "lam_ne_pct", "lam_pe_pct")
 
 
 def _json_default(value: Any) -> Any:

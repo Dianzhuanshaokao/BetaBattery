@@ -32,7 +32,7 @@ mkdir -p "${RESULT_DIR}" "${SHARD_DIR}" /home/zxsun/BetaBattery/logs
 JOBS=${JOBS:-32}
 EPOCHS=${EPOCHS:-800}
 INVERSE_STEPS=${INVERSE_STEPS:-1500}
-FOLDERS=${FOLDERS:-25T_1C_Expt5_StandardCycle_cell_D}
+FOLDERS=${FOLDERS:-40T_DriveCycle_Oxford_Kokam_cell_1}
 MAX_CHECKPOINTS=${MAX_CHECKPOINTS:-all}
 SOLVER=${SOLVER:-idaklu}
 
@@ -43,6 +43,7 @@ echo "Using solver: ${SOLVER}"
 
 python src/calibration/run_surrogate_calibration.py \
   --mode train-validate \
+  --data-root /home/zxsun/BetaBattery/data/Oxford_Kokam/cleaned \
   --folders "${FOLDERS}" \
   --max-checkpoints "${MAX_CHECKPOINTS}" \
   --jobs "${JOBS}" \

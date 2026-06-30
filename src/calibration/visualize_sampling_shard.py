@@ -59,8 +59,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
         type=Path,
         default=project_root / "results" / "surrogate_calibration" / "visualizations",
     )
-    parser.add_argument("--cell-folder", default="25T_1C_Expt5_StandardCycle_cell_D")
-    parser.add_argument("--n-checkpoints", type=int, default=15)
+    parser.add_argument("--cell-folder", default="40T_DriveCycle_Oxford_Kokam_cell_1")
+    parser.add_argument("--n-checkpoints", type=int, default=77)
     return parser
 
 

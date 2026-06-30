@@ -58,13 +58,13 @@ def test_surrogate_train_and_inverse_optimization_smoke():
         ],
         dtype=float,
     )
-    # One checkpoint, eight features. Only first five features are used by the loss.
+    # One checkpoint, four active features: SOH, LLI, LAM_NE, LAM_PE.
     x_train = np.array(
         [
-            [90.0, 0.020, 1.0, 2.0, 3.0, 3.7, -2.0, 1.0],
-            [95.0, 0.025, 2.0, 3.0, 4.0, 3.7, -2.0, 1.0],
-            [92.0, 0.030, 3.0, 4.0, 5.0, 3.7, -2.0, 1.0],
-            [97.0, 0.035, 4.0, 5.0, 6.0, 3.7, -2.0, 1.0],
+            [90.0, 1.0, 2.0, 3.0],
+            [95.0, 2.0, 3.0, 4.0],
+            [92.0, 3.0, 4.0, 5.0],
+            [97.0, 4.0, 5.0, 6.0],
         ],
         dtype=float,
     )

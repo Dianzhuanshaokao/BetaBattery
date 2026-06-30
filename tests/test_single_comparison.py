@@ -74,6 +74,28 @@ def test_build_protocol_for_comparison_includes_real_checkpoint_zero_rpt():
     assert protocol.bol_extractors == protocol.rpt_extractors
 
 
+def test_build_protocol_for_oxford_uses_characterisation_rpt():
+    protocol = build_protocol_for_cell(
+        cell_folder="40T_DriveCycle_Oxford_Kokam_cell_1",
+        n_checkpoints=3,
+        cycles_per_checkpoint=100,
+        nominal_capacity=0.740,
+    )
+
+    assert protocol.include_bol_rpt is True
+    assert protocol.ageing_cycle_steps == [
+        "Charge at 2C for 3 hours or until 4.2 V",
+        "Hold at 4.2 V until C/100",
+        "Rest for 30 minutes",
+        "Discharge at 1C for 3 hours or until 2.7 V",
+        "Rest for 30 minutes",
+    ]
+    assert protocol.rpt_steps[0] == "Charge at 1C for 3 hours or until 4.2 V"
+    assert protocol.rpt_steps[-1] == "Discharge at C/18.5 for 24 hours or until 2.7 V"
+    assert protocol.rpt_extractors["include_resistance"] is False
+    assert "fixed_r50_ohm" not in protocol.rpt_extractors
+
+
 def test_build_protocol_for_comparison_uses_low_rate_full_cycle_rpt_without_pul():
     protocol = build_protocol_for_cell(
         cell_folder="25T_1C_Expt5_StandardCycle_cell_D",
@@ -108,35 +130,25 @@ def test_build_protocol_for_comparison_uses_low_rate_full_cycle_rpt_without_pul(
     assert "hppc_pulse_step_index" not in protocol.rpt_extractors
 
 
-def test_rpt_config_uses_low_rate_full_cycle_without_pul():
+def test_rpt_config_uses_oxford_characterisation_without_pul():
     rpt_path = project_root / "configs" / "rpt_short.json"
     with open(rpt_path, "r") as f:
         rpt_config = json.load(f)
 
     assert rpt_config["steps"] == [
-        "Rest for 30 minutes",
-        "Charge at 0.1C until 4.2 V",
-        "Hold at 4.2 V until C/100",
-        "Rest for 30 minutes",
-        "Discharge at 0.1C until 2.5 V",
-        "Rest for 30 minutes",
-        "Charge at 0.3C until 4.2 V",
-        "Hold at 4.2 V until C/100",
-        "Rest for 30 minutes",
-        "Discharge at 0.3C until 2.5 V",
+        "Charge at 1C for 3 hours or until 4.2 V",
+        "Discharge at 1C for 3 hours or until 2.7 V",
+        "Charge at C/18.5 for 24 hours or until 4.2 V",
+        "Discharge at C/18.5 for 24 hours or until 2.7 V",
     ]
     assert rpt_config["extractors"].get("pulse_pairs", []) == []
-    assert rpt_config["extractors"]["capacity_step_index"] == 4
-    assert rpt_config["extractors"]["low_rate_discharge_step_index"] == 4
-    assert rpt_config["extractors"]["low_rate_charge_step_index"] == 1
-    assert rpt_config["extractors"]["dcir_reference_discharge_step_index"] == 4
-    assert rpt_config["extractors"]["dcir_measure_step_index"] == 9
-    assert rpt_config["extractors"]["power_step_index"] == 9
-    assert rpt_config["extractors"]["dcir_strategy"] == "two_rate_50pct_soc"
-    assert "dcir_measure_step_index" in rpt_config["extractors"]
-    assert "power_step_index" in rpt_config["extractors"]
-    assert "dcir_pulse_step_index" not in rpt_config["extractors"]
-    assert "hppc_pulse_step_index" not in rpt_config["extractors"]
+    assert rpt_config["extractors"]["capacity_step_index"] == 1
+    assert rpt_config["extractors"]["low_rate_discharge_step_index"] == 3
+    assert rpt_config["extractors"]["low_rate_charge_step_index"] == 2
+    assert rpt_config["extractors"]["include_resistance"] is False
+    assert "dcir_measure_step_index" not in rpt_config["extractors"]
+    assert "power_step_index" not in rpt_config["extractors"]
+    assert "fixed_r50_ohm" not in rpt_config["extractors"]
     assert all("for 10 seconds" not in step for step in rpt_config["steps"])
     assert all("for 30 seconds" not in step for step in rpt_config["steps"])
 
@@ -190,7 +202,6 @@ def test_compare_and_plot(tmp_path):
         "lli_pct": [0.0, 1.0],
         "lam_ne_pct": [0.0, 0.5],
         "lam_pe_pct": [0.0, 0.3],
-        "r50_ohm": [0.03, 0.031]
     })
     
     # Mock traces (must contain checkpoints)

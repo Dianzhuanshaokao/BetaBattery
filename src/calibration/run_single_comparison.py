@@ -24,9 +24,9 @@ def build_arg_parser(spec=None):
             type=float,
             help=f"{p.get('literature_label', name)} (transform: {transform}, bounds: {bounds})",
         )
-    parser.add_argument("--cell-folder", type=str, default="25T_1C_Expt5_StandardCycle_cell_D")
+    parser.add_argument("--cell-folder", type=str, default="40T_DriveCycle_Oxford_Kokam_cell_1")
     parser.add_argument("--output-plot", type=str, default="results/simulation_comparison.png")
-    parser.add_argument("--n-checkpoints", type=int, default=15)
+    parser.add_argument("--n-checkpoints", type=int, default=77)
     return parser
 
 
@@ -68,6 +68,24 @@ from calibration.run_sequential_calibration import (
     detect_nominal_capacity_ah
 )
 
+DEFAULT_CELL_FOLDER = "40T_DriveCycle_Oxford_Kokam_cell_1"
+DATA_ROOTS = [
+    project_root / "data" / "Oxford_Kokam" / "cleaned",
+    project_root / "data" / "LG_M50T" / "cleaned",
+]
+
+
+def resolve_cell_dir(cell_folder: str) -> Path:
+    candidate = Path(cell_folder)
+    if candidate.is_absolute() and candidate.exists():
+        return candidate
+    for root in DATA_ROOTS:
+        cell_dir = root / cell_folder
+        if cell_dir.exists():
+            return cell_dir
+    return DATA_ROOTS[0] / cell_folder
+
+
 def build_protocol_for_cell(
     cell_folder,
     n_checkpoints=15,
@@ -78,7 +96,7 @@ def build_protocol_for_cell(
     rpt_extractors=None,
 ):
     nominal_capacity = nominal_capacity or detect_nominal_capacity_ah(cell_folder)
-    cell_dir = project_root / "data" / "LG_M50T" / "cleaned" / cell_folder
+    cell_dir = resolve_cell_dir(cell_folder)
     summary_path = cell_dir / "summary.csv"
 
     throughput_targets = {}
@@ -93,8 +111,19 @@ def build_protocol_for_cell(
         "checkpoint_throughput_targets_ah": throughput_targets,
         "estimated_throughput_per_ageing_cycle_ah": estimated_total_throughput_per_cycle(cell_folder, nominal_capacity),
     }
+    default_rpt_config = "short" if ("oxford" in cell_folder.lower() or "kokam" in cell_folder.lower()) else None
+    if default_rpt_config is not None:
+        protocol_kwargs["rpt_config"] = default_rpt_config
 
-    if "expt5" in cell_folder.lower():
+    if "oxford" in cell_folder.lower() or "kokam" in cell_folder.lower():
+        protocol_kwargs["ageing_cycle_steps"] = [
+            "Charge at 2C for 3 hours or until 4.2 V",
+            "Hold at 4.2 V until C/100",
+            "Rest for 30 minutes",
+            "Discharge at 1C for 3 hours or until 2.7 V",
+            "Rest for 30 minutes",
+        ]
+    elif "expt5" in cell_folder.lower():
         protocol_kwargs["ageing_cycle_steps"] = [
             "Charge at 0.3C until 4.2V",
             "Hold at 4.2V until C/100",
@@ -160,7 +189,7 @@ from degradation.rpt_features import compute_dqdv_curve
 from calibration.plot_predictive_check import add_checkpoint_zero_baseline, apply_experimental_cycle_numbers
 
 def compare_and_plot(sim_summary, sim_traces, cell_folder, output_plot):
-    cell_dir = project_root / "data" / "LG_M50T" / "cleaned" / cell_folder
+    cell_dir = resolve_cell_dir(cell_folder)
     exp_summary_path = cell_dir / "summary.csv"
     exp_traces_path = cell_dir / "traces.csv"
     
@@ -171,8 +200,6 @@ def compare_and_plot(sim_summary, sim_traces, cell_folder, output_plot):
     else:
         exp_summary = pd.read_csv(exp_summary_path)
         exp_traces = pd.read_csv(exp_traces_path)
-        if "r50_ohm" not in exp_summary and "dcir_ohm" in exp_summary:
-            exp_summary = exp_summary.rename(columns={"dcir_ohm": "r50_ohm"})
         
     # Align cycle/throughput numbers
     if not exp_summary.empty:
@@ -190,7 +217,6 @@ def compare_and_plot(sim_summary, sim_traces, cell_folder, output_plot):
     metrics = [
         ("soh_pct", "State of Health (SOH)", "SOH (%)", axes[0, 0]),
         ("lli_pct", "Loss of Lithium Inventory (LLI)", "LLI (%)", axes[0, 1]),
-        ("r50_ohm", "50% SOC Resistance (R_50)", "R_50 (Ohm)", axes[0, 2]),
         ("lam_ne_pct", "Loss of Active Material in NE", "LAM NE (%)", axes[1, 0]),
         ("lam_pe_pct", "Loss of Active Material in PE", "LAM PE (%)", axes[1, 1]),
     ]
@@ -199,7 +225,11 @@ def compare_and_plot(sim_summary, sim_traces, cell_folder, output_plot):
         if not exp_summary.empty and key in exp_summary.columns:
             ax.plot(exp_summary[x_col], exp_summary[key], "ko-", label="Experimental", markersize=6, lw=1.5)
         # Filter sim_summary to only rows that are present
-        sim_summary_valid = sim_summary[sim_summary[key].notna()] if sim_summary is not None else pd.DataFrame()
+        sim_summary_valid = (
+            sim_summary[sim_summary[key].notna()]
+            if sim_summary is not None and key in sim_summary.columns
+            else pd.DataFrame()
+        )
         if not sim_summary_valid.empty and key in sim_summary_valid.columns:
             ax.plot(sim_summary_valid[x_col], sim_summary_valid[key], "r^-", label="Simulation", markersize=6, lw=2)
         ax.set_title(title, fontsize=12, fontweight="bold")
@@ -207,6 +237,8 @@ def compare_and_plot(sim_summary, sim_traces, cell_folder, output_plot):
         ax.set_ylabel(ylabel)
         ax.grid(True, linestyle="--", alpha=0.5)
         ax.legend()
+
+    axes[0, 2].axis("off")
         
     # Plot 6: dQ/dV comparison at the latest checkpoint
     ax_dqdv = axes[1, 2]

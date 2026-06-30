@@ -57,7 +57,6 @@ def test_process_dataset_writes_lg_compatible_outputs(tmp_path: Path):
         "cycle",
         "throughput_ah",
         "soh_pct",
-        "dcir_ohm",
         "lli_pct",
         "lam_ne_pct",
         "lam_pe_pct",
@@ -67,7 +66,7 @@ def test_process_dataset_writes_lg_compatible_outputs(tmp_path: Path):
     assert summary["cycle"].tolist() == [0, 100]
     assert summary["soh_pct"].tolist() == pytest.approx([100.0, 90.0])
     assert summary["throughput_ah"].tolist() == pytest.approx([0.0, 148.0])
-    assert summary["dcir_ohm"].tolist() == pytest.approx([0.015, 0.015])
+    assert "dcir_ohm" not in summary.columns
 
     traces = pd.read_csv(written[0] / "traces.csv")
     assert list(traces.columns) == [

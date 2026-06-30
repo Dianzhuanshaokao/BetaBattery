@@ -27,8 +27,8 @@ export NUMEXPR_NUM_THREADS=1
 RESULT_DIR=${RESULT_DIR:-/home/zxsun/BetaBattery/results/surrogate_calibration}
 SHARD_PATH=${SHARD_PATH:-${RESULT_DIR}/sample_shards/shard_000.npz}
 OUTPUT_DIR=${OUTPUT_DIR:-${RESULT_DIR}/visualizations}
-CELL_FOLDER=${CELL_FOLDER:-25T_1C_Expt5_StandardCycle_cell_D}
-N_CHECKPOINTS=${N_CHECKPOINTS:-15}
+CELL_FOLDER=${CELL_FOLDER:-40T_DriveCycle_Oxford_Kokam_cell_1}
+N_CHECKPOINTS=${N_CHECKPOINTS:-77}
 SAMPLE_INDEX=$((SLURM_ARRAY_TASK_ID - 1))
 
 export MPLCONFIGDIR="/home/zxsun/.cache/codex-tmp/matplotlib-visualize-${SLURM_ARRAY_JOB_ID}_${SLURM_ARRAY_TASK_ID}"

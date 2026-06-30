@@ -20,7 +20,6 @@ DEFAULT_CLEANED_DIR = DATA_DIR / "cleaned"
 NOMINAL_CAPACITY_AH = 0.740
 TEST_TEMPERATURE_C = 40
 PSEUDO_OCV_CURRENT_A = -0.040
-DEFAULT_DCIR_OHM = 0.015
 
 
 def downsample_to_30s(df_step: pd.DataFrame, time_col: str) -> pd.DataFrame:
@@ -160,7 +159,6 @@ def _cell_summary_and_traces(cell_data: Any, estimate_degradation: bool = True) 
                 "cycle": cycle_num,
                 "throughput_ah": cycle_num * 2.0 * NOMINAL_CAPACITY_AH,
                 "capacity_1c_ah": capacity_ah,
-                "dcir_ohm": DEFAULT_DCIR_OHM,
                 "lli_pct": 0.0,
                 "lam_ne_pct": 0.0,
                 "lam_pe_pct": 0.0,
@@ -196,7 +194,6 @@ def _cell_summary_and_traces(cell_data: Any, estimate_degradation: bool = True) 
             "cycle",
             "throughput_ah",
             "soh_pct",
-            "dcir_ohm",
             "lli_pct",
             "lam_ne_pct",
             "lam_pe_pct",

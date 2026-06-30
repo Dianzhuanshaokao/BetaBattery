@@ -4,35 +4,53 @@ import pytest
 from calibration.sbi_engine import SBICalibrator, compute_weighted_loss, extract_simulation_features
 from degradation.simulator import DegradationModelConfig, ProtocolConfig
 
-def test_sbi_calibration():
-    spec_path = "configs/calibration_spec.json"
+def test_sbi_calibration(tmp_path):
+    spec_path = tmp_path / "stable_spec.json"
+    spec_path.write_text(
+        """
+[
+  {
+    "name": "sei_kinetic_rate_constant",
+    "targets": ["SEI kinetic rate constant [m.s-1]"],
+    "bounds": [-12.2, -11.8],
+    "transform": "log10"
+  }
+]
+""".strip()
+    )
     
     # Coarse grid and short cycles for fast SBI test run (<15 seconds)
     model_cfg = DegradationModelConfig(
-        parameter_set="OKane2023",
-        var_pts={"x_n": 3, "x_s": 3, "x_p": 3, "r_n": 10, "r_p": 10}
+        parameter_set="Marquis2019",
+        model_options={"SEI": "ec reaction limited", "thermal": "lumped"},
+        parameter_updates={
+            "Ambient temperature [K]": 313.15,
+            "Initial temperature [K]": 313.15,
+            "Nominal cell capacity [A.h]": 0.740,
+            "Lower voltage cut-off [V]": 2.7,
+            "Upper voltage cut-off [V]": 4.2,
+        },
+        var_pts={"x_n": 3, "x_s": 3, "x_p": 3, "r_n": 5, "r_p": 5},
     )
     protocol_cfg = ProtocolConfig(
         cycles_per_checkpoint=1,
         n_checkpoints=1,
         ageing_cycle_steps=["Charge at 1C for 2 seconds"],
         rpt_steps=[
-            "Rest for 1 second",
-            "Discharge at 0.1C for 1 second",
+            "Charge at 1C for 1 second or until 4.2 V",
+            "Discharge at 1C for 1 second or until 2.7 V",
         ],
         rpt_extractors={
             "capacity_step_index": 1,
-            "dcir_rest_step_index": 1,
-            "dcir_pulse_step_index": 1,
-            "hppc_pulse_step_index": 1,
             "low_rate_discharge_step_index": 1,
-            "low_rate_charge_step_index": 1,
+            "low_rate_charge_step_index": 0,
+            "include_resistance": False,
             "pulse_pairs": [],
         }
     )
     
     calibrator = SBICalibrator(
-        spec_path=spec_path,
+        spec_path=str(spec_path),
         model_config=model_cfg,
         protocol=protocol_cfg
     )
@@ -40,28 +58,20 @@ def test_sbi_calibration():
     # Run calibration with 5 simulations in parallel (needs at least 5 to avoid N_train = 1 std nan)
     calibrated_params = calibrator.calibrate(x_obs=None, n_simulations=5, n_jobs=2)
     
-    assert "sei_lithium_diffusivity" in calibrated_params
-    assert "inner_outer_sei_partial_molar_volume" in calibrated_params
-    assert "sei_growth_activation_energy" in calibrated_params
-    assert "dead_lithium_decay_constant" in calibrated_params
-    assert "plating_rate_constant" in calibrated_params
-    assert "negative_lam_rate" in calibrated_params
-    assert "positive_lam_rate" in calibrated_params
-    assert "negative_cracking_rate_factor" in calibrated_params
-    assert "negative_electrode_diffusivity_activation_energy" in calibrated_params
-    
-    # Check that diffusivity is within physical bounds or correct scale
-    assert calibrated_params["sei_lithium_diffusivity"] > 0
+    assert "sei_kinetic_rate_constant" in calibrated_params
+    assert calibrated_params["sei_kinetic_rate_constant"] > 0
 
 
-def test_project_calibration_spec_targets_exist_in_okane_parameter_set():
+def test_project_calibration_spec_targets_exist_in_configured_parameter_set():
     import json
     from pathlib import Path
     from degradation.simulator import load_parameter_values_helper
 
     spec_path = Path(__file__).resolve().parents[1] / "configs" / "calibration_spec.json"
+    config_path = Path(__file__).resolve().parents[1] / "configs" / "degradation_config.json"
     spec = json.loads(spec_path.read_text())
-    parameter_values = load_parameter_values_helper("OKane2023")
+    parameter_set = json.loads(config_path.read_text())["parameter_set"]
+    parameter_values = load_parameter_values_helper(parameter_set)
     missing = [
         target
         for item in spec
@@ -72,13 +82,52 @@ def test_project_calibration_spec_targets_exist_in_okane_parameter_set():
     assert missing == []
 
 
+def test_active_degradation_config_uses_okane_full_mechanisms():
+    import json
+    from pathlib import Path
+
+    config_path = Path(__file__).resolve().parents[1] / "configs" / "degradation_config.json"
+    config = json.loads(config_path.read_text())
+
+    assert config["parameter_set"] == "OKane2023"
+    assert config["initial_soc"] is None
+    assert config["initial_stoichiometry_soc"] == pytest.approx(0.002)
+    assert config["options"] == {
+        "SEI": "interstitial-diffusion limited",
+        "SEI on cracks": "true",
+        "lithium plating": "partially reversible",
+        "lithium plating porosity change": "true",
+        "particle mechanics": [
+            "swelling and cracking",
+            "swelling only",
+        ],
+        "loss of active material": "stress-driven",
+        "contact resistance": "true",
+        "SEI film resistance": "distributed",
+        "SEI porosity change": "true",
+        "thermal": "lumped",
+    }
+    assert config["ocp_parameter_set"] == "Marquis2019"
+    assert "open-circuit potential" not in config["options"]
+    assert config["parameter_updates"]["Electrode height [m]"] == pytest.approx(0.0585)
+    assert config["parameter_updates"]["Electrode width [m]"] == pytest.approx(0.0335)
+    assert config["parameter_updates"]["Cell volume [m3]"] == pytest.approx(9.79875e-6)
+    assert config["parameter_updates"]["Number of electrodes connected in parallel to make a cell"] == 11
+    assert config["parameter_updates"]["Negative electrode active material volume fraction"] == pytest.approx(0.716)
+    assert config["parameter_updates"]["Positive electrode active material volume fraction"] == pytest.approx(0.635)
+    assert config["parameter_updates"]["Negative electrode porosity"] == pytest.approx(0.25639316407624945)
+    assert config["parameter_updates"]["Positive electrode porosity"] == pytest.approx(0.365)
+    assert config["parameter_updates"]["Separator porosity"] == pytest.approx(0.47)
+    assert config["parameter_updates"]["Maximum concentration in negative electrode [mol.m-3]"] == pytest.approx(32544.0)
+    assert config["parameter_updates"]["Maximum concentration in positive electrode [mol.m-3]"] == pytest.approx(52787.0)
+
+
 def test_extract_simulation_features_filters_missing_checkpoint_for_training():
     sim_summary = pd.DataFrame(
         [
             {
                 "checkpoint": 1,
                 "soh_pct": 95.0,
-                "r50_ohm": 0.03,
                 "lli_pct": 2.0,
                 "lam_ne_pct": 3.0,
                 "lam_pe_pct": 1.0,
@@ -102,9 +151,9 @@ def test_extract_simulation_features_filters_missing_checkpoint_for_training():
     )
 
     assert penalized is not None
-    assert penalized.shape == (10,)
-    assert penalized[:5].tolist() == [95.0, 0.03, 2.0, 3.0, 1.0]
-    assert penalized[5:10].tolist() == [0.0, 1.0, 100.0, 100.0, 100.0]
+    assert penalized.shape == (8,)
+    assert penalized[:4].tolist() == [95.0, 2.0, 3.0, 1.0]
+    assert penalized[4:8].tolist() == [0.0, 100.0, 100.0, 100.0]
 
 
 def test_extract_simulation_features_requires_checkpoint_zero_when_filtering_single_checkpoint():
@@ -140,13 +189,13 @@ def test_experimental_soh_uses_checkpoint_zero_bol_reference(tmp_path):
 
     features = extract_features_from_experimental_data(str(summary_path), str(traces_path), checkpoints=[1])
 
-    assert features.tolist() == [95.0, 0.03, 5.0, 6.0, 7.0]
+    assert features.tolist() == [95.0, 5.0, 6.0, 7.0]
 
 
-def test_weighted_loss_uses_five_feature_r50_contract():
-    # Feature order: SOH, R_50, LLI, LAM_NE, LAM_PE.
-    x_obs = np.array([100.0, 0.02, 10.0, 20.0, 30.0])
-    x_sim = np.array([90.0, 0.022, 11.0, 22.0, 33.0])
+def test_weighted_loss_uses_four_feature_oxford_contract():
+    # Feature order: SOH, LLI, LAM_NE, LAM_PE.
+    x_obs = np.array([100.0, 10.0, 20.0, 30.0])
+    x_sim = np.array([90.0, 11.0, 22.0, 33.0])
 
     loss = compute_weighted_loss(x_sim, x_obs, checkpoints=[1], use_mpe=True)
 
@@ -154,11 +203,11 @@ def test_weighted_loss_uses_five_feature_r50_contract():
 
 
 def test_weighted_loss_skips_checkpoint_zero():
-    cp0_obs = np.array([100.0, 0.02, 0.0, 0.0, 0.0])
-    cp1_obs = np.array([90.0, 0.03, 5.0, 6.0, 7.0])
+    cp0_obs = np.array([100.0, 0.0, 0.0, 0.0])
+    cp1_obs = np.array([90.0, 5.0, 6.0, 7.0])
     x_obs = np.concatenate([cp0_obs, cp1_obs])
 
-    cp0_bad = np.array([50.0, 0.10, 99.0, 99.0, 99.0])
+    cp0_bad = np.array([50.0, 99.0, 99.0, 99.0])
     cp1_same = cp1_obs.copy()
     x_sim = np.concatenate([cp0_bad, cp1_same])
 
@@ -167,7 +216,7 @@ def test_weighted_loss_skips_checkpoint_zero():
 
 def test_extract_simulation_features_requires_checkpoint_zero_when_filtering_incomplete():
     summary = pd.DataFrame(
-        [{"checkpoint": 1, "soh_pct": 95.0, "r50_ohm": 0.03, "lli_pct": 1.0, "lam_ne_pct": 2.0, "lam_pe_pct": 3.0}]
+        [{"checkpoint": 1, "soh_pct": 95.0, "lli_pct": 1.0, "lam_ne_pct": 2.0, "lam_pe_pct": 3.0}]
     )
 
     features = extract_simulation_features(

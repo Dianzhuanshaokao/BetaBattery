@@ -243,10 +243,10 @@ def optimize_parameters_against_surrogate(
         x_pred_np = x_pred.detach().cpu().numpy()
         loss_value = compute_weighted_loss(x_pred_np, x_obs_np, checkpoints=checkpoints, use_mpe=True)
 
-        # Recompute the differentiable equivalent for the active five-feature loss.
+        # Recompute the differentiable equivalent for the active four-feature loss.
         loss = torch.zeros((), dtype=torch.float32, device=device)
         included = 0
-        feature_weights = [(0, 0.5), (1, 0.125), (2, 0.125), (3, 0.125), (4, 0.125)]
+        feature_weights = [(0, 0.5), (1, 1.0 / 6.0), (2, 1.0 / 6.0), (3, 1.0 / 6.0)]
         n_feat_per_cond = SBI_FEATURES_PER_CHECKPOINT * len(checkpoints)
         n_cond = max(len(x_obs_np) // n_feat_per_cond, 1)
         for cond_idx in range(n_cond):
@@ -324,6 +324,12 @@ def main():
     parser.add_argument("--lr", type=float, default=1e-3, help="Forward surrogate learning rate.")
     parser.add_argument("--inverse-lr", type=float, default=5e-2, help="Inverse optimization learning rate.")
     parser.add_argument("--hidden", type=int, default=128, help="Hidden width for the surrogate MLP.")
+    parser.add_argument(
+        "--data-root",
+        type=Path,
+        default=project_root / "data" / "Oxford_Kokam" / "cleaned",
+        help="Directory containing cleaned condition folders.",
+    )
     parser.add_argument("--output-dir", type=str, default=str(project_root / "results" / "surrogate_calibration"))
     parser.add_argument("--sample-output-dir", type=str, default=None, help="Directory for multi-node sample shards.")
     parser.add_argument("--sample-shard-index", type=int, default=0, help="Shard index for sample mode.")
@@ -342,8 +348,7 @@ def main():
     with open(spec_path, "r") as f:
         spec = json.load(f)
 
-    data_dir = project_root / "data" / "LG_M50T" / "cleaned"
-    conditions = discover_experiment_conditions(data_dir)
+    conditions = discover_experiment_conditions(args.data_root)
     if args.folders:
         requested = {folder.strip() for folder in args.folders.split(",") if folder.strip()}
         conditions = [cond for cond in conditions if cond["name"] in requested]

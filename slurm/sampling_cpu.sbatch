@@ -28,7 +28,7 @@ mkdir -p "${RESULT_DIR}" "${SHARD_DIR}" /home/zxsun/BetaBattery/logs
 
 SIMULATIONS=${SIMULATIONS:-1000}
 JOBS=${JOBS:-64}
-FOLDERS=${FOLDERS:-25T_1C_Expt5_StandardCycle_cell_D}
+FOLDERS=${FOLDERS:-40T_DriveCycle_Oxford_Kokam_cell_1}
 MAX_CHECKPOINTS=${MAX_CHECKPOINTS:-all}
 SOLVER=${SOLVER:-idaklu}
 SHARD_INDEX=${SHARD_INDEX:-0}
@@ -57,6 +57,7 @@ fi
 
 python src/calibration/run_surrogate_calibration.py \
   --mode sample \
+  --data-root /home/zxsun/BetaBattery/data/Oxford_Kokam/cleaned \
   --folders "${FOLDERS}" \
   --max-checkpoints "${MAX_CHECKPOINTS}" \
   --simulations "${SIMULATIONS}" \

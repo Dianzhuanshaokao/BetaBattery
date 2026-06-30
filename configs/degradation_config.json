@@ -1,6 +1,8 @@
 {
+  "dataset": "Oxford_Kokam",
   "model_type": "DFN",
   "parameter_set": "OKane2023",
+  "ocp_parameter_set": "Marquis2019",
   "options": {
     "SEI": "interstitial-diffusion limited",
     "SEI on cracks": "true",
@@ -12,59 +14,77 @@
     ],
     "loss of active material": "stress-driven",
     "contact resistance": "true",
-    "open-circuit potential": "current sigmoid",
     "SEI film resistance": "distributed",
     "SEI porosity change": "true",
     "thermal": "lumped"
   },
   "parameter_updates": {
-    "Ambient temperature [K]": 298.15,
-    "Initial temperature [K]": 298.15,
-    "Nominal cell capacity [A.h]": 5.0
+    "Ambient temperature [K]": 313.15,
+    "Initial temperature [K]": 313.15,
+    "Nominal cell capacity [A.h]": 0.74,
+    "Lower voltage cut-off [V]": 2.7,
+    "Upper voltage cut-off [V]": 4.2,
+    "Electrode height [m]": 0.0585,
+    "Electrode width [m]": 0.0335,
+    "Negative electrode thickness [m]": 0.0001,
+    "Positive electrode thickness [m]": 0.0001,
+    "Separator thickness [m]": 0.000025,
+    "Cell volume [m3]": 0.00000979875,
+    "Number of electrodes connected in parallel to make a cell": 11,
+    "Negative electrode active material volume fraction": 0.716,
+    "Positive electrode active material volume fraction": 0.635,
+    "Negative electrode porosity": 0.25639316407624945,
+    "Positive electrode porosity": 0.365,
+    "Separator porosity": 0.47,
+    "Maximum concentration in negative electrode [mol.m-3]": 32544.0,
+    "Maximum concentration in positive electrode [mol.m-3]": 52787.0
   },
-  "literature_optimized_hyperparameters": [
-    "Inner SEI lithium interstitial diffusivity",
-    "Inner or outer SEI partial molar volume",
-    "SEI growth activation energy",
-    "Dead lithium decay constant",
-    "Lithium plating kinetic rate constant",
-    "Positive electrode LAM constant proportional term",
-    "Negative electrode LAM constant proportional term",
-    "Negative electrode cracking rate",
-    "Negative electrode diffusivity activation energy"
-  ],
+  "initial_soc": null,
+  "initial_stoichiometry_soc": 0.002,
   "experiment_protocol_notes": {
-    "Expt5_StandardCycle": {
+    "Oxford_Kokam_DriveCycle": {
+      "cell": {
+        "source": "Oxford Battery Degradation Dataset 1",
+        "manufacturer": "Kokam",
+        "model": "SLPB533459H4",
+        "nominal_capacity_ah": 0.74,
+        "temperature_c": 40
+      },
+      "modeling_note": "OKane2023 supplies the active degradation mechanisms for smoke testing. The positive and negative electrode OCP functions are overwritten from Marquis2019. The geometry uses the Kokam SLPB533459H4 envelope width and height, with eleven equivalent electrode pairs connected in parallel. Active material volume fractions and porosities are lightly rebalanced to keep the diagnostic capacity near 0.740 Ah; maximum solid concentrations are kept at the OKane2023 values. Initial electrode stoichiometries are set near the fully discharged boundary at SOC=0.002 before solving, avoiding the exact-boundary IDA initial-condition singularity. This is a smoke-test baseline, not a validated parameterization of the Oxford SLPB533459H4 cell.",
       "aging_cycle": {
-        "repeat_per_aging_set": 78,
         "record_period": "30 seconds",
+        "experimental_definition": "2C constant-current/constant-voltage charge followed by Urban Artemis drive-cycle discharge.",
+        "simulation_approximation": "Equivalent full-cycle ageing block using 2C CC-CV charge and 1C discharge to 2.7 V with explicit durations. Checkpoint alignment is controlled by experimental throughput targets.",
         "steps": [
-          "Charge at 0.3C until 4.2V",
-          "Hold at 4.2V until C/100",
+          "Charge at 2C for 3 hours or until 4.2 V",
+          "Hold at 4.2 V until C/100",
           "Rest for 30 minutes",
-          "Discharge at 1C until 2.5V",
+          "Discharge at 1C for 3 hours or until 2.7 V",
           "Rest for 30 minutes"
         ]
       },
       "rpt_schedule": {
-        "contains_long_rpt": false,
-        "contains_short_rpt": false,
-        "default_rpt_config": null,
-        "definition": "Two complete low-rate diagnostic cycles: 0.1C charge/discharge for capacity and dQ/dV, followed by 0.3C charge/discharge for 50% SOC differential resistance. PUL pulse trains are excluded from calibration."
+        "interval": "Every 100 drive cycles in the source dataset",
+        "default_rpt_config": "short",
+        "definition": "Characterisation contains four recorded groups: C1ch, C1dc, OCVch, and OCVdc. The active simulated RPT follows those four groups and uses pseudo-OCV discharge for dQ/dV.",
+        "resistance_note": "The Oxford dataset does not include HPPC/EIS or a measured resistance target in this workflow, so resistance extraction and R_50 loss are disabled."
       },
       "throughput_capacity": {
-        "definition": "Cumulative absolute charge passed by charge, discharge, and RPT diagnostic steps.",
-        "include_rpt_capacity": true
+        "definition": "Cleaned summary uses cycle_count * 2 * 0.740 Ah.",
+        "include_rpt_capacity": false
       }
     }
   },
-  "solver_rtol": 1e-4,
-  "solver_atol": 1e-4,
+  "solver_preference": "idaklu",
+  "solver_rtol": 0.0001,
+  "solver_atol": 0.0001,
+  "return_solution_if_failed_early": true,
+  "early_stopping_soh_threshold": 30.0,
   "var_pts": {
-    "x_n": 10,
-    "x_s": 5,
-    "x_p": 5,
-    "r_n": 20,
-    "r_p": 20
+    "x_n": 8,
+    "x_s": 4,
+    "x_p": 8,
+    "r_n": 16,
+    "r_p": 16
   }
 }

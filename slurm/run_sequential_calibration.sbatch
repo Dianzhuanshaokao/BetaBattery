@@ -33,6 +33,7 @@ export NUMEXPR_NUM_THREADS=1
 python src/calibration/run_sequential_calibration.py \
     --simulations 1000 \
     --jobs 32 \
-    --folders "25T_1C_Expt5_StandardCycle_cell_D" \
+    --data-root /home/zxsun/BetaBattery/data/Oxford_Kokam/cleaned \
+    --folders "40T_DriveCycle_Oxford_Kokam_cell_1" \
     --max-checkpoints 3 \
     --force-fresh

@@ -61,6 +61,66 @@ def test_two_rate_dcir_rejects_near_zero_current_difference():
     with pytest.raises(RuntimeError, match="current difference"):
         simulator.compute_two_rate_dcir_at_soc(reference, measurement)
 
+
+def test_configured_okane_model_uses_marquis_ocp_functions():
+    config = DegradationModelConfig.from_config_file("configs/degradation_config.json")
+    assert config.parameter_set == "OKane2023"
+    assert config.ocp_parameter_set == "Marquis2019"
+
+    sim = CoupledDegradationSimulator(config, ProtocolConfig(n_checkpoints=0))
+    parameter_values = sim.build_parameter_values({})
+    marquis_values = simulator.load_parameter_values_helper("Marquis2019")
+
+    for key in [
+        "Negative electrode OCP [V]",
+        "Negative electrode OCP entropic change [V.K-1]",
+        "Positive electrode OCP [V]",
+        "Positive electrode OCP entropic change [V.K-1]",
+    ]:
+        assert parameter_values[key] is marquis_values[key]
+
+
+def test_configured_model_sets_initial_electrochemical_fractions_to_discharge():
+    config = DegradationModelConfig.from_config_file("configs/degradation_config.json")
+    assert config.initial_soc is None
+    assert config.initial_stoichiometry_soc == pytest.approx(0.002)
+
+    sim = CoupledDegradationSimulator(config, ProtocolConfig(n_checkpoints=0))
+    parameter_values = sim.build_parameter_values({})
+
+    x_n = (
+        parameter_values["Initial concentration in negative electrode [mol.m-3]"]
+        / parameter_values["Maximum concentration in negative electrode [mol.m-3]"]
+    )
+    x_p = (
+        parameter_values["Initial concentration in positive electrode [mol.m-3]"]
+        / parameter_values["Maximum concentration in positive electrode [mol.m-3]"]
+    )
+    assert x_n < 0.01
+    assert x_p > 0.8
+
+
+def test_oxford_geometry_uses_kokam_envelope_and_parallel_layers():
+    config = DegradationModelConfig.from_config_file("configs/degradation_config.json")
+    sim = CoupledDegradationSimulator(config, ProtocolConfig(n_checkpoints=0))
+    parameter_values = sim.build_parameter_values({})
+
+    assert parameter_values["Electrode height [m]"] == pytest.approx(0.0585)
+    assert parameter_values["Electrode width [m]"] == pytest.approx(0.0335)
+    assert parameter_values["Negative electrode thickness [m]"] == pytest.approx(0.0001)
+    assert parameter_values["Positive electrode thickness [m]"] == pytest.approx(0.0001)
+    assert parameter_values["Separator thickness [m]"] == pytest.approx(0.000025)
+    assert parameter_values["Cell volume [m3]"] == pytest.approx(9.79875e-6)
+    assert parameter_values["Number of electrodes connected in parallel to make a cell"] == pytest.approx(11)
+    assert parameter_values["Negative electrode active material volume fraction"] == pytest.approx(0.716)
+    assert parameter_values["Positive electrode active material volume fraction"] == pytest.approx(0.635)
+    assert parameter_values["Negative electrode porosity"] == pytest.approx(0.25639316407624945)
+    assert parameter_values["Positive electrode porosity"] == pytest.approx(0.365)
+    assert parameter_values["Separator porosity"] == pytest.approx(0.47)
+    assert parameter_values["Maximum concentration in negative electrode [mol.m-3]"] == pytest.approx(32544.0)
+    assert parameter_values["Maximum concentration in positive electrode [mol.m-3]"] == pytest.approx(52787.0)
+
+
 def test_parse_protocol_simple():
     cfg = {"charge_c_rate": 1.5, "max_voltage_v": 4.2, "cutoff_current_a": 0.05}
     steps = parse_protocol(cfg)
@@ -142,6 +202,37 @@ def test_simulator_run_includes_bol_checkpoint_zero_when_enabled():
     cp0_trace = traces[(traces["checkpoint"] == 0) & (traces["trace_role"] == "low_rate_discharge")]
     assert not cp0_trace.empty
     assert summary.iloc[0]["r50_ohm"] > 0.0
+
+
+def test_extract_cycle_artifacts_can_disable_resistance_outputs():
+    model_cfg = DegradationModelConfig(
+        parameter_set="Marquis2019",
+        model_options={"SEI": "none", "thermal": "isothermal"},
+        initial_soc=0.5,
+        var_pts={"x_n": 3, "x_s": 3, "x_p": 3, "r_n": 5, "r_p": 5},
+    )
+    protocol_cfg = ProtocolConfig(
+        cycles_per_checkpoint=1,
+        n_checkpoints=1,
+        ageing_cycle_steps=["Charge at 1C for 1 second or until 4.2 V"],
+        rpt_steps=[
+            "Charge at 1C for 1 second or until 4.2 V",
+            "Discharge at 1C for 1 second or until 2.7 V",
+            "Charge at C/18.5 for 1 second or until 4.2 V",
+            "Discharge at C/18.5 for 1 second or until 2.7 V",
+        ],
+        rpt_extractors={
+            "capacity_step_index": 1,
+            "low_rate_discharge_step_index": 3,
+            "low_rate_charge_step_index": 2,
+            "include_resistance": False,
+        },
+    )
+
+    summary, _, _ = CoupledDegradationSimulator(model_cfg, protocol_cfg).run()
+
+    assert "r50_ohm" not in summary.columns
+    assert "hppc_power_w" not in summary.columns
 
 
 def test_protocol_uses_rpt_protocol_for_checkpoint_zero_by_default():
@@ -314,39 +405,29 @@ def test_rpt_config_files_load_short_and_long_protocols():
     assert short_protocol.ageing_period == "30 seconds"
     assert short_protocol.rpt_period == "30 seconds"
     assert short_protocol.rpt_steps == [
-        "Rest for 30 minutes",
-        "Charge at 0.1C until 4.2 V",
-        "Hold at 4.2 V until C/100",
-        "Rest for 30 minutes",
-        "Discharge at 0.1C until 2.5 V",
-        "Rest for 30 minutes",
-        "Charge at 0.3C until 4.2 V",
-        "Hold at 4.2 V until C/100",
-        "Rest for 30 minutes",
-        "Discharge at 0.3C until 2.5 V",
+        "Charge at 1C for 3 hours or until 4.2 V",
+        "Discharge at 1C for 3 hours or until 2.7 V",
+        "Charge at C/18.5 for 24 hours or until 4.2 V",
+        "Discharge at C/18.5 for 24 hours or until 2.7 V",
     ]
     assert short_protocol.rpt_extractors.get("pulse_pairs", []) == []
-    assert short_protocol.rpt_extractors["capacity_step_index"] == 4
-    assert short_protocol.rpt_extractors["low_rate_discharge_step_index"] == 4
-    assert short_protocol.rpt_extractors["low_rate_charge_step_index"] == 1
-    assert short_protocol.rpt_extractors["dcir_reference_discharge_step_index"] == 4
-    assert short_protocol.rpt_extractors["dcir_measure_step_index"] == 9
-    assert short_protocol.rpt_extractors["power_step_index"] == 9
-    assert short_protocol.rpt_extractors["dcir_strategy"] == "two_rate_50pct_soc"
-    assert "dcir_measure_step_index" in short_protocol.rpt_extractors
-    assert "power_step_index" in short_protocol.rpt_extractors
-    assert "dcir_pulse_step_index" not in short_protocol.rpt_extractors
-    assert "hppc_pulse_step_index" not in short_protocol.rpt_extractors
+    assert short_protocol.rpt_extractors["capacity_step_index"] == 1
+    assert short_protocol.rpt_extractors["low_rate_discharge_step_index"] == 3
+    assert short_protocol.rpt_extractors["low_rate_charge_step_index"] == 2
+    assert short_protocol.rpt_extractors["include_resistance"] is False
+    assert "dcir_measure_step_index" not in short_protocol.rpt_extractors
+    assert "power_step_index" not in short_protocol.rpt_extractors
+    assert "fixed_r50_ohm" not in short_protocol.rpt_extractors
 
     long_protocol = ProtocolConfig(rpt_config="long")
     assert long_protocol.ageing_period == "30 seconds"
     assert long_protocol.rpt_period == "30 seconds"
     assert long_protocol.rpt_steps == short_protocol.rpt_steps
     assert long_protocol.rpt_extractors.get("pulse_pairs", []) == []
-    assert "dcir_measure_step_index" in long_protocol.rpt_extractors
-    assert "power_step_index" in long_protocol.rpt_extractors
-    assert "dcir_pulse_step_index" not in long_protocol.rpt_extractors
-    assert "hppc_pulse_step_index" not in long_protocol.rpt_extractors
+    assert long_protocol.rpt_extractors["include_resistance"] is False
+    assert "dcir_measure_step_index" not in long_protocol.rpt_extractors
+    assert "power_step_index" not in long_protocol.rpt_extractors
+    assert "fixed_r50_ohm" not in long_protocol.rpt_extractors
 
 
 def test_average_pul_dcir_uses_mean_voltage_and_current_delta():

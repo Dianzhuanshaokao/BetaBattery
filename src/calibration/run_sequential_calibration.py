@@ -83,6 +83,8 @@ DISCHARGE_THROUGHPUT_COLUMNS = [
 def estimated_total_throughput_per_cycle(condition_name: str, nominal_capacity_ah: float) -> float:
     """Estimate total absolute throughput per aging cycle for fallback alignment."""
     name_lower = condition_name.lower()
+    if "oxford" in name_lower or "kokam" in name_lower:
+        return 2.0 * nominal_capacity_ah
     if "expt1" in name_lower:
         return 0.6 * nominal_capacity_ah
     if "expt2" in name_lower:
@@ -144,6 +146,8 @@ def build_checkpoint_throughput_targets(
 
 def default_rpt_config_for_condition(condition_name: str) -> str | None:
     """Read the condition's default RPT config from degradation_config metadata."""
+    if "oxford" in condition_name.lower() or "kokam" in condition_name.lower():
+        return "short"
     if "expt5" not in condition_name.lower():
         return None
     config_path = project_root / "configs" / "degradation_config.json"
@@ -272,10 +276,22 @@ def run_multi_condition_simulation(
                 nominal_capacity,
             ),
         }
+        rpt_config = default_rpt_config_for_condition(cond["name"])
+        if rpt_config is not None:
+            protocol_kwargs["rpt_config"] = rpt_config
         
         # Adjust protocol steps for specific experiments
         name_lower = cond["name"].lower()
-        if "expt1" in name_lower:
+        if "oxford" in name_lower or "kokam" in name_lower:
+            protocol_kwargs["pre_ageing_steps"] = []
+            protocol_kwargs["ageing_cycle_steps"] = [
+                "Charge at 2C for 3 hours or until 4.2 V",
+                "Hold at 4.2 V until C/100",
+                "Rest for 30 minutes",
+                "Discharge at 1C for 3 hours or until 2.7 V",
+                "Rest for 30 minutes",
+            ]
+        elif "expt1" in name_lower:
             # Expt 1: 0-30% SOC
             protocol_kwargs["pre_ageing_steps"] = []
             protocol_kwargs["ageing_cycle_steps"] = [
@@ -467,6 +483,12 @@ def main():
         help="Number of parallel jobs"
     )
     parser.add_argument(
+        "--data-root",
+        type=Path,
+        default=project_root / "data" / "Oxford_Kokam" / "cleaned",
+        help="Directory containing cleaned condition folders."
+    )
+    parser.add_argument(
         "--folders",
         type=str,
         default=None,
@@ -492,7 +514,7 @@ def main():
     args = parser.parse_args()
 
     spec_path = project_root / "configs" / "calibration_spec.json"
-    data_dir = project_root / "data"
+    data_dir = args.data_root
     results_dir = project_root / "results"
     results_dir.mkdir(parents=True, exist_ok=True)
     

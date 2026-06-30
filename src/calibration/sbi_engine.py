@@ -104,11 +104,10 @@ class HybridPrior(Distribution):
             return log_p.sum(dim=-1)
 
 
-SBI_FEATURE_NAMES = ("soh_pct", "r50_ohm", "lli_pct", "lam_ne_pct", "lam_pe_pct")
+SBI_FEATURE_NAMES = ("soh_pct", "lli_pct", "lam_ne_pct", "lam_pe_pct")
 SBI_FEATURES_PER_CHECKPOINT = len(SBI_FEATURE_NAMES)
 SBI_FEATURE_CLIP_BOUNDS = (
     (40.0, 105.0),
-    (0.0, 0.2),
     (0.0, 30.0),
     (0.0, 30.0),
     (0.0, 30.0),
@@ -162,7 +161,7 @@ def compute_weighted_loss(
     Computes the loss between simulated and observed features.
     If use_mpe is True, computes the Mean Percentage Error (MPE) / MAPE.
     Otherwise, computes the weighted MAE with the specified weights.
-    Features per checkpoint: SOH, R_50, LLI, LAM_NE, and LAM_PE.
+    Features per checkpoint: SOH, LLI, LAM_NE, and LAM_PE.
 
     CP0 is treated as the initial state anchor and is skipped entirely.
     Percentage-error terms with near-zero observed denominators are skipped.
@@ -170,17 +169,15 @@ def compute_weighted_loss(
     n_feat_per_cp = SBI_FEATURES_PER_CHECKPOINT
     feature_weights = weights or {
         "soh": 0.5,
-        "r50": 0.125,
-        "lli": 0.125,
-        "lam_ne": 0.125,
-        "lam_pe": 0.125,
+        "lli": 1.0 / 6.0,
+        "lam_ne": 1.0 / 6.0,
+        "lam_pe": 1.0 / 6.0,
     }
     weighted_features = [
         ("soh", 0),
-        ("r50", 1),
-        ("lli", 2),
-        ("lam_ne", 3),
-        ("lam_pe", 4),
+        ("lli", 1),
+        ("lam_ne", 2),
+        ("lam_pe", 3),
     ]
     n_feat_per_cond = n_feat_per_cp * len(checkpoints)
     
@@ -271,7 +268,6 @@ def extract_simulation_features(
             sum_row = matching_rows.iloc[0]
             features.extend([
                 float(sum_row.get("soh_pct", 100.0)),
-                float(sum_row.get("r50_ohm", 0.015)),
                 float(sum_row.get("lli_pct", 0.0)),
                 float(sum_row.get("lam_ne_pct", 0.0)),
                 float(sum_row.get("lam_pe_pct", 0.0)),
@@ -281,7 +277,6 @@ def extract_simulation_features(
                 return None
             features.extend([
                 0.0,
-                1.0,
                 100.0,
                 100.0,
                 100.0,
@@ -533,7 +528,7 @@ def extract_features_from_experimental_data(
         - checkpoint: int (1, 2, 3...)
         - cycle: int (10, 20, 30...)
         - soh_pct: float (SOH %)
-        - dcir_ohm: float (DCIR in Ohm)
+        - lli_pct, lam_ne_pct, lam_pe_pct: degradation mode estimates
         
     traces_csv_path: Path to CSV containing:
         - checkpoint: int (1, 2, 3...)
@@ -541,25 +536,21 @@ def extract_features_from_experimental_data(
         - capacity_ah: float
     """
     summary_df = pd.read_csv(summary_csv_path)
-    if "r50_ohm" not in summary_df and "dcir_ohm" in summary_df:
-        summary_df = summary_df.rename(columns={"dcir_ohm": "r50_ohm"})
 
     features = []
     for cp in checkpoints:
         cp_summary = summary_df[summary_df["checkpoint"] == cp]
         if not cp_summary.empty:
             soh = float(cp_summary.iloc[0]["soh_pct"])
-            r50 = float(cp_summary.iloc[0]["r50_ohm"])
             lli = float(cp_summary.iloc[0].get("lli_pct", 0.0))
             lam_ne = float(cp_summary.iloc[0].get("lam_ne_pct", 0.0))
             lam_pe = float(cp_summary.iloc[0].get("lam_pe_pct", 0.0))
         else:
             soh = 0.0
-            r50 = 1.0
             lli = 100.0
             lam_ne = 100.0
             lam_pe = 100.0
 
-        features.extend([soh, r50, lli, lam_ne, lam_pe])
+        features.extend([soh, lli, lam_ne, lam_pe])
 
     return np.array(features, dtype=float)

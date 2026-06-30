@@ -234,8 +234,10 @@ def _load_rpt_config(config_name_or_path: str) -> Dict[str, Any]:
 @dataclass
 class DegradationModelConfig:
     parameter_set: str = "OKane2023"
+    ocp_parameter_set: str | None = None
     ambient_temperature_c: float = 25.0
-    initial_soc: float = 0.0
+    initial_soc: float | None = 0.0
+    initial_stoichiometry_soc: float | None = None
     solver_preference: str = "idaklu"
     solver_rtol: float = 1e-6
     solver_atol: float = 1e-6
@@ -254,7 +256,10 @@ class DegradationModelConfig:
         temp_k = data.get("parameter_updates", {}).get("Ambient temperature [K]", 298.15)
         return cls(
             parameter_set=data.get("parameter_set", "OKane2023"),
+            ocp_parameter_set=data.get("ocp_parameter_set"),
             ambient_temperature_c=temp_k - 273.15,
+            initial_soc=data.get("initial_soc", 0.0),
+            initial_stoichiometry_soc=data.get("initial_stoichiometry_soc"),
             model_options=data.get("options", _default_model_options()),
             parameter_updates=data.get("parameter_updates", {}),
             solver_preference=data.get("solver_preference", "idaklu"),
@@ -681,6 +686,22 @@ class CoupledDegradationSimulator:
 
     def build_parameter_values(self, parameter_overrides: Dict[str, Any]) -> pybamm.ParameterValues:
         parameter_values = self.base_parameter_values.copy()
+
+        if self.model_config.ocp_parameter_set:
+            ocp_values = load_parameter_values_helper(self.model_config.ocp_parameter_set)
+            safe_parameter_update(
+                parameter_values,
+                {
+                    key: ocp_values[key]
+                    for key in [
+                        "Negative electrode OCP [V]",
+                        "Negative electrode OCP entropic change [V.K-1]",
+                        "Positive electrode OCP [V]",
+                        "Positive electrode OCP entropic change [V.K-1]",
+                    ]
+                    if key in ocp_values
+                },
+            )
         
         # Apply any default parameter updates from configuration file
         if self.model_config.parameter_updates:
@@ -691,6 +712,11 @@ class CoupledDegradationSimulator:
             {"Ambient temperature [K]": self.model_config.ambient_temperature_c + 273.15},
         )
         safe_parameter_update(parameter_values, parameter_overrides)
+        if self.model_config.initial_stoichiometry_soc is not None:
+            parameter_values.set_initial_state(
+                float(self.model_config.initial_stoichiometry_soc),
+                options=self.model.options,
+            )
         return parameter_values
 
     def run(
@@ -716,7 +742,10 @@ class CoupledDegradationSimulator:
                     solver=self.solver,
                     var_pts=self.model_config.var_pts,
                 )
-                solution = simulation.solve(initial_soc=self.model_config.initial_soc, calc_esoh=False)
+                solve_kwargs: Dict[str, Any] = {"calc_esoh": False}
+                if self.model_config.initial_soc is not None:
+                    solve_kwargs["initial_soc"] = self.model_config.initial_soc
+                solution = simulation.solve(**solve_kwargs)
                 cycle_solution = solution.cycles[-1]
                 if len(cycle_solution.steps) < len(cycle_definition):
                     raise RuntimeError(
@@ -758,7 +787,7 @@ class CoupledDegradationSimulator:
                     var_pts=self.model_config.var_pts,
                 )
                 solve_kwargs: Dict[str, Any] = {"starting_solution": starting_solution}
-                if starting_solution is None:
+                if starting_solution is None and self.model_config.initial_soc is not None:
                     solve_kwargs["initial_soc"] = self.model_config.initial_soc
                 solve_kwargs["calc_esoh"] = False
                 
@@ -836,22 +865,31 @@ class CoupledDegradationSimulator:
         target_throughput_ah = self.protocol.checkpoint_throughput_targets_ah.get(checkpoint)
 
         capacity_step = steps[rpt_offset + int(extractors["capacity_step_index"])]
-        dcir_measure_step_index = extractors.get("dcir_measure_step_index", extractors.get("dcir_pulse_step_index"))
-        power_step_index = extractors.get("power_step_index", extractors.get("hppc_pulse_step_index"))
-        if dcir_measure_step_index is None or power_step_index is None:
-            raise KeyError(
-                "RPT extractors require dcir_measure_step_index/power_step_index "
-                "or legacy dcir_pulse_step_index/hppc_pulse_step_index."
-            )
-        power_step = steps[rpt_offset + int(power_step_index)]
         low_rate_discharge_step = steps[rpt_offset + int(extractors["low_rate_discharge_step_index"])]
         low_rate_charge_step = steps[rpt_offset + int(extractors["low_rate_charge_step_index"])]
-        dcir_reference_step_index = extractors.get("dcir_reference_discharge_step_index")
-        dcir_reference_step, dcir_measure_step = resolve_rpt_dcir_steps(steps, rpt_offset, extractors)
-        if dcir_reference_step_index is None:
-            r50_ohm = compute_dcir_from_steps(dcir_reference_step, dcir_measure_step)
-        else:
-            r50_ohm = compute_two_rate_dcir_at_soc(dcir_reference_step, dcir_measure_step)
+        include_resistance = bool(extractors.get("include_resistance", True))
+        r50_ohm = None
+        hppc_power_w = None
+        if include_resistance:
+            dcir_measure_step_index = extractors.get("dcir_measure_step_index", extractors.get("dcir_pulse_step_index"))
+            power_step_index = extractors.get("power_step_index", extractors.get("hppc_pulse_step_index"))
+            if dcir_measure_step_index is None or power_step_index is None:
+                raise KeyError(
+                    "RPT extractors require dcir_measure_step_index/power_step_index "
+                    "or legacy dcir_pulse_step_index/hppc_pulse_step_index."
+                )
+            power_step = steps[rpt_offset + int(power_step_index)]
+            fixed_r50 = extractors.get("fixed_r50_ohm")
+            dcir_reference_step_index = extractors.get("dcir_reference_discharge_step_index")
+            if fixed_r50 is not None:
+                r50_ohm = float(fixed_r50)
+            else:
+                dcir_reference_step, dcir_measure_step = resolve_rpt_dcir_steps(steps, rpt_offset, extractors)
+            if fixed_r50 is None and dcir_reference_step_index is None:
+                r50_ohm = compute_dcir_from_steps(dcir_reference_step, dcir_measure_step)
+            elif fixed_r50 is None:
+                r50_ohm = compute_two_rate_dcir_at_soc(dcir_reference_step, dcir_measure_step)
+            hppc_power_w = step_max_abs_power(power_step)
 
         row = {
             "checkpoint": checkpoint,
@@ -860,8 +898,6 @@ class CoupledDegradationSimulator:
                 for cp in range(1, checkpoint + 1)
             ),
             "capacity_01c_ah": step_delta(capacity_step, "Discharge capacity [A.h]"),
-            "r50_ohm": r50_ohm,
-            "hppc_power_w": step_max_abs_power(power_step),
             "throughput_ah": step_final(cycle_solution, "Throughput capacity [A.h]"),
             "target_throughput_ah": target_throughput_ah if target_throughput_ah is not None else np.nan,
             "lli_pct": step_final(cycle_solution, "Loss of lithium inventory [%]"),
@@ -870,6 +906,9 @@ class CoupledDegradationSimulator:
             "neg_porosity": step_final(cycle_solution, "X-averaged negative electrode porosity"),
             "voltage_v": step_final(cycle_solution, "Terminal voltage [V]"),
         }
+        if include_resistance:
+            row["r50_ohm"] = float(r50_ohm)
+            row["hppc_power_w"] = float(hppc_power_w)
         for variable in [
             "Loss of capacity to negative SEI [A.h]",
             "Loss of capacity to negative SEI on cracks [A.h]",
@@ -882,12 +921,12 @@ class CoupledDegradationSimulator:
                 continue
 
         pulse_pairs = extractors.get("pulse_pairs", [])
-        pulse_powers: List[float] = [row["hppc_power_w"]]
-        pulse_collection = collect_pul_dcir_until_invalid(steps, rpt_offset, pulse_pairs)
-        pulse_powers.extend(pulse_collection.powers)
-        pulse_dcir_values = pulse_collection.values
-        row.update(pulse_collection.row_updates)
-        if pulse_pairs:
+        if include_resistance and pulse_pairs:
+            pulse_powers: List[float] = [row["hppc_power_w"]]
+            pulse_collection = collect_pul_dcir_until_invalid(steps, rpt_offset, pulse_pairs)
+            pulse_powers.extend(pulse_collection.powers)
+            pulse_dcir_values = pulse_collection.values
+            row.update(pulse_collection.row_updates)
             if not pulse_dcir_values:
                 print(
                     "[Warning] PUL extraction skipped all pulse pairs; keeping primary DCIR value.",
