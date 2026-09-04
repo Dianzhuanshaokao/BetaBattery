@@ -1,0 +1,114 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any
+
+
+@dataclass
+class LifecycleState:
+    soh: float
+    resistance_ohm: float
+    temperature_k: float
+    throughput_ah: float
+    lli_pct: float = 0.0
+    lam_ne_pct: float = 0.0
+    lam_pe_pct: float = 0.0
+    soh_trend: float = 0.0
+    resistance_trend: float = 0.0
+    uncertainty_score: float = 0.0
+
+
+@dataclass
+class LifecycleAction:
+    c_rate_1: float
+    c_rate_2: float
+    c_rate_3: float
+    i_cut_a: float
+
+
+@dataclass
+class ConstraintCosts:
+    time_violation: float
+    temperature_violation: float
+    voltage_violation: float
+    plating_violation: float
+
+
+@dataclass
+class TransitionRisks:
+    life_damage: float
+    plating_risk: float
+    thermal_risk: float
+
+
+@dataclass
+class UncertaintyBundle:
+    next_state_std: dict[str, float]
+    risk_std: dict[str, float]
+
+
+@dataclass
+class EpisodeStepSample:
+    state: LifecycleState
+    action: LifecycleAction
+    next_state: LifecycleState
+    constraints: ConstraintCosts
+    risks: TransitionRisks
+    uncertainty: UncertaintyBundle
+    labels: dict[str, float]
+
+
+_FLOAT_FIELDS = {
+    "soh": "soh_pct",
+    "resistance_ohm": "r50_ohm",
+    "temperature_k": "temperature_k",
+    "throughput_ah": "throughput_ah",
+    "lli_pct": "lli_pct",
+    "lam_ne_pct": "lam_ne_pct",
+    "lam_pe_pct": "lam_pe_pct",
+}
+
+
+def _safe_float(value: Any, default: float) -> float:
+    try:
+        if value is None:
+            return default
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def summary_row_to_lifecycle_state(summary_row: dict[str, Any]) -> LifecycleState:
+    values = {
+        field: _safe_float(summary_row.get(source), default)
+        for field, source, default in [
+            ("soh", _FLOAT_FIELDS["soh"], 100.0),
+            ("resistance_ohm", _FLOAT_FIELDS["resistance_ohm"], 0.03),
+            ("temperature_k", _FLOAT_FIELDS["temperature_k"], 298.15),
+            ("throughput_ah", _FLOAT_FIELDS["throughput_ah"], 0.0),
+            ("lli_pct", _FLOAT_FIELDS["lli_pct"], 0.0),
+            ("lam_ne_pct", _FLOAT_FIELDS["lam_ne_pct"], 0.0),
+            ("lam_pe_pct", _FLOAT_FIELDS["lam_pe_pct"], 0.0),
+        ]
+    }
+    return LifecycleState(**values)
+
+
+def build_episode_step_sample(
+    state: LifecycleState,
+    action: LifecycleAction,
+    next_state: LifecycleState,
+    constraints: ConstraintCosts,
+    risks: TransitionRisks,
+    uncertainty: UncertaintyBundle,
+    labels: dict[str, float] | None = None,
+) -> EpisodeStepSample:
+    return EpisodeStepSample(
+        state=state,
+        action=action,
+        next_state=next_state,
+        constraints=constraints,
+        risks=risks,
+        uncertainty=uncertainty,
+        labels=labels or {},
+    )

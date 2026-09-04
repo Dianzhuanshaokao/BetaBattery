@@ -123,12 +123,21 @@ reward = - 时间成本 - 退化成本 - RUL 损失风险
 | `configs/degradation_config.json` | PyBaMM 模型、退化机制和实验协议配置 |
 | `configs/rpt_short.json` / `configs/rpt_long.json` | Oxford RPT 诊断协议定义 |
 | `configs/rl_config.json` | 强化学习环境的 C-rate 范围、奖励权重和训练参数 |
+| `configs/rl_lifecycle_config.json` | 闭环生命周期环境（动作、状态、不确定度、约束）配置 |
+| `configs/state_schema.json` | 统一 state/action/constraint/risk 字段契约 |
+| `configs/constraints_config.json` | deadline/温度/电压/析锂约束参数 |
+| `configs/posterior_sampling_config.json` | twin 后验噪声与采样设置 |
 | `src/degradation/simulator.py` | 构建 PyBaMM 老化协议、运行仿真、提取退化特征 |
 | `src/calibration/sbi_engine.py` | SBI 校准、特征裁剪、加权损失和后验参数筛选 |
 | `src/calibration/run_surrogate_calibration.py` | 批量采样、训练前向代理模型、反演参数并验证 |
 | `src/rul_prediction/features.py` | 从早期循环中提取容量和内阻趋势特征 |
 | `src/rul_prediction/models.py` | RUL 预测基线模型 |
 | `src/rl/env.py` | 分段 C-rate 强化学习环境 |
+| `src/lifecycle/contracts.py` | 闭环训练统一样本契约（state/action/constraint/risk/uncertainty） |
+| `src/twin/posterior.py` | twin 后验状态与残差更新 |
+| `src/transition_model/model.py` | 动作条件化一步状态转移与风险/不确定度输出 |
+| `src/control/safety.py` | deadline/温度/电压/析锂约束安全屏障 |
+| `src/evaluation/replay.py` | twin 回放一致性与策略排序一致性评估 |
 | `process_oxford_kokam.py` | Oxford Kokam 原始数据清洗 |
 | `process_lg_m50.py` | LG M50 原始数据清洗 |
 | `process_calce.py` | CALCE 原始数据清洗 |

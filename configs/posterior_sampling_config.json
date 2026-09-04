@@ -1,0 +1,28 @@
+{
+  "feature_names": [
+    "soh",
+    "resistance_ohm",
+    "temperature_k",
+    "throughput_ah",
+    "lli_pct",
+    "lam_ne_pct",
+    "lam_pe_pct",
+    "soh_trend",
+    "resistance_trend",
+    "uncertainty_score"
+  ],
+  "process_noise": {
+    "soh": 0.4,
+    "resistance_ohm": 0.001,
+    "temperature_k": 0.25,
+    "throughput_ah": 0.05,
+    "lli_pct": 0.2,
+    "lam_ne_pct": 0.2,
+    "lam_pe_pct": 0.2,
+    "soh_trend": 0.05,
+    "resistance_trend": 0.0001,
+    "uncertainty_score": 0.02
+  },
+  "posterior_std_floor": 0.0001,
+  "rng_seed": 2026
+}
