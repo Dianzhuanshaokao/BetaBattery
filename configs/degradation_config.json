@@ -3,6 +3,15 @@
   "model_type": "DFN",
   "parameter_set": "OKane2023",
   "ocp_parameter_set": "Marquis2019",
+  "negative_ocp_path": null,
+  "positive_ocp_path": null,
+  "available_dataset_ocp_mapping": {
+    "Oxford_Kokam": "Marquis2019 (LCO / Graphite)",
+    "LG_M50T": "Chen2020 (NMC811 / Gr-SiOx)",
+    "XJTU": "Mohtat2020 (NMC / Graphite)",
+    "CALCE": "Mohtat2020 (NMC / Graphite)",
+    "LFP_Severson": "Prada2013 (LFP / Graphite)"
+  },
   "options": {
     "SEI": "interstitial-diffusion limited",
     "SEI on cracks": "true",

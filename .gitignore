@@ -16,6 +16,8 @@ venv.bak/
 # Project Outputs / Logs
 logs/
 sbi-logs/
+slurm_logs/
+*.log
 results/
 outputs/
 

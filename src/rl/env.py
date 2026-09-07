@@ -13,10 +13,18 @@ from lifecycle.contracts import (
     build_episode_step_sample,
 )
 from transition_model.model import ProbabilisticTransitionModel
-from twin.posterior import TwinEstimator
+from twin.posterior import ResidualModel, TwinEstimator
 
 
 class BaselineBatteryChargingEnv(gym.Env):
+    """Historical baseline charging environment with heuristic empirical degradation formulas.
+
+    .. deprecated::
+        Retained as an empirical baseline for regression tests and benchmarking.
+        For the closed-loop digital twin MVP described in
+        `docs/comments_by_zhang/alphaLIB_digital_twin_rl_mvp.md`,
+        use :class:`LifecycleBatteryChargingEnv`.
+    """
     metadata = {"render_modes": ["human"]}
 
     def __init__(self, config_path):
@@ -94,6 +102,18 @@ class BaselineBatteryChargingEnv(gym.Env):
 
 
 class LifecycleBatteryChargingEnv(gym.Env):
+    """AlphaLIB Closed-Loop Digital Twin Reinforcement Learning Environment.
+
+    Implements the lifecycle CMDP specification from `docs/comments_by_zhang/alphaLIB_digital_twin_rl_mvp.md`:
+    - Action: Complete 0% -> 100% charging protocol [C1, C2, C3, Icut].
+    - Observation: 10-dimensional belief state [SOH, R, T, Throughput, LLI, LAM_NE, LAM_PE,
+      SOH trend, R trend, uncertainty].
+    - Transition & Twin: Action-conditioned probabilistic transition model combined with
+      Kalman-filter twin posterior estimation and residual compensation.
+    - Safety Shield: Runtime enforcement of charging deadline (|t - tau_ref| <= epsilon),
+      maximum temperature, maximum voltage, and lithium plating risk.
+    - Reward: Incremental life damage -d_life(t) with violations handled via safety shield.
+    """
     metadata = {"render_modes": ["human"]}
 
     _state_keys = [
@@ -132,10 +152,18 @@ class LifecycleBatteryChargingEnv(gym.Env):
         self.eol_soh_pct = float(self.config.get("eol_soh_pct", 80.0))
 
         process_noise = self.config["twin"]["process_noise"]
+        residual_model = None
+        residual_bias_path = self.config["twin"].get("residual_bias_path")
+        if residual_bias_path:
+            import pathlib
+            p = pathlib.Path(residual_bias_path)
+            if p.exists():
+                residual_model = ResidualModel.load_from_json(p)
         self.twin = TwinEstimator(
             feature_names=self._state_keys,
             process_noise=process_noise,
             posterior_std_floor=float(self.config["twin"].get("posterior_std_floor", 1e-4)),
+            residual_model=residual_model,
             rng_seed=int(self.config["twin"].get("rng_seed", 0)),
         )
         self.transition_model = ProbabilisticTransitionModel(self.config["transition_model"])
@@ -209,7 +237,6 @@ class LifecycleBatteryChargingEnv(gym.Env):
                 c_rate_1=float(safe_action[0]),
                 c_rate_2=float(safe_action[1]),
                 c_rate_3=float(safe_action[2]),
-                i_cut_a=float(safe_action[3]),
             ),
             next_state=LifecycleState(**self.belief.mean),
             constraints=ConstraintCosts(

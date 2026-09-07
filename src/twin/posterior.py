@@ -5,6 +5,11 @@ from dataclasses import dataclass
 import numpy as np
 
 
+from pathlib import Path
+from typing import Any
+import json
+
+
 @dataclass
 class TwinBeliefState:
     mean: dict[str, float]
@@ -12,11 +17,17 @@ class TwinBeliefState:
 
 
 class ResidualModel:
-    def __init__(self, feature_names: list[str], alpha: float = 0.1):
-        self.feature_names = feature_names
+    def __init__(
+        self,
+        feature_names: list[str],
+        alpha: float = 0.1,
+        initial_bias: dict[str, float] | None = None,
+        initial_scale: dict[str, float] | None = None,
+    ):
+        self.feature_names = list(feature_names)
         self.alpha = float(alpha)
-        self.bias = {name: 0.0 for name in feature_names}
-        self.scale = {name: 0.0 for name in feature_names}
+        self.bias = {name: float((initial_bias or {}).get(name, 0.0)) for name in self.feature_names}
+        self.scale = {name: float((initial_scale or {}).get(name, 0.0)) for name in self.feature_names}
 
     def update(self, predicted: dict[str, float], observed: dict[str, float]) -> None:
         for name in self.feature_names:
@@ -32,6 +43,41 @@ class ResidualModel:
             name: float(predicted.get(name, 0.0) + self.bias.get(name, 0.0))
             for name in self.feature_names
         }
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "feature_names": list(self.feature_names),
+            "alpha": self.alpha,
+            "bias": dict(self.bias),
+            "scale": dict(self.scale),
+        }
+
+    def save_to_json(self, path: Path | str) -> None:
+        p = Path(path)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        with open(p, "w") as f:
+            json.dump(self.to_dict(), f, indent=2)
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any], alpha: float = 0.1) -> ResidualModel:
+        feature_names = data.get("feature_names") or data.get("features")
+        bias = data.get("mean_bias") or data.get("bias", {})
+        scale = data.get("std_bias") or data.get("scale", {})
+        if not feature_names:
+            feature_names = sorted(list(bias.keys()))
+        return cls(
+            feature_names=list(feature_names),
+            alpha=float(data.get("alpha", alpha)),
+            initial_bias=bias,
+            initial_scale=scale,
+        )
+
+    @classmethod
+    def load_from_json(cls, path: Path | str, alpha: float = 0.1) -> ResidualModel:
+        p = Path(path)
+        with open(p, "r") as f:
+            data = json.load(f)
+        return cls.from_dict(data, alpha=alpha)
 
 
 class TwinEstimator:

@@ -1,8 +1,13 @@
+import sys
 from pathlib import Path
 
 import pandas as pd
 import pytest
 from scipy.io import savemat
+
+DATA_OXFORD_DIR = Path(__file__).resolve().parents[1] / "data" / "Oxford_Kokam"
+if str(DATA_OXFORD_DIR) not in sys.path:
+    sys.path.insert(0, str(DATA_OXFORD_DIR))
 
 from process_oxford_kokam import process_dataset
 

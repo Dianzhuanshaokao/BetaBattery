@@ -32,6 +32,8 @@ def main():
             
     except Exception as e:
         tb = traceback.format_exc()
+        sys.stderr.write(tb)
+        sys.stderr.flush()
         try:
             with open(output_path, "wb") as f:
                 pickle.dump({

@@ -28,7 +28,7 @@ def test_summary_row_to_lifecycle_state_maps_main_fields():
 def test_build_episode_step_sample_contains_all_channels():
     sample = build_episode_step_sample(
         state=LifecycleState(100.0, 0.03, 298.15, 0.0),
-        action=LifecycleAction(1.0, 0.8, 0.5, 0.05),
+        action=LifecycleAction(1.0, 0.8, 0.5),
         next_state=LifecycleState(99.8, 0.031, 300.15, 4.0),
         constraints=ConstraintCosts(0.0, 0.0, 0.0, 0.01),
         risks=TransitionRisks(0.2, 0.05, 0.01),
@@ -37,3 +37,20 @@ def test_build_episode_step_sample_contains_all_channels():
     )
     assert sample.labels["rulrepeat_proxy"] == 19.8
     assert sample.constraints.plating_violation == 0.01
+
+
+def test_lifecycle_state_and_action_serialization():
+    state = LifecycleState(98.0, 0.035, 300.0, 50.0, lli_pct=2.0)
+    d = state.to_dict()
+    assert d["soh"] == 98.0
+    assert d["lli_pct"] == 2.0
+    reconstructed = LifecycleState.from_dict(d)
+    assert reconstructed.soh == state.soh
+    assert reconstructed.resistance_ohm == state.resistance_ohm
+
+    action = LifecycleAction(1.2, 0.9, 0.6)
+    arr = action.to_array()
+    assert arr == [1.2, 0.9, 0.6]
+    action_reconstructed = LifecycleAction.from_array(arr)
+    assert action_reconstructed == action
+

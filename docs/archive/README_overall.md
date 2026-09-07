@@ -89,31 +89,19 @@ Oxford 当前使用的 RPT 特征包括：
 
 总体研究目标是在该基线之上扩展可解释神经网络预测器。例如可以采用多分支结构：一个分支处理早期循环序列，一个分支处理物理超参数，一个分支处理充电协议参数，最后通过注意力权重、特征归因或单调约束输出 RUL。这样既保留神经网络的非线性表达能力，又能通过物理参数和特征贡献解释寿命变化来源。
 
-## 5. 第三阶段：基于 RUL 早期预测的强化学习充电优化
+## 5. 第三阶段：基于数字孪生与安全屏障的强化学习充电优化 (AlphaLIB MVP)
 
-第三阶段在特定电池上在线运行强化学习模块。强化学习智能体根据当前电池状态和 RUL 早期预测结果，选择分段充电参数，在充电速度和寿命损失之间进行权衡。
+第三阶段在特定电芯上运行全生命周期强化学习控制模块。根据张老师架构建议（`docs/comments_by_zhang/alphaLIB_digital_twin_rl_mvp.md`），系统从传统的经验公式分段环境演进为基于数字孪生后验估计的全生命周期 CMDP 环境：
 
-当前 `src/rl/env.py` 提供了 Gymnasium 环境 `BatteryChargingEnv`，动作空间为三段 SOC 区间的连续 C-rate：
+### 5.1 全生命周期闭环环境 (`LifecycleBatteryChargingEnv`)
+- **动作协议**：动作包含三段 C-rate 与 CV 截止电流 `a_t = [C1, C2, C3, Icut]`，单步执行 0%→100% 完整充电协议。
+- **状态空间**：扩展为 10 维孪生后验量 `[SOH, R, T, throughput, LLI, LAM_NE, LAM_PE, SOH趋势, R趋势, 不确定度]`。
+- **硬约束与安全屏障 (`SafetyShield`)**：固定参考充电时间 $\tau_{\text{ref}}$，强制满足 $|t_{\text{charge}} - \tau_{\text{ref}}| \le \epsilon$；实时拦截并修正违反温度上限、截止电压或析锂边界的候选动作。
+- **即时奖励**：采用增量寿命损伤 $r_t = -d_{\text{life}}(t)$，由长期 Damage Critic 学习累积衰减期望，避免任意多目标加权引起的策略退化。
 
-- 低 SOC 段：0 到 40%
-- 中 SOC 段：40% 到 70%
-- 高 SOC 段：70% 到 80%
+### 5.2 历史基线环境 (`BaselineBatteryChargingEnv`, 归档)
+- 保留原 `src/rl/env.py` 中基于三段经验衰减公式的基准环境 `BaselineBatteryChargingEnv`（别名 `BatteryChargingEnv`），动作仅控制 3 段 C-rate，用于历史算法基线对照。
 
-`configs/rl_config.json` 定义了每段 C-rate 的上下界、时间权重、退化权重和训练参数。环境观测包含：
-
-- SOC
-- SOH
-- 内阻
-- 温度
-- 累计 throughput
-
-奖励函数惩罚充电时间和 SOH 损失。后续接入 RUL 预测模块后，奖励可以进一步改写为：
-
-```text
-reward = - 时间成本 - 退化成本 - RUL 损失风险
-```
-
-其中 RUL 损失风险由第二阶段预测器在线估计，使智能体在每一次充电策略更新时都能看到该策略对未来寿命的影响。
 
 ## 6. 关键模块说明
 

@@ -18,7 +18,7 @@ class SafetyShield:
     def __init__(self, config: dict):
         self.c_rate_min = np.asarray(config["c_rate_min"], dtype=float)
         self.c_rate_max = np.asarray(config["c_rate_max"], dtype=float)
-        self.i_cut_bounds = np.asarray(config["i_cut_bounds"], dtype=float)
+        self.i_cut_fixed_a = float(config.get("i_cut_fixed_a", 0.05))
         self.tau_ref = float(config["tau_ref_hours"])
         self.tau_epsilon = float(config["tau_epsilon_hours"])
         self.t_limit = float(config["temperature_limit_k"])
@@ -27,10 +27,8 @@ class SafetyShield:
         self.v_proxy_nominal = float(config.get("voltage_proxy_nominal_v", 4.2))
 
     def project_action(self, action: np.ndarray) -> np.ndarray:
-        projected = np.asarray(action, dtype=float).copy()
-        projected[:3] = np.clip(projected[:3], self.c_rate_min, self.c_rate_max)
-        projected[3] = float(np.clip(projected[3], self.i_cut_bounds[0], self.i_cut_bounds[1]))
-        return projected
+        projected = np.asarray(action[:3], dtype=float).copy()
+        return np.clip(projected, self.c_rate_min, self.c_rate_max)
 
     def enforce(self, action: np.ndarray, transition_model, state: dict[str, float], context: dict[str, float]) -> tuple[np.ndarray, ConstraintReport]:
         candidate = self.project_action(action)
@@ -41,8 +39,7 @@ class SafetyShield:
             if report.feasible:
                 return candidate, report
 
-            candidate[:3] = np.maximum(self.c_rate_min, candidate[:3] * 0.92)
-            candidate[3] = float(min(self.i_cut_bounds[1], candidate[3] + 0.02))
+            candidate = np.maximum(self.c_rate_min, candidate * 0.92)
 
         final_outcome = transition_model.step(state=state, action=candidate, context=context)
         return candidate, self.evaluate(final_outcome.diagnostics, final_outcome.risks)

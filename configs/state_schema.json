@@ -12,7 +12,7 @@
     "resistance_trend",
     "uncertainty_score"
   ],
-  "action_fields": ["c_rate_1", "c_rate_2", "c_rate_3", "i_cut_a"],
+  "action_fields": ["c_rate_1", "c_rate_2", "c_rate_3"],
   "constraint_fields": ["time_violation", "temperature_violation", "voltage_violation", "plating_violation"],
   "risk_fields": ["life_damage", "plating_risk", "thermal_risk"]
 }

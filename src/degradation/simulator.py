@@ -27,6 +27,8 @@ from .rpt_features import compute_dqdv_curve, compute_soh_pct, features_to_frame
 
 
 def load_parameter_values_helper(parameter_set: str) -> pybamm.ParameterValues:
+    if parameter_set in ("OKane2023", "OKane_2023"):
+        parameter_set = "OKane2022"
     try:
         params = pybamm.ParameterValues(parameter_set)
     except Exception:
@@ -50,8 +52,20 @@ def load_parameter_values_helper(parameter_set: str) -> pybamm.ParameterValues:
         updates["Initial SEI on cracks thickness [m]"] = initial_inner + initial_outer
     if "SEI partial molar volume [m3.mol-1]" not in params:
         updates["SEI partial molar volume [m3.mol-1]"] = params.get("Outer SEI partial molar volume [m3.mol-1]", 9.585e-05)
+    if "Inner SEI partial molar volume [m3.mol-1]" not in params:
+        updates["Inner SEI partial molar volume [m3.mol-1]"] = params.get("SEI partial molar volume [m3.mol-1]", 9.585e-05)
+    if "Outer SEI partial molar volume [m3.mol-1]" not in params:
+        updates["Outer SEI partial molar volume [m3.mol-1]"] = params.get("SEI partial molar volume [m3.mol-1]", 9.585e-05)
     if "SEI lithium interstitial diffusivity [m2.s-1]" not in params:
         updates["SEI lithium interstitial diffusivity [m2.s-1]"] = params.get("Inner SEI lithium interstitial diffusivity [m2.s-1]", 1e-20)
+    if "Inner SEI lithium interstitial diffusivity [m2.s-1]" not in params:
+        updates["Inner SEI lithium interstitial diffusivity [m2.s-1]"] = params.get("SEI lithium interstitial diffusivity [m2.s-1]", 1e-20)
+    if "Negative electrode cracking rate factor [m.(Pa.m0.5)-m_cr]" not in params:
+        updates["Negative electrode cracking rate factor [m.(Pa.m0.5)-m_cr]"] = 3.9e-20
+    if "Negative electrode diffusivity activation energy [J.mol-1]" not in params:
+        updates["Negative electrode diffusivity activation energy [J.mol-1]"] = params.get(
+            "Negative electrode diffusion activation energy [J.mol-1]", 17800.0
+        )
     if updates:
         params.update(updates, check_already_exists=False)
     return params
@@ -231,10 +245,66 @@ def _load_rpt_config(config_name_or_path: str) -> Dict[str, Any]:
     return config
 
 
+DATASET_OCP_MAPPING: Dict[str, str] = {
+    "Oxford_Kokam": "Marquis2019",
+    "LG_M50T": "Chen2020",
+    "XJTU": "Mohtat2020",
+    "CALCE": "Mohtat2020",
+    "LFP_Severson": "Prada2013",
+    "A123": "Prada2013",
+}
+
+
+def resolve_ocp_parameter_set(dataset_name: str | None = None, explicit_ocp: str | None = None) -> str | None:
+    """Resolve the appropriate PyBaMM OCP parameter set based on dataset name and explicit override."""
+    if explicit_ocp:
+        return explicit_ocp
+    if dataset_name:
+        clean = dataset_name.strip()
+        for key, ocp in DATASET_OCP_MAPPING.items():
+            if key.lower() in clean.lower():
+                return ocp
+    return None
+
+
+def load_custom_ocp_from_file(path: str | Path) -> Callable[[Any], Any]:
+    """Load empirical OCP tabular data (CSV or NumPy) and return a PyBaMM Interpolant callable."""
+    p = Path(path)
+    if not p.exists():
+        raise FileNotFoundError(f"Custom OCP file not found: {p}")
+    if p.suffix.lower() == ".csv":
+        df = pd.read_csv(p)
+        cols = list(df.columns)
+        x_data = df[cols[0]].to_numpy(dtype=float)
+        y_data = df[cols[1]].to_numpy(dtype=float)
+    elif p.suffix.lower() in {".npz", ".npy"}:
+        arr = np.load(p)
+        if isinstance(arr, np.lib.npyio.NpzFile):
+            x_data = arr["stoichiometry"] if "stoichiometry" in arr else arr[arr.files[0]]
+            y_data = arr["ocp_v"] if "ocp_v" in arr else arr[arr.files[1]]
+        else:
+            x_data = arr[:, 0]
+            y_data = arr[:, 1]
+    else:
+        raise ValueError(f"Unsupported custom OCP file extension: {p.suffix}")
+
+    sort_idx = np.argsort(x_data)
+    x_data = x_data[sort_idx]
+    y_data = y_data[sort_idx]
+
+    def _interp(stoich: Any) -> Any:
+        return pybamm.Interpolant(x_data, y_data, stoich)
+
+    return _interp
+
+
 @dataclass
 class DegradationModelConfig:
     parameter_set: str = "OKane2023"
     ocp_parameter_set: str | None = None
+    dataset_name: str | None = None
+    negative_ocp_path: str | None = None
+    positive_ocp_path: str | None = None
     ambient_temperature_c: float = 25.0
     initial_soc: float | None = 0.0
     initial_stoichiometry_soc: float | None = None
@@ -249,14 +319,23 @@ class DegradationModelConfig:
     var_pts: Dict[str, int] = field(default_factory=_default_var_pts)
     parameter_updates: Dict[str, Any] = field(default_factory=dict)
 
+    def __post_init__(self) -> None:
+        if self.ocp_parameter_set is None and self.dataset_name is not None:
+            self.ocp_parameter_set = resolve_ocp_parameter_set(self.dataset_name, None)
+
     @classmethod
     def from_config_file(cls, config_path: Path | str) -> DegradationModelConfig:
         with open(config_path, "r") as f:
             data = json.load(f)
         temp_k = data.get("parameter_updates", {}).get("Ambient temperature [K]", 298.15)
+        dataset = data.get("dataset") or data.get("dataset_name")
+        ocp_param_set = resolve_ocp_parameter_set(dataset, data.get("ocp_parameter_set"))
         return cls(
             parameter_set=data.get("parameter_set", "OKane2023"),
-            ocp_parameter_set=data.get("ocp_parameter_set"),
+            ocp_parameter_set=ocp_param_set,
+            dataset_name=dataset,
+            negative_ocp_path=data.get("negative_ocp_path"),
+            positive_ocp_path=data.get("positive_ocp_path"),
             ambient_temperature_c=temp_k - 273.15,
             initial_soc=data.get("initial_soc", 0.0),
             initial_stoichiometry_soc=data.get("initial_stoichiometry_soc"),
@@ -658,6 +737,15 @@ def diagnose_solver_failure(error: Exception) -> str:
     return f"General Casadi/PyBaMM Solver Error: {type(error).__name__} ({str(error)})"
 
 
+def build_pybamm_model(
+    model_config: DegradationModelConfig | None = None,
+) -> tuple[pybamm.BaseModel, pybamm.ParameterValues, pybamm.BaseSolver]:
+    """Build PyBaMM DFN model, parameter values, and solver from DegradationModelConfig."""
+    simulator = CoupledDegradationSimulator(model_config=model_config)
+    params = simulator.build_parameter_values({})
+    return simulator.model, params, simulator.solver
+
+
 class CoupledDegradationSimulator:
     def __init__(self, model_config: DegradationModelConfig | None = None, protocol: ProtocolConfig | None = None):
         if model_config is None:
@@ -702,6 +790,14 @@ class CoupledDegradationSimulator:
                     if key in ocp_values
                 },
             )
+
+        if self.model_config.negative_ocp_path:
+            neg_ocp_fn = load_custom_ocp_from_file(self.model_config.negative_ocp_path)
+            parameter_values.update({"Negative electrode OCP [V]": neg_ocp_fn}, check_already_exists=False)
+
+        if self.model_config.positive_ocp_path:
+            pos_ocp_fn = load_custom_ocp_from_file(self.model_config.positive_ocp_path)
+            parameter_values.update({"Positive electrode OCP [V]": pos_ocp_fn}, check_already_exists=False)
         
         # Apply any default parameter updates from configuration file
         if self.model_config.parameter_updates:
