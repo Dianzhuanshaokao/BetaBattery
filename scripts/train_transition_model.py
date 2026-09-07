@@ -1,0 +1,168 @@
+#!/usr/bin/env python3
+"""
+Offline Deep Ensemble Transition Model Training Script.
+
+Trains a DeepEnsembleTransitionModel on P2D transition samples (e.g. Oxford Kokam 2,000 samples)
+and saves the ensemble weights to results/transition_model/.
+"""
+
+from __future__ import annotations
+
+import argparse
+import logging
+import sys
+from pathlib import Path
+
+import numpy as np
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT / "src") not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT / "src"))
+
+from transition_model.deep_ensemble import DeepEnsembleTransitionModel
+
+
+def setup_logger() -> logging.Logger:
+    logger = logging.getLogger("train_transition_model")
+    logger.setLevel(logging.INFO)
+    if not logger.handlers:
+        fmt = logging.Formatter("%(asctime)s [%(levelname)s] [%(name)s]: %(message)s")
+        sh = logging.StreamHandler(sys.stdout)
+        sh.setFormatter(fmt)
+        logger.addHandler(sh)
+    return logger
+
+
+def train_transition_model(
+    data_path: Path,
+    output_weights_path: Path,
+    num_models: int = 5,
+    hidden_dim: int = 128,
+    epochs: int = 60,
+    batch_size: int = 64,
+    lr: float = 1e-3,
+    val_split: float = 0.2,
+    seed: int = 42,
+    logger: logging.Logger | None = None,
+) -> dict[str, float]:
+    if logger is None:
+        logger = setup_logger()
+
+    if not data_path.exists():
+        raise FileNotFoundError(f"Transition dataset not found at {data_path}")
+
+    logger.info(f"Loading transition dataset from {data_path}...")
+    npz_data = np.load(data_path)
+    data_dict = {k: npz_data[k] for k in npz_data.files}
+
+    n_samples = data_dict["states"].shape[0]
+    logger.info(f"Loaded {n_samples} transition samples (states: {data_dict['states'].shape}).")
+
+    rng = np.random.default_rng(seed)
+    indices = rng.permutation(n_samples)
+    n_val = int(n_samples * val_split)
+    val_idx = indices[:n_val]
+    train_idx = indices[n_val:]
+
+    train_data = {k: v[train_idx] for k, v in data_dict.items()}
+    val_data = {k: v[val_idx] for k, v in data_dict.items()}
+
+    logger.info(f"Train split: {len(train_idx)} samples | Validation split: {len(val_idx)} samples")
+
+    model = DeepEnsembleTransitionModel(
+        num_models=num_models,
+        hidden_dim=hidden_dim,
+        input_dim=18,
+        output_dim=16,
+    )
+
+    logger.info(f"Fitting Deep Ensemble ({num_models} MLPs, {epochs} epochs, lr={lr})...")
+    avg_loss = model.fit(
+        train_data,
+        epochs=epochs,
+        batch_size=batch_size,
+        lr=lr,
+        seed=seed,
+    )
+    logger.info(f"Ensemble training completed. Final average training loss: {avg_loss:.6f}")
+
+    # Evaluate on validation split
+    val_states = val_data["states"]
+    val_actions = val_data["actions"]
+    val_next_states = val_data["next_states"]
+    val_diag = val_data["diagnostics"]
+
+    preds_mean, preds_std = model.predict_ensemble(val_states, val_actions)
+
+    # Next state delta: pred[:, 0:10] is delta s
+    pred_next_states = val_states + preds_mean[:, :10]
+    soh_mae = float(np.mean(np.abs(pred_next_states[:, 0] - val_next_states[:, 0])))
+    soh_rmse = float(np.sqrt(np.mean((pred_next_states[:, 0] - val_next_states[:, 0]) ** 2)))
+    res_mae = float(np.mean(np.abs(pred_next_states[:, 1] - val_next_states[:, 1])))
+
+    # Diagnostics: pred[:, 10] is charging time
+    time_mae = float(np.mean(np.abs(preds_mean[:, 10] - val_diag[:, 0])))
+    temp_mae = float(np.mean(np.abs(preds_mean[:, 11] - val_diag[:, 1])))
+
+    logger.info("=== Validation Metrics ===")
+    logger.info(f"  SOH MAE:           {soh_mae:.4e} % (RMSE: {soh_rmse:.4e} %)")
+    logger.info(f"  Resistance MAE:    {res_mae:.4e} Ohm")
+    logger.info(f"  Charging Time MAE: {time_mae:.4f} h")
+    logger.info(f"  Max Temp MAE:      {temp_mae:.4f} K")
+    logger.info(f"  Mean Epistemic Uncertainty (SOH std): {np.mean(preds_std[:, 0]):.4e}")
+
+    # Save weights
+    output_weights_path.parent.mkdir(parents=True, exist_ok=True)
+    model.save_weights(output_weights_path)
+    logger.info(f"Saved ensemble surrogate weights to {output_weights_path}")
+
+    metrics = {
+        "train_loss": avg_loss,
+        "soh_mae": soh_mae,
+        "soh_rmse": soh_rmse,
+        "res_mae": res_mae,
+        "time_mae": time_mae,
+        "temp_mae": temp_mae,
+    }
+    return metrics
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Train Deep Ensemble Transition Model on P2D dataset")
+    parser.add_argument(
+        "--data-path",
+        type=str,
+        default="results/transition_data/oxford_transitions_2000.npz",
+        help="Path to merged transition dataset .npz",
+    )
+    parser.add_argument(
+        "--output-weights",
+        type=str,
+        default="results/transition_model/oxford_ensemble_surrogate.npz",
+        help="Path to save trained weights .npz",
+    )
+    parser.add_argument("--num-models", type=int, default=5, help="Number of ensemble members (default 5)")
+    parser.add_argument("--hidden-dim", type=int, default=128, help="Hidden dimension of MLPs (default 128)")
+    parser.add_argument("--epochs", type=int, default=80, help="Number of training epochs (default 80)")
+    parser.add_argument("--batch-size", type=int, default=64, help="Batch size (default 64)")
+    parser.add_argument("--lr", type=float, default=1e-3, help="Learning rate (default 1e-3)")
+    parser.add_argument("--seed", type=int, default=42, help="Random seed")
+
+    args = parser.parse_args()
+    logger = setup_logger()
+
+    train_transition_model(
+        data_path=Path(args.data_path),
+        output_weights_path=Path(args.output_weights),
+        num_models=args.num_models,
+        hidden_dim=args.hidden_dim,
+        epochs=args.epochs,
+        batch_size=args.batch_size,
+        lr=args.lr,
+        seed=args.seed,
+        logger=logger,
+    )
+
+
+if __name__ == "__main__":
+    main()

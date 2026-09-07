@@ -23,6 +23,7 @@ class AsymmetricReplayBuffer:
         obs_dim: int = 10,
         priv_dim: int = 6,
         action_dim: int = 3,
+        cost_dim: int = 4,
         device: str | torch.device = "cpu",
         seed: int = 42,
     ):
@@ -30,6 +31,7 @@ class AsymmetricReplayBuffer:
         self.obs_dim = int(obs_dim)
         self.priv_dim = int(priv_dim)
         self.action_dim = int(action_dim)
+        self.cost_dim = int(cost_dim)
         self.device = torch.device(device)
         self.rng = np.random.default_rng(seed)
 
@@ -37,7 +39,7 @@ class AsymmetricReplayBuffer:
         self.priv_obs = np.zeros((self.capacity, self.priv_dim), dtype=np.float32)
         self.actions = np.zeros((self.capacity, self.action_dim), dtype=np.float32)
         self.rewards = np.zeros((self.capacity, 1), dtype=np.float32)
-        self.costs = np.zeros((self.capacity, 1), dtype=np.float32)
+        self.costs = np.zeros((self.capacity, self.cost_dim), dtype=np.float32)
         self.next_obs = np.zeros((self.capacity, self.obs_dim), dtype=np.float32)
         self.next_priv_obs = np.zeros((self.capacity, self.priv_dim), dtype=np.float32)
         self.dones = np.zeros((self.capacity, 1), dtype=np.float32)
@@ -51,7 +53,7 @@ class AsymmetricReplayBuffer:
         priv_obs: np.ndarray,
         action: np.ndarray,
         reward: float,
-        cost: float,
+        cost: float | np.ndarray,
         next_obs: np.ndarray,
         next_priv_obs: np.ndarray,
         done: bool | float,
@@ -62,7 +64,19 @@ class AsymmetricReplayBuffer:
         self.priv_obs[idx] = np.asarray(priv_obs, dtype=np.float32).reshape(-1)[: self.priv_dim]
         self.actions[idx] = np.asarray(action, dtype=np.float32).reshape(-1)[: self.action_dim]
         self.rewards[idx] = float(reward)
-        self.costs[idx] = float(cost)
+
+        if np.isscalar(cost):
+            if self.cost_dim == 1:
+                self.costs[idx, 0] = float(cost)
+            else:
+                self.costs[idx] = np.full(self.cost_dim, float(cost) / float(self.cost_dim), dtype=np.float32)
+        else:
+            c_arr = np.asarray(cost, dtype=np.float32).reshape(-1)
+            if len(c_arr) >= self.cost_dim:
+                self.costs[idx] = c_arr[: self.cost_dim]
+            else:
+                self.costs[idx, : len(c_arr)] = c_arr
+
         self.next_obs[idx] = np.asarray(next_obs, dtype=np.float32).reshape(-1)[: self.obs_dim]
         self.next_priv_obs[idx] = np.asarray(next_priv_obs, dtype=np.float32).reshape(-1)[: self.priv_dim]
         self.dones[idx] = 1.0 if done else 0.0
@@ -109,26 +123,39 @@ class AsymmetricReplayBuffer:
         diagnostics = data["diagnostics"]  # [charging_time, t_max_k, v_proxy]
         risks = data["risks"]  # [life_damage, plating_risk, thermal_risk]
 
+        has_priv_obs = "priv_obs" in data.files
+        priv_obs_data = data["priv_obs"] if has_priv_obs else None
+
         n_samples = len(states)
         for i in range(n_samples):
             obs_i = states[i]
             next_obs_i = next_states[i]
             act_i = actions[i]
 
-            # Privileged features: [charging_time, t_max, v_proxy, life_damage, plating_risk, thermal_risk]
-            priv_i = np.concatenate([diagnostics[i], risks[i]])[: self.priv_dim]
+            # Prioritize true 6-dim physical privileged observations if present
+            if has_priv_obs and priv_obs_data is not None:
+                priv_i = np.asarray(priv_obs_data[i], dtype=np.float32)[: self.priv_dim]
+            else:
+                # Legacy fallback: [charging_time, t_max, v_proxy, life_damage, plating_risk, thermal_risk]
+                priv_i = np.concatenate([diagnostics[i], risks[i]])[: self.priv_dim]
             next_priv_i = priv_i.copy()
 
             # Reward = -life_damage
             rew_i = -float(risks[i, 0])
 
-            # Cost = time violation + plating violation + temperature violation
+            # Cost = time violation, temperature violation, voltage violation, plating violation
             time_h = float(diagnostics[i, 0])
             time_viol = max(0.0, abs(time_h - tau_ref_hours) - tau_epsilon_hours)
             t_max_k = float(diagnostics[i, 1])
             temp_viol = max(0.0, (t_max_k - 318.15) / 10.0)
+            v_proxy = float(diagnostics[i, 2])
+            volt_viol = max(0.0, (v_proxy - 4.20) / 0.05)
             plating_viol = max(0.0, float(risks[i, 1]) - 0.2)
-            cost_i = float(time_viol * 10.0 + temp_viol + plating_viol * 5.0)
+
+            if self.cost_dim == 4:
+                cost_i = np.array([time_viol, temp_viol, volt_viol, plating_viol], dtype=np.float32)
+            else:
+                cost_i = float(time_viol * 10.0 + temp_viol * 2.0 + volt_viol * 5.0 + plating_viol * 10.0)
 
             done_i = bool(next_obs_i[0] <= 80.0)
             self.add(obs_i, priv_i, act_i, rew_i, cost_i, next_obs_i, next_priv_i, done_i)
@@ -137,3 +164,4 @@ class AsymmetricReplayBuffer:
 
     def __len__(self) -> int:
         return self.size
+

@@ -31,6 +31,24 @@ class LifecycleState:
             "uncertainty_score": float(self.uncertainty_score),
         }
 
+    def to_array(self) -> list[float]:
+        return list(self.to_dict().values())
+
+    @classmethod
+    def from_array(cls, arr: Any) -> LifecycleState:
+        return cls(
+            soh=float(arr[0]),
+            resistance_ohm=float(arr[1]),
+            temperature_k=float(arr[2]),
+            throughput_ah=float(arr[3]),
+            lli_pct=float(arr[4]) if len(arr) > 4 else 0.0,
+            lam_ne_pct=float(arr[5]) if len(arr) > 5 else 0.0,
+            lam_pe_pct=float(arr[6]) if len(arr) > 6 else 0.0,
+            soh_trend=float(arr[7]) if len(arr) > 7 else 0.0,
+            resistance_trend=float(arr[8]) if len(arr) > 8 else 0.0,
+            uncertainty_score=float(arr[9]) if len(arr) > 9 else 0.0,
+        )
+
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> LifecycleState:
         return cls(
@@ -94,6 +112,69 @@ class UncertaintyBundle:
 
 
 @dataclass
+class PrivilegedObservations:
+    """6-dimensional privileged micro-electrochemical observations for Asymmetric Critic.
+    
+    Adheres to AlphaLIB specifications:
+    - eta_plating: Negative electrode solid-electrolyte interface plating overpotential (V).
+    - delta_l_sei: SEI film local growth increment (m).
+    - cs_surf_ne: Negative electrode active material particle surface Li concentration (mol/m^3).
+    - cs_surf_pe: Positive electrode active material particle surface Li concentration (mol/m^3).
+    - delta_phi_e: Electrolyte phase ohmic polarization voltage drop (V).
+    - delta_temp_core_surf: Core-to-surface internal temperature difference (K).
+    """
+    eta_plating: float
+    delta_l_sei: float
+    cs_surf_ne: float
+    cs_surf_pe: float
+    delta_phi_e: float
+    delta_temp_core_surf: float
+
+    def to_dict(self) -> dict[str, float]:
+        return {
+            "eta_plating": float(self.eta_plating),
+            "delta_l_sei": float(self.delta_l_sei),
+            "cs_surf_ne": float(self.cs_surf_ne),
+            "cs_surf_pe": float(self.cs_surf_pe),
+            "delta_phi_e": float(self.delta_phi_e),
+            "delta_temp_core_surf": float(self.delta_temp_core_surf),
+        }
+
+    def to_array(self) -> list[float]:
+        return [
+            float(self.eta_plating),
+            float(self.delta_l_sei),
+            float(self.cs_surf_ne),
+            float(self.cs_surf_pe),
+            float(self.delta_phi_e),
+            float(self.delta_temp_core_surf),
+        ]
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> PrivilegedObservations:
+        return cls(
+            eta_plating=_safe_float(data.get("eta_plating"), 0.0),
+            delta_l_sei=_safe_float(data.get("delta_l_sei"), 0.0),
+            cs_surf_ne=_safe_float(data.get("cs_surf_ne"), 0.0),
+            cs_surf_pe=_safe_float(data.get("cs_surf_pe"), 0.0),
+            delta_phi_e=_safe_float(data.get("delta_phi_e"), 0.0),
+            delta_temp_core_surf=_safe_float(data.get("delta_temp_core_surf"), 0.0),
+        )
+
+    @classmethod
+    def from_array(cls, arr: Any) -> PrivilegedObservations:
+        arr_list = list(arr)
+        return cls(
+            eta_plating=float(arr_list[0]) if len(arr_list) > 0 else 0.0,
+            delta_l_sei=float(arr_list[1]) if len(arr_list) > 1 else 0.0,
+            cs_surf_ne=float(arr_list[2]) if len(arr_list) > 2 else 0.0,
+            cs_surf_pe=float(arr_list[3]) if len(arr_list) > 3 else 0.0,
+            delta_phi_e=float(arr_list[4]) if len(arr_list) > 4 else 0.0,
+            delta_temp_core_surf=float(arr_list[5]) if len(arr_list) > 5 else 0.0,
+        )
+
+
+@dataclass
 class EpisodeStepSample:
     state: LifecycleState
     action: LifecycleAction
@@ -102,6 +183,7 @@ class EpisodeStepSample:
     risks: TransitionRisks
     uncertainty: UncertaintyBundle
     labels: dict[str, float]
+    privileged_obs: PrivilegedObservations | None = None
 
 
 _FLOAT_FIELDS = {
@@ -148,6 +230,7 @@ def build_episode_step_sample(
     risks: TransitionRisks,
     uncertainty: UncertaintyBundle,
     labels: dict[str, float] | None = None,
+    privileged_obs: PrivilegedObservations | None = None,
 ) -> EpisodeStepSample:
     return EpisodeStepSample(
         state=state,
@@ -157,4 +240,5 @@ def build_episode_step_sample(
         risks=risks,
         uncertainty=uncertainty,
         labels=labels or {},
+        privileged_obs=privileged_obs,
     )

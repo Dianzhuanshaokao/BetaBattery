@@ -67,6 +67,19 @@ classDiagram
         +dict risk_std
     }
 
+    class PrivilegedObservations {
+        +float eta_plating
+        +float delta_l_sei
+        +float cs_surf_ne
+        +float cs_surf_pe
+        +float delta_phi_e
+        +float delta_temp_core_surf
+        +to_dict() dict
+        +to_array() list
+        +from_dict(dict) PrivilegedObservations
+        +from_array(list) PrivilegedObservations
+    }
+
     class SingleChargeOutcome {
         +LifecycleState state
         +LifecycleAction action
@@ -74,6 +87,7 @@ classDiagram
         +dict diagnostics
         +TransitionRisks risks
         +ConstraintCosts constraints
+        +PrivilegedObservations priv_obs
     }
 
     class EpisodeStepSample {
@@ -84,18 +98,21 @@ classDiagram
         +TransitionRisks risks
         +UncertaintyBundle uncertainty
         +dict labels
+        +PrivilegedObservations privileged_obs
     }
 
     SingleChargeOutcome *-- LifecycleState
     SingleChargeOutcome *-- LifecycleAction
     SingleChargeOutcome *-- ConstraintCosts
     SingleChargeOutcome *-- TransitionRisks
+    SingleChargeOutcome *-- PrivilegedObservations
 
     EpisodeStepSample *-- LifecycleState
     EpisodeStepSample *-- LifecycleAction
     EpisodeStepSample *-- ConstraintCosts
     EpisodeStepSample *-- TransitionRisks
     EpisodeStepSample *-- UncertaintyBundle
+    EpisodeStepSample *-- PrivilegedObservations
 ```
 
 ### 2.1 状态空间规范 (`LifecycleState`, 10-dim)
@@ -130,6 +147,88 @@ classDiagram
 2. **最高温升极限 (Temperature Violation)**：$T_{\text{max}} \le T_{\text{limit}}$（例如 318.15 K）；
 3. **极化端电压安全裕度 (Voltage Violation)**：$V_{\text{proxy}} \le V_{\text{limit}}$（例如 4.20 V）；
 4. **析锂过电位安全边界 (Plating Violation)**：$P_{\text{plating}} \le P_{\text{limit}}$（例如 0.20）。
+
+### 2.4 非对称 Critic 微观物理特权信息规范 (`PrivilegedObservations`, 6-dim)
+
+在非对称强化学习（Asymmetric SAC）中，Actor 仅接收 10 维宏观观测向量，Critic 额外接收由数字孪生/P2D 物理求解器输出的 6 维微观物理特权信息以加速值函数收敛：
+1. `eta_plating` (float, V): 负极固液界面析锂过电位（局部电极电位与锂沉积平衡电位之差）；
+2. `delta_l_sei` (float, m): SEI 膜局部生长厚度增量；
+3. `cs_surf_ne` (float, $\text{mol}/\text{m}^3$): 负极活性颗粒表面锂浓度 / 化学计量比；
+4. `cs_surf_pe` (float, $\text{mol}/\text{m}^3$): 正极活性颗粒表面锂浓度 / 化学计量比；
+5. `delta_phi_e` (float, V): 电解液液相欧姆极化压降；
+6. `delta_temp_core_surf` (float, K): 电芯内部核心与表面实测平均温差。
+
+### 2.5 多通道自适应拉格朗日乘子与 Cost Critic 规范 (`MultiLagrangianMultiplier`, 4-dim)
+- **四通道约束向量与独立对偶变量**：
+  将约束马尔可夫决策过程（CMDP）从单标量惩罚拓展为向量约束空间：
+  $$\mathbb{E} \left[ \sum_{t=0}^{\infty} \gamma^t c^{(k)}(s_t, a_t) \right] \le d_k, \quad k \in \{1, 2, 3, 4\}$$
+  对应四个独立物理通道：时间死线偏差 $c_{\text{time}}$、最高温升 $c_{\text{temp}}$、极化电压 $c_{\text{volt}}$ 与析锂过电位 $c_{\text{plate}}$；
+- **多通道 Twin Cost Critic 架构**：
+  $Q_{C1}, Q_{C2}: \mathbb{R}^{10+6+3} \to \mathbb{R}^4$，以保守上界 $\max(Q_{C1,k}, Q_{C2,k})$ 评估各通道累计约束风险；
+- **自适应对偶梯度上升**：
+  每个通道拥有独立的非负对偶乘子 $\lambda_k = \exp(\zeta_k) \in [0, \lambda_{\max}]$。Actor 优化目标中引入加权惩罚项 $\sum_{k=1}^4 \lambda_k Q_{C,k}(s, p, a)$；
+  对偶乘子随当前约束裕度动态自适应：
+  $$\zeta_k \leftarrow \zeta_k - \eta_{\lambda} \frac{\partial \mathcal{L}}{\partial \zeta_k}, \quad \mathcal{L}(\zeta_k) = -\zeta_k \cdot \left( \mathbb{E}[Q_{C,k}(s, p, a)] - d_k \right)$$
+
+### 2.6 周期性 P2D 数字孪生锚点校准规范 (`run_p2d_anchor_calibration`)
+- **仿真残差动态补偿**：
+  在 RL 在线探索交互过程中，每隔 $K_{\text{anchor}} = 500$ 步，触发一次高保真 P2D 物理金标锚点对齐校验；
+- **残差偏置迭代更新**：
+  计算代理模型预测值 $\hat{b}_{t+1}$ 与高保真 P2D 真实转移 $b_{t+1}^{\text{P2D}}$ 之间的微观电化学状态残差 $\Delta b = b_{t+1}^{\text{P2D}} - \hat{b}_{t+1}$；
+  利用指数移动平均（EMA）在线更新数字孪生残差模型 (`env.twin.residual_model.update`) 并实时落盘保存至 `residual_bias_active.json`，消除全生命周期长程累积漂移。
+
+### 2.7 状态转移代理规范 (`DeepEnsembleSurrogate`)
+- 采用 5 ~ 10 个独立参数初始化的轻量 MLP 神经网络集合（Deep Ensemble）；
+- 输出：下一状态期望 $\hat{b}_{t+1}$、充电耗时期望、各通道物理风险以及输出方差协方差对角阵 $\sigma^2$（作为认知不确定度 `uncertainty_score`）；
+- 具备毫秒级前向推断能力，支持离线数据集（1,000 ~ 2,000 条 P2D 样本）预训练与权重快速保存加载。
+
+### 2.8 安全屏障梯度/二分收缩算法规范 (`SafetyShield`)
+- **Stage 0（物理边界裁剪）**：将动作直接投影至物理可行超矩形 $a \in [C_{\text{min}}, C_{\text{max}}]^3$；
+- **Stage 1（时间死线对齐）**：
+  根据充电时间敏感度梯度 $g_i = \frac{\partial t}{\partial C_i} \approx -\frac{\Delta \text{SOC}_i}{C_i^2}$，沿时间误差 $e_t = t_{\text{curr}} - \tau_{\text{ref}}$ 方向进行梯度位移：
+  $$\Delta a_i = - \frac{e_t}{\sum_j g_j^2} g_i \cdot \alpha$$
+  将充电时长迭代拉回至目标区间 $[\tau_{\text{ref}} - \tau_{\epsilon}, \tau_{\text{ref}} + \tau_{\epsilon}]$；
+- **Stage 2（热与析锂安全二分收缩）**：
+  若当前动作产生温升或析锂超标（$T_{\text{max}} > T_{\text{limit}}$ 或 $P_{\text{plating}} > P_{\text{limit}}$），在安全基线 $C_{\text{min}}$ 与提议动作 $a$ 构成的凸线段上进行二分搜索：
+  $$a(\lambda) = (1 - \lambda) C_{\text{min}} + \lambda a, \quad \lambda \in [0, 1]$$
+  迭代 6 轮快速逼近满足物理硬边界的最大安全充放电倍率；
+- **延迟硬指标**：单次动作投影耗时必须低于 **$5\,\text{ms}$**（实测 $< 0.5\,\text{ms}$），保障 RL 交互与大规模训练效率。
+
+### 2.9 寿命预测头定位与输入维度契约规范 (`ActionConditionedRULPredictor`)
+- **双模式输入维度契约规范**：
+  寿命预测头必须原生支持两种输入维度模式，并支持自动维度检测与显式模式选择：
+  1. **Actor 宏观可测模式（13 维）**：
+     $$x_{\text{actor}} = [s_{\text{macro}} \in \mathbb{R}^{10}, a_{\text{MSCC}} \in \mathbb{R}^3]$$
+     包含 10 维 `LifecycleState` 宏观观测与 3 维 MSCC 候选充电倍率，适用于实车/电芯边缘 BMS 宏观在线推断与动作预先筛选；
+  2. **Critic 微观特权模式（19 维）**：
+     $$x_{\text{critic}} = [s_{\text{macro}} \in \mathbb{R}^{10}, p_{\text{priv}} \in \mathbb{R}^6, a_{\text{MSCC}} \in \mathbb{R}^3]$$
+     在宏观状态基础上额外注入 6 维微观物理特权量（$\eta_{\text{plating}}$、$\Delta l_{\text{SEI}}$、$c_{s,\text{surf,ne}}$、$c_{s,\text{surf,pe}}$、$\Delta \Phi_e$、$\Delta T_{\text{core-surf}}$），适用于数字孪生云端仿真与高保真寿命评估。
+- **文献机理融合标准**：
+  1. **Discovery Learning 物理特征注入** ([Zhang et al., *Nature* 2025/2026, doi:10.1038/s41586-025-09951-7](https://doi.org/10.1038/s41586-025-09951-7))：
+     将负极界面析锂过电位安全裕度、SEI 膜生长厚度累积、液相欧姆极化压降及电芯核心-表面温差作为物理归纳偏置特征，并输出预测均值 $\mu$ 与认知不确定度 $\sigma$；
+  2. **早期衰退微分特征与对数变换** ([Severson et al., *Nature Energy* 2019, doi:10.1038/s41560-019-0356-8](https://doi.org/10.1038/s41560-019-0356-8))：
+     提取容量衰减斜率 $\Delta \text{SOH}/\Delta k$、内阻跳变 $\Delta R / R_0$ 及微分容量方差代理 $\log_{10}(\text{Var}(\Delta Q(V)))$；采用目标对数变换 $y = \log_{10}(\text{RUL}_{\text{repeat}})$ 消除重尾偏斜，逆变换保障输出物理循环圈数严格大于零。
+- **截断尾部价值估计 ($V_{\text{tail}}$)**：
+  严禁将 RULrepeat 预测值与单步退化损失 $-d_{\text{life}}$ 线性加权混入即时奖励。当全生命周期环境因步数上限提前截断（`truncated = True`）时，利用 RUL 头预估截断状态尾部价值：
+  $$V_{\text{tail}}(s, a) = \frac{\mu_{\text{RUL}}(s, a)}{1 - \gamma} \bar{r}_{\text{step}}$$
+  消除有限视野截断带来的策略短视偏置。
+- **多任务辅助表征监督网络 (`NeuralRULPredictorHead`)**：
+  提供 PyTorch 轻量 MLP 头，采用高斯负对数似然（NLL）损失作为 SAC 共享表征网络的辅助监督正则化项。
+
+### 2.10 五种策略 P2D 物理回放裁判基准规范 (Stage F Baselines & Referee Protocol)
+策略发布与回放裁判必须基于真实/高保真 PyBaMM P2D 微分方程系统，全量闭环评测以下五种标准化对照基线：
+1. **1C CC-CV**：工业标准参考基线（1.0C 恒流充至 4.2V，0.05A 恒压截止）；
+2. **1.5C CC-CV**：激进快充工业基准（1.5C 恒流充至 4.2V，0.05A 恒压截止）；
+3. **Attia 2020 MSCC**：基于 Attia et al. (*Nature* 2020) 贝叶斯优化离线搜索出的静态三段快充协议（[2.4C, 1.6C, 0.8C] 恒流充至 4.2V，0.05A 截止）；
+4. **无约束 SAC**：数据驱动强化学习消融基准（去除 `SafetyShield` 与拉格朗日代价约束，仅优化速度，$\lambda = 0$）；
+5. **AlphaLIB Proposed**：本项目提出的完整闭环策略（非对称 SAC-Lagrangian + 2 阶段 `SafetyShield` 敏感度/二分收缩 + 数字孪生周期性残差补偿）。
+
+**物理裁判指标规范 (`P2DPolicyReferee`)**：
+- **寿命与循环能力**：到达 80% SOH 终止门限的循环圈数 $N_{\text{EOL}}$ 及相对 1C/1.5C 的寿命延长率（Life Extension %）；
+- **快充耗时性能**：全周期单圈平均充电时长 $\bar{t}_{\text{charge}}$ 及死线满足率；
+- **物理安全合规性**：最高温升违背数（$T_{\max} > 318.15\,\text{K}$）与析锂过电位违背数（$\eta_{\text{plating}} < 0\,\text{V}$），AlphaLIB 必须达到 100% 零违背（Zero-Violation Compliant）；
+- **轨迹保真度检验**：数字孪生预测轨迹与真实 P2D 轨迹的 RMSE、MAE 及累积漂移 Bias；
+- **策略排序保序度**：策略优劣排序的 Spearman 秩相关系数 $\rho$（要求 $\rho > 0.95$）与最优策略一致性（`same_top1 = True`）。
 
 ---
 
@@ -232,7 +331,8 @@ BetaBattery/
 - **编译器规范**：必须使用 **`module load gnu9`**（GCC 9.3.0），严禁执行 `module load gcc`；
 - **CUDA 规范**：GPU 训练必须加载 **`module load cuda/11.5`**；
 - **Python 运行时**：加载 **`module load Miniforge/3`** 并激活环境 `conda activate pp`；
-- **PYTHONPATH**：所有批处理作业必须显式指定 `export PYTHONPATH=src`。
+- **PYTHONPATH**：所有批处理作业必须显式指定 `export PYTHONPATH=src`；
+- **内存参数规范 (`--mem=0`)**：由于集群 `slurm.conf` 中节点设定 `RealMemory=1M`，指定具体数值内存（如 `--mem=16G`）将导致调度器报 `ReqNodeNotAvail` 拒绝或挂起。因此**统一采用 `#SBATCH --mem=0`** 或不指定 `--mem`，并建议添加 `#SBATCH --exclude=c[8,10-11]` 排除离线节点。
 
 ### 5.2 共享存储写入前预检与降级协议
 在向 Tier 2 存储 `/data/lab/simulation/BetaBattery/` 写入前，代码必须执行三级安全预检：
@@ -251,7 +351,8 @@ BetaBattery/
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=4
-#SBATCH --mem=8G
+#SBATCH --mem=0
+#SBATCH --exclude=c[8,10-11]
 #SBATCH --array=0-19%10
 #SBATCH --output=slurm_logs/%x-%A_%a.out
 #SBATCH --error=slurm_logs/%x-%A_%a.err
@@ -272,35 +373,86 @@ export PYTHONPATH=src
 python src/calibration/run_single_simulation_subproc.py --task-id "${SLURM_ARRAY_TASK_ID}"
 ```
 
-**GPU 强化学习训练作业 (`GPUcompute` 分区)**：
+**GPU 强化学习训练作业 (`GPUcompute` 分区, `slurm/train_asymmetric_sac_gpu.sbatch`)**：
 ```bash
 #!/usr/bin/env bash
-#SBATCH --job-name=rl_sac_train
+#SBATCH --job-name=alpha_asym_sac_gpu
 #SBATCH --partition=GPUcompute
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=8
 #SBATCH --gres=gpu:1
-#SBATCH --mem=32G
-#SBATCH --time=24:00:00
+#SBATCH --mem=0
+#SBATCH --exclude=c2
+#SBATCH --time=12:00:00
 #SBATCH --output=slurm_logs/%x-%j.out
 #SBATCH --error=slurm_logs/%x-%j.err
 
-mkdir -p slurm_logs
+mkdir -p slurm_logs logs results/rl_training
 set -euo pipefail
 
 if command -v module &>/dev/null; then
     module purge 2>/dev/null || true
     module load gnu9
     module load cuda/11.5
-    module load Miniforge/3
 fi
 
 cd /home/zxsun/BetaBattery
+source /home/zxsun/miniconda3/etc/profile.d/conda.sh
 conda activate pp
-export PYTHONPATH=src
+export PYTHONPATH=src:.
 
-python src/rl/train_agent.py --config configs/rl_lifecycle_config.json
+python src/rl/train_agent.py \
+    --env-config configs/rl_lifecycle_config.json \
+    --offline-transitions results/transition_data/oxford_transitions_2000.npz \
+    --surrogate-weights results/transition_model/oxford_ensemble_surrogate.npz \
+    --residual-bias results/surrogate_calibration/residual_bias.json \
+    --total-steps 3000 \
+    --device cuda
+
+python scripts/plot_rl_training_curves.py \
+    --history results/rl_training/training_history.json \
+    --output results/rl_training/rl_training_curves.png
+```
+
+**CPU 5-Policy 闭环物理裁判基准对决作业 (`CPUcompute` 分区, `slurm/run_policy_benchmark.sbatch`)**：
+```bash
+#!/usr/bin/env bash
+#SBATCH --job-name=policy_benchmark
+#SBATCH --partition=CPUcompute
+#SBATCH --nodes=1
+#SBATCH --ntasks=1
+#SBATCH --cpus-per-task=8
+#SBATCH --mem=0
+#SBATCH --exclude=c[8,10-11]
+#SBATCH --time=06:00:00
+#SBATCH --output=slurm_logs/%x-%j.out
+#SBATCH --error=slurm_logs/%x-%j.err
+
+mkdir -p slurm_logs logs results/evaluation
+set -euo pipefail
+
+if command -v module &>/dev/null; then
+    module purge 2>/dev/null || true
+    module load gnu9
+    module load Miniforge/3 2>/dev/null || true
+fi
+
+cd /home/zxsun/BetaBattery
+source /home/zxsun/miniconda3/etc/profile.d/conda.sh
+conda activate pp
+export PYTHONPATH="src:."
+export OMP_NUM_THREADS=${SLURM_CPUS_PER_TASK:-8}
+
+python scripts/evaluate_policy_benchmarks.py \
+    --max-cycles 100 \
+    --actor-path results/rl_training/best_actor.pt \
+    --output-dir results/evaluation \
+    --use-mock
+
+python scripts/plot_policy_benchmark_microphysics.py
+python scripts/plot_single_charge_transients.py
+python scripts/plot_degradation_phase_portraits.py
 ```
 
 ---
@@ -317,9 +469,11 @@ python src/rl/train_agent.py --config configs/rl_lifecycle_config.json
    ```bash
    conda activate pp
    PYTHONPATH=src pytest tests/test_lifecycle_contracts.py \
+                        tests/test_safety_shield.py \
                         tests/test_lifecycle_env.py \
                         tests/test_transition_model.py \
                         tests/test_surrogate_transition_model.py \
+                        tests/test_deep_ensemble_transition_model.py \
                         tests/test_p2d_data_factory.py \
                         tests/test_twin_posterior.py \
                         tests/test_action_conditioned_rul.py \

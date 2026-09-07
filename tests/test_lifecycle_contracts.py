@@ -54,3 +54,28 @@ def test_lifecycle_state_and_action_serialization():
     action_reconstructed = LifecycleAction.from_array(arr)
     assert action_reconstructed == action
 
+
+def test_privileged_observations_contract():
+    from lifecycle.contracts import PrivilegedObservations
+
+    priv = PrivilegedObservations(
+        eta_plating=-0.02,
+        delta_l_sei=1.5e-7,
+        cs_surf_ne=25000.0,
+        cs_surf_pe=12000.0,
+        delta_phi_e=0.035,
+        delta_temp_core_surf=0.8,
+    )
+    arr = priv.to_array()
+    assert len(arr) == 6
+    assert arr[0] == -0.02
+    assert arr[5] == 0.8
+
+    d = priv.to_dict()
+    assert d["cs_surf_ne"] == 25000.0
+    from_d = PrivilegedObservations.from_dict(d)
+    assert from_d == priv
+
+    from_arr = PrivilegedObservations.from_array(arr)
+    assert from_arr == priv
+

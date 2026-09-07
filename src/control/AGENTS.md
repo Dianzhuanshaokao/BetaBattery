@@ -9,18 +9,16 @@
 ## 2. Key Components & Contracts
 
 ### 2.1 `SafetyShield` (`safety.py`)
-- **Action Space**: Multi-Stage Constant Current + Constant Voltage (MSCC+CV) protocol $a = [C_1, C_2, C_3, I_{\text{cut}}]$ (4-dimensional continuous action).
-- **Action Projection**: Enforces physical bounding box constraints directly on charging current rates and cutoff current:
-  - $C_1, C_2, C_3 \in [C_{\text{min}}, C_{\text{max}}]$
-  - $I_{\text{cut}} \in [I_{\text{cut,min}}, I_{\text{cut,max}}]$
-- **Iterative Safety Barrier (`enforce`)**:
-  - Iteratively evaluates candidate actions through `transition_model` (up to 12 iterations).
-  - Evaluates constraints via `ConstraintReport`:
-    - **Time Deadline**: $|t_{\text{charge}} - \tau_{\text{ref}}| \le \tau_{\epsilon}$
-    - **Thermal Envelope**: $T_{\text{max}} \le T_{\text{limit}}$ (e.g. 318.15 K / 45°C)
-    - **Voltage Proxy**: $V_{\text{proxy}} \le V_{\text{limit}}$ (e.g. 4.25 V)
-    - **Lithium Plating Risk**: $P_{\text{plating}} \le P_{\text{limit}}$
-  - Systematically throttles C-rates and adjusts cutoff current if violations occur until a feasible action is attained.
+- **Action Space**: Multi-Stage Constant Current (MSCC) protocol $a = [C_1, C_2, C_3]$ (严格 3 维连续控制量，截止电流 $I_{\text{cut}} = 0.05\,\text{A}$ 为固定物理门限).
+- **Stage 0: 物理边界裁剪 (`project_action`)**:
+  - $C_1, C_2, C_3 \in [C_{\text{min}}, C_{\text{max}}]^3$
+- **Stage 1: 时间死线梯度对齐 (`_align_time_deadline_gradient`)**:
+  - 利用灵敏度梯度 $g_i = \frac{\partial t}{\partial C_i} \approx -\frac{\Delta \text{SOC}_i}{C_i^2}$，根据时间误差 $e_t = t_{\text{curr}} - \tau_{\text{ref}}$ 整体平移充放电倍率中枢，将充电时长拉回目标容差窗口 $[\tau_{\text{ref}} - \tau_{\epsilon}, \tau_{\text{ref}} + \tau_{\epsilon}]$。
+- **Stage 2: 热与析锂安全二分收缩 (`_contract_safety_bisection`)**:
+  - 若候选动作导致最高温升 $T_{\text{max}} > T_{\text{limit}}$、极化电压 $V_{\text{proxy}} > V_{\text{limit}}$ 或析锂风险 $P_{\text{plating}} > P_{\text{limit}}$，在安全基准 $C_{\text{min}}$ 与候选动作之间进行 6 轮二分搜索：
+    $$a(\lambda) = (1 - \lambda) C_{\text{min}} + \lambda a, \quad \lambda \in [0, 1]$$
+    收缩至满足硬物理约束的安全凸集。
+- **延迟硬指标**: 必须严格低于 **$5\,\text{ms}$**（实测约 $0.45\,\text{ms}$）。
 
 ### 2.2 `ConstraintReport` Dataclass
 Encapsulates constraint diagnostic violations:

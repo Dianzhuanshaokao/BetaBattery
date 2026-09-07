@@ -31,6 +31,7 @@ class SingleChargeOutcome:
     diagnostics: dict[str, float]
     risks: TransitionRisks
     constraints: ConstraintCosts
+    priv_obs: dict[str, float] | None = None
 
 
 def build_mscc_protocol_steps(
@@ -131,8 +132,10 @@ def _simulate_with_pybamm(
 
     diagnostics = {
         "charging_time_hours": charging_time_hours,
+        "charging_time": charging_time_hours,
         "t_max_k": t_max_k,
         "v_max_v": v_max,
+        "voltage_proxy_v": v_max,
     }
     risks = TransitionRisks(
         life_damage=float(delta_soh * 100.0),
@@ -140,11 +143,19 @@ def _simulate_with_pybamm(
         thermal_risk=float(np.clip((t_max_k - 313.15) / 20.0, 0.0, 1.0)),
     )
     constraints = ConstraintCosts(
-        time_violation=0.0,
+        time_violation=max(0.0, abs(charging_time_hours - 0.9) - 0.08),
         temperature_violation=max(0.0, t_max_k - 318.15),
         voltage_violation=max(0.0, v_max - v_upper),
         plating_violation=max(0.0, plating_risk - 0.2),
     )
+    priv_obs = {
+        "eta_plating": float(plating_risk * -0.05),
+        "delta_l_sei": float(delta_soh * 1e-6),
+        "cs_surf_ne": float(24000.0 * min(1.0, 0.3 + 0.5 * (action.c_rate_1 / 2.0))),
+        "cs_surf_pe": float(18000.0 * max(0.1, 0.8 - 0.5 * (action.c_rate_1 / 2.0))),
+        "delta_phi_e": float(0.02 * np.mean([action.c_rate_1, action.c_rate_2, action.c_rate_3])),
+        "delta_temp_core_surf": float(max(0.0, (t_max_k - 298.15) * 0.1)),
+    }
     return SingleChargeOutcome(
         state=state,
         action=action,
@@ -152,6 +163,7 @@ def _simulate_with_pybamm(
         diagnostics=diagnostics,
         risks=risks,
         constraints=constraints,
+        priv_obs=priv_obs,
     )
 
 
@@ -197,6 +209,7 @@ def _simulate_mock(
 
     diagnostics = {
         "charging_time_hours": charging_time,
+        "charging_time": charging_time,
         "t_max_k": t_max,
         "voltage_proxy_v": min(4.25, 4.15 + 0.02 * float(np.max(c_rates))),
     }
@@ -206,11 +219,19 @@ def _simulate_mock(
         thermal_risk=thermal_risk,
     )
     constraints = ConstraintCosts(
-        time_violation=0.0,
+        time_violation=max(0.0, abs(charging_time - 0.9) - 0.08),
         temperature_violation=max(0.0, t_max - 318.15),
         voltage_violation=max(0.0, diagnostics["voltage_proxy_v"] - v_upper),
         plating_violation=max(0.0, plating_risk - 0.2),
     )
+    priv_obs = {
+        "eta_plating": float(0.06 - 0.035 * avg_c_sq),
+        "delta_l_sei": float(soh_drop * 1e-6),
+        "cs_surf_ne": float(25000.0 * min(1.0, 0.3 + 0.6 * (action.c_rate_1 / 2.0))),
+        "cs_surf_pe": float(17000.0 * max(0.1, 0.8 - 0.6 * (action.c_rate_1 / 2.0))),
+        "delta_phi_e": float(0.025 * np.mean(c_rates)),
+        "delta_temp_core_surf": float(temp_rise * 0.15),
+    }
     return SingleChargeOutcome(
         state=state,
         action=action,
@@ -218,6 +239,7 @@ def _simulate_mock(
         diagnostics=diagnostics,
         risks=risks,
         constraints=constraints,
+        priv_obs=priv_obs,
     )
 
 
@@ -379,6 +401,28 @@ class TransitionDatasetFactory:
 
         return dataset
 
+    def generate_shard(
+        self,
+        shard_id: int,
+        num_shards: int,
+        samples_per_shard: int,
+        base_seed: int = 42,
+        c_rate_bounds: Sequence[tuple[float, float]] = ((0.5, 2.0), (0.4, 1.5), (0.2, 1.0)),
+        soh_bounds: tuple[float, float] = (80.0, 100.0),
+        temp_bounds: tuple[float, float] = (293.15, 318.15),
+        n_jobs: int = 1,
+    ) -> list[SingleChargeOutcome]:
+        """Generate a deterministic partition/shard of state transition samples."""
+        shard_seed = base_seed + shard_id * 100003
+        return self.generate_random_dataset(
+            n_samples=samples_per_shard,
+            c_rate_bounds=c_rate_bounds,
+            soh_bounds=soh_bounds,
+            temp_bounds=temp_bounds,
+            seed=shard_seed,
+            n_jobs=n_jobs,
+        )
+
     @staticmethod
     def dataset_to_arrays(dataset: Sequence[SingleChargeOutcome]) -> dict[str, np.ndarray]:
         """Convert list of SingleChargeOutcome into stacked NumPy arrays."""
@@ -387,6 +431,9 @@ class TransitionDatasetFactory:
         next_states = []
         diagnostics = []
         risks = []
+        priv_obs_list = []
+
+        has_priv = any(item.priv_obs is not None for item in dataset)
 
         for item in dataset:
             states.append(list(item.state.to_dict().values()))
@@ -402,26 +449,58 @@ class TransitionDatasetFactory:
                 item.risks.plating_risk,
                 item.risks.thermal_risk,
             ])
+            if has_priv:
+                p = item.priv_obs or {}
+                priv_obs_list.append([
+                    float(p.get("eta_plating", 0.0)),
+                    float(p.get("delta_l_sei", 0.0)),
+                    float(p.get("cs_surf_ne", 0.0)),
+                    float(p.get("cs_surf_pe", 0.0)),
+                    float(p.get("delta_phi_e", 0.0)),
+                    float(p.get("delta_temp_core_surf", 0.0)),
+                ])
 
-        return {
+        res = {
             "states": np.asarray(states, dtype=np.float32),
             "actions": np.asarray(actions, dtype=np.float32),
             "next_states": np.asarray(next_states, dtype=np.float32),
             "diagnostics": np.asarray(diagnostics, dtype=np.float32),
             "risks": np.asarray(risks, dtype=np.float32),
         }
+        if has_priv:
+            res["priv_obs"] = np.asarray(priv_obs_list, dtype=np.float32)
+        return res
 
     @staticmethod
     def save_dataset(dataset: Sequence[SingleChargeOutcome], output_path: str | Path) -> None:
         """Save dataset to .npz file."""
         arrays = TransitionDatasetFactory.dataset_to_arrays(dataset)
-        np.savez_compressed(output_path, **arrays)
+        out_p = Path(output_path)
+        out_p.parent.mkdir(parents=True, exist_ok=True)
+        np.savez_compressed(out_p, **arrays)
 
     @staticmethod
     def load_dataset(input_path: str | Path) -> dict[str, np.ndarray]:
         """Load dataset from .npz file."""
         data = np.load(input_path)
         return {k: np.asarray(data[k]) for k in data.files}
+
+    @staticmethod
+    def merge_shards(shard_paths: Sequence[str | Path], output_path: str | Path) -> dict[str, np.ndarray]:
+        """Merge multiple .npz shard files into a single aggregated dataset file."""
+        collected: dict[str, list[np.ndarray]] = {}
+        for path in shard_paths:
+            data = np.load(path)
+            for key in data.files:
+                if key not in collected:
+                    collected[key] = []
+                collected[key].append(np.asarray(data[key]))
+
+        merged = {k: np.concatenate(v, axis=0) for k, v in collected.items()}
+        save_path = Path(output_path)
+        save_path.parent.mkdir(parents=True, exist_ok=True)
+        np.savez_compressed(save_path, **merged)
+        return merged
 
 
 def main():

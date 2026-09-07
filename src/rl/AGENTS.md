@@ -12,20 +12,15 @@
 - Gymnasium-compatible Constrained Markov Decision Process (CMDP) environment.
 - **Episode Lifecycle**: Runs from Beginning of Life (BOL, SOH = 100%) to End of Life (EOL, e.g. SOH $\le$ 80%).
 - **Observation Space**: 10-dimensional vector matching `LifecycleState` (`[SOH, R, T, Throughput, LLI, LAM_NE, LAM_PE, SOH_trend, R_trend, Uncertainty]`).
-- **Action Space**: **4 维连续控制量** $a = [C_1, C_2, C_3, I_{\text{cut}}]$，基于多阶段恒流恒压（MSCC+CV）快充协议架构，控制三段恒流充电倍率及恒压截止电流门限。
-- **Reward Function（奖励与综合损失设计）**:
-  > **重要说明**：奖励函数的设计需进一步讨论并纳入多项损失，而非单纯依赖单一即时寿命衰减。综合奖励可由寿命衰减、充电耗时偏离、温度过温与析锂风险损失等项联合构成：
-  $$r_t = - \left( w_{\text{life}} \cdot d_{\text{life}}(t) + w_{\text{time}} \cdot L_{\text{time}}(t) + w_{\text{temp}} \cdot L_{\text{temp}}(t) + w_{\text{plate}} \cdot L_{\text{plate}}(t) \right)$$
-  - $d_{\text{life}}(t)$: 增量退化损失（容量损失 $\Delta\text{SOH}$ 与内阻增长 $\Delta R$）
-  - $L_{\text{time}}(t)$: 充电时间偏离目标死线的惩罚（$|t_{\text{charge}} - \tau_{\text{ref}}| > \tau_{\epsilon}$）
-  - $L_{\text{temp}}(t)$: 最高温度越界惩罚（$\max(0, T_{\text{max}} - T_{\text{limit}})$）
-  - $L_{\text{plate}}(t)$: 负极析锂过电位风险惩罚
-- **Integrated Safety**: Embedded `SafetyShield` from `src/control/safety.py` projects and enforces boundaries during each step.
+- **Privileged Observation Space (`privileged_observation_space`)**: 6 维微观物理特权观测向量，专用于非对称 Critic：
+  `[eta_plating, delta_l_sei, cs_surf_ne, cs_surf_pe, delta_phi_e, delta_temp_core_surf]`，在 `reset()` 和 `step()` 的 `info["priv_obs"]` 及 `info["privileged_observations"]` 中实时返回，并通过 `env.get_privileged_observation()` 导出。
+- **Action Space**: **严格 3 维连续控制量** $a = [C_1, C_2, C_3]$，基于 MSCC 3 阶段恒流充电架构。截止电流 $I_{\text{cut}} = 0.05\,\text{A}$ 为固定物理门限，严禁并入动作空间。
+- **Integrated Safety**: Embedded `SafetyShield` from `src/control/safety.py` executing Stage 1 time gradient alignment and Stage 2 thermal/plating bisection contraction during each step.
 
 ### 2.2 `AsymmetricSAC` (`agent.py`)
 - Off-policy Actor-Critic architecture tailored for partially observable battery states:
-  - **Actor**: Policies conditioned on standard 10-dimensional operational observation.
-  - **Critic**: Evaluates value conditioned on privileged information (e.g. underlying digital twin parameter beliefs and complete degradation vectors).
+  - **Actor**: Policies conditioned solely on standard 10-dimensional operational observation.
+  - **Critic**: Conditioned on concatenated state + 6-dimensional privileged physical observation vector + action $(10 + 6 + 3 = 19\text{-dim})$ to dramatically reduce value estimation variance.
 
 ### 2.3 `ReplayBuffer` (`replay_buffer.py`)
 - Cyclic memory buffer with native support for pre-loading offline transition datasets (e.g. `results/transition_data/oxford_transitions.npz`) for warm-starting policy training.

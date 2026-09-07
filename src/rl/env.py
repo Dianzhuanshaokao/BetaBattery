@@ -8,6 +8,7 @@ from lifecycle.contracts import (
     ConstraintCosts,
     LifecycleAction,
     LifecycleState,
+    PrivilegedObservations,
     TransitionRisks,
     UncertaintyBundle,
     build_episode_step_sample,
@@ -148,6 +149,13 @@ class LifecycleBatteryChargingEnv(gym.Env):
             dtype=np.float32,
         )
 
+        self.privileged_observation_space = spaces.Box(
+            low=-np.inf,
+            high=np.inf,
+            shape=(6,),
+            dtype=np.float32,
+        )
+
         self.max_steps = int(self.config.get("max_steps", 1000))
         self.eol_soh_pct = float(self.config.get("eol_soh_pct", 80.0))
 
@@ -173,6 +181,7 @@ class LifecycleBatteryChargingEnv(gym.Env):
         self.history: list = []
         self.belief = None
         self.episode_context = None
+        self._current_priv_obs: np.ndarray | None = None
         self.reset()
 
     def _initial_state(self) -> dict[str, float]:
@@ -202,7 +211,28 @@ class LifecycleBatteryChargingEnv(gym.Env):
         self.episode_context = self.twin.sample_episode_context(self.belief)
         self.current_step = 0
         self.history = []
-        return self._state_to_obs(self.belief.mean, self.belief.std), {}
+
+        initial_priv = PrivilegedObservations(
+            eta_plating=0.0,
+            delta_l_sei=0.0,
+            cs_surf_ne=12000.0,
+            cs_surf_pe=22000.0,
+            delta_phi_e=0.0,
+            delta_temp_core_surf=0.0,
+        )
+        self._current_priv_obs = np.asarray(initial_priv.to_array(), dtype=np.float32)
+
+        info = {
+            "priv_obs": self._current_priv_obs.copy(),
+            "privileged_observations": initial_priv,
+        }
+        return self._state_to_obs(self.belief.mean, self.belief.std), info
+
+    def get_privileged_observation(self) -> np.ndarray:
+        """Return the current 6-dimensional micro-physical privileged observation vector."""
+        if self._current_priv_obs is None:
+            return np.zeros(6, dtype=np.float32)
+        return self._current_priv_obs.copy()
 
     def step(self, action):
         action = np.asarray(action, dtype=float)
@@ -218,8 +248,24 @@ class LifecycleBatteryChargingEnv(gym.Env):
             action=safe_action,
             context=self.episode_context,
         )
-        transition.diagnostics["temperature_k"] = transition.next_state["temperature_k"]
-        transition.diagnostics["voltage_proxy_v"] = min(4.25, 4.15 + 0.02 * float(np.max(safe_action[:3])))
+        if "temperature_k" not in transition.diagnostics:
+            transition.diagnostics["temperature_k"] = transition.next_state["temperature_k"]
+        if "voltage_proxy_v" not in transition.diagnostics:
+            transition.diagnostics["voltage_proxy_v"] = min(4.25, 4.15 + 0.02 * float(np.max(safe_action[:3])))
+
+        # Extract or construct 6-dimensional privileged observation
+        if getattr(transition, "priv_obs", None) is not None:
+            priv_obj = PrivilegedObservations.from_dict(transition.priv_obs)
+        else:
+            priv_obj = PrivilegedObservations(
+                eta_plating=float(-0.05 * float(transition.risks.get("plating_risk", 0.0))),
+                delta_l_sei=float(max(0.0, float(transition.risks.get("life_damage", 0.0))) * 1e-4),
+                cs_surf_ne=float(24000.0 * min(1.0, 0.3 + 0.5 * (float(safe_action[0]) / 2.0))),
+                cs_surf_pe=float(18000.0 * max(0.1, 0.8 - 0.5 * (float(safe_action[0]) / 2.0))),
+                delta_phi_e=float(0.02 * float(np.mean(safe_action[:3]))),
+                delta_temp_core_surf=float(max(0.0, (float(transition.diagnostics.get("temperature_k", 298.15)) - 298.15) * 0.1)),
+            )
+        self._current_priv_obs = np.asarray(priv_obj.to_array(), dtype=np.float32)
 
         prediction = self.twin.predict(self.belief, proposed_next_mean=transition.next_state)
         self.belief = self.twin.update(prediction, observation=transition.next_state)
@@ -262,6 +308,7 @@ class LifecycleBatteryChargingEnv(gym.Env):
                 "rulrepeat_proxy": max(0.0, self.belief.mean["soh"] - self.eol_soh_pct),
                 "charging_time_hours": float(transition.diagnostics["charging_time"]),
             },
+            privileged_obs=priv_obj,
         )
         self.history.append(sample)
 
@@ -277,6 +324,8 @@ class LifecycleBatteryChargingEnv(gym.Env):
             "risks": transition.risks,
             "diagnostics": transition.diagnostics,
             "uncertainty": transition.uncertainty,
+            "priv_obs": self._current_priv_obs.copy(),
+            "privileged_observations": priv_obj,
         }
 
         return obs, reward, terminated, truncated, info

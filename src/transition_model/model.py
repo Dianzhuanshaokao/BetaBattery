@@ -15,12 +15,13 @@ class TransitionOutput:
     """Output from an action-conditioned state transition step.
     
     Adheres to AlphaLIB MVP Section 3.2:
-    [b_t, a_t, context] -> [b_(t+1), time, energy_loss, T_max, plating_risk, damage, uncertainty]
+    [b_t, a_t, context] -> [b_(t+1), time, energy_loss, T_max, plating_risk, damage, uncertainty, priv_obs]
     """
     next_state: dict[str, float]
     diagnostics: dict[str, float]
     risks: dict[str, float]
     uncertainty: dict[str, float]
+    priv_obs: dict[str, float] | None = None
 
 
 class ProbabilisticTransitionModel:
@@ -63,8 +64,18 @@ class ProbabilisticTransitionModel:
         self.bias: np.ndarray | None = None
         self.residual_std: np.ndarray | None = None
         self.is_fitted = False
+        self.ensemble = None
 
-        if "weights_path" in self.config and self.config["weights_path"]:
+        if self.backend == "deep_ensemble":
+            from transition_model.deep_ensemble import DeepEnsembleTransitionModel
+            self.ensemble = DeepEnsembleTransitionModel(
+                num_models=int(self.config.get("num_models", 5)),
+                hidden_dim=int(self.config.get("hidden_dim", 128)),
+                config=self.config,
+                weights_path=self.config.get("weights_path"),
+            )
+            self.is_fitted = self.ensemble.is_fitted
+        elif "weights_path" in self.config and self.config["weights_path"]:
             self.load_weights(self.config["weights_path"])
 
     @classmethod
@@ -85,15 +96,24 @@ class ProbabilisticTransitionModel:
         # 10 state + 3 c_rates + 3 c_sq + 1 avg_c + 1 avg_c_sq = 18 features
         return np.concatenate([states, c_rates, c_sq, avg_c, avg_c_sq], axis=1)
 
-    def fit(self, data_or_states: dict[str, np.ndarray] | np.ndarray, *args, reg_lambda: float = 1e-3) -> float:
-        """Fit linear/polynomial ridge regression surrogate on transition dataset arrays.
+    def fit(self, data_or_states: dict[str, np.ndarray] | np.ndarray, *args, **kwargs) -> float:
+        """Fit surrogate model on transition dataset arrays.
         
-        Predicts state deltas Delta s = s_{t+1} - s_t rather than absolute next state,
-        guaranteeing numerical precision across the battery life scale.
-        Accepts either a dict of arrays {'states', 'actions', 'next_states', 'diagnostics', 'risks'}
-        or separate positional arguments (states, actions, next_states, diagnostics, risks).
-        Returns the mean squared training error.
+        Supports ridge regression ('surrogate') and neural ensemble ('deep_ensemble').
         """
+        if self.backend == "deep_ensemble":
+            if not hasattr(self, "ensemble") or self.ensemble is None:
+                from transition_model.deep_ensemble import DeepEnsembleTransitionModel
+                self.ensemble = DeepEnsembleTransitionModel(
+                    num_models=int(self.config.get("num_models", 5)),
+                    hidden_dim=int(self.config.get("hidden_dim", 128)),
+                    config=self.config,
+                )
+            loss = self.ensemble.fit(data_or_states, *args, **kwargs)
+            self.is_fitted = True
+            return loss
+
+        reg_lambda = float(kwargs.get("reg_lambda", 1e-3))
         if isinstance(data_or_states, dict):
             states = data_or_states["states"]
             actions = data_or_states["actions"]
@@ -133,13 +153,34 @@ class ProbabilisticTransitionModel:
         return float(np.mean(residuals**2))
 
     def save_weights(self, path: str | Path) -> None:
-        """Save surrogate model parameters to .npz file."""
-        if not self.is_fitted or self.weights is None or self.bias is None:
+        """Save surrogate model parameters to disk."""
+        if not self.is_fitted:
+            raise RuntimeError("Cannot save weights from an unfitted model.")
+        if self.backend == "deep_ensemble" and self.ensemble is not None:
+            self.ensemble.save_weights(path)
+            return
+
+        if self.weights is None or self.bias is None:
             raise RuntimeError("Cannot save weights from an unfitted model.")
         np.savez_compressed(path, weights=self.weights, bias=self.bias, residual_std=self.residual_std)
 
     def load_weights(self, path: str | Path) -> None:
-        """Load surrogate model parameters from .npz file."""
+        """Load surrogate model parameters from disk."""
+        str_path = str(path)
+        if (
+            self.backend == "deep_ensemble"
+            or "ensemble" in str_path.lower()
+            or str_path.endswith(".pt")
+            or str_path.endswith(".pth")
+        ):
+            from transition_model.deep_ensemble import DeepEnsembleTransitionModel
+            if not hasattr(self, "ensemble") or self.ensemble is None:
+                self.ensemble = DeepEnsembleTransitionModel(config=self.config)
+            self.ensemble.load_weights(path)
+            self.is_fitted = True
+            self.backend = "deep_ensemble"
+            return
+
         data = np.load(path)
         self.weights = np.asarray(data["weights"], dtype=float)
         self.bias = np.asarray(data["bias"], dtype=float)
@@ -152,10 +193,18 @@ class ProbabilisticTransitionModel:
         c_rates = np.asarray(action[:3], dtype=float)
         i_cut = float(action[3]) if len(action) > 3 else float(self.config.get("i_cut_fixed_a", 0.05))
 
+        # 0. If deep ensemble backend is active and fitted, delegate to ensemble
+        if self.backend == "deep_ensemble" and hasattr(self, "ensemble") and self.ensemble is not None and self.ensemble.is_fitted:
+            return self.ensemble.step(state=state, action=action, context=context)
+
         # 1. If surrogate backend is active and fitted, use learned model with residual state increment
         if self.backend == "surrogate" and self.is_fitted and self.weights is not None and self.bias is not None:
             state_vec = np.array([float(state.get(k, 0.0)) for k in self._state_keys], dtype=float)
             feat = self._extract_features(state_vec, action)
+            if self.weights.shape[0] == 19 and feat.shape[1] == 18:
+                feat = np.concatenate([feat, np.array([[i_cut]])], axis=1)
+            elif self.weights.shape[0] == 18 and feat.shape[1] == 19:
+                feat = feat[:, :18]
             pred = (feat @ self.weights + self.bias).flatten()
 
             # Delta increments for 10 state channels
@@ -184,7 +233,21 @@ class ProbabilisticTransitionModel:
                 k: float(max(self.residual_std[idx] if self.residual_std is not None else 0.01, 1e-4) * uncertainty_scale)
                 for idx, k in enumerate(self._state_keys)
             }
-            return TransitionOutput(next_state=next_state, diagnostics=diagnostics, risks=risks, uncertainty=uncertainty)
+            priv_obs = {
+                "eta_plating": float(-0.05 * risks["plating_risk"]),
+                "delta_l_sei": float(max(0.0, float(risks["life_damage"])) * 1e-4),
+                "cs_surf_ne": float(24000.0 * min(1.0, 0.3 + 0.5 * (float(c_rates[0]) / 2.0))),
+                "cs_surf_pe": float(18000.0 * max(0.1, 0.8 - 0.5 * (float(c_rates[0]) / 2.0))),
+                "delta_phi_e": float(0.02 * float(np.mean(c_rates))),
+                "delta_temp_core_surf": float(max(0.0, (diagnostics["temperature_k"] - 298.15) * 0.1)),
+            }
+            return TransitionOutput(
+                next_state=next_state,
+                diagnostics=diagnostics,
+                risks=risks,
+                uncertainty=uncertainty,
+                priv_obs=priv_obs,
+            )
 
         # 2. Analytical physics-based fallback
         charging_time = float(np.sum(self.intervals / np.maximum(c_rates, 1e-6)))
@@ -240,7 +303,21 @@ class ProbabilisticTransitionModel:
             "plating_risk": plating_risk,
             "thermal_risk": thermal_risk,
         }
-        return TransitionOutput(next_state=next_state, diagnostics=diagnostics, risks=risks, uncertainty=uncertainty)
+        priv_obs = {
+            "eta_plating": float(-0.05 * plating_risk),
+            "delta_l_sei": float(soh_drop * 1e-4),
+            "cs_surf_ne": float(24000.0 * min(1.0, 0.3 + 0.5 * (float(c_rates[0]) / 2.0))),
+            "cs_surf_pe": float(18000.0 * max(0.1, 0.8 - 0.5 * (float(c_rates[0]) / 2.0))),
+            "delta_phi_e": float(0.02 * avg_c),
+            "delta_temp_core_surf": float(max(0.0, (temperature_k - 298.15) * 0.1)),
+        }
+        return TransitionOutput(
+            next_state=next_state,
+            diagnostics=diagnostics,
+            risks=risks,
+            uncertainty=uncertainty,
+            priv_obs=priv_obs,
+        )
 
     def step_contract(
         self,

@@ -1,6 +1,17 @@
 import numpy as np
+import pytest
 
-from evaluation.replay import compare_strategy_rankings, compute_replay_consistency
+from evaluation.replay import (
+    AlphaLIBPolicy,
+    Attia2020MSCCPolicy,
+    CCCVPolicy,
+    FastCCCVPolicy,
+    P2DPolicyReferee,
+    UnconstrainedSACPolicy,
+    compare_strategy_rankings,
+    compute_replay_consistency,
+)
+from lifecycle.contracts import LifecycleState
 
 
 def test_compute_replay_consistency_metrics():
@@ -9,6 +20,7 @@ def test_compute_replay_consistency_metrics():
     metrics = compute_replay_consistency(pred, obs)
     assert metrics["rmse"] > 0
     assert metrics["mae"] > 0
+    assert abs(metrics["bias"]) >= 0
 
 
 def test_compare_strategy_rankings_returns_spearman_and_top1():
@@ -17,3 +29,72 @@ def test_compare_strategy_rankings_returns_spearman_and_top1():
     out = compare_strategy_rankings(twin, real)
     assert out["spearman"] > 0.9
     assert out["same_top1"] is True
+
+
+def test_five_policy_suite_action_generation():
+    state = LifecycleState(
+        soh=92.0,
+        resistance_ohm=0.038,
+        temperature_k=301.0,
+        throughput_ah=150.0,
+        lli_pct=4.0,
+        lam_ne_pct=2.0,
+        lam_pe_pct=1.5,
+        soh_trend=-0.04,
+        resistance_trend=0.0001,
+        uncertainty_score=0.06,
+    )
+
+    p_1c = CCCVPolicy(c_rate=1.0)
+    p_15c = FastCCCVPolicy(c_rate=1.5)
+    p_attia = Attia2020MSCCPolicy(c_rates=(2.4, 1.6, 0.8))
+    p_unconstrained = UnconstrainedSACPolicy()
+    p_alphalib = AlphaLIBPolicy()
+
+    a_1c = p_1c.get_action(state)
+    a_15c = p_15c.get_action(state)
+    a_attia = p_attia.get_action(state)
+    a_unconstrained = p_unconstrained.get_action(state)
+    a_alphalib = p_alphalib.get_action(state)
+
+    assert a_1c.c_rate_1 == 1.0 and a_1c.c_rate_2 == 1.0
+    assert a_15c.c_rate_1 == 1.5 and a_15c.c_rate_2 == 1.5
+    assert a_attia.c_rate_1 == 2.4 and a_attia.c_rate_2 == 1.6
+    assert a_unconstrained.c_rate_1 > 0
+    assert a_alphalib.c_rate_1 > 0
+    # SafetyShield guarantees reasonable bounds
+    assert 0.4 <= a_alphalib.c_rate_1 <= 2.6
+
+
+def test_p2d_policy_referee_benchmark_mock_run():
+    referee = P2DPolicyReferee(
+        nominal_capacity_ah=0.74,
+        v_upper=4.2,
+        t_ref=0.9,
+        use_mock=True,
+    )
+    p_1c = CCCVPolicy(c_rate=1.0)
+    p_alphalib = AlphaLIBPolicy()
+
+    # Single policy evaluation
+    res_1c = referee.evaluate_policy(p_1c, max_cycles=5)
+    assert res_1c["policy_name"] == "1C CC-CV"
+    assert res_1c["eol_cycles"] > 0
+    assert len(res_1c["history"]["soh"]) == 5
+    assert "solver_divergences" in res_1c
+    assert res_1c["solver_divergences"] == 0
+
+    # Test direct step_physics call unpacking (6 items)
+    dummy_state = LifecycleState(soh=95.0, resistance_ohm=0.03, temperature_k=298.15, throughput_ah=50.0, lli_pct=2.0, lam_ne_pct=1.0, lam_pe_pct=1.0, soh_trend=-0.01, resistance_trend=0.0, uncertainty_score=0.05)
+    act = p_1c.get_action(dummy_state)
+    next_st, diags, risks, costs, priv, diverged = referee.step_physics(dummy_state, act)
+    assert next_st.soh < dummy_state.soh
+    assert diverged is False
+    assert priv.eta_plating is not None
+
+    # Multi-policy benchmark
+    bench = referee.run_benchmark(policies=[p_1c, p_alphalib], max_cycles=5)
+    assert "policies" in bench
+    assert "1C CC-CV" in bench["policies"]
+    assert "AlphaLIB Proposed" in bench["policies"]
+    assert "life_extension_vs_1c_pct" in bench
