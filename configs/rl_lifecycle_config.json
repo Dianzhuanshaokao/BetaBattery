@@ -1,7 +1,7 @@
 {
   "action": {
     "low": [0.1, 0.1, 0.1, 0.1],
-    "high": [2.0, 1.8, 1.5, 1.0]
+    "high": [3.0, 2.5, 2.0, 1.5]
   },
   "observation": {
     "low": [50.0, 0.0, 260.0, 0.0, 0.0, 0.0, 0.0, -5.0, 0.0, 0.0],
@@ -58,13 +58,13 @@
     }
   },
   "constraints": {
-    "tau_ref_hours": 0.9,
-    "tau_epsilon_hours": 0.08,
+    "tau_ref_hours": 0.6,
+    "tau_epsilon_hours": 0.05,
     "temperature_limit_k": 318.15,
     "voltage_limit_v": 4.2,
     "plating_risk_limit": 0.2,
     "c_rate_min": [0.1, 0.1, 0.1, 0.1],
-    "c_rate_max": [2.0, 1.8, 1.5, 1.0],
+    "c_rate_max": [3.0, 2.5, 2.0, 1.5],
     "soc_intervals": [0.2, 0.2, 0.2, 0.2],
     "i_cut_fixed_a": 0.05,
     "voltage_proxy_nominal_v": 4.2

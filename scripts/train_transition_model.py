@@ -69,10 +69,14 @@ def train_transition_model(
 
     logger.info(f"Train split: {len(train_idx)} samples | Validation split: {len(val_idx)} samples")
 
+    sample_feat = DeepEnsembleTransitionModel._extract_features(train_data["states"][:2], train_data["actions"][:2])
+    input_dim = int(sample_feat.shape[1])
+    logger.info(f"Feature dimension: {input_dim} (states=10, actions={train_data['actions'].shape[1]})")
+
     model = DeepEnsembleTransitionModel(
         num_models=num_models,
         hidden_dim=hidden_dim,
-        input_dim=18,
+        input_dim=input_dim,
         output_dim=16,
     )
 
@@ -141,7 +145,7 @@ def main():
         default="results/transition_model/oxford_ensemble_surrogate.npz",
         help="Path to save trained weights .npz",
     )
-    parser.add_argument("--num-models", type=int, default=5, help="Number of ensemble members (default 5)")
+    parser.add_argument("--num-models", type=int, default=10, help="Number of ensemble members (default 10)")
     parser.add_argument("--hidden-dim", type=int, default=128, help="Hidden dimension of MLPs (default 128)")
     parser.add_argument("--epochs", type=int, default=80, help="Number of training epochs (default 80)")
     parser.add_argument("--batch-size", type=int, default=64, help="Batch size (default 64)")

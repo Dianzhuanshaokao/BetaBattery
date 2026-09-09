@@ -130,8 +130,8 @@ def main():
     env = LifecycleBatteryChargingEnv(str(tmp_cfg_path))
 
     episode_summaries = []
-    # Candidate action: 4-stage MSCC+CV protocol: C1=1.5C, C2=1.0C, C3=0.5C, Icut=0.05C
-    test_action = np.array([1.5, 1.0, 0.5, 0.05], dtype=np.float32)
+    # Candidate action: 4-stage MSCC protocol [C1, C2, C3, C4]: 1.5C, 1.2C, 0.8C, 0.5C (CV hold is handled automatically)
+    test_action = np.array([1.5, 1.2, 0.8, 0.5], dtype=np.float32)
 
     print(f"\nRolling out {args.episodes} episodes with action {test_action}...", flush=True)
     for ep in range(args.episodes):

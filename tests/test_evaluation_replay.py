@@ -63,14 +63,14 @@ def test_five_policy_suite_action_generation():
     assert a_unconstrained.c_rate_1 > 0
     assert a_alphalib.c_rate_1 > 0
     # SafetyShield guarantees reasonable bounds
-    assert 0.1 <= a_alphalib.c_rate_1 <= 2.6
+    assert 0.1 <= a_alphalib.c_rate_1 <= 3.1
 
 
 def test_p2d_policy_referee_benchmark_pybamm_run():
     referee = P2DPolicyReferee(
         nominal_capacity_ah=0.74,
         v_upper=4.2,
-        t_ref=0.9,
+        t_ref=0.60,
         use_mock=False,
     )
     p_1c = CCCVPolicy(c_rate=1.0)

@@ -147,7 +147,7 @@ classDiagram
 ### 2.3 约束与安全屏障指标规范 (`ConstraintCosts`)
 
 全生命周期充放电控制必须实时评估并惩罚四通道物理约束：
-1. **时间死线约束 (Time Violation)**：$|t_{\text{charge}} - \tau_{\text{ref}}| \le \tau_{\epsilon}$（例如目标 0.9h，容差 0.08h）；
+1. **时间死线约束 (Time Violation)**：$|t_{\text{charge}} - \tau_{\text{ref}}| \le \tau_{\epsilon}$（例如工业主流快充目标 0.60h 即 36 分钟，容差 0.05h 即 3 分钟）；
 2. **最高温升极限 (Temperature Violation)**：$T_{\text{max}} \le T_{\text{limit}}$（例如 318.15 K）；
 3. **极化端电压安全裕度 (Voltage Violation)**：$V_{\text{proxy}} \le V_{\text{limit}}$（例如 4.20 V）；
 4. **析锂过电位安全边界 (Plating Violation)**：$P_{\text{plating}} \le P_{\text{limit}}$（例如 0.20）。

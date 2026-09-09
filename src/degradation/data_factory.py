@@ -247,7 +247,7 @@ def _simulate_with_pybamm(
         thermal_risk=float(np.clip((t_max_k - 313.15) / 20.0, 0.0, 1.0)),
     )
     constraints = ConstraintCosts(
-        time_violation=max(0.0, abs(charging_time_hours - 0.9) - 0.08),
+        time_violation=max(0.0, abs(charging_time_hours - 0.60) - 0.05),
         temperature_violation=max(0.0, t_max_k - 318.15),
         voltage_violation=max(0.0, v_max - v_upper),
         plating_violation=max(0.0, plating_risk - 0.2),
@@ -336,19 +336,29 @@ def _generate_one_random_transition(
     rng = np.random.default_rng(seed)
     soh = float(rng.uniform(soh_bounds[0], soh_bounds[1]))
     deg_ratio = (100.0 - soh) / 20.0
-    r0 = float(0.03 + 0.015 * deg_ratio + rng.normal(0, 0.001))
+
+    # Dynamic log-normal drift sampling for cumulative throughput to capture historical rate variance:
+    # Throughput = 25 * (100 - SOH) * gamma_history, gamma_history ~ LogNormal(0, 0.25)
+    gamma_history = float(rng.lognormal(mean=0.0, sigma=0.25))
+    throughput = max(0.0, float(25.0 * (100.0 - soh) * gamma_history))
+
+    # Resistance and degradation mode decoupling with realistic physical variation
+    r0 = max(0.015, float(0.03 + 0.015 * deg_ratio * float(rng.lognormal(0.0, 0.12)) + rng.normal(0, 0.001)))
     temp = float(rng.uniform(temp_bounds[0], temp_bounds[1]))
-    throughput = float(deg_ratio * 500.0)
+
+    lli_disp = float(rng.lognormal(0.0, 0.12))
+    lam_ne_disp = float(rng.lognormal(0.0, 0.12))
+    lam_pe_disp = float(rng.lognormal(0.0, 0.12))
 
     state = LifecycleState(
         soh=soh,
         resistance_ohm=r0,
         temperature_k=temp,
         throughput_ah=throughput,
-        lli_pct=float(deg_ratio * 15.0),
-        lam_ne_pct=float(deg_ratio * 10.0),
-        lam_pe_pct=float(deg_ratio * 8.0),
-        soh_trend=-float(0.01 + 0.005 * deg_ratio),
+        lli_pct=float(np.clip(deg_ratio * 15.0 * lli_disp, 0.0, 100.0)),
+        lam_ne_pct=float(np.clip(deg_ratio * 10.0 * lam_ne_disp, 0.0, 100.0)),
+        lam_pe_pct=float(np.clip(deg_ratio * 8.0 * lam_pe_disp, 0.0, 100.0)),
+        soh_trend=-float((0.01 + 0.005 * deg_ratio) * float(rng.lognormal(0.0, 0.10))),
         resistance_trend=1e-5,
     )
 
@@ -407,10 +417,11 @@ class TransitionDatasetFactory:
     def generate_random_dataset(
         self,
         n_samples: int,
-        c_rate_bounds: Sequence[tuple[float, float]] = ((0.5, 2.0), (0.4, 1.8), (0.3, 1.5), (0.2, 1.0)),
+        c_rate_bounds: Sequence[tuple[float, float]] = ((0.5, 3.5), (0.4, 3.0), (0.3, 2.2), (0.2, 1.5)),
         soh_bounds: tuple[float, float] = (80.0, 100.0),
         temp_bounds: tuple[float, float] = (293.15, 318.15),
         seed: int = 42,
+        n_jobs: int = 1,
     ) -> list[SingleChargeOutcome]:
         """Generate n_samples randomly sampled transitions across diverse states and actions."""
         from joblib import Parallel, delayed
@@ -455,7 +466,7 @@ class TransitionDatasetFactory:
         num_shards: int,
         samples_per_shard: int,
         base_seed: int = 42,
-        c_rate_bounds: Sequence[tuple[float, float]] = ((0.5, 2.0), (0.4, 1.5), (0.2, 1.0)),
+        c_rate_bounds: Sequence[tuple[float, float]] = ((0.5, 3.5), (0.4, 3.0), (0.3, 2.2), (0.2, 1.5)),
         soh_bounds: tuple[float, float] = (80.0, 100.0),
         temp_bounds: tuple[float, float] = (293.15, 318.15),
         n_jobs: int = 1,

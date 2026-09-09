@@ -38,7 +38,7 @@ class SafetyShield:
             self.soc_intervals = np.array([0.2, 0.2, 0.2, 0.2], dtype=float)
         dim = len(self.soc_intervals)
         c_min_cfg = config.get("c_rate_min", [0.1] * dim)
-        c_max_cfg = config.get("c_rate_max", [2.0, 1.8, 1.5, 1.0] if dim == 4 else [2.0, 1.5, 1.0])
+        c_max_cfg = config.get("c_rate_max", [3.0, 2.5, 2.0, 1.5] if dim == 4 else [3.0, 2.2, 1.5])
         c_min_arr = np.asarray(c_min_cfg, dtype=float).reshape(-1)
         if len(c_min_arr) < dim:
             c_min_arr = np.pad(c_min_arr, (0, dim - len(c_min_arr)), constant_values=c_min_arr[-1])

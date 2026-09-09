@@ -57,7 +57,7 @@ def main():
 
     dataset = factory.generate_random_dataset(
         n_samples=args.n_samples,
-        c_rate_bounds=((0.5, 2.2), (0.4, 1.8), (0.2, 1.0)),
+        c_rate_bounds=((0.5, 3.5), (0.4, 3.0), (0.3, 2.2), (0.2, 1.5)),
         soh_bounds=(80.0, 100.0),
         temp_bounds=(293.15, 318.15),
         seed=args.seed,

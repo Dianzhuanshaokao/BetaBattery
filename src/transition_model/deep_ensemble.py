@@ -123,7 +123,10 @@ class DeepEnsembleTransitionModel:
             actions = data_or_states["actions"]
             next_states = data_or_states["next_states"]
             diagnostics = data_or_states["diagnostics"]
-            risks = data_or_states["risks"]
+            risks = data_or_states["risks"].copy()
+            if "priv_obs" in data_or_states and data_or_states["priv_obs"].shape[1] > 0:
+                # Use continuous negative electrode overpotential (eta_plating in Volts) for channel 14
+                risks[:, 1] = data_or_states["priv_obs"][:, 0]
         else:
             states = data_or_states
             actions = args[0]
@@ -281,15 +284,23 @@ class DeepEnsembleTransitionModel:
             "avg_c_rate": float(np.mean(c_rates)),
             "i_cut_a": i_cut,
         }
+        pred_ch14 = float(mean_pred[14])
+        if pred_ch14 < 0.0:
+            eta_plating = pred_ch14
+            plating_risk = float(np.clip((-eta_plating - 0.20) / (0.27 - 0.20), 0.0, 1.0))
+        else:
+            plating_risk = float(np.clip(pred_ch14, 0.0, 1.0))
+            eta_plating = float(-0.05 * plating_risk)
+
         risks = {
             "life_damage": max(0.0, float(mean_pred[13])),
-            "plating_risk": float(np.clip(mean_pred[14], 0.0, 1.0)),
+            "plating_risk": plating_risk,
             "thermal_risk": float(np.clip(mean_pred[15], 0.0, 1.0)),
         }
         uncertainty = {k: float(std_pred[idx]) for idx, k in enumerate(self._state_keys)}
 
         priv_obs = {
-            "eta_plating": float(-0.05 * risks["plating_risk"]),
+            "eta_plating": eta_plating,
             "delta_l_sei": float(max(0.0, float(risks["life_damage"])) * 1e-4),
             "cs_surf_ne": float(24000.0 * min(1.0, 0.3 + 0.5 * (float(c_rates[0]) / 2.0))),
             "cs_surf_pe": float(18000.0 * max(0.1, 0.8 - 0.5 * (float(c_rates[0]) / 2.0))),

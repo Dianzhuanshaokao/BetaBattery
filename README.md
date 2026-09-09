@@ -132,7 +132,7 @@ $$s_t = [\text{SOH}, R_{\text{int}}, T, \text{Throughput}, \text{LLI}, \text{LAM
 ### 2.3 多目标硬死线与电化学物理约束
 
 1. **硬时间死线**：
-   $|t_{\text{charge}} - \tau_{\text{ref}}| \le \tau_{\epsilon}$（如目标时长 0.9 小时，死线容差 0.08 小时）；
+   $|t_{\text{charge}} - \tau_{\text{ref}}| \le \tau_{\epsilon}$（例如工业主流快充目标 0.60 小时即 36 分钟，死线容差 0.05 小时即 3 分钟）；
 2. **最高温升安全阈值**：
    $T_{\text{max}} \le 318.15\,\text{K}$（45°C）；
 3. **极化端电压安全裕度**：

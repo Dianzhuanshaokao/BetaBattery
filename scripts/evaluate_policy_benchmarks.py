@@ -126,8 +126,8 @@ def plot_benchmark_dashboard(benchmark_data: dict, output_path: str | Path) -> N
             linewidth=linewidths.get(name, 2.0),
         )
     # Target deadline and tolerance band
-    tau_ref = 0.90
-    tau_eps = 0.08
+    tau_ref = 0.60
+    tau_eps = 0.05
     ax2.axhline(tau_ref, color="#4338ca", linestyle="-", linewidth=1.5, label=f"Target Deadline ({tau_ref}h)")
     ax2.axhspan(tau_ref - tau_eps, tau_ref + tau_eps, color="#6366f1", alpha=0.15, label=f"Tolerance (±{tau_eps}h)")
     ax2.set_xlabel("Cycle Number")
@@ -390,8 +390,8 @@ def main():
     referee = P2DPolicyReferee(
         nominal_capacity_ah=0.74,
         v_upper=4.2,
-        t_ref=0.9,
-        t_tol=0.08,
+        t_ref=0.60,
+        t_tol=0.05,
         t_limit=318.15,
         plating_limit=0.20,
         use_mock=args.use_mock,
