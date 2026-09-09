@@ -25,41 +25,65 @@ def test_build_mscc_protocol_steps():
     assert "Hold at 4.2V until" in steps[3]
 
 
-def test_simulate_single_charge_transition_mock():
+def test_simulate_single_charge_transition_mock_raises_error():
     state = LifecycleState(soh=98.0, resistance_ohm=0.032, temperature_k=298.15, throughput_ah=50.0)
     action = LifecycleAction(c_rate_1=1.8, c_rate_2=1.2, c_rate_3=0.6)
+
+    with pytest.raises(RuntimeError, match="Empirical mock solver has been removed"):
+        simulate_single_charge_transition(
+            state=state,
+            action=action,
+            use_mock=True,
+            nominal_capacity_ah=0.74,
+        )
+
+
+def test_transition_dataset_factory_batch_sampling():
+    factory = TransitionDatasetFactory(nominal_capacity_ah=0.74, use_mock=False)
+    states = [
+        LifecycleState(soh=98.0, resistance_ohm=0.03, temperature_k=298.15, throughput_ah=0.0),
+    ]
+    actions = [
+        LifecycleAction(1.5, 1.0, 0.5),
+    ]
+
+    dataset = factory.generate_grid(states=states, actions=actions)
+    assert len(dataset) == 1
+
+    arrays = factory.dataset_to_arrays(dataset)
+    assert arrays["states"].shape == (1, 10)
+    assert arrays["actions"].shape == (1, 3)
+    assert arrays["next_states"].shape == (1, 10)
+    assert arrays["risks"].shape == (1, 3)
+
+
+def test_simulate_single_charge_transition_pybamm_physics():
+    state = LifecycleState(
+        soh=95.0,
+        resistance_ohm=0.035,
+        temperature_k=298.15,
+        throughput_ah=100.0,
+        lli_pct=5.0,
+        lam_ne_pct=3.0,
+        lam_pe_pct=2.0,
+    )
+    action = LifecycleAction(c_rate_1=1.5, c_rate_2=1.0, c_rate_3=0.5)
 
     sample = simulate_single_charge_transition(
         state=state,
         action=action,
-        use_mock=True,
+        use_mock=False,
         nominal_capacity_ah=0.74,
     )
 
-    assert sample.state.soh == 98.0
-    assert sample.next_state.soh < 98.0
-    assert sample.action.c_rate_1 == 1.8
-    assert sample.risks.life_damage > 0.0
+    assert sample.state.soh == 95.0
+    assert sample.next_state.soh < 95.0
+    assert sample.next_state.soh > 94.0
+    assert sample.action.c_rate_1 == 1.5
     assert sample.diagnostics["charging_time_hours"] > 0.0
     assert sample.diagnostics["t_max_k"] >= 298.15
+    assert sample.priv_obs is not None
+    assert "eta_plating" in sample.priv_obs
+    assert "delta_l_sei" in sample.priv_obs
+    assert sample.priv_obs["delta_l_sei"] > 0.0
 
-
-def test_transition_dataset_factory_batch_sampling():
-    factory = TransitionDatasetFactory(nominal_capacity_ah=0.74, use_mock=True)
-    states = [
-        LifecycleState(soh=100.0, resistance_ohm=0.03, temperature_k=298.15, throughput_ah=0.0),
-        LifecycleState(soh=90.0, resistance_ohm=0.04, temperature_k=301.15, throughput_ah=200.0),
-    ]
-    actions = [
-        LifecycleAction(1.5, 1.0, 0.5),
-        LifecycleAction(1.2, 0.8, 0.4),
-    ]
-
-    dataset = factory.generate_grid(states=states, actions=actions)
-    assert len(dataset) == 4
-
-    arrays = factory.dataset_to_arrays(dataset)
-    assert arrays["states"].shape == (4, 10)
-    assert arrays["actions"].shape == (4, 3)
-    assert arrays["next_states"].shape == (4, 10)
-    assert arrays["risks"].shape == (4, 3)

@@ -367,7 +367,7 @@ def main():
     parser = argparse.ArgumentParser(description="Stage F 5-Policy Replay Referee Benchmark")
     parser.add_argument("--n-cycles", "--max-cycles", dest="n_cycles", type=int, default=50, help="Number of simulated aging cycles")
     parser.add_argument("--eol-soh", type=float, default=80.0, help="EOL SOH threshold in %")
-    parser.add_argument("--use-mock", action="store_true", default=True, help="Use fast analytical DFN simulation")
+    parser.add_argument("--use-mock", action="store_true", default=False, help="Use fast analytical simulation (default: False, using real PyBaMM DFN)")
     parser.add_argument("--actor-path", type=str, default="results/rl_training/best_actor.pt", help="Path to trained actor weights")
     parser.add_argument("--output-dir", type=str, default="results/evaluation", help="Output directory")
     args = parser.parse_args()

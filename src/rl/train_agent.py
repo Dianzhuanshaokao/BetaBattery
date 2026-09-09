@@ -192,7 +192,7 @@ def evaluate_policy(
 def main():
     parser = argparse.ArgumentParser(description="Train Asymmetric SAC-Lagrangian Agent for AlphaLIB")
     parser.add_argument("--env-config", type=str, default="configs/rl_lifecycle_config.json")
-    parser.add_argument("--offline-transitions", type=str, default="results/transition_data/oxford_transitions_2000.npz")
+    parser.add_argument("--offline-transitions", type=str, default="results/transition_data/oxford_transitions_physics.npz")
     parser.add_argument("--surrogate-weights", type=str, default="results/transition_model/oxford_ensemble_surrogate.npz")
     parser.add_argument("--residual-bias", type=str, default="results/surrogate_calibration/residual_bias.json")
     parser.add_argument("--rul-predictor", type=str, default="results/rul_prediction/rul_predictor_critic.joblib", help="Path to Stage E RUL predictor for V_tail tail valuation")

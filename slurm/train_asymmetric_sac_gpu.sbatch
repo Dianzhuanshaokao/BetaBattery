@@ -52,7 +52,7 @@ fi
 
 python src/rl/train_agent.py \
     --env-config configs/rl_lifecycle_config.json \
-    --offline-transitions results/transition_data/oxford_transitions_2000.npz \
+    --offline-transitions results/transition_data/oxford_transitions_physics.npz \
     --surrogate-weights results/transition_model/oxford_ensemble_surrogate.npz \
     --residual-bias results/surrogate_calibration/residual_bias.json \
     --total-steps 3000 \

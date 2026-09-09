@@ -22,7 +22,7 @@ from rul_prediction.models import ActionConditionedRULPredictor
 
 
 def train_rul_models(
-    data_path: str | Path = "results/transition_data/oxford_transitions_2000.npz",
+    data_path: str | Path = "results/transition_data/oxford_transitions_physics.npz",
     output_dir: str | Path = "results/rul_prediction",
     n_estimators: int = 150,
     random_state: int = 42,
@@ -93,7 +93,7 @@ def train_rul_models(
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Train Stage E RUL Predictors")
-    parser.add_argument("--data", type=str, default="results/transition_data/oxford_transitions_2000.npz")
+    parser.add_argument("--data", type=str, default="results/transition_data/oxford_transitions_physics.npz")
     parser.add_argument("--output-dir", type=str, default="results/rul_prediction")
     parser.add_argument("--n-estimators", type=int, default=150)
     args = parser.parse_args()

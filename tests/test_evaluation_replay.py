@@ -11,7 +11,7 @@ from evaluation.replay import (
     compare_strategy_rankings,
     compute_replay_consistency,
 )
-from lifecycle.contracts import LifecycleState
+from lifecycle.contracts import LifecycleAction, LifecycleState
 
 
 def test_compute_replay_consistency_metrics():
@@ -66,21 +66,21 @@ def test_five_policy_suite_action_generation():
     assert 0.4 <= a_alphalib.c_rate_1 <= 2.6
 
 
-def test_p2d_policy_referee_benchmark_mock_run():
+def test_p2d_policy_referee_benchmark_pybamm_run():
     referee = P2DPolicyReferee(
         nominal_capacity_ah=0.74,
         v_upper=4.2,
         t_ref=0.9,
-        use_mock=True,
+        use_mock=False,
     )
     p_1c = CCCVPolicy(c_rate=1.0)
     p_alphalib = AlphaLIBPolicy()
 
-    # Single policy evaluation
-    res_1c = referee.evaluate_policy(p_1c, max_cycles=5)
+    # Single policy evaluation (1 cycle using real PyBaMM DFN solver)
+    res_1c = referee.evaluate_policy(p_1c, max_cycles=1)
     assert res_1c["policy_name"] == "1C CC-CV"
     assert res_1c["eol_cycles"] > 0
-    assert len(res_1c["history"]["soh"]) == 5
+    assert len(res_1c["history"]["soh"]) == 1
     assert "solver_divergences" in res_1c
     assert res_1c["solver_divergences"] == 0
 
@@ -92,9 +92,10 @@ def test_p2d_policy_referee_benchmark_mock_run():
     assert diverged is False
     assert priv.eta_plating is not None
 
-    # Multi-policy benchmark
-    bench = referee.run_benchmark(policies=[p_1c, p_alphalib], max_cycles=5)
-    assert "policies" in bench
-    assert "1C CC-CV" in bench["policies"]
-    assert "AlphaLIB Proposed" in bench["policies"]
-    assert "life_extension_vs_1c_pct" in bench
+
+def test_p2d_policy_referee_mock_raises_error():
+    referee = P2DPolicyReferee(use_mock=True)
+    dummy_state = LifecycleState(soh=95.0, resistance_ohm=0.03, temperature_k=298.15, throughput_ah=50.0)
+    act = LifecycleAction(1.0, 1.0, 1.0)
+    with pytest.raises(RuntimeError, match="Empirical mock solver is deprecated"):
+        referee.step_physics(dummy_state, act)

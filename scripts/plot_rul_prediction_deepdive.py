@@ -22,7 +22,7 @@ from rul_prediction.models import ActionConditionedRULPredictor
 
 
 def evaluate_rul_predictors(
-    data_path: str | Path = "results/transition_data/oxford_transitions_2000.npz",
+    data_path: str | Path = "results/transition_data/oxford_transitions_physics.npz",
     actor_model_path: str | Path = "results/rul_prediction/rul_predictor_actor.joblib",
     critic_model_path: str | Path = "results/rul_prediction/rul_predictor_critic.joblib",
     output_dir: str | Path = "results/rul_prediction",
@@ -278,7 +278,7 @@ def evaluate_rul_predictors(
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Stage E RUL Deep-Dive Evaluation & Plotter")
-    parser.add_argument("--data", type=str, default="results/transition_data/oxford_transitions_2000.npz")
+    parser.add_argument("--data", type=str, default="results/transition_data/oxford_transitions_physics.npz")
     parser.add_argument("--actor-model", type=str, default="results/rul_prediction/rul_predictor_actor.joblib")
     parser.add_argument("--critic-model", type=str, default="results/rul_prediction/rul_predictor_critic.joblib")
     parser.add_argument("--output-dir", type=str, default="results/rul_prediction")

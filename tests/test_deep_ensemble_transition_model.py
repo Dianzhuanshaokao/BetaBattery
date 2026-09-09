@@ -32,9 +32,9 @@ def test_deep_ensemble_architecture_initialization():
 
 
 def test_deep_ensemble_fit_predict_and_uncertainty():
-    factory = TransitionDatasetFactory(use_mock=True)
-    dataset = factory.generate_random_dataset(n_samples=40, seed=42)
-    data_arrays = factory.dataset_to_arrays(dataset)
+    physics_npz = Path(__file__).resolve().parents[1] / "results/transition_data/oxford_transitions_physics.npz"
+    raw = np.load(physics_npz)
+    data_arrays = {k: raw[k][:40] for k in raw.files}
 
     ensemble = DeepEnsembleTransitionModel(
         num_models=5,
@@ -79,9 +79,9 @@ def test_deep_ensemble_fit_predict_and_uncertainty():
 
 
 def test_deep_ensemble_save_and_load(tmp_path: Path):
-    factory = TransitionDatasetFactory(use_mock=True)
-    dataset = factory.generate_random_dataset(n_samples=30, seed=99)
-    data_arrays = factory.dataset_to_arrays(dataset)
+    physics_npz = Path(__file__).resolve().parents[1] / "results/transition_data/oxford_transitions_physics.npz"
+    raw = np.load(physics_npz)
+    data_arrays = {k: raw[k][:30] for k in raw.files}
 
     ensemble = DeepEnsembleTransitionModel(num_models=4, hidden_dim=64, device="cpu")
     ensemble.fit(data_arrays, epochs=15, batch_size=16)
@@ -104,9 +104,9 @@ def test_deep_ensemble_save_and_load(tmp_path: Path):
 
 
 def test_probabilistic_transition_model_deep_ensemble_backend(tmp_path: Path):
-    factory = TransitionDatasetFactory(use_mock=True)
-    dataset = factory.generate_random_dataset(n_samples=25, seed=77)
-    data_arrays = factory.dataset_to_arrays(dataset)
+    physics_npz = Path(__file__).resolve().parents[1] / "results/transition_data/oxford_transitions_physics.npz"
+    raw = np.load(physics_npz)
+    data_arrays = {k: raw[k][:25] for k in raw.files}
 
     model = ProbabilisticTransitionModel(
         config={

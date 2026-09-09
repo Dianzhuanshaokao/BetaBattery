@@ -40,13 +40,13 @@ export OMP_NUM_THREADS=${SLURM_CPUS_PER_TASK:-8}
 
 # 3. Execute Stage E Dual-Mode RUL Predictors Training
 python scripts/train_rul_predictors.py \
-    --data results/transition_data/oxford_transitions_2000.npz \
+    --data results/transition_data/oxford_transitions_physics.npz \
     --output-dir results/rul_prediction \
     --n-estimators 300
 
 # 4. Generate Deep-Dive Visualization Dashboard
 python scripts/plot_rul_prediction_deepdive.py \
-    --data results/transition_data/oxford_transitions_2000.npz \
+    --data results/transition_data/oxford_transitions_physics.npz \
     --actor-model results/rul_prediction/rul_predictor_actor.joblib \
     --critic-model results/rul_prediction/rul_predictor_critic.joblib \
     --output-dir results/rul_prediction

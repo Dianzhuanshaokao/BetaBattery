@@ -404,7 +404,7 @@ export PYTHONPATH=src:.
 
 python src/rl/train_agent.py \
     --env-config configs/rl_lifecycle_config.json \
-    --offline-transitions results/transition_data/oxford_transitions_2000.npz \
+    --offline-transitions results/transition_data/oxford_transitions_physics.npz \
     --surrogate-weights results/transition_model/oxford_ensemble_surrogate.npz \
     --residual-bias results/surrogate_calibration/residual_bias.json \
     --total-steps 3000 \
@@ -447,8 +447,7 @@ export OMP_NUM_THREADS=${SLURM_CPUS_PER_TASK:-8}
 python scripts/evaluate_policy_benchmarks.py \
     --max-cycles 100 \
     --actor-path results/rl_training/best_actor.pt \
-    --output-dir results/evaluation \
-    --use-mock
+    --output-dir results/evaluation
 
 python scripts/plot_policy_benchmark_microphysics.py
 python scripts/plot_single_charge_transients.py
@@ -457,15 +456,28 @@ python scripts/plot_degradation_phase_portraits.py
 
 ---
 
-## 6. 测试驱动开发 (TDD) 与质量保证规范
+## 6. 决策对齐、测试驱动开发 (TDD) 与质量保证规范
 
-1. **测试驱动开发流程**：
+1. **决策深度盘问与交互对齐守则 (Proactive Decision Grilling Mandate)**：
+   - > [!CRITICAL]
+     > **遇到决策问题主动盘问用户**：
+     > 严禁在涉及科学建模、算法设计、物理约束边界、奖励函数权衡或架构演进时单方面做出未经确认的静默假设；
+     > 凡遇到关键技术决策、参数选型、机理分歧或多路径工程权衡，智能体（Agent）**必须主动且深入地盘问用户（Grill the User）**。
+   - **典型盘问触发场景**：
+     - **契约与架构选型**：状态向量增删、动作空间维度定义（如 MSCC 阶段设定、截止电流判定）、模块接口变更；
+     - **物理安全边界确定**：最高温度限制、析锂过电位安全裕度、截止电压门限、机理子模型开关；
+     - **优化目标与奖励工程**：寿命衰减项、充电时间死线惩罚、过温析锂代价之间的加权权衡与拉格朗日超参设定；
+     - **工程与求解算法权衡**：神经网络代理 vs 物理模型、CasADi vs IDAKLU 求解器、数据清洗过滤规则。
+   - **盘问执行标准**：
+     - 在采取不可逆或重大编码操作前暂停并结构化梳理技术两难点，清晰陈述背景、候选方案利弊与潜在风险；
+     - 优先采用交互式选择工具（`ask_question`）提出问题，给出带 `(Recommended)` 前缀的具体建议与技术论据，等待并获取用户的显式决断。
+2. **测试驱动开发流程**：
    - 严格遵守 **RED -> GREEN -> REFACTOR** 循环；
    - 在为模块添加新特性或修改契约前，先编写或修改自动化测试使其报错（RED），再编写最小可行实现使其通过（GREEN），最后重构消除重复代码并保障代码规范（REFACTOR）。
-2. **实证调试原则**：
+3. **实证调试原则**：
    - 严禁猜测错误原因或静默吞咽异常；
    - 必须通过完整的堆栈回溯（Traceback）分析根本原因，并在提出修复假设后通过运行测试获得实证验证。
-3. **核心验证命令**：
+4. **核心验证命令**：
    ```bash
    conda activate pp
    PYTHONPATH=src pytest tests/test_lifecycle_contracts.py \

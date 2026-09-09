@@ -611,7 +611,14 @@ def main():
     else:
         shard_paths = sorted(sample_output_dir.glob("shard_*.npz"))
         if not shard_paths:
-            raise RuntimeError(f"No sample shards found under {sample_output_dir}")
+            fallback_dataset = output_dir / "surrogate_training_data.npz"
+            if not fallback_dataset.exists() and sample_output_dir.exists():
+                fallback_dataset = sample_output_dir / "surrogate_training_data.npz"
+            if fallback_dataset.exists():
+                shard_paths = [fallback_dataset]
+                print(f"Using aggregate surrogate training dataset: {fallback_dataset}", flush=True)
+            else:
+                raise RuntimeError(f"No sample shards found under {sample_output_dir} and no {fallback_dataset}")
         theta_parts = []
         x_parts = []
         for shard_path in shard_paths:

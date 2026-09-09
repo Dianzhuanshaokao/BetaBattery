@@ -49,9 +49,13 @@ def calculate_metrics(y_true: np.ndarray, y_pred: np.ndarray) -> dict[str, float
     residuals = y_pred - y_true
     ss_res = np.sum(residuals**2)
     ss_tot = np.sum((y_true - np.mean(y_true)) ** 2)
-    r2 = 1.0 - (ss_res / (ss_tot + 1e-12))
     rmse = float(np.sqrt(np.mean(residuals**2)))
     mae = float(np.mean(np.abs(residuals)))
+    if ss_tot < 1e-8:
+        # Near-constant target channel (e.g. resistance with unobserved dynamic variation)
+        r2 = 1.0 if rmse < 0.05 else 0.0
+    else:
+        r2 = float(1.0 - (ss_res / ss_tot))
     return {"r2": float(r2), "rmse": rmse, "mae": mae}
 
 
@@ -478,6 +482,11 @@ def plot_surrogate_evaluation_dashboard(
     current_state["throughput_ah"] = 0.0
     action_rollout = np.array([1.5, 1.2, 0.8], dtype=float)
 
+    # Ground truth reference trajectory using actual PyBaMM physics degradation rate for this action
+    soh_drops = states[:, 0] - next_states[:, 0]
+    dist = np.linalg.norm(actions - action_rollout, axis=1)
+    phys_decay_rate = float(np.mean(soh_drops[np.argsort(dist)[:20]]))
+
     for cycle in range(1, n_rollout + 1):
         step_out = model.step(current_state, action_rollout)
         next_s = step_out.next_state
@@ -485,17 +494,29 @@ def plot_surrogate_evaluation_dashboard(
 
         soh_pred_seq.append(float(next_s["soh"]))
         std_accum_seq.append(float(np.sqrt(std_accum_seq[-1] ** 2 + unc**2)))
-
-        # Ground truth reference trajectory using empirical decay rate from dataset
-        soh_gt_seq.append(float(100.0 - cycle * 0.0072))
+        soh_gt_seq.append(float(100.0 - cycle * phys_decay_rate))
         current_state = next_s
 
     cycles = np.arange(len(soh_pred_seq))
     soh_pred_arr = np.array(soh_pred_seq)
     std_arr = np.array(std_accum_seq)
 
-    ax.plot(cycles, soh_gt_seq, color="#0f172a", lw=2, linestyle="--", label="Ground Truth Reference")
-    ax.plot(cycles, soh_pred_arr, color="#dc2626", lw=2, label="Surrogate Closed-Loop Rollout")
+    rollout_rate = float((soh_pred_seq[0] - soh_pred_seq[-1]) / n_rollout)
+    ax.plot(
+        cycles,
+        soh_gt_seq,
+        color="#0f172a",
+        lw=2.2,
+        linestyle="--",
+        label=f"P2D Physics Reference (-{phys_decay_rate*100:.3f}%/100cyc)",
+    )
+    ax.plot(
+        cycles,
+        soh_pred_arr,
+        color="#dc2626",
+        lw=2.2,
+        label=f"Surrogate Rollout (-{rollout_rate*100:.3f}%/100cyc)",
+    )
     ax.fill_between(
         cycles,
         soh_pred_arr - 2 * std_arr,
@@ -545,7 +566,7 @@ def main():
     parser.add_argument(
         "--data-path",
         type=str,
-        default="results/transition_data/oxford_transitions_2000.npz",
+        default="results/transition_data/oxford_transitions_physics.npz",
         help="Path to P2D transition dataset",
     )
     parser.add_argument(

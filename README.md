@@ -60,13 +60,13 @@ flowchart TD
     subgraph StageB ["Stage B: 高保真 P2D 退化仿真与数据工厂 (src/degradation)"]
         direction TB
         PyBaMM["P2D 物理求解核 (simulator.py)<br>• PyBaMM DFN + OKane2022/2023 模型<br>• 耦合 SEI 增长、析锂剥离与颗粒开裂<br>• RPT 物理特征无损提取 (rpt_features.py)"]:::stageB
-        DataFactory["离线状态转移数据工厂 (data_factory.py)<br>• MSCC+CV 协议大规模生命周期仿真<br>• 输出高密度转移数据集 (samples.npz)"]:::stageB
+        DataFactory["离线状态转移数据工厂 (data_factory.py)<br>• 真实 PyBaMM DFN 物理仿真核<br>• 输出物理高密度转移数据集 (oxford_transitions_physics.npz)"]:::stageB
         PyBaMM --> DataFactory
     end
 
     subgraph StageC ["Stage C: 快速状态转移代理模型 (src/transition_model)"]
         direction TB
-        Surrogate["概率状态转移代理模型 (model.py)<br>• 10维置信状态 b_t + 3维动作 a_t<br>• 毫秒级输出: 下一状态 b_t+1、耗时、物理风险与方差 σ<br>• TransitionMLP 配合物理保底解析模型"]:::stageC
+        Surrogate["概率状态转移代理模型 (model.py)<br>• 10维置信状态 b_t + 3维动作 a_t<br>• 毫秒级输出: 下一状态 b_t+1、耗时、物理风险与方差 σ<br>• 5-MLP Deep Ensemble 深度集成神经网络代理"]:::stageC
     end
 
     subgraph StageE ["Stage E: 动作条件化寿命预测与发现学习 (src/rul_prediction)"]

@@ -206,13 +206,19 @@ class AlphaLIBPolicy(BaseChargingPolicy):
 
         if transition_model is None:
             from transition_model.model import ProbabilisticTransitionModel
-            self.transition_model = ProbabilisticTransitionModel({
-                "backend": "analytical",
-                "soc_intervals": [0.4, 0.3, 0.3],
-                "time_coeff": 1.0,
-                "temp_coeff": 12.0,
-                "plating_coeff": 0.03,
-            })
+            project_root = Path(__file__).resolve().parents[2]
+            ensemble_weights = project_root / "results/transition_model/oxford_ensemble_surrogate.npz"
+            if ensemble_weights.exists():
+                self.transition_model = ProbabilisticTransitionModel({
+                    "backend": "deep_ensemble",
+                    "weights_path": str(ensemble_weights.resolve()),
+                    "soc_intervals": [0.4, 0.3, 0.3],
+                })
+            else:
+                self.transition_model = ProbabilisticTransitionModel({
+                    "backend": "deep_ensemble",
+                    "soc_intervals": [0.4, 0.3, 0.3],
+                })
         else:
             self.transition_model = transition_model
 
@@ -280,33 +286,28 @@ class P2DPolicyReferee:
         state: LifecycleState,
         action: LifecycleAction,
     ) -> tuple[LifecycleState, dict[str, float], TransitionRisks, ConstraintCosts, PrivilegedObservations, bool]:
-        """Simulate single cycle aging via PyBaMM P2D (or fast analytical DFN)."""
-        from degradation.data_factory import _simulate_with_pybamm, _simulate_mock
+        """Simulate single cycle aging via PyBaMM P2D physics engine."""
+        from degradation.data_factory import _simulate_with_pybamm
+
+        if self.use_mock:
+            raise RuntimeError(
+                "Empirical mock solver is deprecated. P2DPolicyReferee only supports "
+                "the real PyBaMM DFN solver (use_mock=False)."
+            )
 
         solver_diverged = False
-        if self.use_mock:
-            outcome = _simulate_mock(
+        try:
+            outcome = _simulate_with_pybamm(
                 state=state,
                 action=action,
                 nominal_capacity_ah=self.nominal_capacity_ah,
                 v_upper=self.v_upper,
             )
-        else:
-            try:
-                outcome = _simulate_with_pybamm(
-                    state=state,
-                    action=action,
-                    nominal_capacity_ah=self.nominal_capacity_ah,
-                    v_upper=self.v_upper,
-                )
-            except Exception:
-                outcome = _simulate_mock(
-                    state=state,
-                    action=action,
-                    nominal_capacity_ah=self.nominal_capacity_ah,
-                    v_upper=self.v_upper,
-                )
-                solver_diverged = True
+        except Exception as e:
+            raise RuntimeError(
+                f"PyBaMM P2D physical solver failed during referee simulation at "
+                f"SOH={state.soh:.2f}%, action={action.to_array()}: {e}"
+            ) from e
 
         p = outcome.priv_obs or {}
         priv_obs = PrivilegedObservations(

@@ -53,6 +53,29 @@ def build_mscc_protocol_steps(
     return steps
 
 
+_CALIBRATED_PARAMS_CACHE: dict[str, float] | None = None
+
+
+def load_stage_a_calibrated_parameters(project_root: Path | None = None) -> dict[str, float]:
+    """Load Stage A calibrated electrochemical parameters from surrogate_inverse_parameters.json."""
+    global _CALIBRATED_PARAMS_CACHE
+    if _CALIBRATED_PARAMS_CACHE is not None:
+        return _CALIBRATED_PARAMS_CACHE
+
+    if project_root is None:
+        project_root = Path(__file__).resolve().parents[2]
+    calib_file = project_root / "results" / "surrogate_calibration" / "surrogate_inverse_parameters.json"
+    if calib_file.exists():
+        try:
+            with open(calib_file, "r") as f:
+                data = json.load(f)
+                _CALIBRATED_PARAMS_CACHE = data.get("parameters", {})
+                return _CALIBRATED_PARAMS_CACHE
+        except Exception:
+            pass
+    return {}
+
+
 def _simulate_with_pybamm(
     state: LifecycleState,
     action: LifecycleAction,
@@ -60,10 +83,93 @@ def _simulate_with_pybamm(
     v_upper: float = 4.2,
     v_lower: float = 2.7,
     soc_intervals: Sequence[float] = (0.4, 0.3, 0.3),
+    calibrated_params: dict[str, float] | None = None,
 ) -> SingleChargeOutcome:
-    """Run real PyBaMM DFN simulation for a single MSCC+CV charging cycle."""
+    """Run real PyBaMM DFN simulation for a single MSCC+CV charging cycle with state coupling."""
     import pybamm
-    from degradation.simulator import DegradationModelConfig, build_pybamm_model, select_solver
+    from degradation.simulator import DegradationModelConfig, build_pybamm_model
+
+    model_config = DegradationModelConfig(
+        parameter_set="OKane2022",
+        ocp_parameter_set="Marquis2019",
+        initial_stoichiometry_soc=0.002,
+    )
+    model, params, solver = build_pybamm_model(model_config)
+
+    # Apply Stage A calibrated parameters
+    if calibrated_params is None:
+        calibrated_params = load_stage_a_calibrated_parameters()
+
+    for k, v in calibrated_params.items():
+        if k == "sei_lithium_diffusivity":
+            params.update(
+                {
+                    "SEI lithium interstitial diffusivity [m2.s-1]": v,
+                    "Inner SEI lithium interstitial diffusivity [m2.s-1]": v,
+                },
+                check_already_exists=False,
+            )
+        elif k == "inner_outer_sei_partial_molar_volume":
+            params.update(
+                {
+                    "SEI partial molar volume [m3.mol-1]": v,
+                    "Inner SEI partial molar volume [m3.mol-1]": v,
+                    "Outer SEI partial molar volume [m3.mol-1]": v,
+                },
+                check_already_exists=False,
+            )
+        elif k == "plating_rate_constant":
+            params.update({"Lithium plating kinetic rate constant [m.s-1]": v}, check_already_exists=False)
+        elif k == "positive_lam_rate":
+            params.update(
+                {"Positive electrode LAM constant proportional to crack propagation [m.m-1]": v},
+                check_already_exists=False,
+            )
+        elif k == "negative_lam_rate":
+            params.update(
+                {"Negative electrode LAM constant proportional to crack propagation [m.m-1]": v},
+                check_already_exists=False,
+            )
+        elif k == "dead_lithium_decay_constant":
+            params.update({"Dead lithium decay constant [s-1]": v}, check_already_exists=False)
+        elif k == "sei_growth_activation_energy":
+            params.update({"SEI growth activation energy [J.mol-1]": v}, check_already_exists=False)
+        elif k == "negative_cracking_rate_factor":
+            params.update({"Negative electrode cracking rate factor [m.(Pa.m0.5)-m_cr]": v}, check_already_exists=False)
+        elif k == "negative_electrode_diffusivity_activation_energy":
+            params.update(
+                {"Negative electrode diffusivity activation energy [J.mol-1]": v},
+                check_already_exists=False,
+            )
+
+    # Physical state coupling to initial boundary conditions:
+    # SEI thickness grows with degradation: 5 nm at 100% SOH up to ~45 nm at 80% SOH
+    # This physically activates sqrt(t) diffusion-limited growth damping (dL/dt ~ 1/L)
+    soh_deg = max(0.0, 100.0 - float(state.soh))
+    sei_m = float(5.0e-9 + (soh_deg / 20.0) * 40.0e-9)
+
+    updates: dict[str, Any] = {
+        "Initial inner SEI thickness [m]": sei_m * 0.5,
+        "Initial outer SEI thickness [m]": sei_m * 0.5,
+        "Initial SEI thickness [m]": sei_m,
+        "Initial SEI on cracks thickness [m]": sei_m,
+        "Ambient temperature [K]": float(state.temperature_k),
+        "Initial temperature [K]": float(state.temperature_k),
+        "Nominal cell capacity [A.h]": nominal_capacity_ah,
+    }
+    if "Negative electrode active material volume fraction" in params:
+        base_eps_n = params["Negative electrode active material volume fraction"]
+        updates["Negative electrode active material volume fraction"] = base_eps_n * max(
+            0.2, 1.0 - float(state.lam_ne_pct) / 100.0
+        )
+    if "Positive electrode active material volume fraction" in params:
+        base_eps_p = params["Positive electrode active material volume fraction"]
+        updates["Positive electrode active material volume fraction"] = base_eps_p * max(
+            0.2, 1.0 - float(state.lam_pe_pct) / 100.0
+        )
+
+    params.update(updates, check_already_exists=False)
+    params.set_initial_state(0.002, options=model.options)
 
     steps = build_mscc_protocol_steps(
         action=action,
@@ -71,61 +177,59 @@ def _simulate_with_pybamm(
         v_upper=v_upper,
         capacity_ah=nominal_capacity_ah,
     )
-
-    # Prepend discharge to 0% SOC so the charge starts from bottom
-    full_cycle_steps = [f"Discharge at 1C until {v_lower:.2f}V", "Rest for 10 minutes"] + steps
-    experiment = pybamm.Experiment(full_cycle_steps)
-
-    model_config = DegradationModelConfig(parameter_set="OKane2022")
-    model_config.parameter_updates["Nominal cell capacity [A.h]"] = nominal_capacity_ah
-    model_config.parameter_updates["Ambient temperature [K]"] = state.temperature_k
-    model_config.parameter_updates["Initial temperature [K]"] = state.temperature_k
+    experiment = pybamm.Experiment(steps)
 
     try:
-        model, params, _ = build_pybamm_model(model_config)
-        solver = select_solver(model_config)
         sim = pybamm.Simulation(model=model, experiment=experiment, parameter_values=params, solver=solver)
         sol = sim.solve()
     except Exception as e:
-        return _simulate_mock(
-            state=state,
-            action=action,
-            nominal_capacity_ah=nominal_capacity_ah,
-            v_upper=v_upper,
-            v_lower=v_lower,
-            soc_intervals=soc_intervals,
-        )
+        raise RuntimeError(
+            f"PyBaMM DFN physical solver failed to converge on state SOH={state.soh:.2f}%, "
+            f"action={action.to_array()}: {e}"
+        ) from e
 
-    # Extract time and temperature
+    # Extract true physical trajectory data
     t_seconds = sol["Time [s]"].entries
     charging_time_hours = float((t_seconds[-1] - t_seconds[0]) / 3600.0)
     t_max_k = float(np.max(sol["Volume-averaged cell temperature [K]"].entries))
     v_max = float(np.max(sol["Terminal voltage [V]"].entries))
 
-    # Plating risk: check negative electrode overpotential
-    try:
-        plating_overpotential = sol["Negative electrode reaction overpotential [V]"].entries
-        plating_risk = float(np.clip(-np.min(plating_overpotential) * 10.0, 0.0, 1.0))
-    except Exception:
-        avg_c = float(np.mean([action.c_rate_1, action.c_rate_2, action.c_rate_3]))
-        plating_risk = float(np.clip(0.04 * avg_c**2, 0.0, 1.0))
+    # Real degradation quantities from solution
+    d_lli = float(sol["Loss of lithium inventory [%]"].entries[-1] - sol["Loss of lithium inventory [%]"].entries[0])
+    d_lam_ne = float(
+        sol["Loss of active material in negative electrode [%]"].entries[-1]
+        - sol["Loss of active material in negative electrode [%]"].entries[0]
+    )
+    d_lam_pe = float(
+        sol["Loss of active material in positive electrode [%]"].entries[-1]
+        - sol["Loss of active material in positive electrode [%]"].entries[0]
+    )
 
-    # Delta degradation estimates
-    delta_soh = float(0.0001 * (1.0 + np.mean([action.c_rate_1**2, action.c_rate_2**2, action.c_rate_3**2])))
-    delta_r = float(1e-5 * (1.0 + action.c_rate_1))
+    sei_entries = sol["Negative SEI thickness [m]"].entries
+    delta_l_sei = float(np.mean(sei_entries[:, -1] - sei_entries[:, 0]))
 
-    next_soh = max(0.0, float(state.soh - delta_soh * 100.0))
+    # Overpotential and plating risk
+    eta_entries = sol["Negative electrode reaction overpotential [V]"].entries
+    eta_min = float(np.min(eta_entries))
+    plating_risk = float(np.clip(-eta_min * 5.0, 0.0, 1.0))
+
+    # Capacity loss is physically governed by LLI in Oxford Kokam
+    delta_soh = float(max(1e-6, d_lli))
+    next_soh = max(0.0, float(state.soh - delta_soh))
+
+    # Resistance growth coupled to SEI thickness growth
+    delta_r = float(max(1e-7, (delta_l_sei / 5e-9) * 5e-6))
     next_r = float(state.resistance_ohm + delta_r)
 
     next_state = LifecycleState(
         soh=next_soh,
         resistance_ohm=next_r,
         temperature_k=t_max_k,
-        throughput_ah=float(state.throughput_ah + nominal_capacity_ah * 2.0),
-        lli_pct=float(state.lli_pct + delta_soh * 50.0),
-        lam_ne_pct=float(state.lam_ne_pct + delta_soh * 40.0),
-        lam_pe_pct=float(state.lam_pe_pct + delta_soh * 30.0),
-        soh_trend=-float(delta_soh * 100.0),
+        throughput_ah=float(state.throughput_ah + nominal_capacity_ah * 1.0),
+        lli_pct=float(state.lli_pct + d_lli),
+        lam_ne_pct=float(state.lam_ne_pct + d_lam_ne),
+        lam_pe_pct=float(state.lam_pe_pct + d_lam_pe),
+        soh_trend=-float(delta_soh),
         resistance_trend=float(delta_r),
         uncertainty_score=state.uncertainty_score,
     )
@@ -138,7 +242,7 @@ def _simulate_with_pybamm(
         "voltage_proxy_v": v_max,
     }
     risks = TransitionRisks(
-        life_damage=float(delta_soh * 100.0),
+        life_damage=float(delta_soh),
         plating_risk=plating_risk,
         thermal_risk=float(np.clip((t_max_k - 313.15) / 20.0, 0.0, 1.0)),
     )
@@ -148,13 +252,24 @@ def _simulate_with_pybamm(
         voltage_violation=max(0.0, v_max - v_upper),
         plating_violation=max(0.0, plating_risk - 0.2),
     )
+
+    # Microscopic privileged observations
+    cs_surf_ne = float(np.mean(sol["Negative particle surface concentration [mol.m-3]"].entries[:, -1]))
+    cs_surf_pe = float(np.mean(sol["Positive particle surface concentration [mol.m-3]"].entries[:, -1]))
+    try:
+        phi_e_entries = sol["Electrolyte potential [V]"].entries
+        delta_phi_e = float(np.max(np.abs(phi_e_entries[:, -1] - phi_e_entries[:, 0])))
+    except Exception:
+        delta_phi_e = 0.05
+    delta_temp_core_surf = float(max(0.0, t_max_k - state.temperature_k))
+
     priv_obs = {
-        "eta_plating": float(plating_risk * -0.05),
-        "delta_l_sei": float(delta_soh * 1e-6),
-        "cs_surf_ne": float(24000.0 * min(1.0, 0.3 + 0.5 * (action.c_rate_1 / 2.0))),
-        "cs_surf_pe": float(18000.0 * max(0.1, 0.8 - 0.5 * (action.c_rate_1 / 2.0))),
-        "delta_phi_e": float(0.02 * np.mean([action.c_rate_1, action.c_rate_2, action.c_rate_3])),
-        "delta_temp_core_surf": float(max(0.0, (t_max_k - 298.15) * 0.1)),
+        "eta_plating": eta_min,
+        "delta_l_sei": delta_l_sei,
+        "cs_surf_ne": cs_surf_ne,
+        "cs_surf_pe": cs_surf_pe,
+        "delta_phi_e": delta_phi_e,
+        "delta_temp_core_surf": delta_temp_core_surf,
     }
     return SingleChargeOutcome(
         state=state,
@@ -175,71 +290,10 @@ def _simulate_mock(
     soc_intervals: Sequence[float] = (0.4, 0.3, 0.3),
     i_cut_fixed_a: float = 0.05,
 ) -> SingleChargeOutcome:
-    """Fast calibrated empirical model for testing and offline mocking."""
-    c_rates = np.array([action.c_rate_1, action.c_rate_2, action.c_rate_3], dtype=float)
-    intervals = np.asarray(soc_intervals, dtype=float)
-
-    # Charging time calculation: CC stages + approximate CV duration
-    cc_time = np.sum(intervals / np.maximum(c_rates, 1e-4))
-    cv_time = max(0.05, 0.15 * (1.0 - i_cut_fixed_a / max(action.c_rate_3, 0.1)))
-    charging_time = float(cc_time + cv_time)
-
-    avg_c_sq = float(np.mean(c_rates**2))
-    temp_rise = 12.0 * avg_c_sq * 0.01
-    t_max = float(state.temperature_k + temp_rise)
-
-    soh_drop = 8e-5 * (1.0 + 0.8 * avg_c_sq) * (1.0 + max(t_max - 298.15, 0.0) * 0.02)
-    res_growth = 1e-5 * (1.0 + avg_c_sq)
-
-    next_state = LifecycleState(
-        soh=max(0.0, float(state.soh - soh_drop * 100.0)),
-        resistance_ohm=min(1.0, float(state.resistance_ohm + res_growth)),
-        temperature_k=t_max,
-        throughput_ah=float(state.throughput_ah + nominal_capacity_ah * 2.0),
-        lli_pct=min(100.0, float(state.lli_pct + 0.02 * np.mean(c_rates))),
-        lam_ne_pct=min(100.0, float(state.lam_ne_pct + 0.015 * np.mean(c_rates))),
-        lam_pe_pct=min(100.0, float(state.lam_pe_pct + 0.012 * np.mean(c_rates))),
-        soh_trend=-float(soh_drop * 100.0),
-        resistance_trend=float(res_growth),
-        uncertainty_score=state.uncertainty_score,
-    )
-
-    plating_risk = float(np.clip(0.03 * avg_c_sq * max(1.0 - i_cut_fixed_a, 0.2), 0.0, 1.0))
-    thermal_risk = float(np.clip((t_max - 313.15) / 20.0, 0.0, 1.0))
-
-    diagnostics = {
-        "charging_time_hours": charging_time,
-        "charging_time": charging_time,
-        "t_max_k": t_max,
-        "voltage_proxy_v": min(4.25, 4.15 + 0.02 * float(np.max(c_rates))),
-    }
-    risks = TransitionRisks(
-        life_damage=float(soh_drop * 100.0),
-        plating_risk=plating_risk,
-        thermal_risk=thermal_risk,
-    )
-    constraints = ConstraintCosts(
-        time_violation=max(0.0, abs(charging_time - 0.9) - 0.08),
-        temperature_violation=max(0.0, t_max - 318.15),
-        voltage_violation=max(0.0, diagnostics["voltage_proxy_v"] - v_upper),
-        plating_violation=max(0.0, plating_risk - 0.2),
-    )
-    priv_obs = {
-        "eta_plating": float(0.06 - 0.035 * avg_c_sq),
-        "delta_l_sei": float(soh_drop * 1e-6),
-        "cs_surf_ne": float(25000.0 * min(1.0, 0.3 + 0.6 * (action.c_rate_1 / 2.0))),
-        "cs_surf_pe": float(17000.0 * max(0.1, 0.8 - 0.6 * (action.c_rate_1 / 2.0))),
-        "delta_phi_e": float(0.025 * np.mean(c_rates)),
-        "delta_temp_core_surf": float(temp_rise * 0.15),
-    }
-    return SingleChargeOutcome(
-        state=state,
-        action=action,
-        next_state=next_state,
-        diagnostics=diagnostics,
-        risks=risks,
-        constraints=constraints,
-        priv_obs=priv_obs,
+    """DEPRECATED & REMOVED: Empirical mock solver is no longer permitted in AlphaLIB."""
+    raise RuntimeError(
+        "Empirical mock solver (_simulate_mock) has been removed from AlphaLIB. "
+        "All physical state transitions must be computed using the real PyBaMM DFN solver."
     )
 
 
@@ -254,12 +308,9 @@ def simulate_single_charge_transition(
 ) -> SingleChargeOutcome:
     """Run a single 0% -> 100% MSCC+CV charging simulation from a specified battery state."""
     if use_mock:
-        return _simulate_mock(
-            state=state,
-            action=action,
-            nominal_capacity_ah=nominal_capacity_ah,
-            v_upper=v_upper,
-            soc_intervals=soc_intervals,
+        raise RuntimeError(
+            "Empirical mock solver has been removed. All physical state transitions "
+            "must use the real PyBaMM DFN solver (use_mock=False)."
         )
     return _simulate_with_pybamm(
         state=state,
@@ -440,8 +491,8 @@ class TransitionDatasetFactory:
             actions.append(item.action.to_array())
             next_states.append(list(item.next_state.to_dict().values()))
             diagnostics.append([
-                item.diagnostics["charging_time_hours"],
-                item.diagnostics["t_max_k"],
+                float(item.diagnostics.get("charging_time_hours", item.diagnostics.get("charging_time", 1.0))),
+                float(item.diagnostics.get("t_max_k", item.diagnostics.get("temperature_k", 298.15))),
                 item.diagnostics.get("voltage_proxy_v", 4.2),
             ])
             risks.append([

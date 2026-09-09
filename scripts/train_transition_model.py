@@ -132,7 +132,7 @@ def main():
     parser.add_argument(
         "--data-path",
         type=str,
-        default="results/transition_data/oxford_transitions_2000.npz",
+        default="results/transition_data/oxford_transitions_physics.npz",
         help="Path to merged transition dataset .npz",
     )
     parser.add_argument(

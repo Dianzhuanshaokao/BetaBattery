@@ -21,12 +21,10 @@ def test_lifecycle_env_step_returns_constraint_channels():
 
 def test_lifecycle_env_with_fitted_surrogate_transition_model(tmp_path):
     import json
-    from degradation.data_factory import TransitionDatasetFactory
-
-    # 1. Fit a surrogate model and save weights
-    factory = TransitionDatasetFactory(use_mock=True)
-    dataset = factory.generate_random_dataset(n_samples=20, seed=42)
-    arrays = factory.dataset_to_arrays(dataset)
+    from pathlib import Path
+    physics_npz = Path("results/transition_data/oxford_transitions_physics.npz")
+    raw = np.load(physics_npz)
+    arrays = {k: raw[k][:20] for k in raw.files}
 
     from transition_model.model import ProbabilisticTransitionModel
     model = ProbabilisticTransitionModel({"backend": "surrogate"})

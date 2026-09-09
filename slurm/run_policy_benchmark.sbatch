@@ -42,8 +42,7 @@ export OMP_NUM_THREADS=${SLURM_CPUS_PER_TASK:-8}
 python scripts/evaluate_policy_benchmarks.py \
     --max-cycles 100 \
     --actor-path results/rl_training/best_actor.pt \
-    --output-dir results/evaluation \
-    --use-mock
+    --output-dir results/evaluation
 
 # 4. Generate Microphysics & DMA Dashboard
 python scripts/plot_policy_benchmark_microphysics.py \
@@ -52,7 +51,7 @@ python scripts/plot_policy_benchmark_microphysics.py \
 
 # 5. Generate Stage E RUL Deep-Dive Dashboard
 python scripts/plot_rul_prediction_deepdive.py \
-    --data results/transition_data/oxford_transitions_2000.npz \
+    --data results/transition_data/oxford_transitions_physics.npz \
     --actor-model results/rul_prediction/rul_predictor_actor.joblib \
     --critic-model results/rul_prediction/rul_predictor_critic.joblib \
     --output-dir results/rul_prediction
