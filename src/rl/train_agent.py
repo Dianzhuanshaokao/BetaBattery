@@ -172,7 +172,7 @@ def evaluate_policy(
         costs.append(ep_cost)
         final_sohs.append(prev_soh)
 
-    act_arr = np.array(actions_taken) if actions_taken else np.zeros((1, 3))
+    act_arr = np.array(actions_taken) if actions_taken else np.zeros((1, 4))
     return {
         "eval_mean_return": float(np.mean(returns)),
         "eval_mean_cost": float(np.mean(costs)),
@@ -186,6 +186,7 @@ def evaluate_policy(
         "eval_c1_mean": float(act_arr[:, 0].mean()),
         "eval_c2_mean": float(act_arr[:, 1].mean()),
         "eval_c3_mean": float(act_arr[:, 2].mean()),
+        "eval_c4_mean": float(act_arr[:, 3].mean()) if act_arr.shape[1] >= 4 else 0.0,
     }
 
 

@@ -30,8 +30,23 @@ class SafetyShield:
     """
 
     def __init__(self, config: dict[str, Any]):
-        self.c_rate_min = np.asarray(config["c_rate_min"], dtype=float)[:3]
-        self.c_rate_max = np.asarray(config["c_rate_max"], dtype=float)[:3]
+        if "soc_intervals" in config:
+            self.soc_intervals = np.asarray(config["soc_intervals"], dtype=float)
+        elif "c_rate_min" in config and len(config["c_rate_min"]) == 3:
+            self.soc_intervals = np.array([0.4, 0.3, 0.3], dtype=float)
+        else:
+            self.soc_intervals = np.array([0.2, 0.2, 0.2, 0.2], dtype=float)
+        dim = len(self.soc_intervals)
+        c_min_cfg = config.get("c_rate_min", [0.1] * dim)
+        c_max_cfg = config.get("c_rate_max", [2.0, 1.8, 1.5, 1.0] if dim == 4 else [2.0, 1.5, 1.0])
+        c_min_arr = np.asarray(c_min_cfg, dtype=float).reshape(-1)
+        if len(c_min_arr) < dim:
+            c_min_arr = np.pad(c_min_arr, (0, dim - len(c_min_arr)), constant_values=c_min_arr[-1])
+        c_max_arr = np.asarray(c_max_cfg, dtype=float).reshape(-1)
+        if len(c_max_arr) < dim:
+            c_max_arr = np.pad(c_max_arr, (0, dim - len(c_max_arr)), constant_values=c_max_arr[-1])
+        self.c_rate_min = c_min_arr[:dim]
+        self.c_rate_max = c_max_arr[:dim]
         self.i_cut_fixed_a = float(config.get("i_cut_fixed_a", 0.05))
         self.tau_ref = float(config["tau_ref_hours"])
         self.tau_epsilon = float(config["tau_epsilon_hours"])
@@ -39,11 +54,16 @@ class SafetyShield:
         self.v_limit = float(config["voltage_limit_v"])
         self.plating_limit = float(config["plating_risk_limit"])
         self.v_proxy_nominal = float(config.get("voltage_proxy_nominal_v", 4.2))
-        self.soc_intervals = np.asarray(config.get("soc_intervals", [0.4, 0.3, 0.3]), dtype=float)[:3]
 
     def project_action(self, action: np.ndarray) -> np.ndarray:
         """Physical bounding box projection onto [C_min, C_max] with NaN defense."""
-        projected = np.asarray(action[:3], dtype=float).copy()
+        dim = len(self.c_rate_min)
+        act_arr = np.asarray(action, dtype=float).reshape(-1)
+        if len(act_arr) < dim:
+            padded = np.pad(act_arr, (0, dim - len(act_arr)), constant_values=act_arr[-1])
+            projected = padded[:dim].copy()
+        else:
+            projected = act_arr[:dim].copy()
         projected = np.nan_to_num(projected, nan=float(np.mean(self.c_rate_min)))
         return np.clip(projected, self.c_rate_min, self.c_rate_max)
 
@@ -101,7 +121,10 @@ class SafetyShield:
                 break
 
             # Analytical gradient: dt / dC_i = -Delta_i / C_i^2
-            grad = -self.soc_intervals / np.maximum(c**2, 1e-6)
+            intervals = getattr(transition_model, "soc_intervals", self.soc_intervals)
+            if len(intervals) != len(c):
+                intervals = self.soc_intervals if len(self.soc_intervals) == len(c) else np.full(len(c), 0.8 / len(c))
+            grad = -intervals / np.maximum(c**2, 1e-6)
             norm_sq = float(np.sum(grad**2)) + 1e-8
 
             # Step direction: we want dt ~= -error. dt = grad . delta_c

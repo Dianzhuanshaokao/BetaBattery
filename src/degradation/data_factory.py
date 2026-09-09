@@ -36,13 +36,13 @@ class SingleChargeOutcome:
 
 def build_mscc_protocol_steps(
     action: LifecycleAction,
-    soc_intervals: Sequence[float] = (0.4, 0.3, 0.3),
+    soc_intervals: Sequence[float] = (0.2, 0.2, 0.2, 0.2),
     v_upper: float = 4.2,
     capacity_ah: float = 0.74,
     i_cut_fixed_a: float = 0.05,
 ) -> list[str]:
-    """Build PyBaMM Experiment step strings for a 3-stage MSCC + CV charging protocol."""
-    c_rates = [action.c_rate_1, action.c_rate_2, action.c_rate_3]
+    """Build PyBaMM Experiment step strings for an MSCC + CV charging protocol aligned with Attia 2020."""
+    c_rates = action.to_array()[:len(soc_intervals)]
     steps = []
     for c_rate, interval in zip(c_rates, soc_intervals):
         duration_hours = float(interval / max(c_rate, 1e-4))
@@ -82,7 +82,7 @@ def _simulate_with_pybamm(
     nominal_capacity_ah: float = 0.74,
     v_upper: float = 4.2,
     v_lower: float = 2.7,
-    soc_intervals: Sequence[float] = (0.4, 0.3, 0.3),
+    soc_intervals: Sequence[float] = (0.2, 0.2, 0.2, 0.2),
     calibrated_params: dict[str, float] | None = None,
 ) -> SingleChargeOutcome:
     """Run real PyBaMM DFN simulation for a single MSCC+CV charging cycle with state coupling."""
@@ -304,7 +304,7 @@ def simulate_single_charge_transition(
     nominal_capacity_ah: float = 0.74,
     v_upper: float = 4.2,
     v_lower: float = 2.7,
-    soc_intervals: Sequence[float] = (0.4, 0.3, 0.3),
+    soc_intervals: Sequence[float] = (0.2, 0.2, 0.2, 0.2),
 ) -> SingleChargeOutcome:
     """Run a single 0% -> 100% MSCC+CV charging simulation from a specified battery state."""
     if use_mock:
@@ -352,10 +352,8 @@ def _generate_one_random_transition(
         resistance_trend=1e-5,
     )
 
-    c1 = float(rng.uniform(*c_rate_bounds[0]))
-    c2 = float(rng.uniform(*c_rate_bounds[1]))
-    c3 = float(rng.uniform(*c_rate_bounds[2]))
-    action = LifecycleAction(c1, c2, c3)
+    c_rates = [float(rng.uniform(*b)) for b in c_rate_bounds]
+    action = LifecycleAction.from_array(c_rates)
 
     return simulate_single_charge_transition(
         state=state,
@@ -376,7 +374,7 @@ class TransitionDatasetFactory:
         nominal_capacity_ah: float = 0.74,
         v_upper: float = 4.2,
         v_lower: float = 2.7,
-        soc_intervals: Sequence[float] = (0.4, 0.3, 0.3),
+        soc_intervals: Sequence[float] = (0.2, 0.2, 0.2, 0.2),
         use_mock: bool = False,
     ):
         self.nominal_capacity_ah = nominal_capacity_ah
@@ -409,11 +407,10 @@ class TransitionDatasetFactory:
     def generate_random_dataset(
         self,
         n_samples: int,
-        c_rate_bounds: Sequence[tuple[float, float]] = ((0.5, 2.0), (0.4, 1.5), (0.2, 1.0)),
+        c_rate_bounds: Sequence[tuple[float, float]] = ((0.5, 2.0), (0.4, 1.8), (0.3, 1.5), (0.2, 1.0)),
         soh_bounds: tuple[float, float] = (80.0, 100.0),
         temp_bounds: tuple[float, float] = (293.15, 318.15),
         seed: int = 42,
-        n_jobs: int = 1,
     ) -> list[SingleChargeOutcome]:
         """Generate n_samples randomly sampled transitions across diverse states and actions."""
         from joblib import Parallel, delayed

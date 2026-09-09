@@ -44,6 +44,7 @@ classDiagram
         +float c_rate_1
         +float c_rate_2
         +float c_rate_3
+        +float c_rate_4
         +to_dict() dict
         +to_array() list
         +from_array(list) LifecycleAction
@@ -129,16 +130,19 @@ classDiagram
 - `resistance_trend` (float): 近期内阻增长变化斜率；
 - `uncertainty_score` (float): 数字孪生贝叶斯后验认知不确定度评分。
 
-### 2.2 动作空间规范 (`LifecycleAction`, 3-dim)
+### 2.2 动作空间规范 (`LifecycleAction`, 4-dim)
 
 > [!IMPORTANT]
 > **动作空间严格规范**：
-> - 充电协议遵循 MSCC 3 阶段恒流充电方式，**动作空间严格为 3 维连续控制量**：
->   $$a_t = [C_1, C_2, C_3]$$
->   - `c_rate_1` (float): 阶段 1 充电倍率（SOC 0% ~ 40%）；
->   - `c_rate_2` (float): 阶段 2 充电倍率（SOC 40% ~ 70%）；
->   - `c_rate_3` (float): 阶段 3 充电倍率（SOC 70% ~ 100% 恒压前）。
-> - **截止电流门限不属于动作变量**：恒压截止电流 $I_{\text{cut}}$ 默认为 $0.05\,\text{A}$（由 `configs/constraints_config.json` 的 `i_cut_fixed_a` 指定），为充电协议的固定物理终止门限，严禁并入动作空间向量。
+> - 充电协议严格对齐 Attia et al. (*Nature* 2020, doi:10.1038/s41586-020-1994-5) 的 4 阶段恒流充电规范，**动作空间严格为 4 维连续控制量**：
+>   $$a_t = [C_1, C_2, C_3, C_4] \in \mathbb{R}^4$$
+>   - `c_rate_1` (float): 阶段 1 充电倍率（CC1: SOC 0% ~ 20%，$\Delta\text{SOC}_1 = 0.20$）；
+>   - `c_rate_2` (float): 阶段 2 充电倍率（CC2: SOC 20% ~ 40%，$\Delta\text{SOC}_2 = 0.20$）；
+>   - `c_rate_3` (float): 阶段 3 充电倍率（CC3: SOC 40% ~ 60%，$\Delta\text{SOC}_3 = 0.20$）；
+>   - `c_rate_4` (float): 阶段 4 充电倍率（CC4: SOC 60% ~ 80%，$\Delta\text{SOC}_4 = 0.20$）。
+> - **区间与截止电流门限说明**：
+>   - 4 段恒流区间固定为 `[0.2, 0.2, 0.2, 0.2]`（覆盖 0%~80% 核心快充黄金窗口）；
+>   - 80% ~ 100% 阶段在电压达到 $V_{\text{upper}} = 4.2\,\text{V}$ 后转入恒压（CV）保持，直至电流衰减至固定物理终止门限 $I_{\text{cut}} = 0.05\,\text{A}$（由 `configs/constraints_config.json` 的 `i_cut_fixed_a` 指定），严禁将截止电流并入动作空间向量。
 
 ### 2.3 约束与安全屏障指标规范 (`ConstraintCosts`)
 
@@ -183,25 +187,25 @@ classDiagram
 - 具备毫秒级前向推断能力，支持离线数据集（1,000 ~ 2,000 条 P2D 样本）预训练与权重快速保存加载。
 
 ### 2.8 安全屏障梯度/二分收缩算法规范 (`SafetyShield`)
-- **Stage 0（物理边界裁剪）**：将动作直接投影至物理可行超矩形 $a \in [C_{\text{min}}, C_{\text{max}}]^3$；
+- **Stage 0（物理边界裁剪）**：将动作直接投影至 4 维物理可行超矩形 $a \in [C_{\text{min}}, C_{\text{max}}]^4$；
 - **Stage 1（时间死线对齐）**：
-  根据充电时间敏感度梯度 $g_i = \frac{\partial t}{\partial C_i} \approx -\frac{\Delta \text{SOC}_i}{C_i^2}$，沿时间误差 $e_t = t_{\text{curr}} - \tau_{\text{ref}}$ 方向进行梯度位移：
-  $$\Delta a_i = - \frac{e_t}{\sum_j g_j^2} g_i \cdot \alpha$$
+  根据充电时间敏感度梯度 $g_i = \frac{\partial t}{\partial C_i} \approx -\frac{\Delta \text{SOC}_i}{C_i^2} = -\frac{0.2}{C_i^2}$，沿时间误差 $e_t = t_{\text{curr}} - \tau_{\text{ref}}$ 方向进行梯度位移：
+  $$\Delta a_i = - \frac{e_t}{\sum_{j=1}^4 g_j^2} g_i \cdot \alpha$$
   将充电时长迭代拉回至目标区间 $[\tau_{\text{ref}} - \tau_{\epsilon}, \tau_{\text{ref}} + \tau_{\epsilon}]$；
 - **Stage 2（热与析锂安全二分收缩）**：
-  若当前动作产生温升或析锂超标（$T_{\text{max}} > T_{\text{limit}}$ 或 $P_{\text{plating}} > P_{\text{limit}}$），在安全基线 $C_{\text{min}}$ 与提议动作 $a$ 构成的凸线段上进行二分搜索：
+  若当前动作产生温升或析锂超标（$T_{\text{max}} > T_{\text{limit}}$ 或 $P_{\text{plating}} > P_{\text{limit}}$），在安全基线 $C_{\text{min}} \in \mathbb{R}^4$ 与提议动作 $a \in \mathbb{R}^4$ 构成的凸线段上进行二分搜索：
   $$a(\lambda) = (1 - \lambda) C_{\text{min}} + \lambda a, \quad \lambda \in [0, 1]$$
   迭代 6 轮快速逼近满足物理硬边界的最大安全充放电倍率；
 - **延迟硬指标**：单次动作投影耗时必须低于 **$5\,\text{ms}$**（实测 $< 0.5\,\text{ms}$），保障 RL 交互与大规模训练效率。
 
 ### 2.9 寿命预测头定位与输入维度契约规范 (`ActionConditionedRULPredictor`)
 - **双模式输入维度契约规范**：
-  寿命预测头必须原生支持两种输入维度模式，并支持自动维度检测与显式模式选择：
-  1. **Actor 宏观可测模式（13 维）**：
-     $$x_{\text{actor}} = [s_{\text{macro}} \in \mathbb{R}^{10}, a_{\text{MSCC}} \in \mathbb{R}^3]$$
-     包含 10 维 `LifecycleState` 宏观观测与 3 维 MSCC 候选充电倍率，适用于实车/电芯边缘 BMS 宏观在线推断与动作预先筛选；
-  2. **Critic 微观特权模式（19 维）**：
-     $$x_{\text{critic}} = [s_{\text{macro}} \in \mathbb{R}^{10}, p_{\text{priv}} \in \mathbb{R}^6, a_{\text{MSCC}} \in \mathbb{R}^3]$$
+  寿命预测头原生支持两种输入维度模式，并支持自动维度检测与显式模式选择：
+  1. **Actor 宏观可测模式（14 维）**：
+     $$x_{\text{actor}} = [s_{\text{macro}} \in \mathbb{R}^{10}, a_{\text{MSCC}} \in \mathbb{R}^4]$$
+     包含 10 维 `LifecycleState` 宏观观测与 4 维 MSCC 候选充电倍率，适用于实车/电芯边缘 BMS 宏观在线推断与动作预先筛选；
+  2. **Critic 微观特权模式（20 维）**：
+     $$x_{\text{critic}} = [s_{\text{macro}} \in \mathbb{R}^{10}, p_{\text{priv}} \in \mathbb{R}^6, a_{\text{MSCC}} \in \mathbb{R}^4]$$
      在宏观状态基础上额外注入 6 维微观物理特权量（$\eta_{\text{plating}}$、$\Delta l_{\text{SEI}}$、$c_{s,\text{surf,ne}}$、$c_{s,\text{surf,pe}}$、$\Delta \Phi_e$、$\Delta T_{\text{core-surf}}$），适用于数字孪生云端仿真与高保真寿命评估。
 - **文献机理融合标准**：
   1. **Discovery Learning 物理特征注入** ([Zhang et al., *Nature* 2025/2026, doi:10.1038/s41586-025-09951-7](https://doi.org/10.1038/s41586-025-09951-7))：
@@ -219,9 +223,9 @@ classDiagram
 策略发布与回放裁判必须基于真实/高保真 PyBaMM P2D 微分方程系统，全量闭环评测以下五种标准化对照基线：
 1. **1C CC-CV**：工业标准参考基线（1.0C 恒流充至 4.2V，0.05A 恒压截止）；
 2. **1.5C CC-CV**：激进快充工业基准（1.5C 恒流充至 4.2V，0.05A 恒压截止）；
-3. **Attia 2020 MSCC**：基于 Attia et al. (*Nature* 2020) 贝叶斯优化离线搜索出的静态三段快充协议（[2.4C, 1.6C, 0.8C] 恒流充至 4.2V，0.05A 截止）；
+3. **Attia 2020 MSCC**：基于 Attia et al. (*Nature* 2020) 贝叶斯优化离线搜索出的静态四段快充协议（[2.4C, 1.8C, 1.2C, 0.8C] 恒流充至 4.2V，0.05A 截止）；
 4. **无约束 SAC**：数据驱动强化学习消融基准（去除 `SafetyShield` 与拉格朗日代价约束，仅优化速度，$\lambda = 0$）；
-5. **AlphaLIB Proposed**：本项目提出的完整闭环策略（非对称 SAC-Lagrangian + 2 阶段 `SafetyShield` 敏感度/二分收缩 + 数字孪生周期性残差补偿）。
+5. **AlphaLIB Proposed**：本项目提出的完整闭环策略（非对称 SAC-Lagrangian + 4 阶段 `SafetyShield` 敏感度/二分收缩 + 数字孪生周期性残差补偿）。
 
 **物理裁判指标规范 (`P2DPolicyReferee`)**：
 - **寿命与循环能力**：到达 80% SOH 终止门限的循环圈数 $N_{\text{EOL}}$ 及相对 1C/1.5C 的寿命延长率（Life Extension %）；

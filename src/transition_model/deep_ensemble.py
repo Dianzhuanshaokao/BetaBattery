@@ -100,12 +100,11 @@ class DeepEnsembleTransitionModel:
         if actions.ndim == 1:
             actions = actions.reshape(1, -1)
 
-        c_rates = actions[:, :3]
+        c_rates = actions
         avg_c = np.mean(c_rates, axis=1, keepdims=True)
         avg_c_sq = np.mean(c_rates**2, axis=1, keepdims=True)
         c_sq = c_rates**2
 
-        # 10 state + 3 c_rates + 3 c_sq + 1 avg_c + 1 avg_c_sq = 18 features
         return np.concatenate([states, c_rates, c_sq, avg_c, avg_c_sq], axis=1)
 
     def fit(
@@ -137,7 +136,13 @@ class DeepEnsembleTransitionModel:
         targets = np.concatenate([state_deltas, diagnostics, risks], axis=1)
 
         features = self._extract_features(states, actions)
-        n_samples = features.shape[0]
+        n_samples, feat_dim = features.shape
+        if feat_dim != self.input_dim:
+            self.input_dim = feat_dim
+            self.models = [
+                SingleMLPModel(input_dim=self.input_dim, hidden_dim=self.hidden_dim, output_dim=self.output_dim).to(self.device)
+                for _ in range(self.num_models)
+            ]
 
         # Compute and store normalization statistics
         self.input_mean = np.mean(features, axis=0)
@@ -205,6 +210,13 @@ class DeepEnsembleTransitionModel:
             raise RuntimeError("DeepEnsembleTransitionModel must be fitted before predict_ensemble.")
 
         features = self._extract_features(states, actions)
+        if features.shape[1] != self.input_mean.shape[0]:
+            if features.shape[1] > self.input_mean.shape[0]:
+                features = features[:, :self.input_mean.shape[0]]
+            else:
+                pad_width = ((0, 0), (0, self.input_mean.shape[0] - features.shape[1]))
+                features = np.pad(features, pad_width, mode="constant")
+
         X_norm = (features - self.input_mean) / self.input_std
         X_tensor = torch.as_tensor(X_norm, dtype=torch.float32, device=self.device)
 
@@ -232,7 +244,7 @@ class DeepEnsembleTransitionModel:
         from transition_model.model import TransitionOutput
 
         context = context or {}
-        c_rates = np.asarray(action[:3], dtype=float)
+        c_rates = np.asarray(action, dtype=float)
         i_cut = float(self.config.get("i_cut_fixed_a", 0.05))
 
         state_vec = np.array([float(state.get(k, 0.0)) for k in self._state_keys], dtype=float).reshape(1, -1)

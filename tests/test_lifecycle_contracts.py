@@ -48,11 +48,15 @@ def test_lifecycle_state_and_action_serialization():
     assert reconstructed.soh == state.soh
     assert reconstructed.resistance_ohm == state.resistance_ohm
 
-    action = LifecycleAction(1.2, 0.9, 0.6)
+    action = LifecycleAction(1.2, 0.9, 0.6, 0.4)
     arr = action.to_array()
-    assert arr == [1.2, 0.9, 0.6]
+    assert arr == [1.2, 0.9, 0.6, 0.4]
     action_reconstructed = LifecycleAction.from_array(arr)
     assert action_reconstructed == action
+
+    # 3-dim backward compatibility
+    action_3d = LifecycleAction.from_array([1.5, 1.0, 0.5])
+    assert action_3d.c_rate_4 == 0.5
 
 
 def test_privileged_observations_contract():

@@ -111,15 +111,16 @@ flowchart TD
 
 ### 2.1 MSCC 快充协议与动作空间设计
 
-系统充电协议采用多阶段恒流加恒压（Multi-Stage Constant Current with Constant Voltage, MSCC-CV）拓扑：
-- **阶段划分**：
-  1. 第一恒流阶段（CC1）：SOC 0% ~ 40%
-  2. 第二恒流阶段（CC2）：SOC 40% ~ 70%
-  3. 第三恒流阶段（CC3）：SOC 70% ~ 100% 恒压前
-  4. 恒压保持阶段（CV）：维持上限截止电压 $V_{\text{upper}}$ 直至电流衰减至固定截止电流 $I_{\text{cut}}$
-- **动作向量设计（3 维连续控制量）**：
-  $$a_t = [C_1, C_2, C_3] \in \mathbb{R}^3$$
-  动作空间仅对三个阶段的恒流充电倍率进行实时决策与优化。
+参考经典快充优化方法（**Attia et al., *Nature* 2020, doi:[10.1038/s41586-020-1994-5](https://doi.org/10.1038/s41586-020-1994-5)**），系统充电协议采用**严格对齐 Attia 2020 原文规范的多阶段恒流加恒压（Multi-Stage Constant Current with Constant Voltage, MSCC-CV）拓扑**：
+- **阶段划分（基于 Attia 20% SOC 黄金对称窗口）**：
+  1. 第一恒流阶段（CC1）：SOC 0% ~ 20%（$\Delta\text{SOC}_1 = 0.20$，低 SOC 低极化大倍率快速充入）；
+  2. 第二恒流阶段（CC2）：SOC 20% ~ 40%（$\Delta\text{SOC}_2 = 0.20$，极化与产热过渡区）；
+  3. 第三恒流阶段（CC3）：SOC 40% ~ 60%（$\Delta\text{SOC}_3 = 0.20$，阻抗增长与热积累响应区）；
+  4. 第四恒流阶段（CC4）：SOC 60% ~ 80%（$\Delta\text{SOC}_4 = 0.20$，石墨负极近饱和与析锂高危区，严控倍率）；
+  5. 恒压保持阶段（CV）：SOC 80% ~ 100%，维持上限截止电压 $V_{\text{upper}} = 4.2\,\text{V}$ 直至电流衰减至固定截止电流 $I_{\text{cut}} = 0.05\,\text{A}$。
+- **动作向量设计（4 维连续控制量）**：
+  $$a_t = [C_1, C_2, C_3, C_4] \in \mathbb{R}^4$$
+  强化学习智能体（Actor）对 4 个恒流阶段的充电倍率进行闭环实时决策与动态自适应调节。
 - **截止电流门限说明**：
   恒压截止电流 $I_{\text{cut}} = 0.05\,\text{A}$ 为实验协议固定的物理终止判据，**不属于动作空间变量**，从而避免动作维度冗余并保障不同策略在循环终止条件上的一致性。
 
@@ -218,11 +219,11 @@ flowchart TD
 ### 3.5 Stage E: 动作条件化寿命预测与发现学习 (Action-Conditioned RUL Forecaster)
 - **双模式输入维度契约体系**：
   构建 `ActionConditionedRULPredictor`，原生支持两种信息完备度的输入模式，并实现自动维度自适应：
-  1. **Actor 宏观可测模式（13 维）**：
-     $$x_{\text{actor}} = [s_{\text{macro}} \in \mathbb{R}^{10}, a_{\text{MSCC}} \in \mathbb{R}^3]$$
-     仅依赖车载 BMS 可直接观测的宏观退化特征（SOH、内阻、温度、通量、LLI、LAM 及变化率）与 3 维候选快充倍率，适用于实车边缘端在线推断与动作预先筛选；
-  2. **Critic 微观特权模式（19 维）**：
-     $$x_{\text{critic}} = [s_{\text{macro}} \in \mathbb{R}^{10}, p_{\text{priv}} \in \mathbb{R}^6, a_{\text{MSCC}} \in \mathbb{R}^3]$$
+  1. **Actor 宏观可测模式（14 维）**：
+     $$x_{\text{actor}} = [s_{\text{macro}} \in \mathbb{R}^{10}, a_{\text{MSCC}} \in \mathbb{R}^4]$$
+     仅依赖车载 BMS 可直接观测的宏观退化特征（SOH、内阻、温度、通量、LLI、LAM 及变化率）与 4 维候选快充倍率，适用于实车边缘端在线推断与动作预先筛选；
+  2. **Critic 微观特权模式（20 维）**：
+     $$x_{\text{critic}} = [s_{\text{macro}} \in \mathbb{R}^{10}, p_{\text{priv}} \in \mathbb{R}^6, a_{\text{MSCC}} \in \mathbb{R}^4]$$
      在宏观状态基础上额外注入 6 维微观物理特权量（界面析锂过电位 $\eta_{\text{plating}}$、SEI 膜生长厚度 $\Delta l_{\text{SEI}}$、活性颗粒表面锂浓度 $c_{s,\text{surf}}$ 及液相欧姆极化压降 $\Delta \Phi_e$），极大提升数字孪生云端推断锐度（实测不确定度标准差降低 80% 以上）。
 - **两大里程碑文献机理深度融合**：
   1. **Discovery Learning 物理归纳偏置**（[Zhang et al., *Nature* 2025/2026](https://doi.org/10.1038/s41586-025-09951-7)）：
@@ -242,9 +243,9 @@ flowchart TD
 - **五组标准化对照基线体系**：
   1. **1C CC-CV**：工业标准参考基线（1.0C 充至 4.2V，0.05A 截止）；
   2. **1.5C CC-CV**：快充工业基准（1.5C 充至 4.2V，0.05A 截止）；
-  3. **Attia 2020 MSCC**：基于 Attia et al. (*Nature* 2020) 贝叶斯优化离线搜索出的静态三段快充协议（[2.4C, 1.6C, 0.8C]）；
+  3. **Attia 2020 MSCC**：基于 Attia et al. (*Nature* 2020) 贝叶斯优化离线搜索出的静态四段快充协议（[2.4C, 1.8C, 1.2C, 0.8C]）；
   4. **无约束 SAC**：纯速度驱动强化学习消融对照（去除 SafetyShield 物理屏障与拉格朗日约束，$\lambda = 0$）；
-  5. **AlphaLIB Proposed**：本项目提出的完整闭环策略（非对称 SAC-Lagrangian + 2 阶段 SafetyShield 动作收缩 + 数字孪生锚点动态补偿）。
+  5. **AlphaLIB Proposed**：本项目提出的完整闭环策略（非对称 SAC-Lagrangian + 4 阶段 SafetyShield 动作收缩 + 数字孪生锚点动态补偿）。
 - **实测横向对决指标一览（Oxford Kokam 740mAh 标定底座，80% SOH 终点）**：
   | 策略 / 算法 | 到达 EOL 循环寿命 (圈) | 平均充电耗时 (h) | 相对 1C 寿命延长 | 相对 1.5C 寿命延长 | 温度违背 (次) | 析锂违背 (次) | 物理安全合规状态 |
   | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -304,9 +305,9 @@ obs, info = env.reset()
 print("电芯初始状态 (10维 LifecycleState):")
 print(f"  SOH: {obs[0]:.2f}%, 内阻: {obs[1]:.4f} Ω, 温度: {obs[2]:.2f} K")
 
-# 2. 提议一个 3 阶段 MSCC 充电动作 a_t = [C1, C2, C3]
-# 阶段1 (0-40%): 1.8C, 阶段2 (40-70%): 1.2C, 阶段3 (70-100%): 0.6C
-action_proposed = np.array([1.8, 1.2, 0.6], dtype=np.float32)
+# 2. 提议一个 4 阶段 MSCC 充电动作 a_t = [C1, C2, C3, C4] (对齐 Attia 2020)
+# CC1 (0-20%): 1.8C, CC2 (20-40%): 1.4C, CC3 (40-60%): 1.0C, CC4 (60-80%): 0.6C
+action_proposed = np.array([1.8, 1.4, 1.0, 0.6], dtype=np.float32)
 
 # 3. 环境步进：内部 SafetyShield 自动执行前向探测与物理约束修正
 next_obs, reward, terminated, truncated, step_info = env.step(action_proposed)

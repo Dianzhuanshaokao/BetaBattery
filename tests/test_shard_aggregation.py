@@ -60,7 +60,7 @@ def test_generate_shard_and_merge_shards(tmp_path: Path):
 
     assert merged_file.exists()
     assert merged_data["states"].shape == (30, 10)
-    assert merged_data["actions"].shape == (30, 3)
+    assert merged_data["actions"].shape == (30, 4)
     assert merged_data["next_states"].shape == (30, 10)
     assert merged_data["diagnostics"].shape == (30, 3)
     assert merged_data["risks"].shape == (30, 3)

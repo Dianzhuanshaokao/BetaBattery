@@ -279,11 +279,7 @@ class LifecycleBatteryChargingEnv(gym.Env):
 
         sample = build_episode_step_sample(
             state=LifecycleState(**prediction.mean),
-            action=LifecycleAction(
-                c_rate_1=float(safe_action[0]),
-                c_rate_2=float(safe_action[1]),
-                c_rate_3=float(safe_action[2]),
-            ),
+            action=LifecycleAction.from_array(safe_action),
             next_state=LifecycleState(**self.belief.mean),
             constraints=ConstraintCosts(
                 time_violation=float(constraint_report.time_violation),

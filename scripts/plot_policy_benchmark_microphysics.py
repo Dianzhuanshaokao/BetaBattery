@@ -159,9 +159,11 @@ def plot_microphysics_dashboard(
     ax_g = fig.add_subplot(gs[2, 0])
     alpha_hist = policies["AlphaLIB Proposed"]["history"]
     cyc = alpha_hist["cycle"]
-    ax_g.plot(cyc, alpha_hist["c_rate_1"], label="AlphaLIB C1 (0-40% SOC)", color="#059669", linewidth=2.4)
-    ax_g.plot(cyc, alpha_hist["c_rate_2"], label="AlphaLIB C2 (40-70% SOC)", color="#10b981", linewidth=2.2, linestyle="--")
-    ax_g.plot(cyc, alpha_hist["c_rate_3"], label="AlphaLIB C3 (70-100% SOC)", color="#34d399", linewidth=2.0, linestyle=":")
+    ax_g.plot(cyc, alpha_hist["c_rate_1"], label="AlphaLIB C1 (0-20% SOC)", color="#059669", linewidth=2.4)
+    ax_g.plot(cyc, alpha_hist["c_rate_2"], label="AlphaLIB C2 (20-40% SOC)", color="#10b981", linewidth=2.2, linestyle="--")
+    ax_g.plot(cyc, alpha_hist["c_rate_3"], label="AlphaLIB C3 (40-60% SOC)", color="#34d399", linewidth=2.0, linestyle=":")
+    if "c_rate_4" in alpha_hist and len(alpha_hist["c_rate_4"]) == len(cyc):
+        ax_g.plot(cyc, alpha_hist["c_rate_4"], label="AlphaLIB C4 (60-80% SOC)", color="#6ee7b7", linewidth=1.8, linestyle="-.")
 
     # Overlay Attia static C1 and 1C
     attia_hist = policies["Attia 2020 MSCC"]["history"]

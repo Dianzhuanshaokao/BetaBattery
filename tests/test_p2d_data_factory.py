@@ -10,19 +10,20 @@ from degradation.data_factory import (
 
 
 def test_build_mscc_protocol_steps():
-    action = LifecycleAction(c_rate_1=1.5, c_rate_2=1.0, c_rate_3=0.5)
+    action = LifecycleAction(c_rate_1=1.5, c_rate_2=1.0, c_rate_3=0.8, c_rate_4=0.5)
     steps = build_mscc_protocol_steps(
         action=action,
-        soc_intervals=[0.4, 0.3, 0.3],
+        soc_intervals=[0.2, 0.2, 0.2, 0.2],
         v_upper=4.2,
         capacity_ah=0.74,
     )
-    assert len(steps) == 4
+    assert len(steps) == 5
     assert "Charge at 1.5C" in steps[0]
     assert "until 4.2V" in steps[0]
     assert "Charge at 1C" in steps[1]
-    assert "Charge at 0.5C" in steps[2]
-    assert "Hold at 4.2V until" in steps[3]
+    assert "Charge at 0.8C" in steps[2]
+    assert "Charge at 0.5C" in steps[3]
+    assert "Hold at 4.2V until" in steps[4]
 
 
 def test_simulate_single_charge_transition_mock_raises_error():
@@ -44,7 +45,7 @@ def test_transition_dataset_factory_batch_sampling():
         LifecycleState(soh=98.0, resistance_ohm=0.03, temperature_k=298.15, throughput_ah=0.0),
     ]
     actions = [
-        LifecycleAction(1.5, 1.0, 0.5),
+        LifecycleAction(1.5, 1.0, 0.8, 0.5),
     ]
 
     dataset = factory.generate_grid(states=states, actions=actions)
@@ -52,7 +53,7 @@ def test_transition_dataset_factory_batch_sampling():
 
     arrays = factory.dataset_to_arrays(dataset)
     assert arrays["states"].shape == (1, 10)
-    assert arrays["actions"].shape == (1, 3)
+    assert arrays["actions"].shape == (1, 4)
     assert arrays["next_states"].shape == (1, 10)
     assert arrays["risks"].shape == (1, 3)
 

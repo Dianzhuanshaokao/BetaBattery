@@ -7,8 +7,9 @@ def test_lifecycle_env_step_returns_constraint_channels():
     env = LifecycleBatteryChargingEnv(config_path="configs/rl_lifecycle_config.json")
     obs, _ = env.reset()
     assert len(obs) == 10
+    assert env.action_space.shape == (4,)
 
-    action = np.array([1.2, 1.0, 0.8], dtype=np.float32)
+    action = np.array([1.2, 1.0, 0.8, 0.6], dtype=np.float32)
     next_obs, reward, terminated, truncated, info = env.step(action)
 
     assert len(next_obs) == 10
@@ -45,7 +46,7 @@ def test_lifecycle_env_with_fitted_surrogate_transition_model(tmp_path):
     env = LifecycleBatteryChargingEnv(config_path=str(custom_cfg_path))
     obs, _ = env.reset()
     assert len(obs) == 10
-    action = np.array([1.5, 1.0, 0.5], dtype=np.float32)
+    action = np.array([1.5, 1.0, 0.8, 0.5], dtype=np.float32)
     next_obs, reward, terminated, truncated, info = env.step(action)
     assert len(next_obs) == 10
     assert next_obs[0] <= obs[0]
@@ -67,7 +68,7 @@ def test_lifecycle_env_privileged_observations():
     assert "privileged_observations" in info
 
     # Step should expose 6-dim privileged observations in info and history
-    action = np.array([2.0, 1.5, 1.0], dtype=np.float32)
+    action = np.array([1.8, 1.4, 1.0, 0.6], dtype=np.float32)
     next_obs, reward, terminated, truncated, step_info = env.step(action)
 
     assert "priv_obs" in step_info

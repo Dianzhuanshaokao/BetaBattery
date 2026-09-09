@@ -52,7 +52,7 @@ class ProbabilisticTransitionModel:
     def __init__(self, config: dict):
         self.config = dict(config)
         self.backend = str(self.config.get("backend", "analytical")).lower()
-        self.intervals = np.asarray(self.config.get("soc_intervals", [0.4, 0.3, 0.3]), dtype=float)
+        self.intervals = np.asarray(self.config.get("soc_intervals", [0.2, 0.2, 0.2, 0.2]), dtype=float)
         self.time_coeff = float(self.config.get("time_coeff", 1.0))
         self.temp_coeff = float(self.config.get("temp_coeff", 12.0))
         self.soh_coeff = float(self.config.get("soh_coeff", 8e-5))
@@ -88,12 +88,11 @@ class ProbabilisticTransitionModel:
         if actions.ndim == 1:
             actions = actions.reshape(1, -1)
 
-        c_rates = actions[:, :3]
+        c_rates = actions
         avg_c = np.mean(c_rates, axis=1, keepdims=True)
         avg_c_sq = np.mean(c_rates**2, axis=1, keepdims=True)
         c_sq = c_rates**2
 
-        # 10 state + 3 c_rates + 3 c_sq + 1 avg_c + 1 avg_c_sq = 18 features
         return np.concatenate([states, c_rates, c_sq, avg_c, avg_c_sq], axis=1)
 
     def fit(self, data_or_states: dict[str, np.ndarray] | np.ndarray, *args, **kwargs) -> float:
@@ -190,8 +189,9 @@ class ProbabilisticTransitionModel:
 
     def step(self, state: dict[str, float], action: np.ndarray, context: dict[str, float] | None = None) -> TransitionOutput:
         context = context or {}
-        c_rates = np.asarray(action[:3], dtype=float)
-        i_cut = float(action[3]) if len(action) > 3 else float(self.config.get("i_cut_fixed_a", 0.05))
+        dim = len(self.intervals)
+        c_rates = np.asarray(action, dtype=float)
+        i_cut = float(self.config.get("i_cut_fixed_a", 0.05))
 
         # 0. If deep ensemble backend is active and fitted, delegate to ensemble
         if self.backend == "deep_ensemble" and hasattr(self, "ensemble") and self.ensemble is not None and self.ensemble.is_fitted:
@@ -201,10 +201,12 @@ class ProbabilisticTransitionModel:
         if self.backend == "surrogate" and self.is_fitted and self.weights is not None and self.bias is not None:
             state_vec = np.array([float(state.get(k, 0.0)) for k in self._state_keys], dtype=float)
             feat = self._extract_features(state_vec, action)
-            if self.weights.shape[0] == 19 and feat.shape[1] == 18:
-                feat = np.concatenate([feat, np.array([[i_cut]])], axis=1)
-            elif self.weights.shape[0] == 18 and feat.shape[1] == 19:
-                feat = feat[:, :18]
+            if feat.shape[1] != self.weights.shape[0]:
+                if feat.shape[1] > self.weights.shape[0]:
+                    feat = feat[:, :self.weights.shape[0]]
+                else:
+                    pad_width = ((0, 0), (0, self.weights.shape[0] - feat.shape[1]))
+                    feat = np.pad(feat, pad_width, mode="constant")
             pred = (feat @ self.weights + self.bias).flatten()
 
             # Delta increments for 10 state channels
@@ -218,19 +220,17 @@ class ProbabilisticTransitionModel:
             next_state = {k: float(next_state_vec[idx]) for idx, k in enumerate(self._state_keys)}
             diagnostics = {
                 "charging_time": max(0.1, float(pred[10])),
-                "temperature_k": float(pred[11]),
+                "t_max_k": max(290.0, float(pred[11])),
                 "voltage_proxy_v": float(pred[12]),
-                "avg_c_rate": float(np.mean(c_rates)),
-                "i_cut_a": i_cut,
+                "temperature_k": max(290.0, float(pred[11])),
             }
             risks = {
                 "life_damage": max(0.0, float(pred[13])),
                 "plating_risk": float(np.clip(pred[14], 0.0, 1.0)),
                 "thermal_risk": float(np.clip(pred[15], 0.0, 1.0)),
             }
-            uncertainty_scale = 1.0 + abs(float(context.get("soh", state["soh"]) - state["soh"])) * 0.01
             uncertainty = {
-                k: float(max(self.residual_std[idx] if self.residual_std is not None else 0.01, 1e-4) * uncertainty_scale)
+                k: float(self.residual_std[idx]) if self.residual_std is not None else 0.01
                 for idx, k in enumerate(self._state_keys)
             }
             priv_obs = {
@@ -250,7 +250,7 @@ class ProbabilisticTransitionModel:
             )
 
         # 2. Analytical physics-based fallback
-        charging_time = float(np.sum(self.intervals / np.maximum(c_rates, 1e-6)))
+        charging_time = float(np.sum(self.intervals[:len(c_rates)] / np.maximum(c_rates[:len(self.intervals)], 1e-6)))
         avg_c = float(np.mean(c_rates))
         avg_c_sq = float(np.mean(c_rates**2))
 

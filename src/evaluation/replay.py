@@ -102,7 +102,7 @@ class CCCVPolicy(BaseChargingPolicy):
         self.c_rate = c_rate
 
     def get_action(self, state: LifecycleState) -> LifecycleAction:
-        return LifecycleAction(self.c_rate, self.c_rate, self.c_rate)
+        return LifecycleAction(self.c_rate, self.c_rate, self.c_rate, self.c_rate)
 
 
 class FastCCCVPolicy(BaseChargingPolicy):
@@ -113,22 +113,22 @@ class FastCCCVPolicy(BaseChargingPolicy):
         self.c_rate = c_rate
 
     def get_action(self, state: LifecycleState) -> LifecycleAction:
-        return LifecycleAction(self.c_rate, self.c_rate, self.c_rate)
+        return LifecycleAction(self.c_rate, self.c_rate, self.c_rate, self.c_rate)
 
 
 class Attia2020MSCCPolicy(BaseChargingPolicy):
-    """Static 3-stage MSCC fast charging protocol from Attia et al. (Nature 2020)."""
+    """Static 4-stage MSCC fast charging protocol from Attia et al. (Nature 2020)."""
 
     def __init__(
         self,
-        c_rates: tuple[float, float, float] = (2.4, 1.6, 0.8),
+        c_rates: tuple[float, ...] = (2.4, 1.8, 1.2, 0.8),
         name: str = "Attia 2020 MSCC",
     ):
         super().__init__(name=name)
-        self.c_rates = c_rates
+        self.c_rates = tuple(c_rates)
 
     def get_action(self, state: LifecycleState) -> LifecycleAction:
-        return LifecycleAction(*self.c_rates)
+        return LifecycleAction.from_array(self.c_rates)
 
 
 class UnconstrainedSACPolicy(BaseChargingPolicy):
@@ -149,9 +149,10 @@ class UnconstrainedSACPolicy(BaseChargingPolicy):
             path = Path(actor_path)
             if path.exists():
                 from rl.agent import GaussianActor
-                self.actor = GaussianActor(obs_dim=10, action_dim=3)
                 raw_ckpt = torch.load(path, map_location=self.device)
                 actor_sd = raw_ckpt["actor"] if isinstance(raw_ckpt, dict) and "actor" in raw_ckpt else raw_ckpt
+                action_dim = actor_sd["mu.weight"].shape[0] if "mu.weight" in actor_sd else 4
+                self.actor = GaussianActor(obs_dim=10, action_dim=action_dim)
                 self.actor.load_state_dict(actor_sd)
                 self.actor.to(self.device)
                 self.actor.eval()
@@ -160,9 +161,10 @@ class UnconstrainedSACPolicy(BaseChargingPolicy):
         if self.actor is None:
             # Fallback unconstrained aggressive policy if weights missing
             c1 = float(np.clip(2.6 - 0.01 * (100.0 - state.soh), 1.5, 2.8))
-            c2 = float(np.clip(1.9 - 0.01 * (100.0 - state.soh), 1.0, 2.2))
-            c3 = float(np.clip(1.2 - 0.005 * (100.0 - state.soh), 0.5, 1.5))
-            return LifecycleAction(c1, c2, c3)
+            c2 = float(np.clip(2.0 - 0.01 * (100.0 - state.soh), 1.2, 2.4))
+            c3 = float(np.clip(1.5 - 0.01 * (100.0 - state.soh), 0.8, 1.8))
+            c4 = float(np.clip(1.0 - 0.005 * (100.0 - state.soh), 0.5, 1.4))
+            return LifecycleAction(c1, c2, c3, c4)
 
         obs_t = torch.as_tensor(state.to_array(), dtype=torch.float32, device=self.device).unsqueeze(0)
         with torch.no_grad():
@@ -171,8 +173,8 @@ class UnconstrainedSACPolicy(BaseChargingPolicy):
 
 
 DEFAULT_SHIELD_CONFIG = {
-    "c_rate_min": [0.5, 0.4, 0.2],
-    "c_rate_max": [2.5, 2.0, 1.5],
+    "c_rate_min": [0.1, 0.1, 0.1, 0.1],
+    "c_rate_max": [2.5, 2.0, 1.8, 1.5],
     "i_cut_fixed_a": 0.05,
     "tau_ref_hours": 0.9,
     "tau_epsilon_hours": 0.08,
@@ -180,7 +182,7 @@ DEFAULT_SHIELD_CONFIG = {
     "voltage_limit_v": 4.20,
     "plating_risk_limit": 0.20,
     "voltage_proxy_nominal_v": 4.20,
-    "soc_intervals": [0.4, 0.3, 0.3],
+    "soc_intervals": [0.2, 0.2, 0.2, 0.2],
 }
 
 
@@ -212,12 +214,12 @@ class AlphaLIBPolicy(BaseChargingPolicy):
                 self.transition_model = ProbabilisticTransitionModel({
                     "backend": "deep_ensemble",
                     "weights_path": str(ensemble_weights.resolve()),
-                    "soc_intervals": [0.4, 0.3, 0.3],
+                    "soc_intervals": [0.2, 0.2, 0.2, 0.2],
                 })
             else:
                 self.transition_model = ProbabilisticTransitionModel({
                     "backend": "deep_ensemble",
-                    "soc_intervals": [0.4, 0.3, 0.3],
+                    "soc_intervals": [0.2, 0.2, 0.2, 0.2],
                 })
         else:
             self.transition_model = transition_model
@@ -226,9 +228,10 @@ class AlphaLIBPolicy(BaseChargingPolicy):
             path = Path(actor_path)
             if path.exists():
                 from rl.agent import GaussianActor
-                self.actor = GaussianActor(obs_dim=10, action_dim=3)
                 raw_ckpt = torch.load(path, map_location=self.device)
                 actor_sd = raw_ckpt["actor"] if isinstance(raw_ckpt, dict) and "actor" in raw_ckpt else raw_ckpt
+                action_dim = actor_sd["mu.weight"].shape[0] if "mu.weight" in actor_sd else 4
+                self.actor = GaussianActor(obs_dim=10, action_dim=action_dim)
                 self.actor.load_state_dict(actor_sd)
                 self.actor.to(self.device)
                 self.actor.eval()
@@ -236,7 +239,7 @@ class AlphaLIBPolicy(BaseChargingPolicy):
     def get_action(self, state: LifecycleState) -> LifecycleAction:
         if self.actor is None:
             # Safe adaptive heuristic proposal if actor weights not yet loaded
-            raw_arr = np.array([2.0, 1.4, 0.7], dtype=np.float32)
+            raw_arr = np.array([2.0, 1.5, 1.0, 0.6], dtype=np.float32)
         else:
             obs_t = torch.as_tensor(state.to_array(), dtype=torch.float32, device=self.device).unsqueeze(0)
             with torch.no_grad():
@@ -354,6 +357,7 @@ class P2DPolicyReferee:
             "c_rate_1": [],
             "c_rate_2": [],
             "c_rate_3": [],
+            "c_rate_4": [],
             "time_violation": [],
             "temp_violation": [],
             "plating_violation": [],
@@ -384,6 +388,7 @@ class P2DPolicyReferee:
             history["c_rate_1"].append(action.c_rate_1)
             history["c_rate_2"].append(action.c_rate_2)
             history["c_rate_3"].append(action.c_rate_3)
+            history["c_rate_4"].append(action.c_rate_4)
             history["time_violation"].append(costs.time_violation)
             history["temp_violation"].append(costs.temperature_violation)
             history["plating_violation"].append(costs.plating_violation)

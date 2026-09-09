@@ -61,8 +61,15 @@ class AsymmetricReplayBuffer:
         """Add a single step transition into the circular buffer."""
         idx = self.ptr
         self.obs[idx] = np.asarray(obs, dtype=np.float32).reshape(-1)[: self.obs_dim]
-        self.priv_obs[idx] = np.asarray(priv_obs, dtype=np.float32).reshape(-1)[: self.priv_dim]
-        self.actions[idx] = np.asarray(action, dtype=np.float32).reshape(-1)[: self.action_dim]
+        act_arr = np.asarray(action, dtype=np.float32).reshape(-1)
+        if len(act_arr) < self.action_dim:
+            padded = np.zeros(self.action_dim, dtype=np.float32)
+            padded[: len(act_arr)] = act_arr
+            if len(act_arr) == 3 and self.action_dim == 4:
+                padded[3] = act_arr[-1]
+            self.actions[idx] = padded
+        else:
+            self.actions[idx] = act_arr[: self.action_dim]
         self.rewards[idx] = float(reward)
 
         if np.isscalar(cost):

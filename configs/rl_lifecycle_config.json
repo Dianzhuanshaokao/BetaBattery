@@ -1,7 +1,7 @@
 {
   "action": {
-    "low": [0.1, 0.1, 0.1],
-    "high": [2.0, 1.5, 1.0]
+    "low": [0.1, 0.1, 0.1, 0.1],
+    "high": [2.0, 1.8, 1.5, 1.0]
   },
   "observation": {
     "low": [50.0, 0.0, 260.0, 0.0, 0.0, 0.0, 0.0, -5.0, 0.0, 0.0],
@@ -38,7 +38,7 @@
     "rng_seed": 2026
   },
   "transition_model": {
-    "soc_intervals": [0.4, 0.3, 0.3],
+    "soc_intervals": [0.2, 0.2, 0.2, 0.2],
     "time_coeff": 1.0,
     "temp_coeff": 12.0,
     "soh_coeff": 0.00008,
@@ -63,8 +63,9 @@
     "temperature_limit_k": 318.15,
     "voltage_limit_v": 4.2,
     "plating_risk_limit": 0.2,
-    "c_rate_min": [0.1, 0.1, 0.1],
-    "c_rate_max": [2.0, 1.5, 1.0],
+    "c_rate_min": [0.1, 0.1, 0.1, 0.1],
+    "c_rate_max": [2.0, 1.8, 1.5, 1.0],
+    "soc_intervals": [0.2, 0.2, 0.2, 0.2],
     "i_cut_fixed_a": 0.05,
     "voltage_proxy_nominal_v": 4.2
   }

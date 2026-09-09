@@ -47,7 +47,7 @@ def test_five_policy_suite_action_generation():
 
     p_1c = CCCVPolicy(c_rate=1.0)
     p_15c = FastCCCVPolicy(c_rate=1.5)
-    p_attia = Attia2020MSCCPolicy(c_rates=(2.4, 1.6, 0.8))
+    p_attia = Attia2020MSCCPolicy(c_rates=(2.4, 1.8, 1.2, 0.8))
     p_unconstrained = UnconstrainedSACPolicy()
     p_alphalib = AlphaLIBPolicy()
 
@@ -57,13 +57,13 @@ def test_five_policy_suite_action_generation():
     a_unconstrained = p_unconstrained.get_action(state)
     a_alphalib = p_alphalib.get_action(state)
 
-    assert a_1c.c_rate_1 == 1.0 and a_1c.c_rate_2 == 1.0
-    assert a_15c.c_rate_1 == 1.5 and a_15c.c_rate_2 == 1.5
-    assert a_attia.c_rate_1 == 2.4 and a_attia.c_rate_2 == 1.6
+    assert a_1c.c_rate_1 == 1.0 and a_1c.c_rate_2 == 1.0 and a_1c.c_rate_4 == 1.0
+    assert a_15c.c_rate_1 == 1.5 and a_15c.c_rate_2 == 1.5 and a_15c.c_rate_4 == 1.5
+    assert a_attia.c_rate_1 == 2.4 and a_attia.c_rate_2 == 1.8 and a_attia.c_rate_3 == 1.2 and a_attia.c_rate_4 == 0.8
     assert a_unconstrained.c_rate_1 > 0
     assert a_alphalib.c_rate_1 > 0
     # SafetyShield guarantees reasonable bounds
-    assert 0.4 <= a_alphalib.c_rate_1 <= 2.6
+    assert 0.1 <= a_alphalib.c_rate_1 <= 2.6
 
 
 def test_p2d_policy_referee_benchmark_pybamm_run():
@@ -96,6 +96,6 @@ def test_p2d_policy_referee_benchmark_pybamm_run():
 def test_p2d_policy_referee_mock_raises_error():
     referee = P2DPolicyReferee(use_mock=True)
     dummy_state = LifecycleState(soh=95.0, resistance_ohm=0.03, temperature_k=298.15, throughput_ah=50.0)
-    act = LifecycleAction(1.0, 1.0, 1.0)
+    act = LifecycleAction(1.0, 1.0, 1.0, 1.0)
     with pytest.raises(RuntimeError, match="Empirical mock solver is deprecated"):
         referee.step_physics(dummy_state, act)

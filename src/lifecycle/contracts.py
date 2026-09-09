@@ -70,23 +70,34 @@ class LifecycleAction:
     c_rate_1: float
     c_rate_2: float
     c_rate_3: float
+    c_rate_4: float = 0.8
 
     def to_dict(self) -> dict[str, float]:
         return {
             "c_rate_1": float(self.c_rate_1),
             "c_rate_2": float(self.c_rate_2),
             "c_rate_3": float(self.c_rate_3),
+            "c_rate_4": float(self.c_rate_4),
         }
 
     def to_array(self) -> list[float]:
-        return [float(self.c_rate_1), float(self.c_rate_2), float(self.c_rate_3)]
+        return [float(self.c_rate_1), float(self.c_rate_2), float(self.c_rate_3), float(self.c_rate_4)]
 
     @classmethod
     def from_array(cls, arr: Any) -> LifecycleAction:
+        arr_list = list(arr)
+        if len(arr_list) == 3:
+            return cls(
+                c_rate_1=float(arr_list[0]),
+                c_rate_2=float(arr_list[1]),
+                c_rate_3=float(arr_list[2]),
+                c_rate_4=float(arr_list[2]),
+            )
         return cls(
-            c_rate_1=float(arr[0]),
-            c_rate_2=float(arr[1]),
-            c_rate_3=float(arr[2]),
+            c_rate_1=float(arr_list[0]),
+            c_rate_2=float(arr_list[1]),
+            c_rate_3=float(arr_list[2]),
+            c_rate_4=float(arr_list[3]),
         )
 
 
