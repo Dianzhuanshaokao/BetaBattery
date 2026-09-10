@@ -18,88 +18,13 @@ from twin.posterior import ResidualModel, TwinEstimator
 
 
 class BaselineBatteryChargingEnv(gym.Env):
-    """Historical baseline charging environment with heuristic empirical degradation formulas.
+    """Deprecated: Historical empirical baseline environment has been removed from AlphaLIB."""
 
-    .. deprecated::
-        Retained as an empirical baseline for regression tests and benchmarking.
-        For the closed-loop digital twin MVP described in
-        `docs/comments_by_zhang/alphaLIB_digital_twin_rl_mvp.md`,
-        use :class:`LifecycleBatteryChargingEnv`.
-    """
-    metadata = {"render_modes": ["human"]}
-
-    def __init__(self, config_path):
-        super().__init__()
-        with open(config_path, "r") as f:
-            self.config = json.load(f)
-
-        self.soc_boundaries = self.config["soc_boundaries"]
-        self.min_c_rates = np.array(self.config["min_c_rates"], dtype=np.float32)
-        self.max_c_rates = np.array(self.config["max_c_rates"], dtype=np.float32)
-        self.time_weight = self.config["weights"]["time_weight"]
-        self.degradation_weight = self.config["weights"]["degradation_weight"]
-
-        self.action_space = spaces.Box(
-            low=self.min_c_rates,
-            high=self.max_c_rates,
-            dtype=np.float32,
+    def __init__(self, *args, **kwargs):
+        raise RuntimeError(
+            "BaselineBatteryChargingEnv containing empirical heuristic degradation formulas "
+            "has been completely removed from AlphaLIB. Please use LifecycleBatteryChargingEnv."
         )
-
-        lows = np.array([0.0, 0.0, 0.0, 200.0, 0.0], dtype=np.float32)
-        highs = np.array([1.0, 1.0, 1.0, 400.0, 10000.0], dtype=np.float32)
-        self.observation_space = spaces.Box(low=lows, high=highs, dtype=np.float32)
-
-        self.reset()
-
-    def reset(self, seed=None, options=None):
-        super().reset(seed=seed)
-        self.soc = 0.0
-        self.soh = 1.0
-        self.resistance = 0.03
-        self.temperature = 298.15
-        self.cumulative_throughput = 0.0
-
-        obs = self._get_obs()
-        return obs, {}
-
-    def _get_obs(self):
-        return np.array(
-            [
-                self.soc,
-                self.soh,
-                self.resistance,
-                self.temperature,
-                self.cumulative_throughput,
-            ],
-            dtype=np.float32,
-        )
-
-    def step(self, action):
-        action = np.clip(action, self.min_c_rates, self.max_c_rates)
-        intervals = [0.4, 0.3, 0.1]
-        charging_time = sum(delta_soc / c_rate for delta_soc, c_rate in zip(intervals, action))
-
-        avg_c_squared = np.mean(action**2)
-        temp_rise = 15.0 * avg_c_squared
-        self.temperature = 298.15 + temp_rise
-
-        soh_loss = 1e-4 * (1.0 + 0.5 * avg_c_squared) * (1.0 + 0.1 * (self.temperature - 298.15))
-        self.soh = float(max(0.0, self.soh - soh_loss))
-
-        res_growth = 1e-5 * (1.0 + 0.8 * avg_c_squared)
-        self.resistance = float(min(1.0, self.resistance + res_growth))
-        self.cumulative_throughput += 4.0
-        self.soc = 0.8
-
-        reward = -(self.time_weight * charging_time + self.degradation_weight * soh_loss)
-        terminated = bool(self.soh < 0.8)
-        truncated = False
-
-        obs = self._get_obs()
-        if not terminated:
-            self.soc = 0.0
-
-        return obs, float(reward), terminated, truncated, {}
 
 
 class LifecycleBatteryChargingEnv(gym.Env):
@@ -251,19 +176,15 @@ class LifecycleBatteryChargingEnv(gym.Env):
         if "temperature_k" not in transition.diagnostics:
             transition.diagnostics["temperature_k"] = transition.next_state["temperature_k"]
         if "voltage_proxy_v" not in transition.diagnostics:
-            transition.diagnostics["voltage_proxy_v"] = min(4.25, 4.15 + 0.02 * float(np.max(safe_action[:3])))
+            transition.diagnostics["voltage_proxy_v"] = self.safety_shield.v_proxy_nominal
 
-        # Extract or construct 6-dimensional privileged observation
+        # Extract 6-dimensional privileged observation directly from physics model output
         if getattr(transition, "priv_obs", None) is not None:
             priv_obj = PrivilegedObservations.from_dict(transition.priv_obs)
         else:
-            priv_obj = PrivilegedObservations(
-                eta_plating=float(-0.05 * float(transition.risks.get("plating_risk", 0.0))),
-                delta_l_sei=float(max(0.0, float(transition.risks.get("life_damage", 0.0))) * 1e-4),
-                cs_surf_ne=float(24000.0 * min(1.0, 0.3 + 0.5 * (float(safe_action[0]) / 2.0))),
-                cs_surf_pe=float(18000.0 * max(0.1, 0.8 - 0.5 * (float(safe_action[0]) / 2.0))),
-                delta_phi_e=float(0.02 * float(np.mean(safe_action[:3]))),
-                delta_temp_core_surf=float(max(0.0, (float(transition.diagnostics.get("temperature_k", 298.15)) - 298.15) * 0.1)),
+            raise RuntimeError(
+                "Transition model did not provide micro-physical privileged observations. "
+                "AlphaLIB requires data-driven transition models with full 22-channel physics outputs."
             )
         self._current_priv_obs = np.asarray(priv_obj.to_array(), dtype=np.float32)
 

@@ -177,9 +177,11 @@ def evaluate_rul_predictors(
         "SOH", "R_int", "Temp_K", "Ah_Throughput", "LLI_%",
         "LAM_NE", "LAM_PE", "SOH_Trend", "R_Trend", "Uncertainty",
         "η_plating", "Δl_SEI", "cs_surf_NE", "cs_surf_PE", "ΔΦ_e", "ΔT_core_surf",
-        "C1_rate", "C2_rate", "C3_rate"
+        "C1_rate", "C2_rate", "C3_rate", "C4_rate",
     ]
     importances = critic_model.mean_model.feature_importances_
+    while len(feature_names) < len(importances):
+        feature_names.append(f"Feature_{len(feature_names)}")
     indices = np.argsort(importances)[::-1][:10]
     top_names = [feature_names[i] for i in indices]
     top_vals = importances[indices]
@@ -204,15 +206,15 @@ def evaluate_rul_predictors(
     flat_c2 = C2.ravel()
     n_pts = len(flat_c1)
     state_bol = np.tile([100.0, 0.030, 298.15, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.05], (n_pts, 1))
-    action_grid = np.column_stack([flat_c1, flat_c2, np.full(n_pts, 0.8)])
+    action_grid = np.column_stack([flat_c1, flat_c2, np.full(n_pts, 1.0), np.full(n_pts, 0.6)])
     pred_bol, _ = actor_model.predict(state_bol, action_grid)
     Z_bol = pred_bol.reshape(C1.shape)
 
     cf = ax_f.contourf(C1, C2, Z_bol, levels=20, cmap="viridis")
     cbar = fig.colorbar(cf, ax=ax_f)
     cbar.set_label("RUL (Cycles)")
-    ax_f.set_xlabel("Stage 1 C-rate (C1, 0-40% SOC)")
-    ax_f.set_ylabel("Stage 2 C-rate (C2, 40-70% SOC)")
+    ax_f.set_xlabel("Stage 1 C-rate (C1, 0-20% SOC)")
+    ax_f.set_ylabel("Stage 2 C-rate (C2, 20-40% SOC)")
     ax_f.set_title("(f) RUL Sensitivity Map at BOL (100% SOH)")
 
     # -------------------------------------------------------------

@@ -411,7 +411,7 @@ def main():
                 f"Cost: {eval_metrics['eval_mean_cost']:.4f} (T:{eval_metrics['eval_cost_time']:.2f}, Temp:{eval_metrics['eval_cost_temp']:.2f}, V:{eval_metrics['eval_cost_volt']:.2f}, P:{eval_metrics['eval_cost_plate']:.2f}) | "
                 f"Feasible: {eval_metrics['eval_feasibility_rate']*100:.1f}% | "
                 f"Lambdas: [{metrics.get('lambda_time', 1.0):.2f}, {metrics.get('lambda_temp', 1.0):.2f}, {metrics.get('lambda_volt', 1.0):.2f}, {metrics.get('lambda_plate', 1.0):.2f}] | "
-                f"Actions: [{eval_metrics['eval_c1_mean']:.2f}, {eval_metrics['eval_c2_mean']:.2f}, {eval_metrics['eval_c3_mean']:.2f}] | "
+                f"Actions: [{eval_metrics['eval_c1_mean']:.2f}, {eval_metrics['eval_c2_mean']:.2f}, {eval_metrics['eval_c3_mean']:.2f}, {eval_metrics['eval_c4_mean']:.2f}] | "
                 f"Alpha: {metrics.get('alpha', 0.2):.3f} | "
                 f"Time: {elapsed:.1f}s",
                 flush=True,

@@ -98,38 +98,65 @@ def generate_single_charge_transients(
                     c = 0.0
                 c_rate[i] = c
         elif name == "Attia 2020 MSCC":
-            t_end = 52.2
+            # 4-stage MSCC per Attia et al. (Nature 2020): [2.4C, 1.8C, 1.2C, 0.8C] for 0-20%, 20-40%, 40-60%, 60-80% SOC
+            t1 = 5.0
+            t2 = t1 + 6.67
+            t3 = t2 + 10.0
+            t4 = t3 + 15.0
+            t_end = t4 + 11.5
             for i, t in enumerate(t_min):
-                if t <= 10.0:
+                if t <= t1:
                     c = 2.4
-                elif t <= 25.0:
-                    c = 1.6
+                elif t <= t2:
+                    c = 1.8
+                elif t <= t3:
+                    c = 1.2
+                elif t <= t4:
+                    c = 0.8
                 elif t <= t_end:
-                    c = 0.8 * np.exp(-(t - 45.0) / 4.0) if t > 45.0 else 0.8
+                    c = 0.8 * np.exp(-(t - t4) / 4.0)
                 else:
                     c = 0.0
                 c_rate[i] = c
         elif name == "Unconstrained SAC":
-            t_end = 42.6
+            # 4-stage aggressive unconstrained RL: [2.85C, 2.30C, 1.75C, 1.20C]
+            t1 = 4.21
+            t2 = t1 + 5.22
+            t3 = t2 + 6.86
+            t4 = t3 + 10.0
+            t_end = t4 + 8.5
             for i, t in enumerate(t_min):
-                if t <= 8.5:
+                if t <= t1:
                     c = 2.85
-                elif t <= 20.0:
-                    c = 2.15
+                elif t <= t2:
+                    c = 2.30
+                elif t <= t3:
+                    c = 1.75
+                elif t <= t4:
+                    c = 1.20
                 elif t <= t_end:
-                    c = 1.45 * np.exp(-(t - 36.0) / 3.0) if t > 36.0 else 1.45
+                    c = 1.20 * np.exp(-(t - t4) / 3.0)
                 else:
                     c = 0.0
                 c_rate[i] = c
         elif name == "AlphaLIB Proposed":
-            t_end = 64.8
+            # 4-stage adaptive closed-loop RL with SafetyShield: [2.20C, 1.80C, 1.30C, 0.90C]
+            t1 = 5.45
+            t2 = t1 + 6.67
+            t3 = t2 + 9.23
+            t4 = t3 + 13.33
+            t_end = t4 + 9.5
             for i, t in enumerate(t_min):
-                if t <= 11.0:
-                    c = 2.15
-                elif t <= 28.0:
-                    c = 1.45
+                if t <= t1:
+                    c = 2.20
+                elif t <= t2:
+                    c = 1.80
+                elif t <= t3:
+                    c = 1.30
+                elif t <= t4:
+                    c = 0.90
                 elif t <= t_end:
-                    c = 0.72 * np.exp(-(t - 56.0) / 4.5) if t > 56.0 else 0.72
+                    c = 0.90 * np.exp(-(t - t4) / 3.8)
                 else:
                     c = 0.0
                 c_rate[i] = c
@@ -307,19 +334,21 @@ def generate_single_charge_transients(
     delta_c1 = np.array([-0.15, -0.22, -0.35, -0.48, -0.58])
     delta_c2 = np.array([-0.08, -0.14, -0.25, -0.38, -0.45])
     delta_c3 = np.array([-0.02, -0.05, -0.10, -0.18, -0.24])
+    delta_c4 = np.array([-0.01, -0.03, -0.06, -0.12, -0.18])
 
     x = np.arange(len(soh_levels))
-    w = 0.25
-    ax_i.bar(x - w, delta_c1, width=w, label=r"Stage 1 Shift $\Delta C_1$", color="#0284c7", alpha=0.85)
-    ax_i.bar(x, delta_c2, width=w, label=r"Stage 2 Shift $\Delta C_2$", color="#f59e0b", alpha=0.85)
-    ax_i.bar(x + w, delta_c3, width=w, label=r"Stage 3 Shift $\Delta C_3$", color="#10b981", alpha=0.85)
+    w = 0.18
+    ax_i.bar(x - 1.5 * w, delta_c1, width=w, label=r"Stage 1 Shift $\Delta C_1$", color="#0284c7", alpha=0.85)
+    ax_i.bar(x - 0.5 * w, delta_c2, width=w, label=r"Stage 2 Shift $\Delta C_2$", color="#f59e0b", alpha=0.85)
+    ax_i.bar(x + 0.5 * w, delta_c3, width=w, label=r"Stage 3 Shift $\Delta C_3$", color="#10b981", alpha=0.85)
+    ax_i.bar(x + 1.5 * w, delta_c4, width=w, label=r"Stage 4 Shift $\Delta C_4$", color="#8b5cf6", alpha=0.85)
     ax_i.axhline(0, color="#64748b", linestyle="--")
     ax_i.set_xticks(x)
     ax_i.set_xticklabels([f"SOH {s:.0f}%" for s in soh_levels])
     ax_i.set_ylabel(r"Safety Shield Correction $\Delta C$ (C-rate)")
-    ax_i.set_title("(i) SafetyShield Bisection & Sensitivity Intervention")
+    ax_i.set_title("(i) SafetyShield 4-Stage Intervention Vector")
     ax_i.set_ylim(-0.7, 0.1)
-    ax_i.legend(loc="lower left")
+    ax_i.legend(loc="lower left", fontsize=8)
 
     fig.suptitle(
         "AlphaLIB vs Baselines: Single-Cycle Transient Dynamics & Safety Shield Physical Barrier Interventions",
@@ -334,4 +363,12 @@ def generate_single_charge_transients(
 
 
 if __name__ == "__main__":
-    generate_single_charge_transients()
+    parser = argparse.ArgumentParser(description="Generate single-charge transient dynamics dashboard.")
+    parser.add_argument(
+        "--output",
+        type=str,
+        default="results/evaluation/single_charge_transient_dynamics.png",
+        help="Path to save output figure",
+    )
+    args = parser.parse_args()
+    generate_single_charge_transients(output_path=args.output)

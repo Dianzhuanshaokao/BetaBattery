@@ -90,7 +90,7 @@ class BaseChargingPolicy(ABC):
 
     @abstractmethod
     def get_action(self, state: LifecycleState) -> LifecycleAction:
-        """Compute 3-stage MSCC action [C1, C2, C3] given current state."""
+        """Compute 4-stage MSCC action [C1, C2, C3, C4] given current state."""
         pass
 
 
@@ -151,8 +151,10 @@ class UnconstrainedSACPolicy(BaseChargingPolicy):
                 from rl.agent import GaussianActor
                 raw_ckpt = torch.load(path, map_location=self.device)
                 actor_sd = raw_ckpt["actor"] if isinstance(raw_ckpt, dict) and "actor" in raw_ckpt else raw_ckpt
-                action_dim = actor_sd["mu.weight"].shape[0] if "mu.weight" in actor_sd else 4
-                self.actor = GaussianActor(obs_dim=10, action_dim=action_dim)
+                low = actor_sd["action_low"].cpu().numpy() if "action_low" in actor_sd else None
+                high = actor_sd["action_high"].cpu().numpy() if "action_high" in actor_sd else None
+                action_dim = len(low) if low is not None else 4
+                self.actor = GaussianActor(obs_dim=10, action_dim=action_dim, action_low=low, action_high=high)
                 self.actor.load_state_dict(actor_sd)
                 self.actor.to(self.device)
                 self.actor.eval()
@@ -173,9 +175,9 @@ class UnconstrainedSACPolicy(BaseChargingPolicy):
 
 
 DEFAULT_SHIELD_CONFIG = {
-    "c_rate_min": [0.1, 0.1, 0.1, 0.1],
+    "c_rate_min": [0.5, 0.5, 0.5, 0.4],
     "c_rate_max": [3.0, 2.5, 2.0, 1.5],
-    "i_cut_fixed_a": 0.05,
+    "i_cut_fixed_a": 0.15,
     "tau_ref_hours": 0.60,
     "tau_epsilon_hours": 0.05,
     "temperature_limit_k": 318.15,
@@ -230,8 +232,10 @@ class AlphaLIBPolicy(BaseChargingPolicy):
                 from rl.agent import GaussianActor
                 raw_ckpt = torch.load(path, map_location=self.device)
                 actor_sd = raw_ckpt["actor"] if isinstance(raw_ckpt, dict) and "actor" in raw_ckpt else raw_ckpt
-                action_dim = actor_sd["mu.weight"].shape[0] if "mu.weight" in actor_sd else 4
-                self.actor = GaussianActor(obs_dim=10, action_dim=action_dim)
+                low = actor_sd["action_low"].cpu().numpy() if "action_low" in actor_sd else None
+                high = actor_sd["action_high"].cpu().numpy() if "action_high" in actor_sd else None
+                action_dim = len(low) if low is not None else 4
+                self.actor = GaussianActor(obs_dim=10, action_dim=action_dim, action_low=low, action_high=high)
                 self.actor.load_state_dict(actor_sd)
                 self.actor.to(self.device)
                 self.actor.eval()
@@ -452,7 +456,7 @@ class P2DPolicyReferee:
             policies = [
                 CCCVPolicy(c_rate=1.0),
                 FastCCCVPolicy(c_rate=1.5),
-                Attia2020MSCCPolicy(c_rates=(2.4, 1.6, 0.8)),
+                Attia2020MSCCPolicy(c_rates=(2.4, 1.8, 1.2, 0.8)),
                 UnconstrainedSACPolicy(actor_path=actor_ckpt if actor_ckpt.exists() else None),
                 AlphaLIBPolicy(actor_path=actor_ckpt if actor_ckpt.exists() else None),
             ]

@@ -141,8 +141,8 @@ classDiagram
 >   - `c_rate_3` (float): 阶段 3 充电倍率（CC3: SOC 40% ~ 60%，$\Delta\text{SOC}_3 = 0.20$）；
 >   - `c_rate_4` (float): 阶段 4 充电倍率（CC4: SOC 60% ~ 80%，$\Delta\text{SOC}_4 = 0.20$）。
 > - **区间与截止电流门限说明**：
->   - 4 段恒流区间固定为 `[0.2, 0.2, 0.2, 0.2]`（覆盖 0%~80% 核心快充黄金窗口）；
->   - 80% ~ 100% 阶段在电压达到 $V_{\text{upper}} = 4.2\,\text{V}$ 后转入恒压（CV）保持，直至电流衰减至固定物理终止门限 $I_{\text{cut}} = 0.05\,\text{A}$（由 `configs/constraints_config.json` 的 `i_cut_fixed_a` 指定），严禁将截止电流并入动作空间向量。
+>   - 4 段恒流区间固定为 `[0.2, 0.2, 0.2, 0.2]`（覆盖 0%~80% 核心快充黄金窗口）；动作空间各段下界设定为 $C_{\text{min}} = [0.5, 0.5, 0.5, 0.4]$，上界为 $C_{\text{max}} = [3.0, 2.5, 2.0, 1.5]$，保障快充最低工况并彻底杜绝退化为龟速慢充；
+>   - 80% ~ 100% 阶段在电压达到 $V_{\text{upper}} = 4.2\,\text{V}$ 后转入恒压（CV）保持，直至电流衰减至固定物理终止门限 $I_{\text{cut}} = 0.15\,\text{A}$（对应 $0.74\,\text{Ah}$ 电芯的标准快充截止倍率 $0.20\,\text{C}$，由 `configs/constraints_config.json` 的 `i_cut_fixed_a` 指定），严禁将截止电流并入动作空间向量。
 
 ### 2.3 约束与安全屏障指标规范 (`ConstraintCosts`)
 
@@ -181,13 +181,15 @@ classDiagram
   计算代理模型预测值 $\hat{b}_{t+1}$ 与高保真 P2D 真实转移 $b_{t+1}^{\text{P2D}}$ 之间的微观电化学状态残差 $\Delta b = b_{t+1}^{\text{P2D}} - \hat{b}_{t+1}$；
   利用指数移动平均（EMA）在线更新数字孪生残差模型 (`env.twin.residual_model.update`) 并实时落盘保存至 `residual_bias_active.json`，消除全生命周期长程累积漂移。
 
-### 2.7 状态转移代理规范 (`DeepEnsembleSurrogate`)
+### 2.7 状态转移代理规范 (`DeepEnsembleSurrogate`, 22-dim Physics Targets)
 - 采用 5 ~ 10 个独立参数初始化的轻量 MLP 神经网络集合（Deep Ensemble）；
-- 输出：下一状态期望 $\hat{b}_{t+1}$、充电耗时期望、各通道物理风险以及输出方差协方差对角阵 $\sigma^2$（作为认知不确定度 `uncertainty_score`）；
-- 具备毫秒级前向推断能力，支持离线数据集（1,000 ~ 2,000 条 P2D 样本）预训练与权重快速保存加载。
+- **全物理 22 维目标监督**：输出严格包含 10 个下一状态增量 $\Delta s_{t+1}$、3 个关键诊断量（充电时长、最高温度、极化电压）、3 个物理风险指标（单步寿命折损、连续析锂过电位、热失控风险），以及由 P2D 微分方程系统直接监督的 **全部 6 个微观物理特权量**（$\eta_{\text{plating}}, \Delta L_{\text{SEI}}, c_{s,\text{surf,ne}}, c_{s,\text{surf,pe}}, \Delta \Phi_e, \Delta T_{\text{core-surf}}$），**代码库彻底消除任何代数经验近似公式**；
+- **经验回退彻底清零**：全面废止历史 analytical 经验多项式衰减回退，未拟合模型或未加载权重时强制抛出 `RuntimeError` 拦截，杜绝伪物理伪机理；
+- **历史环境废弃**：全面删除历史经验多项式环境 `BaselineBatteryChargingEnv`，全生命周期控制严格以 `LifecycleBatteryChargingEnv` 为唯一标准；
+- 输出方差协方差对角阵 $\sigma^2$ 作为认知不确定度 `uncertainty_score`，具备毫秒级推断能力，支持离线数据集（2,000 条 P2D 样本）预训练。
 
 ### 2.8 安全屏障梯度/二分收缩算法规范 (`SafetyShield`)
-- **Stage 0（物理边界裁剪）**：将动作直接投影至 4 维物理可行超矩形 $a \in [C_{\text{min}}, C_{\text{max}}]^4$；
+- **Stage 0（物理边界裁剪）**：将动作直接投影至 4 维物理可行超矩形 $a \in [C_{\text{min}}, C_{\text{max}}]^4$（其中 $C_{\text{min}} = [0.5, 0.5, 0.5, 0.4]$，保证快充最低工况并杜绝退化为慢充）；
 - **Stage 1（时间死线对齐）**：
   根据充电时间敏感度梯度 $g_i = \frac{\partial t}{\partial C_i} \approx -\frac{\Delta \text{SOC}_i}{C_i^2} = -\frac{0.2}{C_i^2}$，沿时间误差 $e_t = t_{\text{curr}} - \tau_{\text{ref}}$ 方向进行梯度位移：
   $$\Delta a_i = - \frac{e_t}{\sum_{j=1}^4 g_j^2} g_i \cdot \alpha$$
@@ -195,7 +197,7 @@ classDiagram
 - **Stage 2（热与析锂安全二分收缩）**：
   若当前动作产生温升或析锂超标（$T_{\text{max}} > T_{\text{limit}}$ 或 $P_{\text{plating}} > P_{\text{limit}}$），在安全基线 $C_{\text{min}} \in \mathbb{R}^4$ 与提议动作 $a \in \mathbb{R}^4$ 构成的凸线段上进行二分搜索：
   $$a(\lambda) = (1 - \lambda) C_{\text{min}} + \lambda a, \quad \lambda \in [0, 1]$$
-  迭代 6 轮快速逼近满足物理硬边界的最大安全充放电倍率；
+  迭代 6 轮快速逼近满足物理硬边界的最大安全充放电倍率；结合集中热模型对流换热参数（$h = 45.0\,\text{W}/(\text{m}^2\cdot\text{K})$ 工业强制风冷标准，环境恒温 $298.15\,\text{K}$），确保快充温升稳定在 $35^\circ\text{C} \sim 42^\circ\text{C}$ 安全物理区间；
 - **延迟硬指标**：单次动作投影耗时必须低于 **$5\,\text{ms}$**（实测 $< 0.5\,\text{ms}$），保障 RL 交互与大规模训练效率。
 
 ### 2.9 寿命预测头定位与输入维度契约规范 (`ActionConditionedRULPredictor`)

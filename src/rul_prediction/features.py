@@ -151,19 +151,19 @@ def build_composite_rul_features(
     """Build unified composite feature vector for RUL prediction.
 
     Supports two primary modes:
-    1. Actor Mode (13-dim): [state_10, action_3]
-       - 10 macroscopic observable states + 3 MSCC charging C-rates
-    2. Critic Mode (19-dim): [state_10, priv_obs_6, action_3]
-       - 10 macroscopic states + 6 microscopic physics states + 3 MSCC C-rates
+    1. Actor Mode (14-dim): [state_10, action_4]
+       - 10 macroscopic observable states + 4 MSCC charging C-rates (C1, C2, C3, C4)
+    2. Critic Mode (20-dim): [state_10, priv_obs_6, action_4]
+       - 10 macroscopic states + 6 microscopic physics states + 4 MSCC C-rates (C1, C2, C3, C4)
 
     Parameters:
     - state_features: (10,) or (N, 10) array, or dict-like object
-    - action_features: (3,) or (N, 3) array, or dict-like object
+    - action_features: (4,) or (N, 4) array, or dict-like object
     - priv_obs_features: Optional (6,) or (N, 6) array or dict-like object
     - mode: 'actor', 'critic', or 'auto' (selects critic if priv_obs_features given)
 
     Returns:
-    - np.ndarray of shape (N, 13) or (N, 19), float32.
+    - np.ndarray of shape (N, 14) or (N, 20), float32.
     """
     # Convert state to 2D array
     if isinstance(state_features, Mapping):

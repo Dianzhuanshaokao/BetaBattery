@@ -21,15 +21,37 @@ def sample_config():
     }
 
 
+class MockPhysicsTransitionModel:
+    """Mock physics transition model for safety shield contract tests."""
+
+    def __init__(self, soc_intervals=(0.4, 0.3, 0.3)):
+        self.soc_intervals = np.asarray(soc_intervals, dtype=float)
+
+    def step(self, state, action, context=None):
+        from transition_model.model import TransitionOutput
+        c = np.asarray(action, dtype=float)
+        charging_time = float(np.sum(self.soc_intervals / np.maximum(c, 1e-4)))
+        t_k = float(state.get("temperature_k", 298.15) + 0.3 * np.sum(c**2))
+        plating_risk = float(np.clip(0.06 * np.max(c), 0.0, 1.0))
+        return TransitionOutput(
+            next_state=dict(state),
+            diagnostics={"charging_time": charging_time, "temperature_k": t_k, "voltage_proxy_v": 4.15},
+            risks={"life_damage": 0.01, "plating_risk": plating_risk, "thermal_risk": 0.0},
+            uncertainty={},
+            priv_obs={
+                "eta_plating": -0.05,
+                "delta_l_sei": 1e-9,
+                "cs_surf_ne": 12000.0,
+                "cs_surf_pe": 22000.0,
+                "delta_phi_e": 0.05,
+                "delta_temp_core_surf": 0.0,
+            },
+        )
+
+
 @pytest.fixture
 def transition_model():
-    return ProbabilisticTransitionModel({
-        "backend": "analytical",
-        "soc_intervals": [0.4, 0.3, 0.3],
-        "time_coeff": 1.0,
-        "temp_coeff": 12.0,
-        "plating_coeff": 0.03,
-    })
+    return MockPhysicsTransitionModel()
 
 
 def test_safety_shield_box_clipping(sample_config):

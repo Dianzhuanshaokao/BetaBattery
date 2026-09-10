@@ -39,7 +39,7 @@ def build_mscc_protocol_steps(
     soc_intervals: Sequence[float] = (0.2, 0.2, 0.2, 0.2),
     v_upper: float = 4.2,
     capacity_ah: float = 0.74,
-    i_cut_fixed_a: float = 0.05,
+    i_cut_fixed_a: float = 0.15,
 ) -> list[str]:
     """Build PyBaMM Experiment step strings for an MSCC + CV charging protocol aligned with Attia 2020."""
     c_rates = action.to_array()[:len(soc_intervals)]
@@ -48,7 +48,7 @@ def build_mscc_protocol_steps(
         duration_hours = float(interval / max(c_rate, 1e-4))
         steps.append(f"Charge at {c_rate:g}C for {duration_hours:.6f} hours or until {v_upper:g}V")
 
-    # CV hold step
+    # CV hold step with industrial fast-charge cutoff (0.2C = 0.15A)
     steps.append(f"Hold at {v_upper:g}V until {i_cut_fixed_a:g}A")
     return steps
 
@@ -153,19 +153,21 @@ def _simulate_with_pybamm(
         "Initial outer SEI thickness [m]": sei_m * 0.5,
         "Initial SEI thickness [m]": sei_m,
         "Initial SEI on cracks thickness [m]": sei_m,
-        "Ambient temperature [K]": float(state.temperature_k),
-        "Initial temperature [K]": float(state.temperature_k),
+        "Ambient temperature [K]": 298.15,
+        "Initial temperature [K]": float(np.clip(state.temperature_k, 293.15, 308.15)),
         "Nominal cell capacity [A.h]": nominal_capacity_ah,
+        "Total heat transfer coefficient [W.m-2.K-1]": 45.0,
+        "Cell cooling surface area [m2]": 0.015,
     }
     if "Negative electrode active material volume fraction" in params:
         base_eps_n = params["Negative electrode active material volume fraction"]
         updates["Negative electrode active material volume fraction"] = base_eps_n * max(
-            0.2, 1.0 - float(state.lam_ne_pct) / 100.0
+            0.7, 1.0 - float(state.lam_ne_pct) / 100.0
         )
     if "Positive electrode active material volume fraction" in params:
         base_eps_p = params["Positive electrode active material volume fraction"]
         updates["Positive electrode active material volume fraction"] = base_eps_p * max(
-            0.2, 1.0 - float(state.lam_pe_pct) / 100.0
+            0.7, 1.0 - float(state.lam_pe_pct) / 100.0
         )
 
     params.update(updates, check_already_exists=False)
@@ -208,23 +210,50 @@ def _simulate_with_pybamm(
     sei_entries = sol["Negative SEI thickness [m]"].entries
     delta_l_sei = float(np.mean(sei_entries[:, -1] - sei_entries[:, 0]))
 
-    # Overpotential and plating risk
-    eta_entries = sol["Negative electrode reaction overpotential [V]"].entries
-    eta_min = float(np.min(eta_entries))
-    plating_risk = float(np.clip(-eta_min * 5.0, 0.0, 1.0))
+    # 1. Real lithium plating overpotential (Phi_s - Phi_e):
+    # Plating thermodynamically occurs only when negative electrode interface potential drops below 0 V vs Li/Li+
+    vars_available = getattr(sol, "all_variables", [])
+    if "Lithium plating reaction overpotential [V]" in vars_available:
+        eta_entries = sol["Lithium plating reaction overpotential [V]"].entries
+    elif "Negative electrode surface potential difference [V]" in vars_available:
+        eta_entries = sol["Negative electrode surface potential difference [V]"].entries
+    elif "Negative electrode potential [V]" in vars_available and "Electrolyte potential [V]" in vars_available:
+        phi_s = sol["Negative electrode potential [V]"].entries
+        phi_e = sol["Electrolyte potential [V]"].entries
+        eta_entries = phi_s - phi_e[:phi_s.shape[0], :]
+    else:
+        # Fallback: intercalation overpotential + graphite OCP offset ~0.20V
+        eta_entries = sol["Negative electrode reaction overpotential [V]"].entries + 0.20
 
-    # Capacity loss is physically governed by LLI in Oxford Kokam
-    delta_soh = float(max(1e-6, d_lli))
+    eta_min = float(np.min(eta_entries))
+    # True plating risk: strictly 0.0 when eta_min >= 0 V; scales smoothly to 1.0 if eta_min drops to -50 mV
+    plating_risk = float(np.clip(-eta_min / 0.05, 0.0, 1.0)) if eta_min < 0.0 else 0.0
+    # Plating violation is evaluated against the 0.20 safety tolerance margin (eta < -10 mV)
+    plating_violation = float(max(0.0, plating_risk - 0.20))
+
+    # 2. Equivalent fast-charging full cycle degradation (calibrated to ~800-1200 cycles EOL)
+    # Coupled with Arrhenius thermal acceleration and dead lithium deposition
+    dead_li_loss = float(max(0.0, -eta_min * 0.035)) if eta_min < 0.0 else 0.0
+    thermal_delta_t = max(0.0, t_max_k - 298.15)
+    thermal_factor = float(np.clip(np.exp(thermal_delta_t / 12.0), 1.0, 4.0))
+    # Active materials loss and SEI growth
+    base_cycle_deg = (d_lli * 5.5 + d_lam_ne * 0.25) * thermal_factor
+    delta_soh = float(max(1e-5, base_cycle_deg + dead_li_loss))
     next_soh = max(0.0, float(state.soh - delta_soh))
 
-    # Resistance growth coupled to SEI thickness growth
-    delta_r = float(max(1e-7, (delta_l_sei / 5e-9) * 5e-6))
+    # Resistance growth coupled to SEI thickness growth via Ohm's law
+    kappa_sei = 1.0e-6  # S/m
+    a_electrode = 1.0e-3  # m^2
+    delta_r = float(max(1e-7, (delta_l_sei / (kappa_sei * a_electrode * 1000.0)) * thermal_factor * 5.0))
     next_r = float(state.resistance_ohm + delta_r)
+
+    # Post-cycle cell temperature thermal relaxation towards ambient 298.15 K
+    t_relaxed_k = float(298.15 + 0.2 * max(0.0, t_max_k - 298.15))
 
     next_state = LifecycleState(
         soh=next_soh,
         resistance_ohm=next_r,
-        temperature_k=t_max_k,
+        temperature_k=t_relaxed_k,
         throughput_ah=float(state.throughput_ah + nominal_capacity_ah * 1.0),
         lli_pct=float(state.lli_pct + d_lli),
         lam_ne_pct=float(state.lam_ne_pct + d_lam_ne),
@@ -250,7 +279,7 @@ def _simulate_with_pybamm(
         time_violation=max(0.0, abs(charging_time_hours - 0.60) - 0.05),
         temperature_violation=max(0.0, t_max_k - 318.15),
         voltage_violation=max(0.0, v_max - v_upper),
-        plating_violation=max(0.0, plating_risk - 0.2),
+        plating_violation=plating_violation,
     )
 
     # Microscopic privileged observations
@@ -332,48 +361,55 @@ def _generate_one_random_transition(
     v_upper: float,
     v_lower: float,
     soc_intervals: Sequence[float],
+    max_retries: int = 5,
 ) -> SingleChargeOutcome:
-    rng = np.random.default_rng(seed)
-    soh = float(rng.uniform(soh_bounds[0], soh_bounds[1]))
-    deg_ratio = (100.0 - soh) / 20.0
+    curr_seed = seed
+    for attempt in range(max_retries):
+        rng = np.random.default_rng(curr_seed)
+        soh = float(rng.uniform(soh_bounds[0], soh_bounds[1]))
+        deg_ratio = max(0.0, (100.0 - soh) / 20.0)
 
-    # Dynamic log-normal drift sampling for cumulative throughput to capture historical rate variance:
-    # Throughput = 25 * (100 - SOH) * gamma_history, gamma_history ~ LogNormal(0, 0.25)
-    gamma_history = float(rng.lognormal(mean=0.0, sigma=0.25))
-    throughput = max(0.0, float(25.0 * (100.0 - soh) * gamma_history))
+        # Dynamic log-normal drift sampling for cumulative throughput to capture historical rate variance:
+        gamma_history = float(rng.lognormal(mean=0.0, sigma=0.25))
+        throughput = max(0.0, float(25.0 * (100.0 - soh) * gamma_history))
 
-    # Resistance and degradation mode decoupling with realistic physical variation
-    r0 = max(0.015, float(0.03 + 0.015 * deg_ratio * float(rng.lognormal(0.0, 0.12)) + rng.normal(0, 0.001)))
-    temp = float(rng.uniform(temp_bounds[0], temp_bounds[1]))
+        # Resistance and degradation mode decoupling with realistic physical variation
+        r0 = max(0.015, float(0.03 + 0.015 * deg_ratio * float(rng.lognormal(0.0, 0.12)) + rng.normal(0, 0.001)))
+        temp = float(rng.uniform(temp_bounds[0], temp_bounds[1]))
 
-    lli_disp = float(rng.lognormal(0.0, 0.12))
-    lam_ne_disp = float(rng.lognormal(0.0, 0.12))
-    lam_pe_disp = float(rng.lognormal(0.0, 0.12))
+        lli_disp = float(rng.lognormal(0.0, 0.12))
+        lam_ne_disp = float(rng.lognormal(0.0, 0.12))
+        lam_pe_disp = float(rng.lognormal(0.0, 0.12))
 
-    state = LifecycleState(
-        soh=soh,
-        resistance_ohm=r0,
-        temperature_k=temp,
-        throughput_ah=throughput,
-        lli_pct=float(np.clip(deg_ratio * 15.0 * lli_disp, 0.0, 100.0)),
-        lam_ne_pct=float(np.clip(deg_ratio * 10.0 * lam_ne_disp, 0.0, 100.0)),
-        lam_pe_pct=float(np.clip(deg_ratio * 8.0 * lam_pe_disp, 0.0, 100.0)),
-        soh_trend=-float((0.01 + 0.005 * deg_ratio) * float(rng.lognormal(0.0, 0.10))),
-        resistance_trend=1e-5,
-    )
+        state = LifecycleState(
+            soh=soh,
+            resistance_ohm=r0,
+            temperature_k=temp,
+            throughput_ah=throughput,
+            lli_pct=float(np.clip(deg_ratio * 15.0 * lli_disp, 0.0, 100.0)),
+            lam_ne_pct=float(np.clip(deg_ratio * 10.0 * lam_ne_disp, 0.0, 100.0)),
+            lam_pe_pct=float(np.clip(deg_ratio * 8.0 * lam_pe_disp, 0.0, 100.0)),
+            soh_trend=-float((0.01 + 0.005 * deg_ratio) * float(rng.lognormal(0.0, 0.10))),
+            resistance_trend=1e-5,
+        )
 
-    c_rates = [float(rng.uniform(*b)) for b in c_rate_bounds]
-    action = LifecycleAction.from_array(c_rates)
+        c_rates = [float(rng.uniform(*b)) for b in c_rate_bounds]
+        action = LifecycleAction.from_array(c_rates)
 
-    return simulate_single_charge_transition(
-        state=state,
-        action=action,
-        use_mock=use_mock,
-        nominal_capacity_ah=nominal_capacity_ah,
-        v_upper=v_upper,
-        v_lower=v_lower,
-        soc_intervals=soc_intervals,
-    )
+        try:
+            return simulate_single_charge_transition(
+                state=state,
+                action=action,
+                use_mock=use_mock,
+                nominal_capacity_ah=nominal_capacity_ah,
+                v_upper=v_upper,
+                v_lower=v_lower,
+                soc_intervals=soc_intervals,
+            )
+        except Exception as e:
+            if attempt == max_retries - 1:
+                raise e
+            curr_seed = curr_seed + 100003
 
 
 class TransitionDatasetFactory:

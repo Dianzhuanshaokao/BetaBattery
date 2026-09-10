@@ -4,8 +4,8 @@ Machine learning models for Action-Conditioned Remaining Useful Life (RUL) Predi
 Implements:
 1. ActionConditionedRULPredictor:
    - Dual-mode input dimensioning:
-     * Actor mode (13 dims): [LifecycleState (10), Action (3)]
-     * Critic mode (19 dims): [LifecycleState (10), PrivilegedObservations (6), Action (3)]
+     * Actor mode (14 dims): [LifecycleState (10), Action (4)]
+     * Critic mode (20 dims): [LifecycleState (10), PrivilegedObservations (6), Action (4)]
    - Target formulation: log10(RUL) modeling per Severson et al. (Nature Energy 2019) or linear
    - Epistemic uncertainty quantification via dual ensemble regression
    - Model persistence (save / load)
@@ -60,8 +60,8 @@ class ActionConditionedRULPredictor:
     """RULrepeat head: predicts remaining life under repeated application of action protocol a_t.
 
     Supports both:
-    - 13-dim Actor observable mode: [s_macro (10), action (3)]
-    - 19-dim Critic privileged mode: [s_macro (10), priv_obs (6), action (3)]
+    - 14-dim Actor observable mode: [s_macro (10), action (4)]
+    - 20-dim Critic privileged mode: [s_macro (10), priv_obs (6), action (4)]
     """
 
     def __init__(

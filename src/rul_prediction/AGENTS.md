@@ -10,12 +10,12 @@
 
 ### 2.1 Dual-Mode Input Dimensioning Contract
 The prediction head natively supports two input sources with auto-detection:
-1. **Actor Mode (13-dim)**:
-   $$x_{\text{actor}} = [s_{\text{macro}} \in \mathbb{R}^{10}, a_{\text{MSCC}} \in \mathbb{R}^3]$$
-   Macroscopic observable state (SOH, $R$, $T$, Ah, LLI, $\text{LAM}_{\text{NE}}$, $\text{LAM}_{\text{PE}}$, trends, $\sigma$) + candidate 3-stage MSCC action. Suitable for onboard BMS edge execution.
-2. **Critic Mode (19-dim)**:
-   $$x_{\text{critic}} = [s_{\text{macro}} \in \mathbb{R}^{10}, p_{\text{priv}} \in \mathbb{R}^6, a_{\text{MSCC}} \in \mathbb{R}^3]$$
-   Injects 6-dim microscopic physical privileged observations ($\eta_{\text{plating}}$, $\Delta l_{\text{SEI}}$, $c_{s,\text{surf,ne}}$, $c_{s,\text{surf,pe}}$, $\Delta \Phi_e$, $\Delta T_{\text{core-surf}}$). Suitable for cloud digital twin simulation.
+1. **Actor Mode (14-dim)**:
+   $$x_{\text{actor}} = [s_{\text{macro}} \in \mathbb{R}^{10}, a_{\text{MSCC}} \in \mathbb{R}^4]$$
+   Macroscopic observable state (SOH, $R$, $T$, Ah, LLI, $\text{LAM}_{\text{NE}}$, $\text{LAM}_{\text{PE}}$, trends, $\sigma$) + candidate 4-stage MSCC action ($C_1, C_2, C_3, C_4$). Suitable for onboard BMS edge execution.
+2. **Critic Mode (20-dim)**:
+   $$x_{\text{critic}} = [s_{\text{macro}} \in \mathbb{R}^{10}, p_{\text{priv}} \in \mathbb{R}^6, a_{\text{MSCC}} \in \mathbb{R}^4]$$
+   Injects 6-dim microscopic physical privileged observations ($\eta_{\text{plating}}$, $\Delta l_{\text{SEI}}$, $c_{s,\text{surf,ne}}$, $c_{s,\text{surf,pe}}$, $\Delta \Phi_e$, $\Delta T_{\text{core-surf}}$) + candidate 4-stage MSCC action. Suitable for cloud digital twin simulation.
 
 ### 2.2 Feature Engineering (`features.py`)
 - **`extract_severson_features()`** (Severson et al., *Nature Energy* 2019):

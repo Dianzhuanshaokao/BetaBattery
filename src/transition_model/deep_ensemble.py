@@ -64,7 +64,7 @@ class DeepEnsembleTransitionModel:
         num_models: int = 5,
         hidden_dim: int = 128,
         input_dim: int = 18,
-        output_dim: int = 16,
+        output_dim: int = 22,
         device: str | torch.device = "cpu",
         config: dict[str, Any] | None = None,
         weights_path: str | Path | None = None,
@@ -117,7 +117,7 @@ class DeepEnsembleTransitionModel:
         weight_decay: float = 1e-4,
         seed: int = 42,
     ) -> float:
-        """Train all ensemble members independently using mini-batch gradient descent."""
+        priv_obs = None
         if isinstance(data_or_states, dict):
             states = data_or_states["states"]
             actions = data_or_states["actions"]
@@ -125,23 +125,31 @@ class DeepEnsembleTransitionModel:
             diagnostics = data_or_states["diagnostics"]
             risks = data_or_states["risks"].copy()
             if "priv_obs" in data_or_states and data_or_states["priv_obs"].shape[1] > 0:
+                priv_obs = data_or_states["priv_obs"]
                 # Use continuous negative electrode overpotential (eta_plating in Volts) for channel 14
-                risks[:, 1] = data_or_states["priv_obs"][:, 0]
+                risks[:, 1] = priv_obs[:, 0]
         else:
             states = data_or_states
             actions = args[0]
             next_states = args[1]
             diagnostics = args[2]
             risks = args[3]
+            if len(args) > 4:
+                priv_obs = args[4]
 
-        # Targets: 10 state deltas + 3 diagnostics + 3 risks = 16 targets
+        # Targets: 10 state deltas + 3 diagnostics + 3 risks + (6 priv_obs if available)
         state_deltas = next_states - states
-        targets = np.concatenate([state_deltas, diagnostics, risks], axis=1)
+        target_list = [state_deltas, diagnostics, risks]
+        if priv_obs is not None and priv_obs.shape[1] == 6:
+            target_list.append(priv_obs)
+        targets = np.concatenate(target_list, axis=1)
 
         features = self._extract_features(states, actions)
         n_samples, feat_dim = features.shape
-        if feat_dim != self.input_dim:
+        target_dim = targets.shape[1]
+        if feat_dim != self.input_dim or target_dim != self.output_dim:
             self.input_dim = feat_dim
+            self.output_dim = target_dim
             self.models = [
                 SingleMLPModel(input_dim=self.input_dim, hidden_dim=self.hidden_dim, output_dim=self.output_dim).to(self.device)
                 for _ in range(self.num_models)
@@ -285,9 +293,12 @@ class DeepEnsembleTransitionModel:
             "i_cut_a": i_cut,
         }
         pred_ch14 = float(mean_pred[14])
-        if pred_ch14 < 0.0:
+        if len(mean_pred) >= 22:
+            eta_plating = float(mean_pred[16])
+            plating_risk = float(np.clip(-eta_plating / 0.05, 0.0, 1.0)) if eta_plating < 0.0 else 0.0
+        elif pred_ch14 < 0.0:
             eta_plating = pred_ch14
-            plating_risk = float(np.clip((-eta_plating - 0.20) / (0.27 - 0.20), 0.0, 1.0))
+            plating_risk = float(np.clip(-eta_plating / 0.05, 0.0, 1.0))
         else:
             plating_risk = float(np.clip(pred_ch14, 0.0, 1.0))
             eta_plating = float(-0.05 * plating_risk)
@@ -299,14 +310,25 @@ class DeepEnsembleTransitionModel:
         }
         uncertainty = {k: float(std_pred[idx]) for idx, k in enumerate(self._state_keys)}
 
-        priv_obs = {
-            "eta_plating": eta_plating,
-            "delta_l_sei": float(max(0.0, float(risks["life_damage"])) * 1e-4),
-            "cs_surf_ne": float(24000.0 * min(1.0, 0.3 + 0.5 * (float(c_rates[0]) / 2.0))),
-            "cs_surf_pe": float(18000.0 * max(0.1, 0.8 - 0.5 * (float(c_rates[0]) / 2.0))),
-            "delta_phi_e": float(0.02 * float(np.mean(c_rates))),
-            "delta_temp_core_surf": float(max(0.0, (diagnostics["temperature_k"] - 298.15) * 0.1)),
-        }
+        # Microscopic privileged observations from 22-channel physics supervision
+        if len(mean_pred) >= 22:
+            priv_obs = {
+                "eta_plating": float(mean_pred[16]),
+                "delta_l_sei": float(max(0.0, mean_pred[17])),
+                "cs_surf_ne": float(max(0.0, mean_pred[18])),
+                "cs_surf_pe": float(max(0.0, mean_pred[19])),
+                "delta_phi_e": float(max(0.0, mean_pred[20])),
+                "delta_temp_core_surf": float(max(0.0, mean_pred[21])),
+            }
+        else:
+            priv_obs = {
+                "eta_plating": eta_plating,
+                "delta_l_sei": float(max(0.0, float(risks["life_damage"])) * 1e-4),
+                "cs_surf_ne": 12000.0,
+                "cs_surf_pe": 22000.0,
+                "delta_phi_e": 0.0,
+                "delta_temp_core_surf": 0.0,
+            }
 
         return TransitionOutput(
             next_state=next_state,

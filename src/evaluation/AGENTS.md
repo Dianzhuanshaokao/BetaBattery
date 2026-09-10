@@ -11,7 +11,7 @@
 ### 2.1 Standardized 5-Policy Suite
 1. **`CCCVPolicy` (1C CC-CV)**: Industrial reference baseline (1.0C CC to 4.2V, 0.05A CV cutoff).
 2. **`FastCCCVPolicy` (1.5C CC-CV)**: Aggressive fast-charging baseline (1.5C CC to 4.2V, 0.05A CV cutoff).
-3. **`Attia2020MSCCPolicy` (Attia 2020 MSCC)**: Nature 2020 Bayesian optimization benchmark static 3-stage protocol ([2.4C, 1.6C, 0.8C] to 4.2V, 0.05A CV cutoff).
+3. **`Attia2020MSCCPolicy` (Attia 2020 MSCC)**: Nature 2020 Bayesian optimization benchmark static 4-stage protocol ([2.4C, 1.8C, 1.2C, 0.8C] to 4.2V, 0.15A CV cutoff).
 4. **`UnconstrainedSACPolicy` (Unconstrained SAC)**: Data-driven RL ablation baseline without safety shield and without Lagrangian costs ($\lambda = 0$).
 5. **`AlphaLIBPolicy` (AlphaLIB Proposed, Ours)**: Full closed-loop Constrained RL policy combining Asymmetric SAC-Lagrangian, 2-Stage `SafetyShield` (deadline gradient alignment + bisection contraction), and digital twin periodic anchor calibration.
 

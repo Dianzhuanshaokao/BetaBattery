@@ -366,7 +366,7 @@ def export_benchmark_markdown_report(benchmark_data: dict, output_path: str | Pa
 def main():
     parser = argparse.ArgumentParser(description="Stage F 5-Policy Replay Referee Benchmark")
     parser.add_argument("--n-cycles", "--max-cycles", dest="n_cycles", type=int, default=50, help="Number of simulated aging cycles")
-    parser.add_argument("--eol-soh", type=float, default=80.0, help="EOL SOH threshold in %")
+    parser.add_argument("--eol-soh", type=float, default=80.0, help="EOL SOH threshold in %%")
     parser.add_argument("--use-mock", action="store_true", default=False, help="Use fast analytical simulation (default: False, using real PyBaMM DFN)")
     parser.add_argument("--actor-path", type=str, default="results/rl_training/best_actor.pt", help="Path to trained actor weights")
     parser.add_argument("--output-dir", type=str, default="results/evaluation", help="Output directory")
@@ -382,7 +382,7 @@ def main():
     policies = [
         CCCVPolicy(c_rate=1.0),
         FastCCCVPolicy(c_rate=1.5),
-        Attia2020MSCCPolicy(c_rates=(2.4, 1.6, 0.8)),
+        Attia2020MSCCPolicy(c_rates=(2.4, 1.8, 1.2, 0.8)),
         UnconstrainedSACPolicy(actor_path=None),  # Ablation: Pure speed-driven unconstrained RL
         AlphaLIBPolicy(actor_path=actor_path if actor_path.exists() else None),
     ]

@@ -66,6 +66,12 @@ def load_parameter_values_helper(parameter_set: str) -> pybamm.ParameterValues:
         updates["Negative electrode diffusivity activation energy [J.mol-1]"] = params.get(
             "Negative electrode diffusion activation energy [J.mol-1]", 17800.0
         )
+    updates["Total heat transfer coefficient [W.m-2.K-1]"] = 45.0
+    updates["Cell cooling surface area [m2]"] = 0.015
+    updates["Cell volume [m3]"] = 1.6e-5
+    updates["Ambient temperature [K]"] = 298.15
+    updates["Initial temperature [K]"] = 298.15
+
     if updates:
         params.update(updates, check_already_exists=False)
     return params
@@ -82,7 +88,7 @@ def _default_model_options() -> Dict[str, Any]:
         "contact resistance": "true",
         "SEI film resistance": "distributed",
         "SEI porosity change": "true",
-        "thermal": "isothermal"
+        "thermal": "lumped"
     }
 
 

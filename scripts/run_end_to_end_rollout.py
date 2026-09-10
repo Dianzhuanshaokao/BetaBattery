@@ -90,15 +90,15 @@ def main():
         risks = data["risks"]
         print(f"Dataset shape: {states.shape[0]} transitions", flush=True)
 
+        priv_obs = data["priv_obs"] if "priv_obs" in data else None
         model = ProbabilisticTransitionModel({"backend": "surrogate"})
-        train_loss = model.fit(states, actions, next_states, diagnostics, risks)
-        print(f"Surrogate transition model fitted. MSE Loss: {train_loss:.6e}", flush=True)
+        train_loss = model.fit(states, actions, next_states, diagnostics, risks, priv_obs)
+        print(f"Surrogate transition model fitted with 22 channels. MSE Loss: {train_loss:.6e}", flush=True)
         model.save_weights(weights_path)
         print(f"Saved surrogate weights to: {weights_path}", flush=True)
         use_surrogate_backend = True
     else:
-        print(f"Transition dataset not found at {trans_path}. Using analytical model baseline.", flush=True)
-        use_surrogate_backend = False
+        raise FileNotFoundError(f"Transition dataset not found at {trans_path}. Please run Stage B data factory first.")
 
     # 2. Build environment configuration
     env_config_path = project_root / "configs" / "rl_lifecycle_config.json"
@@ -111,7 +111,7 @@ def main():
             "weights_path": str(weights_path),
         }
     else:
-        env_config["transition_model"] = {"backend": "analytical"}
+        raise RuntimeError("Surrogate transition model must be fitted on transition data.")
 
     residual_path = Path(args.residual_bias)
     if residual_path.exists():
@@ -178,7 +178,7 @@ def main():
     # 4. Save closed-loop report
     report = {
         "dataset": "Oxford_Kokam",
-        "transition_backend": "surrogate" if use_surrogate_backend else "analytical",
+        "transition_backend": "surrogate",
         "surrogate_weights": str(weights_path) if use_surrogate_backend else None,
         "residual_bias_loaded": residual_path.exists(),
         "episodes_evaluated": args.episodes,

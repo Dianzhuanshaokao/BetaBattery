@@ -77,7 +77,7 @@ def train_transition_model(
         num_models=num_models,
         hidden_dim=hidden_dim,
         input_dim=input_dim,
-        output_dim=16,
+        output_dim=22,
     )
 
     logger.info(f"Fitting Deep Ensemble ({num_models} MLPs, {epochs} epochs, lr={lr})...")
@@ -113,6 +113,12 @@ def train_transition_model(
     logger.info(f"  Resistance MAE:    {res_mae:.4e} Ohm")
     logger.info(f"  Charging Time MAE: {time_mae:.4f} h")
     logger.info(f"  Max Temp MAE:      {temp_mae:.4f} K")
+    if "priv_obs" in val_data and val_data["priv_obs"].shape[1] == 6 and preds_mean.shape[1] >= 22:
+        val_priv = val_data["priv_obs"]
+        eta_mae = float(np.mean(np.abs(preds_mean[:, 16] - val_priv[:, 0])))
+        sei_mae = float(np.mean(np.abs(preds_mean[:, 17] - val_priv[:, 1])))
+        logger.info(f"  Plating Overpotential MAE: {eta_mae * 1e3:.4f} mV")
+        logger.info(f"  SEI Thickness MAE:        {sei_mae * 1e9:.4f} nm")
     logger.info(f"  Mean Epistemic Uncertainty (SOH std): {np.mean(preds_std[:, 0]):.4e}")
 
     # Save weights

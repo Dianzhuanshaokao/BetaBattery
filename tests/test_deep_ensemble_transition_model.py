@@ -19,7 +19,7 @@ def test_deep_ensemble_architecture_initialization():
         num_models=5,
         hidden_dim=64,
         input_dim=18,
-        output_dim=16,
+        output_dim=22,
     )
     assert len(model.models) == 5
     assert isinstance(model.models[0], SingleMLPModel)
@@ -71,6 +71,9 @@ def test_deep_ensemble_fit_predict_and_uncertainty():
     assert "charging_time" in out.diagnostics
     assert "temperature_k" in out.diagnostics
     assert "voltage_proxy_v" in out.diagnostics
+    assert out.priv_obs is not None
+    assert len(out.priv_obs) == 6
+    assert "eta_plating" in out.priv_obs
 
     # Epistemic uncertainty check across ensemble members
     assert "soh" in out.uncertainty

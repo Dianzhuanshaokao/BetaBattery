@@ -31,7 +31,7 @@ class GaussianActor(nn.Module):
     def __init__(
         self,
         obs_dim: int = 10,
-        action_dim: int = 3,
+        action_dim: int = 4,
         action_low: np.ndarray | None = None,
         action_high: np.ndarray | None = None,
         hidden_dim: int = 256,
@@ -41,9 +41,12 @@ class GaussianActor(nn.Module):
         self.action_dim = action_dim
 
         if action_low is None:
-            action_low = np.array([0.5, 0.4, 0.2], dtype=np.float32)
+            action_low = np.array([0.1] * action_dim, dtype=np.float32)
         if action_high is None:
-            action_high = np.array([2.5, 2.0, 1.5], dtype=np.float32)
+            if action_dim == 4:
+                action_high = np.array([3.0, 2.5, 2.0, 1.5], dtype=np.float32)
+            else:
+                action_high = np.array([2.5] * action_dim, dtype=np.float32)
 
         self.register_buffer("action_low", torch.as_tensor(action_low, dtype=torch.float32))
         self.register_buffer("action_high", torch.as_tensor(action_high, dtype=torch.float32))

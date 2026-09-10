@@ -113,24 +113,32 @@ class ProbabilisticTransitionModel:
             return loss
 
         reg_lambda = float(kwargs.get("reg_lambda", 1e-3))
+        priv_obs = None
         if isinstance(data_or_states, dict):
             states = data_or_states["states"]
             actions = data_or_states["actions"]
             next_states = data_or_states["next_states"]
             diagnostics = data_or_states["diagnostics"]
             risks = data_or_states["risks"]
+            if "priv_obs" in data_or_states and data_or_states["priv_obs"].shape[1] > 0:
+                priv_obs = data_or_states["priv_obs"]
         else:
             states = data_or_states
             actions = args[0]
             next_states = args[1]
             diagnostics = args[2]
             risks = args[3]
+            if len(args) > 4:
+                priv_obs = args[4]
 
         # Delta increments for the 10 state channels
         state_deltas = next_states - states
 
-        # Concatenate targets: 10 state_deltas + 3 diagnostics + 3 risks = 16 targets
-        targets = np.concatenate([state_deltas, diagnostics, risks], axis=1)
+        # Concatenate targets: 10 state_deltas + 3 diagnostics + 3 risks + (6 priv_obs if present)
+        target_list = [state_deltas, diagnostics, risks]
+        if priv_obs is not None and priv_obs.shape[1] == 6:
+            target_list.append(priv_obs)
+        targets = np.concatenate(target_list, axis=1)
 
         X = self._extract_features(states, actions)
         n_samples, n_features = X.shape
@@ -223,6 +231,8 @@ class ProbabilisticTransitionModel:
                 "t_max_k": max(290.0, float(pred[11])),
                 "voltage_proxy_v": float(pred[12]),
                 "temperature_k": max(290.0, float(pred[11])),
+                "avg_c_rate": float(np.mean(c_rates)),
+                "i_cut_a": i_cut,
             }
             risks = {
                 "life_damage": max(0.0, float(pred[13])),
@@ -233,14 +243,24 @@ class ProbabilisticTransitionModel:
                 k: float(self.residual_std[idx]) if self.residual_std is not None else 0.01
                 for idx, k in enumerate(self._state_keys)
             }
-            priv_obs = {
-                "eta_plating": float(-0.05 * risks["plating_risk"]),
-                "delta_l_sei": float(max(0.0, float(risks["life_damage"])) * 1e-4),
-                "cs_surf_ne": float(24000.0 * min(1.0, 0.3 + 0.5 * (float(c_rates[0]) / 2.0))),
-                "cs_surf_pe": float(18000.0 * max(0.1, 0.8 - 0.5 * (float(c_rates[0]) / 2.0))),
-                "delta_phi_e": float(0.02 * float(np.mean(c_rates))),
-                "delta_temp_core_surf": float(max(0.0, (diagnostics["temperature_k"] - 298.15) * 0.1)),
-            }
+            if len(pred) >= 22:
+                priv_obs = {
+                    "eta_plating": float(pred[16]),
+                    "delta_l_sei": float(max(0.0, pred[17])),
+                    "cs_surf_ne": float(max(0.0, pred[18])),
+                    "cs_surf_pe": float(max(0.0, pred[19])),
+                    "delta_phi_e": float(max(0.0, pred[20])),
+                    "delta_temp_core_surf": float(max(0.0, pred[21])),
+                }
+            else:
+                priv_obs = {
+                    "eta_plating": float(-0.05 * risks["plating_risk"]),
+                    "delta_l_sei": float(max(0.0, float(risks["life_damage"])) * 1e-4),
+                    "cs_surf_ne": 12000.0,
+                    "cs_surf_pe": 22000.0,
+                    "delta_phi_e": 0.0,
+                    "delta_temp_core_surf": 0.0,
+                }
             return TransitionOutput(
                 next_state=next_state,
                 diagnostics=diagnostics,
@@ -249,74 +269,11 @@ class ProbabilisticTransitionModel:
                 priv_obs=priv_obs,
             )
 
-        # 2. Analytical physics-based fallback
-        charging_time = float(np.sum(self.intervals[:len(c_rates)] / np.maximum(c_rates[:len(self.intervals)], 1e-6)))
-        avg_c = float(np.mean(c_rates))
-        avg_c_sq = float(np.mean(c_rates**2))
-
-        temperature_k = float(state["temperature_k"] + self.temp_coeff * avg_c_sq * 0.01)
-        soh_drop = self.soh_coeff * (1.0 + 0.8 * avg_c_sq) * (1.0 + max(temperature_k - 298.15, 0.0) * 0.02)
-        resistance_growth = self.resistance_coeff * (1.0 + avg_c_sq)
-        lli_growth = 0.02 * avg_c
-        lam_ne_growth = 0.015 * avg_c
-        lam_pe_growth = 0.012 * avg_c
-
-        next_state = {
-            "soh": max(0.0, float(state["soh"] - soh_drop * 100.0)),
-            "resistance_ohm": min(1.0, float(state["resistance_ohm"] + resistance_growth)),
-            "temperature_k": temperature_k,
-            "throughput_ah": float(state["throughput_ah"] + 4.0),
-            "lli_pct": min(100.0, float(state.get("lli_pct", 0.0) + lli_growth)),
-            "lam_ne_pct": min(100.0, float(state.get("lam_ne_pct", 0.0) + lam_ne_growth)),
-            "lam_pe_pct": min(100.0, float(state.get("lam_pe_pct", 0.0) + lam_pe_growth)),
-            "soh_trend": -float(soh_drop * 100.0),
-            "resistance_trend": float(resistance_growth),
-            "uncertainty_score": float(np.mean(list(self.base_uncertainty.values()) or [0.0])),
-        }
-
-        plating_risk = float(np.clip(self.plating_coeff * avg_c_sq * max(1.0 - i_cut, 0.2), 0.0, 1.0))
-        thermal_risk = float(np.clip((temperature_k - 313.15) / 20.0, 0.0, 1.0))
-
-        uncertainty_scale = 1.0 + abs(float(context.get("soh", state["soh"]) - state["soh"])) * 0.01
-        uncertainty = {
-            "soh": float(self.base_uncertainty.get("soh", 0.2) * uncertainty_scale),
-            "resistance_ohm": float(self.base_uncertainty.get("resistance_ohm", 1e-3) * uncertainty_scale),
-            "temperature_k": float(self.base_uncertainty.get("temperature_k", 0.2) * uncertainty_scale),
-            "throughput_ah": float(self.base_uncertainty.get("throughput_ah", 0.05) * uncertainty_scale),
-            "lli_pct": float(self.base_uncertainty.get("lli_pct", 0.1) * uncertainty_scale),
-            "lam_ne_pct": float(self.base_uncertainty.get("lam_ne_pct", 0.1) * uncertainty_scale),
-            "lam_pe_pct": float(self.base_uncertainty.get("lam_pe_pct", 0.1) * uncertainty_scale),
-            "soh_trend": float(self.base_uncertainty.get("soh_trend", 0.02) * uncertainty_scale),
-            "resistance_trend": float(self.base_uncertainty.get("resistance_trend", 5e-5) * uncertainty_scale),
-            "uncertainty_score": float(self.base_uncertainty.get("uncertainty_score", 0.01) * uncertainty_scale),
-        }
-
-        diagnostics = {
-            "charging_time": charging_time,
-            "avg_c_rate": avg_c,
-            "i_cut_a": i_cut,
-            "temperature_k": temperature_k,
-            "voltage_proxy_v": min(4.25, 4.15 + 0.02 * float(np.max(c_rates))),
-        }
-        risks = {
-            "life_damage": float(soh_drop * 100.0),
-            "plating_risk": plating_risk,
-            "thermal_risk": thermal_risk,
-        }
-        priv_obs = {
-            "eta_plating": float(-0.05 * plating_risk),
-            "delta_l_sei": float(soh_drop * 1e-4),
-            "cs_surf_ne": float(24000.0 * min(1.0, 0.3 + 0.5 * (float(c_rates[0]) / 2.0))),
-            "cs_surf_pe": float(18000.0 * max(0.1, 0.8 - 0.5 * (float(c_rates[0]) / 2.0))),
-            "delta_phi_e": float(0.02 * avg_c),
-            "delta_temp_core_surf": float(max(0.0, (temperature_k - 298.15) * 0.1)),
-        }
-        return TransitionOutput(
-            next_state=next_state,
-            diagnostics=diagnostics,
-            risks=risks,
-            uncertainty=uncertainty,
-            priv_obs=priv_obs,
+        # 2. Analytical empirical fallback has been completely removed from AlphaLIB
+        raise RuntimeError(
+            "Analytical empirical fallback has been completely removed from AlphaLIB. "
+            "ProbabilisticTransitionModel requires a fitted data-driven surrogate or DeepEnsemble "
+            "trained on real P2D simulation data. Please fit the model or load pre-trained weights."
         )
 
     def step_contract(

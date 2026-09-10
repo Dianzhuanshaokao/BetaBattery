@@ -69,9 +69,10 @@ def plot_rl_training(history_path: str | Path, output_png: str | Path) -> None:
     lam_plate = [h.get("lambda_plate", h.get("lambda", 1.0)) for h in history]
 
     # Actions
-    c1_mean = [h.get("eval_c1_mean", 1.2) for h in history]
-    c2_mean = [h.get("eval_c2_mean", 0.8) for h in history]
-    c3_mean = [h.get("eval_c3_mean", 0.4) for h in history]
+    c1_mean = [h.get("eval_c1_mean", 1.8) for h in history]
+    c2_mean = [h.get("eval_c2_mean", 1.4) for h in history]
+    c3_mean = [h.get("eval_c3_mean", 1.0) for h in history]
+    c4_mean = [h.get("eval_c4_mean", 0.6) for h in history]
 
     # SOH & Anchor
     sohs = [h.get("eval_mean_final_soh", 100.0) for h in history]
@@ -124,12 +125,13 @@ def plot_rl_training(history_path: str | Path, output_png: str | Path) -> None:
     ax.set_ylim(-5, 105)
     ax.legend(loc="lower right")
 
-    # 5. Policy Action Evolution (C1, C2, C3)
+    # 5. Policy Action Evolution (C1, C2, C3, C4)
     ax = axes[1, 0]
-    ax.plot(steps, c1_mean, "o-", color="#e377c2", lw=2.0, ms=5, label=r"$C_1$ (0-40% SOC)")
-    ax.plot(steps, c2_mean, "s-", color="#bcbd22", lw=2.0, ms=5, label=r"$C_2$ (40-70% SOC)")
-    ax.plot(steps, c3_mean, "^-", color="#17becf", lw=2.0, ms=5, label=r"$C_3$ (70-100% SOC)")
-    ax.set_title("5. Policy Protocol Evolution (MSCC C-rates)")
+    ax.plot(steps, c1_mean, "o-", color="#e377c2", lw=2.0, ms=5, label=r"$C_1$ (0-20% SOC)")
+    ax.plot(steps, c2_mean, "s-", color="#bcbd22", lw=2.0, ms=5, label=r"$C_2$ (20-40% SOC)")
+    ax.plot(steps, c3_mean, "^-", color="#17becf", lw=2.0, ms=5, label=r"$C_3$ (40-60% SOC)")
+    ax.plot(steps, c4_mean, "d-", color="#7f7f7f", lw=2.0, ms=5, label=r"$C_4$ (60-80% SOC)")
+    ax.set_title("5. Policy Protocol Evolution (4-Stage MSCC C-rates)")
     ax.set_xlabel("Environment Steps")
     ax.set_ylabel("Charging Current [C]")
     ax.legend(loc="best")

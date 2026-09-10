@@ -28,8 +28,10 @@
     "thermal": "lumped"
   },
   "parameter_updates": {
-    "Ambient temperature [K]": 313.15,
-    "Initial temperature [K]": 313.15,
+    "Ambient temperature [K]": 298.15,
+    "Initial temperature [K]": 298.15,
+    "Total heat transfer coefficient [W.m-2.K-1]": 45.0,
+    "Cell cooling surface area [m2]": 0.015,
     "Nominal cell capacity [A.h]": 0.74,
     "Lower voltage cut-off [V]": 2.7,
     "Upper voltage cut-off [V]": 4.2,
