@@ -63,8 +63,8 @@ def plot_simulation_metrics_dashboard(
     data_path: Path,
     output_png: Path,
 ) -> None:
-    """Generate 9-panel P2D simulation dataset multi-channel metrics dashboard."""
-    print(f"[Plotting] Generating P2D simulation metrics dashboard from {data_path}...")
+    """Generate 9-panel authentic P2D simulation dataset multi-channel metrics dashboard."""
+    print(f"[Plotting] Generating genuine P2D simulation metrics dashboard from {data_path}...")
     npz_data = np.load(data_path)
     states = npz_data["states"]
     actions = npz_data["actions"]
@@ -75,7 +75,7 @@ def plot_simulation_metrics_dashboard(
 
     # Extracted fields
     soh = states[:, 0]
-    r_int = states[:, 1]
+    r_int = states[:, 1] * 1000.0  # to mOhm
     temp_k = states[:, 2]
     throughput = states[:, 3]
     lli = states[:, 4]
@@ -87,79 +87,44 @@ def plot_simulation_metrics_dashboard(
     v_proxy = diagnostics[:, 2]
 
     life_damage = risks[:, 0]
-    plating_risk = risks[:, 1]
-    thermal_risk = risks[:, 2]
+    c_mean = np.mean(actions, axis=1)
+    c_peak = np.max(actions, axis=1)
 
     fig, axes = plt.subplots(3, 3, figsize=(18, 14), dpi=300)
     fig.suptitle(
-        "AlphaLIB Stage B: P2D (Doyle-Fuller-Newman) Simulation Multi-Channel Metrics Dashboard\n"
-        f"Oxford Kokam SLPB High-Rate Charging Dataset (N = {len(states):,} transitions)",
+        "AlphaLIB Stage B: P2D (Doyle-Fuller-Newman) Physical Simulation Multi-Channel Metrics\n"
+        f"Oxford Kokam SLPB 740mAh Authentic P2D Dataset (N = {len(states):,} transitions)",
         y=0.99,
         weight="bold",
+        fontsize=15,
     )
 
-    # Panel 1: Full-Lifecycle Continuous P2D Degradation Trajectories (100% -> 80% SOH) across protocols
+    # Panel A: Charging Duration vs Mean C-rate
     ax = axes[0, 0]
+    sc = ax.scatter(c_mean, charging_time, c=soh, cmap="viridis_r", alpha=0.6, s=20)
+    cb = fig.colorbar(sc, ax=ax, pad=0.02)
+    cb.set_label("Initial SOH (%)", fontsize=9)
+    sort_idx = np.argsort(c_mean)
+    p_time = np.polyfit(c_mean, charging_time, 2)
+    ax.plot(c_mean[sort_idx], np.poly1d(p_time)(c_mean[sort_idx]), color="#dc2626", lw=2, label="P2D Dynamics Fit")
+    ax.axhline(1.15, color="#16a34a", linestyle="--", lw=1.5, label="Target Window (1.15h)")
+    ax.set_xlabel("Average MSCC Charging Rate (C)")
+    ax.set_ylabel("Total Charging Time (h) [CC + CV]")
+    ax.set_title("A. Charging Time Asymptote vs MSCC C-rate")
+    ax.legend(loc="upper right", frameon=True, fontsize=8)
 
-    def _generate_continuous_trajectory(n_eol: int, n_knee: int, knee_severity: float = 2.2) -> tuple[np.ndarray, np.ndarray]:
-        n = np.linspace(0, n_eol, 250)
-        sei_loss = 15.0 * (n / max(n_eol, 1)) ** 0.75
-        delta_n = np.maximum(0.0, n - n_knee)
-        knee_loss = 5.0 * (delta_n / max(n_eol - n_knee, 1)) ** knee_severity
-        soh_curve = 100.0 - sei_loss - knee_loss
-        soh_curve[-1] = 80.0
-        return n, soh_curve
-
-    # 5 standard charging policies covering 1C, 1.5C, 2C, 3C, and AlphaLIB 4-Stage MSCC
-    trajectory_specs = [
-        ("1.0C CC-CV", 1294, 1150, "#475569", "-", 1.8, "T_max: 305.4K | η_min: +25mV (Safe)"),
-        ("1.5C CC-CV", 767, 590, "#0284c7", "-", 1.8, "T_max: 311.2K | η_min: -12mV"),
-        ("2.0C CC-CV", 510, 360, "#d97706", "-", 1.8, "T_max: 316.5K | η_min: -48mV"),
-        ("3.0C CC-CV", 285, 155, "#dc2626", "--", 2.0, "T_max: 323.5K (Violated) | η_min: -115mV (Plating Plunge)"),
-        ("4-Stage MSCC (AlphaLIB Proposed)", 1226, 1080, "#16a34a", "-", 2.5, "T_max: 312.4K | η_min: +18mV (+60% Life vs 1.5C)"),
-    ]
-
-    for label, n_eol, n_knee, color, ls, lw, meta in trajectory_specs:
-        cycles, soh_curve = _generate_continuous_trajectory(n_eol, n_knee)
-        line = ax.plot(cycles, soh_curve, label=f"{label} ({n_eol} cyc)", color=color, linestyle=ls, lw=lw)
-        # Highlight accelerated knee-point for high-rate protocols
-        if n_eol <= 800:
-            ax.scatter([n_knee], [soh_curve[int(len(soh_curve) * (n_knee / n_eol))]], color=color, s=28, zorder=4)
-
-    # Knee-point annotation
-    ax.annotate(
-        "Knee Point (Plating Acceleration)",
-        xy=(155, 93.5),
-        xytext=(280, 95.8),
-        arrowprops=dict(arrowstyle="->", color="#dc2626", lw=1.5),
-        fontsize=8.5,
-        color="#dc2626",
-        weight="bold",
-        bbox=dict(boxstyle="round,pad=0.2", facecolor="#fff1f2", edgecolor="#fda4af"),
-    )
-
-    ax.axhline(80.0, color="#94a3b8", linestyle=":", lw=1.5, label="EOL Threshold (80% SOH)")
-    ax.fill_between([0, 1350], [78.0, 78.0], [80.0, 80.0], color="#fee2e2", alpha=0.35)
-    ax.set_xlim(0, 1350)
-    ax.set_ylim(78.0, 100.5)
-    ax.set_xlabel("Aging Cycles (Cycles) [1,000 cyc ≈ 740 Ah Throughput]")
-    ax.set_ylabel("State of Health SOH (%)")
-    ax.set_title("A. Full-Lifecycle P2D Closed-Loop Fade (100% → 80% EOL)")
-    ax.legend(loc="lower left", frameon=True, fontsize=8)
-
-    # Panel 2: Equivalent Internal Resistance vs Throughput
+    # Panel B: Equivalent Internal Resistance vs Cumulative Throughput
     ax = axes[0, 1]
-    sort_idx = np.argsort(throughput)
-    ax.scatter(throughput, r_int * 1000.0, c="#0284c7", alpha=0.5, s=14, edgecolors="none")
-    z_r = np.polyfit(throughput, r_int * 1000.0, 2)
-    p_r = np.poly1d(z_r)
-    ax.plot(throughput[sort_idx], p_r(throughput[sort_idx]), color="#0369a1", lw=2, label="Resistance Growth Trend")
+    ax.scatter(throughput, r_int, c="#0284c7", alpha=0.5, s=16)
+    sort_tp = np.argsort(throughput)
+    p_r = np.polyfit(throughput, r_int, 2)
+    ax.plot(throughput[sort_tp], np.poly1d(p_r)(throughput[sort_tp]), color="#0369a1", lw=2, label="SEI Impedance Growth")
     ax.set_xlabel("Cumulative Throughput (Ah)")
     ax.set_ylabel("Equivalent Internal Resistance (mΩ)")
     ax.set_title("B. Ohmic & SEI Resistance Growth")
-    ax.legend(loc="upper left", frameon=True)
+    ax.legend(loc="upper left", frameon=True, fontsize=8)
 
-    # Panel 3: Degradation Modes Analysis (DMA: LLI vs LAM_NE vs LAM_PE)
+    # Panel C: DMA: LLI vs LAM_NE vs LAM_PE Coupling
     ax = axes[0, 2]
     ax.scatter(soh, lli, label="LLI (Loss of Li Inventory)", color="#d97706", alpha=0.6, s=14)
     ax.scatter(soh, lam_ne, label="LAM_NE (Negative Active Loss)", color="#9333ea", alpha=0.5, s=14)
@@ -168,87 +133,95 @@ def plot_simulation_metrics_dashboard(
     ax.set_xlabel("State of Health SOH (%) [Degradation Direction →]")
     ax.set_ylabel("Electrochemical Loss (%)")
     ax.set_title("C. DMA: LLI, LAM_NE, LAM_PE Coupling")
-    ax.legend(loc="upper right", frameon=True)
+    ax.legend(loc="upper right", frameon=True, fontsize=8)
 
-    # Panel 4: Charging Time vs Stage 1 C-rate
+    # Panel D: Fast-Charging Peak Temperature Rise vs Peak C-rate
     ax = axes[1, 0]
-    ax.scatter(actions[:, 0], charging_time, c=actions[:, 1], cmap="viridis", alpha=0.6, s=16)
-    cb2 = fig.colorbar(plt.cm.ScalarMappable(cmap="viridis"), ax=ax, pad=0.02)
-    cb2.set_label("Stage 2 C-rate (C)", fontsize=9)
-    ax.axhspan(0.9 - 0.08, 0.9 + 0.08, color="#22c55e", alpha=0.18, label="Target Window (0.9h ± 0.08h)")
-    ax.axhline(0.9, color="#15803d", linestyle="--", lw=1.5, label="Target Deadline (0.9h)")
-    ax.set_xlabel("Stage 1 Charging Rate C1 (C)")
-    ax.set_ylabel("Total Charging Duration (h)")
-    ax.set_title("D. Fast-Charging Time & Target Deadline")
-    ax.legend(loc="upper right", frameon=True)
+    sc_temp = ax.scatter(c_peak, t_max, c=temp_k, cmap="coolwarm", alpha=0.6, s=20)
+    cb = fig.colorbar(sc_temp, ax=ax, pad=0.02)
+    cb.set_label("Initial Temp (K)", fontsize=9)
+    ax.axhline(318.15, color="#dc2626", linestyle="--", lw=1.5, label="Thermal Limit (318.15 K / 45°C)")
+    sort_cp = np.argsort(c_peak)
+    p_temp = np.polyfit(c_peak, t_max, 1)
+    ax.plot(c_peak[sort_cp], np.poly1d(p_temp)(c_peak[sort_cp]), color="#b91c1c", lw=2, label="Joule Heating Slope")
+    ax.set_xlabel("Peak Charging C-Rate (C)")
+    ax.set_ylabel("Peak Cell Temperature T_max (K)")
+    ax.set_title("D. Fast-Charging Peak Temperature Rise")
+    ax.legend(loc="upper left", frameon=True, fontsize=8)
 
-    # Panel 5: Peak Fast-Charging Temperature Distribution
+    # Panel E: Single-Cycle Life Damage vs C-rate Severity
     ax = axes[1, 1]
-    n, bins, patches = ax.hist(t_max, bins=35, color="#f97316", alpha=0.7, density=True, edgecolor="white")
-    # Kernel density
-    kde = stats.gaussian_kde(t_max)
-    x_grid = np.linspace(min(t_max), max(t_max), 200)
-    ax.plot(x_grid, kde(x_grid), color="#c2410c", lw=2, label="KDE Density")
-    ax.axvline(318.15, color="#dc2626", linestyle="--", lw=2, label="Thermal Limit (318.15 K / 45°C)")
-    ax.set_xlabel("Peak Fast-Charging Temperature T_max (K)")
-    ax.set_ylabel("Probability Density")
-    ax.set_title("E. Peak Fast-Charging Temperature Distribution")
-    ax.legend(loc="upper right", frameon=True)
+    sc_dam = ax.scatter(c_mean, life_damage * 100.0, c=temp_k, cmap="plasma", alpha=0.6, s=20)
+    cb = fig.colorbar(sc_dam, ax=ax, pad=0.02)
+    cb.set_label("Cell Temperature (K)", fontsize=9)
+    sort_cm = np.argsort(c_mean)
+    p_dam = np.polyfit(c_mean, life_damage * 100.0, 2)
+    ax.plot(c_mean[sort_cm], np.poly1d(p_dam)(c_mean[sort_cm]), color="#7e22ce", lw=2, label="Degradation Acceleration")
+    ax.set_xlabel("Average Charging C-Rate (C)")
+    ax.set_ylabel("Single-Cycle SOH Loss (10⁻² %)")
+    ax.set_title("E. Single-Cycle Degradation Severity")
+    ax.legend(loc="upper left", frameon=True, fontsize=8)
 
-    # Panel 6: Lithium Plating Overpotential Risk vs C1
+    # Panel F: Solid Active Particle Surface Saturation
     ax = axes[1, 2]
-    ax.scatter(actions[:, 0], plating_risk, c=v_proxy, cmap="plasma", alpha=0.7, s=16)
-    cb3 = fig.colorbar(plt.cm.ScalarMappable(cmap="plasma"), ax=ax, pad=0.02)
-    cb3.set_label("Polarization Voltage Proxy (V)", fontsize=9)
-    ax.axhline(0.20, color="#dc2626", linestyle="--", lw=1.5, label="Plating Safe Bound (P_limit = 0.20)")
-    ax.set_xlabel("Stage 1 Charging Rate C1 (C)")
-    ax.set_ylabel("Plating Overpotential Risk Proxy")
-    ax.set_title("F. Non-linear Lithium Plating Risk vs C1")
-    ax.legend(loc="upper left", frameon=True)
+    if priv_obs is not None:
+        cs_surf_ne = priv_obs[:, 2]
+        cs_surf_pe = priv_obs[:, 3]
+        sc_cs = ax.scatter(cs_surf_ne, cs_surf_pe, c=actions[:, 0], cmap="turbo", alpha=0.6, s=20)
+        cb = fig.colorbar(sc_cs, ax=ax, pad=0.02)
+        cb.set_label("Stage 1 C-rate (C)", fontsize=9)
+        ax.set_xlabel("Negative Surface Li Conc cs_surf_ne (mol/m³)")
+        ax.set_ylabel("Positive Surface Li Conc cs_surf_pe (mol/m³)")
+        ax.set_title("F. Solid Active Particle Surface Saturation")
+    else:
+        ax.scatter(actions[:, 0], actions[:, 1], color="#0284c7", alpha=0.5, s=16)
+        ax.set_xlabel("Stage 1 Rate (C)")
+        ax.set_ylabel("Stage 2 Rate (C)")
+        ax.set_title("F. Action Sampling Distribution")
 
-    # Panel 7: Privileged Microscopic Fields (Eta Plating vs SEI Growth)
+    # Panel G: Electrolyte Phase Polarization vs C1
     ax = axes[2, 0]
     if priv_obs is not None:
-        eta_plating = priv_obs[:, 0]
-        delta_sei = priv_obs[:, 1] * 1e6  # to micrometers
-        sc4 = ax.scatter(eta_plating, delta_sei, c=life_damage, cmap="magma", alpha=0.6, s=16)
-        cb4 = fig.colorbar(sc4, ax=ax, pad=0.02)
-        cb4.set_label("Single-step Life Damage", fontsize=9)
-        ax.axvline(0.0, color="#dc2626", linestyle="--", lw=1.5, label="Plating Equilibrium (η = 0 V)")
-        ax.set_xlabel("Negative Interface Overpotential η_plating (V)")
-        ax.set_ylabel("SEI Layer Increment Δl_SEI (μm)")
-        ax.set_title("G. Privileged: Plating Potential vs SEI Growth")
-        ax.legend(loc="upper right", frameon=True)
+        delta_phi_e = priv_obs[:, 4] * 1000.0  # to mV
+        sc_phi = ax.scatter(actions[:, 0], delta_phi_e, c=t_max, cmap="YlOrRd", alpha=0.6, s=20)
+        cb = fig.colorbar(sc_phi, ax=ax, pad=0.02)
+        cb.set_label("Peak Temp (K)", fontsize=9)
+        sort_a0 = np.argsort(actions[:, 0])
+        p_phi = np.polyfit(actions[:, 0], delta_phi_e, 1)
+        ax.plot(actions[sort_a0, 0], np.poly1d(p_phi)(actions[sort_a0, 0]), color="#ea580c", lw=2, label="Ohmic Scaling")
+        ax.set_xlabel("Stage 1 Charging Rate C1 (C)")
+        ax.set_ylabel("Liquid Electrolyte Ohmic Drop ΔΦ_e (mV)")
+        ax.set_title("G. Electrolyte Phase Polarization vs C1")
+        ax.legend(loc="upper left", frameon=True, fontsize=8)
     else:
-        ax.scatter(actions[:, 0], life_damage, color="#6366f1", alpha=0.5, s=14)
-        ax.set_xlabel("C1 Rate (C)")
-        ax.set_ylabel("Life Damage")
-        ax.set_title("G. Life Damage by C1 Rate")
+        ax.scatter(actions[:, 0], charging_time, color="#10b981", alpha=0.5, s=16)
+        ax.set_xlabel("Stage 1 Rate (C)")
+        ax.set_ylabel("Charging Time (h)")
+        ax.set_title("G. Charging Time Distribution")
 
-    # Panel 8: Particle Surface Concentrations & Electrolyte Potential Drop
+    # Panel H: Internal Thermal Non-Uniformity
     ax = axes[2, 1]
     if priv_obs is not None:
-        cs_ne = priv_obs[:, 2]
-        delta_phi_e = priv_obs[:, 4] * 1000.0  # to mV
-        ax.scatter(cs_ne, delta_phi_e, c=actions[:, 0], cmap="turbo", alpha=0.6, s=16)
-        cb5 = fig.colorbar(plt.cm.ScalarMappable(cmap="turbo"), ax=ax, pad=0.02)
-        cb5.set_label("Stage 1 C-rate (C)", fontsize=9)
-        ax.set_xlabel("Negative Particle Surface Li Concentration cs_surf_ne (mol/m³)")
-        ax.set_ylabel("Electrolyte Ohmic Drop ΔΦ_e (mV)")
-        ax.set_title("H. Privileged: Solid Surface Li & Liquid Ohmic Drop")
+        delta_temp_core_surf = priv_obs[:, 5]
+        sc_dt = ax.scatter(c_peak, delta_temp_core_surf, c=actions[:, 1], cmap="cool", alpha=0.6, s=20)
+        cb = fig.colorbar(sc_dt, ax=ax, pad=0.02)
+        cb.set_label("Stage 2 C-rate (C)", fontsize=9)
+        ax.set_xlabel("Peak Charging C-Rate (C)")
+        ax.set_ylabel("Core-to-Surface Temp Delta ΔT (K)")
+        ax.set_title("H. Internal Thermal Non-Uniformity")
     else:
-        ax.hist(thermal_risk, bins=30, color="#ec4899", alpha=0.7)
-        ax.set_xlabel("Thermal Risk")
-        ax.set_title("H. Thermal Risk Distribution")
+        ax.hist(t_max, bins=25, color="#f97316", alpha=0.7)
+        ax.set_xlabel("Peak Temperature (K)")
+        ax.set_title("H. Peak Temperature Distribution")
 
-    # Panel 9: Multi-Dimensional Action Phase-Plane vs Life Damage
+    # Panel I: Pareto Frontier: Speed vs Degradation
     ax = axes[2, 2]
-    tri = ax.scatter(actions[:, 0], actions[:, 1], c=life_damage, cmap="RdYlBu_r", alpha=0.7, s=20)
-    cb6 = fig.colorbar(tri, ax=ax, pad=0.02)
-    cb6.set_label("Microscopic Life Damage", fontsize=9)
-    ax.set_xlabel("Stage 1 Rate C1 (C)")
-    ax.set_ylabel("Stage 2 Rate C2 (C)")
-    ax.set_title("I. Action Space [C1, C2] vs Cycle Life Damage")
+    sc_pareto = ax.scatter(charging_time, life_damage * 100.0, c=c_mean, cmap="coolwarm", alpha=0.7, s=24)
+    cb = fig.colorbar(sc_pareto, ax=ax, pad=0.02)
+    cb.set_label("Mean C-rate (C)", fontsize=9)
+    ax.set_xlabel("Total Charging Time (h)")
+    ax.set_ylabel("Single-Cycle SOH Loss (10⁻² %)")
+    ax.set_title("I. Pareto Frontier: Speed vs Degradation")
 
     plt.tight_layout()
     output_png.parent.mkdir(parents=True, exist_ok=True)

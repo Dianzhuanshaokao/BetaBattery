@@ -33,13 +33,11 @@ def evaluate_rul_predictors(
     next_states = data["next_states"]  # (2000, 10)
     priv_obs = data["priv_obs"]    # (2000, 6)
 
-    # Compute ground truth RUL target
+    # Compute ground truth RUL target per physical state degradation
     soh_curr = states[:, 0]
     soh_next = next_states[:, 0]
-    delta_soh = np.maximum(soh_curr - soh_next, 1e-4)
-    eta_plating = priv_obs[:, 0]
-    plating_penalty = np.where(eta_plating < 0, 1.0 + 5.0 * np.abs(eta_plating), 1.0)
-    rul_cycles = np.clip((np.maximum(soh_curr - 80.0, 0.5) / (delta_soh * plating_penalty)), 50.0, 3500.0)
+    delta_soh = np.maximum(soh_curr - soh_next, 1e-5)
+    rul_cycles = np.clip(np.maximum(soh_curr - 80.0, 0.5) / delta_soh, 10.0, 4000.0)
 
     # Load models
     actor_model = ActionConditionedRULPredictor.load(actor_model_path)
@@ -78,8 +76,8 @@ def evaluate_rul_predictors(
     out_p.mkdir(parents=True, exist_ok=True)
 
     summary = {
-        "actor_mode_13dim": metrics_actor,
-        "critic_mode_19dim": metrics_critic,
+        "actor_mode_14dim": metrics_actor,
+        "critic_mode_20dim": metrics_critic,
         "uncertainty_reduction_pct": float(
             (metrics_actor["avg_uncertainty_std"] - metrics_critic["avg_uncertainty_std"])
             / metrics_actor["avg_uncertainty_std"] * 100.0
@@ -107,10 +105,10 @@ def evaluate_rul_predictors(
     gs = fig.add_gridspec(3, 3, hspace=0.32, wspace=0.28)
 
     # -------------------------------------------------------------
-    # (a) Parity Plot: Actor Mode (13-dim)
+    # (a) Parity Plot: Actor Mode (14-dim)
     # -------------------------------------------------------------
     ax_a = fig.add_subplot(gs[0, 0])
-    ax_a.scatter(rul_cycles, pred_actor_mean, alpha=0.35, color="#0284c7", edgecolors="none", s=22, label="Samples (N=2000)")
+    ax_a.scatter(rul_cycles, pred_actor_mean, alpha=0.35, color="#0284c7", edgecolors="none", s=22, label=f"Samples (N={len(rul_cycles)})")
     lims = [0, 3600]
     ax_a.plot(lims, lims, color="#dc2626", linestyle="--", linewidth=1.8, label="Identity Line (y = x)")
     ax_a.plot(lims, [l * 1.1 for l in lims], color="#64748b", linestyle=":", label="±10% Error Bound")
@@ -119,14 +117,14 @@ def evaluate_rul_predictors(
     ax_a.set_ylim(lims)
     ax_a.set_xlabel("True Remaining Useful Life (Cycles)")
     ax_a.set_ylabel("Predicted RUL (Cycles)")
-    ax_a.set_title(f"(a) Actor Mode (13-dim): BMS Macro Features\n$R^2={metrics_actor['r2']:.4f}$, MAE={metrics_actor['mae']:.1f} cyc")
+    ax_a.set_title(f"(a) Actor Mode (14-dim): BMS Macro Features\n$R^2={metrics_actor['r2']:.4f}$, MAE={metrics_actor['mae']:.1f} cyc")
     ax_a.legend(loc="upper left")
 
     # -------------------------------------------------------------
-    # (b) Parity Plot: Critic Mode (19-dim, Privileged Features)
+    # (b) Parity Plot: Critic Mode (20-dim, Privileged Features)
     # -------------------------------------------------------------
     ax_b = fig.add_subplot(gs[0, 1])
-    ax_b.scatter(rul_cycles, pred_critic_mean, alpha=0.35, color="#10b981", edgecolors="none", s=22, label="Samples (N=2000)")
+    ax_b.scatter(rul_cycles, pred_critic_mean, alpha=0.35, color="#10b981", edgecolors="none", s=22, label=f"Samples (N={len(rul_cycles)})")
     ax_b.plot(lims, lims, color="#dc2626", linestyle="--", linewidth=1.8, label="Identity Line (y = x)")
     ax_b.plot(lims, [l * 1.1 for l in lims], color="#64748b", linestyle=":", label="±10% Error Bound")
     ax_b.plot(lims, [l * 0.9 for l in lims], color="#64748b", linestyle=":")
@@ -134,7 +132,7 @@ def evaluate_rul_predictors(
     ax_b.set_ylim(lims)
     ax_b.set_xlabel("True Remaining Useful Life (Cycles)")
     ax_b.set_ylabel("Predicted RUL (Cycles)")
-    ax_b.set_title(f"(b) Critic Mode (19-dim): Physics-Privileged\n$R^2={metrics_critic['r2']:.4f}$, MAE={metrics_critic['mae']:.1f} cyc")
+    ax_b.set_title(f"(b) Critic Mode (20-dim): Physics-Privileged\n$R^2={metrics_critic['r2']:.4f}$, MAE={metrics_critic['mae']:.1f} cyc")
     ax_b.legend(loc="upper left")
 
     # -------------------------------------------------------------
@@ -148,8 +146,8 @@ def evaluate_rul_predictors(
     ideal_cov = [float(2 * norm.cdf(z) - 1) for z in z_scores]
 
     ax_c.plot(z_scores, ideal_cov, color="#dc2626", linestyle="--", linewidth=2.0, label="Ideal Calibration")
-    ax_c.plot(z_scores, cov_actor, color="#0284c7", linewidth=2.0, label=f"Actor 13-dim (avg σ: {metrics_actor['avg_uncertainty_std']:.1f}c)")
-    ax_c.plot(z_scores, cov_critic, color="#10b981", linewidth=2.4, label=f"Critic 19-dim (avg σ: {metrics_critic['avg_uncertainty_std']:.1f}c)")
+    ax_c.plot(z_scores, cov_actor, color="#0284c7", linewidth=2.0, label=f"Actor 14-dim (avg σ: {metrics_actor['avg_uncertainty_std']:.1f}c)")
+    ax_c.plot(z_scores, cov_critic, color="#10b981", linewidth=2.4, label=f"Critic 20-dim (avg σ: {metrics_critic['avg_uncertainty_std']:.1f}c)")
     ax_c.set_xlabel("Confidence Factor z (Std Multiplier)")
     ax_c.set_ylabel("Empirical Coverage Probability")
     ax_c.set_title("(c) Epistemic Uncertainty Calibration")

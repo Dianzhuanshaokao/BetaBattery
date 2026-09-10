@@ -390,8 +390,8 @@ def main():
     referee = P2DPolicyReferee(
         nominal_capacity_ah=0.74,
         v_upper=4.2,
-        t_ref=0.60,
-        t_tol=0.05,
+        t_ref=1.15,
+        t_tol=0.08,
         t_limit=318.15,
         plating_limit=0.20,
         use_mock=args.use_mock,

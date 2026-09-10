@@ -147,10 +147,18 @@ classDiagram
 ### 2.3 约束与安全屏障指标规范 (`ConstraintCosts`)
 
 全生命周期充放电控制必须实时评估并惩罚四通道物理约束：
-1. **时间死线约束 (Time Violation)**：$|t_{\text{charge}} - \tau_{\text{ref}}| \le \tau_{\epsilon}$（例如工业主流快充目标 0.60h 即 36 分钟，容差 0.05h 即 3 分钟）；
+1. **时间死线约束 (Time Violation)**：$|t_{\text{charge}} - \tau_{\text{ref}}| \le \tau_{\epsilon}$（针对 0%~100% 全周期充饱工况，基准快充死线设定为 $\tau_{\text{ref}} = 1.15\,\text{h}$ 即 69 分钟，容差 $\tau_{\epsilon} = 0.08\,\text{h}$ 即 4.8 分钟，由 `configs/constraints_config.json` 指定）；
 2. **最高温升极限 (Temperature Violation)**：$T_{\text{max}} \le T_{\text{limit}}$（例如 318.15 K）；
 3. **极化端电压安全裕度 (Voltage Violation)**：$V_{\text{proxy}} \le V_{\text{limit}}$（例如 4.20 V）；
 4. **析锂过电位安全边界 (Plating Violation)**：$P_{\text{plating}} \le P_{\text{limit}}$（例如 0.20）。
+
+### 2.3.1 多目标物理效用即时奖励规范 (`LifecycleReward`)
+
+强化学习环境 `LifecycleBatteryChargingEnv` 摒弃单一寿命衰减奖励，采用多目标综合物理效用函数：
+$$r_t = - \left( 1.0 \cdot \frac{\Delta\text{SOH}_t}{0.010\%} + 0.6 \cdot \frac{t_{\text{charge}}}{1.20\,\text{h}} + 0.3 \cdot \max\left(0, \frac{T_{\max} - 313.15\,\text{K}}{5.0\,\text{K}}\right) \right)$$
+- **容量衰减项**：以单步基准衰减率 0.010% SOH 归一化；
+- **快充提速项**：以标称耗时 1.20h 归一化，引导智能体在安全边界内积极提高充电效率；
+- **温升应变项**：针对超过 $40^\circ\text{C}$（313.15 K）的温升进行线性惩罚，保障电芯热稳定性。
 
 ### 2.4 非对称 Critic 微观物理特权信息规范 (`PrivilegedObservations`, 6-dim)
 

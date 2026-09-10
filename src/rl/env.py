@@ -193,7 +193,22 @@ class LifecycleBatteryChargingEnv(gym.Env):
         self.current_step += 1
 
         obs = self._state_to_obs(self.belief.mean, self.belief.std)
-        reward = -float(transition.risks["life_damage"])
+
+        # Multi-objective physical utility reward:
+        # 1. Capacity degradation penalty (normalized around nominal single-step loss 0.010% SOH)
+        life_deg = float(transition.risks.get("life_damage", 0.0))
+        deg_norm = life_deg / 0.010
+
+        # 2. Charging time penalty (encouraging faster charge, normalized around 1.20h)
+        t_charge = float(transition.diagnostics.get("charging_time", 1.5))
+        time_norm = t_charge / 1.20
+
+        # 3. Thermal strain penalty (penalize peak temperatures exceeding 313.15 K / 40°C)
+        t_max = float(transition.diagnostics.get("t_max_k", 298.15))
+        thermal_pen = max(0.0, (t_max - 313.15) / 5.0)
+
+        # Balanced composite utility reward
+        reward = float(-(1.0 * deg_norm + 0.6 * time_norm + 0.3 * thermal_pen))
 
         terminated = bool(self.belief.mean["soh"] <= self.eol_soh_pct)
         truncated = bool(self.current_step >= self.max_steps)

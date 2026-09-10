@@ -78,7 +78,7 @@ flowchart TD
         direction TB
         RLAgent["非对称强化学习智能体 (src/rl/agent.py)<br>• Asymmetric SAC-Lagrangian<br>• Actor: 基于 10 维可观测状态输出 4 维充电倍率<br>• Critic: 接收宏观状态 + 6 维微观特权信息加速收敛<br>• 拉格朗日自适应对偶乘子 λ 平衡性能与约束"]:::stageD
         SafetyShield["物理与时间安全屏障 (src/control/safety.py)<br>• 硬时间死线: |t_charge - τ_ref| ≤ ε<br>• 电化学安全边界: T ≤ T_max, V ≤ V_max, 析锂风险 ≤ 0.2<br>• 前向虚拟探测与梯度/二分收缩动作投影"]:::stageD
-        RLEnv["全生命周期 Gymnasium CMDP 环境 (src/rl/env.py)<br>• LifecycleBatteryChargingEnv (BOL 100% -> EOL 80%)<br>• 状态: 10维 LifecycleState<br>• 动作: 4维连续倍率 [C1, C2, C3, C4]<br>• 即时奖励: 物理微观损伤 r_t = -d_life"]:::stageD
+        RLEnv["全生命周期 Gymnasium CMDP 环境 (src/rl/env.py)<br>• LifecycleBatteryChargingEnv (BOL 100% -> EOL 80%)<br>• 状态: 10维 LifecycleState<br>• 动作: 4维连续倍率 [C1, C2, C3, C4]<br>• 即时奖励: 多目标物理效用综合评估 (容量/耗时/温升)"]:::stageD
 
         RLAgent -->|"提议动作 a_raw"| SafetyShield
         SafetyShield -->|"安全投影动作 a_safe"| RLEnv
@@ -132,7 +132,7 @@ $$s_t = [\text{SOH}, R_{\text{int}}, T, \text{Throughput}, \text{LLI}, \text{LAM
 ### 2.3 多目标硬死线与电化学物理约束
 
 1. **硬时间死线**：
-   $|t_{\text{charge}} - \tau_{\text{ref}}| \le \tau_{\epsilon}$（例如工业主流快充目标 0.60 小时即 36 分钟，死线容差 0.05 小时即 3 分钟）；
+   $|t_{\text{charge}} - \tau_{\text{ref}}| \le \tau_{\epsilon}$（例如真实 0%~100% CC-CV 全周期快充充饱目标 1.15 小时即 69 分钟，死线容差 0.08 小时即 4.8 分钟）；
 2. **最高温升安全阈值**：
    $T_{\text{max}} \le 318.15\,\text{K}$（45°C）；
 3. **极化端电压安全裕度**：
@@ -140,10 +140,10 @@ $$s_t = [\text{SOH}, R_{\text{int}}, T, \text{Throughput}, \text{LLI}, \text{LAM
 4. **负极析锂过电位安全边界**：
    $P_{\text{plating}} \le 0.20$。
 
-### 2.4 物理损伤即时奖励函数
+### 2.4 多目标物理效用即时奖励函数
 
-奖励函数不采用任意经验加权，而是直接反映物理退化造成的实际容量衰减与内阻增长：
-$$r_t = - d_{\text{life}}(t) = - \left( \Delta\text{SOH}_t + \kappa_R \Delta R_{\text{int}, t} \right)$$
+奖励函数摒弃单一寿命折损设计，采用多目标物理效用综合评估，引导智能体权衡延寿、提速与热稳定性：
+$$r_t = - \left( 1.0 \cdot \frac{\Delta\text{SOH}_t}{0.010\%} + 0.6 \cdot \frac{t_{\text{charge}}}{1.20\,\text{h}} + 0.3 \cdot \max\left(0, \frac{T_{\max} - 313.15\,\text{K}}{5.0\,\text{K}}\right) \right)$$
 约束违反则通过 `ConstraintCosts` 进行四通道独立度量，由非对称拉格朗日乘子自适应优化。
 
 ---

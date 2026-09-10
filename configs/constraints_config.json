@@ -1,6 +1,6 @@
 {
-  "tau_ref_hours": 0.6,
-  "tau_epsilon_hours": 0.05,
+  "tau_ref_hours": 1.15,
+  "tau_epsilon_hours": 0.08,
   "temperature_limit_k": 318.15,
   "voltage_limit_v": 4.2,
   "plating_risk_limit": 0.2,

@@ -77,7 +77,8 @@ def compute_step_cost_vector(info: dict[str, Any]) -> np.ndarray:
 def compute_step_cost(info: dict[str, Any]) -> float:
     """Aggregate multi-constraint violation costs into a single scalar."""
     vec = compute_step_cost_vector(info)
-    return float(vec[0] * 10.0 + vec[1] * 2.0 + vec[2] * 5.0 + vec[3] * 10.0)
+    # Primary physical constraints: time deadline, thermal strain, voltage ceiling; plating is secondary baseline
+    return float(vec[0] * 10.0 + vec[1] * 3.0 + vec[2] * 5.0 + vec[3] * 1.0)
 
 
 def run_p2d_anchor_calibration(
@@ -335,28 +336,7 @@ def main():
         next_priv_obs = extract_privileged_features(info, priv_dim=priv_dim)
 
         step_reward = reward
-        step_done = terminated
-
-        # Stage E: V_tail tail valuation on finite-horizon truncation per AGENTS.md Section 2.9
-        if truncated and not terminated:
-            if rul_predictor is not None:
-                try:
-                    mu_rul, _ = rul_predictor.predict(
-                        state_features=next_obs,
-                        action_features=safe_action,
-                        priv_obs_features=next_priv_obs if rul_predictor.input_dim == 19 else None,
-                    )
-                    mu_rul_val = float(np.mean(mu_rul))
-                except Exception:
-                    mu_rul_val = max(10.0, float(next_obs[0] - 80.0) / 0.015)
-            else:
-                mu_rul_val = max(10.0, float(next_obs[0] - 80.0) / 0.015)
-
-            # V_tail(s, a) = (mu_rul / (1 - gamma)) * r_step
-            v_tail = float(mu_rul_val / (1.0 - agent.gamma) * step_reward)
-            v_tail = float(np.clip(v_tail, -100.0, 0.0))
-            step_reward = step_reward + v_tail
-            step_done = True  # Terminate Bellman bootstrap since V_tail accounts for entire future
+        step_done = terminated  # True absorbing termination only at EOL; truncation continues Bellman bootstrapping
 
         # Truncation vs termination: true EOL termination or tail-absorbed truncation ends future target
         replay_buffer.add(
