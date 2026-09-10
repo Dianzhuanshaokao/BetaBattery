@@ -167,7 +167,7 @@ def plot_microphysics_dashboard(
 
     # Overlay Attia static C1 and 1C
     attia_hist = policies["Attia 2020 MSCC"]["history"]
-    ax_g.plot(cyc, attia_hist["c_rate_1"], label="Attia Static C1 (2.4C)", color="#0284c7", linewidth=1.5, linestyle="-.")
+    ax_g.plot(attia_hist["cycle"], attia_hist["c_rate_1"], label="Attia Static C1 (2.4C)", color="#0284c7", linewidth=1.5, linestyle="-.")
     ax_g.axhline(1.0, color="#64748b", linestyle="--", linewidth=1.2, label="1C Baseline (1.0C)")
 
     ax_g.set_xlabel("Cycle Number")
