@@ -303,18 +303,35 @@ class P2DPolicyReferee:
             )
 
         solver_diverged = False
-        try:
-            outcome = _simulate_with_pybamm(
-                state=state,
-                action=action,
-                nominal_capacity_ah=self.nominal_capacity_ah,
-                v_upper=self.v_upper,
+        outcome = None
+        for attempt in range(3):
+            try:
+                outcome = _simulate_with_pybamm(
+                    state=state,
+                    action=action,
+                    nominal_capacity_ah=self.nominal_capacity_ah,
+                    v_upper=self.v_upper,
+                )
+                break
+            except Exception as e:
+                if attempt == 2:
+                    print(f"[Warning] PyBaMM solver diverged during referee simulation at SOH={state.soh:.2f}%, action={action.to_array()}: {e}")
+                    solver_diverged = True
+                    break
+
+        if solver_diverged or outcome is None:
+            # Policy caused physical solver failure - return terminal state to halt this policy gracefully
+            next_state = LifecycleState(
+                soh=max(0.0, state.soh - 1.0),
+                resistance_ohm=state.resistance_ohm * 1.5,
+                temperature_k=state.temperature_k + 5.0,
+                throughput_ah=state.throughput_ah,
             )
-        except Exception as e:
-            raise RuntimeError(
-                f"PyBaMM P2D physical solver failed during referee simulation at "
-                f"SOH={state.soh:.2f}%, action={action.to_array()}: {e}"
-            ) from e
+            diags = {"charging_time_hours": 9.99, "t_max_k": 350.0, "voltage_proxy_v": 4.5}
+            risks = TransitionRisks(life_damage=1.0, plating_risk=1.0, thermal_risk=1.0)
+            costs = ConstraintCosts(time_violation=1.0, temperature_violation=1.0, voltage_violation=1.0, plating_violation=1.0)
+            priv_obs = PrivilegedObservations(-0.1, 1e-6, 0.0, 0.0, 1.0, 50.0)
+            return next_state, diags, risks, costs, priv_obs, True
 
         p = outcome.priv_obs or {}
         priv_obs = PrivilegedObservations(
@@ -325,7 +342,7 @@ class P2DPolicyReferee:
             delta_phi_e=float(p.get("delta_phi_e", 0.0)),
             delta_temp_core_surf=float(p.get("delta_temp_core_surf", 0.0)),
         )
-        return outcome.next_state, outcome.diagnostics, outcome.risks, outcome.constraints, priv_obs, solver_diverged
+        return outcome.next_state, outcome.diagnostics, outcome.risks, outcome.constraints, priv_obs, False
 
     def evaluate_policy(
         self,
@@ -404,6 +421,12 @@ class P2DPolicyReferee:
             history["delta_temp_core_surf"].append(priv.delta_temp_core_surf)
 
             current_state = next_state
+
+            if diverged:
+                eol_cycle = k
+                reached_eol = True
+                print(f"[Warning] Policy {policy.name} caused physical solver divergence at cycle {k}. Halting.")
+                break
 
             if current_state.soh <= eol_soh and not reached_eol:
                 eol_cycle = k

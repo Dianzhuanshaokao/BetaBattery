@@ -41,12 +41,21 @@ def build_mscc_protocol_steps(
     capacity_ah: float = 0.74,
     i_cut_fixed_a: float = 0.15,
 ) -> list[str]:
-    """Build PyBaMM Experiment step strings for an MSCC + CV charging protocol aligned with Attia 2020."""
+    """Build PyBaMM Experiment step strings for an MSCC + CV charging protocol aligned with Attia 2020.
+    
+    Includes smooth transition: at the end of the 4 MSCC stages, the final CC rate is smoothly
+    continued until v_upper (4.2V) is reached. This guarantees Delta V == 0 when entering the CV hold,
+    eliminating discontinuous potential jumps and destructive 65C current spikes.
+    """
     c_rates = action.to_array()[:len(soc_intervals)]
     steps = []
     for c_rate, interval in zip(c_rates, soc_intervals):
         duration_hours = float(interval / max(c_rate, 1e-4))
         steps.append(f"Charge at {c_rate:g}C for {duration_hours:.6f} hours or until {v_upper:g}V")
+
+    # Smooth transition: continue final CC rate until v_upper is touched
+    last_c = float(c_rates[-1]) if len(c_rates) > 0 else 0.8
+    steps.append(f"Charge at {last_c:g}C until {v_upper:g}V")
 
     # CV hold step with industrial fast-charge cutoff (0.2C = 0.15A)
     steps.append(f"Hold at {v_upper:g}V until {i_cut_fixed_a:g}A")
@@ -89,11 +98,16 @@ def _simulate_with_pybamm(
     import pybamm
     from degradation.simulator import DegradationModelConfig, build_pybamm_model
 
-    model_config = DegradationModelConfig(
-        parameter_set="OKane2022",
-        ocp_parameter_set="Marquis2019",
-        initial_stoichiometry_soc=0.002,
-    )
+    project_root = Path(__file__).resolve().parents[2]
+    config_path = project_root / "configs" / "degradation_config.json"
+    if config_path.exists():
+        model_config = DegradationModelConfig.from_config_file(config_path)
+    else:
+        model_config = DegradationModelConfig(
+            parameter_set="OKane2022",
+            ocp_parameter_set="Marquis2019",
+            initial_stoichiometry_soc=0.002,
+        )
     model, params, solver = build_pybamm_model(model_config)
 
     # Apply Stage A calibrated parameters
@@ -212,7 +226,6 @@ def _simulate_with_pybamm(
 
     # 1. Real lithium plating overpotential during active CC fast-charging stages:
     # Plating thermodynamically occurs only when negative electrode interface potential drops below 0 V vs Li/Li+
-    n_cc = len(soc_intervals)
     vars_available = getattr(sol, "all_variables", [])
     target_var = None
     for candidate in [
@@ -224,12 +237,21 @@ def _simulate_with_pybamm(
             target_var = candidate
             break
 
-    if target_var is not None and hasattr(sol, "steps") and len(sol.steps) >= n_cc:
+    steps_list = getattr(sol, "sub_solutions", None)
+    if not steps_list and hasattr(sol, "cycles") and sol.cycles:
+        steps_list = sol.cycles[0].steps
+    if not steps_list and hasattr(sol, "steps"):
+        steps_list = sol.steps
+
+    # All steps before the final CV step are active constant-current stages
+    cc_steps = steps_list[:-1] if steps_list and len(steps_list) > 1 else (steps_list or [])
+
+    if target_var is not None and cc_steps:
         cc_entries_list = []
-        for k in range(n_cc):
-            step_vars = getattr(sol.steps[k], "all_variables", [])
+        for step_sol in cc_steps:
+            step_vars = getattr(step_sol, "all_variables", [])
             if target_var in step_vars:
-                cc_entries_list.append(sol.steps[k][target_var].entries.flatten())
+                cc_entries_list.append(step_sol[target_var].entries.flatten())
         if cc_entries_list:
             eta_entries_cc = np.concatenate(cc_entries_list)
         else:
