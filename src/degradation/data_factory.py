@@ -210,22 +210,36 @@ def _simulate_with_pybamm(
     sei_entries = sol["Negative SEI thickness [m]"].entries
     delta_l_sei = float(np.mean(sei_entries[:, -1] - sei_entries[:, 0]))
 
-    # 1. Real lithium plating overpotential (Phi_s - Phi_e):
+    # 1. Real lithium plating overpotential during active CC fast-charging stages:
     # Plating thermodynamically occurs only when negative electrode interface potential drops below 0 V vs Li/Li+
+    n_cc = len(soc_intervals)
     vars_available = getattr(sol, "all_variables", [])
-    if "Lithium plating reaction overpotential [V]" in vars_available:
-        eta_entries = sol["Lithium plating reaction overpotential [V]"].entries
-    elif "Negative electrode surface potential difference [V]" in vars_available:
-        eta_entries = sol["Negative electrode surface potential difference [V]"].entries
-    elif "Negative electrode potential [V]" in vars_available and "Electrolyte potential [V]" in vars_available:
-        phi_s = sol["Negative electrode potential [V]"].entries
-        phi_e = sol["Electrolyte potential [V]"].entries
-        eta_entries = phi_s - phi_e[:phi_s.shape[0], :]
-    else:
-        # Fallback: intercalation overpotential + graphite OCP offset ~0.20V
-        eta_entries = sol["Negative electrode reaction overpotential [V]"].entries + 0.20
+    target_var = None
+    for candidate in [
+        "Lithium plating reaction overpotential [V]",
+        "Negative electrode surface potential difference [V]",
+        "Negative electrode reaction overpotential [V]",
+    ]:
+        if candidate in vars_available:
+            target_var = candidate
+            break
 
-    eta_min = float(np.min(eta_entries))
+    if target_var is not None and hasattr(sol, "steps") and len(sol.steps) >= n_cc:
+        cc_entries_list = []
+        for k in range(n_cc):
+            step_vars = getattr(sol.steps[k], "all_variables", [])
+            if target_var in step_vars:
+                cc_entries_list.append(sol.steps[k][target_var].entries.flatten())
+        if cc_entries_list:
+            eta_entries_cc = np.concatenate(cc_entries_list)
+        else:
+            eta_entries_cc = sol[target_var].entries.flatten()
+    elif target_var is not None:
+        eta_entries_cc = sol[target_var].entries.flatten()
+    else:
+        eta_entries_cc = np.array([0.05])
+
+    eta_min = float(np.min(eta_entries_cc))
     # True plating risk: strictly 0.0 when eta_min >= 0 V; scales smoothly to 1.0 if eta_min drops to -50 mV
     plating_risk = float(np.clip(-eta_min / 0.05, 0.0, 1.0)) if eta_min < 0.0 else 0.0
     # Plating violation is evaluated against the 0.20 safety tolerance margin (eta < -10 mV)
