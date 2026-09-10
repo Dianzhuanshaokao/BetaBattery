@@ -29,13 +29,14 @@ Includes `to_dict()`, `from_dict()`, and `to_array()` methods for seamless tenso
 ### 2.2 `LifecycleAction`
 参考经典快充协议优化方法（**Attia, P. M. et al. Closed-loop optimization of fast-charging protocols for batteries with machine learning. *Nature* 578, 397–402 (2020)**），充电协议采用**多阶段恒流快充方式（Multi-Stage Constant Current, MSCC）**。
 
-动作空间为 **3 维连续控制量** $a_t = [C_1, C_2, C_3]$，优化各分段恒流倍率。恒压阶段的截止电流 $I_{\text{cut}}$（默认为 0.05 A）作为实验协议的固有固定参数，不作为动作优化变量：
+动作空间为 **4 维连续控制量** $a_t = [C_1, C_2, C_3, C_4]$，优化各分段恒流倍率（各段 $\Delta\text{SOC}_i = 0.20$ 覆盖 0%~80% 核心快充窗口）。恒压阶段的截止电流 $I_{\text{cut}}$（默认为 0.15 A，对应 0.20C）作为实验协议的固有固定物理门限，严禁并入动作空间：
 ```python
 @dataclass
 class LifecycleAction:
-    c_rate_1: float             # 恒流阶段 1 充电倍率 (如 0% ~ 40% SOC)
-    c_rate_2: float             # 恒流阶段 2 充电倍率 (如 40% ~ 70% SOC)
-    c_rate_3: float             # 恒流阶段 3 充电倍率 (如 70% ~ 100% SOC)
+    c_rate_1: float             # 恒流阶段 1 充电倍率 (SOC 0% ~ 20%)
+    c_rate_2: float             # 恒流阶段 2 充电倍率 (SOC 20% ~ 40%)
+    c_rate_3: float             # 恒流阶段 3 充电倍率 (SOC 40% ~ 60%)
+    c_rate_4: float             # 恒流阶段 4 充电倍率 (SOC 60% ~ 80%)
 ```
 
 ### 2.3 `DamageBreakdown` & 多目标损失分解

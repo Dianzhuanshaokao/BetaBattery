@@ -14,13 +14,13 @@
 - **Observation Space**: 10-dimensional vector matching `LifecycleState` (`[SOH, R, T, Throughput, LLI, LAM_NE, LAM_PE, SOH_trend, R_trend, Uncertainty]`).
 - **Privileged Observation Space (`privileged_observation_space`)**: 6 维微观物理特权观测向量，专用于非对称 Critic：
   `[eta_plating, delta_l_sei, cs_surf_ne, cs_surf_pe, delta_phi_e, delta_temp_core_surf]`，在 `reset()` 和 `step()` 的 `info["priv_obs"]` 及 `info["privileged_observations"]` 中实时返回，并通过 `env.get_privileged_observation()` 导出。
-- **Action Space**: **严格 3 维连续控制量** $a = [C_1, C_2, C_3]$，基于 MSCC 3 阶段恒流充电架构。截止电流 $I_{\text{cut}} = 0.05\,\text{A}$ 为固定物理门限，严禁并入动作空间。
+- **Action Space**: **严格 4 维连续控制量** $a = [C_1, C_2, C_3, C_4]$，基于 MSCC 4 阶段恒流充电架构（[0.2, 0.2, 0.2, 0.2] 对齐 Attia 2020）。截止电流 $I_{\text{cut}} = 0.15\,\text{A}$ 为固定物理门限，严禁并入动作空间。
 - **Integrated Safety**: Embedded `SafetyShield` from `src/control/safety.py` executing Stage 1 time gradient alignment and Stage 2 thermal/plating bisection contraction during each step.
 
 ### 2.2 `AsymmetricSAC` (`agent.py`)
 - Off-policy Actor-Critic architecture tailored for partially observable battery states:
   - **Actor**: Policies conditioned solely on standard 10-dimensional operational observation.
-  - **Critic**: Conditioned on concatenated state + 6-dimensional privileged physical observation vector + action $(10 + 6 + 3 = 19\text{-dim})$ to dramatically reduce value estimation variance.
+  - **Critic**: Conditioned on concatenated state + 6-dimensional privileged physical observation vector + action $(10 + 6 + 4 = 20\text{-dim})$ to dramatically reduce value estimation variance.
 
 ### 2.3 `ReplayBuffer` (`replay_buffer.py`)
 - Cyclic memory buffer with native support for pre-loading offline transition datasets (e.g. `results/transition_data/oxford_transitions.npz`) for warm-starting policy training.

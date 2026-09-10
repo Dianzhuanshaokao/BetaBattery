@@ -66,19 +66,19 @@ flowchart TD
 
     subgraph StageC ["Stage C: 快速状态转移代理模型 (src/transition_model)"]
         direction TB
-        Surrogate["概率状态转移代理模型 (model.py)<br>• 10维置信状态 b_t + 3维动作 a_t<br>• 毫秒级输出: 下一状态 b_t+1、耗时、物理风险与方差 σ<br>• 5-MLP Deep Ensemble 深度集成神经网络代理"]:::stageC
+        Surrogate["概率状态转移代理模型 (model.py)<br>• 10维置信状态 b_t + 4维动作 a_t<br>• 毫秒级输出: 下一状态 b_t+1、耗时、物理风险与方差 σ<br>• 5-MLP Deep Ensemble 深度集成神经网络代理"]:::stageC
     end
 
     subgraph StageE ["Stage E: 动作条件化寿命预测与发现学习 (src/rul_prediction)"]
         direction TB
-        RULHead["重复充电寿命预测头 (models.py)<br>• ActionConditionedRULPredictor<br>• 双输入模式: Actor 13维 / Critic 19维<br>• 融合 Discovery Learning 与 Severson 对数寿命建模<br>• 截断尾部价值 V_tail 消除视野偏置"]:::stageE
+        RULHead["重复充电寿命预测头 (models.py)<br>• ActionConditionedRULPredictor<br>• 双输入模式: Actor 14维 / Critic 20维<br>• 融合 Discovery Learning 与 Severson 对数寿命建模<br>• 截断尾部价值 V_tail 消除视野偏置"]:::stageE
     end
 
     subgraph StageD ["Stage D: 安全约束强化学习与控制屏障 (src/rl, src/control)"]
         direction TB
-        RLAgent["非对称强化学习智能体 (src/rl/agent.py)<br>• Asymmetric SAC-Lagrangian<br>• Actor: 基于 10 维可观测状态输出 3 维充电倍率<br>• Critic: 接收宏观状态 + 6 维微观特权信息加速收敛<br>• 拉格朗日自适应对偶乘子 λ 平衡性能与约束"]:::stageD
+        RLAgent["非对称强化学习智能体 (src/rl/agent.py)<br>• Asymmetric SAC-Lagrangian<br>• Actor: 基于 10 维可观测状态输出 4 维充电倍率<br>• Critic: 接收宏观状态 + 6 维微观特权信息加速收敛<br>• 拉格朗日自适应对偶乘子 λ 平衡性能与约束"]:::stageD
         SafetyShield["物理与时间安全屏障 (src/control/safety.py)<br>• 硬时间死线: |t_charge - τ_ref| ≤ ε<br>• 电化学安全边界: T ≤ T_max, V ≤ V_max, 析锂风险 ≤ 0.2<br>• 前向虚拟探测与梯度/二分收缩动作投影"]:::stageD
-        RLEnv["全生命周期 Gymnasium CMDP 环境 (src/rl/env.py)<br>• LifecycleBatteryChargingEnv (BOL 100% -> EOL 80%)<br>• 状态: 10维 LifecycleState<br>• 动作: 3维连续倍率 [C1, C2, C3]<br>• 即时奖励: 物理微观损伤 r_t = -d_life"]:::stageD
+        RLEnv["全生命周期 Gymnasium CMDP 环境 (src/rl/env.py)<br>• LifecycleBatteryChargingEnv (BOL 100% -> EOL 80%)<br>• 状态: 10维 LifecycleState<br>• 动作: 4维连续倍率 [C1, C2, C3, C4]<br>• 即时奖励: 物理微观损伤 r_t = -d_life"]:::stageD
 
         RLAgent -->|"提议动作 a_raw"| SafetyShield
         SafetyShield -->|"安全投影动作 a_safe"| RLEnv
@@ -157,7 +157,7 @@ $$r_t = - d_{\text{life}}(t) = - \left( \Delta\text{SOH}_t + \kappa_R \Delta R_{
 
 ### 3.2 Stage B: 高保真 P2D 仿真底座与数据工厂
 - **Doyle-Fuller-Newman (DFN) 耦合求解核**：采用 PyBaMM 结合 OKane2022/2023 退化机理，求解固液相扩散、电荷转移与副反应动力学刚性微分-代数方程组（DAE）；
-- **离线转换数据集生成**：采用拉丁超立方采样覆盖 SOH 80%~100%、不同内阻、温度与 3 维 MSCC 倍率，通过 HPC 集群 Slurm 数组并行生成 1,000 ~ 2,000 条高保真单步状态转移样本（包含宏观状态、3 维动作、下一状态、耗时、微观特权量及析锂/过温风险）。
+- **离线转换数据集生成**：采用拉丁超立方采样覆盖 SOH 80%~100%、不同内阻、温度与 4 阶段 MSCC 倍率，通过 HPC 集群 Slurm 数组并行生成 1,000 ~ 2,000 条高保真单步状态转移样本（包含宏观状态、4 维动作、下一状态、耗时、微观特权量及析锂/过温风险）。
 
 ### 3.3 Stage C: 快速状态转移代理模型 (Deep Ensemble Surrogate, 22-dim Physics Targets)
 - **深度集成网络 (Deep Ensemble MLP)**：采用 5 ~ 10 个独立参数初始化的轻量多层感知机集合，实现对 P2D 复杂动力学的毫秒级拟合；
@@ -169,11 +169,11 @@ $$r_t = - d_{\text{life}}(t) = - \left( \Delta\text{SOH}_t + \kappa_R \Delta R_{
 ```mermaid
 flowchart TD
     subgraph Shield ["SafetyShield: 两阶段梯度 / 二分动作收缩投影 (src/control/safety.py)"]
-        A_raw["原始决策动作 a_raw ∈ ℝ³"] --> Stage0["Stage 0: 物理硬边界超矩形裁剪<br>a₀ = clip(a_raw, C_min, C_max)"]
+        A_raw["原始决策动作 a_raw ∈ ℝ⁴"] --> Stage0["Stage 0: 物理硬边界超矩形裁剪<br>a₀ = clip(a_raw, C_min, C_max)"]
         Stage0 --> Stage1["Stage 1: 时间死线敏感度梯度对齐<br>• 计算灵敏度梯度 g_i = -ΔSOC_i / C_i²<br>• 沿误差 e_t = t - τ_ref 迭代平移倍率中枢<br>• 快速拉回容差窗口 |t - τ_ref| ≤ ε"]
         Stage1 --> Stage2{"Stage 2: 热与析锂安全二分收缩<br>T_max > T_limit 或 P_plating > P_limit ?"}
         Stage2 -->|Yes| Bisect["凸组合二分搜索 λ ∈ [0, 1]<br>a(λ) = (1-λ)C_min + λ a₁<br>• 6 轮收缩逼近安全凸集前沿"]
-        Stage2 -->|No| SafeAction["安全输出动作 a_safe ∈ ℝ³<br>(单次推断耗时 < 0.5 ms)"]
+        Stage2 -->|No| SafeAction["安全输出动作 a_safe ∈ ℝ⁴<br>(单次推断耗时 < 0.5 ms)"]
         Bisect --> SafeAction
     end
 
@@ -185,7 +185,7 @@ flowchart TD
 
     subgraph RL ["非对称 Asymmetric SAC-Lagrangian 架构"]
         Obs10 -->|"条件化"| Actor["Actor 策略网络 π(a | obs)<br>(仅依赖宏观可测特征)"]
-        Obs10 & Priv6 & SafeAction -->|"高维联合输入 (10+6+3=19维)"| Critic["Critic 值函数网络 Q(obs, priv_obs, a)<br>(微观特权信息加速值函数收敛)"]
+        Obs10 & Priv6 & SafeAction -->|"高维联合输入 (10+6+4=20维)"| Critic["Critic 值函数网络 Q(obs, priv_obs, a)<br>(微观特权信息加速值函数收敛)"]
     end
 ```
 
@@ -293,7 +293,7 @@ PYTHONPATH=src pytest tests/test_lifecycle_contracts.py \
 
 ### 4.3 端到端 Python 交互示例
 
-以下代码展示如何在 Python 中初始化全生命周期快充环境，提议 3 维 MSCC 动作，触发物理安全屏障投影，并完成单步退化状态转移：
+以下代码展示如何在 Python 中初始化全生命周期快充环境，提议 4 阶段 MSCC 动作，触发物理安全屏障投影，并完成单步退化状态转移：
 
 ```python
 import numpy as np

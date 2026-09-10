@@ -9,7 +9,7 @@ Incorporates methodologies from:
 2. Zhang et al., Nature (2025/2026, doi:10.1038/s41586-025-09951-7):
    - Discovery Learning: Physics-guided electrochemistry inductive bias
    - Microscopic physical features (η_plating, Δl_sei, cs_surf, ΔΦ_e, ΔT_core_surf)
-   - Multi-mode input dimensioning: Actor-observable (13-dim) vs Critic-privileged (19-dim)
+   - Multi-mode input dimensioning: Actor-observable (14-dim) vs Critic-privileged (20-dim)
 """
 
 from __future__ import annotations

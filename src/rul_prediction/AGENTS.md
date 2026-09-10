@@ -52,8 +52,8 @@ The prediction head natively supports two input sources with auto-detection:
 ## 3. Path Conventions & Pretrained Checkpoints
 - Training Data: `results/transition_data/oxford_transitions_2000.npz`
 - Pretrained Models:
-  - Actor mode (13-dim): `results/rul_prediction/rul_predictor_actor.joblib`
-  - Critic mode (19-dim): `results/rul_prediction/rul_predictor_critic.joblib`
+  - Actor mode (14-dim): `results/rul_prediction/rul_predictor_actor.joblib`
+  - Critic mode (20-dim): `results/rul_prediction/rul_predictor_critic.joblib`
 - Training CLI: `python scripts/train_rul_predictors.py --data results/transition_data/oxford_transitions_2000.npz`
 
 ---
