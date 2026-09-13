@@ -310,9 +310,13 @@ BetaBattery/
 ├── AGENTS.md                 # 全局工程与智能体规范文档（本文档）
 ├── README.md                 # 项目科学背景、设计原理与快速上手指南
 ├── configs/                  # 状态空间、标定、物理约束及强化学习超参数
+│   └── cell_specs/           # 各电芯本征基准模型规范 (Stage 0 Base Cell Parameters)
 ├── data/                     # Tier 1 标准化输入数据集
-│   ├── Oxford_Kokam/         # Oxford Kokam SLPB 软包电芯数据
-│   ├── LG_M50T/              # LG 21700 NMC811/Si-Gr 电芯数据
+│   ├── AGENTS.md             # 数据集管理、前处理规范与基准参数指南
+│   ├── Oxford_Kokam/         # Oxford Kokam SLPB 软包电芯数据 (Category A - 含 RPT)
+│   ├── LG_M50T/              # LG 21700 NMC811/Si-Gr 电芯数据 (Category A - 含 RPT)
+│   ├── LG_MJ1/               # LG 18650 NMC811/Gr-SiOx 电芯数据 (Category A - 含 RPT, 优先处理)
+│   ├── LG_HG2/               # LG 18650-HG2 宽温区动态工况数据 (Category B - 无 RPT, 保留 raw)
 │   ├── XJTU/                 # 西安交通大学电池衰减数据
 │   └── Pouches/              # 高通量软包电芯循环数据
 ├── docs/                     # 架构建议书、路线图与归档报告
@@ -325,6 +329,20 @@ BetaBattery/
 ├── src/                      # 核心源码包 (9 个子模块)
 └── tests/                    # 自动化单元测试与集成测试套件
 ```
+
+### 3.3 数据集分类治理、前处理准则与两阶段参数架构
+
+具体前处理规范与电芯基准模型代码由 [`data/AGENTS.md`](data/AGENTS.md) 专职定义，系统全链路必须遵守以下统一准则：
+
+1. **数据集分类判定与分流处理**：
+   - **含 RPT 数据集 (Category A，如 `LG_MJ1`, `Oxford_Kokam`, `LG_M50T`, `XJTU`, `Pouches`)**：必须深度清洗，遍历所有电芯输出全生命周期 `summary.csv` 与诊断 Checkpoint 的 `traces.csv`，作为 Stage A 参数反演与 Stage F 物理裁判的核心基准；
+   - **无 RPT 数据集 (Category B，如 `LG_HG2`)**：不执行全寿命周期清洗，但必须解压并建立完整 `raw/` 目录，仅作为宽温区（如 -20°C 极低温）电热阻抗与动态工况泛化验证底座。
+2. **诊断特征清洗规范 (`summary.csv` 与 `traces.csv`)**：
+   - **直流内阻 (DCIR) 提取标准**：从 RPT 脉冲步（如 2C 10s 脉冲）直接计算 $R = |\Delta V| / |\Delta I|$ 并记入 `Resistance` 列；若包含多形态脉冲，扩展记录平均内阻（`Resistance_mean`）与方差（`Resistance_var`）；
+   - **`traces.csv` 物理定位**：完整保留原始 RPT 时序，**RPT 数据不参与长周期循环仿真，仅作为退化 Checkpoint 状态估计锚点与对齐验证金标**。
+3. **两阶段电化学参数架构准则 (Two-Stage Parameter Architecture)**：
+   - **Stage 0: 固化新电芯本征参数 (Base Cell Parameters)**：电极几何、孔隙率、初始化学计量比、OCP 函数与 11 个本征电化学传输参数（$D_s, k, \sigma_e, D_e, R_f, \epsilon_s, \theta_{\text{init}}$）属于新鲜电芯基准模型，必须先行固化并导出至 `configs/cell_specs/<dataset>_spec.py` 或 JSON；
+   - **Stage 1: 叠加 OKane2023 退化机理**：在固化的 Base Cell 底座上，叠加 SEI 生长、死锂、LAM、裂纹扩展等物理退化子模型，由 Stage A 依据经验 RPT 提取的特征执行贝叶斯反演。
 
 ---
 

@@ -45,8 +45,8 @@ flowchart TD
 
     subgraph DataLayer ["数据底座 Data Layer (data/)"]
         direction TB
-        Datasets["多源基准老化数据集<br>• Oxford Kokam (SLPB 软包, 40°C Artemis)<br>• LG M50T (21700 NMC811/Si-Gr, 25/40°C)<br>• XJTU (三元/磷酸铁锂高倍率循环)<br>• Pouches (PA/PB/PC/PD 高通量电池组)"]:::dataTier
-        Standardized["标准化诊断与时序特征<br>• summary.csv (SOH, LLI, LAM, R_int)<br>• traces.csv (V, I, T, Time, Step)"]:::dataTier
+        Datasets["多源基准老化数据集<br>• Oxford Kokam (SLPB 软包, 40°C Artemis)<br>• LG M50T (21700 NMC811/Si-Gr, 25/40°C)<br>• LG MJ1 (18650 NMC811/Gr-SiOx, 25°C RPT弛豫)<br>• LG HG2 (18650 宽温区动态工况, -20~40°C)<br>• XJTU (三元/磷酸铁锂高倍率循环)<br>• Pouches (PA/PB/PC/PD 高通量电池组)"]:::dataTier
+        Standardized["标准化诊断与时序特征<br>• summary.csv (SOH, LLI, LAM, R_DCIR)<br>• traces.csv (V, I, T, Time, Step)"]:::dataTier
         Datasets --> Standardized
     end
 

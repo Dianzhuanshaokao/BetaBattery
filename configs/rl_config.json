@@ -1,7 +1,8 @@
 {
   "dataset": "Oxford_Kokam",
-  "soc_boundaries": [0.4, 0.7],
-  "min_c_rates": [0.1, 0.1, 0.1, 0.1],
+  "soc_boundaries": [0.2, 0.4, 0.6],
+  "soc_intervals": [0.2, 0.2, 0.2, 0.2],
+  "min_c_rates": [0.5, 0.5, 0.5, 0.4],
   "max_c_rates": [3.0, 2.5, 2.0, 1.5],
   "weights": {
     "time_weight": 0.05,
