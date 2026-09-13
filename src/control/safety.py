@@ -19,7 +19,7 @@ class SafetyShield:
     """Safety Barrier Action Contraction Shield for AlphaLIB MSCC Charging Protocols.
     
     Adheres to AlphaLIB Engineering Specifications (AGENTS.md Section 2.6):
-    1. Action space: 3-dimensional continuous rates a_t = [C1, C2, C3].
+    1. Action space: exactly 4-dimensional continuous rates a_t = [C1, C2, C3, C4].
     2. Stage 1 (Time Deadline Alignment):
        Uses time sensitivity gradient nabla_C t_charge to adjust candidate rates towards
        [tau_ref - tau_epsilon, tau_ref + tau_epsilon].
@@ -32,22 +32,20 @@ class SafetyShield:
     def __init__(self, config: dict[str, Any]):
         if "soc_intervals" in config:
             self.soc_intervals = np.asarray(config["soc_intervals"], dtype=float)
-        elif "c_rate_min" in config and len(config["c_rate_min"]) == 3:
-            self.soc_intervals = np.array([0.4, 0.3, 0.3], dtype=float)
         else:
             self.soc_intervals = np.array([0.2, 0.2, 0.2, 0.2], dtype=float)
+        if self.soc_intervals.shape != (4,):
+            raise ValueError("SafetyShield requires exactly four SOC intervals")
         dim = len(self.soc_intervals)
-        c_min_cfg = config.get("c_rate_min", [0.1] * dim)
-        c_max_cfg = config.get("c_rate_max", [3.0, 2.5, 2.0, 1.5] if dim == 4 else [3.0, 2.2, 1.5])
+        c_min_cfg = config.get("c_rate_min", [0.5, 0.5, 0.5, 0.4])
+        c_max_cfg = config.get("c_rate_max", [3.0, 2.5, 2.0, 1.5])
         c_min_arr = np.asarray(c_min_cfg, dtype=float).reshape(-1)
-        if len(c_min_arr) < dim:
-            c_min_arr = np.pad(c_min_arr, (0, dim - len(c_min_arr)), constant_values=c_min_arr[-1])
         c_max_arr = np.asarray(c_max_cfg, dtype=float).reshape(-1)
-        if len(c_max_arr) < dim:
-            c_max_arr = np.pad(c_max_arr, (0, dim - len(c_max_arr)), constant_values=c_max_arr[-1])
-        self.c_rate_min = c_min_arr[:dim]
-        self.c_rate_max = c_max_arr[:dim]
-        self.i_cut_fixed_a = float(config.get("i_cut_fixed_a", 0.05))
+        if c_min_arr.shape != (4,) or c_max_arr.shape != (4,):
+            raise ValueError("SafetyShield requires four-dimensional C-rate bounds")
+        self.c_rate_min = c_min_arr
+        self.c_rate_max = c_max_arr
+        self.i_cut_fixed_a = float(config.get("i_cut_fixed_a", 0.15))
         self.tau_ref = float(config["tau_ref_hours"])
         self.tau_epsilon = float(config["tau_epsilon_hours"])
         self.t_limit = float(config["temperature_limit_k"])
@@ -59,11 +57,9 @@ class SafetyShield:
         """Physical bounding box projection onto [C_min, C_max] with NaN defense."""
         dim = len(self.c_rate_min)
         act_arr = np.asarray(action, dtype=float).reshape(-1)
-        if len(act_arr) < dim:
-            padded = np.pad(act_arr, (0, dim - len(act_arr)), constant_values=act_arr[-1])
-            projected = padded[:dim].copy()
-        else:
-            projected = act_arr[:dim].copy()
+        if act_arr.shape != (dim,):
+            raise ValueError(f"SafetyShield requires exactly {dim} action values, got {len(act_arr)}")
+        projected = act_arr.copy()
         projected = np.nan_to_num(projected, nan=float(np.mean(self.c_rate_min)))
         return np.clip(projected, self.c_rate_min, self.c_rate_max)
 

@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0.0",
+  "schema_version": "2.0.0",
   "state_fields": [
     "soh",
     "resistance_ohm",
@@ -12,7 +12,14 @@
     "resistance_trend",
     "uncertainty_score"
   ],
-  "action_fields": ["c_rate_1", "c_rate_2", "c_rate_3"],
+  "action_fields": ["c_rate_1", "c_rate_2", "c_rate_3", "c_rate_4"],
+  "action_dim": 4,
+  "protocol": {
+    "name": "MSCC-CV",
+    "soc_intervals": [0.2, 0.2, 0.2, 0.2],
+    "v_upper_v": 4.2,
+    "i_cut_fixed_a": 0.15
+  },
   "constraint_fields": ["time_violation", "temperature_violation", "voltage_violation", "plating_violation"],
   "risk_fields": ["life_damage", "plating_risk", "thermal_risk"]
 }

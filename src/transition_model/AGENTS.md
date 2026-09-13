@@ -11,7 +11,7 @@
 ### 2.1 `ProbabilisticTransitionModel`
 - **Inputs**:
   - `state`: Current 10-dimensional `LifecycleState` dictionary.
-  - `action`: **4 维 MSCC+CV `LifecycleAction` 向量** $[C_1, C_2, C_3, I_{\text{cut}}]$（前三阶段恒流倍率加恒压截止电流门限）。
+  - `action`: **4 维 MSCC `LifecycleAction` 向量** $[C_1, C_2, C_3, C_4]$（四阶段恒流倍率）；恒压截止电流固定为 `0.15 A`，不进入动作向量。
   - `context`: Environmental and cell conditions (ambient temperature, cell capacity).
 - **Outputs**: `TransitionOutcome` containing:
   - `next_state`: Updated 10-dimensional state vector.
@@ -20,7 +20,7 @@
   - Epistemic uncertainty scalar $\sigma$.
 - **Backend**:
   - Neural Mode: Uses PyTorch `TransitionMLP` with gaussian head predicting mean and variance.
-  - Analytical Fallback: Physics-guided fallback formulation ensuring robust execution even when pre-trained weights are not loaded.
+  - Fail-closed loading: Missing or unfitted weights raise a runtime error; no empirical analytical fallback is allowed to create pseudo-physical labels.
 
 ### 2.2 Serialization & Persistence
 Supports saving and loading trained surrogate weights via `.npz` format:

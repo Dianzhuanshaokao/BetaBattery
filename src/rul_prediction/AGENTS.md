@@ -28,7 +28,7 @@ The prediction head natively supports two input sources with auto-detection:
   - Core-to-surface thermal strain $\Delta T_{\text{core-surf}}$ and liquid ohmic drop $\Delta \Phi_e$.
   - Degradation Mode Analysis (DMA) features: LLI, $\text{LAM}_{\text{NE}}$, $\text{LAM}_{\text{PE}}$.
 - **`build_composite_rul_features()`**:
-  - Unified builder outputting `(N, 13)` or `(N, 19)` arrays for training and inference.
+  - Unified builder outputting `(N, 14)` or `(N, 20)` arrays for training and inference.
 
 ### 2.3 Prediction Models (`models.py`)
 - **`ActionConditionedRULPredictor`**:

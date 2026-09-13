@@ -45,6 +45,8 @@ def test_deep_ensemble_fit_predict_and_uncertainty():
     loss = ensemble.fit(data_arrays, epochs=20, lr=5e-3, batch_size=16)
     assert ensemble.is_fitted is True
     assert loss >= 0.0
+    assert ensemble.target_mean[14] == pytest.approx(float(data_arrays["risks"][:, 1].mean()))
+    assert ensemble.target_mean[16] == pytest.approx(float(data_arrays["priv_obs"][:, 0].mean()))
 
     state = LifecycleState(
         soh=95.0,
@@ -58,7 +60,7 @@ def test_deep_ensemble_fit_predict_and_uncertainty():
         resistance_trend=1e-5,
         uncertainty_score=0.05,
     )
-    action = LifecycleAction(c_rate_1=1.5, c_rate_2=1.0, c_rate_3=0.5)
+    action = LifecycleAction(c_rate_1=1.5, c_rate_2=1.0, c_rate_3=0.5, c_rate_4=0.4)
 
     out = ensemble.step_contract(state=state, action=action)
 
@@ -90,7 +92,7 @@ def test_deep_ensemble_save_and_load(tmp_path: Path):
     ensemble.fit(data_arrays, epochs=15, batch_size=16)
 
     state = LifecycleState(soh=92.0, resistance_ohm=0.04, temperature_k=302.0, throughput_ah=250.0)
-    action = LifecycleAction(c_rate_1=1.2, c_rate_2=0.9, c_rate_3=0.6)
+    action = LifecycleAction(c_rate_1=1.2, c_rate_2=0.9, c_rate_3=0.6, c_rate_4=0.5)
     out1 = ensemble.step_contract(state=state, action=action)
 
     weights_path = tmp_path / "deep_ensemble_weights.pt"
@@ -106,6 +108,27 @@ def test_deep_ensemble_save_and_load(tmp_path: Path):
     assert np.isclose(out1.diagnostics["charging_time"], out2.diagnostics["charging_time"], atol=1e-3)
 
 
+def test_loaded_weights_preserve_runtime_physics_config(tmp_path: Path):
+    physics_npz = Path(__file__).resolve().parents[1] / "results/transition_data/oxford_transitions_physics.npz"
+    raw = np.load(physics_npz)
+    data_arrays = {k: raw[k][:12] for k in raw.files}
+
+    fitted = DeepEnsembleTransitionModel(config={"i_cut_fixed_a": 0.15}, num_models=2, hidden_dim=16)
+    fitted.fit(data_arrays, epochs=2, batch_size=4)
+    weights_path = tmp_path / "runtime_config.pt"
+    fitted.save_weights(weights_path)
+
+    loaded = DeepEnsembleTransitionModel(
+        config={"i_cut_fixed_a": 0.20},
+        weights_path=weights_path,
+    )
+    state = LifecycleState(soh=95.0, resistance_ohm=0.035, temperature_k=300.0, throughput_ah=10.0)
+    action = LifecycleAction(1.5, 1.0, 0.8, 0.5)
+    output = loaded.step_contract(state, action)
+    assert output.diagnostics["i_cut_a"] == 0.20
+    assert "t_max_k" in output.diagnostics
+
+
 def test_probabilistic_transition_model_deep_ensemble_backend(tmp_path: Path):
     physics_npz = Path(__file__).resolve().parents[1] / "results/transition_data/oxford_transitions_physics.npz"
     raw = np.load(physics_npz)
@@ -116,7 +139,7 @@ def test_probabilistic_transition_model_deep_ensemble_backend(tmp_path: Path):
             "backend": "deep_ensemble",
             "num_models": 3,
             "hidden_dim": 32,
-            "soc_intervals": [0.4, 0.3, 0.3],
+            "soc_intervals": [0.2, 0.2, 0.2, 0.2],
         }
     )
 
@@ -124,7 +147,7 @@ def test_probabilistic_transition_model_deep_ensemble_backend(tmp_path: Path):
     assert model.is_fitted is True
 
     state = LifecycleState(soh=98.0, resistance_ohm=0.031, temperature_k=298.15, throughput_ah=10.0)
-    action = LifecycleAction(c_rate_1=1.8, c_rate_2=1.2, c_rate_3=0.6)
+    action = LifecycleAction(c_rate_1=1.8, c_rate_2=1.2, c_rate_3=0.6, c_rate_4=0.5)
     out = model.step_contract(state=state, action=action)
 
     assert out.next_state["soh"] < 98.5

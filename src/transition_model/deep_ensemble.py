@@ -99,6 +99,8 @@ class DeepEnsembleTransitionModel:
             states = states.reshape(1, -1)
         if actions.ndim == 1:
             actions = actions.reshape(1, -1)
+        if actions.shape[1] != 4:
+            raise ValueError(f"DeepEnsembleTransitionModel requires exactly 4 action values, got {actions.shape[1]}")
 
         c_rates = actions
         avg_c = np.mean(c_rates, axis=1, keepdims=True)
@@ -126,8 +128,6 @@ class DeepEnsembleTransitionModel:
             risks = data_or_states["risks"].copy()
             if "priv_obs" in data_or_states and data_or_states["priv_obs"].shape[1] > 0:
                 priv_obs = data_or_states["priv_obs"]
-                # Use continuous negative electrode overpotential (eta_plating in Volts) for channel 14
-                risks[:, 1] = priv_obs[:, 0]
         else:
             states = data_or_states
             actions = args[0]
@@ -136,6 +136,9 @@ class DeepEnsembleTransitionModel:
             risks = args[3]
             if len(args) > 4:
                 priv_obs = args[4]
+
+        if priv_obs is None or np.asarray(priv_obs).ndim != 2 or np.asarray(priv_obs).shape[1] != 6:
+            raise ValueError("DeepEnsembleTransitionModel requires six privileged physics targets")
 
         # Targets: 10 state deltas + 3 diagnostics + 3 risks + (6 priv_obs if available)
         state_deltas = next_states - states
@@ -214,8 +217,8 @@ class DeepEnsembleTransitionModel:
         """Run forward inference across all ensemble members.
         
         Returns:
-            mean: Shape (N, 16) - expected delta states, diagnostics, risks.
-            std: Shape (N, 16) - epistemic uncertainty standard deviation.
+            mean: Shape (N, 22) - expected delta states, diagnostics, risks, and privileged physics.
+            std: Shape (N, 22) - epistemic uncertainty standard deviation.
         """
         if not self.is_fitted or self.input_mean is None or self.target_mean is None:
             raise RuntimeError("DeepEnsembleTransitionModel must be fitted before predict_ensemble.")
@@ -239,7 +242,7 @@ class DeepEnsembleTransitionModel:
                 pred = pred_norm * self.target_std + self.target_mean
                 preds.append(pred)
 
-        # Shape: (num_models, N, 16)
+        # Shape: (num_models, N, 22)
         preds_stacked = np.stack(preds, axis=0)
         mean = np.mean(preds_stacked, axis=0)
         std = np.std(preds_stacked, axis=0)
@@ -256,7 +259,7 @@ class DeepEnsembleTransitionModel:
 
         context = context or {}
         c_rates = np.asarray(action, dtype=float)
-        i_cut = float(self.config.get("i_cut_fixed_a", 0.05))
+        i_cut = float(self.config.get("i_cut_fixed_a", 0.15))
 
         state_vec = np.array([float(state.get(k, 0.0)) for k in self._state_keys], dtype=float).reshape(1, -1)
         action_vec = c_rates.reshape(1, -1)
@@ -288,20 +291,18 @@ class DeepEnsembleTransitionModel:
         diagnostics = {
             "charging_time": max(0.1, float(mean_pred[10])),
             "temperature_k": float(mean_pred[11]),
+            "t_max_k": float(mean_pred[11]),
             "voltage_proxy_v": float(np.clip(mean_pred[12], 2.5, 4.35)),
             "avg_c_rate": float(np.mean(c_rates)),
             "i_cut_a": i_cut,
         }
-        pred_ch14 = float(mean_pred[14])
-        if len(mean_pred) >= 22:
-            eta_plating = float(mean_pred[16])
-            plating_risk = float(np.clip(-eta_plating / 0.05, 0.0, 1.0)) if eta_plating < 0.0 else 0.0
-        elif pred_ch14 < 0.0:
-            eta_plating = pred_ch14
-            plating_risk = float(np.clip(-eta_plating / 0.05, 0.0, 1.0))
-        else:
-            plating_risk = float(np.clip(pred_ch14, 0.0, 1.0))
-            eta_plating = float(-0.05 * plating_risk)
+        if len(mean_pred) < 22:
+            raise RuntimeError(
+                "DeepEnsembleTransitionModel requires a 22-channel physics checkpoint "
+                "with explicit privileged observations"
+            )
+        eta_plating = float(mean_pred[16])
+        plating_risk = float(np.clip(mean_pred[14], 0.0, 1.0))
 
         risks = {
             "life_damage": max(0.0, float(mean_pred[13])),
@@ -311,24 +312,14 @@ class DeepEnsembleTransitionModel:
         uncertainty = {k: float(std_pred[idx]) for idx, k in enumerate(self._state_keys)}
 
         # Microscopic privileged observations from 22-channel physics supervision
-        if len(mean_pred) >= 22:
-            priv_obs = {
-                "eta_plating": float(mean_pred[16]),
-                "delta_l_sei": float(max(0.0, mean_pred[17])),
-                "cs_surf_ne": float(max(0.0, mean_pred[18])),
-                "cs_surf_pe": float(max(0.0, mean_pred[19])),
-                "delta_phi_e": float(max(0.0, mean_pred[20])),
-                "delta_temp_core_surf": float(max(0.0, mean_pred[21])),
-            }
-        else:
-            priv_obs = {
-                "eta_plating": eta_plating,
-                "delta_l_sei": float(max(0.0, float(risks["life_damage"])) * 1e-4),
-                "cs_surf_ne": 12000.0,
-                "cs_surf_pe": 22000.0,
-                "delta_phi_e": 0.0,
-                "delta_temp_core_surf": 0.0,
-            }
+        priv_obs = {
+            "eta_plating": float(mean_pred[16]),
+            "delta_l_sei": float(max(0.0, mean_pred[17])),
+            "cs_surf_ne": float(max(0.0, mean_pred[18])),
+            "cs_surf_pe": float(max(0.0, mean_pred[19])),
+            "delta_phi_e": float(max(0.0, mean_pred[20])),
+            "delta_temp_core_surf": float(max(0.0, mean_pred[21])),
+        }
 
         return TransitionOutput(
             next_state=next_state,
@@ -383,7 +374,10 @@ class DeepEnsembleTransitionModel:
         self.input_std = np.asarray(payload["input_std"], dtype=float)
         self.target_mean = np.asarray(payload["target_mean"], dtype=float)
         self.target_std = np.asarray(payload["target_std"], dtype=float)
-        self.config = dict(payload.get("config", {}))
+        checkpoint_config = dict(payload.get("config", {}))
+        runtime_config = dict(self.config)
+        self.config = checkpoint_config
+        self.config.update(runtime_config)
 
         self.models = [
             SingleMLPModel(input_dim=self.input_dim, hidden_dim=self.hidden_dim, output_dim=self.output_dim).to(self.device)

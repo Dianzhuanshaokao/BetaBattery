@@ -29,8 +29,26 @@
 ### 2.4 `data_factory.py`
 - Orchestrates batched PyBaMM aging rollouts across diverse parameter sets and MSCC charging actions.
 - Packages lifecycle trajectories into standardized transition datasets saved as `.npz` files for downstream Stage C and Stage D consumption.
+- The canonical action is exactly `[C1, C2, C3, C4]`; the first three stages cover fixed 20% SOC intervals, C4 continues to 4.2 V, and CV terminates at fixed `I_cut=0.15 A`.
+- `ambient_temperature_k` is an explicit PyBaMM boundary parameter with a backward-compatible default of `298.15 K`; low-temperature boundary studies must pass it explicitly and must not clip a valid `283.15 K` initial state.
+- Plating overpotential is a required PyBaMM signal. Missing or non-finite variables raise an error; empirical safety constants are not valid labels.
 
-### 2.5 `ocv_fitting.py`
+### 2.5 Route A Gate 1 audit
+- Before surrogate fitting or RL retraining, run a local pilot and fail-closed audit:
+  `PYTHONPATH=src python scripts/generate_physics_transitions.py --n-samples 3 --jobs 1 --audit-output /tmp/transition_audit.json`.
+- The audit rejects non-finite arrays, out-of-bound actions, shape drift, and constant plating/temperature/time channels. No large Slurm generation or retraining is permitted until it passes.
+
+### 2.6 Route A Gate 2B full-lifecycle factory
+
+- Generate 6000 independent BOL-to-80%-SOH trajectories across `283.15/298.15/313.15 K` and the `CCCV/MSCCCV` protocol families. Discharge is fixed at 1C to 2.7 V.
+- Keep `LifecycleState` at 10 dimensions and store ambient temperature separately as `LifecycleContext` / `contexts [N,1]`.
+- At SOH `97.5/95/90/85/82%`, fork two CCCV and three MSCCCV one-step counterfactuals from the exact same PyBaMM state without changing the backbone.
+- Store one compressed cycle-resolution NPZ shard per complete trajectory. Checkpoint every 25 cycles and retain failed attempts separately.
+- Formal actions use stratified Latin hypercube sampling. Failed primary combinations may use same-stratum scrambled Sobol replacements only after checkpoint recovery and conservative solver retry have failed.
+- Aggregate and atomically replace the canonical transition NPZ only after all 6000 backbones reach EOL and the fail-closed audit passes.
+- Treat the Kokam pouch dimensions as external-envelope constraints, not internal coated-electrode dimensions. Use the single frozen effective width `0.02409375 m`, calibrated at `298.15 K` under 1C CCCV to `0.739997 Ah` (0.000371% from the 0.740 Ah target), for every Gate 2B run.
+
+### 2.7 `ocv_fitting.py`
 - Fits Open Circuit Voltage (OCV) curves and performs differential capacity ($dQ/dV$) peak tracking.
 
 ---

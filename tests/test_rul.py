@@ -67,17 +67,17 @@ def test_zhang_discovery_features_and_composite_builder():
         "delta_phi_e": 0.08,
         "delta_temp_core_surf": 2.5,
     }
-    action = [2.0, 1.5, 0.8]
+    action = [2.0, 1.5, 0.8, 0.5]
 
     # Test Zhang discovery feature extraction
     z_feats = extract_zhang_discovery_features(state, priv)
     assert z_feats["plating_severity"] > 0.0  # -(-0.01) = 0.01
     assert z_feats["delta_phi_e"] == 0.08
 
-    # Test Actor mode: 10 + 3 = 13 dims
+    # Test Actor mode: 10 + 4 = 14 dims
     vec_actor = build_composite_rul_features(state, action, mode="actor")
-    assert vec_actor.shape == (1, 13)
+    assert vec_actor.shape == (1, 14)
 
-    # Test Critic mode: 10 + 6 + 3 = 19 dims
+    # Test Critic mode: 10 + 6 + 4 = 20 dims
     vec_critic = build_composite_rul_features(state, action, priv_obs_features=priv, mode="critic")
-    assert vec_critic.shape == (1, 19)
+    assert vec_critic.shape == (1, 20)

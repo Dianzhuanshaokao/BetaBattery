@@ -31,7 +31,7 @@ class LifecycleBatteryChargingEnv(gym.Env):
     """AlphaLIB Closed-Loop Digital Twin Reinforcement Learning Environment.
 
     Implements the lifecycle CMDP specification from `docs/comments_by_zhang/alphaLIB_digital_twin_rl_mvp.md`:
-    - Action: Complete 0% -> 100% charging protocol [C1, C2, C3, Icut].
+    - Action: Complete 0% -> 100% charging protocol [C1, C2, C3, C4].
     - Observation: 10-dimensional belief state [SOH, R, T, Throughput, LLI, LAM_NE, LAM_PE,
       SOH trend, R trend, uncertainty].
     - Transition & Twin: Action-conditioned probabilistic transition model combined with

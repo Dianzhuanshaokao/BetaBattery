@@ -102,7 +102,7 @@ class ActionConditionedRULPredictor:
 
         Supports two calling signatures:
         1. fit(state_features, action_features, y_rulrepeat, priv_obs_features=None)
-        2. fit(X_combined, y_rulrepeat) where X_combined is shape (N, 13) or (N, 19).
+        2. fit(X_combined, y_rulrepeat) where X_combined is shape (N, 14) or (N, 20).
         """
         if action_features is None:
             # Direct X, y signature
@@ -223,7 +223,7 @@ class NeuralRULPredictorHead(nn.Module):
 
     def __init__(
         self,
-        input_dim: int = 13,
+        input_dim: int = 14,
         hidden_dim: int = 128,
         target_transform: Literal["log10", "linear"] = "log10",
     ):

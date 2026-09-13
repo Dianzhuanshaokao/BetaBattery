@@ -22,7 +22,7 @@ class AsymmetricReplayBuffer:
         capacity: int = 100_000,
         obs_dim: int = 10,
         priv_dim: int = 6,
-        action_dim: int = 3,
+        action_dim: int = 4,
         cost_dim: int = 4,
         device: str | torch.device = "cpu",
         seed: int = 42,
@@ -62,14 +62,9 @@ class AsymmetricReplayBuffer:
         idx = self.ptr
         self.obs[idx] = np.asarray(obs, dtype=np.float32).reshape(-1)[: self.obs_dim]
         act_arr = np.asarray(action, dtype=np.float32).reshape(-1)
-        if len(act_arr) < self.action_dim:
-            padded = np.zeros(self.action_dim, dtype=np.float32)
-            padded[: len(act_arr)] = act_arr
-            if len(act_arr) == 3 and self.action_dim == 4:
-                padded[3] = act_arr[-1]
-            self.actions[idx] = padded
-        else:
-            self.actions[idx] = act_arr[: self.action_dim]
+        if len(act_arr) != self.action_dim:
+            raise ValueError(f"Expected action with exactly {self.action_dim} values, got {len(act_arr)}")
+        self.actions[idx] = act_arr
         self.rewards[idx] = float(reward)
 
         if np.isscalar(cost):
@@ -171,4 +166,3 @@ class AsymmetricReplayBuffer:
 
     def __len__(self) -> int:
         return self.size
-

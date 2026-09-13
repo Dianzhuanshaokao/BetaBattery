@@ -144,6 +144,15 @@ classDiagram
 >   - 4 段恒流区间固定为 `[0.2, 0.2, 0.2, 0.2]`（覆盖 0%~80% 核心快充黄金窗口）；动作空间各段下界设定为 $C_{\text{min}} = [0.5, 0.5, 0.5, 0.4]$，上界为 $C_{\text{max}} = [3.0, 2.5, 2.0, 1.5]$，保障快充最低工况并彻底杜绝退化为龟速慢充；
 >   - 80% ~ 100% 阶段在电压达到 $V_{\text{upper}} = 4.2\,\text{V}$ 后转入恒压（CV）保持，直至电流衰减至固定物理终止门限 $I_{\text{cut}} = 0.15\,\text{A}$（对应 $0.74\,\text{Ah}$ 电芯的标准快充截止倍率 $0.20\,\text{C}$，由 `configs/constraints_config.json` 的 `i_cut_fixed_a` 指定），严禁将截止电流并入动作空间向量。
 
+### 2.2.1 Gate 2B 全寿命数据集协议与环境上下文规范
+
+- `LifecycleState` 保持 10 维、`LifecycleAction` 保持 4 维；环境温度必须通过独立的 `LifecycleContext([ambient_temperature_k])` 和数据集 `contexts [N,1]` 传递，严禁隐式扩展状态向量；
+- Gate 2B 正式数据集包含 `283.15 K`、`298.15 K`、`313.15 K` 与 `CCCV`、`MSCCCV` 的六个分层，每层 1000 条彼此独立、从 BOL 完整运行至 80% SOH EOL 的主干轨迹；
+- `CCCV` 编码为四个相同倍率 `[C,C,C,C]`，其中 `C ∈ [0.5,1.5]`；`MSCCCV` 使用四段 20% SOC 动作边界。两类协议均在 4.2 V 转入 0.15 A 截止的 CV，并统一使用 1C 放电至 2.7 V；
+- 主干跨越 SOH `97.5/95/90/85/82%` 时，必须从同一个 PyBaMM 内部状态生成 2 个 CCCV 与 3 个 MSCCCV 反事实一步分叉；分叉不得改变主干；
+- 每条主干保存独立的周期级压缩 NPZ 全轨迹分片。只有 6000 条主干全部到达 EOL 且审计通过后，方可备份并原子替换 `results/transition_data/oxford_transitions_physics.npz`。
+- `Kokam SLPB533459H4` 的外壳宽度不得直接当作内部有效电极宽度。Gate 2B 使用 `298.15 K、1C CCCV` 标准循环把 `Electrode width [m]` 一次性标定并冻结为 `0.02409375 m`，对应 BOL 1C 放电容量 `0.739997 Ah`（相对 0.740 Ah 误差 0.000371%）；所有温度、协议、主干和分叉必须共享该值。
+
 ### 2.3 约束与安全屏障指标规范 (`ConstraintCosts`)
 
 全生命周期充放电控制必须实时评估并惩罚四通道物理约束：
@@ -231,9 +240,9 @@ $$r_t = - \left( 1.0 \cdot \frac{\Delta\text{SOH}_t}{0.010\%} + 0.6 \cdot \frac{
 
 ### 2.10 五种策略 P2D 物理回放裁判基准规范 (Stage F Baselines & Referee Protocol)
 策略发布与回放裁判必须基于真实/高保真 PyBaMM P2D 微分方程系统，全量闭环评测以下五种标准化对照基线：
-1. **1C CC-CV**：工业标准参考基线（1.0C 恒流充至 4.2V，0.05A 恒压截止）；
-2. **1.5C CC-CV**：激进快充工业基准（1.5C 恒流充至 4.2V，0.05A 恒压截止）；
-3. **Attia 2020 MSCC**：基于 Attia et al. (*Nature* 2020) 贝叶斯优化离线搜索出的静态四段快充协议（[2.4C, 1.8C, 1.2C, 0.8C] 恒流充至 4.2V，0.05A 截止）；
+1. **1C CC-CV**：工业标准参考基线（1.0C 恒流充至 4.2V，0.15A 恒压截止）；
+2. **1.5C CC-CV**：激进快充工业基准（1.5C 恒流充至 4.2V，0.15A 恒压截止）；
+3. **Attia 2020 MSCC**：基于 Attia et al. (*Nature* 2020) 贝叶斯优化离线搜索出的静态四段快充协议（[2.4C, 1.8C, 1.2C, 0.8C] 恒流充至 4.2V，0.15A 截止）；
 4. **无约束 SAC**：数据驱动强化学习消融基准（去除 `SafetyShield` 与拉格朗日代价约束，仅优化速度，$\lambda = 0$）；
 5. **AlphaLIB Proposed**：本项目提出的完整闭环策略（非对称 SAC-Lagrangian + 4 阶段 `SafetyShield` 敏感度/二分收缩 + 数字孪生周期性残差补偿）。
 
@@ -464,9 +473,17 @@ python scripts/evaluate_policy_benchmarks.py \
     --output-dir results/evaluation
 
 python scripts/plot_policy_benchmark_microphysics.py
+python scripts/simulate_single_charge_transients.py
 python scripts/plot_single_charge_transients.py
 python scripts/plot_degradation_phase_portraits.py
 ```
+
+- **单圈物理瞬态动力学与 4.2V 恒压充电调度 (`slurm/run_single_charge_transients.sbatch`)**：
+  为避免在终端或登录节点执行耗时仿真，单圈瞬态物理时序数据提取采用独立 Slurm 批处理调度：
+  ```bash
+  sbatch slurm/run_single_charge_transients.sbatch
+  ```
+  该脚本调用 PyBaMM 第一性原理 DFN 求解器，严格执行多阶段恒流与 `"Hold at 4.2V until 0.15A"` 恒压步，确保端电压恒定于 4.200 V、电流自然指数衰减、SOC 充饱至 100.0%，并输出 9 面板出版级看板 `results/evaluation/single_charge_transient_dynamics.png`。
 
 ---
 

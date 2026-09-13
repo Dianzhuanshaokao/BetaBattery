@@ -1,7 +1,29 @@
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Any
+
+
+@dataclass(frozen=True)
+class LifecycleContext:
+    ambient_temperature_k: float
+
+    def __post_init__(self) -> None:
+        value = float(self.ambient_temperature_k)
+        if not math.isfinite(value) or value <= 0.0:
+            raise ValueError("ambient_temperature_k must be finite and greater than 0 K")
+        object.__setattr__(self, "ambient_temperature_k", value)
+
+    def to_array(self) -> list[float]:
+        return [self.ambient_temperature_k]
+
+    @classmethod
+    def from_array(cls, arr: Any) -> LifecycleContext:
+        values = list(arr)
+        if len(values) != 1:
+            raise ValueError(f"LifecycleContext requires exactly 1 value, got {len(values)}")
+        return cls(float(values[0]))
 
 
 @dataclass
@@ -70,7 +92,7 @@ class LifecycleAction:
     c_rate_1: float
     c_rate_2: float
     c_rate_3: float
-    c_rate_4: float = 0.8
+    c_rate_4: float
 
     def to_dict(self) -> dict[str, float]:
         return {
@@ -86,13 +108,8 @@ class LifecycleAction:
     @classmethod
     def from_array(cls, arr: Any) -> LifecycleAction:
         arr_list = list(arr)
-        if len(arr_list) == 3:
-            return cls(
-                c_rate_1=float(arr_list[0]),
-                c_rate_2=float(arr_list[1]),
-                c_rate_3=float(arr_list[2]),
-                c_rate_4=float(arr_list[2]),
-            )
+        if len(arr_list) != 4:
+            raise ValueError(f"LifecycleAction requires exactly 4 values, got {len(arr_list)}")
         return cls(
             c_rate_1=float(arr_list[0]),
             c_rate_2=float(arr_list[1]),

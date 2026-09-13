@@ -41,7 +41,11 @@ class GaussianActor(nn.Module):
         self.action_dim = action_dim
 
         if action_low is None:
-            action_low = np.array([0.1] * action_dim, dtype=np.float32)
+            action_low = (
+                np.array([0.5, 0.5, 0.5, 0.4], dtype=np.float32)
+                if action_dim == 4
+                else np.full(action_dim, 0.1, dtype=np.float32)
+            )
         if action_high is None:
             if action_dim == 4:
                 action_high = np.array([3.0, 2.5, 2.0, 1.5], dtype=np.float32)
@@ -96,7 +100,7 @@ class TwinQCritic(nn.Module):
         self,
         obs_dim: int = 10,
         priv_dim: int = 6,
-        action_dim: int = 3,
+        action_dim: int = 4,
         hidden_dim: int = 256,
         out_dim: int = 1,
     ):
@@ -191,7 +195,7 @@ class AsymmetricSACLagrangianAgent:
         self,
         obs_dim: int = 10,
         priv_dim: int = 6,
-        action_dim: int = 3,
+        action_dim: int = 4,
         cost_dim: int = 4,
         action_low: np.ndarray | None = None,
         action_high: np.ndarray | None = None,
@@ -422,4 +426,3 @@ class AsymmetricSACLagrangianAgent:
                 self.lagrangian.log_lambdas.data.fill_(loaded.mean().item())
         elif "log_lambda" in checkpoint:
             self.lagrangian.log_lambdas.data.fill_(checkpoint["log_lambda"].mean().item())
-

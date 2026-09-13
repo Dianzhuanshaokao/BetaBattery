@@ -55,6 +55,7 @@ ${PYTHON_BIN} scripts/plot_rul_prediction_deepdive.py \
     --output-dir results/rul_prediction
 
 # 6. Generate Single Charge Transients & Phase Portrait Dashboards
+${PYTHON_BIN} scripts/simulate_single_charge_transients.py
 ${PYTHON_BIN} scripts/plot_single_charge_transients.py
 ${PYTHON_BIN} scripts/plot_degradation_phase_portraits.py
 

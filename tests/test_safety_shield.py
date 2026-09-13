@@ -9,9 +9,10 @@ from transition_model.model import ProbabilisticTransitionModel
 @pytest.fixture
 def sample_config():
     return {
-        "c_rate_min": [0.5, 0.5, 0.5],
-        "c_rate_max": [3.5, 3.5, 3.5],
-        "i_cut_fixed_a": 0.05,
+        "c_rate_min": [0.5, 0.5, 0.5, 0.4],
+        "c_rate_max": [3.0, 2.5, 2.0, 1.5],
+        "i_cut_fixed_a": 0.15,
+        "soc_intervals": [0.2, 0.2, 0.2, 0.2],
         "tau_ref_hours": 0.9,
         "tau_epsilon_hours": 0.08,
         "temperature_limit_k": 318.15,
@@ -24,7 +25,7 @@ def sample_config():
 class MockPhysicsTransitionModel:
     """Mock physics transition model for safety shield contract tests."""
 
-    def __init__(self, soc_intervals=(0.4, 0.3, 0.3)):
+    def __init__(self, soc_intervals=(0.2, 0.2, 0.2, 0.2)):
         self.soc_intervals = np.asarray(soc_intervals, dtype=float)
 
     def step(self, state, action, context=None):
@@ -56,9 +57,9 @@ def transition_model():
 
 def test_safety_shield_box_clipping(sample_config):
     shield = SafetyShield(sample_config)
-    action = np.array([0.1, 4.5, -1.0])
+    action = np.array([0.1, 4.5, -1.0, 2.0])
     clipped = shield.project_action(action)
-    assert np.allclose(clipped, [0.5, 3.5, 0.5])
+    assert np.allclose(clipped, [0.5, 2.5, 0.5, 1.5])
 
 
 def test_stage_1_time_deadline_alignment(sample_config, transition_model):
@@ -67,7 +68,7 @@ def test_stage_1_time_deadline_alignment(sample_config, transition_model):
     context = {"soh": 98.0}
 
     # Low rates -> charging time too long (> 0.98h)
-    slow_action = np.array([0.6, 0.6, 0.6])
+    slow_action = np.array([0.6, 0.6, 0.6, 0.5])
     aligned_action, report = shield.enforce(slow_action, transition_model, state, context)
     
     # Check that aligned action increased current to shorten charging time
@@ -82,7 +83,7 @@ def test_stage_2_bisection_safety_contraction(sample_config, transition_model):
     hot_state = {"soh": 90.0, "resistance_ohm": 0.05, "temperature_k": 317.0, "throughput_ah": 200.0}
     context = {"soh": 90.0}
 
-    aggressive_action = np.array([3.5, 3.5, 3.0])
+    aggressive_action = np.array([3.0, 2.5, 2.0, 1.5])
     safe_action, report = shield.enforce(aggressive_action, transition_model, hot_state, context)
 
     # Action must be contracted downwards to prevent thermal runaway
@@ -95,7 +96,7 @@ def test_safety_shield_latency(sample_config, transition_model):
     shield = SafetyShield(sample_config)
     state = {"soh": 95.0, "resistance_ohm": 0.035, "temperature_k": 305.0, "throughput_ah": 100.0}
     context = {"soh": 95.0}
-    action = np.array([2.5, 2.0, 1.5])
+    action = np.array([2.5, 2.0, 1.5, 1.0])
 
     # Warmup
     shield.enforce(action, transition_model, state, context)

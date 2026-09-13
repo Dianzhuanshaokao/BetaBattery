@@ -10,7 +10,7 @@ def test_transition_model_raises_error_when_unfitted():
     model = ProbabilisticTransitionModel(
         {
             "backend": "analytical",
-            "soc_intervals": [0.4, 0.3, 0.3],
+            "soc_intervals": [0.2, 0.2, 0.2, 0.2],
         }
     )
     state = {
@@ -19,7 +19,7 @@ def test_transition_model_raises_error_when_unfitted():
         "temperature_k": 298.15,
         "throughput_ah": 0.0,
     }
-    action = np.array([1.0, 0.8, 0.5], dtype=float)
+    action = np.array([1.0, 0.8, 0.5, 0.4], dtype=float)
 
     with pytest.raises(RuntimeError, match="Analytical empirical fallback has been completely removed"):
         model.step(state=state, action=action)
@@ -80,8 +80,7 @@ def test_transition_model_step_contract():
 
     out = model.step_contract(state=state, action=action)
     assert out.next_state["soh"] <= 95.5
-    assert out.diagnostics["i_cut_a"] == 0.05
+    assert out.diagnostics["i_cut_a"] == 0.15
     assert "life_damage" in out.risks
     assert out.priv_obs is not None
     assert len(out.priv_obs) == 6
-

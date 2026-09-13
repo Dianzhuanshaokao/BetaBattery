@@ -174,6 +174,8 @@ def build_composite_rul_features(
         state_arr = np.asarray(state_features, dtype=np.float32)
     if state_arr.ndim == 1:
         state_arr = state_arr.reshape(1, -1)
+    if state_arr.shape[-1] != 10:
+        raise ValueError(f"Expected 10 macro state features, got {state_arr.shape[-1]}")
 
     # Convert action to 2D array
     if isinstance(action_features, Mapping):
@@ -184,6 +186,8 @@ def build_composite_rul_features(
         action_arr = np.asarray(action_features, dtype=np.float32)
     if action_arr.ndim == 1:
         action_arr = action_arr.reshape(1, -1)
+    if action_arr.shape[-1] != 4:
+        raise ValueError(f"Expected exactly 4 MSCC action features, got {action_arr.shape[-1]}")
 
     if state_arr.shape[0] != action_arr.shape[0]:
         raise ValueError(
@@ -212,6 +216,8 @@ def build_composite_rul_features(
             priv_arr = np.asarray(priv_obs_features, dtype=np.float32)
         if priv_arr.ndim == 1:
             priv_arr = priv_arr.reshape(1, -1)
+        if priv_arr.shape[-1] != 6:
+            raise ValueError(f"Expected 6 privileged features, got {priv_arr.shape[-1]}")
         if priv_arr.shape[0] != state_arr.shape[0]:
             raise ValueError("priv_obs sample count does not match state sample count")
         out = np.concatenate([state_arr, priv_arr, action_arr], axis=1)

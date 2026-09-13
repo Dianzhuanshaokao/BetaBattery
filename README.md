@@ -117,12 +117,25 @@ flowchart TD
   2. 第二恒流阶段（CC2）：SOC 20% ~ 40%（$\Delta\text{SOC}_2 = 0.20$，极化与产热过渡区）；
   3. 第三恒流阶段（CC3）：SOC 40% ~ 60%（$\Delta\text{SOC}_3 = 0.20$，阻抗增长与热积累响应区）；
   4. 第四恒流阶段（CC4）：SOC 60% ~ 80%（$\Delta\text{SOC}_4 = 0.20$，石墨负极近饱和与析锂高危区，严控倍率）；
-  5. 恒压保持阶段（CV）：SOC 80% ~ 100%，维持上限截止电压 $V_{\text{upper}} = 4.2\,\text{V}$ 直至电流衰减至固定截止电流 $I_{\text{cut}} = 0.15\,\text{A}$（对应快充规程 $0.20\,\text{C}$，规避小电流长拖延以严格契合 36min 快充死线）。
+  5. 恒压保持阶段（CV）：SOC 80% ~ 100%，维持上限截止电压 $V_{\text{upper}} = 4.2\,\text{V}$ 直至电流衰减至固定截止电流 $I_{\text{cut}} = 0.15\,\text{A}$（对应快充规程 $0.20\,\text{C}$，规避小电流长拖延以严格契合 69min 快充死线）。
 - **动作向量设计（4 维连续控制量）**：
   $$a_t = [C_1, C_2, C_3, C_4] \in [0.5, 3.0] \times [0.5, 2.5] \times [0.5, 2.0] \times [0.4, 1.5]$$
   强化学习智能体（Actor）对 4 个恒流阶段的充电倍率进行闭环实时决策与动态自适应调节，下界严格约束快充最低工况，杜绝策略退化为龟速慢充。
 - **截止电流门限说明**：
   恒压截止电流 $I_{\text{cut}} = 0.15\,\text{A}$（$0.20\,\text{C}$）为实验协议固定的物理终止判据，**不属于动作空间变量**，从而避免动作维度冗余并保障不同策略在循环终止条件上的一致性。
+
+### 2.1.1 Route A Gate 1（物理数据先验审计）
+
+在任何代理模型拟合或 RL 重训前，必须先以串行小样本运行真实 PyBaMM DFN，并通过转移数据审计：
+
+```bash
+PYTHONPATH=src python scripts/generate_physics_transitions.py \
+  --n-samples 3 --jobs 1 \
+  --output /tmp/betabattery_route_a_pilot.npz \
+  --audit-output /tmp/betabattery_route_a_audit.json
+```
+
+审计会拒绝非有限物理量、越界动作、维度漂移，以及恒定的析锂/温度/充电时间通道；审计未通过时停止后续大规模生成、代理拟合与 RL 重训。
 
 ### 2.2 状态空间设计 (`LifecycleState`, 10-dim)
 
@@ -157,7 +170,10 @@ $$r_t = - \left( 1.0 \cdot \frac{\Delta\text{SOH}_t}{0.010\%} + 0.6 \cdot \frac{
 
 ### 3.2 Stage B: 高保真 P2D 仿真底座与数据工厂
 - **Doyle-Fuller-Newman (DFN) 耦合求解核**：采用 PyBaMM 结合 OKane2022/2023 退化机理，求解固液相扩散、电荷转移与副反应动力学刚性微分-代数方程组（DAE）；
-- **离线转换数据集生成**：采用拉丁超立方采样覆盖 SOH 80%~100%、不同内阻、温度与 4 阶段 MSCC 倍率，通过 HPC 集群 Slurm 数组并行生成 1,000 ~ 2,000 条高保真单步状态转移样本（包含宏观状态、4 维动作、下一状态、耗时、微观特权量及析锂/过温风险）。
+- **离线转换数据集生成**：采用拉丁超立方采样覆盖 SOH 80%~100%、不同内阻、环境温度与 4 阶段 MSCC 倍率，通过 HPC 集群 Slurm 数组并行生成高保真单步状态转移样本（包含宏观状态、4 维动作、下一状态、耗时、微观特权量及析锂/过温风险）。PyBaMM 数据工厂的 `ambient_temperature_k` 默认保持 `298.15 K`；低温边界发现可显式传入 `283.15 K`，且必须在析锂通道被正负样本激励后才放行代理/RL 训练。
+- **Gate 2B 全寿命数据集**：正式工厂在 `283.15/298.15/313.15 K × CCCV/MSCCCV` 六个分层中各生成 1000 条独立 BOL→80% SOH EOL 主干，总计 6000 条。两类充电均采用 4.2 V 恒压、0.15 A 截止和统一 1C 放电至 2.7 V；CCCV 以 `[C,C,C,C]` 编码，MSCCCV 保持四阶段动作。环境温度作为独立 1 维 `LifecycleContext` 存入 `contexts`，不改变 10 维状态和 4 维动作契约。
+- **同状态反事实覆盖与全轨迹保留**：每条主干首次跨越 SOH `97.5/95/90/85/82%` 时，从同一个 PyBaMM 内部状态各执行 2 个 CCCV 和 3 个 MSCCCV 一步分叉，形成固定状态下的动作对比；分叉结果不回写主干。每条寿命轨迹均保留周期级压缩 NPZ，最终转移文件按主干分组划分训练/验证/测试集，防止分叉泄漏。
+- **Oxford 结构容量对齐**：`SLPB533459H4` 型号提供 740 mAh、电压边界和 pouch 外包络，但不提供内部有效涂布面积。项目不把 34 mm 外壳宽度直接代入电极模型，而是在 `298.15 K、1C CCCV` 下将有效电极宽度一次性标定并冻结为 `0.02409375 m`；所得 BOL 1C 容量为 `0.739997 Ah`（误差 0.000371%）。六个分层共享这一参数，避免逐轨迹拟合造成数据泄漏。
 
 ### 3.3 Stage C: 快速状态转移代理模型 (Deep Ensemble Surrogate, 22-dim Physics Targets)
 - **深度集成网络 (Deep Ensemble MLP)**：采用 5 ~ 10 个独立参数初始化的轻量多层感知机集合，实现对 P2D 复杂动力学的毫秒级拟合；
@@ -324,10 +340,13 @@ print("\n执行结果:")
 # 1. 提交 Stage F 五策略 P2D 闭环物理裁判与出版级仪表盘渲染任务 (CPUcompute)
 sbatch slurm/run_policy_benchmark.sbatch
 
-# 2. 提交 Stage E 动作条件化寿命预测头与发现学习离线训练任务 (CPUcompute)
+# 2. 提交单圈瞬态物理动力学与 4.2V 恒压（CV Hold）全流程仿真任务 (CPUcompute)
+sbatch slurm/run_single_charge_transients.sbatch
+
+# 3. 提交 Stage E 动作条件化寿命预测头与发现学习离线训练任务 (CPUcompute)
 sbatch slurm/train_rul_predictors.sbatch
 
-# 3. 提交 Stage D 非对称 SAC-Lagrangian GPU 闭环训练任务 (GPUcompute)
+# 4. 提交 Stage D 非对称 SAC-Lagrangian GPU 闭环训练任务 (GPUcompute)
 sbatch slurm/train_asymmetric_sac_gpu.sbatch
 
 # 查看作业运行队列状态

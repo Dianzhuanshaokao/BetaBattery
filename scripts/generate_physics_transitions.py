@@ -10,6 +10,7 @@ Stage A calibrated parameters (OKane2022 + Marquis2019) and physical degradation
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
 import time
@@ -23,6 +24,7 @@ if str(PROJECT_ROOT / "src") not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
 from degradation.data_factory import TransitionDatasetFactory
+from degradation.transition_audit import audit_transition_arrays
 
 
 def main():
@@ -37,6 +39,12 @@ def main():
     )
     parser.add_argument("--seed", type=int, default=42, help="Random seed for reproducibility")
     parser.add_argument("--capacity-ah", type=float, default=0.74, help="Nominal cell capacity (Ah)")
+    parser.add_argument(
+        "--audit-output",
+        type=str,
+        default=None,
+        help="Optional JSON path for the fail-closed transition audit",
+    )
     args = parser.parse_args()
 
     out_path = Path(args.output)
@@ -57,7 +65,7 @@ def main():
 
     dataset = factory.generate_random_dataset(
         n_samples=args.n_samples,
-        c_rate_bounds=((0.5, 3.5), (0.4, 3.0), (0.3, 2.2), (0.2, 1.5)),
+        c_rate_bounds=((0.5, 3.0), (0.5, 2.5), (0.5, 2.0), (0.4, 1.5)),
         soh_bounds=(80.0, 100.0),
         temp_bounds=(293.15, 318.15),
         seed=args.seed,
@@ -73,6 +81,14 @@ def main():
 
     # Print summary statistics
     arrays = factory.dataset_to_arrays(dataset)
+    if args.audit_output:
+        audit = audit_transition_arrays(arrays)
+        audit_path = Path(args.audit_output)
+        if not audit_path.is_absolute():
+            audit_path = PROJECT_ROOT / audit_path
+        audit_path.parent.mkdir(parents=True, exist_ok=True)
+        audit_path.write_text(json.dumps(audit, indent=2) + "\n")
+        print(f"Transition audit passed and saved to {audit_path}")
     soh_drops = arrays["states"][:, 0] - arrays["next_states"][:, 0]
     c_rates = arrays["actions"]
     print("\nDataset Summary Statistics:")

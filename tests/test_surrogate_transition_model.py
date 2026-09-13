@@ -18,7 +18,7 @@ def test_surrogate_transition_model_fit_save_load_predict():
     model = ProbabilisticTransitionModel(
         config={
             "backend": "surrogate",
-            "soc_intervals": [0.4, 0.3, 0.3],
+            "soc_intervals": [0.2, 0.2, 0.2, 0.2],
             "base_uncertainty": {"soh": 0.15},
         }
     )
@@ -29,7 +29,7 @@ def test_surrogate_transition_model_fit_save_load_predict():
 
     # 4. Predict single step
     state = LifecycleState(soh=95.0, resistance_ohm=0.035, temperature_k=300.0, throughput_ah=100.0)
-    action = LifecycleAction(c_rate_1=1.5, c_rate_2=1.0, c_rate_3=0.5)
+    action = LifecycleAction(c_rate_1=1.5, c_rate_2=1.0, c_rate_3=0.5, c_rate_4=0.4)
 
     out = model.step_contract(state=state, action=action)
     assert isinstance(out.next_state["soh"], float)

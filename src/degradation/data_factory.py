@@ -34,6 +34,21 @@ class SingleChargeOutcome:
     priv_obs: dict[str, float] | None = None
 
 
+def extract_required_solution_signal(solution: Any, candidates: Sequence[str], label: str) -> np.ndarray:
+    """Extract a required PyBaMM variable without silently substituting a proxy."""
+    for name in candidates:
+        try:
+            variable = solution[name]
+            entries = np.asarray(variable.entries, dtype=float)
+        except (KeyError, TypeError, AttributeError, ValueError):
+            continue
+        if entries.size == 0 or not np.all(np.isfinite(entries)):
+            continue
+        return entries
+    names = ", ".join(candidates)
+    raise RuntimeError(f"Required {label} variable is missing or invalid; tried: {names}")
+
+
 def build_mscc_protocol_steps(
     action: LifecycleAction,
     soc_intervals: Sequence[float] = (0.2, 0.2, 0.2, 0.2),
@@ -47,7 +62,9 @@ def build_mscc_protocol_steps(
     continued until v_upper (4.2V) is reached. This guarantees Delta V == 0 when entering the CV hold,
     eliminating discontinuous potential jumps and destructive 65C current spikes.
     """
-    c_rates = action.to_array()[:len(soc_intervals)]
+    if len(soc_intervals) != 4:
+        raise ValueError("MSCC protocol requires exactly four 20% SOC intervals")
+    c_rates = action.to_array()
     steps = []
     for c_rate, interval in zip(c_rates, soc_intervals):
         duration_hours = float(interval / max(c_rate, 1e-4))
@@ -85,6 +102,33 @@ def load_stage_a_calibrated_parameters(project_root: Path | None = None) -> dict
     return {}
 
 
+def apply_stage_a_calibrated_parameters(params: Any, calibrated_params: dict[str, float]) -> None:
+    """Apply the Stage A parameter names to their PyBaMM parameter keys."""
+    mappings = {
+        "sei_lithium_diffusivity": (
+            "SEI lithium interstitial diffusivity [m2.s-1]",
+            "Inner SEI lithium interstitial diffusivity [m2.s-1]",
+        ),
+        "inner_outer_sei_partial_molar_volume": (
+            "SEI partial molar volume [m3.mol-1]",
+            "Inner SEI partial molar volume [m3.mol-1]",
+            "Outer SEI partial molar volume [m3.mol-1]",
+        ),
+        "plating_rate_constant": ("Lithium plating kinetic rate constant [m.s-1]",),
+        "positive_lam_rate": ("Positive electrode LAM constant proportional to crack propagation [m.m-1]",),
+        "negative_lam_rate": ("Negative electrode LAM constant proportional to crack propagation [m.m-1]",),
+        "dead_lithium_decay_constant": ("Dead lithium decay constant [s-1]",),
+        "sei_growth_activation_energy": ("SEI growth activation energy [J.mol-1]",),
+        "negative_cracking_rate_factor": ("Negative electrode cracking rate factor [m.(Pa.m0.5)-m_cr]",),
+        "negative_electrode_diffusivity_activation_energy": (
+            "Negative electrode diffusivity activation energy [J.mol-1]",
+        ),
+    }
+    for source_name, value in calibrated_params.items():
+        for target_name in mappings.get(source_name, ()):
+            params.update({target_name: value}, check_already_exists=False)
+
+
 def _simulate_with_pybamm(
     state: LifecycleState,
     action: LifecycleAction,
@@ -92,9 +136,15 @@ def _simulate_with_pybamm(
     v_upper: float = 4.2,
     v_lower: float = 2.7,
     soc_intervals: Sequence[float] = (0.2, 0.2, 0.2, 0.2),
+    i_cut_fixed_a: float = 0.15,
+    ambient_temperature_k: float = 298.15,
     calibrated_params: dict[str, float] | None = None,
 ) -> SingleChargeOutcome:
     """Run real PyBaMM DFN simulation for a single MSCC+CV charging cycle with state coupling."""
+    if not np.isfinite(ambient_temperature_k) or ambient_temperature_k <= 0.0:
+        raise ValueError("ambient_temperature_k must be finite and greater than 0 K")
+    if not np.isfinite(state.temperature_k) or state.temperature_k <= 0.0:
+        raise ValueError("state.temperature_k must be finite and greater than 0 K")
     import pybamm
     from degradation.simulator import DegradationModelConfig, build_pybamm_model
 
@@ -114,47 +164,7 @@ def _simulate_with_pybamm(
     if calibrated_params is None:
         calibrated_params = load_stage_a_calibrated_parameters()
 
-    for k, v in calibrated_params.items():
-        if k == "sei_lithium_diffusivity":
-            params.update(
-                {
-                    "SEI lithium interstitial diffusivity [m2.s-1]": v,
-                    "Inner SEI lithium interstitial diffusivity [m2.s-1]": v,
-                },
-                check_already_exists=False,
-            )
-        elif k == "inner_outer_sei_partial_molar_volume":
-            params.update(
-                {
-                    "SEI partial molar volume [m3.mol-1]": v,
-                    "Inner SEI partial molar volume [m3.mol-1]": v,
-                    "Outer SEI partial molar volume [m3.mol-1]": v,
-                },
-                check_already_exists=False,
-            )
-        elif k == "plating_rate_constant":
-            params.update({"Lithium plating kinetic rate constant [m.s-1]": v}, check_already_exists=False)
-        elif k == "positive_lam_rate":
-            params.update(
-                {"Positive electrode LAM constant proportional to crack propagation [m.m-1]": v},
-                check_already_exists=False,
-            )
-        elif k == "negative_lam_rate":
-            params.update(
-                {"Negative electrode LAM constant proportional to crack propagation [m.m-1]": v},
-                check_already_exists=False,
-            )
-        elif k == "dead_lithium_decay_constant":
-            params.update({"Dead lithium decay constant [s-1]": v}, check_already_exists=False)
-        elif k == "sei_growth_activation_energy":
-            params.update({"SEI growth activation energy [J.mol-1]": v}, check_already_exists=False)
-        elif k == "negative_cracking_rate_factor":
-            params.update({"Negative electrode cracking rate factor [m.(Pa.m0.5)-m_cr]": v}, check_already_exists=False)
-        elif k == "negative_electrode_diffusivity_activation_energy":
-            params.update(
-                {"Negative electrode diffusivity activation energy [J.mol-1]": v},
-                check_already_exists=False,
-            )
+    apply_stage_a_calibrated_parameters(params, calibrated_params)
 
     # Physical state coupling to initial boundary conditions:
     # SEI thickness grows with degradation: 5 nm at 100% SOH up to ~45 nm at 80% SOH
@@ -167,8 +177,8 @@ def _simulate_with_pybamm(
         "Initial outer SEI thickness [m]": sei_m * 0.5,
         "Initial SEI thickness [m]": sei_m,
         "Initial SEI on cracks thickness [m]": sei_m,
-        "Ambient temperature [K]": 298.15,
-        "Initial temperature [K]": float(np.clip(state.temperature_k, 293.15, 308.15)),
+        "Ambient temperature [K]": float(ambient_temperature_k),
+        "Initial temperature [K]": float(state.temperature_k),
         "Nominal cell capacity [A.h]": nominal_capacity_ah,
         "Total heat transfer coefficient [W.m-2.K-1]": 45.0,
         "Cell cooling surface area [m2]": 0.015,
@@ -192,6 +202,7 @@ def _simulate_with_pybamm(
         soc_intervals=soc_intervals,
         v_upper=v_upper,
         capacity_ah=nominal_capacity_ah,
+        i_cut_fixed_a=i_cut_fixed_a,
     )
     experiment = pybamm.Experiment(steps)
 
@@ -226,16 +237,12 @@ def _simulate_with_pybamm(
 
     # 1. Real lithium plating overpotential during active CC fast-charging stages:
     # Plating thermodynamically occurs only when negative electrode interface potential drops below 0 V vs Li/Li+
-    vars_available = getattr(sol, "all_variables", [])
-    target_var = None
-    for candidate in [
-        "Lithium plating reaction overpotential [V]",
+    plating_candidates = (
+        "Negative electrode lithium plating reaction overpotential [V]",
+        "X-averaged negative electrode lithium plating reaction overpotential [V]",
         "Negative electrode surface potential difference [V]",
-        "Negative electrode reaction overpotential [V]",
-    ]:
-        if candidate in vars_available:
-            target_var = candidate
-            break
+        "X-averaged negative electrode surface potential difference [V]",
+    )
 
     steps_list = getattr(sol, "sub_solutions", None)
     if not steps_list and hasattr(sol, "cycles") and sol.cycles:
@@ -246,20 +253,18 @@ def _simulate_with_pybamm(
     # All steps before the final CV step are active constant-current stages
     cc_steps = steps_list[:-1] if steps_list and len(steps_list) > 1 else (steps_list or [])
 
-    if target_var is not None and cc_steps:
-        cc_entries_list = []
-        for step_sol in cc_steps:
-            step_vars = getattr(step_sol, "all_variables", [])
-            if target_var in step_vars:
-                cc_entries_list.append(step_sol[target_var].entries.flatten())
-        if cc_entries_list:
-            eta_entries_cc = np.concatenate(cc_entries_list)
-        else:
-            eta_entries_cc = sol[target_var].entries.flatten()
-    elif target_var is not None:
-        eta_entries_cc = sol[target_var].entries.flatten()
+    cc_entries_list = []
+    for step_sol in cc_steps:
+        try:
+            cc_entries_list.append(
+                extract_required_solution_signal(step_sol, plating_candidates, "plating overpotential").reshape(-1)
+            )
+        except RuntimeError:
+            continue
+    if cc_entries_list:
+        eta_entries_cc = np.concatenate(cc_entries_list)
     else:
-        eta_entries_cc = np.array([0.05])
+        eta_entries_cc = extract_required_solution_signal(sol, plating_candidates, "plating overpotential").reshape(-1)
 
     eta_min = float(np.min(eta_entries_cc))
     # True plating risk: strictly 0.0 when eta_min >= 0 V; scales smoothly to 1.0 if eta_min drops to -50 mV
@@ -352,8 +357,8 @@ def _simulate_mock(
     action: LifecycleAction,
     nominal_capacity_ah: float = 0.74,
     v_upper: float = 4.2,
-    soc_intervals: Sequence[float] = (0.4, 0.3, 0.3),
-    i_cut_fixed_a: float = 0.05,
+    soc_intervals: Sequence[float] = (0.2, 0.2, 0.2, 0.2),
+    i_cut_fixed_a: float = 0.15,
 ) -> SingleChargeOutcome:
     """DEPRECATED & REMOVED: Empirical mock solver is no longer permitted in AlphaLIB."""
     raise RuntimeError(
@@ -370,6 +375,8 @@ def simulate_single_charge_transition(
     v_upper: float = 4.2,
     v_lower: float = 2.7,
     soc_intervals: Sequence[float] = (0.2, 0.2, 0.2, 0.2),
+    i_cut_fixed_a: float = 0.15,
+    ambient_temperature_k: float = 298.15,
 ) -> SingleChargeOutcome:
     """Run a single 0% -> 100% MSCC+CV charging simulation from a specified battery state."""
     if use_mock:
@@ -384,6 +391,8 @@ def simulate_single_charge_transition(
         v_upper=v_upper,
         v_lower=v_lower,
         soc_intervals=soc_intervals,
+        i_cut_fixed_a=i_cut_fixed_a,
+        ambient_temperature_k=ambient_temperature_k,
     )
 
 
@@ -397,6 +406,7 @@ def _generate_one_random_transition(
     v_upper: float,
     v_lower: float,
     soc_intervals: Sequence[float],
+    ambient_temperature_k: float = 298.15,
     max_retries: int = 5,
 ) -> SingleChargeOutcome:
     curr_seed = seed
@@ -441,6 +451,7 @@ def _generate_one_random_transition(
                 v_upper=v_upper,
                 v_lower=v_lower,
                 soc_intervals=soc_intervals,
+                ambient_temperature_k=ambient_temperature_k,
             )
         except Exception as e:
             if attempt == max_retries - 1:
@@ -458,11 +469,13 @@ class TransitionDatasetFactory:
         v_lower: float = 2.7,
         soc_intervals: Sequence[float] = (0.2, 0.2, 0.2, 0.2),
         use_mock: bool = False,
+        ambient_temperature_k: float = 298.15,
     ):
         self.nominal_capacity_ah = nominal_capacity_ah
         self.v_upper = v_upper
         self.v_lower = v_lower
         self.soc_intervals = soc_intervals
+        self.ambient_temperature_k = float(ambient_temperature_k)
         self.use_mock = use_mock
 
     def generate_grid(
@@ -482,6 +495,7 @@ class TransitionDatasetFactory:
                     v_upper=self.v_upper,
                     v_lower=self.v_lower,
                     soc_intervals=self.soc_intervals,
+                    ambient_temperature_k=self.ambient_temperature_k,
                 )
                 dataset.append(outcome)
         return dataset
@@ -511,6 +525,7 @@ class TransitionDatasetFactory:
                     self.v_upper,
                     self.v_lower,
                     self.soc_intervals,
+                    self.ambient_temperature_k,
                 )
                 for s in seeds
             )
@@ -660,4 +675,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-

@@ -29,10 +29,10 @@ class ProbabilisticTransitionModel:
     
     In the AlphaLIB MVP architecture (Section 3.2), this model approximates the
     decision-relevant outputs of the P2D digital twin under a complete MSCC+CV charging
-    action a_t = [C1, C2, C3, Icut].
+    action a_t = [C1, C2, C3, C4], with a fixed 0.15 A CV cutoff.
     
     Supports two backends:
-    - 'analytical': Lightweight calibrated physics-based equations for smoke testing and baseline fallback.
+    - 'analytical': Retained only as a fail-closed backend name; unfitted use raises.
     - 'surrogate': Data-driven regression model trained on Stage B P2D simulation datasets.
     """
 
@@ -53,6 +53,8 @@ class ProbabilisticTransitionModel:
         self.config = dict(config)
         self.backend = str(self.config.get("backend", "analytical")).lower()
         self.intervals = np.asarray(self.config.get("soc_intervals", [0.2, 0.2, 0.2, 0.2]), dtype=float)
+        if self.intervals.shape != (4,):
+            raise ValueError("ProbabilisticTransitionModel requires exactly four SOC intervals")
         self.time_coeff = float(self.config.get("time_coeff", 1.0))
         self.temp_coeff = float(self.config.get("temp_coeff", 12.0))
         self.soh_coeff = float(self.config.get("soh_coeff", 8e-5))
@@ -87,6 +89,8 @@ class ProbabilisticTransitionModel:
             states = states.reshape(1, -1)
         if actions.ndim == 1:
             actions = actions.reshape(1, -1)
+        if actions.shape[1] != 4:
+            raise ValueError(f"Transition model requires exactly 4 action values, got {actions.shape[1]}")
 
         c_rates = actions
         avg_c = np.mean(c_rates, axis=1, keepdims=True)
@@ -130,6 +134,9 @@ class ProbabilisticTransitionModel:
             risks = args[3]
             if len(args) > 4:
                 priv_obs = args[4]
+
+        if priv_obs is None or np.asarray(priv_obs).ndim != 2 or np.asarray(priv_obs).shape[1] != 6:
+            raise ValueError("Surrogate training requires six privileged physics targets")
 
         # Delta increments for the 10 state channels
         state_deltas = next_states - states
@@ -199,7 +206,7 @@ class ProbabilisticTransitionModel:
         context = context or {}
         dim = len(self.intervals)
         c_rates = np.asarray(action, dtype=float)
-        i_cut = float(self.config.get("i_cut_fixed_a", 0.05))
+        i_cut = float(self.config.get("i_cut_fixed_a", 0.15))
 
         # 0. If deep ensemble backend is active and fitted, delegate to ensemble
         if self.backend == "deep_ensemble" and hasattr(self, "ensemble") and self.ensemble is not None and self.ensemble.is_fitted:
@@ -243,24 +250,18 @@ class ProbabilisticTransitionModel:
                 k: float(self.residual_std[idx]) if self.residual_std is not None else 0.01
                 for idx, k in enumerate(self._state_keys)
             }
-            if len(pred) >= 22:
-                priv_obs = {
-                    "eta_plating": float(pred[16]),
-                    "delta_l_sei": float(max(0.0, pred[17])),
-                    "cs_surf_ne": float(max(0.0, pred[18])),
-                    "cs_surf_pe": float(max(0.0, pred[19])),
-                    "delta_phi_e": float(max(0.0, pred[20])),
-                    "delta_temp_core_surf": float(max(0.0, pred[21])),
-                }
-            else:
-                priv_obs = {
-                    "eta_plating": float(-0.05 * risks["plating_risk"]),
-                    "delta_l_sei": float(max(0.0, float(risks["life_damage"])) * 1e-4),
-                    "cs_surf_ne": 12000.0,
-                    "cs_surf_pe": 22000.0,
-                    "delta_phi_e": 0.0,
-                    "delta_temp_core_surf": 0.0,
-                }
+            if len(pred) < 22:
+                raise RuntimeError(
+                    "Surrogate checkpoint must expose 22 physics targets, including 6 privileged observations"
+                )
+            priv_obs = {
+                "eta_plating": float(pred[16]),
+                "delta_l_sei": float(max(0.0, pred[17])),
+                "cs_surf_ne": float(max(0.0, pred[18])),
+                "cs_surf_pe": float(max(0.0, pred[19])),
+                "delta_phi_e": float(max(0.0, pred[20])),
+                "delta_temp_core_surf": float(max(0.0, pred[21])),
+            }
             return TransitionOutput(
                 next_state=next_state,
                 diagnostics=diagnostics,
