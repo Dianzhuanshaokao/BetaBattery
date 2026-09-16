@@ -76,6 +76,11 @@ def download_file(
         raise FileExistsError(f"existing invalid file: {destination}; pass --force to replace it")
 
     part = destination.with_name(f"{destination.name}.part")
+    if resume and part.exists():
+        part_report = verify_file(part, expected_md5, expected_size)
+        if part_report["valid"]:
+            part.replace(destination)
+            return {**part_report, "path": str(destination), "reused": False, "resumed": True}
     offset = part.stat().st_size if resume and part.exists() else 0
     headers = {"Range": f"bytes={offset}-"} if offset else {}
     request = Request(url, headers=headers)
@@ -96,8 +101,8 @@ def download_file(
 def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-root", type=Path, default=PROJECT_ROOT / "data" / "LG_MJ1")
-    parser.add_argument("--output-dir", type=Path, default=PROJECT_ROOT / "data" / "LG_MJ1" / "sources" / "vito_4tu_2021" / "raw")
-    parser.add_argument("--manifest", type=Path, default=PROJECT_ROOT / "data" / "LG_MJ1" / "manifests" / "vito_4tu_2021_source.json")
+    parser.add_argument("--output-dir", type=Path)
+    parser.add_argument("--manifest", type=Path)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--dry-run", action="store_true", help="list planned downloads without network or filesystem writes")
     mode.add_argument("--verify-only", action="store_true", help="verify existing files without downloading")
@@ -108,6 +113,8 @@ def _parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = _parse_args()
+    args.manifest = args.manifest or args.data_root / "manifests" / "vito_4tu_2021_source.json"
+    args.output_dir = args.output_dir or args.data_root / "sources" / "vito_4tu_2021" / "raw"
     manifest = load_source_manifest(args.manifest)
     reports: list[dict[str, object]] = []
     for entry in manifest["files"]:

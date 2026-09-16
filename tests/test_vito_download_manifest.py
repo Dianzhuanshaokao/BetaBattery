@@ -4,6 +4,10 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
+import json
+import shutil
+import subprocess
+import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -110,6 +114,25 @@ def test_download_file_resumes_a_partial_transfer_atomically(downloader_module, 
     assert handler.requests == ["bytes=11-"]
 
 
+def test_download_file_promotes_a_verified_complete_part_without_a_request(
+    downloader_module, file_server, tmp_path
+):
+    """A complete .part must be published directly rather than requesting an invalid next range."""
+    url, payload, handler = file_server
+    destination = tmp_path / "fixture.csv"
+    part = destination.with_suffix(".csv.part")
+    part.write_bytes(payload)
+
+    report = downloader_module.download_file(
+        url, destination, hashlib.md5(payload).hexdigest(), len(payload), resume=True
+    )
+
+    assert report["valid"] is True
+    assert destination.read_bytes() == payload
+    assert not part.exists()
+    assert handler.requests == []
+
+
 def test_download_file_reuses_an_existing_valid_file_without_a_request(downloader_module, file_server, tmp_path):
     """Removing the reuse check would unnecessarily redownload a verified archive."""
     url, payload, handler = file_server
@@ -135,3 +158,25 @@ def test_download_file_refuses_to_overwrite_an_invalid_completed_file(downloader
         downloader_module.download_file(
             url, destination, hashlib.md5(payload).hexdigest(), len(payload), resume=True
         )
+
+
+def test_dry_run_derives_manifest_and_output_paths_from_data_root(tmp_path):
+    """A disconnected --data-root must not leave dry-run pointed at repository defaults."""
+    data_root = tmp_path / "LG_MJ1"
+    manifest_dir = data_root / "manifests"
+    manifest_dir.mkdir(parents=True)
+    shutil.copyfile(
+        "data/LG_MJ1/manifests/vito_4tu_2021_source.json",
+        manifest_dir / "vito_4tu_2021_source.json",
+    )
+
+    completed = subprocess.run(
+        [sys.executable, str(SCRIPT), "--data-root", str(data_root), "--dry-run"],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+
+    report = json.loads(completed.stdout)
+    expected_dir = data_root / "sources" / "vito_4tu_2021" / "raw"
+    assert {Path(entry["path"]).parent for entry in report["files"]} == {expected_dir}
