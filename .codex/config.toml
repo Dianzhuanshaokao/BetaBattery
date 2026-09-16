@@ -1,0 +1,4 @@
+# The repository-level and nested AGENTS.md files currently exceed Codex's
+# default combined project-instruction limit of 32 KiB. Keep enough headroom
+# for the largest instruction chain (root + data/AGENTS.md) and future growth.
+project_doc_max_bytes = 131072
