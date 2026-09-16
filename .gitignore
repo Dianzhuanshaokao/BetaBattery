@@ -49,3 +49,4 @@ data/**
 !data/LG_MJ1/manifests/*.json
 !data/LG_MJ1/manifests/*.sha256
 scratch/
+.superpowers/
