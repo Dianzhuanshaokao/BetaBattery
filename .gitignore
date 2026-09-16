@@ -16,6 +16,8 @@ venv.bak/
 # Project Outputs / Logs
 logs/
 sbi-logs/
+slurm_logs/
+*.log
 results/
 outputs/
 
@@ -39,5 +41,8 @@ external/
 Thumbs.db
 
 # Downloaded Data
-data/
+data/**
+!data/**/
+!data/**/*.md
+!data/**/*.py
 scratch/

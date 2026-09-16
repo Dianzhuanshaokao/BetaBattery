@@ -1,0 +1,15 @@
+{
+  "plan_version": "mvp-closed-loop-v1",
+  "target_cell": "40T_DriveCycle_Oxford_Kokam_cell_1",
+  "phases": [
+    "parallel_short_identification",
+    "single_update_twin_transition_control",
+    "parallel_long_validation"
+  ],
+  "validation_metrics": [
+    "deadline_satisfaction_rate",
+    "temperature_limit_violations",
+    "plating_risk_violations",
+    "strategy_ranking_consistency"
+  ]
+}

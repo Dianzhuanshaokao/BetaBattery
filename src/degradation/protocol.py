@@ -51,7 +51,7 @@ def parse_protocol(config):
     
     c_rate = config.get("charge_c_rate", 1.0)
     max_v = config.get("max_voltage_v", 4.2)
-    cutoff_i = config.get("cutoff_current_a", 0.05)
+    cutoff_i = config.get("cutoff_current_a", 0.15)
     
     return [
         f"Charge at {c_rate}C until {max_v}V",

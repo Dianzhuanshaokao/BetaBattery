@@ -91,7 +91,8 @@ def compute_dqdv_curve(trace_df: pd.DataFrame, voltage_points: int = 256, window
     peak_idx = int(np.nanargmax(np.abs(ica)))
     peak_voltage = float(voltage_grid[peak_idx])
     peak_height = float(ica[peak_idx])
-    area_abs = float(np.trapz(np.abs(ica), voltage_grid))
+    trapezoid_fn = getattr(np, "trapezoid", getattr(np, "trapz", None))
+    area_abs = float(trapezoid_fn(np.abs(ica), voltage_grid))
     return CurveFeatures(
         voltage_grid_v=voltage_grid,
         dq_dv=dq_dv,

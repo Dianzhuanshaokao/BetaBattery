@@ -76,9 +76,11 @@ def test_subprocess_simulation_success():
         timeout=60
     )
     
-    assert len(features) == 8
+    # 1 checkpoint with 4 degradation channels (SOH, LLI, LAM_NE, LAM_PE)
+    assert len(features) == 4
     # The soh_pct should be around 100
     assert features[0] > 0.0
+
 
 def test_subprocess_simulation_timeout():
     model_cfg = DegradationModelConfig(
@@ -103,17 +105,29 @@ def test_subprocess_simulation_timeout():
             "pulse_pairs": [],
         }
     )
-    
+
     spec, theta = get_test_spec_and_theta()
-    
-    # We set timeout = 0.1. It should immediately time out and return default features.
-    features = run_sbi_single_simulation_worker(
+
+    # When penalize_missing_checkpoints=False, timeout returns None
+    features_none = run_sbi_single_simulation_worker(
         theta_np=theta,
         calibration_spec=spec,
         model_config=model_cfg,
         protocol=protocol_cfg,
         checkpoints=[1],
-        timeout=0.1
+        timeout=0.1,
+        penalize_missing_checkpoints=False,
     )
-    
-    assert features is None
+    assert features_none is None
+
+    # When penalize_missing_checkpoints=True, timeout returns default penalty array
+    features_penalized = run_sbi_single_simulation_worker(
+        theta_np=theta,
+        calibration_spec=spec,
+        model_config=model_cfg,
+        protocol=protocol_cfg,
+        checkpoints=[1],
+        timeout=0.1,
+        penalize_missing_checkpoints=True,
+    )
+    assert np.array_equal(features_penalized, [0.0, 100.0, 100.0, 100.0])

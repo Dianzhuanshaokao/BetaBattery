@@ -1,0 +1,76 @@
+{
+  "action": {
+    "low": [0.5, 0.5, 0.5, 0.4],
+    "high": [3.0, 2.5, 2.0, 1.5]
+  },
+  "observation": {
+    "low": [50.0, 0.0, 260.0, 0.0, 0.0, 0.0, 0.0, -5.0, 0.0, 0.0],
+    "high": [110.0, 1.0, 360.0, 20000.0, 100.0, 100.0, 100.0, 1.0, 0.02, 5.0]
+  },
+  "max_steps": 1200,
+  "eol_soh_pct": 80.0,
+  "twin": {
+    "process_noise": {
+      "soh": 0.4,
+      "resistance_ohm": 0.001,
+      "temperature_k": 0.25,
+      "throughput_ah": 0.05,
+      "lli_pct": 0.2,
+      "lam_ne_pct": 0.2,
+      "lam_pe_pct": 0.2,
+      "soh_trend": 0.05,
+      "resistance_trend": 0.0001,
+      "uncertainty_score": 0.02
+    },
+    "initial_std": {
+      "soh": 0.2,
+      "resistance_ohm": 0.0005,
+      "temperature_k": 0.2,
+      "throughput_ah": 0.01,
+      "lli_pct": 0.1,
+      "lam_ne_pct": 0.1,
+      "lam_pe_pct": 0.1,
+      "soh_trend": 0.01,
+      "resistance_trend": 0.00005,
+      "uncertainty_score": 0.01
+    },
+    "posterior_std_floor": 0.0001,
+    "rng_seed": 2026
+  },
+  "transition_model": {
+    "backend": "deep_ensemble",
+    "weights_path": "results/transition_model/oxford_ensemble_surrogate.npz",
+    "hidden_dim": 128,
+    "num_models": 10,
+    "soc_intervals": [0.2, 0.2, 0.2, 0.2],
+    "time_coeff": 1.0,
+    "temp_coeff": 12.0,
+    "soh_coeff": 0.00008,
+    "resistance_coeff": 0.00001,
+    "plating_coeff": 0.03,
+    "base_uncertainty": {
+      "soh": 0.2,
+      "resistance_ohm": 0.001,
+      "temperature_k": 0.2,
+      "throughput_ah": 0.05,
+      "lli_pct": 0.1,
+      "lam_ne_pct": 0.1,
+      "lam_pe_pct": 0.1,
+      "soh_trend": 0.02,
+      "resistance_trend": 0.00005,
+      "uncertainty_score": 0.01
+    }
+  },
+  "constraints": {
+    "tau_ref_hours": 1.15,
+    "tau_epsilon_hours": 0.08,
+    "temperature_limit_k": 318.15,
+    "voltage_limit_v": 4.2,
+    "plating_risk_limit": 0.2,
+    "c_rate_min": [0.5, 0.5, 0.5, 0.4],
+    "c_rate_max": [3.0, 2.5, 2.0, 1.5],
+    "soc_intervals": [0.2, 0.2, 0.2, 0.2],
+    "i_cut_fixed_a": 0.15,
+    "voltage_proxy_nominal_v": 4.2
+  }
+}

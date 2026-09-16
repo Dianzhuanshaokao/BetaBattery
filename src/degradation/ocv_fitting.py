@@ -23,9 +23,32 @@ class OCVFitResult:
     voltage_offset_v: float
 
 
-def marquis2019_ocp_functions():
-    params = pybamm.ParameterValues("Marquis2019")
-    return params["Negative electrode OCP [V]"], params["Positive electrode OCP [V]"]
+from typing import Callable, Any
+
+
+def wrap_ocp_function(func: Any) -> Callable:
+    """Wrap a PyBaMM OCP function or interpolant to ensure it evaluates to a float or numpy array."""
+    def _wrapped(stoich: Any) -> Any:
+        val = func(stoich)
+        if hasattr(val, "evaluate"):
+            val = val.evaluate()
+        if np.isscalar(stoich):
+            return float(val) if np.isscalar(val) else float(np.asarray(val).item())
+        return np.asarray(val, dtype=float)
+
+    return _wrapped
+
+
+def get_ocp_functions(parameter_set: str = "Marquis2019") -> tuple[Callable, Callable]:
+    """Retrieve wrapped negative and positive OCP functions for a specified PyBaMM parameter set."""
+    params = pybamm.ParameterValues(parameter_set)
+    neg = wrap_ocp_function(params["Negative electrode OCP [V]"])
+    pos = wrap_ocp_function(params["Positive electrode OCP [V]"])
+    return neg, pos
+
+
+def marquis2019_ocp_functions() -> tuple[Callable, Callable]:
+    return get_ocp_functions("Marquis2019")
 
 
 def full_cell_ocv_from_windows(
@@ -36,8 +59,14 @@ def full_cell_ocv_from_windows(
     y_empty: float,
     negative_ocp=None,
     positive_ocp=None,
+    ocp_parameter_set: str = "Marquis2019",
 ) -> np.ndarray:
-    negative_ocp, positive_ocp = _ocp_pair(negative_ocp, positive_ocp)
+    if negative_ocp is None or positive_ocp is None:
+        neg_fn, pos_fn = get_ocp_functions(ocp_parameter_set)
+        negative_ocp = negative_ocp or neg_fn
+        positive_ocp = positive_ocp or pos_fn
+    negative_ocp = wrap_ocp_function(negative_ocp)
+    positive_ocp = wrap_ocp_function(positive_ocp)
     q = np.asarray(q_ah, dtype=float)
     q_span = float(np.nanmax(q) - np.nanmin(q))
     if q_span <= 0:
@@ -52,13 +81,21 @@ def fit_degradation_modes_from_ocv_traces(
     traces: pd.DataFrame,
     nominal_capacity_ah: float | None = None,
     max_points: int = 120,
+    ocp_parameter_set: str = "Marquis2019",
+    negative_ocp: Any | None = None,
+    positive_ocp: Any | None = None,
 ) -> pd.DataFrame:
     required = {"checkpoint", "capacity_ah", "voltage_v"}
     missing = required.difference(traces.columns)
     if missing:
         raise ValueError(f"OCV traces missing columns: {sorted(missing)}")
 
-    negative_ocp, positive_ocp = marquis2019_ocp_functions()
+    if negative_ocp is None or positive_ocp is None:
+        neg_fn, pos_fn = get_ocp_functions(ocp_parameter_set)
+        negative_ocp = negative_ocp or neg_fn
+        positive_ocp = positive_ocp or pos_fn
+    negative_ocp = wrap_ocp_function(negative_ocp)
+    positive_ocp = wrap_ocp_function(positive_ocp)
     results = []
     previous = None
     for checkpoint in sorted(traces["checkpoint"].unique()):
@@ -151,10 +188,10 @@ def fit_single_ocv_trace(
     )
 
 
-def _ocp_pair(negative_ocp, positive_ocp):
+def _ocp_pair(negative_ocp=None, positive_ocp=None, parameter_set="Marquis2019"):
     if negative_ocp is not None and positive_ocp is not None:
-        return negative_ocp, positive_ocp
-    return marquis2019_ocp_functions()
+        return wrap_ocp_function(negative_ocp), wrap_ocp_function(positive_ocp)
+    return get_ocp_functions(parameter_set)
 
 
 def _prepare_curve(capacity_ah: np.ndarray, voltage_v: np.ndarray, max_points: int) -> tuple[np.ndarray, np.ndarray]:
