@@ -1,12 +1,23 @@
 import json
 from pathlib import Path
 
+import pytest
+
 
 MANIFEST_DIR = Path("data/LG_MJ1/manifests")
 
 
 def test_vito_schema_declares_required_artifacts_and_columns():
     schema = json.loads((MANIFEST_DIR / "schema_v2.json").read_text())
+    required_artifacts = {
+        "summary.csv", "cycle_summary.csv", "traces.csv", "protocol.json",
+        "inference_curve.csv", "blind_check_curve.csv", "observation_100",
+        "preprocessing_manifest.json",
+    }
+    assert required_artifacts <= schema["artifacts"].keys()
+    assert all({"format", "path"} <= declaration.keys() for declaration in schema["artifacts"].values())
+    assert {"required_keys"} <= schema["artifacts"]["protocol.json"].keys()
+    assert {"required_keys"} <= schema["artifacts"]["preprocessing_manifest.json"].keys()
     assert schema["schema_version"] == "2"
     assert schema["artifacts"]["observation_100"]["shape"] == [1, 100]
     assert "current_a" in schema["columns"]["traces.csv"]
@@ -41,3 +52,39 @@ def test_manifest_loader_validates_schema_and_selected_cells():
 
     manifest = load_source_manifest(MANIFEST_DIR / "vito_4tu_2021_source.json", selected_cell_ids={78, 91})
     assert {entry["cell_id"] for entry in manifest["files"]} == {78, 91}
+
+
+def test_manifest_loader_rejects_extra_or_duplicate_cells(tmp_path):
+    from data_ingestion.vito_manifest import load_source_manifest
+
+    source = json.loads((MANIFEST_DIR / "vito_4tu_2021_source.json").read_text())
+    source["files"].append(dict(source["files"][0], cell_id=999))
+    extra = tmp_path / "extra.json"
+    extra.write_text(json.dumps(source))
+    with pytest.raises(ValueError, match="active cell set"):
+        load_source_manifest(extra)
+
+    source["files"] = source["files"][:-1]
+    source["files"].append(dict(source["files"][0]))
+    duplicate = tmp_path / "duplicate.json"
+    duplicate.write_text(json.dumps(source))
+    with pytest.raises(ValueError, match="duplicate"):
+        load_source_manifest(duplicate)
+
+
+def test_manifest_loader_rejects_wrong_schema_or_processing_version(tmp_path):
+    from data_ingestion.vito_manifest import load_source_manifest
+
+    source = json.loads((MANIFEST_DIR / "vito_4tu_2021_source.json").read_text())
+    source["schema_version"] = "1"
+    wrong_schema = tmp_path / "wrong-schema.json"
+    wrong_schema.write_text(json.dumps(source))
+    with pytest.raises(ValueError, match="schema version"):
+        load_source_manifest(wrong_schema)
+
+    source["schema_version"] = "2"
+    source["processing_version"] = "schema-v1"
+    wrong_processing = tmp_path / "wrong-processing.json"
+    wrong_processing.write_text(json.dumps(source))
+    with pytest.raises(ValueError, match="processing version"):
+        load_source_manifest(wrong_processing)

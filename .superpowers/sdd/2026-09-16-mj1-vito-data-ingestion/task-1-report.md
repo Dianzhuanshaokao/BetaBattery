@@ -37,3 +37,16 @@ Additional checks passed: `git diff --check`; legacy `raw/` and `cleaned/` files
 
 - The source manifest URLs use the repository API-style file endpoint derived from the published record and filename. Task 2 should confirm the endpoint shape against a live/dry-run download before performing any network transfer; no raw download was attempted in this task.
 - The manifest intentionally stores published MD5 and byte size only; downloader-generated local SHA-256 belongs to the later verification/reporting task.
+
+## Fix round 1 (review findings)
+
+- Added negative tests for extra/duplicate cell IDs, incompatible schema/processing versions, and incomplete artifact declarations.
+- Tightened `load_source_manifest` to require the exact ten-cell active set, reject duplicates, require manifest `schema_version: "2"` and `processing_version: "schema-v2"`, and compare against the checked-in schema version.
+- Added explicit `required_keys` structural declarations for `protocol.json` and `preprocessing_manifest.json`; all eight artifacts now have format/path contracts.
+
+Fix-round verification:
+
+```text
+PYTHONPATH=src conda run -n pp pytest -q tests/test_vito_schema_v2.py tests/test_lifecycle_contracts.py
+17 passed in 0.05s
+```

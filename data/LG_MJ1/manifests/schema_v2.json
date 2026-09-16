@@ -6,11 +6,11 @@
     "summary.csv": {"format": "csv", "path": "summary.csv"},
     "cycle_summary.csv": {"format": "csv", "path": "cycle_summary.csv"},
     "traces.csv": {"format": "csv", "path": "traces.csv"},
-    "protocol.json": {"format": "json", "path": "protocol.json"},
+    "protocol.json": {"format": "json", "path": "protocol.json", "required_keys": ["protocol_family", "temperature_k", "cell_id"]},
     "inference_curve.csv": {"format": "csv", "path": "inference_curve.csv"},
     "blind_check_curve.csv": {"format": "csv", "path": "blind_check_curve.csv"},
     "observation_100": {"format": "npy", "path": "observation_100.npy", "shape": [1, 100], "dtype": "float32"},
-    "preprocessing_manifest.json": {"format": "json", "path": "preprocessing_manifest.json"}
+    "preprocessing_manifest.json": {"format": "json", "path": "preprocessing_manifest.json", "required_keys": ["schema_version", "source_name", "source_md5", "processing_version"]}
   },
   "columns": {
     "summary.csv": {
