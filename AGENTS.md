@@ -344,6 +344,16 @@ BetaBattery/
    - **Stage 0: 固化新电芯本征参数 (Base Cell Parameters)**：电极几何、孔隙率、初始化学计量比、OCP 函数与 11 个本征电化学传输参数（$D_s, k, \sigma_e, D_e, R_f, \epsilon_s, \theta_{\text{init}}$）属于新鲜电芯基准模型，必须先行固化并导出至 `configs/cell_specs/<dataset>_spec.py` 或 JSON；
    - **Stage 1: 叠加 OKane2023 退化机理**：在固化的 Base Cell 底座上，叠加 SEI 生长、死锂、LAM、裂纹扩展等物理退化子模型，由 Stage A 依据经验 RPT 提取的特征执行贝叶斯反演。
 
+### 3.4 VITO LG MJ1 schema-v2 数据入口（Issue #5）
+
+- VITO 4TU 数据源固定为 DOI `10.4121/13739296.v1`；第一阶段只处理 25°C 的 Cell78、79、82、83、85、86、87、88、89、91。
+- 原始文件只允许进入 `data/LG_MJ1/sources/vito_4tu_2021/raw/`；清洗产物只允许进入 `data/LG_MJ1/cleaned/schema_v2/vito_4tu_2021/cells/cell_<id>/`。
+- `data/LG_MJ1/raw/` 与 `data/LG_MJ1/cleaned/` 是旧版数据入口，未经来源审计不得覆盖、移动或重新标记。
+- 下载必须经过 `data/LG_MJ1/manifests/vito_4tu_2021_source.json` 的文件名、大小和 MD5 校验；原始数据不得提交 Git。
+- 每颗电芯必须输出 `summary.csv`、`cycle_summary.csv`、`traces.csv`、`protocol.json`、`inference_curve.csv`、`blind_check_curve.csv`、`observation_100.npy` 和 `preprocessing_manifest.json`。
+- 100 点 SBI 输入采用均匀时间轴、充电为正/放电为负、不加人工噪声；第一条合格近 1C 恒流放电曲线用于 inference，下一条用于 blind check，缺少两条时必须失败。
+- VITO 45°C 与 Joule 81-cell 不属于本阶段输入；不得在数据清洗阶段混入 Stage C/D 代理或 RL 训练。
+
 ---
 
 ## 4. 子模块规范与子规则索引 (Submodule Specifications)

@@ -163,6 +163,39 @@ $$r_t = - \left( 1.0 \cdot \frac{\Delta\text{SOH}_t}{0.010\%} + 0.6 \cdot \frac{
 
 ## 3. 六大核心阶段深度解析
 
+### 3.0 VITO LG MJ1 数据工程入口（Issue #5）
+
+当前主开发数据源为 VITO/4TU 的 LG INR18650-MJ1 生命周期数据（DOI `10.4121/13739296.v1`）。第一阶段固定处理 25°C 的十颗电芯：`78、79、82、83、85、86、87、88、89、91`。
+
+数据路径与旧数据隔离：
+
+```text
+data/LG_MJ1/
+├── sources/vito_4tu_2021/{raw,metadata}/
+├── cleaned/schema_v2/vito_4tu_2021/cells/cell_<id>/
+└── manifests/{schema_v2.json,vito_4tu_2021_source.json,checksums.sha256}
+```
+
+下载、校验和清洗入口：
+
+```bash
+python scripts/data_processing/download_vito_mj1.py \
+  --data-root data/LG_MJ1 --dry-run
+
+python data/LG_MJ1/process_vito_4tu.py \
+  --data-root data/LG_MJ1 \
+  --temperature-k 298.15
+
+python scripts/data_processing/export_vito_observations.py \
+  --data-root data/LG_MJ1
+
+python scripts/data_processing/audit_vito_mj1_layout.py \
+  --data-root data/LG_MJ1 \
+  --json-out data/LG_MJ1/manifests/vito_4tu_2021_audit.json
+```
+
+下载脚本默认只计划十颗 25°C 电芯，不会自动获取 45°C 或 Joule 81-cell 数据，也不会覆盖旧版 `raw/`/`cleaned/` 目录。SBI 观测曲线使用第一条合格近 1C 恒流放电曲线，下一条作为盲检曲线；100 点输入在均匀时间轴上生成，电流约定为充电正、放电负。
+
 ### 3.1 Stage A: 数字孪生贝叶斯标定 (SBI Engine & Posterior Tracking)
 - **首要标定靶标体系**：基于 Oxford Kokam 软包电芯（740mAh, LCO/Graphite, 40°C Artemis 动态工况），利用高精度完整 RPT 特征（容量、DCIR、$\text{d}Q/\text{d}V$ 峰高/峰位）进行全生命周期标定；
 - **9 项电化学退化机理参数**：覆盖 SEI 溶剂扩散率与摩尔体积、负极/正极颗粒机械开裂速率、析锂交换电流密度与活化能等关键机理参量；
