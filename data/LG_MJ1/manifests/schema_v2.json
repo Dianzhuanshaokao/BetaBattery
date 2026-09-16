@@ -1,0 +1,46 @@
+{
+  "schema_version": "2",
+  "dataset": "LG_MJ1",
+  "description": "Canonical schema for the VITO/4TU 25 C lifecycle source.",
+  "artifacts": {
+    "summary.csv": {"format": "csv", "path": "summary.csv"},
+    "cycle_summary.csv": {"format": "csv", "path": "cycle_summary.csv"},
+    "traces.csv": {"format": "csv", "path": "traces.csv"},
+    "protocol.json": {"format": "json", "path": "protocol.json"},
+    "inference_curve.csv": {"format": "csv", "path": "inference_curve.csv"},
+    "blind_check_curve.csv": {"format": "csv", "path": "blind_check_curve.csv"},
+    "observation_100": {"format": "npy", "path": "observation_100.npy", "shape": [1, 100], "dtype": "float32"},
+    "preprocessing_manifest.json": {"format": "json", "path": "preprocessing_manifest.json"}
+  },
+  "columns": {
+    "summary.csv": {
+      "cell_id": {"dtype": "int64", "unit": "1"},
+      "temperature_k": {"dtype": "float64", "unit": "K"},
+      "cycle": {"dtype": "int64", "unit": "cycle"},
+      "capacity_ah": {"dtype": "float64", "unit": "Ah"},
+      "soh_pct": {"dtype": "float64", "unit": "%"},
+      "resistance_ohm": {"dtype": "float64", "unit": "ohm"}
+    },
+    "cycle_summary.csv": {
+      "cycle": {"dtype": "int64", "unit": "cycle"},
+      "capacity_ah": {"dtype": "float64", "unit": "Ah"},
+      "soh_pct": {"dtype": "float64", "unit": "%"}
+    },
+    "traces.csv": {
+      "time_s": {"dtype": "float64", "unit": "s"},
+      "current_a": {"dtype": "float64", "unit": "A"},
+      "voltage_v": {"dtype": "float64", "unit": "V"},
+      "temperature_k": {"dtype": "float64", "unit": "K"},
+      "cycle": {"dtype": "int64", "unit": "cycle"},
+      "source_row": {"dtype": "int64", "unit": "1"}
+    },
+    "inference_curve.csv": {
+      "time_s": {"dtype": "float64", "unit": "s"},
+      "voltage_v": {"dtype": "float64", "unit": "V"}
+    },
+    "blind_check_curve.csv": {
+      "time_s": {"dtype": "float64", "unit": "s"},
+      "voltage_v": {"dtype": "float64", "unit": "V"}
+    }
+  }
+}
