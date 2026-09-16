@@ -31,10 +31,8 @@ def test_deep_ensemble_architecture_initialization():
     assert model.is_fitted is False
 
 
-def test_deep_ensemble_fit_predict_and_uncertainty():
-    physics_npz = Path(__file__).resolve().parents[1] / "results/transition_data/oxford_transitions_physics.npz"
-    raw = np.load(physics_npz)
-    data_arrays = {k: raw[k][:40] for k in raw.files}
+def test_deep_ensemble_fit_predict_and_uncertainty(transition_arrays):
+    data_arrays = {k: v[:40] for k, v in transition_arrays.items()}
 
     ensemble = DeepEnsembleTransitionModel(
         num_models=5,
@@ -83,10 +81,8 @@ def test_deep_ensemble_fit_predict_and_uncertainty():
     assert out.next_state["uncertainty_score"] >= 0.0
 
 
-def test_deep_ensemble_save_and_load(tmp_path: Path):
-    physics_npz = Path(__file__).resolve().parents[1] / "results/transition_data/oxford_transitions_physics.npz"
-    raw = np.load(physics_npz)
-    data_arrays = {k: raw[k][:30] for k in raw.files}
+def test_deep_ensemble_save_and_load(tmp_path: Path, transition_arrays):
+    data_arrays = {k: v[:30] for k, v in transition_arrays.items()}
 
     ensemble = DeepEnsembleTransitionModel(num_models=4, hidden_dim=64, device="cpu")
     ensemble.fit(data_arrays, epochs=15, batch_size=16)
@@ -108,10 +104,8 @@ def test_deep_ensemble_save_and_load(tmp_path: Path):
     assert np.isclose(out1.diagnostics["charging_time"], out2.diagnostics["charging_time"], atol=1e-3)
 
 
-def test_loaded_weights_preserve_runtime_physics_config(tmp_path: Path):
-    physics_npz = Path(__file__).resolve().parents[1] / "results/transition_data/oxford_transitions_physics.npz"
-    raw = np.load(physics_npz)
-    data_arrays = {k: raw[k][:12] for k in raw.files}
+def test_loaded_weights_preserve_runtime_physics_config(tmp_path: Path, transition_arrays):
+    data_arrays = {k: v[:12] for k, v in transition_arrays.items()}
 
     fitted = DeepEnsembleTransitionModel(config={"i_cut_fixed_a": 0.15}, num_models=2, hidden_dim=16)
     fitted.fit(data_arrays, epochs=2, batch_size=4)
@@ -129,10 +123,8 @@ def test_loaded_weights_preserve_runtime_physics_config(tmp_path: Path):
     assert "t_max_k" in output.diagnostics
 
 
-def test_probabilistic_transition_model_deep_ensemble_backend(tmp_path: Path):
-    physics_npz = Path(__file__).resolve().parents[1] / "results/transition_data/oxford_transitions_physics.npz"
-    raw = np.load(physics_npz)
-    data_arrays = {k: raw[k][:25] for k in raw.files}
+def test_probabilistic_transition_model_deep_ensemble_backend(tmp_path: Path, transition_arrays):
+    data_arrays = {k: v[:25] for k, v in transition_arrays.items()}
 
     model = ProbabilisticTransitionModel(
         config={
@@ -153,3 +145,14 @@ def test_probabilistic_transition_model_deep_ensemble_backend(tmp_path: Path):
     assert out.next_state["soh"] < 98.5
     assert "plating_risk" in out.risks
     assert "uncertainty_score" in out.next_state
+
+
+def test_deep_ensemble_features_include_ambient_context():
+    states = np.zeros((2, 10), dtype=float)
+    actions = np.ones((2, 4), dtype=float)
+    contexts = np.asarray([[283.15], [313.15]])
+
+    features = DeepEnsembleTransitionModel._extract_features(states, actions, contexts)
+
+    assert features.shape == (2, 21)
+    np.testing.assert_allclose(features[:, -1], contexts[:, 0])

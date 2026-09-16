@@ -31,7 +31,10 @@ def test_compare_strategy_rankings_returns_spearman_and_top1():
     assert out["same_top1"] is True
 
 
-def test_five_policy_suite_action_generation():
+def test_five_policy_suite_action_generation(lifecycle_env_config):
+    import json
+    from transition_model.model import ProbabilisticTransitionModel
+
     state = LifecycleState(
         soh=92.0,
         resistance_ohm=0.038,
@@ -49,7 +52,9 @@ def test_five_policy_suite_action_generation():
     p_15c = FastCCCVPolicy(c_rate=1.5)
     p_attia = Attia2020MSCCPolicy(c_rates=(2.4, 1.8, 1.2, 0.8))
     p_unconstrained = UnconstrainedSACPolicy()
-    p_alphalib = AlphaLIBPolicy()
+    with open(lifecycle_env_config, encoding="utf-8") as handle:
+        transition_config = json.load(handle)["transition_model"]
+    p_alphalib = AlphaLIBPolicy(transition_model=ProbabilisticTransitionModel(transition_config))
 
     a_1c = p_1c.get_action(state)
     a_15c = p_15c.get_action(state)

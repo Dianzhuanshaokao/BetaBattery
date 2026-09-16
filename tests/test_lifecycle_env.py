@@ -3,8 +3,8 @@ import numpy as np
 from rl.env import LifecycleBatteryChargingEnv
 
 
-def test_lifecycle_env_step_returns_constraint_channels():
-    env = LifecycleBatteryChargingEnv(config_path="configs/rl_lifecycle_config.json")
+def test_lifecycle_env_step_returns_constraint_channels(lifecycle_env_config):
+    env = LifecycleBatteryChargingEnv(config_path=str(lifecycle_env_config))
     obs, _ = env.reset()
     assert len(obs) == 10
     assert env.action_space.shape == (4,)
@@ -20,12 +20,10 @@ def test_lifecycle_env_step_returns_constraint_channels():
     assert "safe_action" in info
 
 
-def test_lifecycle_env_with_fitted_surrogate_transition_model(tmp_path):
+def test_lifecycle_env_with_fitted_surrogate_transition_model(tmp_path, transition_arrays):
     import json
     from pathlib import Path
-    physics_npz = Path("results/transition_data/oxford_transitions_physics.npz")
-    raw = np.load(physics_npz)
-    arrays = {k: raw[k][:20] for k in raw.files}
+    arrays = {k: v[:20] for k, v in transition_arrays.items()}
 
     from transition_model.model import ProbabilisticTransitionModel
     model = ProbabilisticTransitionModel({"backend": "surrogate"})
@@ -52,10 +50,10 @@ def test_lifecycle_env_with_fitted_surrogate_transition_model(tmp_path):
     assert next_obs[0] <= obs[0]
 
 
-def test_lifecycle_env_privileged_observations():
+def test_lifecycle_env_privileged_observations(lifecycle_env_config):
     from lifecycle.contracts import PrivilegedObservations
 
-    env = LifecycleBatteryChargingEnv(config_path="configs/rl_lifecycle_config.json")
+    env = LifecycleBatteryChargingEnv(config_path=str(lifecycle_env_config))
     obs, info = env.reset()
 
     assert hasattr(env, "privileged_observation_space")
@@ -97,4 +95,15 @@ def test_lifecycle_env_privileged_observations():
     assert env.history[-1].privileged_obs is not None
     assert isinstance(env.history[-1].privileged_obs, PrivilegedObservations)
 
+
+def test_lifecycle_history_preserves_pre_action_state(lifecycle_env_config):
+    env = LifecycleBatteryChargingEnv(config_path=str(lifecycle_env_config))
+    env.reset(seed=7)
+    pre_state = dict(env.belief.mean)
+
+    env.step(np.array([1.2, 1.0, 0.8, 0.6], dtype=np.float32))
+
+    stored = env.history[-1].state.to_dict()
+    for key, value in pre_state.items():
+        assert stored[key] == value
 

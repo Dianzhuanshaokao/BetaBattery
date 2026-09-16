@@ -74,6 +74,35 @@ def compute_step_cost_vector(info: dict[str, Any]) -> np.ndarray:
     return np.array([time_viol, temp_viol, voltage_viol, plating_viol], dtype=np.float32)
 
 
+def apply_rul_tail_at_truncation(
+    *,
+    reward: float,
+    terminated: bool,
+    truncated: bool,
+    next_obs: np.ndarray,
+    action: np.ndarray,
+    next_priv_obs: np.ndarray,
+    rul_predictor: Any,
+    gamma: float,
+    mean_step_reward: float,
+) -> tuple[float, bool, float]:
+    """Absorb the RUL-estimated tail value into a truncated Bellman transition."""
+    if terminated or not truncated:
+        return float(reward), bool(terminated), 0.0
+    if rul_predictor is None:
+        raise RuntimeError("A fitted RUL predictor is required when an RL episode is truncated")
+    predictor_dim = int(getattr(rul_predictor, "input_dim", 14) or 14)
+    privileged = np.asarray(next_priv_obs, dtype=float).reshape(1, -1) if predictor_dim == 20 else None
+    mean_rul, _ = rul_predictor.predict(
+        np.asarray(next_obs, dtype=float).reshape(1, -1),
+        np.asarray(action, dtype=float).reshape(1, -1),
+        priv_obs_features=privileged,
+    )
+    tail_value = float(np.asarray(mean_rul).reshape(-1)[0]) / (1.0 - float(gamma)) * float(mean_step_reward)
+    adjusted_reward = float(reward) + float(gamma) * tail_value
+    return adjusted_reward, True, tail_value
+
+
 def compute_step_cost(info: dict[str, Any]) -> float:
     """Aggregate multi-constraint violation costs into a single scalar."""
     vec = compute_step_cost_vector(info)
@@ -221,7 +250,8 @@ def main():
 
     # Check for surrogate weights fallback
     surrogate_path = Path(args.surrogate_weights)
-    if not surrogate_path.exists():
+    configured_weights = Path(env_cfg["transition_model"].get("weights_path", ""))
+    if not surrogate_path.exists() and not configured_weights.exists():
         fallback_surrogate = project_root / "results/transition_data/surrogate_model.npz"
         if fallback_surrogate.exists():
             surrogate_path = fallback_surrogate
@@ -321,6 +351,7 @@ def main():
 
     obs, _ = env.reset(seed=args.seed)
     priv_obs = np.zeros(priv_dim, dtype=np.float32)
+    episode_rewards: list[float] = []
     start_time = time.time()
     last_anchor_metrics: dict[str, float] = {}
 
@@ -335,8 +366,18 @@ def main():
         cost_vec = compute_step_cost_vector(info)
         next_priv_obs = extract_privileged_features(info, priv_dim=priv_dim)
 
-        step_reward = reward
-        step_done = terminated  # True absorbing termination only at EOL; truncation continues Bellman bootstrapping
+        episode_rewards.append(float(reward))
+        step_reward, step_done, _ = apply_rul_tail_at_truncation(
+            reward=reward,
+            terminated=terminated,
+            truncated=truncated,
+            next_obs=next_obs,
+            action=safe_action,
+            next_priv_obs=next_priv_obs,
+            rul_predictor=rul_predictor,
+            gamma=agent.gamma,
+            mean_step_reward=float(np.mean(episode_rewards)),
+        )
 
         # Truncation vs termination: true EOL termination or tail-absorbed truncation ends future target
         replay_buffer.add(
@@ -371,6 +412,7 @@ def main():
         if terminated or truncated:
             obs, _ = env.reset()
             priv_obs = np.zeros(priv_dim, dtype=np.float32)
+            episode_rewards = []
 
         # Periodic Evaluation
         if step % args.eval_interval == 0 or step == args.total_steps:

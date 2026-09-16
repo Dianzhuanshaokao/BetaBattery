@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 class SingleMLPModel(nn.Module):
     """Single Multi-Layer Perceptron member within the Deep Ensemble."""
 
-    def __init__(self, input_dim: int = 18, hidden_dim: int = 128, output_dim: int = 16):
+    def __init__(self, input_dim: int = 21, hidden_dim: int = 128, output_dim: int = 16):
         super().__init__()
         self.input_dim = input_dim
         self.output_dim = output_dim
@@ -40,7 +40,8 @@ class DeepEnsembleTransitionModel:
     
     Adheres to AlphaLIB specifications:
     - Composed of 5 ~ 10 independently trained MLP networks.
-    - Input: 18-dim feature vector (10 state channels + 3 MSCC C-rates + 3 C-rate squared + avg_c + avg_c_sq).
+    - Input: 21-dim feature vector (10 state channels + 4 MSCC C-rates + 4 C-rate squared
+      + avg_c + avg_c_sq + 1 ambient-temperature context).
     - Output: 16 target channels (10 delta states Delta s + 3 diagnostics + 3 risks).
     - Prediction: Ensemble mean provides expected next state, diagnostics, and risks;
       Ensemble variance/standard deviation quantifies epistemic uncertainty.
@@ -63,7 +64,7 @@ class DeepEnsembleTransitionModel:
         self,
         num_models: int = 5,
         hidden_dim: int = 128,
-        input_dim: int = 18,
+        input_dim: int = 21,
         output_dim: int = 22,
         device: str | torch.device = "cpu",
         config: dict[str, Any] | None = None,
@@ -91,7 +92,12 @@ class DeepEnsembleTransitionModel:
             self.load_weights(weights_path)
 
     @classmethod
-    def _extract_features(cls, states: np.ndarray, actions: np.ndarray) -> np.ndarray:
+    def _extract_features(
+        cls,
+        states: np.ndarray,
+        actions: np.ndarray,
+        contexts: np.ndarray | None = None,
+    ) -> np.ndarray:
         """Construct nonlinear polynomial feature expansion from state and action arrays."""
         states = np.asarray(states, dtype=float)
         actions = np.asarray(actions, dtype=float)
@@ -101,13 +107,20 @@ class DeepEnsembleTransitionModel:
             actions = actions.reshape(1, -1)
         if actions.shape[1] != 4:
             raise ValueError(f"DeepEnsembleTransitionModel requires exactly 4 action values, got {actions.shape[1]}")
+        if contexts is None:
+            contexts = np.full((states.shape[0], 1), 298.15, dtype=float)
+        contexts = np.asarray(contexts, dtype=float)
+        if contexts.ndim == 1:
+            contexts = contexts.reshape(-1, 1)
+        if contexts.shape != (states.shape[0], 1):
+            raise ValueError(f"DeepEnsembleTransitionModel requires contexts shape (N, 1), got {contexts.shape}")
 
         c_rates = actions
         avg_c = np.mean(c_rates, axis=1, keepdims=True)
         avg_c_sq = np.mean(c_rates**2, axis=1, keepdims=True)
         c_sq = c_rates**2
 
-        return np.concatenate([states, c_rates, c_sq, avg_c, avg_c_sq], axis=1)
+        return np.concatenate([states, c_rates, c_sq, avg_c, avg_c_sq, contexts], axis=1)
 
     def fit(
         self,
@@ -126,6 +139,7 @@ class DeepEnsembleTransitionModel:
             next_states = data_or_states["next_states"]
             diagnostics = data_or_states["diagnostics"]
             risks = data_or_states["risks"].copy()
+            contexts = data_or_states.get("contexts")
             if "priv_obs" in data_or_states and data_or_states["priv_obs"].shape[1] > 0:
                 priv_obs = data_or_states["priv_obs"]
         else:
@@ -134,6 +148,7 @@ class DeepEnsembleTransitionModel:
             next_states = args[1]
             diagnostics = args[2]
             risks = args[3]
+            contexts = args[5] if len(args) > 5 else None
             if len(args) > 4:
                 priv_obs = args[4]
 
@@ -147,7 +162,7 @@ class DeepEnsembleTransitionModel:
             target_list.append(priv_obs)
         targets = np.concatenate(target_list, axis=1)
 
-        features = self._extract_features(states, actions)
+        features = self._extract_features(states, actions, contexts)
         n_samples, feat_dim = features.shape
         target_dim = targets.shape[1]
         if feat_dim != self.input_dim or target_dim != self.output_dim:
@@ -213,7 +228,12 @@ class DeepEnsembleTransitionModel:
         self.is_fitted = True
         return float(np.mean(losses))
 
-    def predict_ensemble(self, states: np.ndarray, actions: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    def predict_ensemble(
+        self,
+        states: np.ndarray,
+        actions: np.ndarray,
+        contexts: np.ndarray | None = None,
+    ) -> tuple[np.ndarray, np.ndarray]:
         """Run forward inference across all ensemble members.
         
         Returns:
@@ -223,13 +243,12 @@ class DeepEnsembleTransitionModel:
         if not self.is_fitted or self.input_mean is None or self.target_mean is None:
             raise RuntimeError("DeepEnsembleTransitionModel must be fitted before predict_ensemble.")
 
-        features = self._extract_features(states, actions)
+        features = self._extract_features(states, actions, contexts)
         if features.shape[1] != self.input_mean.shape[0]:
-            if features.shape[1] > self.input_mean.shape[0]:
-                features = features[:, :self.input_mean.shape[0]]
-            else:
-                pad_width = ((0, 0), (0, self.input_mean.shape[0] - features.shape[1]))
-                features = np.pad(features, pad_width, mode="constant")
+            raise RuntimeError(
+                "Transition checkpoint feature dimension is incompatible with the required "
+                "ambient-temperature context; retrain the surrogate on contexts [N,1]"
+            )
 
         X_norm = (features - self.input_mean) / self.input_std
         X_tensor = torch.as_tensor(X_norm, dtype=torch.float32, device=self.device)
@@ -263,8 +282,12 @@ class DeepEnsembleTransitionModel:
 
         state_vec = np.array([float(state.get(k, 0.0)) for k in self._state_keys], dtype=float).reshape(1, -1)
         action_vec = c_rates.reshape(1, -1)
+        context_vec = np.asarray(
+            [[float(context.get("ambient_temperature_k", state.get("temperature_k", 298.15)))]],
+            dtype=float,
+        )
 
-        mean_pred, std_pred = self.predict_ensemble(state_vec, action_vec)
+        mean_pred, std_pred = self.predict_ensemble(state_vec, action_vec, context_vec)
         mean_pred = mean_pred[0]
         std_pred = std_pred[0]
 

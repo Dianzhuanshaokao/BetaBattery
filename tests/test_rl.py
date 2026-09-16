@@ -12,9 +12,8 @@ def test_deprecated_baseline_env_raises_error():
         BatteryChargingEnv("configs/rl_config.json")
 
 
-def test_lifecycle_battery_env_gym_interface():
-    config_path = "configs/rl_lifecycle_config.json"
-    env = LifecycleBatteryChargingEnv(config_path=config_path)
+def test_lifecycle_battery_env_gym_interface(lifecycle_env_config):
+    env = LifecycleBatteryChargingEnv(config_path=str(lifecycle_env_config))
     
     obs, info = env.reset()
     assert len(obs) == 10  # [soh, R, T, throughput, lli, lam_ne, lam_pe, soh_trend, R_trend, uncertainty]

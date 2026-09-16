@@ -8,11 +8,8 @@ from lifecycle.contracts import LifecycleAction, LifecycleState
 from transition_model.model import ProbabilisticTransitionModel
 
 
-def test_surrogate_transition_model_fit_save_load_predict():
-    # 1. Load real physics transition data slice
-    physics_npz = Path(__file__).resolve().parents[1] / "results/transition_data/oxford_transitions_physics.npz"
-    raw = np.load(physics_npz)
-    data_arrays = {k: raw[k][:25] for k in raw.files}
+def test_surrogate_transition_model_fit_save_load_predict(transition_arrays):
+    data_arrays = {k: v[:25] for k, v in transition_arrays.items()}
 
     # 2. Instantiate model with surrogate backend
     model = ProbabilisticTransitionModel(

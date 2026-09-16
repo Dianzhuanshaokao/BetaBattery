@@ -185,7 +185,7 @@ $$r_t = - \left( 1.0 \cdot \frac{\Delta\text{SOH}_t}{0.010\%} + 0.6 \cdot \frac{
   $$\mathbb{E} \left[ \sum_{t=0}^{\infty} \gamma^t c^{(k)}(s_t, a_t) \right] \le d_k, \quad k \in \{1, 2, 3, 4\}$$
   对应四个独立物理通道：时间死线偏差 $c_{\text{time}}$、最高温升 $c_{\text{temp}}$、极化电压 $c_{\text{volt}}$ 与析锂过电位 $c_{\text{plate}}$；
 - **多通道 Twin Cost Critic 架构**：
-  $Q_{C1}, Q_{C2}: \mathbb{R}^{10+6+3} \to \mathbb{R}^4$，以保守上界 $\max(Q_{C1,k}, Q_{C2,k})$ 评估各通道累计约束风险；
+  $Q_{C1}, Q_{C2}: \mathbb{R}^{10+6+4} \to \mathbb{R}^4$，以保守上界 $\max(Q_{C1,k}, Q_{C2,k})$ 评估各通道累计约束风险；
 - **自适应对偶梯度上升**：
   每个通道拥有独立的非负对偶乘子 $\lambda_k = \exp(\zeta_k) \in [0, \lambda_{\max}]$。Actor 优化目标中引入加权惩罚项 $\sum_{k=1}^4 \lambda_k Q_{C,k}(s, p, a)$；
   对偶乘子随当前约束裕度动态自适应：

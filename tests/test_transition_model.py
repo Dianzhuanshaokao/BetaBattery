@@ -25,10 +25,8 @@ def test_transition_model_raises_error_when_unfitted():
         model.step(state=state, action=action)
 
 
-def test_transition_model_outputs_next_state_risk_and_priv_obs():
-    physics_npz = Path("results/transition_data/oxford_transitions_physics.npz")
-    raw = np.load(physics_npz)
-    data_arrays = {k: raw[k][:30] for k in raw.files}
+def test_transition_model_outputs_next_state_risk_and_priv_obs(transition_arrays):
+    data_arrays = {k: v[:30] for k, v in transition_arrays.items()}
 
     model = ProbabilisticTransitionModel(
         {
@@ -61,10 +59,8 @@ def test_transition_model_outputs_next_state_risk_and_priv_obs():
     assert "delta_l_sei" in out.priv_obs
 
 
-def test_transition_model_step_contract():
-    physics_npz = Path("results/transition_data/oxford_transitions_physics.npz")
-    raw = np.load(physics_npz)
-    data_arrays = {k: raw[k][:30] for k in raw.files}
+def test_transition_model_step_contract(transition_arrays):
+    data_arrays = {k: v[:30] for k, v in transition_arrays.items()}
 
     model = ProbabilisticTransitionModel(
         {

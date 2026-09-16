@@ -10,9 +10,8 @@ from degradation.data_factory import TransitionDatasetFactory, SingleChargeOutco
 from lifecycle.contracts import ConstraintCosts, LifecycleAction, LifecycleState, TransitionRisks
 
 
-def test_generate_shard_and_merge_shards(tmp_path: Path):
-    physics_npz = Path(__file__).resolve().parents[1] / "results/transition_data/oxford_transitions_physics.npz"
-    raw = np.load(physics_npz)
+def test_generate_shard_and_merge_shards(tmp_path: Path, transition_arrays):
+    raw = transition_arrays
 
     # 1. Generate 3 shards of 10 samples each from real physics transitions
     shard_paths = []

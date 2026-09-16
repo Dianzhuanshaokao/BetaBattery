@@ -81,7 +81,12 @@ class ProbabilisticTransitionModel:
             self.load_weights(self.config["weights_path"])
 
     @classmethod
-    def _extract_features(cls, states: np.ndarray, actions: np.ndarray) -> np.ndarray:
+    def _extract_features(
+        cls,
+        states: np.ndarray,
+        actions: np.ndarray,
+        contexts: np.ndarray | None = None,
+    ) -> np.ndarray:
         """Construct nonlinear polynomial feature expansion from state and action arrays."""
         states = np.asarray(states, dtype=float)
         actions = np.asarray(actions, dtype=float)
@@ -91,13 +96,20 @@ class ProbabilisticTransitionModel:
             actions = actions.reshape(1, -1)
         if actions.shape[1] != 4:
             raise ValueError(f"Transition model requires exactly 4 action values, got {actions.shape[1]}")
+        if contexts is None:
+            contexts = np.full((states.shape[0], 1), 298.15, dtype=float)
+        contexts = np.asarray(contexts, dtype=float)
+        if contexts.ndim == 1:
+            contexts = contexts.reshape(-1, 1)
+        if contexts.shape != (states.shape[0], 1):
+            raise ValueError(f"Transition model requires contexts shape (N, 1), got {contexts.shape}")
 
         c_rates = actions
         avg_c = np.mean(c_rates, axis=1, keepdims=True)
         avg_c_sq = np.mean(c_rates**2, axis=1, keepdims=True)
         c_sq = c_rates**2
 
-        return np.concatenate([states, c_rates, c_sq, avg_c, avg_c_sq], axis=1)
+        return np.concatenate([states, c_rates, c_sq, avg_c, avg_c_sq, contexts], axis=1)
 
     def fit(self, data_or_states: dict[str, np.ndarray] | np.ndarray, *args, **kwargs) -> float:
         """Fit surrogate model on transition dataset arrays.
@@ -124,6 +136,7 @@ class ProbabilisticTransitionModel:
             next_states = data_or_states["next_states"]
             diagnostics = data_or_states["diagnostics"]
             risks = data_or_states["risks"]
+            contexts = data_or_states.get("contexts")
             if "priv_obs" in data_or_states and data_or_states["priv_obs"].shape[1] > 0:
                 priv_obs = data_or_states["priv_obs"]
         else:
@@ -132,6 +145,7 @@ class ProbabilisticTransitionModel:
             next_states = args[1]
             diagnostics = args[2]
             risks = args[3]
+            contexts = args[5] if len(args) > 5 else None
             if len(args) > 4:
                 priv_obs = args[4]
 
@@ -147,7 +161,7 @@ class ProbabilisticTransitionModel:
             target_list.append(priv_obs)
         targets = np.concatenate(target_list, axis=1)
 
-        X = self._extract_features(states, actions)
+        X = self._extract_features(states, actions, contexts)
         n_samples, n_features = X.shape
 
         # Closed-form Ridge regression: W = (X^T X + lambda I)^(-1) X^T (Y - mean_Y)
@@ -215,13 +229,16 @@ class ProbabilisticTransitionModel:
         # 1. If surrogate backend is active and fitted, use learned model with residual state increment
         if self.backend == "surrogate" and self.is_fitted and self.weights is not None and self.bias is not None:
             state_vec = np.array([float(state.get(k, 0.0)) for k in self._state_keys], dtype=float)
-            feat = self._extract_features(state_vec, action)
+            context_vec = np.asarray(
+                [[float(context.get("ambient_temperature_k", state.get("temperature_k", 298.15)))]],
+                dtype=float,
+            )
+            feat = self._extract_features(state_vec, action, context_vec)
             if feat.shape[1] != self.weights.shape[0]:
-                if feat.shape[1] > self.weights.shape[0]:
-                    feat = feat[:, :self.weights.shape[0]]
-                else:
-                    pad_width = ((0, 0), (0, self.weights.shape[0] - feat.shape[1]))
-                    feat = np.pad(feat, pad_width, mode="constant")
+                raise RuntimeError(
+                    "Transition checkpoint feature dimension is incompatible with the required "
+                    "ambient-temperature context; retrain the surrogate on contexts [N,1]"
+                )
             pred = (feat @ self.weights + self.bias).flatten()
 
             # Delta increments for 10 state channels

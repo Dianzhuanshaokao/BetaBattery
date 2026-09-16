@@ -30,7 +30,7 @@ class BaselineBatteryChargingEnv(gym.Env):
 class LifecycleBatteryChargingEnv(gym.Env):
     """AlphaLIB Closed-Loop Digital Twin Reinforcement Learning Environment.
 
-    Implements the lifecycle CMDP specification from `docs/comments_by_zhang/alphaLIB_digital_twin_rl_mvp.md`:
+    Implements the lifecycle CMDP specification defined by the repository `AGENTS.md` and `README.md`:
     - Action: Complete 0% -> 100% charging protocol [C1, C2, C3, C4].
     - Observation: 10-dimensional belief state [SOH, R, T, Throughput, LLI, LAM_NE, LAM_PE,
       SOH trend, R trend, uncertainty].
@@ -134,6 +134,9 @@ class LifecycleBatteryChargingEnv(gym.Env):
         initial = self._initial_state()
         self.belief = self.twin.initialize(initial_mean=initial, initial_std=self.config["twin"].get("initial_std", {}))
         self.episode_context = self.twin.sample_episode_context(self.belief)
+        self.episode_context["ambient_temperature_k"] = float(
+            self.config.get("ambient_temperature_k", initial["temperature_k"])
+        )
         self.current_step = 0
         self.history = []
 
@@ -161,6 +164,7 @@ class LifecycleBatteryChargingEnv(gym.Env):
 
     def step(self, action):
         action = np.asarray(action, dtype=float)
+        pre_action_state = LifecycleState.from_dict(self.belief.mean)
         safe_action, constraint_report = self.safety_shield.enforce(
             action=action,
             transition_model=self.transition_model,
@@ -214,7 +218,7 @@ class LifecycleBatteryChargingEnv(gym.Env):
         truncated = bool(self.current_step >= self.max_steps)
 
         sample = build_episode_step_sample(
-            state=LifecycleState(**prediction.mean),
+            state=pre_action_state,
             action=LifecycleAction.from_array(safe_action),
             next_state=LifecycleState(**self.belief.mean),
             constraints=ConstraintCosts(

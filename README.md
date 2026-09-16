@@ -217,14 +217,14 @@ flowchart TD
   - **环境接口**：`LifecycleBatteryChargingEnv` 显式开放 `privileged_observation_space`（6 维 `Box`），并在 `reset()` 与 `step()` 的 `info["priv_obs"]` / `info["privileged_observations"]` 中实时产出，同时支持 `env.get_privileged_observation()` 便捷获取。
 - **多通道自适应拉格朗日乘子与 Cost Critic 架构**：
   - **向量约束空间**：将 CMDP 划分为时间偏差 $c_{\text{time}}$、最高温升 $c_{\text{temp}}$、极化电压 $c_{\text{volt}}$ 与析锂过电位 $c_{\text{plate}}$ 四个独立通道；
-  - **Twin Cost Critic**：$QC_1, QC_2: \mathbb{R}^{10+6+3} \to \mathbb{R}^4$，以保守上界 $\max(QC_{1,k}, QC_{2,k})$ 评估四通道约束累积违背风险；
+  - **Twin Cost Critic**：$QC_1, QC_2: \mathbb{R}^{10+6+4} \to \mathbb{R}^4$，以保守上界 $\max(QC_{1,k}, QC_{2,k})$ 评估四通道约束累积违背风险；
   - **独立对偶变量**：$\boldsymbol{\lambda} = [\lambda_{\text{time}}, \lambda_{\text{temp}}, \lambda_{\text{volt}}, \lambda_{\text{plate}}] \ge 0$，对偶更新驱动 $\lambda_k$ 随各通道安全裕度自适应调整：
     $$J(\pi) = \mathbb{E}_{s \sim \mathcal{D}, a \sim \pi} \left[ \min_{j=1,2} Q_j(s, p, a) - \alpha \log \pi(a|s) - \sum_{k=1}^4 \lambda_k Q_{C,k}(s, p, a) \right]$$
 - **周期性 P2D 数字孪生锚点校准机制**：
   - 在 RL 在线交互过程中，每隔 $K_{\text{anchor}} = 500$ 步执行一次 P2D 真实物理金标校验；
   - 计算代理模型与真实 P2D 动力学之间的状态残差 $\Delta b = b_{t+1}^{\text{P2D}} - \hat{b}_{t+1}$，通过 EMA 在线更新数字孪生残差模型（`residual_bias_active.json`），消除长程全生命周期累计漂移。
 - **两阶段梯度/二分动作收缩算法 (`SafetyShield`)**：
-  - **Stage 0（物理裁剪）**：截断至动作上下界 $[C_{\text{min}}, C_{\text{max}}]^3$；
+  - **Stage 0（物理裁剪）**：截断至动作上下界 $[C_{\text{min}}, C_{\text{max}}]^4$；
   - **Stage 1（时间死线对齐）**：利用电荷守恒时间灵敏度梯度 $g_i = \frac{\partial t}{\partial C_i} \approx -\frac{\Delta \text{SOC}_i}{C_i^2}$，沿时间误差 $e_t = t_{\text{curr}} - \tau_{\text{ref}}$ 整体平移倍率中枢：
     $$\Delta a_i = - \frac{e_t}{\sum_j g_j^2 + \epsilon} g_i \cdot \alpha$$
     将充电时长稳定拉回至目标区间 $[\tau_{\text{ref}} - \tau_{\epsilon}, \tau_{\text{ref}} + \tau_{\epsilon}]$；

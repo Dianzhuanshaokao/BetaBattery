@@ -2,8 +2,8 @@
 Offline training script for Stage E ActionConditionedRULPredictor.
 
 Fits both:
-1. Actor-observable mode (13-dim): [s_macro (10), a (3)]
-2. Critic-privileged mode (19-dim): [s_macro (10), priv_obs (6), a (3)]
+1. Actor-observable mode (14-dim): [s_macro (10), a (4)]
+2. Critic-privileged mode (20-dim): [s_macro (10), priv_obs (6), a (4)]
 
 Using empirical transition data from results/transition_data/oxford_transitions_2000.npz.
 Saves models to results/rul_prediction/.
@@ -33,7 +33,7 @@ def train_rul_models(
 
     data = np.load(data_file)
     states = data["states"]        # (N, 10)
-    actions = data["actions"]      # (N, 3)
+    actions = data["actions"]      # (N, 4)
     next_states = data["next_states"]  # (N, 10)
     priv_obs = data["priv_obs"]    # (N, 6)
     risks = data["risks"]          # (N, 3)
