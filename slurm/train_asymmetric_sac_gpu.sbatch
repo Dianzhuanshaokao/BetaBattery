@@ -50,11 +50,18 @@ if ! python -c "import torch; exit(0 if torch.cuda.is_available() else 1)"; then
     DEVICE="cpu"
 fi
 
+RUL_PREDICTOR="results/rul_prediction/rul_predictor_critic.joblib"
+if [ ! -f "${RUL_PREDICTOR}" ]; then
+    echo "[Error] Missing ${RUL_PREDICTOR}; train Stage E RUL predictors before Stage D RL."
+    exit 1
+fi
+
 python src/rl/train_agent.py \
     --env-config configs/rl_lifecycle_config.json \
     --offline-transitions results/transition_data/oxford_transitions_physics.npz \
     --surrogate-weights results/transition_model/oxford_ensemble_surrogate.npz \
     --residual-bias results/surrogate_calibration/residual_bias.json \
+    --rul-predictor "${RUL_PREDICTOR}" \
     --total-steps 3000 \
     --warmup-steps 200 \
     --anchor-interval 500 \

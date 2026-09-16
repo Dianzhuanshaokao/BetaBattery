@@ -122,14 +122,22 @@ def run_p2d_anchor_calibration(
     states = offline_data["states"]
     actions = offline_data["actions"]
     next_states = offline_data["next_states"]
+    contexts = offline_data.get("contexts")
 
     idx = int(np.random.randint(0, len(states)))
     s_anchor = states[idx]
     a_anchor = actions[idx]
     s_next_p2d = next_states[idx]
+    ambient_temperature_k = (
+        float(contexts[idx, 0]) if contexts is not None else float(s_anchor[env._state_keys.index("temperature_k")])
+    )
 
     state_dict = {k: float(s_anchor[i]) for i, k in enumerate(env._state_keys)}
-    pred_output = env.transition_model.step(state_dict, a_anchor)
+    pred_output = env.transition_model.step(
+        state_dict,
+        a_anchor,
+        context={"ambient_temperature_k": ambient_temperature_k},
+    )
     pred_dict = pred_output.next_state
 
     p2d_dict = {k: float(s_next_p2d[i]) for i, k in enumerate(env._state_keys)}
@@ -329,7 +337,7 @@ def main():
     # Load Stage E RUL Predictor for V_tail tail valuation on horizon truncation
     rul_predictor = None
     rul_path = Path(args.rul_predictor)
-    if not rul_path.exists():
+    if not rul_path.exists() and args.rul_predictor == "results/rul_prediction/rul_predictor_critic.joblib":
         fallback_rul = project_root / "results/rul_prediction/rul_predictor_actor.joblib"
         if fallback_rul.exists():
             rul_path = fallback_rul
@@ -339,7 +347,13 @@ def main():
             rul_predictor = ActionConditionedRULPredictor.load(rul_path)
             print(f"Loaded Stage E RUL Predictor for V_tail from {rul_path} (dim={rul_predictor.input_dim})", flush=True)
         except Exception as e:
-            print(f"Warning: Failed to load Stage E RUL Predictor ({e}). Using linear fallback for V_tail.", flush=True)
+            print(f"Warning: Failed to load Stage E RUL Predictor ({e}).", flush=True)
+
+    if rul_predictor is None and args.total_steps >= env.max_steps:
+        raise FileNotFoundError(
+            "A fitted RUL predictor is required before RL training can reach the truncation horizon; "
+            f"expected predictor at {rul_path}"
+        )
 
     # 4. Training Loop
     print(

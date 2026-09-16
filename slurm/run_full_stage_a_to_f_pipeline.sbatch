@@ -151,12 +151,21 @@ if [ "${START_STEP}" -le 4 ]; then
     echo "Start time: $(date)"
     echo "============================================================"
 
+    if [ ! -f results/rul_prediction/rul_predictor_critic.joblib ]; then
+      echo "[Step 4] Preparing required Stage E RUL tail-value predictor before RL..."
+      python scripts/train_rul_predictors.py \
+        --data results/transition_data/oxford_transitions_physics.npz \
+        --output-dir results/rul_prediction \
+        --n-estimators 300
+    fi
+
     echo "[Step 4] Training Asymmetric SAC-Lagrangian agent with SafetyShield..."
     python src/rl/train_agent.py \
       --env-config configs/rl_lifecycle_config.json \
       --offline-transitions results/transition_data/oxford_transitions_physics.npz \
       --surrogate-weights results/transition_model/oxford_ensemble_surrogate.npz \
       --residual-bias results/surrogate_calibration/residual_bias.json \
+      --rul-predictor results/rul_prediction/rul_predictor_critic.joblib \
       --total-steps 3000 \
       --warmup-steps 200 \
       --anchor-interval 500 \
@@ -196,11 +205,15 @@ if [ "${START_STEP}" -le 5 ]; then
     echo "Start time: $(date)"
     echo "============================================================"
 
-    echo "[Step 5] Training dual-mode RUL heads (Actor 14-dim & Critic 20-dim)..."
-    python scripts/train_rul_predictors.py \
-      --data results/transition_data/oxford_transitions_physics.npz \
-      --output-dir results/rul_prediction \
-      --n-estimators 300
+    if [ ! -f results/rul_prediction/rul_predictor_actor.joblib ] || [ ! -f results/rul_prediction/rul_predictor_critic.joblib ]; then
+      echo "[Step 5] Training dual-mode RUL heads (Actor 14-dim & Critic 20-dim)..."
+      python scripts/train_rul_predictors.py \
+        --data results/transition_data/oxford_transitions_physics.npz \
+        --output-dir results/rul_prediction \
+        --n-estimators 300
+    else
+      echo "[Step 5] Reusing RUL heads prepared before Stage D training."
+    fi
 
     echo "[Step 5] Generating Stage E RUL deep-dive dashboard..."
     python scripts/plot_rul_prediction_deepdive.py \
