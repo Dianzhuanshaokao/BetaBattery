@@ -21,7 +21,7 @@ from calibration.vito_observation import (
 
 def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--data-root", type=Path, default=PROJECT_ROOT / "data" / "LG_MJ1")
+    parser.add_argument("--data-root", type=Path, default=PROJECT_ROOT / "data" / "VITO_MJ1")
     parser.add_argument("--clean-root", type=Path)
     parser.add_argument("--cell-id", type=int)
     parser.add_argument("--target-c-rate", type=float, default=1.0)

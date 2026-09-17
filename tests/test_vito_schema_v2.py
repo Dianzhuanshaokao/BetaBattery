@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 
-MANIFEST_DIR = Path("data/LG_MJ1/manifests")
+MANIFEST_DIR = Path("data/VITO_MJ1/manifests")
 
 
 def test_vito_schema_declares_required_artifacts_and_columns():
@@ -43,8 +43,39 @@ def test_vito_source_manifest_is_restricted_to_approved_25c_cells():
 def test_gitignore_preserves_manifests_but_ignores_downloaded_data():
     gitignore = Path(".gitignore").read_text()
     assert "data/**" in gitignore
-    assert "!data/LG_MJ1/manifests/*.json" in gitignore
-    assert "!data/LG_MJ1/manifests/*.sha256" in gitignore
+    assert "!data/VITO_MJ1/manifests/*.json" in gitignore
+    assert "!data/VITO_MJ1/manifests/*.sha256" in gitignore
+    assert "!data/LG_MJ1/manifests/*.json" not in gitignore
+
+
+def test_vito_directory_skeleton_has_clean_raw_ignore_and_placeholders():
+    data_root = Path("data/VITO_MJ1")
+    raw_gitignore = data_root / "sources" / "vito_4tu_2021" / "raw" / ".gitignore"
+
+    assert raw_gitignore.read_text().splitlines() == [
+        "# Raw VITO files are large licensed inputs and must never be committed.",
+        "*",
+        "!.gitignore",
+    ]
+    assert (data_root / "sources" / "vito_4tu_2021" / "metadata" / ".gitkeep").is_file()
+    assert (
+        data_root / "cleaned" / "schema_v2" / "vito_4tu_2021" / "cells" / ".gitkeep"
+    ).is_file()
+
+
+def test_manifest_loader_resolves_schema_next_to_source_manifest(tmp_path):
+    from data_ingestion.vito_manifest import load_source_manifest
+
+    manifest_dir = tmp_path / "manifests"
+    manifest_dir.mkdir()
+    source_path = manifest_dir / "vito_4tu_2021_source.json"
+    schema_path = manifest_dir / "schema_v2.json"
+    source_path.write_text((MANIFEST_DIR / source_path.name).read_text())
+    schema_path.write_text((MANIFEST_DIR / schema_path.name).read_text())
+
+    manifest = load_source_manifest(source_path, selected_cell_ids={78})
+
+    assert [entry["cell_id"] for entry in manifest["files"]] == [78]
 
 
 def test_manifest_loader_validates_schema_and_selected_cells():
@@ -57,6 +88,7 @@ def test_manifest_loader_validates_schema_and_selected_cells():
 def test_manifest_loader_rejects_extra_or_duplicate_cells(tmp_path):
     from data_ingestion.vito_manifest import load_source_manifest
 
+    (tmp_path / "schema_v2.json").write_text((MANIFEST_DIR / "schema_v2.json").read_text())
     source = json.loads((MANIFEST_DIR / "vito_4tu_2021_source.json").read_text())
     source["files"].append(dict(source["files"][0], cell_id=999))
     extra = tmp_path / "extra.json"
@@ -75,6 +107,7 @@ def test_manifest_loader_rejects_extra_or_duplicate_cells(tmp_path):
 def test_manifest_loader_rejects_wrong_schema_or_processing_version(tmp_path):
     from data_ingestion.vito_manifest import load_source_manifest
 
+    (tmp_path / "schema_v2.json").write_text((MANIFEST_DIR / "schema_v2.json").read_text())
     source = json.loads((MANIFEST_DIR / "vito_4tu_2021_source.json").read_text())
     source["schema_version"] = "1"
     wrong_schema = tmp_path / "wrong-schema.json"

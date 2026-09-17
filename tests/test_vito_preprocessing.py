@@ -4,10 +4,14 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from data.LG_MJ1.process_vito_4tu import VitoCellCleaner, normalize_vito_columns
+from data.VITO_MJ1.process_vito_4tu import VitoCellCleaner, normalize_vito_columns
 
 
 FIXTURE = Path(__file__).parent / "fixtures" / "vito_mini" / "cell78.csv"
+
+
+def test_vito_processor_lives_in_canonical_data_root():
+    assert Path("data/VITO_MJ1/process_vito_4tu.py").is_file()
 
 
 def test_normalize_vito_columns_maps_real_source_names_and_preserves_sign():

@@ -15,11 +15,12 @@ _EXPECTED_PROCESSING_VERSION = "schema-v2"
 
 def load_source_manifest(path: Path, selected_cell_ids: Iterable[int] | None = None) -> dict:
     """Load and validate a VITO source manifest, optionally selecting cell IDs."""
-    manifest = json.loads(Path(path).read_text(encoding="utf-8"))
+    path = Path(path)
+    manifest = json.loads(path.read_text(encoding="utf-8"))
     for key in ("record_doi", "record_id", "schema_version", "processing_version", "license", "files"):
         if key not in manifest:
             raise ValueError(f"source manifest missing required key: {key}")
-    schema_path = Path(__file__).resolve().parents[2] / "data" / "LG_MJ1" / "manifests" / "schema_v2.json"
+    schema_path = path.with_name("schema_v2.json")
     schema = json.loads(schema_path.read_text(encoding="utf-8"))
     if manifest["schema_version"] != _EXPECTED_SCHEMA_VERSION or schema.get("schema_version") != _EXPECTED_SCHEMA_VERSION:
         raise ValueError("unsupported schema version")

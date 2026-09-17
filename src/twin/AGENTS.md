@@ -1,55 +1,41 @@
-# Digital Twin Module Agent Guidelines (`src/twin/`)
+# Digital Twin 规范（`src/twin/`）
 
-## 1. Module Role & Pipeline Stage
-- **Pipeline Stage**: Stage A (Digital Twin Posterior Representation & Belief State Tracking)
-- **Core Objective**: Maintain the probabilistic digital twin belief state $p(\theta \mid D)$ representing 9 physical degradation parameters, manage epistemic parameter uncertainty, provide residual calibration corrections between P2D simulation and physical observations, and support posterior sampling for domain randomization.
+## 1. 职责
 
----
+本模块维护本征/退化参数 posterior、9 维物理 belief、10 维 Actor belief state、RPT 粒子更新和代理—P2D 残差；不得把代理自身输出当成观测。
 
-## 2. Key Components & Architecture (`posterior.py`)
+## 2. 后验结构
 
-### 2.1 `TwinPosterior`
-- **Parameter Representation**: Maintains Gaussian approximation $(\boldsymbol{\mu}_\theta, \boldsymbol{\Sigma}_\theta)$ over 9 physical degradation parameters bounded by physical limits from `configs/calibration_spec.json`.
-- **Posterior Sampling (`sample_parameters(n)`)**: Generates randomized parameter vectors for robust domain randomization in RL training (`src/rl/env.py`) and simulation sweeps.
-- **Belief State Update**: Incorporates newly observed diagnostic features (e.g. at periodic RPT checkpoints) via Bayesian updating or Kalman-like filter recursions.
-- **Uncertainty Quantification**: Computes an epistemic uncertainty score ($\text{Trace}(\boldsymbol{\Sigma}_\theta)$ or normalized determinant) injected directly into `LifecycleState.uncertainty_score`.
-- **Residual Correction**: Fits and applies additive or multiplicative residual correction terms $\Delta y(t) = y_{\text{empirical}}(t) - y_{\text{P2D}}(t, \hat{\theta})$ to account for unmodeled side reactions.
+- BOL 本征参数：每颗电芯 11 维 posterior，population 层级汇总。
+- 退化参数：25°C 全体共享一组 7 维 posterior。
+- 每个物理循环重新从 posterior 采样，保留样本 lineage 与随机种子。
+- 本征与退化参数必须分开序列化，防止 DVA 覆盖 `eps_s/theta`。
 
----
+## 3. Belief 合同
 
-## 3. Path Conventions & Configurations
+- `p2d_state [9]`：`SOH,R,T,throughput,LLI,LAM_NE,LAM_PE,SOH_trend,R_trend`。
+- `belief_state [10]`：九维 posterior mean 加 `uncertainty_score`。
+- `belief_std [9]`：九维 posterior 标准差，单独保存。
+- `uncertainty_score` 为每维 std 除以 VITO train split `q95-q05` 后的 RMS。尺度必须版本化并随 checkpoint 保存。
 
-### 3.1 Input Resources
-- **Configuration Specs (`configs/`)**:
-  - `configs/calibration_spec.json`: Nominal parameter values, standard deviations, and physical bounds.
-  - `configs/posterior_sampling_config.json`: Prior definitions and sampling hyperparameters.
-- **Calibration Outputs (`results/`)**:
-  - Checkpoint and sample matrices from `results/surrogate_calibration/` or `results/sbi_Pouches/`.
+## 4. RPT 间传播与校正
 
-### 3.2 Path Resolution Hygiene
-```python
-from pathlib import Path
-import os
+- RPT 之间按每个物理循环使用代理非线性传播，`LLI/LAM` 增量必须非负。
+- 代理预测不是观测，不得递归收窄 posterior。
+- 到达真实 RPT checkpoint 时使用粒子似然/权重更新；退化量不得校正到上一次确认锚点以下。
+- RPT 周期和时间单独记账，不计入控制 EOL 圈或奖励时间。
+- 残差模型只能用真实 RPT 或真实 P2D 锚点更新；必须保存更新来源。
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-CALIBRATION_SPEC = PROJECT_ROOT / "configs" / "calibration_spec.json"
-SAMPLING_CONFIG = PROJECT_ROOT / "configs" / "posterior_sampling_config.json"
-CALIBRATION_RESULTS = Path(os.getenv("BETABATTERY_RESULTS_DIR", PROJECT_ROOT / "results")) / "surrogate_calibration"
-```
+## 5. 路径
 
----
+- 输入：`results/sbi_lg_mj1/`、`results/degradation_calibration/lg_mj1_25c/`。
+- 输出：`results/twin/lg_mj1_25c/`，包含 posterior、belief scales、RPT updates、residual checkpoints。
+- 禁止默认读取 `sbi_Pouches`、Oxford 或 Kokam 产物。
 
-## 4. Submodule Dependencies
-- **Upstream**: Ingests posterior samples and covariance estimates from `src/calibration/`.
-- **Downstream**:
-  - Injects parameter samples into `src/degradation/simulator.py` for Monte Carlo sweeps.
-  - Provides belief state distributions and uncertainty scores to `src/rl/env.py` and `src/transition_model/`.
-
----
-
-## 5. Verification & Test Commands
-Run digital twin posterior tests with `PYTHONPATH=src`:
+## 6. 验证
 
 ```bash
 PYTHONPATH=src pytest tests/test_twin_posterior.py -v
 ```
+
+测试必须覆盖每圈重采样、非负传播、RPT 单调锚点、无观测时不自校正、九维尺度归一化和可复现序列化。

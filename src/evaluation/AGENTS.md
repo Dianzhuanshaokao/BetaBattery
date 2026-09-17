@@ -1,59 +1,48 @@
-# Evaluation Module Agent Guidelines (`src/evaluation/`)
+# Evaluation 规范（`src/evaluation/`）
 
-## 1. Module Role & Pipeline Stage
-- **Pipeline Stage**: Stage F (P2D Replay Referee & 5-Policy Benchmark Evaluation)
-- **Core Objective**: Verify policy validity, safety compliance, and digital twin fidelity by executing closed-loop multi-cycle aging rollouts across candidate fast-charging policies against the ground-truth PyBaMM P2D physics solver.
+## 1. 职责
 
----
+Stage F 使用与训练隔离的 VITO-MJ1 P2D 场景进行闭环裁判，比较寿命—时间 Pareto、安全性、孪生保真度与策略排序；不得把旧 Kokam 数字当作 MJ1 结果。
 
-## 2. Key Components & Classes (`replay.py`)
+## 2. 六策略套件
 
-### 2.1 Standardized 5-Policy Suite
-1. **`CCCVPolicy` (1C CC-CV)**: Industrial reference baseline (1.0C CC to 4.2V, 0.15A CV cutoff).
-2. **`FastCCCVPolicy` (1.5C CC-CV)**: Aggressive fast-charging baseline (1.5C CC to 4.2V, 0.15A CV cutoff).
-3. **`Attia2020MSCCPolicy` (Attia 2020 MSCC)**: Nature 2020 Bayesian optimization benchmark static 4-stage protocol ([2.4C, 1.8C, 1.2C, 0.8C] to 4.2V, 0.15A CV cutoff).
-4. **`UnconstrainedSACPolicy` (Unconstrained SAC)**: Data-driven RL ablation baseline without safety shield and without Lagrangian costs ($\lambda = 0$).
-5. **`AlphaLIBPolicy` (AlphaLIB Proposed, Ours)**: Full closed-loop Constrained RL policy combining Asymmetric SAC-Lagrangian, 2-Stage `SafetyShield` (deadline gradient alignment + bisection contraction), and digital twin periodic anchor calibration.
+1. 0.5C CC-CV；
+2. 1C CC-CV；
+3. unconstrained SAC；
+4. balanced safe SAC；
+5. life-first safe SAC；
+6. time-first safe SAC。
 
-### 2.2 Closed-Loop Physics Referee (`P2DPolicyReferee`)
-- **`evaluate_policy(policy, initial_state, max_cycles, eol_soh)`**:
-  - Rolls out closed-loop aging against PyBaMM P2D (or calibrated DFN simulation).
-  - Logs cycle-level history: SOH, charging time, peak temperature $T_{\max}$, plating overpotential $\eta_{\text{plating}}$, and constraint violations.
-  - Returns $N_{\text{EOL}}$ (cycles to 80% SOH) and zero-violation compliance status.
-- **`run_benchmark(policies, max_cycles, eol_soh)`**:
-  - Executes benchmark across all 5 policies.
-  - Evaluates cross-policy life extension (%) and charging speedup (%).
+所有策略使用相同的 10→90% 终止规则：80% 后电流不超过 C4，到 4.2 V 转 CV，90% SOC 或 0.175 A 先到即停。CC-CV 基线映射为四段相同倍率。
 
-### 2.3 Trajectory Consistency & Ranking Concordance
-- **`compute_replay_consistency(predicted, observed)`**:
-  - Computes RMSE, MAE, and systematic cumulative drift Bias.
-- **`compare_strategy_rankings(twin_scores, real_scores)`**:
-  - Evaluates Spearman rank correlation coefficient ($\rho > 0.95$).
-  - Evaluates Top-1 optimal policy agreement flag (`same_top1 = True`).
+## 3. 裁判指标
 
----
+- 到 80% SOH 的物理循环数、相对 0.5C/1C 寿命变化；
+- 平均/分位 10→90% 充电时间与 Pareto 前沿/膝点；
+- 温度、4.2 V、`negative_electrode_potential_v>=0` 的违背数和幅度；
+- shield 干预率、`no_safe_fast_charge`、P2D false-safe；
+- 1/10/100/250 步代理误差、累积 bias、区间覆盖；
+- P2D 与代理的策略排序相关和 top-1 一致性。
 
-## 3. Benchmark CLI & Visualization Artifacts
-- **CLI Runner**:
-  ```bash
-  python scripts/evaluate_policy_benchmarks.py --n-cycles 60 --actor-path results/rl_training/best_actor.pt
-  ```
-- **Generated Outputs (`results/evaluation/`)**:
-  - `benchmark_summary.json`: Detailed cycle histories and scalar metrics.
-  - `benchmark_report.md`: Markdown summary table and quantitative verdicts.
-  - `benchmark_comparison_dashboard.png`: Publication-grade 6-panel comparison figure.
+默认策略从三套 safe SAC 的 VITO P2D Pareto 膝点自动选择，但报告必须保留全部三套结果。
 
----
+## 4. Joule 81-cell 边界
 
-## 4. Submodule Dependencies
-- **Upstream**: Consumes trained agent weights from `src/rl/` and physics simulation from `src/degradation/`.
-- **Downstream**: Confirms digital twin ranking reliability for `src/twin/`.
+- 仅在 VITO Stage 0–F 完整冻结后执行外部盲验证。
+- Joule 不通过不会阻止开发或删除 VITO 结果。
+- 不通过后若使用 Joule 数据诊断、重新标定或训练，所有后续结果必须标为 `Joule-adapted`；同一数据不能再次声称 blind。
+- 盲验证必须预注册指标、阈值和版本哈希，禁止看结果后改门槛。
 
----
+## 5. 路径
 
-## 5. Verification & Test Commands
-Run evaluation tests with `PYTHONPATH=src`:
+- VITO evaluation：`results/evaluation/lg_mj1_25c/`。
+- Joule blind：`results/evaluation/joule_mj1_blind/<frozen_version>/`。
+- 每个报告必须记录 cell posterior version、degradation posterior、surrogate、actor、shield、reward profile 与 random seeds。
+
+## 6. 验证
 
 ```bash
 PYTHONPATH=src pytest tests/test_evaluation_replay.py -v
 ```
+
+测试必须断言六策略完整性、相同终止规则、Pareto 膝点可复现、安全通道单位和 blind/adapted 状态机。

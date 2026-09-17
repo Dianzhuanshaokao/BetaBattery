@@ -1,7 +1,7 @@
 {
   "schema_version": "2",
-  "dataset": "LG_MJ1",
-  "description": "Canonical schema for the VITO/4TU 25 C lifecycle source.",
+  "dataset": "VITO_MJ1",
+  "description": "Canonical schema for the VITO/4TU 25 C LG MJ1 lifecycle source.",
   "artifacts": {
     "summary.csv": {"format": "csv", "path": "summary.csv"},
     "cycle_summary.csv": {"format": "csv", "path": "cycle_summary.csv"},

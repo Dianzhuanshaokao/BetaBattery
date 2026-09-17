@@ -162,12 +162,16 @@ def test_download_file_refuses_to_overwrite_an_invalid_completed_file(downloader
 
 def test_dry_run_derives_manifest_and_output_paths_from_data_root(tmp_path):
     """A disconnected --data-root must not leave dry-run pointed at repository defaults."""
-    data_root = tmp_path / "LG_MJ1"
+    data_root = tmp_path / "VITO_MJ1"
     manifest_dir = data_root / "manifests"
     manifest_dir.mkdir(parents=True)
     shutil.copyfile(
-        "data/LG_MJ1/manifests/vito_4tu_2021_source.json",
+        "data/VITO_MJ1/manifests/vito_4tu_2021_source.json",
         manifest_dir / "vito_4tu_2021_source.json",
+    )
+    shutil.copyfile(
+        "data/VITO_MJ1/manifests/schema_v2.json",
+        manifest_dir / "schema_v2.json",
     )
 
     completed = subprocess.run(

@@ -17,7 +17,7 @@ ARTIFACTS = [
 
 def _write_manifest(root: Path, include_all_cells: bool = True):
     source_manifest = json.loads(
-        (Path("data/LG_MJ1/manifests/vito_4tu_2021_source.json")).read_text()
+        (Path("data/VITO_MJ1/manifests/vito_4tu_2021_source.json")).read_text()
     )
     selected = CELL_IDS if include_all_cells else CELL_IDS[:-1]
     payload = b"fixture"
@@ -33,6 +33,9 @@ def _write_manifest(root: Path, include_all_cells: bool = True):
     manifest_path = root / "manifests" / "vito_source.json"
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
     manifest_path.write_text(json.dumps(source_manifest))
+    (manifest_path.parent / "schema_v2.json").write_text(
+        Path("data/VITO_MJ1/manifests/schema_v2.json").read_text()
+    )
     return manifest_path
 
 

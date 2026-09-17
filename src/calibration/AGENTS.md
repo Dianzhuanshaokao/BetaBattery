@@ -1,77 +1,52 @@
-# Calibration Module Agent Guidelines (`src/calibration/`)
+# Calibration 规范（`src/calibration/`）
 
-## 1. Module Role & Pipeline Stage
-- **Pipeline Stage**: Stage A (Digital Twin Calibration & Parameter Identification)
-- **Core Objective**: Invert 9 physical degradation parameters (SEI lithium diffusivity, molar volumes, activation energy, dead lithium decay, plating reaction rate, cathode/anode LAM rates, crack rate factor, negative electrode diffusion activation energy) from empirical battery cycling data using Simulation-Based Inference (SBI) and surrogate-assisted Bayesian calibration.
+## 1. 职责
 
----
+本模块负责两条严格分离的推断链：Stage 0 使用已有 SBI 模型识别 11 维新鲜电芯本征参数；Stage A 使用 VITO 25°C 诊断数据识别一组全体电芯共享的 7 维退化参数。
 
-## 2. Path Conventions & Data Ingestion
+## 2. Stage 0：只做现有 posterior 推断
 
-### 2.1 Input Data Sources (`data/`)
-This module strictly reads empirical diagnostic checkpoints and timeseries profiles from `data/`:
-- **Oxford Kokam**: `data/Oxford_Kokam/cleaned/<cell_id>/summary.csv` and `traces.csv`
-  - Default benchmark: `data/Oxford_Kokam/cleaned/40T_DriveCycle_Oxford_Kokam_cell_1`
-- **LG M50T**: `data/LG_M50T/cleaned/<cell_id>/summary.csv` and `traces.csv`
-- **XJTU**: `data/XJTU/clean/<cell_id>/summary.csv` and `traces.csv`
-- **Pouches**: `data/Pouches/clean/<batch>/manifest.json`
+- 加载现有只读模型 `data/LG_MJ1/inference_MJ1_new_200.pkl`（可由 CLI 覆盖路径）；不得重新训练、微调或替换 density estimator。该历史路径只承载模型资产，不改变 VITO 数据根。
+- 输入来自 `data/VITO_MJ1/cleaned/schema_v2/vito_4tu_2021/cells/cell_<id>/observation_100.npy`。
+- 输入合同为 `(1,100)` `float32`；其构造由 `data/AGENTS.md` 定义。
+- 每颗电芯生成 `50,000 × 11` posterior samples，并保存均值、标准差、分位数、协方差、相关矩阵和采样配置。
+- 第一条曲线用于 inference，第二条独立曲线只做 posterior predictive blind check。
+- 十颗电芯进行分层后验汇总，保留 cell-level posterior 和 population posterior；下游按循环重新采样。
+- `eps_s` 与 `theta` 仅由此 posterior 决定，任何 DVA/退化反演不得覆盖。
 
-### 2.2 Configuration Specs (`configs/`)
-- `configs/calibration_spec.json`: Prior distributions, nominal parameters, bounds, and RPT target weights.
-- `configs/posterior_sampling_config.json`: Sampling strategy, Latin Hypercube / Sobol sampling sizes, noise tolerances.
+规范输出：
 
-### 2.3 Output Artifacts (`results/`)
-All generated outputs must be directed to `results/` or dedicated subfolders:
-- `results/sbi_<dataset>/`: Posterior samples, neural density estimator weights (`.pt`), summary loss tables.
-- `results/surrogate_calibration/`: Forward surrogate calibration outputs, candidate parameter rankings, `index.json`.
-- `results/simulation_<dataset>/`: Raw PyBaMM simulation runs generated during calibration evaluations.
-- `scratch/`: Ephemeral inter-process communication files (e.g. `scratch/sim_in_<uuid>.pkl`) executed by `run_single_simulation_subproc.py`.
+```text
+results/sbi_lg_mj1/
+├── cells/cell_<id>/{posterior_samples.npy,summary.json,correlation.npy,blind_check.json}
+└── hierarchical/{population_posterior.npz,summary.json}
+```
 
----
+## 3. Stage A：7 维退化参数
 
-## 3. Path Resolution Standards
-- **Never Hardcode Home Paths**: Use dynamic path resolution relative to `PROJECT_ROOT`:
-  ```python
-  from pathlib import Path
-  import os
+25°C 十颗电芯共享以下 7 维参数：SEI diffusivity、SEI partial molar volume、dead-lithium decay、plating rate、positive LAM、negative LAM、negative cracking。SEI activation energy 和 negative-diffusivity activation energy 冻结到 45°C 阶段。
 
-  PROJECT_ROOT = Path(__file__).resolve().parents[2]
-  DEFAULT_DATA_ROOT = PROJECT_ROOT / "data" / "Oxford_Kokam" / "cleaned"
-  DEFAULT_RESULTS_ROOT = PROJECT_ROOT / "results" / "surrogate_calibration"
-  DEFAULT_SPEC_PATH = PROJECT_ROOT / "configs" / "calibration_spec.json"
-  ```
-- **CLI Standard Arguments**:
-  Expose `--data-root`, `--spec-path`, `--output-dir`, and `--cell-id` in all executable calibration scripts.
+- 先验使用论文/源域的信息先验，再由 VITO 本地数据更新。
+- 使用主动代理辅助贝叶斯标定，但最终 posterior 候选必须真实 P2D 验证。
+- 五通道标定目标固定为 `[SOH,R,LLI,LAM_NE,LAM_PE]`。
+- 每通道先归一化；全局通道权重默认不动。若明确批准学习，只允许 logits→softmax + 弱正则，并与观测噪声尺度解耦。
+- DVA 只提供相对 LLI/LAM 标签，不得被误用为本征参数反演。
 
----
+## 4. 路径与失败策略
 
-## 4. Key Components & Architecture
-- `sbi_engine.py`: Core Bayesian inference engine via `sbi`, training neural density estimators $q_\phi(\theta \mid x)$ over simulated RPT signatures.
-- `run_surrogate_calibration.py`: High-throughput surrogate-first calibration workflow that fits a fast surrogate over simulation shards and inverts optimal parameter sets.
-- `surrogate_result_index.py`: Indexing, query, and deduplication engine for parameter-simulation pairs.
-- `run_sequential_calibration.py`: Multi-checkpoint sequential Bayesian updater with checkpointing and resume capability.
-- `run_single_simulation_subproc.py`: Isolated worker executing individual PyBaMM simulations with hard subprocess timeout protection.
-- `plot_predictive_check.py` & `plot_sbi_posterior.py`: Visual posterior verification and predictive check plotting.
+- 输入默认 `data/VITO_MJ1/cleaned/schema_v2/vito_4tu_2021/`。
+- 输出使用 `results/sbi_lg_mj1/` 与 `results/degradation_calibration/lg_mj1_25c/`。
+- 临时文件使用 `scratch/lg_mj1/`。
+- 禁止将 Oxford/Kokam 设为默认输入；旧脚本只能作为显式 legacy 路径运行。
+- 模型/数据缺失、shape 不符、曲线不独立或 P2D 验证失败时 fail closed。
 
----
-
-## 5. Submodule Dependencies
-- **Upstream**: Reads raw/cleaned data from `data/`, configuration schemas from `configs/`.
-- **Downstream**: Supplies posterior parameter distributions and covariance matrices to `src/twin/posterior.py` and `src/transition_model/`.
-- **Sibling Interaction**: Invokes `src/degradation/simulator.py` and `src/degradation/rpt_features.py` for physical simulations and feature extractions.
-
----
-
-## 6. Verification & Test Commands
-Run calibration-specific tests with `PYTHONPATH=src`:
+## 5. 验证
 
 ```bash
 PYTHONPATH=src pytest tests/test_sbi.py \
-                     tests/test_single_comparison.py \
-                     tests/test_surrogate_calibration.py \
-                     tests/test_surrogate_result_index.py \
-                     tests/test_sequential_resume.py \
-                     tests/test_subprocess_timeout.py \
-                     tests/test_hybrid_priors.py \
-                     tests/test_oxford_cp_window_comparison.py -v
+  tests/test_hybrid_priors.py \
+  tests/test_surrogate_calibration.py \
+  tests/test_sequential_resume.py -v
 ```
+
+新增实现必须先补测试，覆盖 pickle 兼容性、100 点输入、50k 采样、分层汇总、blind check 隔离与 7 维参数顺序。

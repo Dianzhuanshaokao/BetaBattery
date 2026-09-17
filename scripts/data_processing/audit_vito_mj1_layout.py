@@ -132,7 +132,7 @@ def audit_vito_layout(
 
 def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--data-root", type=Path, default=PROJECT_ROOT / "data" / "LG_MJ1")
+    parser.add_argument("--data-root", type=Path, default=PROJECT_ROOT / "data" / "VITO_MJ1")
     parser.add_argument("--clean-root", type=Path)
     parser.add_argument("--manifest", type=Path)
     parser.add_argument("--json-out", type=Path)

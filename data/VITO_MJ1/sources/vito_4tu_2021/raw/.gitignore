@@ -1,0 +1,3 @@
+# Raw VITO files are large licensed inputs and must never be committed.
+*
+!.gitignore

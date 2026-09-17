@@ -1,63 +1,47 @@
-# Control Module Agent Guidelines (`src/control/`)
+# Safety Control 规范（`src/control/`）
 
-## 1. Module Role & Pipeline Stage
-- **Pipeline Stage**: Stage D (Safety Shield & Action Constraint Enforcement)
-- **Core Objective**: Implement real-time action projection, boundary clipping, and iterative safety filtering for battery charging protocols to guarantee adherence to charging time deadlines and electrochemical safety envelopes.
+## 1. 职责
 
----
+`SafetyShield` 将 Actor 的 proposed action 转为满足 VITO-MJ1 物理和时间合同的 executed action，并提供可审计的介入原因、机会约束裕度和 fail-safe 结果。
 
-## 2. Key Components & Contracts
+## 2. 动作边界与协议可行性
 
-### 2.1 `SafetyShield` (`safety.py`)
-- **Action Space**: Multi-Stage Constant Current (MSCC) protocol $a = [C_1, C_2, C_3, C_4]$ (严格 4 维连续控制量，区间 [0.2, 0.2, 0.2, 0.2] 对齐 Attia 2020，截止电流 $I_{\text{cut}} = 0.15\,\text{A}$ 为固定物理门限).
-- **Stage 0: 物理边界裁剪 (`project_action`)**:
-  - $a \in [C_{\text{min}}, C_{\text{max}}]^4$ (其中 $C_{\text{min}} = [0.5, 0.5, 0.5, 0.4]$, $C_{\text{max}} = [3.0, 2.5, 2.0, 1.5]$)
-- **Stage 1: 时间死线梯度对齐 (`_align_time_deadline_gradient`)**:
-  - 利用灵敏度梯度 $g_i = \frac{\partial t}{\partial C_i} \approx -\frac{\Delta \text{SOC}_i}{C_i^2}$，根据时间误差 $e_t = t_{\text{curr}} - \tau_{\text{ref}}$ 整体平移充放电倍率中枢，将充电时长拉回目标容差窗口 $[\tau_{\text{ref}} - \tau_{\epsilon}, \tau_{\text{ref}} + \tau_{\epsilon}]$。
-- **Stage 2: 热与析锂安全二分收缩 (`_contract_safety_bisection`)**:
-  - 若候选动作导致最高温升 $T_{\text{max}} > T_{\text{limit}}$、极化电压 $V_{\text{proxy}} > V_{\text{limit}}$ 或析锂风险 $P_{\text{plating}} > P_{\text{limit}}$，在安全基准 $C_{\text{min}}$ 与候选动作之间进行 6 轮二分搜索：
-    $$a(\lambda) = (1 - \lambda) C_{\text{min}} + \lambda a, \quad \lambda \in [0, 1]$$
-    收缩至满足硬物理约束的安全凸集。
-- **延迟硬指标**: 必须严格低于 **$5\,\text{ms}$**（实测约 $0.45\,\text{ms}$）。
+- `Cmin=[0.5,0.5,0.5,0.5]`；`Cmax=[2.0,2.0,1.5,1.0]`。
+- `ΔSOC=[0.10,0.20,0.20,0.20]` 对应 10→20→40→60→80% SOC。
+- 80% 后 `I<=C4` 到 4.2 V 后 CV，90% SOC 或 0.175 A 先到即停。
+- 80% 前触及 4.2 V 直接判不可行，不能提前 CV。
 
-### 2.2 `ConstraintReport` Dataclass
-Encapsulates constraint diagnostic violations:
-```python
-@dataclass
-class ConstraintReport:
-    time_violation: float
-    temperature_violation: float
-    voltage_violation: float
-    plating_violation: float
-    feasible: bool
-```
+## 3. 约束
 
----
+- 时间为单侧 `t_10→90 <= τ_max`；`τ_max` 由 VITO/P2D 1C 基线确定并冻结。
+- 时间投影灵敏度使用 `g_i≈-ΔSOC_i/C_i²`，不得再假设四段均为 0.20。
+- 热、端电压和负极电位实施 99% 联合机会约束。
+- 端电压 `<=4.2 V`；`negative_electrode_potential_v >=0 V vs Li/Li+`。
+- 代理不确定度必须进入机会约束；只检查均值视为错误。
 
-## 3. Path Conventions & Configurations
+## 4. 投影与 fail-safe
 
-- **Configuration Specs (`configs/`)**:
-  - `configs/constraints_config.json`: Constraint boundaries ($T_{\text{limit}}, V_{\text{limit}}, P_{\text{limit}}, \tau_{\text{ref}}, \tau_{\epsilon}, C_{\text{bounds}}$).
-  - `configs/rl_lifecycle_config.json`: Integrated RL and safety shield hyperparameter block.
-- **Path Resolution**:
-  ```python
-  from pathlib import Path
-  PROJECT_ROOT = Path(__file__).resolve().parents[2]
-  DEFAULT_CONSTRAINTS_CONFIG = PROJECT_ROOT / "configs" / "constraints_config.json"
-  ```
+1. 裁剪到动作超矩形。
+2. 执行单侧时间可行性调整。
+3. 在候选动作与最小动作之间搜索满足联合机会约束的最大安全动作。
+4. 同时返回 proposed、executed、归一化投影距离和逐通道裕度。
+5. 若最小动作不安全，执行 0 A 暂停并提前触发一次 RPT/再估计；仍不安全则 `terminated=True, reason=no_safe_fast_charge`。
 
----
+禁止无限暂停、反复 RPT、静默接受不安全最小动作或将无解伪装为 clip 成功。
 
-## 4. Submodule Dependencies
-- **Upstream**: Consumes state transition predictions from `src/transition_model/model.py`.
-- **Downstream**: Embedded directly in `src/rl/env.py` (`LifecycleBatteryChargingEnv`) during each `env.step()`.
-- **Contracts**: Uses `src/lifecycle/contracts.py` types (`LifecycleState`, `LifecycleAction`).
+## 5. 发布门槛
 
----
+- 单次在线投影目标 `<5 ms`；
+- 评估集 shield 干预率 `<5%`；
+- 常态无 `no-feasible`；
+- P2D false-safe 为 0。
 
-## 5. Verification & Test Commands
-Run safety shield verification tests with `PYTHONPATH=src`:
+Actor 辅助损失使用归一化 `||a_proposed-a_executed||`，但不得替代硬屏障。
+
+## 6. 验证
 
 ```bash
-PYTHONPATH=src pytest tests/test_lifecycle_env.py tests/test_rl.py -k "shield or constraint or safe" -v
+PYTHONPATH=src pytest tests/test_safety_shield.py \
+  tests/test_lifecycle_env.py tests/test_rl.py \
+  -k "shield or constraint or safe" -v
 ```

@@ -45,8 +45,9 @@ data/**
 !data/**/
 !data/**/*.md
 !data/**/*.py
-!data/LG_MJ1/manifests/
-!data/LG_MJ1/manifests/*.json
-!data/LG_MJ1/manifests/*.sha256
+!data/VITO_MJ1/manifests/
+!data/VITO_MJ1/manifests/*.json
+!data/VITO_MJ1/manifests/*.sha256
+!data/VITO_MJ1/**/.gitkeep
 scratch/
 .superpowers/
