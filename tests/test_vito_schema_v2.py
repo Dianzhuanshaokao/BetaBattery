@@ -11,6 +11,7 @@ def test_vito_schema_declares_required_artifacts_and_columns():
     schema = json.loads((MANIFEST_DIR / "schema_v2.json").read_text())
     required_artifacts = {
         "summary.csv", "cycle_summary.csv", "traces.csv", "protocol.json",
+        "dva_input_curves.csv",
         "inference_curve.csv", "blind_check_curve.csv", "observation_100",
         "preprocessing_manifest.json",
     }
@@ -22,6 +23,9 @@ def test_vito_schema_declares_required_artifacts_and_columns():
     assert schema["artifacts"]["observation_100"]["shape"] == [1, 100]
     assert "current_a" in schema["columns"]["traces.csv"]
     assert "temperature_k" in schema["columns"]["summary.csv"]
+    assert "event_id" in schema["columns"]["cycle_summary.csv"]
+    assert "cycle" not in schema["columns"]["cycle_summary.csv"]
+    assert "rpt_id" in schema["columns"]["summary.csv"]
     assert "dtype" in schema["columns"]["traces.csv"]["current_a"]
     assert "unit" in schema["columns"]["traces.csv"]["current_a"]
 
@@ -38,6 +42,27 @@ def test_vito_source_manifest_is_restricted_to_approved_25c_cells():
     assert all(required <= entry.keys() for entry in files)
     assert all(len(entry["md5"]) == 32 for entry in files)
     assert not any("T45" in entry["name"] or "Joule" in entry["name"] for entry in files)
+
+
+def test_vito_sha256_audit_index_covers_all_source_files():
+    manifest = json.loads((MANIFEST_DIR / "vito_4tu_2021_source.json").read_text())
+    checksum_lines = (MANIFEST_DIR / "checksums.sha256").read_text().splitlines()
+    indexed_names = {line.split(maxsplit=1)[1] for line in checksum_lines}
+
+    assert len(checksum_lines) == 10
+    assert indexed_names == {entry["name"] for entry in manifest["files"]}
+    assert all(len(line.split(maxsplit=1)[0]) == 64 for line in checksum_lines)
+
+
+def test_sbi_model_provenance_records_identity_limit_and_exact_preprocessing():
+    provenance = json.loads((MANIFEST_DIR / "sbi_mj1_model_provenance.json").read_text())
+
+    assert provenance["local_model_sha256"] == "ded99f1454d14cca03414cf840b4e198915d74aa7d490a6b3b9dfa1522b68c54"
+    assert provenance["identity_status"] == "content_signature_matches_publication_official_artifact_hash_unavailable"
+    assert provenance["pickle_content_signature"]["training_observation_shape"] == [50000, 100]
+    assert provenance["preprocessing_contract"]["typical_time_s"] == "3600*rated_capacity_ah*dod/abs(constant_current_a)"
+    assert provenance["rate_contract"]["validated_c_rates"] == [0.05, 1.0 / 3.0, 0.5, 1.0]
+    assert provenance["rate_contract"]["dynamic_driving_profiles"] == "prohibited"
 
 
 def test_gitignore_preserves_manifests_but_ignores_downloaded_data():

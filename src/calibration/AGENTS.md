@@ -10,9 +10,10 @@
 - 输入来自 `data/VITO_MJ1/cleaned/schema_v2/vito_4tu_2021/cells/cell_<id>/observation_100.npy`。
 - 输入合同为 `(1,100)` `float32`；其构造由 `data/AGENTS.md` 定义。
 - 每颗电芯生成 `50,000 × 11` posterior samples，并保存均值、标准差、分位数、协方差、相关矩阵和采样配置。
-- 第一条曲线用于 inference，第二条独立曲线只做 posterior predictive blind check。
+- 第一条合格的真实倍率恒流曲线用于 inference，第二条独立曲线只做 posterior predictive blind check；当前允许 C/20、C/3、0.5C、1C，其他倍率 fail closed。dynamic driving/power-driving episode 禁止进入，但 driving 电芯的独立恒流 RPT 不受此禁令影响。
 - 十颗电芯进行分层后验汇总，保留 cell-level posterior 和 population posterior；下游按循环重新采样。
 - `eps_s` 与 `theta` 仅由此 posterior 决定，任何 DVA/退化反演不得覆盖。
+- VITO 原始清洗先按 RPT block 选择 source-row 最早的完整 C/20 放电写入 `dva_input_curves.csv`。Stage 0 posterior 完成后，DVA 作为清洗流水线的 enrichment 执行；缺少 posterior 时状态为 `pending_stage0`，不得填充零值或运行自由窗口拟合。
 
 规范输出：
 

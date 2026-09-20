@@ -4,7 +4,7 @@
 
 **Goal:** Download, verify, clean, and organize the ten VITO/4TU LG MJ1 25°C cells into a reproducible schema-v2 dataset without modifying the existing legacy 81-cell data.
 
-**Architecture:** A source-manifest-driven downloader retrieves only explicitly selected VITO files and verifies published MD5 plus local SHA-256. A deterministic cleaner converts each source CSV into a per-cell schema-v2 directory, while a separate observation builder selects the first two qualified constant-current discharge curves and emits the 100-point SBI input artifacts. Raw/legacy data remain immutable and all generated artifacts are tracked through manifests rather than Git.
+**Architecture:** A source-manifest-driven downloader retrieves only explicitly selected VITO files and verifies published MD5 plus local SHA-256. A deterministic cleaner converts each source CSV into a per-cell schema-v2 directory, while a separate observation builder selects the first two qualified complete constant-current discharge curves across the real available rates and emits the 100-point SBI input artifacts. Dynamic driving curves remain gated by an explicit SBI training-domain support audit. Raw/legacy data remain immutable and all generated artifacts are tracked through manifests rather than Git.
 
 **Tech Stack:** Python 3.11, `pathlib`, `json`, `hashlib`, `urllib`/`requests` if already available, `numpy`, `pandas`, `pytest`, and the existing project CLI conventions.
 
@@ -18,7 +18,7 @@
 - Raw downloaded files are not committed to Git; small manifests and schemas may be committed.
 - Source records must preserve DOI, repository record identifier, file name, URL, license metadata, published MD5, local SHA-256, byte size, and processing version.
 - Current sign convention is charge positive and discharge negative; no artificial noise is added to SBI curves.
-- A missing or ambiguous qualified curve is an explicit data-quality failure, never a silent nearest-rate substitution.
+- A missing or ambiguous qualified curve is an explicit data-quality failure, never a silent nearest-rate substitution. The validated rate set is C/20, C/3, 0.5C, and 1C; other rates fail closed, and dynamic driving episodes are prohibited.
 - All scripts expose `--data-root`, `--output-dir`, and verification/dry-run controls where applicable.
 - Heavy downloads/decompression are explicit user actions and must not run during unit-test collection.
 - No Stage C/D proxy, RL, reward, or P2D contract changes are included in this plan.
@@ -166,13 +166,13 @@ git commit -m "feat(data): normalize VITO MJ1 traces into schema v2"
 - Test: `tests/test_vito_curve_selection.py`
 
 **Interfaces:**
-- `select_qualified_constant_current_curves(traces: pandas.DataFrame, target_c_rate: float = 1.0, tolerance: float = 0.05) -> tuple[pandas.DataFrame, pandas.DataFrame]`
+- `select_qualified_constant_current_curves(traces: pandas.DataFrame, tolerance: float = 0.05) -> tuple[pandas.DataFrame, pandas.DataFrame]`
 - `resample_observation_100(curve: pandas.DataFrame, voltage_min_v: float = 2.5, voltage_max_v: float = 4.2) -> numpy.ndarray`
 - `write_observation_pair(cell_dir: Path, inference_curve: pandas.DataFrame, blind_curve: pandas.DataFrame) -> dict[str, object]`
 
 - [ ] **Step 1: Write failing curve-selection and preprocessing tests**
 
-Assert that the first eligible curve is inference, the next eligible curve is blind, non-constant or wrong-sign segments are rejected, no nearest-rate substitution occurs, output is `(1, 100)` `float32`, and voltage/time normalization follows the Issue #5 formula.
+Assert that the first eligible complete constant-current curve is inference, the next independent curve is blind, non-constant or wrong-sign segments are rejected, no nearest-rate substitution occurs, output is `(1, 100)` `float32`, and voltage/time normalization follows the Issue #5 formula.
 
 - [ ] **Step 2: Run the tests and verify RED**
 
@@ -180,7 +180,7 @@ Run: `conda run -n pp pytest -q tests/test_vito_curve_selection.py tests/test_vi
 
 - [ ] **Step 3: Implement exact selection and interpolation**
 
-Use source cycle/step ordering, require a constant-current discharge segment near 1C, preserve source provenance, linearly interpolate to an evenly spaced time axis, compute `y_obs = sqrt(t_norm**2 + V_norm**2)`, and fail with a named quality error if fewer than two qualified curves exist.
+Use source cycle/step ordering, require a complete constant-current discharge segment at C/20, C/3, 0.5C, or 1C, preserve source provenance and rate metadata, and linearly interpolate to a 100-point uniform time axis. Compute `t_typ=3600*Q_rated*DOD/abs(I)`, `t_norm=t/t_typ`, and `y_obs=sqrt(t_norm**2+V_norm**2)`. Fail with a named quality error if fewer than two qualified curves exist; dynamic driving episodes are excluded.
 
 - [ ] **Step 4: Write CSV/NPY/manifest outputs**
 

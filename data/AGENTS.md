@@ -47,11 +47,12 @@ data/VITO_MJ1/
 | 文件 | 作用 |
 | --- | --- |
 | `summary.csv` | RPT/checkpoint 健康状态与 DVA 结果 |
-| `cycle_summary.csv` | 物理老化循环级摘要 |
+| `cycle_summary.csv` | 连续 reference-capacity event 摘要，保留 source cycle/step、容量增量和提取依据 |
+| `dva_input_curves.csv` | 每个 RPT block 第一条完整 C/20 放电，供固定 SBI 本征参数后的 DVA enrichment 使用 |
 | `traces.csv` | 标准化时序，保留 source row |
 | `protocol.json` | 电芯、温度、协议族、单位、符号和源文件 |
-| `inference_curve.csv` | 第一条合格近 1C CC 放电 |
-| `blind_check_curve.csv` | 下一条独立合格近 1C CC 放电 |
+| `inference_curve.csv` | 第一条合格真实倍率 CC 放电 |
+| `blind_check_curve.csv` | 下一条独立合格真实倍率 CC 放电 |
 | `observation_100.npy` | `(1,100)` float32 SBI 输入 |
 | `preprocessing_manifest.json` | 处理版本、源哈希、选择依据与告警 |
 
@@ -60,14 +61,18 @@ data/VITO_MJ1/
 ## 5. 物理与曲线选择规则
 
 - 电流统一为充电正、放电负。
-- 容量积分与阶段识别必须同时使用电流符号、步类型和电压边界，不能仅靠单一阈值猜测。
-- inference 曲线必须是第一条完整、近 1C、恒流、从上截止电压到下截止电压的合格放电；下一条独立合格曲线用于 blind check。
+- 容量积分与阶段识别必须同时使用电流符号、步类型和电压边界，不能仅靠单一阈值猜测。VITO `Discharge_Capacity_Ah` 是录制过程中的累计量；物理容量必须按连续放电 episode 的增量提取，不能按派生 cycle 直接取最大值。
+- inference 曲线必须是第一条完整、真实倍率、恒流、从上截止电压到下截止电压的合格放电；下一条独立合格曲线用于 blind check。当前允许 C/20、C/3、0.5C、1C，其他倍率 fail closed，禁止近邻倍率替代或伪装。
+- 论文明确未报告 driving profile 的 SBI 定量结果；driving/power-driving 动态 episode 禁止进入 SBI，但 driving 电芯内独立执行的合格恒流 RPT 可进入。
+- `cycle_summary.csv.event_id`、`summary.csv.rpt_id` 与物理 `cycle` 必须严格分离。物理循环不可恢复时留空并记录状态；RPT 间隔使用源时间计算，不得用 event 数量代替。
+- 同一 RPT block 有多条 C/20 时，DVA 只使用 source-row 最早的一条。Stage 0 posterior 缺失时保留 DVA 输入、标记 `pending_stage0`，LLI/LAM 保持 NaN。
 - 少于两条合格曲线时 fail closed。不得复用、拼接不同循环或用 EFC0/EFC50 名称推断物理含义。
 - 100 点观测在完整曲线持续时间上采用均匀时间轴：
 
-$$t_n=t/3600,\quad V_n=(V-2.5)/1.7,\quad y=\sqrt{t_n^2+V_n^2}.$$
+$$t_{typ}=3600Q_{rated}DOD/|I|,\quad t_n=t/t_{typ},\quad V_n=(V-2.5)/1.7,\quad y=\sqrt{t_n^2+V_n^2}.$$
 
-- `observation_100.npy` 为 `(1,100)` `float32`，DOD=1，不添加人工噪声。
+- `Q_rated=3.5 Ah`，`I` 为恒流平台中位数；`observation_100.npy` 为 `(1,100)` `float32`，DOD=1。实验曲线不添加人工噪声。
+- 模型来源、pickle 内容签名、论文公式、允许倍率和已知 provenance 限制记录在 `data/VITO_MJ1/manifests/sbi_mj1_model_provenance.json`；在获得 Code Ocean 官方模型哈希前，只能声明内容签名匹配，不能声明 bit-for-bit 官方身份。
 - 标称容量为 `3.5 Ah`；BOL 容量参考取十颗电芯首条合格 C/20 容量的中位数。
 
 ## 6. RPT 与循环数据边界

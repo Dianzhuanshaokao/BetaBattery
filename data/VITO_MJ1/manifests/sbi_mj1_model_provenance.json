@@ -1,0 +1,51 @@
+{
+  "schema_version": "1",
+  "model_role": "LG-MJ1 11-dimensional SBI conditional density estimator",
+  "local_model_path": "data/LG_MJ1/inference_MJ1_new_200.pkl",
+  "local_model_sha256": "ded99f1454d14cca03414cf840b4e198915d74aa7d490a6b3b9dfa1522b68c54",
+  "identity_status": "content_signature_matches_publication_official_artifact_hash_unavailable",
+  "identity_limit": "The public Code Ocean release did not expose a downloadable model checksum through the accessible DOI metadata, so bit-for-bit identity with the release cannot yet be asserted.",
+  "official_sources": {
+    "article_doi": "10.1038/s41586-025-09951-7",
+    "supplement_url": "https://static-content.springer.com/esm/art%3A10.1038%2Fs41586-025-09951-7/MediaObjects/41586_2025_9951_MOESM1_ESM.pdf",
+    "supplement_sha256": "430bba9558f3097492eda63f780c585a5f8a4f3392458813a31ebbf8e7e274c1",
+    "code_ocean_doi": "10.24433/CO.5569470.v1",
+    "code_ocean_id": "fac9ed4a-4d7d-4c17-af3d-efae0343671f",
+    "code_ocean_slug": "9957480",
+    "arxiv_id": "2508.06985"
+  },
+  "pickle_content_signature": {
+    "object_type": "sbi.inference.trainers.npe.npe_c.NPE_C",
+    "parameter_dimension": 11,
+    "training_parameter_shape": [50000, 11],
+    "training_observation_shape": [50000, 100],
+    "condition_shape": [1, 100],
+    "epochs_trained_recorded": [201],
+    "best_validation_log_prob": [17.84069242232885],
+    "prior_low": [-16.0, -16.0, -8.0, -8.0, 0.3, 0.3, -5.0, 0.4, 0.4, 0.473, 0.193],
+    "prior_high": [-10.0, -10.0, -2.0, -2.0, 6.0, 2.8, -1.0, 0.9, 0.9, 0.873, 0.3755],
+    "publication_match": "The parameter dimension, 50000 training samples, 100-point condition, LG-MJ1 Table S9 prior bounds, NSF architecture, and approximately 200 epochs match the published supplementary information."
+  },
+  "preprocessing_contract": {
+    "profile_kind": "complete constant-current RPT discharge",
+    "rated_capacity_ah": 3.5,
+    "dod": 1.0,
+    "interpolation": "linear interpolation to 100 points on a uniform time grid over the complete profile",
+    "typical_time_s": "3600*rated_capacity_ah*dod/abs(constant_current_a)",
+    "time_normalization": "t_norm=t/typical_time_s after time is shifted to zero",
+    "voltage_normalization": "V_norm=(V-2.5)/(4.2-2.5)",
+    "observation": "sqrt(t_norm**2+V_norm**2)",
+    "output_shape": [1, 100],
+    "output_dtype": "float32",
+    "simulation_training_noise": "Gaussian voltage noise with standard deviation 5 mV",
+    "experimental_noise_added": false
+  },
+  "rate_contract": {
+    "validated_c_rates": [0.05, 0.3333333333333333, 0.5, 1.0],
+    "relative_rate_tolerance": 0.05,
+    "validation_basis": "After applying the published current-dependent time normalization, all complete VITO candidates at these four rates fall within the saved 50000-observation training context under the diagonal standardized RMS criterion; the worst C/20 z_rms is 1.735 versus the training 95th percentile 1.773.",
+    "other_constant_current_rates": "fail_closed_pending_support_audit",
+    "dynamic_driving_profiles": "prohibited",
+    "dynamic_profile_evidence": "The supplementary information states that quantitative SBI results for driving cycles were not included and that SBI was applied only to constant-current RPT profiles."
+  }
+}

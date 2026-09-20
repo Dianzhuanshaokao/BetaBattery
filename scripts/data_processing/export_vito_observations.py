@@ -24,7 +24,6 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--data-root", type=Path, default=PROJECT_ROOT / "data" / "VITO_MJ1")
     parser.add_argument("--clean-root", type=Path)
     parser.add_argument("--cell-id", type=int)
-    parser.add_argument("--target-c-rate", type=float, default=1.0)
     parser.add_argument("--rate-tolerance", type=float, default=0.05)
     return parser.parse_args()
 
@@ -39,7 +38,7 @@ def main() -> int:
     for cell_dir in cell_dirs:
         traces = pd.read_csv(cell_dir / "traces.csv")
         inference, blind = select_qualified_constant_current_curves(
-            traces, target_c_rate=args.target_c_rate, tolerance=args.rate_tolerance
+            traces, tolerance=args.rate_tolerance
         )
         report = write_observation_pair(cell_dir, inference, blind)
         processed.append({"cell_id": cell_dir.name, "source_rows": report["source_rows"]})

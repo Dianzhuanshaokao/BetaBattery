@@ -21,7 +21,7 @@ from data_ingestion.vito_manifest import load_source_manifest
 
 
 REQUIRED_ARTIFACTS = (
-    "summary.csv", "cycle_summary.csv", "traces.csv", "protocol.json",
+    "summary.csv", "cycle_summary.csv", "dva_input_curves.csv", "traces.csv", "protocol.json",
     "inference_curve.csv", "blind_check_curve.csv", "observation_100.npy",
     "preprocessing_manifest.json",
 )

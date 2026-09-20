@@ -10,23 +10,28 @@ import numpy as np
 import pandas as pd
 
 
+VALIDATED_SBI_C_RATES = (0.05, 1.0 / 3.0, 0.5, 1.0)
+
+
 def select_qualified_constant_current_curves(
     traces: pd.DataFrame,
-    target_c_rate: float = 1.0,
     tolerance: float = 0.05,
-    nominal_capacity_ah: float = 3.5,
     min_points: int = 3,
+    nominal_capacity_ah: float = 3.5,
+    allowed_c_rates: tuple[float, ...] = VALIDATED_SBI_C_RATES,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Return the first two qualified near-target constant-current discharge curves."""
+    """Return the first two complete constant-current discharge curves.
+
+    The SBI observation representation is shared across real constant-current
+    rates.  Selection therefore checks discharge polarity and within-episode
+    current stability, but does not prefer or substitute a target C-rate.
+    """
     required = {"time_s", "step_index", "current_a", "voltage_v", "cycle", "source_row"}
     missing = required - set(traces.columns)
     if missing:
         raise ValueError(f"traces missing required columns: {sorted(missing)}")
-    if target_c_rate <= 0.0 or tolerance < 0.0 or nominal_capacity_ah <= 0.0:
-        raise ValueError("target_c_rate, tolerance, and nominal_capacity_ah must be positive")
-
-    target_current = -float(target_c_rate) * float(nominal_capacity_ah)
-    current_tolerance = max(abs(target_current) * float(tolerance), 1e-6)
+    if tolerance < 0.0 or nominal_capacity_ah <= 0.0:
+        raise ValueError("tolerance must be non-negative and nominal_capacity_ah must be positive")
     candidates: list[pd.DataFrame] = []
     grouped = traces.sort_values("source_row", kind="stable").groupby(
         ["cycle", "step_index"], sort=False
@@ -36,21 +41,25 @@ def select_qualified_constant_current_curves(
         voltage = pd.to_numeric(group["voltage_v"], errors="coerce").to_numpy(dtype=float)
         if len(group) < min_points or not np.isfinite(current).all() or not np.isfinite(voltage).all():
             continue
-        if not np.all(current < 0.0):
+        discharge_mask = current < 0.0
+        if float(np.mean(discharge_mask)) < 0.9:
             continue
-        mean_current = float(np.mean(current))
-        if abs(mean_current - target_current) > current_tolerance:
+        discharge_current = current[discharge_mask]
+        median_current = float(np.median(discharge_current))
+        current_tolerance = max(abs(median_current) * float(tolerance), 1e-6)
+        if float(np.mean(np.abs(current - median_current) <= current_tolerance)) < 0.9:
             continue
-        if float(np.std(current)) > max(current_tolerance * 0.25, 1e-6):
+        c_rate = abs(median_current) / float(nominal_capacity_ah)
+        if not any(abs(c_rate - target) <= target * float(tolerance) for target in allowed_c_rates):
+            continue
+        if float(voltage[0]) < 4.1 or float(voltage[-1]) > 2.6:
             continue
         if np.ptp(voltage) <= 0.0:
             continue
         candidates.append(group.copy())
 
     if len(candidates) < 2:
-        raise ValueError(
-            f"fewer than two qualified constant-current discharge curves near {target_c_rate:g}C"
-        )
+        raise ValueError("fewer than two qualified constant-current discharge curves")
     return candidates[0].reset_index(drop=True), candidates[1].reset_index(drop=True)
 
 
@@ -58,16 +67,21 @@ def resample_observation_100(
     curve: pd.DataFrame,
     voltage_min_v: float = 2.5,
     voltage_max_v: float = 4.2,
+    nominal_capacity_ah: float = 3.5,
+    dod: float = 1.0,
 ) -> np.ndarray:
     """Interpolate a curve on a uniform time axis and apply the SBI transform."""
-    required = {"time_s", "voltage_v"}
+    required = {"time_s", "voltage_v", "current_a"}
     missing = required - set(curve.columns)
     if missing:
         raise ValueError(f"curve missing required columns: {sorted(missing)}")
     time = pd.to_numeric(curve["time_s"], errors="coerce").to_numpy(dtype=float)
     voltage = pd.to_numeric(curve["voltage_v"], errors="coerce").to_numpy(dtype=float)
-    if len(time) < 2 or not np.isfinite(time).all() or not np.isfinite(voltage).all():
+    current = pd.to_numeric(curve["current_a"], errors="coerce").to_numpy(dtype=float)
+    if len(time) < 2 or not np.isfinite(time).all() or not np.isfinite(voltage).all() or not np.isfinite(current).all():
         raise ValueError("curve needs at least two finite time/voltage points")
+    if nominal_capacity_ah <= 0.0 or dod <= 0.0:
+        raise ValueError("nominal_capacity_ah and dod must be positive")
     if np.any(np.diff(time) < 0.0):
         raise ValueError("curve time_s must be monotonic")
     duration_s = float(time[-1] - time[0])
@@ -75,7 +89,12 @@ def resample_observation_100(
         raise ValueError("curve duration must be positive")
     uniform_time = np.linspace(float(time[0]), float(time[-1]), 100)
     voltage_interp = np.interp(uniform_time, time, voltage)
-    t_norm = (uniform_time - uniform_time[0]) / 3600.0
+    discharge_current = current[current < 0.0]
+    if discharge_current.size == 0:
+        raise ValueError("SBI observation requires a discharge curve")
+    current_a = abs(float(np.median(discharge_current)))
+    typical_time_s = 3600.0 * float(nominal_capacity_ah) * float(dod) / current_a
+    t_norm = (uniform_time - uniform_time[0]) / typical_time_s
     v_norm = (voltage_interp - float(voltage_min_v)) / (float(voltage_max_v) - float(voltage_min_v))
     observation = np.sqrt(t_norm**2 + v_norm**2).astype(np.float32)
     return observation.reshape(1, 100)
@@ -105,12 +124,31 @@ def write_observation_pair(
     existing: dict[str, Any] = {}
     if manifest_path.exists():
         existing = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if "source_row_count" not in existing and isinstance(existing.get("source_rows"), int):
+        existing["source_row_count"] = existing["source_rows"]
+    if "source_row_count" not in existing:
+        traces_path = cell_dir / "traces.csv"
+        if traces_path.exists():
+            with traces_path.open("rb") as stream:
+                existing["source_row_count"] = max(sum(1 for _ in stream) - 1, 0)
     existing.update({
         "schema_version": "2",
         "processing_version": "schema-v2",
         "observation_shape": [1, 100],
         "observation_dtype": "float32",
         "observation_formula": "sqrt(t_norm**2 + V_norm**2)",
+        "sbi_preprocessing": {
+            "rated_capacity_ah": 3.5,
+            "dod": 1.0,
+            "time_normalization": "t/t_typ",
+            "t_typ_formula": "3600*rated_capacity_ah*dod/abs(current_a)",
+            "voltage_normalization": "(V-2.5)/(4.2-2.5)",
+            "experimental_noise_added": False,
+            "inference_current_a": float(abs(pd.to_numeric(inference_curve["current_a"]).median())),
+            "inference_c_rate": float(abs(pd.to_numeric(inference_curve["current_a"]).median()) / 3.5),
+            "blind_current_a": float(abs(pd.to_numeric(blind_check_curve["current_a"]).median())),
+            "blind_c_rate": float(abs(pd.to_numeric(blind_check_curve["current_a"]).median()) / 3.5),
+        },
         "source_rows": {
             "inference": _curve_bounds(inference_curve),
             "blind": _curve_bounds(blind_check_curve),

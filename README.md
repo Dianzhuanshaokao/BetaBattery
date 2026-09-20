@@ -88,6 +88,7 @@ data/VITO_MJ1/
     └── cells/cell_<id>/
         ├── summary.csv
         ├── cycle_summary.csv
+        ├── dva_input_curves.csv
         ├── traces.csv
         ├── protocol.json
         ├── inference_curve.csv
@@ -132,13 +133,16 @@ python scripts/data_processing/audit_vito_mj1_layout.py \
 ### 3.1 清洗与 SBI 观测规则
 
 - 电流符号：充电为正，放电为负。
-- 第一条合格近 1C 完整恒流放电用于 inference，下一条用于 blind check；不足两条则失败。
+- `Discharge_Capacity_Ah` 在 VITO 原始记录中是测试过程累计量；`cycle_summary.csv` 只记录连续完整放电 episode 的容量增量，并保留 source cycle/step、source-row 范围、电压/电流统计和提取方法。不得按派生 cycle 直接取累计容量最大值。
+- `cycle_summary.csv` 以 `event_id` 标识容量事件；`summary.csv` 以 `rpt_id` 标识 RPT block。若源数据不能可靠恢复物理循环，`cycle` 留空并用 `physical_cycle_status` 明示，不以 event ordinal 或 Step 回退计数代替。
+- 每个 RPT block 仅取第一条完整 C/20 放电作为 `dva_input_curves.csv` 输入。DVA 属于清洗流水线的 Stage 0 后置 enrichment；posterior 未生成时记录 `dva_status=pending_stage0`，不伪造 LLI/LAM。
+- 经论文公式和 pickle 训练上下文核验，C/20、C/3、0.5C、1C 的真实完整恒流放电可作为 SBI 候选；第一条合格候选用于 inference，下一条独立候选用于 blind check。其他倍率 fail closed。论文未给出 driving profile 的 SBI 定量结果，因此 dynamic driving/power-driving 禁止进入。
 - 曲线时间归零，并在完整持续时间上均匀插值到 100 点。
 - 归一化与观测为：
 
-$$t_n=t/3600,\qquad V_n=(V-2.5)/1.7,\qquad y=\sqrt{t_n^2+V_n^2}.$$
+$$t_{typ}=3600Q_{rated}DOD/|I|,\qquad t_n=t/t_{typ},\qquad V_n=(V-2.5)/1.7,\qquad y=\sqrt{t_n^2+V_n^2}.$$
 
-- `observation_100.npy` 必须为 `(1,100)` 的 `float32`，DOD=1，不添加人工噪声。
+- `Q_rated=3.5 Ah`，`I` 取恒流平台中位数；`observation_100.npy` 必须为 `(1,100)` 的 `float32`，DOD=1。论文的 5 mV Gaussian noise 仅加在模拟训练曲线上，实验观测不加人工噪声。
 
 ## 4. 状态、动作与安全边界
 

@@ -38,6 +38,7 @@ data/VITO_MJ1/
     └── cells/cell_<id>/
         ├── summary.csv
         ├── cycle_summary.csv
+        ├── dva_input_curves.csv
         ├── traces.csv
         ├── protocol.json
         ├── inference_curve.csv
@@ -54,18 +55,21 @@ scratch/lg_mj1/                           # 临时文件
 - 下载前必须按 manifest 校验目标电芯、文件名、字节数和 MD5；下载完成后生成 SHA-256 审计记录。
 - 原始大文件不得提交 Git。清洗器必须幂等，不得修改源文件。
 - 项目数据电流符号统一为**充电为正、放电为负**；PyBaMM 边界适配器负责转换其内部符号。
-- 每颗电芯必须输出上述八项产物；缺项、非有限值、源哈希不符或单位不明均应 fail closed。
-- SBI 曲线选择规则：第一条合格的近 1C 完整恒流放电用于 inference，下一条独立合格曲线用于 blind check；不足两条时该电芯失败，不得复用同一曲线。
+- 每颗电芯必须输出上述九项产物；缺项、非有限值、源哈希不符或单位不明均应 fail closed。
+- `cycle_summary.csv` 的容量只能来自连续完整放电 episode 的累计容量增量；不得将派生 cycle 内的累计 `Discharge_Capacity_Ah` 最大值当作物理容量。每个 event 必须保留 source cycle/step、source-row 范围、电压/电流统计和 extraction method。
+- `cycle_summary.csv` 使用 `event_id` 标识容量事件；不得把 event ordinal 或 Step 回退计数写成物理 `cycle`。`summary.csv` 每个 RPT block 一行，使用 `rpt_id`；源数据不能可靠给出物理循环时，`cycle` 保持空值并写明 `physical_cycle_status=not_available_from_source`，同时记录可审计的 RPT 时间间隔。
+- 每个 RPT block 只选择按 source-row 排序的第一条完整 C/20 放电写入 `dva_input_curves.csv`。DVA 是清洗流水线的 Stage 0 后置 enrichment：Stage 0 posterior 不存在时清洗成功，但必须标记 `dva_status=pending_stage0`，`LLI/LAM_NE/LAM_PE` 保持空值。
+- SBI 曲线选择规则：当前只允许经论文公式和 pickle 训练上下文核验的 C/20、C/3、0.5C、1C 完整恒流放电；第一条合格候选用于 inference，下一条独立候选用于 blind check。其他倍率 fail closed，不得复用或伪装曲线。dynamic driving/power-driving episode 禁止进入，但 driving 电芯内独立执行的合格恒流 RPT 可进入。
 - VITO 45°C、Joule 81-cell、Stage C/D 代理数据或 RL 数据不得混入 25°C 数据清洗阶段。
 
 ### 3.3 100 点 SBI 观测
 
-对完整近 1C 恒流放电曲线执行：时间归零，在完整持续时间上构造 100 点均匀时间轴并插值，然后计算
+对完整恒流放电候选执行：保留真实倍率与协议元数据，时间归零，在完整持续时间上构造 100 点均匀时间轴并插值。当前经论文公式与 pickle 训练上下文核验的倍率为 C/20、C/3、0.5C、1C；其他倍率 fail closed。动态 driving/power-driving 曲线不在论文 SBI 定量范围内，禁止进入该入口。
 
-$$t_{\mathrm{norm}}=t/3600,\quad V_{\mathrm{norm}}=(V-2.5)/(4.2-2.5),$$
+$$t_{\mathrm{typ}}=\frac{3600Q_{\mathrm{rated}}}{|I|}\,DOD,\quad t_{\mathrm{norm}}=t/t_{\mathrm{typ}},\quad V_{\mathrm{norm}}=(V-2.5)/(4.2-2.5),$$
 $$y_{\mathrm{obs}}=\sqrt{t_{\mathrm{norm}}^2+V_{\mathrm{norm}}^2}.$$
 
-输出必须为形状 `(1, 100)`、类型 `float32` 的 `observation_100.npy`。实验观测不添加人工噪声，DOD 固定为 1。
+其中 `Q_rated=3.5 Ah`、`I` 为该恒流 episode 的稳态电流中位数、`DOD=1`。输出必须为形状 `(1, 100)`、类型 `float32` 的 `observation_100.npy`。5 mV Gaussian noise 只用于论文的模拟训练曲线，实验观测不添加人工噪声。
 
 ## 4. 参数架构与标定
 

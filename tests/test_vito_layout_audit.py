@@ -10,6 +10,7 @@ from scripts.data_processing.audit_vito_mj1_layout import audit_vito_layout
 CELL_IDS = [78, 79, 82, 83, 85, 86, 87, 88, 89, 91]
 ARTIFACTS = [
     "summary.csv", "cycle_summary.csv", "traces.csv", "protocol.json",
+    "dva_input_curves.csv",
     "inference_curve.csv", "blind_check_curve.csv", "observation_100.npy",
     "preprocessing_manifest.json",
 ]

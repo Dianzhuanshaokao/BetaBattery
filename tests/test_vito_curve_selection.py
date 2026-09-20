@@ -15,7 +15,7 @@ def _traces():
                 "time_s": float(source_row),
                 "step_index": step,
                 "current_a": current,
-                "voltage_v": 4.1 - 0.1 * point,
+                "voltage_v": 4.2 - 0.85 * point,
                 "temperature_k": 298.15,
                 "cycle": cycle,
                 "source_row": source_row,
@@ -24,28 +24,43 @@ def _traces():
     return pd.DataFrame(rows)
 
 
-def test_selector_uses_first_two_qualified_near_1c_discharge_curves():
+def test_selector_uses_first_two_qualified_constant_current_rates():
     inference, blind = select_qualified_constant_current_curves(_traces())
 
     assert inference["cycle"].iat[0] == 0
-    assert blind["cycle"].iat[0] == 1
+    assert blind["cycle"].iat[0] == 0
     assert inference["current_a"].mean() == pytest.approx(-3.5)
-    assert blind["current_a"].mean() == pytest.approx(-3.5)
+    assert blind["current_a"].mean() == pytest.approx(-1.75)
 
 
-def test_selector_rejects_nearest_rate_substitution():
-    traces = _traces()
-    traces.loc[traces["current_a"] == -3.5, "current_a"] = -1.75
+def test_selector_rejects_when_fewer_than_two_constant_current_curves_exist():
+    traces = _traces().query("step_index == 10").copy()
 
     with pytest.raises(ValueError, match="two qualified"):
         select_qualified_constant_current_curves(traces)
 
 
 def test_selector_rejects_non_constant_discharge_segment():
-    traces = _traces()
-    for cycle, step in [(0, 10), (1, 20)]:
+    traces = _traces().query("step_index in [10, 11]").copy()
+    for cycle, step in [(0, 10), (0, 11)]:
         mask = (traces["cycle"] == cycle) & (traces["step_index"] == step)
         traces.loc[mask, "current_a"] = [-3.5, -3.0, -3.5]
+
+    with pytest.raises(ValueError, match="two qualified"):
+        select_qualified_constant_current_curves(traces)
+
+
+def test_selector_rejects_partial_constant_current_segment():
+    traces = _traces().query("step_index in [10, 11]").copy()
+    traces.loc[traces["step_index"] == 11, "voltage_v"] = [4.1, 3.9, 3.7]
+
+    with pytest.raises(ValueError, match="two qualified"):
+        select_qualified_constant_current_curves(traces)
+
+
+def test_selector_rejects_unvalidated_constant_current_rate():
+    traces = _traces().query("step_index in [10, 11]").copy()
+    traces.loc[:, "current_a"] = -2.8  # 0.8C is not in the validated VITO rate set.
 
     with pytest.raises(ValueError, match="two qualified"):
         select_qualified_constant_current_curves(traces)

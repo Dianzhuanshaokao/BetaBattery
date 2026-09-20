@@ -46,6 +46,8 @@
 
 RPT 仅在真实 checkpoint 执行，产出 SOH、R、LLI、LAM_NE、LAM_PE 锚点；RPT 自身的时间/退化单独记录。DVA 不得改变本征 `eps_s/theta`。
 
+VITO 每个 RPT block 只使用 source-row 最早的完整 C/20 放电作为 DVA 输入。DVA enrichment 必须固定 Stage 0 的 OCP/BOL 本征参数；posterior 缺失时保持 `pending_stage0`，不得退回自由窗口拟合或容量比例伪标签。
+
 ## 7. 验证
 
 ```bash
