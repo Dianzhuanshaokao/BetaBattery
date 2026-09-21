@@ -22,6 +22,13 @@
 2. 文档中的 Issue #5 规格是**目标合同**。若当前代码尚未实现，必须明确视为待实现差距，严禁用旧 Kokam 代码行为反向修改规范。
 3. 旧产物、旧指标和旧默认路径不得被描述为 VITO-MJ1 已完成结果。
 
+### 文献与设计文档分离（含 Superpowers）
+
+- `docs/` **只存放与项目相关的文献**，例如论文、补充材料和书目文件。不得写入设计方案、实施计划、任务分解、进度日志或工具生成的评审记录。
+- 本项目对 Superpowers 及其他规划工具的默认路径作显式覆盖：要求写到 `docs/superpowers/specs/`、`docs/superpowers/plans/`、`docs/plans/` 或 `docs/specs/` 时，改为 `.superpowers/specs/`、`.superpowers/plans/` 或 `.superpowers/sdd/`；不要照搬技能模板路径。此项目约束优先于工具的默认目录建议。
+- 正式设计决策仍记录于 GitHub Issue（当前主线 #5）并同步根 AGENTS/README；`.superpowers/` 是被 Git 忽略的本地执行材料，不取代正式合同。运行与审查结果写 `results/`，临时/撤回材料写 `scratch/`。
+- 新建文档前先分类并检查目标路径。禁止用 `.gitignore` 的 `docs/**` 或 `docs/` 整体隐藏文献目录来掩盖错误放置；相关论文是否入 Git 仍须按许可证和大小单独判断。
+
 ## 3. VITO-MJ1 数据合同
 
 ### 3.0 ECU/SCU 清洗合同
@@ -104,7 +111,7 @@ $$y_{\mathrm{obs}}=\sqrt{t_{\mathrm{norm}}^2+V_{\mathrm{norm}}^2}.$$
 - SBI 输出 11 维新鲜电芯本征参数；`eps_s` 与初始化学计量比 `theta` 只能由 SBI 给出，DVA 不得覆盖。
 - 每颗 25°C VITO 电芯保存 `50,000 × 11` 后验样本、分位数/均值/协方差/相关矩阵与 posterior predictive blind check。
 - 训练阶段用先验参数采样和大量 DFN 仿真学习条件密度；部署阶段仅对真实曲线前处理并条件化已有网络，随后从 learned posterior 采样。P2D 回放用于独立 posterior predictive 验证，不参与网络重训。
-- Python 3.9 / `sbi==0.22.0` 是本地已验证可加载的隔离兼容环境，尚未证实为作者完整训练环境。论文报告 MCMC，但未由已取得材料确定其具体 sampler 为 NUTS。`36930` NUTS 试验未通过；默认入口退回曲线/模型输入核验，训练协议适用性未核验时禁止自动重新启动 MCMC 或晋升正式 posterior。不得裁剪越界 NSF 样本或放宽 prior 掩盖问题。
+- Python 3.9 / `sbi==0.22.0` 是本地已验证可加载的隔离兼容环境，尚未证实为作者完整训练环境。论文报告 MCMC，但未由已取得材料确定其具体 sampler 为 NUTS。`36930` NUTS 试验未通过；相关未提交 SBI pilot 代码、配置、测试及结果已按用户要求移出活动目录作本地归档，当前清洗发布不提供正式 posterior 入口。后续实现必须先核验曲线/训练协议，不得自动恢复实验采样器、裁剪越界 NSF 样本或放宽 prior 掩盖问题。原模型、已安装环境、原始数据与已发布审查证据不因 pilot 清理被删除。
 - 十颗电芯采用分层后验汇总，保留 cell-level 差异与 population posterior；下游每个循环从 posterior 重新采样。
 - 标称容量为 `3.5 Ah`；BOL 容量基准取十颗电芯第一条合格 C/20 容量的中位数。
 - BOL 条件化流程为 `0.5C` 充至 90% SOC、再 `0.5C` 放至 10% SOC；该过程只用于初始化，不计入 EOL、奖励或训练标签。
@@ -259,6 +266,7 @@ P2D 回放必须比较六种策略：
 - `results/`：后验、代理权重、RL 检查点和评估结果。
 - `/data/lab/simulation/BetaBattery/`：大规模 P2D 分片；写入前检查目录、权限和至少 5 GB 空间，失败时回退 `results/`。
 - `scratch/`：临时文件和 IPC。
+- `docs/`：仅项目相关文献；设计/计划按 §2 写 Issue、AGENTS/README 或 `.superpowers/`，不得写回 `docs/`。
 - `src/` 禁止硬编码 `/home/zxsun/...`；使用项目根相对解析与 `BETABATTERY_DATA_DIR` / `BETABATTERY_RESULTS_DIR`。
 - 独立脚本必须提供 `--data-root`、`--config`、`--output-dir`（适用时）并有安全默认值。
 

@@ -9,6 +9,8 @@ AlphaLIB 以 VITO/4TU 的 LG INR18650-MJ1 25°C 生命周期数据为当前主�
 > [!IMPORTANT]
 > 当前架构以 GitHub Issue #5 和根目录 [`AGENTS.md`](AGENTS.md) 为权威合同。本文解释科研设计与工作流；代码中尚未迁移的 Kokam 默认值属于实施差距，不代表当前设计。Oxford Kokam 等历史资产继续保留，但不再是默认训练或标定对象。
 
+目录约定：`docs/` 只保存项目相关文献；设计/实施计划不写入其中。Superpowers 默认的 `docs/superpowers/...` 路径在本项目必须改为 `.superpowers/specs/`、`.superpowers/plans/` 或 `.superpowers/sdd/`。正式决策以 Issue 和 AGENTS/README 为准，执行结果放 `results/`。
+
 ## 1. 当前研究范围
 
 - 主数据源：VITO/4TU LG INR18650-MJ1，DOI [`10.4121/13739296.v1`](https://doi.org/10.4121/13739296.v1)。
@@ -38,7 +40,7 @@ flowchart LR
 
 SBI 的大量 DFN 仿真发生在预训练阶段；真实使用时将放电电压—时间曲线按训练约定变换，条件化固定网络并从 learned posterior 采样。论文报告使用 MCMC，但当前取得的材料未确定具体 sampler 为 NUTS。P2D 仅用于后续独立 predictive check。
 
-此前本地 Python 3.9 / SBI 0.22 加载兼容试验不等于完整恢复作者训练环境；`36930` NUTS pilot 未通过，自动采样已暂停。输入审计/密度试验的未提交工作区脚本不属于本次清洗 milestone 的可运行发布入口。当前发布仅包含曲线候选导出与对应前处理合同；训练协议核验、正式 posterior 和物理预测验证均属后续开发，不能将候选前处理通过解释为 posterior ready。
+此前本地 Python 3.9 / SBI 0.22 加载兼容试验不等于完整恢复作者训练环境；`36930` NUTS pilot 未通过。相关未提交的 SBI pilot 脚本、配置、测试及输入审计/密度试验结果已按用户要求移出活动目录，作本地可恢复归档，不作为可运行发布入口。原 pickle、已安装兼容环境和已发布的清洗/DVA 审查工具保留。当前发布仅包含曲线候选导出与对应前处理合同；训练协议核验、正式 posterior 和物理预测验证均属后续开发，不能将候选前处理通过解释为 posterior ready。
 
 DVA 使用固定 MJ1 OCP 和独立实验参考定义相对 LLI/LAM，不依赖 SBI posterior，也不回写本征参数。25°C 十颗电芯共享 7 维退化参数，温度活化能冻结。
 

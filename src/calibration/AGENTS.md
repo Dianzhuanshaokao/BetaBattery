@@ -12,7 +12,7 @@
 - 每颗电芯生成 `50,000 × 11` posterior samples，并保存均值、标准差、分位数、协方差、相关矩阵和采样配置。
 - 使用项目内隔离环境 `.venv-sbi-legacy`（Python 3.9、SBI 0.22、CPU-only PyTorch）原生加载 pickle；当前 `pp` 环境不得承担 legacy posterior 构建。
 - `36930` 是失败/取消的 NUTS 探索，不能作为正式采样方案。入口先从真实曲线重建并核验 observation；本地模型训练协议未核验时 fail closed。论文的 MCMC 描述不证明 NUTS 是原始方法，也不授权以重训、裁剪或放宽 prior 修复 leakage。
-- 当前执行本地固定网络对照实验：saved training context 与 measured context 各使用有限 raw proposal 预算，训练 context 上验证原生 DirectPosterior；不再调 NUTS 参数。实验输出仅作为输入/部署诊断。旧 pilot NPZ/JSON 已删除，日志保留。
+- 既往固定网络对照实验仅是输入/部署诊断，不是正式 posterior。其未提交的 pilot/适配器/输入 gate/密度统计代码、配置和测试，以及 input_audit/local_experiments 结果已移出活动目录作本地可恢复归档；不得将归档自动恢复为默认入口。原 pickle、已安装兼容环境和已有历史日志保留；当前清洗 milestone 不提供正式 SBI 采样入口。
 - 第一条恒流数据候选用于 inference，第二条独立候选留作 blind check；C/20、C/3、0.5C、1C 为数据候选范围，训练覆盖仍待核验。当前 RMS 距离检查不得用来宣称任何倍率已验证。dynamic driving/power-driving episode 禁止进入。
 - 十颗电芯进行分层后验汇总，保留 cell-level posterior 和 population posterior；下游按循环重新采样。
 - `eps_s` 与 `theta` 仅由此 posterior 决定，任何 DVA/退化反演不得覆盖。
