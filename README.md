@@ -4,6 +4,8 @@
 
 AlphaLIB 以 VITO/4TU 的 LG INR18650-MJ1 25°C 生命周期数据为当前主开发对象，构建从本征参数后验、退化机理标定、高保真 P2D 数据工厂、状态转移代理，到安全强化学习和 P2D 回放裁判的完整链路。
 
+**当前 milestone：VITO MJ1 25°C 数据集清洗完成，稀疏 RPT 数据交付。** 十颗电芯、142 个程序段、133 个容量/SOH 摘要、128 个内阻摘要；保留 29 条已审阅 LLI/LAM，另外 113 段缺失诊断留空，转入后续开发，不阻断本次清洗发布。该里程碑不是全标签完成或 Stage 0–F 冻结。见 [发布范围与后续事项](data/VITO_MJ1/MILESTONE.md)及 [数据详细状态](data/AGENTS.md#10-当前数据集详细状态与阶段收束2026-09-21)。
+
 > [!IMPORTANT]
 > 当前架构以 GitHub Issue #5 和根目录 [`AGENTS.md`](AGENTS.md) 为权威合同。本文解释科研设计与工作流；代码中尚未迁移的 Kokam 默认值属于实施差距，不代表当前设计。Oxford Kokam 等历史资产继续保留，但不再是默认训练或标定对象。
 
@@ -36,11 +38,7 @@ flowchart LR
 
 SBI 的大量 DFN 仿真发生在预训练阶段；真实使用时将放电电压—时间曲线按训练约定变换，条件化固定网络并从 learned posterior 采样。论文报告使用 MCMC，但当前取得的材料未确定具体 sampler 为 NUTS。P2D 仅用于后续独立 predictive check。
 
-当前 Python 3.9 / SBI 0.22 已通过本地加载兼容检查，尚不等于完整恢复作者环境。`36930` NUTS pilot 未通过，自动采样已暂停；旧 pilot NPZ/JSON 已按用户要求删除，Slurm 日志保留。默认先运行 `scripts/run_mj1_stage0_pilot.py` 的输入审计；报告区分曲线前处理有效、训练协议未核验、后验物理验证待完成。
-
-当前输入审计可用 `PYTHONPATH=src:. python scripts/run_mj1_stage0_pilot.py --cell-id 78` 执行，输出到 `results/sbi_lg_mj1/input_audit/cell_78/input_audit.json`。默认不会加载 pickle 或采样；它从实测 CSV 重建 observation，并检查缓存、连续恒流平台和 blind 源行隔离。即使数值检查通过，`posterior_ready` 仍为 false，直到训练协议与物理验证完成。
-
-本地部署验证入口为 `scripts/experiment_mj1_density_local.py --output-dir <新实验目录>`，使用 `.venv-sbi-legacy/bin/python`。固定 seed、每个 context 512 个 raw NSF proposals，以 pickle 内已保存的训练输入为控制，对比十颗实测输入，并在训练控制输入上验证原生 `DirectPosterior`。它不运行 MCMC、DFN 仿真或网络训练；输出 `experiment.json` 和 `diagnostic_draws.npz`，用于定位输入差异，不能用作 DVA 的参数后验。
+此前本地 Python 3.9 / SBI 0.22 加载兼容试验不等于完整恢复作者训练环境；`36930` NUTS pilot 未通过，自动采样已暂停。输入审计/密度试验的未提交工作区脚本不属于本次清洗 milestone 的可运行发布入口。当前发布仅包含曲线候选导出与对应前处理合同；训练协议核验、正式 posterior 和物理预测验证均属后续开发，不能将候选前处理通过解释为 posterior ready。
 
 DVA 使用固定 MJ1 OCP 和独立实验参考定义相对 LLI/LAM，不依赖 SBI posterior，也不回写本征参数。25°C 十颗电芯共享 7 维退化参数，温度活化能冻结。
 
