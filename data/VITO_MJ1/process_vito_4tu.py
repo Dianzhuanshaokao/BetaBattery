@@ -395,24 +395,23 @@ def _parse_args() -> argparse.Namespace:
 
 
 def main() -> int:
+    # Keep legacy numerical helpers for regression; the public CLI has one writer.
+    from scripts.data_processing.rebuild_vito_rpt import rebuild
     args = _parse_args()
-    source_dir = args.source_dir or args.data_root / "sources" / "vito_4tu_2021" / "raw"
-    output_dir = args.output_dir or args.data_root / "cleaned" / "schema_v2" / "vito_4tu_2021" / "cells"
-    manifest_path = args.manifest or args.data_root / "manifests" / "vito_4tu_2021_source.json"
-    manifest = load_source_manifest(manifest_path)
-    cleaner = VitoCellCleaner()
-    entries = [entry for entry in manifest["files"] if args.cell_id is None or entry["cell_id"] == args.cell_id]
+    if args.temperature_k != 298.15:
+        raise ValueError("only the confirmed 25 C source is supported")
+    if args.source_dir and args.source_dir.resolve() != (args.data_root / "raw").resolve():
+        raise ValueError("use --data-root with its canonical raw/ directory")
+    manifest = load_source_manifest(args.manifest or args.data_root / "manifests/vito_4tu_2021_source.json")
+    verification = json.loads((args.data_root / "manifests/verification_report.json").read_text())
+    reports = {Path(item["path"]).name: item for item in verification["files"]}
+    entries = [e for e in manifest["files"] if args.cell_id is None or e["cell_id"] == args.cell_id]
     if not entries:
-        raise ValueError(f"No VITO manifest entry selected for cell {args.cell_id}")
-    reports = []
+        raise ValueError("requested cell is not in the source manifest")
     for entry in entries:
-        reports.append(cleaner.clean(
-            source_dir / entry["name"], entry["cell_id"], entry["temperature_k"], entry["protocol_family"],
-            output_dir / f"cell_{entry['cell_id']}",
-        ))
-    print(json.dumps({"processed_cells": len(reports), "reports": reports}, indent=2))
+        rebuild(entry, args.data_root, (args.output_dir or args.data_root / "cleaned") / f"cell_{entry['cell_id']}",
+                reports[entry["name"]])
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())

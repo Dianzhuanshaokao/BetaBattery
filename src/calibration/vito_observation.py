@@ -10,7 +10,8 @@ import numpy as np
 import pandas as pd
 
 
-VALIDATED_SBI_C_RATES = (0.05, 1.0 / 3.0, 0.5, 1.0)
+# Data-extraction candidates, not evidence of rates used to train the pickle.
+CANDIDATE_SBI_C_RATES = (0.05, 1.0 / 3.0, 0.5, 1.0)
 
 
 def select_qualified_constant_current_curves(
@@ -18,7 +19,7 @@ def select_qualified_constant_current_curves(
     tolerance: float = 0.05,
     min_points: int = 3,
     nominal_capacity_ah: float = 3.5,
-    allowed_c_rates: tuple[float, ...] = VALIDATED_SBI_C_RATES,
+    allowed_c_rates: tuple[float, ...] = CANDIDATE_SBI_C_RATES,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Return the first two complete constant-current discharge curves.
 
@@ -47,7 +48,11 @@ def select_qualified_constant_current_curves(
         discharge_current = current[discharge_mask]
         median_current = float(np.median(discharge_current))
         current_tolerance = max(abs(median_current) * float(tolerance), 1e-6)
-        if float(np.mean(np.abs(current - median_current) <= current_tolerance)) < 0.9:
+        plateau = np.abs(current - median_current) <= current_tolerance
+        if float(np.mean(plateau)) < 0.9:
+            continue
+        plateau_rows = np.flatnonzero(plateau)
+        if not plateau[plateau_rows[0]:plateau_rows[-1] + 1].all():
             continue
         c_rate = abs(median_current) / float(nominal_capacity_ah)
         if not any(abs(c_rate - target) <= target * float(tolerance) for target in allowed_c_rates):
@@ -137,6 +142,7 @@ def write_observation_pair(
         "observation_shape": [1, 100],
         "observation_dtype": "float32",
         "observation_formula": "sqrt(t_norm**2 + V_norm**2)",
+        "sbi_model_applicability_status": "training_protocol_unverified",
         "sbi_preprocessing": {
             "rated_capacity_ah": 3.5,
             "dod": 1.0,

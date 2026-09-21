@@ -8,23 +8,19 @@ MANIFEST_DIR = Path("data/VITO_MJ1/manifests")
 
 
 def test_vito_schema_declares_required_artifacts_and_columns():
-    schema = json.loads((MANIFEST_DIR / "schema_v2.json").read_text())
+    schema = json.loads((MANIFEST_DIR / "schema.json").read_text())
     required_artifacts = {
-        "summary.csv", "cycle_summary.csv", "traces.csv", "protocol.json",
-        "dva_input_curves.csv",
-        "inference_curve.csv", "blind_check_curve.csv", "observation_100",
-        "preprocessing_manifest.json",
+        "summary.csv", "traces.csv", "measurements.csv", "metadata.json",
+        "capacity_measurements.csv", "cccv_capacity_measurements.csv", "dcir_measurements.csv", "rpt_coverage.csv",
     }
     assert required_artifacts <= schema["artifacts"].keys()
     assert all({"format", "path"} <= declaration.keys() for declaration in schema["artifacts"].values())
-    assert {"required_keys"} <= schema["artifacts"]["protocol.json"].keys()
-    assert {"required_keys"} <= schema["artifacts"]["preprocessing_manifest.json"].keys()
+    assert {"required_keys"} <= schema["artifacts"]["metadata.json"].keys()
     assert schema["schema_version"] == "2"
-    assert schema["artifacts"]["observation_100"]["shape"] == [1, 100]
     assert "current_a" in schema["columns"]["traces.csv"]
-    assert "temperature_k" in schema["columns"]["summary.csv"]
-    assert "event_id" in schema["columns"]["cycle_summary.csv"]
-    assert "cycle" not in schema["columns"]["cycle_summary.csv"]
+    assert "capacity_cc_ah" in schema["columns"]["summary.csv"]
+    assert "measurement_id" in schema["columns"]["measurements.csv"]
+    assert "phase" in schema["columns"]["traces.csv"]
     assert "rpt_id" in schema["columns"]["summary.csv"]
     assert "dtype" in schema["columns"]["traces.csv"]["current_a"]
     assert "unit" in schema["columns"]["traces.csv"]["current_a"]
@@ -58,10 +54,12 @@ def test_sbi_model_provenance_records_identity_limit_and_exact_preprocessing():
     provenance = json.loads((MANIFEST_DIR / "sbi_mj1_model_provenance.json").read_text())
 
     assert provenance["local_model_sha256"] == "ded99f1454d14cca03414cf840b4e198915d74aa7d490a6b3b9dfa1522b68c54"
-    assert provenance["identity_status"] == "content_signature_matches_publication_official_artifact_hash_unavailable"
+    assert provenance["identity_status"] == "content_signature_consistent_training_protocol_unverified"
     assert provenance["pickle_content_signature"]["training_observation_shape"] == [50000, 100]
     assert provenance["preprocessing_contract"]["typical_time_s"] == "3600*rated_capacity_ah*dod/abs(constant_current_a)"
-    assert provenance["rate_contract"]["validated_c_rates"] == [0.05, 1.0 / 3.0, 0.5, 1.0]
+    assert provenance["rate_contract"]["candidate_c_rates"] == [0.05, 1.0 / 3.0, 0.5, 1.0]
+    assert provenance["rate_contract"]["validated_c_rates"] == []
+    assert provenance["rate_contract"]["training_protocol_status"] == "unverified"
     assert provenance["rate_contract"]["dynamic_driving_profiles"] == "prohibited"
 
 
@@ -75,17 +73,16 @@ def test_gitignore_preserves_manifests_but_ignores_downloaded_data():
 
 def test_vito_directory_skeleton_has_clean_raw_ignore_and_placeholders():
     data_root = Path("data/VITO_MJ1")
-    raw_gitignore = data_root / "sources" / "vito_4tu_2021" / "raw" / ".gitignore"
+    raw_gitignore = data_root / "raw" / ".gitignore"
 
     assert raw_gitignore.read_text().splitlines() == [
         "# Raw VITO files are large licensed inputs and must never be committed.",
         "*",
         "!.gitignore",
     ]
-    assert (data_root / "sources" / "vito_4tu_2021" / "metadata" / ".gitkeep").is_file()
     assert (
-        data_root / "cleaned" / "schema_v2" / "vito_4tu_2021" / "cells" / ".gitkeep"
-    ).is_file()
+        data_root / "cleaned"
+    ).is_dir()
 
 
 def test_manifest_loader_resolves_schema_next_to_source_manifest(tmp_path):
@@ -94,7 +91,7 @@ def test_manifest_loader_resolves_schema_next_to_source_manifest(tmp_path):
     manifest_dir = tmp_path / "manifests"
     manifest_dir.mkdir()
     source_path = manifest_dir / "vito_4tu_2021_source.json"
-    schema_path = manifest_dir / "schema_v2.json"
+    schema_path = manifest_dir / "schema.json"
     source_path.write_text((MANIFEST_DIR / source_path.name).read_text())
     schema_path.write_text((MANIFEST_DIR / schema_path.name).read_text())
 
@@ -113,7 +110,7 @@ def test_manifest_loader_validates_schema_and_selected_cells():
 def test_manifest_loader_rejects_extra_or_duplicate_cells(tmp_path):
     from data_ingestion.vito_manifest import load_source_manifest
 
-    (tmp_path / "schema_v2.json").write_text((MANIFEST_DIR / "schema_v2.json").read_text())
+    (tmp_path / "schema.json").write_text((MANIFEST_DIR / "schema.json").read_text())
     source = json.loads((MANIFEST_DIR / "vito_4tu_2021_source.json").read_text())
     source["files"].append(dict(source["files"][0], cell_id=999))
     extra = tmp_path / "extra.json"
@@ -132,7 +129,7 @@ def test_manifest_loader_rejects_extra_or_duplicate_cells(tmp_path):
 def test_manifest_loader_rejects_wrong_schema_or_processing_version(tmp_path):
     from data_ingestion.vito_manifest import load_source_manifest
 
-    (tmp_path / "schema_v2.json").write_text((MANIFEST_DIR / "schema_v2.json").read_text())
+    (tmp_path / "schema.json").write_text((MANIFEST_DIR / "schema.json").read_text())
     source = json.loads((MANIFEST_DIR / "vito_4tu_2021_source.json").read_text())
     source["schema_version"] = "1"
     wrong_schema = tmp_path / "wrong-schema.json"

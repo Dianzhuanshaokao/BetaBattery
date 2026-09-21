@@ -34,7 +34,15 @@ flowchart LR
 
 项目不重新训练 SBI。已有 `inference_MJ1_new_200.pkl` 直接对每颗电芯的 100 点放电观测执行 11 维 posterior 推断，每颗保存 50,000 个样本，再进行分层后验汇总。`eps_s` 和初始化学计量比 `theta` 只由 SBI 给出。
 
-DVA 只在固定 OCP 和固定 BOL 本征参数下定义相对 `LLI/LAM_NE/LAM_PE`。25°C 十颗电芯共享一组 7 维退化参数；温度活化能在本阶段冻结。
+SBI 的大量 DFN 仿真发生在预训练阶段；真实使用时将放电电压—时间曲线按训练约定变换，条件化固定网络并从 learned posterior 采样。论文报告使用 MCMC，但当前取得的材料未确定具体 sampler 为 NUTS。P2D 仅用于后续独立 predictive check。
+
+当前 Python 3.9 / SBI 0.22 已通过本地加载兼容检查，尚不等于完整恢复作者环境。`36930` NUTS pilot 未通过，自动采样已暂停；旧 pilot NPZ/JSON 已按用户要求删除，Slurm 日志保留。默认先运行 `scripts/run_mj1_stage0_pilot.py` 的输入审计；报告区分曲线前处理有效、训练协议未核验、后验物理验证待完成。
+
+当前输入审计可用 `PYTHONPATH=src:. python scripts/run_mj1_stage0_pilot.py --cell-id 78` 执行，输出到 `results/sbi_lg_mj1/input_audit/cell_78/input_audit.json`。默认不会加载 pickle 或采样；它从实测 CSV 重建 observation，并检查缓存、连续恒流平台和 blind 源行隔离。即使数值检查通过，`posterior_ready` 仍为 false，直到训练协议与物理验证完成。
+
+本地部署验证入口为 `scripts/experiment_mj1_density_local.py --output-dir <新实验目录>`，使用 `.venv-sbi-legacy/bin/python`。固定 seed、每个 context 512 个 raw NSF proposals，以 pickle 内已保存的训练输入为控制，对比十颗实测输入，并在训练控制输入上验证原生 `DirectPosterior`。它不运行 MCMC、DFN 仿真或网络训练；输出 `experiment.json` 和 `diagnostic_draws.npz`，用于定位输入差异，不能用作 DVA 的参数后验。
+
+DVA 使用固定 MJ1 OCP 和独立实验参考定义相对 LLI/LAM，不依赖 SBI posterior，也不回写本征参数。25°C 十颗电芯共享 7 维退化参数，温度活化能冻结。
 
 ### Stage B：五机理 P2D 与全寿命数据工厂
 
@@ -73,76 +81,67 @@ RUL 标签通过重复候选动作的代理粒子 rollout 到 EOL 构建，并�
 
 裁判以 EOL、10→90% 充电时间、Pareto 位置、温度/电压/负极电位违背、shield 干预率、false-safe、轨迹误差和策略排序为核心指标。旧 Kokam 五策略数值不作为 MJ1 结果。
 
-## 3. VITO 数据入口
+## 3. VITO 数据目录与清洗
+
+规范目录只有 `data/VITO_MJ1/raw/` 和 `data/VITO_MJ1/cleaned/cell_<id>/`，不再按 v1/v2、schema 或来源 ID 嵌套。版本记录在 Git 与 metadata，中间结果使用 scratch。
 
 ```text
 data/VITO_MJ1/
-├── sources/vito_4tu_2021/
-│   ├── raw/                              # 原始下载文件，Git 忽略
-│   └── metadata/
-├── manifests/
-│   ├── vito_4tu_2021_source.json
-│   ├── schema_v2.json
-│   └── checksums.sha256
-└── cleaned/schema_v2/vito_4tu_2021/
-    └── cells/cell_<id>/
+├── raw/                         # 十颗电芯原始 CSV，只读
+├── manifests/                   # 来源、schema.json、校验报告和 SBI provenance
+└── cleaned/
+    └── cell_<id>/
         ├── summary.csv
-        ├── cycle_summary.csv
-        ├── dva_input_curves.csv
         ├── traces.csv
-        ├── protocol.json
-        ├── inference_curve.csv
-        ├── blind_check_curve.csv
-        ├── observation_100.npy
-        └── preprocessing_manifest.json
+        ├── measurements.csv
+        ├── capacity_measurements.csv
+        ├── cccv_capacity_measurements.csv
+        ├── dcir_measurements.csv
+        ├── rpt_coverage.csv
+        └── metadata.json
 ```
 
-下载前先做无写入计划检查：
+每颗电芯只保留上述八文件。全部 RPT、老化、初始化时序按 source_row 存入唯一 traces.csv，通过 phase 区分。metadata 合并协议、处理 provenance、覆盖审计和 DVA/SBI 测量 ID/资格；曲线按 measurement_id 读取，不再复制曲线或测量表。CC、CC+CV、DCIR 科学明细分别保留。
+
+列采用精简展示：summary 只保留 RPT 标识、时间、主容量/SOH、CC/C20 容量和内阻共 10 列；有正式发布的 DVA 结果才增加 LLI/LAM 三列。CC、CC+CV、DCIR 表只输出合格数值，不重复写 available/status；拒绝 ID 与原因放 metadata。固定规则、参考量及可由测量 ID 关联的重复信息不再逐行保存。测量清单与 traces 保留全部源数据；按需审计视图可以重建关联，不能覆盖 CSV 中的实际数值。
+
+DVA 独立于 SBI，以固定 MJ1 OCP 和实验 C/20 曲线建立诊断参考。用户已接受当前 29 条试算误差，允许写入对应 RPT 的 lli_pct、lam_ne_pct、lam_pe_pct 三列（主表共 13 列）；其余 RPT 留空。该授权仅限已审阅批次，不建立未来任意误差自动通过规则：
 
 ```bash
-python scripts/data_processing/download_vito_mj1.py \
-  --data-root data/VITO_MJ1 \
-  --dry-run
+rtk env PYTHONPATH=src:. python scripts/data_processing/pilot_vito_dva.py
+rtk env PYTHONPATH=src:. python scripts/data_processing/publish_vito_dva.py --accept-reviewed-batch
 ```
 
-正式下载会将文件写到 `data/VITO_MJ1/sources/vito_4tu_2021/raw/`，逐文件验证 manifest 中的大小和 MD5，并生成验证报告：
+试算写 results/vito_mj1/dva_trial；不加载 SBI、不回写 eps_s/theta、不裁剪负损失，也不加自由电压偏置。使用仓库电芯化学计量窗口作为当前试算边界，尚未验证它等同于半电池 OCP 的有效范围；误差、多起点差异和碰边情况需要共同审查。
+
+剩余诊断标签禁止插值或边界保持。已检查同 RPT 放电前静置端点的稀疏准 OCV 反演，但与已接受 C/20 标签的跨协议一致性尚未通过，不能自动填入主表。完整审计与具体缺口见 `results/vito_mj1/cleaning_closeout.md`；工程审计通过不等于所有 RPT 的退化标签都可辨识。
+
+- summary 主容量/SOH 使用每个 RPT 首条合格名义 1C CC+CV 完整放电；capacity_cc_ah/soh_cc_pct 独立保存 CC 口径，C/20 另列，各自使用首条同口径合格参考容量。
+- 完整容量为 CV 末端累计值减 CC 起始累计值，包含步骤切换增量。CV 缺失、计数器复位或结束证据不足时主容量留空，不用 CC 回填。
+- CC 摘要与 CC+CV 摘要独立选择，须按各自测量 ID 溯源，不能无条件用两列之差代表 CV 容量。
+- ECU/SCU 按源步骤和真实时间恢复；初始化、重启、中断及缺失项目均保留。rpt_id 与物理 cycle 不同，无法可靠恢复的 cycle 留空。
+- `rpt_id` 是程序区段，不等于独立物理检查。已审阅的 Cell78/79/82/83/85、2020-10 SCU→ECU 在 metadata.diagnostic_groups 中关联为同轮诊断；summary 不合行，测量时间不改，ECU 标签不复制给 SCU。其他无老化行/短暂 driving/重启边界不自动推广，142 段不作为已冻结的物理检查次数。
+- 标签补全按 ECU 隐藏 C/20 的 SCU 等效输入验证 → 同 RPT 实测联合反演 → 通过验证后发布推进。C/20 只作隔离对照，不混入等效输入；OCP 域、极化模型和可辨识性先验证，新试验不自动覆盖已接受的 29 条标签。
+- 首个开发试验使用 Cell78，对比静置端点基线与本 RPT 脉冲/松弛辨识的 R0＋单 RC 修正；其他电芯留作后续验证。RC 参数仅为诊断辅助参数，不读写 SBI；常数参数和初始极化近零假设须报告，不把开发结果称为盲验证。
+- 在增加反演复杂度前核验官方 OCP/半电池资料。`manifests/ocp_supplements.json` 登记补充包，原包放 raw、核验结果放 results；不混入 VITO 老化观测，不自动替换 OCP/边界或补写标签。
+- 已批准官方 Fig2b 正极插值仅作 DVA 对照：使用其源坐标范围、保持本地负极，不平移坐标或添加电压偏置；先在 Cell78 检查 C/20 和重复 1C 标签。脱锂支路对放电诊断的适用性仍需验证，不修改 SBI/P2D 或旧默认，不自动发布新标签。
+- DCIR 按 30 s 脉冲提取；没有来源证据的 SOC 留空，不用推测值代替测量。
+- 每个 RPT 首条完整 C/20 用于独立 DVA，固定 MJ1 OCP、建立诊断专用参考。成功才写 LLI/LAM；拟合失败或无 C/20 的 RPT 保留空值，原因仅写 metadata，不依赖 SBI。
+- SBI 只使用 CC 曲线；C/20、C/3、0.5C、1C 是数据候选而非已验证训练域。动态 driving/DST 禁止进入；训练协议未核验时禁止正式 posterior。
 
 ```bash
-python scripts/data_processing/download_vito_mj1.py \
-  --data-root data/VITO_MJ1 \
-  --resume
+rtk env PYTHONPATH=src:. python scripts/data_processing/download_vito_mj1.py --verify-only
+rtk env PYTHONPATH=src:. python scripts/data_processing/rebuild_vito_rpt.py
+rtk env PYTHONPATH=src:. python scripts/data_processing/audit_vito_rpt.py
 ```
 
-清洗、导出 SBI 观测和只读审计：
+清洗器拒绝覆盖已有 cell；暂存通过后才发布到规范路径，不自动创建版本目录。旧 `data/VITO_MJ1/process_vito_4tu.py` 命令转发到同一清洗器，不再默认生成旧格式。验收器核对逐源行覆盖、测量归属、端点与 CC/CC+CV 分母，覆盖通过不等于原始协议全部完整有效。
 
-```bash
-python data/VITO_MJ1/process_vito_4tu.py \
-  --data-root data/VITO_MJ1 \
-  --temperature-k 298.15
+SBI 曲线与 100 点观测仅在显式导出时写 `results/sbi_lg_mj1/inputs/cell_<id>/`，不回写 cleaned。观测仍采用：
 
-python scripts/data_processing/export_vito_observations.py \
-  --data-root data/VITO_MJ1
+$$t_{typ}=3600Q_{rated}DOD/|I|,\quad t_n=t/t_{typ},\quad V_n=(V-2.5)/1.7,\quad y=\sqrt{t_n^2+V_n^2}.$$
 
-python scripts/data_processing/audit_vito_mj1_layout.py \
-  --data-root data/VITO_MJ1 \
-  --json-out data/VITO_MJ1/manifests/vito_4tu_2021_audit.json
-```
-
-处理器脚本与所有新数据输入输出均位于 `data/VITO_MJ1/`；`data/LG_MJ1/` 仅保留历史或其他来源资产。
-
-### 3.1 清洗与 SBI 观测规则
-
-- 电流符号：充电为正，放电为负。
-- `Discharge_Capacity_Ah` 在 VITO 原始记录中是测试过程累计量；`cycle_summary.csv` 只记录连续完整放电 episode 的容量增量，并保留 source cycle/step、source-row 范围、电压/电流统计和提取方法。不得按派生 cycle 直接取累计容量最大值。
-- `cycle_summary.csv` 以 `event_id` 标识容量事件；`summary.csv` 以 `rpt_id` 标识 RPT block。若源数据不能可靠恢复物理循环，`cycle` 留空并用 `physical_cycle_status` 明示，不以 event ordinal 或 Step 回退计数代替。
-- 每个 RPT block 仅取第一条完整 C/20 放电作为 `dva_input_curves.csv` 输入。DVA 属于清洗流水线的 Stage 0 后置 enrichment；posterior 未生成时记录 `dva_status=pending_stage0`，不伪造 LLI/LAM。
-- 经论文公式和 pickle 训练上下文核验，C/20、C/3、0.5C、1C 的真实完整恒流放电可作为 SBI 候选；第一条合格候选用于 inference，下一条独立候选用于 blind check。其他倍率 fail closed。论文未给出 driving profile 的 SBI 定量结果，因此 dynamic driving/power-driving 禁止进入。
-- 曲线时间归零，并在完整持续时间上均匀插值到 100 点。
-- 归一化与观测为：
-
-$$t_{typ}=3600Q_{rated}DOD/|I|,\qquad t_n=t/t_{typ},\qquad V_n=(V-2.5)/1.7,\qquad y=\sqrt{t_n^2+V_n^2}.$$
-
-- `Q_rated=3.5 Ah`，`I` 取恒流平台中位数；`observation_100.npy` 必须为 `(1,100)` 的 `float32`，DOD=1。论文的 5 mV Gaussian noise 仅加在模拟训练曲线上，实验观测不加人工噪声。
+其中 Q_rated=3.5 Ah、DOD=1、I 为实际恒流平台中位数；均匀时间轴 100 点、float32、shape (1,100)，实验观测不加人工噪声。归一化或 shape 通过不能证明模型适用性。
 
 ## 4. 状态、动作与安全边界
 
@@ -182,7 +181,7 @@ Critic 的 6 维特权向量为：
 ## 5. RPT、belief 与 RL 决策频率
 
 - RL 暂定每个物理循环决策；P2D 主干动作每 100 圈变化。
-- VITO RPT 按真实 checkpoint（约 250 圈）进入 belief 更新。
+- VITO RPT 按真实 ECU/SCU checkpoint 进入 belief 更新；来源中的 SCU 计划约每月，不能用约 250 圈替代真实间隔。
 - 两次 RPT 之间由代理逐圈非线性传播 `LLI/LAM`，但代理预测不是新观测，不能自我校正。
 - RPT 到来时通过粒子权重修正，且 `LLI/LAM` 不得退回上一次已确认锚点以下。
 - RPT 的微小退化和时间单独记账；RPT 圈不计 EOL，RPT 时间不进入充电奖励。

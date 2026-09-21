@@ -20,7 +20,7 @@ def load_source_manifest(path: Path, selected_cell_ids: Iterable[int] | None = N
     for key in ("record_doi", "record_id", "schema_version", "processing_version", "license", "files"):
         if key not in manifest:
             raise ValueError(f"source manifest missing required key: {key}")
-    schema_path = path.with_name("schema_v2.json")
+    schema_path = path.with_name("schema.json")
     schema = json.loads(schema_path.read_text(encoding="utf-8"))
     if manifest["schema_version"] != _EXPECTED_SCHEMA_VERSION or schema.get("schema_version") != _EXPECTED_SCHEMA_VERSION:
         raise ValueError("unsupported schema version")

@@ -114,7 +114,7 @@ def _parse_args() -> argparse.Namespace:
 def main() -> int:
     args = _parse_args()
     args.manifest = args.manifest or args.data_root / "manifests" / "vito_4tu_2021_source.json"
-    args.output_dir = args.output_dir or args.data_root / "sources" / "vito_4tu_2021" / "raw"
+    args.output_dir = args.output_dir or args.data_root / "raw"
     manifest = load_source_manifest(args.manifest)
     reports: list[dict[str, object]] = []
     for entry in manifest["files"]:
@@ -135,7 +135,9 @@ def main() -> int:
     print(json.dumps(report, indent=2, sort_keys=True))
     if not args.dry_run:
         args.output_dir.mkdir(parents=True, exist_ok=True)
-        (args.output_dir / "verification_report.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        report_path = args.data_root / "manifests" / "verification_report.json"
+        report_path.parent.mkdir(parents=True, exist_ok=True)
+        report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return 0 if all(item.get("valid", True) for item in reports) else 1
 
 

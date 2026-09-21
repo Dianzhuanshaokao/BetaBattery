@@ -46,7 +46,11 @@
 
 RPT 仅在真实 checkpoint 执行，产出 SOH、R、LLI、LAM_NE、LAM_PE 锚点；RPT 自身的时间/退化单独记录。DVA 不得改变本征 `eps_s/theta`。
 
-VITO 每个 RPT block 只使用 source-row 最早的完整 C/20 放电作为 DVA 输入。DVA enrichment 必须固定 Stage 0 的 OCP/BOL 本征参数；posterior 缺失时保持 `pending_stage0`，不得退回自由窗口拟合或容量比例伪标签。
+VITO 每个 RPT 的首条完整 C/20 用于独立 DVA：固定 MJ1 OCP，建立诊断专用参考并输出相对 LLI/LAM 标签；不依赖 SBI，不回写 eps_s/theta。质量与可辨识性不足时不发布标签。
+
+SCU 补全试验已批准静置端点基线与本 RPT 脉冲/松弛辨识的 R0＋单 RC 对照；ECU 的 C/20 必须从输入中隐藏，仅事后比较。Cell78 用于开发，其他电芯暂不用于调参；等效 RC 不是 SBI 本征参数，试验假设与离散程度须报告，结果不自动发布到 cleaned。
+
+正极 OCP 允许显式注入官方 Fig2b 插值及其源坐标域，限独立 DVA 对照；负极不变。保持旧 fit_curve 默认及共享 SBI/P2D OCP，禁止自由坐标变换/电压偏置；源脱锂支路与重复点处理风险须报告。
 
 ## 7. 验证
 

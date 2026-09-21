@@ -1,0 +1,49 @@
+{
+  "schema_version": "2",
+  "dataset": "VITO_MJ1",
+  "description": "Canonical raw/cleaned layout; processing versions are metadata, not directory suffixes.",
+  "artifacts": {
+    "summary.csv": {"format": "csv", "path": "summary.csv"},
+    "traces.csv": {"format": "csv", "path": "traces.csv"},
+    "measurements.csv": {"format": "csv", "path": "measurements.csv"},
+    "capacity_measurements.csv": {"format": "csv", "path": "capacity_measurements.csv", "capacity_boundary": "CC"},
+    "cccv_capacity_measurements.csv": {"format": "csv", "path": "cccv_capacity_measurements.csv", "capacity_boundary": "CC+CV"},
+    "dcir_measurements.csv": {"format": "csv", "path": "dcir_measurements.csv"},
+    "rpt_coverage.csv": {"format": "csv", "path": "rpt_coverage.csv"},
+    "metadata.json": {"format": "json", "path": "metadata.json", "required_keys": ["layout", "protocol", "preprocessing", "audit", "selections"]}
+  },
+  "columns": {
+    "summary.csv": {
+      "rpt_id": {"dtype": "int64", "unit": "1"},
+      "rpt_type": {"dtype": "string", "unit": "1"},
+      "timestamp_start_s": {"dtype": "float64", "unit": "s"},
+      "rpt_duration_s": {"dtype": "float64", "unit": "s"},
+      "interval_days": {"dtype": "float64", "unit": "day", "nullable": true},
+      "capacity_ah": {"dtype": "float64", "unit": "Ah", "boundary": "CC+CV", "nullable": true},
+      "soh_pct": {"dtype": "float64", "unit": "%", "nullable": true},
+      "capacity_cc_ah": {"dtype": "float64", "unit": "Ah", "boundary": "CC", "nullable": true},
+      "capacity_c20_ah": {"dtype": "float64", "unit": "Ah", "nullable": true},
+      "resistance_ohm": {"dtype": "float64", "unit": "ohm", "nullable": true},
+      "lli_pct": {"dtype": "float64", "unit": "%", "nullable": true, "optional_until_published": true},
+      "lam_ne_pct": {"dtype": "float64", "unit": "%", "nullable": true, "optional_until_published": true},
+      "lam_pe_pct": {"dtype": "float64", "unit": "%", "nullable": true, "optional_until_published": true}
+    },
+    "measurements.csv": {
+      "measurement_id": {"dtype": "int64", "unit": "1"},
+      "step_index": {"dtype": "int64", "unit": "1"},
+      "source_row_start": {"dtype": "int64", "unit": "1"},
+      "source_row_end": {"dtype": "int64", "unit": "1"}
+    },
+    "traces.csv": {
+      "source_row": {"dtype": "int64", "unit": "1"},
+      "measurement_id": {"dtype": "int64", "unit": "1"},
+      "phase": {"dtype": "string", "unit": "1"},
+      "source_timestamp": {"dtype": "string", "unit": "source_local_time"},
+      "timestamp_s": {"dtype": "float64", "unit": "s"},
+      "recorded_time_s": {"dtype": "float64", "unit": "s"},
+      "current_a": {"dtype": "float64", "unit": "A", "sign": "charge_positive"},
+      "voltage_v": {"dtype": "float64", "unit": "V"},
+      "discharge_capacity_ah": {"dtype": "float64", "unit": "Ah"}
+    }
+  }
+}

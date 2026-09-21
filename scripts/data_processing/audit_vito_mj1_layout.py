@@ -20,11 +20,8 @@ if str(PROJECT_ROOT / "src") not in sys.path:
 from data_ingestion.vito_manifest import load_source_manifest
 
 
-REQUIRED_ARTIFACTS = (
-    "summary.csv", "cycle_summary.csv", "dva_input_curves.csv", "traces.csv", "protocol.json",
-    "inference_curve.csv", "blind_check_curve.csv", "observation_100.npy",
-    "preprocessing_manifest.json",
-)
+from data_ingestion.vito_compact import COMPACT_FILES
+REQUIRED_ARTIFACTS = COMPACT_FILES
 
 
 def _md5_and_size(path: Path) -> tuple[str, int]:
@@ -64,12 +61,12 @@ def audit_vito_layout(
     """Return a read-only audit report; never repairs or deletes data."""
     data_root = Path(data_root)
     manifest_path = manifest_path or data_root / "manifests" / "vito_4tu_2021_source.json"
-    clean_root = clean_root or data_root / "cleaned" / "schema_v2" / "vito_4tu_2021" / "cells"
+    clean_root = clean_root or data_root / "cleaned"
     expected = {int(cell_id) for cell_id in expected_cells}
     manifest = load_source_manifest(manifest_path)
     manifest_cells = {int(entry["cell_id"]) for entry in manifest["files"]}
 
-    source_root = data_root / "sources" / "vito_4tu_2021" / "raw"
+    source_root = data_root / "raw"
     missing_sources: list[str] = []
     checksum_failures: list[dict[str, Any]] = []
     for entry in manifest["files"]:
@@ -91,10 +88,16 @@ def audit_vito_layout(
     }
     missing_cells = sorted(expected - found_cells)
     extra_cells = sorted(found_cells - expected)
+    unexpected_clean_entries = sorted(p.name for p in clean_root.iterdir()
+                                     if not re.fullmatch(r'cell_\d+', p.name)) if clean_root.exists() else []
+    unexpected_cell_files = {}
     missing_artifacts: dict[str, list[str]] = {}
     invalid_artifacts: dict[str, list[str]] = {}
     for cell_id in sorted(expected & found_cells):
         cell_dir = clean_root / f"cell_{cell_id}"
+        extras = sorted(p.name for p in cell_dir.iterdir() if p.name not in REQUIRED_ARTIFACTS)
+        if extras:
+            unexpected_cell_files[str(cell_id)] = extras
         for artifact in REQUIRED_ARTIFACTS:
             issue = _validate_artifact(cell_dir / artifact, artifact)
             if issue == "missing":
@@ -110,6 +113,8 @@ def audit_vito_layout(
         and not extra_cells
         and not missing_artifacts
         and not invalid_artifacts
+        and not unexpected_clean_entries
+        and not unexpected_cell_files
     )
     return {
         "ok": bool(ok),
@@ -123,7 +128,9 @@ def audit_vito_layout(
         "extra_cells": extra_cells,
         "missing_artifacts": missing_artifacts,
         "invalid_artifacts": invalid_artifacts,
-        "legacy_paths": {
+        "unexpected_clean_entries": unexpected_clean_entries,
+        "unexpected_cell_files": unexpected_cell_files,
+        "canonical_paths": {
             "raw_exists": (data_root / "raw").exists(),
             "cleaned_exists": (data_root / "cleaned").exists(),
         },

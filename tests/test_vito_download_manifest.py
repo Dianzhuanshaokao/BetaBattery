@@ -170,8 +170,8 @@ def test_dry_run_derives_manifest_and_output_paths_from_data_root(tmp_path):
         manifest_dir / "vito_4tu_2021_source.json",
     )
     shutil.copyfile(
-        "data/VITO_MJ1/manifests/schema_v2.json",
-        manifest_dir / "schema_v2.json",
+        "data/VITO_MJ1/manifests/schema.json",
+        manifest_dir / "schema.json",
     )
 
     completed = subprocess.run(
@@ -182,5 +182,5 @@ def test_dry_run_derives_manifest_and_output_paths_from_data_root(tmp_path):
     )
 
     report = json.loads(completed.stdout)
-    expected_dir = data_root / "sources" / "vito_4tu_2021" / "raw"
+    expected_dir = data_root / "raw"
     assert {Path(entry["path"]).parent for entry in report["files"]} == {expected_dir}

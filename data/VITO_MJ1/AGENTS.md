@@ -11,24 +11,36 @@
 
 ## 目录职责
 
-- `sources/vito_4tu_2021/raw/`：经 manifest 下载和校验的只读源文件；不得提交 Git。
-- `sources/vito_4tu_2021/metadata/`：数据集协议、许可证和来源元数据。
+- `raw/`：经 manifest 下载和校验的只读源文件；不得提交 Git。
+- OCP/半电池补充原包也存 raw，独立登记于 manifests/ocp_supplements.json；保持官方字节与许可证，不解包到 cleaned，不作为当前十颗电芯的补充老化时序或标签。
 - `manifests/`：可提交的源清单、schema 和 checksum 索引。
-- `cleaned/schema_v2/vito_4tu_2021/cells/cell_<id>/`：幂等清洗产物。
+- `cleaned/cell_<id>/`：唯一清洗入口，不使用版本后缀或额外来源/schema 目录层级。
 
-每颗电芯必须有 `summary.csv`、`cycle_summary.csv`、`dva_input_curves.csv`、`traces.csv`、`protocol.json`、`inference_curve.csv`、`blind_check_curve.csv`、`observation_100.npy`、`preprocessing_manifest.json`。
+每颗电芯仅保留八文件：`summary.csv`、`traces.csv`、`measurements.csv`、`capacity_measurements.csv`、`cccv_capacity_measurements.csv`、`dcir_measurements.csv`、`rpt_coverage.csv`、`metadata.json`。协议、处理 provenance、覆盖审计和 DVA/SBI 选择合并进 metadata；曲线按 measurement_id 从 traces 读取，不保存副本。
 
 ## 安全规则
 
+- 完整 ECU/SCU 清洗遵循根 AGENTS §3.0。旧版本和中间副本移出 cleaned；临时处理使用 scratch。全部 RPT、老化与初始化时序存为一个 traces.csv，使用 phase 区分。
+- 保留逐 RPT `rpt_coverage.csv`；SCU 重启不得与上段合并，源行覆盖通过不等于物理检查项目全部有效。主容量/SOH 已确认使用完整 CC+CV，`capacity_cc_ah/soh_cc_pct` 独立保存；新增 `cccv_capacity_measurements.csv` 记录完整边界及 CV 资格。CV 不合格时不得用 CC 回填主容量；SBI 输入仍只使用恒流段。
+
 - 下载先写 `.part`，通过大小和 MD5 后原子发布；原始文件禁止人工编辑。
 - 电流符号固定为充电正、放电负。
-- 原始 `Discharge_Capacity_Ah` 是累计量；`cycle_summary.csv` 必须按连续完整放电 episode 的容量增量生成，并保留 source cycle/step、source-row 范围、电压/电流统计和 extraction method。
-- 容量 event 使用 `event_id`，RPT block 使用 `rpt_id`；二者均不得冒充物理 `cycle`。物理循环不可恢复时留空并记录 `physical_cycle_status`，RPT 时间间隔从源时间计算。
-- 每个 RPT block 只取第一条完整 C/20 放电作为 DVA 输入。Stage 0 posterior 缺失时 `dva_status=pending_stage0` 且 LLI/LAM 保持 NaN。
-- inference 与 blind-check 必须来自两条不同的合格完整恒流放电；当前允许 C/20、C/3、0.5C、1C，其他倍率 fail closed。dynamic driving/power-driving episode 禁止进入 SBI，但 driving 电芯内独立的合格恒流 RPT 可进入。
+- 原始 `Discharge_Capacity_Ah` 是累计量；容量明细保留 CC/CV 测量 ID、源行边界、电压电流与提取方法，不能按派生 cycle 取累计最大值。
+- 测量 ID、容量事件和 rpt_id 不能冒充物理 cycle；物理循环不可恢复时留空并记录状态，RPT 间隔按源时间计算。
+- 仅将已审阅 Cell78/79/82/83/85 的 2020-10 SCU→ECU 关联于 metadata.diagnostic_groups；源哈希和边界必须匹配，保留原 rpt_id、源行与测量时间。关联不是标签回填或同一时刻状态假设，不新增 CSV/文件；其余边界不自动合并。
+- 每个 RPT 首条完整 C/20 进入独立 DVA；固定 MJ1 OCP，以实测曲线建立诊断参考，不等待 SBI。不合格原因存 metadata，不填零、不回写 SBI eps_s/theta。
+- inference 与 blind-check 必须来自两条不同的完整恒流数据候选；C/20、C/3、0.5C、1C 为提取范围，不等于已验证训练倍率。训练协议未核验时不得发布正式 posterior。dynamic driving/power-driving episode 禁止进入 SBI。
 - `observation_100.npy` 必须为 `(1,100)` `float32`，采用均匀时间轴，不加人工噪声。
 - SBI provenance 以 `manifests/sbi_mj1_model_provenance.json` 为准；其中必须区分论文/内容签名已验证与官方发布哈希尚不可得。
 - 清洗、审计或重跑不得删除未知文件、覆盖历史 `data/LG_MJ1/`，也不得写训练结果到本目录。
+
+当前 29 条 DVA 试算经用户接受，允许写入 summary 的 lli_pct、lam_ne_pct、lam_pe_pct；仅对应 RPT 填值，批次来源和授权记录于 metadata，不新增状态列。
+
+剩余 RPT 只接受本 RPT 自身实测反演，禁止插值、边界保持或邻近标签复制。稀疏静置点试算须与同 RPT C/20 配对检查；不能只凭较小电压残差将跨协议不一致的退化量写成同类标签。源记录截断或辨识不足必须保留缺口，不以填满表格作为完成标准。
+
+已批准的 SCU 补全开发试验：在 Cell78 ECU 隐藏 C/20，以标称容量和脉冲/松弛作输入，对照静置基线与 R0＋单 RC 修正；C/20 只在拟合完成后比较。试验输出 results，不覆盖 cleaned 或原 29 条标签；其他电芯不用于调方法，批量反演及发布取决于后续验证。
+
+官方 Fig2b 正极插值仅在独立诊断试验注入其源坐标域；负极、SBI/P2D 不变。重复横坐标均值/末值敏感性和脱锂支路限制必须保留；试验标签不自动写入 summary。
 
 ## 命令
 

@@ -64,3 +64,15 @@ def test_selector_rejects_unvalidated_constant_current_rate():
 
     with pytest.raises(ValueError, match="two qualified"):
         select_qualified_constant_current_curves(traces)
+
+
+def test_selector_rejects_brief_interior_rest_hidden_by_point_fraction():
+    traces = pd.DataFrame({"time_s": np.arange(100, dtype=float),
+                           "voltage_v": np.linspace(4.2, 2.5, 100),
+                           "current_a": [-.175] * 100, "source_row": np.arange(100),
+                           "step_index": 98, "cycle": 0})
+    interrupted = traces.assign(step_index=108, source_row=np.arange(100, 200),
+                                time_s=np.arange(100, 200, dtype=float))
+    interrupted.loc[50, "current_a"] = 0.
+    with pytest.raises(ValueError, match="two qualified"):
+        select_qualified_constant_current_curves(pd.concat([traces, interrupted], ignore_index=True))

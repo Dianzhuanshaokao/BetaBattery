@@ -1,0 +1,86 @@
+{
+  "files": [
+    {
+      "actual_md5": "2ab3812c7b31a3e18093a1a3235b67fb",
+      "actual_sha256": "dce625cd551625cc285dd75c512936997835ea25e64895ff11dd7ffb3aad9a81",
+      "actual_size": 445417925,
+      "errors": [],
+      "path": "/home/zxsun/BetaBattery/data/VITO_MJ1/raw/Cycl_T25_SOC10-90_Dch0.5C_Ch0.5C_Vito_Cell78_AllData.csv",
+      "valid": true
+    },
+    {
+      "actual_md5": "62ad2374f9c108053451762fcdc24eef",
+      "actual_sha256": "f78906b7f31a812461bf3d6b4034e8b4f5b5b51d5ef3a7084aa4ea1ec136c8e5",
+      "actual_size": 434916522,
+      "errors": [],
+      "path": "/home/zxsun/BetaBattery/data/VITO_MJ1/raw/Cycl_T25_SOC10-90_Dch0.5C_Ch0.5C_Vito_Cell79_AllData.csv",
+      "valid": true
+    },
+    {
+      "actual_md5": "5620d0c12cd89cdd6ee5784dfc8d68e3",
+      "actual_sha256": "d6b8d4d5f069205f7d883e455eae39c00826f2c68395a83032bba7968007b17f",
+      "actual_size": 440784411,
+      "errors": [],
+      "path": "/home/zxsun/BetaBattery/data/VITO_MJ1/raw/Cycl_T25_SOC10-90_Dch1.5C_Ch0.5C_Vito_Cell82_AllData.csv",
+      "valid": true
+    },
+    {
+      "actual_md5": "cdcf6a599674d82507f3f435e99956e3",
+      "actual_sha256": "f5152dedf165b2e13532cf22f438998e878c9b41c08dce3ca3e31ab354111888",
+      "actual_size": 454170195,
+      "errors": [],
+      "path": "/home/zxsun/BetaBattery/data/VITO_MJ1/raw/Cycl_T25_SOC10-90_Dch1.5C_Ch0.5C_Vito_Cell83_AllData.csv",
+      "valid": true
+    },
+    {
+      "actual_md5": "b2eefa7eebff3e211641ab4e4a56fe59",
+      "actual_sha256": "33212797e1c1f00c1eb4b7b3bf5a6173516d7fe63a8c5768adb221c7c8ad2653",
+      "actual_size": 474677904,
+      "errors": [],
+      "path": "/home/zxsun/BetaBattery/data/VITO_MJ1/raw/Cycl_T25_SOC10-90_Dch1.5C_Ch1.0C_Vito_Cell85_AllData.csv",
+      "valid": true
+    },
+    {
+      "actual_md5": "eebfa445c658fc37f79e16af2bb1e768",
+      "actual_sha256": "ba5bde68b6470780dd0b40a3e110456bda2b657b32e50c06f03b2cb8297dd1d7",
+      "actual_size": 676116937,
+      "errors": [],
+      "path": "/home/zxsun/BetaBattery/data/VITO_MJ1/raw/DrivingAgeing_T25_SOC70-90_Vito_Cell86_AllData.csv",
+      "valid": true
+    },
+    {
+      "actual_md5": "54126429403cd40e0127fb09a6c4d81e",
+      "actual_sha256": "9200d4f1acce8fa9a3948b2caf300f1d2b6f2f38d57e70ddf044dec671d47516",
+      "actual_size": 652620475,
+      "errors": [],
+      "path": "/home/zxsun/BetaBattery/data/VITO_MJ1/raw/DrivingAgeing_T25_SOC70-90_Vito_Cell87_AllData.csv",
+      "valid": true
+    },
+    {
+      "actual_md5": "c442cdc471ecff37327e962996bf422d",
+      "actual_sha256": "fdadf4e8612a530ec3a13969443d8f2539e795c25286c890cd07b93bc9204425",
+      "actual_size": 668009236,
+      "errors": [],
+      "path": "/home/zxsun/BetaBattery/data/VITO_MJ1/raw/DrivingAgeing_T25_SOC10-90_Vito_Cell88_AllData.csv",
+      "valid": true
+    },
+    {
+      "actual_md5": "3fefe1635b61a8162326561f9671b915",
+      "actual_sha256": "0f053c442d677c62cef6047eac1ebd735d4c523869e119de5f8273d4407736ff",
+      "actual_size": 526287454,
+      "errors": [],
+      "path": "/home/zxsun/BetaBattery/data/VITO_MJ1/raw/DrivingAgeing_T25_SOC10-90_Vito_Cell89_AllData.csv",
+      "valid": true
+    },
+    {
+      "actual_md5": "4e281d390fca94812d41e295eff6c19f",
+      "actual_sha256": "dcc939bc5df12681df96d44e5a9807a61e95a1c620b088a3a22a05e317858a93",
+      "actual_size": 609727196,
+      "errors": [],
+      "path": "/home/zxsun/BetaBattery/data/VITO_MJ1/raw/DrivingAgeingPower_T25_SOC10-90_Vito_Cell91_AllData.csv",
+      "valid": true
+    }
+  ],
+  "mode": "verify_only",
+  "record_doi": "10.4121/13739296.v1"
+}

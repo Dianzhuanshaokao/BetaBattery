@@ -3,7 +3,7 @@
   "model_role": "LG-MJ1 11-dimensional SBI conditional density estimator",
   "local_model_path": "data/LG_MJ1/inference_MJ1_new_200.pkl",
   "local_model_sha256": "ded99f1454d14cca03414cf840b4e198915d74aa7d490a6b3b9dfa1522b68c54",
-  "identity_status": "content_signature_matches_publication_official_artifact_hash_unavailable",
+  "identity_status": "content_signature_consistent_training_protocol_unverified",
   "identity_limit": "The public Code Ocean release did not expose a downloadable model checksum through the accessible DOI metadata, so bit-for-bit identity with the release cannot yet be asserted.",
   "official_sources": {
     "article_doi": "10.1038/s41586-025-09951-7",
@@ -24,13 +24,13 @@
     "best_validation_log_prob": [17.84069242232885],
     "prior_low": [-16.0, -16.0, -8.0, -8.0, 0.3, 0.3, -5.0, 0.4, 0.4, 0.473, 0.193],
     "prior_high": [-10.0, -10.0, -2.0, -2.0, 6.0, 2.8, -1.0, 0.9, 0.9, 0.873, 0.3755],
-    "publication_match": "The parameter dimension, 50000 training samples, 100-point condition, LG-MJ1 Table S9 prior bounds, NSF architecture, and approximately 200 epochs match the published supplementary information."
+    "publication_match": "Dimensions, prior bounds (subject to publication rounding), NSF family and epoch count are consistent with the paper. These signatures do not prove identical weights, preprocessing implementation or training protocols."
   },
   "preprocessing_contract": {
     "profile_kind": "complete constant-current RPT discharge",
     "rated_capacity_ah": 3.5,
     "dod": 1.0,
-    "interpolation": "linear interpolation to 100 points on a uniform time grid over the complete profile",
+    "interpolation": "Project implementation: linear interpolation to 100 uniform time points. The exact author implementation remains unverified; the paper establishes interpolation and the pickle establishes 100 input dimensions.",
     "typical_time_s": "3600*rated_capacity_ah*dod/abs(constant_current_a)",
     "time_normalization": "t_norm=t/typical_time_s after time is shifted to zero",
     "voltage_normalization": "V_norm=(V-2.5)/(4.2-2.5)",
@@ -41,11 +41,21 @@
     "experimental_noise_added": false
   },
   "rate_contract": {
-    "validated_c_rates": [0.05, 0.3333333333333333, 0.5, 1.0],
+    "candidate_c_rates": [0.05, 0.3333333333333333, 0.5, 1.0],
+    "validated_c_rates": [],
+    "training_protocol_status": "unverified",
     "relative_rate_tolerance": 0.05,
-    "validation_basis": "After applying the published current-dependent time normalization, all complete VITO candidates at these four rates fall within the saved 50000-observation training context under the diagonal standardized RMS criterion; the worst C/20 z_rms is 1.735 versus the training 95th percentile 1.773.",
+    "validation_basis": "No protocol-level validation yet. Previous diagonal RMS comparisons were descriptive only: they ignore covariance, identifiability and conditional posterior behavior. They cannot establish training-rate coverage or certify C/20 (or 1C) applicability.",
     "other_constant_current_rates": "fail_closed_pending_support_audit",
     "dynamic_driving_profiles": "prohibited",
     "dynamic_profile_evidence": "The supplementary information states that quantitative SBI results for driving cycles were not included and that SBI was applied only to constant-current RPT profiles."
+  },
+  "deployment_contract": {
+    "training": "prior draws -> DFN simulations -> observation transform -> train conditional density",
+    "inference": "measured CC V(t) + recorded current/nominal capacity/DOD/cutoffs -> observation transform -> condition fixed density -> posterior samples",
+    "paper_sampling_statement": "MCMC on the learned posterior; exact original kernel and settings unavailable",
+    "pilot_36930": "Cell 78 cancelled; Cell 83 did not converge. Old pilot NPZ/JSON deleted at user request on 2026-09-21; Slurm logs retained. Exported chains had a flatten/truncate/reshape defect and missing divergence data were defaulted to zero. The old reports were not validated posteriors.",
+    "automatic_mcmc_enabled": false,
+    "posterior_predictive_status": "not_performed"
   }
 }

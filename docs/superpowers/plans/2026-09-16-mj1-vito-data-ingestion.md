@@ -18,7 +18,7 @@
 - Raw downloaded files are not committed to Git; small manifests and schemas may be committed.
 - Source records must preserve DOI, repository record identifier, file name, URL, license metadata, published MD5, local SHA-256, byte size, and processing version.
 - Current sign convention is charge positive and discharge negative; no artificial noise is added to SBI curves.
-- A missing or ambiguous qualified curve is an explicit data-quality failure, never a silent nearest-rate substitution. The validated rate set is C/20, C/3, 0.5C, and 1C; other rates fail closed, and dynamic driving episodes are prohibited.
+- The extraction candidate set is C/20, C/3, 0.5C, and 1C; this is not verified training coverage. The local pickle's training protocols remain unverified. A small normalized RMS distance is not a model applicability gate. Dynamic driving episodes remain prohibited.
 - All scripts expose `--data-root`, `--output-dir`, and verification/dry-run controls where applicable.
 - Heavy downloads/decompression are explicit user actions and must not run during unit-test collection.
 - No Stage C/D proxy, RL, reward, or P2D contract changes are included in this plan.

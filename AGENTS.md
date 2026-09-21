@@ -22,29 +22,51 @@
 
 ## 3. VITO-MJ1 数据合同
 
+### 3.0 ECU/SCU 清洗合同
+
+- 按 EVERLASTING D2.3 §2.1 及原始步骤序列恢复 ECU（扩展检查）和 SCU（短检查）。两者均含名义 1C 容量及 30 s、1C 充放电脉冲；C/20 是 ECU 项目，不能决定 RPT 是否存在。计划频率不是实际循环数，按源时间记录实际间隔。
+- 唯一数据路径为 `data/VITO_MJ1/raw/` 和 `data/VITO_MJ1/cleaned/cell_<id>/`，禁止用 v1/v2、schema、来源 ID 等再嵌套数据目录。处理版本记录于 metadata 和 Git，不体现在目录后缀。
+- 每颗电芯仅保留八项：`summary.csv`、`traces.csv`、`measurements.csv`、`capacity_measurements.csv`（CC）、`cccv_capacity_measurements.csv`、`dcir_measurements.csv`、`rpt_coverage.csv`、`metadata.json`。全部实测时序按 source_row 合并为唯一 traces，phase 保留 RPT/ageing/initialization 区别，不靠事件计数伪造物理 cycle。
+- metadata 合并协议、处理 provenance、覆盖审计和 SBI/DVA 测量 ID/资格；不再复制 DVA/SBI 曲线或测量表。按 measurement_id 从 traces 读取曲线，正式 observation/posterior 等下游产物写 results，不在 cleaned 增添缓存副本。
+- 每条完整容量用本段计量增量计算，不设置 2.5 Ah 的下限；保留 SOH<80% 数据。首点带载电压不得替代满充状态判定，结合前置静置/充电、协议步骤和放电终止证据。异常/中断段保留并记录原因。
+- 容量与 SOH 按实际倍率/测量类型分别保存。`summary.capacity_ah/soh_pct` 使用每个 RPT 首条合格名义 1C **CC+CV 完整放电**；`capacity_cc_ah/soh_cc_pct` 独立保留 CC 口径，C/20 另列。各自 SOH 分母为同协议、同边界首条合格参考容量，不取初始最大值强制 SOH<=100%；未证实为 BOL 时参考标签必须为 first_observed。
+- DCIR 按每个可识别 30 s 脉冲的末端与紧邻静置末端计算 ΔV/ΔI，保存时长、方向、源行、前后电压电流及质量状态；summary 采用首个有效放电脉冲并保存测量 ID。没有源证据的 SOC 留空，不用推测值冒充实测。
+- DVA 独立于 SBI：固定 MJ1 正负极 OCP，使用每个 RPT 首条合格 C/20 实测曲线建立诊断专用参考，计算相对 LLI/LAM_NE/LAM_PE。参考未证实 BOL 时称 first_observed；只发布经质量检查的实验反演标签，不填零、不伪装直接测量。无合格曲线或拟合失败时保留该 RPT，诊断为空，原因放 metadata。
+- 写入只允许临时 staging 后原子发布到规范路径，不新建带版本后缀的目录。旧清洗副本移出规范入口；既有 C/20-only 函数仅供历史回归，不得作为默认 CLI 或全 RPT 验收依据。
+- 启动/恢复 SOC 的 `0/1/2/319–322` 区段单独保存为 initialization，不能冒充 ECU；SCU 起始步骤重启必须拆分，即使没有中间老化段。`rpt_id` 标识源记录区段，不能保证每段都是完整或独立完成的物理检查。
+- 已确认 Cell78/79/82/83/85 的 2020-10 SCU→ECU（当前 rpt_id 15→16）仅在 metadata.diagnostic_groups 中关联为同轮诊断，保留两个程序段及各测量时间。关联按已审阅源哈希和源行边界匹配，不推广为无老化行即自动合并；不回填、复制或新增标签，不视为同一时刻状态，不据此宣布最终物理 RPT 总数。Cell91、短暂 driving 边界及 ECU 重启暂不关联。
+- `rpt_coverage.csv` 按每个 RPT 列出预期、已记录、缺失及提取无效的测量步骤。源行覆盖验收与物理协议完整性是两个结论；缺项、中断、限压脉冲必须明确保留。初始化时序使用 traces 的 phase 区分。
+- 已确认 CC+CV 为 RPT 主容量/SOH：完整容量为相邻 CC 起始计数器到 2.5 V CV 末端计数器的增量，包含步骤切换增量。`cccv_capacity_measurements.csv` 保存 CC/CV 测量 ID、完整源行范围、计数器端点和质量状态；CV 缺失、复位、跨 RPT 或未见后续静置确认结束时主容量留空，禁止用 CC 回填。`capacity_measurements.csv` 的容量仍明确为 CC，SBI 资格只使用 CC 测量及源行，绝不拼入 CV；DVA C/20 选择不变。
+
+- 主表保留 10 个实测/已算核心字段；有正式发布的 DVA 标签时才增加 LLI/LAM 三列。不得逐行输出 available/status、固定规则、重复时钟、参考值或空物理 cycle。成功科学明细才写诊断表；拒绝事件保留在测量清单及 metadata，不能丢失 RPT。八文件布局保持不变。
+- 用户已接受当前 29 条固定 OCP DVA 试算的误差，允许将这批 LLI/LAM_NE/LAM_PE 写入对应 RPT 的 summary。授权仅限已审阅批次，不建立任意未来误差自动通过规则；metadata 保存报告哈希、源哈希、参考测量、误差及边界假设。没有 DVA 结果的 RPT 保持空值，不插值、不裁剪、不回写 SBI。
+- 用户再次明确：剩余 RPT 只接受该 RPT 自身实测反演，禁止标签插值、边界保持或借用其他 RPT 数值。脉冲前静置端点可做稀疏准 OCV 只读试算，但须与同 RPT 的 C/20 结果配对验证；点数、覆盖或辨识不足的区段不能靠填数通过验收。
+- 已批准推进 ECU 隐藏 C/20 的 SCU 等效输入验证、同 RPT 联合反演、通过验证后发布三步流程。试验输入与 C/20 对照必须隔离；先检查 OCP 有效域、极化处理和可辨识性，不把 1C 端电压当 OCV。新极化模型及发布门槛须另行确认；试验仅写 results，不覆盖已发布 29 条标签。
+- 用户已选择静置端点基线与本 RPT 脉冲/松弛辨识的 R0＋单 RC 对照。先以 Cell78 为开发试验，不将其结果称盲验证；其他电芯留作后续验证。初始极化近零、RPT 内常数等效参数仅为试验假设，报告静置漂移、参数离散与可辨识性，不作为新标签自动发布依据。
+- 增加模型复杂度前先核验官方 OCP/半电池资料。补充包登记于 manifests/ocp_supplements.json，原包保存在 raw（不改十个 CSV），分析写 results；不解包堆入 cleaned。Sturm 资料不是本批 VITO 老化观测，不能冒充缺失 RPT；来源曲线与本地 OCP 的坐标/方向/有效域须明确，未经确认不得替换 OCP 或放宽拟合边界。
+- 已确认允许官方 Fig2b 正极插值的独立诊断对照：负极保持本地 OCP，正极使用源坐标覆盖域，不添加坐标变换或自由电压偏置。明确源为脱锂支路，先检查 Cell78 的 C/20 与重复 1C 反演；对重复横坐标处理作敏感性报告，不改 SBI/P2D 共享函数、旧 DVA 默认或已发布标签，结果需审阅后再决定发布。
+
 ### 3.1 目录
 
 ```text
 data/VITO_MJ1/
 ├── AGENTS.md
-├── sources/vito_4tu_2021/
-│   ├── raw/                              # 下载原始文件；Git 忽略
-│   └── metadata/                         # 数据源说明与协议元数据
+├── raw/                                  # 十颗电芯原始 CSV；只读、Git 忽略
 ├── manifests/
 │   ├── vito_4tu_2021_source.json         # 文件名、大小、MD5、URL
-│   ├── schema_v2.json
+│   ├── schema.json
+│   ├── verification_report.json
 │   └── checksums.sha256                  # 下载后生成
-└── cleaned/schema_v2/vito_4tu_2021/
-    └── cells/cell_<id>/
+└── cleaned/
+    └── cell_<id>/
         ├── summary.csv
-        ├── cycle_summary.csv
-        ├── dva_input_curves.csv
         ├── traces.csv
-        ├── protocol.json
-        ├── inference_curve.csv
-        ├── blind_check_curve.csv
-        ├── observation_100.npy
-        └── preprocessing_manifest.json
+        ├── measurements.csv
+        ├── capacity_measurements.csv
+        ├── cccv_capacity_measurements.csv
+        ├── dcir_measurements.csv
+        ├── rpt_coverage.csv
+        └── metadata.json
 
 results/sbi_lg_mj1/                       # 后验及诊断
 scratch/lg_mj1/                           # 临时文件
@@ -55,16 +77,17 @@ scratch/lg_mj1/                           # 临时文件
 - 下载前必须按 manifest 校验目标电芯、文件名、字节数和 MD5；下载完成后生成 SHA-256 审计记录。
 - 原始大文件不得提交 Git。清洗器必须幂等，不得修改源文件。
 - 项目数据电流符号统一为**充电为正、放电为负**；PyBaMM 边界适配器负责转换其内部符号。
-- 每颗电芯必须输出上述九项产物；缺项、非有限值、源哈希不符或单位不明均应 fail closed。
-- `cycle_summary.csv` 的容量只能来自连续完整放电 episode 的累计容量增量；不得将派生 cycle 内的累计 `Discharge_Capacity_Ah` 最大值当作物理容量。每个 event 必须保留 source cycle/step、source-row 范围、电压/电流统计和 extraction method。
-- `cycle_summary.csv` 使用 `event_id` 标识容量事件；不得把 event ordinal 或 Step 回退计数写成物理 `cycle`。`summary.csv` 每个 RPT block 一行，使用 `rpt_id`；源数据不能可靠给出物理循环时，`cycle` 保持空值并写明 `physical_cycle_status=not_available_from_source`，同时记录可审计的 RPT 时间间隔。
-- 每个 RPT block 只选择按 source-row 排序的第一条完整 C/20 放电写入 `dva_input_curves.csv`。DVA 是清洗流水线的 Stage 0 后置 enrichment：Stage 0 posterior 不存在时清洗成功，但必须标记 `dva_status=pending_stage0`，`LLI/LAM_NE/LAM_PE` 保持空值。
-- SBI 曲线选择规则：当前只允许经论文公式和 pickle 训练上下文核验的 C/20、C/3、0.5C、1C 完整恒流放电；第一条合格候选用于 inference，下一条独立候选用于 blind check。其他倍率 fail closed，不得复用或伪装曲线。dynamic driving/power-driving episode 禁止进入，但 driving 电芯内独立执行的合格恒流 RPT 可进入。
+- 每颗电芯必须输出上述八项产物；缺失观测按明确状态留空，必要测量非有限、源哈希不符或单位不明均应 fail closed。
+- 容量明细使用连续事件的计量增量，保留 measurement_id、源行边界、电压电流与提取方法；不得把派生 cycle 内累计容量的最大值当成物理容量。
+- 测量 ID、容量事件和 Step 回退计数不能冒充物理 cycle；summary 每 RPT 一行，物理循环不可恢复时留空并记录状态，同时记录真实 RPT 时间间隔。
+- 每个 RPT 只使用首条完整 C/20。DVA 在清洗中执行，不等待 Stage 0；SBI 仅给出 11 维本征参数联合后验，不直接输出 LLI/LAM。DVA 的有效电极容量和对齐参考不回写或替代 SBI 的 eps_s/theta。
+- SBI 数据候选范围保持 C/20、C/3、0.5C、1C 完整恒流放电；这是当前提取范围，不代表已有模型的训练倍率覆盖已验证。第一条候选用于 inference，下一条独立候选用于 blind check。dynamic driving/power-driving episode 禁止进入；归一化距离、张量形状和 prior 边界匹配均不能证明模型适用性。
+- SBI 入口从曲线重建 observation 并核对缓存、源行独立性和连续恒流平台。平台内部静置/反向电流/倍率切换不能由全段 90% 点比例掩盖；发现中断应拒绝并报告，不删除行后拼接为完整曲线。输入审计结果写入 `results/sbi_lg_mj1/input_audit/`，与既有清洗数据及失败 pilot 分开保存。
 - VITO 45°C、Joule 81-cell、Stage C/D 代理数据或 RL 数据不得混入 25°C 数据清洗阶段。
 
 ### 3.3 100 点 SBI 观测
 
-对完整恒流放电候选执行：保留真实倍率与协议元数据，时间归零，在完整持续时间上构造 100 点均匀时间轴并插值。当前经论文公式与 pickle 训练上下文核验的倍率为 C/20、C/3、0.5C、1C；其他倍率 fail closed。动态 driving/power-driving 曲线不在论文 SBI 定量范围内，禁止进入该入口。
+对完整恒流放电候选执行：保留真实倍率与协议元数据，时间归零，在完整持续时间上构造 100 点均匀时间轴并插值。论文给出了归一化公式，但本地 pickle 的确切训练倍率、原始插值实现和发布文件哈希仍待官方代码核验。候选前处理通过不等于 posterior predictive Gate 通过。动态 driving/power-driving 曲线禁止进入。
 
 $$t_{\mathrm{typ}}=\frac{3600Q_{\mathrm{rated}}}{|I|}\,DOD,\quad t_{\mathrm{norm}}=t/t_{\mathrm{typ}},\quad V_{\mathrm{norm}}=(V-2.5)/(4.2-2.5),$$
 $$y_{\mathrm{obs}}=\sqrt{t_{\mathrm{norm}}^2+V_{\mathrm{norm}}^2}.$$
@@ -78,13 +101,15 @@ $$y_{\mathrm{obs}}=\sqrt{t_{\mathrm{norm}}^2+V_{\mathrm{norm}}^2}.$$
 - 直接加载现有 `inference_MJ1_new_200.pkl` 执行 posterior 推断；严禁重新训练或微调 SBI 网络。
 - SBI 输出 11 维新鲜电芯本征参数；`eps_s` 与初始化学计量比 `theta` 只能由 SBI 给出，DVA 不得覆盖。
 - 每颗 25°C VITO 电芯保存 `50,000 × 11` 后验样本、分位数/均值/协方差/相关矩阵与 posterior predictive blind check。
+- 训练阶段用先验参数采样和大量 DFN 仿真学习条件密度；部署阶段仅对真实曲线前处理并条件化已有网络，随后从 learned posterior 采样。P2D 回放用于独立 posterior predictive 验证，不参与网络重训。
+- Python 3.9 / `sbi==0.22.0` 是本地已验证可加载的隔离兼容环境，尚未证实为作者完整训练环境。论文报告 MCMC，但未由已取得材料确定其具体 sampler 为 NUTS。`36930` NUTS 试验未通过；默认入口退回曲线/模型输入核验，训练协议适用性未核验时禁止自动重新启动 MCMC 或晋升正式 posterior。不得裁剪越界 NSF 样本或放宽 prior 掩盖问题。
 - 十颗电芯采用分层后验汇总，保留 cell-level 差异与 population posterior；下游每个循环从 posterior 重新采样。
 - 标称容量为 `3.5 Ah`；BOL 容量基准取十颗电芯第一条合格 C/20 容量的中位数。
 - BOL 条件化流程为 `0.5C` 充至 90% SOC、再 `0.5C` 放至 10% SOC；该过程只用于初始化，不计入 EOL、奖励或训练标签。
 
 ### 4.2 DVA 与 Stage 1：退化参数
 
-- DVA 使用完整 C/20 放电、固定 OCP 与固定 BOL 本征参数，只识别相对 `LLI/LAM_NE/LAM_PE`；不得重新识别 `eps_s` 或 `theta`。
+- DVA 使用完整 C/20 实测放电与固定 MJ1 OCP，独立识别诊断参考和相对 LLI/LAM；不依赖 SBI posterior，不把诊断有效容量/对齐参数解释为 SBI 本征参数。
 - `src/degradation/` 必须提供可独立测试的五机理耦合模型：SEI、干涸/电解液损失、析锂-剥离-死锂、LAM、颗粒开裂及裂纹面 SEI。
 - 机理依据为 DOI `10.1038/s41467-025-57968-3`，参考实现来源为 Zenodo `14995785`。
 - 25°C 十颗电芯共享一组 7 维退化参数：SEI diffusivity、SEI partial molar volume、dead-lithium decay、plating rate、positive LAM、negative LAM、negative cracking。
@@ -167,7 +192,7 @@ SOC 分段严格为：
 ## 7. Belief、RPT 与决策频率
 
 - RL 暂定每个物理循环决策一次；主数据工厂动作仍每 100 圈切换一次，以兼顾长期激励与局部辨识。
-- VITO RPT/诊断约每 250 圈或按实际源 checkpoint 发生。RPT 之间代理逐圈传播；不得把代理输出当成新观测自我校正。
+- VITO SCU 的来源计划约每月，实际 ECU/SCU 时间按源记录恢复；不得把约 250 圈作为已验证的源间隔。RPT 之间代理逐圈传播；不得把代理输出当成新观测自我校正。
 - `LLI/LAM` 以非线性、非负增量传播。RPT 到来时通过粒子权重更新 belief，校正值不得低于上一次已确认锚点。
 - RPT 是真实执行的物理过程，应单独记录其时间与微小退化；RPT 圈不计入 EOL 循环数，RPT 时间不进入控制奖励。
 
