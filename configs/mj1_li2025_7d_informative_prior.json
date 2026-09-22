@@ -1,0 +1,66 @@
+[
+  {
+    "name": "sei_lithium_diffusivity",
+    "literature_label": "Inner SEI lithium interstitial diffusivity (Li et al. 2025 Table 3)",
+    "targets": ["SEI lithium interstitial diffusivity [m2.s-1]", "Inner SEI lithium interstitial diffusivity [m2.s-1]"],
+    "transform": "log10",
+    "prior_type": "triangular",
+    "center": -18.008423,
+    "bounds": [-20.0, -17.0]
+  },
+  {
+    "name": "inner_outer_sei_partial_molar_volume",
+    "literature_label": "Inner or outer SEI partial molar volume (Li et al. 2025 Table 3)",
+    "targets": ["SEI partial molar volume [m3.mol-1]", "Inner SEI partial molar volume [m3.mol-1]", "Outer SEI partial molar volume [m3.mol-1]"],
+    "transform": "log10",
+    "prior_type": "triangular",
+    "center": -4.282255,
+    "bounds": [-4.522879, -3.920819]
+  },
+  {
+    "name": "dead_lithium_decay_constant",
+    "literature_label": "Dead lithium decay constant (Li et al. 2025 Table 3)",
+    "targets": ["Dead lithium decay constant [s-1]"],
+    "transform": "log10",
+    "prior_type": "triangular",
+    "center": -7.0,
+    "bounds": [-7.60206, -5.60206]
+  },
+  {
+    "name": "plating_rate_constant",
+    "literature_label": "Lithium plating kinetic rate constant (Li et al. 2025 Table 3)",
+    "targets": ["Lithium plating kinetic rate constant [m.s-1]"],
+    "transform": "log10",
+    "prior_type": "triangular",
+    "center": -10.0,
+    "bounds": [-10.60206, -8.60206]
+  },
+  {
+    "name": "positive_lam_rate",
+    "literature_label": "Positive electrode LAM proportional term (Li et al. 2025 Table 3)",
+    "targets": ["Positive electrode LAM constant proportional term [s-1]"],
+    "transform": "log10",
+    "prior_type": "triangular",
+    "center": -17.525828,
+    "bounds": [-18.0, -8.0]
+  },
+  {
+    "name": "negative_lam_rate",
+    "literature_label": "Negative electrode LAM proportional term (Li et al. 2025 Table 3)",
+    "targets": ["Negative electrode LAM constant proportional term [s-1]"],
+    "transform": "log10",
+    "prior_type": "triangular",
+    "center": -8.546775,
+    "bounds": [-18.0, -8.0]
+  },
+  {
+    "name": "negative_cracking_rate_factor",
+    "literature_label": "Negative electrode cracking rate (Li et al. 2025 Table 3)",
+    "targets": ["Negative electrode cracking rate"],
+    "transform": "log10",
+    "prior_type": "triangular",
+    "center": -24.276558,
+    "bounds": [-25.0, -20.0],
+    "implementation": "explicit_constant_temperature_function"
+  }
+]

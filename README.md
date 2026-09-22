@@ -63,13 +63,17 @@ SBI 的大量 DFN 仿真发生在预训练阶段；真实使用时将放电电�
 
 此前本地 Python 3.9 / SBI 0.22 加载兼容试验不等于完整恢复作者训练环境；`36930` NUTS pilot 未通过。相关未提交的 SBI pilot 脚本、配置、测试及输入审计/密度试验结果已按用户要求移出活动目录，作本地可恢复归档，不作为可运行发布入口。原 pickle、已安装兼容环境和已发布的清洗/DVA 审查工具保留。当前发布仅包含曲线候选导出与对应前处理合同；训练协议核验、正式 posterior 和物理预测验证均属后续开发，不能将候选前处理通过解释为 posterior ready。
 
-当前开发里程碑是：**SBI 条件化与 BOL 初始化接口已打通**。它包含 canonical 100 点输入、固定模型加载、DirectPosterior 支持域诊断、11D→MJ1 参数适配和 Casadi-safe BOL runner；它不表示任一电芯参数已经辨识完成，也不表示已经得到 formal posterior 或物理预测通过。`stage0_posterior_release_gate` 保留为后续 milestone：在取得充足的独立 P2D posterior-predictive 数据并确认门槛后恢复。运行时 Gate 继续阻断真实 BOL/P2D 初始化；不得以此里程碑放宽 prior、裁剪 theta 或将 raw flow 用作 posterior。
+当前开发路径是：**SBI raw-flow BOL 初始化**。每颗 canonical observation 从固定模型抽取 1,024 个 raw conditional-flow 候选，并以逐维中位数生成 `sbi_raw_flow_center`；不执行 rejection、不记录接受率。该 11D 中心直接由 SBI 条件 flow 得到，作为 Casadi-safe BOL/P2D 对比的初始参数；不重训、微调或替换模型，也不使用 DVA 覆盖 `eps_s/theta`。
 
 DVA 使用固定 MJ1 OCP 和独立实验参考定义相对 LLI/LAM，不依赖 SBI posterior，也不回写本征参数。25°C 十颗电芯共享 7 维退化参数，温度活化能冻结。
 
 ### Stage B：五机理 P2D 与全寿命数据工厂
 
+十颗 SBI 中心的 BOL/实测对比入口为 `scripts/compare_mj1_bol.py`，Slurm 提交脚本为 `slurm/compare_mj1_bol.sbatch`。先按各自 inference 与独立 held-out CC 电流中位数重放至 2.5 V，比较共同真实时间上的电压、持续时间与 CC 容量并报告覆盖率；再单独执行三段 BOL 条件化。该实验保持 constant SEI，结果不代表退化先验标定完成。PyBaMM 新版参数键适配保持原始总 SEI 厚度、膜电阻和 SBI theta。
+
 PyBaMM DFN/P2D 同时建模 SEI、干涸、析锂/剥离/死锂、LAM、颗粒开裂及裂纹面 SEI。退化机理依据为 [`10.1038/s41467-025-57968-3`](https://doi.org/10.1038/s41467-025-57968-3)，参考实现来源为 Zenodo `14995785`。
+
+25°C Stage A 使用 7D Li et al. (2025) informative prior：Table-3 五耦合 best fit 是众数，Zenodo `Full_Exp2_NC_SA` 参数扫描范围是截断三角分布端点，所有正值参数在 log10 空间定义。正/负 LAM 直接对齐 PyBaMM `[s-1]` proportional-term 参数；负极裂纹率通过论文 `kcr` 的显式温度函数注入，不能沿用旧硬编码常数。来源、单位和完整性哈希见 `results/degradation_priors/li2025_7d_source_audit.json`。
 
 正式数据集为六个 VITO duty strata 各 1000 条 BOL→80% SOH 主干，共 6000 条。每层包含 900 条全局 Sobol、50 条 0.5C 邻域和 50 条 1C 邻域；动作每 100 圈更换。每条主干在 SOH `97.5/95/90/85/82%` 处产生四个不回写主干的单循环反事实，因此共 120,000 个分叉。
 
@@ -188,7 +192,7 @@ Actor 的 `LifecycleState` 在此基础上增加一个无量纲 `uncertainty_sco
 
 $$C_{min}=[0.5,0.5,0.5,0.5],\qquad C_{max}=[2.0,2.0,1.5,1.0].$$
 
-若 80% SOC 之前触及 4.2 V，则说明该工况不可行，不能用提前 CV 将它伪装为安全动作。BOL 初始化仅从通过 formal posterior 与独立 posterior-predictive Gate 的 SBI 样本开始，并按 `configs/cell_specs/lg_mj1_spec.py` 的同构 MJ1 参数化使用 11D 样本，不映射至 O'Kane/Marquis 或改动退化参数。BOL runner 使用作者一致的 Casadi safe 求解器（`rtol=atol=1e-3`、`x_n/x_p/r_n/r_p=20, x_s=10`），只保留固定 11D 参数与 constant SEI。由于作者 SBI 的 `theta_*_init` 表示高 SOC 放电起点，先以额定 `Q_rated=3.5 Ah` 定义的 0.5C（1.75 A）放至 2.5 V 建立 SOC=0 锚点，并将实际完成容量定义为该样本的 `Q_eff`；随后保持同一 ±1.75 A，充入 `0.9 Q_eff` 至 90% SOC，再放出 `0.8 Q_eff` 至 10% SOC。三段均不计入寿命或奖励；电压边界提前结束而未达到相应库仑量时必须 fail closed，不得伪装为 SOC 终点。
+若 80% SOC 之前触及 4.2 V，则说明该工况不可行，不能用提前 CV 将它伪装为安全动作。BOL 初始化直接使用每颗 `sbi_raw_flow_center`，并按 `configs/cell_specs/lg_mj1_spec.py` 的同构 MJ1 参数化使用 11D 样本，不映射至 O'Kane/Marquis 或改动退化参数。BOL runner 使用作者一致的 Casadi safe 求解器（`rtol=atol=1e-3`、`x_n/x_p/r_n/r_p=20, x_s=10`），只保留固定 11D 参数与 constant SEI。由于作者 SBI 的 `theta_*_init` 表示高 SOC 放电起点，先以额定 `Q_rated=3.5 Ah` 定义的 0.5C（1.75 A）放至 2.5 V 建立 SOC=0 锚点，并将实际完成容量定义为该样本的 `Q_eff`；随后保持同一 ±1.75 A，充入 `0.9 Q_eff` 至 90% SOC，再放出 `0.8 Q_eff` 至 10% SOC。三段均不计入寿命或奖励；库仑目标以实际积分核对。
 
 ### 4.3 特权信息与析锂判据
 

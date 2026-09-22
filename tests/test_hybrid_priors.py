@@ -1,6 +1,6 @@
 import pytest
 import torch
-from calibration.sbi_engine import TruncatedNormal, HybridPrior
+from calibration.sbi_engine import Triangular, TruncatedNormal, HybridPrior
 
 def test_truncated_normal():
     loc = 0.0
@@ -40,3 +40,22 @@ def test_hybrid_prior():
     # Test log_prob shape
     log_probs = prior.log_prob(samples)
     assert log_probs.shape == (100,)
+
+
+def test_triangular_prior_uses_published_bounds_and_best_fit_mode():
+    dist = Triangular(low=-20.0, mode=-18.0, high=-17.0)
+    samples = dist.sample((1000,))
+    assert torch.all(samples >= -20.0)
+    assert torch.all(samples <= -17.0)
+    assert dist.log_prob(torch.tensor(-18.0)) > dist.log_prob(torch.tensor(-19.0))
+    assert dist.log_prob(torch.tensor(-21.0)) == float("-inf")
+
+
+def test_hybrid_prior_accepts_triangular_specs():
+    prior = HybridPrior(
+        [{"prior_type": "triangular", "center": -18.0, "bounds": [-20.0, -17.0]}]
+    )
+    samples = prior.sample((100,))
+    assert samples.shape == (100, 1)
+    assert torch.all(samples >= -20.0)
+    assert torch.all(samples <= -17.0)

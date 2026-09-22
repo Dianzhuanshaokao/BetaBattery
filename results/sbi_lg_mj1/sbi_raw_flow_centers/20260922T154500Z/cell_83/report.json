@@ -1,0 +1,25 @@
+{
+  "kind": "sbi_raw_flow_center",
+  "model_sha256": "ded99f1454d14cca03414cf840b4e198915d74aa7d490a6b3b9dfa1522b68c54",
+  "input_sha256": "da8ed65110c8ebd8ea4ca81ac3c1c00102c3a7325eee6245a56e2ec050d58c5f",
+  "draw_count": 1024,
+  "seed": 0,
+  "center_method": "coordinatewise_median",
+  "rejection_sampling": false,
+  "acceptance_rate_evaluated": false,
+  "formal_posterior": false,
+  "model_unchanged": true,
+  "center_model_coordinates": [
+    -14.032857894897461,
+    -14.057195663452148,
+    -4.443655014038086,
+    -3.6457762718200684,
+    1.7293813228607178,
+    1.0205267667770386,
+    -1.2815749645233154,
+    0.9123409986495972,
+    0.6161508560180664,
+    0.48012575507164,
+    0.19170820713043213
+  ]
+}

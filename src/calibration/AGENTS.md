@@ -14,7 +14,7 @@
 - `36930` 是失败/取消的 NUTS 探索，不能作为正式采样方案。入口先从真实曲线重建并核验 observation；本地模型训练协议未核验时 fail closed。论文的 MCMC 描述不证明 NUTS 是原始方法，也不授权以重训、裁剪或放宽 prior 修复 leakage。
 - 已放行 §5 的 1C 原生 DirectPosterior 有限验证；prior 必须来自固定 pickle，不从作者 parameter_MJ1.py 重建并覆盖，尤其不能将 theta_p_init 下界从约 0.193 改为 0。显式选择 rejection/DirectPosterior，不响应库警告自动切换 MCMC/VI；不设置 NUTS 参数。输入来源、样本有限性/支持域、拒绝率/耗时与独立物理预测分别验收；小样本不调用强制 50,000 行的正式后验发布合同，不伪造或补齐样本数。
 - 既往固定网络对照实验仅是输入/部署诊断，不是正式 posterior。其未提交的 pilot/适配器/输入 gate/密度统计代码、配置和测试，以及 input_audit/local_experiments 结果已移出活动目录作本地可恢复归档；不得将归档自动恢复为默认入口。原 pickle、已安装兼容环境和已有历史日志保留；当前清洗 milestone 不提供正式 SBI 采样入口。
-- 当前接受的开发里程碑为“条件化与 BOL 初始化接口已打通”，包括 canonical 输入、只读模型、支持域诊断和 11D 参数适配；不得缩写为“参数已辨识”。`stage0_posterior_release_gate`（formal 50,000×11、prior 支持、独立 posterior-predictive）延后到具备充足独立 P2D predictive 数据并确认门槛时恢复。Gate 继续阻断真实 BOL/P2D，不能以 milestone 名义放宽 prior、裁剪或交付 raw flow。
+- 当前开发里程碑为“SBI raw-flow BOL 初始化”：每颗 canonical observation 固定抽取 1,024 个 raw conditional-flow 候选，以逐维中位数发布 `sbi_raw_flow_center`；不作 rejection、不记录接受率。它直接作为 BOL/P2D 对比的 11D 初始参数，不重训、微调或替换模型。
 - 第一条恒流数据候选用于 inference，第二条独立候选留作 blind check；C/20、C/3、0.5C、1C 为数据候选范围，训练覆盖仍待核验。当前 RMS 距离检查不得用来宣称任何倍率已验证。dynamic driving/power-driving episode 禁止进入。
 - 十颗电芯进行分层后验汇总，保留 cell-level posterior 和 population posterior；下游按循环重新采样。
 - `eps_s` 与 `theta` 仅由此 posterior 决定，任何 DVA/退化反演不得覆盖。
@@ -33,6 +33,7 @@ results/sbi_lg_mj1/
 25°C 十颗电芯共享以下 7 维参数：SEI diffusivity、SEI partial molar volume、dead-lithium decay、plating rate、positive LAM、negative LAM、negative cracking。SEI activation energy 和 negative-diffusivity activation energy 冻结到 45°C 阶段。
 
 - 先验使用论文/源域的信息先验，再由 VITO 本地数据更新。
+- Li et al. (2025) 7D prior 在 log10 坐标采用截断三角分布：Table-3 五耦合 best fit 为 mode，Zenodo `Full_Exp2_NC_SA` 扫描端点为 bounds。正/负 LAM target 是 `[s-1]` proportional term；negative cracking 采用论文 `kcr` 的显式温度函数。审计来源为 `results/degradation_priors/li2025_7d_source_audit.json`。
 - 使用主动代理辅助贝叶斯标定，但最终 posterior 候选必须真实 P2D 验证。
 - 五通道标定目标固定为 `[SOH,R,LLI,LAM_NE,LAM_PE]`。
 - 每通道先归一化；全局通道权重默认不动。若明确批准学习，只允许 logits→softmax + 弱正则，并与观测噪声尺度解耦。

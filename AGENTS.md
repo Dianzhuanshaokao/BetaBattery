@@ -113,7 +113,7 @@ $$y_{\mathrm{obs}}=\sqrt{t_{\mathrm{norm}}^2+V_{\mathrm{norm}}^2}.$$
 - 首个增量为 canonical 测量 ID 输入绑定、100 点观测、只读模型加载/检查和 50,000×11 后验输出合同；正式采样与 blind posterior predictive 尚未实现或验证。已加载文件保存的是训练好的 SNPE_C/Flow，不含 posterior 对象或采样器配置，不能默认恢复 NUTS。
 - 用户已确认并放行：以 **1C 为首个验证协议，保留 pickle 内 prior，使用原生 DirectPosterior**，不再沿 NUTS 调参方向推进。官方 v1.0 部署调用的默认路径为 DirectPosterior 拒绝采样，与补充材料 MCMC 表述分别记录。不得用公开 parameter_MJ1.py 的 theta_p_init 下界 0 替换模型内约 0.193 的下界；不裁剪、不重新训练、不扩展其他倍率。仅允许本节规定预算内的 Cell78 诊断，不自动解锁正式采样。证据见 `results/sbi_lg_mj1/provenance_audit/`；执行方案写 `.superpowers/plans/2026-09-21-mj1-direct-posterior-validation.md`。
 
-- 当前阶段接受 **SBI 条件化与 BOL 初始化接口已打通** 这一开发里程碑：canonical 100 点输入、固定模型加载、DirectPosterior 支持域诊断、11D→MJ1 参数适配及 Casadi-safe BOL runner 均已实现。该表述不等于某颗电芯已完成参数辨识、已有 formal posterior、或已通过物理预测。formal 50,000×11 posterior、prior 支持与独立 posterior-predictive Gate 作为 `stage0_posterior_release_gate` 延后；获得充足的独立 P2D posterior-predictive 数据并另行确认门槛后恢复开发。Gate 在运行时继续阻断真实 BOL/P2D 初始化，不得以此里程碑放宽 prior、裁剪 theta 或使用 raw flow 作为 posterior。
+- 当前阶段使用 **SBI raw-flow BOL 初始化**：每颗 canonical observation 在固定模型上抽取 1,024 个 raw conditional-flow 候选，按逐维中位数输出 `sbi_raw_flow_center` 并用于 BOL；不执行 rejection、不记录或按接受率筛选。该 11D 数值直接由 SBI 条件 flow 得到，允许进入开发性 BOL/P2D 对比；不重训、不微调、不替换模型，也不使用 DVA 覆盖 `eps_s/theta`。
 
 - 直接加载现有 `inference_MJ1_new_200.pkl` 执行 posterior 推断；严禁重新训练或微调 SBI 网络。
 - SBI 输出 11 维新鲜电芯本征参数；`eps_s` 与初始化学计量比 `theta` 只能由 SBI 给出，DVA 不得覆盖。
@@ -122,14 +122,17 @@ $$y_{\mathrm{obs}}=\sqrt{t_{\mathrm{norm}}^2+V_{\mathrm{norm}}^2}.$$
 - Python 3.9 / `sbi==0.22.0` 是本地已验证可加载的隔离兼容环境，尚未证实为作者完整训练环境。论文报告 MCMC，但未由已取得材料确定其具体 sampler 为 NUTS。`36930` NUTS 试验未通过；相关未提交 SBI pilot 代码、配置、测试及结果已按用户要求移出活动目录作本地归档，当前清洗发布不提供正式 posterior 入口。后续实现必须先核验曲线/训练协议，不得自动恢复实验采样器、裁剪越界 NSF 样本或放宽 prior 掩盖问题。原模型、已安装环境、原始数据与已发布审查证据不因 pilot 清理被删除。
 - 十颗电芯采用分层后验汇总，保留 cell-level 差异与 population posterior；下游每个循环从 posterior 重新采样。
 - 标称容量为 `3.5 Ah`；BOL 容量基准取十颗电芯第一条合格 C/20 容量的中位数。
-- BOL 初始化只接收通过 formal posterior 与独立 posterior-predictive Gate 的 11 维 SBI 样本；不得裁剪、投影、DVA 覆盖或用默认化学计量比代替 `eps_s/theta`。11D 模型坐标按 `configs/cell_specs/lg_mj1_spec.py` 的同构 MJ1 参数化解码，绝不映射到 O'Kane/Marquis 或更改退化参数。BOL runner 固定使用作者一致的 `CasadiSolver(mode="safe", rtol=atol=1e-3)` 与 `x_n/x_p/r_n/r_p=20, x_s=10` 网格，DFN 仅保留固定 11D 参数与 constant SEI，不启用/标定退化参数。作者 SBI 的 `theta_*_init` 是高 SOC 放电起点，因此先以额定 `Q_rated=3.5 Ah` 定义的 `0.5C=1.75 A` 放至 `2.5 V` 建立 SOC=0 锚点，并将实际完成容量定义为该样本的 `Q_eff`；再以同一 ±1.75 A 充入 `0.9 Q_eff` 至 90% SOC、放出 `0.8 Q_eff` 至 10% SOC。锚定与两段条件化均不计 EOL、奖励或训练标签；任一库仑目标被电压边界提前截断时 fail closed，不能以电压截止冒充 SOC 到达。
+- BOL 直接接收 `sbi_raw_flow_center` 的 11 维模型坐标，不对 `theta_*_init` 执行 prior-support 裁剪或 Gate。11D 坐标按 `configs/cell_specs/lg_mj1_spec.py` 的同构 MJ1 参数化解码，绝不映射到 O'Kane/Marquis 或更改退化参数。BOL runner 固定使用作者一致的 `CasadiSolver(mode="safe", rtol=atol=1e-3)` 与 `x_n/x_p/r_n/r_p=20, x_s=10` 网格，DFN 仅保留固定 11D 参数与 constant SEI，不启用/标定退化参数。作者 SBI 的 `theta_*_init` 是高 SOC 放电起点，因此先以额定 `Q_rated=3.5 Ah` 定义的 `0.5C=1.75 A` 放至 `2.5 V` 建立 SOC=0 锚点，并将实际完成容量定义为该样本的 `Q_eff`；再以同一 ±1.75 A 充入 `0.9 Q_eff` 至 90% SOC、放出 `0.8 Q_eff` 至 10% SOC。锚定与两段条件化均不计 EOL、奖励或训练标签；库仑目标仍须以实际积分核对。
 
 ### 4.2 DVA 与 Stage 1：退化参数
+
+本次已授权十颗保存 SBI raw-flow 中心的 Casadi-safe BOL/P2D 仿真与实测对比。以各自 canonical inference/held-out CC 测量的电流中位数独立重放至 2.5 V，比较公共真实时间轴上的电压误差、持续时间和 CC 容量；保留时间覆盖率，不伸缩时间、不拼 CV。三段 0.5C BOL 条件化另报状态，无匹配实测协议时不直接宣称其误差。PyBaMM 新版 SEI 键由原内外层厚度之和及相同摩尔体积适配，保持 SBI 膜电阻与 theta；计算在 CPUcompute，结果写 results。
 
 - DVA 使用完整 C/20 实测放电与固定 MJ1 OCP，独立识别诊断参考和相对 LLI/LAM；不依赖 SBI posterior，不把诊断有效容量/对齐参数解释为 SBI 本征参数。
 - `src/degradation/` 必须提供可独立测试的五机理耦合模型：SEI、干涸/电解液损失、析锂-剥离-死锂、LAM、颗粒开裂及裂纹面 SEI。
 - 机理依据为 DOI `10.1038/s41467-025-57968-3`，参考实现来源为 Zenodo `14995785`。
 - 25°C 十颗电芯共享一组 7 维退化参数：SEI diffusivity、SEI partial molar volume、dead-lithium decay、plating rate、positive LAM、negative LAM、negative cracking。
+- 7D informative prior 使用 Li et al. (2025) 五耦合 Table-3 best-fit 为众数、其 Zenodo `Full_Exp2_NC_SA` 扫描边界为截断三角分布端点；所有正值参数在 log10 坐标定义。LAM 直接使用 PyBaMM `Positive/Negative electrode LAM constant proportional term [s-1]`，不得使用旧 `[m.m-1]` 代理；negative cracking 以论文 `kcr` 值注入显式温度函数，替换当前硬编码常数。来源、单位和哈希审计写 `results/degradation_priors/li2025_7d_source_audit.json`。
 - SEI activation energy 与 negative-diffusivity activation energy 在 25°C 阶段冻结，进入 45°C 阶段后再解冻。
 - 标定采用信息先验 + 主动代理辅助贝叶斯反演；最终候选必须回到真实 P2D 验证。
 - 观测损失的五通道为 `[SOH, R, LLI, LAM_NE, LAM_PE]`。先逐通道归一化；全局权重默认冻结。若后续学习权重，只允许无约束 logits 经 softmax 归一化并加弱正则，不得与噪声尺度绑定。

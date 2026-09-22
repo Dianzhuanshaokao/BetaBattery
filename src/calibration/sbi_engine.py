@@ -39,6 +39,43 @@ class TruncatedNormal(Distribution):
         log_p = self.normal.log_prob(value) - torch.log(self.cdf_diff)
         return torch.where(inside, log_p, torch.full_like(log_p, float("-inf")))
 
+
+class Triangular(Distribution):
+    has_rsample = True
+
+    def __init__(self, low, mode, high):
+        self.low = torch.as_tensor(low, dtype=torch.float32)
+        self.peak = torch.as_tensor(mode, dtype=torch.float32)
+        self.high = torch.as_tensor(high, dtype=torch.float32)
+        if not bool(torch.all((self.low < self.peak) & (self.peak < self.high))):
+            raise ValueError("triangular mode must lie strictly inside its bounds")
+        super().__init__(batch_shape=self.low.shape, event_shape=torch.Size())
+
+    def sample(self, sample_shape=torch.Size()):
+        with torch.no_grad():
+            return self.rsample(sample_shape)
+
+    def rsample(self, sample_shape=torch.Size()):
+        u = torch.rand(self._extended_shape(sample_shape), device=self.low.device)
+        width = self.high - self.low
+        split = (self.peak - self.low) / width
+        left = self.low + torch.sqrt(u * width * (self.peak - self.low))
+        right = self.high - torch.sqrt((1.0 - u) * width * (self.high - self.peak))
+        return torch.where(u < split, left, right)
+
+    def log_prob(self, value):
+        value = torch.as_tensor(value, dtype=torch.float32, device=self.low.device)
+        width = self.high - self.low
+        left_density = 2.0 * (value - self.low) / (width * (self.peak - self.low))
+        right_density = 2.0 * (self.high - value) / (width * (self.high - self.peak))
+        density = torch.where(value <= self.peak, left_density, right_density)
+        inside = (value >= self.low) & (value <= self.high)
+        return torch.where(
+            inside & (density > 0),
+            torch.log(density),
+            torch.full_like(density, float("-inf")),
+        )
+
 class HybridPrior(Distribution):
     def __init__(self, specs):
         self.specs = specs
@@ -52,6 +89,8 @@ class HybridPrior(Distribution):
             highs.append(bounds[1])
             if prior_type == "normal":
                 self.dists.append(TruncatedNormal(s["center"], s["std"], bounds[0], bounds[1]))
+            elif prior_type == "triangular":
+                self.dists.append(Triangular(bounds[0], s["center"], bounds[1]))
             else:
                 self.dists.append(Uniform(bounds[0], bounds[1]))
                 
@@ -71,6 +110,8 @@ class HybridPrior(Distribution):
                 means.append((d.low + d.high) / 2.0)
             elif isinstance(d, TruncatedNormal):
                 means.append(d.loc)
+            elif isinstance(d, Triangular):
+                means.append((d.low + d.peak + d.high) / 3.0)
             else:
                 means.append(torch.tensor(0.0))
         return torch.stack(means).to(self.low.device)
@@ -83,6 +124,12 @@ class HybridPrior(Distribution):
                 stddevs.append((d.high - d.low) / (12.0 ** 0.5))
             elif isinstance(d, TruncatedNormal):
                 stddevs.append(d.scale)
+            elif isinstance(d, Triangular):
+                variance = (
+                    d.low**2 + d.peak**2 + d.high**2
+                    - d.low * d.peak - d.low * d.high - d.peak * d.high
+                ) / 18.0
+                stddevs.append(torch.sqrt(variance))
             else:
                 stddevs.append(torch.tensor(1.0))
         return torch.stack(stddevs).to(self.low.device)

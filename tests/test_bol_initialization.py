@@ -5,41 +5,15 @@ from types import SimpleNamespace
 from degradation.initialization import (
     CasadiSafeMj1BolRunner,
     LegExecution,
-    InitializationGateError,
+    BolInitializationError,
     build_bol_conditioning_plan,
     decode_mj1_intrinsic_sample,
     execute_bol_initialization,
     integrate_leg_capacity_ah,
     leg_experiment_string,
-    require_initialization_gate,
     require_leg_completion,
 )
 from degradation.simulator import ProtocolConfig
-
-
-def test_initialization_rejects_an_unvalidated_or_incomplete_sbi_posterior():
-    with pytest.raises(InitializationGateError, match="formal posterior"):
-        require_initialization_gate(
-            {"formal_posterior_ready": False, "posterior_predictive_status": "passed"}
-        )
-    with pytest.raises(InitializationGateError, match="posterior-predictive"):
-        require_initialization_gate(
-            {"formal_posterior_ready": True, "posterior_predictive_status": "not_performed"}
-        )
-
-
-def test_initialization_gate_requires_the_formal_11d_fifty_thousand_sample_contract():
-    metadata = {
-        "formal_posterior_ready": True,
-        "posterior_predictive_status": "passed",
-        "sample_count": 50000,
-        "parameter_dimension": 11,
-        "parameter_space": "model_prior_coordinates",
-    }
-    require_initialization_gate(metadata)
-    metadata["sample_count"] = 16
-    with pytest.raises(InitializationGateError, match="50,000 x 11"):
-        require_initialization_gate(metadata)
 
 
 def test_bol_plan_uses_the_sample_effective_capacity_not_a_fixed_nominal_capacity():
@@ -59,10 +33,10 @@ def test_bol_plan_uses_the_sample_effective_capacity_not_a_fixed_nominal_capacit
 
 def test_voltage_early_termination_cannot_claim_a_coulomb_counted_soc_endpoint():
     plan = build_bol_conditioning_plan(3.2)
-    with pytest.raises(InitializationGateError, match="before its coulomb target"):
+    with pytest.raises(BolInitializationError, match="before its coulomb target"):
         require_leg_completion(plan.legs[1], delivered_ah=2.7, voltage_limit_reached=True)
     require_leg_completion(plan.legs[1], delivered_ah=2.88, voltage_limit_reached=False)
-    with pytest.raises(InitializationGateError, match="must reach its voltage anchor"):
+    with pytest.raises(BolInitializationError, match="must reach its voltage anchor"):
         require_leg_completion(plan.legs[0], delivered_ah=3.2, voltage_limit_reached=False)
     require_leg_completion(plan.legs[0], delivered_ah=3.2, voltage_limit_reached=True)
 
@@ -70,16 +44,6 @@ def test_voltage_early_termination_cannot_claim_a_coulomb_counted_soc_endpoint()
 def test_default_protocol_does_not_silently_run_the_legacy_bol_rpt_steps():
     protocol = ProtocolConfig()
     assert protocol.bol_steps == []
-
-
-def _validated_metadata():
-    return {
-        "formal_posterior_ready": True,
-        "posterior_predictive_status": "passed",
-        "sample_count": 50000,
-        "parameter_dimension": 11,
-        "parameter_space": "model_prior_coordinates",
-    }
 
 
 def _sample():
@@ -96,8 +60,7 @@ def test_mj1_adapter_decodes_only_the_log_model_coordinates():
     assert decoded[-2:] == pytest.approx((0.7, 0.25))
     out_of_support = _sample()
     out_of_support[-1] = 0.1
-    with pytest.raises(InitializationGateError, match="pickle prior support"):
-        decode_mj1_intrinsic_sample(out_of_support)
+    assert decode_mj1_intrinsic_sample(out_of_support)[-1] == pytest.approx(0.1)
 
 
 def test_bol_execution_chains_anchor_and_conditioning_without_degradation_parameters():
@@ -112,7 +75,7 @@ def test_bol_execution_chains_anchor_and_conditioning_without_degradation_parame
             state=f"after_{leg.name}",
         )
 
-    result = execute_bol_initialization(_validated_metadata(), _sample(), runner)
+    result = execute_bol_initialization(_sample(), runner)
     assert result.effective_capacity_ah == pytest.approx(3.2)
     assert result.final_state == "after_discharge_to_10pct"
     assert [call[1].name for call in calls] == [
@@ -134,8 +97,8 @@ def test_bol_execution_stops_before_the_final_leg_when_charge_hits_voltage_early
             return LegExecution(3.2, True, "soc_zero")
         return LegExecution(2.0, True, "invalid_charge")
 
-    with pytest.raises(InitializationGateError, match="before its coulomb target"):
-        execute_bol_initialization(_validated_metadata(), _sample(), runner)
+    with pytest.raises(BolInitializationError, match="before its coulomb target"):
+        execute_bol_initialization(_sample(), runner)
     assert calls == ["soc_zero_anchor", "charge_to_90pct"]
 
 
@@ -146,7 +109,7 @@ def test_casadi_runner_uses_author_consistent_mesh_solver_and_leg_strings():
     assert runner.var_pts == {"x_n": 20, "x_s": 10, "x_p": 20, "r_n": 20, "r_p": 20}
     assert leg_experiment_string(plan.legs[0]) == "Discharge at 1.75 A until 2.5 V"
     assert leg_experiment_string(plan.legs[1]) == (
-        "Charge at 1.75 A for 1.645714 hours or until 4.2 V"
+        "Charge at 1.75 A for 1.64571428571429 hours or until 4.2 V"
     )
 
 
@@ -214,4 +177,4 @@ def test_casadi_runner_builds_author_solver_and_resumes_from_the_previous_state(
         "return_solution_if_failed_early": True,
     }
     assert records["experiment"] == ["Discharge at 1.75 A until 2.5 V"]
-    assert records["solve_kwargs"] == {"starting_solution": "prior"}
+    assert records["solve_kwargs"] == {"starting_solution": "prior", "calc_esoh": False}
