@@ -1,0 +1,47 @@
+{
+  "scope": "Supplementary source audit only; not VITO ageing observations or approved OCP replacement.",
+  "files": [
+    {
+      "article_id": 12718067,
+      "record_doi": "10.4121/uuid:e8735cd2-e478-4db5-80bc-b5051961a0ab",
+      "title": "Modeling and simulation of inhomogeneities in a 18650 nickel-rich, silicon-graphite lithium-ion cell during fast charging - Dataset",
+      "license": "CC BY 4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "file_id": 24075806,
+      "source_name": "data.zip",
+      "name": "sturm_fast_charging.zip",
+      "url": "https://ndownloader.figshare.com/files/24075806",
+      "size_bytes": 4842312,
+      "md5": "9690d5cc28d251216f88bf2a74e3d1cb",
+      "role": "OCP_half_cell_source_audit"
+    },
+    {
+      "article_id": 12697607,
+      "record_doi": "10.4121/uuid:6590260b-244c-4a17-b134-f7a7cda5b8b5",
+      "title": "Suitability of physicochemical models for embedded systems regarding a nickel-rich, silicon-graphite lithium-ion battery - Dataset",
+      "license": "CC BY-NC-ND 4.0",
+      "license_url": "https://creativecommons.org/licenses/by-nc-nd/4.0/",
+      "file_id": 24044975,
+      "source_name": "data.zip",
+      "name": "sturm_model_suitability.zip",
+      "url": "https://ndownloader.figshare.com/files/24044975",
+      "size_bytes": 616990,
+      "md5": "419c29cd37a7b899630b4e44a21e419e",
+      "role": "model_validation_reference_only"
+    },
+    {
+      "article_id": 13739296,
+      "record_doi": "10.4121/13739296.v1",
+      "title": "Lifecycle ageing tests on commercial 18650 Li ion cell @ 25°C and 45°C",
+      "license": "CC BY-NC 4.0",
+      "license_url": "https://creativecommons.org/licenses/by-nc/4.0/",
+      "file_id": 26778218,
+      "source_name": "README_2.txt",
+      "name": "README_2.txt",
+      "url": "https://ndownloader.figshare.com/files/26778218",
+      "size_bytes": 1616,
+      "md5": "cc4d2ae8ce44852b5051c8d971ece1dd",
+      "role": "VITO_source_documentation"
+    }
+  ]
+}

@@ -1,544 +1,293 @@
-# AlphaLIB (BetaBattery) 规范与开发守则 (Engineering Standards & Specifications)
+@/home/zxsun/.codex/RTK.md
 
-本文档定义 **AlphaLIB (BetaBattery)** 项目的工程开发规范、强类型数据契约、动作与状态空间标准、存储与路径卫生守则、子模块规则体系以及 HPC 集群运行准则。所有开发者与智能体（Agent）必须严格遵守。
+# AlphaLIB（BetaBattery）工程规范
 
----
+本文档是项目级强类型契约、数据边界、开发流程与 HPC 运行规范的权威来源。根目录 `README.md` 负责解释科研设计与使用流程；两者必须同步维护。本轮架构基线由 GitHub Issue #5 定义。
 
-## 1. 最高优先准则与双文档同步维护规范 (Mandatory Maintenance Protocol)
+## 1. 当前项目边界与优先级
 
-> [!CRITICAL]
-> **双文档同步更新铁律 (Dual-Document Synchronous Maintenance Rule)**:
-> 1. **文档分工边界**：
->    - **`AGENTS.md` 作规范**：专职规定系统强类型契约、接口规范、软硬件标准、路径层级、测试准则与开发守则。
->    - **`README.md` 作项目设计**：专职阐述科研使命、电化学机理、算法原理、6-Stage 架构演进、快速上手与端到端运行指南。
-> 2. **同步变更执行准则**：
->    - 后续如果项目发生任何架构调整或接口演进（例如：动作空间增删、状态向量扩展、安全屏障判据调整、约束条件变更、子模块新增或重构），**必须首先在 `AGENTS.md` 中以规范条款明确技术规格与契约要求，并同时同步修改 `README.md` 中的设计原理、流程图、公式和示例代码**。
->    - 严禁仅修改代码而不更新规范，严禁只改动单边文档导致规范与设计产生脱节。
+- 当前主开发对象是 **VITO/4TU LG INR18650-MJ1，25°C**，数据 DOI 为 `10.4121/13739296.v1`。
+- 第一阶段仅处理 Cell `78, 79, 82, 83, 85, 86, 87, 88, 89, 91`。
+- `data/VITO_MJ1/` 是 VITO 下载、校验与 schema-v2 清洗的唯一规范入口。
+- `data/LG_MJ1/` 中已有文件属于历史入口、Joule/Code Ocean 资产或迁移前资产；不得覆盖、移动或重新标记。
+- 45°C VITO 参数在 25°C Stage 0–F 流程冻结后再标定；25°C 阶段固定温度相关参数。
+- Joule 81-cell 仅用于项目完成后的外部盲验证，不参与当前训练、调参或模型选择。盲验证失败不阻止后续开发；一旦使用 Joule 数据适配，结果必须标记为 `Joule-adapted`，不得再称为盲验证。
+- Oxford Kokam、LG M50T、XJTU、Pouches 等保留为归档、回归或跨体系验证资源，均不得继续作为 MJ1 默认路径或默认参数源。
 
----
+## 2. 双文档与实施状态规则
 
-## 2. 强类型数据契约与接口规范 (`src/lifecycle/contracts.py`)
+当前里程碑验收边界已由用户确认：**完成 VITO MJ1 25°C 数据集清洗，按稀疏 RPT 观测交付；LLI/LAM 完整反演与填补属于后续开发，不阻断本次发布。** 保留 29 条已审阅标签和 113 个程序段缺口，不补零、不插值、不将缺测当完整观测。该验收不代表完整物理 RPT 项目、SBI posterior 或 Stage 0–F 全流程已完成，也不解锁 45°C/Joule。此前报告中“须填满全部标签才完成清洗”的条件仅作为历史记录，以本条最新确认范围为准。
 
-系统全链路跨阶段（Stage A ~ Stage F）通信必须基于强类型数据契约，严禁传递松散字典或未校验的多维数组。
+1. 架构、状态/动作维度、物理安全边界、数据 schema 或模块接口发生变化时，必须先更新本文件，再同步更新根 `README.md` 和受影响的局部 `AGENTS.md`。
+2. 文档中的 Issue #5 规格是**目标合同**。若当前代码尚未实现，必须明确视为待实现差距，严禁用旧 Kokam 代码行为反向修改规范。
+3. 旧产物、旧指标和旧默认路径不得被描述为 VITO-MJ1 已完成结果。
 
-```mermaid
-classDiagram
-    direction TB
-    class LifecycleState {
-        +float soh
-        +float resistance_ohm
-        +float temperature_k
-        +float throughput_ah
-        +float lli_pct
-        +float lam_ne_pct
-        +float lam_pe_pct
-        +float soh_trend
-        +float resistance_trend
-        +float uncertainty_score
-        +to_dict() dict
-        +to_array() list
-        +from_dict(dict) LifecycleState
-    }
+## 3. VITO-MJ1 数据合同
 
-    class LifecycleAction {
-        +float c_rate_1
-        +float c_rate_2
-        +float c_rate_3
-        +float c_rate_4
-        +to_dict() dict
-        +to_array() list
-        +from_array(list) LifecycleAction
-    }
+### 3.0 ECU/SCU 清洗合同
 
-    class ConstraintCosts {
-        +float time_violation
-        +float temperature_violation
-        +float voltage_violation
-        +float plating_violation
-    }
+- 按 EVERLASTING D2.3 §2.1 及原始步骤序列恢复 ECU（扩展检查）和 SCU（短检查）。两者均含名义 1C 容量及 30 s、1C 充放电脉冲；C/20 是 ECU 项目，不能决定 RPT 是否存在。计划频率不是实际循环数，按源时间记录实际间隔。
+- 唯一数据路径为 `data/VITO_MJ1/raw/` 和 `data/VITO_MJ1/cleaned/cell_<id>/`，禁止用 v1/v2、schema、来源 ID 等再嵌套数据目录。处理版本记录于 metadata 和 Git，不体现在目录后缀。
+- 每颗电芯仅保留八项：`summary.csv`、`traces.csv`、`measurements.csv`、`capacity_measurements.csv`（CC）、`cccv_capacity_measurements.csv`、`dcir_measurements.csv`、`rpt_coverage.csv`、`metadata.json`。全部实测时序按 source_row 合并为唯一 traces，phase 保留 RPT/ageing/initialization 区别，不靠事件计数伪造物理 cycle。
+- metadata 合并协议、处理 provenance、覆盖审计和 SBI/DVA 测量 ID/资格；不再复制 DVA/SBI 曲线或测量表。按 measurement_id 从 traces 读取曲线，正式 observation/posterior 等下游产物写 results，不在 cleaned 增添缓存副本。
+- 每条完整容量用本段计量增量计算，不设置 2.5 Ah 的下限；保留 SOH<80% 数据。首点带载电压不得替代满充状态判定，结合前置静置/充电、协议步骤和放电终止证据。异常/中断段保留并记录原因。
+- 容量与 SOH 按实际倍率/测量类型分别保存。`summary.capacity_ah/soh_pct` 使用每个 RPT 首条合格名义 1C **CC+CV 完整放电**；`capacity_cc_ah/soh_cc_pct` 独立保留 CC 口径，C/20 另列。各自 SOH 分母为同协议、同边界首条合格参考容量，不取初始最大值强制 SOH<=100%；未证实为 BOL 时参考标签必须为 first_observed。
+- DCIR 按每个可识别 30 s 脉冲的末端与紧邻静置末端计算 ΔV/ΔI，保存时长、方向、源行、前后电压电流及质量状态；summary 采用首个有效放电脉冲并保存测量 ID。没有源证据的 SOC 留空，不用推测值冒充实测。
+- DVA 独立于 SBI：固定 MJ1 正负极 OCP，使用每个 RPT 首条合格 C/20 实测曲线建立诊断专用参考，计算相对 LLI/LAM_NE/LAM_PE。参考未证实 BOL 时称 first_observed；只发布经质量检查的实验反演标签，不填零、不伪装直接测量。无合格曲线或拟合失败时保留该 RPT，诊断为空，原因放 metadata。
+- 写入只允许临时 staging 后原子发布到规范路径，不新建带版本后缀的目录。旧清洗副本移出规范入口；既有 C/20-only 函数仅供历史回归，不得作为默认 CLI 或全 RPT 验收依据。
+- 启动/恢复 SOC 的 `0/1/2/319–322` 区段单独保存为 initialization，不能冒充 ECU；SCU 起始步骤重启必须拆分，即使没有中间老化段。`rpt_id` 标识源记录区段，不能保证每段都是完整或独立完成的物理检查。
+- 已确认 Cell78/79/82/83/85 的 2020-10 SCU→ECU（当前 rpt_id 15→16）仅在 metadata.diagnostic_groups 中关联为同轮诊断，保留两个程序段及各测量时间。关联按已审阅源哈希和源行边界匹配，不推广为无老化行即自动合并；不回填、复制或新增标签，不视为同一时刻状态，不据此宣布最终物理 RPT 总数。Cell91、短暂 driving 边界及 ECU 重启暂不关联。
+- `rpt_coverage.csv` 按每个 RPT 列出预期、已记录、缺失及提取无效的测量步骤。源行覆盖验收与物理协议完整性是两个结论；缺项、中断、限压脉冲必须明确保留。初始化时序使用 traces 的 phase 区分。
+- 已确认 CC+CV 为 RPT 主容量/SOH：完整容量为相邻 CC 起始计数器到 2.5 V CV 末端计数器的增量，包含步骤切换增量。`cccv_capacity_measurements.csv` 保存 CC/CV 测量 ID、完整源行范围、计数器端点和质量状态；CV 缺失、复位、跨 RPT 或未见后续静置确认结束时主容量留空，禁止用 CC 回填。`capacity_measurements.csv` 的容量仍明确为 CC，SBI 资格只使用 CC 测量及源行，绝不拼入 CV；DVA C/20 选择不变。
 
-    class TransitionRisks {
-        +float life_damage
-        +float plating_risk
-        +float thermal_risk
-    }
+- 主表保留 10 个实测/已算核心字段；有正式发布的 DVA 标签时才增加 LLI/LAM 三列。不得逐行输出 available/status、固定规则、重复时钟、参考值或空物理 cycle。成功科学明细才写诊断表；拒绝事件保留在测量清单及 metadata，不能丢失 RPT。八文件布局保持不变。
+- 用户已接受当前 29 条固定 OCP DVA 试算的误差，允许将这批 LLI/LAM_NE/LAM_PE 写入对应 RPT 的 summary。授权仅限已审阅批次，不建立任意未来误差自动通过规则；metadata 保存报告哈希、源哈希、参考测量、误差及边界假设。没有 DVA 结果的 RPT 保持空值，不插值、不裁剪、不回写 SBI。
+- 用户再次明确：剩余 RPT 只接受该 RPT 自身实测反演，禁止标签插值、边界保持或借用其他 RPT 数值。脉冲前静置端点可做稀疏准 OCV 只读试算，但须与同 RPT 的 C/20 结果配对验证；点数、覆盖或辨识不足的区段不能靠填数通过验收。
+- 已批准推进 ECU 隐藏 C/20 的 SCU 等效输入验证、同 RPT 联合反演、通过验证后发布三步流程。试验输入与 C/20 对照必须隔离；先检查 OCP 有效域、极化处理和可辨识性，不把 1C 端电压当 OCV。新极化模型及发布门槛须另行确认；试验仅写 results，不覆盖已发布 29 条标签。
+- 用户已选择静置端点基线与本 RPT 脉冲/松弛辨识的 R0＋单 RC 对照。先以 Cell78 为开发试验，不将其结果称盲验证；其他电芯留作后续验证。初始极化近零、RPT 内常数等效参数仅为试验假设，报告静置漂移、参数离散与可辨识性，不作为新标签自动发布依据。
+- 增加模型复杂度前先核验官方 OCP/半电池资料。补充包登记于 manifests/ocp_supplements.json，原包保存在 raw（不改十个 CSV），分析写 results；不解包堆入 cleaned。Sturm 资料不是本批 VITO 老化观测，不能冒充缺失 RPT；来源曲线与本地 OCP 的坐标/方向/有效域须明确，未经确认不得替换 OCP 或放宽拟合边界。
+- 已确认允许官方 Fig2b 正极插值的独立诊断对照：负极保持本地 OCP，正极使用源坐标覆盖域，不添加坐标变换或自由电压偏置。明确源为脱锂支路，先检查 Cell78 的 C/20 与重复 1C 反演；对重复横坐标处理作敏感性报告，不改 SBI/P2D 共享函数、旧 DVA 默认或已发布标签，结果需审阅后再决定发布。
 
-    class UncertaintyBundle {
-        +dict next_state_std
-        +dict risk_std
-    }
+### 3.1 目录
 
-    class PrivilegedObservations {
-        +float eta_plating
-        +float delta_l_sei
-        +float cs_surf_ne
-        +float cs_surf_pe
-        +float delta_phi_e
-        +float delta_temp_core_surf
-        +to_dict() dict
-        +to_array() list
-        +from_dict(dict) PrivilegedObservations
-        +from_array(list) PrivilegedObservations
-    }
+```text
+data/VITO_MJ1/
+├── AGENTS.md
+├── raw/                                  # 十颗电芯原始 CSV；只读、Git 忽略
+├── manifests/
+│   ├── vito_4tu_2021_source.json         # 文件名、大小、MD5、URL
+│   ├── schema.json
+│   ├── verification_report.json
+│   └── checksums.sha256                  # 下载后生成
+└── cleaned/
+    └── cell_<id>/
+        ├── summary.csv
+        ├── traces.csv
+        ├── measurements.csv
+        ├── capacity_measurements.csv
+        ├── cccv_capacity_measurements.csv
+        ├── dcir_measurements.csv
+        ├── rpt_coverage.csv
+        └── metadata.json
 
-    class SingleChargeOutcome {
-        +LifecycleState state
-        +LifecycleAction action
-        +LifecycleState next_state
-        +dict diagnostics
-        +TransitionRisks risks
-        +ConstraintCosts constraints
-        +PrivilegedObservations priv_obs
-    }
-
-    class EpisodeStepSample {
-        +LifecycleState state
-        +LifecycleAction action
-        +LifecycleState next_state
-        +ConstraintCosts constraints
-        +TransitionRisks risks
-        +UncertaintyBundle uncertainty
-        +dict labels
-        +PrivilegedObservations privileged_obs
-    }
-
-    SingleChargeOutcome *-- LifecycleState
-    SingleChargeOutcome *-- LifecycleAction
-    SingleChargeOutcome *-- ConstraintCosts
-    SingleChargeOutcome *-- TransitionRisks
-    SingleChargeOutcome *-- PrivilegedObservations
-
-    EpisodeStepSample *-- LifecycleState
-    EpisodeStepSample *-- LifecycleAction
-    EpisodeStepSample *-- ConstraintCosts
-    EpisodeStepSample *-- TransitionRisks
-    EpisodeStepSample *-- UncertaintyBundle
-    EpisodeStepSample *-- PrivilegedObservations
+results/sbi_lg_mj1/                       # 后验及诊断
+scratch/lg_mj1/                           # 临时文件
 ```
 
-### 2.1 状态空间规范 (`LifecycleState`, 10-dim)
-
-状态向量必须包含宏观退化量、热工况、累计通量、微观电化学损失量、变化率特征及认知不确定度：
-- `soh` (float, %): 标称可用容量比例（1C 放电标定）；
-- `resistance_ohm` (float, $\Omega$): 电芯等效内阻；
-- `temperature_k` (float, K): 表面/核心平均开尔文温度；
-- `throughput_ah` (float, Ah): 累计充放电安时通量；
-- `lli_pct` (float, %): 活性锂损失率（Loss of Lithium Inventory）；
-- `lam_ne_pct` (float, %): 负极活性材料损失率（Loss of Active Material at Negative Electrode）；
-- `lam_pe_pct` (float, %): 正极活性材料损失率（Loss of Active Material at Positive Electrode）；
-- `soh_trend` (float): 近期 SOH 变化斜率局部阶差；
-- `resistance_trend` (float): 近期内阻增长变化斜率；
-- `uncertainty_score` (float): 数字孪生贝叶斯后验认知不确定度评分。
-
-### 2.2 动作空间规范 (`LifecycleAction`, 4-dim)
-
-> [!IMPORTANT]
-> **动作空间严格规范**：
-> - 充电协议严格对齐 Attia et al. (*Nature* 2020, doi:10.1038/s41586-020-1994-5) 的 4 阶段恒流充电规范，**动作空间严格为 4 维连续控制量**：
->   $$a_t = [C_1, C_2, C_3, C_4] \in \mathbb{R}^4$$
->   - `c_rate_1` (float): 阶段 1 充电倍率（CC1: SOC 0% ~ 20%，$\Delta\text{SOC}_1 = 0.20$）；
->   - `c_rate_2` (float): 阶段 2 充电倍率（CC2: SOC 20% ~ 40%，$\Delta\text{SOC}_2 = 0.20$）；
->   - `c_rate_3` (float): 阶段 3 充电倍率（CC3: SOC 40% ~ 60%，$\Delta\text{SOC}_3 = 0.20$）；
->   - `c_rate_4` (float): 阶段 4 充电倍率（CC4: SOC 60% ~ 80%，$\Delta\text{SOC}_4 = 0.20$）。
-> - **区间与截止电流门限说明**：
->   - 4 段恒流区间固定为 `[0.2, 0.2, 0.2, 0.2]`（覆盖 0%~80% 核心快充黄金窗口）；动作空间各段下界设定为 $C_{\text{min}} = [0.5, 0.5, 0.5, 0.4]$，上界为 $C_{\text{max}} = [3.0, 2.5, 2.0, 1.5]$，保障快充最低工况并彻底杜绝退化为龟速慢充；
->   - 80% ~ 100% 阶段在电压达到 $V_{\text{upper}} = 4.2\,\text{V}$ 后转入恒压（CV）保持，直至电流衰减至固定物理终止门限 $I_{\text{cut}} = 0.15\,\text{A}$（对应 $0.74\,\text{Ah}$ 电芯的标准快充截止倍率 $0.20\,\text{C}$，由 `configs/constraints_config.json` 的 `i_cut_fixed_a` 指定），严禁将截止电流并入动作空间向量。
-
-### 2.2.1 Gate 2B 全寿命数据集协议与环境上下文规范
-
-- `LifecycleState` 保持 10 维、`LifecycleAction` 保持 4 维；环境温度必须通过独立的 `LifecycleContext([ambient_temperature_k])` 和数据集 `contexts [N,1]` 传递，严禁隐式扩展状态向量；
-- Gate 2B 正式数据集包含 `283.15 K`、`298.15 K`、`313.15 K` 与 `CCCV`、`MSCCCV` 的六个分层，每层 1000 条彼此独立、从 BOL 完整运行至 80% SOH EOL 的主干轨迹；
-- `CCCV` 编码为四个相同倍率 `[C,C,C,C]`，其中 `C ∈ [0.5,1.5]`；`MSCCCV` 使用四段 20% SOC 动作边界。两类协议均在 4.2 V 转入 0.15 A 截止的 CV，并统一使用 1C 放电至 2.7 V；
-- 主干跨越 SOH `97.5/95/90/85/82%` 时，必须从同一个 PyBaMM 内部状态生成 2 个 CCCV 与 3 个 MSCCCV 反事实一步分叉；分叉不得改变主干；
-- 每条主干保存独立的周期级压缩 NPZ 全轨迹分片。只有 6000 条主干全部到达 EOL 且审计通过后，方可备份并原子替换 `results/transition_data/oxford_transitions_physics.npz`。
-- `Kokam SLPB533459H4` 的外壳宽度不得直接当作内部有效电极宽度。Gate 2B 使用 `298.15 K、1C CCCV` 标准循环把 `Electrode width [m]` 一次性标定并冻结为 `0.02409375 m`，对应 BOL 1C 放电容量 `0.739997 Ah`（相对 0.740 Ah 误差 0.000371%）；所有温度、协议、主干和分叉必须共享该值。
-
-### 2.3 约束与安全屏障指标规范 (`ConstraintCosts`)
-
-全生命周期充放电控制必须实时评估并惩罚四通道物理约束：
-1. **时间死线约束 (Time Violation)**：$|t_{\text{charge}} - \tau_{\text{ref}}| \le \tau_{\epsilon}$（针对 0%~100% 全周期充饱工况，基准快充死线设定为 $\tau_{\text{ref}} = 1.15\,\text{h}$ 即 69 分钟，容差 $\tau_{\epsilon} = 0.08\,\text{h}$ 即 4.8 分钟，由 `configs/constraints_config.json` 指定）；
-2. **最高温升极限 (Temperature Violation)**：$T_{\text{max}} \le T_{\text{limit}}$（例如 318.15 K）；
-3. **极化端电压安全裕度 (Voltage Violation)**：$V_{\text{proxy}} \le V_{\text{limit}}$（例如 4.20 V）；
-4. **析锂过电位安全边界 (Plating Violation)**：$P_{\text{plating}} \le P_{\text{limit}}$（例如 0.20）。
-
-### 2.3.1 多目标物理效用即时奖励规范 (`LifecycleReward`)
-
-强化学习环境 `LifecycleBatteryChargingEnv` 摒弃单一寿命衰减奖励，采用多目标综合物理效用函数：
-$$r_t = - \left( 1.0 \cdot \frac{\Delta\text{SOH}_t}{0.010\%} + 0.6 \cdot \frac{t_{\text{charge}}}{1.20\,\text{h}} + 0.3 \cdot \max\left(0, \frac{T_{\max} - 313.15\,\text{K}}{5.0\,\text{K}}\right) \right)$$
-- **容量衰减项**：以单步基准衰减率 0.010% SOH 归一化；
-- **快充提速项**：以标称耗时 1.20h 归一化，引导智能体在安全边界内积极提高充电效率；
-- **温升应变项**：针对超过 $40^\circ\text{C}$（313.15 K）的温升进行线性惩罚，保障电芯热稳定性。
-
-### 2.4 非对称 Critic 微观物理特权信息规范 (`PrivilegedObservations`, 6-dim)
-
-在非对称强化学习（Asymmetric SAC）中，Actor 仅接收 10 维宏观观测向量，Critic 额外接收由数字孪生/P2D 物理求解器输出的 6 维微观物理特权信息以加速值函数收敛：
-1. `eta_plating` (float, V): 负极固液界面析锂过电位（局部电极电位与锂沉积平衡电位之差）；
-2. `delta_l_sei` (float, m): SEI 膜局部生长厚度增量；
-3. `cs_surf_ne` (float, $\text{mol}/\text{m}^3$): 负极活性颗粒表面锂浓度 / 化学计量比；
-4. `cs_surf_pe` (float, $\text{mol}/\text{m}^3$): 正极活性颗粒表面锂浓度 / 化学计量比；
-5. `delta_phi_e` (float, V): 电解液液相欧姆极化压降；
-6. `delta_temp_core_surf` (float, K): 电芯内部核心与表面实测平均温差。
-
-### 2.5 多通道自适应拉格朗日乘子与 Cost Critic 规范 (`MultiLagrangianMultiplier`, 4-dim)
-- **四通道约束向量与独立对偶变量**：
-  将约束马尔可夫决策过程（CMDP）从单标量惩罚拓展为向量约束空间：
-  $$\mathbb{E} \left[ \sum_{t=0}^{\infty} \gamma^t c^{(k)}(s_t, a_t) \right] \le d_k, \quad k \in \{1, 2, 3, 4\}$$
-  对应四个独立物理通道：时间死线偏差 $c_{\text{time}}$、最高温升 $c_{\text{temp}}$、极化电压 $c_{\text{volt}}$ 与析锂过电位 $c_{\text{plate}}$；
-- **多通道 Twin Cost Critic 架构**：
-  $Q_{C1}, Q_{C2}: \mathbb{R}^{10+6+4} \to \mathbb{R}^4$，以保守上界 $\max(Q_{C1,k}, Q_{C2,k})$ 评估各通道累计约束风险；
-- **自适应对偶梯度上升**：
-  每个通道拥有独立的非负对偶乘子 $\lambda_k = \exp(\zeta_k) \in [0, \lambda_{\max}]$。Actor 优化目标中引入加权惩罚项 $\sum_{k=1}^4 \lambda_k Q_{C,k}(s, p, a)$；
-  对偶乘子随当前约束裕度动态自适应：
-  $$\zeta_k \leftarrow \zeta_k - \eta_{\lambda} \frac{\partial \mathcal{L}}{\partial \zeta_k}, \quad \mathcal{L}(\zeta_k) = -\zeta_k \cdot \left( \mathbb{E}[Q_{C,k}(s, p, a)] - d_k \right)$$
-
-### 2.6 周期性 P2D 数字孪生锚点校准规范 (`run_p2d_anchor_calibration`)
-- **仿真残差动态补偿**：
-  在 RL 在线探索交互过程中，每隔 $K_{\text{anchor}} = 500$ 步，触发一次高保真 P2D 物理金标锚点对齐校验；
-- **残差偏置迭代更新**：
-  计算代理模型预测值 $\hat{b}_{t+1}$ 与高保真 P2D 真实转移 $b_{t+1}^{\text{P2D}}$ 之间的微观电化学状态残差 $\Delta b = b_{t+1}^{\text{P2D}} - \hat{b}_{t+1}$；
-  利用指数移动平均（EMA）在线更新数字孪生残差模型 (`env.twin.residual_model.update`) 并实时落盘保存至 `residual_bias_active.json`，消除全生命周期长程累积漂移。
-
-### 2.7 状态转移代理规范 (`DeepEnsembleSurrogate`, 22-dim Physics Targets)
-- 采用 5 ~ 10 个独立参数初始化的轻量 MLP 神经网络集合（Deep Ensemble）；
-- **全物理 22 维目标监督**：输出严格包含 10 个下一状态增量 $\Delta s_{t+1}$、3 个关键诊断量（充电时长、最高温度、极化电压）、3 个物理风险指标（单步寿命折损、连续析锂过电位、热失控风险），以及由 P2D 微分方程系统直接监督的 **全部 6 个微观物理特权量**（$\eta_{\text{plating}}, \Delta L_{\text{SEI}}, c_{s,\text{surf,ne}}, c_{s,\text{surf,pe}}, \Delta \Phi_e, \Delta T_{\text{core-surf}}$），**代码库彻底消除任何代数经验近似公式**；
-- **经验回退彻底清零**：全面废止历史 analytical 经验多项式衰减回退，未拟合模型或未加载权重时强制抛出 `RuntimeError` 拦截，杜绝伪物理伪机理；
-- **历史环境废弃**：全面删除历史经验多项式环境 `BaselineBatteryChargingEnv`，全生命周期控制严格以 `LifecycleBatteryChargingEnv` 为唯一标准；
-- 输出方差协方差对角阵 $\sigma^2$ 作为认知不确定度 `uncertainty_score`，具备毫秒级推断能力，支持离线数据集（2,000 条 P2D 样本）预训练。
-
-### 2.8 安全屏障梯度/二分收缩算法规范 (`SafetyShield`)
-- **Stage 0（物理边界裁剪）**：将动作直接投影至 4 维物理可行超矩形 $a \in [C_{\text{min}}, C_{\text{max}}]^4$（其中 $C_{\text{min}} = [0.5, 0.5, 0.5, 0.4]$，保证快充最低工况并杜绝退化为慢充）；
-- **Stage 1（时间死线对齐）**：
-  根据充电时间敏感度梯度 $g_i = \frac{\partial t}{\partial C_i} \approx -\frac{\Delta \text{SOC}_i}{C_i^2} = -\frac{0.2}{C_i^2}$，沿时间误差 $e_t = t_{\text{curr}} - \tau_{\text{ref}}$ 方向进行梯度位移：
-  $$\Delta a_i = - \frac{e_t}{\sum_{j=1}^4 g_j^2} g_i \cdot \alpha$$
-  将充电时长迭代拉回至目标区间 $[\tau_{\text{ref}} - \tau_{\epsilon}, \tau_{\text{ref}} + \tau_{\epsilon}]$；
-- **Stage 2（热与析锂安全二分收缩）**：
-  若当前动作产生温升或析锂超标（$T_{\text{max}} > T_{\text{limit}}$ 或 $P_{\text{plating}} > P_{\text{limit}}$），在安全基线 $C_{\text{min}} \in \mathbb{R}^4$ 与提议动作 $a \in \mathbb{R}^4$ 构成的凸线段上进行二分搜索：
-  $$a(\lambda) = (1 - \lambda) C_{\text{min}} + \lambda a, \quad \lambda \in [0, 1]$$
-  迭代 6 轮快速逼近满足物理硬边界的最大安全充放电倍率；结合集中热模型对流换热参数（$h = 45.0\,\text{W}/(\text{m}^2\cdot\text{K})$ 工业强制风冷标准，环境恒温 $298.15\,\text{K}$），确保快充温升稳定在 $35^\circ\text{C} \sim 42^\circ\text{C}$ 安全物理区间；
-- **延迟硬指标**：单次动作投影耗时必须低于 **$5\,\text{ms}$**（实测 $< 0.5\,\text{ms}$），保障 RL 交互与大规模训练效率。
-
-### 2.9 寿命预测头定位与输入维度契约规范 (`ActionConditionedRULPredictor`)
-- **双模式输入维度契约规范**：
-  寿命预测头原生支持两种输入维度模式，并支持自动维度检测与显式模式选择：
-  1. **Actor 宏观可测模式（14 维）**：
-     $$x_{\text{actor}} = [s_{\text{macro}} \in \mathbb{R}^{10}, a_{\text{MSCC}} \in \mathbb{R}^4]$$
-     包含 10 维 `LifecycleState` 宏观观测与 4 维 MSCC 候选充电倍率，适用于实车/电芯边缘 BMS 宏观在线推断与动作预先筛选；
-  2. **Critic 微观特权模式（20 维）**：
-     $$x_{\text{critic}} = [s_{\text{macro}} \in \mathbb{R}^{10}, p_{\text{priv}} \in \mathbb{R}^6, a_{\text{MSCC}} \in \mathbb{R}^4]$$
-     在宏观状态基础上额外注入 6 维微观物理特权量（$\eta_{\text{plating}}$、$\Delta l_{\text{SEI}}$、$c_{s,\text{surf,ne}}$、$c_{s,\text{surf,pe}}$、$\Delta \Phi_e$、$\Delta T_{\text{core-surf}}$），适用于数字孪生云端仿真与高保真寿命评估。
-- **文献机理融合标准**：
-  1. **Discovery Learning 物理特征注入** ([Zhang et al., *Nature* 2025/2026, doi:10.1038/s41586-025-09951-7](https://doi.org/10.1038/s41586-025-09951-7))：
-     将负极界面析锂过电位安全裕度、SEI 膜生长厚度累积、液相欧姆极化压降及电芯核心-表面温差作为物理归纳偏置特征，并输出预测均值 $\mu$ 与认知不确定度 $\sigma$；
-  2. **早期衰退微分特征与对数变换** ([Severson et al., *Nature Energy* 2019, doi:10.1038/s41560-019-0356-8](https://doi.org/10.1038/s41560-019-0356-8))：
-     提取容量衰减斜率 $\Delta \text{SOH}/\Delta k$、内阻跳变 $\Delta R / R_0$ 及微分容量方差代理 $\log_{10}(\text{Var}(\Delta Q(V)))$；采用目标对数变换 $y = \log_{10}(\text{RUL}_{\text{repeat}})$ 消除重尾偏斜，逆变换保障输出物理循环圈数严格大于零。
-- **截断尾部价值估计 ($V_{\text{tail}}$)**：
-  严禁将 RULrepeat 预测值与单步退化损失 $-d_{\text{life}}$ 线性加权混入即时奖励。当全生命周期环境因步数上限提前截断（`truncated = True`）时，利用 RUL 头预估截断状态尾部价值：
-  $$V_{\text{tail}}(s, a) = \frac{\mu_{\text{RUL}}(s, a)}{1 - \gamma} \bar{r}_{\text{step}}$$
-  消除有限视野截断带来的策略短视偏置。
-- **多任务辅助表征监督网络 (`NeuralRULPredictorHead`)**：
-  提供 PyTorch 轻量 MLP 头，采用高斯负对数似然（NLL）损失作为 SAC 共享表征网络的辅助监督正则化项。
-
-### 2.10 五种策略 P2D 物理回放裁判基准规范 (Stage F Baselines & Referee Protocol)
-策略发布与回放裁判必须基于真实/高保真 PyBaMM P2D 微分方程系统，全量闭环评测以下五种标准化对照基线：
-1. **1C CC-CV**：工业标准参考基线（1.0C 恒流充至 4.2V，0.15A 恒压截止）；
-2. **1.5C CC-CV**：激进快充工业基准（1.5C 恒流充至 4.2V，0.15A 恒压截止）；
-3. **Attia 2020 MSCC**：基于 Attia et al. (*Nature* 2020) 贝叶斯优化离线搜索出的静态四段快充协议（[2.4C, 1.8C, 1.2C, 0.8C] 恒流充至 4.2V，0.15A 截止）；
-4. **无约束 SAC**：数据驱动强化学习消融基准（去除 `SafetyShield` 与拉格朗日代价约束，仅优化速度，$\lambda = 0$）；
-5. **AlphaLIB Proposed**：本项目提出的完整闭环策略（非对称 SAC-Lagrangian + 4 阶段 `SafetyShield` 敏感度/二分收缩 + 数字孪生周期性残差补偿）。
-
-**物理裁判指标规范 (`P2DPolicyReferee`)**：
-- **寿命与循环能力**：到达 80% SOH 终止门限的循环圈数 $N_{\text{EOL}}$ 及相对 1C/1.5C 的寿命延长率（Life Extension %）；
-- **快充耗时性能**：全周期单圈平均充电时长 $\bar{t}_{\text{charge}}$ 及死线满足率；
-- **物理安全合规性**：最高温升违背数（$T_{\max} > 318.15\,\text{K}$）与析锂过电位违背数（$\eta_{\text{plating}} < 0\,\text{V}$），AlphaLIB 必须达到 100% 零违背（Zero-Violation Compliant）；
-- **轨迹保真度检验**：数字孪生预测轨迹与真实 P2D 轨迹的 RMSE、MAE 及累积漂移 Bias；
-- **策略排序保序度**：策略优劣排序的 Spearman 秩相关系数 $\rho$（要求 $\rho > 0.95$）与最优策略一致性（`same_top1 = True`）。
-
----
-
-## 3. 存储体系、路径规范与代码卫生 (Storage Hierarchy & Path Standards)
-
-项目采用两级存储架构，严格隔离基准输入数据与高通量仿真产物：
-
-```mermaid
-flowchart LR
-    subgraph Tier1 ["Tier 1: 本地工程数据 (<project_root>/data/)"]
-        D_raw["原始数据: data/<dataset>/raw/"]
-        D_clean["标准化数据: data/<dataset>/cleaned/<br>• summary.csv<br>• traces.csv"]
-        D_raw --> D_clean
-    end
-
-    subgraph Tier2 ["Tier 2: 集群高性能共享存储 (/data/lab/simulation/)"]
-        S_raw["高通量原始仿真分片:<br>/data/lab/simulation/BetaBattery/<br>• 参数扫描分片<br>• 多节点 ODE/DAE 轨迹 (>5GB)"]
-    end
-
-    subgraph LocalRes ["本地结果与临时缓存 (<project_root>/results/ & scratch/)"]
-        R_sbi["results/sbi_*/"]
-        R_surr["results/surrogate_calibration/"]
-        R_trans["results/transition_data/<br>• samples.npz"]
-        R_rl["results/rl_training/<br>• checkpoints/<br>• training_history.json"]
-        Scratch["scratch/<br>• 进程间通信与探针临时文件"]
-    end
-
-    Tier1 -->|"标定与特征读取"| LocalRes
-    Tier2 -.->|"探针健康检查通过后写入"| LocalRes
-```
-
-### 3.1 路径解析与代码卫生守则
-
-1. **严禁硬编码绝对路径**：
-   禁止在 `src/` 代码中硬编码 `/home/zxsun/...` 等环境特异性绝对路径。统一使用 `pathlib.Path` 相对路径动态解析：
-   ```python
-   from pathlib import Path
-   import os
-
-   PROJECT_ROOT = Path(__file__).resolve().parents[2]
-   DATA_DIR = Path(os.getenv("BETABATTERY_DATA_DIR", PROJECT_ROOT / "data"))
-   RESULTS_DIR = Path(os.getenv("BETABATTERY_RESULTS_DIR", PROJECT_ROOT / "results"))
-   CONFIGS_DIR = PROJECT_ROOT / "configs"
-   ```
-2. **CLI 命令行参数规范**：
-   所有可独立运行的 Python 脚本必须提供 `--data-root`、`--config`、`--output-dir` 命令行参数并附带标准默认值。
-3. **数据输入与结果输出职责隔离**：
-   - `data/` 目录严格为只读基准数据源；
-   - `results/` 存放生成的模型权重、标定产物与评估指标；
-   - `scratch/` 存放进程间临时文件、IPC 管道文件与探针探测临时文件，严禁污染项目根目录。
-
-### 3.2 规范目录树
-
-```
-BetaBattery/
-├── AGENTS.md                 # 全局工程与智能体规范文档（本文档）
-├── README.md                 # 项目科学背景、设计原理与快速上手指南
-├── configs/                  # 状态空间、标定、物理约束及强化学习超参数
-│   └── cell_specs/           # 各电芯本征基准模型规范 (Stage 0 Base Cell Parameters)
-├── data/                     # Tier 1 标准化输入数据集
-│   ├── AGENTS.md             # 数据集管理、前处理规范与基准参数指南
-│   ├── Oxford_Kokam/         # Oxford Kokam SLPB 软包电芯数据 (Category A - 含 RPT)
-│   ├── LG_M50T/              # LG 21700 NMC811/Si-Gr 电芯数据 (Category A - 含 RPT)
-│   ├── LG_MJ1/               # LG 18650 NMC811/Gr-SiOx 电芯数据 (Category A - 含 RPT, 优先处理)
-│   ├── LG_HG2/               # LG 18650-HG2 宽温区动态工况数据 (Category B - 无 RPT, 保留 raw)
-│   ├── XJTU/                 # 西安交通大学电池衰减数据
-│   └── Pouches/              # 高通量软包电芯循环数据
-├── docs/                     # 架构建议书、路线图与归档报告
-├── logs/                     # 本地脚本运行时日志
-├── results/                  # 标定后验、转移模型权重与策略检查点
-├── scratch/                  # 临时缓存与预检探针文件
-├── scripts/                  # 批处理工具、绘图与离线评估脚本
-├── slurm/                    # Slurm 集群批处理脚本 (.sbatch)
-├── slurm_logs/               # 集群标准输出与错误日志 (%x-%j.out)
-├── src/                      # 核心源码包 (9 个子模块)
-└── tests/                    # 自动化单元测试与集成测试套件
-```
-
-### 3.3 数据集分类治理、前处理准则与两阶段参数架构
-
-具体前处理规范与电芯基准模型代码由 [`data/AGENTS.md`](data/AGENTS.md) 专职定义，系统全链路必须遵守以下统一准则：
-
-1. **数据集分类判定与分流处理**：
-   - **含 RPT 数据集 (Category A，如 `LG_MJ1`, `Oxford_Kokam`, `LG_M50T`, `XJTU`, `Pouches`)**：必须深度清洗，遍历所有电芯输出全生命周期 `summary.csv` 与诊断 Checkpoint 的 `traces.csv`，作为 Stage A 参数反演与 Stage F 物理裁判的核心基准；
-   - **无 RPT 数据集 (Category B，如 `LG_HG2`)**：不执行全寿命周期清洗，但必须解压并建立完整 `raw/` 目录，仅作为宽温区（如 -20°C 极低温）电热阻抗与动态工况泛化验证底座。
-2. **诊断特征清洗规范 (`summary.csv` 与 `traces.csv`)**：
-   - **直流内阻 (DCIR) 提取标准**：从 RPT 脉冲步（如 2C 10s 脉冲）直接计算 $R = |\Delta V| / |\Delta I|$ 并记入 `Resistance` 列；若包含多形态脉冲，扩展记录平均内阻（`Resistance_mean`）与方差（`Resistance_var`）；
-   - **`traces.csv` 物理定位**：完整保留原始 RPT 时序，**RPT 数据不参与长周期循环仿真，仅作为退化 Checkpoint 状态估计锚点与对齐验证金标**。
-3. **两阶段电化学参数架构准则 (Two-Stage Parameter Architecture)**：
-   - **Stage 0: 固化新电芯本征参数 (Base Cell Parameters)**：电极几何、孔隙率、初始化学计量比、OCP 函数与 11 个本征电化学传输参数（$D_s, k, \sigma_e, D_e, R_f, \epsilon_s, \theta_{\text{init}}$）属于新鲜电芯基准模型，必须先行固化并导出至 `configs/cell_specs/<dataset>_spec.py` 或 JSON；
-   - **Stage 1: 叠加 OKane2023 退化机理**：在固化的 Base Cell 底座上，叠加 SEI 生长、死锂、LAM、裂纹扩展等物理退化子模型，由 Stage A 依据经验 RPT 提取的特征执行贝叶斯反演。
-
----
-
-## 4. 子模块规范与子规则索引 (Submodule Specifications)
-
-每个子模块均具备独立的子规则手册，开发时需遵从该模块的局部规范：
-
-| 子模块目录 | 阶段 | 核心职责 | 局部规范文档 |
-| :--- | :--- | :--- | :--- |
-| **`src/calibration/`** | Stage A | 基于模拟推理 (SBI) 与代理模型反演 9 个电化学退化参数 | [`src/calibration/AGENTS.md`](src/calibration/AGENTS.md) |
-| **`src/twin/`** | Stage A | 数字孪生置信状态追踪、后验分布参数化与残差补偿 | [`src/twin/AGENTS.md`](src/twin/AGENTS.md) |
-| **`src/degradation/`** | Stage B | PyBaMM DFN 仿真核、OKane2022/2023 求解、RPT 物理特征提取与离线数据工厂 | [`src/degradation/AGENTS.md`](src/degradation/AGENTS.md) |
-| **`src/transition_model/`** | Stage C | 概率状态转移代理模型构建、拟合、步进与权重保存加载 | [`src/transition_model/AGENTS.md`](src/transition_model/AGENTS.md) |
-| **`src/lifecycle/`** | Stage C/D | 强类型数据契约定义 (`contracts.py`)、模式转换与序列化 | [`src/lifecycle/AGENTS.md`](src/lifecycle/AGENTS.md) |
-| **`src/control/`** | Stage D | 物理安全屏障 (`SafetyShield`)、动作投影修正与硬约束探测 | [`src/control/AGENTS.md`](src/control/AGENTS.md) |
-| **`src/rl/`** | Stage D | 全生命周期 Gymnasium 环境 (`LifecycleBatteryChargingEnv`) 与非对称 SAC 算法 | [`src/rl/AGENTS.md`](src/rl/AGENTS.md) |
-| **`src/rul_prediction/`** | Stage E | 动作条件化重复充电寿命预测头 (`ActionConditionedRULPredictor`) | [`src/rul_prediction/AGENTS.md`](src/rul_prediction/AGENTS.md) |
-| **`src/evaluation/`** | Stage F | P2D 物理回放裁判 (`replay.py`)、轨迹误差统计与策略排序检验 | [`src/evaluation/AGENTS.md`](src/evaluation/AGENTS.md) |
-
----
-
-## 5. HPC 集群运行规范 (`yanli.cluster`)
-
-在 **Yanli HPC Cluster** 上运行作业时，必须严格遵守以下软硬件调度规范：
-
-### 5.1 环境与模块加载标准
-- **编译器规范**：必须使用 **`module load gnu9`**（GCC 9.3.0），严禁执行 `module load gcc`；
-- **CUDA 规范**：GPU 训练必须加载 **`module load cuda/11.5`**；
-- **Python 运行时**：加载 **`module load Miniforge/3`** 并激活环境 `conda activate pp`；
-- **PYTHONPATH**：所有批处理作业必须显式指定 `export PYTHONPATH=src`；
-- **内存参数规范 (`--mem=0`)**：由于集群 `slurm.conf` 中节点设定 `RealMemory=1M`，指定具体数值内存（如 `--mem=16G`）将导致调度器报 `ReqNodeNotAvail` 拒绝或挂起。因此**统一采用 `#SBATCH --mem=0`** 或不指定 `--mem`，并建议添加 `#SBATCH --exclude=c[8,10-11]` 排除离线节点。
-
-### 5.2 共享存储写入前预检与降级协议
-在向 Tier 2 存储 `/data/lab/simulation/BetaBattery/` 写入前，代码必须执行三级安全预检：
-1. 目录可创建性检测 (`os.makedirs(..., exist_ok=True)`)；
-2. 权限探测：写入探针文件 `.write_probe_<pid>.tmp` 并立即删除；
-3. 剩余空间检查：剩余容量必须大于 5.0 GB；
-4. 任何一项检查不通过，必须自动降级输出至本地 `./results/` 并打印警示日志。
-
-### 5.3 Slurm 标准作业模板
-
-**CPU 批处理数组作业 (`CPUcompute` 分区)**：
-```bash
-#!/usr/bin/env bash
-#SBATCH --job-name=p2d_sim_array
-#SBATCH --partition=CPUcompute
-#SBATCH --nodes=1
-#SBATCH --ntasks=1
-#SBATCH --cpus-per-task=4
-#SBATCH --mem=0
-#SBATCH --exclude=c[8,10-11]
-#SBATCH --array=0-19%10
-#SBATCH --output=slurm_logs/%x-%A_%a.out
-#SBATCH --error=slurm_logs/%x-%A_%a.err
-
-mkdir -p slurm_logs
-set -euo pipefail
-
-if command -v module &>/dev/null; then
-    module purge 2>/dev/null || true
-    module load gnu9
-    module load Miniforge/3
-fi
-
-cd /home/zxsun/BetaBattery
-conda activate pp
-export PYTHONPATH=src
-
-python src/calibration/run_single_simulation_subproc.py --task-id "${SLURM_ARRAY_TASK_ID}"
-```
-
-**GPU 强化学习训练作业 (`GPUcompute` 分区, `slurm/train_asymmetric_sac_gpu.sbatch`)**：
-```bash
-#!/usr/bin/env bash
-#SBATCH --job-name=alpha_asym_sac_gpu
-#SBATCH --partition=GPUcompute
-#SBATCH --nodes=1
-#SBATCH --ntasks=1
-#SBATCH --cpus-per-task=8
-#SBATCH --gres=gpu:1
-#SBATCH --mem=0
-#SBATCH --exclude=c2
-#SBATCH --time=12:00:00
-#SBATCH --output=slurm_logs/%x-%j.out
-#SBATCH --error=slurm_logs/%x-%j.err
-
-mkdir -p slurm_logs logs results/rl_training
-set -euo pipefail
-
-if command -v module &>/dev/null; then
-    module purge 2>/dev/null || true
-    module load gnu9
-    module load cuda/11.5
-fi
-
-cd /home/zxsun/BetaBattery
-source /home/zxsun/miniconda3/etc/profile.d/conda.sh
-conda activate pp
-export PYTHONPATH=src:.
-
-python src/rl/train_agent.py \
-    --env-config configs/rl_lifecycle_config.json \
-    --offline-transitions results/transition_data/oxford_transitions_physics.npz \
-    --surrogate-weights results/transition_model/oxford_ensemble_surrogate.npz \
-    --residual-bias results/surrogate_calibration/residual_bias.json \
-    --total-steps 3000 \
-    --device cuda
-
-python scripts/plot_rl_training_curves.py \
-    --history results/rl_training/training_history.json \
-    --output results/rl_training/rl_training_curves.png
-```
-
-**CPU 5-Policy 闭环物理裁判基准对决作业 (`CPUcompute` 分区, `slurm/run_policy_benchmark.sbatch`)**：
-```bash
-#!/usr/bin/env bash
-#SBATCH --job-name=policy_benchmark
-#SBATCH --partition=CPUcompute
-#SBATCH --nodes=1
-#SBATCH --ntasks=1
-#SBATCH --cpus-per-task=8
-#SBATCH --mem=0
-#SBATCH --exclude=c[8,10-11]
-#SBATCH --time=06:00:00
-#SBATCH --output=slurm_logs/%x-%j.out
-#SBATCH --error=slurm_logs/%x-%j.err
-
-mkdir -p slurm_logs logs results/evaluation
-set -euo pipefail
-
-if command -v module &>/dev/null; then
-    module purge 2>/dev/null || true
-    module load gnu9
-    module load Miniforge/3 2>/dev/null || true
-fi
-
-cd /home/zxsun/BetaBattery
-source /home/zxsun/miniconda3/etc/profile.d/conda.sh
-conda activate pp
-export PYTHONPATH="src:."
-export OMP_NUM_THREADS=${SLURM_CPUS_PER_TASK:-8}
-
-python scripts/evaluate_policy_benchmarks.py \
-    --max-cycles 100 \
-    --actor-path results/rl_training/best_actor.pt \
-    --output-dir results/evaluation
-
-python scripts/plot_policy_benchmark_microphysics.py
-python scripts/simulate_single_charge_transients.py
-python scripts/plot_single_charge_transients.py
-python scripts/plot_degradation_phase_portraits.py
-```
-
-- **单圈物理瞬态动力学与 4.2V 恒压充电调度 (`slurm/run_single_charge_transients.sbatch`)**：
-  为避免在终端或登录节点执行耗时仿真，单圈瞬态物理时序数据提取采用独立 Slurm 批处理调度：
-  ```bash
-  sbatch slurm/run_single_charge_transients.sbatch
-  ```
-  该脚本调用 PyBaMM 第一性原理 DFN 求解器，严格执行多阶段恒流与 `"Hold at 4.2V until 0.15A"` 恒压步，确保端电压恒定于 4.200 V、电流自然指数衰减、SOC 充饱至 100.0%，并输出 9 面板出版级看板 `results/evaluation/single_charge_transient_dynamics.png`。
-
----
-
-## 6. 决策对齐、测试驱动开发 (TDD) 与质量保证规范
-
-1. **决策深度盘问与交互对齐守则 (Proactive Decision Grilling Mandate)**：
-   - > [!CRITICAL]
-     > **遇到决策问题主动盘问用户**：
-     > 严禁在涉及科学建模、算法设计、物理约束边界、奖励函数权衡或架构演进时单方面做出未经确认的静默假设；
-     > 凡遇到关键技术决策、参数选型、机理分歧或多路径工程权衡，智能体（Agent）**必须主动且深入地盘问用户（Grill the User）**。
-   - **典型盘问触发场景**：
-     - **契约与架构选型**：状态向量增删、动作空间维度定义（如 MSCC 阶段设定、截止电流判定）、模块接口变更；
-     - **物理安全边界确定**：最高温度限制、析锂过电位安全裕度、截止电压门限、机理子模型开关；
-     - **优化目标与奖励工程**：寿命衰减项、充电时间死线惩罚、过温析锂代价之间的加权权衡与拉格朗日超参设定；
-     - **工程与求解算法权衡**：神经网络代理 vs 物理模型、CasADi vs IDAKLU 求解器、数据清洗过滤规则。
-   - **盘问执行标准**：
-     - 在采取不可逆或重大编码操作前暂停并结构化梳理技术两难点，清晰陈述背景、候选方案利弊与潜在风险；
-     - 优先采用交互式选择工具（`ask_question`）提出问题，给出带 `(Recommended)` 前缀的具体建议与技术论据，等待并获取用户的显式决断。
-2. **测试驱动开发流程**：
-   - 严格遵守 **RED -> GREEN -> REFACTOR** 循环；
-   - 在为模块添加新特性或修改契约前，先编写或修改自动化测试使其报错（RED），再编写最小可行实现使其通过（GREEN），最后重构消除重复代码并保障代码规范（REFACTOR）。
-3. **实证调试原则**：
-   - 严禁猜测错误原因或静默吞咽异常；
-   - 必须通过完整的堆栈回溯（Traceback）分析根本原因，并在提出修复假设后通过运行测试获得实证验证。
-4. **核心验证命令**：
-   ```bash
-   conda activate pp
-   PYTHONPATH=src pytest tests/test_lifecycle_contracts.py \
-                        tests/test_safety_shield.py \
-                        tests/test_lifecycle_env.py \
-                        tests/test_transition_model.py \
-                        tests/test_surrogate_transition_model.py \
-                        tests/test_deep_ensemble_transition_model.py \
-                        tests/test_p2d_data_factory.py \
-                        tests/test_twin_posterior.py \
-                        tests/test_action_conditioned_rul.py \
-                        tests/test_asymmetric_sac.py \
-                        tests/test_evaluation_replay.py \
-                        tests/test_rl.py tests/test_rul.py -v
-   ```
+### 3.2 下载与清洗
+
+- 下载前必须按 manifest 校验目标电芯、文件名、字节数和 MD5；下载完成后生成 SHA-256 审计记录。
+- 原始大文件不得提交 Git。清洗器必须幂等，不得修改源文件。
+- 项目数据电流符号统一为**充电为正、放电为负**；PyBaMM 边界适配器负责转换其内部符号。
+- 每颗电芯必须输出上述八项产物；缺失观测按明确状态留空，必要测量非有限、源哈希不符或单位不明均应 fail closed。
+- 容量明细使用连续事件的计量增量，保留 measurement_id、源行边界、电压电流与提取方法；不得把派生 cycle 内累计容量的最大值当成物理容量。
+- 测量 ID、容量事件和 Step 回退计数不能冒充物理 cycle；summary 每 RPT 一行，物理循环不可恢复时留空并记录状态，同时记录真实 RPT 时间间隔。
+- 每个 RPT 只使用首条完整 C/20。DVA 在清洗中执行，不等待 Stage 0；SBI 仅给出 11 维本征参数联合后验，不直接输出 LLI/LAM。DVA 的有效电极容量和对齐参考不回写或替代 SBI 的 eps_s/theta。
+- SBI 数据候选范围保持 C/20、C/3、0.5C、1C 完整恒流放电；这是当前提取范围，不代表已有模型的训练倍率覆盖已验证。第一条候选用于 inference，下一条独立候选用于 blind check。dynamic driving/power-driving episode 禁止进入；归一化距离、张量形状和 prior 边界匹配均不能证明模型适用性。
+- SBI 入口从曲线重建 observation 并核对缓存、源行独立性和连续恒流平台。平台内部静置/反向电流/倍率切换不能由全段 90% 点比例掩盖；发现中断应拒绝并报告，不删除行后拼接为完整曲线。输入审计结果写入 `results/sbi_lg_mj1/input_audit/`，与既有清洗数据及失败 pilot 分开保存。
+- VITO 45°C、Joule 81-cell、Stage C/D 代理数据或 RL 数据不得混入 25°C 数据清洗阶段。
+
+### 3.3 100 点 SBI 观测
+
+对完整恒流放电候选执行：保留真实倍率与协议元数据，时间归零，在完整持续时间上构造 100 点均匀时间轴并插值。论文给出了归一化公式，但本地 pickle 的确切训练倍率、原始插值实现和发布文件哈希仍待官方代码核验。候选前处理通过不等于 posterior predictive Gate 通过。动态 driving/power-driving 曲线禁止进入。
+
+$$t_{\mathrm{typ}}=\frac{3600Q_{\mathrm{rated}}}{|I|}\,DOD,\quad t_{\mathrm{norm}}=t/t_{\mathrm{typ}},\quad V_{\mathrm{norm}}=(V-2.5)/(4.2-2.5),$$
+$$y_{\mathrm{obs}}=\sqrt{t_{\mathrm{norm}}^2+V_{\mathrm{norm}}^2}.$$
+
+其中 `Q_rated=3.5 Ah`、`I` 为该恒流 episode 的稳态电流中位数、`DOD=1`。输出必须为形状 `(1, 100)`、类型 `float32` 的 `observation_100.npy`。5 mV Gaussian noise 只用于论文的模拟训练曲线，实验观测不添加人工噪声。
+
+## 4. 参数架构与标定
+
+### 4.1 Stage 0：本征参数后验
+
+- 直接加载现有 `inference_MJ1_new_200.pkl` 执行 posterior 推断；严禁重新训练或微调 SBI 网络。
+- SBI 输出 11 维新鲜电芯本征参数；`eps_s` 与初始化学计量比 `theta` 只能由 SBI 给出，DVA 不得覆盖。
+- 每颗 25°C VITO 电芯保存 `50,000 × 11` 后验样本、分位数/均值/协方差/相关矩阵与 posterior predictive blind check。
+- 训练阶段用先验参数采样和大量 DFN 仿真学习条件密度；部署阶段仅对真实曲线前处理并条件化已有网络，随后从 learned posterior 采样。P2D 回放用于独立 posterior predictive 验证，不参与网络重训。
+- Python 3.9 / `sbi==0.22.0` 是本地已验证可加载的隔离兼容环境，尚未证实为作者完整训练环境。论文报告 MCMC，但未由已取得材料确定其具体 sampler 为 NUTS。`36930` NUTS 试验未通过；默认入口退回曲线/模型输入核验，训练协议适用性未核验时禁止自动重新启动 MCMC 或晋升正式 posterior。不得裁剪越界 NSF 样本或放宽 prior 掩盖问题。
+- 十颗电芯采用分层后验汇总，保留 cell-level 差异与 population posterior；下游每个循环从 posterior 重新采样。
+- 标称容量为 `3.5 Ah`；BOL 容量基准取十颗电芯第一条合格 C/20 容量的中位数。
+- BOL 条件化流程为 `0.5C` 充至 90% SOC、再 `0.5C` 放至 10% SOC；该过程只用于初始化，不计入 EOL、奖励或训练标签。
+
+### 4.2 DVA 与 Stage 1：退化参数
+
+- DVA 使用完整 C/20 实测放电与固定 MJ1 OCP，独立识别诊断参考和相对 LLI/LAM；不依赖 SBI posterior，不把诊断有效容量/对齐参数解释为 SBI 本征参数。
+- `src/degradation/` 必须提供可独立测试的五机理耦合模型：SEI、干涸/电解液损失、析锂-剥离-死锂、LAM、颗粒开裂及裂纹面 SEI。
+- 机理依据为 DOI `10.1038/s41467-025-57968-3`，参考实现来源为 Zenodo `14995785`。
+- 25°C 十颗电芯共享一组 7 维退化参数：SEI diffusivity、SEI partial molar volume、dead-lithium decay、plating rate、positive LAM、negative LAM、negative cracking。
+- SEI activation energy 与 negative-diffusivity activation energy 在 25°C 阶段冻结，进入 45°C 阶段后再解冻。
+- 标定采用信息先验 + 主动代理辅助贝叶斯反演；最终候选必须回到真实 P2D 验证。
+- 观测损失的五通道为 `[SOH, R, LLI, LAM_NE, LAM_PE]`。先逐通道归一化；全局权重默认冻结。若后续学习权重，只允许无约束 logits 经 softmax 归一化并加弱正则，不得与噪声尺度绑定。
+
+## 5. 强类型状态、动作与特权信息合同
+
+### 5.1 三种状态表示
+
+- `p2d_state ∈ R^9`：`[SOH, R, T, throughput, LLI, LAM_NE, LAM_PE, SOH_trend, R_trend]`，代表 P2D/代理的物理宏观状态。
+- `LifecycleState ∈ R^10`：上述 9 维加 `uncertainty_score`，是 Actor 可见的 belief state。
+- `belief_std ∈ R^9`：九个物理状态维度的后验标准差，单独存储，不重复塞入 Actor 状态。
+- `uncertainty_score` 是九维标准差按 VITO 训练集 `q95-q05` 尺度归一化后的 RMS，无量纲；不得直接平均不同单位的原始标准差。
+
+### 5.2 四维 MSCC 动作
+
+$$a=[C_1,C_2,C_3,C_4],\quad C_{\min}=[0.5,0.5,0.5,0.5],\quad C_{\max}=[2.0,2.0,1.5,1.0].$$
+
+SOC 分段严格为：
+
+1. `C1`: 10%→20%，`ΔSOC=0.10`；
+2. `C2`: 20%→40%，`ΔSOC=0.20`；
+3. `C3`: 40%→60%，`ΔSOC=0.20`；
+4. `C4`: 60%→80%，`ΔSOC=0.20`。
+
+80% 后继续以不超过 `C4` 的电流充至 4.2 V，再进入 CV；达到 90% SOC 或电流降至 `0.175 A` 时结束，以先发生者为准。若 80% SOC 前已达到 4.2 V，该动作判为不可行，严禁提前转 CV 掩盖过压。
+
+### 5.3 Critic 特权信息
+
+`PrivilegedObservations ∈ R^6` 顺序固定为：
+
+1. `negative_electrode_potential_v`，相对 Li/Li+；
+2. `delta_l_sei`；
+3. `cs_surf_ne`；
+4. `cs_surf_pe`；
+5. `delta_phi_e`；
+6. `delta_temp_core_surf`。
+
+硬析锂判据为 `negative_electrode_potential_v >= 0 V`，端电压硬边界为 `<= 4.2 V`。旧字段 `eta_plating` 仅可出现在显式迁移适配层，不得用于新 schema。
+
+## 6. P2D 全寿命数据工厂合同
+
+### 6.1 固定规模与分层
+
+- 生成固定 `6000` 条从 BOL 到 80% SOH EOL 的独立主干，六个 VITO 25°C duty strata 各 `1000` 条：
+  1. 0.5C charge / 0.5C discharge；
+  2. 0.5C charge / 1.5C discharge；
+  3. 1C charge / 1.5C discharge；
+  4. driving 10–90% SOC；
+  5. driving 70–90% SOC；
+  6. power-driving 10–90% SOC。
+- 每层 `900` 条全局 Sobol、`50` 条 0.5C 锚点邻域、`50` 条 1C 锚点邻域；锚点是局部覆盖中心，不是重复的两条有效动作。
+- 主干每 `100` 个物理循环更换一次动作。
+- 在 SOH `97.5/95/90/85/82%` 五个检查点，从完全相同的内部状态各产生四个单循环反事实分叉：全局 Sobol、0.5C 邻域、1C 邻域、安全边界。分叉不得回写主干。
+- 因此反事实总数固定为 `6000 × 5 × 4 = 120,000`。
+
+### 6.2 数据集字段与切分
+
+正式 transition schema 至少包含：
+
+- `p2d_states [N,9]`, `belief_states [N,10]`, `belief_std [N,9]`；
+- `actions_proposed [N,4]`, `actions_executed [N,4]`；
+- `next_p2d_states [N,9]`, `next_belief_states [N,10]`；
+- `diagnostics [N,3]`, `risks [N,3]`, `privileged_observations [N,6]`；
+- BOL 11 维本征参数、7 维退化参数、环境温度与物理放电工况 descriptors；
+- `parent_trajectory_id`, `source_kind`, `checkpoint_id`。
+
+以主干为父组按 `70/15/15` 划分 train/validation/test；所有分叉必须跟随父主干，禁止泄漏。代理必须验证 1、10、100、250 步 rollout。
+
+### 6.3 Stage C 代理输出
+
+- Deep Ensemble 预测 21 维物理目标：9 维 `Δp2d_state` + 3 维 diagnostics + 3 维 risks + 6 维 privileged observations。
+- 不确定度由 ensemble/posterior 外部计算，不作为第 22 个监督目标。
+- `LLI/LAM_NE/LAM_PE` 增量必须非负。
+- 输入归一化统计仅从 VITO train split 拟合，变换后裁剪到 `[-5,5]`。
+- 未加载有效权重时必须抛错，不得使用经验多项式回退制造伪物理标签。
+
+## 7. Belief、RPT 与决策频率
+
+- RL 暂定每个物理循环决策一次；主数据工厂动作仍每 100 圈切换一次，以兼顾长期激励与局部辨识。
+- VITO SCU 的来源计划约每月，实际 ECU/SCU 时间按源记录恢复；不得把约 250 圈作为已验证的源间隔。RPT 之间代理逐圈传播；不得把代理输出当成新观测自我校正。
+- `LLI/LAM` 以非线性、非负增量传播。RPT 到来时通过粒子权重更新 belief，校正值不得低于上一次已确认锚点。
+- RPT 是真实执行的物理过程，应单独记录其时间与微小退化；RPT 圈不计入 EOL 循环数，RPT 时间不进入控制奖励。
+
+## 8. SafetyShield 合同
+
+- 时间约束为单侧 `t_10→90 <= τ_max`；`τ_max` 由 VITO/P2D 1C 基线确定并冻结，不再使用对称时间窗口。
+- 时间梯度使用 `ΔSOC=[0.10,0.20,0.20,0.20]`。
+- 热、端电压和负极电位采用 99% 联合机会约束。
+- 数据必须同时保存 proposed/executed action；Actor 以归一化投影距离作为辅助损失。
+- 若最小动作仍不安全：先执行 `0 A` 暂停并提前触发一次 RPT/再估计；仍无安全快充动作则终止并标记 `no_safe_fast_charge`。
+- 发布门槛：最终策略 shield 干预率 `<5%`、无常态 `no-feasible`、P2D false-safe 为 0。
+
+## 9. 奖励、RUL 与训练合同
+
+### 9.1 三套预注册策略
+
+对相对寿命损失与相对充电时间采用三套固定权重：
+
+- balanced: `(0.5, 0.5)`；
+- life-first: `(0.7, 0.3)`；
+- time-first: `(0.3, 0.7)`。
+
+即时效用固定为
+
+$$r_t=-\left(w_{life}\frac{\Delta life_t}{s_{life}}+w_{time}\frac{t_{10\rightarrow90,t}}{s_{time}}\right).$$
+
+尺度 `s_life`、`s_time` 仅由 VITO/P2D 1C train split 估计并冻结；安全代价由独立 CMDP 通道处理。默认发布策略由 VITO P2D 寿命—时间 Pareto 膝点自动确定，但三套策略全部保留。
+
+### 9.2 固定视野与尾部价值
+
+- `N_ref` 为 VITO 25°C EOL 圈数中位数；`H=N_ref`。
+- `γ=clip(1-1/N_ref, 0.995, 0.9995)`，同一数据/训练版本内冻结。
+- `r_EOL` 为 VITO 可行动作单圈代价的负 `q99`。
+- RUL 标签来自“重复当前候选动作”的代理粒子 rollout 至 EOL，并用一部分真实 P2D rollout 校验；禁止使用线性 `(SOH-80)/ΔSOH`。
+- Actor 14 维 RUL 头用于实际 `V_tail`；Critic 20 维头只作 teacher/辅助监督。
+- 对人工截断，令 `h=H-t`、`n=min(RUL,h)`：
+
+$$V_{tail}=\mathbb{E}\left[\bar r_{alive}\frac{1-\gamma^n}{1-\gamma}+\mathbf{1}_{n<h}\gamma^n r_{EOL}\frac{1-\gamma^{h-n}}{1-\gamma}\right].$$
+
+正常到达固定视野时 `V_tail=0`。RUL 预测不得直接混入即时奖励。
+
+### 9.3 SAC 数据混合
+
+训练批次固定为 50% P2D offline transitions + 50% surrogate online transitions，并记录来源标识。
+
+## 10. Stage F 六策略裁判
+
+P2D 回放必须比较六种策略：
+
+1. 0.5C CC-CV；
+2. 1C CC-CV；
+3. unconstrained SAC；
+4. balanced safe SAC；
+5. life-first safe SAC；
+6. time-first safe SAC。
+
+裁判报告至少包含 EOL、充电时间、Pareto 位置、热/端电压/负极电位违背、shield 干预、false-safe、轨迹误差和策略排序。禁止复用旧 Kokam 五策略数值作为 MJ1 结果。
+
+## 11. 路径与模块职责
+
+- `data/`：只读实验输入和清洗产物；不得存训练检查点。
+- `results/`：后验、代理权重、RL 检查点和评估结果。
+- `/data/lab/simulation/BetaBattery/`：大规模 P2D 分片；写入前检查目录、权限和至少 5 GB 空间，失败时回退 `results/`。
+- `scratch/`：临时文件和 IPC。
+- `src/` 禁止硬编码 `/home/zxsun/...`；使用项目根相对解析与 `BETABATTERY_DATA_DIR` / `BETABATTERY_RESULTS_DIR`。
+- 独立脚本必须提供 `--data-root`、`--config`、`--output-dir`（适用时）并有安全默认值。
+
+局部规范：
+
+- `data/AGENTS.md` 与 `data/VITO_MJ1/AGENTS.md`：下载、清洗、schema；
+- `src/calibration/AGENTS.md`：11D SBI 与 7D 退化标定；
+- `src/twin/AGENTS.md`：分层 posterior、belief 与 RPT 更新；
+- `src/degradation/AGENTS.md`：五机理 P2D 与 6000 主干工厂；
+- `src/transition_model/AGENTS.md`：21D Deep Ensemble；
+- `src/lifecycle/AGENTS.md`：强类型合同；
+- `src/control/AGENTS.md`：99% 机会约束和 fail-safe；
+- `src/rl/AGENTS.md`：三套 safe SAC；
+- `src/rul_prediction/AGENTS.md`：重复动作 RUL 与正式 `V_tail`；
+- `src/evaluation/AGENTS.md`：六策略裁判与 Joule 盲验证边界。
+
+## 12. HPC 集群规范
+
+- CPU 仿真使用 `CPUcompute`；GPU 训练使用 `GPUcompute`。
+- 写 Slurm 脚本前必须通过 `module avail` 或 `module spider` 验证模块。
+- 编译器模块为 `gnu9`，不是 `gcc`；生产 CUDA 模块为 `cuda/11.5`。
+- Python 使用项目既定 `pp` 环境，并显式 `export PYTHONPATH=src:.`。
+- 因集群 `RealMemory` 配置，Slurm 使用 `--mem=0` 或不写 `--mem`，建议 `--exclude=c[8,10-11]`；GPU 节点按实际健康状态排除。
+- 日志写入 `slurm_logs/%x-%j.out` / `.err`。耗时 P2D、批量标定、RL 训练和回放不得在登录节点运行。
+
+## 13. 开发与验证流程
+
+- 科学模型、接口、动作/状态维度、安全边界、奖励权重和昂贵作业存在选择时，必须先向用户结构化确认；不得静默选择。
+- 需要子代理时必须先获得用户明确许可。
+- 计算与数据工程功能严格按 RED → GREEN → REFACTOR；错误诊断必须先读取完整 traceback。
+- 修改前检查当前分支和工作区；保留用户未提交改动，不得使用破坏性 Git 命令。
+- 完成前执行与修改范围相称的测试，并运行文档一致性检索，确认不存在活动合同中的旧默认：`Oxford/Kokam`、`0.15 A`、22 维目标、五策略等只允许出现在明确归档说明中。

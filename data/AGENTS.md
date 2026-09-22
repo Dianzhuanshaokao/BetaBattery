@@ -1,291 +1,236 @@
-# 数据集前处理与管理规范 (Data Ingestion & Preprocessing Specification)
+# 数据接入与治理规范（`data/`）
 
-> [!IMPORTANT]
-> **定位说明 (Scope & Role)**:
-> 本文件定义项目 `./data/` 目录下的数据集管理、前处理流程、特征清洗标准与电芯本征参数规范，**仅作为数据集管理和前处理的指导规范文档，不负责直接运行处理代码**。
+本文件约束实验数据的下载、来源审计、清洗和 schema。当前唯一主开发入口是 `data/VITO_MJ1/`；各算法模块的参数、训练与评估合同由根 `AGENTS.md` 及对应 `src/*/AGENTS.md` 定义。
 
----
+当前数据与实现快照见 §10：清洗代码以回退后的 `131cd7f` 为基线。用户已确认本 milestone 为“数据集清洗完成、稀疏 RPT 交付”；保留 29 条已审阅诊断标签和 113 个程序段缺口，LLI/LAM 完整反演作为后续开发，不阻断本次发布。这不代表全标签完成、完整物理 RPT 或 Stage 0–F 冻结。
 
-## 1. 数据集分类判定与处理原则 (Dataset Classification Protocol)
+## 1. 数据源角色
 
-任何新数据集接入项目前，必须首先通读其基本实验信息与测试协议，严格依据**是否存在周期性参考性能测试 (Reference Performance Test, RPT)** 进行分类分流处理：
+| 数据源 | 当前角色 | 是否允许参与 25°C 主标定 |
+| --- | --- | --- |
+| VITO/4TU LG MJ1 25°C | 主开发、Stage 0–F 数据底座 | 是 |
+| VITO/4TU LG MJ1 45°C | 后续温度参数校准 | 否，25°C 冻结前隔离 |
+| Joule LG MJ1 81-cell | 最终外部盲验证 | 否 |
+| Oxford Kokam、LG M50T、XJTU、Pouches | 历史回归或跨体系验证 | 否 |
+| LG HG2 | 无 RPT 的宽温动态参考 | 否 |
 
-| 数据集类别 | 判定标准 | 处理策略与在 AlphaLIB 中的定位 | 典型数据集 |
-| :--- | :--- | :--- | :--- |
-| **含 RPT 数据集 (Category A - Aging Benchmark)** | 包含周期性容量测试（低倍率放电）、内阻脉冲（HPPC/GITT）或电化学弛豫数据 | **优先且深度处理**。必须清洗出全生命周期 `summary.csv` 与诊断 Checkpoint 的 `traces.csv`，作为 Stage A 参数反演、Stage B 仿真标定及 Stage D 强化学强物理裁判的基础。 | `LG_MJ1` (优先)<br>`Oxford_Kokam`<br>`LG_M50T`<br>`XJTU`<br>`Pouches` |
-| **无 RPT 数据集 (Category B - Characterization Only)** | 仅包含单温度/多温度下的动态驾驶工况（UDDS, LA92, HWFET 等）或连续低倍率充放，缺乏周期性健康状态诊断 | **不执行全寿命周期清洗**。但必须解压并保留其 `raw/` 原始目录结构，仅作为宽温区（如 -20°C 极低温）电热特性验证、OCV 标定或短时动态泛化测试的备用底座。 | `LG_HG2`<br>(即 LG18650-HG2) |
+Joule 数据一旦进入适配或调参，后续只能报告为 `Joule-adapted`。现有 `data/LG_MJ1/` 不得被自动迁移、覆盖或误标为 VITO 主入口。
 
----
-
-## 2. 目录组织与解压规范 (Directory & Extraction Standards)
-
-所有数据集的存储、解压与前处理脚本必须严格遵循以下层级命名与路径隔离规范：
-
-```
-data/
-├── <数据集名称>/
-│   ├── raw/                  # 原始解压数据目录（彻底解压所有嵌套压缩包）
-│   ├── cleaned/              # 标准化清洗产物目录（包含电芯子文件夹）
-│   │   ├── cell_<id_1>/
-│   │   │   ├── summary.csv   # 周期级健康衰退与阻抗诊断特征
-│   │   │   └── traces.csv    # 诊断 Checkpoint 高频时间序列
-│   │   └── cell_<id_2>/...
-│   └── process_<数据集名称>.py # 独立幂等的前处理执行脚本
-└── AGENTS.md                 # 数据集规范指南（本文档）
-```
-
-### 2.1 嵌套压缩包解压规则
-1. **自动递归解压**：若原始包内存在多层嵌套压缩包（例如 `LG_MJ1.zip` 内部嵌套 `The Dataset for Rapid and non-destructive diagnosi/Battery dataset.zip`），解压脚本必须完整解压外层与内层，并将有效数据展平归档至 `./data/<数据集名称>/raw/` 目录下；
-2. **原始完整性**：严禁在解压过程中丢弃原始通道或元数据说明文件（如 `.xlsx`, `.txt`, `.m` 脚本），确保数据可追溯。
-
----
-
-## 3. 清洗特征提取规范 (`summary.csv` 与 `traces.csv`)
-
-对于所有含 RPT 的数据集，前处理脚本 `process_<数据集名称>.py` 遍历所有电芯并生成对应的 `cell_<id>` 文件夹，且产出的文件格式必须严格符合以下强类型规范：
-
-### 3.1 `summary.csv`：诊断特征提取标准
-每个电芯的 `summary.csv` 记录其全生命周期的衰退轨迹，核心列包含：
-1. **`Cycle`**：老化循环圈数或诊断 Checkpoint 索引（对齐 RPT 周期）；
-2. **`SOH`**：标称容量保留率（以第 1 圈可用容量为基准，范围 $[0, 1]$ 或百分比）；
-3. **`Resistance`（直流内阻 DCIR 计算标准）**：
-   - 从 RPT 中的恒流脉冲步（如 2C 10s 脉冲）直接提取直流内阻：
-     $$R_{\text{DCIR}} = \frac{|\Delta V|}{|\Delta I|} = \frac{|V_{\text{pulse\_end}} - V_{\text{rest\_end}}|}{|I_{\text{pulse}}|}$$
-   - **多形态脉冲维度扩展原则**：
-     - 若 RPT 协议中仅包含一种脉冲形式，直接写入单列 **`Resistance`**；
-     - 若 RPT 协议中包含多种脉冲形式（如不同倍率 0.5C/1C/2C 或不同 SOC 阶跃），必须计算各脉冲测得内阻的统计特征，扩展记录**平均内阻（`Resistance_mean`）**与**内阻方差（`Resistance_var`）**，以便为贝叶斯数字孪生注入阻抗不确定度信息。
-
-### 3.2 `traces.csv`：RPT Checkpoint 时序定义
-1. **完整时序保留**：保留原始 RPT 测试中的完整时间序列，涵盖充放电阶段、静置弛豫（Rest 阶段）及脉冲瞬态响应；
-2. **字段对齐**：必须标准化包含 `Time [s]`, `Step_Index`, `Current [A]`, `Voltage [V]`, `Temperature [degC]`；
-3. **物理定位原则**：
-   - **RPT 并不参与长周期的连续状态转移仿真**；
-   - 其唯一核心定位是作为数字孪生状态估计的 **Checkpoint 物理锚点**，用于提取微观特征（LLI、LAM、OCV 峰值偏移）以及对转移代理模型与 RL 策略进行周期性金标物理对齐验证。
-
----
-
-## 4. 两阶段电化学参数架构准则 (Two-Stage Parameter Architecture)
-
-在 AlphaLIB 仿真底座中，电芯物理建模必须解耦为两阶段参数层级：
+## 2. VITO 规范目录
 
 ```text
-[ 文献几何/传输基准 ] ────────► Stage 0: 固化新电芯本征参数 (Base Cell Parameters)
-                                               │
-                                               ▼
-[ RPT 诊断特征 (summary/traces) ] ──► Stage A: 反演叠加退化机理 (OKane2023 Degradation)
-                                               │
-                                               ▼
-                                      高保真 PyBaMM P2D 仿真底座
+data/VITO_MJ1/
+├── AGENTS.md
+├── raw/                                  # 原始下载；只读、Git 忽略
+├── manifests/
+│   ├── vito_4tu_2021_source.json
+│   ├── schema.json
+│   ├── verification_report.json
+│   ├── diagnostic_groups.json
+│   ├── ocp_supplements.json
+│   ├── sbi_mj1_model_provenance.json
+│   └── checksums.sha256
+└── cleaned/
+    └── cell_<id>/
 ```
 
-1. **Stage 0：固化新电芯本征基准模型（Base Cell Parameters）**：
-   - 电极几何尺寸（长、宽、厚度 $L_n, L_p, L_s$、横截面积）、孔隙率 $\epsilon_n, \epsilon_p, \epsilon_s$、活性颗粒半径 $R_n, R_p$、最大固相锂浓度 $C_{s,\max}$、正负极 OCP 函数，以及 11 个本征电化学传输参数（固相扩散率 $D_s$、动力学反应常数 $k$、液相电导率 $\sigma_e$、液相扩散率 $D_e$、膜阻抗 $R_f$、活性物质体积分数 $\epsilon_s$、初始化学计量比 $\theta_{\text{init}}$）；
-   - **此 11 个参数属于新鲜电芯（Fresh Cell）的设计与传输常数，必须在建模前先行固化**，严禁与老化参数混淆。
-2. **Stage 1：叠加 OKane2023 退化机理**：
-   - 在固化的 Base Cell 物理底座之上，引入 SEI 溶剂扩散率、死锂生成率、负极裂纹扩展系数、LAM 速率等老化参数，由 `src/calibration/` 模块依据经验 RPT 数据执行贝叶斯反演。
-3. **模块化接口规范**：
-   - 本文档中提供的电极尺寸、OCP 曲线和参数函数仅为从文献中获得的基准配置；
-   - 后续各数据集应在独立脚本或工具中保留转换接口，将其导出为标准的模块化配置（如 `configs/cell_specs/<数据集名称>_spec.py` 或 JSON），供 `src/degradation/simulator.py` 无缝装载。
+第一阶段电芯固定为 `78,79,82,83,85,86,87,88,89,91`，环境温度固定 `298.15 K`。数据 DOI 固定为 `10.4121/13739296.v1`。
 
----
+## 3. 下载与来源审计
 
-## 5. 核心数据集基本信息与基准参数配置 (Reference Cell Specs)
+1. 所有远程文件必须先在 source manifest 中登记 `cell_id`、温度、协议族、文件名、URL、字节数和 MD5。
+2. 下载写入 `.part`，完成大小与 MD5 校验后原子发布；支持断点续传。
+3. 下载后记录 SHA-256 和 verification report。源文件验证失败时不得进入清洗。
+4. 原始文件、`.part`、验证报告中的大体量副本不得提交 Git；manifest 与 schema 应提交。
+5. 清洗器只读 raw，幂等写入 cleaned；不得就地修复或覆盖源数据。
+6. OCP/半电池等非老化时序参考资料独立登记于 `manifests/ocp_supplements.json`，记录官方 DOI、文件 ID、许可证、字节数和 MD5，下载后记 SHA-256。它们不是 cell-level 老化记录，不给虚构 cell_id，不并入主源清单或 cleaned。
 
-### 5.1 数据集概况与定位 (Dataset Taxonomy & Overview)
+## 4. 每电芯清洗产物
 
-当前 `./data/` 目录涵盖以下 6 项核心电池数据集，依据 RPT 存在性分别执行分流管理：
+完整 RPT 清洗以根 AGENTS §3.0 为准。规范目录只有 raw/ 与 cleaned/cell_<id>/，禁止再创建版本后缀目录。每颗电芯仅有八项：
 
-#### 1. Oxford_Kokam (Category A - 知名公认基准)
-- **规格**：Kokam SLPB533459H4 软包电池（标称容量 740 mAh，正极 NMC/LCO 复合，负极石墨）；
-- **环境**：40 °C 恒温箱；
-- **工况协议**：连续 Artemis 城市行车动态放电（Urban Artemis drive-cycle）与 CCCV 充电循环（1C 充至 4.2 V，截止电流 100 mA）；
-- **RPT 协议**：每 100 个循环进行一次完整 RPT 特征诊断（包含 1C 恒流充放电循环与开路电压/阻抗特性记录）；
-- **核心价值**：学术界广泛引用的经典电芯退化基准，提供完整的动态衰减轨迹与周期性 RPT 校验锚点。
+| 文件 | 内容 |
+|---|---|
+| summary.csv | 程序段主容量/SOH（CC+CV）、独立 CC/C20 容量与已发布诊断量；状态/原因放 metadata |
+| traces.csv | 全部实测记录，按 source_row 排序，以 phase 区分 RPT/ageing/initialization |
+| measurements.csv | 完整 Step 测量清单及源行边界 |
+| capacity_measurements.csv | CC 容量明细 |
+| cccv_capacity_measurements.csv | CC+CV 完整事件 |
+| dcir_measurements.csv | 独立脉冲 DCIR |
+| rpt_coverage.csv | 逐 RPT 项目覆盖 |
+| metadata.json | 协议、provenance、覆盖审计、DVA/SBI 测量 ID 及资格 |
 
-#### 2. LG_M50T (Category A - 知名公认基准)
-- **规格**：LG Chem INR21700-M50T 商业圆柱电芯（标称容量 5.0 Ah，正极高镍 NMC811，负极石墨/SiOx 复合材料）；
-- **环境**：涵盖 10 °C、25 °C、40 °C 宽温区；
-- **数据来源**：包含 Imperial College London / Faraday Institution（40 颗电芯全面退化循环数据）与 Stanford SECL（真实行车工况与储能梯次利用数据）；
-- **RPT 协议**：周期性（每 25/50 圈或固定安时通量）执行低倍率（C/10 或 C/20）容量标定、25-pulse GITT 或 HPPC 脉冲阻抗测试，提供详细的微观退化特征（LLI, LAM-PE, LAM-NE）；
-- **核心价值**：高镍/硅碳体系最著名的公认金标全寿命退化数据集，直接对齐 PyBaMM `Chen2020` / `OKane2022` 电化学参数集。
+DVA/SBI 曲线按 ID 读取 traces，不存重复曲线或测量表；正式观测缓存写 results。旧副本与临时结果不得放在 cleaned。
 
-#### 3. XJTU (Category A - 知名公认基准)
-- **规格**：西安交通大学发布的动力锂电池循环衰退数据集，涵盖高品质商用三元动力电池；
-- **环境**：25 °C 恒温实验；
-- **工况协议**：包含标准化恒流充放电及特定卫星电源动态工况循环；
-- **RPT 协议**：具备周期性容量校准与特征记录，具备清晰的容量线性退化与拐点（knee point）特征；
-- **核心价值**：公认的高保真循环寿命与容量衰减基准。
+列名采用小写并按适用量带单位后缀，如 `time_s`、`current_a`、`voltage_v`、`capacity_ah`、`resistance_ohm`。这不是要求每张表都包含全部列；当前精简 summary 不保留空物理 cycle、逐行 available/status 或温度占位列，实际列见 §10.2。缺失诊断量应显式为空并在 metadata 记录原因，不得用零伪造。
 
-#### 4. Pouches (Category A - 高通量软包数据集)
-- **规格与来源**：高通量商用锂离子软包电芯全寿命循环与诊断数据集，数据来源于 Zenodo 开放获取仓储：[https://doi.org/10.5281/zenodo.17654407](https://doi.org/10.5281/zenodo.17654407)；
-- **实验设计**：涵盖多种快充倍率、放电倍率与温控条件下的高通量并行寿命加速衰退实验；
-- **RPT 协议**：周期性充放电诊断、容量积分标定与阻抗电压响应记录；
-- **核心价值**：大规模软包电芯统计退化数据，为离线经验代理模型预训练与强化学习策略泛化提供大规模数据底座。
+## 5. 物理与曲线选择规则
 
-#### 5. LG_MJ1 (Category A - 优先处理)
-- **规格**：81 个商用高镍 NMC811/Gr-SiOx 18650 电池（LG Chem，INR18650-MJ1，标称容量 3.5 Ah，标称电压 3.635 V，工作区间 2.5 V ~ 4.2 V）；
-- **环境**：25 °C 恒温；
-- **RPT 协议**：每 100 个循环进行一次 RPT 诊断。在 40%–80% SOC 范围内（步长 2.5% SOC），施加两类测试序列：
-  - 序列 (i)：0.1C 充电，10 分钟静置 Rest1，2C 10 秒脉冲，随后 20 分钟静置 Rest2；
-  - 序列 (ii)：0.5C 充电，30 分钟静置 Rest1，2C 10 秒脉冲，随后 20 分钟静置 Rest2；
-- **核心价值**：包含极高价值的高镍/硅碳体系弛豫电压和周期性容量保持率，完全匹配项目长寿命退化建模与微观参数反演需求。
+- 电流统一为充电正、放电负。
+- 容量积分与阶段识别必须同时使用电流符号、步类型和电压边界，不能仅靠单一阈值猜测。VITO `Discharge_Capacity_Ah` 是录制过程中的累计量；物理容量必须按连续放电 episode 的增量提取，不能按派生 cycle 直接取最大值。
+- inference 曲线必须是第一条完整、真实倍率、恒流放电候选；下一条独立候选用于 blind check。C/20、C/3、0.5C、1C 仅为数据提取范围，不证明本地 pickle 的训练覆盖。训练协议仍待核验，禁止以归一化距离作为模型适用性证据。
+- 论文明确未报告 driving profile 的 SBI 定量结果；driving/power-driving 动态 episode 禁止进入 SBI，但 driving 电芯内独立执行的合格恒流 RPT 可进入。
+- 容量测量 ID、`summary.csv.rpt_id` 与物理 `cycle` 必须严格分离。物理循环不可恢复时留空并记录状态；RPT 间隔使用源时间计算，不得用 event 数量代替。
+- 同一 RPT 多条 C/20 时只用最早完整合格曲线。DVA 独立于 SBI。用户已接受当前 29 条试算，允许发布至对应 RPT；其余 RPT 留空。授权仅限已审阅批次，保留原误差与边界假设。
+- SBI inference/blind-check 少于两条独立合格曲线时 fail closed；这不是要求单个 RPT 的 DVA 必须有两条 C/20。不得复用、拼接不同循环或用 EFC0/EFC50 名称推断物理含义。
+- 100 点观测在完整曲线持续时间上采用均匀时间轴：
 
-#### 6. LG_HG2 (Category B - 仅保留 raw 解压)
-- **规格**：LG INR18650-HG2 锂离子电池（标称容量 3.0 Ah，最大持续放电电流 20 A，工作区间 2.5 V ~ 4.2 V）；
-- **环境**：宽温区覆盖（-20 °C, -10 °C, 0 °C, 10 °C, 25 °C, 40 °C）；
-- **数据内容**：高频电压、电流、温度和安时积分真实 SOC，主要包含动态行车工况，**不包含任何周期性 RPT 测试**；
-- **处理策略**：解压保留原始 `raw/` 目录结构，作为宽温区（如 -20 °C 极低温）电热特性验证与动态工况泛化测试参考，不生成全生命周期清洗产物。
+$$t_{typ}=3600Q_{rated}DOD/|I|,\quad t_n=t/t_{typ},\quad V_n=(V-2.5)/1.7,\quad y=\sqrt{t_n^2+V_n^2}.$$
 
----
+- `Q_rated=3.5 Ah`，`I` 为恒流平台中位数；`observation_100.npy` 为 `(1,100)` `float32`，DOD=1。实验曲线不添加人工噪声。
+- 模型来源、pickle 内容签名、论文公式、允许倍率和已知 provenance 限制记录在 `data/VITO_MJ1/manifests/sbi_mj1_model_provenance.json`；在获得 Code Ocean 官方模型哈希前，只能声明内容签名匹配，不能声明 bit-for-bit 官方身份。
+- 标称容量为 `3.5 Ah`；BOL 容量参考取十颗电芯首条合格 C/20 容量的中位数。
 
-### 5.2 电芯基准参数规范与加载接口 (Base Cell Parameter Architecture & Schema)
+## 6. RPT 与循环数据边界
 
-> [!NOTE]
-> **规范性原则说明 (Decoupling Policy)**:
-> 1. 本文档 `data/AGENTS.md` 专职阐述数据前处理与管理规范，**不作为具体参数代码的存储载体**；
-> 2. 所有电芯的几何尺寸、物理常数、正负极 OCP 函数以及 11 个待标定本征传输参数，全部在项目配置目录 [`configs/cell_specs/`](file:///home/zxsun/BetaBattery/configs/cell_specs/) 中独立模块化定义：
->    - LG_MJ1 参数集：[`configs/cell_specs/lg_mj1_spec.py`](file:///home/zxsun/BetaBattery/configs/cell_specs/lg_mj1_spec.py)
->    - LG_HG2 参数集：[`configs/cell_specs/lg_hg2_spec.py`](file:///home/zxsun/BetaBattery/configs/cell_specs/lg_hg2_spec.py)
->    - 统一模块入口：[`configs/cell_specs/__init__.py`](file:///home/zxsun/BetaBattery/configs/cell_specs/__init__.py)
+- RPT 是 belief 的真实诊断锚点。D2.3 计划 SCU 约每月，但实际间隔按文件记录；不得把约 250 圈、固定天数或 Step 回退当成物理循环真值。
+- RPT 的时间与微小退化单独记账；RPT 圈不进入 EOL 循环计数，RPT 时间不进入快充奖励。
+- metadata.diagnostic_groups 仅保存已审阅的跨程序段诊断关联（根 AGENTS §3.0）；不合并 summary、不复制标签，不将程序段数量当作已确认物理检查次数。
+- `summary.csv` 不得把代理预测混成实验观测；预测列必须有显式 `predicted_` 前缀并仅写入结果目录，而不是清洗数据目录。
 
-#### 5.2.1 11 维本征电化学传输参数架构 (11 Intrinsic Parameters)
+## 7. 参数归属
 
-Stage 0 新鲜电芯（Base Cell）必须预先定义并固化 11 个本征传输参数的物理搜索边界：
+- 11 维本征参数由已有 SBI posterior 给出；数据清洗只生成观测，不训练 SBI。
+- DVA 固定 MJ1 OCP，以实测 C/20 建立独立诊断参考；不等待 SBI，不回写 eps_s/theta。
+- 25°C 退化标定的五通道为 `[SOH,R,LLI,LAM_NE,LAM_PE]`。
 
-| 参数名称 | 物理意义 | 单位 | 缩放方式 (`PARAMS_LOG_FLAG`) | 默认搜索下界 | 默认搜索上界 |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| `D_s_n` | 负极固相扩散系数 | $\text{m}^2/\text{s}$ | 对数 ($\log_{10}$) | $10^{-16}$ | $10^{-10}$ |
-| `D_s_p` | 正极固相扩散系数 | $\text{m}^2/\text{s}$ | 对数 ($\log_{10}$) | $10^{-16}$ | $10^{-10}$ |
-| `k_n` | 负极反应动力学常数 | $(\text{A}/\text{m}^2)(\text{mol}/\text{m}^3)^{-1.5}$ | 对数 ($\log_{10}$) | $10^{-8}$ | $10^{-2}$ |
-| `k_p` | 正极反应动力学常数 | $(\text{A}/\text{m}^2)(\text{mol}/\text{m}^3)^{-1.5}$ | 对数 ($\log_{10}$) | $10^{-8}$ | $10^{-2}$ |
-| `D_e` | 电解液扩散率乘子 | 无量纲 | 线性 | $0.3$ | $6.0$ |
-| `sigma_e` | 电解液电导率乘子 | $\text{S}/\text{m}$ | 线性 | $0.3$ | $2.8$ |
-| `R_f` | 初始电极表面膜阻抗 | $\Omega\cdot\text{m}^2$ | 对数 ($\log_{10}$) | $10^{-5}$ | $10^{-1}$ |
-| `eps_s_n` | 负极活性物质体积分数 | 无量纲 | 线性 | $0.4$ | $0.9$ |
-| `eps_s_p` | 正极活性物质体积分数 | 无量纲 | 线性 | $0.4$ | $0.9$ |
-| `theta_n_init` | 负极初始嵌锂化学计量比 | 无量纲 | 线性 | $\theta_{n,\min}$ | $\theta_{n,\min} + 0.4$ |
-| `theta_p_init` | 正极初始嵌锂化学计量比 | 无量纲 | 线性 | $\theta_{p,\max} - 0.4$ | $\theta_{p,\max}$ |
+## 8. 路径与实现卫生
 
-#### 5.2.2 PyBaMM 参数装载实例占位符 (Instantiation Placeholder)
+- 独立脚本必须接受 `--data-root`，VITO 默认目标应逐步迁移到 `data/VITO_MJ1/`。
+- 代码不得硬编码用户 home 路径；使用项目根、`BETABATTERY_DATA_DIR` 和 `pathlib.Path`。
+- 数据文件写入采用临时文件 + 原子替换；审计脚本只读且不得自动修复。
+- 大规模仿真产物不写入 `data/`，而写 `results/` 或 `/data/lab/simulation/BetaBattery/`。
 
-在物理仿真器（`src/degradation/simulator.py`）或贝叶斯参数标定流程（`src/calibration/`）中，通过统一模块接口调用电芯参数：
+## 9. 验证
 
-```python
-import pybamm
-from configs.cell_specs import (
-    get_base_params_mj1,
-    get_base_params_hg2,
-    PARAMS_LOG_MJ1,
-    PARAMS_LOG_FLAG_MJ1,
-)
+```bash
+python scripts/data_processing/download_vito_mj1.py \
+  --data-root data/VITO_MJ1 --dry-run
 
-# 1. 获取新鲜电芯基准参数字典 (可传入已标定的 11 维参数数组 params)
-#    若 params=None，则使用工程默认的标称新鲜态参数
-mj1_param_dict = get_base_params_mj1(params=None)
-
-# 2. 注入 PyBaMM ParameterValues 对象
-parameter_values = pybamm.ParameterValues(mj1_param_dict)
-
-# 3. 在 Stage 0 Base Cell 基础之上，叠加 OKane2023 宏观衰退机理
-#    parameter_values.update({...}, check_already_exists=False)
+python scripts/data_processing/audit_vito_mj1_layout.py \
+  --data-root data/VITO_MJ1
 ```
 
----
+数据处理功能采用 RED → GREEN → REFACTOR；测试必须覆盖 checksum 失败、重复执行、单位/符号、曲线不足、100 点形状与 train/blind 独立性。
 
-## 6. 公开电池老化数据集审计与全景对比归档 (Public Battery Aging Dataset Audit Archive)
+## 10. 当前数据集详细状态与阶段收束（2026-09-21）
 
-*原文档归档：基于 2026-06-25 针对学术界 14 项公开放电与寿命衰退数据集的系统性电化学机理适用性调研与审计。*
+### 10.1 数据来源、实验分层与下载边界
 
-### 6.1 核心审计结论与材料体系适用性
-1. **Gr-SiOx || NMC811 体系**：具有丰富周期性 RPT 诊断测试的公开数据集较充裕，以 Imperial/Faraday 与 Stanford SECL 的 LG M50T 系列为代表；
-2. **纯石墨 || NMC811 体系**：公开文献中纯石墨与明确指定 NMC811 组分的深度老化且完全开源原始通道数据（Raw MPR/MPT）较为稀缺，多数标为通用 NMC 或采用不同电池形态；
-3. **数字孪生标定结论**：对于 AlphaLIB 的高保真数字孪生底座，采用 LG M50T (21700) 与 LG MJ1 (18650) 配合文献固化参数可构建高质量的贝叶斯退化参数反演与强化学习快充控制验证。
+主来源为 [VITO 生命周期数据 v1](https://doi.org/10.4121/13739296.v1)，主 CSV 许可为 CC BY-NC 4.0。当前十个 25°C CSV 总大小为 **5,382,728,255 bytes**（约 5.01 GiB）；此前逐文件重算的大小/MD5 与官方清单一致，SHA-256 同时与校验记录及 cleaned provenance 一致。文件完整性通过不代表每次实验完整执行，也不代表项目集合或作者内部资料已全部取得。
 
-### 6.2 14 项公开电池老化数据集全景对比
+| 电芯 | 老化工况（不是 RPT 的诊断倍率） |
+|---|---|
+| 78、79 | 0.5C 充电 / 0.5C 放电，SOC10–90% |
+| 82、83 | 0.5C 充电 / 1.5C 放电，SOC10–90% |
+| 85 | 1C 充电 / 1.5C 放电，SOC10–90% |
+| 86、87 | driving，SOC70–90% |
+| 88、89 | driving，SOC10–90% |
+| 91 | power-driving，SOC10–90% |
 
-| 数据集名称 | 材料体系 (负极/正极) | 纯石墨负极? | NMC811 正极? | 含周期性 RPT? | RPT 核心诊断内容 | 阻抗/脉冲诊断类型 | 原始数据公开度 | 循环老化实验协议 | 环境温度 | 样本规模 | AlphaLIB 适配度判定 |
-| :--- | :--- | :---: | :---: | :---: | :--- | :--- | :---: | :--- | :---: | :---: | :--- |
-| **Stanford SECL LG M50T** | Graphite-SiOx / NMC | 否 | 是 (M50T) | 是 | C/20 低倍率放电容量标定 (每 25/50 圈) | HPPC 与多 SOC (20/50/80%) EIS | 是 (OSF xlsx/mat) | CC-CV 充电 (C/4~3C) / UDDS 动态放电 (80%~20% SOC) | 23 °C | 10 cells | 极高 (Gr-SiOx/NMC811) |
-| **Imperial/Faraday LG M50T** | Graphite-SiOx / NMC811 | 否 | 是 | 是 | BoL 与定期 RPT；C/10 放电容量、C/2 容量、25 脉冲 GITT；提供 LLI, LAM 导出量 | GITT 脉冲阻抗 | 是 (Zenodo raw mpr/mpt/csv) | 0.3C 充电 / 1C 放电；窗口：0-30%, 70-85%, 85-100%, 0-100% 及行车动态 | 10, 25, 40 °C | 40 cells | **金标匹配 (基准标定首选)** |
-| **Stanford SECL 梯次 M50T** | 退役 Graphite-SiOx / NMC | 否 | 是 (M50T) | 是 | 容量标定与脉冲测试，部分包含 EIS | 脉冲阻抗与多电压 EIS (4.00, 3.63, 3.26 V) | 是 (OSF) | 住宅/商业电网储能合成工况，含梯次日历存储 | 20, 35 °C 循环；室温存储 | 6 cells | 适用于第二生命诊断，参数基线未知 |
-| **Stanford/Onori NMC/Graphite** | Graphite / NMC | 是 | 未明确 811 | 是 | 周期性容量标定 | 0%, 25%, 50%, 75%, 100% SOC 下 25°C EIS | 是 (OSF) | 日历老化与循环老化，变截止电压与双充放倍率 | 0, 25, 40 °C 老化；25 °C RPT | 22 cells | 阻抗建模极优，但老化仅 90 天 |
-| **UConn-ILCC NMC/Gr** | Panasonic UR18650AA NMC/Gr | 是 | 否 (常规 NMC) | 是 | 周期性 RPT 容量测量 | 100s 1C 恒流脉冲 (10%~90% SOC) | 是 (原始 zip) | 11 种循环工况至 65% 容量；每 3.5 天或 100 圈执行 RPT | 室温 (~22 °C) | 44 cells | 纯石墨/NMC 强基准，但非 811 |
-| **ISU-ILCC NMC/Gr** | 502030 软包 NMC/Gr | 是 | 否 (常规 NMC) | 是 | 定期低倍率全充放 RPT | 无深入 EIS/HPPC | 是 (Figshare raw) | 63 种老化条件，涵盖不同充放倍率与 DOD | 30 °C | 238+ cells | 寿命预测极优，微观标定信息弱 |
-| **INL/ANL NMC 系列** | 单层软包 NMC532, 811/Gr | 是 | 部分是 | 是 | C/20 充放电用于 dQ/dV 与衰退模式 | 侧重周期间特征，非公开 EIS/HPPC | 限制 (需邮件申请) | 5 种充电倍率，两种正极体系与面容量 | 未全量公开 | 44 cells | 纯石墨/811 关键机理，开源度受限 |
-| **CALCE Battery Data** | 多体系 (圆柱/软包 NMC, LCO, LFP) | 部分是 | 未明确 811 | 部分 | OCV、容量、存储特性 | 存储数据含阻抗，动态曲线丰富 | 是 (CALCE 开放) | 连续充放、动态行车工况 (DST, FUDS, US06) | -40 ~ 50 °C | 多子集 | 通用电热验证与动态工况测试 |
-| **Oxford Degradation 1** | Kokam SLPB533459H4 软包 | 未详/偏石墨 | 否 (LCO/NMC) | 是 | 每 100 圈执行特征诊断 (RPT) | 无全量 EIS 强调 | 是 (Oxford ORA) | CCCV 充电后接 Artemis 城市动态放电 | 40 °C | 8 cells | 算法基准优秀，体系偏离 |
-| **Oxford Path-Dependence** | 18650 NCA / Graphite | 是 | 否 (NCA) | 是 | 包含定期参考性能测试 (RPT) | 包含 EIS 测量 | 是 (Oxford ORA) | 4 组电芯交叉日历与循环老化 (C/2, C/4) | 未详 | 12 cells | 路径依赖特性强，非 NMC |
-| **NASA Ames PCoE** | 18650 Li-ion | 未详 | 否 | 部分 | 连续充放至 EOL，记录容量衰退 | 包含电化学阻抗谱 (EIS) 监测 | 需老旧镜像 | 变负载循环至 30% 衰退 | 多温区 | 多组 | 经典 RUL 基准，机理参数弱 |
-| **Severson MIT-Stanford** | A123 APR18650M1A LFP/Gr | 是 | 否 (LFP) | 否 | 无正式低倍率 RPT，仅周期间放电量 | 无 EIS/HPPC | 是 (公开) | 快充策略寻优，恒定放电；寿命 150~2300 圈 | 30 °C | 124 cells | 机器学习寿命预测基准，无微观机理 |
-| **UConn-ISU LFP/Gr** | APR18650M1B LFP/Gr | 是 | 否 (LFP) | 是 | 包含周期性 RPT 容量测量 | 三种 SOC 下多次 100s 恒流脉冲 | 是 (公开 zip) | 11 种工况至 80% 终止；每 3.5 天或 100 圈 RPT | 室温 | 64 cells | 脉冲结构优良，但化学体系为 LFP |
-| **SNL 商业 18650 系列** | 商业 18650 (NCA, NMC, LFP) | 大部是 | 未详 | 部分 | 老化前后 3 圈 0.5C 全充放容量核验 | 阻抗非核心公开指标 | 是 (BatteryArchive) | 宽温区、变 DOD、变放电倍率至 80% 容量 | 变温 | 大批量 | 宏观统计验证辅助基准 |
+官方条目公开文件清单为 19 项：当前十个 25°C CSV、七个 45°C CSV、一个与已下载 Cell91 同大小/同 MD5 的重复文件项，以及 README。45°C 按既定阶段边界不接入；重复 Cell91 不是额外时间段。不得因总文件数不等于 10 而重复下载本地 CSV，也不得据此宣称整个 EVERLASTING 项目资料齐全。
 
-### 6.3 针对当前科研问题的公开数据优先级排序
-1. **针对 Gr-SiOx / NMC811 路线（AlphaLIB 主选路线）**：
-   - 首选：Imperial/Faraday LG M50T 综合循环数据集（微观退化模式与多温区 RPT 最丰富）；
-   - 次选：Stanford SECL LG M50T 真实驾驶数据集；
-   - 补充：LG MJ1 (18650 NMC811/Gr-SiOx) 81 电芯高镍/硅碳弛豫数据集。
-2. **针对纯石墨 / NMC 路线**：
-   - 首选：Stanford/Onori NMC/Graphite 多 SOC EIS 数据集；
-   - 次选：UConn-ILCC NMC/Gr 44 电池脉冲数据集；
-   - 备选：ISU-ILCC 238 电池大样本集。
+补充包已独立登记并校验，原包保存在 raw：
 
-### 6.4 标定级自建数据集设计最低规范建议
-若需针对纯石墨 || NMC811 建立完全可控的 PyBaMM 高精度数字孪生标定集，必须满足以下最低实验准则：
-- **体系一致性**：高纯石墨负极与 NMC811 正极，出厂前具备完整的面容量与涂覆厚度参数；
-- **样本重复性**：每种老化工况至少设置 3~5 颗平行电芯；
-- **老化工况覆盖**：涵盖 3~5 种关键应力条件（跨越 SOC 窗口、充电倍率、放电倍率及温区）；
-- **RPT 周期固定**：严格按照安时通量或循环圈数间隔触发（如每 50/100 圈），避免按随机日历时间；
-- **RPT 诊断套餐**：必须包含低倍率容量标定（C/20 或 C/10）、多 SOC 阶跃脉冲（HPPC/GITT）及微分容量特征（$\text{d}Q/\text{d}V$）；
-- **全通道原始数据落盘**：以固定时间步长保存完整 Time, Current, Voltage, Temperature, Step Index。
+- `sturm_fast_charging.zip`：4,842,312 bytes；官方 DOI `10.4121/uuid:e8735cd2-e478-4db5-80bc-b5051961a0ab`，CC BY 4.0；含半电池 OCP 和全电芯/模型图表数据。
+- `sturm_model_suitability.zip`：616,990 bytes；官方 DOI `10.4121/uuid:6590260b-244c-4a17-b134-f7a7cda5b8b5`，CC BY-NC-ND 4.0；保留完整原包作模型对照参考。
+- `README_2.txt`：1,616 bytes；VITO 数据说明，含作者历史公开联系线索。
 
-### 6.5 关键数据源与文献追溯
-- PyBaMM 官方参数集：`Chen2020`, `OKane2022`, `Chen2020_composite`；
-- Stanford SECL LG M50T: *Data in Brief* (2022), DOI: [10.1016/j.dib.2022.108003](https://doi.org/10.1016/j.dib.2022.108003)；
-- Imperial/Faraday LG M50T: Zenodo Dataset, DOI: [10.5281/zenodo.10637534](https://doi.org/10.5281/zenodo.10637534)；
-- Stanford SECL 梯次 M50T: *Data in Brief* (2024), DOI: [10.1016/j.dib.2024.110825](https://doi.org/10.1016/j.dib.2024.110825)；
-- Stanford/Onori NMC/Gr EIS: *Data in Brief* (2026), DOI: [10.1016/j.dib.2026.111452](https://doi.org/10.1016/j.dib.2026.111452)；
-- UConn-ILCC NMC/Gr: UConn REIL Datasets, DOI: [10.15760/reil_datasets/2](https://digitalcommons.lib.uconn.edu/reil_datasets/2/)；
-- Pouches 高通量软包数据集: Zenodo, DOI: [10.5281/zenodo.17654407](https://doi.org/10.5281/zenodo.17654407)。
+上述资料不是 Cell78–91 的补录 RPT 时序，不能被直接写成缺失标签。每个包的 MD5、SHA-256、许可和成员证据分别见 supplements manifest 与 [OCP 来源核验](../results/vito_mj1/ocp_source_audit/report.md)。
 
----
+### 10.2 当前清洗结果与计量含义
 
-## 7. 特殊工况代号与典型数据集架构归档 (Special Operating Conditions & Dataset Architecture Archive)
+十颗电芯合计 **58,899,632 条实测时序记录**，保留原始日期、source_row 和 measurement_id，RPT、老化和初始化统一存入 traces。该行数来自已完成的逐行审计及当前 metadata，不是本次文档编辑重新运行清洗的结果。
 
-*原文档归档：定义 `./data/` 下特殊运行工况命名缩写、物理内涵及以 LG_M50T 为代表的五大实验退化敏感度映射。*
+当前每颗 summary 均为以下 13 列：
 
-### 7.1 特殊运行工况分类与命名规范
-文件夹命名标准化规范：
-- **常规老化循环**：`{Temperature}T_{DischargeRate}C`（例如 `25T_1C`, `45T_2C`）；
-- **特殊测试工况**：`{Temperature}T_{SpecialCondition}`（例如 `25T_DST`, `45T_FC`）。
+```text
+rpt_id, rpt_type, timestamp_start_s, rpt_duration_s, interval_days,
+capacity_ah, soh_pct, capacity_cc_ah, capacity_c20_ah, resistance_ohm,
+lli_pct, lam_ne_pct, lam_pe_pct
+```
 
-#### 核心特殊工况目录
-1. **DST (Dynamic Stress Test, 动态应力测试)**：
-   - **机理描述**：基于美国联邦城市行车规范（FUDS）的高动态、宽倍率充放电脉冲轮廓；
-   - **物理用途**：激发并评估电芯机械力学损伤（电极裂纹扩展）与瞬态局部热效应；
-   - **目录示例**：`25T_DST`（25 °C 环境下的 DST 动态应力循环）。
-2. **FC (Fast Charging, 析锂诱发快充)**：
-   - **机理描述**：高倍率快充（如 3C 或多段阶梯充电 4C $\to$ 3C $\to$ 1C）配合低倍率放电（0.5C）；
-   - **物理用途**：定向诱发负极固液界面析锂（Lithium Plating），用于标定析锂反应速率常数 `plating_rate_constant`；
-   - **目录示例**：`45T_FC`（45 °C 高温快充加速循环）。
-3. **HPPC (Hybrid Pulse Power Characterization, 混合脉冲功率特性)**：
-   - **机理描述**：在多个指定 SOC 阶跃点施加短时充放电恒流脉冲；
-   - **物理用途**：提取开路电压（OCV）、欧姆直流内阻（DCIR）及电荷转移反应动力学特征；
-   - **目录示例**：`15T_HPPC`（15 °C 下的混合脉冲特性测试）。
+- `rpt_id` 是从 0 开始的源程序区段编号，不是物理循环数，也不保证一段对应一次完整独立检查。
+- `interval_days` 是相邻程序段起始时间之差；`rpt_duration_s` 是该段源时间首末跨度，可能包含记录空白/暂停，不能等同于实际连续测试时长。来源未明确时区时不得自行强标 UTC。
+- `capacity_ah/soh_pct` 来自首条合格标称 1C CC+CV 放电及同口径首个参考；CC 与 C/20 容量另列，不能相互回填。SOH 不强制截断为不超过 100%，容量不设置 2.5 Ah 的人为下限。
+- `resistance_ohm` 是首个有效放电脉冲的 DCIR 摘要，不代表所有 SOC 下电阻相同。脉冲方向、源行、ΔV/ΔI 保留在明细，未证实的 SOC 不推测填入。
+- 三个退化标签是已审阅的固定 OCP 实验反演量，不是仪器直接测得的化学真值。参考为 first_observed 时，零值只表示相对于该参考，不证明电芯新鲜或无退化。
 
-### 7.2 典型数据集结构与机理映射规范 (以 LG_M50T 为典范)
+| Cell | ECU 段 | SCU 段 | 总段数 | 有主容量/SOH | 有 summary 内阻 | 三标签齐全 | 三标签全空 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 78 | 3 | 14 | 17 | 17 | 17 | 3 | 14 |
+| 79 | 3 | 14 | 17 | 17 | 17 | 3 | 14 |
+| 82 | 3 | 14 | 17 | 16 | 16 | 3 | 14 |
+| 83 | 3 | 14 | 17 | 17 | 17 | 3 | 14 |
+| 85 | 3 | 14 | 17 | 17 | 17 | 3 | 14 |
+| 86 | 3 | 8 | 11 | 11 | 8 | 3 | 8 |
+| 87 | 3 | 7 | 10 | 10 | 10 | 3 | 7 |
+| 88 | 5 | 7 | 12 | 12 | 9 | 4 | 8 |
+| 89 | 2 | 7 | 9 | 9 | 9 | 2 | 7 |
+| 91 | 3 | 12 | 15 | 7 | 8 | 2 | 13 |
+| 合计 | 31 | 111 | 142 | 133 | 128 | 29 | 113 |
 
-在 LG_M50T 数据集体系中，实验根据退化机理被划分为五个核心子实验（`Expt1` ~ `Expt5`），其与 OKane2023 退化模型的参数敏感性及在强化学习/标定管线中的定位如下：
+当前没有只填了部分退化标签的行：113 段的三列均为空，共 339 个空值。其中 111 段为 SCU，两个 ECU 缺口为 Cell88 RPT4、Cell91 RPT1。不得把 142 或旧 Step 回退计数用于生成未经证实的寿命循环数、N_ref 或 RUL 标签。
 
-| 实验代号 | 实验名称与工况 | 核心物理应力区间 | 最敏感的 OKane2023 标定参数 | 额外敏感但暂未显式反演的机理 | 在 AlphaLIB 中的推荐角色 |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **`Expt1_Si`** | 负极硅基退化实验 | 0% ~ 30% 低 SOC 循环 | `negative_lam_rate`<br>`negative_critical_stress`<br>`sei_lithium_diffusivity` | 硅相选择性脱落 (LAM NE_Si)、新生裂纹面 SEI 二次生长、电极体积膨胀滞后 | **序贯标定首选**：追踪负极机械应力损伤参数沿 Checkpoint 的时序漂移 |
-| **`Expt2_C`** | 石墨基准退化实验 | 70% ~ 85% 中高 SOC 循环 | `negative_lam_rate`<br>`sei_lithium_diffusivity` | 石墨相基准活性物质损失、常规 SEI 膜热力学增厚、电解液消耗 | **静态标定首选**：拟合基准无硅干扰的阳极老化参数与 SEI 溶剂扩散率 |
-| **`Expt3_Cathode_Plating`** | 正极退化与低温析锂 | 85% ~ 100% 高 SOC 循环 | `plating_rate_constant`<br>`positive_lam_rate`<br>`sei_lithium_diffusivity` | 可逆/不可逆死锂转化、正极微观相变与表面重构、高电位电解液氧化 | **静态标定首选**：定向标定析锂动力学常数与正极脱落常数；兼作析锂压力测试集 |
-| **`Expt4_DriveCycle`** | 动态行车工况循环 | EV 真实动态工况 (Control) | 混合参数响应 (无单一主导参数) | 瞬态温升响应、倍率极化过电位、非稳态死锂重吸收与应力松弛 | **域外泛化验证集**：检验标定模型在非稳态动态驾驶下的跨工况外推能力 |
-| **`Expt5_StandardCycle`** | 全量程标准循环实验 | 0% ~ 100% 完整全区间循环 | `sei_lithium_diffusivity`<br>`negative_lam_rate`<br>`positive_lam_rate` | 全区间正负极化学计量比漂移、累计电解液枯竭、全生命周期综合衰退模式 | **系统级闭环验证基准**：检验全寿命综合宏观衰减趋势与真实性 |
+### 10.3 ECU/SCU 流程及物理归组
 
-### 7.3 清洗规范与脚本输出标准
-前处理脚本（如 `process_lg_m50.py`, `process_lg_mj1.py`）标准化清洗产物包含：
-- `cleaned/cell_<id>/summary.csv`：包含 `Cycle`, `SOH`, `Resistance` (或 `Resistance_mean`, `Resistance_var`)；
-- `cleaned/cell_<id>/traces.csv`：包含 `Time [s]`, `Step_Index`, `Current [A]`, `Voltage [V]`, `Temperature [degC]`。
+[EVERLASTING D2.3 §2.1](https://everlasting-project.eu/wp-content/uploads/2020/03/EVERLASTING_D2.3_final_20200228.pdf) 规定 SCU 包含标称容量及 30 s、1C 双向脉冲，ECU 增加 C/20、DST 和倍率测试。来源计划 SCU 约每月，ECU 位于初始/终点及理想情况下的中期；不以计划替代实际时间或强造约 250 圈间隔。
+
+以下为 Cell78 初始 ECU 的实测典型映射，不是要求每个文件逐一出现所有整数 Step：
+
+| 顺序 | 测量项目 | 典型 Step |
+|---|---|---|
+| 1 | 长静置、预处理 CC/CV 放电及静置 | 0–2、7–11 |
+| 2 | 两次充满后标称 1C CC+CV 放电 | 16–21、26–30，随后静置 |
+| 3 | 充电准备和 DST 动态循环 | 62–64、69–88（内部可重复） |
+| 4 | 充电准备、C/20 放电—充电—放电及静置 | 91–110；放电 98/108，充电 101 |
+| 5 | 倍率性能及各自充电/CV/静置 | 115–150；放电 118/128/138/148 |
+| 6 | 充电脉冲与状态调整/静置 | 脉冲 156、162、…、222 |
+| 7 | 充满准备后放电脉冲与状态调整/静置 | 225–227；脉冲 233、239、…、299 |
+| 8 | 检查后状态调整和稳定 | 306–322 |
+
+需要保留的差异：D2.3 概述提到 C/5，而 Cell78 Step118 实测约 -1.165 A，接近 C/3；不能将实测电流改称 C/5。该例不少 CV 段的末端电流幅值约 0.05 A，不能套用后续快充控制的 0.175 A 截止规则。脉冲计划位置有 12 个，不代表每个都保持了完整 1C；限压/缺项应保留。
+
+Cell78/79/82/83/85 的 2020-10 SCU→ECU（rpt_id 15→16）已在 metadata 关联为同轮诊断，原段和测量时间不变。其他重启/短暂 driving 边界不自动归并；不得复制 ECU 标签到前一 SCU，也不得按 142−5 宣布最终物理 RPT 数。详见 [归组审查](../results/vito_mj1/diagnostic_group_review.md)。
+
+### 10.4 非 C/20 数据的用途与可辨识性边界
+
+**关键是该 RPT 自身的测量组合能否稳定区分 LLI、LAM_NE、LAM_PE，而不是每个 RPT 是否有 C/20。** 当前 29 条的发布路径使用 C/20，不构成排除其他实测方法的物理定律，也不表示新的组合反演已经实现。
+
+当前 113 个缺口中的输入盘点如下；各项重叠，不能相加，也不是标签资格通过数：
+
+| 测量 | 程序段数 | 可支持的分析 |
+|---|---:|---|
+| 标称 1C 充电段有记录 | 112 | 主曲线候选；包含部分/未完成段，仍需核验 |
+| 标称放电通过现有 CC 提取检查 | 104 | 主电压—容量曲线候选，不能直接忽略极化 |
+| 至少 8 个充电侧计划静置测量 | 106 | 离散准 OCV 约束，需真实充电计量器 |
+| 至少 8 个放电侧计划静置测量 | 103 | 放电方向准 OCV 约束 |
+| 至少一个有效 DCIR 脉冲（任一方向） | 105 | 电阻/部分极化约束，不直接等于 summary 放电内阻或 LLI/LAM |
+
+静置计数按源步骤、约 300 s 时长及近零电流的已有筛选口径统计，8 点不是已批准的发布阈值。完整 1C 曲线可作主观测，脉冲/松弛用于约束极化，静置电压和 CC+CV 容量可交叉校验；这只是待验证的组合思路，不得自动启用已回退的程序或写标签。
+
+缺口必须区分三类，不得统称“RPT 无效”：
+
+1. 段内缺少所需测量：如 Cell82 RPT15 只到 Step354，后续关联 ECU 中存在诊断并不等于本段同一时刻已有标签。
+2. 有其他测量但方法尚未验证：如 Cell88 RPT4 到 Step87，仍有两次标称容量和部分 DST，但缺后续低倍率/脉冲，不能称整段无数据。
+3. 测量存在但解不稳定：部分静置试算电压残差不大，近等优解却给出很不同的 LAM_NE；短容量窗口、极化、迟滞、OCP 坐标或数值搜索都可能参与。
+
+Cell91 某些片段仅有几十秒、约十余点的充电，不能直接认作充分覆盖电极特征的完整诊断；亦不能仅凭点数断言所有替代方法均不可能。没有可靠 BOL 不一定阻止 first_observed 相对诊断，但不得称为绝对全寿命损失。
+
+### 10.5 当前活动实现、回退与已知问题
+
+- 数据集/DVA 设计基线是 **`131cd7f`**，不是整个工作区无未提交文件的声明；无关 SBI/环境工作未被回滚或自动纳入数据结果。
+- 活动代码仍有八文件清洗、容量/DCIR 提取、DVA 发布边界、补充源审计、官方正极独立对照和参考解审计。官方正极对照不是共享 SBI/P2D OCP 的替换。
+- 提交后的优化/选解口径修复、Step101 专用入口、充电侧静置方法和 Cell79 扩展已撤回。本地可恢复归档为 `scratch/rollback_131cd7f.OBjDBD/README.md`；scratch 被 Git 忽略，不是发布数据或稳定依赖。不得从 IDE 旧标签页、归档报告或数值解推断当前代码已经支持它们。
+- 回退时相关回归为 **133 passed**；历史 139/143 等计数属于随后被回退的实现，不应标为当前测试结果。本次文档更新不表示重新运行了全部计算或原始文件哈希。
+- 当前代码仍存在“均匀容量轴优化、原始采样 RMSE 选解”的口径差异；22 条已有对照中 15 条候选排序不同。此问题已记录但修复已撤回，不得描述为已解决。
+- 官方 Fig2 数据为 SiC 嵌锂/NMC811 脱锂路径，对应全电芯充电方向；同坐标对照显示本地正极差异及边界覆盖问题。低残差、局部满秩、优化器 success 或重复曲线某一次改善都不足以确认标签可发布。
+- 已归档试验曾观察到 Step101 充电拟合改善、充电侧静置存在多解及反向跳变；这些可作为研究线索，不能作为当前已验收或独立盲验证结果，也不得覆盖原 29 条。
+
+### 10.6 补充诊断资料与下一阶段边界
+
+D2.3 说明检查结果曾另存于 EVERLASTING 服务器的 Excel，但尚未找到可公开下载且对应当前十颗电芯的文件，亦未证实包含 LLI/LAM。官方条目关联 `10.4121/14113139` 的 Figshare/DataCite 查询曾返回 404，不能据此断言资料不存在。索取草稿见 [RPT Excel 请求](../results/vito_mj1/ocp_source_audit/rpt_excel_request.md)，未发送；联系作者或仓库管理员需用户授权。
+
+用户现已验收“来源与清洗结构已有审计、已发布批次及缺口可追溯、问题与回退状态明确”，据此发布数据清洗 milestone。RPT 以稀疏观测交付：既有非均匀检查时间，也有段内缺项和诊断量缺测；下游只使用实际存在的观测通道，不能把 NaN 当零或把模型预测当新观测。LLI/LAM 完整反演、逐 RPT 可辨识性与统一参考/OCP/数值目标列为后续开发，不阻断本次清洗发布。原 29 条保留；新旧参考体系不得无说明混用，不插值、不边界保持、不复制相邻标签，不以 SOH 或内阻比例直接制造 LLI/LAM。本 milestone 不解锁 45°C/Joule，也不关闭 Issue #5 的其他工作流。
+
+详细证据入口：[清洗收敛记录](../results/vito_mj1/cleaning_closeout.md)、[OCP 来源核验](../results/vito_mj1/ocp_source_audit/report.md)、[固定正极诊断对照](../results/vito_mj1/positive_ocp_trial/report.md)、[参考多解/边界审查](../results/vito_mj1/reference_fit_audit/report.md)。这些报告记录的是各自时点的结果；当前有效状态以本节及已确认的回退边界为准。

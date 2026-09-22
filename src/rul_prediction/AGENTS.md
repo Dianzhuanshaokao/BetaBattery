@@ -1,67 +1,41 @@
-# RUL Prediction Module Agent Guidelines (`src/rul_prediction/`)
+# RUL Prediction 规范（`src/rul_prediction/`）
 
-## 1. Module Role & Pipeline Stage
-- **Pipeline Stage**: Stage E (Action-Conditioned Remaining Useful Life Prediction & Discovery Learning)
-- **Core Objective**: Predict battery cycle lifetime and remaining useful life (RUL) conditioned on both early-life physical degradation features and prospective repeated charging protocol actions ($a_{\text{repeat}}$), providing mean lifetime estimates $\mu$ and predictive uncertainty $\sigma$.
+## 1. 职责
 
----
+预测在“后续持续重复候选动作”假设下到 80% SOH 的剩余物理循环数，并为人工截断提供尾部价值。RUL 不是即时奖励项。
 
-## 2. Key Components & Models
+## 2. 输入模式
 
-### 2.1 Dual-Mode Input Dimensioning Contract
-The prediction head natively supports two input sources with auto-detection:
-1. **Actor Mode (14-dim)**:
-   $$x_{\text{actor}} = [s_{\text{macro}} \in \mathbb{R}^{10}, a_{\text{MSCC}} \in \mathbb{R}^4]$$
-   Macroscopic observable state (SOH, $R$, $T$, Ah, LLI, $\text{LAM}_{\text{NE}}$, $\text{LAM}_{\text{PE}}$, trends, $\sigma$) + candidate 4-stage MSCC action ($C_1, C_2, C_3, C_4$). Suitable for onboard BMS edge execution.
-2. **Critic Mode (20-dim)**:
-   $$x_{\text{critic}} = [s_{\text{macro}} \in \mathbb{R}^{10}, p_{\text{priv}} \in \mathbb{R}^6, a_{\text{MSCC}} \in \mathbb{R}^4]$$
-   Injects 6-dim microscopic physical privileged observations ($\eta_{\text{plating}}$, $\Delta l_{\text{SEI}}$, $c_{s,\text{surf,ne}}$, $c_{s,\text{surf,pe}}$, $\Delta \Phi_e$, $\Delta T_{\text{core-surf}}$) + candidate 4-stage MSCC action. Suitable for cloud digital twin simulation.
+- Actor mode 14D：`LifecycleState[10] + action[4]`，用于部署与正式 `V_tail`。
+- Critic mode 20D：`LifecycleState[10] + privileged[6] + action[4]`，只作 teacher/辅助表征。
+- privileged 第一维为 `negative_electrode_potential_v`；禁止新模型继续使用 `eta_plating` 名称。
 
-### 2.2 Feature Engineering (`features.py`)
-- **`extract_severson_features()`** (Severson et al., *Nature Energy* 2019):
-  - Capacity decay slope ($\Delta \text{SOH} / \Delta k$) and relative fade rate.
-  - Internal resistance growth rate ($\Delta R / \Delta k$) and jump ratio ($\Delta R / R_0$).
-  - Differential capacity curve variance proxy $\log_{10}(\text{Var}(\Delta Q(V)))$, minimum, and skewness.
-- **`extract_zhang_discovery_features()`** (Zhang et al., *Nature* 2025/2026):
-  - Overpotential plating margin $\min(0, \eta_{\text{plating}})$ and severity.
-  - SEI layer growth velocity $\Delta l_{\text{SEI}} / \Delta t$.
-  - Core-to-surface thermal strain $\Delta T_{\text{core-surf}}$ and liquid ohmic drop $\Delta \Phi_e$.
-  - Degradation Mode Analysis (DMA) features: LLI, $\text{LAM}_{\text{NE}}$, $\text{LAM}_{\text{PE}}$.
-- **`build_composite_rul_features()`**:
-  - Unified builder outputting `(N, 14)` or `(N, 20)` arrays for training and inference.
+## 3. 标签构建
 
-### 2.3 Prediction Models (`models.py`)
-- **`ActionConditionedRULPredictor`**:
-  - Dual ensemble: primary mean regressor + residual uncertainty regressor.
-  - Target formulation: supports `target_transform="log10"` per Severson 2019 ($y = \log_{10}(\text{RUL}_{\text{repeat}})$) or `"linear"`.
-  - Analytical variance inversion guaranteeing positive cycle outputs.
-  - Persistence: `save(filepath)` and `load(filepath)` via joblib.
-- **`NeuralRULPredictorHead`** (`nn.Module`):
-  - Lightweight PyTorch MLP outputting $(\mu, \sigma)$ with Gaussian negative log-likelihood (NLL) loss.
-  - Deployed standalone or as auxiliary multi-task supervision for SAC shared state encoders.
-- **`RULPredictor`**: GPR/RF baseline for cycle-level feature regression.
+- 对每个状态/候选动作，从 posterior 粒子出发，使用状态转移代理反复执行同一动作直至 80% SOH、无安全动作或固定视野。
+- 标签为粒子 RUL 分布，不得用线性 `(SOH-80)/ΔSOH` 外推。
+- 选定子集必须用真实 P2D repeated-action rollout 校验偏差、覆盖率和排序。
+- RPT 圈不计入 RUL 的物理控制循环数。
 
-### 2.4 RL Integration & Truncation Bootstrap ($V_{\text{tail}}$)
-- **Zero Immediate Reward Corruption**: RUL predictions are strictly prohibited from being linearly blended into single-step transition rewards $r_t = -d_{\text{life}}$.
-- **Tail Value Bootstrap**: When an episode hits maximum steps (`truncated = True`), the RUL head provides the asymptotic tail value:
-  $$V_{\text{tail}}(s, a) = \frac{\mu_{\text{RUL}}(s, a)}{1 - \gamma} \bar{r}_{\text{step}}$$
-  mitigating finite-horizon truncation bias.
+## 4. 正式尾部价值
 
----
+令 `N_ref` 为 VITO 25°C EOL 中位数，`H=N_ref`，`gamma=clip(1-1/N_ref,0.995,0.9995)`；令 `h=H-t`、`n=min(RUL,h)`：
 
-## 3. Path Conventions & Pretrained Checkpoints
-- Training Data: `results/transition_data/oxford_transitions_2000.npz`
-- Pretrained Models:
-  - Actor mode (14-dim): `results/rul_prediction/rul_predictor_actor.joblib`
-  - Critic mode (20-dim): `results/rul_prediction/rul_predictor_critic.joblib`
-- Training CLI: `python scripts/train_rul_predictors.py --data results/transition_data/oxford_transitions_2000.npz`
+$$V_{tail}=\mathbb{E}\left[\bar r_{alive}\frac{1-\gamma^n}{1-\gamma}+\mathbf 1_{n<h}\gamma^n r_{EOL}\frac{1-\gamma^{h-n}}{1-\gamma}\right].$$
 
----
+`r_EOL` 是 VITO 可行单圈代价的负 q99。只有人工 `truncated=True` 使用该式；正常达到 H 时 `V_tail=0`，真实 EOL 不 bootstrap。
 
-## 4. Verification & Test Commands
-Run RUL prediction tests with `PYTHONPATH=src`:
+## 5. 训练与路径
+
+- 训练数据来自 `results/transition_data/lg_mj1_25c/` 与版本匹配的 repeated-action labels。
+- 输出 `results/rul_prediction/lg_mj1_25c/actor/` 和 `teacher/`，保存 normalizer、schema hash、N_ref、gamma、r_EOL 和数据版本。
+- 寿命目标可采用 log10 变换，但反变换必须给出正值与不确定度。
+
+## 6. 验证
 
 ```bash
 PYTHONPATH=src pytest tests/test_rul.py \
-                     tests/test_action_conditioned_rul.py -v
+  tests/test_action_conditioned_rul.py -v
 ```
+
+测试必须覆盖 repeated-action 标签、P2D 抽检、Actor/teacher 隔离、吸收 EOL 项、人工截断和正常 H 的零尾值。

@@ -1,80 +1,58 @@
-# Reinforcement Learning Module Agent Guidelines (`src/rl/`)
+# Reinforcement Learning 规范（`src/rl/`）
 
-## 1. Module Role & Pipeline Stage
-- **Pipeline Stage**: Stage D (Constrained Reinforcement Learning Closed-Loop MVP)
-- **Core Objective**: Train a constrained reinforcement learning agent (Asymmetric Soft Actor-Critic) on a full lifecycle battery environment (`LifecycleBatteryChargingEnv`), learning optimal MSCC charging protocols that maximize remaining battery life while satisfying charging time deadlines, thermal envelopes, and electrochemical safety constraints.
+## 1. 环境合同
 
----
+`LifecycleBatteryChargingEnv` 表示 VITO-MJ1 25°C 从 BOL 到 80% SOH 的 CMDP：
 
-## 2. Key Components & Architecture
+- Actor observation：`LifecycleState[10]`；
+- Critic privileged observation：6 维，以 `negative_electrode_potential_v` 开头；
+- action：四维 MSCC，SOC 分段 10–20、20–40、40–60、60–80%；
+- proposed 与 SafetyShield executed action 必须同时写入 replay；
+- 每个物理循环暂定为一个 RL decision step；P2D 主干训练数据的动作每 100 圈更换。
 
-### 2.1 `LifecycleBatteryChargingEnv` (`env.py`)
-- Gymnasium-compatible Constrained Markov Decision Process (CMDP) environment.
-- **Episode Lifecycle**: Runs from Beginning of Life (BOL, SOH = 100%) to End of Life (EOL, e.g. SOH $\le$ 80%).
-- **Observation Space**: 10-dimensional vector matching `LifecycleState` (`[SOH, R, T, Throughput, LLI, LAM_NE, LAM_PE, SOH_trend, R_trend, Uncertainty]`).
-- **Privileged Observation Space (`privileged_observation_space`)**: 6 维微观物理特权观测向量，专用于非对称 Critic：
-  `[eta_plating, delta_l_sei, cs_surf_ne, cs_surf_pe, delta_phi_e, delta_temp_core_surf]`，在 `reset()` 和 `step()` 的 `info["priv_obs"]` 及 `info["privileged_observations"]` 中实时返回，并通过 `env.get_privileged_observation()` 导出。
-- **Action Space**: **严格 4 维连续控制量** $a = [C_1, C_2, C_3, C_4]$，基于 MSCC 4 阶段恒流充电架构（[0.2, 0.2, 0.2, 0.2] 对齐 Attia 2020）。截止电流 $I_{\text{cut}} = 0.15\,\text{A}$ 为固定物理门限，严禁并入动作空间。
-- **Integrated Safety**: Embedded `SafetyShield` from `src/control/safety.py` executing Stage 1 time gradient alignment and Stage 2 thermal/plating bisection contraction during each step.
+RPT 按真实 checkpoint（约 250 圈）更新 belief。RPT 之间只做代理传播，不把预测当观测。RPT 圈不计 EOL，RPT 时间不进奖励。
 
-### 2.2 `AsymmetricSAC` (`agent.py`)
-- Off-policy Actor-Critic architecture tailored for partially observable battery states:
-  - **Actor**: Policies conditioned solely on standard 10-dimensional operational observation.
-  - **Critic**: Conditioned on concatenated state + 6-dimensional privileged physical observation vector + action $(10 + 6 + 4 = 20\text{-dim})$ to dramatically reduce value estimation variance.
+## 2. Asymmetric SAC
 
-### 2.3 `ReplayBuffer` (`replay_buffer.py`)
-- Cyclic memory buffer with native support for pre-loading offline transition datasets (e.g. `results/transition_data/oxford_transitions.npz`) for warm-starting policy training.
+- Actor 输入 `10` 维 macro belief，输出 `4` 维 proposed action。
+- reward critic 输入 `10+6+4=20` 维。
+- cost critics 分别建模时间、温度、电压、负极电位/析锂通道；SafetyShield 保持独立硬约束。
+- batch 固定为 50% P2D offline + 50% surrogate online，并对 source 做显式标记。
+- projected action 用于环境转移；Actor 另加归一化 projection-distance 辅助损失。
 
-### 2.4 `train_agent.py`
-- Command-line entry point orchestrating training loops, offline-to-online transitions, periodic evaluation, and model checkpointing.
+## 3. 三套预注册奖励
 
----
+相对寿命损失和相对 10→90% 充电时间分别采用：
 
-## 3. Path Conventions & Dataset Locations
+- balanced `(0.5,0.5)`；
+- life-first `(0.7,0.3)`；
+- time-first `(0.3,0.7)`。
 
-### 3.1 Input Resources
-- **Offline Transition Datasets (`results/transition_data/`)**:
-  - `results/transition_data/oxford_transitions.npz` (compiled from `data/Oxford_Kokam/cleaned/` via `data_factory.py`).
-- **Surrogate Weights (`results/transition_data/`)**:
-  - `results/transition_data/surrogate_model.npz` (transition model checkpoint).
-- **Configuration Specs (`configs/`)**:
-  - `configs/rl_lifecycle_config.json`
-  - `configs/constraints_config.json`
-  - `configs/rl_config.json`
+`s_life/s_time` 只从 VITO/P2D 1C train split 估计并冻结；安全代价不揉入这两个权重。三套策略独立训练、独立保存，默认策略由 P2D Pareto 膝点在评估阶段决定。
 
-### 3.2 Output Artifacts (`results/rl_training/`)
-- Checkpoints saved to `results/rl_training/checkpoints/best_policy.pt` and `checkpoint_epoch_*.pt`.
-- Training curves and evaluation logs saved to `results/rl_training/metrics.json` and TensorBoard directories.
+$$r_t=-\left(w_{life}\frac{\Delta life_t}{s_{life}}+w_{time}\frac{t_{10\rightarrow90,t}}{s_{time}}\right).$$
 
-### 3.3 Path Resolution Hygiene
-```python
-from pathlib import Path
-import os
+## 4. 视野与终止
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_TRANSITIONS = PROJECT_ROOT / "results" / "transition_data" / "oxford_transitions.npz"
-DEFAULT_SURROGATE = PROJECT_ROOT / "results" / "transition_data" / "surrogate_model.npz"
-DEFAULT_OUTPUT = PROJECT_ROOT / "results" / "rl_training"
-DEFAULT_CONFIG = PROJECT_ROOT / "configs" / "rl_lifecycle_config.json"
-```
+- `N_ref=median(VITO 25°C EOL)`，`H=N_ref`。
+- `gamma=clip(1-1/N_ref,0.995,0.9995)`，同一版本冻结。
+- `r_EOL` 为可行 VITO 单圈代价的负 q99。
+- 80% SOH 和 `no_safe_fast_charge` 是 terminated；只有人工视野才 truncated。
+- RUL 只在人工截断处提供正式 `V_tail`，不得污染即时奖励。
 
----
+## 5. 路径
 
-## 4. Submodule Dependencies
-- **Upstream**:
-  - Consumes transition predictions from `src/transition_model/model.py`.
-  - Uses `src/control/safety.py` to enforce action constraints.
-  - Ingests data schemas from `src/lifecycle/contracts.py`.
-- **Downstream**: Delivers trained policies to `src/evaluation/replay.py` for physical validation and rank testing.
+- transitions：`results/transition_data/lg_mj1_25c/`；
+- surrogate：`results/transition_model/lg_mj1_25c/`；
+- outputs：`results/rl_training/lg_mj1_25c/{balanced,life_first,time_first,unconstrained}/`。
+- 禁止把 `oxford_transitions*.npz` 作为默认输入。
 
----
-
-## 5. Verification & Test Commands
-Run RL test suite with `PYTHONPATH=src`:
+## 6. 验证
 
 ```bash
 PYTHONPATH=src pytest tests/test_lifecycle_env.py \
-                     tests/test_asymmetric_sac.py \
-                     tests/test_rl_training_smoke.py \
-                     tests/test_rl.py -v
+  tests/test_asymmetric_sac.py \
+  tests/test_rl_training_smoke.py tests/test_rl.py -v
 ```
+
+测试必须覆盖 50/50 sampler、三套 reward、RPT 排除、proposal/execution 双动作、终止/截断和最小动作不安全路径。

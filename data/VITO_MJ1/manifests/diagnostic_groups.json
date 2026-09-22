@@ -1,0 +1,120 @@
+{
+  "scope": "User-confirmed diagnostic campaign associations; not simultaneous state anchors.",
+  "records": [
+    {
+      "cell_id": 78,
+      "source_sha256": "dce625cd551625cc285dd75c512936997835ea25e64895ff11dd7ffb3aad9a81",
+      "group_id": "cell_78_2020_10",
+      "segments": [
+        {
+          "rpt_id": 15,
+          "phase": "SCU",
+          "source_row_start": 4440243,
+          "source_row_end": 4684087,
+          "timestamp_start": "2020-10-16 07:22:26.915",
+          "timestamp_end": "2020-10-18 00:00:30.535"
+        },
+        {
+          "rpt_id": 16,
+          "phase": "ECU",
+          "source_row_start": 4684088,
+          "source_row_end": 5013467,
+          "timestamp_start": "2020-10-20 06:40:07.915",
+          "timestamp_end": "2020-11-16 10:28:57.049"
+        }
+      ]
+    },
+    {
+      "cell_id": 79,
+      "source_sha256": "f78906b7f31a812461bf3d6b4034e8b4f5b5b51d5ef3a7084aa4ea1ec136c8e5",
+      "group_id": "cell_79_2020_10",
+      "segments": [
+        {
+          "rpt_id": 15,
+          "phase": "SCU",
+          "source_row_start": 4447061,
+          "source_row_end": 4690769,
+          "timestamp_start": "2020-10-16 07:22:42.641",
+          "timestamp_end": "2020-10-17 20:25:21.640"
+        },
+        {
+          "rpt_id": 16,
+          "phase": "ECU",
+          "source_row_start": 4690770,
+          "source_row_end": 5003487,
+          "timestamp_start": "2020-10-20 06:39:58.641",
+          "timestamp_end": "2020-11-16 10:28:38.849"
+        }
+      ]
+    },
+    {
+      "cell_id": 82,
+      "source_sha256": "d6b8d4d5f069205f7d883e455eae39c00826f2c68395a83032bba7968007b17f",
+      "group_id": "cell_82_2020_10",
+      "segments": [
+        {
+          "rpt_id": 15,
+          "phase": "SCU",
+          "source_row_start": 4725251,
+          "source_row_end": 4725454,
+          "timestamp_start": "2020-10-16 07:23:33.287",
+          "timestamp_end": "2020-10-16 09:21:46.286"
+        },
+        {
+          "rpt_id": 16,
+          "phase": "ECU",
+          "source_row_start": 4725455,
+          "source_row_end": 5000443,
+          "timestamp_start": "2020-10-20 06:40:46.287",
+          "timestamp_end": "2020-11-16 10:28:56.880"
+        }
+      ]
+    },
+    {
+      "cell_id": 83,
+      "source_sha256": "f5152dedf165b2e13532cf22f438998e878c9b41c08dce3ca3e31ab354111888",
+      "group_id": "cell_83_2020_10",
+      "segments": [
+        {
+          "rpt_id": 15,
+          "phase": "SCU",
+          "source_row_start": 4572828,
+          "source_row_end": 4816669,
+          "timestamp_start": "2020-10-16 07:23:42.030",
+          "timestamp_end": "2020-10-18 00:43:31.731"
+        },
+        {
+          "rpt_id": 16,
+          "phase": "ECU",
+          "source_row_start": 4816670,
+          "source_row_end": 5128805,
+          "timestamp_start": "2020-10-20 06:40:56.030",
+          "timestamp_end": "2020-11-16 10:28:56.147"
+        }
+      ]
+    },
+    {
+      "cell_id": 85,
+      "source_sha256": "33212797e1c1f00c1eb4b7b3bf5a6173516d7fe63a8c5768adb221c7c8ad2653",
+      "group_id": "cell_85_2020_10",
+      "segments": [
+        {
+          "rpt_id": 15,
+          "phase": "SCU",
+          "source_row_start": 4814826,
+          "source_row_end": 5058546,
+          "timestamp_start": "2020-10-16 07:24:02.484",
+          "timestamp_end": "2020-10-17 22:45:01.283"
+        },
+        {
+          "rpt_id": 16,
+          "phase": "ECU",
+          "source_row_start": 5058547,
+          "source_row_end": 5389329,
+          "timestamp_start": "2020-10-20 06:41:15.484",
+          "timestamp_end": "2020-10-29 16:22:33.353"
+        }
+      ]
+    }
+  ]
+}
