@@ -6,13 +6,15 @@
 
 ## 2. Stage 0：只做现有 posterior 推断
 
-- 加载现有只读模型 `data/LG_MJ1/inference_MJ1_new_200.pkl`（可由 CLI 覆盖路径）；不得重新训练、微调或替换 density estimator。该历史路径只承载模型资产，不改变 VITO 数据根。
-- 实测来源为 `data/VITO_MJ1/cleaned/cell_<id>/` 的 traces 和 metadata；DVA/SBI 曲线按测量 ID 读取。独立导出的 SBI 曲线、100 点缓存写 `results/sbi_lg_mj1/inputs/cell_<id>/`，不得污染 cleaned。
+- 加载现有只读模型 `data/VITO_MJ1/inference_MJ1_new_200.pkl`（可由 CLI 覆盖路径但必须匹配已审计 SHA-256）；旧 `data/LG_MJ1/` 模型路径已不存在。不得重新训练、微调或替换 density estimator。
+- 实测来源为 `data/VITO_MJ1/cleaned/cell_<id>/` 的 traces 和 metadata；DVA/SBI 曲线按测量 ID 读取。当前前置入口的 100 点输入与审计报告写 `results/sbi_lg_mj1/identification/cell_<id>/`，模型只读检查写其 `model/` 子目录，不复制原始曲线，不得污染 cleaned。
 - 输入合同为 `(1,100)` `float32`；其构造由 `data/AGENTS.md` 定义。
 - 每颗电芯生成 `50,000 × 11` posterior samples，并保存均值、标准差、分位数、协方差、相关矩阵和采样配置。
 - 使用项目内隔离环境 `.venv-sbi-legacy`（Python 3.9、SBI 0.22、CPU-only PyTorch）原生加载 pickle；当前 `pp` 环境不得承担 legacy posterior 构建。
 - `36930` 是失败/取消的 NUTS 探索，不能作为正式采样方案。入口先从真实曲线重建并核验 observation；本地模型训练协议未核验时 fail closed。论文的 MCMC 描述不证明 NUTS 是原始方法，也不授权以重训、裁剪或放宽 prior 修复 leakage。
+- 已放行 §5 的 1C 原生 DirectPosterior 有限验证；prior 必须来自固定 pickle，不从作者 parameter_MJ1.py 重建并覆盖，尤其不能将 theta_p_init 下界从约 0.193 改为 0。显式选择 rejection/DirectPosterior，不响应库警告自动切换 MCMC/VI；不设置 NUTS 参数。输入来源、样本有限性/支持域、拒绝率/耗时与独立物理预测分别验收；小样本不调用强制 50,000 行的正式后验发布合同，不伪造或补齐样本数。
 - 既往固定网络对照实验仅是输入/部署诊断，不是正式 posterior。其未提交的 pilot/适配器/输入 gate/密度统计代码、配置和测试，以及 input_audit/local_experiments 结果已移出活动目录作本地可恢复归档；不得将归档自动恢复为默认入口。原 pickle、已安装兼容环境和已有历史日志保留；当前清洗 milestone 不提供正式 SBI 采样入口。
+- 当前接受的开发里程碑为“条件化与 BOL 初始化接口已打通”，包括 canonical 输入、只读模型、支持域诊断和 11D 参数适配；不得缩写为“参数已辨识”。`stage0_posterior_release_gate`（formal 50,000×11、prior 支持、独立 posterior-predictive）延后到具备充足独立 P2D predictive 数据并确认门槛时恢复。Gate 继续阻断真实 BOL/P2D，不能以 milestone 名义放宽 prior、裁剪或交付 raw flow。
 - 第一条恒流数据候选用于 inference，第二条独立候选留作 blind check；C/20、C/3、0.5C、1C 为数据候选范围，训练覆盖仍待核验。当前 RMS 距离检查不得用来宣称任何倍率已验证。dynamic driving/power-driving episode 禁止进入。
 - 十颗电芯进行分层后验汇总，保留 cell-level posterior 和 population posterior；下游按循环重新采样。
 - `eps_s` 与 `theta` 仅由此 posterior 决定，任何 DVA/退化反演不得覆盖。
@@ -45,6 +47,10 @@ results/sbi_lg_mj1/
 - 模型/数据缺失、shape 不符、曲线不独立或 P2D 验证失败时 fail closed。
 
 ## 5. 验证
+
+最新执行授权：Cell78，种子 0/1/2，各 512 接受样本、60 秒/100,000 候选上限，单批 1,024、CPU 单线程；1C 主输入固定 t_typ=3600 s，原生 DirectPosterior 使用 pickle 内 prior。只放行有限诊断入口，不改变其他入口的正式发布 gate；此前预算待确认表述属于计划历史。超时/预算退出只保留诊断，不能补齐样本或改换采样器。
+
+当前独立功能分支：`codex/mj1-sbi-identification`。新入口必须独立于旧 `sbi_engine.py` 重训练/裁剪流程，直接从 canonical 测量 ID 构造输入，不恢复已归档 pilot。官方训练/部署源码已核验到 1C 与 DirectPosterior 路径，但确切实验前处理仍有缺口；仅放行本节预算内验证，正式采样仍阻断，不能把输入准备、单测或有界调用通过称为参数辨识完成。
 
 ```bash
 PYTHONPATH=src pytest tests/test_sbi.py \

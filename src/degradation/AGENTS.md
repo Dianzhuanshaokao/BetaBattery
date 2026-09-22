@@ -18,7 +18,7 @@
 
 ## 3. 协议合同
 
-- BOL 初始化：0.5C 充至 90%，0.5C 放至 10%；不计寿命和奖励。
+- BOL 初始化只接收通过 formal posterior 与独立 posterior-predictive Gate 的 11D SBI 样本，绝不裁剪、投影或用 DVA/默认化学计量比覆盖 `eps_s/theta`。样本按 `configs/cell_specs/lg_mj1_spec.py` 的同构 MJ1 参数化解码，严禁映射至 O'Kane/Marquis 或改动退化参数。BOL runner 固定为作者一致的 Casadi safe（`rtol=atol=1e-3`、`x_n/x_p/r_n/r_p=20, x_s=10`），只保留固定 11D 参数与 constant SEI。作者 SBI `theta_*_init` 是高 SOC 放电起点：先以额定 `Q_rated=3.5 Ah` 的 0.5C（1.75 A）放至 2.5 V 建立 SOC=0 锚点，以实际完成容量为该样本 `Q_eff`；随后保持同一 ±1.75 A，充入 `0.9 Q_eff` 至 90%，再放出 `0.8 Q_eff` 至 10%。三段均不计寿命和奖励；电压边界先到而库仑目标未达时 fail closed。
 - 动作 `[C1,C2,C3,C4]` 分别控制 10–20、20–40、40–60、60–80% SOC。
 - `Cmin=[0.5,0.5,0.5,0.5]`，`Cmax=[2.0,2.0,1.5,1.0]`。
 - 80% 后电流不超过 C4，升至 4.2 V 后 CV；90% SOC 或 0.175 A 先到即停。

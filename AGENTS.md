@@ -91,12 +91,12 @@ scratch/lg_mj1/                           # 临时文件
 - 测量 ID、容量事件和 Step 回退计数不能冒充物理 cycle；summary 每 RPT 一行，物理循环不可恢复时留空并记录状态，同时记录真实 RPT 时间间隔。
 - 每个 RPT 只使用首条完整 C/20。DVA 在清洗中执行，不等待 Stage 0；SBI 仅给出 11 维本征参数联合后验，不直接输出 LLI/LAM。DVA 的有效电极容量和对齐参考不回写或替代 SBI 的 eps_s/theta。
 - SBI 数据候选范围保持 C/20、C/3、0.5C、1C 完整恒流放电；这是当前提取范围，不代表已有模型的训练倍率覆盖已验证。第一条候选用于 inference，下一条独立候选用于 blind check。dynamic driving/power-driving episode 禁止进入；归一化距离、张量形状和 prior 边界匹配均不能证明模型适用性。
-- SBI 入口从曲线重建 observation 并核对缓存、源行独立性和连续恒流平台。平台内部静置/反向电流/倍率切换不能由全段 90% 点比例掩盖；发现中断应拒绝并报告，不删除行后拼接为完整曲线。输入审计结果写入 `results/sbi_lg_mj1/input_audit/`，与既有清洗数据及失败 pilot 分开保存。
+- SBI 入口从 canonical 测量重建 observation 并核对测量身份、源行独立性和连续恒流平台。平台内部静置/反向电流/倍率切换不能由全段 90% 点比例掩盖；发现中断应拒绝并报告，不删除行后拼接为完整曲线。当前前置入口将输入与审计结果写入 `results/sbi_lg_mj1/identification/`，与既有清洗数据及归档 pilot 分开保存。
 - VITO 45°C、Joule 81-cell、Stage C/D 代理数据或 RL 数据不得混入 25°C 数据清洗阶段。
 
 ### 3.3 100 点 SBI 观测
 
-对完整恒流放电候选执行：保留真实倍率与协议元数据，时间归零，在完整持续时间上构造 100 点均匀时间轴并插值。论文给出了归一化公式，但本地 pickle 的确切训练倍率、原始插值实现和发布文件哈希仍待官方代码核验。候选前处理通过不等于 posterior predictive Gate 通过。动态 driving/power-driving 曲线禁止进入。
+对完整恒流放电候选执行：保留真实倍率与协议元数据，时间归零，在完整持续时间上构造 100 点均匀时间轴并插值。2026-09-21 已核实本地 pickle 与作者公开 Drive 文件 SHA-256 相同；官方 Code Ocean v1.0 训练脚本固定 1C，采用 100 点均匀时间和 slinear 插值。作者实验原曲线到输入数组的生成脚本仍未取得，公开参数脚本与权重的 prior 存在差异，不能称为完整训练历史复现。候选前处理通过不等于 posterior predictive Gate 通过。动态 driving/power-driving 曲线禁止进入。
 
 $$t_{\mathrm{typ}}=\frac{3600Q_{\mathrm{rated}}}{|I|}\,DOD,\quad t_{\mathrm{norm}}=t/t_{\mathrm{typ}},\quad V_{\mathrm{norm}}=(V-2.5)/(4.2-2.5),$$
 $$y_{\mathrm{obs}}=\sqrt{t_{\mathrm{norm}}^2+V_{\mathrm{norm}}^2}.$$
@@ -107,6 +107,14 @@ $$y_{\mathrm{obs}}=\sqrt{t_{\mathrm{norm}}^2+V_{\mathrm{norm}}^2}.$$
 
 ### 4.1 Stage 0：本征参数后验
 
+本次用户已放行首轮原生调用：仅 Cell78，1C 主输入使用 `t/3600`（实测电流归一化仅作输入敏感性对照），固定 pickle 内 prior；种子 0/1/2 各最多 512 个接受样本，每种子 60 秒（含子进程启动/加载）、100,000 候选、单批最多 1,024，单 CPU 线程。硬超时/候选预算/异常先到即停；确定性错误停止后续种子。此有限验证授权覆盖下述此前“预算待确认”的计划状态，但不解锁正式 50,000×11、全电芯或 P2D。不得重训、裁剪或自动切换 MCMC/VI。
+
+- SBI 参数辨识作为独立功能在 `codex/mj1-sbi-identification` 开发，不混入清洗 milestone。现有模型实际位置为 `data/VITO_MJ1/inference_MJ1_new_200.pkl`，SHA-256 与既有审计一致；旧 `data/LG_MJ1/` 模型路径已不存在，不据旧路径重新下载或替换模型。
+- 首个增量为 canonical 测量 ID 输入绑定、100 点观测、只读模型加载/检查和 50,000×11 后验输出合同；正式采样与 blind posterior predictive 尚未实现或验证。已加载文件保存的是训练好的 SNPE_C/Flow，不含 posterior 对象或采样器配置，不能默认恢复 NUTS。
+- 用户已确认并放行：以 **1C 为首个验证协议，保留 pickle 内 prior，使用原生 DirectPosterior**，不再沿 NUTS 调参方向推进。官方 v1.0 部署调用的默认路径为 DirectPosterior 拒绝采样，与补充材料 MCMC 表述分别记录。不得用公开 parameter_MJ1.py 的 theta_p_init 下界 0 替换模型内约 0.193 的下界；不裁剪、不重新训练、不扩展其他倍率。仅允许本节规定预算内的 Cell78 诊断，不自动解锁正式采样。证据见 `results/sbi_lg_mj1/provenance_audit/`；执行方案写 `.superpowers/plans/2026-09-21-mj1-direct-posterior-validation.md`。
+
+- 当前阶段接受 **SBI 条件化与 BOL 初始化接口已打通** 这一开发里程碑：canonical 100 点输入、固定模型加载、DirectPosterior 支持域诊断、11D→MJ1 参数适配及 Casadi-safe BOL runner 均已实现。该表述不等于某颗电芯已完成参数辨识、已有 formal posterior、或已通过物理预测。formal 50,000×11 posterior、prior 支持与独立 posterior-predictive Gate 作为 `stage0_posterior_release_gate` 延后；获得充足的独立 P2D posterior-predictive 数据并另行确认门槛后恢复开发。Gate 在运行时继续阻断真实 BOL/P2D 初始化，不得以此里程碑放宽 prior、裁剪 theta 或使用 raw flow 作为 posterior。
+
 - 直接加载现有 `inference_MJ1_new_200.pkl` 执行 posterior 推断；严禁重新训练或微调 SBI 网络。
 - SBI 输出 11 维新鲜电芯本征参数；`eps_s` 与初始化学计量比 `theta` 只能由 SBI 给出，DVA 不得覆盖。
 - 每颗 25°C VITO 电芯保存 `50,000 × 11` 后验样本、分位数/均值/协方差/相关矩阵与 posterior predictive blind check。
@@ -114,7 +122,7 @@ $$y_{\mathrm{obs}}=\sqrt{t_{\mathrm{norm}}^2+V_{\mathrm{norm}}^2}.$$
 - Python 3.9 / `sbi==0.22.0` 是本地已验证可加载的隔离兼容环境，尚未证实为作者完整训练环境。论文报告 MCMC，但未由已取得材料确定其具体 sampler 为 NUTS。`36930` NUTS 试验未通过；相关未提交 SBI pilot 代码、配置、测试及结果已按用户要求移出活动目录作本地归档，当前清洗发布不提供正式 posterior 入口。后续实现必须先核验曲线/训练协议，不得自动恢复实验采样器、裁剪越界 NSF 样本或放宽 prior 掩盖问题。原模型、已安装环境、原始数据与已发布审查证据不因 pilot 清理被删除。
 - 十颗电芯采用分层后验汇总，保留 cell-level 差异与 population posterior；下游每个循环从 posterior 重新采样。
 - 标称容量为 `3.5 Ah`；BOL 容量基准取十颗电芯第一条合格 C/20 容量的中位数。
-- BOL 条件化流程为 `0.5C` 充至 90% SOC、再 `0.5C` 放至 10% SOC；该过程只用于初始化，不计入 EOL、奖励或训练标签。
+- BOL 初始化只接收通过 formal posterior 与独立 posterior-predictive Gate 的 11 维 SBI 样本；不得裁剪、投影、DVA 覆盖或用默认化学计量比代替 `eps_s/theta`。11D 模型坐标按 `configs/cell_specs/lg_mj1_spec.py` 的同构 MJ1 参数化解码，绝不映射到 O'Kane/Marquis 或更改退化参数。BOL runner 固定使用作者一致的 `CasadiSolver(mode="safe", rtol=atol=1e-3)` 与 `x_n/x_p/r_n/r_p=20, x_s=10` 网格，DFN 仅保留固定 11D 参数与 constant SEI，不启用/标定退化参数。作者 SBI 的 `theta_*_init` 是高 SOC 放电起点，因此先以额定 `Q_rated=3.5 Ah` 定义的 `0.5C=1.75 A` 放至 `2.5 V` 建立 SOC=0 锚点，并将实际完成容量定义为该样本的 `Q_eff`；再以同一 ±1.75 A 充入 `0.9 Q_eff` 至 90% SOC、放出 `0.8 Q_eff` 至 10% SOC。锚定与两段条件化均不计 EOL、奖励或训练标签；任一库仑目标被电压边界提前截断时 fail closed，不能以电压截止冒充 SOC 到达。
 
 ### 4.2 DVA 与 Stage 1：退化参数
 

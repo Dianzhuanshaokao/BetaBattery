@@ -36,11 +36,34 @@ flowchart LR
 
 ### Stage 0/A：本征参数与退化参数分离
 
+SBI 参数辨识正在独立分支 `codex/mj1-sbi-identification` 开发。当前原模型位于 `data/VITO_MJ1/inference_MJ1_new_200.pkl`，已核实与作者公开文件逐字节相同。首个增量是 canonical 输入绑定、只读模型检查和后验输出合同；不复用旧重训练/裁剪入口，也不恢复 NUTS pilot。官方源码的训练配方为 1C、部署路径为 DirectPosterior；完整实验前处理与源码/权重 prior 差异仍需区分，不能宣称已有正式参数后验或 blind predictive 结果。
+
+已确认 **1C 首轮验证 + pickle 内 prior + 原生 DirectPosterior**。公开参数脚本将 theta_p_init 下界写为 0，但公开模型保存约 0.193，项目不覆盖或放宽该 prior。先验证输入绑定及有预算的采样可运行性，后评估独立曲线物理预测，不把前者当作后者通过。计划放在 `.superpowers/plans/2026-09-21-mj1-direct-posterior-validation.md`，不放 `docs/`；[来源核验报告](results/sbi_lg_mj1/provenance_audit/report.md)保留已知证据和未解决差异。
+
+随后用户已放行上述首轮调用：Cell78、种子 0/1/2 各最多 512 接受样本、60 秒和 100,000 候选上限、单批 1,024、CPU 单线程。主输入采用 t/3600，实测电流口径只做输入对照；本次有限诊断不等于正式后验或物理验证通过，也不自动扩到 50,000 个样本。
+
+有限诊断入口为 `scripts/validate_mj1_direct.py --execute-approved-cell78`，由 pp 环境监管隔离 legacy Python 子进程；输出到 `results/sbi_lg_mj1/direct_validation/cell_78/<run_id>/`。使用原生拒绝规则，计数层只观察候选并执行资源中止；诊断成功必须以 result.json 的 completed 状态为准，不能把中止时的残留文件当成功样本。该入口不会修改下述 prepare-input 的通用正式采样 gate。
+
+首轮实际调用：三个种子各在 99,840 个候选后预算中止，prior 内分别 6/7/3 个，累计接受率约 0.00534%，未返回任何完整 512 行样本；模型/prior 未变，没有追加预算或切换算法。[执行报告](results/sbi_lg_mj1/direct_validation/cell_78/20260921T145556760102Z/report.md)。这不是正式后验或物理预测验证完成。
+
+当前可运行的前置入口（在项目根目录执行）：
+
+```bash
+# pp 环境：按源行选择两条独立 CC 候选并准备输入，不运行模型
+rtk proxy env PYTHONPATH=src:. python scripts/identify_mj1.py prepare-input --cell-id 78
+# 已安装的 Python 3.9 / sbi 0.22.0 隔离环境：校验 SHA-256 后只读检查模型
+rtk proxy env PYTHONPATH=src:. .venv-sbi-legacy/bin/python scripts/identify_mj1.py inspect-model
+```
+
+默认结果位于 `results/sbi_lg_mj1/identification/{cell_<id>,model}/`，重复目标会拒绝覆盖，可用 `--output-dir` 指定新的结果位置。每颗输入包含独立的 `observation_100.npy`、`blind_observation_100.npy` 与 `report.json`；报告保留 first-observed/BOL 状态及采样阻断原因。没有 `sample` 命令：即使输入准备成功，`posterior_ready` 仍为 false。50,000×11 目前仅实现样本校验和统计函数，尚未生成真实后验。
+
 项目不重新训练 SBI。已有 `inference_MJ1_new_200.pkl` 直接对每颗电芯的 100 点放电观测执行 11 维 posterior 推断，每颗保存 50,000 个样本，再进行分层后验汇总。`eps_s` 和初始化学计量比 `theta` 只由 SBI 给出。
 
-SBI 的大量 DFN 仿真发生在预训练阶段；真实使用时将放电电压—时间曲线按训练约定变换，条件化固定网络并从 learned posterior 采样。论文报告使用 MCMC，但当前取得的材料未确定具体 sampler 为 NUTS。P2D 仅用于后续独立 predictive check。
+SBI 的大量 DFN 仿真发生在预训练阶段；真实使用时将放电电压—时间曲线按训练约定变换，条件化固定网络并从 learned posterior 采样。论文报告 MCMC，但已取得的官方 v1.0 MJ1 部署代码实际使用默认 DirectPosterior 拒绝采样，不是 NUTS。P2D 仅用于后续独立 predictive check。
 
 此前本地 Python 3.9 / SBI 0.22 加载兼容试验不等于完整恢复作者训练环境；`36930` NUTS pilot 未通过。相关未提交的 SBI pilot 脚本、配置、测试及输入审计/密度试验结果已按用户要求移出活动目录，作本地可恢复归档，不作为可运行发布入口。原 pickle、已安装兼容环境和已发布的清洗/DVA 审查工具保留。当前发布仅包含曲线候选导出与对应前处理合同；训练协议核验、正式 posterior 和物理预测验证均属后续开发，不能将候选前处理通过解释为 posterior ready。
+
+当前开发里程碑是：**SBI 条件化与 BOL 初始化接口已打通**。它包含 canonical 100 点输入、固定模型加载、DirectPosterior 支持域诊断、11D→MJ1 参数适配和 Casadi-safe BOL runner；它不表示任一电芯参数已经辨识完成，也不表示已经得到 formal posterior 或物理预测通过。`stage0_posterior_release_gate` 保留为后续 milestone：在取得充足的独立 P2D posterior-predictive 数据并确认门槛后恢复。运行时 Gate 继续阻断真实 BOL/P2D 初始化；不得以此里程碑放宽 prior、裁剪 theta 或将 raw flow 用作 posterior。
 
 DVA 使用固定 MJ1 OCP 和独立实验参考定义相对 LLI/LAM，不依赖 SBI posterior，也不回写本征参数。25°C 十颗电芯共享 7 维退化参数，温度活化能冻结。
 
@@ -165,7 +188,7 @@ Actor 的 `LifecycleState` 在此基础上增加一个无量纲 `uncertainty_sco
 
 $$C_{min}=[0.5,0.5,0.5,0.5],\qquad C_{max}=[2.0,2.0,1.5,1.0].$$
 
-若 80% SOC 之前触及 4.2 V，则说明该工况不可行，不能用提前 CV 将它伪装为安全动作。BOL 初始化先以 0.5C 充至 90%，再以 0.5C 放至 10%；这段过程不计入寿命或奖励。
+若 80% SOC 之前触及 4.2 V，则说明该工况不可行，不能用提前 CV 将它伪装为安全动作。BOL 初始化仅从通过 formal posterior 与独立 posterior-predictive Gate 的 SBI 样本开始，并按 `configs/cell_specs/lg_mj1_spec.py` 的同构 MJ1 参数化使用 11D 样本，不映射至 O'Kane/Marquis 或改动退化参数。BOL runner 使用作者一致的 Casadi safe 求解器（`rtol=atol=1e-3`、`x_n/x_p/r_n/r_p=20, x_s=10`），只保留固定 11D 参数与 constant SEI。由于作者 SBI 的 `theta_*_init` 表示高 SOC 放电起点，先以额定 `Q_rated=3.5 Ah` 定义的 0.5C（1.75 A）放至 2.5 V 建立 SOC=0 锚点，并将实际完成容量定义为该样本的 `Q_eff`；随后保持同一 ±1.75 A，充入 `0.9 Q_eff` 至 90% SOC，再放出 `0.8 Q_eff` 至 10% SOC。三段均不计入寿命或奖励；电压边界提前结束而未达到相应库仑量时必须 fail closed，不得伪装为 SOC 终点。
 
 ### 4.3 特权信息与析锂判据
 
