@@ -18,7 +18,7 @@
 
 ## 3. 协议合同
 
-- BOL 初始化直接使用 `sbi_raw_flow_center`：从每颗 canonical observation 固定抽取 1,024 个 raw flow 候选的逐维中位数，不作 rejection/接受率筛选。样本按 `configs/cell_specs/lg_mj1_spec.py` 的同构 MJ1 参数化解码，严禁映射至 O'Kane/Marquis 或改动退化参数。BOL runner 固定为作者一致的 Casadi safe（`rtol=atol=1e-3`、`x_n/x_p/r_n/r_p=20, x_s=10`），只保留固定 11D 参数与 constant SEI。作者 SBI `theta_*_init` 是高 SOC 放电起点：先以额定 `Q_rated=3.5 Ah` 的 0.5C（1.75 A）放至 2.5 V 建立 SOC=0 锚点，以实际完成容量为该样本 `Q_eff`；随后保持同一 ±1.75 A，充入 `0.9 Q_eff` 至 90%，再放出 `0.8 Q_eff` 至 10%。三段均不计寿命和奖励；库仑目标以实际积分核对。
+- BOL 初始化直接使用 `sbi_raw_flow_center`：从每颗 canonical observation 固定抽取 1,024 个 raw flow 候选的逐维中位数，不作 rejection/接受率筛选。样本按 `configs/cell_specs/lg_mj1_spec.py` 的同构 MJ1 参数化解码，严禁映射至 O'Kane/Marquis 或改动退化参数。BOL runner 固定为作者一致的 Casadi safe（`rtol=atol=1e-3`、`x_n/x_p/r_n/r_p=20, x_s=10`），只保留固定 11D 参数与 constant SEI。作者 SBI `theta_*_init` 是高 SOC 放电起点：先以 0.5C 放至 2.5 V 建立 SOC=0 锚点与样本 `Q_eff`，再以 0.5C CC 充电；80% 后先到 4.2 V 时转 CV，90% 库仑 SOC 或 0.175 A 先到即停。电流截止先到时保留实际 SOC并按实际充入量放至 10%，不得伪称达到 90%；80% 前到 4.2 V仍失败。全部初始化步骤不计寿命和奖励。
 - 动作 `[C1,C2,C3,C4]` 分别控制 10–20、20–40、40–60、60–80% SOC。
 - `Cmin=[0.5,0.5,0.5,0.5]`，`Cmax=[2.0,2.0,1.5,1.0]`。
 - 80% 后电流不超过 C4，升至 4.2 V 后 CV；90% SOC 或 0.175 A 先到即停。
@@ -54,7 +54,9 @@ SCU 补全试验已批准静置端点基线与本 RPT 脉冲/松弛辨识的 R0�
 
 ## 7. 验证
 
-已授权的 SBI 中心 BOL 对比按各自 canonical inference/held-out CC 的电流中位数独立重放，保持真实时间、CC 边界并报告覆盖率。三段 0.5C BOL 单独保存状态。当前 PyBaMM 的总 SEI 厚度键取源内外层之和，摩尔体积保留原相同值，不借用其他参数集。真实求解提交 CPUcompute。
+已授权的 SBI 中心 BOL 对比按各自 canonical inference/held-out CC 的电流中位数独立重放，保持真实时间、CC 边界并报告覆盖率。0.5C BOL 的锚定、CC、可选 CV 和放电分别保存状态及终止原因。当前 PyBaMM 的总 SEI 厚度键取源内外层之和，摩尔体积保留原相同值，不借用其他参数集。真实求解提交 CPUcompute。
+
+`20260923_cccv_run03` 已完成十颗 CC-CV BOL：Cell78/79/82/91 使用 CV，其余六颗由 CC 达到 90%，十颗均随后放至 10%。CV 命名 target event 只允许 `2e-5 Ah` 内的求解器 residual；保存实际 SOC，不把 event 结果硬裁剪成 0.9。
 
 ```bash
 PYTHONPATH=src pytest tests/test_simulator.py \

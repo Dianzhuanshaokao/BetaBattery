@@ -36,6 +36,11 @@ results/sbi_lg_mj1/
 - Li et al. (2025) 7D prior 在 log10 坐标采用截断三角分布：Table-3 五耦合 best fit 为 mode，Zenodo `Full_Exp2_NC_SA` 扫描端点为 bounds。正/负 LAM target 是 `[s-1]` proportional term；negative cracking 采用论文 `kcr` 的显式温度函数。审计来源为 `results/degradation_priors/li2025_7d_source_audit.json`。
 - 使用主动代理辅助贝叶斯标定，但最终 posterior 候选必须真实 P2D 验证。
 - 五通道标定目标固定为 `[SOH,R,LLI,LAM_NE,LAM_PE]`。
+- 五通道代码顺序固定为 `[soh_pct,resistance_ohm,lli_pct,lam_ne_pct,lam_pe_pct]`。生成器 `scripts/build_mj1_degradation_observations.py` 从十颗 canonical summary/audit view 原子发布 `results/degradation_calibration/lg_mj1_25c/observation_manifest/{observations.csv,manifest.json}`；每通道单独 mask 并保留测量 ID、源哈希、SBI center 与 BOL 状态。全部 RPT 保留，缺失 LLI/LAM 只能为空且 mask=false，禁止插值、补零、保持或跨记录转移；部分 DVA 三元组或未登记标签必须报错。
+- mask-aware likelihood 对每颗 cell 分通道取首个有效 reference，R 转成 `value/reference-1`，SOH/LLI/LAM 转成 `value-reference`；Student-t NLL 只索引 mask=true 数据并先按通道有效数平均。注册合同固定 `ν=4`、观测 q95-q05 通道尺度与五通道等权；validation 为零 P2D 的观测/数学检查，不得描述为退化 posterior 或 P2D predictive 通过。
+- `mj1_ageing_exposure.py` 分别计算 RPT 程序段之间、首个 RPT 前与最后 RPT 后 `phase=ageing` 的容量计数器正增量，按 measurement 隔离充/放电 Ah；前置与尾部结果不进入 RPT 间似然。测量首末跨度与最大内部采样空档另列，禁止跨稀疏样本用电流端点插值制造 Ah。逐 run 源行引用供后续 P2D 按原工况重放，不伪造 cycle。`mj1_resistance_protocol.py` 将首个有效 30 s 放电脉冲绑定到紧邻静置末点，实测和模拟都用同一 ΔV/ΔI 端点差。脉冲 SOC 未验证时保留为空；模拟值只有在匹配 RPT 脉冲前状态后才能参与联合似然。
+- 十颗 exposure 审计共 132 个相邻 RPT 间隔、347,768 条 ageing run、128 条已选中放电脉冲；10 个间隔无 ageing run。Cell89 首个 RPT 前 2,777 条 run 为充/放电 381.18/381.48 Ah，Cell85 最后 RPT 后 469 条为 4.55/4.78 Ah，均不纳入 RPT 间拟合。RPT 间源计数器增量为充/放电 44,867.49/45,873.81 Ah。最长内部采样空档 17.23 天；128 个源端点 R 与 canonical summary 完全一致，未知空档不作为零电流或物理 cycle。
+- 下游 `rpt_label` 依据首个源 RPT 前是否有 ageing run 给定显示偏移：Cell89 的源 `rpt_id=0` 显示 `RPT1`，其他电芯源 `rpt_id=0` 显示 `RPT0`。后续源段顺延；源 `rpt_id`、measurement ID 与 DVA published_records 不重编号。标签不等于物理检查完整性判断。
 - 每通道先归一化；全局通道权重默认不动。若明确批准学习，只允许 logits→softmax + 弱正则，并与观测噪声尺度解耦。
 - DVA 只提供相对 LLI/LAM 标签，不得被误用为本征参数反演。
 

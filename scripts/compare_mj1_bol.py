@@ -51,6 +51,12 @@ def step_frame(solution):
     ))
 
 
+def final_state_vector(solution):
+    """Serialize only the final model state when an experiment used mixed controls."""
+    last_state = getattr(solution, "last_state", solution)
+    return np.asarray(last_state.y[:, -1]).ravel()
+
+
 def run_cell(args):
     baseline = args.cell_id == 0
     cell = 78 if baseline else args.cell_id
@@ -115,14 +121,21 @@ def run_cell(args):
         report['bol_legs'].append(dict(**asdict(leg), delivered_ah=result.delivered_ah,
             duration_s=float(frame.time_s.iloc[-1]), final_voltage_v=float(frame.voltage_v.iloc[-1]),
             voltage_cutoff_reached=result.voltage_limit_reached,
+            current_limit_reached=result.current_limit_reached,
+            charge_target_reached=result.charge_target_reached,
             termination=result.state.cycles[-1].steps[-1].termination))
         write_json(target / 'report.json', report)
         return result
 
     try:
         bol = execute_bol_initialization(sample, record_leg)
-        np.save(target / 'final_state.npy', np.asarray(bol.final_state.y[:, -1]).ravel())
-        report['bol'] = dict(status='completed', effective_capacity_ah=bol.effective_capacity_ah, final_soc=0.1)
+        np.save(target / 'final_state.npy', final_state_vector(bol.final_state))
+        report['bol'] = dict(
+            status='completed', effective_capacity_ah=bol.effective_capacity_ah,
+            charge_cc_ah=bol.charge_cc_ah, charge_cv_ah=bol.charge_cv_ah,
+            charge_end_soc=bol.charge_end_soc, reached_90pct=bol.reached_90pct,
+            charge_termination=bol.charge_termination, final_soc=bol.final_soc,
+        )
     except Exception:
         trace = traceback.format_exc()
         (target / 'bol_error.txt').write_text(trace)
@@ -145,12 +158,14 @@ def summarize(root):
         legs = r['bol_legs']
         if legs:
             b['anchor_capacity_ah'] = legs[0]['delivered_ah']
-        if len(legs) >= 2:
-            b['charge_delivered_ah'] = legs[1]['delivered_ah']
-            b['charge_target_ah'] = legs[1]['target_ah']
-            b['charge_end_soc'] = legs[1]['delivered_ah'] / legs[0]['delivered_ah']
-            if b['status'] == 'error' and legs[1]['voltage_cutoff_reached'] and b['charge_delivered_ah'] < b['charge_target_ah']:
-                b['outcome'] = 'charge_voltage_cutoff_before_90pct'
+        if b['status'] == 'completed':
+            b['outcome'] = (
+                'completed_to_10pct_from_90pct'
+                if b['reached_90pct']
+                else 'completed_to_10pct_after_cv_current_cutoff'
+            )
+        elif 'before 80% SOC' in b.get('error', ''):
+            b['outcome'] = 'charge_voltage_cutoff_before_80pct'
         b.setdefault('outcome', b['status'])
         bol_rows.append(b)
     pd.DataFrame(bol_rows).to_csv(root/'bol_summary.csv', index=False)
@@ -182,7 +197,7 @@ def summarize(root):
         ax.axhline(4.2, ls=':', color='gray'); ax.axhline(2.5, ls=':', color='gray')
         ax.set(title=f"Cell {r['cell_id']}: {bol_outcome[r['cell_id']]}", xlabel='Cumulative time (h)', ylabel='Voltage (V)')
         ax.legend(fontsize=7); ax.grid(alpha=.2)
-    fig.suptitle('BOL conditioning: 0.5C anchor, charge to 90%, discharge to 10%')
+    fig.suptitle('BOL conditioning: 0.5C anchor, CC-CV charge, discharge to 10%')
     fig.savefig(root/'bol_conditioning.png', dpi=160)
     plt.close(fig)
     lines=['# MJ1 SBI-centre DFN versus measured CC', '',
@@ -196,10 +211,15 @@ def summarize(root):
         if c['kind']=='sbi_raw_flow_center':
             lines.append(f"| {c['cell_id']} | {c['role']} | {c.get('rmse_mv', float('nan')):.2f} | {c.get('time_coverage_fraction', 0):.1%} | {c.get('capacity_error_pct', float('nan')):.2f} |")
     lines += ['', '## BOL conditioning', '',
-              '| Cell | Anchor Ah | Charge end SOC | Outcome |', '|---|---:|---:|---|']
+              '| Cell | Anchor Ah | CC Ah | CV Ah | Charge end SOC | Reached 90% | Outcome |',
+              '|---|---:|---:|---:|---:|---|---|']
     for b in bol_rows:
         name = str(b['cell_id']) if b['kind']=='sbi_raw_flow_center' else 'shared prior centre (Cell78 protocol)'
-        lines.append(f"| {name} | {b.get('anchor_capacity_ah', float('nan')):.4f} | {b.get('charge_end_soc', float('nan')):.1%} | {b['outcome']} |")
+        lines.append(
+            f"| {name} | {b.get('anchor_capacity_ah', float('nan')):.4f} | "
+            f"{b.get('charge_cc_ah', float('nan')):.4f} | {b.get('charge_cv_ah', float('nan')):.4f} | "
+            f"{b.get('charge_end_soc', float('nan')):.1%} | {b.get('reached_90pct', False)} | {b['outcome']} |"
+        )
     lines += ['', '## Shared prior-centre baseline', '',
               'Baseline is evaluated on the Cell78 protocol only; it is not a cell-level SBI estimate.', '']
     for c in rows:

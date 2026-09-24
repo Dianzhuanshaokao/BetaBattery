@@ -122,11 +122,13 @@ $$y_{\mathrm{obs}}=\sqrt{t_{\mathrm{norm}}^2+V_{\mathrm{norm}}^2}.$$
 - Python 3.9 / `sbi==0.22.0` 是本地已验证可加载的隔离兼容环境，尚未证实为作者完整训练环境。论文报告 MCMC，但未由已取得材料确定其具体 sampler 为 NUTS。`36930` NUTS 试验未通过；相关未提交 SBI pilot 代码、配置、测试及结果已按用户要求移出活动目录作本地归档，当前清洗发布不提供正式 posterior 入口。后续实现必须先核验曲线/训练协议，不得自动恢复实验采样器、裁剪越界 NSF 样本或放宽 prior 掩盖问题。原模型、已安装环境、原始数据与已发布审查证据不因 pilot 清理被删除。
 - 十颗电芯采用分层后验汇总，保留 cell-level 差异与 population posterior；下游每个循环从 posterior 重新采样。
 - 标称容量为 `3.5 Ah`；BOL 容量基准取十颗电芯第一条合格 C/20 容量的中位数。
-- BOL 直接接收 `sbi_raw_flow_center` 的 11 维模型坐标，不对 `theta_*_init` 执行 prior-support 裁剪或 Gate。11D 坐标按 `configs/cell_specs/lg_mj1_spec.py` 的同构 MJ1 参数化解码，绝不映射到 O'Kane/Marquis 或更改退化参数。BOL runner 固定使用作者一致的 `CasadiSolver(mode="safe", rtol=atol=1e-3)` 与 `x_n/x_p/r_n/r_p=20, x_s=10` 网格，DFN 仅保留固定 11D 参数与 constant SEI，不启用/标定退化参数。作者 SBI 的 `theta_*_init` 是高 SOC 放电起点，因此先以额定 `Q_rated=3.5 Ah` 定义的 `0.5C=1.75 A` 放至 `2.5 V` 建立 SOC=0 锚点，并将实际完成容量定义为该样本的 `Q_eff`；再以同一 ±1.75 A 充入 `0.9 Q_eff` 至 90% SOC、放出 `0.8 Q_eff` 至 10% SOC。锚定与两段条件化均不计 EOL、奖励或训练标签；库仑目标仍须以实际积分核对。
+- BOL 直接接收 `sbi_raw_flow_center` 的 11 维模型坐标，不对 `theta_*_init` 执行 prior-support 裁剪或 Gate。11D 坐标按 `configs/cell_specs/lg_mj1_spec.py` 的同构 MJ1 参数化解码，绝不映射到 O'Kane/Marquis 或更改退化参数。BOL runner 固定使用作者一致的 `CasadiSolver(mode="safe", rtol=atol=1e-3)` 与 `x_n/x_p/r_n/r_p=20, x_s=10` 网格，DFN 仅保留固定 11D 参数与 constant SEI，不启用/标定退化参数。作者 SBI 的 `theta_*_init` 是高 SOC 放电起点，因此先以额定 `Q_rated=3.5 Ah` 定义的 `0.5C=1.75 A` 放至 `2.5 V` 建立 SOC=0 锚点，并将实际完成容量定义为该样本的 `Q_eff`。随后以 0.5C CC 充电；若 90% 库仑 SOC 先到则停止充电，若 80% 后先到 4.2 V 则转 4.2 V CV，并在 90% SOC 或 `0.175 A` 先到时结束。80% 前到 4.2 V 仍为不可行；若 CV 电流截止先到则保存实际 SOC、不得称达到 90%，并按实际充入量放电至 10%。锚定、CC、可选 CV 与放电均不计 EOL、奖励或训练标签，所有 SOC 以实际积分核对。
 
 ### 4.2 DVA 与 Stage 1：退化参数
 
-本次已授权十颗保存 SBI raw-flow 中心的 Casadi-safe BOL/P2D 仿真与实测对比。以各自 canonical inference/held-out CC 测量的电流中位数独立重放至 2.5 V，比较公共真实时间轴上的电压误差、持续时间和 CC 容量；保留时间覆盖率，不伸缩时间、不拼 CV。三段 0.5C BOL 条件化另报状态，无匹配实测协议时不直接宣称其误差。PyBaMM 新版 SEI 键由原内外层厚度之和及相同摩尔体积适配，保持 SBI 膜电阻与 theta；计算在 CPUcompute，结果写 results。
+本次已授权十颗保存 SBI raw-flow 中心的 Casadi-safe BOL/P2D 仿真与实测对比。以各自 canonical inference/held-out CC 测量的电流中位数独立重放至 2.5 V，比较公共真实时间轴上的电压误差、持续时间和 CC 容量；保留时间覆盖率，不伸缩时间、不拼 CV。0.5C BOL 的锚定、CC、可选 CV 与放电分别报告状态，无匹配实测协议时不直接宣称其误差。PyBaMM 新版 SEI 键由原内外层厚度之和及相同摩尔体积适配，保持 SBI 膜电阻与 theta；计算在 CPUcompute，结果写 results。
+
+2026-09-23 的 CC-CV BOL 重放保存在 `results/sbi_lg_mj1/bol_comparison/20260923_cccv_run03/`：十颗均达到命名 90% 库仑 target 并放至 10%；Cell78/79/82/91 在 80% 后转 CV，其余六颗由 CC 直接达到目标；没有 0.175 A 先到或 80% 前到 4.2 V。CV target 接受 PyBaMM 命名 event 的 `1e-5 Ah` residual，但仅在 shortfall `<=2e-5 Ah` 时通过；报告保留实际积分 SOC，不裁剪为 0.9。
 
 - DVA 使用完整 C/20 实测放电与固定 MJ1 OCP，独立识别诊断参考和相对 LLI/LAM；不依赖 SBI posterior，不把诊断有效容量/对齐参数解释为 SBI 本征参数。
 - `src/degradation/` 必须提供可独立测试的五机理耦合模型：SEI、干涸/电解液损失、析锂-剥离-死锂、LAM、颗粒开裂及裂纹面 SEI。
@@ -136,6 +138,12 @@ $$y_{\mathrm{obs}}=\sqrt{t_{\mathrm{norm}}^2+V_{\mathrm{norm}}^2}.$$
 - SEI activation energy 与 negative-diffusivity activation energy 在 25°C 阶段冻结，进入 45°C 阶段后再解冻。
 - 标定采用信息先验 + 主动代理辅助贝叶斯反演；最终候选必须回到真实 P2D 验证。
 - 观测损失的五通道为 `[SOH, R, LLI, LAM_NE, LAM_PE]`。先逐通道归一化；全局权重默认冻结。若后续学习权重，只允许无约束 logits 经 softmax 归一化并加弱正则，不得与噪声尺度绑定。
+- 十颗电芯的五通道观测由 `scripts/build_mj1_degradation_observations.py` 从 canonical expanded audit view 构造，固定顺序为 `[soh_pct,resistance_ohm,lli_pct,lam_ne_pct,lam_pe_pct]`，发布到 `results/degradation_calibration/lg_mj1_25c/observation_manifest/`。全部 RPT 保留，每个通道有独立 mask 和测量 ID；空 LLI/LAM 必须保持空值及 `mask=false`，禁止零填充、插值、前向保持、跨 RPT/电芯借值。LLI/LAM 必须是与 metadata 已发布记录一致的三元组，否则生成失败。
+- 7D likelihood 采用逐 cell/逐通道 reference 对齐：SOH 与 LLI/LAM 使用 `value-reference`，R 使用 `value/reference-1`；只在 mask=true 处计算 Student-t 残差，先按各通道有效点数平均，再等权组合通道，禁止只保留五通道齐全行。当前注册合同固定 `ν=4`，并用观测 q95-q05 作各通道尺度；`scripts/validate_mj1_masked_likelihood.py` 的报告写 `results/degradation_calibration/lg_mj1_25c/likelihood_validation/`。该 validation 确认观测/似然合同，不等于已有退化 posterior，也不运行 P2D。
+- RPT 间 ageing exposure 从 canonical `traces.csv` 的 `phase=ageing` 原始充/放电容量计数器按 measurement 分别取正增量；计数器在同一 measurement 内复位则拒绝，不跨 measurement 作增量，也不跨稀疏采样空档对电流插值。只计算相邻 RPT 程序段末端到下一段起点之间的记录，不把 `rpt_id`、run 数或日历时长换算成物理循环。每段保存测量首末时间跨度、最大内部采样空档、source_row、measurement_id 和 canonical 波形引用；首个 RPT 前及最后 RPT 后的 ageing run 单独计算，排除在 RPT 间似然之外。测量跨度不能证明整段连续观测，间隔剩余日历时间不赋予电流。
+- R 通道使用每个 RPT 的 `summary.resistance_measurement_id` 选出的首个有效 30 s 放电脉冲；实测与模拟均计算紧邻静置末点到脉冲末点的 `(V_p-V_r)/(I_p-I_r)`。模拟时先按源静置时长、实测放电电流和脉冲时长建 step，并在边界将 PyBaMM 放电正电流转为项目放电负电流。源文件未证明脉冲 SOC，保留空值；只有 forward replay 到该 RPT 的对应脉冲前状态后，模拟 R 才能进入 7D likelihood。
+- 2026-09-23 的 exposure manifest 已审计十颗全部 58,899,632 条 trace：132 个相邻 RPT 间隔含 347,768 条 ageing run，选择 128 条与 summary 绑定的放电脉冲；10 个间隔无 ageing 记录。另有 Cell89 首个 RPT 前 2,777 条 ageing run（充/放电 381.18/381.48 Ah）和 Cell85 最后 RPT 后 469 条（4.55/4.78 Ah），分别保留，不参与 RPT 间似然。RPT 间正式计数器增量为充电 44,867.49 Ah、放电 45,873.81 Ah。128 条脉冲端点重算的 R 与已发布 summary 一致，SOC 均未推断。早期用稀疏电流端点跨空档插值产生的 Ah 结果已撤回；最长内部采样空档为 17.23 天，不能据同一 Step 名称假设电流在空档内连续。
+- 对首个源 RPT 前已有 `phase=ageing` 记录的电芯，展示标签从 `RPT1` 开始。当前仅 Cell89 满足该条件：稳定的源 `rpt_id=0` 展示为 `RPT1`，后续源段标签顺延；其余电芯源 `rpt_id=0` 展示为 `RPT0`。`rpt_label` 只供报告与下游观测索引显示，不替换 `rpt_id`、不改 canonical 八文件或已发布 DVA/测量 ID，也不宣称各源段均是完整独立的物理检查。
 
 ## 5. 强类型状态、动作与特权信息合同
 

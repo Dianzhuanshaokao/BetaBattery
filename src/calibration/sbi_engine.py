@@ -7,6 +7,8 @@ from sbi.inference import SNPE_C
 from sbi.utils import BoxUniform
 from torch.distributions import Distribution, Uniform, Normal, constraints
 
+from calibration.mj1_degradation_observations import DEGRADATION_FEATURE_NAMES
+
 class TruncatedNormal(Distribution):
     has_rsample = True
     
@@ -151,10 +153,11 @@ class HybridPrior(Distribution):
             return log_p.sum(dim=-1)
 
 
-SBI_FEATURE_NAMES = ("soh_pct", "lli_pct", "lam_ne_pct", "lam_pe_pct")
+SBI_FEATURE_NAMES = DEGRADATION_FEATURE_NAMES
 SBI_FEATURES_PER_CHECKPOINT = len(SBI_FEATURE_NAMES)
 SBI_FEATURE_CLIP_BOUNDS = (
     (40.0, 105.0),
+    (0.0, float("inf")),
     (0.0, 30.0),
     (0.0, 30.0),
     (0.0, 30.0),
@@ -208,7 +211,7 @@ def compute_weighted_loss(
     Computes the loss between simulated and observed features.
     If use_mpe is True, computes the Mean Percentage Error (MPE) / MAPE.
     Otherwise, computes the weighted MAE with the specified weights.
-    Features per checkpoint: SOH, LLI, LAM_NE, and LAM_PE.
+    Features per checkpoint: SOH, resistance, LLI, LAM_NE, and LAM_PE.
 
     CP0 is treated as the initial state anchor and is skipped entirely.
     Percentage-error terms with near-zero observed denominators are skipped.
@@ -216,15 +219,17 @@ def compute_weighted_loss(
     n_feat_per_cp = SBI_FEATURES_PER_CHECKPOINT
     feature_weights = weights or {
         "soh": 0.5,
+        "resistance": 1.0 / 6.0,
         "lli": 1.0 / 6.0,
         "lam_ne": 1.0 / 6.0,
         "lam_pe": 1.0 / 6.0,
     }
     weighted_features = [
         ("soh", 0),
-        ("lli", 1),
-        ("lam_ne", 2),
-        ("lam_pe", 3),
+        ("resistance", 1),
+        ("lli", 2),
+        ("lam_ne", 3),
+        ("lam_pe", 4),
     ]
     n_feat_per_cond = n_feat_per_cp * len(checkpoints)
     
@@ -244,7 +249,7 @@ def compute_weighted_loss(
                     used_weight = 0.0
                     for name, feat_idx in weighted_features:
                         denom = abs(float(x_obs[offset + feat_idx]))
-                        if denom <= eps:
+                        if not np.isfinite(denom) or denom <= eps:
                             continue
                         err = abs(float(x_sim[offset + feat_idx]) - float(x_obs[offset + feat_idx])) / denom
                         cp_loss += feature_weights[name] * err
@@ -264,7 +269,7 @@ def compute_weighted_loss(
                 used_weight = 0.0
                 for name, feat_idx in weighted_features:
                     denom = abs(float(x_obs[offset + feat_idx]))
-                    if denom <= eps:
+                    if not np.isfinite(denom) or denom <= eps:
                         continue
                     err = np.abs(x_sim[:, offset + feat_idx] - x_obs[offset + feat_idx]) / denom
                     cp_losses += feature_weights[name] * err
@@ -285,7 +290,8 @@ def compute_weighted_loss(
                         continue
                     offset = cond_offset + idx * n_feat_per_cp
                     for name, feat_idx in weighted_features:
-                        loss += feature_weights[name] * abs(x_sim[offset + feat_idx] - x_obs[offset + feat_idx])
+                        if np.isfinite(x_obs[offset + feat_idx]):
+                            loss += feature_weights[name] * abs(x_sim[offset + feat_idx] - x_obs[offset + feat_idx])
                     included += 1
             return loss / max(included, 1)
         else:
@@ -296,7 +302,8 @@ def compute_weighted_loss(
                     continue
                 offset = idx * n_feat_per_cp
                 for name, feat_idx in weighted_features:
-                    losses += feature_weights[name] * np.abs(x_sim[:, offset + feat_idx] - x_obs[offset + feat_idx])
+                    if np.isfinite(x_obs[offset + feat_idx]):
+                        losses += feature_weights[name] * np.abs(x_sim[:, offset + feat_idx] - x_obs[offset + feat_idx])
                 included += 1
             return losses / max(included, 1)
 
@@ -313,17 +320,27 @@ def extract_simulation_features(
         matching_rows = sim_summary[sim_summary["checkpoint"] == cp] if not sim_summary.empty else pd.DataFrame()
         if not matching_rows.empty:
             sum_row = matching_rows.iloc[0]
-            features.extend([
+            checkpoint_features = [
                 float(sum_row.get("soh_pct", 100.0)),
+                float(sum_row.get("resistance_ohm", sum_row.get("dcir_ohm", sum_row.get("r50_ohm", np.nan)))),
                 float(sum_row.get("lli_pct", 0.0)),
                 float(sum_row.get("lam_ne_pct", 0.0)),
                 float(sum_row.get("lam_pe_pct", 0.0)),
-            ])
+            ]
+            if not np.isfinite(checkpoint_features).all():
+                if not penalize_missing_checkpoints:
+                    return None
+                # Failure sentinel for a simulated checkpoint only; experimental
+                # missingness remains NaN and is controlled by observation masks.
+                checkpoint_features = [0.0, 1.0, 100.0, 100.0, 100.0]
+            features.extend(checkpoint_features)
         else:
             if not penalize_missing_checkpoints:
                 return None
+            # Failure sentinel for a simulated checkpoint only.
             features.extend([
                 0.0,
+                1.0,
                 100.0,
                 100.0,
                 100.0,
@@ -588,16 +605,15 @@ def extract_features_from_experimental_data(
     for cp in checkpoints:
         cp_summary = summary_df[summary_df["checkpoint"] == cp]
         if not cp_summary.empty:
-            soh = float(cp_summary.iloc[0]["soh_pct"])
-            lli = float(cp_summary.iloc[0].get("lli_pct", 0.0))
-            lam_ne = float(cp_summary.iloc[0].get("lam_ne_pct", 0.0))
-            lam_pe = float(cp_summary.iloc[0].get("lam_pe_pct", 0.0))
+            row = cp_summary.iloc[0]
+            soh = float(row.get("soh_pct", np.nan))
+            resistance = float(row.get("resistance_ohm", row.get("dcir_ohm", row.get("r50_ohm", np.nan))))
+            lli = float(row.get("lli_pct", np.nan))
+            lam_ne = float(row.get("lam_ne_pct", np.nan))
+            lam_pe = float(row.get("lam_pe_pct", np.nan))
         else:
-            soh = 0.0
-            lli = 100.0
-            lam_ne = 100.0
-            lam_pe = 100.0
+            soh = resistance = lli = lam_ne = lam_pe = np.nan
 
-        features.extend([soh, lli, lam_ne, lam_pe])
+        features.extend([soh, resistance, lli, lam_ne, lam_pe])
 
     return np.array(features, dtype=float)

@@ -24,6 +24,7 @@ from calibration.run_sequential_calibration import (  # noqa: E402
     extract_features_from_experimental_data,
     run_multi_condition_simulation,
 )
+from calibration.mj1_degradation_observations import DEGRADATION_FEATURE_NAMES  # noqa: E402
 from calibration.sbi_engine import (  # noqa: E402
     HybridPrior,
     SBI_FEATURES_PER_CHECKPOINT,
@@ -244,10 +245,16 @@ def optimize_parameters_against_surrogate(
         x_pred_np = x_pred.detach().cpu().numpy()
         loss_value = compute_weighted_loss(x_pred_np, x_obs_np, checkpoints=checkpoints, use_mpe=True)
 
-        # Recompute the differentiable equivalent for the active four-feature loss.
+        # Recompute the differentiable equivalent for the active five-feature loss.
         loss = torch.zeros((), dtype=torch.float32, device=device)
         included = 0
-        feature_weights = [(0, 0.5), (1, 1.0 / 6.0), (2, 1.0 / 6.0), (3, 1.0 / 6.0)]
+        feature_weights = [
+            (0, 0.5),
+            (1, 1.0 / 6.0),
+            (2, 1.0 / 6.0),
+            (3, 1.0 / 6.0),
+            (4, 1.0 / 6.0),
+        ]
         n_feat_per_cond = SBI_FEATURES_PER_CHECKPOINT * len(checkpoints)
         n_cond = max(len(x_obs_np) // n_feat_per_cond, 1)
         for cond_idx in range(n_cond):
@@ -260,7 +267,7 @@ def optimize_parameters_against_surrogate(
                 used_weight = 0.0
                 for feat_idx, weight in feature_weights:
                     obs = float(x_obs_np[offset + feat_idx])
-                    if abs(obs) <= 1e-6:
+                    if not np.isfinite(obs) or abs(obs) <= 1e-6:
                         continue
                     cp_loss = cp_loss + weight * torch.abs(x_pred[offset + feat_idx] - obs) / abs(obs)
                     used_weight += weight
@@ -414,7 +421,7 @@ def compute_and_save_residual_bias(
 ) -> dict[str, Any]:
     """Compute and export residual error bias delta between observation and simulation."""
     if feature_names is None:
-        feature_names = ["soh_pct", "lli_pct", "lam_ne_pct", "lam_pe_pct"]
+        feature_names = list(DEGRADATION_FEATURE_NAMES)
 
     x_obs_arr = np.asarray(x_obs, dtype=float)
     x_sim_arr = np.asarray(x_sim, dtype=float)

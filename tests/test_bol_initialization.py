@@ -4,12 +4,14 @@ from types import SimpleNamespace
 
 from degradation.initialization import (
     CasadiSafeMj1BolRunner,
+    ConstantVoltageLeg,
     LegExecution,
     BolInitializationError,
     build_bol_conditioning_plan,
     decode_mj1_intrinsic_sample,
     execute_bol_initialization,
     integrate_leg_capacity_ah,
+    capacity_state_delta_ah,
     leg_experiment_string,
     require_leg_completion,
 )
@@ -88,7 +90,105 @@ def test_bol_execution_chains_anchor_and_conditioning_without_degradation_parame
     assert calls[2][2] == "after_charge_to_90pct"
 
 
-def test_bol_execution_stops_before_the_final_leg_when_charge_hits_voltage_early():
+def test_bol_execution_uses_cv_when_voltage_is_reached_after_eighty_percent():
+    calls = []
+
+    def runner(_parameter_values, leg, _starting_state):
+        calls.append(leg)
+        if leg.name == "soc_zero_anchor":
+            return LegExecution(3.2, True, "soc_zero")
+        if leg.name == "charge_to_90pct":
+            return LegExecution(2.64, True, "after_cc", termination="voltage")
+        if leg.name == "charge_cv_to_90pct":
+            assert isinstance(leg, ConstantVoltageLeg)
+            return LegExecution(
+                0.24,
+                False,
+                "after_cv",
+                termination="coulomb_target",
+                charge_target_reached=True,
+            )
+        assert leg.name == "discharge_to_10pct"
+        assert leg.target_ah == pytest.approx(2.56)
+        return LegExecution(leg.target_ah, False, "after_discharge")
+
+    result = execute_bol_initialization(_sample(), runner)
+
+    assert [leg.name for leg in calls] == [
+        "soc_zero_anchor",
+        "charge_to_90pct",
+        "charge_cv_to_90pct",
+        "discharge_to_10pct",
+    ]
+    assert result.charge_cc_ah == pytest.approx(2.64)
+    assert result.charge_cv_ah == pytest.approx(0.24)
+    assert result.charge_end_soc == pytest.approx(0.9)
+    assert result.reached_90pct is True
+    assert result.final_state == "after_discharge"
+
+
+def test_bol_execution_accepts_cv_current_cutoff_without_claiming_ninety_percent():
+    calls = []
+
+    def runner(_parameter_values, leg, _starting_state):
+        calls.append(leg)
+        if leg.name == "soc_zero_anchor":
+            return LegExecution(3.2, True, "soc_zero")
+        if leg.name == "charge_to_90pct":
+            return LegExecution(2.64, True, "after_cc", termination="voltage")
+        if leg.name == "charge_cv_to_90pct":
+            return LegExecution(
+                0.10,
+                False,
+                "after_cv",
+                termination="current_cutoff",
+                current_limit_reached=True,
+            )
+        assert leg.target_ah == pytest.approx(2.42)
+        return LegExecution(leg.target_ah, False, "after_discharge")
+
+    result = execute_bol_initialization(_sample(), runner)
+
+    assert result.charge_end_soc == pytest.approx(2.74 / 3.2)
+    assert result.reached_90pct is False
+    assert result.charge_termination == "current_cutoff_before_90pct"
+    assert calls[-1].target_ah == pytest.approx(2.42)
+
+
+def test_named_cv_target_accepts_only_the_pybamm_event_residual():
+    def runner(_parameter_values, leg, _starting_state):
+        if leg.name == "soc_zero_anchor":
+            return LegExecution(3.2, True, "soc_zero")
+        if leg.name == "charge_to_90pct":
+            return LegExecution(2.64, True, "after_cc")
+        if leg.name == "charge_cv_to_90pct":
+            return LegExecution(
+                0.23999,
+                False,
+                "after_cv",
+                charge_target_reached=True,
+            )
+        return LegExecution(leg.target_ah, False, "after_discharge")
+
+    result = execute_bol_initialization(_sample(), runner)
+
+    assert result.reached_90pct is True
+    assert result.charge_end_soc == pytest.approx((2.64 + 0.23999) / 3.2)
+
+
+def test_named_cv_target_cannot_hide_a_material_coulomb_shortfall():
+    def runner(_parameter_values, leg, _starting_state):
+        if leg.name == "soc_zero_anchor":
+            return LegExecution(3.2, True, "soc_zero")
+        if leg.name == "charge_to_90pct":
+            return LegExecution(2.64, True, "after_cc")
+        return LegExecution(0.23, False, "after_cv", charge_target_reached=True)
+
+    with pytest.raises(BolInitializationError, match="before 90% SOC"):
+        execute_bol_initialization(_sample(), runner)
+
+
+def test_bol_execution_stops_when_charge_hits_voltage_before_eighty_percent():
     calls = []
 
     def runner(_parameter_values, leg, _starting_state):
@@ -97,7 +197,7 @@ def test_bol_execution_stops_before_the_final_leg_when_charge_hits_voltage_early
             return LegExecution(3.2, True, "soc_zero")
         return LegExecution(2.0, True, "invalid_charge")
 
-    with pytest.raises(BolInitializationError, match="before its coulomb target"):
+    with pytest.raises(BolInitializationError, match="before 80% SOC"):
         execute_bol_initialization(_sample(), runner)
     assert calls == ["soc_zero_anchor", "charge_to_90pct"]
 
@@ -123,6 +223,10 @@ def test_casadi_runner_capacity_integral_is_unsigned_and_voltage_anchor_is_stric
     assert runner.voltage_limit_reached(plan.legs[1], 4.199999) is False
 
 
+def test_capacity_state_delta_uses_solver_integrated_charge_not_sparse_trapezoids():
+    assert capacity_state_delta_ah([0.6769, 0.50, 0.3547]) == pytest.approx(0.3222)
+
+
 def test_casadi_runner_builds_author_solver_and_resumes_from_the_previous_state(monkeypatch):
     records = {}
 
@@ -134,6 +238,7 @@ def test_casadi_runner_builds_author_solver_and_resumes_from_the_previous_state(
         "Time [s]": Variable([0, 1800, 3600]),
         "Current [A]": Variable([-1.75, -1.75, -1.75]),
         "Terminal voltage [V]": Variable([3.8, 3.0, 2.5]),
+        "Discharge capacity [A.h]": Variable([0.0, 0.875, 1.75]),
     }
     solution = SimpleNamespace(cycles=[SimpleNamespace(steps=[step])])
 

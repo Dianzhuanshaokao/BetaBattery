@@ -69,11 +69,23 @@ DVA 使用固定 MJ1 OCP 和独立实验参考定义相对 LLI/LAM，不依赖 S
 
 ### Stage B：五机理 P2D 与全寿命数据工厂
 
-十颗 SBI 中心的 BOL/实测对比入口为 `scripts/compare_mj1_bol.py`，Slurm 提交脚本为 `slurm/compare_mj1_bol.sbatch`。先按各自 inference 与独立 held-out CC 电流中位数重放至 2.5 V，比较共同真实时间上的电压、持续时间与 CC 容量并报告覆盖率；再单独执行三段 BOL 条件化。该实验保持 constant SEI，结果不代表退化先验标定完成。PyBaMM 新版参数键适配保持原始总 SEI 厚度、膜电阻和 SBI theta。
+十颗 SBI 中心的 BOL/实测对比入口为 `scripts/compare_mj1_bol.py`，Slurm 提交脚本为 `slurm/compare_mj1_bol.sbatch`。先按各自 inference 与独立 held-out CC 电流中位数重放至 2.5 V，比较共同真实时间上的电压、持续时间与 CC 容量并报告覆盖率；再执行锚定、CC、可选 CV 和放电 BOL 条件化。该实验保持 constant SEI，结果不代表退化先验标定完成。PyBaMM 新版参数键适配保持原始总 SEI 厚度、膜电阻和 SBI theta。
+
+最新 CC-CV BOL 结果位于 `results/sbi_lg_mj1/bol_comparison/20260923_cccv_run03/`：十颗均完成至 10%，其中 Cell78/79/82/91 在 80% 后到 4.2 V并转 CV，其余六颗 CC 直接达到 90%；没有电流截止先到或 80% 前过压。报告保留 CC/CV Ah、命名 termination 和实际积分 SOC。
 
 PyBaMM DFN/P2D 同时建模 SEI、干涸、析锂/剥离/死锂、LAM、颗粒开裂及裂纹面 SEI。退化机理依据为 [`10.1038/s41467-025-57968-3`](https://doi.org/10.1038/s41467-025-57968-3)，参考实现来源为 Zenodo `14995785`。
 
 25°C Stage A 使用 7D Li et al. (2025) informative prior：Table-3 五耦合 best fit 是众数，Zenodo `Full_Exp2_NC_SA` 参数扫描范围是截断三角分布端点，所有正值参数在 log10 空间定义。正/负 LAM 直接对齐 PyBaMM `[s-1]` proportional-term 参数；负极裂纹率通过论文 `kcr` 的显式温度函数注入，不能沿用旧硬编码常数。来源、单位和完整性哈希见 `results/degradation_priors/li2025_7d_source_audit.json`。
+
+Stage A 实验观测固定为 `[SOH,R,LLI,LAM_NE,LAM_PE]` 五通道。`scripts/build_mj1_degradation_observations.py` 保留十颗电芯全部 142 个 RPT，并为每个通道输出独立 mask、测量 ID、源哈希和 SBI center 绑定；当前有效数为 SOH 133、R 128、LLI/LAM 各 29，五通道同时有效 25。未发布的 LLI/LAM 在 `results/degradation_calibration/lg_mj1_25c/observation_manifest/` 中保持空值和 `mask=false`，不插值、不补零、不前向保持。
+
+注册 likelihood 按 cell/通道 first-observed reference 对齐，R 使用 `ΔR/R_ref`，其余通道使用差值；Student-t 损失只读取 mask=true 的位置，先逐通道按有效点数平均再等权组合。合同固定 `ν=4` 并用观测 q95-q05 作通道尺度；`scripts/validate_mj1_masked_likelihood.py` 输出 `results/degradation_calibration/lg_mj1_25c/likelihood_validation/validation_report.json`。该报告验证缺测与似然合同，不运行 P2D，也不代表已有退化 posterior。
+
+`scripts/build_mj1_ageing_exposure.py` 从十颗 canonical traces 按 measurement 内充/放电容量计数器的正增量计算 RPT 间 ageing 电量，并保留逐 run 的源行和波形引用、测量首末跨度和最大内部采样空档；不跨无样本空档插值电流。首个 RPT 前及最后 RPT 后的 run 另存 `outside_runs.csv`，不推断物理循环。`resistance_pulses.csv` 记录每个 RPT 首个有效 30 s 放电脉冲与紧邻静置末点的源坐标、时长、端电压/电流，模拟端按同一端点差分定义 R。脉冲 SOC 在源中未知；正式 P2D R 比较仍需先重放至对应 RPT 脉冲前的内部状态。
+
+已发布 `results/degradation_calibration/lg_mj1_25c/ageing_exposure/manifest.json`：十颗共 132 个 RPT 间隔、347,768 条 RPT 间 ageing run、128 条选中 R 脉冲；10 个间隔没有 ageing 记录。RPT 间源计数器充/放电分别为 44,867.49/45,873.81 Ah。Cell89 首个 RPT 前的 2,777 条 run 计数为 381.18/381.48 Ah，Cell85 最后 RPT 后的 469 条为 4.55/4.78 Ah，均单独归档。早期稀疏电流端点跨长空档插值的 Ah 结果已撤回；最长内部采样空档 17.23 天，不得以 Step 名称补出该时段的电流。全部 128 条 R 由源端点复算与 summary 一致，脉冲 SOC 均留空。
+
+有首个 RPT 前 ageing 历史时，展示标签从 `RPT1` 开始；Cell89 的源 `rpt_id=0` 因此前置使用展示为 `RPT1`，源 `rpt_id=1` 展示为 `RPT2`。源 ID 继续用于测量、DVA 和 source_row 关联；标签只表达观测顺序，不证明源区段都是完整的物理 RPT。其他九颗无首个 RPT 前 ageing，仍从 `RPT0` 展示。
 
 正式数据集为六个 VITO duty strata 各 1000 条 BOL→80% SOH 主干，共 6000 条。每层包含 900 条全局 Sobol、50 条 0.5C 邻域和 50 条 1C 邻域；动作每 100 圈更换。每条主干在 SOH `97.5/95/90/85/82%` 处产生四个不回写主干的单循环反事实，因此共 120,000 个分叉。
 
@@ -192,7 +204,7 @@ Actor 的 `LifecycleState` 在此基础上增加一个无量纲 `uncertainty_sco
 
 $$C_{min}=[0.5,0.5,0.5,0.5],\qquad C_{max}=[2.0,2.0,1.5,1.0].$$
 
-若 80% SOC 之前触及 4.2 V，则说明该工况不可行，不能用提前 CV 将它伪装为安全动作。BOL 初始化直接使用每颗 `sbi_raw_flow_center`，并按 `configs/cell_specs/lg_mj1_spec.py` 的同构 MJ1 参数化使用 11D 样本，不映射至 O'Kane/Marquis 或改动退化参数。BOL runner 使用作者一致的 Casadi safe 求解器（`rtol=atol=1e-3`、`x_n/x_p/r_n/r_p=20, x_s=10`），只保留固定 11D 参数与 constant SEI。由于作者 SBI 的 `theta_*_init` 表示高 SOC 放电起点，先以额定 `Q_rated=3.5 Ah` 定义的 0.5C（1.75 A）放至 2.5 V 建立 SOC=0 锚点，并将实际完成容量定义为该样本的 `Q_eff`；随后保持同一 ±1.75 A，充入 `0.9 Q_eff` 至 90% SOC，再放出 `0.8 Q_eff` 至 10% SOC。三段均不计入寿命或奖励；库仑目标以实际积分核对。
+若 80% SOC 之前触及 4.2 V，则说明该工况不可行，不能用提前 CV 将它伪装为安全动作。BOL 初始化直接使用每颗 `sbi_raw_flow_center`，并按 `configs/cell_specs/lg_mj1_spec.py` 的同构 MJ1 参数化使用 11D 样本，不映射至 O'Kane/Marquis 或改动退化参数。BOL runner 使用作者一致的 Casadi safe 求解器（`rtol=atol=1e-3`、`x_n/x_p/r_n/r_p=20, x_s=10`），只保留固定 11D 参数与 constant SEI。由于作者 SBI 的 `theta_*_init` 表示高 SOC 放电起点，先以额定 `Q_rated=3.5 Ah` 定义的 0.5C（1.75 A）放至 2.5 V 建立 SOC=0 锚点并定义 `Q_eff`；再以 0.5C CC 充电，80% 后触及 4.2 V 时转 CV，90% 库仑 SOC 或 0.175 A 先到即停。电流截止先到时保存实际 SOC、不得称达到 90%，随后按实际充入量放至 10%；全部初始化步骤均不计寿命或奖励。
 
 ### 4.3 特权信息与析锂判据
 
