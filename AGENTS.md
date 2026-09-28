@@ -111,7 +111,7 @@
 - 新文件先确定唯一职责和稳定入口，再创建；通用 Joule 文件用 `joule_mj1_<purpose>`，0.1C SBI 用 `sbi_0p1c_<purpose>`，Python/JSON/脚本采用 ASCII lower_snake_case，测试与模块对应为 `test_<module>.py`。
 - 禁止无语义的 new/final/latest2/test2/tmp 副本或多套功能相同入口；版本写 metadata/Git，独立运行以 job ID 或 UTC run ID 区分。用户指定 `results/SBI_0.1C/`、官方 raw 名称与已有稳定接口为保留例外，不为美观批量改名。
 - `src/` 放可复用计算，`scripts/` 放薄 CLI，`tests/` 是唯一测试目录，不另建 test/。`data/` 放源/清洗产物，`configs/` 放运行合同，`results/` 放科学产物，`scratch/` 放临时/撤回产物，`slurm_logs/` 放日志。
-- `docs/` 只放文献；设计/计划写正式 Issue、AGENTS/README 或本地 `.superpowers/{specs,plans,sdd}/`。不得用整体忽略 docs 掩盖错放文件。
+- `docs/` **只存放与项目相关的文献**；设计/计划写正式 Issue、AGENTS/README 或本地 `.superpowers/specs/`、`.superpowers/plans/`、`.superpowers/sdd/`。不得用整体忽略 docs 掩盖错放文件。
 - 大数组、raw、日志、环境、scratch 不入 Git；results 默认忽略，检查点仅显式选择小型报告/审计/索引，禁止整目录 force-add。小型源 manifest 可提交，运行机私有绝对路径不是可移植合同。
 
 ### 6.2 功能状态与防止过度编辑
