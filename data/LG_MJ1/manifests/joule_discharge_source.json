@@ -1,0 +1,40 @@
+{
+  "kind": "joule_81cell_discharge_source",
+  "paper_doi": "10.1016/j.joule.2026.102343",
+  "data_doi": "10.17632/p5vbbytz3x.1",
+  "software_doi": "10.5281/zenodo.17844207",
+  "repository": "https://github.com/psalmschoi/Rapid-pulse-diagnosis-and-prognosis",
+  "repository_ref": "v1.0.4",
+  "temperature_degc": 25,
+  "cell_ids": "1-81; 405 verified members at nominal cycles 100, 200, 300, 400, 500; no fresh/F Q-V member",
+  "protocol_family": "nominal 25 degC 0.1C full CC-CV RPT discharge; Q-V only, no measured time/current/Step fields",
+  "authorized_use": "2026-09-28 Joule-adapted primary development: source audit, Q-V encoding and new 0.1C SBI workflow; costly simulation/training budgets require separate approval",
+  "container": {
+    "filename": "Rapid-pulse-diagnosis-and-prognosis-v1.0.4.zip",
+    "url": "https://zenodo.org/api/records/17844207/files/psalmschoi/Rapid-pulse-diagnosis-and-prognosis-v1.0.4.zip/content",
+    "bytes": 77493301,
+    "published_md5": "4327a2c491fc87f4b7345181f1fb451e",
+    "destination": "data/LG_MJ1/raw/discharge/Rapid-pulse-diagnosis-and-prognosis-v1.0.4.zip"
+  },
+  "volumes": [
+    {
+      "filename": "discharge.vol1.egg",
+      "bytes": 26214400,
+      "git_blob_sha1": "9aeeb16cab0042ecbae3717f4b87f4bf080cf6fe",
+      "published_md5": null
+    },
+    {
+      "filename": "discharge.vol2.egg",
+      "bytes": 26214400,
+      "git_blob_sha1": "23b22d0e327b43640b78520e42daaf586d160f35",
+      "published_md5": null
+    },
+    {
+      "filename": "discharge.vol3.egg",
+      "bytes": 1962274,
+      "git_blob_sha1": "03f3667a003d7219d8607766808ce094e62f2f6b",
+      "published_md5": null
+    }
+  ],
+  "verification": "Require container bytes and published MD5 before atomic publication; then verify each extracted volume's bytes and Git blob SHA-1, and record local MD5/SHA-256 separately. Local MD5 is not an independently published source checksum."
+}

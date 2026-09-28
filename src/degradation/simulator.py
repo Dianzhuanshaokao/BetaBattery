@@ -189,31 +189,6 @@ def _pul_extractors() -> Dict[str, Any]:
     }
 
 
-def _default_bol_steps() -> List[str]:
-    bol_cycle = [
-        "Charge at 0.2C until 4.2 V",
-        "Hold at 4.2 V until C/100",
-        "Rest for 2 hours",
-        "Discharge at 0.2C until 2.5 V",
-        "Rest for 4 hours",
-    ]
-    return bol_cycle * 5
-
-
-def _default_bol_extractors(repeats: int = 5) -> Dict[str, Any]:
-    final_cycle_offset = max(int(repeats), 1) * 5 - 5
-    return {
-        "capacity_step_index": final_cycle_offset + 3,
-        "dcir_rest_step_index": final_cycle_offset + 2,
-        "dcir_pulse_step_index": final_cycle_offset + 3,
-        "hppc_pulse_step_index": final_cycle_offset + 3,
-        "low_rate_discharge_step_index": final_cycle_offset + 3,
-        "low_rate_charge_step_index": final_cycle_offset + 0,
-        "pulse_pairs": [],
-        "dcir_strategy": "bol_rest_to_0.2c_discharge",
-    }
-
-
 def _load_rpt_config(config_name_or_path: str) -> Dict[str, Any]:
     path = Path(config_name_or_path)
     if not path.suffix:
@@ -398,9 +373,11 @@ class ProtocolConfig:
         if not self.rpt_extractors:
             self.rpt_extractors = _pul_extractors() if self.use_pul_rpt else _default_extractors()
         if not self.bol_steps:
-            self.bol_steps = list(self.rpt_steps) if self.include_bol_rpt else _default_bol_steps()
+            # Sample-specific SBI-gated BOL conditioning is constructed only after
+            # its voltage-anchor capacity is known. Never substitute legacy RPT steps.
+            self.bol_steps = list(self.rpt_steps) if self.include_bol_rpt else []
         if not self.bol_extractors:
-            self.bol_extractors = dict(self.rpt_extractors) if self.include_bol_rpt else _default_bol_extractors(self.bol_repeats)
+            self.bol_extractors = dict(self.rpt_extractors) if self.include_bol_rpt else {}
         self.ageing_period = str(self.ageing_period or "30 seconds")
         self.rpt_period = str(self.rpt_period)
         self.bol_period = str(self.bol_period or self.rpt_period)

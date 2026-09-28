@@ -2,7 +2,7 @@
 
 ## 1. 职责
 
-`SafetyShield` 将 Actor 的 proposed action 转为满足 VITO-MJ1 物理和时间合同的 executed action，并提供可审计的介入原因、机会约束裕度和 fail-safe 结果。
+`SafetyShield` 将Actor proposed action转为满足MJ1物理和时间合同的executed action，并提供可审计的介入原因、机会约束裕度和fail-safe结果。Joule主线尚未完成安全模型/尺度验收；本文件为后续目标，旧VITO/其他体系为后线。命名、状态与清理继承根AGENTS。
 
 ## 2. 动作边界与协议可行性
 
@@ -13,7 +13,7 @@
 
 ## 3. 约束
 
-- 时间为单侧 `t_10→90 <= τ_max`；`τ_max` 由 VITO/P2D 1C 基线确定并冻结。
+- 时间为单侧 `t_10→90 <= τ_max`；τ_max由合格Joule/P2D 1C控制基线确定并冻结，尚未建立，不借VITO值。热阈值亦需确认，不能静默指定。
 - 时间投影灵敏度使用 `g_i≈-ΔSOC_i/C_i²`，不得再假设四段均为 0.20。
 - 热、端电压和负极电位实施 99% 联合机会约束。
 - 端电压 `<=4.2 V`；`negative_electrode_potential_v >=0 V vs Li/Li+`。

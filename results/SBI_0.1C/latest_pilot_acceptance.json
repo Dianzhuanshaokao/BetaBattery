@@ -1,0 +1,26 @@
+{
+  "experiment": "SBI_0.1C",
+  "job_id": 37206,
+  "node": "c8",
+  "slurm_state": "COMPLETED",
+  "exit_code": "0:0",
+  "wall_elapsed": "00:39:53",
+  "candidate_count": 64,
+  "attempted_count": 64,
+  "numerically_completed": 60,
+  "forward_failed": 4,
+  "configuration_errors": 0,
+  "candidates_with_geometry_warnings": 47,
+  "completed_without_geometry_warning": 16,
+  "cv_sampled_current_anomaly_ids": [
+    48
+  ],
+  "completed_without_volume_warning_or_sampled_reverse_current": 15,
+  "physically_valid_training_samples_certified": false,
+  "new_simulations": 0,
+  "training_started": false,
+  "posterior_generated": false,
+  "prior_or_solver_changed": false,
+  "report": "results/SBI_0.1C/dfn_pilot/37206/acceptance/report.md",
+  "audit": "results/SBI_0.1C/dfn_pilot/37206/acceptance/audit.json"
+}

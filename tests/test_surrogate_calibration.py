@@ -58,13 +58,13 @@ def test_surrogate_train_and_inverse_optimization_smoke():
         ],
         dtype=float,
     )
-    # One checkpoint, four active features: SOH, LLI, LAM_NE, LAM_PE.
+    # One checkpoint, five active features: SOH, resistance, LLI, LAM_NE, LAM_PE.
     x_train = np.array(
         [
-            [90.0, 1.0, 2.0, 3.0],
-            [95.0, 2.0, 3.0, 4.0],
-            [92.0, 3.0, 4.0, 5.0],
-            [97.0, 4.0, 5.0, 6.0],
+            [90.0, 0.030, 1.0, 2.0, 3.0],
+            [95.0, 0.035, 2.0, 3.0, 4.0],
+            [92.0, 0.040, 3.0, 4.0, 5.0],
+            [97.0, 0.045, 4.0, 5.0, 6.0],
         ],
         dtype=float,
     )
@@ -102,10 +102,10 @@ def test_compute_posterior_distribution_returns_valid_covariance_and_intervals(t
     )
     x_train = np.array(
         [
-            [90.0, 1.0, 2.0, 3.0],
-            [95.0, 2.0, 3.0, 4.0],
-            [92.0, 3.0, 4.0, 5.0],
-            [97.0, 4.0, 5.0, 6.0],
+            [90.0, 0.030, 1.0, 2.0, 3.0],
+            [95.0, 0.035, 2.0, 3.0, 4.0],
+            [92.0, 0.040, 3.0, 4.0, 5.0],
+            [97.0, 0.045, 4.0, 5.0, 6.0],
         ],
         dtype=float,
     )
@@ -148,8 +148,8 @@ def test_compute_and_save_residual_bias_creates_valid_json(tmp_path):
     import json
     from calibration.run_surrogate_calibration import compute_and_save_residual_bias
 
-    x_obs = np.array([98.0, 1.0, 2.0, 1.5, 95.0, 3.0, 5.0, 4.0])
-    x_sim = np.array([97.0, 1.2, 1.8, 1.5, 93.0, 3.5, 4.5, 3.8])
+    x_obs = np.array([98.0, 0.030, 1.0, 2.0, 1.5, 95.0, 0.040, 3.0, 5.0, 4.0])
+    x_sim = np.array([97.0, 0.032, 1.2, 1.8, 1.5, 93.0, 0.043, 3.5, 4.5, 3.8])
     checkpoints = [1, 2]
 
     res = compute_and_save_residual_bias(
@@ -165,7 +165,7 @@ def test_compute_and_save_residual_bias_creates_valid_json(tmp_path):
         data = json.load(f)
 
     assert data["checkpoints"] == [1, 2]
-    assert data["feature_names"] == ["soh_pct", "lli_pct", "lam_ne_pct", "lam_pe_pct"]
+    assert data["feature_names"] == ["soh_pct", "resistance_ohm", "lli_pct", "lam_ne_pct", "lam_pe_pct"]
     # SOH residuals: (98-97)=1.0, (95-93)=2.0 -> mean = 1.5
     assert np.isclose(data["mean_bias"]["soh_pct"], 1.5)
     assert np.isclose(data["checkpoint_residuals"]["1"]["soh_pct"], 1.0)

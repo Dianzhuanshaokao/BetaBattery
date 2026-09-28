@@ -1,0 +1,20 @@
+{
+  "slurm_job_id": "37206",
+  "node": "c8",
+  "base_config_sha256": "3de1b7cec48d90f9d104815b3fc20de333fdefa873d2dd521c736755a45742e0",
+  "pilot_config_sha256": "dc0f7b9910cb2b8d411c1600a8588b737b5288301abe53bf4d1f901c57882bd9",
+  "protected_1c_model_sha256": "ded99f1454d14cca03414cf840b4e198915d74aa7d490a6b3b9dfa1522b68c54",
+  "7d_prior_sha256": "f18fd74d564aa27d0e9d28c75cbc87596f7792564404983d81d8bd2193356d6d",
+  "package_versions": {
+    "pybamm": "26.4.3",
+    "casadi": "3.7.2",
+    "numpy": "2.3.5",
+    "pandas": "3.0.3"
+  },
+  "source_sha256": {
+    "scripts/run_sbi_0p1c_dfn_pilot.py": "c04468baf1b4b62435521993dcaec6b103adf4ac5f0ebf00fa61a328a7c9a0a6",
+    "src/calibration/sbi_0p1c_dfn_pilot.py": "ea1333975bd3d83f4dfd2177260cb922754a010e3b1e1dd66e6c715f33570275",
+    "src/calibration/sbi_0p1c_observation.py": "ffaf338ae4a04f65074ef89ea7a27df44f982049ebc52f29b05a2253618c572a",
+    "configs/cell_specs/lg_mj1_spec.py": "4050711abdc0eb02070724551bfe65c72e0468b01c6e60bd84386a21ece49e4e"
+  }
+}

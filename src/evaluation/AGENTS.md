@@ -1,48 +1,25 @@
-# Evaluation 规范（`src/evaluation/`）
+# Evaluation 规范（src/evaluation/）
 
-## 1. 职责
+## 1. 当前主线与评价身份
 
-Stage F 使用与训练隔离的 VITO-MJ1 P2D 场景进行闭环裁判，比较寿命—时间 Pareto、安全性、孪生保真度与策略排序；不得把旧 Kokam 数字当作 MJ1 结果。
+主线是Joule LG_MJ1，SBI_0.1C输入和forward诊断为Joule-adapted；同一数据已用于开发，不能再称外部盲验证。VITO评估与旧体系结果为显式后线/回归，不复用为Joule数值。
 
-## 2. 六策略套件
+当前评价证据仅有源/Q–V/原作者box DFN诊断；联合物理prior、posterior predictive及Stage F尚未验收。训练/验证/测试的cell/协议隔离方案须确认，不将随机拆同一cell的RPT描述为跨电芯盲验证。
 
-1. 0.5C CC-CV；
-2. 1C CC-CV；
-3. unconstrained SAC；
-4. balanced safe SAC；
-5. life-first safe SAC；
-6. time-first safe SAC。
+## 2. SBI评价
 
-所有策略使用相同的 10→90% 终止规则：80% 后电流不超过 C4，到 4.2 V 转 CV，90% SOC 或 0.175 A 先到即停。CC-CV 基线映射为四段相同倍率。
+区分编码资格、几何/OCV prior、solver完成、协议终止、带载起始电压、可辨识性与posterior覆盖。min/max prior-predictive包络不是posterior校准/拟合指标；60数值完成不等于60物理有效。4不完整源曲线不以修剪造输入，失败DFN不回填伪曲线。
 
-## 3. 裁判指标
+posterior发布须独立模拟验证与真实Q–V predictive；没有实测时间则比较容量坐标，不伪造t误差。fresh/BOL Q–V未取得，不把100圈状态命名BOL。
 
-- 到 80% SOH 的物理循环数、相对 0.5C/1C 寿命变化；
-- 平均/分位 10→90% 充电时间与 Pareto 前沿/膝点；
-- 温度、4.2 V、`negative_electrode_potential_v>=0` 的违背数和幅度；
-- shield 干预率、`no_safe_fast_charge`、P2D false-safe；
-- 1/10/100/250 步代理误差、累积 bias、区间覆盖；
-- P2D 与代理的策略排序相关和 top-1 一致性。
+## 3. 后续Stage F目标
 
-默认策略从三套 safe SAC 的 VITO P2D Pareto 膝点自动选择，但报告必须保留全部三套结果。
+六策略保留0.5C CC-CV、1C CC-CV、unconstrained SAC及balanced/life-first/time-first safe SAC；统一根AGENTS §5的10→90%控制边界，80%前到4.2V不可行，80%后CV在90%或0.175A先到终止。
 
-## 4. Joule 81-cell 边界
+报告80%SOH EOL、寿命/时间Pareto、温度/电压/负极电位、安全屏障介入、false-safe、1/10/100/250步保真度与策略排序。三安全策略均保留，默认P2D Pareto膝点；Joule的500圈不是默认EOL，未完成Joule训练/工厂前不发布此裁判结论。
 
-- 仅在 VITO Stage 0–F 完整冻结后执行外部盲验证。
-- Joule 不通过不会阻止开发或删除 VITO 结果。
-- 不通过后若使用 Joule 数据诊断、重新标定或训练，所有后续结果必须标为 `Joule-adapted`；同一数据不能再次声称 blind。
-- 盲验证必须预注册指标、阈值和版本哈希，禁止看结果后改门槛。
+## 4. 结果治理
 
-## 5. 路径
+当前SBI报告results/SBI_0.1C；后续评价使用results/evaluation/joule_mj1/<run_id>，不要写入旧joule_mj1_blind。报告记录数据/配置/模型/prior/切分版本、seed、协议及适用范围。历史VITO路径保持不动。
 
-- VITO evaluation：`results/evaluation/lg_mj1_25c/`。
-- Joule blind：`results/evaluation/joule_mj1_blind/<frozen_version>/`。
-- 每个报告必须记录 cell posterior version、degradation posterior、surrogate、actor、shield、reward profile 与 random seeds。
-
-## 6. 验证
-
-```bash
-PYTHONPATH=src pytest tests/test_evaluation_replay.py -v
-```
-
-测试必须断言六策略完整性、相同终止规则、Pareto 膝点可复现、安全通道单位和 blind/adapted 状态机。
+验收测试、失败原因、必要数值证据保留；重复图表/撤回报告及时清理但先查依赖，raw与未知用户资产不删除。根AGENTS的功能状态/命名/检查点规则适用。

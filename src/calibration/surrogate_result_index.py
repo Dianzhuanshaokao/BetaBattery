@@ -8,8 +8,9 @@ from typing import Any
 
 import numpy as np
 
+from calibration.mj1_degradation_observations import DEGRADATION_FEATURE_NAMES
 
-SBI_FEATURE_NAMES = ("soh_pct", "lli_pct", "lam_ne_pct", "lam_pe_pct")
+SBI_FEATURE_NAMES = DEGRADATION_FEATURE_NAMES
 
 
 def _json_default(value: Any) -> Any:

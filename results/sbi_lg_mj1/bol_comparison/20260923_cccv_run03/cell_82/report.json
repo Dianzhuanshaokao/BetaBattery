@@ -1,0 +1,200 @@
+{
+  "cell_id": 82,
+  "kind": "sbi_raw_flow_center",
+  "center_sha256": "5c6a0d450cafa758e94b5b4dd01a5be9b1cf1d510d3066fab479ba7df366b3d2",
+  "center_model_coordinates": [
+    -14.367958068847656,
+    -13.87138557434082,
+    -4.010933876037598,
+    -2.601998805999756,
+    2.579564332962036,
+    0.5814808011054993,
+    -1.3394795656204224,
+    0.6080187559127808,
+    0.6388341188430786,
+    0.8789154291152954,
+    0.19017592072486877
+  ],
+  "input_binding": {
+    "cell_id": 82,
+    "source_sha256": "d6b8d4d5f069205f7d883e455eae39c00826f2c68395a83032bba7968007b17f",
+    "input_status": "prepared_from_canonical_measurements",
+    "inference": {
+      "measurement_id": 11,
+      "source_rows": [
+        18731,
+        18804
+      ],
+      "point_count": 74,
+      "current_a": -3.4995655,
+      "c_rate": 0.9998758571428572,
+      "duration_s": 3409.7510001659393,
+      "full_charge_basis": "canonical_measurement_qualification"
+    },
+    "blind": {
+      "measurement_id": 17,
+      "source_rows": [
+        54999,
+        55071
+      ],
+      "point_count": 73,
+      "current_a": -3.499574,
+      "c_rate": 0.9998782857142857,
+      "duration_s": 3400.0199999809265,
+      "full_charge_basis": "canonical_measurement_qualification"
+    },
+    "observation_shape": [
+      1,
+      100
+    ],
+    "observation_dtype": "float32",
+    "experimental_noise_added": false,
+    "rated_capacity_ah": 3.5,
+    "dod": 1.0,
+    "time_normalization": "t/(3600*3.5/abs(I))",
+    "voltage_normalization": "(V-2.5)/1.7",
+    "freshness_status": "first_observed_not_proven_bol",
+    "posterior_ready": false,
+    "blind_used_for_conditioning": false,
+    "sampling_blockers": [
+      "training_protocol_unverified",
+      "rate_support_unverified",
+      "author_preprocessing_unverified",
+      "sampling_configuration_unverified",
+      "sampling_backend_not_enabled_in_this_increment"
+    ],
+    "posterior_predictive_status": "not_performed"
+  },
+  "model_sha256": "ded99f1454d14cca03414cf840b4e198915d74aa7d490a6b3b9dfa1522b68c54",
+  "pybamm_version": "26.4.3",
+  "solver": "Casadi safe",
+  "rtol": 0.001,
+  "atol": 0.001,
+  "temperature_k": 298.15,
+  "degradation": "constant SEI; no ageing calibration",
+  "comparisons": [
+    {
+      "role": "inference",
+      "measurement_id": 11,
+      "current_a": 3.4995655,
+      "experimental_capacity_cc_ah": 3.314631,
+      "rmse_mv": 43.646732161024204,
+      "mae_mv": 25.519660629404065,
+      "max_abs_error_mv": 153.72980167048001,
+      "compared_points": 74,
+      "experimental_points": 74,
+      "time_coverage_fraction": 1.0,
+      "experimental_duration_s": 3409.7510001659393,
+      "simulated_duration_s": 3417.24775390255,
+      "duration_error_s": 7.496753736610572,
+      "status": "completed",
+      "simulated_capacity_ah": 3.3219160339235407,
+      "capacity_error_pct": 0.21978416069665663,
+      "termination": "event: Voltage < 2.5 [V] [experiment]",
+      "voltage_cutoff_reached": true
+    },
+    {
+      "role": "held_out",
+      "measurement_id": 17,
+      "current_a": 3.499574,
+      "experimental_capacity_cc_ah": 3.305172,
+      "rmse_mv": 55.12801368680051,
+      "mae_mv": 33.848182303184004,
+      "max_abs_error_mv": 171.40147140683703,
+      "compared_points": 73,
+      "experimental_points": 73,
+      "time_coverage_fraction": 1.0,
+      "experimental_duration_s": 3400.0199999809265,
+      "simulated_duration_s": 3417.2477538945955,
+      "duration_error_s": 17.22775391366895,
+      "status": "completed",
+      "simulated_capacity_ah": 3.3219160339158083,
+      "capacity_error_pct": 0.506600985237915,
+      "termination": "event: Voltage < 2.5 [V] [experiment]",
+      "voltage_cutoff_reached": true
+    }
+  ],
+  "bol_legs": [
+    {
+      "name": "soc_zero_anchor",
+      "direction": "discharge",
+      "c_rate": 0.5,
+      "current_a": -1.75,
+      "target_ah": null,
+      "target_soc": 0.0,
+      "voltage_limit_v": 2.5,
+      "delivered_ah": 3.584232432398341,
+      "duration_s": 7373.278146648015,
+      "final_voltage_v": 2.5000099999999983,
+      "voltage_cutoff_reached": true,
+      "current_limit_reached": false,
+      "charge_target_reached": false,
+      "termination": "event: Voltage < 2.5 [V] [experiment]"
+    },
+    {
+      "name": "charge_to_90pct",
+      "direction": "charge",
+      "c_rate": 0.5,
+      "current_a": 1.75,
+      "target_ah": 3.225809189158507,
+      "target_soc": 0.9,
+      "voltage_limit_v": 4.2,
+      "delivered_ah": 2.9055138041374287,
+      "duration_s": 5977.05696851129,
+      "final_voltage_v": 4.19999,
+      "voltage_cutoff_reached": true,
+      "current_limit_reached": false,
+      "charge_target_reached": false,
+      "termination": "event: Voltage > 4.2 [V] [experiment]"
+    },
+    {
+      "name": "charge_cv_to_90pct",
+      "direction": "charge",
+      "voltage_v": 4.2,
+      "current_cutoff_a": 0.175,
+      "target_discharge_capacity_ah": 0.35842324323983416,
+      "target_soc": 0.9,
+      "delivered_ah": 0.3202853850210787,
+      "duration_s": 1315.4452594922477,
+      "final_voltage_v": 4.2,
+      "voltage_cutoff_reached": false,
+      "current_limit_reached": false,
+      "charge_target_reached": true,
+      "termination": "event: BOL 90% coulomb target [experiment]"
+    },
+    {
+      "name": "discharge_to_10pct",
+      "direction": "discharge",
+      "c_rate": 0.5,
+      "current_a": -1.75,
+      "target_ah": 2.867375945918673,
+      "target_soc": 0.1,
+      "voltage_limit_v": 2.5,
+      "delivered_ah": 2.8673759459186776,
+      "duration_s": 5898.601945889855,
+      "final_voltage_v": 3.275168631039989,
+      "voltage_cutoff_reached": false,
+      "current_limit_reached": false,
+      "charge_target_reached": false,
+      "termination": "final time"
+    }
+  ],
+  "started_utc": "2026-09-23T01:27:49.701778+00:00",
+  "slurm_job": "36990",
+  "source_sha256": {
+    "scripts/compare_mj1_bol.py": "15831dd6c56e757ca7594656de1133867907cd9009f8684c2e0d62b6b74f2630",
+    "src/degradation/initialization.py": "2c5bf2c93031af1cf5822fab3e1ab237b3b57ad61608d54422e93d2007726268",
+    "configs/cell_specs/lg_mj1_spec.py": "4050711abdc0eb02070724551bfe65c72e0468b01c6e60bd84386a21ece49e4e"
+  },
+  "bol": {
+    "status": "completed",
+    "effective_capacity_ah": 3.584232432398341,
+    "charge_cc_ah": 2.9055138041374287,
+    "charge_cv_ah": 0.3202853850210787,
+    "charge_end_soc": 0.8999972100023678,
+    "reached_90pct": true,
+    "charge_termination": "cv_target_90pct",
+    "final_soc": 0.09999999999999876
+  },
+  "finished_utc": "2026-09-23T01:28:26.366233+00:00"
+}

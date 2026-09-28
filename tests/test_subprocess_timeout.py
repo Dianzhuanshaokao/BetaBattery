@@ -76,8 +76,8 @@ def test_subprocess_simulation_success():
         timeout=60
     )
     
-    # 1 checkpoint with 4 degradation channels (SOH, LLI, LAM_NE, LAM_PE)
-    assert len(features) == 4
+    # 1 checkpoint with 5 degradation channels (SOH, R, LLI, LAM_NE, LAM_PE)
+    assert len(features) == 5
     # The soh_pct should be around 100
     assert features[0] > 0.0
 
@@ -130,4 +130,4 @@ def test_subprocess_simulation_timeout():
         timeout=0.1,
         penalize_missing_checkpoints=True,
     )
-    assert np.array_equal(features_penalized, [0.0, 100.0, 100.0, 100.0])
+    assert np.array_equal(features_penalized, [0.0, 1.0, 100.0, 100.0, 100.0])

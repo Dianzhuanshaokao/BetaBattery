@@ -1,7 +1,7 @@
 {
   "schema_version": "1",
   "model_role": "LG-MJ1 11-dimensional SBI conditional density estimator",
-  "local_model_path": "data/LG_MJ1/inference_MJ1_new_200.pkl",
+  "local_model_path": "data/VITO_MJ1/inference_MJ1_new_200.pkl",
   "local_model_sha256": "ded99f1454d14cca03414cf840b4e198915d74aa7d490a6b3b9dfa1522b68c54",
   "identity_status": "content_signature_consistent_training_protocol_unverified",
   "identity_limit": "The public Code Ocean release did not expose a downloadable model checksum through the accessible DOI metadata, so bit-for-bit identity with the release cannot yet be asserted.",
@@ -51,6 +51,14 @@
     "dynamic_profile_evidence": "The supplementary information states that quantitative SBI results for driving cycles were not included and that SBI was applied only to constant-current RPT profiles."
   },
   "deployment_contract": {
+    "native_load_observation": {
+      "runtime": "Python 3.9 / sbi 0.22.0 / torch 2.0.1+cpu",
+      "runtime_class": "sbi.inference.snpe.snpe_c.SNPE_C",
+      "neural_net_class": "Flow",
+      "saved_posterior_present": false,
+      "saved_model_bank_count": 0,
+      "scope": "read-only load inspection; no sampling or training performed"
+    },
     "training": "prior draws -> DFN simulations -> observation transform -> train conditional density",
     "inference": "measured CC V(t) + recorded current/nominal capacity/DOD/cutoffs -> observation transform -> condition fixed density -> posterior samples",
     "paper_sampling_statement": "MCMC on the learned posterior; exact original kernel and settings unavailable",

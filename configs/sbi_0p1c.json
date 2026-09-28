@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "experiment": "SBI_0.1C",
+  "dataset_role": "Joule-adapted",
+  "parameter_semantics": "current_RPT_effective_parameters_not_BOL",
+  "protocol": {
+    "temperature_k": 298.15,
+    "nominal_capacity_ah": 3.5,
+    "discharge_c_rate": 0.1,
+    "discharge_current_a": 0.35,
+    "lower_voltage_v": 2.5,
+    "upper_voltage_v": 4.2,
+    "mode": "CC-CV",
+    "cv_current_cutoff_a": 0.175,
+    "provenance": "Joule Methods: 0.1C RPT discharge with the same CC-CV parameters as preceding 0.1C charge; 0.05C cutoff. Protocol nominal, not measured current."
+  },
+  "observation": {
+    "kind": "full_cccv_qv",
+    "points": 100,
+    "shape": [100, 2],
+    "dtype": "float32",
+    "channels": ["Q_Ah/3.5", "(V_V-2.5)/1.7"],
+    "grid": "uniform measured capacity from zero to the source endpoint",
+    "interpolation": "linear in Q",
+    "network_flattened_dimension": 200,
+    "time_reconstructed": false,
+    "experimental_noise_added": false,
+    "clipping": false
+  },
+  "prior": {
+    "kind": "independent_uniform_in_model_coordinates",
+    "role": "author_public_script_diagnostic_baseline_no_automatic_expansion",
+    "source_path": "scratch/mj1_author_source.gsMH8l/capsule/code/physics_guided_learning/building_sbi_model/parameter_MJ1.py",
+    "source_sha256": "55143142b25f83142b31516f3d82b0fca338bdcddc1aa12f0482154c5aa72eb6",
+    "source_commit": "53c8aee28fb7dc010af86dd451ca9ce11547eed1",
+    "parameters": [
+      {"name": "D_s_n [m2/s]", "log10": true, "low": -16.0, "high": -10.0},
+      {"name": "D_s_p [m2/s]", "log10": true, "low": -16.0, "high": -10.0},
+      {"name": "k_n [(A/m2)(mol/m3)^(-1.5)]", "log10": true, "low": -8.0, "high": -2.0},
+      {"name": "k_p [(A/m2)(mol/m3)^(-1.5)]", "log10": true, "low": -8.0, "high": -2.0},
+      {"name": "D_e", "log10": false, "low": 0.3, "high": 6.0},
+      {"name": "sigma_e", "log10": false, "low": 0.3, "high": 2.8},
+      {"name": "R_f [ohm*m^2]", "log10": true, "low": -5.0, "high": -1.0},
+      {"name": "eps_s_n", "log10": false, "low": 0.4, "high": 0.9},
+      {"name": "eps_s_p", "log10": false, "low": 0.4, "high": 0.9},
+      {"name": "theta_n_init", "log10": false, "low": 0.473, "high": 0.873},
+      {"name": "theta_p_init", "log10": false, "low": 0.0, "high": 0.3755}
+    ],
+    "note": "theta_p_init low=0 belongs only to this newly trained model baseline. The old pretrained pickle retains its own low≈0.193 prior."
+  },
+  "density_estimator": {"method": "SNPE", "model": "nsf", "z_score_x": "structured"},
+  "compute_budget": {"approved": false, "num_simulations": null, "max_epochs": null},
+  "protected_pretrained_model_sha256": "ded99f1454d14cca03414cf840b4e198915d74aa7d490a6b3b9dfa1522b68c54",
+  "degradation_parameters_changed": false
+}

@@ -1,0 +1,39 @@
+{
+  "experiment": "SBI_0.1C",
+  "dataset_role": "Joule-adapted",
+  "parameter_dimension": 11,
+  "parameter_semantics": "current_RPT_effective_parameters",
+  "record_count": 405,
+  "cell_count": 81,
+  "records_with_quality_notes": 7,
+  "bol_available": false,
+  "observation_status": "not_encoded",
+  "training_started": false,
+  "simulation_started": false,
+  "verified_volumes": [
+    {
+      "filename": "discharge.vol1.egg",
+      "bytes": 26214400,
+      "sha256": "4c68454d072b4cdb1ef324d803ae7c314ce06e411f31a405b947800c1f3a4690"
+    },
+    {
+      "filename": "discharge.vol2.egg",
+      "bytes": 26214400,
+      "sha256": "d6cac060e7b20ce02983b9d98ea31e488ed324ef303d4fd99715ac22b03795c0"
+    },
+    {
+      "filename": "discharge.vol3.egg",
+      "bytes": 1962274,
+      "sha256": "b5edf38c969bc3e3f07ad9a6a727c17cde690d8ca76b351878a4ef0ffe50b78e"
+    }
+  ],
+  "source_audits": {
+    "/home/zxsun/BetaBattery/data/LG_MJ1/manifests/joule_discharge_verification.json": "2ea8aeaae88fea73493b182dce732edcaaf73f6118d70dba9a73fef612b4f793",
+    "/home/zxsun/BetaBattery/results/joule_mj1/discharge_source_audit/file_inventory.csv": "3f864457add1db38dcee7664411492b885600c6115fd3ddd9d73b0441c1d6d2a",
+    "/home/zxsun/BetaBattery/results/joule_mj1/discharge_source_audit/capacity_segments.csv": "5161ceff612284313131821d250c2486ce160abeac9921ceab62ca035f3a9e85",
+    "/home/zxsun/BetaBattery/results/joule_mj1/discharge_source_audit/archive_members.json": "39b7a50f61b5dc5b10904ce7dfd34981a4771e84fb8238ecd26f9e12f9c4fc95",
+    "/home/zxsun/BetaBattery/results/joule_mj1/discharge_source_audit/audit.json": "d8c7780cb5b2db61bcc870fe6eccf38b711c8b0a9c82a3985c35fea479a8e5dc"
+  },
+  "source_values_modified": false,
+  "records_sha256": "2737e44aa3a37c0c46bb38eaef24851da4b8e8ea670ee262bb995da201733e71"
+}

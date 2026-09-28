@@ -1,56 +1,35 @@
-# Calibration 规范（`src/calibration/`）
+# Calibration 规范（src/calibration/）
 
-## 1. 职责
+## 1. 当前职责与状态
 
-本模块负责两条严格分离的推断链：Stage 0 使用已有 SBI 模型识别 11 维新鲜电芯本征参数；Stage A 使用 VITO 25°C 诊断数据识别一组全体电芯共享的 7 维退化参数。
+主线是 Joule LG_MJ1 25°C 的 SBI_0.1C：新 SNPE/NSF 识别名义100–500圈 RPT 的11D当前有效参数。不是调用旧1C权重得到新鲜BOL，也不是已识别7D ageing。
 
-## 2. Stage 0：只做现有 posterior 推断
+已有实现：sbi_0p1c_intake、observation、preparation、dfn_pilot；完成405记录绑定、401观测编码及64候选原作者box诊断。联合物理prior已定义未实现；新训练器、模型权重、posterior与Joule7D标定尚未交付。根AGENTS §3/§4是参数权威，不在此复写范围表。
 
-- 加载现有只读模型 `data/LG_MJ1/inference_MJ1_new_200.pkl`（可由 CLI 覆盖路径）；不得重新训练、微调或替换 density estimator。该历史路径只承载模型资产，不改变 VITO 数据根。
-- 实测来源为 `data/VITO_MJ1/cleaned/cell_<id>/` 的 traces 和 metadata；DVA/SBI 曲线按测量 ID 读取。独立导出的 SBI 曲线、100 点缓存写 `results/sbi_lg_mj1/inputs/cell_<id>/`，不得污染 cleaned。
-- 输入合同为 `(1,100)` `float32`；其构造由 `data/AGENTS.md` 定义。
-- 每颗电芯生成 `50,000 × 11` posterior samples，并保存均值、标准差、分位数、协方差、相关矩阵和采样配置。
-- 使用项目内隔离环境 `.venv-sbi-legacy`（Python 3.9、SBI 0.22、CPU-only PyTorch）原生加载 pickle；当前 `pp` 环境不得承担 legacy posterior 构建。
-- `36930` 是失败/取消的 NUTS 探索，不能作为正式采样方案。入口先从真实曲线重建并核验 observation；本地模型训练协议未核验时 fail closed。论文的 MCMC 描述不证明 NUTS 是原始方法，也不授权以重训、裁剪或放宽 prior 修复 leakage。
-- 当前执行本地固定网络对照实验：saved training context 与 measured context 各使用有限 raw proposal 预算，训练 context 上验证原生 DirectPosterior；不再调 NUTS 参数。实验输出仅作为输入/部署诊断。旧 pilot NPZ/JSON 已删除，日志保留。
-- 第一条恒流数据候选用于 inference，第二条独立候选留作 blind check；C/20、C/3、0.5C、1C 为数据候选范围，训练覆盖仍待核验。当前 RMS 距离检查不得用来宣称任何倍率已验证。dynamic driving/power-driving episode 禁止进入。
-- 十颗电芯进行分层后验汇总，保留 cell-level posterior 和 population posterior；下游按循环重新采样。
-- `eps_s` 与 `theta` 仅由此 posterior 决定，任何 DVA/退化反演不得覆盖。
-- VITO 清洗直接用固定 MJ1 OCP 与首条合格 C/20 建立 DVA 专用参考，再输出相对 LLI/LAM 标签；无需等待 Stage 0，也不能将诊断参考回写为 SBI 本征参数。
+## 2. 11D与初始状态
 
-规范输出：
+- 固定lg_mj1_spec的OCP、几何、孔隙率和浓度等；eps_s仍待识别。坐标顺序与log10标记保持11D，D_e/sigma_e是函数倍率。
+- 新物理prior为作者box在eps_s_n≤0.73、eps_s_p≤0.64及2.5≤Up(theta_p)-Un(theta_n)≤4.2V上的联合条件化分布，不裁剪draw，不把theta各自改成独立Uniform。
+- 准平衡等效初始状态：均匀固相c_s,max×theta、电解液1200mol/m³、298.15K；电势代数求解，不用initial_soc/硬赋4.2V覆盖theta，不补充未证实的充电或静置历史。
+- configs/sbi_0p1c.json和pilot.json保留原作者box/已完成37206预算，不能就地改哈希或再次自动提交。联合prior实现应按TDD独立增量；运行成功/初始带载电压是forward诊断，不默认为prior过滤。
+- 0.35A CC到2.5V后CV到0.175A，constant SEI；Q–V100×2 float32展平200D，不构造时间、不裁剪、不按自身容量归一化。
+- 不混入旧1C的100D输入，不重训/微调旧pickle，不借DVA覆盖eps_s/theta。
 
-```text
-results/sbi_lg_mj1/
-├── cells/cell_<id>/{posterior_samples.npy,summary.json,correlation.npy,blind_check.json}
-└── hierarchical/{population_posterior.npz,summary.json}
-```
+## 3. 新训练与7D边界
 
-## 3. Stage A：7 维退化参数
+- 新SNPE/NSF训练路线已授权开发，但昂贵模拟/训练预算、误差模型、隔离切分和posterior采样量另行确认。失败模拟不回填低电压，训练loss不充当独立验证。
+- 诊断可辨识性、独立模拟覆盖和真实Q–V predictive后再发布posterior；弱辨识维度保留不确定性，不静默冻结/改维度。
+- 7D Li2025 log10三角informative prior与LAM/kcr参数律保持不变；Joule共享/分层结构待确认。缺LLI/LAM独立mask，不借VITO标签；Joule的2C/10s/SOC分组R adapter与reference尚待验证。
+- 不将逐RPT有效11D变化自动视为已辨识7D动力学。公开名义协议不是连续真实ageing时序，未知空档/准备状态/RPT退化不猜测为零。
 
-25°C 十颗电芯共享以下 7 维参数：SEI diffusivity、SEI partial molar volume、dead-lithium decay、plating rate、positive LAM、negative LAM、negative cracking。SEI activation energy 和 negative-diffusivity activation energy 冻结到 45°C 阶段。
+## 4. 路径、债务与后线
 
-- 先验使用论文/源域的信息先验，再由 VITO 本地数据更新。
-- 使用主动代理辅助贝叶斯标定，但最终 posterior 候选必须真实 P2D 验证。
-- 五通道标定目标固定为 `[SOH,R,LLI,LAM_NE,LAM_PE]`。
-- 每通道先归一化；全局通道权重默认不动。若明确批准学习，只允许 logits→softmax + 弱正则，并与观测噪声尺度解耦。
-- DVA 只提供相对 LLI/LAM 标签，不得被误用为本征参数反演。
+默认data/LG_MJ1，结果results/SBI_0.1C，临时scratch/SBI_0.1C；薄入口scripts/sbi_0p1c.py。源审计results/joule_mj1/discharge_source_audit。当前CLI依赖scratch作者脚本/解包目录，pilot还检查旧VITO模型；这是需收束的可移植性债务，不能先清scratch后宣称入口可用。
 
-## 4. 路径与失败策略
+VITO的1C模型、raw-flow BOL、masked likelihood、exposure及DVA为显式legacy回归，保留原科学边界与输出，不作为Joule默认。旧模型theta_p prior约0.193不被新proposal下界0覆盖。
 
-- 输入默认 `data/VITO_MJ1/cleaned/`。
-- 输出使用 `results/sbi_lg_mj1/` 与 `results/degradation_calibration/lg_mj1_25c/`。
-- 临时文件使用 `scratch/lg_mj1/`。
-- 禁止将 Oxford/Kokam 设为默认输入；旧脚本只能作为显式 legacy 路径运行。
-- 模型/数据缺失、shape 不符、曲线不独立或 P2D 验证失败时 fail closed。
+## 5. 验证与卫生
 
-## 5. 验证
+轻量验证：PYTHONPATH=src:. python -m pytest tests/test_sbi_0p1c_intake.py tests/test_sbi_0p1c_observation.py tests/test_sbi_0p1c_preparation.py tests/test_sbi_0p1c_dfn_pilot.py -q。
 
-```bash
-PYTHONPATH=src pytest tests/test_sbi.py \
-  tests/test_hybrid_priors.py \
-  tests/test_surrogate_calibration.py \
-  tests/test_sequential_resume.py -v
-```
-
-新增实现必须先补测试，覆盖 pickle 兼容性、100 点输入、50k 采样、分层汇总、blind check 隔离与 7 维参数顺序。
+DFN耗时计算只经CPUcompute；结束预算不自动重跑。新增联合采样应测试顺序/分布/几何/OCV域/可复现性与解码，不能只测shape。命名、状态、及时清理继承根AGENTS，不积累重复CLI或一次性审查测试。

@@ -76,7 +76,7 @@ def test_build_sample_index_includes_each_successful_sample(tmp_path):
     assert "Sample Details" in html
 
 
-def test_build_sample_index_labels_four_feature_checkpoint_contract(tmp_path):
+def test_build_sample_index_labels_five_feature_checkpoint_contract(tmp_path):
     result_dir = tmp_path / "surrogate_calibration"
     shard_dir = result_dir / "sample_shards"
     shard_dir.mkdir(parents=True)
@@ -84,17 +84,21 @@ def test_build_sample_index_labels_four_feature_checkpoint_contract(tmp_path):
     np.savez(
         shard_dir / "shard_000.npz",
         theta_train=np.asarray([[1.0, 2.0]]),
-        x_train=np.asarray([[100.0, 1.0, 2.0, 3.0, 95.0, 4.0, 5.0, 6.0]]),
+        x_train=np.asarray(
+            [[100.0, 0.03, 1.0, 2.0, 3.0, 95.0, 0.04, 4.0, 5.0, 6.0]]
+        ),
     )
 
     index = build_sample_index(result_dir)
 
     assert index["shards"][0]["features"]["names"] == [
         "cp000_soh_pct",
+        "cp000_resistance_ohm",
         "cp000_lli_pct",
         "cp000_lam_ne_pct",
         "cp000_lam_pe_pct",
         "cp001_soh_pct",
+        "cp001_resistance_ohm",
         "cp001_lli_pct",
         "cp001_lam_ne_pct",
         "cp001_lam_pe_pct",

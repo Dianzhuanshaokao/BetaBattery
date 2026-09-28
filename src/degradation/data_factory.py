@@ -115,16 +115,26 @@ def apply_stage_a_calibrated_parameters(params: Any, calibrated_params: dict[str
             "Outer SEI partial molar volume [m3.mol-1]",
         ),
         "plating_rate_constant": ("Lithium plating kinetic rate constant [m.s-1]",),
-        "positive_lam_rate": ("Positive electrode LAM constant proportional to crack propagation [m.m-1]",),
-        "negative_lam_rate": ("Negative electrode LAM constant proportional to crack propagation [m.m-1]",),
+        "positive_lam_rate": ("Positive electrode LAM constant proportional term [s-1]",),
+        "negative_lam_rate": ("Negative electrode LAM constant proportional term [s-1]",),
         "dead_lithium_decay_constant": ("Dead lithium decay constant [s-1]",),
         "sei_growth_activation_energy": ("SEI growth activation energy [J.mol-1]",),
-        "negative_cracking_rate_factor": ("Negative electrode cracking rate factor [m.(Pa.m0.5)-m_cr]",),
         "negative_electrode_diffusivity_activation_energy": (
             "Negative electrode diffusivity activation energy [J.mol-1]",
         ),
     }
     for source_name, value in calibrated_params.items():
+        if source_name == "negative_cracking_rate_factor":
+            params.update(
+                {
+                    "Negative electrode cracking rate": (
+                        lambda temperature, rate=float(value): rate
+                    ),
+                    "Negative electrode cracking rate factor [m.(Pa.m0.5)-m_cr]": value,
+                },
+                check_already_exists=False,
+            )
+            continue
         for target_name in mappings.get(source_name, ()):
             params.update({target_name: value}, check_already_exists=False)
 

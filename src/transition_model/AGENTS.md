@@ -2,7 +2,7 @@
 
 ## 1. 职责
 
-以 VITO-MJ1 P2D 全寿命数据训练 Deep Ensemble，提供逐物理循环的状态传播、风险预测和认知不确定度，用于 belief、SafetyShield、RL 与 RUL rollout。
+以未来Joule-MJ1 P2D全寿命数据训练Deep Ensemble，提供逐物理循环的状态传播、风险预测和认知不确定度，用于belief、SafetyShield、RL与RUL rollout。此为目标合同，Joule工厂/权重尚未验收；VITO与旧体系保留后线，命名/功能状态/清理继承根AGENTS。
 
 ## 2. 输入合同
 
@@ -10,7 +10,7 @@
 
 - 当前 `p2d_state[9]` 或对应 `belief_state[10]` 与 `belief_std[9]`；
 - proposed/executed `LifecycleAction[4]`；
-- 11 维 BOL 本征参数和 7 维退化参数；
+- 11维初始物理参数（fresh/BOL需明确依据，当前SBI是RPT有效状态）和7维退化参数；
 - 环境温度与物理 discharge descriptors；
 - 必要的历史/趋势上下文。
 
@@ -29,14 +29,14 @@ $$y=[\Delta p2d\_state_9, diagnostics_3, risks_3, privileged_6]\in\mathbb R^{21}
 ## 4. 训练、切分与验证
 
 - 训练/验证/测试按 parent trajectory 70/15/15 切分；反事实分叉跟随父主干。
-- 归一化统计只能从 VITO train split 拟合，标准化输入裁剪到 `[-5,5]`。
+- 归一化统计只能从当前Joule/P2D train split拟合，标准化输入裁剪到 `[-5,5]`；不能沿用VITO尺度。
 - 代理验证必须同时报告 1、10、100、250 步 rollout 的误差、漂移、区间覆盖和物理违规率。
 - 未加载权重、schema 不符或超出适用域时 fail closed；不得退回经验多项式。
 
 ## 5. 路径
 
-- 输入：`results/transition_data/lg_mj1_25c/` 或经审计的共享存储 canonical manifest。
-- 输出：`results/transition_model/lg_mj1_25c/`，包含成员权重、normalizer、schema hash、split manifest 和评估。
+- 未来输入：`results/transition_data/joule_mj1/`或经审计的共享存储manifest；现有lg_mj1_25c不重新标记为Joule。
+- 未来输出：`results/transition_model/joule_mj1/`，包含成员权重、normalizer、schema hash、split manifest和评估。
 - 禁止默认读取 `oxford_transitions*.npz`。
 
 ## 6. 验证

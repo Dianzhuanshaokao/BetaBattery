@@ -1,0 +1,24 @@
+{
+  "experiment": "SBI_0.1C",
+  "scope": "DFN_forward_diagnostic_only",
+  "approved": true,
+  "candidate_count": 64,
+  "seed": 0,
+  "sampling": "numpy_default_rng_independent_uniform_in_model_coordinates",
+  "replace_failed_candidates": false,
+  "training_allowed": false,
+  "node": "c8",
+  "base_config_sha256": "3de1b7cec48d90f9d104815b3fc20de333fdefa873d2dd521c736755a45742e0",
+  "solver": {
+    "class": "CasadiSolver",
+    "mode": "safe",
+    "rtol": 0.001,
+    "atol": 0.001,
+    "return_solution_if_failed_early": false,
+    "var_pts": {"x_n": 20, "x_s": 10, "x_p": 20, "r_n": 20, "r_p": 20}
+  },
+  "output_period_s": 2,
+  "physical_horizon": "Each leg has the author's 3*t_sim upper horizon, t_sim=int(3700*Q_rated/I); reaching a duration limit is not completion.",
+  "simulated_boundary_duplicates": "Keep complete raw CC/CV traces; omit only the shared CC end point from the encoding input when its capacity equals the CV start point. No experimental row is modified.",
+  "prior_physical_warnings": "Record active-material plus electrolyte volume fractions exceeding one; do not silently alter the author prior or resample. Numerical completion alone does not establish physical validity."
+}
