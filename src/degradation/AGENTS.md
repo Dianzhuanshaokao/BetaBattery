@@ -1,68 +1,28 @@
-# Degradation / P2D 规范（`src/degradation/`）
+# Degradation / P2D 规范（src/degradation/）
 
-## 1. 职责
+## 1. 职责与实施边界
 
-本模块是 VITO LG MJ1 25°C 的 P2D/DFN 物理裁判与全寿命数据工厂。它接收 11 维 BOL posterior 与共享 7 维退化 posterior，输出可追溯的主干、反事实分叉和物理标签。
+面向Joule LG_MJ1 25°C的物理forward与未来全寿命工厂；当前已确认11D模型/状态与7D informative prior，不代表已获得Joule BOL或7D posterior。现有VITO BOL/寿命工厂设计和其他体系代码是后线，不作为主线完成证据。
 
-## 2. 五机理模型
+## 2. 物理模型
 
-必须在独立、可测试组件中实现并耦合：
+固定configs/cell_specs/lg_mj1_spec.py的MJ1 OCP/几何，使用根AGENTS §3的11D与联合物理域。snapshot采用准平衡等效均匀theta，不借initial_soc或DVA覆盖；0.1C CC-CV只启用constant SEI，不标定ageing。
 
-1. SEI 生长；
-2. 干涸/电解液损失；
-3. 析锂、剥离与死锂；
-4. 正负极 LAM；
-5. 颗粒开裂与裂纹面 SEI。
+ageing五机理保持SEI、干涸/电解液损失、析锂/剥离/死锂、正负LAM、开裂/裂纹SEI；依据Li2025 DOI10.1038/s41467-025-57968-3、Zenodo14995785。7D prior、顺序和参数律继承根§4：LAM proportional term [s-1]，negative kcr显式温度函数，25°C活化能冻结。缺物理变量不以常数伪造。
 
-机理依据为 DOI `10.1038/s41467-025-57968-3`，参考实现为 Zenodo `14995785`。缺失物理变量不得用代数常数替代。
+## 3. 工况、诊断与后续工厂
 
-## 3. 协议合同
+- Joule公开M/D/H为名义协议，未恢复完整ageing waveform/静置/日历时间；不能将总容量或500圈表变成精确长期回放。
+- 每100圈RPT为观测身份；初始内部状态与准备过程未知时不强行赋RPT退化或置零。2C/10s脉冲的R定义必须与相应SOC、准备倍率、静置和端点一致。
+- Joule现有Q–V始于100圈，不称真实fresh BOL。共享/分层7D及工厂规模/分层待确认，旧VITO六层6000主干/120000分叉不自动迁移。
+- 未来完整执行的RPT时间/退化单独记录，控制循环/EOL和reward时间与RPT记账分开；DVA只诊断不覆盖eps_s/theta。
+- 主干/反事实保存相同内部状态lineage，分叉不回写，父组70/15/15切分。数据字段保留9D P2D、10D belief、9D std、4D双动作、3D diagnostics/risks、6D privileged、11D/7D参数与环境/来源。
+- 未来控制MSCC/CV协议继承根§5，不能误称Joule原采集协议；温度/安全变量/终止与fail-safe不能靠经验伪值回退。
 
-- BOL 初始化直接使用 `sbi_raw_flow_center`：从每颗 canonical observation 固定抽取 1,024 个 raw flow 候选的逐维中位数，不作 rejection/接受率筛选。样本按 `configs/cell_specs/lg_mj1_spec.py` 的同构 MJ1 参数化解码，严禁映射至 O'Kane/Marquis 或改动退化参数。BOL runner 固定为作者一致的 Casadi safe（`rtol=atol=1e-3`、`x_n/x_p/r_n/r_p=20, x_s=10`），只保留固定 11D 参数与 constant SEI。作者 SBI `theta_*_init` 是高 SOC 放电起点：先以 0.5C 放至 2.5 V 建立 SOC=0 锚点与样本 `Q_eff`，再以 0.5C CC 充电；80% 后先到 4.2 V 时转 CV，90% 库仑 SOC 或 0.175 A 先到即停。电流截止先到时保留实际 SOC并按实际充入量放至 10%，不得伪称达到 90%；80% 前到 4.2 V仍失败。全部初始化步骤不计寿命和奖励。
-- 动作 `[C1,C2,C3,C4]` 分别控制 10–20、20–40、40–60、60–80% SOC。
-- `Cmin=[0.5,0.5,0.5,0.5]`，`Cmax=[2.0,2.0,1.5,1.0]`。
-- 80% 后电流不超过 C4，升至 4.2 V 后 CV；90% SOC 或 0.175 A 先到即停。
-- 80% 前到达 4.2 V 为不可行，严禁提前 CV。
-- 数据/实验电流为充电正；PyBaMM 适配器在边界显式变换符号。
+## 4. 验证、路径与后线
 
-## 4. 6000 主干与反事实
+Casadi safe/1e-3/20-10-20-20-20是当前0.1C诊断配置；失败不补造曲线或以duration上限算完成。耗时模拟必须Slurm CPUcompute；大分片写/data/lab/simulation/BetaBattery前做创建/写探针/5GB预检，失败回退results。
 
-六个 25°C VITO duty strata 各 1000 条主干：0.5/0.5C、0.5/1.5C、1/1.5C、driving 10–90、driving 70–90、power-driving 10–90。每层由 900 全局 Sobol、50 个 0.5C 邻域和 50 个 1C 邻域构成。
+当前结果results/SBI_0.1C；未来Joule工厂独立使用joule_mj1命名。旧results/sbi_lg_mj1/bol_comparison和VITO初始化0.5C锚定/90→10%协议保留后线，不改名为Joule。VITO长期工况含17.23天空档/driving未复原，不能默认补成连续寿命。
 
-- 每 100 圈更换主干动作。
-- SOH 97.5/95/90/85/82% 各生成四个单循环分叉：全局 Sobol、0.5C 邻域、1C 邻域、安全边界。
-- 分叉从相同内部状态复制，不得改变主干。
-- 预期 6000 个完整主干与 120,000 个分叉；未全部到 EOL 或审计失败时不得发布 canonical dataset。
-
-## 5. Transition schema
-
-至少保存 `p2d_states[9]`、`belief_states[10]`、`belief_std[9]`、proposed/executed actions、next states、diagnostics[3]、risks[3]、privileged[6]、11D BOL、7D degradation、ambient temperature、discharge descriptors、parent/source/checkpoint IDs。
-
-`PrivilegedObservations` 第一维是 `negative_electrode_potential_v`，不是旧 `eta_plating`。硬判据为负极电位 `>=0 V vs Li/Li+`、端电压 `<=4.2 V`。
-
-按 parent trajectory 以 70/15/15 切分，分叉跟随父主干。每条轨迹独立分片，聚合采用临时文件 + 原子替换。大规模输出优先 `/data/lab/simulation/BetaBattery/lg_mj1_25c/`，预检失败回退 `results/transition_data/lg_mj1_25c/`。
-
-## 6. RPT 与 DVA
-
-RPT 仅在真实 checkpoint 执行，产出 SOH、R、LLI、LAM_NE、LAM_PE 锚点；RPT 自身的时间/退化单独记录。DVA 不得改变本征 `eps_s/theta`。
-
-VITO 每个 RPT 的首条完整 C/20 用于独立 DVA：固定 MJ1 OCP，建立诊断专用参考并输出相对 LLI/LAM 标签；不依赖 SBI，不回写 eps_s/theta。质量与可辨识性不足时不发布标签。
-
-SCU 补全试验已批准静置端点基线与本 RPT 脉冲/松弛辨识的 R0＋单 RC 对照；ECU 的 C/20 必须从输入中隐藏，仅事后比较。Cell78 用于开发，其他电芯暂不用于调参；等效 RC 不是 SBI 本征参数，试验假设与离散程度须报告，结果不自动发布到 cleaned。
-
-正极 OCP 允许显式注入官方 Fig2b 插值及其源坐标域，限独立 DVA 对照；负极不变。保持旧 fit_curve 默认及共享 SBI/P2D OCP，禁止自由坐标变换/电压偏置；源脱锂支路与重复点处理风险须报告。
-
-## 7. 验证
-
-已授权的 SBI 中心 BOL 对比按各自 canonical inference/held-out CC 的电流中位数独立重放，保持真实时间、CC 边界并报告覆盖率。0.5C BOL 的锚定、CC、可选 CV 和放电分别保存状态及终止原因。当前 PyBaMM 的总 SEI 厚度键取源内外层之和，摩尔体积保留原相同值，不借用其他参数集。真实求解提交 CPUcompute。
-
-`20260923_cccv_run03` 已完成十颗 CC-CV BOL：Cell78/79/82/91 使用 CV，其余六颗由 CC 达到 90%，十颗均随后放至 10%。CV 命名 target event 只允许 `2e-5 Ah` 内的求解器 residual；保存实际 SOC，不把 event 结果硬裁剪成 0.9。
-
-```bash
-PYTHONPATH=src pytest tests/test_simulator.py \
-  tests/test_p2d_data_factory.py \
-  tests/test_idaklu_solver.py \
-  tests/test_ocv_fitting.py -v
-```
-
-大规模 Slurm 作业前必须通过串行 pilot 与 fail-closed audit，并验证六层覆盖、分叉不回写、EOL 完整性、非有限值、符号、shape 和 resume 幂等性。
+新增机理/状态续接按TDD，先小批forward再预算确认。完成前检查参数单位/膜电阻/浓度初态/event/符号/lineage与相关回归，不以模块存在或legacy单测通过宣称全寿命工厂已开发。文件状态和清理遵循根§6。

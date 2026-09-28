@@ -1,0 +1,24 @@
+# JOULE LG_MJ1 主线数据规范
+
+本目录为当前25°C主线，继承根AGENTS及data/AGENTS；来源是Joule DOI10.1016/j.joule.2026.102343，不是VITO/4TU。数字相同的cell不得跨来源关联。
+
+## 1. 只读来源与标准入口
+
+- raw/保留官方字节与名称；主数据Mendeley10.17632/p5vbbytz3x.1，discharge分卷来自Zenodo10.5281/zenodo.17844207/官方v1.0.4，manifests登记大小/校验和/member身份。不得覆盖、移动或人为修复。
+- discharge当前405条（81颗×100/200/300/400/500圈），无fresh/F完整Q–V。四条缺起点/复位源只留异常报告；三条retention差异保留备注，不跨表补齐。
+- SBI主入口是scripts/sbi_0p1c.py和已审计成员，不是历史cleaned/traces。结果写results/SBI_0.1C，临时解包写scratch/SBI_0.1C；禁止在cleaned添observations缓存。
+- 标准完整CC-CV Q–V为100×2 float32，容量均匀点，Q_Ah/3.5与(V-2.5)/1.7；无裁剪、实验噪声、自身容量归一化或伪时间。
+
+## 2. 数据含义与禁止推造
+
+- retention提供逐圈总容量/RPT容量，不是容量—时间曲线；discharge Q–V不含实测I/time/Step。局部relaxation时间不能升级为连续ageing历史。
+- 原relaxation表部分第一时间列只有902个非空点，第二组电压延伸1502行；时间缺失必须报告，不能借第一组钟强标所有列。现有清洗器还赋规则电流、合成时钟与估计throughput，故仅legacy，不作为真实时序。
+- Joule电阻为SOC分组2C/10s脉冲；放电前准备/静置与端点须绑定，不直接采用VITO30s R或历史17个SOC的平均R冒充同一观测。
+- 缺LLI/LAM不填零、不插值、不借邻近RPT或VITO标签；fresh容量不等于有fresh电压曲线。100圈有效状态不称新鲜BOL。
+- 模型适配均为Joule-adapted。后续切分和新cleaned schema须另行确认，本轮不改旧raw/cleaned。
+
+## 3. 命名、发布与清理
+
+新工具使用joule_mj1或sbi_0p1c前缀，官方名称和既有稳定路径保留；处理版本写metadata/Git，不创建new/final多套入口。源manifest可提交，原始包/CSV/本机解包路径不入Git。输出拒绝覆盖或staging后原子发布。
+
+scratch当前包含source/解包依赖，清理前核验并收束可移植入口；不自动删除历史数据。计算/数据功能按TDD，清单必须验证源哈希、唯一cell/RPT、异常保留和标准编码。

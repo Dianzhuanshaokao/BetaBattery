@@ -1,0 +1,53 @@
+{
+  "kind": "joule_discharge_source_audit_only",
+  "archive_file_count": 405,
+  "archive_unpacked_bytes": 151441040,
+  "crc_verified_files": 405,
+  "distinct_cell_count": 81,
+  "nominal_checkpoint_counts": {
+    "100": 81,
+    "200": 81,
+    "300": 81,
+    "400": 81,
+    "500": 81
+  },
+  "fresh_F_directory_present": false,
+  "source_fields": [
+    "row_index",
+    "Q_mAh",
+    "voltage_V"
+  ],
+  "time_current_temperature_step_fields_present": false,
+  "capacity_reset_count_distribution": {
+    "0": 401,
+    "1": 4
+  },
+  "segment_count_distribution": {
+    "1": 401,
+    "2": 4
+  },
+  "row_count_range": [
+    14306,
+    16525
+  ],
+  "first_segment_q_start_range_mah": [
+    0.0,
+    149.522
+  ],
+  "first_segment_v_start_range_v": [
+    4.084644,
+    4.202133
+  ],
+  "first_segment_v_end_range_v": [
+    2.4985,
+    2.501637
+  ],
+  "segments_with_voltage_decrease": 405,
+  "segments_with_voltage_increase": 4,
+  "paper_rate_for_DV_discharge_c": 0.1,
+  "rate_provenance": "paper Methods p.12; not a measured current column",
+  "CC_CV_boundary": "not identifiable from Q/V and row index alone",
+  "BOL_1C_SBI_candidate": false,
+  "SBI_sampling_performed": false,
+  "simulation_performed": false
+}

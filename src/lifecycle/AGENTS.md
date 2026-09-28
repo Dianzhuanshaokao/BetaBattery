@@ -1,5 +1,7 @@
 # Lifecycle 强类型合同（`src/lifecycle/`）
 
+本文件保留跨模块目标维度；当前主线为Joule LG_MJ1，尚未验收Joule全寿命状态链。旧代码行为不代表目标完成，命名/状态/清理遵循根AGENTS。
+
 ## 1. 权威维度
 
 ### `P2DState` / `p2d_states`：9 维
@@ -8,7 +10,7 @@
 
 ### `LifecycleState`：10 维
 
-九维 posterior mean 加 `uncertainty_score`。score 是九维 `belief_std` 经 VITO train `q95-q05` 缩放后的 RMS；`belief_std[9]` 单独传递。
+九维posterior mean加 `uncertainty_score`。score是九维 `belief_std` 经当前Joule/P2D train `q95-q05` 缩放后的RMS；尺度未确定前不借用VITO，`belief_std[9]` 单独传递。
 
 ### `LifecycleAction`：4 维
 

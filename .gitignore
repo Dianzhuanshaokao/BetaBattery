@@ -50,5 +50,8 @@ data/**
 !data/VITO_MJ1/manifests/*.json
 !data/VITO_MJ1/manifests/*.sha256
 !data/VITO_MJ1/**/.gitkeep
+!data/LG_MJ1/manifests/
+!data/LG_MJ1/manifests/joule_discharge_source.json
+!data/LG_MJ1/manifests/joule_discharge_verification.json
 scratch/
 .superpowers/

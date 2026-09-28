@@ -1,0 +1,2837 @@
+[
+  {
+    "packed_bytes": 141961,
+    "bytes": 390585,
+    "attributes": 0,
+    "path": "D/D_1.csv",
+    "crc32": 1935722113
+  },
+  {
+    "packed_bytes": 139808,
+    "bytes": 387447,
+    "attributes": 0,
+    "path": "D/D_10.csv",
+    "crc32": 3758995959
+  },
+  {
+    "packed_bytes": 136723,
+    "bytes": 389477,
+    "attributes": 0,
+    "path": "D/D_11.csv",
+    "crc32": 1463794035
+  },
+  {
+    "packed_bytes": 140370,
+    "bytes": 389218,
+    "attributes": 0,
+    "path": "D/D_12.csv",
+    "crc32": 382772972
+  },
+  {
+    "packed_bytes": 139805,
+    "bytes": 386563,
+    "attributes": 0,
+    "path": "D/D_13.csv",
+    "crc32": 1517348520
+  },
+  {
+    "packed_bytes": 140286,
+    "bytes": 387729,
+    "attributes": 0,
+    "path": "D/D_14.csv",
+    "crc32": 1959535014
+  },
+  {
+    "packed_bytes": 137084,
+    "bytes": 388384,
+    "attributes": 0,
+    "path": "D/D_15.csv",
+    "crc32": 354259792
+  },
+  {
+    "packed_bytes": 140535,
+    "bytes": 389821,
+    "attributes": 0,
+    "path": "D/D_16.csv",
+    "crc32": 483155355
+  },
+  {
+    "packed_bytes": 140540,
+    "bytes": 389895,
+    "attributes": 0,
+    "path": "D/D_17.csv",
+    "crc32": 526597187
+  },
+  {
+    "packed_bytes": 141139,
+    "bytes": 391642,
+    "attributes": 0,
+    "path": "D/D_18.csv",
+    "crc32": 757873394
+  },
+  {
+    "packed_bytes": 139769,
+    "bytes": 388767,
+    "attributes": 0,
+    "path": "D/D_19.csv",
+    "crc32": 1660520638
+  },
+  {
+    "packed_bytes": 140889,
+    "bytes": 390440,
+    "attributes": 0,
+    "path": "D/D_2.csv",
+    "crc32": 4277406181
+  },
+  {
+    "packed_bytes": 139219,
+    "bytes": 388203,
+    "attributes": 0,
+    "path": "D/D_20.csv",
+    "crc32": 3602933017
+  },
+  {
+    "packed_bytes": 141114,
+    "bytes": 390905,
+    "attributes": 0,
+    "path": "D/D_21.csv",
+    "crc32": 988409991
+  },
+  {
+    "packed_bytes": 137934,
+    "bytes": 391271,
+    "attributes": 0,
+    "path": "D/D_22.csv",
+    "crc32": 1018424783
+  },
+  {
+    "packed_bytes": 141429,
+    "bytes": 392653,
+    "attributes": 0,
+    "path": "D/D_23.csv",
+    "crc32": 4250016552
+  },
+  {
+    "packed_bytes": 139018,
+    "bytes": 392105,
+    "attributes": 0,
+    "path": "D/D_24.csv",
+    "crc32": 1371483010
+  },
+  {
+    "packed_bytes": 137677,
+    "bytes": 390891,
+    "attributes": 0,
+    "path": "D/D_25.csv",
+    "crc32": 1054341368
+  },
+  {
+    "packed_bytes": 140442,
+    "bytes": 390884,
+    "attributes": 0,
+    "path": "D/D_26.csv",
+    "crc32": 3893825494
+  },
+  {
+    "packed_bytes": 140228,
+    "bytes": 387622,
+    "attributes": 0,
+    "path": "D/D_27.csv",
+    "crc32": 1983423846
+  },
+  {
+    "packed_bytes": 140787,
+    "bytes": 390370,
+    "attributes": 0,
+    "path": "D/D_28.csv",
+    "crc32": 577034811
+  },
+  {
+    "packed_bytes": 141442,
+    "bytes": 390849,
+    "attributes": 0,
+    "path": "D/D_29.csv",
+    "crc32": 3089949842
+  },
+  {
+    "packed_bytes": 140783,
+    "bytes": 390930,
+    "attributes": 0,
+    "path": "D/D_3.csv",
+    "crc32": 3540010189
+  },
+  {
+    "packed_bytes": 138928,
+    "bytes": 390914,
+    "attributes": 0,
+    "path": "D/D_30.csv",
+    "crc32": 2516300022
+  },
+  {
+    "packed_bytes": 141090,
+    "bytes": 389428,
+    "attributes": 0,
+    "path": "D/D_31.csv",
+    "crc32": 3531760066
+  },
+  {
+    "packed_bytes": 140976,
+    "bytes": 389173,
+    "attributes": 0,
+    "path": "D/D_32.csv",
+    "crc32": 1746915682
+  },
+  {
+    "packed_bytes": 139670,
+    "bytes": 389235,
+    "attributes": 0,
+    "path": "D/D_33.csv",
+    "crc32": 2423251489
+  },
+  {
+    "packed_bytes": 141385,
+    "bytes": 389981,
+    "attributes": 0,
+    "path": "D/D_34.csv",
+    "crc32": 112371162
+  },
+  {
+    "packed_bytes": 139667,
+    "bytes": 389286,
+    "attributes": 0,
+    "path": "D/D_35.csv",
+    "crc32": 710656981
+  },
+  {
+    "packed_bytes": 137786,
+    "bytes": 389510,
+    "attributes": 0,
+    "path": "D/D_36.csv",
+    "crc32": 1892036923
+  },
+  {
+    "packed_bytes": 141270,
+    "bytes": 389231,
+    "attributes": 0,
+    "path": "D/D_37.csv",
+    "crc32": 3655234435
+  },
+  {
+    "packed_bytes": 141223,
+    "bytes": 389759,
+    "attributes": 0,
+    "path": "D/D_38.csv",
+    "crc32": 1301973360
+  },
+  {
+    "packed_bytes": 140912,
+    "bytes": 389950,
+    "attributes": 0,
+    "path": "D/D_39.csv",
+    "crc32": 1278764243
+  },
+  {
+    "packed_bytes": 140920,
+    "bytes": 390272,
+    "attributes": 0,
+    "path": "D/D_4.csv",
+    "crc32": 2176733225
+  },
+  {
+    "packed_bytes": 141678,
+    "bytes": 389841,
+    "attributes": 0,
+    "path": "D/D_40.csv",
+    "crc32": 2912949078
+  },
+  {
+    "packed_bytes": 141022,
+    "bytes": 389403,
+    "attributes": 0,
+    "path": "D/D_41.csv",
+    "crc32": 806310890
+  },
+  {
+    "packed_bytes": 141267,
+    "bytes": 390102,
+    "attributes": 0,
+    "path": "D/D_42.csv",
+    "crc32": 1463094286
+  },
+  {
+    "packed_bytes": 141522,
+    "bytes": 390156,
+    "attributes": 0,
+    "path": "D/D_43.csv",
+    "crc32": 2050993513
+  },
+  {
+    "packed_bytes": 141198,
+    "bytes": 390348,
+    "attributes": 0,
+    "path": "D/D_44.csv",
+    "crc32": 3852678640
+  },
+  {
+    "packed_bytes": 141108,
+    "bytes": 389754,
+    "attributes": 0,
+    "path": "D/D_45.csv",
+    "crc32": 2766589653
+  },
+  {
+    "packed_bytes": 141318,
+    "bytes": 390238,
+    "attributes": 0,
+    "path": "D/D_46.csv",
+    "crc32": 2055675142
+  },
+  {
+    "packed_bytes": 141013,
+    "bytes": 389868,
+    "attributes": 0,
+    "path": "D/D_47.csv",
+    "crc32": 951971470
+  },
+  {
+    "packed_bytes": 139195,
+    "bytes": 389959,
+    "attributes": 0,
+    "path": "D/D_48.csv",
+    "crc32": 2047564676
+  },
+  {
+    "packed_bytes": 141509,
+    "bytes": 390281,
+    "attributes": 0,
+    "path": "D/D_49.csv",
+    "crc32": 1118996871
+  },
+  {
+    "packed_bytes": 140690,
+    "bytes": 388580,
+    "attributes": 0,
+    "path": "D/D_5.csv",
+    "crc32": 38974567
+  },
+  {
+    "packed_bytes": 138003,
+    "bytes": 389267,
+    "attributes": 0,
+    "path": "D/D_50.csv",
+    "crc32": 1375850908
+  },
+  {
+    "packed_bytes": 141148,
+    "bytes": 389935,
+    "attributes": 0,
+    "path": "D/D_51.csv",
+    "crc32": 2811065834
+  },
+  {
+    "packed_bytes": 137137,
+    "bytes": 390041,
+    "attributes": 0,
+    "path": "D/D_52.csv",
+    "crc32": 2510815760
+  },
+  {
+    "packed_bytes": 137995,
+    "bytes": 389663,
+    "attributes": 0,
+    "path": "D/D_53.csv",
+    "crc32": 3487995063
+  },
+  {
+    "packed_bytes": 140449,
+    "bytes": 389284,
+    "attributes": 0,
+    "path": "D/D_54.csv",
+    "crc32": 1247524233
+  },
+  {
+    "packed_bytes": 141064,
+    "bytes": 389681,
+    "attributes": 0,
+    "path": "D/D_55.csv",
+    "crc32": 718532792
+  },
+  {
+    "packed_bytes": 140895,
+    "bytes": 389570,
+    "attributes": 0,
+    "path": "D/D_56.csv",
+    "crc32": 3991929286
+  },
+  {
+    "packed_bytes": 140808,
+    "bytes": 389769,
+    "attributes": 0,
+    "path": "D/D_57.csv",
+    "crc32": 3599515281
+  },
+  {
+    "packed_bytes": 139242,
+    "bytes": 390030,
+    "attributes": 0,
+    "path": "D/D_58.csv",
+    "crc32": 2137999812
+  },
+  {
+    "packed_bytes": 139774,
+    "bytes": 390818,
+    "attributes": 0,
+    "path": "D/D_59.csv",
+    "crc32": 167499557
+  },
+  {
+    "packed_bytes": 138489,
+    "bytes": 387969,
+    "attributes": 0,
+    "path": "D/D_6.csv",
+    "crc32": 2586875262
+  },
+  {
+    "packed_bytes": 139386,
+    "bytes": 389753,
+    "attributes": 0,
+    "path": "D/D_60.csv",
+    "crc32": 2279590427
+  },
+  {
+    "packed_bytes": 139277,
+    "bytes": 389629,
+    "attributes": 0,
+    "path": "D/D_61.csv",
+    "crc32": 520787716
+  },
+  {
+    "packed_bytes": 139231,
+    "bytes": 389301,
+    "attributes": 0,
+    "path": "D/D_62.csv",
+    "crc32": 327340039
+  },
+  {
+    "packed_bytes": 137232,
+    "bytes": 388993,
+    "attributes": 0,
+    "path": "D/D_63.csv",
+    "crc32": 1469901423
+  },
+  {
+    "packed_bytes": 139579,
+    "bytes": 390212,
+    "attributes": 0,
+    "path": "D/D_64.csv",
+    "crc32": 2518946413
+  },
+  {
+    "packed_bytes": 138874,
+    "bytes": 389114,
+    "attributes": 0,
+    "path": "D/D_65.csv",
+    "crc32": 1911820741
+  },
+  {
+    "packed_bytes": 140966,
+    "bytes": 389563,
+    "attributes": 0,
+    "path": "D/D_66.csv",
+    "crc32": 102641133
+  },
+  {
+    "packed_bytes": 140925,
+    "bytes": 390535,
+    "attributes": 0,
+    "path": "D/D_67.csv",
+    "crc32": 2685939718
+  },
+  {
+    "packed_bytes": 136100,
+    "bytes": 389835,
+    "attributes": 0,
+    "path": "D/D_68.csv",
+    "crc32": 2832185929
+  },
+  {
+    "packed_bytes": 140018,
+    "bytes": 389334,
+    "attributes": 0,
+    "path": "D/D_69.csv",
+    "crc32": 1383061466
+  },
+  {
+    "packed_bytes": 139603,
+    "bytes": 388289,
+    "attributes": 0,
+    "path": "D/D_7.csv",
+    "crc32": 1919087487
+  },
+  {
+    "packed_bytes": 140179,
+    "bytes": 389773,
+    "attributes": 0,
+    "path": "D/D_70.csv",
+    "crc32": 1184505513
+  },
+  {
+    "packed_bytes": 139143,
+    "bytes": 389548,
+    "attributes": 0,
+    "path": "D/D_71.csv",
+    "crc32": 2361245727
+  },
+  {
+    "packed_bytes": 139582,
+    "bytes": 390123,
+    "attributes": 0,
+    "path": "D/D_72.csv",
+    "crc32": 594258055
+  },
+  {
+    "packed_bytes": 138037,
+    "bytes": 389473,
+    "attributes": 0,
+    "path": "D/D_73.csv",
+    "crc32": 2406758278
+  },
+  {
+    "packed_bytes": 137550,
+    "bytes": 391082,
+    "attributes": 0,
+    "path": "D/D_74.csv",
+    "crc32": 2191967909
+  },
+  {
+    "packed_bytes": 141631,
+    "bytes": 390318,
+    "attributes": 0,
+    "path": "D/D_75.csv",
+    "crc32": 3390128941
+  },
+  {
+    "packed_bytes": 139075,
+    "bytes": 390022,
+    "attributes": 0,
+    "path": "D/D_76.csv",
+    "crc32": 2845445850
+  },
+  {
+    "packed_bytes": 137584,
+    "bytes": 390085,
+    "attributes": 0,
+    "path": "D/D_77.csv",
+    "crc32": 1140038653
+  },
+  {
+    "packed_bytes": 140943,
+    "bytes": 389974,
+    "attributes": 0,
+    "path": "D/D_78.csv",
+    "crc32": 2737039469
+  },
+  {
+    "packed_bytes": 140083,
+    "bytes": 389588,
+    "attributes": 0,
+    "path": "D/D_79.csv",
+    "crc32": 3528009530
+  },
+  {
+    "packed_bytes": 139144,
+    "bytes": 390236,
+    "attributes": 0,
+    "path": "D/D_8.csv",
+    "crc32": 1169441794
+  },
+  {
+    "packed_bytes": 137606,
+    "bytes": 390280,
+    "attributes": 0,
+    "path": "D/D_80.csv",
+    "crc32": 1204322830
+  },
+  {
+    "packed_bytes": 138329,
+    "bytes": 390680,
+    "attributes": 0,
+    "path": "D/D_81.csv",
+    "crc32": 2632199075
+  },
+  {
+    "packed_bytes": 140263,
+    "bytes": 389801,
+    "attributes": 0,
+    "path": "D/D_9.csv",
+    "crc32": 3540371200
+  },
+  {
+    "packed_bytes": 136213,
+    "bytes": 379294,
+    "attributes": 0,
+    "path": "DD/DD_28.csv",
+    "crc32": 635103992
+  },
+  {
+    "packed_bytes": 137326,
+    "bytes": 381188,
+    "attributes": 0,
+    "path": "DD/DD_29.csv",
+    "crc32": 4066649711
+  },
+  {
+    "packed_bytes": 134742,
+    "bytes": 381688,
+    "attributes": 0,
+    "path": "DD/DD_30.csv",
+    "crc32": 813973697
+  },
+  {
+    "packed_bytes": 137516,
+    "bytes": 379652,
+    "attributes": 0,
+    "path": "DD/DD_31.csv",
+    "crc32": 1859991119
+  },
+  {
+    "packed_bytes": 137505,
+    "bytes": 379740,
+    "attributes": 0,
+    "path": "DD/DD_32.csv",
+    "crc32": 2136308552
+  },
+  {
+    "packed_bytes": 136037,
+    "bytes": 378992,
+    "attributes": 0,
+    "path": "DD/DD_33.csv",
+    "crc32": 2975302218
+  },
+  {
+    "packed_bytes": 137651,
+    "bytes": 380769,
+    "attributes": 0,
+    "path": "DD/DD_34.csv",
+    "crc32": 17278585
+  },
+  {
+    "packed_bytes": 136467,
+    "bytes": 378326,
+    "attributes": 0,
+    "path": "DD/DD_35.csv",
+    "crc32": 3779109615
+  },
+  {
+    "packed_bytes": 134066,
+    "bytes": 379768,
+    "attributes": 0,
+    "path": "DD/DD_36.csv",
+    "crc32": 2752967598
+  },
+  {
+    "packed_bytes": 137556,
+    "bytes": 380008,
+    "attributes": 0,
+    "path": "DD/DD_37.csv",
+    "crc32": 3751581610
+  },
+  {
+    "packed_bytes": 137523,
+    "bytes": 380448,
+    "attributes": 0,
+    "path": "DD/DD_38.csv",
+    "crc32": 1023020273
+  },
+  {
+    "packed_bytes": 137430,
+    "bytes": 380460,
+    "attributes": 0,
+    "path": "DD/DD_39.csv",
+    "crc32": 3917104622
+  },
+  {
+    "packed_bytes": 138125,
+    "bytes": 379915,
+    "attributes": 0,
+    "path": "DD/DD_40.csv",
+    "crc32": 792681223
+  },
+  {
+    "packed_bytes": 137316,
+    "bytes": 379378,
+    "attributes": 0,
+    "path": "DD/DD_41.csv",
+    "crc32": 398245985
+  },
+  {
+    "packed_bytes": 137476,
+    "bytes": 380256,
+    "attributes": 0,
+    "path": "DD/DD_42.csv",
+    "crc32": 3600633217
+  },
+  {
+    "packed_bytes": 138051,
+    "bytes": 380674,
+    "attributes": 0,
+    "path": "DD/DD_43.csv",
+    "crc32": 3420871431
+  },
+  {
+    "packed_bytes": 137519,
+    "bytes": 380541,
+    "attributes": 0,
+    "path": "DD/DD_44.csv",
+    "crc32": 4012938055
+  },
+  {
+    "packed_bytes": 137075,
+    "bytes": 379735,
+    "attributes": 0,
+    "path": "DD/DD_45.csv",
+    "crc32": 2748658019
+  },
+  {
+    "packed_bytes": 137312,
+    "bytes": 379620,
+    "attributes": 0,
+    "path": "DD/DD_46.csv",
+    "crc32": 3936743539
+  },
+  {
+    "packed_bytes": 137500,
+    "bytes": 380259,
+    "attributes": 0,
+    "path": "DD/DD_47.csv",
+    "crc32": 1795354171
+  },
+  {
+    "packed_bytes": 134549,
+    "bytes": 379532,
+    "attributes": 0,
+    "path": "DD/DD_48.csv",
+    "crc32": 2694063160
+  },
+  {
+    "packed_bytes": 137790,
+    "bytes": 380560,
+    "attributes": 0,
+    "path": "DD/DD_49.csv",
+    "crc32": 2369532269
+  },
+  {
+    "packed_bytes": 134594,
+    "bytes": 379581,
+    "attributes": 0,
+    "path": "DD/DD_50.csv",
+    "crc32": 3093495230
+  },
+  {
+    "packed_bytes": 137686,
+    "bytes": 380134,
+    "attributes": 0,
+    "path": "DD/DD_51.csv",
+    "crc32": 1903890287
+  },
+  {
+    "packed_bytes": 133577,
+    "bytes": 379976,
+    "attributes": 0,
+    "path": "DD/DD_52.csv",
+    "crc32": 2883528902
+  },
+  {
+    "packed_bytes": 135278,
+    "bytes": 379604,
+    "attributes": 0,
+    "path": "DD/DD_53.csv",
+    "crc32": 2363705711
+  },
+  {
+    "packed_bytes": 136748,
+    "bytes": 379068,
+    "attributes": 0,
+    "path": "DD/DD_54.csv",
+    "crc32": 696380509
+  },
+  {
+    "packed_bytes": 135200,
+    "bytes": 374200,
+    "attributes": 0,
+    "path": "DDD/DDD_37.csv",
+    "crc32": 2874484650
+  },
+  {
+    "packed_bytes": 134960,
+    "bytes": 374697,
+    "attributes": 0,
+    "path": "DDD/DDD_38.csv",
+    "crc32": 520238565
+  },
+  {
+    "packed_bytes": 132704,
+    "bytes": 374772,
+    "attributes": 0,
+    "path": "DDD/DDD_39.csv",
+    "crc32": 4274398390
+  },
+  {
+    "packed_bytes": 135204,
+    "bytes": 374332,
+    "attributes": 0,
+    "path": "DDD/DDD_40.csv",
+    "crc32": 1696204666
+  },
+  {
+    "packed_bytes": 134624,
+    "bytes": 373775,
+    "attributes": 0,
+    "path": "DDD/DDD_41.csv",
+    "crc32": 3927203872
+  },
+  {
+    "packed_bytes": 134624,
+    "bytes": 374632,
+    "attributes": 0,
+    "path": "DDD/DDD_42.csv",
+    "crc32": 568088740
+  },
+  {
+    "packed_bytes": 135189,
+    "bytes": 374423,
+    "attributes": 0,
+    "path": "DDD/DDD_43.csv",
+    "crc32": 1291281612
+  },
+  {
+    "packed_bytes": 134866,
+    "bytes": 374694,
+    "attributes": 0,
+    "path": "DDD/DDD_44.csv",
+    "crc32": 3024873063
+  },
+  {
+    "packed_bytes": 134413,
+    "bytes": 373950,
+    "attributes": 0,
+    "path": "DDD/DDD_45.csv",
+    "crc32": 277145534
+  },
+  {
+    "packed_bytes": 134005,
+    "bytes": 368873,
+    "attributes": 0,
+    "path": "DDDD/DDDD_40.csv",
+    "crc32": 2722353741
+  },
+  {
+    "packed_bytes": 133422,
+    "bytes": 368450,
+    "attributes": 0,
+    "path": "DDDD/DDDD_41.csv",
+    "crc32": 1465320166
+  },
+  {
+    "packed_bytes": 133483,
+    "bytes": 369559,
+    "attributes": 0,
+    "path": "DDDD/DDDD_42.csv",
+    "crc32": 2871305558
+  },
+  {
+    "packed_bytes": 131782,
+    "bytes": 363605,
+    "attributes": 0,
+    "path": "DDDDD/DDDDD.csv",
+    "crc32": 139030674
+  },
+  {
+    "packed_bytes": 131788,
+    "bytes": 364886,
+    "attributes": 0,
+    "path": "DDDDH/DDDDH.csv",
+    "crc32": 3419293366
+  },
+  {
+    "packed_bytes": 132382,
+    "bytes": 365458,
+    "attributes": 0,
+    "path": "DDDDM/DDDDM.csv",
+    "crc32": 2602134917
+  },
+  {
+    "packed_bytes": 133403,
+    "bytes": 366617,
+    "attributes": 0,
+    "path": "DDDH/DDDH_43.csv",
+    "crc32": 3264088685
+  },
+  {
+    "packed_bytes": 134017,
+    "bytes": 368673,
+    "attributes": 0,
+    "path": "DDDH/DDDH_44.csv",
+    "crc32": 2664932625
+  },
+  {
+    "packed_bytes": 133221,
+    "bytes": 367691,
+    "attributes": 0,
+    "path": "DDDH/DDDH_45.csv",
+    "crc32": 3569301919
+  },
+  {
+    "packed_bytes": 132217,
+    "bytes": 364833,
+    "attributes": 0,
+    "path": "DDDHD/DDDHD.csv",
+    "crc32": 3317904367
+  },
+  {
+    "packed_bytes": 130315,
+    "bytes": 361485,
+    "attributes": 0,
+    "path": "DDDHH/DDDHH.csv",
+    "crc32": 2535329546
+  },
+  {
+    "packed_bytes": 128798,
+    "bytes": 354947,
+    "attributes": 0,
+    "path": "DDDHM/DDDHM.csv",
+    "crc32": 1450269999
+  },
+  {
+    "packed_bytes": 133613,
+    "bytes": 369303,
+    "attributes": 0,
+    "path": "DDDM/DDDM_37.csv",
+    "crc32": 2379132686
+  },
+  {
+    "packed_bytes": 133415,
+    "bytes": 368965,
+    "attributes": 0,
+    "path": "DDDM/DDDM_38.csv",
+    "crc32": 3683607949
+  },
+  {
+    "packed_bytes": 130432,
+    "bytes": 369076,
+    "attributes": 0,
+    "path": "DDDM/DDDM_39.csv",
+    "crc32": 2655433628
+  },
+  {
+    "packed_bytes": 131257,
+    "bytes": 362786,
+    "attributes": 0,
+    "path": "DDDMD/DDDMD.csv",
+    "crc32": 3712633586
+  },
+  {
+    "packed_bytes": 128272,
+    "bytes": 360556,
+    "attributes": 0,
+    "path": "DDDMH/DDDMH.csv",
+    "crc32": 691255481
+  },
+  {
+    "packed_bytes": 131139,
+    "bytes": 362337,
+    "attributes": 0,
+    "path": "DDDMM/DDDMM.csv",
+    "crc32": 361061256
+  },
+  {
+    "packed_bytes": 133816,
+    "bytes": 371702,
+    "attributes": 0,
+    "path": "DDH/DDH_46.csv",
+    "crc32": 2395106438
+  },
+  {
+    "packed_bytes": 134713,
+    "bytes": 373772,
+    "attributes": 0,
+    "path": "DDH/DDH_47.csv",
+    "crc32": 3649514907
+  },
+  {
+    "packed_bytes": 131131,
+    "bytes": 371736,
+    "attributes": 0,
+    "path": "DDH/DDH_48.csv",
+    "crc32": 2279515609
+  },
+  {
+    "packed_bytes": 134843,
+    "bytes": 373941,
+    "attributes": 0,
+    "path": "DDH/DDH_49.csv",
+    "crc32": 280416489
+  },
+  {
+    "packed_bytes": 130481,
+    "bytes": 372895,
+    "attributes": 0,
+    "path": "DDH/DDH_50.csv",
+    "crc32": 1316282865
+  },
+  {
+    "packed_bytes": 134341,
+    "bytes": 373512,
+    "attributes": 0,
+    "path": "DDH/DDH_51.csv",
+    "crc32": 3781347512
+  },
+  {
+    "packed_bytes": 130273,
+    "bytes": 372001,
+    "attributes": 0,
+    "path": "DDH/DDH_52.csv",
+    "crc32": 3235926950
+  },
+  {
+    "packed_bytes": 130204,
+    "bytes": 372068,
+    "attributes": 0,
+    "path": "DDH/DDH_53.csv",
+    "crc32": 2310564306
+  },
+  {
+    "packed_bytes": 132835,
+    "bytes": 370215,
+    "attributes": 0,
+    "path": "DDH/DDH_54.csv",
+    "crc32": 1194538897
+  },
+  {
+    "packed_bytes": 133795,
+    "bytes": 368798,
+    "attributes": 0,
+    "path": "DDHD/DDHD_49.csv",
+    "crc32": 966633311
+  },
+  {
+    "packed_bytes": 130582,
+    "bytes": 368188,
+    "attributes": 0,
+    "path": "DDHD/DDHD_50.csv",
+    "crc32": 4013422628
+  },
+  {
+    "packed_bytes": 133363,
+    "bytes": 368401,
+    "attributes": 0,
+    "path": "DDHD/DDHD_51.csv",
+    "crc32": 527508690
+  },
+  {
+    "packed_bytes": 129339,
+    "bytes": 364032,
+    "attributes": 0,
+    "path": "DDHDD/DDHDD.csv",
+    "crc32": 2648304912
+  },
+  {
+    "packed_bytes": 131633,
+    "bytes": 363724,
+    "attributes": 0,
+    "path": "DDHDH/DDHDH.csv",
+    "crc32": 2189340019
+  },
+  {
+    "packed_bytes": 131196,
+    "bytes": 361240,
+    "attributes": 0,
+    "path": "DDHDM/DDHDM.csv",
+    "crc32": 1085950701
+  },
+  {
+    "packed_bytes": 128837,
+    "bytes": 363739,
+    "attributes": 0,
+    "path": "DDHH/DDHH_52.csv",
+    "crc32": 4155214423
+  },
+  {
+    "packed_bytes": 127990,
+    "bytes": 360646,
+    "attributes": 0,
+    "path": "DDHH/DDHH_53.csv",
+    "crc32": 3611532732
+  },
+  {
+    "packed_bytes": 128851,
+    "bytes": 354986,
+    "attributes": 0,
+    "path": "DDHH/DDHH_54.csv",
+    "crc32": 3161065316
+  },
+  {
+    "packed_bytes": 122876,
+    "bytes": 343526,
+    "attributes": 0,
+    "path": "DDHHD/DDHHD.csv",
+    "crc32": 3305331732
+  },
+  {
+    "packed_bytes": 122223,
+    "bytes": 337649,
+    "attributes": 0,
+    "path": "DDHHH/DDHHH.csv",
+    "crc32": 2516379590
+  },
+  {
+    "packed_bytes": 127234,
+    "bytes": 361088,
+    "attributes": 0,
+    "path": "DDHHM/DDHHM.csv",
+    "crc32": 1112453023
+  },
+  {
+    "packed_bytes": 132524,
+    "bytes": 366801,
+    "attributes": 0,
+    "path": "DDHM/DDHM_46.csv",
+    "crc32": 2904143130
+  },
+  {
+    "packed_bytes": 133063,
+    "bytes": 368814,
+    "attributes": 0,
+    "path": "DDHM/DDHM_47.csv",
+    "crc32": 725437251
+  },
+  {
+    "packed_bytes": 131496,
+    "bytes": 368005,
+    "attributes": 0,
+    "path": "DDHM/DDHM_48.csv",
+    "crc32": 1230137493
+  },
+  {
+    "packed_bytes": 131334,
+    "bytes": 362833,
+    "attributes": 0,
+    "path": "DDHMD/DDHMD.csv",
+    "crc32": 423846971
+  },
+  {
+    "packed_bytes": 128741,
+    "bytes": 362125,
+    "attributes": 0,
+    "path": "DDHMH/DDHMH.csv",
+    "crc32": 855503756
+  },
+  {
+    "packed_bytes": 129863,
+    "bytes": 359191,
+    "attributes": 0,
+    "path": "DDHMM/DDHMM.csv",
+    "crc32": 3294040815
+  },
+  {
+    "packed_bytes": 135368,
+    "bytes": 374982,
+    "attributes": 0,
+    "path": "DDM/DDM_28.csv",
+    "crc32": 3551584832
+  },
+  {
+    "packed_bytes": 135249,
+    "bytes": 373488,
+    "attributes": 0,
+    "path": "DDM/DDM_29.csv",
+    "crc32": 3118316916
+  },
+  {
+    "packed_bytes": 134169,
+    "bytes": 375871,
+    "attributes": 0,
+    "path": "DDM/DDM_30.csv",
+    "crc32": 2388979470
+  },
+  {
+    "packed_bytes": 134415,
+    "bytes": 375110,
+    "attributes": 0,
+    "path": "DDM/DDM_31.csv",
+    "crc32": 1672952223
+  },
+  {
+    "packed_bytes": 134020,
+    "bytes": 374793,
+    "attributes": 0,
+    "path": "DDM/DDM_32.csv",
+    "crc32": 1562400617
+  },
+  {
+    "packed_bytes": 133635,
+    "bytes": 374865,
+    "attributes": 0,
+    "path": "DDM/DDM_33.csv",
+    "crc32": 2699047650
+  },
+  {
+    "packed_bytes": 134500,
+    "bytes": 375638,
+    "attributes": 0,
+    "path": "DDM/DDM_34.csv",
+    "crc32": 1336066567
+  },
+  {
+    "packed_bytes": 131367,
+    "bytes": 374377,
+    "attributes": 0,
+    "path": "DDM/DDM_35.csv",
+    "crc32": 25218248
+  },
+  {
+    "packed_bytes": 130645,
+    "bytes": 375351,
+    "attributes": 0,
+    "path": "DDM/DDM_36.csv",
+    "crc32": 3791058995
+  },
+  {
+    "packed_bytes": 134078,
+    "bytes": 369426,
+    "attributes": 0,
+    "path": "DDMD/DDMD_31.csv",
+    "crc32": 1266313232
+  },
+  {
+    "packed_bytes": 133255,
+    "bytes": 369067,
+    "attributes": 0,
+    "path": "DDMD/DDMD_32.csv",
+    "crc32": 1225991416
+  },
+  {
+    "packed_bytes": 132619,
+    "bytes": 369165,
+    "attributes": 0,
+    "path": "DDMD/DDMD_33.csv",
+    "crc32": 1523603456
+  },
+  {
+    "packed_bytes": 132051,
+    "bytes": 364720,
+    "attributes": 0,
+    "path": "DDMDD/DDMDD.csv",
+    "crc32": 1422654012
+  },
+  {
+    "packed_bytes": 130765,
+    "bytes": 363859,
+    "attributes": 0,
+    "path": "DDMDH/DDMDH.csv",
+    "crc32": 2886236051
+  },
+  {
+    "packed_bytes": 132172,
+    "bytes": 366176,
+    "attributes": 0,
+    "path": "DDMDM/DDMDM.csv",
+    "crc32": 4258611945
+  },
+  {
+    "packed_bytes": 133935,
+    "bytes": 369760,
+    "attributes": 0,
+    "path": "DDMH/DDMH_34.csv",
+    "crc32": 3064338182
+  },
+  {
+    "packed_bytes": 130582,
+    "bytes": 367573,
+    "attributes": 0,
+    "path": "DDMH/DDMH_35.csv",
+    "crc32": 1815221117
+  },
+  {
+    "packed_bytes": 129526,
+    "bytes": 369050,
+    "attributes": 0,
+    "path": "DDMH/DDMH_36.csv",
+    "crc32": 2721097142
+  },
+  {
+    "packed_bytes": 129564,
+    "bytes": 362677,
+    "attributes": 0,
+    "path": "DDMHD/DDMHD.csv",
+    "crc32": 818466751
+  },
+  {
+    "packed_bytes": 127824,
+    "bytes": 363710,
+    "attributes": 0,
+    "path": "DDMHH/DDMHH.csv",
+    "crc32": 2393414761
+  },
+  {
+    "packed_bytes": 132251,
+    "bytes": 365419,
+    "attributes": 0,
+    "path": "DDMHM/DDMHM.csv",
+    "crc32": 3238694214
+  },
+  {
+    "packed_bytes": 131792,
+    "bytes": 366669,
+    "attributes": 0,
+    "path": "DDMM/DDMM_28.csv",
+    "crc32": 3732449736
+  },
+  {
+    "packed_bytes": 130920,
+    "bytes": 362234,
+    "attributes": 0,
+    "path": "DDMM/DDMM_29.csv",
+    "crc32": 4136779299
+  },
+  {
+    "packed_bytes": 129988,
+    "bytes": 366825,
+    "attributes": 0,
+    "path": "DDMM/DDMM_30.csv",
+    "crc32": 2178468577
+  },
+  {
+    "packed_bytes": 127799,
+    "bytes": 356452,
+    "attributes": 0,
+    "path": "DDMMD/DDMMD.csv",
+    "crc32": 2018064139
+  },
+  {
+    "packed_bytes": 127716,
+    "bytes": 360830,
+    "attributes": 0,
+    "path": "DDMMH/DDMMH.csv",
+    "crc32": 3243398128
+  },
+  {
+    "packed_bytes": 129251,
+    "bytes": 359696,
+    "attributes": 0,
+    "path": "DDMMM/DDMMM.csv",
+    "crc32": 1659157173
+  },
+  {
+    "packed_bytes": 137628,
+    "bytes": 379794,
+    "attributes": 0,
+    "path": "DH/DH_55.csv",
+    "crc32": 1260164711
+  },
+  {
+    "packed_bytes": 136953,
+    "bytes": 378351,
+    "attributes": 0,
+    "path": "DH/DH_56.csv",
+    "crc32": 2900014054
+  },
+  {
+    "packed_bytes": 136401,
+    "bytes": 377077,
+    "attributes": 0,
+    "path": "DH/DH_57.csv",
+    "crc32": 1126360810
+  },
+  {
+    "packed_bytes": 135613,
+    "bytes": 379614,
+    "attributes": 0,
+    "path": "DH/DH_58.csv",
+    "crc32": 2426695903
+  },
+  {
+    "packed_bytes": 135773,
+    "bytes": 380465,
+    "attributes": 0,
+    "path": "DH/DH_59.csv",
+    "crc32": 3716800137
+  },
+  {
+    "packed_bytes": 135205,
+    "bytes": 378431,
+    "attributes": 0,
+    "path": "DH/DH_60.csv",
+    "crc32": 1046585555
+  },
+  {
+    "packed_bytes": 135423,
+    "bytes": 378740,
+    "attributes": 0,
+    "path": "DH/DH_61.csv",
+    "crc32": 3432370848
+  },
+  {
+    "packed_bytes": 135279,
+    "bytes": 378475,
+    "attributes": 0,
+    "path": "DH/DH_62.csv",
+    "crc32": 2452285227
+  },
+  {
+    "packed_bytes": 133363,
+    "bytes": 377788,
+    "attributes": 0,
+    "path": "DH/DH_63.csv",
+    "crc32": 4100574368
+  },
+  {
+    "packed_bytes": 135910,
+    "bytes": 379508,
+    "attributes": 0,
+    "path": "DH/DH_64.csv",
+    "crc32": 1419466294
+  },
+  {
+    "packed_bytes": 135268,
+    "bytes": 377959,
+    "attributes": 0,
+    "path": "DH/DH_65.csv",
+    "crc32": 1467665437
+  },
+  {
+    "packed_bytes": 137361,
+    "bytes": 378319,
+    "attributes": 0,
+    "path": "DH/DH_66.csv",
+    "crc32": 2533770559
+  },
+  {
+    "packed_bytes": 136308,
+    "bytes": 379197,
+    "attributes": 0,
+    "path": "DH/DH_67.csv",
+    "crc32": 2295465549
+  },
+  {
+    "packed_bytes": 132923,
+    "bytes": 378662,
+    "attributes": 0,
+    "path": "DH/DH_68.csv",
+    "crc32": 3265678222
+  },
+  {
+    "packed_bytes": 136052,
+    "bytes": 375746,
+    "attributes": 0,
+    "path": "DH/DH_69.csv",
+    "crc32": 4200139669
+  },
+  {
+    "packed_bytes": 136571,
+    "bytes": 378420,
+    "attributes": 0,
+    "path": "DH/DH_70.csv",
+    "crc32": 408747510
+  },
+  {
+    "packed_bytes": 135509,
+    "bytes": 375449,
+    "attributes": 0,
+    "path": "DH/DH_71.csv",
+    "crc32": 3784368303
+  },
+  {
+    "packed_bytes": 135236,
+    "bytes": 379151,
+    "attributes": 0,
+    "path": "DH/DH_72.csv",
+    "crc32": 2907086644
+  },
+  {
+    "packed_bytes": 134570,
+    "bytes": 378408,
+    "attributes": 0,
+    "path": "DH/DH_73.csv",
+    "crc32": 1018727206
+  },
+  {
+    "packed_bytes": 133283,
+    "bytes": 378585,
+    "attributes": 0,
+    "path": "DH/DH_74.csv",
+    "crc32": 1478777763
+  },
+  {
+    "packed_bytes": 136751,
+    "bytes": 379020,
+    "attributes": 0,
+    "path": "DH/DH_75.csv",
+    "crc32": 3380506995
+  },
+  {
+    "packed_bytes": 135951,
+    "bytes": 378869,
+    "attributes": 0,
+    "path": "DH/DH_76.csv",
+    "crc32": 294381995
+  },
+  {
+    "packed_bytes": 134668,
+    "bytes": 379258,
+    "attributes": 0,
+    "path": "DH/DH_77.csv",
+    "crc32": 691039810
+  },
+  {
+    "packed_bytes": 136157,
+    "bytes": 377673,
+    "attributes": 0,
+    "path": "DH/DH_78.csv",
+    "crc32": 608231616
+  },
+  {
+    "packed_bytes": 136575,
+    "bytes": 378739,
+    "attributes": 0,
+    "path": "DH/DH_79.csv",
+    "crc32": 1007987149
+  },
+  {
+    "packed_bytes": 133838,
+    "bytes": 378760,
+    "attributes": 0,
+    "path": "DH/DH_80.csv",
+    "crc32": 2520766199
+  },
+  {
+    "packed_bytes": 134846,
+    "bytes": 379176,
+    "attributes": 0,
+    "path": "DH/DH_81.csv",
+    "crc32": 984458904
+  },
+  {
+    "packed_bytes": 134257,
+    "bytes": 373582,
+    "attributes": 0,
+    "path": "DHD/DHD_64.csv",
+    "crc32": 1116361992
+  },
+  {
+    "packed_bytes": 132701,
+    "bytes": 369890,
+    "attributes": 0,
+    "path": "DHD/DHD_65.csv",
+    "crc32": 1440072525
+  },
+  {
+    "packed_bytes": 135475,
+    "bytes": 372337,
+    "attributes": 0,
+    "path": "DHD/DHD_66.csv",
+    "crc32": 4253514834
+  },
+  {
+    "packed_bytes": 134701,
+    "bytes": 373486,
+    "attributes": 0,
+    "path": "DHD/DHD_67.csv",
+    "crc32": 3561822221
+  },
+  {
+    "packed_bytes": 131253,
+    "bytes": 372813,
+    "attributes": 0,
+    "path": "DHD/DHD_68.csv",
+    "crc32": 1552036355
+  },
+  {
+    "packed_bytes": 132346,
+    "bytes": 366557,
+    "attributes": 0,
+    "path": "DHD/DHD_69.csv",
+    "crc32": 406644143
+  },
+  {
+    "packed_bytes": 134596,
+    "bytes": 372173,
+    "attributes": 0,
+    "path": "DHD/DHD_70.csv",
+    "crc32": 3577257943
+  },
+  {
+    "packed_bytes": 131309,
+    "bytes": 366987,
+    "attributes": 0,
+    "path": "DHD/DHD_71.csv",
+    "crc32": 3709007898
+  },
+  {
+    "packed_bytes": 134365,
+    "bytes": 373288,
+    "attributes": 0,
+    "path": "DHD/DHD_72.csv",
+    "crc32": 3899877681
+  },
+  {
+    "packed_bytes": 133181,
+    "bytes": 368044,
+    "attributes": 0,
+    "path": "DHDD/DHDD_67.csv",
+    "crc32": 2701215410
+  },
+  {
+    "packed_bytes": 129713,
+    "bytes": 367676,
+    "attributes": 0,
+    "path": "DHDD/DHDD_68.csv",
+    "crc32": 2043489003
+  },
+  {
+    "packed_bytes": 129485,
+    "bytes": 356608,
+    "attributes": 0,
+    "path": "DHDD/DHDD_69.csv",
+    "crc32": 3272828921
+  },
+  {
+    "packed_bytes": 128492,
+    "bytes": 363263,
+    "attributes": 0,
+    "path": "DHDDD/DHDDD.csv",
+    "crc32": 3631326544
+  },
+  {
+    "packed_bytes": 124793,
+    "bytes": 343350,
+    "attributes": 0,
+    "path": "DHDDH/DHDDH.csv",
+    "crc32": 3290678591
+  },
+  {
+    "packed_bytes": 130065,
+    "bytes": 359128,
+    "attributes": 0,
+    "path": "DHDDM/DHDDM.csv",
+    "crc32": 2902770439
+  },
+  {
+    "packed_bytes": 132949,
+    "bytes": 365930,
+    "attributes": 0,
+    "path": "DHDH/DHDH_70.csv",
+    "crc32": 1882433463
+  },
+  {
+    "packed_bytes": 128293,
+    "bytes": 356283,
+    "attributes": 0,
+    "path": "DHDH/DHDH_71.csv",
+    "crc32": 1093770681
+  },
+  {
+    "packed_bytes": 132535,
+    "bytes": 367386,
+    "attributes": 0,
+    "path": "DHDH/DHDH_72.csv",
+    "crc32": 737053655
+  },
+  {
+    "packed_bytes": 124974,
+    "bytes": 346311,
+    "attributes": 0,
+    "path": "DHDHD/DHDHD.csv",
+    "crc32": 1053615691
+  },
+  {
+    "packed_bytes": 129708,
+    "bytes": 362761,
+    "attributes": 0,
+    "path": "DHDHH/DHDHH.csv",
+    "crc32": 3643213817
+  },
+  {
+    "packed_bytes": 131040,
+    "bytes": 361738,
+    "attributes": 0,
+    "path": "DHDHM/DHDHM.csv",
+    "crc32": 1166835853
+  },
+  {
+    "packed_bytes": 132328,
+    "bytes": 368478,
+    "attributes": 0,
+    "path": "DHDM/DHDM_64.csv",
+    "crc32": 2023264745
+  },
+  {
+    "packed_bytes": 129357,
+    "bytes": 358795,
+    "attributes": 0,
+    "path": "DHDM/DHDM_65.csv",
+    "crc32": 2849497483
+  },
+  {
+    "packed_bytes": 133785,
+    "bytes": 367551,
+    "attributes": 0,
+    "path": "DHDM/DHDM_66.csv",
+    "crc32": 1247333448
+  },
+  {
+    "packed_bytes": 126513,
+    "bytes": 352519,
+    "attributes": 0,
+    "path": "DHDMD/DHDMD.csv",
+    "crc32": 4235085765
+  },
+  {
+    "packed_bytes": 131009,
+    "bytes": 360719,
+    "attributes": 0,
+    "path": "DHDMH/DHDMH.csv",
+    "crc32": 3098132722
+  },
+  {
+    "packed_bytes": 131205,
+    "bytes": 362911,
+    "attributes": 0,
+    "path": "DHDMM/DHDMM.csv",
+    "crc32": 478354446
+  },
+  {
+    "packed_bytes": 131129,
+    "bytes": 368301,
+    "attributes": 0,
+    "path": "DHH/DHH_73.csv",
+    "crc32": 3618956155
+  },
+  {
+    "packed_bytes": 131101,
+    "bytes": 371508,
+    "attributes": 0,
+    "path": "DHH/DHH_74.csv",
+    "crc32": 4080617342
+  },
+  {
+    "packed_bytes": 135340,
+    "bytes": 372220,
+    "attributes": 0,
+    "path": "DHH/DHH_75.csv",
+    "crc32": 707404282
+  },
+  {
+    "packed_bytes": 133745,
+    "bytes": 371991,
+    "attributes": 0,
+    "path": "DHH/DHH_76.csv",
+    "crc32": 2609124958
+  },
+  {
+    "packed_bytes": 133330,
+    "bytes": 372398,
+    "attributes": 0,
+    "path": "DHH/DHH_77.csv",
+    "crc32": 2327593413
+  },
+  {
+    "packed_bytes": 134279,
+    "bytes": 370901,
+    "attributes": 0,
+    "path": "DHH/DHH_78.csv",
+    "crc32": 1355632722
+  },
+  {
+    "packed_bytes": 134690,
+    "bytes": 371977,
+    "attributes": 0,
+    "path": "DHH/DHH_79.csv",
+    "crc32": 1346233288
+  },
+  {
+    "packed_bytes": 131701,
+    "bytes": 371050,
+    "attributes": 0,
+    "path": "DHH/DHH_80.csv",
+    "crc32": 1943462306
+  },
+  {
+    "packed_bytes": 132519,
+    "bytes": 371907,
+    "attributes": 0,
+    "path": "DHH/DHH_81.csv",
+    "crc32": 3960504374
+  },
+  {
+    "packed_bytes": 132474,
+    "bytes": 367214,
+    "attributes": 0,
+    "path": "DHHD/DHHD_76.csv",
+    "crc32": 3277290622
+  },
+  {
+    "packed_bytes": 131819,
+    "bytes": 367620,
+    "attributes": 0,
+    "path": "DHHD/DHHD_77.csv",
+    "crc32": 152564097
+  },
+  {
+    "packed_bytes": 132593,
+    "bytes": 365932,
+    "attributes": 0,
+    "path": "DHHD/DHHD_78.csv",
+    "crc32": 3168139139
+  },
+  {
+    "packed_bytes": 130049,
+    "bytes": 363731,
+    "attributes": 0,
+    "path": "DHHDD/DHHDD.csv",
+    "crc32": 2345814415
+  },
+  {
+    "packed_bytes": 130317,
+    "bytes": 361048,
+    "attributes": 0,
+    "path": "DHHDH/DHHDH.csv",
+    "crc32": 3596854416
+  },
+  {
+    "packed_bytes": 130415,
+    "bytes": 362508,
+    "attributes": 0,
+    "path": "DHHDM/DHHDM.csv",
+    "crc32": 3943360264
+  },
+  {
+    "packed_bytes": 132580,
+    "bytes": 365122,
+    "attributes": 0,
+    "path": "DHHH/DHHH_79.csv",
+    "crc32": 2855344371
+  },
+  {
+    "packed_bytes": 128878,
+    "bytes": 362554,
+    "attributes": 0,
+    "path": "DHHH/DHHH_80.csv",
+    "crc32": 1156819244
+  },
+  {
+    "packed_bytes": 130902,
+    "bytes": 365976,
+    "attributes": 0,
+    "path": "DHHH/DHHH_81.csv",
+    "crc32": 1978500548
+  },
+  {
+    "packed_bytes": 126743,
+    "bytes": 356648,
+    "attributes": 0,
+    "path": "DHHHD/DHHHD.csv",
+    "crc32": 2802476401
+  },
+  {
+    "packed_bytes": 127633,
+    "bytes": 359405,
+    "attributes": 0,
+    "path": "DHHHH/DHHHH.csv",
+    "crc32": 2622816824
+  },
+  {
+    "packed_bytes": 128808,
+    "bytes": 355726,
+    "attributes": 0,
+    "path": "DHHHM/DHHHM.csv",
+    "crc32": 385564283
+  },
+  {
+    "packed_bytes": 124960,
+    "bytes": 349747,
+    "attributes": 0,
+    "path": "DHHM/DHHM_73.csv",
+    "crc32": 2728360462
+  },
+  {
+    "packed_bytes": 130516,
+    "bytes": 367440,
+    "attributes": 0,
+    "path": "DHHM/DHHM_74.csv",
+    "crc32": 1110562168
+  },
+  {
+    "packed_bytes": 133533,
+    "bytes": 367743,
+    "attributes": 0,
+    "path": "DHHM/DHHM_75.csv",
+    "crc32": 3030920707
+  },
+  {
+    "packed_bytes": 128391,
+    "bytes": 361758,
+    "attributes": 0,
+    "path": "DHHMD/DHHMD.csv",
+    "crc32": 2691666373
+  },
+  {
+    "packed_bytes": 130079,
+    "bytes": 360158,
+    "attributes": 0,
+    "path": "DHHMH/DHHMH.csv",
+    "crc32": 2779588003
+  },
+  {
+    "packed_bytes": 121408,
+    "bytes": 338704,
+    "attributes": 0,
+    "path": "DHHMM/DHHMM.csv",
+    "crc32": 2442628480
+  },
+  {
+    "packed_bytes": 133915,
+    "bytes": 374757,
+    "attributes": 0,
+    "path": "DHM/DHM_55.csv",
+    "crc32": 43778986
+  },
+  {
+    "packed_bytes": 133262,
+    "bytes": 372403,
+    "attributes": 0,
+    "path": "DHM/DHM_56.csv",
+    "crc32": 2059618383
+  },
+  {
+    "packed_bytes": 130724,
+    "bytes": 365284,
+    "attributes": 0,
+    "path": "DHM/DHM_57.csv",
+    "crc32": 414549610
+  },
+  {
+    "packed_bytes": 133816,
+    "bytes": 371537,
+    "attributes": 0,
+    "path": "DHM/DHM_58.csv",
+    "crc32": 4052702947
+  },
+  {
+    "packed_bytes": 134504,
+    "bytes": 373937,
+    "attributes": 0,
+    "path": "DHM/DHM_59.csv",
+    "crc32": 2041341334
+  },
+  {
+    "packed_bytes": 133714,
+    "bytes": 372662,
+    "attributes": 0,
+    "path": "DHM/DHM_60.csv",
+    "crc32": 431234063
+  },
+  {
+    "packed_bytes": 133988,
+    "bytes": 372672,
+    "attributes": 0,
+    "path": "DHM/DHM_61.csv",
+    "crc32": 2894483371
+  },
+  {
+    "packed_bytes": 134567,
+    "bytes": 373251,
+    "attributes": 0,
+    "path": "DHM/DHM_62.csv",
+    "crc32": 571253900
+  },
+  {
+    "packed_bytes": 130389,
+    "bytes": 370964,
+    "attributes": 0,
+    "path": "DHM/DHM_63.csv",
+    "crc32": 1831985965
+  },
+  {
+    "packed_bytes": 131212,
+    "bytes": 362749,
+    "attributes": 0,
+    "path": "DHMD/DHMD_58.csv",
+    "crc32": 4220517328
+  },
+  {
+    "packed_bytes": 132239,
+    "bytes": 366294,
+    "attributes": 0,
+    "path": "DHMD/DHMD_59.csv",
+    "crc32": 3561344166
+  },
+  {
+    "packed_bytes": 131894,
+    "bytes": 364831,
+    "attributes": 0,
+    "path": "DHMD/DHMD_60.csv",
+    "crc32": 1204407219
+  },
+  {
+    "packed_bytes": 129369,
+    "bytes": 359750,
+    "attributes": 0,
+    "path": "DHMDD/DHMDD.csv",
+    "crc32": 3778493888
+  },
+  {
+    "packed_bytes": 128926,
+    "bytes": 358939,
+    "attributes": 0,
+    "path": "DHMDH/DHMDH.csv",
+    "crc32": 3724441737
+  },
+  {
+    "packed_bytes": 127968,
+    "bytes": 353644,
+    "attributes": 0,
+    "path": "DHMDM/DHMDM.csv",
+    "crc32": 2612925407
+  },
+  {
+    "packed_bytes": 131894,
+    "bytes": 363788,
+    "attributes": 0,
+    "path": "DHMH/DHMH_61.csv",
+    "crc32": 3102524962
+  },
+  {
+    "packed_bytes": 132072,
+    "bytes": 365904,
+    "attributes": 0,
+    "path": "DHMH/DHMH_62.csv",
+    "crc32": 80083095
+  },
+  {
+    "packed_bytes": 129343,
+    "bytes": 363235,
+    "attributes": 0,
+    "path": "DHMH/DHMH_63.csv",
+    "crc32": 354180953
+  },
+  {
+    "packed_bytes": 129779,
+    "bytes": 361012,
+    "attributes": 0,
+    "path": "DHMHD/DHMHD.csv",
+    "crc32": 3555037975
+  },
+  {
+    "packed_bytes": 126584,
+    "bytes": 357312,
+    "attributes": 0,
+    "path": "DHMHH/DHMHH.csv",
+    "crc32": 384717253
+  },
+  {
+    "packed_bytes": 128325,
+    "bytes": 356068,
+    "attributes": 0,
+    "path": "DHMHM/DHMHM.csv",
+    "crc32": 4177196364
+  },
+  {
+    "packed_bytes": 133620,
+    "bytes": 369637,
+    "attributes": 0,
+    "path": "DHMM/DHMM_55.csv",
+    "crc32": 2725449817
+  },
+  {
+    "packed_bytes": 130461,
+    "bytes": 361514,
+    "attributes": 0,
+    "path": "DHMM/DHMM_56.csv",
+    "crc32": 3436375127
+  },
+  {
+    "packed_bytes": 128222,
+    "bytes": 354175,
+    "attributes": 0,
+    "path": "DHMM/DHMM_57.csv",
+    "crc32": 3150752243
+  },
+  {
+    "packed_bytes": 129007,
+    "bytes": 356064,
+    "attributes": 0,
+    "path": "DHMMD/DHMMD.csv",
+    "crc32": 3265317396
+  },
+  {
+    "packed_bytes": 125996,
+    "bytes": 347350,
+    "attributes": 0,
+    "path": "DHMMH/DHMMH.csv",
+    "crc32": 2786651909
+  },
+  {
+    "packed_bytes": 130715,
+    "bytes": 362346,
+    "attributes": 0,
+    "path": "DHMMM/DHMMM.csv",
+    "crc32": 427000060
+  },
+  {
+    "packed_bytes": 138812,
+    "bytes": 383415,
+    "attributes": 0,
+    "path": "DM/DM_1.csv",
+    "crc32": 4199834451
+  },
+  {
+    "packed_bytes": 136837,
+    "bytes": 378505,
+    "attributes": 0,
+    "path": "DM/DM_10.csv",
+    "crc32": 1250436706
+  },
+  {
+    "packed_bytes": 133957,
+    "bytes": 381752,
+    "attributes": 0,
+    "path": "DM/DM_11.csv",
+    "crc32": 4031302683
+  },
+  {
+    "packed_bytes": 137179,
+    "bytes": 380838,
+    "attributes": 0,
+    "path": "DM/DM_12.csv",
+    "crc32": 890003058
+  },
+  {
+    "packed_bytes": 137517,
+    "bytes": 379418,
+    "attributes": 0,
+    "path": "DM/DM_13.csv",
+    "crc32": 3681648835
+  },
+  {
+    "packed_bytes": 137275,
+    "bytes": 379610,
+    "attributes": 0,
+    "path": "DM/DM_14.csv",
+    "crc32": 2152417199
+  },
+  {
+    "packed_bytes": 134713,
+    "bytes": 380528,
+    "attributes": 0,
+    "path": "DM/DM_15.csv",
+    "crc32": 2697164285
+  },
+  {
+    "packed_bytes": 137665,
+    "bytes": 382116,
+    "attributes": 0,
+    "path": "DM/DM_16.csv",
+    "crc32": 2134196142
+  },
+  {
+    "packed_bytes": 137444,
+    "bytes": 381683,
+    "attributes": 0,
+    "path": "DM/DM_17.csv",
+    "crc32": 2968986537
+  },
+  {
+    "packed_bytes": 138269,
+    "bytes": 383391,
+    "attributes": 0,
+    "path": "DM/DM_18.csv",
+    "crc32": 1070293687
+  },
+  {
+    "packed_bytes": 137303,
+    "bytes": 380874,
+    "attributes": 0,
+    "path": "DM/DM_19.csv",
+    "crc32": 953705315
+  },
+  {
+    "packed_bytes": 138143,
+    "bytes": 383036,
+    "attributes": 0,
+    "path": "DM/DM_2.csv",
+    "crc32": 3666074585
+  },
+  {
+    "packed_bytes": 137054,
+    "bytes": 381092,
+    "attributes": 0,
+    "path": "DM/DM_20.csv",
+    "crc32": 808162631
+  },
+  {
+    "packed_bytes": 138090,
+    "bytes": 383145,
+    "attributes": 0,
+    "path": "DM/DM_21.csv",
+    "crc32": 1786475796
+  },
+  {
+    "packed_bytes": 135040,
+    "bytes": 383341,
+    "attributes": 0,
+    "path": "DM/DM_22.csv",
+    "crc32": 3850961093
+  },
+  {
+    "packed_bytes": 138749,
+    "bytes": 383789,
+    "attributes": 0,
+    "path": "DM/DM_23.csv",
+    "crc32": 1448084017
+  },
+  {
+    "packed_bytes": 136301,
+    "bytes": 384751,
+    "attributes": 0,
+    "path": "DM/DM_24.csv",
+    "crc32": 1911104875
+  },
+  {
+    "packed_bytes": 134791,
+    "bytes": 382683,
+    "attributes": 0,
+    "path": "DM/DM_25.csv",
+    "crc32": 3040689007
+  },
+  {
+    "packed_bytes": 138002,
+    "bytes": 383184,
+    "attributes": 0,
+    "path": "DM/DM_26.csv",
+    "crc32": 2683710392
+  },
+  {
+    "packed_bytes": 137941,
+    "bytes": 380424,
+    "attributes": 0,
+    "path": "DM/DM_27.csv",
+    "crc32": 3623769490
+  },
+  {
+    "packed_bytes": 137224,
+    "bytes": 382719,
+    "attributes": 0,
+    "path": "DM/DM_3.csv",
+    "crc32": 2161665087
+  },
+  {
+    "packed_bytes": 138182,
+    "bytes": 382433,
+    "attributes": 0,
+    "path": "DM/DM_4.csv",
+    "crc32": 3808750116
+  },
+  {
+    "packed_bytes": 137814,
+    "bytes": 381561,
+    "attributes": 0,
+    "path": "DM/DM_5.csv",
+    "crc32": 3615446585
+  },
+  {
+    "packed_bytes": 135703,
+    "bytes": 379436,
+    "attributes": 0,
+    "path": "DM/DM_6.csv",
+    "crc32": 3111949673
+  },
+  {
+    "packed_bytes": 137265,
+    "bytes": 381003,
+    "attributes": 0,
+    "path": "DM/DM_7.csv",
+    "crc32": 2968404116
+  },
+  {
+    "packed_bytes": 135595,
+    "bytes": 382674,
+    "attributes": 0,
+    "path": "DM/DM_8.csv",
+    "crc32": 2336336838
+  },
+  {
+    "packed_bytes": 136586,
+    "bytes": 379539,
+    "attributes": 0,
+    "path": "DM/DM_9.csv",
+    "crc32": 3631329896
+  },
+  {
+    "packed_bytes": 134342,
+    "bytes": 369898,
+    "attributes": 0,
+    "path": "DMD/DMD_10.csv",
+    "crc32": 3580513624
+  },
+  {
+    "packed_bytes": 133349,
+    "bytes": 375428,
+    "attributes": 0,
+    "path": "DMD/DMD_11.csv",
+    "crc32": 2366271402
+  },
+  {
+    "packed_bytes": 134316,
+    "bytes": 372478,
+    "attributes": 0,
+    "path": "DMD/DMD_12.csv",
+    "crc32": 1650139862
+  },
+  {
+    "packed_bytes": 135438,
+    "bytes": 372717,
+    "attributes": 0,
+    "path": "DMD/DMD_13.csv",
+    "crc32": 4008378233
+  },
+  {
+    "packed_bytes": 135352,
+    "bytes": 373108,
+    "attributes": 0,
+    "path": "DMD/DMD_14.csv",
+    "crc32": 2582157203
+  },
+  {
+    "packed_bytes": 133605,
+    "bytes": 373899,
+    "attributes": 0,
+    "path": "DMD/DMD_15.csv",
+    "crc32": 2942081915
+  },
+  {
+    "packed_bytes": 135875,
+    "bytes": 375736,
+    "attributes": 0,
+    "path": "DMD/DMD_16.csv",
+    "crc32": 3747548730
+  },
+  {
+    "packed_bytes": 135453,
+    "bytes": 374778,
+    "attributes": 0,
+    "path": "DMD/DMD_17.csv",
+    "crc32": 3206272812
+  },
+  {
+    "packed_bytes": 135753,
+    "bytes": 377100,
+    "attributes": 0,
+    "path": "DMD/DMD_18.csv",
+    "crc32": 551778719
+  },
+  {
+    "packed_bytes": 132122,
+    "bytes": 366849,
+    "attributes": 0,
+    "path": "DMDD/DMDD_13.csv",
+    "crc32": 4075678680
+  },
+  {
+    "packed_bytes": 132106,
+    "bytes": 367323,
+    "attributes": 0,
+    "path": "DMDD/DMDD_14.csv",
+    "crc32": 3859117289
+  },
+  {
+    "packed_bytes": 129400,
+    "bytes": 368222,
+    "attributes": 0,
+    "path": "DMDD/DMDD_15.csv",
+    "crc32": 1017425058
+  },
+  {
+    "packed_bytes": 130347,
+    "bytes": 361885,
+    "attributes": 0,
+    "path": "DMDDD/DMDDD.csv",
+    "crc32": 2650955763
+  },
+  {
+    "packed_bytes": 126998,
+    "bytes": 361778,
+    "attributes": 0,
+    "path": "DMDDH/DMDDH.csv",
+    "crc32": 2652784502
+  },
+  {
+    "packed_bytes": 131838,
+    "bytes": 363592,
+    "attributes": 0,
+    "path": "DMDDM/DMDDM.csv",
+    "crc32": 3355709082
+  },
+  {
+    "packed_bytes": 133349,
+    "bytes": 369499,
+    "attributes": 0,
+    "path": "DMDH/DMDH_16.csv",
+    "crc32": 2620063270
+  },
+  {
+    "packed_bytes": 131452,
+    "bytes": 363910,
+    "attributes": 0,
+    "path": "DMDH/DMDH_17.csv",
+    "crc32": 4270363408
+  },
+  {
+    "packed_bytes": 134022,
+    "bytes": 370983,
+    "attributes": 0,
+    "path": "DMDH/DMDH_18.csv",
+    "crc32": 4247819209
+  },
+  {
+    "packed_bytes": 126303,
+    "bytes": 350418,
+    "attributes": 0,
+    "path": "DMDHD/DMDHD.csv",
+    "crc32": 3775785538
+  },
+  {
+    "packed_bytes": 129496,
+    "bytes": 362665,
+    "attributes": 0,
+    "path": "DMDHH/DMDHH.csv",
+    "crc32": 1250857307
+  },
+  {
+    "packed_bytes": 131164,
+    "bytes": 365845,
+    "attributes": 0,
+    "path": "DMDHM/DMDHM.csv",
+    "crc32": 3849637385
+  },
+  {
+    "packed_bytes": 130061,
+    "bytes": 358569,
+    "attributes": 0,
+    "path": "DMDM/DMDM_10.csv",
+    "crc32": 471417395
+  },
+  {
+    "packed_bytes": 131955,
+    "bytes": 371254,
+    "attributes": 0,
+    "path": "DMDM/DMDM_11.csv",
+    "crc32": 117182593
+  },
+  {
+    "packed_bytes": 131655,
+    "bytes": 363134,
+    "attributes": 0,
+    "path": "DMDM/DMDM_12.csv",
+    "crc32": 2509451536
+  },
+  {
+    "packed_bytes": 128611,
+    "bytes": 366522,
+    "attributes": 0,
+    "path": "DMDMD/DMDMD.csv",
+    "crc32": 3431063664
+  },
+  {
+    "packed_bytes": 127508,
+    "bytes": 356420,
+    "attributes": 0,
+    "path": "DMDMH/DMDMH.csv",
+    "crc32": 2171377928
+  },
+  {
+    "packed_bytes": 126134,
+    "bytes": 349762,
+    "attributes": 0,
+    "path": "DMDMM/DMDMM.csv",
+    "crc32": 613623616
+  },
+  {
+    "packed_bytes": 135248,
+    "bytes": 374087,
+    "attributes": 0,
+    "path": "DMH/DMH_19.csv",
+    "crc32": 2786047864
+  },
+  {
+    "packed_bytes": 135028,
+    "bytes": 373855,
+    "attributes": 0,
+    "path": "DMH/DMH_20.csv",
+    "crc32": 1192894243
+  },
+  {
+    "packed_bytes": 136316,
+    "bytes": 376046,
+    "attributes": 0,
+    "path": "DMH/DMH_21.csv",
+    "crc32": 2733406510
+  },
+  {
+    "packed_bytes": 132204,
+    "bytes": 375990,
+    "attributes": 0,
+    "path": "DMH/DMH_22.csv",
+    "crc32": 3979598819
+  },
+  {
+    "packed_bytes": 134414,
+    "bytes": 371574,
+    "attributes": 0,
+    "path": "DMH/DMH_23.csv",
+    "crc32": 2399025033
+  },
+  {
+    "packed_bytes": 134364,
+    "bytes": 377060,
+    "attributes": 0,
+    "path": "DMH/DMH_24.csv",
+    "crc32": 2986367877
+  },
+  {
+    "packed_bytes": 132290,
+    "bytes": 375547,
+    "attributes": 0,
+    "path": "DMH/DMH_25.csv",
+    "crc32": 1830376169
+  },
+  {
+    "packed_bytes": 136073,
+    "bytes": 376150,
+    "attributes": 0,
+    "path": "DMH/DMH_26.csv",
+    "crc32": 3409370491
+  },
+  {
+    "packed_bytes": 135212,
+    "bytes": 373215,
+    "attributes": 0,
+    "path": "DMH/DMH_27.csv",
+    "crc32": 3799166590
+  },
+  {
+    "packed_bytes": 130756,
+    "bytes": 369277,
+    "attributes": 0,
+    "path": "DMHD/DMHD_22.csv",
+    "crc32": 2052369013
+  },
+  {
+    "packed_bytes": 130261,
+    "bytes": 359950,
+    "attributes": 0,
+    "path": "DMHD/DMHD_23.csv",
+    "crc32": 3503282609
+  },
+  {
+    "packed_bytes": 131770,
+    "bytes": 370898,
+    "attributes": 0,
+    "path": "DMHD/DMHD_24.csv",
+    "crc32": 2112148402
+  },
+  {
+    "packed_bytes": 125656,
+    "bytes": 350544,
+    "attributes": 0,
+    "path": "DMHDD/DMHDD.csv",
+    "crc32": 3669168966
+  },
+  {
+    "packed_bytes": 127098,
+    "bytes": 362650,
+    "attributes": 0,
+    "path": "DMHDH/DMHDH.csv",
+    "crc32": 287972981
+  },
+  {
+    "packed_bytes": 128560,
+    "bytes": 361478,
+    "attributes": 0,
+    "path": "DMHDM/DMHDM.csv",
+    "crc32": 2157678360
+  },
+  {
+    "packed_bytes": 128475,
+    "bytes": 366237,
+    "attributes": 0,
+    "path": "DMHH/DMHH_25.csv",
+    "crc32": 3023482081
+  },
+  {
+    "packed_bytes": 132343,
+    "bytes": 370108,
+    "attributes": 0,
+    "path": "DMHH/DMHH_26.csv",
+    "crc32": 1623941485
+  },
+  {
+    "packed_bytes": 133131,
+    "bytes": 367023,
+    "attributes": 0,
+    "path": "DMHH/DMHH_27.csv",
+    "crc32": 3728228528
+  },
+  {
+    "packed_bytes": 130511,
+    "bytes": 365586,
+    "attributes": 0,
+    "path": "DMHHD/DMHHD.csv",
+    "crc32": 1594955060
+  },
+  {
+    "packed_bytes": 129977,
+    "bytes": 362759,
+    "attributes": 0,
+    "path": "DMHHH/DMHHH.csv",
+    "crc32": 2046025607
+  },
+  {
+    "packed_bytes": 123973,
+    "bytes": 352860,
+    "attributes": 0,
+    "path": "DMHHM/DMHHM.csv",
+    "crc32": 2608715482
+  },
+  {
+    "packed_bytes": 133619,
+    "bytes": 369931,
+    "attributes": 0,
+    "path": "DMHM/DMHM_19.csv",
+    "crc32": 1724340509
+  },
+  {
+    "packed_bytes": 133111,
+    "bytes": 370077,
+    "attributes": 0,
+    "path": "DMHM/DMHM_20.csv",
+    "crc32": 717293268
+  },
+  {
+    "packed_bytes": 135142,
+    "bytes": 372111,
+    "attributes": 0,
+    "path": "DMHM/DMHM_21.csv",
+    "crc32": 1322298034
+  },
+  {
+    "packed_bytes": 130970,
+    "bytes": 365298,
+    "attributes": 0,
+    "path": "DMHMD/DMHMD.csv",
+    "crc32": 2456078905
+  },
+  {
+    "packed_bytes": 131322,
+    "bytes": 366868,
+    "attributes": 0,
+    "path": "DMHMH/DMHMH.csv",
+    "crc32": 1708831792
+  },
+  {
+    "packed_bytes": 131361,
+    "bytes": 365365,
+    "attributes": 0,
+    "path": "DMHMM/DMHMM.csv",
+    "crc32": 4223119174
+  },
+  {
+    "packed_bytes": 137382,
+    "bytes": 378208,
+    "attributes": 0,
+    "path": "DMM/DMM_1.csv",
+    "crc32": 3463103190
+  },
+  {
+    "packed_bytes": 136609,
+    "bytes": 377930,
+    "attributes": 0,
+    "path": "DMM/DMM_2.csv",
+    "crc32": 2853159267
+  },
+  {
+    "packed_bytes": 134514,
+    "bytes": 377267,
+    "attributes": 0,
+    "path": "DMM/DMM_3.csv",
+    "crc32": 2210165263
+  },
+  {
+    "packed_bytes": 136441,
+    "bytes": 377125,
+    "attributes": 0,
+    "path": "DMM/DMM_4.csv",
+    "crc32": 183497154
+  },
+  {
+    "packed_bytes": 136258,
+    "bytes": 376303,
+    "attributes": 0,
+    "path": "DMM/DMM_5.csv",
+    "crc32": 1034011656
+  },
+  {
+    "packed_bytes": 135093,
+    "bytes": 373315,
+    "attributes": 0,
+    "path": "DMM/DMM_6.csv",
+    "crc32": 75369990
+  },
+  {
+    "packed_bytes": 135419,
+    "bytes": 375698,
+    "attributes": 0,
+    "path": "DMM/DMM_7.csv",
+    "crc32": 1665232927
+  },
+  {
+    "packed_bytes": 134884,
+    "bytes": 377473,
+    "attributes": 0,
+    "path": "DMM/DMM_8.csv",
+    "crc32": 2507645756
+  },
+  {
+    "packed_bytes": 132343,
+    "bytes": 367214,
+    "attributes": 0,
+    "path": "DMM/DMM_9.csv",
+    "crc32": 630060644
+  },
+  {
+    "packed_bytes": 133478,
+    "bytes": 371379,
+    "attributes": 0,
+    "path": "DMMD/DMMD_4.csv",
+    "crc32": 900880944
+  },
+  {
+    "packed_bytes": 133187,
+    "bytes": 370303,
+    "attributes": 0,
+    "path": "DMMD/DMMD_5.csv",
+    "crc32": 796579077
+  },
+  {
+    "packed_bytes": 129662,
+    "bytes": 366214,
+    "attributes": 0,
+    "path": "DMMD/DMMD_6.csv",
+    "crc32": 3501038114
+  },
+  {
+    "packed_bytes": 131589,
+    "bytes": 365947,
+    "attributes": 0,
+    "path": "DMMDD/DMMDD.csv",
+    "crc32": 3890147704
+  },
+  {
+    "packed_bytes": 126808,
+    "bytes": 358156,
+    "attributes": 0,
+    "path": "DMMDH/DMMDH.csv",
+    "crc32": 410696596
+  },
+  {
+    "packed_bytes": 131664,
+    "bytes": 366507,
+    "attributes": 0,
+    "path": "DMMDM/DMMDM.csv",
+    "crc32": 2117750585
+  },
+  {
+    "packed_bytes": 132625,
+    "bytes": 369140,
+    "attributes": 0,
+    "path": "DMMH/DMMH_7.csv",
+    "crc32": 1866718068
+  },
+  {
+    "packed_bytes": 129980,
+    "bytes": 370868,
+    "attributes": 0,
+    "path": "DMMH/DMMH_8.csv",
+    "crc32": 984198925
+  },
+  {
+    "packed_bytes": 129157,
+    "bytes": 358673,
+    "attributes": 0,
+    "path": "DMMH/DMMH_9.csv",
+    "crc32": 4054347546
+  },
+  {
+    "packed_bytes": 128550,
+    "bytes": 366209,
+    "attributes": 0,
+    "path": "DMMHD/DMMHD.csv",
+    "crc32": 3412091660
+  },
+  {
+    "packed_bytes": 125145,
+    "bytes": 348483,
+    "attributes": 0,
+    "path": "DMMHH/DMMHH.csv",
+    "crc32": 1790813931
+  },
+  {
+    "packed_bytes": 132273,
+    "bytes": 365714,
+    "attributes": 0,
+    "path": "DMMHM/DMMHM.csv",
+    "crc32": 3926283025
+  },
+  {
+    "packed_bytes": 135753,
+    "bytes": 373536,
+    "attributes": 0,
+    "path": "DMMM/DMMM_1.csv",
+    "crc32": 4055287520
+  },
+  {
+    "packed_bytes": 134274,
+    "bytes": 373374,
+    "attributes": 0,
+    "path": "DMMM/DMMM_2.csv",
+    "crc32": 983113357
+  },
+  {
+    "packed_bytes": 133568,
+    "bytes": 371970,
+    "attributes": 0,
+    "path": "DMMM/DMMM_3.csv",
+    "crc32": 4283965597
+  },
+  {
+    "packed_bytes": 131604,
+    "bytes": 368254,
+    "attributes": 0,
+    "path": "DMMMD/DMMMD.csv",
+    "crc32": 2123043270
+  },
+  {
+    "packed_bytes": 128539,
+    "bytes": 366106,
+    "attributes": 0,
+    "path": "DMMMH/DMMMH.csv",
+    "crc32": 1856552795
+  },
+  {
+    "packed_bytes": 133457,
+    "bytes": 369214,
+    "attributes": 0,
+    "path": "DMMMM/DMMMM.csv",
+    "crc32": 3724062261
+  }
+]

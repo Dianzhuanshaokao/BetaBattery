@@ -1,0 +1,103 @@
+{
+  "verified_utc": "2026-09-28T03:05:15Z",
+  "source_manifest": "data/LG_MJ1/manifests/joule_discharge_source.json",
+  "container": {
+    "path": "data/LG_MJ1/raw/discharge/Rapid-pulse-diagnosis-and-prognosis-v1.0.4.zip",
+    "bytes": 77493301,
+    "published_md5": "4327a2c491fc87f4b7345181f1fb451e",
+    "measured_md5": "4327a2c491fc87f4b7345181f1fb451e",
+    "sha256": "dc3bd5840f442d99f41d073231ae7eb2abdcd32c96c32fa2a3bde498d91ec05a",
+    "bytes_and_md5_match": true
+  },
+  "volumes": [
+    {
+      "filename": "discharge.vol1.egg",
+      "bytes": 26214400,
+      "git_blob_sha1": "9aeeb16cab0042ecbae3717f4b87f4bf080cf6fe",
+      "md5": "88753e01fc7df75e855b11d04a4bca45",
+      "sha256": "4c68454d072b4cdb1ef324d803ae7c314ce06e411f31a405b947800c1f3a4690",
+      "path": "data/LG_MJ1/raw/discharge/discharge.vol1.egg",
+      "git_blob_sha1_match": true,
+      "md5_provenance": "computed locally; no separately published per-volume MD5"
+    },
+    {
+      "filename": "discharge.vol2.egg",
+      "bytes": 26214400,
+      "git_blob_sha1": "23b22d0e327b43640b78520e42daaf586d160f35",
+      "md5": "3354bffa0f2ddb91fc9c3ab4f39e2b19",
+      "sha256": "d6cac060e7b20ce02983b9d98ea31e488ed324ef303d4fd99715ac22b03795c0",
+      "path": "data/LG_MJ1/raw/discharge/discharge.vol2.egg",
+      "git_blob_sha1_match": true,
+      "md5_provenance": "computed locally; no separately published per-volume MD5"
+    },
+    {
+      "filename": "discharge.vol3.egg",
+      "bytes": 1962274,
+      "git_blob_sha1": "03f3667a003d7219d8607766808ce094e62f2f6b",
+      "md5": "b5c42329747e758fb62f081bd103e0d5",
+      "sha256": "b5edf38c969bc3e3f07ad9a6a727c17cde690d8ca76b351878a4ef0ffe50b78e",
+      "path": "data/LG_MJ1/raw/discharge/discharge.vol3.egg",
+      "git_blob_sha1_match": true,
+      "md5_provenance": "computed locally; no separately published per-volume MD5"
+    }
+  ],
+  "archive": {
+    "member_count": 405,
+    "unpacked_bytes": 151441040,
+    "safe_member_paths": true,
+    "all_member_sizes_match": true,
+    "crc_verified_count": 405,
+    "extracted_root": "/home/zxsun/BetaBattery/scratch/lg_mj1/joule_discharge_audit_EFgk2s/extracted"
+  },
+  "retention_crosscheck": {
+    "official_zip_retention_equals_existing_local_files": true,
+    "retention_sha256": "65db30d4fab145872052665a574b4a18b67b1ce56dd1f3c4cb3393facb109bfb",
+    "retention_rpt_sha256": "437f22c893df69671846f601e25be53fda2ffa33b733f0771be1fae8427792e2",
+    "end_counter_matches_within_1e_6_ah": 402,
+    "unresolved_source_differences": [
+      {
+        "path": "DHMH/DHMH_61.csv",
+        "counter_end_ah": 2.984794,
+        "retention_rpt_ah": 2.976824,
+        "delta_ah": 0.00797
+      },
+      {
+        "path": "DHMH/DHMH_62.csv",
+        "counter_end_ah": 3.001239,
+        "retention_rpt_ah": 3.003878,
+        "delta_ah": -0.002639
+      },
+      {
+        "path": "DHMH/DHMH_63.csv",
+        "counter_end_ah": 2.980928,
+        "retention_rpt_ah": 2.993114,
+        "delta_ah": -0.012186
+      }
+    ],
+    "no_source_values_repaired": true
+  },
+  "tool": {
+    "repository": "https://github.com/dterracino/UnEgg",
+    "commit": "f21e653b02f7ab467bbc16af879e68a48dabcb2b",
+    "source_archive_sha256": "162abade78304f1dcde22517b786467c05362f097c8a8dd9b0ff992c7f2241a4",
+    "executable_sha256": "9ec2ab8bbc94139565f89478a9e8dbfdbd4045e68ae600a5f914041dcde65260",
+    "local_patch": "Add #include <unistd.h> in UnEgg.cpp for getcwd declaration; no decompression algorithm modified",
+    "location": "/home/zxsun/BetaBattery/scratch/lg_mj1/joule_discharge_audit_EFgk2s",
+    "project_environment_modified": false
+  },
+  "audit_script": {
+    "path": "/home/zxsun/BetaBattery/scratch/lg_mj1/joule_discharge_audit_EFgk2s/audit_discharge.py",
+    "sha256": "0a5dbfa766d77db659d3f23957e2adad95ad631e021666893c1cdd834994ebe0",
+    "tests_passed": 2
+  },
+  "paper": {
+    "path": "data/LG_MJ1/1-s2.0-S2542435126000279-mmc3.pdf",
+    "sha256": "920b86c8bbac7e2ec2945a2ca007f9c4836619e557877d7df687c6f562bf1bcd",
+    "methods_printed_page_11": "Cycling discharge: 1C CC-CV to 2.5 V, CV cutoff 0.1C",
+    "methods_printed_page_12": "DV comparison uses 0.1C RPT discharge"
+  },
+  "authorized_scope": "source-file audit only",
+  "SBI_performed": false,
+  "simulation_performed": false,
+  "existing_cleaned_or_raw_files_modified": false
+}
