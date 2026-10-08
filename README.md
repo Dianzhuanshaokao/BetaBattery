@@ -2,9 +2,9 @@
 
 基于 LG INR18650-MJ1 物理建模、模拟式贝叶斯识别与安全快充控制的研究平台。
 
-**当前主线：JOULE LG_MJ1，25°C；当前开发任务：0.1C Q–V SBI。** VITO 退为后线回归与证据库，不搬迁、不覆盖。2026-09-28 用户确认此次切换；[工程合同](AGENTS.md) 是权威来源，旧 Issue #5 的 VITO 主线是历史基线，尚未同步远端。
+**当前主线：JOULE LG_MJ1，25°C；当前开发任务：0.1C Q–V SBI。** VITO 退为后线回归与证据库，不搬迁、不覆盖。2026-09-28 用户确认此次切换；[工程合同](AGENTS.md) 是权威来源，[Issue #5](https://github.com/Dianzhuanshaokao/BetaBattery/issues/5) 已同步 Stage A–F 主线与实施里程碑，旧 VITO 解锁顺序保留为历史基线。
 
-当前能做的是：读取官方放电 Q–V、构造标准观测、诊断 11D DFN forward。还没有训练完成的新 SBI、Joule 11D posterior 或 7D 退化 posterior。现有老化曲线从名义 100 圈开始，识别目标是 **RPT 当前有效参数/准平衡等效初始状态**，不是已有真实 BOL 曲线的识别成果。
+当前能做的是：读取官方放电 Q–V、构造标准观测、抽取联合物理 prior、映射准平衡初态，并运行11D DFN诊断。新prior的32候选已完成真实forward及数值/基础诊断验收，实测适用性和可辨识性仍待验证；还没有训练完成的新 SBI、Joule 11D posterior 或 7D 退化 posterior。现有老化曲线从名义 100 圈开始，识别目标是 **RPT 当前有效参数/准平衡等效初始状态**，不是已有真实 BOL 曲线的识别成果。
 
 ## 1. 数据与证据边界
 
@@ -13,7 +13,7 @@
 - 81 颗 MJ1、25°C、500 圈；首 100 圈为 D，后四段按 M/D/H 组合改变名义充电条件。RPT 名义间隔 100 圈。
 - 已验证 discharge 包 405 条 Q–V（81×5），没有 fresh/F 完整放电 Q–V。四条缺起点/复位曲线保留报告但不编码；三条 retention 差异保留质量备注；401 条标准观测已生成。
 - Q–V 只有容量、电压，没有完整时间、电流或可靠 CC/CV 切段字段。retention 是逐圈总容量，松弛表只有局部时间，不构成连续 ageing 工况。
-- 所有数据适配与评价标记为 `Joule-adapted`；不再把已参与开发的同一数据称为外部盲验证。后续训练/验证/测试需独立切分，不能随机拆同一电芯 RPT 后声称跨电芯泛化。
+- 所有数据适配与评价标记为 `Joule-adapted`；不再把已参与开发的同一数据称为外部盲验证。真实评价已按[整电芯57/12/12](configs/sbi_0p1c_real_split.json)划分开发/验证/测试，同一电芯全部RPT同组；真实曲线不是有11D参数标签的NSF训练对。
 - 现有 LG_MJ1 历史 cleaned 文件包含合成时钟/规则电流/估算 throughput，且部分松弛尾段截断；保留原样，不作为当前标准 SBI 或真实长期时钟入口。
 
 VITO 后线保留十颗 25°C 电芯、142 个源程序段、133 个容量/SOH、128 个 R、29 条已审阅 DVA 三元组，113 段诊断为空。见 [VITO 局部规范](data/VITO_MJ1/AGENTS.md)和[清洗 milestone](data/VITO_MJ1/MILESTONE.md)。旧 1C pickle、raw-flow 中心和 BOL 对比继续保留，不替换、不移植成 Joule 结果；不同来源同编号不是同一电芯。
@@ -27,8 +27,20 @@ VITO 后线保留十颗 25°C 电芯、142 个源程序段、133 个容量/SOH�
 | 官方源身份、哈希与异常绑定 | implemented | sbi_0p1c_intake；405 条记录 |
 | 完整 CC-CV Q–V 100×2 编码 | implemented | sbi_0p1c_observation/preparation；401 条编码 |
 | 作者 11D box 的 DFN 诊断 | experimental，预算已结束 | sbi_0p1c_dfn_pilot；作业 37206 |
-| 联合物理 prior、准平衡状态合同 | defined_not_implemented | AGENTS §3；当前采样器仍是作者独立 box |
-| 新 SBI 模拟集/训练器/权重/posterior | planned | 不自动启动 50,000 模拟 |
+| 联合物理 prior v1、准平衡参数映射/静态检查 | implemented | sbi_0p1c_prior/initial_state；独立版本配置；37226有小批初始化数值证据 |
+| 新prior的32候选 DFN诊断 | experimental，预算已结束 | 37226，32/32数值完成；无几何/起始过压/采样反向；实测经验包络32.7% |
+| 实测差距/库存必要域/已有样本关联 | implemented（描述性诊断） | sbi_0p1c_diagnostics；401×32比较；真正局部/全域灵敏度待设计和新预算确认 |
+| 准静态骨架候选区域探索 | implemented（数学近似诊断） | sbi_0p1c_region_exploration；20,000数学draw/seed12；12点DFN已验证，可辨识性未完成 |
+| 骨架候选的12点完整DFN控制验证 | experimental，预算已结束 | 37254，CPUcompute/c9，7分50秒，12/12数值完成；起点差距保留，不是IID训练样本 |
+| 七维传输边界映射与已有覆盖审查 | implemented（静态/描述性审查） | 28端点映射及模型处理通过；现有范围不变 |
+| 七维逐维上下端点DFN验证 | experimental，预算已结束 | 37256，CPUcompute/c9，18分15秒，30/30数值完成；新参数边界/局部导数未确定 |
+| 联合来源/起点/骨架与传输审计 | implemented（描述性诊断） | 405源核验/401重编码一致；26非支配骨架，prior/观测不变 |
+| 骨架×膜电阻联合DFN验证 | experimental，预算已结束 | 37261，CPUcompute/c9，19分12秒，45/45新点完成+7引用；全Q RMS18.04/21.80/31.81mV，起点/主体折衷保留 |
+| 源起点/RPT准备及观测误差 | 来源审查implemented；误差建模optional_future_study | Methods/S13/官方代码回源；Q=0事件与实际噪声尺度未定，误差合同不再是训练前置条件 |
+| 无作者 scratch/旧权重的显式路径 CLI | implemented | sbi_0p1c.py prior/register/prepare/explore/split/prepare-simulations/collect-simulations；隔离checkout测试 |
+| 真实电芯57/12/12开发/验证/测试切分 | implemented | sbi_0p1c_split；有效Q–V284/58/59；全部405源记录和4条未编码原因保留；阶段/阶段对覆盖已核验 |
+| 正式模拟候选冻结/分片恢复/成功集90/10合并 | implemented，DFN未执行 | sbi_0p1c_simulation；50,000数学候选已冻结，100×500分片；单次尝试/no-refill/失败保留已验证；Slurm test-only通过 |
+| 新 SBI 实际模拟集/训练器/权重/posterior | planned | 批量工程已就绪，0个新DFN尝试；未训练/抽样 |
 | Joule 五通道 masked 观测与 7D posterior | planned | R 定义、reference、共享/分层结构待确认 |
 | 全寿命工厂、21D 代理、safe SAC/RUL/六策略裁判 | 目标合同，未完成 Joule 验证 | AGENTS §5 与局部模块规范 |
 | VITO 清洗/1C raw-flow/BOL/稀疏 loss；旧体系代码 | legacy 后线 | 显式回归，不作为 Joule 默认 |
@@ -54,9 +66,11 @@ VITO 后线保留十颗 25°C 电芯、142 个源程序段、133 个容量/SOH�
 新物理 prior 是作者 box 在 `eps_s+eps_e≤1` 及
 `2.5≤U_p(theta_p)-U_n(theta_n)≤4.2 V` 上的联合条件化分布。两个 theta 不再独立均匀；不裁剪越界 draw，也不把 theta_p 改成统一的固定下界。没有另加未知粘结剂份额、N/P、锂库存或“OCV必须4.2 V”假设。
 
-`configs/sbi_0p1c.json` 是不可就地改写的 **原作者诊断基线**（eps_s 上界均 0.9），绑定已完成试算哈希；上述新联合 prior 尚未实现。下一次开发先实现联合采样/状态验证并测试，再登记新运行配置，不重写历史报告。旧 1C 模型内部 theta_p 下界约 0.193 仍保持原样。
+`configs/sbi_0p1c.json` 是不可就地改写的 **原作者诊断基线**（eps_s 上界均 0.9），绑定已完成试算哈希。新联合 prior v1 使用独立的 [sbi_0p1c_physical_prior.json](configs/sbi_0p1c_physical_prior.json)，记录作者来源 SHA 与固定模型 SHA；采样、域判断和解码均使用同一联合域。几何范围先等价收缩，再对两个 theta 联合拒绝采样，记录 seed/RNG 状态、proposal 上限和拒绝统计，耗尽即失败。默认配置不授权计算；用户独立批准的 [32候选/seed1预算](configs/sbi_0p1c_physical_pilot.json)已结束，作业37226在CPUcompute/c5耗时16分49秒，32/32数值完成；[验收报告](results/SBI_0.1C/dfn_pilot/37226/acceptance/report.md)保留实测经验包络32.7%等差距，不自动重交/补抽。正式模拟候选和分片入口已落实，见[论文规模计划](.superpowers/plans/sbi_0p1c_paper_scale_budget.md)；尚无实际大规模DFN或训练作业。旧 1C 模型内部 theta_p 下界约 0.193 仍保持原样。
 
 初始状态采用准平衡等效定义：两极固相浓度均匀为 c_s,max×theta，电解液均匀 1200 mol·m⁻³，温度 298.15 K；电势由 DFN 求解。theta 描述本次 RPT 放电起点，不强制 SOC=100%、不调用 initial_soc 重设、不模拟没有证据的充电/静置准备。带载起始电压与 solver success 单独报告，不静默改成 prior 的筛选标准。
+
+`sbi_0p1c_initial_state` 已接入 forward 的参数构造，验证固定量、均匀浓度和 R_f/5 nm 映射；静态测试处理 DFN 初始条件时禁止调用 solve/initial-state override。随后作业37226的32/32候选完成实际初始化与两段命名终止事件；这不证明源RPT真实准备状态已复原或全prior均数值可靠。
 
 ## 4. 标准观测与 DFN 协议
 
@@ -71,14 +85,18 @@ VITO 后线保留十颗 25°C 电芯、142 个源程序段、133 个容量/SOH�
 轻量入口（项目根目录、pp 环境；目标已存在则拒绝覆盖）：
 
 ```bash
-PYTHONPATH=src:. python scripts/sbi_0p1c.py register
-PYTHONPATH=src:. python scripts/sbi_0p1c.py prepare
-PYTHONPATH=src:. python -m pytest tests/test_sbi_0p1c_intake.py tests/test_sbi_0p1c_observation.py tests/test_sbi_0p1c_preparation.py tests/test_sbi_0p1c_dfn_pilot.py -q
+PYTHONPATH=src:. python scripts/sbi_0p1c.py register --extracted-root /path/to/audited/extracted --output-dir results/SBI_0.1C/source_run
+PYTHONPATH=src:. python scripts/sbi_0p1c.py prepare --extracted-root /path/to/audited/extracted --output-dir results/SBI_0.1C/source_run
+PYTHONPATH=src:. python scripts/sbi_0p1c.py prior --count 32 --seed 7 --output-dir results/SBI_0.1C/math_run
+PYTHONPATH=src:. python scripts/sbi_0p1c.py explore --observation-root results/SBI_0.1C/observations --count 20000 --seed 12 --max-proposals 100000 --output-dir results/SBI_0.1C/region_run
+PYTHONPATH=src:. python scripts/sbi_0p1c.py split --observation-root results/SBI_0.1C/observations --split-config configs/sbi_0p1c_real_split.json --output-dir results/SBI_0.1C/split_run
+PYTHONPATH=src:. python scripts/sbi_0p1c.py prepare-simulations --output-dir results/SBI_0.1C/simulation_run
+PYTHONPATH=src:. python -m pytest tests/test_sbi_0p1c_*.py -q
 ```
 
-结果根固定为用户指定的 `results/SBI_0.1C/`；--data-root/--config/--output-dir/--source-audit-root/--extracted-root 可显式选择。DFN 必须经 CPUcompute Slurm，历史脚本/配置用于追溯，不是再次执行授权。
+结果根固定为用户指定的 `results/SBI_0.1C/`；--data-root/--config/--output-dir/--source-audit-root/--extracted-root/--observation-root/--split-config可显式选择。explore只产生数学骨架/排序；split只发布整电芯分组与源引用、不复制数组，两者不调用DFN。DFN必须经CPUcompute Slurm，历史脚本/配置用于追溯，不是再次执行授权。
 
-当前可移植性债务：CLI 仍核验 scratch 中的作者源脚本，并由本机 verification 读取解包根；pilot CLI 还要求旧 VITO 模型作为保护哈希检查。这些不是新主线的科学依赖，应在后续入口收束时解除并补回归；此检查点没有声称 clean clone 即可运行或已完成训练。
+默认配置为新物理 prior；历史 box 可显式 `--config configs/sbi_0p1c.json`。`prior` 只做数学抽样/静态映射，不需要实验数据；`register/prepare` 必须提供真实的 `--extracted-root`，不使用历史 verification 的绝对路径。仍核验分卷 SHA/字节数、成员 CRC/SHA、cell/RPT 唯一身份。作者来源 SHA 标记为登记 provenance，不冒充现场读取；旧 VITO 权重缺失不会阻断入口，存在时仍只读核验保护哈希。输出经 staging 发布，写入异常清除半成品；已发布的失败 forward 报告保留可诊断原因。没有新增解压器、永久解包布局或 Joule cleaned schema。
 
 ## 5. 7D 退化 prior 保持不变
 
@@ -110,10 +128,16 @@ Stage B–F 保留以下目标：9D P2D、10D belief+独立9D std、4D MSCC、6D
 
 最近的推进顺序：
 
-1. 实现已确认的联合物理 prior 与准平衡状态验证，保留作者基线对照。
-2. 经用户确认小批预算做新 prior forward/灵敏度诊断，不重跑 37206。
-3. 确认可辨识性、观测误差模型和隔离切分后，批准模拟/训练预算，训练专用 SNPE/NSF。
+1. 已实现联合物理 prior 与准平衡映射，并完成32候选DFN数值/基础诊断，保留作者基线对照。
+2. 已完成已有曲线差距/库存诊断、[20,000数学骨架探索](results/SBI_0.1C/region_exploration/20260929T064458Z/regions/report.md)与用户批准的[12点完整DFN验证](results/SBI_0.1C/dfn_pilot/37254/acceptance/report.md)。37254在CPUcompute/c9耗时7分50秒，12/12数值完成；容量最近点差−0.703/+0.925/−1.356mAh，但起点仍低72.78/88.06/86.59mV。同骨架换传输块的容量差185–273mAh，0.1C不保证整个prior准静态；后续局部差分仍须独立预算，诊断证据见 [.superpowers计划](.superpowers/plans/sbi_0p1c_near_data_sensitivity.md)。正式模拟数量/切分的最新决定见下一项，不自动重跑结束预算。
+3. [50,000次固定尝试与成功样本90/10入口](.superpowers/plans/sbi_0p1c_paper_scale_budget.md)已完成TDD，[数学候选/工程检查点](results/SBI_0.1C/simulations/20261007T145440Z/simulation/report.md)已冻结；下一步实际CPUcompute执行与数值验收。失败不补抽，数量/比例不重复确认；[真实电芯切分](results/SBI_0.1C/splits/20261007T140826Z/real_split/report.md)已冻结，训练配方待冻结。观测误差合同不阻塞训练开发。
 4. 做独立模拟覆盖与真实 Q–V posterior predictive，再进入 Joule 诊断/7D ageing 设计。
+
+七维边界的[30点端点验收](results/SBI_0.1C/dfn_pilot/37256/acceptance/report.md)已完成；两背景下扩散低端显著减少容量、k低端增加电压损失，部分上端响应较小。端点跑通不代表实测可行域或上界已识别；单维传输调整后起点仍至少低84.88/83.49mV。下一阶段继续审阅库存/初态联合区域及误差来源，现有11D/prior保持不变，不直接放量训练。
+
+[联合审计](results/SBI_0.1C/joint_audit/20260929T100210Z/report.md)确认编码没有制造当前差距：401源首步0.189mAh伴随25–40mV下降，阶段/电流/准备状态仍未知，不裁首点或强赋OCV。[联合DFN验收](results/SBI_0.1C/dfn_pilot/37261/acceptance/report.md)完成45/45新点+7旧结果复用，三目标全Q RMS参考18.04/21.80/31.81mV、容量差+0.634/+0.425/+8.043mAh，起点仍低52.12/33.69/26.88mV；起点最近的参考主体误差更大。当前保持200D/11D/prior/loss；源首点语义继续作为模型验证限制记录，联合细化与训练预算仍需独立决定。
+
+[起点/准备回源报告](results/SBI_0.1C/source_semantics/20260929T133833Z/report.md)确认名义CV充电后转完整放电，未找到另设长静置的说明；首行事件/精确等待仍未知，不能借脉冲Rest1/Rest2证明均匀初态。2026-09-30 用户决定当前SBI训练不需确认误差结构；[误差来源备忘](.superpowers/specs/sbi_0p1c_observation_error.md)仅供可选后续研究，原提案与报告是决策前历史快照。可沿用无噪声DFN训练输入，但不由此宣称实测无噪声或posterior已经校准。2026-10-07已确认模拟尝试数量与成功样本切分；真实电芯57/12/12切分已冻结，训练配方待冻结，未启动模拟或训练。
 
 ## 7. 仓库治理与检查点规则
 
@@ -123,7 +147,7 @@ Stage B–F 保留以下目标：9D P2D、10D belief+独立9D std、4D MSCC、6D
 - 先复用唯一入口，避免 new/final/test2/tmp/v2 副本、重复封装、空实现和过度设计。版本进 Git/metadata，运行以 job/UTC ID 区分。
 - tests 是唯一测试根；每个模块明确 implemented/experimental/defined_not_implemented/planned/legacy。一次性审查代码不能不断升级成长期入口，旧体系测试不代表 Joule 已验证。
 - 每轮收尾核查本轮 scripts/tests/results/scratch 的用途、状态、依赖、体量与保留/归档/删除决定；及时清理无依赖临时副本，保留必要科学证据与失败原因。
-- 历史大目录清理先列清单再确认，优先可恢复归档；不删 raw、未知用户改动或整根 results/scratch。当前 scratch 仍有运行依赖，修复前不能删。旧约19 GB VITO归档不属本轮清理。
+- 历史大目录清理先列清单再确认，优先可恢复归档；不删 raw、未知用户改动或整根 results/scratch。作者源码已解除运行依赖，历史解包仍承载真实输入且未迁移，不能自动删。旧约19 GB VITO归档不属本轮清理。
 - data 只放实验源/清洗，results 放模型/报告，scratch 放临时，docs 只放文献；计划在 Issue 或 .superpowers，不能放 docs。
 - Git 仅显式提交相关源/配置/测试与小型来源、验收证据；raw、环境、日志、大数组和 scratch 不提交。不要整目录 force-add results。
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Register or encode the independent SBI_0.1C sources; never launch compute implicitly."""
+"""Register, encode, split or explore SBI_0.1C observations; no DFN compute."""
 
 import argparse
 import json
@@ -8,7 +8,10 @@ from pathlib import Path
 
 from calibration.sbi_0p1c_intake import register_inputs, sha256
 from calibration.sbi_0p1c_observation import load_config
-from calibration.sbi_0p1c_preparation import prepare_observations
+from calibration.sbi_0p1c_preparation import prepare_observations, prepare_prior
+from calibration.sbi_0p1c_region_exploration import explore_regions
+from calibration.sbi_0p1c_split import prepare_real_split
+from calibration.sbi_0p1c_simulation import prepare_simulations, collect_simulations
 
 
 def main():
@@ -16,24 +19,55 @@ def main():
     data_parent = Path(os.getenv("BETABATTERY_DATA_DIR", root / "data"))
     results_parent = Path(os.getenv("BETABATTERY_RESULTS_DIR", root / "results"))
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("register", "prepare"))
+    parser.add_argument("action", choices=("register", "prepare", "prior", "explore", "split", "prepare-simulations", "collect-simulations"))
     parser.add_argument("--data-root", type=Path, default=data_parent / "LG_MJ1")
-    parser.add_argument("--config", type=Path, default=root / "configs/sbi_0p1c.json")
+    parser.add_argument("--config", type=Path, default=root / "configs/sbi_0p1c_physical_prior.json")
+    parser.add_argument("--split-config", type=Path, default=root / "configs/sbi_0p1c_real_split.json")
+    parser.add_argument("--simulation-config", type=Path, default=root / "configs/sbi_0p1c_simulation.json")
+    parser.add_argument("--run-root", type=Path, help="explicit frozen simulation run for collection")
     parser.add_argument("--output-dir", type=Path, default=results_parent / "SBI_0.1C")
     parser.add_argument("--source-audit-root", type=Path,
                         default=results_parent / "joule_mj1/discharge_source_audit")
     parser.add_argument("--extracted-root", type=Path)
+    parser.add_argument("--observation-root", type=Path,
+                        default=results_parent / "SBI_0.1C/observations")
+    parser.add_argument("--count", type=int, help="mathematical prior draws only; required for prior")
+    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--max-proposals", type=int, help="finite rejection budget; default 100*count")
     args = parser.parse_args()
+    if args.action == "prepare-simulations":
+        report = prepare_simulations(args.config, args.simulation_config, args.output_dir)
+        print(json.dumps(report, indent=2))
+        return
+    if args.action == "collect-simulations":
+        if args.run_root is None:
+            parser.error("--run-root is required for collect-simulations")
+        print(json.dumps(collect_simulations(args.run_root), indent=2))
+        return
+    if args.action == "split":
+        report = prepare_real_split(args.split_config, args.observation_root, args.output_dir)
+        print(json.dumps(report, indent=2))
+        return
     config = load_config(args.config)
-    source = root / config["prior"]["source_path"]
-    if sha256(source) != config["prior"]["source_sha256"]:
-        raise ValueError("author prior source hash changed")
     old_model = data_parent / "VITO_MJ1/inference_MJ1_new_200.pkl"
     if old_model.exists() and sha256(old_model) != config["protected_pretrained_model_sha256"]:
         raise ValueError("protected original 1C model hash changed")
+    if args.action == "prior":
+        if args.count is None:
+            parser.error("--count is required for prior")
+        report = prepare_prior(args.config, args.count, args.seed, args.output_dir, args.max_proposals)
+        print(json.dumps(report, indent=2))
+        return
+    if args.action == "explore":
+        report = explore_regions(
+            args.config, args.observation_root, args.output_dir,
+            count=20000 if args.count is None else args.count, seed=args.seed,
+            max_proposals=100000 if args.max_proposals is None else args.max_proposals,
+        )
+        print(json.dumps(report, indent=2))
+        return
     if args.extracted_root is None:
-        verification = json.loads((args.data_root / "manifests/joule_discharge_verification.json").read_text())
-        args.extracted_root = Path(verification["archive"]["extracted_root"])
+        parser.error("--extracted-root is required for register/prepare; historical paths are provenance only")
     if args.action == "register":
         report = register_inputs(args.data_root, args.source_audit_root,
                                  args.extracted_root, args.output_dir)

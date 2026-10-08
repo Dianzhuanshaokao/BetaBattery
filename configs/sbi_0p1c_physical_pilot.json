@@ -1,0 +1,92 @@
+{
+  "experiment": "SBI_0.1C",
+  "scope": "DFN_forward_diagnostic_only",
+  "approved": true,
+  "candidate_count": 32,
+  "seed": 1,
+  "sampling": "joint_rejection_from_geometry_restricted_author_box",
+  "replace_failed_candidates": false,
+  "training_allowed": false,
+  "node": "c5",
+  "base_config_sha256": "be9d17a337ecd46fb7ad8c70f42bd79d798be7f62cc07d6b58a27a55b612289b",
+  "solver": {
+    "class": "CasadiSolver",
+    "mode": "safe",
+    "rtol": 0.001,
+    "atol": 0.001,
+    "return_solution_if_failed_early": false,
+    "var_pts": {
+      "x_n": 20,
+      "x_s": 10,
+      "x_p": 20,
+      "r_n": 20,
+      "r_p": 20
+    }
+  },
+  "output_period_s": 2,
+  "physical_horizon": "Each leg has the author's 3*t_sim upper horizon, t_sim=int(3700*Q_rated/I); reaching a duration limit is not completion.",
+  "simulated_boundary_duplicates": "Keep complete raw CC/CV traces; omit only the shared CC end point from the encoding input when its capacity equals the CV start point. No experimental row is modified.",
+  "prior_physical_warnings": "Joint mathematical domain enforced; loaded-voltage, current direction and signed charge remain independent diagnostics, not solver-success prior conditioning.",
+  "max_proposals": 4096,
+  "candidate_coordinates_sha256": "f6080dfdd571b6018be35cf85544768bfa0f929243faca7154d2e584a354a7af",
+  "candidate_hash_encoding": "float64_little_endian_C_order_raw_coordinates",
+  "source_sha256": {
+    "scripts/run_sbi_0p1c_dfn_pilot.py": "f5f20e19f25f67a37fb2f4468c7102b843ce4d41f1f9946b856b118f817a20fe",
+    "src/calibration/sbi_0p1c_dfn_pilot.py": "6f5507dcfbe848ca5f2a74f3aa07cf0f67524fbba1adeb1d734c5fd02e6f0bcf",
+    "src/calibration/sbi_0p1c_observation.py": "0070203f3e8e977cba110094b0d961df46a61718621079ee9c5bb7f399707045",
+    "src/calibration/sbi_0p1c_prior.py": "012ddd1fae52d987b0e11b3e54fb006b717b5e58d8ea04583dd37c5ed90ca359",
+    "src/calibration/sbi_0p1c_initial_state.py": "aa257ee9a2d3bc2ffdd95abe2ec89cf4c254dc24bb77ed74212f136e60ac47e3",
+    "src/degradation/initialization.py": "92663f2d41b2f1cd50ecd76ae4f32ab1221bab9414b8624daca9307adde0a013",
+    "configs/cell_specs/lg_mj1_spec.py": "4050711abdc0eb02070724551bfe65c72e0468b01c6e60bd84386a21ece49e4e"
+  },
+  "submission_script_sha256": "d6c443ad5984cdf1feeac3b99f2c6daf908a07c6686290cf92de5931dd9bdcc8",
+  "authorization": {
+    "confirmed_utc": "2026-09-28T12:06:50.690144+00:00",
+    "user_confirmation": "\u786e\u8ba4\u63a8\u8fdb",
+    "scope": "32 fixed physical-prior forward candidates, seed 1; no refill, training, posterior or sample48 replay"
+  },
+  "resources": {
+    "partition": "CPUcompute",
+    "nodes": 1,
+    "ntasks": 1,
+    "cpus_per_task": 1,
+    "mem": "0",
+    "workers": 1
+  },
+  "prior_kind": "joint_uniform_conditioned_author_box",
+  "prior_version": 1,
+  "candidate_sampling_diagnostics": {
+    "seed": 1,
+    "bit_generator": "PCG64",
+    "rng_state_before": {
+      "bit_generator": "PCG64",
+      "state": {
+        "state": 207833532711051698738587646355624148094,
+        "inc": 194290289479364712180083596243593368443
+      },
+      "has_uint32": 0,
+      "uinteger": 0
+    },
+    "requested_count": 32,
+    "max_proposals": 4096,
+    "proposals_drawn": 4096,
+    "accepted_proposals": 2073,
+    "rejected_ocv": 2023,
+    "rejected_geometry": 0,
+    "rejected_box": 0,
+    "rejected_nonfinite": 0,
+    "solver_success_conditioned": false,
+    "sampling": "joint_rejection_from_geometry_restricted_author_box",
+    "proposal_acceptance_fraction": 0.506103515625,
+    "rng_state_after": {
+      "bit_generator": "PCG64",
+      "state": {
+        "state": 155999567349766295501104264709308198014,
+        "inc": 194290289479364712180083596243593368443
+      },
+      "has_uint32": 0,
+      "uinteger": 0
+    }
+  },
+  "node_selection": "c9 became allocated before submission; healthy c5 is MIXED with 18 free CPUs and an earlier scheduler window; no budget/resource/science change"
+}
