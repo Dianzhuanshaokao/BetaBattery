@@ -2,17 +2,20 @@
 
 from datetime import datetime, timezone
 import gc
+import hashlib
 import json
 from pathlib import Path
 from time import perf_counter
+import tempfile
 import traceback
 
 import numpy as np
 import pandas as pd
 
-from calibration.sbi_0p1c_observation import decode_parameters, encode_qv
-from configs.cell_specs.lg_mj1_spec import EPSE_N, EPSE_P, get_base_params_mj1
-from degradation.initialization import mj1_runtime_parameters
+from calibration.sbi_0p1c_observation import encode_qv
+from calibration.sbi_0p1c_prior import PHYSICAL_PRIOR, domain_diagnostics, sample_prior
+from calibration.sbi_0p1c_initial_state import snapshot_parameters
+from configs.cell_specs.lg_mj1_spec import EPSE_N, EPSE_P
 
 
 class ForwardModelFailure(RuntimeError):
@@ -22,6 +25,19 @@ class ForwardModelFailure(RuntimeError):
 def draw_candidates(config, pilot):
     if not pilot["approved"] or pilot["replace_failed_candidates"] or pilot["training_allowed"]:
         raise ValueError("expected an approved diagnostic-only, no-refill pilot budget")
+    if pilot.get("sampling") == "fixed_diagnostic_design":
+        values = np.asarray(pilot["candidate_coordinates"], dtype=float)
+        if (config["prior"]["kind"] != PHYSICAL_PRIOR or pilot["candidate_count"] < 1
+                or values.shape != (pilot["candidate_count"], 11)
+                or not domain_diagnostics(values, config)["valid"].all()):
+            raise ValueError("fixed diagnostic coordinates must match count and joint physical domain")
+        digest = hashlib.sha256(values.astype("<f8").tobytes()).hexdigest()
+        if digest != pilot["candidate_coordinates_sha256"]:
+            raise ValueError("fixed diagnostic coordinates hash changed since approval")
+        return values
+    if config["prior"]["kind"] == PHYSICAL_PRIOR:
+        return sample_prior(config, pilot["candidate_count"], seed=pilot["seed"],
+                            max_proposals=pilot["max_proposals"])[0]
     low = np.array([p["low"] for p in config["prior"]["parameters"]])
     high = np.array([p["high"] for p in config["prior"]["parameters"]])
     return np.random.default_rng(pilot["seed"]).uniform(low, high, (pilot["candidate_count"], 11))
@@ -67,14 +83,31 @@ def build_experiment(pybamm, config, pilot):
     return pybamm.Experiment([(cc, cv)]), cc, cv
 
 
+def trace_diagnostics(trace, config):
+    """Report loaded voltage and signed charge; these do not filter the prior."""
+    cc, cv = trace[trace.phase.eq("cc")], trace[trace.phase.eq("cv")]
+    integral = float(-np.trapezoid(trace.current_a, trace.time_s) / 3600)
+    capacity = float(trace.capacity_ah.iloc[-1] - trace.capacity_ah.iloc[0])
+    initial_voltage = float(trace.voltage_v.iloc[0])
+    return {
+        "initial_loaded_voltage_v": initial_voltage,
+        "initial_loaded_voltage_above_upper_limit": initial_voltage > config["protocol"]["upper_voltage_v"],
+        "voltage_range_v": [float(trace.voltage_v.min()), float(trace.voltage_v.max())],
+        "sampled_charging_current_count": int(trace.current_a.gt(0).sum()),
+        "cv_initial_project_current_a": float(cv.current_a.iloc[0]),
+        "cv_endpoint_abs_current_a": float(abs(cv.current_a.iloc[-1])),
+        "cv_duration_s": float(cv.time_s.iloc[-1] - cv.time_s.iloc[0]),
+        "cc_max_current_deviation_a": float(abs(cc.current_a + config["protocol"]["discharge_current_a"]).max()),
+        "signed_discharge_current_integral_ah": integral,
+        "capacity_state_delta_ah": capacity,
+        "current_integral_minus_capacity_state_ah": integral - capacity,
+    }
+
+
 def run_dfn(coordinates, config, pilot):
     import pybamm
 
-    physical = decode_parameters(coordinates, config)
-    parameters = mj1_runtime_parameters(get_base_params_mj1(physical))
-    parameters.update({"Current function [A]": config["protocol"]["discharge_current_a"],
-                       "Ambient temperature [K]": config["protocol"]["temperature_k"],
-                       "Initial temperature [K]": config["protocol"]["temperature_k"]})
+    parameters = snapshot_parameters(coordinates, config)
     experiment, cc_step, cv_step = build_experiment(pybamm, config, pilot)
     model = pybamm.lithium_ion.DFN(options={"SEI": "constant", "SEI film resistance": "distributed"})
     settings = pilot["solver"]
@@ -105,7 +138,9 @@ def run_dfn(coordinates, config, pilot):
         }))
     trace, observation, omitted = combine_steps(*frames, config)
     return {"trace": trace, "observation": observation,
-            "diagnostics": {"terminations": terminations, "pybamm_version": pybamm.__version__,
+            "diagnostics": {**trace_diagnostics(trace, config),
+                            "algebraic_initialization_status": "solved_as_part_of_completed_DFN",
+                            "terminations": terminations, "pybamm_version": pybamm.__version__,
                             "encoding_boundary_rows_omitted": omitted,
                             "capacity_state_offset_ah": capacity_offset,
                             "cc_capacity_ah": float(frames[0].capacity_ah.iloc[-1]),
@@ -125,8 +160,20 @@ def geometry_warnings(coordinates):
 
 def run_pilot(config, pilot, output_dir, runner=run_dfn, metadata=None):
     output_dir = Path(output_dir)
+    if output_dir.exists():
+        raise FileExistsError(f"refusing to overwrite {output_dir}")
     candidates = draw_candidates(config, pilot)
-    output_dir.mkdir(parents=True, exist_ok=False)
+    output_dir.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=f".{output_dir.name}_staging_", dir=output_dir.parent) as staging:
+        stage = Path(staging)
+        report = _write_pilot(config, pilot, stage, candidates, runner, metadata)
+        if output_dir.exists():
+            raise FileExistsError(f"refusing to overwrite {output_dir}")
+        stage.rename(output_dir)
+    return report
+
+
+def _write_pilot(config, pilot, output_dir, candidates, runner, metadata):
     np.save(output_dir / "candidates_11.npy", candidates)
     (output_dir / "base_config.json").write_text(json.dumps(config, indent=2) + "\n")
     (output_dir / "pilot_config.json").write_text(json.dumps(pilot, indent=2) + "\n")

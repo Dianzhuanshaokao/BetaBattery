@@ -32,7 +32,7 @@
 - 正式 observation、posterior、模型、报告写 results；临时解包写 scratch，不在 cleaned 中保存重复缓存。
 - 新文件遵循根 AGENTS 命名与功能状态规则；不创建同功能 new/final/version 后缀的平行目录。已有来源文件名不批量改名。
 - CLI 采用项目相对路径或 BETABATTERY_DATA_DIR，提供适用的 --data-root/--config/--output-dir；src 禁止硬编码 home。
-- 清理先检查依赖；scratch 当前包含已审计作者源/解包依赖，不能先删再让标准入口失效。禁止删除未知源文件或覆盖历史用户改动。
+- 清理先检查依赖；作者源码仅为登记provenance，已解除运行依赖；解包根须显式--extracted-root，历史缓存仍承载真实源输入，未迁移/批准删除。禁止删除未知源文件或覆盖历史用户改动。
 - 计算/数据工程按 RED→GREEN→REFACTOR；相关测试、来源绑定与重复执行检查必须通过。
 
 详细边界：[LG_MJ1](LG_MJ1/AGENTS.md)、[VITO 后线](VITO_MJ1/AGENTS.md)。

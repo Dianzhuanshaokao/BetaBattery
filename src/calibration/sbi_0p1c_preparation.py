@@ -1,14 +1,18 @@
 """Encode audited experimental Q/V; preserve every source record and rejection reason."""
 
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 import tempfile
 
 import numpy as np
 import pandas as pd
+import pybamm
 
 from calibration.sbi_0p1c_intake import sha256
 from calibration.sbi_0p1c_observation import encode_qv, load_config
+from calibration.sbi_0p1c_prior import domain_diagnostics, sample_prior
+from calibration.sbi_0p1c_initial_state import snapshot_parameters
 
 
 def prepare_observations(config_path, intake_root, extracted_root, output_root):
@@ -82,3 +86,45 @@ def prepare_observations(config_path, intake_root, extracted_root, output_root):
             raise FileExistsError(f"refusing to overwrite {target}")
         stage.rename(target)
     return manifest
+
+
+def prepare_prior(config_path, count, seed, output_root, max_proposals=None):
+    """Publish mathematical draws and static checks; no forward or posterior."""
+    config = load_config(config_path)
+    output_root = Path(output_root)
+    target = output_root / "prior"
+    if target.exists():
+        raise FileExistsError(f"refusing to overwrite {target}")
+    coordinates, sampling = sample_prior(config, count, seed=seed, max_proposals=max_proposals)
+    domain = domain_diagnostics(coordinates, config)
+    for sample in coordinates:
+        snapshot_parameters(sample, config)
+    report = {
+        "experiment": "SBI_0.1C", "dataset_role": "Joule-adapted",
+        "status": "mathematical_prior_and_static_mapping_validated_not_solved",
+        "prior_kind": config["prior"]["kind"], "prior_version": config["prior"]["version"],
+        "created_utc": datetime.now(timezone.utc).isoformat(),
+        "package_versions": {"numpy": np.__version__, "pybamm": pybamm.__version__},
+        "code_sha256": {name: sha256(Path(__file__).with_name(name)) for name in
+                        ("sbi_0p1c_prior.py", "sbi_0p1c_initial_state.py",
+                         "sbi_0p1c_observation.py", "sbi_0p1c_preparation.py")},
+        "prior": config["prior"], "config_sha256": sha256(config_path),
+        "author_source_status": "registered_provenance_not_read_at_runtime",
+        "sampling": sampling, "candidate_count": len(coordinates),
+        "static_mapping_checked_count": len(coordinates),
+        "ocv_range_v": [float(domain["ocv_v"].min()), float(domain["ocv_v"].max())],
+        "algebraic_initialization_solved": False, "simulation_started": False,
+        "training_started": False, "posterior_generated": False,
+        "compute_budget": config["compute_budget"],
+    }
+    output_root.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".prior_staging_", dir=output_root) as staging:
+        stage = Path(staging)
+        np.save(stage / "candidates_11.npy", coordinates)
+        report["candidates_sha256"] = sha256(stage / "candidates_11.npy")
+        (stage / "config.json").write_text(json.dumps(config, indent=2) + "\n")
+        (stage / "report.json").write_text(json.dumps(report, indent=2) + "\n")
+        if target.exists():
+            raise FileExistsError(f"refusing to overwrite {target}")
+        stage.rename(target)
+    return report

@@ -12,22 +12,144 @@
 - 首轮输入入口与原1C回归的历史14项测试通过；逐个核验了401个观测的shape、dtype、有限性和哈希。此为当时验证，不等于新prior/训练已实现。
 - 首轮 DFN 已完成：作业 `37206`，c8，39 分 53 秒，退出码 0；64 个原始候选全部尝试，60 个数值完成、4 个初始最大电压事件失败，没有补抽或配置错误。结果写 `dfn_pilot/37206/`，日志写 `slurm_logs/sbi01-dfn-pilot-37206.out/.err`。初期 `registration.json` 与 `latest_pilot_submission.json` 是历史快照；验收见 [报告](dfn_pilot/37206/acceptance/report.md)及 `latest_pilot_acceptance.json`。
 - 尚未运行网络训练或 posterior。64 个候选中 47 个带体积分数组合警告；60 个完成结果中仅 16 个无此警告，sample 48 还出现 CV 起始采样电流方向异常。24 个完成结果起始带载电压高于协议 4.2 V。没有据此自动改 prior、裁剪、补值或重跑；数值完成不等于物理有效或正式训练验收。
-- 后续已确认联合物理prior：eps_s_n∈[0.4,0.73]、eps_s_p∈[0.4,0.64]，theta保留proposal范围且满足2.5≤Up−Un≤4.2V；准平衡均匀初始浓度，不强制OCV=4.2或回放未知准备历史。该合同尚未接入采样器；configs/sbi_0p1c.json仍为37206作者box历史基线。已消耗预算不自动重跑。
+- 联合物理prior v1已实现：eps_s_n∈[0.4,0.73]、eps_s_p∈[0.4,0.64]，theta保留proposal范围且满足2.5≤Up−Un≤4.2V；联合拒绝采样、域内解码及准平衡初态参数检查已接入入口。configs/sbi_0p1c_physical_prior.json为新版本；用户独立批准的32候选forward作业37226已结束并完成数值/基础诊断验收。正式大规模/训练未授权，模型适用性/可辨识性待验证；configs/sbi_0p1c.json仍为37206历史基线。
 - Git检查点只显式选择本索引和小型验收证据；raw、observations数组、逐样本trace、模型大数组、scratch与日志不整目录提交。registration/submission是历史快照，不能当最新完成状态。
 
 入口（项目根目录、pp 环境）：
 
 ```bash
-PYTHONPATH=src:. python scripts/sbi_0p1c.py register
-PYTHONPATH=src:. python scripts/sbi_0p1c.py prepare
+PYTHONPATH=src:. python scripts/sbi_0p1c.py register --extracted-root /path/to/audited/extracted --output-dir results/SBI_0.1C/source_run
+PYTHONPATH=src:. python scripts/sbi_0p1c.py prepare --extracted-root /path/to/audited/extracted --output-dir results/SBI_0.1C/source_run
+PYTHONPATH=src:. python scripts/sbi_0p1c.py prior --count 32 --seed 7 --output-dir results/SBI_0.1C/math_run
 ```
 
 重复输出拒绝覆盖，可用 `--output-dir` 指定另一独立运行目录。源目录、审查目录及解包缓存可分别通过 `--data-root`、`--source-audit-root`、`--extracted-root` 指定。所有源文件只读。
 
-## 本轮检查点与清理范围
+## 主线文档切换检查点（历史）
 
 2026-09-28：根README/AGENTS及相关局部规范切换Joule主线；新文件命名、功能状态、每轮依赖核查与及时清理成为项目要求。0.1C源/配置/CLI/Slurm/四个对应测试进入同一检查点；本次轻量回归16项通过，没有新增DFN。
 
 保留的科学证据为405条输入索引、来源校验/成员清单、37206汇总与小型验收报告/图/CSV。观测NPY、逐样本trace和大数组仅本地保留；scratch中作者源、解包和审查证据仍有依赖，未删除。旧VITO固定1C未提交文件、既有OCP文件删除及约19GB历史归档不纳入此提交/清理。没有为整理新建平行输出目录或复制raw。
 
-小型verification中的绝对路径是历史运行provenance，不是可移植默认；当前依赖收束尚待开发。原registration/submission快照不作为最新状态进入本检查点；以37206验收为准。
+小型verification中的绝对路径是历史运行provenance，不是可移植默认；此文档切换时点尚未收束依赖。原registration/submission快照不作为最新完成状态；以37206验收为准。
+
+## 联合物理 prior 数学/静态检查点
+
+2026-09-28：[报告](physical_prior/20260928T114341Z/report.md)、[数学诊断](physical_prior/20260928T114341Z/mathematical_diagnostics.json)、[CLI登记](physical_prior/20260928T114341Z/prior/report.json)。512个数学draw完成静态映射检查；另20000个纯数学样本与1001×1001联合OCV域网格核对边缘分布。没有DFN求解、sample48重放、训练或posterior。
+
+默认CLI采用新物理prior；register/prepare要求显式解包根，不读取本机历史路径。作者源码SHA仅作登记provenance，旧权重缺失不阻断流程；官方分卷/成员/CRC/身份验证保留。pilot默认新配置不能匹配旧37206审批哈希；新预算须另行确认并登记。下一批建议见 [.superpowers计划](../../.superpowers/plans/sbi_0p1c_forward_budget.md)。
+
+只保留本检查点的一份报告/配置/候选矩阵及小型诊断证据；20000样本数组不重复落盘。既有401观测、37206产物、raw/cleaned和历史scratch保持原样，未清理历史数据。数学域内draw不等于有效forward训练样本，更不代表posterior或11D可辨识性。
+
+## 新prior 32候选 DFN检查点
+
+用户“确认推进”批准的独立预算为configs/sbi_0p1c_physical_pilot.json：32候选、seed1、proposal上限4096、失败不补抽，不含训练/posterior/sample48重放。唯一作业37226在CPUcompute/c5运行16分49秒，COMPLETED/0:0；32/32均数值完成，两段命名event、trace重编码/合并数组、401实测编码哈希和保护哈希已核验。无几何警告、起始带载V>4.2V或保存采样点电流反向。见[验收报告](dfn_pilot/37226/acceptance/report.md)、[audit](dfn_pilot/37226/acceptance/audit.json)与[诊断图](dfn_pilot/37226/acceptance/prior_predictive.png)。
+
+本32条曲线的有限样本min/max包络包住32.678%的实测编码点，不能当posterior coverage或模型适用性验收；实测附近参数区域/状态近似/模型误差与低倍率灵敏度仍需诊断。sample48的OCV约4.925V，在新域外；只读核查不等于重放或解决其CV异常。预算已消耗，不自动重交/补抽/启动正式规模。
+
+保留37226约31MiB的一份job索引、配置、32条trace/观测/结果、合并数组与小型验收证据。提交临时记录归入job的submission.json；一次性审查源码只在该检查点作证据保留，未新增长期CLI/scratch依赖。原37206、401编码、raw/cleaned及历史缓存未覆盖、迁移或删除。
+
+## 实测附近区域与灵敏度准备（新增forward=0）
+
+[已有数据诊断](diagnostics/20260928T130945Z/report.md)核验401条实测和32条完成forward，分开报告真实Ah轴的容量差、共同容量覆盖与V-RMSE。32点仅6个库存上限能达到最小实测容量、2个达到中位数/最大值；实际达到为3/2/2。全部实测起点高于32点最高带载V，差13.645–18.346mV；296条略超4.2V的源值保留，不clip、不据此认定噪声或偏置。
+
+完整容量覆盖参考的最小V-RMSE中位数约89.293mV。必要库存产品域与多参数同时变化的相关仅是诊断线索，不是参数识别结果；不能因原始Q与D_s相关低而冻结扩散维度。局部/全域灵敏度未实施；准静态数学候选探索已在下一检查点实现，真实DFN验证预算仍待确认，未授权正式规模/训练。
+
+当前只新增小型库函数/8项测试与一份诊断索引、CSV、两图/源码；未复制raw/观测数组或重写旧结果。两张图的未验收标签/颜色版本、库存舍入常数复核前小件可恢复归档到scratch/SBI_0.1C/diagnostics_20260928T130945Z_*，各origin.json登记原路径；正确重复表已核验后清理。这些归档不是运行依赖，不扩大到历史scratch/raw清理。
+
+## 准静态候选区域探索（2026-09-29，新增forward=0）
+
+用户确认数学区域探索、三条实际容量最小/中位/最大代表曲线与全Q电压RMS排序。[报告/图](region_exploration/20260929T064458Z/regions/report.md)、[机器报告](region_exploration/20260929T064458Z/regions/report.json)、[四维顺序统计](region_exploration/20260929T064458Z/regions/rank_order_statistic_bounds.csv)保留401条源检查、20,000×11原prior数学池（seed12）和三条全Q评分；不改变prior、加偏置/噪声或造时间。全Q表示完整源容量范围的既有100点均匀网格。最低/中位/最高曲线的库存支持候选为4438/1817/980，最佳RMS为22.73/30.65/40.10mV，最佳起点仍低66.56/81.87/80.61mV；数学支持不等于带载可行或完整CC-CV完成。
+
+新增sbi_0p1c_region_exploration及对应13项测试，复用CLI explore（独立路径测试）；骨架只使用四个库存/初态维度，七个传输维保留但未估计。前1/10/100范围仅有限池顺序统计，不是可信区间/新prior盒。[12点完整DFN提案](region_exploration/20260929T064458Z/regions/dfn_validation_proposal.json)发布时approved=false，保留该历史快照；后续批准与完成见下一节，局部差分及正式大规模仍待确认。
+
+本检查点只保留一份pool/score、两张图、报告/哈希/版本、候选CSV及小型一次性review源码；未复制raw/401编码，未增加scratch稳定依赖。既有源、37206/37226、旧权重与7D保持原样；自身临时绘图缓存/collect日志收尾清理。
+
+## 骨架候选12点完整DFN验证（2026-09-29，预算已结束）
+
+用户以“批准”授权上述12点提案；原提案approved=false保留历史状态，新执行预算configs/sbi_0p1c_region_validation.json登记批准与完整固定坐标表。唯一作业37254于15:28:52+08:00在CPUcompute/c9启动，15:36:42结束，7分50秒、COMPLETED/0:0；单worker/1CPU/mem=0/no-requeue，原协议/solver/网格/period不变，12/12数值完成、无补抽。两个已完成历史参考只提供传输块，不重算旧sample6/19，不永久冻结11D；新设计点不充当IID prior训练样本。
+
+固定坐标表的count/联合域/坐标SHA、原执行入口的源码绑定与失败保留通过RED→GREEN；相关回归91项通过，全仓库collect-only为525项。复用既有forward CLI/Slurm入口，预算到此结束，不自动重交。见[验收/比较报告](dfn_pilot/37254/acceptance/report.md)、[audit](dfn_pilot/37254/acceptance/audit.json)及[控制对照图](dfn_pilot/37254/acceptance/dfn_backbone_comparison.png)。命名事件、CSV重编码、合并数组、401实测/保护哈希通过；无几何/起始过压/保存采样点电流反向。
+
+三个目标容量最近点为新候选1/5/9，差−0.703/+0.925/−1.356mAh，带载起点仍低72.78/88.06/86.59mV。最低/中位/最高目标严格完整容量覆盖数为0/1/0；候选5完整Q的V-RMS30.09mV，候选1/9为99点共同Q的19.03/35.39mV，不外推端点。同骨架两传输块容量差185–273mAh、起点差43.69–47.79mV；这是整体七维块对照，不是单维灵敏度或因果归因。采样积分最大差2.393mAh保留；差分、正式规模、训练/posterior未授权。
+
+只保留37254约14MiB的一份候选/配置/12条trace及观测、合并数组、submission/验收索引/图和一次性审查源码；自身临时review/collect/font cache收尾清理。未新增scratch稳定依赖，raw/旧结果/权重/7D未改动或清理。
+
+## 七维传输参数边界静态审查（2026-09-29，新增forward=0）
+
+[报告](transport_bounds/20260929T084633Z/report.md)、[端点映射读数](transport_bounds/20260929T084633Z/endpoint_mapping_checks.csv)和[已有范围覆盖](transport_bounds/20260929T084633Z/bounds.csv)核验11D前七维。两个实测附近参考背景的28个low/high映射、单维倍率及不求解DFN处理检查均通过；Ds为sto函数系数，D_e/sigma_e为浓度函数倍率，R_f为活性界面比膜电阻。未改变prior、模型、solver或任何科学预算。
+
+新物理prior已验收的44次forward只含32套不同七维块，每维精确端点的已有forward数量均为0；不能从本证据收缩真实参数范围。候选5背景的负/正极扩散低端初始R²/D约203/17.3小时，而原候选5实际模拟CC为8.748小时，这是渐近线索，不是排除阈值。正函数证明不等于经验浓度全域有效或带载可行。
+
+具体[30点单维端点DFN提案](transport_bounds/20260929T084633Z/endpoint_proposal.json)发布时approved=false，完整坐标/CSV已静态核验；该历史快照保留，后续批准与执行见下一节。此为端点响应检查，不是局部导数/全域敏感指数；不永久冻结骨架，不当IID训练样本。
+
+本次只保留约58KiB的一份报告、静态CSV/哈希、44条已有记录索引、30点未授权候选及一次性审查源码；无新增src/CLI/tests/scratch或raw副本。相关初态/观测/prior回归29项通过，保护哈希及清理清单见该检查点verification.json。
+
+## 七维逐维端点DFN验证（2026-09-29，预算已结束）
+
+用户“批准验证”授权固定30点：37254参考5/9各1次baseline重算+7维各上下端=15点，总30；独立configs/sbi_0p1c_transport_endpoint.json登记完整坐标、源码/提案SHA及批准。唯一作业37256于17:33:26+08:00在CPUcompute/c9启动，17:51:41结束，18分15秒、COMPLETED/0:0、30/30数值完成；1CPU/单worker/mem=0/no-requeue，原协议/solver/网格/period，未补抽/扩大扫描或训练。
+
+复用现有固定设计执行分支和唯一Slurm入口，未改DFN计算代码；入口回归24项通过，collect-only525项。见[验收报告](dfn_pilot/37256/acceptance/report.md)、[同Q响应CSV](dfn_pilot/37256/acceptance/endpoint_responses.csv)、[响应图](dfn_pilot/37256/acceptance/endpoint_response_summary.png)。完成事件、CSV重编码/合并数组/401实测哈希、候选/源码/保护哈希通过，无几何/起始过压/保存采样点反向电流。两baseline容量重算差≤1.10e-10Ah、起始V差0，编码差≤5.23e-16；复现不等于绝对solver误差界限。
+
+两个骨架下负/正扩散低端分别少1.435–1.440/0.460–0.550Ah；k_n/k_p低端起始电压分别降低170.8–176.4/138.3–139.2mV。D_e低端容量变化小但同Q响应36.4–36.5mV；R_f高端同Q响应19.0–20.7mV。Ds/k部分上端响应较小，但无数值网格/容差对照或观测误差模型，不能当成零或确定的上界。各维baseline到端点距离不同，不用该表做等幅度灵敏度排名；原prior/11D不变。
+
+本两背景全部单维端点仍至少有84.88/83.49mV的起点差，不能单靠七维端点检查消除当前骨架起点问题。保留37256约35MiB的一份候选/配置/30条trace/观测、合并数组、submission/Slurm记账/验收与一次性review源码；清理自己的临时collect/review/font cache，无scratch稳定依赖、raw/旧结果删除或Git提交。
+
+## 联合审计诊断（2026-09-29，新增forward=0）
+
+[报告/图](joint_audit/20260929T100210Z/report.md)、[源起点与编码核验](joint_audit/20260929T100210Z/source_start_encoding_audit.csv)、[74条forward的三目标比较](joint_audit/20260929T100210Z/existing_joint_residuals.csv)和[骨架折衷](joint_audit/20260929T100210Z/backbone_tradeoffs.csv)确认3分卷/405源成员哈希及401条重编码逐元素一致，4条未编码原因/3条retention备注保留。源首步0.189mAh伴随25.004–40.109mV下降，编码起点舍入差≤0.0001012mV；无实测I/time/Step，不给首行赋OCV/加载标签或生成时间。首点只占三参考共同Q平方误差6.05–14.77%，余点仍有17.7–34.5mV RMS，不删除/修剪标准观测。
+
+复用20,000数学池，无权重比较完整Q RMS与起点绝对差，三代表12/8/7个非支配条目去重26个骨架；中位曲线pool18789的骨架RMS32.93mV/起点化学差7.17mV，不能把此前RMS最优骨架起点差当全域不适用证明。52点骨架×R_f控制设计有7个精确旧坐标，原[提案](joint_audit/20260929T100210Z/joint_forward_proposal.json)approved=false保留历史快照，后续批准/执行见下一节。它是诊断设计，不是posterior/new prior/IID训练样本，也不覆盖全部七维联合变化。
+
+既有diagnostics模块新增两项描述性函数及10项活跃测试，RED→GREEN后相关回归40项通过；全仓库collect-only535项。保留一份小型CSV/两图/完整设计与执行子集/映射、提案和一次性审查源码；未复制raw/401观测，无新CLI、训练/噪声/切分/7D或scratch稳定依赖。源解包仍须显式输入，历史源缓存未删除。最终保留清单及保护哈希见检查点verification.json。
+
+## 骨架×R_f联合DFN验证（2026-09-29，预算已结束）
+
+用户“批准”45点新预算，独立configs/sbi_0p1c_joint_validation.json绑定完整执行坐标/提案/映射/复用观测/源码SHA。7个旧结果只复用不重放；全设计26骨架×2传输块=52，两个块仅R_f不同，六个传输维仅在控制对照中保持，不永久固定。唯一作业37261于19:27:23+08:00在CPUcompute/c9启动，19:46:35结束，19分12秒、COMPLETED/0:0、45/45新点完成；1CPU/单worker/mem=0/no-requeue，原协议/solver/网格/period，无补抽。
+
+入口24项回归、collect-only535项、候选/复用/源码/保护哈希通过。[验收报告](dfn_pilot/37261/acceptance/report.md)、[52×3诊断](dfn_pilot/37261/acceptance/joint_design_diagnostics.csv)、[实际加载前沿](dfn_pilot/37261/acceptance/loaded_tradeoffs.csv)、[成对响应](dfn_pilot/37261/acceptance/Rf_pair_responses.csv)与两图已发布。命名事件、CSV重编码、45点合并数组、7引用和401实测哈希通过，无几何/起始过压/保存采样点反向电流。45条Casadi提醒恢复后完成；积分最大残差0.567mAh，不当solver误差容差。
+
+三目标严格完整容量覆盖46/27/4个设计点，全Q RMS最小参考为新job样本21/42/34（design23/47/39），RMS18.04/21.80/31.81mV、Q差+0.634/+0.425/+8.043mAh、起点低52.12/33.69/26.88mV。完整容量下起点最近的参考低6.53/6.86/7.00mV，RMS却为74.29/82.39/41.02mV；不设权重强选唯一骨架。最大目标容量最近仍是复用37256/15，欠1.356mAh/99点，不能当全100点误差。
+
+全Q RMS参考在原始首个正Q=0.189mAh处的电压差为−13.18/−2.94/−0.78mV，起点语义值得审阅，但没有实测I/time/Step，不能裁首行或改观测/initial_soc/OCV。只保留37261约52MiB的一份45新曲线/数组、52点引用索引/比较/两图/审查源码，7旧曲线不复制；临时collect/review/font cache收尾清理，无raw/旧结果/scratch清理或Git提交。prior/训练预算不变。
+
+## 源起点/RPT准备与误差结构核实（2026-09-29，新增forward=0）
+
+[报告](source_semantics/20260929T133833Z/report.md)、[evidence](source_semantics/20260929T133833Z/evidence.json)、[S13](source_semantics/20260929T133833Z/figure_s13.png)核对本地已登记论文（PDF12对应印刷Methods11，S13为PDF30）、Mendeley说明和Zenodo v1.0.4字节。名义脉冲诊断后充至4.2V/CV到0.05C，再同参数完整放电；10/30min Rest1与20min Rest2属于SOC脉冲步骤，未记述满充后额外长静置。S13粗图不能排除短暂停顿，既不指定0秒也不证明梯度已消失。37个官方Python/Notebook成员只读扫描未定位原Q–V生成/首行事件筛选链。
+
+Q=0源行仍不赋OCV/加载/末次CV标签，无I/time/Step，不能重构实际准备状态；设备CRC05-10确认但实际版本/量程/校准未取得，官网403且未采用二手CRC2参数。401条Q网格与单一末端容量构造逐元素相同，不能按100个独立容量测量加噪。昨日[误差结构提案](source_semantics/20260929T133833Z/observation_error_proposal_20260929.md)是历史快照；2026-09-30用户明确当前SBI训练无需先确认误差结构，[当前备忘](../../.superpowers/specs/sbi_0p1c_observation_error.md)仅供可选后续研究。未设Gaussian/Student-t或尺度，不用拟合残差标定sigma，不改原数据/观测/prior/loss。
+
+此检查点保留报告、证据/代码扫描索引、容量构造检查CSV、一张原论文截图和一份已撤回前置地位的历史误差提案；原PDF/代码/原始数据不复制，无新src/CLI/tests/Slurm或scratch依赖。提案原字节SHA由该检查点verification.json登记；该清单是2026-09-29快照，所记当时「训练不允许」结论已被2026-09-30用户决定取代。该检查点没有新DFN、误差生成或训练，后续数量与切分决定见下一节；误差结构不是训练前置条件。
+
+## 论文规模模拟数量与模拟集切分（2026-10-07，defined_not_implemented）
+
+用户已确认 **50,000次固定forward尝试、失败不补抽、成功样本按90%/10%分训练/验证**，见[论文规模计划](../../.superpowers/plans/sbi_0p1c_paper_scale_budget.md)。全部成功时为45,000/5,000；有失败时只对实际成功样本切分，保留失败原因和选择效应，不用真实曲线拟合误差额外筛选。随后真实电芯57/12/12也已确认并落实，见下一节；训练配方仍为论文参考草案。
+
+该模拟预算确认时点只同步计划与合同/索引，未提交模拟/训练作业；后续候选冻结及大规模工程实现见下方正式模拟检查点，旧诊断设计点和已耗预算未复用。
+
+## 真实电芯57/12/12清单冻结（2026-10-07，implemented，新增forward=0）
+
+用户确认按57/12/12颗划分开发/验证/测试。唯一[配置](../../configs/sbi_0p1c_real_split.json)和[sbi_0p1c_split](../../src/calibration/sbi_0p1c_split.py)经现有CLI的split动作发布[报告](splits/20261007T140826Z/real_split/report.md)、[manifest](splits/20261007T140826Z/real_split/manifest.json)、[电芯清单](splits/20261007T140826Z/real_split/cells.csv)、[记录清单](splits/20261007T140826Z/real_split/records.csv)与[验收](splits/20261007T140826Z/real_split/verification.json)。同一电芯五个RPT不跨集合，源记录285/60/60条、有效观测284/58/59条、未编码1/2/1条；全部405身份、质量备注/拒绝原因保留，401数组和报告哈希一致，不复制观测。
+
+只依据四阶段名义M/D/H历史选ID；每阶段M/D/H各19/4/4颗，三个集合都覆盖任意两阶段的全部9种协议对，验证/测试每种1或2颗。此前测试末两阶段只有3/9覆盖的候选已替换；新选择不使用电压/容量值、拟合残差或质量备注。全历史高阶平衡未保证，已有诊断暴露不恢复为外部盲验证，真实曲线没有11D真值、不直接作为NSF监督训练对。
+
+保留一个小型检查点（manifest、两个CSV、报告、verification），稳定依赖仅为唯一配置/模块和现有CLI；活跃测试验证隔离、完整来源、失败记录、阶段/阶段对覆盖、哈希漂移拒绝、输出不可覆盖和无scratch/旧权重/prior依赖。无新数组、Slurm、GPU训练、posterior或scratch依赖，无raw/历史结果删除。候选数量和模拟90/10合同保持已确认，大规模模拟/训练尚未启动。
+
+## 正式模拟工程与50000数学候选（2026-10-07，implemented，DFN尝试=0）
+
+[工程报告](simulations/20261007T145440Z/simulation/report.md)、[冻结manifest](simulations/20261007T145440Z/simulation/manifest.json)及[验收](simulations/20261007T145440Z/simulation/verification.json)对应唯一[预算](../../configs/sbi_0p1c_simulation.json)、sbi_0p1c_simulation、现有prepare-simulations/collect-simulations CLI和薄CPUcompute worker/Slurm array。50,000候选均互异且在联合数学域内，100×500分片完整不重叠，seed20261007、102400数学proposals；完整RNG/源码/配置/矩阵SHA冻结。新模块不改变物理prior、solver、编码或既有诊断预算。
+
+单次尝试账本先持久化claim，再forward；同分片互斥，完成/失败不重跑，旧未完成claim记interrupted不补抽，配置异常中止分片并保留完整traceback。成功完整轨迹/原编码无损压缩；只有全体终止ID验证后才合并真实成功样本，按固定split_seed20261008分90/10。训练ID是全局候选ID，须映射至压紧数组行号；失败选择效应单列，工程非空标志不等于模型科学验收。99项相关回归通过，合成runner验收没有真实DFN求解。
+
+GNU9/Miniforge及pp进口检查、CPUcompute实时查询、bash语法与sbatch test-only通过；test-only预测ID不是实际作业。当前使用共享home results，冻结写探针/64GiB空间检查通过（约21,575GiB可用），lab路径冻结时失败会回退。正式array模板100任务、最多8并发、1CPU/任务、no-requeue、无严格time/mem。本轮没有提交DFN/GPU训练/posterior作业。
+
+保留一个约4.2MiB候选检查点（50000×11矩阵、两份冻结配置、manifest、工程报告与verification）；未来成功的原轨迹仅在各自分片保留，合并不再复制轨迹。新增配置/模块/薄worker/Slurm脚本与活跃测试均为稳定入口，未生成一次性CLI或scratch依赖；raw、401实测、旧模型/诊断结果未改删。默认结果忽略，未整目录加入Git。
+
+## 正式模拟作业提交（2026-10-08，DFN执行中）
+
+用户指示占c6节点、每节点48并发、单模拟1核。唯一作业**37614**于2026-10-08T11:18:10+08:00提交，ArrayTaskId 0-99、ArrayTaskThrottle=48、ReqNodeList=c6、NumTasks=1/NumCPUs=1/CPUs-Task=1、no-requeue；提交后c6为48 alloc/4 idle。提交记录见 `simulations/20261007T145440Z/simulation/submission.json`。
+
+- 冻结脚本 `slurm/sbi_0p1c_simulation.sbatch` 的SHA在冻结manifest的`source_sha256`中被绑定，且`_load_run`每个分片启动都校验；因此**未修改该脚本字节**，资源以sbatch命令行覆盖下发：`sbatch --array=0-99%48 --nodelist=c6 slurm/sbi_0p1c_simulation.sbatch`。脚本内默认仍为`%8`，运行根内`simulation_config.json`快照仍记`array_concurrency:8`，二者均保持不变；实际节流48记录在submission.json。
+- 提交前核验：冻结运行`_load_run`通过（50000候选、100分片、候选/源码/包版本哈希一致）；相关回归76项通过；`sbatch --test-only`在c6通过；结果盘约22TiB可用（冻结前要求64GiB、分片前5GiB）。
+- 提交后~80秒：48个分片目录、232条结果全部`completed`、0 `forward_failed`、0 `configuration_error`，232个npz工件。这是执行进度，不是数值/科学验收；失败不补抽，配置异常只中止其分片。
+- 结束后须在CPUcompute执行`collect-simulations`（需读取完整工件核验SHA），不在登录节点做正式50000项收集；合并前要求全部ID有终止记录且无配置异常。

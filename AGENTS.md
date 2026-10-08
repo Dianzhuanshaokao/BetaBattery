@@ -1,15 +1,15 @@
 # AlphaLIB（BetaBattery）工程规范
 
-本文件是项目级数据边界、科学参数、强类型合同与开发规范的权威来源；根 `README.md` 解释流程和实际实施状态。2026-09-28 用户确认将主线切换为 **JOULE 提供的 LG INR18650-MJ1，25°C**。此决定取代旧 Issue #5 中的 VITO 主线/“Joule 仅盲验证”安排；旧 Issue 是历史设计记录，远端同步另行授权。
+本文件是项目级数据边界、科学参数、强类型合同与开发规范的权威来源；根 `README.md` 解释流程和实际实施状态。2026-09-28 用户确认将主线切换为 **JOULE 提供的 LG INR18650-MJ1，25°C**。Issue #5 已按此同步 Stage A–F 主线与实施里程碑；此前 VITO 主线/“Joule 仅盲验证”安排为历史基线，现已被取代。Issue 保持开放，目标合同与已完成证据分别登记。
 
 ## 1. 主线、后线与完成状态
 
 - 主数据入口为 `data/LG_MJ1/`，论文 DOI `10.1016/j.joule.2026.102343`；81 颗电芯、M/D/H 名义充电协议、500 圈与每 100 圈 RPT。当前主任务是 `SBI_0.1C`：从完整 CC-CV Q–V 识别老化 RPT 的 11D 当前有效参数。
-- Joule 数据已用于开发，结果为 `Joule-adapted`，不再称同一数据集的外部盲验证。后续评估需隔离电芯/协议及训练、验证、测试；切分方案尚待确认，不预设已完成。
+- Joule 数据已用于开发，结果为 `Joule-adapted`，不再称同一数据集的外部盲验证。2026-10-07用户确认并已落实真实电芯57/12/12开发/验证/测试切分；同一电芯全部RPT同组，未来模型选择与最终评价用途隔离。各阶段协议数量平衡、全部两阶段协议对覆盖，不称完整历史或未知协议外推验收。
 - `data/VITO_MJ1/` 退为后线：保留十颗 25°C 电芯的清洗、29 条 DVA 标签、稀疏观测、1C 模型和 BOL 证据，供显式回归/后续研究。不得移走、覆盖、混入 Joule 或把两来源同编号电芯当同一实体。
 - VITO 45°C、Oxford/Kokam、LG M50T、XJTU、Pouches 等均非当前默认输入/参数源。旧代码默认值属于迁移差距，不反向定义主线。
 - 已实现并试算：官方 Q–V 来源绑定、405 条清单、401 条编码、原作者 prior 的 64 个 DFN forward 诊断（作业 37206：60 个数值完成、4 个失败）。
-- 已确定但未实现：§3 的联合物理 prior 采样与准平衡状态验收。尚未交付：新 SBI 训练器/权重/正式 posterior、Joule 五通道观测合同实现、7D posterior、Joule 全寿命数据工厂及 Stage C–F 验证。旧模块存在或单测通过不代表这些功能完成。
+- 已实现：§3 的版本化联合物理 prior 采样/解码、准平衡初态映射与静态检查、可移植 CLI；作业37226的新prior小批32/32完成实际DFN初始化和完整CC-CV命名终止，无几何警告、起始带载过压或采样电流反向。此为小批数值/基础诊断证据，实测Q–V经验包络仅32.7%，模型适用性/11D可辨识性未验收。尚未交付：新 SBI 训练器/权重/正式 posterior、Joule 五通道观测合同实现、7D posterior、Joule 全寿命数据工厂及 Stage C–F 验证。旧模块存在或单测通过不代表这些功能完成。
 
 ## 2. 数据证据与输入合同
 
@@ -51,21 +51,31 @@
 | 10 | theta_n_init | linear | [0.473,0.873] | 原 proposal + 联合 OCV 硬域 |
 | 11 | theta_p_init | linear | [0,0.3755] | 原 proposal + 联合 OCV 硬域 |
 
-`D_e/sigma_e` 为浓度依赖传输函数的缩放系数，不解释为恒定 SI 扩散率/电导率。log10 量在解码时取 10 的幂，顺序不得改变。
+`D_s_n/D_s_p` 为固定固相函数的系数，实际 `D(sto)=D_s·(1.5−sto)^1.5`；`D_e/sigma_e` 为浓度依赖传输函数的无量纲缩放系数，不解释为恒定 SI 扩散率/电导率。`R_f` 为活性界面比膜电阻Ω·m²，经5nm映射到SEI resistivity，不是端口Ω。log10 量在解码时取 10 的幂，顺序不得改变。
 
 定义 `D_geom={eps_s_n+0.27≤1, eps_s_p+0.36≤1}`，`D_OCV={2.5≤U_p(theta_p)-U_n(theta_n)≤4.2 V}`：
 `p_phys(z)=p_author(z)·1_D_geom·1_D_OCV/Z`。这是原作者采样坐标中均匀 box 的联合条件化分布，不是裁剪样本或独立缩窄两个 theta；条件化后 theta 相关，边缘分布也会变化。不得用“先均匀 n，再均匀可行 p”替代而不说明分布改变。
 
-不额外猜测粘结剂/导电剂最小份额、N/P 比或固定锂库存；不强制 OCV=4.2 V/窄满充带，不把首个带载电压当 OCV。数值求解成功、带载起始电压与协议终止须独立诊断，不暗中用 solver-success 条件化替代科学 prior。此物理 prior 尚未接入当前 box 采样器，后续按 TDD 实现。
+不额外猜测粘结剂/导电剂最小份额、N/P 比或固定锂库存；不强制 OCV=4.2 V/窄满充带，不把首个带载电压当 OCV。数值求解成功、带载起始电压与协议终止须独立诊断，不暗中用 solver-success 条件化替代科学 prior。物理 prior v1 登记于 `configs/sbi_0p1c_physical_prior.json`，由 `sbi_0p1c_prior` 联合拒绝采样并接入解码/入口；先收缩独立几何域，保留联合 theta proposal、有限候选上限与 RNG 状态。默认配置不授权计算；2026-09-28 用户另行批准 `configs/sbi_0p1c_physical_pilot.json` 的32候选/seed1小批forward，失败不补抽，绑定候选/源码哈希。正式模拟数量与模拟切分的后续确认见§3.3；大规模作业尚未提交，训练和sample48重放未执行，旧box/37206配置不变。
 
 ### 3.3 初始状态与模拟观测
 
 - 采用 **11D 准平衡等效状态**：theta_n/theta_p 是该次 RPT 放电开始时的有效均匀化学计量比；固相浓度为 `c_s,max·theta`，电解液均匀 1200 mol·m⁻³，温度 298.15 K。
 - 电势由 DFN 代数系统在放电电流下求解；不硬赋端电压、不调用 `initial_soc` 覆盖 theta、不补造充电/CV/静置历史。该状态不是证明电芯充分静置或新鲜 BOL。
+- `sbi_0p1c_initial_state` 已验证浓度/固定量/5 nm 膜电阻映射；不求解的 DFN 参数处理检查不等于实际代数初始化或 forward 验收。
 - 论文名义 forward：0.1C=0.35 A CC 至 2.5 V，再 2.5 V CV 至 0.05C=0.175 A；实测没有可靠切段字段，因此模拟与实测都按完整 CC-CV Q–V 比较。
+- 名义RPT准备过程已回源核实：SOC40–80%脉冲序列后继续充至4.2V并CV到0.05C，再做0.1C完整放电；10/30min Rest1与20min Rest2属于SOC脉冲步骤，不是已证实的完整放电前静置。Methods/S13未给出额外长静置或精确换向等待，不能设为0秒或认为梯度已消失。官方v1.0.4只消费已存在Q–V，未给出首行生成事件；Q=0行仍不赋OCV/未加载/加载标签。证据 `results/SBI_0.1C/source_semantics/20260929T133833Z/report.md`。
 - 当前诊断 solver 为 Casadi safe、rtol=atol=1e-3、x_n/x_p/r_n/r_p=20、x_s=10。完成须到命名 voltage/current event；时长上限、非有限解或初始 event 失败不是完成，失败不回填伪曲线。
-- 新模型路线为 SNPE/NSF，输入 200D、输出固定 11D。大规模模拟、训练噪声模型、验证切分、训练预算和 posterior 采样量需另行确认；不得自动启动 50,000 模拟或复用训练 loss 作验证。
+- 新模型路线为 SNPE/NSF，输入200D、输出固定11D。2026-09-30用户明确训练输入不要求误差结构；采用确定性DFN的`(theta,x)`训练对，不以噪声分布/尺度确认为前置。2026-10-07已确认**50,000次固定尝试、失败不补抽、成功样本90%/10%训练/验证**；数量/比例不重复确认。大规模入口已按TDD实现，50,000个数学候选已冻结为100×500分片，seed20261007、split_seed20261008；独立预算configs/sbi_0p1c_simulation.json与代码/候选哈希绑定，旧诊断配置不变。冻结入口prepare-simulations只做数学抽样，CPUcompute worker按全局ID持久记账，已完成/失败不重跑，无终止结果的旧claim记interrupted且不补抽，配置异常中止其分片。合并要求全部ID终止且无配置异常，只收集成功曲线；全局train/validation ID须经completed_samples.candidate_ids映射至压紧数组行号。完整轨迹压缩保存，失败traceback保留，成功选择效应显式登记，不用真实拟合残差筛选或训练loss充当验证。入口/执行差距见 `.superpowers/plans/sbi_0p1c_paper_scale_budget.md`；工程检查点results/SBI_0.1C/simulations/20261007T145440Z/simulation已冻结；2026-10-08按用户指定资源（c6、每节点48并发、单模拟1核）提交唯一作业37614，冻结脚本字节未改、资源经sbatch命令行覆盖下发，登记见results/SBI_0.1C/README.md。真实电芯切分已落实，训练器/配方及posterior尚未交付。
+- 真实电芯切分由 `configs/sbi_0p1c_real_split.json` 冻结ID，`sbi_0p1c_split`及现有CLI的split动作已实现。57/12/12颗的有效Q–V分别284/58/59条，4条未编码记录/原因和全部405源身份保留，不复制或修改观测数组。每个可变阶段的M/D/H各19/4/4颗；验证/测试在六个阶段对中都覆盖全部9种协议对，每种1或2颗。只依据名义协议历史选ID，不用电压/容量残差或质量备注挑电芯；三/四阶段完整组合平衡未保证。清单与验收见 `results/SBI_0.1C/splits/20261007T140826Z/real_split/`。输出拒绝覆盖，来源/报告/观测SHA绑定，真实曲线不是有11D真值的NSF训练对；已有诊断暴露不能追溯恢复为外部盲测试。
 - 已结束的 64 候选预算不自动重跑/补抽；旧 1C pickle 不重训、不微调、不覆盖，其内部 theta_p 下界约 0.193 不改为新模型的 0。
+- 新物理prior的32候选/seed1预算亦已结束（37226，CPUcompute/c5，16分49秒，32/32数值完成）。保留诊断差距，不将稀疏min/max包络当posterior coverage或因数值成功自动放量；sample48未重放。证据见 `results/SBI_0.1C/dfn_pilot/37226/acceptance/report.md`。
+- `sbi_0p1c_diagnostics` 已提供共同Ah区间的分开V/容量差及constant-SEI闭模型库存必要上限，使用实际DFN的fundamental F；不定义新prior、加权loss或误差模型。401×32描述性诊断不等于拟合域、控制灵敏度或Fisher可辨识性，证据见 `results/SBI_0.1C/diagnostics/20260928T130945Z/report.md`。
+- 2026-09-29 用户确认准静态区域探索及三条真实容量最小/中位/最大曲线的完整Q电压RMS排序；`sbi_0p1c_region_exploration`/CLI explore 已实现并筛查20,000个数学prior样本（seed12）。骨架仅用四个库存/初态维度，其余七维保留，prior/11D不变；全Q使用既有100点均匀编码网格。数学sto支持与排名不等于带载可行、参数真值或posterior，证据见 `results/SBI_0.1C/region_exploration/20260929T064458Z/regions/report.md`。用户随后“批准”12个固定完整11D候选的DFN验证，独立预算 `configs/sbi_0p1c_region_validation.json`；作业37254在CPUcompute/c9耗时7分50秒，12/12完成命名CC-CV，预算已结束。保持骨架、换两套七维传输块时容量差185–273mAh；各目标容量最近点差−0.703/+0.925/−1.356mAh，起点仍低72.78/88.06/86.59mV。该整体块对照不是单维局部灵敏度，不冻结11D；验收见 `results/SBI_0.1C/dfn_pilot/37254/acceptance/report.md`。有限差分步长/边界/新增预算及正式训练另行确认。
+- 七维传输边界静态审查及逐维端点验证已完成：静态28映射检查见 `results/SBI_0.1C/transport_bounds/20260929T084633Z/report.md`；用户“批准验证”的30个固定端点（含2个baseline）登记于 `configs/sbi_0p1c_transport_endpoint.json`。唯一作业37256在CPUcompute/c9耗时18分15秒，30/30数值完成，预算已结束。负/正扩散低端在两背景下分别少约1.44/0.46–0.55Ah；k低端显著降低电压，上端响应存在较小区域；这是端点控制响应，不是局部导数或新边界。单维调传输后两背景起点仍至少低84.88/83.49mV，11D/prior不变，不自动收缩或冻结。验收 `results/SBI_0.1C/dfn_pilot/37256/acceptance/report.md`；原提案false保留历史快照，内部扫描/差分/误差模型/训练另行确认。
+- 联合来源/编码/骨架/传输审计及DFN验证已完成：3分卷/405源成员核验、401重编码一致，源首步0.189mAh伴随25–40mV下降，I/time/Step未知，不赋为OCV或重建时钟。审计见 `results/SBI_0.1C/joint_audit/20260929T100210Z/report.md`。用户批准的45个新DFN（`configs/sbi_0p1c_joint_validation.json`）在CPUcompute/c9作业37261耗时19分12秒，45/45完成，7点只复用，全52设计验收；预算已结束。三代表的全Q最小RMS18.04/21.80/31.81mV，对应起点低52.12/33.69/26.88mV；起点最近参考低6.53/6.86/7.00mV但主体误差更大，未识别唯一参数/新边界。验收 `results/SBI_0.1C/dfn_pilot/37261/acceptance/report.md`；不裁首点、改loss/prior/观测或自动训练。首点/准备状态的未知语义保留为验证限制，不再要求先确认误差合同。
+
+- 观测误差原结构提案已归档为历史快照；当前 `.superpowers/specs/sbi_0p1c_observation_error.md` 是可选研究备忘，**不是SBI训练前置合同**。Q编码100点由一个末端容量生成；若以后建模容量误差，须共享传播，仪器误差、模型/准备偏差、首点对齐及数值/编码误差分开。CSV精度/float32/基准复现/积分残差/最优DFN RMS都不是实验sigma标定；CRC05-10实际量程/版本/校准未获得，不采用二手CRC2规格。没有分布/尺度时不生成正式噪声，不将缺值设0、自动裁点/降权或修改OCP/11D；这不阻塞确定性forward的训练开发。历史来源审查见 `results/SBI_0.1C/source_semantics/20260929T133833Z/report.md`，其中旧训练门槛已被2026-09-30用户决定取代。
 
 ## 4. 7D 退化机理与 informative prior
 
@@ -126,7 +136,7 @@
 - 每轮检查本轮新增/修改的 scripts、tests、results、scratch：列清路径、用途、状态、依赖、体量与保留/归档/删除决定；不要等到目录不可导航才清理。
 - tests 只保留活跃行为或明确 legacy 回归；重复/撤回的临时测试在确认依赖后收束。一次性审查代码不积累成长期 CLI。
 - results 保留每个有效检查点的一份索引、可审阅报告和必要数值证据；失败运行保留可诊断原因，不重复复制 raw/相同数组。历史快照标明时间/状态，不冒充 latest 结论。
-- scratch 不是稳定运行依赖；已结束任务的临时文件应在无依赖且可恢复的前提下及时清理。当前 author-source/extracted-root 依赖仍在 scratch，须先修复可移植入口，再清缓存。
+- scratch 不是稳定运行依赖；已结束任务的临时文件应在无依赖且可恢复的前提下及时清理。作者源码 SHA 仅作登记 provenance，不再要求运行时读取；解包输入须显式 `--extracted-root`，不读取历史 verification 中的本机路径。本机历史解包缓存仍承载真实源输入，未批准删除或新建永久解包布局。
 - 清理权限以本轮明确范围为准：先只读清单与依赖核查，再小批可恢复归档（登记原路径）或已确认删除。禁止对工作区根、raw、全部 results/scratch 或未知用户文件做递归清除；旧约 19 GB VITO 归档不在本轮清理范围。
 - 清理后验证引用、测试与 Git diff；说明删/移了什么及恢复方式。本轮只修订治理要求，不隐含批准大规模历史删除。
 

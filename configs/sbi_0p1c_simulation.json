@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "experiment": "SBI_0.1C",
+  "scope": "independent_prior_forward_dataset",
+  "approved": true,
+  "authorization": "2026-10-07 user confirmed 50000 fixed attempts, no refill, success-only 90/10 split; TDD implementation requested separately",
+  "candidate_count": 50000,
+  "seed": 20261007,
+  "max_proposals": 500000,
+  "shard_size": 500,
+  "split_seed": 20261008,
+  "validation_fraction": 0.1,
+  "replace_failed_candidates": false,
+  "training_allowed": false,
+  "base_config_sha256": "be9d17a337ecd46fb7ad8c70f42bd79d798be7f62cc07d6b58a27a55b612289b",
+  "solver": {
+    "class": "CasadiSolver",
+    "mode": "safe",
+    "rtol": 0.001,
+    "atol": 0.001,
+    "return_solution_if_failed_early": false,
+    "var_pts": {"x_n": 20, "x_s": 10, "x_p": 20, "r_n": 20, "r_p": 20}
+  },
+  "output_period_s": 2,
+  "completed_artifacts": "lossless compressed complete CC-CV trace plus original float32 100x2 observation; no clipping or noise",
+  "resume": "never retry a claimed candidate; incomplete claims become interrupted; configuration errors stop their shard",
+  "resources": {"partition": "CPUcompute", "workers_per_shard": 1, "cpus_per_task": 1, "array_concurrency": 8, "minimum_free_gib_before_freeze": 64, "minimum_free_gib_before_shard": 5}
+}

@@ -16,9 +16,10 @@
 - Joule电阻为SOC分组2C/10s脉冲；放电前准备/静置与端点须绑定，不直接采用VITO30s R或历史17个SOC的平均R冒充同一观测。
 - 缺LLI/LAM不填零、不插值、不借邻近RPT或VITO标签；fresh容量不等于有fresh电压曲线。100圈有效状态不称新鲜BOL。
 - 模型适配均为Joule-adapted。后续切分和新cleaned schema须另行确认，本轮不改旧raw/cleaned。
+- 论文Methods/S13与v1.0.4回源核实了名义完整RPT准备：脉冲序列后充至4.2V/CV到0.05C再0.1C完整放电。Rest1/Rest2是脉冲准备/松弛，不是已知完整放电前静置；额外等待、Q=0事件与CSV生成链未公开。源首行不赋OCV/加载标签，不从relaxation的time_step=2推造Q–V时钟；CRC05-10未有实际校准/量程证据，不能从文件小数位或模型残差标定sigma。
 
 ## 3. 命名、发布与清理
 
 新工具使用joule_mj1或sbi_0p1c前缀，官方名称和既有稳定路径保留；处理版本写metadata/Git，不创建new/final多套入口。源manifest可提交，原始包/CSV/本机解包路径不入Git。输出拒绝覆盖或staging后原子发布。
 
-scratch当前包含source/解包依赖，清理前核验并收束可移植入口；不自动删除历史数据。计算/数据功能按TDD，清单必须验证源哈希、唯一cell/RPT、异常保留和标准编码。
+SBI入口不再要求scratch作者源码或读取历史verification的绝对解包路径；register/prepare必须显式--extracted-root，真实分卷/成员验证仍执行。历史解包缓存仍是本机真实输入，永久布局未确定，未迁移/删除。计算/数据功能按TDD，清单必须验证源哈希、唯一cell/RPT、异常保留和标准编码。
