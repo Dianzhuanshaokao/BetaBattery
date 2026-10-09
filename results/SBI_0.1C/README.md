@@ -153,3 +153,39 @@ GNU9/Miniforge及pp进口检查、CPUcompute实时查询、bash语法与sbatch t
 - 提交前核验：冻结运行`_load_run`通过（50000候选、100分片、候选/源码/包版本哈希一致）；相关回归76项通过；`sbatch --test-only`在c6通过；结果盘约22TiB可用（冻结前要求64GiB、分片前5GiB）。
 - 提交后~80秒：48个分片目录、232条结果全部`completed`、0 `forward_failed`、0 `configuration_error`，232个npz工件。这是执行进度，不是数值/科学验收；失败不补抽，配置异常只中止其分片。
 - 结束后须在CPUcompute执行`collect-simulations`（需读取完整工件核验SHA），不在登录节点做正式50000项收集；合并前要求全部ID有终止记录且无配置异常。
+
+## 冻结训练数据集（2026-10-09，已合并，训练未执行）
+
+`collect-simulations` 已执行，[冻结数据集](simulations/20261007T145440Z/simulation/dataset/manifest.json)落在模拟运行根下：50,000次固定尝试中**49,748条完成 / 252条前向失败**，成功样本按split_seed 20261008 分为 **train 44,773 / validation 4,975**，`solver_success_conditioned_dataset: true`，失败选择效应为 `success-only data; mathematical prior unchanged; all failures retained by candidate ID`。产物为 `completed_samples.npz`（候选ID + 11D坐标 + 100×2编码观测）、`train_ids.npy`、`validation_ids.npy`、`attempts.json`（约89MB，完整失败记录）及逐文件SHA的manifest。
+
+训练ID是全局候选ID，不是压紧数组行号，须经`candidate_ids`用`searchsorted`映射（成功子集ID不连续）。数据集只读：训练器只校验哈希与覆盖，从不改写该目录。此检查点只是把已完成的模拟工程收口，训练与posterior仍未执行。
+
+## 200D→11D SNPE/NSF 训练器交付（2026-10-09，delivered_for_review，训练未执行）
+
+签署清单（含两条待用户批准的偏离）见 [.superpowers/specs/sbi_0p1c_trainer.md](../../.superpowers/specs/sbi_0p1c_trainer.md)。本轮无新results产物：训练**未执行**，`configs/sbi_0p1c_training.json` 的 `approved=false`/`training_allowed=false`/`authorization=null`，校验器在任何 torch 代码之前抛错。
+
+- 稳定入口：`sbi_0p1c_dataset`（冻结数据集校验）、`sbi_0p1c_training`（200D→11D SNPE/NSF，FCEmbedding 200→64）、`sbi_0p1c_posterior`（唯一发布推理对象，区域感知）、`sbi_0p1c_posterior_eval`（逐维描述性验证），CLI动作为 `train-posterior`/`evaluate-posterior`，执行走 `slurm/sbi_0p1c_training.sbatch`（GPUcompute）。
+- `configs/sbi_0p1c_training.json` 的**训练超参**逐字取自作者公开 `generate_model_MJ1.py` 第138–139行的 `inference.train(...)`：`max_num_epochs=200`、`learning_rate=5e-4`、`training_batch_size=256`、`clip_max_norm=21.0`、`validation_fraction=0`（作者自己写 0）。**flow 规格不是作者的**：作者第112–117行声明 `flow_step=9`/`bin=9`/`tail_bound=3.0`/`res_block=9`/`hidden_feature=256`，但第128行只调用 `posterior_nn(model="nsf", z_score_x='structured')`，这些值一个都没传入；因此 `num_transforms=5`、`num_bins=10` 是 sbi 0.26.1 默认值，`hidden_features=128` 是在默认 50 之上抬高的。两处已注明的偏离：`z_score_x` 由 `structured` 强制为 `none`（会丢掉 200 维通道结构），`hidden_features` 50→128（条件200D）。
+- 待批准偏离：`validation_fraction=0` 只能由外层200轮循环表达（round-0损失 `-log q(theta|x)` 不含先验项）；TARP 不实现（区域外密度恒为 `-inf`，先验↔保留坐标线段会离开区域）。两条都登记在配置/模块/报告中，不静默处理。
+- 验证产物（`evaluate-posterior`）为逐维 posterior均值偏差/RMSE、收缩、覆盖率、SBC秩直方图与χ²、区域外泄漏比、保留集负对数密度，全部带阈值注释且 `verdict_emitted: false`；SBC/覆盖率是描述性的（保留坐标来自成功条件化区域，校准保证不成立）。成本上限 `max_evaluation_points=512`（共4,975）为成本而非科学选择，最终报告应提高。
+- 真实电芯不参与训练（`real_cells_used_for_training: false`），`posterior_generated`/`scientific_acceptance` 恒为 false。重复输出拒绝覆盖，staging后原子发布，源码漂移即拒载。
+
+## 训练器 GPU 冒烟与运行期可观测性（2026-10-09，工程验证，正式训练未执行）
+
+用户批准两项工程改动并批准先跑极短 GPU 冒烟：**逐轮日志**与**周期 checkpoint**。二者不触碰任何科学选择（loss、训练行、切分、prior、区域、权重），详见 [.superpowers/specs/sbi_0p1c_trainer.md](../../.superpowers/specs/sbi_0p1c_trainer.md) §8/§9。
+
+冒烟用专用配置 `configs/sbi_0p1c_training_smoke.json`（与登记配置仅六处有意差异，`authorization_scope: "smoke"`、`checkpoint_every_epochs: 1`），`--epochs 2`，跑完整 44,773 行训练集，**不是正式配方**。
+
+| 作业 | 节点 | 结果 | 产物 |
+|---|---|---|---|
+| 37747 | c3 | FAILED 退出1（训练成功并完整发布，worker 摘要在其后崩溃） | `smoke.attempt1/` |
+| 37748 | c3 | COMPLETED 退出0，25 秒 | `smoke/` |
+
+- 实测每 epoch 中位数 **8.08 s**，登记配方 200 epoch 外推 **26–28 分钟**（12 小时上限宽裕）。该外推只在同节点 c3、同驱动（570.133.07）下测得，且冒烟把 `checkpoint_every_epochs` 设为 1（每轮写 7.3 MB 快照），正式配方每 10 轮一次——因此偏保守。唯一可能使其变慢的机制是 27 分钟尺度上的热降频，2-epoch 运行看不到。
+- 两次独立作业的 `estimator.pt` **逐字节相同**（SHA-256 `75b90056…`），每轮损失相同（6.517033 → 4.688022）；8 个源码哈希中 7 个一致（唯一差异是修复过的 worker 包装脚本），`config_sha256`/`package_versions` 一致。未设 `torch.use_deterministic_algorithms`，跨节点未验证。
+- 冒烟暴露并修掉一个真实缺陷：worker 在训练成功后打印摘要时从 manifest 取只存在于 report 的字段而 `KeyError` 退出。此前该路径无测试覆盖。
+- 冒烟产物自身全部标记为未验收：`registered_recipe_reproduced: false`（deviation `["epochs"]`）、`posterior_generated: false`、`scientific_acceptance: false`、`real_cells_used_for_training: false`。**这两次运行不构成 posterior、辨识性或适用性证据**，也不是 200-epoch 配方的复现。
+- `training.progress/`（逐轮 `epochs.jsonl` 与滚动 `checkpoint.pt`）位于发布目录之外，不属已发布工件；重试拒绝复用它，`resume_supported` 恒为 false。两者均在 git 忽略的 `results/` 下，未提交。
+- attempt1 是**移走**而非被覆盖的，其 `moved_into_place.json` 登记搬迁与逐文件 SHA；该目录内嵌的 `run_root`/`progress_directory` 仍是搬迁前的路径，属历史值，现在指向 37748 的目录。
+- 阅读时留意（详见签署清单 §8.2）：发布件内嵌的 `training/training_config.json` 带 `approved: true`/`training_allowed: true`（受 `authorization_scope: "smoke"` 限定，但只 grep `approved` 会先命中 `true`）；`status: "training_complete"` 与 `epochs_planned: 200` 并排出现 `epochs: 2`；`estimator.pt` 本身是可加载的完整 11D NSF，唯一机器护栏是 `posterior_generated: false`。
+- **登记配方 200 epoch 训练仍未执行**，`configs/sbi_0p1c_training.json` 仍为 `approved=false`/`training_allowed=false`/`authorization=null`，须待用户对两条偏离签署。

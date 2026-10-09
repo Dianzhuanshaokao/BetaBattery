@@ -1,0 +1,228 @@
+"""The only published inference object for SBI_0.1C.
+
+Why the physical region is a post-filter and not a prior support
+----------------------------------------------------------------
+``sbi`` builds its posterior through ``transform_to(prior.support)``. A custom
+``torch.distributions.constraints.Constraint`` raises
+``NotImplementedError: Cannot transform Custom constraints`` and ``build_posterior``
+cannot run at all, while ``sbi.utils.BoxUniform.support`` resolves to an
+``IndependentTransform``. The training prior in sampling coordinates IS a plain box,
+so that is what is handed to ``sbi``; the exact physical region
+(``D_geom`` and the non-separable joint ``D_OCV``) is applied here, through the same
+``domain_diagnostics`` that generated the dataset. Nothing is ever clipped.
+"""
+
+import json
+from pathlib import Path
+
+import numpy as np
+import torch
+
+from calibration.sbi_0p1c_prior import domain_diagnostics, validate_prior
+
+
+ESTIMATOR_SPEC = "estimator_spec.json"
+ESTIMATOR_STATE = "estimator.pt"
+DEFAULT_MAX_SAMPLING_TIME = 600.0
+
+
+def _pairwise_log_density(log_density):
+    """Flatten sbi's leading sample dimension so the contract is one value per pair.
+
+    ``ConditionalDensityEstimator.log_prob`` returns ``(sample_dim, batch_dim)``, and it
+    adds ``sample_dim=1`` itself whenever the caller passes plain ``(batch, event)``
+    tensors. Leaking that axis to callers invites a silent broadcast, so it is dropped
+    here and anything else is refused.
+    """
+    if log_density.dim() != 2 or log_density.shape[0] != 1:
+        raise ValueError(f"expected one log density per theta/x pair, got shape {tuple(log_density.shape)}; "
+                         "sample dimensions are not part of this contract")
+    return log_density.reshape(-1)
+
+
+def sampling_bounds(config):
+    """The 11x2 sampling-coordinate box that the frozen candidates were drawn from."""
+    return validate_prior(config)
+
+
+def build_prior(config, device="cpu"):
+    """A plain, transformable BoxUniform over the sampling box."""
+    import sbi.utils
+
+    bounds = validate_prior(config)
+    return sbi.utils.BoxUniform(
+        low=torch.as_tensor(bounds[:, 0], dtype=torch.float32, device=device),
+        high=torch.as_tensor(bounds[:, 1], dtype=torch.float32, device=device),
+    )
+
+
+def physical_domain_mask(theta, config):
+    """The authoritative region test: box AND geometry AND joint OCV, never clipping."""
+    values = np.asarray(theta, dtype=float)
+    if values.ndim != 2 or values.shape[1] != 11:
+        raise ValueError("expected an N by 11 model-coordinate matrix")
+    return domain_diagnostics(values, config)["valid"]
+
+
+def build_network_builder(spec):
+    """Return the ``ConditionalEstimatorBuilder`` that ``sbi`` calls with the training data.
+
+    The builder is a closure: ``sbi`` invokes it once, with the training ``(theta, x)``
+    tensors, so that any z-scoring transform is fitted on exactly that data and then
+    travels inside the state dict.
+    """
+    from sbi.neural_nets import posterior_nn
+    from sbi.neural_nets.embedding_nets import FCEmbedding
+
+    embedding = spec["embedding"]
+    if embedding["kind"] != "fc":
+        raise ValueError(f"unsupported embedding kind: {embedding['kind']}")
+    return posterior_nn(
+        model=spec["model"], z_score_theta=spec["z_score_theta"], z_score_x=spec["z_score_x"],
+        hidden_features=spec["hidden_features"], num_transforms=spec["num_transforms"],
+        num_bins=spec["num_bins"],
+        embedding_net=FCEmbedding(input_dim=embedding["input_dim"], output_dim=embedding["output_dim"],
+                                  num_layers=embedding["num_layers"], num_hiddens=embedding["num_hiddens"]),
+    )
+
+
+def build_estimator(spec, device="cpu"):
+    """Rebuild the flow from its recorded spec, then let the caller load the state dict.
+
+    The probe values are throwaway: every z-scoring location and scale is a buffer in
+    the state dict, so :meth:`load` overwrites them. A zero probe cannot poison the
+    reconstruction because ``z_standardization`` clamps the standard deviation at
+    ``min_std``.
+
+    The result is a *reconstruction template only*. Its flow was fitted on the probe, so
+    it maps every draw back to the probe value itself -- with the zero probe that is the
+    origin, which lies outside the sampling box in 9 of the 11 coordinates, and sampling
+    from it degenerates. Use :func:`build_network_builder` with real training data.
+    """
+    builder = build_network_builder(spec)
+    probe_theta = torch.zeros(2, 11, dtype=torch.float32)
+    probe_x = torch.zeros(2, spec["embedding"]["input_dim"], dtype=torch.float32)
+    return builder(probe_theta, probe_x).to(device)
+
+
+class Sbi0p1cPosterior:
+    """Region-aware wrapper around sbi's DirectPosterior.
+
+    ``sbi`` only enforces the sampling box. Every sample and every log-prob here is
+    additionally masked through :func:`physical_domain_mask`, and the out-of-region
+    leakage fraction is reported rather than hidden.
+    """
+
+    def __init__(self, posterior, config, *, apply_region=True, overdraw=4.0, max_rounds=64):
+        if not apply_region:
+            raise ValueError("the physical region filter is part of the published contract and cannot be disabled")
+        self._posterior = posterior
+        self._config = config
+        self._overdraw = float(overdraw)
+        self._max_rounds = int(max_rounds)
+        self.region_applied = True
+        self.leakage = None
+
+    @property
+    def prior(self):
+        return self._posterior.prior
+
+    @property
+    def posterior_estimator(self):
+        return self._posterior.posterior_estimator
+
+    def _mask(self, draws):
+        flat = draws.detach().cpu().numpy().reshape(-1, 11)
+        return physical_domain_mask(flat, self._config).reshape(draws.shape[:-1])
+
+    def _note_leakage(self, drawn, kept):
+        fraction = 0.0 if drawn == 0 else 1.0 - kept / drawn
+        self.leakage = fraction if self.leakage is None else max(self.leakage, fraction)
+
+    def sample_batched(self, sample_shape, x, *, reject_outside_prior=True,
+                       max_sampling_time=DEFAULT_MAX_SAMPLING_TIME, show_progress_bars=False):
+        """Draw ``sample_shape`` region-valid samples per row of ``x``; returns (S, B, 11).
+
+        ``max_sampling_time`` bounds each inner draw. ``sbi`` only stops rejecting once it
+        has enough samples inside the prior box, and with ``None`` that loop has no exit at
+        all: a flow that puts its mass outside the box would spin until the allocation is
+        killed. The default turns that into a raised error.
+        """
+        shape = tuple(sample_shape)
+        if len(shape) != 1:
+            raise ValueError("sample_batched expects a single sample dimension")
+        total = int(shape[0])
+        if total < 1:
+            raise ValueError("sample_shape must be positive")
+        x = torch.as_tensor(x, dtype=torch.float32).reshape(-1, 200)
+        columns = x.shape[0]
+        pools = [[] for _ in range(columns)]
+        drawn = kept = 0
+        for _ in range(self._max_rounds):
+            if all(sum(p.shape[0] for p in pool) >= total for pool in pools):
+                break
+            draws = self._posterior.sample_batched(
+                (max(1, int(np.ceil(total * self._overdraw))),), x,
+                reject_outside_prior=reject_outside_prior, max_sampling_time=max_sampling_time,
+                return_partial_on_timeout=False, show_progress_bars=show_progress_bars)
+            valid = self._mask(draws)
+            drawn += valid.size
+            kept += int(valid.sum())
+            for column in range(columns):
+                accepted = draws[valid[:, column], column]
+                if accepted.shape[0]:
+                    pools[column].append(accepted)
+        counts = [int(sum(p.shape[0] for p in pool)) for pool in pools]
+        if min(counts) < total:
+            self._note_leakage(drawn, kept)
+            raise RuntimeError(f"could not draw {total} region-valid samples per observation after "
+                               f"{self._max_rounds} rounds; in-region fraction {kept / max(drawn, 1):.4f}")
+        self._note_leakage(drawn, kept)
+        return torch.stack([torch.cat(pool)[:total] for pool in pools], dim=1)
+
+    def sample(self, sample_shape=torch.Size([]), x=None, *, reject_outside_prior=True,
+               max_sampling_time=DEFAULT_MAX_SAMPLING_TIME, show_progress_bars=False):
+        shape = tuple(sample_shape) if not isinstance(sample_shape, int) else (sample_shape,)
+        if len(shape) == 0:
+            single = True
+            total = 1
+        else:
+            single, total = False, int(np.prod(shape))
+        observations = torch.zeros(1, 200, dtype=torch.float32) if x is None else torch.as_tensor(
+            x, dtype=torch.float32).reshape(1, 200)
+        draws = self.sample_batched((total,), observations, reject_outside_prior=reject_outside_prior,
+                                    max_sampling_time=max_sampling_time, show_progress_bars=show_progress_bars)
+        draws = draws[:, 0]
+        return draws[0] if single else draws.reshape(shape + (11,))
+
+    def estimator_log_prob(self, theta, x):
+        """Raw per-pair conditional density, one value per pair, with no region masking."""
+        theta = torch.as_tensor(theta, dtype=torch.float32).reshape(-1, 11)
+        x = torch.as_tensor(x, dtype=torch.float32).reshape(theta.shape[0], 200)
+        return _pairwise_log_density(self._posterior.posterior_estimator.log_prob(theta, x))
+
+    def log_prob(self, theta, x=None, *, norm_posterior=False):
+        """Region-masked log density, one value per pair. Outside the physical region: -inf."""
+        theta_tensor = torch.as_tensor(theta, dtype=torch.float32)
+        values = theta_tensor.detach().cpu().numpy().reshape(-1, 11)
+        inside = torch.as_tensor(physical_domain_mask(values, self._config), device=theta_tensor.device)
+        flat = _pairwise_log_density(self._posterior.posterior_estimator.log_prob(theta_tensor.reshape(-1, 11), x))
+        return torch.where(inside, flat, torch.full_like(flat, float("-inf")))
+
+    def save(self, directory, spec, *, state_dict=None):
+        directory = Path(directory)
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / ESTIMATOR_SPEC).write_text(json.dumps(spec, indent=2) + "\n")
+        state = self._posterior.posterior_estimator.state_dict() if state_dict is None else state_dict
+        torch.save(state, directory / ESTIMATOR_STATE)
+
+    @classmethod
+    def load(cls, directory, config, *, device="cpu", **kwargs):
+        from sbi.inference.posteriors.direct_posterior import DirectPosterior
+
+        directory = Path(directory)
+        spec = json.loads((directory / ESTIMATOR_SPEC).read_text())
+        estimator = build_estimator(spec, device)
+        estimator.load_state_dict(torch.load(directory / ESTIMATOR_STATE, map_location=device, weights_only=True))
+        estimator.eval()
+        return cls(DirectPosterior(posterior_estimator=estimator, prior=build_prior(config, device)), config, **kwargs)

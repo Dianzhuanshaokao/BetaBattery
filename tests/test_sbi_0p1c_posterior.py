@@ -1,0 +1,151 @@
+import json
+
+import numpy as np
+import pytest
+import torch
+
+from calibration.sbi_0p1c_observation import load_config
+from calibration.sbi_0p1c_posterior import (Sbi0p1cPosterior, build_estimator, build_network_builder, build_prior,
+                                            physical_domain_mask, sampling_bounds)
+from calibration.sbi_0p1c_prior import domain_diagnostics, sample_prior
+
+ROOT = __import__("pathlib").Path(__file__).resolve().parents[1]
+CONFIG_PATH = ROOT / "configs/sbi_0p1c_physical_prior.json"
+SPEC = {
+    "model": "nsf", "z_score_theta": "independent", "z_score_x": "none",
+    "hidden_features": 16, "num_transforms": 2, "num_bins": 4,
+    "embedding": {"kind": "fc", "input_dim": 200, "output_dim": 8, "num_layers": 2, "num_hiddens": 16},
+}
+
+
+@pytest.fixture(scope="module")
+def config():
+    return load_config(CONFIG_PATH)
+
+
+@pytest.fixture(scope="module")
+def points(config):
+    theta, _ = sample_prior(config, 6, seed=11, max_proposals=200000)
+    x = torch.as_tensor(np.random.default_rng(5).random((6, 200)), dtype=torch.float32)
+    return theta, x
+
+
+def fitted_estimator(config, spec=None, *, count=64, seed=3):
+    """Build a flow whose z-scoring was fitted on real prior draws.
+
+    ``build_estimator`` is a reconstruction template for ``load``: its probe makes every
+    draw collapse onto the probe value, and the zero probe lies outside the sampling box
+    in 9 of the 11 coordinates, so anything that *samples* it would be rejected forever by
+    sbi's prior-support loop. The weights here are still at their initial values, but the
+    transform is real, so draws land at the prior's scale and in-region draws exist.
+    """
+    theta, _ = sample_prior(config, count, seed=seed, max_proposals=200000)
+    x = np.random.default_rng(seed).random((count, 200)).astype(np.float32)
+    builder = build_network_builder(SPEC if spec is None else spec)
+    return builder(torch.as_tensor(theta, dtype=torch.float32), torch.as_tensor(x))
+
+
+@pytest.fixture(scope="module")
+def posterior(config):
+    from sbi.inference.posteriors.direct_posterior import DirectPosterior
+
+    return Sbi0p1cPosterior(
+        DirectPosterior(posterior_estimator=fitted_estimator(config), prior=build_prior(config)), config)
+
+
+def test_physical_region_matches_the_prior_domain_diagnostics(config):
+    theta, _ = sample_prior(config, 8, seed=1, max_proposals=200000)
+    assert np.array_equal(physical_domain_mask(theta, config), domain_diagnostics(theta, config)["valid"])
+    assert physical_domain_mask(theta, config).all()
+
+
+def test_physical_region_rejects_a_wrong_shape(config):
+    with pytest.raises(ValueError, match="N by 11"):
+        physical_domain_mask(np.zeros((4, 12)), config)
+    with pytest.raises(ValueError, match="N by 11"):
+        physical_domain_mask(np.zeros(11), config)
+
+
+def test_sampling_bounds_are_the_registered_box(config):
+    bounds = sampling_bounds(config)
+    assert bounds.shape == (11, 2) and np.all(bounds[:, 0] < bounds[:, 1])
+
+
+def test_the_region_filter_cannot_be_switched_off(config):
+    with pytest.raises(ValueError, match="cannot be disabled"):
+        Sbi0p1cPosterior(None, config, apply_region=False)
+
+
+def test_log_densities_are_one_value_per_pair(config, points, posterior):
+    """sbi returns ``(sample_dim=1, batch)``; that axis must not reach the caller."""
+    theta, x = points
+    assert posterior.log_prob(theta, x).shape == (len(theta),)
+    assert posterior.estimator_log_prob(theta, x).shape == (len(theta),)
+    assert posterior.log_prob(theta, x[:1]).shape == (len(theta),)
+
+
+def test_log_prob_is_infinite_outside_the_region(config, points, posterior):
+    theta, x = points
+    inside = posterior.log_prob(theta, x)
+    assert torch.isfinite(inside).all()
+    outside = theta.copy()
+    outside[0, 0] = 0.0  # 10**0 m^2/s: far outside the sampled box
+    plotted = posterior.log_prob(outside, x)
+    assert plotted[0].isneginf()
+    assert torch.allclose(plotted[1:], inside[1:])
+    # The mask is ours; the raw estimator is left untouched so the density can be inspected.
+    assert torch.isfinite(posterior.estimator_log_prob(outside, x)).all()
+
+
+def test_sampling_returns_region_valid_draws_and_records_leakage(config, points, posterior):
+    theta, x = points
+    draws = posterior.sample_batched((8,), x, show_progress_bars=False)
+    assert draws.shape == (8, theta.shape[0], 11)
+    assert physical_domain_mask(draws.reshape(-1, 11).numpy(), config).all()
+    assert posterior.region_applied is True
+    assert 0.0 <= posterior.leakage <= 1.0
+    flat = posterior.sample((5,), x[:1], show_progress_bars=False)
+    assert flat.shape == (5, 11)
+    assert physical_domain_mask(flat.numpy(), config).all()
+
+
+def test_sampling_rejects_a_multi_axis_sample_shape(config, points, posterior):
+    _, x = points
+    with pytest.raises(ValueError, match="single sample dimension"):
+        posterior.sample_batched((2, 3), x, show_progress_bars=False)
+
+
+def test_sampling_gives_up_instead_of_hanging_when_the_flow_leaves_the_box(config, points):
+    """sbi's prior-support loop only ends once it has enough accepted draws."""
+    from sbi.inference.posteriors.direct_posterior import DirectPosterior
+
+    _, x = points
+    degenerate = Sbi0p1cPosterior(
+        DirectPosterior(posterior_estimator=build_estimator(SPEC), prior=build_prior(config)), config)
+    with pytest.raises(RuntimeError, match="max_sampling_time"):
+        degenerate.sample_batched((4,), x, max_sampling_time=0.05, show_progress_bars=False)
+
+
+def test_save_and_load_round_trip_preserves_the_conditional_density(config, points, tmp_path, posterior):
+    theta, x = points
+    posterior.save(tmp_path, SPEC)
+    assert json.loads((tmp_path / "estimator_spec.json").read_text()) == SPEC
+    restored = Sbi0p1cPosterior.load(tmp_path, config)
+    assert torch.allclose(restored.estimator_log_prob(theta, x), posterior.estimator_log_prob(theta, x))
+    assert torch.allclose(restored.log_prob(theta, x), posterior.log_prob(theta, x))
+
+
+def test_build_network_builder_refuses_an_unsupported_embedding():
+    with pytest.raises(ValueError, match="unsupported embedding kind"):
+        build_network_builder(dict(SPEC, embedding=dict(SPEC["embedding"], kind="cnn")))
+
+
+def test_the_reconstruction_template_keeps_sbis_own_sample_axis(config):
+    """``build_estimator`` is only ever a template for ``load``; its raw shape is sbi's."""
+    estimator = build_estimator(SPEC)
+    assert estimator.input_shape == (11,) and estimator.condition_shape == (200,)
+    probe_theta, probe_x = torch.zeros(3, 11), torch.zeros(3, 200)
+    log_prob = estimator.log_prob(probe_theta, probe_x)
+    assert log_prob.shape == (1, 3) and torch.isfinite(log_prob).all()
+    degenerate = estimator.sample((2,), condition=probe_x[:1]).detach().numpy().reshape(-1, 11)
+    assert not physical_domain_mask(degenerate, config).any()

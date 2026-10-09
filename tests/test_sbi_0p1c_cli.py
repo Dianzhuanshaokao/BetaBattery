@@ -19,14 +19,17 @@ ROOT = Path(__file__).resolve().parents[1]
 @pytest.fixture
 def portable_checkout(tmp_path):
     root = tmp_path / "checkout"
-    paths = ["scripts/sbi_0p1c.py", "scripts/run_sbi_0p1c_simulation.py", "slurm/sbi_0p1c_simulation.sbatch",
+    paths = ["scripts/sbi_0p1c.py", "scripts/run_sbi_0p1c_simulation.py", "scripts/run_sbi_0p1c_training.py",
+             "slurm/sbi_0p1c_simulation.sbatch", "slurm/sbi_0p1c_training.sbatch",
              "configs/cell_specs/lg_mj1_spec.py",
              "configs/sbi_0p1c.json", "configs/sbi_0p1c_physical_prior.json",
              "configs/sbi_0p1c_real_split.json",
-             "configs/sbi_0p1c_simulation.json", "configs/mj1_li2025_7d_informative_prior.json",
+             "configs/sbi_0p1c_simulation.json", "configs/sbi_0p1c_training.json",
+             "configs/mj1_li2025_7d_informative_prior.json",
              "src/degradation/initialization.py"]
     paths += [f"src/calibration/sbi_0p1c_{name}.py" for name in
-              ("intake", "observation", "preparation", "prior", "initial_state", "diagnostics", "region_exploration", "split", "dfn_pilot", "simulation")]
+              ("intake", "observation", "preparation", "prior", "initial_state", "diagnostics", "region_exploration",
+               "split", "dfn_pilot", "simulation", "dataset", "posterior", "training", "posterior_eval")]
     for relative in paths:
         target = root / relative
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -251,6 +254,40 @@ def test_simulation_prepare_cli_freezes_candidates_without_solve_or_author_cache
 def test_simulation_collect_cli_requires_explicit_frozen_run(portable_checkout):
     result = cli(portable_checkout, "collect-simulations")
     assert result.returncode != 0 and "--run-root is required" in result.stderr
+
+
+def test_train_posterior_cli_refuses_the_unauthorized_default_contract(portable_checkout):
+    root = portable_checkout
+    result = cli(root, "train-posterior")
+    assert result.returncode != 0
+    assert "not authorized" in result.stderr
+    assert not (root / "results/SBI_0.1C/training").exists()
+
+
+def test_evaluate_posterior_cli_requires_an_explicit_trained_run(portable_checkout):
+    result = cli(portable_checkout, "evaluate-posterior")
+    assert result.returncode != 0 and "--run-root is required" in result.stderr
+
+
+def test_training_cli_exposes_only_recorded_short_runs_for_verification(portable_checkout):
+    root = portable_checkout
+    result = cli(root, "train-posterior", "--help")
+    assert result.returncode == 0
+    # argparse wraps help text, so compare against a whitespace-collapsed copy.
+    help_text = " ".join(result.stdout.split())
+    assert "--epochs EPOCHS" in help_text
+    assert "--device DEVICE" in help_text
+    assert help_text.count("short verification run only; recorded as a recipe deviation") == 2
+    assert "--training-config TRAINING_CONFIG" in help_text
+
+
+@pytest.mark.parametrize("job,partition", [("", "GPUcompute"), ("synthetic", "CPUcompute")])
+def test_training_worker_cli_requires_real_gpu_slurm_context(tmp_path, job, partition):
+    env = dict(os.environ, PYTHONPATH=f"{ROOT / 'src'}:{ROOT}", SLURM_JOB_ID=job, SLURM_JOB_PARTITION=partition)
+    result = subprocess.run([sys.executable, str(ROOT / "scripts/run_sbi_0p1c_training.py"),
+                            "--output-dir", str(tmp_path / "absent")],
+                            env=env, text=True, capture_output=True)
+    assert result.returncode != 0 and "requires Slurm on GPUcompute" in result.stderr
 
 
 @pytest.mark.parametrize("job,partition", [("", "CPUcompute"), ("synthetic", "GPUcompute")])

@@ -4,7 +4,7 @@
 
 **当前主线：JOULE LG_MJ1，25°C；当前开发任务：0.1C Q–V SBI。** VITO 退为后线回归与证据库，不搬迁、不覆盖。2026-09-28 用户确认此次切换；[工程合同](AGENTS.md) 是权威来源，[Issue #5](https://github.com/Dianzhuanshaokao/BetaBattery/issues/5) 已同步 Stage A–F 主线与实施里程碑，旧 VITO 解锁顺序保留为历史基线。
 
-当前能做的是：读取官方放电 Q–V、构造标准观测、抽取联合物理 prior、映射准平衡初态，并运行11D DFN诊断。新prior的32候选已完成真实forward及数值/基础诊断验收，实测适用性和可辨识性仍待验证；还没有训练完成的新 SBI、Joule 11D posterior 或 7D 退化 posterior。现有老化曲线从名义 100 圈开始，识别目标是 **RPT 当前有效参数/准平衡等效初始状态**，不是已有真实 BOL 曲线的识别成果。
+当前能做的是：读取官方放电 Q–V、构造标准观测、抽取联合物理 prior、映射准平衡初态，并运行11D DFN诊断。新prior的32候选已完成真实forward及数值/基础诊断验收，实测适用性和可辨识性仍待验证；50,000次论文规模模拟已执行并合并为冻结训练集（49,748成功/252前向失败，train 44,773/validation 4,975），200D→11D SNPE/NSF 训练器已交付审阅但**尚未训练**，因此还没有新 SBI 权重、Joule 11D posterior 或 7D 退化 posterior。现有老化曲线从名义 100 圈开始，识别目标是 **RPT 当前有效参数/准平衡等效初始状态**，不是已有真实 BOL 曲线的识别成果。
 
 ## 1. 数据与证据边界
 
@@ -37,10 +37,11 @@ VITO 后线保留十颗 25°C 电芯、142 个源程序段、133 个容量/SOH�
 | 联合来源/起点/骨架与传输审计 | implemented（描述性诊断） | 405源核验/401重编码一致；26非支配骨架，prior/观测不变 |
 | 骨架×膜电阻联合DFN验证 | experimental，预算已结束 | 37261，CPUcompute/c9，19分12秒，45/45新点完成+7引用；全Q RMS18.04/21.80/31.81mV，起点/主体折衷保留 |
 | 源起点/RPT准备及观测误差 | 来源审查implemented；误差建模optional_future_study | Methods/S13/官方代码回源；Q=0事件与实际噪声尺度未定，误差合同不再是训练前置条件 |
-| 无作者 scratch/旧权重的显式路径 CLI | implemented | sbi_0p1c.py prior/register/prepare/explore/split/prepare-simulations/collect-simulations；隔离checkout测试 |
+| 无作者 scratch/旧权重的显式路径 CLI | implemented | sbi_0p1c.py prior/register/prepare/explore/split/prepare-simulations/collect-simulations/train-posterior/evaluate-posterior；隔离checkout测试 |
 | 真实电芯57/12/12开发/验证/测试切分 | implemented | sbi_0p1c_split；有效Q–V284/58/59；全部405源记录和4条未编码原因保留；阶段/阶段对覆盖已核验 |
-| 正式模拟候选冻结/分片恢复/成功集90/10合并 | implemented，DFN未执行 | sbi_0p1c_simulation；50,000数学候选已冻结，100×500分片；单次尝试/no-refill/失败保留已验证；Slurm test-only通过 |
-| 新 SBI 实际模拟集/训练器/权重/posterior | planned | 批量工程已就绪，0个新DFN尝试；未训练/抽样 |
+| 正式模拟候选冻结/分片恢复/成功集90/10合并 | implemented，DFN已执行并合并 | sbi_0p1c_simulation；作业37614完成50,000次尝试；成功子集49,748完成/252失败，train 44,773/validation 4,975 已冻结 |
+| 200D→11D SNPE/NSF 训练器与验证 | delivered_for_review，训练未执行；GPU冒烟已跑（工程验证） | sbi_0p1c_training/dataset/posterior/posterior_eval；配置默认不授权，签署清单见 `.superpowers/specs/sbi_0p1c_trainer.md`；2-epoch 冒烟在 c3 通过（每轮约8.1s，外推200轮约27分钟），产物标记未验收 |
+| 新 SBI 权重与 posterior 抽样 | planned | 训练器已交付并冒烟验证；等待用户签署后提交正式 GPUcompute 训练 |
 | Joule 五通道 masked 观测与 7D posterior | planned | R 定义、reference、共享/分层结构待确认 |
 | 全寿命工厂、21D 代理、safe SAC/RUL/六策略裁判 | 目标合同，未完成 Joule 验证 | AGENTS §5 与局部模块规范 |
 | VITO 清洗/1C raw-flow/BOL/稀疏 loss；旧体系代码 | legacy 后线 | 显式回归，不作为 Joule 默认 |
