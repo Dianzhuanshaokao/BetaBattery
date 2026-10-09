@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Register, encode, split or explore SBI_0.1C observations; no DFN compute."""
+"""Register, encode, split, explore or train SBI_0.1C; observation work never solves the DFN."""
 
 import argparse
 import json
@@ -19,12 +19,18 @@ def main():
     data_parent = Path(os.getenv("BETABATTERY_DATA_DIR", root / "data"))
     results_parent = Path(os.getenv("BETABATTERY_RESULTS_DIR", root / "results"))
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("register", "prepare", "prior", "explore", "split", "prepare-simulations", "collect-simulations"))
+    parser.add_argument("action", choices=("register", "prepare", "prior", "explore", "split", "prepare-simulations",
+                                           "collect-simulations", "train-posterior", "evaluate-posterior"))
     parser.add_argument("--data-root", type=Path, default=data_parent / "LG_MJ1")
     parser.add_argument("--config", type=Path, default=root / "configs/sbi_0p1c_physical_prior.json")
     parser.add_argument("--split-config", type=Path, default=root / "configs/sbi_0p1c_real_split.json")
     parser.add_argument("--simulation-config", type=Path, default=root / "configs/sbi_0p1c_simulation.json")
-    parser.add_argument("--run-root", type=Path, help="explicit frozen simulation run for collection")
+    parser.add_argument("--training-config", type=Path, default=root / "configs/sbi_0p1c_training.json")
+    parser.add_argument("--run-root", type=Path,
+                        help="explicit frozen run: the simulation root for collect-simulations, the trained "
+                             "posterior root for evaluate-posterior")
+    parser.add_argument("--epochs", type=int, help="short verification run only; recorded as a recipe deviation")
+    parser.add_argument("--device", help="short verification run only; recorded as a recipe deviation")
     parser.add_argument("--output-dir", type=Path, default=results_parent / "SBI_0.1C")
     parser.add_argument("--source-audit-root", type=Path,
                         default=results_parent / "joule_mj1/discharge_source_audit")
@@ -43,6 +49,22 @@ def main():
         if args.run_root is None:
             parser.error("--run-root is required for collect-simulations")
         print(json.dumps(collect_simulations(args.run_root), indent=2))
+        return
+    if args.action == "train-posterior":
+        from calibration.sbi_0p1c_training import train_posterior
+
+        report = train_posterior(args.config, args.training_config, args.output_dir,
+                                 device=args.device, epochs=args.epochs)
+        print(json.dumps(report, indent=2))
+        return
+    if args.action == "evaluate-posterior":
+        from calibration.sbi_0p1c_posterior_eval import evaluate_posterior
+
+        if args.run_root is None:
+            parser.error("--run-root is required for evaluate-posterior")
+        report = evaluate_posterior(args.config, args.training_config, args.run_root, args.output_dir,
+                                    device=args.device or "cpu")
+        print(json.dumps(report, indent=2))
         return
     if args.action == "split":
         report = prepare_real_split(args.split_config, args.observation_root, args.output_dir)
