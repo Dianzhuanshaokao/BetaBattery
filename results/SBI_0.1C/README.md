@@ -11,7 +11,7 @@
 - 首轮已完成：405 条源记录全部登记，401 条生成 `(100,2)` float32 观测；D/D_67、D/D_74、D/D_75、D/D_78 的四条不完整/复位曲线保留失败报告而不生成伪观测。三条 retention 差异仍带备注，编码取源 Q/V，不借表值补齐。
 - 首轮输入入口与原1C回归的历史14项测试通过；逐个核验了401个观测的shape、dtype、有限性和哈希。此为当时验证，不等于新prior/训练已实现。
 - 首轮 DFN 已完成：作业 `37206`，c8，39 分 53 秒，退出码 0；64 个原始候选全部尝试，60 个数值完成、4 个初始最大电压事件失败，没有补抽或配置错误。结果写 `dfn_pilot/37206/`，日志写 `slurm_logs/sbi01-dfn-pilot-37206.out/.err`。初期 `registration.json` 与 `latest_pilot_submission.json` 是历史快照；验收见 [报告](dfn_pilot/37206/acceptance/report.md)及 `latest_pilot_acceptance.json`。
-- 尚未运行网络训练或 posterior。64 个候选中 47 个带体积分数组合警告；60 个完成结果中仅 16 个无此警告，sample 48 还出现 CV 起始采样电流方向异常。24 个完成结果起始带载电压高于协议 4.2 V。没有据此自动改 prior、裁剪、补值或重跑；数值完成不等于物理有效或正式训练验收。
+- 本条为 37206 当时状态。网络训练与 posterior 已于 2026-10-13 执行，见下文"登记配方训练与全量 posterior 评估"。64 个候选中 47 个带体积分数组合警告；60 个完成结果中仅 16 个无此警告，sample 48 还出现 CV 起始采样电流方向异常。24 个完成结果起始带载电压高于协议 4.2 V。没有据此自动改 prior、裁剪、补值或重跑；数值完成不等于物理有效或正式训练验收。
 - 联合物理prior v1已实现：eps_s_n∈[0.4,0.73]、eps_s_p∈[0.4,0.64]，theta保留proposal范围且满足2.5≤Up−Un≤4.2V；联合拒绝采样、域内解码及准平衡初态参数检查已接入入口。configs/sbi_0p1c_physical_prior.json为新版本；用户独立批准的32候选forward作业37226已结束并完成数值/基础诊断验收。正式大规模/训练未授权，模型适用性/可辨识性待验证；configs/sbi_0p1c.json仍为37206历史基线。
 - Git检查点只显式选择本索引和小型验收证据；raw、observations数组、逐样本trace、模型大数组、scratch与日志不整目录提交。registration/submission是历史快照，不能当最新完成状态。
 
@@ -160,15 +160,77 @@ GNU9/Miniforge及pp进口检查、CPUcompute实时查询、bash语法与sbatch t
 
 训练ID是全局候选ID，不是压紧数组行号，须经`candidate_ids`用`searchsorted`映射（成功子集ID不连续）。数据集只读：训练器只校验哈希与覆盖，从不改写该目录。此检查点只是把已完成的模拟工程收口，训练与posterior仍未执行。
 
-## 200D→11D SNPE/NSF 训练器交付（2026-10-09 交付审阅；2026-10-13 签署批准，训练仍未执行）
+## 200D→11D SNPE/NSF 训练器交付（2026-10-09 交付审阅；2026-10-13 签署批准，训练已于同日执行）
 
-签署清单与签署记录（含三条已确认条目）见 [.superpowers/specs/sbi_0p1c_trainer.md](../../.superpowers/specs/sbi_0p1c_trainer.md) §0。**2026-10-13 用户签署批准**：`configs/sbi_0p1c_training.json` 现为 `approved=true`/`training_allowed=true`/`authorization="2026-10-13 project-owner sign-off …"`，但**本轮不提交作业**——签署只授权、不排期，何时 `sbatch` 由用户决定；因此本目录**仍无新 results 产物**。校验器仍在任何 torch 代码之前检查这三项。同时决定训练后做全量 posterior 评估（`max_evaluation_points` 512→4,975）。**配方与 2026-10-09 交付逐字节相同**，本轮只改授权字段与评估上限。
+签署清单与签署记录（含三条已确认条目）见 [.superpowers/specs/sbi_0p1c_trainer.md](../../.superpowers/specs/sbi_0p1c_trainer.md) §0。**2026-10-13 用户签署批准**：`configs/sbi_0p1c_training.json` 现为 `approved=true`/`training_allowed=true`/`authorization="2026-10-13 project-owner sign-off …"`；签署只授权、不排期，提交时机由用户决定，用户随后以**作业 38056** 执行了登记配方。校验器仍在任何 torch 代码之前检查这三项。同时决定训练后做全量 posterior 评估（`max_evaluation_points` 512→4,975），该评估以**作业 38073** 完成并发布。**配方与 2026-10-09 交付逐字节相同**，当时只改授权字段与评估上限。
 
 - 稳定入口：`sbi_0p1c_dataset`（冻结数据集校验）、`sbi_0p1c_training`（200D→11D SNPE/NSF，FCEmbedding 200→64）、`sbi_0p1c_posterior`（唯一发布推理对象，区域感知）、`sbi_0p1c_posterior_eval`（逐维描述性验证），CLI动作为 `train-posterior`/`evaluate-posterior`，执行走 `slurm/sbi_0p1c_training.sbatch`（GPUcompute）。
 - `configs/sbi_0p1c_training.json` 的**训练超参**逐字取自作者公开 `generate_model_MJ1.py` 第138–139行的 `inference.train(...)`：`max_num_epochs=200`、`learning_rate=5e-4`、`training_batch_size=256`、`clip_max_norm=21.0`、`validation_fraction=0`（作者自己写 0）。**flow 规格不是作者的**：作者第112–117行声明 `flow_step=9`/`bin=9`/`tail_bound=3.0`/`res_block=9`/`hidden_feature=256`，但第128行只调用 `posterior_nn(model="nsf", z_score_x='structured')`，这些值一个都没传入；因此 `num_transforms=5`、`num_bins=10` 是 sbi 0.26.1 默认值，`hidden_features=128` 是在默认 50 之上抬高的。两处已注明的偏离：`z_score_x` 由 `structured` 强制为 `none`（会丢掉 200 维通道结构），`hidden_features` 50→128（条件200D）。
 - 待批准偏离（**2026-10-13 均已确认**）：`validation_fraction=0` 只能由外层200轮循环表达（round-0损失 `-log q(theta|x)` 不含先验项）；TARP 不实现（区域外密度恒为 `-inf`，先验↔保留坐标线段会离开区域）。两条都登记在配置/模块/报告中，不静默处理。
 - 验证产物（`evaluate-posterior`）为逐维 posterior均值偏差/RMSE、收缩、覆盖率、SBC秩直方图与χ²、区域外泄漏比、保留集负对数密度，全部带阈值注释且 `verdict_emitted: false`；SBC/覆盖率是描述性的（保留坐标来自成功条件化区域，校准保证不成立）。成本上限 `max_evaluation_points=4975`（共4,975，已等于全集）为成本而非科学选择，2026-10-13 由 512 提高，评估不再丢点。
-- 真实电芯不参与训练（`real_cells_used_for_training: false`），`posterior_generated`/`scientific_acceptance` 恒为 false。重复输出拒绝覆盖，staging后原子发布，源码漂移即拒载。
+- 真实电芯不参与训练（`real_cells_used_for_training: false`），训练报告里 `posterior_generated`/`scientific_acceptance` 恒为 false——训练产出权重，posterior 由 `evaluate-posterior` 另行发布。重复输出拒绝覆盖，staging后原子发布；源码漂移默认拒载，只有调用方逐文件给出理由才放行，且理由与两份哈希一并进报告（见下文 `source_verification`）。
+
+## 登记配方训练与全量 posterior 评估（2026-10-13）
+
+### 作业 38056：200 epoch 训练（用户提交）
+
+`slurm/sbi_0p1c_training.sbatch`，GPUcompute/c1，**COMPLETED**，`wall_time_s=1413.66`（约 23.6 分钟）。产物落在本目录 [`training/`](training/)：`estimator.pt`、`estimator_spec.json`、`manifest.json`、`training_report.json`、`base_config.json`、`training_config.json`；逐轮审计痕迹留在 `training.progress/`（该目录不进发布件，见上文冒烟小节）。
+
+`registered_recipe_reproduced: true`、`registered_recipe_deviations: []`、`source_drift_during_training: []`、`epochs=200`/`epochs_planned=200`、`rows_per_epoch=44,544`、`training_example_count=44,773`/`validation_example_count=4,975`、`checkpoints_written=20`、`final_train_loss=-4.1570`（首轮 `6.5170`）。`device_identity` 记录 RTX 3080 Ti / 驱动 570.133.07 / CUDA 12.8 / cuDNN 91900，且 `deterministic_algorithms: false`——**重跑同一配方不保证得到同一份权重**，这一点决定了下面漂移处理的取舍。`posterior_generated`/`scientific_acceptance` 在该报告里仍为 `false`：训练产出的是权重，不是验收结论。
+
+### 评估链路上的三个缺陷（作业 38068 / 38071 / 38072 失败，38073 完成）
+
+全量评估由 `slurm/sbi_0p1c_posterior_eval.sbatch` 执行。前三次提交都失败，且**每次失败都暴露一个真实缺陷**，不是环境问题：
+
+| 作业 | 结果 | 失败原因 | 处理 |
+|---|---|---|---|
+| 38068 | FAILED 17 s | `Sbi0p1cPosterior` 从不记录 estimator 所在设备，`--device cuda` 下把 CPU 的 `x` 送进 CUDA flow | 记录设备并在每个入口搬运张量；`tests/test_sbi_0p1c_posterior.py` 用 meta 设备固定该不变量 |
+| 38071 | FAILED 立即 | `verify_training_run` 正确拒绝：修复改了 `sbi_0p1c_posterior.py`，与 38056 发布的源码哈希不符 | 不绕过检查，改为**逐文件、必须带理由**的显式接受（见下） |
+| 38072 | FAILED 10:40 | sbi 的批量拒绝采样按 `num_accepted.min()` 跨**全部**条件前进，4,975 列一次调用几乎不可能推进 | `sample_batched` 按 `CONDITION_CHUNK=32` 分块调用 sbi |
+| 38073 | **COMPLETED 3:40** | — | 发布 `posterior_evaluation/` |
+
+38072 的失败值得记下机理，因为它表面上看起来像"模型坏了"：日志里是 `Only 0.000% proposal samples are accepted`。实测并非如此——在全 4,975 个保留条件上，flow 原始 draw 的盒内比例是 **均值 0.8688 / 中位 0.9250 / 最差 0.0350，没有任何一个条件是 0**。0.000% 是 sbi 在"4,975 个条件、`max_sampling_batch_size` 被自身内存上限压到 20"时，对**单个 20 样本批次**取 `.min()` 的结果：最差条件 3.5% 的接受率意味着它有一半概率在该批次里一个都不中。改成 32 列一块之后，`32 × 4,000` 落在 sbi 的 `2**21` 内存上限内，不再触发它缩小批次，每块一趟走完。分块只决定多少条件同行，条件之间独立采样，**抽样分布不变**。
+
+### 漂移接受（`source_verification`）
+
+38071 的失败是检查在正常工作：`sbi_0p1c_posterior.py` 同时装着训练入口和推理包装器，修复落在后者，但哈希覆盖整个文件。**没有重训**，理由是重训带来的变化比漂移本身更大（`deterministic_algorithms: false`，重训会换一份权重），而两处修复只搬张量、只分批，不改权重、prior、区域掩码、样本数与 seed。因此 `verify_training_run` 增加 `accepted_source_drift`：逐文件、必须给非空理由，**其它任何漂移文件仍被拒**，**接受一个并未漂移的文件也报错**（防止过期接受悄悄放宽下次评估），运行自身的 manifest 不被改写。CLI 为可重复的 `--accept-source-drift NAME=RATIONALE`。
+
+评估报告原样登记了这两个哈希与理由：
+
+```json
+"source_verification": {"enforce_source": true, "accepted_source_drift": {
+  "src/calibration/sbi_0p1c_posterior.py": {
+    "recorded_sha256": "24d3f8c82dcaafdf7d6c35dd7f092eb9c4dfaa3d4b89886125659d60ed93bef6",
+    "found_sha256":    "a422764462ff9937d4d4a6e03d0d85afb997f6124975d86a1d55beb7f157c434",
+    "rationale": "sampling-wrapper only: device placement (job 38068) and condition chunking (job 38072); no weight, prior, region mask, sample count or seed is affected"}}}
+```
+
+### 结果：[`posterior_evaluation/`](posterior_evaluation/)
+
+设备 `cuda`、seed 20261010、**4,975/4,975 个保留点全评**（`evaluation_points_are_subset: false`）、区域外泄漏比 **0.0148**（阈值 0.05，未触发）、保留集负对数密度 `-3.6126`（联合量，非逐维）。全部为逐维描述量，`verdict_emitted: false`，不构成通过/不通过。
+
+| 维度 | 收缩 | 均值偏差 | 均值 RMSE | 先验 std | SBC χ² |
+|---|---:|---:|---:|---:|---:|
+| log10_D_s_n | 0.313 | 0.036 | 1.381 | 1.734 | 70.1 |
+| log10_D_s_p | 0.451 | 0.018 | 1.494 | 1.733 | 44.1 |
+| log10_k_n | 0.388 | −0.181 | 1.428 | 1.745 | 57.0 |
+| log10_k_p | 0.586 | −0.191 | 1.612 | 1.727 | 98.5 |
+| D_e | 0.872 | −0.111 | 1.649 | 1.657 | 38.9 |
+| sigma_e | **0.908** | −0.015 | 0.718 | 0.716 | 14.6 |
+| log10_R_f | **0.910** | 0.043 | 1.161 | 1.161 | 17.4 |
+| eps_s_n | 0.291 | −0.001 | 0.070 | 0.094 | 7.4 |
+| eps_s_p | 0.161 | −0.001 | 0.035 | 0.071 | 222.7 |
+| theta_n_init | 0.350 | −0.005 | 0.081 | 0.115 | 35.1 |
+| theta_p_init | 0.081 | 0.005 | 0.019 | 0.055 | 906.9 |
+
+怎么读这张表（描述性，不作验收）：
+
+- **收缩到阈值的只有 `sigma_e` 与 `log10_R_f`**（`contraction_flag_threshold=0.9`），`D_e` 以 0.872 紧随其后。这三条是当前数据真正约束住的维度。
+- `eps_s_n`/`eps_s_p`/`theta_n_init`/`theta_p_init` 的收缩在 0.08–0.35，**基本没被约束**；这与预期一致，也与未定的 11D 可辨识性一致，不能读成"已识别"。
+- 覆盖率大体接近标称（0.5/0.8/0.9/0.95 各档只有 `eps_s_p` 偏差超过 0.05，且 0.9/0.95 档一个都没有）。
+- **SBC 秩 χ² 在 11 维中有 9 维超过 9 自由度 95% 临界值 16.919**，最重的是 `theta_p_init`（906.9）与 `eps_s_p`（222.7）。`theta_p_init` 的秩直方图单调下降（858→188）、`eps_s_p` 也偏下降：两个弱收缩维度上 posterior 系统性偏向真值上方。这**不是**一条独立结论——保留坐标来自成功条件化的物理区域，不是 SBC 要求的分布，所以秩统计量在这里只读形状；但"弱收缩 + 最重的不均匀"这两件事指向同一个方向，应当作为下一步（可辨识性与误差合同）的输入，而不是当作已定论。
+
+**未经检验的量**：模型适用性、11D 可辨识性、7D ageing、以及任何真实电芯的外部盲验证。评估只说明"这份 posterior 在保留集上的形状如何"，`scientific_acceptance` 仍不存在。
 
 ## 训练器 GPU 冒烟（2026-10-09 执行，产物于 2026-10-13 退役）
 
@@ -226,4 +288,4 @@ GNU9/Miniforge及pp进口检查、CPUcompute实时查询、bash语法与sbatch t
 
 退役带走的四条混淆（签署清单 §8.2 第 8/9/10/11 条）是**靠删除产物**而不是靠新增护栏解决的：`estimator.pt` 不再存在，`approved: true` 的复制件不再存在，过期内嵌路径不再存在。这四条的剩余风险只在于"未来某次冒烟又会留下一份同样够格的 `training/`"，因此重跑冒烟时仍应遵守 §9 的退役约定。
 
-- **登记配方 200 epoch 训练仍未执行**，但已由用户在 2026-10-13 签署批准：`configs/sbi_0p1c_training.json` 现为 `approved=true`/`training_allowed=true`/`authorization` 已填。签署只授权不排期，**提交时机由用户决定**；训练完成后按同一决定做全量 posterior 评估（4,975 点）。
+- 登记配方 200 epoch 训练由用户在 2026-10-13 签署批准并以**作业 38056** 执行，全量 posterior 评估（4,975 点）以**作业 38073** 完成，均见上文"登记配方训练与全量 posterior 评估"。
