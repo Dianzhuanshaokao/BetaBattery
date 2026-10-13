@@ -26,3 +26,5 @@ Casadi safe/1e-3/20-10-20-20-20是当前0.1C诊断配置；失败不补造曲线
 当前结果results/SBI_0.1C；未来Joule工厂独立使用joule_mj1命名。旧results/sbi_lg_mj1/bol_comparison和VITO初始化0.5C锚定/90→10%协议保留后线，不改名为Joule。VITO长期工况含17.23天空档/driving未复原，不能默认补成连续寿命。
 
 新增机理/状态续接按TDD，先小批forward再预算确认。完成前检查参数单位/膜电阻/浓度初态/event/符号/lineage与相关回归，不以模块存在或legacy单测通过宣称全寿命工厂已开发。文件状态和清理遵循根§6。
+
+`ocv_fitting.py`（从 OCV 轨迹拟合 LAM/LLI）已于 2026-10-13 连同其唯一消费者 `data/Oxford_Kokam/process_oxford_kokam.py` 与单测 `tests/test_ocv_fitting.py` 一起退役：它只服务 Oxford/Kokam 后线，不是主线退化路径。恢复用 `git checkout <父提交> -- src/degradation/ocv_fitting.py data/Oxford_Kokam/process_oxford_kokam.py tests/test_ocv_fitting.py`。

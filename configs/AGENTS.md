@@ -52,7 +52,7 @@
 | `rl_config.json` | `tests/test_rl.py` | legacy-but-live |
 | `route_a_gate2b_eol_6000.json` | `scripts/{build_eol_simulation_inventory,submit_eol_matrix,calibrate_eol_capacity}.py` + 三个测试 | legacy-but-live |
 | `rpt_short.json` / `rpt_long.json` | `degradation_config.json` 的 `default_rpt_config` 经 `simulator._load_rpt_config` 解析 | legacy-but-live |
-| `posterior_sampling_config.json` | **无人读取**；它是 `run_surrogate_calibration.py --export-posterior-config` 的**输出** | legacy-but-live |
+| `posterior_sampling_config.json` | **无人读取**；产出者 `run_surrogate_calibration.py --export-posterior-config` 已于 2026-10-13 随该模块删除，现为零引用孤儿 | orphaned（保留待单独确认） |
 
 `rl_lifecycle_config.json["constraints"]` 与 `src/evaluation/replay.py:DEFAULT_SHIELD_CONFIG` 逐字节同值（2026-10-13 核验）。两份是**有意重复**：前者是活性配置，后者是默认回退。改其一须同时确认另一份。
 
