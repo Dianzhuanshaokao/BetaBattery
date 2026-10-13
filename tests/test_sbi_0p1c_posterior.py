@@ -6,8 +6,8 @@ import pytest
 import torch
 
 from calibration.sbi_0p1c_observation import load_config
-from calibration.sbi_0p1c_posterior import (Sbi0p1cPosterior, build_estimator, build_network_builder, build_prior,
-                                            physical_domain_mask, sampling_bounds)
+from calibration.sbi_0p1c_posterior import (CONDITION_CHUNK, Sbi0p1cPosterior, build_estimator, build_network_builder,
+                                            build_prior, physical_domain_mask, sampling_bounds)
 from calibration.sbi_0p1c_prior import domain_diagnostics, sample_prior
 
 ROOT = __import__("pathlib").Path(__file__).resolve().parents[1]
@@ -159,6 +159,46 @@ def test_log_density_puts_both_arguments_on_the_estimators_device(config):
     posterior.estimator_log_prob(np.zeros((3, 11)), np.zeros((3, 200)))
     assert estimator.seen["theta"] == torch.device("meta")
     assert estimator.seen["x"] == torch.device("meta")
+
+
+def test_sampling_hands_sbi_a_bounded_number_of_conditions_per_call(config):
+    """sbi's rejection loop advances by the *worst* condition in the call, so handing it all
+    4,975 holdout columns at once makes no progress: job 38072 spent its whole 600 s budget
+    there and raised. The wrapper now calls sbi with a bounded batch of columns."""
+    sizes = []
+
+    class _Inner:
+        def sample_batched(self, shape, x, **kwargs):
+            sizes.append(x.shape[0])
+            return torch.zeros((shape[0], x.shape[0], 11))
+
+    posterior = Sbi0p1cPosterior(SimpleNamespace(posterior_estimator=_DeviceRecorder("cpu"),
+                                                 sample_batched=_Inner().sample_batched), config)
+    monkeypatch_free = lambda draws: np.ones(draws.shape[:-1], dtype=bool)
+    posterior._mask = monkeypatch_free
+    draws = posterior.sample_batched((3,), torch.zeros(100, 200))
+    assert draws.shape == (3, 100, 11)
+    assert max(sizes) <= CONDITION_CHUNK
+    assert sum(sizes) == 100, "every column is drawn exactly once in a round"
+
+
+def test_chunked_sampling_keeps_each_column_in_its_own_place(config):
+    """Chunking splits the condition axis; a mix-up there would silently mis-assign columns."""
+    columns = 100
+
+    class _Inner:
+        def sample_batched(self, shape, x, **kwargs):
+            tagged = x[:, 0].reshape(1, -1, 1).expand(shape[0], -1, 1)
+            return tagged.repeat(1, 1, 11)
+
+    posterior = Sbi0p1cPosterior(SimpleNamespace(posterior_estimator=_DeviceRecorder("cpu"),
+                                                 sample_batched=_Inner().sample_batched), config)
+    posterior._mask = lambda draws: np.ones(draws.shape[:-1], dtype=bool)
+    x = torch.zeros(columns, 200)
+    x[:, 0] = torch.arange(columns, dtype=torch.float32)
+    draws = posterior.sample_batched((2,), x)
+    for column in range(columns):
+        assert (draws[:, column, :] == column).all(), f"column {column} came back mis-assigned"
 
 
 def test_sampling_gives_up_instead_of_hanging_when_the_flow_leaves_the_box(config, points):
