@@ -1,10 +1,16 @@
 #!/usr/bin/env bash
 # Training the SBI_0.1C 200D -> 11D SNPE/NSF posterior. GPU only: the DFN lives on CPUcompute.
 #
-# --exclude=c1,c2 is an operational workaround, not a scientific choice. On 2026-10-09 c1 and
-# c2 were up with healthy GPUs (driver 570.133.07) but had no /home mount, so neither the
-# checkout nor the frozen dataset was readable from them. c3 carried both. Revisit this
-# exclusion once the c1/c2 mounts are repaired; nothing in the recipe depends on the node.
+# No node exclusion. Which card runs this is not a scientific choice -- nothing in the recipe
+# depends on it -- and the exclusion this file used to carry is gone rather than kept out of
+# caution. Until 2026-10-13 it said --exclude=c1,c2, a 2026-10-09 workaround for c1/c2 having no
+# /home mount, so neither the checkout nor the frozen dataset was readable from them. That is
+# repaired: on 2026-10-13 all three nodes were checked live and each sees the frozen dataset
+# manifest at the registered hash f313488c74f8cd69..., with /home 22T free and driver 570.133.07.
+# Leaving the exclusion in place would have been worse than removing it, because c3 is IDLE+DRAIN
+# since 2026-10-12 (a task/cgroup rollout, not a hardware fault) and was therefore the only
+# non-excluded node -- so a submission would have queued forever instead of failing. The
+# preflight below is what actually guards the node-local paths, on whichever node Slurm picks.
 #
 # No `module load cuda/...`: torch 2.11.0+cu128 ships its own CUDA 12.8 runtime and the GPU
 # nodes run driver 570.133.07, which supports it. Loading the site cuda/11.5 module would put
@@ -16,7 +22,6 @@
 #SBATCH --cpus-per-task=8
 #SBATCH --gres=gpu:1
 #SBATCH --mem=0
-#SBATCH --exclude=c1,c2
 #SBATCH --time=12:00:00
 #SBATCH --no-requeue
 #SBATCH --output=slurm_logs/%x-%j.out
