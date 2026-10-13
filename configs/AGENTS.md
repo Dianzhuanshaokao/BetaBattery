@@ -36,10 +36,11 @@
 | `sbi_0p1c_real_split.json` | 冻结 57/12/12 电芯 ID 切分 | mainline |
 | `sbi_0p1c_simulation.json` | 50,000 数学候选预算、100×500 分片、`seed20261007`/`split_seed20261008`，绑定候选与源码哈希 | mainline |
 | `sbi_0p1c_training.json` | 训练配方（SNPE/NSF 200D→11D）+ **认证三元组** + `max_evaluation_points` | mainline |
+| `sbi_0p1c_real_identification.json` | 真实单曲线 11D 反演合同（development/100 圈/cell 1、1,000 抽样、3 次 DFN 正向）+ `approved` 门与 `base_config_sha256` | mainline |
 | `cell_specs/lg_mj1_spec.py` | 唯一同构参数化；根 §3.1 全部固定量 | mainline |
 | `mj1_li2025_7d_informative_prior.json` | 7D 退化机理三角先验（根 §4）；属 Stage B–F 目标合同，当前训练不消费 | mainline |
 
-只有 `sbi_0p1c_training.json` 携带**计算授权门**：`approved`/`training_allowed` 必须为 true 且 `authorization` 是具名人类字符串，`authorization_scope ∈ ("registered_recipe","smoke")`。校验器在任何 torch 代码之前抛错；`smoke` 必须显式给 `--epochs` 且 ≤ `SMOKE_EPOCH_CAP`。授权只允许运行，不代替排期。
+只有 `sbi_0p1c_training.json` 携带**训练授权门**：`approved`/`training_allowed` 必须为 true 且 `authorization` 是具名人类字符串，`authorization_scope ∈ ("registered_recipe","smoke")`。校验器在任何 torch 代码之前抛错；`smoke` 必须显式给 `--epochs` 且 ≤ `SMOKE_EPOCH_CAP`。授权只允许运行，不代替排期。`sbi_0p1c_real_identification.json` 另有自己的审批字段：`approved` 必须为 true、`training_allowed`/`replace_failed_candidates` 必须为 false、`base_config_sha256` 须与 `sbi_0p1c_physical_prior.json` 相符，且协议/prior/观测**不在本文件复写**——由 `load_config` 与 base 合并，base 是唯一权威。
 
 ### 3.2 历史但仍在运行（旧管线，有活跃消费者或活跃测试）
 

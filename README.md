@@ -4,7 +4,7 @@
 
 **当前主线：JOULE LG_MJ1，25°C；当前开发任务：0.1C Q–V SBI。** VITO 退为后线回归与证据库，不搬迁、不覆盖。2026-09-28 用户确认此次切换；[工程合同](AGENTS.md) 是权威来源，[Issue #5](https://github.com/Dianzhuanshaokao/BetaBattery/issues/5) 已同步 Stage A–F 主线与实施里程碑，旧 VITO 解锁顺序保留为历史基线。
 
-当前能做的是：读取官方放电 Q–V、构造标准观测、抽取联合物理 prior、映射准平衡初态，并运行11D DFN诊断。新prior的32候选已完成真实forward及数值/基础诊断验收，实测适用性和可辨识性仍待验证；50,000次论文规模模拟已执行并合并为冻结训练集（49,748成功/252前向失败，train 44,773/validation 4,975），200D→11D SNPE/NSF 训练器已交付审阅、于 2026-10-13 经用户签署批准，并由用户以**作业 38056** 执行了登记配方（200 epoch，约 23.6 分钟），全量 posterior 评估以**作业 38073** 完成并发布：11 维里只有 `sigma_e`/`log10_R_f` 收缩到 0.9 以上，`eps_s_n`/`eps_s_p`/`theta_n_init`/`theta_p_init` 基本未被约束，SBC 秩 χ² 有 9 维超过临界值。**这仍不是模型适用性、11D 可辨识性或 7D 退化 posterior 的证据**，`scientific_acceptance` 不存在。现有老化曲线从名义 100 圈开始，识别目标是 **RPT 当前有效参数/准平衡等效初始状态**，不是已有真实 BOL 曲线的识别成果。
+当前能做的是：读取官方放电 Q–V、构造标准观测、抽取联合物理 prior、映射准平衡初态，并运行11D DFN诊断。新prior的32候选已完成真实forward及数值/基础诊断验收，实测适用性和可辨识性仍待验证；50,000次论文规模模拟已执行并合并为冻结训练集（49,748成功/252前向失败，train 44,773/validation 4,975），200D→11D SNPE/NSF 训练器已交付审阅、于 2026-10-13 经用户签署批准，并由用户以**作业 38056** 执行了登记配方（200 epoch，约 23.6 分钟），全量 posterior 评估以**作业 38073** 完成并发布（逐维数值与方向判读见 `results/SBI_0.1C/README.md` 与 Issue [#10](https://github.com/Dianzhuanshaokao/BetaBattery/issues/10)）。随后**作业 38078** 第一次把闭环合上：取 development 切分的 cell 1 第 100 圈**实测** RPT 曲线反演 11D，再解 3 次 DFN 正向叠加比较（全 Q RMS 33.1–46.1 mV，都走到命名终止）。**这仍不是模型适用性、11D 可辨识性或 7D 退化 posterior 的证据**，`scientific_acceptance` 不存在；真实 RPT 没有 11D 真值，重合度无法区分"参数正确"与"恰好复现这一条曲线"。现有老化曲线从名义 100 圈开始，识别目标是 **RPT 当前有效参数/准平衡等效初始状态**，不是已有真实 BOL 曲线的识别成果。
 
 ## 1. 数据与证据边界
 
@@ -41,7 +41,8 @@ VITO 后线保留十颗 25°C 电芯、142 个源程序段、133 个容量/SOH�
 | 真实电芯57/12/12开发/验证/测试切分 | implemented | sbi_0p1c_split；有效Q–V284/58/59；全部405源记录和4条未编码原因保留；阶段/阶段对覆盖已核验 |
 | 正式模拟候选冻结/分片恢复/成功集90/10合并 | implemented，DFN已执行并合并 | sbi_0p1c_simulation；作业37614完成50,000次尝试；成功子集49,748完成/252失败，train 44,773/validation 4,975 已冻结 |
 | 200D→11D SNPE/NSF 训练器与验证 | **executed**（2026-10-13，作业 38056，用户提交） | sbi_0p1c_training/dataset/posterior/posterior_eval；签署清单与签署记录见 `.superpowers/specs/sbi_0p1c_trainer.md`（§0）；2-epoch 冒烟在 c3 通过，冒烟产物与其专用配置已于 2026-10-13 退役删除；200-epoch 正式运行 `registered_recipe_reproduced: true`、`wall_time_s=1413.66`，证据见 `results/SBI_0.1C/README.md` |
-| 新 SBI 权重与 posterior 抽样 | **experimental**（作业 38056 + 38073） | 全量 posterior 评估（4,975/4,975 点）已发布到 `results/SBI_0.1C/posterior_evaluation/`：泄漏 0.0148（阈 0.05）、`verdict_emitted: false`；只有 `sigma_e`(0.908)/`log10_R_f`(0.910) 收缩过 0.9，SBC 秩 χ² 11 维中 9 维超 95% 临界值。**不构成适用性/11D 可辨识性验收**；保留坐标来自成功条件化区域，SBC/覆盖率只读形状 |
+| 新 SBI 权重与 posterior 抽样 | **experimental**（作业 38056 + 38073） | 全量 posterior 评估（4,975/4,975 点）已发布到 `results/SBI_0.1C/posterior_evaluation/`：泄漏 0.0148（阈 0.05）、`verdict_emitted: false`；逐维数值与 `contraction` 列的方向判读见 Issue #10。**不构成适用性/11D 可辨识性验收**；保留坐标来自成功条件化区域，SBC/覆盖率只读形状 |
+| 真实 RPT 曲线 11D 反演 + DFN 正向叠加 | **experimental**（作业 38078，`real_identification`） | cell 1（development，规则选号）第 100 圈实测曲线 → 38056 posterior 1,000 抽样 → posterior 均值 + 2 个分位抽样共 3 次 DFN，全部命名终止；全 Q RMS 33.1/36.7/46.1 mV，起点 −13…−50 mV，膝部模拟高 +60…+184 mV。三坐标在 `log10_D_s_n`/`D_e`/`log10_R_f` 上跨 3.15/2.59/0.51 个数量级而 RMS 只差 13 mV，是弱辨识性的直接复现。**真实曲线无 11D 真值，不构成验收** |
 | Joule 五通道 masked 观测与 7D posterior | planned | R 定义、reference、共享/分层结构待确认 |
 | 全寿命工厂、21D 代理、safe SAC/RUL/六策略裁判 | 目标合同，未完成 Joule 验证 | AGENTS §5 与局部模块规范 |
 | VITO 清洗/1C raw-flow/BOL/稀疏 loss；旧体系代码 | legacy 后线 | 显式回归，不作为 Joule 默认 |
