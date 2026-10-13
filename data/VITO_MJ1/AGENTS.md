@@ -52,10 +52,11 @@
 # 已退役（根 AGENTS §6.4）：scripts/data_processing/{download_vito_mj1,audit_vito_mj1_layout,
 # audit_vito_rpt,rebuild_vito_rpt,export_vito_observations,refine_vito_columns,
 # pilot_vito_dva,pilot_vito_rest_dva,pilot_vito_scu_rc,publish_vito_dva,plot_vito_dva_trial}.py
-# 及整包 src/data_ingestion/。恢复：git checkout e4375ad -- <路径>
+# 以及 src/data_ingestion/ 的 10 个 vito_*.py 与本目录的 process_vito_4tu.py。
+# 恢复：git checkout e4375ad -- <路径>
 ```
 
-`process_vito_4tu.py` 仍在本目录但因上述删除而断链（`import vito_manifest`/`rebuild_vito_rpt` 失效）。本目录当前的用途是**只读证据**：`cleaned/cell_<id>/` 八文件、29 条已审阅 DVA 标签、`manifests/` 源清单。要重新处理这些数据须先按根 §7 确认科学选择并重建入口。
+本目录当前的用途是**只读证据**：`cleaned/cell_<id>/` 八文件、29 条已审阅 DVA 标签、`manifests/` 源清单。要重新处理这些数据须先按根 §7 确认科学选择并重建入口。
 
 ## 冻结证据与限制
 
