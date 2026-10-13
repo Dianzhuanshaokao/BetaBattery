@@ -62,7 +62,9 @@ dataset_manifest="$("${training_python}" -c 'import json,sys; print(json.load(op
 test -f "${dataset_manifest}" \
     || { echo "FATAL: frozen dataset unreachable from ${SLURMD_NODENAME:-$(hostname)}: ${dataset_manifest}"; exit 1; }
 
-# GPU identity goes into the job log: the report records the device string, not which card.
+# GPU identity goes into the job log as well as into the report: device_identity carries the
+# card, driver, cuDNN and the deterministic-algorithms flag, so the artifact says which card
+# produced these weights instead of leaving that only in a log outside the run.
 if command -v nvidia-smi &>/dev/null; then
     nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader || true
 fi
