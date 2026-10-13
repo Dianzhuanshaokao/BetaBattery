@@ -1,4 +1,5 @@
 import json
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -113,6 +114,51 @@ def test_sampling_rejects_a_multi_axis_sample_shape(config, points, posterior):
     _, x = points
     with pytest.raises(ValueError, match="single sample dimension"):
         posterior.sample_batched((2, 3), x, show_progress_bars=False)
+
+
+class _DeviceRecorder(torch.nn.Module):
+    """A stand-in estimator whose only job is to report where its arguments arrived.
+
+    This test environment is CPU-only, so a CUDA regression cannot be reproduced
+    directly. One parameter on the meta device moves the estimator's device off CPU
+    without running any arithmetic, which is enough to see the hand-off: job 38068 died
+    because the wrapper passed a CPU ``x`` to a CUDA estimator, and meta observes the
+    same mistake.
+    """
+
+    def __init__(self, device):
+        super().__init__()
+        self.anchor = torch.nn.Parameter(torch.zeros(1, device=device))
+        self.seen = {}
+
+    def log_prob(self, theta, x):
+        self.seen["theta"], self.seen["x"] = theta.device, x.device
+        return torch.zeros(1, theta.shape[0])
+
+
+def test_sampling_puts_the_observation_on_the_estimators_device(config, monkeypatch):
+    """A holdout batch left on CPU reached a CUDA flow and killed job 38068."""
+    estimator = _DeviceRecorder("meta")
+    seen = {}
+
+    class _Inner:
+        def sample_batched(self, shape, x, **kwargs):
+            seen["x"] = x.device
+            return torch.zeros((shape[0], x.shape[0], 11))
+
+    posterior = Sbi0p1cPosterior(SimpleNamespace(posterior_estimator=estimator,
+                                                 sample_batched=_Inner().sample_batched), config)
+    monkeypatch.setattr(posterior, "_mask", lambda draws: np.ones(draws.shape[:-1], dtype=bool))
+    posterior.sample_batched((2,), torch.zeros(3, 200))
+    assert seen["x"] == torch.device("meta")
+
+
+def test_log_density_puts_both_arguments_on_the_estimators_device(config):
+    estimator = _DeviceRecorder("meta")
+    posterior = Sbi0p1cPosterior(SimpleNamespace(posterior_estimator=estimator), config)
+    posterior.estimator_log_prob(np.zeros((3, 11)), np.zeros((3, 200)))
+    assert estimator.seen["theta"] == torch.device("meta")
+    assert estimator.seen["x"] == torch.device("meta")
 
 
 def test_sampling_gives_up_instead_of_hanging_when_the_flow_leaves_the_box(config, points):
