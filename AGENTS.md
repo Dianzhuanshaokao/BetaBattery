@@ -6,7 +6,7 @@
 
 - 主数据入口为 `data/LG_MJ1/`，论文 DOI `10.1016/j.joule.2026.102343`；81 颗电芯、M/D/H 名义充电协议、500 圈与每 100 圈 RPT。当前主任务是 `SBI_0.1C`：从完整 CC-CV Q–V 识别老化 RPT 的 11D 当前有效参数。
 - Joule 数据已用于开发，结果为 `Joule-adapted`，不再称同一数据集的外部盲验证。2026-10-07用户确认并已落实真实电芯57/12/12开发/验证/测试切分；同一电芯全部RPT同组，未来模型选择与最终评价用途隔离。各阶段协议数量平衡、全部两阶段协议对覆盖，不称完整历史或未知协议外推验收。
-- `data/VITO_MJ1/` 退为后线：保留十颗 25°C 电芯的清洗、29 条 DVA 标签、稀疏观测、1C 模型和 BOL 证据，供显式回归/后续研究。不得移走、覆盖、混入 Joule 或把两来源同编号电芯当同一实体。
+- `data/VITO_MJ1/` 退为后线：保留十颗 25°C 电芯的清洗、29 条 DVA 标签、稀疏观测、旧 1C pickle 与 BOL 证据（数据/结果层），供显式回归/后续研究。**2026-10-13 起这些证据的仓库内生产者与消费者代码已退役**（`src/degradation/` 除 `initialization.py`、`src/calibration/` 除 15 个 `sbi_0p1c_*.py` 全部删除；`data/VITO_MJ1/process_vito_4tu.py` 因此断开 `vito_manifest`/`rebuild_vito_rpt` 两个 import，见 §6.4）。不得移走、覆盖、混入 Joule 或把两来源同编号电芯当同一实体。
 - VITO 45°C、Oxford/Kokam、LG M50T、XJTU、Pouches 等均非当前默认输入/参数源。旧代码默认值属于迁移差距，不反向定义主线。
 - 已实现并试算：官方 Q–V 来源绑定、405 条清单、401 条编码、原作者 prior 的 64 个 DFN forward 诊断（作业 37206：60 个数值完成、4 个失败）。
 - 已实现：§3 的版本化联合物理 prior 采样/解码、准平衡初态映射与静态检查、可移植 CLI；作业37226的新prior小批32/32完成实际DFN初始化和完整CC-CV命名终止，无几何警告、起始带载过压或采样电流反向。此为小批数值/基础诊断证据，实测Q–V经验包络仅32.7%，模型适用性/11D可辨识性未验收。2026-10-13 已交付并执行 SNPE/NSF 训练器（作业38056，200 epoch，`registered_recipe_reproduced: true`）与全量 posterior 评估（作业38073，4,975/4,975 点）——这是**权重与描述性评估**，不是适用性/可辨识性验收。同日 **作业38078** 首次把闭环合上：取 development 切分 cell 1 的**实测** 100 圈 RPT 曲线反演 11D，再解 3 次 DFN 正向叠加（全 Q RMS 33.1/36.7/46.1 mV，全部命名终止）——真实曲线没有 11D 真值，重合度区分不了“参数正确”与“恰好复现这一条曲线”，同样不是验收。尚未交付：Joule 五通道观测合同实现、7D posterior、Joule 全寿命数据工厂及 Stage C–F 验证。旧模块存在或单测通过不代表这些功能完成。
@@ -72,7 +72,7 @@
 - 2026-10-09用户批准两项工程改动并先跑极短GPU冒烟（非正式训练）：(1) 每轮向stdout与 `<output_root>/training.progress/epochs.jsonl`（逐条fsync）写损失/耗时，使挂死与正常训练在Slurm日志里可区分；(2) 每 `checkpoint_every_epochs` 轮原子重写 `training.progress/checkpoint.pt`（网络/优化器状态、损失序列、RNG状态、estimator spec、seed）。该目录是单次尝试的审计痕迹，位于发布目录之外、不进入已发布工件，失败时保留、重试时拒绝复用；`resume_supported` 恒为false且无读取路径。授权新增必填 `authorization_scope`：`registered_recipe` 覆盖正式配方及更短运行，`smoke` 必须显式给 `--epochs` 且不超过 `SMOKE_EPOCH_CAP=5`，故冒烟授权无法被拉伸成正式运行。科学配方（loss/行/切分/权重/先验/区域）未改动。GPU身份（型号/显存/驱动/cuDNN/CUDA版本）现已写入report的`device_identity`。
 - 2026-10-13工程收尾（同样不改动任何科学选择）：(1) `source_sha256`改为在训练**开始前**快照、发布前重算，`source_drift_during_training`登记中途被改的源文件——此前哈希在`train_flow`返回之后才计算，描述的是发布时刻的工作树，无法发现中途改动；(2) `base_config.json`/`training_config.json`的复制由`shutil.copyfile`改为flush+fsync后原子发布；(3) `evaluate-posterior`/`verify_training_run`把调用方传入的base与training config同运行目录发布的两份逐字节比对，配置不一致直接拒绝；(4) 删除无人读取的`validation.run_sbc`与`resources`块（训练资源以sbatch为准，唯一被读取的`resources`在模拟预算里）。冒烟产物`results/SBI_0.1C/smoke`、`smoke.attempt1`与已被消费却仍写`training_allowed: true`的`configs/sbi_0p1c_training_smoke.json`已于同日退役删除，逐文件SHA-256与逐轮日志保全在`results/SBI_0.1C/README.md`。
 - 真实电芯切分由 `configs/sbi_0p1c_real_split.json` 冻结ID，`sbi_0p1c_split`及现有CLI的split动作已实现。57/12/12颗的有效Q–V分别284/58/59条，4条未编码记录/原因和全部405源身份保留，不复制或修改观测数组。每个可变阶段的M/D/H各19/4/4颗；验证/测试在六个阶段对中都覆盖全部9种协议对，每种1或2颗。只依据名义协议历史选ID，不用电压/容量残差或质量备注挑电芯；三/四阶段完整组合平衡未保证。清单与验收见 `results/SBI_0.1C/splits/20261007T140826Z/real_split/`。输出拒绝覆盖，来源/报告/观测SHA绑定，真实曲线不是有11D真值的NSF训练对；已有诊断暴露不能追溯恢复为外部盲测试。
-- **2026-10-13 真实 RPT 单曲线 11D 反演 + DFN 正向叠加（作业38078，工程执行，不改动科学选择）**：新增 `src/calibration/sbi_0p1c_real_identification.py`、`scripts/run_sbi_0p1c_real_identification.py`、`slurm/sbi_0p1c_real_identification.sbatch`、`configs/sbi_0p1c_real_identification.json` 及 `tests/test_sbi_0p1c_real_identification.py`（17 项，本仓全量 `pytest tests/` 701 项通过；2026-10-13 清理轮删掉 21 项过期测试后为 680 项）。选点完全由登记规则决定：development 片、`nominal_checkpoint_cycles=100`、`expected_cell_id=1`，规则是“该片最小 cell id 且在该圈有已编码记录”，**不看曲线**挑电芯；落点为 cell 1 / rpt_100 / 源成员 `D/D_1.csv`。采样前先过 `verify_training_run`（同一份 `accepted_source_drift` 只覆盖 `sbi_0p1c_posterior.py` 的采样包装修复），故读到的是 38056 的权重。1,000 个后验抽样（seed20261011、cpu），每次抽取都要落在联合物理域内（`D_geom`+`D_OCV`），posterior 均值出域即报错、**不在此处修补**。三次正向 = posterior 均值 + `theta_p_init`（第 11 维，index 10）的 10%/90% 分位最近抽样，solver/协议逐字节复用 `configs/sbi_0p1c_physical_pilot.json`（CasadiSafe、rtol=atol=1e-3、20/20/10、0.35 A CC→2.5 V→CV 到 0.175 A），复用设置不等于重跑已消耗预算。结果：模拟容量 3.2135/3.2033/3.1915 Ah（实测 3.1947 Ah），全 Q RMS **46.11/36.67/33.07 mV**，起点偏差 −19.05/−13.45/−50.23 mV，三条都走到命名终止且各省略 1 行边界。**关键读法**：三条坐标在 `log10_D_s_n`/`D_e`/`log10_R_f` 上分别跨 3.15/2.59/0.51 个数量级，全 Q RMS 却只差 13.0 mV，且 posterior 均值**不是**最贴合的一条（最好容量反而起点最差）——这是 38073 弱辨识性的真实曲线复现，不是“参数正确”。残差在 2.85–3.2 Ah 膝部（11 点）模拟系统性偏高（均值坐标 +60…+184 mV），膝部以外全在 ±50 mV 内。**真实曲线没有 11D 真值，重合度不是模型适用性/可辨识性验收**；未识别维在此读作 prior 而非数据。证据 `results/SBI_0.1C/real_identification/`（`overlay.png`/`posterior_draws.npy`/`forwards.npz`/`identification_report.json`/`manifest.json`），索引见 `results/SBI_0.1C/README.md`。
+- **2026-10-13 真实 RPT 单曲线 11D 反演 + DFN 正向叠加（作业38078，工程执行，不改动科学选择）**：新增 `src/calibration/sbi_0p1c_real_identification.py`、`scripts/run_sbi_0p1c_real_identification.py`、`slurm/sbi_0p1c_real_identification.sbatch`、`configs/sbi_0p1c_real_identification.json` 及 `tests/test_sbi_0p1c_real_identification.py`（17 项；同日清理前后本仓全量 `pytest tests/` 依次为 701 → 680 → 265 项，末次为 §6.4 退役前 Joule 实现后的**唯一**套件规模）。选点完全由登记规则决定：development 片、`nominal_checkpoint_cycles=100`、`expected_cell_id=1`，规则是“该片最小 cell id 且在该圈有已编码记录”，**不看曲线**挑电芯；落点为 cell 1 / rpt_100 / 源成员 `D/D_1.csv`。采样前先过 `verify_training_run`（同一份 `accepted_source_drift` 只覆盖 `sbi_0p1c_posterior.py` 的采样包装修复），故读到的是 38056 的权重。1,000 个后验抽样（seed20261011、cpu），每次抽取都要落在联合物理域内（`D_geom`+`D_OCV`），posterior 均值出域即报错、**不在此处修补**。三次正向 = posterior 均值 + `theta_p_init`（第 11 维，index 10）的 10%/90% 分位最近抽样，solver/协议逐字节复用 `configs/sbi_0p1c_physical_pilot.json`（CasadiSafe、rtol=atol=1e-3、20/20/10、0.35 A CC→2.5 V→CV 到 0.175 A），复用设置不等于重跑已消耗预算。结果：模拟容量 3.2135/3.2033/3.1915 Ah（实测 3.1947 Ah），全 Q RMS **46.11/36.67/33.07 mV**，起点偏差 −19.05/−13.45/−50.23 mV，三条都走到命名终止且各省略 1 行边界。**关键读法**：三条坐标在 `log10_D_s_n`/`D_e`/`log10_R_f` 上分别跨 3.15/2.59/0.51 个数量级，全 Q RMS 却只差 13.0 mV，且 posterior 均值**不是**最贴合的一条（最好容量反而起点最差）——这是 38073 弱辨识性的真实曲线复现，不是“参数正确”。残差在 2.85–3.2 Ah 膝部（11 点）模拟系统性偏高（均值坐标 +60…+184 mV），膝部以外全在 ±50 mV 内。**真实曲线没有 11D 真值，重合度不是模型适用性/可辨识性验收**；未识别维在此读作 prior 而非数据。证据 `results/SBI_0.1C/real_identification/`（`overlay.png`/`posterior_draws.npy`/`forwards.npz`/`identification_report.json`/`manifest.json`），索引见 `results/SBI_0.1C/README.md`。
 - 已结束的 64 候选预算不自动重跑/补抽；旧 1C pickle 不重训、不微调、不覆盖，其内部 theta_p 下界约 0.193 不改为新模型的 0。
 - 新物理prior的32候选/seed1预算亦已结束（37226，CPUcompute/c5，16分49秒，32/32数值完成）。保留诊断差距，不将稀疏min/max包络当posterior coverage或因数值成功自动放量；sample48未重放。证据见 `results/SBI_0.1C/dfn_pilot/37226/acceptance/report.md`。
 - `sbi_0p1c_diagnostics` 已提供共同Ah区间的分开V/容量差及constant-SEI闭模型库存必要上限，使用实际DFN的fundamental F；不定义新prior、加权loss或误差模型。401×32描述性诊断不等于拟合域、控制灵敏度或Fisher可辨识性，证据见 `results/SBI_0.1C/diagnostics/20260928T130945Z/report.md`。
@@ -84,7 +84,9 @@
 
 ## 4. 7D 退化机理与 informative prior
 
-保持 `configs/mj1_li2025_7d_informative_prior.json` 和 `src/degradation/` 参数律，不因换数据集而改维度/数值。机理为 SEI、干涸/电解液损失、析锂-剥离-死锂、正负极 LAM、颗粒开裂/裂纹面 SEI；依据 Li et al. (2025)，DOI `10.1038/s41467-025-57968-3`、Zenodo `14995785`。
+保持 `configs/mj1_li2025_7d_informative_prior.json` 的 7D prior 不变，不因换数据集而改维度/数值。机理为 SEI、干涸/电解液损失、析锂-剥离-死锂、正负极 LAM、颗粒开裂/裂纹面 SEI；依据 Li et al. (2025)，DOI `10.1038/s41467-025-57968-3`、Zenodo `14995785`。
+
+**⚠ 已确定但代码未实现的差距（2026-10-13 起可见，按 §6.2 登记）**：本节曾同时约束 `src/degradation/` 的**参数律实现**（LAM proportional term、negative kcr 温度函数、25 °C 活化能冻结等）。该实现连同 `simulator.py`/`data_factory.py`/`eol_*.py` 于 2026-10-13 退役，`src/degradation/` 现只剩 `initialization.py`（0.1C 准平衡初态的 BOL leg 执行器，供 SBI 主线调用）。因此本节现在约束的是：**prior 数值 + 本文件与 `src/degradation/AGENTS.md` 的文字规格**。重启 7D ageing 前必须按本节与 `results/degradation_priors/li2025_7d_source_audit.json` 重新实现参数律，不得假定旧实现仍可调用、也不得凭记忆重建单位/函数形式。`src/degradation/AGENTS.md` §2 保留单位与函数形式的可执行描述。
 
 所有正参数在 log10 坐标采用有限支撑三角分布，Table-3 五耦合 best-fit 为众数（不是均值），`Full_Exp2_NC_SA` LHS 扫描边界为端点：
 
@@ -107,6 +109,8 @@
 ## 5. 后续 Stage B–F 目标合同（尚非 JOULE 完成结果）
 
 保留以下跨模块目标，不因本轮文档切换而实现或启动训练：
+
+**⚠ 本节从 2026-10-13 起是纯文字合同，仓库内无任何实现。** 此前承载 Stage B–F 骨架的 `src/{control,evaluation,lifecycle,rl,rul_prediction,transition_model,twin}/`、`src/degradation/` 的工厂/EOL 模块及对应 scripts/slurm/tests 已整体退役（§6.4）。下面各条中的"旧 VITO 设计/旧数值"现在只剩数据/结果与本节文字；重启任一 Stage 须先逐条确认合同，再按 §7 的 RED→GREEN 重建，不得从 Git 历史里检出旧实现当基线而不复核其科学选择。
 
 - P2D 状态 9D：`[SOH,R,T,throughput,LLI,LAM_NE,LAM_PE,SOH_trend,R_trend]`；Actor belief 10D=九维均值+uncertainty_score；belief_std 9D 单独保存。score 为各维 std 除以当前主线 train split q95-q05 的 RMS，不能平均不同单位。
 - 动作 4D=`[C1,C2,C3,C4]`，SOC 10→20→40→60→80%，ΔSOC=`[.10,.20,.20,.20]`，Cmin=`[.5,.5,.5,.5]`，Cmax=`[2,2,1.5,1]`。80% 后 I≤C4 到 4.2 V 再 CV，90% SOC 或 0.175 A 先到即停；80% 前到 4.2 V 不可行。此控制协议不是 Joule 数据采集协议。
@@ -144,6 +148,21 @@
 - scratch 不是稳定运行依赖；已结束任务的临时文件应在无依赖且可恢复的前提下及时清理。作者源码 SHA 仅作登记 provenance，不再要求运行时读取；解包输入须显式 `--extracted-root`，不读取历史 verification 中的本机路径。本机历史解包缓存仍承载真实源输入，未批准删除或新建永久解包布局。
 - 清理权限以本轮明确范围为准：先只读清单与依赖核查，再小批可恢复归档（登记原路径）或已确认删除。禁止对工作区根、raw、全部 results/scratch 或未知用户文件做递归清除；旧约 19 GB VITO 归档不在本轮清理范围。
 - 清理后验证引用、测试与 Git diff；说明删/移了什么及恢复方式。本轮只修订治理要求，不隐含批准大规模历史删除。
+
+### 6.4 2026-10-13 前 Joule 实现的退役登记
+
+用户明确要求退役前 Joule 的全部过期测试及其被测源模块。判据是**依赖审计**，不是"测试失败"——当时全量套件是绿的，删除后仍全绿，所以过期必须按"被测主体已死"定义：把每个测试的被测模块用 AST 解析出来，再求该模块跨 `src/scripts/slurm/configs/data` 的消费者集合，消费者集合 ⊆ 删除集合者判死。哨兵检查：删除后现存模块不 import 任何被删模块。
+
+规模：**203 个受跟踪文件**（scripts 46、slurm 14、src 74、tests 69，其中 7 个是被删包的 `AGENTS.md`、`tests/conftest.py`、`tests/fixtures/vito_mini/cell78.csv`）。
+
+- **src 74**：`calibration/` 17、`degradation/` 20（含 `simulator.py`/`data_factory.py`/`eol_*.py`）、`data_ingestion/` 11（整包，VITO 摄取线）、`rl/` 6、`rul_prediction/` 4、`transition_model/` 4、`control/`+`evaluation/`+`lifecycle/`+`twin/` 各 3，以及 7 个包的 `AGENTS.md`；包级 `__init__.py` 随之删除，空目录已移除。
+- **tests 69**：MJ1 旧辨识线 16、VITO 电芯线 14、旧闭环线 37 三个家族，加 `conftest.py` 与 `fixtures/vito_mini/cell78.csv`。
+- **`data/VITO_MJ1/process_vito_4tu.py` 未删但已断链**：它 `import vito_manifest` / `rebuild_vito_rpt`，两者随 `src/data_ingestion/` 退役。该脚本属 data/ 目录，超出本轮"测试+源模块"范围，故保留为**已登记的破损 legacy**；要复用它须先决定是否随 `src/data_ingestion/` 一并退役。
+- **`data/experimental_{summary,traces}_sample.csv` 未删**：由已删除的一次性 `src/calibration/generate_sample_data.py` 生成的**虚构带噪数据**，未被 Git 跟踪，仓库内零引用。它们留在 `data/` 有被误当真实输入的风险；因未跟踪、删除不可恢复，登记在此等用户决定。
+
+**保留未动**：`src/calibration/{__init__.py, 15×sbi_0p1c_*.py}`、`src/degradation/{__init__.py,initialization.py}`、`scripts/{sbi_0p1c.py, run_sbi_0p1c_*.py}`、`slurm/sbi_0p1c_*.sbatch`、全部 `configs/`（见 configs/AGENTS §3.5）、全部 `data/`、全部 `results/`。`src/` 现只含 `calibration/` 与 `degradation/`。
+
+**恢复**：本轮无提交时父提交即 `e4375ad`。整组回退 `git checkout e4375ad -- <路径组>`；包级恢复后需手动重建 `__init__.py` 与目录。删后套件 **265 passed**（唯一套件：16 个 `test_sbi_0p1c_*.py` + `test_documentation_layout.py`）。
 
 ## 7. 开发、路径与 HPC 执行
 

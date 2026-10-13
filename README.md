@@ -16,7 +16,9 @@
 - 所有数据适配与评价标记为 `Joule-adapted`；不再把已参与开发的同一数据称为外部盲验证。真实评价已按[整电芯57/12/12](configs/sbi_0p1c_real_split.json)划分开发/验证/测试，同一电芯全部RPT同组；真实曲线不是有11D参数标签的NSF训练对。
 - 现有 LG_MJ1 历史 cleaned 文件包含合成时钟/规则电流/估算 throughput，且部分松弛尾段截断；保留原样，不作为当前标准 SBI 或真实长期时钟入口。
 
-VITO 后线保留十颗 25°C 电芯、142 个源程序段、133 个容量/SOH、128 个 R、29 条已审阅 DVA 三元组，113 段诊断为空。见 [VITO 局部规范](data/VITO_MJ1/AGENTS.md)和[清洗 milestone](data/VITO_MJ1/MILESTONE.md)。旧 1C pickle、raw-flow 中心和 BOL 对比继续保留，不替换、不移植成 Joule 结果；不同来源同编号不是同一电芯。
+VITO 后线保留十颗 25°C 电芯、142 个源程序段、133 个容量/SOH、128 个 R、29 条已审阅 DVA 三元组，113 段诊断为空。见 [VITO 局部规范](data/VITO_MJ1/AGENTS.md)和[清洗 milestone](data/VITO_MJ1/MILESTONE.md)。旧 1C pickle、raw-flow 中心和 BOL 对比的**数据与结果**继续保留，不替换、不移植成 Joule 结果；不同来源同编号不是同一电芯。
+
+**2026-10-13 退役（前 Joule 实现）**：除 SBI_0.1C 主线与 `src/degradation/initialization.py` 外，仓库内前 Joule 的全部 src 模块、薄 CLI、Slurm 脚本与对应测试已删除，`src/` 现只含 `calibration/`（15 个 `sbi_0p1c_*.py`）与 `degradation/`（`initialization.py`）。判据是依赖审计（消费者集合 ⊆ 删除集合）+ 归属判定（不属根 §1/data §1 保护的 legacy 数据）；测试全绿 ⇒ “过期”不等于“失败”。数据、raw、results 与 configs 的冻结预算**未动**。恢复方式与逐组清单见 [AGENTS §6.4](AGENTS.md#64-2026-10-13-前-joule-实现的退役登记)。
 
 ## 2. 当前路线与实施状态
 
@@ -44,8 +46,8 @@ VITO 后线保留十颗 25°C 电芯、142 个源程序段、133 个容量/SOH�
 | 新 SBI 权重与 posterior 抽样 | **experimental**（作业 38056 + 38073） | 全量 posterior 评估（4,975/4,975 点）已发布到 `results/SBI_0.1C/posterior_evaluation/`：泄漏 0.0148（阈 0.05）、`verdict_emitted: false`；逐维数值与 `contraction` 列的方向判读见 Issue #10。**不构成适用性/11D 可辨识性验收**；保留坐标来自成功条件化区域，SBC/覆盖率只读形状 |
 | 真实 RPT 曲线 11D 反演 + DFN 正向叠加 | **experimental**（作业 38078，`real_identification`） | cell 1（development，规则选号）第 100 圈实测曲线 → 38056 posterior 1,000 抽样 → posterior 均值 + 2 个分位抽样共 3 次 DFN，全部命名终止；全 Q RMS 33.1/36.7/46.1 mV，起点 −13…−50 mV，膝部模拟高 +60…+184 mV。三坐标在 `log10_D_s_n`/`D_e`/`log10_R_f` 上跨 3.15/2.59/0.51 个数量级而 RMS 只差 13 mV，是弱辨识性的直接复现。**真实曲线无 11D 真值，不构成验收** |
 | Joule 五通道 masked 观测与 7D posterior | planned | R 定义、reference、共享/分层结构待确认 |
-| 全寿命工厂、21D 代理、safe SAC/RUL/六策略裁判 | 目标合同，未完成 Joule 验证 | AGENTS §5 与局部模块规范 |
-| VITO 清洗/1C raw-flow/BOL/稀疏 loss；旧体系代码 | legacy 后线 | 显式回归，不作为 Joule 默认 |
+| 全寿命工厂、21D 代理、safe SAC/RUL/六策略裁判 | **defined_not_implemented**（目标合同，无 Joule 验证） | 仅存 AGENTS §5 合同文本；旧 VITO 期实现已于 2026-10-13 退役，无仓库内入口 |
+| VITO 清洗/1C raw-flow/BOL/稀疏 loss；旧闭环线 | **retired**（2026-10-13 代码层退役） | 数据/结果/配置保留在后线，处理与训练**代码**已删除；恢复见 AGENTS §6.4 |
 
 37206 在 c8 运行 39 分 53 秒：64 个原始候选，60 数值完成、4 初始最大电压事件失败；未补抽、未训练。47 个候选有体积分数组合警告，24 个完成结果带载起始电压>4.2 V；sample 48 还有 CV 起始电流方向异常。数值完成不是物理 prior 验收。见 [SBI_0.1C 索引](results/SBI_0.1C/README.md)和[试算验收](results/SBI_0.1C/dfn_pilot/37206/acceptance/report.md)。
 
@@ -68,7 +70,7 @@ VITO 后线保留十颗 25°C 电芯、142 个源程序段、133 个容量/SOH�
 新物理 prior 是作者 box 在 `eps_s+eps_e≤1` 及
 `2.5≤U_p(theta_p)-U_n(theta_n)≤4.2 V` 上的联合条件化分布。两个 theta 不再独立均匀；不裁剪越界 draw，也不把 theta_p 改成统一的固定下界。没有另加未知粘结剂份额、N/P、锂库存或“OCV必须4.2 V”假设。
 
-`configs/sbi_0p1c.json` 是不可就地改写的 **原作者诊断基线**（eps_s 上界均 0.9），绑定已完成试算哈希。新联合 prior v1 使用独立的 [sbi_0p1c_physical_prior.json](configs/sbi_0p1c_physical_prior.json)，记录作者来源 SHA 与固定模型 SHA；采样、域判断和解码均使用同一联合域。几何范围先等价收缩，再对两个 theta 联合拒绝采样，记录 seed/RNG 状态、proposal 上限和拒绝统计，耗尽即失败。默认配置不授权计算；用户独立批准的 [32候选/seed1预算](configs/sbi_0p1c_physical_pilot.json)已结束，作业37226在CPUcompute/c5耗时16分49秒，32/32数值完成；[验收报告](results/SBI_0.1C/dfn_pilot/37226/acceptance/report.md)保留实测经验包络32.7%等差距，不自动重交/补抽。正式模拟候选和分片入口已落实，见[论文规模计划](.superpowers/plans/sbi_0p1c_paper_scale_budget.md)；尚无实际大规模DFN或训练作业。旧 1C 模型内部 theta_p 下界约 0.193 仍保持原样。
+`configs/sbi_0p1c.json` 是不可就地改写的 **原作者诊断基线**（eps_s 上界均 0.9），绑定已完成试算哈希。新联合 prior v1 使用独立的 [sbi_0p1c_physical_prior.json](configs/sbi_0p1c_physical_prior.json)，记录作者来源 SHA 与固定模型 SHA；采样、域判断和解码均使用同一联合域。几何范围先等价收缩，再对两个 theta 联合拒绝采样，记录 seed/RNG 状态、proposal 上限和拒绝统计，耗尽即失败。默认配置不授权计算；用户独立批准的 [32候选/seed1预算](configs/sbi_0p1c_physical_pilot.json)已结束，作业37226在CPUcompute/c5耗时16分49秒，32/32数值完成；[验收报告](results/SBI_0.1C/dfn_pilot/37226/acceptance/report.md)保留实测经验包络32.7%等差距，不自动重交/补抽。正式模拟候选和分片入口已落实，见[论文规模计划](.superpowers/plans/sbi_0p1c_paper_scale_budget.md)。旧 1C 模型内部 theta_p 下界约 0.193 是历史 provenance：该模型、加载与验证代码已于 2026-10-13 退役，其新 proposal 下界 0 从不取自该值。
 
 初始状态采用准平衡等效定义：两极固相浓度均匀为 c_s,max×theta，电解液均匀 1200 mol·m⁻³，温度 298.15 K；电势由 DFN 求解。theta 描述本次 RPT 放电起点，不强制 SOC=100%、不调用 initial_soc 重设、不模拟没有证据的充电/静置准备。带载起始电压与 solver success 单独报告，不静默改成 prior 的筛选标准。
 
@@ -80,7 +82,7 @@ VITO 后线保留十颗 25°C 电芯、142 个源程序段、133 个容量/SOH�
 
 `x=[Q_Ah/3.5,(V_V-2.5)/1.7]`
 
-在源容量 0→末端均匀取点，线性插值 V，保留容量尺度，网络展平 200D。实验不加噪声、不裁剪电压、不按曲线自身末端容量归一化、不伪造时间。该输入不同于旧 1C 的 100D 时间—电压压缩输入，不能送给旧权重。
+在源容量 0→末端均匀取点，线性插值 V，保留容量尺度，网络展平 200D。实验不加噪声、不裁剪电压、不按曲线自身末端容量归一化、不伪造时间。该输入不同于旧 1C 的 100D 时间—电压压缩输入；旧 1C 权重与加载代码已于 2026-10-13 退役，不再有任何仓库内路径把 200D 观测送进旧权重。
 
 名义 forward 为 0.35 A CC 放电至 2.5 V，随后 2.5 V CV 至 0.175 A。当前诊断使用 Casadi safe、1e-3 容差、20/10/20/20/20 网格及 constant SEI；失败曲线不以固定低电压回填，未到命名 event 不算完成。模拟协议来自论文，不冒充测得 I/Step。
 
