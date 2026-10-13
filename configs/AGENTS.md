@@ -52,7 +52,6 @@
 | `route_a_gate2b_eol_6000.json` | `scripts/{build_eol_simulation_inventory,submit_eol_matrix,calibrate_eol_capacity}.py` + 三个测试 | legacy-but-live |
 | `rpt_short.json` / `rpt_long.json` | `degradation_config.json` 的 `default_rpt_config` 经 `simulator._load_rpt_config` 解析 | legacy-but-live |
 | `posterior_sampling_config.json` | **无人读取**；它是 `run_surrogate_calibration.py --export-posterior-config` 的**输出** | legacy-but-live |
-| `cell_specs/lg_hg2_spec.py` | 仓库内无消费者（2026-10-13 核查）。项目所有者声明它是活跃电芯，故保留 | 未使用，待确认 |
 
 `rl_lifecycle_config.json["constraints"]` 与 `src/evaluation/replay.py:DEFAULT_SHIELD_CONFIG` 逐字节同值（2026-10-13 核验）。两份是**有意重复**：前者是活性配置，后者是默认回退。改其一须同时确认另一份。
 
@@ -77,6 +76,9 @@
 | `experiment_plan_config.json` | `mvp-closed-loop-v1`（Oxford Kokam 计划），全仓库零引用 | 同上 |
 | `state_schema.json` | `schema_version 2.0.0`，全仓库零引用 | 同上 |
 | `cell_specs/oxford_kokam_spec.py` | 用户确认过时；仅被 `cell_specs/__init__.py` 导入，符号零外部消费者 | `git checkout ba4cd803714a5fb4e6b397f313391c0141f0193e -- configs/cell_specs/oxford_kokam_spec.py` |
+| `cell_specs/lg_hg2_spec.py` | 非主线电芯；仓库内零消费者。`data/LG_HG2/` 数据集仍在盘上但无任何处理代码读它 | `git checkout fa67a4124f69323a885df993098ac0aa8bb77117 -- configs/cell_specs/lg_hg2_spec.py` |
+
+删除后 `cell_specs/` 只余 `lg_mj1_spec.py` 与 `__init__.py`，与根 §3.1"唯一同构参数化为 `configs/cell_specs/lg_mj1_spec.py`"一致。非主线数据集（`data/LG_HG2/`、`LG_M50T/`、`Oxford_Kokam/`、`Pouches/`、`XJTU/`）按根 §1 保留在 `data/`，不在 `configs/` 下为它们保留参数化。
 
 ## 4. 发布与覆盖
 
