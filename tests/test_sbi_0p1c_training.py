@@ -74,14 +74,38 @@ def train(tmp_path, dataset, output="out", *, epochs=2, name="training_config.js
 
 
 def test_training_refuses_unauthorized_configuration_before_touching_output(tmp_path, dataset):
+    """The gate is a property of the config the trainer is handed, not of the file it was copied from.
+
+    This builds the unauthorized config explicitly instead of reading the registered one, because
+    the registered one is authorized as of the 2026-10-13 sign-off. What is being tested is that a
+    config without the triple is refused, and it is refused before any output exists.
+    """
     training = json.loads((ROOT / "configs/sbi_0p1c_training.json").read_text())
-    assert training["approved"] is False and training["training_allowed"] is False
-    assert training["authorization"] is None
+    training.update(dataset_root=str(dataset), dataset_manifest_sha256=digest(dataset / "manifest.json"),
+                    dataset_files_sha256={f: digest(dataset / f) for f in DATASET_FILES},
+                    approved=False, training_allowed=False, authorization=None)
     path = tmp_path / "unauthorized.json"
     path.write_text(json.dumps(training))
     with pytest.raises(ValueError, match="not authorized"):
         train_posterior(ROOT / "configs/sbi_0p1c_physical_prior.json", path, tmp_path / "out")
     assert not (tmp_path / "out").exists()
+
+
+def test_the_registered_recipe_carries_the_sign_off_that_authorizes_it():
+    """The registered 200-epoch recipe was signed off on 2026-10-13.
+
+    The sign-off is recorded in the config rather than only in a design note because that config is
+    the only thing an ``sbatch`` of the registered recipe reads: the authorization field is what
+    makes launching it a deliberate act. If the file loses the triple, the sbatch fails in
+    ``validate_training_config`` before a tensor is allocated.
+    """
+    registered = json.loads((ROOT / "configs/sbi_0p1c_training.json").read_text())
+    assert registered["approved"] is True and registered["training_allowed"] is True
+    assert registered["authorization_scope"] == "registered_recipe"
+    authorization = registered["authorization"]
+    assert isinstance(authorization, str) and "2026-10-13" in authorization
+    assert "sbi_0p1c_trainer.md" in authorization
+    assert "2026-10-13" in registered["authorization_note"]
 
 
 def test_training_requires_a_named_authorizer(tmp_path, dataset):

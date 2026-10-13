@@ -160,14 +160,14 @@ GNU9/Miniforge及pp进口检查、CPUcompute实时查询、bash语法与sbatch t
 
 训练ID是全局候选ID，不是压紧数组行号，须经`candidate_ids`用`searchsorted`映射（成功子集ID不连续）。数据集只读：训练器只校验哈希与覆盖，从不改写该目录。此检查点只是把已完成的模拟工程收口，训练与posterior仍未执行。
 
-## 200D→11D SNPE/NSF 训练器交付（2026-10-09，delivered_for_review，训练未执行）
+## 200D→11D SNPE/NSF 训练器交付（2026-10-09 交付审阅；2026-10-13 签署批准，训练仍未执行）
 
-签署清单（含两条待用户批准的偏离）见 [.superpowers/specs/sbi_0p1c_trainer.md](../../.superpowers/specs/sbi_0p1c_trainer.md)。本轮无新results产物：训练**未执行**，`configs/sbi_0p1c_training.json` 的 `approved=false`/`training_allowed=false`/`authorization=null`，校验器在任何 torch 代码之前抛错。
+签署清单与签署记录（含三条已确认条目）见 [.superpowers/specs/sbi_0p1c_trainer.md](../../.superpowers/specs/sbi_0p1c_trainer.md) §0。**2026-10-13 用户签署批准**：`configs/sbi_0p1c_training.json` 现为 `approved=true`/`training_allowed=true`/`authorization="2026-10-13 project-owner sign-off …"`，但**本轮不提交作业**——签署只授权、不排期，何时 `sbatch` 由用户决定；因此本目录**仍无新 results 产物**。校验器仍在任何 torch 代码之前检查这三项。同时决定训练后做全量 posterior 评估（`max_evaluation_points` 512→4,975）。**配方与 2026-10-09 交付逐字节相同**，本轮只改授权字段与评估上限。
 
 - 稳定入口：`sbi_0p1c_dataset`（冻结数据集校验）、`sbi_0p1c_training`（200D→11D SNPE/NSF，FCEmbedding 200→64）、`sbi_0p1c_posterior`（唯一发布推理对象，区域感知）、`sbi_0p1c_posterior_eval`（逐维描述性验证），CLI动作为 `train-posterior`/`evaluate-posterior`，执行走 `slurm/sbi_0p1c_training.sbatch`（GPUcompute）。
 - `configs/sbi_0p1c_training.json` 的**训练超参**逐字取自作者公开 `generate_model_MJ1.py` 第138–139行的 `inference.train(...)`：`max_num_epochs=200`、`learning_rate=5e-4`、`training_batch_size=256`、`clip_max_norm=21.0`、`validation_fraction=0`（作者自己写 0）。**flow 规格不是作者的**：作者第112–117行声明 `flow_step=9`/`bin=9`/`tail_bound=3.0`/`res_block=9`/`hidden_feature=256`，但第128行只调用 `posterior_nn(model="nsf", z_score_x='structured')`，这些值一个都没传入；因此 `num_transforms=5`、`num_bins=10` 是 sbi 0.26.1 默认值，`hidden_features=128` 是在默认 50 之上抬高的。两处已注明的偏离：`z_score_x` 由 `structured` 强制为 `none`（会丢掉 200 维通道结构），`hidden_features` 50→128（条件200D）。
-- 待批准偏离：`validation_fraction=0` 只能由外层200轮循环表达（round-0损失 `-log q(theta|x)` 不含先验项）；TARP 不实现（区域外密度恒为 `-inf`，先验↔保留坐标线段会离开区域）。两条都登记在配置/模块/报告中，不静默处理。
-- 验证产物（`evaluate-posterior`）为逐维 posterior均值偏差/RMSE、收缩、覆盖率、SBC秩直方图与χ²、区域外泄漏比、保留集负对数密度，全部带阈值注释且 `verdict_emitted: false`；SBC/覆盖率是描述性的（保留坐标来自成功条件化区域，校准保证不成立）。成本上限 `max_evaluation_points=512`（共4,975）为成本而非科学选择，最终报告应提高。
+- 待批准偏离（**2026-10-13 均已确认**）：`validation_fraction=0` 只能由外层200轮循环表达（round-0损失 `-log q(theta|x)` 不含先验项）；TARP 不实现（区域外密度恒为 `-inf`，先验↔保留坐标线段会离开区域）。两条都登记在配置/模块/报告中，不静默处理。
+- 验证产物（`evaluate-posterior`）为逐维 posterior均值偏差/RMSE、收缩、覆盖率、SBC秩直方图与χ²、区域外泄漏比、保留集负对数密度，全部带阈值注释且 `verdict_emitted: false`；SBC/覆盖率是描述性的（保留坐标来自成功条件化区域，校准保证不成立）。成本上限 `max_evaluation_points=4975`（共4,975，已等于全集）为成本而非科学选择，2026-10-13 由 512 提高，评估不再丢点。
 - 真实电芯不参与训练（`real_cells_used_for_training: false`），`posterior_generated`/`scientific_acceptance` 恒为 false。重复输出拒绝覆盖，staging后原子发布，源码漂移即拒载。
 
 ## 训练器 GPU 冒烟（2026-10-09 执行，产物于 2026-10-13 退役）
@@ -226,4 +226,4 @@ GNU9/Miniforge及pp进口检查、CPUcompute实时查询、bash语法与sbatch t
 
 退役带走的四条混淆（签署清单 §8.2 第 8/9/10/11 条）是**靠删除产物**而不是靠新增护栏解决的：`estimator.pt` 不再存在，`approved: true` 的复制件不再存在，过期内嵌路径不再存在。这四条的剩余风险只在于"未来某次冒烟又会留下一份同样够格的 `training/`"，因此重跑冒烟时仍应遵守 §9 的退役约定。
 
-- **登记配方 200 epoch 训练仍未执行**，`configs/sbi_0p1c_training.json` 仍为 `approved=false`/`training_allowed=false`/`authorization=null`，须待用户对两条偏离签署。
+- **登记配方 200 epoch 训练仍未执行**，但已由用户在 2026-10-13 签署批准：`configs/sbi_0p1c_training.json` 现为 `approved=true`/`training_allowed=true`/`authorization` 已填。签署只授权不排期，**提交时机由用户决定**；训练完成后按同一决定做全量 posterior 评估（4,975 点）。
