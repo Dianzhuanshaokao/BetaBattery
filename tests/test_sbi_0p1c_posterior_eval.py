@@ -112,7 +112,12 @@ def test_registered_validation_block_declares_what_is_and_is_not_computed():
     registered = json.loads((ROOT / "configs/sbi_0p1c_training.json").read_text())
     validation = registered["validation"]
     assert validation["run_tarp"] is False and "run_tarp_note" in validation
-    assert validation["num_samples"] == 1000 and validation["max_evaluation_points"] == 512
+    assert validation["num_samples"] == 1000
+    # 4975 is the frozen holdout's size, so the cap no longer drops any of it. The 2026-10-13
+    # sign-off asked for a whole-holdout evaluation, and the note that said to do so is gone
+    # rather than left standing as an instruction the config contradicts.
+    assert validation["max_evaluation_points"] == 4975
+    assert "Raise it" not in validation["max_evaluation_points_note"]
     assert validation["seed"] != registered["training"]["seed"]
     assert "calibration guarantee" in validation["note"]
     assert "tarp" in registered["validation"]["run_tarp_note"].lower()

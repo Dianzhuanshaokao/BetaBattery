@@ -256,11 +256,32 @@ def test_simulation_collect_cli_requires_explicit_frozen_run(portable_checkout):
     assert result.returncode != 0 and "--run-root is required" in result.stderr
 
 
-def test_train_posterior_cli_refuses_the_unauthorized_default_contract(portable_checkout):
+def test_train_posterior_cli_refuses_an_unauthorized_contract(portable_checkout):
+    """The gate is what makes an accidental `sbatch` a no-op, and it has to hold on the CLI path.
+
+    This hands the CLI an explicitly unauthorized copy rather than relying on the registered
+    config's state: the registered contract has been authorized since the 2026-10-13 sign-off, so
+    reading it here would have stopped testing the gate and started testing the calendar.
+    """
+    root = portable_checkout
+    contract = json.loads((root / "configs/sbi_0p1c_training.json").read_text())
+    contract.update(approved=False, training_allowed=False, authorization=None)
+    path = root / "unauthorized_training.json"
+    path.write_text(json.dumps(contract))
+    result = cli(root, "train-posterior", "--training-config", path)
+    assert result.returncode != 0
+    assert "not authorized" in result.stderr
+    assert not (root / "results/SBI_0.1C/training").exists()
+
+
+def test_the_authorized_default_contract_still_publishes_nothing_without_its_dataset(portable_checkout):
+    """The registered contract now passes the gate, so the CLI walks on to the frozen dataset --
+    which a checkout without `results/` does not carry. It must still stop there, cleanly."""
     root = portable_checkout
     result = cli(root, "train-posterior")
     assert result.returncode != 0
-    assert "not authorized" in result.stderr
+    assert "not authorized" not in result.stderr
+    assert "missing frozen dataset manifest" in result.stderr
     assert not (root / "results/SBI_0.1C/training").exists()
 
 
