@@ -14,6 +14,17 @@ from calibration.sbi_0p1c_split import prepare_real_split
 from calibration.sbi_0p1c_simulation import prepare_simulations, collect_simulations
 
 
+def _parse_drift_acceptances(entries, parser):
+    """Turn repeated NAME=RATIONALE flags into the mapping verify_training_run expects."""
+    acceptances = {}
+    for entry in entries or ():
+        name, separator, rationale = entry.partition("=")
+        if not separator or not rationale.strip():
+            parser.error("--accept-source-drift takes NAME=RATIONALE, and the rationale cannot be empty")
+        acceptances[name.strip()] = rationale.strip()
+    return acceptances or None
+
+
 def main():
     root = Path(__file__).resolve().parents[1]
     data_parent = Path(os.getenv("BETABATTERY_DATA_DIR", root / "data"))
@@ -31,6 +42,9 @@ def main():
                              "posterior root for evaluate-posterior")
     parser.add_argument("--epochs", type=int, help="short verification run only; recorded as a recipe deviation")
     parser.add_argument("--device", help="short verification run only; recorded as a recipe deviation")
+    parser.add_argument("--accept-source-drift", action="append", metavar="NAME=RATIONALE",
+                        help="evaluate-posterior only: accept that one tracked source file changed after the run "
+                             "published, with the reason. Repeatable; recorded verbatim in the report")
     parser.add_argument("--output-dir", type=Path, default=results_parent / "SBI_0.1C")
     parser.add_argument("--source-audit-root", type=Path,
                         default=results_parent / "joule_mj1/discharge_source_audit")
@@ -63,7 +77,8 @@ def main():
         if args.run_root is None:
             parser.error("--run-root is required for evaluate-posterior")
         report = evaluate_posterior(args.config, args.training_config, args.run_root, args.output_dir,
-                                    device=args.device or "cpu")
+                                    device=args.device or "cpu",
+                                    accepted_source_drift=_parse_drift_acceptances(args.accept_source_drift, parser))
         print(json.dumps(report, indent=2))
         return
     if args.action == "split":

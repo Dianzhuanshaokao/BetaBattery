@@ -49,6 +49,18 @@ training_config="${SBI_0P1C_TRAINING_CONFIG:-configs/sbi_0p1c_training.json}"
 output_dir="${SBI_0P1C_EVAL_OUTPUT:-results/SBI_0.1C}"
 run_root="${SBI_0P1C_RUN_ROOT:-results/SBI_0.1C/training}"
 
+# One registered source-drift acceptance, and only this one. Between job 38056
+# publishing and this evaluation, src/calibration/sbi_0p1c_posterior.py gained the
+# device placement fix that job 38068 died without. That file also holds the training
+# entry points, but the fix touches only the sampling wrapper -- it moves caller
+# tensors to the estimator's device and changes no weight, no prior, no region mask
+# and no seed -- so the evaluated posterior is 38056's, not a re-run's. Re-running
+# instead would swap in different weights (device_identity records
+# deterministic_algorithms false), which is a larger change to the result than the
+# drift itself. verify_training_run records this verbatim in the report and still
+# refuses any other drifted file.
+source_drift='src/calibration/sbi_0p1c_posterior.py=device placement only (job 38068 fix); no weight, prior, region mask or seed is affected'
+
 echo "Job ID:   ${SLURM_JOB_ID}"
 echo "Node:     ${SLURMD_NODENAME:-$(hostname)}"
 echo "Start:    $(date -Is)"
@@ -73,6 +85,7 @@ fi
     --training-config "${training_config}" \
     --run-root "${run_root}" \
     --output-dir "${output_dir}" \
-    --device cuda
+    --device cuda \
+    --accept-source-drift "${source_drift}"
 
 echo "Finish:   $(date -Is)"
