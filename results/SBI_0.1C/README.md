@@ -257,6 +257,47 @@ GNU9/Miniforge及pp进口检查、CPUcompute实时查询、bash语法与sbatch t
 **这次运行说明不了什么**：真实 RPT 没有 11D 真值，所以重合度是**唯一**可得的证据，而它无法把"参数正确"与"这组参数恰好复现了这一条曲线"区分开。报告里 `parameter_truth_available: false`、`verdict_emitted: false`，没有阈值、没有通过/不通过。它也不构成模型适用性验收：起点偏低、膝部偏差都指向固定物理（constant SEI，无 7D ageing）与这条老化曲线的差距。弱辨识维度上的 posterior 宽度仍是先验宽度，不是数据给出的结论。
 
 
+## 全部 RPT 曲线闭环与指标汇总（2026-10-13，作业 38121，COMPLETED）
+
+把 38078 的单曲线闭环扩到**全部 401 条**已编码曲线。预算 `configs/sbi_0p1c_closed_loop.json`，代码 `src/calibration/sbi_0p1c_closed_loop.py` + `scripts/run_sbi_0p1c_closed_loop.py`，Slurm `slurm/sbi_0p1c_closed_loop.sbatch`，产物目录 [`closed_loop/`](closed_loop/)。CPUcompute/c9，`00:57:31`，退出码 `0:0`。
+
+**选谁**：`records.csv` 里全部 `encoded_not_inferred` 行，按登记顺序逐条取，逐条比对 `report.json` 字段与观测 SHA（4 条未编码只保留原因，不修补）。**没有按曲线观感选入或排除的余地**。协议不额外推断——登记成员路径 `<prefix>/<prefix>_<cell>.csv` 的前缀就是该电芯到本圈的协议史，对全部 405 行核验一致、0 处不符。求解器与协议逐字取自 `configs/sbi_0p1c_physical_pilot.json`；权重仍经 38078 那条唯一的 `accepted_source_drift` 钉死，读到的还是 38056 的 posterior。
+
+**做了什么**：每条曲线 3 次 DFN 正向（后验均值 + `theta_p_init` 10%/90% 分位最近抽样，与 38078 同规则）加 1 次**共享参数基线**（各曲线后验均值的逐维均值）= 1,604 次求解。
+
+| 覆盖量 | 值 |
+|---|---:|
+| 登记行 / 已编码 / 未编码 | 405 / 401 / 4 |
+| 成功识别曲线 | 401 |
+| 抽样失败 / 坐标失败 | 0 / 0 |
+| 正向尝试 / 成功 / 失败 | 1604 / 1598 / **6** |
+
+6 次失败全部是 `posterior_draw_high`、全部 `ForwardModelFailure: 'Event exceeded in initial conditions'`——放电起点本身已越过 2.5 V 事件（cell 15/21/22/27/50/56，200–500 圈）。这与该标签起点偏差最大（中位 −50…−62 mV）一致。**失败不作废、不补抽、不回填**；它们以 `status=failed` 的整行留在 `metrics.csv`。
+
+> **读 `failures.csv` 时注意**：本次发布的 `closed_loop/failures.csv` **只有表头（0 行）**，而这**不代表零失败**——它是 38121 发布时的分工，当时 `failures.csv` 只登记"从未走到正向"的曲线（抽样/坐标失败，本次确为 0），6 次正向求解失败只写在 `metrics.csv` 里，`report.md` 的覆盖表也照实报了 6。2026-10-13 已按用户决定在代码里修正：`forward_solve` 失败现在也写进 `failures.csv`（带 `label` 列），`forward_solves_failed` 与文件同源，报告文本同步说明。**已发布的 38121 产物不改写、不重跑**，故这份文件保持原样。
+
+**指标汇总（全 Q 电压 RMS 中位数，mV）**
+
+| 标签 | overall | development | validation | test |
+|---|---:|---:|---:|---:|
+| `posterior_mean` | 57.4 | 57.3 | 57.7 | 57.6 |
+| `posterior_draw_low` | 27.0 | 27.1 | 26.7 | 27.1 |
+| `posterior_draw_high` | 31.3 | 30.9 | 32.7 | 31.0 |
+| `shared_coordinate_baseline` | 60.4 | 60.3 | 60.2 | 61.5 |
+
+逐曲线反演相对共享基线的中位增益：**−2.9 mV**（负=反演更贴合）。
+
+三点读法：
+
+1. **后验均值是三个坐标里最差的一个**（57.4 mV vs 27.0/31.3），而且只有它系统性高估容量（中位 Δ容量 +41 mAh），两个分位抽样反而落在零附近（−1.0/+1.4 mAh）。均值不是这套指标下的最佳点估计，这是 38078"均值不是最好那条"在 401 条曲线上的确认。
+2. **随老化圈数单调变差**：`posterior_mean` 中位 RMS 46.6（100 圈）→ 62.3 mV（500），起点偏差 −22.4 → −42.4 mV，Δ容量 20.7 → 47.6 mAh。固定物理（constant SEI、无 7D ageing）对越老的曲线越是高估电压与容量。
+3. **基线只在低圈数可用**：100/200 圈它反而比后验均值更贴合（42.0/27.6 mV），到 300/400/500 圈崩掉（60.4/85.3/99.8 mV，Δ容量中位最高 +138 mAh）。逐曲线反演的退化比共享坐标平缓得多。
+
+分片之间几乎无法区分（development/validation/test 的均值 57.3/57.7/57.6，低分位 27.1/26.7/27.1）——**但这不构成盲测结果**：没有 11D 真值，且 38078 已反演过 development 里的一条曲线。`verdict_emitted: false`、`acceptance_threshold: null`，不构成适用性、11D 可辨识性或 7D 验收。
+
+产物：`metrics.csv`（1,604 行，含失败行）、`failures.csv`、`summary.json`、`report.md`、`posterior_summary.npz`、`simulated_qv.npz`、`rms_by_checkpoint.png`、`capacity_delta.png`、`rms_by_piece.png`、`representative_overlays.png`、`manifest.json`。
+
+
 ## 训练器 GPU 冒烟（2026-10-09 执行，产物于 2026-10-13 退役）
 
 用户批准两项工程改动并批准先跑极短 GPU 冒烟：**逐轮日志**与**周期 checkpoint**。二者不触碰任何科学选择（loss、训练行、切分、prior、区域、权重），详见 [.superpowers/specs/sbi_0p1c_trainer.md](../../.superpowers/specs/sbi_0p1c_trainer.md) §8/§9。

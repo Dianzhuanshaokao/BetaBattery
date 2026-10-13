@@ -60,7 +60,7 @@
 
 ### 3.2.1 主线配置的消费者（删除后复核）
 
-删除后重跑消费者审计，主线配置全部保有活跃消费者：`sbi_0p1c_physical_prior.json`（19）、`sbi_0p1c_training.json`（8）、`sbi_0p1c_real_split.json`（6）、`sbi_0p1c.json`（5，全部在测试/CLI 的显式 `--config`）、`sbi_0p1c_simulation.json`（3）、`sbi_0p1c_real_identification.json`（3）、`sbi_0p1c_pilot.json`（3）、`sbi_0p1c_physical_pilot.json`（2）、`sbi_0p1c_joint_validation.json`（1，`slurm/sbi_0p1c_dfn_pilot.sbatch`）、`mj1_li2025_7d_informative_prior.json`（3）、`cell_specs/lg_mj1_spec.py`（5）。
+删除后重跑消费者审计，主线配置全部保有活跃消费者：`sbi_0p1c_physical_prior.json`（19）、`sbi_0p1c_training.json`（8）、`sbi_0p1c_real_split.json`（6）、`sbi_0p1c.json`（5，全部在测试/CLI 的显式 `--config`）、`sbi_0p1c_simulation.json`（3）、`sbi_0p1c_real_identification.json`（3）、`sbi_0p1c_closed_loop.json`（3：`scripts/run_sbi_0p1c_closed_loop.py` 默认值、`slurm/sbi_0p1c_closed_loop.sbatch`、`tests/test_sbi_0p1c_closed_loop.py`）、`sbi_0p1c_pilot.json`（3）、`sbi_0p1c_physical_pilot.json`（2）、`sbi_0p1c_joint_validation.json`（1，`slurm/sbi_0p1c_dfn_pilot.sbatch`）、`mj1_li2025_7d_informative_prior.json`（3）、`cell_specs/lg_mj1_spec.py`（5）。
 
 ### 3.3 已结束预算（冻结，只读）
 
