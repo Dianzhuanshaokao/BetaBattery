@@ -43,6 +43,8 @@
 
 VITO的1C模型、raw-flow BOL、masked likelihood、exposure及DVA为显式legacy回归，保留原科学边界与输出，不作为Joule默认。旧模型theta_p prior约0.193不被新proposal下界0覆盖。
 
+**2026-10-13 退役（surrogate/Oxford 校准线）**：`run_surrogate_calibration.py`、`surrogate_result_index.py`、`visualize_sampling_shard.py`、`oxford_cp_window_comparison.py` 及对应四个测试已删除。判据是依赖审计：这四个模块在测试之外零消费者（`run_surrogate_calibration` 只被同样已死的 `visualize_sampling_shard` 引用），且不属于根§1/data §1 保护的 legacy 回归。它们是 Oxford/VITO 时代的代理模型标定线，根§4 已判定不套用 Joule。恢复：`git checkout <父提交> -- src/calibration/{run_surrogate_calibration,surrogate_result_index,visualize_sampling_shard,oxford_cp_window_comparison}.py tests/test_{surrogate_calibration,surrogate_result_index,visualize_sampling_shard,oxford_cp_window_comparison}.py`。连带后果：`configs/posterior_sampling_config.json` 失去唯一产出者，现为零引用孤儿（见 configs/AGENTS §3.2）。相邻的 `run_single_comparison`/`run_sequential_calibration`/`plot_predictive_check` 仍有活性消费者（含 `slurm/run_single_comparison.sbatch`），未删。
+
 ## 5. 验证与卫生
 
 轻量验证：PYTHONPATH=src:. python -m pytest tests/test_sbi_0p1c_*.py -q。初态检查只处理模型参数/初始条件，禁止真实solve；CLI使用无scratch/旧权重的隔离checkout合成fixture。

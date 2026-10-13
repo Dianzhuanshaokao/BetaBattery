@@ -7,7 +7,7 @@
 - Joule 81-cell 参与当前 SBI_0.1C 开发，结果为 Joule-adapted，不再作为同一数据的外部盲验证。论文 10.1016/j.joule.2026.102343，主数据 10.17632/p5vbbytz3x.1，官方软件/discharge 10.5281/zenodo.17844207。
 - VITO/4TU 25°C 的清洗和已发布标签保持冻结；45°C 非当前主线。来源 10.4121/13739296.v1，十颗 78/79/82/83/85/86/87/88/89/91。
 - 同为 MJ1 或相同 cell 数字不能跨来源复用身份、标签、容量 reference 或测量 ID。
-- Oxford/Kokam、M50T、XJTU、Pouches 等保留历史回归，不作为主线默认。
+- Oxford/Kokam、M50T、XJTU、Pouches 等保留历史回归数据，不作为主线默认。Oxford/Kokam 的**处理代码**已于 2026-10-13 退役（`process_oxford_kokam.py`、`src/degradation/ocv_fitting.py`、`src/calibration/oxford_cp_window_comparison.py` 及其测试），raw/cleaned 数据仍在盘上但不再有仓库内处理入口。
 
 ## 2. 下载、校验与只读边界
 
