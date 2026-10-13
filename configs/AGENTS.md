@@ -1,0 +1,94 @@
+# configs/ 配置合同目录
+
+继承根 `AGENTS.md`。本文件只定义本目录的边界、命名与现行清单；长运行历史、作业结论、验收数值一律写在根 `AGENTS.md` / `README.md` / `results/SBI_0.1C/README.md`，不在此复制。
+
+## 1. 职责与边界
+
+- `configs/` 存放**运行合同**：一次运行需要哪些科学选择、预算、切分、认证门，以及每份产物的绑定哈希。不放数据（`data/`）、不放结果（`results/`）、不放可复用计算（`src/`）。
+- 唯一例外是 `cell_specs/`：固定物理模型的同构参数化本身就是代码，因此以 Python 模块形式留在本目录。
+- 本目录的文件多为**科学选择**（prior、边界、切分、预算、solver、loss）。按根 §7，改动这些值须用户确认；本轮已确定的 §3/§4 不反复询问。
+- 配置只描述"要做什么"，不描述"已经做了什么"。作业号、耗时、节点、验收数值属于证据，写在根双文档与 `results/` 索引里。
+
+## 2. 命名规范
+
+| 适用对象 | 规则 | 例 |
+| --- | --- | --- |
+| 0.1C SBI 主线 | `sbi_0p1c_<purpose>.json` | `sbi_0p1c_physical_prior.json` |
+| 通用 Joule 文件 | `joule_mj1_<purpose>` | `joule_mj1_<purpose>.json` |
+| RPT 协议 | `rpt_<name>.json`，`<name>` 是**运行期 key** | `rpt_short.json` |
+| 电芯参数化 | `cell_specs/<vendor>_<model>_spec.py`，模块内符号带型号后缀 | `lg_mj1_spec.py` → `get_base_params_mj1` |
+| 其它 | ASCII lower_snake_case，`.json` | `rl_lifecycle_config.json` |
+
+禁止：
+
+- 文件名写版本号、`new`/`final`/`latest`/`v2`/`test2`、`_tmp`。版本进 metadata/Git；重复运行以作业号或 UTC run ID 区分（`results/` 的既有约定）。
+- 用两份文件表达同一个合同。同一功能只有一份权威配置和入口；旧入口显式标 legacy，不与新入口双向维护。
+- 就地改写已冻结的科学配置。新的科学决定→新文件，旧文件留作历史快照并登记哈希。
+- 因"看起来没人用"就删除 `configs/` 下的文件。见 §5 的两条陷阱。
+
+## 3. 现行清单
+
+### 3.1 主线（SBI_0.1C，Joule LG INR18650-MJ1 25 °C）
+
+| 文件 | 角色 | 状态 |
+| --- | --- | --- |
+| `sbi_0p1c_physical_prior.json` | 11D 物理 prior v1，`--config` 默认值；登记作者来源 SHA 与固定模型 SHA；联合拒绝采样域 | mainline |
+| `sbi_0p1c_real_split.json` | 冻结 57/12/12 电芯 ID 切分 | mainline |
+| `sbi_0p1c_simulation.json` | 50,000 数学候选预算、100×500 分片、`seed20261007`/`split_seed20261008`，绑定候选与源码哈希 | mainline |
+| `sbi_0p1c_training.json` | 训练配方（SNPE/NSF 200D→11D）+ **认证三元组** + `max_evaluation_points` | mainline |
+| `cell_specs/lg_mj1_spec.py` | 唯一同构参数化；根 §3.1 全部固定量 | mainline |
+| `mj1_li2025_7d_informative_prior.json` | 7D 退化机理三角先验（根 §4）；属 Stage B–F 目标合同，当前训练不消费 | mainline |
+
+只有 `sbi_0p1c_training.json` 携带**计算授权门**：`approved`/`training_allowed` 必须为 true 且 `authorization` 是具名人类字符串，`authorization_scope ∈ ("registered_recipe","smoke")`。校验器在任何 torch 代码之前抛错；`smoke` 必须显式给 `--epochs` 且 ≤ `SMOKE_EPOCH_CAP`。授权只允许运行，不代替排期。
+
+### 3.2 历史但仍在运行（旧管线，有活跃消费者或活跃测试）
+
+| 文件 | 谁在读 | 状态 |
+| --- | --- | --- |
+| `degradation_config.json` | `src/degradation/{simulator,eol_backend,data_factory}.py`、多个 calibration 脚本；内含 RPT 调度的 `default_rpt_config` | legacy-but-live |
+| `calibration_spec.json` | `src/calibration/{plot_simulation_results,plot_sbi_posterior}.py` | legacy-but-live |
+| `rl_lifecycle_config.json` | `src/rl/train_agent.py`、`scripts/run_end_to_end_rollout.py`、`tests/conftest.py`；其 `constraints` 块是 SafetyShield 的活性来源 | legacy-but-live |
+| `rl_config.json` | `tests/test_rl.py` | legacy-but-live |
+| `route_a_gate2b_eol_6000.json` | `scripts/{build_eol_simulation_inventory,submit_eol_matrix,calibrate_eol_capacity}.py` + 三个测试 | legacy-but-live |
+| `rpt_short.json` / `rpt_long.json` | `degradation_config.json` 的 `default_rpt_config` 经 `simulator._load_rpt_config` 解析 | legacy-but-live |
+| `posterior_sampling_config.json` | **无人读取**；它是 `run_surrogate_calibration.py --export-posterior-config` 的**输出** | legacy-but-live |
+| `cell_specs/lg_hg2_spec.py` | 仓库内无消费者（2026-10-13 核查）。项目所有者声明它是活跃电芯，故保留 | 未使用，待确认 |
+
+`rl_lifecycle_config.json["constraints"]` 与 `src/evaluation/replay.py:DEFAULT_SHIELD_CONFIG` 逐字节同值（2026-10-13 核验）。两份是**有意重复**：前者是活性配置，后者是默认回退。改其一须同时确认另一份。
+
+### 3.3 已结束预算（冻结，只读）
+
+以下文件由用户逐次单独批准的作业消耗完毕，被根 `AGENTS.md`、`README.md`、`results/SBI_0.1C/README.md` **按路径引用**，因此不得删除、不得就地改哈希、不得自动重交：
+
+- `sbi_0p1c.json`（作者 box 基线，作业 37206）
+- `sbi_0p1c_pilot.json`
+- `sbi_0p1c_physical_pilot.json`（作业 37226，32 候选/seed1）
+- `sbi_0p1c_region_validation.json`（作业 37254）
+- `sbi_0p1c_transport_endpoint.json`（作业 37256）
+- `sbi_0p1c_joint_validation.json`（作业 37261）
+
+"已结束"是科学记账：失败不补抽，成功选择效应须显式登记（根 §3.3）。
+
+### 3.4 本轮删除（2026-10-13）
+
+| 文件 | 删除依据 | 恢复 |
+| --- | --- | --- |
+| `constraints_config.json` | 与 `rl_lifecycle_config.json["constraints"]` 逐字节相同，无独立消费者 | `git checkout 0caecb1 -- configs/constraints_config.json` |
+| `experiment_plan_config.json` | `mvp-closed-loop-v1`（Oxford Kokam 计划），全仓库零引用 | 同上 |
+| `state_schema.json` | `schema_version 2.0.0`，全仓库零引用 | 同上 |
+| `cell_specs/oxford_kokam_spec.py` | 用户确认过时；仅被 `cell_specs/__init__.py` 导入，符号零外部消费者 | `git checkout ba4cd803714a5fb4e6b397f313391c0141f0193e -- configs/cell_specs/oxford_kokam_spec.py` |
+
+## 4. 发布与覆盖
+
+- 运行产物经 staging 后原子发布，拒绝覆盖已有科学输出；失败运行保留可诊断原因，不留半成品。
+- 配置若绑定源码/候选/数据集哈希，发布前重算并在报告中登记漂移。
+- 配置异常（解析失败、缺字段、域不一致）应中止本次运行，不静默回退默认值。
+
+## 5. 两条会误判的陷阱
+
+1. **按符号找消费者，不要按文件名找。** `configs/cell_specs/__init__.py` 用 `from .<module> import` 重导出，`from configs.cell_specs import lg_mj1_spec` 这类写法既绕开重导出名，也让"文件名 grep"漏掉真实依赖。确认某电芯参数化是否死代码，要 grep 符号名（如 `get_base_params_mj1`）与 `cell_specs` 两者。
+2. **RPT 配置是算出来的路径。** `src/degradation/simulator.py:_load_rpt_config` 把无后缀的 `name` 解析为 `configs/rpt_<name>.json`。`rpt_long.json` 在源码里没有任何字面量出现，却仍是活配置；判定它死会删掉运行期依赖。判活要查 `degradation_config.json` 的 `default_rpt_config` 与调用点的实参。
+
+## 6. 收尾责任
+
+新增或修改本目录文件后，须同步本清单与根双文档中的状态行，并在同一轮说明：新增/修改/删除了哪些文件、依据、消费者、恢复方式。删除只做小批、可恢复、已登记的操作；不得递归清除目录。
