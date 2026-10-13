@@ -170,22 +170,60 @@ GNU9/Miniforge及pp进口检查、CPUcompute实时查询、bash语法与sbatch t
 - 验证产物（`evaluate-posterior`）为逐维 posterior均值偏差/RMSE、收缩、覆盖率、SBC秩直方图与χ²、区域外泄漏比、保留集负对数密度，全部带阈值注释且 `verdict_emitted: false`；SBC/覆盖率是描述性的（保留坐标来自成功条件化区域，校准保证不成立）。成本上限 `max_evaluation_points=512`（共4,975）为成本而非科学选择，最终报告应提高。
 - 真实电芯不参与训练（`real_cells_used_for_training: false`），`posterior_generated`/`scientific_acceptance` 恒为 false。重复输出拒绝覆盖，staging后原子发布，源码漂移即拒载。
 
-## 训练器 GPU 冒烟与运行期可观测性（2026-10-09，工程验证，正式训练未执行）
+## 训练器 GPU 冒烟（2026-10-09 执行，产物于 2026-10-13 退役）
 
 用户批准两项工程改动并批准先跑极短 GPU 冒烟：**逐轮日志**与**周期 checkpoint**。二者不触碰任何科学选择（loss、训练行、切分、prior、区域、权重），详见 [.superpowers/specs/sbi_0p1c_trainer.md](../../.superpowers/specs/sbi_0p1c_trainer.md) §8/§9。
 
-冒烟用专用配置 `configs/sbi_0p1c_training_smoke.json`（与登记配置仅六处有意差异，`authorization_scope: "smoke"`、`checkpoint_every_epochs: 1`），`--epochs 2`，跑完整 44,773 行训练集，**不是正式配方**。
+冒烟用专用配置（`authorization_scope: "smoke"`、`checkpoint_every_epochs: 1`），`--epochs 2`，跑完整 44,773 行训练集，**不是正式配方**。
 
-| 作业 | 节点 | 结果 | 产物 |
+| 作业 | 节点 | 结果 | 退役前路径 |
 |---|---|---|---|
 | 37747 | c3 | FAILED 退出1（训练成功并完整发布，worker 摘要在其后崩溃） | `smoke.attempt1/` |
-| 37748 | c3 | COMPLETED 退出0，25 秒 | `smoke/` |
+| 37748 | c3 | COMPLETED 退出0 | `smoke/` |
 
-- 实测每 epoch 中位数 **8.08 s**，登记配方 200 epoch 外推 **26–28 分钟**（12 小时上限宽裕）。该外推只在同节点 c3、同驱动（570.133.07）下测得，且冒烟把 `checkpoint_every_epochs` 设为 1（每轮写 7.3 MB 快照），正式配方每 10 轮一次——因此偏保守。唯一可能使其变慢的机制是 27 分钟尺度上的热降频，2-epoch 运行看不到。
-- 两次独立作业的 `estimator.pt` **逐字节相同**（SHA-256 `75b90056…`），每轮损失相同（6.517033 → 4.688022）；8 个源码哈希中 7 个一致（唯一差异是修复过的 worker 包装脚本），`config_sha256`/`package_versions` 一致。未设 `torch.use_deterministic_algorithms`，跨节点未验证。
+两次运行的共同报告值：`epochs=2`、`epochs_planned=200`、`epochs_overridden=true`、`registered_recipe_reproduced=false`、`steps_per_epoch=174`、`rows_per_epoch=44,544`、`rows_withheld_from_training=229`、`optimizer_steps=348`、`training_example_count=44,773`、`validation_example_count=4,975`、`checkpoints_written=2`、`solver_success_conditioned_dataset=true`、`posterior_generated=false`、`scientific_acceptance=false`、`real_cells_used_for_training=false`。**这两次运行不构成 posterior、辨识性或适用性证据**，也不是 200-epoch 配方的复现。
+
+- 实测每 epoch 中位数 **8.08 s**（37748 first/median/last = 8.369 / 8.079 / 7.789 s，wall 18.5 s；attempt1 = 10.289 / 9.015 / 7.740 s，wall 23.0 s），登记配方 200 epoch 外推 **26–28 分钟**（12 小时上限宽裕）。该外推只在同节点 c3、同驱动（570.133.07）下测得，且冒烟把 `checkpoint_every_epochs` 设为 1（每轮写 7.3 MB 快照），正式配方每 10 轮一次——因此偏保守。唯一可能使其变慢的机制是 27 分钟尺度上的热降频，2-epoch 运行看不到。
+- 逐轮损失两次完全相同：`6.517032754832301` → `4.6880222339739746`（`optimizer_steps` 174 → 348）。
+- 两次独立作业的 `estimator.pt` **逐字节相同**（SHA-256 `75b9005639df7cfab5dafc1769f7b54153a33330b42a23fee554405d7a1b84ec`）；8 个源码哈希中 7 个一致，唯一差异是修复过的 worker 包装脚本（`1f25429d…` → `78e2177d…`），`base_config.json` 与 `estimator_spec.json` 哈希一致。未设 `torch.use_deterministic_algorithms`，跨节点未验证。
 - 冒烟暴露并修掉一个真实缺陷：worker 在训练成功后打印摘要时从 manifest 取只存在于 report 的字段而 `KeyError` 退出。此前该路径无测试覆盖。
-- 冒烟产物自身全部标记为未验收：`registered_recipe_reproduced: false`（deviation `["epochs"]`）、`posterior_generated: false`、`scientific_acceptance: false`、`real_cells_used_for_training: false`。**这两次运行不构成 posterior、辨识性或适用性证据**，也不是 200-epoch 配方的复现。
-- `training.progress/`（逐轮 `epochs.jsonl` 与滚动 `checkpoint.pt`）位于发布目录之外，不属已发布工件；重试拒绝复用它，`resume_supported` 恒为 false。两者均在 git 忽略的 `results/` 下，未提交。
-- attempt1 是**移走**而非被覆盖的，其 `moved_into_place.json` 登记搬迁与逐文件 SHA；该目录内嵌的 `run_root`/`progress_directory` 仍是搬迁前的路径，属历史值，现在指向 37748 的目录。
-- 阅读时留意（详见签署清单 §8.2）：发布件内嵌的 `training/training_config.json` 带 `approved: true`/`training_allowed: true`（受 `authorization_scope: "smoke"` 限定，但只 grep `approved` 会先命中 `true`）；`status: "training_complete"` 与 `epochs_planned: 200` 并排出现 `epochs: 2`；`estimator.pt` 本身是可加载的完整 11D NSF，唯一机器护栏是 `posterior_generated: false`。
+
+### 退役（2026-10-13，工程清理）
+
+删除 `results/SBI_0.1C/smoke/`、`results/SBI_0.1C/smoke.attempt1/` 与 `configs/sbi_0p1c_training_smoke.json`（共约 19 MB，含两份 2.4 MB `estimator.pt` 与两份 7.3 MB `checkpoint.pt`）。
+
+理由是它们正是签署清单 §8.2 第 8/9/10/11 条描述的混淆源：发布件内嵌 `approved: true`、`status: "training_complete"` 与 `epochs: 2` 并排、`smoke.attempt1` 内嵌路径仍指向 37748 的目录、`estimator.pt` 本身是可加载的完整 11D NSF。正式训练会在同一 `results/SBI_0.1C/` 下发布同名 `training/` 目录，留着这两份半成品只会让"哪一个是真结果"必须逐字比对哈希才能回答。退役同时回收了 `configs/sbi_0p1c_training_smoke.json` 里那份已被消费、却仍写着 `training_allowed: true` 的授权令牌。
+
+`results/` 被 Git 忽略，两个产物目录**不可从版本控制恢复**，故逐文件 SHA-256 与逐轮日志保全如下（冒烟配置与 37748 发布的 `training_config.json` 逐字节相同，SHA-256 `78c70343398433c14f1532090602a99bc6ff3070c74e29ad7fa3237357686d0c`）。
+
+`smoke/`（37748）：
+
+    75b9005639df7cfab5dafc1769f7b54153a33330b42a23fee554405d7a1b84ec  training/estimator.pt
+    be9d17a337ecd46fb7ad8c70f42bd79d798be7f62cc07d6b58a27a55b612289b  training/base_config.json
+    cc0adaa35d7775d9e4d9f8fc1cb9344a0fd71b02f387d2dd3ab28c395d945870  training/estimator_spec.json
+    d1a92650e1d9a9cc6ad585ca14b859502fdff3ef1673bca2e731f31bb7706b9d  training/manifest.json
+    bc3caf87feb9763466dfc43813375bdbddee5d3d973ca5c31ff080134510c34b  training/training_report.json
+    78c70343398433c14f1532090602a99bc6ff3070c74e29ad7fa3237357686d0c  training/training_config.json
+    5cf1e9b8b76c3fbcc2ea0c288d30475131a0152b5f657d4f318591cc266394b6  training.progress/epochs.jsonl
+    f62397f6f525c109732f2710dddeef2abb2c2ea8ba6987ddabcffc2b5b03cd4a  training.progress/checkpoint.pt
+
+`smoke.attempt1/`（37747）：`estimator.pt`、`base_config.json`、`estimator_spec.json`、`training_config.json` 四个文件与上一组逐字节相同，其余五个如下。
+
+    7b49f28e466d8abc20c44b23b20f1c970679e817be7518cabda43a6a6ad527eb  training/manifest.json
+    21491034dcc93e5004eacac42e11b1c940fa38e357da06b1fc3c01bc9d8ae92c  training/training_report.json
+    1fac5b673c21ac6f71c9753c080c851e4236a6b4ab35cb59e6ddab4db85e9ed4  training.progress/checkpoint.pt
+    13516100c1c9d0177e327bb18c150821eab336d1b8524c107ebe9090fa5bff8f  training.progress/epochs.jsonl
+    1165dabb07138ec616389072673a51f6adc1e4adee375efdedfaea49dae971c0  moved_into_place.json
+
+逐轮日志原文（`epochs.jsonl`，两目录各两行）：
+
+    # smoke/ (37748)
+    {"epoch": 1, "of": 2, "loss": 6.517032754832301, "elapsed_s": 8.36929988861084, "median_elapsed_s": 8.36929988861084, "optimizer_steps": 174}
+    {"epoch": 2, "of": 2, "loss": 4.6880222339739746, "elapsed_s": 7.788573265075684, "median_elapsed_s": 8.078936576843262, "optimizer_steps": 348}
+    # smoke.attempt1/ (37747)
+    {"epoch": 1, "of": 2, "loss": 6.517032754832301, "elapsed_s": 10.288880109786987, "median_elapsed_s": 10.288880109786987, "optimizer_steps": 174}
+    {"epoch": 2, "of": 2, "loss": 4.6880222339739746, "elapsed_s": 7.740312814712524, "median_elapsed_s": 9.014596462249756, "optimizer_steps": 348}
+
+退役带走的四条混淆（签署清单 §8.2 第 8/9/10/11 条）是**靠删除产物**而不是靠新增护栏解决的：`estimator.pt` 不再存在，`approved: true` 的复制件不再存在，过期内嵌路径不再存在。这四条的剩余风险只在于"未来某次冒烟又会留下一份同样够格的 `training/`"，因此重跑冒烟时仍应遵守 §9 的退役约定。
+
 - **登记配方 200 epoch 训练仍未执行**，`configs/sbi_0p1c_training.json` 仍为 `approved=false`/`training_allowed=false`/`authorization=null`，须待用户对两条偏离签署。

@@ -65,8 +65,14 @@ def _write_json(path, data):
             temporary.unlink(missing_ok=True)
 
 
-def verify_training_run(run_root, *, enforce_source=True):
-    """Re-hash a published training run; refuse anything that no longer matches."""
+def verify_training_run(run_root, *, enforce_source=True, config_path=None, training_config_path=None):
+    """Re-hash a published training run; refuse anything that no longer matches.
+
+    ``config_path`` and ``training_config_path`` are the files the caller is about to reason with.
+    Handing them over ties inference to the run: the run published its own copies, so a caller
+    config that is not byte-identical to one of those describes a different prior, a different
+    physical region or a different validation block than the weights were trained under.
+    """
     root = Path(run_root)
     manifest_path = root / "manifest.json"
     if not manifest_path.is_file():
@@ -78,6 +84,11 @@ def verify_training_run(run_root, *, enforce_source=True):
     for name, digest in manifest["files_sha256"].items():
         if sha256(root / name) != digest:
             raise ValueError(f"trained artifact changed: {name}")
+    for name, path, description in (("base_config.json", config_path, "base config"),
+                                    ("training_config.json", training_config_path, "training config")):
+        if path is not None and sha256(Path(path)) != sha256(root / name):
+            raise ValueError(f"inference was handed a different {description} than the run published: "
+                             f"{path} is not {root / name}")
     if enforce_source:
         for name, digest in manifest["source_sha256"].items():
             if sha256(ROOT / name) != digest:
@@ -136,7 +147,8 @@ def evaluate_posterior(config_path, training_config_path, run_root, output_root,
     training = json.loads(Path(training_config_path).read_text())
     validation = training["validation"]
     config = load_config(config_path)
-    manifest, manifest_hash = verify_training_run(run_root)
+    manifest, manifest_hash = verify_training_run(run_root, config_path=config_path,
+                                                  training_config_path=training_config_path)
 
     dataset = load_frozen_dataset(Path(training["dataset_root"]) if Path(training["dataset_root"]).is_absolute()
                                   else ROOT / training["dataset_root"],

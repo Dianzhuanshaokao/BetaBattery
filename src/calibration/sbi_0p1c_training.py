@@ -61,7 +61,7 @@ import json
 import os
 from datetime import datetime, timezone
 from pathlib import Path
-import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -131,6 +131,69 @@ def _write_json(path, data):
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)
+
+
+def _copy_with_fsync(source, destination):
+    """Publish a byte-identical copy of a config, flushed to disk, not merely closed.
+
+    ``shutil.copyfile`` closes the destination but never asks the kernel to write it out, so a
+    power cut between the copy and the staging rename could leave a zero-length
+    ``base_config.json`` beside a fully trained ``estimator.pt``. The published weight file and
+    the two configs are flushed the same way for the same reason.
+    """
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(prefix=".atomic_", suffix=".tmp", dir=destination.parent,
+                                         delete=False) as handle:
+            temporary = Path(handle.name)
+            handle.write(Path(source).read_bytes())
+            handle.flush()
+            os.fsync(handle.fileno())
+        _publish(temporary, destination)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
+def _nvidia_driver_version():
+    """The driver string the sbatch already prints into the job log; None where it cannot be read."""
+    try:
+        completed = subprocess.run(("nvidia-smi", "--query-gpu=driver_version", "--format=csv,noheader"),
+                                   capture_output=True, text=True, timeout=30, check=True)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    lines = completed.stdout.strip().splitlines()
+    return lines[0].strip() if lines else None
+
+
+def _device_identity(device):
+    """Which card actually trained the flow, recorded in the artifact and not only in the log.
+
+    ``registered_recipe_reproduced`` compares the device *string* against the config, which cannot
+    tell an RTX 3080 Ti from anything else spelled ``cuda``. The driver version is read from
+    ``nvidia-smi`` because torch does not expose it.
+    """
+    import torch
+
+    identity = {
+        "requested": device,
+        "torch_cuda_version": torch.version.cuda,
+        "deterministic_algorithms": torch.are_deterministic_algorithms_enabled(),
+        "deterministic_algorithms_note": "not enabled: torch.use_deterministic_algorithms is not part of the "
+                                         "registered recipe, and switching it on changes which kernels run rather "
+                                         "than merely recording which ones did",
+    }
+    if device == "cuda" and torch.cuda.is_available():
+        properties = torch.cuda.get_device_properties(0)
+        identity.update({
+            "gpu_name": torch.cuda.get_device_name(0),
+            "gpu_count": torch.cuda.device_count(),
+            "gpu_total_memory_bytes": int(properties.total_memory),
+            "gpu_compute_capability": [int(properties.major), int(properties.minor)],
+            "cudnn_version": torch.backends.cudnn.version(),
+            "driver_version": _nvidia_driver_version(),
+        })
+    return identity
 
 
 def _write_torch(path, payload, *, replace=False):
@@ -416,6 +479,12 @@ def train_posterior(config_path, training_config_path, output_root, *, device=No
     resolved = run["device"] if device is None else str(device)
     spec = estimator_spec(training, config)
     interval = int(run["checkpoint_every_epochs"])
+    # Snapshot the sources before the first epoch, not after the last. A hash taken at publish time
+    # describes whatever the tree looks like then, which is not necessarily what ran: this module's
+    # own test count once came out one short because a test file was written mid-run. The end of the
+    # run re-hashes and records any file that moved, so a mid-run edit shows up in the artifact
+    # instead of being silently absorbed into it.
+    source_sha256 = {name: sha256(ROOT / name) for name in SOURCE_PATHS}
 
     progress = target.parent / PROGRESS_NAME
     if progress.exists():
@@ -492,7 +561,10 @@ def train_posterior(config_path, training_config_path, output_root, *, device=No
         "solver_success_conditioned_dataset": True,
         "failure_selection_effect": dataset["metadata"]["failure_selection_effect"],
         "dataset": dataset["metadata"],
-        "source_sha256": {name: sha256(ROOT / name) for name in SOURCE_PATHS},
+        "source_sha256": source_sha256,
+        "source_drift_during_training": sorted(name for name in SOURCE_PATHS
+                                               if sha256(ROOT / name) != source_sha256[name]),
+        "device_identity": _device_identity(resolved),
         "config_sha256": {"base_config.json": sha256(config_path),
                           "training_config.json": sha256(training_config_path)},
         "package_versions": _versions(),
@@ -506,8 +578,8 @@ def train_posterior(config_path, training_config_path, output_root, *, device=No
         stage = Path(staging)
         _write_torch(stage / "estimator.pt", network.state_dict())
         _write_json(stage / "estimator_spec.json", spec)
-        shutil.copyfile(config_path, stage / "base_config.json")
-        shutil.copyfile(training_config_path, stage / "training_config.json")
+        _copy_with_fsync(config_path, stage / "base_config.json")
+        _copy_with_fsync(training_config_path, stage / "training_config.json")
         _write_json(stage / "training_report.json", report)
         manifest = {
             "schema_version": 1, "experiment": "SBI_0.1C", "dataset_role": "Joule-adapted",

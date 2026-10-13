@@ -49,7 +49,6 @@
     "max_evaluation_points": 512,
     "seed": 20261010,
     "levels": [0.5, 0.8, 0.9, 0.95],
-    "run_sbc": true,
     "run_tarp": false,
     "run_tarp_note": "Not implemented, and deliberately so. The published log density is defined only on the physical region, and the segment between a holdout coordinate and a prior draw leaves that region, so a TARP statistic over such segments would measure the region mask rather than calibration. Set true only after a region-consistent TARP definition is agreed.",
     "contraction_flag_threshold": 0.9,
@@ -65,13 +64,5 @@
     "torch": "2.11.0+cu128",
     "sbi": "0.26.1",
     "nflows": "0.14"
-  },
-  "resources": {
-    "partition": "GPUcompute",
-    "nodes": 1,
-    "gres": "gpu:1",
-    "cpus_per_task": 8,
-    "time": "12:00:00",
-    "no_requeue": true
   }
 }
