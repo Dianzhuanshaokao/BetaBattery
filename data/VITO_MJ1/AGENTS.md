@@ -46,19 +46,20 @@
 
 ## 命令
 
-以下为显式后线审计入口，不是当前 Joule 默认：
+**2026-10-13 起本目录没有仓库内处理入口。** 原先的后线审计命令已随脚本退役，不能再执行：
 
 ```bash
-python scripts/data_processing/download_vito_mj1.py \
-  --data-root data/VITO_MJ1 --dry-run
-
-python scripts/data_processing/audit_vito_mj1_layout.py \
-  --data-root data/VITO_MJ1
+# 已退役（根 AGENTS §6.4）：scripts/data_processing/{download_vito_mj1,audit_vito_mj1_layout,
+# audit_vito_rpt,rebuild_vito_rpt,export_vito_observations,refine_vito_columns,
+# pilot_vito_dva,pilot_vito_rest_dva,pilot_vito_scu_rc,publish_vito_dva,plot_vito_dva_trial}.py
+# 及整包 src/data_ingestion/。恢复：git checkout e4375ad -- <路径>
 ```
+
+`process_vito_4tu.py` 仍在本目录但因上述删除而断链（`import vito_manifest`/`rebuild_vito_rpt` 失效）。本目录当前的用途是**只读证据**：`cleaned/cell_<id>/` 八文件、29 条已审阅 DVA 标签、`manifests/` 源清单。要重新处理这些数据须先按根 §7 确认科学选择并重建入口。
 
 ## 冻结证据与限制
 
-142个源程序段、133个主容量/SOH、128个R、29条DVA三元组、113段全空诊断，58,899,632条trace；后线五通道manifest/Student-t ν=4 loss不构成已识别7D posterior。独立DVA/OCP对照及发布仍受本文件边界约束，不因主线切换而写入新标签。
+142个源程序段、133个主容量/SOH、128个R、29条DVA三元组、113段全空诊断，58,899,632条trace；后线五通道manifest/Student-t ν=4 loss不构成已识别7D posterior（其实现已于 2026-10-13 退役，见根 §6.4）。独立DVA/OCP对照及发布仍受本文件边界约束，不因主线切换而写入新标签。
 
 exposure使用measurement内计数器正增量，不跨时间空档插值电流；132个RPT间隔、347,768条ageing run，充/放电44,867.49/45,873.81Ah，10个间隔无ageing记录。Cell89首RPT前381.18/381.48Ah、Cell85末RPT后4.55/4.78Ah另存、不进入间隔似然。最大run内空档17.23天、driving尚未完整复原，不用等效循环/假设0A拼成真实长期回放。
 
