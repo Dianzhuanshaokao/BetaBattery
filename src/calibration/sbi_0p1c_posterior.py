@@ -64,6 +64,21 @@ def physical_domain_mask(theta, config):
     return domain_diagnostics(values, config)["valid"]
 
 
+def _estimator_device(posterior):
+    """The device the flow lives on, or CPU when it has no parameter to ask.
+
+    The wrapper has to move caller tensors here itself. ``sbi`` re-homes the condition
+    on its unbatched path, but ``sample_batched`` routes the condition straight into the
+    flow's embedding net through the rejection loop, so a CPU ``x`` reaching a CUDA
+    estimator is a hard RuntimeError rather than a slow path -- which is what killed the
+    first posterior-evaluation job.
+    """
+    try:
+        return next(posterior.posterior_estimator.parameters()).device
+    except (AttributeError, StopIteration, TypeError):
+        return torch.device("cpu")
+
+
 def build_network_builder(spec):
     """Return the ``ConditionalEstimatorBuilder`` that ``sbi`` calls with the training data.
 
@@ -113,15 +128,21 @@ class Sbi0p1cPosterior:
     leakage fraction is reported rather than hidden.
     """
 
-    def __init__(self, posterior, config, *, apply_region=True, overdraw=4.0, max_rounds=64):
+    def __init__(self, posterior, config, *, apply_region=True, overdraw=4.0, max_rounds=64, device=None):
         if not apply_region:
             raise ValueError("the physical region filter is part of the published contract and cannot be disabled")
         self._posterior = posterior
         self._config = config
         self._overdraw = float(overdraw)
         self._max_rounds = int(max_rounds)
+        self._device = torch.device(device) if device is not None else _estimator_device(posterior)
         self.region_applied = True
         self.leakage = None
+
+    @property
+    def device(self):
+        """Where the estimator lives. Every entry point moves its arguments here first."""
+        return self._device
 
     @property
     def prior(self):
@@ -154,7 +175,7 @@ class Sbi0p1cPosterior:
         total = int(shape[0])
         if total < 1:
             raise ValueError("sample_shape must be positive")
-        x = torch.as_tensor(x, dtype=torch.float32).reshape(-1, 200)
+        x = torch.as_tensor(x, dtype=torch.float32).reshape(-1, 200).to(self._device)
         columns = x.shape[0]
         pools = [[] for _ in range(columns)]
         drawn = kept = 0
@@ -190,6 +211,7 @@ class Sbi0p1cPosterior:
             single, total = False, int(np.prod(shape))
         observations = torch.zeros(1, 200, dtype=torch.float32) if x is None else torch.as_tensor(
             x, dtype=torch.float32).reshape(1, 200)
+        observations = observations.to(self._device)
         draws = self.sample_batched((total,), observations, reject_outside_prior=reject_outside_prior,
                                     max_sampling_time=max_sampling_time, show_progress_bars=show_progress_bars)
         draws = draws[:, 0]
@@ -197,16 +219,18 @@ class Sbi0p1cPosterior:
 
     def estimator_log_prob(self, theta, x):
         """Raw per-pair conditional density, one value per pair, with no region masking."""
-        theta = torch.as_tensor(theta, dtype=torch.float32).reshape(-1, 11)
-        x = torch.as_tensor(x, dtype=torch.float32).reshape(theta.shape[0], 200)
+        theta = torch.as_tensor(theta, dtype=torch.float32).reshape(-1, 11).to(self._device)
+        x = torch.as_tensor(x, dtype=torch.float32).reshape(theta.shape[0], 200).to(self._device)
         return _pairwise_log_density(self._posterior.posterior_estimator.log_prob(theta, x))
 
     def log_prob(self, theta, x=None, *, norm_posterior=False):
         """Region-masked log density, one value per pair. Outside the physical region: -inf."""
-        theta_tensor = torch.as_tensor(theta, dtype=torch.float32)
+        theta_tensor = torch.as_tensor(theta, dtype=torch.float32).to(self._device)
         values = theta_tensor.detach().cpu().numpy().reshape(-1, 11)
-        inside = torch.as_tensor(physical_domain_mask(values, self._config), device=theta_tensor.device)
-        flat = _pairwise_log_density(self._posterior.posterior_estimator.log_prob(theta_tensor.reshape(-1, 11), x))
+        inside = torch.as_tensor(physical_domain_mask(values, self._config), device=self._device)
+        x_tensor = None if x is None else torch.as_tensor(x, dtype=torch.float32).to(self._device)
+        flat = _pairwise_log_density(self._posterior.posterior_estimator.log_prob(theta_tensor.reshape(-1, 11),
+                                                                                  x_tensor))
         return torch.where(inside, flat, torch.full_like(flat, float("-inf")))
 
     def save(self, directory, spec, *, state_dict=None):
@@ -225,4 +249,5 @@ class Sbi0p1cPosterior:
         estimator = build_estimator(spec, device)
         estimator.load_state_dict(torch.load(directory / ESTIMATOR_STATE, map_location=device, weights_only=True))
         estimator.eval()
-        return cls(DirectPosterior(posterior_estimator=estimator, prior=build_prior(config, device)), config, **kwargs)
+        return cls(DirectPosterior(posterior_estimator=estimator, prior=build_prior(config, device)), config,
+                   device=device, **kwargs)
