@@ -25,6 +25,20 @@ ESTIMATOR_SPEC = "estimator_spec.json"
 ESTIMATOR_STATE = "estimator.pt"
 DEFAULT_MAX_SAMPLING_TIME = 600.0
 
+# How many conditions one call into sbi's batched rejection sampler may carry.
+#
+# ``accept_reject_sample`` advances by ``num_accepted.min()`` over every condition in the
+# call, so the *worst* column sets the pace for all of them. Asking for one call over all
+# 4,975 holdout columns therefore makes no progress: the worst column sits at a 3.5%
+# in-box rate, and the chance that all 4,975 accept at least one draw from a 20-sample
+# batch is about 1e-10. Job 38072 spent its entire 600 s budget inside that single call
+# and raised. Chunking bounds the gate to this many columns; it also keeps
+# ``CONDITION_CHUNK * num_samples`` under sbi's own 2**21 memory cap, so sbi never shrinks
+# its sampling batch, and each chunk clears in one pass. The draws themselves are
+# unchanged: conditions are sampled independently, so this only decides how many of them
+# travel together.
+CONDITION_CHUNK = 32
+
 
 def _pairwise_log_density(log_density):
     """Flatten sbi's leading sample dimension so the contract is one value per pair.
@@ -160,14 +174,26 @@ class Sbi0p1cPosterior:
         fraction = 0.0 if drawn == 0 else 1.0 - kept / drawn
         self.leakage = fraction if self.leakage is None else max(self.leakage, fraction)
 
+    def _draw_columns(self, total, x, *, reject_outside_prior, max_sampling_time, show_progress_bars):
+        """Draw ``total`` samples per column, giving sbi a bounded batch of columns at a time."""
+        request = max(1, int(np.ceil(total * self._overdraw)))
+        pieces = []
+        for start in range(0, x.shape[0], CONDITION_CHUNK):
+            pieces.append(self._posterior.sample_batched(
+                (request,), x[start:start + CONDITION_CHUNK],
+                reject_outside_prior=reject_outside_prior, max_sampling_time=max_sampling_time,
+                return_partial_on_timeout=False, show_progress_bars=show_progress_bars))
+        return torch.cat(pieces, dim=1)
+
     def sample_batched(self, sample_shape, x, *, reject_outside_prior=True,
                        max_sampling_time=DEFAULT_MAX_SAMPLING_TIME, show_progress_bars=False):
         """Draw ``sample_shape`` region-valid samples per row of ``x``; returns (S, B, 11).
 
-        ``max_sampling_time`` bounds each inner draw. ``sbi`` only stops rejecting once it
-        has enough samples inside the prior box, and with ``None`` that loop has no exit at
-        all: a flow that puts its mass outside the box would spin until the allocation is
-        killed. The default turns that into a raised error.
+        ``max_sampling_time`` bounds each inner draw, and it applies per condition chunk
+        rather than to the whole call -- see ``CONDITION_CHUNK``. ``sbi`` only stops
+        rejecting once it has enough samples inside the prior box, and with ``None`` that
+        loop has no exit at all: a flow that puts its mass outside the box would spin until
+        the allocation is killed. The default turns that into a raised error.
         """
         shape = tuple(sample_shape)
         if len(shape) != 1:
@@ -182,10 +208,9 @@ class Sbi0p1cPosterior:
         for _ in range(self._max_rounds):
             if all(sum(p.shape[0] for p in pool) >= total for pool in pools):
                 break
-            draws = self._posterior.sample_batched(
-                (max(1, int(np.ceil(total * self._overdraw))),), x,
-                reject_outside_prior=reject_outside_prior, max_sampling_time=max_sampling_time,
-                return_partial_on_timeout=False, show_progress_bars=show_progress_bars)
+            draws = self._draw_columns(total, x, reject_outside_prior=reject_outside_prior,
+                                       max_sampling_time=max_sampling_time,
+                                       show_progress_bars=show_progress_bars)
             valid = self._mask(draws)
             drawn += valid.size
             kept += int(valid.sum())
