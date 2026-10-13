@@ -65,13 +65,41 @@ def _write_json(path, data):
             temporary.unlink(missing_ok=True)
 
 
-def verify_training_run(run_root, *, enforce_source=True, config_path=None, training_config_path=None):
+def _validated_acceptances(accepted_source_drift, manifest):
+    """Normalise a caller's per-file source-drift acceptances, or refuse them.
+
+    An acceptance is a claim that a named file drifted in a way that cannot change the
+    evaluated posterior. It is deliberately per file and must carry a rationale: a blanket
+    "ignore source drift" switch would be the silent weakening this check exists to prevent.
+    """
+    if accepted_source_drift is None:
+        return {}
+    if not isinstance(accepted_source_drift, dict):
+        raise ValueError("accepted_source_drift must map a source path to a rationale")
+    known = manifest["source_sha256"]
+    for name, rationale in accepted_source_drift.items():
+        if name not in known:
+            raise ValueError(f"accepted_source_drift names {name}, which this run recorded no hash for; "
+                             "an acceptance has to point at a source the run actually tracked")
+        if not isinstance(rationale, str) or not rationale.strip():
+            raise ValueError(f"accepted_source_drift[{name}] needs a non-empty rationale: "
+                             "an unexplained acceptance is indistinguishable from a bypass")
+    return {name: rationale.strip() for name, rationale in accepted_source_drift.items()}
+
+
+def verify_training_run(run_root, *, enforce_source=True, config_path=None, training_config_path=None,
+                        accepted_source_drift=None):
     """Re-hash a published training run; refuse anything that no longer matches.
 
     ``config_path`` and ``training_config_path`` are the files the caller is about to reason with.
     Handing them over ties inference to the run: the run published its own copies, so a caller
     config that is not byte-identical to one of those describes a different prior, a different
     physical region or a different validation block than the weights were trained under.
+
+    ``accepted_source_drift`` maps a tracked source path to the reason its hash no longer matches.
+    Anything drifted that is not named still raises, and naming a file that did *not* drift raises
+    too, so a stale acceptance cannot accumulate into a broader tolerance. The run's own manifest
+    is never rewritten: the acceptance is reported, not published back into the artifact.
     """
     root = Path(run_root)
     manifest_path = root / "manifest.json"
@@ -89,11 +117,23 @@ def verify_training_run(run_root, *, enforce_source=True, config_path=None, trai
         if path is not None and sha256(Path(path)) != sha256(root / name):
             raise ValueError(f"inference was handed a different {description} than the run published: "
                              f"{path} is not {root / name}")
+    if not enforce_source and accepted_source_drift:
+        raise ValueError("accepted_source_drift does nothing while enforce_source is off; the source check is "
+                         "not running, so there is no mismatch to accept")
+    acceptances = _validated_acceptances(accepted_source_drift, manifest)
+    drift = {}
     if enforce_source:
         for name, digest in manifest["source_sha256"].items():
-            if sha256(ROOT / name) != digest:
+            found = sha256(ROOT / name)
+            if found == digest:
+                if name in acceptances:
+                    raise ValueError(f"accepted_source_drift names {name}, but it did not drift; a stale "
+                                     "acceptance would widen what the next evaluation tolerates")
+                continue
+            if name not in acceptances:
                 raise ValueError(f"inference source changed since training: {name}")
-    return manifest, sha256(manifest_path)
+            drift[name] = {"recorded_sha256": digest, "found_sha256": found, "rationale": acceptances[name]}
+    return manifest, sha256(manifest_path), {"enforce_source": bool(enforce_source), "accepted_source_drift": drift}
 
 
 def _summarize(posterior, config, theta_true, x, num_samples, seed, levels):
@@ -137,7 +177,7 @@ def _summarize(posterior, config, theta_true, x, num_samples, seed, levels):
 
 
 def evaluate_posterior(config_path, training_config_path, run_root, output_root, *, device="cpu",
-                       max_points=None, num_samples=None):
+                       max_points=None, num_samples=None, accepted_source_drift=None):
     """Sample the published posterior on the frozen holdout and publish descriptive metrics."""
     config_path = Path(config_path)
     output = Path(output_root)
@@ -147,8 +187,9 @@ def evaluate_posterior(config_path, training_config_path, run_root, output_root,
     training = json.loads(Path(training_config_path).read_text())
     validation = training["validation"]
     config = load_config(config_path)
-    manifest, manifest_hash = verify_training_run(run_root, config_path=config_path,
-                                                  training_config_path=training_config_path)
+    manifest, manifest_hash, source_verification = verify_training_run(
+        run_root, config_path=config_path, training_config_path=training_config_path,
+        accepted_source_drift=accepted_source_drift)
 
     dataset = load_frozen_dataset(Path(training["dataset_root"]) if Path(training["dataset_root"]).is_absolute()
                                   else ROOT / training["dataset_root"],
@@ -184,6 +225,7 @@ def evaluate_posterior(config_path, training_config_path, run_root, output_root,
         "schema_version": 1, "experiment": "SBI_0.1C", "dataset_role": "Joule-adapted",
         "status": "posterior_evaluation_complete", "created_utc": _utc(),
         "run_root": str(run_root), "training_manifest_sha256": manifest_hash,
+        "source_verification": source_verification,
         "device": device, "seed": seed,
         "evaluation_point_count": int(len(chosen)), "holdout_point_count": total_points,
         "evaluation_points_are_subset": bool(len(chosen) != total_points),
