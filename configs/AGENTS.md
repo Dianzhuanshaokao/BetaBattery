@@ -42,19 +42,19 @@
 
 只有 `sbi_0p1c_training.json` 携带**训练授权门**：`approved`/`training_allowed` 必须为 true 且 `authorization` 是具名人类字符串，`authorization_scope ∈ ("registered_recipe","smoke")`。校验器在任何 torch 代码之前抛错；`smoke` 必须显式给 `--epochs` 且 ≤ `SMOKE_EPOCH_CAP`。授权只允许运行，不代替排期。`sbi_0p1c_real_identification.json` 另有自己的审批字段：`approved` 必须为 true、`training_allowed`/`replace_failed_candidates` 必须为 false、`base_config_sha256` 须与 `sbi_0p1c_physical_prior.json` 相符，且协议/prior/观测**不在本文件复写**——由 `load_config` 与 base 合并，base 是唯一权威。
 
-### 3.2 旧管线配置：2026-10-13 起全部零消费者
+### 3.2 旧管线配置：随骨架回滚部分重新获得消费者
 
-前 Joule 的 src/scripts/slurm/tests 已于 2026-10-13 退役（根 §6.4），下表所有配置的消费者随之下线。**它们一律保留、不删**——§2 的禁令（"因看起来没人用就删 configs 下的文件"）在此完全适用，它们是旧管线的科学选择记录，删除属单独决定。
+2026-10-13 的清理先退役了前 Joule 的 src/scripts/slurm/tests，随后又按用户判定（Stage B–F 属尚未实现的开发，保留入口）回滚了 `src/{rl,degradation,control,lifecycle,twin,transition_model,rul_prediction}/`（根 §6.4）。因此下表分两类，**两类都保留、都不删**——§2 的禁令在此完全适用，它们是旧管线的科学选择记录。
 
-| 文件 | 原消费者（已退役） | 2026-10-13 后状态 |
+| 文件 | 消费者 | 2026-10-13 最终状态 |
 | --- | --- | --- |
-| `degradation_config.json` | `src/degradation/{simulator,eol_backend,data_factory}.py`、多个 calibration 脚本；内含 RPT 调度的 `default_rpt_config` | orphaned（保留） |
-| `calibration_spec.json` | `src/calibration/{plot_simulation_results,plot_sbi_posterior}.py` | orphaned（保留） |
-| `rl_lifecycle_config.json` | `src/rl/train_agent.py`、`scripts/run_end_to_end_rollout.py`、`tests/conftest.py`；其 `constraints` 块曾是 SafetyShield 的活性来源 | orphaned（保留） |
-| `rl_config.json` | `tests/test_rl.py` | orphaned（保留） |
-| `route_a_gate2b_eol_6000.json` | `scripts/{build_eol_simulation_inventory,submit_eol_matrix,calibrate_eol_capacity}.py` + 三个测试 | orphaned（保留） |
-| `rpt_short.json` / `rpt_long.json` | `degradation_config.json` 的 `default_rpt_config` 经 `simulator._load_rpt_config` 解析 | orphaned（保留）；解析器 `simulator.py` 已删 |
-| `posterior_sampling_config.json` | 产出者 `run_surrogate_calibration.py --export-posterior-config` 已于 2026-10-13 随该模块删除 | orphaned（保留，待单独确认） |
+| `degradation_config.json` | `src/degradation/{simulator,eol_backend,data_factory}.py`（随骨架回滚恢复）；内含 RPT 调度的 `default_rpt_config` | legacy-but-live（无测试、无 Joule 证据） |
+| `rl_lifecycle_config.json` | `src/rl/train_agent.py`（随骨架回滚恢复）；其 `constraints` 块曾是 SafetyShield 的活性来源 | legacy-but-live（无测试） |
+| `rpt_short.json` / `rpt_long.json` | `degradation_config.json` 的 `default_rpt_config` 经 `simulator._load_rpt_config` 解析——**源码里零字面量** | legacy-but-live（间接引用，见 §5 陷阱 2） |
+| `calibration_spec.json` | 消费者 `src/calibration/{plot_simulation_results,plot_sbi_posterior}.py` 仍删除 | orphaned（保留） |
+| `rl_config.json` | 消费者 `tests/test_rl.py` 仍删除 | orphaned（保留） |
+| `route_a_gate2b_eol_6000.json` | 消费者 `scripts/{build_eol_simulation_inventory,submit_eol_matrix,calibrate_eol_capacity}.py` 仍删除 | orphaned（保留） |
+| `posterior_sampling_config.json` | 产出者 `run_surrogate_calibration.py --export-posterior-config` 已于第 1 轮删除 | orphaned（保留，待单独确认） |
 
 `rl_lifecycle_config.json["constraints"]` 与 `src/evaluation/replay.py:DEFAULT_SHIELD_CONFIG` 曾逐字节同值（2026-10-13 核验），`src/evaluation/` 现已整体退役，该比对不再有仓库内一端。若将来重启 Stage E 安全层，须把该文件视作**唯一**存世副本重新审阅，不能假定还有第二份交叉校验。
 
@@ -91,7 +91,7 @@
 
 ### 3.5 2026-10-13 前 Joule 实现退役：本目录未删任何文件
 
-第二轮退役（根 §6.4）删的是 src/scripts/slurm/tests，`configs/` **一个文件都没动**：主线配置全有活跃消费者（§3.2.1），旧管线配置全部保留为孤儿（§3.2），冻结预算按 §3.3 保护。恢复命令与逐组清单见根 `AGENTS.md` §6.4。
+两轮退役（根 §6.4）删的是 src/scripts/slurm/tests，`configs/` **一个文件都没动**：主线配置全有活跃消费者（§3.2.1），旧管线配置按 §3.2 分类保留，冻结预算按 §3.3 保护。骨架回滚后 `degradation_config.json`/`rl_lifecycle_config.json`/`rpt_*.json` 重新有了消费者，但那些消费者没有测试也没有 Joule 证据，**配置"有消费者"不等于其科学选择已被验证**。逐组清单见根 `AGENTS.md` §6.4。
 
 ## 4. 发布与覆盖
 
@@ -102,7 +102,7 @@
 ## 5. 两条会误判的陷阱
 
 1. **按符号找消费者，不要按文件名找。** `configs/cell_specs/__init__.py` 用 `from .<module> import` 重导出，`from configs.cell_specs import lg_mj1_spec` 这类写法既绕开重导出名，也让"文件名 grep"漏掉真实依赖。确认某电芯参数化是否死代码，要 grep 符号名（如 `get_base_params_mj1`）与 `cell_specs` 两者。
-2. **RPT 配置曾是算出来的路径。** `src/degradation/simulator.py:_load_rpt_config` 把无后缀的 `name` 解析为 `configs/rpt_<name>.json`，因此 `rpt_long.json` 在源码里没有任何字面量出现却仍是活配置——它在源码中零引用，判死会删掉运行期依赖。该解析器已于 2026-10-13 退役，`rpt_*.json` 现为 §3.2 的保留孤儿；教训保留：**零 grep 命中不等于死配置**，要查配置的 `default_rpt_config` 与调用点实参这类间接引用。
+2. **RPT 配置是算出来的路径。** `src/degradation/simulator.py:_load_rpt_config` 把无后缀的 `name` 解析为 `configs/rpt_<name>.json`，因此 `rpt_long.json` 在源码里没有任何字面量出现却仍是活配置——它在源码中零引用，判死会删掉运行期依赖。该解析器在 2026-10-13 曾随旧管线删除、后随骨架回滚恢复，`rpt_*.json` 现在重新是活配置。教训：**零 grep 命中不等于死配置**，要查配置的 `default_rpt_config` 与调用点实参这类间接引用。
 3. **零引用也可能受按路径保护。** `sbi_0p1c_region_validation.json`、`sbi_0p1c_transport_endpoint.json` 在退役后无任何代码消费者，但 §3.3 按路径冻结。判死之前先查 §3.3。
 
 ## 6. 收尾责任

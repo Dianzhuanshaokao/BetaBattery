@@ -8,7 +8,8 @@
 - VITO/4TU 25°C 的清洗和已发布标签保持冻结；45°C 非当前主线。来源 10.4121/13739296.v1，十颗 78/79/82/83/85/86/87/88/89/91。
 - 同为 MJ1 或相同 cell 数字不能跨来源复用身份、标签、容量 reference 或测量 ID。
 - Oxford/Kokam、M50T、XJTU、Pouches 等保留历史回归数据，不作为主线默认。Oxford/Kokam 的**处理代码**已于 2026-10-13 退役（`process_oxford_kokam.py`、`src/degradation/ocv_fitting.py`、`src/calibration/oxford_cp_window_comparison.py` 及其测试），raw/cleaned 数据仍在盘上但不再有仓库内处理入口。
-- VITO 的**摄取/处理代码**同样已于 2026-10-13 退役：整包 `src/data_ingestion/`（`vito_manifest`、`vito_rpt`、`vito_columns`、`vito_dva_publication` 等 11 个）与 `scripts/data_processing/*` 删除，清洗产物（`cleaned/cell_<id>/` 八文件、29 条 DVA 标签）保持冻结可用。**注意 `data/VITO_MJ1/process_vito_4tu.py` 未删但已断链**（`import vito_manifest` / `rebuild_vito_rpt` 失效），属已登记的破损 legacy，见根 §6.4。
+- VITO 的**摄取/处理代码**同样已于 2026-10-13 退役：`src/data_ingestion/` 的 8 个 `vito_*.py`（`vito_rpt`、`vito_columns`、`vito_dva_publication` 等；`mj1_ocp_source_audit.py` 与 `vito_manifest.py` 因骨架回滚连带保留）与 `scripts/data_processing/*` 删除，清洗产物（`cleaned/cell_<id>/` 八文件、29 条 DVA 标签）保持冻结可用。
+- 各非主线数据目录的**处理脚本**同轮删除：`data/VITO_MJ1/process_vito_4tu.py`（此前已断链）、`data/Oxford_Kokam/download_oxford_kokam.py`、`data/LG_M50T/{download,process}_lg_m50.py`、`data/Pouches/process_pouches.py`、`data/XJTU/process_xjtu.py`。raw/cleaned 数据全部保留。**未动**：`data/LG_MJ1/process_lg_mj1.py`（主线数据集清洗器，是 `cleaned/` 的 provenance，根 §2.6 保护）与 `data/Pouches/raw/Parquet_analysis.py`（在 §2.3 保护的 `raw/` 内）。`data/experimental_{summary,traces}_sample.csv` 两个由已删 `generate_sample_data.py` 写出的**虚构合成数据**已删除（未跟踪，不可恢复）。逐组清单见根 §6.4。
 
 ## 2. 下载、校验与只读边界
 
