@@ -232,6 +232,31 @@ GNU9/Miniforge及pp进口检查、CPUcompute实时查询、bash语法与sbatch t
 
 **未经检验的量**：模型适用性、11D 可辨识性、7D ageing、以及任何真实电芯的外部盲验证。评估只说明"这份 posterior 在保留集上的形状如何"，`scientific_acceptance` 仍不存在。
 
+> 上表 `收缩` 一列的方向问题见 Issue [#10](https://github.com/Dianzhuanshaokao/BetaBattery/issues/10)：该列按 `1 − std(posterior 均值)/std(真值)` 计算，数值大表示**没有**被识别。本节下面的真实曲线运行时没有引用该列。
+
+## 真实 RPT 曲线 11D 反演与 DFN 正向叠加（2026-10-13，作业 38078）
+
+第一次把闭环合上：一条**实测**曲线进 posterior，出来的 11D 再进 DFN 正向，看模拟落在离实测多远处。预算 `configs/sbi_0p1c_real_identification.json`，代码 `src/calibration/sbi_0p1c_real_identification.py` + `scripts/run_sbi_0p1c_real_identification.py`，Slurm `slurm/sbi_0p1c_real_identification.sbatch`。
+
+**选谁**：development 切分、100 圈。电芯由登记规则决定——development 中在 100 圈有已编码记录的最小 cell id，即 **cell 1**（源成员 `D/D_1.csv`），只看身份不看曲线；validation/test 未触碰。求解器与协议逐字取自 `configs/sbi_0p1c_physical_pilot.json`（同一 constant-SEI 固定物理），复用设置不等于重跑那份已结束的预算。
+
+**做了什么**：38056 的权重经 `verify_training_run` 钉死（沿用 38073 的那一条 `accepted_source_drift`，理由与两份哈希原样记入报告）；对这条真实曲线抽 1,000 个区域内 11D 样本；取 posterior 均值，加上在最强维度 `theta_p_init` 上 10%/90% 分位的两个**真实抽样**，共 3 个坐标各解一次 DFN。
+
+| 正向 | 模拟容量 | Δ容量 | 起始 ΔV | 全 Q RMS | 起点残差 | 余下 RMS |
+|---|---:|---:|---:|---:|---:|---:|
+| `posterior_mean` | 3.2135 Ah | +18.8 mAh | −19.05 mV | **46.11 mV** | −19.05 mV | 46.30 mV |
+| `posterior_draw_low` | 3.2033 Ah | +8.6 mAh | −13.45 mV | **36.67 mV** | −13.45 mV | 36.83 mV |
+| `posterior_draw_high` | 3.1915 Ah | −3.2 mAh | −50.23 mV | **33.07 mV** | −50.23 mV | 32.85 mV |
+
+实测 3.1947 Ah、4.1975→2.4985 V。三次正向都走到命名终止（`Voltage < 2.5 V` + `abs(Current) < 0.175 A`），公共容量覆盖 0.990–1.000，无失败、无补抽。图见 [`real_identification/overlay.png`](real_identification/overlay.png)，逐点数值见同目录 `identification_report.json` 与 `forwards.npz`。
+
+**这次运行说明的最强的一件事，恰恰是不是"拟合好"**：三个坐标在传输/电阻维上相隔极远——`log10_D_s_n` 跨 3.15 个数量级（−14.20…−11.05）、`D_e` 跨 2.59（2.85…5.44）、`log10_R_f` 跨 0.51（−3.00…−2.50）——而三条曲线的全 Q RMS 只差 **13.0 mV**（33.07–46.11）。这是 38073 那条结论（`D_e`/`sigma_e`/`log10_R_f` 在该观测下几乎无信息）在真实曲线上的直接复现：**曲线根本不在乎这几个维度取值**。同时，posterior 均值并不是三个里拟合最好的那个（46.11 mV vs `draw_high` 的 33.07 mV），而容量最接近的 `draw_high`（−3.2 mAh）起点偏差最大（−50.23 mV）——容量与起点之间也存在取舍。
+
+失配的形状在残差面板上很集中：膝部以外的 89 点残差全在 ±50 mV 内，膝部（2.85–3.2 Ah 的 11 点）模拟系统性偏高——`posterior_mean` +60…+184 mV、`draw_low` −51…+156 mV、`draw_high` −84…+101 mV。
+
+**这次运行说明不了什么**：真实 RPT 没有 11D 真值，所以重合度是**唯一**可得的证据，而它无法把"参数正确"与"这组参数恰好复现了这一条曲线"区分开。报告里 `parameter_truth_available: false`、`verdict_emitted: false`，没有阈值、没有通过/不通过。它也不构成模型适用性验收：起点偏低、膝部偏差都指向固定物理（constant SEI，无 7D ageing）与这条老化曲线的差距。弱辨识维度上的 posterior 宽度仍是先验宽度，不是数据给出的结论。
+
+
 ## 训练器 GPU 冒烟（2026-10-09 执行，产物于 2026-10-13 退役）
 
 用户批准两项工程改动并批准先跑极短 GPU 冒烟：**逐轮日志**与**周期 checkpoint**。二者不触碰任何科学选择（loss、训练行、切分、prior、区域、权重），详见 [.superpowers/specs/sbi_0p1c_trainer.md](../../.superpowers/specs/sbi_0p1c_trainer.md) §8/§9。

@@ -1,0 +1,308 @@
+{
+  "schema_version": 1,
+  "experiment": "SBI_0.1C",
+  "dataset_role": "Joule-adapted",
+  "status": "real_identification_complete",
+  "created_utc": "2026-10-13T08:49:11.680610+00:00",
+  "cell_id": 1,
+  "split_piece": "development",
+  "nominal_checkpoint_cycles": 100,
+  "source_member": "D/D_1.csv",
+  "observation_sha256": "9b3e7e04f8c5a8843bb9776dddf39086d15cc7fa8a0f9b65b8fcef033327eb1a",
+  "selection_rule": "lowest cell id owned by the requested split piece that has an encoded record at the requested checkpoint; the curve is never inspected to choose it",
+  "posterior_run_root": "results/SBI_0.1C/training",
+  "device": "cpu",
+  "seed": 20261011,
+  "run_verification": {
+    "slurm_job_id": "38078",
+    "node": "c8",
+    "config_sha256": "39e54915a79233da403a3c39be6606e7d4b37301a386ff32e590ad4bcd45b735",
+    "split_config_sha256": "2cad9d0a7eb1c3ebb57a35c1550450e613d6f20b97a8c3235b5306b8379a905e",
+    "training_config_sha256": "d0bfe498a2935e1df156a165ab07f4e33e400f037b18599c75925a452e8510e6",
+    "training_manifest_sha256": "562119d10f759701bc95f7a29556a7f48f41edf5b9183d13040eb55741b70286",
+    "training_run_status": "training_complete",
+    "source_verification": {
+      "enforce_source": true,
+      "accepted_source_drift": {
+        "src/calibration/sbi_0p1c_posterior.py": {
+          "recorded_sha256": "24d3f8c82dcaafdf7d6c35dd7f092eb9c4dfaa3d4b89886125659d60ed93bef6",
+          "found_sha256": "a422764462ff9937d4d4a6e03d0d85afb997f6124975d86a1d55beb7f157c434",
+          "rationale": "sampling-wrapper only: device placement (job 38068) and condition chunking (job 38072); no weight, prior, region mask, sample count or seed is affected"
+        }
+      }
+    },
+    "source_sha256": {
+      "scripts/run_sbi_0p1c_real_identification.py": "0a8c3efad1bbaa49a33b495b6f6a01824a6bd29d7febf1e55ec3414ec814ab4d",
+      "src/calibration/sbi_0p1c_real_identification.py": "95717b5797128c05681de6aa8e7c42dfd8c5c42837504404b7c04bc36da18f7c",
+      "src/calibration/sbi_0p1c_posterior.py": "a422764462ff9937d4d4a6e03d0d85afb997f6124975d86a1d55beb7f157c434",
+      "src/calibration/sbi_0p1c_dfn_pilot.py": "ea7dc35ee402ce50cf8c638d58938f37542484d319500a80333db25ade7fcada",
+      "src/calibration/sbi_0p1c_observation.py": "0070203f3e8e977cba110094b0d961df46a61718621079ee9c5bb7f399707045",
+      "src/calibration/sbi_0p1c_prior.py": "012ddd1fae52d987b0e11b3e54fb006b717b5e58d8ea04583dd37c5ed90ca359",
+      "src/calibration/sbi_0p1c_initial_state.py": "aa257ee9a2d3bc2ffdd95abe2ec89cf4c254dc24bb77ed74212f136e60ac47e3",
+      "src/calibration/sbi_0p1c_diagnostics.py": "ce6f3631964d0645ab6c5d0882f56680985e1ef7539d8ba44f1d959079d800ce",
+      "src/calibration/sbi_0p1c_split.py": "f60222f416435d5aa3f274c109b94097be3cc3da6f153f75df78a66bcc011868",
+      "src/degradation/initialization.py": "92663f2d41b2f1cd50ecd76ae4f32ab1221bab9414b8624daca9307adde0a013",
+      "configs/cell_specs/lg_mj1_spec.py": "4050711abdc0eb02070724551bfe65c72e0468b01c6e60bd84386a21ece49e4e"
+    },
+    "package_versions": {
+      "numpy": "2.3.5",
+      "pandas": "3.0.3",
+      "pybamm": "26.4.3",
+      "casadi": "3.7.2",
+      "torch": "2.11.0+cu128",
+      "sbi": "0.26.1"
+    }
+  },
+  "dimension_names": [
+    "log10_D_s_n",
+    "log10_D_s_p",
+    "log10_k_n",
+    "log10_k_p",
+    "D_e",
+    "sigma_e",
+    "log10_R_f",
+    "eps_s_n",
+    "eps_s_p",
+    "theta_n_init",
+    "theta_p_init"
+  ],
+  "identification": {
+    "sample_count": 1000,
+    "posterior_mean": [
+      -13.055940273284913,
+      -12.88647829055786,
+      -5.005290840864181,
+      -4.957097777605057,
+      2.8452639514505864,
+      1.5194049218297005,
+      -3.0003386496305464,
+      0.6670704372525215,
+      0.5580466963052749,
+      0.680866110265255,
+      0.18987523922324182
+    ],
+    "posterior_std": [
+      1.4490845334129356,
+      1.4536145360807184,
+      1.3114690000560487,
+      1.4733124317989041,
+      1.648748080884242,
+      0.7302544386191874,
+      1.1468212910873101,
+      0.04435262898480307,
+      0.010381317024963622,
+      0.048462107513375006,
+      0.003991674897792388
+    ],
+    "forward_coordinates": [
+      [
+        -13.055940273284913,
+        -12.88647829055786,
+        -5.005290840864181,
+        -4.957097777605057,
+        2.8452639514505864,
+        1.5194049218297005,
+        -3.0003386496305464,
+        0.6670704372525215,
+        0.5580466963052749,
+        0.680866110265255,
+        0.18987523922324182
+      ],
+      [
+        -11.047708511352539,
+        -11.937505722045898,
+        -2.679929256439209,
+        -6.190685272216797,
+        5.437501907348633,
+        0.8152495622634888,
+        -2.7190892696380615,
+        0.6984380483627319,
+        0.5512160658836365,
+        0.6531638503074646,
+        0.1853896528482437
+      ],
+      [
+        -14.201236724853516,
+        -13.236066818237305,
+        -5.241823196411133,
+        -6.33395528793335,
+        2.874845266342163,
+        0.33310675621032715,
+        -2.4952147006988525,
+        0.7191221117973328,
+        0.5623695254325867,
+        0.6253038048744202,
+        0.19501349329948425
+      ]
+    ],
+    "forward_labels": [
+      "posterior_mean",
+      "posterior_draw_low",
+      "posterior_draw_high"
+    ],
+    "spread_dimension": "theta_p_init"
+  },
+  "overlap": {
+    "posterior_mean": {
+      "measured_capacity_ah": 3.194709926843643,
+      "simulated_capacity_ah": 3.2135143876075745,
+      "capacity_delta_ah": 0.018804460763931274,
+      "initial_voltage_delta_v": -0.019049543142318548,
+      "voltage_rmse_v": 0.04610509341968283,
+      "mean_voltage_delta_v": 0.021041948194861347,
+      "common_capacity_point_count": 100,
+      "common_capacity_point_fraction": 1.0,
+      "full_measured_capacity_covered": true,
+      "common_point_count": 100,
+      "start_voltage_residual_v": -0.019049543142318548,
+      "squared_voltage_error_sum_v2": 0.2125679639237681,
+      "start_squared_error_fraction": 0.0017071485619591991,
+      "remaining_common_voltage_rmse_v": 0.04629779308720696
+    },
+    "posterior_draw_low": {
+      "measured_capacity_ah": 3.194709926843643,
+      "simulated_capacity_ah": 3.2033188939094543,
+      "capacity_delta_ah": 0.008608967065811157,
+      "initial_voltage_delta_v": -0.013452190160751165,
+      "voltage_rmse_v": 0.03666511776142726,
+      "mean_voltage_delta_v": 0.010817651422687358,
+      "common_capacity_point_count": 100,
+      "common_capacity_point_fraction": 1.0,
+      "full_measured_capacity_covered": true,
+      "common_point_count": 100,
+      "start_voltage_residual_v": -0.013452190160751165,
+      "squared_voltage_error_sum_v2": 0.13443308604593285,
+      "start_squared_error_fraction": 0.0013461077584663935,
+      "remaining_common_voltage_rmse_v": 0.03682501957809924
+    },
+    "posterior_draw_high": {
+      "measured_capacity_ah": 3.194709926843643,
+      "simulated_capacity_ah": 3.191518723964691,
+      "capacity_delta_ah": -0.0031912028789520264,
+      "initial_voltage_delta_v": -0.05022996068000829,
+      "voltage_rmse_v": 0.033068215924884035,
+      "mean_voltage_delta_v": -0.01468131690355735,
+      "common_capacity_point_count": 99,
+      "common_capacity_point_fraction": 0.99,
+      "full_measured_capacity_covered": false,
+      "common_point_count": 99,
+      "start_voltage_residual_v": -0.05022996068000829,
+      "squared_voltage_error_sum_v2": 0.10825718354102068,
+      "start_squared_error_fraction": 0.023306064940800425,
+      "remaining_common_voltage_rmse_v": 0.03284691371690142
+    }
+  },
+  "forward_diagnostics": {
+    "posterior_mean": {
+      "initial_loaded_voltage_v": 4.178480442602742,
+      "initial_loaded_voltage_above_upper_limit": false,
+      "voltage_range_v": [
+        2.499999999999999,
+        4.178480442602742
+      ],
+      "sampled_charging_current_count": 0,
+      "cv_initial_project_current_a": -0.33105396473752957,
+      "cv_endpoint_abs_current_a": 0.17501000000001093,
+      "cv_duration_s": 16.925359329776256,
+      "cc_max_current_deviation_a": 0.0,
+      "signed_discharge_current_integral_ah": 3.2135376180729742,
+      "capacity_state_delta_ah": 3.2135144686737664,
+      "current_integral_minus_capacity_state_ah": 2.3149399207778032e-05,
+      "algebraic_initialization_status": "solved_as_part_of_completed_DFN",
+      "terminations": [
+        "event: Voltage < 2.5 [V] [experiment]",
+        "event: abs(Current [A]) < 0.175 [A] [experiment]"
+      ],
+      "pybamm_version": "26.4.3",
+      "encoding_boundary_rows_omitted": 1,
+      "capacity_state_offset_ah": 0.0,
+      "cc_capacity_ah": 3.21241743002673,
+      "cv_capacity_ah": 0.0010970386470363636,
+      "endpoint_capacity_ah": 3.2135144686737664,
+      "duration_s": 33058.933211033225
+    },
+    "posterior_draw_low": {
+      "initial_loaded_voltage_v": 4.184077855117459,
+      "initial_loaded_voltage_above_upper_limit": false,
+      "voltage_range_v": [
+        2.4999999999999982,
+        4.184077855117459
+      ],
+      "sampled_charging_current_count": 0,
+      "cv_initial_project_current_a": -0.35020196024047867,
+      "cv_endpoint_abs_current_a": 0.17500999999999908,
+      "cv_duration_s": 29.588342268987617,
+      "cc_max_current_deviation_a": 0.0,
+      "signed_discharge_current_integral_ah": 3.2033777027441657,
+      "capacity_state_delta_ah": 3.2033189570915646,
+      "current_integral_minus_capacity_state_ah": 5.8745652601110976e-05,
+      "algebraic_initialization_status": "solved_as_part_of_completed_DFN",
+      "terminations": [
+        "event: Voltage < 2.5 [V] [experiment]",
+        "event: abs(Current [A]) < 0.175 [A] [experiment]"
+      ],
+      "pybamm_version": "26.4.3",
+      "encoding_boundary_rows_omitted": 1,
+      "capacity_state_offset_ah": 0.0,
+      "cc_capacity_ah": 3.201321402334042,
+      "cv_capacity_ah": 0.0019975547575223906,
+      "endpoint_capacity_ah": 3.2033189570915646,
+      "duration_s": 32957.46562341907
+    },
+    "posterior_draw_high": {
+      "initial_loaded_voltage_v": 4.147300044652474,
+      "initial_loaded_voltage_above_upper_limit": false,
+      "voltage_range_v": [
+        2.499999999999999,
+        4.147300044652474
+      ],
+      "sampled_charging_current_count": 0,
+      "cv_initial_project_current_a": -0.35010479320890014,
+      "cv_endpoint_abs_current_a": 0.17501000000000047,
+      "cv_duration_s": 81.87781039132096,
+      "cc_max_current_deviation_a": 0.0,
+      "signed_discharge_current_integral_ah": 3.191599367382498,
+      "capacity_state_delta_ah": 3.1915186496994328,
+      "current_integral_minus_capacity_state_ah": 8.071768306505689e-05,
+      "algebraic_initialization_status": "solved_as_part_of_completed_DFN",
+      "terminations": [
+        "event: Voltage < 2.5 [V] [experiment]",
+        "event: abs(Current [A]) < 0.175 [A] [experiment]"
+      ],
+      "pybamm_version": "26.4.3",
+      "encoding_boundary_rows_omitted": 1,
+      "capacity_state_offset_ah": 0.0,
+      "cc_capacity_ah": 3.1861807939147733,
+      "cv_capacity_ah": 0.0053378557846595065,
+      "endpoint_capacity_ah": 3.1915186496994328,
+      "duration_s": 32854.023119228936
+    }
+  },
+  "real_cells_used": true,
+  "parameter_truth_available": false,
+  "worst_forward_voltage_rmse_v": 0.04610509341968283,
+  "annotations": {
+    "verdict_emitted": false,
+    "fit_is_not_identification": "A real RPT has no 11D truth, so agreement is the only evidence available and it cannot distinguish correct parameters from parameters that reproduce one curve.",
+    "unidentified_dimensions_are_prior_not_data": [
+      "D_e",
+      "sigma_e",
+      "log10_R_f"
+    ]
+  },
+  "interpretation": "One measured RPT curve inverted to 11D and solved forward again. Descriptive only: no truth, no acceptance threshold and no claim that the identified coordinates are the cell's parameters.",
+  "package_versions": {
+    "numpy": "2.3.5",
+    "pandas": "3.0.3",
+    "pybamm": "26.4.3",
+    "casadi": "3.7.2",
+    "torch": "2.11.0+cu128",
+    "sbi": "0.26.1"
+  },
+  "files_sha256": {
+    "posterior_draws.npy": "e0e1635a5bcc9da808d0186e789ff0d7be17b6deb9e40b9017fd53fb0b674485",
+    "forwards.npz": "9515112e1318821d4560786ab5942643e630fb07ecdc7e0088f654e8fb3184fa",
+    "overlay.png": "49f4e27a56714a3f2921daf63e0675245c000386bc19eb88453b9a23d19a2033",
+    "identification_report.json": "bd5298bd5c44ca0b35d01548775017aa545cc955937b5ed73ba675008c1bdbf9"
+  }
+}
