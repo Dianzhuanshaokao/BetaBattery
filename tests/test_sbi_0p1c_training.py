@@ -436,3 +436,94 @@ def test_training_never_rewrites_the_source_dataset_directory(tmp_path, dataset)
     assert {name: digest(dataset / name) for name in DATASET_FILES} == before
     assert sorted(p.name for p in dataset.iterdir()) == entries
     assert not list((tmp_path / "out").glob(".*staging*"))
+
+
+def test_the_published_config_copies_are_flushed_before_the_staging_directory_is_renamed(tmp_path, monkeypatch):
+    """Closing a file is not the same as writing it: a power cut before the rename must not
+    leave an empty base_config.json sitting next to a fully trained estimator."""
+    from calibration.sbi_0p1c_training import _copy_with_fsync
+
+    source = tmp_path / "source.json"
+    source.write_text('{"a": 1}\n')
+    destination = tmp_path / "destination.json"
+    synced = []
+    monkeypatch.setattr("os.fsync", lambda descriptor: synced.append(descriptor))
+    _copy_with_fsync(source, destination)
+    assert destination.read_bytes() == source.read_bytes()
+    assert synced, "the copy must be flushed to disk, not merely closed"
+
+
+def test_source_hashes_describe_the_tree_training_started_from_not_the_one_it_ended_on(tmp_path, dataset, monkeypatch):
+    """A hash taken after training describes a file that never ran -- the 662-vs-663 failure mode.
+
+    ``verify_training_run`` re-hashes the tree and refuses a run whose sources moved on, so the
+    recorded value has to be the one the process actually imported, and a mid-run edit has to be
+    visible in the artifact rather than silently absorbed into it.
+    """
+    import calibration.sbi_0p1c_training as training_module
+
+    module_path = tmp_path / "src/fake_module.py"
+    module_path.parent.mkdir()
+    module_path.write_text("# the version that actually trained\n")
+    monkeypatch.setattr(training_module, "ROOT", tmp_path)
+    monkeypatch.setattr(training_module, "SOURCE_PATHS", ("src/fake_module.py",))
+
+    original = training_module.train_flow
+
+    def edit_the_source_after_training(*args, **kwargs):
+        result = original(*args, **kwargs)
+        module_path.write_text("# a version that never ran\n")
+        return result
+
+    monkeypatch.setattr(training_module, "train_flow", edit_the_source_after_training)
+    train_posterior(ROOT / "configs/sbi_0p1c_physical_prior.json", tiny_training_config(tmp_path, dataset),
+                    tmp_path / "out", epochs=1)
+    report = json.loads((tmp_path / "out/training/training_report.json").read_text())
+    assert report["source_sha256"]["src/fake_module.py"] == hashlib.sha256(
+        b"# the version that actually trained\n").hexdigest()
+    assert report["source_drift_during_training"] == ["src/fake_module.py"]
+
+
+def test_a_run_whose_sources_never_moved_records_no_source_drift(tmp_path, dataset):
+    train(tmp_path, dataset, epochs=1)
+    report = json.loads((tmp_path / "out/training/training_report.json").read_text())
+    assert report["source_drift_during_training"] == []
+
+
+def test_the_registered_training_config_carries_no_field_that_nothing_reads():
+    """``validation.run_sbc`` and ``resources`` had no reader at all: a dead switch reads like a
+    control that does something, and the sbatch file is the one place the resources really live."""
+    registered = json.loads((ROOT / "configs/sbi_0p1c_training.json").read_text())
+    assert "run_sbc" not in registered["validation"]
+    assert "resources" not in registered
+
+
+def test_the_report_records_which_device_trained_the_flow(tmp_path, dataset):
+    """The sbatch prints nvidia-smi into the job log; the artifact has to carry it too, or the
+    only record of which card produced these weights is a log file outside the run."""
+    train(tmp_path, dataset, epochs=1)
+    report = json.loads((tmp_path / "out/training/training_report.json").read_text())
+    identity = report["device_identity"]
+    assert identity["requested"] == "cpu" and identity["deterministic_algorithms"] is False
+    assert "gpu_name" not in identity
+
+
+def test_device_identity_captures_the_gpu_when_one_is_visible(monkeypatch):
+    import torch
+
+    import calibration.sbi_0p1c_training as training_module
+
+    class Properties:
+        total_memory = 12 * 1024 ** 3
+        major, minor = 8, 6
+
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    monkeypatch.setattr(torch.cuda, "get_device_name", lambda index: "NVIDIA GeForce RTX 3080 Ti")
+    monkeypatch.setattr(torch.cuda, "get_device_properties", lambda index: Properties())
+    monkeypatch.setattr(torch.cuda, "device_count", lambda: 1)
+    monkeypatch.setattr(training_module, "_nvidia_driver_version", lambda: "570.133.07")
+    identity = training_module._device_identity("cuda")
+    assert identity["gpu_name"] == "NVIDIA GeForce RTX 3080 Ti"
+    assert identity["driver_version"] == "570.133.07"
+    assert identity["gpu_total_memory_bytes"] == 12 * 1024 ** 3
+    assert identity["gpu_compute_capability"] == [8, 6]

@@ -116,3 +116,31 @@ def test_registered_validation_block_declares_what_is_and_is_not_computed():
     assert validation["seed"] != registered["training"]["seed"]
     assert "calibration guarantee" in validation["note"]
     assert "tarp" in registered["validation"]["run_tarp_note"].lower()
+
+
+def test_evaluation_refuses_a_base_config_the_run_did_not_train_under(tmp_path, dataset):
+    """The base config is what defines the physical region the posterior is masked to. A run and
+    an evaluation that disagree about it are two different experiments sharing one manifest."""
+    run, config = trained_run(tmp_path, dataset)
+    stranger = tmp_path / "stranger_base.json"
+    stranger.write_text(CONFIG.read_text() + "\n")
+    with pytest.raises(ValueError, match="different base config"):
+        evaluate_posterior(stranger, config, run, tmp_path / "evaluation",
+                           device="cpu", num_samples=16, max_points=2)
+
+
+def test_evaluation_refuses_a_training_config_the_run_did_not_publish(tmp_path, dataset):
+    run, config = trained_run(tmp_path, dataset)
+    edited = json.loads(config.read_text())
+    edited["validation"]["max_evaluation_points"] = 4
+    stranger = tmp_path / "stranger_training.json"
+    stranger.write_text(json.dumps(edited))
+    with pytest.raises(ValueError, match="different training config"):
+        evaluate(tmp_path, run, stranger)
+
+
+def test_verify_training_run_checks_the_configs_it_is_handed(tmp_path, dataset):
+    run, config = trained_run(tmp_path, dataset)
+    verify_training_run(run, config_path=CONFIG, training_config_path=config)
+    with pytest.raises(ValueError, match="different training config"):
+        verify_training_run(run, config_path=CONFIG, training_config_path=CONFIG)

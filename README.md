@@ -40,7 +40,7 @@ VITO 后线保留十颗 25°C 电芯、142 个源程序段、133 个容量/SOH�
 | 无作者 scratch/旧权重的显式路径 CLI | implemented | sbi_0p1c.py prior/register/prepare/explore/split/prepare-simulations/collect-simulations/train-posterior/evaluate-posterior；隔离checkout测试 |
 | 真实电芯57/12/12开发/验证/测试切分 | implemented | sbi_0p1c_split；有效Q–V284/58/59；全部405源记录和4条未编码原因保留；阶段/阶段对覆盖已核验 |
 | 正式模拟候选冻结/分片恢复/成功集90/10合并 | implemented，DFN已执行并合并 | sbi_0p1c_simulation；作业37614完成50,000次尝试；成功子集49,748完成/252失败，train 44,773/validation 4,975 已冻结 |
-| 200D→11D SNPE/NSF 训练器与验证 | delivered_for_review，训练未执行；GPU冒烟已跑（工程验证） | sbi_0p1c_training/dataset/posterior/posterior_eval；配置默认不授权，签署清单见 `.superpowers/specs/sbi_0p1c_trainer.md`；2-epoch 冒烟在 c3 通过（每轮约8.1s，外推200轮约27分钟），产物标记未验收 |
+| 200D→11D SNPE/NSF 训练器与验证 | delivered_for_review，训练未执行；GPU冒烟已跑（工程验证），产物已退役 | sbi_0p1c_training/dataset/posterior/posterior_eval；配置默认不授权，签署清单见 `.superpowers/specs/sbi_0p1c_trainer.md`；2-epoch 冒烟在 c3 通过（每轮约8.1s，外推200轮约27分钟），两次运行的 estimator 逐字节相同；冒烟产物与其专用配置已于 2026-10-13 退役删除，SHA与逐轮日志保全在 `results/SBI_0.1C/README.md` |
 | 新 SBI 权重与 posterior 抽样 | planned | 训练器已交付并冒烟验证；等待用户签署后提交正式 GPUcompute 训练 |
 | Joule 五通道 masked 观测与 7D posterior | planned | R 定义、reference、共享/分层结构待确认 |
 | 全寿命工厂、21D 代理、safe SAC/RUL/六策略裁判 | 目标合同，未完成 Joule 验证 | AGENTS §5 与局部模块规范 |
