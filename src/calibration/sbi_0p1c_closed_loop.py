@@ -43,6 +43,7 @@ from calibration.sbi_0p1c_split import _cell_owners
 
 ROOT = Path(__file__).resolve().parents[2]
 BASE_CONFIG = ROOT / "configs/sbi_0p1c_physical_prior.json"
+PILOT_CONFIG = ROOT / "configs/sbi_0p1c_physical_pilot.json"
 SCOPE = "all_rpt_closed_loop_identification_and_metric_summary"
 FORWARD_LABELS = ("posterior_mean", "posterior_draw_low", "posterior_draw_high")
 SPREAD_DIMENSION = 10
@@ -105,10 +106,9 @@ def _to_numpy(values):
 def load_config(path, base_config_path=BASE_CONFIG):
     """Validate the corpus budget and merge it onto the base observation/prior contract.
 
-    The base contract stays the single authority for the protocol, the prior, the fixed physics
-    and the solver; this file only adds which curves to read, how to run the forwards and how
-    many workers to use. Merging means a change to the base is caught by hash instead of being
-    silently overridden here.
+    The base contract stays the single authority for the protocol, prior and fixed physics.
+    Solver settings are repeated in this budget for provenance, then checked against the
+    registered physical pilot before any forwards can run.
     """
     base_config_path = Path(base_config_path)
     own = json_load(Path(path))
@@ -120,6 +120,10 @@ def load_config(path, base_config_path=BASE_CONFIG):
         raise ValueError("closed-loop evaluation neither trains nor replaces failed candidates")
     if own.get("base_config_sha256") != sha256(base_config_path):
         raise ValueError("base observation/prior contract changed since this budget was written")
+    pilot = json_load(PILOT_CONFIG)
+    if (own.get("solver") != pilot.get("solver")
+            or own.get("output_period_s") != pilot.get("output_period_s")):
+        raise ValueError("solver and output period must match the registered physical-pilot contract")
     forwards = own["forwards"]
     if tuple(forwards["labels"]) != FORWARD_LABELS or forwards["spread_dimension"] != SPREAD_DIMENSION:
         raise ValueError("forward labels or spread dimension changed")
@@ -700,7 +704,7 @@ def _render_report(report, rows, path):
 
 def run_closed_loop(config_path, split_config_path, observation_root, run_root, output_root, *,
                     posterior=None, runner=None, device="cpu", workers=1, metadata=None,
-                    progress=None):
+                    progress=None, before_publish=None):
     """Invert every encoded curve, forward it, summarize the metrics and publish."""
     config = load_config(config_path)
     output = Path(output_root)
@@ -830,5 +834,7 @@ def run_closed_loop(config_path, split_config_path, observation_root, run_root, 
         _write_json(stage / "manifest.json", manifest)
         if target.exists():
             raise FileExistsError(f"refusing to overwrite {target}")
+        if before_publish is not None:
+            before_publish()
         stage.rename(target)
     return {**manifest, "output_directory": str(target)}

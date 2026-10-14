@@ -133,7 +133,8 @@ def test_training_rejects_recipe_drift_before_any_epoch(tmp_path, dataset, mutat
     assert not (tmp_path / "out").exists()
 
 
-def test_training_runs_fixed_epochs_over_every_row_and_publishes_an_indexed_run(tmp_path, dataset):
+def test_training_runs_fixed_epochs_with_registered_drop_last_loader_and_publishes_an_indexed_run(
+        tmp_path, dataset):
     manifest, _ = train(tmp_path, dataset, epochs=2)
     run = tmp_path / "out/training"
     assert manifest["status"] == "training_complete"

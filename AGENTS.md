@@ -171,7 +171,7 @@
 - **`data/` 处理脚本（2026-10-13 第二轮，用户选定）**：`data/VITO_MJ1/process_vito_4tu.py`（此前已断链 `vito_manifest`/`rebuild_vito_rpt`）、`data/Oxford_Kokam/download_oxford_kokam.py`、`data/LG_M50T/{download,process}_lg_m50.py`、`data/Pouches/process_pouches.py`、`data/XJTU/process_xjtu.py`。**未动**：`data/LG_MJ1/process_lg_mj1.py`（主线数据集的清洗器是 `cleaned/` 的 provenance，根 §2.6 保护其历史）与 `data/Pouches/raw/Parquet_analysis.py`（位于 data §2.3 保护的 `raw/` 内）。
 - **`data/experimental_{summary,traces}_sample.csv` 已删（未跟踪）**：由已删的一次性 `generate_sample_data.py` 写出的虚构带噪数据（SOH 100.02→95.86 的合成圈），仓库内零引用。**删除不可恢复**（未跟踪），内容已确认为合成——不是真实电芯测量。
 
-**保留未动**：`src/calibration/{__init__.py, 15×sbi_0p1c_*.py}`、`src/degradation/initialization.py`、`scripts/{sbi_0p1c.py, run_sbi_0p1c_*.py}`、`slurm/sbi_0p1c_*.sbatch`、全部 `configs/`（见 configs/AGENTS §3.2/§3.5）、全部 `results/`。
+**本轮前 Joule 退役保留未动**：`src/calibration/{__init__.py, 16×sbi_0p1c_*.py}`、`src/degradation/initialization.py`、`scripts/{sbi_0p1c.py, run_sbi_0p1c_*.py}`、`slurm/sbi_0p1c_*.sbatch` 与全部 `results/`。本 PR 前置的独立配置清理删除了 `constraints_config.json`、`experiment_plan_config.json`、`state_schema.json` 和两个非主线 cell spec；理由与恢复命令见 `configs/AGENTS.md` §3.4。该配置清理与前 Joule 生产线退役是两项不同工作。
 
 **恢复**：第 2 轮前提交为 `e4375ad`。单组回退 `git checkout e4375ad -- <路径组>`；包级恢复后需手动重建 `__init__.py` 与目录。**本次恢复的是代码，不是有效性**——回滚回来的骨架没有测试、没有 Joule 证据，见 §5。
 

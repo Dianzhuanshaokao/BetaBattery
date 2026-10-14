@@ -93,12 +93,15 @@ def main():
     def progress(done, total):
         print(f"forward solves: {done}/{total}", flush=True)
 
+    def verify_source_unchanged():
+        changed = [name for name, digest in before.items() if sha256(root / name) != digest]
+        if changed:
+            raise RuntimeError(f"inference source changed during the run: {changed}")
+
     report = run_closed_loop(
         args.config, args.split_config, args.observation_root, args.run_root, args.output_dir,
-        device=args.device, workers=args.workers, metadata=metadata, progress=progress)
-    changed = [name for name, digest in before.items() if sha256(root / name) != digest]
-    if changed:
-        raise RuntimeError(f"inference source changed during the run: {changed}")
+        device=args.device, workers=args.workers, metadata=metadata, progress=progress,
+        before_publish=verify_source_unchanged)
     print(json.dumps(report["counts"], indent=2), flush=True)
     print(json.dumps(report["headline"], indent=2), flush=True)
     print(f"published: {report['output_directory']}", flush=True)

@@ -309,7 +309,7 @@ GNU9/Miniforge及pp进口检查、CPUcompute实时查询、bash语法与sbatch t
 | 37747 | c3 | FAILED 退出1（训练成功并完整发布，worker 摘要在其后崩溃） | `smoke.attempt1/` |
 | 37748 | c3 | COMPLETED 退出0 | `smoke/` |
 
-两次运行的共同报告值：`epochs=2`、`epochs_planned=200`、`epochs_overridden=true`、`registered_recipe_reproduced=false`、`steps_per_epoch=174`、`rows_per_epoch=44,544`、`rows_withheld_from_training=229`、`optimizer_steps=348`、`training_example_count=44,773`、`validation_example_count=4,975`、`checkpoints_written=2`、`solver_success_conditioned_dataset=true`、`posterior_generated=false`、`scientific_acceptance=false`、`real_cells_used_for_training=false`。**这两次运行不构成 posterior、辨识性或适用性证据**，也不是 200-epoch 配方的复现。
+两次运行的共同报告值：`epochs=2`、`epochs_planned=200`、`epochs_overridden=true`、`registered_recipe_reproduced=false`、`steps_per_epoch=174`、`rows_per_epoch=44,544`、`rows_withheld_from_training=229`、`optimizer_steps=348`、`training_example_count=44,773`、`validation_example_count=4,975`、`checkpoints_written=2`、`solver_success_conditioned_dataset=true`、`posterior_generated=false`、`scientific_acceptance=false`、`real_cells_used_for_training=false`。`rows_withheld_from_training=229` 是 **每个 epoch** 被 `drop_last=True` 舍弃的随机尾批行数；它不是永久从训练集划走的 holdout。该 loader 保持注册的 sbi `validation_fraction=0` 数据加载约定。**这两次运行不构成 posterior、辨识性或适用性证据**，也不是 200-epoch 配方的复现。
 
 - 实测每 epoch 中位数 **8.08 s**（37748 first/median/last = 8.369 / 8.079 / 7.789 s，wall 18.5 s；attempt1 = 10.289 / 9.015 / 7.740 s，wall 23.0 s），登记配方 200 epoch 外推 **26–28 分钟**（12 小时上限宽裕）。该外推只在同节点 c3、同驱动（570.133.07）下测得，且冒烟把 `checkpoint_every_epochs` 设为 1（每轮写 7.3 MB 快照），正式配方每 10 轮一次——因此偏保守。唯一可能使其变慢的机制是 27 分钟尺度上的热降频，2-epoch 运行看不到。
 - 逐轮损失两次完全相同：`6.517032754832301` → `4.6880222339739746`（`optimizer_steps` 174 → 348）。

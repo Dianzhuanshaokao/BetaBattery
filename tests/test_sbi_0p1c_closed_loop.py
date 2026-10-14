@@ -168,6 +168,15 @@ def test_config_keeps_the_frozen_solver_and_protocol_of_the_fixed_model(tmp_path
     assert config["output_period_s"] == pilot["output_period_s"]
 
 
+@pytest.mark.parametrize("change", [
+    {"solver": {"class": "ModifiedSolver"}},
+    {"output_period_s": 1},
+])
+def test_config_refuses_solver_contract_overrides(tmp_path, change):
+    with pytest.raises(ValueError, match="physical-pilot"):
+        load_config(closed_loop_config(tmp_path, **change))
+
+
 def test_config_refuses_a_scope_that_is_not_every_encoded_record(tmp_path):
     config = json.loads(CONFIG.read_text())
     config["identification"] = {**config["identification"], "piece": "development"}
@@ -457,6 +466,22 @@ def test_publication_writes_every_artifact_and_refuses_to_overwrite(tmp_path):
     with pytest.raises(FileExistsError):
         run_closed_loop(CONFIG, split, root, tmp_path / "run", output,
                         posterior=posterior, runner=fake_forward, workers=1)
+
+
+def test_source_validation_failure_does_not_publish_closed_loop(tmp_path):
+    root, split, observations = store_and_split(tmp_path)
+    config = load_config(CONFIG)
+    posterior = StubPosterior(config, observations)
+    output = tmp_path / "results"
+
+    def reject_publication():
+        raise RuntimeError("inference source changed during the run")
+
+    with pytest.raises(RuntimeError, match="source changed"):
+        run_closed_loop(CONFIG, split, root, tmp_path / "run", output,
+                        posterior=posterior, runner=fake_forward, workers=1,
+                        before_publish=reject_publication)
+    assert not (output / "closed_loop").exists()
 
 
 def test_publication_counts_the_failures_it_could_not_solve(tmp_path):
