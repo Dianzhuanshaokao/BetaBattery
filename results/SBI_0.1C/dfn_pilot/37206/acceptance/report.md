@@ -67,10 +67,10 @@ CV 仅记录了起点和终止点，容量状态仍递增。这是待核验的�
 - 若保持完全相同 prior、solver 与单 worker，50,000 次尝试的粗略线性成本为约 516 单 worker 小时；这不是预算授权或并行作业墙钟承诺，修改 prior/数值配置后需重新估计。
 - 60 个独立 `(100,2)` float32 观测与合并 NPZ 逐项一致，参数矩阵与固定 64 候选逐项一致，全部命名终止事件及两段 trace 已检查。
 - 401 个实验观测的 shape、dtype、有限性及已登记哈希全部复核。
-- 原 1C pickle SHA-256、7D informative prior SHA-256、0.1C base-config SHA-256 均与运行记录一致，未改变。
+- 原 1C pickle、7D 信息先验和 0.1C 基础配置的 SHA-256 均与运行记录一致，未发生变化。
 - 验收脚本仅在 scratch 中运行，新增三个回归测试通过；没有执行新的 DFN。首次统计输出的布尔列汇总错误已更正，初次验收产物保留在 scratch 而非覆盖原运行数据。
 
-明细：[sample_diagnostics.csv](sample_diagnostics.csv)；统计：[audit.json](audit.json)。临时验收脚本 `scratch/SBI_0.1C/review_37206_9V97ew/review.py`，SHA-256 `dc29d299570dd5c3763d8ad10cec7a34e453056a3b4863e8ccadd81251bd8916`。
+明细见 [sample_diagnostics.csv](sample_diagnostics.csv)，统计见 [audit.json](audit.json)。临时验收脚本 `scratch/SBI_0.1C/review_37206_9V97ew/review.py`，SHA-256 `dc29d299570dd5c3763d8ad10cec7a34e453056a3b4863e8ccadd81251bd8916`。
 
 ## 下一步边界
 

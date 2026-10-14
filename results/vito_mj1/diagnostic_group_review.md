@@ -6,7 +6,7 @@
 
 用户确认将 Cell78/79/82/83/85 的 2020-10 SCU→ECU 关联为同一轮诊断，保留两个程序段。该关联是经过审阅的解释，不是原始文件自带的物理检查 ID，也不意味着两段电芯状态相同。
 
-- summary、traces、measurements、CC、CC+CV、DCIR、coverage 七个 CSV 不改；原 rpt_id、measurement_id、源行和测量时间均保留。
+- 不改动 `summary`、`traces`、`measurements`、CC、CC+CV、DCIR 和 coverage 七个 CSV；保留原 `rpt_id`、`measurement_id`、源行和测量时间。
 - 五颗电芯的 metadata.json 仅新增 diagnostic_groups；其他已有内容保留。
 - 关联由 manifests/diagnostic_groups.json 明确登记源文件 SHA-256、两个区段的源行与时间。重建时仅精确匹配已审阅来源，边界不符报错；不同来源不套用旧结论。
 - 不新增或复制 LLI/LAM，不将 ECU 标签回填成 SCU 时刻的独立实测标签；不重新计算容量/SOH/DCIR。
@@ -16,7 +16,7 @@
 
 下表 source_row 为从 0 开始的原始数据行索引，不含 CSV 表头；文件行号为 source_row+2。gap 为 SCU 最末记录到 ECU 最初记录的时间差，并非检查开始时间间隔。
 
-| Cell | SCU→ECU rpt_id | 末步→首步 | SCU 末源行→ECU 首源行 | gap / h |
+| 电芯 | SCU→ECU RPT ID | 末步→首步 | SCU 末源行→ECU 首源行 | 间隔 [h] |
 |---|---|---|---|---:|
 | 78 | 15→16 | 558→7 | 4684087→4684088 | 54.660 |
 | 79 | 15→16 | 552→7 | 4690769→4690770 | 58.244 |
@@ -32,7 +32,7 @@ Cell82 的首条 C/20 发生在 2020-10-24；其他电芯的 ECU 也可能持续
 
 ## 全部 20 个 SCU→ECU 边界
 
-| Cell | rpt_id | 中间源行数 | 本次处理 |
+| 电芯 | RPT ID | 中间源行数 | 本次处理 |
 |---|---|---:|---|
 | 78 | 3→4 | 18084 | 有老化记录，保留分离 |
 | 78 | 15→16 | 0 | 同轮关联，程序段保留 |
@@ -66,7 +66,7 @@ Cell91 的 ECU 虽在 4 月启动，C/20 直到 6 月 3–5 日才出现；单�
 - `vito_columns.project_tables` 接入关联生成，使后续规范重建保留此结论；不改变重建器分段算法。
 - 严格 RED：新增测试在模块尚不存在时失败（ModuleNotFoundError）。GREEN：实现后相关回归通过；随后增加时间边界与五组清单限定测试。
 - 完整相关回归：`PYTHONPATH=src:. python -m pytest tests/test_vito_*.py tests/test_mj1_dva.py -q`，108 passed。
-- canonical layout audit：ok=true，无缺失、多余文件或 checksum failures。
+- 规范目录布局审计结果：`ok=true`，没有缺失文件、多余文件或校验和失败。
 - 十颗电芯均保持八文件；共 142 个程序段、29 条原 DVA 标签、5 个跨段诊断关联。其余 113 个程序段没有因本次关联而新增标签。
 - 十颗电芯的七类 CSV 共 70 个文件，变更前后 SHA-256 逐项完全一致（包含十个 traces.csv）；没有测量或标签文件变化。五个已更新 metadata 在 staging 中通过“移除新增 diagnostic_groups 后与原 JSON 完全相等”验证，再逐文件原子替换。
 

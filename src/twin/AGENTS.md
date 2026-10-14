@@ -1,4 +1,4 @@
-# Digital Twin 规范（`src/twin/`）
+# 数字孪生规范（`src/twin/`）
 
 ## 1. 职责
 
@@ -9,7 +9,7 @@
 ## 2. 后验结构
 
 - 11D参数：每颗电芯/RPT有效参数posterior；fresh/BOL初始化需独立来源依据，层级汇总方案待确认。
-- 退化参数：固定7D informative prior；Joule跨电芯共享/分层结构待确认，尚无已识别posterior。
+- 退化参数：固定 7D 信息先验；Joule 跨电芯共享/分层结构尚待确认，目前没有已识别的后验。
 - 每个物理循环重新从 posterior 采样，保留样本 lineage 与随机种子。
 - 本征与退化参数必须分开序列化，防止 DVA 覆盖 `eps_s/theta`。
 
@@ -31,7 +31,7 @@
 ## 5. 路径
 
 - 当前输入：`results/SBI_0.1C/` 的观测与forward诊断（尚无posterior）；将来的Joule7D输入须单独登记。
-- 后续输出：`results/twin/joule_mj1/`，包含posterior、belief scales、RPT updates、residual checkpoints；旧lg_mj1_25c结果仍是VITO后线。
+- 后续结果写入 `results/twin/joule_mj1/`，包含后验、信念尺度、RPT 更新和残差检查点；旧 `lg_mj1_25c` 结果仍属于 VITO 后线。
 - 禁止默认读取 `sbi_Pouches`、Oxford 或 Kokam 产物。
 
 ## 6. 验证

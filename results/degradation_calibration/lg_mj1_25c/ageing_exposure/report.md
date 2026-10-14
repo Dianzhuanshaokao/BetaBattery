@@ -1,11 +1,11 @@
-# VITO MJ1 25°C inter-RPT ageing exposure and selected R pulses
+# VITO MJ1 25°C RPT 间老化暴露与选定 R 脉冲
 
-Charge and discharge Ah use source capacity-counter increments inside each ageing measurement.
-Measurement spans and their largest internal sample gaps are separate; no physical cycle count is inferred.
-The first valid 30 s discharge pulse in each RPT is defined by adjacent rest-end and pulse-end endpoints.
-Pulse SOC is not established by the source. Simulated R still requires a matched pre-pulse P2D state.
+充电和放电 Ah 均依据每次老化测量中的源容量计数器增量计算。
+分别统计测量时间跨度和区间内最大采样间隔；不据此推断实际循环数。
+每个 RPT 中首个有效 30 s 放电脉冲，以相邻静置结束和脉冲结束端点定义。
+源数据未给出脉冲 SOC。模拟 R 仍须匹配脉冲前 P2D 状态。
 
-| Cell | RPT intervals | Ageing runs | Charge Ah | Discharge Ah | Outside-span days | Max sample gap days | Pre-first runs | Post-last runs | Selected R pulses |
+| 电芯 | RPT 区间 | 老化运行段 | 充电 Ah | 放电 Ah | 区间外天数 | 最大采样间隔（天） | 首次 RPT 前运行段 | 最后 RPT 后运行段 | 选定 R 脉冲 |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | 78 | 16 | 18307 | 6452.15 | 6565.12 | 151.2 | 2.66 | 0 | 0 | 17 |
 | 79 | 16 | 18354 | 6484.51 | 6596.50 | 151.3 | 2.66 | 0 | 0 | 17 |
@@ -18,8 +18,8 @@ Pulse SOC is not established by the source. Simulated R still requires a matched
 | 89 | 8 | 14601 | 1904.67 | 1905.01 | 127.4 | 14.01 | 2777 | 0 | 9 |
 | 91 | 14 | 53743 | 2035.70 | 2034.18 | 175.5 | 13.32 | 0 | 0 | 8 |
 
-Total: 132 intervals, 347768 inter-RPT ageing runs, 128 selected pulses. 10 intervals have no ageing run.
-Pre-first and post-last ageing exposure is preserved in each cell's outside_runs.csv and excluded from inter-RPT totals.
-Cell89 has 381.18 Ah charge and 381.48 Ah discharge before its first RPT; source rpt_id=0 is displayed as RPT1 and is first-observed, not proven pristine BOL.
-Cell85 has 4.55 Ah charge and 4.78 Ah discharge after its last RPT.
-Each runs.csv row points to a measurement ID and source-row range in the canonical traces.csv named in manifest.json.
+合计：132 个区间、347768 段 RPT 间老化运行、128 个选定脉冲；其中 10 个区间没有老化运行段。
+首次 RPT 前和末次 RPT 后的老化暴露保存在每颗电芯的 `outside_runs.csv` 中，不计入 RPT 间总量。
+Cell89 在首次 RPT 前有 381.18 Ah 充电量和 381.48 Ah 放电量；源 `rpt_id=0` 显示为 RPT1，表示首次观测，不代表已证实的 pristine BOL。
+Cell85 在末次 RPT 后有 4.55 Ah 充电量和 4.78 Ah 放电量。
+`runs.csv` 每一行均指向 `manifest.json` 所列规范 `traces.csv` 中的测量 ID 和源行区间。

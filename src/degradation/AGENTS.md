@@ -1,6 +1,6 @@
-# Degradation / P2D 规范（src/degradation/）
+# 退化与 P2D 模块规范（src/degradation/）
 
-## 1. 职责与实施边界（2026-10-13 起）
+## 1. 职责与实施边界
 
 本包分两层，**活性等级完全不同，不要混用**。
 
@@ -8,15 +8,15 @@
 
 **Stage B–F 骨架（未验收）**：`simulator.py`、`data_factory.py`、`protocol.py`、`rpt_features.py`、`eol_*.py`、`boundary_discovery.py`、`capacity_calibration.py`、`mj1_{dva,official_positive,reference_audit,scu_rc}.py`、`transition_audit.py` 共 20 个模块。它们在 2026-10-13 的清理中曾随旧管线删除，随后按用户判定（Stage B–F 属"还未实现的开发，保留入口"）**整组恢复**（根 §6.4）。**恢复的是代码，不是有效性**：这些模块**没有任何测试**（对应测试仍退役），没有任何 Joule 运行证据，`mj1_*.py` 四个还依赖已删的 VITO 摄取线之外的 MJ1 标定模块。它们可读、可作为重建起点，但不得当作已实现功能调用，也不得用它们的旧 VITO 结果充当 Joule 结论。
 
-面向 Joule LG_MJ1 25 °C 的物理 forward 与未来全寿命工厂仍是目标；当前已确认 11D 模型/状态与 7D informative prior，不代表已获得 Joule BOL 或 7D posterior。
+面向 Joule LG_MJ1 25 °C 的物理正向模型和未来全寿命数据工厂仍属于目标；当前已确认 11D 模型/状态和 7D 信息先验，但这不代表已有 Joule BOL 或 7D 后验。
 
-## 2. 物理模型（现行）
+## 2. 当前物理模型
 
 固定 `configs/cell_specs/lg_mj1_spec.py` 的 MJ1 OCP/几何，使用根 §3 的 11D 与联合物理域。snapshot 采用准平衡等效均匀 theta，不借 `initial_soc` 或 DVA 覆盖；0.1C CC-CV 只启用 constant SEI（总厚 5 nm 映射到 R_f），不标定 ageing。电势由 DFN 代数系统在放电电流下求解，不硬赋端电压、不补造充电/CV/静置历史。
 
-Casadi safe / rtol=atol=1e-3 / x_n=x_p=r_n=r_p=20 / x_s=10 是当前 0.1C 诊断配置；失败不补造曲线、不以 duration 上限当完成，须走到命名 voltage/current event。耗时模拟必须 Slurm CPUcompute；大分片写 `/data/lab/simulation/BetaBattery` 前做创建/写探针/5 GB 预检，失败回退 results。
+Casadi safe、`rtol=atol=1e-3`、`x_n=x_p=r_n=r_p=20`、`x_s=10` 是当前 0.1C 诊断配置。失败时不得补造曲线，也不得把时长上限当作完成；求解必须到达命名的电压/电流事件。耗时模拟须通过 Slurm 在 `CPUcompute` 运行。向 `/data/lab/simulation/BetaBattery` 写入大分片前，先检查目录创建、写探针和至少 5 GB 可用空间；检查失败时回退到 `results/`。
 
-## 3. 7D ageing：合同保留，实现已退役
+## 3. 7D 老化：保留合同，实现已退役
 
 五机理保持 SEI、干涸/电解液损失、析锂/剥离/死锂、正负极 LAM、开裂/裂纹面 SEI；依据 Li et al. (2025)，DOI `10.1038/s41467-025-57968-3`、Zenodo `14995785`。7D prior、顺序和数值权威在根 §4 与 `configs/mj1_li2025_7d_informative_prior.json`。
 

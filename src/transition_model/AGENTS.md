@@ -1,4 +1,4 @@
-# Transition Model 规范（`src/transition_model/`）
+# 转移模型规范（`src/transition_model/`）
 
 ## 1. 职责
 
@@ -24,7 +24,7 @@ $$y=[\Delta p2d\_state_9, diagnostics_3, risks_3, privileged_6]\in\mathbb R^{21}
 - risks：单步寿命损失、负极电位/析锂风险、热风险。
 - privileged 顺序为 `negative_electrode_potential_v, delta_l_sei, cs_surf_ne, cs_surf_pe, delta_phi_e, delta_temp_core_surf`。
 - `LLI/LAM_NE/LAM_PE` 的预测增量必须非负。
-- uncertainty 由 ensemble dispersion 与参数 posterior 传播得到，写入 `belief_std[9]` 并压缩成 10 维状态中的 score；不作为第 22 个监督目标。
+- 不确定度由 ensemble 离散度和参数后验传播得到，写入 `belief_std[9]`，再压缩为 10 维状态中的分数；不将其作为第 22 个监督目标。
 
 ## 4. 训练、切分与验证
 
@@ -36,7 +36,7 @@ $$y=[\Delta p2d\_state_9, diagnostics_3, risks_3, privileged_6]\in\mathbb R^{21}
 ## 5. 路径
 
 - 未来输入：`results/transition_data/joule_mj1/`或经审计的共享存储manifest；现有lg_mj1_25c不重新标记为Joule。
-- 未来输出：`results/transition_model/joule_mj1/`，包含成员权重、normalizer、schema hash、split manifest和评估。
+- 未来结果写入 `results/transition_model/joule_mj1/`，包含成员权重、normalizer、schema 哈希、数据划分清单和评估结果。
 - 禁止默认读取 `oxford_transitions*.npz`。
 
 ## 6. 验证

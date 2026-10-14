@@ -4,7 +4,7 @@
 
 ## 1. 来源角色与身份
 
-- Joule 81-cell 参与当前 SBI_0.1C 开发，结果为 Joule-adapted，不再作为同一数据的外部盲验证。论文 10.1016/j.joule.2026.102343，主数据 10.17632/p5vbbytz3x.1，官方软件/discharge 10.5281/zenodo.17844207。
+- Joule 的 81 颗电芯数据已用于当前 SBI_0.1C 开发，结果属于 Joule-adapted，不再视为同一数据集的外部盲验证。论文 DOI 为 10.1016/j.joule.2026.102343，主数据 DOI 为 10.17632/p5vbbytz3x.1，官方软件及放电数据 DOI 为 10.5281/zenodo.17844207。
 - VITO/4TU 25°C 的清洗和已发布标签保持冻结；45°C 非当前主线。来源 10.4121/13739296.v1，十颗 78/79/82/83/85/86/87/88/89/91。
 - 同为 MJ1 或相同 cell 数字不能跨来源复用身份、标签、容量 reference 或测量 ID。
 - Oxford/Kokam、M50T、XJTU、Pouches 等保留历史回归数据，不作为主线默认。Oxford/Kokam 的**处理代码**已于 2026-10-13 退役（`process_oxford_kokam.py`、`src/degradation/ocv_fitting.py`、`src/calibration/oxford_cp_window_comparison.py` 及其测试），raw/cleaned 数据仍在盘上但不再有仓库内处理入口。
@@ -30,11 +30,11 @@
 
 ## 4. 目录、命名与清理
 
-- data/<dataset>/{raw,manifests,cleaned} 按来源隔离；Joule 的既有 cleaned 是历史处理，不套用 VITO 八文件 schema，重新清洗须单独确认。
-- 正式 observation、posterior、模型、报告写 results；临时解包写 scratch，不在 cleaned 中保存重复缓存。
+- `data/<dataset>/{raw,manifests,cleaned}` 按数据来源隔离；Joule 现有 `cleaned` 属历史处理，不套用 VITO 的八文件结构。重新清洗须另行确认。
+- 正式观测、后验、模型和报告写入 `results/`；临时解包写入 `scratch/`，不得在 `cleaned/` 中保存重复缓存。
 - 新文件遵循根 AGENTS 命名与功能状态规则；不创建同功能 new/final/version 后缀的平行目录。已有来源文件名不批量改名。
-- CLI 采用项目相对路径或 BETABATTERY_DATA_DIR，提供适用的 --data-root/--config/--output-dir；src 禁止硬编码 home。
+- CLI 使用项目相对路径或 `BETABATTERY_DATA_DIR`，并按需提供 `--data-root`、`--config`、`--output-dir`。`src/` 禁止硬编码 home 路径。
 - 清理先检查依赖；作者源码仅为登记provenance，已解除运行依赖；解包根须显式--extracted-root，历史缓存仍承载真实源输入，未迁移/批准删除。禁止删除未知源文件或覆盖历史用户改动。
 - 计算/数据工程按 RED→GREEN→REFACTOR；相关测试、来源绑定与重复执行检查必须通过。
 
-详细边界：[LG_MJ1](LG_MJ1/AGENTS.md)、[VITO 后线](VITO_MJ1/AGENTS.md)。
+详细边界见 [LG_MJ1 规范](LG_MJ1/AGENTS.md)和 [VITO 后线规范](VITO_MJ1/AGENTS.md)。

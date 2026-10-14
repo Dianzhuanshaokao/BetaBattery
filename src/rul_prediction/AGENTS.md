@@ -1,4 +1,4 @@
-# RUL Prediction 规范（`src/rul_prediction/`）
+# 剩余寿命预测规范（`src/rul_prediction/`）
 
 ## 1. 职责
 
@@ -21,7 +21,7 @@
 
 ## 4. 正式尾部价值
 
-令N_ref为当前主线有合格EOL证据的物理循环中位数（尚未确定，Joule500圈终点不自动为EOL），H=N_ref，gamma=clip(1-1/N_ref,0.995,0.9995)；令h=H-t、n=min(RUL,h)：
+令 `N_ref` 为当前主线中有合格 EOL 证据的物理循环数中位数（目前尚未确定；Joule 500 圈终点不自动视为 EOL），`H=N_ref`，`gamma=clip(1-1/N_ref,0.995,0.9995)`；再令 `h=H-t`、`n=min(RUL,h)`：
 
 $$V_{tail}=\mathbb{E}\left[\bar r_{alive}\frac{1-\gamma^n}{1-\gamma}+\mathbf 1_{n<h}\gamma^n r_{EOL}\frac{1-\gamma^{h-n}}{1-\gamma}\right].$$
 
@@ -30,7 +30,7 @@ r_EOL是当前主线可行P2D单圈代价的负q99，不能沿用VITO。只有�
 ## 5. 训练与路径
 
 - 未来训练数据来自 `results/transition_data/joule_mj1/` 与版本匹配的repeated-action labels。
-- 未来输出 `results/rul_prediction/joule_mj1/actor/` 和 `teacher/`，保存normalizer、schema hash、N_ref、gamma、r_EOL和数据版本；旧lg_mj1_25c不重标为Joule。
+- 未来结果写入 `results/rul_prediction/joule_mj1/actor/` 和 `teacher/`，保存 normalizer、schema 哈希、`N_ref`、`gamma`、`r_EOL` 和数据版本；不得把旧 `lg_mj1_25c` 结果改标为 Joule。
 - 寿命目标可采用 log10 变换，但反变换必须给出正值与不确定度。
 
 ## 6. 验证

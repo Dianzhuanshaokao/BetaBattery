@@ -32,13 +32,13 @@
 
 | 文件 | 角色 | 状态 |
 | --- | --- | --- |
-| `sbi_0p1c_physical_prior.json` | 11D 物理 prior v1，`--config` 默认值；登记作者来源 SHA 与固定模型 SHA；联合拒绝采样域 | mainline |
-| `sbi_0p1c_real_split.json` | 冻结 57/12/12 电芯 ID 切分 | mainline |
-| `sbi_0p1c_simulation.json` | 50,000 数学候选预算、100×500 分片、`seed20261007`/`split_seed20261008`，绑定候选与源码哈希 | mainline |
-| `sbi_0p1c_training.json` | 训练配方（SNPE/NSF 200D→11D）+ **认证三元组** + `max_evaluation_points` | mainline |
-| `sbi_0p1c_real_identification.json` | 真实单曲线 11D 反演合同（development/100 圈/cell 1、1,000 抽样、3 次 DFN 正向）+ `approved` 门与 `base_config_sha256` | mainline |
-| `cell_specs/lg_mj1_spec.py` | 唯一同构参数化；根 §3.1 全部固定量 | mainline |
-| `mj1_li2025_7d_informative_prior.json` | 7D 退化机理三角先验（根 §4）；属 Stage B–F 目标合同，当前训练不消费 | mainline |
+| `sbi_0p1c_physical_prior.json` | 11D 物理 prior v1，`--config` 默认值；登记作者来源 SHA 与固定模型 SHA；联合拒绝采样域 | 主线（mainline） |
+| `sbi_0p1c_real_split.json` | 冻结 57/12/12 电芯 ID 切分 | 主线（mainline） |
+| `sbi_0p1c_simulation.json` | 50,000 数学候选预算、100×500 分片、`seed20261007`/`split_seed20261008`，绑定候选与源码哈希 | 主线（mainline） |
+| `sbi_0p1c_training.json` | 训练配方（SNPE/NSF 200D→11D）+ **认证三元组** + `max_evaluation_points` | 主线（mainline） |
+| `sbi_0p1c_real_identification.json` | 真实单曲线 11D 反演合同（development/100 圈/cell 1、1,000 抽样、3 次 DFN 正向）+ `approved` 门与 `base_config_sha256` | 主线（mainline） |
+| `cell_specs/lg_mj1_spec.py` | 唯一同构参数化；根 §3.1 全部固定量 | 主线（mainline） |
+| `mj1_li2025_7d_informative_prior.json` | 7D 退化机理三角先验（根 §4）；属 Stage B–F 目标合同，当前训练不消费 | 主线（mainline） |
 
 只有 `sbi_0p1c_training.json` 携带**训练授权门**：`approved`/`training_allowed` 必须为 true 且 `authorization` 是具名人类字符串，`authorization_scope ∈ ("registered_recipe","smoke")`。校验器在任何 torch 代码之前抛错；`smoke` 必须显式给 `--epochs` 且 ≤ `SMOKE_EPOCH_CAP`。授权只允许运行，不代替排期。`sbi_0p1c_real_identification.json` 另有自己的审批字段：`approved` 必须为 true、`training_allowed`/`replace_failed_candidates` 必须为 false、`base_config_sha256` 须与 `sbi_0p1c_physical_prior.json` 相符，且协议/prior/观测**不在本文件复写**——由 `load_config` 与 base 合并，base 是唯一权威。
 
@@ -48,13 +48,13 @@
 
 | 文件 | 消费者 | 2026-10-13 最终状态 |
 | --- | --- | --- |
-| `degradation_config.json` | `src/degradation/{simulator,eol_backend,data_factory}.py`（随骨架回滚恢复）；内含 RPT 调度的 `default_rpt_config` | legacy-but-live（无测试、无 Joule 证据） |
-| `rl_lifecycle_config.json` | `src/rl/train_agent.py`（随骨架回滚恢复）；其 `constraints` 块曾是 SafetyShield 的活性来源 | legacy-but-live（无测试） |
+| `degradation_config.json` | `src/degradation/{simulator,eol_backend,data_factory}.py`（随骨架回滚恢复）；内含 RPT 调度的 `default_rpt_config` | 旧流程仍引用（legacy-but-live；无测试或 Joule 证据） |
+| `rl_lifecycle_config.json` | `src/rl/train_agent.py`（随骨架回滚恢复）；其 `constraints` 块曾是 SafetyShield 的活性来源 | 旧流程仍引用（legacy-but-live；无测试） |
 | `rpt_short.json` / `rpt_long.json` | `degradation_config.json` 的 `default_rpt_config` 经 `simulator._load_rpt_config` 解析——**源码里零字面量** | legacy-but-live（间接引用，见 §5 陷阱 2） |
-| `calibration_spec.json` | 消费者 `src/calibration/{plot_simulation_results,plot_sbi_posterior}.py` 仍删除 | orphaned（保留） |
-| `rl_config.json` | 消费者 `tests/test_rl.py` 仍删除 | orphaned（保留） |
-| `route_a_gate2b_eol_6000.json` | 消费者 `scripts/{build_eol_simulation_inventory,submit_eol_matrix,calibrate_eol_capacity}.py` 仍删除 | orphaned（保留） |
-| `posterior_sampling_config.json` | 产出者 `run_surrogate_calibration.py --export-posterior-config` 已于第 1 轮删除 | orphaned（保留，待单独确认） |
+| `calibration_spec.json` | 消费者 `src/calibration/{plot_simulation_results,plot_sbi_posterior}.py` 仍删除 | 孤儿配置（orphaned，保留） |
+| `rl_config.json` | 消费者 `tests/test_rl.py` 仍删除 | 孤儿配置（orphaned，保留） |
+| `route_a_gate2b_eol_6000.json` | 消费者 `scripts/{build_eol_simulation_inventory,submit_eol_matrix,calibrate_eol_capacity}.py` 仍删除 | 孤儿配置（orphaned，保留） |
+| `posterior_sampling_config.json` | 产出者 `run_surrogate_calibration.py --export-posterior-config` 已于第 1 轮删除 | 孤儿配置（orphaned，保留，待单独确认） |
 
 `rl_lifecycle_config.json["constraints"]` 与 `src/evaluation/replay.py:DEFAULT_SHIELD_CONFIG` 曾逐字节同值（2026-10-13 核验），`src/evaluation/` 现已整体退役，该比对不再有仓库内一端。若将来重启 Stage E 安全层，须把该文件视作**唯一**存世副本重新审阅，不能假定还有第二份交叉校验。
 

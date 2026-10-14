@@ -82,4 +82,4 @@ PYTHONPATH=src:. OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 \
 
 严格 RED→GREEN：新接口测试先因模块缺失失败，后实现通过；覆盖重复点规则、越域返回非有限、不合格源拒绝、哈希身份、合成自定义坐标恢复、旧默认与显式旧域结果一致。
 
-未修改原始数据、cleaned、共享 OCP 系数、SBI/P2D 参数；未提交 Git，未启动 Slurm。完整相关回归 129 passed（13.08 s），git diff --check 通过。
+未修改原始数据、cleaned、共享 OCP 系数、SBI/P2D 参数；未提交 Git，未启动 Slurm。相关完整回归测试 129 项通过（13.08 秒），`git diff --check` 通过。

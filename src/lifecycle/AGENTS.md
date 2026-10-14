@@ -1,4 +1,4 @@
-# Lifecycle 强类型合同（`src/lifecycle/`）
+# 生命周期强类型合同（`src/lifecycle/`）
 
 本文件保留跨模块目标维度；当前主线为Joule LG_MJ1，尚未验收Joule全寿命状态链。旧代码行为不代表目标完成，命名/状态/清理遵循根AGENTS。
 
@@ -10,7 +10,7 @@
 
 ### `LifecycleState`：10 维
 
-九维posterior mean加 `uncertainty_score`。score是九维 `belief_std` 经当前Joule/P2D train `q95-q05` 缩放后的RMS；尺度未确定前不借用VITO，`belief_std[9]` 单独传递。
+九维后验均值加 `uncertainty_score` 构成状态。该分数是九维 `belief_std` 按当前 Joule/P2D 训练集的 `q95-q05` 缩放后计算的 RMS；尺度未确认前不得借用 VITO 数值。`belief_std[9]` 单独传递。
 
 ### `LifecycleAction`：4 维
 
@@ -40,16 +40,16 @@ class PrivilegedObservations:
 
 新序列化禁止使用 `eta_plating`；如需读取旧 checkpoint，必须通过显式版本化迁移器。
 
-## 2. Transition sample
+## 2. 转移样本
 
 `EpisodeStepSample` 必须区分：
 
 - `p2d_state[9]`, `belief_state[10]`, `belief_std[9]`；
 - `action_proposed[4]`, `action_executed[4]`；
 - 对应 next states；
-- diagnostics[3], risks[3], constraints, privileged[6]；
-- intrinsic[11], degradation[7], context/discharge descriptors；
-- parent/source/checkpoint metadata。
+- 诊断量 `[3]`、风险量 `[3]`、约束和特权观测 `[6]`；
+- 内禀参数 `[11]`、退化参数 `[7]`、上下文/放电特征；
+- 父轨迹、来源和检查点元数据。
 
 跨模块严禁使用无 schema 的松散 ndarray 或匿名 dict。序列化必须携带 `schema_version` 和 field order。
 
@@ -67,4 +67,4 @@ class PrivilegedObservations:
 PYTHONPATH=src pytest tests/test_lifecycle_contracts.py -v
 ```
 
-测试必须断言字段顺序、shape、单位、round-trip、旧字段迁移和 proposed/executed 动作不混淆。
+测试必须断言字段顺序、形状、单位、往返转换、旧字段迁移，以及 proposed/executed 动作不会混淆。

@@ -1,4 +1,4 @@
-# Safety Control 规范（`src/control/`）
+# 安全控制规范（`src/control/`）
 
 ## 1. 职责
 

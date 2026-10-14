@@ -1,24 +1,24 @@
-# Reinforcement Learning 规范（`src/rl/`）
+# 强化学习规范（`src/rl/`）
 
 ## 1. 环境合同
 
 `LifecycleBatteryChargingEnv` 的目标是Joule-MJ1 25°C从有依据的初始状态到80%SOH的CMDP；当前Joule工厂/策略未验收，现有旧体系或VITO结果仅后线。根AGENTS规定当前优先级、命名、功能状态与清理。
 
 - Actor observation：`LifecycleState[10]`；
-- Critic privileged observation：6 维，以 `negative_electrode_potential_v` 开头；
+- Critic 的特权观测为 6 维，以 `negative_electrode_potential_v` 开头；
 - action：四维 MSCC，SOC 分段 10–20、20–40、40–60、60–80%；
-- proposed 与 SafetyShield executed action 必须同时写入 replay；
+- proposed action 和 SafetyShield 执行后的动作都必须写入回放缓冲区；
 - 每个物理循环暂定为一个RL decision step；Joule工厂动作激励/切换安排尚待确认，不能直接套VITO六层预算。
 
 Joule源RPT为名义每100圈，不把旧约250圈写作已证实源间隔。RPT间只做代理传播，不把预测当观测；未来完整执行的P2D RPT不计控制EOL圈/奖励时间，当前未知准备状态和RPT退化不假赋为零。
 
-## 2. Asymmetric SAC
+## 2. 非对称 SAC
 
-- Actor 输入 `10` 维 macro belief，输出 `4` 维 proposed action。
+- Actor 输入 10 维宏观信念，输出 4 维 proposed action。
 - reward critic 输入 `10+6+4=20` 维。
 - cost critics 分别建模时间、温度、电压、负极电位/析锂通道；SafetyShield 保持独立硬约束。
-- batch 固定为 50% P2D offline + 50% surrogate online，并对 source 做显式标记。
-- projected action 用于环境转移；Actor 另加归一化 projection-distance 辅助损失。
+- 每个 batch 固定包含 50% P2D 离线样本和 50% 代理模型在线样本，并明确标记样本来源。
+- 投影后的动作用于环境转移；Actor 另使用归一化投影距离作为辅助损失。
 
 ## 3. 三套预注册奖励
 

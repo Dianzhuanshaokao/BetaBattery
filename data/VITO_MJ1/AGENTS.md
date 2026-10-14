@@ -31,7 +31,7 @@
 - 测量 ID、容量事件和 rpt_id 不能冒充物理 cycle；物理循环不可恢复时留空并记录状态，RPT 间隔按源时间计算。
 - 仅将已审阅 Cell78/79/82/83/85 的 2020-10 SCU→ECU 关联于 metadata.diagnostic_groups；源哈希和边界必须匹配，保留原 rpt_id、源行与测量时间。关联不是标签回填或同一时刻状态假设，不新增 CSV/文件；其余边界不自动合并。
 - 每个 RPT 首条完整 C/20 进入独立 DVA；固定 MJ1 OCP，以实测曲线建立诊断参考，不等待 SBI。不合格原因存 metadata，不填零、不回写 SBI eps_s/theta。
-- inference 与 blind-check 必须来自两条不同的完整恒流数据候选；C/20、C/3、0.5C、1C 为提取范围，不等于已验证训练倍率。训练协议未核验时不得发布正式 posterior。dynamic driving/power-driving episode 禁止进入 SBI。
+- `inference` 与 `blind-check` 必须来自两条不同的完整恒流数据候选。C/20、C/3、0.5C、1C 是数据提取范围，不表示训练倍率已验证。训练协议未核实时不得发布正式后验。动态驾驶或功率驾驶片段不得进入 SBI。
 - `observation_100.npy` 必须为 `(1,100)` `float32`，采用均匀时间轴，不加人工噪声。
 - SBI provenance以manifests/sbi_mj1_model_provenance.json及后续来源审计为准。2026-09-21已核实本地pickle与作者公开文件SHA-256相同；这不补足完整训练历史或源码/权重prior差异，不把旧“官方哈希尚不可得”的历史表述当当前结论。
 - 清洗、审计或重跑不得删除未知文件、覆盖历史 `data/LG_MJ1/`，也不得写训练结果到本目录。

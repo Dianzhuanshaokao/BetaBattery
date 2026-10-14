@@ -22,7 +22,7 @@
 - 三个 EGG 分卷合计 54,391,074 bytes；每卷字节数和 GitHub Git blob SHA-1 均匹配，另登记本地 MD5/SHA-256。单卷 MD5 是本地计算值，不冒充官方独立校验值。
 - 分卷列出 405 个安全相对路径，解包总量 151,441,040 bytes；405 个文件的字节数和归档 CRC32 全部核验一致。
 - 原包及分卷保留于 `data/LG_MJ1/raw/discharge/`；解包副本仅位于 `scratch/lg_mj1/joule_discharge_audit_EFgk2s/extracted/`。
-- [source manifest（当前用途已更新）](../../../data/LG_MJ1/manifests/joule_discharge_source.json)；[审查时点 verification](../../../data/LG_MJ1/manifests/joule_discharge_verification.json)；[归档成员](archive_members.json)。
+- [来源清单（当前用途已更新）](../../../data/LG_MJ1/manifests/joule_discharge_source.json)；[审查时点校验记录](../../../data/LG_MJ1/manifests/joule_discharge_verification.json)；[归档成员](archive_members.json)。
 
 EGG 工具在 scratch 中由固定提交源码临时编译，唯一兼容修改为补入 `unistd.h`；未改解压算法、未安装到项目环境。一次性审查代码的两项回归测试通过，覆盖容量复位分段与非有限值拒绝。
 
@@ -64,7 +64,7 @@ EGG 工具在 scratch 中由固定提交源码临时编译，唯一兼容修改�
 
 此容差仅用于核对数值，不是科学质量发布门槛。已额外核实 ZIP 内官方 retention 包与现有本地两张 retention 表 SHA-256 一致；以上差异不是此次下载损坏或不同表版本造成的，具体源提取原因仍未确定，没有替换任何值。
 
-完整逐文件来源、SHA-256、CRC、行数与容量复位：[file_inventory.csv](file_inventory.csv)。仅按计数器下降位置分段的源行与端点：[capacity_segments.csv](capacity_segments.csv)。分段不是已验证物理 cycle 或 CC/CV 分类。
+逐文件来源、SHA-256、CRC、行数和容量复位信息见[文件清单](file_inventory.csv)。按计数器下降位置分段的源行和端点见[容量分段表](capacity_segments.csv)。这些分段不是经验证的物理循环，也不是 CC/CV 分类。
 
 ## 后续授权边界
 
