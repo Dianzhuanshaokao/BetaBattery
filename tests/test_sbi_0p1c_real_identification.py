@@ -10,7 +10,7 @@ import pytest
 from calibration.sbi_0p1c_intake import sha256
 from calibration.sbi_0p1c_prior import domain_diagnostics, sample_prior
 from calibration.sbi_0p1c_real_identification import (
-    FORWARD_LABELS, SPREAD_DIMENSION, identify, identify_real_observation, load_config,
+    FORWARD_LABELS, SPREAD_DIMENSION, identify, identify_real_observation, load_config, posterior_sampler,
     overlap_report, run_forwards, select_observation)
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -108,6 +108,15 @@ def test_config_keeps_the_frozen_solver_and_protocol_of_the_fixed_model(tmp_path
     config = load_config(CONFIG)
     assert config["solver"] == pilot["solver"]
     assert config["output_period_s"] == pilot["output_period_s"]
+
+
+@pytest.mark.parametrize("change", [
+    {"solver": {"class": "ModifiedSolver"}},
+    {"output_period_s": 1},
+])
+def test_config_refuses_solver_contract_overrides(tmp_path, change):
+    with pytest.raises(ValueError, match="physical-pilot"):
+        load_config(identification_config(tmp_path, **change))
 
 
 def test_selection_takes_the_lowest_development_cell_and_never_reads_the_curve(tmp_path):
@@ -257,6 +266,39 @@ def test_publication_writes_the_overlay_and_refuses_to_overwrite(tmp_path):
         identify_real_observation(
             CONFIG, split_config(tmp_path), root, tmp_path / "run", output,
             sampler=lambda observation: draws, runner=fake_forward)
+
+
+def test_source_validation_failure_does_not_publish_identification(tmp_path):
+    root, output = observation_root(tmp_path, cells=(1,)), tmp_path / "results"
+
+    def reject_publication():
+        raise RuntimeError("inference source changed during the run")
+
+    with pytest.raises(RuntimeError, match="source changed"):
+        identify_real_observation(
+            CONFIG, split_config(tmp_path), root, tmp_path / "run", output,
+            sampler=lambda observation: in_domain_draws(), runner=fake_forward,
+            before_publish=reject_publication)
+    assert not (output / "real_identification").exists()
+
+
+def test_registered_seed_reproduces_posterior_draws(tmp_path, monkeypatch):
+    import torch
+    import calibration.sbi_0p1c_posterior as posterior_module
+
+    class RandomPosterior:
+        @classmethod
+        def load(cls, *args, **kwargs):
+            return cls()
+
+        def sample(self, shape, *, x):
+            return torch.rand((*shape, 11))
+
+    monkeypatch.setattr(posterior_module, "Sbi0p1cPosterior", RandomPosterior)
+    config = load_config(CONFIG)
+    first = posterior_sampler(config, tmp_path)(curve(tmp_path))
+    second = posterior_sampler(config, tmp_path)(curve(tmp_path))
+    np.testing.assert_array_equal(first, second)
 
 
 def test_the_published_draws_are_the_ones_the_forwards_used(tmp_path):

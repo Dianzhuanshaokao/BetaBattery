@@ -91,7 +91,7 @@
 
 ### 3.5 2026-10-13 前 Joule 实现退役：本目录未删任何文件
 
-两轮退役（根 §6.4）删的是 src/scripts/slurm/tests，`configs/` **一个文件都没动**：主线配置全有活跃消费者（§3.2.1），旧管线配置按 §3.2 分类保留，冻结预算按 §3.3 保护。骨架回滚后 `degradation_config.json`/`rl_lifecycle_config.json`/`rpt_*.json` 重新有了消费者，但那些消费者没有测试也没有 Joule 证据，**配置"有消费者"不等于其科学选择已被验证**。逐组清单见根 `AGENTS.md` §6.4。
+两轮退役（根 §6.4）删的是 src/scripts/slurm/tests，**这两轮本身没有改动 `configs/`**：主线配置全有活跃消费者（§3.2.1），旧管线配置按 §3.2 分类保留，冻结预算按 §3.3 保护。独立配置清理及其删除清单见 §3.4；不要把它与前 Joule 生产线退役合并成同一操作。骨架回滚后 `degradation_config.json`/`rl_lifecycle_config.json`/`rpt_*.json` 重新有了消费者，但那些消费者没有测试也没有 Joule 证据，**配置"有消费者"不等于其科学选择已被验证**。逐组清单见根 `AGENTS.md` §6.4。
 
 ## 4. 发布与覆盖
 

@@ -85,12 +85,14 @@ def main():
     }
     print(json.dumps(metadata, indent=2), flush=True)
 
+    def verify_source_unchanged():
+        changed = [name for name, digest in before.items() if sha256(root / name) != digest]
+        if changed:
+            raise RuntimeError(f"inference source changed during the run: {changed}")
+
     report = identify_real_observation(
         args.config, args.split_config, args.observation_root, args.run_root, args.output_dir,
-        device=args.device, metadata=metadata)
-    changed = [name for name, digest in before.items() if sha256(root / name) != digest]
-    if changed:
-        raise RuntimeError(f"inference source changed during the run: {changed}")
+        device=args.device, metadata=metadata, before_publish=verify_source_unchanged)
     print(json.dumps(report, indent=2), flush=True)
 
 

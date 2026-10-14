@@ -38,6 +38,7 @@ from calibration.sbi_0p1c_split import _cell_owners
 
 ROOT = Path(__file__).resolve().parents[2]
 BASE_CONFIG = ROOT / "configs/sbi_0p1c_physical_prior.json"
+PILOT_CONFIG = ROOT / "configs/sbi_0p1c_physical_pilot.json"
 SCOPE = "real_observation_11d_identification_and_forward_overlay"
 FORWARD_LABELS = ("posterior_mean", "posterior_draw_low", "posterior_draw_high")
 SPREAD_DIMENSION = 10
@@ -67,9 +68,9 @@ def _write_json(path, payload):
 def load_config(path, base_config_path=BASE_CONFIG):
     """Validate the identification budget and merge it onto the base observation/prior contract.
 
-    The base contract stays the single authority for the protocol, the prior and the fixed
-    physics; this file only adds which curve to read and how to run the forwards. Merging means
-    a change to the base is caught by hash instead of being silently overridden here.
+    The base contract stays the single authority for the protocol, prior and fixed physics.
+    Solver settings are repeated in this budget for provenance, then checked against the
+    registered physical pilot before any forwards can run.
     """
     base_config_path = Path(base_config_path)
     own = json.loads(Path(path).read_text())
@@ -81,6 +82,10 @@ def load_config(path, base_config_path=BASE_CONFIG):
         raise ValueError("real identification neither trains nor replaces failed candidates")
     if own.get("base_config_sha256") != sha256(base_config_path):
         raise ValueError("base observation/prior contract changed since this budget was written")
+    pilot = json.loads(PILOT_CONFIG.read_text())
+    if (own.get("solver") != pilot.get("solver")
+            or own.get("output_period_s") != pilot.get("output_period_s")):
+        raise ValueError("solver and output period must match the registered physical-pilot contract")
     forwards = own["forwards"]
     if tuple(forwards["labels"]) != FORWARD_LABELS or forwards["spread_dimension"] != SPREAD_DIMENSION:
         raise ValueError("forward labels or spread dimension changed")
@@ -138,10 +143,13 @@ def select_observation(config, observation_root, split_config_path):
 
 def posterior_sampler(config, run_root, *, device="cpu"):
     """The published posterior as a plain callable, so the solve path stays injectable."""
+    import torch
+
     from calibration.sbi_0p1c_posterior import Sbi0p1cPosterior
 
     settings = config["identification"]
     posterior = Sbi0p1cPosterior.load(Path(run_root), config, device=device)
+    torch.manual_seed(int(settings["seed"]))
 
     def sample(observation):
         return posterior.sample((int(settings["num_samples"]),), x=np.asarray(observation)).detach().cpu().numpy()
@@ -241,7 +249,8 @@ def plot_overlap(measured, results, path, config):
 
 
 def identify_real_observation(config_path, split_config_path, observation_root, run_root, output_root,
-                              *, sampler=None, runner=None, device="cpu", metadata=None):
+                              *, sampler=None, runner=None, device="cpu", metadata=None,
+                              before_publish=None):
     """Identify one real curve, forward it, compare and publish the overlay."""
     config = load_config(config_path)
     output = Path(output_root)
@@ -318,5 +327,7 @@ def identify_real_observation(config_path, split_config_path, observation_root, 
         _write_json(stage / "manifest.json", report)
         if target.exists():
             raise FileExistsError(f"refusing to overwrite {target}")
+        if before_publish is not None:
+            before_publish()
         stage.rename(target)
     return {**report, "output_directory": str(target)}
