@@ -53,5 +53,8 @@ data/**
 !data/LG_MJ1/manifests/
 !data/LG_MJ1/manifests/joule_discharge_source.json
 !data/LG_MJ1/manifests/joule_discharge_verification.json
+# Approved compact Joule Q-V observations derived from audited source members.
+!data/LG_MJ1/observations/
+!data/LG_MJ1/observations/**
 scratch/
 .superpowers/

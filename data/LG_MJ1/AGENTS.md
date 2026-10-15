@@ -6,7 +6,7 @@
 
 - `raw/` 保留官方文件字节和名称。主数据来自 Mendeley 10.17632/p5vbbytz3x.1，放电分卷来自 Zenodo 10.5281/zenodo.17844207 的官方 v1.0.4。`manifests/` 登记文件大小、校验和及成员身份。不得覆盖、移动或人为修复原始文件。
 - discharge当前405条（81颗×100/200/300/400/500圈），无fresh/F完整Q–V。四条缺起点/复位源只留异常报告；三条retention差异保留备注，不跨表补齐。
-- SBI 主入口为 `scripts/sbi_0p1c.py` 和已审计数据成员，不使用历史 `cleaned/traces`。结果写入 `results/SBI_0.1C/`，临时解包写入 `scratch/SBI_0.1C/`；禁止在 `cleaned/` 中添加观测缓存。
+- SBI 主入口为 `scripts/sbi_0p1c.py` 和已审计 discharge 成员；标准化 `observations/` 来自完整 0.1C 放电 Q–V，旧 `cleaned/` 是 retention/relaxation 脉冲分支，二者仅按 cell/协议/RPT 身份和检查点容量对照，不互相生成或替代。观测目录纳入 Git；posterior、模拟与运行报告写入 `results/SBI_0.1C/`，临时解包写入 `scratch/SBI_0.1C/`；禁止在 `cleaned/` 中添加观测缓存。
 - 标准完整CC-CV Q–V为100×2 float32，容量均匀点，Q_Ah/3.5与(V-2.5)/1.7；无裁剪、实验噪声、自身容量归一化或伪时间。
 
 ## 2. 数据含义与禁止推造

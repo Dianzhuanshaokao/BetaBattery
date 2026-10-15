@@ -1,0 +1,22 @@
+{
+  "experiment": "SBI_0.1C",
+  "dataset_role": "Joule-adapted",
+  "cell_id": 55,
+  "nominal_checkpoint_cycles": 400,
+  "source_member": "DHMM/DHMM_55.csv",
+  "source_sha256": "3dbb93241e6c11520cb9deae242ed9c56537c54d2bd1c1f9305c195cfe6fa951",
+  "quality_notes": [],
+  "bol_available": false,
+  "protocol_provenance": "paper nominal CC-CV, not measured I/Step",
+  "time_reconstructed": false,
+  "experimental_noise_added": false,
+  "status": "encoded_not_inferred",
+  "observation_shape": [
+    100,
+    2
+  ],
+  "observation_dtype": "float32",
+  "observation_sha256": "e22c1f152a68b418dbee0b0ffd5f0e963b78d976c4773f22eb2809200707a7da",
+  "endpoint_capacity_ah": 3.030746,
+  "endpoint_voltage_v": 2.500377
+}

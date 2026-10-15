@@ -1,0 +1,18 @@
+{
+  "experiment": "SBI_0.1C",
+  "dataset_role": "Joule-adapted",
+  "record_count": 405,
+  "encoded_count": 401,
+  "not_encoded_count": 4,
+  "observation_shape": [
+    100,
+    2
+  ],
+  "network_dimension": 200,
+  "config_sha256": "3de1b7cec48d90f9d104815b3fc20de333fdefa873d2dd521c736755a45742e0",
+  "intake_manifest_sha256": "f6260571464b0f6688c1168f2b0e1b2b737ca0d56f34526cf5a0ac2322b57804",
+  "bol_available": false,
+  "training_started": false,
+  "simulation_started": false,
+  "posterior_generated": false
+}

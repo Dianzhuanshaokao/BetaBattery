@@ -36,5 +36,7 @@
       "published_md5": null
     }
   ],
-  "verification": "Require container bytes and published MD5 before atomic publication; then verify each extracted volume's bytes and Git blob SHA-1, and record local MD5/SHA-256 separately. Local MD5 is not an independently published source checksum."
+  "verification": "Require container bytes and published MD5 before atomic publication; then verify each extracted volume's bytes and Git blob SHA-1, and record local MD5/SHA-256 separately. Local MD5 is not an independently published source checksum.",
+  "dataset_license": "CC BY 4.0",
+  "dataset_license_source": "https://data.mendeley.com/datasets/p5vbbytz3x/1"
 }
