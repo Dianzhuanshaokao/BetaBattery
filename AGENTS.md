@@ -62,7 +62,7 @@
 - 采用 **11D 准平衡等效状态**：theta_n/theta_p 是该次 RPT 放电开始时的有效均匀化学计量比；固相浓度为 `c_s,max·theta`，电解液均匀 1200 mol·m⁻³，温度 298.15 K。
 - 电势由 DFN 代数系统在放电电流下求解；不硬赋端电压、不调用 `initial_soc` 覆盖 theta、不补造充电/CV/静置历史。该状态不是证明电芯充分静置或新鲜 BOL。
 - 论文名义 forward 为 0.1C=0.35 A CC 至 2.5 V，再以 2.5 V CV 至 0.05C=0.175 A。实测没有可靠切段字段，因此模拟和实测都按完整 CC-CV Q–V 比较。
-- 名义 RPT 准备包含 SOC 40–80% 脉冲序列，随后充至 4.2 V 并 CV 至 0.05C，再做 0.1C 完整放电。Rest1/Rest2 属于 SOC 脉冲步骤，不是已证实的完整放电前静置；Methods/S13 未给出额外长静置或精确换向等待，不能设为 0 秒或断言梯度已消失。官方 v1.0.4 消费既有 Q–V，但未给出首行生成事件；Q=0 行不标记为 OCV、未加载或已加载。来源记录见 `results/SBI_0.1C/source_semantics/20260929T133833Z/report.md`。
+- 名义 RPT 准备包含 SOC 40–80% 脉冲序列，随后充至 4.2 V 并 CV 至 0.05C，再做 0.1C 完整放电。Rest1/Rest2 属于 SOC 脉冲步骤，不是已证实的完整放电前静置；Methods/S13 未给出额外长静置或精确换向等待，不能设为 0 秒或断言梯度已消失。官方 v1.0.4 消费既有 Q–V，但未给出首行生成事件；Q=0 行不标记为 OCV、未加载或已加载。来源记录见 `results/SBI_0.1C/source_semantics/rpt_preparation/report.md`。
 - DFN 诊断使用 Casadi safe、`rtol=atol=1e-3`、`x_n/x_p/r_n/r_p=20`、`x_s=10`。完成须到命名 voltage/current event；时长上限、非有限解或初始 event 失败均不算完成，失败不回填伪曲线。
 #### 模拟与训练约束
 
@@ -122,8 +122,8 @@
 ### 6.1 最小且一致的文件结构
 
 - 新文件先确定唯一职责和稳定入口，再创建；通用 Joule 文件用 `joule_mj1_<purpose>`，0.1C SBI 用 `sbi_0p1c_<purpose>`，Python/JSON/脚本采用 ASCII lower_snake_case，测试与模块对应为 `test_<module>.py`。
-- 禁止无语义的 new/final/latest2/test2/tmp 副本或多套功能相同入口；版本写 metadata/Git，独立运行以 job ID 或 UTC run ID 区分。用户指定 `results/SBI_0.1C/`、官方 raw 名称与已有稳定接口为保留例外，不为美观批量改名。
-- `src/` 放可复用计算，`scripts/` 放薄 CLI，`tests/` 是唯一测试目录，不另建 test/。`data/` 放源/清洗产物，`configs/` 放运行合同，`results/` 放科学产物，`scratch/` 放临时/撤回产物，`slurm_logs/` 放日志。
+- 禁止无语义的 new/final/latest2/test2/tmp 副本或多套功能相同入口；版本写 metadata/Git，独立运行以 Slurm job ID 或稳定语义名区分。文件名、目录名及输出路径组件严禁包含日期/时间戳式 run ID（如 `20261007T145440Z`）；时间只写入 manifest 等 provenance 元数据。用户指定 `results/SBI_0.1C/`、官方 raw 名称与已有稳定接口为保留例外，不为美观批量改名。
+- `src/` 放可复用计算，`scripts/` 放薄 CLI，`tests/` 是唯一测试目录，不另建 test/。`data/` 放源数据、source manifest、稳定的审核派生输入和清洗产物；当前唯一明确纳入 Git 的派生输入为 `data/LG_MJ1/observations/`。`configs/` 放运行合同，`results/` 放模拟、posterior、评估等科学运行产物，`scratch/` 放临时/撤回产物，`slurm_logs/` 放日志。
 - `docs/` **只存放与项目相关的文献**；设计/计划写正式 Issue、AGENTS/README 或本地 `.superpowers/specs/`、`.superpowers/plans/`、`.superpowers/sdd/`。不得用整体忽略 docs 掩盖错放文件。`.superpowers/` 被 `.gitignore` 整体忽略，是**本机专用的设计工作区**：AGENTS/README 里形如 `.superpowers/specs/...` 的引用是有意写给本机读者的指针，在 clone 里解析不到；需要对外可见的内容必须在提交的 AGENTS/README/results 索引里复述或摘要，不能只留一个本地路径。
 - 大数组、raw、日志、环境、scratch 不入 Git；results 默认忽略，检查点仅显式选择小型报告/审计/索引，禁止整目录 force-add。小型源 manifest 可提交，运行机私有绝对路径不是可移植合同。
 
@@ -149,7 +149,7 @@ Joule/VITO 旧流程的生产者、消费者和回归测试已退役。按用户
 
 ### 6.5 结果保留与清理
 
-`results/` 下的运行产物默认由 Git 忽略；已选定的小型索引和报告可显式纳入版本管理。保留当前 `results/SBI_0.1C/` 证据（包括冻结模拟分片）以及明确保留的 Joule/VITO/7D 来源证据。已从工作区清除的 Stage B–F/Pouches 旧结果列于 [Achieve 结果清理记录](Achieve.md#2026-10-14-结果清理)。部分保留的 Stage B–F 骨架仍把这些已清除结果设为默认路径；今后使用前须重新生成相应数据。未经新的明确范围决定，不得删除保留的模拟轨迹或已耗尽预算的证据。
+`results/` 下的运行产物默认由 Git 忽略；已选定的小型索引和报告可显式纳入版本管理。按用户决定，标准化 Joule Q–V 编码输入已从 `results/SBI_0.1C/observations/` 移至 Git 管理的 `data/LG_MJ1/observations/`；其余 `results/SBI_0.1C/` 证据（包括冻结模拟分片）及明确保留的 Joule/VITO/7D 来源证据继续保留。已从工作区清除的 Stage B–F/Pouches 旧结果列于 [Achieve 结果清理记录](Achieve.md#2026-10-14-结果清理)。部分保留的 Stage B–F 骨架仍把这些已清除结果设为默认路径；今后使用前须重新生成相应数据。未经新的明确范围决定，不得删除保留的模拟轨迹或已耗尽预算的证据。
 
 ## 7. 开发、路径与 HPC 执行
 

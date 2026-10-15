@@ -85,9 +85,152 @@
 ## 2026-10-14 文档发布前核对与下一阶段规划
 
 - 核对当前 `master` 与远端 `origin/master` 在提交前一致（`8b475bd`），本次发布范围为已跟踪文档及根 Workthrough/Achieve。忽略规则保护的本地报告、校验元数据和大数组不自动加入 Git。
-- 已制定下一阶段顺序：#10 指标语义/兼容方案 → 既有 401 曲线闭环审计 → 经确认的新物理验证方案 → Joule 五通道/7D 及后续系统设计；具体交付物与决策门见 Workthrough.md。
+- 当时曾将 #10 指标语义/兼容方案排在 401 曲线闭环审计之前；用户后续决定拟合改进不是当前主目标，现行 P0 顺序为 #12 闭环审计、#13 有限预算物理验证提案，#10 为非阻塞科学分支，见下方回退记录与 Workthrough.md。
 - 代码、已发布评价 JSON 和 Issue #10 共同支持先纠正 `contraction` 解释；本次修正文档解读，未修改指标代码、阈值、权重或模拟预算。逐行读取闭环 `metrics.csv` 并与 `summary.json` 对照，修正失败标签为 high 5 次、low 1 次。
 - 文档布局检查 `python -m pytest tests/test_documentation_layout.py -q`：3 项通过（本次运行）。既有完整套件和数值实验的结果仍仅作为历史证据，不计作本次验证。
 - 清除中文化任务的重复状态，按配置清单修正历史配置删除数量为 3 个 JSON 和 2 个 cell spec；265 项测试记录明确为第二轮删除后和恢复后的历史规模。
 
 - 提交前新增规划引用后，再检查 50 份项目 Markdown 的 149 个本地链接和锚点，全部有效；工作区与暂存差异格式检查通过。
+
+## 任务：拆分 GitHub Issue #5 并核实 Stage A–F 进度
+
+**状态：** 已完成。
+
+### GitHub 交付
+
+- 将 [Issue #5](https://github.com/Dianzhuanshaokao/BetaBattery/issues/5) 改为 Stage A–F 路线图入口，登记截至 2026-10-14 的进度、依赖、P0 事件及关闭边界；保留开放状态。
+- 将已有 [Issue #10](https://github.com/Dianzhuanshaokao/BetaBattery/issues/10) 链回总任务；当时将其作为 A1 指标语义与兼容处理子项，后续重分类见本文件的回退记录。
+- 新建并由 #5 链接：P0 只读闭环审计 [#12](https://github.com/Dianzhuanshaokao/BetaBattery/issues/12)、P0 物理验证方案门 [#13](https://github.com/Dianzhuanshaokao/BetaBattery/issues/13)；Stage A2.1/A2.2 [#14](https://github.com/Dianzhuanshaokao/BetaBattery/issues/14)、[#15](https://github.com/Dianzhuanshaokao/BetaBattery/issues/15)；Stage B–F [#16](https://github.com/Dianzhuanshaokao/BetaBattery/issues/16)、[#17](https://github.com/Dianzhuanshaokao/BetaBattery/issues/17)、[#18](https://github.com/Dianzhuanshaokao/BetaBattery/issues/18)、[#19](https://github.com/Dianzhuanshaokao/BetaBattery/issues/19)、[#20](https://github.com/Dianzhuanshaokao/BetaBattery/issues/20)。
+- 保留 VITO 稀疏 RPT 后线工作 [#7](https://github.com/Dianzhuanshaokao/BetaBattery/issues/7) 为相关但非 Joule 子项，避免把来源不同的证据并入当前 Stage A2。
+
+### 进度与验收边界
+
+- Stage A1 已有 405 条来源登记、401 条观测编码、固定 prior/DFN、模拟训练和 401 条曲线闭环证据；该工作流仍是 experimental。真实曲线没有 11D 参数真值，未验收参数正确性、模型适用性或可辨识性。
+- Stage A2 的 Joule 五通道数据资格和 7D posterior 尚未验收；Stage B–F 仅有目标合同/骨架，状态为 `defined_not_implemented`。
+- 当时登记的 P0 为 #10 指标语义/兼容决策、#12 只读审计既有 401 条闭环、#13 形成新的物理验证方案和预算提案。随后用户将 #10 移出 P0；现行优先级见下方回退记录。#13 不授权计算；任何新增 DFN、训练、抽样或 Slurm 提交仍需单独确认。
+
+### 验证范围
+
+- 完成当时回读时，Issue #5、#10、#12–#20 均保持开放，子 Issue 均指向 #5。#10 后续曾被关闭并现按用户决定重新打开、移出 P0；具体状态以本文件下方最新记录为准。
+- 本任务未修改代码、科学配置、运行结果或预算，未运行数值计算和测试；本地仅更新 `Workthrough.md` 与本记录。`git diff --check` 通过，工作区只包含这两份文档改动。
+
+## 任务：生成 cell 1 的 11D posterior 参数轨迹图
+
+**状态：** 已完成。
+
+### 数据与方法
+
+- 用户指定 cell 1 和 posterior 10%–90% 区间。cell 1 的五条输入来自登记 observation `cell_1/rpt_{100,200,300,400,500}`，源成员为 `D/D_1.csv`、`DM/DM_1.csv`、`DMM/DMM_1.csv`、`DMMM/DMMM_1.csv`、`DMMMM/DMMMM.csv`；全部记录为 `encoded_not_inferred`。
+- 使用 38056 已发布 estimator；每条 RPT 1,000 posterior draws、CPU、seed 20261011。重放 38121 的首个 32 条条件批次，只抽 posterior、不重训 estimator、不运行 DFN。
+- 绘图点为物理参数空间 posterior median，误差棒为 q10–q90。对 `D_s_n`、`D_s_p`、`k_n`、`k_p`、`R_f` 将 log10 sampling coordinate 变换为物理值并用对数纵轴；其他参数用线性纵轴。
+
+### 交付内容
+
+- [参数轨迹图与 README](</home/zxsun/BetaBattery/results/SBI_0.1C/parameter_trajectory_cell_1/README.md>)：11 张独立 PNG、`posterior_summary.csv`、`posterior_draws.npz`、`metadata.json` 与 `manifest.json`。
+- 更新 [SBI 结果索引](</home/zxsun/BetaBattery/results/SBI_0.1C/README.md>) 和根 [README.md](/home/zxsun/BetaBattery/README.md) 增加结果入口。
+- 重放样本的 model-coordinate posterior mean/std 与 38121 已发布汇总最大差分别为 `2.13e-6` 和 `3.72e-7`；11 张 PNG 和 4 个辅助文件均与 15 项 manifest SHA-256 一致。
+
+### 验证与边界
+
+- `git diff --check` 通过；未运行软件测试，因为本任务只新增科学图表/数据文件和文档索引。
+- 结果目录受 `.gitignore` 保护，图表保留在当前工作区；不代表真实 11D 参数轨迹、真实参数值或参数可辨识性验收。
+- 没有修改 `estimator.pt`、训练配置或既有 38121 产物。
+
+## 决策：回退 Issue #10 指标实现并转为拟合改进科学分支
+
+**状态：** 已完成选择性回退；GitHub [Issue #10](https://github.com/Dianzhuanshaokao/BetaBattery/issues/10) 已重新打开并调整为非阻塞科学问题。总任务 [Issue #5](https://github.com/Dianzhuanshaokao/BetaBattery/issues/5) 已同步移除 #10 的 P0 完成项。
+
+### 回退范围与保留项
+
+- 将 `src/calibration/sbi_0p1c_posterior_eval.py`、`tests/test_sbi_0p1c_posterior_eval.py`、`configs/AGENTS.md`、`src/calibration/AGENTS.md` 恢复到 Issue #10 实施前状态；当前 evaluator 继续使用 schema v1。
+- 将 `results/SBI_0.1C/README.md` 中 schema v2 与宽度比表恢复为实施前内容，保留原有 38073 `contraction` 语义勘误，并更新状态说明为 Issue #10 非 P0 分支。
+- 保留此前独立生成的 cell 1 参数轨迹图、结果索引章节、根 README 命名禁令和图表摘要、Issue #5 拆分记录。没有修改 `estimator.pt`、训练配置、已发布运行产物或图表数据。
+- 历史根因审查曾定位到 `b5317f1a` 的 `_summarize` 公式与测试缺口；schema v2 实现及其 19 项测试曾在当时通过，但该实现已回退，历史测试结果不代表当前 evaluator。
+
+### 当前 Issue #10 范围
+
+#10 现研究“是否以及如何改善真实 RPT Q–V 拟合效果，以及其科学价值、评价边界和资源代价”。真实曲线没有 11D 参数真值，拟合误差只能作为描述性证据；在进一步确定其价值前，不将改善拟合设为当前目标，也不将该 Issue 视作 P0。该 Issue 不授权重训、DFN、posterior 重评或新增预算。当前主线 P0 为 #12 只读审计和 #13 物理验证方案/预算提案。
+
+### 验证范围
+
+- 检查 evaluator 与测试文件已恢复到 `HEAD` 版本；检查模块/配置规范不再声明 schema v2；结果索引保留旧指标勘误且不再含宽度比表。
+- `git diff --check` 通过；未运行测试、训练、posterior 重评、DFN 或 Slurm 作业。图表目录仍保留，且不属于本次回退范围。
+
+## 任务：迁移 Joule Q–V 编码观测至 data/LG_MJ1 并登记来源逻辑
+
+**状态：** 已完成工作区迁移和路径更新；观测目录已从旧 results 路径移至 `data/LG_MJ1/observations/`，`.gitignore` 已为该目录增加精确放行规则。因当前环境将 `.git` 限为只读，文件尚未暂存或提交。
+
+### 数据迁移
+
+- 原目录 `results/SBI_0.1C/observations/` 中的808个文件逐字节迁移，原有文件集、688,960字节总量和每个文件 SHA-256 迁移前后相同；未更改数组或来源报告。
+- 新目录 README 增加后共有809个文件、693,348字节：401个编码数组、405份逐记录报告、`records.csv`、`manifest.json` 和用途/生成说明。
+- 逐条读取401个数组：全部有限、shape为 `(100, 2)`、dtype为 `float32`，且 SHA-256 与对应 report 一致。405条登记记录中有4条100圈容量复位/非零起点记录，只保留报告、不生成数组。
+- `data/LG_MJ1/manifests/joule_discharge_source.json` 登记 Mendeley 数据集记录所列 CC BY 4.0 及其来源 URL；公开来源页为 [Mendeley Data v1](https://data.mendeley.com/datasets/p5vbbytz3x/1)。原始分卷与成员仍按现有 manifest 追溯。
+
+### Q–V 来源和生成入口
+
+- 原始 `D/D_<cell>.csv` 等 Q–V 成员来自已校验的 Joule v1.0.4 放电包；本项目不生成这些原始 CSV。`data/LG_MJ1/process_lg_mj1.py` 是历史 cleaned 数据处理器，不参与标准 SBI 输入编码。
+- 注册入口为 `scripts/sbi_0p1c.py register` → `src/calibration/sbi_0p1c_intake.py::register_inputs`：检查归档分卷大小/SHA、成员 CRC/SHA、身份唯一性和质量备注，生成 run-local `inputs/records.csv` 与 manifest。
+- 编码入口为 `scripts/sbi_0p1c.py prepare` → `src/calibration/sbi_0p1c_preparation.py::prepare_observations` → `src/calibration/sbi_0p1c_observation.py::encode_qv`：检查 intake 和源成员哈希，读取源 Q/V；拒绝非零容量起点、非严格递增 Q 或非有限数组；在源容量范围均匀取100点，对 V 线性插值，按 Q/3.5 与 (V−2.5)/1.7 编码为 float32。未重建时间/电流，不裁剪或加实验噪声，不运行 DFN、训练或 posterior。
+- `prepare` 默认写到 `--data-root/observations`；`--observation-root` 默认跟随 `--data-root/observations`。real identification 与 closed loop 的默认观测根目录改用 `BETABATTERY_DATA_DIR/LG_MJ1/observations`。显式指定 `--observation-root` 仍可覆盖读取位置。
+
+### 文档、代码和验证
+
+- 更新根 `AGENTS.md`、根 `README.md`、`data/AGENTS.md`、`data/LG_MJ1/AGENTS.md`、`src/calibration/AGENTS.md`、`src/twin/AGENTS.md` 和 SBI 结果索引；新增 `data/LG_MJ1/observations/README.md`，记录路径、格式、来源、逻辑和维护边界。
+- 更新三个 CLI 默认路径，以及已有 preparation/CLI 测试中的目标位置；测试文件已按新目录合同修改，但未执行 pytest。
+- Python AST 语法解析覆盖5个改动的脚本/测试文件，通过；对401个数据数组和逐条输出哈希核验通过；新加的本地文档链接路径核对通过；`git diff --check` 通过。未运行训练、DFN、posterior。
+- 默认沙箱无法写 `.git/index`；按本轮授权暂存了825条当前工作区路径（其中809条为新 observations 文件），没有提交或推送。暂存包含此前仍在工作区的 README、Workthrough、Achieve 和结果索引改动。没有创建或修改任何训练/模拟运行结果。
+
+## 任务：登记 Stage A1 数据链阶段产物并核实 cleaned/observations 关系
+
+**状态：** 已完成。根 README 将“实测名义 0.1C 完整 CC–CV Q–V → 标准化 observation → 11D SBI posterior”列为 Stage A1 阶段链，并分别标示数据登记/编码为 `implemented`、参数后验辨识为 `experimental`。
+
+### 核实结果
+
+- 原始放电 Q–V 记录来自官方 discharge 包；`scripts/sbi_0p1c.py` 的 register/prepare 流程通过 source SHA/CRC 登记后生成 observation。`cleaned/` 不是该 Q–V 编码流程的中间产物。
+- 旧 `process_lg_mj1.py` 读取 Retention、Retention_RPT 和 relaxation data：summary 中的检查点容量/DCIR来自容量表与脉冲，cycle_summary 是 retention 曲线，traces 是 17 个 SOC 点的脉冲/松弛序列；其 throughput 为估算值，`time_s` 为跨片段累加，`current_a` 由规则赋值。
+- 两条分支都使用同一 cell、协议历史代码和 RPT checkpoint：405/405 个源成员前缀与 cleaned cell protocol-code 的相应长度前缀匹配。但源文件不同，`traces.csv` 没有完整放电 Q 轴，因此不能和 observation 逐点拼接或互换。
+- 对401条已编码曲线，将 report 中的 QV 末端容量与同 cell/RPT 的 cleaned `summary.csv` 容量比较：398条差值不超过 `1e-6 Ah`；3条400圈差异均已有 `retention_counter_mismatch` 标记：cell 61 为 +7.970 mAh、cell 62 为 −2.639 mAh、cell 63 为 −12.186 mAh。该检查只表明检查点容量大多一致，不建立波形同一性或时间同步关系。
+- cell 1 / 500圈的两个同名 `DMMMM.csv` 文件位于 discharge 与 relaxation 两个来源目录；记录的 SHA-256 分别为 `6eb45f...` 和 `3d60f4...`，字节不同。
+
+### 文档与验证
+
+- 在根 `README.md` 增加分阶段产物表；在 SBI 结果索引和 [observations README](</home/zxsun/BetaBattery/data/LG_MJ1/observations/README.md>) 记录边界与对照结果；更新 `data/LG_MJ1/AGENTS.md`，禁止把 cleaned 误作 SBI observation 源。
+- `git diff --check` 通过；未改动 cleaned、raw、observations 数据、源码或科学结果，未运行测试/计算。
+
+## 任务：按 SBI 流程合并 calibration 模块并规范化输出路径
+
+**状态：** 已完成代码收拢与当前 SBI_0.1C 结果路径规范化。没有修改 prior、模拟/训练预算、seed、solver、posterior 输出数组或 `estimator.pt`；没有重训、重跑 DFN、评估 posterior 或提交 Slurm 作业。
+
+### 模块职责
+
+- 来源登记、Q–V 编码和观测报告收拢至 [sbi_0p1c_observation.py](/home/zxsun/BetaBattery/src/calibration/sbi_0p1c_observation.py)；参数坐标解码、物理 prior、初始状态映射收拢至 [sbi_0p1c_prior.py](/home/zxsun/BetaBattery/src/calibration/sbi_0p1c_prior.py)。
+- DFN、pilot、Q–V 诊断、分片模拟和候选数据集发布收拢至 [sbi_0p1c_simulation.py](/home/zxsun/BetaBattery/src/calibration/sbi_0p1c_simulation.py)；冻结数据集校验/加载和 SNPE/NSF 训练收拢至 [sbi_0p1c_training.py](/home/zxsun/BetaBattery/src/calibration/sbi_0p1c_training.py)。
+- `sbi_0p1c_intake.py`、`preparation.py`、`initial_state.py`、`dfn_pilot.py`、`diagnostics.py`、`dataset.py` 保留无算法的兼容导出。posterior/evaluator、split、region exploration、real identification 和 closed loop 继续独立。
+
+### 输出路径与配置
+
+- 8个带日期式目录的当前 SBI_0.1C 结果根改为语义路径：`diagnostics/measured_region`、`joint_audit/qv_forward_consistency`、`physical_prior/author_box_baseline`、`region_exploration/parameter_backbones`、`simulations/registered_recipe`、`source_semantics/rpt_preparation`、`splits/real_cell_split`、`transport_bounds/endpoint_response`。两个 SBI scratch 审查目录也改为 `diagnostics_withdrawn_plots`、`diagnostics_constant_rounding_review`。
+- 结果索引更新在 [results/SBI_0.1C/README.md](/home/zxsun/BetaBattery/results/SBI_0.1C/README.md)。当前 `results/SBI_0.1C/` 与 `scratch/SBI_0.1C/` 下文件/目录名扫描未发现日期或时间戳式 ID。历史报告/manifest 内的原始时间和来源路径值保留作 provenance。
+- 四份配置的字段差异经 JSON 比较确认仅为路径：训练 `dataset_root` 和三份已消费 proposal 配置的 `proposal_path`。训练用 dataset manifest SHA 仍为 `f313488c74f8cd69796e7e97a6e83ffd0130539aec60c7efc71eb7d66843b03c`，其4个文件哈希均与配置及 dataset manifest 相符。
+- 历史 run-local training config/manifest 未改写。posterior verifier 仅在其它字段完全相同且移动后的 dataset 重新通过冻结 manifest/文件 SHA 时，允许 `dataset_root` 路径差异。`estimator.pt` SHA `01d616c8d42a880dd8b5705ec28f056ac5c07792fbbeec6b69fd81bd5f703d72` 与发布 manifest 一致。
+- 代码整理造成旧 training manifest 中 `sbi_0p1c_training.py`、`sbi_0p1c_dataset.py`、`sbi_0p1c_prior.py`、`sbi_0p1c_observation.py` 和训练 worker 源码哈希变化。使用旧 estimator 时，这些文件仍须逐一通过 `--accept-source-drift NAME=RATIONALE` 明确接受；已有的 `sbi_0p1c_posterior.py` 漂移为此前已有，本次未修改。模拟预算已经结束，不恢复旧源码或重跑。
+
+### 核验与范围
+
+- 对40个 Python 文件做 AST 语法解析；4个权威模块没有重复顶层定义，6个兼容模块没有算法函数且所有转发符号在目标模块中存在。
+- 4个 JSON 配置解析成功；7份项目 Markdown 的本地链接有效；当前 SBI_0.1C 结果和 scratch 目录名无日期式标识；`git diff --check` 与 `git diff --cached --check` 通过。
+- 未运行 pytest、训练、DFN、posterior 或 Slurm 作业。其它独立历史树（例如 `results/sbi_lg_mj1/`）不属于当前 `src/calibration` 的 SBI_0.1C 输出流，本次保留原状；新增结果命名规则已禁止未来目录/文件名及输出路径组件使用日期式 run ID。
+- 本任务涉及的跟踪文件已暂存；未提交或推送。
+
+## 任务：核验 closed loop 与 cell 1 posterior 轨迹的当前代码复现性（部分完成）
+
+**已核实：** 当前 posterior draw 路径、closed-loop 聚合逻辑和已发布 artifacts 与登记结果一致。**未核实：** 用户已批准重新运行全部1,604次DFN，但登录环境无法连接 Slurm controller，故未提交作业。
+
+- `results/SBI_0.1C/closed_loop/manifest.json` 中10项文件 SHA 全部匹配；`parameter_trajectory_cell_1/manifest.json` 中15项文件 SHA 全部匹配。两份产物本身完整，未改写。
+- 在 `/home/zxsun/miniconda3/envs/pp` 中使用当前 `sbi_0p1c_closed_loop.sample_curves` 重放原 seed `20261011` 和首个32条件批次；cell 1 的100–500圈五组 `(1000, 11)` model-coordinate draws 与保存数组逐元素一致，sampling failures=0。按当前参数解码计算的物理 draws 与已保存 physical draws 最大差为0。环境中记录的 NumPy、Pandas、PyBaMM、CasADi、Torch、sbi 和 Matplotlib 版本与运行/图表 metadata 相符。
+- 当前 `aggregate`/`headline` 函数从现有 `metrics.csv` 重新计算1,604行（1,598成功、6失败），与发布 `summary.json` 最大数值差为 `5.6e-14`。这是从已保存结果重算汇总，没有运行正向求解。
+- 当前 solver call path 与作业38121相比，校准职责已移至 canonical modules，计算函数逻辑未发现数值改动；当前代码还保留了后来修复的 forward-failure 登记行为。新运行会把6条 forward failures 写入 `failures.csv`，因此不与旧发布文件逐字节相同。
+- 参数轨迹目录有原始 draws、CSV、11张 PNG 和哈希 manifest，但 `scripts/` 与 `src/` 中没有这些 PNG/CSV 的生成入口；目录 README 仍引用迁移前的 `results/SBI_0.1C/observations` 路径。因此已确认 posterior 数值轨迹可复现，尚未确认当前仓库能从源头重绘完整图表。
+- 作业38121使用1,604次 DFN 求解、CPUcompute/16 CPU，耗时57分31秒。原预算已消耗；若要确认端到端求解可复现，需要用户确认新作业，并用新的稳定结果路径，保留原 `closed_loop/`。
+- 新增 [sbi_0p1c_closed_loop_reproduction.sbatch](/home/zxsun/BetaBattery/slurm/sbi_0p1c_closed_loop_reproduction.sbatch)，限定CPUcompute、16 CPU、12小时上限、单独输出路径，并对逐项源码漂移写入理由；`bash -n` 通过，`gnu9/9.3.0` 和 `Miniforge/3` 经 `module spider` 确认。`scontrol ping` 返回 `Slurmctld(primary) at yanli.cluster is DOWN`；`sbatch --test-only` 未能完成，未排队或运行任何 DFN 作业。当前入口脚本保留在工作区，集群恢复后可按已授权范围重试。

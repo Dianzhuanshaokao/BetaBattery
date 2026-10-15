@@ -30,7 +30,7 @@
 
 ## 5. 路径
 
-- 当前输入：`results/SBI_0.1C/` 的观测与forward诊断（尚无posterior）；将来的Joule7D输入须单独登记。
+- 当前输入：`data/LG_MJ1/observations/` 的编码观测与 `results/SBI_0.1C/` 的forward诊断（尚无posterior）；将来的Joule7D输入须单独登记。
 - 后续结果写入 `results/twin/joule_mj1/`，包含后验、信念尺度、RPT 更新和残差检查点；旧 `lg_mj1_25c` 结果仍属于 VITO 后线。
 - 禁止默认读取 `sbi_Pouches`、Oxford 或 Kokam 产物。
 

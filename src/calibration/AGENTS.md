@@ -4,7 +4,9 @@
 
 主线是 Joule LG_MJ1 25°C 的 SBI_0.1C：新 SNPE/NSF 识别名义100–500圈 RPT 的11D当前有效参数。不是调用旧1C权重得到新鲜BOL，也不是已识别7D ageing。
 
-已有实现：sbi_0p1c_intake、observation、preparation、dfn_pilot；完成405记录绑定、401观测编码及64候选原作者box诊断。sbi_0p1c_prior/initial_state已实现联合采样、域内解码与准平衡参数检查；新prior作业37226的32/32候选完成实际DFN初始化和完整命名CC-CV终止，无几何/起始过压/采样反向。实测经验包络32.7%，模型适用性/11D可辨识性未验收；本小批预算已结束，不自动放量。**2026-10-13 已交付并执行**：`sbi_0p1c_training`/`dataset` 完成200 epoch登记配方（作业38056），`sbi_0p1c_posterior`/`posterior_eval` 完成全量保留集评估（作业38073）；这只是**权重与逐维描述量**，Joule 7D 标定、模型适用性与11D可辨识性仍未交付。同日 `sbi_0p1c_real_identification` 以作业38078首次合上“实测→反演→正向”闭环（development cell 1 第100圈，3次DFN，全Q RMS 33.1–46.1 mV）——真实曲线无11D真值，同样不构成验收。根AGENTS §3/§4是参数权威，不在此复写范围表。
+当前权威实现按流程收拢：`sbi_0p1c_observation.py` 负责来源登记与 Q–V 编码，`sbi_0p1c_prior.py` 负责 prior、参数坐标解码和初态映射，`sbi_0p1c_simulation.py` 负责 DFN、pilot、正向诊断和候选模拟，`sbi_0p1c_training.py` 负责冻结数据集校验与 SNPE/NSF 训练。posterior/evaluator、split、region exploration、real identification、closed loop 保持独立职责。旧 `intake`、`preparation`、`initial_state`、`dfn_pilot`、`diagnostics`、`dataset` 模块仅保留兼容转发，不再承载算法。
+
+完成405条来源登记、401条观测编码及64候选原作者box诊断。联合prior与准平衡初态通过既有检查；新prior作业37226的32/32候选完成实际DFN初始化和完整命名CC-CV终止，无几何/起始过压/采样反向。实测经验包络32.7%，模型适用性/11D可辨识性未验收；本小批预算已结束，不自动放量。**2026-10-13 已交付并执行**：训练作业38056、posterior评估作业38073；这只是**权重与逐维描述量**，Joule 7D 标定、模型适用性与11D可辨识性仍未交付。同日 `sbi_0p1c_real_identification` 以作业38078首次合上“实测→反演→正向”闭环（development cell 1 第100圈，3次DFN，全Q RMS 33.1–46.1 mV）——真实曲线无11D真值，同样不构成验收。根AGENTS §3/§4是参数权威，不在此复写范围表。
 
 ## 2. 11D与初始状态
 
@@ -14,18 +16,18 @@
 - configs/sbi_0p1c.json和pilot.json保留原作者box/已完成37206预算，不能就地改哈希或再次自动提交。新prior v1登记在configs/sbi_0p1c_physical_prior.json，默认不授权计算；用户独立批准configs/sbi_0p1c_physical_pilot.json的32候选/seed1小批forward，绑定候选和源码，失败不补抽。采样与解码均检查联合域，有限proposal预算耗尽即报错，不改变prior。起始带载V、电流方向、带符号电荷积分和命名终止是独立forward诊断；正式模拟数量与切分的后续确认见根AGENTS §3.3；作业37614已于2026-10-08按用户指定资源（c6、每节点48并发、单模拟1核）提交并在c6执行，训练与sample48重放未执行。
 - 0.35A CC到2.5V后CV到0.175A，constant SEI；Q–V100×2 float32展平200D，不构造时间、不裁剪、不按自身容量归一化。
 - 不混入旧1C的100D输入，不重训/微调旧pickle，不借DVA覆盖eps_s/theta。
-- sbi_0p1c_diagnostics只报告共同物理Q区间的容量/V差与闭模型固相库存必要上限；库存会随eps/theta变化，不固定总Li或据数据独立裁剪prior。已有32点共同变化关联不称局部导数/全域敏感指数，不以小相关冻结11D维度。
+- sbi_0p1c_simulation只报告共同物理Q区间的容量/V差与闭模型固相库存必要上限；库存会随eps/theta变化，不固定总Li或据数据独立裁剪prior。已有32点共同变化关联不称局部导数/全域敏感指数，不以小相关冻结11D维度。
 - sbi_0p1c_region_exploration提供已确认的准静态候选定位：实际最小/中位/最大容量曲线、完整源容量范围的100点均匀物理Q网格、无偏置电压RMS排序、全区间sto检查。20,000数学draw/seed12证据已发布；保留11D、三条源身份/备注/哈希及unsupported状态。前1/10/100仅为有限池顺序统计，不是新prior或posterior；七个传输维未由骨架估计。用户批准的独立region_validation预算/作业37254已结束，12/12数值完成，起点差距保留；局部差分/边界/步长与后续预算尚未批准。
-- dfn_pilot支持fixed_diagnostic_design：按已批准配置中的完整坐标表执行，检查count/联合域/坐标SHA，不从prior重新抽样；每个设计点最多尝试一次。源码/配置/候选哈希在现有Slurm CLI启动时绑定。设计点不是IID prior训练样本，两套传输块对照不等于各维局部灵敏度；历史37206/37226预算/配置保留不重放。
+- `sbi_0p1c_simulation` 的 pilot 路径支持fixed_diagnostic_design：按已批准配置中的完整坐标表执行，检查count/联合域/坐标SHA，不从prior重新抽样；每个设计点最多尝试一次。源码/配置/候选哈希在现有Slurm CLI启动时绑定。设计点不是IID prior训练样本，两套传输块对照不等于各维局部灵敏度；历史37206/37226预算/配置保留不重放。
 - 七维边界静态审查和transport_endpoint作业37256已结束：30/30数值完成（2个baseline、28个逐维端点），两个骨架下的端点响应已登记。Ds为sto函数系数，D_e/sigma_e为浓度函数倍率，R_f为活性界面比膜电阻；端点响应不充当局部导数，数值完成不自动作为新prior缩窄/参数冻结依据。微小响应需保留数值/量化/误差模型限制，不当成零或已识别上界。
-- sbi_0p1c_diagnostics的qv_residual_components保留首点并分解共同Q平方误差，零误差比例/无剩余覆盖用None；pareto_curve_start_indices是全曲线RMS/起点绝对差的无权重诊断，排除未评分点、保留相等身份，不定义新loss或prior。联合审计确认源/编码一致、源早期Q–V过渡标签未知；joint_validation/37261已结束，45/45新点完成+7旧点复用，全52设计验收。实际DFN排序/容量覆盖与骨架近似有差别，未推断唯一边界或永久固定维度；首点/准备状态保留为验证限制，不将设计点当IID训练样本。
+- sbi_0p1c_simulation的qv_residual_components保留首点并分解共同Q平方误差，零误差比例/无剩余覆盖用None；pareto_curve_start_indices是全曲线RMS/起点绝对差的无权重诊断，排除未评分点、保留相等身份，不定义新loss或prior。联合审计确认源/编码一致、源早期Q–V过渡标签未知；joint_validation/37261已结束，45/45新点完成+7旧点复用，全52设计验收。实际DFN排序/容量覆盖与骨架近似有差别，未推断唯一边界或永久固定维度；首点/准备状态保留为验证限制，不将设计点当IID训练样本。
 
 - 名义CV充电→完整放电前史已核实，未确认额外静置/首行事件/实际内部状态。10/30min Rest1仅为SOC脉冲准备，不借作均匀放电初态的证据。2026-09-30用户明确当前SBI训练输入不需误差结构；.superpowers/specs/sbi_0p1c_observation_error.md仅为可选研究备忘，不阻塞确定性forward训练开发。统计分布/尺度未标定，当前不实现误差生成器或变更训练loss；若日后建模容量误差，100点共享端点不确定性，不默认200D独立白噪声。
 
 ## 3. 新训练与7D边界
 
 - 新SNPE/NSF训练路线已授权开发，采用确定性DFN的`(theta,x)`训练对；已确认50,000固定尝试/no-refill/成功样本90%/10%，不重复询问。sbi_0p1c_simulation已实现冻结、单次尝试分片和合并；复用run_dfn，不改变prior/solver/观测。claim原子持久化后才调用runner；同分片flock互斥，终止记录不可覆盖，旧未完成claim计interrupted、不重跑；配置异常停止其分片。完整压缩轨迹/观测与失败traceback保留。全部终止ID校验后只合并成功样本，train_ids/validation_ids为全局候选ID，经candidate_ids映射至行号；ready_for_training只表示两个子集非空，不表示科学验收。CLI prepare-simulations/collect-simulations与CPUcompute薄worker为唯一入口，真实电芯切分已落实，作业37614执行中。
-- 训练器于2026-10-09交付审阅、2026-10-13**用户签署批准并已执行**（签署只授权不排期，提交时机由用户决定，用户随后以作业38056执行了登记配方；`configs/sbi_0p1c_training.json` 为 `approved=true`/`training_allowed=true` 并填入授权记录，校验器仍在任何torch代码之前检查这三项）：sbi_0p1c_dataset校验冻结数据集（文件集/哈希/ID覆盖/非连续候选ID映射/有限theta/成功条件化），sbi_0p1c_training做200D→11D SNPE/NSF（FCEmbedding 200→64；`validation_fraction=0`经外层200轮循环驱动sbi自身的`NPE_C._train_epoch`，加载配方照抄sbi的`v=0`路径），sbi_0p1c_posterior是唯一发布推理对象（盒先验交给sbi，物理区域`D_geom`+联合`D_OCV`事后掩码、绝不裁剪、泄漏比如实上报），sbi_0p1c_posterior_eval产出逐维描述量与阈值注释且`verdict_emitted: false`。CLI动作为train-posterior/evaluate-posterior，重导入延迟到动作分支内。重复输出拒绝覆盖、staging后原子发布。签署记录（含三条确认内容与两项附带决定：提交时机、训练后全量评估`max_evaluation_points` 512→4,975）见`.superpowers/specs/sbi_0p1c_trainer.md` §0，合同摘要见根AGENTS §3.3。
+- 训练器于2026-10-09交付审阅、2026-10-13**用户签署批准并已执行**（签署只授权不排期，提交时机由用户决定，用户随后以作业38056执行了登记配方；`configs/sbi_0p1c_training.json` 为 `approved=true`/`training_allowed=true` 并填入授权记录，校验器仍在任何torch代码之前检查这三项）：`sbi_0p1c_training` 同时校验冻结数据集（文件集/哈希/ID覆盖/非连续候选ID映射/有限theta/成功条件化）并训练200D→11D SNPE/NSF（FCEmbedding 200→64；`validation_fraction=0`经外层200轮循环驱动sbi自身的`NPE_C._train_epoch`，加载配方照抄sbi的`v=0`路径），`sbi_0p1c_posterior`是唯一发布推理对象（盒先验交给sbi，物理区域`D_geom`+联合`D_OCV`事后掩码、绝不裁剪、泄漏比如实上报），`sbi_0p1c_posterior_eval`产出逐维描述量与阈值注释且`verdict_emitted: false`。CLI动作为train-posterior/evaluate-posterior，重导入延迟到动作分支内。重复输出拒绝覆盖、staging后原子发布。签署记录（含三条确认内容与两项附带决定：提交时机、训练后全量评估`max_evaluation_points` 512→4,975）见`.superpowers/specs/sbi_0p1c_trainer.md` §0，合同摘要见根AGENTS §3.3。
 - `Sbi0p1cPosterior` 的两个工程不变量（2026-10-13 由失败作业发现，各配RED→GREEN测试）：(1) **设备归属**——包装器记录 estimator 所在设备，并在 `sample`/`sample_batched`/`estimator_log_prob`/`log_prob` 入口把调用方张量搬过去；sbi 的批量路径把条件直接送进 flow，CPU 的 `x` 落到 CUDA flow 上是硬 `RuntimeError`（作业38068）。(2) **条件分块**——`sample_batched` 按 `CONDITION_CHUNK=32` 分块调用 sbi；sbi `accept_reject_sample` 以 `num_accepted.min()` 跨全部条件推进，一次 4,975 列调用几乎不能推进（作业38072，日志的 `0.000%` 是它对被内存上限压到 20 样本的单批取 min，不是模型退化）。分块只决定多少条件同行，抽样分布不变，`max_sampling_time` 因此按块而非按整次评估计。
 - `verify_training_run` 默认拒绝源码漂移；`accepted_source_drift` 是唯一的放行方式，逐文件、必须给非空理由，接受未漂移文件同样报错，运行 manifest 不被改写，理由与两份哈希进入报告 `source_verification`。**不重训**是 2026-10-13 的选择：重训在 `deterministic_algorithms: false` 下会换权重，是比漂移更大的变化。
 - 抽样与对数密度的两个缺陷已修：`log_prob`/`estimator_log_prob` 现每个 (theta,x) 对返回一个值（sbi 的 `(1, batch)` 轴不再外泄，多余维度抛错）；`Sbi0p1cPosterior` 默认 `max_sampling_time=600` 秒/轮，因为 `DirectPosterior` 的盒外拒绝循环在 `None` 下永不退出，而 `build_estimator` 的零探针重建会把全部样本映射到盒外的原点——它只是 `load` 的模板，不可用于抽样。
@@ -40,7 +42,9 @@
 
 ## 4. 路径、债务与后线
 
-默认数据目录为 `data/LG_MJ1/`，结果目录为 `results/SBI_0.1C/`；轻量入口为 `scripts/sbi_0p1c.py`，默认使用新物理先验配置。`prior`/`explore` 操作只进行数学抽样或静态检查；`explore` 用 `--observation-root` 读取已登记观测，并由 `--count`/`--seed`/`--max-proposals` 限定样本池；`register`/`prepare` 必须显式提供 `--extracted-root`。来源审计位于 `results/joule_mj1/discharge_source_audit`，不得读取 verification 中的本机路径。作者来源 SHA 仅作 provenance 登记，运行不依赖 scratch 中的源码；只有旧 VITO 模型存在时才对其只读校验。继续核验来源身份、分卷和成员；输出暂存后发布，失败时不留半成品。永久解包布局尚未确定，历史解包缓存未迁移或删除。
+输出目录使用固定流程名或稳定语义名，并由 `sbi_0p1c_observation.validate_output_root` 拒绝含日期/时间戳运行标识的路径组件。一次性运行可用 Slurm 作业号标识；时间写入 manifest 元数据。当前 SBI_0.1C 历史检查点目录按其用途命名，具体索引见 `results/SBI_0.1C/README.md`。
+
+默认数据目录为 `data/LG_MJ1/`，标准观测目录为 `data/LG_MJ1/observations/`，模拟、训练与评估结果目录为 `results/SBI_0.1C/`；轻量入口为 `scripts/sbi_0p1c.py`，默认使用新物理先验配置。`prior`/`explore` 操作只进行数学抽样或静态检查；`explore`、`split` 使用 `--observation-root` 读取已登记观测，默认跟随 `--data-root/observations`；`prepare` 将编码结果发布到 `--data-root/observations`，`register`/`prepare` 都必须显式提供 `--extracted-root`。来源审计位于 `results/joule_mj1/discharge_source_audit`，不得读取 verification 中的本机路径。作者来源 SHA 仅作 provenance 登记，运行不依赖 scratch 中的源码；只有旧 VITO 模型存在时才对其只读校验。继续核验来源身份、分卷和成员；输出暂存后发布，失败时不留半成品。永久解包布局尚未确定，历史解包缓存未迁移或删除。
 
 VITO 的 1C 模型、raw-flow BOL、masked likelihood、exposure 及 DVA 的**实现**（`mj1_*.py`、`vito_observation.py`、`sbi_engine.py` 等）已于 2026-10-13 退役；保留的是它们的**数据/结果**与科学边界记录，不作为 Joule 默认。旧模型 theta_p prior 约 0.193 属历史 provenance，新 proposal 下界 0 从不取自该值。唯一残留的运行时接触点是 `scripts/sbi_0p1c.py` / `run_sbi_0p1c_dfn_pilot.py` 对 `data/VITO_MJ1/inference_MJ1_new_200.pkl` 的**只读存在性/哈希核验**，不是加载推理。
 

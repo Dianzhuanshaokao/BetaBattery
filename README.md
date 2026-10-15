@@ -6,13 +6,13 @@
 
 当前主数据为 [JOULE 论文](https://doi.org/10.1016/j.joule.2026.102343)提供的 LG INR18650-MJ1、25 °C 数据（[Mendeley 数据集](https://doi.org/10.17632/p5vbbytz3x.1)，放电分卷见 [Zenodo 官方代码与数据](https://doi.org/10.5281/zenodo.17844207)）：81 颗电芯、名义 M/D/H 充电协议、500 圈，每 100 圈一次 RPT。当前研究任务是基于完整 CC-CV Q–V 的 11D RPT 当前有效参数识别。VITO 数据退为后线，数据和结果用于回归与来源核查，不作为 Joule 的参数来源。
 
-截至 2026-10-14，401 条已编码 RPT 曲线的描述性闭环已完成。后验评估、真实曲线反演和全曲线正向比较都没有 11D 参数真值，因此不构成模型适用性或可辨识性验收。Joule 五通道观测、7D 后验 和 Stage B–F 验证仍未验收。完整运行指标、失败项和解释边界见 [SBI_0.1C 结果索引](results/SBI_0.1C/README.md)。
+截至 2026-10-14，401 条已编码 RPT 曲线的描述性闭环已完成；另有 cell 1 在 100–500 圈的 11D posterior 参数轨迹图，误差棒为 posterior 10%–90% 区间。后验评估、真实曲线反演和全曲线正向比较都没有 11D 参数真值，因此不构成模型适用性或可辨识性验收。Joule 五通道观测、7D 后验 和 Stage B–F 验证仍未验收。完整运行指标、图表、失败项和解释边界见 [SBI_0.1C 结果索引](results/SBI_0.1C/README.md)。
 
 ## 实施状态
 
 | 功能 | 状态 | 入口或证据 |
 | --- | --- | --- |
-| Joule 来源登记与 100×2 Q–V 编码 | implemented | `src/calibration/sbi_0p1c_*`；405 条源记录，401 条已编码；[结果索引](results/SBI_0.1C/README.md) |
+| Joule 来源登记与 100×2 Q–V 编码 | implemented | `scripts/sbi_0p1c.py` → `src/calibration/sbi_0p1c_observation.py`；405 条源记录，401 条已编码并纳入 [`data/LG_MJ1/observations/`](data/LG_MJ1/observations/README.md)；[结果索引](results/SBI_0.1C/README.md) |
 | 11D 联合物理 prior、准平衡初态与 DFN 模拟 | experimental | 合同与固定参数见 [AGENTS.md §3](AGENTS.md#3-11d-sbi-与固定物理模型)；大规模模拟和诊断见[结果索引](results/SBI_0.1C/README.md) |
 | SNPE/NSF 训练与后验描述性评估 | experimental | 运行结果不输出科学验收结论；见[结果索引](results/SBI_0.1C/README.md) |
 | 真实 RPT 单曲线和 401 曲线闭环 | experimental | 没有 11D 真值，不构成模型适用性或参数可辨识性验收；见[结果索引](results/SBI_0.1C/README.md) |
@@ -21,6 +21,14 @@
 | VITO 旧生产线 | legacy | 数据边界见 [`data/VITO_MJ1/AGENTS.md`](data/VITO_MJ1/AGENTS.md)；代码退役记录见 [Achieve.md](Achieve.md#2026-10-13-joule-实现退役记录) |
 
 状态字段沿用项目约定枚举：`implemented` 表示已实现，`experimental` 表示试验中，`defined_not_implemented` 表示已定义但尚未实现，`planned` 表示计划中，`legacy` 表示旧流程。
+
+## Stage A1 阶段性产物：实测 0.1C Q–V → 标准化编码 → SBI 参数后验
+
+| 阶段 | 产物与入口 | 状态及解读边界 |
+| --- | --- | --- |
+| 实测放电 Q–V | 官方数据包中的 405 条 cell/RPT 放电曲线；名义 0.1C 完整 CC–CV。来源为 [Mendeley Data](https://doi.org/10.17632/p5vbbytz3x.1) 和 [Zenodo v1.0.4](https://doi.org/10.5281/zenodo.17844207)。 | `implemented`。4 条容量复位/非零起点记录保留拒绝原因；源 CSV 未提供实测电流、时间或 Step 字段。 |
+| Q–V 标准化 | [data/LG_MJ1/observations/](data/LG_MJ1/observations/README.md)：401 个 `(100,2)` `float32` 输入，4 条未编码报告；生成入口 `scripts/sbi_0p1c.py prepare`。 | `implemented`。这是按固定容量点插值/归一化的模型输入，不是新测量、参数标签或带误差的重复波形。 |
+| SBI 参数后验辨识 | 11D 当前有效参数 posterior 与逐曲线正向闭环结果，见 [SBI_0.1C 结果索引](results/SBI_0.1C/README.md)。 | `experimental`。真实 Q–V 没有 11D 参数真值；后验与拟合残差不构成参数正确性、可辨识性或模型适用性验收。 |
 
 ## 目录结构
 
@@ -31,7 +39,7 @@ BetaBattery/
 ├── Workthrough.md  # 当前任务目标、阶段和未决项
 ├── Achieve.md      # 已完成事项、验证记录与保留的历史清理记录
 ├── configs/        # 模型、数据切分和运行预算配置
-├── data/           # Joule、VITO 及其他数据集
+├── data/           # Joule、VITO 及其他数据集；含审核派生的编码 Q–V 输入
 ├── results/        # 本地科学结果；按结果索引维护，不整目录提交
 ├── scripts/        # 命令行入口与运行工具
 ├── slurm/          # HPC 作业脚本
@@ -44,6 +52,12 @@ BetaBattery/
 ```
 
 数据、模块和结果目录的维护边界由各自局部规范补充；`results/`、raw 数据、运行日志和大数组按项目规则管理，不应因为目录存在就推断内容已经验收。
+
+Joule 规范化 Q–V 输入的来源、编码逻辑和维护方式见 [`data/LG_MJ1/observations/README.md`](data/LG_MJ1/observations/README.md)。该目录是审核过的小型派生输入数据集；其他模型与运行结果仍写入 `results/`。
+
+### 文件与目录命名
+
+- **严禁**使用 `*_schema_v2`、`*_v2`、`*version2*` 或其他带版本号、版本标签的名称命名文件或文件夹；也严禁在文件名、目录名或输出路径组件中加入 `20261007T145440Z` 一类日期/时间戳运行标识。名称应稳定描述用途，独立运行用 Slurm job ID 或稳定语义名区分；schema/格式版本和时间戳写入文件内部元数据或 Git 历史。
 
 ## 环境与用法
 
@@ -75,6 +89,7 @@ PYTHONPATH=src:. python scripts/sbi_0p1c.py prior \
 | 配置规则 | 配置职责和冻结预算规则 | [configs/AGENTS.md](configs/AGENTS.md) |
 | 数据规则 | 数据集身份、摄取和存储边界 | [data/AGENTS.md](data/AGENTS.md) |
 | Joule 数据集规则 | LG_MJ1 来源和处理边界 | [data/LG_MJ1/AGENTS.md](data/LG_MJ1/AGENTS.md) |
+| Joule 编码 Q–V 输入 | 401 条可复用标准观测及生成逻辑 | [data/LG_MJ1/observations/README.md](data/LG_MJ1/observations/README.md) |
 | VITO 数据规则 | 保留的 VITO 数据和旧流程边界 | [data/VITO_MJ1/AGENTS.md](data/VITO_MJ1/AGENTS.md) |
 | SBI 模块规则 | 校准实现和验证边界 | [src/calibration/AGENTS.md](src/calibration/AGENTS.md) |
 | Python 项目配置 | 依赖和 pytest 配置 | [pyproject.toml](pyproject.toml) |
