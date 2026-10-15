@@ -14,7 +14,7 @@ import os
 from pathlib import Path
 import socket
 
-from calibration.sbi_0p1c_intake import sha256
+from calibration.sbi_0p1c_observation import sha256
 from calibration.sbi_0p1c_posterior_eval import verify_training_run
 from calibration.sbi_0p1c_real_identification import identify_real_observation, load_config
 
@@ -22,11 +22,9 @@ from calibration.sbi_0p1c_real_identification import identify_real_observation, 
 TRACKED_SOURCE = ("scripts/run_sbi_0p1c_real_identification.py",
                   "src/calibration/sbi_0p1c_real_identification.py",
                   "src/calibration/sbi_0p1c_posterior.py",
-                  "src/calibration/sbi_0p1c_dfn_pilot.py",
+                  "src/calibration/sbi_0p1c_simulation.py",
                   "src/calibration/sbi_0p1c_observation.py",
                   "src/calibration/sbi_0p1c_prior.py",
-                  "src/calibration/sbi_0p1c_initial_state.py",
-                  "src/calibration/sbi_0p1c_diagnostics.py",
                   "src/calibration/sbi_0p1c_split.py",
                   "src/degradation/initialization.py",
                   "configs/cell_specs/lg_mj1_spec.py")
@@ -45,12 +43,12 @@ def _parse_drift_acceptances(entries, parser):
 
 def main():
     root = Path(__file__).resolve().parents[1]
+    data_parent = Path(os.getenv("BETABATTERY_DATA_DIR", root / "data"))
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, default=root / "configs/sbi_0p1c_real_identification.json")
     parser.add_argument("--split-config", type=Path, default=root / "configs/sbi_0p1c_real_split.json")
     parser.add_argument("--observation-root", type=Path,
-                        default=Path(os.getenv("BETABATTERY_RESULTS_DIR", root / "results"))
-                        / "SBI_0.1C/observations")
+                        default=data_parent / "LG_MJ1/observations")
     parser.add_argument("--run-root", type=Path,
                         default=Path(os.getenv("BETABATTERY_RESULTS_DIR", root / "results"))
                         / "SBI_0.1C/training")

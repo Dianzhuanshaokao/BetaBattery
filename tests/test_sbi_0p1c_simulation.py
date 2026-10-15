@@ -5,9 +5,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from calibration.sbi_0p1c_dfn_pilot import ForwardModelFailure
 from calibration.sbi_0p1c_prior import domain_diagnostics
-from calibration.sbi_0p1c_simulation import prepare_simulations, run_shard, collect_simulations
+from calibration.sbi_0p1c_simulation import ForwardModelFailure, prepare_simulations, run_shard, collect_simulations
 
 
 ROOT = Path(__file__).resolve().parents[1]

@@ -12,7 +12,7 @@ from calibration.sbi_0p1c_closed_loop import (
     FORWARD_LABELS, PIECES, SPREAD_DIMENSION, aggregate, baseline_coordinates, curve_metrics,
     enumerate_observations, headline, load_config, metric_rows, protocol_of, run_closed_loop,
     run_solves, sample_curves, select_forward_coordinates)
-from calibration.sbi_0p1c_intake import sha256
+from calibration.sbi_0p1c_observation import sha256
 from calibration.sbi_0p1c_prior import domain_diagnostics, sample_prior
 
 ROOT = Path(__file__).resolve().parents[1]

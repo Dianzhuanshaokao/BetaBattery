@@ -13,9 +13,8 @@ import tempfile
 
 import numpy as np
 
-from calibration.sbi_0p1c_dfn_pilot import draw_candidates, run_pilot
-from calibration.sbi_0p1c_intake import sha256
-from calibration.sbi_0p1c_observation import load_config
+from calibration.sbi_0p1c_observation import load_config, sha256, validate_output_root
+from calibration.sbi_0p1c_simulation import draw_candidates, run_pilot
 
 
 def main():
@@ -27,6 +26,7 @@ def main():
                         default=Path(os.getenv("BETABATTERY_DATA_DIR", root / "data")))
     parser.add_argument("--output-dir", type=Path, required=True)
     args = parser.parse_args()
+    args.output_dir = validate_output_root(args.output_dir)
     config = load_config(args.config)
     pilot = json.loads(args.pilot_config.read_text())
     if sha256(args.config) != pilot["base_config_sha256"]:
@@ -65,9 +65,9 @@ def main():
         "candidate_coordinates_sha256": candidate_hash,
         "package_versions": {name: importlib.metadata.version(name) for name in ("pybamm", "casadi", "numpy", "pandas")},
         "source_sha256": {str(path.relative_to(root)): sha256(path) for path in (
-            Path(__file__), root / "src/calibration/sbi_0p1c_dfn_pilot.py",
+            Path(__file__), root / "src/calibration/sbi_0p1c_simulation.py",
             root / "src/calibration/sbi_0p1c_observation.py",
-            root / "src/calibration/sbi_0p1c_prior.py", root / "src/calibration/sbi_0p1c_initial_state.py",
+            root / "src/calibration/sbi_0p1c_prior.py",
             root / "src/degradation/initialization.py", root / "configs/cell_specs/lg_mj1_spec.py")},
     }
     if "source_sha256" in pilot and pilot["source_sha256"] != metadata["source_sha256"]:

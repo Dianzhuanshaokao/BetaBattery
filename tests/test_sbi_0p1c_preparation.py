@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from calibration.sbi_0p1c_preparation import prepare_observations
+from calibration.sbi_0p1c_observation import prepare_observations
 
 
 CONFIG = Path(__file__).resolve().parents[1] / "configs/sbi_0p1c.json"
@@ -29,16 +29,16 @@ def test_preparation_encodes_valid_qv_and_keeps_incomplete_record(tmp_path):
     (intake / "manifest.json").write_text(json.dumps({
         "record_count": 2, "records_sha256": hashlib.sha256((intake / "records.csv").read_bytes()).hexdigest()}))
 
-    manifest = prepare_observations(CONFIG, intake, extracted, tmp_path / "SBI_0.1C")
+    manifest = prepare_observations(CONFIG, intake, extracted, tmp_path / "data/LG_MJ1")
 
     assert manifest["record_count"] == 2
     assert manifest["encoded_count"] == 1
     assert manifest["not_encoded_count"] == 1
     assert manifest["training_started"] is False
-    path = tmp_path / "SBI_0.1C/observations/cell_1/rpt_100/observation_qv.npy"
+    path = tmp_path / "data/LG_MJ1/observations/cell_1/rpt_100/observation_qv.npy"
     observation = np.load(path)
     assert observation.shape == (100, 2)
     assert observation[-1, 0] == np.float32(3.1 / 3.5)
-    rejected = tmp_path / "SBI_0.1C/observations/cell_67/rpt_100/report.json"
+    rejected = tmp_path / "data/LG_MJ1/observations/cell_67/rpt_100/report.json"
     assert json.loads(rejected.read_text())["status"] == "source_curve_not_encodable"
     assert not (rejected.parent / "observation_qv.npy").exists()

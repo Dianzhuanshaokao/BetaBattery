@@ -6,9 +6,10 @@ import json
 import os
 from pathlib import Path
 
-from calibration.sbi_0p1c_intake import register_inputs, sha256
-from calibration.sbi_0p1c_observation import load_config
-from calibration.sbi_0p1c_preparation import prepare_observations, prepare_prior
+from calibration.sbi_0p1c_observation import (
+    load_config, prepare_observations, register_inputs, sha256,
+)
+from calibration.sbi_0p1c_prior import prepare_prior
 from calibration.sbi_0p1c_region_exploration import explore_regions
 from calibration.sbi_0p1c_split import prepare_real_split
 from calibration.sbi_0p1c_simulation import prepare_simulations, collect_simulations
@@ -49,12 +50,13 @@ def main():
     parser.add_argument("--source-audit-root", type=Path,
                         default=results_parent / "joule_mj1/discharge_source_audit")
     parser.add_argument("--extracted-root", type=Path)
-    parser.add_argument("--observation-root", type=Path,
-                        default=results_parent / "SBI_0.1C/observations")
+    parser.add_argument("--observation-root", type=Path, default=None)
     parser.add_argument("--count", type=int, help="mathematical prior draws only; required for prior")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--max-proposals", type=int, help="finite rejection budget; default 100*count")
     args = parser.parse_args()
+    if args.observation_root is None:
+        args.observation_root = args.data_root / "observations"
     if args.action == "prepare-simulations":
         report = prepare_simulations(args.config, args.simulation_config, args.output_dir)
         print(json.dumps(report, indent=2))
@@ -110,7 +112,7 @@ def main():
                                  args.extracted_root, args.output_dir)
     else:
         report = prepare_observations(args.config, args.output_dir / "inputs",
-                                      args.extracted_root, args.output_dir)
+                                      args.extracted_root, args.data_root)
     print(json.dumps(report, indent=2))
 
 

@@ -213,7 +213,7 @@
     ]
   ],
   "design_source": {
-    "proposal_path": "results/SBI_0.1C/region_exploration/20260929T064458Z/regions/dfn_validation_proposal.json",
+    "proposal_path": "results/SBI_0.1C/region_exploration/parameter_backbones/regions/dfn_validation_proposal.json",
     "proposal_sha256": "45a10e5cedcbf16570bcc5833a96b74f5b4f7bdcf111237104761a1af67c6a90",
     "candidate_file_sha256": "c1747a86e3a215b83d56f15fa9ff482ee4460025dc4b22fccb20ac89b3b7c248",
     "design": "three actual capacity representatives x top two backbones x two existing transport blocks",

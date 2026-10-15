@@ -642,7 +642,7 @@
     ]
   ],
   "design_source": {
-    "proposal_path": "results/SBI_0.1C/joint_audit/20260929T100210Z/joint_forward_proposal.json",
+    "proposal_path": "results/SBI_0.1C/joint_audit/qv_forward_consistency/joint_forward_proposal.json",
     "proposal_sha256": "e9de1038f32e2e789e837621b04f1ea75876691beefbed656ad61eeb43c96967",
     "execution_index_sha256": "58b06b820d5d2da0ca3c42e0f90b25c23cdedc1f9e9657430077260488624c0e",
     "design_coordinates_sha256": "d935ec8ecd8ec0dccf55cfcbabd214f718d826cf706cab2d103a45f4fa01fe80",

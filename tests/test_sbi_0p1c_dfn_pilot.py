@@ -5,7 +5,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from calibration.sbi_0p1c_dfn_pilot import (
+from calibration.sbi_0p1c_simulation import (
     ForwardModelFailure, build_experiment, combine_steps, draw_candidates, protocol_spec, run_pilot,
 )
 from calibration.sbi_0p1c_observation import load_config
@@ -121,7 +121,7 @@ def test_pilot_publication_failure_cleans_staging_and_allows_retry(tmp_path, mon
 
 
 def test_trace_diagnostics_use_signed_project_current_without_filtering_or_mutation():
-    from calibration.sbi_0p1c_dfn_pilot import trace_diagnostics
+    from calibration.sbi_0p1c_simulation import trace_diagnostics
 
     trace = pd.DataFrame({"phase": ["cc", "cc", "cv", "cv"],
                           "time_s": [0, 3600, 3600, 3602],
@@ -142,7 +142,7 @@ def test_trace_diagnostics_use_signed_project_current_without_filtering_or_mutat
 
 
 def test_trace_diagnostics_agree_with_known_constant_discharge_charge():
-    from calibration.sbi_0p1c_dfn_pilot import trace_diagnostics
+    from calibration.sbi_0p1c_simulation import trace_diagnostics
 
     trace = pd.DataFrame({"phase": ["cc", "cc", "cv", "cv"],
                           "time_s": [0, 3600, 3600, 7200],
@@ -187,7 +187,7 @@ def fixed_design():
 
 
 def test_fixed_design_uses_exact_ordered_coordinates_without_prior_resampling(fixed_design, monkeypatch):
-    import calibration.sbi_0p1c_dfn_pilot as module
+    import calibration.sbi_0p1c_simulation as module
 
     config, pilot, expected = fixed_design
     monkeypatch.setattr(module, "sample_prior", lambda *a, **k: pytest.fail("fixed design was resampled"))

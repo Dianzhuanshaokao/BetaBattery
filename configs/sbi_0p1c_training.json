@@ -8,7 +8,7 @@
   "authorization_scope": "registered_recipe",
   "authorization_note": "Delivered for review on 2026-10-09; signed off on 2026-10-13. Accepted: 2.1, that validation_fraction=0 is expressible only by an outer loop driving sbi's own NPE_C._train_epoch (TrainConfig rejects 0 outright); 2.2, that TARP is not reported because the region-masked log density makes the statistic measure the mask; 3, the flow-spec choices z_score_x='none' (overriding the registered 'structured', which collapses the 200 condition dims to one scalar mean/std), hidden_features=128, and sbi's defaults for num_transforms/num_bins. The recipe below is byte-identical to the 2026-10-09 delivery. Approval permits the run, it does not schedule it: the owner picks when to sbatch. The validator still raises before any torch code runs if this triple is ever removed.",
   "base_config_sha256": "be9d17a337ecd46fb7ad8c70f42bd79d798be7f62cc07d6b58a27a55b612289b",
-  "dataset_root": "results/SBI_0.1C/simulations/20261007T145440Z/simulation/dataset",
+  "dataset_root": "results/SBI_0.1C/simulations/registered_recipe/simulation/dataset",
   "dataset_manifest_sha256": "f313488c74f8cd69796e7e97a6e83ffd0130539aec60c7efc71eb7d66843b03c",
   "dataset_files_sha256": {
     "completed_samples.npz": "5c1d64d27911f1df98504ed2aa351454f6650e7573033c0911172567570f5ba3",

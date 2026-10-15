@@ -21,9 +21,9 @@ from datetime import datetime, timezone
 
 import numpy as np
 
-from calibration.sbi_0p1c_dataset import load_frozen_dataset
-from calibration.sbi_0p1c_intake import sha256
-from calibration.sbi_0p1c_observation import load_config
+from calibration.sbi_0p1c_observation import load_config, sha256, validate_output_root
+from calibration.sbi_0p1c_training import (load_frozen_dataset, resolve_dataset_root,
+                                           verify_frozen_dataset)
 from calibration.sbi_0p1c_posterior import Sbi0p1cPosterior, physical_domain_mask
 
 
@@ -87,6 +87,29 @@ def _validated_acceptances(accepted_source_drift, manifest):
     return {name: rationale.strip() for name, rationale in accepted_source_drift.items()}
 
 
+def _verify_training_config_path(training_config_path, published_config_path):
+    """Allow only a dataset-root relocation whose frozen content hashes still match."""
+    supplied = Path(training_config_path)
+    if sha256(supplied) == sha256(published_config_path):
+        return "byte_identical"
+
+    published = json.loads(Path(published_config_path).read_text())
+    current = json.loads(supplied.read_text())
+    if "dataset_root" not in published or "dataset_root" not in current:
+        raise ValueError(f"inference was handed a different training config: {supplied} is not "
+                         f"{published_config_path}")
+    published_root = published.pop("dataset_root")
+    current_root = current.pop("dataset_root")
+    if published != current or published_root == current_root:
+        raise ValueError(f"inference was handed a different training config: {supplied} is not "
+                         f"{published_config_path}")
+
+    dataset_root = validate_output_root(resolve_dataset_root(current_root))
+    verify_frozen_dataset(dataset_root, manifest_sha256=current.get("dataset_manifest_sha256"),
+                          files_sha256=current.get("dataset_files_sha256"))
+    return "dataset_root_relocated_content_hashes_verified"
+
+
 def verify_training_run(run_root, *, enforce_source=True, config_path=None, training_config_path=None,
                         accepted_source_drift=None):
     """Re-hash a published training run; refuse anything that no longer matches.
@@ -112,11 +135,13 @@ def verify_training_run(run_root, *, enforce_source=True, config_path=None, trai
     for name, digest in manifest["files_sha256"].items():
         if sha256(root / name) != digest:
             raise ValueError(f"trained artifact changed: {name}")
-    for name, path, description in (("base_config.json", config_path, "base config"),
-                                    ("training_config.json", training_config_path, "training config")):
-        if path is not None and sha256(Path(path)) != sha256(root / name):
-            raise ValueError(f"inference was handed a different {description} than the run published: "
-                             f"{path} is not {root / name}")
+    training_config_verification = "not_supplied"
+    if config_path is not None and sha256(Path(config_path)) != sha256(root / "base_config.json"):
+        raise ValueError(f"inference was handed a different base config than the run published: "
+                         f"{config_path} is not {root / 'base_config.json'}")
+    if training_config_path is not None:
+        training_config_verification = _verify_training_config_path(
+            training_config_path, root / "training_config.json")
     if not enforce_source and accepted_source_drift:
         raise ValueError("accepted_source_drift does nothing while enforce_source is off; the source check is "
                          "not running, so there is no mismatch to accept")
@@ -133,7 +158,10 @@ def verify_training_run(run_root, *, enforce_source=True, config_path=None, trai
             if name not in acceptances:
                 raise ValueError(f"inference source changed since training: {name}")
             drift[name] = {"recorded_sha256": digest, "found_sha256": found, "rationale": acceptances[name]}
-    return manifest, sha256(manifest_path), {"enforce_source": bool(enforce_source), "accepted_source_drift": drift}
+    return manifest, sha256(manifest_path), {
+        "enforce_source": bool(enforce_source), "accepted_source_drift": drift,
+        "training_config_verification": training_config_verification,
+    }
 
 
 def _summarize(posterior, config, theta_true, x, num_samples, seed, levels):
@@ -180,7 +208,7 @@ def evaluate_posterior(config_path, training_config_path, run_root, output_root,
                        max_points=None, num_samples=None, accepted_source_drift=None):
     """Sample the published posterior on the frozen holdout and publish descriptive metrics."""
     config_path = Path(config_path)
-    output = Path(output_root)
+    output = validate_output_root(output_root)
     target = output / OUTPUT_NAME
     if target.exists():
         raise FileExistsError(f"refusing to overwrite {target}")

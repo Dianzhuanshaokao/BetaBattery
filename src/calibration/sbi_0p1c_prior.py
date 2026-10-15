@@ -1,12 +1,17 @@
 """Author-coordinate uniform box conditioned on fixed MJ1 geometry and OCV."""
 
 import hashlib
+import json
+from datetime import datetime, timezone
 from pathlib import Path
+import tempfile
 
 import numpy as np
 import pybamm
 
 from configs.cell_specs import lg_mj1_spec as mj1
+from configs.cell_specs.lg_mj1_spec import get_base_params_mj1
+from degradation.initialization import mj1_runtime_parameters
 
 
 AUTHOR_BOX = "independent_uniform_in_model_coordinates"
@@ -70,6 +75,25 @@ def domain_diagnostics(coordinates, config):
             "outside_geometry": outside_geometry, "outside_ocv": outside_ocv, "ocv_v": ocv}
 
 
+def decode_parameters(coordinates, config):
+    """Decode the registered 11D model coordinates after checking their prior domain."""
+    parameters = config["prior"]["parameters"]
+    values = np.asarray(coordinates, dtype=float)
+    if values.shape != (11,) or not np.isfinite(values).all():
+        raise ValueError("expected a finite 11D model-coordinate vector")
+    bounds = validate_prior(config)
+    if np.any(values < bounds[:, 0]) or np.any(values > bounds[:, 1]):
+        raise ValueError("parameter coordinates outside this new model's prior")
+    if config["prior"]["kind"] == PHYSICAL_PRIOR:
+        domain = domain_diagnostics(values[None, :], config)
+        if not domain["valid"][0]:
+            raise ValueError("parameter coordinates outside joint geometry/OCV prior domain")
+    result = values.copy()
+    logs = np.array([p["log10"] for p in parameters], dtype=bool)
+    result[logs] = 10 ** result[logs]
+    return result
+
+
 def sample_prior(config, count, *, seed=None, rng=None, max_proposals=None):
     """Joint rejection from the geometry-restricted box, with a finite draw budget.
 
@@ -118,3 +142,82 @@ def sample_prior(config, count, *, seed=None, rng=None, max_proposals=None):
     raise ValueError(f"proposal budget exhausted: accepted {report['accepted_proposals']}/{count} "
                      f"after {max_proposals} proposals; rejected_ocv={report['rejected_ocv']}; "
                      "prior unchanged, no clipping or refill")
+
+
+def _mapped_parameters(coordinates, config):
+    physical = decode_parameters(coordinates, config)
+    parameters = mj1_runtime_parameters(get_base_params_mj1(physical))
+    parameters.update({"Current function [A]": config["protocol"]["discharge_current_a"],
+                       "Ambient temperature [K]": config["protocol"]["temperature_k"],
+                       "Initial temperature [K]": config["protocol"]["temperature_k"]})
+    return parameters
+
+
+def validate_initial_state(parameters, coordinates, config):
+    """Check fixed scalars, uniform concentrations and the R_f/5nm mapping."""
+    expected = _mapped_parameters(coordinates, config)
+    for name, value in expected.items():
+        if callable(value):
+            continue
+        actual = parameters.get(name)
+        if (not isinstance(actual, (int, float, np.number)) or not np.isfinite(actual)
+                or not np.isclose(actual, value, rtol=1e-12, atol=0)):
+            raise ValueError(f"initial state parameter mapping changed: {name}")
+    for electrode in ("Negative", "Positive"):
+        name = f"{electrode} electrode OCP [V]"
+        if parameters.get(name) is not expected[name]:
+            raise ValueError(f"initial state fixed OCP changed: {name}")
+    ocv = domain_diagnostics(np.asarray(coordinates)[None, :], config)["ocv_v"][0]
+    return {"status": "static_mapping_validated_not_solved", "ocv_v": float(ocv),
+            "uniform_concentrations": True, "algebraic_initialization_solved": False,
+            "initial_soc_overridden": False, "preparation_history_reconstructed": False,
+            "potential_initialization": "DFN_algebraic_system_under_discharge_current"}
+
+
+def snapshot_parameters(coordinates, config):
+    parameters = _mapped_parameters(coordinates, config)
+    validate_initial_state(parameters, coordinates, config)
+    return parameters
+
+
+def prepare_prior(config_path, count, seed, output_root, max_proposals=None):
+    """Publish mathematical draws and static checks; no forward or posterior."""
+    from calibration.sbi_0p1c_observation import load_config, sha256, validate_output_root
+
+    config = load_config(config_path)
+    output_root = validate_output_root(output_root)
+    target = output_root / "prior"
+    if target.exists():
+        raise FileExistsError(f"refusing to overwrite {target}")
+    coordinates, sampling = sample_prior(config, count, seed=seed, max_proposals=max_proposals)
+    domain = domain_diagnostics(coordinates, config)
+    for sample in coordinates:
+        snapshot_parameters(sample, config)
+    report = {
+        "experiment": "SBI_0.1C", "dataset_role": "Joule-adapted",
+        "status": "mathematical_prior_and_static_mapping_validated_not_solved",
+        "prior_kind": config["prior"]["kind"], "prior_version": config["prior"]["version"],
+        "created_utc": datetime.now(timezone.utc).isoformat(),
+        "package_versions": {"numpy": np.__version__, "pybamm": pybamm.__version__},
+        "code_sha256": {name: sha256(Path(__file__).with_name(name)) for name in
+                        ("sbi_0p1c_prior.py", "sbi_0p1c_observation.py")},
+        "prior": config["prior"], "config_sha256": sha256(config_path),
+        "author_source_status": "registered_provenance_not_read_at_runtime",
+        "sampling": sampling, "candidate_count": len(coordinates),
+        "static_mapping_checked_count": len(coordinates),
+        "ocv_range_v": [float(domain["ocv_v"].min()), float(domain["ocv_v"].max())],
+        "algebraic_initialization_solved": False, "simulation_started": False,
+        "training_started": False, "posterior_generated": False,
+        "compute_budget": config["compute_budget"],
+    }
+    output_root.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".prior_staging_", dir=output_root) as staging:
+        stage = Path(staging)
+        np.save(stage / "candidates_11.npy", coordinates)
+        report["candidates_sha256"] = sha256(stage / "candidates_11.npy")
+        (stage / "config.json").write_text(json.dumps(config, indent=2) + "\n")
+        (stage / "report.json").write_text(json.dumps(report, indent=2) + "\n")
+        if target.exists():
+            raise FileExistsError(f"refusing to overwrite {target}")
+        stage.rename(target)
+    return report

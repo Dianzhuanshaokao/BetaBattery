@@ -11,7 +11,7 @@ import tempfile
 
 import numpy as np
 
-from calibration.sbi_0p1c_intake import sha256
+from calibration.sbi_0p1c_observation import sha256, validate_output_root
 
 
 CELL_COUNTS = {"development": 57, "validation": 12, "test": 12}
@@ -128,7 +128,8 @@ def _write_csv(path, rows):
 
 def prepare_real_split(config_path, observation_root, output_root):
     """Publish frozen assignments, verified source references and a protocol audit."""
-    config_path, root, output = Path(config_path), Path(observation_root), Path(output_root)
+    config_path, root = Path(config_path), Path(observation_root)
+    output = validate_output_root(output_root)
     target = output / "real_split"
     if target.exists():
         raise FileExistsError(f"refusing to overwrite {target}")

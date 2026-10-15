@@ -6,8 +6,8 @@ import numpy as np
 import pybamm
 import pytest
 
-from calibration.sbi_0p1c_observation import decode_parameters, load_config
-from calibration.sbi_0p1c_prior import domain_diagnostics, sample_prior
+from calibration.sbi_0p1c_observation import load_config
+from calibration.sbi_0p1c_prior import decode_parameters, domain_diagnostics, sample_prior
 from configs.cell_specs.lg_mj1_spec import anode_ocp_mj1, cathode_ocp_mj1
 
 

@@ -447,7 +447,7 @@
     ]
   ],
   "design_source": {
-    "proposal_path": "results/SBI_0.1C/transport_bounds/20260929T084633Z/endpoint_proposal.json",
+    "proposal_path": "results/SBI_0.1C/transport_bounds/endpoint_response/endpoint_proposal.json",
     "proposal_sha256": "a0002d0136090d77c0f14187be49ff38e4c7557bc2931b0ed4f352d666b0b632",
     "candidate_file_sha256": "49c5bcf0604db48d4b5a929c57c4471198998bc6db5d7477031ccf8ee8b0658d",
     "mapping_csv_sha256": "4696ffb179b4368f0a66841838ab3153d2d138cae141bfe63d8dd1ac9affe5ca",

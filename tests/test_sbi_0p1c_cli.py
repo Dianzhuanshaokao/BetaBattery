@@ -204,7 +204,7 @@ def test_real_explore_cli_uses_registered_observations_without_scratch_or_weight
             "--extracted-root", extracted, "--output-dir", output]
     assert cli(portable_checkout, "register", *args).returncode == 0
     assert cli(portable_checkout, "prepare", *args).returncode == 0
-    result = cli(portable_checkout, "explore", "--observation-root", output / "observations",
+    result = cli(portable_checkout, "explore", "--observation-root", data / "observations",
                  "--output-dir", output, "--count", 32, "--seed", 1, "--max-proposals", 4096)
     assert result.returncode == 0, result.stderr
     report = json.loads(result.stdout)

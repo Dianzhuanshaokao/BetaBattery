@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import socket
 
+from calibration.sbi_0p1c_observation import validate_output_root
 from calibration.sbi_0p1c_training import train_posterior
 
 
@@ -46,6 +47,7 @@ def main():
     parser.add_argument("--epochs", type=int,
                         help="short verification run only; recorded as a recipe deviation")
     args = parser.parse_args()
+    args.output_dir = validate_output_root(args.output_dir)
     if not os.getenv("SLURM_JOB_ID") or os.getenv("SLURM_JOB_PARTITION") != "GPUcompute":
         raise RuntimeError("training requires Slurm on GPUcompute; CPU nodes run the DFN, not the flow")
     import torch

@@ -34,8 +34,8 @@ from datetime import datetime, timezone
 
 import numpy as np
 
-from calibration.sbi_0p1c_diagnostics import _physical_qv, qv_pair_metrics, qv_residual_components
-from calibration.sbi_0p1c_intake import sha256
+from calibration.sbi_0p1c_simulation import (_physical_qv, qv_pair_metrics, qv_residual_components, run_dfn)
+from calibration.sbi_0p1c_observation import sha256, validate_output_root
 from calibration.sbi_0p1c_observation import load_config as load_base_config
 from calibration.sbi_0p1c_prior import domain_diagnostics
 from calibration.sbi_0p1c_split import _cell_owners
@@ -337,7 +337,6 @@ def baseline_coordinates(means, config):
 def _solve(entry, label, coordinates, config, runner):
     try:
         if runner is None:
-            from calibration.sbi_0p1c_dfn_pilot import run_dfn
 
             runner = run_dfn
         result = runner(np.asarray(coordinates, dtype=float), config, config)
@@ -707,7 +706,7 @@ def run_closed_loop(config_path, split_config_path, observation_root, run_root, 
                     progress=None, before_publish=None):
     """Invert every encoded curve, forward it, summarize the metrics and publish."""
     config = load_config(config_path)
-    output = Path(output_root)
+    output = validate_output_root(output_root)
     target = output / OUTPUT_NAME
     if target.exists():
         raise FileExistsError(f"refusing to overwrite {target}")

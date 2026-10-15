@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from calibration.sbi_0p1c_intake import sha256
+from calibration.sbi_0p1c_observation import sha256
 from calibration.sbi_0p1c_prior import domain_diagnostics, sample_prior
 from calibration.sbi_0p1c_real_identification import (
     FORWARD_LABELS, SPREAD_DIMENSION, identify, identify_real_observation, load_config, posterior_sampler,

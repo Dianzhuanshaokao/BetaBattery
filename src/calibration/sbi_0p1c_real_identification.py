@@ -29,8 +29,8 @@ from datetime import datetime, timezone
 
 import numpy as np
 
-from calibration.sbi_0p1c_diagnostics import qv_pair_metrics, qv_residual_components
-from calibration.sbi_0p1c_intake import sha256
+from calibration.sbi_0p1c_simulation import qv_pair_metrics, qv_residual_components, run_dfn
+from calibration.sbi_0p1c_observation import sha256, validate_output_root
 from calibration.sbi_0p1c_observation import load_config as load_base_config
 from calibration.sbi_0p1c_prior import domain_diagnostics
 from calibration.sbi_0p1c_split import _cell_owners
@@ -187,7 +187,6 @@ def identify(observation, config, *, sampler):
 
 def run_forwards(coordinates, config, *, runner):
     """Solve the DFN forward once per coordinate under the registered solver and protocol."""
-    from calibration.sbi_0p1c_dfn_pilot import run_dfn
 
     runner = run_dfn if runner is None else runner
     return [runner(np.asarray(row, dtype=float), config, config) for row in np.asarray(coordinates, dtype=float)]
@@ -253,7 +252,7 @@ def identify_real_observation(config_path, split_config_path, observation_root, 
                               before_publish=None):
     """Identify one real curve, forward it, compare and publish the overlay."""
     config = load_config(config_path)
-    output = Path(output_root)
+    output = validate_output_root(output_root)
     target = output / OUTPUT_NAME
     if target.exists():
         raise FileExistsError(f"refusing to overwrite {target}")

@@ -3,7 +3,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from calibration.sbi_0p1c_diagnostics import (
+from calibration.sbi_0p1c_simulation import (
     qv_pair_metrics, solid_inventory_limits, qv_residual_components, pareto_curve_start_indices,
 )
 from calibration.sbi_0p1c_observation import encode_qv, load_config

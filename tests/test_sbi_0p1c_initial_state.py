@@ -4,7 +4,7 @@ import numpy as np
 import pybamm
 import pytest
 
-from calibration.sbi_0p1c_initial_state import snapshot_parameters, validate_initial_state
+from calibration.sbi_0p1c_prior import snapshot_parameters, validate_initial_state
 from calibration.sbi_0p1c_observation import load_config
 from configs.cell_specs.lg_mj1_spec import CS_MAX_N, CS_MAX_P
 

@@ -9,8 +9,8 @@ import tempfile
 import pandas as pd
 
 from calibration.sbi_0p1c_prior import domain_diagnostics, sample_prior
-from calibration.sbi_0p1c_diagnostics import _physical_qv, solid_inventory_limits
-from calibration.sbi_0p1c_intake import sha256
+from calibration.sbi_0p1c_simulation import _physical_qv, solid_inventory_limits
+from calibration.sbi_0p1c_observation import sha256, validate_output_root
 from calibration.sbi_0p1c_observation import load_config
 from configs.cell_specs import lg_mj1_spec as mj1
 
@@ -70,7 +70,7 @@ def rank_backbones(capacity_ah, voltage_v, coordinates, config):
 def explore_regions(config_path, observation_root, output_root, *, count=20000, seed=12, max_proposals=100000):
     """Publish a finite-pool diagnostic ranking, never change or train a prior."""
     config = load_config(config_path)
-    observation_root, output_root = Path(observation_root), Path(output_root)
+    observation_root, output_root = Path(observation_root), validate_output_root(output_root)
     target = output_root / "regions"
     if target.exists():
         raise FileExistsError(f"refusing to overwrite {target}")

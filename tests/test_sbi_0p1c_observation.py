@@ -3,7 +3,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from calibration.sbi_0p1c_observation import decode_parameters, encode_qv, load_config
+from calibration.sbi_0p1c_observation import encode_qv, load_config
+from calibration.sbi_0p1c_prior import decode_parameters
 
 
 CONFIG = Path(__file__).resolve().parents[1] / "configs/sbi_0p1c.json"
