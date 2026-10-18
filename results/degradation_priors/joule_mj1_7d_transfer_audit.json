@@ -1,0 +1,217 @@
+{
+  "status": "source_audit_and_transfer_proposal_not_approved_for_simulation",
+  "subject": {
+    "dataset": "Joule LG INR18650-MJ1",
+    "cell_id": 1,
+    "conditional_rpt_cycle": 100,
+    "source_stage_history": "DMMMM",
+    "future_ageing_stages": "MMMM"
+  },
+  "primary_sources": {
+    "joule_protocol_pdf": {
+      "doi": "10.1016/j.joule.2026.102343",
+      "relative_path": "data/LG_MJ1/1-s2.0-S2542435126000279-mmc3.pdf",
+      "sha256": "920b86c8bbac7e2ec2945a2ca007f9c4836619e557877d7df687c6f562bf1bcd",
+      "locations": [
+        "Methods PDF page 12",
+        "Table S1 PDF pages 44-46",
+        "Table S19 PDF page 57"
+      ]
+    },
+    "li2025_paper": {
+      "doi": "10.1038/s41467-025-57968-3"
+    },
+    "li2025_supplement": {
+      "url": "https://static-content.springer.com/esm/art%3A10.1038%2Fs41467-025-57968-3/MediaObjects/41467_2025_57968_MOESM1_ESM.pdf",
+      "sha256": "a9442673b913821ca06cd43ceea4e6ee95b7653021bdcf5311fd6666b0f777ab",
+      "locations": [
+        "Supplementary Table 6",
+        "Supplementary Table 8",
+        "Supplementary Table 9",
+        "Supplementary Note 9"
+      ]
+    },
+    "li2025_reference_scripts": {
+      "url": "https://zenodo.org/records/14995785",
+      "sha256": "b97ec00f7e063ecfa8eb3b3f727a764381fb89fc95415a586cf4a87b04db20cc",
+      "locations": [
+        "Reproduce_Li2024/readme.md",
+        "Get_Input_files.ipynb cells 2 and 14",
+        "Fun_NC.py Cal_new_con_Update and Overwrite_Initial_L_SEI_0_Neg_Porosity"
+      ]
+    }
+  },
+  "source_model_context": {
+    "cell": "LG M50T 5 Ah, not MJ1 3.5 Ah",
+    "base_parameter_set_named": "OKane2023",
+    "base_parameter_set_bundled_in_zenodo_scripts": false,
+    "base_parameter_set_available_in_local_pybamm_26_4_3": false,
+    "source_options_include": [
+      "thermal=lumped",
+      "contact resistance=true",
+      "open-circuit potential=current sigmoid"
+    ],
+    "source_dryout_is_external_reservoir_and_state_update": true,
+    "pybamm_sei_porosity_change_alone_is_full_source_dryout": false,
+    "source_initial_sei_used_m50_capacity_loss_ah": 0.135,
+    "source_initial_negative_porosity_reference": 0.25,
+    "source_initial_sei_layer_thickness_m": 1.23625e-08,
+    "source_initial_sei_or_porosity_transfer_to_cell1_rpt100": "rejected_without_new_evidence"
+  },
+  "pybamm_key_gap": {
+    "pybamm_version": "26.4.3",
+    "comparison": "DFN parameter names after PyBaMM canonical alias normalization of the MJ1 11D BOL dictionary",
+    "required_count": 82,
+    "mj1_11d_base_key_count_after_canonicalization": 63,
+    "missing_count": 33,
+    "missing_keys": [
+      "Cell thermal expansion coefficient [m.K-1]",
+      "Dead lithium decay rate [s-1]",
+      "Exchange-current density for plating [A.m-2]",
+      "Exchange-current density for stripping [A.m-2]",
+      "Initial SEI on cracks thickness [m]",
+      "Initial plated lithium concentration [mol.m-3]",
+      "Lithium interstitial reference concentration [mol.m-3]",
+      "Lithium metal partial molar volume [m3.mol-1]",
+      "Lithium plating transfer coefficient",
+      "Negative electrode LAM constant exponential term",
+      "Negative electrode LAM constant proportional term [s-1]",
+      "Negative electrode Paris' law constant b",
+      "Negative electrode Paris' law constant m",
+      "Negative electrode Poisson's ratio",
+      "Negative electrode Young's modulus [Pa]",
+      "Negative electrode cracking rate",
+      "Negative electrode critical stress [Pa]",
+      "Negative electrode initial crack length [m]",
+      "Negative electrode initial crack width [m]",
+      "Negative electrode number of cracks per unit area [m-2]",
+      "Negative electrode partial molar volume [m3.mol-1]",
+      "Negative electrode reference concentration for free of deformation [mol.m-3]",
+      "Negative electrode volume change",
+      "Positive electrode LAM constant exponential term",
+      "Positive electrode LAM constant proportional term [s-1]",
+      "Positive electrode Poisson's ratio",
+      "Positive electrode Young's modulus [Pa]",
+      "Positive electrode critical stress [Pa]",
+      "Positive electrode partial molar volume [m3.mol-1]",
+      "Positive electrode reference concentration for free of deformation [mol.m-3]",
+      "Positive electrode volume change",
+      "SEI growth activation energy [J.mol-1]",
+      "SEI lithium interstitial diffusivity [m2.s-1]"
+    ],
+    "note": "Key completeness alone does not provide source-qualified values or the 100-cycle internal state."
+  },
+  "li2025_reference_fixed_values": {
+    "table_8_negative_sei_and_electrolyte": {
+      "ratio_lithium_moles_to_sei_moles": 2.0,
+      "lithium_interstitial_reference_concentration_mol_m3": 15.0,
+      "sei_resistivity_ohm_m": 200000.0,
+      "inner_sei_reaction_proportion": 0.5,
+      "initial_inner_sei_thickness_m": 1.23625e-08,
+      "initial_outer_sei_thickness_m": 1.23625e-08,
+      "initial_reservoir_lithium_concentration_mol_m3": 1000.0,
+      "initial_reservoir_ec_concentration_mol_m3": 4541.0,
+      "initial_electrolyte_excess_ratio": 1.0,
+      "ec_partial_molar_volume_m3_mol": 6.667e-05,
+      "lithium_plating_transfer_coefficient": 0.65,
+      "initial_plated_lithium_concentration_mol_m3": 0.0,
+      "lithium_metal_partial_molar_volume_m3_mol": 1.3e-05
+    },
+    "table_9_lam_and_cracking": {
+      "lam_exponential_term_positive_and_negative": 2.0,
+      "paris_law_b_positive_and_negative": 1.12,
+      "paris_law_m_positive_and_negative": 2.2,
+      "cracks_per_area_m_minus2_positive_and_negative": 3180000000000000.0,
+      "initial_crack_length_m_positive_and_negative": 2e-08,
+      "initial_crack_width_m_positive_and_negative": 1.5e-08,
+      "critical_stress_pa_positive": 375000000.0,
+      "critical_stress_pa_negative": 60000000.0
+    },
+    "table_6_mechanics": {
+      "poisson_ratio_positive": 0.2,
+      "poisson_ratio_negative": 0.3,
+      "young_modulus_pa_positive": 375000000000.0,
+      "young_modulus_pa_negative": 15000000000.0,
+      "partial_molar_volume_m3_mol_positive": 1.25e-05,
+      "partial_molar_volume_m3_mol_negative": 3.1e-06,
+      "reference_concentration_mol_m3_positive_and_negative": 0.0,
+      "cell_thermal_expansion_coefficient_m_k": 1.1e-06
+    }
+  },
+  "additional_unresolved_functions_or_states": [
+    "Dead lithium decay rate [s-1] function",
+    "Exchange-current density for plating [A.m-2] function",
+    "Exchange-current density for stripping [A.m-2] function",
+    "Negative and positive electrode volume-change functions",
+    "100-cycle SEI, crack, plated-lithium and electrolyte-reservoir internal states",
+    "Li2025 external dry-out volume and concentration update with conservation checks",
+    "MJ1 thermal and current-sigmoid OCP transfer decision",
+    "7D observation likelihood, noise scales and forward-compute budget",
+    "model-side RPT pulse diagnostic at matched preparation mode/SOC/voltage sampling point",
+    "LLI/LAM observation channels remain missing"
+  ],
+  "candidate_transfer_rule": "Audit reference values as explicit hypotheses only; keep registered MJ1 OCP, geometry and 11D effective parameters. Do not instantiate a runnable model from this report.",
+  "inference_started": false,
+  "forward_simulation_started": false,
+  "posterior_available": false,
+  "cell_1_observation_audit": {
+    "capacity_sources": [
+      "raw/retention/Retention.csv",
+      "raw/retention/Retention_RPT.csv"
+    ],
+    "capacity_checkpoints_cycles": [
+      0,
+      100,
+      200,
+      300,
+      400,
+      500
+    ],
+    "pulse_resistance_manifest": "data/LG_MJ1/manifests/joule_mj1_cell_1_dcir.json",
+    "source_extractor": "official v1.0.4 core/Process.py::DCIR_Data",
+    "resistance_modes_preparation_charge_c_rate": [
+      0.1,
+      0.5
+    ],
+    "resistance_shape_checkpoints_modes_soc": [
+      6,
+      2,
+      17
+    ],
+    "resistance_formula": "(V_pre - V_pulse) / 7 A",
+    "resistance_source_audit": "source-defined extraction qualified; 0.5C mode means match old cleaned six-decimal output, but cleaned synthetic time/current not qualified",
+    "exact_soc_and_pulse_sample_time": "not verified for all checkpoints; nominal SOC labels only",
+    "lli_lam_available": false,
+    "candidate_likelihood_channels": [
+      "cycling_discharge_capacity_ah",
+      "source_defined_2c_pulse_resistance_ohm"
+    ],
+    "likelihood_and_forward_rpt_comparison_implemented": false
+  },
+  "prior_to_model_connectivity_26_4_3": {
+    "direct_model_parameter_names": {
+      "sei_lithium_diffusivity": [
+        "SEI lithium interstitial diffusivity [m2.s-1]"
+      ],
+      "inner_outer_sei_partial_molar_volume": [
+        "SEI partial molar volume [m3.mol-1]"
+      ],
+      "dead_lithium_decay_constant": [],
+      "plating_rate_constant": [],
+      "positive_lam_rate": [
+        "Positive electrode LAM constant proportional term [s-1]"
+      ],
+      "negative_lam_rate": [
+        "Negative electrode LAM constant proportional term [s-1]"
+      ],
+      "negative_cracking_rate_factor": [
+        "Negative electrode cracking rate"
+      ]
+    },
+    "missing_functional_mapping": [
+      "Dead lithium decay constant [s-1] -> Dead lithium decay rate [s-1]",
+      "Lithium plating kinetic rate constant [m.s-1] -> plating and stripping exchange-current density functions"
+    ],
+    "parameter_values_key_assignment_alone_proves_sensitivity": false
+  }
+}

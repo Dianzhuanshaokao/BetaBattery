@@ -13,7 +13,7 @@
 
 - retention 提供逐圈总容量和 RPT 容量，不是容量—时间曲线；discharge Q–V 不包含实测电流、时间或 Step。局部 relaxation 时间不能拼成连续 ageing 历史。
 - 原relaxation表部分第一时间列只有902个非空点，第二组电压延伸1502行；时间缺失必须报告，不能借第一组钟强标所有列。现有清洗器还赋规则电流、合成时钟与估计throughput，故仅legacy，不作为真实时序。
-- Joule电阻为SOC分组2C/10s脉冲；放电前准备/静置与端点须绑定，不直接采用VITO30s R或历史17个SOC的平均R冒充同一观测。
+- Joule电阻为SOC分组2C/10s脉冲；放电前准备/静置与端点须绑定，不直接采用VITO30s R或历史17个SOC的平均R冒充同一观测。cell 1 的源文件哈希、六个RPT路径和官方 v1.0.4 取点规则见 `manifests/joule_mj1_cell_1_dcir.json`；`src/degradation/joule_mj1_ageing_observation.py` 保留两种准备倍率各17点的 `(V_pre−V_pulse)/7 A`，不从旧 `cleaned/traces.csv` 的合成时间推断脉冲10秒末端或实际SOC。
 - 缺LLI/LAM不填零、不插值、不借邻近RPT或VITO标签；fresh容量不等于有fresh电压曲线。100圈有效状态不称新鲜BOL。
 - 模型适配结果均属于 Joule-adapted。后续数据划分和新的 `cleaned` 结构须另行确认；本规范不授权改动旧 `raw/cleaned`。
 - 论文Methods/S13与v1.0.4回源核实了名义完整RPT准备：脉冲序列后充至4.2V/CV到0.05C再0.1C完整放电。Rest1/Rest2是脉冲准备/松弛，不是已知完整放电前静置；额外等待、Q=0事件与CSV生成链未公开。源首行不赋OCV/加载标签，不从relaxation的time_step=2推造Q–V时钟；CRC05-10未有实际校准/量程证据，不能从文件小数位或模型残差标定sigma。

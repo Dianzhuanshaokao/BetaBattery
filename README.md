@@ -17,7 +17,8 @@
 | SNPE/NSF 训练与后验描述性评估 | experimental | 运行结果不输出科学验收结论；见[结果索引](results/SBI_0.1C/README.md) |
 | 真实 RPT 单曲线和 401 曲线闭环 | experimental | 没有 11D 真值，不构成模型适用性或参数可辨识性验收；见[结果索引](results/SBI_0.1C/README.md) |
 | Li2025 7D prior 抽样/坐标与 PyBaMM 参数适配 | experimental | [li2025_7d_parameters.py](src/degradation/li2025_7d_parameters.py) 有组件测试；当前 MJ1 BOL 底座缺少老化参数键，未构成完整 Joule ageing 模型；范围见 [Issue #15](https://github.com/Dianzhuanshaokao/BetaBattery/issues/15) |
-| Joule 五通道观测 manifest 与 7D posterior | planned | 数据、结构和 prior 边界见 [AGENTS.md §4](AGENTS.md#4-7d-退化机理与信息先验)；没有 Joule 7D posterior |
+| cell 1 7D 条件输入与名义协议列表 | experimental | [100圈11D联合抽样入口](src/degradation/joule_mj1_11d_input.py)、[DMMMM协议与PyBaMM步骤](src/degradation/joule_mj1_protocol.py)、[原始容量/2C脉冲电阻入口](src/degradation/joule_mj1_ageing_observation.py)；[来源与迁移审计](results/degradation_priors/README.md) |
+| Joule 五通道观测 manifest 与 7D posterior | planned | 容量和cell 1源定义电阻已审计，LLI/LAM缺测，完整7D参数集/100圈老化内部状态及数值likelihood未就绪；见 [AGENTS.md §4](AGENTS.md#4-7d-退化机理与信息先验) |
 | Stage B–F 全寿命工厂、代理、安全控制与 RUL | defined_not_implemented | 目标合同见 [AGENTS.md §5](AGENTS.md#5-后续-stage-bf-目标合同尚非-joule-完成结果)；仓库骨架无 Joule 验证 |
 | VITO 旧生产线 | legacy | 数据边界见 [`data/VITO_MJ1/AGENTS.md`](data/VITO_MJ1/AGENTS.md)；代码退役记录见 [Achieve.md](Achieve.md#2026-10-13-joule-实现退役记录) |
 
@@ -87,6 +88,7 @@ PYTHONPATH=src:. python scripts/sbi_0p1c.py prior \
 | --- | --- | --- |
 | 项目合同与开发规则 | 数据边界、科学合同、实现状态和 HPC 要求 | [AGENTS.md](AGENTS.md) |
 | 当前 SBI 结果 | 运行记录、指标、失败项和证据边界 | [results/SBI_0.1C/README.md](results/SBI_0.1C/README.md) |
+| 7D 来源与迁移审计 | cell 1 条件输入、协议、Li2025 固定量及执行门槛 | [results/degradation_priors/README.md](results/degradation_priors/README.md) |
 | 配置规则 | 配置职责和冻结预算规则 | [configs/AGENTS.md](configs/AGENTS.md) |
 | 数据规则 | 数据集身份、摄取和存储边界 | [data/AGENTS.md](data/AGENTS.md) |
 | Joule 数据集规则 | LG_MJ1 来源和处理边界 | [data/LG_MJ1/AGENTS.md](data/LG_MJ1/AGENTS.md) |

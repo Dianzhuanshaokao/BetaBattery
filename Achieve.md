@@ -253,3 +253,14 @@
 - `get_base_params_mj1()` 是 11D BOL/快照底座，缺少 7D ageing parameter keys 和若干固定力学/析锂参数。模块要求调用方提供完整且来源合格的 `ParameterValues`；本轮未借用 O’Kane/M50/VITO 参数来填充。
 - 未运行长寿命模拟、官方/参考数值对照、标定、posterior 或 Slurm 作业。Issue #15 的这些验收项仍未完成；其正文对 #13 的依赖描述也与 #13 当前标题/范围不一致，尚未改写。
 - 由于分支从当前本地 `master` 分出，它包含已有但未推送的4个提交；本轮未推送。若后续创建 PR，需先决定是否将这4个既有提交一并发布。
+
+## cell 1：100圈11D条件输入、M/D/H协议和7D迁移审计
+
+**已交付来源层；7D辨识和闭环数值尚未执行。** 用户最终选择现有100圈11D posterior 作为条件起点，并要求先核验2C/10s电阻，再以容量和电阻建立候选识别目标。原先考虑的fresh第0圈方案已撤回：raw仅有fresh容量/局部松弛，没有当前SBI所需完整0圈0.1C Q–V。
+
+- [协议列表](src/degradation/joule_mj1_protocol.py)依据本地 Joule 补充PDF（SHA-256 `920b86c8...`）Methods、Table S1/S19、Figure S13，提供 `cycle_step_list('M'|'D'|'H')`、`cell_1_stage_list(start_cycle=101)`、`rpt_mode_list()`和PyBaMM步骤适配。M/D/H首段充电分别为0.5C→3.8V、2C→3.9V、2C→4.0V；其余CV1至0.1C、CC2 0.5C→4.2V、CV2至0.05C、放电1C→2.5V再CV至0.1C。cell 1是DMMMM，100圈之后的101–500圈均为M。这是论文名义施加协议，非实测逐周期电流波形。
+- [11D条件输入](src/degradation/joule_mj1_11d_input.py)核验当前结果manifest、100圈1000个联合后验draws、参数顺序/物理解码、训练清单和对应`D/D_1.csv`编码Q–V的SHA。实际读取返回 `(1000,11)` model/physical数组与`(100,2)`观测。100圈的老化内部状态不在11D后验中。
+- [容量与电阻读取](src/degradation/joule_mj1_ageing_observation.py)从raw retention返回500个逐圈1C容量与6个RPT容量；两者归一化基准各自保留。cell 1 六份raw relaxation的完整SHA记录在[DCIR来源清单](data/LG_MJ1/manifests/joule_mj1_cell_1_dcir.json)。官方v1.0.4 `Process.DCIR_Data`定义第300/301行（0.1C准备）和第900/901行（0.5C准备）的17点压差除以7A。实际重算 `(6,2,17)` Ω均有限且为正；0.5C均值按0/100/200/300/400/500圈依次为0.040519714、0.041658983、0.041378471、0.042003353、0.042472496、0.043555538 Ω，与旧cleaned六位小数输出最大差`4.96e-7 Ω`。这核验了来源定义的电阻提取，不核验旧traces合成时间或10秒终点采样时刻。500圈文件缺SOC辅助表，17点保留名义40–80% SOC索引，不称实际SOC。
+- [Li2025迁移审计](results/degradation_priors/README.md)对照原论文补充Tables 6/8/9、官方Zenodo脚本和本地PyBaMM 26.4.3。MJ1 11D底座经别名规范化后仍缺33个DFN参数键；7D中的死锂衰减和镀锂速率标量尚未连接到模型要求的函数，赋值本身不能证明敏感性。Li源的储液区干涸由外部跨循环更新实现，不能仅以`SEI porosity change`代替。`build_li2025_7d_dfn`现在会列出缺键并中止，避免返回貌似可运行但不完整的模型。参考固定值与两候选单循环pilot门槛见审计；未将M50的fresh SEI/裂纹/电解液初态套到MJ1的100圈。
+
+来源层验证：已读取真实100圈posterior/观测并通过lineage检查；已对六份raw脉冲计算电阻，与旧cleaned摘要作舍入精度对照；协议组件10项及7D参数组件11项在`pp`/PyBaMM 26.4.3通过。未做DFN求解、Slurm试运行、7D posterior、posterior predictive闭环或LLI/LAM辨识。下一阶段需确认100圈机理初态先验、33个固定键及来源、模型侧匹配的RPT脉冲诊断、容量/R误差尺度和计算预算；在这些前提建立前不能报告7D参数识别结果。

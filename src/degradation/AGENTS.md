@@ -24,6 +24,8 @@ Casadi safe、`rtol=atol=1e-3`、`x_n=x_p=r_n=r_p=20`、`x_s=10` 是当前 0.1C 
 
 当前 `configs/cell_specs/lg_mj1_spec.py::get_base_params_mj1()` 是 11D BOL/快照底座，不含 7D 模型要求的 ageing keys 和所有固定裂纹/析锂力学参数。`build_li2025_7d_dfn` 由调用方显式提供完整 `ParameterValues`，遇缺少目标键会中止；不自动加载 M50/O’Kane/VITO 或旧 `degradation_config.json` 作为 MJ1 值。
 
+已核对 Li2025 官方参考脚本：其干涸机理在 `Fun_NC.py::Cal_new_con_Update` 中跨循环更新电解液储液区体积、浓度和有效几何，不能用 PyBaMM 的 `SEI porosity change` 选项代替。`li2025_7d_model_options()` 仅启用 PyBaMM 内置的相关反应/孔隙率子模型；完整五机理模型和100圈内部状态续接仍待建立。来源差距与小批提案见 [7D 迁移审计](../../results/degradation_priors/README.md)。
+
 以下是**权威规格**。旧骨架（曾删除、2026-10-13 回滚）须继续逐条对齐本规格；组件测试仅覆盖参数层，不能代替机理级守恒、不变量、参考数值或 Joule 条件验收：
 
 - 全部正参数在 **log10** 坐标取有限支撑三角分布，Table-3 五耦合 best-fit 为**众数**（不是均值），`Full_Exp2_NC_SA` LHS 扫描边界为端点。
