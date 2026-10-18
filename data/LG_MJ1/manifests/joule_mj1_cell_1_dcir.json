@@ -1,0 +1,74 @@
+{
+  "cell_id": 1,
+  "protocol_code": "DMMMM",
+  "source_dataset": "Joule LG MJ1 raw relaxation",
+  "official_code_zip": "raw/discharge/Rapid-pulse-diagnosis-and-prognosis-v1.0.4.zip",
+  "official_code_zip_sha256": "dc3bd5840f442d99f41d073231ae7eb2abdcd32c96c32fa2a3bde498d91ec05a",
+  "official_member": "core/Process.py::DCIR_Data and scripts/DCIR_Extractor.py",
+  "official_process_member_sha256": "f7bbaa117c9c86e09ee0baa2cd415fa136313ec6926ee7a4964b2d6a15a9339a",
+  "preparation_charge_c_rate": [
+    0.1,
+    0.5
+  ],
+  "nominal_soc_targets_pct": [
+    40.0,
+    42.5,
+    45.0,
+    47.5,
+    50.0,
+    52.5,
+    55.0,
+    57.5,
+    60.0,
+    62.5,
+    65.0,
+    67.5,
+    70.0,
+    72.5,
+    75.0,
+    77.5,
+    80.0
+  ],
+  "source_row_indices_zero_based": {
+    "0.1C_pre": 300,
+    "0.1C_pulse": 301,
+    "0.5C_pre": 900,
+    "0.5C_pulse": 901
+  },
+  "formula": "(V_pre - V_pulse) / 7 A",
+  "pulse_protocol": "published 2C, 10 s discharge",
+  "pulse_sample_elapsed_time_verified": false,
+  "exact_soc_available_all_checkpoints": false,
+  "sources": [
+    {
+      "rpt_cycle": 0,
+      "relative_path": "raw/relaxation data/F/RAW CSV/F_1.csv",
+      "sha256": "aa4dfd2039ad89921fdd0346f2fe9c502a9daef38bafcbd39bfd2d8ff8bf6bfb"
+    },
+    {
+      "rpt_cycle": 100,
+      "relative_path": "raw/relaxation data/D/RAW CSV/D_1.csv",
+      "sha256": "a09d39062ac0ac39596e6efb6c88ba30c3763b993f19bb5b1f41ff4050fa4e26"
+    },
+    {
+      "rpt_cycle": 200,
+      "relative_path": "raw/relaxation data/DM/RAW CSV/DM_1.csv",
+      "sha256": "b4d3b65bfa8d1456a4dfc784f9aa0d99ccbef36f1ada56be7c31dd3cec0d3a95"
+    },
+    {
+      "rpt_cycle": 300,
+      "relative_path": "raw/relaxation data/DMM/RAW CSV/DMM_1.csv",
+      "sha256": "3d1c50635d4ac772d473fd83f4279850f5ee2700290f428296ff828abe4db38d"
+    },
+    {
+      "rpt_cycle": 400,
+      "relative_path": "raw/relaxation data/DMMM/RAW CSV/DMMM_1.csv",
+      "sha256": "2cacd7a02b5a5c12f227ba5ddc55bfcdc28fa18f2ec80d343fc4ed73abc961d4"
+    },
+    {
+      "rpt_cycle": 500,
+      "relative_path": "raw/relaxation data/DMMMM/RAW CSV/DMMMM.csv",
+      "sha256": "3d60f48ddf254ebe34c372f5d3aba268de715118374330705c5f61c91033eef1"
+    }
+  ]
+}

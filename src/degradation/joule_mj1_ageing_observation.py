@@ -1,0 +1,183 @@
+"""Source-backed capacity and pulse-resistance observations for MJ1 cell 1."""
+
+from __future__ import annotations
+
+import csv
+import hashlib
+import json
+import os
+from pathlib import Path
+
+import numpy as np
+
+from degradation.joule_mj1_protocol import CELL_1_STAGE_CODES
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for block in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _cell_1_column(path: Path, expected_rows: int) -> tuple[np.ndarray, str]:
+    with path.open(newline="", encoding="utf-8-sig") as handle:
+        rows = list(csv.reader(handle))
+    if (
+        len(rows) != expected_rows + 2
+        or rows[0][0] != ""
+        or rows[0][1] != "1"
+        or rows[1][0] != "CYC"
+        or rows[1][1] != "".join(CELL_1_STAGE_CODES)
+    ):
+        raise ValueError(f"unexpected cell 1 identity or row count in {path.name}")
+    if [int(row[0]) for row in rows[2:]] != list(range(1, expected_rows + 1)):
+        raise ValueError(f"unexpected source row numbers in {path.name}")
+    values = np.asarray([float(row[1]) for row in rows[2:]], dtype=np.float64)
+    if not np.isfinite(values).all() or np.any(values <= 0):
+        raise ValueError(f"cell 1 capacity must be finite and positive in {path.name}")
+    return values, rows[1][1]
+
+
+def load_cell_1_capacity_observations(
+    *,
+    data_root: str | Path | None = None,
+) -> dict:
+    """Load source capacities without constructing time, current or resistance.
+
+    ``Retention.csv`` has one cycling-discharge capacity for cycles 1..500.
+    ``Retention_RPT.csv`` has fresh and 100..500 RPT capacities. Their tests
+    and normalisation baselines differ, so both series stay distinct.
+    """
+    data_root = Path(data_root or os.getenv("BETABATTERY_DATA_DIR", PROJECT_ROOT / "data"))
+    lg_root = data_root / "LG_MJ1"
+    raw_root = lg_root / "raw/retention"
+    verification = json.loads(
+        (lg_root / "manifests/joule_discharge_verification.json").read_text(encoding="utf-8")
+    )["retention_crosscheck"]
+    if verification.get("official_zip_retention_equals_existing_local_files") is not True:
+        raise ValueError("retention source verification is incomplete")
+    paths = {
+        "cycling": raw_root / "Retention.csv",
+        "rpt": raw_root / "Retention_RPT.csv",
+    }
+    expected_hashes = {
+        "cycling": verification["retention_sha256"],
+        "rpt": verification["retention_rpt_sha256"],
+    }
+    for kind, path in paths.items():
+        if _sha256(path) != expected_hashes[kind]:
+            raise ValueError(f"{path.name} differs from the verified source")
+
+    cycling, cycling_code = _cell_1_column(paths["cycling"], 500)
+    rpt, rpt_code = _cell_1_column(paths["rpt"], 6)
+    if cycling_code != rpt_code:
+        raise ValueError("cell 1 protocol identity differs between capacity sources")
+    return {
+        "cell_id": 1,
+        "protocol_code": cycling_code,
+        "cycling_cycles": np.arange(1, 501, dtype=np.int64),
+        "cycling_discharge_capacity_ah": cycling,
+        "cycling_soh_pct_first_cycle_baseline": 100.0 * cycling / cycling[0],
+        "rpt_cycles": np.asarray([0, 100, 200, 300, 400, 500], dtype=np.int64),
+        "rpt_discharge_capacity_ah": rpt,
+        "rpt_soh_pct_fresh_rpt_baseline": 100.0 * rpt / rpt[0],
+        "source_sha256": {kind: expected_hashes[kind] for kind in paths},
+        "time_or_current_reconstructed": False,
+        "resistance_available_from_this_loader": False,
+    }
+
+
+def load_cell_1_pulse_resistance_observations(
+    *, data_root: str | Path | None = None,
+) -> dict:
+    """Extract source-defined 2C pulse DCIR at six RPT checkpoints.
+
+    The official v1.0.4 ``DCIR_Data`` uses row 300 minus 301 for the
+    0.1C-preparation mode and row 900 minus 901 for the 0.5C mode, then
+    divides by 7 A. The nominal 40..80% SOC targets label columns; exact
+    SOC and the elapsed time of the pulse sample are not inferred here.
+    """
+    data_root = Path(data_root or os.getenv("BETABATTERY_DATA_DIR", PROJECT_ROOT / "data"))
+    lg_root = data_root / "LG_MJ1"
+    audit = json.loads(
+        (lg_root / "manifests/joule_mj1_cell_1_dcir.json").read_text(encoding="utf-8")
+    )
+    if audit.get("cell_id") != 1 or audit.get("protocol_code") != "DMMMM":
+        raise ValueError("cell 1 DCIR source identity is not registered")
+    resistance = np.empty((6, 2, 17), dtype=np.float64)
+    source_sha256 = {}
+    for checkpoint, record in enumerate(audit["sources"]):
+        if record["rpt_cycle"] != checkpoint * 100:
+            raise ValueError("cell 1 DCIR checkpoint order differs from source audit")
+        path = lg_root / record["relative_path"]
+        digest = _sha256(path)
+        if digest != record["sha256"]:
+            raise ValueError(f"cell 1 DCIR source hash mismatch: {path.name}")
+        with path.open(newline="", encoding="utf-8-sig") as handle:
+            rows = list(csv.reader(handle))
+        if len(rows) != 1502 or any(len(row) != 35 for row in rows):
+            raise ValueError(f"unexpected pulse source shape: {path.name}")
+        # These row indices come from official Process.DCIR_Data, not a
+        # reconstructed clock. The last 600 second-mode rows have blank time.
+        for mode_index, (pre, pulse, first) in enumerate(((300, 301, 1), (900, 901, 18))):
+            try:
+                before = np.asarray([float(rows[pre][first + i]) for i in range(17)])
+                during = np.asarray([float(rows[pulse][first + i]) for i in range(17)])
+            except (ValueError, IndexError) as exc:
+                raise ValueError(f"invalid pulse sample in {path.name}") from exc
+            values = (before - during) / 7.0
+            if not np.isfinite(values).all() or np.any(values <= 0):
+                raise ValueError(f"nonpositive or nonfinite pulse resistance in {path.name}")
+            resistance[checkpoint, mode_index] = values
+        source_sha256[record["relative_path"]] = digest
+    return {
+        "cell_id": 1,
+        "protocol_code": "DMMMM",
+        "rpt_cycles": np.arange(0, 501, 100, dtype=np.int64),
+        "preparation_charge_c_rate": np.asarray([0.1, 0.5]),
+        "nominal_soc_targets_pct": np.arange(40.0, 80.1, 2.5),
+        "resistance_ohm": resistance,
+        "source_sha256": source_sha256,
+        "extraction": "official_v1.0.4_pre_minus_pulse_voltage_over_7_a",
+        "exact_soc_available_all_checkpoints": False,
+        "pulse_sample_elapsed_time_verified": False,
+        "time_or_current_reconstructed": False,
+    }
+
+
+def load_cell_1_7d_candidate_observations(*, data_root: str | Path | None = None) -> dict:
+    """Align capacity and source-defined resistance after the 100-cycle input.
+
+    This is an observation bundle, not a likelihood or a claim that all R
+    points are independent. The 100-cycle RPT remains a conditioning anchor;
+    cycles 101..500 are the future ageing interval. Missing LLI/LAM channels
+    are named explicitly and never filled with numerical placeholders.
+    """
+    capacity = load_cell_1_capacity_observations(data_root=data_root)
+    pulse = load_cell_1_pulse_resistance_observations(data_root=data_root)
+    if capacity["protocol_code"] != pulse["protocol_code"] or not np.array_equal(
+        capacity["rpt_cycles"], pulse["rpt_cycles"]
+    ):
+        raise ValueError("cell 1 capacity and resistance checkpoint identities differ")
+    future = capacity["cycling_cycles"] > 100
+    return {
+        "cell_id": 1,
+        "conditional_start_cycle": 100,
+        "protocol_code": capacity["protocol_code"],
+        "cycling_cycles": capacity["cycling_cycles"][future],
+        "cycling_discharge_capacity_ah": capacity["cycling_discharge_capacity_ah"][future],
+        "rpt_cycles": capacity["rpt_cycles"][1:],
+        "rpt_discharge_capacity_ah": capacity["rpt_discharge_capacity_ah"][1:],
+        "pulse_preparation_charge_c_rate": pulse["preparation_charge_c_rate"],
+        "pulse_nominal_soc_targets_pct": pulse["nominal_soc_targets_pct"],
+        "pulse_resistance_ohm": pulse["resistance_ohm"][1:],
+        "available_channels": ("cycling_capacity", "rpt_capacity", "pulse_resistance"),
+        "unavailable_channels": ("LLI", "LAM_NE", "LAM_PE"),
+        "likelihood_defined": False,
+        "model_side_matching_pulse_diagnostic_available": False,
+    }

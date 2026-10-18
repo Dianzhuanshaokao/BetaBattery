@@ -201,7 +201,11 @@ def sample_li2025_7d_log10(
 
 
 def li2025_7d_model_options() -> dict[str, Any]:
-    """Return PyBaMM options that enable the registered degradation mechanisms."""
+    """Return PyBaMM submodel options for the registered reactions.
+
+    Li2025's external reservoir/mixing dry-out update is not a PyBaMM
+    option and is not implemented by ``SEI porosity change`` alone.
+    """
     return {
         "SEI": "interstitial-diffusion limited",
         "SEI on cracks": "true",
@@ -308,10 +312,22 @@ def build_li2025_7d_dfn(
     """Build the degradation-enabled DFN structure and copied parameter values.
 
     The caller owns cell-specific OCP, geometry, initial state, and all fixed
-    mechanical/plating parameters. This function does not solve the model.
+    mechanical/plating parameters. Every PyBaMM parameter key must be present
+    before returning; key completeness does not establish scientifically
+    qualified values, the external dry-out update, or a solved model.
     """
     import pybamm
 
     updated_values = apply_li2025_7d_parameters(parameter_values, log10_values)
     model = pybamm.lithium_ion.DFN(options=li2025_7d_model_options())
+    canonical_values = (
+        updated_values
+        if isinstance(updated_values, pybamm.ParameterValues)
+        else pybamm.ParameterValues(updated_values)
+    )
+    missing = sorted({str(parameter) for parameter in model.parameters} - set(canonical_values.keys()))
+    if missing:
+        raise Li2025SevenDParameterError(
+            f"degradation DFN requires {len(missing)} additional parameter keys: {missing}"
+        )
     return model, updated_values

@@ -8,6 +8,7 @@ from degradation.li2025_7d_parameters import (
     build_li2025_7d_dfn,
     decode_li2025_7d,
     encode_li2025_7d,
+    li2025_7d_model_options,
     load_li2025_7d_prior,
     sample_li2025_7d_log10,
 )
@@ -116,11 +117,11 @@ def test_bol_only_mj1_parameter_set_is_not_silently_promoted_to_ageing_model():
         apply_li2025_7d_parameters(get_base_params_mj1(), _mode_vector())
 
 
-def test_pybamm_dfn_factory_applies_options_and_parameters_without_solving():
+def test_pybamm_options_construct_but_incomplete_ageing_values_are_rejected():
     import pybamm
 
     base_values = pybamm.ParameterValues(_complete_mapping_fixture())
-    model, updated_values = build_li2025_7d_dfn(base_values, _mode_vector())
+    model = pybamm.lithium_ion.DFN(options=li2025_7d_model_options())
 
     assert model.options["SEI"][0] == "interstitial-diffusion limited"
     assert model.options["SEI on cracks"] == ("true", "false")
@@ -131,6 +132,5 @@ def test_pybamm_dfn_factory_applies_options_and_parameters_without_solving():
     assert model.options["particle mechanics"] == ("swelling and cracking", "swelling only")
     assert model.options["thermal"] == "isothermal"
     assert base_values["SEI lithium interstitial diffusivity [m2.s-1]"] == 1.0
-    assert updated_values["SEI lithium interstitial diffusivity [m2.s-1]"] == pytest.approx(
-        10.0 ** load_li2025_7d_prior()[0].mode
-    )
+    with pytest.raises(Li2025SevenDParameterError, match="additional parameter keys"):
+        build_li2025_7d_dfn(base_values, _mode_vector())
