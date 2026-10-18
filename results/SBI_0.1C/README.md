@@ -319,6 +319,18 @@ GNU9/Miniforge 和 `pp` 环境导入检查、CPUcompute 实时查询、bash 语�
 
 这些是每次 RPT 条件化后验的描述，不构成真实 11D 参数轨迹或 ageing 识别结论；参数随 RPT 的差异也可能包含状态近似、RPT 准备状态和固定模型失配。
 
+### 当前源码复现核验（作业 38229）
+
+用户授权的复现作业 38229 使用当前 calibration 源码，在 CPUcompute/c4、16 workers 完成1,604次 DFN 求解。输出另存于 [`closed_loop_reproduction/closed_loop/`](closed_loop_reproduction/closed_loop/)，不覆盖38121；作业日志见 `slurm_logs/sbi01-loop-repro-38229.out`。manifest 的10项输出 SHA 全部匹配当前文件，运行源码 SHA 与工作树一致；环境版本和38121登记值相同。
+
+覆盖数值与38121相同：405条登记、401条编码、4条拒绝、1,604次求解、1,598成功/6失败，且失败的 `(index,label)` 集合相同。复现 `posterior_summary.npz` 四个数组逐元素一致；`simulated_qv.npz` 的归一化 Q 最大差 `5.96e-8`、归一化 V 最大差 `6.56e-7`（约 `1.11e-6 V`）。逐指标 RMS 最大差 `6.54e-8 V`，容量差最大差 `2.09e-7 Ah`；主体汇总按展示精度相同。
+
+38121 的 `failures.csv` 当时只有表头；当前代码已修复 forward-failure 登记，38229 的该文件包含6条失败记录。运行时间、日志、manifest 和这些修复后的记录会因重跑而不同，不属于数值计算差异。没有修改38121输出或训练权重。
+
+参数轨迹方面，当前代码按同一 seed/首个32条件批次重放 cell 1 五个 `(1000,11)` draws，与 `parameter_trajectory_cell_1/posterior_draws.npz` 逐元素一致，物理解码最大差为0。该目录所有15项输出 SHA 均匹配。不过，当前仓库仍没有 11 张 PNG/CSV 的持久化生成入口；已确认后验 draws 和图表文件完整，尚不能从仓库代码一键重绘整套图。目录 README 的 observations 示例路径仍是迁移前位置；当前观测入口为 [`data/LG_MJ1/observations/README.md`](../../data/LG_MJ1/observations/README.md)。
+
+详细审计记录见根 [Workthrough](../../Workthrough.md) 与 [Achieve](../../Achieve.md)。
+
 ## 训练器 GPU 冒烟（2026-10-09 执行，产物于 2026-10-13 退役）
 
 用户批准了两项工程改动，并同意先运行极短 GPU 冒烟：**逐轮记录日志**和**周期性保存 checkpoint**。两项改动均不触及科学选择（loss、训练样本行、切分、先验、区域或权重），详见 [.superpowers 训练规范](../../.superpowers/specs/sbi_0p1c_trainer.md) §8/§9。

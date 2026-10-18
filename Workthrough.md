@@ -183,16 +183,16 @@ Stage A2 与 B–F 依照 [Issue #5](https://github.com/Dianzhuanshaokao/BetaBat
 
 ### 目标与范围
 
-核对当前 calibration 代码是否能重现 `closed_loop/` 和 cell 1 的 11D 参数轨迹。先使用已发布 artifacts 做完整性/聚合核验，并以当前环境重放轨迹所用 posterior batch；不重训、不修改 `estimator.pt`。若要端到端重跑全部闭环，先等用户确认，因为原 1,604 次求解预算已由作业38121消耗。
+核对当前 calibration 代码能否重现全部 RPT closed-loop 数值结果，以及 cell 1 的 11D posterior 轨迹数据。保留已发布结果，不重训、不修改 `estimator.pt`；完整 closed-loop 重跑使用独立路径。
 
 ### 阶段
 
-1. **检查输入、工件和环境 — 已完成。** 现有 closed loop 的10个文件与 manifest SHA 一致；trajectory 的15个文件与 manifest SHA 一致。`pp` 环境的 NumPy/Pandas/PyBaMM/CasADi/Torch/sbi/Matplotlib 版本与作业38121及图表 metadata 登记值一致。训练 manifest source drift 在本次验证调用中逐文件附理由接受；没有修改 manifest 或发布新结果。
-2. **重放 cell 1 posterior draws — 已完成。** 用当前 `sample_curves`、正式训练权重和当前 `data/LG_MJ1/observations`，按原 seed 20261011 重放第一个32条件批次。cell 1 的 100–500 圈5个 `(1000,11)` model-coordinate draws 与已保存 `posterior_draws.npz` 逐元素相同；sampling failures=0，当前物理参数解码与保存数组最大差为0。
-3. **重算 closed-loop 聚合 — 已完成。** 当前 `aggregate`/`headline` 函数从已发布 `metrics.csv` 的1,604行重算，覆盖1,598成功、6失败记录；相对 `summary.json` 最大数值差为 `5.6e-14`。这验证统计汇总逻辑，没有重跑 DFN。
-4. **核对完整求解与图表生产入口 — 部分完成。** 当前 closed-loop 求解路径仅在导入位置与输出目录校验上改动；当前实现已修正旧版 `failures.csv` 漏登 forward failures 的问题，因此重新发布时文件内容会不同。用户已批准重新执行1,604次DFN；新入口 [sbi_0p1c_closed_loop_reproduction.sbatch](slurm/sbi_0p1c_closed_loop_reproduction.sbatch) 固定输出到 `results/SBI_0.1C/closed_loop_reproduction/closed_loop/`，`bash -n` 通过，所需 `gnu9/9.3.0` 与 `Miniforge/3` 模块可用。但 `scontrol ping` 明确报告 `Slurmctld(primary) at yanli.cluster is DOWN`，`sbatch --test-only` 未能完成，当前未提交作业；不会改在登录节点运行。参数轨迹的draws和图表都有完整输出哈希，但仓库内没有单独重生11张PNG/CSV的生成脚本，且该目录 README 仍引用迁移前的 observations 路径。
+1. **检查输入、工件和环境 — 已完成。** 原 closed-loop 10项输出和 trajectory 15项输出均通过 manifest SHA；`pp` 环境的 NumPy/Pandas/PyBaMM/CasADi/Torch/sbi/Matplotlib 版本与运行记录一致。训练源码漂移在复现清单中逐文件接受并记录。
+2. **重放 cell 1 posterior draws — 已完成。** 当前 `sample_curves`、job 38056 estimator、当前 `data/LG_MJ1/observations` 和 seed 20261011 重放首个32条件批次；100–500圈5个 `(1000,11)` model-coordinate draws 与原 `posterior_draws.npz` 逐元素相同，sampling failures=0，物理解码最大差为0。
+3. **重算旧 closed-loop 聚合 — 已完成。** 当前 `aggregate`/`headline` 从 job 38121 的1,604行 `metrics.csv` 重算，最大聚合数值差为 `5.6e-14`。
+4. **当前源码完整 DFN 复现 — 已完成。** 已授权的复现作业 **38229** 在 CPUcompute/c4、16 workers 完成；Wall time `01:02:28`。输出位于 `results/SBI_0.1C/closed_loop_reproduction/closed_loop/`，10项文件哈希全部匹配，作业源码哈希与当前工作树一致。1604次尝试为1598成功/6失败，与38121失败的6个 `(index,label)` 完全相同；`posterior_summary.npz` 逐数组完全相同。两次 `metrics.csv` 键/状态一致，RMS最大绝对差 `6.54e-8 V`、容量差最大 `2.09e-7 Ah`；`simulated_qv.npz` 的归一化电压最大差 `6.56e-7`（约 `1.11e-6 V`）。报告主指标四舍五入一致。新代码修正失败登记后 `failures.csv` 有6行，旧38121仍为表头-only；该差异是预期的输出修复。
+5. **parameter trajectory 图像入口核查 — 已完成并登记限制。** posterior draws、物理解码和现存PNG/CSV哈希均核实，但仓库没有独立生成11张PNG/CSV的源码入口；目录 README 仍指向迁移前的 observation 路径。因此确认了 trajectory 数值数据可复现，尚无当前仓库内的一条命令能重绘完整图表目录。
 
-### 待确认项与完成标准
+### 结论与限制
 
-- 已获用户批准新的1,604次DFN复现，等待 Slurm controller 恢复；作业输出到独立稳定路径，保留现有 `closed_loop/`，并如实接受重跑后 `failures.csv` 六行和运行元数据变化。
-- 若要求整套参数轨迹图能从当前仓库再次生成，还需增加并核验持久化的 PNG/CSV 生成入口；目前已实测的是 posterior draws 与其物理解码，不是图像重绘。
+当前代码已实测复现 closed-loop 求解数值结果和 parameter trajectory posterior draws；它不会字节级重现两个作业的运行元数据、求解耗时或旧的空 `failures.csv`。参数轨迹所在目录名为 `parameter_trajectory_cell_1`（不是 `cell_01`）；要从仓库代码重画其11张图/CSV，仍需补充持久化绘图入口。本次未运行测试套件或重训。

@@ -223,14 +223,13 @@
 - 未运行 pytest、训练、DFN、posterior 或 Slurm 作业。其它独立历史树（例如 `results/sbi_lg_mj1/`）不属于当前 `src/calibration` 的 SBI_0.1C 输出流，本次保留原状；新增结果命名规则已禁止未来目录/文件名及输出路径组件使用日期式 run ID。
 - 本任务涉及的跟踪文件已暂存；未提交或推送。
 
-## 任务：核验 closed loop 与 cell 1 posterior 轨迹的当前代码复现性（部分完成）
+## 任务：核验 closed loop 与 cell 1 posterior 轨迹的当前代码复现性
 
-**已核实：** 当前 posterior draw 路径、closed-loop 聚合逻辑和已发布 artifacts 与登记结果一致。**未核实：** 用户已批准重新运行全部1,604次DFN，但登录环境无法连接 Slurm controller，故未提交作业。
+**结果：数值复现已确认。** 作业38229 的完整 current-code 闭环复现产物位于 `results/SBI_0.1C/closed_loop_reproduction/closed_loop/`；原 job 38121 结果保留不变。参数轨迹 draws 也由当前代码逐元素重放。
 
-- `results/SBI_0.1C/closed_loop/manifest.json` 中10项文件 SHA 全部匹配；`parameter_trajectory_cell_1/manifest.json` 中15项文件 SHA 全部匹配。两份产物本身完整，未改写。
-- 在 `/home/zxsun/miniconda3/envs/pp` 中使用当前 `sbi_0p1c_closed_loop.sample_curves` 重放原 seed `20261011` 和首个32条件批次；cell 1 的100–500圈五组 `(1000, 11)` model-coordinate draws 与保存数组逐元素一致，sampling failures=0。按当前参数解码计算的物理 draws 与已保存 physical draws 最大差为0。环境中记录的 NumPy、Pandas、PyBaMM、CasADi、Torch、sbi 和 Matplotlib 版本与运行/图表 metadata 相符。
-- 当前 `aggregate`/`headline` 函数从现有 `metrics.csv` 重新计算1,604行（1,598成功、6失败），与发布 `summary.json` 最大数值差为 `5.6e-14`。这是从已保存结果重算汇总，没有运行正向求解。
-- 当前 solver call path 与作业38121相比，校准职责已移至 canonical modules，计算函数逻辑未发现数值改动；当前代码还保留了后来修复的 forward-failure 登记行为。新运行会把6条 forward failures 写入 `failures.csv`，因此不与旧发布文件逐字节相同。
-- 参数轨迹目录有原始 draws、CSV、11张 PNG 和哈希 manifest，但 `scripts/` 与 `src/` 中没有这些 PNG/CSV 的生成入口；目录 README 仍引用迁移前的 `results/SBI_0.1C/observations` 路径。因此已确认 posterior 数值轨迹可复现，尚未确认当前仓库能从源头重绘完整图表。
-- 作业38121使用1,604次 DFN 求解、CPUcompute/16 CPU，耗时57分31秒。原预算已消耗；若要确认端到端求解可复现，需要用户确认新作业，并用新的稳定结果路径，保留原 `closed_loop/`。
-- 新增 [sbi_0p1c_closed_loop_reproduction.sbatch](/home/zxsun/BetaBattery/slurm/sbi_0p1c_closed_loop_reproduction.sbatch)，限定CPUcompute、16 CPU、12小时上限、单独输出路径，并对逐项源码漂移写入理由；`bash -n` 通过，`gnu9/9.3.0` 和 `Miniforge/3` 经 `module spider` 确认。`scontrol ping` 返回 `Slurmctld(primary) at yanli.cluster is DOWN`；`sbatch --test-only` 未能完成，未排队或运行任何 DFN 作业。当前入口脚本保留在工作区，集群恢复后可按已授权范围重试。
+- 作业38229 在 CPUcompute/c4、16 workers 运行，开始/结束记录为 2026-10-14 21:44:47 / 22:47:15（Asia/Shanghai），耗时 `01:02:28`。配置、训练 manifest 和 packages 与 job 38121 一致；复现 manifest 的源码 SHA 与当前工作树逐项匹配。
+- 两次运行都登记405行、识别401条、尝试1604次 DFN、1598成功和6失败；失败 `(index,label)` 集合相同。复现 `posterior_summary.npz` 四个数组与原输出逐元素一致。`simulated_qv.npz` 最大归一化 Q 差 `5.96e-8`，归一化 V 差 `6.56e-7`（约 `1.11e-6 V`）；metrics 中 RMS 最大差 `6.54e-8 V`、容量差最大差 `2.09e-7 Ah`。主要指标按报告精度一致。
+- 新代码已修正 forward failure 登记：38229 的 `failures.csv` 含6条记录；38121 的同文件当时只有表头。运行元数据、耗时和文件哈希也会因作业不同而不同，这些不是数值复现差异。
+- 当前 `sample_curves` 在 `pp` 环境重放 seed 20261011 的首个32条件批次，cell 1 五个 `(1000,11)` model-coordinate draws 与 `parameter_trajectory_cell_1/posterior_draws.npz` 逐元素一致；物理参数转换最大差为0。该目录 manifest 的15项文件哈希也全部匹配。
+- 当前仓库没有参数轨迹 PNG/CSV 的生成脚本，目录 README 仍保留迁移前的 observation 路径。因此 posterior draws 和结果文件已核验，完整图表目录目前没有可复用的一键重绘入口。目录名实际为 `parameter_trajectory_cell_1`。
+- 未重训 estimator、未改现存结果、未运行测试套件。完整复现入口为 [sbi_0p1c_closed_loop_reproduction.sbatch](/home/zxsun/BetaBattery/slurm/sbi_0p1c_closed_loop_reproduction.sbatch)，本项运行核验说明见 [Workthrough.md](/home/zxsun/BetaBattery/Workthrough.md)。
