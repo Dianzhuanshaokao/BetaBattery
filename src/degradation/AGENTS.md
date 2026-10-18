@@ -20,7 +20,7 @@ Casadi safe、`rtol=atol=1e-3`、`x_n=x_p=r_n=r_p=20`、`x_s=10` 是当前 0.1C 
 
 五机理保持 SEI、干涸/电解液损失、析锂/剥离/死锂、正负极 LAM、开裂/裂纹面 SEI；依据 Li et al. (2025)，DOI `10.1038/s41467-025-57968-3`、Zenodo `14995785`。7D prior、顺序和数值权威在根 §4 与 `configs/mj1_li2025_7d_informative_prior.json`。
 
-`li2025_7d_parameters.py` 是参数运行层：从唯一 JSON 读取 log10 三角边际，当前按独立边际抽样，提供显式 RNG、坐标编解码、已有 PyBaMM 键的严格赋值、25 °C 固定上下文及机理选项。组件回归位于 `tests/test_li2025_7d_parameters.py`。配置未登记参数相关结构；独立边际只实现现有 prior contract，不表示已完成 Joule 标定。此层可验证注册参数如何进入 PyBaMM 接口，不提供完整 MJ1 ageing parameter set，也没有 Joule forward/标定/后验结果。
+`li2025_7d_parameters.py` 是参数运行层：从唯一 JSON 读取 log10 三角边际，当前按独立边际抽样，提供显式 RNG、坐标编解码、已有 PyBaMM 键的严格赋值、25 °C 固定上下文及机理选项。死锂衰减和镀锂/剥离速率经 PyBaMM 26.4.3 O'Kane 函数桥接进入 DFN 所需键；这是明确的公式迁移假设，尚无 MJ1 数值灵敏度或 Li2025 定制实现等价性验证。组件回归位于 `tests/test_li2025_7d_parameters.py`，但新函数桥接尚未运行对应测试。配置未登记参数相关结构；独立边际只实现现有 prior contract，不表示已完成 Joule 标定。此层可验证注册参数如何进入 PyBaMM 接口，不提供完整 MJ1 ageing parameter set，也没有 Joule forward/标定/后验结果。
 
 当前 `configs/cell_specs/lg_mj1_spec.py::get_base_params_mj1()` 是 11D BOL/快照底座，不含 7D 模型要求的 ageing keys 和所有固定裂纹/析锂力学参数。`build_li2025_7d_dfn` 由调用方显式提供完整 `ParameterValues`，遇缺少目标键会中止；不自动加载 M50/O’Kane/VITO 或旧 `degradation_config.json` 作为 MJ1 值。
 
@@ -40,6 +40,7 @@ Joule 的跨电芯共享/分层 7D 结构尚待确认，不能将旧"十颗 VITO
 ## 4. 工况、后续工厂与后线
 
 - Joule 公开 M/D/H 为名义协议，未恢复完整 ageing waveform/静置/日历时间；不能把总容量或 500 圈表变成精确长期回放。每 100 圈 RPT 为观测身份；初始内部状态与准备过程未知时不强行赋 RPT 退化或置零。**Joule 现有 Q–V 始于 100 圈，不称真实 fresh BOL。**
+- cell 1 的 `joule_mj1_ageing_observation.py` 候选电阻仅覆盖官方导出器处理且有实际SOC辅助表的 RPT100–400；500圈原始压差只作探索性记录。`joule_mj1_pulse_diagnostic.py` 只定义模型事件及取样资格，不凭名义SOC、Q–V或旧清洗时间生成波形；`joule_mj1_7d_comparison.py` 只输出容量/R的对齐残差，不定义似然或参数真值。
 - 共享/分层 7D 及工厂规模/分层待确认；旧 VITO 六层 6000 主干/120000 分叉、`sbi_lg_mj1/bol_comparison` 与 VITO 0.5C 锚定/90→10% 初始化的**实现**属 §1 的未验收骨架（曾删除、2026-10-13 回滚），其**结果**按根 §1/data §1 保留为后线证据，不自动迁移、不改名为 Joule。VITO 长期工况含 17.23 天空档/driving 未复原，不能默认补成连续寿命。
 - 未来完整执行的 RPT 时间/退化单独记录，控制循环/EOL/reward 时间与 RPT 记账分开。数据字段保留 9D P2D、10D belief、9D std、4D 双动作、3D diagnostics/risks、6D privileged、11D/7D 参数与环境/来源——这些是 Stage B–F 的目标合同（根 §5），当前**无实现**。
 - 未来控制 MSCC/CV 协议继承根 §5，不能误称 Joule 原采集协议；温度/安全变量/终止与 fail-safe 不能靠经验伪值回退。

@@ -264,3 +264,14 @@
 - [Li2025迁移审计](results/degradation_priors/README.md)对照原论文补充Tables 6/8/9、官方Zenodo脚本和本地PyBaMM 26.4.3。MJ1 11D底座经别名规范化后仍缺33个DFN参数键；7D中的死锂衰减和镀锂速率标量尚未连接到模型要求的函数，赋值本身不能证明敏感性。Li源的储液区干涸由外部跨循环更新实现，不能仅以`SEI porosity change`代替。`build_li2025_7d_dfn`现在会列出缺键并中止，避免返回貌似可运行但不完整的模型。参考固定值与两候选单循环pilot门槛见审计；未将M50的fresh SEI/裂纹/电解液初态套到MJ1的100圈。
 
 来源层验证：已读取真实100圈posterior/观测并通过lineage检查；已对六份raw脉冲计算电阻，与旧cleaned摘要作舍入精度对照；协议组件10项及7D参数组件11项在`pp`/PyBaMM 26.4.3通过。未做DFN求解、Slurm试运行、7D posterior、posterior predictive闭环或LLI/LAM辨识。下一阶段需确认100圈机理初态先验、33个固定键及来源、模型侧匹配的RPT脉冲诊断、容量/R误差尺度和计算预算；在这些前提建立前不能报告7D参数识别结果。
+
+## cell 1 7D 继续开发：参数函数桥接与电阻可比性
+
+**本阶段交付代码与来源门，不产生7D posterior。** [7D参数适配](/home/zxsun/BetaBattery/src/degradation/li2025_7d_parameters.py)把 prior 的死锂衰减常数和镀锂速率常数连接到 PyBaMM 26.4.3 要求的三个函数键：`γ=γ₀·L_SEI,0/L_SEI`、`j₀,plate=F·kLi·cₑ`、`j₀,strip=F·kLi·cLi`。公式按该版本 O'Kane 参考函数编码，作为明确迁移假设；调用方必须提供已有的函数键、速率标量键及初始SEI参考键。尚未做MJ1 DFN求解、参数扰动响应或Li2025定制实现等价性验证。
+
+- [cell 1 DCIR来源清单](/home/zxsun/BetaBattery/data/LG_MJ1/manifests/joule_mj1_cell_1_dcir.json)现登记各阶段 `SOC_*` 辅助表SHA。[观测读取](/home/zxsun/BetaBattery/src/degradation/joule_mj1_ageing_observation.py)按官方 `SOC_Data` 的0.019344 Ah脉冲修正与两位小数输出恢复实际SOC。官方DCIR导出器只覆盖100、200、300、400圈；候选电阻为`(4,2,17)`，RPT500虽有原始压差但无SOC辅助表，不纳入候选。100圈0.5C准备模式首点为37.56%实际SOC，而名义标签为40%。六个检查点的原始压差仍保留供审查；其电压样点是否为脉冲经过10秒未由公开CSV证实。
+- [模型侧脉冲诊断](/home/zxsun/BetaBattery/src/degradation/joule_mj1_pulse_diagnostic.py)要求显式模型初态、与官方SOC校正同口径的实际SOC、充电目标/Rest1/10秒2C脉冲/Rest2事件及电流和时长；计算模型 `(V_pre−V_10s)/7 A`。它不生成真实波形，也不会把源样点时刻标成已核实。[对齐残差入口](/home/zxsun/BetaBattery/src/degradation/joule_mj1_7d_comparison.py)仅接受四个RPT×两种准备倍率×17个SOC点的完整诊断记录，逐轴核验后输出容量和R的有符号残差；不定义噪声、likelihood、参数真值或验收结论。
+- [逐键迁移审计](/home/zxsun/BetaBattery/results/degradation_priors/README.md)将33个缺失参数按源类型、可迁移性和函数/状态映射逐项登记，并列出100圈SEI、镀锂/死锂、裂纹及储液区的显式候选状态和拒绝条件。Li2025的M50T与MJ1广义上同为SiOₓ石墨/NMC811；材料相似性不证明力学函数或参数数值可直接跨电芯使用。M50 fresh状态没有被复制为MJ1的100圈状态。
+- 官方Zenodo脚本包重新下载后的SHA-256与既有审计完全一致。逐行检查 `Fun_NC.py::Cal_new_con_Update` 发现：EC消耗体积使用平面及裂纹SEI的LLI之和，而补液分支EC摩尔账只减平面SEI的LLI；源函数还明示一个应为零却不为零的孔隙/SEI体积差诊断，并会改写 `Electrode width [m]` 表示干涸。后一操作与冻结MJ1物理几何相冲突。因此不能原样移植并声称EC/体积守恒；精确源式与限制已记录在逐键审计。
+
+本阶段只执行Python AST、JSON解析、局部文档链接与Git差异静态检查；未运行新测试、DFN、Slurm、后验或闭环。模型仍缺来源合格的100圈老化内部状态、若干固定力学/体积变化函数、Li2025外部储液区干涸更新及容量/R误差模型；脉冲源样点的实际经过时间也未确认。因此新增接口是后续小批数值检查的前提，不是已完成7D识别。新增代码与审计为保留交付物，未新增大型results或scratch产物。

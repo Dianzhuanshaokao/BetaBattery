@@ -1,12 +1,12 @@
 # Joule MJ1 7D 来源审计与条件化试运行提案
 
-**状态：来源审计完成；参数迁移、7D 识别与 P2D 闭环尚未执行。** 本目录的 [Li2025 源审计](li2025_7d_source_audit.json) 登记了七维信息先验；[MJ1 迁移审计](joule_mj1_7d_transfer_audit.json) 记录全部缺键、文献参考值和未决状态。后者是审查报告，不是可运行参数配置。
+**状态：Li2025 文献参考值、MJ1 33 个缺键的逐项迁移候选和 cell 1 / RPT100 初态候选已登记；7D 识别尚未执行。** 本目录的 [Li2025 源审计](li2025_7d_source_audit.json) 登记了七维信息先验；[MJ1 迁移审计](joule_mj1_7d_transfer_audit.json) 是当前逐键来源类型、可迁移性、PyBaMM 函数映射和状态拒绝规则的完整机器可读合同，不是可运行参数配置。
 
 ## 原始依据与 cell 1 输入
 
 - Joule 论文 PDF `data/LG_MJ1/1-s2.0-S2542435126000279-mmc3.pdf` 的 SHA-256 为 `920b86c8bbac7e2ec2945a2ca007f9c4836619e557877d7df687c6f562bf1bcd`。Table S19（PDF 第57页）定义 M＝0.5C→3.8 V、D＝2C→3.9 V、H＝2C→4.0 V 的首段充电；Methods（第12页）给出共同的 CV1 截止 0.1C、CC2 0.5C→4.2 V、CV2 截止 0.05C，以及 1C→2.5 V、CV 截止 0.1C 的放电；Table S1（第44–46页）给出 cell 1 的 DMMMM。代码入口为 [`joule_mj1_protocol.py`](../../src/degradation/joule_mj1_protocol.py)，`cell_1_stage_list(start_cycle=101)` 返回后400圈四段 M。图 S13 和 Methods 中的 RPT 脉冲/静置另由 `rpt_mode_list()` 表示，不插入日常循环的未知静置。
 - [`joule_mj1_11d_input.py`](../../src/degradation/joule_mj1_11d_input.py) 读取 cell 1 / 100圈的1000个联合11D posterior draws，核验训练 manifest、结果 SHA、源 Q–V SHA、参数顺序和联合物理域。它们是100圈有效快照，不是 fresh 或老化内部状态。
-- [`joule_mj1_ageing_observation.py`](../../src/degradation/joule_mj1_ageing_observation.py) 从已核验的 raw Retention.csv 读取 1–500 圈逐圈容量，从 Retention_RPT.csv 读取 fresh 与100–500圈 RPT 容量；两组容量基线不同，保持分列。电阻从六份原始 relaxation CSV 按[来源清单](../../data/LG_MJ1/manifests/joule_mj1_cell_1_dcir.json)逐文件验 SHA 后提取，每个 RPT 保留两种准备倍率×17个名义 SOC 点。`load_cell_1_7d_candidate_observations()` 对齐100圈条件起点及101–500圈容量/电阻，并显式标注LLI/LAM缺测；它不定义likelihood。原论文说明施加了2C/10s脉冲，官方 v1.0.4 `Process.DCIR_Data` 使用0.1C模式第300/301行、0.5C模式第900/901行压差除以7 A；这六份文件的0.5C平均值与旧 cleaned `Resistance_mean` 四舍五入相符（最大差4.96×10⁻⁷ Ω）。旧 cleaned 的时间/电流仍是合成字段，不能据此证明脉冲采样时刻或实际SOC。500圈文件没有SOC辅助表，故所有17点仅标名义目标SOC。可读源没有完整逐循环 I(t)、日历时间或可靠的 LLI/LAM 真值。
+- [`joule_mj1_ageing_observation.py`](../../src/degradation/joule_mj1_ageing_observation.py) 从已核验的 raw `Retention.csv` 读取1–500圈逐圈容量，从 `Retention_RPT.csv` 读取fresh与100–500圈RPT容量；两组容量基线不同，保持分列。六个检查点的原始压差仍保留，但官方 `DCIR_Extractor.py` 只产出RPT100–400（data path i=1..4）的正式电阻序列。cell 1 的100–400圈 `SOC_Data` 辅助表经官方0.019344 Ah脉冲修正后提供实际SOC，候选电阻张量是4×2×17；例如RPT100的0.5C准备模式首点实际SOC为37.56%，名义标签为40%。因此模型比较必须对齐实际SOC，不能把17点均值当作单SOC。RPT500没有SOC辅助表且不在官方DCIR提取覆盖内；原始ΔV/7 A仅供探索图，不进入似然。源文件时间戳仍不能证明电压样本的精确经过时间。`load_cell_1_7d_candidate_observations()` 返回100圈条件起点及后续容量和合格的100–400圈电阻观测，不定义likelihood；LLI/LAM仍缺测。
 
 ## Li2025 固定值的适用边界
 
@@ -20,17 +20,27 @@
 
 Li2025 在 M50 上以 `5−4.865=0.135 Ah` 容量差推导初始 SEI 与负极孔隙率（Note 9）；cell 1 的100圈11D `R_f` 在快照模型中通过固定5 nm映射为膜电阻率。这两种定义不能直接相加或互换。
 
-在 PyBaMM 26.4.3 下，启用当前 SEI、镀锂、LAM、裂纹等选项的 DFN 需82个参数名。把 MJ1 11D 底座经 PyBaMM 别名规范化后仍缺33个，清单见迁移审计 JSON。七维 prior 仅提供其中部分速率/体积，不能补足 `Dead lithium decay rate`、镀锂/剥离交换电流函数、正负极体积变化函数等。Zenodo 脚本的 readme 指向 `OKane2023` 基参数集，但该文件不在脚本包内，当前 `pp`/PyBaMM 26.4.3 也无该命名集。将标准 `OKane2022` 替换进去会成为新的模型假设。
+本地 `pp` 环境的 PyBaMM package metadata 确认为26.4.3；该环境含[版本化 `OKane2022.py` 源码](https://github.com/pybamm-team/PyBaMM/blob/00f622f09e0ce77c8fddab8a5d32026fc1b35a03/packages/pybamm/src/pybamm/input/parameters/lithium_ion/OKane2022.py)，不含 `OKane2023.py`。该参数集明确以LG M50论文拟合参数为背景，不声称是真值。迁移审计保留已生成的DFN键清点：82个参数名中，规范化后的MJ1 11D底座有63个、缺33个；逐项映射见迁移JSON。现有MJ1底座另有已存在键冲突：SEI内/外偏摩尔体积为0.1 m³/mol、Li/SEI摩尔比为0.1，以及2.5+2.5 nm初始SEI；均不能不加审查地带入7D。`R_f/5 nm`是11D有效膜阻抗映射，并非cycle-100厚度测量。
 
-逐项核对 `model.parameters` 还发现关键断点：当前7D prior 中的 `dead_lithium_decay_constant` 和 `plating_rate_constant` 目标键没有直接出现在启用选项的 DFN 参数集合里。PyBaMM要求的是 `Dead lithium decay rate [s-1]` 以及镀锂/剥离交换电流密度函数；仅把这两个标量写入 `ParameterValues` 不代表它们影响求解。迁移时必须给出来源合格的函数映射，并用参数扰动验证输出确实响应。
+[`li2025_7d_parameters.py`](../../src/degradation/li2025_7d_parameters.py) 现在编码了3个按PyBaMM26.4.3 `OKane2022.py` 公式建立的函数桥：死锂衰减 `γ=γ₀·L_SEI,0/L_SEI`、镀锂交换电流 `F·k_Li·c_e`、剥离交换电流 `F·k_Li·c_Li`。这是将M50机制公式迁移为MJ1候选的明确假设；没有做MJ1数值验证或输出灵敏度验证，不能称作已验收。7D负极裂纹率另需在25°C将prior参数包装成温度函数，因为prior没有裂纹活化能。
 
-**干涸模型还缺独立实现。** 源 `Fun_NC.py::Cal_new_con_Update` 在每批循环后按 SEI 消耗、孔隙变化和储液区混合更新电解液总体积、浓度与有效几何；PyBaMM 的 `SEI porosity change` 选项只覆盖其中一部分。移植前须复核体积、EC/锂物质的量守恒，以及数值失败时的状态续接。源脚本采用 `thermal=lumped`、`current sigmoid` OCP，而本项目冻结 MJ1 OCP/几何和25°C条件；这些差异必须显式处理。
+逐项矩阵按源类型区分了：Table 3的7D拟合参数先验、Tables 6/9的力学/材料参考值、Table 8的SEI/镀锂机理常数、参数函数、BOL初始条件和cycle-100潜状态。Li2025主文说明M50T与MJ1广义上均为SiOx-doped graphite / NMC811，故不能仅凭负极化学组成不同而拒绝Table 6/9迁移；仍需核对源脚本的复合负极实现、有效参数含义和MJ1 SiOx比例。已检查的PyBaMM 26.4.3 `OKane2022.py` 使用graphite-specific体积变化函数，这说明的是现有函数近似的边界，不证明它与Li2025脚本或MJ1电芯完全不匹配。正极体积变化也必须以显式stoichiometry函数映射，不是缺键时填一个表值即可。
+
+**干涸模型还缺独立实现。** 已重新下载并按登记SHA `b97ec00f…` 校验官方Zenodo脚本包，逐行核对 `Fun_NC.py::Cal_new_con_Update`（277–455行）。其外部更新将SEI与裂纹面SEI的LLI之和用于EC消耗体积，却在补液分支的EC物质的量公式中只减平面SEI的LLI；源代码还明示SEI体积增量与孔隙体积减少的差额 `Test_V` 应为零但实际不是零。该函数会以干涸比例改写 `Electrode width [m]`，与本项目冻结的MJ1物理几何合同冲突。移植时必须把有效润湿比例与物理宽度分开，明确EC/Li/体积守恒方程并报告 `Test_V`；不能逐行复制源函数后宣称守恒或完整五机理等价。PyBaMM 的 `SEI porosity change` 选项也只覆盖其中一部分。精确源式与冲突登记在迁移JSON。
+
+## Cell 1 / RPT100 初态候选
+
+RPT100的11D联合posterior draw锚定有效电化学参数和`theta_n/theta_p`，不提供SEI、死锂、镀锂、裂纹或储液区真值。最小snapshot候选可从一个已核验的cell-1 RPT100 11D draw和一个7D prior点开始；对SEI总厚度暂以`L_eff=R_f/ρ_SEI`、`ρ_SEI=2×10⁵ Ω·m`生成一个明确的等效状态假设，内外层以`α`分配，`α=0.5`仅作M50参考种子并应作为状态变量剖面。该转换假设全部`R_f`来自SEI，不能称厚度测量。
+
+裂纹SEI必须独立剖面；镀锂与死锂保持两个非负潜状态并通过物质守恒方程耦合；Table 9的初始裂纹长/宽/密度只可作为M50参考分支的BOL种子，不能直接作为RPT100状态。储液区需显式保存体积、Li量和EC量，浓度从量/体积计算。Table 8的M50储液浓度、M50初始镀锂为零、以及Table 9裂纹初值均不得复制成MJ1 cycle-100状态。备选历史路径是从cycle 1按cell 1名义D协议传播到100圈，并分支模拟RPT准备；这仍是带假设的敏感性burn-in，不是测得的逐秒历史。
+
+候选被拒绝的条件包括：非有限/负状态或孔隙率；Li、EC、总电解液体积账不守恒；状态剖面无界、只在边界取得最优或被现有通道无法区分；需假设未记录的rest/time、把M50起点当作100圈真值、把RPT500电阻纳入SOC对齐似然，或不说明地把graphite-only膨胀近似当作已验证的MJ1复合负极律。M50T与MJ1的广义材料相似性允许保留明确的转移假设；是否能接受要看源函数、材料比例和响应检查。完整候选、函数映射和逐项拒绝条件见JSON中的`missing_parameter_transfer_matrix`与`cell_1_rpt100_state_initialization_proposal`。目前仍无数值RPT100潜状态、似然或7D posterior。
 
 ## 小批实施门
 
 1. **冻结来源与初态方案。** 对33个缺键逐项决定“保留 MJ1 / 文献迁移假设 / 待测”，登记 PyBaMM 版本；给100圈的 SEI、镀锂、裂纹、电解液储液区状态明确先验及条件化规则。不得将未知状态置零，也不得把 M50 fresh 初态称作 MJ1 的100圈状态。
 2. **补全组件。** 实现 PyBaMM 所需函数和储液区干涸续接，加入锂/EC/体积守恒、非负状态、温度与事件终止的回归；完成后先做参数 key 处理与单步数值检查。当前 [`build_li2025_7d_dfn`](../../src/degradation/li2025_7d_parameters.py) 会在缺键时中止。
 3. **有限数值 pilot（提案，尚未授权）。** 以 cell 1 / 100圈的一个已记录11D posterior draw 和两个7D prior 内点为候选，先在 `CPUcompute` 各运行1个协议 M 循环；只验求解终止、状态续接、守恒与资源占用。通过后再拟定十循环扩展与完整400循环/多候选预算。历史 M50 作业耗时不能直接当作 MJ1 成本。
-4. **识别与闭环分开。** 按用户选择，以逐圈1C容量与上述源定义的2C脉冲电阻作为候选识别通道；在模型中执行相同准备倍率、名义SOC和2C脉冲/取点定义后，才能计算 R 残差。不可把17点均值直接同模型单个SOC的R比较。100–500圈 RPT 容量与0.1C Q–V 可用于同电芯 posterior predictive 检查；训练/检查点划分、容量与电阻误差尺度及 mask 仍待确认。Li2025 指出容量与电阻可由多种机理组合共同解释，因此即使形成7D条件 posterior，也不能据拟合验收机理唯一性。LLI/LAM 缺测，保持 mask 关闭。
+4. **识别与闭环分开。** 候选通道是逐圈容量、100–500圈RPT容量和仅RPT100–400实际SOC对齐的2C脉冲电阻。模型侧事件/取点合同已有实现，但尚无实际DFN执行；源电压样点elapsed-time未核实，likelihood也未定义。训练/检查点划分及误差尺度仍未定义。容量和电阻可由多种机理组合共同解释；即使以后形成条件posterior，也不能据拟合验收机理唯一性。LLI/LAM缺测，保持mask关闭。
 
 本提案不授权 Slurm、重训或发布7D posterior。`Issue #15` 应保持开放，直到模型、观测、数值对照及真实 P2D 回验满足其验收标准。

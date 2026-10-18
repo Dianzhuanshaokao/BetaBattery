@@ -19,7 +19,8 @@
       ]
     },
     "li2025_paper": {
-      "doi": "10.1038/s41467-025-57968-3"
+      "doi": "10.1038/s41467-025-57968-3",
+      "material_context_reference": "Ageing datasets section: LG M50T negative electrode is SiOx-doped graphite and positive electrode NMC811; compare against the registered MJ1 chemistry without assuming parameter/function equivalence."
     },
     "li2025_supplement": {
       "url": "https://static-content.springer.com/esm/art%3A10.1038%2Fs41467-025-57968-3/MediaObjects/41467_2025_57968_MOESM1_ESM.pdf",
@@ -56,7 +57,18 @@
     "source_initial_sei_used_m50_capacity_loss_ah": 0.135,
     "source_initial_negative_porosity_reference": 0.25,
     "source_initial_sei_layer_thickness_m": 1.23625e-08,
-    "source_initial_sei_or_porosity_transfer_to_cell1_rpt100": "rejected_without_new_evidence"
+    "source_initial_sei_or_porosity_transfer_to_cell1_rpt100": "rejected_without_new_evidence",
+    "m50_parameter_set_scope_warning": "PyBaMM 26.4.3 OKane2022 is explicitly an LG M50 fit/reference set, not a claim of true values; use its function forms as candidate bridges only and do not transplant its cell geometry/OCP/negative electrode material to MJ1. Li2025 describes M50T as SiOx-doped graphite / NMC811, matching MJ1 broadly; this does not validate the transferred effective mechanical functions or values.",
+    "mj1_existing_sei_key_conflicts": {
+      "Initial inner SEI thickness [m]": 2.5e-09,
+      "Initial outer SEI thickness [m]": 2.5e-09,
+      "Inner SEI partial molar volume [m3.mol-1]": 0.1,
+      "Outer SEI partial molar volume [m3.mol-1]": 0.1,
+      "Ratio of lithium moles to SEI moles": 0.1,
+      "SEI resistivity [Ohm.m]": "R_f / 5e-9, where R_f is a 100-cycle effective 11D parameter; not an independently identified 7D SEI state"
+    },
+    "existing_key_conflict_disposition": "Do not silently carry the 0.1 partial molar volumes or 0.1 lithium-to-SEI ratio into a 7D run. The 5 nm total layer is the registered 11D snapshot resistance mapping and is not a measured cell-1 100-cycle SEI thickness.",
+    "negative_material_mapping_caveat": "The Li2025 source identifies LG M50T as SiOx-doped graphite / NMC811, matching the broad MJ1 chemistry. PyBaMM 26.4.3 OKane2022.py nevertheless implements a graphite-specific particle-volume-change approximation; matching chemistry does not establish that the same simplified function, SiOx fraction or effective mechanics is valid for MJ1."
   },
   "pybamm_key_gap": {
     "pybamm_version": "26.4.3",
@@ -139,18 +151,15 @@
     }
   },
   "additional_unresolved_functions_or_states": [
-    "Dead lithium decay rate [s-1] function",
-    "Exchange-current density for plating [A.m-2] function",
-    "Exchange-current density for stripping [A.m-2] function",
-    "Negative and positive electrode volume-change functions",
-    "100-cycle SEI, crack, plated-lithium and electrolyte-reservoir internal states",
-    "Li2025 external dry-out volume and concentration update with conservation checks",
-    "MJ1 thermal and current-sigmoid OCP transfer decision",
-    "7D observation likelihood, noise scales and forward-compute budget",
-    "model-side RPT pulse diagnostic at matched preparation mode/SOC/voltage sampling point",
-    "LLI/LAM observation channels remain missing"
+    "cell-1 cycle-100 planar inner/outer SEI states; the 11D R_f-to-5-nm mapping is an effective film-resistance convention, not a 100-cycle thickness measurement",
+    "cell-1 cycle-100 crack-SEI, plated-lithium and dead-lithium states; no source data directly identify them and Table 8 initial plated lithium = 0 is M50 model-start state only",
+    "cell-1 cycle-100 crack length/state evolution and MJ1 graphite-SiOx composite stress/volume-change law",
+    "Li2025 external dry-out reservoir volume and amounts for MJ1; requires exact source update formula, MJ1 geometry adaptation, and independent Li/EC/volume balance checks",
+    "7D observation likelihood and measurement noise scales; use capacity plus official actual-SOC pulse RPT100..400 only as candidate channels, not a likelihood yet",
+    "matched model-side pulse samples at exact official voltage sample timing; SOC and pulse modes are available but elapsed sample time is not verified",
+    "LLI/LAM observation channels remain missing; keep their likelihood masks off"
   ],
-  "candidate_transfer_rule": "Audit reference values as explicit hypotheses only; keep registered MJ1 OCP, geometry and 11D effective parameters. Do not instantiate a runnable model from this report.",
+  "candidate_transfer_rule": "Use the Li2025 7D prior and M50 fixed values only as explicitly labeled transfer hypotheses; use MJ1 OCP, geometry, 11D effective-parameter draws and cell-1 source identities. Do not instantiate a runnable model or assert a cell-1 100-cycle latent state until the 33-key closure, MJ1 constitutive functions, state profile, and reservoir conservation are resolved.",
   "inference_started": false,
   "forward_simulation_started": false,
   "posterior_available": false,
@@ -168,7 +177,7 @@
       500
     ],
     "pulse_resistance_manifest": "data/LG_MJ1/manifests/joule_mj1_cell_1_dcir.json",
-    "source_extractor": "official v1.0.4 core/Process.py::DCIR_Data",
+    "source_extractor": "official v1.0.4 Process.py::DCIR_Data row selection for raw voltage samples; official DCIR_Extractor.py adds SOC-qualified output only for RPT100-400.",
     "resistance_modes_preparation_charge_c_rate": [
       0.1,
       0.5
@@ -179,14 +188,53 @@
       17
     ],
     "resistance_formula": "(V_pre - V_pulse) / 7 A",
-    "resistance_source_audit": "source-defined extraction qualified; 0.5C mode means match old cleaned six-decimal output, but cleaned synthetic time/current not qualified",
-    "exact_soc_and_pulse_sample_time": "not verified for all checkpoints; nominal SOC labels only",
+    "resistance_source_audit": "raw extraction is source-defined; calibrated likelihood qualification requires official RPT100-400 coverage and actual SOC. The 0.5C mode matches old cleaned six-decimal output, but old cleaned synthetic time/current are not evidence.",
+    "exact_soc_and_pulse_sample_time": "actual SOC is available from official SOC_Data at RPT100-400; exact elapsed time for the voltage sample is not verified. RPT500 has neither official DCIR extractor coverage nor SOC auxiliary.",
     "lli_lam_available": false,
     "candidate_likelihood_channels": [
       "cycling_discharge_capacity_ah",
-      "source_defined_2c_pulse_resistance_ohm"
+      "rpt_discharge_capacity_ah",
+      "source_defined_2c_pulse_resistance_ohm_rpt100_400_actual_soc_only"
     ],
-    "likelihood_and_forward_rpt_comparison_implemented": false
+    "likelihood_and_forward_rpt_comparison_implemented": false,
+    "official_dcir_extractor_cycles": [
+      100,
+      200,
+      300,
+      400
+    ],
+    "official_dcir_extractor": "official v1.0.4 core/DCIR_Extractor.py (data path i=1..4) with raw pre-minus-pulse voltage values from Process.DCIR_Data",
+    "official_soc_extractor": "official v1.0.4 core/Process.py::SOC_Data; source pulse correction 0.019344 Ah; cell-1 DMMMM stage-prefix column 0",
+    "actual_soc_supported_rpt_cycles": [
+      100,
+      200,
+      300,
+      400
+    ],
+    "actual_soc_shape_modes_targets": [
+      4,
+      2,
+      17
+    ],
+    "example_actual_soc_deviation": "RPT100 0.5C-preparation first point is 37.56% actual SOC vs nominal 40%; use actual SOC for model-side alignment.",
+    "rpt_500_status": "not in official DCIR_Extractor coverage and no SOC auxiliary table; raw delta-V/7A may be retained for exploratory plots only and must be excluded from a calibrated likelihood or SOC-aligned model comparison.",
+    "candidate_likelihood_resistance_checkpoints": [
+      100,
+      200,
+      300,
+      400
+    ],
+    "candidate_likelihood_resistance_shape_modes_soc": [
+      4,
+      2,
+      17
+    ],
+    "observation_bundle_contract": "load_cell_1_7d_candidate_observations() includes cycle 100..500 RPT capacity and only official actual-SOC pulse resistance at 100..400; it returns observations, not an implemented likelihood.",
+    "raw_pulse_source_shape": [
+      6,
+      2,
+      17
+    ]
   },
   "prior_to_model_connectivity_26_4_3": {
     "direct_model_parameter_names": {
@@ -194,10 +242,15 @@
         "SEI lithium interstitial diffusivity [m2.s-1]"
       ],
       "inner_outer_sei_partial_molar_volume": [
-        "SEI partial molar volume [m3.mol-1]"
+        "Inner SEI partial molar volume [m3.mol-1]",
+        "Outer SEI partial molar volume [m3.mol-1]"
       ],
-      "dead_lithium_decay_constant": [],
-      "plating_rate_constant": [],
+      "dead_lithium_decay_constant": [
+        "Dead lithium decay constant [s-1]"
+      ],
+      "plating_rate_constant": [
+        "Lithium plating kinetic rate constant [m.s-1]"
+      ],
       "positive_lam_rate": [
         "Positive electrode LAM constant proportional term [s-1]"
       ],
@@ -205,13 +258,391 @@
         "Negative electrode LAM constant proportional term [s-1]"
       ],
       "negative_cracking_rate_factor": [
-        "Negative electrode cracking rate"
+        "Negative electrode cracking rate (explicit 25 C function)"
       ]
     },
-    "missing_functional_mapping": [
-      "Dead lithium decay constant [s-1] -> Dead lithium decay rate [s-1]",
-      "Lithium plating kinetic rate constant [m.s-1] -> plating and stripping exchange-current density functions"
+    "parameter_values_key_assignment_alone_proves_sensitivity": false,
+    "status_after_function_bridge": "three PyBaMM 26.4.3 OKane2022-form function bridges are now coded in src/degradation/li2025_7d_parameters.py for dead-lithium decay, plating exchange current and stripping exchange current; no MJ1 numerical validation or output-sensitivity verification has been performed.",
+    "required_function_targets": {
+      "dead_lithium_decay_constant": "Dead lithium decay rate [s-1] function gamma_0 * L_sei_0 / L_sei; Initial SEI thickness reference must be tied to the chosen state origin, and no MJ1 cycle-100/BOL bridge value is yet qualified",
+      "plating_rate_constant": "Exchange-current density for plating [A.m-2] function F*k_plating*c_e",
+      "plating_rate_constant_stripping": "Exchange-current density for stripping [A.m-2] function F*k_plating*c_Li",
+      "negative_cracking_rate_factor": "Negative electrode cracking rate(T) function explicit for the supported 298.15 K context"
+    },
+    "sensitivity_validation_status": "not_run",
+    "bridged_functions_unvalidated": [
+      "Dead lithium decay rate [s-1]: coded gamma_0 * L_sei,0 / L_sei bridge",
+      "Exchange-current density for plating [A.m-2]: coded F * k_plating * c_e bridge",
+      "Exchange-current density for stripping [A.m-2]: coded F * k_plating * c_Li bridge",
+      "Negative electrode cracking rate: coded explicit 298.15 K constant function from the registered k_cr prior"
     ],
-    "parameter_values_key_assignment_alone_proves_sensitivity": false
+    "remaining_function_gaps": [
+      "Negative electrode volume change: MJ1 graphite-SiOx composite law not available",
+      "Positive electrode volume change: function mapping exists only as an explicit NMC material-transfer hypothesis; MJ1 numeric/response validation remains absent"
+    ]
+  },
+  "pybamm_26_4_3_source_review": {
+    "version_evidence": "Installed project environment pp contains pybamm-26.4.3.dist-info/METADATA with Version: 26.4.3; source inspected under pybamm/input/parameters/lithium_ion/OKane2022.py. No model solve or tests were run.",
+    "parameter_set_scope": "OKane2022.py labels its parameter values as an LG M50 set fitted to published experiments, not true values. Li2025 identifies its M50T chemistry as SiOx-doped graphite / NMC811, the same broad electrode chemistry as MJ1. The installed package has OKane2022.py and OKane2022_graphite_SiOx_halfcell.py; it has no OKane2023.py.",
+    "verified_function_bridges_from_OKane2022": {
+      "Dead lithium decay rate [s-1]": "gamma = gamma_0 * L_sei_0 / L_sei; gamma_0 is the scalar Dead lithium decay constant [s-1].",
+      "Exchange-current density for plating [A.m-2]": "F * k_plating * c_e, with k_plating from Lithium plating kinetic rate constant [m.s-1].",
+      "Exchange-current density for stripping [A.m-2]": "F * k_plating * c_Li, with k_plating from Lithium plating kinetic rate constant [m.s-1].",
+      "Negative electrode cracking rate": "PyBaMM OKane2022 default is a temperature function with hard-coded 3.9e-20 and Eac=0; the project 7D value needs an explicit replacement function and is only registered at 298.15 K because the 7D prior has no cracking activation energy.",
+      "Negative electrode volume change": "OKane2022 uses a graphite-specific stoichiometry function. Li2025 M50T and MJ1 share broad SiOx-doped graphite chemistry, but the correspondence between that simplified function, Li2025 source implementation and MJ1 effective composite law is not established.",
+      "Positive electrode volume change": "OKane2022 uses a stoichiometry function based on positive partial molar volume and maximum concentration; it remains a transferred constitutive hypothesis for MJ1."
+    },
+    "pybamm_2026_4_3_key_comparison": "The existing 82 required / 63 MJ1 base / 33 missing audit was generated for the degradation-enabled DFN option set and canonicalized MJ1 11D keys. The exact PyBaMM package version and source parameter interfaces are locally verified; this subtask did not instantiate or solve a model to independently regenerate the counts.",
+    "external_version_reference": "https://pypi.org/project/pybamm/26.4.3/",
+    "primary_code_reference": "https://github.com/pybamm-team/PyBaMM/blob/00f622f09e0ce77c8fddab8a5d32026fc1b35a03/packages/pybamm/src/pybamm/input/parameters/lithium_ion/OKane2022.py",
+    "versioned_source_commit": "00f622f09e0ce77c8fddab8a5d32026fc1b35a03 (PyPI publish attestation for 26.4.3)"
+  },
+  "missing_parameter_transfer_matrix": [
+    {
+      "parameter": "Cell thermal expansion coefficient [m.K-1]",
+      "source": "Li2025 Supplementary Table 6; 1.1e-6, M50 cell-level constant.",
+      "source_type": "fixed cell parameter",
+      "mj1_transferability": "M50 reference hypothesis only; cell-level parameter, not observed for MJ1. Whether this key is active under the registered isothermal/mechanics options remains to be checked.",
+      "required_mapping": "Scalar PyBaMM key; do not add thermal behavior or convert it to a material property."
+    },
+    {
+      "parameter": "Dead lithium decay rate [s-1]",
+      "source": "Li2025 Table 3 7D gamma_0 prior; PyBaMM 26.4.3 OKane2022 function definition.",
+      "source_type": "state-dependent rate function",
+      "mj1_transferability": "The gamma_0 prior is an informative reference; mapping is a code-level mechanistic hypothesis, not an identified MJ1 law.",
+      "required_mapping": "Set Dead lithium decay constant [s-1] = gamma_0 and provide Dead lithium decay rate [s-1] = gamma_0 * L_SEI,0 / L_SEI; reject a scalar assigned directly as the rate. The L_SEI,0 reference must be explicitly tied to the model history; an RPT100 restart must not silently reuse a BOL gamma_0 convention with a new L_SEI,0."
+    },
+    {
+      "parameter": "Exchange-current density for plating [A.m-2]",
+      "source": "Li2025 Table 3 k_Li prior and Table 8 transfer coefficient; PyBaMM 26.4.3 OKane2022 formula.",
+      "source_type": "kinetic function",
+      "mj1_transferability": "Function form is a PyBaMM reference bridge; M50 transfer behavior is unverified for MJ1.",
+      "required_mapping": "Provide i0_plating(c_e,c_Li,T)=F*k_Li*c_e and separately retain the Table 8 alpha as a scalar kinetic parameter."
+    },
+    {
+      "parameter": "Exchange-current density for stripping [A.m-2]",
+      "source": "Li2025 Table 3 k_Li prior and Table 8 transfer coefficient; PyBaMM 26.4.3 OKane2022 formula.",
+      "source_type": "kinetic function",
+      "mj1_transferability": "Function form is a PyBaMM reference bridge; M50 transfer behavior is unverified for MJ1.",
+      "required_mapping": "Provide i0_stripping(c_e,c_Li,T)=F*k_Li*c_Li; verify this matched function is active in the selected partially reversible plating submodel."
+    },
+    {
+      "parameter": "Initial SEI on cracks thickness [m]",
+      "source": "No cell-1 100-cycle measurement; PyBaMM OKane2022 M50 set uses 5e-13 m as a practically-zero M50 initial condition.",
+      "source_type": "history-dependent initial state",
+      "mj1_transferability": "Reject the M50 initial value as an MJ1 cycle-100 state; do not set it equal to planar inner+outer SEI or the 11D 5 nm resistance layer.",
+      "required_mapping": "Keep an independent nonnegative crack-SEI state at RPT100 or generate it by a fully specified history; profile it and reject boundary-only or nonphysical solutions."
+    },
+    {
+      "parameter": "Initial plated lithium concentration [mol.m-3]",
+      "source": "Li2025 Table 8 reports 0 for its M50 model initial state.",
+      "source_type": "history-dependent initial state",
+      "mj1_transferability": "Reject zero as cell-1 100-cycle truth; this is an M50 starting condition, not the 100-cycle plated-lithium state.",
+      "required_mapping": "Carry as a separate latent state, update with plating/stripping/dead-Li conservation; use nonnegative state profiling, not a point zero."
+    },
+    {
+      "parameter": "Lithium interstitial reference concentration [mol.m-3]",
+      "source": "Li2025 Supplementary Table 8; 15 mol.m-3.",
+      "source_type": "fixed mechanism parameter",
+      "mj1_transferability": "Candidate transfer hypothesis for the same SEI mechanism; not a cell-specific measurement.",
+      "required_mapping": "Scalar parameter used by the interstitial SEI submodel; retain units and verify its connected output response."
+    },
+    {
+      "parameter": "Lithium metal partial molar volume [m3.mol-1]",
+      "source": "Li2025 Supplementary Table 8; 1.3e-5 m3/mol.",
+      "source_type": "material property",
+      "mj1_transferability": "Most plausibly chemistry-independent among the listed M50 constants, but remains a literature material-property hypothesis and only applies when plated lithium is modeled.",
+      "required_mapping": "Scalar partial molar volume for lithium metal; do not use it for solid-electrode swelling."
+    },
+    {
+      "parameter": "Lithium plating transfer coefficient",
+      "source": "Li2025 Supplementary Table 8; 0.65.",
+      "source_type": "kinetic parameter",
+      "mj1_transferability": "Mechanism-level candidate only; no MJ1 plating experiment identifies it.",
+      "required_mapping": "Scalar alpha used by plating/stripping kinetics; retain alongside both exchange-current functions."
+    },
+    {
+      "parameter": "Negative electrode LAM constant exponential term",
+      "source": "Li2025 Supplementary Table 9; 2.0.",
+      "source_type": "mechanism shape parameter",
+      "mj1_transferability": "M50T and MJ1 share broad SiOx-doped graphite chemistry; this is a transfer candidate, but the effective composite mechanics and source model implementation must be checked.",
+      "required_mapping": "Scalar exponent in the stress-driven negative LAM law; compare the source-script function and MJ1 composite response before promotion."
+    },
+    {
+      "parameter": "Negative electrode LAM constant proportional term [s-1]",
+      "source": "Li2025 Table 3 7D beta_neg five-coupled prior; log10 mode -8.546775.",
+      "source_type": "7D calibrated-rate prior",
+      "mj1_transferability": "Informative prior only, transferred from M50 fit; not MJ1 truth.",
+      "required_mapping": "Direct scalar to the exact PyBaMM key, with unit s-1 and fixed 7D ordering."
+    },
+    {
+      "parameter": "Negative electrode Paris' law constant b",
+      "source": "Li2025 Supplementary Table 9; 1.12.",
+      "source_type": "mechanism shape parameter",
+      "mj1_transferability": "M50T and MJ1 share broad SiOx-doped graphite chemistry, so the value is a plausible mechanics reference; it is not a measured MJ1 coefficient.",
+      "required_mapping": "Scalar Paris-law exponent parameter; use only with the corresponding source/Joule stress and crack-growth definitions."
+    },
+    {
+      "parameter": "Negative electrode Paris' law constant m",
+      "source": "Li2025 Supplementary Table 9; 2.2.",
+      "source_type": "mechanism shape parameter",
+      "mj1_transferability": "M50T and MJ1 share broad SiOx-doped graphite chemistry, so the value is a plausible mechanics reference; it is not a measured MJ1 coefficient.",
+      "required_mapping": "Scalar Paris-law exponent parameter; preserve the source unit convention and check the effective composite crack-growth law."
+    },
+    {
+      "parameter": "Negative electrode Poisson's ratio",
+      "source": "Li2025 Supplementary Table 6; 0.3.",
+      "source_type": "material/mechanics parameter",
+      "mj1_transferability": "Li2025 M50T and MJ1 share broad SiOx-doped graphite chemistry; this is a transferable-material hypothesis, not an MJ1 composite measurement.",
+      "required_mapping": "Scalar in the stress/swelling constitutive model; verify effective composite definition and source implementation."
+    },
+    {
+      "parameter": "Negative electrode Young's modulus [Pa]",
+      "source": "Li2025 Supplementary Table 6; 1.5e10 Pa.",
+      "source_type": "material/mechanics parameter",
+      "mj1_transferability": "Li2025 M50T and MJ1 share broad SiOx-doped graphite chemistry; this is a transferable-material hypothesis, not an MJ1 composite measurement.",
+      "required_mapping": "Scalar in stress and crack-growth equations; verify whether the source value is an effective SiOx-graphite property."
+    },
+    {
+      "parameter": "Negative electrode cracking rate",
+      "source": "Li2025 Table 3 7D k_cr_neg prior; log10 mode -24.276558, no source unit printed. PyBaMM 26.4.3 interface is temperature-dependent.",
+      "source_type": "rate function",
+      "mj1_transferability": "The k_cr prior is a transferred reference. It can only be represented as a constant function at 298.15 K without inventing an activation energy.",
+      "required_mapping": "Provide an explicit k_cr(T)=k_cr,25 function for the registered 25 C scope; verify unit/exponent compatibility and parameter sensitivity. Do not retain PyBaMM's hard-coded 3.9e-20."
+    },
+    {
+      "parameter": "Negative electrode critical stress [Pa]",
+      "source": "Li2025 Supplementary Table 9; 6.0e7 Pa.",
+      "source_type": "material/mechanics parameter",
+      "mj1_transferability": "Li2025 M50T and MJ1 share broad SiOx-doped graphite chemistry; the value is a mechanics-transfer hypothesis, not measured on MJ1.",
+      "required_mapping": "Scalar stress threshold; pair only with a qualified effective-composite stress function."
+    },
+    {
+      "parameter": "Negative electrode initial crack length [m]",
+      "source": "Li2025 Supplementary Table 9; 2.0e-8 m.",
+      "source_type": "initial mechanical state/geometry",
+      "mj1_transferability": "M50 model-start geometry only; not an MJ1 cycle-100 crack-length state.",
+      "required_mapping": "At BOL, candidate seed only; for an RPT100 snapshot, profile the evolved crack-length state or replay a fully specified 1-100 history."
+    },
+    {
+      "parameter": "Negative electrode initial crack width [m]",
+      "source": "Li2025 Supplementary Table 9; 1.5e-8 m.",
+      "source_type": "initial mechanical geometry",
+      "mj1_transferability": "M50 reference only; direct transfer to the MJ1 composite is not established.",
+      "required_mapping": "Scalar crack geometry input; preserve separately from crack length and crack-SEI thickness."
+    },
+    {
+      "parameter": "Negative electrode number of cracks per unit area [m-2]",
+      "source": "Li2025 Supplementary Table 9; 3.18e15 m-2.",
+      "source_type": "mechanical microstructure parameter",
+      "mj1_transferability": "M50 reference only; no cell-1 crack-density observation exists.",
+      "required_mapping": "Scalar crack-population input; if held fixed, state explicitly as an assumption and reject if the fit is boundary-dominated."
+    },
+    {
+      "parameter": "Negative electrode partial molar volume [m3.mol-1]",
+      "source": "Li2025 Supplementary Table 6; 3.1e-6 m3/mol.",
+      "source_type": "material property",
+      "mj1_transferability": "Li2025 M50T and MJ1 share broad SiOx-doped graphite chemistry, so composition alone does not reject transfer. The value is not measured for MJ1; verify whether it represents an effective composite or graphite component.",
+      "required_mapping": "Requires a source-qualified SiOx-graphite volume-change law and composition interpretation; do not equate a graphite-only polynomial with a verified MJ1 composite response."
+    },
+    {
+      "parameter": "Negative electrode reference concentration for free of deformation [mol.m-3]",
+      "source": "Li2025 Supplementary Table 6; 0 mol.m-3.",
+      "source_type": "constitutive reference point",
+      "mj1_transferability": "A zero reference convention in the source mechanics law, not a measured MJ1 concentration; chemistry similarity does not prove the same convention is suitable.",
+      "required_mapping": "Scalar only if the chosen MJ1 volume-change function uses the same reference convention."
+    },
+    {
+      "parameter": "Negative electrode volume change",
+      "source": "PyBaMM 26.4.3 OKane2022 graphite_volume_change_Ai2020 function; Li2025 Table 6 gives a graphite partial molar volume.",
+      "source_type": "constitutive function",
+      "mj1_transferability": "Li2025 M50T and MJ1 share broad SiOx-doped graphite chemistry. The inspected PyBaMM 26.4.3 OKane2022 implementation uses a graphite-specific function; whether Li2025 source used that same approximation and whether it transfers to MJ1 are not established here.",
+      "required_mapping": "Read the hash-identified Li2025 function and compare its stoichiometry law/composition assumptions with MJ1; only use a graphite-only law as an explicit model-form hypothesis with SiOx effects accounted for or deliberately omitted."
+    },
+    {
+      "parameter": "Positive electrode LAM constant exponential term",
+      "source": "Li2025 Supplementary Table 9; 2.0.",
+      "source_type": "mechanism shape parameter",
+      "mj1_transferability": "M50 cathode-mechanics hypothesis; only transfer if material and stress-law definitions match the MJ1 NMC811 electrode.",
+      "required_mapping": "Scalar exponent for the stress-driven positive LAM law."
+    },
+    {
+      "parameter": "Positive electrode LAM constant proportional term [s-1]",
+      "source": "Li2025 Table 3 7D beta_pos five-coupled prior; log10 mode -17.525828.",
+      "source_type": "7D calibrated-rate prior",
+      "mj1_transferability": "Informative prior only, transferred from M50 fit; not MJ1 truth.",
+      "required_mapping": "Direct scalar to the exact PyBaMM key, unit s-1; retain the frozen 7D parameter order."
+    },
+    {
+      "parameter": "Positive electrode Poisson's ratio",
+      "source": "Li2025 Supplementary Table 6; 0.2.",
+      "source_type": "material/mechanics parameter",
+      "mj1_transferability": "Candidate NMC material reference only; no MJ1-specific mechanical measurement.",
+      "required_mapping": "Scalar stress/swelling parameter; confirm chemistry/phase equivalence before use."
+    },
+    {
+      "parameter": "Positive electrode Young's modulus [Pa]",
+      "source": "Li2025 Supplementary Table 6; 3.75e11 Pa.",
+      "source_type": "material/mechanics parameter",
+      "mj1_transferability": "Candidate NMC material reference only; no MJ1-specific mechanical measurement.",
+      "required_mapping": "Scalar stress/swelling parameter; confirm chemistry/phase equivalence before use."
+    },
+    {
+      "parameter": "Positive electrode critical stress [Pa]",
+      "source": "Li2025 Supplementary Table 9; 3.75e8 Pa.",
+      "source_type": "material/mechanics parameter",
+      "mj1_transferability": "M50 mechanics hypothesis only; no MJ1 NMC811 stress threshold is measured.",
+      "required_mapping": "Scalar stress threshold paired with a qualified positive-electrode stress and crack-growth law."
+    },
+    {
+      "parameter": "Positive electrode partial molar volume [m3.mol-1]",
+      "source": "Li2025 Supplementary Table 6; 1.25e-5 m3/mol.",
+      "source_type": "material property",
+      "mj1_transferability": "Plausible NMC material-transfer candidate, but composition equivalence and MJ1 response are unverified.",
+      "required_mapping": "Use only with a declared NMC811 volume-change law; do not treat the Table 6 value as an identified MJ1 parameter."
+    },
+    {
+      "parameter": "Positive electrode reference concentration for free of deformation [mol.m-3]",
+      "source": "Li2025 Supplementary Table 6; 0 mol.m-3.",
+      "source_type": "constitutive reference point",
+      "mj1_transferability": "M50 constitutive convention, not a measured MJ1 state.",
+      "required_mapping": "Scalar only if the selected positive volume-change function uses the same zero reference."
+    },
+    {
+      "parameter": "Positive electrode volume change",
+      "source": "PyBaMM 26.4.3 OKane2022 volume_change_Ai2020 function; uses positive partial molar volume and maximum concentration.",
+      "source_type": "constitutive function",
+      "mj1_transferability": "A structurally simple NMC candidate; exact NMC811-to-MJ1 transfer and function response are not validated.",
+      "required_mapping": "Define a stoichiometry function with the MJ1 maximum concentration and a justified Table 6 partial molar volume; no scalar key assignment can replace the function."
+    },
+    {
+      "parameter": "SEI growth activation energy [J.mol-1]",
+      "source": "Li2025 Table 3 source context; 5.0e3 J/mol recorded in the frozen 25 C audit.",
+      "source_type": "fixed temperature context",
+      "mj1_transferability": "M50 fitted context only. Under the registered 298.15 K-only scope, the Arrhenius factor referenced to 298.15 K is one; do not claim it is identified from MJ1.",
+      "required_mapping": "Supply the fixed scalar where needed; no 7D coordinate. Any non-25 C use requires a separately sourced/approved temperature law."
+    },
+    {
+      "parameter": "SEI lithium interstitial diffusivity [m2.s-1]",
+      "source": "Li2025 Table 3 7D D_int prior; log10 mode -18.008423.",
+      "source_type": "7D calibrated-rate prior",
+      "mj1_transferability": "Informative prior only, transferred from the M50 fit; not MJ1 truth.",
+      "required_mapping": "Direct scalar to the 26.4.3 SEI key/registered alias in the interstitial-diffusion-limited model."
+    }
+  ],
+  "existing_mj1_parameter_conflicts": [
+    {
+      "key": "Inner/Outer SEI partial molar volume [m3.mol-1]",
+      "MJ1_11D_base": 0.1,
+      "Li2025_7D_candidate": "shared inner/outer triangular prior centered at 5.22e-5 m3.mol-1",
+      "disposition": "Do not carry the existing 0.1 placeholder into 7D; it is not supported by the Li2025 Table 8 value or a MJ1 measurement."
+    },
+    {
+      "key": "Ratio of lithium moles to SEI moles",
+      "MJ1_11D_base": 0.1,
+      "Li2025_Table_8": 2.0,
+      "disposition": "Explicit model-transfer decision required; neither existing base nor Table 8 is MJ1 measurement."
+    },
+    {
+      "key": "Initial inner/outer SEI thickness [m]",
+      "MJ1_11D_base": [
+        2.5e-09,
+        2.5e-09
+      ],
+      "Li2025_M50_model_initial": [
+        1.23625e-08,
+        1.23625e-08
+      ],
+      "disposition": "Both are model initialization conventions from different contexts. Neither is cell-1 RPT100 truth; 11D total 5 nm is the registered R_f resistance mapping."
+    },
+    {
+      "key": "SEI resistivity [Ohm.m]",
+      "MJ1_11D_base": "R_f/(5e-9)",
+      "Li2025_Table_8": 200000.0,
+      "disposition": "The 11D R_f map is effective area-specific resistance; using Table 8 resistivity to convert R_f to thickness is an explicit all-resistance-is-SEI state hypothesis only."
+    }
+  ],
+  "cell_1_rpt100_state_initialization_proposal": {
+    "status": "candidate_design_not_executed_not_a_posterior_or_authorization",
+    "conditioning_point": "cell 1 after nominal D cycle 100 and the selected RPT preparation branch; model the 0.1C and 0.5C preparation branches separately because they have different actual SOC points.",
+    "smallest_snapshot_candidate": {
+      "electrochemical_anchor": "one verified cell-1 RPT100 11D posterior draw; preserve its joint parameter vector and theta_n/theta_p effective state. It anchors the electrochemical snapshot but supplies no 7D truth or degradation state.",
+      "seven_d_anchor": "one registered 7D triangular-prior point (mode is a sensitivity seed only, not a fitted MJ1 value).",
+      "planar_sei": "candidate total effective thickness L_eff = R_f / rho_SEI using rho_SEI=2e5 Ohm.m from Li2025 Table 8; split L_inner=alpha*L_eff and L_outer=(1-alpha)*L_eff, with alpha=0.5 only as a source-M50 reference seed. Keep alpha and the all-R_f-is-SEI assumption explicit and profile them; do not call L_eff measured thickness.",
+      "crack_sei": "independent nonnegative latent state; never copy the M50 5e-13 m or equate it to planar SEI. A fit pinned at a chosen boundary is rejected as unidentifiable.",
+      "plated_and_dead_lithium": "two separate nonnegative states coupled by the implemented plating/stripping/dead-Li equations and a total lithium ledger. Do not set either RPT100 state to zero; Table 8 zero is a source-model start value only. The dead-Li bridge also requires an explicitly declared Initial SEI thickness reference; if the simulation restarts at cycle 100, distinguish that reference from the current RPT100 SEI state and reparameterize gamma_0 consistently.",
+      "crack_geometry": "Table 9 length 20 nm, width 15 nm and density 3.18e15 m-2 may seed a named M50-reference branch only; at RPT100 they must be propagated through the 1..100 nominal D history or profiled as evolved states. Do not silently treat Table 9 initial geometry as cycle-100 state.",
+      "reservoir": "represent external reservoir as explicit volume plus lithium and EC amounts (derive concentrations from amounts/volume); do not copy M50 concentrations 1000/4541 mol.m-3 or assume a reservoir volume for MJ1. Reimplement the hashed source update with the MJ1 cell geometry before running; enforce lithium, EC and total electrolyte-volume balance at every update.",
+      "candidate_observations": "cell-1 cycling capacity and RPT capacity through cycle 500, plus official actual-SOC pulse resistance only at RPT100..400 (4 x 2 x 17). Keep 500-cycle raw pulse delta-V exploratory only; leave LLI/LAM masks off.",
+      "execution_scope_if_later_authorized": "single 11D posterior draw x single 7D reference point with nuisance-state profiling and one matched RPT branch as a feasibility pilot; this is not an SBI posterior or a scientific identification result."
+    },
+    "history_replay_alternative": {
+      "proposal": "A separate BOL-to-RPT100 continuation can test the nominal cell-1 D first-100-cycle history, with RPT preparation branched using the two published modes. Any Li2025 Tables 8/9 values used at BOL must be labeled M50-reference initialization hypotheses and then propagated; none may be copied unchanged to cycle 100.",
+      "blockers": [
+        "the supplied Q-V does not provide measured cycle-level I(t)/elapsed time or all between-step waiting times",
+        "the hashed Fun_NC.py external reservoir update must be read and ported with conservation checks",
+        "no cell-1 BOL measurements identify initial SEI/plating/dead-Li/reservoir states"
+      ],
+      "allowed_claim": "sensitivity/burn-in branch only; not source-replayed measured history and not a cell-1 state estimate"
+    },
+    "rejection_conditions": [
+      "any negative or nonfinite concentration, layer thickness, crack length/width/density, reservoir amount/volume, or active electrolyte porosity",
+      "lithium, EC or electrolyte-volume balances fail under the explicitly selected update equations",
+      "candidate requires an unrecorded rest/time waveform, treats Q=0 as OCV, or treats M50 model-start values as cell-1 RPT100 truth",
+      "R_f-to-thickness conversion is used without the explicit all-resistance-is-SEI and rho transfer assumptions, or the inferred state violates pore-volume/porosity constraints",
+      "dead-Li, plated-Li, crack-SEI or reservoir nuisance optimum is unbounded, boundary-pinned, or not distinguishable under available qualified channels",
+      "model-side DCIR does not match official preparation rate, actual SOC, 2C/10s pulse and source sample definition; RPT500 resistance is used as an SOC-aligned likelihood",
+      "If candidate uses the inspected graphite-only volume-change approximation for MJ1 without an explicit model-form assumption and source/composition review, reject that candidate.",
+      "function bridges have no output response to controlled parameter perturbation or solver/event termination is incomplete",
+      "the fit requires filling unavailable LLI/LAM with zeros, interpolation, carry-forward or cross-cell/RPT values",
+      "dead-lithium gamma_0 is used with an implicit or changed Initial SEI thickness reference, so the BOL and RPT100 rate conventions no longer match"
+    ]
+  },
+  "zenodo_script_review": {
+    "record_url": "https://zenodo.org/records/14995785",
+    "scripts_archive_sha256_from_prior_audit": "b97ec00f7e063ecfa8eb3b3f727a764381fb89fc95415a586cf4a87b04db20cc",
+    "official_preview_files": [
+      "Reproduce_Li2024/Fun_NC.py",
+      "Reproduce_Li2024/Get_Input_files.ipynb",
+      "Reproduce_Li2024/readme.md"
+    ],
+    "prior_hash_audited_entries": [
+      "Fun_NC.py::Cal_new_con_Update",
+      "Fun_NC.py::Overwrite_Initial_L_SEI_0_Neg_Porosity",
+      "Get_Input_files.ipynb cells 2 and 14"
+    ],
+    "subtask_recheck_scope": "The archive checksum and path references were already registered in li2025_7d_source_audit.json; Zenodo public preview confirms the listed files. This pass did not redownload/re-open the zip contents, so no new line-level claim is made about the source function bodies.",
+    "engineering_implication": "The external reservoir/dry-out update must be re-read from the hash-identified source before porting, then reparameterized for MJ1 and checked for lithium, EC and volume conservation."
+  },
+  "audit_revision": {
+    "date": "2026-10-18",
+    "scope": "per-key source/type/transferability/function-mapping matrix; PyBaMM 26.4.3 local source review; cell-1 actual-SOC DCIR qualification update; RPT100 hidden-state candidate and rejection criteria",
+    "execution": "documentation audit only; no simulation, model solve, inference or test run",
+    "not_completed": [
+      "MJ1 33-key model closure",
+      "state numerical values or posterior",
+      "reservoir update port and conservation verification",
+      "parameter perturbation/output sensitivity verification",
+      "7D observation likelihood/noise scales"
+    ]
+  },
+  "li2025_dryout_source_equation_audit": {
+    "source_zip_sha256": "b97ec00f7e063ecfa8eb3b3f727a764381fb89fc95415a586cf4a87b04db20cc",
+    "source_member": "Reproduce_Li2024/Fun_NC.py::Cal_new_con_Update",
+    "source_lines": "277-455 in published script archive",
+    "verified_equations": {
+      "ec_volume_consumed_m3": "(delta_LLI_SEI + delta_LLI_SEI_cracks) * Vmol_EC; source lines 332-335",
+      "total_electrolyte_volume_new_m3": "old_total_volume - ec_volume_consumed; source line 353",
+      "ec_moles_jelly_roll_new_in_add_branch": "old_jelly_roll_volume * old_EC_concentration - delta_LLI_SEI + added_EC_moles; source lines 391-402",
+      "dryout_effective_width": "Ratio_Dryout * Electrode width [m]; source lines 389-405, written back to Electrode width [m] near line 445"
+    },
+    "implementation_conflicts": [
+      "The source EC-volume consumption includes crack-SEI lithium loss, whereas its add-branch EC-moles equation subtracts planar SEI loss only. This is an explicit source-script accounting difference; a conserved MJ1 ledger cannot be inferred by copying both equations unchanged.",
+      "The source writes dryout effective width into Electrode width [m]. MJ1 geometry is frozen by AGENTS.md section 3.1, so an MJ1 port must represent effective wetted fraction separately or make an explicitly approved model change, rather than silently altering physical width.",
+      "The source computes Test_V = SEI/plating volume increase - pore-volume decrease and comments that it should be zero but is not. The MJ1 update must preserve this diagnostic as a failure/uncertainty signal, not suppress it."
+    ],
+    "port_implemented": false,
+    "conservation_verified": false,
+    "source_exact_vs_mj1_compatible_formula_decision": "unresolved; no numerical dryout pilot should be interpreted as full Li2025 equivalence until ledger and effective geometry semantics are resolved"
   }
 }
