@@ -99,8 +99,9 @@ def load_cell_1_pulse_resistance_observations(
 
     The official v1.0.4 ``DCIR_Data`` uses row 300 minus 301 for the
     0.1C-preparation mode and row 900 minus 901 for the 0.5C mode, then
-    divides by 7 A. The nominal 40..80% SOC targets label columns; exact
-    SOC and the elapsed time of the pulse sample are not inferred here.
+    divides by 7 A. ``SOC_Data`` yields cell-specific SOC for RPT 100..400;
+    the official extractor omits RPT 500, whose SOC auxiliary file is absent.
+    The elapsed time of the voltage sample is not inferred from raw rows.
     """
     data_root = Path(data_root or os.getenv("BETABATTERY_DATA_DIR", PROJECT_ROOT / "data"))
     lg_root = data_root / "LG_MJ1"
@@ -109,7 +110,10 @@ def load_cell_1_pulse_resistance_observations(
     )
     if audit.get("cell_id") != 1 or audit.get("protocol_code") != "DMMMM":
         raise ValueError("cell 1 DCIR source identity is not registered")
+    if audit.get("official_dcir_extractor_cycles") != [100, 200, 300, 400]:
+        raise ValueError("official DCIR extractor cycle coverage is not registered")
     resistance = np.empty((6, 2, 17), dtype=np.float64)
+    actual_soc = np.full((6, 2, 17), np.nan, dtype=np.float64)
     source_sha256 = {}
     for checkpoint, record in enumerate(audit["sources"]):
         if record["rpt_cycle"] != checkpoint * 100:
@@ -135,16 +139,56 @@ def load_cell_1_pulse_resistance_observations(
                 raise ValueError(f"nonpositive or nonfinite pulse resistance in {path.name}")
             resistance[checkpoint, mode_index] = values
         source_sha256[record["relative_path"]] = digest
+        if record["soc_relative_path"] is None:
+            if checkpoint != 5 or record["soc_sha256"] is not None:
+                raise ValueError("missing cell 1 SOC source outside RPT 500")
+            continue
+        soc_path = lg_root / record["soc_relative_path"]
+        soc_digest = _sha256(soc_path)
+        if soc_digest != record["soc_sha256"]:
+            raise ValueError(f"cell 1 SOC source hash mismatch: {soc_path.name}")
+        with soc_path.open(newline="", encoding="utf-8-sig") as handle:
+            soc_rows = list(csv.reader(handle))
+        if len(soc_rows) != 37 or any(not row for row in soc_rows):
+            raise ValueError(f"unexpected cell 1 SOC source shape: {soc_path.name}")
+        try:
+            # Official Data.get_DCIR selects column zero for cell 1's DMMMM
+            # suffix in every stage-prefix group. SOC_Data integrates each
+            # 18-row mode with the source's 0.019344 Ah pulse correction.
+            for mode_index in range(2):
+                charge = np.asarray(
+                    [float(soc_rows[mode_index * 18 + row + 1][0]) for row in range(18)],
+                    dtype=np.float64,
+                )
+                if not np.isfinite(charge).all() or np.any(charge <= 0):
+                    raise ValueError("nonpositive or nonfinite SOC source charge")
+                for row in range(1, 18):
+                    charge[row] += charge[row - 1] - 0.019344
+                actual_soc[checkpoint, mode_index] = np.round(
+                    100.0 * charge[:-1] / charge[-1], 2
+                )
+        except (ValueError, IndexError) as exc:
+            raise ValueError(f"invalid cell 1 SOC source: {soc_path.name}") from exc
+        if (
+            not np.isfinite(actual_soc[checkpoint]).all()
+            or np.any(np.diff(actual_soc[checkpoint], axis=1) <= 0)
+            or np.any(actual_soc[checkpoint] <= 0)
+            or np.any(actual_soc[checkpoint] >= 100)
+        ):
+            raise ValueError(f"cell 1 SOC extraction is outside valid increasing range: {soc_path.name}")
+        source_sha256[record["soc_relative_path"]] = soc_digest
     return {
         "cell_id": 1,
         "protocol_code": "DMMMM",
         "rpt_cycles": np.arange(0, 501, 100, dtype=np.int64),
         "preparation_charge_c_rate": np.asarray([0.1, 0.5]),
         "nominal_soc_targets_pct": np.arange(40.0, 80.1, 2.5),
+        "actual_soc_targets_pct": actual_soc,
         "resistance_ohm": resistance,
         "source_sha256": source_sha256,
         "extraction": "official_v1.0.4_pre_minus_pulse_voltage_over_7_a",
-        "exact_soc_available_all_checkpoints": False,
+        "official_extractor_rpt_cycles": np.asarray([100, 200, 300, 400], dtype=np.int64),
+        "actual_soc_available_all_checkpoints": False,
         "pulse_sample_elapsed_time_verified": False,
         "time_or_current_reconstructed": False,
     }
@@ -155,8 +199,10 @@ def load_cell_1_7d_candidate_observations(*, data_root: str | Path | None = None
 
     This is an observation bundle, not a likelihood or a claim that all R
     points are independent. The 100-cycle RPT remains a conditioning anchor;
-    cycles 101..500 are the future ageing interval. Missing LLI/LAM channels
-    are named explicitly and never filled with numerical placeholders.
+    cycles 101..500 are the future ageing interval. Only RPT 100..400 pulse
+    resistance has the official extractor and actual SOC auxiliary source;
+    RPT 500 raw delta-V is excluded from the candidate R channel. Missing
+    LLI/LAM channels are never filled with numerical placeholders.
     """
     capacity = load_cell_1_capacity_observations(data_root=data_root)
     pulse = load_cell_1_pulse_resistance_observations(data_root=data_root)
@@ -173,9 +219,11 @@ def load_cell_1_7d_candidate_observations(*, data_root: str | Path | None = None
         "cycling_discharge_capacity_ah": capacity["cycling_discharge_capacity_ah"][future],
         "rpt_cycles": capacity["rpt_cycles"][1:],
         "rpt_discharge_capacity_ah": capacity["rpt_discharge_capacity_ah"][1:],
+        "pulse_rpt_cycles": pulse["official_extractor_rpt_cycles"],
         "pulse_preparation_charge_c_rate": pulse["preparation_charge_c_rate"],
         "pulse_nominal_soc_targets_pct": pulse["nominal_soc_targets_pct"],
-        "pulse_resistance_ohm": pulse["resistance_ohm"][1:],
+        "pulse_actual_soc_targets_pct": pulse["actual_soc_targets_pct"][1:5],
+        "pulse_resistance_ohm": pulse["resistance_ohm"][1:5],
         "available_channels": ("cycling_capacity", "rpt_capacity", "pulse_resistance"),
         "unavailable_channels": ("LLI", "LAM_NE", "LAM_PE"),
         "likelihood_defined": False,

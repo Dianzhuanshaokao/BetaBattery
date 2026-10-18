@@ -232,16 +232,51 @@ def _negative_cracking_rate_function(rate: float):
     return rate_at_temperature
 
 
+def _li2025_dead_lithium_decay_rate(sei_thickness):
+    """Adapt gamma0 to PyBaMM's SEI-limited dead-lithium decay input.
+
+    This is PyBaMM's O'Kane relation: gamma = gamma0 * L_sei,0 / L_sei.
+    The caller supplies the reference initial SEI thickness; this adapter does
+    not select or infer an MJ1 ageing initial state.
+    """
+    import pybamm
+
+    gamma0 = pybamm.Parameter("Dead lithium decay constant [s-1]")
+    initial_sei_thickness = pybamm.Parameter("Initial SEI thickness [m]")
+    return gamma0 * initial_sei_thickness / sei_thickness
+
+
+def _li2025_plating_exchange_current_density(
+    electrolyte_concentration, _plated_lithium_concentration, _temperature
+):
+    """Map kLi to PyBaMM's plating exchange-current-density interface."""
+    import pybamm
+
+    k_li = pybamm.Parameter("Lithium plating kinetic rate constant [m.s-1]")
+    return pybamm.constants.F * k_li * electrolyte_concentration
+
+
+def _li2025_stripping_exchange_current_density(
+    _electrolyte_concentration, plated_lithium_concentration, _temperature
+):
+    """Map kLi to PyBaMM's stripping exchange-current-density interface."""
+    import pybamm
+
+    k_li = pybamm.Parameter("Lithium plating kinetic rate constant [m.s-1]")
+    return pybamm.constants.F * k_li * plated_lithium_concentration
+
+
 def build_li2025_7d_parameter_updates(
     parameter_values: Any,
     log10_values: Sequence[float] | Mapping[str, float],
 ) -> dict[str, Any]:
     """Build strict, existing-key-only PyBaMM updates for a 7D vector.
 
-    Every prior coordinate must resolve to at least one parameter key already
-    present in ``parameter_values``. Optional fixed activation-energy aliases are
-    set only when present; the MJ1 BOL-only parameter dictionary does not contain
-    the ageing model's full fixed/mechanics parameter set and will fail here.
+    Every prior coordinate and required functional mapping must resolve to
+    parameter keys already present in ``parameter_values``. Optional fixed
+    activation-energy aliases are set only when present; the MJ1 BOL-only
+    parameter dictionary does not contain the ageing model's full
+    fixed/mechanics parameter set and will fail here.
     """
     specs = load_li2025_7d_prior()
     coordinates = _ordered_log10_vector(log10_values, specs)
@@ -260,6 +295,34 @@ def build_li2025_7d_parameter_updates(
             value = _negative_cracking_rate_function(value)
         for target in matched_targets:
             updates[target] = value
+
+    functional_updates = {
+        "dead_lithium_decay_constant": {
+            "Dead lithium decay rate [s-1]": _li2025_dead_lithium_decay_rate,
+        },
+        "plating_rate_constant": {
+            "Exchange-current density for plating [A.m-2]": (
+                _li2025_plating_exchange_current_density
+            ),
+            "Exchange-current density for stripping [A.m-2]": (
+                _li2025_stripping_exchange_current_density
+            ),
+        },
+    }
+    for parameter_name, targets in functional_updates.items():
+        missing_targets = sorted(set(targets) - available)
+        if missing_targets:
+            raise Li2025SevenDParameterError(
+                f"required PyBaMM function targets for {parameter_name} are missing: "
+                f"{missing_targets}"
+            )
+        updates.update(targets)
+
+    if "Initial SEI thickness [m]" not in available:
+        raise Li2025SevenDParameterError(
+            "Li2025 dead-lithium decay mapping requires an existing "
+            "Initial SEI thickness [m] reference value"
+        )
 
     if "Ambient temperature [K]" not in available:
         raise Li2025SevenDParameterError(
@@ -312,9 +375,12 @@ def build_li2025_7d_dfn(
     """Build the degradation-enabled DFN structure and copied parameter values.
 
     The caller owns cell-specific OCP, geometry, initial state, and all fixed
-    mechanical/plating parameters. Every PyBaMM parameter key must be present
-    before returning; key completeness does not establish scientifically
-    qualified values, the external dry-out update, or a solved model.
+    mechanical/plating parameters. The dead-lithium decay function uses the
+    caller's existing ``Initial SEI thickness [m]`` as its reference value;
+    this module does not infer the RPT100 ageing state. Every PyBaMM parameter
+    key must be present before returning; key completeness does not establish
+    scientifically qualified values, the external dry-out update, or a solved
+    model.
     """
     import pybamm
 

@@ -43,32 +43,58 @@
     {
       "rpt_cycle": 0,
       "relative_path": "raw/relaxation data/F/RAW CSV/F_1.csv",
-      "sha256": "aa4dfd2039ad89921fdd0346f2fe9c502a9daef38bafcbd39bfd2d8ff8bf6bfb"
+      "sha256": "aa4dfd2039ad89921fdd0346f2fe9c502a9daef38bafcbd39bfd2d8ff8bf6bfb",
+      "soc_relative_path": "raw/relaxation data/F/RAW CSV/SOC_F.csv",
+      "soc_sha256": "fdb39ae8076c355b34339d31a6c74ad24666d37bd3c5c482102aee917ea186b9"
     },
     {
       "rpt_cycle": 100,
       "relative_path": "raw/relaxation data/D/RAW CSV/D_1.csv",
-      "sha256": "a09d39062ac0ac39596e6efb6c88ba30c3763b993f19bb5b1f41ff4050fa4e26"
+      "sha256": "a09d39062ac0ac39596e6efb6c88ba30c3763b993f19bb5b1f41ff4050fa4e26",
+      "soc_relative_path": "raw/relaxation data/D/RAW CSV/SOC_D.csv",
+      "soc_sha256": "c49dd8841f256fc1ce691882ebd1f81915e69526ad9ffb422bba7f811636c6c0"
     },
     {
       "rpt_cycle": 200,
       "relative_path": "raw/relaxation data/DM/RAW CSV/DM_1.csv",
-      "sha256": "b4d3b65bfa8d1456a4dfc784f9aa0d99ccbef36f1ada56be7c31dd3cec0d3a95"
+      "sha256": "b4d3b65bfa8d1456a4dfc784f9aa0d99ccbef36f1ada56be7c31dd3cec0d3a95",
+      "soc_relative_path": "raw/relaxation data/DM/RAW CSV/SOC_2.5%_DM.csv",
+      "soc_sha256": "ad3b745ad0fb407836c3174b4ff784871bb74bcc59beae5c4c90a7db95ae45d7"
     },
     {
       "rpt_cycle": 300,
       "relative_path": "raw/relaxation data/DMM/RAW CSV/DMM_1.csv",
-      "sha256": "3d1c50635d4ac772d473fd83f4279850f5ee2700290f428296ff828abe4db38d"
+      "sha256": "3d1c50635d4ac772d473fd83f4279850f5ee2700290f428296ff828abe4db38d",
+      "soc_relative_path": "raw/relaxation data/DMM/RAW CSV/SOC_2.5%_DMM.csv",
+      "soc_sha256": "4622a3f21cd0f3044ec0cc4d1059c8d902858922e611c8cae6a35f3127ed7fbd"
     },
     {
       "rpt_cycle": 400,
       "relative_path": "raw/relaxation data/DMMM/RAW CSV/DMMM_1.csv",
-      "sha256": "2cacd7a02b5a5c12f227ba5ddc55bfcdc28fa18f2ec80d343fc4ed73abc961d4"
+      "sha256": "2cacd7a02b5a5c12f227ba5ddc55bfcdc28fa18f2ec80d343fc4ed73abc961d4",
+      "soc_relative_path": "raw/relaxation data/DMMM/RAW CSV/SOC_2.5%_DMMM.csv",
+      "soc_sha256": "3fee88c246799ea149cb399777bf0c926047fd6e58ca2693eb562dab6e1d215d"
     },
     {
       "rpt_cycle": 500,
       "relative_path": "raw/relaxation data/DMMMM/RAW CSV/DMMMM.csv",
-      "sha256": "3d60f48ddf254ebe34c372f5d3aba268de715118374330705c5f61c91033eef1"
+      "sha256": "3d60f48ddf254ebe34c372f5d3aba268de715118374330705c5f61c91033eef1",
+      "soc_relative_path": null,
+      "soc_sha256": null
     }
-  ]
+  ],
+  "official_soc_extractor": "core/Process.py::SOC_Data, Q_pulse=0.019344 Ah, cell 1 stage-prefix column 0",
+  "official_dcir_extractor_cycles": [
+    100,
+    200,
+    300,
+    400
+  ],
+  "source_defined_candidate_resistance_cycles": [
+    100,
+    200,
+    300,
+    400
+  ],
+  "rpt_500_note": "raw voltage column allows exploratory delta-V/7A extraction, but no SOC auxiliary table and official DCIR_Extractor does not include this stage"
 }
