@@ -233,3 +233,23 @@
 - 当前 `sample_curves` 在 `pp` 环境重放 seed 20261011 的首个32条件批次，cell 1 五个 `(1000,11)` model-coordinate draws 与 `parameter_trajectory_cell_1/posterior_draws.npz` 逐元素一致；物理参数转换最大差为0。该目录 manifest 的15项文件哈希也全部匹配。
 - 当前仓库没有参数轨迹 PNG/CSV 的生成脚本，目录 README 仍保留迁移前的 observation 路径。因此 posterior draws 和结果文件已核验，完整图表目录目前没有可复用的一键重绘入口。目录名实际为 `parameter_trajectory_cell_1`。
 - 未重训 estimator、未改现存结果、未运行测试套件。完整复现入口为 [sbi_0p1c_closed_loop_reproduction.sbatch](/home/zxsun/BetaBattery/slurm/sbi_0p1c_closed_loop_reproduction.sbatch)，本项运行核验说明见 [Workthrough.md](/home/zxsun/BetaBattery/Workthrough.md)。
+
+## Issue #15：实现 Li2025 七维退化参数运行层
+
+**结果：** 7D prior 抽样/坐标与 PyBaMM 参数适配层已实现并在分支 `codex/7d-degradation-parameters` 提交，提交 `88a456d`。该分支尚未推送。GitHub [Issue #15](https://github.com/Dianzhuanshaokao/BetaBattery/issues/15) 已追加本轮实现与限制记录，并保持开放。
+
+### 交付内容
+
+- [li2025_7d_parameters.py](/home/zxsun/BetaBattery/src/degradation/li2025_7d_parameters.py)：从唯一 prior JSON 读取七维顺序、log10 bounded triangular marginals、mode 与 PyBaMM targets；目前将各边际独立抽样，不引入未登记的相关结构；提供显式 RNG、physical/log10 编解码、严格现有键映射和 DFN degradation options。
+- PyBaMM mapping 不自动增加缺失键。SEI/负极扩散 activation energies 从 `results/degradation_priors/li2025_7d_source_audit.json` 读取；PyBaMM 26.4.3 的 `Negative particle diffusivity activation energy` 当前名称优先，旧名称仅作为兼容别名。
+- 负极 kcr 使用 PyBaMM 温度函数接口，但 audit 只注册 25 °C 标量且无裂纹活化能，因此代码不加入未经登记的 Arrhenius 斜率。此实现不满足“随温度变化”的更强解释；与 Issue #15 的验收文字冲突已登记，等待依据澄清。
+- [test_li2025_7d_parameters.py](/home/zxsun/BetaBattery/tests/test_li2025_7d_parameters.py)：检查先验顺序、可复现抽样、边界与 round-trip、严格映射/无突变、11D BOL 底座缺键时拒绝升级，以及 PyBaMM 26.4.3 下 options/ParameterValues 接口可构造。
+- 根 README、根 AGENTS、配置规范、degradation 模块规范及 Workthrough 同步了实验性状态和边界。
+
+### 验证与限制
+
+- `PYTHONPATH=src:. conda run -n pp python -m pytest -q tests/test_li2025_7d_parameters.py`：11 项通过（PyBaMM 26.4.3）；只构造 DFN 结构，未执行 P2D 求解。
+- 两个 Python 文件 AST 语法解析通过；`git diff --check` 通过。
+- `get_base_params_mj1()` 是 11D BOL/快照底座，缺少 7D ageing parameter keys 和若干固定力学/析锂参数。模块要求调用方提供完整且来源合格的 `ParameterValues`；本轮未借用 O’Kane/M50/VITO 参数来填充。
+- 未运行长寿命模拟、官方/参考数值对照、标定、posterior 或 Slurm 作业。Issue #15 的这些验收项仍未完成；其正文对 #13 的依赖描述也与 #13 当前标题/范围不一致，尚未改写。
+- 由于分支从当前本地 `master` 分出，它包含已有但未推送的4个提交；本轮未推送。若后续创建 PR，需先决定是否将这4个既有提交一并发布。

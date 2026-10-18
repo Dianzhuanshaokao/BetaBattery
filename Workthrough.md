@@ -196,3 +196,24 @@ Stage A2 与 B–F 依照 [Issue #5](https://github.com/Dianzhuanshaokao/BetaBat
 ### 结论与限制
 
 当前代码已实测复现 closed-loop 求解数值结果和 parameter trajectory posterior draws；它不会字节级重现两个作业的运行元数据、求解耗时或旧的空 `failures.csv`。参数轨迹所在目录名为 `parameter_trajectory_cell_1`（不是 `cell_01`）；要从仓库代码重画其11张图/CSV，仍需补充持久化绘图入口。本次未运行测试套件或重训。
+
+## 当前任务：实现 Li2025 七维退化参数运行层（Issue #15）
+
+### 目标与边界
+
+在 `codex/7d-degradation-parameters` 分支，为已登记 `mj1_li2025_7d_informative_prior.json` 建立可复用的7D参数运行层：按冻结顺序读取/抽样 log10 三角先验、校验和解码物理参数、严格映射到实际 PyBaMM 参数键，并保留25°C冻结量及负极 kcr 的温度函数接口。同步组件级回归测试、模块规范、根 README 和本记录，并把进度关联到 [Issue #15](https://github.com/Dianzhuanshaokao/BetaBattery/issues/15)。
+
+本任务不改 prior 数值、固定 OCP/几何或现有11D estimator；不把7D参数当成11D RPT当前有效参数；不运行标定、posterior、大规模 P2D 或 Slurm 作业。Issue #15 验收还包含官方/参考条件数值对照和真实 Joule ageing 输入门槛，未确认这些条件前不得宣称7D模型或 posterior 验收完成。
+
+### 阶段
+
+1. **读取 Issue、项目合同和 PyBaMM 参数接口 — 已完成。** 确认目标为 Issue #15；核对 `src/degradation/AGENTS.md`、prior/source audit、MJ1 固定参数实现、PyBaMM 26.4.3 `pp` 环境和官方参数键。发现 `get_base_params_mj1()` 是11D BOL底座，缺7D ageing参数键；旧 `simulator.py` 默认 Oxford/O’Kane 流程，不能作为 Joule 参数基线。
+2. **实现7D prior 与坐标转换 — 已完成。** 从唯一已登记 JSON 读取合同，保持参数次序、mode/bounds、有限支撑和显式 RNG 可复现。
+3. **实现严格 PyBaMM 参数适配 — 已完成。** 增加七参数现有键映射、25°C运行上下文、裂纹率函数签名和五机理 DFN options；目标 key 缺失即失败，不添加未经注册的目标参数。
+4. **测试、文档状态与 Issue 关联 — 已完成参数层交付。** `pp` 环境下11项组件/边界测试通过；AST 与 `git diff --check` 通过；根 README/AGENTS、局部规范和 Achieve 已同步。GitHub Issue #15 已记录分支 `codex/7d-degradation-parameters` 与提交 `88a456d`，Issue 保持开放。
+
+### 未决与验收边界
+
+- `get_base_params_mj1()` 中七个老化目标键及若干裂纹/析锂力学固定量都未注册；不能仅靠七维 prior 组成能运行的完整 MJ1 ageing DFN。需要独立、可追溯且经确认的非7D固定参数来源，不能直接继承 M50/O’Kane 或 VITO 数值。
+- Issue #15 的正文称依赖 #13 的 Joule 观测资格/结构审计，但当前 GitHub #13 标题/内容是11D物理验证预算提案；此依赖描述与 #13 内容不一致。当前只做无需该决策门的参数层实现，不更改 issue 合同。
+- 开放计算门：没有真实 ageing waveform/日历时间、完整诊断资格、跨电芯共享结构、前向条件或预算授权。只能报告可验证的参数编码/键映射，不能报告 Joule 长期退化或可辨识性结论。

@@ -38,7 +38,7 @@
 | `sbi_0p1c_training.json` | 训练配方（SNPE/NSF 200D→11D）+ **认证三元组** + `max_evaluation_points` | 主线（mainline） |
 | `sbi_0p1c_real_identification.json` | 真实单曲线 11D 反演合同（development/100 圈/cell 1、1,000 抽样、3 次 DFN 正向）+ `approved` 门与 `base_config_sha256` | 主线（mainline） |
 | `cell_specs/lg_mj1_spec.py` | 唯一同构参数化；根 §3.1 全部固定量 | 主线（mainline） |
-| `mj1_li2025_7d_informative_prior.json` | 7D 退化机理三角先验（根 §4）；属 Stage B–F 目标合同，当前训练不消费 | 主线（mainline） |
+| `mj1_li2025_7d_informative_prior.json` | 7D 退化机理三角先验（根 §4）；由 `src/degradation/li2025_7d_parameters.py` 读取，当前仅支持组件级编码/参数映射，不消费于标定训练 | 主线（mainline） |
 
 只有 `sbi_0p1c_training.json` 携带**训练授权门**：`approved`/`training_allowed` 必须为 true 且 `authorization` 是具名人类字符串，`authorization_scope ∈ ("registered_recipe","smoke")`。校验器在任何 torch 代码之前抛错；`smoke` 必须显式给 `--epochs` 且 ≤ `SMOKE_EPOCH_CAP`。授权只允许运行，不代替排期。`sbi_0p1c_real_identification.json` 另有自己的审批字段：`approved` 必须为 true、`training_allowed`/`replace_failed_candidates` 必须为 false、`base_config_sha256` 须与 `sbi_0p1c_physical_prior.json` 相符，且协议/prior/观测**不在本文件复写**——由 `load_config` 与 base 合并，base 是唯一权威。
 
@@ -60,7 +60,7 @@
 
 ### 3.2.1 主线配置的消费者（删除后复核）
 
-删除后重跑消费者审计，主线配置全部保有活跃消费者：`sbi_0p1c_physical_prior.json`（19）、`sbi_0p1c_training.json`（8）、`sbi_0p1c_real_split.json`（6）、`sbi_0p1c.json`（5，全部在测试/CLI 的显式 `--config`）、`sbi_0p1c_simulation.json`（3）、`sbi_0p1c_real_identification.json`（3）、`sbi_0p1c_closed_loop.json`（3：`scripts/run_sbi_0p1c_closed_loop.py` 默认值、`slurm/sbi_0p1c_closed_loop.sbatch`、`tests/test_sbi_0p1c_closed_loop.py`）、`sbi_0p1c_pilot.json`（3）、`sbi_0p1c_physical_pilot.json`（2）、`sbi_0p1c_joint_validation.json`（1，`slurm/sbi_0p1c_dfn_pilot.sbatch`）、`mj1_li2025_7d_informative_prior.json`（3）、`cell_specs/lg_mj1_spec.py`（5）。
+删除后消费者审计时，主线配置的原有消费者数量为：`sbi_0p1c_physical_prior.json`（19）、`sbi_0p1c_training.json`（8）、`sbi_0p1c_real_split.json`（6）、`sbi_0p1c.json`（5，测试/CLI 显式 `--config`）、`sbi_0p1c_simulation.json`（3）、`sbi_0p1c_real_identification.json`（3）、`sbi_0p1c_closed_loop.json`（3）、`sbi_0p1c_pilot.json`（3）、`sbi_0p1c_physical_pilot.json`（2）、`sbi_0p1c_joint_validation.json`（1）、`mj1_li2025_7d_informative_prior.json`（新增参数模块与组件测试）、`cell_specs/lg_mj1_spec.py`（5）。此处数量记录反映先前 SBI 消费者复核，不是当前全库新计数。
 
 ### 3.3 已结束预算（冻结，只读）
 

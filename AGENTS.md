@@ -8,7 +8,7 @@
 - Joule 数据已参与开发，称为 `Joule-adapted`，不得再称同一数据集的外部盲验证。真实电芯按整电芯划分；闭环曲线没有 11D 参数真值，曲线拟合不能作为参数真值、模型适用性或可辨识性验收。
 - `data/VITO_MJ1/` 是后线证据库：保留数据、来源身份和结果，不移入 Joule、不覆盖，也不把两来源同编号电芯视为同一实体。其旧生产者/消费者代码已退役，退役清单和恢复点见 [Achieve 历史记录](Achieve.md#2026-10-13-joule-实现退役记录)。
 - VITO 45 °C、Oxford/Kokam、LG M50T、XJTU、Pouches 等不是当前默认输入或参数源；旧代码默认值属于迁移差距，不反向定义主线。
-- Stage B–F 仅有目标合同，相关骨架不代表已实现；Joule 五通道观测、7D posterior、全寿命数据工厂与 Stage C–F 验证仍未验收。下一步科学选择和算力预算须依项目决策流程登记，不从历史作业推断新授权。
+- 7D prior 的坐标转换和 PyBaMM 参数适配已有实验性组件实现及测试；完整 MJ1 ageing 参数集、Joule 五通道观测、7D posterior、全寿命数据工厂与 Stage B–F 验证仍未验收。Stage B–F 相关骨架不代表已实现。下一步科学选择和算力预算须依项目决策流程登记，不从历史作业推断新授权。
 
 ## 2. 数据证据与输入合同
 
@@ -80,7 +80,7 @@
 
 保持 `configs/mj1_li2025_7d_informative_prior.json` 的 7D prior 不变，不因换数据集而改维度/数值。机理为 SEI、干涸/电解液损失、析锂-剥离-死锂、正负极 LAM、颗粒开裂/裂纹面 SEI；依据 Li et al. (2025)，DOI `10.1038/s41467-025-57968-3`、Zenodo `14995785`。
 
-本节同时约束 `src/degradation/` 的参数律实现（LAM 比例项、负极 kcr 温度函数、25 °C 活化能冻结等）。相关工厂/EOL 模块与 `initialization.py` 并存，但没有活跃回归测试或 Joule 标定证据；当前 7D 老化参数与 11D RPT 有效参数不是同一个后验。重启 7D 前须按本节与 `results/degradation_priors/li2025_7d_source_audit.json` 复核实现、补回测试，不得因代码或历史结果存在就视为有效。退役与恢复沿革见 [Achieve 历史记录](Achieve.md#2026-10-13-joule-实现退役记录)。
+本节同时约束 `src/degradation/` 的参数律实现（LAM 比例项、负极 kcr 温度函数、25 °C 活化能冻结等）。`src/degradation/li2025_7d_parameters.py` 已提供 prior 抽样/坐标转换、严格 PyBaMM 键映射和机理选项；对应组件测试不等同于完整 MJ1 ageing DFN、Joule 标定或 posterior 验收。当前 `get_base_params_mj1()` 仍是 11D BOL 参数底座，缺少老化模型所需键及若干固定力学/析锂参数；不得从 M50/O’Kane、VITO 或旧工厂默认值自动补齐。相关工厂/EOL 模块仍无活跃回归测试或 Joule 运行证据；7D 老化参数与 11D RPT 有效参数不是同一个后验。退役与恢复沿革见 [Achieve 历史记录](Achieve.md#2026-10-13-joule-实现退役记录)。
 
 所有正参数在 log10 坐标采用有限支撑三角分布，Table-3 五耦合 best-fit 为众数（不是均值），`Full_Exp2_NC_SA` LHS 扫描边界为端点：
 

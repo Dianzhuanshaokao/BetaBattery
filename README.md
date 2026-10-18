@@ -6,7 +6,7 @@
 
 当前主数据为 [JOULE 论文](https://doi.org/10.1016/j.joule.2026.102343)提供的 LG INR18650-MJ1、25 °C 数据（[Mendeley 数据集](https://doi.org/10.17632/p5vbbytz3x.1)，放电分卷见 [Zenodo 官方代码与数据](https://doi.org/10.5281/zenodo.17844207)）：81 颗电芯、名义 M/D/H 充电协议、500 圈，每 100 圈一次 RPT。当前研究任务是基于完整 CC-CV Q–V 的 11D RPT 当前有效参数识别。VITO 数据退为后线，数据和结果用于回归与来源核查，不作为 Joule 的参数来源。
 
-截至 2026-10-14，401 条已编码 RPT 曲线的描述性闭环已完成；另有 cell 1 在 100–500 圈的 11D posterior 参数轨迹图，误差棒为 posterior 10%–90% 区间。后验评估、真实曲线反演和全曲线正向比较都没有 11D 参数真值，因此不构成模型适用性或可辨识性验收。Joule 五通道观测、7D 后验 和 Stage B–F 验证仍未验收。完整运行指标、图表、失败项和解释边界见 [SBI_0.1C 结果索引](results/SBI_0.1C/README.md)。
+截至 2026-10-14，401 条已编码 RPT 曲线的描述性闭环已完成；另有 cell 1 在 100–500 圈的 11D posterior 参数轨迹图，误差棒为 posterior 10%–90% 区间。后验评估、真实曲线反演和全曲线正向比较都没有 11D 参数真值，因此不构成模型适用性或可辨识性验收。新增 Li2025 7D 参数编码/映射处于实验性阶段；完整 Joule ageing 参数集、合格五通道观测、7D posterior 和 Stage B–F 验证仍未验收。7D 开发范围由 [Issue #15](https://github.com/Dianzhuanshaokao/BetaBattery/issues/15) 跟踪；11D 运行指标、图表、失败项和解释边界见 [SBI_0.1C 结果索引](results/SBI_0.1C/README.md)。
 
 ## 实施状态
 
@@ -16,7 +16,8 @@
 | 11D 联合物理 prior、准平衡初态与 DFN 模拟 | experimental | 合同与固定参数见 [AGENTS.md §3](AGENTS.md#3-11d-sbi-与固定物理模型)；大规模模拟和诊断见[结果索引](results/SBI_0.1C/README.md) |
 | SNPE/NSF 训练与后验描述性评估 | experimental | 运行结果不输出科学验收结论；见[结果索引](results/SBI_0.1C/README.md) |
 | 真实 RPT 单曲线和 401 曲线闭环 | experimental | 没有 11D 真值，不构成模型适用性或参数可辨识性验收；见[结果索引](results/SBI_0.1C/README.md) |
-| Joule 五通道观测与 7D 后验 | planned | 数据与先验边界见 [AGENTS.md §4](AGENTS.md#4-7d-退化机理与信息先验) |
+| Li2025 7D prior 抽样/坐标与 PyBaMM 参数适配 | experimental | [li2025_7d_parameters.py](src/degradation/li2025_7d_parameters.py) 有组件测试；当前 MJ1 BOL 底座缺少老化参数键，未构成完整 Joule ageing 模型；范围见 [Issue #15](https://github.com/Dianzhuanshaokao/BetaBattery/issues/15) |
+| Joule 五通道观测 manifest 与 7D posterior | planned | 数据、结构和 prior 边界见 [AGENTS.md §4](AGENTS.md#4-7d-退化机理与信息先验)；没有 Joule 7D posterior |
 | Stage B–F 全寿命工厂、代理、安全控制与 RUL | defined_not_implemented | 目标合同见 [AGENTS.md §5](AGENTS.md#5-后续-stage-bf-目标合同尚非-joule-完成结果)；仓库骨架无 Joule 验证 |
 | VITO 旧生产线 | legacy | 数据边界见 [`data/VITO_MJ1/AGENTS.md`](data/VITO_MJ1/AGENTS.md)；代码退役记录见 [Achieve.md](Achieve.md#2026-10-13-joule-实现退役记录) |
 

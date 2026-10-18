@@ -6,7 +6,7 @@
 
 **SBI 主线底座（活）**：`initialization.py` 是 0.1C SBI 用的**准平衡初态执行器**——把根 §3.3 的 11D 准平衡等效状态（`c_s,max·theta`、电解液 1200 mol·m⁻³、298.15 K）真正跑成一次命名 CC-CV，提供 `decode_mj1_intrinsic_sample`、`BolConditioningPlan`、`CasadiSafeMj1BolRunner`、`execute_bol_initialization`、`require_leg_completion`。它是 SBI 的 forward 底座，不是老化/寿命工厂。
 
-**Stage B–F 骨架（未验收）**：`simulator.py`、`data_factory.py`、`protocol.py`、`rpt_features.py`、`eol_*.py`、`boundary_discovery.py`、`capacity_calibration.py`、`mj1_{dva,official_positive,reference_audit,scu_rc}.py`、`transition_audit.py` 共 20 个模块。它们在 2026-10-13 的清理中曾随旧管线删除，随后按用户判定（Stage B–F 属"还未实现的开发，保留入口"）**整组恢复**（根 §6.4）。**恢复的是代码，不是有效性**：这些模块**没有任何测试**（对应测试仍退役），没有任何 Joule 运行证据，`mj1_*.py` 四个还依赖已删的 VITO 摄取线之外的 MJ1 标定模块。它们可读、可作为重建起点，但不得当作已实现功能调用，也不得用它们的旧 VITO 结果充当 Joule 结论。
+**Stage B–F 骨架（未验收）**：`simulator.py`、`data_factory.py`、`protocol.py`、`rpt_features.py`、`eol_*.py`、`boundary_discovery.py`、`capacity_calibration.py`、`mj1_{dva,official_positive,reference_audit,scu_rc}.py`、`transition_audit.py` 共 20 个恢复模块。它们在 2026-10-13 的清理中曾随旧管线删除，随后按用户判定（Stage B–F 属"还未实现的开发，保留入口"）**整组恢复**（根 §6.4）。**恢复的是代码，不是有效性**：这组旧模块没有相应回归测试或 Joule 运行证据，`mj1_*.py` 四个还依赖已删的 VITO 摄取线之外的 MJ1 标定模块。它们可读、可作为重建起点，但不得当作已实现功能调用，也不得用它们的旧 VITO 结果充当 Joule 结论。
 
 面向 Joule LG_MJ1 25 °C 的物理正向模型和未来全寿命数据工厂仍属于目标；当前已确认 11D 模型/状态和 7D 信息先验，但这不代表已有 Joule BOL 或 7D 后验。
 
@@ -16,15 +16,19 @@
 
 Casadi safe、`rtol=atol=1e-3`、`x_n=x_p=r_n=r_p=20`、`x_s=10` 是当前 0.1C 诊断配置。失败时不得补造曲线，也不得把时长上限当作完成；求解必须到达命名的电压/电流事件。耗时模拟须通过 Slurm 在 `CPUcompute` 运行。向 `/data/lab/simulation/BetaBattery` 写入大分片前，先检查目录创建、写探针和至少 5 GB 可用空间；检查失败时回退到 `results/`。
 
-## 3. 7D 老化：保留合同，实现已退役
+## 3. 7D 老化：参数运行层 experimental，完整老化模型未验收
 
 五机理保持 SEI、干涸/电解液损失、析锂/剥离/死锂、正负极 LAM、开裂/裂纹面 SEI；依据 Li et al. (2025)，DOI `10.1038/s41467-025-57968-3`、Zenodo `14995785`。7D prior、顺序和数值权威在根 §4 与 `configs/mj1_li2025_7d_informative_prior.json`。
 
-以下是**权威规格**。§1 的骨架实现（曾删除、2026-10-13 回滚）可作起点，但**未经复核对齐本规格**；重启 7D ageing 时必须逐条比对，不得凭记忆假定单位/函数形式正确：
+`li2025_7d_parameters.py` 是参数运行层：从唯一 JSON 读取 log10 三角边际，当前按独立边际抽样，提供显式 RNG、坐标编解码、已有 PyBaMM 键的严格赋值、25 °C 固定上下文及机理选项。组件回归位于 `tests/test_li2025_7d_parameters.py`。配置未登记参数相关结构；独立边际只实现现有 prior contract，不表示已完成 Joule 标定。此层可验证注册参数如何进入 PyBaMM 接口，不提供完整 MJ1 ageing parameter set，也没有 Joule forward/标定/后验结果。
+
+当前 `configs/cell_specs/lg_mj1_spec.py::get_base_params_mj1()` 是 11D BOL/快照底座，不含 7D 模型要求的 ageing keys 和所有固定裂纹/析锂力学参数。`build_li2025_7d_dfn` 由调用方显式提供完整 `ParameterValues`，遇缺少目标键会中止；不自动加载 M50/O’Kane/VITO 或旧 `degradation_config.json` 作为 MJ1 值。
+
+以下是**权威规格**。旧骨架（曾删除、2026-10-13 回滚）须继续逐条对齐本规格；组件测试仅覆盖参数层，不能代替机理级守恒、不变量、参考数值或 Joule 条件验收：
 
 - 全部正参数在 **log10** 坐标取有限支撑三角分布，Table-3 五耦合 best-fit 为**众数**（不是均值），`Full_Exp2_NC_SA` LHS 扫描边界为端点。
 - LAM 直接使用 PyBaMM `Positive/Negative electrode LAM constant proportional term [s-1]`，不使用旧 `[m.m-1]` 代理。
-- negative kcr（源参数律）注入**显式温度函数**，不保留硬编码裂纹常数，不随意重标单位。
+- negative kcr（源参数律）注入**显式温度函数**，不保留硬编码裂纹常数，不随意重标单位。当前注册量为固定 25 °C 标量且没有裂纹活化能；适配器只实现 PyBaMM 温度函数接口，不外推 Arrhenius 斜率。
 - 25 °C 冻结 SEI 与负极扩散活化能。
 - 源/单位/哈希审计为 `results/degradation_priors/li2025_7d_source_audit.json`。
 - 缺物理变量不以常数伪造。
