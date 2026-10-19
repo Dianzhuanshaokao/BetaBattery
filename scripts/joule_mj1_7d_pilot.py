@@ -129,20 +129,23 @@ def _record(result: dict, name: str, arrays: dict[str, np.ndarray]) -> dict:
     return record
 
 
-def _save_solution(solution, output_dir: Path, name: str) -> dict:
+def _save_solution(solution, output_dir: Path, name: str, *, compact: bool = False) -> dict:
     """Persist a trusted solved state, including MJ1 local parameter functions."""
     path = output_dir / f"{name}_state.pkl"
     if path.exists():
         raise FileExistsError(f"continuation state already exists: {path}")
     temporary = output_dir / f".{name}_state.pending"
     with temporary.open("wb") as handle:
-        cloudpickle.dump(solution, handle)
+        cloudpickle.dump(solution.last_state if compact else solution, handle)
     os.replace(temporary, path)
     return {
         "path": path.name,
         "sha256": _sha256(path),
         "bytes": path.stat().st_size,
-        "serialization": "cloudpickle_trusted_local_pybamm_solution",
+        "serialization": (
+            "cloudpickle_trusted_local_pybamm_last_state"
+            if compact else "cloudpickle_trusted_local_pybamm_solution"
+        ),
     }
 
 

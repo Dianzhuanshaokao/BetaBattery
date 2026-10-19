@@ -21,6 +21,39 @@ from scripts.joule_mj1_7d_pilot import _candidate, _record, _save_solution, _sha
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
+def _source_cycle_record(source: dict, *, allow_rejected: bool) -> tuple[dict, dict, int]:
+    """Select one completed M cycle and its saved state from either run layout."""
+    if "m101" in source:
+        record = source["m101"]
+        state_info = source.get("m101_state")
+        expected_status = "physical_state_rejected" if allow_rejected else "solver_feasibility_completed"
+    elif "cycle" in source:
+        record = source["cycle"]
+        state_info = source.get("continuation_state")
+        expected_status = "physical_state_rejected" if allow_rejected else "one_m_cycle_continued"
+    else:
+        raise ValueError("source contains no registered completed M cycle")
+    if source.get("status") != expected_status:
+        raise ValueError(f"source status must be {expected_status}")
+    if (
+        record.get("status") != "completed"
+        or record.get("all_named_events_completed") is not True
+        or record.get("completed_event_count") != 6
+        or record.get("protocol_code") != "M"
+        or record.get("cell_id") != 1
+    ):
+        raise ValueError("source M cycle did not complete all six named events")
+    previous_cycle = record.get("cycle_number")
+    if not isinstance(previous_cycle, int) or not 101 <= previous_cycle < 500:
+        raise ValueError("source M cycle number is outside the registered interval")
+    if not isinstance(state_info, dict):
+        raise ValueError("source M cycle has no saved state")
+    provenance = record.get("continuation_state_provenance")
+    if not isinstance(provenance, dict) or provenance.get("completed_cycle") != previous_cycle:
+        raise ValueError("saved source state provenance differs from completed M cycle")
+    return record, state_info, previous_cycle
+
+
 def _cache_serialized_state_variables(solution) -> dict:
     """Expose saved final states by name for PyBaMM's cross-process handoff.
 
@@ -54,8 +87,9 @@ def _cache_serialized_state_variables(solution) -> dict:
     if not named:
         raise ValueError("saved state contains no named PyBaMM state variables")
     final_solution = solution.last_state
-    for name, values in named.items():
-        final_solution._variables[name] = SimpleNamespace(data=values)
+    for target in (solution, final_solution):
+        for name, values in named.items():
+            target._variables[name] = SimpleNamespace(data=values)
     return {
         "kind": "physical_state_vector_name_cache",
         "state_variable_count": len(named),
@@ -70,9 +104,10 @@ def main() -> int:
     parser.add_argument("--cycle", type=int, required=True)
     parser.add_argument("--config", type=Path, default=PROJECT_ROOT / "configs/joule_mj1_7d_pilot.json")
     parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--compact-checkpoint", action="store_true")
     parser.add_argument("--project-near-zero-plating", action="store_true")
     parser.add_argument("--maximum-undershoot-mol-m3", type=float)
-    parser.add_argument("--maximum-added-lithium-mol", type=float)
+    parser.add_argument("--maximum-transferred-lithium-mol", type=float)
     args = parser.parse_args()
     source_dir = args.from_run.resolve()
     output_dir = args.output_dir.resolve()
@@ -94,38 +129,45 @@ def main() -> int:
     arrays: dict[str, np.ndarray] = {}
     try:
         source = json.loads((source_dir / "summary.json").read_text(encoding="utf-8"))
-        allowed_status = (
-            "physical_state_rejected" if args.project_near_zero_plating
-            else "solver_feasibility_completed"
+        source_record, state_info, previous_cycle = _source_cycle_record(
+            source, allow_rejected=args.project_near_zero_plating
         )
-        if source.get("status") != allowed_status:
-            raise ValueError(f"source M101 status must be {allowed_status}")
-        if source.get("m101", {}).get("status") != "completed":
-            raise ValueError("source M101 did not complete all named events")
+        if args.cycle != previous_cycle + 1:
+            raise ValueError("requested M cycle does not immediately follow saved state")
         if source.get("config_sha256") != _sha256(args.config):
-            raise ValueError("continuation config differs from the solved M101 state contract")
-        state_info = source["m101_state"]
+            raise ValueError("continuation config differs from the solved source state contract")
         state_path = source_dir / state_info["path"]
+        if state_path.name != state_info["path"]:
+            raise ValueError("saved M state path must be a local filename")
         if _sha256(state_path) != state_info["sha256"]:
-            raise ValueError("saved M101 state hash differs from its source summary")
-        if state_info.get("serialization") != "cloudpickle_trusted_local_pybamm_solution":
+            raise ValueError("saved M state hash differs from its source summary")
+        if state_info.get("serialization") not in (
+            "cloudpickle_trusted_local_pybamm_solution",
+            "cloudpickle_trusted_local_pybamm_last_state",
+        ):
             raise ValueError("saved state serialization contract differs from the registered pilot")
         with state_path.open("rb") as handle:
             starting_solution = cloudpickle.load(handle)
+        if args.compact_checkpoint:
+            starting_solution = starting_solution.last_state
+            summary["source_state_compacted_for_solve"] = True
+        else:
+            summary["source_state_compacted_for_solve"] = False
+        source_provenance = source_record["continuation_state_provenance"]
         if args.project_near_zero_plating:
-            if args.maximum_undershoot_mol_m3 is None or args.maximum_added_lithium_mol is None:
+            if (
+                args.maximum_undershoot_mol_m3 is None
+                or args.maximum_transferred_lithium_mol is None
+            ):
                 raise ValueError("explicit projection bounds are required")
             summary["numerical_projection"] = project_near_zero_plated_lithium(
                 starting_solution,
                 maximum_undershoot_mol_m3=args.maximum_undershoot_mol_m3,
-                maximum_added_lithium_mol=args.maximum_added_lithium_mol,
+                maximum_transferred_lithium_mol=args.maximum_transferred_lithium_mol,
             )
             summary["projected_source_state"] = _save_solution(
-                starting_solution, output_dir, "projected_m101"
+                starting_solution, output_dir, f"projected_m{previous_cycle}"
             )
-        source_provenance = source["m101"]["continuation_state_provenance"]
-        if source_provenance.get("completed_cycle") + 1 != args.cycle:
-            raise ValueError("requested M cycle does not immediately follow saved state")
         config = json.loads(args.config.read_text(encoding="utf-8"))
         candidate, forward, bundle = _candidate(config, None, None)
         summary["input"] = {
@@ -133,6 +175,8 @@ def main() -> int:
             "posterior_sha256": bundle["posterior_sha256"],
             "source_summary_sha256": _sha256(source_dir / "summary.json"),
             "source_state_sha256": state_info["sha256"],
+            "source_completed_cycle": previous_cycle,
+            "source_run_status": source["status"],
             "seven_d_log10": list(candidate.seven_d_log10_values),
             "source_state_was_projected": args.project_near_zero_plating,
         }
@@ -145,7 +189,8 @@ def main() -> int:
         summary["cycle"] = _record(result, f"m{args.cycle}", arrays)
         if result["status"] == "completed":
             summary["continuation_state"] = _save_solution(
-                result["continuation_solution"], output_dir, f"m{args.cycle}"
+                result["continuation_solution"], output_dir, f"m{args.cycle}",
+                compact=args.compact_checkpoint,
             )
             observables = extract_joule_mj1_dryout_observables(
                 result["continuation_solution"].cycles[-1]

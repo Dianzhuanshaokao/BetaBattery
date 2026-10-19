@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#SBATCH --job-name=mj1_7d_m102
+#SBATCH --job-name=mj1_7d_continue
 #SBATCH --partition=CPUcompute
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
@@ -22,11 +22,20 @@ cd /home/zxsun/BetaBattery
 export PYTHONPATH=src:.
 export OMP_NUM_THREADS="${SLURM_CPUS_PER_TASK:-4}"
 
-"${BETABATTERY_PYTHON:-/home/zxsun/miniconda3/envs/pp/bin/python}" -u scripts/joule_mj1_7d_continue.py \
-    --from-run results/degradation_priors/cell_1_pilot/solver_precision \
-    --cycle 102 \
-    --config configs/joule_mj1_7d_solver_precision.json \
-    --output-dir results/degradation_priors/cell_1_pilot/m102_state_handoff \
-    --project-near-zero-plating \
-    --maximum-undershoot-mol-m3 1e-9 \
-    --maximum-added-lithium-mol 1e-12
+if [[ $# -lt 4 ]]; then
+    echo "usage: sbatch slurm/joule_mj1_7d_continue.sbatch FROM_RUN CYCLE CONFIG OUTPUT_DIR [--compact-checkpoint] [--project-near-zero-plating --maximum-undershoot-mol-m3 X --maximum-transferred-lithium-mol Y]" >&2
+    exit 2
+fi
+
+command=(
+    "${BETABATTERY_PYTHON:-/home/zxsun/miniconda3/envs/pp/bin/python}" -u
+    scripts/joule_mj1_7d_continue.py
+    --from-run "$1"
+    --cycle "$2"
+    --config "$3"
+    --output-dir "$4"
+)
+if [[ $# -gt 4 ]]; then
+    command+=("${@:5}")
+fi
+"${command[@]}"

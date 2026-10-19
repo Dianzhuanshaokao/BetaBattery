@@ -22,6 +22,11 @@ cd /home/zxsun/BetaBattery
 export PYTHONPATH=src:.
 export OMP_NUM_THREADS="${SLURM_CPUS_PER_TASK:-4}"
 
+if [[ $# -ne 2 ]]; then
+    echo "usage: sbatch slurm/joule_mj1_7d_pilot.sbatch CONFIG OUTPUT_DIR" >&2
+    exit 2
+fi
+
 "${BETABATTERY_PYTHON:-/home/zxsun/miniconda3/envs/pp/bin/python}" -u scripts/joule_mj1_7d_pilot.py \
-    --config configs/joule_mj1_7d_boundary_precision.json \
-    --output-dir results/degradation_priors/cell_1_pilot/boundary_precision
+    --config "$1" \
+    --output-dir "$2"
