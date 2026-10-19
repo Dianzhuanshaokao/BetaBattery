@@ -146,6 +146,7 @@ class JouleMj1SevenDForward:
         solver: Any,
         max_step_duration: str | float = DEFAULT_MAX_STEP_DURATION,
         var_pts: Mapping[str, int] | None = None,
+        electrolyte_wetting_fraction: float | None = None,
     ) -> None:
         import pybamm
         from degradation.li2025_7d_parameters import build_li2025_7d_dfn
@@ -161,6 +162,21 @@ class JouleMj1SevenDForward:
             raise TypeError("full_parameter_values must be a complete PyBaMM ParameterValues set")
 
         self.model, values = build_li2025_7d_dfn(base_values, log10_7d_parameters)
+        self.electrolyte_wetting_fraction = None
+        if electrolyte_wetting_fraction is not None:
+            from degradation.joule_mj1_wetting import (
+                WETTING_INPUT,
+                build_joule_mj1_transport_wetting_dfn,
+                require_wetting_fraction,
+            )
+
+            self.electrolyte_wetting_fraction = require_wetting_fraction(
+                electrolyte_wetting_fraction
+            )
+            self.model = build_joule_mj1_transport_wetting_dfn()
+            self._wetting_inputs = {WETTING_INPUT: self.electrolyte_wetting_fraction}
+        else:
+            self._wetting_inputs = None
         self.parameter_values = (
             values if isinstance(values, pybamm.ParameterValues) else pybamm.ParameterValues(values)
         )
@@ -484,6 +500,8 @@ class JouleMj1SevenDForward:
         try:
             simulation = self._simulation(key, specs)
             kwargs = {"calc_esoh": False}
+            if self._wetting_inputs is not None:
+                kwargs["inputs"] = dict(self._wetting_inputs)
             if starting_solution is not None:
                 kwargs["starting_solution"] = starting_solution
             solution = simulation.solve(**kwargs)
@@ -558,6 +576,7 @@ class JouleMj1SevenDForward:
             "completed_event_count": sum(row.get("event_completed", False) for row in evidence),
             "all_named_events_completed": completed,
             "external_dryout_reservoir_update_applied": False,
+            "transport_wetting_fraction_applied": self.electrolyte_wetting_fraction,
             "initial_dead_lithium_parameter": INITIAL_DEAD_LITHIUM_PARAMETER,
             "initial_dead_lithium_concentration_mol_m3": (
                 self.initial_dead_lithium_concentration_mol_m3

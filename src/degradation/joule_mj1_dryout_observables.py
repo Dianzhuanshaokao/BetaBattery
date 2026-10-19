@@ -36,6 +36,11 @@ _VARIABLES = {
         "X-averaged negative dead lithium concentration [mol.m-3]"
     ),
 }
+_PHYSICAL_POROSITY = {
+    "negative_porosity": "X-averaged physical negative electrode porosity",
+    "separator_porosity": "X-averaged physical separator porosity",
+    "positive_porosity": "X-averaged physical positive electrode porosity",
+}
 
 
 def _ends(solution, variable_name: str) -> tuple[float, float]:
@@ -76,7 +81,18 @@ def extract_joule_mj1_dryout_observables(solution) -> dict:
     time = np.asarray(batch.t, dtype=np.float64).reshape(-1)
     if time.size < 2 or not np.isfinite(time).all() or np.any(np.diff(time) <= 0):
         raise ValueError("dry-out extraction requires finite increasing solution time")
-    values = {name: _ends(batch, key) for name, key in _VARIABLES.items()}
+    output_names = set(batch.all_models[-1].variables)
+    has_separate_physical_porosity = all(
+        key in output_names for key in _PHYSICAL_POROSITY.values()
+    )
+    requested = dict(_VARIABLES)
+    if has_separate_physical_porosity:
+        requested.update(_PHYSICAL_POROSITY)
+    values = {name: _ends(batch, key) for name, key in requested.items()}
+    liquid_porosity = {
+        name: _ends(batch, _VARIABLES[name])
+        for name in _PHYSICAL_POROSITY
+    } if has_separate_physical_porosity else None
     pore_volume = tuple(
         AREA * (
             L_N * values["negative_porosity"][endpoint]
@@ -91,6 +107,22 @@ def extract_joule_mj1_dryout_observables(solution) -> dict:
         for value in values[name]
     ):
         raise ValueError("DFN pore volume or porosity is outside physical bounds")
+    liquid_pore_volume = None
+    if liquid_porosity is not None:
+        liquid_pore_volume = tuple(
+            AREA * (
+                L_N * liquid_porosity["negative_porosity"][endpoint]
+                + L_S * liquid_porosity["separator_porosity"][endpoint]
+                + L_P * liquid_porosity["positive_porosity"][endpoint]
+            )
+            for endpoint in (0, 1)
+        )
+        if min(liquid_pore_volume) <= 0 or any(
+            liquid_porosity[name][endpoint] > values[name][endpoint] + 1e-12
+            for name in liquid_porosity
+            for endpoint in (0, 1)
+        ):
+            raise ValueError("liquid-filled porosity exceeds physical pore capacity")
     loss_increments = {
         name: values[name][1] - values[name][0]
         for name in (
@@ -149,6 +181,11 @@ def extract_joule_mj1_dryout_observables(solution) -> dict:
     return {
         "time_interval_s": (float(time[0]), float(time[-1])),
         "pore_volume_m3": pore_volume,
+        "liquid_filled_pore_volume_m3": liquid_pore_volume,
+        "porosity_semantics": (
+            "structural_and_separate_liquid_filled"
+            if has_separate_physical_porosity else "structural_fully_wetted_model"
+        ),
         "endpoint_values": values,
         "loss_increments_mol": loss_increments,
         "lithium_balance_diagnostics_mol": {

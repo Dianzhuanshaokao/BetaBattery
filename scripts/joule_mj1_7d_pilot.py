@@ -42,7 +42,13 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _candidate(config: dict, data_root: Path | None, results_root: Path | None):
+def _candidate(
+    config: dict,
+    data_root: Path | None,
+    results_root: Path | None,
+    *,
+    electrolyte_wetting_fraction: float | None = None,
+):
     import pybamm
     from pybamm.input.parameters.lithium_ion.OKane2022 import graphite_volume_change_Ai2020
 
@@ -102,6 +108,7 @@ def _candidate(config: dict, data_root: Path | None, results_root: Path | None):
         solver=solver,
         max_step_duration=solver_config["max_step_duration"],
         var_pts=solver_config["var_pts"],
+        electrolyte_wetting_fraction=electrolyte_wetting_fraction,
     )
     return candidate, forward, bundle
 
