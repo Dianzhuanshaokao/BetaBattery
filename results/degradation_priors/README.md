@@ -47,4 +47,4 @@ RPT100的11D联合posterior draw锚定有效电化学参数和`theta_n/theta_p`�
 
 ## cell 1 单候选求解可行性
 
-用户后续要求继续打通7D仿真闭环；已在[独立结果目录](cell_1_pilot/README.md)登记有界CPUcompute可行性种子和后续逐圈诊断。`configs/joule_mj1_7d_pilot.json`明确指定RPT100联合11D draw、7D prior众数和逐字段来源标记的100圈潜在状态；它不是测得初态或7D posterior。`joule_mj1_7d_fixed_parameters.py`补齐当前DFN候选参数键，`joule_mj1_7d_forward.py`执行RPT100名义0.1C放电与逐圈M协议，`joule_mj1_dryout.py`提供独立保守储液账但尚未反馈进DFN。经数值尺度诊断，38624–38628的未投影RPT100/M101–M105保存轨迹均完成命名事件并通过局部非负门；M104/M105跨作业精简检查点稳定在约7.3MiB。各作业来源、原始SHA、失败和数值证据见结果子目录。短链事件与状态门通过仍不代表完整五机理、101–500圈、RPT电阻或7D参数识别完成。
+用户后续要求继续打通7D仿真闭环；已在[独立结果目录](cell_1_pilot/README.md)登记有界CPUcompute可行性种子和后续逐圈诊断。`configs/joule_mj1_7d_pilot.json`明确指定RPT100联合11D draw、7D prior众数和逐字段来源标记的100圈潜在状态；它不是测得初态或7D posterior。`joule_mj1_7d_fixed_parameters.py`补齐当前DFN候选参数键，`joule_mj1_7d_forward.py`执行RPT100名义0.1C放电与逐圈M协议，`joule_mj1_dryout.py`提供独立保守储液账但尚未反馈进DFN。经数值尺度诊断，38624–38630的未投影RPT100/M101–M111保存轨迹均完成命名事件并通过`−1e−12 mol/m³`局部状态门；38629单作业执行五圈，38630从批次末态跨作业恢复，精简检查点保持在约7–8MiB。各作业来源、原始SHA、失败和数值证据见结果子目录。十一圈事件与状态门通过仍不代表完整五机理、101–500圈、RPT电阻或7D参数识别完成。

@@ -32,6 +32,8 @@ Casadi safe、`rtol=atol=1e-3`、`x_n=x_p=r_n=r_p=20`、`x_s=10` 是当前 0.1C 
 
 在数值scale`0.00001 mol/m³`的显式候选中，RPT100与M101–M105已在CPUcompute逐圈完成命名事件并通过保存轨迹的局部状态门；这不等于连续时间非负证明或7D识别。`--compact-checkpoint`只保存已完成循环的PyBaMM最后状态，不删本次每步事件/轨迹；38627/38628分别验证了提取与跨作业重载，检查点稳定在约7.3MiB。外部干涸账由`scripts/joule_mj1_7d_dryout_audit.py`读SHA绑定的旧结果做独立审计，尚未反馈到DFN。
 
+`scripts/joule_mj1_7d_rollout.py`在单个RPT区间内逐圈执行名义M协议，每圈保存事件、来源容量描述、局部状态门和独立精简检查点；任一失败停止，不跳过圈或跨越未执行的RPT边界。38629完成M106–M110，38630从其末态跨作业完成M111；仍属于同一单候选技术链，没有参数扰动、外部干涸反馈或真实脉冲R回验。
+
 当前 `configs/cell_specs/lg_mj1_spec.py::get_base_params_mj1()` 是 11D BOL/快照底座，不含 7D 模型要求的 ageing keys 和所有固定裂纹/析锂力学参数。`build_li2025_7d_dfn` 由调用方显式提供完整 `ParameterValues`，遇缺少目标键会中止；不自动加载 M50/O’Kane/VITO 或旧 `degradation_config.json` 作为 MJ1 值。
 
 已核对 Li2025 官方参考脚本：其干涸机理在 `Fun_NC.py::Cal_new_con_Update` 中跨循环更新电解液储液区体积、浓度和有效几何，不能用 PyBaMM 的 `SEI porosity change` 选项代替。`li2025_7d_model_options()` 仅启用 PyBaMM 内置的相关反应/孔隙率子模型；完整五机理模型和100圈内部状态续接仍待建立。来源差距与小批提案见 [7D 迁移审计](../../results/degradation_priors/README.md)。
