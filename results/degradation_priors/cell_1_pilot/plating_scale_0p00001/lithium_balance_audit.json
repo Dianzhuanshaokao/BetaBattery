@@ -1,0 +1,52 @@
+{
+  "kind": "saved_state_lithium_balance_audit",
+  "source_summary_sha256": "0007915ca6cb5b40855b3237f1e09884a0833e688c148ec1ca753873cc539da2",
+  "source_config_sha256": "d279b45344067768b90e3e9798b4539a8712963039da146125a6c891e8a1f396",
+  "rpt100": {
+    "state_sha256": "5c212173fa1f4388c295d7eb02e705399409fecbe0a254e3b9abc539d06566c2",
+    "source_cycle_status": "completed",
+    "lam_state_endpoints": {
+      "negative_lam_lithium_loss_mol": {
+        "start_mol": 0.0,
+        "end_mol": 4.377181393325911e-07,
+        "increment_mol": 4.377181393325911e-07
+      },
+      "positive_lam_lithium_loss_mol": {
+        "start_mol": 0.0,
+        "end_mol": 0.0,
+        "increment_mol": 0.0
+      }
+    },
+    "particle_plus_electrolyte_inventory_loss_mol": 6.167849058070964e-05,
+    "recorded_sei_plus_plating_loss_mol": 6.124097937398643e-05,
+    "lam_loss_mol": 4.377181393325911e-07,
+    "inventory_minus_mechanism_residual_mol": -2.0693260937505147e-10,
+    "external_reservoir_and_ec_included": false,
+    "physical_state_valid": true
+  },
+  "m101": {
+    "state_sha256": "25ef551b31e9da82ea71d6bb2acb86d3cb577fea41815f40f86e5623995c6f16",
+    "source_cycle_status": "completed",
+    "lam_state_endpoints": {
+      "negative_lam_lithium_loss_mol": {
+        "start_mol": 4.377181393325911e-07,
+        "end_mol": 2.7025014725988343e-06,
+        "increment_mol": 2.264783333266243e-06
+      },
+      "positive_lam_lithium_loss_mol": {
+        "start_mol": 0.0,
+        "end_mol": 2.2816696304262813e-26,
+        "increment_mol": 2.2816696304262813e-26
+      }
+    },
+    "particle_plus_electrolyte_inventory_loss_mol": 7.892674833933754e-05,
+    "recorded_sei_plus_plating_loss_mol": 7.666356835279142e-05,
+    "lam_loss_mol": 2.264783333266243e-06,
+    "inventory_minus_mechanism_residual_mol": -1.6033467201204943e-09,
+    "external_reservoir_and_ec_included": false,
+    "physical_state_valid": true
+  },
+  "claim": "descriptive DFN lithium accounting only; no EC or reservoir closure",
+  "parameter_truth_available": false,
+  "verdict_emitted": false
+}

@@ -1,6 +1,6 @@
-# cell 1 7D 单循环可行性试运行
+# cell 1 7D 条件仿真可行性试运行
 
-本目录只存放 `configs/joule_mj1_7d_pilot.json` 定义的 RPT100 名义 0.1C 放电与后续 M101 循环的 CPUcompute 数值证据。`scripts/joule_mj1_7d_pilot.py` 写入 `summary.json` 和必要的求解轨迹；失败时保留 traceback 与阶段状态，不填造曲线。重复试运行应使用新的稳定语义子目录并登记来源，不能覆盖本次结果。
+本目录存放从 `configs/joule_mj1_7d_pilot.json` 的 RPT100 名义 0.1C 放电出发，逐步续接 cell 1 M 协议的 CPUcompute 数值证据。`scripts/joule_mj1_7d_pilot.py` 与 `scripts/joule_mj1_7d_continue.py` 写入 summary、源SHA和必要轨迹；失败时保留 traceback 与阶段状态，不填造曲线。重复运行使用新的稳定语义子目录，不覆盖本次结果。
 
 `expected_observations.json` 只登记来源哈希及本次候选将对照的实测RPT100容量、cycle101容量和100圈0.5C/0.1C准备模式脉冲R摘要；它不作为参数真值或噪声模型。
 
@@ -28,4 +28,8 @@
 
 从38608的SHA核验状态提取正负极LAM累计量后，已形成[锂账审计](solver_precision/lithium_balance_audit.json)：RPT100/M101的库存减SEI、镀锂及LAM损失残差分别约`−2.07e−10`/`−1.60e−9 mol`。该账尚未包含外部EC与储液区，也不能覆盖负镀锂物理门。
 
-配置中的 SEI、镀锂、死锂、裂纹和储液区数值是明确的可行性假设，**不是**100圈电芯测量或7D识别结果。本目录的任何单循环成功都不能证明Li2025五机理等价、参数可辨识性或101–500圈闭环。结果与限制由父目录 `README.md` 和根 `Achieve.md` 维护。
+数值尺度终点：38623在[`plating_scale_0p001/`](plating_scale_0p001/README.md)仅将镀锂状态scale改为`0.001 mol/m³`，M101局部负值缩至`−1.12e−11`但仍拒绝；38624在[`plating_scale_0p00001/`](plating_scale_0p00001/README.md)继续仅改scale至`0.00001 mol/m³`，RPT100 2/2和M101 6/6事件及局部非负门首次全部通过。容量/电压响应相对上一步几乎重合。该分支的[内部锂账](plating_scale_0p00001/lithium_balance_audit.json)和[外部干涸账](plating_scale_0p00001/dryout_accounting_audit.json)分别保存；按显式`1e−9 mol/1e−11 m³`门，RPT100外部账接受，M101因`−1.60e−9 mol`锂残差拒绝，未向DFN反馈。
+
+未投影逐圈续接：38625[`M102`](m102_unprojected_scale_0p00001/README.md)、38626[`M103`](m103_unprojected_scale_0p00001/README.md)均完成六事件并通过保存轨迹的局部状态门。完整Solution从M102约110MiB增长至M103约154MiB，因而38627[`M104终态检查点`](m104_compact_checkpoint/README.md)只保存7.3MiB最后状态；38628[`M105重载`](m105_compact_reload/README.md)跨作业读取该检查点后再次完成六事件/局部状态门，新的检查点仅多17B。这确认了短链技术续接和存储格式，仍未覆盖101–500圈、RPT脉冲、外部干涸反馈或7D条件推断。
+
+配置中的 SEI、镀锂、死锂、裂纹和储液区数值是明确的可行性假设，**不是**100圈电芯测量或7D识别结果。本目录的短链成功不能证明Li2025五机理等价、参数可辨识性或101–500圈闭环。结果与限制由父目录 `README.md` 和根 `Achieve.md` 维护。

@@ -26,9 +26,11 @@ Casadi safe、`rtol=atol=1e-3`、`x_n=x_p=r_n=r_p=20`、`x_s=10` 是当前 0.1C 
 
 `joule_mj1_dryout_observables.py` 只从已完成的一段DFN Solution提取孔隙率、Li库存、总锂/副反应损失及SEI/裂纹面、正负极LAM损失，并报告库存与机理账残差；残差暂不设为科学通过门。`scripts/joule_mj1_7d_lithium_audit.py`能从已有SHA核验Solution的状态向量补读LAM并审计旧结果。PyBaMM当前模型没有动态EC物质量，不能从其轨迹伪造溶剂账。多循环拼接Solution须先选出一个完整cycle再交给该入口，避免把RPT与M的增量混算。
 
-`joule_mj1_plating_projection.py` 是**仅用于数值续接诊断**的显式近零投影：要求原全时空镀锂越零和最后状态所补锂量都低于调用方给出的上限，原始轨迹/状态文件保持不变，另存投影副本和质量修正。投影分支不得称为未修正五机理P2D的物理验收，也不能掩盖后续cycle的新越零。
+`joule_mj1_plating_projection.py` 是**仅用于数值续接诊断**的显式近零投影：要求原保存轨迹的全时空镀锂越零和最后状态转移锂量都低于调用方上限；将末态负镀锂节点投到零时，从同一负极网格节点的“孔隙率×电解液浓度”状态等量扣锂并核验局部锂账。原始轨迹/状态文件保持不变，另存投影副本和转移残差。38621/38622历史作业使用的是修改前仅记录加锂量、不扣电解液的非守恒版本，其源码SHA在各自manifest中；不得用新代码改称历史运行守恒。任一投影分支都不能冒充未修正五机理P2D的物理验收，或掩盖本周期历史轨迹的越零。
 
 `scripts/joule_mj1_7d_continue.py` 对可信SHA绑定的保存状态，从离散向量、变量切片和scale/reference重建有名物理初值，绕开跨进程反序列化后PyBaMM延迟变量查找失败。38622证明该交接可完成M102六事件，但M102新出现局部负镀锂状态，仍按物理门拒绝传播。
+
+在数值scale`0.00001 mol/m³`的显式候选中，RPT100与M101–M105已在CPUcompute逐圈完成命名事件并通过保存轨迹的局部状态门；这不等于连续时间非负证明或7D识别。`--compact-checkpoint`只保存已完成循环的PyBaMM最后状态，不删本次每步事件/轨迹；38627/38628分别验证了提取与跨作业重载，检查点稳定在约7.3MiB。外部干涸账由`scripts/joule_mj1_7d_dryout_audit.py`读SHA绑定的旧结果做独立审计，尚未反馈到DFN。
 
 当前 `configs/cell_specs/lg_mj1_spec.py::get_base_params_mj1()` 是 11D BOL/快照底座，不含 7D 模型要求的 ageing keys 和所有固定裂纹/析锂力学参数。`build_li2025_7d_dfn` 由调用方显式提供完整 `ParameterValues`，遇缺少目标键会中止；不自动加载 M50/O’Kane/VITO 或旧 `degradation_config.json` 作为 MJ1 值。
 
