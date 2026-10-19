@@ -110,7 +110,15 @@ def load_cell_1_100_cycle_11d_input(
         raise ValueError("11D log10 coordinate flags differ from posterior metadata")
     decoded = model.copy()
     decoded[:, log_indices] = np.power(10.0, decoded[:, log_indices])
-    if not np.array_equal(decoded, physical):
+    linear_indices = [index for index in range(model.shape[1]) if index not in log_indices]
+    # NumPy's vectorised pow can differ by one float64 ULP across CPU nodes.
+    # Keep linear coordinates exact and allow only roundoff in log decoding.
+    if not np.array_equal(decoded[:, linear_indices], physical[:, linear_indices]) or not np.allclose(
+        decoded[:, log_indices],
+        physical[:, log_indices],
+        rtol=8 * np.finfo(np.float64).eps,
+        atol=0.0,
+    ):
         raise ValueError("stored 11D physical draws do not decode from model coordinates")
     if not domain_diagnostics(model, config)["valid"].all():
         raise ValueError("cell 1 posterior draws leave the registered 11D physical domain")

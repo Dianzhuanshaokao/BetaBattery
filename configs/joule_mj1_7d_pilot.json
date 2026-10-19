@@ -1,0 +1,67 @@
+{
+  "purpose": "single_candidate_rpt100_to_m101_solver_feasibility_only",
+  "cell_id": 1,
+  "rpt_cycle": 100,
+  "draw_index": 942,
+  "draw_selection": "registered 100-cycle joint posterior draw nearest R_f=0.001 ohm m2; no inference claim",
+  "seven_d_role": "feasibility_seed",
+  "seven_d_log10": [-18.008423, -4.282255, -7.0, -10.0, -17.525828, -8.546775, -24.276558],
+  "mechanistic_state": {
+    "source_status": "transfer_hypothesis",
+    "values": {
+      "initial_inner_sei_thickness_m": 2.4335302879275015e-9,
+      "initial_outer_sei_thickness_m": 2.4335302879275015e-9,
+      "initial_sei_on_cracks_thickness_m": 5e-13,
+      "initial_plated_lithium_concentration_mol_m3": 1e-6,
+      "initial_dead_lithium_concentration_mol_m3": 1e-6,
+      "initial_electrolyte_concentration_mol_m3": 1200.0,
+      "negative_crack_length_m": 2e-8,
+      "negative_crack_width_m": 1.5e-8,
+      "negative_crack_density_per_m2": 3.18e15
+    },
+    "field_provenance": {
+      "initial_inner_sei_thickness_m": "R_f/rho_SEI split equally; rho_SEI=2e5 ohm m Li2025 Table 8; feasibility hypothesis",
+      "initial_outer_sei_thickness_m": "R_f/rho_SEI split equally; rho_SEI=2e5 ohm m Li2025 Table 8; feasibility hypothesis",
+      "initial_sei_on_cracks_thickness_m": "PyBaMM OKane2022 reference seed, not measured MJ1 RPT100",
+      "initial_plated_lithium_concentration_mol_m3": "explicit positive numerical sensitivity seed, not measured MJ1 RPT100",
+      "initial_dead_lithium_concentration_mol_m3": "explicit positive numerical sensitivity seed, not measured MJ1 RPT100",
+      "initial_electrolyte_concentration_mol_m3": "MJ1 11D effective snapshot electrolyte reference; not measured RPT100 concentration",
+      "negative_crack_length_m": "Li2025 Table 9 M50T initial reference seed; not MJ1 RPT100 measurement",
+      "negative_crack_width_m": "Li2025 Table 9 M50T initial reference seed; not MJ1 RPT100 measurement",
+      "negative_crack_density_per_m2": "Li2025 Table 9 M50T reference seed; not MJ1 RPT100 measurement"
+    }
+  },
+  "reservoir_state": {
+    "source_status": "transfer_hypothesis",
+    "values": {
+      "jelly_roll_electrolyte_volume_m3": 4.16214e-6,
+      "jelly_roll_lithium_mol": 0.004994568,
+      "jelly_roll_ec_mol": 0.01890027774,
+      "external_reservoir_volume_m3": 0.0,
+      "external_reservoir_lithium_mol": 0.0,
+      "external_reservoir_ec_mol": 0.0,
+      "effective_wetted_fraction": 1.0
+    },
+    "field_provenance": {
+      "jelly_roll_electrolyte_volume_m3": "MJ1 fixed geometry times nominal porosity; feasibility hypothesis for RPT100",
+      "jelly_roll_lithium_mol": "1200 mol/m3 times hypothetical jelly-roll volume; not measured",
+      "jelly_roll_ec_mol": "Li2025 Table 8 EC concentration 4541 mol/m3 times hypothetical jelly-roll volume; transfer hypothesis",
+      "external_reservoir_volume_m3": "zero-excess boundary of Li2025 Table 8 reference ratio 1.0; feasibility hypothesis",
+      "external_reservoir_lithium_mol": "zero external volume boundary; feasibility hypothesis",
+      "external_reservoir_ec_mol": "zero external volume boundary; feasibility hypothesis",
+      "effective_wetted_fraction": "fully wetted RPT100 sensitivity seed, not an observed dry-out state"
+    }
+  },
+  "negative_volume_change_function": "PyBaMM26.4.3_OKane2022_graphite_volume_change_Ai2020_transfer_hypothesis",
+  "solver": {
+    "kind": "CasadiSolver",
+    "mode": "safe",
+    "rtol": 0.001,
+    "atol": 0.001,
+    "max_step_duration": "48 hours",
+    "var_pts": {"x_n": 5, "x_s": 3, "x_p": 5, "r_n": 10, "r_p": 10}
+  },
+  "stages": ["rpt100_discharge_conditioning", "m101_cycle"],
+  "truth_available": false,
+  "scientific_verdict_enabled": false
+}

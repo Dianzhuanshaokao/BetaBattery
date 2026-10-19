@@ -1,0 +1,571 @@
+"""Single-cycle Joule MJ1 forward execution with the registered 7D DFN.
+
+The caller supplies a complete MJ1 ParameterValues set, 7D prior coordinates,
+solver, and state provenance. This module does not infer the RPT100 state from
+an 11D posterior or apply the external Li2025 electrolyte-reservoir update.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+import math
+import traceback
+from typing import Any, Sequence
+
+import numpy as np
+
+CELL_ID = 1
+PROTOCOL_CODE = "DMMMM"
+NOMINAL_CAPACITY_AH = 3.5
+RPT_CONDITIONING_CYCLES = (100, 200, 300, 400)
+FIRST_M_CYCLE_BY_RPT = {100: 101, 200: 201, 300: 301, 400: 401}
+M_CYCLE_RANGE = (101, 500)
+RPT100_EFFECTIVE_FULL_CHARGE_EVENT = "rpt100_effective_full_charge_state"
+RPT100_EFFECTIVE_STATE_SEMANTICS = (
+    "rpt100_effective_state_plus_explicit_7d_degradation_initial_conditions"
+)
+INITIAL_DEAD_LITHIUM_PARAMETER = "Initial negative dead lithium concentration [mol.m-3]"
+PARAMETER_VALUES_STATE_KIND = "parameter_values_initial_conditions"
+PYBAMM_SOLUTION_STATE_KIND = "pybamm_solution"
+RPT100_FULL_DISCHARGE_COMPLETE_EVENT = "rpt100_full_discharge_complete"
+M_CYCLE_COMPLETE_EVENT = "m_cycle_complete"
+DEFAULT_MAX_STEP_DURATION = "48 hours"
+
+_M_CYCLE_PHASES = ("CC1", "CV1", "CC2", "CV2", "discharge_CC", "discharge_CV")
+_RPT_DISCHARGE_PHASES = ("RPT_discharge_CC", "RPT_discharge_CV")
+
+
+class NamedForwardEventError(RuntimeError):
+    """Raised internally when a nominal CC/CV event did not complete."""
+
+
+def _cycle_number(value: Any, allowed: range | tuple[int, ...], name: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, (int, np.integer)):
+        raise ValueError(f"{name} must be an integer")
+    result = int(value)
+    if result not in allowed:
+        raise ValueError(f"{name} must be one of {allowed}")
+    return result
+
+
+def _provenance_text(record: Mapping[str, Any], key: str, label: str) -> None:
+    value = record.get(key)
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{label}.{key} must be a non-empty string")
+
+
+def _rpt100_parameter_state_provenance(value: Any) -> dict[str, Any]:
+    if not isinstance(value, Mapping):
+        raise ValueError("explicit RPT100 effective full-charge state provenance is required")
+    required = {
+        "cell_id": CELL_ID,
+        "rpt_cycle": 100,
+        "completed_event": RPT100_EFFECTIVE_FULL_CHARGE_EVENT,
+        "state_kind": PARAMETER_VALUES_STATE_KIND,
+        "state_semantics": RPT100_EFFECTIVE_STATE_SEMANTICS,
+        "complete_7d_initial_conditions": True,
+    }
+    if any(value.get(key) != expected for key, expected in required.items()):
+        raise ValueError("RPT100 state must identify the explicit 11D-effective plus 7D initial state")
+    _provenance_text(value, "source", "RPT100 state provenance")
+    return dict(value)
+
+
+def _rpt_full_charge_solution_provenance(value: Any, rpt_cycle: int) -> dict[str, Any]:
+    if not isinstance(value, Mapping):
+        raise ValueError("explicit RPT full-charge PyBaMM Solution provenance is required")
+    required = {
+        "cell_id": CELL_ID,
+        "rpt_cycle": rpt_cycle,
+        "completed_event": f"rpt{rpt_cycle}_full_charge_after_soc_pulses",
+        "protocol_code": PROTOCOL_CODE,
+        "state_kind": PYBAMM_SOLUTION_STATE_KIND,
+    }
+    if any(value.get(key) != expected for key, expected in required.items()):
+        raise ValueError(f"starting state must identify the completed RPT{rpt_cycle} full-charge event")
+    _provenance_text(value, "source", "RPT full-charge provenance")
+    return dict(value)
+
+
+def _m_cycle_start_provenance(value: Any, cycle_number: int) -> dict[str, Any]:
+    if not isinstance(value, Mapping):
+        raise ValueError("explicit M-cycle starting-state provenance is required")
+    if value.get("cell_id") != CELL_ID or value.get("state_kind") != PYBAMM_SOLUTION_STATE_KIND:
+        raise ValueError("M-cycle start must be an explicit cell 1 PyBaMM Solution")
+    previous_cycle = value.get("completed_cycle")
+    if isinstance(previous_cycle, bool) or not isinstance(previous_cycle, (int, np.integer)):
+        raise ValueError("starting-state completed_cycle must be an integer")
+    previous_cycle = int(previous_cycle)
+
+    if previous_cycle in RPT_CONDITIONING_CYCLES:
+        expected_next = FIRST_M_CYCLE_BY_RPT[previous_cycle]
+        expected_event = (
+            RPT100_FULL_DISCHARGE_COMPLETE_EVENT
+            if previous_cycle == 100
+            else f"rpt{previous_cycle}_full_discharge_complete"
+        )
+        if cycle_number != expected_next:
+            raise ValueError(f"RPT{previous_cycle} state can start M cycle {expected_next}, not {cycle_number}")
+        if value.get("completed_event") != expected_event or value.get("protocol_code") != PROTOCOL_CODE:
+            raise ValueError(f"RPT{previous_cycle} state must be the completed full-discharge state")
+    elif (
+        previous_cycle != cycle_number - 1
+        or value.get("completed_event") != M_CYCLE_COMPLETE_EVENT
+        or value.get("protocol_code") != "M"
+    ):
+        raise ValueError(f"cycle {cycle_number} must continue from the preceding completed M cycle")
+    _provenance_text(value, "source", "M-cycle starting-state provenance")
+    return dict(value)
+
+
+def _duration_guard(value: Any) -> str | float:
+    if isinstance(value, str) and value.strip():
+        return value
+    if isinstance(value, bool) or not isinstance(value, (int, float, np.integer, np.floating)):
+        raise ValueError("max_step_duration must be a positive time string or seconds")
+    result = float(value)
+    if not math.isfinite(result) or result <= 0:
+        raise ValueError("max_step_duration must be a positive time string or seconds")
+    return result
+
+
+class JouleMj1SevenDForward:
+    """Reusable runner for one RPT discharge or one nominal cell 1 M cycle.
+
+    ``full_parameter_values`` is assembled by the caller; 7D coordinates are
+    applied through :func:`build_li2025_7d_dfn`. The solver is explicit. A
+    completed result's ``continuation_solution`` and provenance are the inputs
+    for the next cycle.
+    """
+
+    def __init__(
+        self,
+        *,
+        full_parameter_values: Any,
+        log10_7d_parameters: Sequence[float] | Mapping[str, float],
+        solver: Any,
+        max_step_duration: str | float = DEFAULT_MAX_STEP_DURATION,
+        var_pts: Mapping[str, int] | None = None,
+    ) -> None:
+        import pybamm
+        from degradation.li2025_7d_parameters import build_li2025_7d_dfn
+
+        self.pybamm = pybamm
+        if solver is None or not callable(getattr(solver, "step", None)):
+            raise TypeError("solver must be an explicit PyBaMM solver with a step method")
+        if isinstance(full_parameter_values, pybamm.ParameterValues):
+            base_values = full_parameter_values.copy()
+        elif isinstance(full_parameter_values, Mapping) and full_parameter_values:
+            base_values = pybamm.ParameterValues(dict(full_parameter_values))
+        else:
+            raise TypeError("full_parameter_values must be a complete PyBaMM ParameterValues set")
+
+        self.model, values = build_li2025_7d_dfn(base_values, log10_7d_parameters)
+        self.parameter_values = (
+            values if isinstance(values, pybamm.ParameterValues) else pybamm.ParameterValues(values)
+        )
+        self.initial_dead_lithium_concentration_mol_m3 = self._wire_explicit_dead_lithium_state()
+        try:
+            capacity = float(self.parameter_values["Nominal cell capacity [A.h]"])
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError("7D ParameterValues must define nominal cell capacity") from exc
+        if not math.isclose(capacity, NOMINAL_CAPACITY_AH, rel_tol=0.0, abs_tol=1e-9):
+            raise ValueError(f"cell 1 nominal capacity must be {NOMINAL_CAPACITY_AH:g} Ah")
+        if var_pts is not None and (
+            not isinstance(var_pts, Mapping)
+            or not var_pts
+            or any(isinstance(v, bool) or not isinstance(v, (int, np.integer)) or v < 1 for v in var_pts.values())
+        ):
+            raise ValueError("var_pts must map model domains to positive integers")
+
+        self.solver = solver
+        self.max_step_duration = _duration_guard(max_step_duration)
+        self.var_pts = None if var_pts is None else dict(var_pts)
+        self._simulations: dict[str, Any] = {}
+        self._steps: dict[str, list[Any]] = {}
+
+    def _wire_explicit_dead_lithium_state(self) -> float:
+        """Replace PyBaMM 26.4.3's hard-coded dead-Li zero initial condition."""
+        if INITIAL_DEAD_LITHIUM_PARAMETER not in self.parameter_values.keys():
+            raise ValueError(
+                f"full ParameterValues must supply {INITIAL_DEAD_LITHIUM_PARAMETER!r}; "
+                "the built-in zero dead-lithium state is not accepted"
+            )
+        try:
+            value = float(self.parameter_values[INITIAL_DEAD_LITHIUM_PARAMETER])
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"{INITIAL_DEAD_LITHIUM_PARAMETER!r} must be a finite scalar") from exc
+        if not math.isfinite(value) or value < 0:
+            raise ValueError(f"{INITIAL_DEAD_LITHIUM_PARAMETER!r} must be finite and nonnegative")
+
+        matches = [
+            variable
+            for variable in self.model.initial_conditions
+            if getattr(variable, "name", None) == "Negative dead lithium concentration [mol.m-3]"
+        ]
+        if len(matches) != 1:
+            raise RuntimeError(
+                "7D DFN must expose exactly one negative dead-lithium initial condition; "
+                "refusing to use PyBaMM's default"
+            )
+        self.model.initial_conditions[matches[0]] = self.pybamm.Parameter(
+            INITIAL_DEAD_LITHIUM_PARAMETER
+        )
+        expression = self.model.initial_conditions[matches[0]]
+        if not isinstance(expression, self.pybamm.Parameter) or expression.name != INITIAL_DEAD_LITHIUM_PARAMETER:
+            raise RuntimeError("explicit dead-lithium initial condition did not replace PyBaMM's zero")
+        return value
+
+    def run_rpt_discharge_conditioning(
+        self,
+        *,
+        rpt_cycle: int,
+        starting_state_provenance: Mapping[str, Any],
+        starting_solution: Any | None = None,
+    ) -> dict[str, Any]:
+        """Run the source-defined 0.1C CC→2.5V, CV→0.05C RPT discharge.
+
+        RPT100 may start from ParameterValues initial conditions only with the
+        explicit effective-state provenance contract. Later checkpoints require
+        an actual full-charge PyBaMM Solution after their SOC pulse sequences.
+        """
+        rpt_cycle = _cycle_number(rpt_cycle, RPT_CONDITIONING_CYCLES, "rpt_cycle")
+        if rpt_cycle == 100 and starting_solution is None:
+            provenance = _rpt100_parameter_state_provenance(starting_state_provenance)
+        else:
+            provenance = _rpt_full_charge_solution_provenance(
+                starting_state_provenance, rpt_cycle
+            )
+            self._require_solution(starting_solution, "starting_solution")
+
+        from degradation.joule_mj1_protocol import rpt_mode_list
+
+        specs = rpt_mode_list()[0]["full_discharge_steps"]
+        phases = tuple(spec["phase"] for spec in specs)
+        if phases != _RPT_DISCHARGE_PHASES:
+            raise RuntimeError("published RPT discharge phase contract changed")
+        next_cycle = FIRST_M_CYCLE_BY_RPT[rpt_cycle]
+        completion = {
+            "cell_id": CELL_ID,
+            "completed_cycle": rpt_cycle,
+            "completed_event": (
+                RPT100_FULL_DISCHARGE_COMPLETE_EVENT
+                if rpt_cycle == 100
+                else f"rpt{rpt_cycle}_full_discharge_complete"
+            ),
+            "protocol_code": PROTOCOL_CODE,
+            "state_kind": PYBAMM_SOLUTION_STATE_KIND,
+            "source": "joule_mj1_7d_forward.run_rpt_discharge_conditioning",
+            "next_m_cycle": next_cycle,
+        }
+        return self._run(
+            key=f"rpt{rpt_cycle}_discharge",
+            phase="rpt_discharge_conditioning",
+            cycle_number=rpt_cycle,
+            protocol_code=PROTOCOL_CODE,
+            specs=specs,
+            starting_solution=starting_solution,
+            starting_state_provenance=provenance,
+            completion_provenance=completion,
+        )
+
+    def run_m_cycle(
+        self,
+        *,
+        cycle_number: int,
+        starting_solution: Any,
+        starting_state_provenance: Mapping[str, Any],
+    ) -> dict[str, Any]:
+        """Run exactly one nominal M cycle in cell 1's 101–500 interval."""
+        cycle_number = _cycle_number(
+            cycle_number, range(M_CYCLE_RANGE[0], M_CYCLE_RANGE[1] + 1), "cycle_number"
+        )
+        self._require_solution(starting_solution, "starting_solution")
+        provenance = _m_cycle_start_provenance(starting_state_provenance, cycle_number)
+
+        from degradation.joule_mj1_protocol import cycle_step_list
+
+        specs = cycle_step_list("M")
+        phases = tuple(spec["phase"] for spec in specs)
+        if phases != _M_CYCLE_PHASES:
+            raise RuntimeError("published M-cycle phase contract changed")
+        completion = {
+            "cell_id": CELL_ID,
+            "completed_cycle": cycle_number,
+            "completed_event": M_CYCLE_COMPLETE_EVENT,
+            "protocol_code": "M",
+            "state_kind": PYBAMM_SOLUTION_STATE_KIND,
+            "source": "joule_mj1_7d_forward.run_m_cycle",
+        }
+        return self._run(
+            key="m_cycle",
+            phase="ageing_cycle",
+            cycle_number=cycle_number,
+            protocol_code="M",
+            specs=specs,
+            starting_solution=starting_solution,
+            starting_state_provenance=provenance,
+            completion_provenance=completion,
+        )
+
+    def _require_solution(self, solution: Any, name: str) -> None:
+        if not isinstance(solution, self.pybamm.Solution) or isinstance(
+            solution, self.pybamm.EmptySolution
+        ):
+            raise TypeError(f"{name} must be a non-empty explicit PyBaMM Solution")
+        if np.asarray(solution.t).size == 0 or not getattr(solution, "all_models", None):
+            raise ValueError(f"{name} must retain a solved state and originating model")
+        source_options = getattr(solution.all_models[-1], "options", None)
+        if source_options is not None and dict(source_options) != dict(self.model.options):
+            raise ValueError(f"{name} was not produced with the registered 7D DFN options")
+
+    def _make_steps(self, specs: Sequence[Mapping[str, Any]]) -> list[Any]:
+        steps = []
+        for spec in specs:
+            phase = spec["phase"]
+            direction = spec["direction"]
+            if spec["control"] == "CC":
+                c_rate = float(spec["c_rate"])
+                step = self.pybamm.step.c_rate(
+                    -c_rate if direction == "charge" else c_rate,
+                    duration=self.max_step_duration,
+                    termination=f"{float(spec['until_voltage_v']):g} V",
+                    description=phase,
+                    tags=[phase],
+                    direction=direction,
+                    skip_ok=False,
+                )
+            elif spec["control"] == "CV":
+                step = self.pybamm.step.voltage(
+                    float(spec["voltage_v"]),
+                    duration=self.max_step_duration,
+                    termination=f"{float(spec['until_current_c_rate']):g}C",
+                    description=phase,
+                    tags=[phase],
+                    direction=direction,
+                    skip_ok=False,
+                )
+            else:
+                raise ValueError(f"unknown control {spec['control']!r} for {phase}")
+            if step.description != phase or phase not in step.tags:
+                raise RuntimeError(f"failed to preserve named event {phase!r}")
+            steps.append(step)
+        return steps
+
+    def _simulation(self, key: str, specs: Sequence[Mapping[str, Any]]):
+        if key in self._simulations:
+            return self._simulations[key]
+        steps = self._make_steps(specs)
+        experiment = self.pybamm.Experiment([tuple(steps)])
+        kwargs = {
+            "model": self.model,
+            "experiment": experiment,
+            "parameter_values": self.parameter_values,
+            "solver": self.solver,
+        }
+        if self.var_pts is not None:
+            kwargs["var_pts"] = self.var_pts
+        simulation = self.pybamm.Simulation(**kwargs)
+        self._steps[key] = steps
+        self._simulations[key] = simulation
+        return simulation
+
+    def _new_cycle_steps(self, solution: Any, starting_solution: Any | None) -> list[Any]:
+        if solution is None:
+            return []
+        cycles = list(getattr(solution, "cycles", None) or [])
+        if starting_solution is None:
+            old_count = 0
+        else:
+            old_count = len(list(getattr(starting_solution, "cycles", None) or [])) or 1
+        if len(cycles) <= old_count:
+            return []
+        return list(getattr(cycles[-1], "steps", None) or [])
+
+    def _expected_termination(self, step: Any) -> str:
+        if len(step.termination) != 1:
+            raise RuntimeError(f"named step {step.description!r} must have one termination event")
+        event_name = step.termination[0].get_event_name(step)
+        if not event_name:
+            raise RuntimeError(f"named step {step.description!r} has no event name")
+        return f"event: {event_name}"
+
+    @staticmethod
+    def _entries(step_solution: Any, variable: str) -> np.ndarray:
+        try:
+            values = np.asarray(step_solution[variable].entries, dtype=np.float64).reshape(-1)
+        except (KeyError, TypeError, AttributeError, ValueError) as exc:
+            raise ValueError(f"required PyBaMM variable {variable!r} is unavailable") from exc
+        if values.size < 2 or not np.isfinite(values).all():
+            raise ValueError(f"required PyBaMM variable {variable!r} is nonfinite or incomplete")
+        return values
+
+    def _step_evidence(self, spec: Mapping[str, Any], step: Any, step_solution: Any) -> dict[str, Any]:
+        phase = spec["phase"]
+        expected = self._expected_termination(step)
+        actual = str(getattr(step_solution, "termination", ""))
+        record = {
+            "phase": phase,
+            "control": spec["control"],
+            "direction": spec["direction"],
+            "target": {
+                "c_rate": spec.get("c_rate"),
+                "voltage_v": spec.get("until_voltage_v", spec.get("voltage_v")),
+                "current_cutoff_c_rate": spec.get("until_current_c_rate"),
+            },
+            "expected_termination": expected,
+            "actual_termination": actual,
+            "event_completed": actual == expected,
+        }
+        if isinstance(step_solution, self.pybamm.EmptySolution):
+            return {
+                **record,
+                "time_s": [],
+                "terminal_voltage_v": [],
+                "current_a": [],
+                "discharge_capacity_ah": [],
+                "discharge_capacity_change_ah": None,
+                "throughput_capacity_ah": [],
+                "throughput_capacity_change_ah": None,
+            }
+
+        time = np.asarray(step_solution.t, dtype=np.float64).reshape(-1)
+        if time.size < 2 or not np.isfinite(time).all() or np.any(np.diff(time) <= 0):
+            raise ValueError(f"{phase} requires finite, increasing time samples")
+        voltage = self._entries(step_solution, "Terminal voltage [V]")
+        current = self._entries(step_solution, "Current [A]")
+        capacity = self._entries(step_solution, "Discharge capacity [A.h]")
+        throughput = self._entries(step_solution, "Throughput capacity [A.h]")
+        if not (len(time) == len(voltage) == len(current) == len(capacity) == len(throughput)):
+            raise ValueError(f"{phase} voltage/current/capacity sample lengths differ")
+        return {
+            **record,
+            "start_time_s": float(time[0]),
+            "end_time_s": float(time[-1]),
+            "start_voltage_v": float(voltage[0]),
+            "end_voltage_v": float(voltage[-1]),
+            "start_current_a": float(current[0]),
+            "end_current_a": float(current[-1]),
+            "discharge_capacity_change_ah": float(capacity[-1] - capacity[0]),
+            "throughput_capacity_change_ah": float(throughput[-1] - throughput[0]),
+            "time_s": time.tolist(),
+            "terminal_voltage_v": voltage.tolist(),
+            "current_a": current.tolist(),
+            "discharge_capacity_ah": capacity.tolist(),
+            "throughput_capacity_ah": throughput.tolist(),
+        }
+
+    @staticmethod
+    def _partial_solution(simulation: Any, starting_solution: Any | None) -> Any:
+        if simulation is not None:
+            try:
+                candidate = simulation.solution
+            except Exception:
+                candidate = getattr(simulation, "_solution", None)
+            if candidate is not None:
+                return candidate
+        return starting_solution
+
+    def _run(
+        self,
+        *,
+        key: str,
+        phase: str,
+        cycle_number: int,
+        protocol_code: str,
+        specs: Sequence[Mapping[str, Any]],
+        starting_solution: Any | None,
+        starting_state_provenance: Mapping[str, Any],
+        completion_provenance: Mapping[str, Any],
+    ) -> dict[str, Any]:
+        simulation = None
+        solution = None
+        failure: Exception | None = None
+        try:
+            simulation = self._simulation(key, specs)
+            kwargs = {"calc_esoh": False}
+            if starting_solution is not None:
+                kwargs["starting_solution"] = starting_solution
+            solution = simulation.solve(**kwargs)
+        except Exception as exc:
+            failure = exc
+            solution = self._partial_solution(simulation, starting_solution)
+
+        try:
+            step_solutions = self._new_cycle_steps(solution, starting_solution)
+        except Exception as exc:
+            step_solutions = []
+            if failure is None:
+                failure = exc
+        steps = self._steps.get(key, [])
+        evidence = []
+        for index, spec in enumerate(specs):
+            if index >= len(steps) or index >= len(step_solutions):
+                evidence.append({
+                    "phase": spec["phase"],
+                    "event_completed": False,
+                    "actual_termination": "missing_step_solution",
+                    "time_s": [],
+                    "terminal_voltage_v": [],
+                    "current_a": [],
+                    "discharge_capacity_ah": [],
+                    "discharge_capacity_change_ah": None,
+                    "throughput_capacity_ah": [],
+                    "throughput_capacity_change_ah": None,
+                })
+                continue
+            try:
+                evidence.append(self._step_evidence(spec, steps[index], step_solutions[index]))
+            except Exception as exc:
+                evidence.append({
+                    "phase": spec["phase"],
+                    "event_completed": False,
+                    "actual_termination": str(getattr(step_solutions[index], "termination", "")),
+                    "evidence_error": f"{type(exc).__name__}: {exc}",
+                })
+                if failure is None:
+                    failure = exc
+
+        incomplete = [row["phase"] for row in evidence if not row.get("event_completed", False)]
+        if len(step_solutions) != len(specs) or incomplete:
+            if failure is None:
+                failure = NamedForwardEventError(
+                    f"{phase} incomplete: {len(step_solutions)}/{len(specs)} steps; "
+                    f"events not reached={incomplete}"
+                )
+        completed = failure is None and len(evidence) == len(specs) and not incomplete
+        failure_traceback = None
+        failure_message = None
+        if failure is not None:
+            failure_message = f"{type(failure).__name__}: {failure}"
+            if isinstance(failure, NamedForwardEventError):
+                try:
+                    raise failure
+                except NamedForwardEventError:
+                    failure_traceback = traceback.format_exc()
+            else:
+                failure_traceback = "".join(
+                    traceback.format_exception(type(failure), failure, failure.__traceback__)
+                )
+
+        return {
+            "status": "completed" if completed else "failed",
+            "cell_id": CELL_ID,
+            "cycle_number": cycle_number,
+            "phase": phase,
+            "protocol_code": protocol_code,
+            "step_results": evidence,
+            "completed_event_count": sum(row.get("event_completed", False) for row in evidence),
+            "all_named_events_completed": completed,
+            "external_dryout_reservoir_update_applied": False,
+            "initial_dead_lithium_parameter": INITIAL_DEAD_LITHIUM_PARAMETER,
+            "initial_dead_lithium_concentration_mol_m3": (
+                self.initial_dead_lithium_concentration_mol_m3
+            ),
+            "starting_state_provenance": dict(starting_state_provenance),
+            "continuation_state_provenance": dict(completion_provenance) if completed else None,
+            "final_state": solution,
+            "continuation_solution": solution if completed else None,
+            "failure_message": failure_message,
+            "failure_traceback": failure_traceback,
+        }
