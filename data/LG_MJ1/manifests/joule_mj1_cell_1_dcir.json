@@ -38,6 +38,12 @@
   "formula": "(V_pre - V_pulse) / 7 A",
   "pulse_protocol": "published 2C, 10 s discharge",
   "pulse_sample_elapsed_time_verified": false,
+  "raw_first_column_time_evidence": {
+    "scope": "all six cell 1 checkpoint CSVs listed below; source row indices are zero-based",
+    "rows_300_301_900_901": ["600", "600", "1798", "1800"],
+    "row_902_first_column": "",
+    "interpretation": "The official voltage difference uses rows 300/301 or 900/901. Rows 300 and 301 share the displayed 600 s value; after row 901 the second voltage block continues while the first time column is blank. This column does not establish a verified 10 s pulse-end sample for either mode."
+  },
   "exact_soc_available_all_checkpoints": false,
   "sources": [
     {

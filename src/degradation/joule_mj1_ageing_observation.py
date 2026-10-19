@@ -101,7 +101,10 @@ def load_cell_1_pulse_resistance_observations(
     0.1C-preparation mode and row 900 minus 901 for the 0.5C mode, then
     divides by 7 A. ``SOC_Data`` yields cell-specific SOC for RPT 100..400;
     the official extractor omits RPT 500, whose SOC auxiliary file is absent.
-    The elapsed time of the voltage sample is not inferred from raw rows.
+    The elapsed time of the voltage sample is not inferred from raw rows:
+    rows 300/301 share the first-column value 600 s, and the second mode
+    continues after that column becomes blank. The 10 s nominal pulse
+    duration is not a verified endpoint timestamp for the source delta-V.
     """
     data_root = Path(data_root or os.getenv("BETABATTERY_DATA_DIR", PROJECT_ROOT / "data"))
     lg_root = data_root / "LG_MJ1"
@@ -112,6 +115,12 @@ def load_cell_1_pulse_resistance_observations(
         raise ValueError("cell 1 DCIR source identity is not registered")
     if audit.get("official_dcir_extractor_cycles") != [100, 200, 300, 400]:
         raise ValueError("official DCIR extractor cycle coverage is not registered")
+    time_evidence = audit.get("raw_first_column_time_evidence", {})
+    expected_first_column = time_evidence.get("rows_300_301_900_901")
+    if expected_first_column != ["600", "600", "1798", "1800"] or time_evidence.get(
+        "row_902_first_column"
+    ) != "":
+        raise ValueError("pulse row time-column evidence differs from the registered audit")
     resistance = np.empty((6, 2, 17), dtype=np.float64)
     actual_soc = np.full((6, 2, 17), np.nan, dtype=np.float64)
     source_sha256 = {}
@@ -126,6 +135,8 @@ def load_cell_1_pulse_resistance_observations(
             rows = list(csv.reader(handle))
         if len(rows) != 1502 or any(len(row) != 35 for row in rows):
             raise ValueError(f"unexpected pulse source shape: {path.name}")
+        if [rows[index][0] for index in (300, 301, 900, 901)] != expected_first_column or rows[902][0] != "":
+            raise ValueError(f"pulse source time-column boundary changed: {path.name}")
         # These row indices come from official Process.DCIR_Data, not a
         # reconstructed clock. The last 600 second-mode rows have blank time.
         for mode_index, (pre, pulse, first) in enumerate(((300, 301, 1), (900, 901, 18))):
@@ -190,6 +201,7 @@ def load_cell_1_pulse_resistance_observations(
         "official_extractor_rpt_cycles": np.asarray([100, 200, 300, 400], dtype=np.int64),
         "actual_soc_available_all_checkpoints": False,
         "pulse_sample_elapsed_time_verified": False,
+        "pulse_voltage_sample_semantics": "source_pre_minus_first_selected_pulse_row_not_verified_10s_endpoint",
         "time_or_current_reconstructed": False,
     }
 
