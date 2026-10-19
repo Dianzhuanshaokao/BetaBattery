@@ -1,0 +1,125 @@
+{
+  "status": "failed",
+  "cell_id": 1,
+  "requested_cycle": 102,
+  "from_run": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_pilot/solver_precision",
+  "config_sha256": "e381ca660f3d20b9db5a1371ddea62b52811ac9d5a5d953c8ed739525dacd76e",
+  "parameter_truth_available": false,
+  "verdict_emitted": false,
+  "external_dryout_update_applied": false,
+  "numerical_projection": {
+    "kind": "explicit_boundary_numerical_projection",
+    "original_local_min_mol_m3": -6.080597906620721e-10,
+    "original_final_nodes_mol_m3": [
+      -8.643718704672887e-12,
+      -4.229457283330132e-10,
+      2.803425101836855e-14,
+      2.6569226906141472e-14,
+      -2.508038857948171e-10
+    ],
+    "projected_final_nodes_mol_m3": [
+      0.0,
+      0.0,
+      2.803425101836855e-14,
+      2.6569226906141472e-14,
+      0.0
+    ],
+    "maximum_allowed_undershoot_mol_m3": 1e-09,
+    "added_lithium_mol": 8.816521860195941e-16,
+    "maximum_allowed_added_lithium_mol": 1e-12,
+    "electrode_volume_m3": 6.46e-06,
+    "uniform_negative_electrode_nodes": 5,
+    "source_artifact_modified": false,
+    "projected_copy_last_state_modified": true,
+    "projected_solution_is_scientific_truth": false
+  },
+  "projected_source_state": {
+    "path": "projected_m101_state.pkl",
+    "sha256": "a3787cd768d71ecb3b7e357245d4a2c5a132847060ef77e940c6661c8c07f1d6",
+    "bytes": 65711083,
+    "serialization": "cloudpickle_trusted_local_pybamm_solution"
+  },
+  "input": {
+    "draw_index": 942,
+    "posterior_sha256": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
+    "source_summary_sha256": "adec87bce643beab0371950e99d2a971f65751a3fa0f16007ea9117d1bb3d835",
+    "source_state_sha256": "b45efb6f72998875411c4b77507364abaaf50f80af10ad1c11948e18c681b24f",
+    "seven_d_log10": [
+      -18.008423,
+      -4.282255,
+      -7.0,
+      -10.0,
+      -17.525828,
+      -8.546775,
+      -24.276558
+    ],
+    "source_state_was_projected": true
+  },
+  "cycle": {
+    "status": "failed",
+    "cell_id": 1,
+    "cycle_number": 102,
+    "phase": "ageing_cycle",
+    "protocol_code": "M",
+    "step_results": [
+      {
+        "phase": "CC1",
+        "event_completed": false,
+        "actual_termination": "missing_step_solution",
+        "discharge_capacity_change_ah": null,
+        "throughput_capacity_change_ah": null
+      },
+      {
+        "phase": "CV1",
+        "event_completed": false,
+        "actual_termination": "missing_step_solution",
+        "discharge_capacity_change_ah": null,
+        "throughput_capacity_change_ah": null
+      },
+      {
+        "phase": "CC2",
+        "event_completed": false,
+        "actual_termination": "missing_step_solution",
+        "discharge_capacity_change_ah": null,
+        "throughput_capacity_change_ah": null
+      },
+      {
+        "phase": "CV2",
+        "event_completed": false,
+        "actual_termination": "missing_step_solution",
+        "discharge_capacity_change_ah": null,
+        "throughput_capacity_change_ah": null
+      },
+      {
+        "phase": "discharge_CC",
+        "event_completed": false,
+        "actual_termination": "missing_step_solution",
+        "discharge_capacity_change_ah": null,
+        "throughput_capacity_change_ah": null
+      },
+      {
+        "phase": "discharge_CV",
+        "event_completed": false,
+        "actual_termination": "missing_step_solution",
+        "discharge_capacity_change_ah": null,
+        "throughput_capacity_change_ah": null
+      }
+    ],
+    "completed_event_count": 0,
+    "all_named_events_completed": false,
+    "external_dryout_reservoir_update_applied": false,
+    "initial_dead_lithium_parameter": "Initial negative dead lithium concentration [mol.m-3]",
+    "initial_dead_lithium_concentration_mol_m3": 1e-06,
+    "starting_state_provenance": {
+      "cell_id": 1,
+      "completed_cycle": 101,
+      "completed_event": "m_cycle_complete",
+      "protocol_code": "M",
+      "state_kind": "pybamm_solution",
+      "source": "joule_mj1_7d_forward.run_m_cycle"
+    },
+    "continuation_state_provenance": null,
+    "failure_message": "ModelError: No key set for variable 'Negative particle crack length [m]'. Make sure it is included in either model.rhs or model.algebraic in an unmodified form (e.g. not Broadcasted)",
+    "failure_traceback": "Traceback (most recent call last):\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/discretisations/discretisation.py\", line 1132, in _process_symbol\n    y_slices = self.y_slices[symbol]\n               ~~~~~~~~~~~~~^^^^^^^^\nKeyError: Variable(-0x42ceb6109e9df151, Negative particle crack length [m], children=[], domains={'primary': ['negative electrode'], 'secondary': ['current collector']})\n\nThe above exception was the direct cause of the following exception:\n\nTraceback (most recent call last):\n  File \"/home/zxsun/BetaBattery/src/degradation/joule_mj1_7d_forward.py\", line 489, in _run\n    solution = simulation.solve(**kwargs)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/simulation/simulation.py\", line 959, in solve\n    step_solution = solver.step(\n                    ^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/base_solver.py\", line 1457, in step\n    _, concatenated_initial_conditions = model.set_initial_conditions_from(\n                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/models/base_model.py\", line 1377, in set_initial_conditions_from\n    raise e\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/models/base_model.py\", line 1366, in set_initial_conditions_from\n    final_state = get_variable_state(var)\n                  ^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/models/base_model.py\", line 1347, in get_variable_state\n    var_data = solution[var_name]\n               ~~~~~~~~^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/solution.py\", line 880, in __getitem__\n    self.update(key)\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/solution.py\", line 699, in update\n    self._update_variable(variable)\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/solution.py\", line 729, in _update_variable\n    vars_pybamm = [\n                  ^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/solution.py\", line 730, in <listcomp>\n    model.get_processed_variable_or_event(name) for model in self.all_models\n    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/models/base_model.py\", line 357, in get_processed_variable_or_event\n    self.process_and_register_variable(name, value)\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/models/base_model.py\", line 395, in process_and_register_variable\n    value = self.symbol_processor(name=name, symbol=symbol)\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/models/symbol_processor.py\", line 72, in __call__\n    symbol = self.discretisation.process_equation(name, eqn=symbol)\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/discretisations/discretisation.py\", line 849, in process_equation\n    processed_eqn = self.process_symbol(eqn)\n                    ^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/discretisations/discretisation.py\", line 878, in process_symbol\n    discretised_symbol = self._process_symbol(symbol)\n                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/discretisations/discretisation.py\", line 1134, in _process_symbol\n    raise pybamm.ModelError(\npybamm.expression_tree.exceptions.ModelError: No key set for variable 'Negative particle crack length [m]'. Make sure it is included in either model.rhs or model.algebraic in an unmodified form (e.g. not Broadcasted)\n"
+  }
+}

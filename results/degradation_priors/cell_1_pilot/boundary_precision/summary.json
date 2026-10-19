@@ -1,0 +1,110 @@
+{
+  "status": "failed",
+  "purpose": "single_candidate_rpt100_to_m101_solver_feasibility_only",
+  "config_sha256": "e650166e0c1483518d8a15a0e4bb354782865377f1d1c2bc2310602ed8f2cfa9",
+  "parameter_truth_available": false,
+  "verdict_emitted": false,
+  "full_five_mechanism_equivalence_claimed": false,
+  "external_dryout_update_applied": false,
+  "timings_s": {
+    "input_and_model_construction": 0.22817104699788615,
+    "rpt100_discharge": 1.1445321179926395
+  },
+  "input": {
+    "draw_index": 942,
+    "posterior_sha256": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
+    "observation_sha256": "9b3e7e04f8c5a8843bb9776dddf39086d15cc7fa8a0f9b65b8fcef033327eb1a",
+    "seven_d_log10": [
+      -18.008423,
+      -4.282255,
+      -7.0,
+      -10.0,
+      -17.525828,
+      -8.546775,
+      -24.276558
+    ],
+    "seven_d_role": "feasibility_seed",
+    "pybamm_version": "26.4.3",
+    "rpt100_state": {
+      "role": "cell_1_RPT100_full_0p1C_discharge_start",
+      "draw_index": 942,
+      "theta_n_init": 0.6891247630119324,
+      "theta_p_init": 0.19516582787036896,
+      "initial_dead_lithium_concentration_mol_m3": 1e-06,
+      "dead_lithium_parameter_values_override_present": true,
+      "dead_lithium_model_initial_condition_applied": false,
+      "model_cycle101_start_solution_ready": false,
+      "next_required_transition": "run the RPT continuation; use its returned solution at M cycle 101"
+    },
+    "reservoir_state": {
+      "jelly_roll_electrolyte_volume_m3": 4.16214e-06,
+      "jelly_roll_lithium_mol": 0.004994568,
+      "jelly_roll_ec_mol": 0.01890027774,
+      "external_reservoir_volume_m3": 0.0,
+      "external_reservoir_lithium_mol": 0.0,
+      "external_reservoir_ec_mol": 0.0,
+      "effective_wetted_fraction": 1.0,
+      "source_status": "transfer_hypothesis",
+      "field_provenance": {
+        "jelly_roll_electrolyte_volume_m3": "MJ1 fixed geometry times nominal porosity; feasibility hypothesis for RPT100",
+        "jelly_roll_lithium_mol": "1200 mol/m3 times hypothetical jelly-roll volume; not measured",
+        "jelly_roll_ec_mol": "Li2025 Table 8 EC concentration 4541 mol/m3 times hypothetical jelly-roll volume; transfer hypothesis",
+        "external_reservoir_volume_m3": "zero-excess boundary of Li2025 Table 8 reference ratio 1.0; feasibility hypothesis",
+        "external_reservoir_lithium_mol": "zero external volume boundary; feasibility hypothesis",
+        "external_reservoir_ec_mol": "zero external volume boundary; feasibility hypothesis",
+        "effective_wetted_fraction": "fully wetted RPT100 sensitivity seed, not an observed dry-out state"
+      }
+    },
+    "parameter_keys_complete": true,
+    "transfer_warnings": [
+      "Table 6/8/9 and positive-volume-function values are transfer hypotheses, not MJ1 truth.",
+      "R_f remains the effective R_f/5 nm film mapping; no SEI thickness is inferred from it.",
+      "The 11D theta state is for RPT100 start and must not directly start cycle-101 M.",
+      "External dry-out evolution and Li/EC/volume conservation are not implemented here.",
+      "Dead-Li concentration is in ParameterValues but still needs model.initial_conditions override."
+    ]
+  },
+  "rpt100": {
+    "status": "failed",
+    "cell_id": 1,
+    "cycle_number": 100,
+    "phase": "rpt_discharge_conditioning",
+    "protocol_code": "DMMMM",
+    "step_results": [
+      {
+        "phase": "RPT_discharge_CC",
+        "event_completed": false,
+        "actual_termination": "missing_step_solution",
+        "discharge_capacity_change_ah": null,
+        "throughput_capacity_change_ah": null
+      },
+      {
+        "phase": "RPT_discharge_CV",
+        "event_completed": false,
+        "actual_termination": "missing_step_solution",
+        "discharge_capacity_change_ah": null,
+        "throughput_capacity_change_ah": null
+      }
+    ],
+    "completed_event_count": 0,
+    "all_named_events_completed": false,
+    "external_dryout_reservoir_update_applied": false,
+    "initial_dead_lithium_parameter": "Initial negative dead lithium concentration [mol.m-3]",
+    "initial_dead_lithium_concentration_mol_m3": 1e-06,
+    "starting_state_provenance": {
+      "cell_id": 1,
+      "rpt_cycle": 100,
+      "completed_event": "rpt100_effective_full_charge_state",
+      "state_kind": "parameter_values_initial_conditions",
+      "state_semantics": "rpt100_effective_state_plus_explicit_7d_degradation_initial_conditions",
+      "complete_7d_initial_conditions": true,
+      "source": "configs/joule_mj1_7d_boundary_precision.json explicit sensitivity state"
+    },
+    "continuation_state_provenance": null,
+    "failure_message": "SolverError: Maximum number of decreased steps occurred at t=0.0 (final SolverError: 'Error in Function::call for 'F' [IdasInterface] at .../casadi/core/function.cpp:1466:\nError in Function::call for 'F' [IdasInterface] at .../casadi/core/function.cpp:362:\n.../casadi/interfaces/sundials/idas_interface.cpp:599: IDACalcIC returned \"IDA_CONV_FAIL\". Consult IDAS documentation.'). For a full solution try reducing dt_max (currently, dt_max=600) and/or reducing the size of the time steps or period of the experiment. Set `return_solution_if_failed_early=True` to return the solution object up to the point where failure occured.",
+    "failure_traceback": "Traceback (most recent call last):\n  File \"/home/zxsun/BetaBattery/src/degradation/joule_mj1_7d_forward.py\", line 489, in _run\n    solution = simulation.solve(**kwargs)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/simulation/simulation.py\", line 985, in solve\n    raise error from error\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/simulation/simulation.py\", line 959, in solve\n    step_solution = solver.step(\n                    ^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/base_solver.py\", line 1483, in step\n    solution = self._integrate(model, t_eval, [model_inputs], t_interp)[0]\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/base_solver.py\", line 773, in _integrate\n    new_solution = self._integrate_single(\n                   ^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/casadi_solver.py\", line 299, in _integrate_single\n    raise pybamm.SolverError(\npybamm.expression_tree.exceptions.SolverError: Maximum number of decreased steps occurred at t=0.0 (final SolverError: 'Error in Function::call for 'F' [IdasInterface] at .../casadi/core/function.cpp:1466:\nError in Function::call for 'F' [IdasInterface] at .../casadi/core/function.cpp:362:\n.../casadi/interfaces/sundials/idas_interface.cpp:599: IDACalcIC returned \"IDA_CONV_FAIL\". Consult IDAS documentation.'). For a full solution try reducing dt_max (currently, dt_max=600) and/or reducing the size of the time steps or period of the experiment. Set `return_solution_if_failed_early=True` to return the solution object up to the point where failure occured.\n"
+  },
+  "m101": {
+    "status": "not_run_rpt100_failed"
+  }
+}

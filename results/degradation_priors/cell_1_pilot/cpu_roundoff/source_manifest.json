@@ -1,0 +1,17 @@
+{
+  "slurm_job_id": 38587,
+  "submitted_source_time_utc": "2026-10-18T11:44:42.649221+00:00",
+  "git_head": "77a847e14c7ff31228af0da84c30b54fe47ecc14",
+  "source_sha256": {
+    "configs/joule_mj1_7d_pilot.json": "e52eeb949e6edf667df2a59cf886f78c3fac8c5a4955d32cbafbc4d170a9073a",
+    "scripts/joule_mj1_7d_pilot.py": "35c4b1c7a9766205a34ede00ee74e2ca8e4d2231b8051fbc952507531c17ea70",
+    "slurm/joule_mj1_7d_pilot.sbatch": "74b17be039bf069ebc503d917674d377caffa874342f497e259c8f10f71ef2e0",
+    "src/degradation/joule_mj1_11d_input.py": "cd59f0adf5baa0db4065b02b16190fd600677fe5a108535ecfefde3a6b38ef46",
+    "src/degradation/joule_mj1_7d_fixed_parameters.py": "27db2743a8fecc1cd3d485edb4cd6fc5fc591da4cdc6f31d468d31b1f1064e3d",
+    "src/degradation/joule_mj1_7d_forward.py": "40a75b0ecf39f2609702d730df05311c85982bd4e3c17ee1b9eda0fc1d2322f0",
+    "src/degradation/joule_mj1_dryout.py": "fb1c73a200497ea0ff5bd985470ee5fcef2987db36fc8898dce025fb167aae06",
+    "src/degradation/joule_mj1_protocol.py": "e6dc110a38c00caf893490a08e69db42500ca238d61115bb6254e59ff6303910",
+    "src/degradation/li2025_7d_parameters.py": "6d0632297fb11bf78b73b9ddfc4855fadb9f33fd4c2ab7809480a576f190bae6",
+    "results/degradation_priors/joule_mj1_7d_transfer_audit.json": "993c9d157debca2f86def75107c5d55e32ca66cf529c812151e102a24dd44a58"
+  }
+}

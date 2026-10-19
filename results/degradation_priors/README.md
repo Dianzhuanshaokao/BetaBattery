@@ -44,3 +44,7 @@ RPT100的11D联合posterior draw锚定有效电化学参数和`theta_n/theta_p`�
 4. **识别与闭环分开。** 候选通道是逐圈容量、100–500圈RPT容量和仅RPT100–400实际SOC对齐的2C脉冲电阻。模型侧事件/取点合同已有实现，但尚无实际DFN执行；源电压样点elapsed-time未核实，likelihood也未定义。训练/检查点划分及误差尺度仍未定义。容量和电阻可由多种机理组合共同解释；即使以后形成条件posterior，也不能据拟合验收机理唯一性。LLI/LAM缺测，保持mask关闭。
 
 本提案不授权 Slurm、重训或发布7D posterior。`Issue #15` 应保持开放，直到模型、观测、数值对照及真实 P2D 回验满足其验收标准。
+
+## cell 1 单候选求解可行性
+
+用户后续要求继续打通7D仿真闭环；已在[独立结果目录](cell_1_pilot/README.md)登记一个有界CPUcompute可行性种子。`configs/joule_mj1_7d_pilot.json`明确指定RPT100联合11D draw、7D prior众数和逐字段来源标记的100圈潜在状态；它不是测得初态或7D posterior。`joule_mj1_7d_fixed_parameters.py`补齐当前DFN参数键，`joule_mj1_7d_forward.py`先执行RPT100名义0.1C放电再续接M101六步循环，`joule_mj1_dryout.py`提供独立保守储液账但尚未反馈进DFN。38588完成RPT100 2/2及M101 6/6命名事件，38608保存可复用状态但局部镀锂越零；38622恢复跨进程有名状态并完成M102 6/6事件，仍因新cycle局部负镀锂被物理门拒绝。各作业的来源、原始SHA、失败与数值证据见结果子目录。单循环事件完成不代表完整五机理、101–500圈或参数识别完成。

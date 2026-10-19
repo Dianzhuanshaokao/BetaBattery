@@ -22,6 +22,14 @@ Casadi safe、`rtol=atol=1e-3`、`x_n=x_p=r_n=r_p=20`、`x_s=10` 是当前 0.1C 
 
 `li2025_7d_parameters.py` 是参数运行层：从唯一 JSON 读取 log10 三角边际，当前按独立边际抽样，提供显式 RNG、坐标编解码、已有 PyBaMM 键的严格赋值、25 °C 固定上下文及机理选项。死锂衰减和镀锂/剥离速率经 PyBaMM 26.4.3 O'Kane 函数桥接进入 DFN 所需键；这是明确的公式迁移假设，尚无 MJ1 数值灵敏度或 Li2025 定制实现等价性验证。组件回归位于 `tests/test_li2025_7d_parameters.py`，但新函数桥接尚未运行对应测试。配置未登记参数相关结构；独立边际只实现现有 prior contract，不表示已完成 Joule 标定。此层可验证注册参数如何进入 PyBaMM 接口，不提供完整 MJ1 ageing parameter set，也没有 Joule forward/标定/后验结果。
 
+`joule_mj1_7d_fixed_parameters.py` 仅在显式11D joint draw、7D向量和100圈机理/储液状态下组装来源标注的迁移候选；`joule_mj1_7d_forward.py` 负责RPT100名义放电与随后单个M循环的事件/状态续接；`joule_mj1_dryout.py` 为外部Li/EC/液量账的保守变体，未直接改写固定电极宽度。这些模块仍属实验性；参数键齐全、死锂初值已注入或单循环求解成功，均不能替代完整干涸耦合、7D识别和101–500圈闭环。
+
+`joule_mj1_dryout_observables.py` 只从已完成的一段DFN Solution提取孔隙率、Li库存及SEI/裂纹面、正负极LAM损失；PyBaMM当前模型没有动态EC物质量，不能从其轨迹伪造溶剂账。多循环拼接Solution须先选出一个完整cycle再交给该入口，避免把RPT与M的增量混算。
+
+`joule_mj1_plating_projection.py` 是**仅用于数值续接诊断**的显式近零投影：要求原全时空镀锂越零和最后状态所补锂量都低于调用方给出的上限，原始轨迹/状态文件保持不变，另存投影副本和质量修正。投影分支不得称为未修正五机理P2D的物理验收，也不能掩盖后续cycle的新越零。
+
+`scripts/joule_mj1_7d_continue.py` 对可信SHA绑定的保存状态，从离散向量、变量切片和scale/reference重建有名物理初值，绕开跨进程反序列化后PyBaMM延迟变量查找失败。38622证明该交接可完成M102六事件，但M102新出现局部负镀锂状态，仍按物理门拒绝传播。
+
 当前 `configs/cell_specs/lg_mj1_spec.py::get_base_params_mj1()` 是 11D BOL/快照底座，不含 7D 模型要求的 ageing keys 和所有固定裂纹/析锂力学参数。`build_li2025_7d_dfn` 由调用方显式提供完整 `ParameterValues`，遇缺少目标键会中止；不自动加载 M50/O’Kane/VITO 或旧 `degradation_config.json` 作为 MJ1 值。
 
 已核对 Li2025 官方参考脚本：其干涸机理在 `Fun_NC.py::Cal_new_con_Update` 中跨循环更新电解液储液区体积、浓度和有效几何，不能用 PyBaMM 的 `SEI porosity change` 选项代替。`li2025_7d_model_options()` 仅启用 PyBaMM 内置的相关反应/孔隙率子模型；完整五机理模型和100圈内部状态续接仍待建立。来源差距与小批提案见 [7D 迁移审计](../../results/degradation_priors/README.md)。

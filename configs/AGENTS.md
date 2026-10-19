@@ -39,6 +39,11 @@
 | `sbi_0p1c_real_identification.json` | 真实单曲线 11D 反演合同（development/100 圈/cell 1、1,000 抽样、3 次 DFN 正向）+ `approved` 门与 `base_config_sha256` | 主线（mainline） |
 | `cell_specs/lg_mj1_spec.py` | 唯一同构参数化；根 §3.1 全部固定量 | 主线（mainline） |
 | `mj1_li2025_7d_informative_prior.json` | 7D 退化机理三角先验（根 §4）；由 `src/degradation/li2025_7d_parameters.py` 读取，当前仅支持组件级编码/参数映射，不消费于标定训练 | 主线（mainline） |
+| `joule_mj1_7d_pilot.json` | cell 1／RPT100联合11D draw 942、显式100圈机理/储液状态假设、7D prior众数与CPUcompute单候选RPT100→M101求解合同；只检查数值可行性，不是参数识别或寿命预算 | 实验性（experimental） |
+| `joule_mj1_7d_plating_seed.json` | 仅改变pilot的100圈镀锂初始浓度为显式0.1 mol/m³，并启用全过程非负状态门；不是MJ1实测初态 | 实验性（experimental） |
+| `joule_mj1_7d_solver_scale.json` | 沿用上一候选物理状态，仅改变PyBaMM镀锂变量数值scale及Casadi容差以检查非负性；不修改7D prior或物理参数 | 实验性（experimental） |
+| `joule_mj1_7d_solver_precision.json` | 沿用solver_scale物理状态与scale，进一步收紧Casadi容差以核验M101近零镀锂负值是否为数值误差 | 实验性（experimental） |
+| `joule_mj1_7d_boundary_precision.json` | 同一物理候选和数值scale，最后一次进一步收紧Casadi容差；若仍未通过非负门，不据求解事件推进M102 | 实验性（experimental） |
 
 只有 `sbi_0p1c_training.json` 携带**训练授权门**：`approved`/`training_allowed` 必须为 true 且 `authorization` 是具名人类字符串，`authorization_scope ∈ ("registered_recipe","smoke")`。校验器在任何 torch 代码之前抛错；`smoke` 必须显式给 `--epochs` 且 ≤ `SMOKE_EPOCH_CAP`。授权只允许运行，不代替排期。`sbi_0p1c_real_identification.json` 另有自己的审批字段：`approved` 必须为 true、`training_allowed`/`replace_failed_candidates` 必须为 false、`base_config_sha256` 须与 `sbi_0p1c_physical_prior.json` 相符，且协议/prior/观测**不在本文件复写**——由 `load_config` 与 base 合并，base 是唯一权威。
 

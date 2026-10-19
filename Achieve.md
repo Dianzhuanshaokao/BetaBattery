@@ -275,3 +275,34 @@
 - 官方Zenodo脚本包重新下载后的SHA-256与既有审计完全一致。逐行检查 `Fun_NC.py::Cal_new_con_Update` 发现：EC消耗体积使用平面及裂纹SEI的LLI之和，而补液分支EC摩尔账只减平面SEI的LLI；源函数还明示一个应为零却不为零的孔隙/SEI体积差诊断，并会改写 `Electrode width [m]` 表示干涸。后一操作与冻结MJ1物理几何相冲突。因此不能原样移植并声称EC/体积守恒；精确源式与限制已记录在逐键审计。
 
 本阶段只执行Python AST、JSON解析、局部文档链接与Git差异静态检查；未运行新测试、DFN、Slurm、后验或闭环。模型仍缺来源合格的100圈老化内部状态、若干固定力学/体积变化函数、Li2025外部储液区干涸更新及容量/R误差模型；脉冲源样点的实际经过时间也未确认。因此新增接口是后续小批数值检查的前提，不是已完成7D识别。新增代码与审计为保留交付物，未新增大型results或scratch产物。
+
+## cell 1 7D 条件模型与 CPUcompute 单候选 pilot
+
+**当前状态：首个求解作业在输入核验阶段失败，未产生DFN数值闭环。** [固定参数候选](/home/zxsun/BetaBattery/src/degradation/joule_mj1_7d_fixed_parameters.py)以一个哈希核验的100圈11D联合draw、显式7D向量及逐字段标注的机理/储液初态构建PyBaMM 26.4.3参数；[前向入口](/home/zxsun/BetaBattery/src/degradation/joule_mj1_7d_forward.py)要求先完成RPT100名义0.1C放电，再续接M101六步循环，并把PyBaMM默认零dead-lithium初值改成显式参数。[干涸状态账](/home/zxsun/BetaBattery/src/degradation/joule_mj1_dryout.py)保留独立Li/EC/体积账与有效润湿比例，但尚未反馈进DFN；不能据此声称五机理已闭环。
+
+- [pilot配置](/home/zxsun/BetaBattery/configs/joule_mj1_7d_pilot.json)选择后验draw 942和7D prior众数，仅作求解可行性种子；100圈SEI、镀锂/死锂、裂纹、储液区均为明确的迁移/敏感性假设，不是测量值。[运行入口](/home/zxsun/BetaBattery/scripts/joule_mj1_7d_pilot.py)与[结果目录](/home/zxsun/BetaBattery/results/degradation_priors/cell_1_pilot/README.md)拒绝覆盖并保留失败证据。
+- 作业**38584**在CPUcompute/c5运行`00:10:30`，终态`FAILED`、ExitCode`1:0`。失败于11D后验加载的逐元素解码断言，RPT/M事件分别完成`0/2`和`0/6`；[summary.json](/home/zxsun/BetaBattery/results/degradation_priors/cell_1_pilot/summary.json)保留完整traceback，提交源码SHA记录在同目录`source_manifest.json`。
+- 在CPUcompute以相同NumPy 2.3.5独立量化该差异：1000×11物理数组中276个log解码元素相差约一个float64 ULP，最大绝对差`1.3878e-17`、最大相对差`2.2157e-16`；登录节点上逐元素全等。已将加载门改为线性坐标精确一致、log坐标仅允许`8·eps(float64)`相对舍入差，仍保留来源文件SHA核验。只读核验作业38586已获节点，但因原设5分钟上限到时`TIMEOUT`、未返回结果；Slurm拒绝用户延长该活跃作业的时间。它不能证明修正失败。新作业38587随后使用独立的`cell_1_pilot/cpu_roundoff/`输出树和修正源码运行，38584证据未覆盖。
+- 38587在CPUcompute/c5终态`FAILED`，耗时`00:05:28`。输入与7D模型构造用时约9.07秒；`ParameterValues.process_model`阶段因缺 `Typical plated lithium concentration [mol.m-3]` 而失败，RPT事件`0/2`、M未运行，无轨迹。失败traceback保存在[`cpu_roundoff/summary.json`](/home/zxsun/BetaBattery/results/degradation_priors/cell_1_pilot/cpu_roundoff/summary.json)。本地PyBaMM26.4.3 `OKane2022.py` 将该键设为1000 mol/m³，用于镀锂状态变量缩放，并非100圈镀锂浓度。已把它作为显式数值迁移假设加入固定参数入口；无求解`process_model`与`Simulation.build`检查均通过。独立结果目录`parameter_processing/`的CPUcompute作业38588已提交并登记提交源码SHA，数值终态待核。
+
+第三次独立作业**38588**在CPUcompute/c5终态`COMPLETED`、ExitCode`0:0`、walltime`00:07:07`。RPT100的0.1C CC/CV两步均到命名电压/电流事件，M101的CC1/CV1/CC2/CV2/放电CC/CV六步也全部到命名事件；`summary.json`记录输入/模型构造2.44s、RPT求解26.26s、M循环29.12s，`trajectories.npz`保留全部八步的时间、电压、电流和容量。Slurm stderr保留`mxstep steps taken before reaching tout`数值警告，求解器仍返回完成事件；没有把警告隐藏或称作全域稳定。该作业仍未应用外部干涸更新，也没有模拟100–400圈RPT脉冲。
+
+按已登记Q–V编码合同重算的[描述性RPT100对照](/home/zxsun/BetaBattery/results/degradation_priors/cell_1_pilot/parameter_processing/rpt100_qv_comparison.json)：模拟完整放电容量`3.1849356 Ah`，实测`3.1947100 Ah`，差`−0.0097744 Ah`；100点容量对齐电压RMS`0.02441 V`、最大绝对差`0.08875 V`。这只是一个显式初态/7D prior种子的前向响应，不提供参数真值或机理验收。cycle101模型放电CC+CV容量`3.1593685 Ah`，raw retention为`3.186629 Ah`，差约`−0.02726 Ah`；其测量与RPT容量基线分开保留。
+
+为使成功解可真正续接到后续循环，已新增完整PyBaMM Solution持久化和`joule_mj1_dryout_observables.py`的单cycle孔隙/Li/SEI损失提取。独立作业38604在CPUcompute/c9运行`00:08:53`，RPT100仍完成2/2事件，但标准`Solution.save`在pickle本地`get_base_params_mj1`闭包函数时报`AttributeError`，未执行M101；[失败summary](/home/zxsun/BetaBattery/results/degradation_priors/cell_1_pilot/state_continuation/summary.json)和RPT轨迹已保留，不完整4.6MB `.pending`状态文件按明确范围删除。`cloudpickle`在本机对同一7D DFN模型完成无求解序列化/恢复，并保留显式dead-lithium初值表达式；后续脚本改用SHA绑定的可信本地`cloudpickle`状态。独立作业38605随后运行于`cell_1_pilot/solution_serialization/`，终态与物理状态见下一段。当前仍**没有**7D posterior、外部干涸反馈、同口径模型脉冲R或真实101–500圈闭环；不能把38588的单循环成功解释为完整目标完成。
+
+38605在CPUcompute/c5终态`COMPLETED`，walltime`00:07:09`，再次完成RPT100 2/2、M101 6/6命名事件；`cloudpickle`状态文件分别约21MB、66MB，SHA与summary一致，DFN的孔隙、Li与SEI/裂纹面损失端点也成功提取。**物理接受门未通过：**显式近零镀锂初态`1e−6 mol/m³`演化为RPT末端`−1.3054e−4`、M末端`−9.0629e−3 mol/m³`；完成求解事件不等于非负状态合格，也不能从该状态推进M102。已在提取器与运行入口增加全cycle镀锂/死锂非负门，不裁剪负值。新配置`joule_mj1_7d_plating_seed.json`仅将RPT100镀锂初态设为`0.1 mol/m³`作显式敏感性假设，CPUcompute作业38606已提交；仍无参数真值或7D posterior。完整外部EC/储液区干涸反馈、实际RPT脉冲和长寿命闭环仍未实现。
+
+38606在CPUcompute/c5终态`FAILED`、walltime`00:05:44`，原因是新增物理状态门拒绝，不是求解异常：RPT100两步到事件，但全段镀锂最小值`−1.3464e−4 mol/m³`，M101按合同未运行。RPT state/轨迹SHA与[summary](/home/zxsun/BetaBattery/results/degradation_priors/cell_1_pilot/plating_state_sensitivity/summary.json)一致。读取保存解的离散状态切片定位越零约在RPT放电`t=32040 s`，接近CC截止；将初值从1e−6提高到0.1仍未消除越零。该状态变量的PyBaMM源参考scale为1000 mol/m³，远大于本候选浓度。随后把scale改为显式0.1 mol/m³、Casadi safe容差收紧至rtol1e−5/atol1e−8作为纯数值诊断，保持11D draw、7D物理参数和其余机理状态不变；无求解模型构造通过，独立作业38607结果见下一段。
+
+38607在CPUcompute/c5完成RPT100 2/2和M101 6/6命名事件，walltime`00:07:12`；但[summary](/home/zxsun/BetaBattery/results/degradation_priors/cell_1_pilot/solver_scale/summary.json)按全cycle物理门将状态标为`physical_state_rejected`。RPT最小镀锂为`+5.94e−12`，M101最小为`−2.95e−9 mol/m³`（结束值`−2.77e−9`），dead-Li仍非负；两份状态与轨迹SHA匹配，但负的M结束状态不用于M102。与38588宽容差分支相比，RPT/M容量仅差约0.21/0.38mAh，RPT Q–V RMS为24.46/24.41mV。更严格的`rtol=1e−7`、`atol=1e−12`数值诊断作业38608已提交，保留同一物理参数/初态、同一scale0.1；仍不裁剪浓度或宣称参数识别。
+
+38608在CPUcompute/c5终态`FAILED`、walltime`00:08:54`；RPT100 2/2、M101 6/6事件均完成，失败只因全cycle物理门拒绝。RPT镀锂最小值`+5.998e−12`，M101为`−2.124e−10 mol/m³`（结束值`−1.365e−10`），比38607的越零缩小约14倍；dead-Li仍非负，状态/轨迹SHA均与[summary](/home/zxsun/BetaBattery/results/degradation_priors/cell_1_pilot/solver_precision/summary.json)一致。stderr含Newton/linesearch和mxstep警告；当前不能把这个负状态交给M102。再提交一个保持物理参数、初态、scale不变、仅将Casadi容差设为rtol1e−10/atol1e−13的有界CPUcompute作业38620；其终态未核前不称通过非负门。如果仍越零，将停止单纯容差递进并转向明确的非负数值处理与锂账影响评估。
+
+38620在CPUcompute/c5终态`FAILED`，walltime`00:00:05`，RPT首个CC尚未形成step solution，Casadi/IDAS初始一致性报`IDACalcIC returned IDA_CONV_FAIL`，所以没有RPT/M轨迹或状态。再次收紧容差不构成可行解，本轮停止纯精度递进。进一步从38608保存解的离散状态切片核对，M101的**局部**镀锂最小值为`−6.08e−10 mol/m³`，比先前X平均最小值更负；物理门已转向全空间节点。M101最后五节点的负量在可信内存副本中逐节点投到零，需要补锂`8.82e−16 mol`（使用固定MJ1面积、负极厚度和本pilot的均匀5个x节点），远低于显式上限`1e−12 mol`；原始文件SHA保持不变，副本经cloudpickle round-trip后最后节点非负。此为**带质量修正的数值诊断**，非原模型物理通过。独立作业38621从投影副本尝试M102，要求新cycle全过程再过非负门，结果待核。
+
+38621在CPUcompute/c9终态`FAILED`，walltime`00:00:08`。源M101状态SHA匹配，投影修正`8.82e−16 mol`仍在界内，但新M102事件0/6；PyBaMM从跨进程反序列化的Solution读取`Negative particle crack length [m]`时发生变量映射错误。失败与完整traceback在[`m102_projection/summary.json`](/home/zxsun/BetaBattery/results/degradation_priors/cell_1_pilot/m102_projection/summary.json)。已增加只从原始离散向量及变量切片恢复有名物理状态的交接路径，待独立CPU作业确认；不能将38621称为M102闭环。
+
+38622在CPUcompute/c9终态`FAILED`（应用程序物理门拒绝），walltime`00:00:59`。跨进程交接恢复24个有名状态且不修改科学状态，M102六个命名事件全部完成，状态和轨迹SHA与[`summary.json`](/home/zxsun/BetaBattery/results/degradation_priors/cell_1_pilot/m102_state_handoff/summary.json)一致。M102局部镀锂最小值`−9.7818e−11 mol/m³`，死锂最小值`+0.04794 mol/m³`；按`−1e−12 mol/m³`物理门拒绝，不能继续传播M103。M102模拟容量3.157832Ah，实测3.18375Ah，差`−25.92mAh`，只是描述性结果。外部干涸反馈及7D posterior仍未完成。
+
+本轮结果整理：38622的投影M101副本与38621文件SHA相同，已以相对链接保留38622读取路径并回查SHA，减少约63MB重复存储；38622独立M102状态/轨迹继续保留。未提交作业且没有产物的`m102_continuation/`空方案目录已清除。源输入、既有成功/失败运行、日志和原始状态未删除。

@@ -1,0 +1,23 @@
+{
+  "cell_id": 1,
+  "rpt100_discharge_capacity_ah": 3.19471,
+  "cycling_101_discharge_capacity_ah": 3.186629,
+  "rpt100_pulse_r_mean_ohm_by_preparation": [
+    0.041916899159663866,
+    0.041658983193277294
+  ],
+  "rpt100_actual_soc_first_pct_by_preparation": [
+    36.3,
+    37.56
+  ],
+  "capacity_source_sha256": {
+    "cycling": "65db30d4fab145872052665a574b4a18b67b1ce56dd1f3c4cb3393facb109bfb",
+    "rpt": "437f22c893df69671846f601e25be53fda2ffa33b733f0771be1fae8427792e2"
+  },
+  "pulse_source_sha256": {
+    "raw/relaxation data/D/RAW CSV/D_1.csv": "a09d39062ac0ac39596e6efb6c88ba30c3763b993f19bb5b1f41ff4050fa4e26",
+    "raw/relaxation data/D/RAW CSV/SOC_D.csv": "c49dd8841f256fc1ce691882ebd1f81915e69526ad9ffb422bba7f811636c6c0"
+  },
+  "parameter_truth_available": false,
+  "verdict_emitted": false
+}

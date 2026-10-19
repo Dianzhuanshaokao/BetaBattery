@@ -1,0 +1,11 @@
+{
+  "status": "failed",
+  "purpose": "single_candidate_rpt100_to_m101_solver_feasibility_only",
+  "config_sha256": "e52eeb949e6edf667df2a59cf886f78c3fac8c5a4955d32cbafbc4d170a9073a",
+  "parameter_truth_available": false,
+  "verdict_emitted": false,
+  "full_five_mechanism_equivalence_claimed": false,
+  "external_dryout_update_applied": false,
+  "exception": "ValueError: stored 11D physical draws do not decode from model coordinates",
+  "traceback": "Traceback (most recent call last):\n  File \"/home/zxsun/BetaBattery/scripts/joule_mj1_7d_pilot.py\", line 153, in main\n    candidate, forward, bundle = _candidate(config, args.data_root, args.results_root)\n                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/zxsun/BetaBattery/scripts/joule_mj1_7d_pilot.py\", line 59, in _candidate\n    bundle = load_cell_1_100_cycle_11d_input(data_root=data_root, results_root=results_root)\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/zxsun/BetaBattery/src/degradation/joule_mj1_11d_input.py\", line 114, in load_cell_1_100_cycle_11d_input\n    raise ValueError(\"stored 11D physical draws do not decode from model coordinates\")\nValueError: stored 11D physical draws do not decode from model coordinates\n"
+}
