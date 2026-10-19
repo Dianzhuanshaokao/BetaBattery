@@ -31,6 +31,11 @@ def _source_cycle_record(source: dict, *, allow_rejected: bool) -> tuple[dict, d
         record = source["cycle"]
         state_info = source.get("continuation_state")
         expected_status = "physical_state_rejected" if allow_rejected else "one_m_cycle_continued"
+    elif isinstance(source.get("cycles"), list) and source["cycles"]:
+        last_entry = source["cycles"][-1]
+        record = last_entry["forward"]
+        state_info = last_entry.get("continuation_state")
+        expected_status = "physical_state_rejected" if allow_rejected else "completed_bounded_rollout"
     else:
         raise ValueError("source contains no registered completed M cycle")
     if source.get("status") != expected_status:
