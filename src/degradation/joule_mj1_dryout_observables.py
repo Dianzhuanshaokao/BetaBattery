@@ -18,6 +18,8 @@ _VARIABLES = {
     "positive_porosity": "X-averaged positive electrode porosity",
     "electrolyte_lithium_mol": "Total lithium in electrolyte [mol]",
     "particle_lithium_mol": "Total lithium in particles [mol]",
+    "total_lithium_lost_mol": "Total lithium lost [mol]",
+    "side_reaction_lithium_loss_mol": "Total lithium lost to side reactions [mol]",
     "planar_sei_lithium_loss_mol": "Loss of lithium to negative SEI [mol]",
     "crack_sei_lithium_loss_mol": "Loss of lithium to negative SEI on cracks [mol]",
     "plating_lithium_loss_mol": "Loss of lithium to negative lithium plating [mol]",
@@ -109,6 +111,21 @@ def extract_joule_mj1_dryout_observables(solution) -> dict:
         )
     ):
         raise ValueError("cumulative SEI or LAM lithium-loss variable decreased beyond numerical tolerance")
+    inventory_loss = -sum(
+        values[name][1] - values[name][0]
+        for name in ("electrolyte_lithium_mol", "particle_lithium_mol")
+    )
+    total_lost_increment = (
+        values["total_lithium_lost_mol"][1] - values["total_lithium_lost_mol"][0]
+    )
+    side_reaction_increment = (
+        values["side_reaction_lithium_loss_mol"][1]
+        - values["side_reaction_lithium_loss_mol"][0]
+    )
+    lam_loss = (
+        loss_increments["negative_lam_lithium_loss_mol"]
+        + loss_increments["positive_lam_lithium_loss_mol"]
+    )
     minimum_concentration = {
         name: _minimum(batch, _VARIABLES[name])
         for name in (
@@ -134,6 +151,17 @@ def extract_joule_mj1_dryout_observables(solution) -> dict:
         "pore_volume_m3": pore_volume,
         "endpoint_values": values,
         "loss_increments_mol": loss_increments,
+        "lithium_balance_diagnostics_mol": {
+            "inventory_loss": inventory_loss,
+            "total_lost_increment": total_lost_increment,
+            "side_reaction_loss_increment": side_reaction_increment,
+            "lam_loss_increment": lam_loss,
+            "inventory_vs_total_lost_residual": inventory_loss - total_lost_increment,
+            "inventory_vs_side_reactions_plus_lam_residual": (
+                inventory_loss - side_reaction_increment - lam_loss
+            ),
+        },
+        "mechanism_balance_claimed": False,
         "minimum_concentration_mol_m3": minimum_concentration,
         "minimum_local_concentration_mol_m3": minimum_local_concentration,
         "physical_state_valid": not physical_rejections,

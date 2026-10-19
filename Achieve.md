@@ -306,3 +306,5 @@
 38622在CPUcompute/c9终态`FAILED`（应用程序物理门拒绝），walltime`00:00:59`。跨进程交接恢复24个有名状态且不修改科学状态，M102六个命名事件全部完成，状态和轨迹SHA与[`summary.json`](/home/zxsun/BetaBattery/results/degradation_priors/cell_1_pilot/m102_state_handoff/summary.json)一致。M102局部镀锂最小值`−9.7818e−11 mol/m³`，死锂最小值`+0.04794 mol/m³`；按`−1e−12 mol/m³`物理门拒绝，不能继续传播M103。M102模拟容量3.157832Ah，实测3.18375Ah，差`−25.92mAh`，只是描述性结果。外部干涸反馈及7D posterior仍未完成。
 
 本轮结果整理：38622的投影M101副本与38621文件SHA相同，已以相对链接保留38622读取路径并回查SHA，减少约63MB重复存储；38622独立M102状态/轨迹继续保留。未提交作业且没有产物的`m102_continuation/`空方案目录已清除。源输入、既有成功/失败运行、日志和原始状态未删除。
+
+补齐旧结果的锂账：从38608保存的RPT100和M101 PyBaMM状态向量按变量切片读取正负极LAM累计量，原状态SHA均匹配。负极LAM增量分别为`4.37718e−7`和`2.26478e−6 mol`，正极在这两段约为零。以已有颗粒/电解液锂库存、SEI和净镀锂损失计算，库存减机理损失残差分别为`−2.06933e−10`和`−1.60315e−9 mol`；可复算报告见[`lithium_balance_audit.json`](/home/zxsun/BetaBattery/results/degradation_priors/cell_1_pilot/solver_precision/lithium_balance_audit.json)。这证明此前未列LAM是主要账目差额来源，但不是外部EC/储液区守恒验收，也不能使M101负镀锂状态合格。新的单循环提取器会直接列出LAM及两种锂账残差，尚未在新DFN运行中核验。

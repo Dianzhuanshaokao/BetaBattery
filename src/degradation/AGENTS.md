@@ -24,7 +24,7 @@ Casadi safe、`rtol=atol=1e-3`、`x_n=x_p=r_n=r_p=20`、`x_s=10` 是当前 0.1C 
 
 `joule_mj1_7d_fixed_parameters.py` 仅在显式11D joint draw、7D向量和100圈机理/储液状态下组装来源标注的迁移候选；`joule_mj1_7d_forward.py` 负责RPT100名义放电与随后单个M循环的事件/状态续接；`joule_mj1_dryout.py` 为外部Li/EC/液量账的保守变体，未直接改写固定电极宽度。这些模块仍属实验性；参数键齐全、死锂初值已注入或单循环求解成功，均不能替代完整干涸耦合、7D识别和101–500圈闭环。
 
-`joule_mj1_dryout_observables.py` 只从已完成的一段DFN Solution提取孔隙率、Li库存及SEI/裂纹面、正负极LAM损失；PyBaMM当前模型没有动态EC物质量，不能从其轨迹伪造溶剂账。多循环拼接Solution须先选出一个完整cycle再交给该入口，避免把RPT与M的增量混算。
+`joule_mj1_dryout_observables.py` 只从已完成的一段DFN Solution提取孔隙率、Li库存、总锂/副反应损失及SEI/裂纹面、正负极LAM损失，并报告库存与机理账残差；残差暂不设为科学通过门。`scripts/joule_mj1_7d_lithium_audit.py`能从已有SHA核验Solution的状态向量补读LAM并审计旧结果。PyBaMM当前模型没有动态EC物质量，不能从其轨迹伪造溶剂账。多循环拼接Solution须先选出一个完整cycle再交给该入口，避免把RPT与M的增量混算。
 
 `joule_mj1_plating_projection.py` 是**仅用于数值续接诊断**的显式近零投影：要求原全时空镀锂越零和最后状态所补锂量都低于调用方给出的上限，原始轨迹/状态文件保持不变，另存投影副本和质量修正。投影分支不得称为未修正五机理P2D的物理验收，也不能掩盖后续cycle的新越零。
 

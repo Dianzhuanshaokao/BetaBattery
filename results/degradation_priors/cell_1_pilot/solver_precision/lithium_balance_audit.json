@@ -1,0 +1,52 @@
+{
+  "kind": "saved_state_lithium_balance_audit",
+  "source_summary_sha256": "adec87bce643beab0371950e99d2a971f65751a3fa0f16007ea9117d1bb3d835",
+  "source_config_sha256": "e381ca660f3d20b9db5a1371ddea62b52811ac9d5a5d953c8ed739525dacd76e",
+  "rpt100": {
+    "state_sha256": "a52a43df6550e9a23a0aa236ae90c29296c2122920b93c3def1b260fe8d63e4a",
+    "source_cycle_status": "completed",
+    "lam_state_endpoints": {
+      "negative_lam_lithium_loss_mol": {
+        "start_mol": 0.0,
+        "end_mol": 4.377181404047482e-07,
+        "increment_mol": 4.377181404047482e-07
+      },
+      "positive_lam_lithium_loss_mol": {
+        "start_mol": 0.0,
+        "end_mol": 0.0,
+        "increment_mol": 0.0
+      }
+    },
+    "particle_plus_electrolyte_inventory_loss_mol": 6.167849131764273e-05,
+    "recorded_sei_plus_plating_loss_mol": 6.124098011001217e-05,
+    "lam_loss_mol": 4.377181404047482e-07,
+    "inventory_minus_mechanism_residual_mol": -2.0693277419045765e-10,
+    "external_reservoir_and_ec_included": false,
+    "physical_state_valid": true
+  },
+  "m101": {
+    "state_sha256": "b45efb6f72998875411c4b77507364abaaf50f80af10ad1c11948e18c681b24f",
+    "source_cycle_status": "completed",
+    "lam_state_endpoints": {
+      "negative_lam_lithium_loss_mol": {
+        "start_mol": 4.377181404047482e-07,
+        "end_mol": 2.7025013755988082e-06,
+        "increment_mol": 2.26478323519406e-06
+      },
+      "positive_lam_lithium_loss_mol": {
+        "start_mol": 0.0,
+        "end_mol": 2.2816695879616774e-26,
+        "increment_mol": 2.2816695879616774e-26
+      }
+    },
+    "particle_plus_electrolyte_inventory_loss_mol": 7.892674894615769e-05,
+    "recorded_sei_plus_plating_loss_mol": 7.66635688656509e-05,
+    "lam_loss_mol": 2.26478323519406e-06,
+    "inventory_minus_mechanism_residual_mol": -1.6031546872638133e-09,
+    "external_reservoir_and_ec_included": false,
+    "physical_state_valid": false
+  },
+  "claim": "descriptive DFN lithium accounting only; no EC or reservoir closure",
+  "parameter_truth_available": false,
+  "verdict_emitted": false
+}
