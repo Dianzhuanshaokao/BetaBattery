@@ -34,6 +34,8 @@ Casadi safe、`rtol=atol=1e-3`、`x_n=x_p=r_n=r_p=20`、`x_s=10` 是当前 0.1C 
 
 `scripts/joule_mj1_7d_rollout.py`在单个RPT区间内逐圈执行名义M协议，每圈保存事件、来源容量描述、局部状态门和独立精简检查点；任一失败停止，不跳过圈或跨越未执行的RPT边界。38629完成M106–M110，38630从其末态跨作业完成M111；仍属于同一单候选技术链，没有参数扰动、外部干涸反馈或真实脉冲R回验。
 
+`joule_mj1_wetting.py`是实验性**传输部分**的干涸反馈：反应驱动孔体积以固定MJ1物理几何另存，边界润湿比例乘结构孔隙率形成液相填充体积分数供电解液浓度/Bruggeman传输使用；不把源脚本的有效宽度写入物理`Electrode width`。`JouleMj1SevenDForward(electrolyte_wetting_fraction=...)`仅对显式输入启用此模型。38631验证比例1与原DFN几乎重合、RPT100审计比例产生小容量响应；但该比例不是M111的已传播外部状态。反应有效面积、EC动力学和逐圈外部账尚未耦合，不能标为完整Li2025/MJ1干涸模型。
+
 当前 `configs/cell_specs/lg_mj1_spec.py::get_base_params_mj1()` 是 11D BOL/快照底座，不含 7D 模型要求的 ageing keys 和所有固定裂纹/析锂力学参数。`build_li2025_7d_dfn` 由调用方显式提供完整 `ParameterValues`，遇缺少目标键会中止；不自动加载 M50/O’Kane/VITO 或旧 `degradation_config.json` 作为 MJ1 值。
 
 已核对 Li2025 官方参考脚本：其干涸机理在 `Fun_NC.py::Cal_new_con_Update` 中跨循环更新电解液储液区体积、浓度和有效几何，不能用 PyBaMM 的 `SEI porosity change` 选项代替。`li2025_7d_model_options()` 仅启用 PyBaMM 内置的相关反应/孔隙率子模型；完整五机理模型和100圈内部状态续接仍待建立。来源差距与小批提案见 [7D 迁移审计](../../results/degradation_priors/README.md)。
