@@ -38,6 +38,12 @@ Casadi safe、`rtol=atol=1e-3`、`x_n=x_p=r_n=r_p=20`、`x_s=10` 是当前 0.1C 
 
 `joule_mj1_dryout_bridge.py`从完成的单循环物理孔体积、液相Li、SEI/裂纹面损失及LAM/镀锂变化构造一次有独立候选余额的Li/EC/液量更新。`scripts/joule_mj1_7d_dryout_transport_pilot.py`和`..._continue.py`只在侧账与局部物理门接受后向下一圈传输DFN输入润湿比例，保存源/结果SHA、余额和精简状态。38667/38668分别核实RPT100→M101和M101→M102两个边界的Li/EC账及DFN液体体积交接；当前数值Li容许量`2e−9 mol`是实验性假设，不是测量噪声。该链仍未缩放嵌锂/SEI/镀锂反应有效面积或实现EC独立动力学。`scripts/joule_mj1_7d_response.py`的8次固定扰动证明七个坐标可进入短协议响应，但正极LAM/负极开裂对容量极弱，不能据此宣称可辨识或后验成立。
 
+`joule_mj1_lithium_balance.py`按RPT100锚点后的**增量**把活性颗粒、JR液相、外部储液、SEI、镀锂/死锂和非活性LAM锂池分账；不把100圈之前未知的非活性锂绝对库存置零。`results/degradation_priors/cell_1_dryout_transport_feedback/lithium_pool_audit.json`用已接受的RPT100/M101/M102账和源SHA登记相对总锂余额；若以后改变反应面积模型或侧账规则，须重新核验该平衡，不能复用旧数值。
+
+实验性润湿模型的`reaction_area_feedback=True`分支让主反应接口利用度、平面/裂纹面SEI的体积源及状态RHS、镀锂体积源使用同一润湿比例，保持plated→dead内部化学转移原式。`joule_mj1_7d_dryout_reaction_area_pilot.json`仅定义M101/M102各一次技术尝试；两圈的事件、局部状态与Li/EC/液量门已有技术证据，独立相对锂池审计位于对应结果目录。EC仍无独立动力学，初态/储液仍是迁移假设，不代表完整模型或后验验收。
+
+所选`interstitial-diffusion limited` SEI速率没有EC浓度的直接动力学项，与官方Li2025扫描笔记本一致；不得为了补“EC动力学缺口”改成另一SEI机理。EC消费/液量仍须守账。干涸模型尚缺固定几何下可达活性物质量及可达/干燥非活性固相锂的守恒交换；仅改变传输与反应面积不能证明已实现源模型有效宽度减少的容量作用。依据与边界见[EC作用范围审计](../../results/degradation_priors/ec_feedback_scope_audit.json)。
+
 当前 `configs/cell_specs/lg_mj1_spec.py::get_base_params_mj1()` 是 11D BOL/快照底座，不含 7D 模型要求的 ageing keys 和所有固定裂纹/析锂力学参数。`build_li2025_7d_dfn` 由调用方显式提供完整 `ParameterValues`，遇缺少目标键会中止；不自动加载 M50/O’Kane/VITO 或旧 `degradation_config.json` 作为 MJ1 值。
 
 已核对 Li2025 官方参考脚本：其干涸机理在 `Fun_NC.py::Cal_new_con_Update` 中跨循环更新电解液储液区体积、浓度和有效几何，不能用 PyBaMM 的 `SEI porosity change` 选项代替。`li2025_7d_model_options()` 仅启用 PyBaMM 内置的相关反应/孔隙率子模型；完整五机理模型和100圈内部状态续接仍待建立。来源差距与小批提案见 [7D 迁移审计](../../results/degradation_priors/README.md)。
@@ -57,6 +63,7 @@ Joule 的跨电芯共享/分层 7D 结构尚待确认，不能将旧"十颗 VITO
 
 - Joule 公开 M/D/H 为名义协议，未恢复完整 ageing waveform/静置/日历时间；不能把总容量或 500 圈表变成精确长期回放。每 100 圈 RPT 为观测身份；初始内部状态与准备过程未知时不强行赋 RPT 退化或置零。**Joule 现有 Q–V 始于 100 圈，不称真实 fresh BOL。**
 - cell 1 的 `joule_mj1_ageing_observation.py` 候选电阻仅覆盖官方导出器处理且有实际SOC辅助表的 RPT100–400；500圈原始压差只作探索性记录。`joule_mj1_pulse_diagnostic.py` 只定义模型事件及取样资格，不凭名义SOC、Q–V或旧清洗时间生成波形；`joule_mj1_7d_comparison.py` 只输出容量/R的对齐残差，不定义似然或参数真值。
+- `joule_mj1_pulse_diagnostic.py::run_nominal_rpt_pulse` 另提供从显式PyBaMM状态运行单个rest–2C/10s–rest名义脉冲的入口，`extract_nominal_pulse_diagnostic` 分列模型首样点与10秒末端电压降；不能把任一值自动送入上述严格源对齐残差，源样点经过时间与目标SOC准备状态仍须核实。
 - 共享/分层 7D 及工厂规模/分层待确认；旧 VITO 六层 6000 主干/120000 分叉、`sbi_lg_mj1/bol_comparison` 与 VITO 0.5C 锚定/90→10% 初始化的**实现**属 §1 的未验收骨架（曾删除、2026-10-13 回滚），其**结果**按根 §1/data §1 保留为后线证据，不自动迁移、不改名为 Joule。VITO 长期工况含 17.23 天空档/driving 未复原，不能默认补成连续寿命。
 - 未来完整执行的 RPT 时间/退化单独记录，控制循环/EOL/reward 时间与 RPT 记账分开。数据字段保留 9D P2D、10D belief、9D std、4D 双动作、3D diagnostics/risks、6D privileged、11D/7D 参数与环境/来源——这些是 Stage B–F 的目标合同（根 §5），当前**无实现**。
 - 未来控制 MSCC/CV 协议继承根 §5，不能误称 Joule 原采集协议；温度/安全变量/终止与 fail-safe 不能靠经验伪值回退。

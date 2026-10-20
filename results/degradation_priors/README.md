@@ -52,3 +52,11 @@ RPT100的11D联合posterior draw锚定有效电化学参数和`theta_n/theta_p`�
 38631进一步用M111同一状态做三案M112模型形式探针：原DFN、润湿比例1和假设RPT100比例的实验性传输模型都完成六事件/局部状态门。新模型分开结构与液相孔体积，后两案相对原模型容量差约`−1.27e−9`/`−4.83e−6 Ah`。RPT100比例未传播到M111，且有效反应面积、EC动力学尚未耦合，因此仍不能称外部干涸闭环。
 
 后续[七维参数响应目录](cell_1_parameter_response/README.md)登记38666的固定8次、无补抽单坐标RPT100→M101审计；[干涸传输反馈目录](cell_1_dryout_transport_feedback/README.md)登记38667/38668的RPT100→M101→M102圈间Li/EC/液量账及润湿输入。两者均未使用真实电阻似然或产生7D posterior；干涸分支尚无反应面积和EC直接动力学反馈。
+
+## 反应面积与模型侧脉冲补齐
+
+[M112四案探针](cell_1_pilot/m112_reaction_area_probe/README.md)38672已核验面积反馈的数值响应与保存轨迹状态门；[Li/EC/液量和面积圈间链](cell_1_dryout_reaction_area_feedback/README.md)38688/38689完成M101/M102及独立相对锂池审计。固定MJ1几何、7D prior与11D条件输入沿用原合同，EC只经液量与润湿比例间接反馈。容量定义SOC假设下的[模型脉冲探针](cell_1_pulse_probe/README.md)用于补齐数值接口；源准备状态、样点时间与同口径R似然仍需解决，当前没有7D posterior。
+
+[EC作用范围复核](ec_feedback_scope_audit.json)核验了[官方Li2025脚本](https://zenodo.org/records/14995785)与当前PyBaMM方程：选定间隙扩散限速SEI没有EC浓度直接速率项，因此不以新增EC反应限速机理作为完成门。干涸的实际剩余缺口是固定几何下可达活性物质量与干燥非活性固相锂的守恒交换；传输/面积反馈尚不覆盖这一作用。
+
+状态交接修复逐次保留运行源码：38690的`joule_mj1_7d_continue.py`可从`e746d4a`恢复，38692对应`2da7bb5`、38693对应`60e5ebb`、38694对应`54d5fe8`；这些恢复点均与各自manifest登记SHA核对一致。旧报告不随源码修复改写为成功。

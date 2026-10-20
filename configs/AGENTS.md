@@ -47,6 +47,7 @@
 | `joule_mj1_7d_plating_scale_0p001.json` / `joule_mj1_7d_plating_scale_0p00001.json` | 保持同一物理候选与solver容差，仅依次设镀锂状态数值scale为0.001/0.00001 mol·m⁻³；文件名中的数值是实际scale，不是版本号；每次结果独立登记 | 实验性（experimental） |
 | `joule_mj1_7d_response.json` | 同一100圈11D draw/隐状态、固定8次RPT100→M101尝试：prior众数基准及七个单坐标众数到上界中点；失败不补抽，不按实测残差筛选；不是posterior预算 | 实验性（experimental） |
 | `joule_mj1_7d_dryout_transport_pilot.json` | SHA绑定RPT100起点、Li2025 EC体积参考、保守1:1 EC/SEI账、`2e−9 mol/1e−11 m³`明示数值门与传输润湿律；只授权当前有界技术pilot，不代表反应面积或EC动力学完成 | 实验性（experimental） |
+| `joule_mj1_7d_dryout_reaction_area_pilot.json` | 沿用上一合同的输入、Li/EC账与数值门，同时以统一润湿比例缩放主反应利用度及SEI/镀锂体积源；固定M101/M102各一次尝试，失败不补抽；EC仍只通过液量间接作用 | 实验性（experimental） |
 
 只有 `sbi_0p1c_training.json` 携带**训练授权门**：`approved`/`training_allowed` 必须为 true 且 `authorization` 是具名人类字符串，`authorization_scope ∈ ("registered_recipe","smoke")`。校验器在任何 torch 代码之前抛错；`smoke` 必须显式给 `--epochs` 且 ≤ `SMOKE_EPOCH_CAP`。授权只允许运行，不代替排期。`sbi_0p1c_real_identification.json` 另有自己的审批字段：`approved` 必须为 true、`training_allowed`/`replace_failed_candidates` 必须为 false、`base_config_sha256` 须与 `sbi_0p1c_physical_prior.json` 相符，且协议/prior/观测**不在本文件复写**——由 `load_config` 与 base 合并，base 是唯一权威。
 

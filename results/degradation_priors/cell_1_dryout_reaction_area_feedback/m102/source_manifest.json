@@ -1,0 +1,28 @@
+{
+  "submitted_source_time_utc": "2026-10-20T13:32:22.671177+00:00",
+  "git_head": "bc8702e8c043129520988092c2036df02c39b31c",
+  "source_sha256": {
+    "configs/joule_mj1_7d_dryout_reaction_area_pilot.json": "95e33453a00026c6cafe3b0539c6a00775eea0ba37662631ea16493459f5bd56",
+    "configs/joule_mj1_7d_plating_scale_0p00001.json": "d279b45344067768b90e3e9798b4539a8712963039da146125a6c891e8a1f396",
+    "configs/mj1_li2025_7d_informative_prior.json": "f18fd74d564aa27d0e9d28c75cbc87596f7792564404983d81d8bd2193356d6d",
+    "configs/cell_specs/lg_mj1_spec.py": "4050711abdc0eb02070724551bfe65c72e0468b01c6e60bd84386a21ece49e4e",
+    "scripts/joule_mj1_7d_dryout_transport_pilot.py": "743e070b9fdd26063c15b54f073726890328d9aa3076778514883b6ea6fe0619",
+    "scripts/joule_mj1_7d_dryout_transport_continue.py": "e91b79135ac40e1d55fc60dac7b9338162cbc1c27df23978384283262357bfdb",
+    "scripts/joule_mj1_7d_pilot.py": "d4c7ed9fd057bc1e4dd89e36a45daba98214f77e6b6ed5fcb64db6fce4084b5e",
+    "scripts/joule_mj1_7d_continue.py": "d59c3cdd006ab331bf9fd980cc1a2ff5c428fb073067ffbc44471d33f25a0dfc",
+    "src/degradation/joule_mj1_7d_forward.py": "52deb41b27d2acbd709dd054c1c1c1a817949d38c3e3c94f4e1ee3da721eabc1",
+    "src/degradation/joule_mj1_wetting.py": "360a4d2a19cbcdde0e92ba9018b101fa5a454ac7393ef224cbbc0d884706c76b",
+    "src/degradation/joule_mj1_dryout_bridge.py": "c9dfda57b3f8a5043b1b03f0dbe0274f15a2a60f084ab3c46e8d48af18eeef88",
+    "src/degradation/joule_mj1_dryout.py": "fb1c73a200497ea0ff5bd985470ee5fcef2987db36fc8898dce025fb167aae06",
+    "src/degradation/joule_mj1_dryout_observables.py": "953853ec8963a6b62eca0483c293ba798e1b8d55f63243a61fd2b0d16cbfc6bf",
+    "src/degradation/joule_mj1_protocol.py": "5349cea4adf44a8b0384d5479d84dbc01322eac28077544d1c9d6f9463217bf8",
+    "src/degradation/joule_mj1_7d_fixed_parameters.py": "f499bb41b4c40f63425a64ccf632dd4ef2bfeb7cb2d90a32cbb63e2c8e65e6e4",
+    "src/degradation/joule_mj1_11d_input.py": "cd59f0adf5baa0db4065b02b16190fd600677fe5a108535ecfefde3a6b38ef46",
+    "src/degradation/li2025_7d_parameters.py": "6d0632297fb11bf78b73b9ddfc4855fadb9f33fd4c2ab7809480a576f190bae6",
+    "slurm/joule_mj1_7d_dryout_transport_pilot.sbatch": "4e46d0ef21d2a3066627128df8ba0ecd741e5c23106d6785c331f3e504933891",
+    "slurm/joule_mj1_7d_dryout_transport_continue.sbatch": "d01c9b5a56c8ebed3fe7e9476d9039817b31d8d3bb8d4a1842dfdcaba431d618",
+    "results/degradation_priors/cell_1_dryout_reaction_area_feedback/summary.json": "890ab351523b9d6499397bac749259a05a78830ee5af2d6b7561338f6402ffe8",
+    "results/degradation_priors/cell_1_dryout_reaction_area_feedback/m101_state.pkl": "9b42687d40c43eb25e03b0e20ba20f444d80ddc5bbada69cdfb0c9f145a3c9af"
+  },
+  "slurm_job_id": 38689
+}

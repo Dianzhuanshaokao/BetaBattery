@@ -1,0 +1,13 @@
+{
+  "kind": "read_only_saved_state_postprocessing_without_DFN_solve",
+  "state_sha256": "5c212173fa1f4388c295d7eb02e705399409fecbe0a254e3b9abc539d06566c2",
+  "state_model_lookup_records": 1474,
+  "all_lookup_values_match_own_state_slices": true,
+  "relative_tolerance": 1e-12,
+  "absolute_tolerance": 1e-16,
+  "all_original_state_arrays_elementwise_unchanged": true,
+  "handoff_source_sha256": "e46a202e517e11e8c60530c8795d65df25b950a8d0969aa0e8680ad69ded9fdc",
+  "component_cases_passed": 4,
+  "scientific_state_modified": false,
+  "scope": "physical state variable postprocessing; excludes runtime DFN pulse success"
+}

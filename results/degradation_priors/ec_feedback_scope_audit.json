@@ -1,0 +1,40 @@
+{
+  "scope": "selected_interstitial_SEI_and_dryout_model_boundary",
+  "source_archive": {
+    "url": "https://zenodo.org/records/14995785",
+    "sha256": "b97ec00f7e063ecfa8eb3b3f727a764381fb89fc95415a586cf4a87b04db20cc",
+    "verified_by": "downloaded_to_memory_and_SHA_checked",
+    "notebook_member": "Reproduce_Li2024/Get_Input_files.ipynb",
+    "code_line_1based_after_concatenating_code_cells": [
+      272,
+      316,
+      363
+    ],
+    "selected_SEI_option": "interstitial-diffusion limited",
+    "dryout_member": "Reproduce_Li2024/Fun_NC.py",
+    "dryout_function": "Cal_new_con_Update",
+    "dryout_scope": "EC consumption, liquid/reservoir amounts and concentrations, and effective electrode width"
+  },
+  "independent_runtime_equation_evidence": {
+    "package": "pybamm",
+    "version": "26.4.3",
+    "package_relative_path": "models/submodels/interface/sei/sei_growth.py",
+    "sha256": "b85a1ae62c6e024737ead714d3f0fb8134a8a7796a6fbe2fde6b75cd50e376f3",
+    "interstitial_branch_lines": [
+      179,
+      183
+    ],
+    "EC_reaction_limited_is_separate_branch_start_line": 189,
+    "interstitial_current_directly_depends_on_EC_concentration": false
+  },
+  "inference": {
+    "direct_EC_kinetics_required_by_selected_SEI_model": false,
+    "changing_to_EC_reaction_limited_would_change_scientific_model": true,
+    "EC_amount_and_liquid_volume_still_require_audit": true,
+    "transport_and_reaction_area_feedback_does_not_prove_accessible_active_material_loss": true,
+    "remaining_dryout_gap": "Conserved exchange between wetted accessible solid lithium and dry inactive solid lithium with fixed MJ1 physical geometry; current area utilisation branch changes transport and kinetics but retains the full particle inventory."
+  },
+  "source_equivalence_claimed": false,
+  "parameter_truth_available": false,
+  "verdict_emitted": false
+}

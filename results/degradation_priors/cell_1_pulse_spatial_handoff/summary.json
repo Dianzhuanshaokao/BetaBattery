@@ -1,0 +1,50 @@
+{
+  "status": "failed",
+  "purpose": "two_mode_model_pulse_feasibility_with_capacity_defined_SOC",
+  "parameter_truth_available": false,
+  "verdict_emitted": false,
+  "source_preparation_soc_state_verified": false,
+  "source_matched_resistance_claimed": false,
+  "external_ledger_updated_during_preparation_or_pulse": false,
+  "state_hypothesis": "charge_from_model_RPT100_discharge_end_by_actual_source_SOC_fraction_times_model_RPT_capacity",
+  "modes": {
+    "charge_0p1c": {
+      "status": "failed",
+      "state_handoff": {
+        "kind": "physical_state_vector_name_cache",
+        "state_variable_count": 24,
+        "source_model_name": "Doyle-Fuller-Newman model",
+        "state_model_expression_cache_rebuilt": true,
+        "source_model_count": 2,
+        "scientific_state_modified": false
+      },
+      "exception": "KeyError: Variable(-0x4ebd3c2878c6ba31, Negative electrode porosity times concentration [mol.m-3], children=[], domains={'primary': ['negative electrode'], 'secondary': ['current collector']})",
+      "traceback": "Traceback (most recent call last):\n  File \"/home/zxsun/BetaBattery/scripts/joule_mj1_7d_pulse_probe.py\", line 115, in main\n    prepared = simulation.solve(starting_solution=state, calc_esoh=False, inputs=inputs)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/simulation/simulation.py\", line 1078, in solve\n    self._solution = self._solution + cycle_solution\n                     ~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/solution.py\", line 1118, in __add__\n    new_sol = Solution(\n              ^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/solution.py\", line 348, in __init__\n    self.check_ys_are_not_too_large()\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/solution.py\", line 478, in check_ys_are_not_too_large\n    y_var = self[var.name](t)\n            ~~~~^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/solution.py\", line 880, in __getitem__\n    self.update(key)\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/solution.py\", line 699, in update\n    self._update_variable(variable)\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/solution.py\", line 729, in _update_variable\n    vars_pybamm = [\n                  ^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/solution.py\", line 730, in <listcomp>\n    model.get_processed_variable_or_event(name) for model in self.all_models\n    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/models/base_model.py\", line 357, in get_processed_variable_or_event\n    self.process_and_register_variable(name, value)\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/models/base_model.py\", line 395, in process_and_register_variable\n    value = self.symbol_processor(name=name, symbol=symbol)\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/models/symbol_processor.py\", line 72, in __call__\n    symbol = self.discretisation.process_equation(name, eqn=symbol)\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/discretisations/discretisation.py\", line 849, in process_equation\n    processed_eqn = self.process_symbol(eqn)\n                    ^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/discretisations/discretisation.py\", line 878, in process_symbol\n    discretised_symbol = self._process_symbol(symbol)\n                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/discretisations/discretisation.py\", line 1157, in _process_symbol\n    self.y_slices[child_no_scale] = self.y_slices[child]\n                                    ~~~~~~~~~~~~~^^^^^^^\nKeyError: Variable(-0x4ebd3c2878c6ba31, Negative electrode porosity times concentration [mol.m-3], children=[], domains={'primary': ['negative electrode'], 'secondary': ['current collector']})\n"
+    },
+    "charge_0p5c": {
+      "status": "failed",
+      "state_handoff": {
+        "kind": "physical_state_vector_name_cache",
+        "state_variable_count": 24,
+        "source_model_name": "Doyle-Fuller-Newman model",
+        "state_model_expression_cache_rebuilt": true,
+        "source_model_count": 2,
+        "scientific_state_modified": false
+      },
+      "exception": "KeyError: Variable(-0x4ebd3c2878c6ba31, Negative electrode porosity times concentration [mol.m-3], children=[], domains={'primary': ['negative electrode'], 'secondary': ['current collector']})",
+      "traceback": "Traceback (most recent call last):\n  File \"/home/zxsun/BetaBattery/scripts/joule_mj1_7d_pulse_probe.py\", line 115, in main\n    prepared = simulation.solve(starting_solution=state, calc_esoh=False, inputs=inputs)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/simulation/simulation.py\", line 1078, in solve\n    self._solution = self._solution + cycle_solution\n                     ~~~~~~~~~~~~~~~^~~~~~~~~~~~~~~~\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/solution.py\", line 1118, in __add__\n    new_sol = Solution(\n              ^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/solution.py\", line 348, in __init__\n    self.check_ys_are_not_too_large()\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/solution.py\", line 478, in check_ys_are_not_too_large\n    y_var = self[var.name](t)\n            ~~~~^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/solution.py\", line 880, in __getitem__\n    self.update(key)\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/solution.py\", line 699, in update\n    self._update_variable(variable)\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/solution.py\", line 729, in _update_variable\n    vars_pybamm = [\n                  ^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/solution.py\", line 730, in <listcomp>\n    model.get_processed_variable_or_event(name) for model in self.all_models\n    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/models/base_model.py\", line 357, in get_processed_variable_or_event\n    self.process_and_register_variable(name, value)\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/models/base_model.py\", line 395, in process_and_register_variable\n    value = self.symbol_processor(name=name, symbol=symbol)\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/models/symbol_processor.py\", line 72, in __call__\n    symbol = self.discretisation.process_equation(name, eqn=symbol)\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/discretisations/discretisation.py\", line 849, in process_equation\n    processed_eqn = self.process_symbol(eqn)\n                    ^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/discretisations/discretisation.py\", line 878, in process_symbol\n    discretised_symbol = self._process_symbol(symbol)\n                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/discretisations/discretisation.py\", line 1157, in _process_symbol\n    self.y_slices[child_no_scale] = self.y_slices[child]\n                                    ~~~~~~~~~~~~~^^^^^^^\nKeyError: Variable(-0x4ebd3c2878c6ba31, Negative electrode porosity times concentration [mol.m-3], children=[], domains={'primary': ['negative electrode'], 'secondary': ['current collector']})\n"
+    }
+  },
+  "input": {
+    "config_sha256": "95e33453a00026c6cafe3b0539c6a00775eea0ba37662631ea16493459f5bd56",
+    "base_config_sha256": "d279b45344067768b90e3e9798b4539a8712963039da146125a6c891e8a1f396",
+    "source_rpt100_summary_sha256": "0007915ca6cb5b40855b3237f1e09884a0833e688c148ec1ca753873cc539da2",
+    "source_rpt100_state_sha256": "5c212173fa1f4388c295d7eb02e705399409fecbe0a254e3b9abc539d06566c2",
+    "accepted_dryout_summary_sha256": "890ab351523b9d6499397bac749259a05a78830ee5af2d6b7561338f6402ffe8",
+    "model_rpt100_capacity_ah": 3.1847239141292945,
+    "fixed_wetting_fraction": 0.9993969301313719,
+    "fixed_mode_attempts": 2,
+    "replace_failed_attempts": false,
+    "source_soc_is_target_label_not_verified_model_SOC": true
+  }
+}
