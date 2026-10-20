@@ -147,6 +147,7 @@ class JouleMj1SevenDForward:
         max_step_duration: str | float = DEFAULT_MAX_STEP_DURATION,
         var_pts: Mapping[str, int] | None = None,
         electrolyte_wetting_fraction: float | None = None,
+        electrolyte_reaction_area_feedback: bool = False,
     ) -> None:
         import pybamm
         from degradation.li2025_7d_parameters import build_li2025_7d_dfn
@@ -162,6 +163,9 @@ class JouleMj1SevenDForward:
             raise TypeError("full_parameter_values must be a complete PyBaMM ParameterValues set")
 
         self.model, values = build_li2025_7d_dfn(base_values, log10_7d_parameters)
+        if electrolyte_reaction_area_feedback and electrolyte_wetting_fraction is None:
+            raise ValueError("reaction-area wetting requires an explicit wetting fraction")
+        self.electrolyte_reaction_area_feedback = bool(electrolyte_reaction_area_feedback)
         self.electrolyte_wetting_fraction = None
         if electrolyte_wetting_fraction is not None:
             from degradation.joule_mj1_wetting import (
@@ -173,7 +177,9 @@ class JouleMj1SevenDForward:
             self.electrolyte_wetting_fraction = require_wetting_fraction(
                 electrolyte_wetting_fraction
             )
-            self.model = build_joule_mj1_transport_wetting_dfn()
+            self.model = build_joule_mj1_transport_wetting_dfn(
+                reaction_area_feedback=self.electrolyte_reaction_area_feedback
+            )
             self._wetting_inputs = {WETTING_INPUT: self.electrolyte_wetting_fraction}
         else:
             self._wetting_inputs = None
@@ -577,6 +583,7 @@ class JouleMj1SevenDForward:
             "all_named_events_completed": completed,
             "external_dryout_reservoir_update_applied": False,
             "transport_wetting_fraction_applied": self.electrolyte_wetting_fraction,
+            "reaction_area_wetting_feedback_applied": self.electrolyte_reaction_area_feedback,
             "initial_dead_lithium_parameter": INITIAL_DEAD_LITHIUM_PARAMETER,
             "initial_dead_lithium_concentration_mol_m3": (
                 self.initial_dead_lithium_concentration_mol_m3

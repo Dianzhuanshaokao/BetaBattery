@@ -48,6 +48,7 @@ def _candidate(
     results_root: Path | None,
     *,
     electrolyte_wetting_fraction: float | None = None,
+    electrolyte_reaction_area_feedback: bool = False,
 ):
     import pybamm
     from pybamm.input.parameters.lithium_ion.OKane2022 import graphite_volume_change_Ai2020
@@ -109,6 +110,7 @@ def _candidate(
         max_step_duration=solver_config["max_step_duration"],
         var_pts=solver_config["var_pts"],
         electrolyte_wetting_fraction=electrolyte_wetting_fraction,
+        electrolyte_reaction_area_feedback=electrolyte_reaction_area_feedback,
     )
     return candidate, forward, bundle
 

@@ -93,8 +93,24 @@ def main() -> int:
     arrays: dict[str, np.ndarray] = {}
     try:
         contract = json.loads(args.config.read_text(encoding="utf-8"))
-        if contract.get("purpose") != "cell_1_rpt100_to_m101_transport_wetting_feedback_feasibility":
+        if (
+            contract.get("purpose") != "cell_1_rpt100_to_m101_transport_wetting_feedback_feasibility"
+            or type(contract.get("reaction_effective_area_feedback_applied")) is not bool
+            or contract.get("ec_direct_kinetics_feedback_applied") is not False
+            or contract.get("posterior_or_identifiability_verdict_enabled") is not False
+        ):
             raise ValueError("dry-out continuation contract identity differs")
+        area_feedback = contract["reaction_effective_area_feedback_applied"]
+        summary["reaction_effective_area_feedback_applied"] = area_feedback
+        scope = contract.get("execution_scope")
+        if scope is not None and not (
+            scope.get("first_cycle") == 101
+            and scope.get("last_cycle") == 102
+            and scope.get("fixed_m_cycle_attempts") == 2
+            and scope.get("replace_failed_attempts") is False
+            and args.cycle == 102
+        ):
+            raise ValueError("requested continuation exceeds the fixed two-cycle pilot scope")
         base_path = _inside_project(contract["base_pilot_config"])
         if _sha256(base_path) != contract["base_pilot_config_sha256"]:
             raise ValueError("base 11D/7D parameter contract SHA differs")
@@ -107,6 +123,8 @@ def main() -> int:
             raise ValueError("requested M cycle must follow accepted source within this RPT block")
         if source["input"]["contract_sha256"] != _sha256(args.config):
             raise ValueError("source sidecar used a different dry-out contract")
+        if source.get("reaction_effective_area_feedback_applied") is not area_feedback:
+            raise ValueError("source sidecar used a different reaction-area model")
         state_path = source_dir / state_info["path"]
         if state_path.name != state_info["path"] or _sha256(state_path) != state_info["sha256"]:
             raise ValueError("source compact state path or SHA differs")
@@ -119,6 +137,7 @@ def main() -> int:
         candidate, forward, bundle = _candidate(
             base, None, None,
             electrolyte_wetting_fraction=boundary.effective_wetted_fraction,
+            electrolyte_reaction_area_feedback=area_feedback,
         )
         summary["input"] = {
             "contract_sha256": _sha256(args.config),

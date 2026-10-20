@@ -58,11 +58,13 @@ def main() -> int:
         contract = json.loads(args.config.read_text(encoding="utf-8"))
         if (
             contract.get("purpose") != summary["purpose"]
-            or contract.get("reaction_effective_area_feedback_applied") is not False
+            or type(contract.get("reaction_effective_area_feedback_applied")) is not bool
             or contract.get("ec_direct_kinetics_feedback_applied") is not False
             or contract.get("posterior_or_identifiability_verdict_enabled") is not False
         ):
             raise ValueError("dry-out transport pilot identity or scientific scope differs")
+        area_feedback = contract["reaction_effective_area_feedback_applied"]
+        summary["reaction_effective_area_feedback_applied"] = area_feedback
         base_path = _inside_project(contract["base_pilot_config"])
         source_dir = _inside_project(contract["source_rpt100_run"])
         if _sha256(base_path) != contract["base_pilot_config_sha256"]:
@@ -121,6 +123,7 @@ def main() -> int:
             candidate, forward, bundle = _candidate(
                 base, None, None,
                 electrolyte_wetting_fraction=boundary.effective_wetted_fraction,
+                electrolyte_reaction_area_feedback=area_feedback,
             )
             summary["input"]["posterior_sha256"] = bundle["posterior_sha256"]
             summary["input"]["candidate_parameter_keys_complete"] = (

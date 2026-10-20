@@ -26,6 +26,7 @@ def main() -> int:
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--rpt100-dryout-audit", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--include-reaction-area", action="store_true")
     args = parser.parse_args()
     output_dir = args.output_dir.resolve()
     if not output_dir.is_dir():
@@ -40,7 +41,7 @@ def main() -> int:
         "parameter_truth_available": False,
         "verdict_emitted": False,
         "external_dryout_ledger_propagated_through_m_cycles": False,
-        "active_reaction_area_wetting_applied": False,
+        "reaction_area_case_included": args.include_reaction_area,
         "ec_kinetics_feedback_applied": False,
         "cases": {},
     }
@@ -85,16 +86,20 @@ def main() -> int:
             "target_cycle": 112,
             "measured_capacity_source_sha256": measured["source_sha256"]["cycling"],
         }
-        cases = {
-            "base": None,
-            "wetted_full": 1.0,
-            "wetted_rpt100_fraction": wetting,
-        }
-        for case_name, fraction in cases.items():
+        cases = [
+            ("base", None, False),
+            ("wetted_full", 1.0, False),
+            ("wetted_rpt100_fraction", wetting, False),
+        ]
+        if args.include_reaction_area:
+            cases.append(("wetted_reaction_area_rpt100_fraction", wetting, True))
+        for case_name, fraction, area_feedback in cases:
             state = cloudpickle.loads(source_bytes)
             handoff = _cache_serialized_state_variables(state)
             candidate, forward, bundle = _candidate(
-                config, None, None, electrolyte_wetting_fraction=fraction
+                config, None, None,
+                electrolyte_wetting_fraction=fraction,
+                electrolyte_reaction_area_feedback=area_feedback,
             )
             result = forward.run_m_cycle(
                 cycle_number=112,
@@ -103,6 +108,7 @@ def main() -> int:
             )
             entry = {
                 "transport_wetting_fraction": fraction,
+                "reaction_area_wetting_feedback": area_feedback,
                 "state_handoff": handoff,
                 "posterior_sha256": bundle["posterior_sha256"],
                 "draw_index": candidate.draw_index,
