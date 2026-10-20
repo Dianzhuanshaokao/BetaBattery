@@ -1,0 +1,60 @@
+{
+  "kind": "relative_whole_cell_lithium_pools_since_rpt100_anchor",
+  "source_sha256": {
+    "configs/joule_mj1_7d_plating_scale_0p00001.json": "d279b45344067768b90e3e9798b4539a8712963039da146125a6c891e8a1f396",
+    "results/degradation_priors/cell_1_pilot/plating_scale_0p00001/summary.json": "0007915ca6cb5b40855b3237f1e09884a0833e688c148ec1ca753873cc539da2",
+    "results/degradation_priors/cell_1_dryout_transport_feedback/summary.json": "3db1abe2f8862f316cb5fc5e0429e21dd2eda4c93532d22e7936fd1129e2a2c1",
+    "results/degradation_priors/cell_1_dryout_transport_feedback/m102/summary.json": "661567f5e84cf3d9ee6945ae292065b64742eaba7b472cd8d40a4fcd8529ce1c"
+  },
+  "absolute_pre_rpt100_inactive_lam_inventory_known": false,
+  "phases": {
+    "rpt100": {
+      "particle_lithium_change_mol": -6.167849058072439e-05,
+      "jelly_roll_liquid_lithium_change_mol": 1.6479873021779667e-17,
+      "external_reservoir_lithium_change_mol": 0.0,
+      "sei_lithium_pool_change_mol": 6.170520759318808e-05,
+      "plated_plus_dead_lithium_pool_change_mol": -4.6422821920164204e-07,
+      "inactive_lam_lithium_pool_change_mol": 4.377181393325911e-07,
+      "inactive_lam_increment_since_rpt100_anchor_mol": 4.377181393325911e-07,
+      "whole_cell_lithium_balance_residual_mol": 2.0693261111633946e-10,
+      "cumulative_balance_residual_since_rpt100_anchor_mol": 2.0693261111633946e-10,
+      "dfn_initial_electrolyte_vs_sidecar_mol": 1.734723475976807e-18,
+      "dfn_final_electrolyte_vs_postmix_mol": 0.0,
+      "absolute_pre_rpt100_inactive_lam_inventory_known": false,
+      "lam_pool_is_cyclable": false,
+      "pool_scope": "increments_since_cell_1_rpt100_anchor"
+    },
+    "m101": {
+      "particle_lithium_change_mol": -7.891483368280272e-05,
+      "jelly_roll_liquid_lithium_change_mol": 2.6020852139652106e-18,
+      "external_reservoir_lithium_change_mol": 0.0,
+      "sei_lithium_pool_change_mol": 7.651004035770123e-05,
+      "plated_plus_dead_lithium_pool_change_mol": 1.4142854940298839e-07,
+      "inactive_lam_lithium_pool_change_mol": 2.264976763495355e-06,
+      "inactive_lam_increment_since_rpt100_anchor_mol": 2.7026949028279462e-06,
+      "whole_cell_lithium_balance_residual_mol": 1.6119877994526522e-09,
+      "cumulative_balance_residual_since_rpt100_anchor_mol": 1.8189204105689916e-09,
+      "dfn_initial_electrolyte_vs_sidecar_mol": 0.0,
+      "dfn_final_electrolyte_vs_postmix_mol": 0.0,
+      "absolute_pre_rpt100_inactive_lam_inventory_known": false,
+      "lam_pool_is_cyclable": false,
+      "pool_scope": "increments_since_cell_1_rpt100_anchor"
+    },
+    "m102": {
+      "particle_lithium_change_mol": -5.194587422530095e-05,
+      "jelly_roll_liquid_lithium_change_mol": 3.469446951953614e-18,
+      "external_reservoir_lithium_change_mol": 0.0,
+      "sei_lithium_pool_change_mol": 4.954745659525021e-05,
+      "plated_plus_dead_lithium_pool_change_mol": 1.375902444750914e-07,
+      "inactive_lam_lithium_pool_change_mol": 2.26251061361082e-06,
+      "inactive_lam_increment_since_rpt100_anchor_mol": 4.965205516438766e-06,
+      "whole_cell_lithium_balance_residual_mol": 1.6832280386404345e-09,
+      "cumulative_balance_residual_since_rpt100_anchor_mol": 3.502148449209426e-09,
+      "dfn_initial_electrolyte_vs_sidecar_mol": 0.0,
+      "dfn_final_electrolyte_vs_postmix_mol": 0.0,
+      "absolute_pre_rpt100_inactive_lam_inventory_known": false,
+      "lam_pool_is_cyclable": false,
+      "pool_scope": "increments_since_cell_1_rpt100_anchor"
+    }
+  }
+}

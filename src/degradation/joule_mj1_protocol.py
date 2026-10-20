@@ -137,6 +137,47 @@ def rpt_mode_list() -> list[dict[str, Any]]:
     return modes
 
 
+def pybamm_rpt_pulse_steps(preparation_charge_c_rate: float) -> list[Any]:
+    """Build one nominal rest–2C pulse–rest triplet from a supplied SOC state.
+
+    The caller must provide a physically qualified state at one actual cell
+    SOC target before the first rest. This only expresses the published
+    protocol; it does not identify the raw CSV's first selected pulse-row
+    elapsed time or reconstruct the source's preceding charge history.
+    """
+    import pybamm
+
+    modes = [
+        mode for mode in rpt_mode_list()
+        if mode["charge_c_rate"] == preparation_charge_c_rate
+    ]
+    if len(modes) != 1:
+        raise ValueError("RPT pulse preparation rate must be the registered 0.1C or 0.5C")
+    mode = modes[0]
+    return [
+        pybamm.step.rest(
+            duration=f"{mode['rest_before_pulse_min']} minutes",
+            description="RPT_rest_before_pulse",
+            tags=["RPT_rest_before_pulse"],
+            skip_ok=False,
+        ),
+        pybamm.step.c_rate(
+            mode["pulse_c_rate"],
+            duration=f"{mode['pulse_duration_s']} seconds",
+            description="RPT_2C_discharge_pulse",
+            tags=["RPT_2C_discharge_pulse"],
+            direction="discharge",
+            skip_ok=False,
+        ),
+        pybamm.step.rest(
+            duration=f"{mode['rest_after_pulse_min']} minutes",
+            description="RPT_rest_after_pulse",
+            tags=["RPT_rest_after_pulse"],
+            skip_ok=False,
+        ),
+    ]
+
+
 def pybamm_cycle_steps(protocol_code: str, *, max_step_duration: str = "24 hours") -> list[Any]:
     """Convert one ageing cycle to PyBaMM steps with explicit current sign.
 
