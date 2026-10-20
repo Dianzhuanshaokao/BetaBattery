@@ -1,6 +1,6 @@
-# Joule LG_MJ1 标准化 Q–V 输入
+# Joule LG_MJ1 已审计观测输入
 
-本目录保存从官方 Joule 放电 Q–V 源记录确定性编码而来的 SBI 输入快照。数据与逐记录来源报告一并纳入 Git，供下游 split、真实曲线反演和闭环入口读取。它是派生观测输入，不是原始数据、参数标签或推断结果。
+本目录保存从官方 Joule 源记录确定性整理而来的观测输入快照。0.1C Q–V 编码供11D SBI使用；cell 1 的逐圈容量/RPT容量/源定义脉冲电阻快照供后续7D候选使用。数据与来源报告纳入Git，是派生观测输入，不是原始数据、参数标签或推断结果。
 
 ## 当前内容
 
@@ -10,6 +10,16 @@
 - 4 条不可编码的 100 圈曲线保留报告，不生成伪数组：`D/D_67.csv`、`D/D_74.csv`、`D/D_75.csv`、`D/D_78.csv`。报告记录其容量复位和非零起点。
 
 每条报告包含 cell/RPT 身份、源成员路径、源 SHA-256、质量备注、编码状态和（如已编码）观测 SHA-256。manifest 记录 405/401/4 数量、100×2 shape、200D 网络展平维度，以及配置和 intake manifest 哈希。全部编码记录状态为 `encoded_not_inferred`；编码成功不表示参数已反演或模型已验证。
+
+## cell 1 7D 候选观测
+
+[`cell_1_ageing_observations.json`](cell_1_ageing_observations.json)由[`scripts/joule_mj1_7d_observation_manifest.py`](../../../scripts/joule_mj1_7d_observation_manifest.py)调用SHA校验的[`joule_mj1_ageing_observation.py`](../../../src/degradation/joule_mj1_ageing_observation.py)从`raw/retention`和原始relaxation/DCIR源确定性导出。它保存：
+
+- 101–500圈400个逐圈放电容量；100、200、300、400、500圈5个RPT容量。两种容量来源与基线分开。
+- RPT100–400的2种准备倍率×17个实际SOC点的源定义`(V_pre−V_pulse)/7 A`，共`4×2×17`个电阻；RPT500因缺SOC辅助表且官方抽取未覆盖而排除。
+- 原始来源SHA、逐通道可用mask和取点语义。LLI/LAM_NE/LAM_PE缺测为`null`、mask为`false`，不填零；电阻所选pulse-row的实际elapsed-time未核实，不称10秒末端值。
+
+快照不重建连续ageing电流或日历时间，不定义似然、噪声、7D posterior或参数真值；cell 1属Joule-adapted条件数据，不称外部盲验证。维护时由生产者读取已核验raw并拒绝覆盖，不能手改JSON或从历史`cleaned/traces.csv`回填缺失时间。
 
 ## 原始 Q–V 来源与本地处理边界
 

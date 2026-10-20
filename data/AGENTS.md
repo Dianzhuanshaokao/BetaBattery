@@ -16,7 +16,7 @@
 1. 下载前登记官方 URL/DOI、版本、许可、文件大小与公开 checksum（如有）；无公开 checksum 时不得把本地计算值称为独立官方认证。
 2. 下载使用 .part，通过校验后原子发布；生成 SHA-256、成员 CRC/哈希和可追溯身份索引。审计失败不得假修复后进入观测。
 3. raw 与已有实验数据只读；清洗器幂等、staging 后发布，不就地改源。原始大文件、PDF/解包副本和环境不因本轮检查点进入 Git。
-4. 小型 source manifest/schema 可提交；运行机的绝对解包路径、缓存和大 verification 结果不是可移植源合同。用户确认的规范化 Joule Q–V 输入是明确例外：`LG_MJ1/observations/` 保存405条已登记记录的401个小型 `(100,2)` float32 编码及逐条来源报告，作为可复用输入纳入 Git；不得据此提交其他运行缓存或原始大数组。
+4. 小型 source manifest/schema 可提交；运行机的绝对解包路径、缓存和大 verification 结果不是可移植源合同。用户确认的规范化 Joule 输入集中于`LG_MJ1/observations/`：405条已登记记录的401个小型 `(100,2)` float32 Q–V 编码及逐条报告，另有cell 1从原始retention/DCIR/SOC表经SHA核验导出的容量/电阻候选JSON；均作为可复用输入纳入Git。不得据此提交运行缓存、后验或原始大数组。
 5. OCP/半电池参考不是对应电芯 ageing 观测，不制造 cell-level 标签；更换 OCP 属于需确认的科学决定。
 
 ## 3. 测量与缺测合同
@@ -31,7 +31,7 @@
 ## 4. 目录、命名与清理
 
 - `data/<dataset>/{raw,manifests,observations,cleaned}` 按数据来源隔离；Joule 现有 `cleaned` 属历史处理，不套用 VITO 的八文件结构。重新清洗须另行确认。
-- 运行评估、posterior、模型和报告写入 `results/`；标准化的 Joule 输入编码专存于 `data/LG_MJ1/observations/`；临时解包写入 `scratch/`，不得在 `cleaned/` 中保存重复缓存。
+- 运行评估、posterior、模型和报告写入 `results/`；标准化的 Joule Q–V 编码与合格的小型容量/电阻候选快照专存于 `data/LG_MJ1/observations/`；临时解包写入 `scratch/`，不得在 `cleaned/` 中保存重复缓存。
 - 新文件遵循根 AGENTS 命名与功能状态规则；不创建同功能 new/final/version 后缀的平行目录。已有来源文件名不批量改名。
 - CLI 使用项目相对路径或 `BETABATTERY_DATA_DIR`，并按需提供 `--data-root`、`--config`、`--output-dir`。`src/` 禁止硬编码 home 路径。
 - 清理先检查依赖；作者源码仅为登记provenance，已解除运行依赖；解包根须显式--extracted-root，历史缓存仍承载真实源输入，未迁移/批准删除。禁止删除未知源文件或覆盖历史用户改动。

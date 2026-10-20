@@ -97,7 +97,7 @@
 - LAM 直接使用 PyBaMM `Positive/Negative electrode LAM constant proportional term [s-1]`，不使用旧 `[m.m-1]` 代理；negative kcr 注入显式温度函数，不保留硬编码裂纹常数，不随意重标单位。
 - 25°C 冻结 SEI 与负极扩散活化能。源/单位/哈希审计为 `results/degradation_priors/li2025_7d_source_audit.json`。
 - Joule 的跨电芯共享/分层 7D 结构尚待确认，不能直接将旧“十颗 VITO 共享一组”扩展为 81 颗结论。11D RPT 有效参数与 7D ageing 参数不是同一个 posterior；DVA 不覆盖 SBI eps_s/theta。
-- 目标观测顺序保持 `[SOH,R,LLI,LAM_NE,LAM_PE]`，每通道独立 mask，仅在存在且来源合格时参与 loss。既有 VITO Student-t（ν=4、reference 对齐、逐通道尺度/等权）属于后线实现，Joule reference、R 定义和可用诊断须验证后登记，不能直接套路径冒充已构建 manifest。
+- 目标观测顺序保持 `[SOH,R,LLI,LAM_NE,LAM_PE]`，每通道独立 mask，仅在存在且来源合格时参与 loss。`data/LG_MJ1/observations/cell_1_ageing_observations.json`已冻结cell 1的逐圈容量、RPT容量与RPT100–400实际SOC对齐的源定义脉冲电阻部分通道；LLI/LAM为缺测mask，RPT500电阻排除，脉冲选中电压样点不是已核实的10秒末端。该快照不定义模型同口径R、误差尺度或7D likelihood。既有 VITO Student-t（ν=4、reference 对齐、逐通道尺度/等权）属于后线实现，不直接迁移为Joule科学合同。
 - 名义 M/D/H 协议可支撑明确标注假设的前向研究，不是公开的连续 ageing waveform。RPT 准备状态、静置、日历时间及其退化未复原前，不称为真实长期精确重放/已识别 7D。最终候选须回到真实 P2D 验证。
 
 ## 5. 后续 Stage B–F 目标合同（尚非 JOULE 完成结果）
