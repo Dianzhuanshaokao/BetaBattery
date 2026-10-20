@@ -1,0 +1,554 @@
+{
+  "status": "transport_feedback_m101_completed",
+  "purpose": "cell_1_rpt100_to_m101_transport_wetting_feedback_feasibility",
+  "parameter_truth_available": false,
+  "verdict_emitted": false,
+  "full_five_mechanism_equivalence_claimed": false,
+  "reaction_effective_area_feedback_applied": false,
+  "ec_direct_kinetics_feedback_applied": false,
+  "state_handoff": {
+    "kind": "physical_state_vector_name_cache",
+    "state_variable_count": 24,
+    "source_model_name": "Doyle-Fuller-Newman model",
+    "scientific_state_modified": false
+  },
+  "input": {
+    "contract_sha256": "ced32a286da4b99f5eaac4465afb128cb295974e6deba4016acd92e3ad0d5c3e",
+    "base_config_sha256": "d279b45344067768b90e3e9798b4539a8712963039da146125a6c891e8a1f396",
+    "source_summary_sha256": "0007915ca6cb5b40855b3237f1e09884a0833e688c148ec1ca753873cc539da2",
+    "source_rpt100_state_sha256": "5c212173fa1f4388c295d7eb02e705399409fecbe0a254e3b9abc539d06566c2",
+    "seven_d_log10": [
+      -18.008423,
+      -4.282255,
+      -7.0,
+      -10.0,
+      -17.525828,
+      -8.546775,
+      -24.276558
+    ],
+    "draw_index": 942,
+    "ec_partial_molar_volume_m3_mol": 6.667e-05,
+    "amount_tolerance_mol": 2e-09,
+    "volume_tolerance_m3": 1e-11,
+    "initial_state_and_reservoir_are_transfer_hypotheses": true,
+    "posterior_sha256": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
+    "candidate_parameter_keys_complete": true
+  },
+  "rpt100_external_dryout": {
+    "input": {
+      "pore_volume_before_m3": 4.1621307606714355e-06,
+      "pore_volume_after_m3": 4.160525962326722e-06,
+      "effective_wetted_fraction_before": 1.0,
+      "reservoir_volume_before_m3": 0.0,
+      "reservoir_lithium_before_mol": 0.0,
+      "reservoir_ec_before_mol": 0.0,
+      "jelly_roll_lithium_before_reaction_mol": 0.004994568,
+      "jelly_roll_lithium_after_reaction_before_mixing_mol": 0.004994568000000016,
+      "jelly_roll_ec_before_reaction_mol": 0.01890027774,
+      "jelly_roll_ec_after_reaction_before_mixing_mol": 0.01883857253240681,
+      "planar_sei": {
+        "lithium_mol": 1.5815472310099204e-06,
+        "ec_mol": 1.5815472310099204e-06,
+        "solid_volume_change_m3": 4.1285464051996094e-11
+      },
+      "crack_sei": {
+        "lithium_mol": 6.0123660362178155e-05,
+        "ec_mol": 6.0123660362178155e-05,
+        "solid_volume_change_m3": 1.5694967370478478e-09
+      },
+      "other_lithium_pool_change_mol": -6.170500066059344e-05,
+      "plated_lithium_solid_volume_change_m3": 0.0,
+      "other_solid_volume_change_m3": 0.0,
+      "sei_partial_molar_volume_m3_mol": 5.220895493033446e-05,
+      "ec_partial_molar_volume_m3_mol": 6.667e-05,
+      "reservoir_volume_after_candidate_m3": 0.0,
+      "reservoir_lithium_after_candidate_mol": 0.0,
+      "reservoir_ec_after_candidate_mol": 0.0,
+      "volume_tolerance_m3": 1e-11,
+      "amount_tolerance_mol": 2e-09,
+      "source_test_v_policy": "record_only"
+    },
+    "update": {
+      "accepted": true,
+      "state": {
+        "pore_volume_m3": 4.160525962326722e-06,
+        "jelly_roll_liquid_volume_m3": 4.1580168744811976e-06,
+        "reservoir_volume_m3": 0.0,
+        "total_electrolyte_volume_m3": 4.1580168744811976e-06,
+        "effective_wetted_fraction": 0.9993969301313719,
+        "jelly_roll_lithium_mol": 0.004994568000000016,
+        "jelly_roll_lithium_concentration_mol_m3": 1201.189930385551,
+        "reservoir_lithium_mol": 0.0,
+        "reservoir_lithium_concentration_mol_m3": null,
+        "jelly_roll_ec_mol": 0.01883857253240681,
+        "jelly_roll_ec_concentration_mol_m3": 4530.662837860014,
+        "reservoir_ec_mol": 0.0,
+        "reservoir_ec_concentration_mol_m3": null
+      },
+      "diagnostics": {
+        "reaction_lithium_balance_residual_mol": -2.0693261111538654e-10,
+        "reaction_ec_balance_residual_mol": -2.0328790734103208e-19,
+        "post_reservoir_volume_candidate_residual_m3": 0.0,
+        "post_reservoir_lithium_candidate_residual_mol": 0.0,
+        "post_reservoir_ec_candidate_residual_mol": 0.0,
+        "solid_displacement_pore_residual_m3": 5.983856386284523e-12,
+        "source_test_v_m3": 5.983856386284523e-12,
+        "source_test_v2_pct": 0.0,
+        "source_ec_volume_consumed_m3": 4.113886190237849e-09,
+        "conserved_ec_volume_consumed_m3": 4.113886190237849e-09,
+        "source_ec_add_branch_mole_subtraction_mol": 1.5815472310099204e-06,
+        "conserved_ec_moles_consumed_mol": 6.170520759318808e-05,
+        "ec_mole_correction_vs_source_mol": 6.0123660362178155e-05,
+        "ec_volume_correction_vs_source_m3": 0.0,
+        "volume_needed_for_full_pore_m3": 2.5090878455242897e-09,
+        "volume_added_from_reservoir_m3": 0.0,
+        "volume_squeezed_to_reservoir_m3": 0.0,
+        "jelly_roll_liquid_volume_after_mixing_m3": 4.1580168744811976e-06,
+        "reservoir_volume_after_m3": 0.0,
+        "effective_wetted_fraction_after": 0.9993969301313719,
+        "lithium_added_from_reservoir_mol": 0.0,
+        "ec_added_from_reservoir_mol": 0.0,
+        "lithium_squeezed_to_reservoir_mol": 0.0,
+        "ec_squeezed_to_reservoir_mol": 0.0,
+        "reservoir_lithium_after_mol": 0.0,
+        "reservoir_ec_after_mol": 0.0,
+        "jelly_roll_lithium_after_mixing_mol": 0.004994568000000016,
+        "jelly_roll_ec_after_mixing_mol": 0.01883857253240681,
+        "expected_total_electrolyte_volume_after_m3": 4.1580168744811976e-06,
+        "actual_total_electrolyte_volume_after_m3": 4.1580168744811976e-06,
+        "reservoir_lithium_concentration_before_mol_m3": null,
+        "reservoir_ec_concentration_before_mol_m3": null,
+        "jelly_roll_lithium_concentration_after_reaction_mol_m3": 1201.189930385551,
+        "jelly_roll_ec_concentration_after_reaction_mol_m3": 4530.662837860014
+      },
+      "rejection_reasons": [],
+      "metadata": {
+        "source": {
+          "record": "https://zenodo.org/records/14995785",
+          "member": "Reproduce_Li2024/Fun_NC.py::Cal_new_con_Update",
+          "archive_sha256": "b97ec00f7e063ecfa8eb3b3f727a764381fb89fc95415a586cf4a87b04db20cc",
+          "source_lines": "277-455",
+          "equations": {
+            "ec_volume_m3": "(LLI_SEI + LLI_SEIcr) * VmolEC",
+            "pore_decrease_m3": "JR_liquid_volume_old - pore_volume_new",
+            "test_v_m3": "0.5 * (LLI_SEI + LLI_SEIcr) * VmolSEI - pore_decrease",
+            "test_v2_pct": "(pore_volume_old - JR_volume_old) / JR_volume_old * 100",
+            "add_branch_ec_mol": "JR_volume_old * c_EC_old - LLI_SEI + added_EC_moles",
+            "new_total_volume_m3": "old_total_volume - ec_volume"
+          },
+          "notes": "The source updates Electrode width with branch-dependent Ratio_Dryout; it comments EC:Li:SEI as 1:1:1 and assumes dead-Li formation consumes no EC; the LiP solid-volume term in Test_V is commented out."
+        },
+        "conservation_variant": {
+          "id": "joule_mj1_explicit_reservoir_conservation_v1",
+          "source_equivalence_claimed": false,
+          "ec_correction": "Use explicit planar and crack-SEI EC mole consumption in both the volume and amount ledgers; the source add branch subtracts planar LLI only.",
+          "lithium_phase_rule": "Check pre-reaction versus post-reaction-before-mixing JR Li amounts against SEI and other-pool changes; never subtract those changes again from the post-reaction amount during reservoir mixing.",
+          "reservoir_check": "Compare the externally supplied post-reservoir volume and amounts with add/squeeze transfers calculated from donor amount/volume concentrations.",
+          "volume_transfer_assumption": "EC volume consumption is removed from jelly-roll liquid before mixing; squeezed liquid uses post-reaction amount divided by the remaining jelly-roll liquid volume.",
+          "concentration_correction": "The source add branch uses old bulk EC concentration and its squeeze branch uses source-average Li concentration; this version uses staged amount/volume concentrations for each donor.",
+          "geometry_rule": "Return effective_wetted_fraction separately; physical width, height, area and pore capacity are not overwritten.",
+          "source_test_v_rule": "Always report source Test_V; reject it only when the caller explicitly selects reject_outside_tolerance."
+        },
+        "selected_source_test_v_policy": "record_only"
+      }
+    }
+  },
+  "m101": {
+    "status": "completed",
+    "cell_id": 1,
+    "cycle_number": 101,
+    "phase": "ageing_cycle",
+    "protocol_code": "M",
+    "step_results": [
+      {
+        "phase": "CC1",
+        "control": "CC",
+        "direction": "charge",
+        "target": {
+          "c_rate": 0.5,
+          "voltage_v": 3.8,
+          "current_cutoff_c_rate": null
+        },
+        "expected_termination": "event: Voltage > 3.8 [V] [experiment]",
+        "actual_termination": "event: Voltage > 3.8 [V] [experiment]",
+        "event_completed": true,
+        "start_time_s": 32839.60110119726,
+        "end_time_s": 36252.16498896638,
+        "start_voltage_v": 2.6969140215114464,
+        "end_voltage_v": 3.7999899999999993,
+        "start_current_a": -1.75,
+        "end_current_a": -1.75,
+        "discharge_capacity_change_ah": -1.6588852232210893,
+        "throughput_capacity_change_ah": 1.658885223221095
+      },
+      {
+        "phase": "CV1",
+        "control": "CV",
+        "direction": "charge",
+        "target": {
+          "c_rate": null,
+          "voltage_v": 3.8,
+          "current_cutoff_c_rate": 0.1
+        },
+        "expected_termination": "event: C-rate cut-off [experiment]",
+        "actual_termination": "event: C-rate cut-off [experiment]",
+        "event_completed": true,
+        "start_time_s": 36252.16498896639,
+        "end_time_s": 37353.86219105701,
+        "start_voltage_v": 3.8000000000000007,
+        "end_voltage_v": 3.8000000000000007,
+        "start_current_a": -1.7503201539786026,
+        "end_current_a": -0.35003500000000093,
+        "discharge_capacity_change_ah": -0.24376182195637663,
+        "throughput_capacity_change_ah": 0.24376182195637508
+      },
+      {
+        "phase": "CC2",
+        "control": "CC",
+        "direction": "charge",
+        "target": {
+          "c_rate": 0.5,
+          "voltage_v": 4.2,
+          "current_cutoff_c_rate": null
+        },
+        "expected_termination": "event: Voltage > 4.2 [V] [experiment]",
+        "actual_termination": "event: Voltage > 4.2 [V] [experiment]",
+        "event_completed": true,
+        "start_time_s": 37353.862191057015,
+        "end_time_s": 39624.30512436298,
+        "start_voltage_v": 3.8500175895089286,
+        "end_voltage_v": 4.1999900000000014,
+        "start_current_a": -1.75,
+        "end_current_a": -1.75,
+        "discharge_capacity_change_ah": -1.1036875370237387,
+        "throughput_capacity_change_ah": 1.103687537023748
+      },
+      {
+        "phase": "CV2",
+        "control": "CV",
+        "direction": "charge",
+        "target": {
+          "c_rate": null,
+          "voltage_v": 4.2,
+          "current_cutoff_c_rate": 0.05
+        },
+        "expected_termination": "event: C-rate cut-off [experiment]",
+        "actual_termination": "event: C-rate cut-off [experiment]",
+        "event_completed": true,
+        "start_time_s": 39624.30512436299,
+        "end_time_s": 40594.69480992289,
+        "start_voltage_v": 4.199999999999999,
+        "end_voltage_v": 4.200000000000001,
+        "start_current_a": -1.750301249060897,
+        "end_current_a": -0.17503500000000105,
+        "discharge_capacity_change_ah": -0.20856554960458254,
+        "throughput_capacity_change_ah": 0.2085655496045824
+      },
+      {
+        "phase": "discharge_CC",
+        "control": "CC",
+        "direction": "discharge",
+        "target": {
+          "c_rate": 1.0,
+          "voltage_v": 2.5,
+          "current_cutoff_c_rate": null
+        },
+        "expected_termination": "event: Voltage < 2.5 [V] [experiment]",
+        "actual_termination": "event: Voltage < 2.5 [V] [experiment]",
+        "event_completed": true,
+        "start_time_s": 40594.6948099229,
+        "end_time_s": 43111.80135144634,
+        "start_voltage_v": 4.076203502498846,
+        "end_voltage_v": 2.5000099999999574,
+        "start_current_a": 3.5,
+        "end_current_a": 3.5,
+        "discharge_capacity_change_ah": 2.447186915369975,
+        "throughput_capacity_change_ah": 2.4471869153699917
+      },
+      {
+        "phase": "discharge_CV",
+        "control": "CV",
+        "direction": "discharge",
+        "target": {
+          "c_rate": null,
+          "voltage_v": 2.5,
+          "current_cutoff_c_rate": 0.1
+        },
+        "expected_termination": "event: C-rate cut-off [experiment]",
+        "actual_termination": "event: C-rate cut-off [experiment]",
+        "event_completed": true,
+        "start_time_s": 43111.801351446346,
+        "end_time_s": 45487.23419451102,
+        "start_voltage_v": 2.5,
+        "end_voltage_v": 2.500000000000001,
+        "start_current_a": 3.5025233217097753,
+        "end_current_a": 0.3500350000000003,
+        "discharge_capacity_change_ah": 0.7117937637525378,
+        "throughput_capacity_change_ah": 0.7117937637525173
+      }
+    ],
+    "completed_event_count": 6,
+    "all_named_events_completed": true,
+    "external_dryout_reservoir_update_applied": false,
+    "transport_wetting_fraction_applied": 0.9993969301313719,
+    "initial_dead_lithium_parameter": "Initial negative dead lithium concentration [mol.m-3]",
+    "initial_dead_lithium_concentration_mol_m3": 1e-06,
+    "starting_state_provenance": {
+      "cell_id": 1,
+      "completed_cycle": 100,
+      "completed_event": "rpt100_full_discharge_complete",
+      "protocol_code": "DMMMM",
+      "state_kind": "pybamm_solution",
+      "source": "joule_mj1_7d_forward.run_rpt_discharge_conditioning",
+      "next_m_cycle": 101
+    },
+    "continuation_state_provenance": {
+      "cell_id": 1,
+      "completed_cycle": 101,
+      "completed_event": "m_cycle_complete",
+      "protocol_code": "M",
+      "state_kind": "pybamm_solution",
+      "source": "joule_mj1_7d_forward.run_m_cycle"
+    },
+    "failure_message": null,
+    "failure_traceback": null
+  },
+  "m101_dryout_observables": {
+    "time_interval_s": [
+      32839.60110119726,
+      45487.23419451102
+    ],
+    "pore_volume_m3": [
+      4.160525962326722e-06,
+      4.1585265499394465e-06
+    ],
+    "liquid_filled_pore_volume_m3": [
+      4.158016874481198e-06,
+      4.156018667879288e-06
+    ],
+    "porosity_semantics": "structural_and_separate_liquid_filled",
+    "endpoint_values": {
+      "negative_porosity": [
+        0.2697501489669848,
+        0.26944064240548704
+      ],
+      "separator_porosity": [
+        0.393,
+        0.393
+      ],
+      "positive_porosity": [
+        0.36,
+        0.36
+      ],
+      "electrolyte_lithium_mol": [
+        0.004994568000000016,
+        0.004994568000000019
+      ],
+      "particle_lithium_mol": [
+        0.15285137366851811,
+        0.1527724588348353
+      ],
+      "total_lithium_lost_mol": [
+        6.167849058075214e-05,
+        0.0001405933242635271
+      ],
+      "side_reaction_lithium_loss_mol": [
+        6.188698583398638e-05,
+        0.0001385384547410906
+      ],
+      "planar_sei_lithium_loss_mol": [
+        1.5815472310098662e-06,
+        7.462710625395568e-06
+      ],
+      "crack_sei_lithium_loss_mol": [
+        6.0123660362178155e-05,
+        0.00013075253732549368
+      ],
+      "plating_lithium_loss_mol": [
+        1.81778240798358e-07,
+        3.232067902013464e-07
+      ],
+      "negative_lam_lithium_loss_mol": [
+        4.377181393325911e-07,
+        2.7026949028279462e-06
+      ],
+      "positive_lam_lithium_loss_mol": [
+        0.0,
+        2.2816370104834526e-26
+      ],
+      "plated_lithium_concentration_mol_m3": [
+        8.776732867397136e-11,
+        2.7630075558158442e-14
+      ],
+      "dead_lithium_concentration_mol_m3": [
+        0.02813904647544599,
+        0.050032010867053854
+      ]
+    },
+    "loss_increments_mol": {
+      "planar_sei_lithium_loss_mol": 5.881163394385702e-06,
+      "crack_sei_lithium_loss_mol": 7.062887696331553e-05,
+      "plating_lithium_loss_mol": 1.4142854940298839e-07,
+      "negative_lam_lithium_loss_mol": 2.264976763495355e-06,
+      "positive_lam_lithium_loss_mol": 2.2816370104834526e-26
+    },
+    "lithium_balance_diagnostics_mol": {
+      "inventory_loss": 7.891483368280012e-05,
+      "total_lost_increment": 7.891483368277497e-05,
+      "side_reaction_loss_increment": 7.665146890710422e-05,
+      "lam_loss_increment": 2.264976763495355e-06,
+      "inventory_vs_total_lost_residual": 2.5153490401663703e-17,
+      "inventory_vs_side_reactions_plus_lam_residual": -1.6119877994573108e-09
+    },
+    "mechanism_balance_claimed": false,
+    "minimum_concentration_mol_m3": {
+      "plated_lithium_concentration_mol_m3": 9.151078753304913e-17,
+      "dead_lithium_concentration_mol_m3": 0.02813904647544599
+    },
+    "minimum_local_concentration_mol_m3": {
+      "plated_lithium_concentration_mol_m3": 3.4914659479655165e-17,
+      "dead_lithium_concentration_mol_m3": 0.02563365532757487
+    },
+    "physical_state_valid": true,
+    "physical_state_rejection_reasons": [],
+    "nonnegative_tolerance_mol_m3": 1e-12,
+    "ec_solvent_amount_available_from_dfn": false,
+    "external_reservoir_update_applied": false,
+    "geometry_source": "configs/cell_specs/lg_mj1_spec.py fixed MJ1 area and thicknesses",
+    "batch_scope": "one completed PyBaMM cycle"
+  },
+  "m101_liquid_volume_start_alignment_residual_m3": 8.470329472543003e-22,
+  "m101_state": {
+    "path": "m101_state.pkl",
+    "sha256": "0fdc3336180d923c2efc95bddeae13822c26f53db8276900654a198d8b5fdff7",
+    "bytes": 8071240,
+    "serialization": "cloudpickle_trusted_local_pybamm_last_state"
+  },
+  "m101_capacity_comparison": {
+    "simulated_capacity_ah": 3.1589806791225126,
+    "measured_capacity_ah": 3.186629,
+    "difference_ah": -0.027648320877487365,
+    "source_sha256": "65db30d4fab145872052665a574b4a18b67b1ce56dd1f3c4cb3393facb109bfb",
+    "verdict_emitted": false
+  },
+  "m101_external_dryout": {
+    "input": {
+      "pore_volume_before_m3": 4.160525962326722e-06,
+      "pore_volume_after_m3": 4.1585265499394465e-06,
+      "effective_wetted_fraction_before": 0.9993969301313719,
+      "reservoir_volume_before_m3": 0.0,
+      "reservoir_lithium_before_mol": 0.0,
+      "reservoir_ec_before_mol": 0.0,
+      "jelly_roll_lithium_before_reaction_mol": 0.004994568000000016,
+      "jelly_roll_lithium_after_reaction_before_mixing_mol": 0.004994568000000019,
+      "jelly_roll_ec_before_reaction_mol": 0.01883857253240681,
+      "jelly_roll_ec_after_reaction_before_mixing_mol": 0.018762062492049113,
+      "planar_sei": {
+        "lithium_mol": 5.881163394385702e-06,
+        "ec_mol": 5.881163394385702e-06,
+        "solid_volume_change_m3": 1.5352469729770796e-10
+      },
+      "crack_sei": {
+        "lithium_mol": 7.062887696331553e-05,
+        "ec_mol": 7.062887696331553e-05,
+        "solid_volume_change_m3": 1.843729927078939e-09
+      },
+      "other_lithium_pool_change_mol": -7.650842836990437e-05,
+      "plated_lithium_solid_volume_change_m3": 0.0,
+      "other_solid_volume_change_m3": 0.0,
+      "sei_partial_molar_volume_m3_mol": 5.220895493033446e-05,
+      "ec_partial_molar_volume_m3_mol": 6.667e-05,
+      "reservoir_volume_after_candidate_m3": 0.0,
+      "reservoir_lithium_after_candidate_mol": 0.0,
+      "reservoir_ec_after_candidate_mol": 0.0,
+      "volume_tolerance_m3": 1e-11,
+      "amount_tolerance_mol": 2e-09,
+      "source_test_v_policy": "record_only"
+    },
+    "update": {
+      "accepted": true,
+      "state": {
+        "pore_volume_m3": 4.1585265499394465e-06,
+        "jelly_roll_liquid_volume_m3": 4.15291595009055e-06,
+        "reservoir_volume_m3": 0.0,
+        "total_electrolyte_volume_m3": 4.15291595009055e-06,
+        "effective_wetted_fraction": 0.9986508202408907,
+        "jelly_roll_lithium_mol": 0.004994568000000019,
+        "jelly_roll_lithium_concentration_mol_m3": 1202.6653223962112,
+        "reservoir_lithium_mol": 0.0,
+        "reservoir_lithium_concentration_mol_m3": null,
+        "jelly_roll_ec_mol": 0.018762062492049113,
+        "jelly_roll_ec_concentration_mol_m3": 4517.804530005003,
+        "reservoir_ec_mol": 0.0,
+        "reservoir_ec_concentration_mol_m3": null
+      },
+      "diagnostics": {
+        "reaction_lithium_balance_residual_mol": -1.6119877994556168e-09,
+        "reaction_ec_balance_residual_mol": -3.0222135558033436e-18,
+        "post_reservoir_volume_candidate_residual_m3": 0.0,
+        "post_reservoir_lithium_candidate_residual_mol": 0.0,
+        "post_reservoir_ec_candidate_residual_mol": 0.0,
+        "solid_displacement_pore_residual_m3": -2.1577628988100683e-12,
+        "source_test_v_m3": 2.5069300826255826e-09,
+        "source_test_v2_pct": 0.060343378135940234,
+        "source_ec_volume_consumed_m3": 5.100924390647941e-09,
+        "conserved_ec_volume_consumed_m3": 5.100924390647941e-09,
+        "source_ec_add_branch_mole_subtraction_mol": 5.881163394385702e-06,
+        "conserved_ec_moles_consumed_mol": 7.651004035770123e-05,
+        "ec_mole_correction_vs_source_mol": 7.062887696331553e-05,
+        "ec_volume_correction_vs_source_m3": 0.0,
+        "volume_needed_for_full_pore_m3": 5.6105998488968765e-09,
+        "volume_added_from_reservoir_m3": 0.0,
+        "volume_squeezed_to_reservoir_m3": 0.0,
+        "jelly_roll_liquid_volume_after_mixing_m3": 4.15291595009055e-06,
+        "reservoir_volume_after_m3": 0.0,
+        "effective_wetted_fraction_after": 0.9986508202408907,
+        "lithium_added_from_reservoir_mol": 0.0,
+        "ec_added_from_reservoir_mol": 0.0,
+        "lithium_squeezed_to_reservoir_mol": 0.0,
+        "ec_squeezed_to_reservoir_mol": 0.0,
+        "reservoir_lithium_after_mol": 0.0,
+        "reservoir_ec_after_mol": 0.0,
+        "jelly_roll_lithium_after_mixing_mol": 0.004994568000000019,
+        "jelly_roll_ec_after_mixing_mol": 0.018762062492049113,
+        "expected_total_electrolyte_volume_after_m3": 4.15291595009055e-06,
+        "actual_total_electrolyte_volume_after_m3": 4.15291595009055e-06,
+        "reservoir_lithium_concentration_before_mol_m3": null,
+        "reservoir_ec_concentration_before_mol_m3": null,
+        "jelly_roll_lithium_concentration_after_reaction_mol_m3": 1202.6653223962112,
+        "jelly_roll_ec_concentration_after_reaction_mol_m3": 4517.804530005003
+      },
+      "rejection_reasons": [],
+      "metadata": {
+        "source": {
+          "record": "https://zenodo.org/records/14995785",
+          "member": "Reproduce_Li2024/Fun_NC.py::Cal_new_con_Update",
+          "archive_sha256": "b97ec00f7e063ecfa8eb3b3f727a764381fb89fc95415a586cf4a87b04db20cc",
+          "source_lines": "277-455",
+          "equations": {
+            "ec_volume_m3": "(LLI_SEI + LLI_SEIcr) * VmolEC",
+            "pore_decrease_m3": "JR_liquid_volume_old - pore_volume_new",
+            "test_v_m3": "0.5 * (LLI_SEI + LLI_SEIcr) * VmolSEI - pore_decrease",
+            "test_v2_pct": "(pore_volume_old - JR_volume_old) / JR_volume_old * 100",
+            "add_branch_ec_mol": "JR_volume_old * c_EC_old - LLI_SEI + added_EC_moles",
+            "new_total_volume_m3": "old_total_volume - ec_volume"
+          },
+          "notes": "The source updates Electrode width with branch-dependent Ratio_Dryout; it comments EC:Li:SEI as 1:1:1 and assumes dead-Li formation consumes no EC; the LiP solid-volume term in Test_V is commented out."
+        },
+        "conservation_variant": {
+          "id": "joule_mj1_explicit_reservoir_conservation_v1",
+          "source_equivalence_claimed": false,
+          "ec_correction": "Use explicit planar and crack-SEI EC mole consumption in both the volume and amount ledgers; the source add branch subtracts planar LLI only.",
+          "lithium_phase_rule": "Check pre-reaction versus post-reaction-before-mixing JR Li amounts against SEI and other-pool changes; never subtract those changes again from the post-reaction amount during reservoir mixing.",
+          "reservoir_check": "Compare the externally supplied post-reservoir volume and amounts with add/squeeze transfers calculated from donor amount/volume concentrations.",
+          "volume_transfer_assumption": "EC volume consumption is removed from jelly-roll liquid before mixing; squeezed liquid uses post-reaction amount divided by the remaining jelly-roll liquid volume.",
+          "concentration_correction": "The source add branch uses old bulk EC concentration and its squeeze branch uses source-average Li concentration; this version uses staged amount/volume concentrations for each donor.",
+          "geometry_rule": "Return effective_wetted_fraction separately; physical width, height, area and pore capacity are not overwritten.",
+          "source_test_v_rule": "Always report source Test_V; reject it only when the caller explicitly selects reject_outside_tolerance."
+        },
+        "selected_source_test_v_policy": "record_only"
+      }
+    }
+  },
+  "trajectories_sha256": "ae02eb92ecdb6504f4c49e9c2744459833ed451777bc74d49653ca4cacf6bcf7"
+}

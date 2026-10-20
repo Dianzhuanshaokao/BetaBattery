@@ -1,0 +1,3878 @@
+{
+  "status": "all_fixed_attempts_terminal",
+  "purpose": "cell_1_rpt100_m101_seven_d_parameter_response_not_inference",
+  "response_config_sha256": "dcfd5646c2e8f9430136f6c5a5d1a2517c3350aa6db72269002d5a370dc93a57",
+  "base_config_sha256": "d279b45344067768b90e3e9798b4539a8712963039da146125a6c891e8a1f396",
+  "prior_sha256": "f18fd74d564aa27d0e9d28c75cbc87596f7792564404983d81d8bd2193356d6d",
+  "planned_attempt_count": 8,
+  "replace_failed_candidates": false,
+  "selection_by_real_curve_residual": false,
+  "external_dryout_feedback_applied": false,
+  "parameter_truth_available": false,
+  "posterior_or_identifiability_verdict_emitted": false,
+  "attempts": [
+    {
+      "case": "base",
+      "changed_coordinate_index": null,
+      "seven_d_log10": [
+        -18.008423,
+        -4.282255,
+        -7.0,
+        -10.0,
+        -17.525828,
+        -8.546775,
+        -24.276558
+      ],
+      "coordinate_delta_log10": null,
+      "status": "completed_physical_state_valid",
+      "input": {
+        "draw_index": 942,
+        "posterior_sha256": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
+        "observation_sha256": "9b3e7e04f8c5a8843bb9776dddf39086d15cc7fa8a0f9b65b8fcef033327eb1a",
+        "seven_d_role": "feasibility_seed"
+      },
+      "rpt100": {
+        "status": "completed",
+        "cell_id": 1,
+        "cycle_number": 100,
+        "phase": "rpt_discharge_conditioning",
+        "protocol_code": "DMMMM",
+        "step_results": [
+          {
+            "phase": "RPT_discharge_CC",
+            "control": "CC",
+            "direction": "discharge",
+            "target": {
+              "c_rate": 0.1,
+              "voltage_v": 2.5,
+              "current_cutoff_c_rate": null
+            },
+            "expected_termination": "event: Voltage < 2.5 [V] [experiment]",
+            "actual_termination": "event: Voltage < 2.5 [V] [experiment]",
+            "event_completed": true,
+            "start_time_s": 0.0,
+            "end_time_s": 32615.669642640652,
+            "start_voltage_v": 4.143558914258455,
+            "end_voltage_v": 2.500009999999997,
+            "start_current_a": 0.3500000000000001,
+            "end_current_a": 0.3500000000000001,
+            "discharge_capacity_change_ah": 3.1709678819233775,
+            "throughput_capacity_change_ah": 3.1709678819233775
+          },
+          {
+            "phase": "RPT_discharge_CV",
+            "control": "CV",
+            "direction": "discharge",
+            "target": {
+              "c_rate": null,
+              "voltage_v": 2.5,
+              "current_cutoff_c_rate": 0.05
+            },
+            "expected_termination": "event: C-rate cut-off [experiment]",
+            "actual_termination": "event: C-rate cut-off [experiment]",
+            "event_completed": true,
+            "start_time_s": 32615.669642640656,
+            "end_time_s": 32839.6011217446,
+            "start_voltage_v": 2.500009999999997,
+            "end_voltage_v": 2.5000000000000004,
+            "start_current_a": 0.35000000000000003,
+            "end_current_a": 0.17503500000000088,
+            "discharge_capacity_change_ah": 0.013756033104678433,
+            "throughput_capacity_change_ah": 0.013756033104678433
+          }
+        ],
+        "completed_event_count": 2,
+        "all_named_events_completed": true,
+        "external_dryout_reservoir_update_applied": false,
+        "transport_wetting_fraction_applied": null,
+        "initial_dead_lithium_parameter": "Initial negative dead lithium concentration [mol.m-3]",
+        "initial_dead_lithium_concentration_mol_m3": 1e-06,
+        "starting_state_provenance": {
+          "cell_id": 1,
+          "rpt_cycle": 100,
+          "completed_event": "rpt100_effective_full_charge_state",
+          "state_kind": "parameter_values_initial_conditions",
+          "state_semantics": "rpt100_effective_state_plus_explicit_7d_degradation_initial_conditions",
+          "complete_7d_initial_conditions": true,
+          "source": "SHA-bound 7D response contract explicit sensitivity state"
+        },
+        "continuation_state_provenance": {
+          "cell_id": 1,
+          "completed_cycle": 100,
+          "completed_event": "rpt100_full_discharge_complete",
+          "protocol_code": "DMMMM",
+          "state_kind": "pybamm_solution",
+          "source": "joule_mj1_7d_forward.run_rpt_discharge_conditioning",
+          "next_m_cycle": 101
+        },
+        "failure_message": null,
+        "failure_traceback": null
+      },
+      "rpt100_dryout_observables": {
+        "time_interval_s": [
+          0.0,
+          32839.6011217446
+        ],
+        "pore_volume_m3": [
+          4.1621307606714355e-06,
+          4.1605259623013305e-06
+        ],
+        "liquid_filled_pore_volume_m3": null,
+        "porosity_semantics": "structural_fully_wetted_model",
+        "endpoint_values": {
+          "negative_porosity": [
+            0.2699985697633801,
+            0.2697501489630543
+          ],
+          "separator_porosity": [
+            0.393,
+            0.393
+          ],
+          "positive_porosity": [
+            0.36,
+            0.36
+          ],
+          "electrolyte_lithium_mol": [
+            0.004994568000000001,
+            0.004994568000000022
+          ],
+          "particle_lithium_mol": [
+            0.15291305215909884,
+            0.15285137366754256
+          ],
+          "total_lithium_lost_mol": [
+            2.7755575615628914e-17,
+            6.167849155627736e-05
+          ],
+          "side_reaction_lithium_loss_mol": [
+            6.460064599999459e-07,
+            6.188698680695089e-05
+          ],
+          "planar_sei_lithium_loss_mol": [
+            -5.421010862427522e-20,
+            1.5815472355994024e-06
+          ],
+          "crack_sei_lithium_loss_mol": [
+            0.0,
+            6.012366132993487e-05
+          ],
+          "plating_lithium_loss_mol": [
+            6.460064600000001e-07,
+            1.8177824141660882e-07
+          ],
+          "negative_lam_lithium_loss_mol": [
+            0.0,
+            4.377181438548278e-07
+          ],
+          "positive_lam_lithium_loss_mol": [
+            0.0,
+            0.0
+          ],
+          "plated_lithium_concentration_mol_m3": [
+            0.1,
+            8.776734603198263e-11
+          ],
+          "dead_lithium_concentration_mol_m3": [
+            1e-06,
+            0.028139046571150426
+          ]
+        },
+        "loss_increments_mol": {
+          "planar_sei_lithium_loss_mol": 1.5815472355994566e-06,
+          "crack_sei_lithium_loss_mol": 6.012366132993487e-05,
+          "plating_lithium_loss_mol": -4.6422821858339126e-07,
+          "negative_lam_lithium_loss_mol": 4.377181438548278e-07,
+          "positive_lam_lithium_loss_mol": 0.0
+        },
+        "lithium_balance_diagnostics_mol": {
+          "inventory_loss": 6.167849155625654e-05,
+          "total_lost_increment": 6.16784915562496e-05,
+          "side_reaction_loss_increment": 6.124098034695095e-05,
+          "lam_loss_increment": 4.377181438548278e-07,
+          "inventory_vs_total_lost_residual": 6.938893903907228e-18,
+          "inventory_vs_side_reactions_plus_lam_residual": -2.0693454923190783e-10
+        },
+        "mechanism_balance_claimed": false,
+        "minimum_concentration_mol_m3": {
+          "plated_lithium_concentration_mol_m3": 5.995060098102961e-12,
+          "dead_lithium_concentration_mol_m3": 1e-06
+        },
+        "minimum_local_concentration_mol_m3": {
+          "plated_lithium_concentration_mol_m3": 5.386654121992381e-12,
+          "dead_lithium_concentration_mol_m3": 1e-06
+        },
+        "physical_state_valid": true,
+        "physical_state_rejection_reasons": [],
+        "nonnegative_tolerance_mol_m3": 1e-12,
+        "ec_solvent_amount_available_from_dfn": false,
+        "external_reservoir_update_applied": false,
+        "geometry_source": "configs/cell_specs/lg_mj1_spec.py fixed MJ1 area and thicknesses",
+        "batch_scope": "one completed PyBaMM cycle"
+      },
+      "m101": {
+        "status": "completed",
+        "cell_id": 1,
+        "cycle_number": 101,
+        "phase": "ageing_cycle",
+        "protocol_code": "M",
+        "step_results": [
+          {
+            "phase": "CC1",
+            "control": "CC",
+            "direction": "charge",
+            "target": {
+              "c_rate": 0.5,
+              "voltage_v": 3.8,
+              "current_cutoff_c_rate": null
+            },
+            "expected_termination": "event: Voltage > 3.8 [V] [experiment]",
+            "actual_termination": "event: Voltage > 3.8 [V] [experiment]",
+            "event_completed": true,
+            "start_time_s": 32839.60112174461,
+            "end_time_s": 36252.40556660961,
+            "start_voltage_v": 2.696909282789132,
+            "end_voltage_v": 3.79999,
+            "start_current_a": -1.75,
+            "end_current_a": -1.75,
+            "discharge_capacity_change_ah": -1.6590021606982714,
+            "throughput_capacity_change_ah": 1.6590021606982788
+          },
+          {
+            "phase": "CV1",
+            "control": "CV",
+            "direction": "charge",
+            "target": {
+              "c_rate": null,
+              "voltage_v": 3.8,
+              "current_cutoff_c_rate": 0.1
+            },
+            "expected_termination": "event: C-rate cut-off [experiment]",
+            "actual_termination": "event: C-rate cut-off [experiment]",
+            "event_completed": true,
+            "start_time_s": 36252.40556660962,
+            "end_time_s": 37353.82575974719,
+            "start_voltage_v": 3.8,
+            "end_voltage_v": 3.8000000000000007,
+            "start_current_a": -1.7503201652289866,
+            "end_current_a": -0.3500349999999981,
+            "discharge_capacity_change_ah": -0.24366924480540342,
+            "throughput_capacity_change_ah": 0.24366924480540142
+          },
+          {
+            "phase": "CC2",
+            "control": "CC",
+            "direction": "charge",
+            "target": {
+              "c_rate": 0.5,
+              "voltage_v": 4.2,
+              "current_cutoff_c_rate": null
+            },
+            "expected_termination": "event: Voltage > 4.2 [V] [experiment]",
+            "actual_termination": "event: Voltage > 4.2 [V] [experiment]",
+            "event_completed": true,
+            "start_time_s": 37353.8257597472,
+            "end_time_s": 39624.62382660335,
+            "start_voltage_v": 3.8500089259678774,
+            "end_voltage_v": 4.199989999999999,
+            "start_current_a": -1.75,
+            "end_current_a": -1.75,
+            "discharge_capacity_change_ah": -1.1038601713884106,
+            "throughput_capacity_change_ah": 1.1038601713884093
+          },
+          {
+            "phase": "CV2",
+            "control": "CV",
+            "direction": "charge",
+            "target": {
+              "c_rate": null,
+              "voltage_v": 4.2,
+              "current_cutoff_c_rate": 0.05
+            },
+            "expected_termination": "event: C-rate cut-off [experiment]",
+            "actual_termination": "event: C-rate cut-off [experiment]",
+            "event_completed": true,
+            "start_time_s": 39624.623826603354,
+            "end_time_s": 40594.35078678505,
+            "start_voltage_v": 4.200000000000001,
+            "end_voltage_v": 4.200000000000001,
+            "start_current_a": -1.7503012801633726,
+            "end_current_a": -0.17503500000000233,
+            "discharge_capacity_change_ah": -0.20837376233019345,
+            "throughput_capacity_change_ah": 0.20837376233019622
+          },
+          {
+            "phase": "discharge_CC",
+            "control": "CC",
+            "direction": "discharge",
+            "target": {
+              "c_rate": 1.0,
+              "voltage_v": 2.5,
+              "current_cutoff_c_rate": null
+            },
+            "expected_termination": "event: Voltage < 2.5 [V] [experiment]",
+            "actual_termination": "event: Voltage < 2.5 [V] [experiment]",
+            "event_completed": true,
+            "start_time_s": 40594.35078678506,
+            "end_time_s": 43111.46480835733,
+            "start_voltage_v": 4.076226436703452,
+            "end_voltage_v": 2.500009999999906,
+            "start_current_a": 3.5,
+            "end_current_a": 3.5,
+            "discharge_capacity_change_ah": 2.4471941876397016,
+            "throughput_capacity_change_ah": 2.4471941876397816
+          },
+          {
+            "phase": "discharge_CV",
+            "control": "CV",
+            "direction": "discharge",
+            "target": {
+              "c_rate": null,
+              "voltage_v": 2.5,
+              "current_cutoff_c_rate": 0.1
+            },
+            "expected_termination": "event: C-rate cut-off [experiment]",
+            "actual_termination": "event: C-rate cut-off [experiment]",
+            "event_completed": true,
+            "start_time_s": 43111.464808357334,
+            "end_time_s": 45486.891379664085,
+            "start_voltage_v": 2.5,
+            "end_voltage_v": 2.4999999999999996,
+            "start_current_a": 3.5026041680980056,
+            "end_current_a": 0.35003500000000204,
+            "discharge_capacity_change_ah": 0.7117910613866871,
+            "throughput_capacity_change_ah": 0.711791061386684
+          }
+        ],
+        "completed_event_count": 6,
+        "all_named_events_completed": true,
+        "external_dryout_reservoir_update_applied": false,
+        "transport_wetting_fraction_applied": null,
+        "initial_dead_lithium_parameter": "Initial negative dead lithium concentration [mol.m-3]",
+        "initial_dead_lithium_concentration_mol_m3": 1e-06,
+        "starting_state_provenance": {
+          "cell_id": 1,
+          "completed_cycle": 100,
+          "completed_event": "rpt100_full_discharge_complete",
+          "protocol_code": "DMMMM",
+          "state_kind": "pybamm_solution",
+          "source": "joule_mj1_7d_forward.run_rpt_discharge_conditioning",
+          "next_m_cycle": 101
+        },
+        "continuation_state_provenance": {
+          "cell_id": 1,
+          "completed_cycle": 101,
+          "completed_event": "m_cycle_complete",
+          "protocol_code": "M",
+          "state_kind": "pybamm_solution",
+          "source": "joule_mj1_7d_forward.run_m_cycle"
+        },
+        "failure_message": null,
+        "failure_traceback": null
+      },
+      "m101_dryout_observables": {
+        "time_interval_s": [
+          32839.60112174461,
+          45486.891379664085
+        ],
+        "pore_volume_m3": [
+          4.1605259623013305e-06,
+          4.158526233279038e-06
+        ],
+        "liquid_filled_pore_volume_m3": null,
+        "porosity_semantics": "structural_fully_wetted_model",
+        "endpoint_values": {
+          "negative_porosity": [
+            0.2697501489630543,
+            0.2694405933868479
+          ],
+          "separator_porosity": [
+            0.393,
+            0.393
+          ],
+          "positive_porosity": [
+            0.36,
+            0.36
+          ],
+          "electrolyte_lithium_mol": [
+            0.004994568000000022,
+            0.00499456800000002
+          ],
+          "particle_lithium_mol": [
+            0.15285137366754256,
+            0.1527724469182836
+          ],
+          "total_lithium_lost_mol": [
+            6.167849155627736e-05,
+            0.00014060524081524473
+          ],
+          "side_reaction_lithium_loss_mol": [
+            6.188698680695087e-05,
+            0.0001385505562100145
+          ],
+          "planar_sei_lithium_loss_mol": [
+            1.5815472355994024e-06,
+            7.4637817936813126e-06
+          ],
+          "crack_sei_lithium_loss_mol": [
+            6.0123661329934866e-05,
+            0.00013076362675509316
+          ],
+          "plating_lithium_loss_mol": [
+            1.8177824141660882e-07,
+            3.231476612400333e-07
+          ],
+          "negative_lam_lithium_loss_mol": [
+            4.377181438548278e-07,
+            2.7025013072621357e-06
+          ],
+          "positive_lam_lithium_loss_mol": [
+            0.0,
+            2.281669631372488e-26
+          ],
+          "plated_lithium_concentration_mol_m3": [
+            8.776734603198263e-11,
+            2.7601827130913398e-14
+          ],
+          "dead_lithium_concentration_mol_m3": [
+            0.028139046571150426,
+            0.05002285777706733
+          ]
+        },
+        "loss_increments_mol": {
+          "planar_sei_lithium_loss_mol": 5.88223455808191e-06,
+          "crack_sei_lithium_loss_mol": 7.06399654251583e-05,
+          "plating_lithium_loss_mol": 1.413694198234245e-07,
+          "negative_lam_lithium_loss_mol": 2.264783163407308e-06,
+          "positive_lam_lithium_loss_mol": 2.281669631372488e-26
+        },
+        "lithium_balance_diagnostics_mol": {
+          "inventory_loss": 7.89267492589691e-05,
+          "total_lost_increment": 7.892674925896737e-05,
+          "side_reaction_loss_increment": 7.666356940306362e-05,
+          "lam_loss_increment": 2.264783163407308e-06,
+          "inventory_vs_total_lost_residual": 1.734723475976807e-18,
+          "inventory_vs_side_reactions_plus_lam_residual": -1.603307501827998e-09
+        },
+        "mechanism_balance_claimed": false,
+        "minimum_concentration_mol_m3": {
+          "plated_lithium_concentration_mol_m3": 9.114615560254925e-17,
+          "dead_lithium_concentration_mol_m3": 0.028139046571150426
+        },
+        "minimum_local_concentration_mol_m3": {
+          "plated_lithium_concentration_mol_m3": 6.758955597592276e-18,
+          "dead_lithium_concentration_mol_m3": 0.025633655412683736
+        },
+        "physical_state_valid": true,
+        "physical_state_rejection_reasons": [],
+        "nonnegative_tolerance_mol_m3": 1e-12,
+        "ec_solvent_amount_available_from_dfn": false,
+        "external_reservoir_update_applied": false,
+        "geometry_source": "configs/cell_specs/lg_mj1_spec.py fixed MJ1 area and thicknesses",
+        "batch_scope": "one completed PyBaMM cycle"
+      },
+      "metrics": {
+        "rpt100_discharge_capacity_ah": 3.184723915028056,
+        "m101_discharge_capacity_ah": 3.1589852490263888,
+        "rpt100_pore_volume_change_m3": -1.604798370105066e-09,
+        "m101_pore_volume_change_m3": -1.999729022292545e-09,
+        "m101_planar_sei_lithium_loss_mol": 5.88223455808191e-06,
+        "m101_crack_sei_lithium_loss_mol": 7.06399654251583e-05,
+        "m101_plating_lithium_loss_mol": 1.413694198234245e-07,
+        "m101_negative_lam_lithium_loss_mol": 2.264783163407308e-06,
+        "m101_positive_lam_lithium_loss_mol": 2.281669631372488e-26,
+        "m101_minimum_local_plated_lithium_mol_m3": 6.758955597592276e-18
+      }
+    },
+    {
+      "case": "sei_lithium_diffusivity",
+      "changed_coordinate_index": 0,
+      "seven_d_log10": [
+        -17.5042115,
+        -4.282255,
+        -7.0,
+        -10.0,
+        -17.525828,
+        -8.546775,
+        -24.276558
+      ],
+      "coordinate_delta_log10": 0.5042115000000003,
+      "status": "completed_physical_state_valid",
+      "input": {
+        "draw_index": 942,
+        "posterior_sha256": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
+        "observation_sha256": "9b3e7e04f8c5a8843bb9776dddf39086d15cc7fa8a0f9b65b8fcef033327eb1a",
+        "seven_d_role": "feasibility_seed"
+      },
+      "rpt100": {
+        "status": "completed",
+        "cell_id": 1,
+        "cycle_number": 100,
+        "phase": "rpt_discharge_conditioning",
+        "protocol_code": "DMMMM",
+        "step_results": [
+          {
+            "phase": "RPT_discharge_CC",
+            "control": "CC",
+            "direction": "discharge",
+            "target": {
+              "c_rate": 0.1,
+              "voltage_v": 2.5,
+              "current_cutoff_c_rate": null
+            },
+            "expected_termination": "event: Voltage < 2.5 [V] [experiment]",
+            "actual_termination": "event: Voltage < 2.5 [V] [experiment]",
+            "event_completed": true,
+            "start_time_s": 0.0,
+            "end_time_s": 32605.341609573854,
+            "start_voltage_v": 4.1333153127535605,
+            "end_voltage_v": 2.500009999999995,
+            "start_current_a": 0.3500000000000001,
+            "end_current_a": 0.3500000000000001,
+            "discharge_capacity_change_ah": 3.169963767597443,
+            "throughput_capacity_change_ah": 3.169963767597443
+          },
+          {
+            "phase": "RPT_discharge_CV",
+            "control": "CV",
+            "direction": "discharge",
+            "target": {
+              "c_rate": null,
+              "voltage_v": 2.5,
+              "current_cutoff_c_rate": 0.05
+            },
+            "expected_termination": "event: C-rate cut-off [experiment]",
+            "actual_termination": "event: C-rate cut-off [experiment]",
+            "event_completed": true,
+            "start_time_s": 32605.341609573858,
+            "end_time_s": 32832.30433383479,
+            "start_voltage_v": 2.500009999999995,
+            "end_voltage_v": 2.5000000000000018,
+            "start_current_a": 0.35000000000000003,
+            "end_current_a": 0.17503499999999997,
+            "discharge_capacity_change_ah": 0.013944477583534454,
+            "throughput_capacity_change_ah": 0.013944477583534454
+          }
+        ],
+        "completed_event_count": 2,
+        "all_named_events_completed": true,
+        "external_dryout_reservoir_update_applied": false,
+        "transport_wetting_fraction_applied": null,
+        "initial_dead_lithium_parameter": "Initial negative dead lithium concentration [mol.m-3]",
+        "initial_dead_lithium_concentration_mol_m3": 1e-06,
+        "starting_state_provenance": {
+          "cell_id": 1,
+          "rpt_cycle": 100,
+          "completed_event": "rpt100_effective_full_charge_state",
+          "state_kind": "parameter_values_initial_conditions",
+          "state_semantics": "rpt100_effective_state_plus_explicit_7d_degradation_initial_conditions",
+          "complete_7d_initial_conditions": true,
+          "source": "SHA-bound 7D response contract explicit sensitivity state"
+        },
+        "continuation_state_provenance": {
+          "cell_id": 1,
+          "completed_cycle": 100,
+          "completed_event": "rpt100_full_discharge_complete",
+          "protocol_code": "DMMMM",
+          "state_kind": "pybamm_solution",
+          "source": "joule_mj1_7d_forward.run_rpt_discharge_conditioning",
+          "next_m_cycle": 101
+        },
+        "failure_message": null,
+        "failure_traceback": null
+      },
+      "rpt100_dryout_observables": {
+        "time_interval_s": [
+          0.0,
+          32832.30433383479
+        ],
+        "pore_volume_m3": [
+          4.1621307606714355e-06,
+          4.159202629768248e-06
+        ],
+        "liquid_filled_pore_volume_m3": null,
+        "porosity_semantics": "structural_fully_wetted_model",
+        "endpoint_values": {
+          "negative_porosity": [
+            0.2699985697633801,
+            0.26954529872573496
+          ],
+          "separator_porosity": [
+            0.393,
+            0.393
+          ],
+          "positive_porosity": [
+            0.36,
+            0.36
+          ],
+          "electrolyte_lithium_mol": [
+            0.004994568000000001,
+            0.004994568000000014
+          ],
+          "particle_lithium_mol": [
+            0.15291305215909884,
+            0.15280068052735327
+          ],
+          "total_lithium_lost_mol": [
+            2.7755575615628914e-17,
+            0.00011237163174560028
+          ],
+          "side_reaction_lithium_loss_mol": [
+            6.460064599999459e-07,
+            0.00011257983944953238
+          ],
+          "planar_sei_lithium_loss_mol": [
+            -5.421010862427522e-20,
+            5.0153217863037444e-06
+          ],
+          "crack_sei_lithium_loss_mol": [
+            0.0,
+            0.00010738442385619114
+          ],
+          "plating_lithium_loss_mol": [
+            6.460064600000001e-07,
+            1.800938070375039e-07
+          ],
+          "negative_lam_lithium_loss_mol": [
+            0.0,
+            4.380061716356215e-07
+          ],
+          "positive_lam_lithium_loss_mol": [
+            0.0,
+            0.0
+          ],
+          "plated_lithium_concentration_mol_m3": [
+            0.1,
+            7.333749953332589e-11
+          ],
+          "dead_lithium_concentration_mol_m3": [
+            1e-06,
+            0.027878298229681683
+          ]
+        },
+        "loss_increments_mol": {
+          "planar_sei_lithium_loss_mol": 5.015321786303799e-06,
+          "crack_sei_lithium_loss_mol": 0.00010738442385619114,
+          "plating_lithium_loss_mol": -4.6591265296249614e-07,
+          "negative_lam_lithium_loss_mol": 4.380061716356215e-07,
+          "positive_lam_lithium_loss_mol": 0.0
+        },
+        "lithium_balance_diagnostics_mol": {
+          "inventory_loss": 0.00011237163174555951,
+          "total_lost_increment": 0.00011237163174557252,
+          "side_reaction_loss_increment": 0.00011193383298953244,
+          "lam_loss_increment": 4.380061716356215e-07,
+          "inventory_vs_total_lost_residual": -1.3010426069826053e-17,
+          "inventory_vs_side_reactions_plus_lam_residual": -2.0741560855242874e-10
+        },
+        "mechanism_balance_claimed": false,
+        "minimum_concentration_mol_m3": {
+          "plated_lithium_concentration_mol_m3": 4.973374244582788e-12,
+          "dead_lithium_concentration_mol_m3": 1e-06
+        },
+        "minimum_local_concentration_mol_m3": {
+          "plated_lithium_concentration_mol_m3": 4.467871490097059e-12,
+          "dead_lithium_concentration_mol_m3": 1e-06
+        },
+        "physical_state_valid": true,
+        "physical_state_rejection_reasons": [],
+        "nonnegative_tolerance_mol_m3": 1e-12,
+        "ec_solvent_amount_available_from_dfn": false,
+        "external_reservoir_update_applied": false,
+        "geometry_source": "configs/cell_specs/lg_mj1_spec.py fixed MJ1 area and thicknesses",
+        "batch_scope": "one completed PyBaMM cycle"
+      },
+      "m101": {
+        "status": "completed",
+        "cell_id": 1,
+        "cycle_number": 101,
+        "phase": "ageing_cycle",
+        "protocol_code": "M",
+        "step_results": [
+          {
+            "phase": "CC1",
+            "control": "CC",
+            "direction": "charge",
+            "target": {
+              "c_rate": 0.5,
+              "voltage_v": 3.8,
+              "current_cutoff_c_rate": null
+            },
+            "expected_termination": "event: Voltage > 3.8 [V] [experiment]",
+            "actual_termination": "event: Voltage > 3.8 [V] [experiment]",
+            "event_completed": true,
+            "start_time_s": 32832.3043338348,
+            "end_time_s": 36244.056505191635,
+            "start_voltage_v": 2.6977436634257836,
+            "end_voltage_v": 3.79999,
+            "start_current_a": -1.75,
+            "end_current_a": -1.75,
+            "discharge_capacity_change_ah": -1.6584906388539973,
+            "throughput_capacity_change_ah": 1.658490638854003
+          },
+          {
+            "phase": "CV1",
+            "control": "CV",
+            "direction": "charge",
+            "target": {
+              "c_rate": null,
+              "voltage_v": 3.8,
+              "current_cutoff_c_rate": 0.1
+            },
+            "expected_termination": "event: C-rate cut-off [experiment]",
+            "actual_termination": "event: C-rate cut-off [experiment]",
+            "event_completed": true,
+            "start_time_s": 36244.05650519164,
+            "end_time_s": 37345.501766589456,
+            "start_voltage_v": 3.8,
+            "end_voltage_v": 3.8000000000000007,
+            "start_current_a": -1.750320204451346,
+            "end_current_a": -0.3500350000000012,
+            "discharge_capacity_change_ah": -0.24382117597845587,
+            "throughput_capacity_change_ah": 0.24382117597845543
+          },
+          {
+            "phase": "CC2",
+            "control": "CC",
+            "direction": "charge",
+            "target": {
+              "c_rate": 0.5,
+              "voltage_v": 4.2,
+              "current_cutoff_c_rate": null
+            },
+            "expected_termination": "event: Voltage > 4.2 [V] [experiment]",
+            "actual_termination": "event: Voltage > 4.2 [V] [experiment]",
+            "event_completed": true,
+            "start_time_s": 37345.50176658946,
+            "end_time_s": 39616.62819561835,
+            "start_voltage_v": 3.850026025702186,
+            "end_voltage_v": 4.1999900000000014,
+            "start_current_a": -1.75,
+            "end_current_a": -1.75,
+            "discharge_capacity_change_ah": -1.1040197918890438,
+            "throughput_capacity_change_ah": 1.1040197918890602
+          },
+          {
+            "phase": "CV2",
+            "control": "CV",
+            "direction": "charge",
+            "target": {
+              "c_rate": null,
+              "voltage_v": 4.2,
+              "current_cutoff_c_rate": 0.05
+            },
+            "expected_termination": "event: C-rate cut-off [experiment]",
+            "actual_termination": "event: C-rate cut-off [experiment]",
+            "event_completed": true,
+            "start_time_s": 39616.62819561836,
+            "end_time_s": 40583.84014098104,
+            "start_voltage_v": 4.2,
+            "end_voltage_v": 4.2,
+            "start_current_a": -1.7503014752280914,
+            "end_current_a": -0.1750349999999991,
+            "discharge_capacity_change_ah": -0.20783017197090076,
+            "throughput_capacity_change_ah": 0.20783017197089482
+          },
+          {
+            "phase": "discharge_CC",
+            "control": "CC",
+            "direction": "discharge",
+            "target": {
+              "c_rate": 1.0,
+              "voltage_v": 2.5,
+              "current_cutoff_c_rate": null
+            },
+            "expected_termination": "event: Voltage < 2.5 [V] [experiment]",
+            "actual_termination": "event: Voltage < 2.5 [V] [experiment]",
+            "event_completed": true,
+            "start_time_s": 40583.84014098105,
+            "end_time_s": 43097.89663420548,
+            "start_voltage_v": 4.076109248514031,
+            "end_voltage_v": 2.5000099999999765,
+            "start_current_a": 3.5,
+            "end_current_a": 3.5,
+            "discharge_capacity_change_ah": 2.444221590634855,
+            "throughput_capacity_change_ah": 2.444221590634722
+          },
+          {
+            "phase": "discharge_CV",
+            "control": "CV",
+            "direction": "discharge",
+            "target": {
+              "c_rate": null,
+              "voltage_v": 2.5,
+              "current_cutoff_c_rate": 0.1
+            },
+            "expected_termination": "event: C-rate cut-off [experiment]",
+            "actual_termination": "event: C-rate cut-off [experiment]",
+            "event_completed": true,
+            "start_time_s": 43097.896634205485,
+            "end_time_s": 45476.69450746132,
+            "start_voltage_v": 2.500000000000001,
+            "end_voltage_v": 2.499999999999999,
+            "start_current_a": 3.5022974770873874,
+            "end_current_a": 0.3500349999999993,
+            "discharge_capacity_change_ah": 0.7121376037453504,
+            "throughput_capacity_change_ah": 0.7121376037453402
+          }
+        ],
+        "completed_event_count": 6,
+        "all_named_events_completed": true,
+        "external_dryout_reservoir_update_applied": false,
+        "transport_wetting_fraction_applied": null,
+        "initial_dead_lithium_parameter": "Initial negative dead lithium concentration [mol.m-3]",
+        "initial_dead_lithium_concentration_mol_m3": 1e-06,
+        "starting_state_provenance": {
+          "cell_id": 1,
+          "completed_cycle": 100,
+          "completed_event": "rpt100_full_discharge_complete",
+          "protocol_code": "DMMMM",
+          "state_kind": "pybamm_solution",
+          "source": "joule_mj1_7d_forward.run_rpt_discharge_conditioning",
+          "next_m_cycle": 101
+        },
+        "continuation_state_provenance": {
+          "cell_id": 1,
+          "completed_cycle": 101,
+          "completed_event": "m_cycle_complete",
+          "protocol_code": "M",
+          "state_kind": "pybamm_solution",
+          "source": "joule_mj1_7d_forward.run_m_cycle"
+        },
+        "failure_message": null,
+        "failure_traceback": null
+      },
+      "m101_dryout_observables": {
+        "time_interval_s": [
+          32832.3043338348,
+          45476.69450746132
+        ],
+        "pore_volume_m3": [
+          4.159202629768248e-06,
+          4.155438368478122e-06
+        ],
+        "liquid_filled_pore_volume_m3": null,
+        "porosity_semantics": "structural_fully_wetted_model",
+        "endpoint_values": {
+          "negative_porosity": [
+            0.26954529872573496,
+            0.2689625957396473
+          ],
+          "separator_porosity": [
+            0.393,
+            0.393
+          ],
+          "positive_porosity": [
+            0.36,
+            0.36
+          ],
+          "electrolyte_lithium_mol": [
+            0.004994568000000014,
+            0.0049945680000000065
+          ],
+          "particle_lithium_mol": [
+            0.15280068052735327,
+            0.1526541675988929
+          ],
+          "total_lithium_lost_mol": [
+            0.00011237163174560028,
+            0.0002588845602059797
+          ],
+          "side_reaction_lithium_loss_mol": [
+            0.00011257983944953238,
+            0.00025683552589889807
+          ],
+          "planar_sei_lithium_loss_mol": [
+            5.0153217863037444e-06,
+            2.3171662744208904e-05
+          ],
+          "crack_sei_lithium_loss_mol": [
+            0.00010738442385619114,
+            0.00023334819054843568
+          ],
+          "plating_lithium_loss_mol": [
+            1.800938070375039e-07,
+            3.1567260625350764e-07
+          ],
+          "negative_lam_lithium_loss_mol": [
+            4.380061716356215e-07,
+            2.6967415590958422e-06
+          ],
+          "positive_lam_lithium_loss_mol": [
+            0.0,
+            2.2804787825130032e-26
+          ],
+          "plated_lithium_concentration_mol_m3": [
+            7.333749953332589e-11,
+            2.2665190183024225e-14
+          ],
+          "dead_lithium_concentration_mol_m3": [
+            0.027878298229681683,
+            0.04886572852219213
+          ]
+        },
+        "loss_increments_mol": {
+          "planar_sei_lithium_loss_mol": 1.815634095790516e-05,
+          "crack_sei_lithium_loss_mol": 0.00012596376669224454,
+          "plating_lithium_loss_mol": 1.3557879921600374e-07,
+          "negative_lam_lithium_loss_mol": 2.2587353874602208e-06,
+          "positive_lam_lithium_loss_mol": 2.2804787825130032e-26
+        },
+        "lithium_balance_diagnostics_mol": {
+          "inventory_loss": 0.00014651292846038725,
+          "total_lost_increment": 0.00014651292846037944,
+          "side_reaction_loss_increment": 0.0001442556864493657,
+          "lam_loss_increment": 2.2587353874602208e-06,
+          "inventory_vs_total_lost_residual": 7.806255641895632e-18,
+          "inventory_vs_side_reactions_plus_lam_residual": -1.4933764386711765e-09
+        },
+        "mechanism_balance_claimed": false,
+        "minimum_concentration_mol_m3": {
+          "plated_lithium_concentration_mol_m3": 9.038973626836525e-17,
+          "dead_lithium_concentration_mol_m3": 0.027878298229681683
+        },
+        "minimum_local_concentration_mol_m3": {
+          "plated_lithium_concentration_mol_m3": 2.3373556389180192e-17,
+          "dead_lithium_concentration_mol_m3": 0.025411948013713503
+        },
+        "physical_state_valid": true,
+        "physical_state_rejection_reasons": [],
+        "nonnegative_tolerance_mol_m3": 1e-12,
+        "ec_solvent_amount_available_from_dfn": false,
+        "external_reservoir_update_applied": false,
+        "geometry_source": "configs/cell_specs/lg_mj1_spec.py fixed MJ1 area and thicknesses",
+        "batch_scope": "one completed PyBaMM cycle"
+      },
+      "metrics": {
+        "rpt100_discharge_capacity_ah": 3.1839082451809775,
+        "m101_discharge_capacity_ah": 3.1563591943802054,
+        "rpt100_pore_volume_change_m3": -2.928130903187612e-09,
+        "m101_pore_volume_change_m3": -3.764261290126281e-09,
+        "m101_planar_sei_lithium_loss_mol": 1.815634095790516e-05,
+        "m101_crack_sei_lithium_loss_mol": 0.00012596376669224454,
+        "m101_plating_lithium_loss_mol": 1.3557879921600374e-07,
+        "m101_negative_lam_lithium_loss_mol": 2.2587353874602208e-06,
+        "m101_positive_lam_lithium_loss_mol": 2.2804787825130032e-26,
+        "m101_minimum_local_plated_lithium_mol_m3": 2.3373556389180192e-17
+      },
+      "metric_difference_from_base": {
+        "rpt100_discharge_capacity_ah": -0.0008156698470784818,
+        "m101_discharge_capacity_ah": -0.0026260546461833734,
+        "rpt100_pore_volume_change_m3": -1.3233325330825458e-09,
+        "m101_pore_volume_change_m3": -1.7645322678337363e-09,
+        "m101_planar_sei_lithium_loss_mol": 1.2274106399823249e-05,
+        "m101_crack_sei_lithium_loss_mol": 5.5323801267086236e-05,
+        "m101_plating_lithium_loss_mol": -5.790620607420773e-09,
+        "m101_negative_lam_lithium_loss_mol": -6.0477759470872385e-09,
+        "m101_positive_lam_lithium_loss_mol": -1.1908488594847945e-29,
+        "m101_minimum_local_plated_lithium_mol_m3": 1.6614600791587915e-17
+      }
+    },
+    {
+      "case": "inner_outer_sei_partial_molar_volume",
+      "changed_coordinate_index": 1,
+      "seven_d_log10": [
+        -18.008423,
+        -4.101537,
+        -7.0,
+        -10.0,
+        -17.525828,
+        -8.546775,
+        -24.276558
+      ],
+      "coordinate_delta_log10": 0.1807179999999997,
+      "status": "completed_physical_state_valid",
+      "input": {
+        "draw_index": 942,
+        "posterior_sha256": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
+        "observation_sha256": "9b3e7e04f8c5a8843bb9776dddf39086d15cc7fa8a0f9b65b8fcef033327eb1a",
+        "seven_d_role": "feasibility_seed"
+      },
+      "rpt100": {
+        "status": "completed",
+        "cell_id": 1,
+        "cycle_number": 100,
+        "phase": "rpt_discharge_conditioning",
+        "protocol_code": "DMMMM",
+        "step_results": [
+          {
+            "phase": "RPT_discharge_CC",
+            "control": "CC",
+            "direction": "discharge",
+            "target": {
+              "c_rate": 0.1,
+              "voltage_v": 2.5,
+              "current_cutoff_c_rate": null
+            },
+            "expected_termination": "event: Voltage < 2.5 [V] [experiment]",
+            "actual_termination": "event: Voltage < 2.5 [V] [experiment]",
+            "event_completed": true,
+            "start_time_s": 0.0,
+            "end_time_s": 32617.955252268333,
+            "start_voltage_v": 4.143558914258455,
+            "end_voltage_v": 2.5000100000000023,
+            "start_current_a": 0.3500000000000001,
+            "end_current_a": 0.3500000000000001,
+            "discharge_capacity_change_ah": 3.1711900939705493,
+            "throughput_capacity_change_ah": 3.1711900939705493
+          },
+          {
+            "phase": "RPT_discharge_CV",
+            "control": "CV",
+            "direction": "discharge",
+            "target": {
+              "c_rate": null,
+              "voltage_v": 2.5,
+              "current_cutoff_c_rate": 0.05
+            },
+            "expected_termination": "event: C-rate cut-off [experiment]",
+            "actual_termination": "event: C-rate cut-off [experiment]",
+            "event_completed": true,
+            "start_time_s": 32617.955252268337,
+            "end_time_s": 32841.2133714984,
+            "start_voltage_v": 2.5000100000000023,
+            "end_voltage_v": 2.5000000000000004,
+            "start_current_a": 0.35000000000000003,
+            "end_current_a": 0.17503499999999908,
+            "discharge_capacity_change_ah": 0.01371419595861445,
+            "throughput_capacity_change_ah": 0.01371419595861445
+          }
+        ],
+        "completed_event_count": 2,
+        "all_named_events_completed": true,
+        "external_dryout_reservoir_update_applied": false,
+        "transport_wetting_fraction_applied": null,
+        "initial_dead_lithium_parameter": "Initial negative dead lithium concentration [mol.m-3]",
+        "initial_dead_lithium_concentration_mol_m3": 1e-06,
+        "starting_state_provenance": {
+          "cell_id": 1,
+          "rpt_cycle": 100,
+          "completed_event": "rpt100_effective_full_charge_state",
+          "state_kind": "parameter_values_initial_conditions",
+          "state_semantics": "rpt100_effective_state_plus_explicit_7d_degradation_initial_conditions",
+          "complete_7d_initial_conditions": true,
+          "source": "SHA-bound 7D response contract explicit sensitivity state"
+        },
+        "continuation_state_provenance": {
+          "cell_id": 1,
+          "completed_cycle": 100,
+          "completed_event": "rpt100_full_discharge_complete",
+          "protocol_code": "DMMMM",
+          "state_kind": "pybamm_solution",
+          "source": "joule_mj1_7d_forward.run_rpt_discharge_conditioning",
+          "next_m_cycle": 101
+        },
+        "failure_message": null,
+        "failure_traceback": null
+      },
+      "rpt100_dryout_observables": {
+        "time_interval_s": [
+          0.0,
+          32841.2133714984
+        ],
+        "pore_volume_m3": [
+          4.1621307606714355e-06,
+          4.16014121429394e-06
+        ],
+        "liquid_filled_pore_volume_m3": null,
+        "porosity_semantics": "structural_fully_wetted_model",
+        "endpoint_values": {
+          "negative_porosity": [
+            0.2699985697633801,
+            0.2696905904479783
+          ],
+          "separator_porosity": [
+            0.393,
+            0.393
+          ],
+          "positive_porosity": [
+            0.36,
+            0.36
+          ],
+          "electrolyte_lithium_mol": [
+            0.004994568000000001,
+            0.004994568000000009
+          ],
+          "particle_lithium_mol": [
+            0.15291305215909884,
+            0.15286265651315864
+          ],
+          "total_lithium_lost_mol": [
+            2.7755575615628914e-17,
+            5.039564594022661e-05
+          ],
+          "side_reaction_lithium_loss_mol": [
+            6.460064600000001e-07,
+            5.0604201469082884e-05
+          ],
+          "planar_sei_lithium_loss_mol": [
+            0.0,
+            1.5800039644515106e-06
+          ],
+          "crack_sei_lithium_loss_mol": [
+            0.0,
+            4.8842695149647905e-05
+          ],
+          "plating_lithium_loss_mol": [
+            6.460064600000001e-07,
+            1.8150235498346565e-07
+          ],
+          "negative_lam_lithium_loss_mol": [
+            0.0,
+            4.376579799381337e-07
+          ],
+          "positive_lam_lithium_loss_mol": [
+            0.0,
+            0.0
+          ],
+          "plated_lithium_concentration_mol_m3": [
+            0.1,
+            9.136202646960282e-11
+          ],
+          "dead_lithium_concentration_mol_m3": [
+            1e-06,
+            0.028096339689360213
+          ]
+        },
+        "loss_increments_mol": {
+          "planar_sei_lithium_loss_mol": 1.5800039644515106e-06,
+          "crack_sei_lithium_loss_mol": 4.8842695149647905e-05,
+          "plating_lithium_loss_mol": -4.645041050165344e-07,
+          "negative_lam_lithium_loss_mol": 4.376579799381337e-07,
+          "positive_lam_lithium_loss_mol": 0.0
+        },
+        "lithium_balance_diagnostics_mol": {
+          "inventory_loss": 5.0395645940191046e-05,
+          "total_lost_increment": 5.039564594019885e-05,
+          "side_reaction_loss_increment": 4.995819500908288e-05,
+          "lam_loss_increment": 4.376579799381337e-07,
+          "inventory_vs_total_lost_residual": -7.806255641895632e-18,
+          "inventory_vs_side_reactions_plus_lam_residual": -2.0704882996969208e-10
+        },
+        "mechanism_balance_claimed": false,
+        "minimum_concentration_mol_m3": {
+          "plated_lithium_concentration_mol_m3": 6.253050088841037e-12,
+          "dead_lithium_concentration_mol_m3": 1e-06
+        },
+        "minimum_local_concentration_mol_m3": {
+          "plated_lithium_concentration_mol_m3": 5.618082509533945e-12,
+          "dead_lithium_concentration_mol_m3": 1e-06
+        },
+        "physical_state_valid": true,
+        "physical_state_rejection_reasons": [],
+        "nonnegative_tolerance_mol_m3": 1e-12,
+        "ec_solvent_amount_available_from_dfn": false,
+        "external_reservoir_update_applied": false,
+        "geometry_source": "configs/cell_specs/lg_mj1_spec.py fixed MJ1 area and thicknesses",
+        "batch_scope": "one completed PyBaMM cycle"
+      },
+      "m101": {
+        "status": "completed",
+        "cell_id": 1,
+        "cycle_number": 101,
+        "phase": "ageing_cycle",
+        "protocol_code": "M",
+        "step_results": [
+          {
+            "phase": "CC1",
+            "control": "CC",
+            "direction": "charge",
+            "target": {
+              "c_rate": 0.5,
+              "voltage_v": 3.8,
+              "current_cutoff_c_rate": null
+            },
+            "expected_termination": "event: Voltage > 3.8 [V] [experiment]",
+            "actual_termination": "event: Voltage > 3.8 [V] [experiment]",
+            "event_completed": true,
+            "start_time_s": 32841.21337149841,
+            "end_time_s": 36254.088837662384,
+            "start_voltage_v": 2.6967303734779993,
+            "end_voltage_v": 3.79999,
+            "start_current_a": -1.75,
+            "end_current_a": -1.75,
+            "discharge_capacity_change_ah": -1.6590366849408293,
+            "throughput_capacity_change_ah": 1.659036684940828
+          },
+          {
+            "phase": "CV1",
+            "control": "CV",
+            "direction": "charge",
+            "target": {
+              "c_rate": null,
+              "voltage_v": 3.8,
+              "current_cutoff_c_rate": 0.1
+            },
+            "expected_termination": "event: C-rate cut-off [experiment]",
+            "actual_termination": "event: C-rate cut-off [experiment]",
+            "event_completed": true,
+            "start_time_s": 36254.08883766239,
+            "end_time_s": 37355.679789947164,
+            "start_voltage_v": 3.8000000000000003,
+            "end_voltage_v": 3.8,
+            "start_current_a": -1.7503201577284941,
+            "end_current_a": -0.35003500000000076,
+            "discharge_capacity_change_ah": -0.24369557558673427,
+            "throughput_capacity_change_ah": 0.2436955755867345
+          },
+          {
+            "phase": "CC2",
+            "control": "CC",
+            "direction": "charge",
+            "target": {
+              "c_rate": 0.5,
+              "voltage_v": 4.2,
+              "current_cutoff_c_rate": null
+            },
+            "expected_termination": "event: Voltage > 4.2 [V] [experiment]",
+            "actual_termination": "event: Voltage > 4.2 [V] [experiment]",
+            "event_completed": true,
+            "start_time_s": 37355.67978994717,
+            "end_time_s": 39625.98679465323,
+            "start_voltage_v": 3.850017858648899,
+            "end_voltage_v": 4.19999,
+            "start_current_a": -1.75,
+            "end_current_a": -1.75,
+            "discharge_capacity_change_ah": -1.1036214606210004,
+            "throughput_capacity_change_ah": 1.103621460621011
+          },
+          {
+            "phase": "CV2",
+            "control": "CV",
+            "direction": "charge",
+            "target": {
+              "c_rate": null,
+              "voltage_v": 4.2,
+              "current_cutoff_c_rate": 0.05
+            },
+            "expected_termination": "event: C-rate cut-off [experiment]",
+            "actual_termination": "event: C-rate cut-off [experiment]",
+            "event_completed": true,
+            "start_time_s": 39625.98679465324,
+            "end_time_s": 40597.04531912153,
+            "start_voltage_v": 4.2,
+            "end_voltage_v": 4.200000000000001,
+            "start_current_a": -1.7503008569139897,
+            "end_current_a": -0.17503499999999922,
+            "discharge_capacity_change_ah": -0.20871022799457878,
+            "throughput_capacity_change_ah": 0.2087102279945725
+          },
+          {
+            "phase": "discharge_CC",
+            "control": "CC",
+            "direction": "discharge",
+            "target": {
+              "c_rate": 1.0,
+              "voltage_v": 2.5,
+              "current_cutoff_c_rate": null
+            },
+            "expected_termination": "event: Voltage < 2.5 [V] [experiment]",
+            "actual_termination": "event: Voltage < 2.5 [V] [experiment]",
+            "event_completed": true,
+            "start_time_s": 40597.045319121535,
+            "end_time_s": 43114.781241186225,
+            "start_voltage_v": 4.076175001472361,
+            "end_voltage_v": 2.5000099999999126,
+            "start_current_a": 3.5,
+            "end_current_a": 3.5,
+            "discharge_capacity_change_ah": 2.4477988131184683,
+            "throughput_capacity_change_ah": 2.447798813118469
+          },
+          {
+            "phase": "discharge_CV",
+            "control": "CV",
+            "direction": "discharge",
+            "target": {
+              "c_rate": null,
+              "voltage_v": 2.5,
+              "current_cutoff_c_rate": 0.1
+            },
+            "expected_termination": "event: C-rate cut-off [experiment]",
+            "actual_termination": "event: C-rate cut-off [experiment]",
+            "event_completed": true,
+            "start_time_s": 43114.78124118623,
+            "end_time_s": 45489.484180119536,
+            "start_voltage_v": 2.5000000000000004,
+            "end_voltage_v": 2.4999999999999982,
+            "start_current_a": 3.5027547487801964,
+            "end_current_a": 0.35003500000000093,
+            "discharge_capacity_change_ah": 0.7117201567982114,
+            "throughput_capacity_change_ah": 0.711720156798215
+          }
+        ],
+        "completed_event_count": 6,
+        "all_named_events_completed": true,
+        "external_dryout_reservoir_update_applied": false,
+        "transport_wetting_fraction_applied": null,
+        "initial_dead_lithium_parameter": "Initial negative dead lithium concentration [mol.m-3]",
+        "initial_dead_lithium_concentration_mol_m3": 1e-06,
+        "starting_state_provenance": {
+          "cell_id": 1,
+          "completed_cycle": 100,
+          "completed_event": "rpt100_full_discharge_complete",
+          "protocol_code": "DMMMM",
+          "state_kind": "pybamm_solution",
+          "source": "joule_mj1_7d_forward.run_rpt_discharge_conditioning",
+          "next_m_cycle": 101
+        },
+        "continuation_state_provenance": {
+          "cell_id": 1,
+          "completed_cycle": 101,
+          "completed_event": "m_cycle_complete",
+          "protocol_code": "M",
+          "state_kind": "pybamm_solution",
+          "source": "joule_mj1_7d_forward.run_m_cycle"
+        },
+        "failure_message": null,
+        "failure_traceback": null
+      },
+      "m101_dryout_observables": {
+        "time_interval_s": [
+          32841.21337149841,
+          45489.484180119536
+        ],
+        "pore_volume_m3": [
+          4.16014121429394e-06,
+          4.157635561403732e-06
+        ],
+        "liquid_filled_pore_volume_m3": null,
+        "porosity_semantics": "structural_fully_wetted_model",
+        "endpoint_values": {
+          "negative_porosity": [
+            0.2696905904479783,
+            0.2693027184835499
+          ],
+          "separator_porosity": [
+            0.393,
+            0.393
+          ],
+          "positive_porosity": [
+            0.36,
+            0.36
+          ],
+          "electrolyte_lithium_mol": [
+            0.004994568000000009,
+            0.004994568000000013
+          ],
+          "particle_lithium_mol": [
+            0.15286265651315864,
+            0.15279699361582655
+          ],
+          "total_lithium_lost_mol": [
+            5.039564594022661e-05,
+            0.00011605854327231824
+          ],
+          "side_reaction_lithium_loss_mol": [
+            5.0604201469082884e-05,
+            0.0001140025238017479
+          ],
+          "planar_sei_lithium_loss_mol": [
+            1.5800039644515106e-06,
+            7.4250774914458e-06
+          ],
+          "crack_sei_lithium_loss_mol": [
+            4.8842695149647905e-05,
+            0.00010625578769019088
+          ],
+          "plating_lithium_loss_mol": [
+            1.8150235498346565e-07,
+            3.216586201112269e-07
+          ],
+          "negative_lam_lithium_loss_mol": [
+            4.376579799381337e-07,
+            2.7038583479427924e-06
+          ],
+          "positive_lam_lithium_loss_mol": [
+            0.0,
+            2.2818857974668877e-26
+          ],
+          "plated_lithium_concentration_mol_m3": [
+            9.136202646960282e-11,
+            2.8815581491702686e-14
+          ],
+          "dead_lithium_concentration_mol_m3": [
+            0.028096339689360213,
+            0.049792356054340695
+          ]
+        },
+        "loss_increments_mol": {
+          "planar_sei_lithium_loss_mol": 5.84507352699429e-06,
+          "crack_sei_lithium_loss_mol": 5.741309254054298e-05,
+          "plating_lithium_loss_mol": 1.4015626512776127e-07,
+          "negative_lam_lithium_loss_mol": 2.2662003680046587e-06,
+          "positive_lam_lithium_loss_mol": 2.2818857974668877e-26
+        },
+        "lithium_balance_diagnostics_mol": {
+          "inventory_loss": 6.566289733208816e-05,
+          "total_lost_increment": 6.566289733209163e-05,
+          "side_reaction_loss_increment": 6.339832233266503e-05,
+          "lam_loss_increment": 2.2662003680046587e-06,
+          "inventory_vs_total_lost_residual": -3.469446951953614e-18,
+          "inventory_vs_side_reactions_plus_lam_residual": -1.6253685815252036e-09
+        },
+        "mechanism_balance_claimed": false,
+        "minimum_concentration_mol_m3": {
+          "plated_lithium_concentration_mol_m3": -3.813143317618761e-17,
+          "dead_lithium_concentration_mol_m3": 0.028096339689360213
+        },
+        "minimum_local_concentration_mol_m3": {
+          "plated_lithium_concentration_mol_m3": -8.811677464709299e-16,
+          "dead_lithium_concentration_mol_m3": 0.025598382680580196
+        },
+        "physical_state_valid": true,
+        "physical_state_rejection_reasons": [],
+        "nonnegative_tolerance_mol_m3": 1e-12,
+        "ec_solvent_amount_available_from_dfn": false,
+        "external_reservoir_update_applied": false,
+        "geometry_source": "configs/cell_specs/lg_mj1_spec.py fixed MJ1 area and thicknesses",
+        "batch_scope": "one completed PyBaMM cycle"
+      },
+      "metrics": {
+        "rpt100_discharge_capacity_ah": 3.1849042899291637,
+        "m101_discharge_capacity_ah": 3.1595189699166797,
+        "rpt100_pore_volume_change_m3": -1.9895463774956127e-09,
+        "m101_pore_volume_change_m3": -2.5056528902080605e-09,
+        "m101_planar_sei_lithium_loss_mol": 5.84507352699429e-06,
+        "m101_crack_sei_lithium_loss_mol": 5.741309254054298e-05,
+        "m101_plating_lithium_loss_mol": 1.4015626512776127e-07,
+        "m101_negative_lam_lithium_loss_mol": 2.2662003680046587e-06,
+        "m101_positive_lam_lithium_loss_mol": 2.2818857974668877e-26,
+        "m101_minimum_local_plated_lithium_mol_m3": -8.811677464709299e-16
+      },
+      "metric_difference_from_base": {
+        "rpt100_discharge_capacity_ah": 0.00018037490110778265,
+        "m101_discharge_capacity_ah": 0.0005337208902909119,
+        "rpt100_pore_volume_change_m3": -3.8474800739054664e-10,
+        "m101_pore_volume_change_m3": -5.059238679155155e-10,
+        "m101_planar_sei_lithium_loss_mol": -3.716103108762051e-08,
+        "m101_crack_sei_lithium_loss_mol": -1.3226872884615322e-05,
+        "m101_plating_lithium_loss_mol": -1.213154695663238e-09,
+        "m101_negative_lam_lithium_loss_mol": 1.41720459735076e-09,
+        "m101_positive_lam_lithium_loss_mol": 2.161660943997167e-30,
+        "m101_minimum_local_plated_lithium_mol_m3": -8.879267020685221e-16
+      }
+    },
+    {
+      "case": "dead_lithium_decay_constant",
+      "changed_coordinate_index": 2,
+      "seven_d_log10": [
+        -18.008423,
+        -4.282255,
+        -6.30103,
+        -10.0,
+        -17.525828,
+        -8.546775,
+        -24.276558
+      ],
+      "coordinate_delta_log10": 0.6989700000000001,
+      "status": "completed_physical_state_valid",
+      "input": {
+        "draw_index": 942,
+        "posterior_sha256": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
+        "observation_sha256": "9b3e7e04f8c5a8843bb9776dddf39086d15cc7fa8a0f9b65b8fcef033327eb1a",
+        "seven_d_role": "feasibility_seed"
+      },
+      "rpt100": {
+        "status": "completed",
+        "cell_id": 1,
+        "cycle_number": 100,
+        "phase": "rpt_discharge_conditioning",
+        "protocol_code": "DMMMM",
+        "step_results": [
+          {
+            "phase": "RPT_discharge_CC",
+            "control": "CC",
+            "direction": "discharge",
+            "target": {
+              "c_rate": 0.1,
+              "voltage_v": 2.5,
+              "current_cutoff_c_rate": null
+            },
+            "expected_termination": "event: Voltage < 2.5 [V] [experiment]",
+            "actual_termination": "event: Voltage < 2.5 [V] [experiment]",
+            "event_completed": true,
+            "start_time_s": 0.0,
+            "end_time_s": 32615.522469285326,
+            "start_voltage_v": 4.143558914258455,
+            "end_voltage_v": 2.5000099999999987,
+            "start_current_a": 0.3500000000000001,
+            "end_current_a": 0.3500000000000001,
+            "discharge_capacity_change_ah": 3.1709535734027305,
+            "throughput_capacity_change_ah": 3.1709535734027305
+          },
+          {
+            "phase": "RPT_discharge_CV",
+            "control": "CV",
+            "direction": "discharge",
+            "target": {
+              "c_rate": null,
+              "voltage_v": 2.5,
+              "current_cutoff_c_rate": 0.05
+            },
+            "expected_termination": "event: C-rate cut-off [experiment]",
+            "actual_termination": "event: C-rate cut-off [experiment]",
+            "event_completed": true,
+            "start_time_s": 32615.52246928533,
+            "end_time_s": 32839.49739643624,
+            "start_voltage_v": 2.5000099999999987,
+            "end_voltage_v": 2.499999999999999,
+            "start_current_a": 0.35000000000000003,
+            "end_current_a": 0.17503499999999933,
+            "discharge_capacity_change_ah": 0.013758737035807656,
+            "throughput_capacity_change_ah": 0.013758737035807656
+          }
+        ],
+        "completed_event_count": 2,
+        "all_named_events_completed": true,
+        "external_dryout_reservoir_update_applied": false,
+        "transport_wetting_fraction_applied": null,
+        "initial_dead_lithium_parameter": "Initial negative dead lithium concentration [mol.m-3]",
+        "initial_dead_lithium_concentration_mol_m3": 1e-06,
+        "starting_state_provenance": {
+          "cell_id": 1,
+          "rpt_cycle": 100,
+          "completed_event": "rpt100_effective_full_charge_state",
+          "state_kind": "parameter_values_initial_conditions",
+          "state_semantics": "rpt100_effective_state_plus_explicit_7d_degradation_initial_conditions",
+          "complete_7d_initial_conditions": true,
+          "source": "SHA-bound 7D response contract explicit sensitivity state"
+        },
+        "continuation_state_provenance": {
+          "cell_id": 1,
+          "completed_cycle": 100,
+          "completed_event": "rpt100_full_discharge_complete",
+          "protocol_code": "DMMMM",
+          "state_kind": "pybamm_solution",
+          "source": "joule_mj1_7d_forward.run_rpt_discharge_conditioning",
+          "next_m_cycle": 101
+        },
+        "failure_message": null,
+        "failure_traceback": null
+      },
+      "rpt100_dryout_observables": {
+        "time_interval_s": [
+          0.0,
+          32839.49739643624
+        ],
+        "pore_volume_m3": [
+          4.1621307606714355e-06,
+          4.16051654105375e-06
+        ],
+        "liquid_filled_pore_volume_m3": null,
+        "porosity_semantics": "structural_fully_wetted_model",
+        "endpoint_values": {
+          "negative_porosity": [
+            0.2699985697633801,
+            0.26974869056559597
+          ],
+          "separator_porosity": [
+            0.393,
+            0.393
+          ],
+          "positive_porosity": [
+            0.36,
+            0.36
+          ],
+          "electrolyte_lithium_mol": [
+            0.004994568000000001,
+            0.004994568000000022
+          ],
+          "particle_lithium_mol": [
+            0.15291305215909884,
+            0.15285064876496862
+          ],
+          "total_lithium_lost_mol": [
+            2.7755575615628914e-17,
+            6.240339413021712e-05
+          ],
+          "side_reaction_lithium_loss_mol": [
+            6.460064599999459e-07,
+            6.261188741980316e-05
+          ],
+          "planar_sei_lithium_loss_mol": [
+            -5.421010862427522e-20,
+            1.5815381063158103e-06
+          ],
+          "crack_sei_lithium_loss_mol": [
+            0.0,
+            6.012348716686169e-05
+          ],
+          "plating_lithium_loss_mol": [
+            6.460064600000001e-07,
+            9.068621466256602e-07
+          ],
+          "negative_lam_lithium_loss_mol": [
+            0.0,
+            4.3772010223430284e-07
+          ],
+          "positive_lam_lithium_loss_mol": [
+            0.0,
+            0.0
+          ],
+          "plated_lithium_concentration_mol_m3": [
+            0.1,
+            8.754217747282504e-11
+          ],
+          "dead_lithium_concentration_mol_m3": [
+            1e-06,
+            0.14038113716101203
+          ]
+        },
+        "loss_increments_mol": {
+          "planar_sei_lithium_loss_mol": 1.5815381063158645e-06,
+          "crack_sei_lithium_loss_mol": 6.012348716686169e-05,
+          "plating_lithium_loss_mol": 2.6085568662566013e-07,
+          "negative_lam_lithium_loss_mol": 4.3772010223430284e-07,
+          "positive_lam_lithium_loss_mol": 0.0
+        },
+        "lithium_balance_diagnostics_mol": {
+          "inventory_loss": 6.24033941301963e-05,
+          "total_lost_increment": 6.240339413018936e-05,
+          "side_reaction_loss_increment": 6.196588095980322e-05,
+          "lam_loss_increment": 4.3772010223430284e-07,
+          "inventory_vs_total_lost_residual": 6.938893903907228e-18,
+          "inventory_vs_side_reactions_plus_lam_residual": -2.0693184121881812e-10
+        },
+        "mechanism_balance_claimed": false,
+        "minimum_concentration_mol_m3": {
+          "plated_lithium_concentration_mol_m3": 5.979287442944415e-12,
+          "dead_lithium_concentration_mol_m3": 1e-06
+        },
+        "minimum_local_concentration_mol_m3": {
+          "plated_lithium_concentration_mol_m3": 5.372477091460485e-12,
+          "dead_lithium_concentration_mol_m3": 1e-06
+        },
+        "physical_state_valid": true,
+        "physical_state_rejection_reasons": [],
+        "nonnegative_tolerance_mol_m3": 1e-12,
+        "ec_solvent_amount_available_from_dfn": false,
+        "external_reservoir_update_applied": false,
+        "geometry_source": "configs/cell_specs/lg_mj1_spec.py fixed MJ1 area and thicknesses",
+        "batch_scope": "one completed PyBaMM cycle"
+      },
+      "m101": {
+        "status": "completed",
+        "cell_id": 1,
+        "cycle_number": 101,
+        "phase": "ageing_cycle",
+        "protocol_code": "M",
+        "step_results": [
+          {
+            "phase": "CC1",
+            "control": "CC",
+            "direction": "charge",
+            "target": {
+              "c_rate": 0.5,
+              "voltage_v": 3.8,
+              "current_cutoff_c_rate": null
+            },
+            "expected_termination": "event: Voltage > 3.8 [V] [experiment]",
+            "actual_termination": "event: Voltage > 3.8 [V] [experiment]",
+            "event_completed": true,
+            "start_time_s": 32839.49739643625,
+            "end_time_s": 36252.28518529859,
+            "start_voltage_v": 2.69692100770689,
+            "end_voltage_v": 3.7999899999999993,
+            "start_current_a": -1.75,
+            "end_current_a": -1.75,
+            "discharge_capacity_change_ah": -1.6589940640303,
+            "throughput_capacity_change_ah": 1.6589940640302956
+          },
+          {
+            "phase": "CV1",
+            "control": "CV",
+            "direction": "charge",
+            "target": {
+              "c_rate": null,
+              "voltage_v": 3.8,
+              "current_cutoff_c_rate": 0.1
+            },
+            "expected_termination": "event: C-rate cut-off [experiment]",
+            "actual_termination": "event: C-rate cut-off [experiment]",
+            "event_completed": true,
+            "start_time_s": 36252.2851852986,
+            "end_time_s": 37353.70623577939,
+            "start_voltage_v": 3.8,
+            "end_voltage_v": 3.8000000000000007,
+            "start_current_a": -1.7503201454288098,
+            "end_current_a": -0.35003499999999826,
+            "discharge_capacity_change_ah": -0.24367069318182777,
+            "throughput_capacity_change_ah": 0.24367069318183354
+          },
+          {
+            "phase": "CC2",
+            "control": "CC",
+            "direction": "charge",
+            "target": {
+              "c_rate": 0.5,
+              "voltage_v": 4.2,
+              "current_cutoff_c_rate": null
+            },
+            "expected_termination": "event: Voltage > 4.2 [V] [experiment]",
+            "actual_termination": "event: Voltage > 4.2 [V] [experiment]",
+            "event_completed": true,
+            "start_time_s": 37353.7062357794,
+            "end_time_s": 39624.50176154908,
+            "start_voltage_v": 3.8500089900202057,
+            "end_voltage_v": 4.19999,
+            "start_current_a": -1.75,
+            "end_current_a": -1.75,
+            "discharge_capacity_change_ah": -1.1038589361380404,
+            "throughput_capacity_change_ah": 1.1038589361380096
+          },
+          {
+            "phase": "CV2",
+            "control": "CV",
+            "direction": "charge",
+            "target": {
+              "c_rate": null,
+              "voltage_v": 4.2,
+              "current_cutoff_c_rate": 0.05
+            },
+            "expected_termination": "event: C-rate cut-off [experiment]",
+            "actual_termination": "event: C-rate cut-off [experiment]",
+            "event_completed": true,
+            "start_time_s": 39624.50176154909,
+            "end_time_s": 40594.214411092384,
+            "start_voltage_v": 4.200000000000001,
+            "end_voltage_v": 4.200000000000002,
+            "start_current_a": -1.7503012850931652,
+            "end_current_a": -0.17503499999999908,
+            "discharge_capacity_change_ah": -0.20837060214199118,
+            "throughput_capacity_change_ah": 0.2083706021419962
+          },
+          {
+            "phase": "discharge_CC",
+            "control": "CC",
+            "direction": "discharge",
+            "target": {
+              "c_rate": 1.0,
+              "voltage_v": 2.5,
+              "current_cutoff_c_rate": null
+            },
+            "expected_termination": "event: Voltage < 2.5 [V] [experiment]",
+            "actual_termination": "event: Voltage < 2.5 [V] [experiment]",
+            "event_completed": true,
+            "start_time_s": 40594.21441109239,
+            "end_time_s": 43111.288024736976,
+            "start_voltage_v": 4.076226527978781,
+            "end_voltage_v": 2.5000099999998717,
+            "start_current_a": 3.5,
+            "end_current_a": 3.5,
+            "discharge_capacity_change_ah": 2.4471549021544767,
+            "throughput_capacity_change_ah": 2.4471549021542813
+          },
+          {
+            "phase": "discharge_CV",
+            "control": "CV",
+            "direction": "discharge",
+            "target": {
+              "c_rate": null,
+              "voltage_v": 2.5,
+              "current_cutoff_c_rate": 0.1
+            },
+            "expected_termination": "event: C-rate cut-off [experiment]",
+            "actual_termination": "event: C-rate cut-off [experiment]",
+            "event_completed": true,
+            "start_time_s": 43111.28802473698,
+            "end_time_s": 45486.765311930016,
+            "start_voltage_v": 2.5,
+            "end_voltage_v": 2.5,
+            "start_current_a": 3.502133951627581,
+            "end_current_a": 0.350035,
+            "discharge_capacity_change_ah": 0.7118017060469919,
+            "throughput_capacity_change_ah": 0.711801706047007
+          }
+        ],
+        "completed_event_count": 6,
+        "all_named_events_completed": true,
+        "external_dryout_reservoir_update_applied": false,
+        "transport_wetting_fraction_applied": null,
+        "initial_dead_lithium_parameter": "Initial negative dead lithium concentration [mol.m-3]",
+        "initial_dead_lithium_concentration_mol_m3": 1e-06,
+        "starting_state_provenance": {
+          "cell_id": 1,
+          "completed_cycle": 100,
+          "completed_event": "rpt100_full_discharge_complete",
+          "protocol_code": "DMMMM",
+          "state_kind": "pybamm_solution",
+          "source": "joule_mj1_7d_forward.run_rpt_discharge_conditioning",
+          "next_m_cycle": 101
+        },
+        "continuation_state_provenance": {
+          "cell_id": 1,
+          "completed_cycle": 101,
+          "completed_event": "m_cycle_complete",
+          "protocol_code": "M",
+          "state_kind": "pybamm_solution",
+          "source": "joule_mj1_7d_forward.run_m_cycle"
+        },
+        "failure_message": null,
+        "failure_traceback": null
+      },
+      "m101_dryout_observables": {
+        "time_interval_s": [
+          32839.49739643625,
+          45486.765311930016
+        ],
+        "pore_volume_m3": [
+          4.16051654105375e-06,
+          4.158509502695084e-06
+        ],
+        "liquid_filled_pore_volume_m3": null,
+        "porosity_semantics": "structural_fully_wetted_model",
+        "endpoint_values": {
+          "negative_porosity": [
+            0.26974869056559597,
+            0.2694380035131708
+          ],
+          "separator_porosity": [
+            0.393,
+            0.393
+          ],
+          "positive_porosity": [
+            0.36,
+            0.36
+          ],
+          "electrolyte_lithium_mol": [
+            0.004994568000000022,
+            0.004994568000000031
+          ],
+          "particle_lithium_mol": [
+            0.15285064876496857,
+            0.1527711584946978
+          ],
+          "total_lithium_lost_mol": [
+            6.240339413027263e-05,
+            0.00014189366440103823
+          ],
+          "side_reaction_lithium_loss_mol": [
+            6.261188741980316e-05,
+            0.00013983901144316982
+          ],
+          "planar_sei_lithium_loss_mol": [
+            1.5815381063158103e-06,
+            7.463639022034323e-06
+          ],
+          "crack_sei_lithium_loss_mol": [
+            6.012348716686169e-05,
+            0.00013076235246029953
+          ],
+          "plating_lithium_loss_mol": [
+            9.068621466256602e-07,
+            1.6130199608359716e-06
+          ],
+          "negative_lam_lithium_loss_mol": [
+            4.3772010223430284e-07,
+            2.702468856526019e-06
+          ],
+          "positive_lam_lithium_loss_mol": [
+            0.0,
+            2.281651222851241e-26
+          ],
+          "plated_lithium_concentration_mol_m3": [
+            8.754217747282504e-11,
+            2.754078963769034e-14
+          ],
+          "dead_lithium_concentration_mol_m3": [
+            0.14038113716101203,
+            0.24969349238944175
+          ]
+        },
+        "loss_increments_mol": {
+          "planar_sei_lithium_loss_mol": 5.882100915718513e-06,
+          "crack_sei_lithium_loss_mol": 7.063886529343785e-05,
+          "plating_lithium_loss_mol": 7.061578142103114e-07,
+          "negative_lam_lithium_loss_mol": 2.264748754291716e-06,
+          "positive_lam_lithium_loss_mol": 2.281651222851241e-26
+        },
+        "lithium_balance_diagnostics_mol": {
+          "inventory_loss": 7.949027027075693e-05,
+          "total_lost_increment": 7.94902702707656e-05,
+          "side_reaction_loss_increment": 7.722712402336666e-05,
+          "lam_loss_increment": 2.264748754291716e-06,
+          "inventory_vs_total_lost_residual": -8.673617379884035e-18,
+          "inventory_vs_side_reactions_plus_lam_residual": -1.6025069014447548e-09
+        },
+        "mechanism_balance_claimed": false,
+        "minimum_concentration_mol_m3": {
+          "plated_lithium_concentration_mol_m3": 9.11294905122295e-17,
+          "dead_lithium_concentration_mol_m3": 0.14038113716101203
+        },
+        "minimum_local_concentration_mol_m3": {
+          "plated_lithium_concentration_mol_m3": 3.4839609400847e-17,
+          "dead_lithium_concentration_mol_m3": 0.12788688426318073
+        },
+        "physical_state_valid": true,
+        "physical_state_rejection_reasons": [],
+        "nonnegative_tolerance_mol_m3": 1e-12,
+        "ec_solvent_amount_available_from_dfn": false,
+        "external_reservoir_update_applied": false,
+        "geometry_source": "configs/cell_specs/lg_mj1_spec.py fixed MJ1 area and thicknesses",
+        "batch_scope": "one completed PyBaMM cycle"
+      },
+      "metrics": {
+        "rpt100_discharge_capacity_ah": 3.184712310438538,
+        "m101_discharge_capacity_ah": 3.1589566082014686,
+        "rpt100_pore_volume_change_m3": -1.6142196176853607e-09,
+        "m101_pore_volume_change_m3": -2.0070383586664184e-09,
+        "m101_planar_sei_lithium_loss_mol": 5.882100915718513e-06,
+        "m101_crack_sei_lithium_loss_mol": 7.063886529343785e-05,
+        "m101_plating_lithium_loss_mol": 7.061578142103114e-07,
+        "m101_negative_lam_lithium_loss_mol": 2.264748754291716e-06,
+        "m101_positive_lam_lithium_loss_mol": 2.281651222851241e-26,
+        "m101_minimum_local_plated_lithium_mol_m3": 3.4839609400847e-17
+      },
+      "metric_difference_from_base": {
+        "rpt100_discharge_capacity_ah": -1.1604589517766328e-05,
+        "m101_discharge_capacity_ah": -2.8640824920156405e-05,
+        "rpt100_pore_volume_change_m3": -9.421247580294607e-12,
+        "m101_pore_volume_change_m3": -7.309336373873465e-12,
+        "m101_planar_sei_lithium_loss_mol": -1.3364236339753408e-10,
+        "m101_crack_sei_lithium_loss_mol": -1.1001317204494074e-09,
+        "m101_plating_lithium_loss_mol": 5.647883943868869e-07,
+        "m101_negative_lam_lithium_loss_mol": -3.4409115591820406e-11,
+        "m101_positive_lam_lithium_loss_mol": -1.8408521247005192e-31,
+        "m101_minimum_local_plated_lithium_mol_m3": 2.808065380325473e-17
+      }
+    },
+    {
+      "case": "plating_rate_constant",
+      "changed_coordinate_index": 3,
+      "seven_d_log10": [
+        -18.008423,
+        -4.282255,
+        -7.0,
+        -9.30103,
+        -17.525828,
+        -8.546775,
+        -24.276558
+      ],
+      "coordinate_delta_log10": 0.6989699999999992,
+      "status": "completed_physical_state_valid",
+      "input": {
+        "draw_index": 942,
+        "posterior_sha256": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
+        "observation_sha256": "9b3e7e04f8c5a8843bb9776dddf39086d15cc7fa8a0f9b65b8fcef033327eb1a",
+        "seven_d_role": "feasibility_seed"
+      },
+      "rpt100": {
+        "status": "completed",
+        "cell_id": 1,
+        "cycle_number": 100,
+        "phase": "rpt_discharge_conditioning",
+        "protocol_code": "DMMMM",
+        "step_results": [
+          {
+            "phase": "RPT_discharge_CC",
+            "control": "CC",
+            "direction": "discharge",
+            "target": {
+              "c_rate": 0.1,
+              "voltage_v": 2.5,
+              "current_cutoff_c_rate": null
+            },
+            "expected_termination": "event: Voltage < 2.5 [V] [experiment]",
+            "actual_termination": "event: Voltage < 2.5 [V] [experiment]",
+            "event_completed": true,
+            "start_time_s": 0.0,
+            "end_time_s": 32615.64864964065,
+            "start_voltage_v": 4.143405155906413,
+            "end_voltage_v": 2.5000099999999956,
+            "start_current_a": 0.3500000000000001,
+            "end_current_a": 0.3500000000000001,
+            "discharge_capacity_change_ah": 3.1709658409372725,
+            "throughput_capacity_change_ah": 3.1709658409372725
+          },
+          {
+            "phase": "RPT_discharge_CV",
+            "control": "CV",
+            "direction": "discharge",
+            "target": {
+              "c_rate": null,
+              "voltage_v": 2.5,
+              "current_cutoff_c_rate": 0.05
+            },
+            "expected_termination": "event: C-rate cut-off [experiment]",
+            "actual_termination": "event: C-rate cut-off [experiment]",
+            "event_completed": true,
+            "start_time_s": 32615.648649640654,
+            "end_time_s": 32839.59628275093,
+            "start_voltage_v": 2.5000099999999956,
+            "end_voltage_v": 2.499999999999999,
+            "start_current_a": 0.35000000000000003,
+            "end_current_a": 0.17503500000000047,
+            "discharge_capacity_change_ah": 0.013757065892227693,
+            "throughput_capacity_change_ah": 0.013757065892227693
+          }
+        ],
+        "completed_event_count": 2,
+        "all_named_events_completed": true,
+        "external_dryout_reservoir_update_applied": false,
+        "transport_wetting_fraction_applied": null,
+        "initial_dead_lithium_parameter": "Initial negative dead lithium concentration [mol.m-3]",
+        "initial_dead_lithium_concentration_mol_m3": 1e-06,
+        "starting_state_provenance": {
+          "cell_id": 1,
+          "rpt_cycle": 100,
+          "completed_event": "rpt100_effective_full_charge_state",
+          "state_kind": "parameter_values_initial_conditions",
+          "state_semantics": "rpt100_effective_state_plus_explicit_7d_degradation_initial_conditions",
+          "complete_7d_initial_conditions": true,
+          "source": "SHA-bound 7D response contract explicit sensitivity state"
+        },
+        "continuation_state_provenance": {
+          "cell_id": 1,
+          "completed_cycle": 100,
+          "completed_event": "rpt100_full_discharge_complete",
+          "protocol_code": "DMMMM",
+          "state_kind": "pybamm_solution",
+          "source": "joule_mj1_7d_forward.run_rpt_discharge_conditioning",
+          "next_m_cycle": 101
+        },
+        "failure_message": null,
+        "failure_traceback": null
+      },
+      "rpt100_dryout_observables": {
+        "time_interval_s": [
+          0.0,
+          32839.59628275093
+        ],
+        "pore_volume_m3": [
+          4.1621307606714355e-06,
+          4.160525959964872e-06
+        ],
+        "liquid_filled_pore_volume_m3": null,
+        "porosity_semantics": "structural_fully_wetted_model",
+        "endpoint_values": {
+          "negative_porosity": [
+            0.2699985697633801,
+            0.2697501486013735
+          ],
+          "separator_porosity": [
+            0.393,
+            0.393
+          ],
+          "positive_porosity": [
+            0.36,
+            0.36
+          ],
+          "electrolyte_lithium_mol": [
+            0.004994568000000001,
+            0.004994568000000016
+          ],
+          "particle_lithium_mol": [
+            0.15291305215909884,
+            0.15285134852635013
+          ],
+          "total_lithium_lost_mol": [
+            2.7755575615628914e-17,
+            6.170363274873858e-05
+          ],
+          "side_reaction_lithium_loss_mol": [
+            6.460064599999459e-07,
+            6.191209039695195e-05
+          ],
+          "planar_sei_lithium_loss_mol": [
+            -5.421010862427522e-20,
+            1.580318464654382e-06
+          ],
+          "crack_sei_lithium_loss_mol": [
+            0.0,
+            6.0100165838487966e-05
+          ],
+          "plating_lithium_loss_mol": [
+            6.460064600000001e-07,
+            2.3160609380960419e-07
+          ],
+          "negative_lam_lithium_loss_mol": [
+            0.0,
+            4.3775836138302254e-07
+          ],
+          "positive_lam_lithium_loss_mol": [
+            0.0,
+            0.0
+          ],
+          "plated_lithium_concentration_mol_m3": [
+            0.1,
+            8.846695387001671e-11
+          ],
+          "dead_lithium_concentration_mol_m3": [
+            1e-06,
+            0.03585233641456775
+          ]
+        },
+        "loss_increments_mol": {
+          "planar_sei_lithium_loss_mol": 1.5803184646544363e-06,
+          "crack_sei_lithium_loss_mol": 6.0100165838487966e-05,
+          "plating_lithium_loss_mol": -4.144003661903959e-07,
+          "negative_lam_lithium_loss_mol": 4.3775836138302254e-07,
+          "positive_lam_lithium_loss_mol": 0.0
+        },
+        "lithium_balance_diagnostics_mol": {
+          "inventory_loss": 6.170363274869608e-05,
+          "total_lost_increment": 6.170363274871082e-05,
+          "side_reaction_loss_increment": 6.126608393695201e-05,
+          "lam_loss_increment": 4.3775836138302254e-07,
+          "inventory_vs_total_lost_residual": -1.474514954580286e-17,
+          "inventory_vs_side_reactions_plus_lam_residual": -2.095496389568471e-10
+        },
+        "mechanism_balance_claimed": false,
+        "minimum_concentration_mol_m3": {
+          "plated_lithium_concentration_mol_m3": 5.90087410277301e-12,
+          "dead_lithium_concentration_mol_m3": 1e-06
+        },
+        "minimum_local_concentration_mol_m3": {
+          "plated_lithium_concentration_mol_m3": 5.304811851646705e-12,
+          "dead_lithium_concentration_mol_m3": 1e-06
+        },
+        "physical_state_valid": true,
+        "physical_state_rejection_reasons": [],
+        "nonnegative_tolerance_mol_m3": 1e-12,
+        "ec_solvent_amount_available_from_dfn": false,
+        "external_reservoir_update_applied": false,
+        "geometry_source": "configs/cell_specs/lg_mj1_spec.py fixed MJ1 area and thicknesses",
+        "batch_scope": "one completed PyBaMM cycle"
+      },
+      "m101": {
+        "status": "completed",
+        "cell_id": 1,
+        "cycle_number": 101,
+        "phase": "ageing_cycle",
+        "protocol_code": "M",
+        "step_results": [
+          {
+            "phase": "CC1",
+            "control": "CC",
+            "direction": "charge",
+            "target": {
+              "c_rate": 0.5,
+              "voltage_v": 3.8,
+              "current_cutoff_c_rate": null
+            },
+            "expected_termination": "event: Voltage > 3.8 [V] [experiment]",
+            "actual_termination": "event: Voltage > 3.8 [V] [experiment]",
+            "event_completed": true,
+            "start_time_s": 32839.596282750936,
+            "end_time_s": 36257.240874687945,
+            "start_voltage_v": 2.696910316725676,
+            "end_voltage_v": 3.7999899999999998,
+            "start_current_a": -1.75,
+            "end_current_a": -1.75,
+            "discharge_capacity_change_ah": -1.6613550099693595,
+            "throughput_capacity_change_ah": 1.661355009969368
+          },
+          {
+            "phase": "CV1",
+            "control": "CV",
+            "direction": "charge",
+            "target": {
+              "c_rate": null,
+              "voltage_v": 3.8,
+              "current_cutoff_c_rate": 0.1
+            },
+            "expected_termination": "event: C-rate cut-off [experiment]",
+            "actual_termination": "event: C-rate cut-off [experiment]",
+            "event_completed": true,
+            "start_time_s": 36257.24087468795,
+            "end_time_s": 37345.212191791135,
+            "start_voltage_v": 3.8000000000000003,
+            "end_voltage_v": 3.799999999999999,
+            "start_current_a": -1.7503221149395929,
+            "end_current_a": -0.350035000000001,
+            "discharge_capacity_change_ah": -0.2414999500203352,
+            "throughput_capacity_change_ah": 0.24149995002033364
+          },
+          {
+            "phase": "CC2",
+            "control": "CC",
+            "direction": "charge",
+            "target": {
+              "c_rate": 0.5,
+              "voltage_v": 4.2,
+              "current_cutoff_c_rate": null
+            },
+            "expected_termination": "event: Voltage > 4.2 [V] [experiment]",
+            "actual_termination": "event: Voltage > 4.2 [V] [experiment]",
+            "event_completed": true,
+            "start_time_s": 37345.21219179114,
+            "end_time_s": 39632.7693774619,
+            "start_voltage_v": 3.8496245861245106,
+            "end_voltage_v": 4.19999,
+            "start_current_a": -1.75,
+            "end_current_a": -1.75,
+            "discharge_capacity_change_ah": -1.1120069652566118,
+            "throughput_capacity_change_ah": 1.1120069652566418
+          },
+          {
+            "phase": "CV2",
+            "control": "CV",
+            "direction": "charge",
+            "target": {
+              "c_rate": null,
+              "voltage_v": 4.2,
+              "current_cutoff_c_rate": 0.05
+            },
+            "expected_termination": "event: C-rate cut-off [experiment]",
+            "actual_termination": "event: C-rate cut-off [experiment]",
+            "event_completed": true,
+            "start_time_s": 39632.769377461904,
+            "end_time_s": 40563.92264779299,
+            "start_voltage_v": 4.200000000000001,
+            "end_voltage_v": 4.200000000000022,
+            "start_current_a": -1.7503064643502486,
+            "end_current_a": -0.17503499999999927,
+            "discharge_capacity_change_ah": -0.19922716746998767,
+            "throughput_capacity_change_ah": 0.1992271674699877
+          },
+          {
+            "phase": "discharge_CC",
+            "control": "CC",
+            "direction": "discharge",
+            "target": {
+              "c_rate": 1.0,
+              "voltage_v": 2.5,
+              "current_cutoff_c_rate": null
+            },
+            "expected_termination": "event: Voltage < 2.5 [V] [experiment]",
+            "actual_termination": "event: Voltage < 2.5 [V] [experiment]",
+            "event_completed": true,
+            "start_time_s": 40563.922647793,
+            "end_time_s": 43078.60583053845,
+            "start_voltage_v": 4.077081938864282,
+            "end_voltage_v": 2.5000100000000494,
+            "start_current_a": 3.5,
+            "end_current_a": 3.5,
+            "discharge_capacity_change_ah": 2.444830872113636,
+            "throughput_capacity_change_ah": 2.444830872113574
+          },
+          {
+            "phase": "discharge_CV",
+            "control": "CV",
+            "direction": "discharge",
+            "target": {
+              "c_rate": null,
+              "voltage_v": 2.5,
+              "current_cutoff_c_rate": 0.1
+            },
+            "expected_termination": "event: C-rate cut-off [experiment]",
+            "actual_termination": "event: C-rate cut-off [experiment]",
+            "event_completed": true,
+            "start_time_s": 43078.60583053846,
+            "end_time_s": 45455.867332908674,
+            "start_voltage_v": 2.499999999999999,
+            "end_voltage_v": 2.5,
+            "start_current_a": 3.502486503354272,
+            "end_current_a": 0.3500349999999997,
+            "discharge_capacity_change_ah": 0.7133757397935523,
+            "throughput_capacity_change_ah": 0.713375739793559
+          }
+        ],
+        "completed_event_count": 6,
+        "all_named_events_completed": true,
+        "external_dryout_reservoir_update_applied": false,
+        "transport_wetting_fraction_applied": null,
+        "initial_dead_lithium_parameter": "Initial negative dead lithium concentration [mol.m-3]",
+        "initial_dead_lithium_concentration_mol_m3": 1e-06,
+        "starting_state_provenance": {
+          "cell_id": 1,
+          "completed_cycle": 100,
+          "completed_event": "rpt100_full_discharge_complete",
+          "protocol_code": "DMMMM",
+          "state_kind": "pybamm_solution",
+          "source": "joule_mj1_7d_forward.run_rpt_discharge_conditioning",
+          "next_m_cycle": 101
+        },
+        "continuation_state_provenance": {
+          "cell_id": 1,
+          "completed_cycle": 101,
+          "completed_event": "m_cycle_complete",
+          "protocol_code": "M",
+          "state_kind": "pybamm_solution",
+          "source": "joule_mj1_7d_forward.run_m_cycle"
+        },
+        "failure_message": null,
+        "failure_traceback": null
+      },
+      "m101_dryout_observables": {
+        "time_interval_s": [
+          32839.596282750936,
+          45455.867332908674
+        ],
+        "pore_volume_m3": [
+          4.160525959964872e-06,
+          4.158569935879146e-06
+        ],
+        "liquid_filled_pore_volume_m3": null,
+        "porosity_semantics": "structural_fully_wetted_model",
+        "endpoint_values": {
+          "negative_porosity": [
+            0.2697501486013735,
+            0.2694473584952238
+          ],
+          "separator_porosity": [
+            0.393,
+            0.393
+          ],
+          "positive_porosity": [
+            0.36,
+            0.36
+          ],
+          "electrolyte_lithium_mol": [
+            0.004994568000000016,
+            0.004994568000000015
+          ],
+          "particle_lithium_mol": [
+            0.15285134852635013,
+            0.15277402745195479
+          ],
+          "total_lithium_lost_mol": [
+            6.170363274873858e-05,
+            0.00013902470714408088
+          ],
+          "side_reaction_lithium_loss_mol": [
+            6.191209039695195e-05,
+            0.000137023192923925
+          ],
+          "planar_sei_lithium_loss_mol": [
+            1.580318464654382e-06,
+            7.28010498849557e-06
+          ],
+          "crack_sei_lithium_loss_mol": [
+            6.0100165838487966e-05,
+            0.00012912793908556236
+          ],
+          "plating_lithium_loss_mol": [
+            2.3160609380960419e-07,
+            6.151488498670757e-07
+          ],
+          "negative_lam_lithium_loss_mol": [
+            4.3775836138302254e-07,
+            2.648625946485399e-06
+          ],
+          "positive_lam_lithium_loss_mol": [
+            0.0,
+            2.283929385145947e-26
+          ],
+          "plated_lithium_concentration_mol_m3": [
+            8.846695387001671e-11,
+            2.7683317648075996e-14
+          ],
+          "dead_lithium_concentration_mol_m3": [
+            0.03585233641456774,
+            0.0952242801651543
+          ]
+        },
+        "loss_increments_mol": {
+          "planar_sei_lithium_loss_mol": 5.699786523841188e-06,
+          "crack_sei_lithium_loss_mol": 6.90277732470744e-05,
+          "plating_lithium_loss_mol": 3.835427560574715e-07,
+          "negative_lam_lithium_loss_mol": 2.210867585102376e-06,
+          "positive_lam_lithium_loss_mol": 2.283929385145947e-26
+        },
+        "lithium_balance_diagnostics_mol": {
+          "inventory_loss": 7.732107439534317e-05,
+          "total_lost_increment": 7.73210743953423e-05,
+          "side_reaction_loss_increment": 7.511110252697304e-05,
+          "lam_loss_increment": 2.210867585102376e-06,
+          "inventory_vs_total_lost_residual": 8.673617379884035e-19,
+          "inventory_vs_side_reactions_plus_lam_residual": -8.957167322472632e-10
+        },
+        "mechanism_balance_claimed": false,
+        "minimum_concentration_mol_m3": {
+          "plated_lithium_concentration_mol_m3": 9.077087985828091e-17,
+          "dead_lithium_concentration_mol_m3": 0.03585233641456774
+        },
+        "minimum_local_concentration_mol_m3": {
+          "plated_lithium_concentration_mol_m3": 2.808843320550748e-17,
+          "dead_lithium_concentration_mol_m3": 0.0324493927796111
+        },
+        "physical_state_valid": true,
+        "physical_state_rejection_reasons": [],
+        "nonnegative_tolerance_mol_m3": 1e-12,
+        "ec_solvent_amount_available_from_dfn": false,
+        "external_reservoir_update_applied": false,
+        "geometry_source": "configs/cell_specs/lg_mj1_spec.py fixed MJ1 area and thicknesses",
+        "batch_scope": "one completed PyBaMM cycle"
+      },
+      "metrics": {
+        "rpt100_discharge_capacity_ah": 3.1847229068295,
+        "m101_discharge_capacity_ah": 3.1582066119071883,
+        "rpt100_pore_volume_change_m3": -1.6048007065632889e-09,
+        "m101_pore_volume_change_m3": -1.9560240857263803e-09,
+        "m101_planar_sei_lithium_loss_mol": 5.699786523841188e-06,
+        "m101_crack_sei_lithium_loss_mol": 6.90277732470744e-05,
+        "m101_plating_lithium_loss_mol": 3.835427560574715e-07,
+        "m101_negative_lam_lithium_loss_mol": 2.210867585102376e-06,
+        "m101_positive_lam_lithium_loss_mol": 2.283929385145947e-26,
+        "m101_minimum_local_plated_lithium_mol_m3": 2.808843320550748e-17
+      },
+      "metric_difference_from_base": {
+        "rpt100_discharge_capacity_ah": -1.0081985557519602e-06,
+        "m101_discharge_capacity_ah": -0.0007786371192004538,
+        "rpt100_pore_volume_change_m3": -2.336458222805104e-15,
+        "m101_pore_volume_change_m3": 4.370493656616467e-11,
+        "m101_planar_sei_lithium_loss_mol": -1.8244803424072222e-07,
+        "m101_crack_sei_lithium_loss_mol": -1.6121921780838959e-06,
+        "m101_plating_lithium_loss_mol": 2.42173336234047e-07,
+        "m101_negative_lam_lithium_loss_mol": -5.391557830493186e-08,
+        "m101_positive_lam_lithium_loss_mol": 2.25975377345889e-29,
+        "m101_minimum_local_plated_lithium_mol_m3": 2.1329477607915203e-17
+      }
+    },
+    {
+      "case": "positive_lam_rate",
+      "changed_coordinate_index": 4,
+      "seven_d_log10": [
+        -18.008423,
+        -4.282255,
+        -7.0,
+        -10.0,
+        -12.762914,
+        -8.546775,
+        -24.276558
+      ],
+      "coordinate_delta_log10": 4.762914,
+      "status": "completed_physical_state_valid",
+      "input": {
+        "draw_index": 942,
+        "posterior_sha256": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
+        "observation_sha256": "9b3e7e04f8c5a8843bb9776dddf39086d15cc7fa8a0f9b65b8fcef033327eb1a",
+        "seven_d_role": "feasibility_seed"
+      },
+      "rpt100": {
+        "status": "completed",
+        "cell_id": 1,
+        "cycle_number": 100,
+        "phase": "rpt_discharge_conditioning",
+        "protocol_code": "DMMMM",
+        "step_results": [
+          {
+            "phase": "RPT_discharge_CC",
+            "control": "CC",
+            "direction": "discharge",
+            "target": {
+              "c_rate": 0.1,
+              "voltage_v": 2.5,
+              "current_cutoff_c_rate": null
+            },
+            "expected_termination": "event: Voltage < 2.5 [V] [experiment]",
+            "actual_termination": "event: Voltage < 2.5 [V] [experiment]",
+            "event_completed": true,
+            "start_time_s": 0.0,
+            "end_time_s": 32615.66964259015,
+            "start_voltage_v": 4.143558914258455,
+            "end_voltage_v": 2.500010000000005,
+            "start_current_a": 0.3500000000000001,
+            "end_current_a": 0.3500000000000001,
+            "discharge_capacity_change_ah": 3.1709678819184703,
+            "throughput_capacity_change_ah": 3.1709678819184703
+          },
+          {
+            "phase": "RPT_discharge_CV",
+            "control": "CV",
+            "direction": "discharge",
+            "target": {
+              "c_rate": null,
+              "voltage_v": 2.5,
+              "current_cutoff_c_rate": 0.05
+            },
+            "expected_termination": "event: C-rate cut-off [experiment]",
+            "actual_termination": "event: C-rate cut-off [experiment]",
+            "event_completed": true,
+            "start_time_s": 32615.669642590154,
+            "end_time_s": 32839.601149784976,
+            "start_voltage_v": 2.500010000000005,
+            "end_voltage_v": 2.500000000000001,
+            "start_current_a": 0.35000000000000003,
+            "end_current_a": 0.17503500000000033,
+            "discharge_capacity_change_ah": 0.013756034197839995,
+            "throughput_capacity_change_ah": 0.013756034197839995
+          }
+        ],
+        "completed_event_count": 2,
+        "all_named_events_completed": true,
+        "external_dryout_reservoir_update_applied": false,
+        "transport_wetting_fraction_applied": null,
+        "initial_dead_lithium_parameter": "Initial negative dead lithium concentration [mol.m-3]",
+        "initial_dead_lithium_concentration_mol_m3": 1e-06,
+        "starting_state_provenance": {
+          "cell_id": 1,
+          "rpt_cycle": 100,
+          "completed_event": "rpt100_effective_full_charge_state",
+          "state_kind": "parameter_values_initial_conditions",
+          "state_semantics": "rpt100_effective_state_plus_explicit_7d_degradation_initial_conditions",
+          "complete_7d_initial_conditions": true,
+          "source": "SHA-bound 7D response contract explicit sensitivity state"
+        },
+        "continuation_state_provenance": {
+          "cell_id": 1,
+          "completed_cycle": 100,
+          "completed_event": "rpt100_full_discharge_complete",
+          "protocol_code": "DMMMM",
+          "state_kind": "pybamm_solution",
+          "source": "joule_mj1_7d_forward.run_rpt_discharge_conditioning",
+          "next_m_cycle": 101
+        },
+        "failure_message": null,
+        "failure_traceback": null
+      },
+      "rpt100_dryout_observables": {
+        "time_interval_s": [
+          0.0,
+          32839.601149784976
+        ],
+        "pore_volume_m3": [
+          4.1621307606714355e-06,
+          4.160525962311332e-06
+        ],
+        "liquid_filled_pore_volume_m3": null,
+        "porosity_semantics": "structural_fully_wetted_model",
+        "endpoint_values": {
+          "negative_porosity": [
+            0.2699985697633801,
+            0.26975014896460253
+          ],
+          "separator_porosity": [
+            0.393,
+            0.393
+          ],
+          "positive_porosity": [
+            0.36,
+            0.36
+          ],
+          "electrolyte_lithium_mol": [
+            0.004994568000000001,
+            0.004994568000000015
+          ],
+          "particle_lithium_mol": [
+            0.15291305215909884,
+            0.15285137366792714
+          ],
+          "total_lithium_lost_mol": [
+            2.7755575615628914e-17,
+            6.167849117172386e-05
+          ],
+          "side_reaction_lithium_loss_mol": [
+            6.460064599999459e-07,
+            6.188698642333518e-05
+          ],
+          "planar_sei_lithium_loss_mol": [
+            -5.421010862427522e-20,
+            1.5815472204638858e-06
+          ],
+          "crack_sei_lithium_loss_mol": [
+            0.0,
+            6.012366096242361e-05
+          ],
+          "plating_lithium_loss_mol": [
+            6.460064600000001e-07,
+            1.8177824044769167e-07
+          ],
+          "negative_lam_lithium_loss_mol": [
+            0.0,
+            4.3771814289695073e-07
+          ],
+          "positive_lam_lithium_loss_mol": [
+            0.0,
+            0.0
+          ],
+          "plated_lithium_concentration_mol_m3": [
+            0.1,
+            8.776736739284142e-11
+          ],
+          "dead_lithium_concentration_mol_m3": [
+            1e-06,
+            0.02813904642116323
+          ]
+        },
+        "loss_increments_mol": {
+          "planar_sei_lithium_loss_mol": 1.58154722046394e-06,
+          "crack_sei_lithium_loss_mol": 6.012366096242361e-05,
+          "plating_lithium_loss_mol": -4.642282195523084e-07,
+          "negative_lam_lithium_loss_mol": 4.3771814289695073e-07,
+          "positive_lam_lithium_loss_mol": 0.0
+        },
+        "lithium_balance_diagnostics_mol": {
+          "inventory_loss": 6.167849117168223e-05,
+          "total_lost_increment": 6.16784911716961e-05,
+          "side_reaction_loss_increment": 6.124097996333524e-05,
+          "lam_loss_increment": 4.3771814289695073e-07,
+          "inventory_vs_total_lost_residual": -1.3877787807814457e-17,
+          "inventory_vs_side_reactions_plus_lam_residual": -2.06934549965756e-10
+        },
+        "mechanism_balance_claimed": false,
+        "minimum_concentration_mol_m3": {
+          "plated_lithium_concentration_mol_m3": 5.99506009981407e-12,
+          "dead_lithium_concentration_mol_m3": 1e-06
+        },
+        "minimum_local_concentration_mol_m3": {
+          "plated_lithium_concentration_mol_m3": 5.386654107694571e-12,
+          "dead_lithium_concentration_mol_m3": 1e-06
+        },
+        "physical_state_valid": true,
+        "physical_state_rejection_reasons": [],
+        "nonnegative_tolerance_mol_m3": 1e-12,
+        "ec_solvent_amount_available_from_dfn": false,
+        "external_reservoir_update_applied": false,
+        "geometry_source": "configs/cell_specs/lg_mj1_spec.py fixed MJ1 area and thicknesses",
+        "batch_scope": "one completed PyBaMM cycle"
+      },
+      "m101": {
+        "status": "completed",
+        "cell_id": 1,
+        "cycle_number": 101,
+        "phase": "ageing_cycle",
+        "protocol_code": "M",
+        "step_results": [
+          {
+            "phase": "CC1",
+            "control": "CC",
+            "direction": "charge",
+            "target": {
+              "c_rate": 0.5,
+              "voltage_v": 3.8,
+              "current_cutoff_c_rate": null
+            },
+            "expected_termination": "event: Voltage > 3.8 [V] [experiment]",
+            "actual_termination": "event: Voltage > 3.8 [V] [experiment]",
+            "event_completed": true,
+            "start_time_s": 32839.60114978498,
+            "end_time_s": 36252.405596853954,
+            "start_voltage_v": 2.69690928168368,
+            "end_voltage_v": 3.79999,
+            "start_current_a": -1.75,
+            "end_current_a": -1.75,
+            "discharge_capacity_change_ah": -1.6590021617696247,
+            "throughput_capacity_change_ah": 1.659002161769609
+          },
+          {
+            "phase": "CV1",
+            "control": "CV",
+            "direction": "charge",
+            "target": {
+              "c_rate": null,
+              "voltage_v": 3.8,
+              "current_cutoff_c_rate": 0.1
+            },
+            "expected_termination": "event: C-rate cut-off [experiment]",
+            "actual_termination": "event: C-rate cut-off [experiment]",
+            "event_completed": true,
+            "start_time_s": 36252.40559685396,
+            "end_time_s": 37353.82580972485,
+            "start_voltage_v": 3.7999999999999994,
+            "end_voltage_v": 3.8000000000000007,
+            "start_current_a": -1.7503201652412417,
+            "end_current_a": -0.3500350000000011,
+            "discharge_capacity_change_ah": -0.24366924550482905,
+            "throughput_capacity_change_ah": 0.2436692455048295
+          },
+          {
+            "phase": "CC2",
+            "control": "CC",
+            "direction": "charge",
+            "target": {
+              "c_rate": 0.5,
+              "voltage_v": 4.2,
+              "current_cutoff_c_rate": null
+            },
+            "expected_termination": "event: Voltage > 4.2 [V] [experiment]",
+            "actual_termination": "event: Voltage > 4.2 [V] [experiment]",
+            "event_completed": true,
+            "start_time_s": 37353.825809724854,
+            "end_time_s": 39624.62387286186,
+            "start_voltage_v": 3.8500089259619057,
+            "end_voltage_v": 4.199990000000001,
+            "start_current_a": -1.75,
+            "end_current_a": -1.75,
+            "discharge_capacity_change_ah": -1.1038601695804895,
+            "throughput_capacity_change_ah": 1.1038601695804546
+          },
+          {
+            "phase": "CV2",
+            "control": "CV",
+            "direction": "charge",
+            "target": {
+              "c_rate": null,
+              "voltage_v": 4.2,
+              "current_cutoff_c_rate": 0.05
+            },
+            "expected_termination": "event: C-rate cut-off [experiment]",
+            "actual_termination": "event: C-rate cut-off [experiment]",
+            "event_completed": true,
+            "start_time_s": 39624.62387286187,
+            "end_time_s": 40594.350859582024,
+            "start_voltage_v": 4.2,
+            "end_voltage_v": 4.199999999999999,
+            "start_current_a": -1.7503012804914668,
+            "end_current_a": -0.17503499999999989,
+            "discharge_capacity_change_ah": -0.20837376386613038,
+            "throughput_capacity_change_ah": 0.20837376386613116
+          },
+          {
+            "phase": "discharge_CC",
+            "control": "CC",
+            "direction": "discharge",
+            "target": {
+              "c_rate": 1.0,
+              "voltage_v": 2.5,
+              "current_cutoff_c_rate": null
+            },
+            "expected_termination": "event: Voltage < 2.5 [V] [experiment]",
+            "actual_termination": "event: Voltage < 2.5 [V] [experiment]",
+            "event_completed": true,
+            "start_time_s": 40594.35085958203,
+            "end_time_s": 43111.46488104411,
+            "start_voltage_v": 4.076226436909813,
+            "end_voltage_v": 2.5000100000000023,
+            "start_current_a": 3.5,
+            "end_current_a": 3.5,
+            "discharge_capacity_change_ah": 2.4471941875325802,
+            "throughput_capacity_change_ah": 2.4471941875324728
+          },
+          {
+            "phase": "discharge_CV",
+            "control": "CV",
+            "direction": "discharge",
+            "target": {
+              "c_rate": null,
+              "voltage_v": 2.5,
+              "current_cutoff_c_rate": 0.1
+            },
+            "expected_termination": "event: C-rate cut-off [experiment]",
+            "actual_termination": "event: C-rate cut-off [experiment]",
+            "event_completed": true,
+            "start_time_s": 43111.464881044114,
+            "end_time_s": 45486.89171858975,
+            "start_voltage_v": 2.5,
+            "end_voltage_v": 2.5000000000000004,
+            "start_current_a": 3.5026043466243006,
+            "end_current_a": 0.350035,
+            "discharge_capacity_change_ah": 0.7117910632206912,
+            "throughput_capacity_change_ah": 0.7117910632206836
+          }
+        ],
+        "completed_event_count": 6,
+        "all_named_events_completed": true,
+        "external_dryout_reservoir_update_applied": false,
+        "transport_wetting_fraction_applied": null,
+        "initial_dead_lithium_parameter": "Initial negative dead lithium concentration [mol.m-3]",
+        "initial_dead_lithium_concentration_mol_m3": 1e-06,
+        "starting_state_provenance": {
+          "cell_id": 1,
+          "completed_cycle": 100,
+          "completed_event": "rpt100_full_discharge_complete",
+          "protocol_code": "DMMMM",
+          "state_kind": "pybamm_solution",
+          "source": "joule_mj1_7d_forward.run_rpt_discharge_conditioning",
+          "next_m_cycle": 101
+        },
+        "continuation_state_provenance": {
+          "cell_id": 1,
+          "completed_cycle": 101,
+          "completed_event": "m_cycle_complete",
+          "protocol_code": "M",
+          "state_kind": "pybamm_solution",
+          "source": "joule_mj1_7d_forward.run_m_cycle"
+        },
+        "failure_message": null,
+        "failure_traceback": null
+      },
+      "m101_dryout_observables": {
+        "time_interval_s": [
+          32839.60114978498,
+          45486.89171858975
+        ],
+        "pore_volume_m3": [
+          4.160525962311332e-06,
+          4.158526233331268e-06
+        ],
+        "liquid_filled_pore_volume_m3": null,
+        "porosity_semantics": "structural_fully_wetted_model",
+        "endpoint_values": {
+          "negative_porosity": [
+            0.26975014896460253,
+            0.269440593394933
+          ],
+          "separator_porosity": [
+            0.393,
+            0.393
+          ],
+          "positive_porosity": [
+            0.36,
+            0.36
+          ],
+          "electrolyte_lithium_mol": [
+            0.004994568000000015,
+            0.004994568000000014
+          ],
+          "particle_lithium_mol": [
+            0.15285137366792714,
+            0.15277244692025893
+          ],
+          "total_lithium_lost_mol": [
+            6.167849117172386e-05,
+            0.00014060523883993592
+          ],
+          "side_reaction_lithium_loss_mol": [
+            6.188698642333518e-05,
+            0.00013855055420953854
+          ],
+          "planar_sei_lithium_loss_mol": [
+            1.5815472204638858e-06,
+            7.463781597665637e-06
+          ],
+          "crack_sei_lithium_loss_mol": [
+            6.012366096242361e-05,
+            0.00013076362495101818
+          ],
+          "plating_lithium_loss_mol": [
+            1.8177824044769167e-07,
+            3.231476608547376e-07
+          ],
+          "negative_lam_lithium_loss_mol": [
+            4.3771814289695073e-07,
+            2.702501268868226e-06
+          ],
+          "positive_lam_lithium_loss_mol": [
+            0.0,
+            1.3218030807083145e-21
+          ],
+          "plated_lithium_concentration_mol_m3": [
+            8.776736739284142e-11,
+            2.760182994541309e-14
+          ],
+          "dead_lithium_concentration_mol_m3": [
+            0.02813904642116323,
+            0.050022857717424034
+          ]
+        },
+        "loss_increments_mol": {
+          "planar_sei_lithium_loss_mol": 5.882234377201751e-06,
+          "crack_sei_lithium_loss_mol": 7.063996398859457e-05,
+          "plating_lithium_loss_mol": 1.4136942040704596e-07,
+          "negative_lam_lithium_loss_mol": 2.2647831259712753e-06,
+          "positive_lam_lithium_loss_mol": 1.3218030807083145e-21
+        },
+        "lithium_balance_diagnostics_mol": {
+          "inventory_loss": 7.892674766821293e-05,
+          "total_lost_increment": 7.892674766821206e-05,
+          "side_reaction_loss_increment": 7.666356778620336e-05,
+          "lam_loss_increment": 2.2647831259712766e-06,
+          "inventory_vs_total_lost_residual": 8.673617379884035e-19,
+          "inventory_vs_side_reactions_plus_lam_residual": -1.6032439617048228e-09
+        },
+        "mechanism_balance_claimed": false,
+        "minimum_concentration_mol_m3": {
+          "plated_lithium_concentration_mol_m3": 9.114614755910488e-17,
+          "dead_lithium_concentration_mol_m3": 0.02813904642116323
+        },
+        "minimum_local_concentration_mol_m3": {
+          "plated_lithium_concentration_mol_m3": -1.9255796105760613e-17,
+          "dead_lithium_concentration_mol_m3": 0.025633655270746184
+        },
+        "physical_state_valid": true,
+        "physical_state_rejection_reasons": [],
+        "nonnegative_tolerance_mol_m3": 1e-12,
+        "ec_solvent_amount_available_from_dfn": false,
+        "external_reservoir_update_applied": false,
+        "geometry_source": "configs/cell_specs/lg_mj1_spec.py fixed MJ1 area and thicknesses",
+        "batch_scope": "one completed PyBaMM cycle"
+      },
+      "metrics": {
+        "rpt100_discharge_capacity_ah": 3.1847239161163103,
+        "m101_discharge_capacity_ah": 3.1589852507532714,
+        "rpt100_pore_volume_change_m3": -1.604798360103301e-09,
+        "m101_pore_volume_change_m3": -1.9997289800645644e-09,
+        "m101_planar_sei_lithium_loss_mol": 5.882234377201751e-06,
+        "m101_crack_sei_lithium_loss_mol": 7.063996398859457e-05,
+        "m101_plating_lithium_loss_mol": 1.4136942040704596e-07,
+        "m101_negative_lam_lithium_loss_mol": 2.2647831259712753e-06,
+        "m101_positive_lam_lithium_loss_mol": 1.3218030807083145e-21,
+        "m101_minimum_local_plated_lithium_mol_m3": -1.9255796105760613e-17
+      },
+      "metric_difference_from_base": {
+        "rpt100_discharge_capacity_ah": 1.0882543755030838e-09,
+        "m101_discharge_capacity_ah": 1.7268826368876944e-09,
+        "rpt100_pore_volume_change_m3": 1.0001765041178778e-17,
+        "m101_pore_volume_change_m3": 4.222798055241589e-17,
+        "m101_planar_sei_lithium_loss_mol": -1.8088015894118792e-13,
+        "m101_crack_sei_lithium_loss_mol": -1.4365637314699836e-12,
+        "m101_plating_lithium_loss_mol": 5.836214501770759e-16,
+        "m101_negative_lam_lithium_loss_mol": -3.74360326843104e-14,
+        "m101_positive_lam_lithium_loss_mol": 1.3217802640120008e-21,
+        "m101_minimum_local_plated_lithium_mol_m3": -2.601475170335289e-17
+      }
+    },
+    {
+      "case": "negative_lam_rate",
+      "changed_coordinate_index": 5,
+      "seven_d_log10": [
+        -18.008423,
+        -4.282255,
+        -7.0,
+        -10.0,
+        -17.525828,
+        -8.2733875,
+        -24.276558
+      ],
+      "coordinate_delta_log10": 0.2733875000000001,
+      "status": "completed_physical_state_valid",
+      "input": {
+        "draw_index": 942,
+        "posterior_sha256": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
+        "observation_sha256": "9b3e7e04f8c5a8843bb9776dddf39086d15cc7fa8a0f9b65b8fcef033327eb1a",
+        "seven_d_role": "feasibility_seed"
+      },
+      "rpt100": {
+        "status": "completed",
+        "cell_id": 1,
+        "cycle_number": 100,
+        "phase": "rpt_discharge_conditioning",
+        "protocol_code": "DMMMM",
+        "step_results": [
+          {
+            "phase": "RPT_discharge_CC",
+            "control": "CC",
+            "direction": "discharge",
+            "target": {
+              "c_rate": 0.1,
+              "voltage_v": 2.5,
+              "current_cutoff_c_rate": null
+            },
+            "expected_termination": "event: Voltage < 2.5 [V] [experiment]",
+            "actual_termination": "event: Voltage < 2.5 [V] [experiment]",
+            "event_completed": true,
+            "start_time_s": 0.0,
+            "end_time_s": 32615.592494349417,
+            "start_voltage_v": 4.143558914258455,
+            "end_voltage_v": 2.5000100000000014,
+            "start_current_a": 0.3500000000000001,
+            "end_current_a": 0.3500000000000001,
+            "discharge_capacity_change_ah": 3.170960381395068,
+            "throughput_capacity_change_ah": 3.170960381395068
+          },
+          {
+            "phase": "RPT_discharge_CV",
+            "control": "CV",
+            "direction": "discharge",
+            "target": {
+              "c_rate": null,
+              "voltage_v": 2.5,
+              "current_cutoff_c_rate": 0.05
+            },
+            "expected_termination": "event: C-rate cut-off [experiment]",
+            "actual_termination": "event: C-rate cut-off [experiment]",
+            "event_completed": true,
+            "start_time_s": 32615.59249434942,
+            "end_time_s": 32839.54711769519,
+            "start_voltage_v": 2.5000100000000014,
+            "end_voltage_v": 2.5,
+            "start_current_a": 0.35000000000000003,
+            "end_current_a": 0.1750349999999995,
+            "discharge_capacity_change_ah": 0.013757473238441342,
+            "throughput_capacity_change_ah": 0.013757473238441342
+          }
+        ],
+        "completed_event_count": 2,
+        "all_named_events_completed": true,
+        "external_dryout_reservoir_update_applied": false,
+        "transport_wetting_fraction_applied": null,
+        "initial_dead_lithium_parameter": "Initial negative dead lithium concentration [mol.m-3]",
+        "initial_dead_lithium_concentration_mol_m3": 1e-06,
+        "starting_state_provenance": {
+          "cell_id": 1,
+          "rpt_cycle": 100,
+          "completed_event": "rpt100_effective_full_charge_state",
+          "state_kind": "parameter_values_initial_conditions",
+          "state_semantics": "rpt100_effective_state_plus_explicit_7d_degradation_initial_conditions",
+          "complete_7d_initial_conditions": true,
+          "source": "SHA-bound 7D response contract explicit sensitivity state"
+        },
+        "continuation_state_provenance": {
+          "cell_id": 1,
+          "completed_cycle": 100,
+          "completed_event": "rpt100_full_discharge_complete",
+          "protocol_code": "DMMMM",
+          "state_kind": "pybamm_solution",
+          "source": "joule_mj1_7d_forward.run_rpt_discharge_conditioning",
+          "next_m_cycle": 101
+        },
+        "failure_message": null,
+        "failure_traceback": null
+      },
+      "rpt100_dryout_observables": {
+        "time_interval_s": [
+          0.0,
+          32839.54711769519
+        ],
+        "pore_volume_m3": [
+          4.1621307606714355e-06,
+          4.160525922037829e-06
+        ],
+        "liquid_filled_pore_volume_m3": null,
+        "porosity_semantics": "structural_fully_wetted_model",
+        "endpoint_values": {
+          "negative_porosity": [
+            0.2699985697633801,
+            0.2697501427303141
+          ],
+          "separator_porosity": [
+            0.393,
+            0.393
+          ],
+          "positive_porosity": [
+            0.36,
+            0.36
+          ],
+          "electrolyte_lithium_mol": [
+            0.004994568000000001,
+            0.0049945680000000135
+          ],
+          "particle_lithium_mol": [
+            0.15291305215909884,
+            0.15285099028843038
+          ],
+          "total_lithium_lost_mol": [
+            2.7755575615628914e-17,
+            6.20618706684839e-05
+          ],
+          "side_reaction_lithium_loss_mol": [
+            6.460064599999459e-07,
+            6.188681226219401e-05
+          ],
+          "planar_sei_lithium_loss_mol": [
+            -5.421010862427522e-20,
+            1.5815386196023264e-06
+          ],
+          "crack_sei_lithium_loss_mol": [
+            0.0,
+            6.012349636712889e-05
+          ],
+          "plating_lithium_loss_mol": [
+            6.460064600000001e-07,
+            1.8177727546278944e-07
+          ],
+          "negative_lam_lithium_loss_mol": [
+            0.0,
+            8.214532093321771e-07
+          ],
+          "positive_lam_lithium_loss_mol": [
+            0.0,
+            0.0
+          ],
+          "plated_lithium_concentration_mol_m3": [
+            0.1,
+            8.764955619602312e-11
+          ],
+          "dead_lithium_concentration_mol_m3": [
+            1e-06,
+            0.028138897042813204
+          ]
+        },
+        "loss_increments_mol": {
+          "planar_sei_lithium_loss_mol": 1.5815386196023806e-06,
+          "crack_sei_lithium_loss_mol": 6.012349636712889e-05,
+          "plating_lithium_loss_mol": -4.6422918453721066e-07,
+          "negative_lam_lithium_loss_mol": 8.214532093321771e-07,
+          "positive_lam_lithium_loss_mol": 0.0
+        },
+        "lithium_balance_diagnostics_mol": {
+          "inventory_loss": 6.2061870668444e-05,
+          "total_lost_increment": 6.206187066845614e-05,
+          "side_reaction_loss_increment": 6.124080580219407e-05,
+          "lam_loss_increment": 8.214532093321771e-07,
+          "inventory_vs_total_lost_residual": -1.214306433183765e-17,
+          "inventory_vs_side_reactions_plus_lam_residual": -3.8834308224826573e-10
+        },
+        "mechanism_balance_claimed": false,
+        "minimum_concentration_mol_m3": {
+          "plated_lithium_concentration_mol_m3": 5.986818969458795e-12,
+          "dead_lithium_concentration_mol_m3": 1e-06
+        },
+        "minimum_local_concentration_mol_m3": {
+          "plated_lithium_concentration_mol_m3": 5.379250467948614e-12,
+          "dead_lithium_concentration_mol_m3": 1e-06
+        },
+        "physical_state_valid": true,
+        "physical_state_rejection_reasons": [],
+        "nonnegative_tolerance_mol_m3": 1e-12,
+        "ec_solvent_amount_available_from_dfn": false,
+        "external_reservoir_update_applied": false,
+        "geometry_source": "configs/cell_specs/lg_mj1_spec.py fixed MJ1 area and thicknesses",
+        "batch_scope": "one completed PyBaMM cycle"
+      },
+      "m101": {
+        "status": "completed",
+        "cell_id": 1,
+        "cycle_number": 101,
+        "phase": "ageing_cycle",
+        "protocol_code": "M",
+        "step_results": [
+          {
+            "phase": "CC1",
+            "control": "CC",
+            "direction": "charge",
+            "target": {
+              "c_rate": 0.5,
+              "voltage_v": 3.8,
+              "current_cutoff_c_rate": null
+            },
+            "expected_termination": "event: Voltage > 3.8 [V] [experiment]",
+            "actual_termination": "event: Voltage > 3.8 [V] [experiment]",
+            "event_completed": true,
+            "start_time_s": 32839.5471176952,
+            "end_time_s": 36252.336916190405,
+            "start_voltage_v": 2.696915833667739,
+            "end_voltage_v": 3.7999899999999993,
+            "start_current_a": -1.75,
+            "end_current_a": -1.75,
+            "discharge_capacity_change_ah": -1.6589950409351697,
+            "throughput_capacity_change_ah": 1.6589950409351641
+          },
+          {
+            "phase": "CV1",
+            "control": "CV",
+            "direction": "charge",
+            "target": {
+              "c_rate": null,
+              "voltage_v": 3.8,
+              "current_cutoff_c_rate": 0.1
+            },
+            "expected_termination": "event: C-rate cut-off [experiment]",
+            "actual_termination": "event: C-rate cut-off [experiment]",
+            "event_completed": true,
+            "start_time_s": 36252.33691619041,
+            "end_time_s": 37353.760206791536,
+            "start_voltage_v": 3.8000000000000007,
+            "end_voltage_v": 3.8,
+            "start_current_a": -1.750320147837278,
+            "end_current_a": -0.350034999999998,
+            "discharge_capacity_change_ah": -0.24366984059799335,
+            "throughput_capacity_change_ah": 0.243669840597998
+          },
+          {
+            "phase": "CC2",
+            "control": "CC",
+            "direction": "charge",
+            "target": {
+              "c_rate": 0.5,
+              "voltage_v": 4.2,
+              "current_cutoff_c_rate": null
+            },
+            "expected_termination": "event: Voltage > 4.2 [V] [experiment]",
+            "actual_termination": "event: Voltage > 4.2 [V] [experiment]",
+            "event_completed": true,
+            "start_time_s": 37353.76020679154,
+            "end_time_s": 39624.55249252222,
+            "start_voltage_v": 3.8500090829081923,
+            "end_voltage_v": 4.19999,
+            "start_current_a": -1.75,
+            "end_current_a": -1.75,
+            "discharge_capacity_change_ah": -1.1038573611190747,
+            "throughput_capacity_change_ah": 1.1038573611191156
+          },
+          {
+            "phase": "CV2",
+            "control": "CV",
+            "direction": "charge",
+            "target": {
+              "c_rate": null,
+              "voltage_v": 4.2,
+              "current_cutoff_c_rate": 0.05
+            },
+            "expected_termination": "event: C-rate cut-off [experiment]",
+            "actual_termination": "event: C-rate cut-off [experiment]",
+            "event_completed": true,
+            "start_time_s": 39624.55249252223,
+            "end_time_s": 40594.2926503338,
+            "start_voltage_v": 4.200000000000001,
+            "end_voltage_v": 4.199999999999999,
+            "start_current_a": -1.750301290839573,
+            "end_current_a": -0.17503500000000174,
+            "discharge_capacity_change_ah": -0.20837680405027195,
+            "throughput_capacity_change_ah": 0.2083768040502756
+          },
+          {
+            "phase": "discharge_CC",
+            "control": "CC",
+            "direction": "discharge",
+            "target": {
+              "c_rate": 1.0,
+              "voltage_v": 2.5,
+              "current_cutoff_c_rate": null
+            },
+            "expected_termination": "event: Voltage < 2.5 [V] [experiment]",
+            "actual_termination": "event: Voltage < 2.5 [V] [experiment]",
+            "event_completed": true,
+            "start_time_s": 40594.29265033381,
+            "end_time_s": 43111.35152128983,
+            "start_voltage_v": 4.076226019169058,
+            "end_voltage_v": 2.5000100000001257,
+            "start_current_a": 3.5,
+            "end_current_a": 3.5,
+            "discharge_capacity_change_ah": 2.4471405689850063,
+            "throughput_capacity_change_ah": 2.447140568984932
+          },
+          {
+            "phase": "discharge_CV",
+            "control": "CV",
+            "direction": "discharge",
+            "target": {
+              "c_rate": null,
+              "voltage_v": 2.5,
+              "current_cutoff_c_rate": 0.1
+            },
+            "expected_termination": "event: C-rate cut-off [experiment]",
+            "actual_termination": "event: C-rate cut-off [experiment]",
+            "event_completed": true,
+            "start_time_s": 43111.351521289835,
+            "end_time_s": 45486.836943565846,
+            "start_voltage_v": 2.4999999999999996,
+            "end_voltage_v": 2.499999999999999,
+            "start_current_a": 3.501934106737747,
+            "end_current_a": 0.35003499999999954,
+            "discharge_capacity_change_ah": 0.7117911092434972,
+            "throughput_capacity_change_ah": 0.7117911092435154
+          }
+        ],
+        "completed_event_count": 6,
+        "all_named_events_completed": true,
+        "external_dryout_reservoir_update_applied": false,
+        "transport_wetting_fraction_applied": null,
+        "initial_dead_lithium_parameter": "Initial negative dead lithium concentration [mol.m-3]",
+        "initial_dead_lithium_concentration_mol_m3": 1e-06,
+        "starting_state_provenance": {
+          "cell_id": 1,
+          "completed_cycle": 100,
+          "completed_event": "rpt100_full_discharge_complete",
+          "protocol_code": "DMMMM",
+          "state_kind": "pybamm_solution",
+          "source": "joule_mj1_7d_forward.run_rpt_discharge_conditioning",
+          "next_m_cycle": 101
+        },
+        "continuation_state_provenance": {
+          "cell_id": 1,
+          "completed_cycle": 101,
+          "completed_event": "m_cycle_complete",
+          "protocol_code": "M",
+          "state_kind": "pybamm_solution",
+          "source": "joule_mj1_7d_forward.run_m_cycle"
+        },
+        "failure_message": null,
+        "failure_traceback": null
+      },
+      "m101_dryout_observables": {
+        "time_interval_s": [
+          32839.5471176952,
+          45486.836943565846
+        ],
+        "pore_volume_m3": [
+          4.160525922037829e-06,
+          4.158525907323446e-06
+        ],
+        "liquid_filled_pore_volume_m3": null,
+        "porosity_semantics": "structural_fully_wetted_model",
+        "endpoint_values": {
+          "negative_porosity": [
+            0.2697501427303141,
+            0.26944054292932595
+          ],
+          "separator_porosity": [
+            0.393,
+            0.393
+          ],
+          "positive_porosity": [
+            0.36,
+            0.36
+          ],
+          "electrolyte_lithium_mol": [
+            0.0049945680000000135,
+            0.004994568000000023
+          ],
+          "particle_lithium_mol": [
+            0.15285099028843038,
+            0.15277007919929542
+          ],
+          "total_lithium_lost_mol": [
+            6.20618706684839e-05,
+            0.0001429729598034224
+          ],
+          "side_reaction_lithium_loss_mol": [
+            6.188681226219401e-05,
+            0.00013855060609451164
+          ],
+          "planar_sei_lithium_loss_mol": [
+            1.5815386196023264e-06,
+            7.4637871991237365e-06
+          ],
+          "crack_sei_lithium_loss_mol": [
+            6.012349636712889e-05,
+            0.00013076367333456708
+          ],
+          "plating_lithium_loss_mol": [
+            1.8177727546278944e-07,
+            3.231455608208068e-07
+          ],
+          "negative_lam_lithium_loss_mol": [
+            8.214532093321771e-07,
+            5.071757683021227e-06
+          ],
+          "positive_lam_lithium_loss_mol": [
+            0.0,
+            2.2816584894863758e-26
+          ],
+          "plated_lithium_concentration_mol_m3": [
+            8.764955619602312e-11,
+            2.749014305222766e-14
+          ],
+          "dead_lithium_concentration_mol_m3": [
+            0.028138897042813204,
+            0.050022532634772326
+          ]
+        },
+        "loss_increments_mol": {
+          "planar_sei_lithium_loss_mol": 5.88224857952141e-06,
+          "crack_sei_lithium_loss_mol": 7.06401769674382e-05,
+          "plating_lithium_loss_mol": 1.4136828535801738e-07,
+          "negative_lam_lithium_loss_mol": 4.25030447368905e-06,
+          "positive_lam_lithium_loss_mol": 2.2816584894863758e-26
+        },
+        "lithium_balance_diagnostics_mol": {
+          "inventory_loss": 8.091108913495671e-05,
+          "total_lost_increment": 8.09110891349385e-05,
+          "side_reaction_loss_increment": 7.666379383231762e-05,
+          "lam_loss_increment": 4.25030447368905e-06,
+          "inventory_vs_total_lost_residual": 1.8214596497756474e-17,
+          "inventory_vs_side_reactions_plus_lam_residual": -3.0091710499623796e-09
+        },
+        "mechanism_balance_claimed": false,
+        "minimum_concentration_mol_m3": {
+          "plated_lithium_concentration_mol_m3": 9.111758481414242e-17,
+          "dead_lithium_concentration_mol_m3": 0.028138897042813204
+        },
+        "minimum_local_concentration_mol_m3": {
+          "plated_lithium_concentration_mol_m3": 3.030755815635602e-17,
+          "dead_lithium_concentration_mol_m3": 0.02563350893324248
+        },
+        "physical_state_valid": true,
+        "physical_state_rejection_reasons": [],
+        "nonnegative_tolerance_mol_m3": 1e-12,
+        "ec_solvent_amount_available_from_dfn": false,
+        "external_reservoir_update_applied": false,
+        "geometry_source": "configs/cell_specs/lg_mj1_spec.py fixed MJ1 area and thicknesses",
+        "batch_scope": "one completed PyBaMM cycle"
+      },
+      "metrics": {
+        "rpt100_discharge_capacity_ah": 3.1847178546335093,
+        "m101_discharge_capacity_ah": 3.1589316782285035,
+        "rpt100_pore_volume_change_m3": -1.6048386336061496e-09,
+        "m101_pore_volume_change_m3": -2.0000147143837654e-09,
+        "m101_planar_sei_lithium_loss_mol": 5.88224857952141e-06,
+        "m101_crack_sei_lithium_loss_mol": 7.06401769674382e-05,
+        "m101_plating_lithium_loss_mol": 1.4136828535801738e-07,
+        "m101_negative_lam_lithium_loss_mol": 4.25030447368905e-06,
+        "m101_positive_lam_lithium_loss_mol": 2.2816584894863758e-26,
+        "m101_minimum_local_plated_lithium_mol_m3": 3.030755815635602e-17
+      },
+      "metric_difference_from_base": {
+        "rpt100_discharge_capacity_ah": -6.0603945466475295e-06,
+        "m101_discharge_capacity_ah": -5.3570797885260646e-05,
+        "rpt100_pore_volume_change_m3": -4.026350108356225e-14,
+        "m101_pore_volume_change_m3": -2.8569209122036735e-13,
+        "m101_planar_sei_lithium_loss_mol": 1.4021439499918575e-11,
+        "m101_crack_sei_lithium_loss_mol": 2.1154227989542834e-10,
+        "m101_plating_lithium_loss_mol": -1.1344654071340704e-12,
+        "m101_negative_lam_lithium_loss_mol": 1.9855213102817417e-06,
+        "m101_positive_lam_lithium_loss_mol": -1.114188611219914e-31,
+        "m101_minimum_local_plated_lithium_mol_m3": 2.3548602558763744e-17
+      }
+    },
+    {
+      "case": "negative_cracking_rate_factor",
+      "changed_coordinate_index": 6,
+      "seven_d_log10": [
+        -18.008423,
+        -4.282255,
+        -7.0,
+        -10.0,
+        -17.525828,
+        -8.546775,
+        -22.138279
+      ],
+      "coordinate_delta_log10": 2.1382790000000007,
+      "status": "completed_physical_state_valid",
+      "input": {
+        "draw_index": 942,
+        "posterior_sha256": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
+        "observation_sha256": "9b3e7e04f8c5a8843bb9776dddf39086d15cc7fa8a0f9b65b8fcef033327eb1a",
+        "seven_d_role": "feasibility_seed"
+      },
+      "rpt100": {
+        "status": "completed",
+        "cell_id": 1,
+        "cycle_number": 100,
+        "phase": "rpt_discharge_conditioning",
+        "protocol_code": "DMMMM",
+        "step_results": [
+          {
+            "phase": "RPT_discharge_CC",
+            "control": "CC",
+            "direction": "discharge",
+            "target": {
+              "c_rate": 0.1,
+              "voltage_v": 2.5,
+              "current_cutoff_c_rate": null
+            },
+            "expected_termination": "event: Voltage < 2.5 [V] [experiment]",
+            "actual_termination": "event: Voltage < 2.5 [V] [experiment]",
+            "event_completed": true,
+            "start_time_s": 0.0,
+            "end_time_s": 32615.669624709786,
+            "start_voltage_v": 4.143558914258455,
+            "end_voltage_v": 2.5000100000000014,
+            "start_current_a": 0.3500000000000001,
+            "end_current_a": 0.3500000000000001,
+            "discharge_capacity_change_ah": 3.1709678801801076,
+            "throughput_capacity_change_ah": 3.1709678801801076
+          },
+          {
+            "phase": "RPT_discharge_CV",
+            "control": "CV",
+            "direction": "discharge",
+            "target": {
+              "c_rate": null,
+              "voltage_v": 2.5,
+              "current_cutoff_c_rate": 0.05
+            },
+            "expected_termination": "event: C-rate cut-off [experiment]",
+            "actual_termination": "event: C-rate cut-off [experiment]",
+            "event_completed": true,
+            "start_time_s": 32615.66962470979,
+            "end_time_s": 32839.60109304565,
+            "start_voltage_v": 2.5000100000000014,
+            "end_voltage_v": 2.500000000000001,
+            "start_current_a": 0.35000000000000003,
+            "end_current_a": 0.17503499999999836,
+            "discharge_capacity_change_ah": 0.01375603272236292,
+            "throughput_capacity_change_ah": 0.01375603272236292
+          }
+        ],
+        "completed_event_count": 2,
+        "all_named_events_completed": true,
+        "external_dryout_reservoir_update_applied": false,
+        "transport_wetting_fraction_applied": null,
+        "initial_dead_lithium_parameter": "Initial negative dead lithium concentration [mol.m-3]",
+        "initial_dead_lithium_concentration_mol_m3": 1e-06,
+        "starting_state_provenance": {
+          "cell_id": 1,
+          "rpt_cycle": 100,
+          "completed_event": "rpt100_effective_full_charge_state",
+          "state_kind": "parameter_values_initial_conditions",
+          "state_semantics": "rpt100_effective_state_plus_explicit_7d_degradation_initial_conditions",
+          "complete_7d_initial_conditions": true,
+          "source": "SHA-bound 7D response contract explicit sensitivity state"
+        },
+        "continuation_state_provenance": {
+          "cell_id": 1,
+          "completed_cycle": 100,
+          "completed_event": "rpt100_full_discharge_complete",
+          "protocol_code": "DMMMM",
+          "state_kind": "pybamm_solution",
+          "source": "joule_mj1_7d_forward.run_rpt_discharge_conditioning",
+          "next_m_cycle": 101
+        },
+        "failure_message": null,
+        "failure_traceback": null
+      },
+      "rpt100_dryout_observables": {
+        "time_interval_s": [
+          0.0,
+          32839.60109304565
+        ],
+        "pore_volume_m3": [
+          4.1621307606714355e-06,
+          4.160525960012337e-06
+        ],
+        "liquid_filled_pore_volume_m3": null,
+        "porosity_semantics": "structural_fully_wetted_model",
+        "endpoint_values": {
+          "negative_porosity": [
+            0.2699985697633801,
+            0.269750148608721
+          ],
+          "separator_porosity": [
+            0.393,
+            0.393
+          ],
+          "positive_porosity": [
+            0.36,
+            0.36
+          ],
+          "electrolyte_lithium_mol": [
+            0.004994568000000001,
+            0.004994568000000011
+          ],
+          "particle_lithium_mol": [
+            0.15291305215909884,
+            0.15285137357985681
+          ],
+          "total_lithium_lost_mol": [
+            2.7755575615628914e-17,
+            6.167857924205267e-05
+          ],
+          "side_reaction_lithium_loss_mol": [
+            6.460064599999459e-07,
+            6.188707449335598e-05
+          ],
+          "planar_sei_lithium_loss_mol": [
+            -5.421010862427522e-20,
+            1.5815472419714212e-06
+          ],
+          "crack_sei_lithium_loss_mol": [
+            0.0,
+            6.012374900885508e-05
+          ],
+          "plating_lithium_loss_mol": [
+            6.460064600000001e-07,
+            1.8177824252946868e-07
+          ],
+          "negative_lam_lithium_loss_mol": [
+            0.0,
+            4.3771814107305824e-07
+          ],
+          "positive_lam_lithium_loss_mol": [
+            0.0,
+            0.0
+          ],
+          "plated_lithium_concentration_mol_m3": [
+            0.1,
+            8.776730487769973e-11
+          ],
+          "dead_lithium_concentration_mol_m3": [
+            1e-06,
+            0.028139046743419802
+          ]
+        },
+        "loss_increments_mol": {
+          "planar_sei_lithium_loss_mol": 1.5815472419714754e-06,
+          "crack_sei_lithium_loss_mol": 6.012374900885508e-05,
+          "plating_lithium_loss_mol": -4.6422821747053137e-07,
+          "negative_lam_lithium_loss_mol": 4.3771814107305824e-07,
+          "positive_lam_lithium_loss_mol": 0.0
+        },
+        "lithium_balance_diagnostics_mol": {
+          "inventory_loss": 6.167857924201537e-05,
+          "total_lost_increment": 6.167857924202491e-05,
+          "side_reaction_loss_increment": 6.124106803335604e-05,
+          "lam_loss_increment": 4.3771814107305824e-07,
+          "inventory_vs_total_lost_residual": -9.540979117872439e-18,
+          "inventory_vs_side_reactions_plus_lam_residual": -2.069324137281754e-10
+        },
+        "mechanism_balance_claimed": false,
+        "minimum_concentration_mol_m3": {
+          "plated_lithium_concentration_mol_m3": 5.995058162907717e-12,
+          "dead_lithium_concentration_mol_m3": 1e-06
+        },
+        "minimum_local_concentration_mol_m3": {
+          "plated_lithium_concentration_mol_m3": 5.386652374660604e-12,
+          "dead_lithium_concentration_mol_m3": 1e-06
+        },
+        "physical_state_valid": true,
+        "physical_state_rejection_reasons": [],
+        "nonnegative_tolerance_mol_m3": 1e-12,
+        "ec_solvent_amount_available_from_dfn": false,
+        "external_reservoir_update_applied": false,
+        "geometry_source": "configs/cell_specs/lg_mj1_spec.py fixed MJ1 area and thicknesses",
+        "batch_scope": "one completed PyBaMM cycle"
+      },
+      "m101": {
+        "status": "completed",
+        "cell_id": 1,
+        "cycle_number": 101,
+        "phase": "ageing_cycle",
+        "protocol_code": "M",
+        "step_results": [
+          {
+            "phase": "CC1",
+            "control": "CC",
+            "direction": "charge",
+            "target": {
+              "c_rate": 0.5,
+              "voltage_v": 3.8,
+              "current_cutoff_c_rate": null
+            },
+            "expected_termination": "event: Voltage > 3.8 [V] [experiment]",
+            "actual_termination": "event: Voltage > 3.8 [V] [experiment]",
+            "event_completed": true,
+            "start_time_s": 32839.601093045654,
+            "end_time_s": 36252.40553656765,
+            "start_voltage_v": 2.6969092849366456,
+            "end_voltage_v": 3.7999899999999993,
+            "start_current_a": -1.75,
+            "end_current_a": -1.75,
+            "discharge_capacity_change_ah": -1.659002160045413,
+            "throughput_capacity_change_ah": 1.6590021600454041
+          },
+          {
+            "phase": "CV1",
+            "control": "CV",
+            "direction": "charge",
+            "target": {
+              "c_rate": null,
+              "voltage_v": 3.8,
+              "current_cutoff_c_rate": 0.1
+            },
+            "expected_termination": "event: C-rate cut-off [experiment]",
+            "actual_termination": "event: C-rate cut-off [experiment]",
+            "event_completed": true,
+            "start_time_s": 36252.405536567654,
+            "end_time_s": 37353.82573258314,
+            "start_voltage_v": 3.8000000000000007,
+            "end_voltage_v": 3.7999999999999976,
+            "start_current_a": -1.7503201652486635,
+            "end_current_a": -0.35003500000000054,
+            "discharge_capacity_change_ah": -0.2436692450156257,
+            "throughput_capacity_change_ah": 0.24366924501562792
+          },
+          {
+            "phase": "CC2",
+            "control": "CC",
+            "direction": "charge",
+            "target": {
+              "c_rate": 0.5,
+              "voltage_v": 4.2,
+              "current_cutoff_c_rate": null
+            },
+            "expected_termination": "event: Voltage > 4.2 [V] [experiment]",
+            "actual_termination": "event: Voltage > 4.2 [V] [experiment]",
+            "event_completed": true,
+            "start_time_s": 37353.825732583144,
+            "end_time_s": 39624.6238013147,
+            "start_voltage_v": 3.8500089259410757,
+            "end_voltage_v": 4.19999,
+            "start_current_a": -1.75,
+            "end_current_a": -1.75,
+            "discharge_capacity_change_ah": -1.103860172300071,
+            "throughput_capacity_change_ah": 1.1038601723000454
+          },
+          {
+            "phase": "CV2",
+            "control": "CV",
+            "direction": "charge",
+            "target": {
+              "c_rate": null,
+              "voltage_v": 4.2,
+              "current_cutoff_c_rate": 0.05
+            },
+            "expected_termination": "event: C-rate cut-off [experiment]",
+            "actual_termination": "event: C-rate cut-off [experiment]",
+            "event_completed": true,
+            "start_time_s": 39624.62380131471,
+            "end_time_s": 40594.3507704058,
+            "start_voltage_v": 4.199999999999999,
+            "end_voltage_v": 4.2,
+            "start_current_a": -1.7503012803123759,
+            "end_current_a": -0.17503499999999778,
+            "discharge_capacity_change_ah": -0.20837376019276924,
+            "throughput_capacity_change_ah": 0.20837376019276554
+          },
+          {
+            "phase": "discharge_CC",
+            "control": "CC",
+            "direction": "discharge",
+            "target": {
+              "c_rate": 1.0,
+              "voltage_v": 2.5,
+              "current_cutoff_c_rate": null
+            },
+            "expected_termination": "event: Voltage < 2.5 [V] [experiment]",
+            "actual_termination": "event: Voltage < 2.5 [V] [experiment]",
+            "event_completed": true,
+            "start_time_s": 40594.35077040581,
+            "end_time_s": 43111.46477724251,
+            "start_voltage_v": 4.076226436805426,
+            "end_voltage_v": 2.5000100000000627,
+            "start_current_a": 3.5,
+            "end_current_a": 3.5,
+            "discharge_capacity_change_ah": 2.4471941733134512,
+            "throughput_capacity_change_ah": 2.447194173313476
+          },
+          {
+            "phase": "discharge_CV",
+            "control": "CV",
+            "direction": "discharge",
+            "target": {
+              "c_rate": null,
+              "voltage_v": 2.5,
+              "current_cutoff_c_rate": 0.1
+            },
+            "expected_termination": "event: C-rate cut-off [experiment]",
+            "actual_termination": "event: C-rate cut-off [experiment]",
+            "event_completed": true,
+            "start_time_s": 43111.464777242516,
+            "end_time_s": 45486.891365697404,
+            "start_voltage_v": 2.5,
+            "end_voltage_v": 2.499999999999999,
+            "start_current_a": 3.5026041238225685,
+            "end_current_a": 0.35003500000000165,
+            "discharge_capacity_change_ah": 0.7117910633285218,
+            "throughput_capacity_change_ah": 0.7117910633285174
+          }
+        ],
+        "completed_event_count": 6,
+        "all_named_events_completed": true,
+        "external_dryout_reservoir_update_applied": false,
+        "transport_wetting_fraction_applied": null,
+        "initial_dead_lithium_parameter": "Initial negative dead lithium concentration [mol.m-3]",
+        "initial_dead_lithium_concentration_mol_m3": 1e-06,
+        "starting_state_provenance": {
+          "cell_id": 1,
+          "completed_cycle": 100,
+          "completed_event": "rpt100_full_discharge_complete",
+          "protocol_code": "DMMMM",
+          "state_kind": "pybamm_solution",
+          "source": "joule_mj1_7d_forward.run_rpt_discharge_conditioning",
+          "next_m_cycle": 101
+        },
+        "continuation_state_provenance": {
+          "cell_id": 1,
+          "completed_cycle": 101,
+          "completed_event": "m_cycle_complete",
+          "protocol_code": "M",
+          "state_kind": "pybamm_solution",
+          "source": "joule_mj1_7d_forward.run_m_cycle"
+        },
+        "failure_message": null,
+        "failure_traceback": null
+      },
+      "m101_dryout_observables": {
+        "time_interval_s": [
+          32839.601093045654,
+          45486.891365697404
+        ],
+        "pore_volume_m3": [
+          4.160525960012337e-06,
+          4.1585262185119e-06
+        ],
+        "liquid_filled_pore_volume_m3": null,
+        "porosity_semantics": "structural_fully_wetted_model",
+        "endpoint_values": {
+          "negative_porosity": [
+            0.269750148608721,
+            0.2694405911009134
+          ],
+          "separator_porosity": [
+            0.393,
+            0.393
+          ],
+          "positive_porosity": [
+            0.36,
+            0.36
+          ],
+          "electrolyte_lithium_mol": [
+            0.004994568000000011,
+            0.004994568000000013
+          ],
+          "particle_lithium_mol": [
+            0.15285137357985681,
+            0.1527724463523587
+          ],
+          "total_lithium_lost_mol": [
+            6.167857924205267e-05,
+            0.00014060580674016276
+          ],
+          "side_reaction_lithium_loss_mol": [
+            6.188707449335598e-05,
+            0.00013855112190236285
+          ],
+          "planar_sei_lithium_loss_mol": [
+            1.5815472419714212e-06,
+            7.463781525409742e-06
+          ],
+          "crack_sei_lithium_loss_mol": [
+            6.012374900885508e-05,
+            0.00013076419271702513
+          ],
+          "plating_lithium_loss_mol": [
+            1.8177824252946868e-07,
+            3.231476599279733e-07
+          ],
+          "negative_lam_lithium_loss_mol": [
+            4.3771814107305824e-07,
+            2.702501535156071e-06
+          ],
+          "positive_lam_lithium_loss_mol": [
+            0.0,
+            2.281669633043769e-26
+          ],
+          "plated_lithium_concentration_mol_m3": [
+            8.776730487769973e-11,
+            2.7601800367693222e-14
+          ],
+          "dead_lithium_concentration_mol_m3": [
+            0.028139046743419802,
+            0.05002285757396206
+          ]
+        },
+        "loss_increments_mol": {
+          "planar_sei_lithium_loss_mol": 5.882234283438321e-06,
+          "crack_sei_lithium_loss_mol": 7.064044370817005e-05,
+          "plating_lithium_loss_mol": 1.4136941739850463e-07,
+          "negative_lam_lithium_loss_mol": 2.2647833940830126e-06,
+          "positive_lam_lithium_loss_mol": 2.281669633043769e-26
+        },
+        "lithium_balance_diagnostics_mol": {
+          "inventory_loss": 7.892722749810836e-05,
+          "total_lost_increment": 7.89272274981101e-05,
+          "side_reaction_loss_increment": 7.666404740900687e-05,
+          "lam_loss_increment": 2.2647833940830126e-06,
+          "inventory_vs_total_lost_residual": -1.734723475976807e-18,
+          "inventory_vs_side_reactions_plus_lam_residual": -1.6033049815153447e-09
+        },
+        "mechanism_balance_claimed": false,
+        "minimum_concentration_mol_m3": {
+          "plated_lithium_concentration_mol_m3": 9.114613758735182e-17,
+          "dead_lithium_concentration_mol_m3": 0.028139046743419802
+        },
+        "minimum_local_concentration_mol_m3": {
+          "plated_lithium_concentration_mol_m3": 3.484710972038685e-17,
+          "dead_lithium_concentration_mol_m3": 0.025633655561627864
+        },
+        "physical_state_valid": true,
+        "physical_state_rejection_reasons": [],
+        "nonnegative_tolerance_mol_m3": 1e-12,
+        "ec_solvent_amount_available_from_dfn": false,
+        "external_reservoir_update_applied": false,
+        "geometry_source": "configs/cell_specs/lg_mj1_spec.py fixed MJ1 area and thicknesses",
+        "batch_scope": "one completed PyBaMM cycle"
+      },
+      "metrics": {
+        "rpt100_discharge_capacity_ah": 3.1847239129024705,
+        "m101_discharge_capacity_ah": 3.158985236641973,
+        "rpt100_pore_volume_change_m3": -1.6048006590981036e-09,
+        "m101_pore_volume_change_m3": -1.9997415004371815e-09,
+        "m101_planar_sei_lithium_loss_mol": 5.882234283438321e-06,
+        "m101_crack_sei_lithium_loss_mol": 7.064044370817005e-05,
+        "m101_plating_lithium_loss_mol": 1.4136941739850463e-07,
+        "m101_negative_lam_lithium_loss_mol": 2.2647833940830126e-06,
+        "m101_positive_lam_lithium_loss_mol": 2.281669633043769e-26,
+        "m101_minimum_local_plated_lithium_mol_m3": 3.484710972038685e-17
+      },
+      "metric_difference_from_base": {
+        "rpt100_discharge_capacity_ah": -2.1255854854018708e-09,
+        "m101_discharge_capacity_ah": -1.2384415715160912e-08,
+        "rpt100_pore_volume_change_m3": -2.2889930375398146e-15,
+        "m101_pore_volume_change_m3": -1.247814463654082e-14,
+        "m101_planar_sei_lithium_loss_mol": -2.7464358912099307e-13,
+        "m101_crack_sei_lithium_loss_mol": 4.782830117470039e-10,
+        "m101_plating_lithium_loss_mol": -2.42491988212684e-15,
+        "m101_negative_lam_lithium_loss_mol": 2.3067570463909497e-13,
+        "m101_positive_lam_lithium_loss_mol": 1.6712809042119248e-35,
+        "m101_minimum_local_plated_lithium_mol_m3": 2.808815412279458e-17
+      }
+    }
+  ],
+  "terminal_attempt_count": 8,
+  "physical_valid_attempt_count": 8,
+  "trajectories_sha256": "1f953f1d06287274ae0bc1caa3692ae632630dd68ee461ef64e82b56cfab330f"
+}
