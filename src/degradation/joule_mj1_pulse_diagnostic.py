@@ -11,6 +11,10 @@ import math
 from numbers import Integral, Real
 from typing import Any, Mapping
 
+import numpy as np
+
+from degradation.joule_mj1_protocol import pybamm_rpt_pulse_steps, rpt_mode_list
+
 
 CELL_ID = 1
 PROTOCOL_CODE = "DMMMM"
@@ -394,3 +398,116 @@ def diagnose_model_rpt_pulse(
         }
     )
     return result
+
+def _entries(solution: Any, name: str) -> np.ndarray:
+    try:
+        values = np.asarray(solution[name].entries, dtype=np.float64).reshape(-1)
+    except (KeyError, TypeError, AttributeError, ValueError) as exc:
+        raise ValueError(f"RPT pulse solution lacks {name!r}") from exc
+    if values.size < 2 or not np.isfinite(values).all():
+        raise ValueError(f"RPT pulse variable {name!r} is incomplete or nonfinite")
+    return values
+
+
+def extract_nominal_pulse_diagnostic(
+    solution: Any,
+    *,
+    preparation_charge_c_rate: float,
+) -> dict[str, Any]:
+    """Extract two distinct model voltage drops from a completed pulse triplet."""
+    import pybamm
+
+    if not isinstance(solution, pybamm.Solution) or not solution.cycles:
+        raise TypeError("a solved PyBaMM pulse experiment Solution is required")
+    modes = [
+        mode for mode in rpt_mode_list()
+        if mode["charge_c_rate"] == preparation_charge_c_rate
+    ]
+    if len(modes) != 1:
+        raise ValueError("pulse preparation mode must be 0.1C or 0.5C")
+    mode = modes[0]
+    steps = list(getattr(solution.cycles[-1], "steps", None) or [])
+    if len(steps) != 3 or any(isinstance(step, pybamm.EmptySolution) for step in steps):
+        raise ValueError("the last cycle must contain three completed RPT pulse steps")
+    before, pulse, after = steps
+    times = [np.asarray(step.t, dtype=np.float64).reshape(-1) for step in steps]
+    if any(t.size < 2 or not np.isfinite(t).all() or np.any(np.diff(t) <= 0) for t in times):
+        raise ValueError("RPT rest/pulse times must be finite and increasing")
+    if any(not math.isclose(times[index][-1], times[index + 1][0], rel_tol=0, abs_tol=1e-6) for index in (0, 1)):
+        raise ValueError("RPT rest/pulse steps must be consecutive")
+    if any(not np.allclose(_entries(step, "Current [A]"), 0, rtol=0, atol=1e-6) for step in (before, after)):
+        raise ValueError("RPT pre/post pulse rests must have zero current")
+    durations = [float(t[-1] - t[0]) for t in times]
+    expected = (
+        mode["rest_before_pulse_min"] * 60.0,
+        float(mode["pulse_duration_s"]),
+        mode["rest_after_pulse_min"] * 60.0,
+    )
+    if any(not math.isclose(actual, target, rel_tol=0, abs_tol=1e-3) for actual, target in zip(durations, expected, strict=True)):
+        raise ValueError("RPT pulse triplet did not reach all nominal durations")
+    v_before = float(_entries(before, "Terminal voltage [V]")[-1])
+    pulse_voltage = _entries(pulse, "Terminal voltage [V]")
+    current = _entries(pulse, "Current [A]")
+    nominal_current = mode["pulse_c_rate"] * NOMINAL_CAPACITY_AH
+    if not np.allclose(current, nominal_current, rtol=1e-3, atol=1e-3):
+        raise ValueError("model pulse current is not the registered 2C discharge")
+    drop_first = v_before - float(pulse_voltage[0])
+    drop_end = v_before - float(pulse_voltage[-1])
+    if not math.isfinite(drop_first) or not math.isfinite(drop_end):
+        raise ValueError("model RPT pulse voltage drop is nonfinite")
+    return {
+        "preparation_charge_c_rate": preparation_charge_c_rate,
+        "nominal_current_a": nominal_current,
+        "rest_before_pulse_s": durations[0],
+        "pulse_duration_s": durations[1],
+        "rest_after_pulse_s": durations[2],
+        "pre_pulse_voltage_v": v_before,
+        "first_model_pulse_voltage_v": float(pulse_voltage[0]),
+        "model_10s_endpoint_voltage_v": float(pulse_voltage[-1]),
+        "first_model_sample_pulse_relative_s": float(times[1][0] - times[0][-1]),
+        "model_first_sample_drop_ohm": drop_first / nominal_current,
+        "model_10s_endpoint_drop_ohm": drop_end / nominal_current,
+        "source_selected_voltage_row_elapsed_time_verified": False,
+        "source_matched_resistance_claimed": False,
+        "source_preparation_soc_state_verified": False,
+    }
+
+
+def run_nominal_rpt_pulse(
+    *,
+    model: Any,
+    parameter_values: Any,
+    solver: Any,
+    starting_solution: Any,
+    preparation_charge_c_rate: float,
+    var_pts: Mapping[str, int] | None = None,
+    inputs: Mapping[str, float] | None = None,
+) -> tuple[Any, dict[str, Any]]:
+    """Run one published pulse triplet from an explicitly supplied model state.
+
+    Supplying a state does not make it a source-qualified RPT/SOC state. The
+    returned diagnostic retains this distinction and is not a likelihood.
+    """
+    import pybamm
+
+    if not isinstance(starting_solution, pybamm.Solution):
+        raise TypeError("an explicit PyBaMM state at the chosen SOC is required")
+    experiment = pybamm.Experiment([
+        tuple(pybamm_rpt_pulse_steps(preparation_charge_c_rate))
+    ])
+    kwargs = {
+        "model": model,
+        "parameter_values": parameter_values,
+        "solver": solver,
+        "experiment": experiment,
+    }
+    if var_pts is not None:
+        kwargs["var_pts"] = dict(var_pts)
+    simulation = pybamm.Simulation(**kwargs)
+    solve_kwargs = {"starting_solution": starting_solution, "calc_esoh": False}
+    if inputs is not None:
+        solve_kwargs["inputs"] = dict(inputs)
+    solution = simulation.solve(**solve_kwargs)
+    return solution, extract_nominal_pulse_diagnostic(
+        solution, preparation_charge_c_rate=preparation_charge_c_rate
+    )

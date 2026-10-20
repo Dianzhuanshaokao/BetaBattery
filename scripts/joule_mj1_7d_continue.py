@@ -91,6 +91,24 @@ def _cache_serialized_state_variables(solution) -> dict:
         named[variable.name] = physical
     if not named:
         raise ValueError("saved state contains no named PyBaMM state variables")
+    # A new concatenated Solution does not retain the instance-level cache.
+    # Rebuild each saved model's physical state expressions from its own
+    # slices so PyBaMM's large-scaled-state check can read the full history.
+    cached_models = set()
+    for model in solution.all_models:
+        if id(model) in cached_models:
+            continue
+        cached_models.add(id(model))
+        for variable, slices in model.y_slices.items():
+            if not isinstance(variable, pybamm.Variable):
+                continue
+            if len(slices) != 1:
+                raise ValueError(f"saved state {variable.name!r} has multiple slices")
+            expression = variable.reference + variable.scale * pybamm.StateVector(
+                slices[0], domains=variable.domains
+            )
+            model._variables_processed[variable.name] = expression
+            model._variables_casadi.pop(variable.name, None)
     final_solution = solution.last_state
     for target in (solution, final_solution):
         for name, values in named.items():
@@ -99,6 +117,8 @@ def _cache_serialized_state_variables(solution) -> dict:
         "kind": "physical_state_vector_name_cache",
         "state_variable_count": len(named),
         "source_model_name": source_model.name,
+        "state_model_expression_cache_rebuilt": True,
+        "source_model_count": len(cached_models),
         "scientific_state_modified": False,
     }
 
