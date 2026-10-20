@@ -107,6 +107,11 @@ def _cache_serialized_state_variables(solution) -> dict:
             expression = variable.reference + variable.scale * pybamm.StateVector(
                 slices[0], domains=variable.domains
             )
+            mesh = getattr(getattr(model.symbol_processor, "discretisation", None), "mesh", None)
+            expression.mesh = mesh[variable.domain] if variable.domain else None
+            for level in ("secondary", "tertiary"):
+                domains = variable.domains[level]
+                setattr(expression, f"{level}_mesh", mesh[domains] if domains else None)
             model._variables_processed[variable.name] = expression
             model._variables_casadi.pop(variable.name, None)
     final_solution = solution.last_state
