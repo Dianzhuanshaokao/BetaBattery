@@ -5,3 +5,5 @@
 initial_inventory_audit.json由模型离散化后的初态表达式直接计算，未执行ODE或代数一致性求解，不是前向循环结果或7D后验。此前绝对干燥库存仍未知，零仅表示本增量池的记录起点。小型审计与本索引保留；后续真实DFN、孔体积/外部储液交接及完整RPT仍待验证。
 
 12项组件检查通过。RPT100首边界面积比例`1→0.9993969301313719`时，颗粒进入干燥增量池约`9.2180e−5 mol`；平面/裂纹SEI、镀锂与死锂独立分账。液相Li在映射前后约`0.004994568 mol`，总边界余额`−6.6787e−17 mol`。这些是候选模型的计算量，不能作为实测LLI/LAM或误差精度。入口为[`joule_mj1_wetted_domain.py`](../../../src/degradation/joule_mj1_wetted_domain.py)，组件检查为[`test_joule_mj1_wetted_domain.py`](../../../tests/test_joule_mj1_wetted_domain.py)。
+
+可达面积比例是库存账决定的边界状态，不新增SBI识别维度；原7D prior未改变。首边界映射的18个非电解液初态数组、172个标量逐元素不变，源状态数组亦未改写。
