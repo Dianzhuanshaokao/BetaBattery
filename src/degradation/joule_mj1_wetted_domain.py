@@ -1,0 +1,195 @@
+"""Experimental DFN for one accessible domain at fixed MJ1 physical geometry.
+
+The domain fraction multiplies electrochemical area and all inventories once;
+current density is defined on that same area. Local porosity and interface
+utilisation retain their original definitions. This is a constant-fraction
+batch model. A change of fraction requires an explicit solid dry-pool and
+electrolyte mass handoff, which this builder does not perform.
+"""
+
+from __future__ import annotations
+
+import copy
+from dataclasses import dataclass, fields
+import math
+
+
+ACCESSIBLE_DOMAIN_INPUT = "Joule MJ1 accessible electrode domain fraction"
+
+
+@dataclass(frozen=True)
+class SolidLithiumInventory:
+    """Candidate solid Li amounts; mechanical LAM is accounted separately."""
+
+    negative_particles_mol: float
+    positive_particles_mol: float
+    planar_sei_mol: float
+    crack_sei_mol: float
+    plated_mol: float
+    dead_mol: float
+
+    def __post_init__(self):
+        for field in fields(self):
+            value = float(getattr(self, field.name))
+            if not math.isfinite(value) or value < 0:
+                raise ValueError(f"solid Li inventory {field.name} must be finite and nonnegative")
+            object.__setattr__(self, field.name, value)
+
+
+@dataclass(frozen=True)
+class SolidDomainTransfer:
+    fraction_before: float
+    fraction_after: float
+    wetted: SolidLithiumInventory
+    dry_increment: SolidLithiumInventory
+    transferred: SolidLithiumInventory
+
+
+def transfer_solid_to_dry_domain(
+    wetted: SolidLithiumInventory,
+    dry_increment_before: SolidLithiumInventory,
+    *,
+    fraction_before: float,
+    fraction_after: float,
+) -> SolidDomainTransfer:
+    """Partition a representative wet domain at unchanged local solid states.
+
+    Dry amounts are increments since the explicit RPT100 candidate anchor;
+    this does not assign unknown pre-anchor absolute inventories to zero.
+    The caller must map electrolyte and state vectors separately. Rewetting
+    cannot be reconstructed from aggregate dry amounts alone and is rejected.
+    """
+    if not isinstance(wetted, SolidLithiumInventory) or not isinstance(dry_increment_before, SolidLithiumInventory):
+        raise TypeError("explicit wet inventory and prior dry increment are required")
+    before, after = float(fraction_before), float(fraction_after)
+    if not all(math.isfinite(value) and 0 < value <= 1 for value in (before, after)):
+        raise ValueError("accessible domain fractions must be in (0, 1]")
+    if after > before:
+        raise ValueError("rewetting requires an explicit model of the stored dry states")
+    ratio = after / before
+    remaining = {}
+    transferred = {}
+    dry = {}
+    for field in fields(wetted):
+        name = field.name
+        remaining[name] = ratio * getattr(wetted, name)
+        transferred[name] = getattr(wetted, name) - remaining[name]
+        dry[name] = getattr(dry_increment_before, name) + transferred[name]
+    return SolidDomainTransfer(
+        before, after,
+        SolidLithiumInventory(**remaining),
+        SolidLithiumInventory(**dry),
+        SolidLithiumInventory(**transferred),
+    )
+
+
+def initialise_wetted_domain_from_state(
+    model,
+    source_solution,
+    *,
+    fraction_before: float,
+    fraction_after: float,
+    liquid_lithium_before_mol: float,
+    liquid_lithium_after_mol: float,
+) -> dict:
+    """Map physical ICs and liquid Li into a smaller accessible domain.
+
+    Local solid states are copied unchanged. Electrolyte porosity-times-
+    concentration is multiplied uniformly to preserve its spatial profile
+    while matching the supplied pre/post liquid amounts and domain areas.
+    This is an explicit mixing hypothesis, not a measured RPT preparation.
+    The solid dry-pool transfer must be recorded separately by the caller.
+    No ODE or algebraic consistency solve is performed here.
+    """
+    import pybamm
+
+    from degradation.joule_mj1_wetting import WETTING_INPUT
+
+    before, after = float(fraction_before), float(fraction_after)
+    old_li, new_li = float(liquid_lithium_before_mol), float(liquid_lithium_after_mol)
+    if not all(math.isfinite(value) and 0 < value <= 1 for value in (before, after)):
+        raise ValueError("accessible domain fractions must be in (0, 1]")
+    if after > before:
+        raise ValueError("rewetting requires an explicit model of the stored dry states")
+    if not all(math.isfinite(value) and value > 0 for value in (old_li, new_li)):
+        raise ValueError("explicit positive pre/post liquid lithium amounts are required")
+    if not isinstance(model, pybamm.BaseModel) or model.is_discretised:
+        raise TypeError("an undiscretised accessible-domain model is required")
+    if ACCESSIBLE_DOMAIN_INPUT not in model.variables or not hasattr(model.param, "physical_electrode_area"):
+        raise ValueError("target model does not implement the accessible-domain area contract")
+    if not isinstance(source_solution, pybamm.Solution) or not source_solution.all_models:
+        raise TypeError("an explicit solved source state is required")
+    source_model = source_solution.all_models[-1]
+    if dict(source_model.options) != dict(model.options):
+        raise ValueError("source and target model mechanisms differ")
+    source_inputs = source_solution.all_inputs[-1]
+    if WETTING_INPUT in source_inputs:
+        raise ValueError("the earlier porosity/utilisation wetting model is not an accessible-domain state")
+    if ACCESSIBLE_DOMAIN_INPUT in source_inputs:
+        value = source_inputs[ACCESSIBLE_DOMAIN_INPUT]
+        source_fraction = float(value.item() if hasattr(value, "item") else value)
+        if not math.isclose(source_fraction, before, rel_tol=0, abs_tol=1e-12):
+            raise ValueError("source input does not match the declared domain fraction")
+    elif before != 1:
+        raise ValueError("an original full-domain source must have fraction_before=1")
+    electrolyte = [v for v in model.initial_conditions if v.name == "Porosity times concentration [mol.m-3]"]
+    if len(electrolyte) != 1:
+        raise ValueError("target requires exactly one whole-cell electrolyte amount state")
+    multiplier = (new_li / old_li) * (before / after)
+    model.set_initial_conditions_from(source_solution, inputs={ACCESSIBLE_DOMAIN_INPUT: after})
+    variable = electrolyte[0]
+    model.initial_conditions[variable] = multiplier * model.initial_conditions[variable]
+    return {
+        "fraction_before": before,
+        "fraction_after": after,
+        "required_inputs": {ACCESSIBLE_DOMAIN_INPUT: after},
+        "liquid_lithium_before_mol": old_li,
+        "liquid_lithium_after_mol": new_li,
+        "electrolyte_concentration_multiplier": multiplier,
+        "local_solid_states_modified": False,
+        "source_state_vectors_modified": False,
+        "mixing_hypothesis": "uniform_multiplier_preserves_electrolyte_profile_shape",
+        "solver_executed": False,
+    }
+
+
+def build_joule_mj1_wetted_domain_dfn():
+    """Build the selected 7D mechanisms with a separate accessible area.
+
+    The caller supplies audited MJ1 ParameterValues and a fraction in (0, 1].
+    Physical width, height, thickness, nominal capacity and temperature are
+    preserved. This model must not also receive transport-porosity or kinetic
+    utilisation multipliers from the earlier wetting hypothesis.
+    """
+    import pybamm
+
+    from degradation.li2025_7d_parameters import li2025_7d_model_options
+
+    class AccessibleDomainParameters(pybamm.LithiumIonParameters):
+        def _set_parameters(self):
+            self.physical_electrode_area = self.geo.A_cc
+            self.geo = copy.copy(self.geo)
+            self.geo.A_cc = (
+                pybamm.InputParameter(ACCESSIBLE_DOMAIN_INPUT)
+                * self.physical_electrode_area
+            )
+            # Domain initial capacities and Li inventories must be constructed
+            # after setting accessible area; replacing A_cc afterwards misses
+            # these cached expressions.
+            super()._set_parameters()
+            # The shared electrical parameters use the physical geometry.
+            # Experiment CC steps recreate this external-circuit expression.
+            self.current_density_with_time = self.current_with_time / self.A_cc
+
+    model = pybamm.lithium_ion.DFN(options=li2025_7d_model_options(), build=False)
+    model.param = AccessibleDomainParameters(model.options)
+    model.set_standard_output_variables()
+    model.submodels.clear()
+    model.set_submodels(build=True)
+    model.variables.update({
+        "Joule MJ1 physical electrode area [m2]": model.param.physical_electrode_area,
+        "Joule MJ1 accessible electrode area [m2]": model.param.A_cc,
+        ACCESSIBLE_DOMAIN_INPUT: pybamm.InputParameter(ACCESSIBLE_DOMAIN_INPUT),
+    })
+    model.name = "Joule MJ1 DFN with accessible domain"
+    return model
