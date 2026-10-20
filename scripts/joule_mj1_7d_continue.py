@@ -100,7 +100,7 @@ def _cache_serialized_state_variables(solution) -> dict:
             continue
         cached_models.add(id(model))
         for variable, slices in model.y_slices.items():
-            if not isinstance(variable, pybamm.Variable):
+            if not isinstance(variable, (pybamm.Variable, pybamm.ConcatenationVariable)):
                 continue
             if len(slices) != 1:
                 raise ValueError(f"saved state {variable.name!r} has multiple slices")

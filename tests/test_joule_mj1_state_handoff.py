@@ -56,3 +56,34 @@ def test_restored_state_lookup_survives_solution_concatenation(monkeypatch, refe
     np.testing.assert_allclose(np.asarray(joined[variable.name].entries).reshape(count, -1), expected)
     np.testing.assert_array_equal(source.y, original)
     assert report["scientific_state_modified"] is False
+
+
+def test_whole_cell_concatenation_state_survives_size_diagnostic(monkeypatch):
+    domains = ["negative electrode", "separator", "positive electrode"]
+    coordinates = [pybamm.SpatialVariable(f"probe_x_{i}", domain=[d]) for i, d in enumerate(domains)]
+    geometry = {d: {x: {"min": i, "max": i+1}} for i, (d, x) in enumerate(zip(domains, coordinates))}
+    mesh = pybamm.Mesh(geometry, {d: pybamm.Uniform1DSubMesh for d in domains}, {x: 2 for x in coordinates})
+    children = [pybamm.Variable(f"{d} probe concentration", domain=[d], scale=1e-5, reference=7) for d in domains]
+    group = pybamm.ConcatenationVariable(*children, name="probe whole-cell concentration")
+    source_model = pybamm.BaseModel()
+    source_model._geometry = geometry
+    source_model.rhs = {group: pybamm.Scalar(0)}
+    source_model.variables = {v.name: v for v in [*children, group]}
+    source_model.y_slices = {group: [slice(0, 6)]}
+    source_model.y_slices.update({v: [slice(2*i, 2*i+2)] for i, v in enumerate(children)})
+
+    def unavailable_processor(**kwargs):
+        raise pybamm.ModelError("restored whole-cell discretisation lost its keys")
+
+    unavailable_processor.can_process_symbols = False
+    unavailable_processor.discretisation = SimpleNamespace(mesh=mesh)
+    source_model._symbol_processor = unavailable_processor
+    monkeypatch.setattr(pybamm.settings, "max_y_value", 1e12)
+    source = pybamm.Solution(np.array([0., 1.]), np.full((6, 2), 1e8), source_model, {})
+    original = source.y.copy()
+    _cache_serialized_state_variables(source)
+    monkeypatch.setattr(pybamm.settings, "max_y_value", 1e5)
+    # Constructing a new Solution triggers the exact whole-cell RHS-name lookup.
+    restored = pybamm.Solution(source.all_ts, source.all_ys, source.all_models, source.all_inputs)
+    np.testing.assert_allclose(restored[group.name].entries, np.full((6, 2), 1007))
+    np.testing.assert_array_equal(source.y, original)
