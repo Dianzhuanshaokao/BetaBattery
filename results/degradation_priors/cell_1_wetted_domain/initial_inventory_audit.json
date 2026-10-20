@@ -1,0 +1,64 @@
+{
+  "scope": "first_RPT100_boundary_initial_state_mapping_only",
+  "ode_or_algebraic_solver_executed": false,
+  "parameter_truth_available": false,
+  "verdict_emitted": false,
+  "fraction_before": 1,
+  "fraction_after": 0.9993969301313719,
+  "first_area_fraction_is_accepted_liquid_ratio_transfer_hypothesis": true,
+  "source_particle_lithium_mol": 0.15285137366851811,
+  "wetted_solid_before_mol": {
+    "negative_particles_mol": 0.0031492850080939026,
+    "positive_particles_mol": 0.1497020886604242,
+    "planar_sei_mol": 0.0003152739671455016,
+    "crack_sei_mol": 6.015588642707148e-05,
+    "plated_mol": 5.66976943233855e-16,
+    "dead_mol": 1.8177824023138108e-07
+  },
+  "wetted_solid_after_mol": {
+    "negative_particles_mol": 0.0031473857691977987,
+    "positive_particles_mol": 0.14961180784148237,
+    "planar_sei_mol": 0.0003150838349155533,
+    "crack_sei_mol": 6.01196082245467e-05,
+    "plated_mol": 5.666350165231838e-16,
+    "dead_mol": 1.816686152519253e-07
+  },
+  "new_dry_solid_increment_mol": {
+    "negative_particles_mol": 1.899238896103505e-06,
+    "positive_particles_mol": 9.02808189418014e-05,
+    "planar_sei_mol": 1.9013222994830083e-07,
+    "crack_sei_mol": 3.627820252478296e-08,
+    "plated_mol": 3.4192671067117175e-19,
+    "dead_mol": 1.0962497945578023e-10
+  },
+  "liquid_lithium_before_mol": 0.004994568000000016,
+  "liquid_lithium_after_mol": 0.004994568000000015,
+  "whole_cell_boundary_balance_residual_mol": -6.678685382510707e-17,
+  "local_solid_states_held_unchanged": true,
+  "source_state_arrays_elementwise_unchanged": true,
+  "mapping": {
+    "fraction_before": 1.0,
+    "fraction_after": 0.9993969301313719,
+    "required_inputs": {
+      "Joule MJ1 accessible electrode domain fraction": 0.9993969301313719
+    },
+    "liquid_lithium_before_mol": 0.004994568000000016,
+    "liquid_lithium_after_mol": 0.004994568000000016,
+    "electrolyte_concentration_multiplier": 1.0006034337813594,
+    "local_solid_states_modified": false,
+    "source_state_vectors_modified": false,
+    "mixing_hypothesis": "uniform_multiplier_preserves_electrolyte_profile_shape",
+    "solver_executed": false
+  },
+  "pre_anchor_absolute_dry_inventory_known": false,
+  "source_sha256": {
+    "configs/joule_mj1_7d_plating_scale_0p00001.json": "d279b45344067768b90e3e9798b4539a8712963039da146125a6c891e8a1f396",
+    "results/degradation_priors/cell_1_pilot/plating_scale_0p00001/summary.json": "0007915ca6cb5b40855b3237f1e09884a0833e688c148ec1ca753873cc539da2",
+    "results/degradation_priors/cell_1_pilot/plating_scale_0p00001/rpt100_state.pkl": "5c212173fa1f4388c295d7eb02e705399409fecbe0a254e3b9abc539d06566c2",
+    "results/degradation_priors/cell_1_dryout_reaction_area_feedback/summary.json": "890ab351523b9d6499397bac749259a05a78830ee5af2d6b7561338f6402ffe8",
+    "src/degradation/joule_mj1_wetted_domain.py": "3d449cfc137822abd81c95ffdf4e385ea143555fbdfb23d9ee3fadcba7ff652e"
+  },
+  "non_electrolyte_initial_condition_arrays_elementwise_unchanged": true,
+  "non_electrolyte_initial_condition_array_count": 18,
+  "non_electrolyte_initial_condition_scalar_count": 172
+}
