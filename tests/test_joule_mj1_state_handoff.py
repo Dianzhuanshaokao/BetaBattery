@@ -1,9 +1,10 @@
 """Preserve physical state when PyBaMM concatenates restored histories."""
 
+from types import SimpleNamespace
+
 import numpy as np
 import pybamm
 import pytest
-from types import SimpleNamespace
 
 from scripts.joule_mj1_7d_continue import _cache_serialized_state_variables
 
@@ -60,7 +61,7 @@ def test_restored_state_lookup_survives_solution_concatenation(monkeypatch, refe
 
 def test_whole_cell_concatenation_state_survives_size_diagnostic(monkeypatch):
     domains = ["negative electrode", "separator", "positive electrode"]
-    coordinates = [pybamm.SpatialVariable(f"probe_x_{i}", domain=[d]) for i, d in enumerate(domains)]
+    coordinates = [pybamm.SpatialVariable(f"x_probe_{i}", domain=[d]) for i, d in enumerate(domains)]
     geometry = {d: {x: {"min": i, "max": i+1}} for i, (d, x) in enumerate(zip(domains, coordinates))}
     mesh = pybamm.Mesh(geometry, {d: pybamm.Uniform1DSubMesh for d in domains}, {x: 2 for x in coordinates})
     children = [pybamm.Variable(f"{d} probe concentration", domain=[d], scale=1e-5, reference=7) for d in domains]
