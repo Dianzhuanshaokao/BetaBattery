@@ -1,0 +1,19 @@
+{
+  "purpose": "cell_1_spatial_average_two_case_regression",
+  "response_design": "configs/joule_mj1_7d_response.json",
+  "response_design_sha256": "dcfd5646c2e8f9430136f6c5a5d1a2517c3350aa6db72269002d5a370dc93a57",
+  "accessible_domain_contract": "configs/joule_mj1_7d_wetted_domain_pilot.json",
+  "accessible_domain_contract_sha256": "b24b3e30bba3bb2e17b7886fd345c9efccba0f70d2bb8cab74cbdebde4982ee2",
+  "attempt_count": 2,
+  "case_names": [
+    "base",
+    "negative_lam_rate"
+  ],
+  "maximum_rpt_discharge_attempts": 2,
+  "maximum_m_cycle_attempts": 4,
+  "spatial_average_backend": "upstream_5813_backport_for_26.4.3",
+  "preceding_response_summary": "results/degradation_priors/cell_1_wetted_domain/parameter_response/summary.json",
+  "preceding_response_summary_sha256": "a46c0a6fbd62e93e8a75ce624ab68eb7853a5360646f9bd9f18f8029ac99cd4e",
+  "execution_approved": false,
+  "budget_scope": "distinct proposed two-case technical regression after upstream spatial-average correctness backport; no replacement under consumed job38703; prior/solver/physical states and balance tolerances unchanged"
+}

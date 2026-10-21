@@ -1,4 +1,4 @@
-"""Run eight fixed-attempt cell-1 7D local parameter-response candidates."""
+"""Run bounded cell-1 7D coupled responses and spatial-average regressions."""
 
 from __future__ import annotations
 
@@ -34,6 +34,7 @@ from degradation.joule_mj1_wetted_domain_boundary import (
 from degradation.joule_mj1_wetted_domain_forward import (
     JouleMj1WettedDomainForward, WettedDomainHandoff, evaluate_wetted_initial_state,
 )
+from degradation.joule_mj1_spatial_average import corrected_spatial_averages
 from scripts.joule_mj1_7d_pilot import _candidate, _record, _sha256
 
 
@@ -86,7 +87,10 @@ def _fixed_cases(specs, base_vector):
 
 def _load_response_config(path):
     config = json.loads(path.read_text(encoding="utf-8"))
-    if config.get("purpose") == "cell_1_coupled_domain_seven_d_parameter_response_not_inference":
+    if config.get("purpose") in (
+        "cell_1_coupled_domain_seven_d_parameter_response_not_inference",
+        "cell_1_spatial_average_two_case_regression",
+    ):
         design_path = _path_from_contract(config["response_design"])
         if _sha256(design_path) != config["response_design_sha256"]:
             raise ValueError("registered eight-case response design SHA differs")
@@ -208,24 +212,21 @@ def _run_coupled_cycles(candidate, template, config, domain, rpt, rpt_obs, attem
     return "completed_physical_state_valid"
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", type=Path, required=True)
-    parser.add_argument("--output-dir", type=Path, required=True)
-    args = parser.parse_args()
-    output_dir = args.output_dir.resolve()
-    if not output_dir.is_dir():
-        raise FileNotFoundError(f"output directory and README must exist: {output_dir}")
+def _execute_response(args, response_config, output_dir) -> int:
     summary_path = output_dir / "summary.json"
     trajectories_path = output_dir / "trajectories.npz"
     if summary_path.exists() or trajectories_path.exists():
         raise FileExistsError("response output exists; use another semantic directory")
-    response_config = _load_response_config(args.config)
     if response_config.get("purpose") == "cell_1_rpt100_m101_seven_d_parameter_response_not_inference":
         raise ValueError("legacy response budget was consumed by job 38666; it cannot be executed again")
+    regression = response_config.get("purpose") == "cell_1_spatial_average_two_case_regression"
+    count = 2 if regression else 8
     if (
-        response_config.get("purpose") != "cell_1_coupled_domain_seven_d_parameter_response_not_inference"
-        or response_config.get("attempt_count") != 8
+        response_config.get("purpose") not in (
+            "cell_1_coupled_domain_seven_d_parameter_response_not_inference",
+            "cell_1_spatial_average_two_case_regression",
+        )
+        or response_config.get("attempt_count") != count
         or response_config.get("replace_failed_candidates") is not False
         or response_config.get("base_case_first") is not True
         or response_config.get("perturbation_rule") != (
@@ -242,6 +243,18 @@ def main() -> int:
     base_config = json.loads(base_path.read_text(encoding="utf-8"))
     if response_config.get("execution_approved") is not True:
         raise ValueError("coupled response implementation is ready; its distinct CPU budget is not approved")
+    if response_config.get("budget_consumed"):
+        raise ValueError("coupled response budget is consumed; a new distinct contract is required")
+    if regression:
+        if (response_config.get("case_names") != ["base", "negative_lam_rate"]
+                or response_config.get("spatial_average_backend") != "upstream_5813_backport_for_26.4.3"):
+            raise ValueError("spatial-average regression scope differs")
+        preceding = _path_from_contract(response_config["preceding_response_summary"])
+        if _sha256(preceding) != response_config["preceding_response_summary_sha256"]:
+            raise ValueError("preceding eight-case response SHA differs")
+        failure = json.loads(preceding.read_text())["attempts"][6]
+        if failure["case"] != "negative_lam_rate" or failure["status"] != "cycle_boundary_rejected":
+            raise ValueError("spatial-average regression requires the preserved negative-LAM rejection")
     domain_path = _path_from_contract(response_config["accessible_domain_contract"])
     if _sha256(domain_path) != response_config["accessible_domain_contract_sha256"]:
         raise ValueError("accessible-domain scientific contract SHA differs")
@@ -249,8 +262,8 @@ def main() -> int:
     if (
         domain["cycles"] != [101, 102]
         or domain["base_pilot_config_sha256"] != _sha256(base_path)
-        or response_config["maximum_m_cycle_attempts"] != 16
-        or response_config["maximum_rpt_discharge_attempts"] != 8
+        or response_config["maximum_m_cycle_attempts"] != 2 * count
+        or response_config["maximum_rpt_discharge_attempts"] != count
     ):
         raise ValueError("coupled response cycle scope differs")
     specs = load_li2025_7d_prior(prior_path)
@@ -260,6 +273,8 @@ def main() -> int:
     ):
         raise ValueError("base seven-dimensional vector is not the frozen prior mode")
     cases = _fixed_cases(specs, base_vector)
+    if regression:
+        cases = [case for case in cases if case[0] in response_config["case_names"]]
     summary: dict = {
         "status": "in_progress",
         "purpose": response_config["purpose"],
@@ -270,6 +285,7 @@ def main() -> int:
         "replace_failed_candidates": False,
         "selection_by_real_curve_residual": False,
         "external_dryout_feedback_applied": True,
+        "spatial_average_backend": response_config.get("spatial_average_backend", "installed_PyBaMM_26.4.3"),
         "accessible_domain_contract_sha256": _sha256(domain_path),
         "parameter_truth_available": False,
         "posterior_or_identifiability_verdict_emitted": False,
@@ -354,6 +370,22 @@ def main() -> int:
     _publish(summary_path, summary)
     print(json.dumps({"status": summary["status"], "summary": str(summary_path)}))
     return exit_code
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--config", type=Path, required=True)
+    parser.add_argument("--output-dir", type=Path, required=True)
+    args = parser.parse_args()
+    output_dir = args.output_dir.resolve()
+    if not output_dir.is_dir():
+        raise FileNotFoundError(f"output directory and README must exist: {output_dir}")
+    config = _load_response_config(args.config)
+    if (config.get("purpose") == "cell_1_spatial_average_two_case_regression"
+            and config.get("execution_approved") is True):
+        with corrected_spatial_averages():
+            return _execute_response(args, config, output_dir)
+    return _execute_response(args, config, output_dir)
 
 
 if __name__ == "__main__":

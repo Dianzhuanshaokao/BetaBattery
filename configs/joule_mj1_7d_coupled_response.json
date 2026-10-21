@@ -6,7 +6,7 @@
   "accessible_domain_contract_sha256": "b24b3e30bba3bb2e17b7886fd345c9efccba0f70d2bb8cab74cbdebde4982ee2",
   "maximum_rpt_discharge_attempts": 8,
   "maximum_m_cycle_attempts": 16,
-  "execution_approved": true,
+  "execution_approved": false,
   "conditions": {
     "cell_id": 1,
     "rpt_cycle": 100,
@@ -28,5 +28,15 @@
     "scope": "one CPUcompute run, 8 RPT100 discharges and at most 16 M cycles, 4 CPUs, 24h; no replacement or posterior training",
     "approved_date": "2026-10-21",
     "historical_budgets_reused": false
+  },
+  "budget_consumed": {
+    "slurm_job_id": 38703,
+    "fixed_candidate_attempts": 8,
+    "rpt_discharge_attempts": 8,
+    "m_cycle_attempts": 15,
+    "unused_m_attempt_is_reusable": false,
+    "replacement_attempts": 0,
+    "terminal_status": "all_fixed_attempts_terminal",
+    "closed_time_utc": "2026-10-21T08:21:58.265047+00:00"
   }
 }
