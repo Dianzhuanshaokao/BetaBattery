@@ -1,0 +1,52 @@
+{
+  "kind": "coupled response adapter replay from SHA-bound RPT100 and M101/M102 checkpoints; solver calls replaced by recorded forward payloads",
+  "ode_or_algebraic_solver_executed": false,
+  "status": "completed_physical_state_valid",
+  "source_summary_sha256": "4a718dcf0680fc98bdc39c3046fe776ac53e75d6512ecd328f77808817fd6a8e",
+  "rpt100_summary_sha256": "0007915ca6cb5b40855b3237f1e09884a0833e688c148ec1ca753873cc539da2",
+  "source_sha256": {
+    "scripts/joule_mj1_7d_response.py": "63c027f1ba8eb1a1c58047cd24a5993a2430d0736dd7752cfd88b618369e6e5a",
+    "src/degradation/joule_mj1_wetted_domain_forward.py": "1ce67e5397d002e139512cd48b21e87dcc817aec3c724adca2a6a62755650be1"
+  },
+  "cycles": [
+    {
+      "cycle_number": 101,
+      "status": "completed",
+      "accepted_for_continuation": true,
+      "whole_cell_lithium_balance_residual_mol": 1.6142195080615096e-09,
+      "cumulative_lithium_balance_residual_mol": 1.6142195080615096e-09
+    },
+    {
+      "cycle_number": 102,
+      "status": "completed",
+      "accepted_for_continuation": true,
+      "whole_cell_lithium_balance_residual_mol": 1.6896135879296281e-09,
+      "cumulative_lithium_balance_residual_mol": 3.3038330959911377e-09
+    }
+  ],
+  "metrics": {
+    "rpt100_discharge_capacity_ah": 3.1847239141292945,
+    "m101_discharge_capacity_ah": 3.157003535299897,
+    "rpt100_pore_volume_change_m3": -1.6047983447135594e-09,
+    "m101_pore_volume_change_m3": -1.9988109937651687e-09,
+    "m101_planar_sei_lithium_loss_mol": 5.879897367988238e-06,
+    "m101_crack_sei_lithium_loss_mol": 7.060717823413613e-05,
+    "m101_plating_lithium_loss_mol": 1.4129048912108507e-07,
+    "m101_negative_lam_lithium_loss_mol": 2.2639866577306604e-06,
+    "m101_positive_lam_lithium_loss_mol": 2.2815952171103347e-26,
+    "m101_minimum_local_plated_lithium_mol_m3": -2.182579578643923e-16,
+    "m101_next_accessible_fraction": 0.9986513336441791,
+    "m101_dry_solid_lithium_increment_mol": 0.0002066503920436075,
+    "m102_discharge_capacity_ah": 3.153400911767262,
+    "m102_pore_volume_change_m3": -1.2946671497458123e-09,
+    "m102_planar_sei_lithium_loss_mol": 5.743263025621142e-06,
+    "m102_crack_sei_lithium_loss_mol": 4.3771760200072554e-05,
+    "m102_plating_lithium_loss_mol": 1.372857419917157e-07,
+    "m102_negative_lam_lithium_loss_mol": 2.260295994532604e-06,
+    "m102_positive_lam_lithium_loss_mol": 2.1909309759367773e-26,
+    "m102_minimum_local_plated_lithium_mol_m3": 3.454571690495274e-17,
+    "m102_next_accessible_fraction": 0.9981686806094057,
+    "m102_dry_solid_lithium_increment_mol": 0.0002806036773127262
+  },
+  "source_commit_after_verification": "ec731b8247b2096125520ee4a587fe9245654a41"
+}

@@ -19,3 +19,7 @@
 [summary.json](summary.json)保留初态对齐、Li/EC/体积账、六类固相干燥池、事件与容量；[source_manifest.json](source_manifest.json)的20个源码SHA及原合同/原失败报告SHA全部核对一致。两个精简检查点SHA与summary一致，脚本保存后重载并逐元素核对状态向量，再允许下一圈。累计全锂池残差为`+3.303833207e−9 mol`；`2e−9 mol`是逐批数值门，不能将累计残差描述为低于同一全程阈值或严格零。
 
 日志仍有Newton/linesearch、mxstep及插值warning；没有宣称求解器无问题。结果只覆盖单个11D联合draw、7D众数、假设的RPT100隐状态及两圈名义M协议，不验证这些隐状态真实、Li2025定制模型等价、同口径R或参数可辨识性。`parameter_truth_available=false`、`verdict_emitted=false`、`seven_d_posterior_produced=false`。原38697仍是失败，静态修正不覆盖原报告。
+
+## 可复用入口回放
+
+后续把接受门移入`run_coupled_m_cycle`，并由原CLI/参数响应入口共用。[耦合API回放](coupled_api_replay.json)与[响应适配回放](response_api_replay.json)使用SHA绑定的实际检查点、源观测和记录的forward payload；只计算初态/末态表达式、以记录替换求解调用，未运行ODE/代数求解器。面积比例完全相同，Li残差差异<1e−15 mol，M101/M102容量重现。这证明接口对已有证据的处理一致，不能代替新八候选的数值运行。

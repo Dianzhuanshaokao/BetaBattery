@@ -1,0 +1,31 @@
+{
+  "kind": "accepted-run endpoint replay through reusable coupled API; no ODE or algebraic solve",
+  "source_summary_sha256": "4a718dcf0680fc98bdc39c3046fe776ac53e75d6512ecd328f77808817fd6a8e",
+  "ode_or_algebraic_solver_executed": false,
+  "cycles": [
+    {
+      "cycle_number": 101,
+      "status": "completed",
+      "actual_checkpoint_sha256": "294045a474456d8ec998d3e604a6ced74d04576a7aff138805b00cee944aa84d",
+      "whole_lithium_residual_mol": 1.6142195080615096e-09,
+      "residual_difference_from_original_mol": 5.551115123125783e-17,
+      "fraction": 0.9986513336441791,
+      "fraction_difference_from_original": 0.0
+    },
+    {
+      "cycle_number": 102,
+      "status": "completed",
+      "actual_checkpoint_sha256": "9d7e7c0303905294c4224dafef2a3b16b5184a159db026cbffd3b3a5ea36547f",
+      "whole_lithium_residual_mol": 1.689613671196355e-09,
+      "residual_difference_from_original_mol": -8.326672684688674e-17,
+      "fraction": 0.9981686806094057,
+      "fraction_difference_from_original": 0.0
+    }
+  ],
+  "source_sha256": {
+    "src/degradation/joule_mj1_wetted_domain_forward.py": "1ce67e5397d002e139512cd48b21e87dcc817aec3c724adca2a6a62755650be1",
+    "scripts/joule_mj1_7d_wetted_domain_pilot.py": "e142dc6b7133785ec2ed3080a63730de56cb919865a417fa73a4b72e8c3378ae"
+  },
+  "mechanical_lam_offset_scope": "constant RPT100 LAM increment omitted from both sides of each relative balance; no absolute pre-anchor inactive inventory assumed zero",
+  "source_commit_after_verification": "ec731b8247b2096125520ee4a587fe9245654a41"
+}
