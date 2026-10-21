@@ -122,3 +122,7 @@
 `joule_mj1_7d_accessible_loss_regression.json`为38697边界失败后的独立技术回归合同，SHA绑定原两圈合同和原失败summary；不重复定义科学参数，仅限定修复后M101/M102各一次的运行范围。失败保留、不补抽、不复用已消耗预算；不生成posterior或辨识性结论。
 
 `joule_mj1_7d_coupled_response.json`以SHA继承已登记八候选扰动设计和可达域物理合同，范围是每候选自己的RPT100与M101/M102，最多8次RPT放电和16次M尝试，失败不补抽；本次独立预算已由用户明确批准并登记在authorization中；消费者仍须在`execution_approved`非true时于构造候选/求解前拒绝。它不授权7D posterior、观测误差或训练配方。
+
+`joule_mj1_7d_coupled_response.json`本次38703预算已消费关闭（8 RPT/15 M，未用1 M不可复用），运行合同快照由提交21a3c4c与source_manifest保留；消费者同时拒绝budget_consumed，即使误置批准flag也不可重跑。
+
+`joule_mj1_7d_spatial_average_regression.json`为上游空间平均数学修复后的独立双候选提案，SHA绑定38703原summary及原设计/物理合同，限定base与negative_lam_rate、最多2 RPT＋4 M，显式启用26.4.3回移植。当前execution_approved=false，不复用/替补38703；不授权prior/solver/门限变化或posterior。

@@ -316,3 +316,11 @@ PyBaMM26.4.3的部分可逆析锂连续方程在`c_plated=0`边界指向非负�
 本次已提交Slurm作业38703，脚本`slurm/joule_mj1_7d_response.sbatch`，输出`results/degradation_priors/cell_1_wetted_domain/parameter_response/`；提交源码commit为21a3c4c，SHA清单已保存。原38694与新38703统一交GPT-6-Luna-Max至少60秒间隔只读监控，主线程不改冻结的运行源码或输入；不取消/重启或补抽。提交成功不等于数值完成，实际状态和结果等待代理核验。
 
 轮询代理首轮权威确认38703为RUNNING/c5、AllocCPUS=4、elapsed00:00:44；尚无summary/阶段输出，不把Slurm运行态当候选求解已开始或完成。38694仍RUNNING/c4，elapsed15:22:39。提交源码SHA逐项未变；补记11D prior、迁移审计、posterior/训练manifest、联合draw及观测文件SHA，时间明确为提交后输入快照；消费端仍逐候选核验登记哈希。
+
+### 38703终态、空间平均缺陷与独立回归准备
+
+主线程接手因额度停止的轮询后，sacct核实38703 COMPLETED/0、c5、14分22秒；8固定候选全终态，实际8 RPT＋15 M，7候选原两圈门通过，负极LAM在M101余额−3.029878e−9 mol超2e−9门拒绝，未跑M102/未补抽/程序异常0。已核对全部固定向量、提交源/输入/轨迹SHA，106事件步骤与530个数组的有限值/时间/形状；小型response_audit.json保留数据，1.1MiB原summary和388KiB轨迹留本机。预算已关闭，未用1次M不可复用；执行时合同与源码保留在21a3c4c，当前配置false为终态后的批准关闭，未改写原结果。
+
+负极LAM残差溯源发现安装PyBaMM26.4.3的x_average辅助域依赖缺陷：库存⟨eps*c⟩与LAM的⟨c*d_eps/dt⟩可错误因式分解；制造场输出0.800而直接FV积分0.864。官方Issue5810/PR5813和本机源码/表达式复现相互核对，已确认本机存在同类错误，尚未定量隔离其对该候选−3.03e−9残差的全部贡献，原7通过不作为修正库存的验收。项目内corrected_spatial_averages作用域回移植正确依赖检查及变量分母规则，不编辑安装文件；模型构建、参数处理和离散化均在同一作用域，退出/异常恢复backend，旧38694的29个源SHA仍匹配。
+
+新增接口先捕获缺失入口RED，新增双候选/预算保护先2项RED再GREEN；当前135项相关组件检查通过。修复后的2候选（base、negative_lam_rate）回归复用原CLI，以新合同最多2 RPT＋4 M，prior/solver/物理状态/门限不变，execution_approved=false，尚未运行。本次未新增DFN；38694最新权威仍RUNNING/c4、18:11:23，轮询代理额度不可用，主线程仅接手只读状态核验。

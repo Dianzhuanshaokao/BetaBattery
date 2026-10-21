@@ -352,3 +352,7 @@ cell 1 7D候选观测快照：从SHA核验的官方raw retention和relaxation/DC
 固定八候选耦合响应预算获用户明确批准，配置及授权来源已提交为21a3c4c；本轮module avail核验gnu9/9.3.0、Miniforge/3，8项审批/尝试记账定向检查与bash语法通过。Slurm提交返回作业38703（CPUcompute、4CPU、24h），[运行索引](results/degradation_priors/cell_1_wetted_domain/parameter_response/README.md)和提交前源码/合同/数据manifest SHA已保存；当前只确认提交，尚无八候选终态或后验结论，未复用历史预算。
 
 38703代理首轮核实实际RUNNING/c5、分配4CPU；此时尚无候选/阶段记录，未宣称数值开始或成功。提交源码SHA保持一致，提交后输入快照补充11D prior、迁移审计、posterior draws及各manifest/观测SHA；38694仍由同一代理监控。
+
+38703固定八候选审计完成：COMPLETED/0、14分22秒，8 RPT＋15 M，7候选通过原实现两圈门、负极LAM M101锂量门拒绝且无M102/补抽。源/输入/轨迹SHA与106事件步骤/530数组核对通过，预算关闭；[完整响应与失败说明](results/degradation_priors/cell_1_wetted_domain/parameter_response/README.md)、[小型审计](results/degradation_priors/cell_1_wetted_domain/parameter_response/response_audit.json)保留，原summary/轨迹本机留存。
+
+已离线复现并修复PyBaMM26.4.3空间平均辅助域/除法数学缺陷，依据官方Issue5810/PR5813；制造场0.800→正确0.864，mean(1/c)正确为0.5464285714，项目正负极颗粒库存/LAM平均表达式检查通过，backend在嵌套/异常后恢复。135项相关检查通过；当前仅离线数学/组件证据，未重跑DFN或把旧余额改称修正后通过，未完整归因负极LAM拒绝。新双候选回归合同尚未批准，最多2 RPT＋4 M，原prior/solver/容差不变。原38694源码和安装文件未修改；额度停止的轮询已由主线程接手只读核验。

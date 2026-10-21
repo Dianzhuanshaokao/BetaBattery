@@ -54,5 +54,11 @@
     "data/LG_MJ1/observations/cell_1/rpt_100/observation_qv.npy": "9b3e7e04f8c5a8843bb9776dddf39086d15cc7fa8a0f9b65b8fcef033327eb1a",
     "data/LG_MJ1/observations/cell_1/rpt_100/report.json": "9cf2cd1122b4021832f9311f71cbea45feff8ab7a4c697ab2b7d3007050a8d37"
   },
-  "input_verification_scope": "additional artifacts snapshotted after submission; consumer verifies registered posterior, training and observation hashes during each candidate setup"
+  "input_verification_scope": "additional artifacts snapshotted after submission; consumer verifies registered posterior, training and observation hashes during each candidate setup",
+  "post_run_execution_contract": {
+    "path": "configs/joule_mj1_7d_coupled_response.json",
+    "sha256": "eed8412ad823cbde23f277ada6b514e477134a3e57ee3dabcd217627d53da758",
+    "scope": "approval closed after verified terminal state; original executed contract preserved at run_source_commit and original source_sha256",
+    "budget_consumed": true
+  }
 }

@@ -100,6 +100,8 @@
 - 目标观测顺序保持 `[SOH,R,LLI,LAM_NE,LAM_PE]`，每通道独立 mask，仅在存在且来源合格时参与 loss。`data/LG_MJ1/observations/cell_1_ageing_observations.json`已冻结cell 1的逐圈容量、RPT容量与RPT100–400实际SOC对齐的源定义脉冲电阻部分通道；LLI/LAM为缺测mask，RPT500电阻排除，脉冲选中电压样点不是已核实的10秒末端。该快照不定义模型同口径R、误差尺度或7D likelihood。既有 VITO Student-t（ν=4、reference 对齐、逐通道尺度/等权）属于后线实现，不直接迁移为Joule科学合同。
 - 名义 M/D/H 协议可支撑明确标注假设的前向研究，不是公开的连续 ageing waveform。RPT 准备状态、静置、日历时间及其退化未复原前，不称为真实长期精确重放/已识别 7D。最终候选须回到真实 P2D 验证。
 
+安装版PyBaMM26.4.3的空间平均独立性检查存在辅助域/变量分母问题，可影响DFN颗粒Li库存与LAM锂账；后续库存门须使用已校验空间平均的实现。项目内修复入口为`src/degradation/joule_mj1_spatial_average.py::corrected_spatial_averages`，覆盖符号构建、参数处理与离散化的完整顺序进程作用域，不编辑安装环境。组件证据不代替修复后的实际DFN验收；旧作业保留原源码/原判定及适用边界，来源见[空间平均审计](results/degradation_priors/cell_1_wetted_domain/parameter_response/response_audit.json)。
+
 ## 5. 后续 Stage B–F 目标合同（尚非 JOULE 完成结果）
 
 以下为跨模块目标合同；实现或启动训练前须完成科学选择确认、测试和证据登记：
