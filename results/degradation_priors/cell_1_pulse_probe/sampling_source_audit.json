@@ -1,0 +1,562 @@
+{
+  "kind": "joule_mj1_cell_1_pulse_source_sampling_audit",
+  "created_at_utc": "2026-10-21T09:21:02.841925+00:00",
+  "scope": "Source and consumer audit only; no ODE/DAE solve, source edits, measurement-clock reconstruction or likelihood.",
+  "inputs": {
+    "dcir_manifest": {
+      "path": "data/LG_MJ1/manifests/joule_mj1_cell_1_dcir.json",
+      "sha256": "b9880c2d22f82a7a796da57569cde6ac2aaa1946d24fc1f4e0c4d97577562ffc"
+    },
+    "official_archive": {
+      "path": "data/LG_MJ1/raw/discharge/Rapid-pulse-diagnosis-and-prognosis-v1.0.4.zip",
+      "sha256": "dc3bd5840f442d99f41d073231ae7eb2abdcd32c96c32fa2a3bde498d91ec05a"
+    },
+    "official_member_sha256": {
+      "core/Process.py": "f7bbaa117c9c86e09ee0baa2cd415fa136313ec6926ee7a4964b2d6a15a9339a",
+      "core/Data.py": "6f1a52dfe325bff7e5a03a59551d7ef877575177d403d5cb48c9c36b677aefa0",
+      "scripts/DCIR_Extractor.py": "8ddd7573144b36819a1f97c1782eaf900722122dd237bf18245d216bed4c4a99",
+      "scripts/Pulse_Extractor.py": "8a0f960bfdc0e95fe703fa6c0e1db8be712f997b6bb15d570aab230b77886e94",
+      "scripts/Final_Pulse_Extractor.py": "9b1db697cb3f50fed83f0305e2c04d8332e53c6e66d57d735252d8730a5d879c"
+    },
+    "paper_pdf": {
+      "path": "data/LG_MJ1/1-s2.0-S2542435126000279-mmc3.pdf",
+      "sha256": "920b86c8bbac7e2ec2945a2ca007f9c4836619e557877d7df687c6f562bf1bcd",
+      "pages_one_based": [
+        12,
+        13
+      ]
+    },
+    "frozen_observation_snapshot": {
+      "path": "data/LG_MJ1/observations/cell_1_ageing_observations.json",
+      "sha256": "acaf5dbbdb46e4d72d707acb5907f8f5c6f0c9c56d5904fcd03df55ff319fe00"
+    }
+  },
+  "verified": {
+    "nominal_paper_protocol": "SOC40-80 by2.5%; .1C charge/10min Rest1 or .5C charge/30min Rest1;2C10s discharge;20min Rest2. Paper describes DCIR using10s discharge pulse. Fresh-cell SOC-corresponding voltage determines target charging points.",
+    "dcir_consumer": {
+      "file": "core/Process.py",
+      "lines_one_based": [
+        51,
+        72
+      ],
+      "formula": "(V[offset-1]-V[offset])/7A",
+      "offsets_zero_based": [
+        301,
+        901
+      ]
+    },
+    "relaxation_consumer": {
+      "file": "core/Process.py",
+      "lines_one_based": [
+        24,
+        48
+      ],
+      "formula": "stand=offset+1;obs=offset+int(D/2);return V[obs]-V[stand]",
+      "convention": "Consumer assigns relative index0 to offset,2s to offset+1;this is not a measured pulse clock."
+    },
+    "soc_consumer": {
+      "file": "core/Process.py",
+      "lines_one_based": [
+        108,
+        144
+      ],
+      "formula": "Accumulate18 charge entries per mode;subtract0.019344Ah at each entry1..17;normalise first17 accumulated values by final18th total;round percentages to2decimals.",
+      "source_fixed_pulse_charge_ah": 0.019344,
+      "nominal_7a_10s_charge_ah": 0.019444444444444445,
+      "interpretation": "Source-derived charge-normalised labels, not independently measured internal stoichiometric states;full target-voltage preparation history is not reconstructed."
+    }
+  },
+  "verification": {
+    "method": "Execute SHA-verified official function ASTs and compare exact raw-row expressions/frozen observations.",
+    "compatibility_adapter": "Unmodified SOC_Data first failed with assignment destination is read-only. For audit replay only, set copy=True on its to_numpy() call;formulas,indices and source files unchanged.",
+    "versions": {
+      "numpy": "2.3.5",
+      "pandas": "3.0.3"
+    },
+    "dcir_raw_row_values_compared": 204,
+    "frozen_resistance_values_compared": 136,
+    "frozen_soc_values_compared": 136,
+    "relaxation_values_compared": 408,
+    "dcir_raw_row_max_absolute_difference_ohm": 0.0,
+    "frozen_snapshot_resistance_max_absolute_difference_ohm": 0.0,
+    "frozen_snapshot_soc_max_absolute_difference_pct": 0.0,
+    "relaxation_index_max_absolute_difference_v": 0.0,
+    "raw_or_frozen_inputs_modified": false
+  },
+  "inference": {
+    "interpretation": "Selected offset is consistent with a loaded pulse-end/turnoff boundary sample preceding the large rebound. The next row is the consumer2s relaxation reference. Paper10s-DCIR description supports nominal10s endpoint interpretation.",
+    "status": "Supported interpretation, not verified exact elapsed time/current-switch order.",
+    "basis": "All6checkpoints and2modes show selected-to-next rebound about.246-.275V;following increment about.0041-.0067V."
+  },
+  "unresolved": {
+    "selected_sample_is_verified_10s_endpoint": false,
+    "exact_sample_elapsed_time_or_switch_order_available": false,
+    "raw_cycler_current_step_event_log_available": false,
+    "model_source_resistance_likelihood_qualified": false,
+    "full_ageing_waveform_available": false
+  },
+  "source_records": [
+    {
+      "rpt_cycle": 0,
+      "relative_path": "raw/relaxation data/F/RAW CSV/F_1.csv",
+      "sha256": "aa4dfd2039ad89921fdd0346f2fe9c502a9daef38bafcbd39bfd2d8ff8bf6bfb",
+      "shape": [
+        1502,
+        35
+      ],
+      "time_column_finite_rows": 902,
+      "time_pattern_verified": "0..600 inclusive by2,then600..1800 inclusive by2,then600 missing entries",
+      "modes": [
+        {
+          "preparation_charge_c_rate": 0.1,
+          "finite_rows_per_voltage_column": 902,
+          "pre_and_selected_rows_zero_based": [
+            300,
+            301
+          ],
+          "pre_minus_selected_voltage_v_range": [
+            0.28035500000000013,
+            0.2961689999999999
+          ],
+          "selected_to_next_voltage_rise_v_range": [
+            0.24569399999999986,
+            0.24986099999999967
+          ],
+          "next_to_following_voltage_rise_v_range": [
+            0.004855000000000054,
+            0.006609999999999783
+          ],
+          "first_soc_pre_selected_next_following_v": [
+            3.635904,
+            3.355505,
+            3.602653,
+            3.607508
+          ],
+          "last_soc_pre_selected_next_following_v": [
+            4.000032,
+            3.712467,
+            3.962328,
+            3.96804
+          ]
+        },
+        {
+          "preparation_charge_c_rate": 0.5,
+          "finite_rows_per_voltage_column": 1502,
+          "pre_and_selected_rows_zero_based": [
+            900,
+            901
+          ],
+          "pre_minus_selected_voltage_v_range": [
+            0.27652100000000024,
+            0.2926479999999998
+          ],
+          "selected_to_next_voltage_rise_v_range": [
+            0.245965,
+            0.24956500000000004
+          ],
+          "next_to_following_voltage_rise_v_range": [
+            0.0046919999999999185,
+            0.006161000000000083
+          ],
+          "first_soc_pre_selected_next_following_v": [
+            3.632598,
+            3.356077,
+            3.602042,
+            3.606734
+          ],
+          "last_soc_pre_selected_next_following_v": [
+            3.978931,
+            3.693138,
+            3.942703,
+            3.948288
+          ]
+        }
+      ]
+    },
+    {
+      "rpt_cycle": 100,
+      "relative_path": "raw/relaxation data/D/RAW CSV/D_1.csv",
+      "sha256": "a09d39062ac0ac39596e6efb6c88ba30c3763b993f19bb5b1f41ff4050fa4e26",
+      "shape": [
+        1502,
+        35
+      ],
+      "time_column_finite_rows": 902,
+      "time_pattern_verified": "0..600 inclusive by2,then600..1800 inclusive by2,then600 missing entries",
+      "modes": [
+        {
+          "preparation_charge_c_rate": 0.1,
+          "finite_rows_per_voltage_column": 902,
+          "pre_and_selected_rows_zero_based": [
+            300,
+            301
+          ],
+          "pre_minus_selected_voltage_v_range": [
+            0.2878059999999998,
+            0.30058399999999974
+          ],
+          "selected_to_next_voltage_rise_v_range": [
+            0.25357399999999997,
+            0.2590500000000002
+          ],
+          "next_to_following_voltage_rise_v_range": [
+            0.00448700000000013,
+            0.005916000000000032
+          ],
+          "first_soc_pre_selected_next_following_v": [
+            3.635006,
+            3.346834,
+            3.601388,
+            3.606163
+          ],
+          "last_soc_pre_selected_next_following_v": [
+            3.99872,
+            3.701399,
+            3.960449,
+            3.965875
+          ]
+        },
+        {
+          "preparation_charge_c_rate": 0.5,
+          "finite_rows_per_voltage_column": 1502,
+          "pre_and_selected_rows_zero_based": [
+            900,
+            901
+          ],
+          "pre_minus_selected_voltage_v_range": [
+            0.2840579999999999,
+            0.3009900000000001
+          ],
+          "selected_to_next_voltage_rise_v_range": [
+            0.25358100000000006,
+            0.258073
+          ],
+          "next_to_following_voltage_rise_v_range": [
+            0.00440700000000005,
+            0.005589999999999762
+          ],
+          "first_soc_pre_selected_next_following_v": [
+            3.629025,
+            3.344967,
+            3.598548,
+            3.603118
+          ],
+          "last_soc_pre_selected_next_following_v": [
+            3.975343,
+            3.680756,
+            3.938829,
+            3.944132
+          ]
+        }
+      ]
+    },
+    {
+      "rpt_cycle": 200,
+      "relative_path": "raw/relaxation data/DM/RAW CSV/DM_1.csv",
+      "sha256": "b4d3b65bfa8d1456a4dfc784f9aa0d99ccbef36f1ada56be7c31dd3cec0d3a95",
+      "shape": [
+        1502,
+        35
+      ],
+      "time_column_finite_rows": 902,
+      "time_pattern_verified": "0..600 inclusive by2,then600..1800 inclusive by2,then600 missing entries",
+      "modes": [
+        {
+          "preparation_charge_c_rate": 0.1,
+          "finite_rows_per_voltage_column": 902,
+          "pre_and_selected_rows_zero_based": [
+            300,
+            301
+          ],
+          "pre_minus_selected_voltage_v_range": [
+            0.2835909999999999,
+            0.2983579999999999
+          ],
+          "selected_to_next_voltage_rise_v_range": [
+            0.25075000000000003,
+            0.2578960000000001
+          ],
+          "next_to_following_voltage_rise_v_range": [
+            0.0042439999999999145,
+            0.005466000000000193
+          ],
+          "first_soc_pre_selected_next_following_v": [
+            3.636424,
+            3.352833,
+            3.60403,
+            3.608396
+          ],
+          "last_soc_pre_selected_next_following_v": [
+            3.999745,
+            3.704925,
+            3.962821,
+            3.967882
+          ]
+        },
+        {
+          "preparation_charge_c_rate": 0.5,
+          "finite_rows_per_voltage_column": 1502,
+          "pre_and_selected_rows_zero_based": [
+            900,
+            901
+          ],
+          "pre_minus_selected_voltage_v_range": [
+            0.281625,
+            0.2982100000000001
+          ],
+          "selected_to_next_voltage_rise_v_range": [
+            0.2520060000000002,
+            0.2582279999999999
+          ],
+          "next_to_following_voltage_rise_v_range": [
+            0.004078999999999944,
+            0.005306000000000033
+          ],
+          "first_soc_pre_selected_next_following_v": [
+            3.633784,
+            3.352159,
+            3.604165,
+            3.608284
+          ],
+          "last_soc_pre_selected_next_following_v": [
+            3.978427,
+            3.684657,
+            3.942885,
+            3.947783
+          ]
+        }
+      ]
+    },
+    {
+      "rpt_cycle": 300,
+      "relative_path": "raw/relaxation data/DMM/RAW CSV/DMM_1.csv",
+      "sha256": "3d1c50635d4ac772d473fd83f4279850f5ee2700290f428296ff828abe4db38d",
+      "shape": [
+        1502,
+        35
+      ],
+      "time_column_finite_rows": 902,
+      "time_pattern_verified": "0..600 inclusive by2,then600..1800 inclusive by2,then600 missing entries",
+      "modes": [
+        {
+          "preparation_charge_c_rate": 0.1,
+          "finite_rows_per_voltage_column": 902,
+          "pre_and_selected_rows_zero_based": [
+            300,
+            301
+          ],
+          "pre_minus_selected_voltage_v_range": [
+            0.2857240000000001,
+            0.30196500000000004
+          ],
+          "selected_to_next_voltage_rise_v_range": [
+            0.2530140000000003,
+            0.2628020000000002
+          ],
+          "next_to_following_voltage_rise_v_range": [
+            0.0042839999999997325,
+            0.005506000000000011
+          ],
+          "first_soc_pre_selected_next_following_v": [
+            3.636493,
+            3.350769,
+            3.603899,
+            3.608385
+          ],
+          "last_soc_pre_selected_next_following_v": [
+            3.999385,
+            3.69922,
+            3.962022,
+            3.967162
+          ]
+        },
+        {
+          "preparation_charge_c_rate": 0.5,
+          "finite_rows_per_voltage_column": 1502,
+          "pre_and_selected_rows_zero_based": [
+            900,
+            901
+          ],
+          "pre_minus_selected_voltage_v_range": [
+            0.284459,
+            0.30327400000000004
+          ],
+          "selected_to_next_voltage_rise_v_range": [
+            0.2545609999999998,
+            0.263331
+          ],
+          "next_to_following_voltage_rise_v_range": [
+            0.004118000000000066,
+            0.005548000000000108
+          ],
+          "first_soc_pre_selected_next_following_v": [
+            3.63389,
+            3.349431,
+            3.603992,
+            3.608195
+          ],
+          "last_soc_pre_selected_next_following_v": [
+            3.976902,
+            3.677268,
+            3.940599,
+            3.945859
+          ]
+        }
+      ]
+    },
+    {
+      "rpt_cycle": 400,
+      "relative_path": "raw/relaxation data/DMMM/RAW CSV/DMMM_1.csv",
+      "sha256": "2cacd7a02b5a5c12f227ba5ddc55bfcdc28fa18f2ec80d343fc4ed73abc961d4",
+      "shape": [
+        1502,
+        35
+      ],
+      "time_column_finite_rows": 902,
+      "time_pattern_verified": "0..600 inclusive by2,then600..1800 inclusive by2,then600 missing entries",
+      "modes": [
+        {
+          "preparation_charge_c_rate": 0.1,
+          "finite_rows_per_voltage_column": 902,
+          "pre_and_selected_rows_zero_based": [
+            300,
+            301
+          ],
+          "pre_minus_selected_voltage_v_range": [
+            0.29150300000000007,
+            0.30614700000000017
+          ],
+          "selected_to_next_voltage_rise_v_range": [
+            0.2575660000000002,
+            0.2678910000000001
+          ],
+          "next_to_following_voltage_rise_v_range": [
+            0.0044879999999998255,
+            0.0056269999999996045
+          ],
+          "first_soc_pre_selected_next_following_v": [
+            3.63597,
+            3.344467,
+            3.602646,
+            3.607173
+          ],
+          "last_soc_pre_selected_next_following_v": [
+            3.999054,
+            3.693181,
+            3.961072,
+            3.966374
+          ]
+        },
+        {
+          "preparation_charge_c_rate": 0.5,
+          "finite_rows_per_voltage_column": 1502,
+          "pre_and_selected_rows_zero_based": [
+            900,
+            901
+          ],
+          "pre_minus_selected_voltage_v_range": [
+            0.287998,
+            0.3062830000000001
+          ],
+          "selected_to_next_voltage_rise_v_range": [
+            0.25773400000000013,
+            0.26658700000000035
+          ],
+          "next_to_following_voltage_rise_v_range": [
+            0.004201000000000121,
+            0.005547999999999664
+          ],
+          "first_soc_pre_selected_next_following_v": [
+            3.633514,
+            3.345516,
+            3.60325,
+            3.607531
+          ],
+          "last_soc_pre_selected_next_following_v": [
+            3.976048,
+            3.672992,
+            3.939579,
+            3.944962
+          ]
+        }
+      ]
+    },
+    {
+      "rpt_cycle": 500,
+      "relative_path": "raw/relaxation data/DMMMM/RAW CSV/DMMMM.csv",
+      "sha256": "3d60f48ddf254ebe34c372f5d3aba268de715118374330705c5f61c91033eef1",
+      "shape": [
+        1502,
+        35
+      ],
+      "time_column_finite_rows": 902,
+      "time_pattern_verified": "0..600 inclusive by2,then600..1800 inclusive by2,then600 missing entries",
+      "modes": [
+        {
+          "preparation_charge_c_rate": 0.1,
+          "finite_rows_per_voltage_column": 902,
+          "pre_and_selected_rows_zero_based": [
+            300,
+            301
+          ],
+          "pre_minus_selected_voltage_v_range": [
+            0.2966059999999997,
+            0.314025
+          ],
+          "selected_to_next_voltage_rise_v_range": [
+            0.2623789999999997,
+            0.274826
+          ],
+          "next_to_following_voltage_rise_v_range": [
+            0.004447000000000312,
+            0.005792000000000019
+          ],
+          "first_soc_pre_selected_next_following_v": [
+            3.635725,
+            3.339119,
+            3.601498,
+            3.606232
+          ],
+          "last_soc_pre_selected_next_following_v": [
+            3.998401,
+            3.684376,
+            3.959202,
+            3.964833
+          ]
+        },
+        {
+          "preparation_charge_c_rate": 0.5,
+          "finite_rows_per_voltage_column": 1502,
+          "pre_and_selected_rows_zero_based": [
+            900,
+            901
+          ],
+          "pre_minus_selected_voltage_v_range": [
+            0.2950539999999999,
+            0.3134570000000001
+          ],
+          "selected_to_next_voltage_rise_v_range": [
+            0.26368800000000014,
+            0.2740910000000003
+          ],
+          "next_to_following_voltage_rise_v_range": [
+            0.004486999999999686,
+            0.005875000000000075
+          ],
+          "first_soc_pre_selected_next_following_v": [
+            3.63204,
+            3.336986,
+            3.600674,
+            3.605327
+          ],
+          "last_soc_pre_selected_next_following_v": [
+            3.973857,
+            3.662196,
+            3.936287,
+            3.941795
+          ]
+        }
+      ]
+    }
+  ]
+}

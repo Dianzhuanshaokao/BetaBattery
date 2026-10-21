@@ -360,3 +360,7 @@ cell 1 7D候选观测快照：从SHA核验的官方raw retention和relaxation/DC
 双候选修复回归获用户明确批准，授权配置提交567c9ab；12项审批/范围/尝试记账定向检查通过。Slurm提交返回38704，[独立运行记录](results/degradation_priors/cell_1_wetted_domain/spatial_average_regression/README.md)与源码/输入/安装backend SHA快照保留，修复后数值结论仍待核验；未修改原38703、38694或安装环境。
 
 38704修复实际回归通过：[独立报告](results/degradation_priors/cell_1_wetted_domain/spatial_average_regression/README.md)核实2候选×RPT100/M101/M102全事件与库存门，负极LAM此前超门残差在修复后降为约1.06/1.08e−12 mol并完成M102，原prior/solver/门限保持。6分13秒、无异常/补抽，源码/输入/安装文件/轨迹SHA及28事件140数组已核验。相同候选受控比较支持空间平均错误为此前拒绝的主要来源；原38703不改写。模型树差异仅两条LAM累计ODE及派生输出，物理主干初值/代数树保持，不能据此推广长期或全参数验收。预算关闭，原summary约388KiB/轨迹79KiB本机保留，小型审计入Git；7D posterior仍未交付。
+
+源脉冲样点审计：新增[小型JSON](results/degradation_priors/cell_1_pulse_probe/sampling_source_audit.json)和[解释入口](results/degradation_priors/cell_1_pulse_probe/README.md#源电阻样点与soc标签审计)，核对论文第12–13页、官方v1.0.4源码SHA及六份raw。204个DCIR源值、136个冻结R、136个冻结SOC和408个松弛取样值重放差均0；原SOC函数在Pandas3.0.3的只读数组失败及内存副本适配已如实登记。源选中点后0.246–0.275V回弹与官方松弛索引支持脉冲结束边界解释，但没有事件日志核验精确10秒/电流切换先后，资格标志仍false。SOC为来源容量累计归一化标签，不是独立内部状态；没有新增求解、误差模型或posterior。新JSON约18KB保留作来源证据，未新增目录、CLI、raw副本或临时脚本；38694冻结输入/原结果未改。
+
+该来源审计的JSON解析、10项输入/raw SHA复查、38694的29项冻结源SHA、4份修改Markdown的101个本地文件链接及git diff --check均通过。首轮链接检查器未处理尖括号路径，修正检查器后通过；未改链接目标。仅新增审计及文档，没有重跑数值测试或DFN。
