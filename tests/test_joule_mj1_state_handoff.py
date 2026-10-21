@@ -6,7 +6,7 @@ import numpy as np
 import pybamm
 import pytest
 
-from scripts.joule_mj1_7d_continue import _cache_serialized_state_variables
+from degradation.joule_mj1_state_transfer import cache_physical_state
 
 
 @pytest.mark.parametrize("reference", [0, 7])
@@ -50,11 +50,33 @@ def test_restored_state_lookup_survives_solution_concatenation(monkeypatch, refe
     source = pybamm.Solution(np.array([0., 1.]), np.tile([1e8, 1e8], (count, 1)), source_model, {})
     target = pybamm.Solution(np.array([2., 3.]), np.tile([1e8, 1.001e8], (count, 1)), target_model, {})
     original = np.asarray(source.y).copy()
-    report = _cache_serialized_state_variables(source)
+    report = cache_physical_state(source)
     monkeypatch.setattr(pybamm.settings, "max_y_value", 1e5)
     joined = source + target
     expected = np.tile(np.array([1000, 1000, 1000, 1001]) + reference, (count, 1))
     np.testing.assert_allclose(np.asarray(joined[variable.name].entries).reshape(count, -1), expected)
+    np.testing.assert_array_equal(source.y, original)
+    assert report["scientific_state_modified"] is False
+
+
+def test_input_dependent_scale_and_reference_use_the_source_inputs():
+    scale = pybamm.InputParameter("probe scale")
+    reference = pybamm.InputParameter("probe reference")
+    variable = pybamm.Variable("probe input-dependent state", scale=scale, reference=reference)
+    model = pybamm.BaseModel()
+    model.rhs = {variable: pybamm.Scalar(0)}
+    model.variables = {variable.name: variable}
+    model.y_slices = {variable: [slice(0, 1)]}
+    source = pybamm.Solution(
+        np.array([0., 1.]), np.array([[2., 3.]]), model,
+        {"probe scale": 10., "probe reference": 7.},
+    )
+    original = source.y.copy()
+    report = cache_physical_state(source)
+    np.testing.assert_array_equal(source[variable.name].data, [37.])
+    np.testing.assert_array_equal(source.last_state[variable.name].data, [37.])
+    restored = pybamm.Solution(source.all_ts, source.all_ys, source.all_models, source.all_inputs)
+    np.testing.assert_allclose(restored[variable.name].entries, [27., 37.])
     np.testing.assert_array_equal(source.y, original)
     assert report["scientific_state_modified"] is False
 
@@ -82,7 +104,7 @@ def test_whole_cell_concatenation_state_survives_size_diagnostic(monkeypatch):
     monkeypatch.setattr(pybamm.settings, "max_y_value", 1e12)
     source = pybamm.Solution(np.array([0., 1.]), np.full((6, 2), 1e8), source_model, {})
     original = source.y.copy()
-    _cache_serialized_state_variables(source)
+    cache_physical_state(source)
     monkeypatch.setattr(pybamm.settings, "max_y_value", 1e5)
     # Constructing a new Solution triggers the exact whole-cell RHS-name lookup.
     restored = pybamm.Solution(source.all_ts, source.all_ys, source.all_models, source.all_inputs)
