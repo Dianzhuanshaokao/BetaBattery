@@ -1,0 +1,14 @@
+{
+  "purpose": "restore exact 38697 sources from committed regression source without editing its failed outputs",
+  "base_git_commit": "693478641e6878f74325b46cde36a4fb23887091",
+  "patch_path": "source_recovery.patch",
+  "patch_sha256": "64410f39505b16eaf3225ca11dd2eff9c89d1f4bf078ce36c1612736f4d07157",
+  "restored_source_sha256": {
+    "scripts/joule_mj1_7d_wetted_domain_pilot.py": "0bbb46b9ecb9bc829a92dcd78d9c5bf2442b5166d6128dce188acde1d15cf3ac",
+    "src/degradation/joule_mj1_wetted_domain.py": "3d449cfc137822abd81c95ffdf4e385ea143555fbdfb23d9ee3fadcba7ff652e"
+  },
+  "all_other_source_files_match_manifest": true,
+  "apply_options": [
+    "--unidiff-zero"
+  ]
+}

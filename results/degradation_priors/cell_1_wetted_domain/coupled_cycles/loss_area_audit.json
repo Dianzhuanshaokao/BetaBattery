@@ -1,0 +1,17 @@
+{
+  "preceding_run_summary_sha256": "413eec5f62d5b38aaf468d711f7d983c865dd0c114ad34326acac8dc0979ebe2",
+  "original_status": "cycle_boundary_rejected",
+  "alpha": 0.9993969301313719,
+  "original_residual_mol": -4.785436747856404e-08,
+  "full_area_excess_mol": 4.6240144941678055e-08,
+  "area_corrected_residual_mol": -1.6142225368925103e-09,
+  "amount_tolerance_mol": 2e-09,
+  "audit_kind": "endpoint algebra only; no ODE or algebraic solve",
+  "raw_result_reclassified": false,
+  "source_equations": {
+    "pybamm_version": "26.4.3",
+    "base_sei.py": "_get_standard_concentration_variables: V_k=L_k*L_y*L_z",
+    "base_plating.py": "_get_standard_concentration_variables: Q=(c_plated+c_dead)*L_k*L_y*L_z"
+  },
+  "correction": "accessible-domain subclass multiplies only Loss of lithium/capacity outputs by alpha before coupled aggregates are built; local concentration and rate expressions unchanged"
+}

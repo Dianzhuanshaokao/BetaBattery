@@ -7,3 +7,7 @@ initial_inventory_audit.json由模型离散化后的初态表达式直接计算�
 12项组件检查通过。RPT100首边界面积比例`1→0.9993969301313719`时，颗粒进入干燥增量池约`9.2180e−5 mol`；平面/裂纹SEI、镀锂与死锂独立分账。液相Li在映射前后约`0.004994568 mol`，总边界余额`−6.6787e−17 mol`。这些是候选模型的计算量，不能作为实测LLI/LAM或误差精度。入口为[`joule_mj1_wetted_domain.py`](../../../src/degradation/joule_mj1_wetted_domain.py)，组件检查为[`test_joule_mj1_wetted_domain.py`](../../../tests/test_joule_mj1_wetted_domain.py)。
 
 可达面积比例是库存账决定的边界状态，不新增SBI识别维度；原7D prior未改变。首边界映射的18个非电解液初态数组、172个标量逐元素不变，源状态数组亦未改写。
+
+## 循环集成与口径回归
+
+[两圈集成38697](coupled_cycles/README.md)实际完成M101六事件及局部状态门，但因副反应损失面积口径不一致而拒绝边界、未执行M102。新模型已在构建副反应聚合量前统一SEI/镀锂mol与Ah输出的可达面积；47项相关组件检查通过。原失败保留，[38698独立回归](loss_output_regression/README.md)正在核验；完整干涸、RPT电阻和7D posterior仍未验收。

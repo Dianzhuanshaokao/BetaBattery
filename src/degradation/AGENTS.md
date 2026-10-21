@@ -44,7 +44,7 @@ Casadi safe、`rtol=atol=1e-3`、`x_n=x_p=r_n=r_p=20`、`x_s=10` 是当前 0.1C 
 
 所选`interstitial-diffusion limited` SEI速率没有EC浓度的直接动力学项，与官方Li2025扫描笔记本一致；不得为了补“EC动力学缺口”改成另一SEI机理。EC消费/液量仍须守账。干涸模型尚缺固定几何下可达活性物质量及可达/干燥非活性固相锂的守恒交换；仅改变传输与反应面积不能证明已实现源模型有效宽度减少的容量作用。依据与边界见[EC作用范围审计](../../results/degradation_priors/ec_feedback_scope_audit.json)。
 
-`joule_mj1_wetted_domain.py`是独立的可达域组件：固定宽/高/厚度、额定容量与温度，以单一可达面积比例同时定义电流密度、颗粒容量及Li库存，不叠加旧传输孔隙率/接口利用度倍率。`SolidLithiumInventory`与`transfer_solid_to_dry_domain`记录锚点后的六个干燥固相Li增量池；不把未知的此前库存置零，不凭聚合量重建重新润湿。`initialise_wetted_domain_from_state`保留局部固相状态，对电解液εc作统一倍率以满足给定前后总量，并显式标注空间形状保持的混合假设。可达面积比例是外部库存更新给定的边界状态，不是第八个待识别坐标，7D prior保持原样。当前证据仅为组件与RPT100首边界初态表达式审计，尚未接入循环孔体积、储液更新或实际DFN验证；机械LAM增量仍另行记账。
+`joule_mj1_wetted_domain.py`是独立的可达域组件：固定宽/高/厚度、额定容量与温度，以单一可达面积比例同时定义电流密度、颗粒容量及Li库存，不叠加旧传输孔隙率/接口利用度倍率。`SolidLithiumInventory`与`transfer_solid_to_dry_domain`记录锚点后的六个干燥固相Li增量池；不把未知的此前库存置零，不凭聚合量重建重新润湿。`initialise_wetted_domain_from_state`保留局部固相状态，对电解液εc作统一倍率以满足给定前后总量，并显式标注空间形状保持的混合假设。可达面积比例是外部库存更新给定的边界状态，不是第八个待识别坐标，7D prior保持原样。机械LAM增量仍另行记账。当前已接入循环边界与独立DFN批次；38697完成M101事件但边界拒绝，动态守恒未验收。PyBaMM26.4.3的SEI/镀锂损失输出使用物理宽×高，当前构建器在聚合前仅将这些mol/Ah输出乘可达比例，保持局部浓度/RHS及固定几何；LAM已使用可达A_cc，不重复缩放。
 
 当前 `configs/cell_specs/lg_mj1_spec.py::get_base_params_mj1()` 是 11D BOL/快照底座，不含 7D 模型要求的 ageing keys 和所有固定裂纹/析锂力学参数。`build_li2025_7d_dfn` 由调用方显式提供完整 `ParameterValues`，遇缺少目标键会中止；不自动加载 M50/O’Kane/VITO 或旧 `degradation_config.json` 作为 MJ1 值。
 
@@ -71,3 +71,5 @@ Joule 的跨电芯共享/分层 7D 结构尚待确认，不能将旧"十颗 VITO
 - 未来控制 MSCC/CV 协议继承根 §5，不能误称 Joule 原采集协议；温度/安全变量/终止与 fail-safe 不能靠经验伪值回退。
 
 新增机理/状态续接按 TDD，先小批 forward 再预算确认。完成前检查参数单位/膜电阻/浓度初态/event/符号/lineage 与相关回归，不以模块存在或 legacy 单测通过宣称全寿命工厂已开发。文件状态和清理遵循根 §6。
+
+`joule_mj1_state_transfer.py::cache_physical_state`是新入口的物理状态缓存，按源inputs求数值scale/reference，并恢复独立/组合状态及空间元数据；不改写状态向量。旧CLI内同名私有逻辑保留为冻结历史运行依赖，新入口不再消费它。`joule_mj1_wetted_domain_boundary.py`只在原Li/EC侧账接受后收缩可达域，单独累计干燥孔与固相；`joule_mj1_wetted_domain_forward.py`复用命名协议事件，先对齐初态Li/孔量，再从映射初态新开批次，明示模型时钟归零。实际循环入口为`scripts/joule_mj1_7d_wetted_domain_pilot.py`，其结果索引见[可达域两圈验证](../../results/degradation_priors/cell_1_wetted_domain/coupled_cycles/README.md)；不能将代码存在视为运行验收。

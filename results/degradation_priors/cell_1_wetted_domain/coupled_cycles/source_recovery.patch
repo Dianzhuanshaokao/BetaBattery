@@ -1,0 +1,59 @@
+--- a/scripts/joule_mj1_7d_wetted_domain_pilot.py
++++ b/scripts/joule_mj1_7d_wetted_domain_pilot.py
+@@ -74,18 +73,0 @@
+-        if contract.get("purpose") == "cell_1_accessible_loss_output_regression":
+-            if (
+-                contract.get("maximum_m_cycle_attempts") != 2
+-                or contract.get("replace_failed_attempts") is not False
+-                or contract.get("stop_on_failure") is not True
+-            ):
+-                raise ValueError("loss-output regression scope differs")
+-            preceding_path = _project_path(contract["preceding_run_summary"])
+-            if _sha256(preceding_path) != contract["preceding_run_summary_sha256"]:
+-                raise ValueError("preceding failed-run SHA differs")
+-            preceding = json.loads(preceding_path.read_text())
+-            if preceding["status"] != "cycle_boundary_rejected":
+-                raise ValueError("loss-output regression requires the preserved boundary failure")
+-            pilot_path = _project_path(contract["pilot_contract"])
+-            if _sha256(pilot_path) != contract["pilot_contract_sha256"]:
+-                raise ValueError("inherited scientific contract SHA differs")
+-            summary["technical_regression"] = contract
+-            contract = json.loads(pilot_path.read_text())
+--- a/src/degradation/joule_mj1_wetted_domain.py
++++ b/src/degradation/joule_mj1_wetted_domain.py
+@@ -184,20 +183,0 @@
+-    class AccessibleLossOutputs:
+-        def _get_standard_concentration_variables(self, *args, **kwargs):
+-            variables = super()._get_standard_concentration_variables(*args, **kwargs)
+-            # PyBaMM 26.4.3 uses L_y*L_z, rather than A_cc, in these
+-            # inventory outputs. Local concentrations and their RHS remain
+-            # unchanged; only total mol/Ah use the accessible volume.
+-            fraction = self.param.A_cc / self.param.physical_electrode_area
+-            return {
+-                name: fraction * value if name.startswith((
+-                    "Loss of lithium to ", "Loss of capacity to ",
+-                )) else value
+-                for name, value in variables.items()
+-            }
+-
+-    class AccessibleSEIGrowth(AccessibleLossOutputs, pybamm.sei.SEIGrowth):
+-        pass
+-
+-    class AccessiblePlating(AccessibleLossOutputs, pybamm.lithium_plating.Plating):
+-        pass
+-
+@@ -208,13 +188 @@
+-    model.set_submodels(build=False)
+-    for key, submodel in list(model.submodels.items()):
+-        if isinstance(submodel, pybamm.sei.SEIGrowth):
+-            model.submodels[key] = AccessibleSEIGrowth(
+-                model.param, submodel.domain, model.options,
+-                submodel.phase, cracks=submodel.reaction == "SEI on cracks",
+-            )
+-        elif isinstance(submodel, pybamm.lithium_plating.Plating):
+-            model.submodels[key] = AccessiblePlating(
+-                model.param, submodel.domain, submodel.x_average,
+-                model.options, submodel.phase,
+-            )
+-    model.build_model()
++    model.set_submodels(build=True)
