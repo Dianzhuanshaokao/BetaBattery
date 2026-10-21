@@ -1,0 +1,53 @@
+"""Check the frozen local-response design without running a DFN."""
+
+import numpy as np
+from pathlib import Path
+import pytest
+
+from degradation.li2025_7d_parameters import PARAMETER_ORDER, load_li2025_7d_prior
+from scripts.joule_mj1_7d_response import _fixed_cases, _load_response_config, main
+
+
+def test_fixed_cases_include_baseline_and_exactly_one_perturbation_per_coordinate():
+    specs = load_li2025_7d_prior()
+    mode = np.array([spec.mode for spec in specs])
+    original = mode.copy()
+    cases = _fixed_cases(specs, mode)
+    assert len(cases) == 8
+    assert cases[0][0:2] == ("base", None)
+    np.testing.assert_array_equal(cases[0][2], mode)
+    for index, (name, changed, vector) in enumerate(cases[1:]):
+        assert name == PARAMETER_ORDER[index]
+        assert changed == index
+        assert vector[index] == (specs[index].mode + specs[index].upper) / 2
+        np.testing.assert_array_equal(np.delete(vector, index), np.delete(mode, index))
+    np.testing.assert_array_equal(mode, original)
+    cases[0][2][0] += 1
+    np.testing.assert_array_equal(mode, original)
+
+
+def test_coupled_contract_inherits_frozen_case_design_and_has_distinct_budget():
+    root = Path(__file__).resolve().parents[1]
+    original = _load_response_config(root / "configs/joule_mj1_7d_response.json")
+    coupled = _load_response_config(root / "configs/joule_mj1_7d_coupled_response.json")
+    for key in ("attempt_count", "perturbation_rule", "prior_config_sha256", "base_pilot_config_sha256"):
+        assert coupled[key] == original[key]
+    assert coupled["execution_approved"] is False
+    assert coupled["maximum_rpt_discharge_attempts"] == 8
+    assert coupled["maximum_m_cycle_attempts"] == 16
+    assert coupled["conditions"]["external_dryout_and_accessible_inventory_feedback_applied"]
+    assert coupled["conditions"]["rerun_rpt100_for_each_seven_d_vector"]
+
+
+def test_unapproved_coupled_budget_cannot_enter_candidate_factory(tmp_path, monkeypatch):
+    import scripts.joule_mj1_7d_response as module
+
+    root = Path(__file__).resolve().parents[1]
+    monkeypatch.setattr("sys.argv", [
+        "response", "--config", str(root / "configs/joule_mj1_7d_coupled_response.json"),
+        "--output-dir", str(tmp_path),
+    ])
+    monkeypatch.setattr(module, "_candidate", lambda *args, **kwargs: pytest.fail("unapproved simulation started"))
+    with pytest.raises(ValueError, match="CPU budget is not approved"):
+        main()
+    assert not (tmp_path / "summary.json").exists()
