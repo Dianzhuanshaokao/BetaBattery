@@ -74,4 +74,4 @@ Joule 的跨电芯共享/分层 7D 结构尚待确认，不能将旧"十颗 VITO
 
 `joule_mj1_state_transfer.py::cache_physical_state`是新入口的物理状态缓存，按源inputs求数值scale/reference，并恢复独立/组合状态及空间元数据；不改写状态向量。旧CLI内同名私有逻辑保留为冻结历史运行依赖，新入口不再消费它。`joule_mj1_wetted_domain_boundary.py`只在原Li/EC侧账接受后收缩可达域，单独累计干燥孔与固相；`joule_mj1_wetted_domain_forward.py`复用命名协议事件，先对齐初态Li/孔量，再从映射初态新开批次，明示模型时钟归零。实际循环入口为`scripts/joule_mj1_7d_wetted_domain_pilot.py`，其结果索引见[可达域两圈验证](../../results/degradation_priors/cell_1_wetted_domain/coupled_cycles/README.md)；不能将代码存在视为运行验收。
 
-`JouleMj1WettedDomainForward.run_coupled_m_cycle`为M循环的可复用完整接受入口：输入显式可达边界及锚点后的机械LAM增量，按事件→局部状态→Li/EC/体积侧账→相对全锂池门的顺序处理。失败保留诊断且`accepted_for_continuation=false`；文件I/O、posterior和观测误差不属于该接口。原两圈CLI与八候选响应共用它。当前八候选耦合响应尚未运行，不从两圈或回放推断全参数响应已验收。
+`JouleMj1WettedDomainForward.run_coupled_m_cycle`为M循环的可复用完整接受入口：输入显式可达边界及锚点后的机械LAM增量，按事件→局部状态→Li/EC/体积侧账→相对全锂池门的顺序处理。失败保留诊断且`accepted_for_continuation=false`，去除原生`continuation_solution/final_state`；文件I/O、posterior和观测误差不属于该接口。原两圈CLI与八候选响应共用它。当前八候选耦合响应尚未运行，不从两圈或回放推断全参数响应已验收。

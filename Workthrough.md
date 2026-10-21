@@ -296,3 +296,5 @@ PyBaMM26.4.3的部分可逆析锂连续方程在`c_plated=0`边界指向非负�
 `joule_mj1_7d_coupled_response.json`以SHA继承原八候选扰动设计及可达域合同，不重复定义prior/solver/几何；每个7D向量重新运行自己的RPT100，再逐圈传播M101/M102，避免复用众数的RPT状态。范围为固定8个候选、最多8次RPT放电+16次M循环、失败不补抽，预算独立于已消耗38666/38698。根AGENTS §7要求新预算确认，当前`execution_approved=false`，入口在任何候选/求解前拒绝，不能自动启动或声称已有响应结果。
 
 两名GPT-6-Luna-Max只读审计已完成并结束：官方源代码、raw及Methods/S13仍未给出R选中行的脉冲内经过时间；fresh-cell电压参考目标与官方容量校正SOC语义可定位，但不能把10s模型端点升级为合格R似然。现有11D SBI不能直接改维成为7D；后验还需明确11D/隐藏状态的条件化或边缘化、观测误差/序列相关结构、验证与推断算法预算。当前继续保留原7D prior与缺测mask，不自拟误差模型。38694由原轮询代理继续观察，未改其冻结代码。
+
+15. **独立审阅后的执行保护：已修正。** GPT-6-Luna-Max只读审阅发现旧响应purpose仍可绕开新预算门重跑已耗尽38666；当前入口已拒绝旧purpose，并移除不可执行的旧求解分支，旧配置只作为SHA绑定设计来源。候选程序异常现在计入`execution_error_attempt_count`、顶层`fixed_attempts_terminal_with_execution_errors`并返回非零；预期的数值/物理拒绝仍按固定预算终态报告。任一耦合门失败时保留诊断但去除原生`continuation_solution/final_state`，防止误续接。追加4项执行保护检查，合计63项相关检查通过。回放JSON保留审阅前的精确source SHA/commit，不将旧回放改写为新DFN。新增预算仍未批准，已通过问题工具请求一次明确确认；38694最新权威状态RUNNING（c4），仍由原代理轮询。

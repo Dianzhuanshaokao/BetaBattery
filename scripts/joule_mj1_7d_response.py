@@ -93,6 +93,18 @@ def _load_response_config(path):
     return config
 
 
+def _complete_summary(summary):
+    attempts = summary["attempts"]
+    summary["terminal_attempt_count"] = len(attempts)
+    summary["physical_valid_attempt_count"] = sum(
+        attempt["status"] == "completed_physical_state_valid" for attempt in attempts
+    )
+    errors = sum("exception" in attempt for attempt in attempts)
+    summary["execution_error_attempt_count"] = errors
+    summary["status"] = "fixed_attempts_terminal_with_execution_errors" if errors else "all_fixed_attempts_terminal"
+    return 1 if errors else 0
+
+
 def _run_coupled_cycles(candidate, template, config, domain, rpt, rpt_obs, attempt, arrays):
     """Use the same inventory gates as the accepted coupled-domain pilot."""
     import pybamm
@@ -188,12 +200,10 @@ def main() -> int:
     if summary_path.exists() or trajectories_path.exists():
         raise FileExistsError("response output exists; use another semantic directory")
     response_config = _load_response_config(args.config)
-    coupled_domain = response_config.get("purpose") == "cell_1_coupled_domain_seven_d_parameter_response_not_inference"
+    if response_config.get("purpose") == "cell_1_rpt100_m101_seven_d_parameter_response_not_inference":
+        raise ValueError("legacy response budget was consumed by job 38666; it cannot be executed again")
     if (
-        response_config.get("purpose") not in (
-            "cell_1_rpt100_m101_seven_d_parameter_response_not_inference",
-            "cell_1_coupled_domain_seven_d_parameter_response_not_inference",
-        )
+        response_config.get("purpose") != "cell_1_coupled_domain_seven_d_parameter_response_not_inference"
         or response_config.get("attempt_count") != 8
         or response_config.get("replace_failed_candidates") is not False
         or response_config.get("base_case_first") is not True
@@ -209,21 +219,19 @@ def main() -> int:
     ) != response_config["prior_config_sha256"]:
         raise ValueError("response input config or 7D prior SHA differs")
     base_config = json.loads(base_path.read_text(encoding="utf-8"))
-    domain = None
-    if coupled_domain:
-        if response_config.get("execution_approved") is not True:
-            raise ValueError("coupled response implementation is ready; its distinct CPU budget is not approved")
-        domain_path = _path_from_contract(response_config["accessible_domain_contract"])
-        if _sha256(domain_path) != response_config["accessible_domain_contract_sha256"]:
-            raise ValueError("accessible-domain scientific contract SHA differs")
-        domain = json.loads(domain_path.read_text())
-        if (
-            domain["cycles"] != [101, 102]
-            or domain["base_pilot_config_sha256"] != _sha256(base_path)
-            or response_config["maximum_m_cycle_attempts"] != 16
-            or response_config["maximum_rpt_discharge_attempts"] != 8
-        ):
-            raise ValueError("coupled response cycle scope differs")
+    if response_config.get("execution_approved") is not True:
+        raise ValueError("coupled response implementation is ready; its distinct CPU budget is not approved")
+    domain_path = _path_from_contract(response_config["accessible_domain_contract"])
+    if _sha256(domain_path) != response_config["accessible_domain_contract_sha256"]:
+        raise ValueError("accessible-domain scientific contract SHA differs")
+    domain = json.loads(domain_path.read_text())
+    if (
+        domain["cycles"] != [101, 102]
+        or domain["base_pilot_config_sha256"] != _sha256(base_path)
+        or response_config["maximum_m_cycle_attempts"] != 16
+        or response_config["maximum_rpt_discharge_attempts"] != 8
+    ):
+        raise ValueError("coupled response cycle scope differs")
     specs = load_li2025_7d_prior(prior_path)
     base_vector = np.asarray(base_config["seven_d_log10"], dtype=np.float64)
     if tuple(spec.name for spec in specs) != PARAMETER_ORDER or not np.array_equal(
@@ -240,8 +248,8 @@ def main() -> int:
         "planned_attempt_count": len(cases),
         "replace_failed_candidates": False,
         "selection_by_real_curve_residual": False,
-        "external_dryout_feedback_applied": coupled_domain,
-        "accessible_domain_contract_sha256": None if domain is None else _sha256(domain_path),
+        "external_dryout_feedback_applied": True,
+        "accessible_domain_contract_sha256": _sha256(domain_path),
         "parameter_truth_available": False,
         "posterior_or_identifiability_verdict_emitted": False,
         "attempts": [],
@@ -289,28 +297,8 @@ def main() -> int:
             if not rpt_obs["physical_state_valid"]:
                 attempt["status"] = "rpt_physical_state_rejected"
                 continue
-            if coupled_domain:
-                attempt["status"] = _run_coupled_cycles(
-                    candidate, forward, config, domain, rpt, rpt_obs, attempt, arrays,
-                )
-                continue
-            m_cycle = forward.run_m_cycle(
-                cycle_number=101,
-                starting_solution=rpt["continuation_solution"],
-                starting_state_provenance=rpt["continuation_state_provenance"],
-            )
-            attempt["m101"] = _record(m_cycle, case_name + "_m101", arrays)
-            if m_cycle["status"] != "completed":
-                attempt["status"] = "m_solver_failed"
-                continue
-            m_obs = extract_joule_mj1_dryout_observables(
-                m_cycle["continuation_solution"].cycles[-1]
-            )
-            attempt["m101_dryout_observables"] = m_obs
-            attempt["metrics"] = _metrics(rpt, m_cycle, rpt_obs, m_obs)
-            attempt["status"] = (
-                "completed_physical_state_valid"
-                if m_obs["physical_state_valid"] else "m_physical_state_rejected"
+            attempt["status"] = _run_coupled_cycles(
+                candidate, forward, config, domain, rpt, rpt_obs, attempt, arrays,
             )
         except Exception as exc:
             attempt["exception"] = f"{type(exc).__name__}: {exc}"
@@ -327,12 +315,7 @@ def main() -> int:
                     key: float(value - baseline["metrics"][key])
                     for key, value in metrics.items()
                 }
-    summary["terminal_attempt_count"] = len(summary["attempts"])
-    summary["physical_valid_attempt_count"] = sum(
-        attempt["status"] == "completed_physical_state_valid"
-        for attempt in summary["attempts"]
-    )
-    summary["status"] = "all_fixed_attempts_terminal"
+    exit_code = _complete_summary(summary)
     if arrays:
         pending = output_dir / ".trajectories.pending"
         with pending.open("wb") as handle:
@@ -341,7 +324,7 @@ def main() -> int:
         summary["trajectories_sha256"] = _sha256(trajectories_path)
     _publish(summary_path, summary)
     print(json.dumps({"status": summary["status"], "summary": str(summary_path)}))
-    return 0
+    return exit_code
 
 
 if __name__ == "__main__":

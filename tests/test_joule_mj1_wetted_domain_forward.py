@@ -140,6 +140,8 @@ def test_coupled_cycle_rejects_each_gate_without_continuation(coupled_case, monk
     result = _run_coupled(coupled_case)
     assert result["status"] == status
     assert result["accepted_for_continuation"] is False
+    assert "continuation_solution" not in result["forward"]
+    assert "final_state" not in result["forward"]
 
 
 @pytest.mark.parametrize("changes", [

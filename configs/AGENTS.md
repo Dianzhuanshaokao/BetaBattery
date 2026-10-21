@@ -45,7 +45,7 @@
 | `joule_mj1_7d_solver_precision.json` | 沿用solver_scale物理状态与scale，进一步收紧Casadi容差以核验M101近零镀锂负值是否为数值误差 | 实验性（experimental） |
 | `joule_mj1_7d_boundary_precision.json` | 同一物理候选和数值scale，最后一次进一步收紧Casadi容差；若仍未通过非负门，不据求解事件推进M102 | 实验性（experimental） |
 | `joule_mj1_7d_plating_scale_0p001.json` / `joule_mj1_7d_plating_scale_0p00001.json` | 保持同一物理候选与solver容差，仅依次设镀锂状态数值scale为0.001/0.00001 mol·m⁻³；文件名中的数值是实际scale，不是版本号；每次结果独立登记 | 实验性（experimental） |
-| `joule_mj1_7d_response.json` | 同一100圈11D draw/隐状态、固定8次RPT100→M101尝试：prior众数基准及七个单坐标众数到上界中点；失败不补抽，不按实测残差筛选；不是posterior预算 | 实验性（experimental） |
+| `joule_mj1_7d_response.json` | 已由38666消耗的固定八候选设计，保留为耦合响应的SHA绑定设计来源；当前CLI拒绝将此旧purpose再次执行，不是posterior预算 | 历史设计（legacy） |
 | `joule_mj1_7d_dryout_transport_pilot.json` | SHA绑定RPT100起点、Li2025 EC体积参考、保守1:1 EC/SEI账、`2e−9 mol/1e−11 m³`明示数值门与传输润湿律；只授权当前有界技术pilot，不代表反应面积或EC动力学完成 | 实验性（experimental） |
 | `joule_mj1_7d_dryout_reaction_area_pilot.json` | 沿用上一合同的输入、Li/EC账与数值门，同时以统一润湿比例缩放主反应利用度及SEI/镀锂体积源；固定M101/M102各一次尝试，失败不补抽；EC仍只通过液量间接作用 | 实验性（experimental） |
 | `joule_mj1_7d_wetted_domain_pilot.json` | 同一RPT100源状态与候选下，M101/M102最多各一次可达域/干燥固相/储液闭环；保留原侧账与数值门，不叠加旧孔隙率/利用度倍率，失败即停止 | 实验性（experimental） |

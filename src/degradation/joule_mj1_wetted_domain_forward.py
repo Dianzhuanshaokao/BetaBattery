@@ -229,7 +229,10 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
             cycle_number=cycle_number, starting_solution=starting_solution,
             starting_state_provenance=starting_state_provenance,
         )
-        result["forward"] = forward
+        result["forward"] = {
+            name: value for name, value in forward.items()
+            if name not in ("continuation_solution", "final_state")
+        }
         if forward["status"] != "completed":
             return result
         solution = forward["continuation_solution"].cycles[-1]
@@ -270,6 +273,7 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
         result.update({
             "status": "completed", "accepted_for_continuation": True,
             "mechanical_lam_increment_mol": lam_after,
+            "forward": forward,
         })
         return result
 

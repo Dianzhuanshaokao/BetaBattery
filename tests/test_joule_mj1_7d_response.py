@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from degradation.li2025_7d_parameters import PARAMETER_ORDER, load_li2025_7d_prior
-from scripts.joule_mj1_7d_response import _fixed_cases, _load_response_config, main
+from scripts.joule_mj1_7d_response import _complete_summary, _fixed_cases, _load_response_config, main
 
 
 def test_fixed_cases_include_baseline_and_exactly_one_perturbation_per_coordinate():
@@ -51,3 +51,28 @@ def test_unapproved_coupled_budget_cannot_enter_candidate_factory(tmp_path, monk
     with pytest.raises(ValueError, match="CPU budget is not approved"):
         main()
     assert not (tmp_path / "summary.json").exists()
+
+
+def test_consumed_legacy_budget_cannot_enter_candidate_factory(tmp_path, monkeypatch):
+    import scripts.joule_mj1_7d_response as module
+
+    root = Path(__file__).resolve().parents[1]
+    monkeypatch.setattr("sys.argv", [
+        "response", "--config", str(root / "configs/joule_mj1_7d_response.json"),
+        "--output-dir", str(tmp_path),
+    ])
+    monkeypatch.setattr(module, "_candidate", lambda *args, **kwargs: pytest.fail("consumed simulation budget reused"))
+    with pytest.raises(ValueError, match="consumed by job 38666"):
+        main()
+
+
+@pytest.mark.parametrize("attempts,code,status", [
+    ([{"status": "completed_physical_state_valid"}], 0, "all_fixed_attempts_terminal"),
+    ([{"status": "cycle_solver_failed"}], 0, "all_fixed_attempts_terminal"),
+    ([{"status": "failed", "exception": "KeyError: missing input"}], 1, "fixed_attempts_terminal_with_execution_errors"),
+])
+def test_execution_exception_is_distinct_from_a_recorded_numerical_failure(attempts, code, status):
+    summary = {"attempts": attempts}
+    assert _complete_summary(summary) == code
+    assert summary["status"] == status
+    assert summary["execution_error_attempt_count"] == int(code != 0)

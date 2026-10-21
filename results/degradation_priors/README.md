@@ -64,3 +64,5 @@ RPT100的11D联合posterior draw锚定有效电化学参数和`theta_n/theta_p`�
 [可达域与固液库存组件](cell_1_wetted_domain/README.md)提供固定物理几何下的单一面积比例、六类固相干燥增量池及液相总量映射。RPT100首边界初态表达式核对已完成；[38697集成](cell_1_wetted_domain/coupled_cycles/README.md)完成M101六事件/局部状态门但拒绝锂量边界。损失输出面积口径修正后47项组件检查通过，[38698回归](cell_1_wetted_domain/loss_output_regression/README.md)已通过两圈各6/6事件、局部状态、逐批库存门与精简检查点重载，累计Li残差+3.30e−9 mol；仅为单候选两圈技术证据，不能替代7D后验或长期验收。
 
 可复用`run_coupled_m_cycle`已由两圈CLI与参数响应共用；59项组件检查和38698实际状态的[无求解回放](cell_1_wetted_domain/loss_output_regression/response_api_replay.json)通过。新的`configs/joule_mj1_7d_coupled_response.json`拟执行固定8候选各一次RPT100及两个M循环，范围独立于历史预算，当前拒绝未批准执行。原38666的无外部耦合响应不能冒充此最终耦合模型的结果。
+
+独立审阅后已封闭38666旧purpose的重复执行，追加执行异常非零退出与拒绝状态去续接对象保护；当前相关检查63项通过。前述59项及回放是各自执行时的历史验证范围，不新增模拟预算。
