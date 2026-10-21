@@ -4,4 +4,4 @@
 
 科学输入、11D draw/隐状态假设、prior、solver及库存门保持已登记合同。历史38666/38698预算独立保留。本次核验最终耦合模型参数响应，未授权posterior训练或全寿命运行。summary保存开始尝试和阶段状态，未预测观测保持None/mask；时间只作模拟/provenance。
 
-源码与合同SHA见source_manifest.json；小型报告/索引纳入Git，轨迹留本机复现。提交及终态结果待登记。
+源码与合同SHA见source_manifest.json；小型报告/索引纳入Git，轨迹留本机复现。已提交CPUcompute作业38703；代理首轮核实38703已RUNNING于c5，分配4CPU；尚无候选终态，终态结果待核验。

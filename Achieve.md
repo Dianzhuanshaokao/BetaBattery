@@ -348,3 +348,7 @@ cell 1 7D候选观测快照：从SHA核验的官方raw retention和relaxation/DC
 观测预测适配交付：原比较模块可将已接受的循环/RPT/脉冲记录组装到完整源轴，输出独立prediction_available，未预测值/残差为None；默认拒绝部分比较，显式部分比较不计算likelihood，RPT100锚点不计作未来验证。两圈CLI和响应入口已接入。120项相关检查通过（新增57项比较检查为合成数据，未运行新DFN）；[真实记录对齐审计](results/degradation_priors/cell_1_wetted_domain/loss_output_regression/prediction_alignment_audit.json)使用38698原记录与SHA核验源，覆盖未来逐圈容量2/400、未来RPT0/4、R点0/136及RPT100锚点1个；残差与原报告一致；同份审计还记录响应生产者本体的无求解集成回放，JSON序列化成功、未来计数保持2/0/0。小型审计JSON和正式测试保留，唯一临时编辑脚本`/tmp/codex_comparison_edit.py`为本轮创建并已删除；未改raw、旧轨迹/状态或消耗新预算。
 
 运行可观测性补充：38694仍运行且阶段不可定位，[只读运行诊断](results/degradation_priors/cell_1_pulse_whole_cell_handoff/runtime_diagnostic.json)如实保留日志和资源计量限制，没有发出挂起/进展判定。后续响应入口已增加求解前case_index/running持久化与阶段stdout事件，检查证明候选调用前记录已落盘且同目录重跑被拒；相关总计121项检查通过，新增测试使用替身、没有执行DFN或批准新预算。
+
+固定八候选耦合响应预算获用户明确批准，配置及授权来源已提交为21a3c4c；本轮module avail核验gnu9/9.3.0、Miniforge/3，8项审批/尝试记账定向检查与bash语法通过。Slurm提交返回作业38703（CPUcompute、4CPU、24h），[运行索引](results/degradation_priors/cell_1_wetted_domain/parameter_response/README.md)和提交前源码/合同/数据manifest SHA已保存；当前只确认提交，尚无八候选终态或后验结论，未复用历史预算。
+
+38703代理首轮核实实际RUNNING/c5、分配4CPU；此时尚无候选/阶段记录，未宣称数值开始或成功。提交源码SHA保持一致，提交后输入快照补充11D prior、迁移审计、posterior draws及各manifest/观测SHA；38694仍由同一代理监控。

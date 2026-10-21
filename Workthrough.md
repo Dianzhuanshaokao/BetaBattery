@@ -312,3 +312,7 @@ PyBaMM26.4.3的部分可逆析锂连续方程在`c_plated=0`边界指向非负�
 ### 固定八候选预算已获批准，恢复执行
 
 用户在结构化问题中明确批准本次固定8候选运行。已将`joule_mj1_7d_coupled_response.json`置为批准并登记授权来源/范围：最多8次RPT＋16次M、CPUcompute、4CPU、24h，失败不补抽，prior/solver/门限不变，不训练posterior；历史预算不复用。输出准备于`results/degradation_priors/cell_1_wetted_domain/parameter_response/`。审批门测试改用独立未批准fixture，8项定向检查通过；模块gnu9/9.3.0、Miniforge/3本轮重新核验可用。此前预算阻塞已解除，完整7D目标恢复进行，后续推断科学门仍保留。
+
+本次已提交Slurm作业38703，脚本`slurm/joule_mj1_7d_response.sbatch`，输出`results/degradation_priors/cell_1_wetted_domain/parameter_response/`；提交源码commit为21a3c4c，SHA清单已保存。原38694与新38703统一交GPT-6-Luna-Max至少60秒间隔只读监控，主线程不改冻结的运行源码或输入；不取消/重启或补抽。提交成功不等于数值完成，实际状态和结果等待代理核验。
+
+轮询代理首轮权威确认38703为RUNNING/c5、AllocCPUS=4、elapsed00:00:44；尚无summary/阶段输出，不把Slurm运行态当候选求解已开始或完成。38694仍RUNNING/c4，elapsed15:22:39。提交源码SHA逐项未变；补记11D prior、迁移审计、posterior/训练manifest、联合draw及观测文件SHA，时间明确为提交后输入快照；消费端仍逐候选核验登记哈希。
