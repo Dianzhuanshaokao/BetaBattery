@@ -66,3 +66,5 @@ RPT100的11D联合posterior draw锚定有效电化学参数和`theta_n/theta_p`�
 可复用`run_coupled_m_cycle`已由两圈CLI与参数响应共用；59项组件检查和38698实际状态的[无求解回放](cell_1_wetted_domain/loss_output_regression/response_api_replay.json)通过。新的`configs/joule_mj1_7d_coupled_response.json`拟执行固定8候选各一次RPT100及两个M循环，范围独立于历史预算，当前拒绝未批准执行。原38666的无外部耦合响应不能冒充此最终耦合模型的结果。
 
 独立审阅后已封闭38666旧purpose的重复执行，追加执行异常非零退出与拒绝状态去续接对象保护；当前相关检查63项通过。前述59项及回放是各自执行时的历史验证范围，不新增模拟预算。
+
+[已接受记录的观测轴适配](cell_1_wetted_domain/loss_output_regression/prediction_alignment_audit.json)已接入原CLI与响应，缺项保持None/mask，默认全覆盖门保持；RPT100锚点与未来验证计数分离。当前只有未来容量2/400、未来RPT0/4、脉冲R0/136，120项相关组件检查不替代剩余前向/识别范围。
