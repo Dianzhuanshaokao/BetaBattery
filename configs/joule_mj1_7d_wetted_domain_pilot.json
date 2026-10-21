@@ -1,0 +1,42 @@
+{
+  "base_pilot_config": "configs/joule_mj1_7d_plating_scale_0p00001.json",
+  "base_pilot_config_sha256": "d279b45344067768b90e3e9798b4539a8712963039da146125a6c891e8a1f396",
+  "source_rpt100_run": "results/degradation_priors/cell_1_pilot/plating_scale_0p00001",
+  "source_rpt100_summary_sha256": "0007915ca6cb5b40855b3237f1e09884a0833e688c148ec1ca753873cc539da2",
+  "ec_partial_molar_volume_m3_mol": 6.667e-05,
+  "ec_stoichiometry": "one_EC_mole_per_SEI_lithium_mole_for_planar_and_crack_SEI",
+  "sei_solid_volume_rule": "half_SEI_mole_per_SEI_lithium_mole",
+  "plated_lithium_solid_volume_rule": "source_commented_out_zero",
+  "amount_tolerance_mol": 2e-09,
+  "volume_tolerance_m3": 1e-11,
+  "tolerance_basis": "bounded numerical allowance above observed M101 inventory-vs-mechanisms residual 1.60335e-9 mol; model-form acceptance remains unproven",
+  "purpose": "cell_1_accessible_domain_two_cycle_feasibility",
+  "cycles": [
+    101,
+    102
+  ],
+  "maximum_m_cycle_attempts": 2,
+  "replace_failed_attempts": false,
+  "stop_on_failure": true,
+  "posterior_or_identifiability_verdict_enabled": false,
+  "accessible_domain_seed": {
+    "accessible_fraction": 1.0,
+    "dry_pore_volume_m3": 0.0,
+    "dry_solid_increment_mol": {
+      "negative_particles_mol": 0.0,
+      "positive_particles_mol": 0.0,
+      "planar_sei_mol": 0.0,
+      "crack_sei_mol": 0.0,
+      "plated_mol": 0.0,
+      "dead_mol": 0.0
+    }
+  },
+  "dry_pools_scope": "increments_since_explicit_RPT100_candidate_anchor_not_known_absolute_pre_anchor_inventory",
+  "area_is_boundary_state_not_eighth_inferred_coordinate": true,
+  "physical_geometry_and_seven_d_prior_unchanged": true,
+  "model_clock": "reset_to_zero_for_each_autonomous_protocol_batch_accumulate_nominal_duration_only",
+  "mixing_hypothesis": "uniform_electrolyte_epsilon_c_multiplier_preserving_spatial_profile_shape",
+  "pore_rule": "old_accessible_end_pore_equals_new_accessible_pore_plus_new_dry_pore_increment",
+  "local_boundary_rule": "new_domain_is_fully_wetted_keep_old_beta_in_provenance",
+  "source_equivalence_claimed": false
+}

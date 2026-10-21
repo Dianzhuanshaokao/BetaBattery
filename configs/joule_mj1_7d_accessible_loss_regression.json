@@ -1,0 +1,11 @@
+{
+  "purpose": "cell_1_accessible_loss_output_regression",
+  "pilot_contract": "configs/joule_mj1_7d_wetted_domain_pilot.json",
+  "pilot_contract_sha256": "b24b3e30bba3bb2e17b7886fd345c9efccba0f70d2bb8cab74cbdebde4982ee2",
+  "preceding_run_summary": "results/degradation_priors/cell_1_wetted_domain/coupled_cycles/summary.json",
+  "preceding_run_summary_sha256": "413eec5f62d5b38aaf468d711f7d983c865dd0c114ad34326acac8dc0979ebe2",
+  "maximum_m_cycle_attempts": 2,
+  "replace_failed_attempts": false,
+  "stop_on_failure": true,
+  "scope": "new bounded technical regression after correcting full-area SEI and plating mol/Ah outputs; original failed attempt retained; no candidate replacement or scientific-contract changes"
+}
