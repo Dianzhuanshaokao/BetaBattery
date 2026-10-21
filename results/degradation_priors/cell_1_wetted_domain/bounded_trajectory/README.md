@@ -28,3 +28,5 @@ sbatch slurm/joule_mj1_7d_response.sbatch \
 本目录README及小型manifest/审计可选择入Git；native状态、轨迹、完整summary和Slurm日志保留本机复现。失败保留完整traceback和最后已接受记录，不能将开始记录当作完成事件。
 
 本次stdout/stderr为`slurm_logs/mj1_7d_response-38705.out/.err`。38705与38694交同一GPT-6-Luna-Max代理至少60秒间隔只读监控，失败不自动重提；27项运行源和输入保持冻结，终态后才核对实际覆盖、接受门、检查点与预算关闭。
+
+首次权威查询已确认38705为RUNNING/c5、4CPU/1任务、24h上限（elapsed00:01:15）；该调度状态不代表RPT或任一M周期完成。27项源与8项输入SHA复查一致。
