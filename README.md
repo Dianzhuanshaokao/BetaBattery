@@ -38,6 +38,8 @@
 
 后续RPT放电接口为`experimental`：[可达域forward](src/degradation/joule_mj1_wetted_domain_forward.py)的`run_coupled_rpt_discharge`与M共用局部状态、Li/EC及全锂接受门，要求显式提供SOC脉冲后的合格满充原生Solution；允许RPT500完整放电但不允许M501，不将500圈当作EOL。组件检查已通过，RPT准备过程和后续RPT数值执行仍未验证。
 
+[SOC源充入电量接口与审计](results/degradation_priors/cell_1_pulse_probe/README.md#源充入电量接口)已保留fresh/RPT100–400两模式各18项电量、扣脉冲累计量及来源行列/SHA，RPT500缺测；Ah单位为来源公式/容量尺度推定。该数据不提供完整时序，原有SOC/R观测与模型准备假设保持原合同。
+
 ## Stage A1 阶段性产物：实测 0.1C Q–V → 标准化编码 → SBI 参数后验
 
 | 阶段 | 产物与入口 | 状态及解读边界 |

@@ -65,6 +65,7 @@ Joule 的跨电芯共享/分层 7D 结构尚待确认，不能将旧"十颗 VITO
 
 - Joule 公开 M/D/H 为名义协议，未恢复完整 ageing waveform/静置/日历时间；不能把总容量或 500 圈表变成精确长期回放。每 100 圈 RPT 为观测身份；初始内部状态与准备过程未知时不强行赋 RPT 退化或置零。**Joule 现有 Q–V 始于 100 圈，不称真实 fresh BOL。**
 - cell 1 的 `joule_mj1_ageing_observation.py` 候选电阻仅覆盖官方导出器处理且有实际SOC辅助表的 RPT100–400；500圈原始压差只作探索性记录。`joule_mj1_pulse_diagnostic.py` 只定义模型事件及取样资格，不凭名义SOC、Q–V或旧清洗时间生成波形；`joule_mj1_7d_comparison.py` 只输出容量/R的对齐残差，不定义似然或参数真值。
+- pulse源loader另返回fresh/RPT100–400各模式18项原始充入电量与官方扣脉冲累计量、行列号及SHA，RPT500为NaN/false mask；Ah由官方公式和容量尺度推定，表内无单位明示。附加字段不改变冻结candidate观测/原SOC/R；缺少逐事件日志，不能据模式表块拼接真实时间/电流或偷偷替换模型SOC准备假设。
 - `joule_mj1_pulse_diagnostic.py::run_nominal_rpt_pulse` 另提供从显式PyBaMM状态运行单个rest–2C/10s–rest名义脉冲的入口，`extract_nominal_pulse_diagnostic` 分列模型首样点与10秒末端电压降；不能把任一值自动送入上述严格源对齐残差，源样点经过时间与目标SOC准备状态仍须核实。
 - 共享/分层 7D 及工厂规模/分层待确认；旧 VITO 六层 6000 主干/120000 分叉、`sbi_lg_mj1/bol_comparison` 与 VITO 0.5C 锚定/90→10% 初始化的**实现**属 §1 的未验收骨架（曾删除、2026-10-13 回滚），其**结果**按根 §1/data §1 保留为后线证据，不自动迁移、不改名为 Joule。VITO 长期工况含 17.23 天空档/driving 未复原，不能默认补成连续寿命。
 - 未来完整执行的 RPT 时间/退化单独记录，控制循环/EOL/reward 时间与 RPT 记账分开。数据字段保留 9D P2D、10D belief、9D std、4D 双动作、3D diagnostics/risks、6D privileged、11D/7D 参数与环境/来源——这些是 Stage B–F 的目标合同（根 §5），当前**无实现**。

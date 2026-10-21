@@ -14,6 +14,7 @@ from degradation.joule_mj1_protocol import CELL_1_STAGE_CODES
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
+SOC_PULSE_CHARGE_CORRECTION_AH = 0.019344
 
 
 def _sha256(path: Path) -> str:
@@ -123,7 +124,19 @@ def load_cell_1_pulse_resistance_observations(
         raise ValueError("pulse row time-column evidence differs from the registered audit")
     resistance = np.empty((6, 2, 17), dtype=np.float64)
     actual_soc = np.full((6, 2, 17), np.nan, dtype=np.float64)
+    source_charge_increment = np.full((6, 2, 18), np.nan, dtype=np.float64)
+    source_cumulative_net_charge = np.full((6, 2, 18), np.nan, dtype=np.float64)
+    source_charge_available = np.zeros((6, 2), dtype=bool)
     source_sha256 = {}
+    source_charge_sources = [
+        {
+            "rpt_cycle": record["rpt_cycle"],
+            "relative_path": record["soc_relative_path"],
+            "sha256": record["soc_sha256"],
+            "available": False,
+        }
+        for record in audit["sources"]
+    ]
     for checkpoint, record in enumerate(audit["sources"]):
         if record["rpt_cycle"] != checkpoint * 100:
             raise ValueError("cell 1 DCIR checkpoint order differs from source audit")
@@ -167,17 +180,22 @@ def load_cell_1_pulse_resistance_observations(
             # suffix in every stage-prefix group. SOC_Data integrates each
             # 18-row mode with the source's 0.019344 Ah pulse correction.
             for mode_index in range(2):
-                charge = np.asarray(
+                charge_increment = np.asarray(
                     [float(soc_rows[mode_index * 18 + row + 1][0]) for row in range(18)],
                     dtype=np.float64,
                 )
-                if not np.isfinite(charge).all() or np.any(charge <= 0):
+                if not np.isfinite(charge_increment).all() or np.any(charge_increment <= 0):
                     raise ValueError("nonpositive or nonfinite SOC source charge")
+                cumulative_net_charge = charge_increment.copy()
                 for row in range(1, 18):
-                    charge[row] += charge[row - 1] - 0.019344
+                    cumulative_net_charge[row] += (
+                        cumulative_net_charge[row - 1] - SOC_PULSE_CHARGE_CORRECTION_AH
+                    )
                 actual_soc[checkpoint, mode_index] = np.round(
-                    100.0 * charge[:-1] / charge[-1], 2
+                    100.0 * cumulative_net_charge[:-1] / cumulative_net_charge[-1], 2
                 )
+                source_charge_increment[checkpoint, mode_index] = charge_increment
+                source_cumulative_net_charge[checkpoint, mode_index] = cumulative_net_charge
         except (ValueError, IndexError) as exc:
             raise ValueError(f"invalid cell 1 SOC source: {soc_path.name}") from exc
         if (
@@ -187,6 +205,8 @@ def load_cell_1_pulse_resistance_observations(
             or np.any(actual_soc[checkpoint] >= 100)
         ):
             raise ValueError(f"cell 1 SOC extraction is outside valid increasing range: {soc_path.name}")
+        source_charge_available[checkpoint] = True
+        source_charge_sources[checkpoint]["available"] = True
         source_sha256[record["soc_relative_path"]] = soc_digest
     return {
         "cell_id": 1,
@@ -196,6 +216,34 @@ def load_cell_1_pulse_resistance_observations(
         "nominal_soc_targets_pct": np.arange(40.0, 80.1, 2.5),
         "actual_soc_targets_pct": actual_soc,
         "resistance_ohm": resistance,
+        "source_charge_increment_ah": source_charge_increment,
+        "source_cumulative_net_charge_ah": source_cumulative_net_charge,
+        "source_charge_available": source_charge_available,
+        "source_charge_provenance": {
+            "sources_by_rpt_cycle": source_charge_sources,
+            "column_index_zero_based": 0,
+            "column_number_one_based": 1,
+            "row_numbers_1based_by_mode": {
+                "0.1C": list(range(2, 20)),
+                "0.5C": list(range(20, 38)),
+            },
+            "unit": "Ah",
+            "unit_basis": (
+                "Inferred, not explicit in the headerless source table: official v1.0.4 "
+                "SOC_Data treats these values as charge increments and subtracts "
+                "Q_pulse=0.019344 in the same unit; the scale is consistent with the "
+                "source cell's Retention_RPT capacity and the 3.5 Ah, 2C pulse context."
+            ),
+            "pulse_charge_correction_ah": SOC_PULSE_CHARGE_CORRECTION_AH,
+            "time_axis_available": False,
+            "current_samples_available": False,
+            "time_or_current_reconstructed": False,
+            "chronology_verified": False,
+            "chronology_note": (
+                "The source table groups 18 charge values by mode but has no timestamp, "
+                "current, or event column; cross-mode execution chronology remains unknown."
+            ),
+        },
         "source_sha256": source_sha256,
         "extraction": "official_v1.0.4_pre_minus_pulse_voltage_over_7_a",
         "official_extractor_rpt_cycles": np.asarray([100, 200, 300, 400], dtype=np.int64),
