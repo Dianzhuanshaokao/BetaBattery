@@ -392,3 +392,7 @@ cell 1 7D候选观测快照：从SHA核验的官方raw retention和relaxation/DC
 M152独立诊断[入口](scripts/joule_mj1_7d_cycle_diagnostic.py)、[10项定向测试](tests/test_joule_mj1_7d_cycle_diagnostic.py)、[未批准合同](configs/joule_mj1_7d_cycle_diagnostic.json)和[提案索引](results/degradation_priors/cell_1_wetted_domain/cycle_diagnostic/README.md)已可审阅。先缺模块RED，再实现GREEN，保存异常的丢账回归亦RED→GREEN；通过py_compile与10项CPU替身检查，未运行DFN。读取实际M151的源SHA/资格、唯一prior和handoff重建、实际未批准CLI退出1且无科学输出的[准备核查](results/degradation_priors/cell_1_wetted_domain/cycle_diagnostic/readiness_audit.json)通过。源native与旧产物不改，新的两case只提议内部减步次数5/10，等待明确批准；新增目录只保留README/小型准备JSON，正式测试保留，无临时检出剩余或新数值预算消耗。
 
 用户已批准M152固定两case独立预算及5/10唯一数值控制，authorization已登记；模块和CPUcompute实时状态复核通过，尚未据此声称数值完成，旧38705/38694预算保持关闭。
+
+M152诊断作业38708已终态：[报告/审计](results/degradation_priors/cell_1_wetted_domain/cycle_diagnostic/README.md)核实4:18、2 M/0RPT/0M153、两case各6/6及所有接受门，原5也通过，旧故障未复现；不能据此宣布10为修复。30源/11输入/4安装源码SHA、12步骤60数组、2检查点SHA及186维末态核查通过；两case容量差8.56e−10Ah，反应/全锂池余额约4e−13mol。错误分支仅有22项组件/替身证据，本次真实case没有触发错误callback。预算已关闭，原设置的描述性链覆盖未来容量52/400，未来RPT/R仍缺，未生成posterior。
+
+38708执行源c2d943a，清单因第三方包路径假设错误在提交后用inspect补记，post_submission时点与原错误如实保留，源码/输入未变且审计匹配，未重提。summary中输入manifest SHA指父运行38705，非38708自身manifest，两者路径和SHA均已核对。约16.5MB状态/完整summary/轨迹/日志保留本机，约33KB审计与小型索引/manifest选择入Git，未产生需清理的临时检出；Luna终态核验后已结束。

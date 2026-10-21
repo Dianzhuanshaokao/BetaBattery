@@ -137,4 +137,6 @@
 
 `joule_mj1_7d_cycle_diagnostic.json`为M152的独立受控合同：SHA绑定38705的接受M151原生状态、summary/manifest和原科学输入，固定original_solver/extended_backtracking两case，各执行M152一次，唯一对照量为Casadi safe的max_step_decrease_count=5/10。最多2 M/0RPT，不执行M153，不替补、不训练；本次已获明确批准，不能复用剩余47次。消费入口为`scripts/joule_mj1_7d_cycle_diagnostic.py`。
 
-用户已明确批准本次M152诊断的5/10控制与独立2M预算，authorization登记单次范围；不授权额外重跑、替补、M153或posterior。70ed7ea保留此前false合同，当前true仅登记本次批准。
+用户曾明确批准本次M152诊断的5/10控制与独立2M预算，authorization登记单次范围；不授权额外重跑、替补、M153或posterior。70ed7ea保留最初false提案，c2d943a保留本次执行时true合同。
+
+38708两case预算已耗尽关闭（2 M、0RPT、0M153，两个case均接受但未复现旧故障），execution_approved=false并登记budget_consumed；执行时批准合同由c2d943a保留。结果不自动采用10为全局设置，也不授权继续推进。

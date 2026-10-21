@@ -1,6 +1,6 @@
 # M152求解失败的独立受控诊断提案
 
-**状态：用户已批准，准备提交，尚无数值结果。** [合同](../../../../configs/joule_mj1_7d_cycle_diagnostic.json)绑定38705已接受M151的原生状态、summary/manifest SHA及原base/domain科学输入；不使用M152失败态，不复用剩余47次预算。
+**终态：38708两个case均完成并接受，但未复现原M152失败。** Slurm COMPLETED/0、c4、4分18秒；实际2次M152、0RPT、0M153，无额外重跑。[合同](../../../../configs/joule_mj1_7d_cycle_diagnostic.json)已关闭本次批准，旧38705/38694预算不复用。[运行源码/输入快照](source_manifest.json)登记执行提交c2d943a及M151来源。
 
 ## 固定对照
 
@@ -19,12 +19,33 @@
 
 ## 拟用资源与保留
 
-CPUcompute、4CPU、24h上限，固定2次M。README和小型manifest/诊断报告可选择入Git；完整summary、原生接受态、轨迹和Slurm日志保留本机。当前目录只含提案索引与准备核查，不存在计算产物。
+授权资源为CPUcompute、4CPU、24h上限，固定2次M。README和小型manifest/诊断报告可选择入Git；完整summary、原生接受态、轨迹和Slurm日志保留本机。当前产物与核查范围见下方终态记录。
 
-批准后使用已核验模块的[独立sbatch](../../../../slurm/joule_mj1_7d_cycle_diagnostic.sbatch)：
+本次已执行的[独立sbatch](../../../../slurm/joule_mj1_7d_cycle_diagnostic.sbatch)命令如下，预算关闭后不得原样重提：
 
 ```bash
 sbatch slurm/joule_mj1_7d_cycle_diagnostic.sbatch \
   configs/joule_mj1_7d_cycle_diagnostic.json \
   results/degradation_priors/cell_1_wetted_domain/cycle_diagnostic
 ```
+
+## 实际结果与解释边界
+
+[终态审计](diagnostic_audit.json)核实30项源文件、11项输入、4项安装源码及环境版本，12步/60数组的有限值、时间、形状和端点，两个原生检查点SHA及各186维状态读取；原始源/结果未改写。
+
+| case | 六事件/局部状态/边界/锂量门 | M152容量 [Ah] | 全锂池余额 [mol] |
+| --- | --- | ---: | ---: |
+| original_solver（5） | 全部接受 | 3.101118432318 | −4.38399e−13 |
+| extended_backtracking（10） | 全部接受 | 3.101118433174 | −4.13947e−13 |
+
+两个case容量差约8.56e−10 Ah，solver_error_event及failure traceback均为null；内部Newton/linesearch、mxstep及插值warning仍保留在日志。由于原设置5也成功，本次结果不支持将38705失败归因为内部减步上限，或将10作为已验证的必要修复。新批次、节点或初始化数值路径的影响尚未隔离；旧失败点内部状态不可得。
+
+旧M152与本次original_solver的CC1/CV1前缀十分接近：最大容量变化差约2.07e−9 Ah，CV1末时差约1.12e−5 s。来源检查点/参数绑定及聚合初态账相符，仍不能据此前缀判定完整DAE初始化或旧CC2失败路径相同。
+
+保留原始数值设置的original_solver作为描述性链延续：接受记录从38705的M101–151拼接本次M152，未来容量覆盖52/400；RPT100锚点单列，未来RPT和R仍无模型预测，M153及以后保持缺失。该组装只读原记录，不新求解、不筛选实测残差，也不是7D参数后验或完整闭环。
+
+## 来源与保留说明
+
+提交清单初次生成因假定第三方Simulation源码位于包根目录而失败；作业已提交一次，因此随后用实际模块定位补记post_submission快照。Git工作区/源码/输入与授权提交c2d943a一致，审计再次核实SHA；没有为补清单重提作业。此时点说明保留在manifest，不重写成提交前快照。
+
+summary的source_manifest_sha256指输入38705的manifest，其路径在source_paths中；本目录source_manifest.json是38708自身运行快照，二者角色不同，输入SHA已核对匹配。当前批准关闭仅改变授权记账字段，执行时true合同可由c2d943a恢复。完整summary、约16.5MB原生状态、轨迹和日志本机保留，索引/manifest/约33KB审计选择入Git。

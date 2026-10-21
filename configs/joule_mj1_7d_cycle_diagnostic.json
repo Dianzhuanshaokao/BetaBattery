@@ -1,6 +1,6 @@
 {
   "purpose": "cell_1_coupled_cycle_solver_diagnostic",
-  "execution_approved": true,
+  "execution_approved": false,
   "source_run": "results/degradation_priors/cell_1_wetted_domain/bounded_trajectory",
   "source_summary": "results/degradation_priors/cell_1_wetted_domain/bounded_trajectory/summary.json",
   "source_summary_sha256": "8ca60ae45163c38b21ea5ad72f49f423bf186df8e19cca10dcf2f50b8e265532",
@@ -48,5 +48,17 @@
     "scope": "two independentM152 attempts from same acceptedM151;max_step_decrease_count5and10 only;0RPT,noM153,no replacement/extra rerun;CPUcompute4CPU24h",
     "prior_physical_state_mesh_tolerances_and_other_solver_settings_unchanged": true,
     "historical_budgets_reused": false
+  },
+  "budget_consumed": {
+    "slurm_job_id": 38708,
+    "fixed_case_attempts": 2,
+    "m_cycle_attempts": 2,
+    "rpt_attempts": 0,
+    "m153_attempts": 0,
+    "accepted_cases": 2,
+    "extra_rerun_or_replacement_attempts": 0,
+    "scheduler_status": "COMPLETED",
+    "old_m152_failure_reproduced": false,
+    "closed_time_utc": "2026-10-21T14:41:36.738598+00:00"
   }
 }
