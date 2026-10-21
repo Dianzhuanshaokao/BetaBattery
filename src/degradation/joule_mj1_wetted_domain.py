@@ -181,11 +181,43 @@ def build_joule_mj1_wetted_domain_dfn():
             # Experiment CC steps recreate this external-circuit expression.
             self.current_density_with_time = self.current_with_time / self.A_cc
 
+    class AccessibleLossOutputs:
+        def _get_standard_concentration_variables(self, *args, **kwargs):
+            variables = super()._get_standard_concentration_variables(*args, **kwargs)
+            # PyBaMM 26.4.3 uses L_y*L_z, rather than A_cc, in these
+            # inventory outputs. Local concentrations and their RHS remain
+            # unchanged; only total mol/Ah use the accessible volume.
+            fraction = self.param.A_cc / self.param.physical_electrode_area
+            return {
+                name: fraction * value if name.startswith((
+                    "Loss of lithium to ", "Loss of capacity to ",
+                )) else value
+                for name, value in variables.items()
+            }
+
+    class AccessibleSEIGrowth(AccessibleLossOutputs, pybamm.sei.SEIGrowth):
+        pass
+
+    class AccessiblePlating(AccessibleLossOutputs, pybamm.lithium_plating.Plating):
+        pass
+
     model = pybamm.lithium_ion.DFN(options=li2025_7d_model_options(), build=False)
     model.param = AccessibleDomainParameters(model.options)
     model.set_standard_output_variables()
     model.submodels.clear()
-    model.set_submodels(build=True)
+    model.set_submodels(build=False)
+    for key, submodel in list(model.submodels.items()):
+        if isinstance(submodel, pybamm.sei.SEIGrowth):
+            model.submodels[key] = AccessibleSEIGrowth(
+                model.param, submodel.domain, model.options,
+                submodel.phase, cracks=submodel.reaction == "SEI on cracks",
+            )
+        elif isinstance(submodel, pybamm.lithium_plating.Plating):
+            model.submodels[key] = AccessiblePlating(
+                model.param, submodel.domain, submodel.x_average,
+                model.options, submodel.phase,
+            )
+    model.build_model()
     model.variables.update({
         "Joule MJ1 physical electrode area [m2]": model.param.physical_electrode_area,
         "Joule MJ1 accessible electrode area [m2]": model.param.A_cc,

@@ -67,6 +67,40 @@ def test_physical_geometry_nominal_capacity_and_mechanisms_are_preserved(models)
     assert dict(accessible.options) == dict(original.options)
 
 
+@pytest.mark.parametrize("fraction", [0.25, 1.0])
+@pytest.mark.parametrize("key", [
+    "negative primary sei", "negative primary sei on cracks",
+    "negative primary lithium plating",
+])
+def test_side_reaction_loss_outputs_use_accessible_volume(models, fraction, key):
+    original, accessible, base_values = models
+    reference = original.submodels[key]
+    adjusted = accessible.submodels[key]
+    values = base_values.copy()
+    phase = reference.phase_param
+    # Explicit algebraic fixtures, not a proposed MJ1 ageing parameter set.
+    values.update({
+        phase.L_sei_0.name: 5e-9,
+        phase.L_sei_cr0.name: 5e-13,
+        phase.V_bar_sei.name: 5e-5,
+        phase.z_sei.name: 2.0,
+        reference.param.V_bar_Li.name: 1.3e-5,
+    }, check_already_exists=False)
+    args = (pybamm.Scalar(1000), pybamm.Scalar(3)) if "plating" in key else (pybamm.Scalar(1000),)
+    before = reference._get_standard_concentration_variables(*args)
+    after = adjusted._get_standard_concentration_variables(*args)
+    losses = [name for name in before if name.startswith(("Loss of lithium to ", "Loss of capacity to "))]
+    assert len(losses) == 2
+    for name in losses:
+        assert _evaluate(values, after[name], fraction) == pytest.approx(
+            fraction * _evaluate(values, before[name], 1)
+        )
+    for name in before.keys() - set(losses):
+        assert _evaluate(values, after[name], fraction) == pytest.approx(
+            _evaluate(values, before[name], 1)
+        )
+
+
 def test_domain_reduction_conserves_each_solid_lithium_pool():
     wet = SolidLithiumInventory(0.08, 0.07, 1e-4, 2e-4, 1e-6, 2e-6)
     prior_dry = SolidLithiumInventory(0.01, 0.02, 1e-5, 2e-5, 1e-7, 2e-7)
@@ -103,7 +137,7 @@ def test_nonphysical_inventory_cannot_enter_dry_pool(value):
 
 
 def test_domain_handoff_preserves_solid_states_and_maps_liquid_amount():
-    from scripts.joule_mj1_7d_continue import _cache_serialized_state_variables
+    from degradation.joule_mj1_state_transfer import cache_physical_state
 
     solid = pybamm.Variable("probe solid concentration")
     electrolyte = pybamm.Variable("Porosity times concentration [mol.m-3]", scale=1000)
@@ -115,7 +149,7 @@ def test_domain_handoff_preserves_solid_states_and_maps_liquid_amount():
         np.array([0., 1.]), np.array([[0.7, 0.7], [1.2, 1.2], [1.4, 1.4]]), source_model, {}
     )
     original = source.y.copy()
-    _cache_serialized_state_variables(source)
+    cache_physical_state(source)
     target = pybamm.BaseModel()
     target.options = source_model.options.copy()
     target.param = SimpleNamespace(physical_electrode_area=pybamm.Scalar(0.076))
