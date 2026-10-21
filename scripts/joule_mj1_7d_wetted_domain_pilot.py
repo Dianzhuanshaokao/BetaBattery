@@ -12,7 +12,12 @@ import traceback
 
 import numpy as np
 
-from degradation.joule_mj1_ageing_observation import load_cell_1_capacity_observations
+from degradation.joule_mj1_ageing_observation import (
+    load_cell_1_capacity_observations, load_cell_1_7d_candidate_observations,
+)
+from degradation.joule_mj1_7d_comparison import (
+    build_cell_1_7d_candidate_prediction, compare_cell_1_7d_candidate_prediction,
+)
 from degradation.joule_mj1_dryout_bridge import DryoutBoundary
 from degradation.joule_mj1_state_transfer import cache_physical_state
 from degradation.joule_mj1_wetted_domain import (
@@ -212,6 +217,20 @@ def main() -> int:
                 print(json.dumps({"event": "cycle_accepted", "cycle": cycle, "capacity_ah": capacity, "next_fraction": transition.state.accessible_fraction}), flush=True)
             else:
                 summary["status"] = "accessible_domain_two_cycle_completed"
+            accepted = [entry for entry in summary["cycles"] if entry.get("accepted_for_continuation") is True]
+            if accepted:
+                observed = load_cell_1_7d_candidate_observations(data_root=args.data_root)
+                prediction = build_cell_1_7d_candidate_prediction(
+                    observed, cycling_results=accepted, rpt_results=[{
+                        "cycle_number": 100, "accepted_for_continuation": True,
+                        "forward": source["rpt100"],
+                        "dryout_observables": source["rpt100_dryout_observables"],
+                        "boundary_update": summary["rpt100_boundary_update"],
+                    }],
+                )
+                comparison = compare_cell_1_7d_candidate_prediction(observed, prediction, require_complete=False)
+                summary["observation_prediction"] = json.loads(json.dumps(prediction, default=np.ndarray.tolist))
+                summary["observation_comparison"] = json.loads(json.dumps(comparison, default=np.ndarray.tolist))
     except Exception as exc:
         summary["status"] = "failed"
         summary["exception"] = f"{type(exc).__name__}: {exc}"

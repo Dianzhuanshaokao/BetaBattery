@@ -20,6 +20,10 @@ from degradation.joule_mj1_7d_forward import (
 from degradation.joule_mj1_dryout_observables import extract_joule_mj1_dryout_observables
 from degradation.li2025_7d_parameters import PARAMETER_ORDER, load_li2025_7d_prior
 from degradation.joule_mj1_dryout_bridge import DryoutBoundary
+from degradation.joule_mj1_ageing_observation import load_cell_1_7d_candidate_observations
+from degradation.joule_mj1_7d_comparison import (
+    build_cell_1_7d_candidate_prediction, compare_cell_1_7d_candidate_prediction,
+)
 from degradation.joule_mj1_state_transfer import cache_physical_state
 from degradation.joule_mj1_wetted_domain import (
     ACCESSIBLE_DOMAIN_INPUT, SolidLithiumInventory, build_joule_mj1_wetted_domain_dfn,
@@ -184,6 +188,18 @@ def _run_coupled_cycles(candidate, template, config, domain, rpt, rpt_obs, attem
         state = solved["continuation_solution"].last_state
         cache_physical_state(state)
     attempt["metrics"] = metrics
+    observed = load_cell_1_7d_candidate_observations()
+    prediction = build_cell_1_7d_candidate_prediction(
+        observed, cycling_results=attempt["cycles"], rpt_results=[{
+            "cycle_number": 100, "accepted_for_continuation": True,
+            "forward": rpt, "dryout_observables": rpt_obs,
+            "boundary_update": attempt["rpt100_boundary_update"],
+        }],
+    )
+    comparison = compare_cell_1_7d_candidate_prediction(observed, prediction, require_complete=False)
+    # The calculation API uses numpy; run reports store ordinary JSON arrays.
+    attempt["observation_prediction"] = json.loads(json.dumps(prediction, default=np.ndarray.tolist))
+    attempt["observation_comparison"] = json.loads(json.dumps(comparison, default=np.ndarray.tolist))
     return "completed_physical_state_valid"
 
 
