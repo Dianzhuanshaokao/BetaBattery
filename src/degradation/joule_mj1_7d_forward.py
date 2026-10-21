@@ -39,6 +39,73 @@ class NamedForwardEventError(RuntimeError):
     """Raised internally when a nominal CC/CV event did not complete."""
 
 
+def _solver_error_callback(pybamm_module: Any) -> Any:
+    """Create a callback recorder without importing PyBaMM at module import time."""
+
+    callback_base = pybamm_module.callbacks.Callback
+
+    class SolverErrorRecorder(callback_base):
+        def __init__(self):
+            self.exception: Exception | None = None
+            self.event: dict[str, Any] | None = None
+
+        @staticmethod
+        def _log_value(value: Any) -> Any:
+            if isinstance(value, np.generic):
+                value = value.item()
+            if isinstance(value, (tuple, list)):
+                return [SolverErrorRecorder._log_value(item) for item in value]
+            if value is None or isinstance(value, (str, int, float, bool)):
+                return value
+            return str(value)
+
+        def on_experiment_error(self, logs: Mapping[str, Any]) -> None:
+            error = logs.get("error")
+            if isinstance(error, Exception):
+                self.exception = error
+                exception_type = type(error).__name__
+                exception_message = str(error)
+                error_traceback = error.__traceback__
+                formatted_traceback = (
+                    "".join(traceback.format_exception(
+                        type(error), error, error_traceback
+                    ))
+                    if error_traceback is not None
+                    else None
+                )
+            else:
+                fallback = RuntimeError(
+                    "PyBaMM experiment-error callback did not provide logs['error']"
+                )
+                self.exception = fallback
+                exception_type = "unknown"
+                exception_message = str(fallback)
+                formatted_traceback = None
+
+            fields = {
+                "cycle number": "cycle_number",
+                "step number": "step_number",
+                "step operating conditions": "step_operating_conditions",
+                "step duration": "step_duration",
+                "elapsed time": "elapsed_time",
+                "experiment time": "experiment_time",
+            }
+            metadata = {
+                target: self._log_value(logs[source])
+                for source, target in fields.items()
+                if source in logs
+            }
+            self.event = {
+                "event": "pybamm_experiment_solver_error",
+                "exception_type": exception_type,
+                "exception_message": exception_message,
+                "traceback": formatted_traceback,
+                **metadata,
+            }
+
+    return SolverErrorRecorder()
+
+
 def _cycle_number(value: Any, allowed: range | tuple[int, ...], name: str) -> int:
     if isinstance(value, bool) or not isinstance(value, (int, np.integer)):
         raise ValueError(f"{name} must be an integer")
@@ -503,9 +570,13 @@ class JouleMj1SevenDForward:
         simulation = None
         solution = None
         failure: Exception | None = None
+        solver_error_callback = _solver_error_callback(self.pybamm)
         try:
             simulation = self._simulation(key, specs)
             kwargs = {"calc_esoh": False}
+            # PyBaMM 26.4.3 adds its default LoggingCallback when this callback is
+            # supplied, so the existing stderr diagnostics remain enabled.
+            kwargs["callbacks"] = solver_error_callback
             if self._wetting_inputs is not None:
                 kwargs["inputs"] = dict(self._wetting_inputs)
             if starting_solution is not None:
@@ -514,6 +585,34 @@ class JouleMj1SevenDForward:
         except Exception as exc:
             failure = exc
             solution = self._partial_solution(simulation, starting_solution)
+        if solver_error_callback.exception is not None and failure is None:
+            # Experiment.solve may report a later-step SolverError to callbacks,
+            # return the accumulated partial Solution, and not raise to its caller.
+            failure = solver_error_callback.exception
+
+        solver_error_event = solver_error_callback.event
+        failed_step_index = None
+        if solver_error_event is not None:
+            step_number = solver_error_event.get("step_number")
+            if (
+                isinstance(step_number, list)
+                and step_number
+                and not isinstance(step_number[0], bool)
+                and isinstance(step_number[0], int)
+            ):
+                step_index = step_number[0] - 1
+                if isinstance(step_index, int) and 0 <= step_index < len(specs):
+                    failed_step_index = step_index
+                    solver_error_event["failed_active_phase"] = specs[step_index]["phase"]
+                    solver_error_event["not_attempted_phases"] = [
+                        spec["phase"] for spec in specs[step_index + 1 :]
+                    ]
+                else:
+                    solver_error_event["failed_active_phase"] = None
+                    solver_error_event["not_attempted_phases"] = None
+            else:
+                solver_error_event["failed_active_phase"] = None
+                solver_error_event["not_attempted_phases"] = None
 
         try:
             step_solutions = self._new_cycle_steps(solution, starting_solution)
@@ -525,7 +624,7 @@ class JouleMj1SevenDForward:
         evidence = []
         for index, spec in enumerate(specs):
             if index >= len(steps) or index >= len(step_solutions):
-                evidence.append({
+                missing = {
                     "phase": spec["phase"],
                     "event_completed": False,
                     "actual_termination": "missing_step_solution",
@@ -536,7 +635,16 @@ class JouleMj1SevenDForward:
                     "discharge_capacity_change_ah": None,
                     "throughput_capacity_ah": [],
                     "throughput_capacity_change_ah": None,
-                })
+                }
+                if index == failed_step_index:
+                    missing["actual_termination"] = "solver_error"
+                    missing["execution_status"] = "failed_active_phase"
+                elif (
+                    failed_step_index is not None
+                    and index > failed_step_index
+                ):
+                    missing["execution_status"] = "not_attempted"
+                evidence.append(missing)
                 continue
             try:
                 evidence.append(self._step_evidence(spec, steps[index], step_solutions[index]))
@@ -550,6 +658,16 @@ class JouleMj1SevenDForward:
                 if failure is None:
                     failure = exc
 
+        if solver_error_event is not None:
+            for index, row in enumerate(evidence):
+                if index == failed_step_index:
+                    row["event_completed"] = False
+                    row["actual_termination"] = "solver_error"
+                    row["execution_status"] = "failed_active_phase"
+                elif failed_step_index is not None and index > failed_step_index:
+                    row["event_completed"] = False
+                    row["actual_termination"] = "not_attempted"
+                    row["execution_status"] = "not_attempted"
         incomplete = [row["phase"] for row in evidence if not row.get("event_completed", False)]
         if len(step_solutions) != len(specs) or incomplete:
             if failure is None:
@@ -594,4 +712,5 @@ class JouleMj1SevenDForward:
             "continuation_solution": solution if completed else None,
             "failure_message": failure_message,
             "failure_traceback": failure_traceback,
+            "solver_error_event": solver_error_event,
         }
