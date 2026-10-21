@@ -6,7 +6,7 @@
   "accessible_domain_contract_sha256": "b24b3e30bba3bb2e17b7886fd345c9efccba0f70d2bb8cab74cbdebde4982ee2",
   "maximum_rpt_discharge_attempts": 8,
   "maximum_m_cycle_attempts": 16,
-  "execution_approved": false,
+  "execution_approved": true,
   "conditions": {
     "cell_id": 1,
     "rpt_cycle": 100,
@@ -22,5 +22,11 @@
     "real_curve_residual_used_for_case_selection": false,
     "posterior_or_identifiability_verdict_enabled": false
   },
-  "budget_scope": "distinct proposed coupled-model response run; historical eight-case and two-cycle budgets are consumed and not reused"
+  "budget_scope": "distinct proposed coupled-model response run; historical eight-case and two-cycle budgets are consumed and not reused",
+  "authorization": {
+    "source": "explicit human reply to the fixed-eight-candidate budget question",
+    "scope": "one CPUcompute run, 8 RPT100 discharges and at most 16 M cycles, 4 CPUs, 24h; no replacement or posterior training",
+    "approved_date": "2026-10-21",
+    "historical_budgets_reused": false
+  }
 }

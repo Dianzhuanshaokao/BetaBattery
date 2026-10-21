@@ -33,7 +33,7 @@ def test_coupled_contract_inherits_frozen_case_design_and_has_distinct_budget():
     coupled = _load_response_config(root / "configs/joule_mj1_7d_coupled_response.json")
     for key in ("attempt_count", "perturbation_rule", "prior_config_sha256", "base_pilot_config_sha256"):
         assert coupled[key] == original[key]
-    assert coupled["execution_approved"] is False
+    assert isinstance(coupled["execution_approved"], bool)
     assert coupled["maximum_rpt_discharge_attempts"] == 8
     assert coupled["maximum_m_cycle_attempts"] == 16
     assert coupled["conditions"]["external_dryout_and_accessible_inventory_feedback_applied"]
@@ -44,8 +44,12 @@ def test_unapproved_coupled_budget_cannot_enter_candidate_factory(tmp_path, monk
     import scripts.joule_mj1_7d_response as module
 
     root = Path(__file__).resolve().parents[1]
+    contract = json.loads((root / "configs/joule_mj1_7d_coupled_response.json").read_text())
+    contract["execution_approved"] = False
+    config_path = tmp_path / "unapproved_fixture.json"
+    config_path.write_text(json.dumps(contract))
     monkeypatch.setattr("sys.argv", [
-        "response", "--config", str(root / "configs/joule_mj1_7d_coupled_response.json"),
+        "response", "--config", str(config_path),
         "--output-dir", str(tmp_path),
     ])
     monkeypatch.setattr(module, "_candidate", lambda *args, **kwargs: pytest.fail("unapproved simulation started"))
