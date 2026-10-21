@@ -390,3 +390,5 @@ cell 1 7D候选观测快照：从SHA核验的官方raw retention和relaxation/DC
 38694终态已核实并保留[小型终态审计](results/degradation_priors/cell_1_pulse_whole_cell_handoff/terminal_audit.json)：24h TIMEOUT，无summary/trajectory，26行完整stderr与空stdout SHA保留，mode/phase及物理原因未知。预算耗尽，未重提，Luna监控已结束。原29项SHA终态后核查一致，随后将隔离callback补丁集成为9f64827；与已验证345a145两文件逐字相同，无新DFN，临时/tmp worktree在干净且无依赖后删除，可由提交恢复。根模块规范及结果索引已同步，不把原退出码0:0写成成功。
 
 M152独立诊断[入口](scripts/joule_mj1_7d_cycle_diagnostic.py)、[10项定向测试](tests/test_joule_mj1_7d_cycle_diagnostic.py)、[未批准合同](configs/joule_mj1_7d_cycle_diagnostic.json)和[提案索引](results/degradation_priors/cell_1_wetted_domain/cycle_diagnostic/README.md)已可审阅。先缺模块RED，再实现GREEN，保存异常的丢账回归亦RED→GREEN；通过py_compile与10项CPU替身检查，未运行DFN。读取实际M151的源SHA/资格、唯一prior和handoff重建、实际未批准CLI退出1且无科学输出的[准备核查](results/degradation_priors/cell_1_wetted_domain/cycle_diagnostic/readiness_audit.json)通过。源native与旧产物不改，新的两case只提议内部减步次数5/10，等待明确批准；新增目录只保留README/小型准备JSON，正式测试保留，无临时检出剩余或新数值预算消耗。
+
+用户已批准M152固定两case独立预算及5/10唯一数值控制，authorization已登记；模块和CPUcompute实时状态复核通过，尚未据此声称数值完成，旧38705/38694预算保持关闭。

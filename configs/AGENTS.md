@@ -135,4 +135,6 @@
 
 38705长区间预算已终态关闭：实际1 RPT＋52 M，M101–151接受、M152求解失败。execution_approved=false，budget_consumed记账，47次未用M不可复用；原批准配置由a5fe6a2保留，不将Slurm COMPLETED当作99圈完成。
 
-`joule_mj1_7d_cycle_diagnostic.json`为M152的独立受控提案：SHA绑定38705的接受M151原生状态、summary/manifest和原科学输入，固定original_solver/extended_backtracking两case，各执行M152一次，唯一对照量为Casadi safe的max_step_decrease_count=5/10。当前未批准，最多2 M/0RPT，不执行M153，不替补、不训练；科学选择和预算均须单独确认，不能复用剩余47次。消费入口为`scripts/joule_mj1_7d_cycle_diagnostic.py`。
+`joule_mj1_7d_cycle_diagnostic.json`为M152的独立受控合同：SHA绑定38705的接受M151原生状态、summary/manifest和原科学输入，固定original_solver/extended_backtracking两case，各执行M152一次，唯一对照量为Casadi safe的max_step_decrease_count=5/10。最多2 M/0RPT，不执行M153，不替补、不训练；本次已获明确批准，不能复用剩余47次。消费入口为`scripts/joule_mj1_7d_cycle_diagnostic.py`。
+
+用户已明确批准本次M152诊断的5/10控制与独立2M预算，authorization登记单次范围；不授权额外重跑、替补、M153或posterior。70ed7ea保留此前false合同，当前true仅登记本次批准。

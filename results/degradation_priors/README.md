@@ -79,6 +79,6 @@ RPT100的11D联合posterior draw锚定有效电化学参数和`theta_n/theta_p`�
 
 [首个长M区间38705](cell_1_wetted_domain/bounded_trajectory/README.md)已停止于M152 CC2求解失败：实际1 RPT/52 M、M101–151共51圈接受，预算关闭，47次未用M不可复用；1550个轨迹数组与51个原生检查点SHA已核查，最大逐圈Li余额约8e−13 mol。接受前缀回放仅提供51/400未来容量，未完成99圈、未来RPT或7D后验；原失败不改写。
 
-[M152受控诊断提案](cell_1_wetted_domain/cycle_diagnostic/README.md)绑定同一M151接受态，拟对照Casadi safe内部减步次数5/10，最多2次M、0RPT、不M153；当前未批准/未提交，不复用38705预算，也不根据实测拟合残差筛选。
+[M152受控诊断](cell_1_wetted_domain/cycle_diagnostic/README.md)绑定同一M151接受态，对照Casadi safe内部减步次数5/10，最多2次M、0RPT、不M153；本次数值控制和独立预算已获用户批准，不复用38705预算，也不根据实测拟合残差筛选。
 
 [38694脉冲回归终态](cell_1_pulse_whole_cell_handoff/README.md#终态与预算)为24h TIMEOUT，无summary/轨迹；0.1C/0.5C实际模式与停止阶段均不可定位，没有模型R结果。预算耗尽、不自动重提。终态后已集成forward原始SolverError捕获9f64827（22项组件/替身检查），未改变本次历史结论。

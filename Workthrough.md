@@ -398,3 +398,5 @@ Luna溯源确认PyBaMM非首步SolverError经callback写stderr后返回部分解
 38694已由Luna核实TIMEOUT：集群本地2026-10-20 21:59:17至21日21:59:18，24h01s，主0:0/batch CANCELLED0:15，stderr明确时限终止；无summary/trajectory、stdout空，实际mode/phase未知。原29 SHA再次核实后，callback隔离补丁已合入主分支9f64827，两文件与345a145完全相同；临时worktree已干净移除，提交可恢复，不重复运行未改的22项检查。轮询代理终态核验后已结束，无取消/重提。后续需用新的脉冲执行合同，不能把本次超时当作source-matched R证据。
 
 M152诊断入口完成先RED后GREEN；10项纯替身检查通过，包含源资格、严格预算、固定两case与checkpoint保存异常不丢cycle账。审阅移除重复7D数值常量，改由唯一prior JSON/loader及源SHA核对；case各自重载同一M151，源失败M152不可消费。主线程的真实源只读准备核查和未批准CLI拒绝通过；此前两次手工核查调用未同步helper新增prior参数，仅发生TypeError、未进行反序列化/构造/求解，修正调用后核查通过。配置仍false，未提交；下一步仅待该数值控制及独立预算批准。
+
+用户已明确批准独立两caseM152诊断及5/10减步控制，授权字段已登记。提交前再核实gnu9/9.3.0、Miniforge/3与CPUcompute可用，保持case各一次、0RPT、不M153/不补抽/不额外重跑，物理/状态/其他solver设置及门限沿原合同；准备绑定授权提交后排入CPUcompute。
