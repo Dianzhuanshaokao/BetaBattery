@@ -370,3 +370,5 @@ cell 1 7D候选观测快照：从SHA核验的官方raw retention和relaxation/DC
 该检查点改动的生产调用关键字、审计绑定源码SHA、38694的29项冻结源SHA、6份修改Markdown的169个本地目标和diff-check均核查通过；检查点回放JSON约2KB保留，临时状态已清理。模块规范同步了八候选/双候选已运行的状态与检查点的边界语义，未改变科学合同。
 
 长M区间入口准备：复用原响应CLI，新增固定base/1RPT/99M/101–199的独立purpose与[未批准合同](configs/joule_mj1_7d_bounded_trajectory.json)，沿用原科学数值与空间平均修复，固定在RPT200前停止。Luna只负责脚本并已结束；原八候选/双候选范围与预算门保留。主线程复核diff、合同SHA、JSON/AST及[实际未批准CLI拒绝](results/degradation_priors/cell_1_wetted_domain/bounded_trajectory/readiness_audit.json)，退出1且未写科学产物；没有新Slurm、数值运行或测试套件，不声称长区间已通过。新增目录仅README/小型准备审计，配置未授权执行；根索引与双文档已同步，原raw/轨迹/状态未改。
+
+固定基准长区间独立预算已获用户批准，授权来源/1RPT＋99M/4CPU/24h范围已登记；当前批准与7ed0f01准备阶段false合同分别保留，旧核查未改写。提交前模块和CPUcompute实时可用性已核实，尚未据此声称数值完成。

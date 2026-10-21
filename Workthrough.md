@@ -350,3 +350,5 @@ AST与CLI帮助核查、已有38698真实M102状态的无求解保存/重载回�
 下一项具体交付是同一基准候选RPT100→M101–M199的原入口支持及独立合同，不改变prior、11D/隐藏初态、solver或逐批门。最多1 RPT＋99 M，CPUcompute/4CPU/24h，失败停止、不补抽/重试，到199止且不跨RPT200；仅检验纵向前向/守恒/成本，不宣称7D识别完成。合同execution_approved=false，[提案目录](results/degradation_priors/cell_1_wetted_domain/bounded_trajectory/README.md)已预留，代码由Luna有界修改原响应入口，完成后主线程核对拒绝门与文档，再依根§7请求用户批准新预算。当前未提交作业。
 
 原入口支持与固定范围校验已完成，Luna修改后结束任务；主线程核查diff、继承合同SHA、JSON/AST，并实际执行未批准CLI，按预期退出1且无summary/轨迹/状态写入。仅内存派生新执行范围，冻结的两圈科学合同未改。新purpose复用已回归的平均修复及原耦合门；没有数值执行或测试套件。目录README、配置规范与根索引已同步；下一步等待这次独立预算确认，已消耗运行不复用。
+
+用户已明确批准固定基准长区间运行；本次合同置为approved并登记authorization，范围仍是1 RPT＋99 M/4CPU/24h、失败停止、无补抽或重试。提交前module avail核实gnu9/9.3.0与Miniforge/3，CPUcompute分区up；保持38694原冻结依赖，准备记录提交源码/输入SHA后提交。

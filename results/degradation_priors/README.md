@@ -77,4 +77,4 @@ RPT100的11D联合posterior draw锚定有效电化学参数和`theta_n/theta_p`�
 
 耦合响应入口已补接受门后的精简检查点保存及逐圈summary发布，[已有原生状态回放](cell_1_wetted_domain/loss_output_regression/README.md#响应检查点保存与重载)核实SHA、数组、状态缓存及拒绝覆盖。该产物保存能力不等于完整restart入口；38704旧结果没有原生末态，无法直接推进M103，预算也不复用。
 
-[首个长M区间提案](cell_1_wetted_domain/bounded_trajectory/README.md)预留固定基准候选的独立RPT100→M101–M199，最多1 RPT/99 M，原科学数值与逐批门保持，终止于RPT200前；合同未批准、未提交。该前向稳定性阶段不是7D后验或完整闭环验收。
+[首个长M区间运行](cell_1_wetted_domain/bounded_trajectory/README.md)为固定基准候选的独立RPT100→M101–M199，最多1 RPT/99 M，原科学数值与逐批门保持，终止于RPT200前；用户已明确批准本次独立预算，实际执行范围见运行索引。该前向稳定性阶段不是7D后验或完整闭环验收。

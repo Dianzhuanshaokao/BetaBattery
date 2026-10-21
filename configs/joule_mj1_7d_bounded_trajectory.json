@@ -15,7 +15,7 @@
   "maximum_rpt_discharge_attempts": 1,
   "maximum_m_cycle_attempts": 99,
   "spatial_average_backend": "upstream_5813_backport_for_26.4.3",
-  "execution_approved": false,
+  "execution_approved": true,
   "conditions": {
     "same_joint_11d_draw_and_rpt100_hidden_state_hypothesis": true,
     "same_seven_d_prior_mode": true,
@@ -33,5 +33,12 @@
     "job_time_limit": "24:00:00"
   },
   "budget_scope": "Proposed independent one-candidate technical trajectory:one RPT100 discharge and at most99 M attempts101..199;stop on any rejected gate or program failure,no replacement/resume/retry under this budget;consumed38703/38704 budgets not reused. Native compact checkpoint and accepted boundary metadata persist after each accepted cycle.",
-  "authorization_required": "Explicit human approval required under project AGENTS section7;code/config availability does not authorize execution."
+  "authorization_required": "Explicit human approval required under project AGENTS section7;code/config availability does not authorize execution.",
+  "authorization": {
+    "source": "explicit human structured reply approving fixed baseline long-interval run",
+    "approved_date": "2026-10-21",
+    "scope": "one CPUcompute run;fixed base candidate;at most1 RPT100 discharge and99 M attempts101..199;4CPU,24h;stop on failure,no replacement/retry",
+    "prior_solver_initial_state_and_balance_tolerances_unchanged": true,
+    "historical_budgets_reused": false
+  }
 }
