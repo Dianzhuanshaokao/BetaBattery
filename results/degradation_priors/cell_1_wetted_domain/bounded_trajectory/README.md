@@ -30,3 +30,7 @@ sbatch slurm/joule_mj1_7d_response.sbatch \
 本次stdout/stderr为`slurm_logs/mj1_7d_response-38705.out/.err`。38705与38694交同一GPT-6-Luna-Max代理至少60秒间隔只读监控，失败不自动重提；27项运行源和输入保持冻结，终态后才核对实际覆盖、接受门、检查点与预算关闭。
 
 首次权威查询已确认38705为RUNNING/c5、4CPU/1任务、24h上限（elapsed00:01:15）；该调度状态不代表RPT或任一M周期完成。27项源与8项输入SHA复查一致。
+
+## 运行中的首两圈检查点核查
+
+[交接审计](checkpoint_handoff_audit.json)读取本作业实际接受的M101/M102精简状态，核实SHA、186维有限状态、缓存不改数组、边界与handoff重建、机械LAM及provenance，M101边界目标与M102原生起点比例一致。未新建模型、运行ODE/DAE或restart作业；27项源/8项输入SHA保持。审计的summary哈希只标识当时读入的运行快照，后续summary会更新；首两圈核查不替代99圈终态验收。

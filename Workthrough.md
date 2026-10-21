@@ -356,3 +356,19 @@ AST与CLI帮助核查、已有38698真实M102状态的无求解保存/重载回�
 批准合同提交a5fe6a2；作用域加载/JSON/AST、与7ed0f01仅批准字段差异、29项旧冻结源SHA及bash语法/diff核查通过。Slurm提交返回38705，[运行清单](results/degradation_priors/cell_1_wetted_domain/bounded_trajectory/source_manifest.json)记录27项源SHA、8项输入、安装backend SHA与环境版本；提交不代表完成。38705与38694由同一Luna代理至少60秒间隔监控，不新增代理或预算，不取消/重试；源依赖冻结，终态核验后登记实际尝试及关闭预算。
 
 Luna首次合并查询确认38705已RUNNING/c5、4CPU/1任务、24h上限，elapsed00:01:15；尚无周期接受结论。38694仍RUNNING/c4、elapsed19:43:39。38705的27项源与8项输入SHA再次匹配，资源计量暂未返回CPU/RSS，不能据此推断计算利用率。
+
+### 长区间运行中的检查点与完整目标复核
+
+38705已实际生成接受的M101/M102原生检查点。主线程独立读入SHA核验的文件，核实186维状态有限、物理缓存不改变数组，重建AccessibleDomainBoundary和WettedDomainHandoff并核对机械LAM/provenance。原生域比例与下一边界比例分列，M101边界目标与M102起点一致；27项源/8项输入仍匹配。[此时点审计](results/degradation_priors/cell_1_wetted_domain/bounded_trajectory/checkpoint_handoff_audit.json)只覆盖首两圈，summary SHA是持续运行中的读入快照，不作为最终summary哈希。未新建求解或restart作业。
+
+只读核对GitHub[#15](https://github.com/Dianzhuanshaokao/BetaBattery/issues/15)、[#14](https://github.com/Dianzhuanshaokao/BetaBattery/issues/14)、[#13](https://github.com/Dianzhuanshaokao/BetaBattery/issues/13)和[#5](https://github.com/Dianzhuanshaokao/BetaBattery/issues/5)：#15正文的观测依赖写为#13，但#13实际是11D验证提案，观测/R资格由#14跟踪。未外部写入或改动Issue。当前用户已限定cell 1，81颗共享/分层属于后续范围，不作为本次单电芯工程推进的前置门。
+
+| 原始目标要求 | 当前证据 | 尚未证明或缺口 |
+| --- | --- | --- |
+| 100圈11D SBI作为输入 | `load_cell_1_100_cycle_11d_input`返回SHA绑定的1000个联合draw，保留相关性 | 当前运行固定draw942；7D推断尚未传播整份11D不确定性 |
+| 原登记7D机理/prior | 来源审计、参数映射、耦合状态/库存门、38704修复后双候选短协议 | Li2025参考条件数值等价和长期/网格收敛未验收；当前7D技术网格x_n/x_p=5、x_s=3、r_n/r_p=10 |
+| 单电芯容量与R观测 | 冻结容量/实际SOC/R及各自来源，缺测mask保留 | R选中样点精确时刻与准备历史、测量误差/模型失配合同未冻结 |
+| 7D SBI参数识别 | 7D prior与前向候选运行层已实现 | 尚无7D训练/推断算法及预算、观测模型或7D posterior工件；不能用固定候选替代 |
+| 识别后的协议仿真闭环 | M/D/H与RPT名义列表已有来源；38705运行首个长M区间 | 尚无识别后候选、101–500全覆盖及后续RPT200–500闭环；名义步骤仍不冒充实测连续波形 |
+
+下一顺序为等待38705成本/长期状态证据及38694脉冲接口终态，再冻结单电芯的11D/隐状态条件化或边缘化、观测误差与推断合同。当前两项活跃作业是外部状态依赖，目标保持active，不因局部审计或短协议通过标记完成。

@@ -1,0 +1,80 @@
+{
+  "kind": "running_trajectory_initial_checkpoint_handoff_audit",
+  "observed_at_utc": "2026-10-21T09:49:25.759612+00:00",
+  "slurm_job_id": 38705,
+  "scope": "Read-only first2 accepted native checkpoints and JSON handoff reconstruction while job runs;no model build,ODE/DAE or new budget.",
+  "observed_mutable_summary_sha256": "259c9782735534e049f7d32e874c4e8978ad6e9a284df9bef2034b93cdbd91a5",
+  "summary_hash_scope": "point-in-time read;summary will change as job progresses",
+  "source_manifest_sha256": "f5576cadb1d970f2b7d8f369503e164b8a8b693ee4be31e7c2992669b9cb7acf",
+  "source_and_input_sha_checks_passed": 35,
+  "audited_cycles": [
+    101,
+    102
+  ],
+  "records": [
+    {
+      "completed_cycle": 101,
+      "state_path": "base_m101_state.pkl",
+      "state_sha256": "f80dded34c1daf640f42ccb8798d96a245b1a733b1afa2d494f9b53b15cad8af",
+      "state_shape": [
+        186,
+        1
+      ],
+      "state_finite_and_cache_preserves_arrays": true,
+      "state_native_domain_fraction": 0.9993969301176543,
+      "next_boundary_domain_fraction": 0.9986513336304123,
+      "handoff_reconstructed_from_record": true,
+      "mechanical_lam_increment_mol": 2.6991041700839687e-06,
+      "continuation_state_provenance": {
+        "cell_id": 1,
+        "completed_cycle": 101,
+        "completed_event": "m_cycle_complete",
+        "protocol_code": "M",
+        "state_kind": "pybamm_solution",
+        "source": "joule_mj1_7d_forward.run_m_cycle"
+      },
+      "state_cache_report": {
+        "kind": "physical_state_vector_name_cache",
+        "state_variable_count": 24,
+        "source_model_name": "Joule MJ1 DFN with accessible domain",
+        "state_model_expression_cache_rebuilt": true,
+        "source_model_count": 1,
+        "scientific_state_modified": false
+      }
+    },
+    {
+      "completed_cycle": 102,
+      "state_path": "base_m102_state.pkl",
+      "state_sha256": "a37d5b607e50832d719be6c12e4df26e6510450c5bd9985c6ae95ad355b4c628",
+      "state_shape": [
+        186,
+        1
+      ],
+      "state_finite_and_cache_preserves_arrays": true,
+      "state_native_domain_fraction": 0.9986513336304123,
+      "next_boundary_domain_fraction": 0.9981686805880545,
+      "handoff_reconstructed_from_record": true,
+      "mechanical_lam_increment_mol": 4.956943540553952e-06,
+      "continuation_state_provenance": {
+        "cell_id": 1,
+        "completed_cycle": 102,
+        "completed_event": "m_cycle_complete",
+        "protocol_code": "M",
+        "state_kind": "pybamm_solution",
+        "source": "joule_mj1_7d_forward.run_m_cycle"
+      },
+      "state_cache_report": {
+        "kind": "physical_state_vector_name_cache",
+        "state_variable_count": 24,
+        "source_model_name": "Joule MJ1 DFN with accessible domain",
+        "state_model_expression_cache_rebuilt": true,
+        "source_model_count": 1,
+        "scientific_state_modified": false
+      }
+    }
+  ],
+  "adjacent_cycle_target_fraction_matches_prior_boundary": true,
+  "restart_consumer_or_new_job_executed": false,
+  "full_99_cycle_acceptance_or_posterior_claimed": false,
+  "source_files_and_state_arrays_unchanged": true
+}

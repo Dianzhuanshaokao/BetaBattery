@@ -374,3 +374,7 @@ cell 1 7D候选观测快照：从SHA核验的官方raw retention和relaxation/DC
 固定基准长区间独立预算已获用户批准，授权来源/1RPT＋99M/4CPU/24h范围已登记；当前批准与7ed0f01准备阶段false合同分别保留，旧核查未改写。提交前模块和CPUcompute实时可用性已核实，尚未据此声称数值完成。
 
 长区间作业已提交为**38705**，CPUcompute/4CPU/24h，[运行记录](results/degradation_priors/cell_1_wetted_domain/bounded_trajectory/README.md)与27项源/8项输入SHA快照已保存；源码a5fe6a2为实际批准配置，安装PyBaMM26.4.3平均文件未改。仅确认提交，尚无99圈完成/接受结论。原29项冻结源SHA未变，模块/范围加载/AST/bash语法/diff核查通过；未新增求解预算或补抽。轮询交同一Luna代理，科学产物仍只保留本机，新增小型manifest和索引纳入Git。
+
+38705运行中首两圈[检查点交接审计](results/degradation_priors/cell_1_wetted_domain/bounded_trajectory/checkpoint_handoff_audit.json)已完成：M101/M102原生检查点SHA匹配，186维状态有限且缓存后数组不变，边界/下一圈handoff/机械LAM/provenance均可重建。原生域→边界目标比例分别为0.9993969301→0.9986513336与0.9986513336→0.9981686806，跨圈目标一致；35项源/输入SHA仍匹配。只读加载产生一项NumPy数组转标量弃用提示，没有数值求解、源改写或新作业；约3KB审计保留，native状态仍本机保存。该时点summary SHA随运行更新，非最终结果证据；尚未实现独立restart消费者或证明99圈完成。
+
+完整目标验收矩阵已写入Workthrough：单电芯范围不再被81颗共享/分层选择误阻塞；明确当前draw942及粗网格技术链的验证范围，7D posterior、整份11D不确定性传播、观测误差/源R口径与完整后续RPT仍未验收。GitHub只读核对发现#15观测依赖所写#13与实际Issue职责不符（#14才是观测/R）；仅登记本地，未外部写入。
