@@ -80,6 +80,8 @@
 
 保持 `configs/mj1_li2025_7d_informative_prior.json` 的 7D prior 不变，不因换数据集而改维度/数值。机理为 SEI、干涸/电解液损失、析锂-剥离-死锂、正负极 LAM、颗粒开裂/裂纹面 SEI；依据 Li et al. (2025)，DOI `10.1038/s41467-025-57968-3`、Zenodo `14995785`。
 
+`src/calibration/joule_mj1_7d_prior.py`为同一注册prior的实验性Torch接口，密度针对log10坐标，调用者显式提供Generator；不重新登记数值/相关性，不授权7D训练。CPU接口验证范围与精度边界见[校准模块规范](src/calibration/AGENTS.md)。
+
 本节同时约束 `src/degradation/` 的参数律实现（LAM 比例项、负极 kcr 温度函数、25 °C 活化能冻结等）。`src/degradation/li2025_7d_parameters.py` 已提供 prior 抽样/坐标转换、严格 PyBaMM 键映射和机理选项；对应组件测试不等同于完整 MJ1 ageing DFN、Joule 标定或 posterior 验收。当前 `get_base_params_mj1()` 仍是 11D BOL 参数底座，缺少老化模型所需键及若干固定力学/析锂参数；不得从 M50/O’Kane、VITO 或旧工厂默认值自动补齐。相关工厂/EOL 模块仍无活跃回归测试或 Joule 运行证据；7D 老化参数与 11D RPT 有效参数不是同一个后验。退役与恢复沿革见 [Achieve 历史记录](Achieve.md#2026-10-13-joule-实现退役记录)。
 
 所有正参数在 log10 坐标采用有限支撑三角分布，Table-3 五耦合 best-fit 为众数（不是均值），`Full_Exp2_NC_SA` LHS 扫描边界为端点：

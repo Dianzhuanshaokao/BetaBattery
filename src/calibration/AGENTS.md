@@ -4,6 +4,8 @@
 
 主线是 Joule LG_MJ1 25°C 的 SBI_0.1C：新 SNPE/NSF 识别名义100–500圈 RPT 的11D当前有效参数。不是调用旧1C权重得到新鲜BOL，也不是已识别7D ageing。
 
+`joule_mj1_7d_prior.py`另提供实验性7D Torch先验适配，仅复用唯一注册JSON及`load_li2025_7d_prior()`，供后续7D SBI接口使用；当前没有7D训练器、posterior或识别后闭环。此组件不改变本节11D已执行合同。
+
 当前权威实现按流程收拢：`sbi_0p1c_observation.py` 负责来源登记与 Q–V 编码，`sbi_0p1c_prior.py` 负责 prior、参数坐标解码和初态映射，`sbi_0p1c_simulation.py` 负责 DFN、pilot、正向诊断和候选模拟，`sbi_0p1c_training.py` 负责冻结数据集校验与 SNPE/NSF 训练。posterior/evaluator、split、region exploration、real identification、closed loop 保持独立职责。旧 `intake`、`preparation`、`initial_state`、`dfn_pilot`、`diagnostics`、`dataset` 模块仅保留兼容转发，不再承载算法。
 
 完成405条来源登记、401条观测编码及64候选原作者box诊断。联合prior与准平衡初态通过既有检查；新prior作业37226的32/32候选完成实际DFN初始化和完整命名CC-CV终止，无几何/起始过压/采样反向。实测经验包络32.7%，模型适用性/11D可辨识性未验收；本小批预算已结束，不自动放量。**2026-10-13 已交付并执行**：训练作业38056、posterior评估作业38073；这只是**权重与逐维描述量**，Joule 7D 标定、模型适用性与11D可辨识性仍未交付。同日 `sbi_0p1c_real_identification` 以作业38078首次合上“实测→反演→正向”闭环（development cell 1 第100圈，3次DFN，全Q RMS 33.1–46.1 mV）——真实曲线无11D真值，同样不构成验收。根AGENTS §3/§4是参数权威，不在此复写范围表。
@@ -38,6 +40,7 @@
 - `sbi_0p1c_closed_loop`（2026-10-13 新增，作业38121）把同一闭环扩到**全部 401 条**编码曲线并出指标汇总。与 `sbi_0p1c_real_identification` 是**两个职责、两份预算**，不是同一入口的两个模式：单曲线版按登记规则锁定一条曲线并冻结 `piece`/`expected_cell_id`，本模块则要求 `identification.piece == "all"`、按 `records.csv` 登记顺序取每一条 `encoded_not_inferred` 行（`enumerate_observations` 逐条比对 `report.json` 字段、源成员与观测 SHA，4 条未编码记录只保留原因不作修补），**按曲线本身的观感挑入选或排除都会被拒绝**。协议不额外推断：登记成员路径 `<prefix>/<prefix>_<cell>.csv` 的前缀就是该电芯到本圈的协议史，`protocol_of` 取该圈对应的字母（对全部 405 行核验 `prefix == history[:k+1]`，0 处不符）。抽样用 `sample_batched` 按 `condition_chunk`（默认32）分块，某块抛错时**降级为逐列重试**，因此 sbi 的 `num_accepted.min()` 跨条件卡死只会拖慢而不会让整批作废；仍失败的曲线记入 `failures.csv` 并计数，**不补抽、不替换**。`failures.csv` 收录**每个阶段**的所有非 ok 记录：`posterior_sampling`、`forward_coordinate_selection`、以及正向求解失败 `forward_solve`（带 `label` 列，因为同一曲线按标签可失败多次）；正向失败同时以 `status=failed` 整行留在 `metrics.csv`。每条曲线 3 次正向（均值 + `theta_p_init` 10%/90% 分位抽样）加 1 次共享参数基线；基线取各曲线 posterior 均值的逐维均值，出域时退回距其最近的单曲线均值并登记 `mode`/`source_index`，**基线是本次运行的派生量，不是新拟合、新先验或新预算**。汇总按 overall/分片/圈数/协议四组给出 median 与 q10–q90，`verdict_emitted: false`、`parameter_truth_available: false`、`acceptance_threshold: null`，开发片按片单列（38078 已用过其中一条，**不是盲测**）。正向经 `multiprocessing` spawn 池并行（每 worker 重建 PyBaMM 模型，`maxtasksperchild=64` 限内存），单次失败只影响该 (曲线,标签)。产物 `results/SBI_0.1C/closed_loop/`，`summary.json` 不带自身哈希表、`manifest.json` 收全量 `files_sha256`。**作业38121 结果**（CPUcompute/c9，`00:57:31`）：1604 次求解 1598 成功 / 6 失败——2026-10-14 按 `metrics.csv` 复核为 `posterior_draw_high` 5 次、`posterior_draw_low` 1 次（cell 22 / 200 圈）；历史原因记录为 `'Event exceeded in initial conditions'`（起点已越过 2.5 V），以 `status=failed` 整行留在 `metrics.csv`；**38121 发布时 `failures.csv` 只登记"从未走到正向"的曲线，故该文件为 0 行**——这不代表零失败，6 条在 `metrics.csv` 里。此分工已按用户决定在代码中修正（`forward_solve` 记录写进 `failures.csv`，`forward_solves_failed` 与文件读同一来源），**但已发布的 38121 产物不改写、不重跑**，因此那份 `failures.csv` 仍是表头-only，须按本节说明读。全 Q RMS 中位 `posterior_mean` 57.4 / `draw_low` 27.0 / `draw_high` 31.3 / 基线 60.4 mV，均值是三者最差且随圈数单调变差（46.6→62.3 mV）；基线只在 100/200 圈反优于均值。
 - 诊断可辨识性、独立模拟覆盖和真实Q–V predictive后再发布posterior；弱辨识维度保留不确定性，不静默冻结/改维度。
 - 7D Li2025 对数坐标三角信息先验及 LAM/kcr 参数律保持不变；Joule 跨电芯共享/分层结构待确认。LLI/LAM 缺测按通道独立掩码处理，不借用 VITO 标签。Joule 的 2C/10 s/SOC 分组 R 适配器和参考值仍待验证。
+- `JouleMj1SevenDPrior`实现原七个独立log10三角边际的Torch Distribution，event_shape=(7,)、batch_shape=()；显式注入Torch Generator，sample/log_prob/support/mean/variance只使用原登记顺序和数值。众数不当作均值，log_prob针对log10坐标，不附加物理单位Jacobian。原分布保留float64；sbi0.26.1的process_prior会包装为float32，某些端点往返后可能在原支撑外，保持严格域判断，不裁剪或放宽边界。当前验证范围仅Torch2.11.0+cu128/sbi0.26.1的CPU数学与接口，未验证GPU、训练或DFN。
 - 不将逐RPT有效11D变化自动视为已辨识7D动力学。公开名义协议不是连续真实ageing时序，未知空档/准备状态/RPT退化不猜测为零。
 
 ## 4. 路径、债务与后线
@@ -50,10 +53,12 @@ VITO 的 1C 模型、raw-flow BOL、masked likelihood、exposure 及 DVA 的**�
 
 **2026-10-13 退役（surrogate/Oxford 校准线）**：`run_surrogate_calibration.py`、`surrogate_result_index.py`、`visualize_sampling_shard.py`、`oxford_cp_window_comparison.py` 及对应四个测试已删除。判据是依赖审计：这四个模块在测试之外零消费者（`run_surrogate_calibration` 只被同样已死的 `visualize_sampling_shard` 引用），且不属于根§1/data §1 保护的 legacy 回归。它们是 Oxford/VITO 时代的代理模型标定线，根§4 已判定不套用 Joule。恢复：`git checkout <父提交> -- src/calibration/{run_surrogate_calibration,surrogate_result_index,visualize_sampling_shard,oxford_cp_window_comparison}.py tests/test_{surrogate_calibration,surrogate_result_index,visualize_sampling_shard,oxford_cp_window_comparison}.py`。连带后果：`configs/posterior_sampling_config.json` 失去唯一产出者，现为零引用孤儿（见 configs/AGENTS §3.2）。相邻的 `run_single_comparison`/`run_sequential_calibration`/`plot_predictive_check` 在**第一轮**仍有活性消费者（含 `slurm/run_single_comparison.sbatch`），当时未删；它们在**第二轮**随旧闭环线整体退役。
 
-**2026-10-13 退役（前 Joule 实现，第二轮）**：`src/calibration/` 除 `__init__.py` 与本文件 §1/§3 列出的 15 个 `sbi_0p1c_*.py` 外全部删除（17 个文件，含 `mj1_*.py`、`sbi_engine.py`、`vito_observation.py` 与第一轮留下的上述三个），对应 `scripts/`、`slurm/` 与测试同步退役。判据同第一轮：AST 求被测模块 → 求跨 `src/scripts/slurm/configs/data` 的消费者集合 → ⊆ 删除集合者判死；套件删除前后全绿，故"过期"按"被测主体已死"定义。逐组清单、data/ 断链登记与恢复命令见根 `AGENTS.md` §6.4。`src/calibration/` 现只服务 SBI_0.1C 主线。
+**2026-10-13 退役（前 Joule 实现，第二轮）**：`src/calibration/` 除 `__init__.py` 与本文件 §1/§3 列出的 15 个 `sbi_0p1c_*.py` 外全部删除（17 个文件，含 `mj1_*.py`、`sbi_engine.py`、`vito_observation.py` 与第一轮留下的上述三个），对应 `scripts/`、`slurm/` 与测试同步退役。判据同第一轮：AST 求被测模块 → 求跨 `src/scripts/slurm/configs/data` 的消费者集合 → ⊆ 删除集合者判死；套件删除前后全绿，故"过期"按"被测主体已死"定义。逐组清单、data/ 断链登记与恢复命令见根 `AGENTS.md` §6.4。当前运行主线仍为SBI_0.1C，新增7D先验适配为独立实验性组件，不恢复旧VITO校准线。
 
 ## 5. 验证与卫生
 
 轻量验证命令：`PYTHONPATH=src:. python -m pytest tests/test_sbi_0p1c_*.py -q`。初始状态检查只处理模型参数/初始条件，禁止实际求解；CLI 使用不含 scratch 或旧权重的隔离检出和合成 fixture。
+
+7D先验适配的独立组件检查：`PYTHONPATH=src:. python -m pytest tests/test_joule_mj1_7d_prior.py -q`，仅数学/接口，不生成DFN训练集或训练posterior。
 
 DFN耗时计算只经CPUcompute；结束预算不自动重跑。新增联合采样应测试顺序/分布/几何/OCV域/可复现性与解码，不能只测shape。命名、状态、及时清理继承根AGENTS，不积累重复CLI或一次性审查测试。

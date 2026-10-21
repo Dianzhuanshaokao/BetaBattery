@@ -378,3 +378,7 @@ cell 1 7D候选观测快照：从SHA核验的官方raw retention和relaxation/DC
 38705运行中首两圈[检查点交接审计](results/degradation_priors/cell_1_wetted_domain/bounded_trajectory/checkpoint_handoff_audit.json)已完成：M101/M102原生检查点SHA匹配，186维状态有限且缓存后数组不变，边界/下一圈handoff/机械LAM/provenance均可重建。原生域→边界目标比例分别为0.9993969301→0.9986513336与0.9986513336→0.9981686806，跨圈目标一致；35项源/输入SHA仍匹配。只读加载产生一项NumPy数组转标量弃用提示，没有数值求解、源改写或新作业；约3KB审计保留，native状态仍本机保存。该时点summary SHA随运行更新，非最终结果证据；尚未实现独立restart消费者或证明99圈完成。
 
 完整目标验收矩阵已写入Workthrough：单电芯范围不再被81颗共享/分层选择误阻塞；明确当前draw942及粗网格技术链的验证范围，7D posterior、整份11D不确定性传播、观测误差/源R口径与完整后续RPT仍未验收。GitHub只读核对发现#15观测依赖所写#13与实际Issue职责不符（#14才是观测/R）；仅登记本地，未外部写入。
+
+7D Torch先验适配已交付：[模块](src/calibration/joule_mj1_7d_prior.py)与[正式测试](tests/test_joule_mj1_7d_prior.py)复用唯一JSON/loader，实现原独立log10三角边际的sample/log_prob/support/mean/variance；显式Generator，原分布float64，不变更全局RNG或物理prior。先捕获缺模块RED，再实现并经审阅补充逆CDF/正确Jacobian/稳定方差对照，最终AST及15项CPU数学/接口检查通过；process_prior兼容sbi0.26.1，实测其float32包装会使部分端点往返越出原float64支撑，严格边界保留。已核对本机Torch2.11.0接口及[对应上游Distribution合同](https://github.com/pytorch/pytorch/blob/v2.11.0/torch/distributions/distribution.py)，没有训练/GPU/DFN或新Slurm。Luna完成后已结束，根/模块文档与README已同步；新增两文件均为活跃7D数学组件及回归，保留，无临时CLI/目录/大型结果。该组件不等于7D识别或posterior交付。
+
+该批收尾核对38705的35项源/输入SHA与38694的29项冻结源SHA、5份修改Markdown的165个本地文件目标及git diff --check均通过。模块约5.5KB、测试约8.9KB均保留；未变更运行依赖，未重复运行已通过且未改的定向检查。

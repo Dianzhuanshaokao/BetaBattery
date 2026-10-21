@@ -372,3 +372,13 @@ Luna首次合并查询确认38705已RUNNING/c5、4CPU/1任务、24h上限，elap
 | 识别后的协议仿真闭环 | M/D/H与RPT名义列表已有来源；38705运行首个长M区间 | 尚无识别后候选、101–500全覆盖及后续RPT200–500闭环；名义步骤仍不冒充实测连续波形 |
 
 下一顺序为等待38705成本/长期状态证据及38694脉冲接口终态，再冻结单电芯的11D/隐状态条件化或边缘化、观测误差与推断合同。当前两项活跃作业是外部状态依赖，目标保持active，不因局部审计或短协议通过标记完成。
+
+### 7D先验到Torch/SBI的接口
+
+现有旧rollout不包含当前可达域/干涸耦合，不能直接消费本次状态；其升级还需独立执行合同。当前并行补齐识别链中已确定、且不依赖新科学选择的7D先验适配：唯一JSON及已有loader继续权威，新增Torch Distribution只提供原七个独立log10三角边际的sample/log_prob/support/mean/variance，不引入新prior、误差、loss或训练器。
+
+Luna只拥有`src/calibration/joule_mj1_7d_prior.py`和对应正式测试，先捕获missing-module RED再实现GREEN；只做CPU数学/接口验证，不运行DFN、训练、GPU或抽样数据作业。调用者显式提供Torch Generator，保持全局RNG不变；参数众数与分布均值分别处理，密度针对log10坐标。现有两项作业27源及输入保持冻结；本接口不授权posterior训练或声明已完成7D识别。
+
+推断合同准备另有两个应保留的边界：一是SBI可用模拟训练对逼近后验，无需先写出解析似然，但真实输入的生成假设及模型失配仍须明确（[独立方法综述](https://arxiv.org/html/1911.01429v3)、[sbi方法入口](https://sbi.readthedocs.io/en/stable/how_to_guide/06_choosing_inference_method.html)、[失配诊断](https://sbi.readthedocs.io/en/stable/how_to_guide/18_model_misspecification.html)）；11D既有确定性训练决定不自动冻结新的7D误差/训练合同。二是论文PDF第12页明确SOC脉冲在最终充电/完整放电前，当前11D起点对应后者；`joule_mj1_7d_pulse_probe.py`则从模型RPT100放电末态重新准备SOC，已明示source_matched=false。因此其RPT100探针是数值接口证据，不能作为同一次源RPT100脉冲的正向重放。后续R定义/特征合同需分别确定RPT100历史/条件角色与RPT200后的未来预测角色，当前观测快照与mask保持原样。
+
+适配器与正式测试已交付，先捕获missing-module RED，最终AST与15项定向CPU检查通过。根线程审阅并要求补充SciPy逆CDF、正确物理坐标Jacobian对照和稳定方差式，已纳入最终检查；不重复运行已通过且未改的测试。process_prior实测接受7D分布并转float32，端点精度边界保留显式检查；没有GPU、DFN或训练执行。Luna任务完成已结束，根/模块规范与README同步为experimental组件；现有训练合同和运行源未改。

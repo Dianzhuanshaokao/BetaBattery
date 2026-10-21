@@ -24,6 +24,7 @@
 | 已耦合7D局部参数响应 | experimental | [响应入口](scripts/joule_mj1_7d_response.py)完成[38703固定八候选](results/degradation_priors/cell_1_wetted_domain/parameter_response/README.md)：8 RPT＋15 M，7候选通过原两圈门、负极LAM在M101余额门拒绝，未补抽。已发现安装版空间平均缺陷，库存/LAM需修复后重验；[双候选独立合同](configs/joule_mj1_7d_spatial_average_regression.json)已获批准并提交38704，[修复回归记录](results/degradation_priors/cell_1_wetted_domain/spatial_average_regression/README.md)已核实基准/负极LAM两候选均通过原门，Li余额约1e−12 mol；修复后全八候选及长期验证仍缺。135项相关组件检查通过，没有7D posterior。 |
 | 7D耦合结果与观测轴对齐 | experimental | [预测组装/比较](src/degradation/joule_mj1_7d_comparison.py)保留完整源轴，未预测点用None和独立mask，默认要求完整覆盖；[38698记录审计](results/degradation_priors/cell_1_wetted_domain/loss_output_regression/prediction_alignment_audit.json)确认未来容量2/400、未来RPT0/4、脉冲R0/136，RPT100锚点单列。120项相关检查通过；没有7D likelihood/posterior。 |
 | Joule 完整五通道观测与 7D posterior | planned | cell 1 容量/电阻部分观测已冻结；LLI/LAM缺测，源脉冲样点时刻未证实，模型同口径R与数值likelihood未就绪；见 [AGENTS.md §4](AGENTS.md#4-7d-退化机理与信息先验) |
+| 7D先验的Torch/SBI接口 | experimental | [注册prior适配](src/calibration/joule_mj1_7d_prior.py)保留原独立log10三角边际、显式Generator与严格支撑；[15项CPU组件检查](tests/test_joule_mj1_7d_prior.py)覆盖逆CDF/密度/矩/域/接口。原分布float64，sbi0.26.1会包装float32；仅完成数学接口，未训练7D posterior |
 | Stage B–F 全寿命工厂、代理、安全控制与 RUL | defined_not_implemented | 目标合同见 [AGENTS.md §5](AGENTS.md#5-后续-stage-bf-目标合同尚非-joule-完成结果)；仓库骨架无 Joule 验证 |
 | VITO 旧生产线 | legacy | 数据边界见 [`data/VITO_MJ1/AGENTS.md`](data/VITO_MJ1/AGENTS.md)；代码退役记录见 [Achieve.md](Achieve.md#2026-10-13-joule-实现退役记录) |
 
