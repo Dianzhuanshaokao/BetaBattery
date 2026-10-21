@@ -368,3 +368,5 @@ cell 1 7D候选观测快照：从SHA核验的官方raw retention和relaxation/DC
 耦合响应检查点留存：`scripts/joule_mj1_7d_response.py`在接受门后复用现有compact cloudpickle保存，核对SHA/重载数组/物理缓存并逐圈发布summary，拒绝周期/边界不保存，同名文件及孤儿检查点目录拒绝覆盖。保存的是边界映射前的DFN末态，记录仍携带已接受boundary_update、机械LAM和provenance，round_trip_verified不等于restart消费者验收。已有38698 M102原生状态的[无求解回放审计](results/degradation_priors/cell_1_wetted_domain/loss_output_regression/response_checkpoint_audit.json)核实186维末态逐元素相同、源SHA/数组未变及拒绝行为；临时约8MB检查点在/tmp内随回放清理，仅小型JSON保留。AST及CLI帮助核查通过，Luna完成只读语义审阅；本次未跑测试套件或新DFN，未证明完整生产者数值执行或实现restart consumer。38704旧产物无检查点，不能借本修复直接续跑或复用已耗尽预算。
 
 该检查点改动的生产调用关键字、审计绑定源码SHA、38694的29项冻结源SHA、6份修改Markdown的169个本地目标和diff-check均核查通过；检查点回放JSON约2KB保留，临时状态已清理。模块规范同步了八候选/双候选已运行的状态与检查点的边界语义，未改变科学合同。
+
+长M区间入口准备：复用原响应CLI，新增固定base/1RPT/99M/101–199的独立purpose与[未批准合同](configs/joule_mj1_7d_bounded_trajectory.json)，沿用原科学数值与空间平均修复，固定在RPT200前停止。Luna只负责脚本并已结束；原八候选/双候选范围与预算门保留。主线程复核diff、合同SHA、JSON/AST及[实际未批准CLI拒绝](results/degradation_priors/cell_1_wetted_domain/bounded_trajectory/readiness_audit.json)，退出1且未写科学产物；没有新Slurm、数值运行或测试套件，不声称长区间已通过。新增目录仅README/小型准备审计，配置未授权执行；根索引与双文档已同步，原raw/轨迹/状态未改。

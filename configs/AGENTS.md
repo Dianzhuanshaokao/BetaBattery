@@ -128,3 +128,5 @@
 `joule_mj1_7d_spatial_average_regression.json`为上游空间平均数学修复后的独立双候选提案，SHA绑定38703原summary及原设计/物理合同，限定base与negative_lam_rate、最多2 RPT＋4 M，显式启用26.4.3回移植。本次用户已明确批准并登记authorization，不复用/替补38703；不授权prior/solver/门限变化或posterior。
 
 空间平均双候选38704预算已消费关闭（2 RPT/4 M、无补抽），原批准合同与源码由567c9ab/source_manifest保留。当前execution_approved=false并记录budget_consumed，后续新增运行需独立合同和授权。
+
+`joule_mj1_7d_bounded_trajectory.json`继承相同参数设计/可达域合同，提议独立固定基准候选的RPT100→M101–M199，最多1次RPT/99次M，启用已回归的空间平均修复。失败停止、无补抽/重试，不跨RPT200、不训练posterior；execution_approved=false时必须在候选与backend构造前拒绝。它不扩展旧预算，也不把名义协议升级为实测波形。

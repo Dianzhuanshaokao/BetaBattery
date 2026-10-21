@@ -1,0 +1,30 @@
+{
+  "kind": "bounded_trajectory_readiness_audit",
+  "scope": "Contract/hash/AST review and actual unapproved CLI rejection only;no approved execution,solver,backend numerical regression or Slurm submission.",
+  "implementation": {
+    "path": "scripts/joule_mj1_7d_response.py",
+    "sha256": "a5f49b56afd03e1165793e1b69c4974602995bfc1549c42943190b57cd7c46e6"
+  },
+  "contract": {
+    "path": "configs/joule_mj1_7d_bounded_trajectory.json",
+    "sha256": "f1c2c1771738367a51d3588bc5a847f84b384f8c29141848d85f53c645d4d095",
+    "execution_approved": false,
+    "fixed_candidate": "base",
+    "rpt_attempt_cap": 1,
+    "m_attempt_cap": 99,
+    "first_m_cycle": 101,
+    "last_m_cycle": 199
+  },
+  "verification": {
+    "JSON_and_AST_parsed": true,
+    "inherited_contract_hashes_match": true,
+    "unapproved_CLI_returncode": 1,
+    "unapproved_CLI_error": "coupled response implementation is ready; its distinct CPU budget is not approved",
+    "no_summary_trajectory_or_state_created": true
+  },
+  "limitations": [
+    "No approved or longer-interval numerical run.",
+    "No restart consumer or RPT200 transition.",
+    "No7Dposterior or identifiability verdict."
+  ]
+}

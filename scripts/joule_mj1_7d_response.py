@@ -91,6 +91,7 @@ def _load_response_config(path):
     if config.get("purpose") in (
         "cell_1_coupled_domain_seven_d_parameter_response_not_inference",
         "cell_1_spatial_average_two_case_regression",
+        "cell_1_coupled_domain_bounded_trajectory",
     ):
         design_path = _path_from_contract(config["response_design"])
         if _sha256(design_path) != config["response_design_sha256"]:
@@ -253,12 +254,15 @@ def _execute_response(args, response_config, output_dir) -> int:
         raise FileExistsError("response output exists; use another semantic directory")
     if response_config.get("purpose") == "cell_1_rpt100_m101_seven_d_parameter_response_not_inference":
         raise ValueError("legacy response budget was consumed by job 38666; it cannot be executed again")
-    regression = response_config.get("purpose") == "cell_1_spatial_average_two_case_regression"
-    count = 2 if regression else 8
+    purpose = response_config.get("purpose")
+    regression = purpose == "cell_1_spatial_average_two_case_regression"
+    bounded_trajectory = purpose == "cell_1_coupled_domain_bounded_trajectory"
+    count = 1 if bounded_trajectory else (2 if regression else 8)
     if (
-        response_config.get("purpose") not in (
+        purpose not in (
             "cell_1_coupled_domain_seven_d_parameter_response_not_inference",
             "cell_1_spatial_average_two_case_regression",
+            "cell_1_coupled_domain_bounded_trajectory",
         )
         or response_config.get("attempt_count") != count
         or response_config.get("replace_failed_candidates") is not False
@@ -289,17 +293,30 @@ def _execute_response(args, response_config, output_dir) -> int:
         failure = json.loads(preceding.read_text())["attempts"][6]
         if failure["case"] != "negative_lam_rate" or failure["status"] != "cycle_boundary_rejected":
             raise ValueError("spatial-average regression requires the preserved negative-LAM rejection")
+    if bounded_trajectory and (
+        response_config.get("case_names") != ["base"]
+        or response_config.get("ageing_cycle_range") != [101, 199]
+        or response_config.get("maximum_rpt_discharge_attempts") != 1
+        or response_config.get("maximum_m_cycle_attempts") != 99
+        or response_config.get("spatial_average_backend") != "upstream_5813_backport_for_26.4.3"
+    ):
+        raise ValueError("bounded-trajectory response scope differs")
     domain_path = _path_from_contract(response_config["accessible_domain_contract"])
     if _sha256(domain_path) != response_config["accessible_domain_contract_sha256"]:
         raise ValueError("accessible-domain scientific contract SHA differs")
     domain = json.loads(domain_path.read_text())
+    expected_m_cycle_attempts = 99 if bounded_trajectory else 2 * count
     if (
         domain["cycles"] != [101, 102]
         or domain["base_pilot_config_sha256"] != _sha256(base_path)
-        or response_config["maximum_m_cycle_attempts"] != 2 * count
+        or response_config["maximum_m_cycle_attempts"] != expected_m_cycle_attempts
         or response_config["maximum_rpt_discharge_attempts"] != count
     ):
         raise ValueError("coupled response cycle scope differs")
+    if bounded_trajectory:
+        first_cycle, last_cycle = response_config["ageing_cycle_range"]
+        domain = dict(domain)
+        domain["cycles"] = list(range(first_cycle, last_cycle + 1))
     specs = load_li2025_7d_prior(prior_path)
     base_vector = np.asarray(base_config["seven_d_log10"], dtype=np.float64)
     if tuple(spec.name for spec in specs) != PARAMETER_ORDER or not np.array_equal(
@@ -307,7 +324,7 @@ def _execute_response(args, response_config, output_dir) -> int:
     ):
         raise ValueError("base seven-dimensional vector is not the frozen prior mode")
     cases = _fixed_cases(specs, base_vector)
-    if regression:
+    if regression or bounded_trajectory:
         cases = [case for case in cases if case[0] in response_config["case_names"]]
     summary: dict = {
         "status": "in_progress",
@@ -417,7 +434,10 @@ def main() -> int:
     if not output_dir.is_dir():
         raise FileNotFoundError(f"output directory and README must exist: {output_dir}")
     config = _load_response_config(args.config)
-    if (config.get("purpose") == "cell_1_spatial_average_two_case_regression"
+    if (config.get("purpose") in (
+            "cell_1_spatial_average_two_case_regression",
+            "cell_1_coupled_domain_bounded_trajectory",
+        )
             and config.get("execution_approved") is True):
         with corrected_spatial_averages():
             return _execute_response(args, config, output_dir)

@@ -1,0 +1,28 @@
+# cell 1 可达域 M101–M199 基准轨迹提案
+
+**状态：未批准、未提交、未运行。** 本目录预留独立技术轨迹，运行合同为[`joule_mj1_7d_bounded_trajectory.json`](../../../../configs/joule_mj1_7d_bounded_trajectory.json)。不复用38703/38704预算或补造其检查点。
+
+## 范围与接受标准
+
+- 固定一个基准候选，沿用同一11D联合draw、RPT100隐藏状态假设、7D prior众数、MJ1参数/几何、solver/网格及`2e−9 mol / 1e−11 m³`逐批门；使用已回归的26.4.3空间平均作用域修复。
+- 从该候选自己的RPT100名义完整放电起步，最多1次RPT放电与99次M尝试（101–199）。任一事件、局部状态、侧账或全锂池门拒绝即停止；失败不补抽、不重试；24小时到时不自动续跑。
+- 每个接受周期保存六步事件/轨迹、接受边界账、机械LAM、来源provenance以及SHA绑定的精简DFN末态；核验保存/重载状态逐元素相同，逐圈发布summary。保存末态位于外部边界映射前，不能跳过边界重映射或仅凭pkl启动新预算。
+- 到M199停止，不执行M200或跨越RPT200；不生成未来RPT电阻/容量预测，不定义误差模型、posterior或参数正确性结论。若99周期全部接受，未来逐圈容量的预期覆盖仅99/400。
+
+本次目标是验证耦合模型在首个较长M区间的守恒、状态传播与计算成本，为7D识别的纵向前向模型提供依据；它不替代7D后验与101–500完整闭环。名义M协议不是实测连续I(t)，未知准备/日历历史继续保留限制。
+
+[执行准备核查](readiness_audit.json)核实继承合同SHA、JSON/AST和未批准CLI拒绝：退出码1，未生成summary、轨迹或状态。获批后的长区间数值运行尚未验证，未运行测试套件。响应入口的`all_fixed_attempts_terminal`只表示固定尝试终态；验收99圈仍须逐项核对实际周期覆盖与接受门。
+
+## 拟用资源与产物
+
+沿用[`joule_mj1_7d_response.sbatch`](../../../../slurm/joule_mj1_7d_response.sbatch)：CPUcompute、4CPU、24小时、mem=0。既有精简检查点约8MB/圈；99圈约0.8GB是根据现存产物的量级估计，不是硬性输出上限。原状态、raw和历史报告均保留。
+
+拟用命令（须先获得明确预算批准，当前不能执行）：
+
+```bash
+sbatch slurm/joule_mj1_7d_response.sbatch \
+  configs/joule_mj1_7d_bounded_trajectory.json \
+  results/degradation_priors/cell_1_wetted_domain/bounded_trajectory
+```
+
+本目录README及小型manifest/审计可选择入Git；native状态、轨迹、完整summary和Slurm日志保留本机复现。失败保留完整traceback和最后已接受记录，不能将开始记录当作完成事件。
