@@ -63,5 +63,10 @@
   "authorization": "explicit human structured reply approving two-case regression on 2026-10-21",
   "historical_budgets_reused": false,
   "posterior_training_authorized": false,
-  "slurm_job_id": 38704
+  "slurm_job_id": 38704,
+  "post_run_execution_contract": {
+    "sha256": "701d039a93b12f6f693d76a814cdb0eb188467a28192bda1032ce1d7ff7571f2",
+    "scope": "approval closed after verified terminal; executed snapshot remains at run_source_commit",
+    "budget_consumed": true
+  }
 }

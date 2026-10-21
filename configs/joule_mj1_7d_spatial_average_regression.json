@@ -14,7 +14,7 @@
   "spatial_average_backend": "upstream_5813_backport_for_26.4.3",
   "preceding_response_summary": "results/degradation_priors/cell_1_wetted_domain/parameter_response/summary.json",
   "preceding_response_summary_sha256": "a46c0a6fbd62e93e8a75ce624ab68eb7853a5360646f9bd9f18f8029ac99cd4e",
-  "execution_approved": true,
+  "execution_approved": false,
   "budget_scope": "distinct proposed two-case technical regression after upstream spatial-average correctness backport; no replacement under consumed job38703; prior/solver/physical states and balance tolerances unchanged",
   "authorization": {
     "source": "explicit human structured reply approving the two-case spatial-average correction regression",
@@ -22,5 +22,13 @@
     "scope": "one CPUcompute run: base and negative_lam_rate, at most 2 RPT100 discharges and 4 M cycles, 4 CPU, 24h, no replacement",
     "prior_solver_states_and_balance_tolerances_unchanged": true,
     "historical_budgets_reused": false
+  },
+  "budget_consumed": {
+    "slurm_job_id": 38704,
+    "fixed_candidate_attempts": 2,
+    "rpt_discharge_attempts": 2,
+    "m_cycle_attempts": 4,
+    "replacement_attempts": 0,
+    "closed_time_utc": "2026-10-21T08:55:36.949220+00:00"
   }
 }

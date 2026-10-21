@@ -358,3 +358,5 @@ cell 1 7D候选观测快照：从SHA核验的官方raw retention和relaxation/DC
 已离线复现并修复PyBaMM26.4.3空间平均辅助域/除法数学缺陷，依据官方Issue5810/PR5813；制造场0.800→正确0.864，mean(1/c)正确为0.5464285714，项目正负极颗粒库存/LAM平均表达式检查通过，backend在嵌套/异常后恢复。135项相关检查通过；当前仅离线数学/组件证据，未重跑DFN或把旧余额改称修正后通过，未完整归因负极LAM拒绝。新双候选回归合同尚未批准，最多2 RPT＋4 M，原prior/solver/容差不变。原38694源码和安装文件未修改；额度停止的轮询已由主线程接手只读核验。
 
 双候选修复回归获用户明确批准，授权配置提交567c9ab；12项审批/范围/尝试记账定向检查通过。Slurm提交返回38704，[独立运行记录](results/degradation_priors/cell_1_wetted_domain/spatial_average_regression/README.md)与源码/输入/安装backend SHA快照保留，修复后数值结论仍待核验；未修改原38703、38694或安装环境。
+
+38704修复实际回归通过：[独立报告](results/degradation_priors/cell_1_wetted_domain/spatial_average_regression/README.md)核实2候选×RPT100/M101/M102全事件与库存门，负极LAM此前超门残差在修复后降为约1.06/1.08e−12 mol并完成M102，原prior/solver/门限保持。6分13秒、无异常/补抽，源码/输入/安装文件/轨迹SHA及28事件140数组已核验。相同候选受控比较支持空间平均错误为此前拒绝的主要来源；原38703不改写。模型树差异仅两条LAM累计ODE及派生输出，物理主干初值/代数树保持，不能据此推广长期或全参数验收。预算关闭，原summary约388KiB/轨迹79KiB本机保留，小型审计入Git；7D posterior仍未交付。

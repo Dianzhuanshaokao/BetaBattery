@@ -70,3 +70,5 @@ RPT100的11D联合posterior draw锚定有效电化学参数和`theta_n/theta_p`�
 [已接受记录的观测轴适配](cell_1_wetted_domain/loss_output_regression/prediction_alignment_audit.json)已接入原CLI与响应，缺项保持None/mask，默认全覆盖门保持；RPT100锚点与未来验证计数分离。当前只有未来容量2/400、未来RPT0/4、脉冲R0/136，120项相关组件检查不替代剩余前向/识别范围。
 
 [38703最终耦合响应](cell_1_wetted_domain/parameter_response/README.md)已全8候选终态，8 RPT＋15 M、7候选原两圈门通过，负极LAM M101余额超门拒绝。空间平均审计在本机26.4.3复现与[上游5810](https://github.com/pybamm-team/PyBaMM/issues/5810)/[5813修复](https://github.com/pybamm-team/PyBaMM/pull/5813)一致的库存/LAM平均问题；原门结果保持历史状态，后续需在校验后的平均实现下重新核验。项目内作用域修复与135项组件检查已完成，双候选新回归未批准/未运行，预算不复用。
+
+[38704独立空间平均回归](cell_1_wetted_domain/spatial_average_regression/README.md)已完成2候选/2 RPT/4 M，均通过原门，反应Li余额约1e−12 mol，源/输入/安装文件及28事件140数组核验通过。旧38703数据保留，未自动重跑其余候选；该短协议受控证据不能代替长期/7D后验。

@@ -328,3 +328,5 @@ PyBaMM26.4.3的部分可逆析锂连续方程在`c_plated=0`边界指向非负�
 用户已明确批准独立双候选空间平均修复回归；配置置为批准并登记授权来源，最多2 RPT＋4 M、4CPU/24h、失败不补抽。输出准备于results/degradation_priors/cell_1_wetted_domain/spatial_average_regression，沿用原状态/prior/solver/门，不复用38703。
 
 双候选修复回归已提交Slurm作业38704，source commit567c9ab；源码/输入/安装backend文件SHA与版本已快照。预算仍为用户批准的2 RPT＋4 M、4CPU/24h、无补抽。轮询代理因额度停止，主线程暂接只读核验；运行源码与输入保持冻结，提交不等同修复后的DFN通过。
+
+38704终态COMPLETED/0、c5、6分13秒：2 RPT＋4 M全部事件与局部状态/侧账/全锂池逐批门通过，异常/补抽0。基准反应Li余额+4.79943e−13/+5.86148e−13 mol，负极LAM+1.06064e−12/+1.07541e−12 mol，累计全锂池约−1.06609e−12/−2.13596e−12 mol。原2e−9门、prior/solver/状态均未改；原拒绝在受控后端修正后消失，支持平均实现错误为驱动，保留旧结果。全部源码/输入/轨迹SHA、28事件/140数组核验通过，安装文件SHA不变；预算已关闭。未处理参数模型树仅两条LAM累计ODE变化，其余12条ODE、5条代数与19条初值树相同；该范围不推广为所有参数/长期验证。两候选容量差和详细原始余额见spatial_average_regression/regression_audit.json，后续仍须处理源R语义、纵向前向覆盖及后验统计合同，未训练posterior。

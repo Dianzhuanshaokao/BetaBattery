@@ -1,0 +1,153 @@
+{
+  "job_id": 38704,
+  "slurm_state": "COMPLETED",
+  "exit_code": "0:0",
+  "elapsed": "00:06:13",
+  "node": "c5",
+  "run_source_commit": "567c9ab7752297ff1a570da83e48248c58d60de9",
+  "source_and_input_sha_verified_before_budget_close": true,
+  "summary_sha256": "0bcfd9c55b7bb6f993398d2ea7394a69f6cb37409e08458ba207658aa1a54d50",
+  "trajectory_sha256": "59946127a4980f6f26b1f56dbba6fc6e1803fde7bbf284102fa574d251a62d30",
+  "attempts": 2,
+  "rpt_discharges": 2,
+  "m_cycles": 4,
+  "accepted_m_cycles": 4,
+  "replacement_attempts": 0,
+  "execution_error_attempt_count": 0,
+  "named_event_steps": 28,
+  "finite_trajectory_array_count": 140,
+  "same_seven_d_vectors_and_joint_11d_input_as_38703": true,
+  "original_balance_tolerances_preserved": {
+    "amount_mol": 2e-09,
+    "volume_m3": 1e-11
+  },
+  "cases": [
+    {
+      "case": "base",
+      "status": "completed_physical_state_valid",
+      "metrics": {
+        "rpt100_discharge_capacity_ah": 3.1847239143524226,
+        "m101_discharge_capacity_ah": 3.1570035332679347,
+        "rpt100_pore_volume_change_m3": -1.6047983811190355e-09,
+        "m101_pore_volume_change_m3": -1.99881092078481e-09,
+        "m101_planar_sei_lithium_loss_mol": 5.879897162746403e-06,
+        "m101_crack_sei_lithium_loss_mol": 7.060717564550027e-05,
+        "m101_plating_lithium_loss_mol": 1.412904874866305e-07,
+        "m101_negative_lam_lithium_loss_mol": 2.2615984657008536e-06,
+        "m101_positive_lam_lithium_loss_mol": 2.281527248769282e-26,
+        "m101_minimum_local_plated_lithium_mol_m3": 3.4801492124389293e-17,
+        "m101_next_accessible_fraction": 0.998651333657834,
+        "m101_dry_solid_lithium_increment_mol": 0.00020665039053385778,
+        "m102_discharge_capacity_ah": 3.1534009114844905,
+        "m102_pore_volume_change_m3": -1.2946671814231505e-09,
+        "m102_planar_sei_lithium_loss_mol": 5.74326314570602e-06,
+        "m102_crack_sei_lithium_loss_mol": 4.377176129295387e-05,
+        "m102_plating_lithium_loss_mol": 1.3728574323403594e-07,
+        "m102_negative_lam_lithium_loss_mol": 2.257839415951498e-06,
+        "m102_positive_lam_lithium_loss_mol": 2.1908627096884297e-26,
+        "m102_minimum_local_plated_lithium_mol_m3": 3.454571688835789e-17,
+        "m102_next_accessible_fraction": 0.9981686806112287,
+        "m102_dry_solid_lithium_increment_mol": 0.0002806036783618034
+      },
+      "delta_capacity_from_corrected_base_ah": {
+        "m101": 0.0,
+        "m102": 0.0
+      },
+      "cycles": [
+        {
+          "cycle": 101,
+          "event_count": 6,
+          "accepted": true,
+          "reaction_lithium_residual_mol": 4.799430980678004e-13,
+          "whole_cell_lithium_residual_mol": -4.799216579698395e-13,
+          "cumulative_lithium_residual_mol": -4.799216579698395e-13,
+          "capacity_ah": 3.1570035332679347
+        },
+        {
+          "cycle": 102,
+          "event_count": 6,
+          "accepted": true,
+          "reaction_lithium_residual_mol": 5.861479175834662e-13,
+          "whole_cell_lithium_residual_mol": -5.86170001426467e-13,
+          "cumulative_lithium_residual_mol": -1.0660916593963066e-12,
+          "capacity_ah": 3.1534009114844905
+        }
+      ]
+    },
+    {
+      "case": "negative_lam_rate",
+      "status": "completed_physical_state_valid",
+      "metrics": {
+        "rpt100_discharge_capacity_ah": 3.184717855534606,
+        "m101_discharge_capacity_ah": 3.1569500125647667,
+        "rpt100_pore_volume_change_m3": -1.6048386730922845e-09,
+        "m101_pore_volume_change_m3": -1.999096567846912e-09,
+        "m101_planar_sei_lithium_loss_mol": 5.879911395846387e-06,
+        "m101_crack_sei_lithium_loss_mol": 7.060738856870354e-05,
+        "m101_plating_lithium_loss_mol": 1.4128935372306907e-07,
+        "m101_negative_lam_lithium_loss_mol": 4.244327603563048e-06,
+        "m101_positive_lam_lithium_loss_mol": 2.2815161099276407e-26,
+        "m101_minimum_local_plated_lithium_mol_m3": 3.479057020560868e-17,
+        "m101_next_accessible_fraction": 0.9986514110896134,
+        "m101_dry_solid_lithium_increment_mol": 0.00020663652971204176,
+        "m102_discharge_capacity_ah": 3.1533006590268675,
+        "m102_pore_volume_change_m3": -1.2949798934444129e-09,
+        "m102_planar_sei_lithium_loss_mol": 5.7434263622601565e-06,
+        "m102_crack_sei_lithium_loss_mol": 4.377287648068038e-05,
+        "m102_plating_lithium_loss_mol": 1.3728346356225828e-07,
+        "m102_negative_lam_lithium_loss_mol": 4.237565255410464e-06,
+        "m102_positive_lam_lithium_loss_mol": 2.190771966186566e-26,
+        "m102_minimum_local_plated_lithium_mol_m3": 3.452441843938243e-17,
+        "m102_next_accessible_fraction": 0.9981688126881431,
+        "m102_dry_solid_lithium_increment_mol": 0.00028057934543478916
+      },
+      "delta_capacity_from_corrected_base_ah": {
+        "m101": -5.3520703167997397e-05,
+        "m102": -0.00010025245762301793
+      },
+      "cycles": [
+        {
+          "cycle": 101,
+          "event_count": 6,
+          "accepted": true,
+          "reaction_lithium_residual_mol": 1.0606361844573212e-12,
+          "whole_cell_lithium_residual_mol": -1.0606238110000277e-12,
+          "cumulative_lithium_residual_mol": -1.0606238110000277e-12,
+          "capacity_ah": 3.1569500125647667
+        },
+        {
+          "cycle": 102,
+          "event_count": 6,
+          "accepted": true,
+          "reaction_lithium_residual_mol": 1.07540568111816e-12,
+          "whole_cell_lithium_residual_mol": -1.075334266076311e-12,
+          "cumulative_lithium_residual_mol": -2.1359580770763387e-12,
+          "capacity_ah": 3.1533006590268675
+        }
+      ]
+    }
+  ],
+  "unprocessed_project_model_equation_scope": {
+    "rhs": {
+      "equation_count": 14,
+      "changed_symbolic_tree_names": [
+        "Loss of lithium due to loss of active material in negative electrode [mol]",
+        "Loss of lithium due to loss of active material in positive electrode [mol]"
+      ]
+    },
+    "algebraic": {
+      "equation_count": 5,
+      "changed_symbolic_tree_names": []
+    },
+    "initial_conditions": {
+      "equation_count": 19,
+      "changed_symbolic_tree_names": []
+    }
+  },
+  "equation_scope_is_not_a_global_runtime_fidelity_proof": true,
+  "parameter_truth_available": false,
+  "verdict_emitted": false,
+  "posterior_generated": false,
+  "installed_backend_file_unchanged": true,
+  "warnings_present": true
+}
