@@ -23,8 +23,7 @@ from degradation.joule_mj1_wetted_domain_boundary import (
 )
 from degradation.joule_mj1_wetted_domain_forward import (
     JouleMj1WettedDomainForward, WettedDomainHandoff,
-    evaluate_wetted_initial_state, extract_wetted_domain_observables,
-    extract_wetted_solid_lithium,
+    evaluate_wetted_initial_state,
 )
 from scripts.joule_mj1_7d_pilot import _candidate, _record, _save_solution, _sha256
 
@@ -37,13 +36,6 @@ def _project_path(relative: str) -> Path:
     if not path.is_relative_to(PROJECT_ROOT):
         raise ValueError("pilot source paths must stay inside the project")
     return path
-
-
-def _total_li(solid: SolidLithiumInventory, boundary: AccessibleDomainBoundary, lam: float) -> float:
-    return (
-        sum(asdict(solid).values()) + sum(asdict(boundary.dry_solid_increment).values())
-        + boundary.local.jelly_roll_lithium_mol + boundary.local.reservoir_lithium_mol + lam
-    )
 
 
 def main() -> int:
@@ -181,31 +173,26 @@ def main() -> int:
                 entry = {"cycle_number": cycle, "handoff": asdict(handoff)}
                 summary["cycles"].append(entry)
                 print(json.dumps({"event": "cycle_started", "cycle": cycle, "fraction": boundary.accessible_fraction}), flush=True)
-                result = forward.run_m_cycle(cycle_number=cycle, starting_solution=source_state, starting_state_provenance=provenance)
+                coupled = forward.run_coupled_m_cycle(
+                    cycle_number=cycle, starting_solution=source_state,
+                    starting_state_provenance=provenance, boundary=boundary,
+                    mechanical_lam_increment_mol=lam_increment,
+                    ec_partial_molar_volume_m3_mol=tolerances["ec_partial_molar_volume_m3_mol"],
+                )
+                result = coupled.pop("forward")
+                next_transition = coupled.pop("boundary_update", None)
+                entry.update(coupled)
                 entry["forward"] = _record(result, f"m{cycle}", arrays)
-                if result["status"] != "completed":
-                    summary["status"] = "cycle_solver_failed"
+                if next_transition is not None:
+                    entry["boundary_update"] = asdict(next_transition)
+                if not coupled["accepted_for_continuation"]:
+                    summary["status"] = coupled["status"]
                     break
-                solution = result["continuation_solution"].cycles[-1]
-                observed = extract_wetted_domain_observables(solution, dry_pore_volume_m3=boundary.dry_pore_volume_m3)
-                entry["dryout_observables"] = observed
-                if not observed["physical_state_valid"]:
-                    summary["status"] = "cycle_physical_state_rejected"
-                    break
-                solid_end = extract_wetted_solid_lithium(solution, lithium_per_sei_mole=float(forward.parameter_values["Ratio of lithium moles to SEI moles"]))
-                next_transition = advance_accessible_domain_boundary(boundary, observed, solid_end, **tolerances)
-                entry["boundary_update"] = asdict(next_transition)
-                if not next_transition.accepted:
-                    summary["status"] = "cycle_boundary_rejected"
-                    break
-                next_lam = lam_increment + sum(observed["loss_increments_mol"][k] for k in ("negative_lam_lithium_loss_mol", "positive_lam_lithium_loss_mol"))
-                residual = _total_li(next_transition.solid_transfer.wetted, next_transition.state, next_lam) - _total_li(expected_solid, boundary, lam_increment)
+                residual = coupled["whole_cell_lithium_balance_residual_mol"]
                 cumulative_residual += residual
-                entry["whole_cell_lithium_balance_residual_mol"] = residual
                 entry["cumulative_lithium_balance_residual_mol"] = cumulative_residual
-                if abs(residual) > tolerances["amount_tolerance_mol"]:
-                    summary["status"] = "whole_cell_lithium_balance_rejected"
-                    break
+                next_lam = coupled["mechanical_lam_increment_mol"]
+                solution = result["continuation_solution"].cycles[-1]
                 state_info = _save_solution(result["continuation_solution"], output, f"m{cycle}", compact=True)
                 restored_path = output / state_info["path"]
                 if _sha256(restored_path) != state_info["sha256"]:

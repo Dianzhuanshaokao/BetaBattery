@@ -17,6 +17,17 @@ from degradation.joule_mj1_wetted_domain import (
     build_joule_mj1_wetted_domain_dfn,
     initialise_wetted_domain_from_state,
 )
+from degradation.joule_mj1_wetted_domain_boundary import (
+    AccessibleDomainBoundary, advance_accessible_domain_boundary,
+)
+
+
+def _total_lithium(solid, boundary, mechanical_lam_increment_mol):
+    return (
+        sum(asdict(solid).values()) + sum(asdict(boundary.dry_solid_increment).values())
+        + boundary.local.jelly_roll_lithium_mol + boundary.local.reservoir_lithium_mol
+        + mechanical_lam_increment_mol
+    )
 
 
 def scope_wetted_domain_observables(
@@ -183,6 +194,84 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
         self.amount_tolerance_mol = float(amount_tolerance_mol)
         self.volume_tolerance_m3 = float(volume_tolerance_m3)
         self._wetting_inputs = {ACCESSIBLE_DOMAIN_INPUT: handoff.target_fraction}
+
+    def run_coupled_m_cycle(
+        self, *, cycle_number, starting_solution, starting_state_provenance,
+        boundary: AccessibleDomainBoundary, mechanical_lam_increment_mol: float,
+        ec_partial_molar_volume_m3_mol: float,
+    ) -> dict:
+        """Run one M cycle and accept its complete mass handoff atomically.
+
+        Mechanical LAM and dry solids are increments since the caller's explicit
+        anchor. No observations, likelihood, file I/O or candidate selection are
+        involved. A rejected cycle retains diagnostics but is not continuable.
+        """
+        if not isinstance(boundary, AccessibleDomainBoundary):
+            raise TypeError("an explicit accessible boundary is required")
+        lam_before = float(mechanical_lam_increment_mol)
+        ec_volume = float(ec_partial_molar_volume_m3_mol)
+        if not math.isfinite(lam_before) or lam_before < 0:
+            raise ValueError("mechanical LAM increment must be finite and nonnegative")
+        if not math.isfinite(ec_volume) or ec_volume <= 0:
+            raise ValueError("EC molar volume must be finite and positive")
+        h = self.handoff
+        if (
+            abs(boundary.accessible_fraction - h.target_fraction) > 1e-12
+            or abs(boundary.local.jelly_roll_lithium_mol - h.target_liquid_lithium_mol) > self.amount_tolerance_mol
+            or abs(boundary.local.pore_volume_m3 - h.target_pore_volume_m3) > self.volume_tolerance_m3
+        ):
+            raise ValueError("cycle boundary differs from mapped handoff")
+        result = {
+            "cycle_number": cycle_number, "handoff": asdict(h),
+            "status": "cycle_solver_failed", "accepted_for_continuation": False,
+        }
+        forward = self.run_m_cycle(
+            cycle_number=cycle_number, starting_solution=starting_solution,
+            starting_state_provenance=starting_state_provenance,
+        )
+        result["forward"] = forward
+        if forward["status"] != "completed":
+            return result
+        solution = forward["continuation_solution"].cycles[-1]
+        observed = extract_wetted_domain_observables(
+            solution, dry_pore_volume_m3=boundary.dry_pore_volume_m3,
+        )
+        result["dryout_observables"] = observed
+        if not observed["physical_state_valid"]:
+            result["status"] = "cycle_physical_state_rejected"
+            return result
+        solid_end = extract_wetted_solid_lithium(
+            solution,
+            lithium_per_sei_mole=float(self.parameter_values["Ratio of lithium moles to SEI moles"]),
+        )
+        transition = advance_accessible_domain_boundary(
+            boundary, observed, solid_end,
+            sei_partial_molar_volume_m3_mol=float(self.parameter_values["SEI partial molar volume [m3.mol-1]"]),
+            ec_partial_molar_volume_m3_mol=ec_volume,
+            amount_tolerance_mol=self.amount_tolerance_mol,
+            volume_tolerance_m3=self.volume_tolerance_m3,
+        )
+        result["boundary_update"] = transition
+        if not transition.accepted:
+            result["status"] = "cycle_boundary_rejected"
+            return result
+        lam_after = lam_before + sum(
+            observed["loss_increments_mol"][name]
+            for name in ("negative_lam_lithium_loss_mol", "positive_lam_lithium_loss_mol")
+        )
+        residual = (
+            _total_lithium(transition.solid_transfer.wetted, transition.state, lam_after)
+            - _total_lithium(h.target_solid_lithium, boundary, lam_before)
+        )
+        result["whole_cell_lithium_balance_residual_mol"] = residual
+        if not math.isfinite(residual) or abs(residual) > self.amount_tolerance_mol:
+            result["status"] = "whole_cell_lithium_balance_rejected"
+            return result
+        result.update({
+            "status": "completed", "accepted_for_continuation": True,
+            "mechanical_lam_increment_mol": lam_after,
+        })
+        return result
 
     def _run(self, **kwargs):
         source = kwargs["starting_solution"]
