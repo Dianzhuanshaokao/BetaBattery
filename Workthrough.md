@@ -418,3 +418,7 @@ RPT接受入口已交付：父类分离RPT100–500完整放电范围与RPT100�
 接受态共享读取器已交付并接入原固定M152诊断，审批/两case独立反序列化门保留。先缺模块RED，最终pp环境33项loader/诊断替身检查及py_compile通过；主线程使用真实38705 base/M151与38708 original_solver/M152做无求解消费，186×1状态有限且cache不改数组、源文件未变、跨圈域比例相符。原生态仍在remap前，只重建下一边界，不提前映射。每次重载15次SciPy插值除法RuntimeWarning已定位记录，未据此宣称完整插值有效。实际关闭预算CLI退出1、无新输出；约8KB审计保留，/tmp检查目录已清理，无新DFN/预算。Luna任务结束，下一项为源充入量接口与审计收尾。
 
 SOC源接口已交付并经2项CPU测试RED→GREEN：保留(6,2,18)原始增量/官方累计、独立mask与行列/SHA，RPT500缺测，candidate字段不变。真实136个SOC/136个R逐元素等于冻结JSON，累计公式及输入SHA复核通过；约10KB源审计保留，无raw副本/新目录/临时数据，Luna任务已结束。当前进一步准备从38708 original_solver/M152推进153–199的独立入口与未批准合同，最多47M/0RPT，失败即停，到199止。保持默认减步5及所有科学设置，不跨RPT200；这是新的拟议预算，不能复用38705的未用47次或38708预算。
+
+独立续接入口及[未批准合同/输出索引](results/degradation_priors/cell_1_wetted_domain/continued_trajectory/README.md)已可审阅：空间平均修复覆盖全部候选/forward构建，每圈完整接受后保存state，物理接受与restart保存分别计数；唯一base_m周期case兼容共享loader，保存异常不丢已接受物理账、立即非零停止。13项定向替身先RED后GREEN、py_compile与diff-check通过。真实只读preflight核验6项输入及源身份、4项安装backend SHA；实际未批准CLI退出1且未写summary，没有反序列化/候选构造/DFN。module avail先于新sbatch编写，bash语法通过，Luna交付后结束；约4KB准备审计及新目录README保留。下一步依根§7请求独立47M/0RPT、4CPU/24h预算，批准前不提交。
+
+本阶段收尾核查223个修改Markdown的本地文件目标、三份新增小型审计JSON及各自绑定的源码/输入SHA通过；目录只新增continued_trajectory的README/准备审计，其余沿用既有目录，无raw/完整数组复制或临时文件遗留。三批RPT/读取器/源电量分别本地提交5e5af5f、5e81f87、cd83694，均Refs #15；续接提案另批提交，不push或外部写Issue。所有Luna子任务已结束。后续获批时由主线程先生成并核验本run运行清单，再提交一次作业；准备清单失败不能继续sbatch。

@@ -83,4 +83,6 @@ RPT100的11D联合posterior draw锚定有效电化学参数和`theta_n/theta_p`�
 
 [共享接受态消费审计](cell_1_wetted_domain/cycle_diagnostic/checkpoint_consumer_audit.json)以新读取器从真实M151/M152文件重建原生态与待映射边界，保持源文件/186维数组不变，未新求解。读取器已用于固定M152诊断，33项相关替身检查通过；该能力不授权新执行，也不证明后续RPT准备或全区间续跑。
 
+[M153–199独立续接提案](cell_1_wetted_domain/continued_trajectory/README.md)已交付入口、13项替身回归及真实来源准备审计，运行合同仍未批准。只拟从原设置M152接受态推进最多47M/0RPT，失败即停，到199止；不复用历史未用次数，不把入口验证当作数值完成或7D识别。
+
 [38694脉冲回归终态](cell_1_pulse_whole_cell_handoff/README.md#终态与预算)为24h TIMEOUT，无summary/轨迹；0.1C/0.5C实际模式与停止阶段均不可定位，没有模型R结果。预算耗尽、不自动重提。终态后已集成forward原始SolverError捕获9f64827（22项组件/替身检查），未改变本次历史结论。

@@ -1,0 +1,38 @@
+# cell 1 M152接受态到M199的独立续接提案
+
+**状态：planned，未批准、未提交、未数值执行。** 本目录仅保存本次提案及后续准备核查。7D参数识别和完整寿命闭环仍未完成。
+
+[执行入口](../../../../scripts/joule_mj1_7d_coupled_continue.py)、[正式回归](../../../../tests/test_joule_mj1_7d_coupled_continue.py)与[Slurm入口](../../../../slurm/joule_mj1_7d_coupled_continue.sbatch)已实现。数值运行状态仍为planned。
+
+## 输入与范围
+
+- [运行合同](../../../../configs/joule_mj1_7d_continued_trajectory.json)显式绑定38708 `original_solver` 的M152原生状态、summary和本运行manifest SHA；不使用extended_backtracking状态。
+- 新入口仅推进M153–199，各圈最多一次，最多47 M、0 RPT；到M199或首次失败立即停止，不执行M200、RPT200准备/放电、不补抽或重试。
+- 沿用原joint 11D draw942、7D prior众数、100圈隐藏初态/储液假设、网格、Casadi safe容差和库存门；内部减步上限仍为5。可达域及空间平均修复沿已登记合同，不更改科学值。
+- 原生状态保存于已完成DFN末态、外部边界remap之前；共享读取器返回接受的下一边界/Handoff，每圈仅映射一次，完整接受后才保存新原生态及边界账。
+
+## 执行门与资源
+
+CPUcompute、4 CPU、24h上限（最多96 CPU小时）。这是独立新预算；38705未用47次与38708预算仍关闭。`execution_approved=false`在反序列化、候选构造和科学输出前拒绝；必须先取得根AGENTS §7要求的明确批准，不能直接提交。
+
+获批后先保存并核对运行清单，再使用下列单次入口；前置命令非零时停止提交，不把事后补记当作提交前快照：
+
+```bash
+sbatch slurm/joule_mj1_7d_coupled_continue.sbatch \
+  configs/joule_mj1_7d_continued_trajectory.json \
+  results/degradation_priors/cell_1_wetted_domain/continued_trajectory
+```
+
+原M101–152的接受记录只提供固定候选描述性链，不是7D posterior。该提案若完成，仅能补首个M区间的状态传播/守恒/成本证据；后续RPT准备、源R口径、11D不确定性传播及7D推断仍需验收。原38705 M152失败及38708诊断保留，不改写。
+
+## 产物与维护
+
+准备阶段只选择小型README和审计入Git。执行获批后逐圈保留summary、每步事件/轨迹、原生检查点及独立来源manifest；数组、状态和Slurm日志保留本机，完整接受门前不得发布可续接状态。输出存在时拒绝覆盖，不以此目录名代表最新结论。
+
+循环记录使用唯一的`base_m153`等case标识及`cycle{}`，共享检查点读取器可直接选中；这些是同一个候选的不同周期，不是47个参数候选。summary分别记录已调用M次数、物理接受圈数与成功保存restart圈数；保存失败保留物理账及异常，非零停止，不能把已接受但未保存的周期当作可重载检查点。
+
+## 准备核查
+
+先捕获缺脚本模块RED，随后13项定向CPU替身检查及py_compile通过，覆盖审批、固定范围/来源、逐圈状态和LAM交接、首次失败停止、原始错误保留、保存异常与共享loader记录选择兼容。未运行DFN。
+
+[准备审计](readiness_audit.json)核验真实6项源输入SHA、38708 own manifest和父manifest的角色、original_solver/M152及候选元数据，4项安装PyBaMM源码SHA仍与38708一致；实际未批准CLI退出1，目录内容未变、没有summary。该审计不反序列化或构造候选。module avail已在编写sbatch前核实gnu9/9.3.0及Miniforge/3，bash语法通过；完整续接数值行为仍待独立预算。
