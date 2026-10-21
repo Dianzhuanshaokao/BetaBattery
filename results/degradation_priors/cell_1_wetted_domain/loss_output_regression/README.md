@@ -2,4 +2,20 @@
 
 继承原两圈科学合同，以独立技术回归合同运行M101/M102最多各一次，失败停止、不补抽。修正PyBaMM SEI/镀锂mol与Ah输出的全面积口径，使其与可达域库存一致；不改局部速率、固定几何、prior、solver或容差。原38697失败保留于相邻coupled_cycles目录。
 
-入口：`scripts/joule_mj1_7d_wetted_domain_pilot.py --config configs/joule_mj1_7d_accessible_loss_regression.json --output-dir results/degradation_priors/cell_1_wetted_domain/loss_output_regression`。CPUcompute作业38698已提交，实际结果待核验。小型报告/索引保留，轨迹和精简状态只留本机复现，不入Git；不生成7D posterior或同口径电阻似然。
+入口：`scripts/joule_mj1_7d_wetted_domain_pilot.py --config configs/joule_mj1_7d_accessible_loss_regression.json --output-dir results/degradation_priors/cell_1_wetted_domain/loss_output_regression`。CPUcompute/c5作业38698终态COMPLETED，4分36秒、退出码0；顶层状态`accessible_domain_two_cycle_completed`。小型报告/索引保留，轨迹和精简状态只留本机复现，不入Git；不生成7D posterior或同口径电阻似然。
+
+## 已核实结果
+
+| 项目 | M101 | M102 |
+| --- | ---: | ---: |
+| 命名事件完成 | 6/6 | 6/6 |
+| 保存轨迹局部状态 / 边界账 | 接受 / 接受 | 接受 / 接受 |
+| 末端可达面积比例 | 0.9986513336 | 0.9981686806 |
+| Li反应余额 [mol] | −1.614219466e−9 | −1.689613802e−9 |
+| 全锂池单批残差 [mol] | +1.614219453e−9 | +1.689613754e−9 |
+| 模拟放电容量 [Ah] | 3.1570035353 | 3.1534009118 |
+| 源容量 [Ah]（仅描述） | 3.186629 | 3.183750 |
+
+[summary.json](summary.json)保留初态对齐、Li/EC/体积账、六类固相干燥池、事件与容量；[source_manifest.json](source_manifest.json)的20个源码SHA及原合同/原失败报告SHA全部核对一致。两个精简检查点SHA与summary一致，脚本保存后重载并逐元素核对状态向量，再允许下一圈。累计全锂池残差为`+3.303833207e−9 mol`；`2e−9 mol`是逐批数值门，不能将累计残差描述为低于同一全程阈值或严格零。
+
+日志仍有Newton/linesearch、mxstep及插值warning；没有宣称求解器无问题。结果只覆盖单个11D联合draw、7D众数、假设的RPT100隐状态及两圈名义M协议，不验证这些隐状态真实、Li2025定制模型等价、同口径R或参数可辨识性。`parameter_truth_available=false`、`verdict_emitted=false`、`seven_d_posterior_produced=false`。原38697仍是失败，静态修正不覆盖原报告。

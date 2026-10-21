@@ -61,4 +61,4 @@ RPT100的11D联合posterior draw锚定有效电化学参数和`theta_n/theta_p`�
 
 状态交接修复逐次保留运行源码：38690的`joule_mj1_7d_continue.py`可从`e746d4a`恢复，38692对应`2da7bb5`、38693对应`60e5ebb`、38694对应`54d5fe8`；这些恢复点均与各自manifest登记SHA核对一致。旧报告不随源码修复改写为成功。
 
-[可达域与固液库存组件](cell_1_wetted_domain/README.md)提供固定物理几何下的单一面积比例、六类固相干燥增量池及液相总量映射。RPT100首边界初态表达式核对已完成；[38697集成](cell_1_wetted_domain/coupled_cycles/README.md)完成M101六事件/局部状态门但拒绝锂量边界。损失输出面积口径修正后47项组件检查通过，[38698回归](cell_1_wetted_domain/loss_output_regression/README.md)待核验，不能替代已执行的旧分支结果。
+[可达域与固液库存组件](cell_1_wetted_domain/README.md)提供固定物理几何下的单一面积比例、六类固相干燥增量池及液相总量映射。RPT100首边界初态表达式核对已完成；[38697集成](cell_1_wetted_domain/coupled_cycles/README.md)完成M101六事件/局部状态门但拒绝锂量边界。损失输出面积口径修正后47项组件检查通过，[38698回归](cell_1_wetted_domain/loss_output_regression/README.md)已通过两圈各6/6事件、局部状态、逐批库存门与精简检查点重载，累计Li残差+3.30e−9 mol；仅为单候选两圈技术证据，不能替代7D后验或长期验收。

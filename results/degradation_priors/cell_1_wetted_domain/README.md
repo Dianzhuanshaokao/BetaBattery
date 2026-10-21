@@ -10,4 +10,4 @@ initial_inventory_audit.json由模型离散化后的初态表达式直接计算�
 
 ## 循环集成与口径回归
 
-[两圈集成38697](coupled_cycles/README.md)实际完成M101六事件及局部状态门，但因副反应损失面积口径不一致而拒绝边界、未执行M102。新模型已在构建副反应聚合量前统一SEI/镀锂mol与Ah输出的可达面积；47项相关组件检查通过。原失败保留，[38698独立回归](loss_output_regression/README.md)正在核验；完整干涸、RPT电阻和7D posterior仍未验收。
+[两圈集成38697](coupled_cycles/README.md)实际完成M101六事件及局部状态门，但因副反应损失面积口径不一致而拒绝边界、未执行M102。新模型已在构建副反应聚合量前统一SEI/镀锂mol与Ah输出的可达面积；47项相关组件检查通过。原失败保留，[38698独立回归](loss_output_regression/README.md)已完成两圈各6/6事件、局部状态/侧账/全锂池逐批门与检查点重载；累计Li残差约+3.30e−9 mol。完整干涸模型等价、RPT电阻和7D posterior仍未验收。
