@@ -125,4 +125,4 @@
 
 `joule_mj1_7d_coupled_response.json`本次38703预算已消费关闭（8 RPT/15 M，未用1 M不可复用），运行合同快照由提交21a3c4c与source_manifest保留；消费者同时拒绝budget_consumed，即使误置批准flag也不可重跑。
 
-`joule_mj1_7d_spatial_average_regression.json`为上游空间平均数学修复后的独立双候选提案，SHA绑定38703原summary及原设计/物理合同，限定base与negative_lam_rate、最多2 RPT＋4 M，显式启用26.4.3回移植。当前execution_approved=false，不复用/替补38703；不授权prior/solver/门限变化或posterior。
+`joule_mj1_7d_spatial_average_regression.json`为上游空间平均数学修复后的独立双候选提案，SHA绑定38703原summary及原设计/物理合同，限定base与negative_lam_rate、最多2 RPT＋4 M，显式启用26.4.3回移植。本次用户已明确批准并登记authorization，不复用/替补38703；不授权prior/solver/门限变化或posterior。

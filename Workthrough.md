@@ -324,3 +324,5 @@ PyBaMM26.4.3的部分可逆析锂连续方程在`c_plated=0`边界指向非负�
 负极LAM残差溯源发现安装PyBaMM26.4.3的x_average辅助域依赖缺陷：库存⟨eps*c⟩与LAM的⟨c*d_eps/dt⟩可错误因式分解；制造场输出0.800而直接FV积分0.864。官方Issue5810/PR5813和本机源码/表达式复现相互核对，已确认本机存在同类错误，尚未定量隔离其对该候选−3.03e−9残差的全部贡献，原7通过不作为修正库存的验收。项目内corrected_spatial_averages作用域回移植正确依赖检查及变量分母规则，不编辑安装文件；模型构建、参数处理和离散化均在同一作用域，退出/异常恢复backend，旧38694的29个源SHA仍匹配。
 
 新增接口先捕获缺失入口RED，新增双候选/预算保护先2项RED再GREEN；当前135项相关组件检查通过。修复后的2候选（base、negative_lam_rate）回归复用原CLI，以新合同最多2 RPT＋4 M，prior/solver/物理状态/门限不变，execution_approved=false，尚未运行。本次未新增DFN；38694最新权威仍RUNNING/c4、18:11:23，轮询代理额度不可用，主线程仅接手只读状态核验。
+
+用户已明确批准独立双候选空间平均修复回归；配置置为批准并登记授权来源，最多2 RPT＋4 M、4CPU/24h、失败不补抽。输出准备于results/degradation_priors/cell_1_wetted_domain/spatial_average_regression，沿用原状态/prior/solver/门，不复用38703。
