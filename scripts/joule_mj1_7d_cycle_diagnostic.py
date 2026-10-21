@@ -9,18 +9,14 @@ import os
 from pathlib import Path
 import traceback
 
-import cloudpickle
 import numpy as np
 
-from degradation.joule_mj1_dryout_bridge import DryoutBoundary
-from degradation.li2025_7d_parameters import PARAMETER_ORDER, load_li2025_7d_prior
-from degradation.joule_mj1_state_transfer import cache_physical_state
-from degradation.joule_mj1_wetted_domain import SolidLithiumInventory
-from degradation.joule_mj1_wetted_domain_boundary import AccessibleDomainBoundary
-from degradation.joule_mj1_wetted_domain_forward import (
-    JouleMj1WettedDomainForward,
-    WettedDomainHandoff,
+from degradation.joule_mj1_checkpoint import (
+    load_coupled_checkpoint,
+    rebuild_boundary_and_handoff,
 )
+from degradation.li2025_7d_parameters import PARAMETER_ORDER, load_li2025_7d_prior
+from degradation.joule_mj1_wetted_domain_forward import JouleMj1WettedDomainForward
 from degradation.joule_mj1_spatial_average import corrected_spatial_averages
 from scripts.joule_mj1_7d_pilot import _candidate, _record, _sha256
 from scripts.joule_mj1_7d_response import (
@@ -269,25 +265,9 @@ def _validate_candidate(
         raise ValueError("candidate draw, posterior, observation, or 7D vector differs from source attempt")
 
 
-def _rebuild_boundary_and_handoff(cycle: dict) -> tuple[AccessibleDomainBoundary, WettedDomainHandoff]:
-    transition = cycle["boundary_update"]
-    state = transition["state"]
-    local = DryoutBoundary(**state["local"])
-    boundary = AccessibleDomainBoundary(
-        state["accessible_fraction"],
-        state["dry_pore_volume_m3"],
-        local,
-        SolidLithiumInventory(**state["dry_solid_increment"]),
-    )
-    handoff = WettedDomainHandoff(
-        transition["diagnostics"]["old_accessible_fraction"],
-        boundary.accessible_fraction,
-        transition["source_dfn_end_liquid_lithium_mol"],
-        transition["target_mixed_liquid_lithium_mol"],
-        boundary.local.pore_volume_m3,
-        SolidLithiumInventory(**transition["solid_transfer"]["wetted"]),
-    )
-    return boundary, handoff
+def _rebuild_boundary_and_handoff(cycle: dict):
+    """Compatibility wrapper for the shared, non-remapping checkpoint restore."""
+    return rebuild_boundary_and_handoff(cycle)
 
 
 def _run_fixed_cases(summary: dict, run_case, *, publish) -> int:
@@ -417,11 +397,22 @@ def _execute_approved(config: dict, output_dir: Path) -> int:
             "seven_d_role": candidate.seven_d_role,
             "pybamm_version": candidate.pybamm_version,
         }
-        if _sha256(source_state_path) != config["source_state_sha256"]:
-            raise ValueError("M151 native state SHA changed before restore")
-        starting_solution = cloudpickle.loads(source_state_path.read_bytes())
-        state_cache = cache_physical_state(starting_solution)
-        boundary, handoff = _rebuild_boundary_and_handoff(source_anchor["cycle"])
+        checkpoint = load_coupled_checkpoint(
+            project_root=PROJECT_ROOT,
+            source_run=config["source_run"],
+            source_summary=config["source_summary"],
+            source_manifest=config["source_manifest"],
+            source_state=config["source_state"],
+            source_summary_sha256=config["source_summary_sha256"],
+            source_manifest_sha256=config["source_manifest_sha256"],
+            source_state_sha256=config["source_state_sha256"],
+            case_name=config["case_name"],
+            completed_cycle=config["source_completed_cycle"],
+            amount_tolerance_mol=domain["amount_tolerance_mol"],
+        )
+        starting_solution = checkpoint.native_state
+        state_cache = checkpoint.state_handoff_cache
+        boundary, handoff = checkpoint.boundary, checkpoint.handoff
 
         import pybamm
 
@@ -444,19 +435,17 @@ def _execute_approved(config: dict, output_dir: Path) -> int:
         attempt["source_start"] = {
             "cycle_number": 151,
             "native_state_sha256": config["source_state_sha256"],
-            "state_position": source_anchor["state"]["state_position"],
+            "state_position": checkpoint.source_metadata["source_state_position"],
             "state_handoff_cache": state_cache,
             "boundary_accessible_fraction": boundary.accessible_fraction,
-            "mechanical_lam_increment_mol": source_anchor["cycle"]["mechanical_lam_increment_mol"],
+            "mechanical_lam_increment_mol": checkpoint.mechanical_lam_increment_mol,
         }
         coupled = forward.run_coupled_m_cycle(
             cycle_number=152,
             starting_solution=starting_solution,
-            starting_state_provenance=dict(
-                source_anchor["cycle"]["forward"]["continuation_state_provenance"]
-            ),
+            starting_state_provenance=dict(checkpoint.provenance),
             boundary=boundary,
-            mechanical_lam_increment_mol=source_anchor["cycle"]["mechanical_lam_increment_mol"],
+            mechanical_lam_increment_mol=checkpoint.mechanical_lam_increment_mol,
             ec_partial_molar_volume_m3_mol=domain["ec_partial_molar_volume_m3_mol"],
         )
         solved = coupled.pop("forward")

@@ -86,4 +86,6 @@ PyBaMM26.4.3的空间平均独立性检查忽略辅助域，并会错误分解�
 
 响应CLI的精简检查点只在完整耦合门及boundary_update均接受后写出，保存外部边界重映射前的DFN末态；同周期边界账、机械LAM、forward provenance和候选合同是后续消费所需的共同依赖。round_trip_verified仅代表SHA/数组/物理状态缓存的保存重载核验，不构成resume预算或完整restart消费者验收。已有原生状态可用于无求解回放，不能从summary/轨迹补造历史检查点。
 
+`joule_mj1_checkpoint.py::load_coupled_checkpoint`只消费显式project/source_run内的summary、manifest、native state及各SHA，按明确case/cycle核验事件/局部状态/边界/全锂残差/保存位置后才反序列化；支持响应cycles列表和单周期诊断cycle记录。返回原生末态及已接受的下一边界/Handoff，不执行remap、模型构造、求解或预算授权；调用方仍须绑定候选/运行合同。旧manifest源码SHA用于provenance，不要求当前wrapper逐文件等于旧运行源码。当前固定M152诊断逐case独立消费该接口；真实M151/M152仅完成无求解消费审计，不证明后续求解或跨RPT准备合格。
+
 `JouleMj1SevenDForward._run`通过PyBaMM experiment-error callback保留原始SolverError及真实cycle/step/条件日志；PyBaMM返回部分Solution且未外抛时仍标失败，不提供continuation。`solver_error_event`只从真实日志定位failed_active_phase/not_attempted_phases，缺失索引不猜测；默认stderr日志保留。组件替身验证不等于真实故障重放，也不确定物理根因，不改变solver参数、状态或门限。

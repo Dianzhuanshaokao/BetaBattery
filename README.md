@@ -30,7 +30,7 @@
 
 状态字段沿用项目约定枚举：`implemented` 表示已实现，`experimental` 表示试验中，`defined_not_implemented` 表示已定义但尚未实现，`planned` 表示计划中，`legacy` 表示旧流程。
 
-耦合响应入口已增加接受门后的精简DFN检查点保存与逐圈summary发布；[保存/重载回放](results/degradation_priors/cell_1_wetted_domain/loss_output_regression/response_checkpoint_audit.json)使用已有状态、没有新求解。该功能仍为`experimental`，尚无完整restart消费者；38704旧结果没有原生检查点，不能直接从其轨迹数组续跑。
+耦合响应入口已增加接受门后的精简DFN检查点保存与逐圈summary发布；[共享读取器](src/degradation/joule_mj1_checkpoint.py)可从明确case/cycle的SHA绑定记录重建原生状态与待映射边界，已接入固定M152诊断。真实M151/M152的[无求解消费审计](results/degradation_priors/cell_1_wetted_domain/cycle_diagnostic/checkpoint_consumer_audit.json)通过；状态仍保存于外部边界remap之前。该功能为`experimental`，后续区间执行仍需独立合同和预算；38704旧结果没有原生检查点，不能从轨迹数组续跑。
 
 [长M区间技术运行38705](results/degradation_priors/cell_1_wetted_domain/bounded_trajectory/README.md)已终态：RPT100及M101–151共51圈接受，M152在CC2求解失败，未到M199；预算关闭，剩余47次不可复用。接受前缀预测回放覆盖未来容量51/400，未来RPT/R尚无预测；该固定候选结果不等于7D识别或完整闭环。
 

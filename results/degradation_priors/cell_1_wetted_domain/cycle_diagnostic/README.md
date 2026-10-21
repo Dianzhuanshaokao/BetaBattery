@@ -49,3 +49,9 @@ sbatch slurm/joule_mj1_7d_cycle_diagnostic.sbatch \
 提交清单初次生成因假定第三方Simulation源码位于包根目录而失败；作业已提交一次，因此随后用实际模块定位补记post_submission快照。Git工作区/源码/输入与授权提交c2d943a一致，审计再次核实SHA；没有为补清单重提作业。此时点说明保留在manifest，不重写成提交前快照。
 
 summary的source_manifest_sha256指输入38705的manifest，其路径在source_paths中；本目录source_manifest.json是38708自身运行快照，二者角色不同，输入SHA已核对匹配。当前批准关闭仅改变授权记账字段，执行时true合同可由c2d943a恢复。完整summary、约16.5MB原生状态、轨迹和日志本机保留，索引/manifest/约33KB审计选择入Git。
+
+## 后续共享消费审计
+
+[共享读取器](../../../../src/degradation/joule_mj1_checkpoint.py)从明确的case/cycle和summary/manifest/native SHA读取接受态，重建Boundary/Handoff与机械LAM，不提前应用边界remap。[无求解审计](checkpoint_consumer_audit.json)使用真实38705 base/M151及38708 original_solver/M152：各186×1状态有限、缓存前后数组不变、源文件未改，M151下一边界比例与M152原生域比例一致。该核查在本作业结束后使用新读取器执行，不改写38708执行源码或数值结果。
+
+两次重载各出现15次SciPy `_interpolate.py:501`的`invalid value encountered in divide` RuntimeWarning，定位重读亦相同；警告与状态有限值检查分别记录，不据此推断完整插值轨迹均有效。读取器及诊断定向替身检查33项通过，实际关闭预算CLI退出1且未创建输出；没有DFN/M153或新预算。后续区间仍须具体执行合同，文件可读不授权续跑。

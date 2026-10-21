@@ -1,0 +1,186 @@
+{
+  "kind": "coupled_checkpoint_consumer_no_solve_audit",
+  "audited_at_utc": "2026-10-21T15:06:01.440263+00:00",
+  "source_sha256": {
+    "src/degradation/joule_mj1_checkpoint.py": "e470b4db588bb29e27f661ecd3836dac4d9f5c32d01aa760faf80c77c22686c7",
+    "scripts/joule_mj1_7d_cycle_diagnostic.py": "45f23f7a2c33204ce22192e779bd5c45c7094d83eba6dc03d4c761a9ef427528"
+  },
+  "cases": [
+    {
+      "source": {
+        "source_run": "results/degradation_priors/cell_1_wetted_domain/bounded_trajectory",
+        "source_summary": "results/degradation_priors/cell_1_wetted_domain/bounded_trajectory/summary.json",
+        "source_manifest": "results/degradation_priors/cell_1_wetted_domain/bounded_trajectory/source_manifest.json",
+        "source_state": "results/degradation_priors/cell_1_wetted_domain/bounded_trajectory/base_m151_state.pkl",
+        "source_summary_sha256": "8ca60ae45163c38b21ea5ad72f49f423bf186df8e19cca10dcf2f50b8e265532",
+        "source_manifest_sha256": "f5576cadb1d970f2b7d8f369503e164b8a8b693ee4be31e7c2992669b9cb7acf",
+        "source_state_sha256": "a184290174ef9dea1fb0c316e2fc53444554bbc823013b4de7be993f397f9ba3",
+        "source_git_head": "a5fe6a2b7f407b3f23c6244fca9e46cb47095991",
+        "source_slurm_job_id": 38705,
+        "source_summary_status": "all_fixed_attempts_terminal",
+        "source_case": "base",
+        "source_cycle": 151,
+        "source_manifest_role": "source_run_manifest",
+        "source_state_position": "completed_dfn_cycle_before_accepted_boundary_remap",
+        "source_protocol_code": "M"
+      },
+      "native_state_position": "saved_native_before_boundary_remap",
+      "native_y_shape": [
+        186,
+        1
+      ],
+      "native_y_sha256": "15e661877865516b8f99137c096adba31b85cd2aa102030c19da6cb2e3ff4984",
+      "source_fraction_before_pending_remap": 0.9899109171185592,
+      "target_fraction_after_pending_remap": 0.9897989672183534,
+      "boundary": {
+        "accessible_fraction": 0.9897989672183534,
+        "dry_pore_volume_m3": 4.2314365476444934e-08,
+        "local": {
+          "pore_volume_m3": 4.092458627985373e-06,
+          "jelly_roll_liquid_volume_m3": 4.092458627985373e-06,
+          "reservoir_volume_m3": 0.0,
+          "jelly_roll_lithium_mol": 0.004994567999999971,
+          "jelly_roll_ec_mol": 0.01785524800119602,
+          "reservoir_lithium_mol": 0.0,
+          "reservoir_ec_mol": 0.0,
+          "effective_wetted_fraction": 1.0
+        },
+        "dry_solid_increment": {
+          "negative_particles_mol": 5.10436617217184e-05,
+          "positive_particles_mol": 0.0015028864634157313,
+          "planar_sei_mol": 4.125362133384483e-06,
+          "crack_sei_mol": 4.567735656752779e-06,
+          "plated_mol": 3.4284066487125125e-19,
+          "dead_mol": 2.351422840777835e-08
+        }
+      },
+      "mechanical_lam_increment_mol": 0.00011411494728724329,
+      "provenance": {
+        "cell_id": 1,
+        "completed_cycle": 151,
+        "completed_event": "m_cycle_complete",
+        "protocol_code": "M",
+        "state_kind": "pybamm_solution",
+        "source": "joule_mj1_7d_forward.run_m_cycle"
+      },
+      "state_handoff_cache": {
+        "kind": "physical_state_vector_name_cache",
+        "state_variable_count": 24,
+        "source_model_name": "Joule MJ1 DFN with accessible domain",
+        "state_model_expression_cache_rebuilt": true,
+        "source_model_count": 1,
+        "scientific_state_modified": false
+      },
+      "source_artifacts_unchanged": true,
+      "warnings": [
+        {
+          "category": "RuntimeWarning",
+          "message": "invalid value encountered in divide",
+          "count": 15
+        }
+      ],
+      "warning_count": 15
+    },
+    {
+      "source": {
+        "source_run": "results/degradation_priors/cell_1_wetted_domain/cycle_diagnostic",
+        "source_summary": "results/degradation_priors/cell_1_wetted_domain/cycle_diagnostic/summary.json",
+        "source_manifest": "results/degradation_priors/cell_1_wetted_domain/cycle_diagnostic/source_manifest.json",
+        "source_state": "results/degradation_priors/cell_1_wetted_domain/cycle_diagnostic/original_solver_m152_state.pkl",
+        "source_summary_sha256": "093d4bdc62f41bc08d82e8d03058a3632707f022e44fef37390126a663e3069e",
+        "source_manifest_sha256": "3a1384ac432e9068acb62f4a2861bb89929c2b7ec8748fb690c9f1804aef2622",
+        "source_state_sha256": "4f3680d42d2065937676faec6c26e3405a8f082509b3a015e8f3be675d986486",
+        "source_git_head": "c2d943a72d255c3238686546b3044323832544b5",
+        "source_slurm_job_id": 38708,
+        "source_summary_status": "all_fixed_cases_terminal",
+        "source_case": "original_solver",
+        "source_cycle": 152,
+        "source_manifest_role": "source_run_manifest",
+        "source_state_position": "completed_dfn_cycle_before_accepted_boundary_remap",
+        "source_protocol_code": "M"
+      },
+      "native_state_position": "saved_native_before_boundary_remap",
+      "native_y_shape": [
+        186,
+        1
+      ],
+      "native_y_sha256": "83397e598f3c6a8fc6b5f20b46b30db3ab75fe0ffec0c3e578f8676c539bff4e",
+      "source_fraction_before_pending_remap": 0.9897989672183534,
+      "target_fraction_after_pending_remap": 0.9896879924071422,
+      "boundary": {
+        "accessible_fraction": 0.9896879924071422,
+        "dry_pore_volume_m3": 4.277317259613959e-08,
+        "local": {
+          "pore_volume_m3": 4.091702362337607e-06,
+          "jelly_roll_liquid_volume_m3": 4.091702362337607e-06,
+          "reservoir_volume_m3": 0.0,
+          "jelly_roll_lithium_mol": 0.004994567999999971,
+          "jelly_roll_ec_mol": 0.017843904583650406,
+          "reservoir_lithium_mol": 0.0,
+          "reservoir_ec_mol": 0.0,
+          "effective_wetted_fraction": 1.0
+        },
+        "dry_solid_increment": {
+          "negative_particles_mol": 5.160803233638387e-05,
+          "positive_particles_mol": 0.0015191602332177423,
+          "planar_sei_mol": 4.18525461928841e-06,
+          "crack_sei_mol": 4.66048187332475e-06,
+          "plated_mol": 3.428453031869424e-19,
+          "dead_mol": 2.4125718995969473e-08
+        }
+      },
+      "mechanical_lam_increment_mol": 0.00011632380771249182,
+      "provenance": {
+        "cell_id": 1,
+        "completed_cycle": 152,
+        "completed_event": "m_cycle_complete",
+        "protocol_code": "M",
+        "state_kind": "pybamm_solution",
+        "source": "joule_mj1_7d_forward.run_m_cycle"
+      },
+      "state_handoff_cache": {
+        "kind": "physical_state_vector_name_cache",
+        "state_variable_count": 24,
+        "source_model_name": "Joule MJ1 DFN with accessible domain",
+        "state_model_expression_cache_rebuilt": true,
+        "source_model_count": 1,
+        "scientific_state_modified": false
+      },
+      "source_artifacts_unchanged": true,
+      "warnings": [
+        {
+          "category": "RuntimeWarning",
+          "message": "invalid value encountered in divide",
+          "count": 15
+        }
+      ],
+      "warning_count": 15
+    }
+  ],
+  "numerical_attempts": 0,
+  "posterior_training": false,
+  "state_remap_applied": false,
+  "scope": "trusted local SHA-bound native restore and boundary reconstruction; no model construction, solve, continuation or budget authorization",
+  "m151_next_boundary_equals_m152_native_domain": true,
+  "warning_location_recheck": {
+    "source_cycle": 152,
+    "locations": [
+      {
+        "file_basename": "_interpolate.py",
+        "package_relative_path": "scipy/interpolate/_interpolate.py",
+        "line": 501,
+        "category": "RuntimeWarning",
+        "message": "invalid value encountered in divide"
+      }
+    ],
+    "warning_count": 15,
+    "native_state_finite": true,
+    "numerical_attempts": 0
+  },
+  "closed_budget_cli_check": {
+    "exit_code": 1,
+    "rejection": "execution_approved must be true",
+    "output_directory_created": false,
+    "scientific_artifacts_written": false
+  }
+}

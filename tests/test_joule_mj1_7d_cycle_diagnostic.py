@@ -273,6 +273,20 @@ def test_reconstructed_handoff_uses_accepted_boundary_and_wetted_solid_inventory
     assert accepted["mechanical_lam_increment_mol"] == pytest.approx(1.2e-4)
 
 
+def test_diagnostic_boundary_restore_delegates_to_shared_checkpoint_loader(monkeypatch):
+    record = {"cycle_number": 151}
+    expected = (object(), object())
+    seen = []
+
+    def rebuild(selected):
+        seen.append(selected)
+        return expected
+
+    monkeypatch.setattr(module, "rebuild_boundary_and_handoff", rebuild)
+    assert module._rebuild_boundary_and_handoff(record) == expected
+    assert seen == [record]
+
+
 def test_candidate_identity_must_match_the_source_draw_posterior_and_seven_d_vector():
     from types import SimpleNamespace
 

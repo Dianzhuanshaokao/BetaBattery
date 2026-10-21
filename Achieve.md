@@ -398,3 +398,5 @@ M152诊断作业38708已终态：[报告/审计](results/degradation_priors/cell
 38708执行源c2d943a，清单因第三方包路径假设错误在提交后用inspect补记，post_submission时点与原错误如实保留，源码/输入未变且审计匹配，未重提。summary中输入manifest SHA指父运行38705，非38708自身manifest，两者路径和SHA均已核对。约16.5MB状态/完整summary/轨迹/日志保留本机，约33KB审计与小型索引/manifest选择入Git，未产生需清理的临时检出；Luna终态核验后已结束。
 
 后续RPT耦合放电入口已实现：[forward](src/degradation/joule_mj1_wetted_domain_forward.py)的`run_coupled_rpt_discharge`复用M的局部物理、Li/EC边界及全锂池门，拒绝结果不暴露原生续接对象；显式要求SOC脉冲后满充原生Solution，不从M末态补造。父类允许RPT500放电并返回next_m_cycle=None，M501仍拒绝，500不是EOL。先捕获缺入口/范围RED，再通过50项forward/协议替身检查；审阅追加RPT100+None的绕过回归RED→GREEN，受影响7项、py_compile、diff-check通过。新增仅活跃入口与正式回归，无新目录/临时产物、DFN或预算；真实RPT准备与数值运行仍未验证。
+
+共享[接受态读取器](src/degradation/joule_mj1_checkpoint.py)及正式回归已交付，原固定M152诊断复用它，保持approval先行/两case独立重载。SHA、路径、明确case/cycle、命名事件/局部状态/全锂残差、边界和native保存位置在反序列化前核验，返回待映射Handoff及增量池，不提前remap、不授权新预算。先缺模块RED，pp环境33项定向替身及py_compile通过；真实M151/M152的[无求解消费审计](results/degradation_priors/cell_1_wetted_domain/cycle_diagnostic/checkpoint_consumer_audit.json)通过，186×1状态有限、cache前后不变、源文件未改、跨圈域比例一致。每次重载15次SciPy插值除法RuntimeWarning和定位复读已保留，非插值轨迹全有效声明。关闭预算CLI退出1且无输出；约8KB审计/活跃模块/正式测试保留，/tmp目录自动清理，无新DFN或M153执行。
