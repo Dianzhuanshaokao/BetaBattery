@@ -372,3 +372,5 @@ cell 1 7D候选观测快照：从SHA核验的官方raw retention和relaxation/DC
 长M区间入口准备：复用原响应CLI，新增固定base/1RPT/99M/101–199的独立purpose与[未批准合同](configs/joule_mj1_7d_bounded_trajectory.json)，沿用原科学数值与空间平均修复，固定在RPT200前停止。Luna只负责脚本并已结束；原八候选/双候选范围与预算门保留。主线程复核diff、合同SHA、JSON/AST及[实际未批准CLI拒绝](results/degradation_priors/cell_1_wetted_domain/bounded_trajectory/readiness_audit.json)，退出1且未写科学产物；没有新Slurm、数值运行或测试套件，不声称长区间已通过。新增目录仅README/小型准备审计，配置未授权执行；根索引与双文档已同步，原raw/轨迹/状态未改。
 
 固定基准长区间独立预算已获用户批准，授权来源/1RPT＋99M/4CPU/24h范围已登记；当前批准与7ed0f01准备阶段false合同分别保留，旧核查未改写。提交前模块和CPUcompute实时可用性已核实，尚未据此声称数值完成。
+
+长区间作业已提交为**38705**，CPUcompute/4CPU/24h，[运行记录](results/degradation_priors/cell_1_wetted_domain/bounded_trajectory/README.md)与27项源/8项输入SHA快照已保存；源码a5fe6a2为实际批准配置，安装PyBaMM26.4.3平均文件未改。仅确认提交，尚无99圈完成/接受结论。原29项冻结源SHA未变，模块/范围加载/AST/bash语法/diff核查通过；未新增求解预算或补抽。轮询交同一Luna代理，科学产物仍只保留本机，新增小型manifest和索引纳入Git。

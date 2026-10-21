@@ -1,6 +1,6 @@
 # cell 1 可达域 M101–M199 基准轨迹提案
 
-**状态：用户已批准，准备提交；尚未运行。** 本目录为独立技术轨迹，运行合同为[`joule_mj1_7d_bounded_trajectory.json`](../../../../configs/joule_mj1_7d_bounded_trajectory.json)。不复用38703/38704预算或补造其检查点。
+**状态：用户已批准并提交Slurm作业38705；尚无终态结论。** 本目录为独立技术轨迹，运行合同为[`joule_mj1_7d_bounded_trajectory.json`](../../../../configs/joule_mj1_7d_bounded_trajectory.json)。不复用38703/38704预算或补造其检查点。[源码与输入快照](source_manifest.json)登记提交源码a5fe6a2、27项源文件与8项输入SHA、安装backend SHA及环境版本。
 
 ## 范围与接受标准
 
@@ -26,3 +26,5 @@ sbatch slurm/joule_mj1_7d_response.sbatch \
 ```
 
 本目录README及小型manifest/审计可选择入Git；native状态、轨迹、完整summary和Slurm日志保留本机复现。失败保留完整traceback和最后已接受记录，不能将开始记录当作完成事件。
+
+本次stdout/stderr为`slurm_logs/mj1_7d_response-38705.out/.err`。38705与38694交同一GPT-6-Luna-Max代理至少60秒间隔只读监控，失败不自动重提；27项运行源和输入保持冻结，终态后才核对实际覆盖、接受门、检查点与预算关闭。

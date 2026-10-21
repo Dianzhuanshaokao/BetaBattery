@@ -352,3 +352,5 @@ AST与CLI帮助核查、已有38698真实M102状态的无求解保存/重载回�
 原入口支持与固定范围校验已完成，Luna修改后结束任务；主线程核查diff、继承合同SHA、JSON/AST，并实际执行未批准CLI，按预期退出1且无summary/轨迹/状态写入。仅内存派生新执行范围，冻结的两圈科学合同未改。新purpose复用已回归的平均修复及原耦合门；没有数值执行或测试套件。目录README、配置规范与根索引已同步；下一步等待这次独立预算确认，已消耗运行不复用。
 
 用户已明确批准固定基准长区间运行；本次合同置为approved并登记authorization，范围仍是1 RPT＋99 M/4CPU/24h、失败停止、无补抽或重试。提交前module avail核实gnu9/9.3.0与Miniforge/3，CPUcompute分区up；保持38694原冻结依赖，准备记录提交源码/输入SHA后提交。
+
+批准合同提交a5fe6a2；作用域加载/JSON/AST、与7ed0f01仅批准字段差异、29项旧冻结源SHA及bash语法/diff核查通过。Slurm提交返回38705，[运行清单](results/degradation_priors/cell_1_wetted_domain/bounded_trajectory/source_manifest.json)记录27项源SHA、8项输入、安装backend SHA与环境版本；提交不代表完成。38705与38694由同一Luna代理至少60秒间隔监控，不新增代理或预算，不取消/重试；源依赖冻结，终态核验后登记实际尝试及关闭预算。
