@@ -364,3 +364,7 @@ cell 1 7D候选观测快照：从SHA核验的官方raw retention和relaxation/DC
 源脉冲样点审计：新增[小型JSON](results/degradation_priors/cell_1_pulse_probe/sampling_source_audit.json)和[解释入口](results/degradation_priors/cell_1_pulse_probe/README.md#源电阻样点与soc标签审计)，核对论文第12–13页、官方v1.0.4源码SHA及六份raw。204个DCIR源值、136个冻结R、136个冻结SOC和408个松弛取样值重放差均0；原SOC函数在Pandas3.0.3的只读数组失败及内存副本适配已如实登记。源选中点后0.246–0.275V回弹与官方松弛索引支持脉冲结束边界解释，但没有事件日志核验精确10秒/电流切换先后，资格标志仍false。SOC为来源容量累计归一化标签，不是独立内部状态；没有新增求解、误差模型或posterior。新JSON约18KB保留作来源证据，未新增目录、CLI、raw副本或临时脚本；38694冻结输入/原结果未改。
 
 该来源审计的JSON解析、10项输入/raw SHA复查、38694的29项冻结源SHA、4份修改Markdown的101个本地文件链接及git diff --check均通过。首轮链接检查器未处理尖括号路径，修正检查器后通过；未改链接目标。仅新增审计及文档，没有重跑数值测试或DFN。
+
+耦合响应检查点留存：`scripts/joule_mj1_7d_response.py`在接受门后复用现有compact cloudpickle保存，核对SHA/重载数组/物理缓存并逐圈发布summary，拒绝周期/边界不保存，同名文件及孤儿检查点目录拒绝覆盖。保存的是边界映射前的DFN末态，记录仍携带已接受boundary_update、机械LAM和provenance，round_trip_verified不等于restart消费者验收。已有38698 M102原生状态的[无求解回放审计](results/degradation_priors/cell_1_wetted_domain/loss_output_regression/response_checkpoint_audit.json)核实186维末态逐元素相同、源SHA/数组未变及拒绝行为；临时约8MB检查点在/tmp内随回放清理，仅小型JSON保留。AST及CLI帮助核查通过，Luna完成只读语义审阅；本次未跑测试套件或新DFN，未证明完整生产者数值执行或实现restart consumer。38704旧产物无检查点，不能借本修复直接续跑或复用已耗尽预算。
+
+该检查点改动的生产调用关键字、审计绑定源码SHA、38694的29项冻结源SHA、6份修改Markdown的169个本地目标和diff-check均核查通过；检查点回放JSON约2KB保留，临时状态已清理。模块规范同步了八候选/双候选已运行的状态与检查点的边界语义，未改变科学合同。

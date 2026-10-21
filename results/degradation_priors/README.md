@@ -74,3 +74,5 @@ RPT100的11D联合posterior draw锚定有效电化学参数和`theta_n/theta_p`�
 [38704独立空间平均回归](cell_1_wetted_domain/spatial_average_regression/README.md)已完成2候选/2 RPT/4 M，均通过原门，反应Li余额约1e−12 mol，源/输入/安装文件及28事件140数组核验通过。旧38703数据保留，未自动重跑其余候选；该短协议受控证据不能代替长期/7D后验。
 
 [源脉冲采样与SOC审计](cell_1_pulse_probe/README.md#源电阻样点与soc标签审计)核实官方DCIR/松弛函数共用边界索引，六份CSV时间列为拼接布局；电压回弹和论文10秒DCIR说明支持脉冲结束边界解释，但精确取样时刻/电流切换先后仍无事件日志。官方函数重放与136个R、136个SOC冻结值逐元素一致；SOC属于容量累计归一化标签，不能代替准备状态重建。该证据不自动授权10秒端点R似然或新计算。
+
+耦合响应入口已补接受门后的精简检查点保存及逐圈summary发布，[已有原生状态回放](cell_1_wetted_domain/loss_output_regression/README.md#响应检查点保存与重载)核实SHA、数组、状态缓存及拒绝覆盖。该产物保存能力不等于完整restart入口；38704旧结果没有原生末态，无法直接推进M103，预算也不复用。

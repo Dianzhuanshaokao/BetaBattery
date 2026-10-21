@@ -1,0 +1,38 @@
+{
+  "kind": "response_checkpoint_persistence_audit",
+  "scope": "Replay only checkpoint persistence against existing accepted38698 M102 native state;no new ODE/DAE, no new accepted38704 state fabricated.",
+  "implementation": {
+    "path": "scripts/joule_mj1_7d_response.py",
+    "sha256": "3bae44b17f019db5fefef2d0c65f5ba00cb122808aa35753b67ab5cfa6fbcae1"
+  },
+  "source": {
+    "summary": "results/degradation_priors/cell_1_wetted_domain/loss_output_regression/summary.json",
+    "summary_sha256": "4a718dcf0680fc98bdc39c3046fe776ac53e75d6512ecd328f77808817fd6a8e",
+    "state_path": "results/degradation_priors/cell_1_wetted_domain/loss_output_regression/m102_state.pkl",
+    "state_sha256": "9d7e7c0303905294c4224dafef2a3b16b5184a159db026cbffd3b3a5ea36547f",
+    "completed_cycle": 102
+  },
+  "verification": {
+    "new_checkpoint_bytes": 8049750,
+    "restored_state_shape": [
+      186,
+      1
+    ],
+    "restored_y_elementwise_equal": true,
+    "written_sha_verified": true,
+    "physical_state_cache_built": true,
+    "rejected_cycle_produces_no_checkpoint": true,
+    "existing_checkpoint_refused_and_unchanged": true,
+    "source_arrays_and_file_unchanged": true,
+    "temporary_outputs_removed": true,
+    "boundary_rejection_produces_no_checkpoint": true,
+    "orphan_checkpoint_output_directory_refused": true,
+    "flag_scope": "round_trip_verified only;no resume consumer qualified"
+  },
+  "state_semantics": "Saved native DFN state is before the accepted external boundary remap;resume requires the same-cycle record boundary_update,mechanical_lam_increment_mol and forward continuation provenance plus candidate inputs.",
+  "limitations": [
+    "No new DFN execution.",
+    "Persistence helper exercised;full response producer integration not numerically rerun.",
+    "Existing38704 has no native checkpoint and cannot be resumed from its trajectory arrays."
+  ]
+}

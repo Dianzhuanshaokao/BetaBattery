@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import cloudpickle
 from dataclasses import asdict
 import gc
 import json
@@ -35,7 +36,7 @@ from degradation.joule_mj1_wetted_domain_forward import (
     JouleMj1WettedDomainForward, WettedDomainHandoff, evaluate_wetted_initial_state,
 )
 from degradation.joule_mj1_spatial_average import corrected_spatial_averages
-from scripts.joule_mj1_7d_pilot import _candidate, _record, _sha256
+from scripts.joule_mj1_7d_pilot import _candidate, _record, _save_solution, _sha256
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -113,7 +114,36 @@ def _complete_summary(summary):
     return 1 if errors else 0
 
 
-def _run_coupled_cycles(candidate, template, config, domain, rpt, rpt_obs, attempt, arrays):
+def _save_accepted_response_state(solved, record, output_dir, name):
+    """Persist the pre-remap DFN state only after the coupled acceptance gates."""
+    if (
+        record.get("accepted_for_continuation") is not True
+        or record.get("boundary_update", {}).get("accepted") is not True
+        or solved.get("status") != "completed"
+    ):
+        raise ValueError("only a completed, coupled-accepted cycle can produce a resume checkpoint")
+    info = _save_solution(solved["continuation_solution"], output_dir, name, compact=True)
+    record["continuation_state"] = {
+        **info,
+        "round_trip_verified": False,
+        "state_position": "completed_dfn_cycle_before_accepted_boundary_remap",
+    }
+    path = output_dir / info["path"]
+    if _sha256(path) != info["sha256"]:
+        raise ValueError("response checkpoint SHA differs after writing")
+    restored = cloudpickle.loads(path.read_bytes())
+    np.testing.assert_array_equal(
+        np.asarray(restored.y), np.asarray(solved["continuation_solution"].last_state.y),
+    )
+    record["state_handoff_cache"] = cache_physical_state(restored)
+    record["continuation_state"]["round_trip_verified"] = True
+    return restored
+
+
+def _run_coupled_cycles(
+    candidate, template, config, domain, rpt, rpt_obs, attempt, arrays,
+    *, output_dir, publish_progress,
+):
     """Use the same inventory gates as the accepted coupled-domain pilot."""
     import pybamm
 
@@ -194,8 +224,12 @@ def _run_coupled_cycles(candidate, template, config, domain, rpt, rpt_obs, attem
         metrics[f"m{cycle}_dry_solid_lithium_increment_mol"] = sum(asdict(transition.state.dry_solid_increment).values())
         lam = coupled["mechanical_lam_increment_mol"]
         provenance = solved["continuation_state_provenance"]
-        state = solved["continuation_solution"].last_state
-        cache_physical_state(state)
+        # The boundary update remains in this record: the saved native DFN
+        # state precedes its remap and must not be interpreted as already mixed.
+        state = _save_accepted_response_state(
+            solved, record, output_dir, f"{attempt['case']}_m{cycle}",
+        )
+        publish_progress()
     attempt["metrics"] = metrics
     observed = load_cell_1_7d_candidate_observations()
     prediction = build_cell_1_7d_candidate_prediction(
@@ -215,7 +249,7 @@ def _run_coupled_cycles(candidate, template, config, domain, rpt, rpt_obs, attem
 def _execute_response(args, response_config, output_dir) -> int:
     summary_path = output_dir / "summary.json"
     trajectories_path = output_dir / "trajectories.npz"
-    if summary_path.exists() or trajectories_path.exists():
+    if summary_path.exists() or trajectories_path.exists() or list(output_dir.glob("*_state.pkl")):
         raise FileExistsError("response output exists; use another semantic directory")
     if response_config.get("purpose") == "cell_1_rpt100_m101_seven_d_parameter_response_not_inference":
         raise ValueError("legacy response budget was consumed by job 38666; it cannot be executed again")
@@ -343,6 +377,8 @@ def _execute_response(args, response_config, output_dir) -> int:
                 continue
             attempt["status"] = _run_coupled_cycles(
                 candidate, forward, config, domain, rpt, rpt_obs, attempt, arrays,
+                output_dir=output_dir,
+                publish_progress=lambda: _publish(summary_path, summary),
             )
         except Exception as exc:
             attempt["status"] = "failed"

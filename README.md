@@ -29,6 +29,8 @@
 
 状态字段沿用项目约定枚举：`implemented` 表示已实现，`experimental` 表示试验中，`defined_not_implemented` 表示已定义但尚未实现，`planned` 表示计划中，`legacy` 表示旧流程。
 
+耦合响应入口已增加接受门后的精简DFN检查点保存与逐圈summary发布；[保存/重载回放](results/degradation_priors/cell_1_wetted_domain/loss_output_regression/response_checkpoint_audit.json)使用已有状态、没有新求解。该功能仍为`experimental`，尚无完整restart消费者；38704旧结果没有原生检查点，不能直接从其轨迹数组续跑。
+
 ## Stage A1 阶段性产物：实测 0.1C Q–V → 标准化编码 → SBI 参数后验
 
 | 阶段 | 产物与入口 | 状态及解读边界 |

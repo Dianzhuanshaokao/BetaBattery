@@ -74,10 +74,12 @@ Joule 的跨电芯共享/分层 7D 结构尚待确认，不能将旧"十颗 VITO
 
 `joule_mj1_state_transfer.py::cache_physical_state`是新入口的物理状态缓存，按源inputs求数值scale/reference，并恢复独立/组合状态及空间元数据；不改写状态向量。旧CLI内同名私有逻辑保留为冻结历史运行依赖，新入口不再消费它。`joule_mj1_wetted_domain_boundary.py`只在原Li/EC侧账接受后收缩可达域，单独累计干燥孔与固相；`joule_mj1_wetted_domain_forward.py`复用命名协议事件，先对齐初态Li/孔量，再从映射初态新开批次，明示模型时钟归零。实际循环入口为`scripts/joule_mj1_7d_wetted_domain_pilot.py`，其结果索引见[可达域两圈验证](../../results/degradation_priors/cell_1_wetted_domain/coupled_cycles/README.md)；不能将代码存在视为运行验收。
 
-`JouleMj1WettedDomainForward.run_coupled_m_cycle`为M循环的可复用完整接受入口：输入显式可达边界及锚点后的机械LAM增量，按事件→局部状态→Li/EC/体积侧账→相对全锂池门的顺序处理。失败保留诊断且`accepted_for_continuation=false`，去除原生`continuation_solution/final_state`；文件I/O、posterior和观测误差不属于该接口。原两圈CLI与八候选响应共用它。当前八候选耦合响应尚未运行，不从两圈或回放推断全参数响应已验收。
+`JouleMj1WettedDomainForward.run_coupled_m_cycle`为M循环的可复用完整接受入口：输入显式可达边界及锚点后的机械LAM增量，按事件→局部状态→Li/EC/体积侧账→相对全锂池门的顺序处理。失败保留诊断且`accepted_for_continuation=false`，去除原生`continuation_solution/final_state`；文件I/O、posterior和观测误差不属于该接口。原两圈CLI与八候选响应共用它。原平均实现的八候选及数学修复后的双候选均已有短协议运行证据，见[结果索引](../../results/degradation_priors/README.md)；修复后全八候选、长期行为与参数辨识仍未验收。
 
 `joule_mj1_7d_comparison.py::build_cell_1_7d_candidate_prediction`仅接受序列化的已通过记录，沿完整来源轴组装预测；原生产者负责SHA与求解/库存门。未预测点必须为None及false mask，不借源值补齐；比较默认要求完整覆盖，显式部分比较只输出可用残差。RPT100为条件锚点，不计入未来比较计数。原两圈CLI与参数响应共用它，不据部分覆盖宣称全寿命或7D识别已完成。
 
 参数响应CLI在候选构造前保存已开始尝试的case_index/running记录，并输出RPT/M阶段事件；中断记录不能被当作进程仍存活或求解完成的证据，后续状态仍查询Slurm。同目录已有summary时拒绝重跑，不能将未终态尝试静默重新计数。
 
 PyBaMM26.4.3的空间平均独立性检查忽略辅助域，并会错误分解变量分母。`joule_mj1_spatial_average.py::corrected_spatial_averages`按上游PR5813作项目内作用域修复，仅注册26.4.3，覆盖整个顺序进程的模型构建/参数处理/离散化；退出/异常恢复，未修改安装文件。此上下文不用于共享PyBaMM状态的多线程并行。当前响应CLI仅在显式双候选修复回归合同获批时启用，旧结果的库存/LLI/LAM门须重新核验，不能借原通过记录声称新backend已验收。
+
+响应CLI的精简检查点只在完整耦合门及boundary_update均接受后写出，保存外部边界重映射前的DFN末态；同周期边界账、机械LAM、forward provenance和候选合同是后续消费所需的共同依赖。round_trip_verified仅代表SHA/数组/物理状态缓存的保存重载核验，不构成resume预算或完整restart消费者验收。已有原生状态可用于无求解回放，不能从summary/轨迹补造历史检查点。
