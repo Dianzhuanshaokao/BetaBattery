@@ -132,3 +132,5 @@
 `joule_mj1_7d_bounded_trajectory.json`继承相同参数设计/可达域合同，提议独立固定基准候选的RPT100→M101–M199，最多1次RPT/99次M，启用已回归的空间平均修复。失败停止、无补抽/重试，不跨RPT200、不训练posterior；execution_approved=false时必须在候选与backend构造前拒绝。它不扩展旧预算，也不把名义协议升级为实测波形。
 
 该长区间合同已获用户明确批准，authorization登记本次固定范围；批准只覆盖这一次独立执行，不授权失败重试、替补、RPT200或posterior。
+
+38705长区间预算已终态关闭：实际1 RPT＋52 M，M101–151接受、M152求解失败。execution_approved=false，budget_consumed记账，47次未用M不可复用；原批准配置由a5fe6a2保留，不将Slurm COMPLETED当作99圈完成。

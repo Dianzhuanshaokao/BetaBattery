@@ -32,7 +32,7 @@
 
 耦合响应入口已增加接受门后的精简DFN检查点保存与逐圈summary发布；[保存/重载回放](results/degradation_priors/cell_1_wetted_domain/loss_output_regression/response_checkpoint_audit.json)使用已有状态、没有新求解。该功能仍为`experimental`，尚无完整restart消费者；38704旧结果没有原生检查点，不能直接从其轨迹数组续跑。
 
-下一项[长M区间技术运行](results/degradation_priors/cell_1_wetted_domain/bounded_trajectory/README.md)沿用原耦合模型，固定基准候选执行RPT100→M101–M199；状态为`experimental`，独立预算已获用户批准，实际完成范围以运行索引为准。
+[长M区间技术运行38705](results/degradation_priors/cell_1_wetted_domain/bounded_trajectory/README.md)已终态：RPT100及M101–151共51圈接受，M152在CC2求解失败，未到M199；预算关闭，剩余47次不可复用。接受前缀预测回放覆盖未来容量51/400，未来RPT/R尚无预测；该固定候选结果不等于7D识别或完整闭环。
 
 ## Stage A1 阶段性产物：实测 0.1C Q–V → 标准化编码 → SBI 参数后验
 

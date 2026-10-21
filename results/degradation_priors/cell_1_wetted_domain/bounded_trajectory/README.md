@@ -1,6 +1,6 @@
 # cell 1 可达域 M101–M199 基准轨迹提案
 
-**状态：用户已批准并提交Slurm作业38705；尚无终态结论。** 本目录为独立技术轨迹，运行合同为[`joule_mj1_7d_bounded_trajectory.json`](../../../../configs/joule_mj1_7d_bounded_trajectory.json)。不复用38703/38704预算或补造其检查点。[源码与输入快照](source_manifest.json)登记提交源码a5fe6a2、27项源文件与8项输入SHA、安装backend SHA及环境版本。
+**终态：38705在M152的CC2求解失败后停止，未完成M199。** Slurm为COMPLETED/0、CPUcompute/c5、43分39秒；该退出码表示固定尝试已终止，不能作为轨迹完成证据。本次实际1 RPT＋52 M尝试，其中M101–151共51圈接受；剩余47次不可复用。运行合同[`joule_mj1_7d_bounded_trajectory.json`](../../../../configs/joule_mj1_7d_bounded_trajectory.json)已关闭批准。[源码与输入快照](source_manifest.json)保留执行时a5fe6a2的27项源文件、8项输入SHA、安装backend SHA及环境版本，原summary/轨迹不改写。
 
 ## 范围与接受标准
 
@@ -34,3 +34,23 @@ sbatch slurm/joule_mj1_7d_response.sbatch \
 ## 运行中的首两圈检查点核查
 
 [交接审计](checkpoint_handoff_audit.json)读取本作业实际接受的M101/M102精简状态，核实SHA、186维有限状态、缓存不改数组、边界与handoff重建、机械LAM及provenance，M101边界目标与M102原生起点比例一致。未新建模型、运行ODE/DAE或restart作业；27项源/8项输入SHA保持。审计的summary哈希只标识当时读入的运行快照，后续summary会更新；首两圈核查不替代99圈终态验收。
+
+## 终态证据与失败边界
+
+[终态审计](trajectory_audit.json)核实310个已保存事件步骤、1550个数组的有限值/形状/时间/端点与51个原生检查点SHA；最后M151的186维状态另行读入、核对有限且缓存后数组不变。51个检查点约408MB，完整summary/轨迹/日志留本机，仅本索引、manifest及小型审计入Git。
+
+| 项目 | 已观察结果 |
+| --- | --- |
+| RPT100 | 2/2命名事件完成，放电容量3.1847239138 Ah |
+| 接受M区间 | M101–151，共51圈，各6/6事件并通过既定保存轨迹局部状态/侧账/全锂池门 |
+| M101/M151容量 | 3.1570035343 / 3.1018194263 Ah，固定候选描述量，不是参数真值 |
+| 最大逐圈反应Li/全锂池残差 | 约7.9842e−13 / 7.9842e−13 mol |
+| M151累计全锂池残差 | −2.0820e−11 mol；门限仍是逐圈2e−9 mol |
+| M151原生域→下一边界比例 | 0.9899109171→0.9897989672 |
+| M152 | CC1、CV1完成，CC2积分失败；无合格M152末态，未执行后续周期 |
+
+stderr中的原始错误为IDAS `IDACalcIC`返回`IDA_LINESEARCH_FAIL`，位置`t=6236.429744 s`（本批次模型时间），并非实测时间；该点位于CV1完成之后的CC2内。原JSON只有随后合成的2/6 `NamedForwardEventError`，因为PyBaMM对非首步错误调用callback后返回部分解。该记录只能证明求解失败，不能归因为负浓度、库存破坏或某个机理参数。
+
+响应入口随后修复了数值拒绝时丢失接受前缀指标/预测的问题；15项定向替身检查通过。审计中的无求解回放使用本次51条接受记录，覆盖未来逐圈容量51/400、未来RPT0/4、R0/136，RPT100容量锚点单列；M152预测为None/false，原失败状态和原summary保持。该回放不重跑DFN，也不产生posterior。
+
+执行时批准配置在a5fe6a2保留；当前execution_approved=false和budget_consumed仅登记关闭，不是运行时源码漂移。后续诊断需独立合同和授权，不能使用剩余47次。缓存读入保留SciPy插值除法warning，求解日志保留Newton/linesearch与mxstep告警，不宣称无数值问题。

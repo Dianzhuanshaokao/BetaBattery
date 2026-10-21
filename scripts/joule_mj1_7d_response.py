@@ -77,6 +77,42 @@ def _metrics(rpt: dict, m_cycle: dict, rpt_obs: dict, m_obs: dict) -> dict:
     }
 
 
+def _metric_difference_report(metrics: dict, baseline_metrics: dict) -> dict:
+    differences = {}
+    unavailable = []
+    for key, value in metrics.items():
+        if key not in baseline_metrics:
+            unavailable.append(key)
+        else:
+            differences[key] = float(value - baseline_metrics[key])
+    return {
+        "metric_difference_from_base": differences,
+        "metric_difference_unavailable_from_base": unavailable,
+    }
+
+
+def _update_coupled_observation_report(attempt: dict, rpt: dict, rpt_obs: dict) -> None:
+    """Store the RPT100 anchor and every accepted coupled cycle completed so far."""
+    observed = load_cell_1_7d_candidate_observations()
+    accepted_cycles = [
+        record for record in attempt.get("cycles", [])
+        if record.get("accepted_for_continuation") is True
+    ]
+    prediction = build_cell_1_7d_candidate_prediction(
+        observed, cycling_results=accepted_cycles, rpt_results=[{
+            "cycle_number": 100, "accepted_for_continuation": True,
+            "forward": rpt, "dryout_observables": rpt_obs,
+            "boundary_update": attempt.get("rpt100_boundary_update"),
+        }],
+    )
+    comparison = compare_cell_1_7d_candidate_prediction(
+        observed, prediction, require_complete=False,
+    )
+    # The calculation API uses numpy; run reports store ordinary JSON arrays.
+    attempt["observation_prediction"] = json.loads(json.dumps(prediction, default=np.ndarray.tolist))
+    attempt["observation_comparison"] = json.loads(json.dumps(comparison, default=np.ndarray.tolist))
+
+
 def _fixed_cases(specs, base_vector):
     cases = [("base", None, base_vector.copy())]
     for index, spec in enumerate(specs):
@@ -172,13 +208,13 @@ def _run_coupled_cycles(
     attempt["rpt100_boundary_update"] = asdict(transition)
     if not transition.accepted:
         return "rpt_boundary_rejected"
+    attempt["cycles"] = []
+    metrics = {}
     provenance = rpt["continuation_state_provenance"]
     lam = sum(rpt_obs["loss_increments_mol"][key] for key in (
         "negative_lam_lithium_loss_mol", "positive_lam_lithium_loss_mol",
     ))
     cumulative_residual = 0.0
-    attempt["cycles"] = []
-    metrics = {}
     for cycle in domain["cycles"]:
         print(json.dumps({"event": "cycle_started", "case": attempt["case"], "cycle": cycle}), flush=True)
         boundary = transition.state
@@ -215,6 +251,7 @@ def _run_coupled_cycles(
             "status": coupled["status"], "accepted_for_continuation": coupled["accepted_for_continuation"],
         }), flush=True)
         if not coupled["accepted_for_continuation"]:
+            _update_coupled_observation_report(attempt, rpt, rpt_obs)
             return coupled["status"]
         cumulative_residual += coupled["whole_cell_lithium_balance_residual_mol"]
         record["cumulative_lithium_balance_residual_mol"] = cumulative_residual
@@ -223,6 +260,7 @@ def _run_coupled_cycles(
             metrics[key.replace("m101_", f"m{cycle}_")] = value
         metrics[f"m{cycle}_next_accessible_fraction"] = transition.state.accessible_fraction
         metrics[f"m{cycle}_dry_solid_lithium_increment_mol"] = sum(asdict(transition.state.dry_solid_increment).values())
+        attempt["metrics"] = metrics
         lam = coupled["mechanical_lam_increment_mol"]
         provenance = solved["continuation_state_provenance"]
         # The boundary update remains in this record: the saved native DFN
@@ -231,19 +269,7 @@ def _run_coupled_cycles(
             solved, record, output_dir, f"{attempt['case']}_m{cycle}",
         )
         publish_progress()
-    attempt["metrics"] = metrics
-    observed = load_cell_1_7d_candidate_observations()
-    prediction = build_cell_1_7d_candidate_prediction(
-        observed, cycling_results=attempt["cycles"], rpt_results=[{
-            "cycle_number": 100, "accepted_for_continuation": True,
-            "forward": rpt, "dryout_observables": rpt_obs,
-            "boundary_update": attempt["rpt100_boundary_update"],
-        }],
-    )
-    comparison = compare_cell_1_7d_candidate_prediction(observed, prediction, require_complete=False)
-    # The calculation API uses numpy; run reports store ordinary JSON arrays.
-    attempt["observation_prediction"] = json.loads(json.dumps(prediction, default=np.ndarray.tolist))
-    attempt["observation_comparison"] = json.loads(json.dumps(comparison, default=np.ndarray.tolist))
+    _update_coupled_observation_report(attempt, rpt, rpt_obs)
     return "completed_physical_state_valid"
 
 
@@ -405,14 +431,11 @@ def _execute_response(args, response_config, output_dir) -> int:
             _publish(summary_path, summary)
             gc.collect()
     baseline = summary["attempts"][0]
-    if baseline.get("metrics") is not None:
-        for attempt in summary["attempts"][1:]:
-            metrics = attempt.get("metrics")
-            if metrics is not None:
-                attempt["metric_difference_from_base"] = {
-                    key: float(value - baseline["metrics"][key])
-                    for key, value in metrics.items()
-                }
+    baseline_metrics = baseline.get("metrics") or {}
+    for attempt in summary["attempts"][1:]:
+        metrics = attempt.get("metrics")
+        if metrics is not None:
+            attempt.update(_metric_difference_report(metrics, baseline_metrics))
     exit_code = _complete_summary(summary)
     if arrays:
         pending = output_dir / ".trajectories.pending"

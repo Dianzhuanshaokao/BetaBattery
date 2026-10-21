@@ -382,3 +382,13 @@ Luna只拥有`src/calibration/joule_mj1_7d_prior.py`和对应正式测试，先�
 推断合同准备另有两个应保留的边界：一是SBI可用模拟训练对逼近后验，无需先写出解析似然，但真实输入的生成假设及模型失配仍须明确（[独立方法综述](https://arxiv.org/html/1911.01429v3)、[sbi方法入口](https://sbi.readthedocs.io/en/stable/how_to_guide/06_choosing_inference_method.html)、[失配诊断](https://sbi.readthedocs.io/en/stable/how_to_guide/18_model_misspecification.html)）；11D既有确定性训练决定不自动冻结新的7D误差/训练合同。二是论文PDF第12页明确SOC脉冲在最终充电/完整放电前，当前11D起点对应后者；`joule_mj1_7d_pulse_probe.py`则从模型RPT100放电末态重新准备SOC，已明示source_matched=false。因此其RPT100探针是数值接口证据，不能作为同一次源RPT100脉冲的正向重放。后续R定义/特征合同需分别确定RPT100历史/条件角色与RPT200后的未来预测角色，当前观测快照与mask保持原样。
 
 适配器与正式测试已交付，先捕获missing-module RED，最终AST与15项定向CPU检查通过。根线程审阅并要求补充SciPy逆CDF、正确物理坐标Jacobian对照和稳定方差式，已纳入最终检查；不重复运行已通过且未改的测试。process_prior实测接受7D分布并转float32，端点精度边界保留显式检查；没有GPU、DFN或训练执行。Luna任务完成已结束，根/模块规范与README同步为experimental组件；现有训练合同和运行源未改。
+
+### 38705终态、预算关闭与失败诊断
+
+自动审批及轮询代理因额度停止后，于提示恢复时间21:10之后按原审批通道恢复，未绕过权限；7D先验提交已完成为4ad106b。Slurm权威核实38705为COMPLETED/0、c5、43:39，报告在M152 CC2停止：实际1 RPT＋52 M、51 M接受，无替补/重试。已关闭execution_approved并登记budget_consumed，47次未用M不可复用；原a5fe6a2批准配置和source_manifest保留，现配置关闭与后续代码修复不重标为运行时源码。
+
+[终态审计](results/degradation_priors/cell_1_wetted_domain/bounded_trajectory/trajectory_audit.json)核查310个保存步骤/1550数组、51个原生state SHA、末态186维数组、源/输入与安装backend；最大逐圈反应/全锂池残差约7.98e−13 mol，M151累计−2.082e−11 mol。M152仅CC1/CV1完成，无合格末态，失败不补造；独立读缓存的SciPy插值warning如实记录。
+
+Luna溯源确认PyBaMM非首步SolverError经callback写stderr后返回部分解，原项目JSON因而只保留2/6 NamedForwardEventError；原始IDA_LINESEARCH_FAIL在日志，未知CC2内部状态不能推断为负浓度或守恒破坏。原响应入口数值拒绝时也丢失接受前缀指标/预测，已修复；先RED再GREEN，15项定向替身检查通过，基准差值只比共有同名指标，缺基准值显式列出。真实51条接受记录无求解回放得到未来容量51/400、未来RPT0/4、R0/136，锚点单列，原summary未改写。
+
+诊断callback修复在隔离检出`/tmp/betabattery_solver_diagnostics`提交345a145，新增5项及既有wetted-forward合计22项检查通过，捕获原始异常/真实step日志并禁止错误后续接；未改solver或物理值。因38694仍RUNNING，主工作区29项冻结源保持原样，待其终态后集成并清理隔离检出。当前另准备基于M151的独立单周期受控诊断入口；任何新数值尝试及solver变化仍待具体合同和用户确认。

@@ -382,3 +382,7 @@ cell 1 7D候选观测快照：从SHA核验的官方raw retention和relaxation/DC
 7D Torch先验适配已交付：[模块](src/calibration/joule_mj1_7d_prior.py)与[正式测试](tests/test_joule_mj1_7d_prior.py)复用唯一JSON/loader，实现原独立log10三角边际的sample/log_prob/support/mean/variance；显式Generator，原分布float64，不变更全局RNG或物理prior。先捕获缺模块RED，再实现并经审阅补充逆CDF/正确Jacobian/稳定方差对照，最终AST及15项CPU数学/接口检查通过；process_prior兼容sbi0.26.1，实测其float32包装会使部分端点往返越出原float64支撑，严格边界保留。已核对本机Torch2.11.0接口及[对应上游Distribution合同](https://github.com/pytorch/pytorch/blob/v2.11.0/torch/distributions/distribution.py)，没有训练/GPU/DFN或新Slurm。Luna完成后已结束，根/模块文档与README已同步；新增两文件均为活跃7D数学组件及回归，保留，无临时CLI/目录/大型结果。该组件不等于7D识别或posterior交付。
 
 该批收尾核对38705的35项源/输入SHA与38694的29项冻结源SHA、5份修改Markdown的165个本地文件目标及git diff --check均通过。模块约5.5KB、测试约8.9KB均保留；未变更运行依赖，未重复运行已通过且未改的定向检查。
+
+38705终态审计与预算关闭已完成：[报告](results/degradation_priors/cell_1_wetted_domain/bounded_trajectory/README.md)登记43:39、1RPT/52M尝试、M101–151的51圈接受及M152 CC2 IDA_LINESEARCH_FAIL；Slurm COMPLETED/0不表示99圈完成。310个步骤/1550数组与51检查点SHA核对，末态另行读入且186维数组有限未变；最大逐圈Li余额约8e−13 mol，累计−2.082e−11 mol。约408MB原生状态、完整summary/轨迹/日志本机保留，约55KB终态审计与索引选入Git。批准关闭、47次不可复用，原运行配置仍可由a5fe6a2恢复。
+
+数值拒绝的接受前缀报告已修复：15项定向替身检查及真实51条记录无求解回放通过，失败M152保持None/false，未来容量仅51/400、未来RPT/R仍无预测，原summary和失败不改写。基准不存在的指标用unavailable列表，不造零或跨周期相减。Callback原始错误丢失已溯源；修复仅在/tmp隔离检出345a145，5项新测与17项wetted-forward合计22项通过，等待38694终态才集成，尚无新数值验证。审批额度恢复后原通道已成功，先验批次已提交4ad106b；Luna失败监控已恢复，未取消或重提作业。

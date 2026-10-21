@@ -15,7 +15,7 @@
   "maximum_rpt_discharge_attempts": 1,
   "maximum_m_cycle_attempts": 99,
   "spatial_average_backend": "upstream_5813_backport_for_26.4.3",
-  "execution_approved": true,
+  "execution_approved": false,
   "conditions": {
     "same_joint_11d_draw_and_rpt100_hidden_state_hypothesis": true,
     "same_seven_d_prior_mode": true,
@@ -40,5 +40,19 @@
     "scope": "one CPUcompute run;fixed base candidate;at most1 RPT100 discharge and99 M attempts101..199;4CPU,24h;stop on failure,no replacement/retry",
     "prior_solver_initial_state_and_balance_tolerances_unchanged": true,
     "historical_budgets_reused": false
+  },
+  "budget_consumed": {
+    "slurm_job_id": 38705,
+    "fixed_candidate_attempts": 1,
+    "rpt_discharge_attempts": 1,
+    "m_cycle_attempts": 52,
+    "accepted_m_cycles": 51,
+    "failed_m_cycle": 152,
+    "replacement_or_retry_attempts": 0,
+    "unused_m_attempts": 47,
+    "unused_m_attempts_reusable": false,
+    "scheduler_status": "COMPLETED",
+    "scientific_trajectory_status": "stopped_at_m152_solver_failure",
+    "closed_time_utc": "2026-10-21T13:36:52.595007+00:00"
   }
 }
