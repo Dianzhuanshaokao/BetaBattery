@@ -356,3 +356,5 @@ cell 1 7D候选观测快照：从SHA核验的官方raw retention和relaxation/DC
 38703固定八候选审计完成：COMPLETED/0、14分22秒，8 RPT＋15 M，7候选通过原实现两圈门、负极LAM M101锂量门拒绝且无M102/补抽。源/输入/轨迹SHA与106事件步骤/530数组核对通过，预算关闭；[完整响应与失败说明](results/degradation_priors/cell_1_wetted_domain/parameter_response/README.md)、[小型审计](results/degradation_priors/cell_1_wetted_domain/parameter_response/response_audit.json)保留，原summary/轨迹本机留存。
 
 已离线复现并修复PyBaMM26.4.3空间平均辅助域/除法数学缺陷，依据官方Issue5810/PR5813；制造场0.800→正确0.864，mean(1/c)正确为0.5464285714，项目正负极颗粒库存/LAM平均表达式检查通过，backend在嵌套/异常后恢复。135项相关检查通过；当前仅离线数学/组件证据，未重跑DFN或把旧余额改称修正后通过，未完整归因负极LAM拒绝。新双候选回归合同尚未批准，最多2 RPT＋4 M，原prior/solver/容差不变。原38694源码和安装文件未修改；额度停止的轮询已由主线程接手只读核验。
+
+双候选修复回归获用户明确批准，授权配置提交567c9ab；12项审批/范围/尝试记账定向检查通过。Slurm提交返回38704，[独立运行记录](results/degradation_priors/cell_1_wetted_domain/spatial_average_regression/README.md)与源码/输入/安装backend SHA快照保留，修复后数值结论仍待核验；未修改原38703、38694或安装环境。

@@ -4,4 +4,4 @@
 
 合同：`configs/joule_mj1_7d_spatial_average_regression.json`。入口：`scripts/joule_mj1_7d_response.py`及既有Slurm脚本。修复作用域覆盖本进程符号构建/参数处理/离散化，退出恢复，不编辑安装环境。原38703结果与拒绝保持原状，当前只验证修复后的库存/两圈行为，不训练posterior。
 
-提交与终态待登记；小型索引/审计/来源清单保留，原始summary/轨迹按体量留本机复现。
+已提交作业38704，实际状态与终态待核验；小型索引/审计/来源清单保留，原始summary/轨迹按体量留本机复现。

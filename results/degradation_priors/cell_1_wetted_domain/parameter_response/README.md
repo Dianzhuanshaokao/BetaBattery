@@ -22,7 +22,7 @@ CPUcompute/c5，4 CPU，14分22秒，Slurm COMPLETED / 0。用户批准的固定
 
 本机PyBaMM26.4.3的平均表达式忽略粒子变量的辅助电极域，可能把⟨ε_s c_s⟩和⟨c_s·dε_s/dt⟩拆成均值乘积。制造场离线检查报告0.800，直接有限体积积分为0.864。该缺陷与[上游Issue5810](https://github.com/pybamm-team/PyBaMM/issues/5810)及[已合并修复PR5813](https://github.com/pybamm-team/PyBaMM/pull/5813)一致。当前尚未定量隔离它对本次负极LAM拒绝的全部贡献，不能把原门通过改称修正后守恒通过。
 
-已实现项目内、单进程作用域的数学修复，安装文件不变，退出或异常时恢复原backend；乘积/变量分母、辅助域、项目正负极颗粒库存与LAM表达式检查通过。基准＋负极LAM的独立回归合同`configs/joule_mj1_7d_spatial_average_regression.json`尚未批准、未运行；最多2次RPT＋4次M，prior/solver/门限保持原值。
+已实现项目内、单进程作用域的数学修复，安装文件不变，退出或异常时恢复原backend；乘积/变量分母、辅助域、项目正负极颗粒库存与LAM表达式检查通过。基准＋负极LAM的独立回归合同`configs/joule_mj1_7d_spatial_average_regression.json`已获批准并提交38704，[独立运行记录](../spatial_average_regression/README.md)等待实际核验；最多2次RPT＋4次M，prior/solver/门限保持原值。
 
 正极LAM的容量响应与已见基准跨运行差同量级；负极开裂的短期响应也很小。源脉冲R取点时间仍未知，本批未输出R预测、likelihood或7D posterior；不能从这八次短协议响应判断全寿命可辨识性。
 

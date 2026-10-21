@@ -326,3 +326,5 @@ PyBaMM26.4.3的部分可逆析锂连续方程在`c_plated=0`边界指向非负�
 新增接口先捕获缺失入口RED，新增双候选/预算保护先2项RED再GREEN；当前135项相关组件检查通过。修复后的2候选（base、negative_lam_rate）回归复用原CLI，以新合同最多2 RPT＋4 M，prior/solver/物理状态/门限不变，execution_approved=false，尚未运行。本次未新增DFN；38694最新权威仍RUNNING/c4、18:11:23，轮询代理额度不可用，主线程仅接手只读状态核验。
 
 用户已明确批准独立双候选空间平均修复回归；配置置为批准并登记授权来源，最多2 RPT＋4 M、4CPU/24h、失败不补抽。输出准备于results/degradation_priors/cell_1_wetted_domain/spatial_average_regression，沿用原状态/prior/solver/门，不复用38703。
+
+双候选修复回归已提交Slurm作业38704，source commit567c9ab；源码/输入/安装backend文件SHA与版本已快照。预算仍为用户批准的2 RPT＋4 M、4CPU/24h、无补抽。轮询代理因额度停止，主线程暂接只读核验；运行源码与输入保持冻结，提交不等同修复后的DFN通过。
