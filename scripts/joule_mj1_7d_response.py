@@ -145,6 +145,7 @@ def _run_coupled_cycles(candidate, template, config, domain, rpt, rpt_obs, attem
     attempt["cycles"] = []
     metrics = {}
     for cycle in domain["cycles"]:
+        print(json.dumps({"event": "cycle_started", "case": attempt["case"], "cycle": cycle}), flush=True)
         boundary = transition.state
         handoff = WettedDomainHandoff(
             transition.diagnostics["old_accessible_fraction"], boundary.accessible_fraction,
@@ -174,6 +175,10 @@ def _run_coupled_cycles(candidate, template, config, domain, rpt, rpt_obs, attem
         if transition is not None:
             record["boundary_update"] = asdict(transition)
         attempt["cycles"].append(record)
+        print(json.dumps({
+            "event": "cycle_finished", "case": attempt["case"], "cycle": cycle,
+            "status": coupled["status"], "accepted_for_continuation": coupled["accepted_for_continuation"],
+        }), flush=True)
         if not coupled["accepted_for_continuation"]:
             return coupled["status"]
         cumulative_residual += coupled["whole_cell_lithium_balance_residual_mol"]
@@ -271,15 +276,19 @@ def main() -> int:
         "attempts": [],
     }
     arrays: dict[str, np.ndarray] = {}
-    for case_name, index, vector in cases:
+    _publish(summary_path, summary)
+    for case_index, (case_name, index, vector) in enumerate(cases):
         attempt = {
+            "case_index": case_index,
             "case": case_name,
             "changed_coordinate_index": index,
             "seven_d_log10": vector.tolist(),
             "coordinate_delta_log10": None if index is None else float(vector[index] - base_vector[index]),
-            "status": "failed",
+            "status": "running",
         }
         summary["attempts"].append(attempt)
+        _publish(summary_path, summary)
+        print(json.dumps({"event": "attempt_started", "case_index": case_index, "case": case_name}), flush=True)
         try:
             config = dict(base_config)
             config["seven_d_log10"] = vector.tolist()
@@ -290,6 +299,7 @@ def main() -> int:
                 "observation_sha256": bundle["observation_sha256"],
                 "seven_d_role": candidate.seven_d_role,
             }
+            print(json.dumps({"event": "rpt_started", "case": case_name, "rpt_cycle": 100}), flush=True)
             rpt = forward.run_rpt_discharge_conditioning(
                 rpt_cycle=100,
                 starting_state_provenance={
@@ -303,6 +313,8 @@ def main() -> int:
                 },
             )
             attempt["rpt100"] = _record(rpt, case_name + "_rpt100", arrays)
+            _publish(summary_path, summary)
+            print(json.dumps({"event": "rpt_finished", "case": case_name, "status": rpt["status"]}), flush=True)
             if rpt["status"] != "completed":
                 attempt["status"] = "rpt_solver_failed"
                 continue
@@ -317,6 +329,7 @@ def main() -> int:
                 candidate, forward, config, domain, rpt, rpt_obs, attempt, arrays,
             )
         except Exception as exc:
+            attempt["status"] = "failed"
             attempt["exception"] = f"{type(exc).__name__}: {exc}"
             attempt["traceback"] = traceback.format_exc()
         finally:

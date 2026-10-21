@@ -77,3 +77,5 @@ Joule 的跨电芯共享/分层 7D 结构尚待确认，不能将旧"十颗 VITO
 `JouleMj1WettedDomainForward.run_coupled_m_cycle`为M循环的可复用完整接受入口：输入显式可达边界及锚点后的机械LAM增量，按事件→局部状态→Li/EC/体积侧账→相对全锂池门的顺序处理。失败保留诊断且`accepted_for_continuation=false`，去除原生`continuation_solution/final_state`；文件I/O、posterior和观测误差不属于该接口。原两圈CLI与八候选响应共用它。当前八候选耦合响应尚未运行，不从两圈或回放推断全参数响应已验收。
 
 `joule_mj1_7d_comparison.py::build_cell_1_7d_candidate_prediction`仅接受序列化的已通过记录，沿完整来源轴组装预测；原生产者负责SHA与求解/库存门。未预测点必须为None及false mask，不借源值补齐；比较默认要求完整覆盖，显式部分比较只输出可用残差。RPT100为条件锚点，不计入未来比较计数。原两圈CLI与参数响应共用它，不据部分覆盖宣称全寿命或7D识别已完成。
+
+参数响应CLI在候选构造前保存已开始尝试的case_index/running记录，并输出RPT/M阶段事件；中断记录不能被当作进程仍存活或求解完成的证据，后续状态仍查询Slurm。同目录已有summary时拒绝重跑，不能将未终态尝试静默重新计数。

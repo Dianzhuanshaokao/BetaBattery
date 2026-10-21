@@ -346,3 +346,5 @@ cell 1 7D候选观测快照：从SHA核验的官方raw retention和relaxation/DC
 执行保护补充：根据独立审阅封闭已耗尽38666的旧响应purpose，当前只允许继承设计的耦合入口进入批准门；程序异常以明确顶层状态和非零退出传播，正常固定候选的数值拒绝保留独立计数。拒绝的耦合结果不再携带原生续接Solution或final_state。新增保护检查后本轮63项相关检查通过；旧检查点回放保持其执行时源码SHA，未重标为新求解。没有提交新Slurm作业，新预算仍待用户按根规范§7确认。
 
 观测预测适配交付：原比较模块可将已接受的循环/RPT/脉冲记录组装到完整源轴，输出独立prediction_available，未预测值/残差为None；默认拒绝部分比较，显式部分比较不计算likelihood，RPT100锚点不计作未来验证。两圈CLI和响应入口已接入。120项相关检查通过（新增57项比较检查为合成数据，未运行新DFN）；[真实记录对齐审计](results/degradation_priors/cell_1_wetted_domain/loss_output_regression/prediction_alignment_audit.json)使用38698原记录与SHA核验源，覆盖未来逐圈容量2/400、未来RPT0/4、R点0/136及RPT100锚点1个；残差与原报告一致；同份审计还记录响应生产者本体的无求解集成回放，JSON序列化成功、未来计数保持2/0/0。小型审计JSON和正式测试保留，唯一临时编辑脚本`/tmp/codex_comparison_edit.py`为本轮创建并已删除；未改raw、旧轨迹/状态或消耗新预算。
+
+运行可观测性补充：38694仍运行且阶段不可定位，[只读运行诊断](results/degradation_priors/cell_1_pulse_whole_cell_handoff/runtime_diagnostic.json)如实保留日志和资源计量限制，没有发出挂起/进展判定。后续响应入口已增加求解前case_index/running持久化与阶段stdout事件，检查证明候选调用前记录已落盘且同目录重跑被拒；相关总计121项检查通过，新增测试使用替身、没有执行DFN或批准新预算。

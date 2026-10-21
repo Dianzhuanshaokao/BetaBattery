@@ -1,6 +1,7 @@
 """Check the frozen local-response design without running a DFN."""
 
 import numpy as np
+import json
 from pathlib import Path
 import pytest
 
@@ -76,3 +77,30 @@ def test_execution_exception_is_distinct_from_a_recorded_numerical_failure(attem
     assert _complete_summary(summary) == code
     assert summary["status"] == status
     assert summary["execution_error_attempt_count"] == int(code != 0)
+
+
+def test_attempt_is_persisted_before_candidate_work(tmp_path, monkeypatch):
+    import scripts.joule_mj1_7d_response as module
+
+    root = Path(__file__).resolve().parents[1]
+    contract = json.loads((root / "configs/joule_mj1_7d_coupled_response.json").read_text())
+    contract["execution_approved"] = True  # Test fixture; all candidate work is replaced below.
+    config_path = tmp_path / "approved_fixture.json"
+    config_path.write_text(json.dumps(contract))
+    monkeypatch.setattr("sys.argv", [
+        "response", "--config", str(config_path), "--output-dir", str(tmp_path),
+    ])
+
+    def inspect_started_attempt(*args, **kwargs):
+        recorded = json.loads((tmp_path / "summary.json").read_text())
+        assert recorded["status"] == "in_progress"
+        assert recorded["attempts"][0]["case_index"] == 0
+        assert recorded["attempts"][0]["status"] == "running"
+        raise SystemExit(99)
+
+    monkeypatch.setattr(module, "_candidate", inspect_started_attempt)
+    with pytest.raises(SystemExit) as stopped:
+        main()
+    assert stopped.value.code == 99
+    with pytest.raises(FileExistsError):
+        main()

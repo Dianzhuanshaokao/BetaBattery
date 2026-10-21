@@ -1,0 +1,26 @@
+{
+  "recorded_time_utc": "2026-10-21T05:11:14.902612+00:00",
+  "job_id": 38694,
+  "state": "RUNNING",
+  "node": "c4",
+  "allocated_cpus": 4,
+  "time_limit": "24h",
+  "observed_elapsed_sacct": "15:08:16",
+  "observed_elapsed_scontrol": "15:08:35",
+  "mode_or_phase_known": false,
+  "phase_evidence": "stdout empty; result directory had README, state_transfer_audit.json and source_manifest.json only; no summary/trajectory/stage record",
+  "warnings": [
+    "Newton/Linesearch nonconvergence",
+    "SciPy interpolation invalid divide",
+    "mxstep"
+  ],
+  "latest_warning_t_value": 0.00107699,
+  "warning_t_is_verified_global_simulation_progress": false,
+  "forward_progress_since_previous_observation_verified": false,
+  "per_job_cpu_memory_measurement_available": false,
+  "resource_telemetry_limits": "sacct MaxRSS/AveRSS empty; TotalCPU=00:00:00 while live; sstat AveCPU=213503982+ not reliably interpretable; memory fields empty",
+  "stdout_path": "slurm_logs/mj1_7d_pulse-38694.out",
+  "stderr_path": "slurm_logs/mj1_7d_pulse-38694.err",
+  "actions": "read-only status/log/resource queries; no cancel/restart/new simulation",
+  "hang_or_solver_progress_verdict_emitted": false
+}
