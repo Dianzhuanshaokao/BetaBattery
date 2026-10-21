@@ -18,6 +18,7 @@ CELL_ID = 1
 PROTOCOL_CODE = "DMMMM"
 NOMINAL_CAPACITY_AH = 3.5
 RPT_CONDITIONING_CYCLES = (100, 200, 300, 400)
+RPT_DISCHARGE_CYCLES = (100, 200, 300, 400, 500)
 FIRST_M_CYCLE_BY_RPT = {100: 101, 200: 201, 300: 301, 400: 401}
 M_CYCLE_RANGE = (101, 500)
 RPT100_EFFECTIVE_FULL_CHARGE_EVENT = "rpt100_effective_full_charge_state"
@@ -318,7 +319,7 @@ class JouleMj1SevenDForward:
         explicit effective-state provenance contract. Later checkpoints require
         an actual full-charge PyBaMM Solution after their SOC pulse sequences.
         """
-        rpt_cycle = _cycle_number(rpt_cycle, RPT_CONDITIONING_CYCLES, "rpt_cycle")
+        rpt_cycle = _cycle_number(rpt_cycle, RPT_DISCHARGE_CYCLES, "rpt_cycle")
         if rpt_cycle == 100 and starting_solution is None:
             provenance = _rpt100_parameter_state_provenance(starting_state_provenance)
         else:
@@ -333,7 +334,7 @@ class JouleMj1SevenDForward:
         phases = tuple(spec["phase"] for spec in specs)
         if phases != _RPT_DISCHARGE_PHASES:
             raise RuntimeError("published RPT discharge phase contract changed")
-        next_cycle = FIRST_M_CYCLE_BY_RPT[rpt_cycle]
+        next_cycle = FIRST_M_CYCLE_BY_RPT.get(rpt_cycle)
         completion = {
             "cell_id": CELL_ID,
             "completed_cycle": rpt_cycle,

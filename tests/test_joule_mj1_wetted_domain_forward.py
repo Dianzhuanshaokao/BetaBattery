@@ -88,10 +88,15 @@ def coupled_case(monkeypatch):
         calls.append(kwargs)
         return result
 
+    def run_rpt_discharge_conditioning(**kwargs):
+        calls.append({"rpt": kwargs})
+        return result
+
     runner = SimpleNamespace(
         handoff=handoff, amount_tolerance_mol=1e-9, volume_tolerance_m3=1e-12,
         parameter_values={"Ratio of lithium moles to SEI moles": 2, "SEI partial molar volume [m3.mol-1]": 1},
         run_m_cycle=run,
+        run_rpt_discharge_conditioning=run_rpt_discharge_conditioning,
     )
     end_solid = replace(solid, planar_sei_mol=solid.planar_sei_mol + .2)
     monkeypatch.setattr(module, "extract_wetted_domain_observables", lambda *args, **kwargs: deepcopy(observed))
@@ -109,6 +114,45 @@ def _run_coupled(case, **changes):
     return JouleMj1WettedDomainForward.run_coupled_m_cycle(runner, **kwargs)
 
 
+def _run_coupled_rpt(case, *, rpt_cycle=200, **changes):
+    runner, boundary, *_ = case
+    kwargs = dict(
+        rpt_cycle=rpt_cycle,
+        starting_solution=object(),
+        starting_state_provenance={"rpt_cycle": rpt_cycle, "source": "qualified full-charge state"},
+        boundary=boundary,
+        mechanical_lam_increment_mol=0,
+        ec_partial_molar_volume_m3_mol=1,
+    )
+    kwargs.update(changes)
+    return JouleMj1WettedDomainForward.run_coupled_rpt_discharge(runner, **kwargs)
+
+
+class _QualifiedSolution:
+    def __init__(self):
+        self.t = [0.0, 1.0]
+        self.all_models = [SimpleNamespace(options={})]
+
+
+def _native_rpt_runner(case):
+    source_solution = _QualifiedSolution()
+    discharged_solution = _QualifiedSolution()
+    calls = []
+    runner = object.__new__(JouleMj1WettedDomainForward)
+    runner.handoff = case[0].handoff
+    runner.amount_tolerance_mol = case[0].amount_tolerance_mol
+    runner.volume_tolerance_m3 = case[0].volume_tolerance_m3
+    runner.parameter_values = case[0].parameter_values
+    runner.pybamm = SimpleNamespace(Solution=_QualifiedSolution, EmptySolution=type("_Empty", (), {}))
+    runner.model = SimpleNamespace(options={})
+    completed = {
+        "status": "completed",
+        "continuation_solution": SimpleNamespace(cycles=[discharged_solution]),
+    }
+    runner._run = lambda **kwargs: calls.append(kwargs) or completed
+    return runner, source_solution, calls
+
+
 def test_coupled_cycle_returns_only_accepted_mass_handoff(coupled_case):
     result = _run_coupled(coupled_case)
     assert result["status"] == "completed"
@@ -116,6 +160,141 @@ def test_coupled_cycle_returns_only_accepted_mass_handoff(coupled_case):
     assert result["boundary_update"].accepted
     assert result["whole_cell_lithium_balance_residual_mol"] == pytest.approx(0, abs=1e-12)
     assert result["mechanical_lam_increment_mol"] == 0
+    assert len(coupled_case[-1]) == 1
+
+
+@pytest.mark.parametrize("rpt_cycle", [200, 500])
+def test_coupled_later_rpt_discharge_reuses_complete_boundary_acceptance(coupled_case, rpt_cycle):
+    result = _run_coupled_rpt(coupled_case, rpt_cycle=rpt_cycle)
+
+    assert result["status"] == "completed"
+    assert result["accepted_for_continuation"] is True
+    assert result["rpt_cycle"] == rpt_cycle
+    assert result["boundary_update"].accepted
+    assert result["whole_cell_lithium_balance_residual_mol"] == pytest.approx(0, abs=1e-12)
+    assert result["mechanical_lam_increment_mol"] == 0
+    assert len(coupled_case[-1]) == 1
+    rpt_call = coupled_case[-1][0]["rpt"]
+    assert rpt_call["rpt_cycle"] == rpt_cycle
+    assert rpt_call["starting_state_provenance"] == {
+        "rpt_cycle": rpt_cycle, "source": "qualified full-charge state"
+    }
+
+
+@pytest.mark.parametrize("rpt_cycle", [200, 500])
+def test_coupled_rpt_calls_inherited_native_solution_and_provenance_guard(
+    coupled_case, rpt_cycle
+):
+    runner, source_solution, calls = _native_rpt_runner(coupled_case)
+    provenance = {
+        "cell_id": 1,
+        "rpt_cycle": rpt_cycle,
+        "completed_event": f"rpt{rpt_cycle}_full_charge_after_soc_pulses",
+        "protocol_code": "DMMMM",
+        "state_kind": "pybamm_solution",
+        "source": "qualified full-charge after SOC pulses",
+    }
+
+    result = runner.run_coupled_rpt_discharge(
+        rpt_cycle=rpt_cycle,
+        starting_solution=source_solution,
+        starting_state_provenance=provenance,
+        boundary=coupled_case[1],
+        mechanical_lam_increment_mol=0,
+        ec_partial_molar_volume_m3_mol=1,
+    )
+
+    assert result["status"] == "completed"
+    assert result["accepted_for_continuation"] is True
+    assert len(calls) == 1
+    assert calls[0]["key"] == f"rpt{rpt_cycle}_discharge"
+    assert calls[0]["starting_solution"] is source_solution
+    assert calls[0]["starting_state_provenance"] == provenance
+    assert calls[0]["completion_provenance"]["next_m_cycle"] == (
+        201 if rpt_cycle == 200 else None
+    )
+
+
+def test_coupled_rpt_provenance_failure_never_starts_the_batch(coupled_case):
+    runner, source_solution, calls = _native_rpt_runner(coupled_case)
+    provenance = {
+        "cell_id": 1,
+        "rpt_cycle": 200,
+        "completed_event": "rpt200_full_charge_before_soc_pulses",
+        "protocol_code": "DMMMM",
+        "state_kind": "pybamm_solution",
+        "source": "unqualified source",
+    }
+
+    with pytest.raises(ValueError, match="full-charge event"):
+        runner.run_coupled_rpt_discharge(
+            rpt_cycle=200,
+            starting_solution=source_solution,
+            starting_state_provenance=provenance,
+            boundary=coupled_case[1],
+            mechanical_lam_increment_mol=0,
+            ec_partial_molar_volume_m3_mol=1,
+        )
+    assert not calls
+
+
+def test_coupled_rpt100_rejects_parameter_state_without_native_solution(coupled_case):
+    from degradation.joule_mj1_7d_forward import (
+        PARAMETER_VALUES_STATE_KIND,
+        RPT100_EFFECTIVE_FULL_CHARGE_EVENT,
+        RPT100_EFFECTIVE_STATE_SEMANTICS,
+    )
+
+    runner, _, calls = _native_rpt_runner(coupled_case)
+    provenance = {
+        "cell_id": 1,
+        "rpt_cycle": 100,
+        "completed_event": RPT100_EFFECTIVE_FULL_CHARGE_EVENT,
+        "state_kind": PARAMETER_VALUES_STATE_KIND,
+        "state_semantics": RPT100_EFFECTIVE_STATE_SEMANTICS,
+        "complete_7d_initial_conditions": True,
+        "source": "qualified RPT100 effective-state source",
+    }
+
+    with pytest.raises(TypeError, match="explicit native full-charge PyBaMM Solution"):
+        runner.run_coupled_rpt_discharge(
+            rpt_cycle=100,
+            starting_solution=None,
+            starting_state_provenance=provenance,
+            boundary=coupled_case[1],
+            mechanical_lam_increment_mol=0,
+            ec_partial_molar_volume_m3_mol=1,
+        )
+    assert not calls
+
+
+@pytest.mark.parametrize("gate,status", [
+    ("solver", "cycle_solver_failed"),
+    ("physical", "cycle_physical_state_rejected"),
+    ("boundary", "cycle_boundary_rejected"),
+    ("inventory", "whole_cell_lithium_balance_rejected"),
+])
+def test_coupled_rpt_rejects_each_acceptance_gate_without_native_continuation(
+    coupled_case, monkeypatch, gate, status
+):
+    runner, _, observed, forward, _ = coupled_case
+    if gate == "solver":
+        forward["status"] = "failed"
+    elif gate == "physical":
+        observed["physical_state_valid"] = False
+    elif gate == "boundary":
+        observed["loss_increments_mol"]["planar_sei_lithium_loss_mol"] = -.2
+    else:
+        import degradation.joule_mj1_wetted_domain_forward as module
+        bad_solid = replace(runner.handoff.target_solid_lithium, planar_sei_mol=.3)
+        monkeypatch.setattr(module, "extract_wetted_solid_lithium", lambda *args, **kwargs: bad_solid)
+
+    result = _run_coupled_rpt(coupled_case, rpt_cycle=500)
+
+    assert result["status"] == status
+    assert result["accepted_for_continuation"] is False
+    assert "continuation_solution" not in result["forward"]
+    assert "final_state" not in result["forward"]
     assert len(coupled_case[-1]) == 1
 
 

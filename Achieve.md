@@ -396,3 +396,5 @@ M152独立诊断[入口](scripts/joule_mj1_7d_cycle_diagnostic.py)、[10项定�
 M152诊断作业38708已终态：[报告/审计](results/degradation_priors/cell_1_wetted_domain/cycle_diagnostic/README.md)核实4:18、2 M/0RPT/0M153、两case各6/6及所有接受门，原5也通过，旧故障未复现；不能据此宣布10为修复。30源/11输入/4安装源码SHA、12步骤60数组、2检查点SHA及186维末态核查通过；两case容量差8.56e−10Ah，反应/全锂池余额约4e−13mol。错误分支仅有22项组件/替身证据，本次真实case没有触发错误callback。预算已关闭，原设置的描述性链覆盖未来容量52/400，未来RPT/R仍缺，未生成posterior。
 
 38708执行源c2d943a，清单因第三方包路径假设错误在提交后用inspect补记，post_submission时点与原错误如实保留，源码/输入未变且审计匹配，未重提。summary中输入manifest SHA指父运行38705，非38708自身manifest，两者路径和SHA均已核对。约16.5MB状态/完整summary/轨迹/日志保留本机，约33KB审计与小型索引/manifest选择入Git，未产生需清理的临时检出；Luna终态核验后已结束。
+
+后续RPT耦合放电入口已实现：[forward](src/degradation/joule_mj1_wetted_domain_forward.py)的`run_coupled_rpt_discharge`复用M的局部物理、Li/EC边界及全锂池门，拒绝结果不暴露原生续接对象；显式要求SOC脉冲后满充原生Solution，不从M末态补造。父类允许RPT500放电并返回next_m_cycle=None，M501仍拒绝，500不是EOL。先捕获缺入口/范围RED，再通过50项forward/协议替身检查；审阅追加RPT100+None的绕过回归RED→GREEN，受影响7项、py_compile、diff-check通过。新增仅活跃入口与正式回归，无新目录/临时产物、DFN或预算；真实RPT准备与数值运行仍未验证。

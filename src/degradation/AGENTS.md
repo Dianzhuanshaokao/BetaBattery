@@ -22,7 +22,7 @@ Casadi safe、`rtol=atol=1e-3`、`x_n=x_p=r_n=r_p=20`、`x_s=10` 是当前 0.1C 
 
 `li2025_7d_parameters.py` 是参数运行层：从唯一 JSON 读取 log10 三角边际，当前按独立边际抽样，提供显式 RNG、坐标编解码、已有 PyBaMM 键的严格赋值、25 °C 固定上下文及机理选项。死锂衰减和镀锂/剥离速率经 PyBaMM 26.4.3 O'Kane 函数桥接进入 DFN 所需键；这是明确的公式迁移假设，尚无 MJ1 数值灵敏度或 Li2025 定制实现等价性验证。组件回归位于 `tests/test_li2025_7d_parameters.py`，但新函数桥接尚未运行对应测试。配置未登记参数相关结构；独立边际只实现现有 prior contract，不表示已完成 Joule 标定。此层可验证注册参数如何进入 PyBaMM 接口，不提供完整 MJ1 ageing parameter set，也没有 Joule forward/标定/后验结果。
 
-`joule_mj1_7d_fixed_parameters.py` 仅在显式11D joint draw、7D向量和100圈机理/储液状态下组装来源标注的迁移候选；`joule_mj1_7d_forward.py` 负责RPT100名义放电与随后单个M循环的事件/状态续接；`joule_mj1_dryout.py` 为外部Li/EC/液量账的保守变体，未直接改写固定电极宽度。这些模块仍属实验性；参数键齐全、死锂初值已注入或单循环求解成功，均不能替代完整干涸耦合、7D识别和101–500圈闭环。
+`joule_mj1_7d_fixed_parameters.py` 仅在显式11D joint draw、7D向量和100圈机理/储液状态下组装来源标注的迁移候选；`joule_mj1_7d_forward.py` 负责RPT100–500名义放电与单个M循环的事件/状态续接，后续RPT要求显式SOC脉冲后满充原生Solution；`joule_mj1_dryout.py` 为外部Li/EC/液量账的保守变体，未直接改写固定电极宽度。这些模块仍属实验性；参数键齐全、死锂初值已注入或单循环求解成功，均不能替代完整干涸耦合、7D识别和101–500圈闭环。
 
 `joule_mj1_dryout_observables.py` 只从已完成的一段DFN Solution提取孔隙率、Li库存、总锂/副反应损失及SEI/裂纹面、正负极LAM损失，并报告库存与机理账残差；残差暂不设为科学通过门。`scripts/joule_mj1_7d_lithium_audit.py`能从已有SHA核验Solution的状态向量补读LAM并审计旧结果。PyBaMM当前模型没有动态EC物质量，不能从其轨迹伪造溶剂账。多循环拼接Solution须先选出一个完整cycle再交给该入口，避免把RPT与M的增量混算。
 
@@ -75,6 +75,8 @@ Joule 的跨电芯共享/分层 7D 结构尚待确认，不能将旧"十颗 VITO
 `joule_mj1_state_transfer.py::cache_physical_state`是新入口的物理状态缓存，按源inputs求数值scale/reference，并恢复独立/组合状态及空间元数据；不改写状态向量。旧CLI内同名私有逻辑保留为冻结历史运行依赖，新入口不再消费它。`joule_mj1_wetted_domain_boundary.py`只在原Li/EC侧账接受后收缩可达域，单独累计干燥孔与固相；`joule_mj1_wetted_domain_forward.py`复用命名协议事件，先对齐初态Li/孔量，再从映射初态新开批次，明示模型时钟归零。实际循环入口为`scripts/joule_mj1_7d_wetted_domain_pilot.py`，其结果索引见[可达域两圈验证](../../results/degradation_priors/cell_1_wetted_domain/coupled_cycles/README.md)；不能将代码存在视为运行验收。
 
 `JouleMj1WettedDomainForward.run_coupled_m_cycle`为M循环的可复用完整接受入口：输入显式可达边界及锚点后的机械LAM增量，按事件→局部状态→Li/EC/体积侧账→相对全锂池门的顺序处理。失败保留诊断且`accepted_for_continuation=false`，去除原生`continuation_solution/final_state`；文件I/O、posterior和观测误差不属于该接口。原两圈CLI与八候选响应共用它。原平均实现的八候选及数学修复后的双候选均已有短协议运行证据，见[结果索引](../../results/degradation_priors/README.md)；修复后全八候选、长期行为与参数辨识仍未验收。
+
+`run_coupled_rpt_discharge`与M共用同一个接受实现，所有调用均要求已准备的原生Solution，不能利用父类RPT100参数态特例跳过准备。RPT完整放电范围包含500，M续接锚点仍仅100–400，RPT500的next_m_cycle=None且M501拒绝。该入口不生成SOC准备历史或满充状态；当前只有替身组件证据，没有后续RPT实际运行证据。
 
 `joule_mj1_7d_comparison.py::build_cell_1_7d_candidate_prediction`仅接受序列化的已通过记录，沿完整来源轴组装预测；原生产者负责SHA与求解/库存门。未预测点必须为None及false mask，不借源值补齐；比较默认要求完整覆盖，显式部分比较只输出可用残差。RPT100为条件锚点，不计入未来比较计数。原两圈CLI与参数响应共用它，不据部分覆盖宣称全寿命或7D识别已完成。
 

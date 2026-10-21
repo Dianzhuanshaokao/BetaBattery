@@ -36,6 +36,8 @@
 
 [M152独立诊断38708](results/degradation_priors/cell_1_wetted_domain/cycle_diagnostic/README.md)两个case均6/6事件及所有接受门通过，预算关闭；原设置5也成功，未复现38705故障，不能认定增大到10修复了问题。保持原设置的描述性接受链已到M152，未来容量52/400；没有M153、后续RPT或7D posterior。
 
+后续RPT放电接口为`experimental`：[可达域forward](src/degradation/joule_mj1_wetted_domain_forward.py)的`run_coupled_rpt_discharge`与M共用局部状态、Li/EC及全锂接受门，要求显式提供SOC脉冲后的合格满充原生Solution；允许RPT500完整放电但不允许M501，不将500圈当作EOL。组件检查已通过，RPT准备过程和后续RPT数值执行仍未验证。
+
 ## Stage A1 阶段性产物：实测 0.1C Q–V → 标准化编码 → SBI 参数后验
 
 | 阶段 | 产物与入口 | 状态及解读边界 |
