@@ -386,3 +386,7 @@ cell 1 7D候选观测快照：从SHA核验的官方raw retention和relaxation/DC
 38705终态审计与预算关闭已完成：[报告](results/degradation_priors/cell_1_wetted_domain/bounded_trajectory/README.md)登记43:39、1RPT/52M尝试、M101–151的51圈接受及M152 CC2 IDA_LINESEARCH_FAIL；Slurm COMPLETED/0不表示99圈完成。310个步骤/1550数组与51检查点SHA核对，末态另行读入且186维数组有限未变；最大逐圈Li余额约8e−13 mol，累计−2.082e−11 mol。约408MB原生状态、完整summary/轨迹/日志本机保留，约55KB终态审计与索引选入Git。批准关闭、47次不可复用，原运行配置仍可由a5fe6a2恢复。
 
 数值拒绝的接受前缀报告已修复：15项定向替身检查及真实51条记录无求解回放通过，失败M152保持None/false，未来容量仅51/400、未来RPT/R仍无预测，原summary和失败不改写。基准不存在的指标用unavailable列表，不造零或跨周期相减。Callback原始错误丢失已溯源；修复仅在/tmp隔离检出345a145，5项新测与17项wetted-forward合计22项通过，等待38694终态才集成，尚无新数值验证。审批额度恢复后原通道已成功，先验批次已提交4ad106b；Luna失败监控已恢复，未取消或重提作业。
+
+38694终态已核实并保留[小型终态审计](results/degradation_priors/cell_1_pulse_whole_cell_handoff/terminal_audit.json)：24h TIMEOUT，无summary/trajectory，26行完整stderr与空stdout SHA保留，mode/phase及物理原因未知。预算耗尽，未重提，Luna监控已结束。原29项SHA终态后核查一致，随后将隔离callback补丁集成为9f64827；与已验证345a145两文件逐字相同，无新DFN，临时/tmp worktree在干净且无依赖后删除，可由提交恢复。根模块规范及结果索引已同步，不把原退出码0:0写成成功。
+
+M152独立诊断[入口](scripts/joule_mj1_7d_cycle_diagnostic.py)、[10项定向测试](tests/test_joule_mj1_7d_cycle_diagnostic.py)、[未批准合同](configs/joule_mj1_7d_cycle_diagnostic.json)和[提案索引](results/degradation_priors/cell_1_wetted_domain/cycle_diagnostic/README.md)已可审阅。先缺模块RED，再实现GREEN，保存异常的丢账回归亦RED→GREEN；通过py_compile与10项CPU替身检查，未运行DFN。读取实际M151的源SHA/资格、唯一prior和handoff重建、实际未批准CLI退出1且无科学输出的[准备核查](results/degradation_priors/cell_1_wetted_domain/cycle_diagnostic/readiness_audit.json)通过。源native与旧产物不改，新的两case只提议内部减步次数5/10，等待明确批准；新增目录只保留README/小型准备JSON，正式测试保留，无临时检出剩余或新数值预算消耗。

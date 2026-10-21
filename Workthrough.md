@@ -392,3 +392,9 @@ Luna只拥有`src/calibration/joule_mj1_7d_prior.py`和对应正式测试，先�
 Luna溯源确认PyBaMM非首步SolverError经callback写stderr后返回部分解，原项目JSON因而只保留2/6 NamedForwardEventError；原始IDA_LINESEARCH_FAIL在日志，未知CC2内部状态不能推断为负浓度或守恒破坏。原响应入口数值拒绝时也丢失接受前缀指标/预测，已修复；先RED再GREEN，15项定向替身检查通过，基准差值只比共有同名指标，缺基准值显式列出。真实51条接受记录无求解回放得到未来容量51/400、未来RPT0/4、R0/136，锚点单列，原summary未改写。
 
 诊断callback修复在隔离检出`/tmp/betabattery_solver_diagnostics`提交345a145，新增5项及既有wetted-forward合计22项检查通过，捕获原始异常/真实step日志并禁止错误后续接；未改solver或物理值。因38694仍RUNNING，主工作区29项冻结源保持原样，待其终态后集成并清理隔离检出。当前另准备基于M151的独立单周期受控诊断入口；任何新数值尝试及solver变化仍待具体合同和用户确认。
+
+独立诊断合同`joule_mj1_7d_cycle_diagnostic.json`及[输出提案](results/degradation_priors/cell_1_wetted_domain/cycle_diagnostic/README.md)已预留，固定原始solver与扩展backtracking5/10两case，各独立重载同一SHA绑定M151状态及已接受边界、仅执行M152一次，最多2 M/0RPT。module avail已复核gnu9/9.3.0、Miniforge/3后编写独立sbatch并过bash语法。CLI/源消费门由Luna有界实现、根线程审阅，当前仍execution_approved=false；待callback在主工作区集成及准备核查完成后，再请求科学控制和预算批准。
+
+38694已由Luna核实TIMEOUT：集群本地2026-10-20 21:59:17至21日21:59:18，24h01s，主0:0/batch CANCELLED0:15，stderr明确时限终止；无summary/trajectory、stdout空，实际mode/phase未知。原29 SHA再次核实后，callback隔离补丁已合入主分支9f64827，两文件与345a145完全相同；临时worktree已干净移除，提交可恢复，不重复运行未改的22项检查。轮询代理终态核验后已结束，无取消/重提。后续需用新的脉冲执行合同，不能把本次超时当作source-matched R证据。
+
+M152诊断入口完成先RED后GREEN；10项纯替身检查通过，包含源资格、严格预算、固定两case与checkpoint保存异常不丢cycle账。审阅移除重复7D数值常量，改由唯一prior JSON/loader及源SHA核对；case各自重载同一M151，源失败M152不可消费。主线程的真实源只读准备核查和未批准CLI拒绝通过；此前两次手工核查调用未同步helper新增prior参数，仅发生TypeError、未进行反序列化/构造/求解，修正调用后核查通过。配置仍false，未提交；下一步仅待该数值控制及独立预算批准。

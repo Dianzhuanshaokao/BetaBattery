@@ -34,6 +34,8 @@
 
 [长M区间技术运行38705](results/degradation_priors/cell_1_wetted_domain/bounded_trajectory/README.md)已终态：RPT100及M101–151共51圈接受，M152在CC2求解失败，未到M199；预算关闭，剩余47次不可复用。接受前缀预测回放覆盖未来容量51/400，未来RPT/R尚无预测；该固定候选结果不等于7D识别或完整闭环。
 
+[M152独立诊断提案](results/degradation_priors/cell_1_wetted_domain/cycle_diagnostic/README.md)准备从同一M151接受态执行原solver与扩展内部减步次数的两个固定对照；状态为`planned`，新科学控制与预算未批准，尚未提交。
+
 ## Stage A1 阶段性产物：实测 0.1C Q–V → 标准化编码 → SBI 参数后验
 
 | 阶段 | 产物与入口 | 状态及解读边界 |

@@ -83,3 +83,5 @@ Joule 的跨电芯共享/分层 7D 结构尚待确认，不能将旧"十颗 VITO
 PyBaMM26.4.3的空间平均独立性检查忽略辅助域，并会错误分解变量分母。`joule_mj1_spatial_average.py::corrected_spatial_averages`按上游PR5813作项目内作用域修复，仅注册26.4.3，覆盖整个顺序进程的模型构建/参数处理/离散化；退出/异常恢复，未修改安装文件。此上下文不用于共享PyBaMM状态的多线程并行。当前响应CLI仅在显式双候选修复回归合同获批时启用，旧结果的库存/LLI/LAM门须重新核验，不能借原通过记录声称新backend已验收。
 
 响应CLI的精简检查点只在完整耦合门及boundary_update均接受后写出，保存外部边界重映射前的DFN末态；同周期边界账、机械LAM、forward provenance和候选合同是后续消费所需的共同依赖。round_trip_verified仅代表SHA/数组/物理状态缓存的保存重载核验，不构成resume预算或完整restart消费者验收。已有原生状态可用于无求解回放，不能从summary/轨迹补造历史检查点。
+
+`JouleMj1SevenDForward._run`通过PyBaMM experiment-error callback保留原始SolverError及真实cycle/step/条件日志；PyBaMM返回部分Solution且未外抛时仍标失败，不提供continuation。`solver_error_event`只从真实日志定位failed_active_phase/not_attempted_phases，缺失索引不猜测；默认stderr日志保留。组件替身验证不等于真实故障重放，也不确定物理根因，不改变solver参数、状态或门限。
