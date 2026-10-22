@@ -51,6 +51,6 @@ sbatch slurm/joule_mj1_7d_response.sbatch \
 
 stderr中的原始错误为IDAS `IDACalcIC`返回`IDA_LINESEARCH_FAIL`，位置`t=6236.429744 s`（本批次模型时间），并非实测时间；该点位于CV1完成之后的CC2内。原JSON只有随后合成的2/6 `NamedForwardEventError`，因为PyBaMM对非首步错误调用callback后返回部分解。该记录只能证明求解失败，不能归因为负浓度、库存破坏或某个机理参数。
 
-响应入口随后修复了数值拒绝时丢失接受前缀指标/预测的问题；15项定向替身检查通过。审计中的无求解回放使用本次51条接受记录，覆盖未来逐圈容量51/400、未来RPT0/4、R0/136，RPT100容量锚点单列；M152预测为None/false，原失败状态和原summary保持。该回放不重跑DFN，也不产生posterior。
+响应入口随后修复了数值拒绝时丢失接受前缀指标/预测的问题；15项定向替身检查通过。审计中的无求解回放使用本次51条接受记录，覆盖未来逐圈容量51/400、未来RPT0/4、未来R0/102（全源轴0/136），RPT100容量锚点单列；M152预测为None/false，原失败状态和原summary保持。该回放不重跑DFN，也不产生posterior。
 
 执行时批准配置在a5fe6a2保留；当前execution_approved=false和budget_consumed仅登记关闭，不是运行时源码漂移。后续诊断需独立合同和授权，不能使用剩余47次。缓存读入保留SciPy插值除法warning，求解日志保留Newton/linesearch与mxstep告警，不宣称无数值问题。

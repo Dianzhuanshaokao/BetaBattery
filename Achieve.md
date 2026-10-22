@@ -345,7 +345,7 @@ cell 1 7D候选观测快照：从SHA核验的官方raw retention和relaxation/DC
 
 执行保护补充：根据独立审阅封闭已耗尽38666的旧响应purpose，当前只允许继承设计的耦合入口进入批准门；程序异常以明确顶层状态和非零退出传播，正常固定候选的数值拒绝保留独立计数。拒绝的耦合结果不再携带原生续接Solution或final_state。新增保护检查后本轮63项相关检查通过；旧检查点回放保持其执行时源码SHA，未重标为新求解。没有提交新Slurm作业，新预算仍待用户按根规范§7确认。
 
-观测预测适配交付：原比较模块可将已接受的循环/RPT/脉冲记录组装到完整源轴，输出独立prediction_available，未预测值/残差为None；默认拒绝部分比较，显式部分比较不计算likelihood，RPT100锚点不计作未来验证。两圈CLI和响应入口已接入。120项相关检查通过（新增57项比较检查为合成数据，未运行新DFN）；[真实记录对齐审计](results/degradation_priors/cell_1_wetted_domain/loss_output_regression/prediction_alignment_audit.json)使用38698原记录与SHA核验源，覆盖未来逐圈容量2/400、未来RPT0/4、R点0/136及RPT100锚点1个；残差与原报告一致；同份审计还记录响应生产者本体的无求解集成回放，JSON序列化成功、未来计数保持2/0/0。小型审计JSON和正式测试保留，唯一临时编辑脚本`/tmp/codex_comparison_edit.py`为本轮创建并已删除；未改raw、旧轨迹/状态或消耗新预算。
+观测预测适配交付：原比较模块可将已接受的循环/RPT/脉冲记录组装到完整源轴，输出独立prediction_available，未预测值/残差为None；默认拒绝部分比较，显式部分比较不计算likelihood，RPT100锚点不计作未来验证。两圈CLI和响应入口已接入。120项相关检查通过（新增57项比较检查为合成数据，未运行新DFN）；[真实记录对齐审计](results/degradation_priors/cell_1_wetted_domain/loss_output_regression/prediction_alignment_audit.json)使用38698原记录与SHA核验源，覆盖未来逐圈容量2/400、未来RPT0/4、未来R点0/102（全源轴0/136）及RPT100容量锚点1个；残差与原报告一致；同份审计还记录响应生产者本体的无求解集成回放，JSON序列化成功、未来计数保持2/0/0。小型审计JSON和正式测试保留，唯一临时编辑脚本`/tmp/codex_comparison_edit.py`为本轮创建并已删除；未改raw、旧轨迹/状态或消耗新预算。
 
 运行可观测性补充：38694仍运行且阶段不可定位，[只读运行诊断](results/degradation_priors/cell_1_pulse_whole_cell_handoff/runtime_diagnostic.json)如实保留日志和资源计量限制，没有发出挂起/进展判定。后续响应入口已增加求解前case_index/running持久化与阶段stdout事件，检查证明候选调用前记录已落盘且同目录重跑被拒；相关总计121项检查通过，新增测试使用替身、没有执行DFN或批准新预算。
 
@@ -410,3 +410,7 @@ M153–199独立续接准备已完成：[CLI](scripts/joule_mj1_7d_coupled_conti
 M153–199独立47M续接已获用户明确批准（2026-10-22），authorization登记本次固定范围及原科学设置不变；CPUcompute实时up、gnu9/9.3.0与Miniforge/3可用，squeue无本人活跃作业。此为执行准备证据，尚无新M周期完成结论；旧预算保持关闭。新一轮两个Luna只读审计任务因额度限制失败、没有新增结论或写文件，不将其描述为审计完成。
 
 独立续接已提交为38945，运行源码/授权配置为bcfc487；[32源/11输入/4安装backend清单](results/degradation_priors/cell_1_wetted_domain/continued_trajectory/source_manifest.json)已在单次sbatch前落盘重读核验，接收ID后只补job号，无重复提交。合同批准差异/真实源preflight/AST/bash/diff核查通过，未重复运行未变的13项替身检查。Slurm首查RUNNING/c11/4CPU、2026-10-22 13:35:26启动；当前没有47圈通过声明，依赖保持冻结。Luna监控访问成功，已按用户要求接手只读轮询；完整summary/原生状态/轨迹/日志保留本机，小型清单与索引纳入Git。
+
+观测轴/准备语义只读审计已完成：[约5KB报告](results/degradation_priors/cell_1_pulse_probe/observation_contract_audit.json)以真实M101–152记录重组现有API，未来容量52/400、未来RPT0/4、未来R0/102，全源R0/136；136中34是RPT100锚点。八处历史文字澄清全轴/未来分母，未改旧summary或数值。Methods的fresh电压参考和官方SOC_Data的响应整理作用已交叉核对，后者不读取Retention_RPT；18项老化充入量不是已证实的控制指令，条件重放与前瞻任务须区分。原pulse_probe用RPT100首SOC标签、不是Fresh标签，代理初报经代码核对更正。现有配对API已足够，没有新模块、模型准备/科学合同变更、DFN或训练。两个Luna审计任务结束，38945的32源/11输入保持冻结；新报告及文字保留，无临时文件。
+
+观测合同审计的source/实现SHA、JSON结构、228个本地Markdown文件目标和diff-check通过；未重复测试、未新求解。新增5.2KB报告保留在既有pulse_probe目录，不创建冗余向量模块、CLI或目录，没有raw/数组副本或待清理临时文件。

@@ -67,13 +67,15 @@ RPT100的11D联合posterior draw锚定有效电化学参数和`theta_n/theta_p`�
 
 独立审阅后已封闭38666旧purpose的重复执行，追加执行异常非零退出与拒绝状态去续接对象保护；当前相关检查63项通过。前述59项及回放是各自执行时的历史验证范围，不新增模拟预算。
 
-[已接受记录的观测轴适配](cell_1_wetted_domain/loss_output_regression/prediction_alignment_audit.json)已接入原CLI与响应，缺项保持None/mask，默认全覆盖门保持；RPT100锚点与未来验证计数分离。当前只有未来容量2/400、未来RPT0/4、脉冲R0/136，120项相关组件检查不替代剩余前向/识别范围。
+[已接受记录的观测轴适配](cell_1_wetted_domain/loss_output_regression/prediction_alignment_audit.json)已接入原CLI与响应，缺项保持None/mask，默认全覆盖门保持；RPT100锚点与未来验证计数分离。当前只有未来容量2/400、未来RPT0/4、未来脉冲R0/102（全源轴0/136），120项相关组件检查不替代剩余前向/识别范围。
 
 [38703最终耦合响应](cell_1_wetted_domain/parameter_response/README.md)已全8候选终态，8 RPT＋15 M、7候选原两圈门通过，负极LAM M101余额超门拒绝。空间平均审计在本机26.4.3复现与[上游5810](https://github.com/pybamm-team/PyBaMM/issues/5810)/[5813修复](https://github.com/pybamm-team/PyBaMM/pull/5813)一致的库存/LAM平均问题；原门结果保持历史状态。项目内作用域修复与135项组件检查已完成，随后获批的独立双候选回归结果见下，预算不复用。
 
 [38704独立空间平均回归](cell_1_wetted_domain/spatial_average_regression/README.md)已完成2候选/2 RPT/4 M，均通过原门，反应Li余额约1e−12 mol，源/输入/安装文件及28事件140数组核验通过。旧38703数据保留，未自动重跑其余候选；该短协议受控证据不能代替长期/7D后验。
 
 [源脉冲采样与SOC审计](cell_1_pulse_probe/README.md#源电阻样点与soc标签审计)核实官方DCIR/松弛函数共用边界索引，六份CSV时间列为拼接布局；电压回弹和论文10秒DCIR说明支持脉冲结束边界解释，但精确取样时刻/电流切换先后仍无事件日志。官方函数重放与136个R、136个SOC冻结值逐元素一致；SOC属于容量累计归一化标签，不能代替准备状态重建。该证据不自动授权10秒端点R似然或新计算。
+
+[后续观测合同审计](cell_1_pulse_probe/observation_contract_audit.json)用已接受M101–152记录无求解重组，核实未来轴为400容量/4 RPT容量/102 R，完整R源轴136含RPT100锚点34；历史文字中未来R分母136更正为102，原summary/数值不改。论文fresh电压参考点与官方SOC消费函数不支持把老化RPT实测充入量当作已知控制设定值；是否采用条件重放须独立科学合同，不据来源追溯自动替换当前准备假设。
 
 耦合响应入口已补接受门后的精简检查点保存及逐圈summary发布，[已有原生状态回放](cell_1_wetted_domain/loss_output_regression/README.md#响应检查点保存与重载)核实SHA、数组、状态缓存及拒绝覆盖。该产物保存能力不等于完整restart入口；38704旧结果没有原生末态，无法直接推进M103，预算也不复用。
 

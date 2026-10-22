@@ -1,0 +1,107 @@
+{
+  "kind": "cell_1_7d_observation_contract_and_preparation_semantics_audit",
+  "audited_at_utc": "2026-10-22T05:41:58.595529+00:00",
+  "scope": "read-only source-role review and reassembly of existing accepted M101..152;no new model execution or inference",
+  "inputs": {
+    "frozen_observations": {
+      "path": "data/LG_MJ1/observations/cell_1_ageing_observations.json",
+      "sha256": "acaf5dbbdb46e4d72d707acb5907f8f5c6f0c9c56d5904fcd03df55ff319fe00"
+    },
+    "bounded_summary": {
+      "path": "results/degradation_priors/cell_1_wetted_domain/bounded_trajectory/summary.json",
+      "sha256": "8ca60ae45163c38b21ea5ad72f49f423bf186df8e19cca10dcf2f50b8e265532"
+    },
+    "diagnostic_summary": {
+      "path": "results/degradation_priors/cell_1_wetted_domain/cycle_diagnostic/summary.json",
+      "sha256": "093d4bdc62f41bc08d82e8d03058a3632707f022e44fef37390126a663e3069e"
+    },
+    "paper_pdf": {
+      "path": "data/LG_MJ1/1-s2.0-S2542435126000279-mmc3.pdf",
+      "sha256": "920b86c8bbac7e2ec2945a2ca007f9c4836619e557877d7df687c6f562bf1bcd",
+      "pages_one_based": [
+        12,
+        13
+      ]
+    },
+    "official_archive": {
+      "path": "data/LG_MJ1/raw/discharge/Rapid-pulse-diagnosis-and-prognosis-v1.0.4.zip",
+      "sha256": "dc3bd5840f442d99f41d073231ae7eb2abdcd32c96c32fa2a3bde498d91ec05a"
+    }
+  },
+  "implementation_sha256": {
+    "src/degradation/joule_mj1_ageing_observation.py": "fd993d43c4223401a484d319d629e8f596ce206b71be26889fce567c23e166dd",
+    "src/degradation/joule_mj1_7d_comparison.py": "98920ab864ec5a0c6ba941d0affe65b5f48213aa880c4a55234c40746516512f",
+    "scripts/joule_mj1_7d_pulse_probe.py": "0b7df9e9e88f9d10c6a99f0ad9d78d70effd0b535d61fc50dbbdb240191803cd"
+  },
+  "coverage_by_channel": {
+    "cycling_discharge_capacity_ah": {
+      "unit": "Ah",
+      "total_source_points": 400,
+      "anchor_source_points": 0,
+      "future_source_points": 400,
+      "total_prediction_points": 52,
+      "future_prediction_points": 52
+    },
+    "rpt_discharge_capacity_ah": {
+      "unit": "Ah",
+      "total_source_points": 5,
+      "anchor_source_points": 1,
+      "future_source_points": 4,
+      "total_prediction_points": 1,
+      "future_prediction_points": 0
+    },
+    "pulse_resistance_ohm": {
+      "unit": "ohm",
+      "total_source_points": 136,
+      "anchor_source_points": 34,
+      "future_source_points": 102,
+      "total_prediction_points": 0,
+      "future_prediction_points": 0
+    }
+  },
+  "source_total_points": 541,
+  "future_source_total_points": 506,
+  "current_future_prediction_points": {
+    "cycling_discharge_capacity_ah": 52,
+    "rpt_discharge_capacity_ah": 0,
+    "pulse_resistance_ohm": 0
+  },
+  "rpt100_source_role": "conditioning anchor in comparison bookkeeping;this does not assert its R values were consumed by the11D network or a7D likelihood",
+  "coupled_m152_prefix_replayed": true,
+  "unpredicted_model_values_remain_none": true,
+  "rpt500_resistance_excluded": true,
+  "lli_lam_missing_channels_unchanged": true,
+  "pairing_api_already_sufficient": true,
+  "new_vector_module_needed": false,
+  "preparation_semantics": {
+    "paper_methods_page_one_based": 12,
+    "documented_fact": "Diagnostic measurement points are based on voltage corresponding to each SOC of the fresh cell;periodic RPT uses that diagnostic protocol.",
+    "official_consumer_fact": {
+      "member": "psalmschoi-Rapid-pulse-diagnosis-and-prognosis-c957e5f/core/Process.py",
+      "sha256": "f7bbaa117c9c86e09ee0baa2cd415fa136313ec6926ee7a4964b2d6a15a9339a",
+      "function": "SOC_Data",
+      "lines_one_based": [
+        108,
+        144
+      ],
+      "role": "accumulate18 source charge increments per mode,subtract original0.019344 pulse correction,normalize by last total and emit17 SOC labels",
+      "retention_rpt_read_in_soc_function": false
+    },
+    "raw_charge_published_as_controller_setpoints": false,
+    "inference": "The18 source amounts are best interpreted as charge-response metadata from reaching reference measurement points;the released consumer does not establish exact cycler stop events.",
+    "future_prediction_boundary": "Supplying an aged target RPT charge-response sequence would condition the forward on information from that target RPT;it is not the same task as prospective protocol-driven prediction. Conditional replay would need its own explicit scientific contract.",
+    "not_claimed": "No claim that source charges are calculated from Retention_RPT discharge capacity,or that every conditional use is automatically leakage.",
+    "missing_for_source_matched_preparation": [
+      "verified numeric fresh-reference voltage thresholds",
+      "source mode/event chronology and incoming prepared state",
+      "selected pulse voltage sample time relative to current switching"
+    ],
+    "current_pulse_probe_fact": "pulse_probe loads candidate observations whose first pulse checkpoint isRPT100,notFresh;it uses that first actual-SOC label times model RPT100 capacity,not18 raw increments.",
+    "model_preparation_or_scientific_contract_changed": false
+  },
+  "numerical_attempts": 0,
+  "posterior_training": false,
+  "parameter_truth_available": false,
+  "verdict_emitted": false,
+  "inference_contract_ready": false
+}
