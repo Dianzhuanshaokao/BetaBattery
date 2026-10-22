@@ -44,9 +44,9 @@
 
 [下一阶段名义RPT提案](results/degradation_priors/cell_1_pulse_probe/README.md#下一阶段名义rpt提案fresh电压代理与两mode完成门)已给出34点Fresh电压代理证据及144步两mode计划，方法尚待确认。现RPT forward只执行0.1C全放电子段并放行M，不能据此称整场两mode RPT完成；新开发须分开容量观测与最终续接事件，当前技术M链不重标为完整源协议重放。
 
-[M153–199独立续接38945](results/degradation_priors/cell_1_wetted_domain/continued_trajectory/README.md)正在CPUcompute/c11运行：从原设置M152接受态开始，最多47 M/0RPT，保留原solver与库存门，到199或首次失败止。13项CPU替身和真实来源预检通过，运行清单在单次提交前已核验；不能复用历史剩余次数，启动不代表47圈完成。
+[M153–199独立续接38945](results/degradation_priors/cell_1_wetted_domain/continued_trajectory/README.md)已完成47/47、0RPT，44分52秒，预算关闭；282步/1410数组、47检查点SHA及跨圈交接核验通过，最大逐圈Li余额约6.48e−13 mol。原条件技术链到M199，未来容量99/400、未来RPT0/4和R0/102；没有M200或7D posterior，不能将它重标为完整两mode源RPT后续轨迹。
 
-38945的[中途诊断快照](results/degradation_priors/cell_1_wetted_domain/continued_trajectory/runtime_diagnostic.json)记录了初始D磁盘等待；同一作业随后恢复产出，已独立核实M153–159七圈接受及checkpoint SHA，未取消/重提或改变设置。具体初始等待来源尚未定位，完整47圈结论待终态，Luna继续监控。
+38945的[中途诊断快照](results/degradation_priors/cell_1_wetted_domain/continued_trajectory/runtime_diagnostic.json)保留初始D磁盘等待与同一作业恢复产出的事实，具体等待来源未确定；没有取消/重提或改变设置。最终47圈结论见其[终态审计](results/degradation_priors/cell_1_wetted_domain/continued_trajectory/trajectory_audit.json)，Luna监控已结束。
 
 ## Stage A1 阶段性产物：实测 0.1C Q–V → 标准化编码 → SBI 参数后验
 

@@ -1,6 +1,6 @@
 # cell 1 M152接受态到M199的独立续接提案
 
-**状态：已获用户明确批准，作业38945正在CPUcompute/c11运行（4 CPU）。** 本目录保存本次合同、准备核查和运行证据。启动不代表47圈完成；7D参数识别和完整寿命闭环仍未完成。
+**状态：38945已COMPLETED/0:0，M153–M199共47次尝试全部接受并保存restart，预算已关闭。** 本目录保存本次合同、准备核查和运行证据。7D参数识别、完整两mode RPT及全寿命闭环仍未完成。
 
 [执行入口](../../../../scripts/joule_mj1_7d_coupled_continue.py)、[正式回归](../../../../tests/test_joule_mj1_7d_coupled_continue.py)与[Slurm入口](../../../../slurm/joule_mj1_7d_coupled_continue.sbatch)已实现。数值运行状态仍为planned。
 
@@ -13,9 +13,9 @@
 
 ## 执行门与资源
 
-CPUcompute、4 CPU、24h上限（最多96 CPU小时）。这是独立新预算；38705未用47次与38708预算仍关闭。用户于2026-10-22明确批准本次固定范围，authorization已登记；不扩展至重试、RPT200或posterior。原准备阶段false合同由319837b保留，`execution_approved=false`拒绝证据不随授权变更改写。
+CPUcompute、4 CPU、24h上限（最多96 CPU小时）。用户于2026-10-22明确批准本次固定范围，authorization已登记；不扩展至重试、RPT200或posterior。本次47次已消费，execution_approved=false并记录budget_consumed；38705未用47次与38708预算仍关闭。原准备阶段false合同由319837b保留，执行时true合同由bcfc487恢复，各自拒绝/执行证据不改写。
 
-获批后先保存并核对运行清单，再使用下列单次入口；前置命令非零时停止提交，不把事后补记当作提交前快照：
+本次先保存并核对运行清单，再使用下列单次入口；前置命令非零时停止提交。以下命令已由38945消费，不得在已关闭预算下原样重提：
 
 ```bash
 sbatch slurm/joule_mj1_7d_coupled_continue.sbatch \
@@ -41,7 +41,7 @@ sbatch slurm/joule_mj1_7d_coupled_continue.sbatch \
 
 授权配置及源码提交为bcfc487；[运行清单](source_manifest.json)在单次sbatch前写出并重读核验，包含32项项目源码/合同、11项输入和4项安装backend源码SHA、环境版本、资源与授权。收到job ID后只追加slurm_job_id=38945，快照仍标记pre_submission；没有事后补造提交前清单。
 
-Slurm权威启动记录为2026-10-22 13:35:26（集群本地），RUNNING/c11/4CPU、24h上限。Luna轮询访问已成功，按至少60秒间隔只读查询；不得因观察超时重提，也不因RUNNING的ExitCode=0:0声称成功。运行依赖冻结到终态验收，旧38705/38708预算保持关闭。
+Slurm权威启动记录为2026-10-22 13:35:26（集群本地），初始RUNNING/c11/4CPU、24h上限。Luna按至少60秒间隔只读查询，终态完成后结束任务；没有因观察超时重提，也没有因RUNNING的ExitCode=0:0声称成功。运行依赖保持到终态核验，旧38705/38708预算保持关闭。
 
 ## 运行中I/O等待快照
 
@@ -49,4 +49,27 @@ Slurm权威启动记录为2026-10-22 13:35:26（集群本地），RUNNING/c11/4C
 
 仅使用既有分配内的两个1秒srun步骤执行ps及/proc读取，均正常结束，没有调用DFN；它们的COMPLETED不代表主job完成。登录节点scontrol listpids因本地socket不可用失败，不是作业消失证据；sstat返回异常CPU时长与空RSS，未用其计量。未返回的本轮SSH诊断客户端已精确终止，未向主作业/Python发信号。没有取消、重排、重提或改变solver/输入；32源/11输入仍匹配，Luna继续只读轮询。该JSON是中途快照，不随未来日志变化改称终态结论。
 
-同一主作业随后已产出summary；主线程在后续快照独立核实M153–159七圈各6/6事件、局部状态/边界/全锂池门及七份checkpoint实际SHA，最后记录M160/running。原17:13无summary与空日志事实保留为历史，不再解释为持续无进度；恢复原因/准确等待阶段仍未查明。stderr有SciPy插值与Newton/mxstep警告，但这些已完成圈没有solver_error_event，不把警告本身等同最终失败。作业继续运行，完整47圈结论待终态。
+同一主作业随后已产出summary；主线程在后续快照独立核实M153–159七圈各6/6事件、局部状态/边界/全锂池门及七份checkpoint实际SHA，最后记录M160/running。原17:13无summary与空日志事实保留为历史，不再解释为持续无进度；恢复原因/准确等待阶段仍未查明。stderr有SciPy插值与Newton/mxstep警告，但这些已完成圈没有solver_error_event，不把警告本身等同最终失败。该快照时作业仍继续，最终47圈结论见下节。
+
+## 终态审计与结果
+
+[终态审计](trajectory_audit.json)独立核验Slurm及实际记录：2026-10-22 13:35:26–14:20:18，44分52秒，c11/4CPU；M153–199连续47次实际forward调用、47圈接受、47份restart，0RPT/0M200/0重试。两个1秒只读诊断step与主batch分列。TotalCPU/MaxRSS没有有效记账，按分配时长折合约2.99核小时，不能当作实测CPU消耗。
+
+| 核查项 | 结果 |
+| --- | --- |
+| 命名事件 | 47×6＝282步全部完成 |
+| 保存轨迹 | 1410个数组的有限值、形状、时间单调及报告端点/容量增量核对通过 |
+| 状态/边界 | 每圈局部状态、外部Li/EC及全锂池门接受，47次跨圈native SHA/Boundary/Handoff/LAM/provenance一致 |
+| 最大逐圈全锂余额绝对值 | 6.48398e−13 mol（原门2e−9 mol） |
+| 新47圈全锂余额之和 | −2.29319e−11 mol |
+| M101–199共99圈余额之和 | −4.41905e−11 mol，原条件锚点后的增量账 |
+| M153 / M199放电容量 | 3.100422802 / 3.072582807 Ah |
+| 最后原生状态 | m199_state.pkl，186×1有限，shared loader消费通过，SHA ff31eda5829300b91329fcb2ed3faa1e4950ef5f2c31afad12a67e8e2bc20eb6 |
+
+47份原生状态逐一核SHA，最后一份另由公开共享loader读取且cache前后数组不变。它仍位于边界remap前：下一边界可达比例0.9852517017由Handoff另给，不把原生状态当作已重映射。该读取产生15次SciPy插值除法RuntimeWarning，已记录；文件和状态有限不代表完整插值在任意查询点有效。
+
+stdout为空；stderr完整363行/20224B保留SciPy、Newton/Linesearch和mxstep告警。所有47圈solver_error_event及failure字段均null，逐圈最终事件/库存门均通过；不是新的故障重放或“增大减步次数修复”的证据。
+
+将原M101–151、38708原设置M152及本次47圈按接受记录重组，技术链覆盖M101–199，未来容量99/400、未来RPT0/4、未来R0/102（全源R0/136）；RPT100容量锚点单列。该链沿原draw942/7D众数及100圈隐藏初态假设，未传播11D/隐状态不确定性；按新两mode提案，它没有执行RPT100完整0.5C尾段，不能重新命名为完整源协议生命周期。M200/RPT200、7D posterior、网格收敛和全寿命闭环仍未验收。
+
+运行summary约1.46MB、轨迹594723B、47份native共387747737B及日志保留本机；小型审计/清单/索引入Git。当前execution_approved已关闭，实际CLI退出1并拒绝执行，原summary/清单未变；预算不得复用或补抽。

@@ -440,3 +440,9 @@ SOC源接口已交付并经2项CPU测试RED→GREEN：保留(6,2,18)原始增量
 进一步来源检查找到可审阅的数值代理：六份raw SHA均核验，Fresh首行两mode各17电压在RPT100–500同列复现到±34µV；Rest1末电压随年龄可差6.153/20.558mV。论文四个特征电压与Fresh0.1C索引9–12相差1/18/7/5µV，名义SOC对应来自raw列顺序，不冒充论文直接SOC表。Luna独立复核支持作为名义reference-voltage代理候选，仍不证明row0真实停止事件；源码档74成员/50文本搜索没有已确认的采集控制表。主线程目视S13图，并由另一Luna审阅代码，确认现forward只运行0.1C两个放电步骤而nextM即放行，整段0.5C尚未实现；100圈11D在名义解释下是0.1C放电起点，之后还应执行0.5C整段。
 
 已将34点原始代理、来源行列、144步两mode模板、RPT100余74步范围及事件语义写入同一[审计/提案JSON](results/degradation_priors/cell_1_pulse_probe/observation_contract_audit.json)，所有开发/数值/训练授权为false，source_matched不得为true。拟使用代理V作CC截止，按S13名义两完整mode编排，实际SOC作为响应保留，分开0.1C观测与完整RPT后M续接；当前技术链不能重标为含缺失段的新源轨迹。这是需要根§7确认的方法选择，不改38945范围/物理值。下一步先请求该明确名义假设的开发确认，再实现/回归和单独数值预算；SBI误差、11D不确定性、hidden-state及训练合同仍须后续确认。所有只读审阅任务已结束，临时PDF图已删除、可由源PDF重渲染，运行轮询继续。
+
+38945已终态COMPLETED/0，c11/4CPU，44:52，47次M153–199全部接受/保存，0RPT/0M200/0重试；Luna完整读stderr363行并核逐圈后结束。主线程独立查Slurm、32源/11输入/4安装源码与版本，核验282事件/1410数组、47native SHA、跨圈Boundary/Handoff/LAM/provenance及最后186×1状态公开loader消费。[终态审计](results/degradation_priors/cell_1_wetted_domain/continued_trajectory/trajectory_audit.json)记录最大逐圈全锂余额6.48e−13 mol、新47圈总−2.29e−11、99圈技术链总−4.42e−11；M199容量3.072582807Ah。原生状态在remap前，最后下一边界比例0.9852517017；15次SciPy插值warning保留，不称任意插值点有效。
+
+实际CLI关闭预算后退出1、原summary/manifest未变，execution_approved=false及47/47耗尽记账；执行时true配置由bcfc487恢复，未改物理字段或原运行证据。原记录重组未来容量99/400、未来RPT0/4、R0/102，全源R0/136，RPT100容量锚点单列。约388MB状态/1.46MB summary/0.59MB轨迹/日志本机保留，小型终态审计纳入Git；所有代理任务已结束，没有临时图或待续接诊断会话。名义电压代理方法确认已发出，尚无答复，保持原先开发/数值/训练授权false；目标保持active，不将99圈技术传播当作7D识别或完整两mode闭环。
+
+收尾复核230个修改Markdown本地文件目标、约13.6KB终态JSON、47state SHA与原summary/npz/manifest哈希通过。32项运行源中仅当前关闭后的配置与执行快照不同，已用bcfc487逐字节核回原SHA；其余31源及11输入保持，关闭差异只有execution/budget字段。未运行新测试或新DFN，未对现有raw/数组/失败历史做清理或覆盖；新保留内容限小型审计/索引和授权预算记账，所有临时工具会话/图已收束。

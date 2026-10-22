@@ -1,0 +1,430 @@
+{
+  "kind": "fixed_m153_m199_coupled_continuation_terminal_audit",
+  "audited_at_utc": "2026-10-22T06:24:44.624211+00:00",
+  "slurm_job_id": 38945,
+  "scheduler": {
+    "state": "COMPLETED",
+    "exit_code": "0:0",
+    "start_cluster_local": "2026-10-22T13:35:26",
+    "end_cluster_local": "2026-10-22T14:20:18",
+    "elapsed": "00:44:52",
+    "allocated_cpus": 4,
+    "node": "c11",
+    "CPU_or_RSS_accounting_available": false,
+    "diagnostic_steps_only": [
+      {
+        "job_step": "38945.0",
+        "purpose": "ps",
+        "elapsed_s": 1,
+        "state": "COMPLETED"
+      },
+      {
+        "job_step": "38945.1",
+        "purpose": "proc inspection",
+        "elapsed_s": 1,
+        "state": "COMPLETED"
+      }
+    ],
+    "allocated_cpu_hours_from_elapsed_and4_cpus": 2.991111111111111,
+    "allocated_hours_are_not_measured_cpu_consumption": true
+  },
+  "source_commit": "bcfc487ae5fb5e6b5cc2436b94d1be5792647409",
+  "source_snapshot_phase": "pre_submission",
+  "provenance": {
+    "project_sources_verified": 32,
+    "input_artifacts_verified": 11,
+    "installed_pybamm_sources_verified": 4,
+    "package_versions_match": true,
+    "runtime_manifest_sha256": "c6bfd3404fa7dee0dcd3298025e08c6132f8acfe0f0c7d7f150dbc81446db869",
+    "source_M152_sha256": "4f3680d42d2065937676faec6c26e3405a8f082509b3a015e8f3be675d986486"
+  },
+  "actual_budget": {
+    "m_cycle_attempts": 47,
+    "rpt_attempts": 0,
+    "accepted_m_cycles": 47,
+    "restart_saved_cycles": 47,
+    "m200_or_later_attempts": 0,
+    "retry_or_replacement": 0,
+    "historical_budgets_reused": false
+  },
+  "summary_sha256": "6c013197c88e0317fbf7c715f19a206c00a285b9edde3b72bed474ec328bec4b",
+  "trajectories_sha256": "9291cf2d202faf08c8a3fb7b85a9033b0493f7f552de780346019444453f6b60",
+  "saved_steps_checked": 282,
+  "finite_shape_time_and_endpoint_checked_arrays": 1410,
+  "cross_cycle_source_boundary_handoff_lam_and_native_sha_checks": 47,
+  "checkpoints": [
+    {
+      "cycle": 153,
+      "path": "m153_state.pkl",
+      "sha256": "89fb2e2df91dcfd1fa32fa0372bca3b65020dbf76192b2da890e3064bd6b5c0f",
+      "bytes": 8249952
+    },
+    {
+      "cycle": 154,
+      "path": "m154_state.pkl",
+      "sha256": "62785309be30ad50513b1fccf0410ed89c7c22aa40c252c0dd9fbf3366ed77db",
+      "bytes": 8249952
+    },
+    {
+      "cycle": 155,
+      "path": "m155_state.pkl",
+      "sha256": "f8b51710401784e6e115b88551d6874d1b17c974d3b036685861a59944e14330",
+      "bytes": 8249952
+    },
+    {
+      "cycle": 156,
+      "path": "m156_state.pkl",
+      "sha256": "60389bcd27f53ea444159713608a195aa4627315e2b19b0e8d0eb5567e344b7f",
+      "bytes": 8249952
+    },
+    {
+      "cycle": 157,
+      "path": "m157_state.pkl",
+      "sha256": "00870584ad2cd2645386ac6f4e1d3b4d11be33fbf82cbb204378830c85436212",
+      "bytes": 8249952
+    },
+    {
+      "cycle": 158,
+      "path": "m158_state.pkl",
+      "sha256": "ff0a986087a1313a3f59fa1f4fd201c5ea5192acca42a7df26cc12497519ced1",
+      "bytes": 8249952
+    },
+    {
+      "cycle": 159,
+      "path": "m159_state.pkl",
+      "sha256": "57e3047113b87d497792984d91563a42c6a3a2c04d920a75453f0de9ccfb275b",
+      "bytes": 8249951
+    },
+    {
+      "cycle": 160,
+      "path": "m160_state.pkl",
+      "sha256": "db7fd7619122ece81c1f953fa38a1a1a61d230c8137e5b5e2301dc3b16e5f9d2",
+      "bytes": 8249952
+    },
+    {
+      "cycle": 161,
+      "path": "m161_state.pkl",
+      "sha256": "af6e3da31689057d2f6f8fedeae71087040b09e033dc99cea6df6baf328aa11b",
+      "bytes": 8249952
+    },
+    {
+      "cycle": 162,
+      "path": "m162_state.pkl",
+      "sha256": "7c6b0fc2b97312ba51928cc97bfabbde7d327d0ce2720fb6aacc939f568c9b38",
+      "bytes": 8249952
+    },
+    {
+      "cycle": 163,
+      "path": "m163_state.pkl",
+      "sha256": "5f4a09b3eb98044cccecae9746ec76cfd50139caa6b5a2479c38ad7273d1db1f",
+      "bytes": 8249952
+    },
+    {
+      "cycle": 164,
+      "path": "m164_state.pkl",
+      "sha256": "c74d30b718a45f2c74d3382072770889de48ef2a24e4cee761d310187519d36b",
+      "bytes": 8249951
+    },
+    {
+      "cycle": 165,
+      "path": "m165_state.pkl",
+      "sha256": "1a07c4d6643e4095d354951d426c7b54d7c3e0294d47bc6a2156f3076c258389",
+      "bytes": 8249952
+    },
+    {
+      "cycle": 166,
+      "path": "m166_state.pkl",
+      "sha256": "63c7529fb5760decd580ce17f0960daae5706a4222ff4cee8b829366c34acf0a",
+      "bytes": 8249952
+    },
+    {
+      "cycle": 167,
+      "path": "m167_state.pkl",
+      "sha256": "4b6bce990e0e4ef57ca9b36825918f328b690b4851d85281eaaf05f65977d13b",
+      "bytes": 8249951
+    },
+    {
+      "cycle": 168,
+      "path": "m168_state.pkl",
+      "sha256": "0dc39f5caf4c6a55d5ae8a82adf548c78aa389b94e82758426431bbddb4c5221",
+      "bytes": 8249952
+    },
+    {
+      "cycle": 169,
+      "path": "m169_state.pkl",
+      "sha256": "6d7fff0187cf28ef2d72e1ce791be031400ebee3e251bdc31204ce1a6bc03d83",
+      "bytes": 8249952
+    },
+    {
+      "cycle": 170,
+      "path": "m170_state.pkl",
+      "sha256": "e8dc1fb11d00175738f13da13a1137633caef8ad45c1702f788b2aaf22c95d2d",
+      "bytes": 8249952
+    },
+    {
+      "cycle": 171,
+      "path": "m171_state.pkl",
+      "sha256": "27ab565b5d71f6b13aadafa9d5007c2b955cfb3910d8c3ee3e776e5e429c43c2",
+      "bytes": 8249952
+    },
+    {
+      "cycle": 172,
+      "path": "m172_state.pkl",
+      "sha256": "128ba55d847e521b6db94fa15b2a6fa0ab6459811b6db37e4fa66bc1658d433f",
+      "bytes": 8249952
+    },
+    {
+      "cycle": 173,
+      "path": "m173_state.pkl",
+      "sha256": "b28cc8e28d1c13f5d23742416e1a29ce5ddf4554b2753663e3f21ab827110dec",
+      "bytes": 8249952
+    },
+    {
+      "cycle": 174,
+      "path": "m174_state.pkl",
+      "sha256": "1e6b776bc135b0dd72b558dcdd2d3bc96638aea938847a18442084cba4da6040",
+      "bytes": 8249952
+    },
+    {
+      "cycle": 175,
+      "path": "m175_state.pkl",
+      "sha256": "d763a556f26d9d438b38a45bde1315bd1a6b4e284484a384ce0a9a9da83cec2f",
+      "bytes": 8249952
+    },
+    {
+      "cycle": 176,
+      "path": "m176_state.pkl",
+      "sha256": "2776305d289e37e141af369f1074c9cd6913bbde6de6888310f09b8b1a99b97c",
+      "bytes": 8249952
+    },
+    {
+      "cycle": 177,
+      "path": "m177_state.pkl",
+      "sha256": "20f253fdc2db15f387544db1ab1887888793ac2463adc902d99f18ff88bdf2f6",
+      "bytes": 8249952
+    },
+    {
+      "cycle": 178,
+      "path": "m178_state.pkl",
+      "sha256": "7e04a9762bb381dac866170317b928e0ba3d721796e7d995794a29d9ed6bbe9a",
+      "bytes": 8249952
+    },
+    {
+      "cycle": 179,
+      "path": "m179_state.pkl",
+      "sha256": "2fdb4f949e58794497dbf2e79ff211d276e77cff9219214c57d3063e506ed431",
+      "bytes": 8249952
+    },
+    {
+      "cycle": 180,
+      "path": "m180_state.pkl",
+      "sha256": "4601162dbedabfe4ded071af0202833c791519a7e3f5003b0a71d7f35f621ee7",
+      "bytes": 8249952
+    },
+    {
+      "cycle": 181,
+      "path": "m181_state.pkl",
+      "sha256": "4e8f9803c9a4e9b3bec00561593250503419093f48e34c0fe79fb5a7776cdd5e",
+      "bytes": 8249952
+    },
+    {
+      "cycle": 182,
+      "path": "m182_state.pkl",
+      "sha256": "4a8e9a3ed376e4d3c9144f7def6782b88eeff5ffec1fd988730430c3c46a3e17",
+      "bytes": 8249951
+    },
+    {
+      "cycle": 183,
+      "path": "m183_state.pkl",
+      "sha256": "2d7ecac459c5bfd604c83862b413e5f0c6c82ad88d490dfa7796f940e0cf5644",
+      "bytes": 8249952
+    },
+    {
+      "cycle": 184,
+      "path": "m184_state.pkl",
+      "sha256": "2e4787cc6d4723d7e1af25b3c86a093453521ef5713c444b7b00383f86535f22",
+      "bytes": 8249951
+    },
+    {
+      "cycle": 185,
+      "path": "m185_state.pkl",
+      "sha256": "44543fac747b8f35868211dadf99b7ef64b6862cd132755fbb4e91dfd4769c5b",
+      "bytes": 8249952
+    },
+    {
+      "cycle": 186,
+      "path": "m186_state.pkl",
+      "sha256": "bd72970f273435be8c228c8034f74650b8c3741173e2a81ebf480f53e4c07709",
+      "bytes": 8249951
+    },
+    {
+      "cycle": 187,
+      "path": "m187_state.pkl",
+      "sha256": "4e1789522b46494d87a864494716666b3ecc89c183048e6a8a18cd779cd3130f",
+      "bytes": 8249952
+    },
+    {
+      "cycle": 188,
+      "path": "m188_state.pkl",
+      "sha256": "5b74eb62d2ebbd34cd942e2a3b22f6fe2482f35a134ceb4e8341dc24ba860bd6",
+      "bytes": 8249952
+    },
+    {
+      "cycle": 189,
+      "path": "m189_state.pkl",
+      "sha256": "857f6abf0b898c1eb65ed046095caa90d7268b0c79a42d85c859bcf35037f65d",
+      "bytes": 8249951
+    },
+    {
+      "cycle": 190,
+      "path": "m190_state.pkl",
+      "sha256": "e9221676a031e35efdb7284a3baa8aa5415f8cd5b29bc92b25325de496477003",
+      "bytes": 8249952
+    },
+    {
+      "cycle": 191,
+      "path": "m191_state.pkl",
+      "sha256": "f7f9faf9aa52a0dc4ed83739c64cac822e172cb2cacf0cd1e3f16627696154c0",
+      "bytes": 8249952
+    },
+    {
+      "cycle": 192,
+      "path": "m192_state.pkl",
+      "sha256": "9f204dd9b0ca1f64d699c0b9daead15a4ff52d7f0324bffebde48831ee96eed1",
+      "bytes": 8249952
+    },
+    {
+      "cycle": 193,
+      "path": "m193_state.pkl",
+      "sha256": "cfc40e9321c7ecb7bed4cc6d3321d15b749c1f0c64198280022997fa7982bfa8",
+      "bytes": 8249952
+    },
+    {
+      "cycle": 194,
+      "path": "m194_state.pkl",
+      "sha256": "169539017bf30391e03608f854e79849483de2a1c926c3ad9375dbe2250c2016",
+      "bytes": 8249952
+    },
+    {
+      "cycle": 195,
+      "path": "m195_state.pkl",
+      "sha256": "d7ba15c86f57ffe3fc8ffd7136d282eca5957f60dc6b5882976d6fce0035f1b5",
+      "bytes": 8249952
+    },
+    {
+      "cycle": 196,
+      "path": "m196_state.pkl",
+      "sha256": "1e7f162d75547ffc9d08e2d215403eca62c91de95894cc3e77bd1a2c193384d3",
+      "bytes": 8249952
+    },
+    {
+      "cycle": 197,
+      "path": "m197_state.pkl",
+      "sha256": "2664a1dcf784146b6f27cf5705ad87ce083e21f5c7790468c16181eac0a0a541",
+      "bytes": 8249952
+    },
+    {
+      "cycle": 198,
+      "path": "m198_state.pkl",
+      "sha256": "ad58ce0529ca3f25918ca7bc471ff889b9536e3cef8344c689cccd165fba4685",
+      "bytes": 8249952
+    },
+    {
+      "cycle": 199,
+      "path": "m199_state.pkl",
+      "sha256": "ff31eda5829300b91329fcb2ed3faa1e4950ef5f2c31afad12a67e8e2bc20eb6",
+      "bytes": 8249952
+    }
+  ],
+  "last_native_consumer_check": {
+    "case": "base_m199",
+    "y_shape": [
+      186,
+      1
+    ],
+    "finite_y_and_cache_preserves_array": true,
+    "state_position": "completed_dfn_cycle_before_accepted_boundary_remap",
+    "source_fraction_before_pending_remap": 0.9853343655818974,
+    "next_boundary_fraction": 0.9852517016976436,
+    "warnings": [
+      {
+        "category": "RuntimeWarning",
+        "message": "invalid value encountered in divide",
+        "count": 15
+      }
+    ]
+  },
+  "lithium_and_ec_ledger": {
+    "maximum_abs_per_cycle_full_lithium_residual_mol": 6.48398001956707e-13,
+    "maximum_abs_reaction_lithium_residual_mol": 6.484031451407628e-13,
+    "maximum_abs_reaction_ec_residual_mol": 3.198396408832238e-18,
+    "sum_new47_full_lithium_residuals_mol": -2.293190637381315e-11,
+    "prior52_full_lithium_residual_sum_mol": -2.1258550475522497e-11,
+    "combined99_full_lithium_residual_sum_mol": -4.4190456849335646e-11,
+    "amount_tolerance_mol": 2e-09
+  },
+  "capacity_ah": {
+    "m153": 3.100422802188798,
+    "m199": 3.0725828068041383,
+    "all47_min": 3.0725828068041383,
+    "all47_max": 3.100422802188798
+  },
+  "model_protocol_elapsed_seconds_not_measured_time": 579602.4912143142,
+  "logs": {
+    "slurm_logs/mj1_7d_continue-38945.out": {
+      "bytes": 0,
+      "lines": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "slurm_logs/mj1_7d_continue-38945.err": {
+      "bytes": 20224,
+      "lines": 363,
+      "sha256": "f4b42c0983540863de9f443f5c58fb4953a6558ad5b42bb082c7ce31161b4aad"
+    }
+  },
+  "partial_prediction_reassembly": {
+    "accepted_m_cycles": 99,
+    "cycle_range": [
+      101,
+      199
+    ],
+    "future_compared_point_counts": {
+      "cycling_discharge_capacity_ah": 99,
+      "rpt_discharge_capacity_ah": 0,
+      "pulse_resistance_ohm": 0
+    },
+    "future_source_point_counts": {
+      "cycling_discharge_capacity_ah": 400,
+      "rpt_discharge_capacity_ah": 4,
+      "pulse_resistance_ohm": 102
+    },
+    "rpt100_capacity_anchor_predictions": 1,
+    "full_source_pulse_R_points": 136,
+    "parameter_truth_available": false,
+    "verdict_emitted": false
+  },
+  "scope_limits": [
+    "Fixeddraw942/7D-mode technical chain under registered RPT100 effective-state hypothesis;not propagated11D/hidden-state uncertainty or7D posterior.",
+    "Current technical chain omitted the complete0.5C RPT100 segment under the newly proposed two-mode nominal interpretation;do not relabel it as full source RPT lifecycle replay.",
+    "Initial I/O wait was observed and progress resumed;the specific cause and accurate wait duration were not established.",
+    "Internal Newton/mxstep warnings do not constitute terminal solver errors;all47 records have null solver_error_event.",
+    "No M200,RPT200,source-aligned R,grid/long-lifetime convergence or parameter-truth verdict."
+  ],
+  "no_new_numerical_solve_in_audit": true,
+  "postrun_closeout": {
+    "execution_approved": false,
+    "budget_consumed": true,
+    "runtime_config_restore_commit": "bcfc487ae5fb5e6b5cc2436b94d1be5792647409",
+    "closeout_changes_only_execution_and_budget_fields": true,
+    "closed_budget_cli_exit_code": 1,
+    "closed_budget_cli_rejection": "execution_approved must be true",
+    "closed_budget_cli_scientific_artifacts_unchanged": true,
+    "config_sha256_after_closeout": "b48de1f3b8c2a3539bdc9541ba2df9c280cc03fa85e45784c3a1e3aa78a5324a",
+    "full_raw_outputs_retained": true
+  },
+  "artifact_inventory_bytes": {
+    "summary": 1460268,
+    "trajectories": 594723,
+    "all47_native_states": 387747737
+  }
+}

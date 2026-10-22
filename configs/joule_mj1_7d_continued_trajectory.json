@@ -1,7 +1,18 @@
 {
   "purpose": "cell_1_coupled_domain_continued_trajectory",
-  "execution_approved": true,
-  "budget_consumed": false,
+  "execution_approved": false,
+  "budget_consumed": {
+    "slurm_job_id": 38945,
+    "m_cycle_attempts": 47,
+    "accepted_m_cycles": 47,
+    "restart_saved_cycles": 47,
+    "rpt_attempts": 0,
+    "m200_attempts": 0,
+    "replacement_or_retry_attempts": 0,
+    "unused_m_attempts": 0,
+    "scheduler_status": "COMPLETED",
+    "closed_time_utc": "2026-10-22T06:26:59.661916+00:00"
+  },
   "source_run": "results/degradation_priors/cell_1_wetted_domain/cycle_diagnostic",
   "source_summary": "results/degradation_priors/cell_1_wetted_domain/cycle_diagnostic/summary.json",
   "source_summary_sha256": "093d4bdc62f41bc08d82e8d03058a3632707f022e44fef37390126a663e3069e",

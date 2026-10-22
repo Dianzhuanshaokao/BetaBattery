@@ -80,6 +80,8 @@ Joule 的跨电芯共享/分层 7D 结构尚待确认，不能将旧"十颗 VITO
 
 `run_coupled_rpt_discharge`与M共用同一个接受实现，所有调用均要求已准备的原生Solution，不能利用父类RPT100参数态特例跳过准备。RPT完整放电范围包含500，M续接锚点仍仅100–400，RPT500的next_m_cycle=None且M501拒绝。该入口不生成SOC准备历史或满充状态；当前只有替身组件证据，没有后续RPT实际运行证据。
 
+这里的“完整放电”限定为首个0.1C mode的CC-CV放电子段：父类固定取rpt_mode_list()[0]，现有两事件完成与nextM映射不证明整个两mode RPT已执行。0.5C完整段及mode级/整场级事件编排尚未实现；当前RPT100→M技术链不能被重标为含该段的完整源生命周期。34点Fresh reference-voltage代理和两mode完成门仅为待确认科学提案，不能因数值接近便宣称精确停止阈值或source_matched。
+
 `joule_mj1_7d_comparison.py::build_cell_1_7d_candidate_prediction`仅接受序列化的已通过记录，沿完整来源轴组装预测；原生产者负责SHA与求解/库存门。未预测点必须为None及false mask，不借源值补齐；比较默认要求完整覆盖，显式部分比较只输出可用残差。RPT100为条件锚点，不计入未来比较计数。原两圈CLI与参数响应共用它，不据部分覆盖宣称全寿命或7D识别已完成。
 
 参数响应CLI在候选构造前保存已开始尝试的case_index/running记录，并输出RPT/M阶段事件；中断记录不能被当作进程仍存活或求解完成的证据，后续状态仍查询Slurm。同目录已有summary时拒绝重跑，不能将未终态尝试静默重新计数。
