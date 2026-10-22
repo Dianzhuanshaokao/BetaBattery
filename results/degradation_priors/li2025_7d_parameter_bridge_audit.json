@@ -1,0 +1,60 @@
+{
+  "kind": "registered_7d_parameter_bridge_component_audit",
+  "audited_at_utc": "2026-10-22T06:42:20.976107+00:00",
+  "scope": "registered adapter interface and symbol-level O Kane law comparison only;no model solve,change of scientific transfer assumptions or source-DFN equivalence claim",
+  "source_sha256": {
+    "src/degradation/li2025_7d_parameters.py": "6d0632297fb11bf78b73b9ddfc4855fadb9f33fd4c2ab7809480a576f190bae6",
+    "tests/test_li2025_7d_parameters.py": "bb0e3bdb4a66a65e17615078c96fc3abb29aa0c1b3f6a22d9b4016d3ea37ed38",
+    "configs/mj1_li2025_7d_informative_prior.json": "f18fd74d564aa27d0e9d28c75cbc87596f7792564404983d81d8bd2193356d6d",
+    "results/degradation_priors/li2025_7d_source_audit.json": "8d957d658ea6ee584b44e3c80a6ed9d6eb8b61368b3be15d89d71bf85c162073"
+  },
+  "reference": {
+    "pybamm_version": "26.4.3",
+    "package_relative_file": "input/parameters/lithium_ion/OKane2022.py",
+    "sha256": "561c05aaee976979e9e1022daa0595c04a3f834d644ea0abe3546919e362883f",
+    "scope": "same installed26.4.3 formula set already named in the registered transfer audit"
+  },
+  "direct_symbolic_comparisons": [
+    {
+      "bridge": "dead_lithium_decay",
+      "symbolic_expression_id_equal": true,
+      "expression": "Dead lithium decay constant [s-1] * Initial SEI thickness [m] / audit_L_sei"
+    },
+    {
+      "bridge": "plating_exchange_current",
+      "symbolic_expression_id_equal": true,
+      "expression": "F * Lithium plating kinetic rate constant [m.s-1] * audit_c_e"
+    },
+    {
+      "bridge": "stripping_exchange_current",
+      "symbolic_expression_id_equal": true,
+      "expression": "F * Lithium plating kinetic rate constant [m.s-1] * audit_c_Li"
+    }
+  ],
+  "test_command": "PYTHONPATH=src:. /home/zxsun/miniconda3/envs/pp/bin/python -m pytest -q tests/test_li2025_7d_parameters.py",
+  "reported_red": {
+    "passed": 9,
+    "failed": 2,
+    "cause": "outdated fixture lacked existing strict function targets and initial SEI reference;DFN error test was intercepted at that earlier gate"
+  },
+  "reported_green": {
+    "passed": 18,
+    "failed": 0
+  },
+  "checks": [
+    "copying and nonmutation of input parameter mappings",
+    "every required function key and explicit initial SEI thickness rejected when absent",
+    "gamma0 times L0 divided by L with independent changes to L and L0",
+    "plating and stripping density laws, ignored input dependencies and zero-plated boundary",
+    "non-mode registered prior coordinates passed through apply and processed by returned ParameterValues",
+    "incomplete DFN parameter set still rejected;no silent BOL parameter promotion"
+  ],
+  "syntax_and_diff_check_reported_passed": true,
+  "production_code_changed": false,
+  "prior_solver_initial_state_or_budget_changed": false,
+  "numerical_ode_dae_attempts": 0,
+  "slurm_jobs_submitted": 0,
+  "posterior_training": false,
+  "model_validity_at_nonreference_temperature_claimed": false,
+  "li2025_full_dfn_equivalence_claimed": false
+}

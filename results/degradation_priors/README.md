@@ -22,7 +22,9 @@ Li2025 在 M50 上以 `5−4.865=0.135 Ah` 容量差推导初始 SEI 与负极�
 
 本地 `pp` 环境的 PyBaMM package metadata 确认为26.4.3；该环境含[版本化 `OKane2022.py` 源码](https://github.com/pybamm-team/PyBaMM/blob/00f622f09e0ce77c8fddab8a5d32026fc1b35a03/packages/pybamm/src/pybamm/input/parameters/lithium_ion/OKane2022.py)，不含 `OKane2023.py`。该参数集明确以LG M50论文拟合参数为背景，不声称是真值。迁移审计保留已生成的DFN键清点：82个参数名中，规范化后的MJ1 11D底座有63个、缺33个；逐项映射见迁移JSON。现有MJ1底座另有已存在键冲突：SEI内/外偏摩尔体积为0.1 m³/mol、Li/SEI摩尔比为0.1，以及2.5+2.5 nm初始SEI；均不能不加审查地带入7D。`R_f/5 nm`是11D有效膜阻抗映射，并非cycle-100厚度测量。
 
-[`li2025_7d_parameters.py`](../../src/degradation/li2025_7d_parameters.py) 现在编码了3个按PyBaMM26.4.3 `OKane2022.py` 公式建立的函数桥：死锂衰减 `γ=γ₀·L_SEI,0/L_SEI`、镀锂交换电流 `F·k_Li·c_e`、剥离交换电流 `F·k_Li·c_Li`。这是将M50机制公式迁移为MJ1候选的明确假设；没有做MJ1数值验证或输出灵敏度验证，不能称作已验收。7D负极裂纹率另需在25°C将prior参数包装成温度函数，因为prior没有裂纹活化能。
+[`li2025_7d_parameters.py`](../../src/degradation/li2025_7d_parameters.py) 编码了3个按PyBaMM26.4.3 `OKane2022.py` 公式建立的函数桥：死锂衰减 `γ=γ₀·L_SEI,0/L_SEI`、镀锂交换电流 `F·k_Li·c_e`、剥离交换电流 `F·k_Li·c_Li`。这是将M50机制公式迁移为MJ1候选的明确假设；下文登记的条件技术运行不能替代完整Li2025等价或MJ1可辨识性验收。7D负极裂纹率已在25°C将prior参数包装成显式温度函数，prior未登记裂纹活化能，不额外构造Arrhenius斜率。
+
+[桥接组件审计](li2025_7d_parameter_bridge_audit.json)补齐上述函数的正式验证：旧fixture未同步严格函数键/SEI参考，原文件9项通过、2项失败；修正fixture并补变量独立变化后18项通过。三个桥接与本机PyBaMM26.4.3 `OKane2022.py`的符号表达式ID相同；独立改变L、L₀、γ₀和k的检查保留原注册prior。该证据限定于公式/接口，不能称Li2025完整DFN或MJ1模型已验收，未新增求解、预算或训练。
 
 逐项矩阵按源类型区分了：Table 3的7D拟合参数先验、Tables 6/9的力学/材料参考值、Table 8的SEI/镀锂机理常数、参数函数、BOL初始条件和cycle-100潜状态。Li2025主文说明M50T与MJ1广义上均为SiOx-doped graphite / NMC811，故不能仅凭负极化学组成不同而拒绝Table 6/9迁移；仍需核对源脚本的复合负极实现、有效参数含义和MJ1 SiOx比例。已检查的PyBaMM 26.4.3 `OKane2022.py` 使用graphite-specific体积变化函数，这说明的是现有函数近似的边界，不证明它与Li2025脚本或MJ1电芯完全不匹配。正极体积变化也必须以显式stoichiometry函数映射，不是缺键时填一个表值即可。
 

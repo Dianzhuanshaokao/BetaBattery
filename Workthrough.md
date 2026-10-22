@@ -446,3 +446,11 @@ SOC源接口已交付并经2项CPU测试RED→GREEN：保留(6,2,18)原始增量
 实际CLI关闭预算后退出1、原summary/manifest未变，execution_approved=false及47/47耗尽记账；执行时true配置由bcfc487恢复，未改物理字段或原运行证据。原记录重组未来容量99/400、未来RPT0/4、R0/102，全源R0/136，RPT100容量锚点单列。约388MB状态/1.46MB summary/0.59MB轨迹/日志本机保留，小型终态审计纳入Git；所有代理任务已结束，没有临时图或待续接诊断会话。名义电压代理方法确认已发出，尚无答复，保持原先开发/数值/训练授权false；目标保持active，不将99圈技术传播当作7D识别或完整两mode闭环。
 
 收尾复核230个修改Markdown本地文件目标、约13.6KB终态JSON、47state SHA与原summary/npz/manifest哈希通过。32项运行源中仅当前关闭后的配置与执行快照不同，已用bcfc487逐字节核回原SHA；其余31源及11输入保持，关闭差异只有execution/budget字段。未运行新测试或新DFN，未对现有raw/数组/失败历史做清理或覆盖；新保留内容限小型审计/索引和授权预算记账，所有临时工具会话/图已收束。
+
+### 不依赖RPT方法选择的参数桥接回归补齐
+
+上一轮实际47M与终态交付构成实质进展。当前名义电压代理方法仍未获回复，未推进其依赖的协议实现或新预算。独立检查发现参数层旧fixture缺三个现行函数目标键及显式Initial SEI thickness，完整单文件实际9 passed/2 failed；此为已存在的测试合同漂移，不是本次生产回归。Luna仅拥有该正式测试文件，保留刻意不完整DFN底座，补齐严格fixture与逐键拒绝/输入不变、γ₀L₀/L、Fkc_e/Fkc_Li、零plated边界、忽略输入及非众数坐标依赖；审阅追加固定L时独立改变L₀与通过返回ParameterValues处理非mode坐标，最终18 passed、py_compile/diff-check通过。生产模型/prior/solver/初态/预算不变，无ODE/Slurm/训练，任务完成已结束。
+
+主线程进一步用符号InputParameter对照本机PyBaMM26.4.3官方O'Kane三个函数，表达式ID逐一相同，保留[约3KB桥接审计](results/degradation_priors/li2025_7d_parameter_bridge_audit.json)及源码/测试/prior/参考文件SHA。这只证明既有适配公式与该版本接口的对应，不是Li2025完整DFN等价或非25°C有效性。没有为等待确认另建向量层/事件占位实现，完整两mode RPT、源R及SBI统计合同仍待推进。
+
+该独立补齐的JSON/绑定SHA、228个修改Markdown本地文件目标及diff-check核查通过，既有32源/11输入按运行快照（仅关闭配置用bcfc487还原）复核不变。新增仅活跃正式测试断言和2980B组件报告，沿用既有目录，没有新CLI/目录/数据数组或临时文件；已完成的检查不再重复运行。方法确认尚未答复，未越过其依赖开发门。

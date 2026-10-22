@@ -20,7 +20,7 @@ Casadi safe、`rtol=atol=1e-3`、`x_n=x_p=r_n=r_p=20`、`x_s=10` 是当前 0.1C 
 
 五机理保持 SEI、干涸/电解液损失、析锂/剥离/死锂、正负极 LAM、开裂/裂纹面 SEI；依据 Li et al. (2025)，DOI `10.1038/s41467-025-57968-3`、Zenodo `14995785`。7D prior、顺序和数值权威在根 §4 与 `configs/mj1_li2025_7d_informative_prior.json`。
 
-`li2025_7d_parameters.py` 是参数运行层：从唯一 JSON 读取 log10 三角边际，当前按独立边际抽样，提供显式 RNG、坐标编解码、已有 PyBaMM 键的严格赋值、25 °C 固定上下文及机理选项。死锂衰减和镀锂/剥离速率经 PyBaMM 26.4.3 O'Kane 函数桥接进入 DFN 所需键；这是明确的公式迁移假设，尚无 MJ1 数值灵敏度或 Li2025 定制实现等价性验证。组件回归位于 `tests/test_li2025_7d_parameters.py`，但新函数桥接尚未运行对应测试。配置未登记参数相关结构；独立边际只实现现有 prior contract，不表示已完成 Joule 标定。此层可验证注册参数如何进入 PyBaMM 接口，不提供完整 MJ1 ageing parameter set，也没有 Joule forward/标定/后验结果。
+`li2025_7d_parameters.py` 是参数运行层：从唯一 JSON 读取 log10 三角边际，当前按独立边际抽样，提供显式 RNG、坐标编解码、已有 PyBaMM 键的严格赋值、25 °C 固定上下文及机理选项。死锂衰减和镀锂/剥离速率经 PyBaMM 26.4.3 O'Kane 函数桥接进入 DFN 所需键；这是明确的公式迁移假设，Li2025 定制实现等价与完整 MJ1 标定仍未验收。组件回归位于 `tests/test_li2025_7d_parameters.py`：18项覆盖严格键、显式SEI参考厚度和非众数参数依赖；三个桥接表达式与本机26.4.3官方函数的符号ID一致，见[桥接审计](../../results/degradation_priors/li2025_7d_parameter_bridge_audit.json)。这只验证公式/接口，不证明完整DFN等价、非25°C物理有效性或7D可辨识性。配置未登记参数相关结构；独立边际只实现现有 prior contract，不表示已完成 Joule 标定。此层不自动补齐 MJ1 ageing 参数或潜状态，forward技术运行由显式候选组装及结果索引另行登记，7D posterior仍未交付。
 
 `joule_mj1_7d_fixed_parameters.py` 仅在显式11D joint draw、7D向量和100圈机理/储液状态下组装来源标注的迁移候选；`joule_mj1_7d_forward.py` 负责RPT100–500名义放电与单个M循环的事件/状态续接，后续RPT要求显式SOC脉冲后满充原生Solution；`joule_mj1_dryout.py` 为外部Li/EC/液量账的保守变体，未直接改写固定电极宽度。这些模块仍属实验性；参数键齐全、死锂初值已注入或单循环求解成功，均不能替代完整干涸耦合、7D识别和101–500圈闭环。
 

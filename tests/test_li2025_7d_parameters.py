@@ -29,6 +29,10 @@ def _complete_mapping_fixture():
             "Reference temperature [K]": 300.0,
             "SEI growth activation energy [J.mol-1]": 1.0,
             "Negative particle diffusivity activation energy [J.mol-1]": 1.0,
+            "Initial SEI thickness [m]": 2.5e-9,
+            "Dead lithium decay rate [s-1]": 1.0,
+            "Exchange-current density for plating [A.m-2]": 1.0,
+            "Exchange-current density for stripping [A.m-2]": 1.0,
         }
     )
     return values
@@ -74,8 +78,10 @@ def test_invalid_coordinates_are_rejected(invalid):
 
 def test_parameter_application_is_copying_strict_and_uses_registered_targets():
     original = _complete_mapping_fixture()
+    original_before = dict(original)
     updated = apply_li2025_7d_parameters(original, _mode_vector())
     assert updated is not original
+    assert original == original_before
     assert original["Ambient temperature [K]"] == 300.0
 
     specs = load_li2025_7d_prior()
@@ -95,6 +101,154 @@ def test_parameter_application_is_copying_strict_and_uses_registered_targets():
     assert updated["Reference temperature [K]"] == 298.15
     assert updated["SEI growth activation energy [J.mol-1]"] == 5000.0
     assert updated["Negative particle diffusivity activation energy [J.mol-1]"] == 20000.0
+    assert callable(updated["Dead lithium decay rate [s-1]"])
+    assert callable(updated["Exchange-current density for plating [A.m-2]"])
+    assert callable(updated["Exchange-current density for stripping [A.m-2]"])
+    assert updated["Initial SEI thickness [m]"] == 2.5e-9
+
+
+def test_registered_gamma_and_plating_bridges_keep_their_explicit_dependencies():
+    import pybamm
+
+    updated = apply_li2025_7d_parameters(_complete_mapping_fixture(), _mode_vector())
+    specs = {spec.name: spec for spec in load_li2025_7d_prior()}
+    gamma0 = 10.0**specs["dead_lithium_decay_constant"].mode
+    k_li = 10.0**specs["plating_rate_constant"].mode
+    l0 = 2.5e-9
+    parameters = pybamm.ParameterValues({
+        "Dead lithium decay constant [s-1]": gamma0,
+        "Lithium plating kinetic rate constant [m.s-1]": k_li,
+        "Initial SEI thickness [m]": l0,
+    })
+
+    def evaluate(symbol):
+        return float(parameters.process_symbol(symbol).evaluate())
+
+    decay = updated["Dead lithium decay rate [s-1]"]
+    assert evaluate(decay(pybamm.Scalar(l0))) == pytest.approx(gamma0)
+    assert evaluate(decay(pybamm.Scalar(2.0 * l0))) == pytest.approx(gamma0 / 2.0)
+
+    plating = updated["Exchange-current density for plating [A.m-2]"]
+    stripping = updated["Exchange-current density for stripping [A.m-2]"]
+    f_times_k = float(pybamm.constants.F.evaluate()) * k_li
+    j_plating = evaluate(plating(
+        pybamm.Scalar(1200.0), pybamm.Scalar(0.0), pybamm.Scalar(298.15),
+    ))
+    j_plating_changed_ignored_inputs = evaluate(plating(
+        pybamm.Scalar(1200.0), pybamm.Scalar(75.0), pybamm.Scalar(333.15),
+    ))
+    assert j_plating == pytest.approx(f_times_k * 1200.0)
+    assert j_plating_changed_ignored_inputs == pytest.approx(j_plating)
+    assert evaluate(plating(
+        pybamm.Scalar(2400.0), pybamm.Scalar(0.0), pybamm.Scalar(298.15),
+    )) == pytest.approx(2.0 * j_plating)
+
+    j_stripping = evaluate(stripping(
+        pybamm.Scalar(1200.0), pybamm.Scalar(0.5), pybamm.Scalar(298.15),
+    ))
+    j_stripping_changed_ignored_inputs = evaluate(stripping(
+        pybamm.Scalar(2400.0), pybamm.Scalar(0.5), pybamm.Scalar(333.15),
+    ))
+    assert j_stripping == pytest.approx(f_times_k * 0.5)
+    assert j_stripping_changed_ignored_inputs == pytest.approx(j_stripping)
+    assert evaluate(stripping(
+        pybamm.Scalar(1200.0), pybamm.Scalar(0.0), pybamm.Scalar(298.15),
+    )) == pytest.approx(0.0)
+
+
+def test_gamma_bridge_responds_to_explicit_l0_with_fixed_sei_thickness():
+    import pybamm
+
+    mode = _mode_vector()
+    gamma_spec = next(
+        spec for spec in load_li2025_7d_prior()
+        if spec.name == "dead_lithium_decay_constant"
+    )
+    gamma0 = 10.0**gamma_spec.mode
+    l_sei = 4.0e-9
+    evaluated = []
+    for l0 in (2.5e-9, 5.0e-9):
+        raw = _complete_mapping_fixture()
+        raw["Initial SEI thickness [m]"] = l0
+        updated = apply_li2025_7d_parameters(
+            pybamm.ParameterValues(raw), mode,
+        )
+        decay = updated["Dead lithium decay rate [s-1]"]
+        evaluated.append(float(updated.process_symbol(
+            decay(pybamm.Scalar(l_sei))
+        ).evaluate()))
+
+    assert evaluated[0] == pytest.approx(gamma0 * 2.5e-9 / l_sei)
+    assert evaluated[1] == pytest.approx(gamma0 * 5.0e-9 / l_sei)
+    assert evaluated[1] == pytest.approx(2.0 * evaluated[0])
+
+
+def test_applied_bridge_functions_follow_nonmode_registered_gamma_and_k_coordinates():
+    import pybamm
+
+    specs = {spec.name: spec for spec in load_li2025_7d_prior()}
+    mode = _mode_vector()
+    gamma_spec = specs["dead_lithium_decay_constant"]
+    k_spec = specs["plating_rate_constant"]
+    gamma_coordinate = (gamma_spec.lower + gamma_spec.mode) / 2.0
+    k_coordinate = (k_spec.lower + k_spec.mode) / 2.0
+    assert gamma_spec.lower < gamma_coordinate < gamma_spec.mode
+    assert k_spec.lower < k_coordinate < k_spec.mode
+
+    gamma_vector = mode.copy()
+    gamma_vector[PARAMETER_ORDER.index(gamma_spec.name)] = gamma_coordinate
+    gamma_values = apply_li2025_7d_parameters(
+        pybamm.ParameterValues(_complete_mapping_fixture()), gamma_vector,
+    )
+    gamma0 = float(gamma_values["Dead lithium decay constant [s-1]"])
+    l0 = float(gamma_values["Initial SEI thickness [m]"])
+    l_sei = 4.0e-9
+    gamma_expression = gamma_values["Dead lithium decay rate [s-1]"](
+        pybamm.Scalar(l_sei)
+    )
+    gamma_result = float(gamma_values.process_symbol(gamma_expression).evaluate())
+    assert gamma0 == pytest.approx(10.0**gamma_coordinate)
+    assert gamma_result == pytest.approx(gamma0 * l0 / l_sei)
+
+    k_vector = mode.copy()
+    k_vector[PARAMETER_ORDER.index(k_spec.name)] = k_coordinate
+    k_values = apply_li2025_7d_parameters(
+        pybamm.ParameterValues(_complete_mapping_fixture()), k_vector,
+    )
+    k_li = float(k_values["Lithium plating kinetic rate constant [m.s-1]"])
+    f_times_k = float(pybamm.constants.F.evaluate()) * k_li
+    plating = k_values["Exchange-current density for plating [A.m-2]"]
+    stripping = k_values["Exchange-current density for stripping [A.m-2]"]
+    j_plating = float(k_values.process_symbol(plating(
+        pybamm.Scalar(900.0), pybamm.Scalar(0.0), pybamm.Scalar(298.15),
+    )).evaluate())
+    j_stripping = float(k_values.process_symbol(stripping(
+        pybamm.Scalar(900.0), pybamm.Scalar(0.25), pybamm.Scalar(298.15),
+    )).evaluate())
+    assert k_li == pytest.approx(10.0**k_coordinate)
+    assert j_plating == pytest.approx(f_times_k * 900.0)
+    assert j_stripping == pytest.approx(f_times_k * 0.25)
+
+
+@pytest.mark.parametrize(
+    ("missing_key", "message"),
+    [
+        ("Dead lithium decay rate [s-1]", "dead_lithium_decay_constant"),
+        ("Exchange-current density for plating [A.m-2]", "plating_rate_constant"),
+        ("Exchange-current density for stripping [A.m-2]", "plating_rate_constant"),
+        ("Initial SEI thickness [m]", "Initial SEI thickness"),
+    ],
+)
+def test_every_required_bridge_key_rejects_without_inserting_or_mutating(missing_key, message):
+    original = _complete_mapping_fixture()
+    original.pop(missing_key)
+    before = dict(original)
+
+    with pytest.raises(Li2025SevenDParameterError, match=message):
+        apply_li2025_7d_parameters(original, _mode_vector())
+
+    assert original == before
+    assert missing_key not in original
 
 
 def test_missing_pybamm_target_fails_without_inserting_parameters():

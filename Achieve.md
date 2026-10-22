@@ -424,3 +424,9 @@ M153–199独立47M续接已获用户明确批准（2026-10-22），authorizatio
 基于既有接受记录的未来覆盖为容量99/400、RPT0/4、R0/102（完整R源轴0/136），无新求解或参数真值/适用性结论。初始D等待后同一作业恢复，具体原因未确认；仅有约2.99已分配核小时，TotalCPU/MaxRSS无有效记账，不能当作实测CPU消耗。47份native共387747737B、summary1460268B、npz594723B与日志本机保留，约13KB终态审计/小型索引入Git；未复制raw/状态数组，无临时图或待续接诊断会话。当前批准false及budget_consumed登记，实际CLI退出1并不改原summary/manifest，原批准配置可由bcfc487恢复。Luna监控完成已结束，下一名义RPT方法确认仍待答复；完整7D目标未完成。
 
 本轮终态收尾的230个本地Markdown文件目标、约13.6KB审计JSON、47state及summary/npz/manifest哈希复核通过；当前关闭配置按bcfc487还原核对执行时SHA，其余31源/11输入匹配。无新测试/DFN、原始数据/科学数组复制或未授权清理；小型审计/索引及预算记账保留，临时工具会话和PDF图已清理。
+
+参数桥接正式回归已补齐：[测试](tests/test_li2025_7d_parameters.py)原9 passed/2 failed，失败来自过期fixture缺现行函数键和SEI参考，旧DFN预期被更早严格门拦截。只修正fixture并新增公式依赖/逐键拒绝与输入不变检查，保留故意不完整的DFN参数集；评审追加独立L₀变化和非众数γ₀/k坐标经apply返回值验证后，pp环境18 passed，py_compile与diff-check通过。生产代码/prior/solver/初态/预算均未改，无ODE、Slurm或训练。
+
+[约3KB组件审计](results/degradation_priors/li2025_7d_parameter_bridge_audit.json)另外记录三种适配表达式与本机PyBaMM26.4.3官方函数的符号ID相同，并绑定实现、测试、prior和参考SHA；不是完整Li2025 DFN等价、非25°C模型或7D可辨识性证明。活跃正式测试/小型审计保留，未新增目录、CLI、raw/数组副本或临时文件。Luna已结束，名义电压代理方法确认仍待答复，完整7D目标保持未完成。
+
+该批收尾的JSON/实现与参考SHA、228个本地Markdown文件目标及diff-check通过，既有数值执行源码/输入未改；测试与2980B报告作为活跃回归/证据保留，没有待清理临时文件或额外数值预算。
