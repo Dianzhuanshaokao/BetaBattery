@@ -85,4 +85,6 @@ RPT100的11D联合posterior draw锚定有效电化学参数和`theta_n/theta_p`�
 
 [M153–199独立续接提案](cell_1_wetted_domain/continued_trajectory/README.md)已交付入口、13项替身回归及真实来源准备审计，运行合同仍未批准。只拟从原设置M152接受态推进最多47M/0RPT，失败即停，到199止；不复用历史未用次数，不把入口验证当作数值完成或7D识别。
 
+该续接现已获用户明确批准并单次提交38945，授权提交bcfc487；32源/11输入/4安装backend的清单在提交前写入核验。首查RUNNING/c11/4CPU，不代表已完成47圈，运行依赖保持冻结，Luna负责只读轮询；未重提或复用旧预算。
+
 [38694脉冲回归终态](cell_1_pulse_whole_cell_handoff/README.md#终态与预算)为24h TIMEOUT，无summary/轨迹；0.1C/0.5C实际模式与停止阶段均不可定位，没有模型R结果。预算耗尽、不自动重提。终态后已集成forward原始SolverError捕获9f64827（22项组件/替身检查），未改变本次历史结论。

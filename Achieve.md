@@ -408,3 +408,5 @@ M153–199独立续接准备已完成：[CLI](scripts/joule_mj1_7d_coupled_conti
 本轮收尾的223个本地Markdown文件目标、三份小型审计JSON解析及绑定SHA核查通过。新增活跃模块/正式回归/独立未批准执行合同和sbatch保留；新增结果仅7.9KB消费审计、9.5KB源电量审计、4.3KB准备审计及索引。临时检查目录已自动清理，无raw/数组/原生状态副本遗留，未删除已有运行证据；所有Luna子任务完成。三批已提交5e5af5f/5e81f87/cd83694，续接准备单独提交，均Refs #15，无push或外部Issue写入。
 
 M153–199独立47M续接已获用户明确批准（2026-10-22），authorization登记本次固定范围及原科学设置不变；CPUcompute实时up、gnu9/9.3.0与Miniforge/3可用，squeue无本人活跃作业。此为执行准备证据，尚无新M周期完成结论；旧预算保持关闭。新一轮两个Luna只读审计任务因额度限制失败、没有新增结论或写文件，不将其描述为审计完成。
+
+独立续接已提交为38945，运行源码/授权配置为bcfc487；[32源/11输入/4安装backend清单](results/degradation_priors/cell_1_wetted_domain/continued_trajectory/source_manifest.json)已在单次sbatch前落盘重读核验，接收ID后只补job号，无重复提交。合同批准差异/真实源preflight/AST/bash/diff核查通过，未重复运行未变的13项替身检查。Slurm首查RUNNING/c11/4CPU、2026-10-22 13:35:26启动；当前没有47圈通过声明，依赖保持冻结。Luna监控访问成功，已按用户要求接手只读轮询；完整summary/原生状态/轨迹/日志保留本机，小型清单与索引纳入Git。

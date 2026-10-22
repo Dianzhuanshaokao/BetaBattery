@@ -1,6 +1,6 @@
 # cell 1 M152接受态到M199的独立续接提案
 
-**状态：独立47M/0RPT预算已获用户明确批准，尚未提交或数值执行。** 本目录保存本次合同、准备核查和随后运行证据。7D参数识别和完整寿命闭环仍未完成。
+**状态：已获用户明确批准，作业38945正在CPUcompute/c11运行（4 CPU）。** 本目录保存本次合同、准备核查和运行证据。启动不代表47圈完成；7D参数识别和完整寿命闭环仍未完成。
 
 [执行入口](../../../../scripts/joule_mj1_7d_coupled_continue.py)、[正式回归](../../../../tests/test_joule_mj1_7d_coupled_continue.py)与[Slurm入口](../../../../slurm/joule_mj1_7d_coupled_continue.sbatch)已实现。数值运行状态仍为planned。
 
@@ -35,4 +35,10 @@ sbatch slurm/joule_mj1_7d_coupled_continue.sbatch \
 
 先捕获缺脚本模块RED，随后13项定向CPU替身检查及py_compile通过，覆盖审批、固定范围/来源、逐圈状态和LAM交接、首次失败停止、原始错误保留、保存异常与共享loader记录选择兼容。未运行DFN。
 
-[准备审计](readiness_audit.json)核验真实6项源输入SHA、38708 own manifest和父manifest的角色、original_solver/M152及候选元数据，4项安装PyBaMM源码SHA仍与38708一致；实际未批准CLI退出1，目录内容未变、没有summary。该审计不反序列化或构造候选。module avail已在编写sbatch前核实gnu9/9.3.0及Miniforge/3，bash语法通过；完整续接数值行为仍待独立预算。
+[准备审计](readiness_audit.json)核验真实6项源输入SHA、38708 own manifest和父manifest的角色、original_solver/M152及候选元数据，4项安装PyBaMM源码SHA仍与38708一致；实际未批准CLI退出1，目录内容未变、没有summary。该审计不反序列化或构造候选。module avail已在编写sbatch前核实gnu9/9.3.0及Miniforge/3，bash语法通过；这些是原未批准阶段的准备证据，当前已批准运行的数值行为仍待终态核验。
+
+## 提交与运行
+
+授权配置及源码提交为bcfc487；[运行清单](source_manifest.json)在单次sbatch前写出并重读核验，包含32项项目源码/合同、11项输入和4项安装backend源码SHA、环境版本、资源与授权。收到job ID后只追加slurm_job_id=38945，快照仍标记pre_submission；没有事后补造提交前清单。
+
+Slurm权威启动记录为2026-10-22 13:35:26（集群本地），RUNNING/c11/4CPU、24h上限。Luna轮询访问已成功，按至少60秒间隔只读查询；不得因观察超时重提，也不因RUNNING的ExitCode=0:0声称成功。运行依赖冻结到终态验收，旧38705/38708预算保持关闭。

@@ -40,7 +40,7 @@
 
 [SOC源充入电量接口与审计](results/degradation_priors/cell_1_pulse_probe/README.md#源充入电量接口)已保留fresh/RPT100–400两模式各18项电量、扣脉冲累计量及来源行列/SHA，RPT500缺测；Ah单位为来源公式/容量尺度推定。该数据不提供完整时序，原有SOC/R观测与模型准备假设保持原合同。
 
-[M153–199独立续接](results/degradation_priors/cell_1_wetted_domain/continued_trajectory/README.md)入口/正式回归及准备审计已交付：从原设置M152接受态开始，最多47 M/0RPT，保留原solver与库存门，到199或首次失败止。13项CPU替身和真实来源预检通过，本次预算已获用户明确批准、尚未提交，不能复用历史剩余次数；本目录作为本次独立产物的稳定入口。
+[M153–199独立续接38945](results/degradation_priors/cell_1_wetted_domain/continued_trajectory/README.md)正在CPUcompute/c11运行：从原设置M152接受态开始，最多47 M/0RPT，保留原solver与库存门，到199或首次失败止。13项CPU替身和真实来源预检通过，运行清单在单次提交前已核验；不能复用历史剩余次数，启动不代表47圈完成。
 
 ## Stage A1 阶段性产物：实测 0.1C Q–V → 标准化编码 → SBI 参数后验
 
