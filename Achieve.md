@@ -414,3 +414,5 @@ M153–199独立47M续接已获用户明确批准（2026-10-22），authorizatio
 观测轴/准备语义只读审计已完成：[约5KB报告](results/degradation_priors/cell_1_pulse_probe/observation_contract_audit.json)以真实M101–152记录重组现有API，未来容量52/400、未来RPT0/4、未来R0/102，全源R0/136；136中34是RPT100锚点。八处历史文字澄清全轴/未来分母，未改旧summary或数值。Methods的fresh电压参考和官方SOC_Data的响应整理作用已交叉核对，后者不读取Retention_RPT；18项老化充入量不是已证实的控制指令，条件重放与前瞻任务须区分。原pulse_probe用RPT100首SOC标签、不是Fresh标签，代理初报经代码核对更正。现有配对API已足够，没有新模块、模型准备/科学合同变更、DFN或训练。两个Luna审计任务结束，38945的32源/11输入保持冻结；新报告及文字保留，无临时文件。
 
 观测合同审计的source/实现SHA、JSON结构、228个本地Markdown文件目标和diff-check通过；未重复测试、未新求解。新增5.2KB报告保留在既有pulse_probe目录，不创建冗余向量模块、CLI或目录，没有raw/数组副本或待清理临时文件。
+
+38945运行中I/O等待及后续恢复已形成[约6.5KB快照](results/degradation_priors/cell_1_wetted_domain/continued_trajectory/runtime_diagnostic.json)：elapsed17:13时job/batch RUNNING/c11/4CPU，summary缺失、两日志空；节点Python处D磁盘等待/0.2%CPU、RSS134404kB，读取约106MB而未写出，home为NFS4 hard。同节点Conda初始化也D，支持I/O等待解释，但具体路径/代码行及NFS故障尚未证实。随后同一job恢复产出，主线程独立核实M153–159七圈各6/6、物理/边界/全锂门及七份检查点实际SHA，快照最后M160/running；Luna后续报告至M166接受，尚非47圈终态。两个1秒只读srun诊断正常结束，没有新增数值调用；登录socket/sstat限制及SSH诊断客户端清理均登记，未取消/重排/重提或改solver/输入。第一次写旧空日志快照的assert因产物已变化而拒绝，后按历史/后续分列记录，没有把旧空日志写成当前事实。Luna继续监控，所有本轮诊断会话已结束，快照/日志保留，无临时诊断进程待清理。

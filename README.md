@@ -44,6 +44,8 @@
 
 [M153–199独立续接38945](results/degradation_priors/cell_1_wetted_domain/continued_trajectory/README.md)正在CPUcompute/c11运行：从原设置M152接受态开始，最多47 M/0RPT，保留原solver与库存门，到199或首次失败止。13项CPU替身和真实来源预检通过，运行清单在单次提交前已核验；不能复用历史剩余次数，启动不代表47圈完成。
 
+38945的[中途诊断快照](results/degradation_priors/cell_1_wetted_domain/continued_trajectory/runtime_diagnostic.json)记录了初始D磁盘等待；同一作业随后恢复产出，已独立核实M153–159七圈接受及checkpoint SHA，未取消/重提或改变设置。具体初始等待来源尚未定位，完整47圈结论待终态，Luna继续监控。
+
 ## Stage A1 阶段性产物：实测 0.1C Q–V → 标准化编码 → SBI 参数后验
 
 | 阶段 | 产物与入口 | 状态及解读边界 |

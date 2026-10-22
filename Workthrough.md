@@ -430,3 +430,7 @@ SOC源接口已交付并经2项CPU测试RED→GREEN：保留(6,2,18)原始增量
 两个Luna只读审计重试成功并完成：现有comparison已能按原单位/轴/mask配对，无需新增向量模块；全源R136含RPT100锚点34，未来R为102，原函数future计数本来正确，八处历史文字的分母标签已澄清。真实M101–152接受记录再次无求解重组得到未来52/400、0/4、0/102，全源R0/136，未改既有summary或观测。源语义复核Methods及SHA绑定官方SOC_Data：诊断基于fresh电压参考，18项电量不是已核实的预设控制量；目标RPT实测增量作输入会改变条件任务，不等同前瞻协议驱动。代理首报将pulse_probe的RPT100标签误称Fresh，主线程据实际candidate切片指出后已更正。新约5KB审计保留事实/推断/缺口，不改任何38945冻结依赖、准备假设、loss或训练合同；Luna审计任务均已结束，轮询代理继续。
 
 该审计的输入/实现SHA、JSON解析、228个修改Markdown本地文件目标及diff-check核查通过；38945的32源/11输入仍逐项匹配，未运行新测试或DFN。新增仅约5.2KB审计及必要文字，更正历史分母不改变原数值；没有新目录、CLI、训练向量层或临时文件，正式运行产物继续本机保留。
+
+38945进入已核实的外部等待：elapsed17:13主job/batch仍RUNNING/c11/4CPU，无summary、两日志空。根线程在既有分配内用两个只读srun检查，看到Python PID121227的D(disk sleep)/0.2%CPU、RSS134404kB、读取106434560B/未写出，home为NFS4 hard；尚不能定位Python行/具体NFS原因或断言M调用数。登录节点listpids因socket缺失不可用，sstat异常计量弃用；SSH诊断自身Conda初始化亦D，主线程仅精确结束本轮SSH客户端，未向Slurm/Python发信号。所有诊断会话已结束，没有新DFN/预算/重排或重提，[中途快照](results/degradation_priors/cell_1_wetted_domain/continued_trajectory/runtime_diagnostic.json)明确非终态。Luna继续原频率监控，依赖32源/11输入冻结，完整目标保持active；不把无日志解释为求解失败、物理拒绝或0次尝试的已证事实。
+
+在将17:13无日志快照写入审计时，独立文件检查因summary/日志已变化触发assert，未写入过时的当前状态；随后读取确认同一38945开始产出。中途JSON已区分历史17:13和后续snapshot：主线程独立核验M153–159七圈各6事件/物理/边界/全锂门、七份native实际SHA，当前快照最后M160/running。Luna稍后报告进展至M166接受、仍RUNNING，未据terminal-only计数null误作0。没有取消或重提，原D观察保留但具体I/O等待原因未知；warnings不替代最终接受状态。新约6.5KB快照与索引保留，原状态/数组不复制，所有只读诊断会话已清理。

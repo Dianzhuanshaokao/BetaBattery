@@ -42,3 +42,11 @@ sbatch slurm/joule_mj1_7d_coupled_continue.sbatch \
 授权配置及源码提交为bcfc487；[运行清单](source_manifest.json)在单次sbatch前写出并重读核验，包含32项项目源码/合同、11项输入和4项安装backend源码SHA、环境版本、资源与授权。收到job ID后只追加slurm_job_id=38945，快照仍标记pre_submission；没有事后补造提交前清单。
 
 Slurm权威启动记录为2026-10-22 13:35:26（集群本地），RUNNING/c11/4CPU、24h上限。Luna轮询访问已成功，按至少60秒间隔只读查询；不得因观察超时重提，也不因RUNNING的ExitCode=0:0声称成功。运行依赖冻结到终态验收，旧38705/38708预算保持关闭。
+
+## 运行中I/O等待快照
+
+[中途诊断](runtime_diagnostic.json)记录Slurm elapsed17:13时主job/batch仍RUNNING/c11/4CPU，summary尚未生成，两日志各0字节。此前计算节点只读进程快照显示Python PID121227处于D(disk sleep)、约0.2% CPU，RSS134404kB，read_bytes106434560、write_bytes0；同节点SSH登录的Conda初始化也处D。`/home`为NFS4 hard挂载。这些证据支持I/O等待解释，尚未定位具体Python行、NFS故障或M调用阶段，不能据此判定DFN或物理门失败。
+
+仅使用既有分配内的两个1秒srun步骤执行ps及/proc读取，均正常结束，没有调用DFN；它们的COMPLETED不代表主job完成。登录节点scontrol listpids因本地socket不可用失败，不是作业消失证据；sstat返回异常CPU时长与空RSS，未用其计量。未返回的本轮SSH诊断客户端已精确终止，未向主作业/Python发信号。没有取消、重排、重提或改变solver/输入；32源/11输入仍匹配，Luna继续只读轮询。该JSON是中途快照，不随未来日志变化改称终态结论。
+
+同一主作业随后已产出summary；主线程在后续快照独立核实M153–159七圈各6/6事件、局部状态/边界/全锂池门及七份checkpoint实际SHA，最后记录M160/running。原17:13无summary与空日志事实保留为历史，不再解释为持续无进度；恢复原因/准确等待阶段仍未查明。stderr有SciPy插值与Newton/mxstep警告，但这些已完成圈没有solver_error_event，不把警告本身等同最终失败。作业继续运行，完整47圈结论待终态。
