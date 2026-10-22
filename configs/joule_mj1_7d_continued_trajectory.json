@@ -1,6 +1,6 @@
 {
   "purpose": "cell_1_coupled_domain_continued_trajectory",
-  "execution_approved": false,
+  "execution_approved": true,
   "budget_consumed": false,
   "source_run": "results/degradation_priors/cell_1_wetted_domain/cycle_diagnostic",
   "source_summary": "results/degradation_priors/cell_1_wetted_domain/cycle_diagnostic/summary.json",
@@ -39,5 +39,12 @@
     "historical_budgets_reused": false
   },
   "budget_scope": "Proposed independent one-candidate continuation from the SHA-bound accepted original_solver M152 of job38708;at most47 distinct M attempts153..199,0RPT;stop on first solver/physical/inventory/program failure,no retry or replacement. Not a reuse of47 unspent attempts from38705 or of38708.",
-  "authorization_required": "Explicit human approval under root AGENTS section7 for this independent47M/0RPT CPUcompute4CPU24h run;implementation and readable checkpoints do not authorize execution."
+  "authorization_required": "Explicit human approval under root AGENTS section7 for this independent47M/0RPT CPUcompute4CPU24h run;implementation and readable checkpoints do not authorize execution.",
+  "authorization": {
+    "source": "explicit human structured reply approving this independent47M continuation",
+    "approved_date": "2026-10-22",
+    "scope": "one CPUcompute run from SHA-bound38708 original_solver M152;at most47 M attempts153..199,0RPT;4CPU24h;stop on first failure,no retry or replacement,noM200/RPT200/posterior",
+    "same_prior_11d_hidden_state_mesh_solver5_and_all_acceptance_gates": true,
+    "historical_budgets_reused": false
+  }
 }

@@ -406,3 +406,5 @@ SOC充入量来源接口已交付：[loader](src/degradation/joule_mj1_ageing_ob
 M153–199独立续接准备已完成：[CLI](scripts/joule_mj1_7d_coupled_continue.py)、[正式回归](tests/test_joule_mj1_7d_coupled_continue.py)、[未批准合同](configs/joule_mj1_7d_continued_trajectory.json)、[Slurm入口](slurm/joule_mj1_7d_coupled_continue.sbatch)及[独立目录](results/degradation_priors/cell_1_wetted_domain/continued_trajectory/README.md)。从38708 original_solver/M152 SHA绑定原生态开始，最多47M/0RPT，到199或首次失败停止；保留原科学输入/solver5及门，旧预算不复用。先缺模块RED，13项CPU替身及py_compile通过，含保存异常不丢物理账、唯一周期case可由共享loader选择、物理接受/restart保存分账。真实准备核查6项源输入与4项安装backend SHA匹配，未批准CLI退出1且无summary/输出改写；不含反序列化、候选构造或DFN。module avail先核实后编写sbatch并过bash语法，diff-check通过。新目录只保留README/约4KB审计；正式代码/回归/合同保留，无临时数据或新数值预算消耗，Luna任务已结束；完整执行等待根§7独立预算批准。
 
 本轮收尾的223个本地Markdown文件目标、三份小型审计JSON解析及绑定SHA核查通过。新增活跃模块/正式回归/独立未批准执行合同和sbatch保留；新增结果仅7.9KB消费审计、9.5KB源电量审计、4.3KB准备审计及索引。临时检查目录已自动清理，无raw/数组/原生状态副本遗留，未删除已有运行证据；所有Luna子任务完成。三批已提交5e5af5f/5e81f87/cd83694，续接准备单独提交，均Refs #15，无push或外部Issue写入。
+
+M153–199独立47M续接已获用户明确批准（2026-10-22），authorization登记本次固定范围及原科学设置不变；CPUcompute实时up、gnu9/9.3.0与Miniforge/3可用，squeue无本人活跃作业。此为执行准备证据，尚无新M周期完成结论；旧预算保持关闭。新一轮两个Luna只读审计任务因额度限制失败、没有新增结论或写文件，不将其描述为审计完成。

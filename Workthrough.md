@@ -422,3 +422,5 @@ SOC源接口已交付并经2项CPU测试RED→GREEN：保留(6,2,18)原始增量
 独立续接入口及[未批准合同/输出索引](results/degradation_priors/cell_1_wetted_domain/continued_trajectory/README.md)已可审阅：空间平均修复覆盖全部候选/forward构建，每圈完整接受后保存state，物理接受与restart保存分别计数；唯一base_m周期case兼容共享loader，保存异常不丢已接受物理账、立即非零停止。13项定向替身先RED后GREEN、py_compile与diff-check通过。真实只读preflight核验6项输入及源身份、4项安装backend SHA；实际未批准CLI退出1且未写summary，没有反序列化/候选构造/DFN。module avail先于新sbatch编写，bash语法通过，Luna交付后结束；约4KB准备审计及新目录README保留。下一步依根§7请求独立47M/0RPT、4CPU/24h预算，批准前不提交。
 
 本阶段收尾核查223个修改Markdown的本地文件目标、三份新增小型审计JSON及各自绑定的源码/输入SHA通过；目录只新增continued_trajectory的README/准备审计，其余沿用既有目录，无raw/完整数组复制或临时文件遗留。三批RPT/读取器/源电量分别本地提交5e5af5f、5e81f87、cd83694，均Refs #15；续接提案另批提交，不push或外部写Issue。所有Luna子任务已结束。后续获批时由主线程先生成并核验本run运行清单，再提交一次作业；准备清单失败不能继续sbatch。
+
+2026-10-22继续目标：上一轮四批交付构成实质进展，完整7D识别/闭环仍未完成。用户现已明确批准319837b独立M153–199续接，授权字段登记，最多47M/0RPT、4CPU/24h，首次失败停止且不重试；提交前module avail再次核实gnu9/9.3.0、Miniforge/3，CPUcompute up，用户squeue无活跃作业。新运行先绑定授权提交、保存和核验完整清单，再一次性sbatch。两项并行只读源语义/观测轴审计因Luna额度限制未启动成功，无新审计结论或文件，暂不重试或换模型；不影响现有已批准执行。

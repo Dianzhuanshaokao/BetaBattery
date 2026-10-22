@@ -142,3 +142,5 @@
 38708两case预算已耗尽关闭（2 M、0RPT、0M153，两个case均接受但未复现旧故障），execution_approved=false并登记budget_consumed；执行时批准合同由c2d943a保留。结果不自动采用10为全局设置，也不授权继续推进。
 
 `joule_mj1_7d_continued_trajectory.json`是独立未批准续接提案：明确绑定38708 original_solver/M152的summary、own source_manifest及native state SHA，仅推进M153–199最多47 M/0RPT，失败即停，无重试/替补，到199止。base/domain/prior以原SHA继承，减步上限5及所有科学设置沿原case；execution_approved和budget_consumed均显式false，不能借已关闭38705/38708预算执行。消费者是独立续接CLI，批准门在反序列化、候选构造及科学输出前；不授权RPT200、7D posterior或训练。原生state与待映射边界分别消费，禁止重复remap。
+
+该独立续接预算已于2026-10-22获用户明确批准，authorization登记固定47M/0RPT、4CPU/24h及失败即停；原false准备合同由319837b保留。批准不复用任何历史剩余预算，不授权重试、M200/RPT200或posterior。

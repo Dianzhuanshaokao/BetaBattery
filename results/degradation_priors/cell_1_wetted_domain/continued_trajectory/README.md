@@ -1,6 +1,6 @@
 # cell 1 M152接受态到M199的独立续接提案
 
-**状态：planned，未批准、未提交、未数值执行。** 本目录仅保存本次提案及后续准备核查。7D参数识别和完整寿命闭环仍未完成。
+**状态：独立47M/0RPT预算已获用户明确批准，尚未提交或数值执行。** 本目录保存本次合同、准备核查和随后运行证据。7D参数识别和完整寿命闭环仍未完成。
 
 [执行入口](../../../../scripts/joule_mj1_7d_coupled_continue.py)、[正式回归](../../../../tests/test_joule_mj1_7d_coupled_continue.py)与[Slurm入口](../../../../slurm/joule_mj1_7d_coupled_continue.sbatch)已实现。数值运行状态仍为planned。
 
@@ -13,7 +13,7 @@
 
 ## 执行门与资源
 
-CPUcompute、4 CPU、24h上限（最多96 CPU小时）。这是独立新预算；38705未用47次与38708预算仍关闭。`execution_approved=false`在反序列化、候选构造和科学输出前拒绝；必须先取得根AGENTS §7要求的明确批准，不能直接提交。
+CPUcompute、4 CPU、24h上限（最多96 CPU小时）。这是独立新预算；38705未用47次与38708预算仍关闭。用户于2026-10-22明确批准本次固定范围，authorization已登记；不扩展至重试、RPT200或posterior。原准备阶段false合同由319837b保留，`execution_approved=false`拒绝证据不随授权变更改写。
 
 获批后先保存并核对运行清单，再使用下列单次入口；前置命令非零时停止提交，不把事后补记当作提交前快照：
 
