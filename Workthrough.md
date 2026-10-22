@@ -434,3 +434,9 @@ SOC源接口已交付并经2项CPU测试RED→GREEN：保留(6,2,18)原始增量
 38945进入已核实的外部等待：elapsed17:13主job/batch仍RUNNING/c11/4CPU，无summary、两日志空。根线程在既有分配内用两个只读srun检查，看到Python PID121227的D(disk sleep)/0.2%CPU、RSS134404kB、读取106434560B/未写出，home为NFS4 hard；尚不能定位Python行/具体NFS原因或断言M调用数。登录节点listpids因socket缺失不可用，sstat异常计量弃用；SSH诊断自身Conda初始化亦D，主线程仅精确结束本轮SSH客户端，未向Slurm/Python发信号。所有诊断会话已结束，没有新DFN/预算/重排或重提，[中途快照](results/degradation_priors/cell_1_wetted_domain/continued_trajectory/runtime_diagnostic.json)明确非终态。Luna继续原频率监控，依赖32源/11输入冻结，完整目标保持active；不把无日志解释为求解失败、物理拒绝或0次尝试的已证事实。
 
 在将17:13无日志快照写入审计时，独立文件检查因summary/日志已变化触发assert，未写入过时的当前状态；随后读取确认同一38945开始产出。中途JSON已区分历史17:13和后续snapshot：主线程独立核验M153–159七圈各6事件/物理/边界/全锂门、七份native实际SHA，当前快照最后M160/running。Luna稍后报告进展至M166接受、仍RUNNING，未据terminal-only计数null误作0。没有取消或重提，原D观察保留但具体I/O等待原因未知；warnings不替代最终接受状态。新约6.5KB快照与索引保留，原状态/数组不复制，所有只读诊断会话已清理。
+
+### 下一阶段拟议科学合同：名义电压参考与完整RPT
+
+进一步来源检查找到可审阅的数值代理：六份raw SHA均核验，Fresh首行两mode各17电压在RPT100–500同列复现到±34µV；Rest1末电压随年龄可差6.153/20.558mV。论文四个特征电压与Fresh0.1C索引9–12相差1/18/7/5µV，名义SOC对应来自raw列顺序，不冒充论文直接SOC表。Luna独立复核支持作为名义reference-voltage代理候选，仍不证明row0真实停止事件；源码档74成员/50文本搜索没有已确认的采集控制表。主线程目视S13图，并由另一Luna审阅代码，确认现forward只运行0.1C两个放电步骤而nextM即放行，整段0.5C尚未实现；100圈11D在名义解释下是0.1C放电起点，之后还应执行0.5C整段。
+
+已将34点原始代理、来源行列、144步两mode模板、RPT100余74步范围及事件语义写入同一[审计/提案JSON](results/degradation_priors/cell_1_pulse_probe/observation_contract_audit.json)，所有开发/数值/训练授权为false，source_matched不得为true。拟使用代理V作CC截止，按S13名义两完整mode编排，实际SOC作为响应保留，分开0.1C观测与完整RPT后M续接；当前技术链不能重标为含缺失段的新源轨迹。这是需要根§7确认的方法选择，不改38945范围/物理值。下一步先请求该明确名义假设的开发确认，再实现/回归和单独数值预算；SBI误差、11D不确定性、hidden-state及训练合同仍须后续确认。所有只读审阅任务已结束，临时PDF图已删除、可由源PDF重渲染，运行轮询继续。

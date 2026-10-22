@@ -103,5 +103,385 @@
   "posterior_training": false,
   "parameter_truth_available": false,
   "verdict_emitted": false,
-  "inference_contract_ready": false
+  "inference_contract_ready": false,
+  "fresh_reference_voltage_proxy_evidence": {
+    "audited_at_utc": "2026-10-22T06:13:14.644442+00:00",
+    "source_csvs_sha256": {
+      "data/LG_MJ1/raw/relaxation data/F/RAW CSV/F_1.csv": "aa4dfd2039ad89921fdd0346f2fe9c502a9daef38bafcbd39bfd2d8ff8bf6bfb",
+      "data/LG_MJ1/raw/relaxation data/D/RAW CSV/D_1.csv": "a09d39062ac0ac39596e6efb6c88ba30c3763b993f19bb5b1f41ff4050fa4e26",
+      "data/LG_MJ1/raw/relaxation data/DM/RAW CSV/DM_1.csv": "b4d3b65bfa8d1456a4dfc784f9aa0d99ccbef36f1ada56be7c31dd3cec0d3a95",
+      "data/LG_MJ1/raw/relaxation data/DMM/RAW CSV/DMM_1.csv": "3d1c50635d4ac772d473fd83f4279850f5ee2700290f428296ff828abe4db38d",
+      "data/LG_MJ1/raw/relaxation data/DMMM/RAW CSV/DMMM_1.csv": "2cacd7a02b5a5c12f227ba5ddc55bfcdc28fa18f2ec80d343fc4ed73abc961d4",
+      "data/LG_MJ1/raw/relaxation data/DMMMM/RAW CSV/DMMMM.csv": "3d60f48ddf254ebe34c372f5d3aba268de715118374330705c5f61c91033eef1"
+    },
+    "fresh_rest1_end_voltage_v_by_mode": [
+      [
+        3.635904,
+        3.649945,
+        3.664269,
+        3.681429,
+        3.700364,
+        3.724646,
+        3.751112,
+        3.787533,
+        3.822214,
+        3.845589,
+        3.868204,
+        3.88851,
+        3.907722,
+        3.929135,
+        3.950552,
+        3.97379,
+        4.000032
+      ],
+      [
+        3.632598,
+        3.645986,
+        3.659704,
+        3.675005,
+        3.692988,
+        3.713602,
+        3.73846,
+        3.769963,
+        3.806253,
+        3.833642,
+        3.856619,
+        3.876642,
+        3.896007,
+        3.914559,
+        3.93418,
+        3.955389,
+        3.978931
+      ]
+    ],
+    "aged_row0_minus_fresh_range_v_by_mode": [
+      [
+        -3.300000000017178e-05,
+        3.400000000031156e-05
+      ],
+      [
+        -2.6000000000081513e-05,
+        3.399999999986747e-05
+      ]
+    ],
+    "aged_rest1_end_minus_fresh_max_abs_v_by_mode": [
+      0.006152999999999853,
+      0.020557999999999854
+    ],
+    "paper_four_feature_voltages_v": [
+      3.866,
+      3.889,
+      3.91,
+      3.93
+    ],
+    "fresh_mode0p1_matching_indices_zero_based": [
+      9,
+      10,
+      11,
+      12
+    ],
+    "matched_nominal_soc_pct_from_column_order": [
+      62.5,
+      65,
+      67.5,
+      70
+    ],
+    "matching_first_logged_minus_paper_v": [
+      9.999999996956888e-07,
+      1.8000000000295557e-05,
+      6.999999999646178e-06,
+      4.999999999810711e-06
+    ],
+    "paper_directly_states_these_soc_percentages": false,
+    "controller_stop_event_verified": false,
+    "first_logged_row_event_verified": false,
+    "conclusion": "Stable first-logged voltages and paper4-point matches support a source-evidenced nominal reference-voltage proxy,not verified exact cycler setpoints."
+  },
+  "nominal_rpt_proxy_development_proposal": {
+    "development_scientific_assumption_approved": false,
+    "numerical_execution_approved": false,
+    "posterior_training_approved": false,
+    "source_matched_claim_allowed": false,
+    "purpose": "Develop a clearly labelled source-informed nominal two-mode RPT without forcing the aged target RPT charge response as a control input.",
+    "candidate_mode_order_c_rate": [
+      0.1,
+      0.5
+    ],
+    "order_basis": "FigureS13 PDFp30 displays two complete pulse/charge/discharge segments;Methods describes both sequences. Use as explicit nominal hypothesis,not a measured event timeline.",
+    "mode_plans": [
+      {
+        "preparation_charge_c_rate": 0.1,
+        "nominal_soc_targets_pct": [
+          40.0,
+          42.5,
+          45.0,
+          47.5,
+          50.0,
+          52.5,
+          55.0,
+          57.5,
+          60.0,
+          62.5,
+          65.0,
+          67.5,
+          70.0,
+          72.5,
+          75.0,
+          77.5,
+          80.0
+        ],
+        "candidate_first_logged_reference_voltage_v": [
+          3.659025,
+          3.674032,
+          3.689012,
+          3.707008,
+          3.727031,
+          3.752018,
+          3.779029,
+          3.812008,
+          3.843027,
+          3.866001,
+          3.889018,
+          3.910007,
+          3.930005,
+          3.952036,
+          3.974015,
+          3.998029,
+          4.025033
+        ],
+        "source_first_row_zero_based": 0,
+        "source_voltage_columns_zero_based": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17
+        ],
+        "soc_point_template": [
+          {
+            "phase": "prepare_charge",
+            "control": "CC",
+            "direction": "charge",
+            "c_rate": 0.1,
+            "until_voltage": "matching candidate_first_logged_reference_voltage_v entry;hypothesis requiring approval"
+          },
+          {
+            "phase": "rest1",
+            "control": "rest",
+            "duration_s": 600
+          },
+          {
+            "phase": "pulse",
+            "control": "CC",
+            "direction": "discharge",
+            "c_rate": 2.0,
+            "duration_s": 10
+          },
+          {
+            "phase": "rest2",
+            "control": "rest",
+            "duration_s": 1200
+          }
+        ],
+        "full_charge_steps_after17_points": [
+          {
+            "phase": "RPT_charge_CC",
+            "control": "CC",
+            "direction": "charge",
+            "c_rate": 0.1,
+            "nominal_current_a": 0.35000000000000003,
+            "until_voltage_v": 4.2
+          },
+          {
+            "phase": "RPT_charge_CV",
+            "control": "CV",
+            "direction": "charge",
+            "voltage_v": 4.2,
+            "until_current_c_rate": 0.05,
+            "nominal_cutoff_current_a": 0.17500000000000002
+          }
+        ],
+        "full_discharge_steps": [
+          {
+            "phase": "RPT_discharge_CC",
+            "control": "CC",
+            "direction": "discharge",
+            "c_rate": 0.1,
+            "nominal_current_a": 0.35000000000000003,
+            "until_voltage_v": 2.5
+          },
+          {
+            "phase": "RPT_discharge_CV",
+            "control": "CV",
+            "direction": "discharge",
+            "voltage_v": 2.5,
+            "until_current_c_rate": 0.05,
+            "nominal_cutoff_current_a": 0.17500000000000002
+          }
+        ],
+        "mode_named_step_count": 72
+      },
+      {
+        "preparation_charge_c_rate": 0.5,
+        "nominal_soc_targets_pct": [
+          40.0,
+          42.5,
+          45.0,
+          47.5,
+          50.0,
+          52.5,
+          55.0,
+          57.5,
+          60.0,
+          62.5,
+          65.0,
+          67.5,
+          70.0,
+          72.5,
+          75.0,
+          77.5,
+          80.0
+        ],
+        "candidate_first_logged_reference_voltage_v": [
+          3.739014,
+          3.754021,
+          3.770016,
+          3.787007,
+          3.80604,
+          3.827021,
+          3.851017,
+          3.87502,
+          3.900004,
+          3.926023,
+          3.951003,
+          3.974013,
+          3.997011,
+          4.019027,
+          4.042005,
+          4.066,
+          4.092027
+        ],
+        "source_first_row_zero_based": 0,
+        "source_voltage_columns_zero_based": [
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32,
+          33,
+          34
+        ],
+        "soc_point_template": [
+          {
+            "phase": "prepare_charge",
+            "control": "CC",
+            "direction": "charge",
+            "c_rate": 0.5,
+            "until_voltage": "matching candidate_first_logged_reference_voltage_v entry;hypothesis requiring approval"
+          },
+          {
+            "phase": "rest1",
+            "control": "rest",
+            "duration_s": 1800
+          },
+          {
+            "phase": "pulse",
+            "control": "CC",
+            "direction": "discharge",
+            "c_rate": 2.0,
+            "duration_s": 10
+          },
+          {
+            "phase": "rest2",
+            "control": "rest",
+            "duration_s": 1200
+          }
+        ],
+        "full_charge_steps_after17_points": [
+          {
+            "phase": "RPT_charge_CC",
+            "control": "CC",
+            "direction": "charge",
+            "c_rate": 0.5,
+            "nominal_current_a": 1.75,
+            "until_voltage_v": 4.2
+          },
+          {
+            "phase": "RPT_charge_CV",
+            "control": "CV",
+            "direction": "charge",
+            "voltage_v": 4.2,
+            "until_current_c_rate": 0.2,
+            "nominal_cutoff_current_a": 0.7000000000000001
+          }
+        ],
+        "full_discharge_steps": [
+          {
+            "phase": "RPT_discharge_CC",
+            "control": "CC",
+            "direction": "discharge",
+            "c_rate": 0.5,
+            "nominal_current_a": 1.75,
+            "until_voltage_v": 2.5
+          },
+          {
+            "phase": "RPT_discharge_CV",
+            "control": "CV",
+            "direction": "discharge",
+            "voltage_v": 2.5,
+            "until_current_c_rate": 0.2,
+            "nominal_cutoff_current_a": 0.7000000000000001
+          }
+        ],
+        "mode_named_step_count": 72
+      }
+    ],
+    "full_rpt_named_step_count": 144,
+    "rpt100_conditional_anchor_position": "11D input corresponds to start of the0.1C complete discharge under current contract. After its2 discharge steps,the entire0.5C72-step mode remains before the next M under the nominal2-mode hypothesis.",
+    "rpt100_tail_named_step_count": 74,
+    "existing_technical_chain_scope": "Current RPT1000.1C-discharge-to-M chain does not include this0.5C tail. Its accepted checkpoints are backend feasibility evidence,not a fully replayed source RPT lifecycle;they cannot be relabelled as that new nominal trajectory.",
+    "later_rpt_required_incoming_event": "M200/M300/M400/M500 complete respectively;current38945 stopsM199,soM200 and all RPT200 steps remain outside its approved scope.",
+    "handoff_contract_proposal": "Differentiate each mode completion from full RPT completion. Only the two-mode completion event may release nextM for100..400. RPT500 has noM501 and is not EOL.",
+    "rpt_capacity_observation_position": "0.1C discharge produces source-comparable capacity/QV before0.5C mode ends;keep observation and lifecycle continuation events separate.",
+    "resistance_alignment_proposal": "Retain source and model actual SOC separately as response metadata;key the proposed voltage-driven points by cell/RPT/charge-mode/nominal-SOC/reference identity instead of forcing modeled SOC to equal observed response. No likelihood or interpolation rule is adopted here.",
+    "rpt500_r_and_missing_lli_lam_masks_unchanged": true,
+    "measured_time_reconstructed": false,
+    "prior_11d_parameters_solver_or_inventory_gates_changed": false,
+    "still_required_after_method_approval": [
+      "implement and test mode-specific and full-RPT event gates",
+      "separate bounded numerical budget and provenance",
+      "real2C pulse physical/inventory acceptance",
+      "7D observation-error/initial-state/11D uncertainty and SBI training contract"
+    ],
+    "source_pulse_sample_time_alignment_verified": false,
+    "source_time_qualification_changed": false
+  },
+  "verified_source_search_scope": {
+    "official_zip_members": 74,
+    "text_members_reviewed_by_readonly_agent": 50,
+    "explicit_complete_cycler_threshold_table_found": false,
+    "scope_limit": "Only the verified v1.0.4 archive and local Fresh raw/literature reviewed;absence is not a claim about all sources."
+  }
 }

@@ -42,6 +42,8 @@
 
 [准备输入与观测口径审计](results/degradation_priors/cell_1_pulse_probe/README.md#充入电量的模型角色与未来观测口径)确认源充入量不是已证实的控制设定值；将目标RPT实测充电响应作为输入会改变为条件重放任务。现有配对API已足够，未来脉冲R轴为102点，全源轴136点含RPT100锚点34点；完整7D推断及源匹配R准备仍未验收。
 
+[下一阶段名义RPT提案](results/degradation_priors/cell_1_pulse_probe/README.md#下一阶段名义rpt提案fresh电压代理与两mode完成门)已给出34点Fresh电压代理证据及144步两mode计划，方法尚待确认。现RPT forward只执行0.1C全放电子段并放行M，不能据此称整场两mode RPT完成；新开发须分开容量观测与最终续接事件，当前技术M链不重标为完整源协议重放。
+
 [M153–199独立续接38945](results/degradation_priors/cell_1_wetted_domain/continued_trajectory/README.md)正在CPUcompute/c11运行：从原设置M152接受态开始，最多47 M/0RPT，保留原solver与库存门，到199或首次失败止。13项CPU替身和真实来源预检通过，运行清单在单次提交前已核验；不能复用历史剩余次数，启动不代表47圈完成。
 
 38945的[中途诊断快照](results/degradation_priors/cell_1_wetted_domain/continued_trajectory/runtime_diagnostic.json)记录了初始D磁盘等待；同一作业随后恢复产出，已独立核实M153–159七圈接受及checkpoint SHA，未取消/重提或改变设置。具体初始等待来源尚未定位，完整47圈结论待终态，Luna继续监控。
