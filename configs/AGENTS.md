@@ -1,5 +1,7 @@
 # configs/ 配置合同目录
 
+`joule_mj1_7d_rpt_diagnostic.json`是未批准的独立单批提案：SHA绑定39065接受的batch0原生状态/终态summary/运行manifest，只推进batch1一次、最多4个计划步骤，0次整场RPT/0M，不重跑0.1C放电，不借旧预算。模型/prior/隐态/solver与库存门保持原定义；仅记录步骤callback及原时间校验抛错时的边界值，不修复时间，不重设NumPy随机状态。execution_approved=false、budget_consumed=false，不能执行；原`joule_mj1_7d_rpt_pilot.json`已关闭39065预算。
+
 ## 名义RPT方法与独立验证预算
 
 `joule_mj1_rpt_protocol.json`登记已获用户确认的方法/代码开发范围：Fresh首行电压代理、两mode完成门及SOC响应语义；不授权新增求解或训练。`joule_mj1_7d_rpt_pilot.json`为独立数值合同，已获用户明确批准一次执行，SHA绑定原draw942/7D众数/隐态候选、可达域与prior及方法合同；最多一次RPT100条件尾段（20批/74步）和一次M101，原solver/网格/库存门不变，每个RPT批次后做相同边界更新，4CPU/24h。失败停止、不重试/替补，不M102、不RPT200、不训练，不复用历史预算。执行门在输入/backend/输出前，重复输出拒绝，消费入口为`scripts/joule_mj1_7d_rpt_pilot.py`；授权字段登记单次范围，不自动扩展后续运行。

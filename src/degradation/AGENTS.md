@@ -1,5 +1,7 @@
 # 退化与 P2D 模块规范（src/degradation/）
 
+步骤观察与时间校验诊断状态experimental：forward的可选progress_callback区分forward圈号和PyBaMM日志圈号；step-end不是命名事件/物理接受，原SolverError优先于observer故障。failure_step_diagnostic只使用可信callback活动步骤，不从缺失solution猜相位。`joule_mj1_time_diagnostic.py`限定PyBaMM26.4.3，只在原静态时间校验ValueError时生成有界、精确浮点诊断，退出恢复原descriptor，拒绝嵌套/并行；不排序、去重、改时间或solver。静态时间数组复现不代表39065的实际动力学原因，真实诊断须独立预算。
+
 ## 1. 职责与实施边界
 
 本包分两层，**活性等级完全不同，不要混用**。
