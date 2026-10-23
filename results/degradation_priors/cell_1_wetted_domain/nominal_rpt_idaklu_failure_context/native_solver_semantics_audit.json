@@ -1,0 +1,82 @@
+{
+  "kind": "cell_1_native_solver_return_semantics_audit",
+  "scope": "static reference-source audit;no model construction,solver calls or changed controls",
+  "nominal_package_version": "0.6.0",
+  "official_tag": "v0.6.0",
+  "official_commit": "6134cd973b06498bd54d0399cb41fa84f9d493c9",
+  "reference_sources": [
+    {
+      "url": "https://github.com/pybamm-team/pybammsolvers/blob/6134cd973b06498bd54d0399cb41fa84f9d493c9/src/pybammsolvers/idaklu_source/IDAKLUSolverOpenMP.inl",
+      "sha256": "dcb881bac3ee99b29662fd2f1c67e7c80ab5706e83dcfb9994bed9f0f8844d94",
+      "lines": {
+        "solver_options": [
+          139,
+          169
+        ],
+        "one_step_loop": [
+          357,
+          417
+        ],
+        "array_storage": [
+          421,
+          454
+        ],
+        "solution_return": [
+          606,
+          657
+        ]
+      }
+    },
+    {
+      "url": "https://github.com/pybamm-team/pybammsolvers/blob/6134cd973b06498bd54d0399cb41fa84f9d493c9/src/pybammsolvers/idaklu_source/NoProgressGuard.hpp",
+      "sha256": "dd065f5c448a966cb1a7f54e77f47b9ec4533cf4170c722f4a85871b8b9973ba",
+      "lines": [
+        14,
+        59
+      ]
+    },
+    {
+      "url": "https://sundials.readthedocs.io/en/v7.4.0/idas/Usage/SIM.html#c.IDASolve",
+      "role": "independent IDAS API documentation for one-step mode,negative returns and output-time step limit"
+    }
+  ],
+  "run_evidence": {
+    "path": "idaklu_failure_context.json",
+    "sha256": "d78b5aad4f6fe4f47ba9929a7f3cc8c9ab68619da990cd9d76dc0cdc7234a6ae",
+    "native_returned_samples": 3021837,
+    "native_flag": -4,
+    "max_num_steps": 100000,
+    "num_steps_no_progress": 0,
+    "t_no_progress": 0.0
+  },
+  "findings": [
+    {
+      "status": "reference_code_verified",
+      "claim": "The reference wrapper calls IDASolve with IDA_ONE_STEP repeatedly and saves successful returned samples before the next call. A later negative return exits the loop before saving that failed attempt."
+    },
+    {
+      "status": "inference_from_reference_code_and_IDAS_API",
+      "claim": "max_num_steps is not a whole-REST wrapper-loop iteration cap. The3021837 returned samples do not by themselves show that an approved protocol-step budget or this IDAS option was violated."
+    },
+    {
+      "status": "reference_code_and_frozen_options_verified",
+      "claim": "NoProgressGuard is disabled if window size or threshold is zero;both corresponding frozen defaults were zero. No guard changes were made."
+    },
+    {
+      "status": "reference_code_verified",
+      "claim": "With Hermite storage,the reference finalizer sizes t/y/yp to saved sample count. Full-state mode leaves y_term empty. This is consistent with captured shapes,not proof of exact installed binary build identity."
+    },
+    {
+      "status": "qualification",
+      "claim": "The captured last returned row should not be called a rejected Newton iterate or exact failure-state snapshot. Full residual/Jacobian and time history remain unavailable."
+    }
+  ],
+  "limitations": [
+    "The official tagged source is matched to nominal installed package version;reproducible source-to-binary build provenance was not verified.",
+    "SUNDIALS7.4.0 documentation is API reference evidence;the exact linked native SUNDIALS build identity was not established here.",
+    "Static wrapper semantics explain storage/control limits,not the model-specific convergence cause.",
+    "Changing a stopping rule or solver option would require separate user approval."
+  ],
+  "parameter_truth_available": false,
+  "verdict_emitted": false
+}

@@ -14,6 +14,8 @@ initial_inventory_audit.json由模型离散化后的初态表达式直接计算�
 
 ## 名义RPT独立验证
 
+[保存状态方程审计](nominal_rpt_equation_audit/README.md)已交付事后评价入口，重建原四步模型并核对原生185维坐标后才评价RHS/g/变量/代数Jacobian块，0积分/0IC求解/0RPT/0M；当前真实执行未批准。[方程源码审计](nominal_rpt_idaklu_failure_context/equation_source_audit.json)列出待区分路径，没有已证实的映射缺陷或根因。
+
 [IDAKLU失败状态观察](nominal_rpt_idaklu_failure_context/README.md)补充39149失败后未保留REST1原生状态的诊断缺口；复用单批入口，仅在原SolverError后读取有界摘要，保持原算法/物理值/接受门。39150已FAILED/1:0、6:10并关闭预算，真实原生flag−4与末返回185维状态已捕获；坐标解码保留别名/空间/失败时刻资格，根因与物理接受未确定。
 
 [IDAKLU单批对照](nominal_rpt_solver_comparison/README.md)的方法/代码已交付，[准备核验](nominal_rpt_solver_comparison_readiness.json)验证9项输入SHA、实际pp空构造的36项默认options及未批准早拒；354项相关回归通过。39149已FAILED/1:0、6:14，REST1出现IDA_CONV_FAIL，预算关闭；只有首个CC事件完成，无接受态/脉冲R/完整RPT。新预算与39065/39146/39147的关闭预算独立。

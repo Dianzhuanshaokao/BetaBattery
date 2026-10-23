@@ -1,5 +1,26 @@
 # 完成记录
 
+## 2026-10-24 保存状态方程审计入口交付
+
+两个Luna只读方程审计均已结束；[源码报告](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_idaklu_failure_context/equation_source_audit.json)未发现已证实的登记映射缺陷。力学分支一阶连续/固定分母不近零，固扩散入参有sto裁剪；优先待区分SEI膜-jtotal代数块及镀锂双指数/裂纹SEI支路。假设没有成为根因结论，未改变模型、prior或solver。
+
+[新库](src/degradation/joule_mj1_failure_equations.py)、[CLI](scripts/joule_mj1_7d_failure_equations.py)、[未批准合同](configs/joule_mj1_7d_failure_equations.json)及[Slurm](slurm/joule_mj1_7d_failure_equations.sbatch)只提议一次原四步重建/一次保存行审计，0ODE/0代数求解/0IC求解/0RPT/0M；4CPU/1h/no-requeue。原state数量/slice/scale/reference逐项匹配后才评价，输入按同版Simulation及原首CC末时刻构建，不重放源IC、不加载pickle或修/重排rawstate。RHS是动态方程右端，yp缺失则ODE/全DAE残差unavailable；原缩放代数Jacobian不等于IDA完整Newton矩阵，不设物理/统计通过阈值。
+
+先缺模块RED，再GREEN；根复核真实Symbol.evaluate的第三位置参数是y_dot，代理以真实签名替身复现RED后改四处为关键字inputs，避免假接口掩盖错误。4新Python文件py_compile及初始16模块411 passed/5.88s；最后加强loader的包版本/安装源/二进制漂移检查并修正RHS/Jacobian用语后，34项定向passed/3.10s。module avail先核实gnu9/9.3.0及Miniforge/3再写新sbatch，bash -n通过。
+
+[准备核查](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_equation_audit_readiness.json)验证7输入、原50运行源/33物理输入/9包版本/9安装源及二进制；真实未批准CLI退出1，不创输出、不改原产物。没有真实模型构建/求值、solver调用或新作业。新目录仅README，约5KB准备报告放父目录；活跃新模块/CLI/正式回归/合同/sbatch保留，约3.6KB原生语义与6.2KB方程源码报告保留在已有39150目录。公开源码读取仅内存，tempfile门检查目录已清理，pytest缓存按原机制管理，无原始数据/大数组/pickle副本或范围外清理。下一步按根§7请求独立静态重建/求值预算，完整7D闭环仍未完成。
+
+
+静态入口/合同/正式回归已提交f51c0c7（Refs #15）；本批检查367个本地Markdown文件目标、源码/输入SHA、仅README的新输出目录和diff-check通过，最后2项CLI发布回归通过。未授权执行合同仍false；库13.0KB、CLI12.6KB、两份活跃正式回归共20.4KB、合同3.1KB、sbatch0.95KB均保留，准备报告约5KB与两份小型源码审计保留，没有新数值运行或待清理的大数组副本。
+
+## 2026-10-24 39150证据提交恢复及原生返回语义核验
+
+自动审批服务恢复后按原通道完成0182c31；先前被usage limit阻止的Git写入未曾执行、没有绕过。Slurm复核39150仍为FAILED/1:0/6:10，本人无活跃作业，预算保持关闭。
+
+[约3.6KB语义审计](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_idaklu_failure_context/native_solver_semantics_audit.json)核对官方pybammsolvers0.6.0 tag6134cd9与SUNDIALS API：参考wrapper用IDA_ONE_STEP循环，max_num_steps不是整段REST总循环数；冻结的滑窗守卫为0关闭。Hermite保存成功返回y/yp，负返回未把失败尝试写入历史，不能把末行称为精确失败Newton状态。源码与安装二进制的可重复构建映射未验证；该结论只解释控制/存储语义，不定位物理根因。
+
+未改solver/停止门/参数/原始产物，没有模型构造或新求解；两个Luna只读方程审计尚在进行。完整RPT与7D识别闭环仍未完成。
+
 ## 2026-10-23 39150捕获原生失败状态并关闭预算
 
 39150已终态FAILED/1:0、CPUcompute/c10/4CPU、6:10（21:20:00–21:26:10本地）。[终态审计](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_idaklu_failure_context/terminal_audit.json)在关闭配置前核57源/33输入/9安装源及扩展二进制、runtime50源匹配。实际1批/2步，首CC事件完成，REST1 IDA_CONV_FAIL，后续脉冲/Rest2未尝试，无接受native、0整场RPT/0M/0重试；原SolverError/traceback不改写，没有timeValueError。预算关闭只改execution_approved/budget_consumed，原f48f4bb保留；真实关闭CLI拒绝且不写输出/改原产物。

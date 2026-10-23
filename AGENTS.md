@@ -109,6 +109,8 @@
 
 原IDAKLU SolverError后的状态观察由独立合同`configs/joule_mj1_7d_rpt_idaklu_failure_context.json`控制，默认forward不启用；原生失败返回摘要不作为可续接Solution，不用on_failure=warn放行失败，不据raw scaled值宣称物理非负或守恒。入口和资格见[失败诊断索引](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_idaklu_failure_context/README.md)。
 
+保存末返回行的事后方程审计由`configs/joule_mj1_7d_failure_equations.json`独立控制；只能重建同一原四步模型并严格匹配状态元数据后评价，不做积分、IC求解或续接。RHS不等于ODE残差，原缩放代数Jacobian条件数不作为物理或统计验收；入口与预算范围见[方程审计索引](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_equation_audit/README.md)。
+
 ## 5. 后续 Stage B–F 目标合同（尚非 JOULE 完成结果）
 
 以下为跨模块目标合同；实现或启动训练前须完成科学选择确认、测试和证据登记：

@@ -35,3 +35,13 @@
 与39149保存的首CC五个数组逐元素一致，原生IDA错误的t/h文本一致，说明诊断捕获了同一报告故障而未修复它；缺少39149完整REST轨迹，不能声称全部积分路径等价。失败原生行有185维，与源/CC模型186维分开解释，禁止跨step直接套原始索引。
 
 本次约0.411分配核小时，实际CPU/RSS记账不可用。原summary约46.2KB、manifest/首CC轨迹及日志本机保留；只显式纳入18.1KB原始诊断JSON、8.2KB终态审计、15.4KB坐标审计和索引，不复制原生大数组。关闭配置的真实CLI退出1且不修改原产物；原批准配置由f48f4bb恢复。下一步静态审查具体方程路径，物理根因与完整7D闭环仍未确定。
+
+
+## 原生循环与返回数据的解释
+
+[官方0.6.0参考源码审计](native_solver_semantics_audit.json)结合[SUNDIALS接口文档](https://sundials.readthedocs.io/en/v7.4.0/idas/Usage/SIM.html#c.IDASolve)说明：wrapper反复使用IDA_ONE_STEP，因此max_num_steps不是整段REST循环的总次数上限；冻结的num_steps_no_progress=0/t_no_progress=0使滑窗守卫关闭。该解释与302万返回样点相容，不代表协议4步预算被突破，也不是收敛困难的物理根因。
+
+参考实现先保存成功返回样点，再调用下一步；负返回时退出，不把失败尝试写进保存历史。Hermite存储会同时保留y/yp，完整状态模式的y_term为空，与本次shape相容。官方tag源码到安装二进制的可重复构建映射未核验，精确原生SUNDIALS版本未由本次审计确认；不据此提升原生末行的物理/失败时刻资格。本轮只读源码，没有启用新守卫或修改solver。
+
+
+[具体方程源码审计](equation_source_audit.json)未发现已证实的登记参数映射缺陷；力学正部幂次一阶连续、扩散函数入参有sto裁剪，不能只凭分支存在归因。优先待区分分布SEI膜与jtotal代数块、镀锂双指数及裂纹SEI支路。该审计只读取现有参数/末行和源码，不是模型求值；下一[事后方程入口](../nominal_rpt_equation_audit/README.md)已准备，真实重建和求值另需预算批准。

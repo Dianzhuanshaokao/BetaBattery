@@ -656,3 +656,25 @@ IDAKLU原生失败状态诊断代码已交付：[读取器](src/degradation/joul
 Luna只读核验26.4.3 Variable/StateVector/参数处理/离散化源合同后结束：[坐标审计](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_idaklu_failure_context/state_coordinate_audit.json)仅用有资格标量按reference+scale*raw换算25条目/185唯一索引，父子alias不聚合，无mesh/全历史/残差/物理接受。有限端点不排除更早越界；185维REST模型与186维源模型分开，不混用raw索引；phi_s近零坐标不当作vsLi负极电位。另起同一Luna仅静态审查实际方程与2–3条待验证机制路径，不改模型/参数或新求解。
 
 代码未改，新增真实39149/39150关闭预算拒绝回归后，pp py_compile及68项定向检查通过；不重跑未变381项联合检查。原summary/manifest/首CC NPZ/日志本机保留，18.1KB原生有界JSON、8.2KB终态、15.4KB坐标报告/索引选择入Git，无新大数组/原生状态副本或清理。0.411仅分配核小时，CPU/RSS记账不可用。完整RPT与7D识别/后验闭环仍未完成，本轮不盲目调solver或重跑。
+
+
+### 2026-10-24 审批恢复与REST1方程溯源
+
+上一goal轮属于进展：真实原生失败上下文、坐标审计和预算关闭已经落地；最终Git写入因自动审批服务usage limit未能审查而未执行，未绕过。当前UTC16:20:41（本地00:20:41）已过服务提示的Oct24 00:19恢复时间，按原require_escalated通道重试成功，0182c31保存终态证据/正式拒绝回归。Slurm再次核实39150 FAILED/1:0/6:10，本人无活跃作业；没有重跑或新数值预算。
+
+先前只读根因代理未留下完成答复、当前无存活句柄，不把计划视为结论。本轮两个GPT-6-Luna-Max分别只读审查力学/LAM/固相扩散与SEI/镀锂/动力学路径，最多2活跃子代理，源参数/solver/原产物保持。根独立核验[原生返回语义](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_idaklu_failure_context/native_solver_semantics_audit.json)：官方pybammsolvers v0.6.0 tag6134cd9与独立SUNDIALS API说明支持IDA_ONE_STEP循环下max_num_steps不是整场REST步数总限；滑窗守卫默认0而关闭。成功返回点先保存、负返回不存失败尝试，y/yp来自Hermite存储；安装二进制与tag源码的可重复构建未核验，故保留版本资格。官方源码读取首次受raw域名allowlist限制，按正常网络权限审批成功后读取，没有绕过或修改安装环境。
+
+仅新增约3.6KB小型源码语义报告、README和双文档记录；没有复制原生大数组、构造模型、积分或改停止规则。具体收敛原因仍待方程审计，不据此调prior/solver，也不把有限末行作为物理接受。
+
+
+### 2026-10-24 保存末返回行的事后方程入口
+
+两个Luna只读方程审计均已结束；[源码报告](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_idaklu_failure_context/equation_source_audit.json)未发现已证实的登记映射缺陷。力学分支一阶连续/固定分母不近零，固扩散入参有sto裁剪；优先待区分SEI膜-jtotal代数块及镀锂双指数/裂纹SEI支路。假设没有成为根因结论，未改变模型、prior或solver。
+
+[新库](src/degradation/joule_mj1_failure_equations.py)、[CLI](scripts/joule_mj1_7d_failure_equations.py)、[未批准合同](configs/joule_mj1_7d_failure_equations.json)及[Slurm](slurm/joule_mj1_7d_failure_equations.sbatch)只提议一次原四步重建/一次保存行审计，0ODE/0代数求解/0IC求解/0RPT/0M；4CPU/1h/no-requeue。原state数量/slice/scale/reference逐项匹配后才评价，输入按同版Simulation及原首CC末时刻构建，不重放源IC、不加载pickle或修/重排rawstate。RHS是动态方程右端，yp缺失则ODE/全DAE残差unavailable；原缩放代数Jacobian不等于IDA完整Newton矩阵，不设物理/统计通过阈值。
+
+先缺模块RED，再GREEN；根复核真实Symbol.evaluate的第三位置参数是y_dot，代理以真实签名替身复现RED后改四处为关键字inputs，避免假接口掩盖错误。4新Python文件py_compile及初始16模块411 passed/5.88s；最后加强loader的包版本/安装源/二进制漂移检查并修正RHS/Jacobian用语后，34项定向passed/3.10s。module avail先核实gnu9/9.3.0及Miniforge/3再写新sbatch，bash -n通过。
+
+[准备核查](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_equation_audit_readiness.json)验证7输入、原50运行源/33物理输入/9包版本/9安装源及二进制；真实未批准CLI退出1，不创输出、不改原产物。没有真实模型构建/求值、solver调用或新作业。新目录仅README，约5KB准备报告放父目录；活跃新模块/CLI/正式回归/合同/sbatch保留，约3.6KB原生语义与6.2KB方程源码报告保留在已有39150目录。公开源码读取仅内存，tempfile门检查目录已清理，pytest缓存按原机制管理，无原始数据/大数组/pickle副本或范围外清理。下一步按根§7请求独立静态重建/求值预算，完整7D闭环仍未完成。
+
+静态入口/合同/正式回归已提交f51c0c7（Refs #15）；本批检查367个本地Markdown文件目标、源码/输入SHA、仅README的新输出目录和diff-check通过，最后2项CLI发布回归通过。未授权执行合同仍false；库13.0KB、CLI12.6KB、两份活跃正式回归共20.4KB、合同3.1KB、sbatch0.95KB均保留，准备报告约5KB与两份小型源码审计保留，没有新数值运行或待清理的大数组副本。

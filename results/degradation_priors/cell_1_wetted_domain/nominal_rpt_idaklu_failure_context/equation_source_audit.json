@@ -1,0 +1,93 @@
+{
+  "kind": "cell_1_rest_convergence_equation_source_audit",
+  "status": "hypotheses_only_no_root_cause_verdict",
+  "numeric_model_evaluations": 0,
+  "ode_or_algebraic_solves": 0,
+  "source_capture_sha256": "d78b5aad4f6fe4f47ba9929a7f3cc8c9ab68619da990cd9d76dc0cdc7234a6ae",
+  "conditional_11d_draw": {
+    "rpt_cycle": 100,
+    "draw_index": 942,
+    "posterior_sha256": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
+    "physical_parameters": {
+      "D_s_n": 2.4921272024488765e-15,
+      "D_s_p": 2.8601854666772276e-11,
+      "k_n": 6.766219890164706e-07,
+      "k_p": 4.539097873808266e-05,
+      "D_e": 5.842367649078369,
+      "sigma_e": 1.1172124147415161,
+      "R_f": 0.0009734121151710007,
+      "eps_s_n": 0.6511180996894836,
+      "eps_s_p": 0.5671648979187012,
+      "theta_n_init": 0.6891247630119324,
+      "theta_p_init": 0.19516582787036896
+    }
+  },
+  "installed_pybamm_version": "26.4.3",
+  "installed_source_sha256": {
+    "models/submodels/particle_mechanics/base_mechanics.py": "65c81c9bb58a7d5233787136f3755c1695626fe6834f475141ba6ea36cb24af2",
+    "models/submodels/particle_mechanics/crack_propagation.py": "0c0b1a7557d6da7662633e38365cbe5d91529958375f4c3f02d38b02806fa299",
+    "models/submodels/active_material/loss_active_material.py": "55cb67045bd9e8f3e941afa71fa878b472e27646bd496377961f040d5771e85d",
+    "models/submodels/interface/kinetics/base_kinetics.py": "2aad9d406a9c66f99f736e260eb758e1c456777bcfd01ed8a1b9b655c2c3c55b",
+    "models/submodels/interface/kinetics/butler_volmer.py": "2671481c2f406dbd90e0e9f6c34573f3d8732db4b3e9e482aecfa1ccf1d03e10",
+    "models/submodels/interface/sei/sei_growth.py": "b85a1ae62c6e024737ead714d3f0fb8134a8a7796a6fbe2fde6b75cd50e376f3",
+    "models/submodels/interface/sei/sei_thickness.py": "d86e6f2caa874f8a03bc5d4c5f9645ba8189da1428db95e24939aae0ba15241c",
+    "models/submodels/interface/lithium_plating/plating.py": "e39d2d116272443ecfdcc44dff4fd4ee97400768ab206bce9280541a8497e739",
+    "parameters/lithium_ion_parameters.py": "d384db69c663a47a3993e33f19e12a23174de02dd71732c7b08e3167b16d14c2"
+  },
+  "candidates": [
+    {
+      "topic": "distributed_SEI_film_and_total_current_algebraic_block",
+      "formula": "eta_eff=delta_phi-U-j_total*L_SEI*rho_SEI; g=j_total-sum(a*j)/a",
+      "evidence": [
+        "models/submodels/interface/kinetics/base_kinetics.py:119-153,254-264",
+        "models/submodels/interface/kinetics/butler_volmer.py:32-34"
+      ],
+      "support": "REST has zero external current but nonzero local reaction currents;the implicit local current block is present.",
+      "counterevidence": "Finite last returned states and positive concentrations do not show an observed singular algebraic block. Proxy j0 estimates depend on assumed c_e and cannot replace model evaluation.",
+      "missing": "g at saved state,its algebraic-state Jacobian block,and exact processed main/side currents and potentials."
+    },
+    {
+      "topic": "plating_dual_exponentials_and_crack_SEI_inverse_thickness",
+      "formula": "j_strip=F*k*c_plated*exp(alpha_s*F*eta_s/RT)-F*k*c_e*exp(-alpha_p*F*eta_s/RT); interstitial SEI rate proportional to -exp(-F*delta_phi/RT)/L",
+      "evidence": [
+        "models/submodels/interface/lithium_plating/plating.py:65-104",
+        "models/submodels/interface/sei/sei_growth.py:179-185",
+        "models/submodels/interface/sei/sei_thickness.py:86-105",
+        "src/degradation/li2025_7d_parameters.py:235-266"
+      ],
+      "support": "Both branches couple to the potential/current block;crack SEI includes inverse L and roughness-dependent thickness.",
+      "counterevidence": "Saved plated/dead/crack-length coordinates are finite and positive;no observed zero-concentration switch or zero denominator is established.",
+      "missing": "Processed c_e,c_s_surface,film/plating overpotentials,L_planar/L_crack and side currents at the saved row."
+    },
+    {
+      "topic": "stress_positive_part_and_crack_trial_state_domain",
+      "formula": "stress_t_surface=Omega*E*(c_ravg-c_surface)/(3*(1-nu));LAM rate=-beta*(positive_stress/stress_critical)^m;DeltaK=stress_t*b*sqrt(pi*l_cr)*(stress_t>=0)",
+      "evidence": [
+        "models/submodels/particle_mechanics/base_mechanics.py:328",
+        "models/submodels/active_material/loss_active_material.py:90-126",
+        "models/submodels/particle_mechanics/crack_propagation.py:111-116"
+      ],
+      "support": "Sign-dependent stress terms and sqrt(l_cr) have domains worth inspecting in rejected Newton trial values.",
+      "counterevidence": "m_LAM=2 and m_cr=2.2 yield a continuous first derivative of the positive-part power at zero;Poisson denominators are0.7/0.8 and last returned l_cr is positive. Branch presence alone does not establish the cause.",
+      "missing": "Processed stress/cracking RHS at the saved row;rejected trial states remain unavailable even after a saved-row audit."
+    }
+  ],
+  "lower_priority_screen": {
+    "topic": "negative_base_in_Ds_power",
+    "formula": "D=Ds*(1.5-sto)^1.5",
+    "evidence": [
+      "configs/cell_specs/lg_mj1_spec.py:151-154",
+      "parameters/lithium_ion_parameters.py:586"
+    ],
+    "reason": "Installed parameter adapter clips sto before the custom diffusion function;the1.5-sto base is not negative in that adapter domain. This does not establish global trajectory admissibility."
+  },
+  "implementation_review": "No evidenced departure from the registered LAM/kcr/plating mapping was found;full Li2025 constitutive equivalence remains unverified.",
+  "next_discriminating_action": "Rebuild the original four-step experiment and match saved model metadata exactly;evaluate RHS,g,selected variables and raw-coordinate dg/dy_alg once,without integration or an IC solve. RHS is not an ODE residual because yp was not saved.",
+  "limitations": [
+    "Only the final returned native row is retained;no exact rejected Newton iterate is available.",
+    "No hypothesis is accepted as the root cause.",
+    "Any actual static reconstruction/evaluation job remains subject to its independent authorization contract."
+  ],
+  "parameter_truth_available": false,
+  "verdict_emitted": false
+}
