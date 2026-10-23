@@ -10,7 +10,12 @@ from pathlib import Path
 
 import numpy as np
 
-from degradation.joule_mj1_protocol import CELL_1_STAGE_CODES
+from degradation.joule_mj1_protocol import (
+    CELL_1_STAGE_CODES,
+    FRESH_RPT_REFERENCE_ID,
+    FRESH_RPT_REFERENCE_RELATIVE_PATH,
+    rpt_mode_list,
+)
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -90,6 +95,83 @@ def load_cell_1_capacity_observations(
         "source_sha256": {kind: expected_hashes[kind] for kind in paths},
         "time_or_current_reconstructed": False,
         "resistance_available_from_this_loader": False,
+    }
+
+
+def load_cell_1_rpt_reference_voltages(
+    *, data_root: str | Path | None = None,
+) -> dict:
+    """Load the Fresh cell's first logged voltage row as an RPT reference proxy.
+
+    Row 0's acquisition event is unverified. The returned voltages therefore
+    remain a nominal reference proxy, not verified cycler stop thresholds.
+    """
+    data_root = Path(data_root or os.getenv("BETABATTERY_DATA_DIR", PROJECT_ROOT / "data"))
+    lg_root = data_root / "LG_MJ1"
+    audit = json.loads(
+        (lg_root / "manifests/joule_mj1_cell_1_dcir.json").read_text(encoding="utf-8")
+    )
+    if audit.get("cell_id") != 1 or audit.get("protocol_code") != "DMMMM":
+        raise ValueError("cell 1 reference-voltage source identity is not registered")
+    fresh_records = [record for record in audit["sources"] if record["rpt_cycle"] == 0]
+    if len(fresh_records) != 1:
+        raise ValueError("Fresh reference-voltage source must identify one RPT 0 record")
+    record = fresh_records[0]
+    expected_relative_path = FRESH_RPT_REFERENCE_RELATIVE_PATH
+    if record["relative_path"] != expected_relative_path:
+        raise ValueError("Fresh reference-voltage source path is not registered")
+    path = lg_root / record["relative_path"]
+    digest = _sha256(path)
+    if digest != record["sha256"]:
+        raise ValueError(f"fresh source hash mismatch: {path.name}")
+
+    with path.open(newline="", encoding="utf-8-sig") as handle:
+        rows = list(csv.reader(handle))
+    if len(rows) != 1502 or any(len(row) != 35 for row in rows):
+        raise ValueError(f"unexpected Fresh pulse source shape: {path.name}")
+
+    modes = rpt_mode_list()
+    nominal_targets = np.asarray(modes[0]["soc_targets_pct"], dtype=np.float64)
+    charge_c_rates = np.asarray([mode["charge_c_rate"] for mode in modes], dtype=np.float64)
+    if nominal_targets.shape != (17,) or any(
+        mode["soc_targets_pct"] != modes[0]["soc_targets_pct"] for mode in modes[1:]
+    ):
+        raise ValueError("RPT modes do not share the registered nominal SOC axis")
+    if charge_c_rates.shape != (2,):
+        raise ValueError("RPT reference source must contain two charging modes")
+
+    columns = {"0.1C": list(range(1, 18)), "0.5C": list(range(18, 35))}
+    try:
+        reference_voltage = np.asarray(
+            [[float(rows[0][column]) for column in columns[label]] for label in columns],
+            dtype=np.float64,
+        )
+    except (ValueError, IndexError) as exc:
+        raise ValueError("invalid Fresh first-row reference voltages") from exc
+    if (
+        reference_voltage.shape != (2, 17)
+        or not np.isfinite(reference_voltage).all()
+        or np.any(np.diff(reference_voltage, axis=1) <= 0)
+        or np.any(reference_voltage < 2.5)
+        or np.any(reference_voltage > 4.2)
+    ):
+        raise ValueError("Fresh reference voltages must increase within 2.5–4.2 V")
+
+    return {
+        "cell_id": 1,
+        "protocol_code": "DMMMM",
+        "nominal_soc_targets_pct": nominal_targets,
+        "charge_c_rates": charge_c_rates,
+        "reference_voltage_v": reference_voltage,
+        "reference_id": FRESH_RPT_REFERENCE_ID,
+        "source": {
+            "relative_path": record["relative_path"],
+            "sha256": digest,
+            "row_zero_based": 0,
+            "columns_zero_based_by_mode": columns,
+        },
+        "source_matched": False,
+        "controller_stop_event_verified": False,
     }
 
 

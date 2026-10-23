@@ -1,0 +1,22 @@
+{
+  "purpose": "cell_1_nominal_two_mode_rpt",
+  "scientific_method_approved": true,
+  "numerical_execution_authorized_by_this_contract": false,
+  "posterior_training_authorized": false,
+  "reference_id": "cell_1_fresh_first_logged_voltage",
+  "reference_rule": "sha_verified_fresh_first_logged_row_per_charge_mode",
+  "mode_order_c_rate": [0.1, 0.5],
+  "source_matched": false,
+  "controller_stop_event_verified": false,
+  "source_sample_time_alignment_verified": false,
+  "model_soc_role": "charge_normalized_response_not_forced_to_aged_source_soc",
+  "m_handoff_rule": "two_mode_protocol_complete_only",
+  "rpt100_anchor_rule": "effective_11d_state_at_0p1c_discharge_start_then_complete_0p5c_mode",
+  "rpt500_next_m_cycle": null,
+  "authorization": {
+    "source": "explicit human structured reply approving nominal voltage proxy development",
+    "approved_date": "2026-10-22",
+    "scope": "method and code development using34 Fresh voltage proxies;retain source_matched=false and unverified controller/sample events;preserve prior,11D/hidden state,solver and inventory gates",
+    "new_numerical_or_training_budget_authorized": false
+  }
+}

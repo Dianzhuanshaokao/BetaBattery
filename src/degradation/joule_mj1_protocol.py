@@ -10,13 +10,22 @@ nominal settings, not a measured current/time trace.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
+
+import numpy as np
 
 
 SOURCE_PDF_SHA256 = "920b86c8bbac7e2ec2945a2ca007f9c4836619e557877d7df687c6f562bf1bcd"
 NOMINAL_CAPACITY_AH = 3.5
 TEMPERATURE_K = 298.15
 CELL_1_STAGE_CODES = ("D", "M", "M", "M", "M")
+FRESH_RPT_REFERENCE_ID = "cell_1_fresh_first_logged_voltage"
+FRESH_RPT_REFERENCE_RELATIVE_PATH = "raw/relaxation data/F/RAW CSV/F_1.csv"
+FRESH_RPT_REFERENCE_COLUMNS_ZERO_BASED = {
+    "0.1C": list(range(1, 18)),
+    "0.5C": list(range(18, 35)),
+}
 FIRST_CHARGE = {
     "M": (0.5, 3.8),
     "D": (2.0, 3.9),
@@ -135,6 +144,194 @@ def rpt_mode_list() -> list[dict[str, Any]]:
             }
         )
     return modes
+
+
+def _validated_rpt_reference(
+    reference: Mapping[str, Any],
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    if not isinstance(reference, Mapping):
+        raise ValueError("RPT voltage reference must be a mapping")
+    cell_id = reference.get("cell_id")
+    if (
+        isinstance(cell_id, bool)
+        or cell_id != 1
+        or reference.get("protocol_code") != "DMMMM"
+        or reference.get("reference_id") != FRESH_RPT_REFERENCE_ID
+    ):
+        raise ValueError("RPT voltage reference identity is not the registered cell-1 Fresh proxy")
+    if reference.get("source_matched") is not False:
+        raise ValueError("unverified Fresh reference must keep source_matched=false")
+    if reference.get("controller_stop_event_verified") is not False:
+        raise ValueError(
+            "unverified Fresh reference must keep controller_stop_event_verified=false"
+        )
+
+    source = reference.get("source")
+    if not isinstance(source, Mapping):
+        raise ValueError("RPT voltage reference provenance is required")
+    if (
+        source.get("relative_path") != FRESH_RPT_REFERENCE_RELATIVE_PATH
+        or isinstance(source.get("row_zero_based"), bool)
+        or source.get("row_zero_based") != 0
+        or source.get("columns_zero_based_by_mode") != FRESH_RPT_REFERENCE_COLUMNS_ZERO_BASED
+    ):
+        raise ValueError("RPT voltage reference source row or columns are not registered")
+    source_sha256 = source.get("sha256")
+    if (
+        not isinstance(source_sha256, str)
+        or len(source_sha256) != 64
+        or any(character not in "0123456789abcdef" for character in source_sha256.lower())
+    ):
+        raise ValueError("RPT voltage reference source SHA-256 is invalid")
+
+    modes = rpt_mode_list()
+    expected_targets = np.asarray(modes[0]["soc_targets_pct"], dtype=np.float64)
+    expected_rates = np.asarray([mode["charge_c_rate"] for mode in modes], dtype=np.float64)
+    try:
+        targets = np.asarray(reference["nominal_soc_targets_pct"], dtype=np.float64)
+        rates = np.asarray(reference["charge_c_rates"], dtype=np.float64)
+        voltages = np.asarray(reference["reference_voltage_v"], dtype=np.float64)
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError("RPT voltage reference axes or values are invalid") from exc
+    if (
+        targets.shape != (17,)
+        or not np.array_equal(targets, expected_targets)
+        or rates.shape != (2,)
+        or not np.array_equal(rates, expected_rates)
+    ):
+        raise ValueError("RPT voltage reference axes do not match the registered modes")
+    if (
+        voltages.shape != (2, 17)
+        or not np.isfinite(voltages).all()
+        or np.any(np.diff(voltages, axis=1) <= 0)
+        or np.any(voltages < 2.5)
+        or np.any(voltages > 4.2)
+    ):
+        raise ValueError("RPT reference voltages must be finite, increasing, and within 2.5–4.2 V")
+    return targets, rates, voltages
+
+
+def nominal_rpt_batch_plan(
+    rpt_cycle: int,
+    reference: Mapping[str, Any],
+    *,
+    anchor_at_0p1c_discharge: bool = False,
+) -> dict[str, Any]:
+    """Build ordered nominal RPT batches against an unverified voltage proxy.
+
+    This is a pure protocol plan. It does not solve a model or promote the
+    Fresh first-row voltage proxy to a verified controller stop event.
+    """
+    if (
+        isinstance(rpt_cycle, bool)
+        or not isinstance(rpt_cycle, int)
+        or rpt_cycle not in (100, 200, 300, 400, 500)
+    ):
+        raise ValueError("rpt_cycle must be one of 100, 200, 300, 400, or 500")
+    if not isinstance(anchor_at_0p1c_discharge, bool):
+        raise ValueError("anchor_at_0p1c_discharge must be boolean")
+    if anchor_at_0p1c_discharge and rpt_cycle != 100:
+        raise ValueError("only RPT100 may use the 0.1C discharge anchor")
+    targets, charge_c_rates, reference_voltages = _validated_rpt_reference(reference)
+    modes = rpt_mode_list()
+    batches: list[dict[str, Any]] = []
+
+    def add_batch(
+        mode_index: int,
+        kind: str,
+        soc_index: int | None,
+        steps: list[dict[str, Any]],
+    ) -> None:
+        batches.append(
+            {
+                "rpt_cycle": rpt_cycle,
+                "batch_index": len(batches),
+                "mode_c_rate": float(charge_c_rates[mode_index]),
+                "kind": kind,
+                "soc_index": soc_index,
+                "nominal_soc_target_pct": (
+                    None if soc_index is None else float(targets[soc_index])
+                ),
+                "reference_id": FRESH_RPT_REFERENCE_ID,
+                "steps": steps,
+            }
+        )
+
+    def full_steps(mode_index: int, kind: str) -> list[dict[str, Any]]:
+        rate_tag = f"{charge_c_rates[mode_index]:g}".replace(".", "p") + "c"
+        source_steps = modes[mode_index][f"{kind}_steps"]
+        steps = []
+        for step_index, source_step in enumerate(source_steps):
+            step = dict(source_step)
+            control_tag = step["control"].lower()
+            step["phase"] = f"rpt{rpt_cycle}_{rate_tag}_{kind}_{control_tag}_{step_index:02d}"
+            step["termination_kind"] = "event"
+            steps.append(step)
+        return steps
+
+    for mode_index, mode in enumerate(modes):
+        if anchor_at_0p1c_discharge and mode_index == 0:
+            add_batch(
+                mode_index,
+                "full_discharge",
+                None,
+                full_steps(mode_index, "full_discharge"),
+            )
+            continue
+
+        rate_tag = f"{charge_c_rates[mode_index]:g}".replace(".", "p") + "c"
+        for soc_index, target in enumerate(targets):
+            prefix = f"rpt{rpt_cycle}_{rate_tag}_soc_{soc_index:02d}"
+            charge_step = _cc(
+                f"{prefix}_charge_to_reference_voltage",
+                "charge",
+                float(charge_c_rates[mode_index]),
+                float(reference_voltages[mode_index, soc_index]),
+            )
+            charge_step["termination_kind"] = "event"
+            pulse_step = {
+                "phase": f"{prefix}_pulse_2c_discharge",
+                "control": "CC",
+                "direction": "discharge",
+                "c_rate": mode["pulse_c_rate"],
+                "nominal_current_a": mode["pulse_c_rate"] * NOMINAL_CAPACITY_AH,
+                "termination_kind": "duration",
+                "duration_s": mode["pulse_duration_s"],
+            }
+            steps = [
+                charge_step,
+                {
+                    "phase": f"{prefix}_rest1",
+                    "control": "REST",
+                    "direction": "rest",
+                    "termination_kind": "duration",
+                    "duration_s": mode["rest_before_pulse_min"] * 60,
+                },
+                pulse_step,
+                {
+                    "phase": f"{prefix}_rest2",
+                    "control": "REST",
+                    "direction": "rest",
+                    "termination_kind": "duration",
+                    "duration_s": mode["rest_after_pulse_min"] * 60,
+                },
+            ]
+            add_batch(mode_index, "pulse_point", soc_index, steps)
+
+        add_batch(mode_index, "full_charge", None, full_steps(mode_index, "full_charge"))
+        add_batch(mode_index, "full_discharge", None, full_steps(mode_index, "full_discharge"))
+
+    return {
+        "rpt_cycle": rpt_cycle,
+        "reference_id": FRESH_RPT_REFERENCE_ID,
+        "reference_source": dict(reference["source"]),
+        "anchor_at_0p1c_discharge": anchor_at_0p1c_discharge,
+        "source_matched": False,
+        "controller_stop_event_verified": False,
+        "batch_count": len(batches),
+        "step_count": sum(len(batch["steps"]) for batch in batches),
+        "batches": batches,
+    }
 
 
 def pybamm_rpt_pulse_steps(preparation_charge_c_rate: float) -> list[Any]:

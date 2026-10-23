@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from degradation import joule_mj1_ageing_observation as observation
 
@@ -46,6 +47,15 @@ def _source_charge_values():
     )
 
 
+def _source_voltage_values():
+    return np.vstack(
+        (
+            np.linspace(3.60, 4.00, 17, dtype=np.float64),
+            np.linspace(3.70, 4.10, 17, dtype=np.float64),
+        )
+    )
+
+
 def _make_source_tree(tmp_path):
     data_root = tmp_path / "data"
     lg_root = data_root / "LG_MJ1"
@@ -54,6 +64,10 @@ def _make_source_tree(tmp_path):
 
     for checkpoint, pulse_relative_path in enumerate(PULSE_RELATIVE_PATHS):
         pulse_rows = [[""] * 35 for _ in range(1502)]
+        pulse_rows[0][0] = "0"
+        for mode, first_column in enumerate((1, 18)):
+            for soc_index, voltage in enumerate(_source_voltage_values()[mode]):
+                pulse_rows[0][first_column + soc_index] = f"{voltage:.6f}"
         for row, value in zip((300, 301, 900, 901), ("600", "600", "1798", "1800")):
             pulse_rows[row][0] = value
         for mode, first_column in enumerate((1, 18)):
@@ -212,3 +226,43 @@ def test_candidate_observation_contract_does_not_expose_charge_metadata(tmp_path
     np.testing.assert_array_equal(candidate["pulse_resistance_ohm"], pulse["resistance_ohm"][1:5])
     assert "source_charge_increment_ah" not in candidate
     assert "source_cumulative_net_charge_ah" not in candidate
+
+
+def test_fresh_reference_voltage_loader_is_sha_bound_and_keeps_unverified_flags_false(tmp_path):
+    data_root, _, sources = _make_source_tree(tmp_path)
+
+    reference = observation.load_cell_1_rpt_reference_voltages(data_root=data_root)
+
+    assert reference["cell_id"] == 1
+    assert reference["protocol_code"] == "DMMMM"
+    np.testing.assert_array_equal(
+        reference["nominal_soc_targets_pct"], np.arange(40.0, 80.1, 2.5),
+    )
+    np.testing.assert_array_equal(reference["charge_c_rates"], [0.1, 0.5])
+    np.testing.assert_allclose(
+        reference["reference_voltage_v"], _source_voltage_values(), atol=5e-7, rtol=0,
+    )
+    assert reference["reference_voltage_v"].shape == (2, 17)
+    assert reference["reference_id"] == "cell_1_fresh_first_logged_voltage"
+    assert reference["source"] == {
+        "relative_path": PULSE_RELATIVE_PATHS[0],
+        "sha256": sources[0]["sha256"],
+        "row_zero_based": 0,
+        "columns_zero_based_by_mode": {
+            "0.1C": list(range(1, 18)),
+            "0.5C": list(range(18, 35)),
+        },
+    }
+    assert reference["source_matched"] is False
+    assert reference["controller_stop_event_verified"] is False
+
+
+def test_fresh_reference_voltage_loader_rejects_source_sha_drift(tmp_path):
+    data_root, _, _ = _make_source_tree(tmp_path)
+    pulse_path = data_root / "LG_MJ1" / PULSE_RELATIVE_PATHS[0]
+    rows = list(csv.reader(pulse_path.open(newline="", encoding="utf-8")))
+    rows[0][1] = "3.601000"
+    _write_csv(pulse_path, rows)
+
+    with pytest.raises(ValueError, match="source hash mismatch"):
+        observation.load_cell_1_rpt_reference_voltages(data_root=data_root)
