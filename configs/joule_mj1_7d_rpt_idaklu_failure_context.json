@@ -1,6 +1,6 @@
 {
   "purpose": "cell_1_nominal_rpt_batch_idaklu_failure_context",
-  "execution_approved": false,
+  "execution_approved": true,
   "budget_consumed": false,
   "source_run": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot",
   "source_case_name": "base",
@@ -40,7 +40,10 @@
   "source_summary_sha256": "dfd1efd4db377e791debe1c64e4f9912cd5a5dd1035feda41a5190da55691336",
   "source_manifest_sha256": "6c0ca364e0751e8f5c64aa90fb274955dc5c8f82cacbac32615440e365bd712f",
   "source_state_sha256": "422827c827e996ea6b6361a81039c0377430e56591afcb69f3b88342ac912843",
-  "execution_authorization": null,
+  "execution_authorization": {
+    "source": "explicit human reply: 批准本次独立失败状态诊断（推荐）",
+    "scope": "One independent CPUcompute/4CPU/24h/no-requeue job;reload the same SHA-bound39065 batch0 accepted state;call batch1 once,at most4 planned steps,0 full RPT,0 M;retain original IDAKLU defaults,tolerances,mesh,physical state/prior and all gates;only after original SolverError collect bounded native failure context;first failure stops,no on_failure=warn,time/state repair,tuning,retry,replacement,training or historical budget reuse."
+  },
   "scientific_method_approved": true,
   "scientific_method_approval": {
     "source": "explicit human approval in the current session",

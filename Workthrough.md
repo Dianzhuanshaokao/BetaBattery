@@ -642,3 +642,5 @@ IDAKLU原生失败状态诊断代码已交付：[读取器](src/degradation/joul
 新增读取器约11.4KB、正式回归约10.7KB、合同约5.8KB作为活跃入口保留；约8.3KB准备报告置父目录，新输出仅README。tempfile门核验目录已删除，pytest缓存按原机制管理，没有新永久调试工具、raw/native/数组副本或范围外清理。下一步依根§7请求独立失败状态观测预算，批准前不求解；实际REST1状态及物理根因仍未知，完整RPT、7D统计/训练合同、posterior和后验P2D闭环仍未完成。
 
 诊断代码/合同/正式回归已提交d81fa95（Refs #15）。本批核验325个本地Markdown文件目标、新准备报告源/输入SHA及39149保留产物SHA、既有Slurm bash语法和diff-check通过；未重复未改的回归，没有新求解或待清理的永久调试工具。
+
+用户已明确批准d81fa95独立失败状态观测预算；只登记execution_approved/execution_authorization，原solver/物理/范围与接受门均不变。提交前复核CPUcompute及模块、存储/本人作业；准备证据保留批准前快照，后续先固化源码和完整输入/安装backend清单，再单次提交，不借任何历史余额。
