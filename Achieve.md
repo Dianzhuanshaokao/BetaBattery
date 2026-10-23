@@ -1,5 +1,18 @@
 # 完成记录
 
+## 2026-10-23 IDAKLU单批对照代码与无求解核验
+
+**状态：experimental；方法/代码交付，数值执行未批准。** [原CLI](scripts/joule_mj1_7d_rpt_diagnostic.py)新增IDAKLU purpose，复用现有Slurm；[独立合同](configs/joule_mj1_7d_rpt_solver_comparison.json)绑定39065接受batch0、39147终态/微小窗口证据及同一base/prior/方法。只提议batch1一次最多4步、0整场RPT/0M；execution_approved=false，不复用旧余额。保留原11D/7D/隐态/网格/库存门，容差直接读取绑定base的1e−7/1e−12，算法/一致初值/采样差异在manifest明确记录。
+
+实现先以真实base复现参考字段不兼容RED，再移除重复科学常量并GREEN；默认36项options由JSON冻结、实际空构造比较，不传Casadi减步5。版本漂移在输入读取前、options漂移在checkpoint/候选/输出前拒绝；通用Solution时间观察保留，safe窗口帧标不适用。单批即便接受也不放行M，不等于完整RPT或7D识别。
+
+pp环境py_compile与354项相关回归通过；最后替换机器专属mock路径为临时fixture后，受影响57项再次通过。[准备审计](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_solver_comparison_readiness.json)核验9输入SHA、实际26.4.3/0.6.0空构造的36项默认options及root参数；实际未批准CLI退出1、不创建输出，旧预算拒绝复用。未反序列化、构造模型或执行任何积分/一致初值求解，真实IDAKLU交接/积分/物理接受仍未验证。
+
+[新目录](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_solver_comparison/README.md)只保留README，准备JSON存父目录；正式代码/配置/回归保留，测试临时文件自动清理，原raw/native/数组/日志未动。Luna完成后已结束，当前无新数值作业；下一执行门按根§7单独确认，完整7D目标保持未完成。
+
+
+本批收尾核验298个本地Markdown文件目标、准备JSON/源与输入SHA、现有Slurm bash语法及diff-check通过。代码/合同/正式回归已提交b59b5ae（Refs #15）；准备报告约6.8KB、合同5.3KB、新目录README2.2KB均保留，无大数组/原生状态复制或新求解。
+
 ## 2026-10-23 39147操作员终止与预算关闭
 
 **状态：CANCELLED／operator_stop；方法开发阻塞已解除，新求解未批准。** 用户明确批准后，根在RUNNING/04:41:08核查后单次scancel；独立Slurm核验04:41:15、20:30:33集群本地、主0:0／batch0:15、Requeue0/Restarts0。原summary保留取消前rpt_batch_running/REST1开始，未构造SolverError或接受态。

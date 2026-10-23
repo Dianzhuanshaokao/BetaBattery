@@ -1,0 +1,158 @@
+{
+  "purpose": "cell_1_idaklu_comparison_code_readiness",
+  "status": "code_ready_execution_unapproved",
+  "execution_approved": false,
+  "model_constructed": false,
+  "native_checkpoint_deserialized": false,
+  "numeric_calls": 0,
+  "slurm_submissions": 0,
+  "prior_changed": false,
+  "inputs": {
+    "base_pilot_config": {
+      "path": "configs/joule_mj1_7d_plating_scale_0p00001.json",
+      "sha256": "d279b45344067768b90e3e9798b4539a8712963039da146125a6c891e8a1f396"
+    },
+    "accessible_domain_contract": {
+      "path": "configs/joule_mj1_7d_wetted_domain_pilot.json",
+      "sha256": "b24b3e30bba3bb2e17b7886fd345c9efccba0f70d2bb8cab74cbdebde4982ee2"
+    },
+    "method_contract": {
+      "path": "configs/joule_mj1_rpt_protocol.json",
+      "sha256": "d604d1f2834ec932c9eb7b2fe2308d8477d1c58b3f449183a8acdbefcd5a55ad"
+    },
+    "prior_config": {
+      "path": "configs/mj1_li2025_7d_informative_prior.json",
+      "sha256": "f18fd74d564aa27d0e9d28c75cbc87596f7792564404983d81d8bd2193356d6d"
+    },
+    "source_summary": {
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/summary.json",
+      "sha256": "dfd1efd4db377e791debe1c64e4f9912cd5a5dd1035feda41a5190da55691336"
+    },
+    "source_manifest": {
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/source_manifest.json",
+      "sha256": "6c0ca364e0751e8f5c64aa90fb274955dc5c8f82cacbac32615440e365bd712f"
+    },
+    "source_state": {
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/rpt100_batch_0_state.pkl",
+      "sha256": "422827c827e996ea6b6361a81039c0377430e56591afcb69f3b88342ac912843"
+    },
+    "terminal_audit": {
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_failure_context/terminal_audit.json",
+      "sha256": "93266c4ffb3a12307914ea0c16a71429332eafc16181f29117fc987931b89e95"
+    },
+    "runtime_diagnostic": {
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_failure_context/runtime_diagnostic.json",
+      "sha256": "1179e97b75243a4560b9d8dd195ba53be87a9ff6d72aa2de83a6d0767d3e6858"
+    }
+  },
+  "source_sha256": {
+    "scripts/joule_mj1_7d_rpt_diagnostic.py": "78a4706b07ac80ece7589193fe8921eec561b3a07292e48ac3c5c50a5b0d483e",
+    "tests/test_joule_mj1_7d_rpt_diagnostic.py": "4ce3326cf6706bac4df85fa9e2abf0ca32591ab74fa1d211d985291c30b30031",
+    "configs/joule_mj1_7d_rpt_solver_comparison.json": "70b8507bb7264d0286b53670e35709207ad83dea3a85a654e71d873e67a3fee4",
+    "slurm/joule_mj1_7d_rpt_diagnostic.sbatch": "06faf86ac025e6f8c603faca49f115cdcf98ece7f763ba178079119517d7399d"
+  },
+  "effective_empty_solver": {
+    "kind": "IDAKLUSolver",
+    "rtol": 1e-07,
+    "atol": 1e-12,
+    "effective_options": {
+      "print_stats": false,
+      "compile": false,
+      "jacobian": "sparse",
+      "preconditioner": "BBDP",
+      "precon_half_bandwidth": 5,
+      "precon_half_bandwidth_keep": 5,
+      "num_threads": 1,
+      "num_solvers": 1,
+      "linear_solver": "SUNLinSol_KLU",
+      "linsol_max_iterations": 5,
+      "epsilon_linear_tolerance": 0.05,
+      "increment_factor": 1.0,
+      "linear_solution_scaling": true,
+      "silence_sundials_errors": false,
+      "max_order_bdf": 5,
+      "max_num_steps": 100000,
+      "dt_init": 0.0,
+      "dt_min": 0.0,
+      "dt_max": 0.0,
+      "max_error_test_failures": 10,
+      "max_nonlinear_iterations": 40,
+      "max_convergence_failures": 100,
+      "nonlinear_convergence_coefficient": 0.33,
+      "suppress_algebraic_error": false,
+      "hermite_interpolation": true,
+      "hermite_reduction_factor": 1.0,
+      "nonlinear_convergence_coefficient_ic": 0.0033,
+      "max_num_steps_ic": 50,
+      "max_num_jacobians_ic": 40,
+      "max_num_iterations_ic": 100,
+      "max_linesearch_backtracks_ic": 100,
+      "linesearch_off_ic": false,
+      "init_all_y_ic": false,
+      "calc_ic": true,
+      "num_steps_no_progress": 0,
+      "t_no_progress": 0.0
+    },
+    "root_method_class": "CasadiAlgebraicSolver",
+    "root_tol": 1e-06,
+    "versions": {
+      "pybamm": "26.4.3",
+      "pybammsolvers": "0.6.0"
+    },
+    "reference_casadi_solver": {
+      "kind": "CasadiSolver",
+      "mode": "safe",
+      "rtol": 1e-07,
+      "atol": 1e-12,
+      "max_step_duration": "48 hours",
+      "var_pts": {
+        "x_n": 5,
+        "x_s": 3,
+        "x_p": 5,
+        "r_n": 10,
+        "r_p": 10
+      },
+      "max_step_decrease_count_reference_only": 5
+    },
+    "method_differences": [
+      "IDA adaptive stepping differs from Casadi safe global-window halving and postprocessed event localization.",
+      "calc_ic=true computes consistent initial state/derivative; the physical state mapping is retained but numerical initialization differs.",
+      "Native IDA event root return differs from Casadi event localization.",
+      "With period=None, adaptive output sampling follows different t_eval/t_interp branches and returned samples may differ.",
+      "The Casadi max_step_decrease_count=5 is a reference-only setting with no IDAKLU equivalent."
+    ],
+    "casadi_max_step_decrease_count_applied": false
+  },
+  "gate_verification": {
+    "exit_code": 1,
+    "output_created": false,
+    "rejection": "ValueError: IDAKLU comparison execution_approved requires separate human authorization"
+  },
+  "closed_budget_rejection": [
+    {
+      "config": "configs/joule_mj1_7d_rpt_diagnostic.json",
+      "rejection": "RPT diagnostic budget is consumed"
+    },
+    {
+      "config": "configs/joule_mj1_7d_rpt_failure_context.json",
+      "rejection": "RPT diagnostic budget is consumed"
+    }
+  ],
+  "verification": {
+    "syntax": "pp py_compile passed by root for CLI and formal tests",
+    "targeted_tests": "57 passed in 3.30s by root after replacing a machine-specific mock package path with a temporary fixture",
+    "related_tests": "354 passed in 6.09s by root, pp environment",
+    "empty_constructor": "actual pp IDAKLUSolver; no model/setup/solve/step/create_integrator",
+    "generic_solution_time_observer": "retained; Casadi safe frame not applicable",
+    "ordering": "authorization before versions; versions before input loading; options before checkpoint/candidate/output",
+    "closeout": "298 local Markdown file targets, JSON/source/input SHA consistency, output README-only, bash -n and git diff --check passed"
+  },
+  "limitations": [
+    "No actual IDAKLU model, consistent initialization or integration tested.",
+    "No full RPT or M continuation authorized by this readiness.",
+    "No 7D likelihood, training, posterior, parameter truth or source matching established."
+  ],
+  "parameter_truth_available": false,
+  "verdict_emitted": false,
+  "implementation_commit": "b59b5ae"
+}

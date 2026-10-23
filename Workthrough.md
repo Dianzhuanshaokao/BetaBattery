@@ -598,3 +598,14 @@ Luna完成限定只读审计并结束：pp26.4.3、pybammsolvers0.6.0的IDAKLU n
 [终态审计](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_failure_context/terminal_audit.json)核验新代码编辑前54源/29输入/7安装源匹配及runtime49源对应；旧配置只改execution_approved/budget_consumed，执行时原配置由d71ab03恢复。18.75为分配核小时，实际job CPU/RSS记账仍不可用。原轮询Luna已终态结束；新Luna仅拥有原单批CLI/对应正式测试及独立IDAKLU comparison配置，复用原Slurm，禁止真实求解、训练或再spawn；根拥有终态/文档及准备核验。
 
 后续按RED→GREEN实现严格注册的IDAKLU分支，冻结pp26.4.3/pybammsolvers0.6.0与默认有效选项，不传Casadi减步次数；同一SHA接受源/候选、rtol1e−7/atol1e−12、网格5/3/5/10/10及2e−9 mol/体积/物理门不变，协议period保持。算法、代数一致初值与输出采样差异显式记录，7D统计方法不变；新合同execution_approved=false，完成无求解验证后再请求独立数值预算。完整目标恢复active，仍未形成完整RPT或7D posterior。
+
+
+### IDAKLU单批对照入口交付，独立数值预算待确认
+
+继续同一7D闭环目标：原单批CLI新增注册purpose，新增独立JSON合同；Luna只修改CLI/正式测试/配置，完成后结束，未新增CLI或Slurm。真实SHA base回归先复现错误拒绝：base没有Casadi减步字段，修正为只从base读取容差及派生reference，减步5仅记参照。默认36项options唯一登记于JSON，空构造精确比对，未向IDAKLU传任何Casadi参数；保留通用Solution时间观察并标记safe帧不适用。预算计数在调用前及步骤开始发布，取消前快照不冒充最终Slurm状态。
+
+主线程审阅并执行pp环境py_compile、13个相关模块354 passed/6.09s，之后将测试中机器专属mock路径改为临时fixture，再通过受影响57 passed/3.30s。实际[准备核验](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_solver_comparison_readiness.json)核对9输入SHA、39147 operator_stop审计资格、26.4.3/0.6.0空IDAKLU默认options/根方法及绑定容差；真实未批准CLI退出1、不创建输出，两个旧诊断即使将approved置true也因预算关闭拒绝。无反序列化、候选构造、model/setup/solve/step/create_integrator或新作业，不声明真实IDAKLU模型可运行。
+
+[输出目录](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_solver_comparison/README.md)仅README，约6.6KB准备JSON置父目录以满足输出拒绝门。CLI/正式回归/独立合同为活跃入口保留；已有raw/native/日志/原summary与证据未改，临时测试目录自动清理，无新科学数组或永久调试工具。根/配置/模块规范及README同步，科学prior/物理值/接受门不变。下一步只请求独立1批最多4步/0整场RPT/0M、CPUcompute4CPU24h/no-requeue预算；批准前不提交求解，不复用历史预算。完整RPT、7D统计/训练合同、posterior及候选P2D闭环仍未完成。
+
+本批收尾核验298个本地Markdown文件目标、准备JSON/源与输入SHA、现有Slurm bash语法及diff-check通过。代码/合同/正式回归已提交b59b5ae（Refs #15）；准备报告约6.8KB、合同5.3KB、新目录README2.2KB均保留，无大数组/原生状态复制或新求解。

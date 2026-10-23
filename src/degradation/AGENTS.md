@@ -4,6 +4,8 @@
 
 ## 1. 职责与实施边界
 
+单批诊断CLI已有experimental的IDAKLU对照分支，方法/代码开发已获批准，实际数值执行未批准。使用同一SHA接受态与物理合同，容差从绑定base读取；精确限定PyBaMM26.4.3/pybammsolvers0.6.0，空构造的默认options与独立JSON比较。保留通用Solution时间错误观察，Casadi safe调用帧不适用；算法、代数一致初值与输出采样差异显式记录。空构造和替身回归不证明真实五机理模型可积分、跨solver交接或整场RPT通过；入口、合同与边界见[对照索引](../../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_solver_comparison/README.md)。
+
 本包分两层，**活性等级完全不同，不要混用**。
 
 **SBI 主线底座（活）**：`initialization.py` 是 0.1C SBI 用的**准平衡初态执行器**——把根 §3.3 的 11D 准平衡等效状态（`c_s,max·theta`、电解液 1200 mol·m⁻³、298.15 K）真正跑成一次命名 CC-CV，提供 `decode_mj1_intrinsic_sample`、`BolConditioningPlan`、`CasadiSafeMj1BolRunner`、`execute_bol_initialization`、`require_leg_completion`。它是 SBI 的 forward 底座，不是老化/寿命工厂。
