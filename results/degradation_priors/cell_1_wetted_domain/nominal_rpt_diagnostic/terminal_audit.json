@@ -1,0 +1,248 @@
+{
+  "kind": "cell_1_nominal_rpt_batch_time_diagnostic_terminal_audit",
+  "recorded_time_utc": "2026-10-23T07:15:21.614221+00:00",
+  "slurm": {
+    "job_id": "39146",
+    "state": "FAILED",
+    "exit_code": "1:0",
+    "partition": "CPUcompute",
+    "node": "c10",
+    "cpus": 4,
+    "start_time_cluster_local": "2026-10-23T14:59:49",
+    "end_time_cluster_local": "2026-10-23T15:13:02",
+    "elapsed_seconds": 793,
+    "time_limit_hours": 24,
+    "requeue": 0,
+    "restarts": 0,
+    "allocated_cpu_seconds": 3172,
+    "allocated_cpu_hours": 0.8811111111111111,
+    "actual_total_cpu_and_peak_rss_available": false
+  },
+  "execution_source_commit": "775521de1c6a5c81b409eca35b0aeaeb97db8573",
+  "summary_status": "stopped_at_rpt_batch_failure",
+  "attempts": {
+    "rpt_batches": 1,
+    "full_rpt_protocols": 0,
+    "m_cycles": 0,
+    "observed_last_started_step_number_1based": 2,
+    "verified_completed_named_events": 0,
+    "accepted_batches": 0,
+    "retry_or_replacement_attempts": 0
+  },
+  "failure": {
+    "active_step": {
+      "basis": "unended_step_start",
+      "failed_step_index": 1,
+      "failed_active_phase": "rpt100_0p5c_soc_00_rest1",
+      "experiment_cycle_number": [
+        1,
+        1
+      ],
+      "step_number": [
+        2,
+        4
+      ]
+    },
+    "solver_error_event": null,
+    "message": "ValueError: The `all_ts` time vector must be strictly increasing across all segments of the sub-solutions.",
+    "traceback": "Traceback (most recent call last):\n  File \"/home/zxsun/BetaBattery/src/degradation/joule_mj1_7d_forward.py\", line 970, in _run\n    solution = simulation.solve(**kwargs)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/simulation/simulation.py\", line 959, in solve\n    step_solution = solver.step(\n                    ^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/base_solver.py\", line 1483, in step\n    solution = self._integrate(model, t_eval, [model_inputs], t_interp)[0]\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/base_solver.py\", line 773, in _integrate\n    new_solution = self._integrate_single(\n                   ^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/casadi_solver.py\", line 313, in _integrate_single\n    solution = solution + current_step_sol\n               ~~~~~~~~~^~~~~~~~~~~~~~~~~~\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/solution.py\", line 1118, in __add__\n    new_sol = Solution(\n              ^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/solution.py\", line 262, in __init__\n    self._ensure_sorted_t(all_ts, \"all_ts\")\n  File \"/home/zxsun/BetaBattery/src/degradation/joule_mj1_time_diagnostic.py\", line 293, in observed_ensure_sorted_t\n    return original_method(ts, name)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/solution.py\", line 391, in _ensure_sorted_t\n    raise ValueError(\nValueError: The `all_ts` time vector must be strictly increasing across all segments of the sub-solutions.\n",
+    "time_validation": {
+      "event": "pybamm_solution_time_validation_failure",
+      "exception_type": "ValueError",
+      "exception_message": "The `all_ts` time vector must be strictly increasing across all segments of the sub-solutions.",
+      "name": "all_ts",
+      "segment_count": 1610,
+      "finite_summary": {
+        "finite_segment_count": 1610,
+        "nonfinite_segment_count": 0,
+        "unknown_segment_count": 0,
+        "nonfinite_segment_indices_sample": [],
+        "nonfinite_segment_indices_truncated": false
+      },
+      "segment_summaries": [
+        {
+          "index": 0,
+          "length": 3,
+          "finite": true,
+          "head": [
+            {
+              "point_index": 0,
+              "time": {
+                "value": 2888.5546176316125,
+                "hex": "0x1.6911bf6d79b1fp+11",
+                "finite": true
+              }
+            },
+            {
+              "point_index": 1,
+              "time": {
+                "value": 2948.554617631612,
+                "hex": "0x1.7091bf6d79b1ep+11",
+                "finite": true
+              }
+            }
+          ],
+          "tail": [
+            {
+              "point_index": 1,
+              "time": {
+                "value": 2948.554617631612,
+                "hex": "0x1.7091bf6d79b1ep+11",
+                "finite": true
+              }
+            },
+            {
+              "point_index": 2,
+              "time": {
+                "value": 3008.554617631612,
+                "hex": "0x1.7811bf6d79b1ep+11",
+                "finite": true
+              }
+            }
+          ]
+        },
+        {
+          "index": 1608,
+          "length": 1,
+          "finite": true,
+          "head": [
+            {
+              "point_index": 0,
+              "time": {
+                "value": 3125.4691017031005,
+                "hex": "0x1.86af02e1932a1p+11",
+                "finite": true
+              }
+            }
+          ],
+          "tail": [
+            {
+              "point_index": 0,
+              "time": {
+                "value": 3125.4691017031005,
+                "hex": "0x1.86af02e1932a1p+11",
+                "finite": true
+              }
+            }
+          ]
+        },
+        {
+          "index": 1609,
+          "length": 1,
+          "finite": true,
+          "head": [
+            {
+              "point_index": 0,
+              "time": {
+                "value": 3125.4691017031005,
+                "hex": "0x1.86af02e1932a1p+11",
+                "finite": true
+              }
+            }
+          ],
+          "tail": [
+            {
+              "point_index": 0,
+              "time": {
+                "value": 3125.4691017031005,
+                "hex": "0x1.86af02e1932a1p+11",
+                "finite": true
+              }
+            }
+          ]
+        }
+      ],
+      "first_violation": {
+        "kind": "cross_segment_not_strictly_increasing",
+        "left": {
+          "segment_index": 1608,
+          "point_index": 0,
+          "time": {
+            "value": 3125.4691017031005,
+            "hex": "0x1.86af02e1932a1p+11",
+            "finite": true
+          }
+        },
+        "right": {
+          "segment_index": 1609,
+          "point_index": 0,
+          "time": {
+            "value": 3125.4691017031005,
+            "hex": "0x1.86af02e1932a1p+11",
+            "finite": true
+          }
+        },
+        "difference": {
+          "value": 0.0,
+          "hex": "0x0.0p+0",
+          "finite": true
+        }
+      }
+    },
+    "physical_cause_established": false,
+    "actual_outer_dt_captured": false,
+    "raw_failing_state_vectors_captured": false,
+    "time_repair_applied": false
+  },
+  "outputs": {
+    "native_continuation_files": 0,
+    "trajectory_arrays": 0,
+    "artifacts": {
+      "summary.json": {
+        "sha256": "25c1df0910889f19a39c9578c9f217830ebfe7a779c8ae389033f97c2e736b08",
+        "bytes": 15921
+      },
+      "source_manifest.json": {
+        "sha256": "b491054e884fdadf6e3d5aa1ea02dea85c78a16980bcb35a1e7d2757e41431b4",
+        "bytes": 19267
+      },
+      "time_ordering_failure.json": {
+        "sha256": "8bc9fac82461f46d5f0011ca191d27b2abe56cbf4e83b64e320777ec08b2a10f",
+        "bytes": 2980
+      },
+      "trajectories.npz": {
+        "sha256": "8739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d85",
+        "bytes": 22
+      },
+      "execution_claim.json": {
+        "sha256": "53ab1d34b750285b358956a269c81a78ec4134bae0653d7d6a0c8ec7e85fcf4c",
+        "bytes": 110
+      }
+    },
+    "logs": {
+      "slurm_logs/mj1_7d_rpt_diag-39146.err": {
+        "sha256": "e81ed58fe27a7f64cde1b90f00de481eb539c355e8c901fe1746ff582717559e",
+        "bytes": 3533,
+        "lines": 57
+      },
+      "slurm_logs/mj1_7d_rpt_diag-39146.out": {
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "bytes": 0,
+        "lines": 0
+      }
+    }
+  },
+  "verification": {
+    "frozen_sources_matched": 52,
+    "frozen_inputs_matched": 27,
+    "installed_pybamm_sources_matched": 5,
+    "runtime_sources_match_submission": 48,
+    "exact_boundary_values_and_hex_match": true,
+    "all_captured_time_segments_finite": true,
+    "summary_and_time_event_match": true,
+    "empty_npz_confirmed": true,
+    "no_native_continuation_exposed": true,
+    "extra_ode_or_dae_calls": 0
+  },
+  "evidence_limits": [
+    "CC step1 may have returned before REST1 start,but no accepted step solution retained;do not count a verified named event",
+    "Failure phase and duplicate time apply to39146;39065 active phase was not captured and cannot be retroactively proved",
+    "Duplicate all_ts boundary is established;underlying nonlinear/physical cause and exact safe-loop dt remain unobserved",
+    "Failed batch exposes no accepted state;no R or 7D posterior produced"
+  ],
+  "budget_closed": true,
+  "parameter_truth_available": false,
+  "verdict_emitted": false,
+  "closed_configuration_sha256": "2476fca480aa06321be29f45e64968b13ae9bc763f7aad6267d434ac4bbad5dd",
+  "execution_config_restore_commit": "775521d"
+}

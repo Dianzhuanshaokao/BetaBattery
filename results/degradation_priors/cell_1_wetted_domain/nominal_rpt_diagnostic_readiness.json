@@ -2,7 +2,7 @@
   "kind": "single_batch_diagnostic_readiness",
   "recorded_time_utc": "2026-10-23T06:16:51.079289+00:00",
   "isolated_worktree_relative": "scratch/rpt_step_progress",
-  "execution_approved": true,
+  "execution_approved": false,
   "numerical_job_submitted": true,
   "original_39065_budget_closed_in_both_working_trees": true,
   "verification": {
@@ -126,7 +126,7 @@
     "No bypass attempted;commit,rebase,and integration remain pending service recovery or human guidance"
   ],
   "pending_steps": [
-    "observe39146 terminal state;verify actual artifacts and close consumed independent budget"
+    "trace the observed duplicate-time construction without assuming a physical cause;any further numerical run requires a new explicit budget"
   ],
   "integration": {
     "branch": "codex/7d-degradation-parameters",
@@ -155,8 +155,9 @@
   "execution_authorization": {
     "source_commit": "775521d",
     "slurm_job_id": "39146",
-    "status": "submitted",
+    "status": "terminal_failed_budget_closed",
     "historical_verification_snapshot_preserved": true,
-    "authorization_only_config_change_from_verified_contract": true
+    "authorization_only_config_change_from_verified_contract": true,
+    "budget_consumed": true
   }
 }

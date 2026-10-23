@@ -1,5 +1,14 @@
 # 完成记录
 
+## 2026-10-23 独立单批诊断39146终态
+
+**状态：FAILED/1:0，预算关闭；已定位时间拼接失败相位，尚未确定物理根因。** CPUcompute/c10/4CPU，13:13（14:59:49–15:13:02集群本地），Requeue=0/Restarts=0，约0.8811分配核小时；实际CPU/RSS记账不可用。
+
+- [终态审计](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_diagnostic/terminal_audit.json)：实际1批/0整场RPT/0M，REST1 step2为未结束start定位的活动步骤，pulse/REST2未尝试。0个可验证命名事件/接受batch/原生续接态，22B NPZ为空；未把CC callback返回补记为事件接受。
+- 1610段全finite，段1608→1609各单点同为3125.4691017031005s（hex0x1.86af02e1932a1p+11），差0；原ValueError来自Casadi追加Solution的严格跨段时间检查。完整traceback/57行stderr与精确时间观察保留。外层dt和失败state未采集，非线性/物理原因仍缺证据，不能反写39065的未知活动相位。
+- 52源/27输入/5安装源码、runtime48源对应项、summary/time观察一致性、精确值/hex、空数组/无native核验通过，无新增ODE/DAE。配置关闭只改两个授权/预算字段；原批准合同由775521d恢复，CLI拒绝且不生成输出、翻批准true仍拒绝耗尽预算的检查通过。
+- 原summary15921B、manifest19267B、时间事件2980B及日志本机保留，小型终态审计/索引入Git，无临时科学数组或状态副本。Luna轮询已结束，下一步无求解源码溯源及最小跨M/RPT编排开发；无重试、时间修复、训练或posterior。
+
 ## 2026-10-23 独立单批诊断执行授权
 
 用户已明确批准本次固定1批/最多4步、0整场RPT/0M独立诊断，配置authorization已登记，授权阻塞解除。原科学设置与库存门保持，CPUcompute/4CPU/24h、no-requeue、无重试/补抽/时间修复/训练；39065预算保持关闭。实时模块/分区/共享home检查通过，批准不等于数值通过。

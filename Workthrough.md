@@ -532,3 +532,13 @@ Luna与根独立核验39065 FAILED/1:0、c4、73:06（09:02:28–10:15:34 cluste
 用户明确批准已发出的独立单批合同，解除此前授权阻塞；旧Git审批服务问题也已获回复，但该服务已恢复，不重复执行已完成Git操作。当前只授权从39065接受batch0重载并按原边界映射后调用batch1一次/最多4步，0整场RPT/0M；CPUcompute/4CPU/24h且no-requeue，原prior/11D/7D/隐态/solver减步5/网格/2e−9 mol门不变，仅记录原步骤与时间校验，不修时间、不重试/补抽/训练，不复用历史预算。合同登记authorization；module avail已实时核验gnu9/9.3.0、Miniforge/3，CPUcompute up且有空闲节点，共享home剩余约21TB。下一步冻结并核验本次源码/输入/后端，单次提交后交由Luna只读轮询；尚无新数值结果。
 
 已按批准仅提交一次39146，执行源775521d；2026-10-23 14:59:49集群本地开始，实时首查RUNNING/CPUcompute/c10/4CPU、24h、Requeue=0/Restarts=0。[提交前快照](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_diagnostic_submission.json)在sbatch前落盘重读核验52源/27输入/5安装PyBaMM源码与原版本；其后只绑定job与scheduler时点。合同科学字段与bc98164一致，仅execution_approved和authorization变化，7项绑定输入匹配，输出仅README后才提交。Luna已接手只读轮询，根冻结运行源/输入；尚无步骤完成或物理接受声明。
+
+### 39146终态：REST1重复时间边界已定位
+
+Luna与根独立核实39146 FAILED/1:0，CPUcompute/c10/4CPU，14:59:49–15:13:02集群本地、13:13，Requeue=0/Restarts=0；轮询代理已终态结束。仅1批/0整场RPT/0M，无重试或替补；REST1是未结束step-start定位的活动步骤，pulse/REST2未尝试。首CC未保留可核验step solution，命名事件接受数仍0；无native、NPZ为空，不用callback返回替代接受。
+
+[终态审计](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_diagnostic/terminal_audit.json)记录1610段全finite，段1608→1609各单点同为3125.4691017031005秒、hex0x1.86af02e1932a1p+11、差0；原ValueError来自Casadi追加Solution的严格跨段顺序检查。52源/27输入/5安装源码与runtime48源对应项核验，完整57行stderr和原traceback保留。实际外层dt/失败state尚缺，时间重复已证实、非线性/物理根因未证实，不倒推39065相位。仅约0.8811分配核小时，实际CPU/RSS未有效记账。
+
+配置关闭只改execution_approved与budget_consumed；执行时合同由775521d恢复，实际CLI拒绝且不生成输出，翻true仍拒绝耗尽预算。原summary15921B/manifest19267B/time事件2980B/空NPZ/日志继续本机保留，终态小型审计和索引入Git，无新求解或失败补值。另一Luna只读核对安装版时间拼接路径，根不预设修复；任何后续求解/solver变化仍需新合同和明确批准。
+
+独立编排审计确认现有权威函数为run_cell_1_nominal_rpt（不存在run_full_coupled_rpt），单场RPT与单M组件已有，外层跨场轨迹仍缺。cell1须M101–200全部在RPT200前，不能M199后直接RPT200；历史99M链只到199且缺完整RPT100尾段。该代理接续有界编排库开发，只拥有joule_mj1_trajectory.py及对应正式替身测试，复用既有状态/边界/门和固定候选，不新建CLI/预算、不执行数值或定义统计合同；根负责文档，时间溯源代理只读，源码冻结已随39146终态解除。

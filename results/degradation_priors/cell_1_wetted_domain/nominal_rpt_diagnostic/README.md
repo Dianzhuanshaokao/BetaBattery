@@ -1,6 +1,6 @@
 # Cell 1 名义RPT单批时间顺序诊断
 
-状态：用户已明确批准本次独立单批诊断，**已单次提交39146，终态待核验**。39065已耗尽预算，不从其未执行的18批或1M借用次数。
+状态：39146已终态**FAILED/1:0，预算关闭**。原批准合同由775521d保留，当前execution_approved=false。39065已耗尽预算，不从其未执行的18批或1M借用次数。
 
 ## 固定范围
 
@@ -23,3 +23,13 @@
 ## 本次提交
 
 执行源775521d；39146于2026-10-23 14:59:49集群本地启动，首查RUNNING/CPUcompute/c10/4CPU，24h上限，Requeue=0/Restarts=0。[提交前快照](../nominal_rpt_diagnostic_submission.json)已在sbatch前落盘重读，冻结52源、27输入、5安装PyBaMM文件及包版本；job号和scheduler观测在提交后分字段绑定，不改原快照时间。日志位于`slurm_logs/mj1_7d_rpt_diag-39146.out/.err`。仅启动状态，不代表完成任何步骤或物理接受；Luna只读轮询中。
+
+## 终态与实际定位
+
+39146于2026-10-23 15:13:02集群本地结束，CPUcompute/c10/4CPU，13分13秒，Requeue=0/Restarts=0。实际1个batch尝试、0整场RPT/0M，无重试；约0.8811分配核小时，不是实测CPU利用率，TotalCPU/RSS记账无效或缺失。预算已消费关闭，后续未执行步骤不可借用。
+
+[终态审计](terminal_audit.json)保存完整原异常、精确时间观察、artifact/log SHA及核验范围。REST1（step2/4）是未结束step-start定位的实际活动步骤；pulse/REST2未尝试。首个CC虽先于REST1返回，但没有保留下可核验的step solution，completed_event_count仍为0，不补记命名事件或物理接受。没有接受native，22字节NPZ为空数组包；失败不暴露可续接状态或脉冲R。
+
+原校验在Casadi `solution + current_step_sol`追加处拒绝：1610段全部finite，段1608→1609各为单点，边界同为`3125.4691017031005 s`（`0x1.86af02e1932a1p+11`），差`0.0 s`。这是39146已捕获的时间拼接失败，不是已确定的非线性/物理根因；实际外层dt与失败状态向量尚未采集。39065没有相位观察，不能用本次相位反写旧报告。没有排序、去重、时间修复、solver更改或重跑。
+
+根独立核验52源/27输入/5安装源码与runtime48源对应项，summary/time事件完全一致，精确hex/步序/空NPZ/无native通过；关闭CLI拒绝输出，即使翻回批准flag也因budget_consumed拒绝。summary15921B、runtime manifest19267B、时间事件2980B、原日志本机保留，小型审计/索引纳入Git。下一步先做无求解时间拼接溯源；完整RPT与7D posterior仍未交付。
