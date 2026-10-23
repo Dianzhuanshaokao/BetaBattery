@@ -562,3 +562,7 @@ Luna新增且只拥有joule_mj1_trajectory.py及对应正式测试，根审阅�
 [独立合同](configs/joule_mj1_7d_rpt_failure_context.json)与[准备报告](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_failure_context_readiness.json)就绪，execution_approved=false；同一39065接受batch0源态只调用batch1一次/4步，0整场RPT/0M，CPUcompute/4CPU/24h（最多96分配CPU小时）、no-requeue、原prior/11D/7D/隐态/solver减步5/网格/2e−9 mol门不变，失败即停，不重试/补抽/修时间/训练，不复用39065/39146预算。只有本轮单批诊断需要新的明确预算确认，编排组件通过不等于实际完整闭环或7D识别。
 
 清理清单：新增2份活跃编排源/正式测试、1份独立未批准合同、1个稳定语义输出目录（仅小型README）及约5.6KB父级准备JSON；原诊断器/CLI与对应正式测试扩展保留。原生状态/raw/科学数组/旧日志未改，无新临时worktree或临时CLI；常规忽略Python/pytest缓存供本地开发保留，测试临时输入由fixture清理。所有Luna任务均已结束。
+
+### 独立异常上下文诊断获批并进入执行准备
+
+用户已明确批准1a2d8bc提案的独立1批/最多4步诊断，authorization登记本次范围；同一39065接受batch0重载，按原边界映射后仅调用batch1一次，0整场RPT/0M。CPUcompute/4CPU/24h（上限96分配CPU小时）、no-requeue；原prior/11D/7D/隐态/solver减步5/网格/2e−9 mol门不变，只在原ValueError后读取窗口与拼接上下文，不修时间/改积分路径/重试/补抽/训练，不复用39065/39146预算。实时module avail确认gnu9/9.3.0、Miniforge/3，CPUcompute up/有空闲节点、squeue无本人作业，共享home约21TB可用。下一步先冻结核验源码/9输入及依赖/安装版本，单次提交后Luna轮询；尚无新数值结果。

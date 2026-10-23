@@ -16,4 +16,4 @@ initial_inventory_audit.json由模型离散化后的初态表达式直接计算�
 
 [RPT100尾段→M101](nominal_rpt_pilot/README.md)记录独立39065终态FAILED/1、73:06：0.1C batch0两步及库存门接受，0.5C batch1跨segment时间顺序异常、活动步骤未核实，M0，预算关闭。该新协议使用Fresh电压代理、保留SOC响应，不能重标历史单mode技术链；后续诊断须独立预算，完整RPT、后续区间、跨作业完整RPT重启和7D posterior仍未验收。
 
-[单批诊断39146](nominal_rpt_diagnostic/README.md)已失败并关闭预算：REST1捕获重复的模型时间边界，无接受态/脉冲R/后验。下一[异常调用上下文提案](nominal_rpt_failure_context/README.md)只补原ValueError时的窗口/拼接两侧观察，复用现入口、最多1批4步、0整场RPT/0M；[准备核验](nominal_rpt_failure_context_readiness.json)通过不代表数值批准，当前execution_approved=false。
+[单批诊断39146](nominal_rpt_diagnostic/README.md)已失败并关闭预算：REST1捕获重复的模型时间边界，无接受态/脉冲R/后验。下一[异常调用上下文合同](nominal_rpt_failure_context/README.md)只补原ValueError时的窗口/拼接两侧观察，复用现入口、最多1批4步、0整场RPT/0M；[准备核验](nominal_rpt_failure_context_readiness.json)通过不代表数值通过；本次独立执行已由用户明确批准，尚未提交。

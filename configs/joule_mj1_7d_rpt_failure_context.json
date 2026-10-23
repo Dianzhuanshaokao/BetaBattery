@@ -1,6 +1,6 @@
 {
   "purpose": "cell_1_nominal_rpt_batch_failure_context",
-  "execution_approved": false,
+  "execution_approved": true,
   "budget_consumed": false,
   "source_run": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot",
   "source_case_name": "base",
@@ -45,5 +45,11 @@
   "previous_diagnostic_summary": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_diagnostic/summary.json",
   "previous_diagnostic_summary_sha256": "25c1df0910889f19a39c9578c9f217830ebfe7a779c8ae389033f97c2e736b08",
   "previous_diagnostic_time_failure": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_diagnostic/time_ordering_failure.json",
-  "previous_diagnostic_time_failure_sha256": "8bc9fac82461f46d5f0011ca191d27b2abe56cbf4e83b64e320777ec08b2a10f"
+  "previous_diagnostic_time_failure_sha256": "8bc9fac82461f46d5f0011ca191d27b2abe56cbf4e83b64e320777ec08b2a10f",
+  "authorization": {
+    "source": "explicit human structured reply approving this independent failure-context diagnostic",
+    "answer": "批准本次独立上下文诊断（推荐）",
+    "recorded_time_utc": "2026-10-23T07:47:13.284722+00:00",
+    "scope": "one SHA-bound39065 accepted batch0 reload and original batch1 call;at most4 steps;0 full RPT;0 M;CPUcompute/4CPU/24h;no requeue,retry,replacement,time repair,solver or physical change,training,or historical budget reuse"
+  }
 }
