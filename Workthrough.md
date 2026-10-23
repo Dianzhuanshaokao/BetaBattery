@@ -490,3 +490,5 @@ SOC源接口已交付并经2项CPU测试RED→GREEN：保留(6,2,18)原始增量
 本轮为同一39065的verified wait并取得首批实际证据：elapsed12:13首次发布summary/manifest，RPT100 batch0的0.1C放电2/2事件和耦合门通过，容量3.184723918983706Ah、全锂余额−1.3405665466592609e−12mol。runtime HEAD为cdb43c9，提交前为144df58；runtime46源/config SHA与提交前48源对应项一致，针对冻结源的两HEAD diff为空，只有文档/提交证据变化。根以显式batch_index=0实际重载8004851字节、SHA422827c8…的原生末态，186×1全有限，单批scope保持full_rpt=false/nextM=None且拒绝M101；没有额外ODE/DAE。该核对把此前替身checkpoint合同推进为真实初始批次证据。
 
 elapsed22:36时Luna仍确认RUNNING/c4，只有1批接受，首个0.5C四步批次运行中，M尝试0。仅一次15秒上限的sstat读取未给出可用CPU/RSS/I/O数据（AveCPU为异常值），不据此判挂起/失败；没有新srun或计算。内部数值告警保留到终态诊断，不放宽solver/门、不取消/重提。后续0.5C、M101及完整7D目标仍待运行和科学合同验收。
+
+下一轮继续同一live job，最近Luna实际核对elapsed26:18仍RUNNING/c4、接受1批2步、M尝试0；running条目的索引在内嵌batch.batch_index，确认为1。根对c4作一次20秒上限的SSH只读ps查询，超时退出124、未得到PID，未新建srun或控制job。独立Luna数值审阅已结束：安装版PyBaMM26.4.3 safe模式将时间网格减去t_min，故stderr极小t/h只反映当前CasADi窗口，不能证明协议绝对时间不推进；max_step_decrease_count=5约束外层连续积分减步，不是IDAS hmin。代码缺少显式正dt下限属于静态风险，不是当前job原因证据。终态归因须读calculate_consistent_state/减步耗尽/NamedForwardEventError对应完整traceback与failed_active_phase/step_results；没有修改solver或重复求解，当前为verified wait。
