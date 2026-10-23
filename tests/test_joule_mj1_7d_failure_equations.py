@@ -50,6 +50,20 @@ def test_closed_budget_cannot_reopen():
         module._validate_contract(c)
 
 
+def test_actual_completed_budget_refuses_before_inputs_or_reconstruction(tmp_path, monkeypatch):
+    c = json.loads((module.PROJECT_ROOT / "configs/joule_mj1_7d_failure_equations.json").read_text())
+    assert c["budget_consumed"]["slurm_job_id"] == "39153"
+    c["execution_approved"] = True
+    path = tmp_path / "closed.json"
+    path.write_text(json.dumps(c))
+    monkeypatch.setattr(module, "_load_inputs", lambda c: pytest.fail("read consumed budget"))
+    monkeypatch.setattr(module, "_reconstruct", lambda *a: pytest.fail("built consumed budget"))
+    output = tmp_path / "not_created"
+    with pytest.raises(ValueError, match="consumed"):
+        module.main(["--config", str(path), "--output-dir", str(output)])
+    assert not output.exists()
+
+
 @pytest.mark.parametrize("drift", [None, "package", "installed", "binary", "physical_input"])
 def test_saved_source_and_backend_provenance_are_checked_before_build(tmp_path, monkeypatch, drift):
     import hashlib

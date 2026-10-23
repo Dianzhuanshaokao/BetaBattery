@@ -1,0 +1,137 @@
+{
+  "kind": "cell_1_saved_native_static_equation_audit_terminal",
+  "audit_time_utc": "2026-10-23T17:01:59.588581+00:00",
+  "slurm": {
+    "job_id": "39153",
+    "state": "COMPLETED",
+    "exit_code": "0:0",
+    "elapsed_s": 8,
+    "start_cluster_local": "2026-10-24T00:58:51",
+    "end_cluster_local": "2026-10-24T00:58:59",
+    "node": "c8",
+    "partition": "CPUcompute",
+    "cpus": 4,
+    "requeue": 0,
+    "restarts": 0,
+    "time_limit": "01:00:00",
+    "allocated_core_hours": 0.008888888888888889
+  },
+  "budget_closed": true,
+  "unused_budget_reusable": false,
+  "counts": {
+    "reconstruction_attempts": 1,
+    "state_audit_attempts": 1,
+    "ode_solves": 0,
+    "algebraic_solves": 0,
+    "consistent_initialisation_solves": 0,
+    "rpt_batch_attempts": 0,
+    "m_cycle_attempts": 0,
+    "retries": 0
+  },
+  "source_verification_before_budget_close": {
+    "git_head": "33eef717d5c44a8b91526ce08410e1c761bfaae6",
+    "source_files": 54,
+    "input_files": 38,
+    "installed_pybamm_files": 12,
+    "native_binary_match": true,
+    "original_physical_runtime_sources": 50,
+    "all_match": true
+  },
+  "state_reconstruction": {
+    "original_batch_steps_reconstructed": 4,
+    "selected_step_number": 2,
+    "experiment_uses_unified_model": false,
+    "step_start_time_s": 2888.6627013349507,
+    "source_initial_conditions_replayed": false,
+    "native_checkpoint_loaded": false,
+    "integrator_called": false,
+    "consistent_initialisation_solved": false,
+    "inputs": {
+      "Joule MJ1 accessible electrode domain fraction": 0.9993969301228492,
+      "start time": 2888.6627013349507
+    },
+    "var_pts": {
+      "x_n": 5,
+      "x_s": 3,
+      "x_p": 5,
+      "r_n": 10,
+      "r_p": 10
+    },
+    "state_count": 185,
+    "metadata_equality_gate_passed": true,
+    "basis": "equation audit source validated equality before evaluation and completed without exception"
+  },
+  "results": {
+    "rhs_rows": 152,
+    "rhs_all_finite": true,
+    "algebraic_rows": 33,
+    "algebraic_all_finite": true,
+    "g_max_abs": 1.1463047091403444e-11,
+    "selected_variables_available": 18,
+    "selected_variables_all_finite": true,
+    "algebraic_jacobian_block_shape": [
+      33,
+      33
+    ],
+    "raw_coordinate_condition_number": 4551266.503897066,
+    "jacobian_is_ida_newton_matrix": false,
+    "ode_and_full_dae_residual_available": false
+  },
+  "artifacts": {
+    "equations.json": {
+      "bytes": 16643,
+      "sha256": "577380ac94b6676920b81fc3d6dff8d3feaf3e307d4ab24d9dc564be400d820d"
+    },
+    "execution_claim.json": {
+      "bytes": 104,
+      "sha256": "bdabeeb67a1d89f9a9a6e50fa46b7cc3d75405277f0f3f3ceca04af91a5c1274"
+    },
+    "source_manifest.json": {
+      "bytes": 7142,
+      "sha256": "5e3fb6bf1746620bfc9f2b209e00d2282e26fde58395c3c1ad4b50f7de2c4577"
+    },
+    "summary.json": {
+      "bytes": 874,
+      "sha256": "34c274d5504c9199351c734440360dd67dfb21e0c8a1ee7350d08dddf0f71ec4"
+    }
+  },
+  "logs": {
+    "slurm_logs/mj1_7d_eq_audit-39153.out": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "lines": 0
+    },
+    "slurm_logs/mj1_7d_eq_audit-39153.err": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "lines": 0
+    }
+  },
+  "full_rpt_protocol_complete": false,
+  "source_matched": false,
+  "parameter_truth_available": false,
+  "verdict_emitted": false,
+  "limitations": [
+    "One saved last returned native sample,not a failed Newton iterate or full history.",
+    "Small raw algebraic residual and finite variables do not establish physical acceptance.",
+    "The raw-coordinate condition number is not a rank threshold,physical verdict or root-cause proof.",
+    "The dynamic RHS is not an ODE/DAE residual because native yp values were not retained.",
+    "No integration,IC solve,7D posterior or full RPT closure occurred."
+  ],
+  "closed_budget_guard": {
+    "exit_code": 1,
+    "output_created": false,
+    "raw_artifacts_unmodified": true,
+    "only_config_fields_changed": [
+      "execution_approved",
+      "budget_consumed"
+    ],
+    "approved_configuration_commit": "33eef71"
+  },
+  "arithmetic_interpretation": {
+    "path": "interpretation_audit.json",
+    "sha256": "d02483b172d9b5c1c38244b4adabb512f387cd98db561ba924f95899e8421cef",
+    "additional_model_evaluations": 0,
+    "additional_solver_calls": 0
+  }
+}

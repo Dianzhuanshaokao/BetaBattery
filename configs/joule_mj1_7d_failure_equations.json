@@ -1,11 +1,23 @@
 {
   "purpose": "cell_1_saved_native_rest_equation_audit",
-  "execution_approved": true,
+  "execution_approved": false,
   "execution_authorization": {
     "source": "explicit human reply: 批准本次独立静态方程审计（推荐）",
     "scope": "One independent CPUcompute/4CPU/1h/no-requeue job;one original four-step reconstruction attempt and one39150 saved native row audit after exact185-state/slice/scale/reference matching;RHS,algebraic equations,registered variables and algebraic Jacobian block only;0 integration,0 algebraic/consistent-IC solves,0RPT/0M;no pickle/state repair/reordering/retry/training or historical budget reuse;first error stops."
   },
-  "budget_consumed": false,
+  "budget_consumed": {
+    "slurm_job_id": "39153",
+    "state": "COMPLETED",
+    "reconstruction_attempts": 1,
+    "state_audit_attempts": 1,
+    "ode_solves": 0,
+    "algebraic_solves": 0,
+    "consistent_initialisation_solves": 0,
+    "rpt_batch_attempts": 0,
+    "m_cycle_attempts": 0,
+    "unused_budget_reusable": false,
+    "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_equation_audit/terminal_audit.json"
+  },
   "source_job_id": "39150",
   "reconstruction_attempts": 1,
   "state_audit_attempts": 1,

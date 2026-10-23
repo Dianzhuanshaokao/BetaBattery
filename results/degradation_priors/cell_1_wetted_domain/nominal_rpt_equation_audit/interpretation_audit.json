@@ -1,0 +1,128 @@
+{
+  "kind": "cell_1_saved_row_interpretation_arithmetic_audit",
+  "scope": "arithmetic on existing saved reports and registered coefficients;no model construction,evaluation or solver",
+  "equations_sha256": "577380ac94b6676920b81fc3d6dff8d3feaf3e307d4ab24d9dc564be400d820d",
+  "native_snapshot_sha256": "d78b5aad4f6fe4f47ba9929a7f3cc8c9ab68619da990cd9d76dc0cdc7234a6ae",
+  "constants": {
+    "F_c_mol": 96485.33212331001,
+    "R_j_mol_k": 8.31446261815324,
+    "T_k": 298.15,
+    "k_li_m_s": 1e-10,
+    "alpha_plating": 0.65,
+    "alpha_stripping": 0.35,
+    "actual_sei_resistivity_ohm_m": 194682.42303420012,
+    "reference_table_sei_resistivity_ohm_m_not_used_as_actual": 200000.0
+  },
+  "coefficient_sources": [
+    "pybamm.constants.F.value/R.value (read-only constants)",
+    "configs/joule_mj1_7d_plating_scale_0p00001.json::seven_d_log10[3]",
+    "joule_mj1_7d_transfer_audit.json::table_8_negative_sei_and_electrolyte.lithium_plating_transfer_coefficient",
+    "PyBaMM26.4.3 lithium_ion_parameters.py:417-420 (alpha_s=1-alpha_p)",
+    "configs/cell_specs/lg_mj1_spec.py R_f/5nm resistivity retained by fixed candidate;cross-checked against model eta_film/(-jtot*L_planar)"
+  ],
+  "plating_branches": [
+    {
+      "negative_node_index": 0,
+      "stripping_positive_branch_a_m2": 0.0003766216692713274,
+      "plating_negative_branch_magnitude_a_m2": 0.0005632930779370692,
+      "net_reconstructed_a_m2": -0.00018667140866574183,
+      "net_model_report_a_m2": -0.00018667140866574183,
+      "cancellation_ratio": 5.035129664079569,
+      "dnet_deta_a_m2_v": 0.019381397350466328,
+      "local_dg_djtotal_fixed_other_states": 1.017108110073116
+    },
+    {
+      "negative_node_index": 1,
+      "stripping_positive_branch_a_m2": 0.00039494318464524633,
+      "plating_negative_branch_magnitude_a_m2": 0.0005640773000526678,
+      "net_reconstructed_a_m2": -0.00016913411540742145,
+      "net_model_report_a_m2": -0.0001691341154074216,
+      "cancellation_ratio": 5.67017767165283,
+      "dnet_deta_a_m2_v": 0.019650824359852454,
+      "local_dg_djtotal_fixed_other_states": 1.0172247479895573
+    },
+    {
+      "negative_node_index": 2,
+      "stripping_positive_branch_a_m2": 0.00043533243228678257,
+      "plating_negative_branch_magnitude_a_m2": 0.0005654392783530563,
+      "net_reconstructed_a_m2": -0.00013010684606627369,
+      "net_model_report_a_m2": -0.00013010684606627358,
+      "cancellation_ratio": 7.691921992560382,
+      "dnet_deta_a_m2_v": 0.020235488223258137,
+      "local_dg_djtotal_fixed_other_states": 1.0174628069741967
+    },
+    {
+      "negative_node_index": 3,
+      "stripping_positive_branch_a_m2": 0.0005068310194291761,
+      "plating_negative_branch_magnitude_a_m2": 0.0005669814993948009,
+      "net_reconstructed_a_m2": -6.015047996562489e-05,
+      "net_model_report_a_m2": -6.015047996562478e-05,
+      "cancellation_ratio": 17.852102251513955,
+      "dnet_deta_a_m2_v": 0.02124850248914052,
+      "local_dg_djtotal_fixed_other_states": 1.0178068908614282
+    },
+    {
+      "negative_node_index": 4,
+      "stripping_positive_branch_a_m2": 0.0006292625206598942,
+      "plating_negative_branch_magnitude_a_m2": 0.0005682006509394457,
+      "net_reconstructed_a_m2": 6.10618697204485e-05,
+      "net_model_report_a_m2": 6.106186972044828e-05,
+      "cancellation_ratio": 19.610653540114765,
+      "dnet_deta_a_m2_v": 0.022947182630557398,
+      "local_dg_djtotal_fixed_other_states": 1.0180960160997181
+    }
+  ],
+  "plating_net_reconstruction_max_abs_error_a_m2": 2.168404344971009e-19,
+  "main_bv_reconstruction_max_abs_error_a_m2": 3.469446951953614e-18,
+  "area_weighted_negative_current_balance_max_abs_error_a_m2": 4.304105682972903e-12,
+  "local_monotonicity": {
+    "formula": "eta_main_0=delta_phi-U;eta_strip_0=delta_phi;g(j)=j-j_main(eta_main_0-j*Lrho)-j_net_plating(eta_strip_0-j*Lrho)-j_SEI_total(delta_phi);at fixed other states,dg/dj=1+Lrho*(dj_main/deta_eff+dj_net_plating/deta_strip),evaluated at reported effective overpotentials",
+    "positive_dg_range": [
+      1.017108110073116,
+      1.0180960160997181
+    ],
+    "qualification": "Only the scalar local self-feedback derivative with all other states fixed. Not full spatial/DAE Jacobian invertibility or solver convergence. Interstitial SEI branch uses delta_phi rather than film-corrected eta."
+  },
+  "diffusion_timescale_estimates": {
+    "definition": "R_particle^2 / [Ds*(1.5-sto)^1.5] at observed sto;not a spectral or stiffness diagnosis",
+    "D_s_n_m2_s": 2.4921272024488765e-15,
+    "D_s_p_m2_s": 2.8601854666772276e-11,
+    "negative_sto_basis": "reported negative surface concentration",
+    "positive_sto_basis": "native returned positive particle grid concentrations;not assumed surface",
+    "negative_scale_s": [
+      17588.984907138718,
+      19890.054829754783
+    ],
+    "positive_scale_s": [
+      0.37787524938166095,
+      0.37788574908565165
+    ],
+    "rest_elapsed_at_saved_row_s": 251.99626812840825
+  },
+  "findings": [
+    "The saved-row branch currents reconstruct the processed net to floating-point precision. Spatial sign changes are not observed temporal sign changes.",
+    "Branch cancellation up to~19.6 occurs but dnet/deta remains positive and finite.",
+    "The local fixed-state j_total film feedback is monotone at this row;this weakens a local fold explanation but not a global Newton difficulty.",
+    "The R^2/D estimates show separated physical scales,not proof that this caused IDA_CONV_FAIL.",
+    "g_max_abs and raw-coordinate algebraic condition number cannot be directly compared to scalar atol or used as a physical pass/fail test."
+  ],
+  "additional_model_evaluations": 0,
+  "additional_ode_or_algebraic_solves": 0,
+  "parameter_truth_available": false,
+  "verdict_emitted": false,
+  "sei_mapping_qualification": {
+    "actual_rho_from_base_ohm_m": 194682.42303420012,
+    "rho_inferred_from_processed_film_drop_ohm_m": [
+      194682.42303420012,
+      194682.42303420012,
+      194682.42303420012,
+      194682.42303420012,
+      194682.42303420012
+    ],
+    "explicit_candidate_initial_planar_thickness_m": 4.867060575855003e-09,
+    "candidate_initial_planar_film_resistance_ohm_m2": 0.0009475311459616815,
+    "input_effective_Rf_ohm_m2": 0.0009734121151710007,
+    "initial_planar_film_to_Rf_ratio": 0.9734121151710007,
+    "interpretation": "The candidate explicitly supplied L0 using a200000 ohm m reference while actual base rho retains Rf/5nm. These are separate registered inputs,not a newly fitted value. Do not substitute the reference rho for actual model rho. No parameter or initial-state change is made;not an IDA root-cause claim."
+  }
+}

@@ -6,7 +6,7 @@
 
 ## 名义RPT方法与独立验证预算
 
-`joule_mj1_7d_failure_equations.json`是39150保存末返回行的事后方程审计合同，当前执行false：一次原四步实验重建/一次保存行评价，0积分/0代数求解/0一致初值求解/0RPT/0M，不重试/修状态/训练。七个输入SHA加原50源/33输入/安装backend和版本核验，先于真实构建；状态数/slice/scale/reference不符直接拒绝，不重新排序。RHS不当作ODE残差，代数块Jacobian不当作IDA系统或验收门。拟CPUcompute/4CPU/1h、no-requeue，需独立批准；见[审计索引](../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_equation_audit/README.md)。
+`joule_mj1_7d_failure_equations.json`是39150保存末返回行的事后方程审计合同，39153已执行并关闭预算，当前execution_approved=false、budget_consumed已登记，原授权由33eef71保留：一次原四步实验重建/一次保存行评价，0积分/0代数求解/0一致初值求解/0RPT/0M，不重试/修状态/训练。七个输入SHA加原50源/33输入/安装backend和版本核验，先于真实构建；状态数/slice/scale/reference不符直接拒绝，不重新排序。RHS不当作ODE残差，代数块Jacobian不当作IDA系统或验收门。拟CPUcompute/4CPU/1h、no-requeue，需独立批准；见[审计索引](../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_equation_audit/README.md)。
 
 `joule_mj1_7d_rpt_idaklu_failure_context.json`复用同一CLI/Slurm，增加绑定39149终态审计与summary，在同一候选/源态/IDAKLU设置下只观察原SolverError之后仍可访问的原生返回字段。capture_idaklu_failure_context必须为true，数值执行只限独立登记的单次用户批准；最多1批4步、0整场RPT/0M，无重试/替补/调参/训练或旧预算复用。39150已FAILED并关闭预算，执行时授权由f48f4bb保留，未用步骤不可复用。该合同不允许on_failure=warn、发布失败Solution或状态修正，失败摘要不是物理接受；来源与字段资格见[诊断索引](../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_idaklu_failure_context/README.md)。
 

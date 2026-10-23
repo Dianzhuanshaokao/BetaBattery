@@ -1,5 +1,21 @@
 # 完成记录
 
+## 2026-10-24 39153保存末状态的真实方程审计完成
+
+已单次提交并完成39153：执行源33eef71，CPUcompute/c8/4CPU，00:58:51–00:58:59本地、COMPLETED/0:0、8秒，Requeue0/Restarts0，1h上限。提交前[清单](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_equation_audit_submission.json)落盘核验54源/38输入/12安装源及二进制；首查即终态，无等待轮询。旧预算不复用，新预算现关闭；原授权由33eef71保留，关闭只改execution_approved/budget_consumed。
+
+[终态审计](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_equation_audit/terminal_audit.json)核验原四步重建/step2 REST及输入、185状态metadata通过，152 RHS/33g全部有限，18/18变量可用，0积分/0代数与IC求解/0RPT/0M/0重试。原生行时间与39150吻合，state未修改；gmax1.1463e−11、原缩放33×33 g_z条件数4.5513e6，只描述，不设物理/统计通过门，也不比较g与标量atol。yp未存，完整ODE/DAE残差仍unavailable。
+
+Luna只读复核结果后结束；其后用原有值与注册常量作[纯算术派生](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_equation_audit/interpretation_audit.json)，无新模型评价：plating两指数支逐点重构net误差≤2.17e−19 A/m²，相消比最高19.6但导数正；裂纹面积加权的负极电流分账误差≤4.30e−12。固定其他态，本点局部膜-jtot反馈单变量导数1.0171–1.0181，未见局部折叠；不能推广到完整DAE/失败Newton态。负极应力压缩/开裂率0、ce与SEI厚度为正；R²/D负极4.9–5.5h、正极.378s是量级估计，不是失败归因。
+
+真实关闭CLI退出1、无输出/原产物改写，新增实际关闭预算拒绝回归后23项CLI检查与py_compile通过，未重复未改的联合回归。两日志为空，0.0089仅分配核小时。原equations16.6KB、summary约1KB、manifest约7KB及提交清单保留，终态约4KB/解释5.4KB/索引作为小型科学报告选择入Git，无历史大数组/pickle复制或新临时工具。完整REST1故障尚未修复，下一步调查数值误差控制/完整Newton信息，不盲目改机理或调prior；完整7D目标仍未完成。
+
+
+派生解释复核修正：实际SEI电阻率沿用11D底座R_f/5nm，为194682.423 Ωm，与五节点模型膜降逐点一致；不是Li2025参考表的200000 Ωm。显式初态厚度使用参考rho的迁移假设，与实际rho是分开输入，不能互换。仅修正解释报告的系数和局部导数（1.0171–1.0181），未改模型/参数/初态，初始planar膜阻约为输入R_f的0.9734倍；不作为IDA根因判断。
+
+
+本批收尾核查339个本地Markdown文件目标、原始方程/summary/manifest/日志及派生解释SHA、关闭合同和diff-check通过；小型报告/原始静态输出/唯一索引保留，原39150历史与原生大数组未改。所有Luna子任务已完成，当前无活跃求解；下一数值控制或内部Newton诊断尚未授权。
+
 ## 2026-10-24 独立静态方程审计预算批准
 
 用户已明确批准f51c0c7独立静态方程审计预算：CPUcompute/4CPU/1h/no-requeue，一次原四步重建/一次保存行审计，0积分/0代数或IC求解/0RPT/0M。配置仅更新execution_approved/execution_authorization；提交前核验分区/模块/本人作业及存储，旧39150预算保持关闭。准备报告保留批准前快照，实际构建/求值尚未执行。

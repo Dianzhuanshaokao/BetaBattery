@@ -14,7 +14,7 @@ initial_inventory_audit.json由模型离散化后的初态表达式直接计算�
 
 ## 名义RPT独立验证
 
-[保存状态方程审计](nominal_rpt_equation_audit/README.md)已交付事后评价入口，重建原四步模型并核对原生185维坐标后才评价RHS/g/变量/代数Jacobian块，0积分/0IC求解/0RPT/0M；当前真实执行未批准。[方程源码审计](nominal_rpt_idaklu_failure_context/equation_source_audit.json)列出待区分路径，没有已证实的映射缺陷或根因。
+[保存状态方程审计](nominal_rpt_equation_audit/README.md)已交付事后评价入口，重建原四步模型并核对原生185维坐标后才评价RHS/g/变量/代数Jacobian块，0积分/0IC求解/0RPT/0M；39153已COMPLETED/0、8秒，真实185坐标匹配，RHS/g及18变量有限，预算已关闭；结果只描述末返回行，尚未确定故障根因。[方程源码审计](nominal_rpt_idaklu_failure_context/equation_source_audit.json)列出待区分路径，没有已证实的映射缺陷或根因。
 
 [IDAKLU失败状态观察](nominal_rpt_idaklu_failure_context/README.md)补充39149失败后未保留REST1原生状态的诊断缺口；复用单批入口，仅在原SolverError后读取有界摘要，保持原算法/物理值/接受门。39150已FAILED/1:0、6:10并关闭预算，真实原生flag−4与末返回185维状态已捕获；坐标解码保留别名/空间/失败时刻资格，根因与物理接受未确定。
 
