@@ -678,3 +678,5 @@ Luna只读核验26.4.3 Variable/StateVector/参数处理/离散化源合同后�
 [准备核查](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_equation_audit_readiness.json)验证7输入、原50运行源/33物理输入/9包版本/9安装源及二进制；真实未批准CLI退出1，不创输出、不改原产物。没有真实模型构建/求值、solver调用或新作业。新目录仅README，约5KB准备报告放父目录；活跃新模块/CLI/正式回归/合同/sbatch保留，约3.6KB原生语义与6.2KB方程源码报告保留在已有39150目录。公开源码读取仅内存，tempfile门检查目录已清理，pytest缓存按原机制管理，无原始数据/大数组/pickle副本或范围外清理。下一步按根§7请求独立静态重建/求值预算，完整7D闭环仍未完成。
 
 静态入口/合同/正式回归已提交f51c0c7（Refs #15）；本批检查367个本地Markdown文件目标、源码/输入SHA、仅README的新输出目录和diff-check通过，最后2项CLI发布回归通过。未授权执行合同仍false；库13.0KB、CLI12.6KB、两份活跃正式回归共20.4KB、合同3.1KB、sbatch0.95KB均保留，准备报告约5KB与两份小型源码审计保留，没有新数值运行或待清理的大数组副本。
+
+用户已明确批准f51c0c7独立静态方程审计预算：CPUcompute/4CPU/1h/no-requeue，一次原四步重建/一次保存行审计，0积分/0代数或IC求解/0RPT/0M。配置仅更新execution_approved/execution_authorization；提交前核验分区/模块/本人作业及存储，旧39150预算保持关闭。准备报告保留批准前快照，实际构建/求值尚未执行。

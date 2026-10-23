@@ -1,7 +1,10 @@
 {
   "purpose": "cell_1_saved_native_rest_equation_audit",
-  "execution_approved": false,
-  "execution_authorization": null,
+  "execution_approved": true,
+  "execution_authorization": {
+    "source": "explicit human reply: 批准本次独立静态方程审计（推荐）",
+    "scope": "One independent CPUcompute/4CPU/1h/no-requeue job;one original four-step reconstruction attempt and one39150 saved native row audit after exact185-state/slice/scale/reference matching;RHS,algebraic equations,registered variables and algebraic Jacobian block only;0 integration,0 algebraic/consistent-IC solves,0RPT/0M;no pickle/state repair/reordering/retry/training or historical budget reuse;first error stops."
+  },
   "budget_consumed": false,
   "source_job_id": "39150",
   "reconstruction_attempts": 1,

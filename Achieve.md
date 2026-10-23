@@ -1,5 +1,9 @@
 # 完成记录
 
+## 2026-10-24 独立静态方程审计预算批准
+
+用户已明确批准f51c0c7独立静态方程审计预算：CPUcompute/4CPU/1h/no-requeue，一次原四步重建/一次保存行审计，0积分/0代数或IC求解/0RPT/0M。配置仅更新execution_approved/execution_authorization；提交前核验分区/模块/本人作业及存储，旧39150预算保持关闭。准备报告保留批准前快照，实际构建/求值尚未执行。
+
 ## 2026-10-24 保存状态方程审计入口交付
 
 两个Luna只读方程审计均已结束；[源码报告](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_idaklu_failure_context/equation_source_audit.json)未发现已证实的登记映射缺陷。力学分支一阶连续/固定分母不近零，固扩散入参有sto裁剪；优先待区分SEI膜-jtotal代数块及镀锂双指数/裂纹SEI支路。假设没有成为根因结论，未改变模型、prior或solver。

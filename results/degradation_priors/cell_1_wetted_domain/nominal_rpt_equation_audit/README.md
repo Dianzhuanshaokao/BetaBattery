@@ -2,7 +2,7 @@
 
 ## 状态与入口
 
-代码与替身验证已交付，实际重建/求值预算未批准，没有本次真实模型评价结果。入口为[joule_mj1_7d_failure_equations.py](../../../../scripts/joule_mj1_7d_failure_equations.py)，合同为[joule_mj1_7d_failure_equations.json](../../../../configs/joule_mj1_7d_failure_equations.json)，库为[joule_mj1_failure_equations.py](../../../../src/degradation/joule_mj1_failure_equations.py)。这是保存状态的事后检查，不是RPT重放或续接。
+代码与替身验证已交付，本次独立重建/求值预算已获用户明确批准；当前提交准备，没有真实模型评价结果。入口为[joule_mj1_7d_failure_equations.py](../../../../scripts/joule_mj1_7d_failure_equations.py)，合同为[joule_mj1_7d_failure_equations.json](../../../../configs/joule_mj1_7d_failure_equations.json)，库为[joule_mj1_failure_equations.py](../../../../src/degradation/joule_mj1_failure_equations.py)。这是保存状态的事后检查，不是RPT重放或续接。
 
 输入来自[39150原生失败上下文](../nominal_rpt_idaklu_failure_context/README.md)。[方程源码审计](../nominal_rpt_idaklu_failure_context/equation_source_audit.json)未确立物理根因，重点待区分负极总反应电流的代数块、SEI膜耦合及镀锂/裂纹SEI支路；有限末行不足以排除更早的越界或失败Newton试探值。
 
