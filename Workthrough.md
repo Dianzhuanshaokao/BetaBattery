@@ -584,3 +584,9 @@ Luna完成限定只读审计并结束：pp26.4.3、pybammsolvers0.6.0的IDAKLU n
 [约6.8KB运行诊断](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_failure_context/runtime_diagnostic.json)保留原始repr/解析值/时间/工件SHA及工具来源。两份原栈约114KB、manifest和空stderr本机保留，不force-add原栈；8MB scratch/solver_debug_tools在确认仅本轮三文件并核SHA后逐项删除，可从保留官方URL/摘要恢复。54源/29输入核验未变，常规开发缓存和未知scratch未动。最新Luna确认3:52:10仍RUNNING/REST1、1批尝试/0整场RPT/0M、无时间异常；没有关闭预算。
 
 建议下一决策：允许停止39147（记录operator_stop/CANCELLED，不造SolverError，不复用已耗费预算），转入同一39065接受源态的IDAKLU对照代码开发；原7D/11D/隐态/prior/rtol1e−7/atol1e−12/网格/2e−9mol门保持，明示算法/一致初值/采样差异，不称所有数值设置等价。方法/停止规则属根§7及全局§5.3所需确认，本次只请求方法与代码开发，不授权新求解；完成入口和检查后再给独立数值预算。若保持原方案，继续同一39147至原终态/24h界，不自动停止或重提。
+
+### 后续方法开发的连续决策门审计
+
+95f0b4a取证交付及其后多轮续行中，同一停止规则/IDAKLU方法确认已连续至少三轮未答复。已完成实际微小正窗口取证、源与容差核验、IDAKLU空接口审计、编排库和322项相关检查；后续方法实现依根§7需明确科学选择，当前没有可独立推进该阶段的授权工作。目标登记blocked，完整“补全缺口，打通7D仿真闭环”保留，未完成项仍包括完整名义RPT、7D统计/训练合同、posterior及候选P2D闭环。
+
+39147仍属原有效授权，最新Luna实际查询为RUNNING/04:06:46、REST1 step2/4、无时间异常；原配置execution_approved=true、budget_consumed=false、源/输入继续冻结。blocked只登记后续方法决策门，未取消/暂停作业、未关闭预算；Luna继续现有只读监控，终态或新的用户决策到来后按实际状态恢复相应处理。不重复发出确认，也不把自动续行当作科学选择答复。本轮仅更新双文档，无新测试、代码、目录或数值调用。
