@@ -1,5 +1,11 @@
 # 完成记录
 
+## 2026-10-23 运行配置说明与IDAKLU接口核验
+
+[只读审计](results/degradation_priors/cell_1_wetted_domain/solver_interface_audit.json)确认pp26.4.3/pybammsolvers0.6.0扩展可加载、空IDAKLU对象可按绑定容差构造，未建立模型/Simulation、未setup/create_integrator/求解。当前forward接口没有静态Casadi限制，但模型可运行性、跨solver状态交接、不同输出采样下的验证等价均未验证。更换算法仍需独立科学确认和预算。
+
+39147实际绑定plating_scale_0p00001：rtol=1e−7/atol=1e−12，网格5/3/5/10/10；已核d71提交字节、配置SHA、提交/运行manifest与执行源码读取路径一致。根先前接口说明误用了另一pilot的1e−3，已更正；实际源和配置未变。此为说明/接口证据，未新增数值运行；最新21:22仍RUNNING/REST1，不判失败或接受。
+
 ## 2026-10-23 独立异常上下文诊断执行授权
 
 用户已明确批准固定1批/最多4步、0整场RPT/0M的独立上下文诊断，合同登记本次authorization。原科学设置/接受门与原异常保留，CPUcompute/4CPU/24h、no-requeue、无重试/补抽/时间修复/训练；39065/39146预算继续关闭。实时模块、分区、本人作业/共享home核验通过；方法/代码通过不等于本次数值通过。

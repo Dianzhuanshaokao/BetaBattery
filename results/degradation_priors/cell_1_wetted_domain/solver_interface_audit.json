@@ -1,0 +1,102 @@
+{
+  "kind": "pp26.4.3_idaklu_interface_and_bound_casadi_configuration_audit",
+  "recorded_time_utc": "2026-10-23T08:12:08.444706+00:00",
+  "agent": "GPT-6-Luna-Max read-only interface audit",
+  "scope": "metadata,installed source,native extension import,and empty solver construction only",
+  "bound_casadi_case": {
+    "job_id": "39147",
+    "base_config": "configs/joule_mj1_7d_plating_scale_0p00001.json",
+    "base_config_sha256": "d279b45344067768b90e3e9798b4539a8712963039da146125a6c891e8a1f396",
+    "solver_config": {
+      "kind": "CasadiSolver",
+      "mode": "safe",
+      "rtol": 1e-07,
+      "atol": 1e-12,
+      "max_step_duration": "48 hours",
+      "var_pts": {
+        "x_n": 5,
+        "x_s": 3,
+        "x_p": 5,
+        "r_n": 10,
+        "r_p": 10
+      }
+    },
+    "max_step_decrease_count": 5,
+    "config_and_execution_head_d71ab03_and_runtime_hashes_match": true,
+    "correction": "earlier root audit instruction incorrectly substituted1e-3 tolerances from generic pilot;actual job always used1e-7/1e-12 from SHA-bound plating_scale_0p00001;no runtime configuration conflict or change"
+  },
+  "interface_probe": {
+    "pybamm_version": "26.4.3",
+    "pybammsolvers_version": "0.6.0",
+    "native_extension": "pybammsolvers.idaklu.cpython-311-x86_64-linux-gnu.so",
+    "native_import_succeeded": true,
+    "empty_idaklu_constructor_at_bound_rtol_atol_succeeded": true,
+    "bound_rtol": 1e-07,
+    "bound_atol": 1e-12,
+    "root_method_class": "CasadiAlgebraicSolver",
+    "root_tol": 1e-06,
+    "supports_interp": true,
+    "supports_t_eval_discontinuities": true,
+    "model_built": false,
+    "simulation_built": false,
+    "consistent_initial_state_solved": false,
+    "integrator_created": false,
+    "numerical_solver_calls": 0,
+    "native_extension_sha256": "ad0c47adf608fa764864ecdf90ae0f50e08548e6a297735dc2c5faabc643be2e"
+  },
+  "differences": {
+    "step_control": "Casadi safe global-window halving and postprocessed event localization differs from direct IDA adaptive stepping and native root return",
+    "initialization": "IDAKLU default calc_ic=True additionally computes consistent derivative/state;public physical mapping can be retained but numerical initialization differs",
+    "sampling": "period=None follows different t_eval/t_interp branches;returned samples may differ even if physical gates are unchanged",
+    "reported_idaklu_defaults_subset": {
+      "max_order_bdf": 5,
+      "max_num_steps": 100000,
+      "calc_ic": true,
+      "init_all_y_ic": false,
+      "num_steps_no_progress": 0
+    },
+    "casadi_decrease_count_has_no_idaklu_equivalent": true,
+    "both_paths_share_sundials_family_and_default_casadi_algebraic_root_method": true
+  },
+  "static_interfaces": {
+    "wetted_forward_not_statically_limited_to_casadi": true,
+    "rpt_accepts_explicit_solver_factory": true,
+    "spatial_average_patch_not_casadi_specific": true,
+    "cross_solver_checkpoint_transfer_executed": false,
+    "actual_model_with_idaklu_verified": false
+  },
+  "primary_sources": [
+    {
+      "url": "https://docs.pybamm.org/en/v26.4.2/source/examples/notebooks/performance/03-pybamm-solvers.html",
+      "scope": "near-version overview only;not authority for26.4.3 defaults"
+    },
+    {
+      "url": "https://docs.pybamm.org/en/v26.4.4/source/api/solvers/idaklu_solver.html",
+      "scope": "near-version API only;26.4.3 behavior verified from installed source and constructor"
+    },
+    {
+      "url": "https://web.casadi.org/docs/index.html",
+      "scope": "Casadi integrator/IDAS relationship"
+    },
+    {
+      "url": "https://sundials.readthedocs.io/en/v7.4.0/idas/Usage/SIM.html",
+      "scope": "SUNDIALS root-return semantics;not proof of installed binary behavior"
+    }
+  ],
+  "limits": [
+    "native load and empty construction do not establish current-model numerical compatibility",
+    "no solver type,tolerance,mesh,physical value,gate,source input,or budget changed",
+    "comparison method would require a separate explicit scientific choice and numerical budget",
+    "39147 still live at latest poll;no final window context available"
+  ],
+  "files_modified_by_agent": [],
+  "extra_ode_or_dae_calls": 0,
+  "parameter_truth_available": false,
+  "verdict_emitted": false,
+  "installed_source_sha256": {
+    "solvers/casadi_solver.py": "fde73c2c8444259edd326b6dd2c1a8dc685f720f2036eb9254e04c13bf31d04e",
+    "solvers/idaklu_solver.py": "3bd68db698f1c7f8bb0ff52ee90b1443a914afb48ae26ce7b762d70344e0201d",
+    "solvers/base_solver.py": "465139140411ff61fc9cae08ce004bd605b0308f53dd94a0d7a73efc8d2b4700",
+    "experiment/step/base_step.py": "cff63e18b8d5010b45cede778cc856f7ea68887ed97dfadc10ac5496a3d384b5"
+  }
+}

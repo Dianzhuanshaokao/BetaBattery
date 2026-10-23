@@ -25,3 +25,9 @@
 ## 本次提交
 
 执行源d71ab03；39147于2026-10-23 15:49:18集群本地启动，首查RUNNING/CPUcompute/c10/4CPU、24h、Requeue=0/Restarts=0。[提交前快照](../nominal_rpt_failure_context_submission.json)在sbatch前落盘重读，冻结54源/29输入/7安装源码及版本；job和scheduler在提交后另字段绑定。runtime来源、配置、前一诊断证据及Git HEAD已与提交前快照核验，NumPy状态记录但不重设。Luna最新约58秒观察进入REST1 step2/4，只有step-start，无时间异常或接受结果；原日志`slurm_logs/mj1_7d_rpt_diag-39147.out/.err`继续保留，初期内部警告不作终态判定。
+
+## 绑定数值配置的说明
+
+本次通过SHA绑定`configs/joule_mj1_7d_plating_scale_0p00001.json`：Casadi safe、rtol=1e−7、atol=1e−12、减步上限5，网格x_n/x_s/x_p/r_n/r_p=5/3/5/10/10，单步时长上限48h，作业墙钟上限仍24h。文件与d71ab03、提交清单、runtime来源哈希一致。1e−3/1e−3属于另一通用pilot，先前接口审计说明误用了该值，实际运行始终读取正确绑定文件，没有修改科学设置。
+
+[接口审计](../solver_interface_audit.json)仅证明pp26.4.3/pybammsolvers0.6.0的IDAKLU扩展可加载、空对象可按原容差构造；未验证当前模型或跨solver续接。两类solver的窗口/事件/一致初值/输出采样不同，不把更换算法称为所有数值控制相同；当前39147仍使用原Casadi合同。

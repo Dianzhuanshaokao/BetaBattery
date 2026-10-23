@@ -568,3 +568,9 @@ Luna新增且只拥有joule_mj1_trajectory.py及对应正式测试，根审阅�
 用户已明确批准1a2d8bc提案的独立1批/最多4步诊断，authorization登记本次范围；同一39065接受batch0重载，按原边界映射后仅调用batch1一次，0整场RPT/0M。CPUcompute/4CPU/24h（上限96分配CPU小时）、no-requeue；原prior/11D/7D/隐态/solver减步5/网格/2e−9 mol门不变，只在原ValueError后读取窗口与拼接上下文，不修时间/改积分路径/重试/补抽/训练，不复用39065/39146预算。实时module avail确认gnu9/9.3.0、Miniforge/3，CPUcompute up/有空闲节点、squeue无本人作业，共享home约21TB可用。下一步先冻结核验源码/9输入及依赖/安装版本，单次提交后Luna轮询；尚无新数值结果。
 
 已按批准单次提交39147，执行源d71ab03，2026-10-23 15:49:18集群本地启动；首查RUNNING/CPUcompute/c10/4CPU、24h、Requeue=0/Restarts=0。提交前快照已在sbatch前落盘重读，冻结54源/29输入/7安装PyBaMM源码与原包版本，其后只绑定job/scheduler与核验元数据。runtime来源/配置/前一诊断SHA/Git HEAD对应，624键NumPy状态已记录且未重设；Luna接手只读轮询，约58秒看到REST1 step2/4开始、无时间异常/接受结果。日志内Newton/mxstep等警告保留但不作为终态，所有运行源及输入冻结，不做额外诊断求解或重提。
+
+### 39147运行期间的只读solver接口审计与说明更正
+
+Luna完成限定只读审计并结束：pp26.4.3、pybammsolvers0.6.0的IDAKLU native扩展可加载，空solver可按原1e−7/1e−12构造；没有模型/Simulation构建、setup/create_integrator/一致初值或数值step/solve。现forward与空间平均作用域没有静态Casadi专属限制，RPT支持显式solver_factory；但当前模型与跨solver检查点交接未执行验证。原safe循环与直接IDA在窗口/事件、一致初值及输出采样上不同，内部默认不能逐项当成等价，更换solver仍需新的科学选择/预算。官方外部材料为26.4.2/26.4.4近邻版本及Casadi/SUNDIALS一般接口，精确26.4.3设置以本机源码/构造器为准，见小型solver_interface_audit.json。
+
+根此前向接口代理错误声称当前容差为1e−3，代理按哈希文件指出并经根交叉确认：实际job始终读plating_scale_0p00001的rtol=1e−7/atol=1e−12、网格5/3/5/10/10；1e−3来自另一generic pilot，不是运行配置冲突。d71提交字节、绑定SHA、提交前清单和runtime来源逐项一致，未改配置或源码；只补准确说明和接口证据。最新Luna核实39147 RUNNING/21:22，REST1 step2，仍无时间异常/上下文；继续同一job监控，不据前次13:13耗时预测终态或重跑。
