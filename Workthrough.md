@@ -542,3 +542,11 @@ Luna与根独立核实39146 FAILED/1:0，CPUcompute/c10/4CPU，14:59:49–15:13:
 配置关闭只改execution_approved与budget_consumed；执行时合同由775521d恢复，实际CLI拒绝且不生成输出，翻true仍拒绝耗尽预算。原summary15921B/manifest19267B/time事件2980B/空NPZ/日志继续本机保留，终态小型审计和索引入Git，无新求解或失败补值。另一Luna只读核对安装版时间拼接路径，根不预设修复；任何后续求解/solver变化仍需新合同和明确批准。
 
 独立编排审计确认现有权威函数为run_cell_1_nominal_rpt（不存在run_full_coupled_rpt），单场RPT与单M组件已有，外层跨场轨迹仍缺。cell1须M101–200全部在RPT200前，不能M199后直接RPT200；历史99M链只到199且缺完整RPT100尾段。该代理接续有界编排库开发，只拥有joule_mj1_trajectory.py及对应正式替身测试，复用既有状态/边界/门和固定候选，不新建CLI/预算、不执行数值或定义统计合同；根负责文档，时间溯源代理只读，源码冻结已随39146终态解除。
+
+### 同候选M/RPT外层编排已交付
+
+Luna新增且只拥有joule_mj1_trajectory.py及对应正式测试，根审阅完成；函数run_cell_1_nominal_trajectory复用单场RPT与单圈M，按cell_1_stage_list从RPT100条件尾段到M101–200→RPT200，后续逐段到M500/RPT500，无M501。固定同一11D/7D候选与原隐态，传递原生状态、Boundary/Handoff、机械LAM和provenance；不选候选、不定义统计/预算、不新增CLI或科学参数。
+
+新增先RED后GREEN，根审阅再捕获最终发布失败仍残留native的缺口，追加回调异常、错误RPT身份及命名事件/物理/有限库存报告门回归，异常收尾移除续接对象、完整旗标归false，接受计数和原trace保留。指定pp环境协调器22项、含现RPT/forward/协议99项检查通过，AST/py_compile通过；Simulation.solve设为抛错，未执行ODE/DAE/代数求解。早期误用base解释器26.6.2导致10个版本门失败，已确认不是pp环境问题，并在pp26.4.3核验，不放宽guard或改环境。
+
+本轮新增仅2个活跃源/测试文件；未新建模型/数组或CLI/预算，常规忽略的Python缓存保留，不触碰历史产物或未知文件。状态experimental：同进程编排组件就绪，实际RPT100尾段仍失败、未建立真实完整轨迹或7D posterior，跨进程中途RPT恢复仍未实现。

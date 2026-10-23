@@ -26,6 +26,8 @@ Casadi safe、`rtol=atol=1e-3`、`x_n=x_p=r_n=r_p=20`、`x_s=10` 是当前 0.1C 
 
 `joule_mj1_7d_fixed_parameters.py`仅在显式11D joint draw、7D向量和100圈机理/储液状态下组装来源标注的迁移候选；`joule_mj1_7d_forward.py`执行单个M循环、明确时长的REST/脉冲及名义RPT子批次。旧`run_rpt_discharge_conditioning`只证明0.1C完整放电子段，`next_m_cycle=None`，不得用于新完整RPT续接。`joule_mj1_rpt.py::run_cell_1_nominal_rpt`使用SHA绑定的Fresh34个首行电压代理，按`joule_mj1_protocol.py`的两mode计划逐批守账：通常144步/38批；RPT100从已确认有效0.1C放电起点条件化，执行74步/20批，未执行的前缀必须显式标注。0.1C容量记录与最终两mode完成事件分开，完整成功后才放行下一M，RPT500无M501。模型SOC按官方充入量标签公式作为响应，不能强制等于老化源SOC；源首行停止事件与脉冲取样时刻仍未核实，source_matched保持false。方法批准不授权新求解，数值入口须另有独立预算。
 
+`joule_mj1_trajectory.py::run_cell_1_nominal_trajectory`为同进程外层编排库，固定调用方提供的候选，复用单场RPT和单圈M生产者；按cell_1_stage_list先完成M101–200再RPT200，直至M500及RPT500，无M501。逐步推进同一状态/Boundary/Handoff/机械LAM/provenance，复核生产者的事件/物理/库存报告但不重算物理量。首次失败或回调异常停止，异常返回移除原生续接对象；公开进度不含native。该库不选择候选、不定义likelihood/预算、不提供跨作业RPT中途resume；当前只有无求解替身验证，实际完整轨迹仍未验收。
+
 共享checkpoint读取器允许显式选择RPT的batch_index，但单批末态只具有技术续接资格，不能单独证明整场RPT完成；当前整场完成后的M交接由同一进程的完整编排完成。历史单mode→M技术链的源码/证据保留，不重标为新协议。`joule_mj1_dryout.py`为外部Li/EC/液量账的保守变体，未直接改写固定电极宽度。上述模块仍属实验性；组件检查、参数键齐全、初态已注入或单循环求解成功，均不能替代完整机理等价、7D识别和101–500圈闭环。
 
 `joule_mj1_dryout_observables.py` 只从已完成的一段DFN Solution提取孔隙率、Li库存、总锂/副反应损失及SEI/裂纹面、正负极LAM损失，并报告库存与机理账残差；残差暂不设为科学通过门。`scripts/joule_mj1_7d_lithium_audit.py`能从已有SHA核验Solution的状态向量补读LAM并审计旧结果。PyBaMM当前模型没有动态EC物质量，不能从其轨迹伪造溶剂账。多循环拼接Solution须先选出一个完整cycle再交给该入口，避免把RPT与M的增量混算。
