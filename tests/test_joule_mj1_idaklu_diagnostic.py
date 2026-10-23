@@ -1,0 +1,314 @@
+import gc
+import json
+import weakref
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from degradation.joule_mj1_idaklu_diagnostic import summarize_idaklu_failure
+
+
+class FakeSolverError(Exception):
+    pass
+
+
+class FakeScalar:
+    def __init__(self, value):
+        self.value = value
+
+
+class FakeVariable:
+    def __init__(self, name, scale=1.0, reference=0.0):
+        self.name = name
+        self.scale = scale
+        self.reference = reference
+
+
+class FakePybamm:
+    __version__ = "26.4.3"
+    SolverError = FakeSolverError
+    Scalar = FakeScalar
+
+    class IDAKLUSolver:
+        def _post_process_solution(self, sol, model):
+            raise FakeSolverError("IDA_CONV_FAIL")
+
+
+class RawSolution:
+    def __init__(self, *, flag=-4, t=None, y=None, yp=None, y_term=None):
+        self.flag = flag
+        if t is not None:
+            self.t = t
+        if y is not None:
+            self.y = y
+        if yp is not None:
+            self.yp = yp
+        if y_term is not None:
+            self.y_term = y_term
+
+
+def _error_with_idaklu_frame(raw, model):
+    solver = FakePybamm.IDAKLUSolver()
+    try:
+        solver._post_process_solution(raw, model)
+    except FakeSolverError as error:
+        return error
+    raise AssertionError("fake IDAKLU post-processor did not raise")
+
+
+def _model(state_count, y_slices=None):
+    return SimpleNamespace(
+        len_rhs_and_alg=state_count,
+        y_slices={} if y_slices is None else y_slices,
+    )
+
+
+def test_summarizes_bounded_native_arrays_and_simple_variable_metadata():
+    raw = RawSolution(
+        t=np.array([0.0, 1.0, 2.0]),
+        y=np.array([10.0, 20.0, 11.0, 21.0, 12.0, 22.0]),
+        yp=np.array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0]),
+        y_term=np.array([12.0, 22.0]),
+    )
+    variable = FakeVariable("Negative concentration", FakeScalar(3.0), 0.5)
+    model = _model(2, {variable: [slice(0, 2)]})
+
+    snapshot = summarize_idaklu_failure(_error_with_idaklu_frame(raw, model), FakePybamm)
+
+    assert snapshot["status"] == "captured"
+    assert snapshot["raw_solution"]["flag"] == {"available": True, "value": -4}
+    assert snapshot["raw_solution"]["t"]["tail_values"] == [0.0, 1.0, 2.0]
+    assert snapshot["raw_solution"]["t"]["tail_hex"] == [
+        float(0.0).hex(), float(1.0).hex(), float(2.0).hex(),
+    ]
+    assert snapshot["raw_solution"]["yp"]["shape"] == [6]
+    assert snapshot["raw_solution"]["yp"]["dtype"] == "float64"
+    assert snapshot["raw_solution"]["y_term"]["shape"] == [2]
+    last_state = snapshot["raw_solution"]["y"]["last_state"]
+    assert last_state["layout"] == "(t, n_states)"
+    assert last_state["raw_scaled_values"] == [12.0, 22.0]
+    assert last_state["finite_count"] == 2
+    assert last_state["minimum"] == 12.0
+    assert last_state["maximum"] == 22.0
+    assert len(last_state["sha256"]) == 64
+    assert snapshot["model"]["y_slices"][0] == {
+        "name": "Negative concentration",
+        "slices": [{"start": 0, "stop": 2, "step": None}],
+        "scale": {"available": True, "value": 3.0},
+        "reference": {"available": True, "value": 0.5},
+    }
+    json.dumps(snapshot, allow_nan=False)
+
+
+def test_missing_native_fields_are_individually_reported():
+    snapshot = summarize_idaklu_failure(
+        _error_with_idaklu_frame(RawSolution(), _model(0)), FakePybamm
+    )
+
+    assert snapshot["raw_solution"]["flag"]["value"] == -4
+    for field in ("t", "y", "yp", "y_term"):
+        assert snapshot["raw_solution"][field]["available"] is False
+        assert snapshot["raw_solution"][field]["reason"] == "attribute_missing"
+    assert snapshot["raw_solution"]["y"]["last_state"] is None
+    json.dumps(snapshot, allow_nan=False)
+
+
+def test_non_idaklu_traceback_frame_is_not_scanned_for_sol_locals():
+    raw = RawSolution(t=np.array([0.0]), y=np.array([1.0]))
+
+    def unrelated_solver_frame(sol, model):
+        raise FakeSolverError("not the registered IDAKLU frame")
+
+    try:
+        unrelated_solver_frame(raw, _model(1))
+    except FakeSolverError as error:
+        snapshot = summarize_idaklu_failure(error, FakePybamm)
+
+    assert snapshot["status"] == "post_process_frame_not_found"
+    assert snapshot["post_process_frame_found"] is False
+    assert "raw_solution" not in snapshot
+    json.dumps(snapshot, allow_nan=False)
+
+
+def test_non_numeric_y_is_reported_without_state_interpretation():
+    raw = RawSolution(t=np.array([0.0, 1.0]), y=np.array(["x", "y"]))
+    snapshot = summarize_idaklu_failure(
+        _error_with_idaklu_frame(raw, _model(1)), FakePybamm
+    )
+
+    assert snapshot["raw_solution"]["y"]["available"] is True
+    assert snapshot["raw_solution"]["y"]["last_state"] is None
+    assert snapshot["raw_solution"]["y"]["last_state_reason"] == "non_numeric_dtype"
+    json.dumps(snapshot, allow_nan=False)
+
+
+def test_nonfinite_last_state_is_sample_scoped_and_json_safe():
+    raw = RawSolution(
+        t=np.array([0.0, 1.0]),
+        y=np.array([np.nan, np.inf, -np.inf, 2.0]),
+    )
+    snapshot = summarize_idaklu_failure(
+        _error_with_idaklu_frame(raw, _model(2)), FakePybamm
+    )
+
+    last_state = snapshot["raw_solution"]["y"]["last_state"]
+    assert last_state["sample_scope"] == "one_returned_last_time_row"
+    assert last_state["raw_scaled_values"] == [None, 2.0]
+    assert last_state["finite_count"] == 1
+    assert last_state["nonfinite_count"] == 1
+    assert last_state["minimum"] == last_state["maximum"] == 2.0
+    json.dumps(snapshot, allow_nan=False)
+
+
+class GuardedArray(np.ndarray):
+    """ndarray subclass that fails if the diagnostic reads an unbounded region."""
+
+    def __new__(cls, values, max_read):
+        result = np.asarray(values).view(cls)
+        result.max_read = max_read
+        result.read_sizes = []
+        return result
+
+    def __array_finalize__(self, source):
+        self.max_read = getattr(source, "max_read", 512)
+        self.read_sizes = getattr(source, "read_sizes", [])
+
+    def __getitem__(self, key):
+        value = super().__getitem__(key)
+        size = int(np.asarray(value).size)
+        self.read_sizes.append(size)
+        if size > self.max_read:
+            raise AssertionError(f"attempted to read {size} values")
+        return value
+
+
+def test_large_histories_are_only_sliced_at_the_tail_and_last_state():
+    time_count = 10_000
+    state_count = 32
+    raw_t = GuardedArray(np.arange(time_count, dtype=np.float64), max_read=8)
+    raw_y = GuardedArray(
+        np.arange(time_count * state_count, dtype=np.float64), max_read=512
+    )
+    raw = RawSolution(t=raw_t, y=raw_y)
+
+    snapshot = summarize_idaklu_failure(
+        _error_with_idaklu_frame(raw, _model(state_count)), FakePybamm
+    )
+
+    assert len(snapshot["raw_solution"]["t"]["tail_values"]) == 8
+    assert len(snapshot["raw_solution"]["y"]["last_state"]["raw_scaled_values"]) == 32
+    assert max(raw_t.read_sizes) <= 8
+    assert max(raw_y.read_sizes) <= 512
+
+
+def test_state_vector_over_limit_is_not_sampled():
+    state_count = 513
+    raw = RawSolution(
+        t=np.array([0.0, 1.0]),
+        y=np.arange(2 * state_count, dtype=np.float64),
+    )
+    snapshot = summarize_idaklu_failure(
+        _error_with_idaklu_frame(raw, _model(state_count)), FakePybamm
+    )
+
+    assert snapshot["model"]["state_count"] == state_count
+    assert snapshot["raw_solution"]["y"]["last_state"] is None
+    assert snapshot["raw_solution"]["y"]["last_state_reason"] == "state_limit_exceeded"
+
+
+def test_empty_time_axis_refuses_last_state_extraction():
+    raw = RawSolution(t=np.array([], dtype=np.float64), y=np.array([], dtype=np.float64))
+    snapshot = summarize_idaklu_failure(
+        _error_with_idaklu_frame(raw, _model(1)), FakePybamm
+    )
+
+    assert snapshot["raw_solution"]["t"]["tail_values"] == []
+    assert snapshot["raw_solution"]["y"]["last_state"] is None
+    assert snapshot["raw_solution"]["y"]["last_state_reason"] == "empty_time_axis"
+
+
+def test_longdouble_state_dtype_is_not_interpreted():
+    if np.dtype(np.longdouble).itemsize <= 8:
+        pytest.skip("platform longdouble is no wider than float64")
+    raw = RawSolution(
+        t=np.array([0.0, 1.0]),
+        y=np.array([1.0, 2.0], dtype=np.longdouble),
+    )
+    snapshot = summarize_idaklu_failure(
+        _error_with_idaklu_frame(raw, _model(1)), FakePybamm
+    )
+
+    assert snapshot["raw_solution"]["y"]["numeric_dtype"] is False
+    assert snapshot["raw_solution"]["y"]["last_state"] is None
+    assert snapshot["raw_solution"]["y"]["last_state_reason"] == "dtype_itemsize_exceeds_8"
+    json.dumps(snapshot, allow_nan=False)
+
+
+def test_y_slices_are_capped_and_symbolic_scale_is_not_evaluated():
+    class ForbiddenSymbol:
+        def evaluate(self, *args, **kwargs):
+            raise AssertionError("diagnostic must not evaluate symbols")
+
+    variables = {
+        FakeVariable(f"state-{index:02d}", scale=ForbiddenSymbol()): [
+            slice(index, index + 1)
+        ]
+        for index in range(70)
+    }
+    raw = RawSolution(t=np.array([0.0, 1.0]), y=np.array([1.0, 2.0]))
+    snapshot = summarize_idaklu_failure(
+        _error_with_idaklu_frame(raw, _model(1, variables)), FakePybamm
+    )
+
+    assert len(snapshot["model"]["y_slices"]) == 64
+    assert snapshot["model"]["y_slices_truncated"] is True
+    assert snapshot["model"]["y_slices"][0]["scale"] == {
+        "available": False,
+        "reason": "not_simple_scalar_or_numeric",
+    }
+    json.dumps(snapshot, allow_nan=False)
+
+
+def test_version_drift_is_rejected_before_traceback_inspection():
+    class DriftedPybamm(FakePybamm):
+        __version__ = "26.4.4"
+
+    error = FakeSolverError("unrelated")
+    with pytest.raises(RuntimeError, match="require[s]? PyBaMM 26.4.3"):
+        summarize_idaklu_failure(error, DriftedPybamm)
+
+
+def test_traceback_walk_stops_after_48_frames():
+    def recurse(remaining):
+        if remaining == 0:
+            raise FakeSolverError("no IDAKLU frame")
+        return recurse(remaining - 1)
+
+    try:
+        recurse(60)
+    except FakeSolverError as error:
+        snapshot = summarize_idaklu_failure(error, FakePybamm)
+
+    assert snapshot["status"] == "post_process_frame_not_found"
+    assert snapshot["frames_examined"] == 48
+    assert snapshot["frame_search_truncated"] is True
+    json.dumps(snapshot, allow_nan=False)
+
+
+def test_snapshot_does_not_retain_traceback_or_raw_solution_references():
+    class WeakRaw(RawSolution):
+        pass
+
+    raw = WeakRaw(t=np.array([0.0, 1.0]), y=np.array([1.0, 2.0]))
+    raw_ref = weakref.ref(raw)
+    error = _error_with_idaklu_frame(raw, _model(1))
+    snapshot = summarize_idaklu_failure(error, FakePybamm)
+
+    del raw
+    del error
+    gc.collect()
+
+    assert raw_ref() is None
+    assert snapshot["status"] == "captured"
+    json.dumps(snapshot, allow_nan=False)

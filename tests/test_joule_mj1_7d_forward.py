@@ -17,6 +17,10 @@ class _FakeCallback:
     pass
 
 
+class _FakeSolverError(Exception):
+    pass
+
+
 class _FakeSolution:
     def __init__(self, steps):
         self.steps = list(steps)
@@ -656,6 +660,117 @@ def test_experiment_solver_error_callback_preserves_error_logs_and_stops_continu
     assert result["continuation_solution"] is None
     assert result["step_results"][2]["execution_status"] == "failed_active_phase"
     assert result["step_results"][3]["execution_status"] == "not_attempted"
+
+
+def test_idaklu_failure_context_capture_is_opt_in_and_keeps_original_error(monkeypatch):
+    import degradation.joule_mj1_idaklu_diagnostic as diagnostic
+
+    partial = _FakeSolution([object(), object()])
+    calls = []
+
+    def summarize(error, pybamm_module):
+        calls.append((error, pybamm_module))
+        return {"schema": "test", "status": "captured"}
+
+    monkeypatch.setattr(diagnostic, "summarize_idaklu_failure", summarize)
+
+    def solve(**kwargs):
+        callback = _callback_from(kwargs)
+        try:
+            raise _FakeSolverError("original IDAKLU failure")
+        except _FakeSolverError as error:
+            callback.on_experiment_error({
+                "error": error,
+                "cycle number": (1, 1),
+                "step number": (2, 6),
+                "step operating conditions": "Rest for 30 minutes",
+                "step duration": 1800.0,
+            })
+        return partial
+
+    runner, _ = _runner(solve)
+    runner.pybamm.SolverError = _FakeSolverError
+    runner.capture_idaklu_failure_context = True
+    result = _run(runner)
+
+    assert len(calls) == 1
+    assert calls[0][0].args == ("original IDAKLU failure",)
+    assert calls[0][1] is runner.pybamm
+    event = result["solver_error_event"]
+    assert event["idaklu_failure_context"] == {"schema": "test", "status": "captured"}
+    assert event["failed_active_phase"] == "CV1"
+    assert event["exception_message"] == "original IDAKLU failure"
+    assert result["failure_message"] == "_FakeSolverError: original IDAKLU failure"
+    assert "original IDAKLU failure" in result["failure_traceback"]
+    assert result["continuation_solution"] is None
+    json.dumps(event, allow_nan=False)
+
+
+def test_idaklu_failure_context_default_false_does_not_call_helper(monkeypatch):
+    import degradation.joule_mj1_idaklu_diagnostic as diagnostic
+
+    def unexpected_call(*args, **kwargs):
+        pytest.fail("default forward path must not call the IDAKLU snapshot helper")
+
+    monkeypatch.setattr(diagnostic, "summarize_idaklu_failure", unexpected_call)
+
+    def solve(**kwargs):
+        callback = _callback_from(kwargs)
+        try:
+            raise _FakeSolverError("ordinary solver error")
+        except _FakeSolverError as error:
+            callback.on_experiment_error({
+                "error": error,
+                "cycle number": (1, 1),
+                "step number": (2, 6),
+                "step operating conditions": "Rest for 30 minutes",
+            })
+        return _FakeSolution([object()])
+
+    runner, _ = _runner(solve)
+    runner.pybamm.SolverError = _FakeSolverError
+    result = _run(runner)
+
+    assert "idaklu_failure_context" not in result["solver_error_event"]
+    assert "idaklu_failure_context_error" not in result["solver_error_event"]
+    assert result["failure_message"] == "_FakeSolverError: ordinary solver error"
+
+
+def test_idaklu_failure_context_error_is_secondary_to_original_solver_error(monkeypatch):
+    import degradation.joule_mj1_idaklu_diagnostic as diagnostic
+
+    def fail_snapshot(*args, **kwargs):
+        raise LookupError("diagnostic lookup failed")
+
+    monkeypatch.setattr(diagnostic, "summarize_idaklu_failure", fail_snapshot)
+
+    def solve(**kwargs):
+        callback = _callback_from(kwargs)
+        try:
+            raise _FakeSolverError("primary IDAKLU failure")
+        except _FakeSolverError as error:
+            callback.on_experiment_error({
+                "error": error,
+                "cycle number": (1, 1),
+                "step number": (2, 6),
+                "step operating conditions": "Rest for 30 minutes",
+            })
+        return _FakeSolution([object()])
+
+    runner, _ = _runner(solve)
+    runner.pybamm.SolverError = _FakeSolverError
+    runner.capture_idaklu_failure_context = True
+    result = _run(runner)
+
+    event = result["solver_error_event"]
+    assert event["idaklu_failure_context_error"] == {
+        "exception_type": "LookupError",
+        "exception_message": "diagnostic lookup failed",
+    }
+    assert event["exception_message"] == "primary IDAKLU failure"
+    assert result["failure_message"] == "_FakeSolverError: primary IDAKLU failure"
+    assert "primary IDAKLU failure" in result["failure_traceback"]
+    assert result["continuation_solution"] is None
 
 
 def test_callback_solver_error_forces_failure_even_if_returned_steps_look_complete():

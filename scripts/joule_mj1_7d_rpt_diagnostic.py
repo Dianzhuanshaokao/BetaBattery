@@ -41,9 +41,15 @@ CONTEXT_INPUTS = {
     "previous_diagnostic_time_failure": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_diagnostic/time_ordering_failure.json",
 }
 IDAKLU_PURPOSE = "cell_1_nominal_rpt_batch_idaklu_comparison"
+IDAKLU_CONTEXT_PURPOSE = "cell_1_nominal_rpt_batch_idaklu_failure_context"
+IDAKLU_PURPOSES = (IDAKLU_PURPOSE, IDAKLU_CONTEXT_PURPOSE)
 IDAKLU_INPUTS = {
     "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_failure_context/terminal_audit.json",
     "runtime_diagnostic": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_failure_context/runtime_diagnostic.json",
+}
+IDAKLU_CONTEXT_INPUTS = {
+    "previous_idaklu_terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_solver_comparison/terminal_audit.json",
+    "previous_idaklu_summary": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_solver_comparison/summary.json",
 }
 IDAKLU_VERSIONS = {"pybamm": "26.4.3", "pybammsolvers": "0.6.0"}
 IDAKLU_METHOD_DIFFERENCES = [
@@ -57,7 +63,7 @@ IDAKLU_METHOD_DIFFERENCES = [
 
 def _validate_contract(config):
     purpose = config.get("purpose")
-    if purpose == IDAKLU_PURPOSE:
+    if purpose in IDAKLU_PURPOSES:
         _validate_idaklu_contract(config)
         return
     if config.get("execution_approved") is not True:
@@ -122,7 +128,7 @@ def _validate_idaklu_contract(config):
     expected = {
         **INPUTS,
         **IDAKLU_INPUTS,
-        "purpose": IDAKLU_PURPOSE,
+        "purpose": config["purpose"],
         "source_run": SOURCE_RUN,
         "source_case_name": "base",
         "source_completed_cycle": 100,
@@ -154,8 +160,12 @@ def _validate_idaklu_contract(config):
             "A separate explicit human execution authorization is required before any numeric call."
         ),
     }
+    if config["purpose"] == IDAKLU_CONTEXT_PURPOSE:
+        expected.update(IDAKLU_CONTEXT_INPUTS, capture_idaklu_failure_context=True,
+            diagnostic_instrumentation="observe_original_idaklu_solver_error_raw_state_only")
     _validate_fixed_fields(config, expected, "IDAKLU comparison")
-    allowed = (set(expected) | {f"{key}_sha256" for key in (*INPUTS, *IDAKLU_INPUTS)}
+    input_paths = _idaklu_input_paths(config)
+    allowed = (set(expected) | {f"{key}_sha256" for key in input_paths}
         | {"execution_approved", "execution_authorization", "budget_consumed",
            "scientific_method_approved", "effective_solver"})
     if set(config) != allowed:
@@ -171,11 +181,18 @@ def _validate_idaklu_contract(config):
         json.dumps(solver_contract["effective_options"], allow_nan=False)
     except (TypeError, ValueError) as exc:
         raise ValueError("IDAKLU effective options must be strict JSON") from exc
-    for key in (*INPUTS, *IDAKLU_INPUTS):
+    for key in input_paths:
         digest = config.get(f"{key}_sha256")
         if (type(digest) is not str or len(digest) != 64
                 or any(ch not in "0123456789abcdef" for ch in digest)):
             raise ValueError(f"IDAKLU comparison input SHA is invalid: {key}")
+
+
+def _idaklu_input_paths(config):
+    paths = {**INPUTS, **IDAKLU_INPUTS}
+    if config["purpose"] == IDAKLU_CONTEXT_PURPOSE:
+        paths.update(IDAKLU_CONTEXT_INPUTS)
+    return paths
 
 
 def _runtime_versions():
@@ -191,7 +208,7 @@ def _validate_runtime_versions(versions):
 
 
 def _make_solver(pybamm, config, base, versions=None):
-    if config["purpose"] != IDAKLU_PURPOSE:
+    if config["purpose"] not in IDAKLU_PURPOSES:
         return pybamm.CasadiSolver(mode="safe", rtol=base["solver"]["rtol"],
             atol=base["solver"]["atol"], max_step_decrease_count=5), None
     if versions is None:
@@ -233,8 +250,8 @@ def _make_solver(pybamm, config, base, versions=None):
 
 def _load_inputs(config):
     loaded = {}
-    if config.get("purpose") == IDAKLU_PURPOSE:
-        inputs = {**INPUTS, **IDAKLU_INPUTS}
+    if config.get("purpose") in IDAKLU_PURPOSES:
+        inputs = _idaklu_input_paths(config)
     else:
         inputs = {**INPUTS, **CONTEXT_INPUTS} if config.get("purpose") == CONTEXT_PURPOSE else INPUTS
     for key, relative in inputs.items():
@@ -245,7 +262,7 @@ def _load_inputs(config):
             loaded[key] = json.loads(path.read_text(encoding="utf-8"))
     if loaded["source_summary"].get("status") != "stopped_at_rpt_failure":
         raise ValueError("RPT diagnostic requires the specified terminal source")
-    if config.get("purpose") == IDAKLU_PURPOSE:
+    if config.get("purpose") in IDAKLU_PURPOSES:
         audit = loaded["terminal_audit"]
         runtime = loaded["runtime_diagnostic"]
         counts = audit.get("counts", {})
@@ -272,6 +289,23 @@ def _load_inputs(config):
                 or runtime_counts.get("m_cycles") != 0
                 or runtime_counts.get("accepted_batch_or_native_state") is not False):
             raise ValueError("IDAKLU comparison runtime diagnostic differs from the bound job snapshot")
+        if config["purpose"] == IDAKLU_CONTEXT_PURPOSE:
+            previous = loaded["previous_idaklu_terminal_audit"]
+            summary = loaded["previous_idaklu_summary"]
+            if (previous.get("slurm", {}).get("job_id") != "39149"
+                    or previous.get("slurm", {}).get("state") != "FAILED"
+                    or previous.get("budget_closed") is not True
+                    or previous.get("termination_kind") != "solver_error"
+                    or previous.get("counts", {}).get("accepted_batches") != 0
+                    or "IDA_CONV_FAIL" not in previous.get("failure", {}).get("message", "")
+                    or summary.get("status") != "stopped_at_rpt_batch_failure"
+                    or summary.get("rpt_batch_attempts") != 1
+                    or summary.get("rpt_step_attempts") != 2
+                    or summary.get("rpt_protocol_attempts") != 0
+                    or summary.get("m_cycle_attempts") != 0
+                    or previous.get("artifacts", {}).get("summary.json", {}).get("sha256")
+                        != config["previous_idaklu_summary_sha256"]):
+                raise ValueError("IDAKLU failure context requires the closed 39149 failure evidence")
     elif config.get("purpose") == CONTEXT_PURPOSE:
         if loaded["previous_diagnostic_summary"].get("status") != "stopped_at_rpt_batch_failure":
             raise ValueError("failure-context diagnostic requires the specified terminal diagnostic")
@@ -288,7 +322,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     config = json.loads(args.config.read_text(encoding="utf-8"))
     _validate_contract(config)
-    is_idaklu = config["purpose"] == IDAKLU_PURPOSE
+    is_idaklu = config["purpose"] in IDAKLU_PURPOSES
     if is_idaklu and config["execution_approved"] is not True:
         raise ValueError("IDAKLU comparison execution_approved requires separate human authorization")
     runtime_versions = None
@@ -374,6 +408,8 @@ def main(argv=None):
                     raise FileExistsError("time diagnostic evidence already exists")
                 publish(event_path, event)
                 publish(path, summary)
+            diagnostic_options = ({"capture_idaklu_failure_context": True}
+                if config["purpose"] == IDAKLU_CONTEXT_PURPOSE else {})
             runner = JouleMj1WettedDomainForward(full_parameter_values=candidate.parameter_values,
                 log10_7d_parameters=base["seven_d_log10"],
                 solver=solver if is_idaklu else pybamm.CasadiSolver(mode="safe",
@@ -381,7 +417,8 @@ def main(argv=None):
                     max_step_decrease_count=5),
                 handoff=checkpoint.handoff, max_step_duration=template.max_step_duration,
                 var_pts=template.var_pts, amount_tolerance_mol=domain["amount_tolerance_mol"],
-                volume_tolerance_m3=domain["volume_tolerance_m3"], progress_callback=progress)
+                volume_tolerance_m3=domain["volume_tolerance_m3"], progress_callback=progress,
+                **diagnostic_options)
             _write_runtime_manifest(output, args.config, reference, bundle)
             manifest_path = output / "source_manifest.json"
             manifest = json.loads(manifest_path.read_text())
@@ -393,7 +430,7 @@ def main(argv=None):
                 installed_solution_sha256=_sha256(Path(pybamm.__file__).parent / "solvers/solution.py"))
             if is_idaklu:
                 manifest.update(effective_solver=solver_provenance,
-                    input_sha256={key: config[f"{key}_sha256"] for key in (*INPUTS, *IDAKLU_INPUTS)},
+                    input_sha256={key: config[f"{key}_sha256"] for key in _idaklu_input_paths(config)},
                     method_differences=IDAKLU_METHOD_DIFFERENCES,
                     reference_casadi_solver=solver_provenance["reference_casadi_solver"],
                     budget_counters_before_first_call={"rpt_batch_attempts": 0, "rpt_step_attempts": 0,
@@ -421,6 +458,16 @@ def main(argv=None):
             record = {k: asdict(v) if hasattr(v, "__dataclass_fields__") else v for k, v in coupled.items()}
             record["forward"] = _record(solved, "rpt100_batch_1", arrays)
             summary["attempts"][0]["cycles"][0] = record
+            if config["purpose"] == IDAKLU_CONTEXT_PURPOSE:
+                error_event = record["forward"].get("solver_error_event") or {}
+                failure_context = error_event.get("idaklu_failure_context")
+                if failure_context is not None:
+                    try:
+                        publish(output / "idaklu_failure_context.json", failure_context)
+                    except Exception as exc:
+                        summary["failure_context_publication_error"] = {
+                            "exception_type": type(exc).__name__, "message": str(exc),
+                            "traceback": traceback.format_exc()}
             if record["accepted_for_continuation"]:
                 _save_accepted_response_state(solved, record, output, "rpt100_batch_1")
             np.savez_compressed(output / "trajectories.npz", **arrays)

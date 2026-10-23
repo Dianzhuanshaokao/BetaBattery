@@ -20,6 +20,12 @@ def idaklu_contract():
     return c
 
 
+def idaklu_context_contract():
+    c = json.loads((module.PROJECT_ROOT / "configs/joule_mj1_7d_rpt_idaklu_failure_context.json").read_text())
+    c.update(execution_approved=False, execution_authorization=None, budget_consumed=False)
+    return c
+
+
 def test_unapproved_diagnostic_refuses_before_checkpoint_backend_or_output(tmp_path, monkeypatch):
     c = contract()
     c["execution_approved"] = False
@@ -58,6 +64,57 @@ def test_idaklu_comparison_purpose_is_registered():
     assert c["scientific_method_approved"] is True
     assert c["execution_approved"] is False
     assert c["budget_consumed"] is False
+
+
+def test_idaklu_failure_context_purpose_is_registered_without_execution():
+    c = idaklu_context_contract()
+    module._validate_contract(c)
+    assert c["capture_idaklu_failure_context"] is True
+    assert c["execution_approved"] is False
+    assert module._load_inputs(c)[0]["solver"]["rtol"] == 1e-7
+
+
+def test_idaklu_failure_context_cannot_disable_observation():
+    c = idaklu_context_contract()
+    c["capture_idaklu_failure_context"] = False
+    with pytest.raises(ValueError):
+        module._validate_contract(c)
+
+
+@pytest.mark.parametrize("changed_key", ["previous_idaklu_terminal_audit", "previous_idaklu_summary"])
+def test_idaklu_failure_context_requires_terminal_predecessor_even_with_matching_hash(
+    tmp_path, monkeypatch, changed_key,
+):
+    import hashlib
+    c = idaklu_context_contract()
+    for key, relative in module._idaklu_input_paths(c).items():
+        path = tmp_path / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if key == "source_state":
+            path.write_bytes(b"synthetic checkpoint, never unpickled")
+        else:
+            payload = json.loads((module.PROJECT_ROOT / relative).read_text())
+            if key == changed_key:
+                if key == "previous_idaklu_terminal_audit":
+                    payload["budget_closed"] = False
+                else:
+                    payload["m_cycle_attempts"] = 1
+            path.write_text(json.dumps(payload))
+        c[key + "_sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+    stopped_audit_path = tmp_path / c["terminal_audit"]
+    stopped_audit = json.loads(stopped_audit_path.read_text())
+    stopped_audit["artifacts"]["runtime_diagnostic.json"]["sha256"] = c["runtime_diagnostic_sha256"]
+    stopped_audit_path.write_text(json.dumps(stopped_audit))
+    c["terminal_audit_sha256"] = hashlib.sha256(stopped_audit_path.read_bytes()).hexdigest()
+    audit_path = tmp_path / c["previous_idaklu_terminal_audit"]
+    audit = json.loads(audit_path.read_text())
+    audit["artifacts"]["summary.json"]["sha256"] = c["previous_idaklu_summary_sha256"]
+    audit_path.write_text(json.dumps(audit))
+    c["previous_idaklu_terminal_audit_sha256"] = hashlib.sha256(audit_path.read_bytes()).hexdigest()
+    monkeypatch.setattr(module, "PROJECT_ROOT", tmp_path)
+    monkeypatch.setattr(module, "load_nominal_rpt_method_contract", lambda path: {})
+    with pytest.raises(ValueError, match="closed 39149 failure evidence"):
+        module._load_inputs(c)
 
 
 def test_unapproved_idaklu_refuses_before_versions_inputs_backend_or_output(tmp_path, monkeypatch):
@@ -262,16 +319,19 @@ def test_idaklu_load_inputs_rejects_unclosed_terminal_evidence(tmp_path, monkeyp
         module._load_inputs(c)
 
 
-@pytest.mark.parametrize("accepted,execution_error", [(True, False), (False, False), (False, True)])
+@pytest.mark.parametrize("accepted,execution_error,publication_error", [
+    (True, False, False), (False, False, False), (False, True, False), (False, False, True)])
+@pytest.mark.parametrize("capture_context", [False, True])
 def test_idaklu_main_uses_one_registered_batch_and_keeps_failure_state_unpublished(
-    tmp_path, monkeypatch, accepted, execution_error,
+    tmp_path, monkeypatch, accepted, execution_error, publication_error, capture_context,
 ):
     from contextlib import nullcontext
     from types import SimpleNamespace
     import numpy as np
     import sys
 
-    c = idaklu_contract()
+    c = (idaklu_context_contract()
+        if capture_context else idaklu_contract())
     c.update(execution_approved=True,
         execution_authorization={"source": "test-only human authorization", "scope": "one synthetic call"})
     config_path = tmp_path / "contract.json"
@@ -304,6 +364,12 @@ def test_idaklu_main_uses_one_registered_batch_and_keeps_failure_state_unpublish
     def manifest(output, *args):
         (output / "source_manifest.json").write_text(json.dumps({"runtime_sources_sha256": {}}))
     monkeypatch.setattr(module, "_write_runtime_manifest", manifest)
+    original_publish = module._publish
+    def publish(path, payload):
+        if publication_error and path.name == "idaklu_failure_context.json":
+            raise OSError("synthetic diagnostic disk error")
+        original_publish(path, payload)
+    monkeypatch.setattr(module, "_publish", publish)
 
     solver_calls = []
     class CasadiAlgebraicSolver:
@@ -344,7 +410,9 @@ def test_idaklu_main_uses_one_registered_batch_and_keeps_failure_state_unpublish
                 raise OSError("synthetic IDAKLU execution failure")
             return {"cycle_number": 100, "batch": batch, "accepted_for_continuation": accepted,
                 "status": "completed" if accepted else "cycle_solver_failed",
-                "forward": {"status": "completed" if accepted else "failed"}}
+                "forward": {"status": "completed" if accepted else "failed",
+                    "solver_error_event": None if accepted else {
+                        "idaklu_failure_context": {"status": "synthetic_snapshot", "accepted": False}}}}
     monkeypatch.setattr(module, "JouleMj1WettedDomainForward", Runner)
     monkeypatch.setattr(module, "_record", lambda solved, *args: solved)
     monkeypatch.setattr(module, "_save_accepted_response_state", lambda *args: saves.append(args[-1]))
@@ -355,6 +423,7 @@ def test_idaklu_main_uses_one_registered_batch_and_keeps_failure_state_unpublish
     assert before[0] == after[0] and np.array_equal(before[1], after[1]) and before[2:] == after[2:]
     assert solver_calls == [{"rtol": base["solver"]["rtol"], "atol": base["solver"]["atol"]}]
     assert runner_kwargs[0]["solver"].__class__.__name__ == "IDAKLUSolver"
+    assert runner_kwargs[0].get("capture_idaklu_failure_context", False) is capture_context
     assert len(calls) == 1
     assert calls[0]["starting_solution"] is checkpoint.native_state
     assert calls[0]["batch"] == batch
@@ -381,6 +450,12 @@ def test_idaklu_main_uses_one_registered_batch_and_keeps_failure_state_unpublish
         "rpt_protocol_attempts": 0, "m_cycle_attempts": 0}
     assert manifest_data["final_scientific_status"] == summary["status"]
     assert not (output / "time_ordering_failure.json").exists()
+    assert (output / "idaklu_failure_context.json").exists() is (
+        capture_context and not accepted and not execution_error and not publication_error)
+    if capture_context and publication_error:
+        assert summary["status"] == "stopped_at_rpt_batch_failure"
+        assert summary["attempts"][0]["cycles"][0]["forward"]["status"] == "failed"
+        assert summary["failure_context_publication_error"]["exception_type"] == "OSError"
     with pytest.raises(FileExistsError):
         module.main(["--config", str(config_path), "--output-dir", str(output)])
 

@@ -48,8 +48,12 @@ def _solver_error_callback(
     progress_callback=None,
     forward_cycle_number=None,
     specs=(),
+    capture_idaklu_failure_context: bool = False,
 ) -> Any:
     """Create a callback recorder without importing PyBaMM at module import time."""
+
+    if type(capture_idaklu_failure_context) is not bool:
+        raise TypeError("capture_idaklu_failure_context must be a bool")
 
     callback_base = pybamm_module.callbacks.Callback
 
@@ -212,6 +216,25 @@ def _solver_error_callback(
                 "traceback": formatted_traceback,
                 **metadata,
             }
+            solver_error_type = getattr(pybamm_module, "SolverError", None)
+            if (
+                capture_idaklu_failure_context
+                and isinstance(solver_error_type, type)
+                and isinstance(error, solver_error_type)
+            ):
+                try:
+                    from degradation.joule_mj1_idaklu_diagnostic import (
+                        summarize_idaklu_failure,
+                    )
+
+                    self.event["idaklu_failure_context"] = summarize_idaklu_failure(
+                        error, pybamm_module
+                    )
+                except Exception as diagnostic_error:
+                    self.event["idaklu_failure_context_error"] = {
+                        "exception_type": type(diagnostic_error).__name__,
+                        "exception_message": str(diagnostic_error)[:200],
+                    }
             self._emit_progress("pybamm_experiment_solver_error", logs)
 
     return SolverErrorRecorder()
@@ -433,6 +456,7 @@ class JouleMj1SevenDForward:
         electrolyte_wetting_fraction: float | None = None,
         electrolyte_reaction_area_feedback: bool = False,
         progress_callback=None,
+        capture_idaklu_failure_context: bool = False,
     ) -> None:
         import pybamm
         from degradation.li2025_7d_parameters import build_li2025_7d_dfn
@@ -488,7 +512,10 @@ class JouleMj1SevenDForward:
         self.solver = solver
         if progress_callback is not None and not callable(progress_callback):
             raise TypeError("progress_callback must be callable")
+        if type(capture_idaklu_failure_context) is not bool:
+            raise TypeError("capture_idaklu_failure_context must be a bool")
         self.progress_callback = progress_callback
+        self.capture_idaklu_failure_context = capture_idaklu_failure_context
         self.max_step_duration = _duration_guard(max_step_duration)
         self.var_pts = None if var_pts is None else dict(var_pts)
         self._simulations: dict[str, Any] = {}
@@ -956,6 +983,9 @@ class JouleMj1SevenDForward:
             progress_callback=getattr(self, "progress_callback", None),
             forward_cycle_number=cycle_number,
             specs=specs,
+            capture_idaklu_failure_context=getattr(
+                self, "capture_idaklu_failure_context", False
+            ),
         )
         try:
             simulation = self._simulation(key, specs)

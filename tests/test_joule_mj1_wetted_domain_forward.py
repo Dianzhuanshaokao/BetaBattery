@@ -14,7 +14,8 @@ from degradation.joule_mj1_dryout_bridge import DryoutBoundary
 from degradation.joule_mj1_wetted_domain_boundary import AccessibleDomainBoundary
 
 
-def test_wetted_runner_forwards_optional_solver_progress_without_solving(monkeypatch):
+@pytest.mark.parametrize("capture_context", [False, True])
+def test_wetted_runner_forwards_optional_solver_progress_without_solving(monkeypatch, capture_context):
     import degradation.joule_mj1_wetted_domain_forward as module
     from degradation.joule_mj1_7d_forward import JouleMj1SevenDForward
     solid = SolidLithiumInventory(.08, .07, 1e-4, 2e-4, 1e-6, 2e-6)
@@ -29,8 +30,10 @@ def test_wetted_runner_forwards_optional_solver_progress_without_solving(monkeyp
         full_parameter_values={}, log10_7d_parameters=[], solver=object(),
         handoff=handoff, amount_tolerance_mol=2e-9, volume_tolerance_m3=1e-11,
         max_step_duration="48 hours", var_pts={}, progress_callback=callback,
+        capture_idaklu_failure_context=capture_context,
     )
     assert calls[0]["progress_callback"] is callback
+    assert calls[0]["capture_idaklu_failure_context"] is capture_context
 
 
 @pytest.mark.parametrize("liquid_error,volume_error", [(0., 0.), (3e-9, 0.), (0., 2e-11)])
