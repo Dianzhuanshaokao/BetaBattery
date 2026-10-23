@@ -492,3 +492,5 @@ SOC源接口已交付并经2项CPU测试RED→GREEN：保留(6,2,18)原始增量
 elapsed22:36时Luna仍确认RUNNING/c4，只有1批接受，首个0.5C四步批次运行中，M尝试0。仅一次15秒上限的sstat读取未给出可用CPU/RSS/I/O数据（AveCPU为异常值），不据此判挂起/失败；没有新srun或计算。内部数值告警保留到终态诊断，不放宽solver/门、不取消/重提。后续0.5C、M101及完整7D目标仍待运行和科学合同验收。
 
 下一轮继续同一live job，最近Luna实际核对elapsed26:18仍RUNNING/c4、接受1批2步、M尝试0；running条目的索引在内嵌batch.batch_index，确认为1。根对c4作一次20秒上限的SSH只读ps查询，超时退出124、未得到PID，未新建srun或控制job。独立Luna数值审阅已结束：安装版PyBaMM26.4.3 safe模式将时间网格减去t_min，故stderr极小t/h只反映当前CasADi窗口，不能证明协议绝对时间不推进；max_step_decrease_count=5约束外层连续积分减步，不是IDAS hmin。代码缺少显式正dt下限属于静态风险，不是当前job原因证据。终态归因须读calculate_consistent_state/减步耗尽/NamedForwardEventError对应完整traceback与failed_active_phase/step_results；没有修改solver或重复求解，当前为verified wait。
+
+SSH/sstat没有有效进程数据后，根在39065原分配内只读运行ps与stdlib /proc采样，39065.0/.1各2秒COMPLETED/0；无新job、无模型导入/ODE/DAE或预算重试。确认Python907839为运行态，1.0013346秒样本CPU增加1.0秒、读写计数0，累计进程CPU1878.37秒不是整场CPU统计；仅排除该样本的I/O睡眠，不能证明协议全局时间推进。Luna在elapsed43:42仍确认主job RUNNING/c4，batch0已接受2步、batch1未终态、M0。[小型诊断JSON](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/runtime_diagnostic.json)保留查询范围/两个step/限制，原源和输入继续冻结，不再重复SSH/进程诊断；继续由Luna轮询至批次/失败/终态变化。

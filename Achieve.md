@@ -16,6 +16,8 @@ Luna在elapsed22:36仍确认同一job RUNNING/c4，首个0.5C四步批次未终�
 
 后续Luna只读数值审阅核对了安装版26.4.3的时间平移与减步循环：日志t/h为积分窗口内部值，不能直接解释为协议绝对时间或无进度证明；外层减步上限5不定义IDAS hmin。当前归因仍缺终态完整traceback/活动实验步，不能凭静态推进下限风险修solver。一次20秒上限的SSH只读ps查询超时，未取得PID，未启动额外Slurm步骤或求解；原job在elapsed26:18仍被实际核实RUNNING。该审阅无测试/DFN调用，完成已结束。
 
+后续为取得有效进程证据，根在同一分配内执行39065.0只读ps及39065.1纯stdlib /proc采样，各2秒COMPLETED/0，未增加Slurm作业或数值调用。Python907839在1.0013346秒样本内CPU增加1.0秒、两端R态、读写计数增量0，证明该样本在计算，不能推断整场全局时间或最终CPU成本；主job在elapsed43:42仍RUNNING。小型[运行诊断](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/runtime_diagnostic.json)作为必要证据保留，未生成临时脚本或修改运行源；完整批次仍待终态，不判失败或重提。
+
 ## 2026-10-23 名义电压代理RPT：方法批准后的代码交付
 
 **状态：experimental；本阶段代码/组件验证完成，实际新协议求解与7D识别未完成。** 用户已批准方法和代码开发，不授权新求解或训练。对应Issue #15保持开放，本轮未向GitHub写入。

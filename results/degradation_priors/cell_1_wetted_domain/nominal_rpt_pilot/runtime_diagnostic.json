@@ -1,0 +1,78 @@
+{
+  "kind": "in_flight_read_only_process_diagnostic",
+  "recorded_time_utc": "2026-10-23T01:47:27.364180+00:00",
+  "slurm_job_id": 39065,
+  "node": "c4",
+  "scientific_source_and_input_modified": false,
+  "extra_ode_or_dae_calls": 0,
+  "extra_slurm_jobs": 0,
+  "same_existing_allocation_used": true,
+  "ssh_ps_query": {
+    "timeout_seconds": 20,
+    "exit_code": 124,
+    "python_pid_obtained": false,
+    "main_job_cancelled_or_restarted": false
+  },
+  "diagnostic_steps": [
+    {
+      "step_id": "39065.0",
+      "command": "ps -u current_user;PID/PPID/state/elapsed/CPU/MEM/comm only",
+      "scheduler_status": "COMPLETED",
+      "exit_code": "0:0",
+      "elapsed_seconds": 2,
+      "start_cluster_local": "2026-10-23T09:43:26",
+      "end_cluster_local": "2026-10-23T09:43:28"
+    },
+    {
+      "step_id": "39065.1",
+      "command": "stdlib-only read of /proc/907839/stat and io twice,one-second interval",
+      "scheduler_status": "COMPLETED",
+      "exit_code": "0:0",
+      "elapsed_seconds": 2,
+      "start_cluster_local": "2026-10-23T09:45:04",
+      "end_cluster_local": "2026-10-23T09:45:06"
+    }
+  ],
+  "python_process": {
+    "pid": 907839,
+    "parent_pid": 907817,
+    "ps_state": "Rl",
+    "elapsed_seconds_at_ps": 2441,
+    "lifetime_cpu_percent_at_ps": 72.9,
+    "memory_percent_at_ps": 0.2
+  },
+  "proc_sample": {
+    "state_before": "R",
+    "state_after": "R",
+    "sample_seconds": 1.0013345619663596,
+    "cpu_seconds_delta": 1.0,
+    "cpu_seconds_since_process_start": 1878.37,
+    "read_bytes_delta": 0,
+    "write_bytes_delta": 0,
+    "rchar_delta": 0,
+    "wchar_delta": 0
+  },
+  "summary_at_recording": {
+    "status": "rpt_running",
+    "accepted_rpt_batches": 1,
+    "completed_rpt_steps": 2,
+    "rpt_protocol_attempts": 1,
+    "m_cycle_attempts": 0,
+    "current_batch_index": 1
+  },
+  "interpretation": {
+    "sample_indicates_active_cpu_work": true,
+    "io_sleep_observed_during_sample": false,
+    "solver_global_time_progress_known": false,
+    "protocol_success_inferred": false,
+    "scientific_failure_cause_determined": false,
+    "pre_summary_startup_wait_cause_determined": false,
+    "process_cpu_sample_is_not_whole_job_cpu_usage": true
+  },
+  "limits": [
+    "single one-second sample cannot describe the whole job",
+    "internal IDAS t/h uses shifted integration windows,not full protocol time",
+    "diagnostic ps/python3 steps are not RPT/M attempts",
+    "numerical/source acceptance still depends on terminal summary and original gates"
+  ]
+}

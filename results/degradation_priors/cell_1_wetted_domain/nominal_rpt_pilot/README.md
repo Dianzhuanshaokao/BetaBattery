@@ -28,3 +28,5 @@ runtime manifest记录git_head=cdb43c9d8f0904468141137ae987ec468b9f1fe5；提交
 batch0原生末态`rpt100_batch_0_state.pkl`为8004851字节、SHA256 `422827c827e996ea6b6361a81039c0377430e56591afcb69f3b88342ac912843`。根以当前SHA绑定summary/manifest、显式batch_index=0经共享loader独立重载，186×1状态全有限；scope=protocol_batch、full_rpt_protocol_complete=false、next_m_cycle=None，并验证M101来源门拒绝该单批状态。此核对没有调用ODE/DAE，只证明这个已接受批次的保存/读取与门语义，不证明后续0.5C模式或M101完成。
 
 独立只读数值审阅以提交快照绑定的安装版PyBaMM26.4.3为准：safe积分网格使用`t_eval-t_min`，因此stderr中极小t/h是窗口内部量，不足以证明协议绝对时间未推进；减步上限5不是IDAS最小步长。当前没有终态traceback/活动step证据来归因，不能据静态代码风险更改solver。终态后需结合forward.failure_traceback、solver_error_event、failed_active_phase及step_results区分初始代数失败、积分减步耗尽和命名事件未完成。
+
+[运行中进程诊断](runtime_diagnostic.json)保留两个在原分配内完成的只读步骤39065.0（ps）与39065.1（stdlib /proc采样），各2秒/exit0，不是RPT/M或新作业。Python907839在1.0013346秒样本内保持R态、CPU增加1.0秒，读写计数增量0，证明该样本正在计算；不证明整段协议时间推进或完整CPU成本。诊断时主job仍RUNNING/c4，summary仅1批2步接受、batch1运行、M0。SSH只读ps此前20秒超时，未改变主job；启动等待原因和数值困难原因仍未确定，不放宽门或重提。
