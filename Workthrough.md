@@ -590,3 +590,11 @@ Luna完成限定只读审计并结束：pp26.4.3、pybammsolvers0.6.0的IDAKLU n
 95f0b4a取证交付及其后多轮续行中，同一停止规则/IDAKLU方法确认已连续至少三轮未答复。已完成实际微小正窗口取证、源与容差核验、IDAKLU空接口审计、编排库和322项相关检查；后续方法实现依根§7需明确科学选择，当前没有可独立推进该阶段的授权工作。目标登记blocked，完整“补全缺口，打通7D仿真闭环”保留，未完成项仍包括完整名义RPT、7D统计/训练合同、posterior及候选P2D闭环。
 
 39147仍属原有效授权，最新Luna实际查询为RUNNING/04:06:46、REST1 step2/4、无时间异常；原配置execution_approved=true、budget_consumed=false、源/输入继续冻结。blocked只登记后续方法决策门，未取消/暂停作业、未关闭预算；Luna继续现有只读监控，终态或新的用户决策到来后按实际状态恢复相应处理。不重复发出确认，也不把自动续行当作科学选择答复。本轮仅更新双文档，无新测试、代码、目录或数值调用。
+
+### 用户批准停止39147与IDAKLU方法开发，决策门解除
+
+用户明确选择“停止39147并开发IDAKLU对照”，只授权停止和方法/代码开发，不授权新求解。根先确认原job RUNNING/04:41:08后单次scancel，Luna与根独立核实CANCELLED by1102、04:41:15、20:30:33集群本地；batch0:15于次秒结束。按operator_stop记录，不伪造SolverError，原summary/running状态、manifest、原始栈与日志均保留；真实1批/0整场RPT/0M，无接受state或trajectory文件，预算已关闭，未用步骤不可复用。
+
+[终态审计](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_failure_context/terminal_audit.json)核验新代码编辑前54源/29输入/7安装源匹配及runtime49源对应；旧配置只改execution_approved/budget_consumed，执行时原配置由d71ab03恢复。18.75为分配核小时，实际job CPU/RSS记账仍不可用。原轮询Luna已终态结束；新Luna仅拥有原单批CLI/对应正式测试及独立IDAKLU comparison配置，复用原Slurm，禁止真实求解、训练或再spawn；根拥有终态/文档及准备核验。
+
+后续按RED→GREEN实现严格注册的IDAKLU分支，冻结pp26.4.3/pybammsolvers0.6.0与默认有效选项，不传Casadi减步次数；同一SHA接受源/候选、rtol1e−7/atol1e−12、网格5/3/5/10/10及2e−9 mol/体积/物理门不变，协议period保持。算法、代数一致初值与输出采样差异显式记录，7D统计方法不变；新合同execution_approved=false，完成无求解验证后再请求独立数值预算。完整目标恢复active，仍未形成完整RPT或7D posterior。

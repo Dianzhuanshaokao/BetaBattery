@@ -1,5 +1,13 @@
 # 完成记录
 
+## 2026-10-23 39147操作员终止与预算关闭
+
+**状态：CANCELLED／operator_stop；方法开发阻塞已解除，新求解未批准。** 用户明确批准后，根在RUNNING/04:41:08核查后单次scancel；独立Slurm核验04:41:15、20:30:33集群本地、主0:0／batch0:15、Requeue0/Restarts0。原summary保留取消前rpt_batch_running/REST1开始，未构造SolverError或接受态。
+
+[终态审计](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_failure_context/terminal_audit.json)核验54源/29输入/7安装源和runtime49源对应，1批/0整场RPT/0M、无native/trajectory。原配置关闭只改两字段，执行时合同由d71ab03恢复，未用预算不可复用；18.75分配核小时，实际CPU/RSS不可用。raw/原始快照/manifest/日志继续保留，仅小型审计入Git。
+
+原轮询Luna已结束，新Luna开始有界IDAKLU入口开发，复用现有CLI/Slurm，保留科学值和接受门；仅获方法/代码批准，未启动任何新数值运行。
+
 ## 2026-10-23 后续方法开发等待决策
 
 **状态：目标登记blocked；39147原授权诊断继续运行。** 停止规则/IDAKLU方法确认自95f0b4a交付后已连续至少三轮未获答复，取证、空接口审计及独立代码交付均已完成。依据根§7，后续方法实现等待明确选择；完整7D目标未验收，未新增solver实现或数值预算。
