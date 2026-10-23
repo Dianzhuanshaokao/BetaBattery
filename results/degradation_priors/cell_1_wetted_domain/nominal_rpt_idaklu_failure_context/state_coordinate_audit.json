@@ -1,0 +1,561 @@
+{
+  "kind": "cell_1_native_failure_state_coordinate_decode_audit",
+  "source_snapshot": "idaklu_failure_context.json",
+  "source_sha256": "d78b5aad4f6fe4f47ba9929a7f3cc8c9ab68619da990cd9d76dc0cdc7234a6ae",
+  "source_sha256_algorithm": "SHA-256 of original captured JSON bytes",
+  "pybamm_version": "26.4.3",
+  "conversion_contract": {
+    "formula": "coordinate = reference + scale * raw_scaled_state",
+    "evidence": [
+      "expression_tree/variable.py:49-56",
+      "discretisations/discretisation.py:1127-1143",
+      "expression_tree/state_vector.py:284-302",
+      "parameters/parameter_substitutor.py:97-127,264-278"
+    ],
+    "only_available_finite_numeric_factors_used": true,
+    "no_symbolic_evaluation": true,
+    "no_model_construction_or_solver_calls": true
+  },
+  "installed_source_sha256": {
+    "expression_tree/variable.py": "26a0970048c74bb121c8464e64aaa598162788c8557202d985582d586664da9f",
+    "expression_tree/state_vector.py": "4b30291a39bd24f6e4c63f04e0c929ebf578d5d07d6efdb1b452645f2d7dd61c",
+    "expression_tree/concatenations.py": "dbf476772cce2ac2131a68e685492d83b74b2d1f0775fceb3ebb581f232d12d6",
+    "discretisations/discretisation.py": "85e739ae75244ee74594749627689ca028cf046d579625f9b49c424a5b6260a4",
+    "parameters/parameter_substitutor.py": "364c8f8a0ae67aa2ea28ee442775036020e45634c43eaa35d36c98c6cebdd22d",
+    "simulation/base_simulation.py": "5ed0b147ef8b8b461f1b757cec488e61218af68ba060840dc58a62d8ce8fc673"
+  },
+  "native_returned_state_count": 185,
+  "all_last_raw_state_values_finite": true,
+  "slice_entry_count": 25,
+  "variables": [
+    {
+      "entry_index": 0,
+      "name": "Discharge capacity [A.h]",
+      "slices": [
+        {
+          "start": 0,
+          "stop": 1,
+          "step": null
+        }
+      ],
+      "coordinate_values_available": true,
+      "scale": 1.0,
+      "reference": 0.0,
+      "coordinate_count": 1,
+      "minimum": 1.780512883612582,
+      "maximum": 1.780512883612582,
+      "negative_count": 0,
+      "physical_acceptance_evaluated": false
+    },
+    {
+      "entry_index": 1,
+      "name": "Throughput capacity [A.h]",
+      "slices": [
+        {
+          "start": 1,
+          "stop": 2,
+          "step": null
+        }
+      ],
+      "coordinate_values_available": true,
+      "scale": 1.0,
+      "reference": 0.0,
+      "coordinate_count": 1,
+      "minimum": 4.5889349543548414,
+      "maximum": 4.5889349543548414,
+      "negative_count": 0,
+      "physical_acceptance_evaluated": false
+    },
+    {
+      "entry_index": 2,
+      "name": "Negative particle crack length [m]",
+      "slices": [
+        {
+          "start": 2,
+          "stop": 7,
+          "step": null
+        }
+      ],
+      "coordinate_values_available": true,
+      "scale": 2e-08,
+      "reference": 0.0,
+      "coordinate_count": 5,
+      "minimum": 2.0000000739258828e-08,
+      "maximum": 2.0000000779461655e-08,
+      "negative_count": 0,
+      "physical_acceptance_evaluated": false
+    },
+    {
+      "entry_index": 3,
+      "name": "Loss of lithium due to loss of active material in negative electrode [mol]",
+      "slices": [
+        {
+          "start": 7,
+          "stop": 8,
+          "step": null
+        }
+      ],
+      "coordinate_values_available": true,
+      "scale": 1.0,
+      "reference": 0.0,
+      "coordinate_count": 1,
+      "minimum": 4.3750819534291374e-07,
+      "maximum": 4.3750819534291374e-07,
+      "negative_count": 0,
+      "physical_acceptance_evaluated": false
+    },
+    {
+      "entry_index": 4,
+      "name": "Negative electrode active material volume fraction",
+      "slices": [
+        {
+          "start": 8,
+          "stop": 13,
+          "step": null
+        }
+      ],
+      "coordinate_values_available": true,
+      "scale": 1.0,
+      "reference": 0.0,
+      "coordinate_count": 5,
+      "minimum": 0.6511139148902183,
+      "maximum": 0.651114079369685,
+      "negative_count": 0,
+      "physical_acceptance_evaluated": false
+    },
+    {
+      "entry_index": 5,
+      "name": "Loss of lithium due to loss of active material in positive electrode [mol]",
+      "slices": [
+        {
+          "start": 13,
+          "stop": 14,
+          "step": null
+        }
+      ],
+      "coordinate_values_available": true,
+      "scale": 1.0,
+      "reference": 0.0,
+      "coordinate_count": 1,
+      "minimum": 1.4107254241131794e-26,
+      "maximum": 1.4107254241131794e-26,
+      "negative_count": 0,
+      "physical_acceptance_evaluated": false
+    },
+    {
+      "entry_index": 6,
+      "name": "Positive electrode active material volume fraction",
+      "slices": [
+        {
+          "start": 14,
+          "stop": 19,
+          "step": null
+        }
+      ],
+      "coordinate_values_available": true,
+      "scale": 1.0,
+      "reference": 0.0,
+      "coordinate_count": 5,
+      "minimum": 0.5671648979187012,
+      "maximum": 0.5671648979187012,
+      "negative_count": 0,
+      "physical_acceptance_evaluated": false
+    },
+    {
+      "entry_index": 7,
+      "name": "Negative particle concentration [mol.m-3]",
+      "slices": [
+        {
+          "start": 19,
+          "stop": 69,
+          "step": null
+        }
+      ],
+      "coordinate_values_available": true,
+      "scale": 42102.0,
+      "reference": 0.0,
+      "coordinate_count": 50,
+      "minimum": 8031.256057601511,
+      "maximum": 17067.348746764925,
+      "negative_count": 0,
+      "physical_acceptance_evaluated": false
+    },
+    {
+      "entry_index": 8,
+      "name": "Positive particle concentration [mol.m-3]",
+      "slices": [
+        {
+          "start": 69,
+          "stop": 119,
+          "step": null
+        }
+      ],
+      "coordinate_values_available": true,
+      "scale": 50975.0,
+      "reference": 0.0,
+      "coordinate_count": 50,
+      "minimum": 31343.740994841944,
+      "maximum": 31344.57676034155,
+      "negative_count": 0,
+      "physical_acceptance_evaluated": false
+    },
+    {
+      "entry_index": 9,
+      "name": "Negative electrode porosity times concentration [mol.m-3]",
+      "slices": [
+        {
+          "start": 119,
+          "stop": 124,
+          "step": null
+        }
+      ],
+      "coordinate_values_available": true,
+      "scale": 1200.0,
+      "reference": 0.0,
+      "coordinate_count": 5,
+      "minimum": 323.62847559668177,
+      "maximum": 323.91283599840375,
+      "negative_count": 0,
+      "physical_acceptance_evaluated": false
+    },
+    {
+      "entry_index": 10,
+      "name": "Separator porosity times concentration [mol.m-3]",
+      "slices": [
+        {
+          "start": 124,
+          "stop": 127,
+          "step": null
+        }
+      ],
+      "coordinate_values_available": true,
+      "scale": 1200.0,
+      "reference": 0.0,
+      "coordinate_count": 3,
+      "minimum": 472.3127700502813,
+      "maximum": 472.3134791625071,
+      "negative_count": 0,
+      "physical_acceptance_evaluated": false
+    },
+    {
+      "entry_index": 11,
+      "name": "Positive electrode porosity times concentration [mol.m-3]",
+      "slices": [
+        {
+          "start": 127,
+          "stop": 132,
+          "step": null
+        }
+      ],
+      "coordinate_values_available": true,
+      "scale": 1200.0,
+      "reference": 0.0,
+      "coordinate_count": 5,
+      "minimum": 432.6543190611954,
+      "maximum": 432.6764111553924,
+      "negative_count": 0,
+      "physical_acceptance_evaluated": false
+    },
+    {
+      "entry_index": 12,
+      "name": "Porosity times concentration [mol.m-3]",
+      "slices": [
+        {
+          "start": 119,
+          "stop": 132,
+          "step": null
+        }
+      ],
+      "coordinate_values_available": true,
+      "scale": 1200.0,
+      "reference": 0.0,
+      "coordinate_count": 13,
+      "minimum": 323.62847559668177,
+      "maximum": 472.3134791625071,
+      "negative_count": 0,
+      "physical_acceptance_evaluated": false
+    },
+    {
+      "entry_index": 13,
+      "name": "Negative SEI concentration [mol.m-3]",
+      "slices": [
+        {
+          "start": 132,
+          "stop": 137,
+          "step": null
+        }
+      ],
+      "coordinate_values_available": true,
+      "scale": 24.279599064589146,
+      "reference": 0.0,
+      "coordinate_count": 5,
+      "minimum": 24.448358076127118,
+      "maximum": 24.467904763731354,
+      "negative_count": 0,
+      "physical_acceptance_evaluated": false
+    },
+    {
+      "entry_index": 14,
+      "name": "Negative SEI on cracks concentration [mol.m-3]",
+      "slices": [
+        {
+          "start": 137,
+          "stop": 142,
+          "step": null
+        }
+      ],
+      "coordinate_values_available": true,
+      "scale": 24.279599064589146,
+      "reference": 0.0,
+      "coordinate_count": 5,
+      "minimum": 5.471430391546547,
+      "maximum": 5.780777345862705,
+      "negative_count": 0,
+      "physical_acceptance_evaluated": false
+    },
+    {
+      "entry_index": 15,
+      "name": "Negative lithium plating concentration [mol.m-3]",
+      "slices": [
+        {
+          "start": 142,
+          "stop": 147,
+          "step": null
+        }
+      ],
+      "coordinate_values_available": true,
+      "scale": 1e-05,
+      "reference": 0.0,
+      "coordinate_count": 5,
+      "minimum": 7.6633710043815135,
+      "maximum": 12.855712926377599,
+      "negative_count": 0,
+      "physical_acceptance_evaluated": false
+    },
+    {
+      "entry_index": 16,
+      "name": "Negative dead lithium concentration [mol.m-3]",
+      "slices": [
+        {
+          "start": 147,
+          "stop": 152,
+          "step": null
+        }
+      ],
+      "coordinate_values_available": true,
+      "scale": 1e-05,
+      "reference": 0.0,
+      "coordinate_count": 5,
+      "minimum": 0.027292385986607968,
+      "maximum": 0.030823317623155606,
+      "negative_count": 0,
+      "physical_acceptance_evaluated": false
+    },
+    {
+      "entry_index": 17,
+      "name": "Total negative electrode interfacial current density variable [A.m-2]",
+      "slices": [
+        {
+          "start": 152,
+          "stop": 157,
+          "step": null
+        }
+      ],
+      "coordinate_values_available": true,
+      "scale": 1.0,
+      "reference": 0.0,
+      "coordinate_count": 5,
+      "minimum": -0.021765389405504883,
+      "maximum": 0.02973874965269377,
+      "negative_count": 3,
+      "physical_acceptance_evaluated": false
+    },
+    {
+      "entry_index": 18,
+      "name": "Total positive electrode interfacial current density variable [A.m-2]",
+      "slices": [
+        {
+          "start": 157,
+          "stop": 162,
+          "step": null
+        }
+      ],
+      "coordinate_values_available": true,
+      "scale": 1.0,
+      "reference": 0.0,
+      "coordinate_count": 5,
+      "minimum": -0.0010941124734072073,
+      "maximum": 0.0010740476029427904,
+      "negative_count": 2,
+      "physical_acceptance_evaluated": false
+    },
+    {
+      "entry_index": 19,
+      "name": "Negative electrode potential [V]",
+      "slices": [
+        {
+          "start": 162,
+          "stop": 167,
+          "step": null
+        }
+      ],
+      "coordinate_values_available": true,
+      "scale": 1.0,
+      "reference": 0.0,
+      "coordinate_count": 5,
+      "minimum": -1.9531159419175593e-07,
+      "maximum": -3.755535003462176e-17,
+      "negative_count": 5,
+      "physical_acceptance_evaluated": false
+    },
+    {
+      "entry_index": 20,
+      "name": "Positive electrode potential [V]",
+      "slices": [
+        {
+          "start": 167,
+          "stop": 172,
+          "step": null
+        }
+      ],
+      "coordinate_values_available": true,
+      "scale": 1.0,
+      "reference": 4.168226109959706,
+      "coordinate_count": 5,
+      "minimum": 3.656511539165706,
+      "maximum": 3.6565117170406376,
+      "negative_count": 0,
+      "physical_acceptance_evaluated": false
+    },
+    {
+      "entry_index": 21,
+      "name": "Negative electrolyte potential [V]",
+      "slices": [
+        {
+          "start": 172,
+          "stop": 177,
+          "step": null
+        }
+      ],
+      "coordinate_values_available": true,
+      "scale": 1.0,
+      "reference": -0.08227740242162235,
+      "coordinate_count": 5,
+      "minimum": -0.11948520257814399,
+      "maximum": -0.11923880690739423,
+      "negative_count": 5,
+      "physical_acceptance_evaluated": false
+    },
+    {
+      "entry_index": 22,
+      "name": "Separator electrolyte potential [V]",
+      "slices": [
+        {
+          "start": 177,
+          "stop": 180,
+          "step": null
+        }
+      ],
+      "coordinate_values_available": true,
+      "scale": 1.0,
+      "reference": -0.08227740242162235,
+      "coordinate_count": 3,
+      "minimum": -0.11923860360494415,
+      "maximum": -0.11923850794188465,
+      "negative_count": 3,
+      "physical_acceptance_evaluated": false
+    },
+    {
+      "entry_index": 23,
+      "name": "Positive electrolyte potential [V]",
+      "slices": [
+        {
+          "start": 180,
+          "stop": 185,
+          "step": null
+        }
+      ],
+      "coordinate_values_available": true,
+      "scale": 1.0,
+      "reference": -0.08227740242162235,
+      "coordinate_count": 5,
+      "minimum": -0.11923839743490469,
+      "maximum": -0.11922900082835951,
+      "negative_count": 5,
+      "physical_acceptance_evaluated": false
+    },
+    {
+      "entry_index": 24,
+      "name": "Electrolyte potential [V]",
+      "slices": [
+        {
+          "start": 172,
+          "stop": 185,
+          "step": null
+        }
+      ],
+      "coordinate_values_available": true,
+      "scale": 1.0,
+      "reference": -0.08227740242162235,
+      "coordinate_count": 13,
+      "minimum": -0.11948520257814399,
+      "maximum": -0.11922900082835951,
+      "negative_count": 13,
+      "physical_acceptance_evaluated": false
+    }
+  ],
+  "aliasing": {
+    "unique_raw_indices_covered": 185,
+    "raw_indices_covered_more_than_once": [
+      119,
+      120,
+      121,
+      122,
+      123,
+      124,
+      125,
+      126,
+      127,
+      128,
+      129,
+      130,
+      131,
+      172,
+      173,
+      174,
+      175,
+      176,
+      177,
+      178,
+      179,
+      180,
+      181,
+      182,
+      183,
+      184
+    ],
+    "parent_child_entries_not_summed": true,
+    "names_not_used_as_unique_identity": true
+  },
+  "time_evidence": {
+    "last_returned_time_s": 3140.658969463359,
+    "reported_failure_time_s": 3140.65896946336,
+    "reported_failure_h_s": 2.70493375774639e-70,
+    "reported_time_ulp_s": 4.547473508864641e-13,
+    "last_returned_to_reported_time_gap_s": 9.094947017729282e-13,
+    "reported_h_less_than_time_ulp": true,
+    "reported_double_t_plus_h_equals_t": true,
+    "interpretation": "arithmetic on stderr-reported doubles;not a kernel trace of the rejected internal step"
+  },
+  "scope": "last returned state coordinates only;not a full-history or physical acceptance screen",
+  "limitations": [
+    "No mesh/domain coordinates are retained;do not compute spatial means or lithium inventories.",
+    "Overlapping parent/child slice aliases must not be counted twice.",
+    "Variable names alone do not establish physical units,identity,current or time.",
+    "Positive finite endpoint values do not exclude earlier violations.",
+    "Native last returned sample is not proven to equal exact failure state.",
+    "No7D posterior or full RPT/M closure."
+  ],
+  "parameter_truth_available": false,
+  "verdict_emitted": false
+}

@@ -191,9 +191,15 @@ def test_legacy_consumed_diagnostic_budget_remains_closed():
         module._validate_contract(c)
 
 
-def test_consumed_idaklu_budget_rejects_before_versions_inputs_or_output(tmp_path, monkeypatch):
-    c = json.loads((module.PROJECT_ROOT / "configs/joule_mj1_7d_rpt_solver_comparison.json").read_text())
-    assert c["budget_consumed"]["slurm_job_id"] == "39149"
+@pytest.mark.parametrize("config_name,job_id", [
+    ("joule_mj1_7d_rpt_solver_comparison.json", "39149"),
+    ("joule_mj1_7d_rpt_idaklu_failure_context.json", "39150"),
+])
+def test_consumed_idaklu_budget_rejects_before_versions_inputs_or_output(
+    tmp_path, monkeypatch, config_name, job_id,
+):
+    c = json.loads((module.PROJECT_ROOT / "configs" / config_name).read_text())
+    assert c["budget_consumed"]["slurm_job_id"] == job_id
     c["execution_approved"] = True
     path = tmp_path / "closed_contract.json"
     path.write_text(json.dumps(c))

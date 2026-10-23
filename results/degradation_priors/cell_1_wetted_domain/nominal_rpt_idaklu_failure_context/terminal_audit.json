@@ -1,0 +1,204 @@
+{
+  "kind": "cell_1_native_idaklu_failure_observation_terminal_audit",
+  "audit_time_utc": "2026-10-23T13:30:14.355238+00:00",
+  "slurm": {
+    "job_id": "39150",
+    "state": "FAILED",
+    "exit_code": "1:0",
+    "elapsed_s": 370,
+    "start_cluster_local": "2026-10-23T21:20:00",
+    "end_cluster_local": "2026-10-23T21:26:10",
+    "node": "c10",
+    "partition": "CPUcompute",
+    "cpus": 4,
+    "allocated_cpu_seconds": 1480,
+    "allocated_core_hours": 0.4111111111111111,
+    "actual_cpu_time_available": false,
+    "max_rss_available": false
+  },
+  "termination_kind": "solver_error",
+  "budget_closed": true,
+  "unused_steps_reusable": false,
+  "counts": {
+    "rpt_batch_attempts": 1,
+    "rpt_step_attempts": 2,
+    "rpt_protocol_attempts": 0,
+    "m_cycle_attempts": 0,
+    "completed_named_events": 1,
+    "accepted_batches": 0,
+    "retry_or_replacement_attempts": 0
+  },
+  "source_verification_before_budget_close": {
+    "git_head": "f48f4bb8a44c5c9fb4fe9d97a112d937fc64f6c1",
+    "source_files": 57,
+    "input_files": 33,
+    "installed_pybamm_files": 9,
+    "pybammsolvers_binary_match": true,
+    "runtime_sources": 50,
+    "all_match": true,
+    "runtime_config_sha256": "035cfa4e3f773683badfa65a08076c6230e918fe343c613a17518163dc60d751"
+  },
+  "failure": {
+    "type": "SolverError",
+    "message": "IDA_CONV_FAIL: Convergence test failures occurred too many times during one step or with |h| = hmin",
+    "phase": "rpt100_0p5c_soc_00_rest1",
+    "step_number": [
+      2,
+      4
+    ],
+    "traceback": "Traceback (most recent call last):\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/simulation/simulation.py\", line 959, in solve\n    step_solution = solver.step(\n                    ^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/base_solver.py\", line 1483, in step\n    solution = self._integrate(model, t_eval, [model_inputs], t_interp)[0]\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/idaklu_solver.py\", line 644, in _integrate\n    return [\n           ^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/idaklu_solver.py\", line 645, in <listcomp>\n    self._post_process_solution(\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/idaklu_solver.py\", line 698, in _post_process_solution\n    raise pybamm.SolverError(msg)\npybamm.expression_tree.exceptions.SolverError: IDA_CONV_FAIL: Convergence test failures occurred too many times during one step or with |h| = hmin\n",
+    "stderr_native_report": {
+      "model_time_s": 3140.65896946336,
+      "step_size_s": 2.70493375774639e-70
+    },
+    "time_validation_failure": null,
+    "not_attempted_phases": [
+      "rpt100_0p5c_soc_00_pulse_2c_discharge",
+      "rpt100_0p5c_soc_00_rest2"
+    ]
+  },
+  "native_failure_snapshot": {
+    "status": "captured",
+    "frames_examined": 5,
+    "flag": -4,
+    "returned_time_samples": 3021837,
+    "state_count": 185,
+    "returned_y_elements": 559039845,
+    "returned_yp_elements": 559039845,
+    "y_term_elements": 0,
+    "returned_first_time_s": 2888.662701334951,
+    "returned_last_time_s": 3140.658969463359,
+    "last_state_finite_count": 185,
+    "last_state_sha256": "f1be87a28ebd00502a7ab819bec8717de6b1d67585ac1f5eb115640068bda058",
+    "time_tail_strictly_increasing": true,
+    "full_native_arrays_saved": false,
+    "native_samples_equal_exact_failure_state_proven": false,
+    "reported_y_plus_yp_array_bytes": 8944637520,
+    "reported_array_bytes_are_not_peak_rss": true
+  },
+  "initial_mapping_checks": {
+    "solid_alignment_residual_mol": {
+      "negative_particles_mol": 0.0,
+      "positive_particles_mol": 0.0,
+      "planar_sei_mol": 0.0,
+      "crack_sei_mol": 0.0,
+      "plated_mol": 0.0,
+      "dead_mol": 0.0
+    },
+    "liquid_alignment_residual_mol": -8.673617379884035e-19,
+    "pore_alignment_residual_m3": 0.0,
+    "source_state_modified": false
+  },
+  "artifacts": {
+    "execution_claim.json": {
+      "bytes": 110,
+      "sha256": "0f055396095b60a4ce46cc516172439ad3175c94b12abd842cd53723285345c5"
+    },
+    "idaklu_failure_context.json": {
+      "bytes": 18066,
+      "sha256": "d78b5aad4f6fe4f47ba9929a7f3cc8c9ab68619da990cd9d76dc0cdc7234a6ae"
+    },
+    "source_manifest.json": {
+      "bytes": 24539,
+      "sha256": "5a500f483951753b695122c78cc5bda8c822507f4ecf3df714a4a6a9eca45012"
+    },
+    "summary.json": {
+      "bytes": 46176,
+      "sha256": "c7f17b9c42050f25ea0b713e963a4e9b1a095ecd825a1774cefe378a2bbf1d77"
+    },
+    "trajectories.npz": {
+      "bytes": 23974,
+      "sha256": "ba9a2d79b4d029eb604a845273f6918b922b820e53a4cbc00397df33ffb49e55"
+    }
+  },
+  "logs": {
+    "slurm_logs/mj1_7d_rpt_diag-39150.out": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "lines": 0
+    },
+    "slurm_logs/mj1_7d_rpt_diag-39150.err": {
+      "bytes": 578,
+      "sha256": "64aebf84d9a6b1b2ff73da182e73ed4e57d9b9f10dc01eb5a1c3fbcdabc33219",
+      "lines": 4
+    }
+  },
+  "saved_arrays": {
+    "rpt100_batch_1_step_0_time_s": {
+      "shape": [
+        798
+      ],
+      "dtype": "float64",
+      "sha256": "4b44bf98a37ded5e1d601aec3d53e8d28a83e86da19d32703e5578345f3d9918"
+    },
+    "rpt100_batch_1_step_0_terminal_voltage_v": {
+      "shape": [
+        798
+      ],
+      "dtype": "float64",
+      "sha256": "8daa90b1fa07e46e56461a6c95f193ed206e797b9925ef7e71d67ba2ceb5ef2e"
+    },
+    "rpt100_batch_1_step_0_current_a": {
+      "shape": [
+        798
+      ],
+      "dtype": "float64",
+      "sha256": "c76e5b4416f43012f4a3b090b8718c2ae1239ce31821ca888c52d8d989bfb032"
+    },
+    "rpt100_batch_1_step_0_discharge_capacity_ah": {
+      "shape": [
+        798
+      ],
+      "dtype": "float64",
+      "sha256": "ff30974164fc1e5eb6b1b3b62fd637d91a67549f18db0cd741ae376f865a04b5"
+    },
+    "rpt100_batch_1_step_0_throughput_capacity_ah": {
+      "shape": [
+        798
+      ],
+      "dtype": "float64",
+      "sha256": "0621b2b030dba85ece6ed76ea82208636c0bb29596653b866e5c1257463517a3"
+    }
+  },
+  "arrays_scope": "completed first CC step only;failure context retains one native raw-state row and eight tail time samples",
+  "accepted_native_state_available": false,
+  "final_physical_or_boundary_gates_evaluated": false,
+  "full_rpt_protocol_complete": false,
+  "source_matched": false,
+  "parameter_truth_available": false,
+  "verdict_emitted": false,
+  "limitations": [
+    "Finite last native return state does not establish full-history bounds or physical acceptance.",
+    "No mesh,full failed trajectory,DAE residual or Jacobian is retained.",
+    "The185-dimensional REST model differs from the186-dimensional source-state model;cross-step raw indices must use their own metadata.",
+    "The~8.94GB native y/yp size is metadata,not a saved artifact or actual peak memory measurement.",
+    "No full RPT or7D identification closure."
+  ],
+  "closed_budget_guard": {
+    "exit_code": 1,
+    "output_created": false,
+    "original_artifacts_unmodified": true,
+    "only_config_fields_changed": [
+      "execution_approved",
+      "budget_consumed"
+    ],
+    "message": "IDAKLU comparison budget is consumed"
+  },
+  "comparison_to_39149": {
+    "completed_first_cc_arrays_elementwise_identical": {
+      "rpt100_batch_1_step_0_time_s": true,
+      "rpt100_batch_1_step_0_terminal_voltage_v": true,
+      "rpt100_batch_1_step_0_current_a": true,
+      "rpt100_batch_1_step_0_discharge_capacity_ah": true,
+      "rpt100_batch_1_step_0_throughput_capacity_ah": true
+    },
+    "native_error_report_t_h_identical": true,
+    "full_rest_trajectory_equivalence_available": false,
+    "meaning": "original solver failure reproduced at same reported t/h;does not establish full trajectory or physics equivalence"
+  },
+  "posthoc_coordinate_audit": {
+    "path": "state_coordinate_audit.json",
+    "sha256": "547a74d47eacd06a262b76d1c94b3d83c659f20ffe9fd0fccef2aa08a7f089fb",
+    "scope": "coordinate decoding only,no solver or physical acceptance"
+  }
+}

@@ -1,0 +1,750 @@
+{
+  "schema": "joule_mj1_idaklu_failure_context.v1",
+  "status": "captured",
+  "frames_examined": 5,
+  "post_process_frame_found": true,
+  "interpretation": {
+    "time_values": "native returned samples; not asserted to equal failure time",
+    "state_values": "raw scaled values; no physical units or acceptance check"
+  },
+  "raw_solution": {
+    "flag": {
+      "available": true,
+      "value": -4
+    },
+    "t": {
+      "available": true,
+      "supported": true,
+      "shape": [
+        3021837
+      ],
+      "dtype": "float64",
+      "size": 3021837,
+      "numeric_dtype": true,
+      "sample_scope": "last_up_to_8_native_returned_samples",
+      "first_value": 2888.662701334951,
+      "first_hex": "0x1.691534d96e143p+11",
+      "last_value": 3140.658969463359,
+      "last_hex": "0x1.8895164720c61p+11",
+      "tail_values": [
+        3140.658969070547,
+        3140.6589692209404,
+        3140.658969290102,
+        3140.6589693519213,
+        3140.6589694075587,
+        3140.658969463196,
+        3140.658969463305,
+        3140.658969463359
+      ],
+      "tail_hex": [
+        "0x1.889516464de26p+11",
+        "0x1.889516469ea05p+11",
+        "0x1.88951646c3c1dp+11",
+        "0x1.88951646e4f23p+11",
+        "0x1.8895164702d0fp+11",
+        "0x1.8895164720afbp+11",
+        "0x1.8895164720beap+11",
+        "0x1.8895164720c61p+11"
+      ],
+      "tail_nonfinite": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "finite_count": 8,
+      "nonfinite_count": 0
+    },
+    "y": {
+      "available": true,
+      "supported": true,
+      "shape": [
+        559039845
+      ],
+      "dtype": "float64",
+      "size": 559039845,
+      "numeric_dtype": true,
+      "last_state": {
+        "layout": "(t, n_states)",
+        "sample_scope": "one_returned_last_time_row",
+        "raw_scaled_values": [
+          1.780512883612582,
+          4.5889349543548414,
+          1.0000000370171387,
+          1.0000000369629414,
+          1.0000000370411992,
+          1.0000000375841338,
+          1.0000000389730828,
+          4.3750819534291374e-07,
+          0.6511140751636519,
+          0.651114079369685,
+          0.6511140727130289,
+          0.6511140282357323,
+          0.6511139148902183,
+          1.4107254241131794e-26,
+          0.5671648979187012,
+          0.5671648979187012,
+          0.5671648979187012,
+          0.5671648979187012,
+          0.5671648979187012,
+          0.19075711504445184,
+          0.19431875214202862,
+          0.20146102822804499,
+          0.21220685729448663,
+          0.22652694041708668,
+          0.2441820965219185,
+          0.2643705119251572,
+          0.28515954144080047,
+          0.30306141538021547,
+          0.31376364110237126,
+          0.19421410890497565,
+          0.19789493434873276,
+          0.20528084556095383,
+          0.21640514330868527,
+          0.23125193237890623,
+          0.24959142233181889,
+          0.27060762889448736,
+          0.2922897153261213,
+          0.31095774324111014,
+          0.3220072823191159,
+          0.2016717195365994,
+          0.20561449382748667,
+          0.21353584905274217,
+          0.22549203470453244,
+          0.2414973640328843,
+          0.26134519064009815,
+          0.28419439369088695,
+          0.30787217743582773,
+          0.3282838815929745,
+          0.34017650738424277,
+          0.21434088785869995,
+          0.2187373266383321,
+          0.22758420603299004,
+          0.2409732870057131,
+          0.25896422557604315,
+          0.2813823187294071,
+          0.3073405476691871,
+          0.3344023232417409,
+          0.35779911518481317,
+          0.37121256913431655,
+          0.23419061310498704,
+          0.23923133058183105,
+          0.24935377195799008,
+          0.26460690577800317,
+          0.2849466679039909,
+          0.3099912543976342,
+          0.33850969339479003,
+          0.3676026001653619,
+          0.39205265591610894,
+          0.4053809497592733,
+          0.6148845707668846,
+          0.6148845707682397,
+          0.6148845707709496,
+          0.6148845707750146,
+          0.6148845707804346,
+          0.6148845707872096,
+          0.6148845707953395,
+          0.6148845708048244,
+          0.6148845708156644,
+          0.6148845708278593,
+          0.6148878586926706,
+          0.6148878586934878,
+          0.6148878586951227,
+          0.6148878586975749,
+          0.6148878587008444,
+          0.6148878587049315,
+          0.6148878587098359,
+          0.6148878587155575,
+          0.6148878587220967,
+          0.6148878587294532,
+          0.6148929290327912,
+          0.6148929290327784,
+          0.6148929290327525,
+          0.6148929290327138,
+          0.6148929290326621,
+          0.6148929290325976,
+          0.6148929290325201,
+          0.6148929290324299,
+          0.6148929290323266,
+          0.6148929290322105,
+          0.6148979112346273,
+          0.6148979112337981,
+          0.6148979112321394,
+          0.6148979112296514,
+          0.6148979112263341,
+          0.6148979112221874,
+          0.6148979112172114,
+          0.6148979112114061,
+          0.6148979112047714,
+          0.6148979111973075,
+          0.6149009663627573,
+          0.614900966361427,
+          0.6149009663587667,
+          0.6149009663547762,
+          0.6149009663494557,
+          0.6149009663428049,
+          0.614900966334824,
+          0.614900966325513,
+          0.6149009663148719,
+          0.6149009663029007,
+          0.2696903963305681,
+          0.26973848342802387,
+          0.2698178971707219,
+          0.26989618195721765,
+          0.2699273633320031,
+          0.3935939750419011,
+          0.39359426745288817,
+          0.3935945659687559,
+          0.3605452658843295,
+          0.360549226811185,
+          0.36055490849282756,
+          0.3605603625345109,
+          0.36056367596282696,
+          1.0069506506713326,
+          1.006977158304772,
+          1.0070586952362959,
+          1.0072663138983355,
+          1.0077557169968612,
+          0.22535093668521142,
+          0.22578172953155756,
+          0.227101786147101,
+          0.23042939628028133,
+          0.23809196068207505,
+          766337.1004381513,
+          804133.3258786196,
+          887357.5798898658,
+          1034402.3150287798,
+          1285571.2926377598,
+          3082.3317623155604,
+          3043.046852595955,
+          2966.821592705556,
+          2859.047525391869,
+          2729.2385986607965,
+          -0.021765389405504883,
+          -0.015552252629927944,
+          -0.0038703229823587692,
+          0.011449223646441667,
+          0.02973874965269377,
+          -0.0010941124734072073,
+          -0.0006600182663666265,
+          1.0424279291633427e-05,
+          0.0006696588304372478,
+          0.0010740476029427904,
+          -3.755535003462176e-17,
+          -3.270026587410406e-08,
+          -8.876467064799096e-08,
+          -1.5064031012010037e-07,
+          -1.9531159419175593e-07,
+          -0.5117143929190682,
+          -0.511714427266981,
+          -0.511714482335113,
+          -0.511714537075991,
+          -0.5117145707939998,
+          -0.03720780015652164,
+          -0.0371666207452669,
+          -0.03709597958245607,
+          -0.0370179243723445,
+          -0.036961404485771884,
+          -0.036961201183321794,
+          -0.03696115384592297,
+          -0.03696110552026229,
+          -0.036960995013282344,
+          -0.036959108774758,
+          -0.036956202845156716,
+          -0.03695334845260006,
+          -0.03695159840673716
+        ],
+        "physical_units_applied": false,
+        "acceptance_check_performed": false,
+        "finite_count": 185,
+        "nonfinite_count": 0,
+        "minimum": -0.5117145707939998,
+        "maximum": 1285571.2926377598,
+        "sha256": "f1be87a28ebd00502a7ab819bec8717de6b1d67585ac1f5eb115640068bda058"
+      },
+      "last_state_reason": "captured"
+    },
+    "yp": {
+      "available": true,
+      "supported": true,
+      "shape": [
+        559039845
+      ],
+      "dtype": "float64",
+      "size": 559039845,
+      "numeric_dtype": true
+    },
+    "y_term": {
+      "available": true,
+      "supported": true,
+      "shape": [
+        0
+      ],
+      "dtype": "float64",
+      "size": 0,
+      "numeric_dtype": true
+    }
+  },
+  "model": {
+    "available": true,
+    "state_count": 185,
+    "state_count_limit": 512,
+    "y_slices": [
+      {
+        "name": "Discharge capacity [A.h]",
+        "slices": [
+          {
+            "start": 0,
+            "stop": 1,
+            "step": null
+          }
+        ],
+        "scale": {
+          "available": true,
+          "value": 1.0
+        },
+        "reference": {
+          "available": true,
+          "value": 0.0
+        }
+      },
+      {
+        "name": "Throughput capacity [A.h]",
+        "slices": [
+          {
+            "start": 1,
+            "stop": 2,
+            "step": null
+          }
+        ],
+        "scale": {
+          "available": true,
+          "value": 1.0
+        },
+        "reference": {
+          "available": true,
+          "value": 0.0
+        }
+      },
+      {
+        "name": "Negative particle crack length [m]",
+        "slices": [
+          {
+            "start": 2,
+            "stop": 7,
+            "step": null
+          }
+        ],
+        "scale": {
+          "available": true,
+          "value": 2e-08
+        },
+        "reference": {
+          "available": true,
+          "value": 0.0
+        }
+      },
+      {
+        "name": "Loss of lithium due to loss of active material in negative electrode [mol]",
+        "slices": [
+          {
+            "start": 7,
+            "stop": 8,
+            "step": null
+          }
+        ],
+        "scale": {
+          "available": true,
+          "value": 1.0
+        },
+        "reference": {
+          "available": true,
+          "value": 0.0
+        }
+      },
+      {
+        "name": "Negative electrode active material volume fraction",
+        "slices": [
+          {
+            "start": 8,
+            "stop": 13,
+            "step": null
+          }
+        ],
+        "scale": {
+          "available": true,
+          "value": 1.0
+        },
+        "reference": {
+          "available": true,
+          "value": 0.0
+        }
+      },
+      {
+        "name": "Loss of lithium due to loss of active material in positive electrode [mol]",
+        "slices": [
+          {
+            "start": 13,
+            "stop": 14,
+            "step": null
+          }
+        ],
+        "scale": {
+          "available": true,
+          "value": 1.0
+        },
+        "reference": {
+          "available": true,
+          "value": 0.0
+        }
+      },
+      {
+        "name": "Positive electrode active material volume fraction",
+        "slices": [
+          {
+            "start": 14,
+            "stop": 19,
+            "step": null
+          }
+        ],
+        "scale": {
+          "available": true,
+          "value": 1.0
+        },
+        "reference": {
+          "available": true,
+          "value": 0.0
+        }
+      },
+      {
+        "name": "Negative particle concentration [mol.m-3]",
+        "slices": [
+          {
+            "start": 19,
+            "stop": 69,
+            "step": null
+          }
+        ],
+        "scale": {
+          "available": true,
+          "value": 42102.0
+        },
+        "reference": {
+          "available": true,
+          "value": 0.0
+        }
+      },
+      {
+        "name": "Positive particle concentration [mol.m-3]",
+        "slices": [
+          {
+            "start": 69,
+            "stop": 119,
+            "step": null
+          }
+        ],
+        "scale": {
+          "available": true,
+          "value": 50975.0
+        },
+        "reference": {
+          "available": true,
+          "value": 0.0
+        }
+      },
+      {
+        "name": "Negative electrode porosity times concentration [mol.m-3]",
+        "slices": [
+          {
+            "start": 119,
+            "stop": 124,
+            "step": null
+          }
+        ],
+        "scale": {
+          "available": true,
+          "value": 1200.0
+        },
+        "reference": {
+          "available": true,
+          "value": 0.0
+        }
+      },
+      {
+        "name": "Separator porosity times concentration [mol.m-3]",
+        "slices": [
+          {
+            "start": 124,
+            "stop": 127,
+            "step": null
+          }
+        ],
+        "scale": {
+          "available": true,
+          "value": 1200.0
+        },
+        "reference": {
+          "available": true,
+          "value": 0.0
+        }
+      },
+      {
+        "name": "Positive electrode porosity times concentration [mol.m-3]",
+        "slices": [
+          {
+            "start": 127,
+            "stop": 132,
+            "step": null
+          }
+        ],
+        "scale": {
+          "available": true,
+          "value": 1200.0
+        },
+        "reference": {
+          "available": true,
+          "value": 0.0
+        }
+      },
+      {
+        "name": "Porosity times concentration [mol.m-3]",
+        "slices": [
+          {
+            "start": 119,
+            "stop": 132,
+            "step": null
+          }
+        ],
+        "scale": {
+          "available": true,
+          "value": 1200.0
+        },
+        "reference": {
+          "available": true,
+          "value": 0.0
+        }
+      },
+      {
+        "name": "Negative SEI concentration [mol.m-3]",
+        "slices": [
+          {
+            "start": 132,
+            "stop": 137,
+            "step": null
+          }
+        ],
+        "scale": {
+          "available": true,
+          "value": 24.279599064589146
+        },
+        "reference": {
+          "available": true,
+          "value": 0.0
+        }
+      },
+      {
+        "name": "Negative SEI on cracks concentration [mol.m-3]",
+        "slices": [
+          {
+            "start": 137,
+            "stop": 142,
+            "step": null
+          }
+        ],
+        "scale": {
+          "available": true,
+          "value": 24.279599064589146
+        },
+        "reference": {
+          "available": true,
+          "value": 0.0
+        }
+      },
+      {
+        "name": "Negative lithium plating concentration [mol.m-3]",
+        "slices": [
+          {
+            "start": 142,
+            "stop": 147,
+            "step": null
+          }
+        ],
+        "scale": {
+          "available": true,
+          "value": 1e-05
+        },
+        "reference": {
+          "available": true,
+          "value": 0.0
+        }
+      },
+      {
+        "name": "Negative dead lithium concentration [mol.m-3]",
+        "slices": [
+          {
+            "start": 147,
+            "stop": 152,
+            "step": null
+          }
+        ],
+        "scale": {
+          "available": true,
+          "value": 1e-05
+        },
+        "reference": {
+          "available": true,
+          "value": 0.0
+        }
+      },
+      {
+        "name": "Total negative electrode interfacial current density variable [A.m-2]",
+        "slices": [
+          {
+            "start": 152,
+            "stop": 157,
+            "step": null
+          }
+        ],
+        "scale": {
+          "available": true,
+          "value": 1.0
+        },
+        "reference": {
+          "available": true,
+          "value": 0.0
+        }
+      },
+      {
+        "name": "Total positive electrode interfacial current density variable [A.m-2]",
+        "slices": [
+          {
+            "start": 157,
+            "stop": 162,
+            "step": null
+          }
+        ],
+        "scale": {
+          "available": true,
+          "value": 1.0
+        },
+        "reference": {
+          "available": true,
+          "value": 0.0
+        }
+      },
+      {
+        "name": "Negative electrode potential [V]",
+        "slices": [
+          {
+            "start": 162,
+            "stop": 167,
+            "step": null
+          }
+        ],
+        "scale": {
+          "available": true,
+          "value": 1.0
+        },
+        "reference": {
+          "available": true,
+          "value": 0.0
+        }
+      },
+      {
+        "name": "Positive electrode potential [V]",
+        "slices": [
+          {
+            "start": 167,
+            "stop": 172,
+            "step": null
+          }
+        ],
+        "scale": {
+          "available": true,
+          "value": 1.0
+        },
+        "reference": {
+          "available": true,
+          "value": 4.168226109959706
+        }
+      },
+      {
+        "name": "Negative electrolyte potential [V]",
+        "slices": [
+          {
+            "start": 172,
+            "stop": 177,
+            "step": null
+          }
+        ],
+        "scale": {
+          "available": true,
+          "value": 1.0
+        },
+        "reference": {
+          "available": true,
+          "value": -0.08227740242162235
+        }
+      },
+      {
+        "name": "Separator electrolyte potential [V]",
+        "slices": [
+          {
+            "start": 177,
+            "stop": 180,
+            "step": null
+          }
+        ],
+        "scale": {
+          "available": true,
+          "value": 1.0
+        },
+        "reference": {
+          "available": true,
+          "value": -0.08227740242162235
+        }
+      },
+      {
+        "name": "Positive electrolyte potential [V]",
+        "slices": [
+          {
+            "start": 180,
+            "stop": 185,
+            "step": null
+          }
+        ],
+        "scale": {
+          "available": true,
+          "value": 1.0
+        },
+        "reference": {
+          "available": true,
+          "value": -0.08227740242162235
+        }
+      },
+      {
+        "name": "Electrolyte potential [V]",
+        "slices": [
+          {
+            "start": 172,
+            "stop": 185,
+            "step": null
+          }
+        ],
+        "scale": {
+          "available": true,
+          "value": 1.0
+        },
+        "reference": {
+          "available": true,
+          "value": -0.08227740242162235
+        }
+      }
+    ],
+    "y_slices_truncated": false
+  }
+}

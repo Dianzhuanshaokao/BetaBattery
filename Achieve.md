@@ -1,5 +1,15 @@
 # 完成记录
 
+## 2026-10-23 39150捕获原生失败状态并关闭预算
+
+39150已终态FAILED/1:0、CPUcompute/c10/4CPU、6:10（21:20:00–21:26:10本地）。[终态审计](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_idaklu_failure_context/terminal_audit.json)在关闭配置前核57源/33输入/9安装源及扩展二进制、runtime50源匹配。实际1批/2步，首CC事件完成，REST1 IDA_CONV_FAIL，后续脉冲/Rest2未尝试，无接受native、0整场RPT/0M/0重试；原SolverError/traceback不改写，没有timeValueError。预算关闭只改execution_approved/budget_consumed，原f48f4bb保留；真实关闭CLI拒绝且不写输出/改原产物。
+
+[原始诊断JSON](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_idaklu_failure_context/idaklu_failure_context.json)真实捕获5帧、flag−4、t3021837点、y/yp各559039845元素、y_term空；仅存t尾8及末185状态，全部有限且SHA重算匹配，未拷贝约8.94GB的报告y/yp大数组，该字节数不是实测RSS。末返回t3140.658969463359，距stderr3140.65896946336为2ULP；末样点不是精确失败时刻/状态证明。与39149首CC五数组逐元素完全一致，原IDA错误t/h文本一致，不代表全REST轨迹等价。
+
+Luna只读核验26.4.3 Variable/StateVector/参数处理/离散化源合同后结束：[坐标审计](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_idaklu_failure_context/state_coordinate_audit.json)仅用有资格标量按reference+scale*raw换算25条目/185唯一索引，父子alias不聚合，无mesh/全历史/残差/物理接受。有限端点不排除更早越界；185维REST模型与186维源模型分开，不混用raw索引；phi_s近零坐标不当作vsLi负极电位。另起同一Luna仅静态审查实际方程与2–3条待验证机制路径，不改模型/参数或新求解。
+
+代码未改，新增真实39149/39150关闭预算拒绝回归后，pp py_compile及68项定向检查通过；不重跑未变381项联合检查。原summary/manifest/首CC NPZ/日志本机保留，18.1KB原生有界JSON、8.2KB终态、15.4KB坐标报告/索引选择入Git，无新大数组/原生状态副本或清理。0.411仅分配核小时，CPU/RSS记账不可用。完整RPT与7D识别/后验闭环仍未完成，本轮不盲目调solver或重跑。
+
 ## 2026-10-23 独立失败状态观测执行批准
 
 用户已明确批准d81fa95独立失败状态观测预算；只登记execution_approved/execution_authorization，原solver/物理/范围与接受门均不变。提交前复核CPUcompute及模块、存储/本人作业；准备证据保留批准前快照，后续先固化源码和完整输入/安装backend清单，再单次提交，不借任何历史余额。

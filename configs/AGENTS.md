@@ -6,7 +6,7 @@
 
 ## 名义RPT方法与独立验证预算
 
-`joule_mj1_7d_rpt_idaklu_failure_context.json`复用同一CLI/Slurm，增加绑定39149终态审计与summary，在同一候选/源态/IDAKLU设置下只观察原SolverError之后仍可访问的原生返回字段。capture_idaklu_failure_context必须为true，数值执行只限独立登记的单次用户批准；最多1批4步、0整场RPT/0M，无重试/替补/调参/训练或旧预算复用。该合同不允许on_failure=warn、发布失败Solution或状态修正，失败摘要不是物理接受；来源与字段资格见[诊断索引](../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_idaklu_failure_context/README.md)。
+`joule_mj1_7d_rpt_idaklu_failure_context.json`复用同一CLI/Slurm，增加绑定39149终态审计与summary，在同一候选/源态/IDAKLU设置下只观察原SolverError之后仍可访问的原生返回字段。capture_idaklu_failure_context必须为true，数值执行只限独立登记的单次用户批准；最多1批4步、0整场RPT/0M，无重试/替补/调参/训练或旧预算复用。39150已FAILED并关闭预算，执行时授权由f48f4bb保留，未用步骤不可复用。该合同不允许on_failure=warn、发布失败Solution或状态修正，失败摘要不是物理接受；来源与字段资格见[诊断索引](../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_idaklu_failure_context/README.md)。
 
 `joule_mj1_7d_rpt_solver_comparison.json`登记已获批准的IDAKLU方法与代码开发及本次独立单批执行授权。复用单批诊断CLI/Slurm，绑定原39065 batch0及39147 operator_stop终态/微小窗口证据；同一候选只提议batch1一次、最多4步、0整场RPT/0M。容差/网格/状态与接受门从SHA绑定原合同读取；新JSON冻结PyBaMM26.4.3/pybammsolvers0.6.0的默认有效options，不传Casadi减步参数。版本或options漂移在反序列化/候选/输出前拒绝；方法批准与非空具名执行授权分开。算法、一致初值与输出采样差异须保留在manifest，不能称为所有数值设置等价。39149已终态失败，execution_approved=false并登记budget_consumed；原批准字节由30f55b2保留，不复用任何旧余额；状态及准备核验见[对照索引](../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_solver_comparison/README.md)。
 
