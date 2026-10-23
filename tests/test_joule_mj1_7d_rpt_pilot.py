@@ -12,6 +12,7 @@ from scripts import joule_mj1_7d_rpt_pilot as module
 def contract():
     value = json.loads((module.PROJECT_ROOT / "configs/joule_mj1_7d_rpt_pilot.json").read_text())
     value["execution_approved"] = True
+    value["budget_consumed"] = False
     return value
 
 
@@ -85,7 +86,9 @@ def test_pilot_attempts_one_m_only_after_whole_rpt_and_keeps_rpt_ledger_separate
     monkeypatch.setattr(module, "_write_runtime_manifest", lambda *a: None)
     def rpt(**kwargs):
         payload = {"status": "completed" if rpt_ok else "failed", "batches": [{"batch_index": i} for i in range(20)],
-                   "full_rpt_protocol_complete": rpt_ok, "accepted_batch_count": 20 if rpt_ok else 19}
+                   "full_rpt_protocol_complete": rpt_ok, "accepted_batch_count": 20 if rpt_ok else 19,
+                   "solver_progress": {"event": "solver_step_ended", "batch_index": 19,
+                       "phase": "rpt100_0p5c_full_discharge_cv", "experiment_cycle_number": [1, 1]}}
         kwargs["publish_progress"](payload)
         return {**payload, "final_handoff": object(), "final_boundary": object(),
                 "continuation_solution": object(), "mechanical_lam_increment_mol": 0,
@@ -94,9 +97,12 @@ def test_pilot_attempts_one_m_only_after_whole_rpt_and_keeps_rpt_ledger_separate
     calls = []
     class Runner:
         def __init__(self, **kwargs):
-            pass
+            self.progress_callback = kwargs.get("progress_callback")
         def run_coupled_m_cycle(self, **kwargs):
             calls.append(kwargs)
+            if self.progress_callback is not None:
+                self.progress_callback({"event": "solver_step_started", "phase": "CC1",
+                    "forward_cycle_number": 101, "experiment_cycle_number": [1, 1]})
             return {"cycle_number": 101, "accepted_for_continuation": m_ok,
                     "status": "completed" if m_ok else "cycle_solver_failed",
                     "forward": {"status": "completed" if m_ok else "failed"}}
@@ -112,5 +118,14 @@ def test_pilot_attempts_one_m_only_after_whole_rpt_and_keeps_rpt_ledger_separate
     assert len(summary["attempts"][0]["rpt_protocol"]["batches"]) == 20
     assert len(summary["attempts"][0]["cycles"]) == 20 + int(rpt_ok)
     assert saved == (["m101"] if rpt_ok and m_ok else [])
+    event = summary["solver_progress"]
+    assert event["stage"] == ("m_cycle" if rpt_ok else "rpt_protocol")
+    assert event["experiment_cycle_number"] == [1, 1]
+    if rpt_ok:
+        assert event["nominal_cycle_number"] == 101
+        assert event["phase"] == "CC1"
+    else:
+        assert event["batch_index"] == 19
+    assert "accepted_for_continuation" not in event
     with pytest.raises(FileExistsError):
         module.main(["--config", str(config_path), "--output-dir", str(output)])

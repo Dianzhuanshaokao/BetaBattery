@@ -14,6 +14,25 @@ from degradation.joule_mj1_dryout_bridge import DryoutBoundary
 from degradation.joule_mj1_wetted_domain_boundary import AccessibleDomainBoundary
 
 
+def test_wetted_runner_forwards_optional_solver_progress_without_solving(monkeypatch):
+    import degradation.joule_mj1_wetted_domain_forward as module
+    from degradation.joule_mj1_7d_forward import JouleMj1SevenDForward
+    solid = SolidLithiumInventory(.08, .07, 1e-4, 2e-4, 1e-6, 2e-6)
+    handoff = WettedDomainHandoff(1, 1, .005, .005, 4e-6, solid)
+    calls = []
+    monkeypatch.setattr(JouleMj1SevenDForward, "__init__", lambda self, **kwargs: calls.append(kwargs))
+    monkeypatch.setattr(module, "build_joule_mj1_wetted_domain_dfn", lambda: object())
+    monkeypatch.setattr(JouleMj1SevenDForward, "_wire_explicit_dead_lithium_state", lambda self: None)
+    events = []
+    callback = events.append
+    module.JouleMj1WettedDomainForward(
+        full_parameter_values={}, log10_7d_parameters=[], solver=object(),
+        handoff=handoff, amount_tolerance_mol=2e-9, volume_tolerance_m3=1e-11,
+        max_step_duration="48 hours", var_pts={}, progress_callback=callback,
+    )
+    assert calls[0]["progress_callback"] is callback
+
+
 @pytest.mark.parametrize("liquid_error,volume_error", [(0., 0.), (3e-9, 0.), (0., 2e-11)])
 def test_registered_parameter_anchor_keeps_initial_inventory_gates(monkeypatch, liquid_error, volume_error):
     import degradation.joule_mj1_wetted_domain_forward as module

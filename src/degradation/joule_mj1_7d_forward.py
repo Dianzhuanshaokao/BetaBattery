@@ -8,6 +8,7 @@ an 11D posterior or apply the external Li2025 electrolyte-reservoir update.
 from __future__ import annotations
 
 from collections.abc import Mapping
+import logging
 import math
 import traceback
 from typing import Any, Sequence
@@ -41,7 +42,13 @@ class NamedForwardEventError(RuntimeError):
     """Raised internally when a nominal CC/CV event did not complete."""
 
 
-def _solver_error_callback(pybamm_module: Any) -> Any:
+def _solver_error_callback(
+    pybamm_module: Any,
+    *,
+    progress_callback=None,
+    forward_cycle_number=None,
+    specs=(),
+) -> Any:
     """Create a callback recorder without importing PyBaMM at module import time."""
 
     callback_base = pybamm_module.callbacks.Callback
@@ -50,6 +57,10 @@ def _solver_error_callback(pybamm_module: Any) -> Any:
         def __init__(self):
             self.exception: Exception | None = None
             self.event: dict[str, Any] | None = None
+            self.progress_callback_exception: Exception | None = None
+            self.progress_callback_error: dict[str, str] | None = None
+            self.active_step: dict[str, Any] | None = None
+            self.last_ended_step: dict[str, Any] | None = None
 
         @staticmethod
         def _log_value(value: Any) -> Any:
@@ -60,6 +71,103 @@ def _solver_error_callback(pybamm_module: Any) -> Any:
             if value is None or isinstance(value, (str, int, float, bool)):
                 return value
             return str(value)
+
+        @staticmethod
+        def _json_value(value: Any) -> Any:
+            if isinstance(value, np.generic):
+                value = value.item()
+            if isinstance(value, Mapping):
+                return {
+                    str(key): SolverErrorRecorder._json_value(item)
+                    for key, item in value.items()
+                }
+            if isinstance(value, (tuple, list)):
+                return [SolverErrorRecorder._json_value(item) for item in value]
+            if isinstance(value, float) and not math.isfinite(value):
+                return None
+            if value is None or isinstance(value, (str, int, float, bool)):
+                return value
+            return str(value)
+
+        def _step_metadata(self, logs: Mapping[str, Any]) -> dict[str, Any]:
+            step_number = self._json_value(logs.get("step number"))
+            experiment_cycle_number = self._json_value(logs.get("cycle number"))
+            step_index = None
+            if (
+                isinstance(step_number, list)
+                and step_number
+                and isinstance(step_number[0], int)
+                and not isinstance(step_number[0], bool)
+            ):
+                candidate_index = step_number[0] - 1
+                if 0 <= candidate_index < len(specs):
+                    step_index = candidate_index
+            step_spec = specs[step_index] if step_index is not None else None
+            return {
+                "experiment_cycle_number": experiment_cycle_number,
+                "step_number": step_number,
+                "step_index": step_index,
+                "phase": (
+                    self._json_value(step_spec.get("phase"))
+                    if step_spec is not None
+                    else None
+                ),
+                "step_spec": self._json_value(step_spec) if step_spec is not None else None,
+            }
+
+        def _emit_progress(self, event_name: str, logs: Mapping[str, Any]) -> None:
+            if progress_callback is None:
+                return
+            event = {"event": event_name}
+            if forward_cycle_number is not None:
+                event["forward_cycle_number"] = self._json_value(forward_cycle_number)
+            fields = {
+                "cycle number": "experiment_cycle_number",
+                "step number": "step_number",
+                "step operating conditions": "step_operating_conditions",
+                "step duration": "step_duration",
+                "elapsed time": "elapsed_time",
+            }
+            # Simulation reuses logs: only step-end refreshes experiment time.
+            if event_name == "solver_step_ended":
+                fields["experiment time"] = "experiment_time"
+            for source, target in fields.items():
+                if source in logs:
+                    event[target] = self._json_value(logs[source])
+
+            step_metadata = self._step_metadata(logs)
+            event["phase"] = step_metadata["phase"]
+            event["step_spec"] = step_metadata["step_spec"]
+
+            if event_name == "pybamm_experiment_solver_error" and self.event is not None:
+                event["exception_type"] = self.event["exception_type"]
+                event["exception_message"] = self.event["exception_message"]
+
+            try:
+                progress_callback(event)
+            except Exception as exc:
+                self.progress_callback_exception = exc
+                self.progress_callback_error = {
+                    "exception_type": type(exc).__name__,
+                    "exception_message": str(exc),
+                    "traceback": "".join(
+                        traceback.format_exception(type(exc), exc, exc.__traceback__)
+                    ),
+                }
+                logging.getLogger(__name__).exception(
+                    "PyBaMM progress callback failed while publishing %s",
+                    event_name,
+                )
+                raise
+
+        def on_step_start(self, logs: Mapping[str, Any]) -> None:
+            self.active_step = self._step_metadata(logs)
+            self._emit_progress("solver_step_started", logs)
+
+        def on_step_end(self, logs: Mapping[str, Any]) -> None:
+            self._emit_progress("solver_step_ended", logs)
+            self.last_ended_step = self._step_metadata(logs)
+            self.active_step = None
 
         def on_experiment_error(self, logs: Mapping[str, Any]) -> None:
             error = logs.get("error")
@@ -104,6 +212,7 @@ def _solver_error_callback(pybamm_module: Any) -> Any:
                 "traceback": formatted_traceback,
                 **metadata,
             }
+            self._emit_progress("pybamm_experiment_solver_error", logs)
 
     return SolverErrorRecorder()
 
@@ -323,6 +432,7 @@ class JouleMj1SevenDForward:
         var_pts: Mapping[str, int] | None = None,
         electrolyte_wetting_fraction: float | None = None,
         electrolyte_reaction_area_feedback: bool = False,
+        progress_callback=None,
     ) -> None:
         import pybamm
         from degradation.li2025_7d_parameters import build_li2025_7d_dfn
@@ -376,6 +486,9 @@ class JouleMj1SevenDForward:
             raise ValueError("var_pts must map model domains to positive integers")
 
         self.solver = solver
+        if progress_callback is not None and not callable(progress_callback):
+            raise TypeError("progress_callback must be callable")
+        self.progress_callback = progress_callback
         self.max_step_duration = _duration_guard(max_step_duration)
         self.var_pts = None if var_pts is None else dict(var_pts)
         self._simulations: dict[str, Any] = {}
@@ -838,7 +951,12 @@ class JouleMj1SevenDForward:
         simulation = None
         solution = None
         failure: Exception | None = None
-        solver_error_callback = _solver_error_callback(self.pybamm)
+        solver_error_callback = _solver_error_callback(
+            self.pybamm,
+            progress_callback=getattr(self, "progress_callback", None),
+            forward_cycle_number=cycle_number,
+            specs=specs,
+        )
         try:
             simulation = self._simulation(key, specs)
             kwargs = {"calc_esoh": False}
@@ -853,13 +971,16 @@ class JouleMj1SevenDForward:
         except Exception as exc:
             failure = exc
             solution = self._partial_solution(simulation, starting_solution)
-        if solver_error_callback.exception is not None and failure is None:
+        if solver_error_callback.exception is not None and (
+            failure is None or failure is solver_error_callback.progress_callback_exception
+        ):
             # Experiment.solve may report a later-step SolverError to callbacks,
             # return the accumulated partial Solution, and not raise to its caller.
             failure = solver_error_callback.exception
 
         solver_error_event = solver_error_callback.event
         failed_step_index = None
+        failed_active_phase = None
         if solver_error_event is not None:
             step_number = solver_error_event.get("step_number")
             if (
@@ -871,7 +992,8 @@ class JouleMj1SevenDForward:
                 step_index = step_number[0] - 1
                 if isinstance(step_index, int) and 0 <= step_index < len(specs):
                     failed_step_index = step_index
-                    solver_error_event["failed_active_phase"] = specs[step_index]["phase"]
+                    failed_active_phase = specs[step_index]["phase"]
+                    solver_error_event["failed_active_phase"] = failed_active_phase
                     solver_error_event["not_attempted_phases"] = [
                         spec["phase"] for spec in specs[step_index + 1 :]
                     ]
@@ -881,6 +1003,69 @@ class JouleMj1SevenDForward:
             else:
                 solver_error_event["failed_active_phase"] = None
                 solver_error_event["not_attempted_phases"] = None
+
+        active_step = solver_error_callback.active_step
+        last_ended_step = solver_error_callback.last_ended_step
+        if solver_error_event is not None and "step_number" in solver_error_event:
+            failure_step_diagnostic = {
+                "basis": (
+                    "solver_error_callback_step_number"
+                    if failed_step_index is not None
+                    else "solver_error_callback_step_number_unmapped"
+                ),
+                "failed_step_index": failed_step_index,
+                "failed_active_phase": failed_active_phase,
+                "experiment_cycle_number": solver_error_event.get("cycle_number"),
+                "step_number": solver_error_event.get("step_number"),
+            }
+        elif active_step is not None:
+            if failed_step_index is None:
+                failed_step_index = active_step["step_index"]
+                failed_active_phase = active_step["phase"]
+            failure_step_diagnostic = {
+                "basis": (
+                    "solver_error_callback_active_step_start"
+                    if solver_error_event is not None and failed_step_index is not None
+                    else "solver_error_callback_active_step_start_unmapped"
+                    if solver_error_event is not None
+                    else "unended_step_start"
+                    if failed_step_index is not None
+                    else "unended_step_start_unmapped"
+                ),
+                "failed_step_index": failed_step_index,
+                "failed_active_phase": failed_active_phase,
+                "experiment_cycle_number": active_step["experiment_cycle_number"],
+                "step_number": active_step["step_number"],
+            }
+        elif solver_error_event is not None:
+            failure_step_diagnostic = {
+                "basis": "solver_error_callback_without_step_number",
+                "failed_step_index": None,
+                "failed_active_phase": None,
+                "experiment_cycle_number": solver_error_event.get("cycle_number"),
+                "step_number": None,
+            }
+        elif last_ended_step is not None:
+            failure_step_diagnostic = {
+                "basis": "last_step_ended_no_active_step",
+                "failed_step_index": None,
+                "failed_active_phase": None,
+                "experiment_cycle_number": None,
+                "step_number": None,
+                "last_ended_step": {
+                    "experiment_cycle_number": last_ended_step["experiment_cycle_number"],
+                    "step_number": last_ended_step["step_number"],
+                    "phase": last_ended_step["phase"],
+                },
+            }
+        else:
+            failure_step_diagnostic = {
+                "basis": "no_step_start_observed",
+                "failed_step_index": None,
+                "failed_active_phase": None,
+                "experiment_cycle_number": None,
+                "step_number": None,
+            }
 
         try:
             step_solutions = self._new_cycle_steps(solution, starting_solution)
@@ -936,6 +1121,19 @@ class JouleMj1SevenDForward:
                     row["event_completed"] = False
                     row["actual_termination"] = "not_attempted"
                     row["execution_status"] = "not_attempted"
+        elif failure_step_diagnostic["basis"] in (
+            "unended_step_start", "solver_error_callback_active_step_start",
+        ):
+            for index, row in enumerate(evidence):
+                if index == failed_step_index:
+                    row["event_completed"] = False
+                    row["actual_termination"] = "forward_exception"
+                    row["execution_status"] = "failed_active_phase"
+                    row["diagnostic_basis"] = failure_step_diagnostic["basis"]
+                elif index > failed_step_index:
+                    row["event_completed"] = False
+                    row["actual_termination"] = "not_attempted"
+                    row["execution_status"] = "not_attempted"
         incomplete = [row["phase"] for row in evidence if not row.get("event_completed", False)]
         if len(step_solutions) != len(specs) or incomplete:
             if failure is None:
@@ -944,6 +1142,8 @@ class JouleMj1SevenDForward:
                     f"events not reached={incomplete}"
                 )
         completed = failure is None and len(evidence) == len(specs) and not incomplete
+        if completed:
+            failure_step_diagnostic = None
         failure_traceback = None
         failure_message = None
         if failure is not None:
@@ -958,7 +1158,7 @@ class JouleMj1SevenDForward:
                     traceback.format_exception(type(failure), failure, failure.__traceback__)
                 )
 
-        return {
+        result = {
             "status": "completed" if completed else "failed",
             "cell_id": CELL_ID,
             "cycle_number": cycle_number,
@@ -981,4 +1181,8 @@ class JouleMj1SevenDForward:
             "failure_message": failure_message,
             "failure_traceback": failure_traceback,
             "solver_error_event": solver_error_event,
+            "failure_step_diagnostic": failure_step_diagnostic,
         }
+        if solver_error_callback.progress_callback_error is not None:
+            result["progress_callback_error"] = solver_error_callback.progress_callback_error
+        return result

@@ -263,7 +263,7 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
     def __init__(
         self, *, full_parameter_values, log10_7d_parameters, solver,
         handoff: WettedDomainHandoff, amount_tolerance_mol: float,
-        volume_tolerance_m3: float, max_step_duration, var_pts,
+        volume_tolerance_m3: float, max_step_duration, var_pts, progress_callback=None,
     ):
         if not isinstance(handoff, WettedDomainHandoff):
             raise TypeError("an explicit wetted-domain handoff is required")
@@ -274,6 +274,7 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
             full_parameter_values=full_parameter_values,
             log10_7d_parameters=log10_7d_parameters,
             solver=solver, max_step_duration=max_step_duration, var_pts=var_pts,
+            progress_callback=progress_callback,
         )
         self.model = build_joule_mj1_wetted_domain_dfn()
         self._wire_explicit_dead_lithium_state()

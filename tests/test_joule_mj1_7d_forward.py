@@ -1,5 +1,6 @@
 """Forward-runner diagnostics tests using a fake experiment simulation."""
 
+import json
 from types import SimpleNamespace
 
 import numpy as np
@@ -717,3 +718,291 @@ def test_exception_raised_by_solve_keeps_the_existing_exception_failure_path():
     assert result["failure_message"] == "ValueError: external solve failure"
     assert "raise ValueError" in result["failure_traceback"]
     assert result["continuation_solution"] is None
+
+
+def test_progress_callback_emits_serializable_step_events_with_spec_mapping():
+    complete = _FakeSolution([object() for _ in PHASES])
+    start_logs = {
+        "cycle number": (1, 1),
+        "elapsed time": 1.25,
+        "step number": (1, 6),
+        "step operating conditions": "Charge at 0.5C until 3.8 V",
+        "step duration": 172800.0,
+        "experiment time": 2.0,  # Previous step's value can remain in the reused logs.
+    }
+    end_logs = {**start_logs, "experiment time": 2.75}
+
+    def solve(**kwargs):
+        callback = _callback_from(kwargs)
+        callback.on_step_start(start_logs)
+        callback.on_step_end(end_logs)
+        return complete
+
+    runner, _ = _runner(solve)
+    events = []
+    runner.progress_callback = events.append
+    result = _run(runner)
+
+    assert result["status"] == "completed"
+    assert [event["event"] for event in events] == [
+        "solver_step_started", "solver_step_ended",
+    ]
+    assert all(event["forward_cycle_number"] == 152 for event in events)
+    assert all(event["experiment_cycle_number"] == [1, 1] for event in events)
+    assert all(event["step_number"] == [1, 6] for event in events)
+    assert all(event["phase"] == "CC1" for event in events)
+    assert all(event["step_spec"] == dict(SPECS[0]) for event in events)
+    assert events[0]["elapsed_time"] == 1.25
+    assert "experiment_time" not in events[0]
+    assert events[1]["experiment_time"] == 2.75
+    assert "termination" not in events[1]
+    assert "event_completed" not in events[1]
+    json.dumps(events)
+
+
+def test_progress_callback_error_does_not_replace_original_solver_error():
+    partial = _FakeSolution([object(), object()])
+
+    def solve(**kwargs):
+        callback = _callback_from(kwargs)
+        callback.on_step_start({
+            "cycle number": (1, 1),
+            "elapsed time": 1.25,
+            "step number": (3, 6),
+            "step operating conditions": "Discharge at 1C until 2.5 V",
+            "step duration": 172800.0,
+        })
+        try:
+            raise RuntimeError("original IDAS failure")
+        except RuntimeError as error:
+            callback.on_experiment_error({
+                "error": error,
+                "cycle number": (1, 1),
+                "step number": (3, 6),
+                "step operating conditions": "Discharge at 1C until 2.5 V",
+                "step duration": 172800.0,
+                "experiment time": 2.0,
+            })
+        return partial
+
+    events = []
+    def progress_callback(event):
+        events.append(event)
+        if event["event"] == "pybamm_experiment_solver_error":
+            raise OSError("progress write failed")
+
+    runner, _ = _runner(solve)
+    runner.progress_callback = progress_callback
+    result = _run(runner)
+
+    assert result["failure_message"] == "RuntimeError: original IDAS failure"
+    assert result["solver_error_event"]["exception_message"] == "original IDAS failure"
+    assert "original IDAS failure" in result["failure_traceback"]
+    assert result["progress_callback_error"]["exception_type"] == "OSError"
+    assert result["progress_callback_error"]["exception_message"] == "progress write failed"
+    assert result["solver_error_event"]["experiment_time"] == 2.0
+    assert "experiment_time" not in events[-1]
+
+
+def test_progress_unknown_phase_and_nonfinite_metadata_remain_explicitly_unknown():
+    complete = _FakeSolution([object() for _ in PHASES])
+    def solve(**kwargs):
+        _callback_from(kwargs).on_step_start({
+            "cycle number": (np.int64(1), np.int64(1)),
+            "step number": (0, 6), "elapsed time": float("nan"),
+        })
+        return complete
+    runner, _ = _runner(solve)
+    events = []
+    runner.progress_callback = events.append
+    assert _run(runner)["status"] == "completed"
+    assert events[0]["phase"] is None and events[0]["step_spec"] is None
+    assert events[0]["elapsed_time"] is None
+    json.dumps(events, allow_nan=False)
+
+
+@pytest.mark.parametrize(
+    ("callback_method", "logs"),
+    [
+        (
+            "on_step_start",
+            {
+                "step number": (2, 6),
+                "step operating conditions": "Hold at 3.8 V",
+                "step duration": 172800.0,
+            },
+        ),
+        (
+            "on_step_end",
+            {
+                "step number": (2, 6),
+                "step operating conditions": "Hold at 3.8 V",
+                "step duration": 172800.0,
+                "experiment time": 2.75,
+            },
+        ),
+    ],
+)
+def test_progress_callback_write_failure_stops_forward_without_continuation(
+    callback_method, logs,
+):
+    def solve(**kwargs):
+        callback = _callback_from(kwargs)
+        getattr(callback, callback_method)(logs)
+        pytest.fail("failed progress callback should stop the forward step")
+
+    runner, _ = _runner(solve)
+    runner.progress_callback = lambda event: (_ for _ in ()).throw(
+        OSError("progress write failed")
+    )
+    result = _run(runner)
+
+    assert result["status"] == "failed"
+    assert result["failure_message"] == "OSError: progress write failed"
+    assert result["progress_callback_error"]["exception_type"] == "OSError"
+    assert result["progress_callback_error"]["exception_message"] == "progress write failed"
+    assert result["continuation_solution"] is None
+
+
+@pytest.mark.parametrize("active_step_number", [2, 3])
+def test_non_solver_exception_uses_unended_step_start_without_observer(
+    active_step_number,
+):
+    partial = _FakeSolution([])
+
+    def step_logs(step_number):
+        return {
+            "cycle number": (1, 1),
+            "step number": (step_number, len(PHASES)),
+            "step operating conditions": f"fake {PHASES[step_number - 1]}",
+            "step duration": 10.0,
+        }
+
+    def solve(**kwargs):
+        callback = _callback_from(kwargs)
+        for step_number in range(1, active_step_number):
+            logs = step_logs(step_number)
+            callback.on_step_start(logs)
+            callback.on_step_end(logs)
+        callback.on_step_start(step_logs(active_step_number))
+        raise ValueError("failure during a started forward step")
+
+    runner, _ = _runner(solve)
+    runner.progress_callback = None
+    result = _run(runner)
+
+    diagnostic = result["failure_step_diagnostic"]
+    failed_index = active_step_number - 1
+    assert result["failure_message"] == "ValueError: failure during a started forward step"
+    assert result["solver_error_event"] is None
+    assert diagnostic == {
+        "basis": "unended_step_start",
+        "failed_step_index": failed_index,
+        "failed_active_phase": PHASES[failed_index],
+        "experiment_cycle_number": [1, 1],
+        "step_number": [active_step_number, len(PHASES)],
+    }
+    assert all(row["actual_termination"] == "missing_step_solution"
+               for row in result["step_results"][:failed_index])
+    assert all(row["event_completed"] is False
+               for row in result["step_results"][:failed_index])
+    assert result["step_results"][failed_index]["actual_termination"] == "forward_exception"
+    assert result["step_results"][failed_index]["execution_status"] == "failed_active_phase"
+    assert result["step_results"][failed_index]["event_completed"] is False
+    assert all(row.get("execution_status") == "not_attempted"
+               for row in result["step_results"][failed_index + 1:])
+
+
+def test_non_solver_exception_after_step_end_has_no_active_step_diagnosis():
+    partial = _FakeSolution([])
+
+    def solve(**kwargs):
+        callback = _callback_from(kwargs)
+        logs = {
+            "cycle number": (1, 1),
+            "step number": (2, len(PHASES)),
+            "step operating conditions": "fake CV1",
+            "step duration": 10.0,
+        }
+        callback.on_step_start(logs)
+        callback.on_step_end({**logs, "experiment time": 10.0})
+        raise ValueError("failure after step-end callback returned")
+
+    runner, _ = _runner(solve)
+    runner.progress_callback = None
+    result = _run(runner)
+
+    assert result["failure_step_diagnostic"] == {
+        "basis": "last_step_ended_no_active_step",
+        "failed_step_index": None,
+        "failed_active_phase": None,
+        "experiment_cycle_number": None,
+        "step_number": None,
+        "last_ended_step": {
+            "experiment_cycle_number": [1, 1],
+            "step_number": [2, len(PHASES)],
+            "phase": "CV1",
+        },
+    }
+    assert all(row["actual_termination"] == "missing_step_solution"
+               for row in result["step_results"])
+    assert all(row.get("execution_status") != "failed_active_phase"
+               for row in result["step_results"])
+
+
+@pytest.mark.parametrize("step_number", [0, len(PHASES) + 1])
+def test_non_solver_exception_with_unmapped_started_step_stays_unknown(step_number):
+    def solve(**kwargs):
+        callback = _callback_from(kwargs)
+        callback.on_step_start({
+            "cycle number": (1, 1),
+            "step number": (step_number, len(PHASES)),
+            "step operating conditions": "unknown phase",
+            "step duration": 10.0,
+        })
+        raise ValueError("failure with unmapped step number")
+
+    runner, _ = _runner(solve)
+    runner.progress_callback = None
+    result = _run(runner)
+
+    assert result["failure_step_diagnostic"]["basis"] == "unended_step_start_unmapped"
+    assert result["failure_step_diagnostic"]["failed_step_index"] is None
+    assert result["failure_step_diagnostic"]["failed_active_phase"] is None
+    assert result["failure_step_diagnostic"]["step_number"] == [step_number, len(PHASES)]
+    assert all(row["actual_termination"] == "missing_step_solution"
+               for row in result["step_results"])
+    assert all("execution_status" not in row for row in result["step_results"])
+
+
+def test_solver_error_step_number_takes_priority_over_active_start_if_unmapped():
+    def solve(**kwargs):
+        callback = _callback_from(kwargs)
+        callback.on_step_start({
+            "cycle number": (1, 1),
+            "step number": (3, len(PHASES)),
+            "step operating conditions": "fake active CC2",
+            "step duration": 10.0,
+        })
+        try:
+            raise RuntimeError("original solver error")
+        except RuntimeError as error:
+            callback.on_experiment_error({
+                "error": error,
+                "cycle number": (1, 1),
+                "step number": (0, len(PHASES)),
+                "step operating conditions": "unmapped error step",
+            })
+        return _FakeSolution([])
+
+    runner, _ = _runner(solve)
+    runner.progress_callback = None
+    result = _run(runner)
+
+    assert result["failure_step_diagnostic"]["basis"] == (
+        "solver_error_callback_step_number_unmapped"
+    )
+    assert result["failure_step_diagnostic"]["failed_step_index"] is None
+    assert result["failure_step_diagnostic"]["failed_active_phase"] is None
+    assert result["solver_error_event"]["step_number"] == [0, len(PHASES)]
+    assert all("execution_status" not in row for row in result["step_results"])

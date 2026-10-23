@@ -201,6 +201,7 @@ def run_cell_1_nominal_rpt(
         "batches": [], "accepted_batch_count": 0, "completed_step_count": 0,
         "continuation_state_provenance": None, "pulse_diagnostics": [],
         "capacity_observation_record": None,
+        "solver_progress": None,
     }
     def publish(payload):
         if publish_progress is not None:
@@ -216,15 +217,22 @@ def run_cell_1_nominal_rpt(
                 volume_tolerance_m3=volume_tolerance_m3,
             )
         for batch in plan["batches"]:
+            result["solver_progress"] = None
             attempt = {"batch": batch, "status": "running", "accepted_for_continuation": False}
             result["batches"].append(attempt)
             publish(result)
             try:
+                def solver_progress(event):
+                    result["solver_progress"] = {
+                        **event, "rpt_cycle": rpt_cycle, "batch_index": batch["batch_index"],
+                    }
+                    publish(result)
+
                 runner = JouleMj1WettedDomainForward(
                     full_parameter_values=full_parameter_values, log10_7d_parameters=log10_7d_parameters,
                     handoff=handoff, solver=solver_factory(), amount_tolerance_mol=amount_tolerance_mol,
                     volume_tolerance_m3=volume_tolerance_m3, max_step_duration=max_step_duration,
-                    var_pts=var_pts,
+                    var_pts=var_pts, progress_callback=solver_progress,
                 )
                 kwargs = dict(starting_solution=state, starting_state_provenance=provenance,
                               boundary=boundary, mechanical_lam_increment_mol=lam,

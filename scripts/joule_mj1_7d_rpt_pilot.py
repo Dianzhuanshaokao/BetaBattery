@@ -119,7 +119,8 @@ def main(argv=None):
         (output / "README.md").write_text("# 名义RPT独立验证\n\n保留逐批事件、原生状态、轨迹、来源与失败证据；本目录不自动重用。\n", encoding="utf-8")
     summary = {"purpose": config["purpose"], "status": "initializing", "rpt_protocol_attempts": 0,
                "m_cycle_attempts": 0, "parameter_truth_available": False, "verdict_emitted": False,
-               "source_matched": False, "attempts": [{"case": "base", "cycles": []}]}
+               "source_matched": False, "attempts": [{"case": "base", "cycles": []}],
+               "solver_progress": None}
     attempt = summary["attempts"][0]
     arrays = {}
     path = output / "summary.json"
@@ -147,6 +148,8 @@ def main(argv=None):
             def progress(payload):
                 attempt["rpt_protocol"] = payload
                 attempt["cycles"] = list(payload["batches"])
+                event = payload.get("solver_progress")
+                summary["solver_progress"] = {**event, "stage": "rpt_protocol"} if event else None
                 _publish(path, summary)
             summary["status"] = "rpt_running"
             summary["rpt_protocol_attempts"] = 1
@@ -166,11 +169,15 @@ def main(argv=None):
                 summary["status"] = "stopped_at_rpt_failure"
                 _publish(path, summary)
                 return 1
+            def m_progress(event):
+                summary["solver_progress"] = {**event, "stage": "m_cycle", "nominal_cycle_number": 101}
+                _publish(path, summary)
             runner = JouleMj1WettedDomainForward(full_parameter_values=candidate.parameter_values,
                 log10_7d_parameters=base["seven_d_log10"], solver=solver_factory(),
                 handoff=rpt["final_handoff"], max_step_duration=template.max_step_duration, var_pts=template.var_pts,
-                amount_tolerance_mol=domain["amount_tolerance_mol"], volume_tolerance_m3=domain["volume_tolerance_m3"])
-            summary.update(status="m101_running", m_cycle_attempts=1)
+                amount_tolerance_mol=domain["amount_tolerance_mol"], volume_tolerance_m3=domain["volume_tolerance_m3"],
+                progress_callback=m_progress)
+            summary.update(status="m101_running", m_cycle_attempts=1, solver_progress=None)
             _publish(path, summary)
             coupled = runner.run_coupled_m_cycle(cycle_number=101,
                 starting_solution=rpt["continuation_solution"],

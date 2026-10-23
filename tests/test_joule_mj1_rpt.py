@@ -35,7 +35,7 @@ def case(monkeypatch):
     boundary = AccessibleDomainBoundary(1, 0, local, zero)
     handoff = WettedDomainHandoff(1, 1, .005, .005, 4e-6, solid)
     calls = []
-    opts = {"fail_at": None, "initial": False, "inconsistent_at": None}
+    opts = {"fail_at": None, "initial": False, "inconsistent_at": None, "emit_progress": False}
 
     class Runner:
         def __init__(self, **kwargs):
@@ -44,6 +44,14 @@ def case(monkeypatch):
         def run_coupled_rpt_batch(self, **kwargs):
             batch = kwargs["batch"]
             calls.append(kwargs)
+            callback = self.kwargs.get("progress_callback")
+            if opts["emit_progress"] and callback is not None:
+                for number, spec in enumerate(batch["steps"], 1):
+                    for event in ("solver_step_started", "solver_step_ended"):
+                        callback({"event": event, "phase": spec["phase"],
+                            "forward_cycle_number": batch["rpt_cycle"],
+                            "experiment_cycle_number": [1, 1],
+                            "step_number": [number, len(batch["steps"])]})
             accepted = batch["batch_index"] != opts["fail_at"]
             steps = []
             for spec in batch["steps"]:
@@ -269,3 +277,36 @@ def test_progress_publisher_receives_json_without_native_state_even_on_completio
     assert final["full_rpt_protocol_complete"] is True
     assert "continuation_solution" not in final
     assert "final_boundary" not in final
+
+
+def test_solver_progress_is_published_with_batch_identity_before_acceptance(case):
+    import json
+    case[3]["emit_progress"] = True
+    snapshots = []
+    result = run(case, publish_progress=lambda payload: snapshots.append(json.loads(json.dumps(payload))))
+    assert result["status"] == "completed"
+    progress = [p for p in snapshots if p.get("solver_progress")
+                and p["batches"][-1]["status"] == "running"]
+    assert len(progress) == 288  # Two callbacks per step, before coupled acceptance.
+    first = progress[0]
+    assert first["accepted_batch_count"] == 0
+    event = first["solver_progress"]
+    assert event["event"] == "solver_step_started"
+    assert event["rpt_cycle"] == 200 and event["batch_index"] == 0
+    assert event["experiment_cycle_number"] == [1, 1]
+    assert first["batches"][0]["status"] == "running"
+    assert "event_completed" not in event
+
+
+def test_solver_progress_publication_error_stops_before_any_batch_is_accepted(case):
+    case[3]["emit_progress"] = True
+    failed = []
+    def publish(payload):
+        if payload.get("solver_progress") and not failed:
+            failed.append(True)
+            raise OSError("synthetic solver progress persistence failure")
+    result = run(case, publish_progress=publish)
+    assert result["status"] == "rpt_execution_error"
+    assert result["accepted_batch_count"] == 0 and len(case[2]) == 1
+    assert result["continuation_state_provenance"] is None
+    assert "persistence failure" in result["failure_traceback"]
