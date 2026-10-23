@@ -520,3 +520,9 @@ Luna与根独立核验39065 FAILED/1:0、c4、73:06（09:02:28–10:15:34 cluste
 [准备核对](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_diagnostic_readiness.json)保留历史verification_snapshot，并新增主树integration/cleanup事实，避免把验证时点混为当前状态。自有scratch/rpt_step_progress在只读核查已干净提交、仅余本轮Python/pytest缓存后由git worktree remove移除；分支/提交保留，可重建，未触碰未知milestone_review检出或历史raw/native/数组/日志。正式代码/测试/合同和小型报告保留，无临时测试输入。
 
 下一步仅申请configs/joule_mj1_7d_rpt_diagnostic.json的独立预算：从同一SHA绑定的39065接受batch0末态重载，原边界映射后最多执行batch1一次/4步；0整场RPT/0M，不重跑0.1C放电。CPUcompute/4CPU/24h（上限96分配CPU小时），不改变prior、11D/7D/隐态、solver/减步5、网格及2e−9 mol门；仅加步骤与原时间校验观察，失败即停，不修时间/重试/补抽/训练。execution_approved仍false，旧39065关闭预算不复用。39065活动步骤与时间根因仍未知，完整名义RPT与7D posterior仍未完成。
+
+### 单批诊断预算等待：连续阻塞审计
+
+从171b2e9集成交付并提出独立预算，到其后两轮目标续行，同一授权门连续未解除。本轮只读核验工作区干净、诊断execution_approved=false且目录仅README、39065预算关闭且不可复用，实时squeue无本人活动作业；因此不是对运行中进程的verified wait。代码/输入准备与288项检查已完成，没有待接手的独立实现项；后续实际RPT失败定位需要新求解，7D统计/训练的科学选择亦未获确认，不能以占位实现或重复回归替代。
+
+已发出的单批预算确认保持有效，不重复提问，不把目标自动续行当作预算批准。依目标连续三轮规则登记blocked，保留完整目标“补全缺口，打通7D仿真闭环”；明确批准该独立诊断或提供改变执行条件的新指令后恢复。没有新数值任务、源码变更、临时产物或清理动作。

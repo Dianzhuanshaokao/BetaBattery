@@ -9,6 +9,8 @@
 - 提案仅重载39065已接受batch0后调用batch1一次/4步，0整场RPT/0M，保持原solver/隐态/prior/网格/库存门；不修时间、不重设随机状态、不重试/训练。`execution_approved=false`，尚未提交作业，旧预算不复用。
 - Git自动审批服务此前usage limit造成的中断已通过原正常审批路径恢复，没有绕过检查。自有隔离worktree在干净提交/集成及缓存清单核查后移除，`codex/rpt-step-progress`分支保留；正式测试与小型证据保留，历史raw/native/数组/日志及未知检出未改。完整两mode RPT和7D识别仍未完成。
 
+后续连续阻塞核查：独立单批预算确认尚未答复，合同仍false、诊断目录仅README，实时squeue无活动作业；39065关闭预算不可复用。集成交付及其后两轮均未解除同一门，按目标规则登记blocked，等待已发出的明确授权；不标记完整7D目标完成，无新增求解或测试。
+
 ## 2026-10-23 名义RPT独立验证39065终态
 
 **状态：FAILED；预算已关闭，完整名义RPT与7D闭环未通过。** 主作业/ batch exit1:0，CPUcompute/c4，73:06（2026-10-23 09:02:28–10:15:34 cluster local），Requeue=0、Restarts=0。
