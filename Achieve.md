@@ -4,6 +4,9 @@
 
 用户已明确批准d81fa95独立失败状态观测预算；只登记execution_approved/execution_authorization，原solver/物理/范围与接受门均不变。提交前复核CPUcompute及模块、存储/本人作业；准备证据保留批准前快照，后续先固化源码和完整输入/安装backend清单，再单次提交，不借任何历史余额。
 
+
+独立失败状态诊断已单次提交为39150，执行源f48f4bb；[提交清单](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_idaklu_failure_context_submission.json)在sbatch前落盘重读核验57源/33输入/9安装源及求解扩展二进制，接收ID后仅补job/scheduler。首查RUNNING/c10/4CPU、21:20:00本地、24h、Requeue0/Restarts0；runtime50源、批准配置/11输入、git head、effective solver及未重设RNG记录与提交清单一致。Luna只读轮询，依赖冻结，尚无接受或失败状态观测结论。
+
 ## 2026-10-23 IDAKLU失败状态观察代码交付
 
 IDAKLU原生失败状态诊断代码已交付：[读取器](src/degradation/joule_mj1_idaklu_diagnostic.py)锁定实际26.4.3方法代码对象，异常后最多48帧、t尾8值、末态512值、64变量切片，只接收原生ndarray，不求值符号、不保留frame/native引用。基础及派生forward默认关闭，只有新purpose显式启用；原异常/失败相位优先，诊断或摘要文件发布故障不改变原forward失败记录。raw scaled值及原生返回样点均保留资格说明，不冒充物理验收/精确失败时刻，不用on_failure=warn。

@@ -2,7 +2,7 @@
 
 ## 状态与入口
 
-代码与无求解验证已完成，本次独立数值预算已获用户明确批准；当前提交准备，尚无真实失败状态观测结果。复用[原单批CLI](../../../../scripts/joule_mj1_7d_rpt_diagnostic.py)与现有Slurm，合同为[joule_mj1_7d_rpt_idaklu_failure_context.json](../../../../configs/joule_mj1_7d_rpt_idaklu_failure_context.json)。准备报告位于父目录，运行输出拒绝覆盖。
+代码与无求解验证已完成，本次独立数值预算已获用户明确批准；已单次提交为 **39150**，首查RUNNING/c10/4CPU，21:20:00集群本地启动、24h、Requeue=0/Restarts=0；尚无终态或真实失败状态观测结论。执行源码`f48f4bb`及57源/33输入/9安装源码和扩展二进制SHA见[提交清单](../nominal_rpt_idaklu_failure_context_submission.json)。复用[原单批CLI](../../../../scripts/joule_mj1_7d_rpt_diagnostic.py)与现有Slurm，合同为[joule_mj1_7d_rpt_idaklu_failure_context.json](../../../../configs/joule_mj1_7d_rpt_idaklu_failure_context.json)。准备报告位于父目录，运行输出拒绝覆盖。
 
 前次[39149对照](../nominal_rpt_solver_comparison/README.md)在REST1报IDA_CONV_FAIL；其预算已关闭，原summary只保存异常文本及成功首CC步骤，未保留失败REST1的原生状态。当前诊断从同一39065 batch0接受态出发，只提议batch1一次、最多4步，0整场RPT/0M；不复用任何历史余额。
 

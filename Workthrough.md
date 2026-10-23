@@ -644,3 +644,5 @@ IDAKLU原生失败状态诊断代码已交付：[读取器](src/degradation/joul
 诊断代码/合同/正式回归已提交d81fa95（Refs #15）。本批核验325个本地Markdown文件目标、新准备报告源/输入SHA及39149保留产物SHA、既有Slurm bash语法和diff-check通过；未重复未改的回归，没有新求解或待清理的永久调试工具。
 
 用户已明确批准d81fa95独立失败状态观测预算；只登记execution_approved/execution_authorization，原solver/物理/范围与接受门均不变。提交前复核CPUcompute及模块、存储/本人作业；准备证据保留批准前快照，后续先固化源码和完整输入/安装backend清单，再单次提交，不借任何历史余额。
+
+独立失败状态诊断已单次提交为39150，执行源f48f4bb；[提交清单](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_idaklu_failure_context_submission.json)在sbatch前落盘重读核验57源/33输入/9安装源及求解扩展二进制，接收ID后仅补job/scheduler。首查RUNNING/c10/4CPU、21:20:00本地、24h、Requeue0/Restarts0；runtime50源、批准配置/11输入、git head、effective solver及未重设RNG记录与提交清单一致。Luna只读轮询，依赖冻结，尚无接受或失败状态观测结论。
