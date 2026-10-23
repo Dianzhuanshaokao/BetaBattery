@@ -23,17 +23,27 @@ def _install_cloudpickle_stub(monkeypatch):
     monkeypatch.setitem(sys.modules, "cloudpickle", CLOUDPICKLE_STUB)
 
 
-def _forward(completed_cycle: int, protocol: str = "M") -> dict:
+def _forward(
+    completed_cycle: int, protocol: str = "M", *, batch_step_count: int = 4,
+) -> dict:
     if protocol == "M":
         phases = ["CC1", "CV1", "CC2", "CV2", "discharge_CC", "discharge_CV"]
         event = "m_cycle_complete"
-    else:
+        phase = "ageing_cycle"
+    elif protocol == "RPT":
         phases = ["RPT_discharge_CC", "RPT_discharge_CV"]
         event = f"rpt{completed_cycle}_full_discharge_complete"
+        phase = "rpt_discharge_conditioning"
+    else:
+        phases = [f"rpt{completed_cycle}_batch_step_{index}" for index in range(batch_step_count)]
+        event = f"rpt{completed_cycle}_batch_complete"
+        phase = "rpt_protocol_batch"
     source_protocol = "M" if protocol == "M" else "DMMMM"
-    return {
+    result = {
         "status": "completed",
+        "cell_id": 1,
         "cycle_number": completed_cycle,
+        "phase": phase,
         "protocol_code": source_protocol,
         "completed_event_count": len(phases),
         "all_named_events_completed": True,
@@ -49,20 +59,38 @@ def _forward(completed_cycle: int, protocol: str = "M") -> dict:
             "source": (
                 "joule_mj1_7d_forward.run_m_cycle"
                 if protocol == "M"
+                else "joule_mj1_7d_forward.run_rpt_batch"
+                if protocol == "RPT_BATCH"
                 else "joule_mj1_7d_forward.run_rpt_discharge_conditioning"
             ),
             **({"next_m_cycle": {100: 101, 200: 201, 300: 301, 400: 401}.get(completed_cycle)}
-               if protocol != "M" else {}),
+               if protocol == "RPT" else {}),
         },
     }
+    if protocol == "RPT_BATCH":
+        result["continuation_state_provenance"].pop("completed_cycle")
+        result["scope"] = "single_rpt_batch"
+        result["full_rpt_protocol_complete"] = False
+        result["continuation_state_provenance"].update({
+            "rpt_cycle": completed_cycle,
+            "batch_index": 7,
+            "mode_c_rate": 0.1,
+            "kind": "pulse_point",
+            "reference_id": "cell_1_fresh_first_logged_voltage",
+            "source_matched": False,
+            "next_m_cycle": None,
+        })
+    return result
 
 
-def _accepted_record(completed_cycle: int, state_sha: str, protocol: str = "M") -> dict:
-    return {
+def _accepted_record(
+    completed_cycle: int, state_sha: str, protocol: str = "M", *, batch_step_count: int = 4,
+) -> dict:
+    record = {
         "cycle_number": completed_cycle,
         "status": "completed",
         "accepted_for_continuation": True,
-        "forward": _forward(completed_cycle, protocol),
+        "forward": _forward(completed_cycle, protocol, batch_step_count=batch_step_count),
         "dryout_observables": {"physical_state_valid": True},
         "whole_cell_lithium_balance_residual_mol": -4e-13,
         "mechanical_lam_increment_mol": 1.2e-4,
@@ -113,6 +141,34 @@ def _accepted_record(completed_cycle: int, state_sha: str, protocol: str = "M") 
         },
         "state_handoff_cache": {"scientific_state_modified": False},
     }
+    if protocol == "RPT_BATCH":
+        forward = record["forward"]
+        phases = [step["phase"] for step in forward["step_results"]]
+        batch = {
+            "batch_index": 7,
+            "mode_c_rate": 0.1,
+            "kind": "pulse_point",
+            "reference_id": "cell_1_fresh_first_logged_voltage",
+            "steps": [
+                {
+                    "phase": phase,
+                    "termination_kind": "duration" if index else "event",
+                    **({"duration_s": 10.0} if index else {}),
+                }
+                for index, phase in enumerate(phases)
+            ],
+        }
+        record.update({
+            "scope": "single_rpt_batch",
+            "full_rpt_protocol_complete": False,
+            "batch": batch,
+        })
+        forward.update({
+            "scope": "single_rpt_batch",
+            "full_rpt_protocol_complete": False,
+            "batch": batch,
+        })
+    return record
 
 
 def _checkpoint_files(
@@ -122,6 +178,7 @@ def _checkpoint_files(
     case_name: str = "base",
     protocol: str = "M",
     shape: str = "cycles",
+    batch_step_count: int = 4,
 ):
     project = tmp_path / "project"
     source_run = project / "results" / "source_run"
@@ -131,7 +188,9 @@ def _checkpoint_files(
     state_sha = SHA(state_bytes)
     state_path = source_run / "accepted_state.pkl"
     state_path.write_bytes(state_bytes)
-    record = _accepted_record(completed_cycle, state_sha, protocol)
+    record = _accepted_record(
+        completed_cycle, state_sha, protocol, batch_step_count=batch_step_count,
+    )
     # This terminal failure must not obscure the explicitly selected accepted
     # M151 anchor in the old 38705 summary.
     failed = {
@@ -192,6 +251,17 @@ def _install_cache_stub(monkeypatch):
     return calls
 
 
+def test_rpt_batch_selection_requires_an_explicit_index_when_cycle_repeats():
+    records = [{"cycle_number": 200, "batch": {"batch_index": i}} for i in (0, 1)]
+    summary = {"attempts": [{"case": "base", "cycles": records}]}
+    with pytest.raises(ValueError, match="exactly one"):
+        module._select_record(summary, "base", 200)
+    _, record = module._select_record(summary, "base", 200, batch_index=1)
+    assert record is records[1]
+    with pytest.raises(ValueError, match="exactly one"):
+        module._select_record(summary, "base", 200, batch_index=2)
+
+
 def test_loads_explicit_accepted_cycle_from_38705_cycles_list(tmp_path, monkeypatch):
     inputs = _checkpoint_files(tmp_path)
     _install_cloudpickle_stub(monkeypatch)
@@ -248,6 +318,92 @@ def test_accepts_two_named_rpt_events_and_preserves_rpt_provenance(tmp_path, mon
 
     assert checkpoint.provenance["protocol_code"] == "DMMMM"
     assert checkpoint.provenance["completed_event"] == "rpt500_full_discharge_complete"
+    assert checkpoint.provenance["next_m_cycle"] is None
+    assert checkpoint.source_metadata["full_rpt_protocol_complete"] is False
+    assert checkpoint.source_metadata["rpt_checkpoint_scope"] == "single_mode_technical_state"
+
+
+@pytest.mark.parametrize("batch_step_count", [2, 4])
+def test_loads_accepted_rpt_batch_as_nonfinal_technical_checkpoint(
+    tmp_path, monkeypatch, batch_step_count,
+):
+    inputs = _checkpoint_files(
+        tmp_path,
+        completed_cycle=200,
+        case_name="base_rpt_batch",
+        protocol="RPT_BATCH",
+        batch_step_count=batch_step_count,
+    )
+    _install_cloudpickle_stub(monkeypatch)
+    _install_cache_stub(monkeypatch)
+
+    checkpoint = module.load_coupled_checkpoint(**inputs)
+
+    assert len(checkpoint.record["batch"]["steps"]) == batch_step_count
+    assert checkpoint.provenance["completed_event"] == "rpt200_batch_complete"
+    assert checkpoint.provenance["batch_index"] == 7
+    assert checkpoint.provenance["mode_c_rate"] == 0.1
+    assert checkpoint.provenance["kind"] == "pulse_point"
+    assert checkpoint.provenance["reference_id"] == "cell_1_fresh_first_logged_voltage"
+    assert checkpoint.provenance["next_m_cycle"] is None
+    assert checkpoint.source_metadata["full_rpt_protocol_complete"] is False
+    assert checkpoint.source_metadata["rpt_checkpoint_scope"] == "protocol_batch"
+
+
+@pytest.mark.parametrize(
+    ("mutation", "message"),
+    [
+        (lambda record: record["batch"]["steps"][0].update(phase="wrong_phase"), "batch steps"),
+        (lambda record: record["forward"]["step_results"][0].update(event_completed=False), "event"),
+        (lambda record: record["forward"]["continuation_state_provenance"].update(next_m_cycle=201), "next_m_cycle"),
+        (lambda record: record.update(full_rpt_protocol_complete=True), "full_rpt_protocol_complete"),
+    ],
+)
+def test_rejects_rpt_batch_as_resumable_without_parent_event_and_batch_evidence(
+    tmp_path, monkeypatch, mutation, message,
+):
+    inputs = _checkpoint_files(
+        tmp_path,
+        completed_cycle=200,
+        case_name="base_rpt_batch",
+        protocol="RPT_BATCH",
+        batch_step_count=4,
+    )
+    summary_path = inputs["project_root"] / inputs["source_summary"]
+    summary = json.loads(summary_path.read_text())
+    mutation(summary["attempts"][0]["cycles"][0])
+    summary_bytes = json.dumps(summary).encode()
+    summary_path.write_bytes(summary_bytes)
+    inputs["source_summary_sha256"] = SHA(summary_bytes)
+    _install_cloudpickle_stub(monkeypatch)
+    _install_cache_stub(monkeypatch)
+    monkeypatch.setattr(CLOUDPICKLE_STUB, "loads", lambda *_: pytest.fail("unpickled invalid RPT batch"))
+
+    with pytest.raises(ValueError, match=message):
+        module.load_coupled_checkpoint(**inputs)
+
+
+def test_old_rpt_two_event_record_with_next_m_cycle_claim_is_rejected(tmp_path, monkeypatch):
+    inputs = _checkpoint_files(
+        tmp_path,
+        completed_cycle=100,
+        case_name="legacy_rpt100",
+        protocol="RPT",
+    )
+    summary_path = inputs["project_root"] / inputs["source_summary"]
+    summary = json.loads(summary_path.read_text())
+    summary["attempts"][0]["cycles"][0]["forward"][
+        "continuation_state_provenance"
+    ]["next_m_cycle"] = 101
+    summary_bytes = json.dumps(summary).encode()
+    summary_path.write_bytes(summary_bytes)
+    inputs["source_summary_sha256"] = SHA(summary_bytes)
+    _install_cloudpickle_stub(monkeypatch)
+    _install_cache_stub(monkeypatch)
+    monkeypatch.setattr(CLOUDPICKLE_STUB, "loads", lambda *_: pytest.fail("unpickled invalid legacy RPT state"))
+
+    with pytest.raises(ValueError, match="next_m_cycle"):
+        module.load_coupled_checkpoint(**inputs)
 
 
 def test_failed_m152_record_is_not_selected_as_a_checkpoint(tmp_path, monkeypatch):

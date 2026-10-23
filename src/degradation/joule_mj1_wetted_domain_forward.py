@@ -336,17 +336,89 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
             ec_partial_molar_volume_m3_mol=ec_partial_molar_volume_m3_mol,
         )
 
+    def run_coupled_rpt_batch(
+        self, *, batch, starting_solution, starting_state_provenance,
+        boundary, mechanical_lam_increment_mol, ec_partial_molar_volume_m3_mol,
+    ):
+        """Accept one nominal RPT batch using exactly the M inventory gates."""
+        result = _run_coupled_boundary_cycle(
+            self, cycle_number=batch["rpt_cycle"], rpt_cycle=batch["rpt_cycle"],
+            forward_call=lambda: self.run_rpt_batch(
+                batch=batch, starting_solution=starting_solution,
+                starting_state_provenance=starting_state_provenance,
+            ),
+            boundary=boundary, mechanical_lam_increment_mol=mechanical_lam_increment_mol,
+            ec_partial_molar_volume_m3_mol=ec_partial_molar_volume_m3_mol,
+        )
+        result.update(batch=batch, scope="single_rpt_batch", full_rpt_protocol_complete=False)
+        return result
+
+    def run_coupled_rpt100_anchor(
+        self, *, batch, starting_solution, starting_state_provenance,
+        boundary, mechanical_lam_increment_mol, ec_partial_molar_volume_m3_mol,
+    ):
+        """Start RPT100 from its registered effective ParameterValues state.
+
+        This special initial batch has no native source to remap. It is still
+        subject to the same initial inventory and post-batch acceptance gates.
+        It does not establish a prepared source full-charge history.
+        """
+        from degradation.joule_mj1_7d_forward import _rpt100_parameter_state_provenance
+
+        provenance = _rpt100_parameter_state_provenance(starting_state_provenance)
+        if (starting_solution is not None or batch["rpt_cycle"] != 100
+                or batch["batch_index"] != 0 or batch["mode_c_rate"] != .1
+                or batch["kind"] != "full_discharge" or len(batch["steps"]) != 2):
+            raise ValueError("RPT100 parameter anchor must be the initial 0.1C discharge")
+        if self.handoff.source_fraction != 1 or self.handoff.target_fraction != 1:
+            raise ValueError("RPT100 parameter anchor requires its registered fraction-one origin")
+        completion = {
+            "cell_id": 1, "completed_cycle": 100, "rpt_cycle": 100,
+            "completed_event": "rpt100_batch_complete", "state_kind": "pybamm_solution",
+            "protocol_code": "DMMMM", "batch_index": 0, "mode_c_rate": .1,
+            "kind": "full_discharge", "reference_id": batch["reference_id"],
+            "source_matched": False,
+            "next_m_cycle": None, "full_rpt_protocol_complete": False,
+            "source": "joule_mj1_wetted_domain_forward.run_coupled_rpt100_anchor",
+        }
+
+        def call():
+            self._parameter_anchor_active = True
+            try:
+                forward = self._run(
+                    key="rpt100_parameter_anchor", phase="rpt_protocol_batch",
+                    cycle_number=100, protocol_code="DMMMM", specs=batch["steps"],
+                    starting_solution=None, starting_state_provenance=provenance,
+                    completion_provenance=completion,
+                )
+                forward.update(batch=batch, scope="single_rpt_batch", full_rpt_protocol_complete=False)
+                return forward
+            finally:
+                self._parameter_anchor_active = False
+
+        result = _run_coupled_boundary_cycle(
+            self, cycle_number=100, rpt_cycle=100, forward_call=call, boundary=boundary,
+            mechanical_lam_increment_mol=mechanical_lam_increment_mol,
+            ec_partial_molar_volume_m3_mol=ec_partial_molar_volume_m3_mol,
+        )
+        result.update(batch=batch, scope="single_rpt_batch", full_rpt_protocol_complete=False)
+        return result
+
     def _run(self, **kwargs):
         source = kwargs["starting_solution"]
         if source is None:
-            raise ValueError("accessible-domain execution requires an explicit source Solution")
+            if not getattr(self, "_parameter_anchor_active", False):
+                raise ValueError("accessible-domain execution requires an explicit source Solution")
+            mapping = {"kind": "registered_rpt100_parameter_initial_conditions",
+                       "native_state_remapped": False}
         h = self.handoff
-        mapping = initialise_wetted_domain_from_state(
-            self.model, source,
-            fraction_before=h.source_fraction, fraction_after=h.target_fraction,
-            liquid_lithium_before_mol=h.source_liquid_lithium_mol,
-            liquid_lithium_after_mol=h.target_liquid_lithium_mol,
-        )
+        if source is not None:
+            mapping = initialise_wetted_domain_from_state(
+                self.model, source,
+                fraction_before=h.source_fraction, fraction_after=h.target_fraction,
+                liquid_lithium_before_mol=h.source_liquid_lithium_mol,
+                liquid_lithium_after_mol=h.target_liquid_lithium_mol,
+            )
         audit = evaluate_wetted_initial_state(
             self.model, self.parameter_values, self.solver, self.var_pts,
             fraction=h.target_fraction,
@@ -369,7 +441,7 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
         result.update({
             "model_form": "fully_wetted_accessible_domain_with_external_dry_pools",
             "accessible_domain_fraction": h.target_fraction,
-            "source_model_time_s": float(source.t[-1]),
+            "source_model_time_s": float(source.t[-1]) if source is not None else None,
             "model_time_reset_at_batch_start": True,
             "starting_solution_history_concatenated": False,
             "domain_initialisation": mapping,

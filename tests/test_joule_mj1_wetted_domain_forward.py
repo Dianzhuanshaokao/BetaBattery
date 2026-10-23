@@ -14,6 +14,39 @@ from degradation.joule_mj1_dryout_bridge import DryoutBoundary
 from degradation.joule_mj1_wetted_domain_boundary import AccessibleDomainBoundary
 
 
+@pytest.mark.parametrize("liquid_error,volume_error", [(0., 0.), (3e-9, 0.), (0., 2e-11)])
+def test_registered_parameter_anchor_keeps_initial_inventory_gates(monkeypatch, liquid_error, volume_error):
+    import degradation.joule_mj1_wetted_domain_forward as module
+    from degradation.joule_mj1_7d_forward import JouleMj1SevenDForward
+    solid = SolidLithiumInventory(.08, .07, 1e-4, 2e-4, 1e-6, 2e-6)
+    runner = object.__new__(JouleMj1WettedDomainForward)
+    runner.handoff = WettedDomainHandoff(1, 1, .005, .005, 4e-6, solid)
+    runner.amount_tolerance_mol, runner.volume_tolerance_m3 = 2e-9, 1e-11
+    runner.model, runner.parameter_values, runner.solver, runner.var_pts = object(), {}, object(), {}
+    runner._simulations, runner._steps = {}, {}
+    from dataclasses import asdict
+    monkeypatch.setattr(module, "evaluate_wetted_initial_state", lambda *args, **kwargs: {
+        "solid_lithium_mol": asdict(solid), "electrolyte_lithium_mol": .005 + liquid_error,
+        "accessible_pore_volume_m3": 4e-6 + volume_error,
+    })
+    calls = []
+    monkeypatch.setattr(JouleMj1SevenDForward, "_run", lambda self, **kwargs: calls.append(kwargs) or {})
+    monkeypatch.setattr(module, "initialise_wetted_domain_from_state",
+        lambda *args, **kwargs: pytest.fail("parameter anchor must not fabricate or remap a native source"))
+    with pytest.raises(ValueError, match="explicit source Solution"):
+        runner._run(starting_solution=None)
+    runner._parameter_anchor_active = True
+    if liquid_error or volume_error:
+        with pytest.raises(ValueError, match="differs"):
+            runner._run(starting_solution=None)
+        assert not calls
+    else:
+        result = runner._run(starting_solution=None)
+        assert len(calls) == 1 and calls[0]["starting_solution"] is None
+        assert result["source_model_time_s"] is None
+        assert result["domain_initialisation"]["native_state_remapped"] is False
+
+
 def test_accessible_and_full_physical_pores_are_distinct_and_li_is_not_rescaled():
     observed = {
         "pore_volume_m3": [4e-6, 3.9e-6],
@@ -210,9 +243,7 @@ def test_coupled_rpt_calls_inherited_native_solution_and_provenance_guard(
     assert calls[0]["key"] == f"rpt{rpt_cycle}_discharge"
     assert calls[0]["starting_solution"] is source_solution
     assert calls[0]["starting_state_provenance"] == provenance
-    assert calls[0]["completion_provenance"]["next_m_cycle"] == (
-        201 if rpt_cycle == 200 else None
-    )
+    assert calls[0]["completion_provenance"]["next_m_cycle"] is None
 
 
 def test_coupled_rpt_provenance_failure_never_starts_the_batch(coupled_case):

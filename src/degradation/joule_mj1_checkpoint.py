@@ -19,7 +19,6 @@ import numpy as np
 
 from degradation.joule_mj1_dryout_bridge import DryoutBoundary
 from degradation.joule_mj1_7d_forward import (
-    FIRST_M_CYCLE_BY_RPT,
     M_CYCLE_RANGE,
     PROTOCOL_CODE,
     RPT_DISCHARGE_CYCLES,
@@ -91,11 +90,14 @@ def load_coupled_checkpoint(
     case_name: str,
     completed_cycle: int,
     amount_tolerance_mol: float,
+    batch_index: int | None = None,
 ) -> CoupledCheckpoint:
-    """Load a specific SHA-bound accepted M-cycle or RPT-discharge checkpoint.
+    """Load a specific SHA-bound accepted M-cycle or RPT batch checkpoint.
 
     All paths are explicit, project-relative paths. The selected record and
     artifact hashes are fully checked before native cloudpickle deserialization.
+    Repeated RPT cycle numbers require an explicit batch_index. A loaded RPT
+    batch remains a technical state and cannot by itself release the next M.
     """
     root = Path(project_root).resolve(strict=True)
     if not root.is_dir():
@@ -120,6 +122,9 @@ def load_coupled_checkpoint(
         raise ValueError("case_name must be explicit")
     if isinstance(completed_cycle, bool) or not isinstance(completed_cycle, int) or completed_cycle < 1:
         raise ValueError("completed_cycle must be an explicit positive integer")
+    if batch_index is not None and (isinstance(batch_index, bool)
+            or not isinstance(batch_index, int) or batch_index < 0):
+        raise ValueError("batch_index must be an explicit nonnegative integer")
 
     summary_bytes = _read_verified(summary_path, source_summary_sha256, "source summary")
     manifest_bytes = _read_verified(manifest_path, source_manifest_sha256, "source manifest")
@@ -127,8 +132,10 @@ def load_coupled_checkpoint(
     summary = _json_object(summary_bytes, "source summary")
     manifest = _json_object(manifest_bytes, "source manifest")
 
-    attempt, record = _select_record(summary, case_name, completed_cycle)
-    forward = _validate_record(record, completed_cycle, tolerance, source_state_sha256)
+    attempt, record = _select_record(summary, case_name, completed_cycle, batch_index=batch_index)
+    forward, rpt_checkpoint_scope = _validate_record(
+        record, completed_cycle, tolerance, source_state_sha256,
+    )
     continuation = record["continuation_state"]
     record_state_path = _record_state_path(run_path, continuation.get("path"))
     if record_state_path != state_path:
@@ -169,6 +176,12 @@ def load_coupled_checkpoint(
         "source_state_position": continuation["state_position"],
         "source_protocol_code": forward["protocol_code"],
     }
+    if rpt_checkpoint_scope is not None:
+        source_metadata.update({
+            "full_rpt_protocol_complete": False,
+            "rpt_checkpoint_scope": rpt_checkpoint_scope,
+            "source_batch_index": record.get("batch", {}).get("batch_index"),
+        })
     return CoupledCheckpoint(
         native_state=native_state,
         boundary=boundary,
@@ -221,6 +234,7 @@ def _json_object(payload: bytes, label: str) -> dict[str, Any]:
 
 def _select_record(
     summary: dict[str, Any], case_name: str, completed_cycle: int,
+    *, batch_index: int | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     attempts = summary.get("attempts")
     if not isinstance(attempts, list):
@@ -239,6 +253,10 @@ def _select_record(
         selected = [record] if isinstance(record, dict) and record.get("cycle_number") == completed_cycle else []
     else:
         raise ValueError("source case has no explicit cycle record")
+    if batch_index is not None:
+        selected = [record for record in selected
+                    if isinstance(record.get("batch"), dict)
+                    and record["batch"].get("batch_index") == batch_index]
     if len(selected) != 1:
         raise ValueError("source case must contain exactly one selected completed cycle")
     return attempt, selected[0]
@@ -247,7 +265,7 @@ def _select_record(
 def _validate_record(
     record: dict[str, Any], completed_cycle: int, amount_tolerance_mol: float,
     state_sha256: str,
-) -> dict[str, Any]:
+) -> tuple[dict[str, Any], str | None]:
     if record.get("cycle_number") != completed_cycle:
         raise ValueError("selected record cycle identity differs")
     if record.get("status") != "completed" or record.get("accepted_for_continuation") is not True:
@@ -273,45 +291,52 @@ def _validate_record(
     if not isinstance(forward, dict) or forward.get("status") != "completed" or forward.get("cycle_number") != completed_cycle:
         raise ValueError("selected forward cycle is not completed")
     protocol = forward.get("protocol_code")
+    rpt_checkpoint_scope = None
     if protocol == "M":
         if not M_CYCLE_RANGE[0] <= completed_cycle <= M_CYCLE_RANGE[1]:
             raise ValueError("selected M cycle is outside the registered cycle range")
         phases = _M_PHASES
         expected_count = 6
         expected_event = "m_cycle_complete"
+        step_results = forward.get("step_results")
+        if (
+            forward.get("completed_event_count") != expected_count
+            or forward.get("all_named_events_completed") is not True
+            or not isinstance(step_results, list)
+            or len(step_results) != expected_count
+            or any(not isinstance(step, dict) for step in step_results)
+            or [step["phase"] for step in step_results] != list(phases)
+            or any(step.get("event_completed") is not True for step in step_results)
+        ):
+            raise ValueError("selected cycle named event evidence is incomplete")
+        provenance = forward.get("continuation_state_provenance")
+        if (
+            not isinstance(provenance, dict)
+            or provenance.get("cell_id") != 1
+            or provenance.get("completed_cycle") != completed_cycle
+            or provenance.get("completed_event") != expected_event
+            or provenance.get("protocol_code") != protocol
+            or provenance.get("state_kind") != "pybamm_solution"
+            or not isinstance(provenance.get("source"), str)
+            or not provenance["source"].strip()
+        ):
+            raise ValueError("selected cycle continuation provenance differs")
     elif protocol == PROTOCOL_CODE:
         if completed_cycle not in RPT_DISCHARGE_CYCLES:
             raise ValueError("selected RPT cycle is outside the registered discharge cycles")
-        phases = _RPT_PHASES
-        expected_count = 2
-        expected_event = f"rpt{completed_cycle}_full_discharge_complete"
-        next_m_cycle = FIRST_M_CYCLE_BY_RPT.get(completed_cycle)
+        phase = forward.get("phase")
+        if phase == "rpt_protocol_batch":
+            rpt_checkpoint_scope = _validate_rpt_batch_record(
+                record, forward, completed_cycle,
+            )
+        elif phase == "rpt_discharge_conditioning":
+            rpt_checkpoint_scope = _validate_legacy_rpt_record(
+                record, forward, completed_cycle,
+            )
+        else:
+            raise ValueError("RPT checkpoint phase is neither a protocol batch nor legacy single-mode state")
     else:
-        raise ValueError("selected cycle protocol does not identify a complete M or RPT")
-    step_results = forward.get("step_results")
-    if (
-        forward.get("completed_event_count") != expected_count
-        or forward.get("all_named_events_completed") is not True
-        or not isinstance(step_results, list)
-        or [step.get("phase") for step in step_results if isinstance(step, dict)] != list(phases)
-        or len(step_results) != expected_count
-        or any(step.get("event_completed") is not True for step in step_results)
-    ):
-        raise ValueError("selected cycle named event evidence is incomplete")
-
-    provenance = forward.get("continuation_state_provenance")
-    if (
-        not isinstance(provenance, dict)
-        or provenance.get("cell_id") != 1
-        or provenance.get("completed_cycle") != completed_cycle
-        or provenance.get("completed_event") != expected_event
-        or provenance.get("protocol_code") != protocol
-        or provenance.get("state_kind") != "pybamm_solution"
-        or not isinstance(provenance.get("source"), str)
-        or not provenance["source"].strip()
-        or (protocol == PROTOCOL_CODE and provenance.get("next_m_cycle") != next_m_cycle)
-    ):
-        raise ValueError("selected cycle continuation provenance differs")
+        raise ValueError("selected cycle protocol does not identify a complete M or registered RPT state")
 
     continuation = record.get("continuation_state")
     if (
@@ -325,7 +350,118 @@ def _validate_record(
     cache = record.get("state_handoff_cache")
     if not isinstance(cache, dict) or cache.get("scientific_state_modified") is not False:
         raise ValueError("selected native-state cache does not preserve scientific state")
-    return forward
+    return forward, rpt_checkpoint_scope
+
+
+def _validate_rpt_batch_record(
+    record: dict[str, Any], forward: dict[str, Any], completed_cycle: int,
+) -> str:
+    if (
+        forward.get("scope") != "single_rpt_batch"
+        or forward.get("full_rpt_protocol_complete") is not False
+        or record.get("scope", "single_rpt_batch") != "single_rpt_batch"
+        or record.get("full_rpt_protocol_complete", False) is not False
+    ):
+        raise ValueError("RPT batch full_rpt_protocol_complete must remain false and scope single_rpt_batch")
+    batch = record.get("batch")
+    forward_batch = forward.get("batch")
+    if forward_batch is not None and forward_batch != batch:
+        raise ValueError("coupled record and parent forward batch steps or metadata differ")
+    if not isinstance(batch, dict):
+        raise ValueError("coupled RPT record is missing its batch metadata")
+    batch_index = batch.get("batch_index")
+    mode = batch.get("mode_c_rate")
+    kind = batch.get("kind")
+    reference_id = batch.get("reference_id")
+    steps = batch.get("steps")
+    if (
+        isinstance(batch_index, bool)
+        or not isinstance(batch_index, int)
+        or batch_index < 0
+        or isinstance(mode, bool)
+        or not isinstance(mode, Real)
+        or not math.isfinite(float(mode))
+        or float(mode) <= 0
+        or not isinstance(kind, str)
+        or not kind.strip()
+        or not isinstance(reference_id, str)
+        or not reference_id.strip()
+        or not isinstance(steps, list)
+        or len(steps) not in (2, 4)
+        or any(
+            not isinstance(step, dict)
+            or not isinstance(step.get("phase"), str)
+            or not step["phase"].strip()
+            for step in steps
+        )
+        or len({step["phase"] for step in steps}) != len(steps)
+    ):
+        raise ValueError("RPT batch metadata identity or step list is invalid")
+    step_results = forward.get("step_results")
+    phases = [step["phase"] for step in steps]
+    if (
+        forward.get("completed_event_count") != len(steps)
+        or forward.get("all_named_events_completed") is not True
+        or not isinstance(step_results, list)
+        or len(step_results) != len(steps)
+        or any(not isinstance(step, dict) for step in step_results)
+        or [step.get("phase") for step in step_results] != phases
+        or any(step.get("event_completed") is not True for step in step_results)
+    ):
+        raise ValueError("RPT batch steps differ from parent forward event evidence")
+    provenance = forward.get("continuation_state_provenance")
+    if (
+        not isinstance(provenance, dict)
+        or provenance.get("cell_id") != 1
+        or provenance.get("rpt_cycle") != completed_cycle
+        or provenance.get("completed_event") != f"rpt{completed_cycle}_batch_complete"
+        or provenance.get("protocol_code") != PROTOCOL_CODE
+        or provenance.get("state_kind") != "pybamm_solution"
+        or not isinstance(provenance.get("source"), str)
+        or not provenance["source"].strip()
+        or provenance.get("batch_index") != batch_index
+        or provenance.get("mode_c_rate") != float(mode)
+        or provenance.get("kind") != kind
+        or provenance.get("reference_id") != reference_id
+        or provenance.get("source_matched") is not False
+        or "next_m_cycle" not in provenance
+        or provenance.get("next_m_cycle") is not None
+    ):
+        raise ValueError("RPT batch continuation provenance or next_m_cycle differs")
+    return "protocol_batch"
+
+
+def _validate_legacy_rpt_record(
+    record: dict[str, Any], forward: dict[str, Any], completed_cycle: int,
+) -> str:
+    step_results = forward.get("step_results")
+    if (
+        forward.get("completed_event_count") != 2
+        or forward.get("all_named_events_completed") is not True
+        or not isinstance(step_results, list)
+        or len(step_results) != 2
+        or any(not isinstance(step, dict) for step in step_results)
+        or [step.get("phase") for step in step_results] != list(_RPT_PHASES)
+        or any(step.get("event_completed") is not True for step in step_results)
+    ):
+        raise ValueError("legacy RPT single-mode named event evidence is incomplete")
+    provenance = forward.get("continuation_state_provenance")
+    if (
+        not isinstance(provenance, dict)
+        or provenance.get("cell_id") != 1
+        or provenance.get("completed_cycle") != completed_cycle
+        or provenance.get("completed_event") != f"rpt{completed_cycle}_full_discharge_complete"
+        or provenance.get("protocol_code") != PROTOCOL_CODE
+        or provenance.get("state_kind") != "pybamm_solution"
+        or not isinstance(provenance.get("source"), str)
+        or not provenance["source"].strip()
+        or "next_m_cycle" not in provenance
+        or provenance.get("next_m_cycle") is not None
+    ):
+        raise ValueError("legacy RPT provenance is invalid or releases a next_m_cycle continuation")
+    if record.get("full_rpt_protocol_complete", False) is not False:
+        raise ValueError("legacy RPT discharge record cannot claim full_rpt_protocol_complete")
+    return "single_mode_technical_state"
 
 
 def _record_state_path(source_run: Path, relative: Any) -> Path:

@@ -141,6 +141,54 @@ def _pulse_record(observed, checkpoint=0, mode=0, soc_index=0, *, resistance=0.0
     }
 
 
+def _fresh_reference():
+    return {
+        "cell_id": 1,
+        "protocol_code": "DMMMM",
+        "nominal_soc_targets_pct": np.arange(40.0, 80.1, 2.5),
+        "charge_c_rates": np.asarray([0.1, 0.5]),
+        "reference_voltage_v": np.vstack((
+            np.linspace(3.60, 4.00, 17),
+            np.linspace(3.70, 4.10, 17),
+        )),
+        "reference_id": "cell_1_fresh_first_logged_voltage",
+        "source": {
+            "relative_path": "raw/relaxation data/F/RAW CSV/F_1.csv",
+            "sha256": "a" * 64,
+        },
+        "source_matched": False,
+        "controller_stop_event_verified": False,
+    }
+
+
+def _nominal_voltage_pulse_record(
+    observed, reference, checkpoint=0, mode=0, soc_index=0,
+    *, resistance=0.07, model_soc=55.0,
+):
+    return {
+        "cell_id": 1,
+        "rpt_cycle": int(observed["pulse_rpt_cycles"][checkpoint]),
+        "preparation_charge_c_rate": float(
+            observed["pulse_preparation_charge_c_rate"][mode]
+        ),
+        "nominal_soc_target_pct": float(
+            observed["pulse_nominal_soc_targets_pct"][soc_index]
+        ),
+        "reference_id": reference["reference_id"],
+        "source_reference_voltage_v": float(reference["reference_voltage_v"][mode, soc_index]),
+        "source_actual_soc_target_pct": float(
+            observed["pulse_actual_soc_targets_pct"][checkpoint, mode, soc_index]
+        ),
+        "model_charge_normalized_soc_pct": model_soc,
+        "full_pulse_sequence_complete": True,
+        "model_dcir_candidate_available": True,
+        "source_matched": False,
+        "source_sample_time_alignment_verified": False,
+        "cross_source_dcir_likelihood_qualified": False,
+        "resistance_ohm": resistance,
+    }
+
+
 def _all_pulse_records(observed):
     return [
         _pulse_record(observed, cycle, mode, soc_index)
@@ -150,13 +198,20 @@ def _all_pulse_records(observed):
     ]
 
 
-def _build(observed, *, cycling=(), rpt=(), pulses=()):
-    return comparison.build_cell_1_7d_candidate_prediction(
-        observed,
-        cycling_results=cycling,
-        rpt_results=rpt,
-        pulse_diagnostics=pulses,
-    )
+def _build(
+    observed, *, cycling=(), rpt=(), pulses=(),
+    alignment_basis="legacy_actual_soc", reference_voltages=None,
+):
+    kwargs = {
+        "cycling_results": cycling,
+        "rpt_results": rpt,
+        "pulse_diagnostics": pulses,
+    }
+    if alignment_basis != "legacy_actual_soc":
+        kwargs["alignment_basis"] = alignment_basis
+    if reference_voltages is not None:
+        kwargs["reference_voltages"] = reference_voltages
+    return comparison.build_cell_1_7d_candidate_prediction(observed, **kwargs)
 
 
 def _complete_prediction(observed):
@@ -302,6 +357,96 @@ def test_legacy_complete_prediction_without_mask_keeps_full_comparison_behavior(
         -0.02,
     )
     assert np.all(result["prediction_available"]["pulse_resistance_ohm"])
+
+
+def test_nominal_reference_voltage_basis_retains_source_soc_and_model_soc_response():
+    observed = _observed()
+    reference = _fresh_reference()
+    model_soc = 53.25
+    pulse = _nominal_voltage_pulse_record(
+        observed, reference, checkpoint=2, mode=1, soc_index=4, model_soc=model_soc,
+    )
+    prediction = _build(
+        observed,
+        pulses=[pulse],
+        alignment_basis="nominal_reference_voltage",
+        reference_voltages=reference,
+    )
+
+    assert prediction["alignment_basis"] == "nominal_reference_voltage"
+    assert prediction["reference_id"] == reference["reference_id"]
+    np.testing.assert_array_equal(
+        prediction["source_actual_soc_target_pct"], observed["pulse_actual_soc_targets_pct"],
+    )
+    assert prediction["model_charge_normalized_soc_pct"][2, 1, 4] == pytest.approx(model_soc)
+    assert prediction["model_charge_normalized_soc_pct"][0, 0, 0] is None
+    assert prediction["source_reference_voltage_v"][2, 1, 4] == pytest.approx(
+        reference["reference_voltage_v"][1, 4]
+    )
+
+    result = comparison.compare_cell_1_7d_candidate_prediction(
+        observed, prediction, require_complete=False, reference_voltages=reference,
+    )
+    assert result["alignment_basis"] == "nominal_reference_voltage"
+    assert result["reference_id"] == reference["reference_id"]
+    assert result["source_actual_soc_target_pct"][2, 1, 4] == pytest.approx(
+        observed["pulse_actual_soc_targets_pct"][2, 1, 4]
+    )
+    assert result["model_charge_normalized_soc_pct"][2, 1, 4] == pytest.approx(model_soc)
+    assert result["model_charge_normalized_soc_pct"][2, 1, 4] != pytest.approx(
+        observed["pulse_actual_soc_targets_pct"][2, 1, 4]
+    )
+    assert result["signed_residuals_model_minus_source"]["pulse_resistance_ohm"][2, 1, 4] == pytest.approx(
+        pulse["resistance_ohm"] - observed["pulse_resistance_ohm"][2, 1, 4]
+    )
+
+
+@pytest.mark.parametrize(
+    ("mutation", "message"),
+    [
+        (lambda record: record.update(reference_id="other_reference"), "reference_id"),
+        (lambda record: record.update(source_reference_voltage_v=3.9), "reference voltage"),
+        (lambda record: record.update(source_actual_soc_target_pct=10.0), "source SOC"),
+        (lambda record: record.update(model_charge_normalized_soc_pct=101.0), "model charge-normalized SOC"),
+        (lambda record: record.update(source_matched=True), "source_matched"),
+    ],
+)
+def test_nominal_reference_voltage_basis_rejects_unaligned_or_unqualified_records(
+    mutation, message,
+):
+    observed = _observed()
+    reference = _fresh_reference()
+    pulse = _nominal_voltage_pulse_record(observed, reference)
+    mutation(pulse)
+
+    with pytest.raises(ValueError, match=message):
+        _build(
+            observed,
+            pulses=[pulse],
+            alignment_basis="nominal_reference_voltage",
+            reference_voltages=reference,
+        )
+
+
+def test_nominal_reference_voltage_basis_requires_sha_bound_payload_in_builder_and_compare():
+    observed = _observed()
+    reference = _fresh_reference()
+    pulse = _nominal_voltage_pulse_record(observed, reference)
+    with pytest.raises(ValueError, match="reference payload"):
+        _build(
+            observed, pulses=[pulse], alignment_basis="nominal_reference_voltage",
+        )
+
+    prediction = _build(
+        observed,
+        pulses=[pulse],
+        alignment_basis="nominal_reference_voltage",
+        reference_voltages=reference,
+    )
+    with pytest.raises(ValueError, match="reference payload"):
+        comparison.compare_cell_1_7d_candidate_prediction(
+            observed, prediction, require_complete=False,
+        )
 
 
 @pytest.mark.parametrize("channel,shape", [

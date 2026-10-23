@@ -34,6 +34,7 @@ DEFAULT_MAX_STEP_DURATION = "48 hours"
 
 _M_CYCLE_PHASES = ("CC1", "CV1", "CC2", "CV2", "discharge_CC", "discharge_CV")
 _RPT_DISCHARGE_PHASES = ("RPT_discharge_CC", "RPT_discharge_CV")
+_RPT_MODE_RATES = [0.1, 0.5]
 
 
 class NamedForwardEventError(RuntimeError):
@@ -167,15 +168,41 @@ def _m_cycle_start_provenance(value: Any, cycle_number: int) -> dict[str, Any]:
 
     if previous_cycle in RPT_CONDITIONING_CYCLES:
         expected_next = FIRST_M_CYCLE_BY_RPT[previous_cycle]
-        expected_event = (
-            RPT100_FULL_DISCHARGE_COMPLETE_EVENT
-            if previous_cycle == 100
-            else f"rpt{previous_cycle}_full_discharge_complete"
+        is_conditioned_anchor = previous_cycle == 100
+        expected_scope = (
+            "conditioned_rpt100_tail" if is_conditioned_anchor else "full_nominal_rpt"
         )
+        expected_step_count = 74 if is_conditioned_anchor else 144
+        expected_batch_count = 20 if is_conditioned_anchor else 38
         if cycle_number != expected_next:
             raise ValueError(f"RPT{previous_cycle} state can start M cycle {expected_next}, not {cycle_number}")
-        if value.get("completed_event") != expected_event or value.get("protocol_code") != PROTOCOL_CODE:
-            raise ValueError(f"RPT{previous_cycle} state must be the completed full-discharge state")
+        if (
+            value.get("completed_event") != f"rpt{previous_cycle}_two_mode_protocol_complete"
+            or value.get("protocol_code") != PROTOCOL_CODE
+            or value.get("full_rpt_protocol_complete") is not True
+            or value.get("completed_mode_rates") != _RPT_MODE_RATES
+            or value.get("next_m_cycle") != expected_next
+            or value.get("scope") != expected_scope
+            or value.get("conditioned_prefix_not_simulated") is not is_conditioned_anchor
+            or value.get("source_matched") is not False
+        ):
+            raise ValueError(f"RPT{previous_cycle} state must identify a completed two-mode RPT")
+        if (
+            isinstance(value.get("expected_step_count"), bool)
+            or not isinstance(value.get("expected_step_count"), (int, np.integer))
+            or value.get("expected_step_count") != expected_step_count
+            or isinstance(value.get("completed_step_count"), bool)
+            or not isinstance(value.get("completed_step_count"), (int, np.integer))
+            or value.get("completed_step_count") != expected_step_count
+            or isinstance(value.get("expected_batch_count"), bool)
+            or not isinstance(value.get("expected_batch_count"), (int, np.integer))
+            or value.get("expected_batch_count") != expected_batch_count
+            or isinstance(value.get("completed_batch_count"), bool)
+            or not isinstance(value.get("completed_batch_count"), (int, np.integer))
+            or value.get("completed_batch_count") != expected_batch_count
+        ):
+            raise ValueError(f"RPT{previous_cycle} state has incomplete two-mode RPT counts")
+        _provenance_text(value, "reference_id", f"RPT{previous_cycle} provenance")
     elif (
         previous_cycle != cycle_number - 1
         or value.get("completed_event") != M_CYCLE_COMPLETE_EVENT
@@ -183,6 +210,86 @@ def _m_cycle_start_provenance(value: Any, cycle_number: int) -> dict[str, Any]:
     ):
         raise ValueError(f"cycle {cycle_number} must continue from the preceding completed M cycle")
     _provenance_text(value, "source", "M-cycle starting-state provenance")
+    return dict(value)
+
+
+def _rpt_batch_contract(value: Any) -> dict[str, Any]:
+    if not isinstance(value, Mapping):
+        raise TypeError("batch must be an entry from nominal_rpt_batch_plan")
+    batch = dict(value)
+    required = ("rpt_cycle", "batch_index", "mode_c_rate", "kind", "reference_id", "steps")
+    missing = [key for key in required if key not in batch]
+    if missing:
+        raise ValueError(f"RPT batch is missing required fields: {missing}")
+    batch["rpt_cycle"] = _cycle_number(
+        batch["rpt_cycle"], RPT_DISCHARGE_CYCLES, "batch.rpt_cycle"
+    )
+    index = batch["batch_index"]
+    if isinstance(index, bool) or not isinstance(index, (int, np.integer)) or index < 0:
+        raise ValueError("batch.batch_index must be a nonnegative integer")
+    batch["batch_index"] = int(index)
+    rate = float(batch["mode_c_rate"])
+    if not math.isfinite(rate) or rate not in _RPT_MODE_RATES:
+        raise ValueError("batch.mode_c_rate must be the registered 0.1C or 0.5C")
+    batch["mode_c_rate"] = rate
+    if batch["kind"] not in ("pulse_point", "full_charge", "full_discharge"):
+        raise ValueError("batch.kind must identify a pulse point, full charge or full discharge")
+    _provenance_text(batch, "reference_id", "RPT batch")
+    steps = batch["steps"]
+    if not isinstance(steps, (list, tuple)) or not steps:
+        raise ValueError("batch.steps must be a non-empty ordered sequence")
+    for step in steps:
+        if not isinstance(step, Mapping) or not isinstance(step.get("phase"), str) or not step["phase"]:
+            raise ValueError("each RPT batch step must have a named phase")
+    if batch["kind"] == "pulse_point":
+        soc_index = batch.get("soc_index")
+        if (
+            isinstance(soc_index, bool)
+            or not isinstance(soc_index, (int, np.integer))
+            or not 0 <= soc_index < 17
+        ):
+            raise ValueError("pulse-point batches require an SOC index in [0, 16]")
+        batch["soc_index"] = int(soc_index)
+    return batch
+
+
+def _rpt_batch_start_provenance(
+    value: Any, batch: Mapping[str, Any],
+) -> dict[str, Any]:
+    if not isinstance(value, Mapping):
+        raise ValueError("explicit RPT batch starting-state provenance is required")
+    _provenance_text(value, "source", "RPT batch starting-state provenance")
+    cycle = int(batch["rpt_cycle"])
+    batch_index = int(batch["batch_index"])
+    if value.get("cell_id") != CELL_ID or value.get("state_kind") != PYBAMM_SOLUTION_STATE_KIND:
+        raise ValueError("RPT batch start must be an explicit cell 1 PyBaMM Solution")
+
+    anchor_discharge = (
+        cycle == 100
+        and batch_index == 0
+        and batch.get("kind") == "full_discharge"
+        and batch.get("mode_c_rate") == 0.1
+    )
+    if anchor_discharge:
+        return _rpt_full_charge_solution_provenance(value, cycle)
+    if batch_index == 0:
+        if (
+            value.get("completed_cycle") != cycle
+            or value.get("completed_event") != M_CYCLE_COMPLETE_EVENT
+            or value.get("protocol_code") != "M"
+        ):
+            raise ValueError(f"RPT{cycle} batch 0 must start from the completed M{cycle} state")
+    elif (
+        value.get("rpt_cycle") != cycle
+        or value.get("completed_cycle") != cycle
+        or value.get("completed_event") != f"rpt{cycle}_batch_complete"
+        or value.get("protocol_code") != PROTOCOL_CODE
+        or value.get("batch_index") != batch_index - 1
+        or value.get("reference_id") != batch["reference_id"]
+        or value.get("full_rpt_protocol_complete") is not False
+        or value.get("next_m_cycle") is not None
+    ):
+        raise ValueError("RPT batch must continue from the immediately preceding batch")
     return dict(value)
 
 
@@ -313,11 +420,11 @@ class JouleMj1SevenDForward:
         starting_state_provenance: Mapping[str, Any],
         starting_solution: Any | None = None,
     ) -> dict[str, Any]:
-        """Run the source-defined 0.1C CC→2.5V, CV→0.05C RPT discharge.
+        """Run the legacy single 0.1C full-cell discharge substep.
 
         RPT100 may start from ParameterValues initial conditions only with the
-        explicit effective-state provenance contract. Later checkpoints require
-        an actual full-charge PyBaMM Solution after their SOC pulse sequences.
+        explicit effective-state provenance contract. This method does not run
+        the two-mode RPT pulse/charge sequence and cannot release an M cycle.
         """
         rpt_cycle = _cycle_number(rpt_cycle, RPT_DISCHARGE_CYCLES, "rpt_cycle")
         if rpt_cycle == 100 and starting_solution is None:
@@ -334,10 +441,10 @@ class JouleMj1SevenDForward:
         phases = tuple(spec["phase"] for spec in specs)
         if phases != _RPT_DISCHARGE_PHASES:
             raise RuntimeError("published RPT discharge phase contract changed")
-        next_cycle = FIRST_M_CYCLE_BY_RPT.get(rpt_cycle)
         completion = {
             "cell_id": CELL_ID,
             "completed_cycle": rpt_cycle,
+            "rpt_cycle": rpt_cycle,
             "completed_event": (
                 RPT100_FULL_DISCHARGE_COMPLETE_EVENT
                 if rpt_cycle == 100
@@ -346,9 +453,13 @@ class JouleMj1SevenDForward:
             "protocol_code": PROTOCOL_CODE,
             "state_kind": PYBAMM_SOLUTION_STATE_KIND,
             "source": "joule_mj1_7d_forward.run_rpt_discharge_conditioning",
-            "next_m_cycle": next_cycle,
+            "scope": "single_0p1c_discharge",
+            "full_rpt_protocol_complete": False,
+            "mode_c_rate": 0.1,
+            "kind": "full_discharge",
+            "next_m_cycle": None,
         }
-        return self._run(
+        result = self._run(
             key=f"rpt{rpt_cycle}_discharge",
             phase="rpt_discharge_conditioning",
             cycle_number=rpt_cycle,
@@ -358,6 +469,65 @@ class JouleMj1SevenDForward:
             starting_state_provenance=provenance,
             completion_provenance=completion,
         )
+        result.update({
+            "scope": "single_0p1c_discharge",
+            "full_rpt_protocol_complete": False,
+        })
+        return result
+
+    def run_rpt_batch(
+        self,
+        *,
+        batch: Mapping[str, Any],
+        starting_solution: Any,
+        starting_state_provenance: Mapping[str, Any],
+    ) -> dict[str, Any]:
+        """Run one explicitly planned, nominal RPT batch from a native state.
+
+        The batch and its voltage thresholds come from
+        ``nominal_rpt_batch_plan``. No preparation state or observed voltage is
+        inferred here. A completed batch is not a completed two-mode RPT and
+        cannot release an M cycle.
+        """
+        batch = _rpt_batch_contract(batch)
+        self._require_solution(starting_solution, "starting_solution")
+        provenance = _rpt_batch_start_provenance(starting_state_provenance, batch)
+        rpt_cycle = batch["rpt_cycle"]
+        batch_index = batch["batch_index"]
+        completion = {
+            "cell_id": CELL_ID,
+            "completed_cycle": rpt_cycle,
+            "rpt_cycle": rpt_cycle,
+            "completed_event": f"rpt{rpt_cycle}_batch_complete",
+            "protocol_code": PROTOCOL_CODE,
+            "state_kind": PYBAMM_SOLUTION_STATE_KIND,
+            "source": "joule_mj1_7d_forward.run_rpt_batch",
+            "scope": "single_rpt_batch",
+            "full_rpt_protocol_complete": False,
+            "batch_index": batch_index,
+            "mode_c_rate": batch["mode_c_rate"],
+            "kind": batch["kind"],
+            "reference_id": batch["reference_id"],
+            "source_matched": False,
+            "next_m_cycle": None,
+        }
+        result = self._run(
+            key=f"rpt{rpt_cycle}_batch_{batch_index}",
+            phase="rpt_protocol_batch",
+            cycle_number=rpt_cycle,
+            protocol_code=PROTOCOL_CODE,
+            specs=batch["steps"],
+            starting_solution=starting_solution,
+            starting_state_provenance=provenance,
+            completion_provenance=completion,
+        )
+        result.update({
+            "batch": batch,
+            "scope": "single_rpt_batch",
+            "full_rpt_protocol_complete": False,
+            "source_matched": False,
+        })
+        return result
 
     def run_m_cycle(
         self,
@@ -413,8 +583,39 @@ class JouleMj1SevenDForward:
         steps = []
         for spec in specs:
             phase = spec["phase"]
-            direction = spec["direction"]
-            if spec["control"] == "CC":
+            control = spec["control"]
+            termination_kind = spec.get("termination_kind")
+            if control == "REST":
+                duration_s = self._duration_step_seconds(spec)
+                step = self.pybamm.step.rest(
+                    duration=f"{duration_s:g} seconds",
+                    description=phase,
+                    tags=[phase],
+                    skip_ok=False,
+                )
+            elif control == "CC" and termination_kind == "duration":
+                duration_s = self._duration_step_seconds(spec)
+                direction = spec["direction"]
+                c_rate = float(spec["c_rate"])
+                if not math.isfinite(c_rate) or c_rate <= 0:
+                    raise ValueError(f"{phase} requires a positive finite C-rate")
+                if direction not in ("charge", "discharge"):
+                    raise ValueError(f"{phase} requires charge or discharge direction")
+                nominal_current = c_rate * NOMINAL_CAPACITY_AH
+                if "nominal_current_a" in spec and float(spec["nominal_current_a"]) != nominal_current:
+                    raise ValueError(f"{phase} nominal current differs from its C-rate")
+                step = self.pybamm.step.c_rate(
+                    -c_rate if direction == "charge" else c_rate,
+                    duration=f"{duration_s:g} seconds",
+                    description=phase,
+                    tags=[phase],
+                    direction=direction,
+                    skip_ok=False,
+                )
+            elif control == "CC":
+                if termination_kind not in (None, "event"):
+                    raise ValueError(f"{phase} has an unsupported CC termination kind")
+                direction = spec["direction"]
                 c_rate = float(spec["c_rate"])
                 step = self.pybamm.step.c_rate(
                     -c_rate if direction == "charge" else c_rate,
@@ -425,7 +626,9 @@ class JouleMj1SevenDForward:
                     direction=direction,
                     skip_ok=False,
                 )
-            elif spec["control"] == "CV":
+            elif control == "CV":
+                if termination_kind not in (None, "event"):
+                    raise ValueError(f"{phase} has an unsupported CV termination kind")
                 step = self.pybamm.step.voltage(
                     float(spec["voltage_v"]),
                     duration=self.max_step_duration,
@@ -436,11 +639,24 @@ class JouleMj1SevenDForward:
                     skip_ok=False,
                 )
             else:
-                raise ValueError(f"unknown control {spec['control']!r} for {phase}")
+                raise ValueError(f"unknown control {control!r} for {phase}")
             if step.description != phase or phase not in step.tags:
                 raise RuntimeError(f"failed to preserve named event {phase!r}")
             steps.append(step)
         return steps
+
+    @staticmethod
+    def _duration_step_seconds(spec: Mapping[str, Any]) -> float:
+        phase = spec.get("phase", "duration step")
+        if spec.get("termination_kind") != "duration":
+            raise ValueError(f"{phase} requires termination_kind='duration'")
+        value = spec.get("duration_s")
+        if isinstance(value, bool) or not isinstance(value, (int, float, np.integer, np.floating)):
+            raise ValueError(f"{phase} duration_s must be a positive finite number")
+        duration = float(value)
+        if not math.isfinite(duration) or duration <= 0:
+            raise ValueError(f"{phase} duration_s must be a positive finite number")
+        return duration
 
     def _simulation(self, key: str, specs: Sequence[Mapping[str, Any]]):
         if key in self._simulations:
@@ -492,7 +708,8 @@ class JouleMj1SevenDForward:
 
     def _step_evidence(self, spec: Mapping[str, Any], step: Any, step_solution: Any) -> dict[str, Any]:
         phase = spec["phase"]
-        expected = self._expected_termination(step)
+        duration_termination = spec.get("termination_kind") == "duration"
+        expected = "final time" if duration_termination else self._expected_termination(step)
         actual = str(getattr(step_solution, "termination", ""))
         record = {
             "phase": phase,
@@ -502,14 +719,32 @@ class JouleMj1SevenDForward:
                 "c_rate": spec.get("c_rate"),
                 "voltage_v": spec.get("until_voltage_v", spec.get("voltage_v")),
                 "current_cutoff_c_rate": spec.get("until_current_c_rate"),
+                "duration_s": spec.get("duration_s"),
             },
             "expected_termination": expected,
             "actual_termination": actual,
             "event_completed": actual == expected,
         }
         if isinstance(step_solution, self.pybamm.EmptySolution):
+            empty_duration_evidence = {}
+            if duration_termination:
+                expected_duration = self._duration_step_seconds(spec)
+                expected_current = 0.0
+                if spec["control"] == "CC":
+                    expected_current = (
+                        -1.0 if spec["direction"] == "charge" else 1.0
+                    ) * float(spec["c_rate"]) * NOMINAL_CAPACITY_AH
+                record["event_completed"] = False
+                empty_duration_evidence = {
+                    "duration_s": expected_duration,
+                    "actual_duration_s": None,
+                    "duration_matches": False,
+                    "expected_current_a": expected_current,
+                    "current_matches_expected": False,
+                }
             return {
                 **record,
+                **empty_duration_evidence,
                 "time_s": [],
                 "terminal_voltage_v": [],
                 "current_a": [],
@@ -528,8 +763,40 @@ class JouleMj1SevenDForward:
         throughput = self._entries(step_solution, "Throughput capacity [A.h]")
         if not (len(time) == len(voltage) == len(current) == len(capacity) == len(throughput)):
             raise ValueError(f"{phase} voltage/current/capacity sample lengths differ")
+        duration_evidence = {}
+        if duration_termination:
+            expected_duration = self._duration_step_seconds(spec)
+            actual_duration = float(time[-1] - time[0])
+            roundoff_tolerance = (
+                8 * np.finfo(np.float64).eps
+                * max(1.0, abs(expected_duration), abs(float(time[0])), abs(float(time[-1])))
+            )
+            duration_matches = math.isclose(
+                actual_duration, expected_duration, rel_tol=0.0, abs_tol=roundoff_tolerance
+            )
+            expected_current = 0.0
+            if spec["control"] == "CC":
+                expected_current = (
+                    -1.0 if spec["direction"] == "charge" else 1.0
+                ) * float(spec["c_rate"]) * NOMINAL_CAPACITY_AH
+            current_matches = bool(np.all(
+                np.abs(current - expected_current) <= (
+                    8 * np.finfo(np.float64).eps * max(1.0, abs(expected_current))
+                )
+            ))
+            duration_evidence = {
+                "duration_s": expected_duration,
+                "actual_duration_s": actual_duration,
+                "duration_matches": duration_matches,
+                "expected_current_a": expected_current,
+                "current_matches_expected": current_matches,
+            }
+            record["event_completed"] = bool(
+                actual == "final time" and duration_matches and current_matches
+            )
         return {
             **record,
+            **duration_evidence,
             "start_time_s": float(time[0]),
             "end_time_s": float(time[-1]),
             "start_voltage_v": float(voltage[0]),

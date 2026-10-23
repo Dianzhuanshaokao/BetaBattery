@@ -1,0 +1,271 @@
+"""Nominal RPT orchestration contracts, with no DFN integration."""
+
+from dataclasses import asdict
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from degradation import joule_mj1_rpt as module
+from degradation.joule_mj1_dryout_bridge import DryoutBoundary
+from degradation.joule_mj1_wetted_domain import SolidLithiumInventory
+from degradation.joule_mj1_wetted_domain_boundary import AccessibleDomainBoundary
+from degradation.joule_mj1_wetted_domain_forward import WettedDomainHandoff
+
+
+def reference():
+    return {
+        "cell_id": 1, "protocol_code": "DMMMM",
+        "nominal_soc_targets_pct": np.arange(40, 80.1, 2.5),
+        "charge_c_rates": np.array([.1, .5]),
+        "reference_voltage_v": np.array([np.linspace(3.6, 4, 17), np.linspace(3.7, 4.1, 17)]),
+        "reference_id": "cell_1_fresh_first_logged_voltage",
+        "source": {"relative_path": "raw/relaxation data/F/RAW CSV/F_1.csv", "sha256": "1" * 64,
+                   "row_zero_based": 0,
+                   "columns_zero_based_by_mode": {"0.1C": list(range(1, 18)), "0.5C": list(range(18, 35))}},
+        "source_matched": False, "controller_stop_event_verified": False,
+    }
+
+
+@pytest.fixture
+def case(monkeypatch):
+    local = DryoutBoundary(4e-6, 4e-6, 0, .005, .02, 0, 0, 1)
+    zero = SolidLithiumInventory(0, 0, 0, 0, 0, 0)
+    solid = SolidLithiumInventory(.02, .03, .001, .001, .0001, .0001)
+    boundary = AccessibleDomainBoundary(1, 0, local, zero)
+    handoff = WettedDomainHandoff(1, 1, .005, .005, 4e-6, solid)
+    calls = []
+    opts = {"fail_at": None, "initial": False, "inconsistent_at": None}
+
+    class Runner:
+        def __init__(self, **kwargs):
+            self.kwargs = kwargs
+
+        def run_coupled_rpt_batch(self, **kwargs):
+            batch = kwargs["batch"]
+            calls.append(kwargs)
+            accepted = batch["batch_index"] != opts["fail_at"]
+            steps = []
+            for spec in batch["steps"]:
+                phase = spec["phase"]
+                q = -.1 if spec["direction"] == "charge" else .02 if spec["direction"] == "discharge" else 0
+                if batch["kind"] == "full_charge":
+                    q = -.4
+                if batch["kind"] == "full_discharge":
+                    q = 1.6
+                pulse = spec.get("duration_s") == 10
+                steps.append({"phase": phase, "event_completed": accepted,
+                              "discharge_capacity_change_ah": q,
+                              "end_voltage_v": 3.5 if pulse else 3.7,
+                              "start_time_s": 0, "end_time_s": spec.get("duration_s", 100)})
+            provenance = {"cell_id": 1, "completed_cycle": batch["rpt_cycle"],
+                          "rpt_cycle": batch["rpt_cycle"], "batch_index": batch["batch_index"],
+                          "mode_c_rate": batch["mode_c_rate"], "kind": batch["kind"],
+                          "reference_id": batch["reference_id"], "protocol_code": "DMMMM",
+                          "completed_event": f"rpt{batch['rpt_cycle']}_batch_complete",
+                          "state_kind": "pybamm_solution", "source": "fake runner",
+                          "source_matched": False, "full_rpt_protocol_complete": False,
+                          "next_m_cycle": None}
+            state = SimpleNamespace(batch_index=batch["batch_index"])
+            state.last_state = state
+            f = {"status": "completed" if accepted else "failed", "cell_id": 1,
+                 "cycle_number": batch["rpt_cycle"], "protocol_code": "DMMMM",
+                 "batch": batch, "phase": "rpt_protocol_batch", "step_results": steps,
+                 "scope": "single_rpt_batch", "full_rpt_protocol_complete": False,
+                 "completed_event_count": len(steps) if accepted else 0,
+                 "all_named_events_completed": accepted,
+                 "continuation_solution": state, "final_state": state,
+                 "continuation_state_provenance": provenance if accepted else None,
+                 "solver_error_event": None if accepted else {"message": "raw solver error"}}
+            if batch["batch_index"] == opts["inconsistent_at"]:
+                f["step_results"][0]["event_completed"] = False
+            return {"cycle_number": batch["rpt_cycle"], "batch": batch,
+                    "status": "completed" if accepted else "cycle_solver_failed",
+                    "accepted_for_continuation": accepted, "forward": f,
+                    "dryout_observables": {"physical_state_valid": True},
+                    "whole_cell_lithium_balance_residual_mol": 0.,
+                    "mechanical_lam_increment_mol": .0002,
+                    "boundary_update": {"accepted": True, "state": asdict(boundary),
+                        "diagnostics": {"old_accessible_fraction": 1},
+                        "source_dfn_end_liquid_lithium_mol": .005,
+                        "target_mixed_liquid_lithium_mol": .005,
+                        "solid_transfer": {"wetted": asdict(solid)}}}
+
+        def run_coupled_rpt100_anchor(self, *, batch, **kwargs):
+            opts["initial"] = True
+            return self.run_coupled_rpt_batch(batch=batch, **kwargs)
+
+    monkeypatch.setattr(module, "JouleMj1WettedDomainForward", Runner)
+    monkeypatch.setattr(module, "cache_physical_state", lambda state: {"scientific_state_modified": False})
+    monkeypatch.setattr(module, "_initial_handoff", lambda **kwargs: handoff)
+    return boundary, handoff, calls, opts
+
+
+def run(case, *, cycle=200, anchor=False, **kwargs):
+    boundary, handoff, _, _ = case
+    provenance = {"cell_id": 1, "completed_cycle": cycle, "completed_event": "m_cycle_complete",
+                  "state_kind": "pybamm_solution", "protocol_code": "M", "source": "test source"}
+    if anchor:
+        from degradation.joule_mj1_7d_forward import (
+            RPT100_EFFECTIVE_FULL_CHARGE_EVENT, RPT100_EFFECTIVE_STATE_SEMANTICS,
+        )
+        provenance = {"cell_id": 1, "rpt_cycle": 100,
+            "completed_event": RPT100_EFFECTIVE_FULL_CHARGE_EVENT,
+            "state_kind": "parameter_values_initial_conditions",
+            "state_semantics": RPT100_EFFECTIVE_STATE_SEMANTICS,
+            "complete_7d_initial_conditions": True, "source": "test effective11D state"}
+    options = dict(rpt_cycle=cycle, reference=reference(),
+        starting_solution=None if anchor else object(), starting_state_provenance=provenance,
+        boundary=boundary, handoff=handoff, mechanical_lam_increment_mol=0,
+        full_parameter_values={}, log10_7d_parameters=[0]*7,
+        solver_factory=lambda: object(), max_step_duration="48 hours", var_pts={"x_n": 5},
+        amount_tolerance_mol=2e-9, volume_tolerance_m3=1e-11,
+        ec_partial_molar_volume_m3_mol=6e-5, anchor_at_0p1c_discharge=anchor)
+    options.update(kwargs)
+    return module.run_cell_1_nominal_rpt(**options)
+
+
+def test_full_rpt_releases_m_only_after_both_modes_and_retains_response_soc(case):
+    result = run(case)
+    assert result["status"] == "completed"
+    assert len(case[2]) == result["accepted_batch_count"] == 38
+    assert result["completed_step_count"] == 144
+    p = result["continuation_state_provenance"]
+    assert p["completed_event"] == "rpt200_two_mode_protocol_complete"
+    assert p["completed_mode_rates"] == [.1, .5] and p["next_m_cycle"] == 201
+    assert result["source_matched"] is False
+    assert result["capacity_observation_record"]["batch"]["mode_c_rate"] == .1
+    assert len(result["pulse_diagnostics"]) == 34
+    assert all(d["alignment_basis"] == "nominal_reference_voltage" for d in result["pulse_diagnostics"])
+    assert all(d["model_charge_normalized_soc_pct"] is not None for d in result["pulse_diagnostics"])
+    assert all(d["source_sample_time_alignment_verified"] is False for d in result["pulse_diagnostics"])
+    assert all("continuation_solution" not in r["forward"] for r in result["batches"])
+
+
+def test_first_rejected_batch_stops_without_m_handoff_or_native_state(case):
+    case[3]["fail_at"] = 7
+    result = run(case)
+    assert len(case[2]) == 8
+    assert result["accepted_batch_count"] == 7
+    assert result["status"] == "cycle_solver_failed"
+    assert result["continuation_state_provenance"] is None
+    assert "continuation_solution" not in result
+    assert result["batches"][-1]["forward"]["solver_error_event"]["message"] == "raw solver error"
+
+
+def test_anchor100_executes_discharge_and_whole_0p5_mode(case):
+    result = run(case, cycle=100, anchor=True)
+    assert case[3]["initial"] is True
+    assert len(case[2]) == 20 and result["completed_step_count"] == 74
+    assert result["continuation_state_provenance"]["next_m_cycle"] == 101
+    assert len(result["pulse_diagnostics"]) == 17
+    assert all(d["preparation_charge_c_rate"] == .5 for d in result["pulse_diagnostics"])
+
+
+def test_rpt500_has_no_next_m_or_eol_verdict(case):
+    result = run(case, cycle=500)
+    assert result["continuation_state_provenance"]["next_m_cycle"] is None
+    assert result["verdict_emitted"] is False
+
+
+def test_unapproved_method_stops_before_runner(case):
+    contract = module.load_nominal_rpt_method_contract()
+    contract["scientific_method_approved"] = False
+    with pytest.raises(ValueError, match="approved"):
+        run(case, method_contract=contract)
+    assert not case[2]
+
+
+def test_wrong_preceding_m_or_reference_is_rejected_before_execution(case):
+    with pytest.raises(ValueError, match="preceding|incoming"):
+        run(case, starting_state_provenance={"cell_id":1,"completed_cycle":199,
+            "completed_event":"m_cycle_complete","state_kind":"pybamm_solution",
+            "protocol_code":"M","source":"wrong cycle"})
+    assert not case[2]
+
+
+def test_progress_and_checkpoint_callback_stop_on_persistence_error(case):
+    published = []
+    def save(record, solved):
+        if record["batch"]["batch_index"] == 2:
+            raise OSError("synthetic checkpoint failure")
+    result = run(case, on_accepted_batch=save,
+                 publish_progress=lambda result: published.append(len(result["batches"])))
+    assert result["status"] == "rpt_execution_error"
+    assert result["accepted_batch_count"] == 3
+    assert "synthetic checkpoint failure" in result["failure_traceback"]
+    assert len(case[2]) == 3 and published
+    assert result["continuation_state_provenance"] is None
+
+
+def test_inconsistent_accepted_event_evidence_does_not_release_m(case):
+    case[3]["inconsistent_at"] = 2
+    result = run(case)
+    assert result["status"] == "rpt_execution_error"
+    assert result["accepted_batch_count"] == 2
+    assert len(case[2]) == 3
+    assert result["continuation_state_provenance"] is None
+
+
+@pytest.mark.parametrize("flag", ["source_matched", "controller_stop_event_verified",
+    "source_sample_time_alignment_verified"])
+def test_method_flags_require_literal_false(case, flag):
+    contract = module.load_nominal_rpt_method_contract()
+    contract[flag] = 0
+    with pytest.raises(ValueError, match="approved contract"):
+        run(case, method_contract=contract)
+    assert not case[2]
+
+
+def _observed():
+    return {"cell_id": 1, "protocol_code": "DMMMM", "conditional_start_cycle": 100,
+        "cycling_cycles": np.arange(101, 501), "rpt_cycles": np.arange(100, 501, 100),
+        "pulse_rpt_cycles": np.arange(100, 401, 100),
+        "pulse_preparation_charge_c_rate": np.array([.1, .5]),
+        "pulse_nominal_soc_targets_pct": np.arange(40, 80.1, 2.5),
+        "pulse_actual_soc_targets_pct": np.broadcast_to(np.arange(40, 80.1, 2.5), (4, 2, 17)).copy(),
+        "cycling_discharge_capacity_ah": np.full(400, 3.),
+        "rpt_discharge_capacity_ah": np.full(5, 3.2),
+        "pulse_resistance_ohm": np.full((4, 2, 17), .05)}
+
+
+def test_orchestrated_records_feed_partial_comparison_and_m_handoff(case):
+    from degradation.joule_mj1_7d_comparison import (
+        build_cell_1_7d_candidate_prediction, compare_cell_1_7d_candidate_prediction,
+    )
+    from degradation.joule_mj1_7d_forward import _m_cycle_start_provenance
+    observed = _observed()
+    result = run(case, observed=observed)
+    assert result["status"] == "completed"
+    predicted = build_cell_1_7d_candidate_prediction(
+        observed, rpt_results=[result["capacity_observation_record"]],
+        pulse_diagnostics=result["pulse_diagnostics"],
+        alignment_basis="nominal_reference_voltage", reference_voltages=reference(),
+    )
+    report = compare_cell_1_7d_candidate_prediction(
+        observed, predicted, require_complete=False, reference_voltages=reference(),
+    )
+    assert report["compared_point_counts"]["rpt_discharge_capacity_ah"] == 1
+    assert report["compared_point_counts"]["pulse_resistance_ohm"] == 34
+    model_soc = result["pulse_diagnostics"][0]["model_charge_normalized_soc_pct"]
+    assert model_soc != observed["pulse_actual_soc_targets_pct"][1, 0, 0]
+    assert _m_cycle_start_provenance(result["continuation_state_provenance"], 201)["next_m_cycle"] == 201
+
+
+def test_observed_soc_axis_mismatch_fails_before_execution(case):
+    observed = _observed()
+    observed["pulse_preparation_charge_c_rate"] = [.5, .1]
+    with pytest.raises(ValueError, match="SOC axes"):
+        run(case, observed=observed)
+    assert not case[2]
+
+
+def test_progress_publisher_receives_json_without_native_state_even_on_completion(case):
+    import json
+    snapshots = []
+    result = run(case, publish_progress=lambda payload: snapshots.append(json.dumps(payload)))
+    assert result["status"] == "completed"
+    final = json.loads(snapshots[-1])
+    assert final["full_rpt_protocol_complete"] is True
+    assert "continuation_solution" not in final
+    assert "final_boundary" not in final

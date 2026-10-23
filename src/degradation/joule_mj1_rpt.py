@@ -1,0 +1,298 @@
+"""Coupled nominal two-mode RPT, conditioned on an explicit cell-1 state.
+
+The voltage references are approved proxies. This module does not authorize a
+numerical job, infer a hidden initial state, or claim measured event timing.
+"""
+
+from __future__ import annotations
+
+from dataclasses import asdict
+import json
+import math
+from pathlib import Path
+import traceback
+
+import numpy as np
+
+from degradation.joule_mj1_7d_forward import JouleMj1SevenDForward, _rpt100_parameter_state_provenance
+from degradation.joule_mj1_checkpoint import rebuild_boundary_and_handoff, _validate_rpt_batch_record
+from degradation.joule_mj1_protocol import nominal_rpt_batch_plan
+from degradation.joule_mj1_spatial_average import corrected_spatial_averages
+from degradation.joule_mj1_state_transfer import cache_physical_state
+from degradation.joule_mj1_wetted_domain import SolidLithiumInventory, build_joule_mj1_wetted_domain_dfn
+from degradation.joule_mj1_wetted_domain_forward import (
+    JouleMj1WettedDomainForward, WettedDomainHandoff, evaluate_wetted_initial_state,
+)
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+REFERENCE_ID = "cell_1_fresh_first_logged_voltage"
+SOC_PULSE_CHARGE_CORRECTION_AH = .019344  # Official SOC_Data label convention, not a physical current.
+_NATIVE_RESULT_KEYS = frozenset(("continuation_solution", "final_boundary", "final_handoff"))
+
+
+def load_nominal_rpt_method_contract(path=None):
+    path = Path(path or PROJECT_ROOT / "configs/joule_mj1_rpt_protocol.json")
+    contract = json.loads(path.read_text(encoding="utf-8"))
+    _require_method(contract)
+    return contract
+
+
+def _require_method(contract):
+    if contract.get("scientific_method_approved") is not True:
+        raise ValueError("nominal RPT scientific method must be explicitly approved")
+    expected = {
+        "purpose": "cell_1_nominal_two_mode_rpt", "reference_id": REFERENCE_ID,
+        "reference_rule": "sha_verified_fresh_first_logged_row_per_charge_mode",
+        "mode_order_c_rate": [.1, .5], "source_matched": False,
+        "controller_stop_event_verified": False, "source_sample_time_alignment_verified": False,
+        "model_soc_role": "charge_normalized_response_not_forced_to_aged_source_soc",
+        "m_handoff_rule": "two_mode_protocol_complete_only",
+        "rpt100_anchor_rule": "effective_11d_state_at_0p1c_discharge_start_then_complete_0p5c_mode",
+    }
+    if any((contract.get(k) is not v if isinstance(v, bool) else contract.get(k) != v)
+           for k, v in expected.items()):
+        raise ValueError("nominal RPT method differs from the approved contract")
+
+
+def _validate_observed_soc(observed, reference):
+    if observed is None:
+        return
+    expected = {
+        "pulse_rpt_cycles": [100, 200, 300, 400],
+        "pulse_preparation_charge_c_rate": reference["charge_c_rates"],
+        "pulse_nominal_soc_targets_pct": reference["nominal_soc_targets_pct"],
+    }
+    if (observed.get("cell_id") != 1 or observed.get("protocol_code") != "DMMMM"
+            or any(not np.array_equal(observed.get(k), v) for k, v in expected.items())):
+        raise ValueError("observed SOC axes must retain the registered cell1 source identity")
+    soc = np.asarray(observed.get("pulse_actual_soc_targets_pct"), dtype=float)
+    if soc.shape != (4, 2, 17) or not np.isfinite(soc).all() or np.any((soc <= 0) | (soc >= 100)):
+        raise ValueError("observed actual SOC must be finite on the registered source axes")
+
+
+def _initial_handoff(*, full_parameter_values, log10_7d_parameters, solver_factory,
+                     max_step_duration, var_pts, boundary, amount_tolerance_mol,
+                     volume_tolerance_m3):
+    """Read model initial inventories without solving an ODE or inventing a state."""
+    if boundary.accessible_fraction != 1:
+        raise ValueError("registered RPT100 effective anchor requires fraction one")
+    probe = JouleMj1SevenDForward(
+        full_parameter_values=full_parameter_values, log10_7d_parameters=log10_7d_parameters,
+        solver=solver_factory(), max_step_duration=max_step_duration, var_pts=var_pts,
+    )
+    probe.model = build_joule_mj1_wetted_domain_dfn()
+    probe._wire_explicit_dead_lithium_state()
+    initial = evaluate_wetted_initial_state(
+        probe.model, probe.parameter_values, probe.solver, probe.var_pts, fraction=1,
+    )
+    li = initial["electrolyte_lithium_mol"]
+    pore = initial["accessible_pore_volume_m3"]
+    if (abs(li - boundary.local.jelly_roll_lithium_mol) > amount_tolerance_mol
+            or abs(pore - boundary.local.pore_volume_m3) > volume_tolerance_m3):
+        raise ValueError("RPT100 explicit initial boundary differs from model inventories")
+    return WettedDomainHandoff(1, 1, li, li, pore, SolidLithiumInventory(**initial["solid_lithium_mol"]))
+
+
+def _incoming_state(rpt_cycle, anchor, state, provenance):
+    if anchor and state is None:
+        _rpt100_parameter_state_provenance(provenance)
+        return
+    if state is None:
+        raise ValueError("an explicit native incoming RPT state is required")
+    if anchor:
+        if (provenance.get("cell_id") != 1 or provenance.get("rpt_cycle") != 100
+                or provenance.get("completed_event") != "rpt100_full_charge_after_soc_pulses"
+                or provenance.get("state_kind") != "pybamm_solution"):
+            raise ValueError("incoming native RPT100 anchor must identify its full-charge state")
+    elif (provenance.get("cell_id") != 1 or provenance.get("completed_cycle") != rpt_cycle
+          or provenance.get("completed_event") != "m_cycle_complete"
+          or provenance.get("protocol_code") != "M"
+          or provenance.get("state_kind") != "pybamm_solution"):
+        raise ValueError("incoming RPT must follow the completed M at the same cycle")
+
+
+def _positive_charge(steps):
+    value = -sum(float(s["discharge_capacity_change_ah"]) for s in steps)
+    if not math.isfinite(value) or value <= 0:
+        raise ValueError("RPT charge response must be finite and positive")
+    return value
+
+
+def _pulse_records(records, reference, observed):
+    """Compute SOC response using the official label convention after full charge."""
+    diagnostics = []
+    for mode_index, rate in enumerate((.1, .5)):
+        points = [r for r in records if r["batch"]["mode_c_rate"] == rate
+                  and r["batch"]["kind"] == "pulse_point"]
+        if not points:
+            continue  # The RPT100 0.1C prefix is conditioned, not simulated.
+        full = [r for r in records if r["batch"]["mode_c_rate"] == rate
+                and r["batch"]["kind"] == "full_charge"]
+        if len(points) != 17 or len(full) != 1:
+            raise ValueError("SOC response requires all17 points and the final charge")
+        increments = [_positive_charge(r["forward"]["step_results"][:1]) for r in points]
+        increments.append(_positive_charge(full[0]["forward"]["step_results"]))
+        net = np.cumsum(increments) - np.arange(18) * SOC_PULSE_CHARGE_CORRECTION_AH
+        if not np.isfinite(net).all() or net[-1] <= 0:
+            raise ValueError("RPT charge-normalized response has invalid net charge")
+        soc = np.round(100 * net[:-1] / net[-1], 2)
+        if np.any((soc <= 0) | (soc >= 100)):
+            raise ValueError("RPT charge-normalized SOC response is outside (0,100)")
+        for i, record in enumerate(points):
+            batch = record["batch"]
+            steps = record["forward"]["step_results"]
+            delta = float(steps[1]["end_voltage_v"]) - float(steps[2]["end_voltage_v"])
+            if not math.isfinite(delta) or delta <= 0:
+                raise ValueError("model pulse voltage drop must be finite and positive")
+            source_soc = None
+            if observed is not None:
+                hit = np.flatnonzero(np.asarray(observed["pulse_rpt_cycles"]) == batch["rpt_cycle"])
+                if hit.size == 1:
+                    source_soc = float(np.asarray(observed["pulse_actual_soc_targets_pct"])[hit[0], mode_index, i])
+            diagnostics.append({
+                "alignment_basis": "nominal_reference_voltage", "cell_id": 1,
+                "rpt_cycle": batch["rpt_cycle"], "preparation_charge_c_rate": rate,
+                "nominal_soc_target_pct": batch["nominal_soc_target_pct"],
+                "source_actual_soc_target_pct": source_soc,
+                "model_charge_normalized_soc_pct": float(soc[i]),
+                "soc_definition_id": "official_v1.0.4_SOC_Data",
+                "reference_id": reference["reference_id"],
+                "source_reference_voltage_v": float(np.asarray(reference["reference_voltage_v"])[mode_index, i]),
+                "official_dcir_extractor_cycle": batch["rpt_cycle"] in (100, 200, 300, 400),
+                "full_pulse_sequence_complete": True, "model_dcir_candidate_available": True,
+                "v_pre_v": float(steps[1]["end_voltage_v"]),
+                "v_pulse_10s_v": float(steps[2]["end_voltage_v"]),
+                "resistance_ohm": delta / 7., "source_matched": False,
+                "source_sample_time_alignment_verified": False,
+                "cross_source_dcir_likelihood_qualified": False,
+            })
+    return diagnostics
+
+
+def run_cell_1_nominal_rpt(
+    *, rpt_cycle, reference, starting_solution, starting_state_provenance,
+    boundary, handoff, mechanical_lam_increment_mol, full_parameter_values,
+    log10_7d_parameters, solver_factory, max_step_duration, var_pts,
+    amount_tolerance_mol, volume_tolerance_m3, ec_partial_molar_volume_m3_mol,
+    anchor_at_0p1c_discharge=False, method_contract=None, observed=None,
+    on_accepted_batch=None, publish_progress=None,
+):
+    """Execute every required batch once; only whole success releases a next M.
+
+    A caller running this numerical function must hold an independent approved
+    compute contract and run on CPUcompute. The method contract grants no jobs.
+    Accepted batches may be persisted by the callback before proceeding.
+    Progress callbacks receive a JSON-compatible view without native state or
+    boundary objects; the returned result retains these only on whole success.
+    """
+    _require_method(method_contract if method_contract is not None else load_nominal_rpt_method_contract())
+    plan = nominal_rpt_batch_plan(rpt_cycle, reference, anchor_at_0p1c_discharge=anchor_at_0p1c_discharge)
+    _validate_observed_soc(observed, reference)
+    _incoming_state(rpt_cycle, anchor_at_0p1c_discharge, starting_solution, starting_state_provenance)
+    if rpt_cycle == 100 and not anchor_at_0p1c_discharge:
+        raise ValueError("cell1 development starts from its explicit RPT100 discharge anchor")
+    result = {
+        "cell_id": 1, "rpt_cycle": rpt_cycle, "reference_id": reference["reference_id"],
+        "status": "running", "source_matched": False, "full_rpt_protocol_complete": False,
+        "controller_stop_event_verified": False, "source_sample_time_alignment_verified": False,
+        "parameter_truth_available": False, "verdict_emitted": False,
+        "anchor_at_0p1c_discharge": anchor_at_0p1c_discharge,
+        "batches": [], "accepted_batch_count": 0, "completed_step_count": 0,
+        "continuation_state_provenance": None, "pulse_diagnostics": [],
+        "capacity_observation_record": None,
+    }
+    def publish(payload):
+        if publish_progress is not None:
+            publish_progress({k: v for k, v in payload.items() if k not in _NATIVE_RESULT_KEYS})
+    state, provenance, lam = starting_solution, dict(starting_state_provenance), mechanical_lam_increment_mol
+    publish(result)
+    with corrected_spatial_averages():
+        if state is None:
+            handoff = _initial_handoff(
+                full_parameter_values=full_parameter_values, log10_7d_parameters=log10_7d_parameters,
+                solver_factory=solver_factory, max_step_duration=max_step_duration, var_pts=var_pts,
+                boundary=boundary, amount_tolerance_mol=amount_tolerance_mol,
+                volume_tolerance_m3=volume_tolerance_m3,
+            )
+        for batch in plan["batches"]:
+            attempt = {"batch": batch, "status": "running", "accepted_for_continuation": False}
+            result["batches"].append(attempt)
+            publish(result)
+            try:
+                runner = JouleMj1WettedDomainForward(
+                    full_parameter_values=full_parameter_values, log10_7d_parameters=log10_7d_parameters,
+                    handoff=handoff, solver=solver_factory(), amount_tolerance_mol=amount_tolerance_mol,
+                    volume_tolerance_m3=volume_tolerance_m3, max_step_duration=max_step_duration,
+                    var_pts=var_pts,
+                )
+                kwargs = dict(starting_solution=state, starting_state_provenance=provenance,
+                              boundary=boundary, mechanical_lam_increment_mol=lam,
+                              ec_partial_molar_volume_m3_mol=ec_partial_molar_volume_m3_mol)
+                coupled = (runner.run_coupled_rpt100_anchor(batch=batch, **kwargs) if state is None
+                           else runner.run_coupled_rpt_batch(batch=batch, **kwargs))
+                solved = coupled.pop("forward")
+                record = {k: asdict(v) if hasattr(v, "__dataclass_fields__") else v for k, v in coupled.items()}
+                record["forward"] = {k: v for k, v in solved.items() if k not in ("continuation_solution", "final_state")}
+                record["batch"] = batch
+                attempt.clear()
+                attempt.update(record)
+                if not record["accepted_for_continuation"]:
+                    result["status"] = record["status"]
+                    publish(result)
+                    return result
+                if (record["status"] != "completed" or not record["boundary_update"]["accepted"]
+                        or not record["dryout_observables"]["physical_state_valid"]
+                        or not math.isfinite(record["whole_cell_lithium_balance_residual_mol"])
+                        or abs(record["whole_cell_lithium_balance_residual_mol"]) > amount_tolerance_mol):
+                    raise ValueError("RPT batch returned inconsistent coupled acceptance")
+                if (solved.get("status") != "completed" or solved.get("cell_id") != 1
+                        or solved.get("cycle_number") != rpt_cycle
+                        or solved.get("phase") != "rpt_protocol_batch"
+                        or solved.get("protocol_code") != "DMMMM"):
+                    raise ValueError("RPT batch returned inconsistent forward identity")
+                _validate_rpt_batch_record(record, solved, rpt_cycle)
+                result["accepted_batch_count"] += 1
+                result["completed_step_count"] += solved["completed_event_count"]
+                if on_accepted_batch is not None:
+                    on_accepted_batch(attempt, solved)
+                state = solved["continuation_solution"].last_state
+                cache_physical_state(state)
+                boundary, handoff = rebuild_boundary_and_handoff(record)
+                lam = record["mechanical_lam_increment_mol"]
+                provenance = dict(solved["continuation_state_provenance"])
+                if batch["kind"] == "full_discharge" and batch["mode_c_rate"] == .1:
+                    result["capacity_observation_record"] = attempt
+                publish(result)
+            except Exception as exc:
+                result.update(status="rpt_execution_error", failure_message=f"{type(exc).__name__}: {exc}",
+                              failure_traceback=traceback.format_exc())
+                publish(result)
+                return result
+        try:
+            result["pulse_diagnostics"] = _pulse_records(result["batches"], reference, observed)
+            if result["completed_step_count"] != plan["step_count"]:
+                raise ValueError("RPT required named step count differs")
+        except Exception as exc:
+            result.update(status="rpt_diagnostic_rejected", failure_message=f"{type(exc).__name__}: {exc}",
+                          failure_traceback=traceback.format_exc())
+            publish(result)
+            return result
+    completion = {
+        "cell_id": 1, "completed_cycle": rpt_cycle, "rpt_cycle": rpt_cycle,
+        "completed_event": f"rpt{rpt_cycle}_two_mode_protocol_complete",
+        "full_rpt_protocol_complete": True, "completed_mode_rates": [.1, .5],
+        "next_m_cycle": rpt_cycle + 1 if rpt_cycle < 500 else None,
+        "state_kind": "pybamm_solution", "protocol_code": "DMMMM",
+        "reference_id": reference["reference_id"], "source_matched": False,
+        "expected_step_count": plan["step_count"], "completed_step_count": result["completed_step_count"],
+        "expected_batch_count": plan["batch_count"], "completed_batch_count": result["accepted_batch_count"],
+        "conditioned_prefix_not_simulated": anchor_at_0p1c_discharge,
+        "scope": "conditioned_rpt100_tail" if anchor_at_0p1c_discharge else "full_nominal_rpt",
+        "source": "joule_mj1_rpt.run_cell_1_nominal_rpt",
+    }
+    result.update(status="completed", full_rpt_protocol_complete=True,
+                  continuation_state_provenance=completion, continuation_solution=state,
+                  final_boundary=boundary, final_handoff=handoff, mechanical_lam_increment_mol=lam)
+    publish(result)
+    return result
