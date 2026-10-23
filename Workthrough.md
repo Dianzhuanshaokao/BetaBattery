@@ -486,3 +486,7 @@ SOC源接口已交付并经2项CPU测试RED→GREEN：保留(6,2,18)原始增量
 已按批准范围只提交一次Slurm39065，source commit144df582e82f20a10be9d682e86d02a537060efa；实时核验RUNNING/CPUcompute/c4，4CPU/24h，StartTime2026-10-23 09:02:28 cluster local。提交前[独立快照](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_submission.json)冻结48源、20输入、4安装PyBaMM文件和版本；随后只补job绑定及scheduler门，原pre_submission快照时间不变。Slurm默认Requeue=1已对同一job设0，核验Restarts=0，未取消或重提；科学源码/输入保持冻结。GPT-6-Luna-Max已接手只读轮询，实际运行与终态仍待验收。
 
 独立Luna只读契约审阅已结束：确认成功产物可用显式nominal_reference_voltage和require_complete=false进入现有比较器，最多1个RPT100容量、17个0.5C脉冲和1个M101容量；未预测点仍None/mask，RPT100锚点单列，不是全覆盖或posterior。轮询Luna在elapsed5:19仍核实同一job RUNNING/c4，但summary/运行manifest均未生成、两日志均0 bytes；登录端listpids无法证明远端PID，SSH只读ps无返回后仅关闭该查询客户端，未触碰作业。无法据此确定初始化阶段或启动等待原因，不声称DFN已开始或失败，不重提。运行期间只提交索引/提交证据，48运行源和20输入保持原SHA，runtime manifest若记录后续文档HEAD，须与提交前来源角色分开核对。
+
+本轮为同一39065的verified wait并取得首批实际证据：elapsed12:13首次发布summary/manifest，RPT100 batch0的0.1C放电2/2事件和耦合门通过，容量3.184723918983706Ah、全锂余额−1.3405665466592609e−12mol。runtime HEAD为cdb43c9，提交前为144df58；runtime46源/config SHA与提交前48源对应项一致，针对冻结源的两HEAD diff为空，只有文档/提交证据变化。根以显式batch_index=0实际重载8004851字节、SHA422827c8…的原生末态，186×1全有限，单批scope保持full_rpt=false/nextM=None且拒绝M101；没有额外ODE/DAE。该核对把此前替身checkpoint合同推进为真实初始批次证据。
+
+elapsed22:36时Luna仍确认RUNNING/c4，只有1批接受，首个0.5C四步批次运行中，M尝试0。仅一次15秒上限的sstat读取未给出可用CPU/RSS/I/O数据（AveCPU为异常值），不据此判挂起/失败；没有新srun或计算。内部数值告警保留到终态诊断，不放宽solver/门、不取消/重提。后续0.5C、M101及完整7D目标仍待运行和科学合同验收。

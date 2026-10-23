@@ -18,3 +18,11 @@
 | `trajectories.npz`、`*_state.pkl`（运行后生成） | 轨迹与通过耦合门的批次原生末态，保留本机，不整目录纳入Git |
 
 提交前[快照](../nominal_rpt_submission.json)登记48源/20输入/4安装后端SHA与版本，提交后只绑定job39065及关闭默认requeue的scheduler记录，保留pre_submission时间/来源；它存放在父目录，避免触发CLI的空输出门。运行中不修改冻结源码/科学输入，结束后登记实际调用数、终态和未验证项；失败证据与已消费预算不得自动清除或复用。新协议尚无实际DFN通过结论，不能据组件通过宣称7D识别、完整寿命或参数可辨识性成立。
+
+## 已核实的运行前缀（不是整场通过）
+
+elapsed12:13时首次读到运行summary/manifest：batch0的0.1C完整放电2/2事件完成并通过耦合门，容量3.184723918983706 Ah、全锂余额−1.3405665466592609e−12 mol。RPT协议尝试1、M尝试0；elapsed22:36时同一job仍RUNNING/c4，首个0.5C四步批次尚未发布终态，不能据此猜测其内部步骤位置或判为失败。stderr同类mxstep/Newton告警保留，尚不等于终态SolverError；首次summary之前的启动等待原因未核实。
+
+runtime manifest记录git_head=cdb43c9d8f0904468141137ae987ec468b9f1fe5；提交前head=144df582e82f20a10be9d682e86d02a537060efa。根已逐项核对runtime46源及config SHA与提交前快照相同，两HEAD针对48冻结源的Git diff为空；差异只有提交证据/文档，不是科学源码漂移。
+
+batch0原生末态`rpt100_batch_0_state.pkl`为8004851字节、SHA256 `422827c827e996ea6b6361a81039c0377430e56591afcb69f3b88342ac912843`。根以当前SHA绑定summary/manifest、显式batch_index=0经共享loader独立重载，186×1状态全有限；scope=protocol_batch、full_rpt_protocol_complete=false、next_m_cycle=None，并验证M101来源门拒绝该单批状态。此核对没有调用ODE/DAE，只证明这个已接受批次的保存/读取与门语义，不证明后续0.5C模式或M101完成。

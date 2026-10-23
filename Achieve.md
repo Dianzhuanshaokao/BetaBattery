@@ -1,6 +1,6 @@
 # 完成记录
 
-## 2026-10-23 名义RPT独立授权与提交准备
+## 2026-10-23 名义RPT独立授权、提交与运行前缀
 
 用户已明确批准7e0f256准备的独立预算：固定draw942/7D众数/原隐态，一次RPT100尾段至多20批/74步，完整成功后一次M101/6步，CPUcompute/4CPU/24h，原prior、solver/减步5、网格及库存门不变，首次失败停止，不重试/替补、不M102/RPT200/训练。配置只变更execution_approved与authorization；原未批准合同和开发审计保持Git历史快照，历史预算不复用。
 
@@ -9,6 +9,10 @@
 单次提交已执行为Slurm39065，source144df58，实时确认RUNNING/CPUcompute/c4、4CPU/24h；Requeue=0、核验Restarts=0。[提交前快照](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_submission.json)保存48源/20输入/4后端/版本，源码输入保持冻结，Luna只读轮询；当前没有终态或完整RPT通过结论。
 
 独立Luna只读审阅确认成功产物可进入显式名义电压/局部比较，不需要补缺测或升级source_matched；没有实际求解验收或7D似然证据。轮询至elapsed5:19仍RUNNING，但尚无summary/运行manifest，stdout/stderr为0 bytes；远端Python PID尚未核实，原因未定。保留同一作业和预算，不因启动观察等待而重提；本阶段仍有活动轮询，非目标完成。
+
+后续取得真实首批证据：39065在elapsed12:13已发布RPT100 batch0接受记录，0.1C放电2/2事件，容量3.184723918983706Ah，全锂余额−1.3405665466592609e−12mol。runtime HEAD=cdb43c9与提交前144df58的46源/config SHA一致，针对48冻结源的Git diff为空，差异仅文档/提交证据。根经共享loader显式batch_index=0、SHA绑定summary/manifest独立重载8004851字节原生末态（SHA422827c827e996ea6b6361a81039c0377430e56591afcb69f3b88342ac912843），186×1全有限；单批full_rpt=false/nextM=None，M101来源门实际拒绝，未调用ODE/DAE。该前缀保存/重载已核实，不代表整场RPT完成。
+
+Luna在elapsed22:36仍确认同一job RUNNING/c4，首个0.5C四步批次未终态、M尝试0。sstat一次只读查询无可用资源指标；内部mxstep/Newton告警仍保留，不能当作终态失败。未取消、重提或改变科学输入；完整RPT、M101与7D posterior仍未验收，继续由原代理监控。
 
 ## 2026-10-23 名义电压代理RPT：方法批准后的代码交付
 
