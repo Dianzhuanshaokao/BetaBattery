@@ -1,5 +1,13 @@
 # 完成记录
 
+## 2026-10-24 单批非线性收敛判据提案与独立语义审阅
+
+已形成[planned提案](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/README.md)与[未批准合同](configs/joule_mj1_7d_rpt_nonlinear_probe.json)：只建议主积分nonlinear_convergence_coefficient 0.33→0.9，原35项其他选项、独立IC系数0.0033、容差/网格/物理状态/prior/库存门保留。GPT-6-Luna-Max只读审阅完成并结束；官方wrapper与SUNDIALS数学/API区分主积分修正停止阈值、独立IC控制与LTE测试。0.9是预先指定的探针，无优化/安全资格；作用于整批含首CC，可能改变轨迹和实际精度，不能据现有g/条件数选值或称为修复。
+
+实际核对10输入SHA及39150 manifest中的36项参考选项，派生差异仅1键；真实未批准CLI退出1且未创建输出，未构造模型/solver或提交作业。代码未实现，方法/执行批准均false，新数值预算须在方法批准和入口验证后另行确认。根README/configs规范已标planned；新增合同约4KB及唯一结果README作为提案保留，无新数组/状态/日志或临时目录遗留，完整7D闭环仍未完成。
+
+提案收尾的325个本地Markdown文件目标及diff-check通过；Python未改，不重复历史回归。
+
 ## 2026-10-24 39153保存末状态的真实方程审计完成
 
 已单次提交并完成39153：执行源33eef71，CPUcompute/c8/4CPU，00:58:51–00:58:59本地、COMPLETED/0:0、8秒，Requeue0/Restarts0，1h上限。提交前[清单](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_equation_audit_submission.json)落盘核验54源/38输入/12安装源及二进制；首查即终态，无等待轮询。旧预算不复用，新预算现关闭；原授权由33eef71保留，关闭只改execution_approved/budget_consumed。
