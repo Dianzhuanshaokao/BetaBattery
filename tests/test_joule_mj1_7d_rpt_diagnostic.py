@@ -15,7 +15,9 @@ def contract():
 
 
 def idaklu_contract():
-    return json.loads((module.PROJECT_ROOT / "configs/joule_mj1_7d_rpt_solver_comparison.json").read_text())
+    c = json.loads((module.PROJECT_ROOT / "configs/joule_mj1_7d_rpt_solver_comparison.json").read_text())
+    c.update(execution_approved=False, execution_authorization=None, budget_consumed=False)
+    return c
 
 
 def test_unapproved_diagnostic_refuses_before_checkpoint_backend_or_output(tmp_path, monkeypatch):
@@ -130,6 +132,20 @@ def test_legacy_consumed_diagnostic_budget_remains_closed():
     c["budget_consumed"] = {"rpt_batch_attempts": 1, "reusable": False}
     with pytest.raises(ValueError, match="budget is consumed"):
         module._validate_contract(c)
+
+
+def test_consumed_idaklu_budget_rejects_before_versions_inputs_or_output(tmp_path, monkeypatch):
+    c = json.loads((module.PROJECT_ROOT / "configs/joule_mj1_7d_rpt_solver_comparison.json").read_text())
+    assert c["budget_consumed"]["slurm_job_id"] == "39149"
+    c["execution_approved"] = True
+    path = tmp_path / "closed_contract.json"
+    path.write_text(json.dumps(c))
+    monkeypatch.setattr(module, "_runtime_versions", lambda: pytest.fail("probed closed budget"))
+    monkeypatch.setattr(module, "_load_inputs", lambda config: pytest.fail("loaded closed budget"))
+    output = tmp_path / "not_created"
+    with pytest.raises(ValueError, match="budget is consumed"):
+        module.main(["--config", str(path), "--output-dir", str(output)])
+    assert not output.exists()
 
 
 def test_idaklu_empty_backend_constructor_uses_registered_defaults_only():

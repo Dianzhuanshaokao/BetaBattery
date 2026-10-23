@@ -1,5 +1,13 @@
 # 完成记录
 
+## 2026-10-23 IDAKLU独立对照39149终态失败
+
+39149终态核验：FAILED/1:0、CPUcompute/c10/4CPU、6:14、21:00:45本地结束；1批/2步尝试，首CC命名电压事件完成，REST1 step2/4报IDA_CONV_FAIL，后续脉冲/Rest2未尝试。stderr原始t3140.65896946336/h2.70493375774639e−70，未触发时间ValueError；这证明单换IDAKLU未通过该候选/批次，不证明物理根因或所有算法不可行。原summary完整traceback和5个798点首CC数组保留，无失败REST1 t/y、无接受native，不到最终物理/库存门。
+
+[终态审计](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_solver_comparison/terminal_audit.json)在关闭配置前核验55源/31输入/9安装源/扩展二进制和runtime49源，5数组形状/有限值/严格时间及所有文件SHA；预算关闭只改approved/budget_consumed，原批准30f55b2保留。真实关闭CLI退出1且无输出/原产物改写；未用步骤不可复用，无重试或新求解。TotalCPU/RSS不可用，0.416仅分配核小时。Luna终态独立核实后结束；新Luna仅静态审计原IDAKLU异常时的raw sol可观察性，不改代码或执行数值。
+
+预算关闭后原测试fixture因直接读取历史消耗字段先RED（1 failed），将合成fixture显式重置授权/消耗字段并新增真实关闭预算拒绝回归后，pp py_compile及58项定向检查通过。生产求解代码/默认options/prior/状态/物理门不改；约24KB原NPZ、17.6KB summary、24.2KB manifest与日志保留本机，约7KB终态审计和索引保留。完整7D闭环仍未完成，下一步不盲目收紧容差，先核实失败状态证据缺口。
+
 ## 2026-10-23 IDAKLU独立单批执行授权
 
 用户现已明确批准独立IDAKLU单批对照预算；配置仅更新execution_approved/execution_authorization，其余物理/solver默认选项/范围与已验证b59b5ae不变。实时CPUcompute up、六节点idle，gnu9/9.3.0及Miniforge/3可用，本人squeue为空、home余约21TB。准备证据保留批准前快照，不重标为本次数值结果；将先固化授权源码和完整源/输入/安装backend清单，再单次提交，不复用任何关闭预算。

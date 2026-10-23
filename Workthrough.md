@@ -617,3 +617,11 @@ Luna完成限定只读审计并结束：pp26.4.3、pybammsolvers0.6.0的IDAKLU n
 39149运行manifest的49源、批准配置/9输入、git head30f55b2、实际effective solver及未重设NumPy RNG记录已与提交前清单核对；早期只读summary为REST1 step2/4、1批/2步尝试、0整场RPT/0M，无最终异常或接受结论。
 
 轮询代理误用Codex线程消息工具，目标误填Slurm号39149、正文ignore；自动审批拒绝原因明确为用户只授权只读轮询、未授权线程消息且可能干扰运行。操作未发送、没有影响Slurm；根已限制代理仅用Slurm查询/本机读取并如实告知用户，不重试该外部写入。
+
+### 39149失败终态与下一诊断边界
+
+39149终态核验：FAILED/1:0、CPUcompute/c10/4CPU、6:14、21:00:45本地结束；1批/2步尝试，首CC命名电压事件完成，REST1 step2/4报IDA_CONV_FAIL，后续脉冲/Rest2未尝试。stderr原始t3140.65896946336/h2.70493375774639e−70，未触发时间ValueError；这证明单换IDAKLU未通过该候选/批次，不证明物理根因或所有算法不可行。原summary完整traceback和5个798点首CC数组保留，无失败REST1 t/y、无接受native，不到最终物理/库存门。
+
+[终态审计](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_solver_comparison/terminal_audit.json)在关闭配置前核验55源/31输入/9安装源/扩展二进制和runtime49源，5数组形状/有限值/严格时间及所有文件SHA；预算关闭只改approved/budget_consumed，原批准30f55b2保留。真实关闭CLI退出1且无输出/原产物改写；未用步骤不可复用，无重试或新求解。TotalCPU/RSS不可用，0.416仅分配核小时。Luna终态独立核实后结束；新Luna仅静态审计原IDAKLU异常时的raw sol可观察性，不改代码或执行数值。
+
+预算关闭后原测试fixture因直接读取历史消耗字段先RED（1 failed），将合成fixture显式重置授权/消耗字段并新增真实关闭预算拒绝回归后，pp py_compile及58项定向检查通过。生产求解代码/默认options/prior/状态/物理门不改；约24KB原NPZ、17.6KB summary、24.2KB manifest与日志保留本机，约7KB终态审计和索引保留。完整7D闭环仍未完成，下一步不盲目收紧容差，先核实失败状态证据缺口。

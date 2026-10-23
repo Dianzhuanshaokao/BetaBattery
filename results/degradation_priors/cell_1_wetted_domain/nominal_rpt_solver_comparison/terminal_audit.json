@@ -1,0 +1,181 @@
+{
+  "kind": "cell_1_rpt100_batch1_idaklu_terminal_audit",
+  "audit_time_utc": "2026-10-23T13:02:53.735803+00:00",
+  "slurm": {
+    "job_id": "39149",
+    "state": "FAILED",
+    "exit_code": "1:0",
+    "elapsed_s": 374,
+    "start_cluster_local": "2026-10-23T20:54:31",
+    "end_cluster_local": "2026-10-23T21:00:45",
+    "node": "c10",
+    "partition": "CPUcompute",
+    "cpus": 4,
+    "allocated_cpu_seconds": 1496,
+    "allocated_core_hours": 0.41555555555555557,
+    "actual_cpu_time_available": false,
+    "max_rss_available": false
+  },
+  "termination_kind": "solver_error",
+  "budget_closed": true,
+  "unused_steps_reusable": false,
+  "counts": {
+    "rpt_batch_attempts": 1,
+    "rpt_step_attempts": 2,
+    "rpt_protocol_attempts": 0,
+    "m_cycle_attempts": 0,
+    "completed_named_events": 1,
+    "accepted_batches": 0,
+    "retry_or_replacement_attempts": 0
+  },
+  "source_verification_before_budget_close": {
+    "git_head": "30f55b2af4d85b2dcbf9a4aa1d90186a0b07a9b9",
+    "source_files": 55,
+    "input_files": 31,
+    "installed_pybamm_files": 9,
+    "pybammsolvers_binary_match": true,
+    "runtime_sources": 49,
+    "all_match": true,
+    "runtime_config_sha256": "28938bbede94cfde0b4e909863cef87f0b33c88311d53cffbb02f284d7804fe4"
+  },
+  "failure": {
+    "type": "SolverError",
+    "message": "IDA_CONV_FAIL: Convergence test failures occurred too many times during one step or with |h| = hmin",
+    "phase": "rpt100_0p5c_soc_00_rest1",
+    "step_number": [
+      2,
+      4
+    ],
+    "traceback": "Traceback (most recent call last):\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/simulation/simulation.py\", line 959, in solve\n    step_solution = solver.step(\n                    ^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/base_solver.py\", line 1483, in step\n    solution = self._integrate(model, t_eval, [model_inputs], t_interp)[0]\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/idaklu_solver.py\", line 644, in _integrate\n    return [\n           ^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/idaklu_solver.py\", line 645, in <listcomp>\n    self._post_process_solution(\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/idaklu_solver.py\", line 698, in _post_process_solution\n    raise pybamm.SolverError(msg)\npybamm.expression_tree.exceptions.SolverError: IDA_CONV_FAIL: Convergence test failures occurred too many times during one step or with |h| = hmin\n",
+    "stderr_native_report": {
+      "model_time_s": 3140.65896946336,
+      "step_size_s": 2.70493375774639e-70,
+      "time_source": "SUNDIALS stderr decimal report;not a retained failure trajectory",
+      "rest_start_model_time_s": 2888.6627013349507,
+      "elapsed_rest_at_report_s_inferred": 251.99626812840916
+    },
+    "time_validation_failure": null,
+    "not_attempted_phases": [
+      "rpt100_0p5c_soc_00_pulse_2c_discharge",
+      "rpt100_0p5c_soc_00_rest2"
+    ]
+  },
+  "initial_mapping_checks": {
+    "solid_alignment_residual_mol": {
+      "negative_particles_mol": 0.0,
+      "positive_particles_mol": 0.0,
+      "planar_sei_mol": 0.0,
+      "crack_sei_mol": 0.0,
+      "plated_mol": 0.0,
+      "dead_mol": 0.0
+    },
+    "liquid_alignment_residual_mol": -8.673617379884035e-19,
+    "pore_alignment_residual_m3": 0.0,
+    "source_state_modified": false
+  },
+  "artifacts": {
+    "execution_claim.json": {
+      "bytes": 110,
+      "sha256": "667c9b550cb1182021c26a3ad8c2382727638e799257630a17ef1b116c86ee07"
+    },
+    "source_manifest.json": {
+      "bytes": 24222,
+      "sha256": "4d2c593d9f9254422c5e3149a2ddfa743dfede7cbb1f2aad97e4daf25882b89c"
+    },
+    "summary.json": {
+      "bytes": 17578,
+      "sha256": "d686f184d5bab5308194c211980cdabffa23c58a15e33fd4de22e507328870fb"
+    },
+    "trajectories.npz": {
+      "bytes": 23974,
+      "sha256": "ba9a2d79b4d029eb604a845273f6918b922b820e53a4cbc00397df33ffb49e55"
+    }
+  },
+  "logs": {
+    "slurm_logs/mj1_7d_rpt_diag-39149.out": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "lines": 0
+    },
+    "slurm_logs/mj1_7d_rpt_diag-39149.err": {
+      "bytes": 578,
+      "sha256": "435d00f278186da2fc51de7849fe6cc6f4f2fa8385b7f362a886e312742b8a0a",
+      "lines": 4
+    }
+  },
+  "saved_arrays": {
+    "rpt100_batch_1_step_0_time_s": {
+      "shape": [
+        798
+      ],
+      "dtype": "float64",
+      "all_finite": true,
+      "array_sha256": "4b44bf98a37ded5e1d601aec3d53e8d28a83e86da19d32703e5578345f3d9918",
+      "minimum": 0.0,
+      "maximum": 2888.6627013349507
+    },
+    "rpt100_batch_1_step_0_terminal_voltage_v": {
+      "shape": [
+        798
+      ],
+      "dtype": "float64",
+      "all_finite": true,
+      "array_sha256": "8daa90b1fa07e46e56461a6c95f193ed206e797b9925ef7e71d67ba2ceb5ef2e",
+      "minimum": 2.6969367846176286,
+      "maximum": 3.7390100000000004
+    },
+    "rpt100_batch_1_step_0_current_a": {
+      "shape": [
+        798
+      ],
+      "dtype": "float64",
+      "all_finite": true,
+      "array_sha256": "c76e5b4416f43012f4a3b090b8718c2ae1239ce31821ca888c52d8d989bfb032",
+      "minimum": -1.75,
+      "maximum": -1.75
+    },
+    "rpt100_batch_1_step_0_discharge_capacity_ah": {
+      "shape": [
+        798
+      ],
+      "dtype": "float64",
+      "all_finite": true,
+      "array_sha256": "ff30974164fc1e5eb6b1b3b62fd637d91a67549f18db0cd741ae376f865a04b5",
+      "minimum": 1.780512883612582,
+      "maximum": 3.184723918983706
+    },
+    "rpt100_batch_1_step_0_throughput_capacity_ah": {
+      "shape": [
+        798
+      ],
+      "dtype": "float64",
+      "all_finite": true,
+      "array_sha256": "0621b2b030dba85ece6ed76ea82208636c0bb29596653b866e5c1257463517a3",
+      "minimum": 3.184723918983706,
+      "maximum": 4.5889349543548414
+    }
+  },
+  "arrays_scope": "completed first CC step only;failed REST1 and mechanism-state histories not retained",
+  "accepted_native_state_available": false,
+  "final_physical_or_boundary_gates_evaluated": false,
+  "full_rpt_protocol_complete": false,
+  "source_matched": false,
+  "parameter_truth_available": false,
+  "verdict_emitted": false,
+  "limitations": [
+    "IDA_CONV_FAIL describes numerical failure;physical cause not established.",
+    "No REST1 native t/y/yp history or final state is saved.",
+    "Changing solver alone did not pass this fixed candidate/batch;does not prove all algorithms fail.",
+    "No source-matched resistance,7D posterior or complete RPT/M closure."
+  ],
+  "closed_budget_guard": {
+    "exit_code": 1,
+    "output_created": false,
+    "raw_artifacts_unmodified": true,
+    "only_config_fields_changed": [
+      "execution_approved",
+      "budget_consumed"
+    ],
+    "message": "IDAKLU comparison budget is consumed"
+  }
+}

@@ -1,7 +1,18 @@
 {
   "purpose": "cell_1_nominal_rpt_batch_idaklu_comparison",
-  "execution_approved": true,
-  "budget_consumed": false,
+  "execution_approved": false,
+  "budget_consumed": {
+    "slurm_job_id": "39149",
+    "state": "FAILED",
+    "termination_kind": "solver_error",
+    "rpt_batch_attempts": 1,
+    "rpt_step_attempts": 2,
+    "rpt_protocol_attempts": 0,
+    "m_cycle_attempts": 0,
+    "accepted_batches": 0,
+    "unused_steps_reusable": false,
+    "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_solver_comparison/terminal_audit.json"
+  },
   "source_run": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot",
   "source_case_name": "base",
   "source_completed_cycle": 100,

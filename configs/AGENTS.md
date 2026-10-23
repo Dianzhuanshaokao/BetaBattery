@@ -6,7 +6,7 @@
 
 ## 名义RPT方法与独立验证预算
 
-`joule_mj1_7d_rpt_solver_comparison.json`登记已获批准的IDAKLU方法与代码开发及本次独立单批执行授权。复用单批诊断CLI/Slurm，绑定原39065 batch0及39147 operator_stop终态/微小窗口证据；同一候选只提议batch1一次、最多4步、0整场RPT/0M。容差/网格/状态与接受门从SHA绑定原合同读取；新JSON冻结PyBaMM26.4.3/pybammsolvers0.6.0的默认有效options，不传Casadi减步参数。版本或options漂移在反序列化/候选/输出前拒绝；方法批准与非空具名执行授权分开。算法、一致初值与输出采样差异须保留在manifest，不能称为所有数值设置等价。授权仅覆盖登记的一次独立运行，不复用任何旧余额；状态及准备核验见[对照索引](../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_solver_comparison/README.md)。
+`joule_mj1_7d_rpt_solver_comparison.json`登记已获批准的IDAKLU方法与代码开发及本次独立单批执行授权。复用单批诊断CLI/Slurm，绑定原39065 batch0及39147 operator_stop终态/微小窗口证据；同一候选只提议batch1一次、最多4步、0整场RPT/0M。容差/网格/状态与接受门从SHA绑定原合同读取；新JSON冻结PyBaMM26.4.3/pybammsolvers0.6.0的默认有效options，不传Casadi减步参数。版本或options漂移在反序列化/候选/输出前拒绝；方法批准与非空具名执行授权分开。算法、一致初值与输出采样差异须保留在manifest，不能称为所有数值设置等价。39149已终态失败，execution_approved=false并登记budget_consumed；原批准字节由30f55b2保留，不复用任何旧余额；状态及准备核验见[对照索引](../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_solver_comparison/README.md)。
 
 `joule_mj1_rpt_protocol.json`登记已获用户确认的方法/代码开发范围：Fresh首行电压代理、两mode完成门及SOC响应语义；不授权新增求解或训练。`joule_mj1_7d_rpt_pilot.json`为独立数值合同，已获用户明确批准一次执行，SHA绑定原draw942/7D众数/隐态候选、可达域与prior及方法合同；最多一次RPT100条件尾段（20批/74步）和一次M101，原solver/网格/库存门不变，每个RPT批次后做相同边界更新，4CPU/24h。失败停止、不重试/替补，不M102、不RPT200、不训练，不复用历史预算。执行门在输入/backend/输出前，重复输出拒绝，消费入口为`scripts/joule_mj1_7d_rpt_pilot.py`；授权字段登记单次范围，不自动扩展后续运行。
 
