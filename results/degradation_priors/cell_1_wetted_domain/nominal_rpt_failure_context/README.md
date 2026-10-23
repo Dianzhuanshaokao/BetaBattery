@@ -1,0 +1,23 @@
+# Cell 1 RPT异常调用上下文诊断
+
+状态：独立提案，**execution_approved=false，尚未运行**。本目录预留一次新的1批/最多4步诊断产物，不复用39065或39146预算。
+
+## 依据与范围
+
+[39146终态](../nominal_rpt_diagnostic/README.md)已捕获REST1相邻单点重复时间，仍缺原safe窗口dt和Solution拼接两侧的时间结构；不能仅凭ULP级合成路径认定真实根因。
+
+[独立合同](../../../../configs/joule_mj1_7d_rpt_failure_context.json)绑定39146终态summary/时间异常证据，以及同一39065接受batch0源状态；仍只调用原batch1一次/最多4步，0整场RPT/0M，CPUcompute/4CPU/24h，no-requeue。prior、11D/7D、隐态、原solver/减步5、网格和2e−9 mol门保持；无重试/补抽/时间修复/训练。
+
+复用既有[单批CLI](../../../../scripts/joule_mj1_7d_rpt_diagnostic.py)与[Slurm脚本](../../../../slurm/joule_mj1_7d_rpt_diagnostic.sbatch)，显式传入本合同和本输出目录。只有原时间ValueError发生后才白名单读取仍在栈上的safe窗口标量/t_window及Solution.__add__两侧有界时间摘要；正常积分路径不扫描调用帧，不保留frame或原生状态引用，不改原校验/异常。未获数值批准前拒绝构造/输出，历史配置保持关闭。
+
+## 预期产物与限制
+
+- `summary.json`与条件生成的`time_ordering_failure.json`：原异常、活动步骤、精确边界及可获得的调用上下文；不可获得的内容明确标识。
+- `source_manifest.json`：本次代码/合同/输入SHA、前一诊断证据SHA及未重设的NumPy随机状态。
+- 数组与原生末态只在原物理/事件/库存门接受后保留为可消费结果；诊断观察不授予续接资格。
+
+批准本提案也只覆盖单批观察，不覆盖完整RPT、M101、未来区间、7D识别或solver策略变化。当前不应生成任何数值产物。
+
+## 开发与准备核验
+
+[准备报告](../nominal_rpt_failure_context_readiness.json)绑定8项代码/合同、9项实际输入及6项当前安装源码。指定pp26.4.3环境13模块322项检查通过；6个修改Python文件语法通过，原Slurm脚本bash语法、未批准CLI拒绝且不建输出、原科学字段未变均核验。原safe循环配纯数组替身integrator可复现零进展/拼接失败并捕获真实调用帧，真实Solution.__add__操作数边界与原dtype、严格JSON、帧引用释放、二级观察失败不遮原异常均有检查；没有调用数值integrator/Simulation.solve，未补出39146的实际dt。

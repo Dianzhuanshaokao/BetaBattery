@@ -182,7 +182,8 @@
     "physical_cause_established": false,
     "actual_outer_dt_captured": false,
     "raw_failing_state_vectors_captured": false,
-    "time_repair_applied": false
+    "time_repair_applied": false,
+    "clock_semantics": "batch model time reset at batch start;not measured source elapsed time"
   },
   "outputs": {
     "native_continuation_files": 0,

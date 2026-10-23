@@ -34,6 +34,11 @@ INPUTS = {
     "source_manifest": f"{SOURCE_RUN}/source_manifest.json",
     "source_state": f"{SOURCE_RUN}/rpt100_batch_0_state.pkl",
 }
+CONTEXT_PURPOSE = "cell_1_nominal_rpt_batch_failure_context"
+CONTEXT_INPUTS = {
+    "previous_diagnostic_summary": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_diagnostic/summary.json",
+    "previous_diagnostic_time_failure": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_diagnostic/time_ordering_failure.json",
+}
 
 
 def _validate_contract(config):
@@ -41,7 +46,10 @@ def _validate_contract(config):
         raise ValueError("RPT diagnostic execution_approved must be true")
     if config.get("budget_consumed") is not False:
         raise ValueError("RPT diagnostic budget is consumed")
-    expected = {**INPUTS, "purpose": "cell_1_nominal_rpt_batch_time_diagnostic",
+    purpose = config.get("purpose")
+    if purpose not in ("cell_1_nominal_rpt_batch_time_diagnostic", CONTEXT_PURPOSE):
+        raise ValueError("RPT diagnostic purpose is not registered")
+    expected = {**INPUTS, "purpose": purpose,
         "source_run": SOURCE_RUN, "source_case_name": "base", "source_completed_cycle": 100,
         "source_batch_index": 0, "rpt_cycle": 100, "diagnostic_batch_index": 1,
         "maximum_rpt_protocol_attempts": 0, "maximum_rpt_batch_attempts": 1,
@@ -53,6 +61,9 @@ def _validate_contract(config):
         "diagnostic_instrumentation": "observe_step_callbacks_and_original_solution_time_validation_only",
         "numpy_rng_policy": "record_global_state_without_resetting",
         "resource_scope": {"partition": "CPUcompute", "cpus_per_task": 4, "job_time_limit": "24:00:00"}}
+    if purpose == CONTEXT_PURPOSE:
+        expected.update(CONTEXT_INPUTS, capture_failure_call_context=True,
+            diagnostic_instrumentation="observe_original_time_error_and_registered_call_context_only")
     for key, value in expected.items():
         actual = config.get(key)
         if (actual is not value if isinstance(value, bool) else (isinstance(actual, bool) or actual != value)):
@@ -61,7 +72,8 @@ def _validate_contract(config):
 
 def _load_inputs(config):
     loaded = {}
-    for key, relative in INPUTS.items():
+    inputs = {**INPUTS, **CONTEXT_INPUTS} if config.get("purpose") == CONTEXT_PURPOSE else INPUTS
+    for key, relative in inputs.items():
         path = PROJECT_ROOT / relative
         if _sha256(path) != config.get(f"{key}_sha256"):
             raise ValueError(f"RPT diagnostic input SHA differs: {key}")
@@ -69,6 +81,9 @@ def _load_inputs(config):
             loaded[key] = json.loads(path.read_text(encoding="utf-8"))
     if loaded["source_summary"].get("status") != "stopped_at_rpt_failure":
         raise ValueError("RPT diagnostic requires the specified terminal source")
+    if config.get("purpose") == CONTEXT_PURPOSE:
+        if loaded["previous_diagnostic_summary"].get("status") != "stopped_at_rpt_batch_failure":
+            raise ValueError("failure-context diagnostic requires the specified terminal diagnostic")
     load_nominal_rpt_method_contract(PROJECT_ROOT / INPUTS["method_contract"])
     return loaded["base_pilot_config"], loaded["accessible_domain_contract"]
 
@@ -139,6 +154,10 @@ def main(argv=None):
                     "position": int(rng[2]), "has_gauss": int(rng[3]), "cached_gaussian": float(rng[4])},
                 numpy_rng_reset=False,
                 installed_solution_sha256=_sha256(Path(pybamm.__file__).parent / "solvers/solution.py"))
+            if config["purpose"] == CONTEXT_PURPOSE:
+                manifest["previous_diagnostic_evidence_sha256"] = {
+                    relative: _sha256(PROJECT_ROOT / relative) for relative in CONTEXT_INPUTS.values()
+                }
             manifest["runtime_sources_sha256"]["scripts/joule_mj1_7d_rpt_diagnostic.py"] = _sha256(Path(__file__))
             _publish(manifest_path, manifest)
             summary.update(status="rpt_batch_running", rpt_batch_attempts=1)

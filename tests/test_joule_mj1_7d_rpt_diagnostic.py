@@ -46,6 +46,68 @@ def test_diagnostic_approved_scope_is_fixed():
     module._validate_contract(contract())
 
 
+def context_contract():
+    c = contract()
+    c.update(
+        purpose="cell_1_nominal_rpt_batch_failure_context",
+        capture_failure_call_context=True,
+        diagnostic_instrumentation="observe_original_time_error_and_registered_call_context_only",
+        previous_diagnostic_summary="results/degradation_priors/cell_1_wetted_domain/nominal_rpt_diagnostic/summary.json",
+        previous_diagnostic_time_failure="results/degradation_priors/cell_1_wetted_domain/nominal_rpt_diagnostic/time_ordering_failure.json",
+    )
+    return c
+
+
+def test_separate_failure_context_contract_keeps_the_same_numerical_scope():
+    module._validate_contract(context_contract())
+
+
+@pytest.mark.parametrize("key,value", [
+    ("capture_failure_call_context", False),
+    ("capture_failure_call_context", 1),
+    ("previous_diagnostic_summary", "different/summary.json"),
+    ("diagnostic_instrumentation", "repair_duplicate_times"),
+])
+def test_failure_context_contract_cannot_drop_observation_or_change_history(key, value):
+    c = context_contract()
+    c[key] = value
+    with pytest.raises(ValueError):
+        module._validate_contract(c)
+
+
+@pytest.mark.parametrize("changed_evidence,terminal_status", [
+    (None, "stopped_at_rpt_batch_failure"),
+    ("previous_diagnostic_time_failure", "stopped_at_rpt_batch_failure"),
+    (None, "rpt_batch_running"),
+])
+def test_failure_context_loads_hash_bound_terminal_evidence(
+    tmp_path, monkeypatch, changed_evidence, terminal_status,
+):
+    import hashlib
+    c = context_contract()
+    monkeypatch.setattr(module, "PROJECT_ROOT", tmp_path)
+    monkeypatch.setattr(module, "load_nominal_rpt_method_contract", lambda path: {})
+    for key, relative in {**module.INPUTS, **module.CONTEXT_INPUTS}.items():
+        path = tmp_path / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        value = {}
+        if key == "source_summary":
+            value = {"status": "stopped_at_rpt_failure"}
+        elif key == "previous_diagnostic_summary":
+            value = {"status": terminal_status}
+        path.write_text(json.dumps(value))
+        c[f"{key}_sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+    if changed_evidence:
+        (tmp_path / module.CONTEXT_INPUTS[changed_evidence]).write_text("{}\n")
+        with pytest.raises(ValueError, match="input SHA differs"):
+            module._load_inputs(c)
+    elif terminal_status != "stopped_at_rpt_batch_failure":
+        with pytest.raises(ValueError, match="terminal diagnostic"):
+            module._load_inputs(c)
+    else:
+        assert module._load_inputs(c) == ({}, {})
+
+
 @pytest.mark.parametrize("accepted,time_error,execution_error", [(True, False, False),
     (False, True, False), (False, False, False), (False, False, True)])
 def test_exactly_one_batch_no_m_and_no_repair_or_replay(

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
+import inspect
 import logging
 import math
 import threading
@@ -13,6 +14,8 @@ import numpy as np
 
 _PYBAMM_VERSION = "26.4.3"
 _SCAN_CHUNK_SIZE = 1024
+_CALL_FRAME_SCAN_LIMIT = 48
+_CALL_CONTEXT_EDGE_POINTS = 2
 _PATCH_LOCK = threading.Lock()
 _LOGGER = logging.getLogger(__name__)
 
@@ -72,6 +75,186 @@ def _number_record(value: Any) -> dict[str, Any]:
     except Exception:
         pass
     return {"value": None, "hex": None, "finite": None}
+
+
+def _unavailable(reason: str) -> dict[str, Any]:
+    return {"available": False, "reason": reason}
+
+
+def _context_number_record(value: Any) -> dict[str, Any]:
+    if not isinstance(value, (bool, int, float, np.bool_, np.integer, np.floating)):
+        return _unavailable("unsupported_numeric_type")
+    return {"available": True, **_number_record(value)}
+
+
+def _array_summary(value: Any) -> dict[str, Any]:
+    if (
+        not isinstance(value, np.ndarray)
+        or value.ndim != 1
+        or value.dtype.kind not in "biuf"
+    ):
+        return _unavailable("unsupported_time_array")
+    length = int(value.size)
+
+    def points(indices):
+        return [
+            {"index": index, "time": _context_number_record(value[index])}
+            for index in indices
+        ]
+
+    return {
+        "available": True,
+        "dtype": str(value.dtype),
+        "length": length,
+        "head": points(range(min(_CALL_CONTEXT_EDGE_POINTS, length))),
+        "tail": points(range(max(0, length - _CALL_CONTEXT_EDGE_POINTS), length)),
+    }
+
+
+def _solution_summary(solution: Any) -> tuple[dict[str, Any], Any, Any]:
+    solution_type = type(solution)
+    if (
+        solution_type.__module__ != "pybamm.solvers.solution"
+        or solution_type.__name__ not in {"Solution", "EmptySolution"}
+    ):
+        return _unavailable("operand_not_registered_pybamm_solution"), None, None
+    segments = solution.all_ts
+    if not isinstance(segments, (list, tuple)):
+        return _unavailable("all_ts_not_a_segment_sequence"), None, None
+    if not segments:
+        return _unavailable("all_ts_has_no_segments"), None, None
+
+    first_segment, last_segment = segments[0], segments[-1]
+    first_info = _array_summary(first_segment)
+    last_info = first_info if len(segments) == 1 else _array_summary(last_segment)
+    first = (
+        first_segment[0]
+        if isinstance(first_segment, np.ndarray) and first_segment.size
+        else None
+    )
+    last = (
+        last_segment[-1]
+        if isinstance(last_segment, np.ndarray) and last_segment.size
+        else None
+    )
+    return {
+        "available": True,
+        "segment_count": len(segments),
+        "first_segment": first_info,
+        "last_segment": last_info,
+    }, first, last
+
+
+def _solution_addition_context(frame: Any) -> dict[str, Any]:
+    local_values = frame.f_locals
+    self_summary, _self_first, self_last = _solution_summary(local_values.get("self"))
+    other_summary, other_first, _ = _solution_summary(local_values.get("other"))
+    if all(isinstance(value, (bool, int, float, np.bool_, np.integer, np.floating))
+           for value in (other_first, self_last)):
+        comparison = {
+            "available": True,
+            "other_first_eq_self_last": bool(other_first == self_last),
+            "other_first_lt_self_last": bool(other_first < self_last),
+            "other_first_le_self_last": bool(other_first <= self_last),
+        }
+    else:
+        comparison = _unavailable("boundary_operand_unavailable")
+    return {
+        "available": True,
+        "source": {"module": "pybamm.solvers.solution", "function": "__add__",
+                   "line": int(frame.f_lineno)},
+        "self": self_summary,
+        "other": other_summary,
+        "boundary_comparison": comparison,
+    }
+
+
+def _safe_window_context(frame: Any) -> dict[str, Any]:
+    local_values = frame.f_locals
+    values = {}
+    for key in ("t", "dt", "dt_max", "count", "first_ts_solved"):
+        values[key] = (
+            _context_number_record(local_values[key])
+            if key in local_values else _unavailable("local_not_found")
+        )
+    values["t_window"] = (
+        _array_summary(local_values["t_window"])
+        if "t_window" in local_values else _unavailable("local_not_found")
+    )
+    return {
+        "available": True,
+        "source": {"module": "pybamm.solvers.casadi_solver",
+                   "function": "_integrate_single", "line": int(frame.f_lineno)},
+        "locals": values,
+    }
+
+
+def _capture_call_context() -> dict[str, Any]:
+    result = {key: _unavailable("registered_frame_not_found") for key in (
+        "solution_addition", "casadi_safe_window",
+    )}
+    current_frame = None
+    cursor = None
+    next_cursor = None
+    addition_frame = None
+    safe_frame = None
+    depth = 0
+    try:
+        current_frame = inspect.currentframe()
+        if current_frame is None:
+            return {
+                "solution_addition": _unavailable("current_frame_unavailable"),
+                "casadi_safe_window": _unavailable("current_frame_unavailable"),
+            }
+        cursor = current_frame.f_back
+        while cursor is not None and depth < _CALL_FRAME_SCAN_LIMIT:
+            depth += 1
+            module_name = cursor.f_globals.get("__name__")
+            function_name = cursor.f_code.co_name
+            if (
+                addition_frame is None
+                and module_name == "pybamm.solvers.solution"
+                and function_name == "__add__"
+            ):
+                addition_frame = cursor
+                try:
+                    result["solution_addition"] = _solution_addition_context(cursor)
+                except Exception as error:
+                    result["solution_addition"] = _unavailable(
+                        f"operand_context_failed:{type(error).__name__}"
+                    )
+            elif (
+                safe_frame is None
+                and module_name == "pybamm.solvers.casadi_solver"
+                and function_name == "_integrate_single"
+            ):
+                safe_frame = cursor
+                try:
+                    result["casadi_safe_window"] = _safe_window_context(cursor)
+                except Exception as error:
+                    result["casadi_safe_window"] = _unavailable(
+                        f"safe_window_context_failed:{type(error).__name__}"
+                    )
+            if addition_frame is not None and safe_frame is not None:
+                break
+            next_cursor = cursor.f_back
+            cursor = next_cursor
+            next_cursor = None
+
+        if cursor is not None and depth >= _CALL_FRAME_SCAN_LIMIT:
+            if addition_frame is None:
+                result["solution_addition"] = _unavailable("frame_scan_limit_reached")
+            if safe_frame is None:
+                result["casadi_safe_window"] = _unavailable("frame_scan_limit_reached")
+        return result
+    except Exception as error:
+        failure_reason = f"frame_scan_failed:{type(error).__name__}"
+        for key in result:
+            if not result[key].get("available", False):
+                result[key] = _unavailable(failure_reason)
+        return result
+    finally:
+        del next_cursor, cursor, current_frame, addition_frame, safe_frame
 
 
 def _numeric_chunk(segment: Any, start: int, stop: int) -> np.ndarray:
@@ -312,6 +495,16 @@ def capture_solution_time_failure(
                         "first_violation": None,
                         "diagnostic_error_type": type(diagnostic_error).__name__,
                         "diagnostic_error_message": str(diagnostic_error),
+                    }
+                    _log_secondary_observer_error(diagnostic_error)
+                try:
+                    event["call_context"] = _capture_call_context()
+                except Exception as context_error:
+                    _log_secondary_observer_error(context_error)
+                    reason = f"context_capture_failed:{type(context_error).__name__}"
+                    event["call_context"] = {
+                        "solution_addition": _unavailable(reason),
+                        "casadi_safe_window": _unavailable(reason),
                     }
                 try:
                     on_failure(event)

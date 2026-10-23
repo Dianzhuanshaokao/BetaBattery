@@ -550,3 +550,15 @@ Luna新增且只拥有joule_mj1_trajectory.py及对应正式测试，根审阅�
 新增先RED后GREEN，根审阅再捕获最终发布失败仍残留native的缺口，追加回调异常、错误RPT身份及命名事件/物理/有限库存报告门回归，异常收尾移除续接对象、完整旗标归false，接受计数和原trace保留。指定pp环境协调器22项、含现RPT/forward/协议99项检查通过，AST/py_compile通过；Simulation.solve设为抛错，未执行ODE/DAE/代数求解。早期误用base解释器26.6.2导致10个版本门失败，已确认不是pp环境问题，并在pp26.4.3核验，不放宽guard或改环境。
 
 本轮新增仅2个活跃源/测试文件；未新建模型/数组或CLI/预算，常规忽略的Python缓存保留，不触碰历史产物或未知文件。状态experimental：同进程编排组件就绪，实际RPT100尾段仍失败、未建立真实完整轨迹或7D posterior，跨进程中途RPT恢复仍未实现。
+
+### 原异常后的调用上下文观察与独立提案就绪
+
+时间溯源Luna完成且结束，仅改时间诊断模块/对应测试；根复用既有CLI注册独立failure_context purpose及9项输入绑定，不另建CLI或Slurm。捕获仅在原排序ValueError后发生，白名单读取仍在栈上的Casadi safe窗口t/dt/dt_max/count/first_ts_solved及有界t_window、Solution.__add__两侧段数/原dtype/精确首尾/比较；最多48帧、异常/缺失明示，释放frame引用，二级观察错误不遮原ValueError。没有排序/去重/时间修复或solver变化。
+
+原源码中的局部dt_max可在同一次调用内持续缩小、每个outer窗口重置减步计数且无时间前进断言。对运行捕获的模型时刻3125.4691017031005s，ULP为4.547473508864641e−13s；合成t+dt=t使[t,t]通过单段非降序检查，add剔首点后仍形成跨段重复。代理最初以错误层级排除这一路径的推论已由原Solution合成例更正；根进一步执行原safe控制流、仅以数组替身替换integrator，复现5次减步后局部上限持续缩小到零时间进展，并从真正safe栈帧采集参数。它是控制流/观察验证，不是39146动力学重放；原作业实际dt/失败state与物理原因仍未知。casadi/solution已在39146提交前绑定，base_solver只在本次准备报告新增当前SHA，不追溯声称原先冻结。
+
+六个修改Python文件AST通过；指定pp环境13模块322 passed（6.19s），其中时间诊断17项、CLI25项、外层编排22项，均为静态/严格替身或既有记录检查，无新增ODE/DAE/代数求解/训练。原脚本bash语法、9项真实输入SHA、原科学字段一致、未批准CLI拒绝且无输出通过。已有通过检查未无故重复。
+
+[独立合同](configs/joule_mj1_7d_rpt_failure_context.json)与[准备报告](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_failure_context_readiness.json)就绪，execution_approved=false；同一39065接受batch0源态只调用batch1一次/4步，0整场RPT/0M，CPUcompute/4CPU/24h（最多96分配CPU小时）、no-requeue、原prior/11D/7D/隐态/solver减步5/网格/2e−9 mol门不变，失败即停，不重试/补抽/修时间/训练，不复用39065/39146预算。只有本轮单批诊断需要新的明确预算确认，编排组件通过不等于实际完整闭环或7D识别。
+
+清理清单：新增2份活跃编排源/正式测试、1份独立未批准合同、1个稳定语义输出目录（仅小型README）及约5.6KB父级准备JSON；原诊断器/CLI与对应正式测试扩展保留。原生状态/raw/科学数组/旧日志未改，无新临时worktree或临时CLI；常规忽略Python/pytest缓存供本地开发保留，测试临时输入由fixture清理。所有Luna任务均已结束。

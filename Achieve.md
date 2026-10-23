@@ -1,5 +1,13 @@
 # 完成记录
 
+## 2026-10-23 异常调用上下文观察与下一独立提案
+
+**状态：代码/无求解核验完成；新数值预算未批准。** [时间观察器](src/degradation/joule_mj1_time_diagnostic.py)在原ValueError后捕获至多48层注册调用帧中的safe窗口和Solution拼接两侧有界元数据，保留原异常/descriptor恢复，不留frame/native引用，不修时间。原safe循环配数组替身integrator与真实Solution.__add__检查可复现可能的零进展路径并读取真正调用栈；这不提供39146实际dt或物理根因。
+
+- 指定pp26.4.3环境13模块 **322 passed，6.19s**，时间诊断17项、CLI25项、编排22项；6个修改Python文件语法、Slurm bash语法、严格JSON/帧释放/二级异常及9真实输入SHA核验通过。未执行数值integrator、Simulation.solve、ODE/DAE/代数求解或训练。
+- [独立合同](configs/joule_mj1_7d_rpt_failure_context.json)与[准备报告](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_failure_context_readiness.json)复用现有CLI/Slurm：仍从同一39065接受态调用batch1最多一次/4步，0整场RPT/0M，科学设置和门不变。只在原异常后补上下文，CPUcompute/4CPU/24h、no-requeue，无重试/补抽/修时间/训练；execution_approved=false，39065/39146预算保持关闭。
+- 新[输出目录](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_failure_context/README.md)只有README；约5.6KB准备报告在父级，不会误触运行目录覆盖门。正式代码/回归/合同与小型证据保留，历史raw/native/数组/日志未改，无临时CLI/检出遗留，常规解释器缓存保留，所有Luna任务已结束。完整RPT与7D posterior仍未完成。
+
 ## 2026-10-23 同候选M/RPT外层编排组件
 
 **状态：experimental；无求解组件完成，未进行实际全轨迹或7D识别。** [入口](src/degradation/joule_mj1_trajectory.py)与[正式测试](tests/test_joule_mj1_trajectory.py)复用既有物理生产者，在同一固定候选下贯通RPT100尾段→M101–200→RPT200，逐区间直到M500/RPT500，拒绝M501。状态、Boundary/Handoff、机械LAM及provenance逐步传递，首次失败即停；事件/物理/有限库存报告和完整RPT身份门保持，回调异常也不返回原生续接态。
