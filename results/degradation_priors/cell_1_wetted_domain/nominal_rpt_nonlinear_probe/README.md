@@ -1,8 +1,16 @@
-# REST1 非线性收敛常数受控探针提案
+# REST1 非线性收敛常数受控探针
 
 ## 状态
 
-**planned：方法未批准、分支未实现、数值执行未批准。** [提案合同](../../../../configs/joule_mj1_7d_rpt_nonlinear_probe.json)供科学选择审阅，当前单批CLI尚未注册该purpose，不能执行。方法/代码批准后再实现与验证入口，新增求解预算单独确认；本目录目前只有README。
+**experimental：方法与代码开发已批准，入口及准备核验完成，数值执行未批准。** [当前合同](../../../../configs/joule_mj1_7d_rpt_nonlinear_probe.json)由[现有单批CLI](../../../../scripts/joule_mj1_7d_rpt_diagnostic.py)消费，复用原Slurm脚本；关闭预算的旧IDAKLU配置仅为历史快照。此处是当前问题的唯一结果目录，目前只有README，没有新数值产物。
+
+## 已完成核验与使用边界
+
+- 先复现未注册purpose/缺输入门/缺构造分支的RED，再完成106项定向回归及两文件py_compile；用例覆盖执行门、10输入SHA及39065/39150/39153来源资格、默认options/root/IC漂移、仅单键覆盖、四步接受和原错误保留。
+- 实际pp 26.4.3/0.6.0通过入口的合同读取、10输入核验及空solver构造；36项选项仅主积分系数不同，35项及root/IC/容差保持。实际未批准CLI退出1，不创建输出；旧关闭预算仍拒绝复用。准备证据见[核查JSON](../nominal_rpt_nonlinear_probe_readiness.json)。
+- 无检查点反序列化、模型构造、积分或Slurm提交。主生产solver仍为原Casadi路径；这项入口交付不解除完整RPT数值阻塞。
+
+预算另行获批后，统一使用`slurm/joule_mj1_7d_rpt_diagnostic.sbatch`，参数为当前合同和本目录；脚本固定CPUcompute/4CPU/24h/no-requeue。当前直接调用CLI会在任何输入/backend/output之前拒绝执行，不修改execution字段来做准备核验。
 
 ## 依据与可检验问题
 
@@ -20,4 +28,4 @@ GPT-6-Luna-Max独立只读审阅已完成：在相同收敛率估计和误差权
 
 新预算若将来获批，只从39065 batch0接受态调用batch1一次、最多四步，0整场RPT/0M；不从39150失败末行续接，不重跑旧baseline，不补抽/重试或训练。39149/39150作为已有参照，分别报告CC事件、REST/脉冲/Rest2完成、物理/库存门、原始异常、成本及来源差异。失败不替补，单批接受仍不放行下一M。
 
-拟CPUcompute/4CPU/24h、no-requeue；此处没有算力授权。若探针通过，下一阶段仍需数值敏感性/完整协议验证，不据一个成功候选称7D识别完成。保留原raw/检查点/日志；未来运行输出另有独立来源清单并拒绝覆盖。
+拟CPUcompute/4CPU/24h、no-requeue；此处没有算力授权。成功要求四步全部完成并通过原事件/物理/库存门，之后仍须确认生产solver与完整协议验收；失败停止枚举solver常数，转入CC→REST过渡、一致初值及隐态/协议假设的结构诊断。单批成功不代表7D识别完成。保留原raw/检查点/日志；未来运行输出另有独立来源清单并拒绝覆盖。
