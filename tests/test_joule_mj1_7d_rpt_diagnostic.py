@@ -26,6 +26,69 @@ def idaklu_context_contract():
     return c
 
 
+def nonlinear_probe_contract():
+    c = json.loads((module.PROJECT_ROOT / "configs/joule_mj1_7d_rpt_nonlinear_probe.json").read_text())
+    c.update(
+        execution_approved=True,
+        execution_authorization={"source": "test-only human authorization", "scope": "one synthetic call"},
+    )
+    return c
+
+
+def _nonlinear_input_paths(c):
+    return {
+        **module.INPUTS,
+        "reference_idaklu_manifest": c["reference_idaklu_manifest"],
+        "reference_terminal_audit": c["reference_terminal_audit"],
+        "static_equation_audit": c["static_equation_audit"],
+    }
+
+
+def _write_nonlinear_input_fixture(tmp_path, c, payload_changes=None):
+    import hashlib
+
+    payload_changes = payload_changes or {}
+    for key, relative in _nonlinear_input_paths(c).items():
+        path = tmp_path / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if key == "source_state":
+            path.symlink_to((module.PROJECT_ROOT / relative).resolve())
+            continue
+        if key not in payload_changes:
+            payload = (module.PROJECT_ROOT / relative).read_bytes()
+        else:
+            payload = json.dumps(payload_changes[key]).encode()
+        path.write_bytes(payload)
+        c[f"{key}_sha256"] = hashlib.sha256(payload).hexdigest()
+    return c
+
+
+def _synthetic_pybamm(reference_options, *, root_method="CasadiAlgebraicSolver", root_tol=1e-6,
+                      default_options=None):
+    from types import SimpleNamespace
+
+    calls = []
+
+    class RootMethod:
+        pass
+
+    RootMethod.__name__ = root_method
+
+    class IDAKLUSolver:
+        def __init__(self, **kwargs):
+            calls.append(kwargs.copy())
+            options = kwargs.get("options")
+            self.options = (default_options if default_options is not None else reference_options).copy()
+            if options:
+                self.options.update(options)
+            self.rtol = kwargs["rtol"]
+            self.atol = kwargs["atol"]
+            self.root_method = RootMethod()
+            self.root_tol = root_tol
+
+    return SimpleNamespace(IDAKLUSolver=IDAKLUSolver), calls
+
+
 def test_unapproved_diagnostic_refuses_before_checkpoint_backend_or_output(tmp_path, monkeypatch):
     c = contract()
     c["execution_approved"] = False
@@ -573,6 +636,300 @@ def test_failure_context_loads_hash_bound_terminal_evidence(
             module._load_inputs(c)
     else:
         assert module._load_inputs(c) == ({}, {})
+
+
+def test_nonlinear_probe_purpose_is_registered_with_one_fixed_override():
+    c = nonlinear_probe_contract()
+    module._validate_contract(c)
+    assert c["scientific_method_approved"] is True
+    assert c["execution_approved"] is True
+    assert c["budget_consumed"] is False
+    assert c["proposed_option_override"] == {"nonlinear_convergence_coefficient": 0.9}
+
+
+@pytest.mark.parametrize("path,value", [
+    (("proposed_option_override",), {"nonlinear_convergence_coefficient": 0.8}),
+    (("proposed_option_override",), {"nonlinear_convergence_coefficient": 0.9,
+        "nonlinear_convergence_coefficient_ic": 0.0033}),
+    (("proposed_option_override",), {"max_num_steps": 100000}),
+    (("scientific_method_approval", "scope"), "broader solver tuning and execution"),
+    (("preserve_all_other_reference_options",), False),
+    (("preserve_base_tolerances_and_mesh",), False),
+    (("preserve_original_physical_and_inventory_gates",), False),
+    (("accuracy_equivalence_claimed",), True),
+    (("maximum_rpt_step_attempts",), 5),
+    (("maximum_rpt_protocol_attempts",), 1),
+    (("maximum_m_cycle_attempts",), 1),
+    (("retry_failed_batches",), True),
+    (("baseline_reexecution_authorized",), True),
+    (("state_repair_authorized",), True),
+    (("time_vector_repair_authorized",), True),
+    (("budget_consumed",), {"rpt_batch_attempts": 1}),
+])
+def test_nonlinear_probe_contract_rejects_method_or_scope_drift(path, value):
+    c = nonlinear_probe_contract()
+    module._validate_contract(c)
+    target = c
+    for part in path[:-1]:
+        target = target[part]
+    target[path[-1]] = value
+    with pytest.raises(ValueError):
+        module._validate_contract(c)
+
+
+@pytest.mark.parametrize("changes", [
+    {"scientific_method_approved": False},
+    {"scientific_method_approval": None},
+    {"execution_approved": 1},
+    {"execution_authorization": None},
+])
+def test_nonlinear_probe_approval_fields_are_strict(changes):
+    c = nonlinear_probe_contract()
+    module._validate_contract(c)
+    c.update(changes)
+    with pytest.raises(ValueError):
+        module._validate_contract(c)
+
+
+def test_nonlinear_probe_unapproved_execution_refuses_before_preflight_or_output(tmp_path, monkeypatch):
+    c = nonlinear_probe_contract()
+    c.update(execution_approved=False, execution_authorization=None)
+    path = tmp_path / "contract.json"
+    path.write_text(json.dumps(c), encoding="utf-8")
+    monkeypatch.setattr(module, "_runtime_versions", lambda: pytest.fail("checked versions before approval"))
+    monkeypatch.setattr(module, "_load_inputs", lambda config: pytest.fail("loaded inputs before approval"))
+    monkeypatch.setattr(module, "load_coupled_checkpoint", lambda **kwargs: pytest.fail("unpickled before approval"))
+    monkeypatch.setattr(module, "_candidate", lambda *a, **k: pytest.fail("built candidate before approval"))
+    output = tmp_path / "not_created"
+    with pytest.raises(ValueError, match="execution_approved"):
+        module.main(["--config", str(path), "--output-dir", str(output)])
+    assert not output.exists()
+
+
+@pytest.mark.parametrize("changes,match", [
+    ({"scientific_method_approved": False}, "scientific_method_approved"),
+    ({"budget_consumed": {"rpt_batch_attempts": 1}}, "budget is consumed"),
+])
+def test_nonlinear_probe_method_or_closed_budget_refuses_before_version_or_output(
+    tmp_path, monkeypatch, changes, match,
+):
+    c = nonlinear_probe_contract()
+    c.update(changes)
+    path = tmp_path / "contract.json"
+    path.write_text(json.dumps(c), encoding="utf-8")
+    monkeypatch.setattr(module, "_runtime_versions", lambda: pytest.fail("probed runtime before contract gate"))
+    monkeypatch.setattr(module, "_load_inputs", lambda config: pytest.fail("loaded inputs before contract gate"))
+    output = tmp_path / "not_created"
+    with pytest.raises(ValueError, match=match):
+        module.main(["--config", str(path), "--output-dir", str(output)])
+    assert not output.exists()
+
+
+def test_nonlinear_probe_input_load_validates_all_ten_sha_bound_inputs(tmp_path, monkeypatch):
+    c = _write_nonlinear_input_fixture(tmp_path, nonlinear_probe_contract())
+    monkeypatch.setattr(module, "PROJECT_ROOT", tmp_path)
+    monkeypatch.setattr(module, "load_nominal_rpt_method_contract", lambda path: {})
+    base, domain, reference = module._load_inputs(c)
+    assert base["solver"]["rtol"] == 1e-7
+    assert domain["amount_tolerance_mol"] == 2e-9
+    assert reference["slurm_job_id"] == "39150"
+
+
+def test_nonlinear_probe_input_hash_drift_refuses_before_method_or_state_load(tmp_path, monkeypatch):
+    c = _write_nonlinear_input_fixture(tmp_path, nonlinear_probe_contract())
+    manifest_path = tmp_path / c["reference_idaklu_manifest"]
+    manifest_path.write_text(manifest_path.read_text() + "\n", encoding="utf-8")
+    monkeypatch.setattr(module, "PROJECT_ROOT", tmp_path)
+    monkeypatch.setattr(module, "load_nominal_rpt_method_contract",
+        lambda path: pytest.fail("loaded RPT method after input SHA drift"))
+    with pytest.raises(ValueError, match="input SHA differs: reference_idaklu_manifest"):
+        module._load_inputs(c)
+
+
+@pytest.mark.parametrize("audit_key,mutate", [
+    ("reference_terminal_audit", lambda value: value.update(budget_closed=False)),
+    ("static_equation_audit", lambda value: value["counts"].update(ode_solves=1)),
+])
+def test_nonlinear_probe_requires_closed_reference_audits(tmp_path, monkeypatch, audit_key, mutate):
+    payload = json.loads((module.PROJECT_ROOT / _nonlinear_input_paths(
+        nonlinear_probe_contract())[audit_key]).read_text())
+    mutate(payload)
+    c = _write_nonlinear_input_fixture(tmp_path, nonlinear_probe_contract(), {audit_key: payload})
+    monkeypatch.setattr(module, "PROJECT_ROOT", tmp_path)
+    monkeypatch.setattr(module, "load_nominal_rpt_method_contract", lambda path: {})
+    with pytest.raises(ValueError, match="reference audit"):
+        module._load_inputs(c)
+
+
+def test_nonlinear_probe_rejects_source_batch_that_was_not_accepted(tmp_path, monkeypatch):
+    path = _nonlinear_input_paths(nonlinear_probe_contract())["source_summary"]
+    payload = json.loads((module.PROJECT_ROOT / path).read_text())
+    payload["attempts"][0]["cycles"][0]["accepted_for_continuation"] = False
+    c = _write_nonlinear_input_fixture(tmp_path, nonlinear_probe_contract(), {"source_summary": payload})
+    monkeypatch.setattr(module, "PROJECT_ROOT", tmp_path)
+    monkeypatch.setattr(module, "load_nominal_rpt_method_contract", lambda path: {})
+    with pytest.raises(ValueError, match="accepted source RPT batch 0"):
+        module._load_inputs(c)
+
+
+def test_nonlinear_probe_solver_only_overrides_one_option_and_records_accuracy_limit():
+    c = nonlinear_probe_contract()
+    base = json.loads((module.PROJECT_ROOT / module.INPUTS["base_pilot_config"]).read_text())
+    reference = json.loads((module.PROJECT_ROOT / c["reference_idaklu_manifest"]).read_text())
+    options = reference["effective_solver"]["effective_options"]
+    fake_pybamm, calls = _synthetic_pybamm(options)
+    solver, provenance = module._make_solver(fake_pybamm, c, base,
+        module.IDAKLU_VERSIONS.copy(), reference_manifest=reference)
+    assert len(options) == 36
+    assert len(calls) == 2 and calls[0].get("options") is None
+    assert calls[1]["options"] == {"nonlinear_convergence_coefficient": 0.9}
+    assert solver.options["nonlinear_convergence_coefficient"] == 0.9
+    assert solver.options["nonlinear_convergence_coefficient_ic"] == 0.0033
+    changed = [key for key in options if options[key] != solver.options[key]]
+    assert changed == ["nonlinear_convergence_coefficient"]
+    assert provenance["changed_options"] == {
+        "nonlinear_convergence_coefficient": {"reference": 0.33, "effective": 0.9}}
+    assert provenance["accuracy_equivalence_claimed"] is False
+    assert provenance["root_method_class"] == reference["effective_solver"]["root_method_class"]
+    assert provenance["root_tol"] == reference["effective_solver"]["root_tol"]
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"default_options": {"max_num_steps": 999}},
+    {"root_method": "OtherRootSolver"},
+    {"root_tol": 1e-5},
+])
+def test_nonlinear_probe_solver_rejects_reference_constructor_drift(kwargs):
+    c = nonlinear_probe_contract()
+    base = json.loads((module.PROJECT_ROOT / module.INPUTS["base_pilot_config"]).read_text())
+    reference = json.loads((module.PROJECT_ROOT / c["reference_idaklu_manifest"]).read_text())
+    fake_pybamm, _ = _synthetic_pybamm(reference["effective_solver"]["effective_options"], **kwargs)
+    with pytest.raises(ValueError):
+        module._make_solver(fake_pybamm, c, base, module.IDAKLU_VERSIONS.copy(),
+            reference_manifest=reference)
+
+
+def test_nonlinear_probe_solver_rejects_unregistered_override_even_without_contract_gate():
+    c = nonlinear_probe_contract()
+    module._validate_contract(c)
+    c["proposed_option_override"] = {"nonlinear_convergence_coefficient": 0.7}
+    base = json.loads((module.PROJECT_ROOT / module.INPUTS["base_pilot_config"]).read_text())
+    reference = json.loads((module.PROJECT_ROOT / c["reference_idaklu_manifest"]).read_text())
+    fake_pybamm, calls = _synthetic_pybamm(reference["effective_solver"]["effective_options"])
+    with pytest.raises(ValueError, match="registered 0.9 override"):
+        module._make_solver(fake_pybamm, c, base, module.IDAKLU_VERSIONS.copy(),
+            reference_manifest=reference)
+    assert calls == []
+
+
+def test_nonlinear_probe_runtime_version_drift_refuses_before_inputs_or_output(tmp_path, monkeypatch):
+    c = nonlinear_probe_contract()
+    path = tmp_path / "contract.json"
+    path.write_text(json.dumps(c), encoding="utf-8")
+    monkeypatch.setattr(module, "_runtime_versions",
+        lambda: {"pybamm": "26.6.2", "pybammsolvers": "0.6.0"})
+    monkeypatch.setattr(module, "_load_inputs", lambda config: pytest.fail("loaded inputs after version drift"))
+    output = tmp_path / "not_created"
+    with pytest.raises(ValueError, match="runtime versions differ"):
+        module.main(["--config", str(path), "--output-dir", str(output)])
+    assert not output.exists()
+
+
+@pytest.mark.parametrize("step_count,accepted", [(3, True), (4, True), (2, False)])
+def test_nonlinear_probe_main_records_single_override_and_requires_four_steps(
+    tmp_path, monkeypatch, step_count, accepted,
+):
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+    import sys
+
+    c = nonlinear_probe_contract()
+    config_path = tmp_path / "contract.json"
+    config_path.write_text(json.dumps(c), encoding="utf-8")
+    for key, value in {"SLURM_JOB_ID": "123", "SLURM_JOB_PARTITION": "CPUcompute",
+                       "SLURM_CPUS_PER_TASK": "4"}.items():
+        monkeypatch.setenv(key, value)
+    base = json.loads((module.PROJECT_ROOT / module.INPUTS["base_pilot_config"]).read_text())
+    domain = {"amount_tolerance_mol": 2e-9, "volume_tolerance_m3": 1e-11,
+        "ec_partial_molar_volume_m3_mol": 6.667e-5}
+    reference_manifest = json.loads((module.PROJECT_ROOT / c["reference_idaklu_manifest"]).read_text())
+    monkeypatch.setattr(module, "_runtime_versions", lambda: module.IDAKLU_VERSIONS.copy())
+    monkeypatch.setattr(module, "_load_inputs", lambda config: (base, domain, reference_manifest))
+    monkeypatch.setattr(module, "_require_compute_job", lambda: None)
+    monkeypatch.setattr(module, "corrected_spatial_averages", lambda: nullcontext())
+    checkpoint = SimpleNamespace(native_state=object(), provenance={"batch_index": 0},
+        handoff=object(), boundary=object(), mechanical_lam_increment_mol=0,
+        source_metadata={"source_batch_index": 0})
+    loads = []
+    monkeypatch.setattr(module, "load_coupled_checkpoint", lambda **kwargs: (loads.append(kwargs), checkpoint)[1])
+    monkeypatch.setattr(module, "_candidate", lambda *a, **k: (
+        SimpleNamespace(parameter_values={}), SimpleNamespace(max_step_duration="48 hours", var_pts={}),
+        {"posterior_sha256": "p", "observation_sha256": "o"}))
+    monkeypatch.setattr(module, "load_cell_1_rpt_reference_voltages", lambda **k: {})
+    batch = {"rpt_cycle": 100, "batch_index": 1, "kind": "pulse_point", "mode_c_rate": .5,
+        "steps": [{"phase": f"step_{i}"} for i in range(4)]}
+    monkeypatch.setattr(module, "nominal_rpt_batch_plan", lambda *a, **k: {"batches": [{}, batch]})
+    monkeypatch.setattr(module, "_write_runtime_manifest", lambda output, *args: (
+        output / "source_manifest.json").write_text(json.dumps({"runtime_sources_sha256": {}})))
+
+    options = reference_manifest["effective_solver"]["effective_options"]
+    fake_pybamm, solver_calls = _synthetic_pybamm(options)
+    fake_package = tmp_path / "fake_pybamm"
+    (fake_package / "solvers").mkdir(parents=True)
+    (fake_package / "solvers" / "solution.py").write_text("# synthetic module\n")
+    fake_pybamm.__version__ = "26.4.3"
+    fake_pybamm.__file__ = str(fake_package / "__init__.py")
+    monkeypatch.setitem(sys.modules, "pybamm", fake_pybamm)
+    monkeypatch.setattr(module, "capture_solution_time_failure", lambda callback: nullcontext())
+
+    calls, saves, runner_kwargs = [], [], []
+    class Runner:
+        def __init__(self, **kwargs):
+            runner_kwargs.append(kwargs)
+            self.callback = kwargs["progress_callback"]
+        def run_coupled_rpt_batch(self, **kwargs):
+            calls.append(kwargs)
+            for index in range(step_count):
+                self.callback({"event": "solver_step_started", "phase": f"step_{index}"})
+            return {"cycle_number": 100, "batch": batch, "accepted_for_continuation": accepted,
+                "status": "completed" if accepted else "cycle_solver_failed",
+                "forward": {"status": "completed" if accepted else "failed", "steps": step_count,
+                    "solver_error_event": None if accepted else {"type": "SolverError",
+                        "message": "IDA_CONV_FAIL: synthetic original failure"}}}
+    monkeypatch.setattr(module, "JouleMj1WettedDomainForward", Runner)
+    monkeypatch.setattr(module, "_record", lambda solved, *args: solved)
+    monkeypatch.setattr(module, "_save_accepted_response_state", lambda *args: saves.append(args[-1]))
+
+    output = tmp_path / "output"
+    code = module.main(["--config", str(config_path), "--output-dir", str(output)])
+    summary = json.loads((output / "summary.json").read_text())
+    manifest = json.loads((output / "source_manifest.json").read_text())
+    assert len(solver_calls) == 2
+    assert solver_calls[0].get("options") is None
+    assert solver_calls[1]["options"] == {"nonlinear_convergence_coefficient": 0.9}
+    assert runner_kwargs[0]["solver"].options["nonlinear_convergence_coefficient"] == 0.9
+    assert runner_kwargs[0].get("capture_idaklu_failure_context", False) is False
+    assert len(calls) == 1 and calls[0]["starting_solution"] is checkpoint.native_state
+    assert loads[0]["batch_index"] == 0 and loads[0]["completed_cycle"] == 100
+    assert summary["rpt_batch_attempts"] == 1
+    assert summary["rpt_step_attempts"] == step_count
+    assert summary["rpt_protocol_attempts"] == summary["m_cycle_attempts"] == 0
+    assert manifest["effective_solver"]["accuracy_equivalence_claimed"] is False
+    assert manifest["effective_solver"]["changed_options"] == {
+        "nonlinear_convergence_coefficient": {"reference": 0.33, "effective": 0.9}}
+    assert len(manifest["input_sha256"]) == 10
+    if step_count == 4 and accepted:
+        assert code == 0 and summary["status"] == "diagnostic_batch_accepted"
+        assert saves == ["rpt100_batch_1"]
+    elif accepted:
+        assert code == 1 and summary["status"] == "execution_error"
+        assert "all four batch steps" in summary["failure_message"]
+        assert saves == []
+    else:
+        assert code == 1 and summary["status"] == "stopped_at_rpt_batch_failure"
+        failure = summary["attempts"][0]["cycles"][0]["forward"]["solver_error_event"]
+        assert failure == {"type": "SolverError", "message": "IDA_CONV_FAIL: synthetic original failure"}
+        assert saves == []
 
 
 @pytest.mark.parametrize("accepted,time_error,execution_error", [(True, False, False),

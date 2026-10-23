@@ -51,7 +51,25 @@ IDAKLU_CONTEXT_INPUTS = {
     "previous_idaklu_terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_solver_comparison/terminal_audit.json",
     "previous_idaklu_summary": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_solver_comparison/summary.json",
 }
+NONLINEAR_PROBE_PURPOSE = "cell_1_nominal_rpt_batch_nonlinear_probe"
+NONLINEAR_PROBE_INPUTS = {
+    "reference_idaklu_manifest": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_idaklu_failure_context/source_manifest.json",
+    "reference_terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_idaklu_failure_context/terminal_audit.json",
+    "static_equation_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_equation_audit/terminal_audit.json",
+}
 IDAKLU_VERSIONS = {"pybamm": "26.4.3", "pybammsolvers": "0.6.0"}
+NONLINEAR_PROBE_OVERRIDE = {"nonlinear_convergence_coefficient": 0.9}
+NONLINEAR_REFERENCE_COEFFICIENT = 0.33
+NONLINEAR_REFERENCE_IC_COEFFICIENT = 0.0033
+NONLINEAR_METHOD_APPROVAL = {
+    "source": "explicit human approval in the current session",
+    "scope": "nonlinear convergence coefficient probe method and code development only; no new numerical execution or training",
+}
+NONLINEAR_PROBE_METHOD_DIFFERENCES = [
+    "The IDAKLU nonlinear_convergence_coefficient changes from the SHA-bound reference value 0.33 to the predeclared probe value 0.9 for every step in the batch, including the first CC.",
+    "The initial-condition nonlinear_convergence_coefficient_ic remains 0.0033; the other 35 effective IDAKLU options, tolerances, mesh, initial state, and acceptance gates remain bound to the reference inputs.",
+    "The probe changes the nonlinear correction convergence test only; adaptive trajectory and numerical error allocation may change, so accuracy equivalence is not claimed.",
+]
 IDAKLU_METHOD_DIFFERENCES = [
     "IDA adaptive stepping differs from Casadi safe global-window halving and postprocessed event localization.",
     "calc_ic=true computes consistent initial state/derivative; the physical state mapping is retained but numerical initialization differs.",
@@ -63,6 +81,9 @@ IDAKLU_METHOD_DIFFERENCES = [
 
 def _validate_contract(config):
     purpose = config.get("purpose")
+    if purpose == NONLINEAR_PROBE_PURPOSE:
+        _validate_nonlinear_probe_contract(config)
+        return
     if purpose in IDAKLU_PURPOSES:
         _validate_idaklu_contract(config)
         return
@@ -88,6 +109,75 @@ def _validate_contract(config):
         expected.update(CONTEXT_INPUTS, capture_failure_call_context=True,
             diagnostic_instrumentation="observe_original_time_error_and_registered_call_context_only")
     _validate_fixed_fields(config, expected, "RPT diagnostic")
+
+
+def _validate_nonlinear_probe_contract(config):
+    if config.get("scientific_method_approved") is not True:
+        raise ValueError("nonlinear probe scientific_method_approved must be true")
+    if not _strict_json_equal(config.get("scientific_method_approval"), NONLINEAR_METHOD_APPROVAL):
+        raise ValueError("nonlinear probe scientific method approval differs")
+    approved = config.get("execution_approved")
+    if type(approved) is not bool:
+        raise ValueError("nonlinear probe execution_approved must be a boolean")
+    if config.get("budget_consumed") is not False:
+        raise ValueError("nonlinear probe budget is consumed")
+    authorization = config.get("execution_authorization")
+    if (approved and (not isinstance(authorization, dict)
+            or type(authorization.get("source")) is not str or not authorization["source"].strip()
+            or type(authorization.get("scope")) is not str or not authorization["scope"].strip())):
+        raise ValueError("nonlinear probe execution requires a separate human execution_authorization")
+    if not approved and authorization is not None:
+        raise ValueError("unapproved nonlinear probe cannot contain execution_authorization")
+    expected = {
+        **INPUTS,
+        **NONLINEAR_PROBE_INPUTS,
+        "purpose": NONLINEAR_PROBE_PURPOSE,
+        "source_run": SOURCE_RUN,
+        "source_case_name": "base",
+        "source_completed_cycle": 100,
+        "source_batch_index": 0,
+        "rpt_cycle": 100,
+        "diagnostic_batch_index": 1,
+        "maximum_rpt_protocol_attempts": 0,
+        "maximum_rpt_batch_attempts": 1,
+        "maximum_rpt_step_attempts": 4,
+        "maximum_m_cycle_attempts": 0,
+        "retry_failed_batches": False,
+        "stop_on_first_failure": True,
+        "posterior_training_authorized": False,
+        "source_matched": False,
+        "state_repair_authorized": False,
+        "time_vector_repair_authorized": False,
+        "baseline_reexecution_authorized": False,
+        "spatial_average_backend": "upstream_5813_backport_for_26.4.3",
+        "numpy_rng_policy": "record_global_state_without_resetting",
+        "resource_scope": {
+            "partition": "CPUcompute", "cpus_per_task": 4,
+            "job_time_limit": "24:00:00", "requeue": False,
+        },
+        "proposed_option_override": NONLINEAR_PROBE_OVERRIDE,
+        "preserve_all_other_reference_options": True,
+        "preserve_base_tolerances_and_mesh": True,
+        "preserve_original_physical_and_inventory_gates": True,
+        "diagnostic_instrumentation": "single_batch_idaklu_nonlinear_convergence_coefficient_sensitivity_with_original_acceptance_gates",
+        "accuracy_equivalence_claimed": False,
+    }
+    _validate_fixed_fields(config, expected, "nonlinear probe")
+    input_paths = _nonlinear_probe_input_paths()
+    allowed = (set(expected) | {f"{key}_sha256" for key in input_paths}
+        | {"execution_approved", "execution_authorization", "budget_consumed",
+           "scientific_method_approved", "scientific_method_approval"})
+    if set(config) != allowed:
+        raise ValueError("nonlinear probe contract contains missing or unregistered fields")
+    for key in input_paths:
+        digest = config.get(f"{key}_sha256")
+        if (type(digest) is not str or len(digest) != 64
+                or any(ch not in "0123456789abcdef" for ch in digest)):
+            raise ValueError(f"nonlinear probe input SHA is invalid: {key}")
+
+
+def _nonlinear_probe_input_paths():
+    return {**INPUTS, **NONLINEAR_PROBE_INPUTS}
 
 
 def _strict_json_equal(actual, expected):
@@ -195,6 +285,15 @@ def _idaklu_input_paths(config):
     return paths
 
 
+def _input_paths_for_config(config):
+    if config["purpose"] == NONLINEAR_PROBE_PURPOSE:
+        return _nonlinear_probe_input_paths()
+    if config["purpose"] in IDAKLU_PURPOSES:
+        return _idaklu_input_paths(config)
+    return ({**INPUTS, **CONTEXT_INPUTS}
+        if config["purpose"] == CONTEXT_PURPOSE else INPUTS)
+
+
 def _runtime_versions():
     return {
         "pybamm": metadata.version("pybamm"),
@@ -207,7 +306,144 @@ def _validate_runtime_versions(versions):
         raise ValueError(f"IDAKLU runtime versions differ from the registered contract: {versions}")
 
 
-def _make_solver(pybamm, config, base, versions=None):
+def _validate_nonlinear_probe_inputs(config, loaded):
+    summary = loaded["source_summary"]
+    if summary.get("m_cycle_attempts") != 0:
+        raise ValueError("nonlinear probe source has an M-cycle attempt")
+    attempts = summary.get("attempts")
+    if not isinstance(attempts, list):
+        raise ValueError("nonlinear probe source attempts are missing")
+    base_attempts = [item for item in attempts if isinstance(item, dict) and item.get("case") == "base"]
+    if len(base_attempts) != 1:
+        raise ValueError("nonlinear probe requires the unique base source case")
+    cycles = base_attempts[0].get("cycles")
+    if not isinstance(cycles, list):
+        raise ValueError("nonlinear probe source cycles are missing")
+    source_records = [item for item in cycles if isinstance(item, dict)
+        and item.get("cycle_number") == 100
+        and isinstance(item.get("batch"), dict)
+        and item["batch"].get("batch_index") == 0]
+    if (len(source_records) != 1
+            or source_records[0].get("status") != "completed"
+            or source_records[0].get("accepted_for_continuation") is not True
+            or source_records[0].get("full_rpt_protocol_complete") is not False):
+        raise ValueError("nonlinear probe requires the accepted source RPT batch 0")
+    continuation = source_records[0].get("continuation_state", {})
+    continuation_provenance = source_records[0].get("forward", {}).get("continuation_state_provenance", {})
+    if (continuation.get("path") != "rpt100_batch_0_state.pkl"
+            or continuation.get("sha256") != config["source_state_sha256"]
+            or continuation_provenance.get("batch_index") != 0):
+        raise ValueError("nonlinear probe source RPT batch 0 checkpoint metadata differs")
+
+    source_manifest = loaded["source_manifest"]
+    if source_manifest.get("slurm_job_id") != "39065":
+        raise ValueError("nonlinear probe source manifest is not bound to job 39065")
+    reference_manifest = loaded["reference_idaklu_manifest"]
+    if (reference_manifest.get("slurm_job_id") != "39150"
+            or reference_manifest.get("execution_status") != "stopped_at_rpt_batch_failure"
+            or reference_manifest.get("final_scientific_status") != "stopped_at_rpt_batch_failure"):
+        raise ValueError("nonlinear probe reference IDAKLU manifest is not the closed 39150 run")
+    reference_checkpoint = reference_manifest.get("source_checkpoint", {})
+    checkpoint_fields = {
+        "source_run": SOURCE_RUN,
+        "source_summary": config["source_summary"],
+        "source_manifest": config["source_manifest"],
+        "source_state": config["source_state"],
+        "source_summary_sha256": config["source_summary_sha256"],
+        "source_manifest_sha256": config["source_manifest_sha256"],
+        "source_state_sha256": config["source_state_sha256"],
+        "source_slurm_job_id": "39065",
+        "source_summary_status": "stopped_at_rpt_failure",
+        "source_case": "base",
+        "source_cycle": 100,
+        "full_rpt_protocol_complete": False,
+        "source_batch_index": 0,
+    }
+    if any(reference_checkpoint.get(key) != value for key, value in checkpoint_fields.items()):
+        raise ValueError("nonlinear probe 39150 manifest does not bind the accepted source batch 0")
+    reference_input_sha = reference_manifest.get("input_sha256", {})
+    if any(reference_input_sha.get(key) != config[f"{key}_sha256"] for key in INPUTS):
+        raise ValueError("nonlinear probe 39150 manifest differs from the seven source inputs")
+    effective = reference_manifest.get("effective_solver", {})
+    reference_solver = effective.get("effective_options")
+    if (effective.get("kind") != "IDAKLUSolver"
+            or not isinstance(reference_solver, dict)
+            or len(reference_solver) != 36
+            or effective.get("versions") != IDAKLU_VERSIONS
+            or effective.get("rtol") != loaded["base_pilot_config"]["solver"].get("rtol")
+            or effective.get("atol") != loaded["base_pilot_config"]["solver"].get("atol")
+            or effective.get("root_method_class") != "CasadiAlgebraicSolver"
+            or effective.get("root_tol") != 1e-6
+            or reference_solver.get("nonlinear_convergence_coefficient")
+                != NONLINEAR_REFERENCE_COEFFICIENT
+            or reference_solver.get("nonlinear_convergence_coefficient_ic")
+                != NONLINEAR_REFERENCE_IC_COEFFICIENT):
+        raise ValueError("nonlinear probe reference IDAKLU options, tolerances, or root method differ")
+    casadi_reference = effective.get("reference_casadi_solver", {})
+    base_solver = loaded["base_pilot_config"].get("solver", {})
+    mesh = base_solver.get("var_pts")
+    if (casadi_reference.get("rtol") != base_solver.get("rtol")
+            or casadi_reference.get("atol") != base_solver.get("atol")
+            or casadi_reference.get("max_step_duration") != base_solver.get("max_step_duration")
+            or casadi_reference.get("var_pts") != mesh):
+        raise ValueError("nonlinear probe reference tolerances or mesh differ from the source config")
+
+    terminal = loaded["reference_terminal_audit"]
+    counts = terminal.get("counts", {})
+    failure = terminal.get("failure", {})
+    if (terminal.get("slurm", {}).get("job_id") != "39150"
+            or terminal.get("slurm", {}).get("state") != "FAILED"
+            or terminal.get("budget_closed") is not True
+            or terminal.get("unused_steps_reusable") is not False
+            or terminal.get("termination_kind") != "solver_error"
+            or counts.get("rpt_batch_attempts") != 1
+            or counts.get("rpt_step_attempts") != 2
+            or counts.get("rpt_protocol_attempts") != 0
+            or counts.get("m_cycle_attempts") != 0
+            or counts.get("accepted_batches") != 0
+            or counts.get("retry_or_replacement_attempts") != 0
+            or failure.get("type") != "SolverError"
+            or "IDA_CONV_FAIL" not in failure.get("message", "")
+            or terminal.get("accepted_native_state_available") is not False
+            or terminal.get("full_rpt_protocol_complete") is not False
+            or terminal.get("artifacts", {}).get("source_manifest.json", {}).get("sha256")
+                != config["reference_idaklu_manifest_sha256"]):
+        raise ValueError("nonlinear probe reference audit is not the closed 39150 failure")
+
+    static = loaded["static_equation_audit"]
+    static_counts = static.get("counts", {})
+    reconstruction = static.get("state_reconstruction", {})
+    native = terminal.get("native_failure_snapshot", {})
+    if (static.get("kind") != "cell_1_saved_native_static_equation_audit_terminal"
+            or static.get("slurm", {}).get("job_id") != "39153"
+            or static.get("slurm", {}).get("state") != "COMPLETED"
+            or static.get("budget_closed") is not True
+            or static.get("unused_budget_reusable") is not False
+            or static_counts.get("state_audit_attempts") != 1
+            or static_counts.get("ode_solves") != 0
+            or static_counts.get("algebraic_solves") != 0
+            or static_counts.get("consistent_initialisation_solves") != 0
+            or static_counts.get("rpt_batch_attempts") != 0
+            or static_counts.get("m_cycle_attempts") != 0
+            or static_counts.get("retries") != 0
+            or reconstruction.get("selected_step_number") != 2
+            or reconstruction.get("original_batch_steps_reconstructed") != 4
+            or reconstruction.get("metadata_equality_gate_passed") is not True
+            or reconstruction.get("native_checkpoint_loaded") is not False
+            or reconstruction.get("integrator_called") is not False
+            or reconstruction.get("consistent_initialisation_solved") is not False
+            or abs(reconstruction.get("step_start_time_s", float("inf"))
+                - native.get("returned_first_time_s", float("-inf"))) > 1e-9
+            or static.get("full_rpt_protocol_complete") is not False
+            or static.get("source_matched") is not False
+            or static.get("parameter_truth_available") is not False
+            or static.get("verdict_emitted") is not False):
+        raise ValueError("nonlinear probe static reference audit is not a closed no-solver audit")
+
+
+def _make_solver(pybamm, config, base, versions=None, reference_manifest=None):
+    if config["purpose"] == NONLINEAR_PROBE_PURPOSE:
+        return _make_nonlinear_probe_solver(pybamm, config, base, versions, reference_manifest)
     if config["purpose"] not in IDAKLU_PURPOSES:
         return pybamm.CasadiSolver(mode="safe", rtol=base["solver"]["rtol"],
             atol=base["solver"]["atol"], max_step_decrease_count=5), None
@@ -248,9 +484,104 @@ def _make_solver(pybamm, config, base, versions=None):
     return solver, provenance
 
 
+def _make_nonlinear_probe_solver(pybamm, config, base, versions, reference_manifest):
+    if not _strict_json_equal(config.get("proposed_option_override"), NONLINEAR_PROBE_OVERRIDE):
+        raise ValueError("nonlinear probe solver only accepts the registered 0.9 override")
+    if versions is None or reference_manifest is None:
+        raise ValueError("nonlinear probe requires prevalidated versions and a bound reference manifest")
+    _validate_runtime_versions(versions)
+    effective = reference_manifest.get("effective_solver", {})
+    reference_options = effective.get("effective_options")
+    base_solver = base.get("solver")
+    if (not isinstance(base_solver, dict)
+            or base_solver.get("kind") != "CasadiSolver"
+            or base_solver.get("mode") != "safe"
+            or not isinstance(reference_options, dict)
+            or len(reference_options) != 36):
+        raise ValueError("nonlinear probe requires the fixed SHA-bound source solver")
+    if (effective.get("rtol") != base_solver.get("rtol")
+            or effective.get("atol") != base_solver.get("atol")
+            or effective.get("versions") != IDAKLU_VERSIONS
+            or effective.get("root_method_class") != "CasadiAlgebraicSolver"
+            or effective.get("root_tol") != 1e-6
+            or reference_options.get("nonlinear_convergence_coefficient")
+                != NONLINEAR_REFERENCE_COEFFICIENT
+            or reference_options.get("nonlinear_convergence_coefficient_ic")
+                != NONLINEAR_REFERENCE_IC_COEFFICIENT):
+        raise ValueError("nonlinear probe reference IDAKLU options or root contract differs")
+    casadi_reference = effective.get("reference_casadi_solver", {})
+    if (casadi_reference.get("var_pts") != base_solver.get("var_pts")
+            or casadi_reference.get("max_step_duration") != base_solver.get("max_step_duration")):
+        raise ValueError("nonlinear probe must preserve the SHA-bound mesh and step duration")
+
+    kwargs = {"rtol": base_solver["rtol"], "atol": base_solver["atol"]}
+    reference_solver = pybamm.IDAKLUSolver(**kwargs)
+    if type(reference_solver).__name__ != "IDAKLUSolver":
+        raise TypeError("empty IDAKLU constructor returned an unexpected solver class")
+    default_options = json.loads(json.dumps(reference_solver.options, allow_nan=False))
+    if not _strict_json_equal(default_options, reference_options):
+        raise ValueError("installed empty IDAKLU defaults differ from the SHA-bound 36 reference options")
+    if (reference_solver.rtol != effective["rtol"] or reference_solver.atol != effective["atol"]
+            or type(reference_solver.root_method).__name__ != effective["root_method_class"]
+            or reference_solver.root_tol != effective["root_tol"]):
+        raise ValueError("installed empty IDAKLU tolerances or root method differ from the reference")
+
+    effective_options = dict(reference_options)
+    effective_options.update(config["proposed_option_override"])
+    changed = [key for key in reference_options
+        if not _strict_json_equal(reference_options[key], effective_options.get(key))]
+    if changed != ["nonlinear_convergence_coefficient"]:
+        raise ValueError("nonlinear probe effective options must differ by the one registered coefficient")
+    solver = pybamm.IDAKLUSolver(**kwargs, options=dict(config["proposed_option_override"]))
+    if type(solver).__name__ != "IDAKLUSolver":
+        raise TypeError("nonlinear probe constructor returned an unexpected solver class")
+    actual_options = json.loads(json.dumps(solver.options, allow_nan=False))
+    if not _strict_json_equal(actual_options, effective_options):
+        raise ValueError("installed nonlinear probe options differ from the single registered override")
+    if (solver.rtol != effective["rtol"] or solver.atol != effective["atol"]
+            or type(solver.root_method).__name__ != effective["root_method_class"]
+            or solver.root_tol != effective["root_tol"]):
+        raise ValueError("nonlinear probe changed reference tolerances or root method")
+    return solver, {
+        "kind": "IDAKLUSolver",
+        "rtol": float(solver.rtol),
+        "atol": float(solver.atol),
+        "effective_options": actual_options,
+        "root_method_class": type(solver.root_method).__name__,
+        "root_tol": float(solver.root_tol),
+        "versions": versions,
+        "reference_casadi_solver": casadi_reference,
+        "reference_idaklu_manifest_sha256": config["reference_idaklu_manifest_sha256"],
+        "reference_effective_options_sha256": _json_sha256(reference_options),
+        "reference_options_match_empty_constructor_defaults": True,
+        "changed_options": {
+            "nonlinear_convergence_coefficient": {
+                "reference": reference_options["nonlinear_convergence_coefficient"],
+                "effective": actual_options["nonlinear_convergence_coefficient"],
+            },
+        },
+        "preserved_option_count": len(reference_options) - 1,
+        "nonlinear_convergence_coefficient_scope": "all_steps_including_first_CC",
+        "initial_condition_nonlinear_convergence_coefficient": actual_options[
+            "nonlinear_convergence_coefficient_ic"],
+        "method_differences": NONLINEAR_PROBE_METHOD_DIFFERENCES,
+        "accuracy_equivalence_claimed": False,
+        "accuracy_qualification": "The nonlinear correction threshold changes; adaptive trajectory and numerical error allocation may change, so passing is not accuracy equivalence or a root-cause verdict.",
+    }
+
+
+def _json_sha256(value):
+    import hashlib
+
+    payload = json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+    return hashlib.sha256(payload).hexdigest()
+
+
 def _load_inputs(config):
     loaded = {}
-    if config.get("purpose") in IDAKLU_PURPOSES:
+    if config.get("purpose") == NONLINEAR_PROBE_PURPOSE:
+        inputs = _nonlinear_probe_input_paths()
+    elif config.get("purpose") in IDAKLU_PURPOSES:
         inputs = _idaklu_input_paths(config)
     else:
         inputs = {**INPUTS, **CONTEXT_INPUTS} if config.get("purpose") == CONTEXT_PURPOSE else INPUTS
@@ -262,7 +593,9 @@ def _load_inputs(config):
             loaded[key] = json.loads(path.read_text(encoding="utf-8"))
     if loaded["source_summary"].get("status") != "stopped_at_rpt_failure":
         raise ValueError("RPT diagnostic requires the specified terminal source")
-    if config.get("purpose") in IDAKLU_PURPOSES:
+    if config.get("purpose") == NONLINEAR_PROBE_PURPOSE:
+        _validate_nonlinear_probe_inputs(config, loaded)
+    elif config.get("purpose") in IDAKLU_PURPOSES:
         audit = loaded["terminal_audit"]
         runtime = loaded["runtime_diagnostic"]
         counts = audit.get("counts", {})
@@ -310,7 +643,10 @@ def _load_inputs(config):
         if loaded["previous_diagnostic_summary"].get("status") != "stopped_at_rpt_batch_failure":
             raise ValueError("failure-context diagnostic requires the specified terminal diagnostic")
     load_nominal_rpt_method_contract(PROJECT_ROOT / INPUTS["method_contract"])
-    return loaded["base_pilot_config"], loaded["accessible_domain_contract"]
+    result = (loaded["base_pilot_config"], loaded["accessible_domain_contract"])
+    if config.get("purpose") == NONLINEAR_PROBE_PURPOSE:
+        return (*result, loaded["reference_idaklu_manifest"])
+    return result
 
 
 def main(argv=None):
@@ -322,21 +658,24 @@ def main(argv=None):
     args = parser.parse_args(argv)
     config = json.loads(args.config.read_text(encoding="utf-8"))
     _validate_contract(config)
-    is_idaklu = config["purpose"] in IDAKLU_PURPOSES
+    is_idaklu = config["purpose"] in IDAKLU_PURPOSES or config["purpose"] == NONLINEAR_PROBE_PURPOSE
     if is_idaklu and config["execution_approved"] is not True:
-        raise ValueError("IDAKLU comparison execution_approved requires separate human authorization")
+        raise ValueError("IDAKLU diagnostic execution_approved requires separate human authorization")
     runtime_versions = None
     if is_idaklu:
         runtime_versions = _runtime_versions()
         _validate_runtime_versions(runtime_versions)
-    base, domain = _load_inputs(config)
+    loaded_inputs = _load_inputs(config)
+    base, domain = loaded_inputs[:2]
+    reference_manifest = loaded_inputs[2] if config["purpose"] == NONLINEAR_PROBE_PURPOSE else None
     solver = None
     solver_provenance = None
     if is_idaklu:
         import pybamm
         if pybamm.__version__ != runtime_versions["pybamm"]:
             raise ValueError("imported PyBaMM version differs from the verified package version")
-        solver, solver_provenance = _make_solver(pybamm, config, base, runtime_versions)
+        solver, solver_provenance = _make_solver(pybamm, config, base, runtime_versions,
+            reference_manifest=reference_manifest)
     _require_compute_job()
     output = args.output_dir.resolve()
     if output.exists() and any(p.name != "README.md" for p in output.iterdir()):
@@ -398,7 +737,7 @@ def main(argv=None):
                 if is_idaklu and event.get("event") == "solver_step_started":
                     summary["rpt_step_attempts"] += 1
                     if summary["rpt_step_attempts"] > 4:
-                        raise RuntimeError("IDAKLU comparison exceeded the four-step batch limit")
+                        raise RuntimeError("IDAKLU diagnostic exceeded the four-step batch limit")
                     update_idaklu_manifest_counters()
                 publish(path, summary)
             def time_failure(event):
@@ -430,8 +769,8 @@ def main(argv=None):
                 installed_solution_sha256=_sha256(Path(pybamm.__file__).parent / "solvers/solution.py"))
             if is_idaklu:
                 manifest.update(effective_solver=solver_provenance,
-                    input_sha256={key: config[f"{key}_sha256"] for key in _idaklu_input_paths(config)},
-                    method_differences=IDAKLU_METHOD_DIFFERENCES,
+                    input_sha256={key: config[f"{key}_sha256"] for key in _input_paths_for_config(config)},
+                    method_differences=solver_provenance["method_differences"],
                     reference_casadi_solver=solver_provenance["reference_casadi_solver"],
                     budget_counters_before_first_call={"rpt_batch_attempts": 0, "rpt_step_attempts": 0,
                         "rpt_protocol_attempts": 0, "m_cycle_attempts": 0},
@@ -468,6 +807,10 @@ def main(argv=None):
                         summary["failure_context_publication_error"] = {
                             "exception_type": type(exc).__name__, "message": str(exc),
                             "traceback": traceback.format_exc()}
+            if (config["purpose"] == NONLINEAR_PROBE_PURPOSE
+                    and record["accepted_for_continuation"] is True
+                    and summary["rpt_step_attempts"] != 4):
+                raise RuntimeError("nonlinear probe acceptance requires all four batch steps")
             if record["accepted_for_continuation"]:
                 _save_accepted_response_state(solved, record, output, "rpt100_batch_1")
             np.savez_compressed(output / "trajectories.npz", **arrays)
