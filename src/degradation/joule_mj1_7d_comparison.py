@@ -10,6 +10,8 @@ from collections.abc import Mapping
 
 import numpy as np
 
+from degradation.joule_mj1_protocol import _validated_rpt_reference
+
 
 def _same_axis(observed: Mapping, predicted: Mapping, name: str) -> None:
     if name not in predicted or not np.array_equal(
@@ -90,55 +92,16 @@ def _reference_voltage_table(observed, payload):
     """Validate the SHA-bound fresh-reference table used by voltage alignment."""
     if not isinstance(payload, Mapping):
         raise ValueError("nominal-reference alignment requires a verified reference payload")
-    source = payload.get("source")
-    reference_id = payload.get("reference_id")
+    nominal_targets, charge_rates, voltages = _validated_rpt_reference(payload)
     if (
-        payload.get("cell_id") != 1
-        or payload.get("protocol_code") != "DMMMM"
-        or not isinstance(reference_id, str)
-        or not reference_id.strip()
-        or payload.get("source_matched") is not False
-        or payload.get("controller_stop_event_verified") is not False
-        or not isinstance(source, Mapping)
-        or not isinstance(source.get("relative_path"), str)
-        or not source["relative_path"].strip()
-        or not _is_sha256(source.get("sha256"))
-    ):
-        raise ValueError("nominal-reference alignment requires a verified reference payload")
-    if (
-        not np.array_equal(
-            np.asarray(payload.get("nominal_soc_targets_pct")),
-            np.asarray(observed["pulse_nominal_soc_targets_pct"]),
-        )
-        or not np.array_equal(
-            np.asarray(payload.get("charge_c_rates")),
-            np.asarray(observed["pulse_preparation_charge_c_rate"]),
-        )
+        not np.array_equal(nominal_targets, np.asarray(observed["pulse_nominal_soc_targets_pct"]))
+        or not np.array_equal(charge_rates, np.asarray(observed["pulse_preparation_charge_c_rate"]))
     ):
         raise ValueError("reference payload axes do not match the cell 1 source axes")
-    voltages = np.asarray(payload.get("reference_voltage_v"), dtype=np.float64)
-    expected_shape = (
-        len(observed["pulse_preparation_charge_c_rate"]),
-        len(observed["pulse_nominal_soc_targets_pct"]),
-    )
-    if (
-        voltages.shape != expected_shape
-        or not np.isfinite(voltages).all()
-        or np.any(voltages <= 0)
-    ):
-        raise ValueError(f"reference_voltage_v must be finite and shaped {expected_shape}")
     return {
-        "reference_id": reference_id,
+        "reference_id": payload["reference_id"],
         "reference_voltage_v": voltages.copy(),
     }
-
-
-def _is_sha256(value):
-    return (
-        isinstance(value, str)
-        and len(value) == 64
-        and all(character in "0123456789abcdef" for character in value)
-    )
 
 
 def _nominal_reference_voltage_point(observed, record, reference):
@@ -277,6 +240,13 @@ def _rpt_full_discharge_batch(record, forward, cycle):
     batch = record_batch if record_batch is not None else forward_batch
     if not isinstance(batch, Mapping):
         raise ValueError("RPT protocol-batch capacity prediction requires batch metadata")
+    batch_cycle = batch.get("rpt_cycle")
+    if (
+        isinstance(batch_cycle, (bool, np.bool_))
+        or not isinstance(batch_cycle, (int, np.integer))
+        or batch_cycle != cycle
+    ):
+        raise ValueError("RPT full-discharge batch cycle differs from its selected source cycle")
     if (
         batch.get("kind") != "full_discharge"
         or isinstance(batch.get("mode_c_rate"), (bool, np.bool_))

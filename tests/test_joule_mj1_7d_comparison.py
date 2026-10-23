@@ -37,6 +37,28 @@ def test_conditioning_anchor_does_not_count_as_future_capacity_validation():
     assert result["future_compared_point_counts"]["cycling_discharge_capacity_ah"] == 1
 
 
+@pytest.mark.parametrize(("cycle", "batch_index"), [(100, 0), (200, 18)])
+def test_protocol_batch_capacity_accepts_registered_cycle_and_mode(cycle, batch_index):
+    observed = _observed()
+    record = _rpt_protocol_batch_result(cycle)
+    assert record["batch"]["batch_index"] == batch_index
+
+    prediction = _build(observed, rpt=[record])
+
+    index = int(np.flatnonzero(observed["rpt_cycles"] == cycle)[0])
+    assert prediction["prediction_available"]["rpt_discharge_capacity_ah"][index]
+    assert prediction["rpt_discharge_capacity_ah"][index] == pytest.approx(0.3)
+
+
+def test_protocol_batch_capacity_rejects_batch_cycle_mismatch():
+    observed = _observed()
+    record = _rpt_protocol_batch_result(200)
+    record["batch"]["rpt_cycle"] = 300
+
+    with pytest.raises(ValueError, match="cycle"):
+        _build(observed, rpt=[record])
+
+
 def _observed():
     cycles = np.arange(101, 501, dtype=np.int64)
     rpt_cycles = np.asarray([100, 200, 300, 400, 500], dtype=np.int64)
@@ -117,6 +139,60 @@ def _rpt_result(cycle=100, *, capacity_total=None):
     }
 
 
+def _rpt_protocol_batch_result(cycle=200, *, capacity_total=None):
+    batch_index = 0 if cycle == 100 else 18
+    phases = [f"rpt{cycle}_0p1c_full_discharge_{step}" for step in ("cc", "cv")]
+    reference_id = "cell_1_fresh_first_logged_voltage"
+    batch = {
+        "rpt_cycle": cycle,
+        "batch_index": batch_index,
+        "mode_c_rate": 0.1,
+        "kind": "full_discharge",
+        "reference_id": reference_id,
+        "steps": [{"phase": phase} for phase in phases],
+    }
+    capacities = capacity_total or (0.1, 0.2)
+    forward = {
+        "status": "completed",
+        "cell_id": 1,
+        "cycle_number": cycle,
+        "phase": "rpt_protocol_batch",
+        "protocol_code": "DMMMM",
+        "scope": "single_rpt_batch",
+        "full_rpt_protocol_complete": False,
+        "all_named_events_completed": True,
+        "completed_event_count": 2,
+        "batch": batch,
+        "step_results": [
+            {"phase": phase, "event_completed": True,
+             "discharge_capacity_change_ah": capacity}
+            for phase, capacity in zip(phases, capacities)
+        ],
+        "continuation_state_provenance": {
+            "cell_id": 1,
+            "rpt_cycle": cycle,
+            "completed_event": f"rpt{cycle}_batch_complete",
+            "protocol_code": "DMMMM",
+            "state_kind": "pybamm_solution",
+            "source": "synthetic accepted RPT batch",
+            "batch_index": batch_index,
+            "mode_c_rate": 0.1,
+            "kind": "full_discharge",
+            "reference_id": reference_id,
+            "source_matched": False,
+            "next_m_cycle": None,
+        },
+    }
+    return {
+        "cycle_number": cycle,
+        "batch": batch,
+        "accepted_for_continuation": True,
+        "forward": forward,
+        "dryout_observables": {"physical_state_valid": True},
+        "boundary_update": {"accepted": True},
+    }
+
+
 def _pulse_record(observed, checkpoint=0, mode=0, soc_index=0, *, resistance=0.07):
     return {
         "cell_id": 1,
@@ -155,6 +231,11 @@ def _fresh_reference():
         "source": {
             "relative_path": "raw/relaxation data/F/RAW CSV/F_1.csv",
             "sha256": "a" * 64,
+            "row_zero_based": 0,
+            "columns_zero_based_by_mode": {
+                "0.1C": list(range(1, 18)),
+                "0.5C": list(range(18, 35)),
+            },
         },
         "source_matched": False,
         "controller_stop_event_verified": False,
@@ -446,6 +527,29 @@ def test_nominal_reference_voltage_basis_requires_sha_bound_payload_in_builder_a
     with pytest.raises(ValueError, match="reference payload"):
         comparison.compare_cell_1_7d_candidate_prediction(
             observed, prediction, require_complete=False,
+        )
+
+
+@pytest.mark.parametrize("mutation", [
+    lambda reference: reference.update(reference_id="other_reference"),
+    lambda reference: reference["source"].update(relative_path="raw/other.csv"),
+    lambda reference: reference["source"].update(row_zero_based=1),
+    lambda reference: reference["source"].update(
+        columns_zero_based_by_mode={"0.1C": list(range(18, 35)), "0.5C": list(range(1, 18))}
+    ),
+])
+def test_nominal_reference_alignment_rejects_unregistered_fresh_source_metadata(mutation):
+    observed = _observed()
+    reference = _fresh_reference()
+    mutation(reference)
+    pulse = _nominal_voltage_pulse_record(observed, reference)
+
+    with pytest.raises(ValueError, match="registered|source|identity|reference payload"):
+        _build(
+            observed,
+            pulses=[pulse],
+            alignment_basis="nominal_reference_voltage",
+            reference_voltages=reference,
         )
 
 
