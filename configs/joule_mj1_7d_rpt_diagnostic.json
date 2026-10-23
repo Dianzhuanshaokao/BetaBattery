@@ -1,6 +1,6 @@
 {
   "purpose": "cell_1_nominal_rpt_batch_time_diagnostic",
-  "execution_approved": false,
+  "execution_approved": true,
   "budget_consumed": false,
   "source_run": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot",
   "source_case_name": "base",
@@ -40,5 +40,11 @@
   "prior_config_sha256": "f18fd74d564aa27d0e9d28c75cbc87596f7792564404983d81d8bd2193356d6d",
   "source_summary_sha256": "dfd1efd4db377e791debe1c64e4f9912cd5a5dd1035feda41a5190da55691336",
   "source_manifest_sha256": "6c0ca364e0751e8f5c64aa90fb274955dc5c8f82cacbac32615440e365bd712f",
-  "source_state_sha256": "422827c827e996ea6b6361a81039c0377430e56591afcb69f3b88342ac912843"
+  "source_state_sha256": "422827c827e996ea6b6361a81039c0377430e56591afcb69f3b88342ac912843",
+  "authorization": {
+    "source": "explicit human structured reply approving this independent single-batch diagnostic",
+    "answer": "批准本次独立单批诊断（推荐）",
+    "recorded_time_utc": "2026-10-23T06:58:16.915369+00:00",
+    "scope": "one SHA-bound RPT100 batch1 call;at most4 steps;0 full RPT;0 M;CPUcompute/4CPU/24h;no requeue,retry,replacement,time repair,scientific changes,training,or historical budget reuse"
+  }
 }
