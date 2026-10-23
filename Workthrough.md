@@ -625,3 +625,20 @@ Luna完成限定只读审计并结束：pp26.4.3、pybammsolvers0.6.0的IDAKLU n
 [终态审计](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_solver_comparison/terminal_audit.json)在关闭配置前核验55源/31输入/9安装源/扩展二进制和runtime49源，5数组形状/有限值/严格时间及所有文件SHA；预算关闭只改approved/budget_consumed，原批准30f55b2保留。真实关闭CLI退出1且无输出/原产物改写；未用步骤不可复用，无重试或新求解。TotalCPU/RSS不可用，0.416仅分配核小时。Luna终态独立核实后结束；新Luna仅静态审计原IDAKLU异常时的raw sol可观察性，不改代码或执行数值。
 
 预算关闭后原测试fixture因直接读取历史消耗字段先RED（1 failed），将合成fixture显式重置授权/消耗字段并新增真实关闭预算拒绝回归后，pp py_compile及58项定向检查通过。生产求解代码/默认options/prior/状态/物理门不改；约24KB原NPZ、17.6KB summary、24.2KB manifest与日志保留本机，约7KB终态审计和索引保留。完整7D闭环仍未完成，下一步不盲目收紧容差，先核实失败状态证据缺口。
+
+
+### IDAKLU失败原生状态的有界观察：代码开发
+
+实际traceback和安装源码共同核实：39149在_post_process_solution负flag分支抛出SolverError，PyBaMM Solution尚未创建；原生sol对象仅当时traceback局部可访问，事后文本不能恢复。下一最小交付为失败回调后的有界读数，保留原异常，不采用on_failure=warn或失败Solution，也不更改solver/机理/接受门。Luna拥有新诊断模块/测试及基础forward回调，根拥有CLI、派生构造转发、独立未批准合同与文档。新增purpose绑定39149终态与summary，预算仍false，最多同一batch1一次/4步/0整场RPT/0M。
+
+根已先复现新purpose未注册RED，再实现共用IDAKLU构造/版本/默认选项路径，CLI65项替身检查通过，包含诊断报告发布故障保留原forward错误；派生构造缺参数RED后透明转发，32项wetted检查通过。新输出目录仅README、无数值产物。Luna仍在完成读取器的字段资格/上限/GC与默认关闭回归；未据此请求或消耗新求解预算，完整目标保持active未验收。
+
+### IDAKLU原生失败状态观察交付
+
+IDAKLU原生失败状态诊断代码已交付：[读取器](src/degradation/joule_mj1_idaklu_diagnostic.py)锁定实际26.4.3方法代码对象，异常后最多48帧、t尾8值、末态512值、64变量切片，只接收原生ndarray，不求值符号、不保留frame/native引用。基础及派生forward默认关闭，只有新purpose显式启用；原异常/失败相位优先，诊断或摘要文件发布故障不改变原forward失败记录。raw scaled值及原生返回样点均保留资格说明，不冒充物理验收/精确失败时刻，不用on_failure=warn。
+
+[独立合同](configs/joule_mj1_7d_rpt_idaklu_failure_context.json)与[输出索引](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_idaklu_failure_context/README.md)复用原CLI/Slurm，绑定39149终态/summary及39065接受源，执行false，最多同一1批4步/0整场RPT/0M。先复现缺模块/缺注册purpose/派生构造拒绝RED，再GREEN；根完成8文件py_compile和14模块381 passed/6.06s，代理完成后已结束。[准备审计](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_idaklu_failure_context_readiness.json)核验11输入SHA、实际pp空构造36默认options、默认关闭/未批准CLI早拒及旧预算关闭，无反序列化、模型构造、新求解或Slurm。
+
+新增读取器约11.4KB、正式回归约10.7KB、合同约5.8KB作为活跃入口保留；约8.3KB准备报告置父目录，新输出仅README。tempfile门核验目录已删除，pytest缓存按原机制管理，没有新永久调试工具、raw/native/数组副本或范围外清理。下一步依根§7请求独立失败状态观测预算，批准前不求解；实际REST1状态及物理根因仍未知，完整RPT、7D统计/训练合同、posterior和后验P2D闭环仍未完成。
+
+诊断代码/合同/正式回归已提交d81fa95（Refs #15）。本批核验325个本地Markdown文件目标、新准备报告源/输入SHA及39149保留产物SHA、既有Slurm bash语法和diff-check通过；未重复未改的回归，没有新求解或待清理的永久调试工具。

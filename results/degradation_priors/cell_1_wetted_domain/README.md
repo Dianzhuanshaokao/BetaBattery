@@ -14,6 +14,8 @@ initial_inventory_audit.json由模型离散化后的初态表达式直接计算�
 
 ## 名义RPT独立验证
 
+[IDAKLU失败状态观察](nominal_rpt_idaklu_failure_context/README.md)补充39149失败后未保留REST1原生状态的诊断缺口；复用单批入口，仅在原SolverError后读取有界摘要，保持原算法/物理值/接受门。独立数值预算未批准，不能将替身检查当作失败态已观测或根因已确定。
+
 [IDAKLU单批对照](nominal_rpt_solver_comparison/README.md)的方法/代码已交付，[准备核验](nominal_rpt_solver_comparison_readiness.json)验证9项输入SHA、实际pp空构造的36项默认options及未批准早拒；354项相关回归通过。39149已FAILED/1:0、6:14，REST1出现IDA_CONV_FAIL，预算关闭；只有首个CC事件完成，无接受态/脉冲R/完整RPT。新预算与39065/39146/39147的关闭预算独立。
 
 [RPT100尾段→M101](nominal_rpt_pilot/README.md)记录独立39065终态FAILED/1、73:06：0.1C batch0两步及库存门接受，0.5C batch1跨segment时间顺序异常、活动步骤未核实，M0，预算关闭。该新协议使用Fresh电压代理、保留SOC响应，不能重标历史单mode技术链；后续诊断须独立预算，完整RPT、后续区间、跨作业完整RPT重启和7D posterior仍未验收。

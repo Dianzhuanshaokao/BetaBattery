@@ -107,6 +107,8 @@
 
 名义RPT的单批IDAKLU对照已获方法/代码开发批准，独立合同为`configs/joule_mj1_7d_rpt_solver_comparison.json`，数值执行只以独立合同登记的单独批准范围为准。复用原接受态、物理模型/库存门及SHA绑定base容差，冻结实际26.4.3/0.6.0默认选项；算法、一致初值和采样差异必须显式记录，不将接口或替身验证当成实际积分验收。代码状态与准备证据见[对照索引](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_solver_comparison/README.md)。
 
+原IDAKLU SolverError后的状态观察由独立未批准合同`configs/joule_mj1_7d_rpt_idaklu_failure_context.json`控制，默认forward不启用；原生失败返回摘要不作为可续接Solution，不用on_failure=warn放行失败，不据raw scaled值宣称物理非负或守恒。入口和资格见[失败诊断索引](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_idaklu_failure_context/README.md)。
+
 ## 5. 后续 Stage B–F 目标合同（尚非 JOULE 完成结果）
 
 以下为跨模块目标合同；实现或启动训练前须完成科学选择确认、测试和证据登记：

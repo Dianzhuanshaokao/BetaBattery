@@ -1,5 +1,16 @@
 # 完成记录
 
+## 2026-10-23 IDAKLU失败状态观察代码交付
+
+IDAKLU原生失败状态诊断代码已交付：[读取器](src/degradation/joule_mj1_idaklu_diagnostic.py)锁定实际26.4.3方法代码对象，异常后最多48帧、t尾8值、末态512值、64变量切片，只接收原生ndarray，不求值符号、不保留frame/native引用。基础及派生forward默认关闭，只有新purpose显式启用；原异常/失败相位优先，诊断或摘要文件发布故障不改变原forward失败记录。raw scaled值及原生返回样点均保留资格说明，不冒充物理验收/精确失败时刻，不用on_failure=warn。
+
+[独立合同](configs/joule_mj1_7d_rpt_idaklu_failure_context.json)与[输出索引](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_idaklu_failure_context/README.md)复用原CLI/Slurm，绑定39149终态/summary及39065接受源，执行false，最多同一1批4步/0整场RPT/0M。先复现缺模块/缺注册purpose/派生构造拒绝RED，再GREEN；根完成8文件py_compile和14模块381 passed/6.06s，代理完成后已结束。[准备审计](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_idaklu_failure_context_readiness.json)核验11输入SHA、实际pp空构造36默认options、默认关闭/未批准CLI早拒及旧预算关闭，无反序列化、模型构造、新求解或Slurm。
+
+新增读取器约11.4KB、正式回归约10.7KB、合同约5.8KB作为活跃入口保留；约8.3KB准备报告置父目录，新输出仅README。tempfile门核验目录已删除，pytest缓存按原机制管理，没有新永久调试工具、raw/native/数组副本或范围外清理。下一步依根§7请求独立失败状态观测预算，批准前不求解；实际REST1状态及物理根因仍未知，完整RPT、7D统计/训练合同、posterior和后验P2D闭环仍未完成。
+
+
+诊断代码/合同/正式回归已提交d81fa95（Refs #15）。本批核验325个本地Markdown文件目标、新准备报告源/输入SHA及39149保留产物SHA、既有Slurm bash语法和diff-check通过；未重复未改的回归，没有新求解或待清理的永久调试工具。
+
 ## 2026-10-23 IDAKLU独立对照39149终态失败
 
 39149终态核验：FAILED/1:0、CPUcompute/c10/4CPU、6:14、21:00:45本地结束；1批/2步尝试，首CC命名电压事件完成，REST1 step2/4报IDA_CONV_FAIL，后续脉冲/Rest2未尝试。stderr原始t3140.65896946336/h2.70493375774639e−70，未触发时间ValueError；这证明单换IDAKLU未通过该候选/批次，不证明物理根因或所有算法不可行。原summary完整traceback和5个798点首CC数组保留，无失败REST1 t/y、无接受native，不到最终物理/库存门。
