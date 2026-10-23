@@ -1,0 +1,191 @@
+{
+  "kind": "39147_in_flight_read_only_operator_diagnostic",
+  "recorded_time_utc": "2026-10-23T11:39:57.549670+00:00",
+  "terminal": false,
+  "job_id": "39147",
+  "numeric_attempts_at_observation": {
+    "rpt_batches": 1,
+    "full_rpt_protocols": 0,
+    "m_cycles": 0,
+    "accepted_batch_or_native_state": false
+  },
+  "proc_activity_sample": {
+    "pid": 511113,
+    "sample_elapsed_s": 1.0002909039903898,
+    "cpu_delta_s": 1.0,
+    "states": [
+      "R",
+      "R"
+    ],
+    "wchan": [
+      "0",
+      "0"
+    ],
+    "threads": 9,
+    "rss_bytes": 722518016,
+    "cumulative_process_cpu_s": 12828.11,
+    "io_deltas": {
+      "read_bytes": 0,
+      "write_bytes": 0,
+      "rchar": 0,
+      "wchar": 0
+    },
+    "scope": "one1s sample;not complete-job utilization or evidence of full protocol progress"
+  },
+  "operator_stack_snapshots": [
+    {
+      "time_utc": "2026-10-23T11:30:21.256756+00:00",
+      "pid": 511113,
+      "source_line": 313,
+      "raw_representations": {
+        "t": "3129.460016222147",
+        "t_f": "4688.5546515435",
+        "dt": "0.00000000006821210263296962",
+        "dt_max": "0.00000000006821210263296962",
+        "count": "0",
+        "first_ts_solved": "True",
+        "solved": "True"
+      },
+      "parsed_values": {
+        "t": 3129.460016222147,
+        "t_f": 4688.5546515435,
+        "dt": 6.821210263296962e-11,
+        "dt_max": 6.821210263296962e-11,
+        "count": 0,
+        "first_ts_solved": true,
+        "solved": true
+      },
+      "value_basis": "nonblocking py-spy repr;floats reconstructed outside target;not atomic snapshot"
+    },
+    {
+      "time_utc": "2026-10-23T11:34:57.697175+00:00",
+      "pid": 511113,
+      "source_line": 313,
+      "raw_representations": {
+        "t": "3129.460016227672",
+        "t_f": "4688.5546515435",
+        "dt": "0.00000000006821210263296962",
+        "dt_max": "0.00000000006821210263296962",
+        "count": "0",
+        "first_ts_solved": "True",
+        "solved": "True"
+      },
+      "parsed_values": {
+        "t": 3129.460016227672,
+        "t_f": 4688.5546515435,
+        "dt": 6.821210263296962e-11,
+        "dt_max": 6.821210263296962e-11,
+        "count": 0,
+        "first_ts_solved": true,
+        "solved": true
+      },
+      "value_basis": "nonblocking py-spy repr;floats reconstructed outside target;not atomic snapshot"
+    }
+  ],
+  "derived_progress": {
+    "wall_seconds_between_snapshots": 276.440419,
+    "model_time_delta_s": 5.525180313270539e-09,
+    "observed_model_time_gain_per_wall_second": 1.998687577329471e-11,
+    "remaining_model_time_s": 1559.0946353158279,
+    "observed_window_cap_s": 6.821210263296962e-11,
+    "remaining_divided_by_observed_cap": 22856569071105.8,
+    "cap_equals_600_divided_by_2_pow_43": true,
+    "observed_cap_in_units_of_ulp_at_t": 150.0,
+    "interpretation": "tiny positive cap persists;not observed zero time or duplicate all_ts;arithmetic ratio is conditional,not a predicted completion time"
+  },
+  "source_control_flow": {
+    "relative_installed_source": "solvers/casadi_solver.py",
+    "sha256": "fde73c2c8444259edd326b6dd2c1a8dc685f720f2036eb9254e04c13bf31d04e",
+    "window_setup_lines": "236-255",
+    "retry_cap_update_lines": "278-305",
+    "addition_and_time_update_lines": "313-319",
+    "observation": "after entering the safe outer loop,local dt_max is only decreased;per-window retry count resets;healthy windows do not restore cap"
+  },
+  "read_only_diagnostic_steps": {
+    "39147.0": "stdlib1s proc sample;COMPLETED/0:0,19:23:39-19:23:40 cluster local",
+    "39147.1": "tool availability/ptrace policy;COMPLETED/0:0,19:26:35 cluster local",
+    "39147.2": "nonblocking first stack;COMPLETED/0:0,19:30:21-19:30:22 cluster local",
+    "39147.3": "nonblocking followup stack;COMPLETED/0:0,19:34:57 cluster local"
+  },
+  "tool": {
+    "source": "https://pypi.org/project/py-spy/0.4.2/",
+    "version": "0.4.2",
+    "wheel_url": "https://files.pythonhosted.org/packages/f9/34/dd7d3c763a00b7b965e25a5eab0acd1a345dbaf0f45fffe595278873a1c0/py_spy-0.4.2-py2.py3-none-manylinux_2_5_x86_64.manylinux1_x86_64.whl",
+    "wheel_filename_metadata_only": "py_spy-0.4.2-py2.py3-none-manylinux_2_5_x86_64.manylinux1_x86_64.whl",
+    "wheel_sha256": "aeb0323409199c785f730645e9f4bb7a7b9ca2c481f2c331a55642b5d13fa52f",
+    "binary_sha256": "9b4d1f39b2a47ae44f4c6a46f615dcc0287d7755beba5065f32391951e07d594",
+    "binary_bytes": 8079336,
+    "prepared_time_utc": "2026-10-23T11:28:49.657808+00:00",
+    "installed_into_environment": false
+  },
+  "raw_artifacts": {
+    "operator_stack.json": {
+      "sha256": "56ba336eb478acc4079978c240cfbf38c335e11a2ae797f089080984bce94147",
+      "bytes": 55255
+    },
+    "operator_stack.stderr.txt": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "operator_stack_manifest.json": {
+      "sha256": "546cff1667bf140bb16ea9fc3d55b35a6f8bec660fb77f207498509459f1d92c",
+      "bytes": 657
+    },
+    "operator_stack_followup.json": {
+      "sha256": "c10e16a1c6caed46fa6bb9d2e7be156162f7f6f9cccb89b5e7d4ffe566c5dccd",
+      "bytes": 58750
+    },
+    "operator_stack_followup.stderr.txt": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "operator_stack_followup_manifest.json": {
+      "sha256": "2aa330ea543f34735663a4394732c31ba9fc128edb69efdf50278500620d472f",
+      "bytes": 648
+    }
+  },
+  "verification": {
+    "frozen_sources_unchanged": 54,
+    "frozen_inputs_unchanged": 29,
+    "model_imported_by_probes": false,
+    "extra_ode_or_dae_calls": 0,
+    "source_solver_or_budget_changed": false,
+    "target_paused_by_stack_probes": false,
+    "numpy_rng_reset": false
+  },
+  "limitations": [
+    "nonblocking memory reads are not atomic;two snapshots agree on positive tiny cap",
+    "operator snapshots are separate from the approved on-ValueError callback;that callback has not fired",
+    "no physical state or full trajectory acceptance inferred",
+    "do not relabel the current live job as failed,terminal,or consumed",
+    "no solver substitution or new numerical budget authorized"
+  ],
+  "temporary_tool_cleanup": {
+    "directory": "scratch/solver_debug_tools",
+    "only_owned_files": [
+      "README.md",
+      "metadata.json",
+      "py-spy"
+    ],
+    "status": "removed after artifact/hash verification;metadata retained in this report"
+  },
+  "parameter_truth_available": false,
+  "verdict_emitted": false,
+  "scheduler_observation_before_followup": {
+    "state": "RUNNING",
+    "elapsed": "03:37:12",
+    "partition": "CPUcompute",
+    "node": "c10",
+    "cpus": 4,
+    "requeue": 0,
+    "restarts": 0
+  },
+  "latest_scheduler_observation": {
+    "state": "RUNNING",
+    "elapsed": "03:52:10",
+    "node": "c10",
+    "cpus": 4,
+    "source": "replacement Luna squeue/sacct poll",
+    "recorded_time_utc": "2026-10-23T11:44:37.239703+00:00"
+  }
+}

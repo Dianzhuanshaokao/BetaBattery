@@ -574,3 +574,13 @@ Luna新增且只拥有joule_mj1_trajectory.py及对应正式测试，根审阅�
 Luna完成限定只读审计并结束：pp26.4.3、pybammsolvers0.6.0的IDAKLU native扩展可加载，空solver可按原1e−7/1e−12构造；没有模型/Simulation构建、setup/create_integrator/一致初值或数值step/solve。现forward与空间平均作用域没有静态Casadi专属限制，RPT支持显式solver_factory；但当前模型与跨solver检查点交接未执行验证。原safe循环与直接IDA在窗口/事件、一致初值及输出采样上不同，内部默认不能逐项当成等价，更换solver仍需新的科学选择/预算。官方外部材料为26.4.2/26.4.4近邻版本及Casadi/SUNDIALS一般接口，精确26.4.3设置以本机源码/构造器为准，见小型solver_interface_audit.json。
 
 根此前向接口代理错误声称当前容差为1e−3，代理按哈希文件指出并经根交叉确认：实际job始终读plating_scale_0p00001的rtol=1e−7/atol=1e−12、网格5/3/5/10/10；1e−3来自另一generic pilot，不是运行配置冲突。d71提交字节、绑定SHA、提交前清单和runtime来源逐项一致，未改配置或源码；只补准确说明和接口证据。最新Luna核实39147 RUNNING/21:22，REST1 step2，仍无时间异常/上下文；继续同一job监控，不据前次13:13耗时预测终态或重跑。
+
+### 39147长时间运行的只读取证与待决策方案
+
+更新规范/会话后，原轮询agent不在当前代理树，根先独立确认39147仍RUNNING/3:31:04、Requeue0/Restarts0，随后恢复同一job的Luna只读监控；没有把丢失代理或查询等待当作job结束。一次原分配内/proc样本确认PID511113约1秒CPU增加1秒、R/R且无IO增量，不能据此证明整场推进或实测全job CPU。节点无现成调试工具、ptrace_scope0；官方PyPI py-spy0.4.2只提取临时独立binary并核wheel/binary SHA，未安装环境。普通网络沙箱拒绝PyPI访问后通过正常require_escalated审批下载，没有绕过自动审查。
+
+原分配内4个只读step39147.0–.3均COMPLETED/0、各0–1秒，无模型/ODE/DAE/代数调用、无目标暂停/信号或源码/solver变更。两次py-spy --nonblocking --locals外部观察间隔276.440419秒，safe循环t3129.460016222147→3129.460016227672，仅增加5.525180313270539e−9模型秒；dt=dt_max均6.821210263296962e−11秒，等于600/2^43及150ULP，count0/solvedTrue。原__add__当前源码313行仍在处理小窗；非原子快照是操作员独立证据，不是已触发原异常回调或物理接受。源码说明同一次safe调用局部上限只减不增，不能期待健康窗口自行恢复600秒；剩余约1559.09模型秒除以该cap约2.286e13，仅作条件窗数、不外推完成墙钟。
+
+[约6.8KB运行诊断](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_failure_context/runtime_diagnostic.json)保留原始repr/解析值/时间/工件SHA及工具来源。两份原栈约114KB、manifest和空stderr本机保留，不force-add原栈；8MB scratch/solver_debug_tools在确认仅本轮三文件并核SHA后逐项删除，可从保留官方URL/摘要恢复。54源/29输入核验未变，常规开发缓存和未知scratch未动。最新Luna确认3:52:10仍RUNNING/REST1、1批尝试/0整场RPT/0M、无时间异常；没有关闭预算。
+
+建议下一决策：允许停止39147（记录operator_stop/CANCELLED，不造SolverError，不复用已耗费预算），转入同一39065接受源态的IDAKLU对照代码开发；原7D/11D/隐态/prior/rtol1e−7/atol1e−12/网格/2e−9mol门保持，明示算法/一致初值/采样差异，不称所有数值设置等价。方法/停止规则属根§7及全局§5.3所需确认，本次只请求方法与代码开发，不授权新求解；完成入口和检查后再给独立数值预算。若保持原方案，继续同一39147至原终态/24h界，不自动停止或重提。

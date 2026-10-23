@@ -1,5 +1,11 @@
 # 完成记录
 
+## 2026-10-23 39147运行中的微小窗口上限证据
+
+**状态：仍RUNNING；获得只读数值行为证据，未获得整步/物理接受。** [运行诊断](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_failure_context/runtime_diagnostic.json)记录两次非阻塞操作员栈快照，276.44秒墙钟仅增加5.525e−9模型秒；两次safe循环dt=dt_max=6.821e−11秒（正值150ULP），count0、solvedTrue，模型目标时刻尚差1559.09秒。源码的本次局部cap只减不增；约2.286e13的剩余量/cap比值不作为墙钟预测。原ValueError/on-error回调未触发，未称其失败或零步长。
+
+原代理会话丢失后先核原job存活再恢复Luna。39147.0–.3四个原分配内只读step均COMPLETED/0（各0–1秒），无模型导入、求解、暂停目标、信号或数值变更；1秒CPU/I/O样本只证明该样本在计算。非原子栈的原文件约114KB留本机，小型含SHA报告入Git。临时8MB py-spy工具未装入pp，确认所有权/依赖后逐项删除，来源及SHA保留；54源/29输入不变，未知scratch和旧native/raw/数组未动。最新3:52:10仍RUNNING/REST1，预算未关闭。停止当前job及IDAKLU方法开发尚需确认，未新增数值预算或后验。
+
 ## 2026-10-23 运行配置说明与IDAKLU接口核验
 
 [只读审计](results/degradation_priors/cell_1_wetted_domain/solver_interface_audit.json)确认pp26.4.3/pybammsolvers0.6.0扩展可加载、空IDAKLU对象可按绑定容差构造，未建立模型/Simulation、未setup/create_integrator/求解。当前forward接口没有静态Casadi限制，但模型可运行性、跨solver状态交接、不同输出采样下的验证等价均未验证。更换算法仍需独立科学确认和预算。
