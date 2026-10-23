@@ -6,6 +6,10 @@
 
 [Slurm入口](slurm/joule_mj1_7d_rpt_pilot.sbatch)已按实时可用模块gnu9/9.3.0、Miniforge/3准备，bash语法通过；[入口正式测试](tests/test_joule_mj1_7d_rpt_pilot.py)改用独立未批准fixture，16项通过（3.34s），不依赖当前真实授权状态。输出[运行索引](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/README.md)已建立；此项只登记授权/运行准备，不是数值通过结论。
 
+单次提交已执行为Slurm39065，source144df58，实时确认RUNNING/CPUcompute/c4、4CPU/24h；Requeue=0、核验Restarts=0。[提交前快照](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_submission.json)保存48源/20输入/4后端/版本，源码输入保持冻结，Luna只读轮询；当前没有终态或完整RPT通过结论。
+
+独立Luna只读审阅确认成功产物可进入显式名义电压/局部比较，不需要补缺测或升级source_matched；没有实际求解验收或7D似然证据。轮询至elapsed5:19仍RUNNING，但尚无summary/运行manifest，stdout/stderr为0 bytes；远端Python PID尚未核实，原因未定。保留同一作业和预算，不因启动观察等待而重提；本阶段仍有活动轮询，非目标完成。
+
 ## 2026-10-23 名义电压代理RPT：方法批准后的代码交付
 
 **状态：experimental；本阶段代码/组件验证完成，实际新协议求解与7D识别未完成。** 用户已批准方法和代码开发，不授权新求解或训练。对应Issue #15保持开放，本轮未向GitHub写入。

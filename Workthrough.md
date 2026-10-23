@@ -482,3 +482,7 @@ SOC源接口已交付并经2项CPU测试RED→GREEN：保留(6,2,18)原始增量
 用户明确批准7e0f256提案的一次CPUcompute/4CPU/24h验证：固定draw942/7D众数/原隐态，最多RPT100尾段20批/74步，全部完成后最多一次M101/6步；每批原边界更新，prior、solver/减步5、网格及2e−9 mol门保持，首次失败停止，不重试/替补、不M102/RPT200/训练，不复用历史预算。配置登记authorization，原false准备合同及开发审计由7e0f256保留。新执行入口复用既有Slurm规范；gnu9/9.3.0与Miniforge/3已实时核验，CPUcompute除c9 draining外有健康节点，共享home剩余约21TB。
 
 批准后未批准门测试因依赖默认false配置而RED，已改用独立未批准fixture，16项该入口检查通过（3.34s），Slurm脚本bash语法通过；生产科学代码不改。输出目录只预置README；提交前manifest另存父目录，避免触发CLI拒绝重复输出。运行源与输入将在提交前冻结，提交后交由Luna只读轮询，预算批准不等于运行通过。
+
+已按批准范围只提交一次Slurm39065，source commit144df582e82f20a10be9d682e86d02a537060efa；实时核验RUNNING/CPUcompute/c4，4CPU/24h，StartTime2026-10-23 09:02:28 cluster local。提交前[独立快照](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_submission.json)冻结48源、20输入、4安装PyBaMM文件和版本；随后只补job绑定及scheduler门，原pre_submission快照时间不变。Slurm默认Requeue=1已对同一job设0，核验Restarts=0，未取消或重提；科学源码/输入保持冻结。GPT-6-Luna-Max已接手只读轮询，实际运行与终态仍待验收。
+
+独立Luna只读契约审阅已结束：确认成功产物可用显式nominal_reference_voltage和require_complete=false进入现有比较器，最多1个RPT100容量、17个0.5C脉冲和1个M101容量；未预测点仍None/mask，RPT100锚点单列，不是全覆盖或posterior。轮询Luna在elapsed5:19仍核实同一job RUNNING/c4，但summary/运行manifest均未生成、两日志均0 bytes；登录端listpids无法证明远端PID，SSH只读ps无返回后仅关闭该查询客户端，未触碰作业。无法据此确定初始化阶段或启动等待原因，不声称DFN已开始或失败，不重提。运行期间只提交索引/提交证据，48运行源和20输入保持原SHA，runtime manifest若记录后续文档HEAD，须与提交前来源角色分开核对。
