@@ -4,7 +4,7 @@
 
 ## 1. 职责与实施边界
 
-单批诊断CLI已有experimental的IDAKLU对照分支，方法/代码开发已获批准，实际数值执行未批准。使用同一SHA接受态与物理合同，容差从绑定base读取；精确限定PyBaMM26.4.3/pybammsolvers0.6.0，空构造的默认options与独立JSON比较。保留通用Solution时间错误观察，Casadi safe调用帧不适用；算法、代数一致初值与输出采样差异显式记录。空构造和替身回归不证明真实五机理模型可积分、跨solver交接或整场RPT通过；入口、合同与边界见[对照索引](../../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_solver_comparison/README.md)。
+单批诊断CLI已有experimental的IDAKLU对照分支，方法/代码开发已获批准；实际单批执行仅限独立合同登记的用户批准范围。使用同一SHA接受态与物理合同，容差从绑定base读取；精确限定PyBaMM26.4.3/pybammsolvers0.6.0，空构造的默认options与独立JSON比较。保留通用Solution时间错误观察，Casadi safe调用帧不适用；算法、代数一致初值与输出采样差异显式记录。空构造和替身回归不证明真实五机理模型可积分、跨solver交接或整场RPT通过；入口、合同与边界见[对照索引](../../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_solver_comparison/README.md)。
 
 本包分两层，**活性等级完全不同，不要混用**。
 

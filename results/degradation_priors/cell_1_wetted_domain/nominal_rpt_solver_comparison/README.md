@@ -2,7 +2,7 @@
 
 ## 状态与范围
 
-方法与代码开发及本次独立单批数值预算均已获用户批准；当前处于提交准备，尚无求解结果。入口仍为 [`joule_mj1_7d_rpt_diagnostic.py`](../../../../scripts/joule_mj1_7d_rpt_diagnostic.py)，合同为 [`joule_mj1_7d_rpt_solver_comparison.json`](../../../../configs/joule_mj1_7d_rpt_solver_comparison.json)，复用现有 Slurm 脚本。准备证据保存在父目录，避免与拒绝覆盖运行产物的入口冲突。
+方法与代码开发及本次独立单批数值预算均已获用户批准；已单次提交为 **39149**，首查 RUNNING/c10/4CPU，20:54:31 集群本地启动，Requeue=0/Restarts=0；尚无终态结果。执行源码 `30f55b2`，提交前55源/31输入/9安装源码及扩展二进制SHA见[提交清单](../nominal_rpt_solver_comparison_submission.json)。入口仍为 [`joule_mj1_7d_rpt_diagnostic.py`](../../../../scripts/joule_mj1_7d_rpt_diagnostic.py)，合同为 [`joule_mj1_7d_rpt_solver_comparison.json`](../../../../configs/joule_mj1_7d_rpt_solver_comparison.json)，复用现有 Slurm 脚本。准备证据保存在父目录，避免与拒绝覆盖运行产物的入口冲突。
 
 只允许从 39065 的 SHA 绑定 RPT100 batch0 接受态开始，执行 batch1 一次、最多四个计划步骤；0 次整场 RPT、0 次 M。39147 已按用户批准终止，记录为 operator_stop/CANCELLED；其取消前 summary、取证和原预算均保留，新合同不消费任何历史余额。
 

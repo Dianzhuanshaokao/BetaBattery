@@ -105,7 +105,7 @@
 
 安装版PyBaMM26.4.3的空间平均独立性检查存在辅助域/变量分母问题，可影响DFN颗粒Li库存与LAM锂账；后续库存门须使用已校验空间平均的实现。项目内修复入口为`src/degradation/joule_mj1_spatial_average.py::corrected_spatial_averages`，覆盖符号构建、参数处理与离散化的完整顺序进程作用域，不编辑安装环境。组件证据不代替修复后的实际DFN验收；旧作业保留原源码/原判定及适用边界，来源见[空间平均审计](results/degradation_priors/cell_1_wetted_domain/parameter_response/response_audit.json)。
 
-名义RPT的单批IDAKLU对照已获方法/代码开发批准，独立合同为`configs/joule_mj1_7d_rpt_solver_comparison.json`，数值执行仍需单独批准。复用原接受态、物理模型/库存门及SHA绑定base容差，冻结实际26.4.3/0.6.0默认选项；算法、一致初值和采样差异必须显式记录，不将接口或替身验证当成实际积分验收。代码状态与准备证据见[对照索引](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_solver_comparison/README.md)。
+名义RPT的单批IDAKLU对照已获方法/代码开发批准，独立合同为`configs/joule_mj1_7d_rpt_solver_comparison.json`，数值执行只以独立合同登记的单独批准范围为准。复用原接受态、物理模型/库存门及SHA绑定base容差，冻结实际26.4.3/0.6.0默认选项；算法、一致初值和采样差异必须显式记录，不将接口或替身验证当成实际积分验收。代码状态与准备证据见[对照索引](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_solver_comparison/README.md)。
 
 ## 5. 后续 Stage B–F 目标合同（尚非 JOULE 完成结果）
 

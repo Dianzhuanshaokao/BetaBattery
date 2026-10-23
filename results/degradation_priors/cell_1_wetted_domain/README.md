@@ -14,7 +14,7 @@ initial_inventory_audit.json由模型离散化后的初态表达式直接计算�
 
 ## 名义RPT独立验证
 
-[IDAKLU单批对照](nominal_rpt_solver_comparison/README.md)的方法/代码已交付，[准备核验](nominal_rpt_solver_comparison_readiness.json)验证9项输入SHA、实际pp空构造的36项默认options及未批准早拒；354项相关回归通过。尚无新数值运行，不能据空接口判定模型或整场RPT通过。新预算与39065/39146/39147的关闭预算独立。
+[IDAKLU单批对照](nominal_rpt_solver_comparison/README.md)的方法/代码已交付，[准备核验](nominal_rpt_solver_comparison_readiness.json)验证9项输入SHA、实际pp空构造的36项默认options及未批准早拒；354项相关回归通过。独立预算现已获批准并单次提交39149，首查RUNNING/c10/4CPU；不能据空接口或提交判定模型/整场RPT通过。新预算与39065/39146/39147的关闭预算独立。
 
 [RPT100尾段→M101](nominal_rpt_pilot/README.md)记录独立39065终态FAILED/1、73:06：0.1C batch0两步及库存门接受，0.5C batch1跨segment时间顺序异常、活动步骤未核实，M0，预算关闭。该新协议使用Fresh电压代理、保留SOC响应，不能重标历史单mode技术链；后续诊断须独立预算，完整RPT、后续区间、跨作业完整RPT重启和7D posterior仍未验收。
 
