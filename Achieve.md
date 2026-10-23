@@ -1,5 +1,16 @@
 # 完成记录
 
+## 2026-10-23 RPT时间顺序诊断：隔离交付与准备核对
+
+**状态：代码与无求解验证完成，已在隔离分支正常提交，主树集成待完成，新数值预算未批准。** 本机`codex/rpt-step-progress`工作区保留步骤start/end观察、普通ValueError可信活动步定位、原时间校验观察器、单批CLI/Slurm/合同及正式测试。原SolverError及原时间数组保留；step-end不代表事件/物理接受，不能回推39065未记录的活动相位。
+
+- 完整12模块 **288 passed，68.15s**。既有response测试所需旧summary以核验SHA的临时实体副本读取，测试后删除副本，原1023190B文件未改；没有放宽project路径guard。旧预算在两工作区均已关闭，其后16项入口检查通过（3.40s）。真实PyBaMM callback接口smoke、实现语法与Slurm bash语法通过。
+- [诊断准备核对](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_diagnostic_readiness.json)约5KB：7输入SHA、186维原生状态、与原失败批次相同的handoff和计划均实际核验；Simulation.solve抛错保护下完成，额外ODE/DAE为0。只证明下一诊断输入可恢复，不证明其数值成功。
+- 新提案只调用原RPT100 batch1一次/4步，0整场RPT/0M，保持原solver/隐态/prior/网格/库存门，不修时间、不重设随机状态，无重试/训练；execution_approved=false，尚未提交作业。
+- 自动审批服务因usage limit未完成git add审查，操作未执行，并非安全性否定；按其明确指令没有绕过检查。Git提交/主树集成因此未完成，已请求用户恢复服务或提供指引。改动与正式测试保留在自有隔离worktree，不能在未提交时删除该目录；无临时测试输入残留，不删历史状态/轨迹/日志。主树仍为f190a4d，完整7D闭环未完成。
+
+服务随后经原正常审批路径恢复，git add与两批本地实现提交均成功，当前准备整理/合入主分支；未变更权限或绕过检查，无需再处理服务恢复问题。准备报告明确区分验证当时的未提交snapshot与恢复状态，新数值合同仍未批准。
+
 ## 2026-10-23 名义RPT独立验证39065终态
 
 **状态：FAILED；预算已关闭，完整名义RPT与7D闭环未通过。** 主作业/ batch exit1:0，CPUcompute/c4，73:06（2026-10-23 09:02:28–10:15:34 cluster local），Requeue=0、Restarts=0。

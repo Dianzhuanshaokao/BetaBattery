@@ -1,0 +1,132 @@
+{
+  "kind": "single_batch_diagnostic_readiness",
+  "recorded_time_utc": "2026-10-23T06:16:51.079289+00:00",
+  "isolated_worktree_relative": "scratch/rpt_step_progress",
+  "execution_approved": false,
+  "numerical_job_submitted": false,
+  "original_39065_budget_closed_in_both_working_trees": true,
+  "verification": {
+    "combined_pytest_passed": 288,
+    "combined_pytest_seconds": 68.15,
+    "test_input_copy_sha_verified_and_removed": true,
+    "temporary_symlink_removed": true,
+    "real_pybamm_callback_smoke_passed": true,
+    "seven_hash_bound_input_artifacts_verified": true,
+    "native_y_shape": [
+      186,
+      1
+    ],
+    "native_state_finite": true,
+    "reconstructed_handoff_equals_original_failed_batch_handoff": true,
+    "mechanical_lam_matches_accepted_source": true,
+    "canonical_batch_equals_original_failed_batch_plan": true,
+    "simulation_solve_guarded": true,
+    "extra_ode_or_dae_calls": 0
+  },
+  "scope": {
+    "source_accepted_batch": 0,
+    "diagnostic_batch": 1,
+    "maximum_rpt_batch_attempts": 1,
+    "maximum_rpt_step_attempts": 4,
+    "maximum_rpt_protocol_attempts": 0,
+    "maximum_m_cycle_attempts": 0,
+    "time_repair_authorized": false,
+    "solver_prior_mesh_state_and_gates_unchanged": true
+  },
+  "source_checkpoint": {
+    "source_run": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot",
+    "source_summary": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/summary.json",
+    "source_manifest": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/source_manifest.json",
+    "source_state": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/rpt100_batch_0_state.pkl",
+    "source_summary_sha256": "dfd1efd4db377e791debe1c64e4f9912cd5a5dd1035feda41a5190da55691336",
+    "source_manifest_sha256": "6c0ca364e0751e8f5c64aa90fb274955dc5c8f82cacbac32615440e365bd712f",
+    "source_state_sha256": "422827c827e996ea6b6361a81039c0377430e56591afcb69f3b88342ac912843",
+    "source_git_head": "cdb43c9d8f0904468141137ae987ec468b9f1fe5",
+    "source_slurm_job_id": "39065",
+    "source_summary_status": "stopped_at_rpt_failure",
+    "source_case": "base",
+    "source_cycle": 100,
+    "source_manifest_role": "source_run_manifest",
+    "source_state_position": "completed_dfn_cycle_before_accepted_boundary_remap",
+    "source_protocol_code": "DMMMM",
+    "full_rpt_protocol_complete": false,
+    "rpt_checkpoint_scope": "protocol_batch",
+    "source_batch_index": 0
+  },
+  "candidate_draw_index": 942,
+  "reference_source": {
+    "relative_path": "raw/relaxation data/F/RAW CSV/F_1.csv",
+    "sha256": "aa4dfd2039ad89921fdd0346f2fe9c502a9daef38bafcbd39bfd2d8ff8bf6bfb",
+    "row_zero_based": 0,
+    "columns_zero_based_by_mode": {
+      "0.1C": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17
+      ],
+      "0.5C": [
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34
+      ]
+    }
+  },
+  "isolated_code_and_contract_sha256": {
+    "src/degradation/joule_mj1_7d_forward.py": "848364c35aca3fd45330ec506dc708a3b98e1801821800721a3f65465c692606",
+    "src/degradation/joule_mj1_wetted_domain_forward.py": "94f465b94360f4515b6a07c946349cf27c35e9f9e1d208f0329b35bd99c16597",
+    "src/degradation/joule_mj1_rpt.py": "9fee6be836ffd243e82237a2be61e227dd9d92c1d5a2ee975118879e4d67735c",
+    "src/degradation/joule_mj1_time_diagnostic.py": "237d2f03ce4be1b9640f1c1b4f03b410a82f7787355151ff53503412176834c6",
+    "scripts/joule_mj1_7d_rpt_pilot.py": "0d3693aae3790f44ad8ead2f97da7e781f88c050ed8bf14ed84786f5d66e381b",
+    "scripts/joule_mj1_7d_rpt_diagnostic.py": "16031f220153e6e7dac15036e2e4b379560d0c45d31be77def565ba0b78666ca",
+    "slurm/joule_mj1_7d_rpt_diagnostic.sbatch": "06faf86ac025e6f8c603faca49f115cdcf98ece7f763ba178079119517d7399d",
+    "configs/joule_mj1_7d_rpt_diagnostic.json": "90bf290da7994c59af58870120d3f9e5f65519dba642ca6f3402a3d0cef0469e"
+  },
+  "verification_snapshot": {
+    "main_git_head": "f190a4d4a6558ec51d9a9ed697b48f73468db39b",
+    "isolated_git_head": "438d7ebe359064a750d94fec7f1c0890dc776e3c",
+    "code_committed": false,
+    "code_integrated_to_main": false
+  },
+  "git_review_recovery": {
+    "normal_review_path_retry_succeeded": true,
+    "recorded_time_utc": "2026-10-23T06:29:14.844046+00:00",
+    "approval_bypassed": false,
+    "integration_pending": true
+  },
+  "historical_service_issue": [
+    "Git staging failed because automatic approval review usage limit prevented review;command was not executed;not a safety rejection",
+    "No bypass attempted;commit,rebase,and integration remain pending service recovery or human guidance"
+  ],
+  "pending_steps": [
+    "integrate committed diagnostic code into main through normal Git review",
+    "explicit new numerical approval before any solve"
+  ]
+}

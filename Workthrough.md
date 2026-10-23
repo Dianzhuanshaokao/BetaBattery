@@ -502,3 +502,13 @@ Luna与根独立核验39065 FAILED/1:0、c4、73:06（09:02:28–10:15:34 cluste
 根完成[7702字节终态审计](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/terminal_audit.json)：48源/20输入/4后端、10数组550时间点的有限值/形状/时序/端点、SHA绑定最终summary的原生loader及单批拒绝M101均通过；未新增ODE/DAE。原生8MB、summary107842B、轨迹12799B与59行stderr保留，完整traceback也摘入小型审计。0.1C锚点容量模型3.184723919Ah对源3.19471Ah，残差−0.009986081Ah；未来容量/RPT/R覆盖仍全0，不是7D posterior验证。execution_approved=false及budget_consumed登记只改变这两个字段，原true配置由144df58恢复；余18批/1M不可复用，关闭门及即使手动翻true也拒绝耗尽预算的检查均实际通过。
 
 运行尚live时已从438d7eb建立自有隔离worktree `scratch/rpt_step_progress`、分支codex/rpt-step-progress，保持主树运行源冻结；Luna拥有forward callback/测试，根拥有Wetted/RPT/CLI接入与测试。补可选step start/end进度和普通ValueError活动步诊断；日志圈号与forward圈号分开，只有step-end复制新鲜experiment_time，step-end不代表物理接受，持久化错误停止且不遮蔽原SolverError。该代码不能回推旧39065未记录的相位。定向与组合替身验证进行中；组合257通过/1个旧response测试因隔离worktree缺受保护结果失败，临时只读symlink又被项目路径边界正确拒绝，已移除链接，待主树真实输入补验，不放宽guard。仅变更可观察性，未改solver/参数/门或重跑。
+
+### 独立单批诊断代码就绪，Git审批服务阻塞
+
+隔离分支补完Wetted/RPT/CLI步骤进度、可信活动步骤定位、原时间校验观察器及独立单批诊断入口/合同；原时间和异常均不修复/替换，observer二级故障不遮原异常，descriptor退出恢复。新合同只从39065已接受batch0的SHA核验状态续接一次batch1、至多4步，0次整场RPT/0M，禁止重跑0.1C、重试/替补、solver/参数/门变化或训练；execution_approved=false。仅有纯数组/static Solution拼接复现一种可能的重复边界路径，未复现39065具体动力学。
+
+在隔离worktree使用SHA核验的旧summary临时实体副本补足既有response测试输入，完整12模块288 passed（68.15s）；副本1023190B已删除、原文件SHA不变，先前symlink也已删除。同步隔离副本的旧39065配置为主树已关闭状态后，16项pilot入口检查再通过（3.40s）；没有新的DFN/DAE、训练或Slurm。真实PyBaMM CallbackList/LoggingCallback接口无求解smoke通过，Slurm脚本bash语法通过。新诊断的7个输入SHA实际核验，原生186维有限；重建handoff及单批计划与39065失败批次输入逐项相同。见[输入准备核对](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_diagnostic_readiness.json)，明确代码尚未提交/合入且新预算未授权。
+
+暂存隔离分支的git add请求被自动审批服务中断：usage limit使review无法完成，命令未执行，服务明确说明这不是安全性拒绝并要求不要绕过审批。未改权限、未改用其他索引/低权限路径规避，也未复制代码到主树代替合入；只完成允许的工作区测试/文档。已向用户说明来源并请求恢复服务或处理指引，Git暂存/提交/合入仍待完成，所有Luna任务均已结束。自有隔离worktree因包含未提交交付物而保留，不删除；下一步先恢复正常Git审查与集成，再冻结新提案并请求独立数值预算，完整7D目标未完成。
+
+随后经原正常审批路径重试git add已成功，服务阻塞解除，未绕过检查、没有把用户未回复当授权；原Git任务授权持续有效。诊断实现已在codex/rpt-step-progress分成步骤定位和单批诊断两批正常提交，准备基于主树已关闭预算的f190a4d整理后快进合入。输入准备报告保留验证当时尚未提交的snapshot字段，另记正常审批恢复；旧39065预算始终关闭，新预算仍false，未执行新数值作业。
