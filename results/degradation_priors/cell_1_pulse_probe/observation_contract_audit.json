@@ -198,7 +198,7 @@
     "conclusion": "Stable first-logged voltages and paper4-point matches support a source-evidenced nominal reference-voltage proxy,not verified exact cycler setpoints."
   },
   "nominal_rpt_proxy_development_proposal": {
-    "development_scientific_assumption_approved": false,
+    "development_scientific_assumption_approved": true,
     "numerical_execution_approved": false,
     "posterior_training_approved": false,
     "source_matched_claim_allowed": false,
@@ -476,7 +476,13 @@
       "7D observation-error/initial-state/11D uncertainty and SBI training contract"
     ],
     "source_pulse_sample_time_alignment_verified": false,
-    "source_time_qualification_changed": false
+    "source_time_qualification_changed": false,
+    "development_authorization": {
+      "source": "explicit human structured reply approving nominal voltage proxy development",
+      "approved_date": "2026-10-22",
+      "contract": "configs/joule_mj1_rpt_protocol.json",
+      "numerical_or_training_execution_authorized": false
+    }
   },
   "verified_source_search_scope": {
     "official_zip_members": 74,

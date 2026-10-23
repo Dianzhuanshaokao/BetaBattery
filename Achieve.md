@@ -1,5 +1,29 @@
 # 完成记录
 
+## 2026-10-23 名义电压代理RPT：方法批准后的代码交付
+
+**状态：experimental；本阶段代码/组件验证完成，实际新协议求解与7D识别未完成。** 用户已批准方法和代码开发，不授权新求解或训练。对应Issue #15保持开放，本轮未向GitHub写入。
+
+| 交付 | 入口与语义 |
+| --- | --- |
+| Fresh34点电压读取 | [joule_mj1_ageing_observation.py](src/degradation/joule_mj1_ageing_observation.py)：只读SHA核验的F_1.csv首行，两倍率各17点；不是已核实的采集端截止事件 |
+| 两mode有序计划 | [joule_mj1_protocol.py](src/degradation/joule_mj1_protocol.py)：完整RPT38批/144步；RPT100条件尾段20批/74步，前缀未模拟显式标注 |
+| 时长/状态/库存与完整完成门 | [joule_mj1_7d_forward.py](src/degradation/joule_mj1_7d_forward.py)、[耦合入口](src/degradation/joule_mj1_wetted_domain_forward.py)与[完整编排](src/degradation/joule_mj1_rpt.py)：REST/2C脉冲须满足时长与电流；每批原物理/库存门，失败停止；0.1C容量观测单列，两mode完成后才放行下一M，RPT500无M501 |
+| 响应/观测与检查点 | [比较器](src/degradation/joule_mj1_7d_comparison.py)保留源SOC/模型SOC响应，R仅描述性比较；[检查点](src/degradation/joule_mj1_checkpoint.py)可显式选择batch_index，单批不能证明整场完成。整场→M现由同一进程完成，整场跨作业重启尚未验收 |
+| 方法与独立预算门 | [已批准方法](configs/joule_mj1_rpt_protocol.json)、[未批准预算](configs/joule_mj1_7d_rpt_pilot.json)、[薄CLI](scripts/joule_mj1_7d_rpt_pilot.py)：同一候选最多20批/74步RPT100尾段＋一次M101，4CPU/24h，首次失败停止，不重试/补抽，不M102/RPT200/训练；未提交Slurm |
+
+### 本次实际验证
+
+- 10个相关测试模块 **244 passed，4.40s**；覆盖真实源读取、计划、步骤构造、事件/库存/序列拒绝、部分观测对齐、JSON发布、checkpoint选择及CLI授权/预算/资源/输入SHA/重复输出/失败停止，包含已有response与cycle_diagnostic入口回归。16个新增/修改Python文件语法解析通过；涉及的新入口亦通过py_compile。
+- draw942的真实参数构建与初态表达式核对在`Simulation.solve`强制抛错保护下完成，无ODE/代数求解：液相Li为0.0049945680000000004 mol、可达孔体积4.1621307606714355e−6 m³，满足原容限。该检查不证明实际RPT收敛或长期守恒。
+- PyBaMM26.4.3真实接口无求解检查构造了RPT100尾段与完整RPT200共218个Step及对应Experiment，显式时长和事件接口均符合预期；仍未实际运行这218步。
+- 完整编排替身记录已进入真实比较API与M来源校验；源/模型SOC可以不同，模型10s电阻不升级为已核实的源样点口径。source_matched、controller_stop_event_verified、source_sample_time_alignment_verified继续false。
+- [开发审计](results/degradation_priors/cell_1_pulse_probe/nominal_rpt_development_audit.json)保存Fresh SHA、计划数、当前实现/合同SHA、初态数值和未验证项；[结果索引](results/degradation_priors/cell_1_pulse_probe/README.md)已更新方法批准状态，7277c0c的原未批准提案及所有历史作业证据保留。
+
+新增文件均为活跃模块/薄CLI/合同/正式测试及小型审计，沿用既有目录，无临时图、源数据副本、权重或新数值结果；未清除历史raw/native/log。下一门为上述独立数值预算的明确授权，方法批准不代替算力批准。完整7D posterior、观测误差/统计训练合同与后续生命周期验证仍待完成。
+
+收尾核查：8份修改Markdown中的276个本地文件链接均存在（按规范跳过本机`.superpowers/`指针）；4份本轮JSON可解析，开发审计绑定的10个实现/合同SHA全部一致，`git diff --check`通过。正式测试和约4KB审计保留；未产生需要清理的一次性图、脚本或数值输出。
+
 ## 任务：使 BetaBattery 项目文档符合全局 AGENTS.md
 
 **状态：** 已完成。

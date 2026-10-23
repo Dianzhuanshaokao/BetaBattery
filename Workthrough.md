@@ -460,3 +460,19 @@ SOC源接口已交付并经2项CPU测试RED→GREEN：保留(6,2,18)原始增量
 在7277c0c提案/38945验收、e53efb8独立参数桥接回归及本轮复核这连续三轮中，同一方法门仍未解除。前两轮分别完成了实际运行验收和独立回归；本轮只读核验工作区干净、提案development/numerical/training批准仍false、38945为COMPLETED/0且47次预算耗尽，squeue无本人活跃作业。不存在可继续轮询的运行，也不能把已结束预算复用为新RPT尝试。
 
 7D校准目录当前只有prior适配，登记的训练入口仍是11D；完整两mode RPT、源R适配与7D统计/训练合同均未完成。现在继续协议开发须决定是否采用34点Fresh首行电压代理、两mode完整完成门及实际SOC响应语义；该选择依据根§7需要明确方法确认，已有异步确认仍待答复。其他不依赖此选择的授权工作已完成，不能通过新增占位层、重复检查或旧条件M链替代目标。当前已满足blocked审计条件，等待该确认或有事件语义的新来源记录；不标记目标完成、不重复提出同一确认，也不新增数值预算。
+
+### 名义电压代理方法获批后的完整RPT开发
+
+用户已明确批准7277c0c方法与代码开发，该确认解除此前阻塞；目标仍为完整7D闭环，新增求解/训练均未授权。规范合同登记在configs/joule_mj1_rpt_protocol.json，source_matched与停止/取样事件资格仍false，保留原prior、11D/隐藏初态、solver及库存门。
+
+实施分四步：①SHA绑定Fresh34电压loader与144步/100圈74步计划；②原forward支持明确时长的REST/2C脉冲，单mode不再放行M；③完整耦合RPT逐batch守账、分开0.1C容量观测与最终M续接、实际SOC/R响应及checkpoint契约；④只做数据/符号/替身组件验证、相关回归和文档收束，再形成独立数值提案。三个Luna分别拥有源/协议、forward、comparison/checkpoint；根线程拥有耦合batch和完整编排模块/其测试，互不覆盖，先RED后GREEN。历史预算/科学输出不复用，开发通过不等于实际RPT或7D posterior验收。
+
+上述四项代码开发已完成。源/协议代理交付；forward与checkpoint代理因额度停止，根线程接手完成契约核对。第一次组合回归186通过/4失败，均为拒绝非法输入时的诊断文本匹配；已修正文本，未放宽门。追加RED复现并修复编排只信accepted标志、布尔0冒充false、最终JSON发布带原生对象、同圈多RPT批次不可显式选择等缺口；时长完成门同时核对final time、请求时长及全轨迹电流，时间相减只容许与端点量级相符的浮点舍入，不放宽solver容差。RPT100专用ParameterValues引导仍检查原固/液锂与孔容量，通用入口不接受伪原生状态。
+
+最终10个相关测试模块244项通过（4.40s），16个修改/新增Python文件语法解析通过；没有调用ODE/DAE或训练。真实draw942初态构建在Simulation.solve抛错保护下读取表达式，液相Li 0.004994568 mol、可达孔体积4.162130761e−6 m³与原边界容限一致。完整编排替身输出已实际通过容量/电阻比较器及M201来源门；这不证明实际144步DFN可求解。小型[开发核对](results/degradation_priors/cell_1_pulse_probe/nominal_rpt_development_audit.json)保存源/实现SHA和验证边界。
+
+新数值入口`scripts/joule_mj1_7d_rpt_pilot.py`与`configs/joule_mj1_7d_rpt_pilot.json`已准备，execution_approved=false、budget_consumed=false。独立提议从相同draw942/7D众数/隐态起点执行RPT100剩余20批/74步，再最多一次M101/6步；每个RPT批次后做同一库存边界更新，原prior/solver/网格/门不变，CPUcompute/4CPU/24h（最多96分配CPU小时），首次失败停止、无补抽/重试，不M102、不RPT200、不训练。CLI拒绝未批准、非指定资源、输入SHA漂移、已耗尽预算和已有输出；逐批保存状态/数组/失败信息，整场完成后才尝试M。方法确认不转作该新预算授权，未提交Slurm。
+
+本轮只新增稳定职责的RPT编排模块、薄CLI、两个JSON合同、对应正式测试和约4KB开发审计，复用既有目录；没有新增源数据/数组/模型权重，也未删改历史raw、native状态、日志和已耗尽预算证据。所有子任务已终态，没有活动轮询。完整7D目标继续：实际名义RPT数值验证、后续区间、观测误差/统计与训练合同、7D posterior均未验收；单批checkpoint可重载，整场跨作业重启尚未开发验收。
+
+收尾增加真实PyBaMM26.4.3步骤接口检查，在solve抛错保护下构造RPT100尾段＋完整RPT200共218个Step与对应Experiment，时长及事件接口通过；不等于实际求解。8份修改Markdown的276个本地文件链接、4个JSON、审计绑定的10个实现/合同SHA和diff-check通过。本轮按源/计划、耦合/观测/状态门、独立预算入口/文档三批本地提交，均关联Refs #15，不push或外写Issue。

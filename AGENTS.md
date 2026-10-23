@@ -101,6 +101,7 @@
 - Joule 的跨电芯共享/分层 7D 结构尚待确认，不能直接将旧“十颗 VITO 共享一组”扩展为 81 颗结论。11D RPT 有效参数与 7D ageing 参数不是同一个 posterior；DVA 不覆盖 SBI eps_s/theta。
 - 目标观测顺序保持 `[SOH,R,LLI,LAM_NE,LAM_PE]`，每通道独立 mask，仅在存在且来源合格时参与 loss。`data/LG_MJ1/observations/cell_1_ageing_observations.json`已冻结cell 1的逐圈容量、RPT容量与RPT100–400实际SOC对齐的源定义脉冲电阻部分通道；LLI/LAM为缺测mask，RPT500电阻排除，脉冲选中电压样点不是已核实的10秒末端。该快照不定义模型同口径R、误差尺度或7D likelihood。既有 VITO Student-t（ν=4、reference 对齐、逐通道尺度/等权）属于后线实现，不直接迁移为Joule科学合同。
 - 名义 M/D/H 协议可支撑明确标注假设的前向研究，不是公开的连续 ageing waveform。RPT 准备状态、静置、日历时间及其退化未复原前，不称为真实长期精确重放/已识别 7D。最终候选须回到真实 P2D 验证。
+- 名义RPT电压代理方法已获单独开发确认，合同为`configs/joule_mj1_rpt_protocol.json`：用SHA核验的Fresh两倍率各17个首行电压作CC截止代理，实际SOC保留为响应；通常两mode144步，RPT100从有效0.1C放电起点执行剩余74步，未执行前缀显式标注。0.1C容量观测与整场完成后M续接分开，旧单mode放电或单批检查点不得放行下一M。source_matched及停止/取样事件资格保持false；该方法批准仅覆盖代码开发，不授权任何新数值预算或训练。
 
 安装版PyBaMM26.4.3的空间平均独立性检查存在辅助域/变量分母问题，可影响DFN颗粒Li库存与LAM锂账；后续库存门须使用已校验空间平均的实现。项目内修复入口为`src/degradation/joule_mj1_spatial_average.py::corrected_spatial_averages`，覆盖符号构建、参数处理与离散化的完整顺序进程作用域，不编辑安装环境。组件证据不代替修复后的实际DFN验收；旧作业保留原源码/原判定及适用边界，来源见[空间平均审计](results/degradation_priors/cell_1_wetted_domain/parameter_response/response_audit.json)。
 

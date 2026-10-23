@@ -91,6 +91,8 @@ RPT100的11D联合posterior draw锚定有效电化学参数和`theta_n/theta_p`�
 
 该续接现已获用户明确批准并单次提交38945，授权提交bcfc487；32源/11输入/4安装backend的清单在提交前写入核验。首查RUNNING/c11/4CPU，不代表已完成47圈，运行依赖保持冻结，Luna负责只读轮询；未重提或复用旧预算。
 
-[38945终态审计](cell_1_wetted_domain/continued_trajectory/trajectory_audit.json)确认47M/0RPT全部接受/保存，44分52秒；282步/1410数组、47native SHA与跨圈交接及最后186维状态消费通过。最大逐圈Li余额6.48e−13 mol，99圈技术链累计−4.42e−11 mol；未来容量99/400，未来RPT0/4、R0/102。预算关闭、未M200/重试，初始I/O等待和告警不改写为故障。该技术链未包含完整RPT100的0.5C段，不升级为源生命周期或7D posterior；下一方法提案仍待确认。
+[38945终态审计](cell_1_wetted_domain/continued_trajectory/trajectory_audit.json)确认47M/0RPT全部接受/保存，44分52秒；282步/1410数组、47native SHA与跨圈交接及最后186维状态消费通过。最大逐圈Li余额6.48e−13 mol，99圈技术链累计−4.42e−11 mol；未来容量99/400，未来RPT0/4、R0/102。预算关闭、未M200/重试，初始I/O等待和告警不改写为故障。该技术链未包含完整RPT100的0.5C段，不升级为源生命周期或7D posterior。
+
+[Fresh电压代理与完整名义RPT](cell_1_pulse_probe/README.md#名义rptfresh电压代理与两mode完成门)的方法/代码开发已获确认，144步两mode计划、逐批耦合、SOC响应、单批checkpoint和M完成门已有组件实现；100圈从原11D有效放电起点执行剩余74步。新独立pilot预算仍为false，尚无该完整协议的实际DFN结果，不复用38945或历史预算；来源、限制与入口见该索引。
 
 [38694脉冲回归终态](cell_1_pulse_whole_cell_handoff/README.md#终态与预算)为24h TIMEOUT，无summary/轨迹；0.1C/0.5C实际模式与停止阶段均不可定位，没有模型R结果。预算耗尽、不自动重提。终态后已集成forward原始SolverError捕获9f64827（22项组件/替身检查），未改变本次历史结论。

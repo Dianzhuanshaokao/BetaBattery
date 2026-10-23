@@ -22,7 +22,9 @@ Casadi safe、`rtol=atol=1e-3`、`x_n=x_p=r_n=r_p=20`、`x_s=10` 是当前 0.1C 
 
 `li2025_7d_parameters.py` 是参数运行层：从唯一 JSON 读取 log10 三角边际，当前按独立边际抽样，提供显式 RNG、坐标编解码、已有 PyBaMM 键的严格赋值、25 °C 固定上下文及机理选项。死锂衰减和镀锂/剥离速率经 PyBaMM 26.4.3 O'Kane 函数桥接进入 DFN 所需键；这是明确的公式迁移假设，Li2025 定制实现等价与完整 MJ1 标定仍未验收。组件回归位于 `tests/test_li2025_7d_parameters.py`：18项覆盖严格键、显式SEI参考厚度和非众数参数依赖；三个桥接表达式与本机26.4.3官方函数的符号ID一致，见[桥接审计](../../results/degradation_priors/li2025_7d_parameter_bridge_audit.json)。这只验证公式/接口，不证明完整DFN等价、非25°C物理有效性或7D可辨识性。配置未登记参数相关结构；独立边际只实现现有 prior contract，不表示已完成 Joule 标定。此层不自动补齐 MJ1 ageing 参数或潜状态，forward技术运行由显式候选组装及结果索引另行登记，7D posterior仍未交付。
 
-`joule_mj1_7d_fixed_parameters.py` 仅在显式11D joint draw、7D向量和100圈机理/储液状态下组装来源标注的迁移候选；`joule_mj1_7d_forward.py` 负责RPT100–500名义放电与单个M循环的事件/状态续接，后续RPT要求显式SOC脉冲后满充原生Solution；`joule_mj1_dryout.py` 为外部Li/EC/液量账的保守变体，未直接改写固定电极宽度。这些模块仍属实验性；参数键齐全、死锂初值已注入或单循环求解成功，均不能替代完整干涸耦合、7D识别和101–500圈闭环。
+`joule_mj1_7d_fixed_parameters.py`仅在显式11D joint draw、7D向量和100圈机理/储液状态下组装来源标注的迁移候选；`joule_mj1_7d_forward.py`执行单个M循环、明确时长的REST/脉冲及名义RPT子批次。旧`run_rpt_discharge_conditioning`只证明0.1C完整放电子段，`next_m_cycle=None`，不得用于新完整RPT续接。`joule_mj1_rpt.py::run_cell_1_nominal_rpt`使用SHA绑定的Fresh34个首行电压代理，按`joule_mj1_protocol.py`的两mode计划逐批守账：通常144步/38批；RPT100从已确认有效0.1C放电起点条件化，执行74步/20批，未执行的前缀必须显式标注。0.1C容量记录与最终两mode完成事件分开，完整成功后才放行下一M，RPT500无M501。模型SOC按官方充入量标签公式作为响应，不能强制等于老化源SOC；源首行停止事件与脉冲取样时刻仍未核实，source_matched保持false。方法批准不授权新求解，数值入口须另有独立预算。
+
+共享checkpoint读取器允许显式选择RPT的batch_index，但单批末态只具有技术续接资格，不能单独证明整场RPT完成；当前整场完成后的M交接由同一进程的完整编排完成。历史单mode→M技术链的源码/证据保留，不重标为新协议。`joule_mj1_dryout.py`为外部Li/EC/液量账的保守变体，未直接改写固定电极宽度。上述模块仍属实验性；组件检查、参数键齐全、初态已注入或单循环求解成功，均不能替代完整机理等价、7D识别和101–500圈闭环。
 
 `joule_mj1_dryout_observables.py` 只从已完成的一段DFN Solution提取孔隙率、Li库存、总锂/副反应损失及SEI/裂纹面、正负极LAM损失，并报告库存与机理账残差；残差暂不设为科学通过门。`scripts/joule_mj1_7d_lithium_audit.py`能从已有SHA核验Solution的状态向量补读LAM并审计旧结果。PyBaMM当前模型没有动态EC物质量，不能从其轨迹伪造溶剂账。多循环拼接Solution须先选出一个完整cycle再交给该入口，避免把RPT与M的增量混算。
 

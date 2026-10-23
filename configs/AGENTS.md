@@ -1,5 +1,9 @@
 # configs/ 配置合同目录
 
+## 名义RPT方法与独立验证预算
+
+`joule_mj1_rpt_protocol.json`登记已获用户确认的方法/代码开发范围：Fresh首行电压代理、两mode完成门及SOC响应语义；不授权新增求解或训练。`joule_mj1_7d_rpt_pilot.json`为独立且尚未批准的数值提案，SHA绑定原draw942/7D众数/隐态候选、可达域与prior及方法合同；最多一次RPT100条件尾段（20批/74步）和一次M101，原solver/网格/库存门不变，每个RPT批次后做相同边界更新，4CPU/24h。失败停止、不重试/替补，不M102、不RPT200、不训练，不复用历史预算。执行门在输入/backend/输出前，重复输出拒绝，消费入口为`scripts/joule_mj1_7d_rpt_pilot.py`。
+
 继承根 `AGENTS.md`。本文件只定义本目录的边界、命名与现行清单；长运行历史、作业结论、验收数值一律写在根 `AGENTS.md` / `README.md` / `results/SBI_0.1C/README.md`，不在此复制。
 
 ## 1. 职责与边界
