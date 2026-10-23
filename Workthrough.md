@@ -530,3 +530,5 @@ Luna与根独立核验39065 FAILED/1:0、c4、73:06（09:02:28–10:15:34 cluste
 ### 独立单批诊断预算获批，恢复执行
 
 用户明确批准已发出的独立单批合同，解除此前授权阻塞；旧Git审批服务问题也已获回复，但该服务已恢复，不重复执行已完成Git操作。当前只授权从39065接受batch0重载并按原边界映射后调用batch1一次/最多4步，0整场RPT/0M；CPUcompute/4CPU/24h且no-requeue，原prior/11D/7D/隐态/solver减步5/网格/2e−9 mol门不变，仅记录原步骤与时间校验，不修时间、不重试/补抽/训练，不复用历史预算。合同登记authorization；module avail已实时核验gnu9/9.3.0、Miniforge/3，CPUcompute up且有空闲节点，共享home剩余约21TB。下一步冻结并核验本次源码/输入/后端，单次提交后交由Luna只读轮询；尚无新数值结果。
+
+已按批准仅提交一次39146，执行源775521d；2026-10-23 14:59:49集群本地开始，实时首查RUNNING/CPUcompute/c10/4CPU、24h、Requeue=0/Restarts=0。[提交前快照](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_diagnostic_submission.json)在sbatch前落盘重读核验52源/27输入/5安装PyBaMM源码与原版本；其后只绑定job与scheduler时点。合同科学字段与bc98164一致，仅execution_approved和authorization变化，7项绑定输入匹配，输出仅README后才提交。Luna已接手只读轮询，根冻结运行源/输入；尚无步骤完成或物理接受声明。

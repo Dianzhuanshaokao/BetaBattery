@@ -2,8 +2,8 @@
   "kind": "single_batch_diagnostic_readiness",
   "recorded_time_utc": "2026-10-23T06:16:51.079289+00:00",
   "isolated_worktree_relative": "scratch/rpt_step_progress",
-  "execution_approved": false,
-  "numerical_job_submitted": false,
+  "execution_approved": true,
+  "numerical_job_submitted": true,
   "original_39065_budget_closed_in_both_working_trees": true,
   "verification": {
     "combined_pytest_passed": 288,
@@ -126,7 +126,7 @@
     "No bypass attempted;commit,rebase,and integration remain pending service recovery or human guidance"
   ],
   "pending_steps": [
-    "explicit new numerical approval before any solve"
+    "observe39146 terminal state;verify actual artifacts and close consumed independent budget"
   ],
   "integration": {
     "branch": "codex/7d-degradation-parameters",
@@ -151,5 +151,12 @@
     "remaining_ignored_files_were_only_python_and_pytest_caches": true,
     "branch_retained": "codex/rpt-step-progress",
     "historical_run_data_states_and_logs_preserved": true
+  },
+  "execution_authorization": {
+    "source_commit": "775521d",
+    "slurm_job_id": "39146",
+    "status": "submitted",
+    "historical_verification_snapshot_preserved": true,
+    "authorization_only_config_change_from_verified_contract": true
   }
 }

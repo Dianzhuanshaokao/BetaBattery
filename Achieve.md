@@ -2,7 +2,9 @@
 
 ## 2026-10-23 独立单批诊断执行授权
 
-用户已明确批准本次固定1批/最多4步、0整场RPT/0M独立诊断，配置authorization已登记，授权阻塞解除。原科学设置与库存门保持，CPUcompute/4CPU/24h、no-requeue、无重试/补抽/时间修复/训练；39065预算保持关闭。实时模块/分区/共享home检查通过，尚未提交新作业，批准不等于数值通过。
+用户已明确批准本次固定1批/最多4步、0整场RPT/0M独立诊断，配置authorization已登记，授权阻塞解除。原科学设置与库存门保持，CPUcompute/4CPU/24h、no-requeue、无重试/补抽/时间修复/训练；39065预算保持关闭。实时模块/分区/共享home检查通过，批准不等于数值通过。
+
+独立诊断已单次提交为39146，执行源775521d；首查RUNNING/c10/4CPU、24h、Requeue=0/Restarts=0，集群本地14:59:49启动。[52源/27输入/5安装源码提交前快照](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_diagnostic_submission.json)实际落盘重读通过，提交后仅补job/scheduler信息。Luna只读轮询中，未新增重试、求解结果或后验结论；源及输入冻结。
 
 ## 2026-10-23 RPT时间顺序诊断：主树交付与准备核对
 
