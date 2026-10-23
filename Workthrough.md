@@ -615,3 +615,5 @@ Luna完成限定只读审计并结束：pp26.4.3、pybammsolvers0.6.0的IDAKLU n
 独立IDAKLU单批作业已单次提交为39149，执行源码30f55b2；[提交清单](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_solver_comparison_submission.json)在sbatch前落盘重读核验55源/31输入/9安装源码及pybammsolvers二进制，随后仅补job/scheduler。首查RUNNING/c10/4CPU、20:54:31本地启动、24h、Requeue0/Restarts0；尚无数值接受结论，Luna已接手只读轮询，运行依赖冻结。
 
 39149运行manifest的49源、批准配置/9输入、git head30f55b2、实际effective solver及未重设NumPy RNG记录已与提交前清单核对；早期只读summary为REST1 step2/4、1批/2步尝试、0整场RPT/0M，无最终异常或接受结论。
+
+轮询代理误用Codex线程消息工具，目标误填Slurm号39149、正文ignore；自动审批拒绝原因明确为用户只授权只读轮询、未授权线程消息且可能干扰运行。操作未发送、没有影响Slurm；根已限制代理仅用Slurm查询/本机读取并如实告知用户，不重试该外部写入。
