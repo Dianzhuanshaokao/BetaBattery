@@ -1,5 +1,9 @@
 # 完成记录
 
+## 2026-10-23 IDAKLU独立单批执行授权
+
+用户现已明确批准独立IDAKLU单批对照预算；配置仅更新execution_approved/execution_authorization，其余物理/solver默认选项/范围与已验证b59b5ae不变。实时CPUcompute up、六节点idle，gnu9/9.3.0及Miniforge/3可用，本人squeue为空、home余约21TB。准备证据保留批准前快照，不重标为本次数值结果；将先固化授权源码和完整源/输入/安装backend清单，再单次提交，不复用任何关闭预算。
+
 ## 2026-10-23 IDAKLU单批对照代码与无求解核验
 
 **状态：experimental；方法/代码交付，数值执行未批准。** [原CLI](scripts/joule_mj1_7d_rpt_diagnostic.py)新增IDAKLU purpose，复用现有Slurm；[独立合同](configs/joule_mj1_7d_rpt_solver_comparison.json)绑定39065接受batch0、39147终态/微小窗口证据及同一base/prior/方法。只提议batch1一次最多4步、0整场RPT/0M；execution_approved=false，不复用旧余额。保留原11D/7D/隐态/网格/库存门，容差直接读取绑定base的1e−7/1e−12，算法/一致初值/采样差异在manifest明确记录。

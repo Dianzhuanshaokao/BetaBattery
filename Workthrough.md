@@ -609,3 +609,5 @@ Luna完成限定只读审计并结束：pp26.4.3、pybammsolvers0.6.0的IDAKLU n
 [输出目录](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_solver_comparison/README.md)仅README，约6.6KB准备JSON置父目录以满足输出拒绝门。CLI/正式回归/独立合同为活跃入口保留；已有raw/native/日志/原summary与证据未改，临时测试目录自动清理，无新科学数组或永久调试工具。根/配置/模块规范及README同步，科学prior/物理值/接受门不变。下一步只请求独立1批最多4步/0整场RPT/0M、CPUcompute4CPU24h/no-requeue预算；批准前不提交求解，不复用历史预算。完整RPT、7D统计/训练合同、posterior及候选P2D闭环仍未完成。
 
 本批收尾核验298个本地Markdown文件目标、准备JSON/源与输入SHA、现有Slurm bash语法及diff-check通过。代码/合同/正式回归已提交b59b5ae（Refs #15）；准备报告约6.8KB、合同5.3KB、新目录README2.2KB均保留，无大数组/原生状态复制或新求解。
+
+用户现已明确批准独立IDAKLU单批对照预算；配置仅更新execution_approved/execution_authorization，其余物理/solver默认选项/范围与已验证b59b5ae不变。实时CPUcompute up、六节点idle，gnu9/9.3.0及Miniforge/3可用，本人squeue为空、home余约21TB。准备证据保留批准前快照，不重标为本次数值结果；将先固化授权源码和完整源/输入/安装backend清单，再单次提交，不复用任何关闭预算。
