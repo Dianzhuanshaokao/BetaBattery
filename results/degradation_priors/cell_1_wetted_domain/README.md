@@ -14,4 +14,4 @@ initial_inventory_audit.json由模型离散化后的初态表达式直接计算�
 
 ## 名义RPT独立验证
 
-[RPT100尾段→M101](nominal_rpt_pilot/README.md)登记已单独批准的一次20批/74步RPT尾段与至多一次M101，保持原候选、solver和库存门；尚未形成数值通过结论。该新协议使用Fresh电压代理、保留SOC响应，不能重标历史单mode技术链；后续区间、跨作业完整RPT重启和7D posterior仍未验收。
+[RPT100尾段→M101](nominal_rpt_pilot/README.md)记录独立39065终态FAILED/1、73:06：0.1C batch0两步及库存门接受，0.5C batch1跨segment时间顺序异常、活动步骤未核实，M0，预算关闭。该新协议使用Fresh电压代理、保留SOC响应，不能重标历史单mode技术链；后续诊断须独立预算，完整RPT、后续区间、跨作业完整RPT重启和7D posterior仍未验收。

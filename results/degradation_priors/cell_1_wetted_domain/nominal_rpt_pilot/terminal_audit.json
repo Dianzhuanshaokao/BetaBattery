@@ -1,0 +1,159 @@
+{
+  "kind": "terminal_nominal_rpt_pilot_failure_audit",
+  "recorded_time_utc": "2026-10-23T02:29:35.287981+00:00",
+  "slurm": {
+    "job_id": 39065,
+    "state": "FAILED",
+    "exit_code": "1:0",
+    "node": "c4",
+    "start_cluster_local": "2026-10-23T09:02:28",
+    "end_cluster_local": "2026-10-23T10:15:34",
+    "elapsed_seconds": 4386,
+    "allocated_cpus": 4,
+    "allocated_wall_core_hours": 4.873333333333333,
+    "whole_job_actual_cpu_usage_verified": false,
+    "requeue_enabled": false,
+    "restarts": 0,
+    "read_only_diagnostic_steps": [
+      "39065.0",
+      "39065.1"
+    ]
+  },
+  "source": {
+    "submission_git_head": "144df582e82f20a10be9d682e86d02a537060efa",
+    "runtime_git_head": "cdb43c9d8f0904468141137ae987ec468b9f1fe5",
+    "frozen_sources_verified": 48,
+    "input_artifacts_verified": 20,
+    "installed_backend_files_verified": 4,
+    "runtime_sources_matched_pre_submission": 46,
+    "installed_solution_file_inspected_after_failure": {
+      "relative_to_pybamm": "solvers/solution.py",
+      "sha256": "fdfed9c8a6be22859ed9dd43968189828abdbf9c26bd72122c65adaa939f9f91"
+    }
+  },
+  "budget_consumption": {
+    "rpt_protocol_attempts": 1,
+    "rpt_batch_attempts": 2,
+    "accepted_rpt_batches": 1,
+    "verified_completed_rpt_steps": 2,
+    "failed_batch_step_calls_exactly_known": false,
+    "m_cycle_attempts": 0,
+    "retry_or_replacement_attempts": 0,
+    "unused_planned_rpt_batches": 18,
+    "unused_planned_m_cycles": 1,
+    "unused_budget_reusable": false
+  },
+  "accepted_prefix": {
+    "batch_index": 0,
+    "kind": "full_discharge",
+    "mode_c_rate": 0.1,
+    "completed_events": 2,
+    "capacity_ah": 3.184723918983706,
+    "whole_cell_lithium_residual_mol": -1.3405665466592609e-12,
+    "native_y_shape": [
+      186,
+      1
+    ],
+    "terminal_summary_native_load_verified": true,
+    "single_batch_m101_handoff_rejected": true
+  },
+  "failure": {
+    "batch_index": 1,
+    "mode_c_rate": 0.5,
+    "nominal_soc_pct": 40,
+    "planned_steps": 4,
+    "verified_completed_events": 0,
+    "message": "ValueError: The `all_ts` time vector must be strictly increasing across all segments of the sub-solutions.",
+    "traceback": "Traceback (most recent call last):\n  File \"/home/zxsun/BetaBattery/src/degradation/joule_mj1_7d_forward.py\", line 852, in _run\n    solution = simulation.solve(**kwargs)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/simulation/simulation.py\", line 959, in solve\n    step_solution = solver.step(\n                    ^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/base_solver.py\", line 1483, in step\n    solution = self._integrate(model, t_eval, [model_inputs], t_interp)[0]\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/base_solver.py\", line 773, in _integrate\n    new_solution = self._integrate_single(\n                   ^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/casadi_solver.py\", line 313, in _integrate_single\n    solution = solution + current_step_sol\n               ~~~~~~~~~^~~~~~~~~~~~~~~~~~\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/solution.py\", line 1118, in __add__\n    new_sol = Solution(\n              ^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/solution.py\", line 262, in __init__\n    self._ensure_sorted_t(all_ts, \"all_ts\")\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/solution.py\", line 391, in _ensure_sorted_t\n    raise ValueError(\nValueError: The `all_ts` time vector must be strictly increasing across all segments of the sub-solutions.\n",
+    "solver_error_event": null,
+    "reported_failed_active_phase": null,
+    "actual_active_experiment_step_verified": false,
+    "all_step_results_missing_solution": true,
+    "known_location": "CasadiSolver._integrate_single appending current_step_sol to accumulated Solution;Solution._ensure_sorted_t rejects cross-segment ordering",
+    "offending_time_arrays_available": false,
+    "physical_or_numerical_root_cause_determined": false
+  },
+  "trajectory_verification": {
+    "arrays": 10,
+    "time_samples_across_verified_steps": 550,
+    "finite_shape_time_and_endpoint_checks_passed": true,
+    "failed_batch_trajectory_available": false
+  },
+  "descriptive_comparison": {
+    "alignment_basis": "nominal_reference_voltage",
+    "require_complete": false,
+    "compared_point_counts": {
+      "cycling_discharge_capacity_ah": 0,
+      "rpt_discharge_capacity_ah": 1,
+      "pulse_resistance_ohm": 0
+    },
+    "future_compared_point_counts": {
+      "cycling_discharge_capacity_ah": 0,
+      "rpt_discharge_capacity_ah": 0,
+      "pulse_resistance_ohm": 0
+    },
+    "rpt100_is_conditioning_anchor": true,
+    "rpt100_source_capacity_ah": 3.19471,
+    "rpt100_model_capacity_ah": 3.184723918983706,
+    "rpt100_model_minus_source_ah": -0.009986081016294168,
+    "likelihood_defined": false,
+    "parameter_truth_available": false,
+    "verdict_emitted": false
+  },
+  "artifacts": {
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/summary.json": {
+      "sha256": "dfd1efd4db377e791debe1c64e4f9912cd5a5dd1035feda41a5190da55691336",
+      "bytes": 107842
+    },
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/source_manifest.json": {
+      "sha256": "6c0ca364e0751e8f5c64aa90fb274955dc5c8f82cacbac32615440e365bd712f",
+      "bytes": 6448
+    },
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/trajectories.npz": {
+      "sha256": "4a97fd5c997bf5b8a886b79c213aa7bb14540a91dee6a5911389abdae2a9a5ba",
+      "bytes": 12799
+    },
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/execution_claim.json": {
+      "sha256": "dc307653d2c2306599a4b5e71871df1467959ae2e7945267dd3be6d57d2c9c93",
+      "bytes": 110
+    },
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/rpt100_batch_0_state.pkl": {
+      "sha256": "422827c827e996ea6b6361a81039c0377430e56591afcb69f3b88342ac912843",
+      "bytes": 8004851
+    },
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/runtime_diagnostic.json": {
+      "sha256": "80343eed5c0c5e5425bd185c7a2f458091cbbb6353f8d557d9847cf7345613bb",
+      "bytes": 2504
+    },
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_submission.json": {
+      "sha256": "56dbcf11b3de38b08141d5b27d19a4684771175588d4489916dfe9ff326924ad",
+      "bytes": 10500
+    },
+    "slurm_logs/mj1_7d_rpt-39065.out": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "slurm_logs/mj1_7d_rpt-39065.err": {
+      "sha256": "43b4df10d94f74538ea6ac39cf53ef2706c331d4f8dd32cf2fb81e2027786693",
+      "bytes": 3649
+    }
+  },
+  "stderr": {
+    "lines": 59,
+    "all_text_reviewed": true,
+    "warnings_not_used_as_standalone_failure_cause": true
+  },
+  "extra_ode_or_dae_calls_in_this_audit": 0,
+  "posterior_training_executed": false,
+  "configuration_closeout": {
+    "execution_approved": false,
+    "budget_consumed": true,
+    "changed_fields": [
+      "budget_consumed",
+      "execution_approved"
+    ],
+    "execution_contract_commit": "144df582e82f20a10be9d682e86d02a537060efa",
+    "execution_contract_sha256": "d8d65c8bcc71eeaec359b1b9414b8df27815217fff9c1d8ccff18a5b93f08458",
+    "closed_contract_sha256": "46232cc956afca1bcad350fb9859acaf03fc630111c0f1c8ca307dc3e662653e"
+  }
+}

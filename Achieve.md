@@ -1,5 +1,17 @@
 # 完成记录
 
+## 2026-10-23 名义RPT独立验证39065终态
+
+**状态：FAILED；预算已关闭，完整名义RPT与7D闭环未通过。** 主作业/ batch exit1:0，CPUcompute/c4，73:06（2026-10-23 09:02:28–10:15:34 cluster local），Requeue=0、Restarts=0。
+
+- 实际1次RPT协议/2批尝试，batch0的0.1C放电2/2事件及原库存门接受；batch1的0.5C四步批次失败，M0，无重试/替补。余18批/1M不可复用，当前合同execution_approved=false、budget_consumed已记账；原批准合同由144df58保存，关闭只改变这两个字段。
+- 原始异常为Solution的all_ts跨segment严格递增检查ValueError，完整traceback落在CasadiSolver._integrate_single的Solution追加。failed_active_phase/solver_error_event均未知，四个计划步骤缺失solution，不能据第一条缺失记录判定实际失败步骤或精确时间根因。
+- [终态审计](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/terminal_audit.json)7702B保存源码/输入/后端校验、完整traceback与产物SHA；10数组/550时间点的有限值、形状、严格时序和端点通过，186维原生状态经最终summary绑定loader重载，单批状态拒绝M101。完整stdout/stderr已读，59行stderr保留数值告警；两个只读srun诊断步骤不计为RPT/M或新作业。
+- 已接受的0.1C容量实际进入比较器：源3.19471Ah、模型3.184723919Ah，模型减源−0.009986081Ah；仅是RPT100条件锚点描述，未来循环/RPT容量/R覆盖均0，likelihood/真值/判定仍false。无额外DFN/DAE或训练。
+- 原生状态8004851B、summary107842B、轨迹12799B和原日志均保留本机；只提交小型报告/索引，不清理失败或历史数据。下一步补活动步骤和违规时间向量的纯观察诊断，再拟独立数值预算；不重用旧次数。
+
+隔离分支codex/rpt-step-progress已开发步骤callback与普通ValueError活动相位定位，主工作区在39065运行期间未改科学源；该开发不能追溯补出旧运行缺失的相位。组合验证257项通过，一个旧response测试依赖未纳入Git的旧summary而在隔离环境失败，临时链接触发路径边界拒绝并已删除，待主树真实输入补验；未伪称全部通过或新增求解。
+
 ## 2026-10-23 名义RPT独立授权、提交与运行前缀
 
 用户已明确批准7e0f256准备的独立预算：固定draw942/7D众数/原隐态，一次RPT100尾段至多20批/74步，完整成功后一次M101/6步，CPUcompute/4CPU/24h，原prior、solver/减步5、网格及库存门不变，首次失败停止，不重试/替补、不M102/RPT200/训练。配置只变更execution_approved与authorization；原未批准合同和开发审计保持Git历史快照，历史预算不复用。

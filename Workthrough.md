@@ -494,3 +494,11 @@ elapsed22:36时Luna仍确认RUNNING/c4，只有1批接受，首个0.5C四步批�
 下一轮继续同一live job，最近Luna实际核对elapsed26:18仍RUNNING/c4、接受1批2步、M尝试0；running条目的索引在内嵌batch.batch_index，确认为1。根对c4作一次20秒上限的SSH只读ps查询，超时退出124、未得到PID，未新建srun或控制job。独立Luna数值审阅已结束：安装版PyBaMM26.4.3 safe模式将时间网格减去t_min，故stderr极小t/h只反映当前CasADi窗口，不能证明协议绝对时间不推进；max_step_decrease_count=5约束外层连续积分减步，不是IDAS hmin。代码缺少显式正dt下限属于静态风险，不是当前job原因证据。终态归因须读calculate_consistent_state/减步耗尽/NamedForwardEventError对应完整traceback与failed_active_phase/step_results；没有修改solver或重复求解，当前为verified wait。
 
 SSH/sstat没有有效进程数据后，根在39065原分配内只读运行ps与stdlib /proc采样，39065.0/.1各2秒COMPLETED/0；无新job、无模型导入/ODE/DAE或预算重试。确认Python907839为运行态，1.0013346秒样本CPU增加1.0秒、读写计数0，累计进程CPU1878.37秒不是整场CPU统计；仅排除该样本的I/O睡眠，不能证明协议全局时间推进。Luna在elapsed43:42仍确认主job RUNNING/c4，batch0已接受2步、batch1未终态、M0。[小型诊断JSON](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/runtime_diagnostic.json)保留查询范围/两个step/限制，原源和输入继续冻结，不再重复SSH/进程诊断；继续由Luna轮询至批次/失败/终态变化。
+
+### 39065终态、预算关闭与诊断缺口
+
+Luna与根独立核验39065 FAILED/1:0、c4、73:06（09:02:28–10:15:34 cluster local），Requeue=0/Restarts=0；轮询已结束。实际1次RPT协议、2批尝试，只有batch0的2个事件接受，batch1四条missing_step_solution，M0，无重试。原异常是CasadiSolver._integrate_single拼接Solution时的跨segment all_ts顺序ValueError；solver_error_event和failed_active_phase均未捕获，不能把第一条缺失步骤宣称为真实失败相位，违规时间数组与物理/数值根因仍缺证据。
+
+根完成[7702字节终态审计](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/terminal_audit.json)：48源/20输入/4后端、10数组550时间点的有限值/形状/时序/端点、SHA绑定最终summary的原生loader及单批拒绝M101均通过；未新增ODE/DAE。原生8MB、summary107842B、轨迹12799B与59行stderr保留，完整traceback也摘入小型审计。0.1C锚点容量模型3.184723919Ah对源3.19471Ah，残差−0.009986081Ah；未来容量/RPT/R覆盖仍全0，不是7D posterior验证。execution_approved=false及budget_consumed登记只改变这两个字段，原true配置由144df58恢复；余18批/1M不可复用，关闭门及即使手动翻true也拒绝耗尽预算的检查均实际通过。
+
+运行尚live时已从438d7eb建立自有隔离worktree `scratch/rpt_step_progress`、分支codex/rpt-step-progress，保持主树运行源冻结；Luna拥有forward callback/测试，根拥有Wetted/RPT/CLI接入与测试。补可选step start/end进度和普通ValueError活动步诊断；日志圈号与forward圈号分开，只有step-end复制新鲜experiment_time，step-end不代表物理接受，持久化错误停止且不遮蔽原SolverError。该代码不能回推旧39065未记录的相位。定向与组合替身验证进行中；组合257通过/1个旧response测试因隔离worktree缺受保护结果失败，临时只读symlink又被项目路径边界正确拒绝，已移除链接，待主树真实输入补验，不放宽guard。仅变更可观察性，未改solver/参数/门或重跑。

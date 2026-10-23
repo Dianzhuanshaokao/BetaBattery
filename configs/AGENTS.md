@@ -4,6 +4,8 @@
 
 `joule_mj1_rpt_protocol.json`登记已获用户确认的方法/代码开发范围：Fresh首行电压代理、两mode完成门及SOC响应语义；不授权新增求解或训练。`joule_mj1_7d_rpt_pilot.json`为独立数值合同，已获用户明确批准一次执行，SHA绑定原draw942/7D众数/隐态候选、可达域与prior及方法合同；最多一次RPT100条件尾段（20批/74步）和一次M101，原solver/网格/库存门不变，每个RPT批次后做相同边界更新，4CPU/24h。失败停止、不重试/替补，不M102、不RPT200、不训练，不复用历史预算。执行门在输入/backend/输出前，重复输出拒绝，消费入口为`scripts/joule_mj1_7d_rpt_pilot.py`；授权字段登记单次范围，不自动扩展后续运行。
 
+39065现已终态关闭：实际1次协议/2批尝试，batch0接受2步、batch1时间顺序异常，M0；execution_approved=false并登记budget_consumed，余18批/1M不可复用。执行时批准合同由144df58保留；后续诊断必须新合同/预算，不从旧配置或isolated开发副本推断授权。
+
 继承根 `AGENTS.md`。本文件只定义本目录的边界、命名与现行清单；长运行历史、作业结论、验收数值一律写在根 `AGENTS.md` / `README.md` / `results/SBI_0.1C/README.md`，不在此复制。
 
 ## 1. 职责与边界

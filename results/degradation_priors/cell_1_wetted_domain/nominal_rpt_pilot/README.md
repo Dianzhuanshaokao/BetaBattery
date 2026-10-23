@@ -1,6 +1,6 @@
 # Cell 1 名义RPT100尾段与M101独立验证
 
-状态：独立Slurm作业39065已提交并核实RUNNING，CPUcompute/c4，4CPU，24h上限，StartTime为2026-10-23 09:02:28（cluster local）；本文件不代表运行成功。源码提交144df582e82f20a10be9d682e86d02a537060efa，Requeue=0、核验时Restarts=0，失败不重提。
+状态：独立Slurm作业39065已终态FAILED/1:0，CPUcompute/c4，4CPU，elapsed01:13:06，2026-10-23 09:02:28–10:15:34（cluster local）。Requeue=0、Restarts=0，无重提；本次预算关闭。提交前源码144df582e82f20a10be9d682e86d02a537060efa，runtime文档HEAD角色见下文；原批准配置可由144df58恢复。
 
 ## 运行合同
 
@@ -30,3 +30,11 @@ batch0原生末态`rpt100_batch_0_state.pkl`为8004851字节、SHA256 `422827c82
 独立只读数值审阅以提交快照绑定的安装版PyBaMM26.4.3为准：safe积分网格使用`t_eval-t_min`，因此stderr中极小t/h是窗口内部量，不足以证明协议绝对时间未推进；减步上限5不是IDAS最小步长。当前没有终态traceback/活动step证据来归因，不能据静态代码风险更改solver。终态后需结合forward.failure_traceback、solver_error_event、failed_active_phase及step_results区分初始代数失败、积分减步耗尽和命名事件未完成。
 
 [运行中进程诊断](runtime_diagnostic.json)保留两个在原分配内完成的只读步骤39065.0（ps）与39065.1（stdlib /proc采样），各2秒/exit0，不是RPT/M或新作业。Python907839在1.0013346秒样本内保持R态、CPU增加1.0秒，读写计数增量0，证明该样本正在计算；不证明整段协议时间推进或完整CPU成本。诊断时主job仍RUNNING/c4，summary仅1批2步接受、batch1运行、M0。SSH只读ps此前20秒超时，未改变主job；启动等待原因和数值困难原因仍未确定，不放宽门或重提。
+
+## 终态与证据边界
+
+[终态审计](terminal_audit.json)独立核对48源/20输入/4安装后端、10个轨迹数组（550个时间样点）的有限值/形状/严格时序/端点，以及SHA绑定终态summary的batch0原生loader。实际1次RPT协议、2批尝试：batch0接受2/2事件，batch1未接受，M0；余18批/1M不可复用，当前execution_approved=false并登记budget_consumed。约8MB原生状态、107842字节summary、12799字节轨迹及原日志继续本机保留，小型审计与本索引纳入Git。
+
+batch1的原始异常为`ValueError: The all_ts time vector must be strictly increasing across all segments of the sub-solutions.` 完整traceback指向CasadiSolver._integrate_single追加`current_step_sol`、Solution.__add__和_ensure_sorted_t的跨segment顺序检查。四个计划步骤均只有missing_step_solution，solver_error_event=null，实际活动步骤/违规时间值没有被当时记录；**不能把第一条缺失记录说成已证实在首个CC步骤失败**，也不能确认是浮点、event处理或物理状态中的哪一个根因。
+
+已接受0.1C容量可单独进入现有局部比较：源RPT100为3.19471Ah，模型3.184723919Ah，模型减源−0.009986081Ah。它是11D条件起点的锚点描述，不是未来验证；未来循环/RPT容量/R覆盖均0，脉冲R0/136，无LLI/LAM补值、无likelihood/posterior或参数真值结论。未改prior、solver、门或原数据；下一阶段先补活动步骤及异常时间向量的观察证据，再另行提出独立数值诊断预算。
