@@ -119,14 +119,37 @@
     "normal_review_path_retry_succeeded": true,
     "recorded_time_utc": "2026-10-23T06:29:14.844046+00:00",
     "approval_bypassed": false,
-    "integration_pending": true
+    "integration_pending": false
   },
   "historical_service_issue": [
     "Git staging failed because automatic approval review usage limit prevented review;command was not executed;not a safety rejection",
     "No bypass attempted;commit,rebase,and integration remain pending service recovery or human guidance"
   ],
   "pending_steps": [
-    "integrate committed diagnostic code into main through normal Git review",
     "explicit new numerical approval before any solve"
-  ]
+  ],
+  "integration": {
+    "branch": "codex/7d-degradation-parameters",
+    "implementation_commits": [
+      "9522b82",
+      "bc98164"
+    ],
+    "integrated_git_head": "bc981641a1eb9d7ff2fc9112288a050666ae4d41",
+    "main_pytest_passed": 288,
+    "main_pytest_seconds": 44.65,
+    "eight_code_and_contract_hashes_match": true,
+    "seven_bound_inputs_verified": true,
+    "unapproved_cli_rejected_without_output": true,
+    "slurm_bash_syntax_passed": true,
+    "diff_check_passed": true,
+    "extra_ode_or_dae_calls": 0,
+    "recorded_time_utc": "2026-10-23T06:38:46.688721+00:00"
+  },
+  "cleanup": {
+    "owned_worktree_removed": "scratch/rpt_step_progress",
+    "clean_committed_and_integrated_before_removal": true,
+    "remaining_ignored_files_were_only_python_and_pytest_caches": true,
+    "branch_retained": "codex/rpt-step-progress",
+    "historical_run_data_states_and_logs_preserved": true
+  }
 }

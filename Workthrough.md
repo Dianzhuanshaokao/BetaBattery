@@ -512,3 +512,11 @@ Luna与根独立核验39065 FAILED/1:0、c4、73:06（09:02:28–10:15:34 cluste
 暂存隔离分支的git add请求被自动审批服务中断：usage limit使review无法完成，命令未执行，服务明确说明这不是安全性拒绝并要求不要绕过审批。未改权限、未改用其他索引/低权限路径规避，也未复制代码到主树代替合入；只完成允许的工作区测试/文档。已向用户说明来源并请求恢复服务或处理指引，Git暂存/提交/合入仍待完成，所有Luna任务均已结束。自有隔离worktree因包含未提交交付物而保留，不删除；下一步先恢复正常Git审查与集成，再冻结新提案并请求独立数值预算，完整7D目标未完成。
 
 随后经原正常审批路径重试git add已成功，服务阻塞解除，未绕过检查、没有把用户未回复当授权；原Git任务授权持续有效。诊断实现已在codex/rpt-step-progress分成步骤定位和单批诊断两批正常提交，准备基于主树已关闭预算的f190a4d整理后快进合入。输入准备报告保留验证当时尚未提交的snapshot字段，另记正常审批恢复；旧39065预算始终关闭，新预算仍false，未执行新数值作业。
+
+### 单批诊断已集成，等待独立数值预算
+
+正常审批恢复后，步骤观察/可信失败相位与单批时间诊断分别提交9522b82、bc98164，已快进合入当前codex/7d-degradation-parameters；Refs #15，仅本地提交，未push/外写Issue。主树使用既有真实输入完成12模块288 passed（44.65s），8代码/合同SHA与隔离验证一致，7项实际输入SHA、AST、Slurm bash语法、未批准CLI拒绝且不生成输出、diff-check通过。所有检查均无新增ODE/DAE或Slurm数值作业；前述Git审批服务阻塞已解除。
+
+[准备核对](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_diagnostic_readiness.json)保留历史verification_snapshot，并新增主树integration/cleanup事实，避免把验证时点混为当前状态。自有scratch/rpt_step_progress在只读核查已干净提交、仅余本轮Python/pytest缓存后由git worktree remove移除；分支/提交保留，可重建，未触碰未知milestone_review检出或历史raw/native/数组/日志。正式代码/测试/合同和小型报告保留，无临时测试输入。
+
+下一步仅申请configs/joule_mj1_7d_rpt_diagnostic.json的独立预算：从同一SHA绑定的39065接受batch0末态重载，原边界映射后最多执行batch1一次/4步；0整场RPT/0M，不重跑0.1C放电。CPUcompute/4CPU/24h（上限96分配CPU小时），不改变prior、11D/7D/隐态、solver/减步5、网格及2e−9 mol门；仅加步骤与原时间校验观察，失败即停，不修时间/重试/补抽/训练。execution_approved仍false，旧39065关闭预算不复用。39065活动步骤与时间根因仍未知，完整名义RPT与7D posterior仍未完成。

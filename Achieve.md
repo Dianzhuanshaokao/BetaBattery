@@ -1,15 +1,13 @@
 # 完成记录
 
-## 2026-10-23 RPT时间顺序诊断：隔离交付与准备核对
+## 2026-10-23 RPT时间顺序诊断：主树交付与准备核对
 
-**状态：代码与无求解验证完成，已在隔离分支正常提交，主树集成待完成，新数值预算未批准。** 本机`codex/rpt-step-progress`工作区保留步骤start/end观察、普通ValueError可信活动步定位、原时间校验观察器、单批CLI/Slurm/合同及正式测试。原SolverError及原时间数组保留；step-end不代表事件/物理接受，不能回推39065未记录的活动相位。
+**状态：代码已集成，无求解验证通过；新数值预算未批准。** 9522b82与bc98164已合入`codex/7d-degradation-parameters`，均关联Refs #15，仅本地提交。
 
-- 完整12模块 **288 passed，68.15s**。既有response测试所需旧summary以核验SHA的临时实体副本读取，测试后删除副本，原1023190B文件未改；没有放宽project路径guard。旧预算在两工作区均已关闭，其后16项入口检查通过（3.40s）。真实PyBaMM callback接口smoke、实现语法与Slurm bash语法通过。
-- [诊断准备核对](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_diagnostic_readiness.json)约5KB：7输入SHA、186维原生状态、与原失败批次相同的handoff和计划均实际核验；Simulation.solve抛错保护下完成，额外ODE/DAE为0。只证明下一诊断输入可恢复，不证明其数值成功。
-- 新提案只调用原RPT100 batch1一次/4步，0整场RPT/0M，保持原solver/隐态/prior/网格/库存门，不修时间、不重设随机状态，无重试/训练；execution_approved=false，尚未提交作业。
-- 自动审批服务因usage limit未完成git add审查，操作未执行，并非安全性否定；按其明确指令没有绕过检查。Git提交/主树集成因此未完成，已请求用户恢复服务或提供指引。改动与正式测试保留在自有隔离worktree，不能在未提交时删除该目录；无临时测试输入残留，不删历史状态/轨迹/日志。主树仍为f190a4d，完整7D闭环未完成。
-
-服务随后经原正常审批路径恢复，git add与两批本地实现提交均成功，当前准备整理/合入主分支；未变更权限或绕过检查，无需再处理服务恢复问题。准备报告明确区分验证当时的未提交snapshot与恢复状态，新数值合同仍未批准。
+- [步骤诊断](src/degradation/joule_mj1_7d_forward.py)、[时间校验观察器](src/degradation/joule_mj1_time_diagnostic.py)、[单批CLI](scripts/joule_mj1_7d_rpt_diagnostic.py)及[独立合同](configs/joule_mj1_7d_rpt_diagnostic.json)交付。保留原异常/时间数组；step-end不代表事件或物理接受，无法回推39065未记录相位。
+- 主工作区12模块 **288 passed，44.65s**；此前隔离验证288 passed/68.15s，所需临时summary副本与symlink均已删除。8代码/合同SHA一致、7真实输入SHA、186维有限原生状态及原失败批次handoff/计划核验见[准备报告](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_diagnostic_readiness.json)。真实PyBaMM callback无求解接口、AST、Slurm bash语法、未批准CLI拒绝且无输出、diff-check通过。额外ODE/DAE与新数值作业均为0。
+- 提案仅重载39065已接受batch0后调用batch1一次/4步，0整场RPT/0M，保持原solver/隐态/prior/网格/库存门；不修时间、不重设随机状态、不重试/训练。`execution_approved=false`，尚未提交作业，旧预算不复用。
+- Git自动审批服务此前usage limit造成的中断已通过原正常审批路径恢复，没有绕过检查。自有隔离worktree在干净提交/集成及缓存清单核查后移除，`codex/rpt-step-progress`分支保留；正式测试与小型证据保留，历史raw/native/数组/日志及未知检出未改。完整两mode RPT和7D识别仍未完成。
 
 ## 2026-10-23 名义RPT独立验证39065终态
 
