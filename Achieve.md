@@ -2,7 +2,9 @@
 
 ## 2026-10-23 独立异常上下文诊断执行授权
 
-用户已明确批准固定1批/最多4步、0整场RPT/0M的独立上下文诊断，合同登记本次authorization。原科学设置/接受门与原异常保留，CPUcompute/4CPU/24h、no-requeue、无重试/补抽/时间修复/训练；39065/39146预算继续关闭。实时模块、分区、本人作业/共享home核验通过，尚未提交新求解；方法/代码通过不等于本次数值通过。
+用户已明确批准固定1批/最多4步、0整场RPT/0M的独立上下文诊断，合同登记本次authorization。原科学设置/接受门与原异常保留，CPUcompute/4CPU/24h、no-requeue、无重试/补抽/时间修复/训练；39065/39146预算继续关闭。实时模块、分区、本人作业/共享home核验通过；方法/代码通过不等于本次数值通过。
+
+已单次提交为39147，执行源d71ab03；首查RUNNING/c10/4CPU、24h、Requeue=0/Restarts=0，集群本地15:49:18启动。[54源/29输入/7安装源码提交前快照](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_failure_context_submission.json)落盘重读核验通过，随后只绑定job/scheduler。runtime来源/config/前一诊断SHA/head一致，NumPy状态记录但未重设。Luna约58秒看到REST1 step2/4开始，尚无时间异常/物理接受，源码与输入冻结；这不是完整RPT或7D闭环通过。
 
 ## 2026-10-23 异常调用上下文观察与下一独立提案
 

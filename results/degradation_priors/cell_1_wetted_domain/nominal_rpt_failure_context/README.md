@@ -1,6 +1,6 @@
 # Cell 1 RPT异常调用上下文诊断
 
-状态：用户已明确批准本次独立诊断，**execution_approved=true，尚未提交**。本目录预留一次新的1批/最多4步诊断产物，不复用39065或39146预算。
+状态：用户已明确批准本次独立诊断，**已单次提交39147，终态待核验**。本目录预留一次新的1批/最多4步诊断产物，不复用39065或39146预算。
 
 ## 依据与范围
 
@@ -21,3 +21,7 @@
 ## 开发与准备核验
 
 [准备报告](../nominal_rpt_failure_context_readiness.json)绑定8项代码/合同、9项实际输入及6项当前安装源码。指定pp26.4.3环境13模块322项检查通过；6个修改Python文件语法通过，原Slurm脚本bash语法、未批准CLI拒绝且不建输出、原科学字段未变均核验。原safe循环配纯数组替身integrator可复现零进展/拼接失败并捕获真实调用帧，真实Solution.__add__操作数边界与原dtype、严格JSON、帧引用释放、二级观察失败不遮原异常均有检查；没有调用数值integrator/Simulation.solve，未补出39146的实际dt。
+
+## 本次提交
+
+执行源d71ab03；39147于2026-10-23 15:49:18集群本地启动，首查RUNNING/CPUcompute/c10/4CPU、24h、Requeue=0/Restarts=0。[提交前快照](../nominal_rpt_failure_context_submission.json)在sbatch前落盘重读，冻结54源/29输入/7安装源码及版本；job和scheduler在提交后另字段绑定。runtime来源、配置、前一诊断证据及Git HEAD已与提交前快照核验，NumPy状态记录但不重设。Luna最新约58秒观察进入REST1 step2/4，只有step-start，无时间异常或接受结果；原日志`slurm_logs/mj1_7d_rpt_diag-39147.out/.err`继续保留，初期内部警告不作终态判定。

@@ -2,8 +2,8 @@
   "kind": "nominal_rpt_failure_context_diagnostic_readiness",
   "recorded_time_utc": "2026-10-23T07:42:06.610706+00:00",
   "git_head_before_delivery_commit": "0eab2e882c8aefbd3c104557cfb7ab26ffe928bc",
-  "execution_approved": false,
-  "numerical_job_submitted": false,
+  "execution_approved": true,
+  "numerical_job_submitted": true,
   "old_39065_and39146_budgets_closed": true,
   "scope": {
     "maximum_rpt_batch_attempts": 1,
@@ -89,5 +89,12 @@
     "trajectory is a same-process component with mock evidence,not an actual full lifetime or7D posterior"
   ],
   "parameter_truth_available": false,
-  "verdict_emitted": false
+  "verdict_emitted": false,
+  "execution_authorization": {
+    "source_commit": "d71ab03",
+    "slurm_job_id": "39147",
+    "status": "submitted",
+    "authorization_only_config_change_from_verified_contract": true,
+    "historical_preparation_snapshot_preserved": true
+  }
 }

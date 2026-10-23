@@ -566,3 +566,5 @@ Luna新增且只拥有joule_mj1_trajectory.py及对应正式测试，根审阅�
 ### 独立异常上下文诊断获批并进入执行准备
 
 用户已明确批准1a2d8bc提案的独立1批/最多4步诊断，authorization登记本次范围；同一39065接受batch0重载，按原边界映射后仅调用batch1一次，0整场RPT/0M。CPUcompute/4CPU/24h（上限96分配CPU小时）、no-requeue；原prior/11D/7D/隐态/solver减步5/网格/2e−9 mol门不变，只在原ValueError后读取窗口与拼接上下文，不修时间/改积分路径/重试/补抽/训练，不复用39065/39146预算。实时module avail确认gnu9/9.3.0、Miniforge/3，CPUcompute up/有空闲节点、squeue无本人作业，共享home约21TB可用。下一步先冻结核验源码/9输入及依赖/安装版本，单次提交后Luna轮询；尚无新数值结果。
+
+已按批准单次提交39147，执行源d71ab03，2026-10-23 15:49:18集群本地启动；首查RUNNING/CPUcompute/c10/4CPU、24h、Requeue=0/Restarts=0。提交前快照已在sbatch前落盘重读，冻结54源/29输入/7安装PyBaMM源码与原包版本，其后只绑定job/scheduler与核验元数据。runtime来源/配置/前一诊断SHA/Git HEAD对应，624键NumPy状态已记录且未重设；Luna接手只读轮询，约58秒看到REST1 step2/4开始、无时间异常/接受结果。日志内Newton/mxstep等警告保留但不作为终态，所有运行源及输入冻结，不做额外诊断求解或重提。
