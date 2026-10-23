@@ -68,6 +68,6 @@
 - [完整编排](../../../src/degradation/joule_mj1_rpt.py)逐批执行原DFN、局部物理与Li/EC/可达域库存门；任一失败停止。0.1C全放电单列容量观测，0.5C完整结束后才有整场M续接事件。100圈前缀未模拟，RPT500不放行M501。
 - SOC保留源值与模型充入量归一化响应，模型R为Rest1末端至10s脉冲末端压差/7A；不把它升级为已核实的源样点口径。缺测LLI/LAM及RPT500电阻仍不补值。
 - 单批checkpoint可用显式batch_index选择，但不能仅凭单批状态证明整场完成。整场→M的交接现由同一进程执行，尚无整场跨作业重启验收。
-- [独立CLI](../../../scripts/joule_mj1_7d_rpt_pilot.py)与[预算合同](../../../configs/joule_mj1_7d_rpt_pilot.json)已就绪，execution_approved=false。提议同一候选一次RPT100尾段（最多20批/74步）＋一次M101（6步），每个RPT批次后应用相同边界更新，CPUcompute/4CPU/24h，失败停止，无重试/替补，不M102、不RPT200、不训练。拟输出`results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/`，目录尚未运行生成；历史预算不复用。
+- [独立CLI](../../../scripts/joule_mj1_7d_rpt_pilot.py)与[预算合同](../../../configs/joule_mj1_7d_rpt_pilot.json)已获用户单次预算批准：同一候选一次RPT100尾段（最多20批/74步）＋一次M101（6步），每个RPT批次后应用相同边界更新，CPUcompute/4CPU/24h，失败停止，无重试/替补，不M102、不RPT200、不训练。[独立运行记录](../cell_1_wetted_domain/nominal_rpt_pilot/README.md)登记进展，历史预算不复用。
 
-本轮只完成组件与无求解初态核对，实际DFN仍须新的数值授权；[开发核对记录](nominal_rpt_development_audit.json)保留测试范围、原初态表达式及限制。
+代码开发阶段只完成组件与无求解初态核对；[开发核对记录](nominal_rpt_development_audit.json)是7e0f256时未批准预算的历史快照，保留当时测试范围、实现/合同SHA、原初态表达式及限制。后续批准只改变独立合同的授权字段，不改写该快照或将其视为实际DFN结果。

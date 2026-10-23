@@ -1,5 +1,11 @@
 # 完成记录
 
+## 2026-10-23 名义RPT独立授权与提交准备
+
+用户已明确批准7e0f256准备的独立预算：固定draw942/7D众数/原隐态，一次RPT100尾段至多20批/74步，完整成功后一次M101/6步，CPUcompute/4CPU/24h，原prior、solver/减步5、网格及库存门不变，首次失败停止，不重试/替补、不M102/RPT200/训练。配置只变更execution_approved与authorization；原未批准合同和开发审计保持Git历史快照，历史预算不复用。
+
+[Slurm入口](slurm/joule_mj1_7d_rpt_pilot.sbatch)已按实时可用模块gnu9/9.3.0、Miniforge/3准备，bash语法通过；[入口正式测试](tests/test_joule_mj1_7d_rpt_pilot.py)改用独立未批准fixture，16项通过（3.34s），不依赖当前真实授权状态。输出[运行索引](results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/README.md)已建立；此项只登记授权/运行准备，不是数值通过结论。
+
 ## 2026-10-23 名义电压代理RPT：方法批准后的代码交付
 
 **状态：experimental；本阶段代码/组件验证完成，实际新协议求解与7D识别未完成。** 用户已批准方法和代码开发，不授权新求解或训练。对应Issue #15保持开放，本轮未向GitHub写入。

@@ -18,8 +18,12 @@ def contract():
 def test_unapproved_contract_stops_before_inputs_output_and_backend(tmp_path, monkeypatch):
     monkeypatch.setattr(module, "_candidate", lambda *a, **k: pytest.fail("backend built before approval"))
     output = tmp_path / "not_created"
+    unapproved = contract()
+    unapproved["execution_approved"] = False
+    path = tmp_path / "unapproved.json"
+    path.write_text(json.dumps(unapproved))
     with pytest.raises(ValueError, match="execution_approved"):
-        module.main(["--output-dir", str(output)])
+        module.main(["--config", str(path), "--output-dir", str(output)])
     assert not output.exists()
 
 

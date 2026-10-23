@@ -1,6 +1,6 @@
 {
   "purpose": "cell_1_nominal_rpt100_tail_and_m101_pilot",
-  "execution_approved": false,
+  "execution_approved": true,
   "budget_consumed": false,
   "maximum_rpt_protocol_attempts": 1,
   "maximum_rpt_batch_attempts": 20,
@@ -27,5 +27,14 @@
   "base_pilot_config_sha256": "d279b45344067768b90e3e9798b4539a8712963039da146125a6c891e8a1f396",
   "accessible_domain_contract_sha256": "b24b3e30bba3bb2e17b7886fd345c9efccba0f70d2bb8cab74cbdebde4982ee2",
   "method_contract_sha256": "d604d1f2834ec932c9eb7b2fe2308d8477d1c58b3f449183a8acdbefcd5a55ad",
-  "prior_config_sha256": "f18fd74d564aa27d0e9d28c75cbc87596f7792564404983d81d8bd2193356d6d"
+  "prior_config_sha256": "f18fd74d564aa27d0e9d28c75cbc87596f7792564404983d81d8bd2193356d6d",
+  "authorization": {
+    "source": "explicit human structured reply approving this independent nominal RPT verification",
+    "approved_time_utc": "2026-10-23T00:57:39.804402+00:00",
+    "scope": "one CPUcompute job,4 CPUs,24h;one fixed draw942/7D-mode/hidden-state candidate;at most20 RPT100 tail batches/74 steps and only after whole success one M101/6 steps;first failure stops;no retry,replacement,M102,RPT200,or training",
+    "prior_solver_mesh_initial_state_and_acceptance_gates_unchanged": true,
+    "rpt_batch_boundary_update_rule": "after_each_accepted_rpt_batch_with_unchanged_gates",
+    "historical_budgets_reused": false,
+    "approved_preparation_commit": "7e0f256"
+  }
 }
