@@ -7,8 +7,11 @@
   "reference_expression_terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/terminal_audit.json",
   "purpose": "cell_1_saved_native_returned_residual_audit",
   "source_job_id": "39262",
-  "execution_approved": false,
-  "execution_authorization": null,
+  "execution_approved": true,
+  "execution_authorization": {
+    "source": "Explicit human approval request_user_input_async call_7cd140dbdc334679be601c4bc406f0bf, 2026-10-24 Asia/Shanghai",
+    "scope": "One independent CPUcompute/4CPU/1h/no-requeue static audit:readonly inherit closed39155 inputs;bind39262 same185-state y/yp and39155 same-point reference;rebuild original four-step model once and evaluate actual mass matrix and Symbol/CasADi custom unweighted F=[(M@yp)[:152]-rhs;g] once. Zero integration,algebraic/consistent-IC solves,native IDAKLU solve calls,RPT,M;no native-checkpoint deserialization,state repair/reordering/perturbation,parameter/prior/mesh changes,identity-M assumption,retry/replacement/training or old budget reuse. First exception stops;F is not native weighted residual,failed Newton state or physical acceptance and is not compared to atol."
+  },
   "budget_consumed": false,
   "reconstruction_attempts": 1,
   "returned_residual_evaluation_attempts": 1,

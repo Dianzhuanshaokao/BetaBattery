@@ -2,11 +2,11 @@
 
 ## 状态与科学差异
 
-experimental：入口ec999bb与[准备证据](../returned_residual_readiness.json)已交付，当前合同未批准执行，尚未重建原185维DFN或评价其质量矩阵/残差。目标是39150/39262完全相同的末返回状态，使用39262新保存的yp；不是失败Newton态或精确失败时刻。
+experimental：入口ec999bb与[准备证据](../returned_residual_readiness.json)已交付，本次独立静态预算已于2026-10-24获明确批准，尚未重建原185维DFN或评价其质量矩阵/残差。目标是39150/39262完全相同的末返回状态，使用39262新保存的yp；不是失败Newton态或精确失败时刻。
 
 [当前合同](../../../../../configs/joule_mj1_7d_returned_residual.json)只读继承已关闭39155表达式合同的输入/重建信息，另绑定39262的配对摘要、manifest、终态与39155比较报告/终态；不恢复旧授权或复用预算。区别于39153的RHS/g与39155的backend差值，新审计在绑定真实离散质量矩阵后计算明确约定的自定义未加权F=[(M@yp)[:nrhs]−rhs;g]。M不是默认单位阵，完整185维yp参与乘法；代数质量矩阵底行须为零。
 
-复用[原静态CLI](../../../../../scripts/joule_mj1_7d_failure_equations.py)、[库](../../../../../src/degradation/joule_mj1_failure_equations.py)与[原Slurm](../../../../../slurm/joule_mj1_7d_failure_equations.sbatch)，不增加CLI或脚本。拟CPUcompute/4CPU/1h、no-requeue，一次原四步模型重建、一次原返回点评价；0积分/0代数及一致初值求解/0native IDAKLU调用/0RPT/M，不读pickle、不改/重排状态，不重试/训练。execution_approved=false、authorization=null、budget_consumed=false。
+复用[原静态CLI](../../../../../scripts/joule_mj1_7d_failure_equations.py)、[库](../../../../../src/degradation/joule_mj1_failure_equations.py)与[原Slurm](../../../../../slurm/joule_mj1_7d_failure_equations.sbatch)，不增加CLI或脚本。拟CPUcompute/4CPU/1h、no-requeue，一次原四步模型重建、一次原返回点评价；0积分/0代数及一致初值求解/0native IDAKLU调用/0RPT/M，不读pickle、不改/重排状态，不重试/训练。execution_approved=true、具名authorization、budget_consumed=false，仅限本次独立运行。
 
 ## 输入与资格门
 
