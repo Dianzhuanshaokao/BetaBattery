@@ -15,12 +15,28 @@
     "job_time_limit": "24:00:00",
     "requeue": false
   },
-  "execution_approved": true,
+  "execution_approved": false,
   "execution_authorization": {
     "source": "Explicit human approval request_user_input_async call_7b1eaccc1edf45e08f2b324ac0ac5573, 2026-10-24 Asia/Shanghai",
     "scope": "One independent CPUcompute/4CPU/24h/no-requeue candidate batch1 integration from39065 SHA-bound accepted batch0;at most4steps,0baseline reruns,0fullRPT,0M. Change only state-dependent OCP to equivalent stable expression;constant OCP remains original to preserve coordinates. Keep original IDAKLU36options,rtol1e-7/atol1e-12,mesh,11D/7D/hidden state/prior and2e-9mol physical gates. Includes original consistent-initialisation path and this batch integration;retain existing bounded y/yp failure observation. First failure stops;no state/time repair,tuning,retry,replacement,training or historical budget reuse. Four-step acceptance does not release nextM or automatically switch production solver."
   },
-  "budget_consumed": false,
+  "budget_consumed": {
+    "slurm_job_id": "39265",
+    "state": "FAILED",
+    "termination_kind": "solver_error",
+    "rpt_batch_attempts": 1,
+    "rpt_step_attempts": 2,
+    "baseline_rpt_batch_attempts": 0,
+    "candidate_rpt_batch_attempts": 1,
+    "rpt_protocol_attempts": 0,
+    "m_cycle_attempts": 0,
+    "accepted_batches": 0,
+    "retry_or_replacement_attempts": 0,
+    "consistent_initialisation": "included_in_original_solver_path;completion_count_not_measured",
+    "unused_steps_reusable": false,
+    "unused_budget_reusable": false,
+    "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/terminal_audit.json"
+  },
   "base_derivative_context_contract_sha256": "f291dcd0130d5d440a597765cd4ea09d38659edfac7ba138f897c258aa81d56c",
   "reference_ocp_static_contract_sha256": "79f88ee520f2247e8cc6351ea7455fb1be964ba7b8bca49a0f38d5344edf1e0b",
   "reference_ocp_static_report_sha256": "dcb5546c2f3640ed68419956f750b800021b02413581d8953556b26bd45ecd07",

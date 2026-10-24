@@ -1238,13 +1238,33 @@ def test_ocp_probe_requires_the_closed_39264_static_reference_chain():
         module._validate_ocp_probe_reference_evidence(c, loaded)
 
 
-def test_ocp_probe_config_is_current_and_unapproved():
+def test_ocp_probe_unapproved_copy_retains_registered_source_binding():
     c = json.loads((module.PROJECT_ROOT / "configs/joule_mj1_7d_rpt_ocp_probe.json").read_text())
+    consumed = c["budget_consumed"]
+    c.update(execution_approved=False, execution_authorization=None, budget_consumed=False)
     module._validate_contract(c)
     assert c["execution_approved"] is False
     assert c["execution_authorization"] is None
     assert c["budget_consumed"] is False
-    assert c["current_probe_source_sha256"] == module._sha256(Path(module.__file__).resolve())
+    if consumed:
+        report_dir = (module.PROJECT_ROOT / consumed["terminal_audit"]).parent
+        manifest = json.loads((report_dir / "source_manifest.json").read_text())
+        recorded = manifest["runtime_sources_sha256"]["scripts/joule_mj1_7d_rpt_diagnostic.py"]
+        assert c["current_probe_source_sha256"] == recorded
+    else:
+        assert c["current_probe_source_sha256"] == module._sha256(Path(module.__file__).resolve())
+
+
+def test_actual_consumed_ocp_probe_refuses_before_checkpoint_or_inputs(tmp_path, monkeypatch):
+    monkeypatch.setattr(module, "_resolve_ocp_probe_config",
+                        lambda *a: pytest.fail("opened consumed probe inputs"))
+    output = tmp_path / "consumed_probe"
+    with pytest.raises(ValueError, match="budget is consumed"):
+        module.main([
+            "--config", str(module.PROJECT_ROOT / "configs/joule_mj1_7d_rpt_ocp_probe.json"),
+            "--output-dir", str(output),
+        ])
+    assert not output.exists()
 
 
 def test_ocp_probe_main_passes_one_candidate_batch_from_accepted_checkpoint(tmp_path, monkeypatch):
