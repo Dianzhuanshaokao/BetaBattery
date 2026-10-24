@@ -34,8 +34,11 @@
     "job_time_limit": "01:00:00",
     "requeue": false
   },
-  "execution_approved": false,
-  "execution_authorization": null,
+  "execution_approved": true,
+  "execution_authorization": {
+    "source": "Explicit human approval request_user_input_async call_ade427c4b50041c89cef91e3ad3926be, 2026-10-24 Asia/Shanghai",
+    "scope": "One independent CPUcompute/4CPU/1h/no-requeue static comparison:original and candidate each rebuild the original four-step experiment once;evaluate the same39262 saved185-dimensional y/yp point against closed39263 reference,including RHS/g/negative variables,actual-M custom unweighted F and algebraic Jacobian. Constant OCP uses original to preserve coordinates;state-dependent OCP uses equivalent stable expression. Preserve default model,coefficients,prior,state,mesh,tolerances and physical gates. Zero integration,algebraic/consistent-IC solves,IDAKLU solve calls,RPT/M. First exception stops;no state repair,retry,training or historical budget reuse. Returned-point quantities do not establish failed Newton identity,REST1 root cause or physical acceptance."
+  },
   "budget_consumed": false,
   "permitted_source_drift": {
     "scripts/joule_mj1_7d_rpt_diagnostic.py": {
