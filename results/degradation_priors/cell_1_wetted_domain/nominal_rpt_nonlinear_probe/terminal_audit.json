@@ -1,0 +1,244 @@
+{
+  "kind": "cell_1_rpt_nonlinear_probe_terminal_audit",
+  "audit_time_utc": "2026-10-24T03:10:17.827867+00:00",
+  "slurm": {
+    "job_id": "39154",
+    "state": "FAILED",
+    "exit_code": "1:0",
+    "elapsed_s": 617,
+    "start_cluster_local": "2026-10-24T10:53:46",
+    "end_cluster_local": "2026-10-24T11:04:03",
+    "node": "c8",
+    "partition": "CPUcompute",
+    "cpus": 4,
+    "requeue": 0,
+    "restarts": 0,
+    "time_limit": "24:00:00",
+    "allocated_cpu_seconds": 2468,
+    "allocated_core_hours": 0.6855555555555556,
+    "actual_cpu_time_available": false,
+    "max_rss_available": false,
+    "accounting_qualification": "sacct TotalCPU00:00:00/empty MaxRSS and terminal sstat StepId not found are not measured zero use."
+  },
+  "termination_kind": "solver_error",
+  "budget_closed": true,
+  "unused_steps_reusable": false,
+  "counts": {
+    "rpt_batch_attempts": 1,
+    "rpt_step_attempts": 2,
+    "rpt_protocol_attempts": 0,
+    "m_cycle_attempts": 0,
+    "completed_named_events": 1,
+    "accepted_batches": 0,
+    "retry_or_replacement_attempts": 0
+  },
+  "source_verification_before_budget_close": {
+    "git_head": "c7b907e98320670e149c9b792b6a81aa26759ade",
+    "pre_submission_source_files": 54,
+    "post_submission_supplement_files": 1,
+    "input_files": 37,
+    "installed_pybamm_files": 9,
+    "pybammsolvers_binary_match": true,
+    "runtime_sources": 51,
+    "all_current_and_committed_runtime_sources_match": true,
+    "runtime_config_and_ten_inputs_match": true,
+    "pre_submission_list_had_one_glob_omission": true,
+    "supplement_path": "../nominal_rpt_nonlinear_probe_submission.json",
+    "effective_options_changed_only_registered_key": true
+  },
+  "failure": {
+    "type": "SolverError",
+    "message": "IDA_CONV_FAIL: Convergence test failures occurred too many times during one step or with |h| = hmin",
+    "phase": "rpt100_0p5c_soc_00_rest1",
+    "step_number": [
+      2,
+      4
+    ],
+    "callback_experiment_time_s": 2888.662662399945,
+    "callback_time_qualification": "retained experiment log value at step start,not the native error time",
+    "native_log_time_s": 3144.88905327365,
+    "native_log_step_size_s": 5.81025884107841e-71,
+    "native_failed_or_returned_state_captured": false,
+    "full_original_traceback_retained_in": "summary.json:attempts[0].cycles[0].forward.failure_traceback"
+  },
+  "not_attempted_phases": [
+    "rpt100_0p5c_soc_00_pulse_2c_discharge",
+    "rpt100_0p5c_soc_00_rest2"
+  ],
+  "first_cc_only_arrays": {
+    "rpt100_batch_1_step_0_time_s": {
+      "shape": [
+        769
+      ],
+      "finite": true
+    },
+    "rpt100_batch_1_step_0_terminal_voltage_v": {
+      "shape": [
+        769
+      ],
+      "finite": true
+    },
+    "rpt100_batch_1_step_0_current_a": {
+      "shape": [
+        769
+      ],
+      "finite": true
+    },
+    "rpt100_batch_1_step_0_discharge_capacity_ah": {
+      "shape": [
+        769
+      ],
+      "finite": true
+    },
+    "rpt100_batch_1_step_0_throughput_capacity_ah": {
+      "shape": [
+        769
+      ],
+      "finite": true
+    }
+  },
+  "strict_time_order": true,
+  "artifacts": {
+    "summary.json": {
+      "bytes": 18381,
+      "sha256": "2824a17f80294cb6533f7fdba9de8a6683a06de31c3d8e69fddb799f8a6d294e"
+    },
+    "source_manifest.json": {
+      "bytes": 25425,
+      "sha256": "9e12d4c669a0b7c2a81c2dadb76fd05eadeee38ff5ea997b699ad2d6fd58bf56"
+    },
+    "execution_claim.json": {
+      "bytes": 110,
+      "sha256": "4952ca329db3435ed4902c970bd1a067b2dad9a720f082ff14bf07401d1f49b0"
+    },
+    "trajectories.npz": {
+      "bytes": 23222,
+      "sha256": "15431aa1a16cda92026bdbe8ccbcdf54717559aaf525cc6abdf5c9f670f11aeb"
+    }
+  },
+  "logs": {
+    "slurm_logs/mj1_7d_rpt_diag-39154.out": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "slurm_logs/mj1_7d_rpt_diag-39154.err": {
+      "bytes": 578,
+      "sha256": "1805cd394c168a9f2dca8f748f183068aa22c43daf4d69205449d391b05bd113"
+    }
+  },
+  "reference_comparison": {
+    "job_id": "39150",
+    "baseline_coefficient": 0.33,
+    "probe_coefficient": 0.9,
+    "other_option_count_preserved": 35,
+    "separate_ic_coefficient": 0.0033,
+    "coefficient_scope": "whole batch including first CC",
+    "reference_summary_sha256": "c7f17b9c42050f25ea0b713e963a4e9b1a095ecd825a1774cefe378a2bbf1d77",
+    "reference_native_log_sha256": "64aebf84d9a6b1b2ff73da182e73ed4e57d9b9f10dc01eb5a1c3fbcdabc33219",
+    "reference_first_cc_array_shapes": {
+      "rpt100_batch_1_step_0_time_s": {
+        "shape": [
+          798
+        ],
+        "finite": true
+      },
+      "rpt100_batch_1_step_0_terminal_voltage_v": {
+        "shape": [
+          798
+        ],
+        "finite": true
+      },
+      "rpt100_batch_1_step_0_current_a": {
+        "shape": [
+          798
+        ],
+        "finite": true
+      },
+      "rpt100_batch_1_step_0_discharge_capacity_ah": {
+        "shape": [
+          798
+        ],
+        "finite": true
+      },
+      "rpt100_batch_1_step_0_throughput_capacity_ah": {
+        "shape": [
+          798
+        ],
+        "finite": true
+      }
+    },
+    "first_cc_event_time_delta_s": -3.8935005704843206e-05,
+    "first_cc_capacity_change_delta_ah": 1.892667600422726e-08,
+    "native_log_time_delta_s": 4.230083810290125,
+    "native_error_time_minus_rest_start_s": 256.226390873705,
+    "reference_native_error_time_minus_rest_start_s": 251.99626812840916,
+    "same_failure_type_and_phase": true,
+    "four_step_acceptance_passed": false,
+    "accuracy_equivalence_claimed": false,
+    "interpretation": "Different adaptive first-CC grids and shifted native failure time are descriptive sensitivity evidence;the single override did not pass the batch. They do not identify a root cause or show accepted propagation to the native error time."
+  },
+  "accepted_native_state_available": false,
+  "full_rpt_protocol_complete": false,
+  "parameter_truth_available": false,
+  "verdict_emitted": false,
+  "source_matched": false,
+  "next_stage": "Stop solver-constant enumeration;source/structural diagnosis of CC-to-REST transition,consistent initialization,and hidden-state/protocol assumptions. No new numerical budget or production solver switch.",
+  "closed_budget_guard": {
+    "approved_configuration_commit": "c7b907e98320670e149c9b792b6a81aa26759ade",
+    "only_config_fields_changed": [
+      "execution_approved",
+      "budget_consumed"
+    ],
+    "guard_check_pending": false,
+    "exit_code": 1,
+    "output_created": false,
+    "message": "ValueError: nonlinear probe budget is consumed",
+    "raw_artifacts_unmodified": true
+  },
+  "post_run_verification": {
+    "test_fixture_red": "The existing synthetic helper inherited the real consumed budget and failed at the consumed-budget guard.",
+    "test_fixture_fix": "Reset budget_consumed=false only in synthetic approved fixtures;the actual contract stays closed.",
+    "targeted_regression_tests": "107 passed;includes actual39154 consumed-contract rejection before runtime,inputs,checkpoint,candidate and output.",
+    "syntax": "pp py_compile of the changed test file passed",
+    "production_source_changed_after_run": false,
+    "test_source_sha256": "651268ad4e90dfad5953be26a779237192ca8ab2c36c38f17877661354930f24",
+    "new_dfn_or_ic_solves": 0,
+    "documentation_closeout": {
+      "local_file_targets": 215,
+      "anchors": 20,
+      "git_diff_check": "passed",
+      "unchanged_documentation_layout_tests_not_repeated": true
+    }
+  },
+  "artifact_retention": {
+    "local_original_artifacts": [
+      "summary.json",
+      "source_manifest.json",
+      "execution_claim.json",
+      "trajectories.npz"
+    ],
+    "local_original_logs": [
+      "slurm_logs/mj1_7d_rpt_diag-39154.out",
+      "slurm_logs/mj1_7d_rpt_diag-39154.err"
+    ],
+    "selective_git_reports": [
+      "README.md",
+      "terminal_audit.json",
+      "../nominal_rpt_nonlinear_probe_submission.json",
+      "ocp_precision_audit.json"
+    ],
+    "raw_or_native_arrays_copied": false,
+    "native_checkpoint_created": false,
+    "source_review_files_created": false,
+    "temporary_manifest_and_guard_files": "removed after atomic replacement or tempfile context",
+    "pytest_temporary_files": "framework-managed,source-state symlink only",
+    "unrelated_user_document_compression": "preserved unstaged"
+  },
+  "structural_source_audit": {
+    "path": "ocp_precision_audit.json",
+    "sha256": "c0a1838580d94cfbde2a7bce09ee499a5f3c2ff261d2c3b66a73f76560b2803b",
+    "scalar_arithmetic_case_count": 55,
+    "dfn_or_ic_solves": 0,
+    "root_cause_proven": false
+  }
+}
