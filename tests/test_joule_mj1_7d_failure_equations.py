@@ -14,6 +14,131 @@ def contract():
     return c
 
 
+PRECISION_VARIABLES = [
+    "Negative particle surface concentration [mol.m-3]",
+    "Negative particle surface stoichiometry",
+    "Negative electrode open-circuit potential [V]",
+]
+
+
+def precision_contract():
+    c = contract()
+    c.update(
+        purpose="cell_1_saved_native_expression_precision_audit",
+        variable_names=PRECISION_VARIABLES.copy(),
+        reference_equations=(
+            "results/degradation_priors/cell_1_wetted_domain/"
+            "nominal_rpt_equation_audit/equations.json"
+        ),
+        reference_static_terminal_audit=(
+            "results/degradation_priors/cell_1_wetted_domain/"
+            "nominal_rpt_equation_audit/terminal_audit.json"
+        ),
+        scalar_precision_reference=(
+            "results/degradation_priors/cell_1_wetted_domain/"
+            "nominal_rpt_nonlinear_probe/ocp_precision_audit.json"
+        ),
+        permitted_source_drift={
+            "scripts/joule_mj1_7d_rpt_diagnostic.py": {
+                "reference_sha256": "a" * 64,
+                "current_sha256": "b" * 64,
+                "reason": "registered implementation-only lineage drift",
+            },
+            "src/degradation/joule_mj1_7d_comparison.py": {
+                "reference_sha256": "c" * 64,
+                "current_sha256": "d" * 64,
+                "reason": "registered implementation-only lineage drift",
+            },
+        },
+    )
+    for key in ("reference_equations", "reference_static_terminal_audit", "scalar_precision_reference"):
+        c[key + "_sha256"] = "e" * 64
+    return c
+
+
+def precision_references(tmp_path):
+    from scripts.joule_mj1_7d_failure_equations import _sha256
+
+    root = tmp_path
+    spec = root / "configs/cell_specs/lg_mj1_spec.py"
+    spec.parent.mkdir(parents=True)
+    spec.write_text("# fixed OCP source\n")
+    eq_rel = precision_contract()["reference_equations"]
+    terminal_rel = precision_contract()["reference_static_terminal_audit"]
+    scalar_rel = precision_contract()["scalar_precision_reference"]
+    eq_path, terminal_path, scalar_path = (root / p for p in (eq_rel, terminal_rel, scalar_rel))
+    for path in (eq_path, terminal_path, scalar_path):
+        path.parent.mkdir(parents=True, exist_ok=True)
+    equations = {
+        "schema": "joule_mj1_failure_equations_audit.v1",
+        "status": "equations_evaluated",
+        "source_job_id": "39150",
+        "source_matched": False,
+        "state_count": 185,
+        "rhs": {"size": 152, "finite_count": 152, "nonfinite_count": 0},
+        "algebraic": {"size": 33, "finite_count": 33, "nonfinite_count": 0},
+        "g_max_abs": 1.1463047091403444e-11,
+    }
+    eq_path.write_text(json.dumps(equations))
+    eq_sha = _sha256(eq_path)
+    terminal = {
+        "slurm": {"job_id": "39153", "state": "COMPLETED", "exit_code": "0:0"},
+        "budget_closed": True,
+        "unused_budget_reusable": False,
+        "counts": {
+            "reconstruction_attempts": 1, "state_audit_attempts": 1,
+            "ode_solves": 0, "algebraic_solves": 0,
+            "consistent_initialisation_solves": 0, "rpt_batch_attempts": 0,
+            "m_cycle_attempts": 0, "retries": 0,
+        },
+        "source_verification_before_budget_close": {"all_match": True},
+        "results": {
+            "rhs_rows": 152, "rhs_all_finite": True, "algebraic_rows": 33,
+            "algebraic_all_finite": True,
+        },
+        "artifacts": {"equations.json": {"sha256": eq_sha}},
+        "source_matched": False,
+        "parameter_truth_available": False,
+        "verdict_emitted": False,
+    }
+    terminal_path.write_text(json.dumps(terminal))
+    scalar = {
+        "kind": "cell_1_rest_ocp_expression_precision_audit",
+        "phase": "read_only_structural_check_after_failed39154",
+        "source_only_analytic_range_review": {
+            "reference_state_audit_job": "39153",
+            "source_path": "configs/cell_specs/lg_mj1_spec.py",
+            "source_sha256": _sha256(spec),
+            "root_cause_proven": False,
+        },
+        "scalar_expression_check": {
+            "kind": "registered_ocp_scalar_expression_precision_check",
+            "versions": {"pybamm": "26.4.3", "casadi": "3.7.2", "numpy": "2.3.5", "mpmath": "1.3.0"},
+            "source_path": "configs/cell_specs/lg_mj1_spec.py",
+            "source_sha256": _sha256(spec),
+            "reference_saved_row_equations_path": eq_rel,
+            "reference_saved_row_equations_sha256": eq_sha,
+            "reference_job": "39153",
+            "mpmath_decimal_digits": 100,
+            "summary": {"case_count": 55},
+        },
+        "full_dfn_or_native_residual_tested": False,
+        "root_cause_proven": False,
+        "parameter_truth_available": False,
+        "verdict_emitted": False,
+        "new_numerical_execution_authorized": False,
+    }
+    scalar_path.write_text(json.dumps(scalar))
+    return {
+        "reference_equations": equations,
+        "reference_static_terminal_audit": terminal,
+        "scalar_precision_reference": scalar,
+        "reference_equations_sha256": _sha256(eq_path),
+        "reference_static_terminal_audit_sha256": _sha256(terminal_path),
+        "scalar_precision_reference_sha256": _sha256(scalar_path),
+    }
+
+
 def test_registered_scope_is_static_only():
     module._validate_contract(contract())
 
@@ -62,6 +187,240 @@ def test_actual_completed_budget_refuses_before_inputs_or_reconstruction(tmp_pat
     with pytest.raises(ValueError, match="consumed"):
         module.main(["--config", str(path), "--output-dir", str(output)])
     assert not output.exists()
+
+
+def test_precision_mode_scope_is_a_distinct_static_contract():
+    module._validate_precision_contract(precision_contract())
+
+
+@pytest.mark.parametrize("field,value", [
+    ("purpose", "cell_1_saved_native_rest_equation_audit"),
+    ("ode_solves", 1), ("algebraic_solves", 1),
+    ("consistent_initialisation_solves", 1), ("reconstruction_attempts", 2),
+    ("state_audit_attempts", True), ("rpt_batch_attempts", 1),
+    ("m_cycle_attempts", 1), ("retry_allowed", True),
+    ("state_repair_authorized", True), ("posterior_training_authorized", True),
+    ("variable_names", ["Current [A]"]),
+    ("permitted_source_drift", {"src/other.py": {}}),
+])
+def test_precision_mode_cannot_expand_its_registered_scope(field, value):
+    c = precision_contract()
+    c[field] = value
+    with pytest.raises(ValueError):
+        module._validate_precision_contract(c)
+
+
+def test_precision_unapproved_main_stops_before_inputs_runtime_or_output(tmp_path, monkeypatch):
+    path = tmp_path / "precision.json"
+    path.write_text(json.dumps(precision_contract()))
+    monkeypatch.setattr(module, "_load_precision_inputs", lambda c: pytest.fail("read before approval"))
+    monkeypatch.setattr(module, "_reconstruct", lambda *a, **k: pytest.fail("built before approval"))
+    monkeypatch.setattr(module.metadata, "version", lambda *a: pytest.fail("backend checked before approval"))
+    monkeypatch.setattr(module, "_require_compute_job", lambda: pytest.fail("scheduler checked before approval"))
+    output = tmp_path / "must_not_exist"
+    with pytest.raises(ValueError, match="execution_approved"):
+        module.main(["--config", str(path), "--output-dir", str(output)])
+    assert not output.exists()
+
+
+def test_precision_reference_chain_and_scope_are_verified_before_use(tmp_path, monkeypatch):
+    refs = precision_references(tmp_path)
+    c = precision_contract()
+    for key in ("reference_equations", "reference_static_terminal_audit", "scalar_precision_reference"):
+        c[key + "_sha256"] = refs[key + "_sha256"]
+    monkeypatch.setattr(module, "PROJECT_ROOT", tmp_path)
+    monkeypatch.setattr(module, "_load_inputs", lambda c, *, permitted_source_drift: {
+        "source_manifest": {"runtime_sources_sha256": {}}, "failure_context": {"fixture": True},
+    })
+
+    data = module._load_precision_inputs(c)
+    assert data["reference_equations"]["state_count"] == 185
+    assert data["reference_static_terminal_audit"]["slurm"]["job_id"] == "39153"
+    assert data["scalar_precision_reference"]["scalar_expression_check"]["summary"]["case_count"] == 55
+
+
+@pytest.mark.parametrize("change", ["equation_sha", "open_budget", "wrong_job", "dfn_tested", "ocp_source"])
+def test_precision_reference_chain_rejects_unqualified_evidence(tmp_path, monkeypatch, change):
+    refs = precision_references(tmp_path)
+    root = tmp_path
+    eq_path = root / precision_contract()["reference_equations"]
+    terminal_path = root / precision_contract()["reference_static_terminal_audit"]
+    scalar_path = root / precision_contract()["scalar_precision_reference"]
+    if change == "equation_sha":
+        terminal = json.loads(terminal_path.read_text())
+        terminal["artifacts"]["equations.json"]["sha256"] = "f" * 64
+        terminal_path.write_text(json.dumps(terminal))
+    elif change == "open_budget":
+        terminal = json.loads(terminal_path.read_text())
+        terminal["budget_closed"] = False
+        terminal_path.write_text(json.dumps(terminal))
+    elif change == "wrong_job":
+        terminal = json.loads(terminal_path.read_text())
+        terminal["slurm"]["job_id"] = "39154"
+        terminal_path.write_text(json.dumps(terminal))
+    elif change in {"dfn_tested", "ocp_source"}:
+        scalar = json.loads(scalar_path.read_text())
+        if change == "dfn_tested":
+            scalar["full_dfn_or_native_residual_tested"] = True
+        else:
+            scalar["scalar_expression_check"]["source_sha256"] = "f" * 64
+        scalar_path.write_text(json.dumps(scalar))
+
+    c = precision_contract()
+    for key in ("reference_equations", "reference_static_terminal_audit", "scalar_precision_reference"):
+        path = root / c[key]
+        c[key + "_sha256"] = module._sha256(path)
+    monkeypatch.setattr(module, "PROJECT_ROOT", root)
+    monkeypatch.setattr(module, "_load_inputs", lambda c, *, permitted_source_drift: {
+        "source_manifest": {"runtime_sources_sha256": {}}, "failure_context": {},
+    })
+    with pytest.raises(ValueError):
+        module._load_precision_inputs(c)
+
+
+@pytest.mark.parametrize("permitted", [False, True])
+def test_precision_runtime_source_drift_is_exactly_allowlisted(tmp_path, permitted):
+    target = tmp_path / "scripts/joule_mj1_7d_rpt_diagnostic.py"
+    target.parent.mkdir(parents=True)
+    target.write_text("changed registered diagnostic source\n")
+    comparison = tmp_path / "src/degradation/joule_mj1_7d_comparison.py"
+    comparison.parent.mkdir(parents=True)
+    comparison.write_text("changed registered comparison source\n")
+    reference = "a" * 64
+    current = module._sha256(target)
+    comparison_reference = "c" * 64
+    comparison_current = module._sha256(comparison)
+    allowed = {
+        "scripts/joule_mj1_7d_rpt_diagnostic.py": {
+            "reference_sha256": reference, "current_sha256": current,
+            "reason": "registered implementation-only lineage drift",
+        },
+        "src/degradation/joule_mj1_7d_comparison.py": {
+            "reference_sha256": comparison_reference, "current_sha256": comparison_current,
+            "reason": "registered implementation-only lineage drift",
+        },
+    }
+    sources = {
+        "scripts/joule_mj1_7d_rpt_diagnostic.py": reference,
+        "src/degradation/joule_mj1_7d_comparison.py": comparison_reference,
+    }
+    if permitted:
+        module._verify_runtime_source_hashes(sources, allowed, project_root=tmp_path)
+    else:
+        with pytest.raises(ValueError, match="drift"):
+            module._verify_runtime_source_hashes(sources, {}, project_root=tmp_path)
+
+
+@pytest.mark.parametrize("report_status,incomplete_reason,expected_exit,expected_summary", [
+    ("casadi_expressions_evaluated", None, 0, "audit_completed"),
+    ("casadi_comparison_incomplete", "symbol_casadi_shape_mismatch", 1, "audit_failed"),
+    ("casadi_comparison_incomplete", "nonfinite_processed_value", 1, "audit_failed"),
+    ("casadi_comparison_incomplete", "precision_comparison_unavailable", 1, "audit_failed"),
+])
+def test_precision_mode_preserves_report_and_rejects_incomplete_comparison(
+    tmp_path, monkeypatch, report_status, incomplete_reason, expected_exit, expected_summary,
+):
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+
+    c = precision_contract()
+    c.update(execution_approved=True,
+        execution_authorization={"source": "synthetic fixture", "scope": "CLI unit test"})
+    path = tmp_path / "precision.json"
+    path.write_text(json.dumps(c))
+    monkeypatch.setenv("SLURM_JOB_ID", "synthetic")
+    monkeypatch.setattr(module, "PROJECT_ROOT", tmp_path)
+    monkeypatch.setattr(module.subprocess, "check_output", lambda *a, **k: "synthetic-head\n")
+    monkeypatch.setattr(module, "_require_compute_job", lambda: None)
+    monkeypatch.setattr(module, "corrected_spatial_averages", lambda: nullcontext())
+    monkeypatch.setattr(module.metadata, "version", lambda package: {
+        "pybamm": "26.4.3", "pybammsolvers": "0.6.0",
+        "casadi": "3.7.2", "numpy": "2.3.5",
+    }[package])
+    installed_root = tmp_path / "installed"
+    installed_hashes = {}
+    for relative in module.INSTALLED_EXPRESSION_SOURCE_FILES:
+        installed_path = installed_root / "pybamm" / relative
+        installed_path.parent.mkdir(parents=True, exist_ok=True)
+        installed_path.write_text(f"synthetic installed expression source: {relative}\n")
+        installed_hashes[relative] = module._sha256(installed_path)
+    monkeypatch.setattr(module.metadata, "distribution", lambda package: SimpleNamespace(
+        locate_file=lambda relative: installed_root / relative))
+    drift = c["permitted_source_drift"]
+    reference_runtime_hashes = {
+        path: drift[path]["reference_sha256"] for path in drift
+    }
+    current_runtime_hashes = {
+        path: drift[path]["current_sha256"] for path in drift
+    }
+    reference_runtime_hashes["configs/unchanged_physical_source.py"] = "e" * 64
+    current_runtime_hashes["configs/unchanged_physical_source.py"] = "e" * 64
+    monkeypatch.setattr(module, "_load_precision_inputs", lambda c: {
+        "failure_context": {}, "current_runtime_sources_sha256": current_runtime_hashes,
+        "source_manifest": {"runtime_sources_sha256": reference_runtime_hashes},
+        "reference_equations": {"source_job_id": "39150"},
+        "reference_static_terminal_audit": {"slurm": {"job_id": "39153"}},
+        "scalar_precision_reference": {"scalar_expression_check": {"reference_job": "39153"}},
+    })
+    monkeypatch.setattr(module, "_reconstruct", lambda *a: (
+        object(), {"start time": 0.0}, {"integrator_called": False, "consistent_initialisation_solved": False}))
+    audit_report = {
+        "native_backend_evaluated": False,
+        "status": report_status,
+        "parameter_truth_available": False,
+        "verdict_emitted": False,
+    }
+    if incomplete_reason is None:
+        audit_report.update(
+            comparisons={"rhs": {"available": True}},
+            precision_comparison={"available": True},
+        )
+    else:
+        audit_report.update(
+            comparisons={"Negative electrode open-circuit potential [V]": {
+                "available": False, "reason": incomplete_reason,
+            }},
+            precision_comparison={"available": False, "reason": incomplete_reason},
+            incomplete_reason=incomplete_reason,
+        )
+    monkeypatch.setattr(module, "_audit_expression", lambda **kwargs: audit_report.copy())
+    for source in (
+        "scripts/joule_mj1_7d_failure_equations.py",
+        "src/degradation/joule_mj1_failure_equations.py",
+        "slurm/joule_mj1_7d_failure_equations.sbatch",
+    ):
+        source_path = tmp_path / source
+        source_path.parent.mkdir(parents=True, exist_ok=True)
+        source_path.write_text("synthetic source for source-manifest fixture\n")
+    output = tmp_path / "out"
+    assert module.main(["--config", str(path), "--output-dir", str(output)]) == expected_exit
+    summary = json.loads((output / "summary.json").read_text())
+    report = json.loads((output / "expression_comparison.json").read_text())
+    source_manifest = json.loads((output / "source_manifest.json").read_text())
+    assert summary["status"] == expected_summary
+    assert summary["expression_audit_attempts"] == 1
+    assert summary["reconstruction_attempts"] == summary["state_audit_attempts"] == 1
+    assert summary["ode_solves"] == summary["algebraic_solves"] == 0
+    assert summary["consistent_initialisation_solves"] == 0
+    assert summary["native_backend_evaluated"] is False
+    assert report["native_backend_evaluated"] is False
+    assert report["verdict_emitted"] is False
+    assert report["status"] == report_status
+    assert source_manifest["reference_physical_runtime_source_sha256"] == reference_runtime_hashes
+    assert source_manifest["physical_runtime_source_sha256"] == current_runtime_hashes
+    assert source_manifest["reference_physical_runtime_source_sha256"] != \
+        source_manifest["physical_runtime_source_sha256"]
+    assert source_manifest["permitted_source_drift"] == drift
+    assert source_manifest["installed_expression_source_sha256"] == installed_hashes
+    if incomplete_reason is not None:
+        assert summary["status"] != "audit_completed"
+        assert summary["failure_message"] == f"expression audit status: {report_status!r}"
+        assert report["incomplete_reason"] == incomplete_reason
+        assert report["precision_comparison"]["reason"] == incomplete_reason
+    else:
+        assert summary["status"] == "audit_completed"
+    with pytest.raises(FileExistsError):
+        module.main(["--config", str(path), "--output-dir", str(output)])
 
 
 @pytest.mark.parametrize("drift", [None, "package", "installed", "binary", "physical_input"])

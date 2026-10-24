@@ -5,7 +5,11 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from degradation.joule_mj1_failure_equations import audit_native_return_state
+from degradation.joule_mj1_failure_equations import (
+    PRECISION_VARIABLE_NAMES,
+    audit_native_expression_backends,
+    audit_native_return_state,
+)
 from degradation.joule_mj1_idaklu_diagnostic import _model
 
 
@@ -42,10 +46,12 @@ class FakeVariable:
 
 
 class FakeExpression:
-    def __init__(self, values, *, error=None):
+    def __init__(self, values, *, error=None, casadi_builder=None):
         self.values = values
         self.error = error
+        self.casadi_builder = casadi_builder
         self.calls = []
+        self.casadi_conversion_calls = 0
 
     def evaluate(self, t=None, y=None, y_dot=None, inputs=None):
         self.calls.append((t, y, y_dot, inputs))
@@ -55,6 +61,12 @@ class FakeExpression:
         if self.error:
             raise self.error
         return self.values
+
+    def to_casadi(self, *, t=None, y=None, inputs=None, casadi_symbols=None):
+        self.casadi_conversion_calls += 1
+        if self.casadi_builder is None:
+            raise NotImplementedError("fake expression has no CasADi conversion")
+        return self.casadi_builder(t=t, y=y, inputs=inputs)
 
 
 class FakeModel:
@@ -114,6 +126,107 @@ def _context(model, values=None):
             },
         },
         "model": model_info,
+    }
+
+
+_PRECISION_BASE_NODES = (
+    {
+        "node_index": 0, "sto": 0.3191147539634491,
+        "oracle_binary_coefficients_v": "0.120708272571547525255919768313384371154332668775333279502214670927675026258664640210439711",
+        "casadi_scalar_v": 0.12070827257143887,
+    },
+    {
+        "node_index": 1, "sto": 0.3275320518581188,
+        "oracle_binary_coefficients_v": "0.120309318988935534073021289604634001653731970151894280352652611309241856323823378796522931",
+        "casadi_scalar_v": 0.12030931898900782,
+    },
+    {
+        "node_index": 2, "sto": 0.3461228202798769,
+        "oracle_binary_coefficients_v": "0.119578984734917921806444190028258095594988041104447556578627006317678768123274578705398826",
+        "casadi_scalar_v": 0.11957898473496002,
+    },
+    {
+        "node_index": 3, "sto": 0.3779192961090682,
+        "oracle_binary_coefficients_v": "0.118664100590850224995386697962785052103115039325799143748762466580519050163691260611111907",
+        "casadi_scalar_v": 0.1186641005907534,
+    },
+    {
+        "node_index": 4, "sto": 0.4120450966808555,
+        "oracle_binary_coefficients_v": "0.117639381343953769794009953973292858147373538085984695376206833213567323464523792927955735",
+        "casadi_scalar_v": 0.11763938134422257,
+    },
+)
+
+
+def _precision_model(casadi):
+    model = FakeModel()
+    model.concatenated_rhs = FakeExpression(
+        [13.5, 6.0],
+        casadi_builder=lambda *, t, y, inputs: casadi.vertcat(
+            y[0] + t, y[1] * inputs["Current function [A]"]
+        ),
+    )
+    model.concatenated_algebraic = FakeExpression(
+        [7.0, 3.0],
+        casadi_builder=lambda *, t, y, inputs: casadi.vertcat(
+            y[2] + y[3], inputs["Current function [A]"]
+        ),
+    )
+    model.concatenated_algebraic.jacobian_expression = FakeExpression(
+        [[1.0, 0.0, 2.0, 0.0], [0.0, 1.0, 0.0, 3.0]]
+    )
+    surface_concentration = [11.0, 12.0, 13.0, 14.0, 15.0]
+    sto = [node["sto"] for node in _PRECISION_BASE_NODES]
+    ocp = [node["casadi_scalar_v"] for node in _PRECISION_BASE_NODES]
+    model.variables = {
+        PRECISION_VARIABLE_NAMES[0]: FakeExpression(
+            np.asarray(surface_concentration).reshape((-1, 1)),
+            casadi_builder=lambda *, t, y, inputs: casadi.vertcat(
+                *surface_concentration
+            ),
+        ),
+        PRECISION_VARIABLE_NAMES[1]: FakeExpression(
+            np.asarray(sto).reshape((-1, 1)),
+            casadi_builder=lambda *, t, y, inputs: casadi.vertcat(*sto),
+        ),
+        PRECISION_VARIABLE_NAMES[2]: FakeExpression(
+            np.asarray(ocp).reshape((-1, 1)),
+            casadi_builder=lambda *, t, y, inputs: casadi.vertcat(*ocp),
+        ),
+    }
+    return model
+
+
+def _reference_equations(model, context, inputs):
+    report = audit_native_return_state(
+        model=model,
+        failure_context=context,
+        inputs=inputs,
+        variable_names=PRECISION_VARIABLE_NAMES,
+        pybamm_module=FakePybamm,
+    )
+    return {
+        "schema": report["schema"],
+        "status": report["status"],
+        "pybamm_version": report["pybamm_version"],
+        "native_returned_time_s": report["native_returned_time_s"],
+        "state_count": report["state_count"],
+        "inputs": report["inputs"],
+        "rhs": report["rhs"],
+        "algebraic": report["algebraic"],
+        "variables": [report["variables"][0]],
+    }
+
+
+def _precision_reference():
+    return {
+        "scalar_expression_check": {
+            "kind": "registered_ocp_scalar_expression_precision_check",
+            "versions": {"pybamm": "26.4.3", "casadi": "3.7.2"},
+            "source_path": "configs/cell_specs/lg_mj1_spec.py",
+            "source_sha256": "4050711abdc0eb02070724551bfe65c72e0468b01c6e60bd84386a21ece49e4e",
+            "base_nodes": list(_PRECISION_BASE_NODES),
+        }
     }
 
 
@@ -273,3 +386,242 @@ def test_rhs_and_algebraic_lengths_must_sum_to_saved_state_count():
         )
     assert len(model.concatenated_rhs.calls) == 1
     assert len(model.concatenated_algebraic.calls) == 1
+
+
+def test_casadi_backend_compares_same_saved_row_once_after_exact_reference_gate():
+    casadi = pytest.importorskip("casadi")
+
+    class CountingCasadi:
+        MX = casadi.MX
+
+        def __init__(self):
+            self.function_calls = 0
+
+        def __getattr__(self, name):
+            return getattr(casadi, name)
+
+        def Function(self, *args, **kwargs):
+            function = casadi.Function(*args, **kwargs)
+
+            def evaluate_once(*values):
+                self.function_calls += 1
+                return function(*values)
+
+            return evaluate_once
+
+    ca = CountingCasadi()
+    model = _precision_model(casadi)
+    context = _context(model)
+    inputs = {"Current function [A]": 3.0}
+    reference = _reference_equations(model, context, inputs)
+    result = audit_native_expression_backends(
+        model=model,
+        failure_context=context,
+        inputs=inputs,
+        reference_equations=reference,
+        scalar_precision_reference=_precision_reference(),
+        pybamm_module=FakePybamm,
+        casadi_module=ca,
+    )
+
+    assert result["status"] == "casadi_expressions_evaluated"
+    assert result["reference_comparison"]["matched"] is True
+    assert result["casadi_expression_backend_evaluated"] is True
+    assert result["native_backend_evaluated"] is False
+    assert ca.function_calls == 1
+    assert result["casadi_function_bindings"]["ordered_inputs"] == [
+        "t", "y", "Current function [A]"
+    ]
+    assert result["casadi_function_bindings"]["state_perturbation"] == 0.0
+    assert result["casadi_function_bindings"]["named_inputs"] == [{
+        "name": "Current function [A]",
+        "symbol": "failure_audit_input_0",
+        "value": 3.0,
+    }]
+    assert result["comparisons"]["rhs"]["symbol"]["values"] == [13.5, 6.0]
+    assert result["comparisons"]["rhs"]["casadi"]["values"] == [13.5, 6.0]
+    assert result["comparisons"]["rhs"]["symbol"]["finite"] is True
+    assert result["comparisons"]["rhs"]["casadi"]["finite"] is True
+    assert result["comparisons"]["rhs"]["difference_casadi_minus_symbol"]["values"] == [0.0, 0.0]
+    assert result["casadi_version_matches_scalar_reference"] is True
+    assert result["precision_comparison"]["available"] is True
+    assert all(node["symbol_sto_exact_match"] for node in result["precision_comparison"]["nodes"])
+    assert all(node["casadi_sto_exact_match"] for node in result["precision_comparison"]["nodes"])
+    assert all(node["reference_casadi_version"] == "3.7.2"
+               for node in result["precision_comparison"]["nodes"])
+    assert all(node["difference_qualification"] == "same_sto_input" for node in result["precision_comparison"]["nodes"])
+    assert result["parameter_truth_available"] is False
+    assert result["verdict_emitted"] is False
+    assert result["source_matched"] is False
+    assert result["ode_residual"]["available"] is False
+    assert result["full_dae_residual"]["available"] is False
+    json.dumps(result, allow_nan=False)
+
+
+def test_casadi_backend_is_skipped_when_saved_row_reference_differs():
+    casadi = pytest.importorskip("casadi")
+    model = _precision_model(casadi)
+    context = _context(model)
+    inputs = {"Current function [A]": 3.0}
+    reference = _reference_equations(model, context, inputs)
+    reference["rhs"]["values"][0] = np.nextafter(13.5, np.inf)
+
+    result = audit_native_expression_backends(
+        model=model,
+        failure_context=context,
+        inputs=inputs,
+        reference_equations=reference,
+        scalar_precision_reference=_precision_reference(),
+        pybamm_module=FakePybamm,
+        casadi_module=casadi,
+    )
+
+    assert result["status"] == "reference_mismatch"
+    assert result["reference_comparison"]["matched"] is False
+    assert result["casadi_expression_backend_evaluated"] is False
+    assert model.concatenated_rhs.casadi_conversion_calls == 0
+
+
+def test_precision_comparison_marks_ulp_sto_shift_as_input_difference():
+    casadi = pytest.importorskip("casadi")
+    inputs = {"Current function [A]": 3.0}
+    reference_model = _precision_model(casadi)
+    context = _context(reference_model)
+    reference = _reference_equations(reference_model, context, inputs)
+
+    model = _precision_model(casadi)
+    reference_sto = _PRECISION_BASE_NODES[2]["sto"]
+    model.variables[PRECISION_VARIABLE_NAMES[1]].values[2, 0] = np.nextafter(reference_sto, np.inf)
+    result = audit_native_expression_backends(
+        model=model,
+        failure_context=context,
+        inputs=inputs,
+        reference_equations=reference,
+        scalar_precision_reference=_precision_reference(),
+        pybamm_module=FakePybamm,
+        casadi_module=casadi,
+    )
+
+    node = result["precision_comparison"]["nodes"][2]
+    assert result["casadi_expression_backend_evaluated"] is True
+    assert node["symbol_sto_exact_match"] is False
+    assert node["symbol_sto_minus_reference_sto"] != "0"
+    assert node["symbol_difference_qualification"] == "includes_sto_input_difference"
+    assert node["casadi_minus_oracle_v"] is not None
+
+
+def test_precision_comparison_qualifies_casadi_sto_ulp_shift_separately():
+    casadi = pytest.importorskip("casadi")
+    model = _precision_model(casadi)
+    context = _context(model)
+    inputs = {"Current function [A]": 3.0}
+    reference = _reference_equations(model, context, inputs)
+    casadi_sto = [node["sto"] for node in _PRECISION_BASE_NODES]
+    casadi_sto[2] = np.nextafter(casadi_sto[2], np.inf)
+    model.variables[PRECISION_VARIABLE_NAMES[1]].casadi_builder = (
+        lambda *, t, y, inputs: casadi.vertcat(*casadi_sto)
+    )
+
+    result = audit_native_expression_backends(
+        model=model,
+        failure_context=context,
+        inputs=inputs,
+        reference_equations=reference,
+        scalar_precision_reference=_precision_reference(),
+        pybamm_module=FakePybamm,
+        casadi_module=casadi,
+    )
+
+    node = result["precision_comparison"]["nodes"][2]
+    assert node["symbol_sto_exact_match"] is True
+    assert node["casadi_sto_exact_match"] is False
+    assert node["casadi_sto_minus_reference_sto"] != "0"
+    assert node["symbol_difference_qualification"] == "same_sto_input"
+    assert node["casadi_difference_qualification"] == "includes_sto_input_difference"
+    assert node["difference_qualification"] == "includes_sto_input_difference"
+
+
+def test_precision_backend_missing_required_variable_does_not_evaluate_casadi():
+    casadi = pytest.importorskip("casadi")
+    model = _precision_model(casadi)
+    context = _context(model)
+    inputs = {"Current function [A]": 3.0}
+    reference = _reference_equations(model, context, inputs)
+    del model.variables[PRECISION_VARIABLE_NAMES[2]]
+
+    result = audit_native_expression_backends(
+        model=model,
+        failure_context=context,
+        inputs=inputs,
+        reference_equations=reference,
+        scalar_precision_reference=_precision_reference(),
+        pybamm_module=FakePybamm,
+        casadi_module=casadi,
+    )
+
+    assert result["status"] == "required_variable_unavailable"
+    assert result["casadi_expression_backend_evaluated"] is False
+    assert result["comparisons"][PRECISION_VARIABLE_NAMES[2]]["available"] is False
+    assert model.concatenated_rhs.casadi_conversion_calls == 0
+
+
+def test_unsupported_casadi_conversion_is_unavailable_not_a_pass():
+    casadi = pytest.importorskip("casadi")
+    model = _precision_model(casadi)
+    model.variables[PRECISION_VARIABLE_NAMES[2]].casadi_builder = None
+    context = _context(model)
+    inputs = {"Current function [A]": 3.0}
+    reference = _reference_equations(model, context, inputs)
+
+    result = audit_native_expression_backends(
+        model=model,
+        failure_context=context,
+        inputs=inputs,
+        reference_equations=reference,
+        scalar_precision_reference=_precision_reference(),
+        pybamm_module=FakePybamm,
+        casadi_module=casadi,
+    )
+
+    assert result["status"] == "casadi_backend_unavailable"
+    assert result["backend_error"]["expression"] == PRECISION_VARIABLE_NAMES[2]
+    assert result["casadi_expression_backend_evaluated"] is False
+    assert result["native_backend_evaluated"] is False
+    assert result["comparisons"]["rhs"]["available"] is False
+    assert result["verdict_emitted"] is False
+
+
+@pytest.mark.parametrize("issue", ["shape", "nonfinite"])
+def test_unavailable_expression_comparison_is_not_reported_as_completed(issue):
+    casadi = pytest.importorskip("casadi")
+    model = _precision_model(casadi)
+    if issue == "shape":
+        values = [12.0, 13.0, 14.0, 15.0]
+        model.variables[PRECISION_VARIABLE_NAMES[0]].casadi_builder = (
+            lambda *, t, y, inputs: casadi.vertcat(*values)
+        )
+    else:
+        values = [11.0, 12.0, np.inf, 14.0, 15.0]
+        model.variables[PRECISION_VARIABLE_NAMES[0]].casadi_builder = (
+            lambda *, t, y, inputs: casadi.vertcat(*values)
+        )
+    context = _context(model)
+    inputs = {"Current function [A]": 3.0}
+    reference = _reference_equations(model, context, inputs)
+
+    result = audit_native_expression_backends(
+        model=model,
+        failure_context=context,
+        inputs=inputs,
+        reference_equations=reference,
+        scalar_precision_reference=_precision_reference(),
+        pybamm_module=FakePybamm,
+        casadi_module=casadi,
+    )
+
+    surface = result["comparisons"][PRECISION_VARIABLE_NAMES[0]]
+    assert surface["available"] is False
+    assert result["status"] == "casadi_comparison_incomplete"
+    assert result["casadi_expression_backend_evaluated"] is True
+    assert result["parameter_truth_available"] is False
+    assert result["verdict_emitted"] is False

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from decimal import Decimal, InvalidOperation, localcontext
 import math
 import numbers
 from typing import Any
@@ -15,6 +16,13 @@ from degradation.joule_mj1_idaklu_diagnostic import _model
 _VERSION = "26.4.3"
 _SCHEMA = "joule_mj1_failure_equations_audit.v1"
 _MAX_STATES, _MAX_VARIABLES = 512, 32
+PRECISION_VARIABLE_NAMES = (
+    "Negative particle surface concentration [mol.m-3]",
+    "Negative particle surface stoichiometry",
+    "Negative electrode open-circuit potential [V]",
+)
+_PRECISION_SOURCE_PATH = "configs/cell_specs/lg_mj1_spec.py"
+_PRECISION_SOURCE_SHA256 = "4050711abdc0eb02070724551bfe65c72e0468b01c6e60bd84386a21ece49e4e"
 
 
 def _finite(value: Any) -> float:
@@ -80,6 +88,483 @@ def _stats(values: np.ndarray, include_values: bool = True) -> dict[str, Any]:
 
 def _unavailable(reason: str, **details: Any) -> dict[str, Any]:
     return {"available": False, "reason": reason, **details}
+
+
+def _reported_values(report: Mapping[str, Any], label: str) -> np.ndarray:
+    values = report.get("values")
+    if not isinstance(values, list):
+        raise ValueError(f"{label} report has no numeric values")
+    try:
+        return np.asarray([
+            np.nan if value is None else _finite(value)
+            for value in values
+        ], dtype=np.float64)
+    except ValueError as error:
+        raise ValueError(f"{label} report contains unsupported values") from error
+
+
+def _reference_variable(report: Mapping[str, Any], name: str) -> Mapping[str, Any] | None:
+    variables = report.get("variables")
+    if not isinstance(variables, list):
+        return None
+    return next((item for item in variables
+                 if isinstance(item, Mapping) and item.get("name") == name), None)
+
+
+def _equal_numeric_arrays(left: Any, right: Any) -> bool:
+    try:
+        left_values = _reported_values({"values": left}, "left reference")
+        right_values = _reported_values({"values": right}, "right reference")
+    except ValueError:
+        return False
+    return (left_values.shape == right_values.shape
+            and bool(np.isfinite(left_values).all() and np.isfinite(right_values).all())
+            and bool(np.array_equal(left_values, right_values)))
+
+
+def _equal_reported_variable(left: Mapping[str, Any], right: Mapping[str, Any]) -> bool:
+    return (left.get("shape") == right.get("shape")
+            and _equal_numeric_arrays(left.get("values"), right.get("values")))
+
+
+def _reference_comparison(
+    symbol_report: Mapping[str, Any], reference: Mapping[str, Any],
+) -> dict[str, Any]:
+    checks = {
+        "schema": reference.get("schema") == _SCHEMA,
+        "status": reference.get("status") == "equations_evaluated",
+        "pybamm_version": reference.get("pybamm_version") == _VERSION,
+        "native_returned_time_s": reference.get("native_returned_time_s") == symbol_report.get(
+            "native_returned_time_s"
+        ),
+        "state_count": reference.get("state_count") == symbol_report.get("state_count"),
+        "inputs": reference.get("inputs") == symbol_report.get("inputs"),
+        "rhs_values": _equal_numeric_arrays(
+            reference.get("rhs", {}).get("values") if isinstance(reference.get("rhs"), Mapping) else None,
+            symbol_report.get("rhs", {}).get("values") if isinstance(symbol_report.get("rhs"), Mapping) else None,
+        ),
+        "algebraic_values": _equal_numeric_arrays(
+            reference.get("algebraic", {}).get("values") if isinstance(reference.get("algebraic"), Mapping) else None,
+            symbol_report.get("algebraic", {}).get("values") if isinstance(symbol_report.get("algebraic"), Mapping) else None,
+        ),
+    }
+    reference_surface = _reference_variable(
+        reference, "Negative particle surface concentration [mol.m-3]"
+    )
+    symbol_surface = _reference_variable(
+        symbol_report, "Negative particle surface concentration [mol.m-3]"
+    )
+    checks["negative_surface_concentration_values"] = bool(
+        reference_surface is not None and symbol_surface is not None
+        and _equal_reported_variable(reference_surface, symbol_surface)
+    )
+    return {
+        "reference_job": "39153",
+        "checks": checks,
+        "matched": all(checks.values()),
+        "mismatched_checks": [name for name, matched in checks.items() if not matched],
+    }
+
+
+def _precision_reference_nodes(reference: Mapping[str, Any]) -> tuple[Mapping[str, Any], list[dict[str, Any]]]:
+    check = reference.get("scalar_expression_check")
+    if not isinstance(check, Mapping):
+        check = reference
+    if check.get("kind") != "registered_ocp_scalar_expression_precision_check":
+        raise ValueError("scalar precision reference has an unsupported kind")
+    if (check.get("source_path") != _PRECISION_SOURCE_PATH
+            or check.get("source_sha256") != _PRECISION_SOURCE_SHA256):
+        raise ValueError("scalar precision reference is not bound to the registered MJ1 OCP source")
+    nodes = check.get("base_nodes")
+    if not isinstance(nodes, list) or len(nodes) != 5:
+        raise ValueError("scalar precision reference must contain the five registered base nodes")
+    validated = []
+    for index, node in enumerate(nodes):
+        if not isinstance(node, Mapping) or node.get("node_index") != index:
+            raise ValueError("scalar precision reference nodes must be indexed in registered order")
+        sto = _finite(node.get("sto"))
+        try:
+            oracle = Decimal(str(node.get("oracle_binary_coefficients_v")))
+        except (InvalidOperation, ValueError) as error:
+            raise ValueError("scalar precision reference contains an invalid high-precision OCP value") from error
+        if not oracle.is_finite():
+            raise ValueError("scalar precision reference contains a non-finite high-precision OCP value")
+        scalar_casadi = _finite(node.get("casadi_scalar_v"))
+        validated.append({
+            "node_index": index,
+            "sto": sto,
+            "oracle_binary_coefficients_v": oracle,
+            "casadi_scalar_v": scalar_casadi,
+        })
+    return check, validated
+
+
+def _flat_shape(expression: Any, size: int) -> tuple[list[int], bool]:
+    shape = getattr(expression, "shape", None)
+    try:
+        dimensions = [int(value) for value in shape]
+    except (TypeError, ValueError):
+        return [int(size)], True
+    if not dimensions or math.prod(dimensions) != size:
+        return [int(size)], True
+    return dimensions, False
+
+
+def _array_record(values: np.ndarray, shape: Sequence[int]) -> dict[str, Any]:
+    finite = np.isfinite(values)
+    return {
+        "shape": [int(value) for value in shape],
+        "flat_size": int(values.size),
+        "finite": bool(finite.all()),
+        "values": [float(value) if is_finite else None
+                   for value, is_finite in zip(values, finite, strict=True)],
+    }
+
+
+def _casadi_value(value: Any, label: str) -> tuple[np.ndarray, list[int]]:
+    dense = value.full() if callable(getattr(value, "full", None)) else value
+    native_shape = [int(dimension) for dimension in np.asarray(dense).shape]
+    values = _array(dense, label, vector=True)
+    return values, native_shape
+
+
+def _decimal_difference(left: float, right: float) -> str:
+    with localcontext() as context:
+        context.prec = 110
+        return str(Decimal.from_float(float(left)) - Decimal.from_float(float(right)))
+
+
+def _precision_comparison(
+    symbol_report: Mapping[str, Any],
+    comparisons: Mapping[str, Any],
+    precision_nodes: Sequence[Mapping[str, Any]],
+) -> dict[str, Any]:
+    sto_report = _reference_variable(symbol_report, PRECISION_VARIABLE_NAMES[1])
+    if sto_report is None:
+        return _unavailable("processed_surface_stoichiometry_unavailable")
+    try:
+        symbol_sto = _reported_values(sto_report, "processed surface stoichiometry")
+    except ValueError:
+        return _unavailable("processed_surface_stoichiometry_nonfinite")
+    sto_comparison = comparisons.get(PRECISION_VARIABLE_NAMES[1])
+    if not isinstance(sto_comparison, Mapping) or sto_comparison.get("available") is not True:
+        return _unavailable("casadi_surface_stoichiometry_comparison_unavailable")
+    try:
+        casadi_sto = _reported_values(sto_comparison["casadi"], "CasADi surface stoichiometry")
+    except (KeyError, ValueError):
+        return _unavailable("casadi_surface_stoichiometry_comparison_unavailable")
+    ocp_comparison = comparisons.get(PRECISION_VARIABLE_NAMES[2])
+    if not isinstance(ocp_comparison, Mapping) or ocp_comparison.get("available") is not True:
+        return _unavailable("processed_ocp_comparison_unavailable")
+    symbol_ocp = _reported_values(ocp_comparison["symbol"], "processed OCP")
+    casadi_ocp = _reported_values(ocp_comparison["casadi"], "CasADi OCP")
+    if (symbol_sto.size != len(precision_nodes) or casadi_sto.size != len(precision_nodes)
+            or symbol_ocp.size != len(precision_nodes) or casadi_ocp.size != len(precision_nodes)):
+        return _unavailable(
+            "processed_values_do_not_match_five_reference_nodes",
+            symbol_sto_size=int(symbol_sto.size), casadi_sto_size=int(casadi_sto.size),
+            symbol_ocp_size=int(symbol_ocp.size), casadi_ocp_size=int(casadi_ocp.size),
+        )
+    nodes = []
+    for index, (symbol_sto_value, casadi_sto_value, symbol_v, casadi_v, reference) in enumerate(
+        zip(symbol_sto, casadi_sto, symbol_ocp, casadi_ocp, precision_nodes, strict=True)
+    ):
+        if not all(np.isfinite(value) for value in (
+            symbol_sto_value, casadi_sto_value, symbol_v, casadi_v
+        )):
+            nodes.append({"node_index": index, "available": False, "reason": "nonfinite_processed_value"})
+            continue
+        reference_sto = float(reference["sto"])
+        symbol_sto_exact = float(symbol_sto_value) == reference_sto
+        casadi_sto_exact = float(casadi_sto_value) == reference_sto
+        with localcontext() as context:
+            context.prec = 110
+            oracle = reference["oracle_binary_coefficients_v"]
+            nodes.append({
+                "node_index": index,
+                "available": True,
+                "reference_sto": reference_sto,
+                "symbol_sto": float(symbol_sto_value),
+                "symbol_sto_exact_match": symbol_sto_exact,
+                "symbol_sto_minus_reference_sto": _decimal_difference(
+                    float(symbol_sto_value), reference_sto
+                ),
+                "casadi_sto": float(casadi_sto_value),
+                "casadi_sto_exact_match": casadi_sto_exact,
+                "casadi_sto_minus_reference_sto": _decimal_difference(
+                    float(casadi_sto_value), reference_sto
+                ),
+                "processed_symbol_ocp_v": float(symbol_v),
+                "processed_casadi_ocp_v": float(casadi_v),
+                "reference_casadi_scalar_v": float(reference["casadi_scalar_v"]),
+                "reference_casadi_version": reference.get("reference_casadi_version"),
+                "oracle_binary_coefficients_v": str(oracle),
+                "symbol_minus_oracle_v": str(Decimal.from_float(float(symbol_v)) - oracle),
+                "casadi_minus_oracle_v": str(Decimal.from_float(float(casadi_v)) - oracle),
+                "symbol_difference_qualification": (
+                    "same_sto_input" if symbol_sto_exact else "includes_sto_input_difference"
+                ),
+                "casadi_difference_qualification": (
+                    "same_sto_input" if casadi_sto_exact else "includes_sto_input_difference"
+                ),
+                "difference_qualification": (
+                    "same_sto_input" if symbol_sto_exact and casadi_sto_exact
+                    else "includes_sto_input_difference"
+                ),
+            })
+    return {
+        "available": all(node.get("available") is True for node in nodes),
+        "source_path": _PRECISION_SOURCE_PATH,
+        "source_sha256": _PRECISION_SOURCE_SHA256,
+        "nodes": nodes,
+    }
+
+
+def audit_native_expression_backends(
+    *, model: Any, failure_context: Mapping[str, Any], inputs: dict[str, numbers.Real],
+    reference_equations: Mapping[str, Any], scalar_precision_reference: Mapping[str, Any],
+    pybamm_module: Any = None, casadi_module: Any = None,
+) -> dict[str, Any]:
+    """Compare one saved-row PyBaMM Symbol evaluation with one CasADi expression call.
+
+    This is a read-only expression diagnostic. It does not construct a model, invoke a
+    solver, estimate an ODE residual, or claim parameter truth or backend acceptance.
+    """
+    if not isinstance(reference_equations, Mapping):
+        raise ValueError("reference_equations must be a mapping")
+    if not isinstance(scalar_precision_reference, Mapping):
+        raise ValueError("scalar_precision_reference must be a mapping")
+
+    symbol_report = audit_native_return_state(
+        model=model,
+        failure_context=failure_context,
+        inputs=inputs,
+        variable_names=PRECISION_VARIABLE_NAMES,
+        pybamm_module=pybamm_module,
+    )
+    reference_check = _reference_comparison(symbol_report, reference_equations)
+    report: dict[str, Any] = {
+        "schema": "joule_mj1_failure_expression_backend_audit.v1",
+        "status": "reference_mismatch",
+        "symbol_audit": symbol_report,
+        "reference_comparison": reference_check,
+        "comparisons": {
+            "rhs": _unavailable("reference_gate_not_satisfied"),
+            "algebraic": _unavailable("reference_gate_not_satisfied"),
+            **{name: _unavailable("reference_gate_not_satisfied") for name in PRECISION_VARIABLE_NAMES},
+        },
+        "precision_comparison": _unavailable("reference_gate_not_satisfied"),
+        "casadi_expression_backend_evaluated": False,
+        "native_backend_evaluated": False,
+        "rhs_semantics": "processed_differential_equation_rhs_not_ode_residual",
+        "ode_residual": _unavailable("native_yp_not_saved"),
+        "full_dae_residual": _unavailable("native_yp_not_saved"),
+        "parameter_truth_available": False,
+        "verdict_emitted": False,
+        "source_matched": False,
+        "state_modified": False,
+    }
+    if not reference_check["matched"]:
+        return report
+
+    try:
+        precision_check, precision_nodes = _precision_reference_nodes(scalar_precision_reference)
+    except ValueError as error:
+        report["status"] = "precision_reference_unavailable"
+        report["precision_comparison"] = _unavailable("invalid_precision_reference", detail=str(error))
+        return report
+
+    variable_results = {
+        item.get("name"): item for item in symbol_report["variables"]
+        if isinstance(item, Mapping)
+    }
+    missing = [name for name in PRECISION_VARIABLE_NAMES
+               if variable_results.get(name, {}).get("status") != "available"]
+    if missing:
+        report["status"] = "required_variable_unavailable"
+        report["missing_variables"] = missing
+        for name in missing:
+            item = variable_results.get(name, {})
+            report["comparisons"][name] = _unavailable(
+                item.get("reason", "not_found") if isinstance(item, Mapping) else "not_found"
+            )
+        return report
+
+    if casadi_module is None:
+        try:
+            import casadi as casadi_module
+        except ImportError as error:
+            report["status"] = "casadi_backend_unavailable"
+            report["backend_error"] = {
+                "reason": "casadi_import_failed", "exception_type": type(error).__name__,
+            }
+            return report
+    version_data = precision_check.get("versions")
+    reference_casadi_version = (
+        version_data.get("casadi") if isinstance(version_data, Mapping) else None
+    )
+    current_casadi_version = getattr(casadi_module, "__version__", None)
+    for node in precision_nodes:
+        node["reference_casadi_version"] = reference_casadi_version
+    report["casadi_version"] = current_casadi_version
+    report["scalar_precision_reference_casadi_version"] = reference_casadi_version
+    report["casadi_version_matches_scalar_reference"] = (
+        current_casadi_version == reference_casadi_version
+        if reference_casadi_version is not None else None
+    )
+
+    t_value = float(symbol_report["native_returned_time_s"])
+    raw_state = failure_context["raw_solution"]["y"]["last_state"]["raw_scaled_values"]
+    y_value = np.asarray(raw_state, dtype=np.float64).reshape((-1, 1)).copy()
+    y_value.setflags(write=False)
+    numeric_inputs = dict(symbol_report["inputs"])
+    expressions: list[tuple[str, Any, dict[str, Any]]] = [
+        ("rhs", model.concatenated_rhs, symbol_report["rhs"]),
+        ("algebraic", model.concatenated_algebraic, symbol_report["algebraic"]),
+    ]
+    for name in PRECISION_VARIABLE_NAMES:
+        try:
+            expression = model.get_processed_variable_or_event(name)
+        except Exception as error:
+            report["status"] = "required_variable_unavailable"
+            report["comparisons"][name] = _unavailable(
+                "processed_variable_lookup_failed", exception_type=type(error).__name__
+            )
+            return report
+        expressions.append((name, expression, variable_results[name]))
+
+    try:
+        t_symbol = casadi_module.MX.sym("failure_audit_t")
+        y_symbol = casadi_module.MX.sym("failure_audit_y", y_value.size, 1)
+        casadi_input_symbols = {
+            name: casadi_module.MX.sym(f"failure_audit_input_{index}")
+            for index, name in enumerate(numeric_inputs)
+        }
+    except Exception as error:
+        report["status"] = "casadi_backend_unavailable"
+        report["backend_error"] = {
+            "reason": "symbol_construction_failed", "exception_type": type(error).__name__,
+        }
+        return report
+    report["casadi_function_bindings"] = {
+        "ordered_inputs": ["t", "y", *casadi_input_symbols],
+        "time_s": t_value,
+        "state_shape": [int(y_value.shape[0]), int(y_value.shape[1])],
+        "state_readonly": not y_value.flags.writeable,
+        "state_perturbation": 0.0,
+        "named_inputs": [
+            {
+                "name": name,
+                "symbol": f"failure_audit_input_{index}",
+                "value": numeric_inputs[name],
+            }
+            for index, name in enumerate(casadi_input_symbols)
+        ],
+    }
+    converted = []
+    for name, expression, _ in expressions:
+        converter = getattr(expression, "to_casadi", None)
+        if not callable(converter):
+            report["status"] = "casadi_backend_unavailable"
+            report["backend_error"] = {"expression": name, "reason": "to_casadi_unavailable"}
+            return report
+        try:
+            converted.append(converter(
+                t=t_symbol, y=y_symbol, inputs=casadi_input_symbols,
+            ))
+        except Exception as error:
+            report["status"] = "casadi_backend_unavailable"
+            report["backend_error"] = {
+                "expression": name, "reason": "expression_conversion_failed",
+                "exception_type": type(error).__name__,
+            }
+            return report
+
+    try:
+        function = casadi_module.Function(
+            "joule_mj1_failure_expression_backend_audit",
+            [t_symbol, y_symbol, *casadi_input_symbols.values()], converted,
+        )
+    except Exception as error:
+        report["status"] = "casadi_backend_unavailable"
+        report["backend_error"] = {
+            "reason": "function_construction_failed", "exception_type": type(error).__name__,
+        }
+        return report
+    try:
+        outputs = function(
+            t_value, y_value,
+            *[numeric_inputs[name] for name in casadi_input_symbols],
+        )
+    except Exception as error:
+        report["status"] = "casadi_backend_unavailable"
+        report["backend_error"] = {
+            "reason": "function_evaluation_failed", "exception_type": type(error).__name__,
+        }
+        return report
+    report["casadi_expression_backend_evaluated"] = True
+    report["casadi_function_evaluation_count"] = 1
+    if not isinstance(outputs, (tuple, list)):
+        outputs = (outputs,)
+    if len(outputs) != len(expressions):
+        report["status"] = "casadi_backend_unavailable"
+        report["backend_error"] = {"reason": "function_output_count_mismatch"}
+        return report
+
+    for (name, expression, symbol_data), output in zip(expressions, outputs, strict=True):
+        symbol_values = _reported_values(symbol_data, name)
+        try:
+            casadi_values, casadi_shape = _casadi_value(output, f"CasADi {name}")
+        except ValueError as error:
+            report["status"] = "casadi_backend_unavailable"
+            report["backend_error"] = {
+                "expression": name, "reason": "unsupported_casadi_output",
+                "detail": str(error),
+            }
+            return report
+        symbol_shape, shape_inferred = _flat_shape(expression, symbol_values.size)
+        comparison: dict[str, Any] = {
+            "symbol": _array_record(symbol_values, symbol_shape),
+            "symbol_shape_inferred_from_flat_report": shape_inferred,
+            "casadi": {
+                **_array_record(casadi_values, casadi_shape),
+                "flattened_shape": [int(casadi_values.size)],
+            },
+        }
+        if symbol_values.size != casadi_values.size:
+            comparison["available"] = False
+            comparison["reason"] = "symbol_casadi_size_mismatch"
+            comparison["difference_casadi_minus_symbol"] = _unavailable(
+                "symbol_casadi_size_mismatch",
+                symbol_size=int(symbol_values.size), casadi_size=int(casadi_values.size),
+            )
+        else:
+            difference = casadi_values - symbol_values
+            comparison["difference_casadi_minus_symbol"] = _array_record(
+                difference, [int(difference.size)]
+            )
+            if np.isfinite(symbol_values).all() and np.isfinite(casadi_values).all():
+                comparison["available"] = True
+            else:
+                comparison["available"] = False
+                comparison["reason"] = "nonfinite_symbol_or_casadi_values"
+        report["comparisons"][name] = comparison
+
+    if not np.array_equal(y_value[:, 0], np.asarray(raw_state, dtype=np.float64)) or y_value.flags.writeable:
+        raise RuntimeError("CasADi expression evaluation modified the read-only saved state copy")
+    report["precision_comparison"] = _precision_comparison(
+        symbol_report, report["comparisons"], precision_nodes
+    )
+    required_comparisons = ["rhs", "algebraic", *PRECISION_VARIABLE_NAMES]
+    comparisons_available = all(
+        report["comparisons"][name].get("available") is True
+        for name in required_comparisons
+    )
+    if comparisons_available and report["precision_comparison"].get("available") is True:
+        report["status"] = "casadi_expressions_evaluated"
+    else:
+        report["status"] = "casadi_comparison_incomplete"
+    return report
 
 
 def _jacobian_block(pybamm: Any, g: Any, n: int, n_rhs: int,
