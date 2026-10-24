@@ -35,3 +35,7 @@
 响应入口后续增加了门接受后的精简检查点保存、SHA/数组/状态缓存核对及逐圈summary发布。[检查点回放](response_checkpoint_audit.json)仅复用本目录已有M102原生状态，重载186维状态逐元素相同；拒绝的周期或边界不生成文件，同名状态和孤儿检查点目录拒绝复用。临时约8MB副本在回放后删除，源状态/轨迹保持原样，未重跑DFN。
 
 检查点是外部边界映射前的DFN末态，后续消费必须同时取得该周期已接受的boundary_update、机械LAM、provenance和候选输入。round_trip_verified只表示保存/重载核验；restart消费者及完整响应生产者的新数值执行尚未验收。38704没有原生状态，不能从本目录的回放或旧轨迹补造其检查点。
+
+## 条件轨迹观测汇总
+
+[轨迹适配审计](trajectory_prediction_audit.json)记录序列化完整/失败轨迹到同一prediction builder的无求解回归；不改38698历史结果。合成全轨迹提供400个M容量、5个RPT容量与119个源轴R点，严格未来计数400/4/102；RPT100未执行的17点保留None/false，RPT500的34个R显式排除。失败RPT已接受容量可保留，拒绝M不纳入。124项比较/编排/RPT回归在pp通过，实际完整轨迹仍未运行，无likelihood/posterior。

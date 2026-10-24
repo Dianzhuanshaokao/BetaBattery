@@ -1,0 +1,53 @@
+{
+  "kind": "cell_1_trajectory_prediction_adapter_contract_audit",
+  "created_at_utc": "2026-10-24T13:45:38.564797+00:00",
+  "scope": "synthetic serialized trajectory fixtures,no physical model or numerical solve",
+  "implementation": [
+    {
+      "path": "src/degradation/joule_mj1_7d_comparison.py",
+      "sha256": "8d68ada57465b6605fcf34e617bfb96df33a02ffbfee859a129d97a3ff48c6b6"
+    },
+    {
+      "path": "tests/test_joule_mj1_7d_comparison.py",
+      "sha256": "c5105bfaf2ed2ba434aa967cf57e8d667c03c465a44b1f0abe53ec3117995866"
+    }
+  ],
+  "full_fixture_counts": {
+    "cycling_capacity": 400,
+    "rpt_capacity": 5,
+    "source_axis_pulse_resistance": 119,
+    "future_counts": [
+      400,
+      4,
+      102
+    ],
+    "rpt100_unexecuted_0p1c_pulses_unavailable": 17,
+    "rpt500_pulses_explicitly_excluded": 34
+  },
+  "failure_behavior": [
+    "accepted RPT capacity retained even if later batch fails",
+    "rejected M excluded",
+    "records after rejected step refused",
+    "RPT capacity cycle/reference must match parent",
+    "missing complete-RPT capacity refused"
+  ],
+  "verification": {
+    "related_tests_passed": 124,
+    "root_additional_RED_failures": 3,
+    "root_RED_causes": [
+      "capacity cycle differs from parent",
+      "reference differs from parent",
+      "completed RPT capacity missing"
+    ],
+    "py_compile": "passed",
+    "environment": "pp PyBaMM26.4.3",
+    "earlier_agent_environment_failure": "agent used26.6.2;12RPT version-gate failures,root reran124 tests in pp without changing version gate"
+  },
+  "physical_or_source_qualification_changed": false,
+  "likelihood_defined": false,
+  "parameter_truth_available": false,
+  "verdict_emitted": false,
+  "source_matched": false,
+  "actual_full_trajectory_available": false,
+  "temporary_files_created": false
+}

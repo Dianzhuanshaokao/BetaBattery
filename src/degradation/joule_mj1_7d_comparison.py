@@ -7,9 +7,9 @@ likelihood, declare a parameter truth, or resolve the source pulse sample time.
 from __future__ import annotations
 
 from collections.abc import Mapping
-
 import numpy as np
 
+from degradation.joule_mj1_7d_forward import RPT100_EFFECTIVE_FULL_CHARGE_EVENT
 from degradation.joule_mj1_protocol import _validated_rpt_reference
 
 
@@ -415,6 +415,159 @@ def build_cell_1_7d_candidate_prediction(
             "model_charge_normalized_soc_pct": model_soc_values,
         })
     return result
+
+
+def _trajectory_step_plan(end_cycle):
+    plan = [("rpt", 100)]
+    for cycle in range(101, end_cycle + 1):
+        plan.append(("m_cycle", cycle))
+        if cycle in (200, 300, 400, 500):
+            plan.append(("rpt", cycle))
+    return plan
+
+
+def build_cell_1_7d_candidate_prediction_from_trajectory(
+    observed: Mapping, trajectory: Mapping, *, reference_voltages: Mapping,
+) -> dict:
+    """Summarize serialized run evidence through the existing prediction builder."""
+    _source_identity(observed)
+    reference = _reference_voltage_table(observed, reference_voltages)
+    if not isinstance(trajectory, Mapping):
+        raise ValueError("trajectory evidence must be a serialized mapping")
+    end = trajectory.get("end_cycle")
+    if (trajectory.get("cell_id") != 1 or trajectory.get("protocol_code") != "DMMMM"
+            or trajectory.get("start_event") != RPT100_EFFECTIVE_FULL_CHARGE_EVENT
+            or isinstance(end, (bool, np.bool_)) or not isinstance(end, (int, np.integer))
+            or not 101 <= end <= 500 or trajectory.get("source_matched") is not False
+            or trajectory.get("parameter_truth_available") is not False
+            or trajectory.get("verdict_emitted") is not False):
+        raise ValueError("trajectory identity or conditional start differs from cell 1")
+    status = trajectory.get("status")
+    if status not in ("completed", "stopped_at_rpt_failure", "stopped_at_m_cycle_failure", "execution_error"):
+        raise ValueError("trajectory must be a finalized run result")
+    plan, steps = _trajectory_step_plan(int(end)), trajectory.get("steps")
+    if not isinstance(steps, list) or len(steps) > len(plan):
+        raise ValueError("trajectory steps must be an ordered prefix of the requested endpoint")
+    if status == "completed" and len(steps) != len(plan):
+        raise ValueError("completed trajectory must contain every requested step")
+
+    cycling, rpt, pulses = [], [], []
+    seen, failed, last_cycle = set(), False, None
+    tried_m = tried_rpt = accepted_m = complete_rpt = excluded500 = 0
+    modes = tuple(map(float, observed["pulse_preparation_charge_c_rate"]))
+    socs = tuple(map(float, observed["pulse_nominal_soc_targets_pct"]))
+    grid = {(mode, soc) for mode in modes for soc in socs}
+    for index, step in enumerate(steps):
+        if failed:
+            raise ValueError("trajectory steps cannot follow a failed step")
+        if not isinstance(step, Mapping):
+            raise ValueError("trajectory step records must be mappings")
+        kind, cycle = plan[index]
+        actual = step.get("cycle_number") if kind == "m_cycle" else step.get("rpt_cycle")
+        key = (step.get("kind"), actual)
+        if key in seen or key != (kind, cycle):
+            raise ValueError("trajectory steps contain duplicate, out-of-order, or mismatched identities")
+        seen.add(key)
+        accepted, record = step.get("accepted_for_continuation"), step.get("record")
+        if accepted is not True and accepted is not False:
+            raise ValueError("trajectory step acceptance must be an explicit boolean")
+        if record is not None and not isinstance(record, Mapping):
+            raise ValueError("trajectory step record must be a serialized mapping")
+
+        if kind == "m_cycle":
+            tried_m += 1
+            if record is not None and (record.get("cycle_number") != cycle
+                    or (isinstance(record.get("forward"), Mapping)
+                        and record["forward"].get("cycle_number") != cycle)):
+                raise ValueError("M cycle record identity differs from its step")
+            if accepted:
+                if record is None:
+                    raise ValueError("accepted M cycle is missing its record")
+                cycling.append(record)
+                accepted_m += 1
+                last_cycle = cycle
+            else:
+                failed = True
+            continue
+
+        tried_rpt += 1
+        if record is not None:
+            if record.get("cell_id") != 1 or record.get("rpt_cycle") != cycle:
+                raise ValueError("RPT record identity differs from its step")
+            if record.get("reference_id") != reference["reference_id"]:
+                raise ValueError("RPT reference differs from the trajectory comparison reference")
+            capacity, diagnostics = record.get("capacity_observation_record"), record.get("pulse_diagnostics", [])
+            if accepted and capacity is None:
+                raise ValueError("completed RPT is missing its capacity observation")
+            if capacity is not None:
+                if not isinstance(capacity, Mapping):
+                    raise ValueError("RPT capacity observation must be a serialized mapping")
+                capacity_cycle, _ = _accepted_capacity(capacity, rpt=True)
+                if (capacity_cycle != cycle
+                        or capacity.get("batch", {}).get("reference_id") != reference["reference_id"]):
+                    raise ValueError("RPT capacity cycle/reference differs from its parent")
+                rpt.append(capacity)
+            if not isinstance(diagnostics, list):
+                raise ValueError("RPT pulse diagnostics must be a serialized list")
+            if accepted:
+                if record.get("status") != "completed" or record.get("full_rpt_protocol_complete") is not True:
+                    raise ValueError("accepted RPT step lacks completed two-mode evidence")
+                expected_grid = grid if cycle != 100 else {(modes[1], soc) for soc in socs}
+                points = set()
+                for item in diagnostics:
+                    if not isinstance(item, Mapping) or item.get("rpt_cycle") != cycle:
+                        raise ValueError("RPT pulse diagnostic cycle differs from its step")
+                    point = (item.get("preparation_charge_c_rate"), item.get("nominal_soc_target_pct"))
+                    if point in points:
+                        raise ValueError("duplicate pulse diagnostic in an RPT record")
+                    points.add(point)
+                    if cycle == 500:
+                        if item.get("official_dcir_extractor_cycle") is not False:
+                            raise ValueError("RPT500 pulses must remain outside the source DCIR axis")
+                        excluded500 += 1
+                    else:
+                        pulses.append(item)
+                if points != expected_grid:
+                    raise ValueError("completed RPT pulse diagnostics do not match its executed mode/SOC grid")
+            elif diagnostics:
+                raise ValueError("rejected RPT cannot contribute pulse diagnostics")
+        elif accepted:
+            raise ValueError("accepted RPT is missing its serialized record")
+        if accepted:
+            complete_rpt += 1
+            last_cycle = cycle
+        else:
+            failed = True
+
+    if status == "completed" and (failed or any(s.get("accepted_for_continuation") is not True for s in steps)):
+        raise ValueError("completed trajectory cannot contain a rejected step")
+    if status in ("stopped_at_rpt_failure", "stopped_at_m_cycle_failure"):
+        final_kind = "rpt" if status == "stopped_at_rpt_failure" else "m_cycle"
+        if not steps or steps[-1].get("kind") != final_kind or steps[-1].get("accepted_for_continuation") is not False:
+            raise ValueError("trajectory failure status does not match its rejected final step")
+    full = status == "completed" and end == 500
+    if (trajectory.get("full_cell_1_trajectory_complete") is not full
+            or trajectory.get("completed_through_cycle") != last_cycle):
+        raise ValueError("trajectory completion metadata differs from accepted steps")
+    counts = (tried_m, accepted_m, tried_rpt, complete_rpt)
+    names = ("attempted_m_cycle_count", "accepted_m_cycle_count", "attempted_rpt_cycle_count", "completed_rpt_cycle_count")
+    if any(trajectory.get(name) != count for name, count in zip(names, counts)):
+        raise ValueError("trajectory counters differ from its ordered step records")
+
+    prediction = build_cell_1_7d_candidate_prediction(
+        observed, cycling_results=cycling, rpt_results=rpt, pulse_diagnostics=pulses,
+        alignment_basis=NOMINAL_REFERENCE_VOLTAGE_ALIGNMENT_BASIS,
+        reference_voltages=reference_voltages,
+    )
+    prediction["trajectory_provenance"] = {
+        "status": status, "end_cycle": int(end),
+        "completed_through_cycle": last_cycle, "full_cell_1_trajectory_complete": full,
+        "excluded_pulse_diagnostics": {
+            "rpt_cycles": [500] if excluded500 else [], "record_count": excluded500,
+            "reason": "rpt500_outside_registered_source_pulse_axis" if excluded500 else None,
+        },
+    }
+    return prediction
 
 
 def compare_cell_1_7d_candidate_prediction(

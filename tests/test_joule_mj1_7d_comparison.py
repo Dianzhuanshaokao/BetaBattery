@@ -719,3 +719,251 @@ def test_legacy_comparison_rejects_wrong_pulse_soc_or_rpt_metadata(key):
     with pytest.raises(ValueError, match="pulse|source axis|official"):
         comparison.compare_cell_1_7d_candidate_prediction(observed, predicted)
 
+
+def _trajectory_rpt_record(observed, reference, cycle, *, accepted=True, with_pulses=True):
+    capacity = _rpt_protocol_batch_result(cycle)
+    pulses = []
+    if with_pulses:
+        modes = (1,) if cycle == 100 else (0, 1)
+        for mode in modes:
+            for soc_index in range(17):
+                if cycle == 500:
+                    pulse = _nominal_voltage_pulse_record(
+                        observed, reference, checkpoint=3, mode=mode, soc_index=soc_index,
+                    )
+                    pulse["rpt_cycle"] = 500
+                    pulse["source_actual_soc_target_pct"] = None
+                    pulse["official_dcir_extractor_cycle"] = False
+                else:
+                    checkpoint = [100, 200, 300, 400].index(cycle)
+                    pulse = _nominal_voltage_pulse_record(
+                        observed, reference, checkpoint=checkpoint, mode=mode, soc_index=soc_index,
+                    )
+                pulses.append(pulse)
+    return {
+        "status": "completed" if accepted else "cycle_solver_failed",
+        "cell_id": 1,
+        "rpt_cycle": cycle,
+        "reference_id": reference["reference_id"],
+        "full_rpt_protocol_complete": accepted,
+        "capacity_observation_record": capacity,
+        "pulse_diagnostics": pulses,
+    }
+
+
+def _trajectory_record(observed, reference, *, end_cycle=500, fail_at=None):
+    steps = [{
+        "kind": "rpt", "rpt_cycle": 100, "status": "completed",
+        "accepted_for_continuation": True,
+        "record": _trajectory_rpt_record(observed, reference, 100),
+    }]
+    accepted_m = 0
+    completed_rpt = 1
+    completed_through = 100
+    for cycle in range(101, end_cycle + 1):
+        accepted = fail_at != ("m_cycle", cycle)
+        steps.append({
+            "kind": "m_cycle", "cycle_number": cycle,
+            "status": "completed" if accepted else "cycle_boundary_rejected",
+            "accepted_for_continuation": accepted,
+            "record": _cycle_result(cycle) if accepted else {
+                "cycle_number": cycle, "accepted_for_continuation": False,
+                "forward": {"cycle_number": cycle},
+            },
+        })
+        if not accepted:
+            break
+        accepted_m += 1
+        completed_through = cycle
+        if cycle % 100 == 0:
+            rpt_accepted = fail_at != ("rpt", cycle)
+            steps.append({
+                "kind": "rpt", "rpt_cycle": cycle,
+                "status": "completed" if rpt_accepted else "cycle_solver_failed",
+                "accepted_for_continuation": rpt_accepted,
+                "record": _trajectory_rpt_record(
+                    observed, reference, cycle, accepted=rpt_accepted,
+                    with_pulses=rpt_accepted,
+                ),
+            })
+            if not rpt_accepted:
+                break
+            completed_rpt += 1
+
+    status = "stopped_at_m_cycle_failure" if fail_at and fail_at[0] == "m_cycle" else (
+        "stopped_at_rpt_failure" if fail_at else "completed"
+    )
+    return {
+        "status": status,
+        "cell_id": 1,
+        "protocol_code": "DMMMM",
+        "start_event": "rpt100_effective_full_charge_state",
+        "end_cycle": end_cycle,
+        "steps": steps,
+        "attempted_m_cycle_count": sum(item["kind"] == "m_cycle" for item in steps),
+        "accepted_m_cycle_count": accepted_m,
+        "attempted_rpt_cycle_count": sum(item["kind"] == "rpt" for item in steps),
+        "completed_rpt_cycle_count": completed_rpt,
+        "completed_through_cycle": completed_through,
+        "full_cell_1_trajectory_complete": status == "completed" and end_cycle == 500,
+        "source_matched": False,
+        "parameter_truth_available": False,
+        "verdict_emitted": False,
+    }
+
+
+def _assert_nested_equal(actual, expected):
+    if isinstance(expected, np.ndarray):
+        np.testing.assert_array_equal(actual, expected)
+    elif isinstance(expected, dict):
+        assert set(actual) == set(expected)
+        for key in expected:
+            _assert_nested_equal(actual[key], expected[key])
+    elif isinstance(expected, list):
+        assert len(actual) == len(expected)
+        for actual_item, expected_item in zip(actual, expected):
+            _assert_nested_equal(actual_item, expected_item)
+    else:
+        assert actual == expected
+
+
+def test_trajectory_summary_maps_full_run_and_keeps_comparison_partial():
+    observed, reference = _observed(), _fresh_reference()
+    trajectory = _trajectory_record(observed, reference)
+    observed_before, trajectory_before = deepcopy(observed), deepcopy(trajectory)
+
+    prediction = comparison.build_cell_1_7d_candidate_prediction_from_trajectory(
+        observed, trajectory, reference_voltages=reference,
+    )
+    report = comparison.compare_cell_1_7d_candidate_prediction(
+        observed, prediction, require_complete=False, reference_voltages=reference,
+    )
+
+    assert report["compared_point_counts"] == {
+        "cycling_discharge_capacity_ah": 400,
+        "rpt_discharge_capacity_ah": 5,
+        "pulse_resistance_ohm": 119,
+    }
+    assert report["future_compared_point_counts"] == {
+        "cycling_discharge_capacity_ah": 400,
+        "rpt_discharge_capacity_ah": 4,
+        "pulse_resistance_ohm": 102,
+    }
+    pulse_mask = prediction["prediction_available"]["pulse_resistance_ohm"]
+    assert pulse_mask[0, 0].sum() == 0
+    assert pulse_mask[0, 1].sum() == 17
+    assert pulse_mask.sum() == 119
+    assert prediction["trajectory_provenance"]["full_cell_1_trajectory_complete"] is True
+    assert prediction["trajectory_provenance"]["excluded_pulse_diagnostics"] == {
+        "rpt_cycles": [500], "record_count": 34,
+        "reason": "rpt500_outside_registered_source_pulse_axis",
+    }
+    assert prediction["likelihood_defined"] is False
+    assert prediction["parameter_truth_available"] is False
+    assert prediction["verdict_emitted"] is False
+    assert report["comparison_is_partial"] is True
+    with pytest.raises(ValueError, match="complete predictions"):
+        comparison.compare_cell_1_7d_candidate_prediction(
+            observed, prediction, reference_voltages=reference,
+        )
+    _assert_nested_equal(observed, observed_before)
+    _assert_nested_equal(trajectory, trajectory_before)
+
+
+def test_failed_rpt_keeps_accepted_discharge_capacity_but_no_following_m():
+    observed, reference = _observed(), _fresh_reference()
+    trajectory = _trajectory_record(
+        observed, reference, end_cycle=200, fail_at=("rpt", 200),
+    )
+    prediction = comparison.build_cell_1_7d_candidate_prediction_from_trajectory(
+        observed, trajectory, reference_voltages=reference,
+    )
+    report = comparison.compare_cell_1_7d_candidate_prediction(
+        observed, prediction, require_complete=False, reference_voltages=reference,
+    )
+
+    assert report["compared_point_counts"] == {
+        "cycling_discharge_capacity_ah": 100,
+        "rpt_discharge_capacity_ah": 2,
+        "pulse_resistance_ohm": 17,
+    }
+    assert report["future_compared_point_counts"]["rpt_discharge_capacity_ah"] == 1
+    assert not prediction["prediction_available"]["cycling_discharge_capacity_ah"][101]
+    assert prediction["rpt_discharge_capacity_ah"][1] is not None
+
+
+def test_failed_m_is_excluded_and_steps_after_failure_are_rejected():
+    observed, reference = _observed(), _fresh_reference()
+    trajectory = _trajectory_record(
+        observed, reference, end_cycle=103, fail_at=("m_cycle", 102),
+    )
+    prediction = comparison.build_cell_1_7d_candidate_prediction_from_trajectory(
+        observed, trajectory, reference_voltages=reference,
+    )
+    assert prediction["prediction_available"]["cycling_discharge_capacity_ah"][:3].tolist() == [True, False, False]
+
+    forged = deepcopy(trajectory)
+    forged["steps"].append({
+        "kind": "m_cycle", "cycle_number": 103,
+        "accepted_for_continuation": True, "record": _cycle_result(103),
+    })
+    with pytest.raises(ValueError, match="follow|prefix|failed"):
+        comparison.build_cell_1_7d_candidate_prediction_from_trajectory(
+            observed, forged, reference_voltages=reference,
+        )
+
+
+@pytest.mark.parametrize("mutation", [
+    lambda t: t.update(cell_id=2),
+    lambda t: t.update(protocol_code="MMMMM"),
+    lambda t: t.update(start_event="wrong_start"),
+    lambda t: t.update(end_cycle=501),
+    lambda t: t["steps"][1].update(cycle_number=102),
+])
+def test_trajectory_summary_rejects_identity_or_step_drift(mutation):
+    observed, reference = _observed(), _fresh_reference()
+    trajectory = _trajectory_record(observed, reference, end_cycle=101)
+    mutation(trajectory)
+    with pytest.raises(ValueError):
+        comparison.build_cell_1_7d_candidate_prediction_from_trajectory(
+            observed, trajectory, reference_voltages=reference,
+        )
+
+
+def test_trajectory_summary_rejects_duplicate_steps_and_illegal_pulse_cycle():
+    observed, reference = _observed(), _fresh_reference()
+    trajectory = _trajectory_record(observed, reference, end_cycle=101)
+    trajectory["steps"].append(deepcopy(trajectory["steps"][-1]))
+    with pytest.raises(ValueError, match="duplicate|order|identity"):
+        comparison.build_cell_1_7d_candidate_prediction_from_trajectory(
+            observed, trajectory, reference_voltages=reference,
+        )
+
+
+@pytest.mark.parametrize("change", ["capacity_cycle", "reference", "missing_capacity"])
+def test_trajectory_rpt_capacity_and_reference_belong_to_parent_rpt(change):
+    observed, reference = _observed(), _fresh_reference()
+    trajectory = _trajectory_record(observed, reference, end_cycle=101)
+    record = trajectory["steps"][0]["record"]
+    if change == "capacity_cycle":
+        record["capacity_observation_record"] = _rpt_protocol_batch_result(200)
+    elif change == "reference":
+        record["reference_id"] = "another_reference"
+    else:
+        record["capacity_observation_record"] = None
+    with pytest.raises(ValueError, match="capacity|reference"):
+        comparison.build_cell_1_7d_candidate_prediction_from_trajectory(
+            observed, trajectory, reference_voltages=reference,
+        )
+
+def test_trajectory_summary_rejects_illegal_pulse_cycle():
+    observed, reference = _observed(), _fresh_reference()
+    trajectory = _trajectory_record(observed, reference, end_cycle=101)
+    trajectory["steps"][0]["record"]["pulse_diagnostics"].append(
+        _nominal_voltage_pulse_record(observed, reference, 0, 0, 0) | {"rpt_cycle": 150}
+    )
+    with pytest.raises(ValueError, match="pulse|cycle|source axis"):
+        comparison.build_cell_1_7d_candidate_prediction_from_trajectory(
+            observed, trajectory, reference_voltages=reference,
+        )
+
