@@ -1,0 +1,273 @@
+{
+  "kind": "cell_1_saved_native_returned_residual_terminal_audit",
+  "created_at_utc": "2026-10-24T09:08:50.157142+00:00",
+  "slurm": {
+    "job_id": "39263",
+    "state": "COMPLETED",
+    "exit_code": "0:0",
+    "elapsed": "00:00:09",
+    "elapsed_seconds": 9,
+    "start_as_reported": "2026-10-24T17:01:37",
+    "end_as_reported": "2026-10-24T17:01:46",
+    "timestamp_timezone": "Slurm reported; cluster timezone not independently verified",
+    "partition": "CPUcompute",
+    "node_list": "c4",
+    "allocated_cpus": 4,
+    "allocated_nodes": 1,
+    "time_limit": "01:00:00",
+    "requeue": 0,
+    "restarts": 0,
+    "cpu_time_as_reported": "00:00:36",
+    "cpu_time_raw_allocated_seconds": 36,
+    "allocated_core_hours": 0.01,
+    "total_cpu_as_reported": "00:00:00",
+    "actual_cpu_usage_available": false,
+    "max_rss_available": false,
+    "accounting_qualification": "CPUTime is allocated time, not measured use; zero TotalCPU/blank MaxRSS are unavailable metrics"
+  },
+  "execution_commit": "526560017e7579cf62f439efdfa6e403a1c58b02",
+  "approved_config_sha256": "6702708907e8548bf3c3ae0f2d3ae244078ae84afd0e240604516f9d84660cd8",
+  "submission_path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_derivative_context/returned_residual_submission.json",
+  "submission_sha256": "468424b06b5a0b8f792d7bddf2fb4e91065d84ff6fdb94fad497988b4804d2e6",
+  "budget_closed": true,
+  "unused_budget_reusable": false,
+  "counts": {
+    "reconstruction_attempts": 1,
+    "returned_residual_evaluation_attempts": 1,
+    "ode_solves": 0,
+    "algebraic_solves": 0,
+    "consistent_initialisation_solves": 0,
+    "native_idaklu_calls": 0,
+    "rpt_batch_attempts": 0,
+    "rpt_protocol_attempts": 0,
+    "m_cycle_attempts": 0,
+    "retry_or_replacement_attempts": 0
+  },
+  "source_verification_before_budget_close": {
+    "all_match": true,
+    "explicit_input_bindings": 6,
+    "inherited_input_bindings": 10,
+    "physical_runtime_sources": 50,
+    "registered_engineering_differences": 3,
+    "audit_sources": 3,
+    "installed_expression_sources": 4,
+    "installed_mass_construction_sources": 3,
+    "original_reference_chain_and_backend_verified": true
+  },
+  "results": {
+    "status": "returned_residuals_evaluated",
+    "point": {
+      "native_returned_time_s": 3140.658969463359,
+      "time_shape": [
+        3021837
+      ],
+      "time_size": 3021837,
+      "state_count": 185,
+      "y_shape": [
+        559039845
+      ],
+      "yp_shape": [
+        559039845
+      ],
+      "state_layout": "(t, n_states)",
+      "sample_scope": "one_returned_last_time_row",
+      "point_unmodified": true
+    },
+    "model_metadata_gate_passed": true,
+    "mass_matrix": {
+      "shape": [
+        185,
+        185
+      ],
+      "nnz": 152,
+      "representation": "sparse",
+      "fingerprint_sha256": "a48c040acfdbb76e47fb04c0812f5c13198e73217563592373985963c834a703",
+      "fingerprint_algorithm": "sha256(shape_i64_le || dense_f64_le_c_order)",
+      "algebraic_bottom_rows_zero": true,
+      "differential_row_count": 152,
+      "algebraic_row_count": 33,
+      "diagonal_summary": {
+        "size": 185,
+        "finite_count": 185,
+        "nonfinite_count": 0,
+        "minimum": 0.0,
+        "maximum": 1.0,
+        "max_abs": 1.0,
+        "nonzero_count": 152
+      }
+    },
+    "mass_matrix_observed_structure": "diag(I_152,0_33),verified from actual COO values;not assumed",
+    "residual_definition": "custom_unweighted_static_F=[(M@yp)[:nrhs]-rhs;g]",
+    "backend_blocks": {
+      "symbol": {
+        "differential_residual": {
+          "size": 152,
+          "finite_count": 152,
+          "nonfinite_count": 0,
+          "minimum": -8.526512829121202e-14,
+          "maximum": 1.0302869668521453e-13,
+          "max_abs": 1.0302869668521453e-13
+        },
+        "algebraic_residual": {
+          "size": 33,
+          "finite_count": 33,
+          "nonfinite_count": 0,
+          "minimum": -1.1328631385569814e-11,
+          "maximum": 1.1463047091403444e-11,
+          "max_abs": 1.1463047091403444e-11
+        },
+        "custom_static_F": {
+          "size": 185,
+          "finite_count": 185,
+          "nonfinite_count": 0,
+          "minimum": -1.1328631385569814e-11,
+          "maximum": 1.1463047091403444e-11,
+          "max_abs": 1.1463047091403444e-11
+        }
+      },
+      "casadi": {
+        "differential_residual": {
+          "size": 152,
+          "finite_count": 152,
+          "nonfinite_count": 0,
+          "minimum": -9.237055564881302e-14,
+          "maximum": 1.1368683772161603e-13,
+          "max_abs": 1.1368683772161603e-13
+        },
+        "algebraic_residual": {
+          "size": 33,
+          "finite_count": 33,
+          "nonfinite_count": 0,
+          "minimum": -5.336044547031311e-13,
+          "maximum": 1.0979149447226666e-12,
+          "max_abs": 1.0979149447226666e-12
+        },
+        "custom_static_F": {
+          "size": 185,
+          "finite_count": 185,
+          "nonfinite_count": 0,
+          "minimum": -5.336044547031311e-13,
+          "maximum": 1.0979149447226666e-12,
+          "max_abs": 1.0979149447226666e-12
+        }
+      }
+    },
+    "casadi_expression_function_calls": 1,
+    "reference_39153_matched": true
+  },
+  "artifacts": {
+    "returned_residuals.json": {
+      "bytes": 100328,
+      "sha256": "bb5c3d605334a49c07a5df6f00e6dc13e0bd267254f185a331d2d9498b55067d"
+    },
+    "summary.json": {
+      "bytes": 1236,
+      "sha256": "97693bd3b571db03eb1c683af76c97701379b9bebf2c2df596f2742daa6bc379"
+    },
+    "source_manifest.json": {
+      "bytes": 20692,
+      "sha256": "c8069ef4bce838e9cbc4d381a6ea9c158b1a4fa9c6d4169384af5ce458b7d7e4"
+    },
+    "execution_claim.json": {
+      "bytes": 104,
+      "sha256": "4d6178be1968104e5a90da197ef3766be0c0a12b4ef6a7ed2d61c05f5bf4eea3"
+    },
+    "numerical_method_source_review.json": {
+      "bytes": 6460,
+      "sha256": "3dd8d130b6ecf182f5c634946b1c4af78fcba8c242d0d278eda174cd354dce9d"
+    }
+  },
+  "logs": {
+    "slurm_logs/mj1_7d_eq_audit-39263.out": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "slurm_logs/mj1_7d_eq_audit-39263.err": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  },
+  "qualifications": {
+    "source_returned_row_job": "39262",
+    "raw_scaled_unweighted_static_descriptive_quantity": true,
+    "native_ida_weighted_residual_evaluated": false,
+    "failed_newton_iterate_observed": false,
+    "failure_time_identity_proven": false,
+    "atol_comparison_performed": false,
+    "physical_acceptance_evaluated": false,
+    "state_modified": false,
+    "state_reordered": false,
+    "native_checkpoint_deserialized": false,
+    "root_cause_proven": false,
+    "full_rpt_protocol_complete": false
+  },
+  "source_matched": false,
+  "parameter_truth_available": false,
+  "verdict_emitted": false,
+  "closure_verification": {
+    "guard_red_failed": 1,
+    "initial_post_close_fixture_result": {
+      "failed": 9,
+      "passed": 73,
+      "cause": "synthetic returned_residual_contract fixture inherited consumed real budget"
+    },
+    "fixture_fix": "reset approval/authorization/consumption only on synthetic test copy; real contract remained closed",
+    "cli_tests_passed": 82,
+    "py_compile": "passed for affected test file",
+    "actual_closed_cli_exit_code": 1,
+    "actual_closed_cli_output_created": false,
+    "actual_closed_cli_refusal": "returned-residual audit budget is consumed",
+    "documentation": {
+      "layout_tests_passed": 3,
+      "local_markdown_files": 8,
+      "local_links_and_anchors_checked": 252,
+      "errors": 0,
+      "git_diff_check": "passed"
+    }
+  },
+  "public_api_metadata_observation": {
+    "scope": "metadata-only import/introspection; no solver construction",
+    "IDAKLUSolverGroup": [
+      "solve"
+    ],
+    "solution_fields": [
+      "flag",
+      "t",
+      "y",
+      "yS",
+      "y_term",
+      "yp",
+      "ypS"
+    ],
+    "current_saved_y_term_shapes": {
+      "39150": [
+        0
+      ],
+      "39262": [
+        0
+      ]
+    },
+    "EWT_or_failed_Newton_getter_found": false,
+    "logger_callback_channel": "reference SolverLog inspected:formatted timing/wrapper-call-count strings only;no vector/EWT/Newton data",
+    "reference_source_semantics_audit": "../../nominal_rpt_idaklu_failure_context/native_solver_semantics_audit.json",
+    "source_to_installed_binary_reproducible_build_proven": false,
+    "source_review": "numerical_method_source_review.json"
+  },
+  "retention": {
+    "selected_small_reports": [
+      "README.md",
+      "returned_residuals.json",
+      "summary.json",
+      "source_manifest.json",
+      "terminal_audit.json",
+      "numerical_method_source_review.json"
+    ],
+    "parent_submission": "../returned_residual_submission.json",
+    "local_execution_claim_retained": true,
+    "logs_retained_not_in_git": true,
+    "full_native_history_arrays_copied": false,
+    "historical39150_39155_39262_outputs_unchanged": true,
+    "temporary_guard_directory": "removed",
+    "root_user_document_compression": "preserved unstaged; excluded from functional commits"
+  }
+}

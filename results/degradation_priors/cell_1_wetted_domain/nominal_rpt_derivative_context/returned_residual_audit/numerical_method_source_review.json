@@ -1,0 +1,159 @@
+{
+  "kind": "cell_1_numerical_method_source_review",
+  "created_at_utc": "2026-10-24T09:33:40.384730+00:00",
+  "scope": "read-only source/API metadata and scalar arithmetic review;no new model construction,solver or numerical job",
+  "current_evidence": {
+    "paired_state_job": "39262",
+    "returned_residual_job": "39263",
+    "failed_newton_state_saved": false,
+    "IDA_EWT_saved": false,
+    "last_returned_point_not_asserted_failure_state": true
+  },
+  "native_observability": {
+    "installed_package": "pybammsolvers0.6.0",
+    "installed_class_metadata": {
+      "IDAKLUSolverGroup": [
+        "solve"
+      ],
+      "solution_fields": [
+        "flag",
+        "t",
+        "y",
+        "yS",
+        "y_term",
+        "yp",
+        "ypS"
+      ]
+    },
+    "saved_y_term": {
+      "39150": {
+        "available": true,
+        "supported": true,
+        "shape": [
+          0
+        ],
+        "dtype": "float64",
+        "size": 0,
+        "numeric_dtype": true
+      },
+      "39262": {
+        "available": true,
+        "supported": true,
+        "shape": [
+          0
+        ],
+        "dtype": "float64",
+        "size": 0,
+        "numeric_dtype": true
+      }
+    },
+    "official_commit": "6134cd973b06498bd54d0399cb41fa84f9d493c9",
+    "primary_sources": [
+      {
+        "url": "https://github.com/pybamm-team/pybammsolvers/blob/6134cd973b06498bd54d0399cb41fa84f9d493c9/src/pybammsolvers/idaklu.cpp",
+        "sha256": "a3cf4469803d782d78f938088887a987327bcd4dc21f899f5fd1e01236701a7f",
+        "role": "public binding"
+      },
+      {
+        "url": "https://github.com/pybamm-team/pybammsolvers/blob/6134cd973b06498bd54d0399cb41fa84f9d493c9/src/pybammsolvers/idaklu_source/IDAKLUSolverOpenMP.inl",
+        "sha256": "dcb881bac3ee99b29662fd2f1c67e7c80ab5706e83dcfb9994bed9f0f8844d94",
+        "role": "negative return/output storage/stats"
+      },
+      {
+        "url": "https://github.com/pybamm-team/pybammsolvers/blob/6134cd973b06498bd54d0399cb41fa84f9d493c9/src/pybammsolvers/idaklu_source/SolverLog.hpp",
+        "sha256": "9d9047ec32cbd49223df5919e5fda4717cb5b82f7f69c64027f49e6490c9cdb6",
+        "role": "logger callable takes formatted timing/call-count strings only"
+      },
+      {
+        "url": "https://sundials.readthedocs.io/en/v7.4.0/idas/Usage/SIM.html#c.IDAGetErrWeights",
+        "role": "independent native optional-output API reference,not proof of installed linked version"
+      }
+    ],
+    "logger_reference_scope": {
+      "vectors_or_EWT_exposed": false,
+      "formatted_messages": [
+        "start/end time",
+        "wrapper IDASolve call count and t_val",
+        "consistent-init/breakpoint time",
+        "integration-complete count/t_final"
+      ],
+      "wrapper_call_count_not_internal_newton_count": true,
+      "python_callback_per_call_can_add_overhead": true,
+      "no_runtime_logger_experiment": true
+    },
+    "failed_native_vector_or_EWT_getter_found": false,
+    "IDAGetEstLocalErrors_valid_after_negative_flag": false,
+    "source_to_installed_binary_reproducible_build_proven": false,
+    "conclusion": "No validated existing Python channel provides missing failure Newton/EWT vectors; native instrumentation would require separately reviewed isolated binary/interface work"
+  },
+  "same_real_ocp_expression_candidate": {
+    "source_path": "configs/cell_specs/lg_mj1_spec.py",
+    "source_sha256": "4050711abdc0eb02070724551bfe65c72e0468b01c6e60bd84386a21ece49e4e",
+    "fixed_coefficients_changed": false,
+    "active_model_modified": false,
+    "real_identities": [
+      "tanh(x)=-1+2*exp(2*x)/(1+exp(2*x))",
+      "tanh(x)=1-2*exp(-2*x)/(1+exp(-2*x))"
+    ],
+    "constant_combination": "K=a3-b1+c1-e1-f1-g1-h1",
+    "exact_binary_coefficient_sum_fraction": "389837483460493/4503599627370496",
+    "exact_binary_coefficient_sum_decimal": "0.0865613099999535950956897067953832447528839111328125",
+    "single_float64_K_exactly_representable": true,
+    "single_float64_K_repr": "0.0865613099999536",
+    "single_float64_K_hex": "0x1.628e1cb8c78d0p-4",
+    "ordinary_left_sum_repr": "0.08656131000009282",
+    "ordinary_left_sum_minus_exact_v": "1.392219672879946301691234111785888671875E-13",
+    "decimal_literal_0p08656131_minus_exact_v": "4.64049043102932046167552471160888671875E-14",
+    "K_is_derived_not_free_OCV_offset": true,
+    "scalar_review": {
+      "reviewer": "GPT-6-Luna-Max read-only bounded scalar computation",
+      "oracle": "mpmath100digits,exact float64 coefficients and inputsto",
+      "backend": "NumPyfloat64/Pythonmath;not PyBaMM/CasADi or DFN",
+      "actual_saved_sto_nodes": [
+        0.3191147539634491,
+        0.3275320518581188,
+        0.3461228202798769,
+        0.37791929610906827,
+        0.4120450966808554
+      ],
+      "grid": "101 uniform sto points[0,1],arithmetic range only,not physical-fit or Newton-domain qualification",
+      "five_node_max_abs_error_v_approx": {
+        "original": 1.087e-13,
+        "stable_terms_left_sum": 8.12e-15,
+        "stable_terms_fsum": 7.29e-15
+      },
+      "grid101_max_abs_error_v_approx": {
+        "original": 7.091e-13,
+        "stable_terms_left_sum": 6.689e-13,
+        "stable_terms_fsum": 6.643e-13
+      },
+      "grid_improved_point_counts": {
+        "left_sum": 92,
+        "fsum": 91
+      },
+      "all_grid_points_improved": false,
+      "raw_106_point_arrays_not_retained": true,
+      "summary_values_approximate_not_new_thresholds": true
+    },
+    "AD_verified": false,
+    "unknown_Newton_trial_domain_verified": false,
+    "new_overflow_possible_in_unprotected_out_of_range_exponents": true,
+    "source_of_failure_proven": false,
+    "candidate_production_binding_or_forward_validation": false
+  },
+  "decision_required": {
+    "project_rule": "AGENTS.md §7:solver/numerical model implementation choices require human confirmation",
+    "recommended_phase": "develop same-real-function stable-expression candidate and verify exact coefficients,global finite-domain behavior and AD before any forward binding",
+    "alternative_phase": "develop isolated native read-only observability with explicit binary/source-build provenance limits",
+    "neither_phase_authorizes": [
+      "production default replacement",
+      "new numerical solve",
+      "posterior training",
+      "new prior/noise/loss",
+      "changing fitted coefficients or state/time repair"
+    ]
+  },
+  "parameter_truth_available": false,
+  "verdict_emitted": false,
+  "source_matched": false
+}

@@ -40,7 +40,7 @@ experimental：39262已在REST1以原IDA_CONV_FAIL失败，成功记录同点y/y
 
 ## 后续静态残差入口
 
-[当前返回态残差审计](returned_residual_audit/README.md)只读继承已关闭输入，使用本次y/yp与实际M；代码和替身/算术接口已交付，原185维DFN构建/求值尚未批准，不重开39262预算。
+[当前返回态残差审计](returned_residual_audit/README.md)只读继承已关闭输入，使用本次y/yp与实际M；39263已完成原185维模型的实际M/F求值并关闭独立预算，不重开39262预算；结果仍不作为失败Newton或物理通过。
 
 ## 保留与维护
 
