@@ -1,0 +1,178 @@
+{
+  "kind": "cell_1_ocp_candidate_batch_terminal_audit",
+  "slurm_job_id": "39265",
+  "execution_commit": "420bf3aea3f38844c056698f9d2191287b7b71dc",
+  "slurm": {
+    "state": "FAILED",
+    "exit_code": "1:0",
+    "elapsed_seconds": 12,
+    "allocated_cpus": 4,
+    "node": "c4",
+    "start_reported": "2026-10-24T23:15:42",
+    "end_reported": "2026-10-24T23:15:54",
+    "accounting_timezone_verified": false,
+    "requeue": 0,
+    "restarts": 0,
+    "requeue_source": "submission and prior live scontrol observation",
+    "allocated_cpu_seconds": 48,
+    "actual_cpu_seconds": null,
+    "peak_rss_bytes": null,
+    "scontrol_after_terminal": "Invalid job id specified; sacct confirms terminal"
+  },
+  "budget_closed": true,
+  "unused_budget_reusable": false,
+  "counters": {
+    "rpt_batch_attempts": 1,
+    "rpt_step_attempts": 2,
+    "rpt_protocol_attempts": 0,
+    "m_cycle_attempts": 0,
+    "baseline_rpt_batch_attempts": 0,
+    "candidate_rpt_batch_attempts": 1
+  },
+  "consistent_initialisation": "included in the one candidate batch via the frozen calc_ic=true solver option",
+  "accepted_batches": 0,
+  "steps": [
+    {
+      "phase": "rpt100_0p5c_soc_00_charge_to_reference_voltage",
+      "control": "CC",
+      "direction": "charge",
+      "target": {
+        "c_rate": 0.5,
+        "voltage_v": 3.739014,
+        "current_cutoff_c_rate": null,
+        "duration_s": null
+      },
+      "expected_termination": "event: Voltage > 3.73901 [V] [experiment]",
+      "actual_termination": "event: Voltage > 3.73901 [V] [experiment]",
+      "event_completed": true,
+      "start_time_s": 0.0,
+      "end_time_s": 2888.6626080175333,
+      "start_voltage_v": 2.6969367846182966,
+      "end_voltage_v": 3.7390100000000004,
+      "start_current_a": -1.75,
+      "end_current_a": -1.75,
+      "discharge_capacity_change_ah": -1.4042109900085036,
+      "throughput_capacity_change_ah": 1.4042109900084911
+    },
+    {
+      "phase": "rpt100_0p5c_soc_00_rest1",
+      "event_completed": false,
+      "actual_termination": "solver_error",
+      "discharge_capacity_change_ah": null,
+      "throughput_capacity_change_ah": null,
+      "execution_status": "failed_active_phase"
+    },
+    {
+      "phase": "rpt100_0p5c_soc_00_pulse_2c_discharge",
+      "event_completed": false,
+      "actual_termination": "not_attempted",
+      "discharge_capacity_change_ah": null,
+      "throughput_capacity_change_ah": null,
+      "execution_status": "not_attempted"
+    },
+    {
+      "phase": "rpt100_0p5c_soc_00_rest2",
+      "event_completed": false,
+      "actual_termination": "not_attempted",
+      "discharge_capacity_change_ah": null,
+      "throughput_capacity_change_ah": null,
+      "execution_status": "not_attempted"
+    }
+  ],
+  "source_checkpoint": {
+    "source_run": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot",
+    "source_summary": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/summary.json",
+    "source_manifest": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/source_manifest.json",
+    "source_state": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/rpt100_batch_0_state.pkl",
+    "source_summary_sha256": "dfd1efd4db377e791debe1c64e4f9912cd5a5dd1035feda41a5190da55691336",
+    "source_manifest_sha256": "6c0ca364e0751e8f5c64aa90fb274955dc5c8f82cacbac32615440e365bd712f",
+    "source_state_sha256": "422827c827e996ea6b6361a81039c0377430e56591afcb69f3b88342ac912843",
+    "source_git_head": "cdb43c9d8f0904468141137ae987ec468b9f1fe5",
+    "source_slurm_job_id": "39065",
+    "source_summary_status": "stopped_at_rpt_failure",
+    "source_case": "base",
+    "source_cycle": 100,
+    "source_manifest_role": "source_run_manifest",
+    "source_state_position": "completed_dfn_cycle_before_accepted_boundary_remap",
+    "source_protocol_code": "DMMMM",
+    "full_rpt_protocol_complete": false,
+    "rpt_checkpoint_scope": "protocol_batch",
+    "source_batch_index": 0
+  },
+  "source_verification": {
+    "runtime_files_and_execution_git_blobs_matched": 52,
+    "resolved_inputs_matched": 17,
+    "config_sha256_at_execution": "e44cf130061138067198ab53f0ec52cdbf4109477c4378f42914b3bc3f757e6d",
+    "execution_config_retained_by_git": "420bf3aea3f38844c056698f9d2191287b7b71dc"
+  },
+  "failure": {
+    "message": "SolverError: IDA_ERR_FAIL: Error test failures occurred too many times during one step or minimum step size was reached",
+    "traceback_location": "summary.json:attempts[0].cycles[0].forward.failure_traceback",
+    "native_flag": -3,
+    "returned_time_samples": 272,
+    "first_returned_time_s": 2888.662608017534,
+    "last_returned_time_s": 2944.7361607201483,
+    "y": {
+      "layout": "(t, n_states)",
+      "sample_scope": "one_returned_last_time_row",
+      "physical_units_applied": false,
+      "acceptance_check_performed": false,
+      "finite_count": 185,
+      "nonfinite_count": 0,
+      "minimum": -0.508794463764349,
+      "maximum": 1288123.549259806,
+      "sha256": "55f850338c8e7a7df5a01c0399e5cacf4ab84f4d7539da3f713f5263a31fa69c"
+    },
+    "yp": {
+      "layout": "(t, n_states)",
+      "sample_scope": "one_returned_last_time_row",
+      "physical_units_applied": false,
+      "acceptance_check_performed": false,
+      "finite_count": 185,
+      "nonfinite_count": 0,
+      "minimum": -5.272350591369351,
+      "maximum": 58.1307513045207,
+      "sha256": "d383f4e94e589bd29396f27b5b870be8aed0e252e14a888f74490a3b19b8141b"
+    },
+    "same_state_metadata_as_39262": true,
+    "not_a_same_point_comparison_to_39262": true
+  },
+  "verification": {
+    "pre_execution_related_tests_passed": 241,
+    "closure_red_failures_before_budget_close": 1,
+    "closure_diagnostic_tests_passed": 138,
+    "real_closed_cli_refused_without_output": true,
+    "numerical_work_after_close": 0
+  },
+  "qualifications": {
+    "source_matched": false,
+    "parameter_truth_available": false,
+    "verdict_emitted": false,
+    "full_rpt_protocol_complete": false,
+    "next_m_cycle": null,
+    "native_error_test_vectors_observed": false,
+    "new_returned_point_mass_matrix_or_residual_evaluated": false,
+    "failed_newton_or_error_test_trial_observed": false,
+    "production_solver_switched": false
+  },
+  "artifacts_sha256": {
+    "summary.json": "d718505ef1d240d3970e36fe8e74edae825ce1fde479058da38f5b984ed9143a",
+    "source_manifest.json": "56593fe790f4f1fd65d9cb67474393bd7d8f3a51ccf6a415e7d8d9446b2a5307",
+    "idaklu_failure_context.json": "170d98ac5bcf0bf336e6c2b03cb4afdb25f156d534aa64e703f704d26459573b"
+  },
+  "retention": {
+    "git_selected": [
+      "README.md",
+      "summary.json",
+      "source_manifest.json",
+      "idaklu_failure_context.json",
+      "terminal_audit.json"
+    ],
+    "local_only": [
+      "trajectories.npz",
+      "execution_claim.json",
+      "Slurm logs"
+    ],
+    "temporary_test_outputs": "removed"
+  }
+}

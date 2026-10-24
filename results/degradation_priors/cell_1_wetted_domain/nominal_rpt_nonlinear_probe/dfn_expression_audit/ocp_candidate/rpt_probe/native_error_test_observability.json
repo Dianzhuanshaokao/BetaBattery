@@ -1,0 +1,89 @@
+{
+  "kind": "native_error_test_observability_source_review",
+  "status": "read_only_feasibility;method_development_pending_approval",
+  "trigger_job": "39265",
+  "native_failure_flag": -3,
+  "runtime": {
+    "pybammsolvers_version": "0.6.0",
+    "version_api": "SUNDIALSGetVersion",
+    "version_api_return_code": 0,
+    "core_version": "7.3.0",
+    "binaries": {
+      "extension": {
+        "package_relative_path": "pybammsolvers/idaklu.cpython-311-x86_64-linux-gnu.so",
+        "sha256": "ad0c47adf608fa764864ecdf90ae0f50e08548e6a297735dc2c5faabc643be2e"
+      },
+      "sundials_core": {
+        "package_relative_path": "pybammsolvers.libs/libsundials_core-891a20a8.so.7.3.0",
+        "sha256": "10aa0b518519be3e8b6fc1efb32605c5cd616a3ba6d80fb8da84b2e355835f38"
+      },
+      "sundials_idas": {
+        "package_relative_path": "pybammsolvers.libs/libsundials_idas-7b9be8f7.so.6.3.0",
+        "sha256": "b60d5e689ef4359c14bd0977059715a3482b4667c7ed7e19aaf24c94d6143315"
+      }
+    },
+    "extension_needed_library_evidence": "readelf -d: bundled libsundials_core-891a20a8.so.7.3.0 and libsundials_idas-7b9be8f7.so.6.3.0",
+    "source_commit_patch_flags_of_installed_binary_verified": false
+  },
+  "source_review": {
+    "pybammsolvers_commit": "6134cd973b06498bd54d0399cb41fa84f9d493c9",
+    "sundials_submodule_commit": "e941546af1a5b5e492dcac0a1872540e9961c556",
+    "submodule_declared_release": "7.3.0",
+    "implementation": "IDAS, not IDA",
+    "sources": {
+      "pybammsolvers_tag": "https://github.com/pybamm-team/pybammsolvers/tree/6134cd973b06498bd54d0399cb41fa84f9d493c9/sundials",
+      "declared_version": "https://github.com/LLNL/sundials/blob/e941546af1a5b5e492dcac0a1872540e9961c556/CMakeLists.txt#L52-L68",
+      "error_test": "https://github.com/LLNL/sundials/blob/v7.3.0/src/idas/idas.c#L6715-L6779",
+      "restore_order": "https://github.com/LLNL/sundials/blob/v7.3.0/src/idas/idas.c#L5951-L5978",
+      "failure_handling": "https://github.com/LLNL/sundials/blob/v7.3.0/src/idas/idas.c#L7260-L7327",
+      "public_getter_validity": "https://sundials.readthedocs.io/en/v7.3.0/idas/Usage/SIM.html#c.IDAGetEstLocalErrors",
+      "getter_implementation": "https://github.com/LLNL/sundials/blob/v7.3.0/src/idas/idas_io.c#L1459-L1492"
+    },
+    "version_match_does_not_prove_binary_equivalence": true
+  },
+  "findings": {
+    "main_state_error_test": "ck * IDAWrmsNorm(ee,ewt,suppressalg) > 1 rejects a trial",
+    "observation_point": "after IDATestError reports ERROR_TEST_FAIL, before IDARestore and failure handling",
+    "public_local_error_getter_after_negative_IDASolve": "not guaranteed valid; getter success alone is insufficient",
+    "other_error_test_branches": "quadrature/sensitivity paths must be identified explicitly if active; do not label every -3 as main-state test"
+  },
+  "proposed_minimum_observer": {
+    "same_trial_fields": [
+      "ee",
+      "ewt",
+      "ck",
+      "suppressalg",
+      "id_mask",
+      "trial_time",
+      "step_size",
+      "order",
+      "error_test_failure_count",
+      "solve_call_identity",
+      "error_test_branch"
+    ],
+    "component_contribution": "ck * ee[i] * ewt[i], with the actual norm mask and normalisation",
+    "retention": "bounded last failed-test snapshot per solve call; associate with its eventual terminal flag, rather than assuming a specific failure-count limit",
+    "preserve": [
+      "solver decisions",
+      "state",
+      "residual",
+      "tolerance",
+      "physical gates",
+      "installed binaries"
+    ],
+    "new_build_provenance_required": true
+  },
+  "scope": {
+    "new_DFN_builds": 0,
+    "integrations": 0,
+    "consistent_initialisation_solves": 0,
+    "native_builds_or_patches": 0,
+    "training": 0,
+    "production_changes": 0
+  },
+  "limitations": [
+    "The saved returned y/yp row is not the rejected trial.",
+    "No component has yet been identified as the cause of REST1 failure.",
+    "A read-only observer requires separate method approval; compilation and numerical execution require a separately approved budget."
+  ]
+}
