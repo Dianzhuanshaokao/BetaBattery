@@ -18,6 +18,8 @@
 
 `audit_native_returned_residuals`为当前静态返回态审计：严格配对y/yp与模型slice/scale/reference，读取实际离散mass_matrix.entries，使用完整yp计算F=[M_d@yp−rhs;g]，分别报告Symbol/CasADi及矩阵指纹。未知/非有限M、非零代数底行、错误布局或溢出均拒绝或标不完整，不默认单位阵或修状态；F是未加权返回样点描述，不是native IDA范数、失败Newton态或物理门。39263已有原185维返回点的实际M/F证据且预算关闭，完成标志只表示静态求值，不作为物理或native收敛验收；入口与独立预算见[当前残差索引](../../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_derivative_context/returned_residual_audit/README.md)。
 
+`audit_ocp_expression_candidate`复用已有状态/metadata/M读取器，比较原式与候选的Symbol/CasADi RHS/g/三变量和同点未加权F，并给出CasADi的d(g)/d(raw_scaled_y_alg)差异；每模型各一次CasADi Function。原式Symbol须精确匹配39263，候选不得改变原slice/scale/reference或M；该块不是IDA完整Newton矩阵，不设atol/物理门。CLI负责常量原式/动态候选的构造来源，库不独立证明构造历史；入口、范围与独立静态预算见[对照索引](../../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/README.md)。
+
 本包分两层，**活性等级完全不同，不要混用**。
 
 **SBI 主线底座（活）**：`initialization.py` 是 0.1C SBI 用的**准平衡初态执行器**——把根 §3.3 的 11D 准平衡等效状态（`c_s,max·theta`、电解液 1200 mol·m⁻³、298.15 K）真正跑成一次命名 CC-CV，提供 `decode_mj1_intrinsic_sample`、`BolConditioningPlan`、`CasadiSafeMj1BolRunner`、`execute_bol_initialization`、`require_leg_completion`。它是 SBI 的 forward 底座，不是老化/寿命工厂。

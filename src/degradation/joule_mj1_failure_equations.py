@@ -1060,3 +1060,272 @@ def audit_native_returned_residuals(
         else "returned_residuals_incomplete"
     )
     return report
+
+
+_OCP_CANDIDATE_SCHEMA = "joule_mj1_failure_ocp_candidate_audit.v1"
+
+
+def _candidate_values(report: Mapping[str, Any], label: str) -> np.ndarray:
+    values = _reported_values(report, label)
+    if not values.size or not np.isfinite(values).all():
+        raise ValueError(f"{label} is empty or contains non-finite values")
+    return values
+
+
+def _candidate_symbol_values(report: Mapping[str, Any], label: str) -> dict[str, np.ndarray]:
+    values = {name: _candidate_values(report.get(name, {}), f"{label} Symbol {name}")
+              for name in ("rhs", "algebraic")}
+    variables = {item.get("name"): item for item in report.get("variables", [])
+                 if isinstance(item, Mapping)}
+    for name in PRECISION_VARIABLE_NAMES:
+        item = variables.get(name)
+        if not isinstance(item, Mapping) or item.get("status") != "available":
+            raise ValueError(f"{label} Symbol variable {name} is unavailable")
+        values[name] = _candidate_values(item, f"{label} Symbol {name}")
+    return values
+
+
+def _candidate_difference(baseline: Any, candidate: Any, label: str) -> dict[str, Any]:
+    baseline_array = np.asarray(baseline, dtype=np.float64)
+    candidate_array = np.asarray(candidate, dtype=np.float64)
+    if baseline_array.shape != candidate_array.shape:
+        raise ValueError(f"{label} shape differs between baseline and candidate")
+    if (not np.isfinite(baseline_array).all()
+            or not np.isfinite(candidate_array).all()):
+        raise ValueError(f"{label} contains non-finite values")
+    difference = candidate_array - baseline_array
+    if not np.isfinite(difference).all():
+        raise ValueError(f"{label} difference contains non-finite values")
+    return {
+        "shape": [int(value) for value in baseline_array.shape],
+        "baseline": _stats(baseline_array.reshape(-1), include_values=False),
+        "candidate": _stats(candidate_array.reshape(-1), include_values=False),
+        "candidate_minus_baseline": _stats(difference.reshape(-1), include_values=False),
+    }
+
+
+def _casadi_candidate_bundle(
+    *, model: Any, label: str, time: float, state: np.ndarray,
+    inputs: Mapping[str, float], n_rhs: int, casadi: Any,
+) -> tuple[dict[str, np.ndarray], np.ndarray]:
+    t_symbol = casadi.MX.sym(f"ocp_candidate_{label}_t")
+    y_symbol = casadi.MX.sym(f"ocp_candidate_{label}_y", state.size, 1)
+    input_symbols = {
+        name: casadi.MX.sym(f"ocp_candidate_{label}_input_{index}")
+        for index, name in enumerate(inputs)
+    }
+    expressions = [
+        ("rhs", model.concatenated_rhs),
+        ("algebraic", model.concatenated_algebraic),
+        *((name, model.get_processed_variable_or_event(name))
+          for name in PRECISION_VARIABLE_NAMES),
+    ]
+    converted = []
+    for name, expression in expressions:
+        converter = getattr(expression, "to_casadi", None)
+        if not callable(converter):
+            raise ValueError(f"{label} {name} has no CasADi expression converter")
+        converted.append(converter(t=t_symbol, y=y_symbol, inputs=input_symbols))
+    jacobian = casadi.jacobian(converted[1], y_symbol)[:, n_rhs:]
+    function = casadi.Function(
+        f"joule_mj1_ocp_candidate_{label}",
+        [t_symbol, y_symbol, *input_symbols.values()],
+        [*converted, jacobian],
+    )
+    outputs = function(time, state, *[inputs[name] for name in input_symbols])
+    if not isinstance(outputs, (tuple, list)) or len(outputs) != len(expressions) + 1:
+        raise ValueError(f"{label} CasADi function returned an unexpected output count")
+    values = {}
+    for (name, _), output in zip(expressions, outputs[:-1], strict=True):
+        array, _ = _casadi_value(output, f"{label} CasADi {name}")
+        if not array.size or not np.isfinite(array).all():
+            raise ValueError(f"{label} CasADi {name} is empty or non-finite")
+        values[name] = array
+    jacobian_value = outputs[-1].full() if callable(getattr(outputs[-1], "full", None)) else outputs[-1]
+    jacobian_array = np.asarray(jacobian_value, dtype=np.float64)
+    expected = (state.size - n_rhs, state.size - n_rhs)
+    if jacobian_array.shape != expected or not np.isfinite(jacobian_array).all():
+        raise ValueError(f"{label} CasADi algebraic Jacobian has an invalid shape or value")
+    return values, jacobian_array
+
+
+def audit_ocp_expression_candidate(
+    *, baseline_model: Any, candidate_model: Any,
+    failure_context: Mapping[str, Any], inputs: dict[str, numbers.Real],
+    reference_returned_residuals: Mapping[str, Any],
+    pybamm_module: Any = None, casadi_module: Any = None,
+) -> dict[str, Any]:
+    """Compare baseline/candidate expressions at one captured y/yp row.
+
+    Models must already be discretised. This static comparison does not build a
+    model, solve or initialize a DAE. The caller supplies the OCP-only candidate;
+    this function does not establish its construction history or native identity.
+    """
+    if not isinstance(reference_returned_residuals, Mapping):
+        raise ValueError("reference_returned_residuals must be a mapping")
+    if (reference_returned_residuals.get("schema")
+            != "joule_mj1_failure_returned_residuals_audit.v1"
+            or reference_returned_residuals.get("status") != "returned_residuals_evaluated"):
+        raise ValueError("reference_returned_residuals is not a completed returned-state audit")
+    reference_backend = reference_returned_residuals.get("expression_backend_audit")
+    reference_symbol = (
+        reference_backend.get("symbol_audit")
+        if isinstance(reference_backend, Mapping) else None
+    )
+    if (not isinstance(reference_backend, Mapping)
+            or reference_backend.get("status") != "casadi_expressions_evaluated"
+            or not isinstance(reference_symbol, Mapping)
+            or reference_symbol.get("status") != "equations_evaluated"):
+        raise ValueError("reference report has no completed expression_backend_audit.symbol_audit")
+
+    if pybamm_module is None:
+        import pybamm as pybamm_module
+    time, state, derivative, point = _returned_state_and_derivative(
+        failure_context, baseline_model
+    )
+    baseline_symbol = audit_native_return_state(
+        model=baseline_model, failure_context=failure_context, inputs=inputs,
+        variable_names=PRECISION_VARIABLE_NAMES, pybamm_module=pybamm_module,
+    )
+
+    ref_point = reference_returned_residuals.get("point")
+    ref_metadata = reference_returned_residuals.get("model_metadata_gate")
+    captured_slices = _metadata(failure_context.get("model"), "captured", state.size)
+    baseline_meta = _metadata(_model(baseline_model, pybamm_module), "baseline", state.size)
+    candidate_meta = _metadata(_model(candidate_model, pybamm_module), "candidate", state.size)
+    if (not isinstance(ref_metadata, Mapping) or ref_metadata.get("passed") is not True
+            or ref_metadata.get("state_count") != state.size
+            or ref_metadata.get("discretised_y_slices") != baseline_meta):
+        raise ValueError("reference returned-state model metadata is missing or mismatched")
+    if not (captured_slices == baseline_meta == candidate_meta):
+        raise ValueError("baseline/candidate state slices, scale, or reference differ")
+    if (not isinstance(ref_point, Mapping)
+            or ref_point.get("native_returned_time_s") != time
+            or ref_point.get("state_count") != state.size
+            or ref_point.get("state_layout") != point["state_layout"]
+            or ref_point.get("sample_scope") != point["sample_scope"]):
+        raise ValueError("saved y/yp point does not match the returned-state reference")
+
+    baseline_reference = _reference_comparison(baseline_symbol, reference_symbol)
+    if (not baseline_reference["matched"]
+            or baseline_symbol.get("rhs_semantics") != reference_symbol.get("rhs_semantics")):
+        raise ValueError("baseline Symbol audit does not exactly match the reference")
+    reference_variables = {
+        item.get("name"): item for item in reference_symbol.get("variables", [])
+        if isinstance(item, Mapping)
+    }
+    baseline_variables = {
+        item.get("name"): item for item in baseline_symbol.get("variables", [])
+        if isinstance(item, Mapping)
+    }
+    for name in PRECISION_VARIABLE_NAMES[1:]:
+        if (name not in reference_variables or name not in baseline_variables
+                or not _equal_reported_variable(baseline_variables[name], reference_variables[name])):
+            raise ValueError(f"baseline Symbol variable {name} does not exactly match the reference")
+
+    candidate_symbol = audit_native_return_state(
+        model=candidate_model, failure_context=failure_context, inputs=inputs,
+        variable_names=PRECISION_VARIABLE_NAMES, pybamm_module=pybamm_module,
+    )
+    symbol_values = {
+        "baseline": _candidate_symbol_values(baseline_symbol, "baseline"),
+        "candidate": _candidate_symbol_values(candidate_symbol, "candidate"),
+    }
+
+    n_rhs = int(baseline_model.len_rhs)
+    if n_rhs != int(candidate_model.len_rhs) or not 0 < n_rhs < state.size:
+        raise ValueError("baseline/candidate differential-algebraic state partition differs")
+    baseline_mass, baseline_mass_report = _mass_matrix_snapshot(
+        baseline_model, state.size, n_rhs
+    )
+    candidate_mass, candidate_mass_report = _mass_matrix_snapshot(
+        candidate_model, state.size, n_rhs
+    )
+    reference_mass = reference_returned_residuals.get("mass_matrix")
+    if (not isinstance(reference_mass, Mapping)
+            or reference_mass.get("shape") != baseline_mass_report["shape"]
+            or baseline_mass_report["fingerprint_sha256"]
+            != reference_mass.get("fingerprint_sha256")
+            or baseline_mass_report["fingerprint_sha256"]
+            != candidate_mass_report["fingerprint_sha256"]
+            or not np.array_equal(baseline_mass, candidate_mass)):
+        raise ValueError("baseline/candidate mass matrix does not match the closed reference")
+
+    if casadi_module is None:
+        import casadi as casadi_module
+    numeric_inputs = dict(baseline_symbol["inputs"])
+    readonly_state = state.reshape((-1, 1)).copy()
+    readonly_state.setflags(write=False)
+    baseline_casadi, baseline_jacobian = _casadi_candidate_bundle(
+        model=baseline_model, label="baseline", time=time, state=readonly_state,
+        inputs=numeric_inputs, n_rhs=n_rhs, casadi=casadi_module,
+    )
+    candidate_casadi, candidate_jacobian = _casadi_candidate_bundle(
+        model=candidate_model, label="candidate", time=time, state=readonly_state,
+        inputs=numeric_inputs, n_rhs=n_rhs, casadi=casadi_module,
+    )
+
+    casadi_values = {"baseline": baseline_casadi, "candidate": candidate_casadi}
+    comparisons = {"symbol": {}, "casadi": {}}
+    with np.errstate(over="ignore", invalid="ignore"):
+        mass_times_yp = baseline_mass @ derivative
+    if not np.isfinite(mass_times_yp).all():
+        raise ValueError("mass matrix times returned yp is non-finite")
+    for backend, values in (("symbol", symbol_values), ("casadi", casadi_values)):
+        for name in ("rhs", "algebraic", *PRECISION_VARIABLE_NAMES):
+            comparisons[backend][name] = _candidate_difference(
+                values["baseline"][name], values["candidate"][name], f"{backend} {name}"
+            )
+        residuals = {}
+        for label in ("baseline", "candidate"):
+            rhs = values[label]["rhs"].reshape(-1)
+            algebraic = values[label]["algebraic"].reshape(-1)
+            if rhs.size != n_rhs or algebraic.size != state.size - n_rhs:
+                raise ValueError(f"{backend} equation sizes do not match the saved state")
+            with np.errstate(over="ignore", invalid="ignore"):
+                residuals[label] = np.concatenate((mass_times_yp[:n_rhs] - rhs, algebraic))
+        comparisons[backend]["custom_static_F"] = _candidate_difference(
+            residuals["baseline"], residuals["candidate"], f"{backend} custom static F"
+        )
+    comparisons["casadi"]["algebraic_jacobian_block"] = _candidate_difference(
+        baseline_jacobian, candidate_jacobian, "CasADi d(g)/d(y_alg)"
+    )
+    comparisons["casadi"]["algebraic_jacobian_block"].update({
+        "coordinates": "d(algebraic)/d(raw_scaled_y_alg)",
+        "matrix_semantics": "post-discretisation algebraic block; not IDA full Newton matrix",
+    })
+    if not np.array_equal(readonly_state[:, 0], state) or readonly_state.flags.writeable:
+        raise RuntimeError("candidate CasADi comparison modified the saved state copy")
+    return {
+        "schema": _OCP_CANDIDATE_SCHEMA,
+        "status": "ocp_expression_candidate_compared",
+        "point": {**point, "point_unmodified": True},
+        "baseline_reference_gate": {"passed": True, "reference_status": reference_returned_residuals["status"]},
+        "model_metadata_gate": {
+            "passed": True, "state_count": int(state.size),
+            "slice_count": len(baseline_meta),
+        },
+        "mass_matrix": {
+            "baseline_fingerprint_sha256": baseline_mass_report["fingerprint_sha256"],
+            "candidate_fingerprint_sha256": candidate_mass_report["fingerprint_sha256"],
+            "reference_fingerprint_sha256": reference_mass["fingerprint_sha256"],
+            "baseline_matches_candidate": True,
+            "baseline_matches_reference": True,
+            "shape": baseline_mass_report["shape"],
+        },
+        "casadi_function_evaluation_count": {"baseline": 1, "candidate": 1},
+        "comparisons": comparisons,
+        "residual_definition": "custom_unweighted_static_F=[(M@yp)[:nrhs]-rhs;g]",
+        "operations": {"integration_count": 0, "initial_condition_solve_count": 0,
+                       "algebraic_solve_count": 0},
+        "native_backend_evaluated": False,
+        "native_ida_weighted_residual_available": False,
+        "candidate_model_scope_verified": False,
+        "atol_comparison_performed": False,
+        "physical_acceptance_evaluated": False,
+        "candidate_failure_state_equivalence_established": False,
+        "parameter_truth_available": False,
+        "verdict_emitted": False,
+        "source_matched": False,
+        "state_modified": False,
+    }

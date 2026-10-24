@@ -74,6 +74,23 @@ RETURNED_RESIDUAL_INPUTS = {
         "nominal_rpt_nonlinear_probe/dfn_expression_audit/terminal_audit.json"
     ),
 }
+OCP_CANDIDATE_PURPOSE = "cell_1_saved_ocp_expression_candidate_audit"
+OCP_CANDIDATE_BASE_CONTRACT = "configs/joule_mj1_7d_returned_residual.json"
+OCP_CANDIDATE_INPUTS = {
+    "reference_returned_residuals": (
+        "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_derivative_context/"
+        "returned_residual_audit/returned_residuals.json"
+    ),
+    "reference_returned_terminal_audit": (
+        "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_derivative_context/"
+        "returned_residual_audit/terminal_audit.json"
+    ),
+    "candidate_ocp_source": "src/degradation/joule_mj1_ocp_expression.py",
+    "reference_ocp_expression_audit": (
+        "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/"
+        "ocp_expression_audit.json"
+    ),
+}
 RETURNED_RESIDUAL_SOURCE_DRIFT_REASONS = {
     "scripts/joule_mj1_7d_rpt_diagnostic.py": (
         "Diagnostic authorization and entry-point changes; the rebuilt physical model is unchanged."
@@ -307,6 +324,59 @@ def _validate_returned_residual_contract(c):
                 or item["reference_sha256"] == item["current_sha256"]
                 or item.get("reason") != reason):
             raise ValueError(f"invalid registered physical source drift: {relative}")
+
+
+def _validate_ocp_candidate_contract(c):
+    if c.get("budget_consumed") is not False:
+        raise ValueError("OCP candidate audit budget is consumed")
+    if type(c.get("execution_approved")) is not bool:
+        raise ValueError("execution_approved must be boolean")
+    auth = c.get("execution_authorization")
+    if c["execution_approved"]:
+        if (not isinstance(auth, dict) or set(auth) != {"source", "scope"}
+                or any(type(auth.get(key)) is not str or not auth[key].strip()
+                       for key in ("source", "scope"))):
+            raise ValueError("independent human execution_authorization is required")
+    elif auth is not None:
+        raise ValueError("unapproved OCP candidate audit cannot carry execution_authorization")
+    expected = {
+        "base_returned_residual_contract": OCP_CANDIDATE_BASE_CONTRACT,
+        **OCP_CANDIDATE_INPUTS,
+        "purpose": OCP_CANDIDATE_PURPOSE, "source_job_id": "39263",
+        "reconstruction_attempts": 2, "case_evaluation_attempts": 2,
+        "case_order": ["baseline_original_lg_mj1_spec", "candidate_anode_ocp_mj1_stable"],
+        "constant_ocp_evaluation": "original",
+        "state_dependent_ocp_evaluation": "stable_equivalent_candidate",
+        "ode_solves": 0, "algebraic_solves": 0, "consistent_initialisation_solves": 0,
+        "native_idaklu_calls": 0, "rpt_batch_attempts": 0, "m_cycle_attempts": 0,
+        "retry_or_replacement_attempts": 0, "retry_allowed": False,
+        "posterior_training_authorized": False, "state_repair_authorized": False,
+        "parameter_truth_available": False, "verdict_emitted": False, "source_matched": False,
+        "static_comparison_definition": "same_saved_y_yp_custom_unweighted_static_F",
+        "resource_scope": {
+            "partition": "CPUcompute", "cpus_per_task": 4,
+            "job_time_limit": "01:00:00", "requeue": False,
+        },
+    }
+    if any(not _strict_json_equal(c.get(key), value) for key, value in expected.items()):
+        raise ValueError("OCP candidate audit scope differs")
+    names = ("base_returned_residual_contract", *OCP_CANDIDATE_INPUTS)
+    allowed = set(expected) | {key + "_sha256" for key in names} | {
+        "execution_approved", "execution_authorization", "budget_consumed", "permitted_source_drift",
+    }
+    if set(c) != allowed or any(not _valid_sha256(c.get(key + "_sha256")) for key in names):
+        raise ValueError("OCP candidate audit bindings differ")
+    drift = c.get("permitted_source_drift")
+    if not isinstance(drift, dict) or set(drift) != RETURNED_RESIDUAL_SOURCE_DRIFT_PATHS:
+        raise ValueError("OCP candidate source drift must bind the existing three-path scope")
+    for relative, reason in RETURNED_RESIDUAL_SOURCE_DRIFT_REASONS.items():
+        item = drift.get(relative)
+        if (not isinstance(item, dict) or set(item) != {"reference_sha256", "current_sha256", "reason"}
+                or not _valid_sha256(item.get("reference_sha256"))
+                or not _valid_sha256(item.get("current_sha256"))
+                or item["reference_sha256"] == item["current_sha256"]
+                or item.get("reason") != reason):
+            raise ValueError(f"invalid OCP candidate source drift: {relative}")
 
 
 def _verify_runtime_source_hashes(runtime_sources_sha256, permitted_source_drift=None,
@@ -550,7 +620,7 @@ def _validate_returned_point_pair(original_context, returned_context, expression
         raise ValueError("39155 expression comparison does not qualify the same saved state point")
 
 
-def _load_returned_residual_inputs(c):
+def _load_returned_residual_inputs(c, *, runtime_source_drift=None):
     """Load the closed 39155 base chain and SHA-bound 39262 y/yp evidence only."""
     base_path = PROJECT_ROOT / c["base_expression_contract"]
     if _sha256(base_path) != c["base_expression_contract_sha256"]:
@@ -569,9 +639,10 @@ def _load_returned_residual_inputs(c):
             or set(base_contract["permitted_source_drift"]) != PERMITTED_SOURCE_DRIFT_PATHS):
         raise ValueError("base expression contract is not the consumed closed39155 snapshot")
 
+    runtime_source_drift = c["permitted_source_drift"] if runtime_source_drift is None else runtime_source_drift
     data = _load_precision_inputs(
         base_contract,
-        permitted_source_drift=c["permitted_source_drift"],
+        permitted_source_drift=runtime_source_drift,
         allowed_drift_paths=RETURNED_RESIDUAL_SOURCE_DRIFT_PATHS,
     )
     if set(base_contract["permitted_source_drift"]) != PERMITTED_SOURCE_DRIFT_PATHS:
@@ -709,7 +780,52 @@ def _load_returned_residual_inputs(c):
     return data
 
 
-def _reconstruct(data, data_root, results_root):
+def _load_ocp_candidate_inputs(c):
+    bound = {"base_returned_residual_contract": OCP_CANDIDATE_BASE_CONTRACT, **OCP_CANDIDATE_INPUTS}
+    loaded = {}
+    for key, relative in bound.items():
+        if _sha256(PROJECT_ROOT / relative) != c[key + "_sha256"]:
+            raise ValueError(f"OCP candidate reference SHA differs: {key}")
+        if key != "candidate_ocp_source":
+            loaded[key] = json.loads((PROJECT_ROOT / relative).read_text())
+    base = loaded["base_returned_residual_contract"]
+    old_budget = base.get("budget_consumed")
+    if (base.get("purpose") != RETURNED_RESIDUAL_PURPOSE
+            or base.get("execution_approved") is not False
+            or not isinstance(old_budget, dict) or old_budget.get("slurm_job_id") != "39263"
+            or old_budget.get("state") != "COMPLETED"
+            or old_budget.get("unused_budget_reusable") is not False):
+        raise ValueError("OCP candidate audit requires the closed39263 returned-residual contract")
+    data = _load_returned_residual_inputs(base, runtime_source_drift=c["permitted_source_drift"])
+    report, terminal = loaded["reference_returned_residuals"], loaded["reference_returned_terminal_audit"]
+    if (terminal.get("budget_closed") is not True
+            or terminal.get("slurm", {}).get("job_id") != "39263"
+            or terminal.get("slurm", {}).get("state") != "COMPLETED"
+            or terminal.get("results", {}).get("status") != "returned_residuals_evaluated"
+            or terminal.get("artifacts", {}).get("returned_residuals.json", {}).get("sha256")
+                != c["reference_returned_residuals_sha256"]
+            or report.get("schema") != "joule_mj1_failure_returned_residuals_audit.v1"
+            or report.get("status") != "returned_residuals_evaluated"
+            or report.get("source_job_id") != "39262"
+            or report.get("native_backend_evaluated") is not False
+            or report.get("source_matched") is not False
+            or report.get("parameter_truth_available") is not False
+            or report.get("verdict_emitted") is not False):
+        raise ValueError("OCP candidate baseline is not the closed39263/39262 returned-row report")
+    arithmetic = loaded["reference_ocp_expression_audit"]
+    candidate_binding = next((item for item in arithmetic.get("implementation", [])
+                              if item.get("path") == OCP_CANDIDATE_INPUTS["candidate_ocp_source"]), None)
+    if (arithmetic.get("kind") != "cell_1_same_real_ocp_expression_arithmetic_audit"
+            or not isinstance(candidate_binding, dict)
+            or candidate_binding.get("sha256") != c["candidate_ocp_source_sha256"]
+            or arithmetic.get("limitations", {}).get("full_dfn_constructed_or_evaluated") is not False
+            or arithmetic.get("limitations", {}).get("new_numerical_run_authorized") is not False):
+        raise ValueError("registered OCP arithmetic audit does not bind the candidate source")
+    data.update(loaded)
+    return data
+
+
+def _reconstruct(data, data_root, results_root, *, ocp_function=None):
     import pybamm
     from degradation.joule_mj1_wetted_domain import ACCESSIBLE_DOMAIN_INPUT, SolidLithiumInventory
     from degradation.joule_mj1_wetted_domain_forward import (
@@ -723,13 +839,17 @@ def _reconstruct(data, data_root, results_root):
     for key in ("posterior_sha256", "observation_sha256"):
         if bundle[key] != data["source_manifest"][key]:
             raise ValueError(f"candidate lineage differs: {key}")
+    parameter_values = candidate.parameter_values
+    if ocp_function is not None:
+        parameter_values = pybamm.ParameterValues(dict(candidate.parameter_values))
+        parameter_values.update({"Negative electrode OCP [V]": ocp_function}, check_already_exists=True)
     record = data["source_summary"]["attempts"][0]["cycles"][0]
     handoff = dict(record["handoff"])
     handoff["target_solid_lithium"] = SolidLithiumInventory(**handoff["target_solid_lithium"])
     handoff = WettedDomainHandoff(**handoff)
     domain = data["accessible_domain_contract"]
     runner = JouleMj1WettedDomainForward(
-        full_parameter_values=candidate.parameter_values,
+        full_parameter_values=parameter_values,
         log10_7d_parameters=data["base_pilot_config"]["seven_d_log10"], solver=solver,
         handoff=handoff, amount_tolerance_mol=domain["amount_tolerance_mol"],
         volume_tolerance_m3=domain["volume_tolerance_m3"],
@@ -752,6 +872,14 @@ def _reconstruct(data, data_root, results_root):
         "experiment_uses_unified_model": unified, "step_start_time_s": start_time,
         "source_initial_conditions_replayed": False, "native_checkpoint_loaded": False,
         "integrator_called": False, "consistent_initialisation_solved": False,
+        "negative_ocp_function": (
+            "original_lg_mj1_spec" if ocp_function is None
+            else "constant_original_state_dependent_stable_candidate"
+        ),
+        "constant_ocp_evaluation": "original",
+        "state_dependent_ocp_evaluation": (
+            "original" if ocp_function is None else "stable_equivalent_candidate"
+        ),
         "inputs": inputs, "var_pts": template.var_pts,
     }
 
@@ -798,6 +926,149 @@ def _audit_returned_residuals(*, model, failure_context, inputs, data):
         reference_equations=data["reference_equations"],
         scalar_precision_reference=data["scalar_precision_reference"],
     )
+
+
+def _candidate_ocp_function():
+    from configs.cell_specs.lg_mj1_spec import anode_ocp_mj1
+    from degradation.joule_mj1_ocp_expression import anode_ocp_mj1_stable
+
+    def candidate(sto):
+        return anode_ocp_mj1(sto) if sto.is_constant() else anode_ocp_mj1_stable(sto)
+
+    return candidate
+
+
+def _audit_ocp_expression_candidate(*, baseline_model, candidate_model, failure_context,
+                                    inputs, reference_returned_residuals):
+    from degradation.joule_mj1_failure_equations import audit_ocp_expression_candidate
+
+    return audit_ocp_expression_candidate(
+        baseline_model=baseline_model, candidate_model=candidate_model,
+        failure_context=failure_context, inputs=inputs,
+        reference_returned_residuals=reference_returned_residuals,
+    )
+
+
+def _run_ocp_candidate_mode(args, c):
+    _validate_ocp_candidate_contract(c)
+    if c["execution_approved"] is not True:
+        raise ValueError("OCP candidate audit execution_approved requires an independent budget")
+    versions = {package: metadata.version(package) for package in EXPRESSION_VERSIONS}
+    if versions != EXPRESSION_VERSIONS:
+        raise ValueError(f"OCP candidate audit runtime version drift: {versions}")
+    data = _load_ocp_candidate_inputs(c)
+    candidate_ocp = _candidate_ocp_function()
+    _require_compute_job()
+    output = args.output_dir.resolve()
+    if output.exists() and any(path.name != "README.md" for path in output.iterdir()):
+        raise FileExistsError("OCP candidate output already contains artifacts")
+    output.mkdir(parents=True, exist_ok=True)
+    with (output / "execution_claim.json").open("x") as handle:
+        json.dump({"job_id": os.environ["SLURM_JOB_ID"], "config_sha256": _sha256(args.config)}, handle)
+    readme = output / "README.md"
+    if not readme.exists():
+        readme.write_text(
+            "# Saved OCP expression candidate audit\n\n"
+            "One original and one same-real-function OCP candidate model at the closed returned y/yp point.\n"
+            "No integration, IC/algebraic solve, native IDAKLU call, RPT, M, retry or training.\n"
+            "Retain the audit and source manifest; do not overwrite completed output.\n"
+        )
+    input_names = ("base_returned_residual_contract", *OCP_CANDIDATE_INPUTS)
+    source_paths = (
+        "scripts/joule_mj1_7d_failure_equations.py",
+        "src/degradation/joule_mj1_failure_equations.py",
+        OCP_CANDIDATE_INPUTS["candidate_ocp_source"],
+    )
+    _publish_strict(output / "source_manifest.json", {
+        "job_id": os.environ["SLURM_JOB_ID"], "config_sha256": _sha256(args.config),
+        "git_head": subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=PROJECT_ROOT, text=True).strip(),
+        "input_sha256": {key: c[key + "_sha256"] for key in input_names},
+        "versions": versions, "permitted_source_drift": c["permitted_source_drift"],
+        "ocp_expression_policy": {
+            "constant_ocp_evaluation": "original",
+            "state_dependent_ocp_evaluation": "stable_equivalent_candidate",
+        },
+        "reference_physical_runtime_source_sha256": data["source_manifest"]["runtime_sources_sha256"],
+        "current_physical_runtime_source_sha256": data["current_runtime_sources_sha256"],
+        "returned_context_runtime_source_sha256": data["returned_source_manifest"]["runtime_sources_sha256"],
+        "audit_source_sha256": {path: _sha256(PROJECT_ROOT / path) for path in source_paths},
+    })
+    summary = {
+        "status": "initializing", "reconstruction_attempts": 0,
+        "case_comparison_attempts": 0, "case_evaluation_attempts": 0,
+        "ode_solves": 0, "algebraic_solves": 0, "consistent_initialisation_solves": 0,
+        "native_idaklu_calls": 0, "rpt_batch_attempts": 0, "m_cycle_attempts": 0,
+        "retry_or_replacement_attempts": 0, "native_backend_evaluated": False,
+        "physical_acceptance_evaluated": False, "state_modified": False,
+        "source_matched": False, "parameter_truth_available": False, "verdict_emitted": False,
+    }
+    _publish_strict(output / "summary.json", summary)
+    try:
+        with corrected_spatial_averages():
+            summary["reconstruction_attempts"] = 1
+            _publish_strict(output / "summary.json", summary)
+            baseline, baseline_inputs, baseline_provenance = _reconstruct(
+                data, args.data_root, args.results_root,
+            )
+            summary["reconstruction_attempts"] = 2
+            _publish_strict(output / "summary.json", summary)
+            candidate, candidate_inputs, candidate_provenance = _reconstruct(
+                data, args.data_root, args.results_root, ocp_function=candidate_ocp,
+            )
+            if (not _strict_json_equal(baseline_inputs, candidate_inputs)
+                    or baseline_provenance.get("negative_ocp_function") != "original_lg_mj1_spec"
+                    or baseline_provenance.get("constant_ocp_evaluation") != "original"
+                    or baseline_provenance.get("state_dependent_ocp_evaluation") != "original"
+                    or candidate_provenance.get("negative_ocp_function")
+                        != "constant_original_state_dependent_stable_candidate"
+                    or candidate_provenance.get("constant_ocp_evaluation") != "original"
+                    or candidate_provenance.get("state_dependent_ocp_evaluation")
+                        != "stable_equivalent_candidate"):
+                raise ValueError("baseline and candidate reconstruction differ beyond the OCP function")
+            summary["reconstruction"] = {"baseline": baseline_provenance, "candidate": candidate_provenance}
+            summary.update(
+                case_comparison_attempts=1,
+                case_evaluation_attempts=None,
+                case_evaluation_attempts_note=(
+                    "library pair entered; partial case count unavailable on exception"
+                ),
+            )
+            _publish_strict(output / "summary.json", summary)
+            report = _audit_ocp_expression_candidate(
+                baseline_model=baseline, candidate_model=candidate,
+                failure_context=data["returned_failure_context"], inputs=baseline_inputs,
+                reference_returned_residuals=data["reference_returned_residuals"],
+            )
+        counts = report.get("casadi_function_evaluation_count", {})
+        if isinstance(counts, dict) and all(
+            type(counts.get(case)) is int for case in ("baseline", "candidate")
+        ):
+            summary["case_evaluation_attempts"] = counts["baseline"] + counts["candidate"]
+            summary.pop("case_evaluation_attempts_note", None)
+        if (report.get("status") != "ocp_expression_candidate_compared"
+                or counts != {"baseline": 1, "candidate": 1}
+                or report.get("native_backend_evaluated") is not False
+                or report.get("physical_acceptance_evaluated") is not False
+                or report.get("candidate_model_scope_verified") is not False
+                or report.get("source_matched") is not False
+                or report.get("parameter_truth_available") is not False
+                or report.get("verdict_emitted") is not False):
+            raise ValueError("OCP candidate report exceeds or misses the static comparison scope")
+        report.update(
+            source_job_id="39263", source_matched=False,
+            reference_returned_residuals_sha256=c["reference_returned_residuals_sha256"],
+            candidate_ocp_source_sha256=c["candidate_ocp_source_sha256"],
+            constant_ocp_evaluation="original",
+            state_dependent_ocp_evaluation="stable_equivalent_candidate",
+        )
+        _publish_strict(output / "ocp_expression_candidate_audit.json", report)
+        summary["status"] = "ocp_expression_candidate_compared"
+    except Exception as exc:
+        summary.update(status="audit_failed", failure_message=f"{type(exc).__name__}: {exc}",
+                       failure_traceback=traceback.format_exc())
+    _publish_strict(output / "summary.json", summary)
+    return 0 if summary["status"] == "ocp_expression_candidate_compared" else 1
 
 
 def _run_returned_residual_mode(args, c):
@@ -1014,6 +1285,8 @@ def main(argv=None):
     parser.add_argument("--results-root", type=Path)
     args = parser.parse_args(argv)
     c = json.loads(args.config.read_text())
+    if c.get("purpose") == OCP_CANDIDATE_PURPOSE:
+        return _run_ocp_candidate_mode(args, c)
     if c.get("purpose") == RETURNED_RESIDUAL_PURPOSE:
         return _run_returned_residual_mode(args, c)
     if c.get("purpose") == PRECISION_PURPOSE:

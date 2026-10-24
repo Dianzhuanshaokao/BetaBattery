@@ -1,0 +1,62 @@
+{
+  "base_returned_residual_contract": "configs/joule_mj1_7d_returned_residual.json",
+  "reference_returned_residuals": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_derivative_context/returned_residual_audit/returned_residuals.json",
+  "reference_returned_terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_derivative_context/returned_residual_audit/terminal_audit.json",
+  "candidate_ocp_source": "src/degradation/joule_mj1_ocp_expression.py",
+  "reference_ocp_expression_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/ocp_expression_audit.json",
+  "purpose": "cell_1_saved_ocp_expression_candidate_audit",
+  "source_job_id": "39263",
+  "reconstruction_attempts": 2,
+  "case_evaluation_attempts": 2,
+  "case_order": [
+    "baseline_original_lg_mj1_spec",
+    "candidate_anode_ocp_mj1_stable"
+  ],
+  "constant_ocp_evaluation": "original",
+  "state_dependent_ocp_evaluation": "stable_equivalent_candidate",
+  "ode_solves": 0,
+  "algebraic_solves": 0,
+  "consistent_initialisation_solves": 0,
+  "native_idaklu_calls": 0,
+  "rpt_batch_attempts": 0,
+  "m_cycle_attempts": 0,
+  "retry_or_replacement_attempts": 0,
+  "retry_allowed": false,
+  "posterior_training_authorized": false,
+  "state_repair_authorized": false,
+  "parameter_truth_available": false,
+  "verdict_emitted": false,
+  "source_matched": false,
+  "static_comparison_definition": "same_saved_y_yp_custom_unweighted_static_F",
+  "resource_scope": {
+    "partition": "CPUcompute",
+    "cpus_per_task": 4,
+    "job_time_limit": "01:00:00",
+    "requeue": false
+  },
+  "execution_approved": false,
+  "execution_authorization": null,
+  "budget_consumed": false,
+  "permitted_source_drift": {
+    "scripts/joule_mj1_7d_rpt_diagnostic.py": {
+      "reference_sha256": "c839379a610ec3c1e1b6ed8b49481145b366d8beee21c24f4359e8e757646ef9",
+      "current_sha256": "8fca951ca5d67910cd15bb9c723868094e64b55b32c299d4f154cb25628b6ab3",
+      "reason": "Diagnostic authorization and entry-point changes; the rebuilt physical model is unchanged."
+    },
+    "src/degradation/joule_mj1_idaklu_diagnostic.py": {
+      "reference_sha256": "b36421af9dd6b54ea2900a28ff428c4bf1cc43db7c04732d047df83ad3896388",
+      "current_sha256": "e312ab40a0f8bbc036b73d7e06cf5d7256a5dd80b9527cd28e8bf286506ea932",
+      "reason": "Adds bounded native-return metadata capture; physical model equations and parameters are unchanged."
+    },
+    "src/degradation/joule_mj1_7d_comparison.py": {
+      "reference_sha256": "df7a9f59b034ae7863a12c4a7dd50ec793e3f0a285bcd3224c079a7226cef748",
+      "current_sha256": "8d68ada57465b6605fcf34e617bfb96df33a02ffbfee859a129d97a3ff48c6b6",
+      "reason": "Adds observation-record identity validation; physical model equations and parameters are unchanged."
+    }
+  },
+  "base_returned_residual_contract_sha256": "ffa01c00f2717a362d547f104e149b30bd3f35b03f149171a6772b2e9d1b3b1a",
+  "reference_returned_residuals_sha256": "bb5c3d605334a49c07a5df6f00e6dc13e0bd267254f185a331d2d9498b55067d",
+  "reference_returned_terminal_audit_sha256": "e7357373625480d1c6cce4332e681f6026bbfb99f456e33c21a25c1bc0ac9585",
+  "candidate_ocp_source_sha256": "6d973ce011673cdbc92ed8251c881dba274ccff176612543c4774cead35af85f",
+  "reference_ocp_expression_audit_sha256": "fb6d0b742bcda5bb32cf3d9b040e64c4505dfcde45712c97765e4fe5716a097a"
+}

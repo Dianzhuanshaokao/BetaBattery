@@ -7,6 +7,7 @@ import pytest
 
 from degradation.joule_mj1_failure_equations import (
     PRECISION_VARIABLE_NAMES,
+    audit_ocp_expression_candidate,
     audit_native_expression_backends,
     audit_native_returned_residuals,
     audit_native_return_state,
@@ -848,3 +849,130 @@ def test_nonfinite_mass_product_or_difference_never_marks_returned_residuals_com
     assert result["native_ida_weighted_residual"]["available"] is False
     assert result["backend_residuals"]["symbol"]["custom_static_F"]["nonfinite_count"] > 0
     assert result["backend_residuals"]["casadi"]["custom_static_F"]["nonfinite_count"] > 0
+
+
+def _ocp_candidate_case(casadi):
+    baseline, context, inputs, reference_equations = _returned_residual_case(
+        casadi, np.diag([2.0, 3.0, 0.0, 0.0])
+    )
+    reference = audit_native_returned_residuals(
+        model=baseline,
+        failure_context=context,
+        inputs=inputs,
+        reference_equations=reference_equations,
+        scalar_precision_reference=_precision_reference(),
+        pybamm_module=FakePybamm,
+        casadi_module=casadi,
+    )
+    candidate = copy.deepcopy(baseline)
+    candidate.concatenated_algebraic.values = [7.25, 3.0]
+    candidate.concatenated_algebraic.casadi_builder = (
+        lambda *, t, y, inputs: casadi.vertcat(y[2] + 0.5 * y[3] + 0.25, inputs["Current function [A]"])
+    )
+    ocp_name = PRECISION_VARIABLE_NAMES[2]
+    candidate_ocp = [node["casadi_scalar_v"] + 0.25 for node in _PRECISION_BASE_NODES]
+    candidate.variables[ocp_name].values = np.asarray(
+        [node["casadi_scalar_v"] + 0.25 for node in _PRECISION_BASE_NODES]
+    ).reshape((-1, 1))
+    candidate.variables[ocp_name].casadi_builder = (
+        lambda *, t, y, inputs: casadi.vertcat(*candidate_ocp)
+    )
+    return baseline, candidate, context, inputs, reference
+
+
+def test_static_ocp_candidate_compares_two_models_once_without_mutating_saved_point():
+    casadi = pytest.importorskip("casadi")
+
+    class CountingCasadi:
+        MX = casadi.MX
+
+        def __init__(self):
+            self.function_evaluations = 0
+
+        def __getattr__(self, name):
+            return getattr(casadi, name)
+
+        def Function(self, *args, **kwargs):
+            function = casadi.Function(*args, **kwargs)
+
+            def evaluate_once(*values):
+                self.function_evaluations += 1
+                return function(*values)
+
+            return evaluate_once
+
+    ca = CountingCasadi()
+    baseline, candidate, context, inputs, reference = _ocp_candidate_case(ca)
+    ca.function_evaluations = 0
+    original_context = copy.deepcopy(context)
+    original_inputs = copy.deepcopy(inputs)
+
+    result = audit_ocp_expression_candidate(
+        baseline_model=baseline,
+        candidate_model=candidate,
+        failure_context=context,
+        inputs=inputs,
+        reference_returned_residuals=reference,
+        pybamm_module=FakePybamm,
+        casadi_module=ca,
+    )
+
+    assert result["schema"] == "joule_mj1_failure_ocp_candidate_audit.v1"
+    assert result["status"] == "ocp_expression_candidate_compared"
+    assert result["point"]["point_unmodified"] is True
+    assert result["model_metadata_gate"]["passed"] is True
+    assert result["mass_matrix"]["baseline_matches_candidate"] is True
+    assert result["mass_matrix"]["baseline_matches_reference"] is True
+    assert result["casadi_function_evaluation_count"] == {"baseline": 1, "candidate": 1}
+    assert ca.function_evaluations == 2
+    assert result["comparisons"]["symbol"]["rhs"]["candidate_minus_baseline"]["max_abs"] == 0.0
+    assert result["comparisons"]["symbol"]["algebraic"]["candidate_minus_baseline"]["max_abs"] == 0.25
+    assert result["comparisons"]["symbol"][PRECISION_VARIABLE_NAMES[2]][
+        "candidate_minus_baseline"]["max_abs"] == pytest.approx(0.25)
+    assert result["comparisons"]["symbol"]["custom_static_F"][
+        "candidate_minus_baseline"]["max_abs"] == 0.25
+    jacobian = result["comparisons"]["casadi"]["algebraic_jacobian_block"]
+    assert jacobian["shape"] == [2, 2]
+    assert jacobian["candidate_minus_baseline"]["max_abs"] == pytest.approx(0.5)
+    assert jacobian["coordinates"] == "d(algebraic)/d(raw_scaled_y_alg)"
+    assert "not IDA full Newton" in jacobian["matrix_semantics"]
+    assert result["native_backend_evaluated"] is False
+    assert result["candidate_model_scope_verified"] is False
+    assert result["physical_acceptance_evaluated"] is False
+    assert result["parameter_truth_available"] is False
+    assert result["verdict_emitted"] is False
+    assert context == original_context
+    assert inputs == original_inputs
+    json.dumps(result, allow_nan=False)
+
+
+@pytest.mark.parametrize(
+    "mismatch",
+    ["baseline", "metadata", "candidate_mass", "reference_mass", "missing_variable", "nonfinite"],
+)
+def test_static_ocp_candidate_rejects_reference_or_model_mismatches(mismatch):
+    casadi = pytest.importorskip("casadi")
+    baseline, candidate, context, inputs, reference = _ocp_candidate_case(casadi)
+    if mismatch == "baseline":
+        baseline.concatenated_rhs.values[0] = np.nextafter(13.5, np.inf)
+    elif mismatch == "metadata":
+        candidate.alg_variable.scale = 2.0
+    elif mismatch == "candidate_mass":
+        candidate.mass_matrix.entries[0, 0] = 4.0
+    elif mismatch == "reference_mass":
+        reference["mass_matrix"]["fingerprint_sha256"] = "0" * 64
+    elif mismatch == "missing_variable":
+        del candidate.variables[PRECISION_VARIABLE_NAMES[2]]
+    else:
+        candidate.variables[PRECISION_VARIABLE_NAMES[2]].values[0, 0] = np.inf
+
+    with pytest.raises(ValueError):
+        audit_ocp_expression_candidate(
+            baseline_model=baseline,
+            candidate_model=candidate,
+            failure_context=context,
+            inputs=inputs,
+            reference_returned_residuals=reference,
+            pybamm_module=FakePybamm,
+            casadi_module=casadi,
+        )

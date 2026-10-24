@@ -599,6 +599,61 @@ def returned_residual_contract():
     return c
 
 
+def ocp_candidate_contract():
+    base = returned_residual_contract()
+    paths = {
+        "reference_returned_residuals": (
+            "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_derivative_context/"
+            "returned_residual_audit/returned_residuals.json"
+        ),
+        "reference_returned_terminal_audit": (
+            "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_derivative_context/"
+            "returned_residual_audit/terminal_audit.json"
+        ),
+        "candidate_ocp_source": "src/degradation/joule_mj1_ocp_expression.py",
+        "reference_ocp_expression_audit": (
+            "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/"
+            "ocp_expression_audit.json"
+        ),
+    }
+    c = {
+        "base_returned_residual_contract": "configs/joule_mj1_7d_returned_residual.json",
+        **paths,
+        "purpose": "cell_1_saved_ocp_expression_candidate_audit",
+        "source_job_id": "39263",
+        "reconstruction_attempts": 2,
+        "case_evaluation_attempts": 2,
+        "case_order": ["baseline_original_lg_mj1_spec", "candidate_anode_ocp_mj1_stable"],
+        "constant_ocp_evaluation": "original",
+        "state_dependent_ocp_evaluation": "stable_equivalent_candidate",
+        "ode_solves": 0,
+        "algebraic_solves": 0,
+        "consistent_initialisation_solves": 0,
+        "native_idaklu_calls": 0,
+        "rpt_batch_attempts": 0,
+        "m_cycle_attempts": 0,
+        "retry_or_replacement_attempts": 0,
+        "retry_allowed": False,
+        "posterior_training_authorized": False,
+        "state_repair_authorized": False,
+        "parameter_truth_available": False,
+        "verdict_emitted": False,
+        "source_matched": False,
+        "static_comparison_definition": "same_saved_y_yp_custom_unweighted_static_F",
+        "resource_scope": {
+            "partition": "CPUcompute", "cpus_per_task": 4,
+            "job_time_limit": "01:00:00", "requeue": False,
+        },
+        "execution_approved": False,
+        "execution_authorization": None,
+        "budget_consumed": False,
+        "permitted_source_drift": json.loads(json.dumps(base["permitted_source_drift"])),
+    }
+    for key in ("base_returned_residual_contract", *paths):
+        c[key + "_sha256"] = "a" * 64
+    return c
+
+
 def _returned_point_context(*, job_id, y_values, t_hex="0x1.8895164720c61p+11", t_value=3140.658969463359,
                             include_yp=False):
     row = {
@@ -885,3 +940,333 @@ def test_returned_residual_cli_counts_one_reconstruction_and_never_promotes_inco
     assert report["source_matched"] is False
     assert len(reconstruction_calls) == len(audit_calls) == 1
     assert audit_calls[0]["failure_context"] == data["returned_failure_context"]
+
+
+def test_ocp_candidate_contract_is_independent_and_closed_by_default():
+    c = ocp_candidate_contract()
+    module._validate_ocp_candidate_contract(c)
+    assert c["purpose"] == "cell_1_saved_ocp_expression_candidate_audit"
+    assert c["execution_approved"] is False
+    assert c["execution_authorization"] is None
+    assert c["budget_consumed"] is False
+    assert c["reconstruction_attempts"] == c["case_evaluation_attempts"] == 2
+    assert c["resource_scope"]["requeue"] is False
+
+
+def test_registered_ocp_candidate_contract_binds_closed_inputs_without_execution(
+    tmp_path, monkeypatch,
+):
+    c = json.loads((module.PROJECT_ROOT / "configs/joule_mj1_7d_ocp_expression.json").read_text())
+    module._validate_ocp_candidate_contract(c)
+    data = module._load_ocp_candidate_inputs(c)
+    comparison = "src/degradation/joule_mj1_7d_comparison.py"
+    base = data["base_returned_residual_contract"]
+    assert c["execution_approved"] is False and c["execution_authorization"] is None
+    assert c["budget_consumed"] is False
+    assert data["reference_returned_residuals"]["source_job_id"] == "39262"
+    assert data["returned_terminal_audit"]["slurm"]["job_id"] == "39262"
+    assert data["current_runtime_sources_sha256"][comparison] == c["permitted_source_drift"][comparison]["current_sha256"]
+    assert data["returned_source_manifest"]["runtime_sources_sha256"][comparison] == (
+        base["permitted_source_drift"][comparison]["current_sha256"]
+    )
+    assert data["reference_ocp_expression_audit"]["limitations"][
+        "new_numerical_run_authorized"
+    ] is False
+    monkeypatch.setattr(module, "_load_ocp_candidate_inputs",
+                        lambda *a, **k: pytest.fail("opened inputs before approval"))
+    monkeypatch.setattr(module.metadata, "version",
+                        lambda *a: pytest.fail("checked runtime before approval"))
+    monkeypatch.setattr(module, "_reconstruct", lambda *a, **k: pytest.fail("built before approval"))
+    monkeypatch.setattr(module, "_require_compute_job", lambda: pytest.fail("checked job before approval"))
+    output = tmp_path / "must_not_exist"
+    with pytest.raises(ValueError, match="execution_approved"):
+        module.main([
+            "--config", str(module.PROJECT_ROOT / "configs/joule_mj1_7d_ocp_expression.json"),
+            "--output-dir", str(output),
+        ])
+    assert not output.exists()
+
+
+def test_candidate_ocp_routes_constant_coordinate_through_original_and_dynamic_through_stable():
+    import pybamm
+    from configs.cell_specs.lg_mj1_spec import anode_ocp_mj1, get_base_params_mj1
+    from degradation.joule_mj1_ocp_expression import anode_ocp_mj1_stable
+
+    theta = 0.6891247630119324
+    dynamic = pybamm.FunctionParameter(
+        "Negative electrode OCP [V]", {"sto": pybamm.InputParameter("sto")},
+    )
+    constant = pybamm.FunctionParameter(
+        "Negative electrode OCP [V]", {"sto": pybamm.Scalar(theta)},
+    )
+    candidate_values = pybamm.ParameterValues({
+        "Negative electrode OCP [V]": module._candidate_ocp_function(),
+    })
+    stable_values = pybamm.ParameterValues({
+        "Negative electrode OCP [V]": anode_ocp_mj1_stable,
+    })
+    constant_value = candidate_values.process_symbol(constant).evaluate()
+    candidate_dynamic = candidate_values.process_symbol(dynamic).evaluate(inputs={"sto": theta})
+    stable_dynamic = stable_values.process_symbol(dynamic).evaluate(inputs={"sto": theta})
+
+    original_constant = anode_ocp_mj1(pybamm.Scalar(theta)).evaluate()
+    assert float(constant_value) == float(original_constant) == 0.08227740242162235
+    assert float(candidate_dynamic) == float(stable_dynamic)
+    assert get_base_params_mj1()["Negative electrode OCP [V]"] is anode_ocp_mj1
+
+
+@pytest.mark.parametrize("field,value", [
+    ("purpose", "cell_1_saved_native_returned_residual_audit"),
+    ("reconstruction_attempts", 1),
+    ("case_evaluation_attempts", 1),
+    ("ode_solves", 1),
+    ("algebraic_solves", 1),
+    ("consistent_initialisation_solves", 1),
+    ("native_idaklu_calls", 1),
+    ("rpt_batch_attempts", 1),
+    ("m_cycle_attempts", 1),
+    ("retry_allowed", True),
+    ("posterior_training_authorized", True),
+    ("parameter_truth_available", True),
+    ("source_matched", True),
+])
+def test_ocp_candidate_contract_cannot_expand_scope(field, value):
+    c = ocp_candidate_contract()
+    c[field] = value
+    with pytest.raises(ValueError):
+        module._validate_ocp_candidate_contract(c)
+
+
+def test_ocp_candidate_unapproved_main_stops_before_inputs_versions_or_output(tmp_path, monkeypatch):
+    path = tmp_path / "ocp_candidate.json"
+    path.write_text(json.dumps(ocp_candidate_contract()))
+    monkeypatch.setattr(module, "_load_ocp_candidate_inputs",
+                        lambda *a, **k: pytest.fail("opened evidence before approval"))
+    monkeypatch.setattr(module.metadata, "version",
+                        lambda *a: pytest.fail("checked runtime before approval"))
+    monkeypatch.setattr(module, "_reconstruct", lambda *a, **k: pytest.fail("built before approval"))
+    monkeypatch.setattr(module, "_require_compute_job", lambda: pytest.fail("checked job before approval"))
+    output = tmp_path / "must_not_exist"
+    with pytest.raises(ValueError, match="execution_approved"):
+        module.main(["--config", str(path), "--output-dir", str(output)])
+    assert not output.exists()
+
+
+@pytest.mark.parametrize("runtime_drift", [None, "current"])
+def test_returned_residual_loader_uses_optional_runtime_drift_without_mutating_history(
+    monkeypatch, runtime_drift,
+):
+    c = returned_residual_contract()
+    supplied = json.loads(json.dumps(c["permitted_source_drift"]))
+    if runtime_drift == "current":
+        supplied["src/degradation/joule_mj1_7d_comparison.py"]["reason"] = "new purpose only"
+    seen = []
+    monkeypatch.setattr(module, "_load_precision_inputs", lambda base, **kwargs: (
+        seen.append(kwargs) or (_ for _ in ()).throw(RuntimeError("stop after drift handoff"))
+    ))
+    with pytest.raises(RuntimeError, match="stop after drift handoff"):
+        if runtime_drift == "current":
+            module._load_returned_residual_inputs(c, runtime_source_drift=supplied)
+        else:
+            module._load_returned_residual_inputs(c)
+    expected = supplied if runtime_drift == "current" else c["permitted_source_drift"]
+    assert seen[0]["permitted_source_drift"] == expected
+    assert seen[0]["allowed_drift_paths"] == module.RETURNED_RESIDUAL_SOURCE_DRIFT_PATHS
+    assert c["permitted_source_drift"]["src/degradation/joule_mj1_7d_comparison.py"]["reason"] != "new purpose only"
+
+
+def test_reconstruct_candidate_clones_parameters_and_marks_ocp_function(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+    import degradation.joule_mj1_wetted_domain_forward as forward
+    from degradation.joule_mj1_wetted_domain import ACCESSIBLE_DOMAIN_INPUT
+
+    class FakeParameterValues(dict):
+        def __init__(self, values):
+            super().__init__(dict(values))
+
+        def update(self, updates, *, check_already_exists):
+            assert check_already_exists is True
+            assert all(key in self for key in updates)
+            super().update(updates)
+
+    class Simulation:
+        _experiment_uses_unified_model = False
+        experiment = SimpleNamespace(steps=[object() for _ in range(4)])
+        _experiment_step_indices = [1, 2, 3, 4]
+        def build_for_experiment(self, **kwargs): pass
+        def _build_experiment_step_inputs(self, user_inputs, step, start, index, **kwargs):
+            return {**user_inputs, "start time": start}
+        def _get_built_experiment_model(self, step): return object()
+        def solve(self, **kwargs): pytest.fail("solve invoked")
+
+    class Solver:
+        options = {"same": True}
+        def __init__(self, **kwargs): pass
+        def step(self, *a, **k): pytest.fail("step invoked")
+
+    calls, original_ocp = [], object()
+    original_values = FakeParameterValues({"Negative electrode OCP [V]": original_ocp})
+    candidate = SimpleNamespace(parameter_values=original_values)
+    class Runner:
+        def __init__(self, **kwargs): calls.append(kwargs)
+        def _simulation(self, *args): return Simulation()
+    monkeypatch.setitem(sys.modules, "pybamm", SimpleNamespace(
+        IDAKLUSolver=Solver, ParameterValues=FakeParameterValues,
+    ))
+    monkeypatch.setattr(forward, "JouleMj1WettedDomainForward", Runner)
+    monkeypatch.setattr(module, "_candidate", lambda *a: (
+        candidate, SimpleNamespace(max_step_duration="48 hours", var_pts={}),
+        {"posterior_sha256": "p", "observation_sha256": "o"},
+    ))
+    solid = {name: .001 for name in (
+        "negative_particles_mol", "positive_particles_mol", "planar_sei_mol",
+        "crack_sei_mol", "plated_mol", "dead_mol",
+    )}
+    record = {"handoff": {
+        "source_fraction": 1., "target_fraction": .9,
+        "source_liquid_lithium_mol": .005, "target_liquid_lithium_mol": .005,
+        "target_pore_volume_m3": 4e-6, "target_solid_lithium": solid,
+    }, "batch": {"steps": [{"step": i} for i in range(4)]},
+        "forward": {"step_results": [{"end_time_s": 17.0}]}}
+    data = {
+        "source_summary": {"attempts": [{"cycles": [record]}]},
+        "source_manifest": {"effective_solver": {"rtol": 1e-7, "atol": 1e-12,
+            "effective_options": {"same": True}}, "posterior_sha256": "p", "observation_sha256": "o"},
+        "base_pilot_config": {"seven_d_log10": [0.] * 7},
+        "accessible_domain_contract": {"amount_tolerance_mol": 2e-9, "volume_tolerance_m3": 1e-11},
+    }
+    stable_ocp = object()
+    _, _, baseline_provenance = module._reconstruct(data, None, None)
+    _, candidate_inputs, candidate_provenance = module._reconstruct(
+        data, None, None, ocp_function=stable_ocp,
+    )
+    assert calls[0]["full_parameter_values"] is original_values
+    assert calls[1]["full_parameter_values"] is not original_values
+    assert calls[1]["full_parameter_values"]["Negative electrode OCP [V]"] is stable_ocp
+    assert original_values["Negative electrode OCP [V]"] is original_ocp
+    assert candidate_inputs[ACCESSIBLE_DOMAIN_INPUT] == .9
+    assert baseline_provenance["negative_ocp_function"] == "original_lg_mj1_spec"
+    assert candidate_provenance["negative_ocp_function"] == "constant_original_state_dependent_stable_candidate"
+    assert candidate_provenance["constant_ocp_evaluation"] == "original"
+    assert candidate_provenance["state_dependent_ocp_evaluation"] == "stable_equivalent_candidate"
+
+
+def test_ocp_candidate_cli_reconstructs_two_cases_and_stops_after_first_exception(tmp_path, monkeypatch):
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+
+    c = ocp_candidate_contract()
+    c.update(execution_approved=True,
+             execution_authorization={"source": "synthetic test", "scope": "CLI fixture"})
+    path = tmp_path / "ocp_candidate.json"
+    path.write_text(json.dumps(c))
+    monkeypatch.setenv("SLURM_JOB_ID", "synthetic")
+    monkeypatch.setattr(module, "PROJECT_ROOT", tmp_path)
+    monkeypatch.setattr(module, "_require_compute_job", lambda: None)
+    monkeypatch.setattr(module, "corrected_spatial_averages", lambda: nullcontext())
+    monkeypatch.setattr(module.subprocess, "check_output", lambda *a, **k: "synthetic-head\n")
+    monkeypatch.setattr(module.metadata, "version", lambda package: module.EXPRESSION_VERSIONS[package])
+    data = {
+        "returned_failure_context": {"job_id": "39262"},
+        "reference_returned_residuals": {"source_job_id": "39262"},
+        "source_manifest": {"runtime_sources_sha256": {"src/physical.py": "a" * 64}},
+        "current_runtime_sources_sha256": {"src/physical.py": "b" * 64},
+        "returned_source_manifest": {"runtime_sources_sha256": {"src/physical.py": "b" * 64}},
+    }
+    monkeypatch.setattr(module, "_load_ocp_candidate_inputs", lambda config: data)
+    baseline, candidate = object(), object()
+    reconstruction_calls, audit_calls = [], []
+    def reconstruct(*args, ocp_function=None, **kwargs):
+        reconstruction_calls.append(ocp_function)
+        provenance = ({
+            "negative_ocp_function": "original_lg_mj1_spec",
+            "constant_ocp_evaluation": "original",
+            "state_dependent_ocp_evaluation": "original",
+        } if ocp_function is None else {
+            "negative_ocp_function": "constant_original_state_dependent_stable_candidate",
+            "constant_ocp_evaluation": "original",
+            "state_dependent_ocp_evaluation": "stable_equivalent_candidate",
+        })
+        return (baseline if ocp_function is None else candidate, {"same": True}, provenance)
+    monkeypatch.setattr(module, "_reconstruct", reconstruct)
+    candidate_function = object()
+    monkeypatch.setattr(module, "_candidate_ocp_function", lambda: candidate_function)
+    report = {"schema": "joule_mj1_failure_ocp_candidate_audit.v1",
+        "status": "ocp_expression_candidate_compared", "native_backend_evaluated": False,
+        "physical_acceptance_evaluated": False, "source_matched": False,
+        "parameter_truth_available": False, "verdict_emitted": False,
+        "candidate_model_scope_verified": False,
+        "casadi_function_evaluation_count": {"baseline": 1, "candidate": 1},
+        "comparisons": {"casadi": {"algebraic_jacobian_block": {
+            "coordinates": "d(algebraic)/d(raw_scaled_y_alg)",
+            "matrix_semantics": "post-discretisation algebraic block; not IDA full Newton matrix",
+        }}},
+    }
+    monkeypatch.setattr(module, "_audit_ocp_expression_candidate", lambda **kwargs: (
+        audit_calls.append(kwargs) or report
+    ))
+    for relative in (
+        "scripts/joule_mj1_7d_failure_equations.py",
+        "src/degradation/joule_mj1_failure_equations.py",
+        "src/degradation/joule_mj1_ocp_expression.py",
+    ):
+        source = tmp_path / relative
+        source.parent.mkdir(parents=True, exist_ok=True)
+        source.write_text("synthetic source\n")
+
+    output = tmp_path / "ocp_candidate"
+    assert module.main(["--config", str(path), "--output-dir", str(output)]) == 0
+    summary = json.loads((output / "summary.json").read_text())
+    result = json.loads((output / "ocp_expression_candidate_audit.json").read_text())
+    assert (output / "README.md").exists()
+    assert summary["status"] == "ocp_expression_candidate_compared"
+    assert summary["reconstruction_attempts"] == summary["case_evaluation_attempts"] == 2
+    assert summary["ode_solves"] == summary["algebraic_solves"] == 0
+    assert summary["native_idaklu_calls"] == summary["rpt_batch_attempts"] == 0
+    assert reconstruction_calls == [None, candidate_function]
+    assert len(audit_calls) == 1
+    assert audit_calls[0]["baseline_model"] is baseline
+    assert audit_calls[0]["candidate_model"] is candidate
+    assert audit_calls[0]["failure_context"] == data["returned_failure_context"]
+    assert audit_calls[0]["reference_returned_residuals"] == data["reference_returned_residuals"]
+    assert result["status"] == "ocp_expression_candidate_compared"
+    assert result["parameter_truth_available"] is False and result["verdict_emitted"] is False
+    assert result["candidate_model_scope_verified"] is False
+    assert result["constant_ocp_evaluation"] == "original"
+    assert result["state_dependent_ocp_evaluation"] == "stable_equivalent_candidate"
+    assert result["comparisons"]["casadi"]["algebraic_jacobian_block"]["matrix_semantics"].endswith(
+        "not IDA full Newton matrix"
+    )
+
+    fail_calls = []
+    def fail_first(*args, ocp_function=None, **kwargs):
+        fail_calls.append(ocp_function)
+        raise RuntimeError("first reconstruction failed")
+    monkeypatch.setattr(module, "_reconstruct", fail_first)
+    failed_output = tmp_path / "first_failure"
+    assert module.main(["--config", str(path), "--output-dir", str(failed_output)]) == 1
+    failed_summary = json.loads((failed_output / "summary.json").read_text())
+    assert fail_calls == [None]
+    assert failed_summary["reconstruction_attempts"] == 1
+    assert failed_summary["case_evaluation_attempts"] == 0
+    assert len(audit_calls) == 1
+
+    monkeypatch.setattr(module, "_reconstruct", reconstruct)
+    monkeypatch.setattr(module, "_audit_ocp_expression_candidate", lambda **kwargs: (
+        audit_calls.append(kwargs) or (_ for _ in ()).throw(RuntimeError("candidate pair failed"))
+    ))
+    pair_failure = tmp_path / "pair_failure"
+    assert module.main(["--config", str(path), "--output-dir", str(pair_failure)]) == 1
+    pair_summary = json.loads((pair_failure / "summary.json").read_text())
+    assert pair_summary["reconstruction_attempts"] == 2
+    assert pair_summary["case_comparison_attempts"] == 1
+    assert pair_summary["case_evaluation_attempts"] is None
+    assert pair_summary["case_evaluation_attempts_note"].startswith("library pair entered")
+
+    prepared = tmp_path / "root_prepared"
+    prepared.mkdir()
+    (prepared / "README.md").write_text("Root-owned index\n")
+    monkeypatch.setattr(module, "_audit_ocp_expression_candidate", lambda **kwargs: report)
+    assert module.main(["--config", str(path), "--output-dir", str(prepared)]) == 0
+    assert (prepared / "README.md").read_text() == "Root-owned index\n"
