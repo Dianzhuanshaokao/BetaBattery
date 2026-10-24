@@ -189,6 +189,20 @@ def test_actual_completed_budget_refuses_before_inputs_or_reconstruction(tmp_pat
     assert not output.exists()
 
 
+def test_actual_expression_budget_refuses_before_inputs_or_reconstruction(tmp_path, monkeypatch):
+    c = json.loads((module.PROJECT_ROOT / "configs/joule_mj1_7d_expression_precision.json").read_text())
+    assert c["budget_consumed"]["slurm_job_id"] == "39155"
+    c["execution_approved"] = True
+    path = tmp_path / "closed_expression.json"
+    path.write_text(json.dumps(c))
+    monkeypatch.setattr(module, "_load_precision_inputs", lambda c: pytest.fail("read consumed inputs"))
+    monkeypatch.setattr(module, "_reconstruct", lambda *a: pytest.fail("built consumed model"))
+    output = tmp_path / "not_created"
+    with pytest.raises(ValueError, match="consumed"):
+        module.main(["--config", str(path), "--output-dir", str(output)])
+    assert not output.exists()
+
+
 def test_precision_mode_scope_is_a_distinct_static_contract():
     module._validate_precision_contract(precision_contract())
 

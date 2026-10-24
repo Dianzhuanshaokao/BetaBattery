@@ -8,12 +8,26 @@
   "run_submission": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_idaklu_failure_context_submission.json",
   "purpose": "cell_1_saved_native_expression_precision_audit",
   "source_job_id": "39150",
-  "execution_approved": true,
+  "execution_approved": false,
   "execution_authorization": {
     "source": "User explicit approval in request_user_input_async call_307411e9219149cda184ae19870e5069, 2026-10-24 Asia/Shanghai",
     "scope": "One independent CPUcompute/4CPU/1h no-requeue static expression audit: reconstruct original four-step experiment once; match the same39150 saved185-state row and39153 RHS/g/surface concentration; evaluate Symbol/CasADi RHS,g and registered3variables at that point only. Zero integrations,algebraic/consistent-IC solves,RPT,M,state perturbations,native-solver calls,pickle loads,state/time repair,retries or training. Preserve original parameters,prior,mesh; first exception stops; no historical budget reuse."
   },
-  "budget_consumed": false,
+  "budget_consumed": {
+    "slurm_job_id": "39155",
+    "state": "COMPLETED",
+    "termination_kind": "static_audit_completed",
+    "reconstruction_attempts": 1,
+    "state_audit_attempts": 1,
+    "casadi_function_evaluations": 1,
+    "ode_solves": 0,
+    "algebraic_solves": 0,
+    "consistent_initialisation_solves": 0,
+    "rpt_batch_attempts": 0,
+    "m_cycle_attempts": 0,
+    "unused_budget_reusable": false,
+    "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/terminal_audit.json"
+  },
   "reconstruction_attempts": 1,
   "state_audit_attempts": 1,
   "ode_solves": 0,
