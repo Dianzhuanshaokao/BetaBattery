@@ -30,6 +30,8 @@
 
 固定 `configs/cell_specs/lg_mj1_spec.py` 的 MJ1 OCP/几何，使用根 §3 的 11D 与联合物理域。snapshot 采用准平衡等效均匀 theta，不借 `initial_soc` 或 DVA 覆盖；0.1C CC-CV 只启用 constant SEI（总厚 5 nm 映射到 R_f），不标定 ageing。电势由 DFN 代数系统在放电电流下求解，不硬赋端电压、不补造充电/CV/静置历史。
 
+`joule_mj1_ocp_expression.py::anode_ocp_mj1_stable`是已获方法/代码开发批准的独立算术候选，读取原函数字面系数，精确合并可表示的常数和；有界指数余项保持同一实函数，不拟合或裁剪状态。原规格文件及默认OCP绑定不变。7项无DFN/solver检查覆盖Symbol求导及CasADi原生一二阶AD、零点、相邻浮点、向量/参数函数和饱和尾部。采样算术一致不证明全域浮点等价、未知Newton域或REST1根因；原正指数项溢出限制仍在。实际模型评价/求解须独立合同与预算，见[候选审计](../../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/ocp_expression_audit.json)。
+
 Casadi safe、`rtol=atol=1e-3`、`x_n=x_p=r_n=r_p=20`、`x_s=10` 是当前 0.1C 诊断配置。失败时不得补造曲线，也不得把时长上限当作完成；求解必须到达命名的电压/电流事件。耗时模拟须通过 Slurm 在 `CPUcompute` 运行。向 `/data/lab/simulation/BetaBattery` 写入大分片前，先检查目录创建、写探针和至少 5 GB 可用空间；检查失败时回退到 `results/`。
 
 ## 3. 7D 老化：参数运行层 experimental，完整老化模型未验收
