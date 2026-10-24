@@ -594,7 +594,9 @@ def test_single_static_audit_publishes_no_simulation_or_restart(tmp_path, monkey
 
 
 def returned_residual_contract():
-    return json.loads((module.PROJECT_ROOT / "configs/joule_mj1_7d_returned_residual.json").read_text())
+    c = json.loads((module.PROJECT_ROOT / "configs/joule_mj1_7d_returned_residual.json").read_text())
+    c.update(execution_approved=False, execution_authorization=None, budget_consumed=False)
+    return c
 
 
 def _returned_point_context(*, job_id, y_values, t_hex="0x1.8895164720c61p+11", t_value=3140.658969463359,
@@ -702,6 +704,21 @@ def test_returned_residual_contract_rejects_invalid_input_sha():
     c["returned_failure_context_sha256"] = "z" * 64
     with pytest.raises(ValueError, match="SHA"):
         module._validate_returned_residual_contract(c)
+
+
+def test_actual_returned_residual_budget_refuses_before_inputs_or_reconstruction(tmp_path, monkeypatch):
+    c = json.loads((module.PROJECT_ROOT / "configs/joule_mj1_7d_returned_residual.json").read_text())
+    assert c["budget_consumed"]["slurm_job_id"] == "39263"
+    c["execution_approved"] = True
+    path = tmp_path / "closed_returned_residual.json"
+    path.write_text(json.dumps(c))
+    monkeypatch.setattr(module, "_load_returned_residual_inputs",
+                        lambda c: pytest.fail("read consumed returned inputs"))
+    monkeypatch.setattr(module, "_reconstruct", lambda *a: pytest.fail("built consumed model"))
+    output = tmp_path / "not_created"
+    with pytest.raises(ValueError, match="consumed"):
+        module.main(["--config", str(path), "--output-dir", str(output)])
+    assert not output.exists()
 
 
 def test_returned_residual_budget_consumed_refuses_before_inputs_or_output(tmp_path, monkeypatch):

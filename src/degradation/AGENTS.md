@@ -8,7 +8,7 @@
 
 `audit_native_expression_backends`复用该门，并要求同一39153参考的RHS/g/表面浓度精确相等，才在只读同一点比较已离散表达式的Symbol/CasADi值。命名inputs保持动态绑定，CasADi Function仅调用一次；两backend的sto分别核对高精度参照资格，缺失/形状不符/非有限值均不得标记完成。原生IDAKLU未被求值，完整DAE残差仍缺yp，差值不作物理门或根因证明。原静态CLI的新purpose及当前预算合同见[DFN表达式索引](../../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/README.md)。
 
-`joule_mj1_idaklu_diagnostic.py`为原SolverError后的有界只读摘要：锁定26.4.3的实际IDAKLU后处理代码对象，只读取traceback中仍可访问的原生字段、末返回状态与模型变量切片元信息，不patch安装库、不求解或修改状态。基础/派生forward默认关闭capture_idaklu_failure_context，只有显式诊断分支启用；摘要自身失败不覆盖原异常。当前实现对y与yp都仅保存同一末返回时刻的≤512项raw scaled值，不复制完整大数组；yp为空/缺失/形状不符时标明不可用，非有限项记null并保留计数，不补造导数或残差。39150仅保存yp元数据，旧产物保持不变；39262已配对保存同一返回点y/yp；当前能力仅记录，尚未计算质量矩阵或完整残差。raw scaled状态/导数、原生返回时刻与字段可用性不作为物理接受、失败Newton态或真实失败时刻证明；实际观测仍需独立预算，见[诊断索引](../../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_idaklu_failure_context/README.md)。
+`joule_mj1_idaklu_diagnostic.py`为原SolverError后的有界只读摘要：锁定26.4.3的实际IDAKLU后处理代码对象，只读取traceback中仍可访问的原生字段、末返回状态与模型变量切片元信息，不patch安装库、不求解或修改状态。基础/派生forward默认关闭capture_idaklu_failure_context，只有显式诊断分支启用；摘要自身失败不覆盖原异常。当前实现对y与yp都仅保存同一末返回时刻的≤512项raw scaled值，不复制完整大数组；yp为空/缺失/形状不符时标明不可用，非有限项记null并保留计数，不补造导数或残差。39150仅保存yp元数据，旧产物保持不变；39262已配对保存同一返回点y/yp；该读取器仅记录；质量矩阵/残差由独立静态入口评价。raw scaled状态/导数、原生返回时刻与字段可用性不作为物理接受、失败Newton态或真实失败时刻证明；实际观测仍需独立预算，见[诊断索引](../../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_idaklu_failure_context/README.md)。
 
 单批诊断CLI已有experimental的IDAKLU对照分支，方法/代码开发已获批准；实际单批执行仅限独立合同登记的用户批准范围。使用同一SHA接受态与物理合同，容差从绑定base读取；精确限定PyBaMM26.4.3/pybammsolvers0.6.0，空构造的默认options与独立JSON比较。保留通用Solution时间错误观察，Casadi safe调用帧不适用；算法、代数一致初值与输出采样差异显式记录。空构造和替身回归不证明真实五机理模型可积分、跨solver交接或整场RPT通过；入口、合同与边界见[对照索引](../../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_solver_comparison/README.md)。
 
@@ -16,7 +16,7 @@
 
 当前配对y/yp诊断复用该CLI及原SolverError读取器，冻结默认IDAKLU选项，不评价残差或增加异常后的求解；独立合同默认不授权执行，见[当前导数观测索引](../../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_derivative_context/README.md)。原39150仅yp元数据、39155仅无yp的静态表达式结果，均不追补历史数组。
 
-`audit_native_returned_residuals`为当前静态返回态审计：严格配对y/yp与模型slice/scale/reference，读取实际离散mass_matrix.entries，使用完整yp计算F=[M_d@yp−rhs;g]，分别报告Symbol/CasADi及矩阵指纹。未知/非有限M、非零代数底行、错误布局或溢出均拒绝或标不完整，不默认单位阵或修状态；F是未加权返回样点描述，不是native IDA范数、失败Newton态或物理门。组件/算术载体验证不代替原185维模型执行；入口与独立预算见[当前残差索引](../../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_derivative_context/returned_residual_audit/README.md)。
+`audit_native_returned_residuals`为当前静态返回态审计：严格配对y/yp与模型slice/scale/reference，读取实际离散mass_matrix.entries，使用完整yp计算F=[M_d@yp−rhs;g]，分别报告Symbol/CasADi及矩阵指纹。未知/非有限M、非零代数底行、错误布局或溢出均拒绝或标不完整，不默认单位阵或修状态；F是未加权返回样点描述，不是native IDA范数、失败Newton态或物理门。39263已有原185维返回点的实际M/F证据且预算关闭，完成标志只表示静态求值，不作为物理或native收敛验收；入口与独立预算见[当前残差索引](../../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_derivative_context/returned_residual_audit/README.md)。
 
 本包分两层，**活性等级完全不同，不要混用**。
 
