@@ -260,6 +260,76 @@ def test_orchestrated_records_feed_partial_comparison_and_m_handoff(case):
     assert _m_cycle_start_provenance(result["continuation_state_provenance"], 201)["next_m_cycle"] == 201
 
 
+def test_rpt100_anchor_comparison_keeps_unrun_01c_pulse_prefix_unavailable(case):
+    from degradation.joule_mj1_7d_comparison import (
+        build_cell_1_7d_candidate_prediction, compare_cell_1_7d_candidate_prediction,
+    )
+
+    observed = _observed()
+    result = run(case, cycle=100, anchor=True, observed=observed)
+    assert result["status"] == "completed"
+    assert result["capacity_observation_record"]["batch"]["kind"] == "full_discharge"
+    assert len(result["pulse_diagnostics"]) == 17
+    assert {record["preparation_charge_c_rate"] for record in result["pulse_diagnostics"]} == {.5}
+
+    predicted = build_cell_1_7d_candidate_prediction(
+        observed,
+        rpt_results=[result["capacity_observation_record"]],
+        pulse_diagnostics=result["pulse_diagnostics"],
+        alignment_basis="nominal_reference_voltage",
+        reference_voltages=reference(),
+    )
+    report = compare_cell_1_7d_candidate_prediction(
+        observed, predicted, require_complete=False, reference_voltages=reference(),
+    )
+    pulse_mask = predicted["prediction_available"]["pulse_resistance_ohm"]
+    assert pulse_mask[0, 0].sum() == 0
+    assert pulse_mask[0, 1].sum() == 17
+    assert report["compared_point_counts"]["rpt_discharge_capacity_ah"] == 1
+    assert report["compared_point_counts"]["pulse_resistance_ohm"] == 17
+    assert report["future_compared_point_counts"]["pulse_resistance_ohm"] == 0
+    assert report["comparison_is_partial"] is True
+    with pytest.raises(ValueError, match="complete predictions"):
+        compare_cell_1_7d_candidate_prediction(
+            observed, predicted, require_complete=True, reference_voltages=reference(),
+        )
+
+
+def test_rpt500_pulse_records_are_outside_source_axis_but_capacity_is_comparable(case):
+    from degradation.joule_mj1_7d_comparison import (
+        build_cell_1_7d_candidate_prediction, compare_cell_1_7d_candidate_prediction,
+    )
+
+    observed = _observed()
+    result = run(case, cycle=500, observed=observed)
+    assert result["status"] == "completed"
+    assert len(result["pulse_diagnostics"]) == 34
+    assert all(record["official_dcir_extractor_cycle"] is False for record in result["pulse_diagnostics"])
+
+    with pytest.raises(ValueError, match="does not match the source cell/RPT/mode/SOC axis"):
+        build_cell_1_7d_candidate_prediction(
+            observed,
+            rpt_results=[result["capacity_observation_record"]],
+            pulse_diagnostics=result["pulse_diagnostics"],
+            alignment_basis="nominal_reference_voltage",
+            reference_voltages=reference(),
+        )
+
+    predicted = build_cell_1_7d_candidate_prediction(
+        observed,
+        rpt_results=[result["capacity_observation_record"]],
+        alignment_basis="nominal_reference_voltage",
+        reference_voltages=reference(),
+    )
+    report = compare_cell_1_7d_candidate_prediction(
+        observed, predicted, require_complete=False, reference_voltages=reference(),
+    )
+    assert predicted["prediction_available"]["rpt_discharge_capacity_ah"][-1]
+    assert report["compared_point_counts"]["rpt_discharge_capacity_ah"] == 1
+    assert report["future_compared_point_counts"]["rpt_discharge_capacity_ah"] == 1
+    assert report["compared_point_counts"]["pulse_resistance_ohm"] == 0
+
+
 def test_observed_soc_axis_mismatch_fails_before_execution(case):
     observed = _observed()
     observed["pulse_preparation_charge_c_rate"] = [.5, .1]
