@@ -1,0 +1,566 @@
+{
+  "kind": "cell_1_static_ocp_expression_candidate_terminal_audit",
+  "created_at_utc": "2026-10-24T14:29:31.725618+00:00",
+  "slurm": {
+    "job_id": "39264",
+    "state": "COMPLETED",
+    "exit_code": "0:0",
+    "elapsed_seconds": 12,
+    "start_as_reported": "2026-10-24T22:18:23",
+    "end_as_reported": "2026-10-24T22:18:35",
+    "timestamp_timezone": "Slurm reported;cluster timezone not independently verified",
+    "partition": "CPUcompute",
+    "node_list": "c4",
+    "allocated_cpus": 4,
+    "time_limit": "01:00:00",
+    "requeue": 0,
+    "restarts": 0,
+    "allocated_cpu_seconds": 48,
+    "allocated_core_hours": 0.013333333333333334,
+    "total_cpu_as_reported": "00:00:00",
+    "actual_cpu_available": false,
+    "max_rss_available": false,
+    "accounting_qualification": "CPUTime is allocated time;zero TotalCPU/blank MaxRSS do not establish actual zero use"
+  },
+  "execution_commit": "a515811248b6c35160abe02e14434e541a90b87e",
+  "approved_config_sha256": "fadc8f3a7c0d4390c004acc154d15b14e177ee761e9612269870e5a3d88c3912",
+  "closed_config_sha256": "79f88ee520f2247e8cc6351ea7455fb1be964ba7b8bca49a0f38d5344edf1e0b",
+  "submission_sha256": "b40020417555263b9bb2c2db00e729551ae63af4dcc5f4f91c600c95cc353523",
+  "budget_closed": true,
+  "unused_budget_reusable": false,
+  "counts": {
+    "reconstruction_attempts": 2,
+    "case_comparison_attempts": 1,
+    "case_evaluation_attempts": 2,
+    "ode_solves": 0,
+    "algebraic_solves": 0,
+    "consistent_initialisation_solves": 0,
+    "native_idaklu_calls": 0,
+    "rpt_batch_attempts": 0,
+    "m_cycle_attempts": 0,
+    "retry_or_replacement_attempts": 0
+  },
+  "source_verification_before_budget_close": {
+    "all_match": true,
+    "current_runtime_sources": 50,
+    "audit_sources": 3,
+    "direct_input_bindings": 5,
+    "execution_config_matched": true,
+    "execution_commit_source_blobs_match_manifest": true,
+    "closed_config_only_execution_and_budget_changed": true
+  },
+  "results": {
+    "status": "ocp_expression_candidate_compared",
+    "point": {
+      "native_returned_time_s": 3140.658969463359,
+      "time_shape": [
+        3021837
+      ],
+      "time_size": 3021837,
+      "state_count": 185,
+      "y_shape": [
+        559039845
+      ],
+      "yp_shape": [
+        559039845
+      ],
+      "state_layout": "(t, n_states)",
+      "sample_scope": "one_returned_last_time_row",
+      "point_unmodified": true
+    },
+    "baseline_reference_gate": {
+      "passed": true,
+      "reference_status": "returned_residuals_evaluated"
+    },
+    "model_metadata_gate": {
+      "passed": true,
+      "state_count": 185,
+      "slice_count": 25
+    },
+    "mass_matrix": {
+      "baseline_fingerprint_sha256": "a48c040acfdbb76e47fb04c0812f5c13198e73217563592373985963c834a703",
+      "candidate_fingerprint_sha256": "a48c040acfdbb76e47fb04c0812f5c13198e73217563592373985963c834a703",
+      "reference_fingerprint_sha256": "a48c040acfdbb76e47fb04c0812f5c13198e73217563592373985963c834a703",
+      "baseline_matches_candidate": true,
+      "baseline_matches_reference": true,
+      "shape": [
+        185,
+        185
+      ]
+    },
+    "casadi_function_evaluation_count": {
+      "baseline": 1,
+      "candidate": 1
+    },
+    "comparisons": {
+      "symbol": {
+        "rhs": {
+          "shape": [
+            152
+          ],
+          "baseline": {
+            "size": 152,
+            "finite_count": 152,
+            "nonfinite_count": 0,
+            "minimum": -16.610168863070395,
+            "maximum": 50.31264558735168,
+            "max_abs": 50.31264558735168
+          },
+          "candidate": {
+            "size": 152,
+            "finite_count": 152,
+            "nonfinite_count": 0,
+            "minimum": -16.610168863070395,
+            "maximum": 50.31264558735168,
+            "max_abs": 50.31264558735168
+          },
+          "candidate_minus_baseline": {
+            "size": 152,
+            "finite_count": 152,
+            "nonfinite_count": 0,
+            "minimum": -4.616288904954469e-15,
+            "maximum": 2.695326600798964e-15,
+            "max_abs": 4.616288904954469e-15
+          }
+        },
+        "algebraic": {
+          "shape": [
+            33
+          ],
+          "baseline": {
+            "size": 33,
+            "finite_count": 33,
+            "nonfinite_count": 0,
+            "minimum": -1.1328631385569814e-11,
+            "maximum": 1.1463047091403444e-11,
+            "max_abs": 1.1463047091403444e-11
+          },
+          "candidate": {
+            "size": 33,
+            "finite_count": 33,
+            "nonfinite_count": 0,
+            "minimum": -1.1328631385569814e-11,
+            "maximum": 1.1463047091403444e-11,
+            "max_abs": 1.1463047091403444e-11
+          },
+          "candidate_minus_baseline": {
+            "size": 33,
+            "finite_count": 33,
+            "nonfinite_count": 0,
+            "minimum": -1.198222077114508e-12,
+            "maximum": 2.0521952193153226e-12,
+            "max_abs": 2.0521952193153226e-12
+          }
+        },
+        "Negative particle surface concentration [mol.m-3]": {
+          "shape": [
+            5
+          ],
+          "baseline": {
+            "size": 5,
+            "finite_count": 5,
+            "nonfinite_count": 0,
+            "minimum": 13435.369371369135,
+            "maximum": 17347.922660457378,
+            "max_abs": 17347.922660457378
+          },
+          "candidate": {
+            "size": 5,
+            "finite_count": 5,
+            "nonfinite_count": 0,
+            "minimum": 13435.369371369135,
+            "maximum": 17347.922660457378,
+            "max_abs": 17347.922660457378
+          },
+          "candidate_minus_baseline": {
+            "size": 5,
+            "finite_count": 5,
+            "nonfinite_count": 0,
+            "minimum": 0.0,
+            "maximum": 0.0,
+            "max_abs": 0.0
+          }
+        },
+        "Negative particle surface stoichiometry": {
+          "shape": [
+            5
+          ],
+          "baseline": {
+            "size": 5,
+            "finite_count": 5,
+            "nonfinite_count": 0,
+            "minimum": 0.3191147539634491,
+            "maximum": 0.4120450966808554,
+            "max_abs": 0.4120450966808554
+          },
+          "candidate": {
+            "size": 5,
+            "finite_count": 5,
+            "nonfinite_count": 0,
+            "minimum": 0.3191147539634491,
+            "maximum": 0.4120450966808554,
+            "max_abs": 0.4120450966808554
+          },
+          "candidate_minus_baseline": {
+            "size": 5,
+            "finite_count": 5,
+            "nonfinite_count": 0,
+            "minimum": 0.0,
+            "maximum": 0.0,
+            "max_abs": 0.0
+          }
+        },
+        "Negative electrode open-circuit potential [V]": {
+          "shape": [
+            5
+          ],
+          "baseline": {
+            "size": 5,
+            "finite_count": 5,
+            "nonfinite_count": 0,
+            "minimum": 0.11763938134399521,
+            "maximum": 0.12070827257143887,
+            "max_abs": 0.12070827257143887
+          },
+          "candidate": {
+            "size": 5,
+            "finite_count": 5,
+            "nonfinite_count": 0,
+            "minimum": 0.1176393813439644,
+            "maximum": 0.12070827257155345,
+            "max_abs": 0.12070827257155345
+          },
+          "candidate_minus_baseline": {
+            "size": 5,
+            "finite_count": 5,
+            "nonfinite_count": 0,
+            "minimum": -6.644684802381562e-14,
+            "maximum": 1.1457501614131615e-13,
+            "max_abs": 1.1457501614131615e-13
+          }
+        },
+        "custom_static_F": {
+          "shape": [
+            185
+          ],
+          "baseline": {
+            "size": 185,
+            "finite_count": 185,
+            "nonfinite_count": 0,
+            "minimum": -1.1328631385569814e-11,
+            "maximum": 1.1463047091403444e-11,
+            "max_abs": 1.1463047091403444e-11
+          },
+          "candidate": {
+            "size": 185,
+            "finite_count": 185,
+            "nonfinite_count": 0,
+            "minimum": -1.1328631385569814e-11,
+            "maximum": 1.1463047091403444e-11,
+            "max_abs": 1.1463047091403444e-11
+          },
+          "candidate_minus_baseline": {
+            "size": 185,
+            "finite_count": 185,
+            "nonfinite_count": 0,
+            "minimum": -1.198222077114508e-12,
+            "maximum": 2.0521952193153226e-12,
+            "max_abs": 2.0521952193153226e-12
+          }
+        }
+      },
+      "casadi": {
+        "rhs": {
+          "shape": [
+            152
+          ],
+          "baseline": {
+            "size": 152,
+            "finite_count": 152,
+            "nonfinite_count": 0,
+            "minimum": -16.610168863070395,
+            "maximum": 50.31264558735168,
+            "max_abs": 50.31264558735168
+          },
+          "candidate": {
+            "size": 152,
+            "finite_count": 152,
+            "nonfinite_count": 0,
+            "minimum": -16.610168863070395,
+            "maximum": 50.31264558735168,
+            "max_abs": 50.31264558735168
+          },
+          "candidate_minus_baseline": {
+            "size": 152,
+            "finite_count": 152,
+            "nonfinite_count": 0,
+            "minimum": -4.544718009043269e-15,
+            "maximum": 1.0992766484411998e-14,
+            "max_abs": 1.0992766484411998e-14
+          }
+        },
+        "algebraic": {
+          "shape": [
+            33
+          ],
+          "baseline": {
+            "size": 33,
+            "finite_count": 33,
+            "nonfinite_count": 0,
+            "minimum": -5.336044547031311e-13,
+            "maximum": 1.0979149447226666e-12,
+            "max_abs": 1.0979149447226666e-12
+          },
+          "candidate": {
+            "size": 33,
+            "finite_count": 33,
+            "nonfinite_count": 0,
+            "minimum": -4.8872468572103145e-12,
+            "maximum": 2.0203977380006677e-12,
+            "max_abs": 4.8872468572103145e-12
+          },
+          "candidate_minus_baseline": {
+            "size": 33,
+            "finite_count": 33,
+            "nonfinite_count": 0,
+            "minimum": -4.886886034727311e-12,
+            "maximum": 2.020376921318956e-12,
+            "max_abs": 4.886886034727311e-12
+          }
+        },
+        "Negative particle surface concentration [mol.m-3]": {
+          "shape": [
+            5
+          ],
+          "baseline": {
+            "size": 5,
+            "finite_count": 5,
+            "nonfinite_count": 0,
+            "minimum": 13435.369371369135,
+            "maximum": 17347.922660457378,
+            "max_abs": 17347.922660457378
+          },
+          "candidate": {
+            "size": 5,
+            "finite_count": 5,
+            "nonfinite_count": 0,
+            "minimum": 13435.369371369135,
+            "maximum": 17347.922660457378,
+            "max_abs": 17347.922660457378
+          },
+          "candidate_minus_baseline": {
+            "size": 5,
+            "finite_count": 5,
+            "nonfinite_count": 0,
+            "minimum": 0.0,
+            "maximum": 0.0,
+            "max_abs": 0.0
+          }
+        },
+        "Negative particle surface stoichiometry": {
+          "shape": [
+            5
+          ],
+          "baseline": {
+            "size": 5,
+            "finite_count": 5,
+            "nonfinite_count": 0,
+            "minimum": 0.3191147539634491,
+            "maximum": 0.4120450966808554,
+            "max_abs": 0.4120450966808554
+          },
+          "candidate": {
+            "size": 5,
+            "finite_count": 5,
+            "nonfinite_count": 0,
+            "minimum": 0.3191147539634491,
+            "maximum": 0.4120450966808554,
+            "max_abs": 0.4120450966808554
+          },
+          "candidate_minus_baseline": {
+            "size": 5,
+            "finite_count": 5,
+            "nonfinite_count": 0,
+            "minimum": 0.0,
+            "maximum": 0.0,
+            "max_abs": 0.0
+          }
+        },
+        "Negative electrode open-circuit potential [V]": {
+          "shape": [
+            5
+          ],
+          "baseline": {
+            "size": 5,
+            "finite_count": 5,
+            "nonfinite_count": 0,
+            "minimum": 0.11763938134422258,
+            "maximum": 0.12070827257143887,
+            "max_abs": 0.12070827257143887
+          },
+          "candidate": {
+            "size": 5,
+            "finite_count": 5,
+            "nonfinite_count": 0,
+            "minimum": 0.1176393813439644,
+            "maximum": 0.12070827257155167,
+            "max_abs": 0.12070827257155167
+          },
+          "candidate_minus_baseline": {
+            "size": 5,
+            "finite_count": 5,
+            "nonfinite_count": 0,
+            "minimum": -2.5818236437658015e-13,
+            "maximum": 1.127986593019159e-13,
+            "max_abs": 2.5818236437658015e-13
+          }
+        },
+        "custom_static_F": {
+          "shape": [
+            185
+          ],
+          "baseline": {
+            "size": 185,
+            "finite_count": 185,
+            "nonfinite_count": 0,
+            "minimum": -5.336044547031311e-13,
+            "maximum": 1.0979149447226666e-12,
+            "max_abs": 1.0979149447226666e-12
+          },
+          "candidate": {
+            "size": 185,
+            "finite_count": 185,
+            "nonfinite_count": 0,
+            "minimum": -4.8872468572103145e-12,
+            "maximum": 2.0203977380006677e-12,
+            "max_abs": 4.8872468572103145e-12
+          },
+          "candidate_minus_baseline": {
+            "size": 185,
+            "finite_count": 185,
+            "nonfinite_count": 0,
+            "minimum": -4.886886034727311e-12,
+            "maximum": 2.020376921318956e-12,
+            "max_abs": 4.886886034727311e-12
+          }
+        },
+        "algebraic_jacobian_block": {
+          "shape": [
+            33,
+            33
+          ],
+          "baseline": {
+            "size": 1089,
+            "finite_count": 1089,
+            "nonfinite_count": 0,
+            "minimum": -5129.418459400462,
+            "maximum": 15385.424981633229,
+            "max_abs": 15385.424981633229
+          },
+          "candidate": {
+            "size": 1089,
+            "finite_count": 1089,
+            "nonfinite_count": 0,
+            "minimum": -5129.418459400462,
+            "maximum": 15385.424981633229,
+            "max_abs": 15385.424981633229
+          },
+          "candidate_minus_baseline": {
+            "size": 1089,
+            "finite_count": 1089,
+            "nonfinite_count": 0,
+            "minimum": -2.9061197892588098e-12,
+            "maximum": 2.9061197892588098e-12,
+            "max_abs": 2.9061197892588098e-12
+          },
+          "coordinates": "d(algebraic)/d(raw_scaled_y_alg)",
+          "matrix_semantics": "post-discretisation algebraic block; not IDA full Newton matrix"
+        }
+      }
+    },
+    "constant_ocp_evaluation": "original",
+    "state_dependent_ocp_evaluation": "stable_equivalent_candidate"
+  },
+  "artifacts": {
+    "summary.json": {
+      "bytes": 2206,
+      "sha256": "60363ca539d31b237aa4398708bacd45999ffefcb9a2429d32959f574932277e"
+    },
+    "ocp_expression_candidate_audit.json": {
+      "bytes": 13117,
+      "sha256": "dcb5546c2f3640ed68419956f750b800021b02413581d8953556b26bd45ecd07"
+    },
+    "source_manifest.json": {
+      "bytes": 20147,
+      "sha256": "abbc83afcde03ce76d44afbcc9f07cf05572919aea25c374f21f2fd2007c64b3"
+    },
+    "execution_claim.json": {
+      "bytes": 104,
+      "sha256": "21d314adc70227979668564dbe98a9d38ef6667bc82ea5b19f6f951bd4abf715"
+    }
+  },
+  "logs": {
+    "slurm_logs/mj1_7d_eq_audit-39264.out": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "slurm_logs/mj1_7d_eq_audit-39264.err": {
+      "bytes": 271,
+      "sha256": "dd1c9fcd4e842eb51949ffb14aeeca1ab160807c9346831fa58694975b97ddf1"
+    }
+  },
+  "warning": "PyBaMM ParameterValues.update check_already_exists deprecation only;no traceback",
+  "closure_verification": {
+    "guard_red_failed": 1,
+    "intermediate_fixture_failed": 1,
+    "intermediate_fixture_passed": 103,
+    "fixture_correction": "synthetic unapproved copy preserves real SHA bindings;real config remains consumed",
+    "cli_tests_passed": 104,
+    "py_compile": "passed",
+    "actual_closed_cli_exit": 1,
+    "actual_closed_cli_refusal": "OCP candidate audit budget is consumed",
+    "actual_closed_cli_output_created": false,
+    "temporary_guard_directory_removed": true,
+    "documentation": {
+      "local_files": 7,
+      "links_and_anchors_checked": 251,
+      "errors": 0,
+      "git_diff_check": "passed",
+      "layout_tests": "3 passed during readiness;asserted layout clauses unchanged,not repeated at closeout"
+    }
+  },
+  "interpretation": {
+    "saved_row_source_job": "39262",
+    "baseline_reference_audit_job": "39263",
+    "same_returned_point_evaluated": true,
+    "all_compared_quantities_finite": true,
+    "static_F_maximum_reduced": false,
+    "candidate_integration_evaluated": false,
+    "failed_newton_state_observed": false,
+    "native_ida_weighted_residual_evaluated": false,
+    "atol_comparison_performed": false,
+    "root_cause_proven": false,
+    "full_rpt_protocol_complete": false,
+    "physical_acceptance_evaluated": false,
+    "default_model_binding_changed": false
+  },
+  "parameter_truth_available": false,
+  "verdict_emitted": false,
+  "source_matched": false,
+  "retention": {
+    "selected_reports": [
+      "README.md",
+      "summary.json",
+      "ocp_expression_candidate_audit.json",
+      "source_manifest.json",
+      "terminal_audit.json"
+    ],
+    "logs_and_execution_claim_retained_locally": true,
+    "full_native_arrays_copied": false,
+    "historical39155_39262_39263_artifacts_unchanged": true,
+    "new_persistent_scripts_or_test_files": 0,
+    "scratch_directories_created": false,
+    "root_user_document_compression_preserved_unstaged": true
+  },
+  "closure_commit": "3b103d0"
+}

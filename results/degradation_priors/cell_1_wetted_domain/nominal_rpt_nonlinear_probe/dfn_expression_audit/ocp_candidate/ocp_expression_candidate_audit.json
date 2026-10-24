@@ -1,0 +1,452 @@
+{
+  "schema": "joule_mj1_failure_ocp_candidate_audit.v1",
+  "status": "ocp_expression_candidate_compared",
+  "point": {
+    "native_returned_time_s": 3140.658969463359,
+    "time_shape": [
+      3021837
+    ],
+    "time_size": 3021837,
+    "state_count": 185,
+    "y_shape": [
+      559039845
+    ],
+    "yp_shape": [
+      559039845
+    ],
+    "state_layout": "(t, n_states)",
+    "sample_scope": "one_returned_last_time_row",
+    "point_unmodified": true
+  },
+  "baseline_reference_gate": {
+    "passed": true,
+    "reference_status": "returned_residuals_evaluated"
+  },
+  "model_metadata_gate": {
+    "passed": true,
+    "state_count": 185,
+    "slice_count": 25
+  },
+  "mass_matrix": {
+    "baseline_fingerprint_sha256": "a48c040acfdbb76e47fb04c0812f5c13198e73217563592373985963c834a703",
+    "candidate_fingerprint_sha256": "a48c040acfdbb76e47fb04c0812f5c13198e73217563592373985963c834a703",
+    "reference_fingerprint_sha256": "a48c040acfdbb76e47fb04c0812f5c13198e73217563592373985963c834a703",
+    "baseline_matches_candidate": true,
+    "baseline_matches_reference": true,
+    "shape": [
+      185,
+      185
+    ]
+  },
+  "casadi_function_evaluation_count": {
+    "baseline": 1,
+    "candidate": 1
+  },
+  "comparisons": {
+    "symbol": {
+      "rhs": {
+        "shape": [
+          152
+        ],
+        "baseline": {
+          "size": 152,
+          "finite_count": 152,
+          "nonfinite_count": 0,
+          "minimum": -16.610168863070395,
+          "maximum": 50.31264558735168,
+          "max_abs": 50.31264558735168
+        },
+        "candidate": {
+          "size": 152,
+          "finite_count": 152,
+          "nonfinite_count": 0,
+          "minimum": -16.610168863070395,
+          "maximum": 50.31264558735168,
+          "max_abs": 50.31264558735168
+        },
+        "candidate_minus_baseline": {
+          "size": 152,
+          "finite_count": 152,
+          "nonfinite_count": 0,
+          "minimum": -4.616288904954469e-15,
+          "maximum": 2.695326600798964e-15,
+          "max_abs": 4.616288904954469e-15
+        }
+      },
+      "algebraic": {
+        "shape": [
+          33
+        ],
+        "baseline": {
+          "size": 33,
+          "finite_count": 33,
+          "nonfinite_count": 0,
+          "minimum": -1.1328631385569814e-11,
+          "maximum": 1.1463047091403444e-11,
+          "max_abs": 1.1463047091403444e-11
+        },
+        "candidate": {
+          "size": 33,
+          "finite_count": 33,
+          "nonfinite_count": 0,
+          "minimum": -1.1328631385569814e-11,
+          "maximum": 1.1463047091403444e-11,
+          "max_abs": 1.1463047091403444e-11
+        },
+        "candidate_minus_baseline": {
+          "size": 33,
+          "finite_count": 33,
+          "nonfinite_count": 0,
+          "minimum": -1.198222077114508e-12,
+          "maximum": 2.0521952193153226e-12,
+          "max_abs": 2.0521952193153226e-12
+        }
+      },
+      "Negative particle surface concentration [mol.m-3]": {
+        "shape": [
+          5
+        ],
+        "baseline": {
+          "size": 5,
+          "finite_count": 5,
+          "nonfinite_count": 0,
+          "minimum": 13435.369371369135,
+          "maximum": 17347.922660457378,
+          "max_abs": 17347.922660457378
+        },
+        "candidate": {
+          "size": 5,
+          "finite_count": 5,
+          "nonfinite_count": 0,
+          "minimum": 13435.369371369135,
+          "maximum": 17347.922660457378,
+          "max_abs": 17347.922660457378
+        },
+        "candidate_minus_baseline": {
+          "size": 5,
+          "finite_count": 5,
+          "nonfinite_count": 0,
+          "minimum": 0.0,
+          "maximum": 0.0,
+          "max_abs": 0.0
+        }
+      },
+      "Negative particle surface stoichiometry": {
+        "shape": [
+          5
+        ],
+        "baseline": {
+          "size": 5,
+          "finite_count": 5,
+          "nonfinite_count": 0,
+          "minimum": 0.3191147539634491,
+          "maximum": 0.4120450966808554,
+          "max_abs": 0.4120450966808554
+        },
+        "candidate": {
+          "size": 5,
+          "finite_count": 5,
+          "nonfinite_count": 0,
+          "minimum": 0.3191147539634491,
+          "maximum": 0.4120450966808554,
+          "max_abs": 0.4120450966808554
+        },
+        "candidate_minus_baseline": {
+          "size": 5,
+          "finite_count": 5,
+          "nonfinite_count": 0,
+          "minimum": 0.0,
+          "maximum": 0.0,
+          "max_abs": 0.0
+        }
+      },
+      "Negative electrode open-circuit potential [V]": {
+        "shape": [
+          5
+        ],
+        "baseline": {
+          "size": 5,
+          "finite_count": 5,
+          "nonfinite_count": 0,
+          "minimum": 0.11763938134399521,
+          "maximum": 0.12070827257143887,
+          "max_abs": 0.12070827257143887
+        },
+        "candidate": {
+          "size": 5,
+          "finite_count": 5,
+          "nonfinite_count": 0,
+          "minimum": 0.1176393813439644,
+          "maximum": 0.12070827257155345,
+          "max_abs": 0.12070827257155345
+        },
+        "candidate_minus_baseline": {
+          "size": 5,
+          "finite_count": 5,
+          "nonfinite_count": 0,
+          "minimum": -6.644684802381562e-14,
+          "maximum": 1.1457501614131615e-13,
+          "max_abs": 1.1457501614131615e-13
+        }
+      },
+      "custom_static_F": {
+        "shape": [
+          185
+        ],
+        "baseline": {
+          "size": 185,
+          "finite_count": 185,
+          "nonfinite_count": 0,
+          "minimum": -1.1328631385569814e-11,
+          "maximum": 1.1463047091403444e-11,
+          "max_abs": 1.1463047091403444e-11
+        },
+        "candidate": {
+          "size": 185,
+          "finite_count": 185,
+          "nonfinite_count": 0,
+          "minimum": -1.1328631385569814e-11,
+          "maximum": 1.1463047091403444e-11,
+          "max_abs": 1.1463047091403444e-11
+        },
+        "candidate_minus_baseline": {
+          "size": 185,
+          "finite_count": 185,
+          "nonfinite_count": 0,
+          "minimum": -1.198222077114508e-12,
+          "maximum": 2.0521952193153226e-12,
+          "max_abs": 2.0521952193153226e-12
+        }
+      }
+    },
+    "casadi": {
+      "rhs": {
+        "shape": [
+          152
+        ],
+        "baseline": {
+          "size": 152,
+          "finite_count": 152,
+          "nonfinite_count": 0,
+          "minimum": -16.610168863070395,
+          "maximum": 50.31264558735168,
+          "max_abs": 50.31264558735168
+        },
+        "candidate": {
+          "size": 152,
+          "finite_count": 152,
+          "nonfinite_count": 0,
+          "minimum": -16.610168863070395,
+          "maximum": 50.31264558735168,
+          "max_abs": 50.31264558735168
+        },
+        "candidate_minus_baseline": {
+          "size": 152,
+          "finite_count": 152,
+          "nonfinite_count": 0,
+          "minimum": -4.544718009043269e-15,
+          "maximum": 1.0992766484411998e-14,
+          "max_abs": 1.0992766484411998e-14
+        }
+      },
+      "algebraic": {
+        "shape": [
+          33
+        ],
+        "baseline": {
+          "size": 33,
+          "finite_count": 33,
+          "nonfinite_count": 0,
+          "minimum": -5.336044547031311e-13,
+          "maximum": 1.0979149447226666e-12,
+          "max_abs": 1.0979149447226666e-12
+        },
+        "candidate": {
+          "size": 33,
+          "finite_count": 33,
+          "nonfinite_count": 0,
+          "minimum": -4.8872468572103145e-12,
+          "maximum": 2.0203977380006677e-12,
+          "max_abs": 4.8872468572103145e-12
+        },
+        "candidate_minus_baseline": {
+          "size": 33,
+          "finite_count": 33,
+          "nonfinite_count": 0,
+          "minimum": -4.886886034727311e-12,
+          "maximum": 2.020376921318956e-12,
+          "max_abs": 4.886886034727311e-12
+        }
+      },
+      "Negative particle surface concentration [mol.m-3]": {
+        "shape": [
+          5
+        ],
+        "baseline": {
+          "size": 5,
+          "finite_count": 5,
+          "nonfinite_count": 0,
+          "minimum": 13435.369371369135,
+          "maximum": 17347.922660457378,
+          "max_abs": 17347.922660457378
+        },
+        "candidate": {
+          "size": 5,
+          "finite_count": 5,
+          "nonfinite_count": 0,
+          "minimum": 13435.369371369135,
+          "maximum": 17347.922660457378,
+          "max_abs": 17347.922660457378
+        },
+        "candidate_minus_baseline": {
+          "size": 5,
+          "finite_count": 5,
+          "nonfinite_count": 0,
+          "minimum": 0.0,
+          "maximum": 0.0,
+          "max_abs": 0.0
+        }
+      },
+      "Negative particle surface stoichiometry": {
+        "shape": [
+          5
+        ],
+        "baseline": {
+          "size": 5,
+          "finite_count": 5,
+          "nonfinite_count": 0,
+          "minimum": 0.3191147539634491,
+          "maximum": 0.4120450966808554,
+          "max_abs": 0.4120450966808554
+        },
+        "candidate": {
+          "size": 5,
+          "finite_count": 5,
+          "nonfinite_count": 0,
+          "minimum": 0.3191147539634491,
+          "maximum": 0.4120450966808554,
+          "max_abs": 0.4120450966808554
+        },
+        "candidate_minus_baseline": {
+          "size": 5,
+          "finite_count": 5,
+          "nonfinite_count": 0,
+          "minimum": 0.0,
+          "maximum": 0.0,
+          "max_abs": 0.0
+        }
+      },
+      "Negative electrode open-circuit potential [V]": {
+        "shape": [
+          5
+        ],
+        "baseline": {
+          "size": 5,
+          "finite_count": 5,
+          "nonfinite_count": 0,
+          "minimum": 0.11763938134422258,
+          "maximum": 0.12070827257143887,
+          "max_abs": 0.12070827257143887
+        },
+        "candidate": {
+          "size": 5,
+          "finite_count": 5,
+          "nonfinite_count": 0,
+          "minimum": 0.1176393813439644,
+          "maximum": 0.12070827257155167,
+          "max_abs": 0.12070827257155167
+        },
+        "candidate_minus_baseline": {
+          "size": 5,
+          "finite_count": 5,
+          "nonfinite_count": 0,
+          "minimum": -2.5818236437658015e-13,
+          "maximum": 1.127986593019159e-13,
+          "max_abs": 2.5818236437658015e-13
+        }
+      },
+      "custom_static_F": {
+        "shape": [
+          185
+        ],
+        "baseline": {
+          "size": 185,
+          "finite_count": 185,
+          "nonfinite_count": 0,
+          "minimum": -5.336044547031311e-13,
+          "maximum": 1.0979149447226666e-12,
+          "max_abs": 1.0979149447226666e-12
+        },
+        "candidate": {
+          "size": 185,
+          "finite_count": 185,
+          "nonfinite_count": 0,
+          "minimum": -4.8872468572103145e-12,
+          "maximum": 2.0203977380006677e-12,
+          "max_abs": 4.8872468572103145e-12
+        },
+        "candidate_minus_baseline": {
+          "size": 185,
+          "finite_count": 185,
+          "nonfinite_count": 0,
+          "minimum": -4.886886034727311e-12,
+          "maximum": 2.020376921318956e-12,
+          "max_abs": 4.886886034727311e-12
+        }
+      },
+      "algebraic_jacobian_block": {
+        "shape": [
+          33,
+          33
+        ],
+        "baseline": {
+          "size": 1089,
+          "finite_count": 1089,
+          "nonfinite_count": 0,
+          "minimum": -5129.418459400462,
+          "maximum": 15385.424981633229,
+          "max_abs": 15385.424981633229
+        },
+        "candidate": {
+          "size": 1089,
+          "finite_count": 1089,
+          "nonfinite_count": 0,
+          "minimum": -5129.418459400462,
+          "maximum": 15385.424981633229,
+          "max_abs": 15385.424981633229
+        },
+        "candidate_minus_baseline": {
+          "size": 1089,
+          "finite_count": 1089,
+          "nonfinite_count": 0,
+          "minimum": -2.9061197892588098e-12,
+          "maximum": 2.9061197892588098e-12,
+          "max_abs": 2.9061197892588098e-12
+        },
+        "coordinates": "d(algebraic)/d(raw_scaled_y_alg)",
+        "matrix_semantics": "post-discretisation algebraic block; not IDA full Newton matrix"
+      }
+    }
+  },
+  "residual_definition": "custom_unweighted_static_F=[(M@yp)[:nrhs]-rhs;g]",
+  "operations": {
+    "integration_count": 0,
+    "initial_condition_solve_count": 0,
+    "algebraic_solve_count": 0
+  },
+  "native_backend_evaluated": false,
+  "native_ida_weighted_residual_available": false,
+  "candidate_model_scope_verified": false,
+  "atol_comparison_performed": false,
+  "physical_acceptance_evaluated": false,
+  "candidate_failure_state_equivalence_established": false,
+  "parameter_truth_available": false,
+  "verdict_emitted": false,
+  "source_matched": false,
+  "state_modified": false,
+  "source_job_id": "39263",
+  "reference_returned_residuals_sha256": "bb5c3d605334a49c07a5df6f00e6dc13e0bd267254f185a331d2d9498b55067d",
+  "candidate_ocp_source_sha256": "6d973ce011673cdbc92ed8251c881dba274ccff176612543c4774cead35af85f",
+  "constant_ocp_evaluation": "original",
+  "state_dependent_ocp_evaluation": "stable_equivalent_candidate"
+}
