@@ -953,10 +953,23 @@ def test_ocp_candidate_contract_is_independent_and_closed_by_default():
     assert c["resource_scope"]["requeue"] is False
 
 
-def test_registered_ocp_candidate_contract_binds_closed_inputs_without_execution(
+def test_actual_completed_ocp_candidate_budget_refuses_before_inputs(tmp_path, monkeypatch):
+    monkeypatch.setattr(module, "_load_ocp_candidate_inputs",
+                        lambda *a: pytest.fail("opened consumed OCP inputs"))
+    output = tmp_path / "consumed_ocp"
+    with pytest.raises(ValueError, match="budget is consumed"):
+        module.main([
+            "--config", str(module.PROJECT_ROOT / "configs/joule_mj1_7d_ocp_expression.json"),
+            "--output-dir", str(output),
+        ])
+    assert not output.exists()
+
+
+def test_registered_ocp_bindings_and_unapproved_copy_stop_before_execution(
     tmp_path, monkeypatch,
 ):
     c = json.loads((module.PROJECT_ROOT / "configs/joule_mj1_7d_ocp_expression.json").read_text())
+    c.update(execution_approved=False, execution_authorization=None, budget_consumed=False)
     module._validate_ocp_candidate_contract(c)
     data = module._load_ocp_candidate_inputs(c)
     comparison = "src/degradation/joule_mj1_7d_comparison.py"
@@ -979,9 +992,11 @@ def test_registered_ocp_candidate_contract_binds_closed_inputs_without_execution
     monkeypatch.setattr(module, "_reconstruct", lambda *a, **k: pytest.fail("built before approval"))
     monkeypatch.setattr(module, "_require_compute_job", lambda: pytest.fail("checked job before approval"))
     output = tmp_path / "must_not_exist"
+    unapproved_copy = tmp_path / "unapproved_ocp.json"
+    unapproved_copy.write_text(json.dumps(c))
     with pytest.raises(ValueError, match="execution_approved"):
         module.main([
-            "--config", str(module.PROJECT_ROOT / "configs/joule_mj1_7d_ocp_expression.json"),
+            "--config", str(unapproved_copy),
             "--output-dir", str(output),
         ])
     assert not output.exists()

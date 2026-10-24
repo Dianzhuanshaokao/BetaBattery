@@ -6,7 +6,7 @@
 
 ## 名义RPT方法与独立验证预算
 
-`joule_mj1_7d_ocp_expression.json`是同一39262保存y/yp点的原式/等价OCP候选静态对照合同：继承已关闭39263输入链，另外绑定其报告/终态及候选源码/算术证据，不复制旧合同或恢复旧授权。数值执行仅限独立具名批准的范围；原式/候选各一次四步重建、同点各一次评价，0积分/IC/代数求解/native求解调用/RPT/M，CPUcompute4CPU1h/no-requeue。常量OCP用原式保持原坐标、状态相关用候选；不改默认模型，不修状态/重试/训练。新当前源码漂移与39262历史来源分别核验，见[唯一对照索引](../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/README.md)。
+`joule_mj1_7d_ocp_expression.json`是已关闭39264的历史静态对照合同，绑定同一39262保存y/yp点与原式/等价OCP候选：继承已关闭39263输入链，另外绑定其报告/终态及候选源码/算术证据，不复制旧合同或恢复旧授权。39264已完成并关闭预算，禁止复用；原授权范围为原式/候选各一次四步重建、同点各一次评价，0积分/IC/代数求解/native求解调用/RPT/M，CPUcompute4CPU1h/no-requeue。常量OCP用原式保持原坐标、状态相关用候选；不改默认模型，不修状态/重试/训练。新当前源码漂移与39262历史来源分别核验，见[唯一对照索引](../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/README.md)。
 
 `joule_mj1_7d_returned_residual.json`为39263已关闭的返回态静态残差合同，单次独立静态预算已完成并耗尽；只读继承已关闭39155合同的输入/重建信息，另绑39262配对y/yp和终态及39155比较/终态，不复活旧授权。新量为实际质量矩阵参与的自定义未加权F=[M_d@yp−rhs;g]，不是native IDA加权残差。固定一重建/一点、0积分/代数及IC求解/native调用/RPT/M，4CPU/1h/no-requeue，不改/重排状态或训练；三项固定源码工程差异逐SHA登记，旧用途仍保持原白名单。资格与唯一索引见[返回态残差审计](../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_derivative_context/returned_residual_audit/README.md)。
 

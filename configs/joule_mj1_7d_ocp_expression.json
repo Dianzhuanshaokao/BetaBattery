@@ -34,12 +34,27 @@
     "job_time_limit": "01:00:00",
     "requeue": false
   },
-  "execution_approved": true,
+  "execution_approved": false,
   "execution_authorization": {
     "source": "Explicit human approval request_user_input_async call_ade427c4b50041c89cef91e3ad3926be, 2026-10-24 Asia/Shanghai",
     "scope": "One independent CPUcompute/4CPU/1h/no-requeue static comparison:original and candidate each rebuild the original four-step experiment once;evaluate the same39262 saved185-dimensional y/yp point against closed39263 reference,including RHS/g/negative variables,actual-M custom unweighted F and algebraic Jacobian. Constant OCP uses original to preserve coordinates;state-dependent OCP uses equivalent stable expression. Preserve default model,coefficients,prior,state,mesh,tolerances and physical gates. Zero integration,algebraic/consistent-IC solves,IDAKLU solve calls,RPT/M. First exception stops;no state repair,retry,training or historical budget reuse. Returned-point quantities do not establish failed Newton identity,REST1 root cause or physical acceptance."
   },
-  "budget_consumed": false,
+  "budget_consumed": {
+    "slurm_job_id": "39264",
+    "state": "COMPLETED",
+    "termination_kind": "static_ocp_expression_comparison_completed",
+    "reconstruction_attempts": 2,
+    "case_comparison_attempts": 1,
+    "case_evaluation_attempts": 2,
+    "ode_solves": 0,
+    "algebraic_solves": 0,
+    "consistent_initialisation_solves": 0,
+    "native_idaklu_calls": 0,
+    "rpt_batch_attempts": 0,
+    "m_cycle_attempts": 0,
+    "unused_budget_reusable": false,
+    "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/terminal_audit.json"
+  },
   "permitted_source_drift": {
     "scripts/joule_mj1_7d_rpt_diagnostic.py": {
       "reference_sha256": "c839379a610ec3c1e1b6ed8b49481145b366d8beee21c24f4359e8e757646ef9",
