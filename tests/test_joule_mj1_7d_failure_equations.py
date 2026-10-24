@@ -965,23 +965,28 @@ def test_actual_completed_ocp_candidate_budget_refuses_before_inputs(tmp_path, m
     assert not output.exists()
 
 
-def test_registered_ocp_bindings_and_unapproved_copy_stop_before_execution(
+def test_historical_ocp_bindings_and_unapproved_copy_stop_before_execution(
     tmp_path, monkeypatch,
 ):
     c = json.loads((module.PROJECT_ROOT / "configs/joule_mj1_7d_ocp_expression.json").read_text())
     c.update(execution_approved=False, execution_authorization=None, budget_consumed=False)
     module._validate_ocp_candidate_contract(c)
-    data = module._load_ocp_candidate_inputs(c)
-    comparison = "src/degradation/joule_mj1_7d_comparison.py"
-    base = data["base_returned_residual_contract"]
+    # 39264 is closed: later diagnostic development must not turn its frozen
+    # source map into a current execution contract. Check its retained inputs
+    # here; current runtime verification belongs to the new active contract.
+    data = {}
+    for key in ("base_returned_residual_contract", "reference_returned_residuals",
+                "reference_returned_terminal_audit", "reference_ocp_expression_audit"):
+        path = module.PROJECT_ROOT / c[key]
+        assert module._sha256(path) == c[key + "_sha256"]
+        data[key] = json.loads(path.read_text())
     assert c["execution_approved"] is False and c["execution_authorization"] is None
     assert c["budget_consumed"] is False
     assert data["reference_returned_residuals"]["source_job_id"] == "39262"
-    assert data["returned_terminal_audit"]["slurm"]["job_id"] == "39262"
-    assert data["current_runtime_sources_sha256"][comparison] == c["permitted_source_drift"][comparison]["current_sha256"]
-    assert data["returned_source_manifest"]["runtime_sources_sha256"][comparison] == (
-        base["permitted_source_drift"][comparison]["current_sha256"]
-    )
+    assert data["reference_returned_terminal_audit"]["slurm"]["job_id"] == "39263"
+    candidate = next(item for item in data["reference_ocp_expression_audit"]["implementation"]
+                     if item["path"] == c["candidate_ocp_source"])
+    assert candidate["sha256"] == c["candidate_ocp_source_sha256"]
     assert data["reference_ocp_expression_audit"]["limitations"][
         "new_numerical_run_authorized"
     ] is False

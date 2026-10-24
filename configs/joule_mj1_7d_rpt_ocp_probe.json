@@ -1,0 +1,26 @@
+{
+  "base_derivative_context_contract": "configs/joule_mj1_7d_rpt_derivative_context.json",
+  "reference_ocp_static_contract": "configs/joule_mj1_7d_ocp_expression.json",
+  "reference_ocp_static_report": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/ocp_expression_candidate_audit.json",
+  "reference_ocp_static_terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/terminal_audit.json",
+  "purpose": "cell_1_nominal_rpt_batch_ocp_probe",
+  "baseline_rpt_batch_attempts": 0,
+  "candidate_rpt_batch_attempts": 1,
+  "constant_ocp_evaluation": "original",
+  "state_dependent_ocp_evaluation": "stable_equivalent_candidate",
+  "source_matched": false,
+  "resource_scope": {
+    "partition": "CPUcompute",
+    "cpus_per_task": 4,
+    "job_time_limit": "24:00:00",
+    "requeue": false
+  },
+  "execution_approved": false,
+  "execution_authorization": null,
+  "budget_consumed": false,
+  "base_derivative_context_contract_sha256": "f291dcd0130d5d440a597765cd4ea09d38659edfac7ba138f897c258aa81d56c",
+  "reference_ocp_static_contract_sha256": "79f88ee520f2247e8cc6351ea7455fb1be964ba7b8bca49a0f38d5344edf1e0b",
+  "reference_ocp_static_report_sha256": "dcb5546c2f3640ed68419956f750b800021b02413581d8953556b26bd45ecd07",
+  "reference_ocp_static_terminal_audit_sha256": "adaaefde16ad6b27ffad2e412cc87d9da67bef9a85b05350250e50ba3fbcfd46",
+  "current_probe_source_sha256": "729ece30b8213411fabb7b5a39fc4afe51879c0abffda3bd385bcbfbc37305ee"
+}

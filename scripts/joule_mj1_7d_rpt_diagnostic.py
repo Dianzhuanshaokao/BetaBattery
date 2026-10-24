@@ -43,7 +43,11 @@ CONTEXT_INPUTS = {
 IDAKLU_PURPOSE = "cell_1_nominal_rpt_batch_idaklu_comparison"
 IDAKLU_CONTEXT_PURPOSE = "cell_1_nominal_rpt_batch_idaklu_failure_context"
 IDAKLU_DERIVATIVE_CONTEXT_PURPOSE = "cell_1_nominal_rpt_batch_idaklu_derivative_context"
-IDAKLU_PURPOSES = (IDAKLU_PURPOSE, IDAKLU_CONTEXT_PURPOSE, IDAKLU_DERIVATIVE_CONTEXT_PURPOSE)
+OCP_PROBE_PURPOSE = "cell_1_nominal_rpt_batch_ocp_probe"
+IDAKLU_PURPOSES = (
+    IDAKLU_PURPOSE, IDAKLU_CONTEXT_PURPOSE, IDAKLU_DERIVATIVE_CONTEXT_PURPOSE,
+    OCP_PROBE_PURPOSE,
+)
 IDAKLU_INPUTS = {
     "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_failure_context/terminal_audit.json",
     "runtime_diagnostic": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_failure_context/runtime_diagnostic.json",
@@ -70,6 +74,23 @@ IDAKLU_DERIVATIVE_CONTEXT_SCOPE = {
     "physical_acceptance_claimed": False,
     "full_dae_residual_claimed": False,
     "root_cause_claimed": False,
+}
+OCP_PROBE_BASE_CONTRACT = "configs/joule_mj1_7d_rpt_derivative_context.json"
+OCP_PROBE_INPUTS = {
+    "base_derivative_context_contract": OCP_PROBE_BASE_CONTRACT,
+    "reference_ocp_static_contract": "configs/joule_mj1_7d_ocp_expression.json",
+    "reference_ocp_static_report": (
+        "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/"
+        "dfn_expression_audit/ocp_candidate/ocp_expression_candidate_audit.json"
+    ),
+    "reference_ocp_static_terminal_audit": (
+        "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/"
+        "dfn_expression_audit/ocp_candidate/terminal_audit.json"
+    ),
+}
+OCP_PROBE_POLICY = {
+    "constant_ocp_evaluation": "original",
+    "state_dependent_ocp_evaluation": "stable_equivalent_candidate",
 }
 NONLINEAR_PROBE_PURPOSE = "cell_1_nominal_rpt_batch_nonlinear_probe"
 NONLINEAR_PROBE_INPUTS = {
@@ -101,6 +122,9 @@ IDAKLU_METHOD_DIFFERENCES = [
 
 def _validate_contract(config):
     purpose = config.get("purpose")
+    if purpose == OCP_PROBE_PURPOSE:
+        _validate_ocp_probe_contract(config)
+        return
     if purpose == NONLINEAR_PROBE_PURPOSE:
         _validate_nonlinear_probe_contract(config)
         return
@@ -129,6 +153,76 @@ def _validate_contract(config):
         expected.update(CONTEXT_INPUTS, capture_failure_call_context=True,
             diagnostic_instrumentation="observe_original_time_error_and_registered_call_context_only")
     _validate_fixed_fields(config, expected, "RPT diagnostic")
+
+
+def _validate_ocp_probe_contract(config):
+    approved = config.get("execution_approved")
+    if type(approved) is not bool:
+        raise ValueError("OCP probe execution_approved must be boolean")
+    if config.get("budget_consumed") is not False:
+        raise ValueError("OCP probe budget is consumed")
+    authorization = config.get("execution_authorization")
+    if approved:
+        if (not isinstance(authorization, dict)
+                or any(type(authorization.get(key)) is not str or not authorization[key].strip()
+                       for key in ("source", "scope"))):
+            raise ValueError("OCP probe requires a separate human execution_authorization")
+    elif authorization is not None:
+        raise ValueError("unapproved OCP probe cannot carry execution_authorization")
+    expected = {
+        **OCP_PROBE_INPUTS, "purpose": OCP_PROBE_PURPOSE,
+        "baseline_rpt_batch_attempts": 0, "candidate_rpt_batch_attempts": 1,
+        "constant_ocp_evaluation": OCP_PROBE_POLICY["constant_ocp_evaluation"],
+        "state_dependent_ocp_evaluation": OCP_PROBE_POLICY["state_dependent_ocp_evaluation"],
+        "source_matched": False,
+        "resource_scope": {
+            "partition": "CPUcompute", "cpus_per_task": 4,
+            "job_time_limit": "24:00:00", "requeue": False,
+        },
+    }
+    if any(not _strict_json_equal(config.get(key), value) for key, value in expected.items()):
+        raise ValueError("OCP probe scope differs from the fixed one-batch candidate contract")
+    names = tuple(OCP_PROBE_INPUTS)
+    allowed = set(expected) | {f"{key}_sha256" for key in names} | {
+        "current_probe_source_sha256", "execution_approved", "execution_authorization",
+        "budget_consumed",
+    }
+    if (set(config) != allowed
+            or any(type(config.get(f"{key}_sha256")) is not str
+                   or len(config[f"{key}_sha256"]) != 64
+                   or any(ch not in "0123456789abcdef" for ch in config[f"{key}_sha256"])
+                   for key in names)
+            or type(config.get("current_probe_source_sha256")) is not str
+            or len(config["current_probe_source_sha256"]) != 64
+            or any(ch not in "0123456789abcdef" for ch in config["current_probe_source_sha256"])):
+        raise ValueError("OCP probe contract bindings differ")
+
+
+def _resolve_ocp_probe_config(config):
+    base_path = PROJECT_ROOT / OCP_PROBE_BASE_CONTRACT
+    if _sha256(base_path) != config["base_derivative_context_contract_sha256"]:
+        raise ValueError("OCP probe base derivative-context contract SHA differs")
+    if _sha256(Path(__file__).resolve()) != config["current_probe_source_sha256"]:
+        raise ValueError("OCP probe current diagnostic source SHA differs")
+    base = json.loads(base_path.read_text(encoding="utf-8"))
+    budget = base.get("budget_consumed")
+    if (base.get("purpose") != IDAKLU_DERIVATIVE_CONTEXT_PURPOSE
+            or base.get("execution_approved") is not False
+            or not isinstance(budget, dict) or budget.get("slurm_job_id") != "39262"
+            or budget.get("unused_steps_reusable") is not False):
+        raise ValueError("OCP probe must inherit the closed 39262 derivative-context inputs")
+    effective = {**base, **config}
+    effective["purpose"] = OCP_PROBE_PURPOSE
+    return effective
+
+
+def _candidate_ocp_parameter_values(pybamm, parameter_values):
+    from scripts.joule_mj1_7d_failure_equations import _candidate_ocp_function
+
+    candidate = pybamm.ParameterValues(dict(parameter_values))
+    candidate.update({"Negative electrode OCP [V]": _candidate_ocp_function()},
+        check_already_exists=True)
+    return candidate
 
 
 def _validate_nonlinear_probe_contract(config):
@@ -273,7 +367,7 @@ def _validate_idaklu_contract(config):
     if config["purpose"] == IDAKLU_CONTEXT_PURPOSE:
         expected.update(IDAKLU_CONTEXT_INPUTS, capture_idaklu_failure_context=True,
             diagnostic_instrumentation="observe_original_idaklu_solver_error_raw_state_only")
-    elif config["purpose"] == IDAKLU_DERIVATIVE_CONTEXT_PURPOSE:
+    elif config["purpose"] in (IDAKLU_DERIVATIVE_CONTEXT_PURPOSE, OCP_PROBE_PURPOSE):
         expected.update({
             **IDAKLU_CONTEXT_INPUTS,
             **IDAKLU_DERIVATIVE_CONTEXT_INPUTS,
@@ -287,6 +381,15 @@ def _validate_idaklu_contract(config):
                 "job_time_limit": "24:00:00", "requeue": False,
             },
         })
+        if config["purpose"] == OCP_PROBE_PURPOSE:
+            expected.update({
+                **OCP_PROBE_INPUTS,
+                "current_probe_source_sha256": config["current_probe_source_sha256"],
+                "baseline_rpt_batch_attempts": 0,
+                "candidate_rpt_batch_attempts": 1,
+                "constant_ocp_evaluation": OCP_PROBE_POLICY["constant_ocp_evaluation"],
+                "state_dependent_ocp_evaluation": OCP_PROBE_POLICY["state_dependent_ocp_evaluation"],
+            })
     _validate_fixed_fields(config, expected, "IDAKLU comparison")
     input_paths = _idaklu_input_paths(config)
     allowed = (set(expected) | {f"{key}_sha256" for key in input_paths}
@@ -318,6 +421,8 @@ def _idaklu_input_paths(config):
         paths.update(IDAKLU_CONTEXT_INPUTS)
     elif config["purpose"] == IDAKLU_DERIVATIVE_CONTEXT_PURPOSE:
         paths.update({**IDAKLU_CONTEXT_INPUTS, **IDAKLU_DERIVATIVE_CONTEXT_INPUTS})
+    elif config["purpose"] == OCP_PROBE_PURPOSE:
+        paths.update({**IDAKLU_CONTEXT_INPUTS, **IDAKLU_DERIVATIVE_CONTEXT_INPUTS, **OCP_PROBE_INPUTS})
     return paths
 
 
@@ -537,6 +642,69 @@ def _validate_idaklu_derivative_context_evidence(loaded):
         raise ValueError("derivative context reference is not the closed 39155 static audit")
 
 
+def _validate_ocp_probe_reference_evidence(config, loaded):
+    static = loaded["reference_ocp_static_contract"]
+    terminal = loaded["reference_ocp_static_terminal_audit"]
+    report = loaded["reference_ocp_static_report"]
+    results = terminal.get("results", {})
+    mass = results.get("mass_matrix", {})
+    manifest_path = (
+        PROJECT_ROOT / OCP_PROBE_INPUTS["reference_ocp_static_report"]
+    ).with_name("source_manifest.json")
+    artifacts = terminal.get("artifacts", {})
+    manifest_sha = artifacts.get("source_manifest.json", {}).get("sha256")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if (static.get("purpose") != "cell_1_saved_ocp_expression_candidate_audit"
+            or static.get("source_job_id") != "39263"
+            or static.get("execution_approved") is not False
+            or not isinstance(static.get("budget_consumed"), dict)
+            or static["budget_consumed"].get("slurm_job_id") != "39264"
+            or static["budget_consumed"].get("unused_budget_reusable") is not False
+            or terminal.get("kind") != "cell_1_static_ocp_expression_candidate_terminal_audit"
+            or terminal.get("slurm", {}).get("job_id") != "39264"
+            or terminal.get("slurm", {}).get("state") != "COMPLETED"
+            or terminal.get("slurm", {}).get("exit_code") != "0:0"
+            or terminal.get("budget_closed") is not True
+            or terminal.get("unused_budget_reusable") is not False
+            or terminal.get("closed_config_sha256") != config["reference_ocp_static_contract_sha256"]
+            or terminal.get("source_verification_before_budget_close", {}).get("all_match") is not True
+            or not isinstance(manifest_sha, str) or _sha256(manifest_path) != manifest_sha
+            or manifest.get("job_id") != "39264"
+            or manifest.get("config_sha256") != terminal.get("approved_config_sha256")
+            or artifacts.get("ocp_expression_candidate_audit.json", {}).get("sha256")
+                != config["reference_ocp_static_report_sha256"]
+            or results.get("status") != "ocp_expression_candidate_compared"
+            or results.get("baseline_reference_gate", {}).get("passed") is not True
+            or results.get("model_metadata_gate", {}).get("passed") is not True
+            or mass.get("baseline_matches_candidate") is not True
+            or mass.get("baseline_matches_reference") is not True):
+        raise ValueError("OCP probe static39264 contract, terminal, or report is not qualified")
+    if (report.get("schema") != "joule_mj1_failure_ocp_candidate_audit.v1"
+            or report.get("status") != "ocp_expression_candidate_compared"
+            or report.get("source_job_id") != "39263"
+            or report.get("candidate_model_scope_verified") is not False
+            or report.get("candidate_failure_state_equivalence_established") is not False
+            or report.get("candidate_ocp_source_sha256") != static.get("candidate_ocp_source_sha256")
+            or report.get("reference_returned_residuals_sha256")
+                != static.get("reference_returned_residuals_sha256")
+            or report.get("constant_ocp_evaluation") != OCP_PROBE_POLICY["constant_ocp_evaluation"]
+            or report.get("state_dependent_ocp_evaluation")
+                != OCP_PROBE_POLICY["state_dependent_ocp_evaluation"]
+            or report.get("source_matched") is not False
+            or report.get("parameter_truth_available") is not False
+            or report.get("verdict_emitted") is not False):
+        raise ValueError("OCP probe static report scope differs")
+    sources = manifest.get("audit_source_sha256", {})
+    if (sources.get("src/degradation/joule_mj1_ocp_expression.py")
+            != static.get("candidate_ocp_source_sha256")
+            or _sha256(PROJECT_ROOT / "src/degradation/joule_mj1_ocp_expression.py")
+                != static.get("candidate_ocp_source_sha256")
+            or sources.get("scripts/joule_mj1_7d_failure_equations.py")
+                != _sha256(PROJECT_ROOT / "scripts/joule_mj1_7d_failure_equations.py")):
+        raise ValueError("OCP probe candidate factory differs from the completed static comparison")
+    loaded["reference_ocp_static_source_manifest"] = manifest
+
+
 def _make_solver(pybamm, config, base, versions=None, reference_manifest=None):
     if config["purpose"] == NONLINEAR_PROBE_PURPOSE:
         return _make_nonlinear_probe_solver(pybamm, config, base, versions, reference_manifest)
@@ -719,7 +887,7 @@ def _load_inputs(config):
                 or runtime_counts.get("accepted_batch_or_native_state") is not False):
             raise ValueError("IDAKLU comparison runtime diagnostic differs from the bound job snapshot")
         if config["purpose"] in (
-            IDAKLU_CONTEXT_PURPOSE, IDAKLU_DERIVATIVE_CONTEXT_PURPOSE,
+            IDAKLU_CONTEXT_PURPOSE, IDAKLU_DERIVATIVE_CONTEXT_PURPOSE, OCP_PROBE_PURPOSE,
         ):
             previous = loaded["previous_idaklu_terminal_audit"]
             summary = loaded["previous_idaklu_summary"]
@@ -737,8 +905,10 @@ def _load_inputs(config):
                     or previous.get("artifacts", {}).get("summary.json", {}).get("sha256")
                         != config["previous_idaklu_summary_sha256"]):
                 raise ValueError("IDAKLU failure context requires the closed 39149 failure evidence")
-        if config["purpose"] == IDAKLU_DERIVATIVE_CONTEXT_PURPOSE:
+        if config["purpose"] in (IDAKLU_DERIVATIVE_CONTEXT_PURPOSE, OCP_PROBE_PURPOSE):
             _validate_idaklu_derivative_context_evidence(loaded)
+        if config["purpose"] == OCP_PROBE_PURPOSE:
+            _validate_ocp_probe_reference_evidence(config, loaded)
     elif config.get("purpose") == CONTEXT_PURPOSE:
         if loaded["previous_diagnostic_summary"].get("status") != "stopped_at_rpt_batch_failure":
             raise ValueError("failure-context diagnostic requires the specified terminal diagnostic")
@@ -746,6 +916,11 @@ def _load_inputs(config):
     result = (loaded["base_pilot_config"], loaded["accessible_domain_contract"])
     if config.get("purpose") == NONLINEAR_PROBE_PURPOSE:
         return (*result, loaded["reference_idaklu_manifest"])
+    if config.get("purpose") == OCP_PROBE_PURPOSE:
+        return (*result, {key: loaded[key] for key in (
+            "reference_ocp_static_contract", "reference_ocp_static_report",
+            "reference_ocp_static_terminal_audit", "reference_ocp_static_source_manifest",
+        )})
     return result
 
 
@@ -758,6 +933,11 @@ def main(argv=None):
     args = parser.parse_args(argv)
     config = json.loads(args.config.read_text(encoding="utf-8"))
     _validate_contract(config)
+    if config["purpose"] == OCP_PROBE_PURPOSE:
+        if config["execution_approved"] is not True:
+            raise ValueError("OCP probe execution_approved requires a separate human authorization")
+        config = _resolve_ocp_probe_config(config)
+        _validate_idaklu_contract(config)
     is_idaklu = config["purpose"] in IDAKLU_PURPOSES or config["purpose"] == NONLINEAR_PROBE_PURPOSE
     if is_idaklu and config["execution_approved"] is not True:
         raise ValueError("IDAKLU diagnostic execution_approved requires separate human authorization")
@@ -768,6 +948,7 @@ def main(argv=None):
     loaded_inputs = _load_inputs(config)
     base, domain = loaded_inputs[:2]
     reference_manifest = loaded_inputs[2] if config["purpose"] == NONLINEAR_PROBE_PURPOSE else None
+    ocp_reference = loaded_inputs[2] if config["purpose"] == OCP_PROBE_PURPOSE else None
     solver = None
     solver_provenance = None
     if is_idaklu:
@@ -790,7 +971,9 @@ def main(argv=None):
         "rpt_protocol_attempts": 0, "m_cycle_attempts": 0, "solver_progress": None,
         "time_validation_failure": None, "source_matched": False,
         "parameter_truth_available": False, "verdict_emitted": False,
-        "full_rpt_protocol_complete": False, "attempts": [{"case": "base", "cycles": []}]}
+        "full_rpt_protocol_complete": False, "next_m_cycle": None,
+        "attempts": [{"case": "ocp_candidate" if config["purpose"] == OCP_PROBE_PURPOSE
+            else "base", "cycles": []}]}
     if is_idaklu:
         summary.update(effective_solver=solver_provenance,
             time_failure_observer={"status": "active_generic_solution_time_guard",
@@ -798,6 +981,18 @@ def main(argv=None):
             budget_limits={"maximum_rpt_batch_attempts": 1, "maximum_rpt_step_attempts": 4,
                 "maximum_rpt_protocol_attempts": 0, "maximum_m_cycle_attempts": 0},
             rpt_step_attempts=0)
+    if config["purpose"] == OCP_PROBE_PURPOSE:
+        summary.update(baseline_rpt_batch_attempts=0, candidate_rpt_batch_attempts=0,
+            ocp_candidate_policy=OCP_PROBE_POLICY,
+            candidate_model_scope_verified=False,
+            consistent_initialisation="included in the one candidate batch via the frozen calc_ic=true solver option",
+            source_checkpoint_scope={"job_id": "39065", "completed_cycle": 100,
+                "batch_index": 0, "full_rpt_protocol_complete": False},
+            reference_static_input_sha256={key: config[f"{key}_sha256"] for key in (
+                "reference_ocp_static_contract", "reference_ocp_static_report",
+                "reference_ocp_static_terminal_audit")})
+        summary["budget_limits"].update(baseline_rpt_batch_attempts=0,
+            candidate_rpt_batch_attempts=1)
     path = output / "summary.json"
     def publish(target, payload):
         if is_idaklu:
@@ -814,6 +1009,11 @@ def main(argv=None):
             "rpt_protocol_attempts": summary["rpt_protocol_attempts"],
             "m_cycle_attempts": summary["m_cycle_attempts"],
         }
+        if config["purpose"] == OCP_PROBE_PURPOSE:
+            manifest["actual_budget_counters"].update(
+                baseline_rpt_batch_attempts=0,
+                candidate_rpt_batch_attempts=summary["candidate_rpt_batch_attempts"],
+            )
         manifest["execution_status"] = summary["status"]
         publish(manifest_path, manifest)
     publish(path, summary)
@@ -827,7 +1027,16 @@ def main(argv=None):
             checkpoint = load_coupled_checkpoint(project_root=PROJECT_ROOT,
                 **{k: config[k] for k in checkpoint_keys}, case_name=config["source_case_name"],
                 completed_cycle=100, batch_index=0, amount_tolerance_mol=domain["amount_tolerance_mol"])
+            if config["purpose"] == OCP_PROBE_PURPOSE:
+                source = checkpoint.source_metadata
+                if (source.get("source_slurm_job_id") != "39065"
+                        or source.get("source_batch_index") != 0
+                        or source.get("full_rpt_protocol_complete") is not False):
+                    raise ValueError("OCP probe loader did not return accepted 39065 batch 0")
             candidate, template, bundle = _candidate(base, args.data_root, args.results_root)
+            parameter_values = candidate.parameter_values
+            if config["purpose"] == OCP_PROBE_PURPOSE:
+                parameter_values = _candidate_ocp_parameter_values(pybamm, parameter_values)
             reference = load_cell_1_rpt_reference_voltages(data_root=args.data_root)
             batch = nominal_rpt_batch_plan(100, reference, anchor_at_0p1c_discharge=True)["batches"][1]
             if batch["kind"] != "pulse_point" or batch["mode_c_rate"] != .5 or len(batch["steps"]) != 4:
@@ -849,9 +1058,9 @@ def main(argv=None):
                 publish(path, summary)
             diagnostic_options = ({"capture_idaklu_failure_context": True}
                 if config["purpose"] in (
-                    IDAKLU_CONTEXT_PURPOSE, IDAKLU_DERIVATIVE_CONTEXT_PURPOSE,
+                    IDAKLU_CONTEXT_PURPOSE, IDAKLU_DERIVATIVE_CONTEXT_PURPOSE, OCP_PROBE_PURPOSE,
                 ) else {})
-            runner = JouleMj1WettedDomainForward(full_parameter_values=candidate.parameter_values,
+            runner = JouleMj1WettedDomainForward(full_parameter_values=parameter_values,
                 log10_7d_parameters=base["seven_d_log10"],
                 solver=solver if is_idaklu else pybamm.CasadiSolver(mode="safe",
                     rtol=base["solver"]["rtol"], atol=base["solver"]["atol"],
@@ -878,6 +1087,22 @@ def main(argv=None):
                         "rpt_protocol_attempts": 0, "m_cycle_attempts": 0},
                     budget_limits={"maximum_rpt_batch_attempts": 1, "maximum_rpt_step_attempts": 4,
                         "maximum_rpt_protocol_attempts": 0, "maximum_m_cycle_attempts": 0})
+            if config["purpose"] == OCP_PROBE_PURPOSE:
+                manifest["ocp_candidate_probe"] = {
+                    "static_reference_job_id": ocp_reference[
+                        "reference_ocp_static_terminal_audit"]["slurm"]["job_id"],
+                    "policy": OCP_PROBE_POLICY,
+                    "candidate_ocp_source_sha256": _sha256(
+                        PROJECT_ROOT / "src/degradation/joule_mj1_ocp_expression.py"),
+                    "candidate_factory_sha256": _sha256(
+                        PROJECT_ROOT / "scripts/joule_mj1_7d_failure_equations.py"),
+                    "static_reference_input_sha256": summary["reference_static_input_sha256"],
+                    "baseline_rpt_batch_attempts": 0,
+                    "candidate_rpt_batch_attempt_limit": 1,
+                    "consistent_initialisation": summary["consistent_initialisation"],
+                    "candidate_model_scope_verified": False,
+                    "source_checkpoint": summary["source_checkpoint_scope"],
+                }
             if config["purpose"] == CONTEXT_PURPOSE:
                 manifest["previous_diagnostic_evidence_sha256"] = {
                     relative: _sha256(PROJECT_ROOT / relative) for relative in CONTEXT_INPUTS.values()
@@ -887,6 +1112,8 @@ def main(argv=None):
                 json.dumps(manifest, ensure_ascii=False, allow_nan=False)
             publish(manifest_path, manifest)
             summary.update(status="rpt_batch_running", rpt_batch_attempts=1)
+            if config["purpose"] == OCP_PROBE_PURPOSE:
+                summary["candidate_rpt_batch_attempts"] = 1
             summary["attempts"][0]["cycles"].append({"batch": batch, "status": "running"})
             update_idaklu_manifest_counters()
             publish(path, summary)
@@ -898,9 +1125,12 @@ def main(argv=None):
             solved = coupled.pop("forward")
             record = {k: asdict(v) if hasattr(v, "__dataclass_fields__") else v for k, v in coupled.items()}
             record["forward"] = _record(solved, "rpt100_batch_1", arrays)
+            if config["purpose"] == OCP_PROBE_PURPOSE:
+                record["full_rpt_protocol_complete"] = False
+                record["next_m_cycle"] = None
             summary["attempts"][0]["cycles"][0] = record
             if config["purpose"] in (
-                IDAKLU_CONTEXT_PURPOSE, IDAKLU_DERIVATIVE_CONTEXT_PURPOSE,
+                IDAKLU_CONTEXT_PURPOSE, IDAKLU_DERIVATIVE_CONTEXT_PURPOSE, OCP_PROBE_PURPOSE,
             ):
                 error_event = record["forward"].get("solver_error_event") or {}
                 failure_context = error_event.get("idaklu_failure_context")
@@ -932,6 +1162,11 @@ def main(argv=None):
                 "rpt_protocol_attempts": summary["rpt_protocol_attempts"],
                 "m_cycle_attempts": summary["m_cycle_attempts"],
             }
+            if config["purpose"] == OCP_PROBE_PURPOSE:
+                manifest["actual_budget_counters"].update(
+                    baseline_rpt_batch_attempts=0,
+                    candidate_rpt_batch_attempts=summary["candidate_rpt_batch_attempts"],
+                )
             manifest["final_scientific_status"] = summary["status"]
             manifest["execution_status"] = summary["status"]
             publish(manifest_path, manifest)

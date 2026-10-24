@@ -1,7 +1,10 @@
 """One-batch diagnostic execution gates, with no DFN calls."""
 
 import json
+from contextlib import nullcontext
 from pathlib import Path
+import sys
+from types import SimpleNamespace
 
 import pytest
 
@@ -30,6 +33,39 @@ def idaklu_derivative_context_contract():
     c = json.loads((module.PROJECT_ROOT
         / "configs/joule_mj1_7d_rpt_derivative_context.json").read_text())
     c.update(execution_approved=False, execution_authorization=None, budget_consumed=False)
+    return c
+
+
+def idaklu_ocp_probe_contract():
+    base_path = "configs/joule_mj1_7d_rpt_derivative_context.json"
+    output = "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate"
+    c = {
+        "purpose": "cell_1_nominal_rpt_batch_ocp_probe",
+        "base_derivative_context_contract": base_path,
+        "reference_ocp_static_contract": "configs/joule_mj1_7d_ocp_expression.json",
+        "reference_ocp_static_report": f"{output}/ocp_expression_candidate_audit.json",
+        "reference_ocp_static_terminal_audit": f"{output}/terminal_audit.json",
+        "current_probe_source_sha256": module._sha256(Path(module.__file__).resolve()),
+        "baseline_rpt_batch_attempts": 0,
+        "candidate_rpt_batch_attempts": 1,
+        "constant_ocp_evaluation": "original",
+        "state_dependent_ocp_evaluation": "stable_equivalent_candidate",
+        "source_matched": False,
+        "resource_scope": {
+            "partition": "CPUcompute", "cpus_per_task": 4,
+            "job_time_limit": "24:00:00", "requeue": False,
+        },
+        "execution_approved": False,
+        "execution_authorization": None,
+        "budget_consumed": False,
+    }
+    for key, relative in (
+        ("base_derivative_context_contract", base_path),
+        ("reference_ocp_static_contract", c["reference_ocp_static_contract"]),
+        ("reference_ocp_static_report", c["reference_ocp_static_report"]),
+        ("reference_ocp_static_terminal_audit", c["reference_ocp_static_terminal_audit"]),
+    ):
+        c[key + "_sha256"] = module._sha256(module.PROJECT_ROOT / relative)
     return c
 
 
@@ -1148,3 +1184,177 @@ def test_exactly_one_batch_no_m_and_no_repair_or_replay(
     assert code == (0 if accepted else 1)
     with pytest.raises(FileExistsError):
         module.main(["--config", str(config_path), "--output-dir", str(output)])
+
+
+def test_ocp_probe_purpose_inherits_derivative_context_and_is_unapproved():
+    c = idaklu_ocp_probe_contract()
+    module._validate_contract(c)
+    assert c["execution_approved"] is False
+    assert c["execution_authorization"] is None
+    assert c["budget_consumed"] is False
+    assert c["baseline_rpt_batch_attempts"] == 0
+    assert c["candidate_rpt_batch_attempts"] == 1
+    assert c["constant_ocp_evaluation"] == "original"
+    assert c["state_dependent_ocp_evaluation"] == "stable_equivalent_candidate"
+
+
+@pytest.mark.parametrize("key,value", [
+    ("baseline_rpt_batch_attempts", 1),
+    ("candidate_rpt_batch_attempts", 2),
+    ("constant_ocp_evaluation", "stable_equivalent_candidate"),
+    ("state_dependent_ocp_evaluation", "original"),
+])
+def test_ocp_probe_scope_cannot_expand_or_change_policy(key, value):
+    c = idaklu_ocp_probe_contract()
+    c[key] = value
+    with pytest.raises(ValueError):
+        module._validate_contract(c)
+
+
+def test_unapproved_ocp_probe_refuses_before_base_contract_or_runtime_inputs(tmp_path, monkeypatch):
+    path = tmp_path / "probe.json"
+    path.write_text(json.dumps(idaklu_ocp_probe_contract()), encoding="utf-8")
+    for name in ("_resolve_ocp_probe_config", "_runtime_versions", "_load_inputs",
+                 "load_coupled_checkpoint", "_candidate", "_make_solver"):
+        monkeypatch.setattr(module, name, lambda *a, **k: pytest.fail(f"{name} reached before approval"))
+    output = tmp_path / "must_not_exist"
+    with pytest.raises(ValueError, match="execution_approved"):
+        module.main(["--config", str(path), "--output-dir", str(output)])
+    assert not output.exists()
+
+
+def test_ocp_probe_requires_the_closed_39264_static_reference_chain():
+    c = idaklu_ocp_probe_contract()
+    loaded = {
+        key: json.loads((module.PROJECT_ROOT / relative).read_text())
+        for key, relative in module.OCP_PROBE_INPUTS.items()
+        if key != "base_derivative_context_contract"
+    }
+    module._validate_ocp_probe_reference_evidence(c, loaded)
+    assert loaded["reference_ocp_static_source_manifest"]["job_id"] == "39264"
+
+    loaded["reference_ocp_static_report"]["status"] = "failed"
+    with pytest.raises(ValueError, match="static report scope"):
+        module._validate_ocp_probe_reference_evidence(c, loaded)
+
+
+def test_ocp_probe_config_is_current_and_unapproved():
+    c = json.loads((module.PROJECT_ROOT / "configs/joule_mj1_7d_rpt_ocp_probe.json").read_text())
+    module._validate_contract(c)
+    assert c["execution_approved"] is False
+    assert c["execution_authorization"] is None
+    assert c["budget_consumed"] is False
+    assert c["current_probe_source_sha256"] == module._sha256(Path(module.__file__).resolve())
+
+
+def test_ocp_probe_main_passes_one_candidate_batch_from_accepted_checkpoint(tmp_path, monkeypatch):
+    from scripts import joule_mj1_7d_failure_equations as static_entry
+
+    candidate_ocp = lambda sto: sto
+    monkeypatch.setattr(static_entry, "_candidate_ocp_function", lambda: candidate_ocp)
+    c = idaklu_ocp_probe_contract()
+    c.update(execution_approved=True,
+        execution_authorization={"source": "test", "scope": "mock-only"})
+    config_path = tmp_path / "ocp-probe.json"
+    config_path.write_text(json.dumps(c), encoding="utf-8")
+    effective = {**idaklu_derivative_context_contract(), **c,
+        "purpose": module.OCP_PROBE_PURPOSE}
+    monkeypatch.setattr(module, "_resolve_ocp_probe_config", lambda config: effective)
+    monkeypatch.setattr(module, "_validate_idaklu_contract", lambda config: None)
+    monkeypatch.setattr(module, "_runtime_versions", lambda: module.IDAKLU_VERSIONS)
+    monkeypatch.setattr(module, "_validate_runtime_versions", lambda versions: None)
+    monkeypatch.setattr(module, "_load_inputs", lambda config: ({
+        "seven_d_log10": [0.0] * 7,
+        "solver": {"rtol": 1e-7, "atol": 1e-12},
+    }, {"amount_tolerance_mol": 2e-9, "volume_tolerance_m3": 1e-11,
+        "ec_partial_molar_volume_m3_mol": 6.667e-5}, {
+            "reference_ocp_static_terminal_audit": {"slurm": {"job_id": "39264"}}}))
+    monkeypatch.setattr(module, "_make_solver", lambda *a, **k: ("mock-IDAKLU", {
+        "kind": "IDAKLUSolver", "method_differences": [], "reference_casadi_solver": {}}))
+    monkeypatch.setattr(module, "_require_compute_job", lambda: None)
+    monkeypatch.setattr(module, "_sha256", lambda path: "a" * 64)
+    monkeypatch.setattr(module, "corrected_spatial_averages", lambda: nullcontext())
+    monkeypatch.setattr(module, "capture_solution_time_failure", lambda callback: nullcontext())
+    monkeypatch.setattr(module, "load_cell_1_rpt_reference_voltages", lambda **k: object())
+    monkeypatch.setattr(module, "nominal_rpt_batch_plan", lambda *a, **k: {"batches": [
+        {}, {"kind": "pulse_point", "mode_c_rate": .5, "steps": [{}, {}, {}, {}]},
+    ]})
+
+    source_state = object()
+    checkpoint_calls = []
+    monkeypatch.setattr(module, "load_coupled_checkpoint", lambda **kwargs: (
+        checkpoint_calls.append(kwargs) or SimpleNamespace(native_state=source_state,
+            provenance={"source_batch_index": 0}, boundary="boundary",
+            mechanical_lam_increment_mol=0.0, handoff="handoff", source_metadata={
+                "source_slurm_job_id": "39065", "source_batch_index": 0,
+                "full_rpt_protocol_complete": False,
+            })))
+    class ParameterValues(dict):
+        def update(self, values, check_already_exists=False):
+            assert check_already_exists is True
+            assert set(values) == {"Negative electrode OCP [V]"}
+            super().update(values)
+
+    fake_pybamm = SimpleNamespace(__version__=module.IDAKLU_VERSIONS["pybamm"],
+        __file__="/mock/pybamm/__init__.py", ParameterValues=ParameterValues)
+    monkeypatch.setitem(sys.modules, "pybamm", fake_pybamm)
+    original_parameters = {
+        "Negative electrode OCP [V]": "original OCP",
+        "Unrelated parameter": 12.0,
+    }
+    candidate = SimpleNamespace(parameter_values=original_parameters)
+    monkeypatch.setattr(module, "_candidate", lambda *a, **k: (
+        candidate, SimpleNamespace(max_step_duration=1.0, var_pts={}), "bundle"))
+    manifest_written = []
+
+    def write_runtime_manifest(output, *args):
+        manifest_written.append(output)
+        (output / "source_manifest.json").write_text(
+            json.dumps({"runtime_sources_sha256": {}}), encoding="utf-8")
+
+    monkeypatch.setattr(module, "_write_runtime_manifest", write_runtime_manifest)
+    runner_calls = []
+
+    class FakeRunner:
+        def __init__(self, **kwargs):
+            runner_calls.append({"parameters": kwargs["full_parameter_values"],
+                "capture_idaklu_failure_context": kwargs.get("capture_idaklu_failure_context"),
+                "options": {key: kwargs[key] for key in (
+                    "log10_7d_parameters", "solver", "handoff", "max_step_duration",
+                    "var_pts", "amount_tolerance_mol", "volume_tolerance_m3",
+                )}})
+
+        def run_coupled_rpt_batch(self, **kwargs):
+            runner_calls[-1]["batch_call"] = kwargs
+            raise RuntimeError("mock integration boundary; no solver invoked")
+
+    monkeypatch.setattr(module, "JouleMj1WettedDomainForward", FakeRunner)
+    monkeypatch.setenv("SLURM_JOB_ID", "mock-job")
+    monkeypatch.setenv("SLURM_CPUS_PER_TASK", "4")
+    monkeypatch.setattr(module, "PROJECT_ROOT", tmp_path)
+    output = tmp_path / "rpt_probe"
+    code = module.main(["--config", str(config_path), "--output-dir", str(output)])
+
+    assert code == 1
+    assert len(checkpoint_calls) == 1
+    assert checkpoint_calls[0]["source_run"] == module.SOURCE_RUN
+    assert checkpoint_calls[0]["batch_index"] == 0
+    assert checkpoint_calls[0]["completed_cycle"] == 100
+    assert runner_calls[0]["batch_call"]["starting_solution"] is source_state
+    assert runner_calls[0]["batch_call"]["batch"]["steps"] == [{}, {}, {}, {}]
+    assert len([call for call in runner_calls if "batch_call" in call]) == 1
+    assert runner_calls[0]["capture_idaklu_failure_context"] is True
+    assert runner_calls[0]["parameters"] is not original_parameters
+    assert runner_calls[0]["parameters"]["Negative electrode OCP [V]"] is candidate_ocp
+    assert original_parameters["Negative electrode OCP [V]"] == "original OCP"
+    assert runner_calls[0]["parameters"]["Unrelated parameter"] == 12.0
+    assert callable(runner_calls[0]["parameters"]["Negative electrode OCP [V]"])
+    assert manifest_written == [output]
+    summary = json.loads((output / "summary.json").read_text())
+    assert summary["rpt_batch_attempts"] == 1
+    assert summary["baseline_rpt_batch_attempts"] == 0
+    assert summary["candidate_rpt_batch_attempts"] == 1
+    assert summary["m_cycle_attempts"] == summary["rpt_protocol_attempts"] == 0
+    assert summary["full_rpt_protocol_complete"] is False
+    assert summary["next_m_cycle"] is None
+    assert summary["attempts"][0]["case"] == "ocp_candidate"
