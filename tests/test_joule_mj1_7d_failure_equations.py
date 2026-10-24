@@ -311,6 +311,15 @@ def test_precision_runtime_source_drift_is_exactly_allowlisted(tmp_path, permitt
             module._verify_runtime_source_hashes(sources, {}, project_root=tmp_path)
 
 
+def test_installed_expression_source_manifest_uses_actual_pybamm_module_paths():
+    assert module.INSTALLED_EXPRESSION_SOURCE_FILES == (
+        "expression_tree/symbol.py",
+        "models/base_model.py",
+        "models/submodels/interface/open_circuit_potential/base_ocp.py",
+        "models/submodels/particle/base_particle.py",
+    )
+
+
 @pytest.mark.parametrize("report_status,incomplete_reason,expected_exit,expected_summary", [
     ("casadi_expressions_evaluated", None, 0, "audit_completed"),
     ("casadi_comparison_incomplete", "symbol_casadi_shape_mismatch", 1, "audit_failed"),

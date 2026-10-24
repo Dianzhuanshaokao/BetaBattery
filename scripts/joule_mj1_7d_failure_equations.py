@@ -57,8 +57,8 @@ OCP_SPEC_PATH = "configs/cell_specs/lg_mj1_spec.py"
 INSTALLED_EXPRESSION_SOURCE_FILES = (
     "expression_tree/symbol.py",
     "models/base_model.py",
-    "models/base_ocp.py",
-    "models/base_particle.py",
+    "models/submodels/interface/open_circuit_potential/base_ocp.py",
+    "models/submodels/particle/base_particle.py",
 )
 VERSIONS = {"pybamm": "26.4.3", "pybammsolvers": "0.6.0"}
 EXPRESSION_VERSIONS = {
