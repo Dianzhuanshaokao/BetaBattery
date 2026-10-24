@@ -2,11 +2,11 @@
 
 ## 状态与目的
 
-experimental：有界导数记录库已提交e6426ab，独立CLI合同已实现并通过127项回归，未授权或执行新求解。原39150与39155已关闭，不复用其预算。
+experimental：有界导数记录库已提交e6426ab，独立CLI合同已实现并通过127项回归，2026-10-24用户已明确批准本次独立预算，尚未提交。原39150与39155已关闭，不复用其预算。
 
 39150的原生yp包含559039845个float64值，但历史摘要只保留数组元数据，没有保存末返回行；39155因此只能比较静态RHS/g，缺少完整DAE残差的导数输入。当前科学问题是配对记录同一末返回时刻的y与yp，不是更换solver常数或重复原性能对照。历史合同及原始产物保持不变。
 
-复用[原诊断CLI](../../../../scripts/joule_mj1_7d_rpt_diagnostic.py)、[有界读取库](../../../../src/degradation/joule_mj1_idaklu_diagnostic.py)和[原Slurm](../../../../slurm/joule_mj1_7d_rpt_diagnostic.sbatch)；[当前合同](../../../../configs/joule_mj1_7d_rpt_derivative_context.json)为execution_approved=false、authorization=null、budget_consumed=false。只有获得新的独立预算才可从同一39065 SHA接受batch0调用batch1一次、最多四步。原IDAKLU默认36选项、参数/prior/隐藏状态/网格/容差和事件/库存门保持；0整场RPT/0M，不修时间或状态、不重试/补抽/训练。
+复用[原诊断CLI](../../../../scripts/joule_mj1_7d_rpt_diagnostic.py)、[有界读取库](../../../../src/degradation/joule_mj1_idaklu_diagnostic.py)和[原Slurm](../../../../slurm/joule_mj1_7d_rpt_diagnostic.sbatch)；[当前合同](../../../../configs/joule_mj1_7d_rpt_derivative_context.json)为execution_approved=true、具名authorization、budget_consumed=false。只有获得新的独立预算才可从同一39065 SHA接受batch0调用batch1一次、最多四步。原IDAKLU默认36选项、参数/prior/隐藏状态/网格/容差和事件/库存门保持；0整场RPT/0M，不修时间或状态、不重试/补抽/训练。
 
 ## 观测及解释边界
 

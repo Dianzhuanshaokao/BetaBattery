@@ -1,6 +1,6 @@
 {
   "purpose": "cell_1_nominal_rpt_batch_idaklu_derivative_context",
-  "execution_approved": false,
+  "execution_approved": true,
   "budget_consumed": false,
   "source_run": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot",
   "source_case_name": "base",
@@ -41,7 +41,10 @@
   "source_summary_sha256": "dfd1efd4db377e791debe1c64e4f9912cd5a5dd1035feda41a5190da55691336",
   "source_manifest_sha256": "6c0ca364e0751e8f5c64aa90fb274955dc5c8f82cacbac32615440e365bd712f",
   "source_state_sha256": "422827c827e996ea6b6361a81039c0377430e56591afcb69f3b88342ac912843",
-  "execution_authorization": null,
+  "execution_authorization": {
+    "source": "Explicit human approval, request_user_input_async call_22cf6140272c412a92703a2e43200006, 2026-10-24 Asia/Shanghai",
+    "scope": "One independent CPUcompute/4CPU/24h/no-requeue job from the same SHA-bound39065 batch0 accepted state;batch1 once,at most4 planned steps,0 full RPT,0 M. Preserve39150 default36 IDAKLU options,rtol1e-7/atol1e-12,11D/7D/hidden state,prior,mesh and all original gates including2e-9 mol. Execute original batch integration and existing consistent initialization only;after original SolverError read same returned-time y/yp last rows at most512 values each,without additional solve or residual evaluation/full-array copy. First failure stops;no time/state repair,tuning,retry,replacement,training or historical budget reuse. Returned row is not claimed to be failed Newton state,exact failure time or physical acceptance."
+  },
   "scientific_method_approved": true,
   "scientific_method_approval": {
     "source": "explicit human approval in the current session",
