@@ -6,7 +6,7 @@
 
 ## 名义RPT方法与独立验证预算
 
-`joule_mj1_7d_rpt_nonlinear_probe.json`是当前experimental单批探针合同，方法/代码开发已获批准，复用原CLI/Slurm，本次独立单批预算已获批准，执行范围以合同授权字段为准，完成后关闭预算。与历史默认IDAKLU合同的差异是：直接从SHA绑定的39150 manifest读取36项选项，仅覆盖主积分nonlinear_convergence_coefficient 0.33→0.9；其余35项、IC/root设置、容差/网格和原物理/库存门保持，作用于整批含首CC。另绑定39153静态审计，10个输入在读取原生态前核验；不重跑baseline，不从失败末行续接。0.9无优化/安全资格，实际积分与生产solver变更均须另行确认，见[唯一索引](../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/README.md)。本节已关闭预算的旧诊断合同均为只读历史快照，不与当前合同双向维护。
+`joule_mj1_7d_rpt_nonlinear_probe.json`是当前experimental单批探针合同，方法/代码开发已获批准，复用原CLI/Slurm，39154已FAILED并关闭预算，execution_approved=false、budget_consumed已登记；本合同为该单次执行的冻结记录，未用步骤不能复用。与历史默认IDAKLU合同的差异是：直接从SHA绑定的39150 manifest读取36项选项，仅覆盖主积分nonlinear_convergence_coefficient 0.33→0.9；其余35项、IC/root设置、容差/网格和原物理/库存门保持，作用于整批含首CC。另绑定39153静态审计，10个输入在读取原生态前核验；不重跑baseline，不从失败末行续接。0.9无优化/安全资格，实际积分与生产solver变更均须另行确认，见[唯一索引](../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/README.md)。本节已关闭预算的旧诊断合同均为只读历史快照，不与当前合同双向维护。
 
 `joule_mj1_7d_failure_equations.json`是39150保存末返回行的事后方程审计合同，39153已执行并关闭预算，当前execution_approved=false、budget_consumed已登记，原授权由33eef71保留：一次原四步实验重建/一次保存行评价，0积分/0代数求解/0一致初值求解/0RPT/0M，不重试/修状态/训练。七个输入SHA加原50源/33输入/安装backend和版本核验，先于真实构建；状态数/slice/scale/reference不符直接拒绝，不重新排序。RHS不当作ODE残差，代数块Jacobian不当作IDA系统或验收门。拟CPUcompute/4CPU/1h、no-requeue，需独立批准；见[审计索引](../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_equation_audit/README.md)。
 

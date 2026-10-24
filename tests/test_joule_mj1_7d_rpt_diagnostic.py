@@ -31,6 +31,7 @@ def nonlinear_probe_contract():
     c.update(
         execution_approved=True,
         execution_authorization={"source": "test-only human authorization", "scope": "one synthetic call"},
+        budget_consumed=False,
     )
     return c
 
@@ -702,6 +703,23 @@ def test_nonlinear_probe_unapproved_execution_refuses_before_preflight_or_output
     monkeypatch.setattr(module, "_candidate", lambda *a, **k: pytest.fail("built candidate before approval"))
     output = tmp_path / "not_created"
     with pytest.raises(ValueError, match="execution_approved"):
+        module.main(["--config", str(path), "--output-dir", str(output)])
+    assert not output.exists()
+
+
+def test_real_consumed_nonlinear_probe_budget_refuses_before_preflight_or_output(tmp_path, monkeypatch):
+    c = json.loads((module.PROJECT_ROOT / "configs/joule_mj1_7d_rpt_nonlinear_probe.json").read_text())
+    assert c["execution_approved"] is False
+    assert isinstance(c["budget_consumed"], dict)
+    assert c["budget_consumed"]["slurm_job_id"] == "39154"
+    path = tmp_path / "closed_contract.json"
+    path.write_text(json.dumps(c), encoding="utf-8")
+    monkeypatch.setattr(module, "_runtime_versions", lambda: pytest.fail("checked versions after consumed budget"))
+    monkeypatch.setattr(module, "_load_inputs", lambda config: pytest.fail("loaded inputs after consumed budget"))
+    monkeypatch.setattr(module, "load_coupled_checkpoint", lambda **kwargs: pytest.fail("unpickled after consumed budget"))
+    monkeypatch.setattr(module, "_candidate", lambda *a, **k: pytest.fail("built candidate after consumed budget"))
+    output = tmp_path / "not_created"
+    with pytest.raises(ValueError, match="budget is consumed"):
         module.main(["--config", str(path), "--output-dir", str(output)])
     assert not output.exists()
 

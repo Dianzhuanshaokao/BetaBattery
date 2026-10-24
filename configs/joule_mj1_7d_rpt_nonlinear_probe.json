@@ -5,12 +5,23 @@
     "source": "explicit human approval in the current session",
     "scope": "nonlinear convergence coefficient probe method and code development only; no new numerical execution or training"
   },
-  "execution_approved": true,
+  "execution_approved": false,
   "execution_authorization": {
     "source": "explicit human reply: 批准本次独立单批探针运行（推荐）",
     "scope": "One independent CPUcompute/4CPU/24h/no-requeue run; reload only SHA-bound39065 batch0 accepted state and call batch1 once, at most4 planned steps,0 full RPT and0 M. Only main-integration nonlinear_convergence_coefficient changes0.33 to0.9; preserve the other35 options,IC/root,tolerances,mesh,11D/7D/hidden state,prior and all original gates including2e-9 mol. Stop on first failure; no baseline reexecution,state/time repair,retry,replacement,training or historical budget reuse. Passing does not switch the production solver; failure moves to structural diagnosis rather than further solver-constant enumeration."
   },
-  "budget_consumed": false,
+  "budget_consumed": {
+    "slurm_job_id": "39154",
+    "state": "FAILED",
+    "termination_kind": "solver_error",
+    "rpt_batch_attempts": 1,
+    "rpt_step_attempts": 2,
+    "rpt_protocol_attempts": 0,
+    "m_cycle_attempts": 0,
+    "accepted_batches": 0,
+    "unused_steps_reusable": false,
+    "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/terminal_audit.json"
+  },
   "source_run": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot",
   "source_case_name": "base",
   "source_completed_cycle": 100,
