@@ -14,6 +14,8 @@
 
 同一CLI的nonlinear_probe分支直接读取SHA绑定的参考manifest，先核对实际36项默认options及root/IC设置，再只传主积分系数0.9；其余35项、容差和物理输入保持，失败不放行状态。数值路径影响整批含首CC，不称精度等价或生产solver切换。方法批准与独立执行预算分开，入口和资格见[探针索引](../../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/README.md)。
 
+当前配对y/yp诊断复用该CLI及原SolverError读取器，冻结默认IDAKLU选项，不评价残差或增加异常后的求解；独立合同默认不授权执行，见[当前导数观测索引](../../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_derivative_context/README.md)。原39150仅yp元数据、39155仅无yp的静态表达式结果，均不追补历史数组。
+
 本包分两层，**活性等级完全不同，不要混用**。
 
 **SBI 主线底座（活）**：`initialization.py` 是 0.1C SBI 用的**准平衡初态执行器**——把根 §3.3 的 11D 准平衡等效状态（`c_s,max·theta`、电解液 1200 mol·m⁻³、298.15 K）真正跑成一次命名 CC-CV，提供 `decode_mj1_intrinsic_sample`、`BolConditioningPlan`、`CasadiSafeMj1BolRunner`、`execute_bol_initialization`、`require_leg_completion`。它是 SBI 的 forward 底座，不是老化/寿命工厂。

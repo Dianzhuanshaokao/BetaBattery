@@ -42,7 +42,8 @@ CONTEXT_INPUTS = {
 }
 IDAKLU_PURPOSE = "cell_1_nominal_rpt_batch_idaklu_comparison"
 IDAKLU_CONTEXT_PURPOSE = "cell_1_nominal_rpt_batch_idaklu_failure_context"
-IDAKLU_PURPOSES = (IDAKLU_PURPOSE, IDAKLU_CONTEXT_PURPOSE)
+IDAKLU_DERIVATIVE_CONTEXT_PURPOSE = "cell_1_nominal_rpt_batch_idaklu_derivative_context"
+IDAKLU_PURPOSES = (IDAKLU_PURPOSE, IDAKLU_CONTEXT_PURPOSE, IDAKLU_DERIVATIVE_CONTEXT_PURPOSE)
 IDAKLU_INPUTS = {
     "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_failure_context/terminal_audit.json",
     "runtime_diagnostic": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_failure_context/runtime_diagnostic.json",
@@ -50,6 +51,25 @@ IDAKLU_INPUTS = {
 IDAKLU_CONTEXT_INPUTS = {
     "previous_idaklu_terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_solver_comparison/terminal_audit.json",
     "previous_idaklu_summary": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_solver_comparison/summary.json",
+}
+IDAKLU_DERIVATIVE_CONTEXT_INPUTS = {
+    "reference_idaklu_terminal_audit": (
+        "results/degradation_priors/cell_1_wetted_domain/"
+        "nominal_rpt_idaklu_failure_context/terminal_audit.json"
+    ),
+    "reference_expression_terminal_audit": (
+        "results/degradation_priors/cell_1_wetted_domain/"
+        "nominal_rpt_nonlinear_probe/dfn_expression_audit/terminal_audit.json"
+    ),
+}
+IDAKLU_DERIVATIVE_CONTEXT_SCOPE = {
+    "snapshot": "last_native_returned_y_and_yp_row_at_same_returned_time",
+    "maximum_state_count": 512,
+    "failed_newton_iterate_observation": False,
+    "failure_time_identity_claimed": False,
+    "physical_acceptance_claimed": False,
+    "full_dae_residual_claimed": False,
+    "root_cause_claimed": False,
 }
 NONLINEAR_PROBE_PURPOSE = "cell_1_nominal_rpt_batch_nonlinear_probe"
 NONLINEAR_PROBE_INPUTS = {
@@ -253,6 +273,20 @@ def _validate_idaklu_contract(config):
     if config["purpose"] == IDAKLU_CONTEXT_PURPOSE:
         expected.update(IDAKLU_CONTEXT_INPUTS, capture_idaklu_failure_context=True,
             diagnostic_instrumentation="observe_original_idaklu_solver_error_raw_state_only")
+    elif config["purpose"] == IDAKLU_DERIVATIVE_CONTEXT_PURPOSE:
+        expected.update({
+            **IDAKLU_CONTEXT_INPUTS,
+            **IDAKLU_DERIVATIVE_CONTEXT_INPUTS,
+            "capture_idaklu_failure_context": True,
+            "diagnostic_instrumentation": (
+                "observe_original_idaklu_solver_error_same_native_return_y_and_yp_only"
+            ),
+            "derivative_context_scope": IDAKLU_DERIVATIVE_CONTEXT_SCOPE,
+            "resource_scope": {
+                "partition": "CPUcompute", "cpus_per_task": 4,
+                "job_time_limit": "24:00:00", "requeue": False,
+            },
+        })
     _validate_fixed_fields(config, expected, "IDAKLU comparison")
     input_paths = _idaklu_input_paths(config)
     allowed = (set(expected) | {f"{key}_sha256" for key in input_paths}
@@ -282,6 +316,8 @@ def _idaklu_input_paths(config):
     paths = {**INPUTS, **IDAKLU_INPUTS}
     if config["purpose"] == IDAKLU_CONTEXT_PURPOSE:
         paths.update(IDAKLU_CONTEXT_INPUTS)
+    elif config["purpose"] == IDAKLU_DERIVATIVE_CONTEXT_PURPOSE:
+        paths.update({**IDAKLU_CONTEXT_INPUTS, **IDAKLU_DERIVATIVE_CONTEXT_INPUTS})
     return paths
 
 
@@ -439,6 +475,66 @@ def _validate_nonlinear_probe_inputs(config, loaded):
             or static.get("parameter_truth_available") is not False
             or static.get("verdict_emitted") is not False):
         raise ValueError("nonlinear probe static reference audit is not a closed no-solver audit")
+
+
+def _validate_idaklu_derivative_context_evidence(loaded):
+    native_audit = loaded["reference_idaklu_terminal_audit"]
+    native_counts = native_audit.get("counts", {})
+    native = native_audit.get("native_failure_snapshot", {})
+    failure = native_audit.get("failure", {})
+    if (
+        native_audit.get("kind") != "cell_1_native_idaklu_failure_observation_terminal_audit"
+        or native_audit.get("slurm", {}).get("job_id") != "39150"
+        or native_audit.get("slurm", {}).get("state") != "FAILED"
+        or native_audit.get("termination_kind") != "solver_error"
+        or native_audit.get("budget_closed") is not True
+        or native_audit.get("unused_steps_reusable") is not False
+        or native_counts.get("rpt_batch_attempts") != 1
+        or native_counts.get("rpt_step_attempts") != 2
+        or native_counts.get("rpt_protocol_attempts") != 0
+        or native_counts.get("m_cycle_attempts") != 0
+        or native_counts.get("accepted_batches") != 0
+        or native_counts.get("retry_or_replacement_attempts") != 0
+        or failure.get("type") != "SolverError"
+        or "IDA_CONV_FAIL" not in failure.get("message", "")
+        or native.get("status") != "captured"
+        or native.get("state_count") != 185
+        or native.get("returned_y_elements") != 559039845
+        or native.get("returned_yp_elements") != 559039845
+        or native.get("full_native_arrays_saved") is not False
+        or native.get("native_samples_equal_exact_failure_state_proven") is not False
+    ):
+        raise ValueError("derivative context reference is not the closed 39150 native failure")
+
+    expression_audit = loaded["reference_expression_terminal_audit"]
+    expression_counts = expression_audit.get("counts", {})
+    qualifications = expression_audit.get("qualifications", {})
+    results = expression_audit.get("results", {})
+    if (
+        expression_audit.get("kind") != "cell_1_saved_native_expression_precision_terminal_audit"
+        or expression_audit.get("slurm", {}).get("job_id") != "39155"
+        or expression_audit.get("slurm", {}).get("state") != "COMPLETED"
+        or expression_audit.get("budget_closed") is not True
+        or expression_audit.get("unused_budget_reusable") is not False
+        or expression_counts.get("reconstruction_attempts") != 1
+        or expression_counts.get("state_audit_attempts") != 1
+        or expression_counts.get("casadi_function_evaluations") != 1
+        or any(expression_counts.get(key) != 0 for key in (
+            "ode_solves", "algebraic_solves", "consistent_initialisation_solves",
+            "rpt_batch_attempts", "m_cycle_attempts", "state_perturbations", "retries",
+        ))
+        or results.get("summary_status") != "audit_completed"
+        or results.get("expression_status") != "casadi_expressions_evaluated"
+        or results.get("original_static_reference_matched") is not True
+        or qualifications.get("native_backend_evaluated") is not False
+        or qualifications.get("native_yp_available") is not False
+        or qualifications.get("ode_residual_available") is not False
+        or qualifications.get("full_dae_residual_available") is not False
+        or qualifications.get("root_cause_proven") is not False
+        or qualifications.get("physical_acceptance_emitted") is not False
+        or qualifications.get("state_modified") is not False
+    ):
+        raise ValueError("derivative context reference is not the closed 39155 static audit")
 
 
 def _make_solver(pybamm, config, base, versions=None, reference_manifest=None):
@@ -622,7 +718,9 @@ def _load_inputs(config):
                 or runtime_counts.get("m_cycles") != 0
                 or runtime_counts.get("accepted_batch_or_native_state") is not False):
             raise ValueError("IDAKLU comparison runtime diagnostic differs from the bound job snapshot")
-        if config["purpose"] == IDAKLU_CONTEXT_PURPOSE:
+        if config["purpose"] in (
+            IDAKLU_CONTEXT_PURPOSE, IDAKLU_DERIVATIVE_CONTEXT_PURPOSE,
+        ):
             previous = loaded["previous_idaklu_terminal_audit"]
             summary = loaded["previous_idaklu_summary"]
             if (previous.get("slurm", {}).get("job_id") != "39149"
@@ -639,6 +737,8 @@ def _load_inputs(config):
                     or previous.get("artifacts", {}).get("summary.json", {}).get("sha256")
                         != config["previous_idaklu_summary_sha256"]):
                 raise ValueError("IDAKLU failure context requires the closed 39149 failure evidence")
+        if config["purpose"] == IDAKLU_DERIVATIVE_CONTEXT_PURPOSE:
+            _validate_idaklu_derivative_context_evidence(loaded)
     elif config.get("purpose") == CONTEXT_PURPOSE:
         if loaded["previous_diagnostic_summary"].get("status") != "stopped_at_rpt_batch_failure":
             raise ValueError("failure-context diagnostic requires the specified terminal diagnostic")
@@ -748,7 +848,9 @@ def main(argv=None):
                 publish(event_path, event)
                 publish(path, summary)
             diagnostic_options = ({"capture_idaklu_failure_context": True}
-                if config["purpose"] == IDAKLU_CONTEXT_PURPOSE else {})
+                if config["purpose"] in (
+                    IDAKLU_CONTEXT_PURPOSE, IDAKLU_DERIVATIVE_CONTEXT_PURPOSE,
+                ) else {})
             runner = JouleMj1WettedDomainForward(full_parameter_values=candidate.parameter_values,
                 log10_7d_parameters=base["seven_d_log10"],
                 solver=solver if is_idaklu else pybamm.CasadiSolver(mode="safe",
@@ -797,7 +899,9 @@ def main(argv=None):
             record = {k: asdict(v) if hasattr(v, "__dataclass_fields__") else v for k, v in coupled.items()}
             record["forward"] = _record(solved, "rpt100_batch_1", arrays)
             summary["attempts"][0]["cycles"][0] = record
-            if config["purpose"] == IDAKLU_CONTEXT_PURPOSE:
+            if config["purpose"] in (
+                IDAKLU_CONTEXT_PURPOSE, IDAKLU_DERIVATIVE_CONTEXT_PURPOSE,
+            ):
                 error_event = record["forward"].get("solver_error_event") or {}
                 failure_context = error_event.get("idaklu_failure_context")
                 if failure_context is not None:

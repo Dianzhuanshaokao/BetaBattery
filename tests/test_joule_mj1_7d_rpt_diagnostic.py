@@ -26,6 +26,13 @@ def idaklu_context_contract():
     return c
 
 
+def idaklu_derivative_context_contract():
+    c = json.loads((module.PROJECT_ROOT
+        / "configs/joule_mj1_7d_rpt_derivative_context.json").read_text())
+    c.update(execution_approved=False, execution_authorization=None, budget_consumed=False)
+    return c
+
+
 def nonlinear_probe_contract():
     c = json.loads((module.PROJECT_ROOT / "configs/joule_mj1_7d_rpt_nonlinear_probe.json").read_text())
     c.update(
@@ -143,6 +150,98 @@ def test_idaklu_failure_context_cannot_disable_observation():
     c["capture_idaklu_failure_context"] = False
     with pytest.raises(ValueError):
         module._validate_contract(c)
+
+
+def test_idaklu_derivative_context_purpose_is_registered_without_execution():
+    c = idaklu_derivative_context_contract()
+    module._validate_contract(c)
+    assert c["execution_approved"] is False
+    assert c["execution_authorization"] is None
+    assert c["budget_consumed"] is False
+    assert c["capture_idaklu_failure_context"] is True
+    assert c["derivative_context_scope"]["maximum_state_count"] == 512
+    assert c["resource_scope"] == {
+        "partition": "CPUcompute", "cpus_per_task": 4,
+        "job_time_limit": "24:00:00", "requeue": False,
+    }
+    assert c["reference_idaklu_terminal_audit_sha256"]
+    assert c["reference_expression_terminal_audit_sha256"]
+
+
+def test_idaklu_derivative_context_consumed_budget_is_refused():
+    c = idaklu_derivative_context_contract()
+    c["budget_consumed"] = {"slurm_job_id": "synthetic", "unused_steps_reusable": False}
+    with pytest.raises(ValueError, match="budget is consumed"):
+        module._validate_contract(c)
+
+
+@pytest.mark.parametrize("key,value", [
+    ("capture_idaklu_failure_context", False),
+    ("diagnostic_instrumentation", "observe_newton_iterate"),
+    ("derivative_context_scope", {"maximum_state_count": 4096}),
+    ("maximum_rpt_batch_attempts", 2),
+    ("maximum_rpt_step_attempts", 5),
+    ("maximum_rpt_protocol_attempts", 1),
+    ("maximum_m_cycle_attempts", 1),
+    ("retry_failed_batches", True),
+    ("time_vector_repair_authorized", True),
+    ("posterior_training_authorized", True),
+])
+def test_idaklu_derivative_context_scope_cannot_expand(key, value):
+    c = idaklu_derivative_context_contract()
+    c[key] = value
+    with pytest.raises(ValueError):
+        module._validate_contract(c)
+
+
+def test_unapproved_idaklu_derivative_context_refuses_before_runtime_inputs_or_output(
+    tmp_path, monkeypatch,
+):
+    path = tmp_path / "contract.json"
+    path.write_text(json.dumps(idaklu_derivative_context_contract()), encoding="utf-8")
+    monkeypatch.setattr(module, "_runtime_versions", lambda: pytest.fail("probed runtime before approval"))
+    monkeypatch.setattr(module, "_load_inputs", lambda config: pytest.fail("loaded inputs before approval"))
+    monkeypatch.setattr(module, "load_coupled_checkpoint", lambda **kwargs: pytest.fail("unpickled before approval"))
+    monkeypatch.setattr(module, "_candidate", lambda *a, **k: pytest.fail("built candidate before approval"))
+    output = tmp_path / "not_created"
+    with pytest.raises(ValueError, match="execution_approved"):
+        module.main(["--config", str(path), "--output-dir", str(output)])
+    assert not output.exists()
+
+
+def test_idaklu_derivative_context_loads_hash_bound_native_and_static_audits():
+    c = idaklu_derivative_context_contract()
+    module._validate_contract(c)
+    assert module._load_inputs(c)
+
+
+def test_idaklu_derivative_context_rejects_reference_terminal_audit_sha_drift():
+    c = idaklu_derivative_context_contract()
+    c["reference_expression_terminal_audit_sha256"] = "0" * 64
+    with pytest.raises(ValueError, match="input SHA differs: reference_expression_terminal_audit"):
+        module._load_inputs(c)
+
+
+def test_idaklu_derivative_context_rejects_nonqualifying_reference_audits():
+    c = idaklu_derivative_context_contract()
+    native_audit = json.loads((module.PROJECT_ROOT / c["reference_idaklu_terminal_audit"]).read_text())
+    expression_audit = json.loads(
+        (module.PROJECT_ROOT / c["reference_expression_terminal_audit"]).read_text()
+    )
+    loaded = {
+        "reference_idaklu_terminal_audit": native_audit,
+        "reference_expression_terminal_audit": expression_audit,
+    }
+    module._validate_idaklu_derivative_context_evidence(loaded)
+
+    native_audit["native_failure_snapshot"]["returned_yp_elements"] = 0
+    with pytest.raises(ValueError, match="closed 39150 native failure"):
+        module._validate_idaklu_derivative_context_evidence(loaded)
+
+    native_audit["native_failure_snapshot"]["returned_yp_elements"] = 559039845
+    expression_audit["qualifications"]["root_cause_proven"] = True
+    with pytest.raises(ValueError, match="closed 39155 static audit"):
+        module._validate_idaklu_derivative_context_evidence(loaded)
 
 
 @pytest.mark.parametrize("changed_key", ["previous_idaklu_terminal_audit", "previous_idaklu_summary"])
@@ -391,7 +490,7 @@ def test_idaklu_load_inputs_rejects_unclosed_terminal_evidence(tmp_path, monkeyp
 
 @pytest.mark.parametrize("accepted,execution_error,publication_error", [
     (True, False, False), (False, False, False), (False, True, False), (False, False, True)])
-@pytest.mark.parametrize("capture_context", [False, True])
+@pytest.mark.parametrize("capture_context", [False, True, "derivative"])
 def test_idaklu_main_uses_one_registered_batch_and_keeps_failure_state_unpublished(
     tmp_path, monkeypatch, accepted, execution_error, publication_error, capture_context,
 ):
@@ -400,8 +499,8 @@ def test_idaklu_main_uses_one_registered_batch_and_keeps_failure_state_unpublish
     import numpy as np
     import sys
 
-    c = (idaklu_context_contract()
-        if capture_context else idaklu_contract())
+    c = (idaklu_derivative_context_contract() if capture_context == "derivative"
+        else idaklu_context_contract() if capture_context else idaklu_contract())
     c.update(execution_approved=True,
         execution_authorization={"source": "test-only human authorization", "scope": "one synthetic call"})
     config_path = tmp_path / "contract.json"
@@ -482,7 +581,18 @@ def test_idaklu_main_uses_one_registered_batch_and_keeps_failure_state_unpublish
                 "status": "completed" if accepted else "cycle_solver_failed",
                 "forward": {"status": "completed" if accepted else "failed",
                     "solver_error_event": None if accepted else {
-                        "idaklu_failure_context": {"status": "synthetic_snapshot", "accepted": False}}}}
+                        "idaklu_failure_context": ({
+                            "status": "captured",
+                            "raw_solution": {
+                                "y": {"last_state": {"raw_scaled_values": [1.0, 2.0]}},
+                                "yp": {"last_state": {
+                                    "sample_scope": "one_returned_last_time_row",
+                                    "raw_scaled_values": [3.0, 4.0],
+                                }},
+                            },
+                        } if capture_context == "derivative" else {
+                            "status": "synthetic_snapshot", "accepted": False,
+                        })}}}
     monkeypatch.setattr(module, "JouleMj1WettedDomainForward", Runner)
     monkeypatch.setattr(module, "_record", lambda solved, *args: solved)
     monkeypatch.setattr(module, "_save_accepted_response_state", lambda *args: saves.append(args[-1]))
@@ -493,7 +603,7 @@ def test_idaklu_main_uses_one_registered_batch_and_keeps_failure_state_unpublish
     assert before[0] == after[0] and np.array_equal(before[1], after[1]) and before[2:] == after[2:]
     assert solver_calls == [{"rtol": base["solver"]["rtol"], "atol": base["solver"]["atol"]}]
     assert runner_kwargs[0]["solver"].__class__.__name__ == "IDAKLUSolver"
-    assert runner_kwargs[0].get("capture_idaklu_failure_context", False) is capture_context
+    assert runner_kwargs[0].get("capture_idaklu_failure_context", False) is bool(capture_context)
     assert len(calls) == 1
     assert calls[0]["starting_solution"] is checkpoint.native_state
     assert calls[0]["batch"] == batch
@@ -521,7 +631,12 @@ def test_idaklu_main_uses_one_registered_batch_and_keeps_failure_state_unpublish
     assert manifest_data["final_scientific_status"] == summary["status"]
     assert not (output / "time_ordering_failure.json").exists()
     assert (output / "idaklu_failure_context.json").exists() is (
-        capture_context and not accepted and not execution_error and not publication_error)
+        bool(capture_context) and not accepted and not execution_error and not publication_error)
+    if capture_context == "derivative" and not accepted and not execution_error and not publication_error:
+        saved_context = json.loads((output / "idaklu_failure_context.json").read_text())
+        assert saved_context["raw_solution"]["y"]["last_state"]["raw_scaled_values"] == [1.0, 2.0]
+        assert saved_context["raw_solution"]["yp"]["last_state"] == {
+            "sample_scope": "one_returned_last_time_row", "raw_scaled_values": [3.0, 4.0]}
     if capture_context and publication_error:
         assert summary["status"] == "stopped_at_rpt_batch_failure"
         assert summary["attempts"][0]["cycles"][0]["forward"]["status"] == "failed"

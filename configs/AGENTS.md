@@ -6,6 +6,8 @@
 
 ## 名义RPT方法与独立验证预算
 
+`joule_mj1_7d_rpt_derivative_context.json`是当前未批准的配对y/yp观测合同，复用原单批CLI/Slurm，另绑已关闭39150与39155的证据。区别于历史只保存yp数组元数据的合同：在原SolverError之后记录同一末返回时刻的有界状态/导数，以补后续残差审计的输入缺口；不改算法或求残差。固定同一39065接受态、batch1一次至多四步、原36选项/容差/物理门；每行≤512项，0整场RPT/0M、无修复/重试/训练，CPUcompute/4CPU/24h/no-requeue。execution_approved=false，实际执行须新的独立预算，见[唯一索引](../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_derivative_context/README.md)。旧合同/产物均为冻结历史，不双向维护。
+
 `joule_mj1_7d_expression_precision.json`为39155已关闭的静态表达式比较合同；用户批准的独立CPUcompute/4CPU/1h、no-requeue单次预算已消耗，execution_approved=false且budget_consumed登记；复用原静态CLI/Slurm。区别于已关闭39153只报告Symbol方程值的历史合同：新合同增加39153方程/终态和标量高精度参照SHA链，固定原39150同一行，比较RHS/g及三项变量的Symbol/CasADi表达式；不是更换solver常数或复用旧预算。原物理源保持，仅两项已登记工程差异按reference/current SHA精确核对。0积分/0代数或IC求解/0RPT/0M，不扰动或修复状态，不调用native solver；来源及资格见[唯一输出子目录](../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/README.md)。
 
 `joule_mj1_7d_rpt_nonlinear_probe.json`是当前experimental单批探针合同，方法/代码开发已获批准，复用原CLI/Slurm，39154已FAILED并关闭预算，execution_approved=false、budget_consumed已登记；本合同为该单次执行的冻结记录，未用步骤不能复用。与历史默认IDAKLU合同的差异是：直接从SHA绑定的39150 manifest读取36项选项，仅覆盖主积分nonlinear_convergence_coefficient 0.33→0.9；其余35项、IC/root设置、容差/网格和原物理/库存门保持，作用于整批含首CC。另绑定39153静态审计，10个输入在读取原生态前核验；不重跑baseline，不从失败末行续接。0.9无优化/安全资格，实际积分与生产solver变更均须另行确认，见[唯一索引](../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/README.md)。本节已关闭预算的旧诊断合同均为只读历史快照，不与当前合同双向维护。
