@@ -2,7 +2,7 @@
 
 ## 状态与范围
 
-experimental：入口25cfee5及准备核验已交付；2026-10-24用户已明确批准本次独立静态审计，尚待提交。复用[现有静态CLI](../../../../../scripts/joule_mj1_7d_failure_equations.py)与Slurm，不新增模拟入口；[当前合同](../../../../../configs/joule_mj1_7d_expression_precision.json)执行批准为true，仅限一次CPUcompute/4CPU/1h、no-requeue重建与同点求值。
+experimental：39155已完成（COMPLETED/0:0、6秒、c8/4CPU、无requeue/restart），本次独立预算已关闭。执行时合同与源码由53d3584保留；[当前合同](../../../../../configs/joule_mj1_7d_expression_precision.json)为execution_approved=false且budget_consumed已登记，不可复用。复用[现有静态CLI](../../../../../scripts/joule_mj1_7d_failure_equations.py)与Slurm，不新增模拟入口。
 
 [准备证据](../dfn_expression_audit_readiness.json)：库20项、CLI51项定向回归及语法检查通过；实际10输入、50项原运行源码（48项未变、2项明确登记非物理差异）、33项原物理输入及安装环境核验通过。准备检查发现并修正两个安装源码路径，新增回归先失败再通过，实际四文件哈希成功。真实未批准CLI于输出/构建前拒绝，旧39153预算仍拒绝。六状态算术接口检查仅验证真实Symbol/CasADi接线，非原DFN验收。
 
@@ -10,7 +10,25 @@ experimental：入口25cfee5及准备核验已交付；2026-10-24用户已明确
 
 只重建原四步实验，选择原REST模型；一次保存点、无状态扰动，0积分/0代数与一致初值求解/0RPT/0M/0训练。不读取pickle、不修/重排状态。原生pybammsolvers Function未暴露独立数值调用接口，本入口不调用native solver/setup，也不声称比较了native IDA残差。
 
-输出只描述同一输入的表达式差值和高精度参照的输入匹配资格，不设atol/物理通过阈值，不把RHS当ODE残差或条件数当Newton因果证明。准备报告保留批准前快照，本次批准不复用39153/39154预算；当前目录仅本README。
+输出只描述同一输入的表达式差值和高精度参照的输入匹配资格，不设atol/物理通过阈值，不把RHS当ODE残差或条件数当Newton因果证明。准备报告保留批准前快照，本次批准不复用39153/39154预算；本次提交与来源见[提交清单](../dfn_expression_audit_submission.json)，实际结果以本目录产物和终态核验为准。
+
+## 39155实际结果与资格
+
+[终态审计](terminal_audit.json)、[比较报告](expression_comparison.json)、[summary](summary.json)、[运行来源](source_manifest.json)为本次唯一证据。实际一次四步实验重建、一次185维保存态评价、一次CasADi函数调用；0积分/0代数或IC求解/0RPT/0M/0状态扰动/0重试，原39153参照核对全部匹配。
+
+| 比较项 | 数量 | 最大绝对差：CasADi−Symbol |
+| --- | ---: | ---: |
+| RHS | 152 | 5.2880e−14（原方程坐标） |
+| 代数方程g | 33 | 1.0795e−11（原方程坐标） |
+| 负极表面浓度 | 5 | 0 mol·m⁻³ |
+| 负极表面sto | 5 | 0 |
+| 负极OCP | 5 | 2.2737e−13 V |
+
+全部形状匹配且有限。Symbol的max|g|为1.1463e−11，CasADi为1.0979e−12；两者是该保存点的静态代数表达式值，不是native IDA的完整Newton矩阵、加权残差或验收门。高精度参照仅节点0–2的sto精确相同，同输入最大OCP差约1.0865e−13 V；节点3/4与旧标量参照相差±1 ULP，报告明确标为包含输入差，不能合并为五点纯同输入误差。
+
+`reference_comparison.matched=true`指39153保存点/方程参照匹配；`source_matched=false`指尚未核实的源协议/采样事件资格，两者语义不同，后者保持false。没有native后端求值、失败Newton试探态或yp，不能由本审计确定REST1根因、证明物理有效性或放行M/完整RPT，也不据此更换OCP或solver常数。
+
+提交前与关闭前10输入、50运行源码、33原物理输入、安装源码及二进制均匹配；原始产物未改写。关闭回归先失败1项，记账后52项通过；真实关闭CLI在输出/重建前拒绝。Slurm TotalCPU为零占位、MaxRSS空缺，不解释为零资源使用；分配核时为6×4/3600≈0.00667，仅作分配量记账。当前阻塞转为原生REST初值/失败态及yp观测缺口，新增求解或算法变更仍须独立确认。
 
 ## 已完成的只读路径核对
 

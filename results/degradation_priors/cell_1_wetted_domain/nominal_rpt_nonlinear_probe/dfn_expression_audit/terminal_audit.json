@@ -1,0 +1,198 @@
+{
+  "kind": "cell_1_saved_native_expression_precision_terminal_audit",
+  "created_at_utc": "2026-10-24T04:19:10.597351+00:00",
+  "slurm": {
+    "job_id": "39155",
+    "state": "COMPLETED",
+    "exit_code": "0:0",
+    "partition": "CPUcompute",
+    "node_list": "c8",
+    "allocated_cpus": 4,
+    "allocated_nodes": 1,
+    "elapsed": "00:00:06",
+    "elapsed_seconds": 6,
+    "start_as_reported": "2026-10-24T12:16:39",
+    "end_as_reported": "2026-10-24T12:16:45",
+    "timestamp_timezone": "Slurm reported; cluster timezone not independently verified",
+    "time_limit": "01:00:00",
+    "requeue": 0,
+    "restarts": 0,
+    "reboot": 0,
+    "total_cpu_as_reported": "00:00:00",
+    "actual_cpu_usage_available": false,
+    "max_rss_available": false,
+    "allocated_core_hours": 0.006666666666666667,
+    "accounting_qualification": "TotalCPU zero placeholder and blank MaxRSS are not proof of zero resource use"
+  },
+  "execution_commit": "53d3584818965f843fde92ee14bbd710f3af7f0d",
+  "approved_config_sha256": "f21a3d52377a51bbc51f94ce9ed13dc7a989c1adbbd6d6eec9ae4ac97d4707ca",
+  "submission_path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit_submission.json",
+  "submission_sha256": "cc155e6f33ebdde310156d3d589db3ba2c8972a615286fb960eabe2f47c110ad",
+  "budget_closed": true,
+  "unused_budget_reusable": false,
+  "counts": {
+    "reconstruction_attempts": 1,
+    "state_audit_attempts": 1,
+    "casadi_function_evaluations": 1,
+    "ode_solves": 0,
+    "algebraic_solves": 0,
+    "consistent_initialisation_solves": 0,
+    "rpt_batch_attempts": 0,
+    "m_cycle_attempts": 0,
+    "state_perturbations": 0,
+    "retries": 0
+  },
+  "source_verification_before_budget_close": {
+    "all_match": true,
+    "input_bindings": 10,
+    "physical_runtime_sources": 50,
+    "unchanged_against39150": 48,
+    "registered_nonphysical_drift": 2,
+    "audit_sources": 3,
+    "installed_expression_sources": 4,
+    "original_physical_inputs": 33,
+    "installed_pybamm_sources": 9,
+    "native_binary_verified": true,
+    "package_versions_verified": 9
+  },
+  "results": {
+    "summary_status": "audit_completed",
+    "expression_status": "casadi_expressions_evaluated",
+    "original_static_reference_matched": true,
+    "reference_state_count": 185,
+    "comparisons": {
+      "rhs": {
+        "size": 152,
+        "max_abs_symbol": 50.31264558735168,
+        "max_abs_casadi": 50.31264558735168,
+        "max_abs_casadi_minus_symbol": 5.288032534235933e-14
+      },
+      "algebraic": {
+        "size": 33,
+        "max_abs_symbol": 1.1463047091403444e-11,
+        "max_abs_casadi": 1.0979149447226666e-12,
+        "max_abs_casadi_minus_symbol": 1.0795116103107238e-11
+      },
+      "Negative particle surface concentration [mol.m-3]": {
+        "size": 5,
+        "max_abs_symbol": 17347.922660457378,
+        "max_abs_casadi": 17347.922660457378,
+        "max_abs_casadi_minus_symbol": 0.0
+      },
+      "Negative particle surface stoichiometry": {
+        "size": 5,
+        "max_abs_symbol": 0.4120450966808554,
+        "max_abs_casadi": 0.4120450966808554,
+        "max_abs_casadi_minus_symbol": 0.0
+      },
+      "Negative electrode open-circuit potential [V]": {
+        "size": 5,
+        "max_abs_symbol": 0.12070827257143887,
+        "max_abs_casadi": 0.12070827257143887,
+        "max_abs_casadi_minus_symbol": 2.2737367544323206e-13
+      }
+    },
+    "high_precision_reference": {
+      "node_count": 5,
+      "same_sto_node_indices": [
+        0,
+        1,
+        2
+      ],
+      "input_difference_node_indices": [
+        3,
+        4
+      ],
+      "max_abs_same_sto_symbol_minus_oracle_v": "1.086514678231109776843695867E-13",
+      "max_abs_same_sto_casadi_minus_oracle_v": "1.086514678231109776843695867E-13",
+      "input_difference_points_not_reported_as_pure_same_point_errors": true
+    }
+  },
+  "artifacts": {
+    "expression_comparison.json": {
+      "bytes": 37874,
+      "sha256": "4308ab62906398a8f21c19ceef8940a98b262aa633fd7c21041d14ab34fac022"
+    },
+    "summary.json": {
+      "bytes": 945,
+      "sha256": "2c7e83b80ec7ca99e5b5ec1c4dd4dd6e6ea2c3e1474e279d1390bd41c39ee068"
+    },
+    "execution_claim.json": {
+      "bytes": 104,
+      "sha256": "6b64ff2fb33b8a50c18a84e569235466904fe552ce39b7b72800b6dfec1d7f1d"
+    },
+    "source_manifest.json": {
+      "bytes": 14699,
+      "sha256": "925534067c06f26ce7c758080efca9c604fe517c6216cba8e4cc09fd95e8ac4e"
+    }
+  },
+  "logs": {
+    "slurm_logs/mj1_7d_eq_audit-39155.out": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "slurm_logs/mj1_7d_eq_audit-39155.err": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  },
+  "qualifications": {
+    "native_backend_evaluated": false,
+    "failed_newton_iterate_observed": false,
+    "native_yp_available": false,
+    "ode_residual_available": false,
+    "full_dae_residual_available": false,
+    "root_cause_proven": false,
+    "physical_acceptance_emitted": false,
+    "solver_changed": false,
+    "state_modified": false,
+    "parameter_truth_available": false,
+    "verdict_emitted": false,
+    "source_matched": false
+  },
+  "closure_verification": {
+    "test_file": "tests/test_joule_mj1_7d_failure_equations.py",
+    "red": {
+      "failed": 1,
+      "reason": "real39155 contract not yet marked consumed"
+    },
+    "green": {
+      "passed": 52
+    },
+    "py_compile": "passed for affected test file",
+    "actual_closed_cli_exit_code": 1,
+    "actual_closed_cli_output_created": false,
+    "actual_closed_cli_refusal": "expression precision audit budget is consumed",
+    "checks_do_not_reconstruct_model": true,
+    "local_links_and_anchors_checked": 234,
+    "missing_links_or_anchors": 0,
+    "documentation_layout_tests_passed": 3,
+    "git_diff_check": "passed"
+  },
+  "source_matched": false,
+  "parameter_truth_available": false,
+  "verdict_emitted": false,
+  "independent_review": {
+    "reviewer": "GPT-6-Luna-Max",
+    "scope": "Read-only existing JSON arrays/source; no new model evaluation",
+    "five_comparisons_finite_and_shape_matched": true,
+    "two_oracle_sto_input_differences_preserved": true,
+    "source_matched_semantics": "Protocol/source acquisition qualification, distinct from reference_comparison.matched",
+    "root_cause_proven": false
+  },
+  "retention": {
+    "selected_small_reports": [
+      "README.md",
+      "summary.json",
+      "source_manifest.json",
+      "expression_comparison.json",
+      "terminal_audit.json"
+    ],
+    "parent_submission": "../dfn_expression_audit_submission.json",
+    "execution_claim": "Retained local; overwrite guard",
+    "raw_arrays_copied": false,
+    "historical39153_and39154_untouched": true,
+    "temporary_guard_directory": "removed",
+    "user_root_document_compression": "Preserved unstaged; excluded from functional commits"
+  }
+}
