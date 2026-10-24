@@ -1,0 +1,239 @@
+{
+  "kind": "cell_1_one_batch_equivalent_ocp_probe_readiness",
+  "created_at_utc": "2026-10-24T15:06:02.592241+00:00",
+  "status": "prepared_not_executed",
+  "code_commit": "b68f6ec5c801b54584970c2b9366a66f59502d50",
+  "config": {
+    "path": "configs/joule_mj1_7d_rpt_ocp_probe.json",
+    "bytes": 1568,
+    "sha256": "6c159519b7b84e345625d5ba2c6307067ca0c75b69288b97b39ed9b2b815d16a"
+  },
+  "execution_approved": false,
+  "budget_consumed": false,
+  "input_bindings": {
+    "base_pilot_config": {
+      "path": "configs/joule_mj1_7d_plating_scale_0p00001.json",
+      "bytes": 4041,
+      "sha256": "d279b45344067768b90e3e9798b4539a8712963039da146125a6c891e8a1f396"
+    },
+    "accessible_domain_contract": {
+      "path": "configs/joule_mj1_7d_wetted_domain_pilot.json",
+      "bytes": 2076,
+      "sha256": "b24b3e30bba3bb2e17b7886fd345c9efccba0f70d2bb8cab74cbdebde4982ee2"
+    },
+    "method_contract": {
+      "path": "configs/joule_mj1_rpt_protocol.json",
+      "bytes": 1145,
+      "sha256": "d604d1f2834ec932c9eb7b2fe2308d8477d1c58b3f449183a8acdbefcd5a55ad"
+    },
+    "prior_config": {
+      "path": "configs/mj1_li2025_7d_informative_prior.json",
+      "bytes": 2429,
+      "sha256": "f18fd74d564aa27d0e9d28c75cbc87596f7792564404983d81d8bd2193356d6d"
+    },
+    "source_summary": {
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/summary.json",
+      "bytes": 107842,
+      "sha256": "dfd1efd4db377e791debe1c64e4f9912cd5a5dd1035feda41a5190da55691336"
+    },
+    "source_manifest": {
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/source_manifest.json",
+      "bytes": 6448,
+      "sha256": "6c0ca364e0751e8f5c64aa90fb274955dc5c8f82cacbac32615440e365bd712f"
+    },
+    "source_state": {
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/rpt100_batch_0_state.pkl",
+      "bytes": 8004851,
+      "sha256": "422827c827e996ea6b6361a81039c0377430e56591afcb69f3b88342ac912843"
+    },
+    "terminal_audit": {
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_failure_context/terminal_audit.json",
+      "bytes": 3648,
+      "sha256": "93266c4ffb3a12307914ea0c16a71429332eafc16181f29117fc987931b89e95"
+    },
+    "runtime_diagnostic": {
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_failure_context/runtime_diagnostic.json",
+      "bytes": 6914,
+      "sha256": "1179e97b75243a4560b9d8dd195ba53be87a9ff6d72aa2de83a6d0767d3e6858"
+    },
+    "previous_idaklu_terminal_audit": {
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_solver_comparison/terminal_audit.json",
+      "bytes": 6943,
+      "sha256": "46a0fd8e6c6593b4a92b90fc06d203c7c571acc18c52ba97da1101845d3f5e18"
+    },
+    "previous_idaklu_summary": {
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_solver_comparison/summary.json",
+      "bytes": 17578,
+      "sha256": "d686f184d5bab5308194c211980cdabffa23c58a15e33fd4de22e507328870fb"
+    },
+    "reference_idaklu_terminal_audit": {
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_idaklu_failure_context/terminal_audit.json",
+      "bytes": 8151,
+      "sha256": "900db6eed1215b410234501a02fa81bbd3aa886e417c3236bc918ebcfcf53ea4"
+    },
+    "reference_expression_terminal_audit": {
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/terminal_audit.json",
+      "bytes": 6925,
+      "sha256": "fbb19cfac0aa399598e10cf13b9bcad90430acc80de01f08e7334ccc5685b94c"
+    },
+    "base_derivative_context_contract": {
+      "path": "configs/joule_mj1_7d_rpt_derivative_context.json",
+      "bytes": 8042,
+      "sha256": "f291dcd0130d5d440a597765cd4ea09d38659edfac7ba138f897c258aa81d56c"
+    },
+    "reference_ocp_static_contract": {
+      "path": "configs/joule_mj1_7d_ocp_expression.json",
+      "bytes": 4868,
+      "sha256": "79f88ee520f2247e8cc6351ea7455fb1be964ba7b8bca49a0f38d5344edf1e0b"
+    },
+    "reference_ocp_static_report": {
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/ocp_expression_candidate_audit.json",
+      "bytes": 13117,
+      "sha256": "dcb5546c2f3640ed68419956f750b800021b02413581d8953556b26bd45ecd07"
+    },
+    "reference_ocp_static_terminal_audit": {
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/terminal_audit.json",
+      "bytes": 18047,
+      "sha256": "adaaefde16ad6b27ffad2e412cc87d9da67bef9a85b05350250e50ba3fbcfd46"
+    }
+  },
+  "source_bindings": [
+    {
+      "path": "scripts/joule_mj1_7d_rpt_diagnostic.py",
+      "bytes": 68898,
+      "sha256": "729ece30b8213411fabb7b5a39fc4afe51879c0abffda3bd385bcbfbc37305ee"
+    },
+    {
+      "path": "scripts/joule_mj1_7d_failure_equations.py",
+      "bytes": 73452,
+      "sha256": "fc5062b3c51c5e83e3fb255e5772af4ac2c029062fdc92e4919174df9b74eea5"
+    },
+    {
+      "path": "src/degradation/joule_mj1_ocp_expression.py",
+      "bytes": 3027,
+      "sha256": "6d973ce011673cdbc92ed8251c881dba274ccff176612543c4774cead35af85f"
+    },
+    {
+      "path": "slurm/joule_mj1_7d_rpt_diagnostic.sbatch",
+      "bytes": 952,
+      "sha256": "06faf86ac025e6f8c603faca49f115cdcf98ece7f763ba178079119517d7399d"
+    },
+    {
+      "path": "tests/test_joule_mj1_7d_rpt_diagnostic.py",
+      "bytes": 67985,
+      "sha256": "0daf2154a3b0308d4a954c76c49fe2df3c9bbc3caa3285420b90cbb634414c7e"
+    },
+    {
+      "path": "tests/test_joule_mj1_7d_failure_equations.py",
+      "bytes": 63593,
+      "sha256": "4ea56d5e4077edbaf23528cb5303469e5df3f7fed07585f8c835347d4940d786"
+    }
+  ],
+  "preflight": {
+    "four_overlay_inputs_and_inherited_inputs_verified": true,
+    "resolved_input_count": 17,
+    "closed_derivative_contract_job": "39262",
+    "closed_static_reference_job": "39264",
+    "integration_source_checkpoint_job": "39065",
+    "integration_source_batch_index": 0,
+    "failed_returned_state_used_as_initial_condition": false,
+    "versions": {
+      "pybamm": "26.4.3",
+      "pybammsolvers": "0.6.0",
+      "casadi": "3.7.2",
+      "numpy": "2.3.5"
+    },
+    "actual_empty_solver_class": "IDAKLUSolver",
+    "effective_options_match_frozen_contract": true,
+    "effective_option_count": 36,
+    "rtol": 1e-07,
+    "atol": 1e-12,
+    "calc_ic": true,
+    "constant_ocp_evaluation": "original",
+    "state_dependent_ocp_evaluation": "stable_equivalent_candidate",
+    "actual_unapproved_cli_exit": 1,
+    "actual_unapproved_cli_refusal": "OCP probe execution_approved requires a separate human authorization",
+    "actual_unapproved_cli_output_created": false,
+    "guard_temporary_directory_removed": true,
+    "physical_runtime_sources_verified_against39264": 50,
+    "sole_registered_source_change": "scripts/joule_mj1_7d_rpt_diagnostic.py,explicit current_probe_source_sha256",
+    "fresh_reference": {
+      "id": "cell_1_fresh_first_logged_voltage",
+      "source_sha256": "aa4dfd2039ad89921fdd0346f2fe9c502a9daef38bafcbd39bfd2d8ff8bf6bfb",
+      "source_matched": false,
+      "batch1_plan_verified_step_count": 4,
+      "mode_c_rate": 0.5,
+      "data_only_no_dfns": true
+    }
+  },
+  "verification": {
+    "diagnostic_tests_passed": 137,
+    "historical_static_tests_passed": 104,
+    "combined_tests_passed": 241,
+    "py_compile": "passed",
+    "git_diff_check": "passed",
+    "initial_combined_fixture_result": {
+      "failed": 1,
+      "passed": 240,
+      "cause": "mock pybamm package captured by lazily imported production expression",
+      "fix": "mock factory at mock entry boundary;no production expression change"
+    },
+    "historical_test_scope": "closed39264 input JSON/SHA ledger and unapproved refusal retained;new active probe verifies current runtime inputs,old snapshots not rewritten",
+    "initial_preflight_harness_print_failure": "looked up nonexistent expected_solver key after input/guard checks;corrected summary,production code unchanged",
+    "documentation": {
+      "local_files": 8,
+      "links_and_anchors_checked": 266,
+      "errors": 0,
+      "layout_tests": "previous3passed;asserted layout clauses unchanged,not repeated"
+    }
+  },
+  "actual_numerical_work": {
+    "dfn_models_built": 0,
+    "integrations": 0,
+    "consistent_ic_solves": 0,
+    "algebraic_solves": 0,
+    "native_idaklu_solve_calls": 0,
+    "rpt_or_m_attempts": 0
+  },
+  "proposed_budget": {
+    "baseline_rpt_batch_attempts": 0,
+    "candidate_rpt_batch_attempts": 1,
+    "maximum_rpt_steps": 4,
+    "full_rpt_protocol_attempts": 0,
+    "m_cycles": 0,
+    "resource_scope": {
+      "partition": "CPUcompute",
+      "cpus_per_task": 4,
+      "job_time_limit": "24:00:00",
+      "requeue": false
+    },
+    "includes_original_consistent_initialisation": true,
+    "first_failure_stops": true,
+    "retry_or_replacement": false,
+    "posterior_training": false,
+    "default_production_solver_changed": false
+  },
+  "command_not_executed": [
+    "sbatch",
+    "slurm/joule_mj1_7d_rpt_diagnostic.sbatch",
+    "configs/joule_mj1_7d_rpt_ocp_probe.json",
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe"
+  ],
+  "retention": {
+    "new_cli_files": 0,
+    "new_slurm_files": 0,
+    "new_test_files": 0,
+    "new_config": "configs/joule_mj1_7d_rpt_ocp_probe.json",
+    "new_output_directory_contents": [
+      "README.md"
+    ],
+    "source_states_or_logs_deleted": false,
+    "historical_contracts_or_reports_changed": false,
+    "scratch_created": false,
+    "root_user_document_compression_preserved_unstaged": true
+  },
+  "parameter_truth_available": false,
+  "verdict_emitted": false,
+  "source_matched": false,
+  "root_cause_proven": false
+}
