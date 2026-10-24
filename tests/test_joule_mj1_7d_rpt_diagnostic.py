@@ -357,6 +357,7 @@ def test_legacy_consumed_diagnostic_budget_remains_closed():
 @pytest.mark.parametrize("config_name,job_id", [
     ("joule_mj1_7d_rpt_solver_comparison.json", "39149"),
     ("joule_mj1_7d_rpt_idaklu_failure_context.json", "39150"),
+    ("joule_mj1_7d_rpt_derivative_context.json", "39262"),
 ])
 def test_consumed_idaklu_budget_rejects_before_versions_inputs_or_output(
     tmp_path, monkeypatch, config_name, job_id,
