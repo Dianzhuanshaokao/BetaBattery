@@ -2,7 +2,7 @@
 
 ## 状态与范围
 
-experimental：入口25cfee5及准备核验已交付，实际DFN重建/求值未批准。复用[现有静态CLI](../../../../../scripts/joule_mj1_7d_failure_equations.py)与Slurm，不新增模拟入口；[当前合同](../../../../../configs/joule_mj1_7d_expression_precision.json)执行批准为false。
+experimental：入口25cfee5及准备核验已交付；2026-10-24用户已明确批准本次独立静态审计，尚待提交。复用[现有静态CLI](../../../../../scripts/joule_mj1_7d_failure_equations.py)与Slurm，不新增模拟入口；[当前合同](../../../../../configs/joule_mj1_7d_expression_precision.json)执行批准为true，仅限一次CPUcompute/4CPU/1h、no-requeue重建与同点求值。
 
 [准备证据](../dfn_expression_audit_readiness.json)：库20项、CLI51项定向回归及语法检查通过；实际10输入、50项原运行源码（48项未变、2项明确登记非物理差异）、33项原物理输入及安装环境核验通过。准备检查发现并修正两个安装源码路径，新增回归先失败再通过，实际四文件哈希成功。真实未批准CLI于输出/构建前拒绝，旧39153预算仍拒绝。六状态算术接口检查仅验证真实Symbol/CasADi接线，非原DFN验收。
 
@@ -10,7 +10,7 @@ experimental：入口25cfee5及准备核验已交付，实际DFN重建/求值未
 
 只重建原四步实验，选择原REST模型；一次保存点、无状态扰动，0积分/0代数与一致初值求解/0RPT/0M/0训练。不读取pickle、不修/重排状态。原生pybammsolvers Function未暴露独立数值调用接口，本入口不调用native solver/setup，也不声称比较了native IDA残差。
 
-输出只描述同一输入的表达式差值和高精度参照的输入匹配资格，不设atol/物理通过阈值，不把RHS当ODE残差或条件数当Newton因果证明。构建/求值预算需入口完成验证后另批；当前目录仅本README。
+输出只描述同一输入的表达式差值和高精度参照的输入匹配资格，不设atol/物理通过阈值，不把RHS当ODE残差或条件数当Newton因果证明。准备报告保留批准前快照，本次批准不复用39153/39154预算；当前目录仅本README。
 
 ## 已完成的只读路径核对
 
