@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from decimal import Decimal, InvalidOperation, localcontext
+import hashlib
 import math
 import numbers
 from typing import Any
@@ -733,3 +734,329 @@ def audit_native_return_state(
         "parameter_truth_available": False, "verdict_emitted": False,
         "state_modified": False,
     }
+
+
+def _raw_vector_field(field: Any, label: str) -> tuple[tuple[int, ...], int]:
+    if (not isinstance(field, Mapping) or field.get("available") is not True
+            or field.get("supported") is not True or field.get("numeric_dtype") is not True):
+        raise ValueError(f"{label} native array metadata is unavailable or unsupported")
+    shape = field.get("shape")
+    if (not isinstance(shape, list) or not shape
+            or any(isinstance(value, bool) or not isinstance(value, numbers.Integral)
+                   or int(value) <= 0 for value in shape)):
+        raise ValueError(f"{label} native array shape is invalid")
+    shape_tuple = tuple(int(value) for value in shape)
+    if len(shape_tuple) > 2:
+        raise ValueError(f"{label} native array shape has an unsupported layout")
+    try:
+        dtype = np.dtype(field.get("dtype"))
+    except (TypeError, ValueError) as error:
+        raise ValueError(f"{label} native array dtype is invalid") from error
+    if dtype.kind not in {"f", "i", "u"} or dtype.itemsize > 8:
+        raise ValueError(f"{label} native array dtype is unsupported")
+    size = field.get("size")
+    if (isinstance(size, bool) or not isinstance(size, numbers.Integral)
+            or int(size) != math.prod(shape_tuple)):
+        raise ValueError(f"{label} native array size does not match its shape")
+    return shape_tuple, int(size)
+
+
+def _last_raw_vector(field: Any, label: str, expected_size: int) -> tuple[np.ndarray, str]:
+    if not isinstance(field, Mapping):
+        raise ValueError(f"{label} native field is missing")
+    last = field.get("last_state")
+    if (not isinstance(last, Mapping) or last.get("layout") != "(t, n_states)"
+            or last.get("sample_scope") != "one_returned_last_time_row"):
+        raise ValueError(f"{label} last returned state layout is invalid")
+    values = last.get("raw_scaled_values")
+    if not isinstance(values, list) or len(values) != expected_size:
+        raise ValueError(f"{label} last returned state count does not match metadata")
+    finite_count, nonfinite_count = last.get("finite_count"), last.get("nonfinite_count")
+    if (isinstance(finite_count, bool) or not isinstance(finite_count, numbers.Integral)
+            or int(finite_count) != expected_size
+            or isinstance(nonfinite_count, bool)
+            or not isinstance(nonfinite_count, numbers.Integral)
+            or int(nonfinite_count) != 0):
+        raise ValueError(f"{label} last returned state finite metadata is inconsistent")
+    try:
+        vector = np.asarray([_finite(value) for value in values], dtype=np.float64)
+    except ValueError as error:
+        raise ValueError(f"{label} last returned state must contain only finite values") from error
+    return vector, str(last["layout"])
+
+
+def _returned_state_and_derivative(
+    failure_context: Mapping[str, Any], model: Any,
+) -> tuple[float, np.ndarray, np.ndarray, dict[str, Any]]:
+    if not isinstance(failure_context, Mapping):
+        raise ValueError("failure_context must be a mapping")
+    raw = failure_context.get("raw_solution")
+    if not isinstance(raw, Mapping):
+        raise ValueError("failure context has no raw solution")
+    time_field = raw.get("t")
+    time_shape, time_size = _raw_vector_field(time_field, "time")
+    if len(time_shape) != 1:
+        raise ValueError("native returned time must have a one-dimensional shape")
+    if not isinstance(time_field, Mapping):
+        raise ValueError("native returned time metadata is missing")
+    try:
+        returned_time = _finite(time_field.get("last_value"))
+    except ValueError as error:
+        raise ValueError("native returned time must be finite") from error
+    time_tail = time_field.get("tail_values")
+    if (not isinstance(time_tail, list) or not time_tail
+            or _finite(time_tail[-1]) != returned_time):
+        raise ValueError("native returned time tail does not match its last value")
+
+    saved_model = failure_context.get("model")
+    state_count = saved_model.get("state_count") if isinstance(saved_model, Mapping) else None
+    if (isinstance(state_count, bool) or not isinstance(state_count, numbers.Integral)
+            or not 0 < int(state_count) <= _MAX_STATES):
+        raise ValueError("captured model state count is unavailable or exceeds the state bound")
+    state_count = int(state_count)
+    try:
+        model_state_count = model.len_rhs_and_alg
+    except AttributeError as error:
+        raise ValueError("discretised model state count is unavailable") from error
+    if (isinstance(model_state_count, bool)
+            or not isinstance(model_state_count, numbers.Integral)):
+        raise ValueError("discretised model state count is invalid")
+    model_state_count = int(model_state_count)
+    if model_state_count != state_count:
+        raise ValueError("captured and discretised model state counts do not match")
+
+    y_field, yp_field = raw.get("y"), raw.get("yp")
+    if not isinstance(y_field, Mapping):
+        raise ValueError("native y state field is missing")
+    if not isinstance(yp_field, Mapping):
+        raise ValueError("native yp derivative field is missing")
+    y_shape, y_size = _raw_vector_field(y_field, "y")
+    yp_shape, yp_size = _raw_vector_field(yp_field, "yp")
+    if y_shape != yp_shape:
+        raise ValueError("native y and yp shapes do not match")
+    if y_size != yp_size or y_size != time_size * state_count:
+        raise ValueError("native y/yp sizes do not match time and state counts")
+    if y_shape not in {(time_size * state_count,), (time_size, state_count)}:
+        raise ValueError("native y and yp shapes do not match time and state layout")
+
+    y_last, y_layout = _last_raw_vector(y_field, "y", state_count)
+    yp_last, yp_layout = _last_raw_vector(yp_field, "yp", state_count)
+    if y_layout != yp_layout:
+        raise ValueError("native y and yp last-state layouts do not match")
+    return returned_time, y_last, yp_last, {
+        "native_returned_time_s": returned_time,
+        "time_shape": list(time_shape),
+        "time_size": time_size,
+        "state_count": state_count,
+        "y_shape": list(y_shape),
+        "yp_shape": list(yp_shape),
+        "state_layout": y_layout,
+        "sample_scope": "one_returned_last_time_row",
+    }
+
+
+def _mass_matrix_snapshot(model: Any, state_count: int, differential_count: int):
+    try:
+        entries = model.mass_matrix.entries
+    except Exception as error:
+        raise ValueError("discretised model mass_matrix.entries is unavailable") from error
+    shape = getattr(entries, "shape", None)
+    try:
+        shape_tuple = tuple(int(value) for value in shape)
+    except (TypeError, ValueError) as error:
+        raise ValueError("discretised mass matrix shape is unavailable") from error
+    if shape_tuple != (state_count, state_count):
+        raise ValueError("discretised mass matrix must be state_count by state_count")
+
+    representation = "sparse" if callable(getattr(entries, "tocoo", None)) else "dense"
+    toarray = getattr(entries, "toarray", None)
+    try:
+        matrix_data = toarray() if callable(toarray) else entries
+        matrix = np.asarray(matrix_data)
+    except Exception as error:
+        raise ValueError("discretised mass matrix entries cannot be read") from error
+    if (matrix.shape != (state_count, state_count)
+            or matrix.dtype.kind not in {"f", "i", "u"} or matrix.dtype.itemsize > 8):
+        raise ValueError("discretised mass matrix entries have an unsupported shape or dtype")
+    matrix = np.asarray(matrix, dtype=np.float64).copy()
+    if not np.isfinite(matrix).all():
+        raise ValueError("discretised mass matrix must contain only finite values")
+    if not np.all(matrix[differential_count:, :] == 0.0):
+        raise ValueError("discretised mass matrix algebraic bottom rows must be all zero")
+
+    rows, columns = np.nonzero(matrix)
+    values = matrix[rows, columns]
+    digest = hashlib.sha256()
+    digest.update(np.asarray(shape_tuple, dtype="<i8").tobytes())
+    digest.update(np.ascontiguousarray(matrix, dtype="<f8").tobytes(order="C"))
+    diagonal = np.diag(matrix)
+    diagonal_summary = _stats(diagonal, include_values=False)
+    diagonal_summary["nonzero_count"] = int(np.count_nonzero(diagonal))
+    record: dict[str, Any] = {
+        "shape": list(shape_tuple),
+        "nnz": int(values.size),
+        "representation": representation,
+        "fingerprint_sha256": digest.hexdigest(),
+        "fingerprint_algorithm": "sha256(shape_i64_le || dense_f64_le_c_order)",
+        "algebraic_bottom_rows_zero": True,
+        "differential_row_count": differential_count,
+        "algebraic_row_count": state_count - differential_count,
+        "diagonal_summary": diagonal_summary,
+    }
+    if values.size <= 2048:
+        record["coo"] = {
+            "row": [int(value) for value in rows],
+            "column": [int(value) for value in columns],
+            "value": [float(value) for value in values],
+        }
+    else:
+        record["coo_omitted_reason"] = "nonzero_count_exceeds_2048"
+    return matrix, record
+
+
+def audit_native_returned_residuals(
+    *, model: Any, failure_context: Mapping[str, Any], inputs: dict[str, numbers.Real],
+    reference_equations: Mapping[str, Any], scalar_precision_reference: Mapping[str, Any],
+    pybamm_module: Any = None, casadi_module: Any = None,
+) -> dict[str, Any]:
+    """Evaluate custom unweighted static residuals at a captured native y/yp row.
+
+    The result is F=[(M @ yp)[:nrhs] - rhs; g] for the already discretised
+    model. It is not an IDA weighted residual, a failed Newton state, an atol
+    comparison, or a physical acceptance result.
+    """
+    _, state, derivative, point = _returned_state_and_derivative(
+        failure_context, model
+    )
+    try:
+        differential_count = model.len_rhs
+    except AttributeError as error:
+        raise ValueError("discretised differential state count is unavailable") from error
+    if (isinstance(differential_count, bool)
+            or not isinstance(differential_count, numbers.Integral)
+            or not 0 <= int(differential_count) <= state.size):
+        raise ValueError("discretised differential state count is invalid")
+    differential_count = int(differential_count)
+    mass_matrix, mass_matrix_report = _mass_matrix_snapshot(
+        model, state.size, differential_count
+    )
+    with np.errstate(over="ignore", invalid="ignore"):
+        mass_times_yp = mass_matrix @ derivative
+
+    if pybamm_module is None:
+        import pybamm as pybamm_module
+    expression_report = audit_native_expression_backends(
+        model=model,
+        failure_context=failure_context,
+        inputs=inputs,
+        reference_equations=reference_equations,
+        scalar_precision_reference=scalar_precision_reference,
+        pybamm_module=pybamm_module,
+        casadi_module=casadi_module,
+    )
+    expression_only = {
+        "available": False,
+        "reason": "expression_backend_does_not_compute_residuals",
+        "detail": "returned yp and the custom static residual are reported by the parent audit",
+    }
+    for expression_stage in (expression_report, expression_report.get("symbol_audit")):
+        if isinstance(expression_stage, dict):
+            for name in ("ode_residual", "full_dae_residual"):
+                expression_stage[name] = dict(expression_only)
+    captured_model = failure_context.get("model")
+    actual_model = _model(model, pybamm_module)
+    captured_slices = _metadata(captured_model, "captured", state.size)
+    discretised_slices = _metadata(actual_model, "discretised", state.size)
+    metadata_gate = {
+        "passed": captured_slices == discretised_slices,
+        "state_count": state.size,
+        "captured_y_slices": captured_slices,
+        "discretised_y_slices": discretised_slices,
+        "scale_reference_metadata_matched": captured_slices == discretised_slices,
+    }
+
+    report: dict[str, Any] = {
+        "schema": "joule_mj1_failure_returned_residuals_audit.v1",
+        "status": "returned_residuals_incomplete",
+        "point": {**point, "point_unmodified": True},
+        "model_metadata_gate": metadata_gate,
+        "native_yp": {
+            "source": "raw_solution.yp.last_state.raw_scaled_values",
+            "raw_scaled": True,
+            **_stats(derivative),
+        },
+        "mass_matrix": mass_matrix_report,
+        "mass_matrix_times_yp": _stats(mass_times_yp),
+        "residual_definition": "custom_unweighted_static_F=[(M@yp)[:nrhs]-rhs;g]",
+        "backend_residuals": {
+            "symbol": _unavailable("complete_backend_comparison_not_available"),
+            "casadi": _unavailable("complete_backend_comparison_not_available"),
+        },
+        "expression_backend_audit": expression_report,
+        "native_backend_evaluated": False,
+        "native_ida_weighted_residual": _unavailable(
+            "ida_weights_and_failed_newton_state_are_not_available"
+        ),
+        "atol_comparison_performed": False,
+        "physical_acceptance_evaluated": False,
+        "operations": {
+            "integration_count": 0,
+            "initial_condition_solve_count": 0,
+            "algebraic_solve_count": 0,
+        },
+        "parameter_truth_available": False,
+        "verdict_emitted": False,
+        "source_matched": False,
+        "state_modified": False,
+    }
+    if (expression_report.get("status") != "casadi_expressions_evaluated"
+            or metadata_gate["passed"] is not True):
+        return report
+
+    symbol_audit = expression_report.get("symbol_audit")
+    if not isinstance(symbol_audit, Mapping):
+        return report
+    symbol_rhs = _reported_values(symbol_audit.get("rhs", {}), "Symbol RHS")
+    symbol_algebraic = _reported_values(symbol_audit.get("algebraic", {}), "Symbol algebraic")
+    casadi_rhs_record = expression_report.get("comparisons", {}).get("rhs", {}).get("casadi")
+    casadi_alg_record = expression_report.get("comparisons", {}).get("algebraic", {}).get("casadi")
+    if not isinstance(casadi_rhs_record, Mapping) or not isinstance(casadi_alg_record, Mapping):
+        return report
+    casadi_rhs = _reported_values(casadi_rhs_record, "CasADi RHS")
+    casadi_algebraic = _reported_values(casadi_alg_record, "CasADi algebraic")
+    if (symbol_rhs.size != differential_count or casadi_rhs.size != differential_count
+            or symbol_algebraic.size != state.size - differential_count
+            or casadi_algebraic.size != state.size - differential_count):
+        report["backend_residuals"] = {
+            "symbol": _unavailable("equation_block_sizes_do_not_match_mass_matrix"),
+            "casadi": _unavailable("equation_block_sizes_do_not_match_mass_matrix"),
+        }
+        return report
+
+    with np.errstate(over="ignore", invalid="ignore"):
+        symbol_differential = mass_times_yp[:differential_count] - symbol_rhs
+        casadi_differential = mass_times_yp[:differential_count] - casadi_rhs
+    symbol_static = np.concatenate((symbol_differential, symbol_algebraic))
+    casadi_static = np.concatenate((casadi_differential, casadi_algebraic))
+    report["backend_residuals"] = {
+        "symbol": {
+            "differential_residual": _stats(symbol_differential),
+            "algebraic_residual": _stats(symbol_algebraic),
+            "custom_static_F": _stats(symbol_static),
+        },
+        "casadi": {
+            "differential_residual": _stats(casadi_differential),
+            "algebraic_residual": _stats(casadi_algebraic),
+            "custom_static_F": _stats(casadi_static),
+        },
+    }
+    both_finite = bool(
+        np.isfinite(mass_times_yp).all()
+        and np.isfinite(symbol_static).all()
+        and np.isfinite(casadi_static).all()
+    )
+    report["status"] = (
+        "returned_residuals_evaluated" if both_finite
+        else "returned_residuals_incomplete"
+    )
+    return report

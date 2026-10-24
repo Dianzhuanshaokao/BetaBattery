@@ -8,6 +8,7 @@ import pytest
 from degradation.joule_mj1_failure_equations import (
     PRECISION_VARIABLE_NAMES,
     audit_native_expression_backends,
+    audit_native_returned_residuals,
     audit_native_return_state,
 )
 from degradation.joule_mj1_idaklu_diagnostic import _model
@@ -129,6 +130,44 @@ def _context(model, values=None):
     }
 
 
+def _with_returned_yp(context, values, *, shape=(4,), layout="(t, n_states)"):
+    context["raw_solution"]["t"].update(
+        available=True, supported=True,
+        shape=[1], dtype="float64", size=1, numeric_dtype=True,
+        sample_scope="last_up_to_8_native_returned_samples",
+        tail_values=[12.5], tail_hex=[float(12.5).hex()],
+    )
+    context["raw_solution"]["y"].update(
+        available=True, supported=True, shape=list(shape), dtype="float64",
+        size=4, numeric_dtype=True,
+    )
+    context["raw_solution"]["yp"] = {
+        "available": True,
+        "supported": True,
+        "shape": list(shape),
+        "dtype": "float64",
+        "size": 4,
+        "numeric_dtype": True,
+        "last_state": {
+            "layout": layout,
+            "sample_scope": "one_returned_last_time_row",
+            "raw_scaled_values": list(values),
+            "finite_count": len(values),
+            "nonfinite_count": 0,
+        },
+    }
+    return context
+
+
+def _returned_residual_case(casadi, mass_matrix):
+    model = _precision_model(casadi)
+    model.mass_matrix = SimpleNamespace(entries=mass_matrix)
+    context = _with_returned_yp(_context(model), [0.5, 1.0, 7.0, 11.0])
+    inputs = {"Current function [A]": 3.0}
+    reference = _reference_equations(model, context, inputs)
+    return model, context, inputs, reference
+
+
 _PRECISION_BASE_NODES = (
     {
         "node_index": 0, "sto": 0.3191147539634491,
@@ -246,6 +285,7 @@ def test_evaluates_bounded_equations_and_keeps_alias_rows_separate():
     assert result["schema"] == "joule_mj1_failure_equations_audit.v1"
     assert result["status"] == "equations_evaluated"
     assert result["ode_residual"]["available"] is False
+    assert result["ode_residual"]["reason"] == "native_yp_not_saved"
     assert result["full_dae_residual"]["available"] is False
     assert result["rhs"]["size"] == 2
     assert result["rhs"]["finite_count"] == 1
@@ -625,3 +665,186 @@ def test_unavailable_expression_comparison_is_not_reported_as_completed(issue):
     assert result["casadi_expression_backend_evaluated"] is True
     assert result["parameter_truth_available"] is False
     assert result["verdict_emitted"] is False
+
+
+def test_returned_residuals_use_full_mass_matrix_times_yp_for_both_backends():
+    casadi = pytest.importorskip("casadi")
+    dense_mass = np.asarray([
+        [2.0, 1.0, 0.0, 3.0],
+        [0.0, 4.0, 2.0, 0.0],
+        [0.0, 0.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0, 0.0],
+    ])
+    model, context, inputs, reference = _returned_residual_case(casadi, dense_mass)
+    original_context = copy.deepcopy(context)
+
+    dense = audit_native_returned_residuals(
+        model=model,
+        failure_context=context,
+        inputs=inputs,
+        reference_equations=reference,
+        scalar_precision_reference=_precision_reference(),
+        pybamm_module=FakePybamm,
+        casadi_module=casadi,
+    )
+
+    assert dense["status"] == "returned_residuals_evaluated"
+    assert dense["point"]["point_unmodified"] is True
+    assert dense["operations"] == {
+        "integration_count": 0,
+        "initial_condition_solve_count": 0,
+        "algebraic_solve_count": 0,
+    }
+    assert dense["mass_matrix"]["shape"] == [4, 4]
+    assert dense["mass_matrix"]["nnz"] == 5
+    assert dense["mass_matrix"]["algebraic_bottom_rows_zero"] is True
+    assert dense["mass_matrix_times_yp"]["values"] == [35.0, 18.0, 0.0, 0.0]
+    for backend in ("symbol", "casadi"):
+        residuals = dense["backend_residuals"][backend]
+        assert residuals["differential_residual"]["values"] == [21.5, 12.0]
+        assert residuals["algebraic_residual"]["values"] == [7.0, 3.0]
+        assert residuals["custom_static_F"]["values"] == [21.5, 12.0, 7.0, 3.0]
+    assert dense["expression_backend_audit"]["casadi_function_evaluation_count"] == 1
+    for stage in (
+        dense["expression_backend_audit"],
+        dense["expression_backend_audit"]["symbol_audit"],
+    ):
+        for key in ("ode_residual", "full_dae_residual"):
+            assert stage[key]["available"] is False
+            assert stage[key]["reason"] == "expression_backend_does_not_compute_residuals"
+            assert "returned yp" in stage[key]["detail"]
+            assert "native_yp_not_saved" not in stage[key]["reason"]
+    assert dense["native_ida_weighted_residual"]["available"] is False
+    assert dense["native_backend_evaluated"] is False
+    assert dense["atol_comparison_performed"] is False
+    assert dense["physical_acceptance_evaluated"] is False
+    assert dense["parameter_truth_available"] is False
+    assert dense["verdict_emitted"] is False
+    assert dense["source_matched"] is False
+    json.dumps(dense, allow_nan=False)
+
+    scipy_sparse = pytest.importorskip("scipy.sparse")
+    model, context, inputs, reference = _returned_residual_case(
+        casadi, scipy_sparse.csr_matrix(dense_mass)
+    )
+    sparse = audit_native_returned_residuals(
+        model=model,
+        failure_context=context,
+        inputs=inputs,
+        reference_equations=reference,
+        scalar_precision_reference=_precision_reference(),
+        pybamm_module=FakePybamm,
+        casadi_module=casadi,
+    )
+    assert sparse["mass_matrix"]["representation"] == "sparse"
+    assert sparse["mass_matrix"]["fingerprint_sha256"] == dense["mass_matrix"]["fingerprint_sha256"]
+    assert sparse["mass_matrix_times_yp"]["values"] == dense["mass_matrix_times_yp"]["values"]
+    assert sparse["backend_residuals"] == dense["backend_residuals"]
+    assert context == original_context
+
+
+@pytest.mark.parametrize(
+    "issue, message",
+    [
+        ("missing", "yp"),
+        ("nonfinite", "finite"),
+        ("wrong_n", "state count"),
+        ("wrong_shape", "shape"),
+        ("wrong_layout", "layout"),
+        ("time_shape", "time"),
+        ("algebraic_mass", "algebraic"),
+        ("mass_shape", "mass matrix"),
+        ("mass_nonfinite", "finite"),
+    ],
+)
+def test_returned_residual_audit_rejects_unqualified_yp_or_mass_matrix(issue, message):
+    casadi = pytest.importorskip("casadi")
+    mass = np.diag([2.0, 3.0, 0.0, 0.0])
+    model, context, inputs, reference = _returned_residual_case(casadi, mass)
+    if issue == "missing":
+        del context["raw_solution"]["yp"]
+    elif issue == "nonfinite":
+        context["raw_solution"]["yp"]["last_state"]["raw_scaled_values"][1] = None
+    elif issue == "wrong_n":
+        context["raw_solution"]["yp"]["last_state"]["raw_scaled_values"] = [1.0, 2.0, 3.0]
+    elif issue == "wrong_shape":
+        context["raw_solution"]["yp"]["shape"] = [1, 4]
+    elif issue == "wrong_layout":
+        context["raw_solution"]["yp"]["last_state"]["layout"] = "(n_states, t)"
+    elif issue == "time_shape":
+        context["raw_solution"]["t"]["shape"] = [2]
+        context["raw_solution"]["t"]["size"] = 2
+    elif issue == "algebraic_mass":
+        mass[2, 0] = 1.0
+    elif issue == "mass_shape":
+        model.mass_matrix.entries = np.zeros((3, 4))
+    elif issue == "mass_nonfinite":
+        mass[0, 0] = np.inf
+
+    with pytest.raises(ValueError, match=message):
+        audit_native_returned_residuals(
+            model=model,
+            failure_context=context,
+            inputs=inputs,
+            reference_equations=reference,
+            scalar_precision_reference=_precision_reference(),
+            pybamm_module=FakePybamm,
+            casadi_module=casadi,
+        )
+
+
+def test_incomplete_reference_comparison_never_marks_returned_residuals_complete():
+    casadi = pytest.importorskip("casadi")
+    mass = np.diag([2.0, 3.0, 0.0, 0.0])
+    model, context, inputs, reference = _returned_residual_case(casadi, mass)
+    reference["rhs"]["values"][0] = np.nextafter(13.5, np.inf)
+
+    result = audit_native_returned_residuals(
+        model=model,
+        failure_context=context,
+        inputs=inputs,
+        reference_equations=reference,
+        scalar_precision_reference=_precision_reference(),
+        pybamm_module=FakePybamm,
+        casadi_module=casadi,
+    )
+
+    assert result["status"] == "returned_residuals_incomplete"
+    assert result["expression_backend_audit"]["status"] == "reference_mismatch"
+    assert result["backend_residuals"]["symbol"]["available"] is False
+    assert result["backend_residuals"]["casadi"]["available"] is False
+
+
+@pytest.mark.parametrize("overflow_case", ["mass_product", "residual_difference"])
+def test_nonfinite_mass_product_or_difference_never_marks_returned_residuals_complete(
+    overflow_case,
+):
+    casadi = pytest.importorskip("casadi")
+    mass = np.zeros((4, 4))
+    mass[0, 0] = 1e308
+    model, context, inputs, _ = _returned_residual_case(casadi, mass)
+    if overflow_case == "mass_product":
+        context["raw_solution"]["yp"]["last_state"]["raw_scaled_values"][0] = 2.0
+    else:
+        context["raw_solution"]["yp"]["last_state"]["raw_scaled_values"][0] = 1.0
+        model.concatenated_rhs.values = [-1e308, 6.0]
+        model.concatenated_rhs.casadi_builder = (
+            lambda *, t, y, inputs: casadi.vertcat(-1e308, 6.0)
+        )
+    reference = _reference_equations(model, context, inputs)
+
+    result = audit_native_returned_residuals(
+        model=model,
+        failure_context=context,
+        inputs=inputs,
+        reference_equations=reference,
+        scalar_precision_reference=_precision_reference(),
+        pybamm_module=FakePybamm,
+        casadi_module=casadi,
+    )
+
+    assert result["status"] == "returned_residuals_incomplete"
+    assert result["expression_backend_audit"]["status"] == "casadi_expressions_evaluated"
+    assert result["native_ida_weighted_residual"]["available"] is False
+    assert result["backend_residuals"]["symbol"]["custom_static_F"]["nonfinite_count"] > 0
+    assert result["backend_residuals"]["casadi"]["custom_static_F"]["nonfinite_count"] > 0

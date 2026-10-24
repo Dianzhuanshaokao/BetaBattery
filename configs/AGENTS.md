@@ -6,6 +6,8 @@
 
 ## 名义RPT方法与独立验证预算
 
+`joule_mj1_7d_returned_residual.json`为当前未批准的返回态静态残差合同；只读继承已关闭39155合同的输入/重建信息，另绑39262配对y/yp和终态及39155比较/终态，不复活旧授权。新量为实际质量矩阵参与的自定义未加权F=[M_d@yp−rhs;g]，不是native IDA加权残差。固定一重建/一点、0积分/代数及IC求解/native调用/RPT/M，4CPU/1h/no-requeue，不改/重排状态或训练；三项固定源码工程差异逐SHA登记，旧用途仍保持原白名单。资格与唯一索引见[返回态残差审计](../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_derivative_context/returned_residual_audit/README.md)。
+
 `joule_mj1_7d_rpt_derivative_context.json`为39262已关闭的配对y/yp观测合同，用户批准的单次运行现已失败终态并耗尽预算，复用原单批CLI/Slurm，另绑已关闭39150与39155的证据。区别于历史只保存yp数组元数据的合同：在原SolverError之后记录同一末返回时刻的有界状态/导数，以补后续残差审计的输入缺口；不改算法或求残差。固定同一39065接受态、batch1一次至多四步、原36选项/容差/物理门；每行≤512项，0整场RPT/0M、无修复/重试/训练，CPUcompute/4CPU/24h/no-requeue。execution_approved=false且budget_consumed已登记，末返回y/yp已捕获但不作为物理通过；见[唯一索引](../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_derivative_context/README.md)。旧合同/产物均为冻结历史，不双向维护。
 
 `joule_mj1_7d_expression_precision.json`为39155已关闭的静态表达式比较合同；用户批准的独立CPUcompute/4CPU/1h、no-requeue单次预算已消耗，execution_approved=false且budget_consumed登记；复用原静态CLI/Slurm。区别于已关闭39153只报告Symbol方程值的历史合同：新合同增加39153方程/终态和标量高精度参照SHA链，固定原39150同一行，比较RHS/g及三项变量的Symbol/CasADi表达式；不是更换solver常数或复用旧预算。原物理源保持，仅两项已登记工程差异按reference/current SHA精确核对。0积分/0代数或IC求解/0RPT/0M，不扰动或修复状态，不调用native solver；来源及资格见[唯一输出子目录](../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/README.md)。

@@ -591,3 +591,280 @@ def test_single_static_audit_publishes_no_simulation_or_restart(tmp_path, monkey
     assert not list(output.glob("*.pkl"))
     with pytest.raises(FileExistsError):
         module.main(["--config", str(path), "--output-dir", str(output)])
+
+
+def returned_residual_contract():
+    return json.loads((module.PROJECT_ROOT / "configs/joule_mj1_7d_returned_residual.json").read_text())
+
+
+def _returned_point_context(*, job_id, y_values, t_hex="0x1.8895164720c61p+11", t_value=3140.658969463359,
+                            include_yp=False):
+    row = {
+        "layout": "(t, n_states)",
+        "sample_scope": "one_returned_last_time_row",
+        "physical_units_applied": False,
+        "acceptance_check_performed": False,
+        "finite_count": 185,
+        "nonfinite_count": 0,
+        "sha256": "a" * 64,
+        "raw_scaled_values": list(y_values),
+    }
+    model = {
+        "available": True,
+        "state_count": 185,
+        "y_slices_truncated": False,
+        "y_slices": [{
+            "name": "synthetic state",
+            "reference": {"available": True, "value": 0.0},
+            "scale": {"available": True, "value": 1.0},
+            "slices": [{"start": 0, "stop": 185, "step": None}],
+        }],
+    }
+    raw_solution = {
+        "flag": {"available": True, "value": -4},
+        "t": {
+            "available": True, "numeric_dtype": True, "shape": [3021837],
+            "size": 3021837, "nonfinite_count": 0, "last_hex": t_hex,
+            "last_value": t_value,
+        },
+        "y": {"available": True, "last_state": row},
+    }
+    if include_yp:
+        yp_row = {**row, "sha256": "b" * 64, "raw_scaled_values": [0.0] * 185}
+        raw_solution["yp"] = {
+            "available": True, "last_state_reason": "captured", "last_state": yp_row,
+        }
+    return {
+        "schema": "joule_mj1_idaklu_failure_context.v1" if include_yp else "legacy",
+        "job_id": job_id,
+        "status": "captured",
+        "raw_solution": raw_solution,
+        "model": model,
+    }
+
+
+def test_returned_residual_contract_is_a_new_closed_budget_scope():
+    c = returned_residual_contract()
+    module._validate_returned_residual_contract(c)
+    assert c["execution_approved"] is False
+    assert c["execution_authorization"] is None
+    assert c["budget_consumed"] is False
+    assert c["static_residual_definition"] == "F=[M_d @ yp - rhs; g]"
+    assert c["residual_weighting"] == "unweighted"
+    assert c["native_idaklu_calls"] == 0
+    assert c["resource_scope"]["requeue"] is False
+
+
+@pytest.mark.parametrize("field,value", [
+    ("purpose", "cell_1_saved_native_expression_precision_audit"),
+    ("source_job_id", "39150"),
+    ("reconstruction_attempts", 2),
+    ("returned_residual_evaluation_attempts", 2),
+    ("ode_solves", 1),
+    ("algebraic_solves", 1),
+    ("consistent_initialisation_solves", 1),
+    ("native_idaklu_calls", 1),
+    ("rpt_batch_attempts", 1),
+    ("m_cycle_attempts", 1),
+    ("retry_allowed", True),
+    ("state_repair_authorized", True),
+    ("posterior_training_authorized", True),
+    ("parameter_truth_available", True),
+    ("static_residual_definition", "IDA weighted residual"),
+    ("residual_weighting", "atol_weighted"),
+    ("state_reordering_allowed", True),
+])
+def test_returned_residual_contract_cannot_expand_scope(field, value):
+    c = returned_residual_contract()
+    c[field] = value
+    with pytest.raises(ValueError):
+        module._validate_returned_residual_contract(c)
+
+
+@pytest.mark.parametrize("change", ["drop_idaklu", "add_path", "old_two_path_allowlist", "reason"])
+def test_returned_residual_source_drift_is_a_fixed_three_path_allowlist(change):
+    c = returned_residual_contract()
+    drift = c["permitted_source_drift"]
+    if change == "drop_idaklu":
+        drift.pop("src/degradation/joule_mj1_idaklu_diagnostic.py")
+    elif change == "add_path":
+        drift["src/another_helper.py"] = next(iter(drift.values())).copy()
+    elif change == "old_two_path_allowlist":
+        drift.pop("scripts/joule_mj1_7d_rpt_diagnostic.py")
+    else:
+        drift["src/degradation/joule_mj1_idaklu_diagnostic.py"]["reason"] = "unregistered"
+    with pytest.raises(ValueError, match="permitted_source_drift|source drift"):
+        module._validate_returned_residual_contract(c)
+
+
+def test_returned_residual_contract_rejects_invalid_input_sha():
+    c = returned_residual_contract()
+    c["returned_failure_context_sha256"] = "z" * 64
+    with pytest.raises(ValueError, match="SHA"):
+        module._validate_returned_residual_contract(c)
+
+
+def test_returned_residual_budget_consumed_refuses_before_inputs_or_output(tmp_path, monkeypatch):
+    c = returned_residual_contract()
+    c["budget_consumed"] = {"slurm_job_id": "synthetic", "state": "FAILED"}
+    c["execution_approved"] = True
+    c["execution_authorization"] = {"source": "synthetic", "scope": "test only"}
+    path = tmp_path / "closed.json"
+    path.write_text(json.dumps(c))
+    monkeypatch.setattr(module, "_load_returned_residual_inputs",
+                        lambda c: pytest.fail("read consumed audit inputs"))
+    monkeypatch.setattr(module, "_reconstruct", lambda *a, **k: pytest.fail("built consumed model"))
+    output = tmp_path / "not_created"
+    with pytest.raises(ValueError, match="consumed"):
+        module.main(["--config", str(path), "--output-dir", str(output)])
+    assert not output.exists()
+
+
+def test_returned_residual_unapproved_main_stops_before_inputs_backend_or_output(tmp_path, monkeypatch):
+    path = tmp_path / "unapproved.json"
+    path.write_text(json.dumps(returned_residual_contract()))
+    monkeypatch.setattr(module, "_load_returned_residual_inputs",
+                        lambda c: pytest.fail("read before independent approval"))
+    monkeypatch.setattr(module, "_reconstruct", lambda *a, **k: pytest.fail("built before approval"))
+    monkeypatch.setattr(module.metadata, "version", lambda *a: pytest.fail("backend checked before approval"))
+    monkeypatch.setattr(module, "_require_compute_job", lambda: pytest.fail("scheduler checked before approval"))
+    output = tmp_path / "must_not_exist"
+    with pytest.raises(ValueError, match="execution_approved"):
+        module.main(["--config", str(path), "--output-dir", str(output)])
+    assert not output.exists()
+
+
+def test_returned_residual_base_contract_sha_is_checked_before_old_input_loading(tmp_path, monkeypatch):
+    c = returned_residual_contract()
+    base_path = tmp_path / module.RETURNED_RESIDUAL_BASE_CONTRACT
+    base_path.parent.mkdir(parents=True)
+    base_path.write_text("{}\n")
+    monkeypatch.setattr(module, "PROJECT_ROOT", tmp_path)
+    monkeypatch.setattr(module, "_load_precision_inputs",
+                        lambda *a, **k: pytest.fail("loaded old inputs after base SHA mismatch"))
+    with pytest.raises(ValueError, match="base expression contract SHA"):
+        module._load_returned_residual_inputs(c)
+
+
+def test_returned_point_pair_requires_exact_same_y_t_and_model_metadata():
+    values = [float(index) for index in range(185)]
+    original = _returned_point_context(job_id="39150", y_values=values)
+    returned = _returned_point_context(job_id="39262", y_values=values, include_yp=True)
+    expression = {
+        "status": "casadi_expressions_evaluated",
+        "source_job_id": "39150",
+        "source_matched": False,
+        "native_backend_evaluated": False,
+        "parameter_truth_available": False,
+        "verdict_emitted": False,
+        "failure_context_sha256": "c" * 64,
+        "casadi_function_bindings": {
+            "time_s": 3140.658969463359,
+            "state_shape": [185, 1],
+            "state_readonly": True,
+            "state_perturbation": 0.0,
+        },
+        "reference_comparison": {"matched": True},
+    }
+    module._validate_returned_point_pair(original, returned, expression)
+
+    changed_y = _returned_point_context(job_id="39262", y_values=values, include_yp=True)
+    changed_y["raw_solution"]["y"]["last_state"]["raw_scaled_values"][10] += 1.0
+    with pytest.raises(ValueError, match="differs"):
+        module._validate_returned_point_pair(original, changed_y, expression)
+
+    changed_metadata = _returned_point_context(job_id="39262", y_values=values, include_yp=True)
+    changed_metadata["model"]["y_slices"][0]["scale"]["value"] = 2.0
+    with pytest.raises(ValueError, match="differs"):
+        module._validate_returned_point_pair(original, changed_metadata, expression)
+
+    changed_time = _returned_point_context(job_id="39262", y_values=values, include_yp=True)
+    changed_time["raw_solution"]["t"]["last_hex"] = "0x1.0p+10"
+    with pytest.raises(ValueError, match="differs"):
+        module._validate_returned_point_pair(original, changed_time, expression)
+
+
+@pytest.mark.parametrize("report_status,expected_exit,expected_summary", [
+    ("returned_residuals_evaluated", 0, "returned_residuals_evaluated"),
+    ("returned_residuals_incomplete", 1, "audit_failed"),
+])
+def test_returned_residual_cli_counts_one_reconstruction_and_never_promotes_incomplete(
+    tmp_path, monkeypatch, report_status, expected_exit, expected_summary,
+):
+    from contextlib import nullcontext
+
+    c = returned_residual_contract()
+    c.update(
+        execution_approved=True,
+        execution_authorization={"source": "synthetic test fixture", "scope": "CLI unit test"},
+    )
+    path = tmp_path / "returned_residual.json"
+    path.write_text(json.dumps(c))
+    monkeypatch.setenv("SLURM_JOB_ID", "synthetic")
+    monkeypatch.setattr(module, "PROJECT_ROOT", tmp_path)
+    monkeypatch.setattr(module, "_require_compute_job", lambda: None)
+    monkeypatch.setattr(module, "corrected_spatial_averages", lambda: nullcontext())
+    monkeypatch.setattr(module.subprocess, "check_output", lambda *a, **k: "synthetic-head\n")
+    monkeypatch.setattr(module.metadata, "version", lambda package: {
+        "pybamm": "26.4.3", "pybammsolvers": "0.6.0", "casadi": "3.7.2", "numpy": "2.3.5",
+    }[package])
+    monkeypatch.setattr(module, "_installed_expression_source_hashes", lambda: {"synthetic.py": "a" * 64})
+    data = {
+        "failure_context": {"job": "39150"},
+        "returned_failure_context": {"job": "39262"},
+        "source_manifest": {"runtime_sources_sha256": {"src/physics.py": "a" * 64}},
+        "current_runtime_sources_sha256": {"src/physics.py": "b" * 64},
+        "returned_source_manifest": {"runtime_sources_sha256": {"src/physics.py": "b" * 64}},
+    }
+    monkeypatch.setattr(module, "_load_returned_residual_inputs", lambda config: data)
+    reconstruction_calls, audit_calls = [], []
+    monkeypatch.setattr(module, "_reconstruct", lambda *a, **k: (
+        reconstruction_calls.append((a, k)) or object(), {"start time": 3.0},
+        {"integrator_called": False, "consistent_initialisation_solved": False},
+    ))
+    def audit(**kwargs):
+        audit_calls.append(kwargs)
+        return {
+            "schema": "joule_mj1_failure_returned_residuals_audit.v1",
+            "status": report_status,
+            "native_backend_evaluated": False,
+            "parameter_truth_available": False,
+            "verdict_emitted": False,
+            "source_matched": False,
+            "physical_acceptance_evaluated": False,
+        }
+    monkeypatch.setattr(module, "_audit_returned_residuals", audit)
+    for source in (
+        "scripts/joule_mj1_7d_failure_equations.py",
+        "src/degradation/joule_mj1_failure_equations.py",
+        "slurm/joule_mj1_7d_failure_equations.sbatch",
+    ):
+        source_path = tmp_path / source
+        source_path.parent.mkdir(parents=True, exist_ok=True)
+        source_path.write_text("synthetic source\n")
+
+    output = tmp_path / "returned_residual_audit"
+    assert module.main(["--config", str(path), "--output-dir", str(output)]) == expected_exit
+    summary = json.loads((output / "summary.json").read_text())
+    report = json.loads((output / "returned_residuals.json").read_text())
+    assert summary["status"] == expected_summary
+    assert summary["reconstruction_attempts"] == 1
+    assert summary["returned_residual_evaluation_attempts"] == 1
+    assert summary["ode_solves"] == summary["algebraic_solves"] == 0
+    assert summary["consistent_initialisation_solves"] == summary["native_idaklu_calls"] == 0
+    assert summary["rpt_batch_attempts"] == summary["rpt_protocol_attempts"] == 0
+    assert summary["m_cycle_attempts"] == summary["retry_or_replacement_attempts"] == 0
+    assert summary["native_backend_evaluated"] is False
+    assert summary["state_modified"] is False
+    assert summary["parameter_truth_available"] is False
+    assert summary["verdict_emitted"] is False
+    assert summary["source_matched"] is False
+    assert summary["posterior_training_authorized"] is False
+    assert summary["state_repair_authorized"] is False
+    assert report["source_job_id"] == "39262"
+    assert report["native_backend_evaluated"] is False
+    assert report["parameter_truth_available"] is False
+    assert report["verdict_emitted"] is False
+    assert report["source_matched"] is False
+    assert len(reconstruction_calls) == len(audit_calls) == 1
+    assert audit_calls[0]["failure_context"] == data["returned_failure_context"]
