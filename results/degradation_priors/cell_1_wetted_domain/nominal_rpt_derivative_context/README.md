@@ -2,11 +2,11 @@
 
 ## 状态与目的
 
-experimental：有界导数记录库已提交e6426ab，独立CLI合同已实现并通过127项回归，2026-10-24用户已明确批准本次独立预算，尚未提交。原39150与39155已关闭，不复用其预算。
+experimental：39262已在REST1以原IDA_CONV_FAIL失败，成功记录同点y/yp，预算已关闭。执行时合同/源码由61c548f保留；原39150与39155预算同样不可复用。完整RPT/7D闭环仍未完成。
 
 39150的原生yp包含559039845个float64值，但历史摘要只保留数组元数据，没有保存末返回行；39155因此只能比较静态RHS/g，缺少完整DAE残差的导数输入。当前科学问题是配对记录同一末返回时刻的y与yp，不是更换solver常数或重复原性能对照。历史合同及原始产物保持不变。
 
-复用[原诊断CLI](../../../../scripts/joule_mj1_7d_rpt_diagnostic.py)、[有界读取库](../../../../src/degradation/joule_mj1_idaklu_diagnostic.py)和[原Slurm](../../../../slurm/joule_mj1_7d_rpt_diagnostic.sbatch)；[当前合同](../../../../configs/joule_mj1_7d_rpt_derivative_context.json)为execution_approved=true、具名authorization、budget_consumed=false。只有获得新的独立预算才可从同一39065 SHA接受batch0调用batch1一次、最多四步。原IDAKLU默认36选项、参数/prior/隐藏状态/网格/容差和事件/库存门保持；0整场RPT/0M，不修时间或状态、不重试/补抽/训练。
+复用[原诊断CLI](../../../../scripts/joule_mj1_7d_rpt_diagnostic.py)、[有界读取库](../../../../src/degradation/joule_mj1_idaklu_diagnostic.py)和[原Slurm](../../../../slurm/joule_mj1_7d_rpt_diagnostic.sbatch)；[当前合同](../../../../configs/joule_mj1_7d_rpt_derivative_context.json)为execution_approved=false、budget_consumed登记39262，保留具名授权作为历史来源。执行范围仅从同一39065 SHA接受batch0调用batch1一次、最多四步；原IDAKLU默认36选项、参数/prior/隐藏状态/网格/容差和事件/库存门保持。实际1批/2步尝试，0整场RPT/0M，无修复/重试/补抽/训练，未用两步不可复用。
 
 ## 观测及解释边界
 
@@ -20,6 +20,24 @@ experimental：有界导数记录库已提交e6426ab，独立CLI合同已实现�
 
 真实未批准CLI在版本查询、输入/原生态读取及输出前拒绝。库17项、forward默认关闭/异常隔离3项、CLI127项回归通过；CLI新用途另用e6426ab旧实现回查为RED，再以当前实现确认GREEN。该回查是事后基线验证，不冒充子代理开发时未保留的完整RED记录。准备过程未反序列化状态、构建原DFN、积分或提交作业。
 
+## 39262实际运行与资格
+
+[终态审计](terminal_audit.json)、[配对原生摘要](idaklu_failure_context.json)、[运行来源](source_manifest.json)和[提交清单](../nominal_rpt_derivative_context_submission.json)是本次证据。Slurm为FAILED/1:0、19分19秒、c4/4CPU，无requeue/restart；第一个CC命名事件完成，REST1报原SolverError，后两步未尝试，无接受状态。原Python traceback和SUNDIALS报错保留；同一SciPy插值警告在39150也存在，不归因为本次改动。
+
+| 观测 | 实际结果 |
+| --- | --- |
+| native flag | −4 / IDA_CONV_FAIL |
+| 最后返回样点 | t=3140.658969463359 s，3,021,837个返回时点之一 |
+| y / yp | 同一末行，各185个raw scaled值；各185有限、0非有限 |
+| 与39150比较 | 返回时刻/样点数相同，y逐元素及字节指纹相同；39150未保存yp末行 |
+| 完整原生数组 | y、yp各559,039,845个float64元素，仅记录元数据及末行，不复制整数组 |
+
+同点记录填补了导数输入缺口，但未评价RHS、质量矩阵或完整残差，也未观察失败Newton态或原生加权范数。不能因全部有限、与旧状态一致或捕获成功，就宣称物理有效、守恒、根因确定或完整RPT完成。源协议资格source_matched、parameter_truth_available、verdict_emitted保持false。
+
+全部51项运行源码及13输入在提交前登记、终态后匹配；当前配置相对61c548f只改变执行开关与预算记账。关闭回归先失败1项，关闭后CLI文件128项通过；真实关闭CLI在版本查询/输入/输出前拒绝。
+
+分配CPU时间为4636秒，即约1.28778分配核小时；这不是实测CPU用量。TotalCPU为零占位，sstat AveCPU格式异常，MaxRSS空，进程查询不可用，实测CPU/RSS记unavailable，不作零用量。39150在另一节点c8用时6分10秒；这里只登记耗时差，不归因性能原因。
+
 ## 保留与维护
 
-本目录只保留当前问题的一份索引、必要小型审计与运行证据，运行使用原子claim拒绝覆盖。准备报告放父目录，不复制历史原始状态或完整y/yp数组；时间只记metadata，不用于文件名或目录名。
+本目录保留一份索引、配对摘要、来源清单与终态审计。summary、压缩CC轨迹、执行claim及原日志保留本机，不重复纳入Git；准备/提交清单放父目录。不复制历史原始状态或完整y/yp数组，不改写39150/39155历史；时间只记metadata，不用于文件名或目录名。

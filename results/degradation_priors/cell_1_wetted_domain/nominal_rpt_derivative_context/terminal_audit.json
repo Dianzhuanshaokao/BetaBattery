@@ -1,0 +1,232 @@
+{
+  "kind": "cell_1_native_idaklu_derivative_observation_terminal_audit",
+  "created_at_utc": "2026-10-24T08:26:53.109558+00:00",
+  "slurm": {
+    "job_id": "39262",
+    "state": "FAILED",
+    "exit_code": "1:0",
+    "partition": "CPUcompute",
+    "node_list": "c4",
+    "allocated_cpus": 4,
+    "allocated_nodes": 1,
+    "elapsed": "00:19:19",
+    "elapsed_seconds": 1159,
+    "start_as_reported": "2026-10-24T16:00:50",
+    "end_as_reported": "2026-10-24T16:20:09",
+    "timestamp_timezone": "Slurm reported; cluster timezone not independently verified",
+    "time_limit": "24:00:00",
+    "requeue": 0,
+    "restarts": 0,
+    "cpu_time_as_reported": "01:17:16",
+    "cpu_time_raw_allocated_seconds": 4636,
+    "allocated_core_hours": 1.2877777777777777,
+    "total_cpu_as_reported": "00:00:00",
+    "actual_cpu_usage_available": false,
+    "max_rss_available": false,
+    "sstat_ave_cpu_as_reported": "213503982334-14:25:51",
+    "sstat_ave_cpu_valid": false,
+    "process_resource_probe": "scontrol listpids unavailable: local slurm domain socket missing; no further OS probe",
+    "accounting_qualification": "CPUTime is allocated CPU seconds, not measured CPU use; zero/invalid/empty values not treated as actual zero"
+  },
+  "execution_commit": "61c548fc90ac33174fb6b789f47a46a230df5cef",
+  "approved_config_sha256": "64468a8459c6f1b91abf69934534595fa128c13d3504dd0819113bd68fe0ca14",
+  "submission_path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_derivative_context_submission.json",
+  "submission_sha256": "b73badbe9c824d48a064524488f3282a22141d0bf649723083dcdfa1ade21fe2",
+  "termination_kind": "solver_error",
+  "budget_closed": true,
+  "unused_steps_reusable": false,
+  "counts": {
+    "rpt_batch_attempts": 1,
+    "rpt_step_attempts": 2,
+    "rpt_protocol_attempts": 0,
+    "m_cycle_attempts": 0,
+    "accepted_batches": 0,
+    "retry_or_replacement_attempts": 0
+  },
+  "source_verification_before_budget_close": {
+    "all_match": true,
+    "runtime_sources": 51,
+    "all_runtime_sources_recorded_before_submission": true,
+    "input_bindings": 13,
+    "effective_solver_options_equal39150": true,
+    "slurm_script_unchanged": true
+  },
+  "failure": {
+    "type": "SolverError",
+    "message": "IDA_CONV_FAIL: Convergence test failures occurred too many times during one step or with |h| = hmin",
+    "traceback": "Traceback (most recent call last):\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/simulation/simulation.py\", line 959, in solve\n    step_solution = solver.step(\n                    ^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/base_solver.py\", line 1483, in step\n    solution = self._integrate(model, t_eval, [model_inputs], t_interp)[0]\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/idaklu_solver.py\", line 644, in _integrate\n    return [\n           ^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/idaklu_solver.py\", line 645, in <listcomp>\n    self._post_process_solution(\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/idaklu_solver.py\", line 698, in _post_process_solution\n    raise pybamm.SolverError(msg)\npybamm.expression_tree.exceptions.SolverError: IDA_CONV_FAIL: Convergence test failures occurred too many times during one step or with |h| = hmin\n",
+    "reported_model_time_s": 3140.65896946336,
+    "reported_h_s": 2.70493375774639e-70,
+    "failed_step_index": 1,
+    "phase": "rpt100_0p5c_soc_00_rest1",
+    "later_two_steps": "not_attempted",
+    "scipy_interpolation_warning_present": true,
+    "same_warning_in39150": true,
+    "warning_root_cause_proven": false
+  },
+  "native_snapshot": {
+    "status": "captured",
+    "flag": -4,
+    "state_count": 185,
+    "returned_sample_count": 3021837,
+    "last_returned_time_s": 3140.658969463359,
+    "last_returned_time_hex": "0x1.8895164720c61p+11",
+    "paired_y_yp_same_last_time_index": true,
+    "y": {
+      "layout": "(t, n_states)",
+      "sample_scope": "one_returned_last_time_row",
+      "physical_units_applied": false,
+      "acceptance_check_performed": false,
+      "finite_count": 185,
+      "nonfinite_count": 0,
+      "minimum": -0.5117145707939998,
+      "maximum": 1285571.2926377598,
+      "sha256": "f1be87a28ebd00502a7ab819bec8717de6b1d67585ac1f5eb115640068bda058",
+      "saved_value_count": 185,
+      "full_native_array_elements": 559039845,
+      "full_native_array_shape": [
+        559039845
+      ]
+    },
+    "yp": {
+      "layout": "(t, n_states)",
+      "sample_scope": "one_returned_last_time_row",
+      "physical_units_applied": false,
+      "acceptance_check_performed": false,
+      "finite_count": 185,
+      "nonfinite_count": 0,
+      "minimum": -16.610168863070292,
+      "maximum": 50.31264558735172,
+      "sha256": "b707e7a875fcba20f51d8dca2d4615a42b703a1685051088a9aacd91cc3cf6fc",
+      "saved_value_count": 185,
+      "full_native_array_elements": 559039845,
+      "full_native_array_shape": [
+        559039845
+      ]
+    },
+    "full_native_arrays_saved": false,
+    "state_metadata_sha256": "545d098d055b9a34f93fe6631d0cafda6e980efc3750eeece94ec78c7011541f"
+  },
+  "comparison_to39150": {
+    "job_id": "39150",
+    "returned_time_exact_equal": true,
+    "returned_time_hex_equal": true,
+    "returned_sample_count_equal": true,
+    "saved_y_sha256_equal": true,
+    "saved_y_values_exact_equal": true,
+    "old_yp_values_saved": false,
+    "wall_time_comparison": "39262 1159s/c4 versus39150 370s/c8; actual CPU/RSS unavailable, no performance-cause claim"
+  },
+  "artifacts": {
+    "idaklu_failure_context.json": {
+      "bytes": 24701,
+      "sha256": "abbfe83e5488e3e3068f29aa94607b95b1322c75d923b16720fbdf247b32a119"
+    },
+    "source_manifest.json": {
+      "bytes": 24903,
+      "sha256": "c02a1489b8428d600479e96cdfd0f417f32cdb4c3e3ff7f4b9fc2fdc9d10d5ec"
+    },
+    "summary.json": {
+      "bytes": 55614,
+      "sha256": "f9a02f4b7314df8b61a7d7e4f2ddf6f860c41f651e8e0ebf471599a7e9c197bf"
+    },
+    "execution_claim.json": {
+      "bytes": 110,
+      "sha256": "58b689f68550766f3534f21436f8360a49e77317b3f3f9ecb382a638c902e5b4"
+    },
+    "trajectories.npz": {
+      "bytes": 23974,
+      "sha256": "ba9a2d79b4d029eb604a845273f6918b922b820e53a4cbc00397df33ffb49e55"
+    }
+  },
+  "logs": {
+    "slurm_logs/mj1_7d_rpt_diag-39262.out": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "slurm_logs/mj1_7d_rpt_diag-39262.err": {
+      "bytes": 578,
+      "sha256": "5ee19f746d25982e1d782fb60077dd2c17d1f9ce93d48287db7403485ae41168"
+    }
+  },
+  "qualifications": {
+    "native_returned_state_and_derivative_observed": true,
+    "failed_newton_iterate_observed": false,
+    "exact_failure_state_time_proven": false,
+    "physical_units_applied": false,
+    "physical_acceptance_emitted": false,
+    "ode_or_full_dae_residual_evaluated": false,
+    "extra_post_failure_solve": false,
+    "root_cause_proven": false,
+    "full_rpt_protocol_complete": false,
+    "parameter_truth_available": false,
+    "verdict_emitted": false,
+    "source_matched": false
+  },
+  "parameter_truth_available": false,
+  "verdict_emitted": false,
+  "source_matched": false,
+  "closure_verification": {
+    "new_guard_red_failed": 1,
+    "cli_test_file_passed": 128,
+    "py_compile": "passed for affected test file",
+    "actual_closed_cli_exit_code": 1,
+    "actual_closed_cli_output_created": false,
+    "actual_closed_cli_refusal": "IDAKLU comparison budget is consumed",
+    "historical_guard_cases39149_39150_still_pass": true,
+    "local_links_and_anchors_checked": 231,
+    "missing_links_or_anchors": 0,
+    "documentation_layout_tests_passed": 3,
+    "git_diff_check": "passed"
+  },
+  "retention": {
+    "selected_small_reports": [
+      "README.md",
+      "terminal_audit.json",
+      "source_manifest.json",
+      "idaklu_failure_context.json"
+    ],
+    "local_only_runtime_artifacts": [
+      "summary.json",
+      "trajectories.npz",
+      "execution_claim.json"
+    ],
+    "logs": "retained under slurm_logs; not added to Git",
+    "parent_submission": "../nominal_rpt_derivative_context_submission.json",
+    "full_native_y_yp_arrays_saved": false,
+    "historical39150_and39155_unchanged": true,
+    "temporary_cli_guard_directory": "removed",
+    "root_user_document_compression": "preserved unstaged; not mixed into functional commits"
+  },
+  "postprocessing_only": {
+    "reference_expression_report": "../nominal_rpt_nonlinear_probe/dfn_expression_audit/expression_comparison.json",
+    "first152_yp_minus_cached_rhs": {
+      "symbol": {
+        "max_abs_direct_array_difference": 1.0302869668521453e-13,
+        "not_bitwise_equal_count": 90
+      },
+      "casadi": {
+        "max_abs_direct_array_difference": 1.1368683772161603e-13,
+        "not_bitwise_equal_count": 87
+      }
+    },
+    "algebraic_yp_block": {
+      "size": 33,
+      "all_finite": true,
+      "nonzero_count": 33,
+      "minimum": -0.0022252692678408088,
+      "maximum": 0.001523140758452642
+    },
+    "interpretation": "Direct saved-array differences only; M not available, no ODE/DAE residual or IDA weighted norm claimed",
+    "new_model_build_or_expression_evaluation": false
+  },
+  "independent_review": {
+    "reviewer": "GPT-6-Luna-Max",
+    "scope": "Existing JSON arrays and installed26.4.3 source only",
+    "native_y_yp_layout_confirmed": true,
+    "same_y_t_slices_and_static_inputs_confirmed": true,
+    "physical_source_hash_agreement_confirmed": true,
+    "mass_matrix_still_missing": true,
+    "no_solver_or_model_evaluation": true
+  }
+}
