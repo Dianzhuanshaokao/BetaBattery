@@ -239,6 +239,10 @@ def _snapshot(frame: Any, pybamm: Any, frames: int) -> dict[str, Any]:
     model_info = _model(model, pybamm)
     state, reason = _last_state(arrays["y"], arrays["t"], model_info["state_count"])
     fields["y"].update(last_state=state, last_state_reason=reason)
+    derivative, derivative_reason = _last_state(
+        arrays["yp"], arrays["t"], model_info["state_count"]
+    )
+    fields["yp"].update(last_state=derivative, last_state_reason=derivative_reason)
     return {
         "schema": _SCHEMA,
         "status": "captured",
@@ -247,6 +251,11 @@ def _snapshot(frame: Any, pybamm: Any, frames: int) -> dict[str, Any]:
         "interpretation": {
             "time_values": "native returned samples; not asserted to equal failure time",
             "state_values": "raw scaled values; no physical units or acceptance check",
+            "derivative_values": (
+                "raw scaled derivative values at native returned samples; not a failed "
+                "Newton iterate; not asserted to equal failure time; no physical residual "
+                "or acceptance check"
+            ),
         },
         "raw_solution": {"flag": flag, **fields},
         "model": model_info,

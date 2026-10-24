@@ -101,6 +101,28 @@ def test_summarizes_bounded_native_arrays_and_simple_variable_metadata():
     json.dumps(snapshot, allow_nan=False)
 
 
+def test_summarizes_last_returned_yp_row_as_raw_scaled_derivative():
+    raw = RawSolution(
+        t=np.array([0.0, 1.0, 2.0]),
+        y=np.array([10.0, 20.0, 11.0, 21.0, 12.0, 22.0]),
+        yp=np.array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0]),
+    )
+
+    snapshot = summarize_idaklu_failure(
+        _error_with_idaklu_frame(raw, _model(2)), FakePybamm
+    )
+
+    yp_last_state = snapshot["raw_solution"]["yp"]["last_state"]
+    assert yp_last_state["sample_scope"] == "one_returned_last_time_row"
+    assert yp_last_state["raw_scaled_values"] == [5.0, 6.0]
+    assert snapshot["raw_solution"]["yp"]["last_state_reason"] == "captured"
+    interpretation = snapshot["interpretation"]["derivative_values"]
+    assert "not a failed Newton iterate" in interpretation
+    assert "not asserted to equal failure time" in interpretation
+    assert "no physical residual" in interpretation
+    json.dumps(snapshot, allow_nan=False)
+
+
 def test_missing_native_fields_are_individually_reported():
     snapshot = summarize_idaklu_failure(
         _error_with_idaklu_frame(RawSolution(), _model(0)), FakePybamm
@@ -111,7 +133,76 @@ def test_missing_native_fields_are_individually_reported():
         assert snapshot["raw_solution"][field]["available"] is False
         assert snapshot["raw_solution"][field]["reason"] == "attribute_missing"
     assert snapshot["raw_solution"]["y"]["last_state"] is None
+    assert snapshot["raw_solution"]["yp"]["last_state"] is None
+    assert snapshot["raw_solution"]["yp"]["last_state_reason"] == "array_unsupported"
     json.dumps(snapshot, allow_nan=False)
+
+
+def test_empty_yp_has_no_last_state():
+    raw = RawSolution(
+        t=np.array([0.0, 1.0]), y=np.array([1.0, 2.0]), yp=np.array([])
+    )
+
+    snapshot = summarize_idaklu_failure(
+        _error_with_idaklu_frame(raw, _model(1)), FakePybamm
+    )
+
+    assert snapshot["raw_solution"]["yp"]["shape"] == [0]
+    assert snapshot["raw_solution"]["yp"]["last_state"] is None
+    assert snapshot["raw_solution"]["yp"]["last_state_reason"] == "layout_mismatch"
+    json.dumps(snapshot, allow_nan=False)
+
+
+def test_mismatched_yp_layout_has_no_last_state():
+    raw = RawSolution(
+        t=np.array([0.0, 1.0]), y=np.array([1.0, 2.0]), yp=np.arange(3.0)
+    )
+
+    snapshot = summarize_idaklu_failure(
+        _error_with_idaklu_frame(raw, _model(1)), FakePybamm
+    )
+
+    assert snapshot["raw_solution"]["yp"]["last_state"] is None
+    assert snapshot["raw_solution"]["yp"]["last_state_reason"] == "layout_mismatch"
+    json.dumps(snapshot, allow_nan=False)
+
+
+def test_null_and_nonfinite_yp_have_no_fabricated_values():
+    class NullYpRaw(RawSolution):
+        def __init__(self):
+            super().__init__(t=np.array([0.0, 1.0]), y=np.array([1.0, 2.0]))
+            self.yp = None
+
+    null_snapshot = summarize_idaklu_failure(
+        _error_with_idaklu_frame(NullYpRaw(), _model(1)), FakePybamm
+    )
+    assert null_snapshot["raw_solution"]["yp"]["available"] is True
+    assert null_snapshot["raw_solution"]["yp"]["supported"] is False
+    assert null_snapshot["raw_solution"]["yp"]["last_state"] is None
+    assert (
+        null_snapshot["raw_solution"]["yp"]["last_state_reason"]
+        == "array_unsupported"
+    )
+
+    nonfinite_snapshot = summarize_idaklu_failure(
+        _error_with_idaklu_frame(
+            RawSolution(
+                t=np.array([0.0, 1.0]),
+                y=np.array([1.0, 2.0]),
+                yp=np.array([np.nan, np.inf]),
+            ),
+            _model(1),
+        ),
+        FakePybamm,
+    )
+    yp_last_state = nonfinite_snapshot["raw_solution"]["yp"]["last_state"]
+    assert yp_last_state["raw_scaled_values"] == [None]
+    assert yp_last_state["finite_count"] == 0
+    assert yp_last_state["nonfinite_count"] == 1
+    assert yp_last_state["minimum"] is None
+    assert yp_last_state["maximum"] is None
+    json.dumps(null_snapshot, allow_nan=False)
+    json.dumps(nonfinite_snapshot, allow_nan=False)
 
 
 def test_non_idaklu_traceback_frame_is_not_scanned_for_sol_locals():
@@ -190,7 +281,10 @@ def test_large_histories_are_only_sliced_at_the_tail_and_last_state():
     raw_y = GuardedArray(
         np.arange(time_count * state_count, dtype=np.float64), max_read=512
     )
-    raw = RawSolution(t=raw_t, y=raw_y)
+    raw_yp = GuardedArray(
+        np.arange(time_count * state_count, dtype=np.float64), max_read=512
+    )
+    raw = RawSolution(t=raw_t, y=raw_y, yp=raw_yp)
 
     snapshot = summarize_idaklu_failure(
         _error_with_idaklu_frame(raw, _model(state_count)), FakePybamm
@@ -198,8 +292,10 @@ def test_large_histories_are_only_sliced_at_the_tail_and_last_state():
 
     assert len(snapshot["raw_solution"]["t"]["tail_values"]) == 8
     assert len(snapshot["raw_solution"]["y"]["last_state"]["raw_scaled_values"]) == 32
+    assert len(snapshot["raw_solution"]["yp"]["last_state"]["raw_scaled_values"]) == 32
     assert max(raw_t.read_sizes) <= 8
     assert max(raw_y.read_sizes) <= 512
+    assert max(raw_yp.read_sizes) <= 512
 
 
 def test_state_vector_over_limit_is_not_sampled():
@@ -215,6 +311,12 @@ def test_state_vector_over_limit_is_not_sampled():
     assert snapshot["model"]["state_count"] == state_count
     assert snapshot["raw_solution"]["y"]["last_state"] is None
     assert snapshot["raw_solution"]["y"]["last_state_reason"] == "state_limit_exceeded"
+    raw.yp = np.arange(2 * state_count, dtype=np.float64)
+    snapshot = summarize_idaklu_failure(
+        _error_with_idaklu_frame(raw, _model(state_count)), FakePybamm
+    )
+    assert snapshot["raw_solution"]["yp"]["last_state"] is None
+    assert snapshot["raw_solution"]["yp"]["last_state_reason"] == "state_limit_exceeded"
 
 
 def test_empty_time_axis_refuses_last_state_extraction():
