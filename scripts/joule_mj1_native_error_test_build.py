@@ -29,6 +29,7 @@ SOURCE_COMMITS = {
 PATCH_PATH = "src/degradation/joule_mj1_idas_error_test.patch"
 SOURCE_MANIFEST_PATH = "src/degradation/joule_mj1_idas_error_test_sources.sha256"
 NINJA_VERSION = "1.11.1.git.kitware.jobserver-1"
+SYMBOL_LOCALIZATION_POLICY = "localize_registered_zero_weak_abs_only"
 IMPORT_DIAGNOSTIC_RESOURCES = dict(partition="CPUcompute", cpus=4, time_limit="01:00:00", requeue=False)
 IMPORT_DIAGNOSTIC_SCOPE = dict(extension_import_checks=1, configures=0, compilations=0, installs=0,
     dfn_builds=0, integrations=0, consistent_initialisation_solves=0, training=0,
@@ -133,6 +134,28 @@ def _validate_contract(config: dict) -> None:
         value = config.get(key)
         if type(value) is not str or len(value) != 64 or any(ch not in "0123456789abcdef" for ch in value):
             raise ValueError(f"{key} must be a lowercase SHA-256 digest")
+    localization = config.get("symbol_localization")
+    if localization is not None:
+        if not isinstance(localization, dict):
+            raise ValueError("symbol_localization must be an object")
+        if localization.get("approved") is not True or localization.get("policy") != SYMBOL_LOCALIZATION_POLICY:
+            raise ValueError("symbol_localization approval or policy differs")
+        authorization = localization.get("authorization")
+        if not isinstance(authorization, dict) or any(
+            type(authorization.get(key)) is not str or not authorization[key].strip()
+            for key in ("source", "scope")
+        ):
+            raise ValueError("symbol_localization.authorization requires source and scope")
+        if localization.get("expected_symbol_count") != 12 or localization.get("loader_debug") != "bindings":
+            raise ValueError("symbol localization count or loader-debug setting differs")
+        for key in ("audit_sha256", "script_sha256"):
+            value = localization.get(key)
+            if type(value) is not str or len(value) != 64 or any(ch not in "0123456789abcdef" for ch in value):
+                raise ValueError(f"symbol_localization.{key} must be a lowercase SHA-256 digest")
+        for key in ("audit", "reference_extension"):
+            path = Path(localization.get(key, ""))
+            if path.is_absolute() or ".." in path.parts:
+                raise ValueError(f"symbol_localization.{key} must be project-relative")
 
 
 def _read_config(path: Path) -> dict:
@@ -223,6 +246,43 @@ def _import_check_code(package_file: Path, extension: Path) -> str:
         "assert hasattr(pybammsolvers.idaklu.solution, 'error_test_snapshot')",
         "print('after_property', flush=True)",
     ))
+
+
+def _render_local_version_script(symbols: list[str]) -> bytes:
+    return ("{\n  local:\n" + "".join(f"    {name};\n" for name in symbols) + "};\n").encode("utf-8")
+
+
+def _symbol_localization_inputs(config: dict) -> dict | None:
+    localization = config.get("symbol_localization")
+    if localization is None:
+        return None
+    audit_path = _asset(localization["audit"])
+    audit_bytes = audit_path.read_bytes()
+    if _sha256(audit_bytes) != localization["audit_sha256"]:
+        raise ValueError("symbol localization audit SHA differs")
+    audit = json.loads(audit_bytes.decode("utf-8"))
+    reference = _asset(localization["reference_extension"])
+    input_extension = audit.get("input_files", {}).get("extension", {})
+    if (Path(input_extension.get("path", "")).resolve() != reference
+            or _file_sha256(reference) != input_extension.get("sha256")):
+        raise ValueError("reference extension differs from the linkage audit")
+    records = audit.get("zero_weak_abs_exports", [])
+    names = [record.get("name", "") for record in records]
+    if (len(names) != localization["expected_symbol_count"] or len(set(names)) != len(names)
+            or any(re.fullmatch(r"_[A-Za-z0-9_]+", name) is None for name in names)
+            or any(record.get("binding") != "WEAK" or record.get("visibility") != "DEFAULT"
+                   or record.get("section") != "ABS" or int(record.get("value", "-1"), 16) != 0
+                   for record in records)):
+        raise ValueError("audit does not contain the 12 unique zero WEAK ABS names")
+    proposed = audit.get("proposed_candidate_not_authorized", {})
+    version_script = _render_local_version_script(names)
+    if (proposed.get("version_script", "").encode("utf-8") != version_script
+            or proposed.get("version_script_sha256") != localization["script_sha256"]
+            or _sha256(version_script) != localization["script_sha256"]):
+        raise ValueError("localized version script differs from the audited bytes")
+    return {"audit_path": audit_path, "audit_sha256": localization["audit_sha256"],
+            "audit": audit, "reference_extension": reference, "reference_sha256": input_extension["sha256"],
+            "symbols": names, "version_script": version_script, "script_sha256": localization["script_sha256"]}
 
 
 def _main_import_diagnostic(args, config: dict) -> None:
@@ -648,7 +708,7 @@ def _toolchain(args, config: dict, records: list[dict]) -> dict:
     if casadi != config["build_backend"]["casadi_version"]:
         raise ValueError("CasADi version differs from the build contract")
     casadi_dir = Path(metadata.distribution("casadi").locate_file("casadi")).resolve(strict=True)
-    return {"cmake": cmake, "cmake_version": config["cmake_version"],
+    tools = {"cmake": cmake, "cmake_version": config["cmake_version"],
             "ninja": ninja, "ninja_version": config["ninja_version"], "ninja_sha256": ninja_sha,
             "lapack_probe_library": lapack_probe_library,
             "lapack_probe_library_sha256": lapack_probe_sha,
@@ -658,6 +718,86 @@ def _toolchain(args, config: dict, records: list[dict]) -> dict:
             "casadi_library_dir": casadi_dir,
             "ldd": Path(ldd).resolve(),
             "git": Path(shutil.which("git")).resolve()}
+    if config.get("symbol_localization") is not None:
+        readelf_path = shutil.which("readelf")
+        if not readelf_path:
+            raise ValueError("required build tool unavailable: readelf")
+        readelf = Path(readelf_path).resolve(strict=True)
+        if not readelf.is_file() or not os.access(readelf, os.X_OK):
+            raise ValueError("readelf must point to an executable file")
+        tools["readelf"] = readelf
+        tools["readelf_sha256"] = _file_sha256(readelf)
+    return tools
+
+
+def _readelf_dynsyms(readelf: Path, target: Path, log: Path, records: list[dict]) -> dict:
+    command = [str(readelf), "--dyn-syms", "--wide", str(target)]
+    try:
+        result = subprocess.run(command, capture_output=True, text=True, check=False)
+        output = (result.stdout or "") + (result.stderr or "")
+        returncode = result.returncode
+    except OSError as error:
+        output, returncode = f"launch_error: {error}\n", None
+    log.write_text(output + f"\nreturncode: {returncode}\n", encoding="utf-8")
+    records.append({"argv": command, "log": str(log), "returncode": returncode})
+    return {"command": command, "log": str(log), "returncode": returncode, "output": output}
+
+
+def _parse_dynsyms(output: str) -> list[dict]:
+    symbols = []
+    for line in output.splitlines():
+        fields = line.split(None, 7)
+        if len(fields) >= 7 and fields[0].endswith(":") and fields[0][:-1].isdigit():
+            name = fields[7].strip() if len(fields) > 7 else ""
+            if name:
+                symbols.append({"value": fields[1], "type": fields[3], "binding": fields[4],
+                                "visibility": fields[5], "section": fields[6], "name": name})
+    return symbols
+
+
+def _is_public_defined(symbol: dict) -> bool:
+    return (symbol["section"] not in ("UND", "UNDEF") and symbol["binding"] != "LOCAL"
+            and symbol["visibility"] in ("DEFAULT", "PROTECTED"))
+
+
+def _check_localized_exports(names: list[str], reference: list[dict], candidate: list[dict]) -> dict:
+    targets = set(names)
+    reference_zero_weak_abs = [symbol for symbol in reference if symbol["name"] in targets
+        and symbol["binding"] == "WEAK" and symbol["section"] == "ABS"
+        and symbol["visibility"] == "DEFAULT" and int(symbol["value"], 16) == 0]
+    reference_zero_names = [symbol["name"] for symbol in reference_zero_weak_abs]
+    public_reference = [symbol for symbol in reference if _is_public_defined(symbol)]
+    public_candidate = [symbol for symbol in candidate if _is_public_defined(symbol)]
+    candidate_zero_weak_abs = [symbol for symbol in public_candidate if symbol["binding"] == "WEAK"
+        and symbol["section"] == "ABS" and symbol["visibility"] in ("DEFAULT", "PROTECTED")
+        and int(symbol["value"], 16) == 0]
+    still_public = [symbol["name"] for symbol in public_candidate if symbol["name"] in targets]
+    reference_exports = {(s["name"], s["type"], s["binding"], s["visibility"])
+                         for s in public_reference if s["name"] not in targets}
+    candidate_exports = {(s["name"], s["type"], s["binding"], s["visibility"])
+                         for s in public_candidate if s["name"] not in targets}
+    pyinit = [s for s in candidate if s["name"] == "PyInit_idaklu"
+              and s["section"] not in ("UND", "UNDEF") and int(s["value"], 16) != 0]
+    issues = []
+    if sorted(reference_zero_names) != sorted(names):
+        issues.append("reference dynsym does not contain exactly the audited zero WEAK ABS symbols")
+    if candidate_zero_weak_abs:
+        issues.append("candidate still has public zero WEAK ABS symbols")
+    if still_public:
+        issues.append("localized names remain public exports")
+    if reference_exports != candidate_exports:
+        issues.append("non-target public defined export set changed")
+    if not pyinit:
+        issues.append("PyInit_idaklu is not defined with a nonzero value")
+    rows = lambda exports: [dict(name=n, type=t, binding=b, visibility=v)
+                            for n, t, b, v in sorted(exports)]
+    return {"accepted": not issues, "issues": issues,
+            "reference_zero_weak_abs": sorted(reference_zero_names),
+            "candidate_public_zero_weak_abs": [s["name"] for s in candidate_zero_weak_abs],
+            "localized_names_still_public": sorted(still_public),
+            "reference_non_target_public_defined_exports": rows(reference_exports),
+            "candidate_non_target_public_defined_exports": rows(candidate_exports),
+            "candidate_pyinit_idaklu_preserved": bool(pyinit)}
 
 
 def _slurm_job(config: dict) -> dict:
@@ -716,6 +856,7 @@ def _main_build(args, config: dict) -> None:
     output = Path(args.output_dir).expanduser().resolve()
     if output.exists():
         raise ValueError(f"output directory already exists; refusing overwrite: {output}")
+    symbol_inputs = _symbol_localization_inputs(config)
     roots = {"pybammsolvers": Path(args.pybammsolvers_root).expanduser(),
              "sundials": Path(args.sundials_root).expanduser(),
              "suitesparse": Path(args.suitesparse_root).expanduser()}
@@ -736,6 +877,38 @@ def _main_build(args, config: dict) -> None:
         directory.mkdir(parents=True, exist_ok=True)
     readme = """# Isolated native observer build\n\nPinned source archives and the approved observer patch are in `source/`;\nCMake build trees are in `build/`; private SuiteSparse/SUNDIALS libraries are\nin `prefix/`; the copied Python package and extension are in `python/`.\n`build_manifest.json` records commands and source/tool/binary/dependency hashes.\nThe run performs one import/property check only; it does not call a solver or\nconstruct a DFN. Nothing is installed into the active `pp` environment.\n"""
     (output / "README.md").write_text(readme, encoding="utf-8")
+
+    export_report_path = output / "export_audit.json"
+    version_script_path = output / "native_exports.map"
+    export_audit = None
+    if symbol_inputs is not None:
+        version_script_path.write_bytes(symbol_inputs["version_script"])
+        export_audit = {
+            "status": "prepared", "policy": SYMBOL_LOCALIZATION_POLICY,
+            "audit": {"path": str(symbol_inputs["audit_path"]), "sha256": symbol_inputs["audit_sha256"]},
+            "reference_extension": {"path": str(symbol_inputs["reference_extension"]),
+                                    "sha256": symbol_inputs["reference_sha256"]},
+            "symbols": symbol_inputs["symbols"],
+            "version_script": {"path": str(version_script_path), "sha256": _file_sha256(version_script_path)},
+            "readelf": {"path": str(tools["readelf"]), "sha256": tools["readelf_sha256"]},
+            "reference_readelf": None, "candidate_readelf": None, "static_export_check": None,
+            "import": None, "physical_acceptance": False,
+        }
+        _save_import_report(export_report_path, export_audit)
+        reference_readelf = _readelf_dynsyms(tools["readelf"], symbol_inputs["reference_extension"],
+                                             logs / "reference-dynsym.log", records)
+        reference_symbols = _parse_dynsyms(reference_readelf["output"])
+        reference_zero = [symbol["name"] for symbol in reference_symbols
+            if symbol["binding"] == "WEAK" and symbol["visibility"] in ("DEFAULT", "PROTECTED")
+            and symbol["section"] == "ABS" and int(symbol["value"], 16) == 0]
+        export_audit["reference_readelf"] = {key: reference_readelf[key]
+                                             for key in ("command", "log", "returncode")}
+        export_audit["reference_zero_weak_abs"] = sorted(reference_zero)
+        if reference_readelf["returncode"] != 0 or sorted(reference_zero) != sorted(symbol_inputs["symbols"]):
+            export_audit["status"] = "reference_export_check_failed"
+            _save_import_report(export_report_path, export_audit)
+            raise RuntimeError("reference dynsym did not match the 12 audited zero WEAK ABS symbols")
+        _save_import_report(export_report_path, export_audit)
 
     archive_hashes = {
         "pybammsolvers": _archive(roots["pybammsolvers"], SOURCE_COMMITS["pybammsolvers"], "", source, archives, tools["git"], records),
@@ -768,18 +941,23 @@ def _main_build(args, config: dict) -> None:
         f"-DSuiteSparse_ROOT={prefix}", f"-DCMAKE_PREFIX_PATH={prefix}",
         f"-DKLU_INCLUDE_DIR={prefix / 'include/suitesparse'}", f"-DKLU_LIBRARY_DIR={prefix / 'lib'}",
     ]
+    module_flags = [
+        f"-DPYTHON_EXECUTABLE={sys.executable}",
+        f"-Dpybind11_DIR={tools['pybind_dir']}",
+        f"-DCMAKE_PREFIX_PATH={prefix}", f"-DSUNDIALS_ROOT={prefix}",
+        f"-DSuiteSparse_ROOT={prefix}", f"-DCMAKE_LIBRARY_OUTPUT_DIRECTORY={package}",
+        "-DUSE_PYTHON_CASADI=ON",
+    ]
+    if symbol_inputs is not None:
+        module_flags.append(f"-DCMAKE_MODULE_LINKER_FLAGS=-Wl,--version-script={version_script_path}")
     stages = (
         ("suitesparse", source / "SuiteSparse", build / "suitesparse", suite_flags, True),
         ("sundials", source / "sundials", build / "sundials", sun_flags, True),
-        ("pybammsolvers", source, build / "pybammsolvers", [
-            f"-DPYTHON_EXECUTABLE={sys.executable}",
-            f"-Dpybind11_DIR={tools['pybind_dir']}",
-            f"-DCMAKE_PREFIX_PATH={prefix}", f"-DSUNDIALS_ROOT={prefix}",
-            f"-DSuiteSparse_ROOT={prefix}", f"-DCMAKE_LIBRARY_OUTPUT_DIRECTORY={package}",
-            "-DUSE_PYTHON_CASADI=ON",
-        ], False),
+        ("pybammsolvers", source, build / "pybammsolvers", module_flags, False),
     )
     build_env = os.environ.copy()
+    if symbol_inputs is not None:
+        build_env.pop("LD_DEBUG", None)
     old_library_path = build_env.get("LD_LIBRARY_PATH", "")
     build_env["LD_LIBRARY_PATH"] = os.pathsep.join([str(prefix / "lib"), str(tools["casadi_library_dir"])]) + (os.pathsep + old_library_path if old_library_path else "")
     for label, source_dir, build_dir, flags, install in stages:
@@ -796,27 +974,82 @@ def _main_build(args, config: dict) -> None:
     if len(extensions) != 1:
         raise RuntimeError(f"expected one Linux idaklu extension, found {len(extensions)}")
     extension = extensions[0]
+    if symbol_inputs is not None:
+        candidate_readelf = _readelf_dynsyms(tools["readelf"], extension,
+                                             logs / "candidate-dynsym.log", records)
+        candidate_symbols = _parse_dynsyms(candidate_readelf["output"])
+        export_check = _check_localized_exports(symbol_inputs["symbols"], reference_symbols, candidate_symbols)
+        if candidate_readelf["returncode"] != 0 or not candidate_symbols:
+            export_check["accepted"] = False
+            export_check["issues"].append("candidate readelf failed or returned no dynamic symbols")
+        export_audit["candidate_readelf"] = {key: candidate_readelf[key]
+                                             for key in ("command", "log", "returncode")}
+        export_audit["static_export_check"] = export_check
+        export_audit["status"] = "static_accepted" if export_check["accepted"] else "static_rejected"
+        _save_import_report(export_report_path, export_audit)
+        if not export_check["accepted"]:
+            raise RuntimeError("candidate dynsym failed static export acceptance; see export_audit.json")
+
     import_env = build_env.copy()
     old_pythonpath = import_env.get("PYTHONPATH", "")
     import_env["PYTHONPATH"] = str(output / "python") + (os.pathsep + old_pythonpath if old_pythonpath else "")
-    import_code = (
-        "import pybammsolvers; "
-        "assert pybammsolvers.__version__ == '0.6.0'; "
-        "assert hasattr(pybammsolvers.idaklu.solution, 'error_test_snapshot')"
-    )
-    check_log = logs / "extension-import-property-check.log"
-    with check_log.open("w", encoding="utf-8") as stream:
-        result = subprocess.run([sys.executable, "-c", import_code], env=import_env,
-                                stdout=stream, stderr=subprocess.STDOUT, text=True, check=False)
-        stream.write(f"\nreturncode: {result.returncode}\n")
-    records.append({"argv": [sys.executable, "-c", import_code], "cwd": str(output),
-                    "log": str(check_log), "purpose": "import/version/property check; no solver call"})
-    if result.returncode:
-        raise RuntimeError(
-            f"extension import/property check failed with returncode={result.returncode}; see {check_log}"
+    import_report_path = None
+    if symbol_inputs is not None:
+        import_env["PYTHONDONTWRITEBYTECODE"] = "1"
+        import_env["LD_DEBUG"] = config["symbol_localization"]["loader_debug"]
+        import_code = _import_check_code(package / "__init__.py", extension)
+        import_command = [sys.executable, "-B", "-u", "-X", "faulthandler", "-c", import_code]
+        check_log = logs / "candidate-import-loader.log"
+        import_report_path = output / "import_check.json"
+        candidate_import = {"status": "prepared", "command": import_command, "cwd": str(output),
+            "python_executable": sys.executable, "log": str(check_log), "returncode": None,
+            "loader_debug": config["symbol_localization"]["loader_debug"],
+            "environment": {name: import_env[name] for name in (
+                "LD_LIBRARY_PATH", "PYTHONPATH", "PYTHONDONTWRITEBYTECODE", "LD_DEBUG")},
+            "standalone_ldd_is_not_runtime_mapping": True, "solver_api_called": False,
+            "physical_acceptance": False}
+        import_report_path.write_text(json.dumps(candidate_import, indent=2, sort_keys=True) + "\n",
+                                      encoding="utf-8")
+        records.append({"argv": import_command, "cwd": str(output), "log": str(check_log),
+                        "purpose": "one candidate import/version/property check with LD_DEBUG=bindings"})
+        with check_log.open("w", encoding="utf-8") as stream:
+            result = subprocess.run(import_command, cwd=output, env=import_env, stdout=stream,
+                                    stderr=subprocess.STDOUT, text=True, check=False)
+            stream.write(f"\nreturncode: {result.returncode}\n")
+        candidate_import["returncode"] = result.returncode
+        candidate_import["status"] = "import_property_verified" if result.returncode == 0 else "import_failed"
+        candidate_import["extension_import_verified"] = result.returncode == 0
+        import_report_path.write_text(json.dumps(candidate_import, indent=2, sort_keys=True) + "\n",
+                                      encoding="utf-8")
+        export_audit["import"] = {key: candidate_import[key] for key in (
+            "status", "command", "log", "returncode", "loader_debug",
+            "standalone_ldd_is_not_runtime_mapping", "solver_api_called", "physical_acceptance")}
+        export_audit["status"] = candidate_import["status"]
+        _save_import_report(export_report_path, export_audit)
+        if result.returncode:
+            raise RuntimeError(f"candidate import/property check failed with returncode={result.returncode}; see {check_log}")
+        ldd_env = import_env.copy()
+        ldd_env.pop("LD_DEBUG", None)
+    else:
+        import_code = (
+            "import pybammsolvers; "
+            "assert pybammsolvers.__version__ == '0.6.0'; "
+            "assert hasattr(pybammsolvers.idaklu.solution, 'error_test_snapshot')"
         )
+        check_log = logs / "extension-import-property-check.log"
+        with check_log.open("w", encoding="utf-8") as stream:
+            result = subprocess.run([sys.executable, "-c", import_code], env=import_env,
+                                    stdout=stream, stderr=subprocess.STDOUT, text=True, check=False)
+            stream.write(f"\nreturncode: {result.returncode}\n")
+        records.append({"argv": [sys.executable, "-c", import_code], "cwd": str(output),
+                        "log": str(check_log), "purpose": "import/version/property check; no solver call"})
+        if result.returncode:
+            raise RuntimeError(
+                f"extension import/property check failed with returncode={result.returncode}; see {check_log}"
+            )
+        ldd_env = import_env
 
-    ldd_text = str(_capture([str(tools["ldd"]), str(extension)], records, env=import_env))
+    ldd_text = str(_capture([str(tools["ldd"]), str(extension)], records, env=ldd_env))
     dependencies = []
     for line in ldd_text.splitlines():
         match = re.search(r"=>\s+(/\S+)", line)
@@ -861,6 +1094,24 @@ def _main_build(args, config: dict) -> None:
         "integrations_or_ic_solves": 0, "dfn_builds_or_solves": 0, "training_runs": 0,
         "installed_into_pp": False, "wheel_binary_equivalence_verified": False,
     }
+    if symbol_inputs is not None:
+        manifest_data["tools"]["readelf"] = {"path": str(tools["readelf"]),
+                                               "sha256": tools["readelf_sha256"]}
+        manifest_data["symbol_localization"] = {
+            "policy": SYMBOL_LOCALIZATION_POLICY,
+            "authorization": config["symbol_localization"]["authorization"],
+            "audit_path": str(symbol_inputs["audit_path"]), "audit_sha256": symbol_inputs["audit_sha256"],
+            "reference_extension": str(symbol_inputs["reference_extension"]),
+            "reference_extension_sha256": symbol_inputs["reference_sha256"],
+            "symbols": symbol_inputs["symbols"], "version_script": str(version_script_path),
+            "version_script_sha256": symbol_inputs["script_sha256"],
+            "export_audit": str(export_report_path), "export_audit_sha256": _file_sha256(export_report_path),
+            "static_export_check": export_audit["static_export_check"],
+            "import_check": str(import_report_path), "import_check_sha256": _file_sha256(import_report_path),
+            "loader_log": str(check_log), "loader_log_sha256": _file_sha256(check_log),
+            "loader_debug": config["symbol_localization"]["loader_debug"],
+            "standalone_ldd_is_not_runtime_mapping": True, "physical_acceptance": False,
+        }
     (output / "build_manifest.json").write_text(json.dumps(manifest_data, indent=2, sort_keys=True) + "\n",
                                                  encoding="utf-8")
 

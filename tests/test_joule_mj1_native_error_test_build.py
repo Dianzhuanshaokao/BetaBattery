@@ -22,6 +22,7 @@ COMMITS = {
     "suitesparse": "d3c4926d2c47fd6ae558e898bfc072ade210a2a1",
 }
 NINJA_VERSION = "1.11.1.git.kitware.jobserver-1"
+ZERO_WEAK_ABS_NAMES = [f"_Zmock_weak_abs_{index:02d}" for index in range(12)]
 
 
 def _sha(data: bytes) -> str:
@@ -119,6 +120,57 @@ def _make_contract_tree(tmp_path: Path):
     config_path.write_text(json.dumps(config), encoding="utf-8")
     return (project, config, config_path, patch, source_manifest, source_blobs,
             cmake, ninja, mkl_library, pybind_dir, roots)
+
+
+def _attach_symbol_localization(project: Path, config: dict, config_path: Path):
+    reference = project / "reference/idaklu-reference.so"
+    reference.parent.mkdir(parents=True)
+    reference.write_bytes(b"mock reference extension")
+    script = module._render_local_version_script(ZERO_WEAK_ABS_NAMES)
+    audit = project / "results/linkage_audit.json"
+    audit.parent.mkdir(parents=True)
+    audit_data = {
+        "input_files": {"extension": {"path": str(reference.resolve()), "sha256": _sha(reference.read_bytes())}},
+        "zero_weak_abs_exports": [
+            {"name": name, "value": "0000000000000000", "binding": "WEAK",
+             "visibility": "DEFAULT", "section": "ABS"}
+            for name in ZERO_WEAK_ABS_NAMES
+        ],
+        "proposed_candidate_not_authorized": {
+            "version_script": script.decode("utf-8"), "version_script_sha256": _sha(script),
+        },
+    }
+    audit.write_text(json.dumps(audit_data, indent=2) + "\n", encoding="utf-8")
+    config["symbol_localization"] = {
+        "approved": True,
+        "authorization": {"source": "mock user approval", "scope": "one candidate build"},
+        "policy": "localize_registered_zero_weak_abs_only",
+        "audit": "results/linkage_audit.json", "audit_sha256": _sha(audit.read_bytes()),
+        "reference_extension": "reference/idaklu-reference.so", "expected_symbol_count": 12,
+        "script_sha256": _sha(script), "loader_debug": "bindings",
+    }
+    config_path.write_text(json.dumps(config), encoding="utf-8")
+    return reference, audit, audit_data
+
+
+def _readelf_fixture(symbols):
+    rows = ["Symbol table '.dynsym' contains mock entries:",
+            "   Num:    Value          Size Type    Bind   Vis      Ndx Name"]
+    for index, symbol in enumerate(symbols):
+        rows.append(
+            f" {index}: {symbol['value']} {symbol.get('size', 0)} {symbol['type']} "
+            f"{symbol['binding']} {symbol['visibility']} {symbol['section']} {symbol['name']}"
+        )
+    return "\n".join(rows) + "\n"
+
+
+def _build_args(config_path, output, tmp_path):
+    return ["--config", str(config_path), "--output-dir", str(output),
+        "--pybammsolvers-root", str(tmp_path / "missing-pybammsolvers"),
+        "--sundials-root", str(tmp_path / "missing-sundials"),
+        "--suitesparse-root", str(tmp_path / "missing-suitesparse"),
+        "--cmake", str(tmp_path / "missing-cmake"), "--ninja", str(tmp_path / "missing-ninja"),
+        "--pybind11-dir", str(tmp_path / "missing-pybind")]
 
 
 def _slurm_environment(monkeypatch, compiler_dir: Path | None = None):
@@ -445,6 +497,35 @@ def test_import_and_native_modes_are_mutually_exclusive(tmp_path):
         module.main(["--config", "unused", "--output-dir", "unused", "--import-diagnostic", "--native-backtrace"])
 
 
+@pytest.mark.parametrize(("failure", "message"), [
+    ("approval", "approval"), ("audit_sha", "audit SHA"),
+    ("script_sha", "version script"), ("unsafe_name", "12 unique zero WEAK ABS"),
+])
+def test_symbol_localization_contract_and_audit_are_bounded_before_source_commands(
+    tmp_path, monkeypatch, failure, message
+):
+    project, config, config_path, *_ = _make_contract_tree(tmp_path)
+    _, audit_path, audit_data = _attach_symbol_localization(project, config, config_path)
+    if failure == "approval":
+        config["symbol_localization"]["approved"] = False
+    elif failure == "audit_sha":
+        config["symbol_localization"]["audit_sha256"] = "0" * 64
+    elif failure == "script_sha":
+        config["symbol_localization"]["script_sha256"] = "0" * 64
+    else:
+        audit_data["zero_weak_abs_exports"][0]["name"] = "global:*"
+        audit_path.write_text(json.dumps(audit_data, indent=2) + "\n", encoding="utf-8")
+        config["symbol_localization"]["audit_sha256"] = _sha(audit_path.read_bytes())
+    config_path.write_text(json.dumps(config), encoding="utf-8")
+    monkeypatch.setattr(module, "PROJECT_ROOT", project)
+    _slurm_environment(monkeypatch)
+    monkeypatch.setattr(module.subprocess, "run", lambda *a, **k: pytest.fail("source command before symbol preflight"))
+    output = tmp_path / "refused-symbol-candidate"
+    with pytest.raises(ValueError, match=message):
+        module.main(_build_args(config_path, output, tmp_path))
+    assert not output.exists()
+
+
 @pytest.mark.parametrize(("field", "value", "message"), [
     ("approved", False, "approved"), ("budget_consumed", True, "budget_consumed"),
 ])
@@ -572,12 +653,44 @@ def test_unapproved_contract_stops_before_source_tools_or_output(tmp_path, monke
     assert not output.exists()
 
 
-@pytest.mark.parametrize("import_returncode", [0, -11])
+@pytest.mark.parametrize(("import_returncode", "localize_symbols", "candidate_variant"), [
+    (0, False, "valid"), (-11, False, "valid"),
+    (0, True, "valid"), (-11, True, "valid"), (0, True, "drift"),
+])
 def test_approved_build_is_pinned_bounded_and_does_not_install_or_solve(
-    tmp_path, monkeypatch, import_returncode
+    tmp_path, monkeypatch, import_returncode, localize_symbols, candidate_variant
 ):
     project, config, config_path, patch, source_manifest, blobs, cmake, ninja, mkl_library, pybind_dir, roots = _make_contract_tree(tmp_path)
     monkeypatch.setattr(module, "PROJECT_ROOT", project)
+    if localize_symbols:
+        reference, _, _ = _attach_symbol_localization(project, config, config_path)
+        readelf_tool = tmp_path / "tools/readelf"
+        readelf_tool.write_bytes(b"mock readelf tool")
+        readelf_tool.chmod(0o755)
+        reference_symbols = [
+            {"value": "0000000000000000", "size": 32, "type": "FUNC", "binding": "WEAK",
+             "visibility": "DEFAULT", "section": "ABS", "name": name}
+            for name in ZERO_WEAK_ABS_NAMES
+        ] + [
+            {"value": "0000000000012345", "size": 80, "type": "FUNC", "binding": "GLOBAL",
+             "visibility": "DEFAULT", "section": "12", "name": "PyInit_idaklu"},
+            {"value": "0000000000014321", "size": 20, "type": "FUNC", "binding": "GLOBAL",
+             "visibility": "DEFAULT", "section": "12", "name": "keep_export"},
+        ]
+        candidate_symbols = [
+            {"value": "0000000000001234", "size": 32, "type": "FUNC", "binding": "LOCAL",
+             "visibility": "DEFAULT", "section": "12", "name": name}
+            for name in ZERO_WEAK_ABS_NAMES
+        ] + reference_symbols[-2:]
+        if candidate_variant == "drift":
+            candidate_symbols.append({"value": "0000000000015555", "size": 12, "type": "FUNC",
+                "binding": "GLOBAL", "visibility": "DEFAULT", "section": "12", "name": "new_public_export"})
+        reference_dynsyms = _readelf_fixture(reference_symbols)
+        candidate_dynsyms = _readelf_fixture(candidate_symbols)
+    else:
+        reference = None
+        readelf_tool = None
+        reference_dynsyms = candidate_dynsyms = ""
     cc, cxx = _slurm_environment(monkeypatch, tmp_path / "fake_compilers")
     monkeypatch.setenv("MKLROOT", str(mkl_library.parents[2]))
     monkeypatch.setattr(module.metadata, "version", lambda package: "3.7.2" if package == "casadi" else "0")
@@ -589,6 +702,7 @@ def test_approved_build_is_pinned_bounded_and_does_not_install_or_solve(
     def fake_which(name):
         tool_lookups.append(name)
         return {"git": "/usr/bin/git", "patch": None, "make": None, "ninja": None, "ldd": "/usr/bin/ldd",
+                "readelf": str(readelf_tool) if readelf_tool else None,
                 cc: cc, cxx: cxx}.get(name, name)
     monkeypatch.setattr(module.shutil, "which", fake_which)
 
@@ -604,6 +718,9 @@ def test_approved_build_is_pinned_bounded_and_does_not_install_or_solve(
     library.write_bytes(b"mock dependency")
     extension_dir = None
     import_calls = 0
+    readelf_calls = []
+    import_envs = []
+    ldd_envs = []
 
     def fake_run(command, *, cwd=None, text=False, capture_output=False, stdout=None, stderr=None, check=False, env=None):
         nonlocal extension_dir, import_calls
@@ -612,6 +729,12 @@ def test_approved_build_is_pinned_bounded_and_does_not_install_or_solve(
         if command and Path(command[0]) == cmake and ("-S" in command or "--build" in command):
             assert env["LD_LIBRARY_PATH"].split(os.pathsep)[0] == str(output / "prefix/lib")
             assert str(casadi_dir) in env["LD_LIBRARY_PATH"].split(os.pathsep)
+            assert "LD_DEBUG" not in env
+        if localize_symbols and command and Path(command[0]) == readelf_tool:
+            readelf_calls.append(command)
+            return SimpleNamespace(returncode=0,
+                stdout=reference_dynsyms if Path(command[-1]).resolve() == reference.resolve()
+                else candidate_dynsyms, stderr="")
         if len(command) >= 5 and command[:2] == ["/usr/bin/git", "-C"] and command[-2:] == ["rev-parse", "HEAD"]:
             root_name = next(name for name, root in roots.items() if str(root) == command[2])
             return SimpleNamespace(returncode=0, stdout=COMMITS[root_name] + "\n", stderr="")
@@ -659,9 +782,11 @@ def test_approved_build_is_pinned_bounded_and_does_not_install_or_solve(
                 (extension_dir / "idaklu.cpython-test.so").write_bytes(b"mock extension")
             return SimpleNamespace(returncode=0, stdout="", stderr="")
         if command and command[0] == "/usr/bin/ldd":
+            ldd_envs.append(env)
             return SimpleNamespace(returncode=0, stdout=f"libmkl_rt.so => {library} (0x0)\n", stderr="")
-        if command and command[0] == sys.executable and command[1:2] == ["-c"]:
+        if command and command[0] == sys.executable and "-c" in command:
             import_calls += 1
+            import_envs.append(env)
             return SimpleNamespace(returncode=import_returncode, stdout="", stderr="")
         if stdout is not None:
             return SimpleNamespace(returncode=0, stdout="", stderr="")
@@ -679,13 +804,36 @@ def test_approved_build_is_pinned_bounded_and_does_not_install_or_solve(
         "--output-dir", str(output),
     ]
 
+    if localize_symbols and candidate_variant == "drift":
+        with pytest.raises(RuntimeError, match="static export acceptance"):
+            module.main(argv)
+        audit_report = json.loads((output / "export_audit.json").read_text(encoding="utf-8"))
+        assert audit_report["status"] == "static_rejected"
+        assert audit_report["static_export_check"]["accepted"] is False
+        assert "non-target public defined export set changed" in audit_report["static_export_check"]["issues"]
+        assert import_calls == 0
+        assert len(readelf_calls) == 2
+        assert (output / "logs/reference-dynsym.log").exists()
+        assert (output / "logs/candidate-dynsym.log").exists()
+        assert not (output / "build_manifest.json").exists()
+        return
+
     if import_returncode:
         with pytest.raises(RuntimeError, match=f"returncode={import_returncode}") as caught:
             module.main(argv)
-        check_log = output / "logs/extension-import-property-check.log"
+        check_log = (output / "logs/candidate-import-loader.log" if localize_symbols
+                     else output / "logs/extension-import-property-check.log")
         assert f"returncode: {import_returncode}" in check_log.read_text(encoding="utf-8")
         assert f"returncode={import_returncode}" in str(caught.value)
         assert import_calls == 1
+        if localize_symbols:
+            import_record = json.loads((output / "import_check.json").read_text(encoding="utf-8"))
+            export_record = json.loads((output / "export_audit.json").read_text(encoding="utf-8"))
+            assert import_record["returncode"] == import_returncode
+            assert import_record["loader_debug"] == "bindings"
+            assert import_envs[0]["LD_DEBUG"] == "bindings"
+            assert export_record["status"] == "import_failed"
+            assert ldd_envs == []
         assert not (output / "build_manifest.json").exists()
         return
 
@@ -708,11 +856,49 @@ def test_approved_build_is_pinned_bounded_and_does_not_install_or_solve(
     assert manifest["tools"]["lapack_probe_library"] == {
         "path": str(mkl_library.resolve()), "sha256": _sha(mkl_library.read_bytes()),
     }
+    if localize_symbols:
+        localization = manifest["symbol_localization"]
+        assert localization["policy"] == "localize_registered_zero_weak_abs_only"
+        assert localization["symbols"] == ZERO_WEAK_ABS_NAMES
+        assert localization["physical_acceptance"] is False
+        assert localization["loader_debug"] == "bindings"
+        assert localization["static_export_check"]["candidate_public_zero_weak_abs"] == []
+        assert localization["static_export_check"]["candidate_pyinit_idaklu_preserved"] is True
+        assert manifest["tools"]["readelf"]["path"] == str(readelf_tool.resolve())
+        assert len(readelf_calls) == 2
+        assert import_envs[0]["LD_DEBUG"] == "bindings"
+        assert ldd_envs and "LD_DEBUG" not in ldd_envs[0]
+        assert (output / "import_check.json").exists()
+        assert (output / "logs/candidate-import-loader.log").exists()
+        import_record = json.loads((output / "import_check.json").read_text(encoding="utf-8"))
+        assert import_record["cwd"] == str(output)
+        assert import_record["python_executable"] == sys.executable
+        assert import_record["environment"]["LD_LIBRARY_PATH"].split(os.pathsep)[:2] == [
+            str(output / "prefix/lib"), str(casadi_dir),
+        ]
+        assert import_record["environment"]["PYTHONPATH"].split(os.pathsep)[0] == str(output / "python")
+        assert import_record["environment"]["PYTHONDONTWRITEBYTECODE"] == "1"
+        assert import_record["environment"]["LD_DEBUG"] == "bindings"
+        script_bytes = (output / "native_exports.map").read_bytes()
+        assert _sha(script_bytes) == config["symbol_localization"]["script_sha256"]
+        assert script_bytes == b"{\n  local:\n" + b"".join(
+            f"    {name};\n".encode() for name in ZERO_WEAK_ABS_NAMES
+        ) + b"};\n"
     cmake_commands = [command for command, _ in calls if command and Path(command[0]) == cmake and "-S" in command]
     assert len(cmake_commands) == 3
     for command in cmake_commands:
         assert command[command.index("-G") + 1] == "Ninja"
         assert f"-DCMAKE_MAKE_PROGRAM={ninja.resolve()}" in command
+    if localize_symbols:
+        linker_configures = [command for command in cmake_commands
+                             if any(argument.startswith("-DCMAKE_MODULE_LINKER_FLAGS=") for argument in command)]
+        assert len(linker_configures) == 1
+        assert str(output / "source/sundials") not in linker_configures[0]
+        assert str(output / "source/SuiteSparse") not in linker_configures[0]
+        assert f"-DCMAKE_MODULE_LINKER_FLAGS=-Wl,--version-script={output / 'native_exports.map'}" in linker_configures[0]
+    else:
+        assert not any(argument.startswith("-DCMAKE_MODULE_LINKER_FLAGS=")
+                       for command in cmake_commands for argument in command)
     assert all(
         command[-2:] == ["--parallel", "4"]
         for command, _ in calls
@@ -738,7 +924,9 @@ def test_approved_build_is_pinned_bounded_and_does_not_install_or_solve(
     assert all("setup.py" not in " ".join(command) for command, _ in calls)
     assert all("install_KLU_Sundials.py" not in " ".join(command) for command, _ in calls)
     assert all(not (command and command[0].startswith("pip")) for command, _ in calls)
+    assert not any(command and Path(command[0]).name == "strip" for command, _ in calls)
     assert not {"patch", "make", "ninja"}.intersection(tool_lookups)
+    assert ("readelf" in tool_lookups) is localize_symbols
     apply_command, apply_cwd = next((command, cwd) for command, cwd in calls
                                     if command[:2] == ["/usr/bin/git", "apply"])
     assert apply_command[2:4] == ["--unsafe-paths", "--directory"]

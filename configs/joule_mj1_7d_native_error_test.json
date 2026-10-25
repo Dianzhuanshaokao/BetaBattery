@@ -6,40 +6,12 @@
     "date": "2026-10-25 Asia/Shanghai",
     "scope": "Isolated native error-test observer method, patch and interface code development only. Compilation jobs, DFN solves and training require separate authorization."
   },
-  "build_approved": false,
+  "build_approved": true,
   "build_authorization": {
-    "source": "Explicit user approval call_a6b844959f3d4339a964409e86de7540,2026-10-25 Asia/Shanghai",
-    "scope": "One new independent CPUcompute/4CPU/4h/no-requeue isolated build,at most16 allocated core-hours. All3 stages configure/build once,one import/version/property check. Only SHA-frozen same MKL GNU LP64 LAPACK library discovery hint added;real link checks,source/patch/backend and original pp retained. Fresh native_build/<SlurmJobID> output.0DFN,0IDASolve/IC,0training.First failure stops,no retry,no reuse of39276/39283 or other budgets;success does not authorize later DFN."
+    "source": "Explicit user approval call_4e7fa8703c4841be80b8022f1383e957,2026-10-25 Asia/Shanghai",
+    "scope": "Develop and execute one isolated candidate with same contract/three-stage pipeline;anonymous GNU ld script localizes only the12 audited zeroWEAKABS names,other export policy/source/patch/GNU9/MKL retained. CPUcompute/c4/4CPU/4h/no-requeue,at most16allocated core-hours;each source export/configure/build once including source compilation/LTO codegen,existingstrip once;static acceptance beforeone candidate import/version/property check with loader binding log.0baseline rerun/DFN/IDASolve/IC/training;firstfailure stops,no retry/oldbudget reuse,originalso/pp unchanged;success doesnot authorize production solver orDFN."
   },
-  "budget_consumed": {
-    "slurm_job_id": "39289",
-    "state": "FAILED",
-    "exit_code": "2:0",
-    "termination_kind": "extension_import_property_check_nonzero_returncode_not_preserved",
-    "source_exports": 3,
-    "patch_applications": 1,
-    "configures": {
-      "suitesparse": 1,
-      "sundials": 1,
-      "pybammsolvers": 1
-    },
-    "builds": {
-      "suitesparse": 1,
-      "sundials": 1,
-      "pybammsolvers": 1
-    },
-    "installs": {
-      "suitesparse": 1,
-      "sundials": 1
-    },
-    "extension_import_checks": 1,
-    "extension_import_subprocess_returncode": null,
-    "extension_import_log_bytes": 0,
-    "dfn_or_idasolve_or_ic_or_training": 0,
-    "unused_budget_reusable": false,
-    "retry_or_replacement": false,
-    "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/terminal_audit.json"
-  },
+  "budget_consumed": false,
   "source_commits": {
     "pybammsolvers": "6134cd973b06498bd54d0399cb41fa84f9d493c9",
     "sundials": "e941546af1a5b5e492dcac0a1872540e9961c556",
@@ -161,6 +133,42 @@
         "scope": "One new independent CPUcompute/4CPU/4h/no-requeue isolated build,at most16 allocated core-hours,using reviewed Git apply and SHA-frozen explicit Ninja. Fixed source/patch/GNU9/MKL/tool SHA;each of3stages configured/built once,one import/version/property check;original pp retained.0DFN,0IDASolve/IC,0training.First failure stops,no retry,no reuse of39276 or other budgets;success does not release later DFN."
       },
       "execution_commit": "00cc5ac5621ab018ad048a59112f1fa0dae0ad98"
+    },
+    {
+      "budget_consumed": {
+        "slurm_job_id": "39289",
+        "state": "FAILED",
+        "exit_code": "2:0",
+        "termination_kind": "extension_import_property_check_nonzero_returncode_not_preserved",
+        "source_exports": 3,
+        "patch_applications": 1,
+        "configures": {
+          "suitesparse": 1,
+          "sundials": 1,
+          "pybammsolvers": 1
+        },
+        "builds": {
+          "suitesparse": 1,
+          "sundials": 1,
+          "pybammsolvers": 1
+        },
+        "installs": {
+          "suitesparse": 1,
+          "sundials": 1
+        },
+        "extension_import_checks": 1,
+        "extension_import_subprocess_returncode": null,
+        "extension_import_log_bytes": 0,
+        "dfn_or_idasolve_or_ic_or_training": 0,
+        "unused_budget_reusable": false,
+        "retry_or_replacement": false,
+        "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/terminal_audit.json"
+      },
+      "build_authorization": {
+        "source": "Explicit user approval call_a6b844959f3d4339a964409e86de7540,2026-10-25 Asia/Shanghai",
+        "scope": "One new independent CPUcompute/4CPU/4h/no-requeue isolated build,at most16 allocated core-hours. All3 stages configure/build once,one import/version/property check. Only SHA-frozen same MKL GNU LP64 LAPACK library discovery hint added;real link checks,source/patch/backend and original pp retained. Fresh native_build/<SlurmJobID> output.0DFN,0IDASolve/IC,0training.First failure stops,no retry,no reuse of39276/39283 or other budgets;success does not authorize later DFN."
+      },
+      "execution_commit": "9617f7a49c2d9c69cfa96dcfaeacee50183bbc8e"
     }
   ],
   "lapack_probe_library_sha256": "e350bb11f7fed765adedbc1dbd209b42a2f3018f8728c65e07304205b638b876",
@@ -313,5 +321,19 @@
         "execution_commit": "836f60d"
       }
     ]
+  },
+  "symbol_localization": {
+    "approved": true,
+    "authorization": {
+      "source": "Explicit user approval call_4e7fa8703c4841be80b8022f1383e957,2026-10-25 Asia/Shanghai",
+      "scope": "Develop and execute one isolated candidate with same contract/three-stage pipeline;anonymous GNU ld script localizes only the12 audited zeroWEAKABS names,other export policy/source/patch/GNU9/MKL retained. CPUcompute/c4/4CPU/4h/no-requeue,at most16allocated core-hours;each source export/configure/build once including source compilation/LTO codegen,existingstrip once;static acceptance beforeone candidate import/version/property check with loader binding log.0baseline rerun/DFN/IDASolve/IC/training;firstfailure stops,no retry/oldbudget reuse,originalso/pp unchanged;success doesnot authorize production solver orDFN."
+    },
+    "policy": "localize_registered_zero_weak_abs_only",
+    "audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39301/native_linkage_audit.json",
+    "audit_sha256": "2669ea078782945f88c3d0d182a6a7e16715eba4de331079d45d8cec0b41b1d2",
+    "reference_extension": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/python/pybammsolvers/idaklu.cpython-311-x86_64-linux-gnu.so",
+    "expected_symbol_count": 12,
+    "script_sha256": "5392500853e02ca8452bf6fcc1e0dc6dd2e7f1bb246fed9af3f0ed303d609445",
+    "loader_debug": "bindings"
   }
 }
