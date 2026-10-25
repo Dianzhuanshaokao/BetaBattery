@@ -6,12 +6,40 @@
     "date": "2026-10-25 Asia/Shanghai",
     "scope": "Isolated native error-test observer method, patch and interface code development only. Compilation jobs, DFN solves and training require separate authorization."
   },
-  "build_approved": true,
+  "build_approved": false,
   "build_authorization": {
     "source": "Explicit user approval call_4e7fa8703c4841be80b8022f1383e957,2026-10-25 Asia/Shanghai",
     "scope": "Develop and execute one isolated candidate with same contract/three-stage pipeline;anonymous GNU ld script localizes only the12 audited zeroWEAKABS names,other export policy/source/patch/GNU9/MKL retained. CPUcompute/c4/4CPU/4h/no-requeue,at most16allocated core-hours;each source export/configure/build once including source compilation/LTO codegen,existingstrip once;static acceptance beforeone candidate import/version/property check with loader binding log.0baseline rerun/DFN/IDASolve/IC/training;firstfailure stops,no retry/oldbudget reuse,originalso/pp unchanged;success doesnot authorize production solver orDFN."
   },
-  "budget_consumed": false,
+  "budget_consumed": {
+    "slurm_job_id": "39302",
+    "state": "COMPLETED",
+    "exit_code": "0:0",
+    "termination_kind": "built_static_accepted_and_import_property_verified",
+    "source_exports": 3,
+    "patch_applications": 1,
+    "configures": {
+      "suitesparse": 1,
+      "sundials": 1,
+      "pybammsolvers": 1
+    },
+    "builds": {
+      "suitesparse": 1,
+      "sundials": 1,
+      "pybammsolvers": 1
+    },
+    "installs": {
+      "suitesparse": 1,
+      "sundials": 1
+    },
+    "module_post_build_strip": 1,
+    "extension_import_checks": 1,
+    "extension_import_subprocess_returncode": 0,
+    "dfn_or_idasolve_or_ic_or_training": 0,
+    "unused_budget_reusable": false,
+    "retry_or_replacement": false,
+    "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/terminal_audit.json"
+  },
   "source_commits": {
     "pybammsolvers": "6134cd973b06498bd54d0399cb41fa84f9d493c9",
     "sundials": "e941546af1a5b5e492dcac0a1872540e9961c556",
@@ -71,7 +99,7 @@
     "lapack_discovery": "explicit_mkl_gnu_lp64_hint"
   },
   "limitations": [
-    "39289 completed three-stage compilation/linking but its only extension import/property check failed with an empty log and unrecorded subprocess returncode. Native import and observer collection remain unverified.",
+    "39302 passed the three-stage isolated build, targeted static export acceptance and one import/version/property check. Native error-test vector collection and REST1/DFN remain unverified;all existing execution budgets are closed.",
     "The original installed environment is retained.",
     "First-step C++ exceptions before Solution construction do not expose a Solution snapshot; original exception path is preserved.",
     "The new dependency build, including MKL rather than the old wheel bundled OpenBLAS, is not asserted numerically or binary equivalent to the old wheel."
