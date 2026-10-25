@@ -243,7 +243,7 @@ def _snapshot(frame: Any, pybamm: Any, frames: int) -> dict[str, Any]:
         arrays["yp"], arrays["t"], model_info["state_count"]
     )
     fields["yp"].update(last_state=derivative, last_state_reason=derivative_reason)
-    return {
+    result = {
         "schema": _SCHEMA,
         "status": "captured",
         "frames_examined": frames,
@@ -260,6 +260,21 @@ def _snapshot(frame: Any, pybamm: Any, frames: int) -> dict[str, Any]:
         "raw_solution": {"flag": flag, **fields},
         "model": model_info,
     }
+    # Only the isolated observer build exposes this field. Installed production
+    # wheels and their historical failure summaries retain the existing shape.
+    try:
+        native = getattr(raw, "error_test_snapshot", None)
+        if native is not None:
+            from .joule_mj1_idas_error_test import summarize_idas_error_test
+
+            result["native_error_test"] = summarize_idas_error_test(
+                native, model_info, solution_flag=flag.get("value")
+            )
+    except Exception as error:
+        result["native_error_test"] = {
+            "status": "unavailable", "reason": "snapshot_access_failed", "error": _error(error)
+        }
+    return result
 
 
 def summarize_idaklu_failure(error: Exception, pybamm_module: Any) -> dict[str, Any]:

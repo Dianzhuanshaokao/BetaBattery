@@ -22,6 +22,8 @@
 
 单批诊断的OCP候选分支复用同一forward/检查点/物理接受路径，只在参数副本中采用已审查的常量原式/动态稳定式；39065接受batch0为初态，39264保存点不参与积分续接。方法开发不授权新求解；包括原一致初值在内的单批计算须独立预算，单批完成也保持full_rpt_protocol_complete=false、next_m_cycle=None，见[单批索引](../../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/README.md)。
 
+`joule_mj1_idas_error_test.py`是隔离原生观测补丁的有界读取接口，当前方法/补丁/接口代码开发已获批准，编译和新DFN执行尚未授权。只读同一原生IDASolve调用的主状态误差测试快照，最多512状态；masked WRMS按完整状态数归一化，ee/ewt/ck与分量排名不是DAE残差或物理接受。原生返回flag与C++无进展保护可能改写的Solution.flag分开登记；未捕获向量时仍保留返回身份，不把−3单独解释为原生error-test。现有失败读取器仅在隔离构建提供error_test_snapshot时附加该字段，原安装版默认输出保持；补丁构建/采集有效性仍须实际验证。
+
 本包分两层，**活性等级完全不同，不要混用**。
 
 **SBI 主线底座（活）**：`initialization.py` 是 0.1C SBI 用的**准平衡初态执行器**——把根 §3.3 的 11D 准平衡等效状态（`c_s,max·theta`、电解液 1200 mol·m⁻³、298.15 K）真正跑成一次命名 CC-CV，提供 `decode_mj1_intrinsic_sample`、`BolConditioningPlan`、`CasadiSafeMj1BolRunner`、`execute_bol_initialization`、`require_leg_completion`。它是 SBI 的 forward 底座，不是老化/寿命工厂。

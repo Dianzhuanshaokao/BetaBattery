@@ -414,3 +414,39 @@ def test_snapshot_does_not_retain_traceback_or_raw_solution_references():
     assert raw_ref() is None
     assert snapshot["status"] == "captured"
     json.dumps(snapshot, allow_nan=False)
+
+
+def test_reads_isolated_native_error_test_snapshot_from_same_raw_solution():
+    raw = RawSolution(flag=-3, t=np.array([1.0]), y=np.array([2.0]), yp=np.array([0.0]))
+    raw.error_test_snapshot = {
+        "schema_version": 1, "captured": True, "branch": "main_state",
+        "state_count": 1, "solve_call_id": 4, "captured_solve_call_id": 4,
+        "terminal_flag": -3, "terminal_error_test_failure": True,
+        "trial_time": 1.01, "step_size": 0.01, "order": 1,
+        "error_test_failures": 2, "ck": 0.5, "suppress_algebraic": False,
+        "wrms_norm": 4.0, "ee": [2.0], "ewt": [2.0], "id": [1.0],
+    }
+    model = _model(1, {FakeVariable("particle state"): [slice(0, 1)]})
+    result = summarize_idaklu_failure(_error_with_idaklu_frame(raw, model), FakePybamm)
+    native = result["native_error_test"]
+    assert native["status"] == "captured"
+    assert native["ranked_components"][0]["state_names"] == ["particle state"]
+    assert native["weighted_error_rms"] == 2.0
+    assert native["native_terminal_flag"] == -3
+    assert result["raw_solution"]["y"]["last_state"]["raw_scaled_values"] == [2.0]
+    json.dumps(result, allow_nan=False)
+
+
+def test_native_observer_absent_preserves_original_snapshot_shape():
+    result = summarize_idaklu_failure(
+        _error_with_idaklu_frame(RawSolution(), _model(0)), FakePybamm
+    )
+    assert "native_error_test" not in result
+
+
+def test_malformed_native_error_test_does_not_discard_original_failure():
+    raw = RawSolution(flag=-3)
+    raw.error_test_snapshot = {"captured": True}
+    result = summarize_idaklu_failure(_error_with_idaklu_frame(raw, _model(1)), FakePybamm)
+    assert result["native_error_test"]["status"] == "invalid_snapshot"
+    assert result["raw_solution"]["flag"]["value"] == -3

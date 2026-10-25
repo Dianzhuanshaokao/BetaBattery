@@ -1,0 +1,2 @@
+# Unified-diff context preserves upstream whitespace; check the applied source.
+src/degradation/joule_mj1_idas_error_test.patch whitespace=-blank-at-eol
