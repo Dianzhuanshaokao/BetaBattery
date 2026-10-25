@@ -1,6 +1,6 @@
 {
   "kind": "cell_1_native_error_test_observer_readiness",
-  "status": "new_independent_LAPACK_hint_build_approved;submission_pending",
+  "status": "39289_observed_RUNNING;native_build_not_yet_accepted",
   "method_approval": "explicit user approval call_01b7f0b8464b48dfa085111dad049027,2026-10-25 Asia/Shanghai",
   "contract": "configs/joule_mj1_7d_native_error_test.json",
   "source_verification": {
@@ -103,7 +103,7 @@
     "src/degradation/joule_mj1_idaklu_diagnostic.py": "58b3127e4c2f753f55198a7f09f4a7629ceccd114823b32c5364475b1c1709dc",
     "src/degradation/joule_mj1_idas_error_test.patch": "6229d5c68d77cd95c296be98e758415d1e88449830d35db35e81241448fbf89a",
     "src/degradation/joule_mj1_idas_error_test_sources.sha256": "3730e53ad3229258d5206bdacbbfff8034b46c8ae4a69b8060d13ca5d2c326ac",
-    "configs/joule_mj1_7d_native_error_test.json": "463620469485f05f31a711465878c34f3b2d74bac02bf56f3e6d95dca92bdfcd",
+    "configs/joule_mj1_7d_native_error_test.json": "d3cba0fdc85d33d6f3397861425dcbe17cd90e904875fd5fa98430e844a63db3",
     "slurm/joule_mj1_native_error_test_build.sbatch": "1a8613abf9f43a6412b1b87b9b03255cecc874d86bb6bc2122b62a4549874f71",
     "scripts/joule_mj1_native_error_test_build.py": "fb76fb4b94ba1a2897823e78f9e376130d0f1241b1a2e7e8902619e0fbd45a62",
     "tests/test_joule_mj1_native_error_test_build.py": "90b5264c2e4ac61381aa581e3278f8cc6a6f1a3d8609537db4b51d499e7807e1",
@@ -206,7 +206,9 @@
       },
       "authorized_job": "39283",
       "execution_status": "FAILED;budget_closed"
-    }
+    },
+    "authorized_job": "39289",
+    "execution_status": "RUNNING"
   },
   "last_build_terminal_audit": "native_build/terminal_audit.json",
   "preparation_scope": {
@@ -239,5 +241,16 @@
     "exit_code": "2:0",
     "elapsed_seconds": 1037,
     "budget_closed": true
+  },
+  "current_execution": {
+    "slurm_job_id": "39289",
+    "observed_state": "RUNNING",
+    "execution_commit": "9617f7a49c2d9c69cfa96dcfaeacee50183bbc8e",
+    "output_dir": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289",
+    "source": "Luna read-only scontrol/sacct output",
+    "node": "c4",
+    "allocated_cpus": 4,
+    "requeue": 0,
+    "restarts": 0
   }
 }
