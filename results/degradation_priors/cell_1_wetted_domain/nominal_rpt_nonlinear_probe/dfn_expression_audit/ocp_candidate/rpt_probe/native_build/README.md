@@ -38,3 +38,10 @@ no build or solver call. The exact native frame is still missing.
 [39299 audit](39299/terminal_audit.json): GDB8.2 rejected a whitespace-bearing
 `-c` argument before starting the inferior. Budget closed;0import/stack/solver.
 The script-file argv correction is mock-tested, not executed.
+
+## 39301 completed bounded stack collection
+
+[39301 audit](39301/terminal_audit.json): one inferior/import SIGSEGV,
+PC0 with std::string/extension initialization frames and actual mappings.
+The diagnostic completed and budget closed;extension import remains failed.
+No build or solver ran.

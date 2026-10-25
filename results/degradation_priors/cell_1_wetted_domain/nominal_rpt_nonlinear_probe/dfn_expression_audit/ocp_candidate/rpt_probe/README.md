@@ -42,7 +42,7 @@ experimental：入口准备完成，241项相关检查通过，本次独立候�
 
 ## 原生观测器开发交付（2026-10-25）
 
-**当前状态：39299已在GDB启动inferior前FAILED/2:0，预算关闭。** 原始多行`-c`参数触发GDB8.2的空白参数限制，0inferior/import/stack。现将同一代码bytes移入运行目录脚本，保留原Python flags/cwd/库环境与shell禁用；21项定向mock回归通过，尚未执行修正后的回溯。39295导入SIGSEGV仍是最新实际扩展失败证据。
+**当前状态：39301完成受限原生采栈并关闭预算。** GDB返回0，inferior导入仍SIGSEGV，PC0，经std::string构造、pybind签名归一化及模块exec。已保存32帧与实际映射；不能将诊断COMPLETED当作扩展导入或物理验收。静态发现39289独有的12个零值weakABS导出，目标符号与故障PLT匹配；实际绑定尚未捕获，链接可见性候选待独立方法/预算确认。
 
 方法、补丁与接口代码开发已获批准；39276预算保持关闭；39283执行至SUNDIALS配置失败，DFN/积分/IC求解/训练仍未授权。该交付用于区分原生误差检验与外层无进展保护，没有解除REST1阻塞。
 
@@ -108,4 +108,12 @@ Slurm提交使用同一入口的第三参数`import_diagnostic`，同时显式`-
 
 ## 修正后独立回溯授权
 
-用户已批准一次新的c4/4CPU/1h/no-requeue回溯，合同native_backtrace.approved=true；39299及旧预算保持关闭。只将同一代码字节改以运行目录脚本传递，仍单inferior/导入、首次SIGSEGV停后≤32帧/线程和库映射、不continue/attach/重试，0编译/DFN/IC/训练。目前准备提交，实际采栈仍未验收。
+用户已批准一次新的c4/4CPU/1h/no-requeue回溯，合同native_backtrace.approved=true；39299及旧预算保持关闭。只将同一代码字节改以运行目录脚本传递，仍单inferior/导入、首次SIGSEGV停后≤32帧/线程和库映射、不continue/attach/重试，0编译/DFN/IC/训练。该授权已由39301执行，采栈完成且预算关闭；扩展导入失败，原生IDAS误差向量尚未采集。
+
+## 39301原生栈与链接可见性候选
+
+[终态审计](native_build/39301/terminal_audit.json)、[原始回溯](native_build/39301/native_backtrace.log)及[静态链接审计](native_build/39301/native_linkage_audit.json)为本次唯一证据。c4/4CPU，7秒、28分配CPU秒，诊断COMPLETED/0:0、Requeue/Restarts=0；实际CPU/RSS不可得。单inferior/导入在before_import后SIGSEGV，GDB取得每线程32帧、实际库映射后quit，没有continue/重试/DFN/IC/训练，预算关闭。脚本882字节与原-c内容逐字节一致。
+
+正确扩展ELF帧地址为0x67cfb/0x5e8d1/0x60d38（PT_LOAD load bias0x146e73924000）；#4对应pybind的replace_newlines_and_squash中substr调用。libstdc++返回点0xeb239之前经PLT0xb6750/GOT0x1edb68查找GLIBCXX_3.4.14的_S_construct符号；新扩展同名项为零值WEAK ABS，原wheel没有该导出。没有读取GOT值或动态绑定决定，所以这是具体可检验风险，不是已确认因果或泛化ABI结论。
+
+实际inferior映射pp的libstdc++.so.6.0.34/libgcc_s，旧独立ldd解析系统6.0.28，二者不可混同。下一候选拟用匿名GNU ld脚本仅局部化已登记12个零weakABS名字，其余导出策略/GNU9/MKL/源码/补丁保持；复用既有三阶段隔离构建入口各执行一次，包含新编译/LTO代码生成，最后一次strip/候选导入及绑定日志，0DFN/IC/训练。该构建方式变更尚未批准或实现，不修改原.so或pp，不宣称数值等价或默认生产可用。

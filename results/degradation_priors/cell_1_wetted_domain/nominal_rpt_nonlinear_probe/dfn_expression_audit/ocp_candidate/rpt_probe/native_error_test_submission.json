@@ -117,6 +117,29 @@
       "configures_or_compilations_or_native_imports_on_login_node": 0,
       "dfn_or_idasolve_or_ic_or_training": 0,
       "sbatch_return_code": 0
+    },
+    {
+      "kind": "native_error_test_backtrace_submission",
+      "execution_commit": "bf188d70992d7725ac1dc735757d6073db86fcf1",
+      "authorization": "explicit user approval call_0496efa59c534e2e83ac7700141ae9a3",
+      "submission_attempted": true,
+      "slurm_job_id": "39301",
+      "output_dir": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39301",
+      "sha256": {
+        "configs/joule_mj1_7d_native_error_test.json": "03d1ca82544bbeef6fcfe22c7ae8de8c10bf3430806a8073861bd259807f5bbb",
+        "scripts/joule_mj1_native_error_test_build.py": "1e69c7f25582471deae917f6e9744574193117bd50c96f411816cc039ac3979a",
+        "slurm/joule_mj1_native_error_test_build.sbatch": "8fd67bb8bd7af1431087b4a667e3782a47433ac9ce49fd7d7ea69d15822c99c1"
+      },
+      "resource_scope": {
+        "partition": "CPUcompute",
+        "cpus": 4,
+        "time_limit": "01:00:00",
+        "requeue": false,
+        "node": "c4"
+      },
+      "configures_or_compilations_or_native_imports_on_login_node": 0,
+      "dfn_or_idasolve_or_ic_or_training": 0,
+      "sbatch_return_code": 0
     }
   ]
 }

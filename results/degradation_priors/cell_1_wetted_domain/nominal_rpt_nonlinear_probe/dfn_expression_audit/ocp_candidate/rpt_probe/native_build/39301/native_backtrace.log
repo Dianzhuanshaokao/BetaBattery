@@ -1,0 +1,220 @@
+[Thread debugging using libthread_db enabled]
+Using host libthread_db library "/lib64/libthread_db.so.1".
+before_import
+
+Program received signal SIGSEGV, Segmentation fault.
+0x0000000000000000 in ?? ()
+NATIVE_BACKTRACE_BEGIN
+
+Thread 1 (Thread 0x146e74d41740 (LWP 948816)):
+#0  0x0000000000000000 in ?? ()
+#1  0x0000146e7170b239 in std::string::_S_construct_aux<char*> (__beg=<optimized out>, __end=<optimized out>, __a=...) at ../../../../../libstdc++-v3/src/c++11/char_traits.h:2318
+#2  std::string::_S_construct<char*> (__beg=<optimized out>, __end=<optimized out>, __a=...) at ../../../../../libstdc++-v3/src/c++11/char_traits.h:2321
+#3  std::basic_string<char, std::char_traits<char>, std::allocator<char> >::basic_string (this=0x7ffc53ea5ae0, __str=..., __pos=<optimized out>, __n=<optimized out>) at ../../../../../libstdc++-v3/src/c++11/char_traits.h:3370
+#4  0x0000146e7398bcfb in ?? () from /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/python/pybammsolvers/idaklu.cpython-311-x86_64-linux-gnu.so
+#5  0x0000146e739828d1 in ?? () from /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/python/pybammsolvers/idaklu.cpython-311-x86_64-linux-gnu.so
+#6  0x0000146e73984d38 in ?? () from /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/python/pybammsolvers/idaklu.cpython-311-x86_64-linux-gnu.so
+#7  0x0000555d41279510 in PyModule_ExecDef (module=0x146e73c50540, def=<optimized out>) at /home/task_177324838993876/croot/python-split_1773249007352/_build_env/x86_64-conda-linux-gnu/sysroot/usr/include/bits/pycore_long.h:419
+#8  0x0000555d4127f909 in _imp_exec_builtin_impl (module=<optimized out>, mod=<optimized out>) at /usr/local/src/conda/python-3.11.15/Objects/stdio2.h:2438
+#9  _imp_exec_builtin (module=<optimized out>, mod=<optimized out>) at /usr/local/src/conda/python-3.11.15/Include/cpython/fastsearch.h:504
+#10 0x0000555d411cc3ea in cfunction_vectorcall_O (func=0x146e74c72890, args=0x146e74ca3298, nargsf=<optimized out>, kwnames=<optimized out>) at /usr/local/src/conda/python-3.11.15/Modules/funcobject.c:52
+#11 0x0000555d411bfff9 in do_call_core (tstate=<optimized out>, func=0x146e74c72890, callargs=0x146e74ca3280, kwdict=0x146e73c40480, use_tracing=<optimized out>) at /usr/local/src/conda/python-3.11.15/Programs/ceval_gil.h:7321
+#12 _PyEval_EvalFrameDefault (tstate=<optimized out>, frame=<optimized out>, throwflag=<optimized out>) at /usr/local/src/conda/python-3.11.15/Programs/ceval_gil.h:5376
+#13 0x0000555d41274935 in _PyEval_EvalFrame (tstate=0x555d4154b078 <_PyRuntime+166328>, tstate@entry=<error reading variable: dwarf2_find_location_expression: Corrupted DWARF expression.>, frame=0x146e74d46380, frame@entry=<error reading variable: dwarf2_find_location_expression: Corrupted DWARF expression.>, throwflag=0, throwflag@entry=<error reading variable: dwarf2_find_location_expression: Corrupted DWARF expression.>) at /home/task_177324838993876/croot/python-split_1773249007352/_build_env/x86_64-conda-linux-gnu/sysroot/usr/include/bits/pycore_frame.h:73
+#14 _PyEval_Vector (tstate=0x555d4154b078 <_PyRuntime+166328>, func=0x146e73cd2ac0, locals=0x146e74ce0440, args=0x0, argcount=0, kwnames=<optimized out>) at /usr/local/src/conda/python-3.11.15/Programs/ceval_gil.h:6434
+#15 0x0000555d4127407d in PyEval_EvalCode (co=0x146e74cadbc0, globals=<optimized out>, locals=0x146e74ce0440) at /usr/local/src/conda/python-3.11.15/Programs/ceval_gil.h:1148
+#16 0x0000555d4128b33d in builtin_exec_impl (module=<optimized out>, source=0x146e74cadbc0, globals=0x146e74ce0440, locals=0x146e74ce0440, closure=<optimized out>) at /usr/local/src/conda/python-3.11.15/Include/tupleobject.h:997
+#17 builtin_exec (module=<optimized out>, args=<optimized out>, nargs=<optimized out>, kwnames=<optimized out>) at /usr/local/src/conda/python-3.11.15/Modules/_io/clinic/bytesio.c:465
+#18 0x0000555d411c482f in cfunction_vectorcall_FASTCALL_KEYWORDS (func=0x146e74c70f90, args=0x146e73cdbcd8, nargsf=<optimized out>, kwnames=0x0) at /usr/local/src/conda/python-3.11.15/Modules/funcobject.c:52
+#19 0x0000555d411bfff9 in do_call_core (tstate=<optimized out>, func=0x146e74c70f90, callargs=0x146e73cdbcc0, kwdict=0x146e73cbd200, use_tracing=<optimized out>) at /usr/local/src/conda/python-3.11.15/Programs/ceval_gil.h:7321
+#20 _PyEval_EvalFrameDefault (tstate=<optimized out>, frame=<optimized out>, throwflag=<optimized out>) at /usr/local/src/conda/python-3.11.15/Programs/ceval_gil.h:5376
+#21 0x0000555d411de465 in _PyEval_EvalFrame (tstate=0x555d4154b078 <_PyRuntime+166328>, tstate@entry=<error reading variable: dwarf2_find_location_expression: Corrupted DWARF expression.>, frame=0x146e74d46088, frame@entry=<error reading variable: dwarf2_find_location_expression: Corrupted DWARF expression.>, throwflag=0, throwflag@entry=<error reading variable: dwarf2_find_location_expression: Corrupted DWARF expression.>) at /home/task_177324838993876/croot/python-split_1773249007352/_build_env/x86_64-conda-linux-gnu/sysroot/usr/include/bits/pycore_frame.h:70
+#22 _PyEval_Vector (tstate=0x555d4154b078 <_PyRuntime+166328>, func=0x146e74c37ce0, locals=<error reading variable: dwarf2_find_location_expression: Corrupted DWARF expression.>, args=0x7ffc53ea6510, argcount=2, kwnames=<optimized out>) at /usr/local/src/conda/python-3.11.15/Programs/ceval_gil.h:6434
+#23 _PyFunction_Vectorcall (func=0x146e74c37ce0, stack=0x7ffc53ea6510, nargsf=<optimized out>, kwnames=<optimized out>) at /home/task_177324838993876/croot/python-split_1773249007352/_build_env/x86_64-conda-linux-gnu/sysroot/usr/include/bits/pycore_call.h:393
+#24 0x0000555d411ccc86 in _PyObject_VectorcallTstate (tstate=0x555d4154b078 <_PyRuntime+166328>, callable=0x146e74c37ce0, args=0x7ffc53ea6510, nargsf=2, kwnames=0x0) at /home/task_177324838993876/croot/python-split_1773249007352/_build_env/x86_64-conda-linux-gnu/sysroot/usr/include/bits/pycore_pyerrors.h:77
+#25 object_vacall (tstate=0x555d4154b078 <_PyRuntime+166328>, base=<optimized out>, callable=0x146e74c37ce0, vargs=0x7ffc53ea65a0) at /home/task_177324838993876/croot/python-split_1773249007352/_build_env/x86_64-conda-linux-gnu/sysroot/usr/include/bits/pycore_call.h:819
+#26 0x0000555d411fcf38 in PyObject_CallMethodObjArgs (obj=0x0, name=<optimized out>) at /home/task_177324838993876/croot/python-split_1773249007352/_build_env/x86_64-conda-linux-gnu/sysroot/usr/include/bits/pycore_call.h:878
+#27 0x0000555d411fc9e1 in import_find_and_load (tstate=0x555d4154b078 <_PyRuntime+166328>, abs_name=0x146e74ce04b0) at /usr/local/src/conda/python-3.11.15/Objects/stdio2.h:1748
+#28 PyImport_ImportModuleLevelObject (name=0x146e74ce04b0, globals=<optimized out>, locals=<optimized out>, fromlist=0x555d4150d7a0 <_Py_NoneStruct>, level=0) at /usr/local/src/conda/python-3.11.15/Objects/stdio2.h:1847
+#29 0x0000555d411be07e in import_name (tstate=<optimized out>, frame=0x146e74d46020, frame@entry=<error reading variable: dwarf2_find_location_expression: Corrupted DWARF expression.>, name=0x146e74ce04b0, fromlist=0x555d4150d7a0 <_Py_NoneStruct>, fromlist@entry=<error reading variable: dwarf2_find_location_expression: Corrupted DWARF expression.>, level=0x555d41522a08 <_PyRuntime+840>, level@entry=<error reading variable: dwarf2_find_location_expression: Corrupted DWARF expression.>) at /usr/local/src/conda/python-3.11.15/Programs/ceval_gil.h:7422
+#30 _PyEval_EvalFrameDefault (tstate=<optimized out>, frame=<optimized out>, throwflag=<optimized out>) at /usr/local/src/conda/python-3.11.15/Programs/ceval_gil.h:3946
+#31 0x0000555d41274935 in _PyEval_EvalFrame (tstate=0x555d4154b078 <_PyRuntime+166328>, tstate@entry=<error reading variable: dwarf2_find_location_expression: Corrupted DWARF expression.>, frame=0x146e74d46020, frame@entry=<error reading variable: dwarf2_find_location_expression: Corrupted DWARF expression.>, throwflag=0, throwflag@entry=<error reading variable: dwarf2_find_location_expression: Corrupted DWARF expression.>) at /home/task_177324838993876/croot/python-split_1773249007352/_build_env/x86_64-conda-linux-gnu/sysroot/usr/include/bits/pycore_frame.h:73
+From                To                  Syms Read   Shared Object Library
+0x0000146e74b20fa0  0x0000146e74b42c54  Yes (*)     /lib64/ld-linux-x86-64.so.2
+0x0000146e749067f0  0x0000146e74914b15  Yes (*)     /lib64/libpthread.so.0
+0x0000146e746fd0c0  0x0000146e746fdeb9  Yes (*)     /lib64/libdl.so.2
+0x0000146e744f9100  0x0000146e744f9a38  Yes (*)     /lib64/libutil.so.1
+0x0000146e74182520  0x0000146e742217ba  Yes (*)     /lib64/libm.so.6
+0x0000146e73dd2b90  0x0000146e73f1f81d  Yes (*)     /lib64/libc.so.6
+0x0000146e73931600  0x0000146e73994adb  Yes (*)     /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/python/pybammsolvers/idaklu.cpython-311-x86_64-linux-gnu.so
+0x0000146e73000190  0x0000146e7374313a  Yes (*)     /home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/casadi/libcasadi.so.3.7
+0x0000146e72ccf910  0x0000146e72cdc1a6  Yes (*)     /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_core.so.7
+0x0000146e72a86dc0  0x0000146e72aba17c  Yes (*)     /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_idas.so.6
+0x0000146e728774d0  0x0000146e72877cc8  Yes (*)     /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_sunlinsolklu.so.5
+0x0000146e72673d60  0x0000146e72674087  Yes (*)     /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_sunlinsoldense.so.5
+0x0000146e724700a0  0x0000146e72470ff2  Yes (*)     /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_sunlinsolspbcgs.so.5
+0x0000146e7226cf20  0x0000146e7226d3c1  Yes (*)     /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_sunlinsollapackdense.so.5
+0x0000146e72068180  0x0000146e72069e48  Yes (*)     /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_sunmatrixsparse.so.5
+0x0000146e71e5fd90  0x0000146e71e6451b  Yes (*)     /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_nvecserial.so.7
+0x0000146e71c53060  0x0000146e71c5ae4b  Yes (*)     /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_nvecopenmp.so.7
+0x0000146e71a4e200  0x0000146e71a4ec46  Yes (*)     /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsuitesparseconfig.so.7
+0x0000146e7181e2a0  0x0000146e71842382  Yes (*)     /lib64/libgomp.so.1
+0x0000146e716dbf30  0x0000146e71775954  Yes         /home/zxsun/miniconda3/envs/pp/bin/../lib/libstdc++.so.6
+0x0000146e74b656e0  0x0000146e74b7a26c  Yes         /home/zxsun/miniconda3/envs/pp/bin/../lib/libgcc_s.so.1
+0x0000146e713efa90  0x0000146e7141b476  Yes (*)     /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libklu.so.2
+0x0000146e711e2ec0  0x0000146e711e9de5  Yes (*)     /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libamd.so.3
+0x0000146e70fdbaf0  0x0000146e70fe0255  Yes (*)     /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libcolamd.so.3
+0x0000146e70dd7780  0x0000146e70dd8f25  Yes (*)     /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libbtf.so.2
+0x0000146e70bd4e00  0x0000146e70bd582f  Yes (*)     /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_sunmatrixdense.so.5
+0x0000146e70038d80  0x0000146e706ea6b6  Yes (*)     /opt/pub/toolkits/intel/2020u4/compilers_and_libraries_2020.4.304/linux/mkl/lib/intel64_lin/libmkl_gf_lp64.so
+0x0000146e6e490bf0  0x0000146e6fa28ba6  Yes (*)     /opt/pub/toolkits/intel/2020u4/compilers_and_libraries_2020.4.304/linux/mkl/lib/intel64_lin/libmkl_sequential.so
+0x0000146e69e6d700  0x0000146e6d585836  Yes         /opt/pub/toolkits/intel/2020u4/compilers_and_libraries_2020.4.304/linux/mkl/lib/intel64_lin/libmkl_core.so
+(*): Shared library is missing debugging information.
+process 948816
+Mapped address spaces:
+
+          Start Addr           End Addr       Size     Offset objfile
+      0x146e69c5d000     0x146e6e03f000  0x43e2000        0x0 /opt/pub/toolkits/intel/2020u4/compilers_and_libraries_2020.4.304/linux/mkl/lib/intel64_lin/libmkl_core.so
+      0x146e6e03f000     0x146e6e23e000   0x1ff000  0x43e2000 /opt/pub/toolkits/intel/2020u4/compilers_and_libraries_2020.4.304/linux/mkl/lib/intel64_lin/libmkl_core.so
+      0x146e6e23e000     0x146e6e245000     0x7000  0x43e1000 /opt/pub/toolkits/intel/2020u4/compilers_and_libraries_2020.4.304/linux/mkl/lib/intel64_lin/libmkl_core.so
+      0x146e6e245000     0x146e6e275000    0x30000  0x43e8000 /opt/pub/toolkits/intel/2020u4/compilers_and_libraries_2020.4.304/linux/mkl/lib/intel64_lin/libmkl_core.so
+      0x146e6e275000     0x146e6e29e000    0x29000        0x0 
+      0x146e6e29e000     0x146e6fc64000  0x19c6000        0x0 /opt/pub/toolkits/intel/2020u4/compilers_and_libraries_2020.4.304/linux/mkl/lib/intel64_lin/libmkl_sequential.so
+      0x146e6fc64000     0x146e6fe64000   0x200000  0x19c6000 /opt/pub/toolkits/intel/2020u4/compilers_and_libraries_2020.4.304/linux/mkl/lib/intel64_lin/libmkl_sequential.so
+      0x146e6fe64000     0x146e6fe67000     0x3000  0x19c6000 /opt/pub/toolkits/intel/2020u4/compilers_and_libraries_2020.4.304/linux/mkl/lib/intel64_lin/libmkl_sequential.so
+      0x146e6fe67000     0x146e6feb5000    0x4e000  0x19c9000 /opt/pub/toolkits/intel/2020u4/compilers_and_libraries_2020.4.304/linux/mkl/lib/intel64_lin/libmkl_sequential.so
+      0x146e6feb5000     0x146e709b0000   0xafb000        0x0 /opt/pub/toolkits/intel/2020u4/compilers_and_libraries_2020.4.304/linux/mkl/lib/intel64_lin/libmkl_gf_lp64.so
+      0x146e709b0000     0x146e70bb0000   0x200000   0xafb000 /opt/pub/toolkits/intel/2020u4/compilers_and_libraries_2020.4.304/linux/mkl/lib/intel64_lin/libmkl_gf_lp64.so
+      0x146e70bb0000     0x146e70bb6000     0x6000   0xafb000 /opt/pub/toolkits/intel/2020u4/compilers_and_libraries_2020.4.304/linux/mkl/lib/intel64_lin/libmkl_gf_lp64.so
+      0x146e70bb6000     0x146e70bc9000    0x13000   0xb01000 /opt/pub/toolkits/intel/2020u4/compilers_and_libraries_2020.4.304/linux/mkl/lib/intel64_lin/libmkl_gf_lp64.so
+      0x146e70bc9000     0x146e70bd4000     0xb000        0x0 
+      0x146e70bd4000     0x146e70bd6000     0x2000        0x0 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_sunmatrixdense.so.5.3.0
+      0x146e70bd6000     0x146e70dd5000   0x1ff000     0x2000 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_sunmatrixdense.so.5.3.0
+      0x146e70dd5000     0x146e70dd6000     0x1000     0x1000 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_sunmatrixdense.so.5.3.0
+      0x146e70dd6000     0x146e70dd7000     0x1000     0x2000 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_sunmatrixdense.so.5.3.0
+      0x146e70dd7000     0x146e70dda000     0x3000        0x0 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libbtf.so.2.3.2
+      0x146e70dda000     0x146e70fd9000   0x1ff000     0x3000 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libbtf.so.2.3.2
+      0x146e70fd9000     0x146e70fda000     0x1000     0x2000 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libbtf.so.2.3.2
+      0x146e70fda000     0x146e70fdb000     0x1000     0x3000 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libbtf.so.2.3.2
+      0x146e70fdb000     0x146e70fe1000     0x6000        0x0 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libcolamd.so.3.3.4
+      0x146e70fe1000     0x146e711e0000   0x1ff000     0x6000 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libcolamd.so.3.3.4
+      0x146e711e0000     0x146e711e1000     0x1000     0x5000 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libcolamd.so.3.3.4
+      0x146e711e1000     0x146e711e2000     0x1000     0x6000 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libcolamd.so.3.3.4
+      0x146e711e2000     0x146e711eb000     0x9000        0x0 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libamd.so.3.3.3
+      0x146e711eb000     0x146e713eb000   0x200000     0x9000 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libamd.so.3.3.3
+      0x146e713eb000     0x146e713ec000     0x1000     0x9000 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libamd.so.3.3.3
+      0x146e713ec000     0x146e713ed000     0x1000     0xa000 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libamd.so.3.3.3
+      0x146e713ed000     0x146e7141e000    0x31000        0x0 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libklu.so.2.3.5
+      0x146e7141e000     0x146e7161e000   0x200000    0x31000 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libklu.so.2.3.5
+      0x146e7161e000     0x146e7161f000     0x1000    0x31000 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libklu.so.2.3.5
+      0x146e7161f000     0x146e71620000     0x1000    0x32000 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libklu.so.2.3.5
+      0x146e71620000     0x146e716ce000    0xae000        0x0 /home/zxsun/miniconda3/envs/pp/lib/libstdc++.so.6.0.34
+      0x146e716ce000     0x146e71776000    0xa8000    0xae000 /home/zxsun/miniconda3/envs/pp/lib/libstdc++.so.6.0.34
+      0x146e71776000     0x146e717ff000    0x89000   0x156000 /home/zxsun/miniconda3/envs/pp/lib/libstdc++.so.6.0.34
+      0x146e717ff000     0x146e7180d000     0xe000   0x1de000 /home/zxsun/miniconda3/envs/pp/lib/libstdc++.so.6.0.34
+      0x146e7180d000     0x146e71811000     0x4000   0x1ec000 /home/zxsun/miniconda3/envs/pp/lib/libstdc++.so.6.0.34
+      0x146e71811000     0x146e71815000     0x4000        0x0 
+      0x146e71815000     0x146e7184c000    0x37000        0x0 /usr/lib64/libgomp.so.1.0.0
+      0x146e7184c000     0x146e71a4b000   0x1ff000    0x37000 /usr/lib64/libgomp.so.1.0.0
+      0x146e71a4b000     0x146e71a4c000     0x1000    0x36000 /usr/lib64/libgomp.so.1.0.0
+      0x146e71a4c000     0x146e71a4d000     0x1000    0x37000 /usr/lib64/libgomp.so.1.0.0
+      0x146e71a4d000     0x146e71a50000     0x3000        0x0 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsuitesparseconfig.so.7.8.3
+      0x146e71a50000     0x146e71c4f000   0x1ff000     0x3000 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsuitesparseconfig.so.7.8.3
+      0x146e71c4f000     0x146e71c50000     0x1000     0x2000 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsuitesparseconfig.so.7.8.3
+      0x146e71c50000     0x146e71c51000     0x1000     0x3000 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsuitesparseconfig.so.7.8.3
+      0x146e71c51000     0x146e71c5d000     0xc000        0x0 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_nvecopenmp.so.7.3.0
+      0x146e71c5d000     0x146e71e5c000   0x1ff000     0xc000 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_nvecopenmp.so.7.3.0
+      0x146e71e5c000     0x146e71e5d000     0x1000     0xb000 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_nvecopenmp.so.7.3.0
+      0x146e71e5d000     0x146e71e5e000     0x1000     0xc000 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_nvecopenmp.so.7.3.0
+      0x146e71e5e000     0x146e71e65000     0x7000        0x0 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_nvecserial.so.7.3.0
+      0x146e71e65000     0x146e72065000   0x200000     0x7000 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_nvecserial.so.7.3.0
+      0x146e72065000     0x146e72066000     0x1000     0x7000 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_nvecserial.so.7.3.0
+      0x146e72066000     0x146e72067000     0x1000     0x8000 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_nvecserial.so.7.3.0
+      0x146e72067000     0x146e7206b000     0x4000        0x0 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_sunmatrixsparse.so.5.3.0
+      0x146e7206b000     0x146e7226a000   0x1ff000     0x4000 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_sunmatrixsparse.so.5.3.0
+      0x146e7226a000     0x146e7226b000     0x1000     0x3000 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_sunmatrixsparse.so.5.3.0
+      0x146e7226b000     0x146e7226c000     0x1000     0x4000 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_sunmatrixsparse.so.5.3.0
+      0x146e7226c000     0x146e7226e000     0x2000        0x0 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_sunlinsollapackdense.so.5.3.0
+      0x146e7226e000     0x146e7246d000   0x1ff000     0x2000 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_sunlinsollapackdense.so.5.3.0
+      0x146e7246d000     0x146e7246e000     0x1000     0x1000 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_sunlinsollapackdense.so.5.3.0
+      0x146e7246e000     0x146e7246f000     0x1000     0x2000 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_sunlinsollapackdense.so.5.3.0
+      0x146e7246f000     0x146e72472000     0x3000        0x0 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_sunlinsolspbcgs.so.5.3.0
+      0x146e72472000     0x146e72671000   0x1ff000     0x3000 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_sunlinsolspbcgs.so.5.3.0
+      0x146e72671000     0x146e72672000     0x1000     0x2000 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_sunlinsolspbcgs.so.5.3.0
+      0x146e72672000     0x146e72673000     0x1000     0x3000 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_sunlinsolspbcgs.so.5.3.0
+      0x146e72673000     0x146e72675000     0x2000        0x0 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_sunlinsoldense.so.5.3.0
+      0x146e72675000     0x146e72874000   0x1ff000     0x2000 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_sunlinsoldense.so.5.3.0
+      0x146e72874000     0x146e72875000     0x1000     0x1000 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_sunlinsoldense.so.5.3.0
+      0x146e72875000     0x146e72876000     0x1000     0x2000 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_sunlinsoldense.so.5.3.0
+      0x146e72876000     0x146e72878000     0x2000        0x0 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_sunlinsolklu.so.5.3.0
+      0x146e72878000     0x146e72a78000   0x200000     0x2000 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_sunlinsolklu.so.5.3.0
+      0x146e72a78000     0x146e72a79000     0x1000     0x2000 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_sunlinsolklu.so.5.3.0
+      0x146e72a79000     0x146e72a7a000     0x1000     0x3000 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_sunlinsolklu.so.5.3.0
+      0x146e72a7a000     0x146e72ac7000    0x4d000        0x0 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_idas.so.6.3.0
+      0x146e72ac7000     0x146e72cc6000   0x1ff000    0x4d000 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_idas.so.6.3.0
+      0x146e72cc6000     0x146e72cc7000     0x1000    0x4c000 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_idas.so.6.3.0
+      0x146e72cc7000     0x146e72cc8000     0x1000    0x4d000 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_idas.so.6.3.0
+      0x146e72cc8000     0x146e72ce2000    0x1a000        0x0 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_core.so.7.3.0
+      0x146e72ce2000     0x146e72ee1000   0x1ff000    0x1a000 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_core.so.7.3.0
+      0x146e72ee1000     0x146e72ee2000     0x1000    0x19000 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_core.so.7.3.0
+      0x146e72ee2000     0x146e72ee3000     0x1000    0x1a000 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_core.so.7.3.0
+      0x146e72ee3000     0x146e72ff4000   0x111000        0x0 /home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/casadi/libcasadi.so.3.7
+      0x146e72ff4000     0x146e73744000   0x750000   0x111000 /home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/casadi/libcasadi.so.3.7
+      0x146e73744000     0x146e738f6000   0x1b2000   0x861000 /home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/casadi/libcasadi.so.3.7
+      0x146e738f6000     0x146e7391b000    0x25000   0xa12000 /home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/casadi/libcasadi.so.3.7
+      0x146e7391b000     0x146e73922000     0x7000   0xa37000 /home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/casadi/libcasadi.so.3.7
+      0x146e73922000     0x146e73924000     0x2000        0x0 
+      0x146e73924000     0x146e739af000    0x8b000        0x0 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/python/pybammsolvers/idaklu.cpython-311-x86_64-linux-gnu.so
+      0x146e739af000     0x146e73bae000   0x1ff000    0x8b000 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/python/pybammsolvers/idaklu.cpython-311-x86_64-linux-gnu.so
+      0x146e73bae000     0x146e73bb0000     0x2000    0x8a000 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/python/pybammsolvers/idaklu.cpython-311-x86_64-linux-gnu.so
+      0x146e73bb0000     0x146e73bb1000     0x1000    0x8c000 /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/python/pybammsolvers/idaklu.cpython-311-x86_64-linux-gnu.so
+      0x146e73bb1000     0x146e73db1000   0x200000        0x0 
+      0x146e73db1000     0x146e73f6d000   0x1bc000        0x0 /usr/lib64/libc-2.28.so
+      0x146e73f6d000     0x146e7416c000   0x1ff000   0x1bc000 /usr/lib64/libc-2.28.so
+      0x146e7416c000     0x146e74170000     0x4000   0x1bb000 /usr/lib64/libc-2.28.so
+      0x146e74170000     0x146e74172000     0x2000   0x1bf000 /usr/lib64/libc-2.28.so
+      0x146e74172000     0x146e74176000     0x4000        0x0 
+      0x146e74176000     0x146e742f7000   0x181000        0x0 /usr/lib64/libm-2.28.so
+      0x146e742f7000     0x146e744f6000   0x1ff000   0x181000 /usr/lib64/libm-2.28.so
+      0x146e744f6000     0x146e744f7000     0x1000   0x180000 /usr/lib64/libm-2.28.so
+      0x146e744f7000     0x146e744f8000     0x1000   0x181000 /usr/lib64/libm-2.28.so
+      0x146e744f8000     0x146e744fa000     0x2000        0x0 /usr/lib64/libutil-2.28.so
+      0x146e744fa000     0x146e746fa000   0x200000     0x2000 /usr/lib64/libutil-2.28.so
+      0x146e746fa000     0x146e746fb000     0x1000     0x2000 /usr/lib64/libutil-2.28.so
+      0x146e746fb000     0x146e746fc000     0x1000     0x3000 /usr/lib64/libutil-2.28.so
+      0x146e746fc000     0x146e746ff000     0x3000        0x0 /usr/lib64/libdl-2.28.so
+      0x146e746ff000     0x146e748fe000   0x1ff000     0x3000 /usr/lib64/libdl-2.28.so
+      0x146e748fe000     0x146e748ff000     0x1000     0x2000 /usr/lib64/libdl-2.28.so
+      0x146e748ff000     0x146e74900000     0x1000     0x3000 /usr/lib64/libdl-2.28.so
+      0x146e74900000     0x146e7491b000    0x1b000        0x0 /usr/lib64/libpthread-2.28.so
+      0x146e7491b000     0x146e74b1a000   0x1ff000    0x1b000 /usr/lib64/libpthread-2.28.so
+      0x146e74b1a000     0x146e74b1b000     0x1000    0x1a000 /usr/lib64/libpthread-2.28.so
+      0x146e74b1b000     0x146e74b1c000     0x1000    0x1b000 /usr/lib64/libpthread-2.28.so
+      0x146e74b1c000     0x146e74b20000     0x4000        0x0 
+      0x146e74b20000     0x146e74b4c000    0x2c000        0x0 /usr/lib64/ld-2.28.so
+      0x146e74b61000     0x146e74b65000     0x4000        0x0 /home/zxsun/miniconda3/envs/pp/lib/libgcc_s.so.1
+      0x146e74b65000     0x146e74b7b000    0x16000     0x4000 /home/zxsun/miniconda3/envs/pp/lib/libgcc_s.so.1
+      0x146e74b7b000     0x146e74b7f000     0x4000    0x1a000 /home/zxsun/miniconda3/envs/pp/lib/libgcc_s.so.1
+      0x146e74b7f000     0x146e74b80000     0x1000    0x1d000 /home/zxsun/miniconda3/envs/pp/lib/libgcc_s.so.1
+      0x146e74b80000     0x146e74b81000     0x1000    0x1e000 /home/zxsun/miniconda3/envs/pp/lib/libgcc_s.so.1
+      0x146e74b85000     0x146e74ce7000   0x162000        0x0 
+      0x146e74ce7000     0x146e74cee000     0x7000        0x0 /usr/lib64/gconv/gconv-modules.cache
+      0x146e74cee000     0x146e74d41000    0x53000        0x0 /usr/lib/locale/C.utf8/LC_CTYPE
+      0x146e74d41000     0x146e74d4a000     0x9000        0x0 
+      0x146e74d4a000     0x146e74d4c000     0x2000        0x0 
+      0x146e74d4c000     0x146e74d4d000     0x1000    0x2c000 /usr/lib64/ld-2.28.so
+      0x146e74d4d000     0x146e74d4f000     0x2000    0x2d000 /usr/lib64/ld-2.28.so
+      0x555d40fd1000     0x555d410c3000    0xf2000        0x0 /home/zxsun/miniconda3/envs/pp/bin/python3.11
+      0x555d410c3000     0x555d412ff000   0x23c000    0xf2000 /home/zxsun/miniconda3/envs/pp/bin/python3.11
+      0x555d412ff000     0x555d413eb000    0xec000   0x32e000 /home/zxsun/miniconda3/envs/pp/bin/python3.11
+      0x555d413eb000     0x555d4141a000    0x2f000   0x41a000 /home/zxsun/miniconda3/envs/pp/bin/python3.11
+      0x555d4141a000     0x555d4154c000   0x132000   0x449000 /home/zxsun/miniconda3/envs/pp/bin/python3.11
+      0x555d4154c000     0x555d4158e000    0x42000        0x0 
+      0x555d42190000     0x555d42408000   0x278000        0x0 [heap]
+      0x7ffc53e88000     0x7ffc53eab000    0x23000        0x0 [stack]
+      0x7ffc53f6b000     0x7ffc53f6f000     0x4000        0x0 [vvar]
+      0x7ffc53f6f000     0x7ffc53f71000     0x2000        0x0 [vdso]
+  0xffffffffff600000 0xffffffffff601000     0x1000        0x0 [vsyscall]
+NATIVE_BACKTRACE_END
+
+gdb_returncode: 0

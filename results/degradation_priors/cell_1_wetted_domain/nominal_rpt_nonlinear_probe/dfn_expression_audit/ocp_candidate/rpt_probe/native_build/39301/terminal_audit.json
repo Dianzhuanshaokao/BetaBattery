@@ -1,0 +1,127 @@
+{
+  "kind": "native_error_test_backtrace_terminal_audit",
+  "slurm_job_id": "39301",
+  "execution_commit": "bf188d70992d7725ac1dc735757d6073db86fcf1",
+  "execution_input_sha256": {
+    "configs/joule_mj1_7d_native_error_test.json": "03d1ca82544bbeef6fcfe22c7ae8de8c10bf3430806a8073861bd259807f5bbb",
+    "scripts/joule_mj1_native_error_test_build.py": "1e69c7f25582471deae917f6e9744574193117bd50c96f411816cc039ac3979a",
+    "slurm/joule_mj1_native_error_test_build.sbatch": "8fd67bb8bd7af1431087b4a667e3782a47433ac9ce49fd7d7ea69d15822c99c1"
+  },
+  "execution_git_blobs_matched": true,
+  "slurm": {
+    "state": "COMPLETED",
+    "exit_code": "0:0",
+    "elapsed_seconds": 7,
+    "allocated_cpus": 4,
+    "node": "c4",
+    "start_reported": "2026-10-25T21:30:30",
+    "end_reported": "2026-10-25T21:30:37",
+    "accounting_timezone_verified": false,
+    "requeue": 0,
+    "restarts": 0,
+    "allocated_cpu_seconds": 28,
+    "allocated_core_hours": 0.0077777777777777776,
+    "actual_cpu_seconds": null,
+    "peak_rss_bytes": null,
+    "terminal_sources": "Luna scontrol+sacct;root independently read sacct"
+  },
+  "budget_closed": true,
+  "unused_budget_reusable": false,
+  "stages": {
+    "gdb_invocations": 1,
+    "inferior_starts": 1,
+    "extension_import_checks": 1,
+    "native_backtraces": 1,
+    "frames_per_thread_limit": 32,
+    "configures": 0,
+    "compilations": 0,
+    "installs": 0,
+    "dfn_builds": 0,
+    "integrations": 0,
+    "consistent_initialisation_solves": 0,
+    "training": 0
+  },
+  "diagnostic_result": {
+    "gdb_returncode": 0,
+    "inferior_signal": "SIGSEGV",
+    "last_progress_marker": "before_import",
+    "after_import_reached": false,
+    "fault_pc": "0x0",
+    "frame_context": "#1-3 std::string construction,#4-6 extension,#7 PyModule_ExecDef",
+    "extension_absolute_frame_pcs": [
+      "0x146e7398bcfb",
+      "0x146e739828d1",
+      "0x146e73984d38"
+    ],
+    "extension_load_bias": "0x146e73924000",
+    "extension_elf_vmas": [
+      "0x67cfb",
+      "0x5e8d1",
+      "0x60d38"
+    ],
+    "elf_offset_basis": "PT_LOAD offset0,vaddr0 and actual maps offset0;poller first offsets rejected and replaced by independent ELF review",
+    "native_root_cause_confirmed": false,
+    "rest1_root_cause_confirmed": false,
+    "status_interpretation": "SlurmCOMPLETED and GDB0 mean bounded stack collection completed;the extension import still crashed",
+    "specific_candidate": "zero-valued unversioned weakABS std::string export matches the failing libstdc++ PLT symbol;actual binding/GOT value not observed"
+  },
+  "script_adapter": {
+    "source_code_bytes_preserved": true,
+    "script_size_bytes": 882,
+    "script_sha256": "2fcf806bdfb669719fcba7476f71ea8a788557dfaa2ad08fff4cb58c95bdd8ad",
+    "source_flags_preserved": true,
+    "startup_with_shell": false
+  },
+  "actual_runtime_mapping": {
+    "cpp_runtime": "/home/zxsun/miniconda3/envs/pp/lib/libstdc++.so.6.0.34",
+    "gcc_runtime": "/home/zxsun/miniconda3/envs/pp/lib/libgcc_s.so.1",
+    "source_standalone_ldd_cpp_runtime": "/usr/lib64/libstdc++.so.6.0.28",
+    "difference_observed": true,
+    "not_yet_causal": "Standalone extension ldd and interpreter-loaded mappings differ;ABI incompatibility is not inferred from different paths alone",
+    "other_mapped_families": [
+      "same39289 extension and privateSUNDIALS/SuiteSparse",
+      "ppCasADi3.7",
+      "MKLgf_lp64/sequential/core",
+      "systemglibc/libgomp"
+    ],
+    "no_gdb_private_library_paths_in_inferior_maps_observed": true
+  },
+  "logs": {
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39301/native_backtrace.json": {
+      "bytes": 18547,
+      "sha256": "676a4fdc6eacf70a5e61a7ab4cc99d30b481582446797d0ff2e2a8c56b9abaf6"
+    },
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39301/native_backtrace.log": {
+      "bytes": 39238,
+      "sha256": "270e3e2ee32ecc44faab8c4985bfdc23653b668f1a3ffa65e80e3e568fee0519"
+    },
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39301/commands.gdb": {
+      "bytes": 1201,
+      "sha256": "0dbb8b220c148ddc2b59cf7c9c11b59944459da66b86dd8310800896f9306c07"
+    },
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39301/import_check.py": {
+      "bytes": 882,
+      "sha256": "2fcf806bdfb669719fcba7476f71ea8a788557dfaa2ad08fff4cb58c95bdd8ad"
+    },
+    "slurm_logs/mj1_native_bt-39301.out": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "slurm_logs/mj1_native_bt-39301.err": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  },
+  "qualifications": {
+    "native_stack_available": true,
+    "native_extension_import_verified": false,
+    "native_snapshot_collection_verified": false,
+    "full_rpt_protocol_complete": false,
+    "production_solver_switched": false
+  },
+  "retention": "Preserve original stack/mappings/report/script/commands and all39299/39295/39289 outputs;no repeatimport or deletion. Read-only ELF/source symbolization continues without executing code.",
+  "static_followup_audit": "native_linkage_audit.json",
+  "budget_closure_commit": "2c942c9",
+  "gdb_tool_tree_unchanged_after_run": true,
+  "closed_cli_refused_without_output": true
+}
