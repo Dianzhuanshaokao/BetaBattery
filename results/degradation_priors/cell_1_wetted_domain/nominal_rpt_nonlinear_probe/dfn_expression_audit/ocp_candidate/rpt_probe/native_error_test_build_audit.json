@@ -1,0 +1,110 @@
+{
+  "kind": "native_error_test_build_terminal_audit",
+  "slurm_job_id": "39276",
+  "execution_commit": "cc499db02d2a47caed50b64dd7e4b6c17d6093c1",
+  "execution_input_sha256": {
+    "configs/joule_mj1_7d_native_error_test.json": "faef00c31952ae84a278238a946d1ef70e151147e5f22460e55ca98cb39a4ac2",
+    "scripts/joule_mj1_native_error_test_build.py": "b73bb55c5e8d5144995ab058076d0fdd681a1ac030a934ec1f482327c84578d8",
+    "slurm/joule_mj1_native_error_test_build.sbatch": "115480e4c15bb504e7849d9dc8852e2f586f04a687895121c264ac1545154cda",
+    "src/degradation/joule_mj1_idas_error_test.patch": "6229d5c68d77cd95c296be98e758415d1e88449830d35db35e81241448fbf89a",
+    "src/degradation/joule_mj1_idas_error_test_sources.sha256": "3730e53ad3229258d5206bdacbbfff8034b46c8ae4a69b8060d13ca5d2c326ac"
+  },
+  "execution_git_blobs_matched": true,
+  "slurm": {
+    "state": "FAILED",
+    "exit_code": "2:0",
+    "elapsed_seconds": 1,
+    "allocated_cpus": 4,
+    "node": "c4",
+    "start_reported": "2026-10-25T15:03:11",
+    "end_reported": "2026-10-25T15:03:12",
+    "accounting_timezone_verified": false,
+    "requeue": 0,
+    "restarts": 0,
+    "allocated_cpu_seconds": 4,
+    "allocated_core_hours": 0.0011111111111111111,
+    "actual_cpu_seconds": null,
+    "peak_rss_bytes": null
+  },
+  "budget_closed": true,
+  "unused_budget_reusable": false,
+  "stages": {
+    "source_exports": 0,
+    "cmake_configures": 0,
+    "compilations": 0,
+    "private_installs": 0,
+    "extension_import_checks": 0,
+    "dfn_builds": 0,
+    "integrations": 0,
+    "consistent_initialisation_solves": 0,
+    "training": 0
+  },
+  "output_directory_created": false,
+  "failure": {
+    "stderr_complete": "native observer source build refused or failed: C/C++ compilers, patch, and ldd must be available\n",
+    "reason": "required tool presence check failed before output creation",
+    "c4_read_only_facts": {
+      "compiler_gnu9_gcc_gxx_available": true,
+      "git_available": true,
+      "ldd_available": true,
+      "binutils_ar_ranlib_as_ld_available": true,
+      "mkl_lp64_sequential_core_files_available": true,
+      "system_patch_available": false,
+      "system_make_available": false,
+      "system_or_pp_ninja_available": false
+    }
+  },
+  "correction": {
+    "patch_tool_dependency_removed": "reuse fixed git apply with explicit private directory",
+    "real_small_git_apply_fixture_passed": true,
+    "explicit_generator": "Ninja",
+    "ninja": {
+      "package_version": "1.11.1.1",
+      "version": "1.11.1.git.kitware.jobserver-1",
+      "metadata_url": "https://pypi.org/pypi/ninja/1.11.1.1/json",
+      "url": "https://files.pythonhosted.org/packages/6d/92/8d7aebd4430ab5ff65df2bfee6d5745f95c004284db2d8ca76dcbfd9de47/ninja-1.11.1.1-py2.py3-none-manylinux1_x86_64.manylinux_2_5_x86_64.whl",
+      "upstream_filename": "ninja-1.11.1.1-py2.py3-none-manylinux1_x86_64.manylinux_2_5_x86_64.whl",
+      "size_bytes": 307194,
+      "sha256": "84502ec98f02a037a169c4b0d5d86075eaf6afc55e1879003d6cab51ced2ea4b",
+      "binary_sha256": "68f6c375c4234305bff9790aa232815b38924390cbb6ad4987ea0f94ad2bc410",
+      "cache_archive": "scratch/native_error_test_tools/ninja.whl",
+      "unpacked_root": "scratch/native_error_test_tools/ninja"
+    },
+    "compilation_or_solver_retry_performed": false,
+    "new_build_budget_approved": false,
+    "c4_fixed_toolchain_metadata_preflight": {
+      "passed": true,
+      "ninja_version": "1.11.1.git.kitware.jobserver-1",
+      "gcc_gxx_version": "9.3.0",
+      "commands": 4,
+      "cmake_configures": 0,
+      "compilations": 0,
+      "solver_calls": 0
+    },
+    "current_mock_tests_passed": 5,
+    "real_closed_cli_refused_without_output": true,
+    "implementation_commit": "bee62be",
+    "documentation_links_checked": 293
+  },
+  "logs": {
+    "out": {
+      "path": "slurm_logs/mj1_native_build-39276.out",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "retained_locally_not_in_git": true
+    },
+    "err": {
+      "path": "slurm_logs/mj1_native_build-39276.err",
+      "bytes": 98,
+      "sha256": "31bc711104127a3fb00769b6d8db682e1e31a498b6cdccf917a0b5ed3e141172",
+      "retained_locally_not_in_git": true
+    }
+  },
+  "qualifications": {
+    "native_build_verified": false,
+    "native_snapshot_collection_verified": false,
+    "full_rpt_protocol_complete": false,
+    "production_solver_switched": false
+  },
+  "artifact_retention": "single terminal audit and submission record retained;failed job produced no source/build/prefix/python output;source/tool caches retained for separately approved execution"
+}

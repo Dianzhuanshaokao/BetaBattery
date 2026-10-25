@@ -1,6 +1,6 @@
 {
   "kind": "cell_1_native_error_test_observer_readiness",
-  "status": "code_ready;build_deferred_by_user;not_compiled",
+  "status": "39276_failed_preflight;budget_closed;corrected_entry_ready_without_execution_approval",
   "method_approval": "explicit user approval call_01b7f0b8464b48dfa085111dad049027,2026-10-25 Asia/Shanghai",
   "contract": "configs/joule_mj1_7d_native_error_test.json",
   "scope": {
@@ -36,7 +36,6 @@
     "first_step_cpp_exception_before_solution_exposes_no_snapshot": true
   },
   "python_verification": {
-    "related_tests_passed": 225,
     "files": [
       "tests/test_joule_mj1_idas_error_test.py",
       "tests/test_joule_mj1_idaklu_diagnostic.py",
@@ -50,7 +49,10 @@
       "integration absent:2 failures",
       "large finite RMS intermediate overflow:1 failure;normalise before hypot",
       "uncaptured native flag omitted:1 failure;preserve call/flags without vectors"
-    ]
+    ],
+    "historical_combined_checks_passed": 225,
+    "current_changed_build_entry_checks_passed": 5,
+    "unchanged_220_checks_reused_without_repeat": true
   },
   "build_tools": {
     "cmake": {
@@ -75,7 +77,19 @@
       "unpacked_root": "scratch/native_error_test_tools/pybind11",
       "tree_sha256": "665d6a3a11bb00e25373e89e7fd6ae8be4a28c72faa490bfdd28a99bfaa3dc1d"
     },
-    "tree_digest_algorithm": "sorted POSIX relative path UTF-8 + NUL + SHA256(file bytes).digest(); exclude __pycache__"
+    "tree_digest_algorithm": "sorted POSIX relative path UTF-8 + NUL + SHA256(file bytes).digest(); exclude __pycache__",
+    "ninja": {
+      "package_version": "1.11.1.1",
+      "version": "1.11.1.git.kitware.jobserver-1",
+      "metadata_url": "https://pypi.org/pypi/ninja/1.11.1.1/json",
+      "url": "https://files.pythonhosted.org/packages/6d/92/8d7aebd4430ab5ff65df2bfee6d5745f95c004284db2d8ca76dcbfd9de47/ninja-1.11.1.1-py2.py3-none-manylinux1_x86_64.manylinux_2_5_x86_64.whl",
+      "upstream_filename": "ninja-1.11.1.1-py2.py3-none-manylinux1_x86_64.manylinux_2_5_x86_64.whl",
+      "size_bytes": 307194,
+      "sha256": "84502ec98f02a037a169c4b0d5d86075eaf6afc55e1879003d6cab51ced2ea4b",
+      "binary_sha256": "68f6c375c4234305bff9790aa232815b38924390cbb6ad4987ea0f94ad2bc410",
+      "cache_archive": "scratch/native_error_test_tools/ninja.whl",
+      "unpacked_root": "scratch/native_error_test_tools/ninja"
+    }
   },
   "build_dependency_plan": {
     "source_subset": "SuiteSparse_config,AMD,BTF,COLAMD,KLU;CHOLMOD disabled",
@@ -89,17 +103,18 @@
     ],
     "cmake_module_3_19_insufficient_for_suitesparse_3_22_minimum": true,
     "no_upstream_unbounded_installer_or_setup_py": true,
-    "new_build_not_asserted_equivalent_to_old_openblas_wheel": true
+    "new_build_not_asserted_equivalent_to_old_openblas_wheel": true,
+    "explicit_generator": "Ninja;system make and patch not required"
   },
   "files_sha256": {
     "src/degradation/joule_mj1_idas_error_test.py": "3859b7175046f5f3119419dbe0d0a4f9a18e913eafbb5b62dbddff167538dc8f",
     "src/degradation/joule_mj1_idaklu_diagnostic.py": "58b3127e4c2f753f55198a7f09f4a7629ceccd114823b32c5364475b1c1709dc",
     "src/degradation/joule_mj1_idas_error_test.patch": "6229d5c68d77cd95c296be98e758415d1e88449830d35db35e81241448fbf89a",
     "src/degradation/joule_mj1_idas_error_test_sources.sha256": "3730e53ad3229258d5206bdacbbfff8034b46c8ae4a69b8060d13ca5d2c326ac",
-    "configs/joule_mj1_7d_native_error_test.json": "3bdac29c6b35a39e6dc92d62e9adce0b0846b707673da694536c1f5762cfabe3",
-    "slurm/joule_mj1_native_error_test_build.sbatch": "115480e4c15bb504e7849d9dc8852e2f586f04a687895121c264ac1545154cda",
-    "scripts/joule_mj1_native_error_test_build.py": "b73bb55c5e8d5144995ab058076d0fdd681a1ac030a934ec1f482327c84578d8",
-    "tests/test_joule_mj1_native_error_test_build.py": "e333e8b9565188a67fe2ce41de6ea35d6dfa0e5d3a9a94dca32e7e682af94b9f",
+    "configs/joule_mj1_7d_native_error_test.json": "2ab710739cc5252fa8aa94419877cfa646ce45027ac218507836b2d1581cd0e2",
+    "slurm/joule_mj1_native_error_test_build.sbatch": "2f53fa6efa7f30381be35fc6a206352665445ae582d4d30e52b73ea8ac1c9a1a",
+    "scripts/joule_mj1_native_error_test_build.py": "7de86b46ce48c5dad9be44a0aee7c760e05a46825897dd6e2e569ccd207b85a1",
+    "tests/test_joule_mj1_native_error_test_build.py": "933fa308db9b06aa0f96d760b32e8354203a241abf8ec7529e3b5a302b9ce8c1",
     "tests/test_joule_mj1_idas_error_test.py": "2477ee50d8a07eb93c80fcd8aaee4310b14787956b514f5f3b90f1cc0685d238",
     "tests/test_joule_mj1_idaklu_diagnostic.py": "442be927781d4cbce531a07ac41e88a6bcc7c62faabfab8e5c45227a7e85eb3e",
     ".gitattributes": "f0330ef0a66b5ed81d0e62a99d814ec1e039546b801010b9e241526de931facc"
@@ -154,14 +169,16 @@
     "real_unapproved_cli_no_output": true,
     "slurm_shell_syntax_passed": true,
     "casadi_shared_library_path_added_to_isolated_environment": true,
-    "compilations_or_solver_calls": 0
+    "compilations_or_solver_calls": 0,
+    "c4_fixed_toolchain_metadata_passed": true
   },
   "implementation_commits": {
     "observer_patch_and_reader": "298b5d5",
-    "gated_build_entry": "00c3357"
+    "gated_build_entry": "00c3357",
+    "compute_tool_correction": "bee62be"
   },
   "documentation_validation": {
-    "local_links_and_anchors_checked": 289,
+    "local_links_and_anchors_checked": 293,
     "documents_checked": 8,
     "json_parse_checks": 4,
     "slurm_shell_syntax_passed": true,
@@ -169,9 +186,18 @@
     "patch_context_whitespace": "This one unified-diff asset retains upstream context whitespace via .gitattributes; applied C/C++ source diff checks passed separately."
   },
   "build_decision": {
-    "decision": "deferred_by_user",
-    "source": "explicit user reply call_7be1f23cfb584598997fe3975997d06f",
+    "decision": "reauthorized_by_user",
+    "source": "explicit user message: 重新授权",
     "date": "2026-10-25 Asia/Shanghai",
-    "scope": "Compilation deferred; existing method/code approval retained. No build job, DFN solve or training authorized."
-  }
+    "scope": "One independent CPUcompute/4CPU/4h/no-requeue isolated build,at most16 allocated core-hours. Pinned sources/tools/SHA;minimal SuiteSparse,IDAS,and extension each configured/built once;one import/version/property check. 0 DFN,0 IDASolve/IC,0 training. GNU9 and MKL LP64 sequential;no binary/numerical equivalence claim to the old OpenBLAS wheel;private native_build output and original pp retained. First failure stops,no retry or historical budget reuse;success does not authorize DFN observation.",
+    "previous_decision": {
+      "decision": "deferred_by_user",
+      "source": "explicit user reply call_7be1f23cfb584598997fe3975997d06f",
+      "date": "2026-10-25 Asia/Shanghai",
+      "scope": "Compilation deferred; existing method/code approval retained. No build job, DFN solve or training authorized."
+    },
+    "authorized_job": "39276",
+    "execution_status": "FAILED;budget_closed"
+  },
+  "last_build_terminal_audit": "native_error_test_build_audit.json"
 }
