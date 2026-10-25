@@ -32,3 +32,9 @@ succeeded. The extension remains unqualified for use; no solver was called.
 [39295 audit](39295/terminal_audit.json): dependencies resolved, then the only
 import failed with SIGSEGV (-11) before version/property checks. Budget closed;
 no build or solver call. The exact native frame is still missing.
+
+## 39299 independent GDB attempt
+
+[39299 audit](39299/terminal_audit.json): GDB8.2 rejected a whitespace-bearing
+`-c` argument before starting the inferior. Budget closed;0import/stack/solver.
+The script-file argv correction is mock-tested, not executed.

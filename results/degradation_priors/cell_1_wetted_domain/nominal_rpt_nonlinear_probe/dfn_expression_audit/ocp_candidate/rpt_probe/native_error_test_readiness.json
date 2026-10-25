@@ -1,6 +1,6 @@
 {
   "kind": "cell_1_native_error_test_observer_readiness",
-  "status": "39295_FAILED_SIGSEGV_budget_closed;native_initialization_cause_unresolved",
+  "status": "39299_FAILED_before_inferior_budget_closed;argv_script_adapter_mock_verified",
   "method_approval": "explicit user approval call_01b7f0b8464b48dfa085111dad049027,2026-10-25 Asia/Shanghai",
   "contract": "configs/joule_mj1_7d_native_error_test.json",
   "source_verification": {
@@ -41,7 +41,7 @@
       "uncaptured native flag omitted:1 failure;preserve call/flags without vectors"
     ],
     "historical_combined_checks_passed": 225,
-    "current_changed_build_entry_checks_passed": 13,
+    "current_changed_build_entry_checks_passed": 21,
     "unchanged_220_checks_reused_without_repeat": true,
     "native_code_scope": "39289 compiled/linked the observer extension;one import/property check failed;no IDASolve/IC/DFN/native snapshot collection",
     "native_observer_compiled": true,
@@ -104,10 +104,10 @@
     "src/degradation/joule_mj1_idaklu_diagnostic.py": "58b3127e4c2f753f55198a7f09f4a7629ceccd114823b32c5364475b1c1709dc",
     "src/degradation/joule_mj1_idas_error_test.patch": "6229d5c68d77cd95c296be98e758415d1e88449830d35db35e81241448fbf89a",
     "src/degradation/joule_mj1_idas_error_test_sources.sha256": "3730e53ad3229258d5206bdacbbfff8034b46c8ae4a69b8060d13ca5d2c326ac",
-    "configs/joule_mj1_7d_native_error_test.json": "e134d6c5fad793163aea42bcde49578a3c8f2c295c6840ecf357d4d3c3f5cb92",
-    "slurm/joule_mj1_native_error_test_build.sbatch": "86106225b082b74b1a419c46d6a1e63e1f3e906493d04234b96d2288fa9e4983",
-    "scripts/joule_mj1_native_error_test_build.py": "183f13340fc2bf980feea4a80666d94a9dba27f3d4a785b361513c92cfd23491",
-    "tests/test_joule_mj1_native_error_test_build.py": "d369bb836baf385408451bdde3ce248364b47df17d7733422e8f1e55ce60304a",
+    "configs/joule_mj1_7d_native_error_test.json": "c71366e32170f57e0f3ddf15e13d5eb118f6b828e6aa7f6121212a48b4c76de6",
+    "slurm/joule_mj1_native_error_test_build.sbatch": "8fd67bb8bd7af1431087b4a667e3782a47433ac9ce49fd7d7ea69d15822c99c1",
+    "scripts/joule_mj1_native_error_test_build.py": "1e69c7f25582471deae917f6e9744574193117bd50c96f411816cc039ac3979a",
+    "tests/test_joule_mj1_native_error_test_build.py": "afbded40a4b88c1c9b91ac737fa6666df36efa6e2437461d98eac0e23b789b09",
     "tests/test_joule_mj1_idas_error_test.py": "2477ee50d8a07eb93c80fcd8aaee4310b14787956b514f5f3b90f1cc0685d238",
     "tests/test_joule_mj1_idaklu_diagnostic.py": "442be927781d4cbce531a07ac41e88a6bcc7c62faabfab8e5c45227a7e85eb3e",
     ".gitattributes": "f0330ef0a66b5ed81d0e62a99d814ec1e039546b801010b9e241526de931facc"
@@ -174,10 +174,12 @@
     "lapack_discovery_correction": "66f3c9b",
     "import_returncode_correction": "ddf4101",
     "single_import_diagnostic": "f49cb21",
-    "import_diagnostic_budget_closure": "c69f6b6"
+    "import_diagnostic_budget_closure": "c69f6b6",
+    "single_native_backtrace": "836f60d",
+    "gdb_script_argument_correction": "20cd161"
   },
   "documentation_validation": {
-    "local_links_and_anchors_checked": 287,
+    "local_links_and_anchors_checked": 293,
     "documents_checked": 8,
     "json_parse_checks": 7,
     "slurm_shell_syntax_passed": true,
@@ -236,20 +238,6 @@
     "39289_LAPACK_link_test": "Testing LAPACK - success"
   },
   "last_execution": {
-    "slurm_job_id": "39289",
-    "observed_state": "FAILED",
-    "execution_commit": "9617f7a49c2d9c69cfa96dcfaeacee50183bbc8e",
-    "output_dir": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289",
-    "source": "Luna read-only scontrol/sacct output",
-    "node": "c4",
-    "allocated_cpus": 4,
-    "requeue": 0,
-    "restarts": 0,
-    "exit_code": "2:0",
-    "elapsed_seconds": 1165,
-    "budget_closed": true
-  },
-  "current_execution": {
     "slurm_job_id": "39295",
     "observed_state": "FAILED",
     "execution_commit": "f49cb213242cef9ffeafaf9e463a39d18117010c",
@@ -262,6 +250,20 @@
     "requeue": 0,
     "restarts": 0,
     "budget_closed": true
+  },
+  "current_execution": {
+    "slurm_job_id": "39299",
+    "observed_state": "FAILED",
+    "exit_code": "2:0",
+    "elapsed_seconds": 5,
+    "node": "c4",
+    "allocated_cpus": 4,
+    "requeue": 0,
+    "restarts": 0,
+    "budget_closed": true,
+    "execution_commit": "836f60d9eea94e7089284a1f967d5795cbb1f006",
+    "output_dir": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39299",
+    "source": "scontrol+sacct terminal output"
   },
   "import_returncode_correction": {
     "mock_tests_passed": 6,
@@ -350,8 +352,8 @@
     },
     "existing_core_metadata_access": "systemd-coredump handler configured;own-process journal metadata query unavailable to current account;no dump parsed"
   },
-  "next_proposal": {
-    "status": "not_authorized_or_executed",
+  "approved_native_backtrace": {
+    "status": "39299_FAILED_budget_closed",
     "kind": "single_gdb_native_backtrace_of_same_import",
     "resources": {
       "partition": "CPUcompute",
@@ -359,6 +361,37 @@
       "time_limit": "01:00:00",
       "requeue": false
     },
-    "scope": "Develop and run one debugger-owned inferior importing the same SHA-bound39289 extension once;stop on first SIGSEGV,read bounded native frames and shared-library mappings,no continue/retry. Preserve39295 target library environment separate from GDB tool libraries.0compile/install/DFN/IDASolve/IC/training. No new build or existing-process attach."
+    "scope": "Develop and run one debugger-owned inferior importing the same SHA-bound39289 extension once;stop on first SIGSEGV,read bounded native frames and shared-library mappings,no continue/retry. Preserve39295 target library environment separate from GDB tool libraries.0compile/install/DFN/IDASolve/IC/training. No new build or existing-process attach.",
+    "authorization": "explicit user approval call_312170d23a214c1e9e3cc33220c0743e",
+    "implementation_commit": "836f60d9eea94e7089284a1f967d5795cbb1f006",
+    "mock_tests_passed": 21,
+    "gdb_returncode": 1,
+    "inferior_starts": 0,
+    "new_execution_authorized": false
+  },
+  "last_backtrace_terminal_audit": "native_build/39299/terminal_audit.json",
+  "native_argv_correction": {
+    "mock_tests_passed": 21,
+    "code_bytes_preserved": true,
+    "invocation": "source -c text moved byte-for-byte into run-owned import_check.py",
+    "shell_enabled": false,
+    "actual_gdb_or_inferior_validation": false,
+    "implementation_commit": "20cd161",
+    "actual_source_argv_has_no_whitespace": true,
+    "gdb_tree_unchanged_after39299": true,
+    "closed_cli_exit_code": 2,
+    "closed_cli_no_output": true
+  },
+  "next_proposal": {
+    "status": "not_authorized_or_executed",
+    "kind": "new_independent_native_backtrace_with_script_file_argv",
+    "resources": {
+      "partition": "CPUcompute",
+      "cpus": 4,
+      "time_limit": "01:00:00",
+      "requeue": false
+    },
+    "difference": "same frozen Python code bytes passed as run-owned script file instead of whitespace-bearing -c argument;prior source/binary/library environment and debugger controls retained",
+    "scope": "one GDB-owned inferior/import;stop at firstSIGSEGV,at most32frames/thread andshared-library mappings,then quit;no continue/attach/retry,0compile/install/DFN/IDASolve/IC/training,no39299 budget reuse"
   }
 }

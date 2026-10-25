@@ -42,7 +42,7 @@ experimental：入口准备完成，241项相关检查通过，本次独立候�
 
 ## 原生观测器开发交付（2026-10-25）
 
-**当前状态：39295独立导入诊断FAILED/2:0，预算关闭。** 同一39289扩展的依赖检查通过，导入在`__init__.py:7`执行扩展期间SIGSEGV，子进程returncode=−11，只到before_import标记。C/C++崩溃帧仍缺失；39289历史未知退出码保持未知。构建与诊断13项mock回归通过，0配置/编译/DFN/IDASolve/IC/训练。
+**当前状态：39299已在GDB启动inferior前FAILED/2:0，预算关闭。** 原始多行`-c`参数触发GDB8.2的空白参数限制，0inferior/import/stack。现将同一代码bytes移入运行目录脚本，保留原Python flags/cwd/库环境与shell禁用；21项定向mock回归通过，尚未执行修正后的回溯。39295导入SIGSEGV仍是最新实际扩展失败证据。
 
 方法、补丁与接口代码开发已获批准；39276预算保持关闭；39283执行至SUNDIALS配置失败，DFN/积分/IC求解/训练仍未授权。该交付用于区分原生误差检验与外层无进展保护，没有解除REST1阻塞。
 
@@ -95,3 +95,13 @@ Slurm提交使用同一入口的第三参数`import_diagnostic`，同时显式`-
 27个依赖均可解析；导入只输出before_import即SIGSEGV（−11），未到达版本/实际加载路径/属性断言。Python栈停在私有包`__init__.py:7`的exec_module，不能定位具体C++帧。只读源码、实际编译ABI定义和模块初始化复核未发现静态可证缺陷，不据此改模型或重编译。后续需要native backtrace；c4无系统GDB/模块，隔离GDB8.2与本机RPM非基础依赖/Guile数据缓存已准备，c4版本和显式数据路径启动核验通过；尚未验证ptrace或采集native栈。GDB工具环境须与39295被调试进程环境隔离，新增inferior/导入需独立批准。39289/39295原始产物和原pp保持不变。
 
 工具准备只复制现有系统RPM文件，没有编译/安装系统或更换pp。已删除本轮生成的23个工具Python缓存文件，保留原RPM文件和全部运行证据；源码可重建这些临时缓存。工具缓存SHA与核验范围见[准备证据](native_error_test_readiness.json)。
+
+## 39299单次原生回溯尝试（预算关闭）
+
+用户已批准同一合同`native_backtrace`子块的一次CPUcompute/4CPU/1h/no-requeue运行：一个GDB自有inferior、同一SHA扩展导入一次，首次SIGSEGV停止后采集每线程至多32帧和共享库映射，不continue/attach/重试。复用39295冻结报告和原目标库环境，GDB私有库/Guile数据只给工具进程；0配置/编译/安装/DFN/IDASolve/IC/训练。旧build/import预算仍关闭。
+
+同一CLI的`--native-backtrace`分支已由39299执行，失败于inferior启动前；新执行须独立批准，当前native_backtrace.approved=false。工具启动核验不证明ptrace或C++栈采集可用。诊断采栈成功也不是扩展导入、完整RPT或物理验收通过。
+
+[39299终态审计](native_build/39299/terminal_audit.json)、[原始报告](native_build/39299/native_backtrace.json)、[GDB日志](native_build/39299/native_backtrace.log)和[命令文件](native_build/39299/commands.gdb)绑定836f60d。c4/4CPU运行5秒，FAILED/2:0，20分配CPU秒，实际CPU/RSS不可得。28来源文件、27节点依赖和GDB工具SHA检查完成；GDB8.2在run处理多行-c参数时报空白参数错误，0inferior/import/stack/DFN/IC/训练，预算关闭。
+
+修正只将同一39295检查代码UTF8 bytes原样写入新输出的`import_check.py`，原Python和flags改为执行该无空白路径；报告分开记录原-c命令、实际命令及代码SHA。调用方式改变会使main的argv[0]/__file__和traceback文件名不同，该检查代码不使用这些值；cwd与库环境不变，不启shell。21项mock回归、py_compile及diff检查通过，没有重跑GDB或inferior，不据此前命令语义静态审阅声称真实argv兼容。下一门为修正后的新独立回溯预算。

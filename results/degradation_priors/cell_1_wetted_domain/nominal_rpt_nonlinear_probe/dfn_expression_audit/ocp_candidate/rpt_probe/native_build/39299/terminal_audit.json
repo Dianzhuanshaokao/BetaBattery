@@ -1,0 +1,111 @@
+{
+  "kind": "native_error_test_backtrace_terminal_audit",
+  "slurm_job_id": "39299",
+  "execution_commit": "836f60d9eea94e7089284a1f967d5795cbb1f006",
+  "execution_input_sha256": {
+    "configs/joule_mj1_7d_native_error_test.json": "933a8667674da0737c69feb6f73f2f20e7602f30767c69b4698295ddbe9230df",
+    "scripts/joule_mj1_native_error_test_build.py": "7cbafac7f0f0572ec9106c7d14362710b1377f857ed39ea6c8d8d3b5fd423b96",
+    "slurm/joule_mj1_native_error_test_build.sbatch": "8fd67bb8bd7af1431087b4a667e3782a47433ac9ce49fd7d7ea69d15822c99c1"
+  },
+  "execution_git_blobs_matched": true,
+  "slurm": {
+    "state": "FAILED",
+    "exit_code": "2:0",
+    "elapsed_seconds": 5,
+    "allocated_cpus": 4,
+    "node": "c4",
+    "start_reported": "2026-10-25T20:19:49",
+    "end_reported": "2026-10-25T20:19:54",
+    "accounting_timezone_verified": false,
+    "requeue": 0,
+    "restarts": 0,
+    "allocated_cpu_seconds": 20,
+    "allocated_core_hours": 0.005555555555555556,
+    "actual_cpu_seconds": null,
+    "peak_rss_bytes": null,
+    "terminal_sources": "Luna scontrol+sacct;root independently read sacct"
+  },
+  "budget_closed": true,
+  "unused_budget_reusable": false,
+  "stages": {
+    "gdb_invocations": 1,
+    "inferior_starts": 0,
+    "extension_import_checks": 0,
+    "native_backtraces": 0,
+    "configures": 0,
+    "compilations": 0,
+    "installs": 0,
+    "dfn_builds": 0,
+    "integrations": 0,
+    "consistent_initialisation_solves": 0,
+    "training": 0
+  },
+  "failure": {
+    "stage": "gdb_run_argument_construction",
+    "gdb_returncode": 1,
+    "inferior_signal": null,
+    "message": "can't handle command-line argument containing whitespace",
+    "commands_file_line": 13,
+    "raw_log_complete": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39299/commands.gdb:13: Error in sourced command file:\ncan't handle command-line argument containing whitespace\n\ngdb_returncode: 1\n",
+    "inferior_not_started": true,
+    "diagnosis": "GDB8.2 with startup-with-shell off rejects the multiline Python -c argument before inferior execution;no new extension crash or native frame observed."
+  },
+  "input_qualification": {
+    "source28_artifacts_sha_verified": true,
+    "source27_resolved_dependencies_sha_verified_on_c4": true,
+    "gdb_tree_and_binary_sha_verified": true,
+    "evidence": "report is written after these checks in836f60d;native_backtrace.json preserves all bindings"
+  },
+  "correction": {
+    "description": "Write original39295 -c UTF8 content byte-for-byte to fresh output/import_check.py;use same Python/flags/cwd/library environment with whitespace-free script argv,keeping startup-with-shell off",
+    "invocation_difference": "-c code string replaced by script path;main sys.argv[0]/__file__ and traceback filename differ;frozen code does not inspect them",
+    "mock_tests_passed": 21,
+    "gdb_or_inferior_retry_performed": false,
+    "new_execution_authorized": false,
+    "source_review": {
+      "exact8_2_evidence": "actual39299 log",
+      "current_manual_general_semantics": [
+        "https://sourceware.org/gdb/current/onlinedocs/gdb.html/Starting.html",
+        "https://sourceware.org/gdb/current/onlinedocs/gdb.html/Arguments.html",
+        "https://sourceware.org/gdb/current/onlinedocs/gdb.html/Invoking-GDB.html"
+      ],
+      "boundary": "Current manual supports general argument/shell semantics;not claimed to be exact8.2 documentation"
+    },
+    "import_code_bytes_changed": false,
+    "implementation_commit": "20cd161",
+    "actual_source_argv_has_no_whitespace": true,
+    "gdb_tree_unchanged_after39299": true,
+    "closed_cli_exit_code": 2,
+    "closed_cli_no_output": true
+  },
+  "logs": {
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39299/native_backtrace.json": {
+      "bytes": 18478,
+      "sha256": "eea98c3d8725663c5b03dd3038dfd13b13957c52a74c9987b0e10816cf261c31"
+    },
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39299/native_backtrace.log": {
+      "bytes": 288,
+      "sha256": "583ea1cf177cb2f498e96f0fdb8bbc82c02d0878d261b5219d2d4255ae577ba7"
+    },
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39299/commands.gdb": {
+      "bytes": 1201,
+      "sha256": "0dbb8b220c148ddc2b59cf7c9c11b59944459da66b86dd8310800896f9306c07"
+    },
+    "slurm_logs/mj1_native_bt-39299.out": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "slurm_logs/mj1_native_bt-39299.err": {
+      "bytes": 283,
+      "sha256": "ea5488939f3c40a4889c767265fece83d5788de6559d59f4aacdd684ace768a6"
+    }
+  },
+  "qualifications": {
+    "native_stack_available": false,
+    "native_extension_import_verified": false,
+    "native_snapshot_collection_verified": false,
+    "full_rpt_protocol_complete": false,
+    "production_solver_switched": false
+  },
+  "retention": "Preserve39299 raw GDB report/log/commands and39295/39289 historical artifacts;no retry,source changes or cleanup deletion"
+}
