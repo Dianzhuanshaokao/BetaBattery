@@ -108,7 +108,6 @@
   "failure": {
     "message": "SolverError: IDA_ERR_FAIL: Error test failures occurred too many times during one step or minimum step size was reached",
     "traceback_location": "summary.json:attempts[0].cycles[0].forward.failure_traceback",
-    "native_flag": -3,
     "returned_time_samples": 272,
     "first_returned_time_s": 2888.662608017534,
     "last_returned_time_s": 2944.7361607201483,
@@ -135,7 +134,18 @@
       "sha256": "d383f4e94e589bd29396f27b5b870be8aed0e252e14a888f74490a3b19b8141b"
     },
     "same_state_metadata_as_39262": true,
-    "not_a_same_point_comparison_to_39262": true
+    "not_a_same_point_comparison_to_39262": true,
+    "raw_solution_flag": -3,
+    "actual_IDASolve_terminal_flag": null,
+    "flag_interpretation_correction": {
+      "date": "2026-10-25 Asia/Shanghai",
+      "previous_label": "native_flag",
+      "verified_scope": "raw C++ Solution.flag only; actual IDASolve return not recorded",
+      "reference_source_path": "pybammsolvers 0.6.0 IDAKLUSolverOpenMP.inl main loop can overwrite nonnegative retval with IDA_ERR_FAIL when no progress guard fires",
+      "reference_source": "https://github.com/pybamm-team/pybammsolvers/blob/6134cd973b06498bd54d0399cb41fa84f9d493c9/src/pybammsolvers/idaklu_source/IDAKLUSolverOpenMP.inl#L375-L381",
+      "cause_not_established": true,
+      "raw_runtime_reports_modified": false
+    }
   },
   "verification": {
     "pre_execution_related_tests_passed": 241,

@@ -24,7 +24,7 @@ experimental：入口准备完成，241项相关检查通过，本次独立候�
 
 [终态审计](terminal_audit.json)、[原始summary](summary.json)、[运行manifest](source_manifest.json)、[有界失败返回行](idaklu_failure_context.json)和[提交记录](../rpt_probe_submission.json)为唯一证据。CPUcompute/c4/4CPU运行12秒，FAILED/1:0，Requeue/Restarts为0；48分配CPU秒，实际CPU与峰值RSS不可得。
 
-一次候选batch1实际尝试两步：首CC到命名电压事件，REST1以`IDA_ERR_FAIL`（flag −3）失败；脉冲和REST2未尝试。原一致初值计算包含在流程内，其完成次数未单独测量。无接受状态、无baseline重跑/整场RPT/M/重试或训练，未用预算关闭。
+一次候选batch1实际尝试两步：首CC到命名电压事件，REST1以`IDA_ERR_FAIL`（C++ Solution.flag −3）失败；脉冲和REST2未尝试。原一致初值计算包含在流程内，其完成次数未单独测量。无接受状态、无baseline重跑/整场RPT/M/重试或训练，未用预算关闭。
 
 原生返回272个时间样点，最后t=2944.7361607201483 s，保存y/yp各185个有限值；状态元数据与39262一致。39262的末返回点为3140.658969463359 s、flag −4，因此这不是同点对照；更快失败不能作为精度或物理改善证据。原始失败traceback完整保留在summary，未修改状态或时间，也未评价新返回点M/F。
 
@@ -36,4 +36,20 @@ experimental：入口准备完成，241项相关检查通过，本次独立候�
 
 [只读源码与运行版本核查](native_error_test_observability.json)确认bundled core的`SUNDIALSGetVersion`返回7.3.0；v0.6.0 tag的SUNDIALS子模块也声明7.3.0，但实际wheel的源码/patch/build flags关系未证明。所用实现为IDAS。7.3.0官方API要求`IDAGetEstLocalErrors`仅在非负求解返回后有效，因此不能把−3之后的getter成功当作拒绝试探步误差证据。
 
-拟议观测位置为主状态误差测试失败之后、状态恢复之前；同一次记录ee/ewt/ck、实际mask及时间/步长/阶数，按solve调用绑定终态；另辨别quadrature/sensitivity分支。原生方法开发待用户确认，未编译、修改安装环境或执行新求解。版本/API及源码引用均在审查文件中，原39265产物保持不变。
+参考0.6.0的无进展保护也可把成功的IDASolve返回改写为外层−3；39265没有单独记录原生IDASolve flag，不能确定该−3的产生层。旧wheel与参考source的构建关系仍未证明。[终态审计](terminal_audit.json)已更正此解释，原始summary/manifest/数组未改。
+
+拟议观测位置为主状态误差测试失败之后、状态恢复之前；同一次记录ee/ewt/ck、实际mask及时间/步长/阶数，按solve调用绑定终态；另辨别quadrature/sensitivity分支。原生方法/补丁/接口代码开发已于2026-10-25获用户批准，编译和新求解尚未授权；未编译、修改安装环境或执行新求解。版本/API及源码引用均在审查文件中，原39265产物保持不变。
+
+## 原生观测器开发交付（2026-10-25）
+
+方法、补丁与接口代码开发已获批准；编译及任何新DFN/积分/IC求解/训练尚未授权。该交付用于区分原生误差检验与外层无进展保护，没有解除REST1阻塞。
+
+- [固定构建合同](../../../../../../../configs/joule_mj1_7d_native_error_test.json)：build_approved=false，build_authorization=null。与39265候选积分不同，只准备独立构建，不消费39065状态或任何历史求解预算。
+- [双库补丁](../../../../../../../src/degradation/joule_mj1_idas_error_test.patch)与[源SHA清单](../../../../../../../src/degradation/joule_mj1_idas_error_test_sources.sha256)：锁定pybammsolvers0.6.0及其SUNDIALS7.3.0；主状态拒绝后、恢复前复制≤512项ee/ewt/id及ck、时间/步长/阶数/调用ID，保留最后拒绝。默认关闭，quadrature/全部sensitivity配置标unsupported。
+- [Python读取器](../../../../../../../src/degradation/joule_mj1_idas_error_test.py)：映射已有状态切片，按实际mask及完整N重算WRMS贡献；记录native/outer两层flag和原生norm差值。未捕获向量时仍保留调用/flag，排名不是根因或物理通过。
+- [薄构建CLI](../../../../../../../scripts/joule_mj1_native_error_test_build.py)与[Slurm](../../../../../../../slurm/joule_mj1_native_error_test_build.sbatch)：CPUcompute/4CPU/4h/no-requeue拟议上限（16分配核小时，实际成本未知）。批准门在输入/输出/子进程前；固定commit归档后按SuiteSparse→IDAS→扩展直接CMake，每阶段一次，失败即停、不重试，不运行上游无界installer/setup.py，不安装进pp。
+- [准备证据](native_error_test_readiness.json)：225项相关检查通过，其中构建子进程全mock；最新patch的干净应用、实际应用/反向检查及diff检查通过，10个源blob与patch SHA匹配。实际共享缓存的三commit、CMake/pybind SHA、GNU9/9.3.0/CasADi版本元数据核验；真实未批准CLI拒绝且不创建输出。没有原生采集验证。
+
+构建工具缓存为`scratch/native_error_test_tools/`（约830 MiB），包含PyPI SHA核验的CMake3.27.9/pybind11 3.0.1及三个固定Git源，作为可重建输入保留，不作仿真运行依赖。未来获批构建的私有prefix及Python扩展将保留在新`native_build/`运行输出，当前目录尚未创建。独立构建使用MKL LP64顺序库，与旧wheel的OpenBLAS依赖不同；不声称二进制或数值等价，后续DFN验证仍需独立预算。
+
+原生路径的首步C++异常若发生于Solution构造之前，不会提供该属性；保持原异常，不假造快照。已检查所有权并移除本轮三个临时apply检查仓及两个中间diff，正式patch/SHA与共享源缓存保留，可由固定commit和patch重建；39265原始summary/manifest/context/轨迹与日志未改。

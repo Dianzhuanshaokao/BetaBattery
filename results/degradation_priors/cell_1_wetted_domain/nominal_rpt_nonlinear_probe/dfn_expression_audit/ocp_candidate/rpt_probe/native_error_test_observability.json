@@ -1,8 +1,7 @@
 {
   "kind": "native_error_test_observability_source_review",
-  "status": "read_only_feasibility;method_development_pending_approval",
+  "status": "read_only_feasibility_completed;method_development_approved;build_and_execution_not_authorized",
   "trigger_job": "39265",
-  "native_failure_flag": -3,
   "runtime": {
     "pybammsolvers_version": "0.6.0",
     "version_api": "SUNDIALSGetVersion",
@@ -37,7 +36,8 @@
       "restore_order": "https://github.com/LLNL/sundials/blob/v7.3.0/src/idas/idas.c#L5951-L5978",
       "failure_handling": "https://github.com/LLNL/sundials/blob/v7.3.0/src/idas/idas.c#L7260-L7327",
       "public_getter_validity": "https://sundials.readthedocs.io/en/v7.3.0/idas/Usage/SIM.html#c.IDAGetEstLocalErrors",
-      "getter_implementation": "https://github.com/LLNL/sundials/blob/v7.3.0/src/idas/idas_io.c#L1459-L1492"
+      "getter_implementation": "https://github.com/LLNL/sundials/blob/v7.3.0/src/idas/idas_io.c#L1459-L1492",
+      "outer_flag_rewrite": "https://github.com/pybamm-team/pybammsolvers/blob/6134cd973b06498bd54d0399cb41fa84f9d493c9/src/pybammsolvers/idaklu_source/IDAKLUSolverOpenMP.inl#L375-L381"
     },
     "version_match_does_not_prove_binary_equivalence": true
   },
@@ -45,7 +45,8 @@
     "main_state_error_test": "ck * IDAWrmsNorm(ee,ewt,suppressalg) > 1 rejects a trial",
     "observation_point": "after IDATestError reports ERROR_TEST_FAIL, before IDARestore and failure handling",
     "public_local_error_getter_after_negative_IDASolve": "not guaranteed valid; getter success alone is insufficient",
-    "other_error_test_branches": "quadrature/sensitivity paths must be identified explicitly if active; do not label every -3 as main-state test"
+    "other_error_test_branches": "quadrature/sensitivity paths must be identified explicitly if active; do not label every -3 as main-state test",
+    "outer_flag_rewrite": "Reference pybammsolvers main loop can assign IDA_ERR_FAIL on no progress after a nonnegative IDASolve return; the actual old wheel build relation is unverified."
   },
   "proposed_minimum_observer": {
     "same_trial_fields": [
@@ -84,6 +85,13 @@
   "limitations": [
     "The saved returned y/yp row is not the rejected trial.",
     "No component has yet been identified as the cause of REST1 failure.",
-    "A read-only observer requires separate method approval; compilation and numerical execution require a separately approved budget."
-  ]
+    "Method/patch/interface development approved; compilation and numerical execution require separate budgets."
+  ],
+  "development_approval": {
+    "source": "explicit user approval call_01b7f0b8464b48dfa085111dad049027",
+    "date": "2026-10-25 Asia/Shanghai",
+    "scope": "method, patch and interface code only; no compilation job, DFN build/integration or training"
+  },
+  "observed_solution_flag": -3,
+  "actual_IDASolve_terminal_flag": null
 }

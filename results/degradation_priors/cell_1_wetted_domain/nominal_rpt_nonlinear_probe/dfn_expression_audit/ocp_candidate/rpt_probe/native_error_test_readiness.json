@@ -1,0 +1,171 @@
+{
+  "kind": "cell_1_native_error_test_observer_readiness",
+  "status": "ready_for_separate_build_approval;not_compiled",
+  "method_approval": "explicit user approval call_01b7f0b8464b48dfa085111dad049027,2026-10-25 Asia/Shanghai",
+  "contract": "configs/joule_mj1_7d_native_error_test.json",
+  "scope": {
+    "compilations": 0,
+    "cmake_configures": 0,
+    "dfn_builds": 0,
+    "integrations": 0,
+    "consistent_initialisation_solves": 0,
+    "training": 0,
+    "installed_environment_modified": false
+  },
+  "source_verification": {
+    "pinned_commits": {
+      "pybammsolvers": "6134cd973b06498bd54d0399cb41fa84f9d493c9",
+      "sundials": "e941546af1a5b5e492dcac0a1872540e9961c556",
+      "suitesparse": "d3c4926d2c47fd6ae558e898bfc072ade210a2a1"
+    },
+    "pristine_blob_hashes_matched": 10,
+    "patch_hash_matched": true,
+    "latest_patch_pristine_apply_checked_by_worker": true,
+    "latest_patch_actual_apply_checked_by_worker": true,
+    "latest_patch_reverse_apply_checked_by_root": true,
+    "applied_source_diff_checks_passed": true,
+    "cached_three_fixed_source_archives_readable": true,
+    "installed_wheel_source_build_equivalence_proven": false
+  },
+  "patch_review": {
+    "last_rejection_update_guard_corrected": true,
+    "pybind_property_return_type_made_explicit": true,
+    "mem_initialisation_and_free_reviewed": true,
+    "unsupported_quadrature_and_sensitivity_configuration_excluded": true,
+    "call_flag_recorded_before_outer_no_progress_rewrite": true,
+    "first_step_cpp_exception_before_solution_exposes_no_snapshot": true
+  },
+  "python_verification": {
+    "related_tests_passed": 225,
+    "files": [
+      "tests/test_joule_mj1_idas_error_test.py",
+      "tests/test_joule_mj1_idaklu_diagnostic.py",
+      "tests/test_joule_mj1_7d_forward.py",
+      "tests/test_joule_mj1_7d_rpt_diagnostic.py",
+      "tests/test_joule_mj1_native_error_test_build.py"
+    ],
+    "native_code_compiled_or_exercised": false,
+    "red_to_green": [
+      "new reader absent: collection error",
+      "integration absent:2 failures",
+      "large finite RMS intermediate overflow:1 failure;normalise before hypot",
+      "uncaptured native flag omitted:1 failure;preserve call/flags without vectors"
+    ]
+  },
+  "build_tools": {
+    "cmake": {
+      "version": "3.27.9",
+      "metadata_url": "https://pypi.org/pypi/cmake/3.27.9/json",
+      "url": "https://files.pythonhosted.org/packages/48/79/10d15c399a6fb92738f8d02c69eae6f6df0b9c6b9545c947a29c2a45adea/cmake-3.27.9-py2.py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+      "upstream_filename": "cmake-3.27.9-py2.py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+      "size_bytes": 26050622,
+      "sha256": "434714990d82e3c3936a726c1706c6a1d5a34964a7415d1433af0904a994e414",
+      "cache_archive": "scratch/native_error_test_tools/cmake.whl",
+      "unpacked_root": "scratch/native_error_test_tools/cmake",
+      "binary_sha256": "ade9326f83f4996b17e2cb1bbfe4848df30a237ef5769cd3c00239b9f0d3ec58"
+    },
+    "pybind11": {
+      "version": "3.0.1",
+      "metadata_url": "https://pypi.org/pypi/pybind11/3.0.1/json",
+      "url": "https://files.pythonhosted.org/packages/cd/8a/37362fc2b949d5f733a8b0f2ff51ba423914cabefe69f1d1b6aab710f5fe/pybind11-3.0.1-py3-none-any.whl",
+      "upstream_filename": "pybind11-3.0.1-py3-none-any.whl",
+      "size_bytes": 293611,
+      "sha256": "aa8f0aa6e0a94d3b64adfc38f560f33f15e589be2175e103c0a33c6bce55ee89",
+      "cache_archive": "scratch/native_error_test_tools/pybind11.whl",
+      "unpacked_root": "scratch/native_error_test_tools/pybind11",
+      "tree_sha256": "665d6a3a11bb00e25373e89e7fd6ae8be4a28c72faa490bfdd28a99bfaa3dc1d"
+    },
+    "tree_digest_algorithm": "sorted POSIX relative path UTF-8 + NUL + SHA256(file bytes).digest(); exclude __pycache__"
+  },
+  "build_dependency_plan": {
+    "source_subset": "SuiteSparse_config,AMD,BTF,COLAMD,KLU;CHOLMOD disabled",
+    "sundials": "IDAS/index32,KLU/OpenMP/LAPACK;other top-level integrators/examples disabled",
+    "blas_lapack": "mkl/2020.4,Intel10_64lp_seq,LP64;actual configure/link verification pending",
+    "compiler": "gnu9/9.3.0 module availability verified;actual build compiler metadata pending",
+    "module_availability_verified": [
+      "gnu9/9.3.0",
+      "Miniforge/3",
+      "mkl/2020.4"
+    ],
+    "cmake_module_3_19_insufficient_for_suitesparse_3_22_minimum": true,
+    "no_upstream_unbounded_installer_or_setup_py": true,
+    "new_build_not_asserted_equivalent_to_old_openblas_wheel": true
+  },
+  "files_sha256": {
+    "src/degradation/joule_mj1_idas_error_test.py": "3859b7175046f5f3119419dbe0d0a4f9a18e913eafbb5b62dbddff167538dc8f",
+    "src/degradation/joule_mj1_idaklu_diagnostic.py": "58b3127e4c2f753f55198a7f09f4a7629ceccd114823b32c5364475b1c1709dc",
+    "src/degradation/joule_mj1_idas_error_test.patch": "6229d5c68d77cd95c296be98e758415d1e88449830d35db35e81241448fbf89a",
+    "src/degradation/joule_mj1_idas_error_test_sources.sha256": "3730e53ad3229258d5206bdacbbfff8034b46c8ae4a69b8060d13ca5d2c326ac",
+    "configs/joule_mj1_7d_native_error_test.json": "3bdac29c6b35a39e6dc92d62e9adce0b0846b707673da694536c1f5762cfabe3",
+    "slurm/joule_mj1_native_error_test_build.sbatch": "115480e4c15bb504e7849d9dc8852e2f586f04a687895121c264ac1545154cda",
+    "scripts/joule_mj1_native_error_test_build.py": "b73bb55c5e8d5144995ab058076d0fdd681a1ac030a934ec1f482327c84578d8",
+    "tests/test_joule_mj1_native_error_test_build.py": "e333e8b9565188a67fe2ce41de6ea35d6dfa0e5d3a9a94dca32e7e682af94b9f",
+    "tests/test_joule_mj1_idas_error_test.py": "2477ee50d8a07eb93c80fcd8aaee4310b14787956b514f5f3b90f1cc0685d238",
+    "tests/test_joule_mj1_idaklu_diagnostic.py": "442be927781d4cbce531a07ac41e88a6bcc7c62faabfab8e5c45227a7e85eb3e",
+    ".gitattributes": "f0330ef0a66b5ed81d0e62a99d814ec1e039546b801010b9e241526de931facc"
+  },
+  "retention": {
+    "formal": [
+      "source patch and SHA manifest",
+      "Python reader and active tests",
+      "unapproved build contract and thin entry",
+      "this readiness/source review and corrected derived terminal audit"
+    ],
+    "cache": "scratch/native_error_test_tools retained as reproducible build input;not a simulation runtime dependency;about830MiB",
+    "raw_39265_artifacts": "unchanged",
+    "temporary_apply_checkouts": {
+      "removed": [
+        "/tmp/pybammsolvers_idas_apply_check",
+        "/tmp/pybammsolvers_idas_apply_check_final",
+        "/tmp/pybammsolvers_idas_apply_check_v2",
+        "/tmp/pybammsolvers_idas_patchpart",
+        "/tmp/sundials_idas_patchpart"
+      ],
+      "ownership_and_pinned_source_heads_checked": true,
+      "recovery": "Re-export the pinned upstream commits and apply the retained formal patch; withdrawn intermediate diffs need not be restored."
+    }
+  },
+  "actual_build_input_metadata_preflight": {
+    "source_commits": {
+      "pybammsolvers": "6134cd973b06498bd54d0399cb41fa84f9d493c9",
+      "sundials": "e941546af1a5b5e492dcac0a1872540e9961c556",
+      "suitesparse": "d3c4926d2c47fd6ae558e898bfc072ade210a2a1"
+    },
+    "source_blob_count": 10,
+    "source_and_patch_manifest_hashes_matched": true,
+    "cmake_version": "3.27.9",
+    "pybind_version": "3.0.1",
+    "pybind_tree_sha256": "665d6a3a11bb00e25373e89e7fd6ae8be4a28c72faa490bfdd28a99bfaa3dc1d",
+    "compiler_versions": {
+      "cc": "gcc (GCC) 9.3.0",
+      "cxx": "g++ (GCC) 9.3.0"
+    },
+    "casadi_version": "3.7.2",
+    "read_only_metadata_commands": 16,
+    "cmake_configures": 0,
+    "compilations": 0,
+    "solver_calls": 0,
+    "casadi_library_directory_exists": true
+  },
+  "build_entry_verification": {
+    "mock_tests_passed": 5,
+    "all_build_subprocesses_mocked": true,
+    "real_unapproved_cli_exit_code": 2,
+    "real_unapproved_cli_no_output": true,
+    "slurm_shell_syntax_passed": true,
+    "casadi_shared_library_path_added_to_isolated_environment": true,
+    "compilations_or_solver_calls": 0
+  },
+  "implementation_commits": {
+    "observer_patch_and_reader": "298b5d5",
+    "gated_build_entry": "00c3357"
+  },
+  "documentation_validation": {
+    "local_links_and_anchors_checked": 289,
+    "documents_checked": 8,
+    "json_parse_checks": 4,
+    "slurm_shell_syntax_passed": true,
+    "git_diff_check_passed": true,
+    "patch_context_whitespace": "This one unified-diff asset retains upstream context whitespace via .gitattributes; applied C/C++ source diff checks passed separately."
+  }
+}
