@@ -105,3 +105,7 @@ Slurm提交使用同一入口的第三参数`import_diagnostic`，同时显式`-
 [39299终态审计](native_build/39299/terminal_audit.json)、[原始报告](native_build/39299/native_backtrace.json)、[GDB日志](native_build/39299/native_backtrace.log)和[命令文件](native_build/39299/commands.gdb)绑定836f60d。c4/4CPU运行5秒，FAILED/2:0，20分配CPU秒，实际CPU/RSS不可得。28来源文件、27节点依赖和GDB工具SHA检查完成；GDB8.2在run处理多行-c参数时报空白参数错误，0inferior/import/stack/DFN/IC/训练，预算关闭。
 
 修正只将同一39295检查代码UTF8 bytes原样写入新输出的`import_check.py`，原Python和flags改为执行该无空白路径；报告分开记录原-c命令、实际命令及代码SHA。调用方式改变会使main的argv[0]/__file__和traceback文件名不同，该检查代码不使用这些值；cwd与库环境不变，不启shell。21项mock回归、py_compile及diff检查通过，没有重跑GDB或inferior，不据此前命令语义静态审阅声称真实argv兼容。下一门为修正后的新独立回溯预算。
+
+## 修正后独立回溯授权
+
+用户已批准一次新的c4/4CPU/1h/no-requeue回溯，合同native_backtrace.approved=true；39299及旧预算保持关闭。只将同一代码字节改以运行目录脚本传递，仍单inferior/导入、首次SIGSEGV停后≤32帧/线程和库映射、不continue/attach/重试，0编译/DFN/IC/训练。目前准备提交，实际采栈仍未验收。

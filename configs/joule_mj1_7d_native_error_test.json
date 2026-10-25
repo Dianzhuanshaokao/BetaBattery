@@ -239,27 +239,12 @@
     }
   },
   "native_backtrace": {
-    "approved": false,
+    "approved": true,
     "authorization": {
-      "source": "Explicit user approval call_312170d23a214c1e9e3cc33220c0743e,2026-10-25 Asia/Shanghai",
-      "scope": "Develop and execute one CPUcompute/4CPU/1h/no-requeue native GDB backtrace,at most4 allocated core-hours. Start one debugger-owned inferior importing the same SHA-bound39289 extension once;stop at first SIGSEGV,capture at most32 frames per thread and shared-library mappings,then terminate without continue/retry. Preserve39295 inferior library environment,separate GDB private/Guile environment.0configure/build/install,0DFN,0IDASolve/IC,0training;no existing-process attach,no historical budget reuse;success does not authorize DFN."
+      "source": "Explicit user approval call_0496efa59c534e2e83ac7700141ae9a3,2026-10-25 Asia/Shanghai",
+      "scope": "One new independent CPUcompute/c4/4CPU/1h/no-requeue native backtrace,at most4 allocated core-hours. Same SHA-bound39289 extension,Python flags,cwd semantics and39295 library environment;one GDB-owned inferior/import. Replace source -c argument only by run-owned script containing identical UTF8 code bytes. Stop at firstSIGSEGV,collect at most32frames/thread andshared-library mappings,then quit without continue/attach/retry.0configure/build/install,0DFN,0IDASolve/IC,0training;no39299 or historical budget reuse,no overwrite;success does not authorize DFN."
     },
-    "budget_consumed": {
-      "slurm_job_id": "39299",
-      "state": "FAILED",
-      "exit_code": "2:0",
-      "termination_kind": "gdb8_shell_disabled_whitespace_argument_rejected",
-      "gdb_invocations": 1,
-      "gdb_returncode": 1,
-      "inferior_starts": 0,
-      "extension_import_checks": 0,
-      "native_backtrace_captured": false,
-      "configures_or_compilations_or_installs": 0,
-      "dfn_or_idasolve_or_ic_or_training": 0,
-      "unused_budget_reusable": false,
-      "retry_or_replacement": false,
-      "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39299/terminal_audit.json"
-    },
+    "budget_consumed": false,
     "resources": {
       "partition": "CPUcompute",
       "cpus": 4,
@@ -285,6 +270,31 @@
     "source_diagnostic_report_sha256": "2f486cb15909b2835003ddae799043b8049715f0c120f4b9c80b4543ad95fbb4",
     "gdb_root": "scratch/native_error_test_tools/gdb",
     "gdb_tree_sha256": "7e35a23b6523b5989d37e6cf12125bfd5dd0a5220711c6bda150e18adcf23aec",
-    "gdb_binary_sha256": "b39be9900e408af5173e3f9ad02cc0c49f0c884ba346fa9aea983f354d838dc9"
+    "gdb_binary_sha256": "b39be9900e408af5173e3f9ad02cc0c49f0c884ba346fa9aea983f354d838dc9",
+    "previous_runs": [
+      {
+        "authorization": {
+          "source": "Explicit user approval call_312170d23a214c1e9e3cc33220c0743e,2026-10-25 Asia/Shanghai",
+          "scope": "Develop and execute one CPUcompute/4CPU/1h/no-requeue native GDB backtrace,at most4 allocated core-hours. Start one debugger-owned inferior importing the same SHA-bound39289 extension once;stop at first SIGSEGV,capture at most32 frames per thread and shared-library mappings,then terminate without continue/retry. Preserve39295 inferior library environment,separate GDB private/Guile environment.0configure/build/install,0DFN,0IDASolve/IC,0training;no existing-process attach,no historical budget reuse;success does not authorize DFN."
+        },
+        "budget_consumed": {
+          "slurm_job_id": "39299",
+          "state": "FAILED",
+          "exit_code": "2:0",
+          "termination_kind": "gdb8_shell_disabled_whitespace_argument_rejected",
+          "gdb_invocations": 1,
+          "gdb_returncode": 1,
+          "inferior_starts": 0,
+          "extension_import_checks": 0,
+          "native_backtrace_captured": false,
+          "configures_or_compilations_or_installs": 0,
+          "dfn_or_idasolve_or_ic_or_training": 0,
+          "unused_budget_reusable": false,
+          "retry_or_replacement": false,
+          "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39299/terminal_audit.json"
+        },
+        "execution_commit": "836f60d"
+      }
+    ]
   }
 }
