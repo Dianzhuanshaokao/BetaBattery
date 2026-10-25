@@ -6,8 +6,11 @@
     "date": "2026-10-25 Asia/Shanghai",
     "scope": "Isolated native error-test observer method, patch and interface code development only. Compilation jobs, DFN solves and training require separate authorization."
   },
-  "build_approved": false,
-  "build_authorization": null,
+  "build_approved": true,
+  "build_authorization": {
+    "source": "Explicit user message: 重新授权,2026-10-25 Asia/Shanghai;restores the previously deferred call_7be1f23cfb584598997fe3975997d06f scope",
+    "scope": "One independent CPUcompute/4CPU/4h/no-requeue isolated build,at most16 allocated core-hours. Pinned sources/tools/SHA;minimal SuiteSparse,IDAS,and extension each configured/built once;one import/version/property check. 0 DFN,0 IDASolve/IC,0 training. GNU9 and MKL LP64 sequential;no binary/numerical equivalence claim to the old OpenBLAS wheel;private native_build output and original pp retained. First failure stops,no retry or historical budget reuse;success does not authorize DFN observation."
+  },
   "budget_consumed": false,
   "source_commits": {
     "pybammsolvers": "6134cd973b06498bd54d0399cb41fa84f9d493c9",
