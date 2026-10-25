@@ -1,6 +1,6 @@
 {
   "kind": "cell_1_native_error_test_observer_readiness",
-  "status": "ready_for_separate_build_approval;not_compiled",
+  "status": "code_ready;build_deferred_by_user;not_compiled",
   "method_approval": "explicit user approval call_01b7f0b8464b48dfa085111dad049027,2026-10-25 Asia/Shanghai",
   "contract": "configs/joule_mj1_7d_native_error_test.json",
   "scope": {
@@ -167,5 +167,11 @@
     "slurm_shell_syntax_passed": true,
     "git_diff_check_passed": true,
     "patch_context_whitespace": "This one unified-diff asset retains upstream context whitespace via .gitattributes; applied C/C++ source diff checks passed separately."
+  },
+  "build_decision": {
+    "decision": "deferred_by_user",
+    "source": "explicit user reply call_7be1f23cfb584598997fe3975997d06f",
+    "date": "2026-10-25 Asia/Shanghai",
+    "scope": "Compilation deferred; existing method/code approval retained. No build job, DFN solve or training authorized."
   }
 }

@@ -42,6 +42,8 @@ experimental：入口准备完成，241项相关检查通过，本次独立候�
 
 ## 原生观测器开发交付（2026-10-25）
 
+**当前决定：用户于2026-10-25明确暂缓编译。** 构建合同保持build_approved=false、build_authorization=null；没有提交构建作业或消耗该预算。代码/方法批准保留，正式patch、证据及可重建输入缓存继续保留；重新获得明确执行批准前不编译。
+
 方法、补丁与接口代码开发已获批准；编译及任何新DFN/积分/IC求解/训练尚未授权。该交付用于区分原生误差检验与外层无进展保护，没有解除REST1阻塞。
 
 - [固定构建合同](../../../../../../../configs/joule_mj1_7d_native_error_test.json)：build_approved=false，build_authorization=null。与39265候选积分不同，只准备独立构建，不消费39065状态或任何历史求解预算。
