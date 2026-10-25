@@ -1,6 +1,6 @@
 {
   "kind": "cell_1_native_error_test_observer_readiness",
-  "status": "39289_observed_RUNNING;native_build_not_yet_accepted",
+  "status": "39289_FAILED_budget_closed;three_stage_build_complete;import_failure_cause_unresolved",
   "method_approval": "explicit user approval call_01b7f0b8464b48dfa085111dad049027,2026-10-25 Asia/Shanghai",
   "contract": "configs/joule_mj1_7d_native_error_test.json",
   "source_verification": {
@@ -34,7 +34,6 @@
       "tests/test_joule_mj1_7d_rpt_diagnostic.py",
       "tests/test_joule_mj1_native_error_test_build.py"
     ],
-    "native_code_compiled_or_exercised": false,
     "red_to_green": [
       "new reader absent: collection error",
       "integration absent:2 failures",
@@ -42,9 +41,11 @@
       "uncaptured native flag omitted:1 failure;preserve call/flags without vectors"
     ],
     "historical_combined_checks_passed": 225,
-    "current_changed_build_entry_checks_passed": 5,
+    "current_changed_build_entry_checks_passed": 6,
     "unchanged_220_checks_reused_without_repeat": true,
-    "native_code_scope": "Observer/SUNDIALS/extension not compiled;SuiteSparse dependency compiled in39283"
+    "native_code_scope": "39289 compiled/linked the observer extension;one import/property check failed;no IDASolve/IC/DFN/native snapshot collection",
+    "native_observer_compiled": true,
+    "native_extension_import_verified": false
   },
   "build_tools": {
     "cmake": {
@@ -86,7 +87,7 @@
   "build_dependency_plan": {
     "source_subset": "SuiteSparse_config,AMD,BTF,COLAMD,KLU;CHOLMOD disabled",
     "sundials": "IDAS/index32,KLU/OpenMP/LAPACK;other top-level integrators/examples disabled",
-    "blas_lapack": "39283 found MKL BLAS but failed LAPACK discovery;SHA-frozen GF LP64 hint prepared;real link checks pending a new budget",
+    "blas_lapack": "39289 MKL GNU LP64 explicit candidate passed real LAPACK link testing;no solver verification",
     "compiler": "GNU9.3.0 actually used for successful SuiteSparse compile/install in39283",
     "module_availability_verified": [
       "gnu9/9.3.0",
@@ -103,10 +104,10 @@
     "src/degradation/joule_mj1_idaklu_diagnostic.py": "58b3127e4c2f753f55198a7f09f4a7629ceccd114823b32c5364475b1c1709dc",
     "src/degradation/joule_mj1_idas_error_test.patch": "6229d5c68d77cd95c296be98e758415d1e88449830d35db35e81241448fbf89a",
     "src/degradation/joule_mj1_idas_error_test_sources.sha256": "3730e53ad3229258d5206bdacbbfff8034b46c8ae4a69b8060d13ca5d2c326ac",
-    "configs/joule_mj1_7d_native_error_test.json": "d3cba0fdc85d33d6f3397861425dcbe17cd90e904875fd5fa98430e844a63db3",
+    "configs/joule_mj1_7d_native_error_test.json": "47508a6a9c449f4901d1d76a75400119a57482168875db8a640e49f8c77ac706",
     "slurm/joule_mj1_native_error_test_build.sbatch": "1a8613abf9f43a6412b1b87b9b03255cecc874d86bb6bc2122b62a4549874f71",
-    "scripts/joule_mj1_native_error_test_build.py": "fb76fb4b94ba1a2897823e78f9e376130d0f1241b1a2e7e8902619e0fbd45a62",
-    "tests/test_joule_mj1_native_error_test_build.py": "90b5264c2e4ac61381aa581e3278f8cc6a6f1a3d8609537db4b51d499e7807e1",
+    "scripts/joule_mj1_native_error_test_build.py": "8054b8e1f4393787896aba3123a81af274be31f0689a28634398e79b0ac8af6d",
+    "tests/test_joule_mj1_native_error_test_build.py": "53fbca2ce2903641727e4ae37ad12f9962c91afc870b6e611d546ec4ca423ab4",
     "tests/test_joule_mj1_idas_error_test.py": "2477ee50d8a07eb93c80fcd8aaee4310b14787956b514f5f3b90f1cc0685d238",
     "tests/test_joule_mj1_idaklu_diagnostic.py": "442be927781d4cbce531a07ac41e88a6bcc7c62faabfab8e5c45227a7e85eb3e",
     ".gitattributes": "f0330ef0a66b5ed81d0e62a99d814ec1e039546b801010b9e241526de931facc"
@@ -155,7 +156,7 @@
     "casadi_library_directory_exists": true
   },
   "build_entry_verification": {
-    "mock_tests_passed": 5,
+    "mock_tests_passed": 6,
     "all_build_subprocesses_mocked": true,
     "real_unapproved_cli_exit_code": 2,
     "real_unapproved_cli_no_output": true,
@@ -170,16 +171,18 @@
     "gated_build_entry": "00c3357",
     "compute_tool_correction": "bee62be",
     "approved_39283_execution": "00cc5ac",
-    "lapack_discovery_correction": "66f3c9b"
+    "lapack_discovery_correction": "66f3c9b",
+    "import_returncode_correction": "ddf4101"
   },
   "documentation_validation": {
-    "local_links_and_anchors_checked": 273,
-    "documents_checked": 7,
-    "json_parse_checks": 6,
+    "local_links_and_anchors_checked": 277,
+    "documents_checked": 8,
+    "json_parse_checks": 7,
     "slurm_shell_syntax_passed": true,
     "git_diff_check_passed": true,
     "patch_context_whitespace": "This one unified-diff asset retains upstream context whitespace via .gitattributes; applied C/C++ source diff checks passed separately.",
-    "documentation_layout_tests_passed": 3
+    "documentation_layout_tests_passed": 3,
+    "unchanged_documentation_layout_tests_reused": true
   },
   "build_decision": {
     "decision": "approved_new_LAPACK_hint_build",
@@ -208,9 +211,9 @@
       "execution_status": "FAILED;budget_closed"
     },
     "authorized_job": "39289",
-    "execution_status": "RUNNING"
+    "execution_status": "FAILED;budget_closed"
   },
-  "last_build_terminal_audit": "native_build/terminal_audit.json",
+  "last_build_terminal_audit": "native_build/39289/terminal_audit.json",
   "preparation_scope": {
     "compilations": 0,
     "cmake_configures": 0,
@@ -225,9 +228,10 @@
     "candidate": "explicit_mkl_gnu_lp64_hint",
     "probe_library_sha256": "e350bb11f7fed765adedbc1dbd209b42a2f3018f8728c65e07304205b638b876",
     "mock_tests_passed": 5,
-    "real_configure_or_link_test_passed": false,
-    "new_build_authorized": true,
-    "output_layout": "native_build/<SLURM_JOB_ID>;39283 root retained unchanged"
+    "real_configure_or_link_test_passed": true,
+    "new_build_authorized": false,
+    "output_layout": "native_build/<SLURM_JOB_ID>;39283 root retained unchanged",
+    "39289_LAPACK_link_test": "Testing LAPACK - success"
   },
   "last_execution": {
     "slurm_job_id": "39283",
@@ -244,13 +248,35 @@
   },
   "current_execution": {
     "slurm_job_id": "39289",
-    "observed_state": "RUNNING",
+    "observed_state": "FAILED",
     "execution_commit": "9617f7a49c2d9c69cfa96dcfaeacee50183bbc8e",
     "output_dir": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289",
     "source": "Luna read-only scontrol/sacct output",
     "node": "c4",
     "allocated_cpus": 4,
     "requeue": 0,
-    "restarts": 0
+    "restarts": 0,
+    "exit_code": "2:0",
+    "elapsed_seconds": 1165,
+    "budget_closed": true
+  },
+  "import_returncode_correction": {
+    "mock_tests_passed": 6,
+    "historical39289_returncode": null,
+    "real_reimport_performed": false,
+    "new_build_authorized": false
+  },
+  "next_proposal": {
+    "status": "not_authorized_or_executed",
+    "kind": "single_import_diagnostic_of_existing39289_extension",
+    "resources": {
+      "partition": "CPUcompute",
+      "cpus": 4,
+      "time_limit": "01:00:00",
+      "requeue": false
+    },
+    "source_build": "native_build/39289",
+    "extension_sha256": "5e2f0c47d87bed0d33759dcdd5444c89d9d86524c8c787d91e64db4474b62fea",
+    "scope": "Reuse SHA-verified linked binary and its private libraries;record interpreter/environment/dependency paths;one import/version/property subprocess with faulthandler and progress markers,record actual returncode;first failure stops.0 configure/build/install,0DFN,0IDASolve/IC,0training;no retry or historical budget reuse."
   }
 }

@@ -42,11 +42,11 @@ experimental：入口准备完成，241项相关检查通过，本次独立候�
 
 ## 原生观测器开发交付（2026-10-25）
 
-**当前状态：39283在SUNDIALS配置阶段FAILED/2:0，预算关闭。** SuiteSparse编译安装完成，原生观测扩展未构建或导入。LAPACK探测修正已通过5项mock回归，用户已批准一次新独立构建，合同build_approved=true，已提交为39289，Slurm核实在c4运行；尚未验收。39276历史授权与终态保持不变。
+**当前状态：39289已FAILED/2:0，预算关闭。** 三阶段配置/编译和扩展链接完成，真实LAPACK链接检查通过；唯一导入/属性检查非零退出且日志为空，原子进程退出码未记录，失败原因未定。6项mock回归已验证退出码记录修正，未重跑导入。39276/39283保持历史关闭。
 
 方法、补丁与接口代码开发已获批准；39276预算保持关闭；39283执行至SUNDIALS配置失败，DFN/积分/IC求解/训练仍未授权。该交付用于区分原生误差检验与外层无进展保护，没有解除REST1阻塞。
 
-- [固定构建合同](../../../../../../../configs/joule_mj1_7d_native_error_test.json)：build_approved=true登记本次独立授权，39283/39276关闭记录保持历史。与39265候选积分不同，只负责隔离构建，不消费39065状态或任何历史求解预算。
+- [固定构建合同](../../../../../../../configs/joule_mj1_7d_native_error_test.json)：build_approved=false，39289预算已关闭，39283/39276关闭记录保持历史。与39265候选积分不同，只负责隔离构建，不消费39065状态或任何历史求解预算。
 - [双库补丁](../../../../../../../src/degradation/joule_mj1_idas_error_test.patch)与[源SHA清单](../../../../../../../src/degradation/joule_mj1_idas_error_test_sources.sha256)：锁定pybammsolvers0.6.0及其SUNDIALS7.3.0；主状态拒绝后、恢复前复制≤512项ee/ewt/id及ck、时间/步长/阶数/调用ID，保留最后拒绝。默认关闭，quadrature/全部sensitivity配置标unsupported。
 - [Python读取器](../../../../../../../src/degradation/joule_mj1_idas_error_test.py)：映射已有状态切片，按实际mask及完整N重算WRMS贡献；记录native/outer两层flag和原生norm差值。未捕获向量时仍保留调用/flag，排名不是根因或物理通过。
 - [薄构建CLI](../../../../../../../scripts/joule_mj1_native_error_test_build.py)与[Slurm](../../../../../../../slurm/joule_mj1_native_error_test_build.sbatch)：CPUcompute/4CPU/4h/no-requeue拟议上限（16分配核小时，实际成本未知）。批准门在输入/输出/子进程前；固定commit归档后按SuiteSparse→IDAS→扩展直接CMake，每阶段一次，失败即停、不重试，不运行上游无界installer/setup.py，不安装进pp。
@@ -70,6 +70,14 @@ experimental：入口准备完成，241项相关检查通过，本次独立候�
 
 日志显示KLU工作检查和MKL BLAS检测成功，致命错误为`Could NOT find LAPACK (missing: LAPACK_LIBRARIES)`。已核对SUNDIALS7.3.0与CMake3.27.9源码和实际cache：SUNDIALS预设`LAPACK_WORKS=OFF`，CMake的隐式MKL探测使用同名结果变量并因此跳过；随后独立`mkl_lapack`文件搜索失败。不能据此认定MKL缺少LAPACK。
 
-修正只向SUNDIALS传入`LAPACK_mkl_lapack_LIBRARY:FILEPATH`，指向SHA冻结的GNU LP64 MKL接口库，保留原BLAS后端及真实`cheev`和SUNDIALS链接检查，不设置`LAPACK_WORKS=TRUE`。库中符号存在、5项定向mock回归和语法检查通过；真实CMake链接与完整扩展尚未验证；用户已批准一次新独立4CPU/4h/no-requeue构建，提交为39289，不复用39276/39283预算。
+修正只向SUNDIALS传入`LAPACK_mkl_lapack_LIBRARY:FILEPATH`，指向SHA冻结的GNU LP64 MKL接口库，保留原BLAS后端及真实`cheev`和SUNDIALS链接检查，不设置`LAPACK_WORKS=TRUE`。库中符号存在、5项定向mock回归和语法检查通过；此修正在独立39289中通过真实LAPACK链接检查，三阶段编译完成；导入检查失败，预算关闭，不复用39276/39283预算。
 
 [构建目录](native_build/README.md)保留39283约379MiB源码/构建树/私有库及日志，不删除或复用。后续Slurm入口第二参数为输出根目录，自动写入作业号子目录；历史作业不重提；新独立作业只按本次批准范围执行。
+
+## 39289三阶段构建完成、导入检查失败
+
+[唯一终态审计](native_build/39289/terminal_audit.json)和[构建目录](native_build/39289/README.md)绑定9617f7a执行SHA。CPUcompute/c4/4CPU，FAILED/2:0，19分25秒；4660分配CPU秒（约1.294核小时），实际CPU/RSS不可得，Requeue/Restarts=0。SuiteSparse配置/105项编译/安装、SUNDIALS配置/97项编译/安装和扩展配置/11项编译均完成；SUNDIALS真实LAPACK检查成功。
+
+唯一导入/版本/属性检查返回非零，检查日志为0字节，原入口未保存子进程returncode；Slurm父进程exit2不能替代该未知值。现有证据不足以确定失败机制，不将编译通过当成扩展可用。按私有prefix/CasADi/MKL路径做的事后只读ldd未显示缺失库，但不证明原导入成功。无build_manifest，0DFN/IDASolve/IC/训练，首次失败预算关闭，未重提/重跑导入。
+
+工程修正仅在同一检查日志与异常中保留原始returncode；空输出/负returncode的mock先RED后GREEN，6项定向回归及语法检查通过，不把测试的−11写成39289事实。原始日志、已链接扩展、源码/构建树/私有库全部保留，原pp与39283不变；后续执行需独立批准。

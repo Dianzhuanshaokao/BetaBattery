@@ -20,3 +20,9 @@ commands and source/tool/binary/dependency hashes.
 
 A build authorizes one import/version/property check, no DFN, IDASolve/IC or
 training. Nothing is installed into the original `pp` environment.
+
+## 39289 independent build
+
+[39289 audit](39289/terminal_audit.json): all three build stages linked, but
+the only import/property check failed; budget closed. LAPACK real linking
+succeeded. The extension remains unqualified for use; no solver was called.
