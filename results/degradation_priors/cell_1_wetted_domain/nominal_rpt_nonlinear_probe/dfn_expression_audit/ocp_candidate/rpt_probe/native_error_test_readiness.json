@@ -110,7 +110,7 @@
     "tests/test_joule_mj1_native_error_test_build.py": "afbded40a4b88c1c9b91ac737fa6666df36efa6e2437461d98eac0e23b789b09",
     "tests/test_joule_mj1_idas_error_test.py": "2477ee50d8a07eb93c80fcd8aaee4310b14787956b514f5f3b90f1cc0685d238",
     "tests/test_joule_mj1_idaklu_diagnostic.py": "442be927781d4cbce531a07ac41e88a6bcc7c62faabfab8e5c45227a7e85eb3e",
-    ".gitattributes": "f0330ef0a66b5ed81d0e62a99d814ec1e039546b801010b9e241526de931facc"
+    ".gitattributes": "233175f45f78cfcc3d6a84856065dd24412b1f3efddc105defcf347215fc2a23"
   },
   "retention": {
     "formal": [
@@ -188,7 +188,14 @@
     "git_diff_check_passed": true,
     "patch_context_whitespace": "This one unified-diff asset retains upstream context whitespace via .gitattributes; applied C/C++ source diff checks passed separately.",
     "documentation_layout_tests_passed": 3,
-    "unchanged_documentation_layout_tests_reused": true
+    "unchanged_documentation_layout_tests_reused": true,
+    "raw_gdb_log_whitespace": {
+      "initial_diff_check_failed": true,
+      "reason": "GDB proc-map rows without objfile contain trailing spaces",
+      "raw_log_modified": false,
+      "exception": "exact39301/native_backtrace.log only,whitespace=-blank-at-eol",
+      "sha256": "270e3e2ee32ecc44faab8c4985bfdc23653b668f1a3ffa65e80e3e568fee0519"
+    }
   },
   "build_decision": {
     "decision": "approved_new_LAPACK_hint_build",

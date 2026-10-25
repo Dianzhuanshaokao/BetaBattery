@@ -32,3 +32,7 @@ Actual GOT contents/binding decisions were not captured,so causality remains
 unproven. A proposed isolated link candidate would localize only these12
 names,using the existing three-stage source build with the same GNU9/MKL;it requires a
 new method/budget approval and has not been linked or imported.
+
+The raw GDB map log keeps its original trailing whitespace and SHA. An exact-file
+.gitattributes whitespace rule preserves those bytes while source/document
+whitespace checks remain enabled.
