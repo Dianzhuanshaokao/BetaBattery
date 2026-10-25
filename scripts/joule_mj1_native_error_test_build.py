@@ -1,0 +1,457 @@
+"""Export pinned sources and build the isolated IDAS observer extension.
+
+The command requires a separately approved build contract and CPUcompute job.
+It writes only to a new output directory, never installs into ``pp``, and makes
+one import/property check without calling a solver or constructing a DFN.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+from importlib import metadata
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+SOURCE_COMMITS = {
+    "pybammsolvers": "6134cd973b06498bd54d0399cb41fa84f9d493c9",
+    "sundials": "e941546af1a5b5e492dcac0a1872540e9961c556",
+    "suitesparse": "d3c4926d2c47fd6ae558e898bfc072ade210a2a1",
+}
+PATCH_PATH = "src/degradation/joule_mj1_idas_error_test.patch"
+SOURCE_MANIFEST_PATH = "src/degradation/joule_mj1_idas_error_test_sources.sha256"
+PATCHED_SOURCE_BLOBS = (
+    ("pybammsolvers", "src/pybammsolvers/idaklu.cpp"),
+    ("pybammsolvers", "src/pybammsolvers/idaklu_source/IDAKLUSolverOpenMP.inl"),
+    ("pybammsolvers", "src/pybammsolvers/idaklu_source/Options.cpp"),
+    ("pybammsolvers", "src/pybammsolvers/idaklu_source/Options.hpp"),
+    ("pybammsolvers", "src/pybammsolvers/idaklu_source/Solution.hpp"),
+    ("pybammsolvers", "src/pybammsolvers/idaklu_source/SolutionData.hpp"),
+    ("sundials", "include/idas/idas.h"),
+    ("sundials", "src/idas/idas.c"),
+    ("sundials", "src/idas/idas_impl.h"),
+    ("sundials", "src/idas/idas_io.c"),
+)
+
+RESOURCES = dict(partition="CPUcompute", cpus=4, time_limit="04:00:00", requeue=False)
+BUILD_SCOPE = dict(isolated_prefix_only=True, source_exports_each=1, configure_each=1,
+    build_each=1, install_suitesparse_and_sundials_each=1, extension_import_checks=1,
+    retry_or_replacement=False, dfn_builds=0, integrations=0,
+    consistent_initialisation_solves=0, training=0, pip_install_into_pp=False)
+OBSERVER = {
+    "opt_in_environment": {"PYBAMMSOLVERS_CAPTURE_IDAS_ERROR_TEST": "1"},
+    "default_enabled": False, "state_limit": 512,
+    "supported_branch": "main_state only; quadrature and all sensitivities unsupported",
+    "retention": "last rejection within the final IDASolve call; clear at each call entry",
+    "native_and_outer_flags_separate": True,
+    "norm": "ck * WRMS(ee,ewt,id_mask); denominator full state count",
+    "error_test_failures": "ida_netf+1 since IDAInit/IDAReInit, not local step nef",
+    "report_interpretation": "error contributions are not physical acceptance or standalone root-cause proof",
+}
+BUILD_BACKEND = dict(compiler_module="gnu9/9.3.0", blas_lapack_module="mkl/2020.4",
+    blas_vendor="Intel10_64lp_seq", blas_integer_size=4, python_major_minor="3.11",
+    casadi_version="3.7.2", sundials_index_size=32, old_wheel_binary_equivalence_verified=False)
+
+
+def _sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _file_sha256(path: Path) -> str:
+    return _sha256(path.read_bytes())
+
+
+def pybind11_tree_sha256(package_root: Path) -> str:
+    """Hash sorted POSIX relative paths and SHA-256(file bytes), excluding caches."""
+    root = package_root.resolve(strict=True)
+    digest = hashlib.sha256()
+    paths = sorted(p for p in root.rglob("*") if p.is_file() and "__pycache__" not in p.relative_to(root).parts)
+    for path in paths:
+        digest.update(path.relative_to(root).as_posix().encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
+
+
+def _validate_contract(config: dict) -> None:
+    if type(config.get("build_approved")) is not bool or config["build_approved"] is not True:
+        raise ValueError("build_approved must be true before source or output access")
+    auth = config.get("build_authorization")
+    if not isinstance(auth, dict) or any(type(auth.get(k)) is not str or not auth[k].strip() for k in ("source", "scope")):
+        raise ValueError("build_authorization requires nonempty source and scope")
+    if config.get("budget_consumed") is not False:
+        raise ValueError("native observer build budget is already consumed")
+    if config.get("purpose") != "cell_1_native_error_test_observer_build":
+        raise ValueError("build purpose differs")
+    method = config.get("method_authorization")
+    if (config.get("method_approved") is not True or not isinstance(method, dict)
+            or type(method.get("source")) is not str or type(method.get("scope")) is not str
+            or not method["source"].strip() or not method["scope"].strip()):
+        raise ValueError("observer method approval is missing")
+    if config.get("source_commits") != SOURCE_COMMITS:
+        raise ValueError("source commits differ from the pinned build contract")
+    if config.get("patch") != PATCH_PATH or config.get("source_manifest") != SOURCE_MANIFEST_PATH:
+        raise ValueError("patch or source manifest path differs")
+    if config.get("resources") != RESOURCES or config.get("build_scope") != BUILD_SCOPE:
+        raise ValueError("build resource or command scope differs")
+    if config.get("observer") != OBSERVER or config.get("build_backend") != BUILD_BACKEND:
+        raise ValueError("observer or backend contract differs")
+    if config.get("cmake_version") != "3.27.9" or config.get("pybind11_version") != "3.0.1":
+        raise ValueError("CMake or pybind11 version differs from the pinned tools")
+    for key in ("patch_sha256", "source_manifest_sha256", "cmake_sha256", "pybind11_tree_sha256"):
+        value = config.get(key)
+        if type(value) is not str or len(value) != 64 or any(ch not in "0123456789abcdef" for ch in value):
+            raise ValueError(f"{key} must be a lowercase SHA-256 digest")
+
+
+def _config(path: Path) -> dict:
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise ValueError(f"cannot read build contract: {error}") from error
+    if not isinstance(value, dict):
+        raise ValueError("build contract must be a JSON object")
+    _validate_contract(value)
+    return value
+
+
+def _asset(relative: str) -> Path:
+    root = PROJECT_ROOT.resolve(strict=True)
+    path = Path(relative)
+    if path.is_absolute() or ".." in path.parts:
+        raise ValueError("contract assets must use project-relative paths")
+    resolved = (root / path).resolve(strict=True)
+    if not resolved.is_relative_to(root) or not resolved.is_file():
+        raise ValueError("contract asset must be a file inside the project")
+    return resolved
+
+
+def _capture(command: list[str], records: list[dict], *, text: bool = True, env=None):
+    records.append({"argv": command, "cwd": None})
+    result = subprocess.run(command, capture_output=True, text=text, env=env, check=False)
+    if result.returncode:
+        error = result.stderr.decode(errors="replace") if isinstance(result.stderr, bytes) else result.stderr
+        raise RuntimeError(f"command failed: {' '.join(command)}\n{error}")
+    return result.stdout
+
+
+def _verify_assets_and_sources(config: dict, roots: dict[str, Path], patch: Path,
+                               manifest: Path, records: list[dict]) -> dict:
+    patch_bytes, manifest_bytes = patch.read_bytes(), manifest.read_bytes()
+    patch_sha, manifest_sha = _sha256(patch_bytes), _sha256(manifest_bytes)
+    if patch_sha != config["patch_sha256"] or manifest_sha != config["source_manifest_sha256"]:
+        raise ValueError("patch or source manifest SHA differs from the contract")
+    source_hashes = {}
+    for line in manifest_bytes.decode("utf-8").splitlines():
+        fields = line.strip().split(None, 1)
+        if len(fields) == 2 and not fields[0].startswith("#") and ":" in fields[1]:
+            source_hashes[fields[1]] = fields[0]
+    if source_hashes.get(f"patch:{PATCH_PATH}") != patch_sha:
+        raise ValueError("source manifest patch SHA differs")
+
+    git = shutil.which("git")
+    if not git:
+        raise ValueError("git is required for pinned source verification")
+    for name, commit in SOURCE_COMMITS.items():
+        root = roots[name].resolve(strict=True)
+        if not root.is_dir():
+            raise ValueError(f"{name} source root is not a directory")
+        roots[name] = root
+        actual = str(_capture([git, "-C", str(root), "rev-parse", "HEAD"], records)).strip()
+        if actual != commit:
+            raise ValueError(f"{name} source HEAD differs from the pinned commit")
+
+    verified = {}
+    for repository, relative in PATCHED_SOURCE_BLOBS:
+        label = f"{repository}:{relative}"
+        expected = source_hashes.get(label)
+        if expected is None:
+            raise ValueError(f"source manifest omits {label}")
+        blob = _capture([git, "-C", str(roots[repository]), "show",
+                         f"{SOURCE_COMMITS[repository]}:{relative}"], records, text=False)
+        actual = _sha256(blob)
+        if actual != expected:
+            raise ValueError(f"pristine source SHA differs: {label}")
+        verified[label] = actual
+    return {"source_commits": SOURCE_COMMITS.copy(), "patch_sha256": patch_sha,
+            "source_manifest_sha256": manifest_sha, "source_blob_sha256": verified}
+
+
+def _toolchain(args, config: dict, records: list[dict]) -> dict:
+    cmake = Path(args.cmake).resolve(strict=True)
+    if not cmake.is_file() or not os.access(cmake, os.X_OK):
+        raise ValueError("--cmake must point to an executable file")
+    if _file_sha256(cmake) != config["cmake_sha256"]:
+        raise ValueError("CMake binary SHA differs")
+    cmake_text = str(_capture([str(cmake), "--version"], records))
+    match = re.search(r"^cmake version ([0-9.]+)", cmake_text, re.MULTILINE)
+    if match is None or match.group(1) != config["cmake_version"]:
+        raise ValueError("CMake version differs")
+
+    pybind_dir = Path(args.pybind11_dir).resolve(strict=True)
+    version_file = pybind_dir / "pybind11ConfigVersion.cmake"
+    config_file = pybind_dir / "pybind11Config.cmake"
+    if not version_file.is_file() or not config_file.is_file():
+        raise ValueError("--pybind11-dir must contain the pinned CMake package")
+    match = re.search(r'PACKAGE_VERSION\s+"([^"]+)"', version_file.read_text(encoding="utf-8"))
+    if match is None or match.group(1) != config["pybind11_version"]:
+        raise ValueError("pybind11 package version differs")
+    pybind_root = pybind_dir.parents[2]
+    tree_sha = pybind11_tree_sha256(pybind_root)
+    if tree_sha != config["pybind11_tree_sha256"]:
+        raise ValueError("pybind11 package tree SHA differs")
+
+    cc = shutil.which(os.environ.get("CC", "cc"))
+    cxx = shutil.which(os.environ.get("CXX", "c++"))
+    patch = shutil.which("patch")
+    ldd = shutil.which("ldd")
+    if not all((cc, cxx, patch, ldd)):
+        raise ValueError("C/C++ compilers, patch, and ldd must be available")
+    compiler_versions = {name: str(_capture([path, "--version"], records)).splitlines()[0]
+                         for name, path in (("cc", cc), ("cxx", cxx))}
+    if f"{sys.version_info.major}.{sys.version_info.minor}" != config["build_backend"]["python_major_minor"]:
+        raise ValueError("active Python major/minor differs from the build contract")
+    try:
+        casadi = metadata.version("casadi")
+    except metadata.PackageNotFoundError as error:
+        raise ValueError("CasADi metadata is missing from the active pp environment") from error
+    if casadi != config["build_backend"]["casadi_version"]:
+        raise ValueError("CasADi version differs from the build contract")
+    casadi_dir = Path(metadata.distribution("casadi").locate_file("casadi")).resolve(strict=True)
+    return {"cmake": cmake, "cmake_version": config["cmake_version"],
+            "pybind_dir": pybind_dir, "pybind_version": config["pybind11_version"],
+            "pybind_tree_sha256": tree_sha, "cc": Path(cc).resolve(), "cxx": Path(cxx).resolve(),
+            "compiler_versions": compiler_versions, "casadi_version": casadi,
+            "casadi_library_dir": casadi_dir,
+            "patch": Path(patch).resolve(), "ldd": Path(ldd).resolve(),
+            "git": Path(shutil.which("git")).resolve()}
+
+
+def _slurm_job(config: dict) -> dict:
+    job_id = os.getenv("SLURM_JOB_ID", "")
+    partition, cpus = os.getenv("SLURM_JOB_PARTITION"), os.getenv("SLURM_CPUS_PER_TASK")
+    modules = os.getenv("LOADEDMODULES", "").split(":")
+    if (not job_id.isdigit() or partition != "CPUcompute" or cpus != "4"
+            or "gnu9/9.3.0" not in modules
+            or not any(module.startswith("mkl/2020.4") for module in modules)):
+        raise ValueError("build requires a CPUcompute Slurm job with 4 CPUs and gnu9/9.3.0+mkl/2020.4")
+    return {"job_id": job_id, "partition": partition, "cpus_per_task": 4, "loaded_modules": modules}
+
+
+def _archive(root: Path, commit: str, prefix: str, source: Path, archives: Path,
+             git: Path, records: list[dict]) -> str:
+    archive_name = prefix.rstrip("/").replace("/", "_") or "pybammsolvers"
+    archive_file = archives / f"{archive_name}.tar"
+    command = [str(git), "-C", str(root), "archive", "--format=tar"]
+    if prefix:
+        command.append(f"--prefix={prefix}")
+    command.append(commit)
+    records.append({"argv": command, "cwd": None, "archive": str(archive_file)})
+    with archive_file.open("wb") as stream:
+        result = subprocess.run(command, stdout=stream, stderr=subprocess.PIPE, check=False)
+    if result.returncode:
+        raise RuntimeError(f"git archive failed for {root}")
+    sha = _file_sha256(archive_file)
+    with tarfile.open(archive_file, "r:") as archive:
+        archive.extractall(source, filter="data")
+    archive_file.unlink()
+    return sha
+
+
+def _log(command: list[str], cwd: Path, log: Path, records: list[dict], env=None) -> None:
+    log.parent.mkdir(parents=True, exist_ok=True)
+    with log.open("w", encoding="utf-8") as output:
+        result = subprocess.run(command, cwd=cwd, env=env, stdout=output,
+                                stderr=subprocess.STDOUT, text=True, check=False)
+    records.append({"argv": command, "cwd": str(cwd), "log": str(log)})
+    if result.returncode:
+        raise RuntimeError(f"command failed; see {log}")
+
+
+def _cmake_configure(cmake: Path, source: Path, build: Path, prefix: Path,
+                     cc: Path, cxx: Path, flags: list[str]) -> list[str]:
+    return [str(cmake), "-S", str(source), "-B", str(build),
+            f"-DCMAKE_INSTALL_PREFIX={prefix}", "-DCMAKE_INSTALL_LIBDIR=lib",
+            "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_POSITION_INDEPENDENT_CODE=ON",
+            f"-DCMAKE_BUILD_RPATH={prefix / 'lib'}", f"-DCMAKE_INSTALL_RPATH={prefix / 'lib'}",
+            f"-DCMAKE_C_COMPILER={cc}", f"-DCMAKE_CXX_COMPILER={cxx}", *flags]
+
+
+def _main_build(args, config: dict) -> None:
+    job = _slurm_job(config)
+    output = Path(args.output_dir).expanduser().resolve()
+    if output.exists():
+        raise ValueError(f"output directory already exists; refusing overwrite: {output}")
+    roots = {"pybammsolvers": Path(args.pybammsolvers_root).expanduser(),
+             "sundials": Path(args.sundials_root).expanduser(),
+             "suitesparse": Path(args.suitesparse_root).expanduser()}
+    patch = _asset(config["patch"])
+    manifest = _asset(config["source_manifest"])
+    records = []
+    verified = _verify_assets_and_sources(config, roots, patch, manifest, records)
+    for root in roots.values():
+        if output == root or output.is_relative_to(root):
+            raise ValueError("output directory must be outside source roots")
+    tools = _toolchain(args, config, records)
+    output.mkdir(parents=True, exist_ok=False)
+
+    source, build, prefix = output / "source", output / "build", output / "prefix"
+    package = output / "python/pybammsolvers"
+    logs, archives = output / "logs", output / ".archives"
+    for directory in (source, build, prefix, package.parent, logs, archives):
+        directory.mkdir(parents=True, exist_ok=True)
+    readme = """# Isolated native observer build\n\nPinned source archives and the approved observer patch are in `source/`;\nCMake build trees are in `build/`; private SuiteSparse/SUNDIALS libraries are\nin `prefix/`; the copied Python package and extension are in `python/`.\n`build_manifest.json` records commands and source/tool/binary/dependency hashes.\nThe run performs one import/property check only; it does not call a solver or\nconstruct a DFN. Nothing is installed into the active `pp` environment.\n"""
+    (output / "README.md").write_text(readme, encoding="utf-8")
+
+    archive_hashes = {
+        "pybammsolvers": _archive(roots["pybammsolvers"], SOURCE_COMMITS["pybammsolvers"], "", source, archives, tools["git"], records),
+        "sundials": _archive(roots["sundials"], SOURCE_COMMITS["sundials"], "sundials/", source, archives, tools["git"], records),
+        "suitesparse": _archive(roots["suitesparse"], SOURCE_COMMITS["suitesparse"], "SuiteSparse/", source, archives, tools["git"], records),
+    }
+    archives.rmdir()
+    _log([str(tools["patch"]), "-p1", "-i", str(patch)], source, logs / "observer-patch.log", records)
+    shutil.copytree(source / "src/pybammsolvers", package)
+
+    suite_flags = [
+        "-DSUITESPARSE_ENABLE_PROJECTS=suitesparse_config;amd;btf;colamd;klu",
+        "-DKLU_USE_CHOLMOD=OFF", "-DSUITESPARSE_USE_FORTRAN=OFF",
+        "-DSUITESPARSE_DEMOS=OFF",
+        "-DBUILD_SHARED_LIBS=ON", "-DBUILD_STATIC_LIBS=OFF",
+    ]
+    sun_flags = [
+        "-DSUNDIALS_INDEX_SIZE=32", "-DSUNDIALS_PRECISION=DOUBLE",
+        "-DBUILD_ARKODE=OFF", "-DBUILD_CVODE=OFF", "-DBUILD_CVODES=OFF",
+        "-DBUILD_IDA=OFF", "-DBUILD_IDAS=ON", "-DBUILD_KINSOL=OFF",
+        "-DBUILD_SHARED_LIBS=ON", "-DBUILD_STATIC_LIBS=OFF",
+        "-DBUILD_FORTRAN_MODULE_INTERFACE=OFF", "-DEXAMPLES_ENABLE_C=OFF",
+        "-DEXAMPLES_ENABLE_CXX=OFF", "-DEXAMPLES_INSTALL=OFF",
+        "-DSUNDIALS_TEST_ENABLE_UNIT_TESTS=OFF",
+        "-DBUILD_BENCHMARKS=OFF", "-DSUNDIALS_ENABLE_EXTERNAL_ADDONS=OFF",
+        "-DENABLE_OPENMP=ON", "-DENABLE_KLU=ON", "-DENABLE_LAPACK=ON",
+        "-DBLA_VENDOR=Intel10_64lp_seq", "-DBLA_SIZEOF_INTEGER=4",
+        f"-DSuiteSparse_ROOT={prefix}", f"-DCMAKE_PREFIX_PATH={prefix}",
+        f"-DKLU_INCLUDE_DIR={prefix / 'include/suitesparse'}", f"-DKLU_LIBRARY_DIR={prefix / 'lib'}",
+    ]
+    stages = (
+        ("suitesparse", source / "SuiteSparse", build / "suitesparse", suite_flags, True),
+        ("sundials", source / "sundials", build / "sundials", sun_flags, True),
+        ("pybammsolvers", source, build / "pybammsolvers", [
+            f"-DPYTHON_EXECUTABLE={sys.executable}",
+            f"-Dpybind11_DIR={tools['pybind_dir']}",
+            f"-DCMAKE_PREFIX_PATH={prefix}", f"-DSUNDIALS_ROOT={prefix}",
+            f"-DSuiteSparse_ROOT={prefix}", f"-DCMAKE_LIBRARY_OUTPUT_DIRECTORY={package}",
+            "-DUSE_PYTHON_CASADI=ON",
+        ], False),
+    )
+    build_env = os.environ.copy()
+    old_library_path = build_env.get("LD_LIBRARY_PATH", "")
+    build_env["LD_LIBRARY_PATH"] = os.pathsep.join([str(prefix / "lib"), str(tools["casadi_library_dir"])]) + (os.pathsep + old_library_path if old_library_path else "")
+    for label, source_dir, build_dir, flags, install in stages:
+        configure = _cmake_configure(tools["cmake"], source_dir, build_dir, prefix,
+                                     tools["cc"], tools["cxx"], flags)
+        _log(configure, source_dir.parent, logs / f"{label}-configure.log", records, build_env)
+        _log([str(tools["cmake"]), "--build", str(build_dir), "--parallel", "4"],
+             source_dir.parent, logs / f"{label}-build.log", records, build_env)
+        if install:
+            _log([str(tools["cmake"]), "--install", str(build_dir)],
+                 source_dir.parent, logs / f"{label}-install.log", records, build_env)
+
+    extensions = sorted(p for p in package.glob("idaklu*") if p.is_file() and p.suffix == ".so")
+    if len(extensions) != 1:
+        raise RuntimeError(f"expected one Linux idaklu extension, found {len(extensions)}")
+    extension = extensions[0]
+    import_env = build_env.copy()
+    old_pythonpath = import_env.get("PYTHONPATH", "")
+    import_env["PYTHONPATH"] = str(output / "python") + (os.pathsep + old_pythonpath if old_pythonpath else "")
+    import_code = (
+        "import pybammsolvers; "
+        "assert pybammsolvers.__version__ == '0.6.0'; "
+        "assert hasattr(pybammsolvers.idaklu.solution, 'error_test_snapshot')"
+    )
+    check_log = logs / "extension-import-property-check.log"
+    with check_log.open("w", encoding="utf-8") as stream:
+        result = subprocess.run([sys.executable, "-c", import_code], env=import_env,
+                                stdout=stream, stderr=subprocess.STDOUT, text=True, check=False)
+    records.append({"argv": [sys.executable, "-c", import_code], "cwd": str(output),
+                    "log": str(check_log), "purpose": "import/version/property check; no solver call"})
+    if result.returncode:
+        raise RuntimeError(f"extension import/property check failed; see {check_log}")
+
+    ldd_text = str(_capture([str(tools["ldd"]), str(extension)], records, env=import_env))
+    dependencies = []
+    for line in ldd_text.splitlines():
+        match = re.search(r"=>\s+(/\S+)", line)
+        if match:
+            path = Path(match.group(1))
+            if path.is_file():
+                dependencies.append({"path": str(path.resolve()), "sha256": _file_sha256(path)})
+        elif "not found" in line:
+            raise RuntimeError(f"unresolved extension dependency: {line.strip()}")
+
+    manifest_data = {
+        "schema_version": 1, "purpose": config["purpose"], "status": "built_and_property_checked",
+        "build_authorization": config["build_authorization"], "resource_scope": config["resources"],
+        "slurm": job, "source_commits": SOURCE_COMMITS.copy(),
+        "source_blob_sha256": verified["source_blob_sha256"], "patch_sha256": verified["patch_sha256"],
+        "source_manifest_sha256": verified["source_manifest_sha256"], "source_archive_sha256": archive_hashes,
+        "tools": {
+            "cmake": {"path": str(tools["cmake"]), "version": config["cmake_version"],
+                      "sha256": config["cmake_sha256"]},
+            "pybind11": {"cmake_dir": str(tools["pybind_dir"]), "version": config["pybind11_version"],
+                         "tree_sha256": config["pybind11_tree_sha256"]},
+            "python": {"path": sys.executable, "version": sys.version.split()[0]},
+            "casadi_version": config["build_backend"]["casadi_version"],
+            "casadi_library_dir": str(tools["casadi_library_dir"]),
+            "compilers": {
+                name: {"path": str(tools[name]), "version": tools["compiler_versions"][name],
+                       "sha256": _file_sha256(tools[name])}
+                for name in ("cc", "cxx")
+            },
+        },
+        "commands": records,
+        "environment": {"loaded_modules": job["loaded_modules"],
+                        "cc": os.environ.get("CC", "cc"), "cxx": os.environ.get("CXX", "c++"),
+                        "LD_LIBRARY_PATH_prefix": str(prefix / "lib")},
+        "extension": {"path": str(extension.relative_to(output)), "sha256": _file_sha256(extension)},
+        "dependency_libraries": sorted(dependencies, key=lambda row: row["path"]),
+        "native_extension_imported": True, "solver_api_called": False,
+        "integrations_or_ic_solves": 0, "dfn_builds_or_solves": 0, "training_runs": 0,
+        "installed_into_pp": False, "wheel_binary_equivalence_verified": False,
+    }
+    (output / "build_manifest.json").write_text(json.dumps(manifest_data, indent=2, sort_keys=True) + "\n",
+                                                 encoding="utf-8")
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--config", required=True)
+    parser.add_argument("--pybammsolvers-root", required=True)
+    parser.add_argument("--sundials-root", required=True)
+    parser.add_argument("--suitesparse-root", required=True)
+    parser.add_argument("--cmake", required=True)
+    parser.add_argument("--pybind11-dir", required=True)
+    parser.add_argument("--output-dir", required=True)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parser().parse_args(argv)
+    config = _config(Path(args.config).expanduser())
+    _main_build(args, config)
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except (OSError, RuntimeError, ValueError) as error:
+        print(f"native observer source build refused or failed: {error}", file=sys.stderr)
+        raise SystemExit(2) from error

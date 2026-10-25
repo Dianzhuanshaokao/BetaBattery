@@ -1,0 +1,74 @@
+{
+  "purpose": "cell_1_native_error_test_observer_build",
+  "method_approved": true,
+  "method_authorization": {
+    "source": "explicit user approval call_01b7f0b8464b48dfa085111dad049027",
+    "date": "2026-10-25 Asia/Shanghai",
+    "scope": "Isolated native error-test observer method, patch and interface code development only. Compilation jobs, DFN solves and training require separate authorization."
+  },
+  "build_approved": false,
+  "build_authorization": null,
+  "budget_consumed": false,
+  "source_commits": {
+    "pybammsolvers": "6134cd973b06498bd54d0399cb41fa84f9d493c9",
+    "sundials": "e941546af1a5b5e492dcac0a1872540e9961c556",
+    "suitesparse": "d3c4926d2c47fd6ae558e898bfc072ade210a2a1"
+  },
+  "patch": "src/degradation/joule_mj1_idas_error_test.patch",
+  "patch_sha256": "6229d5c68d77cd95c296be98e758415d1e88449830d35db35e81241448fbf89a",
+  "source_manifest": "src/degradation/joule_mj1_idas_error_test_sources.sha256",
+  "source_manifest_sha256": "3730e53ad3229258d5206bdacbbfff8034b46c8ae4a69b8060d13ca5d2c326ac",
+  "cmake_version": "3.27.9",
+  "cmake_sha256": "ade9326f83f4996b17e2cb1bbfe4848df30a237ef5769cd3c00239b9f0d3ec58",
+  "pybind11_version": "3.0.1",
+  "pybind11_tree_sha256": "665d6a3a11bb00e25373e89e7fd6ae8be4a28c72faa490bfdd28a99bfaa3dc1d",
+  "resources": {
+    "partition": "CPUcompute",
+    "cpus": 4,
+    "time_limit": "04:00:00",
+    "requeue": false
+  },
+  "build_scope": {
+    "isolated_prefix_only": true,
+    "source_exports_each": 1,
+    "configure_each": 1,
+    "build_each": 1,
+    "install_suitesparse_and_sundials_each": 1,
+    "extension_import_checks": 1,
+    "retry_or_replacement": false,
+    "dfn_builds": 0,
+    "integrations": 0,
+    "consistent_initialisation_solves": 0,
+    "training": 0,
+    "pip_install_into_pp": false
+  },
+  "observer": {
+    "opt_in_environment": {
+      "PYBAMMSOLVERS_CAPTURE_IDAS_ERROR_TEST": "1"
+    },
+    "default_enabled": false,
+    "state_limit": 512,
+    "supported_branch": "main_state only; quadrature and all sensitivities unsupported",
+    "retention": "last rejection within the final IDASolve call; clear at each call entry",
+    "native_and_outer_flags_separate": true,
+    "norm": "ck * WRMS(ee,ewt,id_mask); denominator full state count",
+    "error_test_failures": "ida_netf+1 since IDAInit/IDAReInit, not local step nef",
+    "report_interpretation": "error contributions are not physical acceptance or standalone root-cause proof"
+  },
+  "build_backend": {
+    "compiler_module": "gnu9/9.3.0",
+    "blas_lapack_module": "mkl/2020.4",
+    "blas_vendor": "Intel10_64lp_seq",
+    "blas_integer_size": 4,
+    "python_major_minor": "3.11",
+    "casadi_version": "3.7.2",
+    "sundials_index_size": 32,
+    "old_wheel_binary_equivalence_verified": false
+  },
+  "limitations": [
+    "No compilation or native observation has been verified.",
+    "The original installed environment is retained.",
+    "First-step C++ exceptions before Solution construction do not expose a Solution snapshot; original exception path is preserved.",
+    "The new dependency build, including MKL rather than the old wheel bundled OpenBLAS, is not asserted numerically or binary equivalent to the old wheel."
+  ]
+}
