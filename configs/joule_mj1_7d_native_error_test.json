@@ -165,12 +165,28 @@
   ],
   "lapack_probe_library_sha256": "e350bb11f7fed765adedbc1dbd209b42a2f3018f8728c65e07304205b638b876",
   "import_diagnostic": {
-    "approved": true,
+    "approved": false,
     "authorization": {
       "source": "Explicit user approval call_e3956b655a66490ba40438dc366dad94,2026-10-25 Asia/Shanghai",
       "scope": "Develop and execute one independent import diagnostic of SHA-bound39289 extension and private libraries,CPUcompute/4CPU/1h/no-requeue,at most4 allocated core-hours. One import/version/property subprocess with environment/dependency paths,faulthandler,progress markers and original returncode.0configure/build/install,0DFN,0IDASolve/IC,0training.First failure stops,no retry,no historical budget reuse or output overwrite;success does not authorize DFN."
     },
-    "budget_consumed": false,
+    "budget_consumed": {
+      "slurm_job_id": "39295",
+      "state": "FAILED",
+      "exit_code": "2:0",
+      "termination_kind": "native_extension_import_sigsegv",
+      "dependency_checks": 1,
+      "extension_import_checks": 1,
+      "extension_import_subprocess_returncode": -11,
+      "last_progress_marker": "before_import",
+      "configures": 0,
+      "compilations": 0,
+      "installs": 0,
+      "dfn_or_idasolve_or_ic_or_training": 0,
+      "unused_budget_reusable": false,
+      "retry_or_replacement": false,
+      "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39295/terminal_audit.json"
+    },
     "resources": {
       "partition": "CPUcompute",
       "cpus": 4,
