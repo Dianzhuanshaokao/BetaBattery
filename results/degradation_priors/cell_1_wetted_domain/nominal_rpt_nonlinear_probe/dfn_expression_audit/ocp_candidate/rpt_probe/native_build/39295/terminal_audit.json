@@ -1,0 +1,93 @@
+{
+  "kind": "native_error_test_import_diagnostic_terminal_audit",
+  "slurm_job_id": "39295",
+  "execution_commit": "f49cb213242cef9ffeafaf9e463a39d18117010c",
+  "execution_input_sha256": {
+    "configs/joule_mj1_7d_native_error_test.json": "6d30aed701f8007bc7b25f9157ff5eca6caea6b06331a09a421959e46fe61868",
+    "scripts/joule_mj1_native_error_test_build.py": "183f13340fc2bf980feea4a80666d94a9dba27f3d4a785b361513c92cfd23491",
+    "slurm/joule_mj1_native_error_test_build.sbatch": "86106225b082b74b1a419c46d6a1e63e1f3e906493d04234b96d2288fa9e4983"
+  },
+  "execution_git_blobs_matched": true,
+  "source_build": "39289",
+  "source_build_terminal_audit_sha256": "1fefc317e1f8ebb1f82b1fc0e9418d08f0be5b93807eb2bd06717a1086c62b6e",
+  "bound_input_files": 28,
+  "slurm": {
+    "state": "FAILED",
+    "exit_code": "2:0",
+    "elapsed_seconds": 2,
+    "allocated_cpus": 4,
+    "node": "c4",
+    "start_reported": "2026-10-25T18:10:02",
+    "end_reported": "2026-10-25T18:10:04",
+    "accounting_timezone_verified": false,
+    "requeue": 0,
+    "restarts": 0,
+    "allocated_cpu_seconds": 8,
+    "allocated_core_hours": 0.0022222222222222222,
+    "actual_cpu_seconds": null,
+    "peak_rss_bytes": null,
+    "terminal_sources": "Luna scontrol+sacct;root independently read sacct"
+  },
+  "budget_closed": true,
+  "unused_budget_reusable": false,
+  "stages": {
+    "source_exports": 0,
+    "configures": 0,
+    "compilations": 0,
+    "installs": 0,
+    "dependency_checks": 1,
+    "extension_import_checks": 1,
+    "dfn_builds": 0,
+    "integrations": 0,
+    "consistent_initialisation_solves": 0,
+    "training": 0
+  },
+  "failure": {
+    "stage": "native_extension_import",
+    "subprocess_returncode": -11,
+    "signal": "SIGSEGV",
+    "last_progress_marker": "before_import",
+    "after_import_reached": false,
+    "version_or_source_path_or_property_assertions_reached": false,
+    "faulthandler_python_frame": "39289/python/pybammsolvers/__init__.py:7 exec_module",
+    "native_cpp_frame_available": false,
+    "diagnosis": "The new independent39295 run establishes a segmentation fault during extension loading. Exact C/C++ cause is unresolved.39289 historical child returncode remains unknown."
+  },
+  "dependency_check": {
+    "returncode": 0,
+    "unresolved": [],
+    "resolved_libraries_with_sha256": 27,
+    "full_paths_environment_and_hashes": "import_diagnostic.json",
+    "qualifier": "ldd resolves the trace-mode dependency closure;it is not proof of initialization success or all libraries loaded by the crashed process"
+  },
+  "logs": {
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39295/import_diagnostic.json": {
+      "bytes": 22064,
+      "sha256": "2f486cb15909b2835003ddae799043b8049715f0c120f4b9c80b4543ad95fbb4"
+    },
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39295/import.log": {
+      "bytes": 910,
+      "sha256": "d8ef56ee54c96ae6d65ec592c78f2f0034c56bdb86fffad8e781a291429060b2"
+    },
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39295/ldd.log": {
+      "bytes": 4840,
+      "sha256": "94cc06fbb36d9dc1bb7dfb787d5e8190c0c0c97aa1dd5da278ef2c8c52fbef53"
+    },
+    "slurm_logs/mj1_native_import-39295.out": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "slurm_logs/mj1_native_import-39295.err": {
+      "bytes": 273,
+      "sha256": "fe4d148d6d56a4181e0dfa6d7cf5e323ff697c1834986653e1d7c48ba5c3ed1c"
+    }
+  },
+  "qualifications": {
+    "native_extension_import_verified": false,
+    "native_snapshot_collection_verified": false,
+    "full_rpt_protocol_complete": false,
+    "production_solver_switched": false,
+    "old_wheel_equivalence_verified": false
+  },
+  "retention": "Small diagnostic report/logs/audit andREADME retained;39289 binary/private libs and all old logs unchanged;no repeat import or cleanup deletion"
+}

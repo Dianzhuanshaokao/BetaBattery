@@ -1,6 +1,6 @@
 {
   "kind": "cell_1_native_error_test_observer_readiness",
-  "status": "39289_FAILED_budget_closed;three_stage_build_complete;import_failure_cause_unresolved",
+  "status": "39295_FAILED_SIGSEGV_budget_closed;native_initialization_cause_unresolved",
   "method_approval": "explicit user approval call_01b7f0b8464b48dfa085111dad049027,2026-10-25 Asia/Shanghai",
   "contract": "configs/joule_mj1_7d_native_error_test.json",
   "source_verification": {
@@ -41,7 +41,7 @@
       "uncaptured native flag omitted:1 failure;preserve call/flags without vectors"
     ],
     "historical_combined_checks_passed": 225,
-    "current_changed_build_entry_checks_passed": 6,
+    "current_changed_build_entry_checks_passed": 13,
     "unchanged_220_checks_reused_without_repeat": true,
     "native_code_scope": "39289 compiled/linked the observer extension;one import/property check failed;no IDASolve/IC/DFN/native snapshot collection",
     "native_observer_compiled": true,
@@ -104,10 +104,10 @@
     "src/degradation/joule_mj1_idaklu_diagnostic.py": "58b3127e4c2f753f55198a7f09f4a7629ceccd114823b32c5364475b1c1709dc",
     "src/degradation/joule_mj1_idas_error_test.patch": "6229d5c68d77cd95c296be98e758415d1e88449830d35db35e81241448fbf89a",
     "src/degradation/joule_mj1_idas_error_test_sources.sha256": "3730e53ad3229258d5206bdacbbfff8034b46c8ae4a69b8060d13ca5d2c326ac",
-    "configs/joule_mj1_7d_native_error_test.json": "47508a6a9c449f4901d1d76a75400119a57482168875db8a640e49f8c77ac706",
-    "slurm/joule_mj1_native_error_test_build.sbatch": "1a8613abf9f43a6412b1b87b9b03255cecc874d86bb6bc2122b62a4549874f71",
-    "scripts/joule_mj1_native_error_test_build.py": "8054b8e1f4393787896aba3123a81af274be31f0689a28634398e79b0ac8af6d",
-    "tests/test_joule_mj1_native_error_test_build.py": "53fbca2ce2903641727e4ae37ad12f9962c91afc870b6e611d546ec4ca423ab4",
+    "configs/joule_mj1_7d_native_error_test.json": "e134d6c5fad793163aea42bcde49578a3c8f2c295c6840ecf357d4d3c3f5cb92",
+    "slurm/joule_mj1_native_error_test_build.sbatch": "86106225b082b74b1a419c46d6a1e63e1f3e906493d04234b96d2288fa9e4983",
+    "scripts/joule_mj1_native_error_test_build.py": "183f13340fc2bf980feea4a80666d94a9dba27f3d4a785b361513c92cfd23491",
+    "tests/test_joule_mj1_native_error_test_build.py": "d369bb836baf385408451bdde3ce248364b47df17d7733422e8f1e55ce60304a",
     "tests/test_joule_mj1_idas_error_test.py": "2477ee50d8a07eb93c80fcd8aaee4310b14787956b514f5f3b90f1cc0685d238",
     "tests/test_joule_mj1_idaklu_diagnostic.py": "442be927781d4cbce531a07ac41e88a6bcc7c62faabfab8e5c45227a7e85eb3e",
     ".gitattributes": "f0330ef0a66b5ed81d0e62a99d814ec1e039546b801010b9e241526de931facc"
@@ -172,10 +172,12 @@
     "compute_tool_correction": "bee62be",
     "approved_39283_execution": "00cc5ac",
     "lapack_discovery_correction": "66f3c9b",
-    "import_returncode_correction": "ddf4101"
+    "import_returncode_correction": "ddf4101",
+    "single_import_diagnostic": "f49cb21",
+    "import_diagnostic_budget_closure": "c69f6b6"
   },
   "documentation_validation": {
-    "local_links_and_anchors_checked": 277,
+    "local_links_and_anchors_checked": 287,
     "documents_checked": 8,
     "json_parse_checks": 7,
     "slurm_shell_syntax_passed": true,
@@ -234,19 +236,6 @@
     "39289_LAPACK_link_test": "Testing LAPACK - success"
   },
   "last_execution": {
-    "slurm_job_id": "39283",
-    "observed_state": "FAILED",
-    "node": "c4",
-    "allocated_cpus": 4,
-    "requeue": 0,
-    "restarts": 0,
-    "execution_commit": "00cc5ac",
-    "source": "scontrol and sacct actual output;not inferred from files",
-    "exit_code": "2:0",
-    "elapsed_seconds": 1037,
-    "budget_closed": true
-  },
-  "current_execution": {
     "slurm_job_id": "39289",
     "observed_state": "FAILED",
     "execution_commit": "9617f7a49c2d9c69cfa96dcfaeacee50183bbc8e",
@@ -260,14 +249,28 @@
     "elapsed_seconds": 1165,
     "budget_closed": true
   },
+  "current_execution": {
+    "slurm_job_id": "39295",
+    "observed_state": "FAILED",
+    "execution_commit": "f49cb213242cef9ffeafaf9e463a39d18117010c",
+    "output_dir": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39295",
+    "source": "single successful sbatch --parsable output",
+    "exit_code": "2:0",
+    "elapsed_seconds": 2,
+    "node": "c4",
+    "allocated_cpus": 4,
+    "requeue": 0,
+    "restarts": 0,
+    "budget_closed": true
+  },
   "import_returncode_correction": {
     "mock_tests_passed": 6,
     "historical39289_returncode": null,
     "real_reimport_performed": false,
     "new_build_authorized": false
   },
-  "next_proposal": {
-    "status": "not_authorized_or_executed",
+  "approved_import_diagnostic": {
+    "status": "39295_FAILED_budget_closed",
     "kind": "single_import_diagnostic_of_existing39289_extension",
     "resources": {
       "partition": "CPUcompute",
@@ -277,6 +280,85 @@
     },
     "source_build": "native_build/39289",
     "extension_sha256": "5e2f0c47d87bed0d33759dcdd5444c89d9d86524c8c787d91e64db4474b62fea",
-    "scope": "Reuse SHA-verified linked binary and its private libraries;record interpreter/environment/dependency paths;one import/version/property subprocess with faulthandler and progress markers,record actual returncode;first failure stops.0 configure/build/install,0DFN,0IDASolve/IC,0training;no retry or historical budget reuse."
+    "scope": "Reuse SHA-verified linked binary and its private libraries;record interpreter/environment/dependency paths;one import/version/property subprocess with faulthandler and progress markers,record actual returncode;first failure stops.0 configure/build/install,0DFN,0IDASolve/IC,0training;no retry or historical budget reuse.",
+    "authorization": "explicit user approval call_e3956b655a66490ba40438dc366dad94",
+    "artifact_files_bound": 28,
+    "shell_phase_dispatch_checked": true,
+    "shell_syntax_checked": true,
+    "implementation_commit": "f49cb213242cef9ffeafaf9e463a39d18117010c",
+    "mock_tests_passed": 13,
+    "actual28input_sha_check_passed": true,
+    "source_audit_sha_matched": true,
+    "extension_import_returncode": -11,
+    "last_progress_marker": "before_import",
+    "dependency_check_passed": true,
+    "new_execution_authorized": false
+  },
+  "last_import_terminal_audit": "native_build/39295/terminal_audit.json",
+  "import_diagnostic_closure_verification": {
+    "real_closed_cli_exit_code": 2,
+    "no_output_created": true,
+    "native_imports_or_subprocesses": 0
+  },
+  "gdb_tool_preparation": {
+    "status": "version_and_support_data_startup_verified_only",
+    "version": "GNU gdb (GDB) Red Hat Enterprise Linux 8.2-15.el8",
+    "binary": "scratch/native_error_test_tools/gdb/bin/gdb",
+    "binary_sha256": "b39be9900e408af5173e3f9ad02cc0c49f0c884ba346fa9aea983f354d838dc9",
+    "build_id": "8ba9486f683b45629bd6cea61a89599dbf0f15b3",
+    "cache_tree_sha256": "7e35a23b6523b5989d37e6cf12125bfd5dd0a5220711c6bda150e18adcf23aec",
+    "tree_digest_algorithm": "sorted relative POSIX path + NUL + raw SHA256(file bytes),including RPM symlinks as dereferenced files",
+    "source_rpm": "gdb-headless-8.2-15.el8.x86_64",
+    "private_missing_libraries_copied": 7,
+    "guile_runtime_rpm": "guile-2.0.14-7.el8.x86_64",
+    "cache_bytes": 23765330,
+    "c4_version_exit_code": 0,
+    "gdb_data_warnings_after_explicit_data_dir": false,
+    "inferior_or_ptrace_verified": false,
+    "native_imports_or_solver_calls": 0,
+    "cache_manifest": "scratch/native_error_test_tools/manifest.json",
+    "cache_manifest_sha256": "0869149a65abe68641ce9ef2c280f2a3f78ffa750c707bdfd8cd9de5972c0ebd",
+    "temporary_cache_cleanup": {
+      "removed_count": 23,
+      "removed_relative_paths": [
+        "share/gdb/python/gdb/__pycache__/FrameDecorator.cpython-36.pyc",
+        "share/gdb/python/gdb/__pycache__/FrameIterator.cpython-36.pyc",
+        "share/gdb/python/gdb/__pycache__/__init__.cpython-36.pyc",
+        "share/gdb/python/gdb/__pycache__/frames.cpython-36.pyc",
+        "share/gdb/python/gdb/__pycache__/printing.cpython-36.pyc",
+        "share/gdb/python/gdb/__pycache__/prompt.cpython-36.pyc",
+        "share/gdb/python/gdb/__pycache__/types.cpython-36.pyc",
+        "share/gdb/python/gdb/command/__pycache__/__init__.cpython-36.pyc",
+        "share/gdb/python/gdb/command/__pycache__/explore.cpython-36.pyc",
+        "share/gdb/python/gdb/command/__pycache__/frame_filters.cpython-36.pyc",
+        "share/gdb/python/gdb/command/__pycache__/ignore_errors.cpython-36.pyc",
+        "share/gdb/python/gdb/command/__pycache__/pretty_printers.cpython-36.pyc",
+        "share/gdb/python/gdb/command/__pycache__/prompt.cpython-36.pyc",
+        "share/gdb/python/gdb/command/__pycache__/type_printers.cpython-36.pyc",
+        "share/gdb/python/gdb/command/__pycache__/unwinders.cpython-36.pyc",
+        "share/gdb/python/gdb/command/__pycache__/xmethods.cpython-36.pyc",
+        "share/gdb/python/gdb/function/__pycache__/__init__.cpython-36.pyc",
+        "share/gdb/python/gdb/function/__pycache__/as_string.cpython-36.pyc",
+        "share/gdb/python/gdb/function/__pycache__/caller_is.cpython-36.pyc",
+        "share/gdb/python/gdb/function/__pycache__/in_scope.cpython-36.pyc",
+        "share/gdb/python/gdb/function/__pycache__/strfns.cpython-36.pyc",
+        "share/gdb/python/gdb/printer/__pycache__/__init__.cpython-36.pyc",
+        "share/gdb/python/gdb/printer/__pycache__/bound_registers.cpython-36.pyc"
+      ],
+      "reason": "task-generated Python cache only;source Python/RPM files retained;no active dependency",
+      "recovery": "derive in memory from retained source with PYTHONDONTWRITEBYTECODE=1"
+    },
+    "existing_core_metadata_access": "systemd-coredump handler configured;own-process journal metadata query unavailable to current account;no dump parsed"
+  },
+  "next_proposal": {
+    "status": "not_authorized_or_executed",
+    "kind": "single_gdb_native_backtrace_of_same_import",
+    "resources": {
+      "partition": "CPUcompute",
+      "cpus": 4,
+      "time_limit": "01:00:00",
+      "requeue": false
+    },
+    "scope": "Develop and run one debugger-owned inferior importing the same SHA-bound39289 extension once;stop on first SIGSEGV,read bounded native frames and shared-library mappings,no continue/retry. Preserve39295 target library environment separate from GDB tool libraries.0compile/install/DFN/IDASolve/IC/training. No new build or existing-process attach."
   }
 }

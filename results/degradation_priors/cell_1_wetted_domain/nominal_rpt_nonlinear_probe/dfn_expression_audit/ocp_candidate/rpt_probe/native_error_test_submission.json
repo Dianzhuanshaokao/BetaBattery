@@ -1,5 +1,5 @@
 {
-  "kind": "native_error_test_build_submissions",
+  "kind": "native_error_test_submissions",
   "submissions": [
     {
       "kind": "native_error_test_build_submission",
@@ -70,6 +70,28 @@
         "requeue": false
       },
       "local_compilations": 0,
+      "dfn_or_idasolve_or_ic_or_training": 0,
+      "sbatch_return_code": 0
+    },
+    {
+      "kind": "native_error_test_import_diagnostic_submission",
+      "execution_commit": "f49cb213242cef9ffeafaf9e463a39d18117010c",
+      "authorization": "explicit user approval call_e3956b655a66490ba40438dc366dad94",
+      "submission_attempted": true,
+      "slurm_job_id": "39295",
+      "output_dir": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39295",
+      "sha256": {
+        "configs/joule_mj1_7d_native_error_test.json": "6d30aed701f8007bc7b25f9157ff5eca6caea6b06331a09a421959e46fe61868",
+        "scripts/joule_mj1_native_error_test_build.py": "183f13340fc2bf980feea4a80666d94a9dba27f3d4a785b361513c92cfd23491",
+        "slurm/joule_mj1_native_error_test_build.sbatch": "86106225b082b74b1a419c46d6a1e63e1f3e906493d04234b96d2288fa9e4983"
+      },
+      "resource_scope": {
+        "partition": "CPUcompute",
+        "cpus": 4,
+        "time_limit": "01:00:00",
+        "requeue": false
+      },
+      "configures_or_compilations_or_native_imports_on_login_node": 0,
       "dfn_or_idasolve_or_ic_or_training": 0,
       "sbatch_return_code": 0
     }

@@ -26,3 +26,9 @@ training. Nothing is installed into the original `pp` environment.
 [39289 audit](39289/terminal_audit.json): all three build stages linked, but
 the only import/property check failed; budget closed. LAPACK real linking
 succeeded. The extension remains unqualified for use; no solver was called.
+
+## 39295 independent import diagnostic
+
+[39295 audit](39295/terminal_audit.json): dependencies resolved, then the only
+import failed with SIGSEGV (-11) before version/property checks. Budget closed;
+no build or solver call. The exact native frame is still missing.

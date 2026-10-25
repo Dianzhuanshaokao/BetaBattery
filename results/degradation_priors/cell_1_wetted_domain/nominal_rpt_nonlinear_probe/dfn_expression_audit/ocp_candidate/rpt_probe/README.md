@@ -42,7 +42,7 @@ experimental：入口准备完成，241项相关检查通过，本次独立候�
 
 ## 原生观测器开发交付（2026-10-25）
 
-**当前状态：39289已FAILED/2:0，预算关闭。** 三阶段配置/编译和扩展链接完成，真实LAPACK链接检查通过；唯一导入/属性检查非零退出且日志为空，原子进程退出码未记录，失败原因未定。6项mock回归已验证退出码记录修正，未重跑导入。39276/39283保持历史关闭。
+**当前状态：39295独立导入诊断FAILED/2:0，预算关闭。** 同一39289扩展的依赖检查通过，导入在`__init__.py:7`执行扩展期间SIGSEGV，子进程returncode=−11，只到before_import标记。C/C++崩溃帧仍缺失；39289历史未知退出码保持未知。构建与诊断13项mock回归通过，0配置/编译/DFN/IDASolve/IC/训练。
 
 方法、补丁与接口代码开发已获批准；39276预算保持关闭；39283执行至SUNDIALS配置失败，DFN/积分/IC求解/训练仍未授权。该交付用于区分原生误差检验与外层无进展保护，没有解除REST1阻塞。
 
@@ -81,3 +81,17 @@ experimental：入口准备完成，241项相关检查通过，本次独立候�
 唯一导入/版本/属性检查返回非零，检查日志为0字节，原入口未保存子进程returncode；Slurm父进程exit2不能替代该未知值。现有证据不足以确定失败机制，不将编译通过当成扩展可用。按私有prefix/CasADi/MKL路径做的事后只读ldd未显示缺失库，但不证明原导入成功。无build_manifest，0DFN/IDASolve/IC/训练，首次失败预算关闭，未重提/重跑导入。
 
 工程修正仅在同一检查日志与异常中保留原始returncode；空输出/负returncode的mock先RED后GREEN，6项定向回归及语法检查通过，不把测试的−11写成39289事实。原始日志、已链接扩展、源码/构建树/私有库全部保留，原pp与39283不变；后续执行需独立批准。
+
+## 39295独立导入诊断（预算已关闭）
+
+用户于2026-10-25批准的单次导入诊断已由39295执行并失败关闭；同一构建合同的`import_diagnostic.approved=false`及`budget_consumed`控制拒绝重复执行，原`build_approved=false`保持。冻结源终态审计和28个扩展/包入口/私有库文件SHA，不复制或重编译。
+
+同一CLI使用`--import-diagnostic`，只启动一次带faulthandler和进度标记的导入/版本/属性检查；先保存解释器、模块环境、依赖解析路径与SHA，再保存原始退出码。加载来源必须为指定39289扩展，源目录禁止写入pycache，诊断输出在新的作业号目录。
+
+Slurm提交使用同一入口的第三参数`import_diagnostic`，同时显式`--time=01:00:00 --job-name=mj1_native_import`；CPUcompute/4CPU/no-requeue，0配置/编译/安装/DFN/IDASolve/IC/训练。首次失败即停，不重试；导入成功只证明指定包加载与属性存在，不能证明原生观测、完整RPT或物理验收。39295已终态关闭，不复用余量，不重复导入。
+
+[39295终态审计](native_build/39295/terminal_audit.json)、[原始诊断报告](native_build/39295/import_diagnostic.json)、[faulthandler日志](native_build/39295/import.log)和[依赖日志](native_build/39295/ldd.log)为本次唯一证据。CPUcompute/c4/4CPU，2秒，8分配CPU秒；实际CPU/RSS不可得，Requeue/Restarts=0。一次依赖检查和一次导入，0配置/编译/安装/DFN/IDASolve/IC/训练。
+
+27个依赖均可解析；导入只输出before_import即SIGSEGV（−11），未到达版本/实际加载路径/属性断言。Python栈停在私有包`__init__.py:7`的exec_module，不能定位具体C++帧。只读源码、实际编译ABI定义和模块初始化复核未发现静态可证缺陷，不据此改模型或重编译。后续需要native backtrace；c4无系统GDB/模块，隔离GDB8.2与本机RPM非基础依赖/Guile数据缓存已准备，c4版本和显式数据路径启动核验通过；尚未验证ptrace或采集native栈。GDB工具环境须与39295被调试进程环境隔离，新增inferior/导入需独立批准。39289/39295原始产物和原pp保持不变。
+
+工具准备只复制现有系统RPM文件，没有编译/安装系统或更换pp。已删除本轮生成的23个工具Python缓存文件，保留原RPM文件和全部运行证据；源码可重建这些临时缓存。工具缓存SHA与核验范围见[准备证据](native_error_test_readiness.json)。

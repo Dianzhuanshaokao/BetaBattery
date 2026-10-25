@@ -1,0 +1,249 @@
+{
+  "artifact_sha256": {
+    "prefix/lib/libamd.so.3.3.3": "d02daa50a131c03f4a9ff001be3763dd41fdba6acda2270b9920c4507465250e",
+    "prefix/lib/libbtf.so.2.3.2": "00fd5c8f4dca676a59e2db1f9e431f0e3dbc673c75c1e5121c8c2c3e9f251859",
+    "prefix/lib/libcolamd.so.3.3.4": "143e046c333c183d0976c65e4c9aa9396980d4a64d9f1d77cbea7c44b97373be",
+    "prefix/lib/libklu.so.2.3.5": "866d1e3643ea5220eebdb06840ac2c68fe75cd13263f55d62c7a695f0558198c",
+    "prefix/lib/libsuitesparseconfig.so.7.8.3": "a73b8d9e3229d7a5f8e959ad39f75a16dd830696c24653ebc98cd9c8c21a5892",
+    "prefix/lib/libsundials_core.so.7.3.0": "9c042ad6ff2baac57d57f8bc780f8a64f89adc6cbbad3f3be70cf4914ee4b604",
+    "prefix/lib/libsundials_idas.so.6.3.0": "dccdfb5c6b4535e4c27a8bc9b02eaab2d76a3ab46cad39fb3bde600b1f64cfa8",
+    "prefix/lib/libsundials_nvecmanyvector.so.7.3.0": "696194fd7c40cdcfdb0327a242e34976627be9ccaf93a45ec46a44e449359da6",
+    "prefix/lib/libsundials_nvecopenmp.so.7.3.0": "0c1afaedc544719757c3e4f5de1588116f4b0ba2eb4caa27790eae7e5a2ce7ad",
+    "prefix/lib/libsundials_nvecserial.so.7.3.0": "47d1d3d708d67d555641a025fbd306b71bc13702fd616cd39cc1cc71d33f288b",
+    "prefix/lib/libsundials_sunlinsolband.so.5.3.0": "78ebcd9b76243a6cea1b89fdcde10ef6338dc772167820d380b88ab33c0ebce3",
+    "prefix/lib/libsundials_sunlinsoldense.so.5.3.0": "a9d659680ef9dd1b17bb2241cbe141d26e1c0c89e3a1cffa4e4973d61027e25f",
+    "prefix/lib/libsundials_sunlinsolklu.so.5.3.0": "8d58a6a00cf85607e41077cf64473dd02d205a199a4df003f3a233f9522659ec",
+    "prefix/lib/libsundials_sunlinsollapackband.so.5.3.0": "d9ee341c960d0bc74d120d4206a42585803d862b8e6bfe8d1dd498b96de410c9",
+    "prefix/lib/libsundials_sunlinsollapackdense.so.5.3.0": "6ff36b9368c649c00242671aaadf58aab4d094477f98657a099a01b3b32cd981",
+    "prefix/lib/libsundials_sunlinsolpcg.so.5.3.0": "ccad01192c31db42b8c9b983fa49fa06a9fb5caf64d646dc4e09089d1ed2eaee",
+    "prefix/lib/libsundials_sunlinsolspbcgs.so.5.3.0": "9178d5f06cd0048f84cce5661e33e6ae845a69c2c0d6ea1582defda16bf9641f",
+    "prefix/lib/libsundials_sunlinsolspfgmr.so.5.3.0": "6407efbb0c6d8d59db97120982be3092053133f518ac7eb66da43932c276883a",
+    "prefix/lib/libsundials_sunlinsolspgmr.so.5.3.0": "72ac4487dd608e7a8d2bc203b61c4c669a4ae2498cd2c8e0f703b2988424f5cd",
+    "prefix/lib/libsundials_sunlinsolsptfqmr.so.5.3.0": "450bb93f7edd18b48547dff6ddeda9e948481327fef2c46c7426e64865969630",
+    "prefix/lib/libsundials_sunmatrixband.so.5.3.0": "a1b146ade1d38db4b0bb2f0120ccd255eee1e9164d8224c823ec12eae98dd185",
+    "prefix/lib/libsundials_sunmatrixdense.so.5.3.0": "674044bce445bdea5d621d239deb4e452a123ef2d267c4767f4afb543c409816",
+    "prefix/lib/libsundials_sunmatrixsparse.so.5.3.0": "b5649d05e58b5be580e54c184e7b44bff8ad8594a33f66a27996bb625aba6ffd",
+    "prefix/lib/libsundials_sunnonlinsolfixedpoint.so.4.3.0": "419566c2adade66b07896d4ad559987d745deaa6d2cd2fe39c975e255157d37a",
+    "prefix/lib/libsundials_sunnonlinsolnewton.so.4.3.0": "5d6bdf60a4100bb178685a0f200bed8350661b11826b78a854e7314931217a57",
+    "python/pybammsolvers/__init__.py": "d232ff67fddf1f81534226f7c193d53356d3d82de5bb04282d8f44d25d1a515c",
+    "python/pybammsolvers/idaklu.cpython-311-x86_64-linux-gnu.so": "5e2f0c47d87bed0d33759dcdd5444c89d9d86524c8c787d91e64db4474b62fea",
+    "python/pybammsolvers/version.py": "7080f58cb9c2fef8f8f0680c37a61bd4503726c43de73366087991604f131616"
+  },
+  "authorization": {
+    "scope": "Develop and execute one independent import diagnostic of SHA-bound39289 extension and private libraries,CPUcompute/4CPU/1h/no-requeue,at most4 allocated core-hours. One import/version/property subprocess with environment/dependency paths,faulthandler,progress markers and original returncode.0configure/build/install,0DFN,0IDASolve/IC,0training.First failure stops,no retry,no historical budget reuse or output overwrite;success does not authorize DFN.",
+    "source": "Explicit user approval call_e3956b655a66490ba40438dc366dad94,2026-10-25 Asia/Shanghai"
+  },
+  "casadi": {
+    "library_dir": "/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/casadi",
+    "version": "3.7.2"
+  },
+  "commands": [
+    {
+      "argv": [
+        "/usr/bin/ldd",
+        "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/python/pybammsolvers/idaklu.cpython-311-x86_64-linux-gnu.so"
+      ],
+      "purpose": "dependency check"
+    },
+    {
+      "argv": [
+        "/home/zxsun/miniconda3/envs/pp/bin/python",
+        "-B",
+        "-u",
+        "-X",
+        "faulthandler",
+        "-c",
+        "import pathlib\nprint('before_import', flush=True)\nimport pybammsolvers\nprint('after_import', flush=True)\nassert pybammsolvers.__version__ == '0.6.0'\nassert pathlib.Path(pybammsolvers.__file__).resolve() == pathlib.Path('/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/python/pybammsolvers/__init__.py').resolve()\nprint('after_version', flush=True)\nassert pathlib.Path(pybammsolvers.idaklu.__file__).resolve() == pathlib.Path('/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/python/pybammsolvers/idaklu.cpython-311-x86_64-linux-gnu.so').resolve()\nassert hasattr(pybammsolvers.idaklu.solution, 'error_test_snapshot')\nprint('after_property', flush=True)"
+      ],
+      "cwd": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39295",
+      "log": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39295/import.log",
+      "purpose": "one import/version/property check"
+    }
+  ],
+  "environment": {
+    "LD_LIBRARY_PATH": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib:/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/casadi:/opt/pub/toolkits/intel/2020u4/compilers_and_libraries_2020.4.304/linux/tbb/lib/intel64_lin/gcc4.7:/opt/pub/toolkits/intel/2020u4/compilers_and_libraries_2020.4.304/linux/compiler/lib/intel64_lin:/opt/pub/toolkits/intel/2020u4/compilers_and_libraries_2020.4.304/linux/mkl/lib/intel64_lin",
+    "PYTHONDONTWRITEBYTECODE": "1",
+    "PYTHONPATH": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/python:src:.",
+    "loaded_modules": [
+      "gnu9/9.3.0",
+      "Miniforge/3",
+      "mkl/2020.4"
+    ]
+  },
+  "extension_import_verified": false,
+  "import": {
+    "command": [
+      "/home/zxsun/miniconda3/envs/pp/bin/python",
+      "-B",
+      "-u",
+      "-X",
+      "faulthandler",
+      "-c",
+      "import pathlib\nprint('before_import', flush=True)\nimport pybammsolvers\nprint('after_import', flush=True)\nassert pybammsolvers.__version__ == '0.6.0'\nassert pathlib.Path(pybammsolvers.__file__).resolve() == pathlib.Path('/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/python/pybammsolvers/__init__.py').resolve()\nprint('after_version', flush=True)\nassert pathlib.Path(pybammsolvers.idaklu.__file__).resolve() == pathlib.Path('/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/python/pybammsolvers/idaklu.cpython-311-x86_64-linux-gnu.so').resolve()\nassert hasattr(pybammsolvers.idaklu.solution, 'error_test_snapshot')\nprint('after_property', flush=True)"
+    ],
+    "cwd": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39295",
+    "log": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39295/import.log",
+    "returncode": -11
+  },
+  "ldd": {
+    "command": [
+      "/usr/bin/ldd",
+      "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/python/pybammsolvers/idaklu.cpython-311-x86_64-linux-gnu.so"
+    ],
+    "dependencies": [
+      {
+        "path": "/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/casadi/libcasadi.so.3.7",
+        "sha256": "106e2af1cabc576cdc86db3d1e844f0be6ed3a2beeb45a85565039a0253b010f"
+      },
+      {
+        "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_core.so.7.3.0",
+        "sha256": "9c042ad6ff2baac57d57f8bc780f8a64f89adc6cbbad3f3be70cf4914ee4b604"
+      },
+      {
+        "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_idas.so.6.3.0",
+        "sha256": "dccdfb5c6b4535e4c27a8bc9b02eaab2d76a3ab46cad39fb3bde600b1f64cfa8"
+      },
+      {
+        "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_sunlinsolklu.so.5.3.0",
+        "sha256": "8d58a6a00cf85607e41077cf64473dd02d205a199a4df003f3a233f9522659ec"
+      },
+      {
+        "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_sunlinsoldense.so.5.3.0",
+        "sha256": "a9d659680ef9dd1b17bb2241cbe141d26e1c0c89e3a1cffa4e4973d61027e25f"
+      },
+      {
+        "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_sunlinsolspbcgs.so.5.3.0",
+        "sha256": "9178d5f06cd0048f84cce5661e33e6ae845a69c2c0d6ea1582defda16bf9641f"
+      },
+      {
+        "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_sunlinsollapackdense.so.5.3.0",
+        "sha256": "6ff36b9368c649c00242671aaadf58aab4d094477f98657a099a01b3b32cd981"
+      },
+      {
+        "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_sunmatrixsparse.so.5.3.0",
+        "sha256": "b5649d05e58b5be580e54c184e7b44bff8ad8594a33f66a27996bb625aba6ffd"
+      },
+      {
+        "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_nvecserial.so.7.3.0",
+        "sha256": "47d1d3d708d67d555641a025fbd306b71bc13702fd616cd39cc1cc71d33f288b"
+      },
+      {
+        "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_nvecopenmp.so.7.3.0",
+        "sha256": "0c1afaedc544719757c3e4f5de1588116f4b0ba2eb4caa27790eae7e5a2ce7ad"
+      },
+      {
+        "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsuitesparseconfig.so.7.8.3",
+        "sha256": "a73b8d9e3229d7a5f8e959ad39f75a16dd830696c24653ebc98cd9c8c21a5892"
+      },
+      {
+        "path": "/usr/lib64/libdl-2.28.so",
+        "sha256": "528aa72c6d201fcc1ccf8fbf9239699d609075ec17560cf86ff876fe64cc0707"
+      },
+      {
+        "path": "/usr/lib64/libgomp.so.1.0.0",
+        "sha256": "b8aa1a40120b1e100b5a3298a2eda24c637fb873bdf4f790ccc3b32d14d18a03"
+      },
+      {
+        "path": "/usr/lib64/libpthread-2.28.so",
+        "sha256": "5bf126c04e3cbbe03c4a69b4f3faa26ddc960442167224c1d4c277a0bd098e79"
+      },
+      {
+        "path": "/usr/lib64/libstdc++.so.6.0.28",
+        "sha256": "7659f54e3c81da58a830a7cdd526f0870f99eb61555e2e7e1292c70310e42566"
+      },
+      {
+        "path": "/usr/lib64/libm-2.28.so",
+        "sha256": "7fabf3463ff9837841cfa5770ac8722fc78e50be028b5888bf1a954558b220e6"
+      },
+      {
+        "path": "/usr/lib64/libgcc_s-8-20200928.so.1",
+        "sha256": "840b5fa3238f4c21d6f09eb47d35ca3bd3d4e22451d1e4d38537a6e33433dd4d"
+      },
+      {
+        "path": "/usr/lib64/libc-2.28.so",
+        "sha256": "5c09418382175429ac7da80007df08c718c3042a167de4e830f2e69c36719ecc"
+      },
+      {
+        "path": "/usr/lib64/ld-2.28.so",
+        "sha256": "f26beb4ec92e64dea7a4f71967ef936bc058a0db86ca1424008b05c4dc8dc046"
+      },
+      {
+        "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libklu.so.2.3.5",
+        "sha256": "866d1e3643ea5220eebdb06840ac2c68fe75cd13263f55d62c7a695f0558198c"
+      },
+      {
+        "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libamd.so.3.3.3",
+        "sha256": "d02daa50a131c03f4a9ff001be3763dd41fdba6acda2270b9920c4507465250e"
+      },
+      {
+        "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libcolamd.so.3.3.4",
+        "sha256": "143e046c333c183d0976c65e4c9aa9396980d4a64d9f1d77cbea7c44b97373be"
+      },
+      {
+        "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libbtf.so.2.3.2",
+        "sha256": "00fd5c8f4dca676a59e2db1f9e431f0e3dbc673c75c1e5121c8c2c3e9f251859"
+      },
+      {
+        "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_sunmatrixdense.so.5.3.0",
+        "sha256": "674044bce445bdea5d621d239deb4e452a123ef2d267c4767f4afb543c409816"
+      },
+      {
+        "path": "/opt/pub/toolkits/intel/2020u4/compilers_and_libraries_2020.4.304/linux/mkl/lib/intel64_lin/libmkl_gf_lp64.so",
+        "sha256": "e350bb11f7fed765adedbc1dbd209b42a2f3018f8728c65e07304205b638b876"
+      },
+      {
+        "path": "/opt/pub/toolkits/intel/2020u4/compilers_and_libraries_2020.4.304/linux/mkl/lib/intel64_lin/libmkl_sequential.so",
+        "sha256": "1ea5f113d7721d1705417d48a76e98c98a813bafe5de7f1002b822d84a773e41"
+      },
+      {
+        "path": "/opt/pub/toolkits/intel/2020u4/compilers_and_libraries_2020.4.304/linux/mkl/lib/intel64_lin/libmkl_core.so",
+        "sha256": "efa527c4f22f9681cd62a4d1650469fdb04838e7f6106d455de249c6b5615366"
+      }
+    ],
+    "executable": "/usr/bin/ldd",
+    "log": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39295/ldd.log",
+    "output": "\tlinux-vdso.so.1 (0x00007ffd29c2b000)\n\tlibcasadi.so.3.7 => /home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/casadi/libcasadi.so.3.7 (0x0000148eb2852000)\n\tlibsundials_core.so.7 => /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_core.so.7 (0x0000148eb2637000)\n\tlibsundials_idas.so.6 => /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_idas.so.6 (0x0000148eb23e9000)\n\tlibsundials_sunlinsolklu.so.5 => /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_sunlinsolklu.so.5 (0x0000148eb21e5000)\n\tlibsundials_sunlinsoldense.so.5 => /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_sunlinsoldense.so.5 (0x0000148eb1fe2000)\n\tlibsundials_sunlinsolspbcgs.so.5 => /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_sunlinsolspbcgs.so.5 (0x0000148eb1dde000)\n\tlibsundials_sunlinsollapackdense.so.5 => /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_sunlinsollapackdense.so.5 (0x0000148eb1bdb000)\n\tlibsundials_sunmatrixsparse.so.5 => /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_sunmatrixsparse.so.5 (0x0000148eb19d6000)\n\tlibsundials_nvecserial.so.7 => /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_nvecserial.so.7 (0x0000148eb17cd000)\n\tlibsundials_nvecopenmp.so.7 => /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_nvecopenmp.so.7 (0x0000148eb15c0000)\n\tlibsuitesparseconfig.so.7 => /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsuitesparseconfig.so.7 (0x0000148eb13bc000)\n\tlibdl.so.2 => /lib64/libdl.so.2 (0x0000148eb11b8000)\n\tlibgomp.so.1 => /lib64/libgomp.so.1 (0x0000148eb0f80000)\n\tlibpthread.so.0 => /lib64/libpthread.so.0 (0x0000148eb0d60000)\n\tlibstdc++.so.6 => /lib64/libstdc++.so.6 (0x0000148eb0981000)\n\tlibm.so.6 => /lib64/libm.so.6 (0x0000148eb05ff000)\n\tlibgcc_s.so.1 => /lib64/libgcc_s.so.1 (0x0000148eb03e7000)\n\tlibc.so.6 => /lib64/libc.so.6 (0x0000148eb0022000)\n\t/lib64/ld-linux-x86-64.so.2 (0x0000148eb3520000)\n\tlibklu.so.2 => /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libklu.so.2 (0x0000148eafdef000)\n\tlibamd.so.3 => /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libamd.so.3 (0x0000148eafbe4000)\n\tlibcolamd.so.3 => /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libcolamd.so.3 (0x0000148eaf9dd000)\n\tlibbtf.so.2 => /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libbtf.so.2 (0x0000148eaf7d9000)\n\tlibsundials_sunmatrixdense.so.5 => /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_sunmatrixdense.so.5 (0x0000148eaf5d6000)\n\tlibmkl_gf_lp64.so => /opt/pub/toolkits/intel/2020u4/compilers_and_libraries_2020.4.304/linux/mkl/lib/intel64_lin/libmkl_gf_lp64.so (0x0000148eae8b7000)\n\tlibmkl_sequential.so => /opt/pub/toolkits/intel/2020u4/compilers_and_libraries_2020.4.304/linux/mkl/lib/intel64_lin/libmkl_sequential.so (0x0000148eacca0000)\n\tlibmkl_core.so => /opt/pub/toolkits/intel/2020u4/compilers_and_libraries_2020.4.304/linux/mkl/lib/intel64_lin/libmkl_core.so (0x0000148ea865f000)\n",
+    "returncode": 0,
+    "unresolved": []
+  },
+  "purpose": "39289_extension_import_diagnostic",
+  "python": {
+    "executable": "/home/zxsun/miniconda3/envs/pp/bin/python",
+    "version": "3.11.15"
+  },
+  "resources": {
+    "cpus": 4,
+    "partition": "CPUcompute",
+    "requeue": false,
+    "time_limit": "01:00:00"
+  },
+  "schema_version": 1,
+  "scope": {
+    "compilations": 0,
+    "configures": 0,
+    "consistent_initialisation_solves": 0,
+    "dfn_builds": 0,
+    "extension_import_checks": 1,
+    "installs": 0,
+    "integrations": 0,
+    "pip_install_into_pp": false,
+    "retry_or_replacement": false,
+    "training": 0
+  },
+  "slurm": {
+    "cpus_per_task": 4,
+    "job_id": "39295",
+    "loaded_modules": [
+      "gnu9/9.3.0",
+      "Miniforge/3",
+      "mkl/2020.4"
+    ],
+    "partition": "CPUcompute"
+  },
+  "source_build_root": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289",
+  "source_terminal_audit": {
+    "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/terminal_audit.json",
+    "sha256": "1fefc317e1f8ebb1f82b1fc0e9418d08f0be5b93807eb2bd06717a1086c62b6e"
+  },
+  "status": "import_failed"
+}
