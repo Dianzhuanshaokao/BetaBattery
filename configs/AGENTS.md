@@ -6,7 +6,7 @@
 
 ## 名义RPT方法与独立验证预算
 
-`joule_mj1_7d_native_error_test.json`为已获方法/补丁/接口开发批准的原生error-test观察构建合同；区别于已关闭39265的候选积分，本合同只准备隔离编译，不消费电芯状态或求解预算。固定三仓源commit、patch/源清单、CMake/pybind11工具SHA及4CPU命令；原安装环境不替换，不声称与旧wheel构建等价。用户已于2026-10-25重新授权一次固定CPUcompute/4CPU/4h/no-requeue构建，build_approved=true且具名授权已登记；仅一次import/属性检查，后续DFN仍须独立批准，不复用历史预算。唯一代码/准备索引见[原生观测入口](../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/README.md)。
+`joule_mj1_7d_native_error_test.json`为已获方法/补丁/接口开发批准的原生error-test观察构建合同；区别于已关闭39265的候选积分，本合同只准备隔离编译，不消费电芯状态或求解预算。固定三仓源commit、patch/源清单、CMake/pybind11工具SHA及4CPU命令；原安装环境不替换，不声称与旧wheel构建等价。39276已在工具预检失败并关闭预算，build_approved=false、budget_consumed已登记；当时授权由cc499db保留。当前入口修正为Git apply与固定SHA的显式Ninja生成器，仍仅准备一次import/属性检查；任何新编译或后续DFN须独立批准，不复用历史预算。唯一代码/准备索引见[原生观测入口](../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/README.md)。
 
 `joule_mj1_7d_rpt_ocp_probe.json`是等价OCP候选的单批积分合同：只读继承关闭的39262输入，新增39264静态合同/报告/终态绑定；区别于静态评价，它从39065接受batch0执行一次batch1（至多四步），包含原IDAKLU一致初值和积分。原36选项及全部物理门保持，常量原式/动态候选作用于参数副本，0baseline重跑/0整场RPT/M，不修状态/时间或重试训练。39265已FAILED并关闭预算，execution_approved=false、budget_consumed已登记，未用步骤不可复用；执行时批准合同由420bf3a保留，旧静态合同保持历史快照，见[唯一探针索引](../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/README.md)。
 

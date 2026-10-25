@@ -40,4 +40,5 @@ tool_root="${BETABATTERY_NATIVE_TOOLS:-scratch/native_error_test_tools}"
     --sundials-root "$tool_root/sources/sundials" \
     --suitesparse-root "$tool_root/sources/suitesparse" \
     --cmake "$tool_root/cmake/cmake/data/bin/cmake" \
+    --ninja "$tool_root/ninja/ninja/data/bin/ninja" \
     --pybind11-dir "$tool_root/pybind11/pybind11/share/cmake/pybind11"

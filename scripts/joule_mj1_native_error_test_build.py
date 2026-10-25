@@ -28,6 +28,7 @@ SOURCE_COMMITS = {
 }
 PATCH_PATH = "src/degradation/joule_mj1_idas_error_test.patch"
 SOURCE_MANIFEST_PATH = "src/degradation/joule_mj1_idas_error_test_sources.sha256"
+NINJA_VERSION = "1.11.1.git.kitware.jobserver-1"
 PATCHED_SOURCE_BLOBS = (
     ("pybammsolvers", "src/pybammsolvers/idaklu.cpp"),
     ("pybammsolvers", "src/pybammsolvers/idaklu_source/IDAKLUSolverOpenMP.inl"),
@@ -58,7 +59,8 @@ OBSERVER = {
 }
 BUILD_BACKEND = dict(compiler_module="gnu9/9.3.0", blas_lapack_module="mkl/2020.4",
     blas_vendor="Intel10_64lp_seq", blas_integer_size=4, python_major_minor="3.11",
-    casadi_version="3.7.2", sundials_index_size=32, old_wheel_binary_equivalence_verified=False)
+    casadi_version="3.7.2", sundials_index_size=32, generator="Ninja",
+    old_wheel_binary_equivalence_verified=False)
 
 
 def _sha256(data: bytes) -> str:
@@ -104,9 +106,11 @@ def _validate_contract(config: dict) -> None:
         raise ValueError("build resource or command scope differs")
     if config.get("observer") != OBSERVER or config.get("build_backend") != BUILD_BACKEND:
         raise ValueError("observer or backend contract differs")
-    if config.get("cmake_version") != "3.27.9" or config.get("pybind11_version") != "3.0.1":
-        raise ValueError("CMake or pybind11 version differs from the pinned tools")
-    for key in ("patch_sha256", "source_manifest_sha256", "cmake_sha256", "pybind11_tree_sha256"):
+    if (config.get("cmake_version") != "3.27.9" or config.get("pybind11_version") != "3.0.1"
+            or config.get("ninja_version") != NINJA_VERSION):
+        raise ValueError("CMake, Ninja, or pybind11 version differs from the pinned tools")
+    for key in ("patch_sha256", "source_manifest_sha256", "cmake_sha256", "pybind11_tree_sha256",
+                "ninja_sha256"):
         value = config.get(key)
         if type(value) is not str or len(value) != 64 or any(ch not in "0123456789abcdef" for ch in value):
             raise ValueError(f"{key} must be a lowercase SHA-256 digest")
@@ -209,12 +213,22 @@ def _toolchain(args, config: dict, records: list[dict]) -> dict:
     if tree_sha != config["pybind11_tree_sha256"]:
         raise ValueError("pybind11 package tree SHA differs")
 
+    ninja = Path(args.ninja).resolve(strict=True)
+    if not ninja.is_file() or not os.access(ninja, os.X_OK):
+        raise ValueError("--ninja must point to an executable file")
+    ninja_sha = _file_sha256(ninja)
+    if ninja_sha != config["ninja_sha256"]:
+        raise ValueError("Ninja binary SHA differs")
+    ninja_text = str(_capture([str(ninja), "--version"], records)).strip()
+    if ninja_text != config["ninja_version"]:
+        raise ValueError("Ninja version differs")
+
     cc = shutil.which(os.environ.get("CC", "cc"))
     cxx = shutil.which(os.environ.get("CXX", "c++"))
-    patch = shutil.which("patch")
     ldd = shutil.which("ldd")
-    if not all((cc, cxx, patch, ldd)):
-        raise ValueError("C/C++ compilers, patch, and ldd must be available")
+    missing = [name for name, path in (("C compiler", cc), ("C++ compiler", cxx), ("ldd", ldd)) if not path]
+    if missing:
+        raise ValueError("required build tools unavailable: " + ", ".join(missing))
     compiler_versions = {name: str(_capture([path, "--version"], records)).splitlines()[0]
                          for name, path in (("cc", cc), ("cxx", cxx))}
     if f"{sys.version_info.major}.{sys.version_info.minor}" != config["build_backend"]["python_major_minor"]:
@@ -227,11 +241,12 @@ def _toolchain(args, config: dict, records: list[dict]) -> dict:
         raise ValueError("CasADi version differs from the build contract")
     casadi_dir = Path(metadata.distribution("casadi").locate_file("casadi")).resolve(strict=True)
     return {"cmake": cmake, "cmake_version": config["cmake_version"],
+            "ninja": ninja, "ninja_version": config["ninja_version"], "ninja_sha256": ninja_sha,
             "pybind_dir": pybind_dir, "pybind_version": config["pybind11_version"],
             "pybind_tree_sha256": tree_sha, "cc": Path(cc).resolve(), "cxx": Path(cxx).resolve(),
             "compiler_versions": compiler_versions, "casadi_version": casadi,
             "casadi_library_dir": casadi_dir,
-            "patch": Path(patch).resolve(), "ldd": Path(ldd).resolve(),
+            "ldd": Path(ldd).resolve(),
             "git": Path(shutil.which("git")).resolve()}
 
 
@@ -276,9 +291,10 @@ def _log(command: list[str], cwd: Path, log: Path, records: list[dict], env=None
         raise RuntimeError(f"command failed; see {log}")
 
 
-def _cmake_configure(cmake: Path, source: Path, build: Path, prefix: Path,
+def _cmake_configure(cmake: Path, ninja: Path, source: Path, build: Path, prefix: Path,
                      cc: Path, cxx: Path, flags: list[str]) -> list[str]:
-    return [str(cmake), "-S", str(source), "-B", str(build),
+    return [str(cmake), "-G", "Ninja", f"-DCMAKE_MAKE_PROGRAM={ninja}",
+            "-S", str(source), "-B", str(build),
             f"-DCMAKE_INSTALL_PREFIX={prefix}", "-DCMAKE_INSTALL_LIBDIR=lib",
             "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_POSITION_INDEPENDENT_CODE=ON",
             f"-DCMAKE_BUILD_RPATH={prefix / 'lib'}", f"-DCMAKE_INSTALL_RPATH={prefix / 'lib'}",
@@ -317,7 +333,8 @@ def _main_build(args, config: dict) -> None:
         "suitesparse": _archive(roots["suitesparse"], SOURCE_COMMITS["suitesparse"], "SuiteSparse/", source, archives, tools["git"], records),
     }
     archives.rmdir()
-    _log([str(tools["patch"]), "-p1", "-i", str(patch)], source, logs / "observer-patch.log", records)
+    _log([str(tools["git"]), "apply", "--unsafe-paths", "--directory", str(source), str(patch)],
+         PROJECT_ROOT, logs / "observer-patch.log", records)
     shutil.copytree(source / "src/pybammsolvers", package)
 
     suite_flags = [
@@ -355,7 +372,7 @@ def _main_build(args, config: dict) -> None:
     old_library_path = build_env.get("LD_LIBRARY_PATH", "")
     build_env["LD_LIBRARY_PATH"] = os.pathsep.join([str(prefix / "lib"), str(tools["casadi_library_dir"])]) + (os.pathsep + old_library_path if old_library_path else "")
     for label, source_dir, build_dir, flags, install in stages:
-        configure = _cmake_configure(tools["cmake"], source_dir, build_dir, prefix,
+        configure = _cmake_configure(tools["cmake"], tools["ninja"], source_dir, build_dir, prefix,
                                      tools["cc"], tools["cxx"], flags)
         _log(configure, source_dir.parent, logs / f"{label}-configure.log", records, build_env)
         _log([str(tools["cmake"]), "--build", str(build_dir), "--parallel", "4"],
@@ -405,6 +422,8 @@ def _main_build(args, config: dict) -> None:
         "tools": {
             "cmake": {"path": str(tools["cmake"]), "version": config["cmake_version"],
                       "sha256": config["cmake_sha256"]},
+            "ninja": {"path": str(tools["ninja"]), "version": tools["ninja_version"],
+                      "sha256": tools["ninja_sha256"]},
             "pybind11": {"cmake_dir": str(tools["pybind_dir"]), "version": config["pybind11_version"],
                          "tree_sha256": config["pybind11_tree_sha256"]},
             "python": {"path": sys.executable, "version": sys.version.split()[0]},
@@ -437,6 +456,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--sundials-root", required=True)
     parser.add_argument("--suitesparse-root", required=True)
     parser.add_argument("--cmake", required=True)
+    parser.add_argument("--ninja", required=True)
     parser.add_argument("--pybind11-dir", required=True)
     parser.add_argument("--output-dir", required=True)
     return parser

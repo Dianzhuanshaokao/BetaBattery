@@ -21,6 +21,7 @@ COMMITS = {
     "sundials": "e941546af1a5b5e492dcac0a1872540e9961c556",
     "suitesparse": "d3c4926d2c47fd6ae558e898bfc072ade210a2a1",
 }
+NINJA_VERSION = "1.11.1.git.kitware.jobserver-1"
 
 
 def _sha(data: bytes) -> str:
@@ -66,6 +67,9 @@ def _make_contract_tree(tmp_path: Path):
     cmake.parent.mkdir(parents=True)
     cmake.write_bytes(b"fake cmake binary")
     cmake.chmod(0o755)
+    ninja = tmp_path / "tools/ninja"
+    ninja.write_bytes(b"fake pinned ninja binary")
+    ninja.chmod(0o755)
     pybind_dir = tmp_path / "tools/pybind11/share/cmake/pybind11"
     pybind_dir.mkdir(parents=True)
     (pybind_dir / "pybind11Config.cmake").write_text("# fake config\n", encoding="utf-8")
@@ -99,15 +103,17 @@ def _make_contract_tree(tmp_path: Path):
         "resources": module.RESOURCES.copy(),
         "build_scope": module.BUILD_SCOPE.copy(),
         "observer": module.OBSERVER.copy(),
-        "build_backend": module.BUILD_BACKEND.copy(),
+        "build_backend": {**module.BUILD_BACKEND, "generator": "Ninja"},
         "cmake_version": "3.27.9",
         "cmake_sha256": _sha(cmake.read_bytes()),
+        "ninja_version": NINJA_VERSION,
+        "ninja_sha256": _sha(ninja.read_bytes()),
         "pybind11_version": "3.0.1",
         "pybind11_tree_sha256": _tree_sha(pybind_dir.parents[2]),
     }
     config_path = tmp_path / "build_contract.json"
     config_path.write_text(json.dumps(config), encoding="utf-8")
-    return project, config, config_path, patch, source_manifest, source_blobs, cmake, pybind_dir, roots
+    return project, config, config_path, patch, source_manifest, source_blobs, cmake, ninja, pybind_dir, roots
 
 
 def _slurm_environment(monkeypatch, compiler_dir: Path | None = None):
@@ -146,6 +152,7 @@ def test_unapproved_contract_stops_before_source_tools_or_output(tmp_path, monke
             "--sundials-root", str(tmp_path / "missing-sundials"),
             "--suitesparse-root", str(tmp_path / "missing-suite"),
             "--cmake", str(tmp_path / "missing-cmake"),
+            "--ninja", str(tmp_path / "missing-ninja"),
             "--pybind11-dir", str(tmp_path / "missing-pybind"),
             "--output-dir", str(output),
         ])
@@ -153,7 +160,7 @@ def test_unapproved_contract_stops_before_source_tools_or_output(tmp_path, monke
 
 
 def test_approved_build_is_pinned_bounded_and_does_not_install_or_solve(tmp_path, monkeypatch):
-    project, config, config_path, patch, source_manifest, blobs, cmake, pybind_dir, roots = _make_contract_tree(tmp_path)
+    project, config, config_path, patch, source_manifest, blobs, cmake, ninja, pybind_dir, roots = _make_contract_tree(tmp_path)
     monkeypatch.setattr(module, "PROJECT_ROOT", project)
     cc, cxx = _slurm_environment(monkeypatch, tmp_path / "fake_compilers")
     monkeypatch.setattr(module.metadata, "version", lambda package: "3.7.2" if package == "casadi" else "0")
@@ -161,10 +168,12 @@ def test_approved_build_is_pinned_bounded_and_does_not_install_or_solve(tmp_path
         version_info=SimpleNamespace(major=3, minor=11), executable=sys.executable,
         version="3.11.mock",
     ))
-    monkeypatch.setattr(module.shutil, "which", lambda name: {
-        "git": "/usr/bin/git", "patch": "/usr/bin/patch", "ldd": "/usr/bin/ldd",
-        cc: cc, cxx: cxx,
-    }.get(name, name))
+    tool_lookups = []
+    def fake_which(name):
+        tool_lookups.append(name)
+        return {"git": "/usr/bin/git", "patch": None, "make": None, "ninja": None, "ldd": "/usr/bin/ldd",
+                cc: cc, cxx: cxx}.get(name, name)
+    monkeypatch.setattr(module.shutil, "which", fake_which)
 
     casadi_dir = tmp_path / "casadi"
     casadi_dir.mkdir()
@@ -217,6 +226,8 @@ def test_approved_build_is_pinned_bounded_and_does_not_install_or_solve(tmp_path
             return SimpleNamespace(returncode=0, stdout=None, stderr=b"")
         if command == [str(cmake), "--version"]:
             return SimpleNamespace(returncode=0, stdout="cmake version 3.27.9\n", stderr="")
+        if command == [str(ninja), "--version"]:
+            return SimpleNamespace(returncode=0, stdout=NINJA_VERSION + "\n", stderr="")
         if command[-1:] == ["--version"] and command[0] in (cc, cxx):
             return SimpleNamespace(returncode=0, stdout=f"{command[0]} 9.3.0\n", stderr="")
         if command and Path(command[0]) == cmake and "-S" in command:
@@ -229,8 +240,6 @@ def test_approved_build_is_pinned_bounded_and_does_not_install_or_solve(tmp_path
                 extension_dir.mkdir(parents=True, exist_ok=True)
                 (extension_dir / "idaklu.cpython-test.so").write_bytes(b"mock extension")
             return SimpleNamespace(returncode=0, stdout="", stderr="")
-        if command and command[0] == "/usr/bin/patch":
-            return SimpleNamespace(returncode=0, stdout="patching file\n", stderr="")
         if command and command[0] == "/usr/bin/ldd":
             return SimpleNamespace(returncode=0, stdout=f"libmkl_rt.so => {library} (0x0)\n", stderr="")
         if stdout is not None:
@@ -244,6 +253,7 @@ def test_approved_build_is_pinned_bounded_and_does_not_install_or_solve(tmp_path
         "--sundials-root", str(roots["sundials"]),
         "--suitesparse-root", str(roots["suitesparse"]),
         "--cmake", str(cmake),
+        "--ninja", str(ninja),
         "--pybind11-dir", str(pybind_dir),
         "--output-dir", str(output),
     ])
@@ -257,7 +267,20 @@ def test_approved_build_is_pinned_bounded_and_does_not_install_or_solve(tmp_path
     assert manifest["source_commits"] == COMMITS
     assert manifest["native_extension_imported"] is True
     assert manifest["solver_api_called"] is False
+    assert manifest["tools"]["ninja"] == {
+        "path": str(ninja.resolve()), "version": NINJA_VERSION,
+        "sha256": _sha(ninja.read_bytes()),
+    }
     cmake_commands = [command for command, _ in calls if command and Path(command[0]) == cmake and "-S" in command]
+    assert len(cmake_commands) == 3
+    for command in cmake_commands:
+        assert command[command.index("-G") + 1] == "Ninja"
+        assert f"-DCMAKE_MAKE_PROGRAM={ninja.resolve()}" in command
+    assert all(
+        command[-2:] == ["--parallel", "4"]
+        for command, _ in calls
+        if command and Path(command[0]) == cmake and "--build" in command
+    )
     sundials = next(command for command in cmake_commands if str(output / "source/sundials") in command)
     for expected in (
         "-DSUNDIALS_INDEX_SIZE=32", "-DENABLE_KLU=ON", "-DENABLE_OPENMP=ON",
@@ -272,6 +295,12 @@ def test_approved_build_is_pinned_bounded_and_does_not_install_or_solve(tmp_path
     assert all("setup.py" not in " ".join(command) for command, _ in calls)
     assert all("install_KLU_Sundials.py" not in " ".join(command) for command, _ in calls)
     assert all(not (command and command[0].startswith("pip")) for command, _ in calls)
+    assert not {"patch", "make", "ninja"}.intersection(tool_lookups)
+    apply_command, apply_cwd = next((command, cwd) for command, cwd in calls
+                                    if command[:2] == ["/usr/bin/git", "apply"])
+    assert apply_command[2:4] == ["--unsafe-paths", "--directory"]
+    assert apply_command[4] == str(output / "source")
+    assert apply_cwd == project
 
 
 def test_patch_hash_mismatch_fails_before_source_or_output(tmp_path, monkeypatch):
@@ -290,6 +319,7 @@ def test_patch_hash_mismatch_fails_before_source_or_output(tmp_path, monkeypatch
             "--sundials-root", str(tmp_path / "missing-sundials"),
             "--suitesparse-root", str(tmp_path / "missing-suite"),
             "--cmake", str(tmp_path / "missing-cmake"),
+            "--ninja", str(tmp_path / "missing-ninja"),
             "--pybind11-dir", str(tmp_path / "missing-pybind"),
             "--output-dir", str(output),
         ])
@@ -309,6 +339,7 @@ def test_existing_output_is_never_overwritten(tmp_path, monkeypatch):
             "--sundials-root", str(tmp_path / "missing-sundials"),
             "--suitesparse-root", str(tmp_path / "missing-suite"),
             "--cmake", str(tmp_path / "missing-cmake"),
+            "--ninja", str(tmp_path / "missing-ninja"),
             "--pybind11-dir", str(tmp_path / "missing-pybind"),
             "--output-dir", str(output),
         ])
@@ -324,6 +355,7 @@ def test_approved_build_refuses_login_node_before_source_access(tmp_path, monkey
         module.main([
             "--config", str(config_path), "--output-dir", str(output),
             "--pybammsolvers-root", "missing", "--sundials-root", "missing",
-            "--suitesparse-root", "missing", "--cmake", "missing", "--pybind11-dir", "missing",
+            "--suitesparse-root", "missing", "--cmake", "missing", "--ninja", "missing",
+            "--pybind11-dir", "missing",
         ])
     assert not output.exists()
