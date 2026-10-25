@@ -1,0 +1,158 @@
+{
+  "kind": "native_error_test_build_terminal_audit",
+  "slurm_job_id": "39283",
+  "execution_commit": "00cc5ac5621ab018ad048a59112f1fa0dae0ad98",
+  "execution_input_sha256": {
+    "configs/joule_mj1_7d_native_error_test.json": "760d291e581c3569637df9beb9a28acaa65d3c3b758bd9c110b636ab28c16340",
+    "scripts/joule_mj1_native_error_test_build.py": "7de86b46ce48c5dad9be44a0aee7c760e05a46825897dd6e2e569ccd207b85a1",
+    "slurm/joule_mj1_native_error_test_build.sbatch": "2f53fa6efa7f30381be35fc6a206352665445ae582d4d30e52b73ea8ac1c9a1a",
+    "src/degradation/joule_mj1_idas_error_test.patch": "6229d5c68d77cd95c296be98e758415d1e88449830d35db35e81241448fbf89a",
+    "src/degradation/joule_mj1_idas_error_test_sources.sha256": "3730e53ad3229258d5206bdacbbfff8034b46c8ae4a69b8060d13ca5d2c326ac"
+  },
+  "execution_git_blobs_matched": true,
+  "slurm": {
+    "state": "FAILED",
+    "exit_code": "2:0",
+    "elapsed_seconds": 1037,
+    "allocated_cpus": 4,
+    "node": "c4",
+    "start_reported": "2026-10-25T16:18:29",
+    "end_reported": "2026-10-25T16:35:46",
+    "accounting_timezone_verified": false,
+    "requeue": 0,
+    "restarts": 0,
+    "allocated_cpu_seconds": 4148,
+    "allocated_core_hours": 1.1522222222222223,
+    "actual_cpu_seconds": null,
+    "peak_rss_bytes": null,
+    "terminal_sources": "scontrol and sacct at termination;subsequent sacct reconfirmed;later scontrol job record expired"
+  },
+  "budget_closed": true,
+  "unused_budget_reusable": false,
+  "stages": {
+    "source_exports": 3,
+    "patch_applications": 1,
+    "configures": {
+      "suitesparse": 1,
+      "sundials": 1,
+      "pybammsolvers": 0
+    },
+    "builds": {
+      "suitesparse": 1,
+      "sundials": 0,
+      "pybammsolvers": 0
+    },
+    "installs": {
+      "suitesparse": 1,
+      "sundials": 0
+    },
+    "extension_import_checks": 0
+  },
+  "dfn_builds": 0,
+  "integrations": 0,
+  "consistent_initialisation_solves": 0,
+  "training": 0,
+  "failure": {
+    "stage": "sundials-configure",
+    "configure_log_complete": "-- The C compiler identification is GNU 9.3.0\n-- Detecting C compiler ABI info\n-- Detecting C compiler ABI info - done\n-- Check for working C compiler: /opt/ohpc/pub/compiler/gcc/9.3.0/bin/gcc - skipped\n-- Detecting C compile features\n-- Detecting C compile features - done\n-- SUNDIALS_GIT_VERSION: \n-- Building SUNDIALS in 'Release' mode.\n-- Looking for sys/types.h\n-- Looking for sys/types.h - found\n-- Looking for stdint.h\n-- Looking for stdint.h - found\n-- Looking for stddef.h\n-- Looking for stddef.h - found\n-- Check size of int32_t\n-- Check size of int32_t - done\n-- Using int32_t for indices\n-- C standard set to 99\n-- C extensions set to ON\n-- Performing Test SUNDIALS_C_COMPILER_HAS_BUILTIN_EXPECT\n-- Performing Test SUNDIALS_C_COMPILER_HAS_BUILTIN_EXPECT - Success\n-- Performing Test SUNDIALS_C_COMPILER_HAS_ATTRIBUTE_ASSUME\n-- Performing Test SUNDIALS_C_COMPILER_HAS_ATTRIBUTE_ASSUME - Failed\n-- Performing Test SUNDIALS_C_COMPILER_HAS_BUILTIN_ASSUME\n-- Performing Test SUNDIALS_C_COMPILER_HAS_BUILTIN_ASSUME - Failed\n-- Performing Test SUNDIALS_C_COMPILER_HAS_ASSUME\n-- Performing Test SUNDIALS_C_COMPILER_HAS_ASSUME - Failed\n-- Performing Test SUNDIALS_C_COMPILER_HAS_ATTRIBUTE_UNUSED\n-- Performing Test SUNDIALS_C_COMPILER_HAS_ATTRIBUTE_UNUSED - Success\n-- Looking for POSIX timers... found\n-- Performing Test COMPILER_HAS_DEPRECATED_MSG\n-- Performing Test COMPILER_HAS_DEPRECATED_MSG - Success\n-- The Fortran compiler identification is GNU 9.3.0\n-- Detecting Fortran compiler ABI info\n-- Detecting Fortran compiler ABI info - done\n-- Check for working Fortran compiler: /opt/ohpc/pub/compiler/gcc/9.3.0/bin/gfortran - skipped\n-- Appending C RELEASE flags\n-- Appending Fortran RELEASE flags\n-- Found OpenMP_C: -fopenmp (found version \"4.5\") \n-- Found OpenMP_Fortran: -fopenmp (found version \"4.5\") \n-- Found OpenMP: TRUE (found version \"4.5\")  \n-- Found KLU: /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/prefix/lib/libklu.so  \n-- KLU_LIBRARIES:   /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/prefix/lib/libklu.so;/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/prefix/lib/libamd.so;/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/prefix/lib/libcolamd.so;/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/prefix/lib/libbtf.so;/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/prefix/lib/libsuitesparseconfig.so\n-- KLU_INCLUDE_DIR: /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/prefix/include/suitesparse\n-- Checking if KLU works... OK\n-- Performing Test CMAKE_HAVE_LIBC_PTHREAD\n-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Failed\n-- Looking for pthread_create in pthreads\n-- Looking for pthread_create in pthreads - not found\n-- Looking for pthread_create in pthread\n-- Looking for pthread_create in pthread - found\n-- Found Threads: TRUE  \n-- Looking for Fortran sgemm\n-- Looking for Fortran sgemm - found\n-- Found BLAS: /opt/pub/toolkits/intel/2020u4/compilers_and_libraries_2020.4.304/linux/mkl/lib/intel64_lin/libmkl_gf_lp64.so;/opt/pub/toolkits/intel/2020u4/compilers_and_libraries_2020.4.304/linux/mkl/lib/intel64_lin/libmkl_sequential.so;/opt/pub/toolkits/intel/2020u4/compilers_and_libraries_2020.4.304/linux/mkl/lib/intel64_lin/libmkl_core.so;-lpthread;-lm;-ldl  \nCMake Error at /home/zxsun/BetaBattery/scratch/native_error_test_tools/cmake/cmake/data/share/cmake-3.27/Modules/FindPackageHandleStandardArgs.cmake:230 (message):\n  Could NOT find LAPACK (missing: LAPACK_LIBRARIES)\nCall Stack (most recent call first):\n  /home/zxsun/BetaBattery/scratch/native_error_test_tools/cmake/cmake/data/share/cmake-3.27/Modules/FindPackageHandleStandardArgs.cmake:600 (_FPHSA_FAILURE_MESSAGE)\n  /home/zxsun/BetaBattery/scratch/native_error_test_tools/cmake/cmake/data/share/cmake-3.27/Modules/FindLAPACK.cmake:784 (find_package_handle_standard_args)\n  cmake/tpl/SundialsLapack.cmake:45 (find_package)\n  cmake/SundialsSetupTPLs.cmake:121 (include)\n  CMakeLists.txt:187 (include)\n\n\n-- Configuring incomplete, errors occurred!\n",
+    "diagnosis": {
+      "classification": "SUNDIALS/CMake LAPACK_WORKS cache-name collision, followed by unfound separate mkl_lapack library",
+      "evidence": [
+        "SUNDIALS defines LAPACK_WORKS BOOL OFF before find_package(LAPACK)",
+        "CMake3.27.9 implicit MKL LAPACK check also uses LAPACK_WORKS",
+        "CheckFortranFunctionExists skips already-defined result variable",
+        "39283 cache records LAPACK_WORKS OFF and mkl_lapack NOTFOUND;configure log has no cheev probe"
+      ],
+      "source_references": [
+        {
+          "path": "scratch/native_error_test_tools/sources/sundials/cmake/SundialsTPLOptions.cmake",
+          "line": 70,
+          "source": "https://github.com/LLNL/sundials/blob/e941546af1a5b5e492dcac0a1872540e9961c556/cmake/SundialsTPLOptions.cmake"
+        },
+        {
+          "path": "scratch/native_error_test_tools/cmake/cmake/data/share/cmake-3.27/Modules/FindLAPACK.cmake",
+          "line": 395,
+          "source": "https://github.com/Kitware/CMake/blob/v3.27.9/Modules/FindLAPACK.cmake"
+        },
+        {
+          "path": "scratch/native_error_test_tools/cmake/cmake/data/share/cmake-3.27/Modules/CheckFortranFunctionExists.cmake",
+          "line": 46,
+          "source": "https://github.com/Kitware/CMake/blob/v3.27.9/Modules/CheckFortranFunctionExists.cmake"
+        },
+        {
+          "path": "scratch/native_error_test_tools/sources/sundials/cmake/tpl/SundialsLapack.cmake",
+          "line": 294,
+          "source": "https://github.com/LLNL/sundials/blob/e941546af1a5b5e492dcac0a1872540e9961c556/cmake/tpl/SundialsLapack.cmake"
+        }
+      ],
+      "not_proven": "Missing LAPACK implementation;read-only nm found cheev_,dcopy_,dgetrf_ in the GNU LP64 MKL interface but symbol presence does not establish link/runtime success"
+    }
+  },
+  "correction": {
+    "candidate": "LAPACK_mkl_lapack_LIBRARY:FILEPATH hint to SHA-frozen MKLROOT/lib/intel64/libmkl_gf_lp64.so",
+    "same_mkl_backend": true,
+    "lapack_probe_library_sha256": "e350bb11f7fed765adedbc1dbd209b42a2f3018f8728c65e07304205b638b876",
+    "real_cheev_and_sundials_link_probes_retained": true,
+    "LAPACK_WORKS_forced_true": false,
+    "new_cmake_or_link_validation_performed": false,
+    "new_build_budget_approved": false,
+    "mock_checks_passed": 5,
+    "implementation_commit": "66f3c9b"
+  },
+  "logs": {
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/logs/observer-patch.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "retained_locally_not_in_git": true
+    },
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/logs/suitesparse-build.log": {
+      "bytes": 7739,
+      "sha256": "8950fe95cb65649b4c87913b2725e5143a40b0dab4ec8d318fb2f82050845e0d",
+      "retained_locally_not_in_git": true
+    },
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/logs/suitesparse-configure.log": {
+      "bytes": 13709,
+      "sha256": "a4f454626dc1f66c7be9ca291b85916f85a5f408a8e170eeeb15e2fd13990a81",
+      "retained_locally_not_in_git": true
+    },
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/logs/suitesparse-install.log": {
+      "bytes": 13096,
+      "sha256": "1b2cd37c3b6f1fe994033bca8dc7d0e30b2793ab1ddbfa3de08d7fce8af08e8e",
+      "retained_locally_not_in_git": true
+    },
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/logs/sundials-configure.log": {
+      "bytes": 4710,
+      "sha256": "b6dbd3bc11296869d38f1fc12af1217d02228ded80d26b2290dcc2e7cef4d89d",
+      "retained_locally_not_in_git": true
+    },
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/build/sundials/CMakeCache.txt": {
+      "bytes": 43299,
+      "sha256": "744e453fc88f4c5da1f139a18ffeecd6b2478f6843d71abda30a3dff8ad8ec12",
+      "retained_locally_not_in_git": true
+    },
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/build/sundials/CMakeFiles/CMakeConfigureLog.yaml": {
+      "bytes": 216351,
+      "sha256": "fb5553a10e83d243723aac2be77c4e1df8b646b0b3cfe543cef25b9404f1c421",
+      "retained_locally_not_in_git": true
+    },
+    "slurm_logs/mj1_native_build-39283.out": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "retained_locally_not_in_git": true
+    },
+    "slurm_logs/mj1_native_build-39283.err": {
+      "bytes": 254,
+      "sha256": "56760c829ae41fa8a2f9e68691a947c17cc84165dd4b9f64f22beba205b36012",
+      "retained_locally_not_in_git": true
+    }
+  },
+  "build_manifest_created": false,
+  "qualifications": {
+    "suitesparse_build_and_install_complete": true,
+    "native_build_verified": false,
+    "native_snapshot_collection_verified": false,
+    "full_rpt_protocol_complete": false,
+    "production_solver_switched": false
+  },
+  "artifact_retention": "39283 source/build/private prefix and logs retained in place (about379MiB);new independent builds use native_build/<SlurmJobID>;no old outputs reused or deleted"
+}

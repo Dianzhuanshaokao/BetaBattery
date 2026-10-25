@@ -38,21 +38,21 @@ experimental：入口准备完成，241项相关检查通过，本次独立候�
 
 参考0.6.0的无进展保护也可把成功的IDASolve返回改写为外层−3；39265没有单独记录原生IDASolve flag，不能确定该−3的产生层。旧wheel与参考source的构建关系仍未证明。[终态审计](terminal_audit.json)已更正此解释，原始summary/manifest/数组未改。
 
-拟议观测位置为主状态误差测试失败之后、状态恢复之前；同一次记录ee/ewt/ck、实际mask及时间/步长/阶数，按solve调用绑定终态；另辨别quadrature/sensitivity分支。原生方法/补丁/接口代码开发已于2026-10-25获用户批准，39276已终态失败并关闭预算，新求解仍未授权；未进入编译、修改安装环境或执行新求解。版本/API及源码引用均在审查文件中，原39265产物保持不变。
+拟议观测位置为主状态误差测试失败之后、状态恢复之前；同一次记录ee/ewt/ck、实际mask及时间/步长/阶数，按solve调用绑定终态；另辨别quadrature/sensitivity分支。原生方法/补丁/接口代码开发已于2026-10-25获用户批准，39276和39283构建均已失败并关闭预算，新求解仍未授权；39283仅编译安装SuiteSparse依赖，未修改原安装环境或执行新求解。版本/API及源码引用均在审查文件中，原39265产物保持不变。
 
 ## 原生观测器开发交付（2026-10-25）
 
-**当前状态：39276已在工具预检失败并关闭单次预算。** 当时授权由cc499db保留；当前build_approved=false，budget_consumed已登记，不自动重提。入口已消除系统patch/make依赖，Git apply与固定Ninja的修正完成；新构建仍须独立批准，DFN/IDASolve/IC/训练仍未授权。
+**当前状态：39283在SUNDIALS配置阶段FAILED/2:0，预算关闭。** SuiteSparse编译安装完成，原生观测扩展未构建或导入。合同build_approved=false；LAPACK探测修正已通过5项mock回归，真实链接/构建待新独立批准。39276历史授权与终态保持不变。
 
-方法、补丁与接口代码开发已获批准；39276独立构建预算已关闭，任何新编译/DFN/积分/IC求解/训练仍未授权。该交付用于区分原生误差检验与外层无进展保护，没有解除REST1阻塞。
+方法、补丁与接口代码开发已获批准；39276预算保持关闭；39283执行至SUNDIALS配置失败，DFN/积分/IC求解/训练仍未授权。该交付用于区分原生误差检验与外层无进展保护，没有解除REST1阻塞。
 
-- [固定构建合同](../../../../../../../configs/joule_mj1_7d_native_error_test.json)：build_approved=false且39276预算关闭，旧具名授权仅作历史。与39265候选积分不同，只负责隔离构建，不消费39065状态或任何历史求解预算。
+- [固定构建合同](../../../../../../../configs/joule_mj1_7d_native_error_test.json)：build_approved=false，39283预算关闭，39276关闭记录保持历史。与39265候选积分不同，只负责隔离构建，不消费39065状态或任何历史求解预算。
 - [双库补丁](../../../../../../../src/degradation/joule_mj1_idas_error_test.patch)与[源SHA清单](../../../../../../../src/degradation/joule_mj1_idas_error_test_sources.sha256)：锁定pybammsolvers0.6.0及其SUNDIALS7.3.0；主状态拒绝后、恢复前复制≤512项ee/ewt/id及ck、时间/步长/阶数/调用ID，保留最后拒绝。默认关闭，quadrature/全部sensitivity配置标unsupported。
 - [Python读取器](../../../../../../../src/degradation/joule_mj1_idas_error_test.py)：映射已有状态切片，按实际mask及完整N重算WRMS贡献；记录native/outer两层flag和原生norm差值。未捕获向量时仍保留调用/flag，排名不是根因或物理通过。
 - [薄构建CLI](../../../../../../../scripts/joule_mj1_native_error_test_build.py)与[Slurm](../../../../../../../slurm/joule_mj1_native_error_test_build.sbatch)：CPUcompute/4CPU/4h/no-requeue拟议上限（16分配核小时，实际成本未知）。批准门在输入/输出/子进程前；固定commit归档后按SuiteSparse→IDAS→扩展直接CMake，每阶段一次，失败即停、不重试，不运行上游无界installer/setup.py，不安装进pp。
 - [准备证据](native_error_test_readiness.json)：225项相关检查通过，其中构建子进程全mock；最新patch的干净应用、实际应用/反向检查及diff检查通过，10个源blob与patch SHA匹配。实际共享缓存的三commit、CMake/pybind SHA、GNU9/9.3.0/CasADi版本元数据核验；真实未批准CLI拒绝且不创建输出。没有原生采集验证。
 
-构建工具缓存为`scratch/native_error_test_tools/`（约830 MiB），包含PyPI SHA核验的CMake3.27.9/pybind11 3.0.1及三个固定Git源，作为可重建输入保留，不作仿真运行依赖。未来获批构建的私有prefix及Python扩展将保留在新`native_build/`运行输出，当前目录尚未创建。独立构建使用MKL LP64顺序库，与旧wheel的OpenBLAS依赖不同；不声称二进制或数值等价，后续DFN验证仍需独立预算。
+构建工具缓存为`scratch/native_error_test_tools/`（约830 MiB），包含PyPI SHA核验的CMake3.27.9/pybind11 3.0.1及三个固定Git源，作为可重建输入保留，不作仿真运行依赖。39283的源码、构建树及私有prefix保留在`native_build/`；后续获批作业写入`native_build/<SlurmJobID>/`独立子目录，拒绝覆盖，不复用旧构建树。独立构建使用MKL LP64顺序库，与旧wheel的OpenBLAS依赖不同；不声称二进制或数值等价，后续DFN验证仍需独立预算。
 
 原生路径的首步C++异常若发生于Solution构造之前，不会提供该属性；保持原异常，不假造快照。已检查所有权并移除本轮三个临时apply检查仓及两个中间diff，正式patch/SHA与共享源缓存保留，可由固定commit和patch重建；39265原始summary/manifest/context/轨迹与日志未改。
 
@@ -62,4 +62,14 @@ experimental：入口准备完成，241项相关检查通过，本次独立候�
 
 只读SSH实机核对发现c4缺少系统patch、make及Ninja，但GNU9编译器、Git、ldd、binutils和MKL LP64库存在。修正仅改变构建工程：使用已有Git对SHA绑定补丁在显式私有源码目录应用；三阶段CMake明确使用固定Ninja及`--parallel 4`，不依赖系统make。Ninja PyPI包1.11.1.1的wheel/二进制SHA已冻结，未安装进pp。
 
-修正后的5项定向mock检查、真实小文件Git apply及c4实际工具SHA/版本预检通过，真实关闭CLI拒绝且不创建输出；复用未改动组件的220项历史检查，不冒称本轮重跑全部225项。尚未配置/编译或采集原生快照。失败输出只在Slurm日志，native_build目录未创建；正式终态/提交小报告、代码/工具缓存保留，无新临时构建残留。后续任何新作业须独立预算，不将本次工程修正当作REST1修复或完整RPT通过。
+修正后的5项定向mock检查、真实小文件Git apply及c4实际工具SHA/版本预检通过，真实关闭CLI拒绝且不创建输出；复用未改动组件的220项历史检查，不冒称本轮重跑全部225项。当时尚未配置/编译或采集原生快照，39276未创建native_build目录；正式终态/提交小报告、代码/工具缓存保留，无新临时构建残留。用户已独立批准39283构建；后续任何新增求解仍须独立预算，不将本次工程修正当作REST1修复或完整RPT通过。
+
+## 39283构建失败与LAPACK探测修正
+
+[终态审计](native_build/terminal_audit.json)绑定00cc5ac的合同/源码SHA及完整失败日志。CPUcompute/c4/4CPU，FAILED/2:0，17分17秒，Requeue/Restarts=0；4148分配CPU秒（约1.152核小时），实际CPU和RSS不可得。三份源码导出、一次patch应用完成；SuiteSparse配置/105项编译/安装各一次成功，SUNDIALS配置一次失败，后续编译/扩展/导入均为0；0DFN/IDASolve/IC/训练，预算关闭且未用额度不复用。
+
+日志显示KLU工作检查和MKL BLAS检测成功，致命错误为`Could NOT find LAPACK (missing: LAPACK_LIBRARIES)`。已核对SUNDIALS7.3.0与CMake3.27.9源码和实际cache：SUNDIALS预设`LAPACK_WORKS=OFF`，CMake的隐式MKL探测使用同名结果变量并因此跳过；随后独立`mkl_lapack`文件搜索失败。不能据此认定MKL缺少LAPACK。
+
+修正只向SUNDIALS传入`LAPACK_mkl_lapack_LIBRARY:FILEPATH`，指向SHA冻结的GNU LP64 MKL接口库，保留原BLAS后端及真实`cheev`和SUNDIALS链接检查，不设置`LAPACK_WORKS=TRUE`。库中符号存在、5项定向mock回归和语法检查通过；真实CMake链接与完整扩展尚未验证，需新独立构建预算。
+
+[构建目录](native_build/README.md)保留39283约379MiB源码/构建树/私有库及日志，不删除或复用。后续Slurm入口第二参数为输出根目录，自动写入作业号子目录；本次只修改代码和证据，没有重提作业。

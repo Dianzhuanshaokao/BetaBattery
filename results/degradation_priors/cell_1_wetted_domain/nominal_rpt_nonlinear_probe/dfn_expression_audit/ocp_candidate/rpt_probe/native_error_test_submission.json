@@ -1,24 +1,53 @@
 {
-  "kind": "native_error_test_build_submission",
-  "execution_commit": "cc499db02d2a47caed50b64dd7e4b6c17d6093c1",
-  "authorization": "explicit user 重新授权,2026-10-25 Asia/Shanghai",
-  "submission_attempted": true,
-  "slurm_job_id": "39276",
-  "output_dir": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build",
-  "sha256": {
-    "configs/joule_mj1_7d_native_error_test.json": "faef00c31952ae84a278238a946d1ef70e151147e5f22460e55ca98cb39a4ac2",
-    "scripts/joule_mj1_native_error_test_build.py": "b73bb55c5e8d5144995ab058076d0fdd681a1ac030a934ec1f482327c84578d8",
-    "slurm/joule_mj1_native_error_test_build.sbatch": "115480e4c15bb504e7849d9dc8852e2f586f04a687895121c264ac1545154cda",
-    "src/degradation/joule_mj1_idas_error_test.patch": "6229d5c68d77cd95c296be98e758415d1e88449830d35db35e81241448fbf89a",
-    "src/degradation/joule_mj1_idas_error_test_sources.sha256": "3730e53ad3229258d5206bdacbbfff8034b46c8ae4a69b8060d13ca5d2c326ac"
-  },
-  "resource_scope": {
-    "partition": "CPUcompute",
-    "cpus": 4,
-    "time_limit": "04:00:00",
-    "requeue": false
-  },
-  "local_compilations": 0,
-  "dfn_or_idasolve_or_ic_or_training": 0,
-  "sbatch_return_code": 0
+  "kind": "native_error_test_build_submissions",
+  "submissions": [
+    {
+      "kind": "native_error_test_build_submission",
+      "execution_commit": "cc499db02d2a47caed50b64dd7e4b6c17d6093c1",
+      "authorization": "explicit user 重新授权,2026-10-25 Asia/Shanghai",
+      "submission_attempted": true,
+      "slurm_job_id": "39276",
+      "output_dir": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build",
+      "sha256": {
+        "configs/joule_mj1_7d_native_error_test.json": "faef00c31952ae84a278238a946d1ef70e151147e5f22460e55ca98cb39a4ac2",
+        "scripts/joule_mj1_native_error_test_build.py": "b73bb55c5e8d5144995ab058076d0fdd681a1ac030a934ec1f482327c84578d8",
+        "slurm/joule_mj1_native_error_test_build.sbatch": "115480e4c15bb504e7849d9dc8852e2f586f04a687895121c264ac1545154cda",
+        "src/degradation/joule_mj1_idas_error_test.patch": "6229d5c68d77cd95c296be98e758415d1e88449830d35db35e81241448fbf89a",
+        "src/degradation/joule_mj1_idas_error_test_sources.sha256": "3730e53ad3229258d5206bdacbbfff8034b46c8ae4a69b8060d13ca5d2c326ac"
+      },
+      "resource_scope": {
+        "partition": "CPUcompute",
+        "cpus": 4,
+        "time_limit": "04:00:00",
+        "requeue": false
+      },
+      "local_compilations": 0,
+      "dfn_or_idasolve_or_ic_or_training": 0,
+      "sbatch_return_code": 0
+    },
+    {
+      "kind": "native_error_test_build_submission",
+      "execution_commit": "00cc5ac5621ab018ad048a59112f1fa0dae0ad98",
+      "authorization": "explicit user approval call_d7651dc3cd154ea1918694c7747c9e38,2026-10-25 Asia/Shanghai",
+      "submission_attempted": true,
+      "slurm_job_id": "39283",
+      "output_dir": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build",
+      "sha256": {
+        "configs/joule_mj1_7d_native_error_test.json": "760d291e581c3569637df9beb9a28acaa65d3c3b758bd9c110b636ab28c16340",
+        "scripts/joule_mj1_native_error_test_build.py": "7de86b46ce48c5dad9be44a0aee7c760e05a46825897dd6e2e569ccd207b85a1",
+        "slurm/joule_mj1_native_error_test_build.sbatch": "2f53fa6efa7f30381be35fc6a206352665445ae582d4d30e52b73ea8ac1c9a1a",
+        "src/degradation/joule_mj1_idas_error_test.patch": "6229d5c68d77cd95c296be98e758415d1e88449830d35db35e81241448fbf89a",
+        "src/degradation/joule_mj1_idas_error_test_sources.sha256": "3730e53ad3229258d5206bdacbbfff8034b46c8ae4a69b8060d13ca5d2c326ac"
+      },
+      "resource_scope": {
+        "partition": "CPUcompute",
+        "cpus": 4,
+        "time_limit": "04:00:00",
+        "requeue": false
+      },
+      "local_compilations": 0,
+      "dfn_or_idasolve_or_ic_or_training": 0,
+      "sbatch_return_code": 0
+    }
+  ]
 }

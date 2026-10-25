@@ -1,0 +1,22 @@
+# Isolated native observer builds
+
+## 39283 historical output
+
+39283 failed during SUNDIALS LAPACK discovery. SuiteSparse configured, built
+and installed; SUNDIALS/extension compilation and import were not reached.
+The budget is closed. See [terminal audit](terminal_audit.json).
+
+The existing `source/`, `build/`, `prefix/`, `python/` and `logs/` belong to
+39283 and are retained in place. There is no successful `build_manifest.json`.
+These outputs are not inputs to a retry or a qualified native environment.
+
+## Subsequent independently approved builds
+
+The Slurm entry takes CONFIG and OUTPUT_ROOT and writes to
+`OUTPUT_ROOT/<SLURM_JOB_ID>/`, with fresh source/build/prefix/python trees.
+Use this directory as OUTPUT_ROOT. Existing outputs are never overwritten.
+Each run creates its own README and, only on success, a build manifest with
+commands and source/tool/binary/dependency hashes.
+
+A build authorizes one import/version/property check, no DFN, IDASolve/IC or
+training. Nothing is installed into the original `pp` environment.

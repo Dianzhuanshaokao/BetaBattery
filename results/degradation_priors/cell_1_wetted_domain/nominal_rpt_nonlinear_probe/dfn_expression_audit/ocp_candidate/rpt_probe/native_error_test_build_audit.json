@@ -106,5 +106,7 @@
     "full_rpt_protocol_complete": false,
     "production_solver_switched": false
   },
-  "artifact_retention": "single terminal audit and submission record retained;failed job produced no source/build/prefix/python output;source/tool caches retained for separately approved execution"
+  "artifact_retention": "single terminal audit and submission record retained;failed job produced no source/build/prefix/python output;source/tool caches retained for separately approved execution",
+  "historical_snapshot": true,
+  "subsequent_terminal_audit": "native_build/terminal_audit.json"
 }

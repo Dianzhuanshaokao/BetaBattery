@@ -1,17 +1,8 @@
 {
   "kind": "cell_1_native_error_test_observer_readiness",
-  "status": "39276_failed_preflight;budget_closed;corrected_entry_ready_without_execution_approval",
+  "status": "39283_FAILED_budget_closed;LAPACK_hint_candidate_mock_verified;new_build_authorization_required",
   "method_approval": "explicit user approval call_01b7f0b8464b48dfa085111dad049027,2026-10-25 Asia/Shanghai",
   "contract": "configs/joule_mj1_7d_native_error_test.json",
-  "scope": {
-    "compilations": 0,
-    "cmake_configures": 0,
-    "dfn_builds": 0,
-    "integrations": 0,
-    "consistent_initialisation_solves": 0,
-    "training": 0,
-    "installed_environment_modified": false
-  },
   "source_verification": {
     "pinned_commits": {
       "pybammsolvers": "6134cd973b06498bd54d0399cb41fa84f9d493c9",
@@ -52,7 +43,8 @@
     ],
     "historical_combined_checks_passed": 225,
     "current_changed_build_entry_checks_passed": 5,
-    "unchanged_220_checks_reused_without_repeat": true
+    "unchanged_220_checks_reused_without_repeat": true,
+    "native_code_scope": "Observer/SUNDIALS/extension not compiled;SuiteSparse dependency compiled in39283"
   },
   "build_tools": {
     "cmake": {
@@ -94,8 +86,8 @@
   "build_dependency_plan": {
     "source_subset": "SuiteSparse_config,AMD,BTF,COLAMD,KLU;CHOLMOD disabled",
     "sundials": "IDAS/index32,KLU/OpenMP/LAPACK;other top-level integrators/examples disabled",
-    "blas_lapack": "mkl/2020.4,Intel10_64lp_seq,LP64;actual configure/link verification pending",
-    "compiler": "gnu9/9.3.0 module availability verified;actual build compiler metadata pending",
+    "blas_lapack": "39283 found MKL BLAS but failed LAPACK discovery;SHA-frozen GF LP64 hint prepared;real link checks pending a new budget",
+    "compiler": "GNU9.3.0 actually used for successful SuiteSparse compile/install in39283",
     "module_availability_verified": [
       "gnu9/9.3.0",
       "Miniforge/3",
@@ -111,10 +103,10 @@
     "src/degradation/joule_mj1_idaklu_diagnostic.py": "58b3127e4c2f753f55198a7f09f4a7629ceccd114823b32c5364475b1c1709dc",
     "src/degradation/joule_mj1_idas_error_test.patch": "6229d5c68d77cd95c296be98e758415d1e88449830d35db35e81241448fbf89a",
     "src/degradation/joule_mj1_idas_error_test_sources.sha256": "3730e53ad3229258d5206bdacbbfff8034b46c8ae4a69b8060d13ca5d2c326ac",
-    "configs/joule_mj1_7d_native_error_test.json": "2ab710739cc5252fa8aa94419877cfa646ce45027ac218507836b2d1581cd0e2",
-    "slurm/joule_mj1_native_error_test_build.sbatch": "2f53fa6efa7f30381be35fc6a206352665445ae582d4d30e52b73ea8ac1c9a1a",
-    "scripts/joule_mj1_native_error_test_build.py": "7de86b46ce48c5dad9be44a0aee7c760e05a46825897dd6e2e569ccd207b85a1",
-    "tests/test_joule_mj1_native_error_test_build.py": "933fa308db9b06aa0f96d760b32e8354203a241abf8ec7529e3b5a302b9ce8c1",
+    "configs/joule_mj1_7d_native_error_test.json": "463620469485f05f31a711465878c34f3b2d74bac02bf56f3e6d95dca92bdfcd",
+    "slurm/joule_mj1_native_error_test_build.sbatch": "1a8613abf9f43a6412b1b87b9b03255cecc874d86bb6bc2122b62a4549874f71",
+    "scripts/joule_mj1_native_error_test_build.py": "fb76fb4b94ba1a2897823e78f9e376130d0f1241b1a2e7e8902619e0fbd45a62",
+    "tests/test_joule_mj1_native_error_test_build.py": "90b5264c2e4ac61381aa581e3278f8cc6a6f1a3d8609537db4b51d499e7807e1",
     "tests/test_joule_mj1_idas_error_test.py": "2477ee50d8a07eb93c80fcd8aaee4310b14787956b514f5f3b90f1cc0685d238",
     "tests/test_joule_mj1_idaklu_diagnostic.py": "442be927781d4cbce531a07ac41e88a6bcc7c62faabfab8e5c45227a7e85eb3e",
     ".gitattributes": "f0330ef0a66b5ed81d0e62a99d814ec1e039546b801010b9e241526de931facc"
@@ -170,34 +162,77 @@
     "slurm_shell_syntax_passed": true,
     "casadi_shared_library_path_added_to_isolated_environment": true,
     "compilations_or_solver_calls": 0,
-    "c4_fixed_toolchain_metadata_passed": true
+    "c4_fixed_toolchain_metadata_passed": true,
+    "proposed_contract_structure_checked_without_execution": true
   },
   "implementation_commits": {
     "observer_patch_and_reader": "298b5d5",
     "gated_build_entry": "00c3357",
-    "compute_tool_correction": "bee62be"
+    "compute_tool_correction": "bee62be",
+    "approved_39283_execution": "00cc5ac",
+    "lapack_discovery_correction": "66f3c9b"
   },
   "documentation_validation": {
-    "local_links_and_anchors_checked": 293,
-    "documents_checked": 8,
-    "json_parse_checks": 4,
+    "local_links_and_anchors_checked": 273,
+    "documents_checked": 7,
+    "json_parse_checks": 6,
     "slurm_shell_syntax_passed": true,
     "git_diff_check_passed": true,
-    "patch_context_whitespace": "This one unified-diff asset retains upstream context whitespace via .gitattributes; applied C/C++ source diff checks passed separately."
+    "patch_context_whitespace": "This one unified-diff asset retains upstream context whitespace via .gitattributes; applied C/C++ source diff checks passed separately.",
+    "documentation_layout_tests_passed": 3
   },
   "build_decision": {
-    "decision": "reauthorized_by_user",
-    "source": "explicit user message: 重新授权",
+    "decision": "approved_new_corrected_build",
+    "source": "explicit user approval call_d7651dc3cd154ea1918694c7747c9e38",
     "date": "2026-10-25 Asia/Shanghai",
-    "scope": "One independent CPUcompute/4CPU/4h/no-requeue isolated build,at most16 allocated core-hours. Pinned sources/tools/SHA;minimal SuiteSparse,IDAS,and extension each configured/built once;one import/version/property check. 0 DFN,0 IDASolve/IC,0 training. GNU9 and MKL LP64 sequential;no binary/numerical equivalence claim to the old OpenBLAS wheel;private native_build output and original pp retained. First failure stops,no retry or historical budget reuse;success does not authorize DFN observation.",
+    "scope": "One new independent CPUcompute/4CPU/4h/no-requeue isolated build,at most16 allocated core-hours,using reviewed Git apply and SHA-frozen explicit Ninja. Fixed source/patch/GNU9/MKL/tool SHA;each of3stages configured/built once,one import/version/property check;original pp retained.0DFN,0IDASolve/IC,0training.First failure stops,no retry,no reuse of39276 or other budgets;success does not release later DFN.",
     "previous_decision": {
-      "decision": "deferred_by_user",
-      "source": "explicit user reply call_7be1f23cfb584598997fe3975997d06f",
+      "decision": "reauthorized_by_user",
+      "source": "explicit user message: 重新授权",
       "date": "2026-10-25 Asia/Shanghai",
-      "scope": "Compilation deferred; existing method/code approval retained. No build job, DFN solve or training authorized."
+      "scope": "One independent CPUcompute/4CPU/4h/no-requeue isolated build,at most16 allocated core-hours. Pinned sources/tools/SHA;minimal SuiteSparse,IDAS,and extension each configured/built once;one import/version/property check. 0 DFN,0 IDASolve/IC,0 training. GNU9 and MKL LP64 sequential;no binary/numerical equivalence claim to the old OpenBLAS wheel;private native_build output and original pp retained. First failure stops,no retry or historical budget reuse;success does not authorize DFN observation.",
+      "previous_decision": {
+        "decision": "deferred_by_user",
+        "source": "explicit user reply call_7be1f23cfb584598997fe3975997d06f",
+        "date": "2026-10-25 Asia/Shanghai",
+        "scope": "Compilation deferred; existing method/code approval retained. No build job, DFN solve or training authorized."
+      },
+      "authorized_job": "39276",
+      "execution_status": "FAILED;budget_closed"
     },
-    "authorized_job": "39276",
+    "authorized_job": "39283",
     "execution_status": "FAILED;budget_closed"
   },
-  "last_build_terminal_audit": "native_error_test_build_audit.json"
+  "last_build_terminal_audit": "native_build/terminal_audit.json",
+  "current_execution": {
+    "slurm_job_id": "39283",
+    "observed_state": "FAILED",
+    "node": "c4",
+    "allocated_cpus": 4,
+    "requeue": 0,
+    "restarts": 0,
+    "execution_commit": "00cc5ac",
+    "source": "scontrol and sacct actual output;not inferred from files",
+    "exit_code": "2:0",
+    "elapsed_seconds": 1037,
+    "budget_closed": true
+  },
+  "preparation_scope": {
+    "compilations": 0,
+    "cmake_configures": 0,
+    "dfn_builds": 0,
+    "integrations": 0,
+    "consistent_initialisation_solves": 0,
+    "training": 0,
+    "installed_environment_modified": false
+  },
+  "lapack_discovery_correction": {
+    "terminal_audit": "native_build/terminal_audit.json",
+    "candidate": "explicit_mkl_gnu_lp64_hint",
+    "probe_library_sha256": "e350bb11f7fed765adedbc1dbd209b42a2f3018f8728c65e07304205b638b876",
+    "mock_tests_passed": 5,
+    "real_configure_or_link_test_passed": false,
+    "new_build_authorized": false,
+    "output_layout": "native_build/<SLURM_JOB_ID>;39283 root retained unchanged"
+  }
 }
