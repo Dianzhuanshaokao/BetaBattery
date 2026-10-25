@@ -29,6 +29,10 @@ SOURCE_COMMITS = {
 PATCH_PATH = "src/degradation/joule_mj1_idas_error_test.patch"
 SOURCE_MANIFEST_PATH = "src/degradation/joule_mj1_idas_error_test_sources.sha256"
 NINJA_VERSION = "1.11.1.git.kitware.jobserver-1"
+IMPORT_DIAGNOSTIC_RESOURCES = dict(partition="CPUcompute", cpus=4, time_limit="01:00:00", requeue=False)
+IMPORT_DIAGNOSTIC_SCOPE = dict(extension_import_checks=1, configures=0, compilations=0, installs=0,
+    dfn_builds=0, integrations=0, consistent_initialisation_solves=0, training=0,
+    retry_or_replacement=False, pip_install_into_pp=False)
 PATCHED_SOURCE_BLOBS = (
     ("pybammsolvers", "src/pybammsolvers/idaklu.cpp"),
     ("pybammsolvers", "src/pybammsolvers/idaklu_source/IDAKLUSolverOpenMP.inl"),
@@ -117,15 +121,204 @@ def _validate_contract(config: dict) -> None:
             raise ValueError(f"{key} must be a lowercase SHA-256 digest")
 
 
-def _config(path: Path) -> dict:
+def _read_config(path: Path) -> dict:
     try:
         value = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as error:
         raise ValueError(f"cannot read build contract: {error}") from error
     if not isinstance(value, dict):
         raise ValueError("build contract must be a JSON object")
+    return value
+
+
+def _config(path: Path) -> dict:
+    value = _read_config(path)
     _validate_contract(value)
     return value
+
+
+def _validate_import_diagnostic(config: dict) -> dict:
+    diagnostic = config.get("import_diagnostic")
+    if not isinstance(diagnostic, dict) or diagnostic.get("approved") is not True:
+        raise ValueError("import_diagnostic.approved must be true")
+    auth = diagnostic.get("authorization")
+    if not isinstance(auth, dict) or any(
+        type(auth.get(key)) is not str or not auth[key].strip() for key in ("source", "scope")
+    ):
+        raise ValueError("import_diagnostic.authorization requires source and scope")
+    if diagnostic.get("budget_consumed") is not False:
+        raise ValueError("import_diagnostic.budget_consumed must be false")
+    if diagnostic.get("resources") != IMPORT_DIAGNOSTIC_RESOURCES or diagnostic.get("scope") != IMPORT_DIAGNOSTIC_SCOPE:
+        raise ValueError("import diagnostic resources or scope differ from the approved contract")
+    for key in ("source_terminal_audit_sha256",):
+        value = diagnostic.get(key)
+        if type(value) is not str or len(value) != 64 or any(ch not in "0123456789abcdef" for ch in value):
+            raise ValueError(f"import_diagnostic.{key} must be a lowercase SHA-256 digest")
+    artifacts = diagnostic.get("artifact_sha256")
+    if not isinstance(artifacts, dict) or len(artifacts) != 28:
+        raise ValueError("import_diagnostic.artifact_sha256 must bind the 28 frozen inputs")
+    for relative, digest in artifacts.items():
+        path = Path(relative)
+        if path.is_absolute() or ".." in path.parts or type(digest) is not str or len(digest) != 64:
+            raise ValueError("import diagnostic artifact paths and SHA-256 values must be pinned")
+    return diagnostic
+
+
+def _verify_import_artifacts(diagnostic: dict) -> tuple[Path, Path, Path, Path]:
+    project = PROJECT_ROOT.resolve(strict=True)
+    relative = Path(diagnostic.get("source_build_root", ""))
+    if relative.is_absolute() or ".." in relative.parts:
+        raise ValueError("import diagnostic source_build_root must be project-relative")
+    source = (project / relative).resolve(strict=True)
+    if not source.is_dir() or not source.is_relative_to(project):
+        raise ValueError("import diagnostic source build root must be inside the project")
+    audit = source / "terminal_audit.json"
+    if _file_sha256(audit) != diagnostic["source_terminal_audit_sha256"]:
+        raise ValueError("source terminal audit SHA differs")
+    package = source / "python/pybammsolvers"
+    library_dir = source / "prefix/lib"
+    candidates = list(package.glob("*.py")) + list(package.glob("idaklu*.so")) + list(library_dir.glob("*.so*"))
+    actual = {}
+    for candidate in candidates:
+        resolved = candidate.resolve(strict=True)
+        actual[resolved.relative_to(source).as_posix()] = resolved
+    expected = diagnostic["artifact_sha256"]
+    if set(actual) != set(expected):
+        raise ValueError("source artifact file set differs from the 28 SHA-bound inputs")
+    for relative, digest in expected.items():
+        if _file_sha256(actual[relative]) != digest:
+            raise ValueError(f"source artifact SHA differs: {relative}")
+    extensions = [path for name, path in actual.items()
+                  if name.startswith("python/pybammsolvers/idaklu") and name.endswith(".so")]
+    if len(extensions) != 1:
+        raise ValueError(f"expected one SHA-bound idaklu extension, found {len(extensions)}")
+    return source, audit, package / "__init__.py", extensions[0]
+
+
+def _save_import_report(path: Path, report: dict) -> None:
+    path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+
+def _main_import_diagnostic(args, config: dict) -> None:
+    diagnostic = _validate_import_diagnostic(config)
+    job = _slurm_job(diagnostic)
+    source, audit, package_file, extension = _verify_import_artifacts(diagnostic)
+    if f"{sys.version_info.major}.{sys.version_info.minor}" != "3.11":
+        raise ValueError("import diagnostic requires Python 3.11")
+    try:
+        casadi_version = metadata.version("casadi")
+    except metadata.PackageNotFoundError as error:
+        raise ValueError("CasADi metadata is missing from the active pp environment") from error
+    if casadi_version != "3.7.2":
+        raise ValueError("CasADi version differs from the diagnostic contract")
+    casadi_dir = Path(metadata.distribution("casadi").locate_file("casadi")).resolve(strict=True)
+
+    output = Path(args.output_dir).expanduser().resolve()
+    if output == source or output.is_relative_to(source):
+        raise ValueError("diagnostic output must be outside the SHA-bound source build")
+    if output.exists():
+        raise ValueError(f"output directory already exists; refusing overwrite: {output}")
+    output.mkdir(parents=True, exist_ok=False)
+    (output / "README.md").write_text(
+        "# IDAKLU Import Diagnostic\n\nRead-only verification of the SHA-bound 39289 extension and one import/property check. No build or solver call is performed.\n",
+        encoding="utf-8",
+    )
+    prefix_lib = source / "prefix/lib"
+    env = os.environ.copy()
+    env["LD_LIBRARY_PATH"] = os.pathsep.join(
+        [str(prefix_lib), str(casadi_dir)] + ([env["LD_LIBRARY_PATH"]] if env.get("LD_LIBRARY_PATH") else [])
+    )
+    env["PYTHONPATH"] = os.pathsep.join(
+        [str(source / "python")] + ([env["PYTHONPATH"]] if env.get("PYTHONPATH") else [])
+    )
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    report_path = output / "import_diagnostic.json"
+    ldd_path = shutil.which("ldd")
+    ldd_command = [ldd_path, str(extension)] if ldd_path else []
+    report = {
+        "schema_version": 1, "purpose": "39289_extension_import_diagnostic", "status": "prepared",
+        "authorization": diagnostic["authorization"], "resources": diagnostic["resources"],
+        "scope": diagnostic["scope"], "slurm": job,
+        "source_build_root": str(source), "source_terminal_audit": {
+            "path": str(audit), "sha256": diagnostic["source_terminal_audit_sha256"]},
+        "artifact_sha256": diagnostic["artifact_sha256"], "python": {
+            "executable": sys.executable, "version": sys.version.split()[0]},
+        "casadi": {"version": casadi_version, "library_dir": str(casadi_dir)},
+        "environment": {"loaded_modules": job["loaded_modules"],
+                        "LD_LIBRARY_PATH": env["LD_LIBRARY_PATH"], "PYTHONPATH": env["PYTHONPATH"],
+                        "PYTHONDONTWRITEBYTECODE": env["PYTHONDONTWRITEBYTECODE"]},
+        "ldd": {"executable": ldd_path, "command": ldd_command, "log": str(output / "ldd.log")},
+        "import": {}, "commands": [], "extension_import_verified": False,
+    }
+    if not ldd_path:
+        report["status"] = "ldd_unavailable"
+        _save_import_report(report_path, report)
+        raise RuntimeError("ldd is unavailable; import diagnostic stopped")
+    report["commands"].append({"argv": ldd_command, "purpose": "dependency check"})
+    _save_import_report(report_path, report)
+    try:
+        ldd_result = subprocess.run(ldd_command, env=env, capture_output=True, text=True, check=False)
+    except OSError as error:
+        (output / "ldd.log").write_text(f"launch_error: {error}\n", encoding="utf-8")
+        report["ldd"]["launch_error"] = str(error)
+        report["status"] = "dependency_check_failed"
+        _save_import_report(report_path, report)
+        raise RuntimeError(f"ldd dependency check could not launch: {error}") from error
+    ldd_output = (ldd_result.stdout or "") + (ldd_result.stderr or "")
+    (output / "ldd.log").write_text(ldd_output + f"\nreturncode: {ldd_result.returncode}\n", encoding="utf-8")
+    dependencies, unresolved = [], []
+    for line in ldd_output.splitlines():
+        if "not found" in line:
+            unresolved.append(line.strip())
+            continue
+        match = re.search(r"=>\s+(/\S+)", line) or re.match(r"\s*(/\S+)\s+\(", line)
+        if match:
+            path = Path(match.group(1)).resolve(strict=False)
+            if path.is_file():
+                dependencies.append({"path": str(path), "sha256": _file_sha256(path)})
+            else:
+                unresolved.append(line.strip())
+    report["ldd"].update({"returncode": ldd_result.returncode, "output": ldd_output,
+                          "dependencies": dependencies, "unresolved": unresolved})
+    if ldd_result.returncode or unresolved:
+        report["status"] = "dependency_check_failed"
+        _save_import_report(report_path, report)
+        raise RuntimeError(f"ldd dependency check failed with returncode={ldd_result.returncode}: {unresolved}")
+
+    import_code = "\n".join((
+        "import pathlib", "print('before_import', flush=True)", "import pybammsolvers",
+        "print('after_import', flush=True)",
+        "assert pybammsolvers.__version__ == '0.6.0'",
+        f"assert pathlib.Path(pybammsolvers.__file__).resolve() == pathlib.Path({str(package_file)!r}).resolve()",
+        "print('after_version', flush=True)",
+        f"assert pathlib.Path(pybammsolvers.idaklu.__file__).resolve() == pathlib.Path({str(extension)!r}).resolve()",
+        "assert hasattr(pybammsolvers.idaklu.solution, 'error_test_snapshot')",
+        "print('after_property', flush=True)",
+    ))
+    import_command = [sys.executable, "-B", "-u", "-X", "faulthandler", "-c", import_code]
+    log_path = output / "import.log"
+    report["status"] = "import_started"
+    report["commands"].append({"argv": import_command, "cwd": str(output), "log": str(log_path),
+                               "purpose": "one import/version/property check"})
+    report["import"] = {"command": import_command, "cwd": str(output), "log": str(log_path), "returncode": None}
+    _save_import_report(report_path, report)
+    try:
+        with log_path.open("w", encoding="utf-8") as stream:
+            result = subprocess.run(import_command, cwd=output, env=env, stdout=stream,
+                                    stderr=subprocess.STDOUT, text=True, check=False)
+            stream.write(f"\nreturncode: {result.returncode}\n")
+    except OSError as error:
+        log_path.write_text(f"launch_error: {error}\n", encoding="utf-8")
+        report["import"]["launch_error"] = str(error)
+        report["status"] = "import_launch_failed"
+        _save_import_report(report_path, report)
+        raise RuntimeError(f"import diagnostic could not launch: {error}") from error
+    report["import"]["returncode"] = result.returncode
+    report["extension_import_verified"] = result.returncode == 0
+    report["status"] = "import_property_verified" if result.returncode == 0 else "import_failed"
+    _save_import_report(report_path, report)
+    if result.returncode:
+        raise RuntimeError(f"import diagnostic failed with returncode={result.returncode}; see {log_path}")
 
 
 def _asset(relative: str) -> Path:
@@ -472,19 +665,29 @@ def _main_build(args, config: dict) -> None:
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", required=True)
-    parser.add_argument("--pybammsolvers-root", required=True)
-    parser.add_argument("--sundials-root", required=True)
-    parser.add_argument("--suitesparse-root", required=True)
-    parser.add_argument("--cmake", required=True)
-    parser.add_argument("--ninja", required=True)
-    parser.add_argument("--pybind11-dir", required=True)
+    parser.add_argument("--import-diagnostic", action="store_true")
+    parser.add_argument("--pybammsolvers-root")
+    parser.add_argument("--sundials-root")
+    parser.add_argument("--suitesparse-root")
+    parser.add_argument("--cmake")
+    parser.add_argument("--ninja")
+    parser.add_argument("--pybind11-dir")
     parser.add_argument("--output-dir", required=True)
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = _parser().parse_args(argv)
-    config = _config(Path(args.config).expanduser())
+    parser = _parser()
+    args = parser.parse_args(argv)
+    config_path = Path(args.config).expanduser()
+    if args.import_diagnostic:
+        _main_import_diagnostic(args, _read_config(config_path))
+        return 0
+    missing = [name for name in ("pybammsolvers_root", "sundials_root", "suitesparse_root",
+                                  "cmake", "ninja", "pybind11_dir") if not getattr(args, name)]
+    if missing:
+        parser.error("default build mode requires: " + ", ".join("--" + name.replace("_", "-") for name in missing))
+    config = _config(config_path)
     _main_build(args, config)
     return 0
 

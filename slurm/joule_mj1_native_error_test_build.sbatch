@@ -28,19 +28,31 @@ export OMP_NUM_THREADS=4
 export MKL_NUM_THREADS=1
 export OPENBLAS_NUM_THREADS=1
 
-if [[ $# -ne 2 ]]; then
-    echo "usage: sbatch slurm/joule_mj1_native_error_test_build.sbatch CONFIG OUTPUT_ROOT" >&2
+if [[ $# -lt 2 || $# -gt 3 ]]; then
+    echo "usage: sbatch [--time=01:00:00 --job-name=mj1_native_import] slurm/joule_mj1_native_error_test_build.sbatch CONFIG OUTPUT_ROOT [build|import_diagnostic]" >&2
     exit 2
 fi
 
 output_dir="$2/${SLURM_JOB_ID}"
-
-tool_root="${BETABATTERY_NATIVE_TOOLS:-scratch/native_error_test_tools}"
-"${BETABATTERY_PYTHON:-$HOME/miniconda3/envs/pp/bin/python}" -u scripts/joule_mj1_native_error_test_build.py \
-    --config "$1" --output-dir "$output_dir" \
-    --pybammsolvers-root "$tool_root/sources/pybammsolvers" \
-    --sundials-root "$tool_root/sources/sundials" \
-    --suitesparse-root "$tool_root/sources/suitesparse" \
-    --cmake "$tool_root/cmake/cmake/data/bin/cmake" \
-    --ninja "$tool_root/ninja/ninja/data/bin/ninja" \
-    --pybind11-dir "$tool_root/pybind11/pybind11/share/cmake/pybind11"
+args=(--config "$1" --output-dir "$output_dir")
+case "${3:-build}" in
+    build)
+        tool_root="${BETABATTERY_NATIVE_TOOLS:-scratch/native_error_test_tools}"
+        args+=(
+            --pybammsolvers-root "$tool_root/sources/pybammsolvers"
+            --sundials-root "$tool_root/sources/sundials"
+            --suitesparse-root "$tool_root/sources/suitesparse"
+            --cmake "$tool_root/cmake/cmake/data/bin/cmake"
+            --ninja "$tool_root/ninja/ninja/data/bin/ninja"
+            --pybind11-dir "$tool_root/pybind11/pybind11/share/cmake/pybind11"
+        )
+        ;;
+    import_diagnostic)
+        args+=(--import-diagnostic)
+        ;;
+    *)
+        echo "unsupported native observer phase: $3" >&2
+        exit 2
+        ;;
+esac
+"${BETABATTERY_PYTHON:-$HOME/miniconda3/envs/pp/bin/python}" -u scripts/joule_mj1_native_error_test_build.py "${args[@]}"

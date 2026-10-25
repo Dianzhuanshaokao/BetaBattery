@@ -139,6 +139,178 @@ def _slurm_environment(monkeypatch, compiler_dir: Path | None = None):
     return str(cc), str(cxx)
 
 
+def _make_import_diagnostic_tree(tmp_path: Path):
+    project = tmp_path / "project"
+    source_root = project / "results/native_build/39289"
+    source_root.mkdir(parents=True)
+    original = json.loads((module.PROJECT_ROOT / "configs/joule_mj1_7d_native_error_test.json").read_text())
+    diagnostic = original["import_diagnostic"].copy()
+    diagnostic["source_build_root"] = "results/native_build/39289"
+    audit = source_root / "terminal_audit.json"
+    audit.write_text("mock terminal audit\n", encoding="utf-8")
+    diagnostic["source_terminal_audit_sha256"] = _sha(audit.read_bytes())
+    artifacts = {}
+    for relative in diagnostic["artifact_sha256"]:
+        path = source_root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(f"mock artifact {relative}\n".encode())
+        artifacts[relative] = _sha(path.read_bytes())
+    diagnostic["artifact_sha256"] = artifacts
+    config = {
+        "build_approved": False,
+        "budget_consumed": original["budget_consumed"],
+        "import_diagnostic": diagnostic,
+    }
+    config_path = tmp_path / "import_diagnostic.json"
+    config_path.write_text(json.dumps(config), encoding="utf-8")
+    return project, source_root, audit, config, config_path
+
+
+def _diag_environment(monkeypatch, tmp_path: Path, *, ldd_returncode=0, import_returncode=0, ldd_output=None):
+    _slurm_environment(monkeypatch)
+    monkeypatch.setenv("SLURM_JOB_ID", "39290")
+    project, source_root, audit, config, config_path = _make_import_diagnostic_tree(tmp_path)
+    monkeypatch.setattr(module, "PROJECT_ROOT", project)
+    monkeypatch.setattr(module, "sys", SimpleNamespace(
+        executable=sys.executable, version_info=SimpleNamespace(major=3, minor=11), version="3.11.mock",
+    ))
+    casadi_dir = tmp_path / "casadi"
+    casadi_dir.mkdir()
+    dependency = tmp_path / "lib/libmkl_rt.so"
+    dependency.parent.mkdir()
+    dependency.write_bytes(b"mock dependency")
+    monkeypatch.setattr(module.metadata, "version", lambda name: "3.7.2")
+    monkeypatch.setattr(module.metadata, "distribution",
+        lambda name: SimpleNamespace(locate_file=lambda path: casadi_dir))
+    monkeypatch.setattr(module.shutil, "which", lambda name: "/usr/bin/ldd" if name == "ldd" else None)
+    extension = next(source_root.glob("python/pybammsolvers/idaklu*.so"))
+    output_text = ldd_output or f"\tlibmkl_rt.so => {dependency} (0x0)\n"
+    calls = []
+    import_calls = 0
+
+    def fake_run(command, *, cwd=None, env=None, capture_output=False, text=False, stdout=None, stderr=None, check=False):
+        nonlocal import_calls
+        command = [str(item) for item in command]
+        calls.append(command)
+        if command == ["/usr/bin/ldd", str(extension.resolve())]:
+            return SimpleNamespace(returncode=ldd_returncode, stdout=output_text, stderr="")
+        if command and command[0] == sys.executable and "-c" in command:
+            import_calls += 1
+            if import_returncode == 0:
+                stdout.write("before_import\nafter_import\nafter_version\nafter_property\n")
+            return SimpleNamespace(returncode=import_returncode, stdout="", stderr="")
+        raise AssertionError(f"unexpected diagnostic subprocess: {command}")
+
+    monkeypatch.setattr(module.subprocess, "run", fake_run)
+    return project, source_root, audit, config, config_path, output_text, dependency, calls, lambda: import_calls
+
+
+def _import_diag_args(config_path: Path, output: Path):
+    return ["--config", str(config_path), "--output-dir", str(output), "--import-diagnostic"]
+
+
+@pytest.mark.parametrize(("field", "value", "message"), [
+    ("approved", False, "approved"), ("budget_consumed", True, "budget_consumed"),
+])
+def test_import_diagnostic_rejects_unapproved_or_consumed_before_input_output_or_subprocess(
+    tmp_path, monkeypatch, field, value, message
+):
+    project, source_root, _, config, config_path = _make_import_diagnostic_tree(tmp_path)
+    config["import_diagnostic"][field] = value
+    config["import_diagnostic"]["source_build_root"] = "missing/source/must/not/be/read"
+    config_path.write_text(json.dumps(config), encoding="utf-8")
+    monkeypatch.setattr(module, "PROJECT_ROOT", project)
+    monkeypatch.setattr(module.subprocess, "run", lambda *a, **k: pytest.fail("subprocess before diagnostic approval"))
+    output = tmp_path / "not-created"
+    with pytest.raises(ValueError, match=message):
+        module.main(_import_diag_args(config_path, output))
+    assert source_root.exists()
+    assert not output.exists()
+
+
+def test_import_diagnostic_rejects_artifact_sha_drift_before_ldd(tmp_path, monkeypatch):
+    project, source_root, _, config, config_path, *_ = _diag_environment(monkeypatch, tmp_path)
+    drifted = next(source_root.glob("python/pybammsolvers/*.py"))
+    drifted.write_text("drifted\n", encoding="utf-8")
+    monkeypatch.setattr(module.subprocess, "run", lambda *a, **k: pytest.fail("ldd before artifact SHA validation"))
+    output = tmp_path / "no-output"
+    with pytest.raises(ValueError, match="artifact SHA"):
+        module.main(_import_diag_args(config_path, output))
+    assert not output.exists()
+
+
+def test_import_diagnostic_stops_after_ldd_failure(tmp_path, monkeypatch):
+    _, _, _, _, config_path, _, _, calls, import_count = _diag_environment(
+        monkeypatch, tmp_path, ldd_returncode=1, ldd_output="libbroken.so => not found\n"
+    )
+    output = tmp_path / "ldd-failed"
+    with pytest.raises(RuntimeError, match="ldd.*returncode=1"):
+        module.main(_import_diag_args(config_path, output))
+    report = json.loads((output / "import_diagnostic.json").read_text(encoding="utf-8"))
+    assert report["ldd"]["returncode"] == 1
+    assert report["extension_import_verified"] is False
+    assert (output / "ldd.log").read_text(encoding="utf-8").find("not found") >= 0
+    assert len(calls) == 1
+    assert import_count() == 0
+
+
+def test_import_diagnostic_preserves_negative_returncode_and_empty_import_output(tmp_path, monkeypatch):
+    _, _, _, _, config_path, _, _, calls, import_count = _diag_environment(
+        monkeypatch, tmp_path, import_returncode=-11
+    )
+    output = tmp_path / "import-failed"
+    with pytest.raises(RuntimeError, match="returncode=-11"):
+        module.main(_import_diag_args(config_path, output))
+    report = json.loads((output / "import_diagnostic.json").read_text(encoding="utf-8"))
+    assert report["import"]["returncode"] == -11
+    assert report["extension_import_verified"] is False
+    assert (output / "import.log").read_text(encoding="utf-8").strip() == "returncode: -11"
+    assert import_count() == 1
+    assert len(calls) == 2
+    assert not (output / "build_manifest.json").exists()
+
+
+def test_import_diagnostic_success_uses_only_ldd_and_one_import(tmp_path, monkeypatch):
+    _, source_root, _, _, config_path, _, dependency, calls, import_count = _diag_environment(monkeypatch, tmp_path)
+    output = tmp_path / "import-succeeded"
+    assert module.main(_import_diag_args(config_path, output)) == 0
+    report = json.loads((output / "import_diagnostic.json").read_text(encoding="utf-8"))
+    assert report["status"] == "import_property_verified"
+    assert report["extension_import_verified"] is True
+    assert report["import"]["returncode"] == 0
+    assert "PYTHONDONTWRITEBYTECODE" in report["environment"]
+    assert report["environment"]["PYTHONPATH"].split(os.pathsep)[0] == str(source_root / "python")
+    library_path = report["environment"]["LD_LIBRARY_PATH"].split(os.pathsep)
+    assert library_path[:2] == [str(source_root / "prefix/lib"), report["casadi"]["library_dir"]]
+    assert report["ldd"]["dependencies"] == [{
+        "path": str(dependency.resolve()), "sha256": _sha(dependency.read_bytes()),
+    }]
+    assert calls[0][0] == "/usr/bin/ldd"
+    assert calls[1][0] == sys.executable
+    assert "-u" in calls[1] and "-X" in calls[1] and "faulthandler" in calls[1]
+    assert len(calls) == 2
+    assert all("cmake" not in command[0] for command in calls)
+    import_code = calls[1][calls[1].index("-c") + 1]
+    assert str(source_root / "python/pybammsolvers/__init__.py") in import_code
+    assert str(next(source_root.glob("python/pybammsolvers/idaklu*.so")).resolve()) in import_code
+    assert all(marker in (output / "import.log").read_text(encoding="utf-8")
+               for marker in ("before_import", "after_import", "after_version", "after_property"))
+    assert import_count() == 1
+    assert not (output / "build_manifest.json").exists()
+
+
+def test_import_diagnostic_refuses_existing_output(tmp_path, monkeypatch):
+    _, _, _, _, config_path, _, _, calls, _ = _diag_environment(monkeypatch, tmp_path)
+    output = tmp_path / "existing-diagnostic"
+    output.mkdir()
+    sentinel = output / "keep.txt"
+    sentinel.write_text("keep", encoding="utf-8")
+    with pytest.raises(ValueError, match="already exists"):
+        module.main(_import_diag_args(config_path, output))
+    assert calls == []
+    assert sentinel.read_text(encoding="utf-8") == "keep"
+
+
 def test_unapproved_contract_stops_before_source_tools_or_output(tmp_path, monkeypatch):
     contract = {
         "build_approved": False,
