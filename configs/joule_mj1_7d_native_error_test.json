@@ -239,12 +239,27 @@
     }
   },
   "native_backtrace": {
-    "approved": true,
+    "approved": false,
     "authorization": {
       "source": "Explicit user approval call_312170d23a214c1e9e3cc33220c0743e,2026-10-25 Asia/Shanghai",
       "scope": "Develop and execute one CPUcompute/4CPU/1h/no-requeue native GDB backtrace,at most4 allocated core-hours. Start one debugger-owned inferior importing the same SHA-bound39289 extension once;stop at first SIGSEGV,capture at most32 frames per thread and shared-library mappings,then terminate without continue/retry. Preserve39295 inferior library environment,separate GDB private/Guile environment.0configure/build/install,0DFN,0IDASolve/IC,0training;no existing-process attach,no historical budget reuse;success does not authorize DFN."
     },
-    "budget_consumed": false,
+    "budget_consumed": {
+      "slurm_job_id": "39299",
+      "state": "FAILED",
+      "exit_code": "2:0",
+      "termination_kind": "gdb8_shell_disabled_whitespace_argument_rejected",
+      "gdb_invocations": 1,
+      "gdb_returncode": 1,
+      "inferior_starts": 0,
+      "extension_import_checks": 0,
+      "native_backtrace_captured": false,
+      "configures_or_compilations_or_installs": 0,
+      "dfn_or_idasolve_or_ic_or_training": 0,
+      "unused_budget_reusable": false,
+      "retry_or_replacement": false,
+      "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39299/terminal_audit.json"
+    },
     "resources": {
       "partition": "CPUcompute",
       "cpus": 4,

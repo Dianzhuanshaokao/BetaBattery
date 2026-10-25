@@ -267,6 +267,8 @@ def _make_native_backtrace_tree(tmp_path: Path):
     native = config.get("native_backtrace", {})
     original = json.loads((module.PROJECT_ROOT / "configs/joule_mj1_7d_native_error_test.json").read_text())
     native = original["native_backtrace"].copy()
+    native.update(approved=True, authorization={"source": "mock approval", "scope": "mock-only"},
+                  budget_consumed=False)
     native["source_diagnostic_report"] = report_relative.as_posix()
     native["source_diagnostic_report_sha256"] = _sha(report_path.read_bytes())
     native["gdb_root"] = "scratch/native_error_test_tools/gdb"
@@ -357,12 +359,20 @@ def test_native_backtrace_success_is_one_run_with_isolated_environments(tmp_path
     assert report["extension_import_verified"] is False
     assert report["physical_acceptance"] is False
     assert report["gdb_environment"]["PYTHONDONTWRITEBYTECODE"] == "1"
+    source_command = report["source_import_command"]
+    code_bytes = source_command[-1].encode("utf-8")
+    script = Path(report["import_check_script"]["path"])
+    assert script.read_bytes() == code_bytes
+    assert report["import_check_script"]["sha256"] == _sha(code_bytes)
+    assert report["inferior_command"] == source_command[:-2] + [str(script)]
     assert len(calls) == 1
     command, cwd, env = calls[0]
     assert cwd == output
     assert command[:4] == [str(gdb_binary), "--nx", "--nh", "--batch"]
     assert f"--data-directory={gdb_root / 'share/gdb'}" in command
-    assert command[command.index("--args") + 1:] == report["source_import_command"]
+    inferior_argv = command[command.index("--args") + 1:]
+    assert inferior_argv == report["inferior_command"]
+    assert all(not any(character.isspace() for character in argument) for argument in inferior_argv)
     assert env["LD_LIBRARY_PATH"] == str(gdb_root / "lib")
     assert env["GUILE_LOAD_PATH"] == str(gdb_root / "share/guile/2.0")
     assert env["GUILE_LOAD_COMPILED_PATH"] == str(gdb_root / "lib/guile/2.0/ccache")

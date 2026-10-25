@@ -460,9 +460,14 @@ def _main_native_backtrace(args, config: dict) -> None:
     gdb_env["GUILE_AUTO_COMPILE"] = "0"
     gdb_env["PYTHONDONTWRITEBYTECODE"] = "1"
     gdb_env.pop("PYTHONPATH", None)
+    source_import_command = source_report["import"]["command"]
+    import_code_bytes = source_import_command[-1].encode("utf-8")
+    import_script = output / "import_check.py"
+    import_script.write_bytes(import_code_bytes)
+    inferior_command = source_import_command[:-2] + [str(import_script)]
     gdb_command = [str(inputs["gdb_binary"]), "--nx", "--nh", "--batch",
         f"--data-directory={gdb_root / 'share/gdb'}", "-x", str(commands_file),
-        "--args", *source_report["import"]["command"]]
+        "--args", *inferior_command]
     report_path = output / "native_backtrace.json"
     report = {"schema_version": 1, "purpose": "39289_native_backtrace", "status": "prepared",
         "authorization": diagnostic["authorization"], "resources": diagnostic["resources"],
@@ -473,7 +478,11 @@ def _main_native_backtrace(args, config: dict) -> None:
             "path": str(inputs["audit"]), "sha256": config["import_diagnostic"]["source_terminal_audit_sha256"]},
         "artifact_sha256": config["import_diagnostic"]["artifact_sha256"],
         "source_dependency_sha256": source_report["ldd"]["dependencies"],
-        "source_import_command": source_report["import"]["command"],
+        "source_import_command": source_import_command,
+        "inferior_command": inferior_command,
+        "import_check_script": {"path": str(import_script), "sha256": _sha256(import_code_bytes),
+                                "size_bytes": len(import_code_bytes)},
+        "command_derivation": "replace source -c code pair with script path; preserve the exact UTF-8 code bytes",
         "gdb": {"root": str(gdb_root), "tree_sha256": diagnostic["gdb_tree_sha256"],
                 "binary": str(inputs["gdb_binary"]), "binary_sha256": diagnostic["gdb_binary_sha256"],
                 "data_directory": str(gdb_root / "share/gdb")},
