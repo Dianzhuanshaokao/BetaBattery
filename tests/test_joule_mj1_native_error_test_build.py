@@ -164,7 +164,10 @@ def test_unapproved_contract_stops_before_source_tools_or_output(tmp_path, monke
     assert not output.exists()
 
 
-def test_approved_build_is_pinned_bounded_and_does_not_install_or_solve(tmp_path, monkeypatch):
+@pytest.mark.parametrize("import_returncode", [0, -11])
+def test_approved_build_is_pinned_bounded_and_does_not_install_or_solve(
+    tmp_path, monkeypatch, import_returncode
+):
     project, config, config_path, patch, source_manifest, blobs, cmake, ninja, mkl_library, pybind_dir, roots = _make_contract_tree(tmp_path)
     monkeypatch.setattr(module, "PROJECT_ROOT", project)
     cc, cxx = _slurm_environment(monkeypatch, tmp_path / "fake_compilers")
@@ -192,9 +195,10 @@ def test_approved_build_is_pinned_bounded_and_does_not_install_or_solve(tmp_path
     library.parent.mkdir()
     library.write_bytes(b"mock dependency")
     extension_dir = None
+    import_calls = 0
 
     def fake_run(command, *, cwd=None, text=False, capture_output=False, stdout=None, stderr=None, check=False, env=None):
-        nonlocal extension_dir
+        nonlocal extension_dir, import_calls
         command = [str(item) for item in command]
         calls.append((command, Path(cwd) if cwd else None))
         if command and Path(command[0]) == cmake and ("-S" in command or "--build" in command):
@@ -248,12 +252,15 @@ def test_approved_build_is_pinned_bounded_and_does_not_install_or_solve(tmp_path
             return SimpleNamespace(returncode=0, stdout="", stderr="")
         if command and command[0] == "/usr/bin/ldd":
             return SimpleNamespace(returncode=0, stdout=f"libmkl_rt.so => {library} (0x0)\n", stderr="")
+        if command and command[0] == sys.executable and command[1:2] == ["-c"]:
+            import_calls += 1
+            return SimpleNamespace(returncode=import_returncode, stdout="", stderr="")
         if stdout is not None:
             return SimpleNamespace(returncode=0, stdout="", stderr="")
         raise AssertionError(f"unexpected subprocess command: {command}")
 
     monkeypatch.setattr(module.subprocess, "run", fake_run)
-    result = module.main([
+    argv = [
         "--config", str(config_path),
         "--pybammsolvers-root", str(roots["pybammsolvers"]),
         "--sundials-root", str(roots["sundials"]),
@@ -262,9 +269,22 @@ def test_approved_build_is_pinned_bounded_and_does_not_install_or_solve(tmp_path
         "--ninja", str(ninja),
         "--pybind11-dir", str(pybind_dir),
         "--output-dir", str(output),
-    ])
+    ]
+
+    if import_returncode:
+        with pytest.raises(RuntimeError, match=f"returncode={import_returncode}") as caught:
+            module.main(argv)
+        check_log = output / "logs/extension-import-property-check.log"
+        assert f"returncode: {import_returncode}" in check_log.read_text(encoding="utf-8")
+        assert f"returncode={import_returncode}" in str(caught.value)
+        assert import_calls == 1
+        assert not (output / "build_manifest.json").exists()
+        return
+
+    result = module.main(argv)
 
     assert result == 0
+    assert import_calls == 1
     assert (output / "README.md").exists()
     assert (output / "python/pybammsolvers/__init__.py").exists()
     assert (output / "python/pybammsolvers/idaklu.cpython-test.so").exists()

@@ -412,10 +412,13 @@ def _main_build(args, config: dict) -> None:
     with check_log.open("w", encoding="utf-8") as stream:
         result = subprocess.run([sys.executable, "-c", import_code], env=import_env,
                                 stdout=stream, stderr=subprocess.STDOUT, text=True, check=False)
+        stream.write(f"\nreturncode: {result.returncode}\n")
     records.append({"argv": [sys.executable, "-c", import_code], "cwd": str(output),
                     "log": str(check_log), "purpose": "import/version/property check; no solver call"})
     if result.returncode:
-        raise RuntimeError(f"extension import/property check failed; see {check_log}")
+        raise RuntimeError(
+            f"extension import/property check failed with returncode={result.returncode}; see {check_log}"
+        )
 
     ldd_text = str(_capture([str(tools["ldd"]), str(extension)], records, env=import_env))
     dependencies = []
