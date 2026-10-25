@@ -60,6 +60,7 @@ OBSERVER = {
 BUILD_BACKEND = dict(compiler_module="gnu9/9.3.0", blas_lapack_module="mkl/2020.4",
     blas_vendor="Intel10_64lp_seq", blas_integer_size=4, python_major_minor="3.11",
     casadi_version="3.7.2", sundials_index_size=32, generator="Ninja",
+    lapack_discovery="explicit_mkl_gnu_lp64_hint",
     old_wheel_binary_equivalence_verified=False)
 
 
@@ -110,7 +111,7 @@ def _validate_contract(config: dict) -> None:
             or config.get("ninja_version") != NINJA_VERSION):
         raise ValueError("CMake, Ninja, or pybind11 version differs from the pinned tools")
     for key in ("patch_sha256", "source_manifest_sha256", "cmake_sha256", "pybind11_tree_sha256",
-                "ninja_sha256"):
+                "ninja_sha256", "lapack_probe_library_sha256"):
         value = config.get(key)
         if type(value) is not str or len(value) != 64 or any(ch not in "0123456789abcdef" for ch in value):
             raise ValueError(f"{key} must be a lowercase SHA-256 digest")
@@ -223,6 +224,17 @@ def _toolchain(args, config: dict, records: list[dict]) -> dict:
     if ninja_text != config["ninja_version"]:
         raise ValueError("Ninja version differs")
 
+    mklroot_value = os.environ.get("MKLROOT")
+    if not mklroot_value:
+        raise ValueError("MKLROOT is required for the pinned GNU LP64 LAPACK probe")
+    mklroot = Path(mklroot_value).resolve(strict=True)
+    lapack_probe_library = (mklroot / "lib/intel64/libmkl_gf_lp64.so").resolve(strict=True)
+    if not lapack_probe_library.is_file():
+        raise ValueError("MKLROOT does not contain lib/intel64/libmkl_gf_lp64.so")
+    lapack_probe_sha = _file_sha256(lapack_probe_library)
+    if lapack_probe_sha != config["lapack_probe_library_sha256"]:
+        raise ValueError("GNU LP64 MKL LAPACK probe library SHA differs")
+
     cc = shutil.which(os.environ.get("CC", "cc"))
     cxx = shutil.which(os.environ.get("CXX", "c++"))
     ldd = shutil.which("ldd")
@@ -242,6 +254,8 @@ def _toolchain(args, config: dict, records: list[dict]) -> dict:
     casadi_dir = Path(metadata.distribution("casadi").locate_file("casadi")).resolve(strict=True)
     return {"cmake": cmake, "cmake_version": config["cmake_version"],
             "ninja": ninja, "ninja_version": config["ninja_version"], "ninja_sha256": ninja_sha,
+            "lapack_probe_library": lapack_probe_library,
+            "lapack_probe_library_sha256": lapack_probe_sha,
             "pybind_dir": pybind_dir, "pybind_version": config["pybind11_version"],
             "pybind_tree_sha256": tree_sha, "cc": Path(cc).resolve(), "cxx": Path(cxx).resolve(),
             "compiler_versions": compiler_versions, "casadi_version": casadi,
@@ -354,6 +368,7 @@ def _main_build(args, config: dict) -> None:
         "-DBUILD_BENCHMARKS=OFF", "-DSUNDIALS_ENABLE_EXTERNAL_ADDONS=OFF",
         "-DENABLE_OPENMP=ON", "-DENABLE_KLU=ON", "-DENABLE_LAPACK=ON",
         "-DBLA_VENDOR=Intel10_64lp_seq", "-DBLA_SIZEOF_INTEGER=4",
+        f"-DLAPACK_mkl_lapack_LIBRARY:FILEPATH={tools['lapack_probe_library']}",
         f"-DSuiteSparse_ROOT={prefix}", f"-DCMAKE_PREFIX_PATH={prefix}",
         f"-DKLU_INCLUDE_DIR={prefix / 'include/suitesparse'}", f"-DKLU_LIBRARY_DIR={prefix / 'lib'}",
     ]
@@ -424,6 +439,8 @@ def _main_build(args, config: dict) -> None:
                       "sha256": config["cmake_sha256"]},
             "ninja": {"path": str(tools["ninja"]), "version": tools["ninja_version"],
                       "sha256": tools["ninja_sha256"]},
+            "lapack_probe_library": {"path": str(tools["lapack_probe_library"]),
+                                     "sha256": tools["lapack_probe_library_sha256"]},
             "pybind11": {"cmake_dir": str(tools["pybind_dir"]), "version": config["pybind11_version"],
                          "tree_sha256": config["pybind11_tree_sha256"]},
             "python": {"path": sys.executable, "version": sys.version.split()[0]},

@@ -70,6 +70,9 @@ def _make_contract_tree(tmp_path: Path):
     ninja = tmp_path / "tools/ninja"
     ninja.write_bytes(b"fake pinned ninja binary")
     ninja.chmod(0o755)
+    mkl_library = tmp_path / "tools/mkl/lib/intel64/libmkl_gf_lp64.so"
+    mkl_library.parent.mkdir(parents=True)
+    mkl_library.write_bytes(b"fake pinned GNU LP64 MKL LAPACK library")
     pybind_dir = tmp_path / "tools/pybind11/share/cmake/pybind11"
     pybind_dir.mkdir(parents=True)
     (pybind_dir / "pybind11Config.cmake").write_text("# fake config\n", encoding="utf-8")
@@ -108,12 +111,14 @@ def _make_contract_tree(tmp_path: Path):
         "cmake_sha256": _sha(cmake.read_bytes()),
         "ninja_version": NINJA_VERSION,
         "ninja_sha256": _sha(ninja.read_bytes()),
+        "lapack_probe_library_sha256": _sha(mkl_library.read_bytes()),
         "pybind11_version": "3.0.1",
         "pybind11_tree_sha256": _tree_sha(pybind_dir.parents[2]),
     }
     config_path = tmp_path / "build_contract.json"
     config_path.write_text(json.dumps(config), encoding="utf-8")
-    return project, config, config_path, patch, source_manifest, source_blobs, cmake, ninja, pybind_dir, roots
+    return (project, config, config_path, patch, source_manifest, source_blobs,
+            cmake, ninja, mkl_library, pybind_dir, roots)
 
 
 def _slurm_environment(monkeypatch, compiler_dir: Path | None = None):
@@ -160,9 +165,10 @@ def test_unapproved_contract_stops_before_source_tools_or_output(tmp_path, monke
 
 
 def test_approved_build_is_pinned_bounded_and_does_not_install_or_solve(tmp_path, monkeypatch):
-    project, config, config_path, patch, source_manifest, blobs, cmake, ninja, pybind_dir, roots = _make_contract_tree(tmp_path)
+    project, config, config_path, patch, source_manifest, blobs, cmake, ninja, mkl_library, pybind_dir, roots = _make_contract_tree(tmp_path)
     monkeypatch.setattr(module, "PROJECT_ROOT", project)
     cc, cxx = _slurm_environment(monkeypatch, tmp_path / "fake_compilers")
+    monkeypatch.setenv("MKLROOT", str(mkl_library.parents[2]))
     monkeypatch.setattr(module.metadata, "version", lambda package: "3.7.2" if package == "casadi" else "0")
     monkeypatch.setattr(module, "sys", SimpleNamespace(
         version_info=SimpleNamespace(major=3, minor=11), executable=sys.executable,
@@ -271,6 +277,9 @@ def test_approved_build_is_pinned_bounded_and_does_not_install_or_solve(tmp_path
         "path": str(ninja.resolve()), "version": NINJA_VERSION,
         "sha256": _sha(ninja.read_bytes()),
     }
+    assert manifest["tools"]["lapack_probe_library"] == {
+        "path": str(mkl_library.resolve()), "sha256": _sha(mkl_library.read_bytes()),
+    }
     cmake_commands = [command for command, _ in calls if command and Path(command[0]) == cmake and "-S" in command]
     assert len(cmake_commands) == 3
     for command in cmake_commands:
@@ -282,6 +291,12 @@ def test_approved_build_is_pinned_bounded_and_does_not_install_or_solve(tmp_path
         if command and Path(command[0]) == cmake and "--build" in command
     )
     sundials = next(command for command in cmake_commands if str(output / "source/sundials") in command)
+    lapack_hint = f"-DLAPACK_mkl_lapack_LIBRARY:FILEPATH={mkl_library.resolve()}"
+    assert lapack_hint in sundials
+    assert not any(argument.startswith("-DLAPACK_WORKS=") for argument in sundials)
+    assert not any(argument.startswith("-DLAPACK_LIBRARIES=") for argument in sundials)
+    assert "-DENABLE_LAPACK=ON" in sundials
+    assert "-DENABLE_LAPACK=OFF" not in sundials
     for expected in (
         "-DSUNDIALS_INDEX_SIZE=32", "-DENABLE_KLU=ON", "-DENABLE_OPENMP=ON",
         "-DENABLE_LAPACK=ON", "-DBUILD_IDAS=ON", "-DBUILD_IDA=OFF",

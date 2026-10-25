@@ -6,12 +6,38 @@
     "date": "2026-10-25 Asia/Shanghai",
     "scope": "Isolated native error-test observer method, patch and interface code development only. Compilation jobs, DFN solves and training require separate authorization."
   },
-  "build_approved": true,
+  "build_approved": false,
   "build_authorization": {
     "source": "Explicit user approval call_d7651dc3cd154ea1918694c7747c9e38,2026-10-25 Asia/Shanghai",
     "scope": "One new independent CPUcompute/4CPU/4h/no-requeue isolated build,at most16 allocated core-hours,using reviewed Git apply and SHA-frozen explicit Ninja. Fixed source/patch/GNU9/MKL/tool SHA;each of3stages configured/built once,one import/version/property check;original pp retained.0DFN,0IDASolve/IC,0training.First failure stops,no retry,no reuse of39276 or other budgets;success does not release later DFN."
   },
-  "budget_consumed": false,
+  "budget_consumed": {
+    "slurm_job_id": "39283",
+    "state": "FAILED",
+    "exit_code": "2:0",
+    "termination_kind": "sundials_configure_lapack_not_found",
+    "source_exports": 3,
+    "patch_applications": 1,
+    "configures": {
+      "suitesparse": 1,
+      "sundials": 1,
+      "pybammsolvers": 0
+    },
+    "builds": {
+      "suitesparse": 1,
+      "sundials": 0,
+      "pybammsolvers": 0
+    },
+    "installs": {
+      "suitesparse": 1,
+      "sundials": 0
+    },
+    "extension_import_checks": 0,
+    "dfn_or_idasolve_or_ic_or_training": 0,
+    "unused_budget_reusable": false,
+    "retry_or_replacement": false,
+    "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/terminal_audit.json"
+  },
   "source_commits": {
     "pybammsolvers": "6134cd973b06498bd54d0399cb41fa84f9d493c9",
     "sundials": "e941546af1a5b5e492dcac0a1872540e9961c556",
@@ -67,10 +93,11 @@
     "casadi_version": "3.7.2",
     "sundials_index_size": 32,
     "old_wheel_binary_equivalence_verified": false,
-    "generator": "Ninja"
+    "generator": "Ninja",
+    "lapack_discovery": "explicit_mkl_gnu_lp64_hint"
   },
   "limitations": [
-    "No compilation or native observation has been verified.",
+    "SuiteSparse compiled and installed in39283;SUNDIALS configure failed. Full native extension build and observation remain unverified.",
     "The original installed environment is retained.",
     "First-step C++ exceptions before Solution construction do not expose a Solution snapshot; original exception path is preserved.",
     "The new dependency build, including MKL rather than the old wheel bundled OpenBLAS, is not asserted numerically or binary equivalent to the old wheel."
@@ -99,5 +126,6 @@
       },
       "execution_commit": "cc499db"
     }
-  ]
+  ],
+  "lapack_probe_library_sha256": "e350bb11f7fed765adedbc1dbd209b42a2f3018f8728c65e07304205b638b876"
 }
