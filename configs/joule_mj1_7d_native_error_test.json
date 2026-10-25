@@ -6,38 +6,12 @@
     "date": "2026-10-25 Asia/Shanghai",
     "scope": "Isolated native error-test observer method, patch and interface code development only. Compilation jobs, DFN solves and training require separate authorization."
   },
-  "build_approved": false,
+  "build_approved": true,
   "build_authorization": {
-    "source": "Explicit user approval call_d7651dc3cd154ea1918694c7747c9e38,2026-10-25 Asia/Shanghai",
-    "scope": "One new independent CPUcompute/4CPU/4h/no-requeue isolated build,at most16 allocated core-hours,using reviewed Git apply and SHA-frozen explicit Ninja. Fixed source/patch/GNU9/MKL/tool SHA;each of3stages configured/built once,one import/version/property check;original pp retained.0DFN,0IDASolve/IC,0training.First failure stops,no retry,no reuse of39276 or other budgets;success does not release later DFN."
+    "source": "Explicit user approval call_a6b844959f3d4339a964409e86de7540,2026-10-25 Asia/Shanghai",
+    "scope": "One new independent CPUcompute/4CPU/4h/no-requeue isolated build,at most16 allocated core-hours. All3 stages configure/build once,one import/version/property check. Only SHA-frozen same MKL GNU LP64 LAPACK library discovery hint added;real link checks,source/patch/backend and original pp retained. Fresh native_build/<SlurmJobID> output.0DFN,0IDASolve/IC,0training.First failure stops,no retry,no reuse of39276/39283 or other budgets;success does not authorize later DFN."
   },
-  "budget_consumed": {
-    "slurm_job_id": "39283",
-    "state": "FAILED",
-    "exit_code": "2:0",
-    "termination_kind": "sundials_configure_lapack_not_found",
-    "source_exports": 3,
-    "patch_applications": 1,
-    "configures": {
-      "suitesparse": 1,
-      "sundials": 1,
-      "pybammsolvers": 0
-    },
-    "builds": {
-      "suitesparse": 1,
-      "sundials": 0,
-      "pybammsolvers": 0
-    },
-    "installs": {
-      "suitesparse": 1,
-      "sundials": 0
-    },
-    "extension_import_checks": 0,
-    "dfn_or_idasolve_or_ic_or_training": 0,
-    "unused_budget_reusable": false,
-    "retry_or_replacement": false,
-    "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/terminal_audit.json"
-  },
+  "budget_consumed": false,
   "source_commits": {
     "pybammsolvers": "6134cd973b06498bd54d0399cb41fa84f9d493c9",
     "sundials": "e941546af1a5b5e492dcac0a1872540e9961c556",
@@ -125,6 +99,40 @@
         "scope": "One independent CPUcompute/4CPU/4h/no-requeue isolated build,at most16 allocated core-hours. Pinned sources/tools/SHA;minimal SuiteSparse,IDAS,and extension each configured/built once;one import/version/property check. 0 DFN,0 IDASolve/IC,0 training. GNU9 and MKL LP64 sequential;no binary/numerical equivalence claim to the old OpenBLAS wheel;private native_build output and original pp retained. First failure stops,no retry or historical budget reuse;success does not authorize DFN observation."
       },
       "execution_commit": "cc499db"
+    },
+    {
+      "budget_consumed": {
+        "slurm_job_id": "39283",
+        "state": "FAILED",
+        "exit_code": "2:0",
+        "termination_kind": "sundials_configure_lapack_not_found",
+        "source_exports": 3,
+        "patch_applications": 1,
+        "configures": {
+          "suitesparse": 1,
+          "sundials": 1,
+          "pybammsolvers": 0
+        },
+        "builds": {
+          "suitesparse": 1,
+          "sundials": 0,
+          "pybammsolvers": 0
+        },
+        "installs": {
+          "suitesparse": 1,
+          "sundials": 0
+        },
+        "extension_import_checks": 0,
+        "dfn_or_idasolve_or_ic_or_training": 0,
+        "unused_budget_reusable": false,
+        "retry_or_replacement": false,
+        "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/terminal_audit.json"
+      },
+      "build_authorization": {
+        "source": "Explicit user approval call_d7651dc3cd154ea1918694c7747c9e38,2026-10-25 Asia/Shanghai",
+        "scope": "One new independent CPUcompute/4CPU/4h/no-requeue isolated build,at most16 allocated core-hours,using reviewed Git apply and SHA-frozen explicit Ninja. Fixed source/patch/GNU9/MKL/tool SHA;each of3stages configured/built once,one import/version/property check;original pp retained.0DFN,0IDASolve/IC,0training.First failure stops,no retry,no reuse of39276 or other budgets;success does not release later DFN."
+      },
+      "execution_commit": "00cc5ac5621ab018ad048a59112f1fa0dae0ad98"
     }
   ],
   "lapack_probe_library_sha256": "e350bb11f7fed765adedbc1dbd209b42a2f3018f8728c65e07304205b638b876"

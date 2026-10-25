@@ -1,6 +1,6 @@
 {
   "kind": "cell_1_native_error_test_observer_readiness",
-  "status": "39283_FAILED_budget_closed;LAPACK_hint_candidate_mock_verified;new_build_authorization_required",
+  "status": "new_independent_LAPACK_hint_build_approved;submission_pending",
   "method_approval": "explicit user approval call_01b7f0b8464b48dfa085111dad049027,2026-10-25 Asia/Shanghai",
   "contract": "configs/joule_mj1_7d_native_error_test.json",
   "source_verification": {
@@ -182,41 +182,33 @@
     "documentation_layout_tests_passed": 3
   },
   "build_decision": {
-    "decision": "approved_new_corrected_build",
-    "source": "explicit user approval call_d7651dc3cd154ea1918694c7747c9e38",
-    "date": "2026-10-25 Asia/Shanghai",
-    "scope": "One new independent CPUcompute/4CPU/4h/no-requeue isolated build,at most16 allocated core-hours,using reviewed Git apply and SHA-frozen explicit Ninja. Fixed source/patch/GNU9/MKL/tool SHA;each of3stages configured/built once,one import/version/property check;original pp retained.0DFN,0IDASolve/IC,0training.First failure stops,no retry,no reuse of39276 or other budgets;success does not release later DFN.",
+    "decision": "approved_new_LAPACK_hint_build",
+    "source": "Explicit user approval call_a6b844959f3d4339a964409e86de7540,2026-10-25 Asia/Shanghai",
+    "scope": "One new independent CPUcompute/4CPU/4h/no-requeue isolated build,at most16 allocated core-hours. All3 stages configure/build once,one import/version/property check. Only SHA-frozen same MKL GNU LP64 LAPACK library discovery hint added;real link checks,source/patch/backend and original pp retained. Fresh native_build/<SlurmJobID> output.0DFN,0IDASolve/IC,0training.First failure stops,no retry,no reuse of39276/39283 or other budgets;success does not authorize later DFN.",
     "previous_decision": {
-      "decision": "reauthorized_by_user",
-      "source": "explicit user message: 重新授权",
+      "decision": "approved_new_corrected_build",
+      "source": "explicit user approval call_d7651dc3cd154ea1918694c7747c9e38",
       "date": "2026-10-25 Asia/Shanghai",
-      "scope": "One independent CPUcompute/4CPU/4h/no-requeue isolated build,at most16 allocated core-hours. Pinned sources/tools/SHA;minimal SuiteSparse,IDAS,and extension each configured/built once;one import/version/property check. 0 DFN,0 IDASolve/IC,0 training. GNU9 and MKL LP64 sequential;no binary/numerical equivalence claim to the old OpenBLAS wheel;private native_build output and original pp retained. First failure stops,no retry or historical budget reuse;success does not authorize DFN observation.",
+      "scope": "One new independent CPUcompute/4CPU/4h/no-requeue isolated build,at most16 allocated core-hours,using reviewed Git apply and SHA-frozen explicit Ninja. Fixed source/patch/GNU9/MKL/tool SHA;each of3stages configured/built once,one import/version/property check;original pp retained.0DFN,0IDASolve/IC,0training.First failure stops,no retry,no reuse of39276 or other budgets;success does not release later DFN.",
       "previous_decision": {
-        "decision": "deferred_by_user",
-        "source": "explicit user reply call_7be1f23cfb584598997fe3975997d06f",
+        "decision": "reauthorized_by_user",
+        "source": "explicit user message: 重新授权",
         "date": "2026-10-25 Asia/Shanghai",
-        "scope": "Compilation deferred; existing method/code approval retained. No build job, DFN solve or training authorized."
+        "scope": "One independent CPUcompute/4CPU/4h/no-requeue isolated build,at most16 allocated core-hours. Pinned sources/tools/SHA;minimal SuiteSparse,IDAS,and extension each configured/built once;one import/version/property check. 0 DFN,0 IDASolve/IC,0 training. GNU9 and MKL LP64 sequential;no binary/numerical equivalence claim to the old OpenBLAS wheel;private native_build output and original pp retained. First failure stops,no retry or historical budget reuse;success does not authorize DFN observation.",
+        "previous_decision": {
+          "decision": "deferred_by_user",
+          "source": "explicit user reply call_7be1f23cfb584598997fe3975997d06f",
+          "date": "2026-10-25 Asia/Shanghai",
+          "scope": "Compilation deferred; existing method/code approval retained. No build job, DFN solve or training authorized."
+        },
+        "authorized_job": "39276",
+        "execution_status": "FAILED;budget_closed"
       },
-      "authorized_job": "39276",
+      "authorized_job": "39283",
       "execution_status": "FAILED;budget_closed"
-    },
-    "authorized_job": "39283",
-    "execution_status": "FAILED;budget_closed"
+    }
   },
   "last_build_terminal_audit": "native_build/terminal_audit.json",
-  "current_execution": {
-    "slurm_job_id": "39283",
-    "observed_state": "FAILED",
-    "node": "c4",
-    "allocated_cpus": 4,
-    "requeue": 0,
-    "restarts": 0,
-    "execution_commit": "00cc5ac",
-    "source": "scontrol and sacct actual output;not inferred from files",
-    "exit_code": "2:0",
-    "elapsed_seconds": 1037,
-    "budget_closed": true
-  },
   "preparation_scope": {
     "compilations": 0,
     "cmake_configures": 0,
@@ -232,7 +224,20 @@
     "probe_library_sha256": "e350bb11f7fed765adedbc1dbd209b42a2f3018f8728c65e07304205b638b876",
     "mock_tests_passed": 5,
     "real_configure_or_link_test_passed": false,
-    "new_build_authorized": false,
+    "new_build_authorized": true,
     "output_layout": "native_build/<SLURM_JOB_ID>;39283 root retained unchanged"
+  },
+  "last_execution": {
+    "slurm_job_id": "39283",
+    "observed_state": "FAILED",
+    "node": "c4",
+    "allocated_cpus": 4,
+    "requeue": 0,
+    "restarts": 0,
+    "execution_commit": "00cc5ac",
+    "source": "scontrol and sacct actual output;not inferred from files",
+    "exit_code": "2:0",
+    "elapsed_seconds": 1037,
+    "budget_closed": true
   }
 }
