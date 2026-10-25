@@ -239,12 +239,29 @@
     }
   },
   "native_backtrace": {
-    "approved": true,
+    "approved": false,
     "authorization": {
       "source": "Explicit user approval call_0496efa59c534e2e83ac7700141ae9a3,2026-10-25 Asia/Shanghai",
       "scope": "One new independent CPUcompute/c4/4CPU/1h/no-requeue native backtrace,at most4 allocated core-hours. Same SHA-bound39289 extension,Python flags,cwd semantics and39295 library environment;one GDB-owned inferior/import. Replace source -c argument only by run-owned script containing identical UTF8 code bytes. Stop at firstSIGSEGV,collect at most32frames/thread andshared-library mappings,then quit without continue/attach/retry.0configure/build/install,0DFN,0IDASolve/IC,0training;no39299 or historical budget reuse,no overwrite;success does not authorize DFN."
     },
-    "budget_consumed": false,
+    "budget_consumed": {
+      "slurm_job_id": "39301",
+      "state": "COMPLETED",
+      "exit_code": "0:0",
+      "termination_kind": "native_backtrace_captured_inferior_sigsegv",
+      "gdb_invocations": 1,
+      "gdb_returncode": 0,
+      "inferior_starts": 1,
+      "extension_import_checks": 1,
+      "inferior_signal": "SIGSEGV",
+      "native_backtrace_captured": true,
+      "extension_import_verified": false,
+      "configures_or_compilations_or_installs": 0,
+      "dfn_or_idasolve_or_ic_or_training": 0,
+      "unused_budget_reusable": false,
+      "retry_or_replacement": false,
+      "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39301/terminal_audit.json"
+    },
     "resources": {
       "partition": "CPUcompute",
       "cpus": 4,
