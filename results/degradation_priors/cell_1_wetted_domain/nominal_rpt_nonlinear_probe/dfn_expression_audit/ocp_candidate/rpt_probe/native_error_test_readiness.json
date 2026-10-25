@@ -1,6 +1,6 @@
 {
   "kind": "cell_1_native_error_test_observer_readiness",
-  "status": "39301_backtrace_captured_budget_closed;weakABS_export_candidate_method_and_budget_pending",
+  "status": "39302_localized_export_candidate_RUNNING;source_preparation",
   "method_approval": "explicit user approval call_01b7f0b8464b48dfa085111dad049027,2026-10-25 Asia/Shanghai",
   "contract": "configs/joule_mj1_7d_native_error_test.json",
   "source_verification": {
@@ -41,7 +41,7 @@
       "uncaptured native flag omitted:1 failure;preserve call/flags without vectors"
     ],
     "historical_combined_checks_passed": 225,
-    "current_changed_build_entry_checks_passed": 21,
+    "current_changed_build_entry_checks_passed": 28,
     "unchanged_220_checks_reused_without_repeat": true,
     "native_code_scope": "39289 compiled/linked the observer extension;one import/property check failed;no IDASolve/IC/DFN/native snapshot collection",
     "native_observer_compiled": true,
@@ -104,10 +104,10 @@
     "src/degradation/joule_mj1_idaklu_diagnostic.py": "58b3127e4c2f753f55198a7f09f4a7629ceccd114823b32c5364475b1c1709dc",
     "src/degradation/joule_mj1_idas_error_test.patch": "6229d5c68d77cd95c296be98e758415d1e88449830d35db35e81241448fbf89a",
     "src/degradation/joule_mj1_idas_error_test_sources.sha256": "3730e53ad3229258d5206bdacbbfff8034b46c8ae4a69b8060d13ca5d2c326ac",
-    "configs/joule_mj1_7d_native_error_test.json": "cfab52cde1676771f162f7bb7a4b69164680b332d7ceafdbf43e62e78b1b9a85",
+    "configs/joule_mj1_7d_native_error_test.json": "1c52f4476fd0762f306cd47bc76de541ccff7c367a463876d64cbef6d70a9abf",
     "slurm/joule_mj1_native_error_test_build.sbatch": "8fd67bb8bd7af1431087b4a667e3782a47433ac9ce49fd7d7ea69d15822c99c1",
-    "scripts/joule_mj1_native_error_test_build.py": "1e69c7f25582471deae917f6e9744574193117bd50c96f411816cc039ac3979a",
-    "tests/test_joule_mj1_native_error_test_build.py": "afbded40a4b88c1c9b91ac737fa6666df36efa6e2437461d98eac0e23b789b09",
+    "scripts/joule_mj1_native_error_test_build.py": "e7b42fdfbe8c6e2fd30bd4b51656d9799dc73108174d67cbbfa3173f9899645d",
+    "tests/test_joule_mj1_native_error_test_build.py": "007bae458a97541d710651bfaaea50d1e47136c48ae449d77d917bd99782267e",
     "tests/test_joule_mj1_idas_error_test.py": "2477ee50d8a07eb93c80fcd8aaee4310b14787956b514f5f3b90f1cc0685d238",
     "tests/test_joule_mj1_idaklu_diagnostic.py": "442be927781d4cbce531a07ac41e88a6bcc7c62faabfab8e5c45227a7e85eb3e",
     ".gitattributes": "233175f45f78cfcc3d6a84856065dd24412b1f3efddc105defcf347215fc2a23"
@@ -248,13 +248,6 @@
   },
   "last_execution": {
     "slurm_job_id": "39301",
-    "observed_state": "SUBMITTED",
-    "execution_commit": "bf188d70992d7725ac1dc735757d6073db86fcf1",
-    "output_dir": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39301",
-    "source": "single sbatch --parsable successful output"
-  },
-  "current_execution": {
-    "slurm_job_id": "39301",
     "observed_state": "COMPLETED",
     "exit_code": "0:0",
     "elapsed_seconds": 7,
@@ -266,6 +259,17 @@
     "execution_commit": "bf188d70992d7725ac1dc735757d6073db86fcf1",
     "output_dir": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39301",
     "source": "scontrol+sacct terminal output"
+  },
+  "current_execution": {
+    "slurm_job_id": "39302",
+    "observed_state": "RUNNING",
+    "execution_commit": "9c04f63445fb5216419504053dbb9c5d24a02cb0",
+    "node": "c4",
+    "allocated_cpus": 4,
+    "requeue": 0,
+    "restarts": 0,
+    "output_dir": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302",
+    "source": "Luna scontrol+sacct initial output"
   },
   "import_returncode_correction": {
     "mock_tests_passed": 6,
@@ -386,7 +390,7 @@
     "39301_import_code_bytes_preserved": true
   },
   "next_proposal": {
-    "status": "method_and_execution_not_authorized",
+    "status": "approved_and_submitted39302",
     "kind": "localize12_zero_weakABS_exports_in_existing_three_stage_isolated_build",
     "input_audit": "native_build/39301/native_linkage_audit.json",
     "resources": {
@@ -438,5 +442,17 @@
     "gdb_tool_tree_unchanged_after_run": true,
     "closed_cli_refused_without_output": true
   },
-  "verification_scope_this_turn": "Contract/SHA/script-byte audits,actual39301 stack/mappings,read-onlyELF tools,closedCLI anddocumentation checks;21 unchanged code tests reused,not rerun"
+  "verification_scope_this_turn": "Contract/SHA/script-byte audits,actual39301 stack/mappings,read-onlyELF tools,closedCLI anddocumentation checks;21 unchanged code tests reused,not rerun",
+  "symbol_localization_decision": {
+    "source": "explicit user approval call_4e7fa8703c4841be80b8022f1383e957",
+    "status": "39302_RUNNING",
+    "existing_pipeline": true,
+    "static_gate_before_import": true,
+    "production_or_DFN_authorized": false,
+    "implementation_commit": "9c04f63445fb5216419504053dbb9c5d24a02cb0",
+    "mock_tests_passed": 28,
+    "actual_reference_ELF_rejection_oracle_passed": true,
+    "audit_reference_script_SHA_checks_passed": true,
+    "c4_readelf_available": true
+  }
 }

@@ -140,6 +140,31 @@
       "configures_or_compilations_or_native_imports_on_login_node": 0,
       "dfn_or_idasolve_or_ic_or_training": 0,
       "sbatch_return_code": 0
+    },
+    {
+      "kind": "native_error_test_localized_export_build_submission",
+      "execution_commit": "9c04f63445fb5216419504053dbb9c5d24a02cb0",
+      "authorization": "explicit user approval call_4e7fa8703c4841be80b8022f1383e957",
+      "submission_attempted": true,
+      "slurm_job_id": "39302",
+      "output_dir": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302",
+      "sha256": {
+        "configs/joule_mj1_7d_native_error_test.json": "1c52f4476fd0762f306cd47bc76de541ccff7c367a463876d64cbef6d70a9abf",
+        "scripts/joule_mj1_native_error_test_build.py": "e7b42fdfbe8c6e2fd30bd4b51656d9799dc73108174d67cbbfa3173f9899645d",
+        "slurm/joule_mj1_native_error_test_build.sbatch": "8fd67bb8bd7af1431087b4a667e3782a47433ac9ce49fd7d7ea69d15822c99c1",
+        "src/degradation/joule_mj1_idas_error_test.patch": "6229d5c68d77cd95c296be98e758415d1e88449830d35db35e81241448fbf89a",
+        "src/degradation/joule_mj1_idas_error_test_sources.sha256": "3730e53ad3229258d5206bdacbbfff8034b46c8ae4a69b8060d13ca5d2c326ac"
+      },
+      "resource_scope": {
+        "partition": "CPUcompute",
+        "cpus": 4,
+        "time_limit": "04:00:00",
+        "requeue": false,
+        "node": "c4"
+      },
+      "configures_or_compilations_or_native_imports_on_login_node": 0,
+      "dfn_or_idasolve_or_ic_or_training": 0,
+      "sbatch_return_code": 0
     }
   ]
 }

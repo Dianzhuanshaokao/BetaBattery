@@ -117,3 +117,9 @@ Slurm提交使用同一入口的第三参数`import_diagnostic`，同时显式`-
 正确扩展ELF帧地址为0x67cfb/0x5e8d1/0x60d38（PT_LOAD load bias0x146e73924000）；#4对应pybind的replace_newlines_and_squash中substr调用。libstdc++返回点0xeb239之前经PLT0xb6750/GOT0x1edb68查找GLIBCXX_3.4.14的_S_construct符号；新扩展同名项为零值WEAK ABS，原wheel没有该导出。没有读取GOT值或动态绑定决定，所以这是具体可检验风险，不是已确认因果或泛化ABI结论。
 
 实际inferior映射pp的libstdc++.so.6.0.34/libgcc_s，旧独立ldd解析系统6.0.28，二者不可混同。下一候选拟用匿名GNU ld脚本仅局部化已登记12个零weakABS名字，其余导出策略/GNU9/MKL/源码/补丁保持；复用既有三阶段隔离构建入口各执行一次，包含新编译/LTO代码生成，最后一次strip/候选导入及绑定日志，0DFN/IC/训练。该构建方式变更尚未批准或实现，不修改原.so或pp，不宣称数值等价或默认生产可用。
+
+## 已批准的12符号局部化候选
+
+用户已批准同一合同的symbol_localization策略和一次新独立构建：c4/4CPU/4h/no-requeue，三阶段各导出/配置/构建一次，包含新编译及LTO代码生成、原POST_BUILD strip一次；静态验收后候选导入/版本/属性一次，并保留loader绑定日志。源码/patch/GNU9/MKL不变，仅在模块链接时局部化审计的12个名字。原.so、pp及旧预算保留。
+
+原39301链接审计是方法批准前的历史快照；当前授权以configs合同为准。候选入口已通过28项mock回归，实际reference ELF负例检查及审计/脚本SHA核验通过；新独立39302已在c4运行，当前源准备，尚未完成候选构建/导入；0baseline重跑/DFN/IDASolve/IC/训练，首次失败停止，不重试/复用旧预算，通过不放行生产solver或DFN。
