@@ -1,0 +1,508 @@
+{
+  "audit": {
+    "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39301/native_linkage_audit.json",
+    "sha256": "2669ea078782945f88c3d0d182a6a7e16715eba4de331079d45d8cec0b41b1d2"
+  },
+  "candidate_readelf": {
+    "command": [
+      "/usr/bin/readelf",
+      "--dyn-syms",
+      "--wide",
+      "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/python/pybammsolvers/idaklu.cpython-311-x86_64-linux-gnu.so"
+    ],
+    "log": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/logs/candidate-dynsym.log",
+    "returncode": 0
+  },
+  "import": {
+    "command": [
+      "/home/zxsun/miniconda3/envs/pp/bin/python",
+      "-B",
+      "-u",
+      "-X",
+      "faulthandler",
+      "-c",
+      "import pathlib\nprint('before_import', flush=True)\nimport pybammsolvers\nprint('after_import', flush=True)\nassert pybammsolvers.__version__ == '0.6.0'\nassert pathlib.Path(pybammsolvers.__file__).resolve() == pathlib.Path('/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/python/pybammsolvers/__init__.py').resolve()\nprint('after_version', flush=True)\nassert pathlib.Path(pybammsolvers.idaklu.__file__).resolve() == pathlib.Path('/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/python/pybammsolvers/idaklu.cpython-311-x86_64-linux-gnu.so').resolve()\nassert hasattr(pybammsolvers.idaklu.solution, 'error_test_snapshot')\nprint('after_property', flush=True)"
+    ],
+    "loader_debug": "bindings",
+    "log": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/logs/candidate-import-loader.log",
+    "physical_acceptance": false,
+    "returncode": 0,
+    "solver_api_called": false,
+    "standalone_ldd_is_not_runtime_mapping": true,
+    "status": "import_property_verified"
+  },
+  "physical_acceptance": false,
+  "policy": "localize_registered_zero_weak_abs_only",
+  "readelf": {
+    "path": "/usr/bin/readelf",
+    "sha256": "323dac8823f999eb98c1e00ef0b7644c2c167bcd28bbec0a80b48b04311aec36"
+  },
+  "reference_extension": {
+    "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/python/pybammsolvers/idaklu.cpython-311-x86_64-linux-gnu.so",
+    "sha256": "5e2f0c47d87bed0d33759dcdd5444c89d9d86524c8c787d91e64db4474b62fea"
+  },
+  "reference_readelf": {
+    "command": [
+      "/usr/bin/readelf",
+      "--dyn-syms",
+      "--wide",
+      "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/python/pybammsolvers/idaklu.cpython-311-x86_64-linux-gnu.so"
+    ],
+    "log": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/logs/reference-dynsym.log",
+    "returncode": 0
+  },
+  "reference_zero_weak_abs": [
+    "_ZNSs12_S_constructIPcEES0_T_S1_RKSaIcESt20forward_iterator_tag",
+    "_ZNSt15basic_stringbufIcSt11char_traitsIcESaIcEED0Ev",
+    "_ZNSt15basic_stringbufIcSt11char_traitsIcESaIcEED1Ev",
+    "_ZNSt6vectorIPKdSaIS1_EE17_M_default_appendEm",
+    "_ZNSt6vectorISsSaISsEE17_M_realloc_insertIJSsEEEvN9__gnu_cxx17__normal_iteratorIPSsS1_EEDpOT_",
+    "_ZNSt6vectorISsSaISsEE7reserveEm",
+    "_ZNSt6vectorIbSaIbEE14_M_fill_insertESt13_Bit_iteratormb",
+    "_ZNSt6vectorIdSaIdEE14_M_fill_insertEN9__gnu_cxx17__normal_iteratorIPdS1_EEmRKd",
+    "_ZNSt6vectorIiSaIiEE17_M_default_appendEm",
+    "_ZNSt6vectorIiSaIiEE17_M_realloc_insertIJiEEEvN9__gnu_cxx17__normal_iteratorIPiS1_EEDpOT_",
+    "_ZNSt6vectorIxSaIxEE14_M_fill_insertEN9__gnu_cxx17__normal_iteratorIPxS1_EEmRKx",
+    "_ZNSt6vectorIxSaIxEE17_M_default_appendEm"
+  ],
+  "static_export_check": {
+    "accepted": true,
+    "candidate_non_target_public_defined_exports": [
+      {
+        "binding": "GLOBAL",
+        "name": "PyInit_idaklu",
+        "type": "FUNC",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZNSt14_Function_base13_Base_managerIN8pybind116detail40type_caster_std_function_specializations12func_wrapperINS1_7array_tIdLi17EEEJS6_S6_EEEE10_M_managerERSt9_Any_dataRKS9_St18_Manager_operation",
+        "type": "FUNC",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZNSt14_Function_base13_Base_managerIN8pybind116detail40type_caster_std_function_specializations12func_wrapperINS1_7array_tIdLi17EEEJS6_S6_S6_S6_EEEE10_M_managerERSt9_Any_dataRKS9_St18_Manager_operation",
+        "type": "FUNC",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZNSt14_Function_base13_Base_managerIN8pybind116detail40type_caster_std_function_specializations12func_wrapperINS1_7array_tIdLi17EEEJS6_iidS6_S6_EEEE10_M_managerERSt9_Any_dataRKS9_St18_Manager_operation",
+        "type": "FUNC",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZNSt14_Function_base13_Base_managerIPFN8pybind117array_tIdLi17EEES3_S3_EE10_M_managerERSt9_Any_dataRKS7_St18_Manager_operation",
+        "type": "FUNC",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZNSt14_Function_base13_Base_managerIPFN8pybind117array_tIdLi17EEES3_S3_S3_S3_EE10_M_managerERSt9_Any_dataRKS7_St18_Manager_operation",
+        "type": "FUNC",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZNSt14_Function_base13_Base_managerIPFN8pybind117array_tIdLi17EEES3_iidS3_S3_EE10_M_managerERSt9_Any_dataRKS7_St18_Manager_operation",
+        "type": "FUNC",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZSt19piecewise_construct",
+        "type": "OBJECT",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZTIFN6casadi8FunctionERKSsE",
+        "type": "OBJECT",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZTIFPKciE",
+        "type": "OBJECT",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZTIN6casadi12SharedObjectE",
+        "type": "OBJECT",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZTIN6casadi15PrintableCommonE",
+        "type": "OBJECT",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZTIN6casadi8FunctionE",
+        "type": "OBJECT",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZTIN6casadi9PrintableINS_8FunctionEEE",
+        "type": "OBJECT",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZTIPFN6casadi8FunctionERKSsE",
+        "type": "OBJECT",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZTIPFPKciE",
+        "type": "OBJECT",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZTISt11_Mutex_baseILN9__gnu_cxx12_Lock_policyE2EE",
+        "type": "OBJECT",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZTISt16_Sp_counted_baseILN9__gnu_cxx12_Lock_policyE2EE",
+        "type": "OBJECT",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZTSFN6casadi8FunctionERKSsE",
+        "type": "OBJECT",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZTSFPKciE",
+        "type": "OBJECT",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZTSN6casadi12SharedObjectE",
+        "type": "OBJECT",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZTSN6casadi15PrintableCommonE",
+        "type": "OBJECT",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZTSN6casadi8FunctionE",
+        "type": "OBJECT",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZTSN6casadi9PrintableINS_8FunctionEEE",
+        "type": "OBJECT",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZTSPFN6casadi8FunctionERKSsE",
+        "type": "OBJECT",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZTSPFPKciE",
+        "type": "OBJECT",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZTSSt11_Mutex_baseILN9__gnu_cxx12_Lock_policyE2EE",
+        "type": "OBJECT",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZTSSt16_Sp_counted_baseILN9__gnu_cxx12_Lock_policyE2EE",
+        "type": "OBJECT",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZTSSt19_Sp_make_shared_tag",
+        "type": "OBJECT",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZZNSt19_Sp_make_shared_tag5_S_tiEvE5__tag",
+        "type": "OBJECT",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "__bss_start",
+        "type": "NOTYPE",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_edata",
+        "type": "NOTYPE",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_end",
+        "type": "NOTYPE",
+        "visibility": "DEFAULT"
+      }
+    ],
+    "candidate_public_zero_weak_abs": [],
+    "candidate_pyinit_idaklu_preserved": true,
+    "issues": [],
+    "localized_names_still_public": [],
+    "reference_non_target_public_defined_exports": [
+      {
+        "binding": "GLOBAL",
+        "name": "PyInit_idaklu",
+        "type": "FUNC",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZNSt14_Function_base13_Base_managerIN8pybind116detail40type_caster_std_function_specializations12func_wrapperINS1_7array_tIdLi17EEEJS6_S6_EEEE10_M_managerERSt9_Any_dataRKS9_St18_Manager_operation",
+        "type": "FUNC",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZNSt14_Function_base13_Base_managerIN8pybind116detail40type_caster_std_function_specializations12func_wrapperINS1_7array_tIdLi17EEEJS6_S6_S6_S6_EEEE10_M_managerERSt9_Any_dataRKS9_St18_Manager_operation",
+        "type": "FUNC",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZNSt14_Function_base13_Base_managerIN8pybind116detail40type_caster_std_function_specializations12func_wrapperINS1_7array_tIdLi17EEEJS6_iidS6_S6_EEEE10_M_managerERSt9_Any_dataRKS9_St18_Manager_operation",
+        "type": "FUNC",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZNSt14_Function_base13_Base_managerIPFN8pybind117array_tIdLi17EEES3_S3_EE10_M_managerERSt9_Any_dataRKS7_St18_Manager_operation",
+        "type": "FUNC",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZNSt14_Function_base13_Base_managerIPFN8pybind117array_tIdLi17EEES3_S3_S3_S3_EE10_M_managerERSt9_Any_dataRKS7_St18_Manager_operation",
+        "type": "FUNC",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZNSt14_Function_base13_Base_managerIPFN8pybind117array_tIdLi17EEES3_iidS3_S3_EE10_M_managerERSt9_Any_dataRKS7_St18_Manager_operation",
+        "type": "FUNC",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZSt19piecewise_construct",
+        "type": "OBJECT",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZTIFN6casadi8FunctionERKSsE",
+        "type": "OBJECT",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZTIFPKciE",
+        "type": "OBJECT",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZTIN6casadi12SharedObjectE",
+        "type": "OBJECT",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZTIN6casadi15PrintableCommonE",
+        "type": "OBJECT",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZTIN6casadi8FunctionE",
+        "type": "OBJECT",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZTIN6casadi9PrintableINS_8FunctionEEE",
+        "type": "OBJECT",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZTIPFN6casadi8FunctionERKSsE",
+        "type": "OBJECT",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZTIPFPKciE",
+        "type": "OBJECT",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZTISt11_Mutex_baseILN9__gnu_cxx12_Lock_policyE2EE",
+        "type": "OBJECT",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZTISt16_Sp_counted_baseILN9__gnu_cxx12_Lock_policyE2EE",
+        "type": "OBJECT",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZTSFN6casadi8FunctionERKSsE",
+        "type": "OBJECT",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZTSFPKciE",
+        "type": "OBJECT",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZTSN6casadi12SharedObjectE",
+        "type": "OBJECT",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZTSN6casadi15PrintableCommonE",
+        "type": "OBJECT",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZTSN6casadi8FunctionE",
+        "type": "OBJECT",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZTSN6casadi9PrintableINS_8FunctionEEE",
+        "type": "OBJECT",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZTSPFN6casadi8FunctionERKSsE",
+        "type": "OBJECT",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZTSPFPKciE",
+        "type": "OBJECT",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZTSSt11_Mutex_baseILN9__gnu_cxx12_Lock_policyE2EE",
+        "type": "OBJECT",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZTSSt16_Sp_counted_baseILN9__gnu_cxx12_Lock_policyE2EE",
+        "type": "OBJECT",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZTSSt19_Sp_make_shared_tag",
+        "type": "OBJECT",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_ZZNSt19_Sp_make_shared_tag5_S_tiEvE5__tag",
+        "type": "OBJECT",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "__bss_start",
+        "type": "NOTYPE",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_edata",
+        "type": "NOTYPE",
+        "visibility": "DEFAULT"
+      },
+      {
+        "binding": "GLOBAL",
+        "name": "_end",
+        "type": "NOTYPE",
+        "visibility": "DEFAULT"
+      }
+    ],
+    "reference_zero_weak_abs": [
+      "_ZNSs12_S_constructIPcEES0_T_S1_RKSaIcESt20forward_iterator_tag",
+      "_ZNSt15basic_stringbufIcSt11char_traitsIcESaIcEED0Ev",
+      "_ZNSt15basic_stringbufIcSt11char_traitsIcESaIcEED1Ev",
+      "_ZNSt6vectorIPKdSaIS1_EE17_M_default_appendEm",
+      "_ZNSt6vectorISsSaISsEE17_M_realloc_insertIJSsEEEvN9__gnu_cxx17__normal_iteratorIPSsS1_EEDpOT_",
+      "_ZNSt6vectorISsSaISsEE7reserveEm",
+      "_ZNSt6vectorIbSaIbEE14_M_fill_insertESt13_Bit_iteratormb",
+      "_ZNSt6vectorIdSaIdEE14_M_fill_insertEN9__gnu_cxx17__normal_iteratorIPdS1_EEmRKd",
+      "_ZNSt6vectorIiSaIiEE17_M_default_appendEm",
+      "_ZNSt6vectorIiSaIiEE17_M_realloc_insertIJiEEEvN9__gnu_cxx17__normal_iteratorIPiS1_EEDpOT_",
+      "_ZNSt6vectorIxSaIxEE14_M_fill_insertEN9__gnu_cxx17__normal_iteratorIPxS1_EEmRKx",
+      "_ZNSt6vectorIxSaIxEE17_M_default_appendEm"
+    ]
+  },
+  "status": "import_property_verified",
+  "symbols": [
+    "_ZNSt15basic_stringbufIcSt11char_traitsIcESaIcEED1Ev",
+    "_ZNSt6vectorIxSaIxEE14_M_fill_insertEN9__gnu_cxx17__normal_iteratorIPxS1_EEmRKx",
+    "_ZNSt6vectorIbSaIbEE14_M_fill_insertESt13_Bit_iteratormb",
+    "_ZNSs12_S_constructIPcEES0_T_S1_RKSaIcESt20forward_iterator_tag",
+    "_ZNSt6vectorIiSaIiEE17_M_default_appendEm",
+    "_ZNSt6vectorIxSaIxEE17_M_default_appendEm",
+    "_ZNSt6vectorISsSaISsEE17_M_realloc_insertIJSsEEEvN9__gnu_cxx17__normal_iteratorIPSsS1_EEDpOT_",
+    "_ZNSt6vectorISsSaISsEE7reserveEm",
+    "_ZNSt15basic_stringbufIcSt11char_traitsIcESaIcEED0Ev",
+    "_ZNSt6vectorIPKdSaIS1_EE17_M_default_appendEm",
+    "_ZNSt6vectorIiSaIiEE17_M_realloc_insertIJiEEEvN9__gnu_cxx17__normal_iteratorIPiS1_EEDpOT_",
+    "_ZNSt6vectorIdSaIdEE14_M_fill_insertEN9__gnu_cxx17__normal_iteratorIPdS1_EEmRKd"
+  ],
+  "version_script": {
+    "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/native_exports.map",
+    "sha256": "5392500853e02ca8452bf6fcc1e0dc6dd2e7f1bb246fed9af3f0ed303d609445"
+  }
+}

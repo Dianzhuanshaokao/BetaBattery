@@ -1,6 +1,6 @@
 {
   "kind": "cell_1_native_error_test_observer_readiness",
-  "status": "39302_localized_export_candidate_RUNNING;source_preparation",
+  "status": "39302_COMPLETED;static_export_and_import_property_verified;budget_closed;native_solver_capture_unverified",
   "method_approval": "explicit user approval call_01b7f0b8464b48dfa085111dad049027,2026-10-25 Asia/Shanghai",
   "contract": "configs/joule_mj1_7d_native_error_test.json",
   "source_verification": {
@@ -43,9 +43,9 @@
     "historical_combined_checks_passed": 225,
     "current_changed_build_entry_checks_passed": 28,
     "unchanged_220_checks_reused_without_repeat": true,
-    "native_code_scope": "39289 compiled/linked the observer extension;one import/property check failed;no IDASolve/IC/DFN/native snapshot collection",
+    "native_code_scope": "39302 compiled and imported the observer extension;static acceptance and one import/version/property check passed;0 IDASolve/IC/DFN or native snapshot collection",
     "native_observer_compiled": true,
-    "native_extension_import_verified": false
+    "native_extension_import_verified": true
   },
   "build_tools": {
     "cmake": {
@@ -226,7 +226,7 @@
     "authorized_job": "39289",
     "execution_status": "FAILED;budget_closed"
   },
-  "last_build_terminal_audit": "native_build/39289/terminal_audit.json",
+  "last_build_terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/terminal_audit.json",
   "preparation_scope": {
     "compilations": 0,
     "cmake_configures": 0,
@@ -262,14 +262,18 @@
   },
   "current_execution": {
     "slurm_job_id": "39302",
-    "observed_state": "RUNNING",
+    "observed_state": "COMPLETED",
     "execution_commit": "9c04f63445fb5216419504053dbb9c5d24a02cb0",
     "node": "c4",
     "allocated_cpus": 4,
     "requeue": 0,
     "restarts": 0,
     "output_dir": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302",
-    "source": "Luna scontrol+sacct initial output"
+    "source": "Luna and independent root scontrol+sacct",
+    "exit_code": "0:0",
+    "elapsed_seconds": 1320,
+    "allocated_cpu_seconds": 5280,
+    "budget_closed": true
   },
   "import_returncode_correction": {
     "mock_tests_passed": 6,
@@ -390,7 +394,7 @@
     "39301_import_code_bytes_preserved": true
   },
   "next_proposal": {
-    "status": "approved_and_submitted39302",
+    "status": "39302_completed_and_closed;no_DFN_authorization",
     "kind": "localize12_zero_weakABS_exports_in_existing_three_stage_isolated_build",
     "input_audit": "native_build/39301/native_linkage_audit.json",
     "resources": {
@@ -442,10 +446,18 @@
     "gdb_tool_tree_unchanged_after_run": true,
     "closed_cli_refused_without_output": true
   },
-  "verification_scope_this_turn": "Contract/SHA/script-byte audits,actual39301 stack/mappings,read-onlyELF tools,closedCLI anddocumentation checks;21 unchanged code tests reused,not rerun",
+  "verification_scope_this_turn": {
+    "mock_build_checks_passed": 28,
+    "execution_five_SHA_and_git_blobs_matched": true,
+    "closed_real_CLI_refused_without_output": true,
+    "actual_source_builds": 3,
+    "candidate_imports": 1,
+    "DFN_or_IDASolve_or_IC_or_training": 0,
+    "unchanged_tests_not_repeated": true
+  },
   "symbol_localization_decision": {
     "source": "explicit user approval call_4e7fa8703c4841be80b8022f1383e957",
-    "status": "39302_RUNNING",
+    "status": "39302_completed_and_budget_closed",
     "existing_pipeline": true,
     "static_gate_before_import": true,
     "production_or_DFN_authorized": false,
@@ -453,6 +465,10 @@
     "mock_tests_passed": 28,
     "actual_reference_ELF_rejection_oracle_passed": true,
     "audit_reference_script_SHA_checks_passed": true,
-    "c4_readelf_available": true
+    "c4_readelf_available": true,
+    "static_export_accepted": true,
+    "import_returncode": 0,
+    "target_loader_binding": "pp libstdc++ to itself",
+    "native_snapshot_collection_verified": false
   }
 }

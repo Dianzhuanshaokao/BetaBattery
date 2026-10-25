@@ -1,0 +1,6 @@
+659: before_import
+40276:     950860:	binding file /home/zxsun/miniconda3/envs/pp/bin/../lib/libstdc++.so.6 [0] to /home/zxsun/miniconda3/envs/pp/bin/../lib/libstdc++.so.6 [0]: normal symbol `_ZNSs12_S_constructIPcEES0_T_S1_RKSaIcESt20forward_iterator_tag' [GLIBCXX_3.4.14]
+48176: after_import
+48177: after_version
+48178: after_property
+48264: returncode: 0

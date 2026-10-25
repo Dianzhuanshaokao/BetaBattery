@@ -42,11 +42,11 @@ experimental：入口准备完成，241项相关检查通过，本次独立候�
 
 ## 原生观测器开发交付（2026-10-25）
 
-**当前状态：39301完成受限原生采栈并关闭预算。** GDB返回0，inferior导入仍SIGSEGV，PC0，经std::string构造、pybind签名归一化及模块exec。已保存32帧与实际映射；不能将诊断COMPLETED当作扩展导入或物理验收。静态发现39289独有的12个零值weakABS导出，目标符号与故障PLT匹配；实际绑定尚未捕获，链接可见性候选待独立方法/预算确认。
+**当前状态：39302已完成隔离候选构建、静态导出验收和唯一导入检查，预算关闭。** 目标12名不再公开导出，另外33个已定义公开符号集合及PyInit保留；import返回0，版本/私有加载路径/error_test_snapshot属性通过。IDASolve/IC/DFN/训练均为0，原生误差向量与完整RPT仍未验收。
 
 方法、补丁与接口代码开发已获批准；39276预算保持关闭；39283执行至SUNDIALS配置失败，DFN/积分/IC求解/训练仍未授权。该交付用于区分原生误差检验与外层无进展保护，没有解除REST1阻塞。
 
-- [固定构建合同](../../../../../../../configs/joule_mj1_7d_native_error_test.json)：build_approved=false，39289预算已关闭，39283/39276关闭记录保持历史。与39265候选积分不同，只负责隔离构建，不消费39065状态或任何历史求解预算。
+- [固定构建合同](../../../../../../../configs/joule_mj1_7d_native_error_test.json)：build_approved=false，39302及全部历史预算已关闭。与39265候选积分不同，只负责隔离构建，不消费39065状态或任何历史求解预算。
 - [双库补丁](../../../../../../../src/degradation/joule_mj1_idas_error_test.patch)与[源SHA清单](../../../../../../../src/degradation/joule_mj1_idas_error_test_sources.sha256)：锁定pybammsolvers0.6.0及其SUNDIALS7.3.0；主状态拒绝后、恢复前复制≤512项ee/ewt/id及ck、时间/步长/阶数/调用ID，保留最后拒绝。默认关闭，quadrature/全部sensitivity配置标unsupported。
 - [Python读取器](../../../../../../../src/degradation/joule_mj1_idas_error_test.py)：映射已有状态切片，按实际mask及完整N重算WRMS贡献；记录native/outer两层flag和原生norm差值。未捕获向量时仍保留调用/flag，排名不是根因或物理通过。
 - [薄构建CLI](../../../../../../../scripts/joule_mj1_native_error_test_build.py)与[Slurm](../../../../../../../slurm/joule_mj1_native_error_test_build.sbatch)：CPUcompute/4CPU/4h/no-requeue拟议上限（16分配核小时，实际成本未知）。批准门在输入/输出/子进程前；固定commit归档后按SuiteSparse→IDAS→扩展直接CMake，每阶段一次，失败即停、不重试，不运行上游无界installer/setup.py，不安装进pp。
@@ -116,10 +116,16 @@ Slurm提交使用同一入口的第三参数`import_diagnostic`，同时显式`-
 
 正确扩展ELF帧地址为0x67cfb/0x5e8d1/0x60d38（PT_LOAD load bias0x146e73924000）；#4对应pybind的replace_newlines_and_squash中substr调用。libstdc++返回点0xeb239之前经PLT0xb6750/GOT0x1edb68查找GLIBCXX_3.4.14的_S_construct符号；新扩展同名项为零值WEAK ABS，原wheel没有该导出。没有读取GOT值或动态绑定决定，所以这是具体可检验风险，不是已确认因果或泛化ABI结论。
 
-实际inferior映射pp的libstdc++.so.6.0.34/libgcc_s，旧独立ldd解析系统6.0.28，二者不可混同。下一候选拟用匿名GNU ld脚本仅局部化已登记12个零weakABS名字，其余导出策略/GNU9/MKL/源码/补丁保持；复用既有三阶段隔离构建入口各执行一次，包含新编译/LTO代码生成，最后一次strip/候选导入及绑定日志，0DFN/IC/训练。该构建方式变更尚未批准或实现，不修改原.so或pp，不宣称数值等价或默认生产可用。
+实际inferior映射pp的libstdc++.so.6.0.34/libgcc_s，旧独立ldd解析系统6.0.28，二者不可混同。下一候选拟用匿名GNU ld脚本仅局部化已登记12个零weakABS名字，其余导出策略/GNU9/MKL/源码/补丁保持；复用既有三阶段隔离构建入口各执行一次，包含新编译/LTO代码生成，最后一次strip/候选导入及绑定日志，0DFN/IC/训练。此处为39301提出时的历史判断；候选已获独立批准并由39302执行，结果见下节。原.so和pp保留，不宣称数值等价或默认生产可用。
 
-## 已批准的12符号局部化候选
+## 39302：12符号局部化候选通过构建与导入
 
 用户已批准同一合同的symbol_localization策略和一次新独立构建：c4/4CPU/4h/no-requeue，三阶段各导出/配置/构建一次，包含新编译及LTO代码生成、原POST_BUILD strip一次；静态验收后候选导入/版本/属性一次，并保留loader绑定日志。源码/patch/GNU9/MKL不变，仅在模块链接时局部化审计的12个名字。原.so、pp及旧预算保留。
 
-原39301链接审计是方法批准前的历史快照；当前授权以configs合同为准。候选入口已通过28项mock回归，实际reference ELF负例检查及审计/脚本SHA核验通过；新独立39302已在c4运行，当前源准备，尚未完成候选构建/导入；0baseline重跑/DFN/IDASolve/IC/训练，首次失败停止，不重试/复用旧预算，通过不放行生产solver或DFN。
+原39301链接审计保持方法批准前历史快照。39302以9c04f63执行，CPUcompute/c4/4CPU、COMPLETED/0:0，22分钟、5280分配CPU秒（1.467核小时），Requeue/Restarts=0；实际CPU/RSS不可得。三源各导出一次，三阶段各配置/编译一次（105/97/11项），SuiteSparse与SUNDIALS各安装一次，模块POST_BUILD strip一次，真实LAPACK检查通过。
+
+[唯一终态审计](native_build/39302/terminal_audit.json)、[构建manifest](native_build/39302/build_manifest.json)、[静态导出报告](native_build/39302/export_audit.json)与[导入报告](native_build/39302/import_check.json)保存源/工具/产物SHA；12个登记名字不再公开，公开零WEAK ABS为0，33个非目标公开定义的名字/类型/绑定/可见性集合一致，PyInit保留。唯一候选导入返回0，到达after_property并通过0.6.0版本与私有路径断言。
+
+[loader摘录](native_build/39302/loader_binding_excerpt.log)保存完整约14MB日志的行号：故障相关_S_construct@GLIBCXX_3.4.14由pp libstdc++绑定到自身。这支持旧导入故障的符号抢占解释，但旧39289进程的GOT值未观测；本次仍不能归因REST1。候选.so SHA为`13b41e18c8b45b79e48ab67cf791a3392d69cc39f780b28d1baa7e63116d4e93`。
+
+28项定向mock、实际reference负例与五项执行Git blob SHA匹配通过；关闭后真实CLI在源/输出访问前拒绝。源码/构建/私有库与完整loader日志保留本机，仅选小型报告/摘录入Git；原39289和pp保持。build_approved=false且budget_consumed登记，0baseline重跑/DFN/IDASolve/IC/训练，不复用预算、不放行生产solver或后续DFN。

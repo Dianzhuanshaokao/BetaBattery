@@ -1,0 +1,27 @@
+{
+  "command": [
+    "/home/zxsun/miniconda3/envs/pp/bin/python",
+    "-B",
+    "-u",
+    "-X",
+    "faulthandler",
+    "-c",
+    "import pathlib\nprint('before_import', flush=True)\nimport pybammsolvers\nprint('after_import', flush=True)\nassert pybammsolvers.__version__ == '0.6.0'\nassert pathlib.Path(pybammsolvers.__file__).resolve() == pathlib.Path('/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/python/pybammsolvers/__init__.py').resolve()\nprint('after_version', flush=True)\nassert pathlib.Path(pybammsolvers.idaklu.__file__).resolve() == pathlib.Path('/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/python/pybammsolvers/idaklu.cpython-311-x86_64-linux-gnu.so').resolve()\nassert hasattr(pybammsolvers.idaklu.solution, 'error_test_snapshot')\nprint('after_property', flush=True)"
+  ],
+  "cwd": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302",
+  "environment": {
+    "LD_DEBUG": "bindings",
+    "LD_LIBRARY_PATH": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix/lib:/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/casadi:/opt/pub/toolkits/intel/2020u4/compilers_and_libraries_2020.4.304/linux/tbb/lib/intel64_lin/gcc4.7:/opt/pub/toolkits/intel/2020u4/compilers_and_libraries_2020.4.304/linux/compiler/lib/intel64_lin:/opt/pub/toolkits/intel/2020u4/compilers_and_libraries_2020.4.304/linux/mkl/lib/intel64_lin",
+    "PYTHONDONTWRITEBYTECODE": "1",
+    "PYTHONPATH": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/python:src:."
+  },
+  "extension_import_verified": true,
+  "loader_debug": "bindings",
+  "log": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/logs/candidate-import-loader.log",
+  "physical_acceptance": false,
+  "python_executable": "/home/zxsun/miniconda3/envs/pp/bin/python",
+  "returncode": 0,
+  "solver_api_called": false,
+  "standalone_ldd_is_not_runtime_mapping": true,
+  "status": "import_property_verified"
+}
