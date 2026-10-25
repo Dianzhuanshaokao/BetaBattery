@@ -145,6 +145,8 @@ def _make_import_diagnostic_tree(tmp_path: Path):
     source_root.mkdir(parents=True)
     original = json.loads((module.PROJECT_ROOT / "configs/joule_mj1_7d_native_error_test.json").read_text())
     diagnostic = original["import_diagnostic"].copy()
+    diagnostic.update(approved=True, authorization={"source": "mock approval", "scope": "mock-only"},
+                      budget_consumed=False)
     diagnostic["source_build_root"] = "results/native_build/39289"
     audit = source_root / "terminal_audit.json"
     audit.write_text("mock terminal audit\n", encoding="utf-8")
@@ -207,6 +209,230 @@ def _diag_environment(monkeypatch, tmp_path: Path, *, ldd_returncode=0, import_r
 
 def _import_diag_args(config_path: Path, output: Path):
     return ["--config", str(config_path), "--output-dir", str(output), "--import-diagnostic"]
+
+
+def _all_tree_sha(root: Path) -> str:
+    digest = hashlib.sha256()
+    for path in sorted(p for p in root.rglob("*") if p.is_file()):
+        digest.update(path.relative_to(root).as_posix().encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
+
+
+def _make_native_backtrace_tree(tmp_path: Path):
+    project, source_root, audit, config, _ = _make_import_diagnostic_tree(tmp_path)
+    package_file = source_root / "python/pybammsolvers/__init__.py"
+    extension = next(source_root.glob("python/pybammsolvers/idaklu*.so"))
+    code = module._import_check_code(package_file, extension.resolve())
+    python = sys.executable
+    dependencies = []
+    for index in range(27):
+        dependency = tmp_path / f"dependencies/lib{index}.so"
+        dependency.parent.mkdir(parents=True, exist_ok=True)
+        dependency.write_bytes(f"mock dependency {index}\n".encode())
+        dependencies.append({"path": str(dependency.resolve()), "sha256": _sha(dependency.read_bytes())})
+    source_report = {
+        "status": "import_failed", "slurm": {"job_id": "39295"},
+        "source_build_root": str(source_root.resolve()),
+        "source_terminal_audit": {"path": str(audit.resolve()), "sha256": config["import_diagnostic"]["source_terminal_audit_sha256"]},
+        "artifact_sha256": config["import_diagnostic"]["artifact_sha256"],
+        "python": {"executable": python, "version": "3.11.15"},
+        "environment": {"LD_LIBRARY_PATH": "/private/prefix/lib:/casadi/lib:/module/lib",
+                        "PYTHONPATH": str(source_root / "python") + ":src:.",
+                        "PYTHONDONTWRITEBYTECODE": "1"},
+        "ldd": {"returncode": 0, "unresolved": [], "dependencies": dependencies},
+        "import": {"command": [python, "-B", "-u", "-X", "faulthandler", "-c", code], "returncode": -11},
+        "extension_import_verified": False,
+    }
+    report_relative = Path("results/native_build/39295/import_diagnostic.json")
+    report_path = project / report_relative
+    report_path.parent.mkdir(parents=True)
+    report_path.write_text(json.dumps(source_report, indent=2) + "\n", encoding="utf-8")
+
+    gdb_root = project / "scratch/native_error_test_tools/gdb"
+    gdb_binary = gdb_root / "bin/gdb"
+    gdb_binary.parent.mkdir(parents=True)
+    gdb_binary.write_bytes(b"mock pinned gdb")
+    gdb_binary.chmod(0o755)
+    for relative in ("share/gdb/version.dat", "share/guile/2.0/init.scm", "lib/guile/2.0/ccache/init.go"):
+        path = gdb_root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(f"{relative}\n".encode())
+    lib_target = gdb_root / "lib/libgdbsupport.so.1"
+    lib_target.parent.mkdir(parents=True, exist_ok=True)
+    lib_target.write_bytes(b"gdb shared lib")
+    (gdb_root / "lib/libgdbsupport.so").symlink_to(lib_target.name)
+
+    native = config.get("native_backtrace", {})
+    original = json.loads((module.PROJECT_ROOT / "configs/joule_mj1_7d_native_error_test.json").read_text())
+    native = original["native_backtrace"].copy()
+    native["source_diagnostic_report"] = report_relative.as_posix()
+    native["source_diagnostic_report_sha256"] = _sha(report_path.read_bytes())
+    native["gdb_root"] = "scratch/native_error_test_tools/gdb"
+    native["gdb_tree_sha256"] = _all_tree_sha(gdb_root)
+    native["gdb_binary_sha256"] = _sha(gdb_binary.read_bytes())
+    config["native_backtrace"] = native
+    config_path = tmp_path / "native_backtrace.json"
+    config_path.write_text(json.dumps(config), encoding="utf-8")
+    return project, source_root, report_path, gdb_root, gdb_binary, config, config_path
+
+
+def _native_environment(monkeypatch, tmp_path: Path, *, gdb_returncode=0, gdb_output=None):
+    _slurm_environment(monkeypatch)
+    monkeypatch.setenv("SLURM_JOB_ID", "39300")
+    project, source_root, report_path, gdb_root, gdb_binary, config, config_path = _make_native_backtrace_tree(tmp_path)
+    monkeypatch.setattr(module, "PROJECT_ROOT", project)
+    monkeypatch.setattr(module, "sys", SimpleNamespace(
+        executable=sys.executable, version_info=SimpleNamespace(major=3, minor=11, micro=15), version="3.11.15 mock",
+    ))
+    output_text = gdb_output if gdb_output is not None else (
+        "Program received signal SIGSEGV, Segmentation fault.\n"
+        "NATIVE_BACKTRACE_BEGIN\nThread 1 (Thread 0x1):\n#0  0x1234 in crash ()\n"
+        "NATIVE_BACKTRACE_END\n"
+    )
+    calls = []
+
+    def fake_run(command, *, cwd=None, env=None, capture_output=False, text=False, stdout=None, stderr=None, check=False):
+        command = [str(item) for item in command]
+        calls.append((command, Path(cwd) if cwd else None, env))
+        if command[0] != str(gdb_binary):
+            raise AssertionError(f"unexpected native diagnostic subprocess: {command}")
+        stdout.write(output_text)
+        return SimpleNamespace(returncode=gdb_returncode, stdout="", stderr="")
+
+    monkeypatch.setattr(module.subprocess, "run", fake_run)
+    return project, source_root, report_path, gdb_root, gdb_binary, config, config_path, calls
+
+
+def _native_args(config_path: Path, output: Path):
+    return ["--config", str(config_path), "--output-dir", str(output), "--native-backtrace"]
+
+
+@pytest.mark.parametrize(("field", "value", "message"), [
+    ("approved", False, "approved"), ("budget_consumed", True, "budget_consumed"),
+])
+def test_native_backtrace_rejects_unapproved_or_consumed_before_source_output_or_subprocess(
+    tmp_path, monkeypatch, field, value, message
+):
+    project, _, _, _, _, config, config_path = _make_native_backtrace_tree(tmp_path)
+    config["native_backtrace"][field] = value
+    config["native_backtrace"]["source_diagnostic_report"] = "missing/report.json"
+    config_path.write_text(json.dumps(config), encoding="utf-8")
+    monkeypatch.setattr(module, "PROJECT_ROOT", project)
+    monkeypatch.setattr(module.subprocess, "run", lambda *a, **k: pytest.fail("subprocess before native approval"))
+    output = tmp_path / "refused"
+    with pytest.raises(ValueError, match=message):
+        module.main(_native_args(config_path, output))
+    assert not output.exists()
+
+
+def test_native_backtrace_rejects_source_or_gdb_hash_drift(tmp_path, monkeypatch):
+    project, source, report_path, gdb_root, _, _, config_path, _ = _native_environment(monkeypatch, tmp_path)
+    drift = source / "python/pybammsolvers/version.py"
+    drift.write_text("changed\n", encoding="utf-8")
+    monkeypatch.setattr(module.subprocess, "run", lambda *a, **k: pytest.fail("subprocess before source hash check"))
+    with pytest.raises(ValueError, match="artifact SHA"):
+        module.main(_native_args(config_path, tmp_path / "source-drift"))
+    drift.write_text("mock artifact python/pybammsolvers/version.py\n", encoding="utf-8")
+    original_report = report_path.read_bytes()
+    report_path.write_bytes(original_report + b"drift\n")
+    with pytest.raises(ValueError, match="source diagnostic report SHA"):
+        module.main(_native_args(config_path, tmp_path / "report-drift"))
+    report_path.write_bytes(original_report)
+    gdb_file = gdb_root / "share/gdb/version.dat"
+    gdb_file.write_text("changed\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="GDB tree SHA"):
+        module.main(_native_args(config_path, tmp_path / "gdb-drift"))
+
+
+def test_native_backtrace_success_is_one_run_with_isolated_environments(tmp_path, monkeypatch):
+    _, source, _, gdb_root, gdb_binary, _, config_path, calls = _native_environment(monkeypatch, tmp_path)
+    output = tmp_path / "captured"
+    assert module.main(_native_args(config_path, output)) == 0
+    report = json.loads((output / "native_backtrace.json").read_text(encoding="utf-8"))
+    assert report["status"] == "backtrace_captured"
+    assert report["gdb_returncode"] == 0
+    assert report["inferior_signal"] == "SIGSEGV"
+    assert report["extension_import_verified"] is False
+    assert report["physical_acceptance"] is False
+    assert report["gdb_environment"]["PYTHONDONTWRITEBYTECODE"] == "1"
+    assert len(calls) == 1
+    command, cwd, env = calls[0]
+    assert cwd == output
+    assert command[:4] == [str(gdb_binary), "--nx", "--nh", "--batch"]
+    assert f"--data-directory={gdb_root / 'share/gdb'}" in command
+    assert command[command.index("--args") + 1:] == report["source_import_command"]
+    assert env["LD_LIBRARY_PATH"] == str(gdb_root / "lib")
+    assert env["GUILE_LOAD_PATH"] == str(gdb_root / "share/guile/2.0")
+    assert env["GUILE_LOAD_COMPILED_PATH"] == str(gdb_root / "lib/guile/2.0/ccache")
+    assert env["GUILE_AUTO_COMPILE"] == "0"
+    assert env["PYTHONDONTWRITEBYTECODE"] == "1"
+    assert "PYTHONPATH" not in env
+    gdb_commands = (output / "commands.gdb").read_text(encoding="utf-8").splitlines()
+    assert gdb_commands.count("run") == 1
+    assert not any(line.strip().startswith(("continue", "attach")) for line in gdb_commands)
+    assert "thread apply all bt 32" in gdb_commands
+    assert f"set environment LD_LIBRARY_PATH {report['inferior_environment']['LD_LIBRARY_PATH']}" in gdb_commands
+    assert "unset environment GUILE_LOAD_PATH" in gdb_commands
+    assert "unset environment GUILE_LOAD_COMPILED_PATH" in gdb_commands
+    assert "unset environment GUILE_AUTO_COMPILE" in gdb_commands
+    assert report["inferior_environment"]["PYTHONPATH"].startswith(str(source / "python"))
+    assert report["inferior_environment"]["LD_LIBRARY_PATH"] != env["LD_LIBRARY_PATH"]
+    assert "NATIVE_BACKTRACE_BEGIN" in (output / "native_backtrace.log").read_text(encoding="utf-8")
+    assert not (output / "build_manifest.json").exists()
+
+
+def test_native_backtrace_preserves_gdb_failure_report(tmp_path, monkeypatch):
+    *_, config_path, calls = _native_environment(
+        monkeypatch, tmp_path, gdb_returncode=1, gdb_output="ptrace: operation not permitted\n"
+    )
+    output = tmp_path / "gdb-failed"
+    with pytest.raises(RuntimeError, match="GDB.*returncode=1"):
+        module.main(_native_args(config_path, output))
+    report = json.loads((output / "native_backtrace.json").read_text(encoding="utf-8"))
+    assert report["status"] == "gdb_failed"
+    assert report["gdb_returncode"] == 1
+    assert report["inferior_signal"] is None
+    assert len(calls) == 1
+    assert "operation not permitted" in (output / "native_backtrace.log").read_text(encoding="utf-8")
+
+
+def test_native_backtrace_nonzero_gdb_with_stack_is_not_captured_success(tmp_path, monkeypatch):
+    stack = (
+        "Program received signal SIGSEGV, Segmentation fault.\n"
+        "NATIVE_BACKTRACE_BEGIN\nThread 1:\n#0  0x1234 in crash ()\nNATIVE_BACKTRACE_END\n"
+    )
+    *_, config_path, calls = _native_environment(
+        monkeypatch, tmp_path, gdb_returncode=1, gdb_output=stack
+    )
+    output = tmp_path / "gdb-stack-nonzero"
+    with pytest.raises(RuntimeError, match="returncode=1"):
+        module.main(_native_args(config_path, output))
+    report = json.loads((output / "native_backtrace.json").read_text(encoding="utf-8"))
+    assert report["status"] == "gdb_failed"
+    assert report["gdb_returncode"] == 1
+    assert report["inferior_signal"] == "SIGSEGV"
+    assert report["stack_frame_detected"] is True
+    assert "NATIVE_BACKTRACE_BEGIN" in (output / "native_backtrace.log").read_text(encoding="utf-8")
+    assert len(calls) == 1
+
+
+def test_native_backtrace_refuses_existing_output(tmp_path, monkeypatch):
+    *_, config_path, calls = _native_environment(monkeypatch, tmp_path)
+    output = tmp_path / "existing-native"
+    output.mkdir()
+    sentinel = output / "keep.txt"
+    sentinel.write_text("keep", encoding="utf-8")
+    with pytest.raises(ValueError, match="already exists"):
+        module.main(_native_args(config_path, output))
+    assert calls == []
+    assert sentinel.read_text(encoding="utf-8") == "keep"
+
+
+def test_import_and_native_modes_are_mutually_exclusive(tmp_path):
+    with pytest.raises(SystemExit):
+        module.main(["--config", "unused", "--output-dir", "unused", "--import-diagnostic", "--native-backtrace"])
 
 
 @pytest.mark.parametrize(("field", "value", "message"), [

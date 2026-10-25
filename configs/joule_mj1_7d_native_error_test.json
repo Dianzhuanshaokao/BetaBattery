@@ -237,5 +237,39 @@
       "python/pybammsolvers/idaklu.cpython-311-x86_64-linux-gnu.so": "5e2f0c47d87bed0d33759dcdd5444c89d9d86524c8c787d91e64db4474b62fea",
       "python/pybammsolvers/version.py": "7080f58cb9c2fef8f8f0680c37a61bd4503726c43de73366087991604f131616"
     }
+  },
+  "native_backtrace": {
+    "approved": true,
+    "authorization": {
+      "source": "Explicit user approval call_312170d23a214c1e9e3cc33220c0743e,2026-10-25 Asia/Shanghai",
+      "scope": "Develop and execute one CPUcompute/4CPU/1h/no-requeue native GDB backtrace,at most4 allocated core-hours. Start one debugger-owned inferior importing the same SHA-bound39289 extension once;stop at first SIGSEGV,capture at most32 frames per thread and shared-library mappings,then terminate without continue/retry. Preserve39295 inferior library environment,separate GDB private/Guile environment.0configure/build/install,0DFN,0IDASolve/IC,0training;no existing-process attach,no historical budget reuse;success does not authorize DFN."
+    },
+    "budget_consumed": false,
+    "resources": {
+      "partition": "CPUcompute",
+      "cpus": 4,
+      "time_limit": "01:00:00",
+      "requeue": false
+    },
+    "scope": {
+      "inferior_starts": 1,
+      "extension_import_checks": 1,
+      "frames_per_thread": 32,
+      "continue_after_stop": false,
+      "existing_process_attach": false,
+      "configures": 0,
+      "compilations": 0,
+      "installs": 0,
+      "dfn_builds": 0,
+      "integrations": 0,
+      "consistent_initialisation_solves": 0,
+      "training": 0,
+      "retry_or_replacement": false
+    },
+    "source_diagnostic_report": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39295/import_diagnostic.json",
+    "source_diagnostic_report_sha256": "2f486cb15909b2835003ddae799043b8049715f0c120f4b9c80b4543ad95fbb4",
+    "gdb_root": "scratch/native_error_test_tools/gdb",
+    "gdb_tree_sha256": "7e35a23b6523b5989d37e6cf12125bfd5dd0a5220711c6bda150e18adcf23aec",
+    "gdb_binary_sha256": "b39be9900e408af5173e3f9ad02cc0c49f0c884ba346fa9aea983f354d838dc9"
   }
 }

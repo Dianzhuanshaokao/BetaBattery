@@ -29,7 +29,7 @@ export MKL_NUM_THREADS=1
 export OPENBLAS_NUM_THREADS=1
 
 if [[ $# -lt 2 || $# -gt 3 ]]; then
-    echo "usage: sbatch [--time=01:00:00 --job-name=mj1_native_import] slurm/joule_mj1_native_error_test_build.sbatch CONFIG OUTPUT_ROOT [build|import_diagnostic]" >&2
+    echo "usage: sbatch [--time=01:00:00 --job-name=mj1_native_import] slurm/joule_mj1_native_error_test_build.sbatch CONFIG OUTPUT_ROOT [build|import_diagnostic|native_backtrace]" >&2
     exit 2
 fi
 
@@ -49,6 +49,9 @@ case "${3:-build}" in
         ;;
     import_diagnostic)
         args+=(--import-diagnostic)
+        ;;
+    native_backtrace)
+        args+=(--native-backtrace)
         ;;
     *)
         echo "unsupported native observer phase: $3" >&2

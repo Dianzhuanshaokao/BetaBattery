@@ -33,6 +33,10 @@ IMPORT_DIAGNOSTIC_RESOURCES = dict(partition="CPUcompute", cpus=4, time_limit="0
 IMPORT_DIAGNOSTIC_SCOPE = dict(extension_import_checks=1, configures=0, compilations=0, installs=0,
     dfn_builds=0, integrations=0, consistent_initialisation_solves=0, training=0,
     retry_or_replacement=False, pip_install_into_pp=False)
+NATIVE_BACKTRACE_SCOPE = dict(inferior_starts=1, extension_import_checks=1, frames_per_thread=32,
+    continue_after_stop=False, existing_process_attach=False, configures=0, compilations=0,
+    installs=0, dfn_builds=0, integrations=0, consistent_initialisation_solves=0,
+    training=0, retry_or_replacement=False)
 PATCHED_SOURCE_BLOBS = (
     ("pybammsolvers", "src/pybammsolvers/idaklu.cpp"),
     ("pybammsolvers", "src/pybammsolvers/idaklu_source/IDAKLUSolverOpenMP.inl"),
@@ -74,6 +78,16 @@ def _sha256(data: bytes) -> str:
 
 def _file_sha256(path: Path) -> str:
     return _sha256(path.read_bytes())
+
+
+def _gdb_tree_sha256(root: Path) -> str:
+    root = root.resolve(strict=True)
+    digest = hashlib.sha256()
+    for path in sorted(p for p in root.rglob("*") if p.is_file()):
+        digest.update(path.relative_to(root).as_posix().encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
 
 
 def pybind11_tree_sha256(package_root: Path) -> str:
@@ -199,6 +213,18 @@ def _save_import_report(path: Path, report: dict) -> None:
     path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
+def _import_check_code(package_file: Path, extension: Path) -> str:
+    return "\n".join((
+        "import pathlib", "print('before_import', flush=True)", "import pybammsolvers",
+        "print('after_import', flush=True)", "assert pybammsolvers.__version__ == '0.6.0'",
+        f"assert pathlib.Path(pybammsolvers.__file__).resolve() == pathlib.Path({str(package_file)!r}).resolve()",
+        "print('after_version', flush=True)",
+        f"assert pathlib.Path(pybammsolvers.idaklu.__file__).resolve() == pathlib.Path({str(extension)!r}).resolve()",
+        "assert hasattr(pybammsolvers.idaklu.solution, 'error_test_snapshot')",
+        "print('after_property', flush=True)",
+    ))
+
+
 def _main_import_diagnostic(args, config: dict) -> None:
     diagnostic = _validate_import_diagnostic(config)
     job = _slurm_job(diagnostic)
@@ -285,16 +311,7 @@ def _main_import_diagnostic(args, config: dict) -> None:
         _save_import_report(report_path, report)
         raise RuntimeError(f"ldd dependency check failed with returncode={ldd_result.returncode}: {unresolved}")
 
-    import_code = "\n".join((
-        "import pathlib", "print('before_import', flush=True)", "import pybammsolvers",
-        "print('after_import', flush=True)",
-        "assert pybammsolvers.__version__ == '0.6.0'",
-        f"assert pathlib.Path(pybammsolvers.__file__).resolve() == pathlib.Path({str(package_file)!r}).resolve()",
-        "print('after_version', flush=True)",
-        f"assert pathlib.Path(pybammsolvers.idaklu.__file__).resolve() == pathlib.Path({str(extension)!r}).resolve()",
-        "assert hasattr(pybammsolvers.idaklu.solution, 'error_test_snapshot')",
-        "print('after_property', flush=True)",
-    ))
+    import_code = _import_check_code(package_file, extension)
     import_command = [sys.executable, "-B", "-u", "-X", "faulthandler", "-c", import_code]
     log_path = output / "import.log"
     report["status"] = "import_started"
@@ -319,6 +336,183 @@ def _main_import_diagnostic(args, config: dict) -> None:
     _save_import_report(report_path, report)
     if result.returncode:
         raise RuntimeError(f"import diagnostic failed with returncode={result.returncode}; see {log_path}")
+
+
+def _validate_native_backtrace(config: dict) -> dict:
+    diagnostic = config.get("native_backtrace")
+    if not isinstance(diagnostic, dict) or diagnostic.get("approved") is not True:
+        raise ValueError("native_backtrace.approved must be true")
+    auth = diagnostic.get("authorization")
+    if not isinstance(auth, dict) or any(
+        type(auth.get(key)) is not str or not auth[key].strip() for key in ("source", "scope")
+    ):
+        raise ValueError("native_backtrace.authorization requires source and scope")
+    if diagnostic.get("budget_consumed") is not False:
+        raise ValueError("native_backtrace.budget_consumed must be false")
+    if (diagnostic.get("resources") != IMPORT_DIAGNOSTIC_RESOURCES
+            or diagnostic.get("scope") != NATIVE_BACKTRACE_SCOPE):
+        raise ValueError("native backtrace resources or scope differ from the approved contract")
+    for key in ("source_diagnostic_report_sha256", "gdb_tree_sha256", "gdb_binary_sha256"):
+        value = diagnostic.get(key)
+        if type(value) is not str or len(value) != 64 or any(ch not in "0123456789abcdef" for ch in value):
+            raise ValueError(f"native_backtrace.{key} must be a lowercase SHA-256 digest")
+    for key in ("source_diagnostic_report", "gdb_root"):
+        path = Path(diagnostic.get(key, ""))
+        if path.is_absolute() or ".." in path.parts:
+            raise ValueError(f"native_backtrace.{key} must be project-relative")
+    return diagnostic
+
+
+def _verify_native_inputs(config: dict, diagnostic: dict) -> dict:
+    project = PROJECT_ROOT.resolve(strict=True)
+    import_config = config.get("import_diagnostic")
+    if not isinstance(import_config, dict):
+        raise ValueError("frozen import diagnostic contract is missing")
+    source, audit, package_file, extension = _verify_import_artifacts(import_config)
+    report_path = (project / diagnostic["source_diagnostic_report"]).resolve(strict=True)
+    if not report_path.is_relative_to(project) or _file_sha256(report_path) != diagnostic["source_diagnostic_report_sha256"]:
+        raise ValueError("source diagnostic report SHA differs")
+    source_report = json.loads(report_path.read_text(encoding="utf-8"))
+    if (source_report.get("slurm", {}).get("job_id") != "39295"
+            or source_report.get("status") != "import_failed"
+            or source_report.get("import", {}).get("returncode") != -11
+            or source_report.get("extension_import_verified") is not False
+            or Path(source_report.get("source_build_root", "")).resolve() != source
+            or Path(source_report.get("source_terminal_audit", {}).get("path", "")).resolve() != audit
+            or source_report.get("source_terminal_audit", {}).get("sha256") != import_config["source_terminal_audit_sha256"]
+            or source_report.get("artifact_sha256") != import_config["artifact_sha256"]
+            or source_report.get("ldd", {}).get("returncode") != 0
+            or source_report.get("ldd", {}).get("unresolved") != []):
+        raise ValueError("source diagnostic report does not match the closed 39295 import record")
+    python = source_report.get("python", {})
+    executable = python.get("executable", "")
+    if (python.get("version") != "3.11.15" or sys.version.split()[0] != "3.11.15"
+            or Path(sys.executable).resolve() != Path(executable).resolve()):
+        raise ValueError("active Python must match the source report interpreter 3.11.15")
+    import_command = source_report.get("import", {}).get("command")
+    expected_command = [executable, "-B", "-u", "-X", "faulthandler", "-c",
+                        _import_check_code(package_file, extension)]
+    if import_command != expected_command:
+        raise ValueError("source report import command differs from the SHA-bound property check")
+    inferior_environment = source_report.get("environment", {})
+    for name in ("LD_LIBRARY_PATH", "PYTHONPATH", "PYTHONDONTWRITEBYTECODE"):
+        if type(inferior_environment.get(name)) is not str:
+            raise ValueError(f"source report omits inferior environment {name}")
+    dependencies = source_report.get("ldd", {}).get("dependencies", [])
+    if len(dependencies) != 27:
+        raise ValueError("source report must bind all 27 resolved shared dependencies")
+    for dependency in dependencies:
+        path = Path(dependency["path"]).resolve(strict=True)
+        if not path.is_file() or _file_sha256(path) != dependency.get("sha256"):
+            raise ValueError(f"source dependency SHA differs: {path}")
+
+    gdb_root = (project / diagnostic["gdb_root"]).resolve(strict=True)
+    if not gdb_root.is_dir() or not gdb_root.is_relative_to(project):
+        raise ValueError("GDB tool root must be inside the project")
+    if _gdb_tree_sha256(gdb_root) != diagnostic["gdb_tree_sha256"]:
+        raise ValueError("GDB tree SHA differs")
+    for relative in ("lib", "share/gdb", "share/guile/2.0", "lib/guile/2.0/ccache"):
+        if not (gdb_root / relative).is_dir():
+            raise ValueError(f"pinned GDB directory is missing: {relative}")
+    gdb_binary = (gdb_root / "bin/gdb").resolve(strict=True)
+    if not gdb_binary.is_file() or not os.access(gdb_binary, os.X_OK):
+        raise ValueError("pinned GDB binary is not executable")
+    if _file_sha256(gdb_binary) != diagnostic["gdb_binary_sha256"]:
+        raise ValueError("GDB binary SHA differs")
+    return {"source": source, "audit": audit, "package_file": package_file,
+            "extension": extension, "source_report_path": report_path,
+            "source_report": source_report, "gdb_root": gdb_root, "gdb_binary": gdb_binary}
+
+
+def _main_native_backtrace(args, config: dict) -> None:
+    diagnostic = _validate_native_backtrace(config)
+    job = _slurm_job(diagnostic)
+    inputs = _verify_native_inputs(config, diagnostic)
+    source, gdb_root = inputs["source"], inputs["gdb_root"]
+    source_report = inputs["source_report"]
+    source_environment = source_report["environment"]
+    output = Path(args.output_dir).expanduser().resolve()
+    protected = (source, inputs["source_report_path"].parent)
+    if any(output == path or output.is_relative_to(path) for path in protected):
+        raise ValueError("backtrace output must be outside the frozen 39289/39295 inputs")
+    if output.exists():
+        raise ValueError(f"output directory already exists; refusing overwrite: {output}")
+    output.mkdir(parents=True, exist_ok=False)
+    (output / "README.md").write_text(
+        "# IDAKLU Native Backtrace\n\nOne SHA-bound GDB import run. A captured native stack is diagnostic evidence, not an extension acceptance or physical result.\n",
+        encoding="utf-8",
+    )
+    commands_file, log_path = output / "commands.gdb", output / "native_backtrace.log"
+    commands = ["set pagination off", "set confirm off", "set startup-with-shell off",
+        "set disable-randomization off", "set auto-load off", "handle SIGSEGV stop print nopass",
+        f"set environment LD_LIBRARY_PATH {source_environment['LD_LIBRARY_PATH']}",
+        f"set environment PYTHONPATH {source_environment['PYTHONPATH']}",
+        f"set environment PYTHONDONTWRITEBYTECODE {source_environment['PYTHONDONTWRITEBYTECODE']}",
+        "unset environment GUILE_LOAD_PATH", "unset environment GUILE_LOAD_COMPILED_PATH",
+        "unset environment GUILE_AUTO_COMPILE", "run", 'printf "NATIVE_BACKTRACE_BEGIN\\n"',
+        "thread apply all bt 32", "info sharedlibrary", "info proc mappings",
+        'printf "NATIVE_BACKTRACE_END\\n"', "quit"]
+    commands_file.write_text("\n".join(commands) + "\n", encoding="utf-8")
+    gdb_env = os.environ.copy()
+    gdb_env["LD_LIBRARY_PATH"] = str(gdb_root / "lib")
+    gdb_env["GUILE_LOAD_PATH"] = str(gdb_root / "share/guile/2.0")
+    gdb_env["GUILE_LOAD_COMPILED_PATH"] = str(gdb_root / "lib/guile/2.0/ccache")
+    gdb_env["GUILE_AUTO_COMPILE"] = "0"
+    gdb_env["PYTHONDONTWRITEBYTECODE"] = "1"
+    gdb_env.pop("PYTHONPATH", None)
+    gdb_command = [str(inputs["gdb_binary"]), "--nx", "--nh", "--batch",
+        f"--data-directory={gdb_root / 'share/gdb'}", "-x", str(commands_file),
+        "--args", *source_report["import"]["command"]]
+    report_path = output / "native_backtrace.json"
+    report = {"schema_version": 1, "purpose": "39289_native_backtrace", "status": "prepared",
+        "authorization": diagnostic["authorization"], "resources": diagnostic["resources"],
+        "scope": diagnostic["scope"], "slurm": job, "source_job_id": "39295",
+        "source_diagnostic_report": {"path": str(inputs["source_report_path"]),
+                                      "sha256": diagnostic["source_diagnostic_report_sha256"]},
+        "source_build_root": str(source), "source_terminal_audit": {
+            "path": str(inputs["audit"]), "sha256": config["import_diagnostic"]["source_terminal_audit_sha256"]},
+        "artifact_sha256": config["import_diagnostic"]["artifact_sha256"],
+        "source_dependency_sha256": source_report["ldd"]["dependencies"],
+        "source_import_command": source_report["import"]["command"],
+        "gdb": {"root": str(gdb_root), "tree_sha256": diagnostic["gdb_tree_sha256"],
+                "binary": str(inputs["gdb_binary"]), "binary_sha256": diagnostic["gdb_binary_sha256"],
+                "data_directory": str(gdb_root / "share/gdb")},
+        "gdb_environment": {name: gdb_env[name] for name in (
+            "LD_LIBRARY_PATH", "GUILE_LOAD_PATH", "GUILE_LOAD_COMPILED_PATH", "GUILE_AUTO_COMPILE",
+            "PYTHONDONTWRITEBYTECODE")},
+        "inferior_environment": {name: source_environment[name] for name in (
+            "LD_LIBRARY_PATH", "PYTHONPATH", "PYTHONDONTWRITEBYTECODE")},
+        "commands_file": str(commands_file), "commands": commands,
+        "gdb_command": gdb_command, "gdb_cwd": str(output),
+        "gdb_returncode": None, "inferior_signal": None,
+        "extension_import_verified": False, "physical_acceptance": False}
+    _save_import_report(report_path, report)
+    try:
+        with log_path.open("w", encoding="utf-8") as stream:
+            result = subprocess.run(gdb_command, cwd=output, env=gdb_env, stdout=stream,
+                                    stderr=subprocess.STDOUT, text=True, check=False)
+            stream.write(f"\ngdb_returncode: {result.returncode}\n")
+    except OSError as error:
+        log_path.write_text(f"launch_error: {error}\n", encoding="utf-8")
+        report["status"] = "gdb_launch_failed"
+        report["launch_error"] = str(error)
+        _save_import_report(report_path, report)
+        raise RuntimeError(f"GDB backtrace could not launch: {error}") from error
+    output_text = log_path.read_text(encoding="utf-8", errors="replace")
+    signal = bool(re.search(r"(?:Program received signal|Thread .* received signal)\s+SIGSEGV", output_text))
+    begin, end = output_text.find("NATIVE_BACKTRACE_BEGIN"), output_text.find("NATIVE_BACKTRACE_END")
+    has_frame = re.search(r"(?m)^\s*#\d+\s", output_text) is not None
+    captured = result.returncode == 0 and signal and begin >= 0 and end > begin and has_frame
+    report["gdb_returncode"] = result.returncode
+    report["inferior_signal"] = "SIGSEGV" if signal else None
+    report["stack_frame_detected"] = has_frame
+    report["status"] = "backtrace_captured" if captured else (
+        "gdb_failed" if result.returncode else "backtrace_not_captured")
+    report["extension_import_verified"] = False
+    report["physical_acceptance"] = False
+    _save_import_report(report_path, report)
+    if not captured:
+        raise RuntimeError(f"GDB backtrace was not captured; returncode={result.returncode}; see {log_path}")
 
 
 def _asset(relative: str) -> Path:
@@ -665,7 +859,9 @@ def _main_build(args, config: dict) -> None:
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", required=True)
-    parser.add_argument("--import-diagnostic", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--import-diagnostic", action="store_true")
+    mode.add_argument("--native-backtrace", action="store_true")
     parser.add_argument("--pybammsolvers-root")
     parser.add_argument("--sundials-root")
     parser.add_argument("--suitesparse-root")
@@ -682,6 +878,9 @@ def main(argv: list[str] | None = None) -> int:
     config_path = Path(args.config).expanduser()
     if args.import_diagnostic:
         _main_import_diagnostic(args, _read_config(config_path))
+        return 0
+    if args.native_backtrace:
+        _main_native_backtrace(args, _read_config(config_path))
         return 0
     missing = [name for name in ("pybammsolvers_root", "sundials_root", "suitesparse_root",
                                   "cmake", "ninja", "pybind11_dir") if not getattr(args, name)]
