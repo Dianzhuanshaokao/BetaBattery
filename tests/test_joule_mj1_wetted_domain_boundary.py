@@ -13,13 +13,13 @@ from degradation.joule_mj1_wetted_domain_boundary import (
 ZERO_SOLID = SolidLithiumInventory(0, 0, 0, 0, 0, 0)
 
 
-def _boundary(*, reservoir_volume=0.0, reservoir_li=0.0, reservoir_ec=0.0):
+def _boundary(*, reservoir_volume=0.0, reservoir_li=0.0, reservoir_ec=0.0, jelly_roll_ec=0.2):
     local = DryoutBoundary(
         pore_volume_m3=1.0,
         jelly_roll_liquid_volume_m3=1.0,
         reservoir_volume_m3=reservoir_volume,
         jelly_roll_lithium_mol=10.0,
-        jelly_roll_ec_mol=0.2,
+        jelly_roll_ec_mol=jelly_roll_ec,
         reservoir_lithium_mol=reservoir_li,
         reservoir_ec_mol=reservoir_ec,
         effective_wetted_fraction=1.0,
@@ -50,12 +50,13 @@ def _observables(*, pore_after=0.9, sei_li=0.2):
     }
 
 
-def _advance(boundary, observables):
+def _advance(boundary, observables, *, lithium_metal_partial_molar_volume_m3_mol=1.3e-5):
     return advance_accessible_domain_boundary(
         boundary,
         observables,
         SolidLithiumInventory(0.08, 0.07, 1e-4, 2e-4, 1e-6, 2e-6),
         sei_partial_molar_volume_m3_mol=1.0,
+        lithium_metal_partial_molar_volume_m3_mol=lithium_metal_partial_molar_volume_m3_mol,
         ec_partial_molar_volume_m3_mol=1.0,
         amount_tolerance_mol=1e-9,
         volume_tolerance_m3=1e-12,
@@ -214,6 +215,61 @@ def test_starting_pore_mismatch_is_rejected_without_continuation():
     assert result.external_batch is None
     assert result.external_update is None
     assert any("prior physical pore capacity differs" in reason for reason in result.rejection_reasons)
+
+
+def test_net_plated_lithium_volume_is_counted_once_in_full_domain_displacement():
+    boundary = _boundary(
+        reservoir_volume=0.125, reservoir_li=0.125, reservoir_ec=0.125,
+        jelly_roll_ec=0.5,
+    )
+    obs = _observables(pore_after=0.8125, sei_li=0.25)
+    obs["endpoint_values"]["electrolyte_lithium_mol"] = (10.0, 9.625)
+    obs["loss_increments_mol"]["plating_lithium_loss_mol"] = 0.125
+
+    result = _advance(boundary, obs, lithium_metal_partial_molar_volume_m3_mol=0.5)
+
+    assert result.accepted
+    assert result.external_batch is not None
+    assert result.external_batch.plated_lithium_solid_volume_change_m3 == pytest.approx(0.0625)
+    assert result.external_batch.planar_sei.solid_volume_change_m3 == pytest.approx(0.125)
+    assert result.diagnostics["solid_displacement_pore_residual_m3"] == pytest.approx(0.0)
+
+
+@pytest.mark.parametrize(
+    "net_change,pore_after,expected_volume",
+    [(0.125, 0.8125, 0.0625), (-0.125, 0.9375, -0.0625)],
+)
+def test_net_plated_and_dead_lithium_change_keeps_its_sign(
+    net_change, pore_after, expected_volume
+):
+    boundary = _boundary(
+        reservoir_volume=0.25, reservoir_li=0.25, reservoir_ec=0.25,
+        jelly_roll_ec=0.5,
+    )
+    obs = _observables(pore_after=pore_after, sei_li=0.25)
+    obs["endpoint_values"]["electrolyte_lithium_mol"] = (10.0, 10.0 - 0.25 - net_change)
+    obs["loss_increments_mol"]["plating_lithium_loss_mol"] = net_change
+
+    result = _advance(boundary, obs, lithium_metal_partial_molar_volume_m3_mol=0.5)
+
+    assert result.accepted
+    assert result.external_batch.plated_lithium_solid_volume_change_m3 == pytest.approx(
+        expected_volume
+    )
+    assert result.diagnostics["solid_displacement_pore_residual_m3"] == pytest.approx(0.0)
+
+
+def test_zero_net_plated_to_dead_internal_transfer_has_no_extra_volume_or_ec_consumption():
+    boundary = _boundary(reservoir_volume=0.1, reservoir_li=0.1, reservoir_ec=0.1)
+    obs = _observables(pore_after=0.9, sei_li=0.2)
+
+    result = _advance(boundary, obs, lithium_metal_partial_molar_volume_m3_mol=1.0)
+
+    assert result.accepted
+    assert result.external_batch.plated_lithium_solid_volume_change_m3 == 0.0
+    assert result.external_batch.planar_sei.ec_mol == pytest.approx(0.2)
+    assert result.external_batch.crack_sei.ec_mol == 0.0
+    assert result.diagnostics["conserved_ec_moles_consumed_mol"] == pytest.approx(0.2)
 
 
 @pytest.mark.parametrize("pore_after", [0.0, -0.1, float("nan"), float("inf")])

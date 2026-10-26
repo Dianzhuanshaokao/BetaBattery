@@ -1838,6 +1838,34 @@ def test_positive_current_probe_rejects_static_identity_or_result_mismatch():
         module._validate_positive_current_probe_evidence(probe, evidence)
 
 
+def test_positive_probe_registers_ledger_source_change_without_changing_static_model_sources():
+    probe = positive_current_probe_contract()["positive_current_candidate"]["rpt_probe"]
+    evidence = {
+        key: json.loads((module.PROJECT_ROOT / probe[key]).read_text())
+        for key in module.POSITIVE_CURRENT_PROBE_STATIC_INPUTS
+    }
+    probe.update(
+        metal_volume_method="signed_net_plated_dead_times_model_v_li",
+        metal_volume_method_authorization={
+            "source": "Explicit user approval call_25474523d8e14a1da2286c423458a97b",
+            "scope": "code development only; no numerical execution",
+        },
+    )
+    probe["source_sha256"]["src/degradation/joule_mj1_wetted_domain_forward.py"] = "f" * 64
+    module._validate_positive_current_probe_evidence(probe, evidence)
+
+    probe["metal_volume_method_authorization"] = None
+    with pytest.raises(ValueError, match="metal-volume method"):
+        module._validate_positive_current_probe_evidence(probe, evidence)
+    probe["metal_volume_method_authorization"] = {
+        "source": "Explicit user approval call_25474523d8e14a1da2286c423458a97b",
+        "scope": "code development only",
+    }
+    probe["source_sha256"]["src/degradation/joule_mj1_positive_current.py"] = "e" * 64
+    with pytest.raises(ValueError, match="static audit source identity differs"):
+        module._validate_positive_current_probe_evidence(probe, evidence)
+
+
 @pytest.mark.parametrize("step_count,accepted", [(4, True), (3, True), (2, False), (0, False)])
 def test_positive_current_probe_passes_original_checkpoint_to_one_candidate_batch_and_never_runs_m(
     tmp_path, monkeypatch, step_count, accepted,

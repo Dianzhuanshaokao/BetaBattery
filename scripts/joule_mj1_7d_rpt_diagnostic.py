@@ -119,6 +119,12 @@ POSITIVE_CURRENT_PROBE_SOURCE_FILES = (
     "src/degradation/joule_mj1_wetted_domain_forward.py",
     "scripts/joule_mj1_7d_rpt_diagnostic.py",
     "slurm/joule_mj1_7d_rpt_diagnostic.sbatch",
+    "src/degradation/joule_mj1_dryout_bridge.py",
+    "src/degradation/joule_mj1_wetted_domain_boundary.py",
+)
+METAL_VOLUME_METHOD = "signed_net_plated_dead_times_model_v_li"
+METAL_VOLUME_METHOD_APPROVAL_SOURCE = (
+    "Explicit user approval call_25474523d8e14a1da2286c423458a97b"
 )
 POSITIVE_CURRENT_PROBE_METHOD_APPROVAL = {
     "source": "Explicit user approval call_11f81885d43f436d806f99cc04a51d76",
@@ -250,6 +256,15 @@ def _resolve_ocp_probe_config(config):
     return effective
 
 
+def _validate_metal_volume_method(probe):
+    authorization = probe.get("metal_volume_method_authorization")
+    if (probe.get("metal_volume_method") != METAL_VOLUME_METHOD
+            or not isinstance(authorization, dict)
+            or not str(authorization.get("source", "")).startswith(METAL_VOLUME_METHOD_APPROVAL_SOURCE)
+            or not isinstance(authorization.get("scope"), str) or not authorization["scope"].strip()):
+        raise ValueError("positive-current metal-volume method approval differs")
+
+
 def _positive_current_probe_config(path):
     """Preflight the independently gated positive-current batch probe."""
     contract = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -285,6 +300,7 @@ def _positive_current_probe_config(path):
             or type(method_authorization.get("scope")) is not str
             or not method_authorization["scope"].strip()):
         raise ValueError("positive-current RPT probe method approval differs")
+    _validate_metal_volume_method(probe)
 
     expected_fields = {
         "purpose", "method_approved", "method_authorization", "execution_approved",
@@ -292,7 +308,7 @@ def _positive_current_probe_config(path):
         "base_derivative_context_contract_sha256",
         *POSITIVE_CURRENT_PROBE_STATIC_INPUTS,
         *(f"{key}_sha256" for key in POSITIVE_CURRENT_PROBE_STATIC_INPUTS),
-        "source_sha256",
+        "source_sha256", "metal_volume_method", "metal_volume_method_authorization",
     }
     if set(probe) != expected_fields:
         raise ValueError("positive-current RPT probe contract contains unregistered fields")
@@ -349,6 +365,7 @@ def _positive_current_probe_config(path):
 
 
 def _validate_positive_current_probe_evidence(probe, evidence):
+    _validate_metal_volume_method(probe)
     report = evidence["reference_static_report"]
     manifest = evidence["reference_static_manifest"]
     terminal = evidence["reference_static_terminal_audit"]
@@ -371,7 +388,9 @@ def _validate_positive_current_probe_evidence(probe, evidence):
             or manifest.get("state_scope") != "one_returned_row_static_only_not_resumable"):
         raise ValueError("positive-current 39391 static manifest identity differs")
     static_sources = manifest.get("audit_source_sha256", {})
-    for relative in POSITIVE_CURRENT_PROBE_SOURCE_FILES[:3]:
+    # The approved ledger change alters the forward wrapper, not these two
+    # model factories. Preserve the static graph's source identities.
+    for relative in POSITIVE_CURRENT_PROBE_SOURCE_FILES[:2]:
         if static_sources.get(relative) != probe["source_sha256"].get(relative):
             raise ValueError(f"positive-current static audit source identity differs: {relative}")
     if (terminal.get("kind") != "cell_1_positive_current_static_audit_terminal_audit"
@@ -1606,6 +1625,11 @@ def main(argv=None):
                     key: probe[f"{key}_sha256"] for key in POSITIVE_CURRENT_PROBE_STATIC_INPUTS
                 },
                 "source_sha256": probe["source_sha256"],
+                "metal_volume_method": probe["metal_volume_method"],
+                "metal_volume_method_authorization": probe["metal_volume_method_authorization"],
+                "static_forward_source_sha256": positive_current_evidence[
+                    "reference_static_manifest"]["audit_source_sha256"][
+                        "src/degradation/joule_mj1_wetted_domain_forward.py"],
                 "expected_model_state_count": {"baseline": 185, "candidate": 180},
                 "expected_removed_auxiliary_states": 5,
                 "expected_wrms_vector_dimension_change": True,

@@ -149,7 +149,11 @@ def coupled_case(monkeypatch):
 
     runner = SimpleNamespace(
         handoff=handoff, amount_tolerance_mol=1e-9, volume_tolerance_m3=1e-12,
-        parameter_values={"Ratio of lithium moles to SEI moles": 2, "SEI partial molar volume [m3.mol-1]": 1},
+        parameter_values={
+            "Ratio of lithium moles to SEI moles": 2,
+            "SEI partial molar volume [m3.mol-1]": 1,
+            "Lithium metal partial molar volume [m3.mol-1]": 7.5e-6,
+        },
         run_m_cycle=run,
         run_rpt_discharge_conditioning=run_rpt_discharge_conditioning,
     )
@@ -392,3 +396,21 @@ def test_coupled_cycle_boundary_must_match_mapped_handoff(coupled_case):
     with pytest.raises(ValueError, match="handoff"):
         _run_coupled(coupled_case, boundary=boundary)
     assert not coupled_case[-1]
+
+
+def test_coupled_forward_reads_registered_metal_volume_and_passes_it_to_boundary(
+    coupled_case, monkeypatch
+):
+    import degradation.joule_mj1_wetted_domain_forward as module
+
+    captured = {}
+
+    def stop_at_boundary(*args, **kwargs):
+        captured.update(kwargs)
+        raise RuntimeError("boundary reached")
+
+    monkeypatch.setattr(module, "advance_accessible_domain_boundary", stop_at_boundary)
+    with pytest.raises(RuntimeError, match="boundary reached"):
+        _run_coupled(coupled_case)
+
+    assert captured["lithium_metal_partial_molar_volume_m3_mol"] == pytest.approx(7.5e-6)

@@ -1020,38 +1020,8 @@
         "scope": "Develop candidate single-batch entry,contract and fake regression only;39065 accepted batch0 to positive-current candidate batch1,max4 steps. Installed26.4.3/0.6.0 IDAKLU36 defaults and original OCP/physical gates. Existing variable-name/identity IC mapping,no raw truncation or failed-row continuation.0actual DFN construction/evaluation/integration/IC/native compilation/training;new numerical budget separately required."
       },
       "execution_approved": false,
-      "authorization": {
-        "source": "Explicit user approval call_3ca17f02270b452a8442473ac63c3757,2026-10-26 Asia/Shanghai",
-        "scope": "One independent CPUcompute/c10/4CPU/24h/no-requeue candidate batch1 run,max96 allocated core-hours,from SHA-bound39065 accepted batch0,max4steps. Include existing checkpoint deserialisation,factories,physical state/boundary mapping and initial-state audit,original calc_ic=true and batch integration. Only positive local auxiliary-current elimination;preserve negative distributed film,installed IDAKLU36 defaults/0.33,original OCP,rtol1e-7/atol1e-12,mesh/11D/7D/hidden state/prior/2e-9mol gate.185-to180 changes WRMS geometry,no precision equivalence presumed. First mapping/solver failure stops,no state/time repair,tuning,retry/replacement/training.0baseline control integration/fullRPT/M/native compilation,no39391 or historical budget reuse;success does not switch production solver or release laterM."
-      },
-      "budget_consumed": {
-        "slurm_job_id": "39392",
-        "state": "FAILED",
-        "exit_code": "1:0",
-        "termination_kind": "cycle_boundary_rejected_solid_displacement_pore_volume_mismatch",
-        "elapsed_seconds": 5,
-        "allocated_cpus": 4,
-        "allocated_cpu_seconds": 20,
-        "actual_CPU_seconds": null,
-        "peak_RSS_bytes": null,
-        "candidate_batch_attempts": 1,
-        "rpt_step_attempts": 4,
-        "completed_named_events": 4,
-        "solver_forward_completed": true,
-        "accepted_batches": 0,
-        "baseline_control_integration": 0,
-        "rpt_protocol_attempts": 0,
-        "m_cycle_attempts": 0,
-        "retry_or_replacement_attempts": 0,
-        "native_compilations": 0,
-        "training": 0,
-        "unused_budget_reusable": false,
-        "accepted_native_state_saved": false,
-        "solid_displacement_pore_residual_m3": -8.310837264373791e-10,
-        "volume_tolerance_m3": 1e-11,
-        "execution_commit": "f2b93ba",
-        "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_probe/39392/terminal_audit.json"
-      },
+      "authorization": null,
+      "budget_consumed": false,
       "base_derivative_context_contract": "configs/joule_mj1_7d_rpt_derivative_context.json",
       "base_derivative_context_contract_sha256": "f291dcd0130d5d440a597765cd4ea09d38659edfac7ba138f897c258aa81d56c",
       "reference_static_report": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_audit/39391/positive_current_audit.json",
@@ -1063,10 +1033,75 @@
       "source_sha256": {
         "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
         "src/degradation/joule_mj1_wetted_domain.py": "ebe81f9033079c8c003f44d3a3e5444ef1d20c1fab42acab91016e2575efab12",
-        "src/degradation/joule_mj1_wetted_domain_forward.py": "2ab1bbbcf3a71428fcf61e9800b2d395759e9e18c4425bf999e0b3344e5d4c0a",
-        "scripts/joule_mj1_7d_rpt_diagnostic.py": "1aa406eb820abcfc53c7ff3f5d855ddf6edf2b123e76dbbf704db156d35fe301",
-        "slurm/joule_mj1_7d_rpt_diagnostic.sbatch": "c9ae7a49c838635d71ef955d3a0f3c26f80aa87aa95282f31daa8e086531b9b6"
+        "src/degradation/joule_mj1_wetted_domain_forward.py": "582df8b7b475ad48b18c0c23f9c11caef8c87acc510abc93d4a7c1ddd3f8e8ba",
+        "scripts/joule_mj1_7d_rpt_diagnostic.py": "e07400298ae18c0ce1ab26f547e63c8e33e4e39310b0285311f52368095bf1a3",
+        "slurm/joule_mj1_7d_rpt_diagnostic.sbatch": "c9ae7a49c838635d71ef955d3a0f3c26f80aa87aa95282f31daa8e086531b9b6",
+        "src/degradation/joule_mj1_dryout_bridge.py": "545d4d5ac3bd64a1cc90ad512731184184c8a8cb4ec76082fe60e81051dcb581",
+        "src/degradation/joule_mj1_wetted_domain_boundary.py": "9294e9d3c823a6b40d334e88afccf57cf03cbca0e847686e44fda454cee0332b"
+      },
+      "metal_volume_method": "signed_net_plated_dead_times_model_v_li",
+      "metal_volume_method_authorization": {
+        "source": "Explicit user approval call_25474523d8e14a1da2286c423458a97b,2026-10-27 Asia/Shanghai",
+        "scope": "Method/code development only. Pass existing model Lithium metal partial molar volume to boundary bridge;count signed net plated+dead molar change once in solid displacement. EC remains SEI/crack-SEI only. Preserve volume1e-11m3/Li2e-9mol gates,prior/physical state/kinetics/OCP/solver.0new DFN construction/evaluation/integration/IC/native compilation/training,no revised39392 verdict or fabricated continuation. Update contracts/source provenance;new numerical budget separately required."
       }
-    }
+    },
+    "previous_rpt_probes": [
+      {
+        "purpose": "cell_1_positive_current_candidate_rpt_probe",
+        "method_approved": true,
+        "method_authorization": {
+          "source": "Explicit user approval call_11f81885d43f436d806f99cc04a51d76,2026-10-26 Asia/Shanghai",
+          "scope": "Develop candidate single-batch entry,contract and fake regression only;39065 accepted batch0 to positive-current candidate batch1,max4 steps. Installed26.4.3/0.6.0 IDAKLU36 defaults and original OCP/physical gates. Existing variable-name/identity IC mapping,no raw truncation or failed-row continuation.0actual DFN construction/evaluation/integration/IC/native compilation/training;new numerical budget separately required."
+        },
+        "execution_approved": false,
+        "authorization": {
+          "source": "Explicit user approval call_3ca17f02270b452a8442473ac63c3757,2026-10-26 Asia/Shanghai",
+          "scope": "One independent CPUcompute/c10/4CPU/24h/no-requeue candidate batch1 run,max96 allocated core-hours,from SHA-bound39065 accepted batch0,max4steps. Include existing checkpoint deserialisation,factories,physical state/boundary mapping and initial-state audit,original calc_ic=true and batch integration. Only positive local auxiliary-current elimination;preserve negative distributed film,installed IDAKLU36 defaults/0.33,original OCP,rtol1e-7/atol1e-12,mesh/11D/7D/hidden state/prior/2e-9mol gate.185-to180 changes WRMS geometry,no precision equivalence presumed. First mapping/solver failure stops,no state/time repair,tuning,retry/replacement/training.0baseline control integration/fullRPT/M/native compilation,no39391 or historical budget reuse;success does not switch production solver or release laterM."
+        },
+        "budget_consumed": {
+          "slurm_job_id": "39392",
+          "state": "FAILED",
+          "exit_code": "1:0",
+          "termination_kind": "cycle_boundary_rejected_solid_displacement_pore_volume_mismatch",
+          "elapsed_seconds": 5,
+          "allocated_cpus": 4,
+          "allocated_cpu_seconds": 20,
+          "actual_CPU_seconds": null,
+          "peak_RSS_bytes": null,
+          "candidate_batch_attempts": 1,
+          "rpt_step_attempts": 4,
+          "completed_named_events": 4,
+          "solver_forward_completed": true,
+          "accepted_batches": 0,
+          "baseline_control_integration": 0,
+          "rpt_protocol_attempts": 0,
+          "m_cycle_attempts": 0,
+          "retry_or_replacement_attempts": 0,
+          "native_compilations": 0,
+          "training": 0,
+          "unused_budget_reusable": false,
+          "accepted_native_state_saved": false,
+          "solid_displacement_pore_residual_m3": -8.310837264373791e-10,
+          "volume_tolerance_m3": 1e-11,
+          "execution_commit": "f2b93ba",
+          "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_probe/39392/terminal_audit.json"
+        },
+        "base_derivative_context_contract": "configs/joule_mj1_7d_rpt_derivative_context.json",
+        "base_derivative_context_contract_sha256": "f291dcd0130d5d440a597765cd4ea09d38659edfac7ba138f897c258aa81d56c",
+        "reference_static_report": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_audit/39391/positive_current_audit.json",
+        "reference_static_report_sha256": "b962f4cff56f52241eecb74772e0da68b0e0a944d63059067a8a5dafebb087dd",
+        "reference_static_manifest": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_audit/39391/source_manifest.json",
+        "reference_static_manifest_sha256": "b99d26801d6d83c5133cce9935165841da8c480530c6eac680f848f26694707a",
+        "reference_static_terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_audit/39391/terminal_audit.json",
+        "reference_static_terminal_audit_sha256": "388d155667858a172a7347023c47873e970b078a808ea595eadb007b66fff52d",
+        "source_sha256": {
+          "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
+          "src/degradation/joule_mj1_wetted_domain.py": "ebe81f9033079c8c003f44d3a3e5444ef1d20c1fab42acab91016e2575efab12",
+          "src/degradation/joule_mj1_wetted_domain_forward.py": "2ab1bbbcf3a71428fcf61e9800b2d395759e9e18c4425bf999e0b3344e5d4c0a",
+          "scripts/joule_mj1_7d_rpt_diagnostic.py": "1aa406eb820abcfc53c7ff3f5d855ddf6edf2b123e76dbbf704db156d35fe301",
+          "slurm/joule_mj1_7d_rpt_diagnostic.sbatch": "c9ae7a49c838635d71ef955d3a0f3c26f80aa87aa95282f31daa8e086531b9b6"
+        }
+      }
+    ]
   }
 }

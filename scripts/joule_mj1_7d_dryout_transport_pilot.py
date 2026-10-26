@@ -104,10 +104,15 @@ def main() -> int:
         }
         boundary = DryoutBoundary.from_seed(base["reservoir_state"]["values"])
         sei_volume = 10 ** float(base["seven_d_log10"][1])
+        metal_volume = float(source_state.all_models[-1].symbol_processor.parameter_values[
+            "Lithium metal partial molar volume [m3.mol-1]"
+        ])
+        summary["input"]["lithium_metal_partial_molar_volume_m3_mol"] = metal_volume
         rpt_batch, rpt_update = advance_dryout_boundary(
             boundary,
             source["rpt100_dryout_observables"],
             sei_partial_molar_volume_m3_mol=sei_volume,
+            lithium_metal_partial_molar_volume_m3_mol=metal_volume,
             ec_partial_molar_volume_m3_mol=float(contract["ec_partial_molar_volume_m3_mol"]),
             amount_tolerance_mol=float(contract["amount_tolerance_mol"]),
             volume_tolerance_m3=float(contract["volume_tolerance_m3"]),
@@ -175,6 +180,9 @@ def main() -> int:
                         boundary,
                         observation,
                         sei_partial_molar_volume_m3_mol=sei_volume,
+                        lithium_metal_partial_molar_volume_m3_mol=float(
+                            candidate.parameter_values["Lithium metal partial molar volume [m3.mol-1]"]
+                        ),
                         ec_partial_molar_volume_m3_mol=float(contract["ec_partial_molar_volume_m3_mol"]),
                         amount_tolerance_mol=float(contract["amount_tolerance_mol"]),
                         volume_tolerance_m3=float(contract["volume_tolerance_m3"]),

@@ -198,6 +198,9 @@ def main() -> int:
                     boundary,
                     observation,
                     sei_partial_molar_volume_m3_mol=sei_volume,
+                    lithium_metal_partial_molar_volume_m3_mol=float(
+                        candidate.parameter_values["Lithium metal partial molar volume [m3.mol-1]"]
+                    ),
                     ec_partial_molar_volume_m3_mol=float(contract["ec_partial_molar_volume_m3_mol"]),
                     amount_tolerance_mol=float(contract["amount_tolerance_mol"]),
                     volume_tolerance_m3=float(contract["volume_tolerance_m3"]),

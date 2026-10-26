@@ -163,6 +163,9 @@ def _run_coupled_boundary_cycle(
         sei_partial_molar_volume_m3_mol=float(
             runner.parameter_values["SEI partial molar volume [m3.mol-1]"]
         ),
+        lithium_metal_partial_molar_volume_m3_mol=(
+            runner.parameter_values["Lithium metal partial molar volume [m3.mol-1]"]
+        ),
         ec_partial_molar_volume_m3_mol=ec_volume,
         amount_tolerance_mol=runner.amount_tolerance_mol,
         volume_tolerance_m3=runner.volume_tolerance_m3,

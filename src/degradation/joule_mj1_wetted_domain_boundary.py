@@ -115,6 +115,7 @@ def advance_accessible_domain_boundary(
     wetted_solid_end: SolidLithiumInventory,
     *,
     sei_partial_molar_volume_m3_mol: float,
+    lithium_metal_partial_molar_volume_m3_mol: float,
     ec_partial_molar_volume_m3_mol: float,
     amount_tolerance_mol: float,
     volume_tolerance_m3: float,
@@ -134,6 +135,9 @@ def advance_accessible_domain_boundary(
             boundary.local,
             observables,
             sei_partial_molar_volume_m3_mol=sei_partial_molar_volume_m3_mol,
+            lithium_metal_partial_molar_volume_m3_mol=(
+                lithium_metal_partial_molar_volume_m3_mol
+            ),
             ec_partial_molar_volume_m3_mol=ec_partial_molar_volume_m3_mol,
             amount_tolerance_mol=amount_tolerance_mol,
             volume_tolerance_m3=volume_tolerance_m3,
