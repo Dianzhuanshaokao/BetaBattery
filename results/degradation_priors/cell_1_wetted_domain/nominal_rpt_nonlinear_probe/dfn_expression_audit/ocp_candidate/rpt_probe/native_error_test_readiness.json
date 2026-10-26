@@ -1,6 +1,6 @@
 {
   "kind": "cell_1_native_error_test_observer_readiness",
-  "status": "39302_COMPLETED;static_export_and_import_property_verified;budget_closed;native_solver_capture_unverified",
+  "status": "39302_build_import_verified_and_closed;native_RPT_capture_entry_ready;execution_not_approved",
   "method_approval": "explicit user approval call_01b7f0b8464b48dfa085111dad049027,2026-10-25 Asia/Shanghai",
   "contract": "configs/joule_mj1_7d_native_error_test.json",
   "source_verification": {
@@ -470,5 +470,110 @@
     "import_returncode": 0,
     "target_loader_binding": "pp libstdc++ to itself",
     "native_snapshot_collection_verified": false
+  },
+  "rpt_capture_readiness": {
+    "date": "2026-10-26 Asia/Shanghai",
+    "status": "code_and_readonly_preflight_ready;execution_approved_false",
+    "contract": "configs/joule_mj1_7d_native_error_test.json#rpt_capture",
+    "contract_sha256": "6f7062cd4b62795237d7367aa736e9b7ece544fa0198a7d9f2f7bd39299283d4",
+    "implementation_files": {
+      "scripts/joule_mj1_7d_rpt_diagnostic.py": "d149e7c0b69014ef15b7907be734f6a07063eecb322b2ecbb5a443ea31ae3f86",
+      "slurm/joule_mj1_7d_rpt_diagnostic.sbatch": "cef05dbba99d1775fc6136c7b45e4f41cfcf51c7f5d3bd268cb16156f9f86655",
+      "tests/test_joule_mj1_7d_rpt_diagnostic.py": "2663a477562bef8043ae24d384e90044d64ec3a3657a1c75debc7293d37372b2"
+    },
+    "test_results": {
+      "related_CLI_tests_passed": 41,
+      "remaining_CLI_tests_passed": 104,
+      "total_CLI_tests_passed": 145,
+      "syntax_AST_passed": true,
+      "Slurm_bash_n_passed": true,
+      "git_diff_check_passed": true,
+      "documentation_layout_tests_passed": 3,
+      "native_only_final_recheck_passed": 7,
+      "local_links_and_anchors_checked": 310
+    },
+    "c4_stdlib_preflight": {
+      "status": "passed",
+      "explicit_input_SHA_count": 8,
+      "private_package_and_extension_files": 3,
+      "build_time_dependency_SHA_count": 26,
+      "inherited_input_SHA_count": 13,
+      "effective_solver_options": 36,
+      "nonlinear_coefficient": 0.33,
+      "pybamm_or_candidate_imports": 0,
+      "pickle_loads": 0,
+      "DFN_native_solver_or_training_calls": 0
+    },
+    "initial_preflight_failure": {
+      "status": "failed_before_SHA_checks",
+      "cause": "expectation that importing the existing diagnostic module would not indirectly import installed PyBaMM was false",
+      "candidate_imported": false,
+      "numerical_calls": 0,
+      "resolution": "independent stdlib-only c4 file/SHA verification;did not loosen dependency gates"
+    },
+    "login_environment_limitation": "c4 system dependency inventory includes/usr/lib64/libgcc_s-8-20200928.so.1,absent on login;positive mock tests replace only this external dependency hashing;real c4 hashes passed",
+    "unapproved_real_CLI": {
+      "returncode": 1,
+      "refusal": "native error-test execution_approved requires separate authorization",
+      "output_created": false,
+      "execve_or_candidate_solver_calls": 0
+    },
+    "module_availability_verified": [
+      "gnu9/9.3.0",
+      "Miniforge/3",
+      "mkl/2020.4"
+    ],
+    "proposed_execution": {
+      "partition": "CPUcompute",
+      "node": "c4",
+      "cpus": 4,
+      "time_limit": "24:00:00",
+      "no_requeue": true,
+      "max_allocated_core_hours": 96,
+      "source_job": "39065",
+      "source_batch": 0,
+      "batch_attempts": 1,
+      "maximum_steps": 4,
+      "full_RPT": 0,
+      "M": 0,
+      "baseline_old_wheel_comparison_runs": 0,
+      "compiles": 0,
+      "training": 0,
+      "method": "39302 native observer,original OCP,default36 options and0.33,rtol1e-7/atol1e-12,original state/parameters/prior/mesh/physical gates",
+      "fail_policy": "first failure stops;no retry/replacement/state or time repair;no historical budget reuse"
+    },
+    "verification_boundary": "Mock coverage and stdlib file hashes only;39302 actual import qualification reused without repeat. No candidate activation,reexec,DFN,IDASolve/IC or snapshot collection this phase.",
+    "implementation_commit": "a02b5aa",
+    "cleanup_inventory": [
+      {
+        "path": "scripts/joule_mj1_7d_rpt_diagnostic.py",
+        "bytes": 85335,
+        "decision": "retain active entry/contract/formal regression or selected small evidence"
+      },
+      {
+        "path": "slurm/joule_mj1_7d_rpt_diagnostic.sbatch",
+        "bytes": 1426,
+        "decision": "retain active entry/contract/formal regression or selected small evidence"
+      },
+      {
+        "path": "tests/test_joule_mj1_7d_rpt_diagnostic.py",
+        "bytes": 77306,
+        "decision": "retain active entry/contract/formal regression or selected small evidence"
+      },
+      {
+        "path": "configs/joule_mj1_7d_native_error_test.json",
+        "bytes": 24232,
+        "decision": "retain active entry/contract/formal regression or selected small evidence"
+      },
+      {
+        "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/README.md",
+        "bytes": 24117,
+        "decision": "retain active entry/contract/formal regression or selected small evidence"
+      },
+      {
+        "path": "scratch/",
+        "decision": "no task-created scratch inputs or numerical artifacts;historical sources/builds/caches preserved"
+      }
+    ]
   }
 }
