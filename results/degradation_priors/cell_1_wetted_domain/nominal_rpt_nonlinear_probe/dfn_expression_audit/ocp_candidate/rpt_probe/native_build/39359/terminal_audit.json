@@ -1,0 +1,255 @@
+{
+  "kind": "IDAS_CTest_rate_rejection_joint_terminal_audit",
+  "slurm_job_id": "39359",
+  "execution_commit": "c622ec4ea864cd6c218122652572be98a1c0ee16",
+  "execution_input_sha256": {
+    "configs/joule_mj1_7d_native_error_test.json": "bda085fcaa654f92ee9ffb09076b02a5cbf59b836225741aadc1491a0f7618a3",
+    "scripts/joule_mj1_native_error_test_build.py": "3b28fab46f5cfe5ad6e8ea79c071ec28f6e5aeb6a1b9da364f98149e50b1943f",
+    "scripts/joule_mj1_7d_rpt_diagnostic.py": "62dd11f55009902d89aace167c54cbe9c5726009ddf8d3fbfa938d381b602c5b",
+    "slurm/joule_mj1_native_error_test_build.sbatch": "fc493966967391dee7fae4328e148c63c31033bd754a761fb448446d3f915efc",
+    "src/degradation/joule_mj1_idas_nonlinear_diagnostic.patch": "fb1f0d305ce5cbc0c187e4431bf79202310c00c4b19779857350add8a286f74a",
+    "src/degradation/joule_mj1_idas_nonlinear_diagnostic.py": "22e08949bf5094876e48d2a11c5ed1c656c32c6fcfd1a32be0456ee153284775",
+    "src/degradation/joule_mj1_idas_error_test.patch": "6229d5c68d77cd95c296be98e758415d1e88449830d35db35e81241448fbf89a",
+    "src/degradation/joule_mj1_idas_error_test_sources.sha256": "3730e53ad3229258d5206bdacbbfff8034b46c8ae4a69b8060d13ca5d2c326ac"
+  },
+  "execution_Git_blob_SHA_matched": true,
+  "slurm": {
+    "state": "FAILED",
+    "exit_code": "1:0",
+    "node": "c10",
+    "allocated_cpus": 4,
+    "elapsed_seconds": 787,
+    "allocated_cpu_seconds": 3148,
+    "allocated_core_hours": 0.8744444444444445,
+    "actual_CPU_seconds": null,
+    "peak_RSS_bytes": null,
+    "start_reported": "2026-10-26T18:00:43",
+    "end_reported": "2026-10-26T18:13:50",
+    "accounting_timezone_verified": false,
+    "requeue": 0,
+    "restarts": 0,
+    "terminal_sources": "Luna scontrol/sacct;root independent sacct"
+  },
+  "budget_closed": true,
+  "unused_budget_reusable": false,
+  "stages": {
+    "SUN_source_exports": 1,
+    "LTE_patch_applications": 1,
+    "NLS_patch_applications": 1,
+    "configures": 1,
+    "IDAS_target_builds": 1,
+    "required_C_dependency_targets_included": true,
+    "Cpp_extension_rebuilds": 0,
+    "SuiteSparse_rebuilds": 0,
+    "published_IDAS_libraries": 1,
+    "public_export_gate_passed": true,
+    "import_qualification_checks": 1,
+    "import_returncode": 0,
+    "rpt_child_returncode": 1,
+    "rpt_batch_attempts": 1,
+    "rpt_step_attempts": 2,
+    "full_rpt_protocol_attempts": 0,
+    "m_cycle_attempts": 0,
+    "accepted_batches": 0,
+    "retry_or_replacement_attempts": 0,
+    "training": 0
+  },
+  "new_IDAS_library": {
+    "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/prefix/lib/libsundials_idas.so.6.3.0",
+    "sha256": "0771873ec45b078884a35e21c4eb5ed613c1e0cd46ea873260543514efabb2ec",
+    "soname": "libsundials_idas.so.6",
+    "soname_link": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/prefix/lib/libsundials_idas.so.6"
+  },
+  "original_CPP": {
+    "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/python/pybammsolvers/idaklu.cpython-311-x86_64-linux-gnu.so",
+    "sha256": "13b41e18c8b45b79e48ab67cf791a3392d69cc39f780b28d1baa7e63116d4e93"
+  },
+  "actual_runtime_mapping": {
+    "python_executable": "/home/zxsun/miniconda3/envs/pp/bin/python3.11",
+    "python_version": "3.11.15",
+    "package_file": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/python/pybammsolvers/__init__.py",
+    "extension_file": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/python/pybammsolvers/idaklu.cpython-311-x86_64-linux-gnu.so",
+    "extension_sha256": "13b41e18c8b45b79e48ab67cf791a3392d69cc39f780b28d1baa7e63116d4e93",
+    "pybammsolvers_version": "0.6.0",
+    "error_test_snapshot_property": true,
+    "runtime_cpp": {
+      "path": "/home/zxsun/miniconda3/envs/pp/lib/libstdc++.so.6.0.34",
+      "sha256": "9ac7e2ec283e4a4a9a1ffdf0a17d688ca90e7f9d020cb8f372af7fa5194618f0",
+      "observed_in_proc_maps": true
+    },
+    "capture_environment": {
+      "LD_LIBRARY_PATH": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/prefix/lib:/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix/lib:/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/casadi:/opt/pub/toolkits/intel/2020u4/compilers_and_libraries_2020.4.304/linux/tbb/lib/intel64_lin/gcc4.7:/opt/pub/toolkits/intel/2020u4/compilers_and_libraries_2020.4.304/linux/compiler/lib/intel64_lin:/opt/pub/toolkits/intel/2020u4/compilers_and_libraries_2020.4.304/linux/mkl/lib/intel64_lin",
+      "PYTHONPATH": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/python:/home/zxsun/BetaBattery/src:/home/zxsun/BetaBattery",
+      "PYTHONDONTWRITEBYTECODE": "1",
+      "PYBAMMSOLVERS_CAPTURE_IDAS_ERROR_TEST": "1"
+    },
+    "ldd_dependency_sha_scope": "build-time dependency inventory, not runtime loaded-library mapping",
+    "nonlinear_idas": {
+      "new_idas_observed": true,
+      "original_private_dependencies_observed": true,
+      "new_idas_library": {
+        "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/prefix/lib/libsundials_idas.so.6.3.0",
+        "sha256": "0771873ec45b078884a35e21c4eb5ed613c1e0cd46ea873260543514efabb2ec"
+      },
+      "reused_private_libraries": [
+        "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix/lib/libamd.so.3.3.3",
+        "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix/lib/libbtf.so.2.3.2",
+        "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix/lib/libcolamd.so.3.3.4",
+        "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix/lib/libklu.so.2.3.5",
+        "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix/lib/libsuitesparseconfig.so.7.8.3",
+        "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix/lib/libsundials_core.so.7.3.0",
+        "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix/lib/libsundials_nvecopenmp.so.7.3.0",
+        "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix/lib/libsundials_nvecserial.so.7.3.0",
+        "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix/lib/libsundials_sunlinsoldense.so.5.3.0",
+        "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix/lib/libsundials_sunlinsolklu.so.5.3.0",
+        "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix/lib/libsundials_sunlinsollapackdense.so.5.3.0",
+        "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix/lib/libsundials_sunlinsolspbcgs.so.5.3.0",
+        "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix/lib/libsundials_sunmatrixdense.so.5.3.0",
+        "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix/lib/libsundials_sunmatrixsparse.so.5.3.0"
+      ]
+    },
+    "thread_environment": {
+      "OMP_NUM_THREADS": "4",
+      "OPENBLAS_NUM_THREADS": "4",
+      "MKL_NUM_THREADS": "4"
+    }
+  },
+  "failure": {
+    "event": "pybamm_experiment_solver_error",
+    "exception_type": "SolverError",
+    "exception_message": "IDA_CONV_FAIL: Convergence test failures occurred too many times during one step or with |h| = hmin",
+    "traceback": "Traceback (most recent call last):\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/simulation/simulation.py\", line 959, in solve\n    step_solution = solver.step(\n                    ^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/base_solver.py\", line 1483, in step\n    solution = self._integrate(model, t_eval, [model_inputs], t_interp)[0]\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/idaklu_solver.py\", line 644, in _integrate\n    return [\n           ^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/idaklu_solver.py\", line 645, in <listcomp>\n    self._post_process_solution(\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/idaklu_solver.py\", line 698, in _post_process_solution\n    raise pybamm.SolverError(msg)\npybamm.expression_tree.exceptions.SolverError: IDA_CONV_FAIL: Convergence test failures occurred too many times during one step or with |h| = hmin\n",
+    "cycle_number": [
+      1,
+      1
+    ],
+    "step_number": [
+      2,
+      4
+    ],
+    "step_operating_conditions": "rpt100_0p5c_soc_00_rest1",
+    "step_duration": 1800.0,
+    "elapsed_time": "13.030 us",
+    "experiment_time": 2888.6627013349507,
+    "failed_active_phase": "rpt100_0p5c_soc_00_rest1",
+    "not_attempted_phases": [
+      "rpt100_0p5c_soc_00_pulse_2c_discharge",
+      "rpt100_0p5c_soc_00_rest2"
+    ]
+  },
+  "NLS_record": {
+    "status": "captured",
+    "raw_nflag": 902,
+    "terminal_flag": -4,
+    "solve_call_id": 3021837,
+    "tn": 3140.658969463359,
+    "h": 2.704933757746389e-70,
+    "cj": 3.69694820487267e+69,
+    "order": 1,
+    "state_count": 185,
+    "data_status": "finite",
+    "matching_record_count": 1,
+    "nls_current_iteration": 2,
+    "nls_iteration_getter_flag": 0,
+    "rate_rejection_status": "captured"
+  },
+  "rate_rejection": {
+    "capture_status": "captured",
+    "iteration": 1,
+    "state_count": 185,
+    "current_norm": 0.06104229203753809,
+    "initial_norm": 0.0357851080714188,
+    "rate": 1.705801528270134,
+    "threshold": 0.9,
+    "tolerance": 0.33,
+    "nonfinite_counts": {
+      "current_norm": 0,
+      "initial_norm": 0,
+      "rate": 0,
+      "threshold": 0,
+      "tolerance": 0,
+      "delta": 0,
+      "ewt": 0
+    },
+    "data_status": "finite"
+  },
+  "postprocessing": {
+    "weighted_correction_audit": "weighted_correction_audit.json",
+    "recomputed_native_WRMS_exact_match": true,
+    "new_model_or_residual_evaluations": 0,
+    "new_solver_calls_after_failure": 0
+  },
+  "qualifications": {
+    "C_observer_compiled_and_loaded": true,
+    "same_call_bounded_rate_record_available": true,
+    "failed_Newton_state_claimed": false,
+    "physical_acceptance_checked": false,
+    "REST1_passed": false,
+    "full_rpt_protocol_complete": false,
+    "posterior_trained": false,
+    "production_solver_switched": false,
+    "wheel_numerical_equivalence_claimed": false,
+    "parameter_truth_available": false,
+    "verdict_emitted": false
+  },
+  "native_identity": {
+    "solve_call_id": 3021837,
+    "native_terminal_flag": -4,
+    "solution_flag": -4,
+    "LTE_snapshot_reason": "no_main_state_reject"
+  },
+  "top_level_solver_api_called_field": null,
+  "actual_solve_evidence": "capture/summary.json step failure and same-call native record",
+  "closure_verification": {
+    "real_closed_CLI_returncode": 2,
+    "real_closed_CLI_message": "nonlinear_diagnostic.execution_approved must be true",
+    "new_probe_output_created": false
+  },
+  "returned_context_dedup_reference": {
+    "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39303/idaklu_failure_context.json",
+    "byte_identical": true,
+    "sha256": "072993a6b3d99edafe3180690c70e183f3251ec736a2eaddca7acfdf0386bd1d"
+  },
+  "retention": "Full source/build/library/logs/summary/trajectory kept locally. Select only8 small reports for Git;no history removed or relocated.",
+  "budget_closure_commit": "0a2952c",
+  "artifacts": {
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/README.md": {
+      "bytes": 2086,
+      "sha256": "1758937a14a646855b884a2951b9191aef053a29e8fa715df5fef70eff464ba7"
+    },
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/build_manifest.json": {
+      "bytes": 36945,
+      "sha256": "3306199bd489dfa8cd9da25615f938b6f1a73bdf7a48f771b6f30125f20dac86"
+    },
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/rpt_capture.json": {
+      "bytes": 2257,
+      "sha256": "20362cc6a8742b752b47f61f9393f264bb043bb0046e378cccecc33880f6b964"
+    },
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/weighted_correction_audit.json": {
+      "bytes": 5651,
+      "sha256": "92a46b8be1fdd5e676fc71fb19a21a3c79b44411b4fc586a2490be46b37b954e"
+    },
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/capture/source_manifest.json": {
+      "bytes": 51333,
+      "sha256": "820f747d11f1b3bda8608e97e2c2666f4d81ab4b36272535a00fda62718f684e"
+    },
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/capture/idas_nonlinear_failure.json": {
+      "bytes": 24592,
+      "sha256": "3a072c35e722ad6416e416ecaa55564e2b7f59a27c844979187108bba6011cfe"
+    },
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/capture/summary.json": {
+      "bytes": 101453,
+      "sha256": "c1460a9468edfcff4bcfacc788f7687bb941779980e3f08f3a3e1ece1f3d87bd"
+    },
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/logs/rpt-capture.err": {
+      "bytes": 19512,
+      "sha256": "721f6a821aba6e4ce61504c3f9ae9e3b8a7651045f9034aec1de3f35aead0659"
+    }
+  },
+  "retention_inventory": {
+    "run_root": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359",
+    "regular_files": 3422,
+    "bytes_before_final_audit_write": 109700133,
+    "decision": "Retain full local run;select7small reports;no cleanup of previous artifacts."
+  }
+}

@@ -1,6 +1,6 @@
 {
   "kind": "cell_1_native_error_test_observer_readiness",
-  "status": "39359_running;independent_rate_rejection_joint_budget",
+  "status": "39359_failed_budget_closed;rate_observer_runtime_verified;REST1_unresolved",
   "method_approval": "explicit user approval call_01b7f0b8464b48dfa085111dad049027,2026-10-25 Asia/Shanghai",
   "contract": "configs/joule_mj1_7d_native_error_test.json",
   "source_verification": {
@@ -262,10 +262,10 @@
   },
   "current_execution": {
     "slurm_job_id": "39359",
-    "state": "RUNNING",
-    "budget_closed": false,
-    "execution_commit": "c622ec4ea864cd6c218122652572be98a1c0ee16",
-    "terminal_audit": null
+    "state": "FAILED",
+    "budget_closed": true,
+    "execution_commit": "c622ec4",
+    "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/terminal_audit.json"
   },
   "import_returncode_correction": {
     "mock_tests_passed": 6,
@@ -924,7 +924,7 @@
   },
   "rate_rejection_readiness": {
     "method_approved": true,
-    "execution_approved": true,
+    "execution_approved": false,
     "config_sha256": "bda085fcaa654f92ee9ffb09076b02a5cbf59b836225741aadc1491a0f7618a3",
     "patch_sha256": "fb1f0d305ce5cbc0c187e4431bf79202310c00c4b19779857350add8a286f74a",
     "source_sha256": {
@@ -1014,5 +1014,14 @@
     },
     "implementation_commit": "663a27c",
     "execution_commit": "c622ec4ea864cd6c218122652572be98a1c0ee16"
+  },
+  "rate_rejection_execution": {
+    "job": "39359",
+    "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/terminal_audit.json",
+    "budget_closed": true,
+    "compiled_static_import_and_same_call_capture_verified": true,
+    "REST1_passed": false,
+    "new_after_failure_solver_calls": 0,
+    "weighted_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/weighted_correction_audit.json"
   }
 }

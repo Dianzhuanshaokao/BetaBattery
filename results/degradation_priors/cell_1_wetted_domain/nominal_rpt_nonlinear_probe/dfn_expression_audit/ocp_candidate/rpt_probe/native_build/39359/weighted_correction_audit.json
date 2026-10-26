@@ -1,0 +1,165 @@
+{
+  "kind": "saved_rate_rejection_arithmetic_audit",
+  "source_record_sha256": "3a072c35e722ad6416e416ecaa55564e2b7f59a27c844979187108bba6011cfe",
+  "new_model_or_residual_evaluations": 0,
+  "new_solver_calls": 0,
+  "state_count": 185,
+  "native_current_norm": 0.06104229203753809,
+  "recomputed_wrms": 0.06104229203753809,
+  "absolute_wrms_difference": 0.0,
+  "relative_wrms_difference": 0.0,
+  "native_rate": 1.705801528270134,
+  "recomputed_rate": 1.705801528270134,
+  "strict_rate_cutoff_confirmed": true,
+  "current_norm_below_tolerance": true,
+  "tolerance_interpretation": "IDAS checks rate>0.9 before its ss*delnrm<=tol test;current_norm<tol is not a substitute convergence test.",
+  "ranked_components": [
+    {
+      "index": 159,
+      "state_names": [
+        "Total positive electrode interfacial current density variable [A.m-2]"
+      ],
+      "raw_delta": 1.6503433296236911e-12,
+      "ewt": 489613359532.17145,
+      "weighted_delta": 0.8080301419985653,
+      "fraction_of_squared_norm": 0.947156469832184
+    },
+    {
+      "index": 157,
+      "state_names": [
+        "Total positive electrode interfacial current density variable [A.m-2]"
+      ],
+      "raw_delta": 1.8735681786403277e-11,
+      "ewt": 9057048299.745007,
+      "weighted_delta": 0.16968997486810727,
+      "fraction_of_squared_norm": 0.041771394852495466
+    },
+    {
+      "index": 158,
+      "state_names": [
+        "Total positive electrode interfacial current density variable [A.m-2]"
+      ],
+      "raw_delta": 5.4662677197141654e-12,
+      "ewt": 14924966231.484966,
+      "weighted_delta": 0.08158386112899024,
+      "fraction_of_squared_norm": 0.009655507771816705
+    },
+    {
+      "index": 154,
+      "state_names": [
+        "Total negative electrode interfacial current density variable [A.m-2]"
+      ],
+      "raw_delta": -9.710414920325573e-12,
+      "ewt": 2577105061.9918256,
+      "weighted_delta": -0.025024759445211982,
+      "fraction_of_squared_norm": 0.0009084612970286118
+    },
+    {
+      "index": 160,
+      "state_names": [
+        "Total positive electrode interfacial current density variable [A.m-2]"
+      ],
+      "raw_delta": 9.362342553177456e-13,
+      "ewt": 14713264291.09537,
+      "weighted_delta": 0.013775062036866851,
+      "fraction_of_squared_norm": 0.00027526673638036486
+    },
+    {
+      "index": 155,
+      "state_names": [
+        "Total negative electrode interfacial current density variable [A.m-2]"
+      ],
+      "raw_delta": -1.0563154385676762e-11,
+      "ewt": 872659467.0403533,
+      "weighted_delta": -0.009218036676469653,
+      "fraction_of_squared_norm": 0.00012326604746149808
+    },
+    {
+      "index": 153,
+      "state_names": [
+        "Total negative electrode interfacial current density variable [A.m-2]"
+      ],
+      "raw_delta": -9.161716722630963e-12,
+      "ewt": 642580495.1121849,
+      "weighted_delta": -0.005887140467705788,
+      "fraction_of_squared_norm": 5.0277700141740814e-05
+    },
+    {
+      "index": 152,
+      "state_names": [
+        "Total negative electrode interfacial current density variable [A.m-2]"
+      ],
+      "raw_delta": -8.89629337356477e-12,
+      "ewt": 459234037.73766595,
+      "weighted_delta": -0.004085480726840991,
+      "fraction_of_squared_norm": 2.4213241805824824e-05
+    },
+    {
+      "index": 156,
+      "state_names": [
+        "Total negative electrode interfacial current density variable [A.m-2]"
+      ],
+      "raw_delta": -1.1661488648415776e-11,
+      "ewt": 336148581.59574765,
+      "weighted_delta": -0.003919992868459876,
+      "fraction_of_squared_norm": 2.22913905488544e-05
+    },
+    {
+      "index": 161,
+      "state_names": [
+        "Total positive electrode interfacial current density variable [A.m-2]"
+      ],
+      "raw_delta": 3.136348771886142e-13,
+      "ewt": 9224687156.591352,
+      "weighted_delta": 0.002893183623460916,
+      "fraction_of_squared_norm": 1.2142793327772536e-05
+    },
+    {
+      "index": 166,
+      "state_names": [
+        "Negative electrode potential [V]"
+      ],
+      "raw_delta": 1.9818139311636547e-16,
+      "ewt": 980842999020.9398,
+      "weighted_delta": 0.00019438483197440373,
+      "fraction_of_squared_norm": 5.481398215120297e-08
+    },
+    {
+      "index": 184,
+      "state_names": [
+        "Positive electrolyte potential [V]",
+        "Electrolyte potential [V]"
+      ],
+      "raw_delta": 7.010585284967482e-13,
+      "ewt": 270551070.0580864,
+      "weighted_delta": 0.00018967213505814267,
+      "fraction_of_squared_norm": 5.218836279636738e-08
+    }
+  ],
+  "total_interfacial_current_squared_fraction": 0.9999992916631909,
+  "raw_saved_trial_time_s": 3140.658969463359,
+  "CC_end_time_s": 2888.6627013349507,
+  "saved_trial_time_after_CC_s": 251.99626812840825,
+  "previous39352_fields_equal": {
+    "solve_call_id": true,
+    "terminal_flag": true,
+    "raw_nflag": true,
+    "nls_current_iteration": true,
+    "tn": true,
+    "h": true,
+    "cj": true,
+    "order": true,
+    "predictor_y": true,
+    "predictor_yp": true,
+    "correction": true
+  },
+  "context_byte_identical_to39352": true,
+  "limits": [
+    "Contribution is to this final rejected Newton test,not physical degradation attribution.",
+    "Only current delta/ewt and initial norm were captured;initial correction vector and earlier failed trials are unavailable.",
+    "No failed Newton state reconstruction or precision-floor causal proof.",
+    "No default solver,model,parameters or tolerance change is authorized by this audit."
+  ],
+  "positive_interfacial_current_squared_fraction": 0.9988707819862043,
+  "negative_interfacial_current_squared_fraction": 0.00112850967698653
+}
