@@ -1,6 +1,6 @@
 {
   "kind": "cell_1_native_error_test_observer_readiness",
-  "status": "rate_rejection_code_ready;all_historical_budgets_closed;new_execution_not_approved",
+  "status": "39359_running;independent_rate_rejection_joint_budget",
   "method_approval": "explicit user approval call_01b7f0b8464b48dfa085111dad049027,2026-10-25 Asia/Shanghai",
   "contract": "configs/joule_mj1_7d_native_error_test.json",
   "source_verification": {
@@ -261,11 +261,11 @@
     "source": "scontrol+sacct terminal output"
   },
   "current_execution": {
-    "slurm_job_id": "39352",
-    "state": "FAILED",
-    "budget_closed": true,
-    "execution_commit": "832fbce",
-    "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39352/terminal_audit.json"
+    "slurm_job_id": "39359",
+    "state": "RUNNING",
+    "budget_closed": false,
+    "execution_commit": "c622ec4ea864cd6c218122652572be98a1c0ee16",
+    "terminal_audit": null
   },
   "import_returncode_correction": {
     "mock_tests_passed": 6,
@@ -924,8 +924,8 @@
   },
   "rate_rejection_readiness": {
     "method_approved": true,
-    "execution_approved": false,
-    "config_sha256": "4d771fed54347a1074d325cb39b5928b1ca0d6aad762414361104a67a7378017",
+    "execution_approved": true,
+    "config_sha256": "bda085fcaa654f92ee9ffb09076b02a5cbf59b836225741aadc1491a0f7618a3",
     "patch_sha256": "fb1f0d305ce5cbc0c187e4431bf79202310c00c4b19779857350add8a286f74a",
     "source_sha256": {
       "reader_source_sha256": "22e08949bf5094876e48d2a11c5ed1c656c32c6fcfd1a32be0456ee153284775",
@@ -1012,6 +1012,7 @@
       "local_links_checked": 334,
       "diff_check_passed": true
     },
-    "implementation_commit": "663a27c"
+    "implementation_commit": "663a27c",
+    "execution_commit": "c622ec4ea864cd6c218122652572be98a1c0ee16"
   }
 }
