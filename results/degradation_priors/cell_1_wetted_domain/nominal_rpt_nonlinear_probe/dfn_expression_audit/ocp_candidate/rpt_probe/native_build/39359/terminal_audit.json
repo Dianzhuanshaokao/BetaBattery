@@ -177,7 +177,8 @@
     "weighted_correction_audit": "weighted_correction_audit.json",
     "recomputed_native_WRMS_exact_match": true,
     "new_model_or_residual_evaluations": 0,
-    "new_solver_calls_after_failure": 0
+    "new_solver_calls_after_failure": 0,
+    "positive_current_source_audit": "positive_current_source_audit.json"
   },
   "qualifications": {
     "C_observer_compiled_and_loaded": true,
@@ -210,12 +211,12 @@
     "byte_identical": true,
     "sha256": "072993a6b3d99edafe3180690c70e183f3251ec736a2eaddca7acfdf0386bd1d"
   },
-  "retention": "Full source/build/library/logs/summary/trajectory kept locally. Select only8 small reports for Git;no history removed or relocated.",
+  "retention": "Full local run retained;select8small reports;no prior artifact cleanup.",
   "budget_closure_commit": "0a2952c",
   "artifacts": {
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/README.md": {
-      "bytes": 2086,
-      "sha256": "1758937a14a646855b884a2951b9191aef053a29e8fa715df5fef70eff464ba7"
+      "bytes": 2520,
+      "sha256": "9ab7dda660eec020a5c70eefa343fb30cb5dc47f65bebe2994697975b8776a72"
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/build_manifest.json": {
       "bytes": 36945,
@@ -244,12 +245,16 @@
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/logs/rpt-capture.err": {
       "bytes": 19512,
       "sha256": "721f6a821aba6e4ce61504c3f9ae9e3b8a7651045f9034aec1de3f35aead0659"
+    },
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/positive_current_source_audit.json": {
+      "bytes": 4869,
+      "sha256": "4e4212de2dd74f2c64c710761fa657c99d5b675053fd6e739e597f589cc81349"
     }
   },
   "retention_inventory": {
     "run_root": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359",
     "regular_files": 3422,
     "bytes_before_final_audit_write": 109700133,
-    "decision": "Retain full local run;select7small reports;no cleanup of previous artifacts."
+    "decision": "Retain full local run;select8small reports including source audit;no prior artifact cleanup."
   }
 }

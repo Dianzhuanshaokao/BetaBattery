@@ -11,8 +11,11 @@ RPT100 batch1首CC到达命名事件，REST1失败；一批/两步，后两步�
 - [终态、完整错误栈与预算](terminal_audit.json)
 - [原生有界NLS/rate记录](capture/idas_nonlinear_failure.json)
 - [保存数组的加权算术审计](weighted_correction_audit.json)
+- [正极辅助电流的只读源码审计](positive_current_source_audit.json)
 - [来源与构建/加载资格](build_manifest.json)
 - [实际调用来源](capture/source_manifest.json)
 - [子进程返回](rpt_capture.json)
 
 完整source/build/library、stderr、summary及轨迹保留本机；Git仅选小型来源/审计与必要原生记录，重复context引用39303，不重复提交相同数组。没有删除或移动历史产物，无新增scratch依赖。新模型/残差评价及失败后求解为0；完整名义RPT、7D posterior、物理接受仍未完成。
+
+后续源码审计发现：全局distributed film为两极创建jtot，但当前正极无SEI/析锂，正极膜项为零；在反应面积非零等条件下，正极辅助方程可化为jtot_p=j_main,p。局部消元候选须先核验实际处理后的依赖与物理状态映射，当前未开发/构建或评价，不授权切换模型或新执行。

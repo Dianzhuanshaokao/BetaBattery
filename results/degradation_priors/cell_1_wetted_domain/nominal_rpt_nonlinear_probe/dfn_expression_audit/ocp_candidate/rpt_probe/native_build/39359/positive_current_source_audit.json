@@ -1,0 +1,130 @@
+{
+  "kind": "positive_current_auxiliary_state_source_audit",
+  "pybamm_version": "26.4.3",
+  "scope": "read-only project and installed primary source;no model construction,function experiment,expression evaluation,solver/native import or code change",
+  "runtime_evidence": "weighted_correction_audit.json",
+  "established_from_sources": [
+    "Current full-cell degradation options activate SEI/plating/crack SEI only in the negative electrode.",
+    "SEI implies default distributed film resistance;that global option forces total-interfacial-current-as-state=true for both electrodes.",
+    "Positive NoSEI has L_SEI,p=0,so its film term -jtot_p*L_SEI,p*R_SEI,p vanishes.",
+    "Positive auxiliary equation is jtot_p-(sum_r a_p*j_r,p)/a_p=0. With only the main reaction and a_p!=0,it reduces to jtot_p=j_main,p.",
+    "Installed public options do not provide an electrode-local toggle;switching the global flag false is invalid for the retained negative distributed film."
+  ],
+  "candidate_method": {
+    "status": "source-level proposal;not approved,implemented,constructed or evaluated",
+    "change": "A local positive kinetic submodel can explicitly substitute jtot_p=j_main,p and remove only its auxiliary unknowns,while retaining the negative distributed-film coupling.",
+    "conditions": [
+      "full-cell current single-main-reaction positive electrode",
+      "positive SEI/plating/crack SEI disabled",
+      "nonzero positive reaction area",
+      "all actual processed dependencies and output aliases checked before elimination"
+    ],
+    "planned_verification": [
+      "actual old/candidate symbolic dependency and DAE state-count check",
+      "explicit mapping preserving all physical concentration/SEI/plating/dead-Li/crack/LAM states",
+      "reference OCP/prior/geometry/kinetics and remaining algebraic residual equivalence",
+      "record changed numerical state count and WRMS denominator;do not claim numerical trajectory equality"
+    ],
+    "default_model_changed": false,
+    "new_compute_authorized": false
+  },
+  "limits": [
+    "No constructed185-dimensional DAE graph,processed Jacobian or exact candidate-state mapping was verified in this audit.",
+    "Weighted contribution does not prove that positive OCP cancellation is the cause.",
+    "The registered OCP coefficients remain fixed;their original fit-file provenance is missing in existing OCP audit and was not reconstructed.",
+    "Removing an auxiliary state changes numerical convergence geometry even when the exact physical equations are equivalent."
+  ],
+  "source_files": [
+    {
+      "source": "src/degradation/li2025_7d_parameters.py",
+      "sha256": "6d0632297fb11bf78b73b9ddfc4855fadb9f33fd4c2ab7809480a576f190bae6",
+      "lines": [
+        203,
+        218
+      ]
+    },
+    {
+      "source": "src/degradation/joule_mj1_7d_forward.py",
+      "sha256": "0d19b08f8f1bf7d22b3b95c28ff75f3c5da16bc7eab5df83a1918476a7508965",
+      "lines": [
+        461,
+        474
+      ]
+    },
+    {
+      "source": "src/degradation/joule_mj1_7d_fixed_parameters.py",
+      "sha256": "f499bb41b4c40f63425a64ccf632dd4ef2bfeb7cb2d90a32cbb63e2c8e65e6e4",
+      "lines": [
+        575,
+        587,
+        731,
+        742
+      ]
+    },
+    {
+      "source": "configs/cell_specs/lg_mj1_spec.py",
+      "sha256": "4050711abdc0eb02070724551bfe65c72e0468b01c6e60bd84386a21ece49e4e",
+      "lines": [
+        111,
+        128,
+        185
+      ]
+    },
+    {
+      "source": "pybamm/models/full_battery_models/base_battery_model.py",
+      "sha256": "d7076a916a7f41c2606de7453c8c2369b589ef828364056f79175f48c4550654",
+      "lines": [
+        434,
+        444,
+        463,
+        470,
+        589,
+        600
+      ]
+    },
+    {
+      "source": "pybamm/models/submodels/interface/kinetics/base_kinetics.py",
+      "sha256": "2aad9d406a9c66f99f736e260eb758e1c456777bcfd01ed8a1b9b655c2c3c55b",
+      "lines": [
+        31,
+        48,
+        119,
+        153,
+        238,
+        264
+      ]
+    },
+    {
+      "source": "pybamm/models/submodels/interface/base_interface.py",
+      "sha256": "ad84a23552237b6e16fbbcbf8f5634bad6134f4bcb3c756eabeec00d4f525ff6",
+      "lines": [
+        305,
+        344
+      ]
+    },
+    {
+      "source": "pybamm/models/submodels/interface/sei/no_sei.py",
+      "sha256": "37619ce4360c3c2e1141c36cff971088aad5ca42cf021271fda54c2164624119",
+      "lines": [
+        32,
+        56
+      ]
+    },
+    {
+      "source": "pybamm/models/submodels/interface/sei/sei_thickness.py",
+      "sha256": "d86e6f2caa874f8a03bc5d4c5f9645ba8189da1428db95e24939aae0ba15241c",
+      "lines": [
+        47,
+        71
+      ]
+    },
+    {
+      "source": "pybamm/models/submodels/interface/kinetics/butler_volmer.py",
+      "sha256": "2671481c2f406dbd90e0e9f6c34573f3d8732db4b3e9e482aecfa1ccf1d03e10",
+      "lines": [
+        32,
+        34
+      ]
+    }
+  ]
+}

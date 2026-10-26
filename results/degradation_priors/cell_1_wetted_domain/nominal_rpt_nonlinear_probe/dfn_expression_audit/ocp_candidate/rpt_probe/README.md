@@ -222,3 +222,5 @@ sbatch --job-name=mj1_native_nls --nodelist=c10 --time=24:00:00 \
 ## 39359：直接确认rate拒绝，正极jtot主导本次范数
 
 [运行报告](native_build/39359/README.md)与[终态](native_build/39359/terminal_audit.json)登记FAILED/1:0、787秒、3148分配CPU秒；实际CPU/RSS未知。唯一batch1两步尝试、0整场RPT/M/重试，预算关闭。原生current norm0.0610423、initial0.0357851、rate1.7058015>0.9；保存delta/ewt复算完全一致。[加权审计](native_build/39359/weighted_correction_audit.json)将99.8871%的平方范数定位到正极jtot，其中index159约94.7156%；这是数值收敛贡献，不是物理根因证明。下一步仅只读追溯正极电流代数表达式及权重，不恢复预算或枚举solver常数。
+
+[正极辅助电流源码审计](native_build/39359/positive_current_source_audit.json)给出局部显式消元候选：仅在正极无SEI/析锂且a_p非零等条件成立时，以jtot_p=j_main,p替代正极辅助状态，保留负极distributed film；公开选项不能分极切换。当前仅源码关系，未验证实际185维处理图、状态映射或数值效果；方法/代码开发仍待确认，不继续枚举solver常数。
