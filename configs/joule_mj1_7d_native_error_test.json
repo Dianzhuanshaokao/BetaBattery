@@ -711,5 +711,62 @@
         }
       }
     }
-  ]
+  ],
+  "positive_current_candidate": {
+    "purpose": "cell_1_positive_current_auxiliary_elimination",
+    "method_approved": true,
+    "method_authorization": {
+      "source": "Explicit user approval call_d84ced2a64444a838fce06d29b5b16a2,2026-10-26 Asia/Shanghai",
+      "scope": "Develop only a local positive auxiliary-current elimination candidate with component symbolic dependency/output/physical-state mapping checks. Retain negative distributed film,original OCP/11D/7D/prior/physical gates and the original185-dimensional model reference. Record expected5 auxiliary-state removal and WRMS dimension change. Do not claim full equivalence or repair;do not enable by default.0 actual DFN construction/evaluation/integration/IC/native compilation/training. Actual model audit and execution require separate budgets."
+    },
+    "status": "component_ready",
+    "default_enabled": false,
+    "actual_model_audit_approved": false,
+    "execution_approved": false,
+    "authorization": null,
+    "budget_consumed": false,
+    "reference_source_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/positive_current_source_audit.json",
+    "reference_source_audit_sha256": "4e4212de2dd74f2c64c710761fa657c99d5b675053fd6e739e597f589cc81349",
+    "reference_job": "39359",
+    "reference_model_state_count": 185,
+    "expected_removed_auxiliary_states": 5,
+    "expected_candidate_model_state_count": 180,
+    "numerical_geometry_boundary": "Removing auxiliary variables changes the nonlinear WRMS dimension and acceptance geometry;matching rtol/atol does not imply identical numerical acceptance.",
+    "eligibility": [
+      "PyBaMM26.4.3 full-cell single-phase symmetric Butler-Volmer scope",
+      "positive SEI/plating/crack-SEI disabled",
+      "nonzero positive reaction area in actual model audit",
+      "negative distributed film and global total-current-as-state retained"
+    ],
+    "component_scope": {
+      "symbolic_submodel_construction": true,
+      "synthetic_state_projection": true,
+      "real_checkpoint_loading": false,
+      "actual_DFN_construction": 0,
+      "actual_parameter_processing_or_discretisation": 0,
+      "actual_equation_evaluations": 0,
+      "integration_or_IC_solves": 0,
+      "native_compilation": 0,
+      "training": 0
+    },
+    "preserved": [
+      "original registered OCP coefficients",
+      "11D and7D coordinates and physical priors",
+      "negative distributed-film coupling",
+      "all remaining physical and algebraic state values/scales/references under projection",
+      "original solver settings and physical gates"
+    ],
+    "later_evidence_required": [
+      "actual processed dependency closure and auxiliary-state count",
+      "accepted-state provenance and exact physical-state mapping",
+      "remaining DAE equivalence and correctly re-computed positive outputs",
+      "independent numerical execution approval before any trajectory test"
+    ],
+    "component_source": "src/degradation/joule_mj1_positive_current.py",
+    "component_source_sha256": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
+    "component_tests": "tests/test_joule_mj1_positive_current.py",
+    "component_tests_sha256": "4f1f6fee9522eefe60e2818f28a9e58ab348f1c88ad62c15500325694d04b895",
+    "component_checks_passed": 21,
+    "actual_audit_entry_status": "planned_not_implemented"
+  }
 }
