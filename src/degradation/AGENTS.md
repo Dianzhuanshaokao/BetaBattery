@@ -25,7 +25,7 @@
 `joule_mj1_idas_error_test.py`是隔离原生观测补丁的有界读取接口，当前方法/补丁/接口代码开发已获批准；39302隔离构建/静态导出门/唯一导入检查通过且预算关闭，新DFN/IDASolve/IC执行尚未授权。只读同一原生IDASolve调用的主状态误差测试快照，最多512状态；masked WRMS按完整状态数归一化，ee/ewt/ck与分量排名不是DAE残差或物理接受。原生返回flag与C++无进展保护可能改写的Solution.flag分开登记；未捕获向量时仍保留返回身份，不把−3单独解释为原生error-test。现有失败读取器仅在隔离构建提供error_test_snapshot时附加该字段，原安装版默认输出保持。39302已通过隔离构建和导入；同一原生观测合同的rpt_capture独立预算块继承关闭39262输入，现有RPT CLI显式私有扩展模式设置一次exec环境并核对实际加载来源，默认路径不启用捕获。组件/预检不证明实际采集或REST1通过，新DFN/IDASolve/IC仍须独立批准。
 
 
-`joule_mj1_idas_nonlinear_diagnostic.patch`与同名Python读取器是已批准开发、已完成39310/39352有界实际采集的C-only NLS观察组件。补丁仅叠加修改idas.c，不改公开ABI/IDAMem或原C++；IDANls返回后/Restore前有界复制，terminal同call一次结构化输出。读取器限制64KiB行和每缓冲区512项，绑定原生call/flag/状态数，缺失/重复/非有限值显式记录；不重建Newton态或评价残差/物理门。执行只由同一原生合同的nonlinear_diagnostic新预算门控制；构建/加载验收必须先于原单批调用，旧预算不恢复。详见[统一准备索引](../../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/README.md)。
+`joule_mj1_idas_nonlinear_diagnostic.patch`与同名Python读取器是已批准开发、已完成39310/39352有界实际采集的C-only NLS观察组件。原39310/39352补丁仅叠加修改idas.c；当前获批的rate拒绝观测扩展涉及idas.c/idas_nls.c/idas_impl.h，IDAMem仅在私有尾部增加本次尝试的非拥有指针，公开ABI/头文件及原C++保持；IDANls返回后/Restore前有界复制，terminal同call一次结构化输出。读取器限制64KiB行和每缓冲区512项，绑定原生call/flag/状态数，缺失/重复/非有限值显式记录；不重建Newton态或评价残差/物理门。执行只由同一原生合同的nonlinear_diagnostic新预算门控制；构建/加载验收必须先于原单批调用，旧预算不恢复。详见[统一准备索引](../../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/README.md)。
 
 本包分两层，**活性等级完全不同，不要混用**。
 
@@ -128,3 +128,5 @@ PyBaMM26.4.3的空间平均独立性检查忽略辅助域，并会错误分解�
 `JouleMj1SevenDForward._run`通过PyBaMM experiment-error callback保留原始SolverError及真实cycle/step/条件日志；PyBaMM返回部分Solution且未外抛时仍标失败，不提供continuation。`solver_error_event`只从真实日志定位failed_active_phase/not_attempted_phases，缺失索引不猜测；默认stderr日志保留。组件替身验证不等于真实故障重放，也不确定物理根因，不改变solver参数、状态或门限。
 
 NLS观察的39310版本已完成实际编译/同call记录，但REST1仍失败、预算关闭。当前补丁仅在同点添加现有公开current-iteration getter的只读metadata，旧无该字段的日志保持兼容；39352计数版已构建并采集计数2/getter0，REST1仍失败，预算关闭；算法分支以该运行源码审计为准，物理根因未确定。
+
+当前rate拒绝观测复用原判据的m、norm/rate/threshold/tol，delta与ewt各≤512；不额外计算norm/残差。内部尝试首轮清除旧记录，IDANls返回后解绑，仅raw902且回调/外层迭代号匹配时随同call终态输出。读取器保留旧记录兼容，输出不构成Newton态重建或物理通过。当前仅代码/组件验证，未编译或实际采集。

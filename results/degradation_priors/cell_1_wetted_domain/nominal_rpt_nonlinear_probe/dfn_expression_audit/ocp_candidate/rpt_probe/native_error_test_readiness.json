@@ -1,6 +1,6 @@
 {
   "kind": "cell_1_native_error_test_observer_readiness",
-  "status": "39310_budget_closed;iteration_metadata_code_ready;new_execution_not_approved",
+  "status": "rate_rejection_code_ready;all_historical_budgets_closed;new_execution_not_approved",
   "method_approval": "explicit user approval call_01b7f0b8464b48dfa085111dad049027,2026-10-25 Asia/Shanghai",
   "contract": "configs/joule_mj1_7d_native_error_test.json",
   "source_verification": {
@@ -644,31 +644,30 @@
   "last_RPT_capture_terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39303/terminal_audit.json",
   "next_method_decision": {
     "approval_status": "approved_code_development_only",
-    "observation_point": "main-state IDAStep immediately after IDANls returns nonzero,before IDATestError/IDARestore",
+    "authorization": {
+      "source": "Explicit user approval call_220b56f1647f413bbf70ddeecd2ea5e4,2026-10-26 Asia/Shanghai",
+      "scope": "Development only of read-only observation at the CTest rate-rejection branch. Record m,current/initial norm,rate,unchanged threshold,tolerance and delta/ewt each<=512;bind same terminal call. Preserve solver control/model/prior/state/tolerance/mesh/physical gates;0 native compilation/DFN/IDASolve/IC/training. Execution budget separately required."
+    },
+    "observation_point": "original idaNlsConvTest rate>RATEMAX rejection branch",
     "fields": [
-      "raw nflag",
-      "solve_call identity",
-      "trial tn/h/order",
-      "cj",
-      "predictor y",
-      "predictor yp",
-      "correction ee"
+      "m",
+      "current norm",
+      "initial norm",
+      "rate",
+      "unchanged threshold",
+      "tolerance",
+      "delta",
+      "ewt"
     ],
     "vector_bound_each": 512,
-    "semantics": "buffers at the failed corrector return,not automatically a failed Newton iterate or physically accepted state",
-    "unchanged": [
-      "parameters/prior/physical state/mesh/tolerances/solver control",
-      "original environment and production solver"
-    ],
     "development_only": true,
     "new_compile_or_DFN_or_training_authorized": false,
-    "implementation_strategy": "C-only bounded terminal diagnostic in isolated IDAS;preserve existing C++ extension and public ABI;capture before restore and emit only for terminal same-call convergence failure",
-    "build_strategy_proposed": "reuse SHA-bound SuiteSparse and39302 C++ extension;isolate only changed IDAS library;no compile/run budget authorized",
-    "expected_output": "one structured bounded record at terminal failure,not per-attempt logging",
-    "authorization": {
-      "source": "explicit user approval call_3113bebb856f4e8ca251d47d70644ec8,2026-10-26 Asia/Shanghai",
-      "scope": "C-only bounded terminal nonlinear-failure observation and reader/entry code development. After nonzero IDANls before Restore record raw return/call/tn/h/order/cj and predictor y/yp/correction each at most512;emit one same-call terminal record. Keep original C++ extension/public ABI and solver/model/parameter/prior/state/tolerances/mesh/physical gates.0compile/DFN/IDASolve/IC/training authorization."
-    }
+    "unchanged": [
+      "original rate decision and solver control",
+      "public headers and C++ extension",
+      "parameters/prior/state/tolerances/mesh/physical acceptance gates"
+    ],
+    "expected_output": "optional nested rate_rejection in one same-call terminal NLS line;not per-attempt logging"
   },
   "nonlinear_diagnostic_readiness": {
     "date": "2026-10-26 Asia/Shanghai",
@@ -922,5 +921,97 @@
     "execution_approved": false,
     "new_compile_or_integration_performed": true,
     "physical_acceptance": false
+  },
+  "rate_rejection_readiness": {
+    "method_approved": true,
+    "execution_approved": false,
+    "config_sha256": "4d771fed54347a1074d325cb39b5928b1ca0d6aad762414361104a67a7378017",
+    "patch_sha256": "fb1f0d305ce5cbc0c187e4431bf79202310c00c4b19779857350add8a286f74a",
+    "source_sha256": {
+      "reader_source_sha256": "22e08949bf5094876e48d2a11c5ed1c656c32c6fcfd1a32be0456ee153284775",
+      "build_source_sha256": "3b28fab46f5cfe5ad6e8ea79c071ec28f6e5aeb6a1b9da364f98149e50b1943f",
+      "diagnostic_source_sha256": "62dd11f55009902d89aace167c54cbe9c5726009ddf8d3fbfa938d381b602c5b"
+    },
+    "source_patching": {
+      "private_sources": [
+        "src/idas/idas.c",
+        "src/idas/idas_nls.c",
+        "src/idas/idas_impl.h"
+      ],
+      "base_IDAS_C_sha256": "57b5feee21c76ce87301660354f8b62220e5c541521e76507d923da5e8210230",
+      "patched_IDAS_C_sha256": "6fa5db4909d441bb7a9c36e612296a69f9ebe7614fd52cea7e9add7e0aa0adda",
+      "additional_sundials_sources": {
+        "src/idas/idas_nls.c": {
+          "base_sha256": "3b6447807c5b94c1c921fc011cf7bb52e0af8f8c68b6b96c80c966f694e7de91",
+          "patched_sha256": "74e403f605de59e28f7a142eb5f17cd89754a5d2c3fe757af8efa3c86288f68e"
+        },
+        "src/idas/idas_impl.h": {
+          "base_sha256": "6f8ab1ef48196d7004cef411c334f634fbe74982d701127f818166e948d777ed",
+          "patched_sha256": "e24e0da4af48ad10b7909c084c42badd6c41ea75dfe83a64e3ddc1674c46e94f"
+        }
+      },
+      "git_apply_numstat_check_and_actual_apply_passed": true,
+      "patch_hunk_RED_then_fix": "Git rejected final hunk count at line599;corrected5/8 line count;post-source SHAs unchanged",
+      "temporary_source_copies_removed": true,
+      "public_headers_and_CPP_changed": false,
+      "private_IDAMem_tail_nonowning_pointer_added": true
+    },
+    "tests": {
+      "reader_and_original_wire_checks": 56,
+      "patch_static_and_Git_syntax_checks": 6,
+      "CLI_regressions": 197,
+      "RED_reader_cases": 6,
+      "RED_patch_cases_initial": 4,
+      "RED_Git_patch_syntax": 1,
+      "RED_source_drift_and_handoff": 2,
+      "python_syntax_passed": true,
+      "worst_case_line_bytes": 64914,
+      "line_limit_bytes": 65536
+    },
+    "actual_readonly_preflight": {
+      "node": "c10",
+      "status": "passed",
+      "code_source_inputs": 4,
+      "additional_private_source_inputs": 2,
+      "PyBaMM_imported": false,
+      "native_compile_or_model_or_solver_calls": 0
+    },
+    "historical_log_replay": {
+      "39310": "captured;rate_rejection_status=not_recorded",
+      "39352": "captured;rate_rejection_status=not_recorded",
+      "PyBaMM_imported": false
+    },
+    "real_unapproved_CLI": {
+      "returncode": 2,
+      "reason": "nonlinear_diagnostic.execution_approved must be true",
+      "output_created": false
+    },
+    "retention": {
+      "formal_files": [
+        "src/degradation/joule_mj1_idas_nonlinear_diagnostic.patch",
+        "src/degradation/joule_mj1_idas_nonlinear_diagnostic.py",
+        "scripts/joule_mj1_native_error_test_build.py",
+        "scripts/joule_mj1_7d_rpt_diagnostic.py",
+        "configs/joule_mj1_7d_native_error_test.json",
+        "tests/test_joule_mj1_idas_nonlinear_patch.py"
+      ],
+      "old_runs_and_libraries": "retained unchanged",
+      "temporary_apply_copies": "removed",
+      "new_stable_results_directory": false
+    },
+    "scope_this_phase": {
+      "native_compilations": 0,
+      "DFN": 0,
+      "IDASolve": 0,
+      "IC_solves": 0,
+      "training": 0
+    },
+    "limitations": "C source/patch and parser/mock verification only;new observer not compiled or sampled;no runtime ABI/numerical equivalence or physical acceptance claim.",
+    "documentation_validation": {
+      "layout_tests_passed": 3,
+      "local_links_checked": 334,
+      "diff_check_passed": true
+    },
+    "implementation_commit": "663a27c"
   }
 }

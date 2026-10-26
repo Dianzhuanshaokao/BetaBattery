@@ -208,3 +208,13 @@ sbatch --job-name=mj1_native_nls --nodelist=c10 --time=24:00:00 \
 [终态与保留范围](native_build/39352/README.md)、[终态审计](native_build/39352/terminal_audit.json)登记c10/4CPU、FAILED/1:0、659秒；静态ABI/一次加载门通过，batch1第2步REST1失败，0整场RPT/M/重试。832fbce保留执行授权字节，当前预算已关闭。
 
 新增同call计数为2/getter返回0，raw902/native−4；原有三组185维缓冲及返回上下文与39310/39303完全相同，仅记录迭代metadata。[比较](native_build/39352/buffer_comparison.json)不包含新模型求值或求解。[固定源码审计](native_build/39352/iteration_source_audit.json)将最终902定位到CTest收敛率拒绝，排除40次上限；这些缓冲区不代表失败Newton态、物理通过或完整RPT完成。
+
+## CTest收敛率拒绝观测（663a27c代码就绪，执行未授权）
+
+39352之后用户已批准该分支的只读观察方法/代码开发；旧39352源码审计中的“未批准”保留为当时快照。仍使用同一合同、补丁和CLI，不新增近似运行合同。原判据`rate > RATEMAX`保持，只复制m、当前/首轮norm、rate、threshold、tol及delta/ewt各≤512。delta是末次Newton增量，区别于既有累积correction；tol只作上下文，未把旧ida_ss当本轮判据。
+
+补丁仅涉及三份私有IDAS文件。IDAMem尾部增加非拥有指针，原公开头和C++保持；调用前绑定、返回立即清空，首轮重置旧观测，仅raw902且回调/外层迭代相符时随同call终态输出。读取器兼容缺省/显式null记录，非有限值保持null+计数，不重建失败Newton态或放行物理门。
+
+197项CLI回归、56项读取/既有wire检查、6项patch检查通过；Git真实语法/check/apply及三源SHA核验、c10只读输入和旧39310/39352日志回放通过。Git验收发现并修复尾hunk计数错误，临时副本已清理。64KiB行上限容纳五组512项的最坏有限数字布局（64914 bytes）；没有执行C编译或实际DFN/IDASolve/IC/训练。完整准备证据见[统一记录](native_error_test_readiness.json)。
+
+当前nonlinear_diagnostic.execution_approved=false；39352关闭合同归档于previous_nonlinear_diagnostics，旧库/源码/日志不改。下一门为独立c10联合构建/单批预算确认；静态导出及一次加载资格须先于单批积分，成功也不切换生产solver或放行下一M。
