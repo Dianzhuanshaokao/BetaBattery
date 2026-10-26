@@ -1,0 +1,9 @@
+# 正极辅助电流候选单批验证
+
+本目录用于同一REST1科学问题的候选积分阶段；每次独立批准的Slurm作业使用其job ID子目录，禁止覆盖历史结果。当前仅方法与代码开发获批，尚无本阶段数值作业或积分结果。
+
+入口为项目根`scripts/joule_mj1_7d_rpt_diagnostic.py --positive-current-probe`；权威合同位于`configs/joule_mj1_7d_native_error_test.json`的`positive_current_candidate.rpt_probe`。从SHA绑定的39065接受batch0仅尝试候选batch1，最多4步，保留原式OCP、原安装版IDAKLU/36默认选项与物理门；失败停止，无重试、基线重跑、整场RPT、后续M或训练。
+
+状态通过既有润湿域helper导入。当前目标模型未离散，安装版PyBaMM实际按目标IC变量名读取源Solution.last_state；不截断原185维数组，不使用39359失败行。185→180会改变WRMS接受几何，39391单点静态相同不代表轨迹精度等价。
+
+运行后保留summary/source_manifest、必要状态/轨迹和终态审计；Git仅选择小型索引/报告，大数组和native检查点本机保留。准备与运行状态统一见上级[准备记录](../native_error_test_readiness.json)。

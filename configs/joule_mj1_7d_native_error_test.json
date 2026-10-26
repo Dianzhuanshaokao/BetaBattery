@@ -765,8 +765,8 @@
     "component_source": "src/degradation/joule_mj1_positive_current.py",
     "component_source_sha256": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
     "component_tests": "tests/test_joule_mj1_positive_current.py",
-    "component_tests_sha256": "ec97e052ecb5ca298b9340e87c3884b3cc6005b7249b73f5e11dc6d64dac22ec",
-    "component_checks_passed": 25,
+    "component_tests_sha256": "5f6159efb1ff39ee432d61d3c8dc90738434793b71a7e1b3eb62843ef357374e",
+    "component_checks_passed": 26,
     "actual_audit_entry_status": "static_audit_completed_budget_closed",
     "actual_model_audit": {
       "authorization": {
@@ -1011,6 +1011,32 @@
         "construction_scope": "two original four-step experiment reconstructions;fixed current factory chain expects4DFN class constructions per case,not yet runtime-observed;record actual unique processed-step model counts",
         "scientific_acceptance": "Report source dependencies and pointwise differences without inventing a numerical tolerance or declaring global equivalence."
       }
-    ]
+    ],
+    "rpt_probe": {
+      "purpose": "cell_1_positive_current_candidate_rpt_probe",
+      "method_approved": true,
+      "method_authorization": {
+        "source": "Explicit user approval call_11f81885d43f436d806f99cc04a51d76,2026-10-26 Asia/Shanghai",
+        "scope": "Develop candidate single-batch entry,contract and fake regression only;39065 accepted batch0 to positive-current candidate batch1,max4 steps. Installed26.4.3/0.6.0 IDAKLU36 defaults and original OCP/physical gates. Existing variable-name/identity IC mapping,no raw truncation or failed-row continuation.0actual DFN construction/evaluation/integration/IC/native compilation/training;new numerical budget separately required."
+      },
+      "execution_approved": false,
+      "authorization": null,
+      "budget_consumed": false,
+      "base_derivative_context_contract": "configs/joule_mj1_7d_rpt_derivative_context.json",
+      "base_derivative_context_contract_sha256": "f291dcd0130d5d440a597765cd4ea09d38659edfac7ba138f897c258aa81d56c",
+      "reference_static_report": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_audit/39391/positive_current_audit.json",
+      "reference_static_report_sha256": "b962f4cff56f52241eecb74772e0da68b0e0a944d63059067a8a5dafebb087dd",
+      "reference_static_manifest": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_audit/39391/source_manifest.json",
+      "reference_static_manifest_sha256": "b99d26801d6d83c5133cce9935165841da8c480530c6eac680f848f26694707a",
+      "reference_static_terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_audit/39391/terminal_audit.json",
+      "reference_static_terminal_audit_sha256": "388d155667858a172a7347023c47873e970b078a808ea595eadb007b66fff52d",
+      "source_sha256": {
+        "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
+        "src/degradation/joule_mj1_wetted_domain.py": "ebe81f9033079c8c003f44d3a3e5444ef1d20c1fab42acab91016e2575efab12",
+        "src/degradation/joule_mj1_wetted_domain_forward.py": "2ab1bbbcf3a71428fcf61e9800b2d395759e9e18c4425bf999e0b3344e5d4c0a",
+        "scripts/joule_mj1_7d_rpt_diagnostic.py": "1aa406eb820abcfc53c7ff3f5d855ddf6edf2b123e76dbbf704db156d35fe301",
+        "slurm/joule_mj1_7d_rpt_diagnostic.sbatch": "c9ae7a49c838635d71ef955d3a0f3c26f80aa87aa95282f31daa8e086531b9b6"
+      }
+    }
   }
 }

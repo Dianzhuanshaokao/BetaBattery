@@ -94,6 +94,26 @@ def native_error_test_contract(*, approved=True):
     return c
 
 
+def positive_current_probe_contract(*, approved=True):
+    c = native_error_test_contract(approved=False)
+    probe = c["positive_current_candidate"]["rpt_probe"]
+    probe["execution_approved"] = approved
+    probe["authorization"] = ({
+        "source": "test-only separate execution authorization",
+        "scope": "one synthetic positive-current batch; no numerical solver",
+    } if approved else None)
+    probe["budget_consumed"] = False
+    probe["base_derivative_context_contract_sha256"] = module._sha256(
+        module.PROJECT_ROOT / probe["base_derivative_context_contract"])
+    for key in module.POSITIVE_CURRENT_PROBE_STATIC_INPUTS:
+        probe[f"{key}_sha256"] = module._sha256(module.PROJECT_ROOT / probe[key])
+    probe["source_sha256"] = {
+        relative: module._sha256(module.PROJECT_ROOT / relative)
+        for relative in module.POSITIVE_CURRENT_PROBE_SOURCE_FILES
+    }
+    return c
+
+
 def _write_native_error_contract(tmp_path, c):
     path = tmp_path / "native_error_test.json"
     path.write_text(json.dumps(c), encoding="utf-8")
@@ -638,8 +658,16 @@ def test_slurm_native_error_test_mode_loads_mkl_and_isolates_by_job_id():
     script = (module.PROJECT_ROOT / "slurm/joule_mj1_7d_rpt_diagnostic.sbatch").read_text()
     assert "module load mkl/2020.4" in script
     assert 'OUTPUT_DIR="${OUTPUT_DIR}/${SLURM_JOB_ID}"' in script
-    assert 'NATIVE_ARGS+=(--native-error-test)' in script
-    assert '[[ "$3" != "native_error_test" ]]' in script
+    assert 'MODE_ARGS+=(--native-error-test)' in script
+    assert 'if [[ "$MODE" == "native_error_test" ]]' in script
+
+
+def test_slurm_positive_current_probe_mode_uses_job_isolation_without_native_mkl():
+    script = (module.PROJECT_ROOT / "slurm/joule_mj1_7d_rpt_diagnostic.sbatch").read_text()
+    assert 'positive_current_probe)' in script
+    assert 'MODE_ARGS+=(--positive-current-probe)' in script
+    assert 'if [[ "$MODE" == "native_error_test" ]]' in script
+    assert 'OUTPUT_DIR="${OUTPUT_DIR}/${SLURM_JOB_ID}"' in script
 
 
 @pytest.mark.parametrize("changed_key", ["previous_idaklu_terminal_audit", "previous_idaklu_summary"])
@@ -1535,6 +1563,7 @@ def test_exactly_one_batch_no_m_and_no_repair_or_replay(
     assert calls[0]["starting_solution"] is checkpoint.native_state
     assert calls[0]["batch"] == batch
     assert type(runner_kwargs[0]["solver"]).__name__ == "CasadiSolver"
+    assert "positive_current_candidate" not in runner_kwargs[0]
     assert runner_kwargs[0]["solver"].rtol == base["solver"]["rtol"]
     assert runner_kwargs[0]["solver"].atol == base["solver"]["atol"]
     assert loads[0]["completed_cycle"] == 100 and loads[0]["batch_index"] == 0
@@ -1585,13 +1614,28 @@ def test_unapproved_ocp_probe_refuses_before_base_contract_or_runtime_inputs(tmp
     assert not output.exists()
 
 
-def test_ocp_probe_requires_the_closed_39264_static_reference_chain():
+def test_ocp_probe_preserves_closed_39264_chain_and_rejects_current_source_drift(monkeypatch):
     c = idaklu_ocp_probe_contract()
     loaded = {
         key: json.loads((module.PROJECT_ROOT / relative).read_text())
         for key, relative in module.OCP_PROBE_INPUTS.items()
         if key != "base_derivative_context_contract"
     }
+    report_dir = (module.PROJECT_ROOT / module.OCP_PROBE_INPUTS["reference_ocp_static_report"]).parent
+    manifest = json.loads((report_dir / "source_manifest.json").read_text(encoding="utf-8"))
+    factory_source = "scripts/joule_mj1_7d_failure_equations.py"
+    recorded_sha = manifest["audit_source_sha256"][factory_source]
+    current_sha = module._sha256(module.PROJECT_ROOT / factory_source)
+    assert recorded_sha == "fc5062b3c51c5e83e3fb255e5772af4ac2c029062fdc92e4919174df9b74eea5"
+    assert current_sha != recorded_sha
+    with pytest.raises(ValueError, match="candidate factory differs from the completed static comparison"):
+        module._validate_ocp_probe_reference_evidence(c, loaded)
+
+    original_sha256 = module._sha256
+    factory_path = (module.PROJECT_ROOT / factory_source).resolve()
+    monkeypatch.setattr(module, "_sha256", lambda path: recorded_sha
+        if Path(path).resolve() == factory_path else original_sha256(path))
+
     module._validate_ocp_probe_reference_evidence(c, loaded)
     assert loaded["reference_ocp_static_source_manifest"]["job_id"] == "39264"
 
@@ -1740,3 +1784,180 @@ def test_ocp_probe_main_passes_one_candidate_batch_from_accepted_checkpoint(tmp_
     assert summary["full_rpt_protocol_complete"] is False
     assert summary["next_m_cycle"] is None
     assert summary["attempts"][0]["case"] == "ocp_candidate"
+
+
+def test_positive_current_probe_is_rejected_before_artifact_runtime_or_checkpoint_checks(
+    tmp_path, monkeypatch,
+):
+    c = positive_current_probe_contract(approved=False)
+    path = tmp_path / "native_error_test.json"
+    path.write_text(json.dumps(c), encoding="utf-8")
+    monkeypatch.setattr(module, "_sha256", lambda *a, **k: pytest.fail("hashed artifacts before approval"))
+    monkeypatch.setattr(module, "_runtime_versions", lambda: pytest.fail("probed versions before approval"))
+    monkeypatch.setattr(module, "_load_inputs", lambda config: pytest.fail("loaded base before approval"))
+    monkeypatch.setattr(module, "load_coupled_checkpoint",
+        lambda **kwargs: pytest.fail("unpickled checkpoint before approval"))
+    output = tmp_path / "not_created"
+    with pytest.raises(ValueError, match="execution_approved"):
+        module.main(["--config", str(path), "--output-dir", str(output), "--positive-current-probe"])
+    assert not output.exists()
+
+
+def test_positive_current_probe_contract_preflights_all_static_and_source_bindings(tmp_path):
+    c = positive_current_probe_contract(approved=True)
+    path = tmp_path / "positive-current.json"
+    path.write_text(json.dumps(c), encoding="utf-8")
+    effective, evidence = module._positive_current_probe_config(path)
+    assert effective["purpose"] == module.IDAKLU_DERIVATIVE_CONTEXT_PURPOSE
+    assert effective["execution_approved"] is True
+    assert effective["effective_solver"]["effective_options"] == json.loads(
+        (module.PROJECT_ROOT / module.NATIVE_ERROR_TEST_BASE_CONFIG).read_text()
+    )["effective_solver"]["effective_options"]
+    assert evidence["reference_static_terminal_audit"]["slurm_job_id"] == "39391"
+
+    c["positive_current_candidate"]["rpt_probe"]["reference_static_report_sha256"] = "0" * 64
+    path.write_text(json.dumps(c), encoding="utf-8")
+    with pytest.raises(ValueError, match="input SHA differs: reference_static_report_sha256"):
+        module._positive_current_probe_config(path)
+
+
+def test_positive_current_probe_rejects_static_identity_or_result_mismatch():
+    c = positive_current_probe_contract(approved=True)
+    probe = c["positive_current_candidate"]["rpt_probe"]
+    evidence = {
+        key: json.loads((module.PROJECT_ROOT / probe[key]).read_text(encoding="utf-8"))
+        for key in module.POSITIVE_CURRENT_PROBE_STATIC_INPUTS
+    }
+    evidence["reference_static_report"]["state_count"]["candidate"] = 181
+    with pytest.raises(ValueError, match="static report identity or result differs"):
+        module._validate_positive_current_probe_evidence(probe, evidence)
+
+    evidence["reference_static_report"]["state_count"]["candidate"] = 180
+    evidence["reference_static_terminal_audit"]["slurm_job_id"] = "39390"
+    with pytest.raises(ValueError, match="terminal audit identity differs"):
+        module._validate_positive_current_probe_evidence(probe, evidence)
+
+
+@pytest.mark.parametrize("step_count,accepted", [(4, True), (3, True), (2, False), (0, False)])
+def test_positive_current_probe_passes_original_checkpoint_to_one_candidate_batch_and_never_runs_m(
+    tmp_path, monkeypatch, step_count, accepted,
+):
+    fake_package = tmp_path / "fake_pybamm"
+    (fake_package / "solvers").mkdir(parents=True)
+    (fake_package / "solvers" / "solution.py").write_text("# fake solution module\n", encoding="utf-8")
+    fake_pybamm = SimpleNamespace(
+        __version__=module.IDAKLU_VERSIONS["pybamm"],
+        __file__=str(fake_package / "__init__.py"),
+    )
+    monkeypatch.setitem(sys.modules, "pybamm", fake_pybamm)
+    c = positive_current_probe_contract(approved=True)
+    config_path = tmp_path / "native_error_test.json"
+    config_path.write_text(json.dumps(c), encoding="utf-8")
+    for key, value in {
+        "SLURM_JOB_ID": "123", "SLURM_JOB_PARTITION": "CPUcompute",
+        "SLURM_CPUS_PER_TASK": "4", "SLURMD_NODENAME": "c10",
+    }.items():
+        monkeypatch.setenv(key, value)
+
+    base = {"seven_d_log10": [0.0] * 7, "solver": {"rtol": 1e-7, "atol": 1e-12}}
+    domain = {"amount_tolerance_mol": 2e-9, "volume_tolerance_m3": 1e-11,
+        "ec_partial_molar_volume_m3_mol": 6.667e-5}
+    monkeypatch.setattr(module, "_runtime_versions", lambda: module.IDAKLU_VERSIONS.copy())
+    monkeypatch.setattr(module, "_validate_runtime_versions", lambda versions: None)
+    monkeypatch.setattr(module, "_load_inputs", lambda config: (base, domain))
+    solver_provenance = {"kind": "IDAKLUSolver", "method_differences": [],
+        "reference_casadi_solver": {}}
+    monkeypatch.setattr(module, "_make_solver", lambda *a, **k: ("original-default-IDAKLU", solver_provenance))
+    monkeypatch.setattr(module, "_require_compute_job", lambda: None)
+    monkeypatch.setattr(module, "corrected_spatial_averages", lambda: nullcontext())
+    monkeypatch.setattr(module, "capture_solution_time_failure", lambda callback: nullcontext())
+    monkeypatch.setattr(module, "load_cell_1_rpt_reference_voltages", lambda **k: {})
+    batch = {"rpt_cycle": 100, "batch_index": 1, "kind": "pulse_point", "mode_c_rate": .5,
+        "steps": [{"phase": f"step_{i}"} for i in range(4)]}
+    monkeypatch.setattr(module, "nominal_rpt_batch_plan", lambda *a, **k: {"batches": [{}, batch]})
+
+    source_state = object()
+    checkpoint_calls = []
+    checkpoint = SimpleNamespace(native_state=source_state, provenance={"batch_index": 0},
+        handoff="handoff", boundary="boundary", mechanical_lam_increment_mol=0.0,
+        source_metadata={"source_slurm_job_id": "39065", "source_batch_index": 0,
+            "full_rpt_protocol_complete": False})
+    monkeypatch.setattr(module, "load_coupled_checkpoint", lambda **kwargs: (
+        checkpoint_calls.append(kwargs) or checkpoint))
+    candidate_parameters = {"Negative electrode OCP [V]": "original OCP"}
+    monkeypatch.setattr(module, "_candidate", lambda *a, **k: (
+        SimpleNamespace(parameter_values=candidate_parameters),
+        SimpleNamespace(max_step_duration="48 hours", var_pts={}),
+        {"posterior_sha256": "p", "observation_sha256": "o"}))
+
+    def write_runtime_manifest(output, *args):
+        (output / "source_manifest.json").write_text(
+            json.dumps({"runtime_sources_sha256": {}}), encoding="utf-8")
+    monkeypatch.setattr(module, "_write_runtime_manifest", write_runtime_manifest)
+
+    runner_calls, saves = [], []
+    class FakeRunner:
+        def __init__(self, **kwargs):
+            runner_calls.append({"init": kwargs})
+            self.callback = kwargs["progress_callback"]
+
+        def run_coupled_rpt_batch(self, **kwargs):
+            runner_calls[-1]["call"] = kwargs
+            if step_count == 0:
+                raise ValueError("synthetic initial-condition mapping failure")
+            for i in range(step_count):
+                self.callback({"event": "solver_step_started", "phase": f"step_{i}"})
+            return {"cycle_number": 100, "batch": batch,
+                "accepted_for_continuation": accepted,
+                "status": "completed" if accepted else "cycle_solver_failed",
+                "forward": {"status": "completed" if accepted else "failed",
+                    "solver_error_event": None if accepted else {
+                        "type": "SolverError", "message": "synthetic first failure"}}}
+
+    monkeypatch.setattr(module, "JouleMj1WettedDomainForward", FakeRunner)
+    monkeypatch.setattr(module, "_record", lambda solved, *args: solved)
+    monkeypatch.setattr(module, "_save_accepted_response_state", lambda *args: saves.append(args[-1]))
+
+    output = tmp_path / "positive_probe"
+    code = module.main([
+        "--config", str(config_path), "--output-dir", str(output), "--positive-current-probe",
+    ])
+    summary = json.loads((output / "summary.json").read_text(encoding="utf-8"))
+    manifest = json.loads((output / "source_manifest.json").read_text(encoding="utf-8"))
+    assert len(checkpoint_calls) == len(runner_calls) == 1
+    assert runner_calls[0]["init"]["positive_current_candidate"] is True
+    assert runner_calls[0]["init"]["solver"] == "original-default-IDAKLU"
+    assert runner_calls[0]["init"]["capture_idaklu_failure_context"] is True
+    assert runner_calls[0]["init"]["full_parameter_values"] is candidate_parameters
+    assert runner_calls[0]["call"]["starting_solution"] is source_state
+    assert runner_calls[0]["call"]["batch"] == batch
+    assert summary["purpose"] == module.POSITIVE_CURRENT_PROBE_PURPOSE
+    assert summary["attempts"][0]["case"] == "positive_current_candidate"
+    assert summary["rpt_batch_attempts"] == 1
+    assert summary["rpt_step_attempts"] == step_count
+    assert summary["rpt_protocol_attempts"] == summary["m_cycle_attempts"] == 0
+    assert summary["full_rpt_protocol_complete"] is False and summary["next_m_cycle"] is None
+    assert summary["positive_current_probe"]["expected_model_state_count"] == {
+        "baseline": 185, "candidate": 180}
+    assert summary["positive_current_probe"]["actual_candidate_state_mapping_verified"] is False
+    assert manifest["purpose"] == module.POSITIVE_CURRENT_PROBE_PURPOSE
+    assert manifest["positive_current_candidate_probe"]["maximum_m_cycle_attempts"] == 0
+    if accepted and step_count == 4:
+        assert code == 0 and summary["status"] == "diagnostic_batch_accepted"
+        assert saves == ["rpt100_batch_1"]
+    elif accepted:
+        assert code == 1 and summary["status"] == "execution_error"
+        assert "all four batch steps" in summary["failure_message"]
+        assert saves == []
+        assert not list(output.glob("*state.pkl"))
+    elif step_count == 0:
+        assert code == 1 and summary["status"] == "execution_error"
+        assert "initial-condition mapping failure" in summary["failure_message"]
+        assert "ValueError" in summary["failure_traceback"]
+        assert saves == []
+        assert not list(output.glob("*state.pkl"))
+    else:
+        assert code == 1 and summary["status"] == "stopped_at_rpt_batch_failure"
+        assert runner_calls[0]["call"]["starting_solution"] is source_state
+        assert saves == []
+        assert not list(output.glob("*state.pkl"))

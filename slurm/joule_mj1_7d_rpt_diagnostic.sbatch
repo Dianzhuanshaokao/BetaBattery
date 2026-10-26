@@ -15,27 +15,35 @@ cd "${SLURM_SUBMIT_DIR}"
 mkdir -p slurm_logs
 
 if [[ $# -lt 2 || $# -gt 3 ]]; then
-    echo "usage: sbatch slurm/joule_mj1_7d_rpt_diagnostic.sbatch CONFIG OUTPUT_DIR [native_error_test]" >&2
+    echo "usage: sbatch slurm/joule_mj1_7d_rpt_diagnostic.sbatch CONFIG OUTPUT_DIR [native_error_test|positive_current_probe]" >&2
     exit 2
 fi
 
-NATIVE_ARGS=()
+MODE_ARGS=()
+MODE="${3:-}"
 OUTPUT_DIR="$2"
 if [[ $# -eq 3 ]]; then
-    if [[ "$3" != "native_error_test" ]]; then
-        echo "third argument must be native_error_test" >&2
-        exit 2
-    fi
-    : "${SLURM_JOB_ID:?native_error_test requires a Slurm job id}"
+    case "$MODE" in
+        native_error_test)
+            MODE_ARGS+=(--native-error-test)
+            ;;
+        positive_current_probe)
+            MODE_ARGS+=(--positive-current-probe)
+            ;;
+        *)
+            echo "third argument must be native_error_test or positive_current_probe" >&2
+            exit 2
+            ;;
+    esac
+    : "${SLURM_JOB_ID:?diagnostic mode requires a Slurm job id}"
     OUTPUT_DIR="${OUTPUT_DIR}/${SLURM_JOB_ID}"
-    NATIVE_ARGS+=(--native-error-test)
 fi
 
 if command -v module >/dev/null 2>&1; then
     module purge 2>/dev/null || true
     module load gnu9/9.3.0
     module load Miniforge/3
-    if [[ $# -eq 3 ]]; then
+    if [[ "$MODE" == "native_error_test" ]]; then
         module load mkl/2020.4
     fi
 fi
@@ -48,4 +56,4 @@ export MKL_NUM_THREADS="${SLURM_CPUS_PER_TASK:-4}"
 "${BETABATTERY_PYTHON:-/home/zxsun/miniconda3/envs/pp/bin/python}" -u scripts/joule_mj1_7d_rpt_diagnostic.py \
     --config "$1" \
     --output-dir "$OUTPUT_DIR" \
-    "${NATIVE_ARGS[@]}"
+    "${MODE_ARGS[@]}"

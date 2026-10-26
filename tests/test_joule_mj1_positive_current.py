@@ -18,6 +18,55 @@ from degradation import joule_mj1_positive_current as candidate
 _DROP_NAME = "Total positive electrode interfacial current density variable [A.m-2]"
 
 
+def test_named_handoff_ignores_removed_state_even_with_output_alias():
+    from degradation.joule_mj1_state_transfer import cache_physical_state
+    from degradation.joule_mj1_wetted_domain import (
+        ACCESSIBLE_DOMAIN_INPUT,
+        initialise_wetted_domain_from_state,
+    )
+
+    retained = pybamm.Variable("retained state", scale=2, reference=3)
+    electrolyte = pybamm.Variable("Porosity times concentration [mol.m-3]", scale=1000)
+    removed = pybamm.Variable(_DROP_NAME)
+    source_model = pybamm.BaseModel()
+    source_model.options = {"probe": "same global options"}
+    source_model.y_slices = {
+        retained: [slice(0, 1)], electrolyte: [slice(1, 2)], removed: [slice(2, 3)]
+    }
+    source = pybamm.Solution(
+        np.array([0.0, 1.0]), np.array([[1.0, 2.0], [1.2, 1.4], [91.0, 92.0]]),
+        source_model, {},
+    )
+    original = source.y.copy()
+    cache_physical_state(source)
+    requested = []
+
+    class RetainedOnly(dict):
+        def get(self, name, default=None):
+            requested.append(name)
+            assert name != _DROP_NAME, "removed source state must not be imported"
+            return super().get(name, default)
+
+    source.last_state._variables = RetainedOnly(source.last_state._variables)
+    target = pybamm.BaseModel()
+    target.options = source_model.options.copy()
+    target.param = SimpleNamespace(physical_electrode_area=pybamm.Scalar(0.076))
+    target.variables[ACCESSIBLE_DOMAIN_INPUT] = pybamm.InputParameter(ACCESSIBLE_DOMAIN_INPUT)
+    target.variables[_DROP_NAME] = pybamm.Scalar(-9)
+    target.initial_conditions = {retained: pybamm.Scalar(0), electrolyte: pybamm.Scalar(0)}
+
+    initialise_wetted_domain_from_state(
+        target, source, fraction_before=1, fraction_after=0.8,
+        liquid_lithium_before_mol=0.005, liquid_lithium_after_mol=0.0055,
+    )
+
+    assert requested == [retained.name, electrolyte.name]
+    assert set(target.initial_conditions) == {retained, electrolyte}
+    assert target.initial_conditions[retained].evaluate().item() == pytest.approx(7)
+    assert target.initial_conditions[electrolyte].evaluate().item() == pytest.approx(1925)
+    np.testing.assert_array_equal(source.y, original)
+
+
 @pytest.fixture(autouse=True)
 def component_only(monkeypatch):
     monkeypatch.setattr(

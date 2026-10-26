@@ -94,6 +94,36 @@ OCP_PROBE_POLICY = {
     "constant_ocp_evaluation": "original",
     "state_dependent_ocp_evaluation": "stable_equivalent_candidate",
 }
+POSITIVE_CURRENT_PROBE_PURPOSE = "cell_1_positive_current_candidate_rpt_probe"
+POSITIVE_CURRENT_PROBE_BASE_CONTRACT = "configs/joule_mj1_7d_rpt_derivative_context.json"
+POSITIVE_CURRENT_PROBE_STATIC_INPUTS = {
+    "reference_static_report": (
+        "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/"
+        "dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_audit/39391/"
+        "positive_current_audit.json"
+    ),
+    "reference_static_manifest": (
+        "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/"
+        "dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_audit/39391/"
+        "source_manifest.json"
+    ),
+    "reference_static_terminal_audit": (
+        "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/"
+        "dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_audit/39391/"
+        "terminal_audit.json"
+    ),
+}
+POSITIVE_CURRENT_PROBE_SOURCE_FILES = (
+    "src/degradation/joule_mj1_positive_current.py",
+    "src/degradation/joule_mj1_wetted_domain.py",
+    "src/degradation/joule_mj1_wetted_domain_forward.py",
+    "scripts/joule_mj1_7d_rpt_diagnostic.py",
+    "slurm/joule_mj1_7d_rpt_diagnostic.sbatch",
+)
+POSITIVE_CURRENT_PROBE_METHOD_APPROVAL = {
+    "source": "Explicit user approval call_11f81885d43f436d806f99cc04a51d76",
+    "scope": "positive-current candidate batch-probe method and code development only; no numerical execution or training",
+}
 NONLINEAR_PROBE_PURPOSE = "cell_1_nominal_rpt_batch_nonlinear_probe"
 NONLINEAR_PROBE_INPUTS = {
     "reference_idaklu_manifest": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_idaklu_failure_context/source_manifest.json",
@@ -218,6 +248,166 @@ def _resolve_ocp_probe_config(config):
     effective = {**base, **config}
     effective["purpose"] = OCP_PROBE_PURPOSE
     return effective
+
+
+def _positive_current_probe_config(path):
+    """Preflight the independently gated positive-current batch probe."""
+    contract = json.loads(Path(path).read_text(encoding="utf-8"))
+    candidate = contract.get("positive_current_candidate")
+    probe = candidate.get("rpt_probe") if isinstance(candidate, dict) else None
+    if not isinstance(probe, dict):
+        raise ValueError("positive-current RPT probe contract is missing")
+    approved = probe.get("execution_approved")
+    if type(approved) is not bool:
+        raise ValueError("positive-current RPT probe execution_approved must be boolean")
+    if approved is not True:
+        raise ValueError("positive-current RPT probe execution_approved requires separate authorization")
+    if contract.get("purpose") != "cell_1_native_error_test_observer_build":
+        raise ValueError("positive-current RPT probe requires the registered native-error-test config")
+    if probe.get("budget_consumed") is not False:
+        raise ValueError("positive-current RPT probe budget is consumed")
+    authorization = probe.get("authorization")
+    if (not isinstance(authorization, dict)
+            or type(authorization.get("source")) is not str
+            or not authorization["source"].strip()
+            or type(authorization.get("scope")) is not str
+            or not authorization["scope"].strip()):
+        raise ValueError("positive-current RPT probe requires a separate human authorization")
+    if (candidate.get("method_approved") is not True
+            or candidate.get("default_enabled") is not False
+            or not isinstance(candidate.get("rpt_probe"), dict)):
+        raise ValueError("positive-current candidate method or default gate differs")
+    method_authorization = probe.get("method_authorization")
+    if (probe.get("method_approved") is not True
+            or not isinstance(method_authorization, dict)
+            or not str(method_authorization.get("source", "")).startswith(
+                POSITIVE_CURRENT_PROBE_METHOD_APPROVAL["source"])
+            or type(method_authorization.get("scope")) is not str
+            or not method_authorization["scope"].strip()):
+        raise ValueError("positive-current RPT probe method approval differs")
+
+    expected_fields = {
+        "purpose", "method_approved", "method_authorization", "execution_approved",
+        "authorization", "budget_consumed", "base_derivative_context_contract",
+        "base_derivative_context_contract_sha256",
+        *POSITIVE_CURRENT_PROBE_STATIC_INPUTS,
+        *(f"{key}_sha256" for key in POSITIVE_CURRENT_PROBE_STATIC_INPUTS),
+        "source_sha256",
+    }
+    if set(probe) != expected_fields:
+        raise ValueError("positive-current RPT probe contract contains unregistered fields")
+    if probe.get("purpose") != POSITIVE_CURRENT_PROBE_PURPOSE:
+        raise ValueError("positive-current RPT probe purpose differs")
+    if probe.get("base_derivative_context_contract") != POSITIVE_CURRENT_PROBE_BASE_CONTRACT:
+        raise ValueError("positive-current RPT probe base contract differs")
+
+    digest_fields = {
+        "base_derivative_context_contract_sha256":
+            PROJECT_ROOT / POSITIVE_CURRENT_PROBE_BASE_CONTRACT,
+        **{f"{key}_sha256": PROJECT_ROOT / value
+           for key, value in POSITIVE_CURRENT_PROBE_STATIC_INPUTS.items()},
+    }
+    for key, relative in POSITIVE_CURRENT_PROBE_STATIC_INPUTS.items():
+        if probe.get(key) != relative:
+            raise ValueError(f"positive-current RPT probe static input path differs: {key}")
+    for key, target in digest_fields.items():
+        digest = probe.get(key)
+        if (type(digest) is not str or len(digest) != 64
+                or any(ch not in "0123456789abcdef" for ch in digest)
+                or _sha256(target) != digest):
+            raise ValueError(f"positive-current RPT probe input SHA differs: {key}")
+
+    source_sha = probe.get("source_sha256")
+    if not isinstance(source_sha, dict) or set(source_sha) != set(POSITIVE_CURRENT_PROBE_SOURCE_FILES):
+        raise ValueError("positive-current RPT probe source SHA bindings differ")
+    for relative in POSITIVE_CURRENT_PROBE_SOURCE_FILES:
+        digest = source_sha.get(relative)
+        target = PROJECT_ROOT / relative
+        if (type(digest) is not str or len(digest) != 64
+                or any(ch not in "0123456789abcdef" for ch in digest)
+                or _sha256(target) != digest):
+            raise ValueError(f"positive-current RPT probe source SHA differs: {relative}")
+
+    base_path = PROJECT_ROOT / probe["base_derivative_context_contract"]
+    base = json.loads(base_path.read_text(encoding="utf-8"))
+    budget = base.get("budget_consumed")
+    if (base.get("purpose") != IDAKLU_DERIVATIVE_CONTEXT_PURPOSE
+            or base.get("execution_approved") is not False
+            or not isinstance(budget, dict) or budget.get("slurm_job_id") != "39262"
+            or budget.get("unused_steps_reusable") is not False):
+        raise ValueError("positive-current RPT probe must inherit the closed 39262 inputs")
+    effective = dict(base)
+    effective.update(execution_approved=True, execution_authorization=authorization,
+        budget_consumed=False)
+    _validate_contract(effective)
+
+    evidence = {key: json.loads((PROJECT_ROOT / probe[key]).read_text(encoding="utf-8"))
+        for key in POSITIVE_CURRENT_PROBE_STATIC_INPUTS}
+    _validate_positive_current_probe_evidence(probe, evidence)
+    evidence["probe_contract"] = probe
+    return effective, evidence
+
+
+def _validate_positive_current_probe_evidence(probe, evidence):
+    report = evidence["reference_static_report"]
+    manifest = evidence["reference_static_manifest"]
+    terminal = evidence["reference_static_terminal_audit"]
+    if (report.get("schema") != "joule_mj1_positive_current_candidate_audit.v1"
+            or report.get("status") != "positive_current_candidate_static_comparison"
+            or report.get("pybamm_version") != "26.4.3"
+            or report.get("state_count") != {"baseline": 185, "candidate": 180}
+            or report.get("differential_state_count") != {"baseline": 152, "candidate": 152}
+            or report.get("model_metadata_gate", {}).get("passed") is not True
+            or report.get("model_metadata_gate", {}).get("candidate_matches_positive_jtot_projection") is not True
+            or report.get("projection", {}).get("dropped_source_indices") != [157, 158, 159, 160, 161]
+            or report.get("projection", {}).get("state_provenance_verified") is not False
+            or report.get("candidate_equivalence_established") is not False
+            or report.get("full_domain_equivalence_claimed") is not False
+            or report.get("complete_rpt_claimed") is not False
+            or report.get("state_modified") is not False):
+        raise ValueError("positive-current 39391 static report identity or result differs")
+    if (manifest.get("job_id") != "39391"
+            or manifest.get("source_job_id") != "39359"
+            or manifest.get("state_scope") != "one_returned_row_static_only_not_resumable"):
+        raise ValueError("positive-current 39391 static manifest identity differs")
+    static_sources = manifest.get("audit_source_sha256", {})
+    for relative in POSITIVE_CURRENT_PROBE_SOURCE_FILES[:3]:
+        if static_sources.get(relative) != probe["source_sha256"].get(relative):
+            raise ValueError(f"positive-current static audit source identity differs: {relative}")
+    if (terminal.get("kind") != "cell_1_positive_current_static_audit_terminal_audit"
+            or terminal.get("slurm_job_id") != "39391"
+            or terminal.get("slurm", {}).get("state") != "COMPLETED"
+            or terminal.get("slurm", {}).get("exit_code") != "0:0"
+            or terminal.get("budget_closed") is not True
+            or terminal.get("unused_budget_reusable") is not False):
+        raise ValueError("positive-current 39391 static terminal audit identity differs")
+    scope = terminal.get("scope", {})
+    if (scope.get("ode_solves") != 0 or scope.get("algebraic_solves") != 0
+            or scope.get("consistent_initialisation_solves") != 0
+            or scope.get("rpt_batch_attempts") != 0 or scope.get("m_cycle_attempts") != 0
+            or scope.get("state_resumed") is not False):
+        raise ValueError("positive-current 39391 static audit scope differs")
+    result = terminal.get("verified_pointwise_result", {})
+    if (result.get("source_job_id") != "39359"
+            or result.get("state_count") != {"baseline": 185, "candidate": 180}
+            or result.get("differential_state_count") != {"baseline": 152, "candidate": 152}
+            or result.get("removed_source_indices") != [157, 158, 159, 160, 161]
+            or result.get("rhs_exact") is not True
+            or result.get("retained_g_exact") is not True
+            or result.get("positive_jtot_vs_original_main_exact") is not True
+            or result.get("positive_total_average_exact") is not True):
+        raise ValueError("positive-current 39391 pointwise result identity differs")
+    qualifications = terminal.get("qualifications", {})
+    if (qualifications.get("candidate_equivalence_established") is not False
+            or qualifications.get("full_domain_equivalence_claimed") is not False
+            or qualifications.get("complete_rpt_claimed") is not False
+            or qualifications.get("state_modified") is not False):
+        raise ValueError("positive-current 39391 qualifications differ")
+    artifact_sha = terminal.get("artifacts_sha256", {})
+    for key, filename in (("reference_static_report", "positive_current_audit.json"),
+                          ("reference_static_manifest", "source_manifest.json")):
+        if artifact_sha.get(filename) != probe[f"{key}_sha256"]:
+            raise ValueError(f"positive-current terminal artifact binding differs: {filename}")
 
 
 def _candidate_ocp_parameter_values(pybamm, parameter_values):
@@ -1284,6 +1474,7 @@ def main(argv=None):
     native_mode = parser.add_mutually_exclusive_group()
     native_mode.add_argument("--native-error-test", action="store_true")
     native_mode.add_argument("--native-nls-diagnostic", action="store_true")
+    native_mode.add_argument("--positive-current-probe", action="store_true")
     parser.add_argument("--idas-build-manifest", type=Path)
     parser.add_argument("--native-log", type=Path)
     args = parser.parse_args(argv)
@@ -1291,7 +1482,13 @@ def main(argv=None):
     native_backend_evidence = None
     native_runtime = None
     nls_provenance = None
-    if args.native_error_test or args.native_nls_diagnostic:
+    positive_current_evidence = None
+    if args.positive_current_probe:
+        config, positive_current_evidence = _positive_current_probe_config(args.config)
+        _require_compute_job()
+        if os.environ.get("SLURMD_NODENAME") != "c10":
+            raise ValueError("positive-current RPT probe requires the approved c10 node")
+    elif args.native_error_test or args.native_nls_diagnostic:
         if args.native_nls_diagnostic:
             config, native_capture, native_backend_evidence, import_check, nls_provenance = (
                 _native_nls_diagnostic_config(args.config, args.idas_build_manifest))
@@ -1347,15 +1544,16 @@ def main(argv=None):
             handle, allow_nan=False)
     if not (output / "README.md").exists():
         (output / "README.md").write_text("# RPT单批诊断\n\n保留步骤观察、时间顺序异常、原生状态及来源；不修复或覆盖时间。\n", encoding="utf-8")
-    summary = {"purpose": nls_provenance["purpose"] if nls_provenance else (
-            native_capture["purpose"] if native_capture else config["purpose"]),
+    summary = {"purpose": POSITIVE_CURRENT_PROBE_PURPOSE if args.positive_current_probe else (
+            nls_provenance["purpose"] if nls_provenance else (
+                native_capture["purpose"] if native_capture else config["purpose"])),
         "status": "initializing", "rpt_batch_attempts": 0,
         "rpt_protocol_attempts": 0, "m_cycle_attempts": 0, "solver_progress": None,
         "time_validation_failure": None, "source_matched": False,
         "parameter_truth_available": False, "verdict_emitted": False,
         "full_rpt_protocol_complete": False, "next_m_cycle": None,
-        "attempts": [{"case": "ocp_candidate" if config["purpose"] == OCP_PROBE_PURPOSE
-            else "base", "cycles": []}]}
+        "attempts": [{"case": "positive_current_candidate" if args.positive_current_probe else (
+            "ocp_candidate" if config["purpose"] == OCP_PROBE_PURPOSE else "base"), "cycles": []}]}
     if is_idaklu:
         summary.update(effective_solver=solver_provenance,
             time_failure_observer={"status": "active_generic_solution_time_guard",
@@ -1395,6 +1593,33 @@ def main(argv=None):
                 "reference_ocp_static_terminal_audit")})
         summary["budget_limits"].update(baseline_rpt_batch_attempts=0,
             candidate_rpt_batch_attempts=1)
+    if args.positive_current_probe:
+        probe = positive_current_evidence["probe_contract"]
+        terminal = positive_current_evidence["reference_static_terminal_audit"]
+        summary.update(
+            baseline_rpt_batch_attempts=0,
+            positive_current_candidate_batch_attempts=0,
+            positive_current_probe={
+                "candidate_model_enabled": True,
+                "static_reference_job_id": terminal["slurm_job_id"],
+                "static_reference_input_sha256": {
+                    key: probe[f"{key}_sha256"] for key in POSITIVE_CURRENT_PROBE_STATIC_INPUTS
+                },
+                "source_sha256": probe["source_sha256"],
+                "expected_model_state_count": {"baseline": 185, "candidate": 180},
+                "expected_removed_auxiliary_states": 5,
+                "expected_wrms_vector_dimension_change": True,
+                "candidate_model_scope_verified": False,
+                "actual_candidate_state_mapping_verified": False,
+                "full_domain_equivalence_claimed": False,
+                "full_rpt_protocol_complete": False,
+                "next_m_cycle": None,
+            },
+        )
+        summary["budget_limits"].update(
+            baseline_rpt_batch_attempts=0,
+            positive_current_candidate_batch_attempts=1,
+        )
     path = output / "summary.json"
     def publish(target, payload):
         if is_idaklu:
@@ -1416,6 +1641,13 @@ def main(argv=None):
                 baseline_rpt_batch_attempts=0,
                 candidate_rpt_batch_attempts=summary["candidate_rpt_batch_attempts"],
             )
+        if args.positive_current_probe:
+            manifest["actual_budget_counters"].update(
+                baseline_rpt_batch_attempts=0,
+                positive_current_candidate_batch_attempts=(
+                    summary["positive_current_candidate_batch_attempts"]
+                ),
+            )
         manifest["execution_status"] = summary["status"]
         publish(manifest_path, manifest)
     publish(path, summary)
@@ -1435,6 +1667,12 @@ def main(argv=None):
                         or source.get("source_batch_index") != 0
                         or source.get("full_rpt_protocol_complete") is not False):
                     raise ValueError("OCP probe loader did not return accepted 39065 batch 0")
+            if args.positive_current_probe:
+                source = checkpoint.source_metadata
+                if (source.get("source_slurm_job_id") != "39065"
+                        or source.get("source_batch_index") != 0
+                        or source.get("full_rpt_protocol_complete") is not False):
+                    raise ValueError("positive-current probe loader did not return accepted 39065 batch 0")
             candidate, template, bundle = _candidate(base, args.data_root, args.results_root)
             parameter_values = candidate.parameter_values
             if config["purpose"] == OCP_PROBE_PURPOSE:
@@ -1462,6 +1700,8 @@ def main(argv=None):
                 if config["purpose"] in (
                     IDAKLU_CONTEXT_PURPOSE, IDAKLU_DERIVATIVE_CONTEXT_PURPOSE, OCP_PROBE_PURPOSE,
                 ) else {})
+            if args.positive_current_probe:
+                diagnostic_options["positive_current_candidate"] = True
             runner = JouleMj1WettedDomainForward(full_parameter_values=parameter_values,
                 log10_7d_parameters=base["seven_d_log10"],
                 solver=solver if is_idaklu else pybamm.CasadiSolver(mode="safe",
@@ -1474,6 +1714,8 @@ def main(argv=None):
             _write_runtime_manifest(output, args.config, reference, bundle)
             manifest_path = output / "source_manifest.json"
             manifest = json.loads(manifest_path.read_text())
+            if args.positive_current_probe:
+                manifest["purpose"] = POSITIVE_CURRENT_PROBE_PURPOSE
             rng = np.random.get_state()
             manifest.update(source_checkpoint=checkpoint.source_metadata,
                 numpy_rng_state_before_batch={"algorithm": rng[0], "keys": rng[1].tolist(),
@@ -1528,6 +1770,26 @@ def main(argv=None):
                     "candidate_model_scope_verified": False,
                     "source_checkpoint": summary["source_checkpoint_scope"],
                 }
+            if args.positive_current_probe:
+                manifest["positive_current_candidate_probe"] = {
+                    "purpose": POSITIVE_CURRENT_PROBE_PURPOSE,
+                    **summary["positive_current_probe"],
+                    "execution_contract_sha256": _sha256(args.config),
+                    "source_checkpoint": {
+                        "job_id": "39065", "completed_cycle": 100,
+                        "batch_index": 0, "full_rpt_protocol_complete": False,
+                    },
+                    "candidate_rpt_batch_attempt_limit": 1,
+                    "maximum_rpt_step_attempts": 4,
+                    "maximum_rpt_protocol_attempts": 0,
+                    "maximum_m_cycle_attempts": 0,
+                    "retry_failed_batches": False,
+                    "stop_on_first_failure": True,
+                    "consistent_initialisation": (
+                        "existing variable-name/identity mapping into the candidate model; "
+                        "no raw-state truncation"
+                    ),
+                }
             if config["purpose"] == CONTEXT_PURPOSE:
                 manifest["previous_diagnostic_evidence_sha256"] = {
                     relative: _sha256(PROJECT_ROOT / relative) for relative in CONTEXT_INPUTS.values()
@@ -1539,6 +1801,8 @@ def main(argv=None):
             summary.update(status="rpt_batch_running", rpt_batch_attempts=1)
             if config["purpose"] == OCP_PROBE_PURPOSE:
                 summary["candidate_rpt_batch_attempts"] = 1
+            if args.positive_current_probe:
+                summary["positive_current_candidate_batch_attempts"] = 1
             summary["attempts"][0]["cycles"].append({"batch": batch, "status": "running"})
             update_idaklu_manifest_counters()
             publish(path, summary)
@@ -1579,6 +1843,10 @@ def main(argv=None):
                     and record["accepted_for_continuation"] is True
                     and summary["rpt_step_attempts"] != 4):
                 raise RuntimeError("nonlinear probe acceptance requires all four batch steps")
+            if (args.positive_current_probe
+                    and record["accepted_for_continuation"] is True
+                    and summary["rpt_step_attempts"] != 4):
+                raise RuntimeError("positive-current probe acceptance requires all four batch steps")
             if record["accepted_for_continuation"]:
                 _save_accepted_response_state(solved, record, output, "rpt100_batch_1")
             np.savez_compressed(output / "trajectories.npz", **arrays)
@@ -1600,6 +1868,13 @@ def main(argv=None):
                 manifest["actual_budget_counters"].update(
                     baseline_rpt_batch_attempts=0,
                     candidate_rpt_batch_attempts=summary["candidate_rpt_batch_attempts"],
+                )
+            if args.positive_current_probe:
+                manifest["actual_budget_counters"].update(
+                    baseline_rpt_batch_attempts=0,
+                    positive_current_candidate_batch_attempts=(
+                        summary["positive_current_candidate_batch_attempts"]
+                    ),
                 )
             manifest["final_scientific_status"] = summary["status"]
             manifest["execution_status"] = summary["status"]
