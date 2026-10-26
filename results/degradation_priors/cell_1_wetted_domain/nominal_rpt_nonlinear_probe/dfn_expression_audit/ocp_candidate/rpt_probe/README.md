@@ -224,3 +224,11 @@ sbatch --job-name=mj1_native_nls --nodelist=c10 --time=24:00:00 \
 [运行报告](native_build/39359/README.md)与[终态](native_build/39359/terminal_audit.json)登记FAILED/1:0、787秒、3148分配CPU秒；实际CPU/RSS未知。唯一batch1两步尝试、0整场RPT/M/重试，预算关闭。原生current norm0.0610423、initial0.0357851、rate1.7058015>0.9；保存delta/ewt复算完全一致。[加权审计](native_build/39359/weighted_correction_audit.json)将99.8871%的平方范数定位到正极jtot，其中index159约94.7156%；这是数值收敛贡献，不是物理根因证明。下一步仅只读追溯正极电流代数表达式及权重，不恢复预算或枚举solver常数。
 
 [正极辅助电流源码审计](native_build/39359/positive_current_source_audit.json)给出局部显式消元候选：仅在正极无SEI/析锂且a_p非零等条件成立时，以jtot_p=j_main,p替代正极辅助状态，保留负极distributed film；公开选项不能分极切换。当前仅源码关系，未验证实际185维处理图、状态映射或数值效果；方法/代码开发仍待确认，不继续枚举solver常数。
+
+## 正极辅助电流局部消元候选（4df95bf组件交付，实际模型未验收）
+
+用户已批准方法/组件开发；39359源码审计中的“未批准”是批准前的历史快照。同一合同的`positive_current_candidate`登记本阶段，当前actual_model_audit_approved/execution_approved均false；实际审计入口仍planned_not_implemented，旧数值预算均关闭。
+
+[唯一组件](../../../../../../../src/degradation/joule_mj1_positive_current.py)提供正极局部options工厂、未built模型的显式正极替换、按metadata投影的三个接口。正极BV/OCP/j0沿用原实现，只将本地零膜项和辅助状态显式化；负极对象及global options保持。两个旧jtot状态输出名作为表达式别名保留，既有由施加电流/平均面积定义的total-average输出保持原式。
+
+21项[组件检查](../../../../../../../tests/test_joule_mj1_positive_current.py)与Python语法检查通过；DFN构造在测试中直接拦截。合成185→180仅移除指定5维辅助量，其他变量宽度/scale/reference及源索引一一对应；别名即使当前值均零也必须源索引一致。此处不含真实检查点或实际DFN构造/参数处理/离散化/求值/积分/IC/原生编译/训练。实际依赖关闭、DAE等价和接受态交接尚未验证；全模型维数和WRMS变化目前是预期值。准备证据见[统一记录](native_error_test_readiness.json)。

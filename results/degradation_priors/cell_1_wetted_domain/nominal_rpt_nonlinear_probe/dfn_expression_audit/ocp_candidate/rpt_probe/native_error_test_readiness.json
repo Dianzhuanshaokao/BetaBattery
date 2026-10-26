@@ -1,6 +1,6 @@
 {
   "kind": "cell_1_native_error_test_observer_readiness",
-  "status": "39359_failed_budget_closed;rate_observer_runtime_verified;REST1_unresolved",
+  "status": "positive_current_component_ready;39359_and_all_historical_budgets_closed",
   "method_approval": "explicit user approval call_01b7f0b8464b48dfa085111dad049027,2026-10-25 Asia/Shanghai",
   "contract": "configs/joule_mj1_7d_native_error_test.json",
   "source_verification": {
@@ -1023,5 +1023,73 @@
     "REST1_passed": false,
     "new_after_failure_solver_calls": 0,
     "weighted_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/weighted_correction_audit.json"
+  },
+  "positive_current_candidate_readiness": {
+    "method_approved": true,
+    "execution_approved": false,
+    "actual_model_audit_approved": false,
+    "contract_subblock": "positive_current_candidate",
+    "component_source": "src/degradation/joule_mj1_positive_current.py",
+    "component_source_sha256": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
+    "component_tests": "tests/test_joule_mj1_positive_current.py",
+    "component_tests_sha256": "4f1f6fee9522eefe60e2818f28a9e58ab348f1c88ad62c15500325694d04b895",
+    "component_checks_passed": 21,
+    "RED_GREEN": {
+      "missing_module_in_pp_before_implementation": true,
+      "inherited_total_average_output_RED_then_preserved": true,
+      "overlapping_alias_equal_values_RED_then_index_identity_check": true
+    },
+    "interfaces": [
+      "make_positive_current_candidate(param,options)",
+      "replace_positive_current_submodel(model)",
+      "project_positive_current_state(values,source_metadata,target_metadata)"
+    ],
+    "symbolic_scope": "PyBaMM26.4.3 positive symmetric BV submodel at zero positive SEI;original BV method reused;formerjtot output aliases computed explicitly;existing applied-current total-average output preserved",
+    "synthetic_mapping_scope": {
+      "source_states": 185,
+      "target_states": 180,
+      "removed_auxiliary_states": 5,
+      "other_values_scales_references_preserved": true,
+      "overlapping_aliases_checked_by_source_index": true,
+      "source_index_bijection_checked": true,
+      "accepted_state_provenance_not_granted": true
+    },
+    "actual_DFN_constructor_blocked_by_test_fixture": true,
+    "operations": {
+      "actual_DFN_construction": 0,
+      "actual_parameter_processing_or_discretisation": 0,
+      "actual_equation_evaluations": 0,
+      "integration_or_IC_solves": 0,
+      "native_compilation": 0,
+      "training": 0,
+      "real_checkpoint_loads": 0
+    },
+    "default_forward_changed": false,
+    "later_evidence_required": [
+      "actual processed dependency closure and auxiliary-state count",
+      "accepted-state provenance and exact physical-state mapping",
+      "remaining DAE equivalence and correctly re-computed positive outputs",
+      "independent numerical execution approval before any trajectory test"
+    ],
+    "actual_audit_entry_status": "planned_not_implemented",
+    "retention": {
+      "decision": "Keep one experimental component and its active formal tests;no new directory or temporary source copy;old runs and libraries retained unchanged",
+      "files": [
+        {
+          "path": "src/degradation/joule_mj1_positive_current.py",
+          "bytes": 14581
+        },
+        {
+          "path": "tests/test_joule_mj1_positive_current.py",
+          "bytes": 13406
+        }
+      ]
+    },
+    "documentation_validation": {
+      "local_links_checked": 348,
+      "diff_check_passed": true,
+      "layout_checks_passed": 3
+    },
+    "implementation_commit": "4df95bf"
   }
 }
