@@ -1,0 +1,109 @@
+{
+  "kind": "metal_volume_candidate_revalidation_terminal_audit",
+  "slurm_job_id": "39393",
+  "execution_commit": "fb9d3e9f8bf666bef7f5ba63ed2fc7f10b38a5d9",
+  "approved_config_sha256": "92d3f834d649e92c3686ca4af90bb3c35cce531ae8cc34d887e46bd744c51166",
+  "slurm": {
+    "state": "COMPLETED",
+    "exit_code": "0:0",
+    "elapsed_seconds": 5,
+    "allocated_cpus": 4,
+    "allocated_cpu_seconds": 20,
+    "node": "c10",
+    "start_reported": "2026-10-27T02:19:52",
+    "end_reported": "2026-10-27T02:19:57",
+    "accounting_timezone_verified": false,
+    "requeue": 0,
+    "restarts": 0,
+    "actual_cpu_seconds": null,
+    "peak_rss_bytes": null
+  },
+  "budget_closed": true,
+  "unused_budget_reusable": false,
+  "scope": {
+    "candidate_batch_attempts": 1,
+    "rpt_step_attempts": 4,
+    "completed_named_events": 4,
+    "accepted_batches": 1,
+    "baseline_control_integration": 0,
+    "full_RPT": 0,
+    "M": 0,
+    "native_compilations": 0,
+    "retry_or_replacement": 0,
+    "training": 0
+  },
+  "gates": {
+    "all_named_events_completed": true,
+    "physical_state_valid": true,
+    "external_update_accepted": true,
+    "boundary_update_accepted": true,
+    "whole_cell_lithium_residual_mol": 2.7755575615628914e-17,
+    "solid_displacement_pore_residual_m3": 5.137555435766823e-15,
+    "amount_tolerance_mol": 2e-09,
+    "volume_tolerance_m3": 1e-11,
+    "rejection_reasons": []
+  },
+  "continuation_state": {
+    "path": "rpt100_batch_1_state.pkl",
+    "sha256": "f246b41f899a9f12cc45f6c6c4dbfab67a04df45d70dbcace8ac703a4432fad4",
+    "bytes": 8890870,
+    "serialization": "cloudpickle_trusted_local_pybamm_last_state",
+    "round_trip_verified": true,
+    "state_position": "completed_dfn_cycle_before_accepted_boundary_remap"
+  },
+  "checkpoint_loader_read_audit": {
+    "passed": true,
+    "state_shape": [
+      180,
+      1
+    ],
+    "actual_state_count": 180,
+    "differential_state_count": 152,
+    "algebraic_state_count": 28,
+    "all_finite": true,
+    "positive_jtot_state_present": false,
+    "new_model_constructions_or_solves": 0
+  },
+  "saved_trajectories": {
+    "array_count": 20,
+    "all_finite": true,
+    "same_keys_as39392": true,
+    "elementwise_equal_to39392": true
+  },
+  "source_test_v_still_recorded_m3": -8.310837264373791e-10,
+  "qualifications": {
+    "source_matched": false,
+    "parameter_truth_available": false,
+    "verdict_emitted": false,
+    "full_RPT_or_next_M_released": false,
+    "production_solver_switched": false,
+    "full_domain_equivalence_claimed": false,
+    "exact_initial_spatial_state_mapping_claimed": false
+  },
+  "artifacts_sha256": {
+    "README.md": "ac21098a174f4347d4aae33e856b0bff9a109e3417343f09ab56a178eadf92b5",
+    "execution_claim.json": "af063bd18d3acbff79721c9ac0785887c79ba83d63a72b656bb6524cc82e5e05",
+    "summary.json": "08ff5811cb9e17f19d12a3bd70abc94d463d22238ee9389a100f59226a7ca3d5",
+    "source_manifest.json": "4e789cd7e775ecba0f8f7fcea575de8bc41738f9f63ca303e24a758b618294c1",
+    "checkpoint_read_audit.json": "8e4fa2f04c3b0b7f0b61a07620757cdfccb390a8040af3df8153c3e84da3f261",
+    "trajectories.npz": "f6622ae563f77e44c94c7f490910d31fd8a1d9d3a703c92d4e4a2889a50c8653",
+    "rpt100_batch_1_state.pkl": "f246b41f899a9f12cc45f6c6c4dbfab67a04df45d70dbcace8ac703a4432fad4"
+  },
+  "retention": {
+    "git_selected": [
+      "README.md",
+      "execution_claim.json",
+      "summary.json",
+      "source_manifest.json",
+      "checkpoint_read_audit.json",
+      "terminal_audit.json"
+    ],
+    "local_only": [
+      "rpt100_batch_1_state.pkl",
+      "trajectories.npz",
+      "slurm_logs/mj1_metal_volume-39393.out",
+      "slurm_logs/mj1_metal_volume-39393.err"
+    ],
+    "temporary_files_created": 0
+  }
+}

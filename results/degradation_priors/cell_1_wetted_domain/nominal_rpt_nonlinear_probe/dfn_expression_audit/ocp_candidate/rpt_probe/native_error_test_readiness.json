@@ -1,6 +1,6 @@
 {
   "kind": "cell_1_native_error_test_observer_readiness",
-  "status": "metal_volume_ledger_code_ready;candidate_revalidation_execution_unapproved",
+  "status": "metal_volume_revalidation39393_single_batch_accepted_budget_closed",
   "method_approval": "explicit user approval call_01b7f0b8464b48dfa085111dad049027,2026-10-25 Asia/Shanghai",
   "contract": "configs/joule_mj1_7d_native_error_test.json",
   "source_verification": {
@@ -247,18 +247,22 @@
     "39289_LAPACK_link_test": "Testing LAPACK - success"
   },
   "last_execution": {
-    "slurm_job_id": "39392",
-    "state": "FAILED",
+    "slurm_job_id": "39393",
+    "state": "COMPLETED",
     "budget_closed": true,
-    "execution_commit": "f2b93ba",
-    "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_probe/39392/terminal_audit.json"
+    "execution_commit": "fb9d3e9",
+    "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_probe/39393/terminal_audit.json",
+    "accepted_batches": 1,
+    "full_RPT_or_next_M_released": false
   },
   "current_execution": {
-    "slurm_job_id": "39392",
-    "state": "FAILED",
+    "slurm_job_id": "39393",
+    "state": "COMPLETED",
     "budget_closed": true,
-    "execution_commit": "f2b93ba",
-    "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_probe/39392/terminal_audit.json"
+    "execution_commit": "fb9d3e9",
+    "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_probe/39393/terminal_audit.json",
+    "accepted_batches": 1,
+    "full_RPT_or_next_M_released": false
   },
   "import_returncode_correction": {
     "mock_tests_passed": 6,
@@ -636,21 +640,17 @@
   },
   "last_RPT_capture_terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39303/terminal_audit.json",
   "next_method_decision": {
-    "status": "approved_code_delivered_execution_unapproved",
-    "purpose": "align_bridge_metal_lithium_volume_with_existing_DFN_porosity",
-    "evidence": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_probe/39392/boundary_volume_audit.json",
-    "proposal": "Pass the already registered model Lithium metal partial molar volume into the boundary bridge and count signed net plated+dead moles once in solid displacement. Retain SEI-only EC consumption and all Li/EC/volume gates.",
-    "not_proposed": [
-      "loosening1e-11 volume gate or2e-9 Li gate",
-      "changing7D prior/model kinetics/OCP/solver/hidden state",
-      "retrospective39392 acceptance or failure-state continuation"
-    ],
-    "development_scope_if_approved": "bridge/boundary/forward plumbing plus scalar and component regressions only;0new DFN construction/evaluation/integration/IC/native compilation/training",
-    "new_numerical_execution_approved": false,
-    "method_authorization": {
-      "source": "Explicit user approval call_25474523d8e14a1da2286c423458a97b,2026-10-27 Asia/Shanghai",
-      "scope": "Method/code development only. Pass existing model Lithium metal partial molar volume to boundary bridge;count signed net plated+dead molar change once in solid displacement. EC remains SEI/crack-SEI only. Preserve volume1e-11m3/Li2e-9mol gates,prior/physical state/kinetics/OCP/solver.0new DFN construction/evaluation/integration/IC/native compilation/training,no revised39392 verdict or fabricated continuation. Update contracts/source provenance;new numerical budget separately required."
-    }
+    "status": "proposed_not_approved",
+    "purpose": "complete_rpt100_conditioned_tail_with_uniform_candidate_settings",
+    "recommended_scope": "Code development to reuse the existing full RPT loop from the unchanged registered RPT100 parameter anchor,20batches/74steps,positive-current candidate/installed IDAKLU/new metal-volume ledger for each integrated batch;0M. No new numerical budget yet.",
+    "alternative_scope": "Partial resume from39393 accepted batch1,18batches/68steps,requires strict accepted-prefix lineage and merging diagnostics across Casadi/base batch0 and IDAKLU/candidate batch1.",
+    "reason_for_recommendation": "Full-loop reuse avoids a new partial-resume interface and mixed-implementation prefix;only6 additional protocol steps,retains the conditional prefix-not-simulated qualification.",
+    "preserved": "11D draw942,7D mode,mechanistic/reservoir seed hypotheses,prior/solver36/tolerances/mesh/OCP/physical gates;source_matched false",
+    "not_authorized": [
+      "new DFN construction/evaluation/integration/IC/native build/training",
+      "next M or production solver switch",
+      "reuse of39393 or historical budgets"
+    ]
   },
   "nonlinear_diagnostic_readiness": {
     "date": "2026-10-26 Asia/Shanghai",
@@ -1403,7 +1403,7 @@
     }
   },
   "metal_volume_accounting_readiness": {
-    "status": "ready_execution_unapproved",
+    "status": "executed39393_single_batch_accepted_budget_closed",
     "implementation_commit": "ffdc6a5",
     "method": "signed_net_plated_dead_times_model_v_li",
     "method_authorization": {
@@ -1479,6 +1479,25 @@
       "new_directories": 0,
       "root_user_document_compression": "preserved unstaged",
       "unrelated_claude": "untouched"
+    }
+  },
+  "metal_volume_revalidation_execution": {
+    "slurm_job_id": "39393",
+    "status": "single_batch_accepted_budget_closed",
+    "accepted_batches": 1,
+    "state_saved": true,
+    "checkpoint_reader_passed": true,
+    "actual_state_count": 180,
+    "differential_state_count": 152,
+    "algebraic_state_count": 28,
+    "all_state_values_finite": true,
+    "full_RPT_or_next_M_released": false,
+    "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_probe/39393/terminal_audit.json",
+    "closure_checks": {
+      "diagnostic_and_document_tests_passed": 169,
+      "real_closed_CLI": "exit1 execution_approved;no output created",
+      "artifacts_SHA256": "matched",
+      "curves_elementwise_equal_to39392": true
     }
   }
 }

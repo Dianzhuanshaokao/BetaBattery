@@ -272,3 +272,9 @@ sbatch --job-name=mj1_native_nls --nodelist=c10 --time=24:00:00 \
 bridge/boundary要求显式模型V_Li；forward与旧transport调用者均传入已注册参数，净plated+dead体积一次计入，EC规则/原守恒门不变。核心测试先18项RED后62项GREEN，另195项诊断/组件/文档检查通过；入口显式登记forward的ledger-only源变化，39391两份模型工厂源保持。
 
 [保存标量回放](positive_current_probe/metal_volume_replay.json)重现旧规则拒绝，新规则在原1e−11 m³门下通过，余量5.14e−15 m³且EC消费完全相同。原39392工件/拒绝未改，没有生成原生续接态。c10只读17输入/7源码/36选项和真实未批准CLI拒绝通过，0新DFN/积分/IC。新的候选重验须独立预算，见[准备记录](native_error_test_readiness.json)。
+
+## 39393：金属体积重验单批接受
+
+[39393结果](positive_current_probe/39393/README.md)登记c10/4CPU、COMPLETED/0:0、5秒；四步/物理状态/外部账/边界/全锂门均接受，独立预算关闭。体积残差5.14e−15 m³，全锂2.78e−17 mol；保存8.89MB原生state（本机），只读loader确认180×1有限、152微分/28代数且无正极辅助jtot。20条曲线与39392逐元素相同。169项关闭回归/文档检查、真实CLI拒绝与工件SHA核验通过；SciPy warning保留，实际CPU/RSS未知。
+
+下一方法选择：现有完整RPT执行器可从已登记参数锚点执行20批/74步条件尾段；39393以后剩余18批/68步，但部分续跑需要新前缀校验与汇总，且前两批混用Casadi/base与IDAKLU/candidate来源。建议复用完整循环，以统一候选/IDAKLU/新账执行74步（比续跑多6步），0M；方法/代码开发待确认，新数值预算另批。不能把该74步条件尾段写成已模拟完整144步来源协议。

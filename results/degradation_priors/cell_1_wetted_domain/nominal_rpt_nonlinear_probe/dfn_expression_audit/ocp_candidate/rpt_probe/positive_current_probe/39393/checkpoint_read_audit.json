@@ -1,0 +1,42 @@
+{
+  "kind": "accepted39393_checkpoint_read_audit",
+  "source_summary_sha256": "08ff5811cb9e17f19d12a3bd70abc94d463d22238ee9389a100f59226a7ca3d5",
+  "source_manifest_sha256": "4e789cd7e775ecba0f8f7fcea575de8bc41738f9f63ca303e24a758b618294c1",
+  "source_state_sha256": "f246b41f899a9f12cc45f6c6c4dbfab67a04df45d70dbcace8ac703a4432fad4",
+  "source_metadata": {
+    "source_run": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_probe/39393",
+    "source_summary": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_probe/39393/summary.json",
+    "source_manifest": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_probe/39393/source_manifest.json",
+    "source_state": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_probe/39393/rpt100_batch_1_state.pkl",
+    "source_summary_sha256": "08ff5811cb9e17f19d12a3bd70abc94d463d22238ee9389a100f59226a7ca3d5",
+    "source_manifest_sha256": "4e789cd7e775ecba0f8f7fcea575de8bc41738f9f63ca303e24a758b618294c1",
+    "source_state_sha256": "f246b41f899a9f12cc45f6c6c4dbfab67a04df45d70dbcace8ac703a4432fad4",
+    "source_git_head": "fb9d3e9f8bf666bef7f5ba63ed2fc7f10b38a5d9",
+    "source_slurm_job_id": "39393",
+    "source_summary_status": "diagnostic_batch_accepted",
+    "source_case": "positive_current_candidate",
+    "source_cycle": 100,
+    "source_manifest_role": "source_run_manifest",
+    "source_state_position": "completed_dfn_cycle_before_accepted_boundary_remap",
+    "source_protocol_code": "DMMMM",
+    "full_rpt_protocol_complete": false,
+    "rpt_checkpoint_scope": "protocol_batch",
+    "source_batch_index": 1
+  },
+  "state_shape": [
+    180,
+    1
+  ],
+  "state_all_finite": true,
+  "model_state_count": 180,
+  "model_differential_count": 152,
+  "model_algebraic_count": 28,
+  "positive_jtot_auxiliary_state_present": false,
+  "cached_named_states": 22,
+  "physical_state_cache_qualification": "loader acceptance/provenance/cache checks only;not proof of exact initial spatial-state mapping or full-domain equivalence",
+  "new_model_constructions_or_evaluations": 0,
+  "new_integration_or_IC_solves": 0,
+  "new_state_written": false,
+  "future_execution_authorized": false,
+  "verification_note": "first report serialisation required converting backend int64 counts to Python ints;no model/solver operation was retried"
+}
