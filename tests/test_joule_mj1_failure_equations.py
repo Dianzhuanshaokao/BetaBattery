@@ -251,6 +251,9 @@ class FakeAuditModel:
             lambda y: np.asarray([20.0, 21.0])
         )
 
+    def get_processed_variable_or_event(self, name):
+        return self.variables[name]
+
 
 def _positive_current_failure_case():
     baseline = FakeAuditModel()
@@ -309,6 +312,32 @@ def test_static_positive_current_candidate_compares_projected_failure_row_once()
     assert result["verdict_emitted"] is False
     assert result["failed_Newton_state_claimed"] is False
     assert result["source_matched"] is False
+
+
+def test_positive_current_audit_processes_lazy_output_variables():
+    baseline, candidate, context = _positive_current_failure_case()
+
+    class UnprocessedOutput:
+        def evaluate(self, **kwargs):
+            raise NotImplementedError("unprocessed FunctionParameter")
+
+    for model in (baseline, candidate):
+        processed = dict(model.variables)
+        model.variables = {name: UnprocessedOutput() for name in processed}
+        model.get_processed_variable_or_event = processed.__getitem__
+
+    result = audit_positive_current_candidate(
+        baseline_model=baseline,
+        candidate_model=candidate,
+        failure_context=context,
+        inputs={"Current function [A]": 0.35},
+        pybamm_module=FakePybamm,
+    )
+
+    assert result["positive_outputs"]["candidate_jtot_alias_vs_baseline_main_current"][
+        "exact"
+    ] is True
+    assert result["positive_outputs"]["positive_surface_area"]["strictly_positive"] is True
 
 
 def test_positive_current_audit_rejects_differential_state_count_change():

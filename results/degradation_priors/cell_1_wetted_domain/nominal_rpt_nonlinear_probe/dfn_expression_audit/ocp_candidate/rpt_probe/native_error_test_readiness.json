@@ -1227,5 +1227,67 @@
       "diff_check_passed": true
     },
     "implementation_commit": "5847565"
+  },
+  "positive_current_output_reader_correction": {
+    "status": "code_ready_new_execution_unapproved",
+    "closed_execution": "39390",
+    "closure_commit": "7fbca39",
+    "failure": "Direct model.variables lookup evaluated an unprocessed FunctionParameter.",
+    "change": "Use model.get_processed_variable_or_event(name), consistent with the existing diagnostic reader and installed PyBaMM26.4.3 lazy processing API.",
+    "physical_model_or_solver_change": false,
+    "red_regression": "New lazy-output fake regression failed with NotImplementedError before the reader correction.",
+    "verification": {
+      "related_component_library_CLI_checks_passed": 181,
+      "documentation_layout_checks_passed": 3,
+      "python_syntax": "passed",
+      "closed_real_CLI": "refused_before_inputs_or_output",
+      "readonly_preflight_node": "c10",
+      "input_bindings_checked": 6,
+      "historical_source_bindings_checked": 50,
+      "DFN_constructor_attempts": 0,
+      "new_actual_model_evaluations": 0,
+      "integration_or_IC_solves": 0,
+      "native_compilations": 0,
+      "training": 0
+    },
+    "proposed_source_sha256": {
+      "scripts/joule_mj1_7d_failure_equations.py": "9b6316c2f33408cece0ed00b1a911700142a0a012b34646de90e4d3fd9cbe503",
+      "src/degradation/joule_mj1_failure_equations.py": "907df8cba940956544d057a4cee5e404fabfde98477af5701b9b138bf8cd44e1",
+      "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
+      "src/degradation/joule_mj1_wetted_domain.py": "ebe81f9033079c8c003f44d3a3e5444ef1d20c1fab42acab91016e2575efab12",
+      "src/degradation/joule_mj1_wetted_domain_forward.py": "2ab1bbbcf3a71428fcf61e9800b2d395759e9e18c4425bf999e0b3344e5d4c0a",
+      "slurm/joule_mj1_7d_failure_equations.sbatch": "7b03fff1c70dc6f539b1571a7e6aa60cd1b3f9f921ec90952a6ad8c7557a27cf"
+    },
+    "proposed_resources": {
+      "partition": "CPUcompute",
+      "node": "c10",
+      "cpus": 4,
+      "time_limit": "01:00:00",
+      "requeue": false
+    },
+    "proposed_scope": {
+      "reconstruction_attempts": 2,
+      "original_batch_steps_per_case": 4,
+      "case_comparison_attempts": 1,
+      "saved_rows": 1,
+      "expected_removed_states": 5,
+      "ode_solves": 0,
+      "algebraic_solves": 0,
+      "consistent_initialisation_solves": 0,
+      "rpt_batch_attempts": 0,
+      "m_cycle_attempts": 0,
+      "native_compilations": 0,
+      "retry_or_replacement_attempts": 0,
+      "training": 0
+    },
+    "proposal_binding": "Only the in-memory readonly preflight used the corrected source digest; the closed39390 contract and source_manifest retain the executed digests. Approval will archive the closed contract before registering a new independent execution.",
+    "retention": {
+      "source_tests": "retain active regression and implementation",
+      "39390": "retain summary/traceback/manifest/terminal/readme;empty Slurm logs remain local",
+      "temporary_files_created": 0,
+      "user_root_document_compression": "preserved unstaged",
+      "unrelated_claude_directory": "untouched"
+    },
+    "scientific_limit": "No new actual DFN reconstruction/evaluation was run. No185-to180 numerical acceptance,full-domain equivalence,REST1 success,production solver switch or full7D closed loop is claimed."
   }
 }

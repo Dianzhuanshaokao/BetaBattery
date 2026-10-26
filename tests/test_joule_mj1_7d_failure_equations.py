@@ -1300,6 +1300,7 @@ def test_ocp_candidate_cli_reconstructs_two_cases_and_stops_after_first_exceptio
 
 def test_positive_current_audit_unapproved_refuses_before_inputs_versions_or_output(tmp_path, monkeypatch):
     root = json.loads((module.PROJECT_ROOT / "configs/joule_mj1_7d_native_error_test.json").read_text())
+    root["positive_current_candidate"]["actual_model_audit_approved"] = False
     config_path = tmp_path / "positive.json"
     config_path.write_text(json.dumps(root))
     output = tmp_path / "audit"

@@ -1546,10 +1546,8 @@ def _positive_variable(
     model: Any, name: str, *, t: float, y: np.ndarray,
     inputs: dict[str, float], label: str,
 ) -> np.ndarray:
-    variables = getattr(model, "variables", None)
-    if not isinstance(variables, Mapping) or name not in variables:
-        raise ValueError(f"{label} model has no processed variable {name!r}")
-    expression = variables[name]
+    # Built models can retain lazy, unprocessed expressions in model.variables.
+    expression = model.get_processed_variable_or_event(name)
     evaluate = getattr(expression, "evaluate", None)
     if not callable(evaluate):
         raise ValueError(f"{label} variable {name!r} is not evaluable")

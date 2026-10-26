@@ -244,3 +244,7 @@ sbatch --job-name=mj1_native_nls --nodelist=c10 --time=24:00:00 \
 拟在CPUcompute/c10/4CPU/1h下将原四步实验和候选各重建一次，静态比较39359同一返回行。重建包含现有参数键检查、基座及wetted工厂、参数处理/离散化；源码调用链预计每例4次DFN factory构造，未实测。运行报告将记录实际unique-step模型数。检查185→180、剩余StateVector依赖、RHS与保留g行，以及jtot别名/total-average/正比表面积；不改返回行，不将其续接，不引入差值验收容差。单点比较不等于全域证明。
 
 180项相关检查、Python/Slurm语法和c10真实只读预检通过（DFN构造被拦截，尝试数0）；原生编译/实际DFN构造/评价/积分/IC/训练均为0。上述为执行前准备记录；随后39390已执行并失败关闭，结果见下方索引，新实际执行须独立批准。源码/输入指纹和验证见[统一准备记录](native_error_test_readiness.json)。
+
+## 39390输出读取修正（新执行待独立预算）
+
+审计器改为调用`get_processed_variable_or_event`，由PyBaMM处理惰性输出；不改模型、状态、solver或物理门。新增惰性输出回归先复现异常，修正后181项相关检查和3项文档布局检查通过；未批准CLI真实拒绝，c10只读核验6输入/50历史源且DFN构造尝试0。旧39390合同保留已消耗状态及原执行SHA，修正源码指纹与同范围新预算提案登记于[统一准备证据](native_error_test_readiness.json)。没有再次实际重建/评价或求解。
