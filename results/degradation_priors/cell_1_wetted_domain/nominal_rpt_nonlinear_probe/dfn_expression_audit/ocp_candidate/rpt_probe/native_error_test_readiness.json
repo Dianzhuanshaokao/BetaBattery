@@ -1,6 +1,6 @@
 {
   "kind": "cell_1_native_error_test_observer_readiness",
-  "status": "uniform_rpt100_tail_code_ready;execution_unapproved;historical_budgets_closed",
+  "status": "uniform_rpt100_tail39394_failed_batch11_budget_closed",
   "method_approval": "explicit user approval call_01b7f0b8464b48dfa085111dad049027,2026-10-25 Asia/Shanghai",
   "contract": "configs/joule_mj1_7d_native_error_test.json",
   "source_verification": {
@@ -247,21 +247,21 @@
     "39289_LAPACK_link_test": "Testing LAPACK - success"
   },
   "last_execution": {
-    "slurm_job_id": "39393",
-    "state": "COMPLETED",
+    "slurm_job_id": "39394",
+    "state": "FAILED",
     "budget_closed": true,
-    "execution_commit": "fb9d3e9",
-    "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_probe/39393/terminal_audit.json",
-    "accepted_batches": 1,
+    "execution_commit": "a5e9c2c",
+    "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39394/terminal_audit.json",
+    "accepted_batches": 11,
     "full_RPT_or_next_M_released": false
   },
   "current_execution": {
-    "slurm_job_id": "39393",
-    "state": "COMPLETED",
+    "slurm_job_id": "39394",
+    "state": "FAILED",
     "budget_closed": true,
-    "execution_commit": "fb9d3e9",
-    "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_probe/39393/terminal_audit.json",
-    "accepted_batches": 1,
+    "execution_commit": "a5e9c2c",
+    "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39394/terminal_audit.json",
+    "accepted_batches": 11,
     "full_RPT_or_next_M_released": false
   },
   "import_returncode_correction": {
@@ -640,21 +640,16 @@
   },
   "last_RPT_capture_terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39303/terminal_audit.json",
   "next_method_decision": {
-    "status": "approved_code_delivered_execution_unapproved",
-    "purpose": "complete_rpt100_conditioned_tail_with_uniform_candidate_settings",
-    "recommended_scope": "Code development to reuse the existing full RPT loop from the unchanged registered RPT100 parameter anchor,20batches/74steps,positive-current candidate/installed IDAKLU/new metal-volume ledger for each integrated batch;0M. No new numerical budget yet.",
-    "alternative_scope": "Partial resume from39393 accepted batch1,18batches/68steps,requires strict accepted-prefix lineage and merging diagnostics across Casadi/base batch0 and IDAKLU/candidate batch1.",
-    "reason_for_recommendation": "Full-loop reuse avoids a new partial-resume interface and mixed-implementation prefix;only6 additional protocol steps,retains the conditional prefix-not-simulated qualification.",
-    "preserved": "11D draw942,7D mode,mechanistic/reservoir seed hypotheses,prior/solver36/tolerances/mesh/OCP/physical gates;source_matched false",
-    "not_authorized": [
-      "new DFN construction/evaluation/integration/IC/native build/training",
-      "next M or production solver switch",
-      "reuse of39393 or historical budgets"
-    ],
-    "method_authorization": {
-      "source": "Explicit user approval call_5910207fc6314ee4871f07e2bcee1ef7,2026-10-27 Asia/Shanghai",
-      "scope": "Develop uniform20batch/74step RPT100 conditioned-tail entry/contract/fake regressions only. Start from unchanged registered11D/mechanistic/reservoir parameter anchor;all integrated batches use positive candidate,installed IDAKLU36defaults and metal-volume ledger,0M. Preserve prior/hidden-state hypotheses/OCP/options/tolerances/mesh/physical gates and prefix-not-simulated/source_matched=false qualification;not a144step measured-protocol replay or production solver switch.0new DFN construction/evaluation/integration/IC/native compilation/training;new numerical budget separately required."
-    }
+    "status": "existing_observation_method_reuse_code_preparation",
+    "purpose": "fixed39394_batch10_to_batch11_returned_state_context",
+    "basis": "Reuse approved IDAKLU derivative-context observer;no scientific/model/solver/instrumentation-semantic change. Only a fixed accepted-source/target selection and existing candidate/capture flags.",
+    "scope": "Prepare one diagnostic batch11 from accepted39394 batch10;four steps including original IC,0protocol/M. New execution budget required after readiness.",
+    "constraints": [
+      "do not resume failed REST2 internal or partial state",
+      "keep512 bound,lastreturned same-time y/yp semantics,no failed-Newton or physical acceptance claim",
+      "no state/time repair or solver/prior/physical-gate change",
+      "do not reuse39394 budget or complete tail/M automatically"
+    ]
   },
   "nonlinear_diagnostic_readiness": {
     "date": "2026-10-26 Asia/Shanghai",
@@ -1505,7 +1500,7 @@
     }
   },
   "uniform_rpt100_tail_readiness": {
-    "status": "ready_execution_unapproved",
+    "status": "executed39394_failed_batch11_budget_closed",
     "implementation_commit": "a4c70bf",
     "entry": "scripts/joule_mj1_7d_rpt_pilot.py --positive-current-tail",
     "contract_subblock": "positive_current_candidate.rpt_tail",
@@ -1613,6 +1608,28 @@
       "historical39393_and_earlier": "retained unchanged",
       "root_user_compression": "preserved unstaged",
       "unrelated_claude_directory": "untouched"
+    }
+  },
+  "uniform_rpt100_tail_execution": {
+    "slurm_job_id": "39394",
+    "status": "failed_batch11_budget_closed",
+    "attempted_batches": 12,
+    "accepted_batches": 11,
+    "completed_accepted_steps": 42,
+    "failed_batch_completed_steps": 3,
+    "last_accepted_batch": 10,
+    "failed_batch": 11,
+    "failed_phase": "rpt100_0p5c_soc_10_rest2",
+    "last_checkpoint_read_passed": true,
+    "last_state_count": 180,
+    "full_RPT_or_next_M_released": false,
+    "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39394/terminal_audit.json",
+    "closure_checks": {
+      "tail_library_CLI_document_checks_passed": 55,
+      "real_closed_CLI": "exit1 execution_approved;no output created",
+      "artifacts_SHA256": "matched",
+      "all210_saved_accepted_arrays": "finite",
+      "original_summary": "retained local unchanged"
     }
   }
 }

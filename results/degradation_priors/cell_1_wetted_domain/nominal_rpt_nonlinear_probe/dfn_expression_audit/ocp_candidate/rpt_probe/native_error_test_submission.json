@@ -584,6 +584,59 @@
       "initial_observed_state": "COMPLETED/c10/4CPU/ExitCode0:0/Requeue0/Restarts0",
       "previous_budget_not_reused": "39392",
       "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_probe/39393/terminal_audit.json"
+    },
+    {
+      "kind": "uniform_rpt100_conditioned_tail_submission",
+      "slurm_job_id": "39394",
+      "execution_commit": "a5e9c2cba53ee2a74a3db5d6d879764630d53deb",
+      "authorization": {
+        "source": "Explicit user approval call_99230cd5e0434d08821cc1ff7afa4b19,2026-10-27 Asia/Shanghai",
+        "scope": "One independent CPUcompute/c10/4CPU/24h/no-requeue uniform RPT100 conditioned-tail run,max96 allocated core-hours. Start from the same registered11D draw942/7Dmode/mechanistic-reservoir parameter anchor;at most1full-tail attempt/20batches/74steps/0M. Includes existing parameter-key/factory checks,processing/discretisation,initial inventories and each batch calc_ic=true/integration. All integrated batches use positive candidate,installed IDAKLU36defaults/0.33,original OCP,rtol1e-7/atol1e-12,original mesh/prior/hidden-state hypotheses and1e-11m3/2e-9mol gates,registered metal-volume ledger. First failure stops;no state/time repair,tuning,retry/replacement/training,native compilation or39393 state resume;no historical budget reuse or old-output overwrite. Retain prefix-not-simulated/not144-step measured-replay qualification. Success only records nextM eligibility;noM101 execution or production solver switch."
+      },
+      "submission_attempted": true,
+      "sbatch_returncode": 0,
+      "output_dir": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39394",
+      "sha256": {
+        "configs/joule_mj1_7d_native_error_test.json": "b4db277ca569c6361153b4e8a72bed43d21092b6bcf045b1dfbcfda1e9935157",
+        "scripts/joule_mj1_7d_rpt_pilot.py": "bea57a4b0a3ba2d838128142466a2bc8d2b79e5254923ee87c7203246048bbdd",
+        "slurm/joule_mj1_7d_rpt_pilot.sbatch": "bcd1669e2cab810171f35d2cabbe66d91b3f5cc2fd8085c3cb459f3f6601d00f",
+        "src/degradation/joule_mj1_rpt.py": "151bc86d3405af022900f237f11d3d655b4c6147aff66effac5a4f0efa048686",
+        "scripts/joule_mj1_7d_rpt_diagnostic.py": "e07400298ae18c0ce1ab26f547e63c8e33e4e39310b0285311f52368095bf1a3",
+        "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
+        "src/degradation/joule_mj1_wetted_domain.py": "ebe81f9033079c8c003f44d3a3e5444ef1d20c1fab42acab91016e2575efab12",
+        "src/degradation/joule_mj1_wetted_domain_forward.py": "582df8b7b475ad48b18c0c23f9c11caef8c87acc510abc93d4a7c1ddd3f8e8ba",
+        "src/degradation/joule_mj1_dryout_bridge.py": "545d4d5ac3bd64a1cc90ad512731184184c8a8cb4ec76082fe60e81051dcb581",
+        "src/degradation/joule_mj1_wetted_domain_boundary.py": "9294e9d3c823a6b40d334e88afccf57cf03cbca0e847686e44fda454cee0332b"
+      },
+      "execution_git_blobs_matched": true,
+      "resources": {
+        "partition": "CPUcompute",
+        "node": "c10",
+        "cpus": 4,
+        "time_limit": "24:00:00",
+        "requeue": false
+      },
+      "scope": {
+        "maximum_protocol_attempts": 1,
+        "maximum_batches": 20,
+        "maximum_steps": 74,
+        "M": 0,
+        "native_compilations": 0,
+        "retry_or_replacement": 0,
+        "training": 0
+      },
+      "readonly_preflight": {
+        "new_inputs": 5,
+        "inherited_inputs": 4,
+        "current_source_SHA": 9,
+        "IDAKLU_options": 36,
+        "DFN_constructor_attempts": 0,
+        "integration_or_IC_solves": 0,
+        "reference_state_reads": 0,
+        "write_probe": "removed",
+        "free_bytes": 22634641227776
+      },
+      "initial_observed_state": "FAILED/c10/4CPU/ExitCode1:0"
     }
   ]
 }

@@ -1,0 +1,332 @@
+{
+  "kind": "compact_uniform_rpt100_tail39394_run_audit",
+  "source_summary_sha256": "05fc094f94155c8f23d337dc789b8630d0769430ab40029335ecedb366f363ae",
+  "status": "stopped_at_rpt_failure",
+  "protocol_attempts": 1,
+  "attempted_batches": 12,
+  "accepted_batches": 11,
+  "completed_accepted_steps": 42,
+  "completed_steps_in_failed_batch": 3,
+  "completed_named_events_including_failed_prefix": 45,
+  "planned_steps_in_attempted_batches": 46,
+  "accepted_records": [
+    {
+      "batch_index": 0,
+      "kind": "full_discharge",
+      "mode_c_rate": 0.1,
+      "soc_target_pct": null,
+      "completed_event_count": 2,
+      "accepted": true,
+      "whole_cell_lithium_residual_mol": -7.882583474838611e-15,
+      "volume_residual_m3": -5.111058891247482e-14,
+      "rejection_reasons": [],
+      "continuation_state": {
+        "path": "rpt100_batch_0_state.pkl",
+        "sha256": "d2b0140203dc12313ee676e91e6b0aac0990ffb1888c3b5fc6e2fafc7b86173a",
+        "bytes": 8305109,
+        "serialization": "cloudpickle_trusted_local_pybamm_last_state",
+        "round_trip_verified": true,
+        "state_position": "completed_dfn_cycle_before_accepted_boundary_remap"
+      }
+    },
+    {
+      "batch_index": 1,
+      "kind": "pulse_point",
+      "mode_c_rate": 0.5,
+      "soc_target_pct": 40.0,
+      "completed_event_count": 4,
+      "accepted": true,
+      "whole_cell_lithium_residual_mol": 8.326672684688674e-17,
+      "volume_residual_m3": 5.137575861130894e-15,
+      "rejection_reasons": [],
+      "continuation_state": {
+        "path": "rpt100_batch_1_state.pkl",
+        "sha256": "fd1088f15a7e39bf5090fa926a8ecaadf3bec04ebfd33a981631a5e84e7a0a41",
+        "bytes": 8911390,
+        "serialization": "cloudpickle_trusted_local_pybamm_last_state",
+        "round_trip_verified": true,
+        "state_position": "completed_dfn_cycle_before_accepted_boundary_remap"
+      }
+    },
+    {
+      "batch_index": 2,
+      "kind": "pulse_point",
+      "mode_c_rate": 0.5,
+      "soc_target_pct": 42.5,
+      "completed_event_count": 4,
+      "accepted": true,
+      "whole_cell_lithium_residual_mol": 0.0,
+      "volume_residual_m3": 5.444665616640743e-16,
+      "rejection_reasons": [],
+      "continuation_state": {
+        "path": "rpt100_batch_2_state.pkl",
+        "sha256": "707e48284467a0e65de51fbe03d5de06fe0340fe43a580446274e9e3053247b1",
+        "bytes": 9230992,
+        "serialization": "cloudpickle_trusted_local_pybamm_last_state",
+        "round_trip_verified": true,
+        "state_position": "completed_dfn_cycle_before_accepted_boundary_remap"
+      }
+    },
+    {
+      "batch_index": 3,
+      "kind": "pulse_point",
+      "mode_c_rate": 0.5,
+      "soc_target_pct": 45.0,
+      "completed_event_count": 4,
+      "accepted": true,
+      "whole_cell_lithium_residual_mol": 0.0,
+      "volume_residual_m3": 2.7232998318287886e-16,
+      "rejection_reasons": [],
+      "continuation_state": {
+        "path": "rpt100_batch_3_state.pkl",
+        "sha256": "4d2a60b006790399504784d08e3f9a6e2f6cb6a920f137ebeec1a52923bb3262",
+        "bytes": 9005536,
+        "serialization": "cloudpickle_trusted_local_pybamm_last_state",
+        "round_trip_verified": true,
+        "state_position": "completed_dfn_cycle_before_accepted_boundary_remap"
+      }
+    },
+    {
+      "batch_index": 4,
+      "kind": "pulse_point",
+      "mode_c_rate": 0.5,
+      "soc_target_pct": 47.5,
+      "completed_event_count": 4,
+      "accepted": true,
+      "whole_cell_lithium_residual_mol": -2.7755575615628914e-17,
+      "volume_residual_m3": 1.7063639329893565e-16,
+      "rejection_reasons": [],
+      "continuation_state": {
+        "path": "rpt100_batch_4_state.pkl",
+        "sha256": "42299f0ec50b19978039c2c4e351cb4b883afa5fc3791f2d448791f6b58dda57",
+        "bytes": 8993824,
+        "serialization": "cloudpickle_trusted_local_pybamm_last_state",
+        "round_trip_verified": true,
+        "state_position": "completed_dfn_cycle_before_accepted_boundary_remap"
+      }
+    },
+    {
+      "batch_index": 5,
+      "kind": "pulse_point",
+      "mode_c_rate": 0.5,
+      "soc_target_pct": 50.0,
+      "completed_event_count": 4,
+      "accepted": true,
+      "whole_cell_lithium_residual_mol": -2.7755575615628914e-17,
+      "volume_residual_m3": 1.2301276264713705e-16,
+      "rejection_reasons": [],
+      "continuation_state": {
+        "path": "rpt100_batch_5_state.pkl",
+        "sha256": "7ded18910cad59ba9cd32a78a90a54acfd140955fda23ffe79260d58d6f5ab59",
+        "bytes": 9239776,
+        "serialization": "cloudpickle_trusted_local_pybamm_last_state",
+        "round_trip_verified": true,
+        "state_position": "completed_dfn_cycle_before_accepted_boundary_remap"
+      }
+    },
+    {
+      "batch_index": 6,
+      "kind": "pulse_point",
+      "mode_c_rate": 0.5,
+      "soc_target_pct": 52.5,
+      "completed_event_count": 4,
+      "accepted": true,
+      "whole_cell_lithium_residual_mol": -5.551115123125783e-17,
+      "volume_residual_m3": 1.0188114500990393e-16,
+      "rejection_reasons": [],
+      "continuation_state": {
+        "path": "rpt100_batch_6_state.pkl",
+        "sha256": "478b447181037c641c51b748c0434fb9d2ed26d5c97acfbbc0724474811c409f",
+        "bytes": 9078736,
+        "serialization": "cloudpickle_trusted_local_pybamm_last_state",
+        "round_trip_verified": true,
+        "state_position": "completed_dfn_cycle_before_accepted_boundary_remap"
+      }
+    },
+    {
+      "batch_index": 7,
+      "kind": "pulse_point",
+      "mode_c_rate": 0.5,
+      "soc_target_pct": 55.0,
+      "completed_event_count": 4,
+      "accepted": true,
+      "whole_cell_lithium_residual_mol": -5.551115123125783e-17,
+      "volume_residual_m3": 1.1587025080374908e-16,
+      "rejection_reasons": [],
+      "continuation_state": {
+        "path": "rpt100_batch_7_state.pkl",
+        "sha256": "422557d6a699cc9fa713fb9f2b4a72a4db1d0cf6b879118bf40cd09722c65ea3",
+        "bytes": 9043600,
+        "serialization": "cloudpickle_trusted_local_pybamm_last_state",
+        "round_trip_verified": true,
+        "state_position": "completed_dfn_cycle_before_accepted_boundary_remap"
+      }
+    },
+    {
+      "batch_index": 8,
+      "kind": "pulse_point",
+      "mode_c_rate": 0.5,
+      "soc_target_pct": 57.5,
+      "completed_event_count": 4,
+      "accepted": true,
+      "whole_cell_lithium_residual_mol": -5.551115123125783e-17,
+      "volume_residual_m3": 1.3216336951379854e-16,
+      "rejection_reasons": [],
+      "continuation_state": {
+        "path": "rpt100_batch_8_state.pkl",
+        "sha256": "f4acb6c0bce34d046a972c1d2ce634fcc20cf1563d1b8ed2f28076839987255d",
+        "bytes": 9488636,
+        "serialization": "cloudpickle_trusted_local_pybamm_last_state",
+        "round_trip_verified": true,
+        "state_position": "completed_dfn_cycle_before_accepted_boundary_remap"
+      }
+    },
+    {
+      "batch_index": 9,
+      "kind": "pulse_point",
+      "mode_c_rate": 0.5,
+      "soc_target_pct": 60.0,
+      "completed_event_count": 4,
+      "accepted": true,
+      "whole_cell_lithium_residual_mol": 2.7755575615628914e-17,
+      "volume_residual_m3": 2.2373380503298414e-16,
+      "rejection_reasons": [],
+      "continuation_state": {
+        "path": "rpt100_batch_9_state.pkl",
+        "sha256": "29c83c98bdec6fbe7a7b378e7cd06935fe6e020a6839c3ea5037caa41cf15f6f",
+        "bytes": 9752176,
+        "serialization": "cloudpickle_trusted_local_pybamm_last_state",
+        "round_trip_verified": true,
+        "state_position": "completed_dfn_cycle_before_accepted_boundary_remap"
+      }
+    },
+    {
+      "batch_index": 10,
+      "kind": "pulse_point",
+      "mode_c_rate": 0.5,
+      "soc_target_pct": 62.5,
+      "completed_event_count": 4,
+      "accepted": true,
+      "whole_cell_lithium_residual_mol": 2.7755575615628914e-17,
+      "volume_residual_m3": 6.135206747415925e-16,
+      "rejection_reasons": [],
+      "continuation_state": {
+        "path": "rpt100_batch_10_state.pkl",
+        "sha256": "cad82fce15a3a8d1e0bbedc995c4d13256775f730c7acb7dcbe6223284b39002",
+        "bytes": 9485728,
+        "serialization": "cloudpickle_trusted_local_pybamm_last_state",
+        "round_trip_verified": true,
+        "state_position": "completed_dfn_cycle_before_accepted_boundary_remap"
+      }
+    }
+  ],
+  "failed_batch": {
+    "rpt_cycle": 100,
+    "batch_index": 11,
+    "mode_c_rate": 0.5,
+    "kind": "pulse_point",
+    "soc_index": 10,
+    "nominal_soc_target_pct": 65.0,
+    "reference_id": "cell_1_fresh_first_logged_voltage",
+    "steps": [
+      {
+        "phase": "rpt100_0p5c_soc_10_charge_to_reference_voltage",
+        "control": "CC",
+        "direction": "charge",
+        "c_rate": 0.5,
+        "nominal_current_a": 1.75,
+        "until_voltage_v": 3.951003,
+        "termination_kind": "event"
+      },
+      {
+        "phase": "rpt100_0p5c_soc_10_rest1",
+        "control": "REST",
+        "direction": "rest",
+        "termination_kind": "duration",
+        "duration_s": 1800
+      },
+      {
+        "phase": "rpt100_0p5c_soc_10_pulse_2c_discharge",
+        "control": "CC",
+        "direction": "discharge",
+        "c_rate": 2.0,
+        "nominal_current_a": 7.0,
+        "termination_kind": "duration",
+        "duration_s": 10
+      },
+      {
+        "phase": "rpt100_0p5c_soc_10_rest2",
+        "control": "REST",
+        "direction": "rest",
+        "termination_kind": "duration",
+        "duration_s": 1200
+      }
+    ]
+  },
+  "failure": {
+    "status": "failed",
+    "failure_message": "SolverError: IDA_ERR_FAIL: Error test failures occurred too many times during one step or minimum step size was reached",
+    "failure_traceback": "Traceback (most recent call last):\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/simulation/simulation.py\", line 959, in solve\n    step_solution = solver.step(\n                    ^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/base_solver.py\", line 1483, in step\n    solution = self._integrate(model, t_eval, [model_inputs], t_interp)[0]\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/idaklu_solver.py\", line 644, in _integrate\n    return [\n           ^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/idaklu_solver.py\", line 645, in <listcomp>\n    self._post_process_solution(\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/idaklu_solver.py\", line 698, in _post_process_solution\n    raise pybamm.SolverError(msg)\npybamm.expression_tree.exceptions.SolverError: IDA_ERR_FAIL: Error test failures occurred too many times during one step or minimum step size was reached\n",
+    "solver_error_event": {
+      "event": "pybamm_experiment_solver_error",
+      "exception_type": "SolverError",
+      "exception_message": "IDA_ERR_FAIL: Error test failures occurred too many times during one step or minimum step size was reached",
+      "traceback": "Traceback (most recent call last):\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/simulation/simulation.py\", line 959, in solve\n    step_solution = solver.step(\n                    ^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/base_solver.py\", line 1483, in step\n    solution = self._integrate(model, t_eval, [model_inputs], t_interp)[0]\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/idaklu_solver.py\", line 644, in _integrate\n    return [\n           ^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/idaklu_solver.py\", line 645, in <listcomp>\n    self._post_process_solution(\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/idaklu_solver.py\", line 698, in _post_process_solution\n    raise pybamm.SolverError(msg)\npybamm.expression_tree.exceptions.SolverError: IDA_ERR_FAIL: Error test failures occurred too many times during one step or minimum step size was reached\n",
+      "cycle_number": [
+        1,
+        1
+      ],
+      "step_number": [
+        4,
+        4
+      ],
+      "step_operating_conditions": "rpt100_0p5c_soc_10_rest2",
+      "step_duration": 1200.0,
+      "elapsed_time": "11.272 us",
+      "experiment_time": 2015.323380668337,
+      "failed_active_phase": "rpt100_0p5c_soc_10_rest2",
+      "not_attempted_phases": []
+    },
+    "failure_step_diagnostic": {
+      "basis": "solver_error_callback_step_number",
+      "failed_step_index": 3,
+      "failed_active_phase": "rpt100_0p5c_soc_10_rest2",
+      "experiment_cycle_number": [
+        1,
+        1
+      ],
+      "step_number": [
+        4,
+        4
+      ]
+    },
+    "initial_solid_alignment_residual_mol": {
+      "negative_particles_mol": -2.7755575615628914e-17,
+      "positive_particles_mol": -1.3877787807814457e-17,
+      "planar_sei_mol": -5.421010862427522e-20,
+      "crack_sei_mol": 0.0,
+      "plated_mol": 0.0,
+      "dead_mol": 0.0
+    },
+    "initial_liquid_alignment_residual_mol": -8.673617379884035e-19,
+    "initial_pore_alignment_residual_m3": 0.0
+  },
+  "failed_batch_accepted": false,
+  "failed_batch_boundary_update_available": false,
+  "native_failure_return_state_available": false,
+  "saved_accepted_curves": {
+    "array_count": 210,
+    "all_finite": true
+  },
+  "M_attempts": 0,
+  "full_rpt_protocol_complete": false,
+  "rpt100_tail_complete": false,
+  "eligible_next_m": false,
+  "m_execution_authorized": false,
+  "conditioned_prefix_not_simulated": true,
+  "source_matched": false,
+  "parameter_truth_available": false,
+  "verdict_emitted": false,
+  "no_physical_root_cause_claimed": true,
+  "retention": "original1.07MB summary with partial failed-step arrays retained locally unchanged;this compact audit selected for Git,alongside manifest/terminal/readme. All11 accepted native states and NPZ kept locally."
+}

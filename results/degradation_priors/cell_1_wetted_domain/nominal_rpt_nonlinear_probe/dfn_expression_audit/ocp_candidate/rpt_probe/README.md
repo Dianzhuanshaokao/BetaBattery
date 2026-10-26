@@ -284,3 +284,7 @@ bridge/boundary要求显式模型V_Li；forward与旧transport调用者均传入
 [阶段索引](positive_current_tail/README.md)复用现有完整RPT循环，从同一参数锚点执行20批/74步，各被积分批次统一正极候选/原安装IDAKLU/金属体积账，0M；39393只作资格证据，不读取其原生态或拼接旧前缀。
 
 23库+29CLI+3文档检查通过，先RED后GREEN；全段缺批/缺事件拒绝完成、旧模式兼容，源manifest保留全部物理依赖与solver来源。c10只读9输入/9源码/36选项及20/74计划、真实未批准CLI拒绝通过，0新DFN/原生态读取/积分/IC。当前rpt_tail.execution_approved=false；原prior/隐态/OCP/门保持，前缀未模拟且非144步来源重放，独立数值预算未批准。详见[统一准备记录](native_error_test_readiness.json)。
+
+## 39394：统一尾段batch11失败，预算关闭
+
+[39394结果](positive_current_tail/39394/README.md)登记c10/4CPU、FAILED/1:0、38秒：11批/42步接受，batch11名义SOC65%前三步完成，最后REST2 IDA_ERR_FAIL；0整段完成/M/重试。最后接受batch10的180维检查点经loader只读核验，210条已接受曲线均有限。原始1.07MB summary、11份原生态及NPZ/日志本机保留；Git只选14KB紧凑审计、manifest/终态/读取核验。现有日志没有原生y/yp返回上下文，不能确定物理根因。下一步复用既有512项有界y/yp读取到固定batch11，数值须新独立预算。

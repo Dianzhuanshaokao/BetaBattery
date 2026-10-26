@@ -139,4 +139,4 @@ NLS观察的39310版本已完成实际编译/同call记录，但REST1仍失败�
 
 `advance_dryout_boundary`与`advance_accessible_domain_boundary`现要求显式正有限`lithium_metal_partial_molar_volume_m3_mol`；coupled forward从既有`Lithium metal partial molar volume [m3.mol-1]`取值，不新增待识别参数。输入的plating增量是已按可达域合计的plated+dead净摩尔变化，乘V_Li一次并保留符号；内部plated→dead转换不重复计量，不增加EC消耗，不再乘面积比例。39392保存标量在新账中通过属于组件回放，不改变旧拒绝或生成续接态；随后39393独立单批重验已通过全部门并关闭预算，原生180维检查点可读；该事实不放行完整RPT或下一M。
 
-`run_cell_1_nominal_rpt(...positive_current_candidate=False)`在显式True时给初始库存模型和每个批次runner传相同候选，False保留旧调用。新RPT100统一尾段CLI从已登记参数锚点开始，原式OCP/原安装版IDAKLU36选项/新金属体积账逐批统一，仍经既有完整事件/物理/库存/边界门。方法/代码及替身核验已完成，当前0实际DFN/积分/IC；完整74步条件尾段不是144步实测协议重放，成功不在此入口执行M101或改变生产solver。
+`run_cell_1_nominal_rpt(...positive_current_candidate=False)`在显式True时给初始库存模型和每个批次runner传相同候选，False保留旧调用。新RPT100统一尾段CLI从已登记参数锚点开始，原式OCP/原安装版IDAKLU36选项/新金属体积账逐批统一，仍经既有完整事件/物理/库存/边界门。方法/代码及替身核验完成；39394实际统一尾段在11批接受后batch11 REST2失败，预算关闭。完整74步条件尾段不是144步实测协议重放，成功不在此入口执行M101或改变生产solver。
