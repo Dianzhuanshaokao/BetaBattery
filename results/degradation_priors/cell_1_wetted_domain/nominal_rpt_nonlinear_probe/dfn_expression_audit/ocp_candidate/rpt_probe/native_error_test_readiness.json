@@ -1,6 +1,6 @@
 {
   "kind": "cell_1_native_error_test_observer_readiness",
-  "status": "39302_build_import_verified_and_closed;native_RPT_capture_entry_ready;execution_not_approved",
+  "status": "39303_RPT_native_error_capture_RUNNING_on_c10;39302_build_budget_closed",
   "method_approval": "explicit user approval call_01b7f0b8464b48dfa085111dad049027,2026-10-25 Asia/Shanghai",
   "contract": "configs/joule_mj1_7d_native_error_test.json",
   "source_verification": {
@@ -261,19 +261,15 @@
     "source": "scontrol+sacct terminal output"
   },
   "current_execution": {
-    "slurm_job_id": "39302",
-    "observed_state": "COMPLETED",
-    "execution_commit": "9c04f63445fb5216419504053dbb9c5d24a02cb0",
-    "node": "c4",
+    "slurm_job_id": "39303",
+    "observed_state": "RUNNING",
+    "execution_commit": "4f4695e647faf29b3b4f9f49b7292d393bc3bac6",
+    "node": "c10",
     "allocated_cpus": 4,
     "requeue": 0,
     "restarts": 0,
-    "output_dir": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302",
-    "source": "Luna and independent root scontrol+sacct",
-    "exit_code": "0:0",
-    "elapsed_seconds": 1320,
-    "allocated_cpu_seconds": 5280,
-    "budget_closed": true
+    "output_dir": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39303",
+    "source": "root scontrol+sacct initial check"
   },
   "import_returncode_correction": {
     "mock_tests_passed": 6,
@@ -473,13 +469,13 @@
   },
   "rpt_capture_readiness": {
     "date": "2026-10-26 Asia/Shanghai",
-    "status": "code_and_readonly_preflight_ready;execution_approved_false",
+    "status": "approved_and_submitted39303_on_c10",
     "contract": "configs/joule_mj1_7d_native_error_test.json#rpt_capture",
-    "contract_sha256": "6f7062cd4b62795237d7367aa736e9b7ece544fa0198a7d9f2f7bd39299283d4",
+    "contract_sha256": "4d0977df1918cc48c9ee26adc7016d5751c7755cb16404ac9ac5045ab3d9b3eb",
     "implementation_files": {
-      "scripts/joule_mj1_7d_rpt_diagnostic.py": "d149e7c0b69014ef15b7907be734f6a07063eecb322b2ecbb5a443ea31ae3f86",
+      "scripts/joule_mj1_7d_rpt_diagnostic.py": "db664e810a131261db5b47174cb41d43d5cb2faf6d9f13404f97d9bc08679e62",
       "slurm/joule_mj1_7d_rpt_diagnostic.sbatch": "cef05dbba99d1775fc6136c7b45e4f41cfcf51c7f5d3bd268cb16156f9f86655",
-      "tests/test_joule_mj1_7d_rpt_diagnostic.py": "2663a477562bef8043ae24d384e90044d64ec3a3657a1c75debc7293d37372b2"
+      "tests/test_joule_mj1_7d_rpt_diagnostic.py": "7aae4c799f615cb2ce5d0631c125aee9e739a365274cf9b8b76fa3c26f16f2d2"
     },
     "test_results": {
       "related_CLI_tests_passed": 41,
@@ -525,7 +521,7 @@
     ],
     "proposed_execution": {
       "partition": "CPUcompute",
-      "node": "c4",
+      "node": "c10",
       "cpus": 4,
       "time_limit": "24:00:00",
       "no_requeue": true,
@@ -540,10 +536,11 @@
       "compiles": 0,
       "training": 0,
       "method": "39302 native observer,original OCP,default36 options and0.33,rtol1e-7/atol1e-12,original state/parameters/prior/mesh/physical gates",
-      "fail_policy": "first failure stops;no retry/replacement/state or time repair;no historical budget reuse"
+      "fail_policy": "first failure stops;no retry/replacement/state or time repair;no historical budget reuse",
+      "status": "approved_and_running39303"
     },
     "verification_boundary": "Mock coverage and stdlib file hashes only;39302 actual import qualification reused without repeat. No candidate activation,reexec,DFN,IDASolve/IC or snapshot collection this phase.",
-    "implementation_commit": "a02b5aa",
+    "implementation_commit": "4f4695e647faf29b3b4f9f49b7292d393bc3bac6",
     "cleanup_inventory": [
       {
         "path": "scripts/joule_mj1_7d_rpt_diagnostic.py",
@@ -574,6 +571,62 @@
         "path": "scratch/",
         "decision": "no task-created scratch inputs or numerical artifacts;historical sources/builds/caches preserved"
       }
-    ]
+    ],
+    "execution_authorization": {
+      "source": "Explicit user approval call_082bb75e383f4b8088df4216b968c65e,2026-10-26 Asia/Shanghai;user requires c10",
+      "scope": "One independent CPUcompute/c10/4CPU/24h/no-requeue native error-test capture from SHA-bound39065 accepted batch0;batch1 once,at most4 steps,0full RPT/0M. Use39302 private observer GNU9/MKL/localized12 exports without old-wheel equivalence claim. Preserve original OCP/default36 options/rtol1e-7/atol1e-12/11D/7D/hidden state/prior/mesh and2e-9mol gate. Include existing consistent initialization and batch integration;after original SolverError read bounded same-call snapshot only. First failure stops;no extra solve/old-wheel comparison/compile/tuning/retry/replacement/training or historical budget reuse;no production solver switch or following M."
+    },
+    "node_preflight": {
+      "node": "c10",
+      "status": "actual_input_helper_passed",
+      "node_state_before_submission": "IDLE/CPUcompute/96CPU",
+      "module_availability": [
+        "gnu9/9.3.0",
+        "Miniforge/3",
+        "mkl/2020.4"
+      ],
+      "dependency_count": 26,
+      "unchanged_dependency_SHA_count": 25,
+      "system_cpp_dependency": {
+        "build_path": "/usr/lib64/libstdc++.so.6.0.28",
+        "build_sha256": "7659f54e3c81da58a830a7cdd526f0870f99eb61555e2e7e1292c70310e42566",
+        "path": "/usr/lib64/libstdc++.so.6.0.25",
+        "sha256": "48e46f4ee800d1e431e1380d8a43790d5e18efe3afb3c7c74923634629cb0558"
+      },
+      "runtime_cpp": {
+        "path": "/home/zxsun/miniconda3/envs/pp/lib/libstdc++.so.6.0.34",
+        "sha256": "9ac7e2ec283e4a4a9a1ffdf0a17d688ca90e7f9d020cb8f372af7fa5194618f0"
+      },
+      "candidate_imports": 0,
+      "installed_module_imported_indirectly": true,
+      "numerical_calls": 0,
+      "inherited_input_SHA_count": 13,
+      "output_write_probe_passed_and_removed": true,
+      "free_bytes": 22740688961536,
+      "initial_failure": "c4 build-time libstdc++.so.6.0.28 path absent on c10;no job/solver attempt made before correction",
+      "correction": "Preserve build reference;bind c10 system6.0.25 and shared pp6.0.34 SHA independently. Actual pp library mapping checked before solve;original39302 reports unchanged."
+    },
+    "node_adaptation_checks": {
+      "RED": {
+        "new_tests_failed": 2,
+        "reason": "node dependency helper absent"
+      },
+      "GREEN": {
+        "native_checks_passed": 9,
+        "approved_node_guard_check_passed": 1
+      },
+      "remaining138_CLI_checks": "unchanged default paths;reuse prior results",
+      "AST_and_diff_check": "passed"
+    },
+    "runtime_activation_observed": {
+      "slurm_job_id": "39303",
+      "node": "c10",
+      "phase": "REST1 step2of4",
+      "extension_SHA_matches39302": true,
+      "capture_environment": "PYBAMMSOLVERS_CAPTURE_IDAS_ERROR_TEST=1",
+      "pp_cpp_6_0_34_observed_in_proc_maps": true,
+      "default36_options_and_0p33_preserved": true,
+      "terminal_or_snapshot_available": false
+    }
   }
 }

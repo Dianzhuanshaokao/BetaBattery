@@ -42,7 +42,7 @@ experimental：入口准备完成，241项相关检查通过，本次独立候�
 
 ## 原生观测器开发交付（2026-10-25）
 
-**当前状态：39302已完成隔离候选构建、静态导出验收和唯一导入检查，预算关闭。** 目标12名不再公开导出，另外33个已定义公开符号集合及PyInit保留；import返回0，版本/私有加载路径/error_test_snapshot属性通过。IDASolve/IC/DFN/训练均为0，原生误差向量与完整RPT仍未验收。
+**当前状态：39303已获批准并在c10运行，已进入REST1。** 39302候选构建/导入已通过且预算关闭；本次只执行同一39065接受态后的batch1一次至多4步。实际私有扩展与pp C++库映射已核对，终态和原生误差向量尚未产生，不放行后续M或生产solver。
 
 方法、补丁与接口代码开发已获批准；39276预算保持关闭；39283执行至SUNDIALS配置失败，DFN/积分/IC求解/训练仍未授权。该交付用于区分原生误差检验与外层无进展保护，没有解除REST1阻塞。
 
@@ -130,18 +130,18 @@ Slurm提交使用同一入口的第三参数`import_diagnostic`，同时显式`-
 
 28项定向mock、实际reference负例与五项执行Git blob SHA匹配通过；关闭后真实CLI在源/输出访问前拒绝。源码/构建/私有库与完整loader日志保留本机，仅选小型报告/摘录入Git；原39289和pp保持。build_approved=false且budget_consumed登记，0baseline重跑/DFN/IDASolve/IC/训练，不复用预算、不放行生产solver或后续DFN。
 
-## 原生误差单批采集入口（准备完成，未授权求解）
+## 原生误差单批采集入口（39303已批准并在c10运行）
 
 沿用同一原生观测合同的`rpt_capture`独立预算块，引用关闭39262的输入合同及SHA，不重置旧批准/预算。现有RPT诊断CLI的显式`--native-error-test`模式使用39302私有扩展与库；在一次exec前配置环境，重启后核验实际加载文件、SHA、版本和属性，再走原batch1四步路径及既有失败摘要器。该模式保留原式OCP、默认36项（主积分系数0.33）、容差/网格、39065接受态及物理门；新后端含GNU9/MKL与导出局部化，不宣称旧wheel等价。
 
-方法与接口开发在既有批准范围内；本子块`execution_approved=false`且`budget_consumed=false`，尚无新DFN/IDASolve/IC/训练授权。计划范围为同一RPT100 batch0接受态后的batch1一次、最多4步，0整场RPT/0M，首次失败停止；实际原生返回与最后一次同call误差拒绝记录分开解释，不把历史拒绝当终止根因或物理接受。
+方法与接口开发在既有批准范围内；用户已批准本子块的单次执行并指定c10，当前`execution_approved=true`且`budget_consumed=false`；39303按该范围运行，不授权其他DFN/训练。计划范围为同一RPT100 batch0接受态后的batch1一次、最多4步，0整场RPT/0M，首次失败停止；实际原生返回与最后一次同call误差拒绝记录分开解释，不把历史拒绝当终止根因或物理接受。
 
 入口145项CLI回归通过（41项定向＋其余104项，各运行一次），AST/Slurm语法及diff检查通过；c4标准库预检核对8项显式绑定、3个私有包/扩展文件、26项构建依赖及继承13项输入SHA，未导入PyBaMM/候选、未反序列化或求解。登录节点缺少c4系统libgcc路径，不放宽实际门；最初直接导入CLI的预检在“无间接PyBaMM导入”断言失败，后改为独立标准库核验。真实未批准CLI返回1且不创建输出、不exec/求解；39302实际导入证据沿用，不重复导入。详情见[同一准备证据](native_error_test_readiness.json)。
 
-拟确认的独立范围：CPUcompute/c4/4CPU/24h/no-requeue（最多96分配核小时），39065同一batch0接受态后的batch1一次至多4步，0整场RPT/0M；包括本批原有一致初值和积分，仅原SolverError后由既有reader读取同call快照，0额外求解/旧wheel对照/编译/训练。首次失败停止，不修状态/时间、不调参/重试或复用旧预算。拟提交入口如下，当前未授权执行：
+已批准的独立范围：CPUcompute/c10/4CPU/24h/no-requeue（最多96分配核小时），39065同一batch0接受态后的batch1一次至多4步，0整场RPT/0M；包括本批原有一致初值和积分，仅原SolverError后由既有reader读取同call快照，0额外求解/旧wheel对照/编译/训练。首次失败停止，不修状态/时间、不调参/重试或复用旧预算。本次已提交入口如下：
 
 ```bash
-sbatch --job-name=mj1_native_capture --nodelist=c4 \
+sbatch --job-name=mj1_native_capture --nodelist=c10 \
   slurm/joule_mj1_7d_rpt_diagnostic.sbatch \
   configs/joule_mj1_7d_native_error_test.json \
   results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build \
@@ -149,3 +149,7 @@ sbatch --job-name=mj1_native_capture --nodelist=c4 \
 ```
 
 输出为上述既有native_build下的新Slurm作业号目录，默认两参数Slurm调用的输出语义保持。实际环境由一次exec在启动前设置，随后实际加载路径/版本/属性核验；原生库来源与旧wheel数值等价性单独标记。读取不到快照时保留不可用原因，不伪造误差或将外层−3等同于原生error-test失败。
+
+39303提交前按用户指定c10独立预检：25项依赖与39302构建SHA一致，系统libstdc++文件由c4的6.0.28路径变为c10的6.0.25；保存两者来源/SHA，不改39302历史报告。共享pp6.0.34 SHA另绑，求解前须在进程映射中确认该库。c10实际输入helper/13继承输入及写探针通过；节点差异新增2项RED后实现、9项原生定向＋1项节点门通过，其他138项旧CLI证据沿用。没有重编译或预先激活候选。
+
+本次执行代码/授权提交`4f4695e`，39303初次scontrol/sacct确认RUNNING、c10/4CPU、Requeue/Restarts=0。输出native_build/39303，日志slurm_logs/mj1_native_capture-39303.out/.err；这里只登记启动资格，尚不代表REST1或物理验收。最终以终态审计为准。
