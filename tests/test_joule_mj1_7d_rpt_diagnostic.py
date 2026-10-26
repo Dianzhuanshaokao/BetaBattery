@@ -359,6 +359,7 @@ def test_native_error_test_reexec_sets_candidate_environment_once(tmp_path, monk
         raise ExecveCalled
 
     monkeypatch.setattr(module, "_require_compute_job", lambda: None)
+    monkeypatch.setenv("SLURMD_NODENAME", "c10")
     monkeypatch.setattr(module, "_runtime_versions", lambda: pytest.fail("continued before re-exec"))
     monkeypatch.setattr(module, "_native_error_test_config",
         lambda _: (effective, capture, evidence, import_check))
@@ -381,6 +382,58 @@ def test_native_error_test_reexec_sets_candidate_environment_once(tmp_path, monk
     assert captured["env"]["LD_LIBRARY_PATH"] == import_check["environment"]["LD_LIBRARY_PATH"]
     assert captured["argv"][1:5] == ["-B", "-u", "-X", "faulthandler"]
     assert "--native-error-test" in captured["argv"]
+    assert not output.exists()
+
+
+def test_native_error_test_node_dependency_keeps_build_identity(tmp_path):
+    import hashlib
+
+    private = tmp_path / "private.so"
+    private.write_bytes(b"private library")
+    cpp = tmp_path / "node_cpp.so"
+    cpp.write_bytes(b"node cpp library")
+    digest = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
+    reference = {"path": "/usr/lib64/libstdc++.so.6.0.28", "sha256": "a" * 64}
+    manifest = {"dependency_libraries": [
+        {"path": str(private), "sha256": digest(private)}, reference,
+    ]}
+    capture = {"system_cpp_dependency": {
+        "build_path": reference["path"], "build_sha256": reference["sha256"],
+        "path": str(cpp), "sha256": digest(cpp),
+    }}
+    rows = module._native_error_test_dependencies(manifest, capture)
+    assert rows[0] == manifest["dependency_libraries"][0]
+    assert rows[1]["path"] == str(cpp)
+    assert rows[1]["build_reference"] == reference
+    private.write_bytes(b"changed private library")
+    with pytest.raises(ValueError, match="dependency SHA differs"):
+        module._native_error_test_dependencies(manifest, capture)
+
+
+def test_native_error_test_node_dependency_rejects_changed_build_reference(tmp_path):
+    capture = {"system_cpp_dependency": {
+        "build_path": "/usr/lib64/libstdc++.so.6.0.28", "build_sha256": "a" * 64,
+        "path": str(tmp_path / "unused.so"), "sha256": "b" * 64,
+    }}
+    manifest = {"dependency_libraries": [
+        {"path": capture["system_cpp_dependency"]["build_path"], "sha256": "c" * 64},
+    ]}
+    with pytest.raises(ValueError, match=r"build C\+\+ dependency"):
+        module._native_error_test_dependencies(manifest, capture)
+
+
+def test_native_error_test_wrong_node_refuses_before_activation(tmp_path, monkeypatch):
+    capture = native_error_test_contract()["rpt_capture"]
+    monkeypatch.setattr(module, "_native_error_test_config",
+        lambda _: ({}, capture, {}, {}))
+    monkeypatch.setattr(module, "_require_compute_job", lambda: None)
+    monkeypatch.setattr(module, "_activate_native_error_test_runtime",
+        lambda *args: pytest.fail("activated outside the approved node"))
+    monkeypatch.setenv("SLURMD_NODENAME", "c4")
+    output = tmp_path / "not_created"
+    with pytest.raises(ValueError, match="approved c10 node"):
+        module.main(["--config", "unused.json", "--output-dir", str(output),
+            "--native-error-test"])
     assert not output.exists()
 
 

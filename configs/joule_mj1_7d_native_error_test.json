@@ -110,8 +110,11 @@
     "purpose": "cell_1_nominal_rpt_batch_idaklu_native_error_test",
     "base_derivative_context_contract": "configs/joule_mj1_7d_rpt_derivative_context.json",
     "base_derivative_context_contract_sha256": "f291dcd0130d5d440a597765cd4ea09d38659edfac7ba138f897c258aa81d56c",
-    "execution_approved": false,
-    "authorization": null,
+    "execution_approved": true,
+    "authorization": {
+      "source": "Explicit user approval call_082bb75e383f4b8088df4216b968c65e,2026-10-26 Asia/Shanghai;user requires c10",
+      "scope": "One independent CPUcompute/c10/4CPU/24h/no-requeue native error-test capture from SHA-bound39065 accepted batch0;batch1 once,at most4 steps,0full RPT/0M. Use39302 private observer GNU9/MKL/localized12 exports without old-wheel equivalence claim. Preserve original OCP/default36 options/rtol1e-7/atol1e-12/11D/7D/hidden state/prior/mesh and2e-9mol gate. Include existing consistent initialization and batch integration;after original SolverError read bounded same-call snapshot only. First failure stops;no extra solve/old-wheel comparison/compile/tuning/retry/replacement/training or historical budget reuse;no production solver switch or following M."
+    },
     "budget_consumed": false,
     "resource_scope": {
       "partition": "CPUcompute",
@@ -142,9 +145,20 @@
       "sundials": "e941546af1a5b5e492dcac0a1872540e9961c556",
       "suitesparse": "d3c4926d2c47fd6ae558e898bfc072ade210a2a1"
     },
-    "diagnostic_source_sha256": "d149e7c0b69014ef15b7907be734f6a07063eecb322b2ecbb5a443ea31ae3f86",
+    "diagnostic_source_sha256": "db664e810a131261db5b47174cb41d43d5cb2faf6d9f13404f97d9bc08679e62",
     "slurm_source_sha256": "cef05dbba99d1775fc6136c7b45e4f41cfcf51c7f5d3bd268cb16156f9f86655",
-    "wheel_binary_equivalence_verified": false
+    "wheel_binary_equivalence_verified": false,
+    "execution_node": "c10",
+    "system_cpp_dependency": {
+      "build_path": "/usr/lib64/libstdc++.so.6.0.28",
+      "build_sha256": "7659f54e3c81da58a830a7cdd526f0870f99eb61555e2e7e1292c70310e42566",
+      "path": "/usr/lib64/libstdc++.so.6.0.25",
+      "sha256": "48e46f4ee800d1e431e1380d8a43790d5e18efe3afb3c7c74923634629cb0558"
+    },
+    "runtime_cpp": {
+      "path": "/home/zxsun/miniconda3/envs/pp/lib/libstdc++.so.6.0.34",
+      "sha256": "9ac7e2ec283e4a4a9a1ffdf0a17d688ca90e7f9d020cb8f372af7fa5194618f0"
+    }
   },
   "previous_builds": [
     {

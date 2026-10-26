@@ -965,6 +965,7 @@ def _native_error_test_inputs(contract):
         ),
         "patch": "src/degradation/joule_mj1_idas_error_test.patch",
         "wheel_binary_equivalence_verified": False,
+        "execution_node": "c10",
     }
     for key, value in fixed.items():
         if capture.get(key) != value:
@@ -1054,15 +1055,10 @@ def _native_error_test_inputs(contract):
         if not target.is_relative_to(build_root.resolve()) or _sha256(target) != expected_sha:
             raise ValueError(f"native error-test private artifact SHA differs: {relative}")
         runtime_files.append({"path": relative, "sha256": expected_sha})
-    dependencies = []
-    for entry in manifest.get("dependency_libraries", []):
-        dep_path = Path(entry["path"])
-        if not dep_path.is_absolute():
-            raise ValueError("native error-test dependency path is invalid")
-        dep = dep_path.resolve()
-        if not dep.is_file() or _sha256(dep) != entry.get("sha256"):
-            raise ValueError(f"native error-test dependency SHA differs: {entry['path']}")
-        dependencies.append({"path": str(dep), "sha256": entry["sha256"]})
+    dependencies = _native_error_test_dependencies(manifest, capture)
+    runtime_cpp = capture["runtime_cpp"]
+    if _sha256(Path(runtime_cpp["path"])) != runtime_cpp["sha256"]:
+        raise ValueError("native error-test pp C++ runtime SHA differs")
     effective = dict(base)
     effective.update(
         execution_approved=capture.get("execution_approved"),
@@ -1085,10 +1081,32 @@ def _native_error_test_inputs(contract):
         "symbol_localization_policy": capture["symbol_localization_policy"],
         "files": runtime_files,
         "dependency_libraries_from_ldd_not_runtime_mapping": dependencies,
+        "execution_node": capture["execution_node"],
+        "runtime_cpp": runtime_cpp,
         "wheel_binary_equivalence_verified": False,
         "method": "original OCP, original nonlinear_convergence_coefficient=0.33, frozen 36 IDAKLU options",
     }
     return effective, capture, evidence, import_check
+
+
+def _native_error_test_dependencies(manifest, capture):
+    """Retain build identities while checking the approved node's C++ library."""
+    cpp = capture["system_cpp_dependency"]
+    dependencies = []
+    for reference in manifest["dependency_libraries"]:
+        entry = reference
+        if reference["path"] == cpp["build_path"]:
+            if reference["sha256"] != cpp["build_sha256"]:
+                raise ValueError("native error-test build C++ dependency differs")
+            entry = {"path": cpp["path"], "sha256": cpp["sha256"]}
+        dep = Path(entry["path"]).resolve()
+        if not dep.is_file() or _sha256(dep) != entry["sha256"]:
+            raise ValueError(f"native error-test dependency SHA differs: {entry['path']}")
+        row = {"path": str(dep), "sha256": entry["sha256"]}
+        if entry is not reference:
+            row["build_reference"] = reference
+        dependencies.append(row)
+    return dependencies
 
 
 def _native_error_test_environment(capture, import_check):
@@ -1140,6 +1158,12 @@ def _activate_native_error_test_runtime(capture, import_check, argv):
             or _sha256(actual_extension) != capture["extension_sha256"]
             or not hasattr(pybammsolvers.idaklu.solution, "error_test_snapshot")):
         raise ValueError("loaded native error-test extension differs from the verified 39302 candidate")
+    cpp = capture["runtime_cpp"]
+    cpp_path = Path(cpp["path"]).resolve()
+    mapped_paths = {line.split()[-1] for line in Path("/proc/self/maps").read_text().splitlines()
+        if "libstdc++" in line}
+    if str(cpp_path) not in mapped_paths or _sha256(cpp_path) != cpp["sha256"]:
+        raise ValueError("loaded native error-test C++ runtime differs from the pp library")
     return {
         "python_executable": str(Path(sys.executable).resolve()),
         "python_version": ".".join(map(str, sys.version_info[:3])),
@@ -1148,6 +1172,8 @@ def _activate_native_error_test_runtime(capture, import_check, argv):
         "extension_sha256": capture["extension_sha256"],
         "pybammsolvers_version": str(pybammsolvers.__version__),
         "error_test_snapshot_property": True,
+        "runtime_cpp": {"path": str(cpp_path), "sha256": cpp["sha256"],
+            "observed_in_proc_maps": True},
         "capture_environment": {
             key: os.environ.get(key) for key in (
                 "LD_LIBRARY_PATH", "PYTHONPATH", "PYTHONDONTWRITEBYTECODE",
@@ -1172,6 +1198,8 @@ def main(argv=None):
     if args.native_error_test:
         config, native_capture, native_backend_evidence, import_check = _native_error_test_config(args.config)
         _require_compute_job()
+        if os.environ.get("SLURMD_NODENAME") != native_capture["execution_node"]:
+            raise ValueError("native error-test requires the approved c10 node")
         reexec_argv = list(argv) if argv is not None else sys.argv[1:]
         native_runtime = _activate_native_error_test_runtime(
             native_capture, import_check, reexec_argv)
