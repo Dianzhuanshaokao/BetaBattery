@@ -156,6 +156,31 @@ sbatch --job-name=mj1_native_capture --nodelist=c10 \
 
 39303最终FAILED/1:0、371秒，1484分配CPU秒，实际CPU/RSS不可得；1批/2步、0整场RPT/M、0接受批次、无重试，预算关闭。[终态审计](native_build/39303/terminal_audit.json)与[结果入口](native_build/39303/README.md)记录完整异常链/原始文件SHA/资格；Git选择上下文和来源等必要小报告，summary重复向量及轨迹/原始日志留本机。
 
-原生−4与外层一致，no_main_state_reject限定这次IDASolve调用，没有ee/ewt等LTE拒绝向量，不能据此排序贡献或称误差检验通过。末返回t、y/yp各185项及模型metadata与39262一致，[返回行比较](native_build/39303/returned_row_comparison.json)只作描述。固定源码显示IDANls先于error test，原始corrector返回可被汇总为−4；[源审计](native_build/39303/convergence_source_audit.json)给出新增观察点，当前没有实现或授权该新NLS方法。关闭后10项原生回归及真实CLI拒绝通过，不重复未变138项证据或新增求解。
+原生−4与外层一致，no_main_state_reject限定这次IDASolve调用，没有ee/ewt等LTE拒绝向量，不能据此排序贡献或称误差检验通过。末返回t、y/yp各185项及模型metadata与39262一致，[返回行比较](native_build/39303/returned_row_comparison.json)只作描述。固定源码显示IDANls先于error test，原始corrector返回可被汇总为−4；[源审计](native_build/39303/convergence_source_audit.json)给出新增观察点，该NLS方案已另获代码开发批准，当前交付和未批准执行门见下节。关闭后10项原生回归及真实CLI拒绝通过，不重复未变138项证据或新增求解。
 
-下一方法建议（尚未批准）：只在隔离IDAS的C代码中，于IDANls非零返回后/Restore前有界保存raw nflag、call身份、tn/h/order/cj及predictor y/yp和correction（每向量≤512），仅terminal同call convergence failure输出一份结构化记录。缓冲区不自动称为失败Newton态。保留现有C++扩展和公开ABI，优先复用已冻结SuiteSparse/扩展，后续只对IDAS做独立构建；readelf确认扩展按SONAME引用IDAS且未写死39302前缀，实际替换加载与新数值运行仍须另行验收。当前仅提出方法/代码开发，0新编译/DFN/IDASolve/IC/训练授权。
+39303源审计当时提出的下一方法（现已获代码开发批准）：只在隔离IDAS的C代码中，于IDANls非零返回后/Restore前有界保存raw nflag、call身份、tn/h/order/cj及predictor y/yp和correction（每向量≤512），仅terminal同call convergence failure输出一份结构化记录。缓冲区不自动称为失败Newton态。保留现有C++扩展和公开ABI，优先复用已冻结SuiteSparse/扩展，后续只对IDAS做独立构建；readelf确认扩展按SONAME引用IDAS且未写死39302前缀，实际替换加载与新数值运行仍须另行验收。当前仅提出方法/代码开发，0新编译/DFN/IDASolve/IC/训练授权。
+
+## C-only NLS观察代码交付（执行预算未批准）
+
+用户已批准方法/补丁/读取及入口开发，同一合同新增`nonlinear_diagnostic`独立未批准执行块；39303的`rpt_capture`预算保持关闭，规范化SHA仅作父输入绑定。批准前的[39303源审计](native_build/39303/convergence_source_audit.json)保持历史原文，当前批准状态以本节和合同为准。
+
+- [C-only补丁](../../../../../../../src/degradation/joule_mj1_idas_nonlinear_diagnostic.patch)：只改叠加LTE后的idas.c，在IDANls后/Restore前复制raw nflag、call、tn/h/order/cj及3个≤512缓冲区；仅同call终态负flag输出一行，retry不输出。公开头、IDAMem布局及原C++扩展保持。
+- [纯Python读取器](../../../../../../../src/degradation/joule_mj1_idas_nonlinear_diagnostic.py)：64KiB行上界，call/native flag/model state_count精确匹配唯一记录；不符/缺失/重复/超限/非有限null计数明确标识，保留负零，不计算残差或重建Newton态。
+- [原构建CLI](../../../../../../../scripts/joule_mj1_native_error_test_build.py)的`--nonlinear-diagnostic`模式：显式`--sundials-root`，固定SUN归档/两patch/单次configure/单次IDAS target（含必需依赖），只发布新IDAS；复用原Cpp/SuiteSparse/其他私有库。公共导出与marker检查及一次真实加载核验通过后，才调用同一作业的单批RPT入口。
+- [原RPT CLI](../../../../../../../scripts/joule_mj1_7d_rpt_diagnostic.py)的`--native-nls-diagnostic`模式：绑定同job构建manifest、新IDAS SHA和实际映射，保持原式OCP/默认36项/0.33/容差/网格/状态/prior/物理门；只在原SolverError上下文中取得身份后解析build-owned stderr，不增加求解或残差评价。后续M/full RPT仍禁止。
+
+[唯一准备记录](native_error_test_readiness.json)登记33项reader/patch检查、195项两CLI检查；收尾后11项build模式与8项RPT模式重验通过。6文件AST/Slurm语法通过，真实补丁链在临时副本应用后C SHA与合同一致；无实际编译或native wire输出验证。
+
+应用后C文件权威SHA为`4f06dae44736e3fd78d3eecfa696ad503b33f95ad380bdf2a1b82a38e38e57f6`，以合同`patched_sundials_c_sha256`为准。补丁文件SHA与C文件SHA是不同对象，均由准备记录登记。
+
+c10实际只读输入helper、GNU9/MKL/CMake/Ninja/ELF工具及13继承输入/14复用私有库检查通过；旧39303日志回放返回missing，未补造NLS数据。登录节点readelf不同而c10与旧pin一致，保留目标门。发现并修正Git子目录apply返回0但未修改源码的问题，临时源副本已清理；旧39302/39303原件未改。
+
+拟确认联合执行：c10/CPUcompute/4CPU/24h/no-requeue，最多96分配核小时；仅1次SUN导出、两patch各1次、configure/IDAS target各1次（含必需依赖），0Cpp/SuiteSparse构建或全局安装；静态门及一次import资格通过后，仅同一39065接受态后batch1一次至多4步，0整场RPT/0M/训练。首个失败停止，不重试或补抽，不复用历史预算；build/import与RPT实际调用资格分开登记，不因日志缺失而覆盖原SolverError。当前execution_approved=false，以下只是待批准命令：
+
+```bash
+sbatch --job-name=mj1_native_nls --nodelist=c10 --time=24:00:00 \
+  slurm/joule_mj1_native_error_test_build.sbatch \
+  configs/joule_mj1_7d_native_error_test.json \
+  results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build \
+  nonlinear_diagnostic
+```

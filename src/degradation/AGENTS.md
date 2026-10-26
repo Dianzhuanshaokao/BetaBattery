@@ -24,6 +24,9 @@
 
 `joule_mj1_idas_error_test.py`是隔离原生观测补丁的有界读取接口，当前方法/补丁/接口代码开发已获批准；39302隔离构建/静态导出门/唯一导入检查通过且预算关闭，新DFN/IDASolve/IC执行尚未授权。只读同一原生IDASolve调用的主状态误差测试快照，最多512状态；masked WRMS按完整状态数归一化，ee/ewt/ck与分量排名不是DAE残差或物理接受。原生返回flag与C++无进展保护可能改写的Solution.flag分开登记；未捕获向量时仍保留返回身份，不把−3单独解释为原生error-test。现有失败读取器仅在隔离构建提供error_test_snapshot时附加该字段，原安装版默认输出保持。39302已通过隔离构建和导入；同一原生观测合同的rpt_capture独立预算块继承关闭39262输入，现有RPT CLI显式私有扩展模式设置一次exec环境并核对实际加载来源，默认路径不启用捕获。组件/预检不证明实际采集或REST1通过，新DFN/IDASolve/IC仍须独立批准。
 
+
+`joule_mj1_idas_nonlinear_diagnostic.patch`与同名Python读取器是已批准开发、尚未编译/实际采集验收的C-only NLS观察组件。补丁仅叠加修改idas.c，不改公开ABI/IDAMem或原C++；IDANls返回后/Restore前有界复制，terminal同call一次结构化输出。读取器限制64KiB行和每缓冲区512项，绑定原生call/flag/状态数，缺失/重复/非有限值显式记录；不重建Newton态或评价残差/物理门。执行只由同一原生合同的nonlinear_diagnostic新预算门控制；构建/加载验收必须先于原单批调用，旧预算不恢复。详见[统一准备索引](../../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/README.md)。
+
 本包分两层，**活性等级完全不同，不要混用**。
 
 **SBI 主线底座（活）**：`initialization.py` 是 0.1C SBI 用的**准平衡初态执行器**——把根 §3.3 的 11D 准平衡等效状态（`c_s,max·theta`、电解液 1200 mol·m⁻³、298.15 K）真正跑成一次命名 CC-CV，提供 `decode_mj1_intrinsic_sample`、`BolConditioningPlan`、`CasadiSafeMj1BolRunner`、`execute_bol_initialization`、`require_leg_completion`。它是 SBI 的 forward 底座，不是老化/寿命工厂。

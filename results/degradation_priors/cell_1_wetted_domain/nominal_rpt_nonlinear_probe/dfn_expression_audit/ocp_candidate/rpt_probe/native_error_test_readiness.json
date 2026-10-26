@@ -1,6 +1,6 @@
 {
   "kind": "cell_1_native_error_test_observer_readiness",
-  "status": "39303_FAILED_and_budget_closed;native_minus4_observed;no_same_call_main_state_error_reject",
+  "status": "C_only_NLS_observer_code_ready;execution_not_approved;39303_budget_closed",
   "method_approval": "explicit user approval call_01b7f0b8464b48dfa085111dad049027,2026-10-25 Asia/Shanghai",
   "contract": "configs/joule_mj1_7d_native_error_test.json",
   "source_verification": {
@@ -473,7 +473,7 @@
   },
   "rpt_capture_readiness": {
     "date": "2026-10-26 Asia/Shanghai",
-    "status": "39303_failed_and_closed;next_method_requires_approval",
+    "status": "39303_failed_and_closed;NLS_code_approved_execution_pending",
     "contract": "configs/joule_mj1_7d_native_error_test.json#rpt_capture",
     "contract_sha256": "4d0977df1918cc48c9ee26adc7016d5751c7755cb16404ac9ac5045ab3d9b3eb",
     "implementation_files": {
@@ -651,7 +651,7 @@
   },
   "last_RPT_capture_terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39303/terminal_audit.json",
   "next_method_decision": {
-    "approval_status": "pending_user_method_decision",
+    "approval_status": "approved_code_development_only",
     "observation_point": "main-state IDAStep immediately after IDANls returns nonzero,before IDATestError/IDARestore",
     "fields": [
       "raw nflag",
@@ -672,6 +672,195 @@
     "new_compile_or_DFN_or_training_authorized": false,
     "implementation_strategy": "C-only bounded terminal diagnostic in isolated IDAS;preserve existing C++ extension and public ABI;capture before restore and emit only for terminal same-call convergence failure",
     "build_strategy_proposed": "reuse SHA-bound SuiteSparse and39302 C++ extension;isolate only changed IDAS library;no compile/run budget authorized",
-    "expected_output": "one structured bounded record at terminal failure,not per-attempt logging"
+    "expected_output": "one structured bounded record at terminal failure,not per-attempt logging",
+    "authorization": {
+      "source": "explicit user approval call_3113bebb856f4e8ca251d47d70644ec8,2026-10-26 Asia/Shanghai",
+      "scope": "C-only bounded terminal nonlinear-failure observation and reader/entry code development. After nonzero IDANls before Restore record raw return/call/tn/h/order/cj and predictor y/yp/correction each at most512;emit one same-call terminal record. Keep original C++ extension/public ABI and solver/model/parameter/prior/state/tolerances/mesh/physical gates.0compile/DFN/IDASolve/IC/training authorization."
+    }
+  },
+  "nonlinear_diagnostic_readiness": {
+    "date": "2026-10-26 Asia/Shanghai",
+    "status": "code_and_readonly_preflight_ready;execution_approved_false",
+    "contract": "configs/joule_mj1_7d_native_error_test.json#nonlinear_diagnostic",
+    "contract_sha256": "0e9d8e18b682454990c364214aec17bebbb72b805fc3e3a934aff82a0c29b5f1",
+    "files_sha256": {
+      "src/degradation/joule_mj1_idas_nonlinear_diagnostic.patch": "cae2c7f316d10e5f62212e6edf8d5ba7166481ffe24192ccaaad4c1335464a52",
+      "src/degradation/joule_mj1_idas_nonlinear_diagnostic.py": "f4e1577c72364e007e302426b31e7ffadc41b99c6cd8f43ac569cdd354f9b05f",
+      "scripts/joule_mj1_native_error_test_build.py": "386c10253f61c42f35eafe719d472a52956ce56ba22cac4ad43aa8b1b107c07a",
+      "scripts/joule_mj1_7d_rpt_diagnostic.py": "8715113872e20b36a039e7814341380cf7174d78205b264435145fef3e50afa2",
+      "slurm/joule_mj1_native_error_test_build.sbatch": "fc493966967391dee7fae4328e148c63c31033bd754a761fb448446d3f915efc",
+      "tests/test_joule_mj1_idas_nonlinear_diagnostic.py": "deb4ad53b141c5a57c8da4f985736b7a836fe88e1f1055b5ff6f77a603e6c5e9",
+      "tests/test_joule_mj1_native_error_test_build.py": "fa8485ee1ccb5e0186527f5457aa5f45daf83303f4e48e692e9b393a79bb5718",
+      "tests/test_joule_mj1_7d_rpt_diagnostic.py": "e0b4fb34871a90a49fa6d943f24d9a769d977bc163d842117225b73721c97ef9"
+    },
+    "patch_chain": {
+      "base_sundials_c_sha256": "57b5feee21c76ce87301660354f8b62220e5c541521e76507d923da5e8210230",
+      "patched_sundials_c_sha256": "4f06dae44736e3fd78d3eecfa696ad503b33f95ad380bdf2a1b82a38e38e57f6",
+      "original_patch_sundials_files": [
+        "include/idas/idas.h",
+        "src/idas/idas.c",
+        "src/idas/idas_impl.h",
+        "src/idas/idas_io.c"
+      ],
+      "new_patch_files": [
+        "src/idas/idas.c"
+      ],
+      "git_apply_check_and_actual_apply_to_owned_temporary_copy_passed": true,
+      "public_headers_and_CPP_unchanged": true,
+      "temporary_source_probe_cleaned": true
+    },
+    "checks": {
+      "reader_tests_passed": 30,
+      "C_patch_wire_and_purity_static_checks_passed": 3,
+      "RPT_CLI_checks_passed": 156,
+      "build_CLI_mock_checks_passed": 39,
+      "overall_CLI_checks_passed": 195,
+      "final_affected_mode_rechecks": {
+        "build": 11,
+        "RPT": 8
+      },
+      "Python_AST_files_checked": 6,
+      "Slurm_bash_n_passed": true,
+      "actual_native_compile_or_wire_output_tested": false
+    },
+    "observed_engineering_corrections": [
+      {
+        "issue": "git -C inside an existing repository subdirectory returned0 without applying source patch",
+        "evidence": "owned scratch source probe;unchanged pristine C SHA despite return0",
+        "resolution": "explicit git apply --unsafe-paths --directory for both patches;actual chain produces pinned post C SHA;mock verifies explicit directory argv"
+      },
+      {
+        "issue": "negative-zero C %.17g token -0 loses sign through default JSON integer decode",
+        "resolution": "reader preserves -0.0 with regression;other integer identities remain strict"
+      },
+      {
+        "issue": "capture child must retain original return code and RPT thread environment",
+        "resolution": "propagate original child status;OMP/OPENBLAS/MKL=4 for the RPT child,one thread retained for build/import;unknown API-call status is null rather than falsely asserted"
+      }
+    ],
+    "c10_readonly_preflight": {
+      "status": "passed",
+      "compiler": "gcc (GCC)9.3.0",
+      "readelf_sha256": "323dac8823f999eb98c1e00ef0b7644c2c167bcd28bbec0a80b48b04311aec36",
+      "tool_metadata_commands": 4,
+      "inherited_input_SHA_count": 13,
+      "private_dependency_count": 14,
+      "source_repo_explicit_argument": "scratch/native_error_test_tools/sources/sundials",
+      "source_commit": "e941546af1a5b5e492dcac0a1872540e9961c556",
+      "historical39303_log_reader_replay": "missing;no synthetic record inserted",
+      "private_candidate_or_PyBaMM_imports": 0,
+      "configure_build_import_solve_training_calls": 0,
+      "login_tool_boundary": "login readelf SHA differs;target c10 matches frozen tool,gate retained"
+    },
+    "pipeline_order": [
+      "fresh joint budget gate",
+      "pinned SUN archive once",
+      "original SUNDIALS LTE patch once",
+      "C-only NLS patch once",
+      "configure once",
+      "IDAS target plus required dependencies once",
+      "static public export/marker gate",
+      "publish new IDAS only",
+      "one import/property/actual map qualification",
+      "one same-job RPT batch1 at most4 steps",
+      "same-call bounded log parser"
+    ],
+    "scope_limits": {
+      "source_exports": 1,
+      "original_sundials_patch_applications": 1,
+      "nonlinear_patch_applications": 1,
+      "configures": 1,
+      "build_targets": 1,
+      "target": "sundials_idas_shared",
+      "transitive_target_dependencies": true,
+      "published_library": "libsundials_idas.so.6.3.0",
+      "cpp_builds": 0,
+      "suitesparse_builds": 0,
+      "import_checks": 1,
+      "maximum_rpt_batch_attempts": 1,
+      "maximum_steps": 4,
+      "maximum_full_RPT": 0,
+      "maximum_M": 0,
+      "retries": 0,
+      "training": 0,
+      "installed_into_pp": false
+    },
+    "resources_proposal": {
+      "partition": "CPUcompute",
+      "node": "c10",
+      "cpus": 4,
+      "time_limit": "24:00:00",
+      "requeue": false
+    },
+    "execution_approved": false,
+    "qualification": "Only text/arithmetic/mock/read-only checks. No new IDAS compilation,module activation,DFN/IC/integration,training or physical result. Predictor/correction are not automatically failed Newton states.",
+    "retention": [
+      {
+        "path": "src/degradation/joule_mj1_idas_nonlinear_diagnostic.patch",
+        "bytes": 10300,
+        "decision": "retain active source/formal test"
+      },
+      {
+        "path": "src/degradation/joule_mj1_idas_nonlinear_diagnostic.py",
+        "bytes": 14140,
+        "decision": "retain active source/formal test"
+      },
+      {
+        "path": "scripts/joule_mj1_native_error_test_build.py",
+        "bytes": 115306,
+        "decision": "retain active source/formal test"
+      },
+      {
+        "path": "scripts/joule_mj1_7d_rpt_diagnostic.py",
+        "bytes": 94296,
+        "decision": "retain active source/formal test"
+      },
+      {
+        "path": "slurm/joule_mj1_native_error_test_build.sbatch",
+        "bytes": 2153,
+        "decision": "retain active source/formal test"
+      },
+      {
+        "path": "tests/test_joule_mj1_idas_nonlinear_diagnostic.py",
+        "bytes": 10516,
+        "decision": "retain active source/formal test"
+      },
+      {
+        "path": "tests/test_joule_mj1_native_error_test_build.py",
+        "bytes": 78953,
+        "decision": "retain active source/formal test"
+      },
+      {
+        "path": "tests/test_joule_mj1_7d_rpt_diagnostic.py",
+        "bytes": 86482,
+        "decision": "retain active source/formal test"
+      },
+      {
+        "path": "scratch/",
+        "decision": "owned temporary source probe cleaned;historical caches/builds retained"
+      },
+      {
+        "path": "results/.../native_build/39303/",
+        "decision": "frozen failed run and prior source audit retained unchanged"
+      }
+    ],
+    "implementation_commit": "912c8c56ef8bc009cc719048e180280497b6e9f3",
+    "execution_sources_match_committed_Git_blobs": true,
+    "real_unapproved_CLI_checks": {
+      "build_returncode": 2,
+      "RPT_returncode": 1,
+      "refusal": "nonlinear_diagnostic.execution_approved must be true",
+      "outputs_created": false,
+      "configure_or_solver_calls": 0
+    },
+    "documentation_checks": {
+      "local_links_and_anchors_checked": 325,
+      "JSON_parsed": [
+        "configs/joule_mj1_7d_native_error_test.json",
+        "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_error_test_readiness.json"
+      ],
+      "Git_diff_check": "passed",
+      "layout_tests_passed": 3
+    }
   }
 }

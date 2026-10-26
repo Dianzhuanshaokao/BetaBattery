@@ -10,6 +10,9 @@
 
 同一原生观测合同的`rpt_capture`为独立采集预算块，薄继承关闭39262输入并绑定39302私有构建；现有RPT诊断CLI显式模式及一次exec环境准备已交付，145项CLI回归/c4只读SHA预检通过；用户另批准c10单批，39303已FAILED并关闭预算，execution_approved=false，budget_consumed已登记。c10系统C++依赖另绑，pp实际映射在求解前检查；同call原生−4/no_main_state_reject未提供LTE向量，不恢复本次或其他DFN/IDASolve/IC预算。该块不恢复build/import/backtrace或任何历史预算。
 
+
+原生合同的`nonlinear_diagnostic`子块已获C-only NLS方法/代码开发批准，execution_approved=false且预算未授权；它规范化绑定关闭39303的rpt_capture输入，不重置旧预算。只定义一次IDAS隔离构建/静态导出/加载资格后的一次原batch1至多4步，复用Cpp/SuiteSparse/其余私有库，0训练/重试/M/full RPT；resources为待批准c10/4CPU/24h/no-requeue。编译或数值执行前必须有单独授权，源码/patch/基线C与应用后C SHA统一在本子块登记。
+
 `joule_mj1_7d_rpt_ocp_probe.json`是等价OCP候选的单批积分合同：只读继承关闭的39262输入，新增39264静态合同/报告/终态绑定；区别于静态评价，它从39065接受batch0执行一次batch1（至多四步），包含原IDAKLU一致初值和积分。原36选项及全部物理门保持，常量原式/动态候选作用于参数副本，0baseline重跑/0整场RPT/M，不修状态/时间或重试训练。39265已FAILED并关闭预算，execution_approved=false、budget_consumed已登记，未用步骤不可复用；执行时批准合同由420bf3a保留，旧静态合同保持历史快照，见[唯一探针索引](../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/README.md)。
 
 `joule_mj1_7d_ocp_expression.json`是已关闭39264的历史静态对照合同，绑定同一39262保存y/yp点与原式/等价OCP候选：继承已关闭39263输入链，另外绑定其报告/终态及候选源码/算术证据，不复制旧合同或恢复旧授权。39264已完成并关闭预算，禁止复用；原授权范围为原式/候选各一次四步重建、同点各一次评价，0积分/IC/代数求解/native求解调用/RPT/M，CPUcompute4CPU1h/no-requeue。常量OCP用原式保持原坐标、状态相关用候选；不改默认模型，不修状态/重试/训练。新当前源码漂移与39262历史来源分别核验，见[唯一对照索引](../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/README.md)。
