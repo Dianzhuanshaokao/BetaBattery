@@ -421,6 +421,62 @@
       },
       "execution_git_blobs_matched": true,
       "new_local_compilations_or_candidate_imports_or_solves": 0
+    },
+    {
+      "kind": "positive_current_static_audit_corrected_reader",
+      "slurm_job_id": "39391",
+      "execution_commit": "3a40da7927ddc6c09431a9f5e6afc14971693a76",
+      "authorization": {
+        "source": "Explicit user approval call_f7a9096060bd4968881dd7f648662bed,2026-10-26 Asia/Shanghai",
+        "scope": "One new independent CPUcompute/c10/4CPU/1h/no-requeue static audit,max4 allocated core-hours. Reconstruct baseline and positive-current candidate original four-step experiment once each,including original factories/parameter processing/discretisation (source expects8 DFN factory constructions in total). Only compare39359 same saved returned row with185-to180 projection,retained dependencies/RHS/g/registered positive outputs. Use corrected processed-variable output reader from12f567a. Retain parameters/prior/hidden state/mesh/physical gates.0integration/algebraic orIC solve/native compilation/RPT/M/training. First exception stops,no retry/state repair or39390 budget reuse;static evidence only,no production solver or laterM release."
+      },
+      "submission_attempted": true,
+      "sbatch_returncode": 0,
+      "output_dir": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_audit/39391",
+      "sha256": {
+        "configs/joule_mj1_7d_native_error_test.json": "cec524684353be81529126b3ec880317d8f26b7167d46faace5313228a9fce42",
+        "scripts/joule_mj1_7d_failure_equations.py": "9b6316c2f33408cece0ed00b1a911700142a0a012b34646de90e4d3fd9cbe503",
+        "src/degradation/joule_mj1_failure_equations.py": "907df8cba940956544d057a4cee5e404fabfde98477af5701b9b138bf8cd44e1",
+        "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
+        "src/degradation/joule_mj1_wetted_domain.py": "ebe81f9033079c8c003f44d3a3e5444ef1d20c1fab42acab91016e2575efab12",
+        "src/degradation/joule_mj1_wetted_domain_forward.py": "2ab1bbbcf3a71428fcf61e9800b2d395759e9e18c4425bf999e0b3344e5d4c0a",
+        "slurm/joule_mj1_7d_failure_equations.sbatch": "7b03fff1c70dc6f539b1571a7e6aa60cd1b3f9f921ec90952a6ad8c7557a27cf"
+      },
+      "execution_git_blobs_matched": true,
+      "resources": {
+        "partition": "CPUcompute",
+        "node": "c10",
+        "cpus": 4,
+        "time_limit": "01:00:00",
+        "requeue": false
+      },
+      "scope": {
+        "reconstruction_attempts": 2,
+        "original_batch_steps_per_case": 4,
+        "case_comparison_attempts": 1,
+        "saved_rows": 1,
+        "expected_removed_states": 5,
+        "ode_solves": 0,
+        "algebraic_solves": 0,
+        "consistent_initialisation_solves": 0,
+        "rpt_batch_attempts": 0,
+        "m_cycle_attempts": 0,
+        "native_compilations": 0,
+        "retry_or_replacement_attempts": 0,
+        "training": 0
+      },
+      "readonly_preflight": {
+        "node": "c10",
+        "approval_and_input_gates": "passed",
+        "inputs_checked": 6,
+        "historical_sources_checked": 50,
+        "DFN_constructor_attempts": 0,
+        "write_probe": "removed",
+        "free_bytes": 22652065415168
+      },
+      "previous_execution": "39390_failed_budget_closed_no_reuse",
+      "initial_observed_state": "COMPLETED/c10/4CPU/ExitCode0:0/Requeue0/Restarts0",
+      "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_audit/39391/terminal_audit.json"
     }
   ]
 }

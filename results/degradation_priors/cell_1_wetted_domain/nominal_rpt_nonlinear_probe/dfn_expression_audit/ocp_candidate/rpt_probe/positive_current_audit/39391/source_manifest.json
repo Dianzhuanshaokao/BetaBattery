@@ -1,0 +1,74 @@
+{
+  "job_id": "39391",
+  "config_sha256": "cec524684353be81529126b3ec880317d8f26b7167d46faace5313228a9fce42",
+  "git_head": "3a40da7927ddc6c09431a9f5e6afc14971693a76",
+  "input_sha256": {
+    "reference_equation_contract": {
+      "path": "configs/joule_mj1_7d_failure_equations.json",
+      "sha256": "548395a6e5f83e71fff799d54d91fc66063b5788030fef14bfde8c242e760f94"
+    },
+    "source_summary": {
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/capture/summary.json",
+      "sha256": "c1460a9468edfcff4bcfacc788f7687bb941779980e3f08f3a3e1ece1f3d87bd"
+    },
+    "source_manifest": {
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/capture/source_manifest.json",
+      "sha256": "820f747d11f1b3bda8608e97e2c2666f4d81ab4b36272535a00fda62718f684e"
+    },
+    "failure_context": {
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/capture/idaklu_failure_context.json",
+      "sha256": "072993a6b3d99edafe3180690c70e183f3251ec736a2eaddca7acfdf0386bd1d"
+    },
+    "terminal_audit": {
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/terminal_audit.json",
+      "sha256": "5eac91768ebf6200df517bca3ce9dda02f4b68d989002b3f321c616e0ea4dd86"
+    },
+    "source_audit": {
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/positive_current_source_audit.json",
+      "sha256": "4e4212de2dd74f2c64c710761fa657c99d5b675053fd6e739e597f589cc81349"
+    }
+  },
+  "audit_source_sha256": {
+    "scripts/joule_mj1_7d_failure_equations.py": "9b6316c2f33408cece0ed00b1a911700142a0a012b34646de90e4d3fd9cbe503",
+    "src/degradation/joule_mj1_failure_equations.py": "907df8cba940956544d057a4cee5e404fabfde98477af5701b9b138bf8cd44e1",
+    "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
+    "src/degradation/joule_mj1_wetted_domain.py": "ebe81f9033079c8c003f44d3a3e5444ef1d20c1fab42acab91016e2575efab12",
+    "src/degradation/joule_mj1_wetted_domain_forward.py": "2ab1bbbcf3a71428fcf61e9800b2d395759e9e18c4425bf999e0b3344e5d4c0a",
+    "slurm/joule_mj1_7d_failure_equations.sbatch": "7b03fff1c70dc6f539b1571a7e6aa60cd1b3f9f921ec90952a6ad8c7557a27cf"
+  },
+  "permitted_source_drift": {
+    "src/degradation/joule_mj1_idaklu_diagnostic.py": {
+      "reference_sha256": "b36421af9dd6b54ea2900a28ff428c4bf1cc43db7c04732d047df83ad3896388",
+      "current_sha256": "58b3127e4c2f753f55198a7f09f4a7629ceccd114823b32c5364475b1c1709dc",
+      "reason": "Bounded saved-state/derivative metadata observation only."
+    },
+    "src/degradation/joule_mj1_wetted_domain.py": {
+      "reference_sha256": "34e06aabe9eca2fc1d9d6154327e7e3893af0e03c23c78c69fc34ec8b5546d62",
+      "current_sha256": "ebe81f9033079c8c003f44d3a3e5444ef1d20c1fab42acab91016e2575efab12",
+      "reason": "Explicit default-False positive-current candidate hook;baseline unchanged."
+    },
+    "src/degradation/joule_mj1_wetted_domain_forward.py": {
+      "reference_sha256": "67d7bfab6267bc20f386c5378bf417979ce866d3fab012b9b3e78060f40ff35e",
+      "current_sha256": "2ab1bbbcf3a71428fcf61e9800b2d395759e9e18c4425bf999e0b3344e5d4c0a",
+      "reason": "Default-False candidate pass-through to final wetted builder;baseline unchanged."
+    },
+    "scripts/joule_mj1_7d_rpt_diagnostic.py": {
+      "reference_sha256": "c839379a610ec3c1e1b6ed8b49481145b366d8beee21c24f4359e8e757646ef9",
+      "current_sha256": "62dd11f55009902d89aace167c54cbe9c5726009ddf8d3fbfa938d381b602c5b",
+      "reason": "Authorization/observer entry additions;original physical reconstruction retained."
+    },
+    "src/degradation/joule_mj1_7d_comparison.py": {
+      "reference_sha256": "df7a9f59b034ae7863a12c4a7dd50ec793e3f0a285bcd3224c079a7226cef748",
+      "current_sha256": "8d68ada57465b6605fcf34e617bfb96df33a02ffbfee859a129d97a3ff48c6b6",
+      "reason": "Observation lineage comparison corrections;no physical equation change."
+    }
+  },
+  "versions": {
+    "pybamm": "26.4.3",
+    "pybammsolvers": "0.6.0",
+    "casadi": "3.7.2",
+    "numpy": "2.3.5"
+  },
+  "source_job_id": "39359",
+  "state_scope": "one_returned_row_static_only_not_resumable"
+}

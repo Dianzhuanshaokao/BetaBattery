@@ -1,6 +1,6 @@
 {
   "kind": "cell_1_native_error_test_observer_readiness",
-  "status": "positive_current_static_audit_code_ready;execution_unapproved;historical_budgets_closed",
+  "status": "positive_current_actual_static_audit39391_completed_budget_closed;trajectory_not_authorized",
   "method_approval": "explicit user approval call_01b7f0b8464b48dfa085111dad049027,2026-10-25 Asia/Shanghai",
   "contract": "configs/joule_mj1_7d_native_error_test.json",
   "source_verification": {
@@ -247,25 +247,24 @@
     "39289_LAPACK_link_test": "Testing LAPACK - success"
   },
   "last_execution": {
-    "slurm_job_id": "39301",
-    "observed_state": "COMPLETED",
-    "exit_code": "0:0",
-    "elapsed_seconds": 7,
-    "node": "c4",
-    "allocated_cpus": 4,
-    "requeue": 0,
-    "restarts": 0,
-    "budget_closed": true,
-    "execution_commit": "bf188d70992d7725ac1dc735757d6073db86fcf1",
-    "output_dir": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39301",
-    "source": "scontrol+sacct terminal output"
+    "slurm_job_id": "39391",
+    "status": "COMPLETED",
+    "budget_closed": true
   },
   "current_execution": {
-    "slurm_job_id": "39359",
-    "state": "FAILED",
-    "budget_closed": true,
-    "execution_commit": "c622ec4",
-    "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/terminal_audit.json"
+    "slurm_job_id": "39391",
+    "status": "completed_budget_closed",
+    "execution_commit": "3a40da7927ddc6c09431a9f5e6afc14971693a76",
+    "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_audit/39391/terminal_audit.json",
+    "pointwise_RHS_retained_g_positive_outputs_exact": true,
+    "candidate_state_count": 180,
+    "full_RPT_or_trajectory_accepted": false,
+    "closure_verification": {
+      "CLI_checks_passed": 109,
+      "document_layout_checks_passed": 3,
+      "real_closed_CLI": "refused_before_inputs_or_output",
+      "artifacts_SHA256": "matched"
+    }
   },
   "import_returncode_correction": {
     "mock_tests_passed": 6,
@@ -643,31 +642,21 @@
   },
   "last_RPT_capture_terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39303/terminal_audit.json",
   "next_method_decision": {
-    "approval_status": "approved_code_development_only",
-    "authorization": {
-      "source": "Explicit user approval call_220b56f1647f413bbf70ddeecd2ea5e4,2026-10-26 Asia/Shanghai",
-      "scope": "Development only of read-only observation at the CTest rate-rejection branch. Record m,current/initial norm,rate,unchanged threshold,tolerance and delta/ewt each<=512;bind same terminal call. Preserve solver control/model/prior/state/tolerance/mesh/physical gates;0 native compilation/DFN/IDASolve/IC/training. Execution budget separately required."
-    },
-    "observation_point": "original idaNlsConvTest rate>RATEMAX rejection branch",
-    "fields": [
-      "m",
-      "current norm",
-      "initial norm",
-      "rate",
-      "unchanged threshold",
-      "tolerance",
-      "delta",
-      "ewt"
+    "status": "proposed_not_approved",
+    "purpose": "positive_auxiliary_current_candidate_single_batch",
+    "basis": "39391 pointwise185-to180 static comparison completed. No trajectory evidence yet.",
+    "entry_plan": "Reuse existing rpt_diagnostic CLI and wetted forward flag;load SHA-bound39065 accepted batch0 and attempt only candidate batch1,max4 steps.",
+    "solver_proposal": "Installed baseline PyBaMM26.4.3/pybammsolvers0.6.0 IDAKLU and original36 default options/0.33,original OCP and tolerances;no private observer build or baseline rerun.",
+    "state_transfer": "Use existing set_initial_conditions_from accepted source Solution by variable identity/name. Do not truncate raw185-vector or resume39359 failed row. Mapping failure stops.",
+    "preserved": [
+      "negative distributed film",
+      "11D/7D/prior/hidden state",
+      "mesh/tolerances/2e-9mol physical gates",
+      "default production model and solver"
     ],
-    "vector_bound_each": 512,
-    "development_only": true,
-    "new_compile_or_DFN_or_training_authorized": false,
-    "unchanged": [
-      "original rate decision and solver control",
-      "public headers and C++ extension",
-      "parameters/prior/state/tolerances/mesh/physical acceptance gates"
-    ],
-    "expected_output": "optional nested rate_rejection in one same-call terminal NLS line;not per-attempt logging"
+    "scope_if_method_approved": "Code/contract/fake component checks only;0 actual DFN construction/evaluation/integration/IC/compile/training. Numerical budget requested separately after readiness.",
+    "numerical_difference": "Positive local elimination changes185-to180 state count and WRMS acceptance geometry;static pointwise equality does not establish trajectory precision equivalence.",
+    "new_numerical_execution_approved": false
   },
   "nonlinear_diagnostic_readiness": {
     "date": "2026-10-26 Asia/Shanghai",
@@ -1093,7 +1082,7 @@
     "implementation_commit": "4df95bf"
   },
   "positive_current_actual_audit_readiness": {
-    "method_basis": "approved positive auxiliary-current candidate development;39390 static audit FAILED and its budget is closed;any new actual audit requires an independent budget",
+    "method_basis": "Historical preparation for39390. Corrected39391 completed; both budgets closed. Executed source snapshots remain in per-job manifests.",
     "execution_approved": false,
     "entry": "scripts/joule_mj1_7d_failure_equations.py --positive-current-audit",
     "slurm_mode": "slurm/joule_mj1_7d_failure_equations.sbatch CONFIG OUTPUT_ROOT positive_current_audit",
@@ -1226,10 +1215,11 @@
       "local_links_checked": 352,
       "diff_check_passed": true
     },
-    "implementation_commit": "5847565"
+    "implementation_commit": "5847565",
+    "status": "historical_preparation_snapshot"
   },
   "positive_current_output_reader_correction": {
-    "status": "code_ready_new_execution_unapproved",
+    "status": "actual_static_audit_completed39391_budget_closed",
     "closed_execution": "39390",
     "closure_commit": "7fbca39",
     "failure": "Direct model.variables lookup evaluated an unprocessed FunctionParameter.",
@@ -1289,5 +1279,20 @@
       "unrelated_claude_directory": "untouched"
     },
     "scientific_limit": "No new actual DFN reconstruction/evaluation was run. No185-to180 numerical acceptance,full-domain equivalence,REST1 success,production solver switch or full7D closed loop is claimed."
+  },
+  "positive_current_actual_audit_execution": {
+    "slurm_job_id": "39391",
+    "status": "completed_budget_closed",
+    "execution_commit": "3a40da7927ddc6c09431a9f5e6afc14971693a76",
+    "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_audit/39391/terminal_audit.json",
+    "pointwise_RHS_retained_g_positive_outputs_exact": true,
+    "candidate_state_count": 180,
+    "full_RPT_or_trajectory_accepted": false,
+    "closure_verification": {
+      "CLI_checks_passed": 109,
+      "document_layout_checks_passed": 3,
+      "real_closed_CLI": "refused_before_inputs_or_output",
+      "artifacts_SHA256": "matched"
+    }
   }
 }

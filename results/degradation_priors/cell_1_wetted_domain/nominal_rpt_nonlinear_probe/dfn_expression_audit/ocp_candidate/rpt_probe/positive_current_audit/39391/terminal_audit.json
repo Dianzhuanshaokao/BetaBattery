@@ -1,0 +1,87 @@
+{
+  "kind": "cell_1_positive_current_static_audit_terminal_audit",
+  "slurm_job_id": "39391",
+  "execution_commit": "3a40da7927ddc6c09431a9f5e6afc14971693a76",
+  "slurm": {
+    "state": "COMPLETED",
+    "exit_code": "0:0",
+    "elapsed_seconds": 3,
+    "allocated_cpus": 4,
+    "allocated_cpu_seconds": 12,
+    "node": "c10",
+    "start_reported": "2026-10-26T23:18:48",
+    "end_reported": "2026-10-26T23:18:51",
+    "accounting_timezone_verified": false,
+    "requeue": 0,
+    "restarts": 0,
+    "actual_cpu_seconds": null,
+    "peak_rss_bytes": null,
+    "stdout_bytes": 0,
+    "stderr_bytes": 0
+  },
+  "budget_closed": true,
+  "unused_budget_reusable": false,
+  "scope": {
+    "reconstruction_attempts": 2,
+    "case_comparison_attempts": 1,
+    "ode_solves": 0,
+    "algebraic_solves": 0,
+    "consistent_initialisation_solves": 0,
+    "rpt_batch_attempts": 0,
+    "m_cycle_attempts": 0,
+    "retry_or_replacement_attempts": 0,
+    "native_compilations": 0,
+    "training": 0,
+    "state_resumed": false
+  },
+  "verified_pointwise_result": {
+    "source_job_id": "39359",
+    "state_count": {
+      "baseline": 185,
+      "candidate": 180
+    },
+    "differential_state_count": {
+      "baseline": 152,
+      "candidate": 152
+    },
+    "removed_source_indices": [
+      157,
+      158,
+      159,
+      160,
+      161
+    ],
+    "rhs_exact": true,
+    "retained_g_exact": true,
+    "positive_jtot_vs_original_main_exact": true,
+    "positive_total_average_exact": true,
+    "surface_area_minimum_m_inv": 567164.8979187012
+  },
+  "qualifications": {
+    "source_matched": false,
+    "verdict_emitted": false,
+    "candidate_equivalence_established": false,
+    "full_domain_equivalence_claimed": false,
+    "failed_Newton_state_claimed": false,
+    "complete_rpt_claimed": false,
+    "state_modified": false
+  },
+  "artifacts_sha256": {
+    "summary.json": "3ee9c3c74cdde31d0d7bb61dcbaa0b2e255854ecb4d736eec36fe0dbf1d63ac6",
+    "source_manifest.json": "b99d26801d6d83c5133cce9935165841da8c480530c6eac680f848f26694707a",
+    "README.md": "a596340ada9aa8648d29420b9e4c80eef5ac80d61d89ea2ad6ba5b4485290ecf",
+    "positive_current_audit.json": "b962f4cff56f52241eecb74772e0da68b0e0a944d63059067a8a5dafebb087dd"
+  },
+  "retention": {
+    "git_selected": [
+      "README.md",
+      "summary.json",
+      "source_manifest.json",
+      "positive_current_audit.json",
+      "terminal_audit.json"
+    ],
+    "temporary_files_created": 0,
+    "historical_39390_and_source_inputs": "retained",
+    "native_library_or_environment_changed": false
+  }
+}

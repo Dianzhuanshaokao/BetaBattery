@@ -1,0 +1,1619 @@
+{
+  "schema": "joule_mj1_positive_current_candidate_audit.v1",
+  "status": "positive_current_candidate_static_comparison",
+  "pybamm_version": "26.4.3",
+  "native_returned_time_s": 3140.658969463359,
+  "failure_flag": -4,
+  "inputs": {
+    "Joule MJ1 accessible electrode domain fraction": 0.9993969301228492,
+    "start time": 2888.6627013349507
+  },
+  "state_count": {
+    "baseline": 185,
+    "candidate": 180
+  },
+  "differential_state_count": {
+    "baseline": 152,
+    "candidate": 152
+  },
+  "model_metadata_gate": {
+    "passed": true,
+    "baseline_matches_failure_context": true,
+    "candidate_matches_positive_jtot_projection": true,
+    "source_state_count": 185,
+    "candidate_state_count": 180
+  },
+  "projection": {
+    "source_state_count": 185,
+    "target_state_count": 180,
+    "dropped_variable": "Total positive electrode interfacial current density variable [A.m-2]",
+    "dropped_width": 5,
+    "dropped_source_ranges": [
+      {
+        "start": 157,
+        "stop": 162
+      }
+    ],
+    "dropped_source_indices": [
+      157,
+      158,
+      159,
+      160,
+      161
+    ],
+    "mapped_variable_count": 24,
+    "source_index_for_target": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      29,
+      30,
+      31,
+      32,
+      33,
+      34,
+      35,
+      36,
+      37,
+      38,
+      39,
+      40,
+      41,
+      42,
+      43,
+      44,
+      45,
+      46,
+      47,
+      48,
+      49,
+      50,
+      51,
+      52,
+      53,
+      54,
+      55,
+      56,
+      57,
+      58,
+      59,
+      60,
+      61,
+      62,
+      63,
+      64,
+      65,
+      66,
+      67,
+      68,
+      69,
+      70,
+      71,
+      72,
+      73,
+      74,
+      75,
+      76,
+      77,
+      78,
+      79,
+      80,
+      81,
+      82,
+      83,
+      84,
+      85,
+      86,
+      87,
+      88,
+      89,
+      90,
+      91,
+      92,
+      93,
+      94,
+      95,
+      96,
+      97,
+      98,
+      99,
+      100,
+      101,
+      102,
+      103,
+      104,
+      105,
+      106,
+      107,
+      108,
+      109,
+      110,
+      111,
+      112,
+      113,
+      114,
+      115,
+      116,
+      117,
+      118,
+      119,
+      120,
+      121,
+      122,
+      123,
+      124,
+      125,
+      126,
+      127,
+      128,
+      129,
+      130,
+      131,
+      132,
+      133,
+      134,
+      135,
+      136,
+      137,
+      138,
+      139,
+      140,
+      141,
+      142,
+      143,
+      144,
+      145,
+      146,
+      147,
+      148,
+      149,
+      150,
+      151,
+      152,
+      153,
+      154,
+      155,
+      156,
+      162,
+      163,
+      164,
+      165,
+      166,
+      167,
+      168,
+      169,
+      170,
+      171,
+      172,
+      173,
+      174,
+      175,
+      176,
+      177,
+      178,
+      179,
+      180,
+      181,
+      182,
+      183,
+      184
+    ],
+    "state_provenance_verified": false
+  },
+  "equation_row_layout": {
+    "layouts": {
+      "baseline_rhs": {
+        "state_row_range": [
+          0,
+          152
+        ],
+        "concatenated_row_count": 152,
+        "mapping_order_by_y_slices": [
+          "Discharge capacity [A.h]",
+          "Throughput capacity [A.h]",
+          "Negative particle crack length [m]",
+          "Loss of lithium due to loss of active material in negative electrode [mol]",
+          "Negative electrode active material volume fraction",
+          "Loss of lithium due to loss of active material in positive electrode [mol]",
+          "Positive electrode active material volume fraction",
+          "Negative particle concentration [mol.m-3]",
+          "Positive particle concentration [mol.m-3]",
+          "Porosity times concentration [mol.m-3]",
+          "Negative SEI concentration [mol.m-3]",
+          "Negative SEI on cracks concentration [mol.m-3]",
+          "Negative lithium plating concentration [mol.m-3]",
+          "Negative dead lithium concentration [mol.m-3]"
+        ],
+        "rows": [
+          {
+            "name": "Discharge capacity [A.h]",
+            "state_slice_ranges": [
+              [
+                0,
+                1
+              ]
+            ],
+            "concatenated_row_range": [
+              0,
+              1
+            ]
+          },
+          {
+            "name": "Throughput capacity [A.h]",
+            "state_slice_ranges": [
+              [
+                1,
+                2
+              ]
+            ],
+            "concatenated_row_range": [
+              1,
+              2
+            ]
+          },
+          {
+            "name": "Negative particle crack length [m]",
+            "state_slice_ranges": [
+              [
+                2,
+                7
+              ]
+            ],
+            "concatenated_row_range": [
+              2,
+              7
+            ]
+          },
+          {
+            "name": "Loss of lithium due to loss of active material in negative electrode [mol]",
+            "state_slice_ranges": [
+              [
+                7,
+                8
+              ]
+            ],
+            "concatenated_row_range": [
+              7,
+              8
+            ]
+          },
+          {
+            "name": "Negative electrode active material volume fraction",
+            "state_slice_ranges": [
+              [
+                8,
+                13
+              ]
+            ],
+            "concatenated_row_range": [
+              8,
+              13
+            ]
+          },
+          {
+            "name": "Loss of lithium due to loss of active material in positive electrode [mol]",
+            "state_slice_ranges": [
+              [
+                13,
+                14
+              ]
+            ],
+            "concatenated_row_range": [
+              13,
+              14
+            ]
+          },
+          {
+            "name": "Positive electrode active material volume fraction",
+            "state_slice_ranges": [
+              [
+                14,
+                19
+              ]
+            ],
+            "concatenated_row_range": [
+              14,
+              19
+            ]
+          },
+          {
+            "name": "Negative particle concentration [mol.m-3]",
+            "state_slice_ranges": [
+              [
+                19,
+                69
+              ]
+            ],
+            "concatenated_row_range": [
+              19,
+              69
+            ]
+          },
+          {
+            "name": "Positive particle concentration [mol.m-3]",
+            "state_slice_ranges": [
+              [
+                69,
+                119
+              ]
+            ],
+            "concatenated_row_range": [
+              69,
+              119
+            ]
+          },
+          {
+            "name": "Porosity times concentration [mol.m-3]",
+            "state_slice_ranges": [
+              [
+                119,
+                132
+              ]
+            ],
+            "concatenated_row_range": [
+              119,
+              132
+            ]
+          },
+          {
+            "name": "Negative SEI concentration [mol.m-3]",
+            "state_slice_ranges": [
+              [
+                132,
+                137
+              ]
+            ],
+            "concatenated_row_range": [
+              132,
+              137
+            ]
+          },
+          {
+            "name": "Negative SEI on cracks concentration [mol.m-3]",
+            "state_slice_ranges": [
+              [
+                137,
+                142
+              ]
+            ],
+            "concatenated_row_range": [
+              137,
+              142
+            ]
+          },
+          {
+            "name": "Negative lithium plating concentration [mol.m-3]",
+            "state_slice_ranges": [
+              [
+                142,
+                147
+              ]
+            ],
+            "concatenated_row_range": [
+              142,
+              147
+            ]
+          },
+          {
+            "name": "Negative dead lithium concentration [mol.m-3]",
+            "state_slice_ranges": [
+              [
+                147,
+                152
+              ]
+            ],
+            "concatenated_row_range": [
+              147,
+              152
+            ]
+          }
+        ]
+      },
+      "candidate_rhs": {
+        "state_row_range": [
+          0,
+          152
+        ],
+        "concatenated_row_count": 152,
+        "mapping_order_by_y_slices": [
+          "Discharge capacity [A.h]",
+          "Throughput capacity [A.h]",
+          "Negative particle crack length [m]",
+          "Loss of lithium due to loss of active material in negative electrode [mol]",
+          "Negative electrode active material volume fraction",
+          "Loss of lithium due to loss of active material in positive electrode [mol]",
+          "Positive electrode active material volume fraction",
+          "Negative particle concentration [mol.m-3]",
+          "Positive particle concentration [mol.m-3]",
+          "Porosity times concentration [mol.m-3]",
+          "Negative SEI concentration [mol.m-3]",
+          "Negative SEI on cracks concentration [mol.m-3]",
+          "Negative lithium plating concentration [mol.m-3]",
+          "Negative dead lithium concentration [mol.m-3]"
+        ],
+        "rows": [
+          {
+            "name": "Discharge capacity [A.h]",
+            "state_slice_ranges": [
+              [
+                0,
+                1
+              ]
+            ],
+            "concatenated_row_range": [
+              0,
+              1
+            ]
+          },
+          {
+            "name": "Throughput capacity [A.h]",
+            "state_slice_ranges": [
+              [
+                1,
+                2
+              ]
+            ],
+            "concatenated_row_range": [
+              1,
+              2
+            ]
+          },
+          {
+            "name": "Negative particle crack length [m]",
+            "state_slice_ranges": [
+              [
+                2,
+                7
+              ]
+            ],
+            "concatenated_row_range": [
+              2,
+              7
+            ]
+          },
+          {
+            "name": "Loss of lithium due to loss of active material in negative electrode [mol]",
+            "state_slice_ranges": [
+              [
+                7,
+                8
+              ]
+            ],
+            "concatenated_row_range": [
+              7,
+              8
+            ]
+          },
+          {
+            "name": "Negative electrode active material volume fraction",
+            "state_slice_ranges": [
+              [
+                8,
+                13
+              ]
+            ],
+            "concatenated_row_range": [
+              8,
+              13
+            ]
+          },
+          {
+            "name": "Loss of lithium due to loss of active material in positive electrode [mol]",
+            "state_slice_ranges": [
+              [
+                13,
+                14
+              ]
+            ],
+            "concatenated_row_range": [
+              13,
+              14
+            ]
+          },
+          {
+            "name": "Positive electrode active material volume fraction",
+            "state_slice_ranges": [
+              [
+                14,
+                19
+              ]
+            ],
+            "concatenated_row_range": [
+              14,
+              19
+            ]
+          },
+          {
+            "name": "Negative particle concentration [mol.m-3]",
+            "state_slice_ranges": [
+              [
+                19,
+                69
+              ]
+            ],
+            "concatenated_row_range": [
+              19,
+              69
+            ]
+          },
+          {
+            "name": "Positive particle concentration [mol.m-3]",
+            "state_slice_ranges": [
+              [
+                69,
+                119
+              ]
+            ],
+            "concatenated_row_range": [
+              69,
+              119
+            ]
+          },
+          {
+            "name": "Porosity times concentration [mol.m-3]",
+            "state_slice_ranges": [
+              [
+                119,
+                132
+              ]
+            ],
+            "concatenated_row_range": [
+              119,
+              132
+            ]
+          },
+          {
+            "name": "Negative SEI concentration [mol.m-3]",
+            "state_slice_ranges": [
+              [
+                132,
+                137
+              ]
+            ],
+            "concatenated_row_range": [
+              132,
+              137
+            ]
+          },
+          {
+            "name": "Negative SEI on cracks concentration [mol.m-3]",
+            "state_slice_ranges": [
+              [
+                137,
+                142
+              ]
+            ],
+            "concatenated_row_range": [
+              137,
+              142
+            ]
+          },
+          {
+            "name": "Negative lithium plating concentration [mol.m-3]",
+            "state_slice_ranges": [
+              [
+                142,
+                147
+              ]
+            ],
+            "concatenated_row_range": [
+              142,
+              147
+            ]
+          },
+          {
+            "name": "Negative dead lithium concentration [mol.m-3]",
+            "state_slice_ranges": [
+              [
+                147,
+                152
+              ]
+            ],
+            "concatenated_row_range": [
+              147,
+              152
+            ]
+          }
+        ]
+      },
+      "baseline_algebraic": {
+        "state_row_range": [
+          152,
+          185
+        ],
+        "concatenated_row_count": 33,
+        "mapping_order_by_y_slices": [
+          "Total negative electrode interfacial current density variable [A.m-2]",
+          "Total positive electrode interfacial current density variable [A.m-2]",
+          "Negative electrode potential [V]",
+          "Positive electrode potential [V]",
+          "Electrolyte potential [V]"
+        ],
+        "rows": [
+          {
+            "name": "Total negative electrode interfacial current density variable [A.m-2]",
+            "state_slice_ranges": [
+              [
+                152,
+                157
+              ]
+            ],
+            "concatenated_row_range": [
+              0,
+              5
+            ]
+          },
+          {
+            "name": "Total positive electrode interfacial current density variable [A.m-2]",
+            "state_slice_ranges": [
+              [
+                157,
+                162
+              ]
+            ],
+            "concatenated_row_range": [
+              5,
+              10
+            ]
+          },
+          {
+            "name": "Negative electrode potential [V]",
+            "state_slice_ranges": [
+              [
+                162,
+                167
+              ]
+            ],
+            "concatenated_row_range": [
+              10,
+              15
+            ]
+          },
+          {
+            "name": "Positive electrode potential [V]",
+            "state_slice_ranges": [
+              [
+                167,
+                172
+              ]
+            ],
+            "concatenated_row_range": [
+              15,
+              20
+            ]
+          },
+          {
+            "name": "Electrolyte potential [V]",
+            "state_slice_ranges": [
+              [
+                172,
+                185
+              ]
+            ],
+            "concatenated_row_range": [
+              20,
+              33
+            ]
+          }
+        ]
+      },
+      "candidate_algebraic": {
+        "state_row_range": [
+          152,
+          180
+        ],
+        "concatenated_row_count": 28,
+        "mapping_order_by_y_slices": [
+          "Total negative electrode interfacial current density variable [A.m-2]",
+          "Negative electrode potential [V]",
+          "Positive electrode potential [V]",
+          "Electrolyte potential [V]"
+        ],
+        "rows": [
+          {
+            "name": "Total negative electrode interfacial current density variable [A.m-2]",
+            "state_slice_ranges": [
+              [
+                152,
+                157
+              ]
+            ],
+            "concatenated_row_range": [
+              0,
+              5
+            ]
+          },
+          {
+            "name": "Negative electrode potential [V]",
+            "state_slice_ranges": [
+              [
+                157,
+                162
+              ]
+            ],
+            "concatenated_row_range": [
+              5,
+              10
+            ]
+          },
+          {
+            "name": "Positive electrode potential [V]",
+            "state_slice_ranges": [
+              [
+                162,
+                167
+              ]
+            ],
+            "concatenated_row_range": [
+              10,
+              15
+            ]
+          },
+          {
+            "name": "Electrolyte potential [V]",
+            "state_slice_ranges": [
+              [
+                167,
+                180
+              ]
+            ],
+            "concatenated_row_range": [
+              15,
+              28
+            ]
+          }
+        ]
+      }
+    },
+    "dependency_checks": {
+      "baseline_rhs": {
+        "checked_equation_count": 14,
+        "statevector_node_count": 348,
+        "unique_state_index_count": 176,
+        "removed_positive_jtot_dependency": false,
+        "equations": [
+          {
+            "name": "Discharge capacity [A.h]",
+            "statevector_nodes": 0,
+            "unique_state_indices": 0
+          },
+          {
+            "name": "Throughput capacity [A.h]",
+            "statevector_nodes": 0,
+            "unique_state_indices": 0
+          },
+          {
+            "name": "Negative particle crack length [m]",
+            "statevector_nodes": 5,
+            "unique_state_indices": 55
+          },
+          {
+            "name": "Loss of lithium due to loss of active material in negative electrode [mol]",
+            "statevector_nodes": 5,
+            "unique_state_indices": 50
+          },
+          {
+            "name": "Negative electrode active material volume fraction",
+            "statevector_nodes": 4,
+            "unique_state_indices": 50
+          },
+          {
+            "name": "Loss of lithium due to loss of active material in positive electrode [mol]",
+            "statevector_nodes": 5,
+            "unique_state_indices": 50
+          },
+          {
+            "name": "Positive electrode active material volume fraction",
+            "statevector_nodes": 4,
+            "unique_state_indices": 50
+          },
+          {
+            "name": "Negative particle concentration [mol.m-3]",
+            "statevector_nodes": 40,
+            "unique_state_indices": 95
+          },
+          {
+            "name": "Positive particle concentration [mol.m-3]",
+            "statevector_nodes": 25,
+            "unique_state_indices": 65
+          },
+          {
+            "name": "Porosity times concentration [mol.m-3]",
+            "statevector_nodes": 222,
+            "unique_state_indices": 176
+          },
+          {
+            "name": "Negative SEI concentration [mol.m-3]",
+            "statevector_nodes": 5,
+            "unique_state_indices": 20
+          },
+          {
+            "name": "Negative SEI on cracks concentration [mol.m-3]",
+            "statevector_nodes": 7,
+            "unique_state_indices": 25
+          },
+          {
+            "name": "Negative lithium plating concentration [mol.m-3]",
+            "statevector_nodes": 23,
+            "unique_state_indices": 45
+          },
+          {
+            "name": "Negative dead lithium concentration [mol.m-3]",
+            "statevector_nodes": 3,
+            "unique_state_indices": 15
+          }
+        ]
+      },
+      "baseline_algebraic": {
+        "checked_equation_count": 4,
+        "statevector_node_count": 315,
+        "unique_state_index_count": 176,
+        "removed_positive_jtot_dependency": false,
+        "equations": [
+          {
+            "name": "Total negative electrode interfacial current density variable [A.m-2]",
+            "statevector_nodes": 66,
+            "unique_state_indices": 100
+          },
+          {
+            "name": "Negative electrode potential [V]",
+            "statevector_nodes": 86,
+            "unique_state_indices": 100
+          },
+          {
+            "name": "Positive electrode potential [V]",
+            "statevector_nodes": 18,
+            "unique_state_indices": 70
+          },
+          {
+            "name": "Electrolyte potential [V]",
+            "statevector_nodes": 145,
+            "unique_state_indices": 176
+          }
+        ]
+      },
+      "candidate_rhs": {
+        "checked_equation_count": 14,
+        "statevector_node_count": 348,
+        "unique_state_index_count": 176,
+        "removed_positive_jtot_dependency": false,
+        "equations": [
+          {
+            "name": "Discharge capacity [A.h]",
+            "statevector_nodes": 0,
+            "unique_state_indices": 0
+          },
+          {
+            "name": "Throughput capacity [A.h]",
+            "statevector_nodes": 0,
+            "unique_state_indices": 0
+          },
+          {
+            "name": "Negative particle crack length [m]",
+            "statevector_nodes": 5,
+            "unique_state_indices": 55
+          },
+          {
+            "name": "Loss of lithium due to loss of active material in negative electrode [mol]",
+            "statevector_nodes": 5,
+            "unique_state_indices": 50
+          },
+          {
+            "name": "Negative electrode active material volume fraction",
+            "statevector_nodes": 4,
+            "unique_state_indices": 50
+          },
+          {
+            "name": "Loss of lithium due to loss of active material in positive electrode [mol]",
+            "statevector_nodes": 5,
+            "unique_state_indices": 50
+          },
+          {
+            "name": "Positive electrode active material volume fraction",
+            "statevector_nodes": 4,
+            "unique_state_indices": 50
+          },
+          {
+            "name": "Negative particle concentration [mol.m-3]",
+            "statevector_nodes": 40,
+            "unique_state_indices": 95
+          },
+          {
+            "name": "Positive particle concentration [mol.m-3]",
+            "statevector_nodes": 25,
+            "unique_state_indices": 65
+          },
+          {
+            "name": "Porosity times concentration [mol.m-3]",
+            "statevector_nodes": 222,
+            "unique_state_indices": 176
+          },
+          {
+            "name": "Negative SEI concentration [mol.m-3]",
+            "statevector_nodes": 5,
+            "unique_state_indices": 20
+          },
+          {
+            "name": "Negative SEI on cracks concentration [mol.m-3]",
+            "statevector_nodes": 7,
+            "unique_state_indices": 25
+          },
+          {
+            "name": "Negative lithium plating concentration [mol.m-3]",
+            "statevector_nodes": 23,
+            "unique_state_indices": 45
+          },
+          {
+            "name": "Negative dead lithium concentration [mol.m-3]",
+            "statevector_nodes": 3,
+            "unique_state_indices": 15
+          }
+        ]
+      },
+      "candidate_algebraic": {
+        "checked_equation_count": 4,
+        "statevector_node_count": 315,
+        "unique_state_index_count": 176,
+        "removed_positive_jtot_dependency": false,
+        "equations": [
+          {
+            "name": "Total negative electrode interfacial current density variable [A.m-2]",
+            "statevector_nodes": 66,
+            "unique_state_indices": 100
+          },
+          {
+            "name": "Negative electrode potential [V]",
+            "statevector_nodes": 86,
+            "unique_state_indices": 100
+          },
+          {
+            "name": "Positive electrode potential [V]",
+            "statevector_nodes": 18,
+            "unique_state_indices": 70
+          },
+          {
+            "name": "Electrolyte potential [V]",
+            "statevector_nodes": 145,
+            "unique_state_indices": 176
+          }
+        ]
+      }
+    },
+    "removed_positive_jtot_algebraic_rows": [
+      5,
+      6,
+      7,
+      8,
+      9
+    ],
+    "retained_baseline_algebraic_rows": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      29,
+      30,
+      31,
+      32
+    ]
+  },
+  "rhs_comparison": {
+    "shape": [
+      152
+    ],
+    "exact": true,
+    "max_abs_difference": 0.0,
+    "baseline": {
+      "size": 152,
+      "finite_count": 152,
+      "nonfinite_count": 0,
+      "minimum": -16.610168863070395,
+      "maximum": 50.31264558735168,
+      "max_abs": 50.31264558735168,
+      "values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        -0.0,
+        -0.0,
+        -0.0,
+        -0.0,
+        -0.0,
+        -0.0,
+        3.0930993089585545e-36,
+        -0.0,
+        -0.0,
+        -6.11138905355978e-39,
+        -2.52534268600155e-35,
+        -6.496360699741873e-35,
+        8.136242362305486e-05,
+        8.137315841800016e-05,
+        8.121881791912851e-05,
+        8.031057927888752e-05,
+        7.71000190813202e-05,
+        6.829802773476338e-05,
+        4.8800609024169116e-05,
+        1.4743816872493561e-05,
+        -2.8544813731968394e-05,
+        -6.0733917226612557e-05,
+        8.394524686853398e-05,
+        8.400552346916476e-05,
+        8.394400205057707e-05,
+        8.314869680114807e-05,
+        8.000234168593193e-05,
+        7.104617929383249e-05,
+        5.085416732200632e-05,
+        1.5187025075947912e-05,
+        -3.055496140570451e-05,
+        -6.484643494546615e-05,
+        8.959162578579076e-05,
+        8.975701481571493e-05,
+        8.989302780452117e-05,
+        8.934063751264423e-05,
+        8.634155421290612e-05,
+        7.70839029029648e-05,
+        5.545458740792119e-05,
+        1.637688310996403e-05,
+        -3.466335413539331e-05,
+        -7.357125314123762e-05,
+        9.926477922415886e-05,
+        9.95768764894045e-05,
+        9.997803826801205e-05,
+        9.972127020670912e-05,
+        9.681838498298273e-05,
+        8.692148556262757e-05,
+        6.289707936740421e-05,
+        1.8412245090879516e-05,
+        -4.09156462182534e-05,
+        -8.693801547536783e-05,
+        0.00011263029584911041,
+        0.00011262750500272995,
+        0.00011223733245258405,
+        0.00011040041843947514,
+        0.00010476951977827909,
+        9.085144636779754e-05,
+        6.20229770011198e-05,
+        1.3481301573447287e-05,
+        -4.70531721577383e-05,
+        -9.09531715432858e-05,
+        2.2246065703076924e-07,
+        2.2245223232561715e-07,
+        2.224567772322459e-07,
+        2.2245786777006175e-07,
+        2.2245848179914702e-07,
+        2.2245304239288e-07,
+        2.2245763873010058e-07,
+        2.2245803988757467e-07,
+        2.2245284379480873e-07,
+        2.2245540577154273e-07,
+        1.341633952874154e-07,
+        1.3421394350540573e-07,
+        1.341866740719805e-07,
+        1.3419288174783401e-07,
+        1.3420496636273838e-07,
+        1.3419644604513195e-07,
+        1.341845233808683e-07,
+        1.3420963145290155e-07,
+        1.3417983704599526e-07,
+        1.3420193262629906e-07,
+        -2.1082811107097684e-09,
+        -2.125130510195964e-09,
+        -2.11604070257842e-09,
+        -2.1202350765614806e-09,
+        -2.1148068002649065e-09,
+        -2.1194600392150803e-09,
+        -2.120006037320806e-09,
+        -2.120407194807546e-09,
+        -2.1152111056598606e-09,
+        -2.123141366113679e-09,
+        -1.3613888375567435e-07,
+        -1.3615573314877133e-07,
+        -1.3615362697466475e-07,
+        -1.3616000242073903e-07,
+        -1.3615580220379027e-07,
+        -1.3615540912218222e-07,
+        -1.361551361233194e-07,
+        -1.3616051877559651e-07,
+        -1.3615043374338528e-07,
+        -1.3615598455284937e-07,
+        -2.183912513489767e-07,
+        -2.183828266544376e-07,
+        -2.1838038792713394e-07,
+        -2.183665465015883e-07,
+        -2.1838641750819649e-07,
+        -2.1837245780009079e-07,
+        -2.1837650813424388e-07,
+        -2.1837650813450233e-07,
+        -2.183765081347979e-07,
+        -2.183748127020605e-07,
+        2.22443315264095e-07,
+        2.1779775278926461e-07,
+        2.0167196265502736e-07,
+        1.5744940497852087e-07,
+        7.005258114442612e-08,
+        7.085452070855091e-08,
+        6.319029591499308e-08,
+        5.535594865709026e-08,
+        3.4275516256525146e-08,
+        -7.173440715851128e-08,
+        -2.2420101738816195e-07,
+        -3.7071925704278997e-07,
+        -4.597776617150597e-07,
+        1.5385733975021418e-07,
+        1.5410027759114444e-07,
+        1.545123786689249e-07,
+        1.549509148575271e-07,
+        1.5521695950488512e-07,
+        2.5027865432351626e-06,
+        2.502021387529862e-06,
+        2.494332153078679e-06,
+        2.4657971493460073e-06,
+        2.391698800185259e-06,
+        50.31264558735168,
+        45.575002501290555,
+        35.03200151924251,
+        16.133897381811625,
+        -16.610168863070395,
+        0.07610426223360418,
+        0.07985567042276669,
+        0.08811324464385746,
+        0.10269338233781211,
+        0.1275669300073251
+      ]
+    },
+    "candidate": {
+      "size": 152,
+      "finite_count": 152,
+      "nonfinite_count": 0,
+      "minimum": -16.610168863070395,
+      "maximum": 50.31264558735168,
+      "max_abs": 50.31264558735168,
+      "values": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        -0.0,
+        -0.0,
+        -0.0,
+        -0.0,
+        -0.0,
+        -0.0,
+        3.0930993089585545e-36,
+        -0.0,
+        -0.0,
+        -6.11138905355978e-39,
+        -2.52534268600155e-35,
+        -6.496360699741873e-35,
+        8.136242362305486e-05,
+        8.137315841800016e-05,
+        8.121881791912851e-05,
+        8.031057927888752e-05,
+        7.71000190813202e-05,
+        6.829802773476338e-05,
+        4.8800609024169116e-05,
+        1.4743816872493561e-05,
+        -2.8544813731968394e-05,
+        -6.0733917226612557e-05,
+        8.394524686853398e-05,
+        8.400552346916476e-05,
+        8.394400205057707e-05,
+        8.314869680114807e-05,
+        8.000234168593193e-05,
+        7.104617929383249e-05,
+        5.085416732200632e-05,
+        1.5187025075947912e-05,
+        -3.055496140570451e-05,
+        -6.484643494546615e-05,
+        8.959162578579076e-05,
+        8.975701481571493e-05,
+        8.989302780452117e-05,
+        8.934063751264423e-05,
+        8.634155421290612e-05,
+        7.70839029029648e-05,
+        5.545458740792119e-05,
+        1.637688310996403e-05,
+        -3.466335413539331e-05,
+        -7.357125314123762e-05,
+        9.926477922415886e-05,
+        9.95768764894045e-05,
+        9.997803826801205e-05,
+        9.972127020670912e-05,
+        9.681838498298273e-05,
+        8.692148556262757e-05,
+        6.289707936740421e-05,
+        1.8412245090879516e-05,
+        -4.09156462182534e-05,
+        -8.693801547536783e-05,
+        0.00011263029584911041,
+        0.00011262750500272995,
+        0.00011223733245258405,
+        0.00011040041843947514,
+        0.00010476951977827909,
+        9.085144636779754e-05,
+        6.20229770011198e-05,
+        1.3481301573447287e-05,
+        -4.70531721577383e-05,
+        -9.09531715432858e-05,
+        2.2246065703076924e-07,
+        2.2245223232561715e-07,
+        2.224567772322459e-07,
+        2.2245786777006175e-07,
+        2.2245848179914702e-07,
+        2.2245304239288e-07,
+        2.2245763873010058e-07,
+        2.2245803988757467e-07,
+        2.2245284379480873e-07,
+        2.2245540577154273e-07,
+        1.341633952874154e-07,
+        1.3421394350540573e-07,
+        1.341866740719805e-07,
+        1.3419288174783401e-07,
+        1.3420496636273838e-07,
+        1.3419644604513195e-07,
+        1.341845233808683e-07,
+        1.3420963145290155e-07,
+        1.3417983704599526e-07,
+        1.3420193262629906e-07,
+        -2.1082811107097684e-09,
+        -2.125130510195964e-09,
+        -2.11604070257842e-09,
+        -2.1202350765614806e-09,
+        -2.1148068002649065e-09,
+        -2.1194600392150803e-09,
+        -2.120006037320806e-09,
+        -2.120407194807546e-09,
+        -2.1152111056598606e-09,
+        -2.123141366113679e-09,
+        -1.3613888375567435e-07,
+        -1.3615573314877133e-07,
+        -1.3615362697466475e-07,
+        -1.3616000242073903e-07,
+        -1.3615580220379027e-07,
+        -1.3615540912218222e-07,
+        -1.361551361233194e-07,
+        -1.3616051877559651e-07,
+        -1.3615043374338528e-07,
+        -1.3615598455284937e-07,
+        -2.183912513489767e-07,
+        -2.183828266544376e-07,
+        -2.1838038792713394e-07,
+        -2.183665465015883e-07,
+        -2.1838641750819649e-07,
+        -2.1837245780009079e-07,
+        -2.1837650813424388e-07,
+        -2.1837650813450233e-07,
+        -2.183765081347979e-07,
+        -2.183748127020605e-07,
+        2.22443315264095e-07,
+        2.1779775278926461e-07,
+        2.0167196265502736e-07,
+        1.5744940497852087e-07,
+        7.005258114442612e-08,
+        7.085452070855091e-08,
+        6.319029591499308e-08,
+        5.535594865709026e-08,
+        3.4275516256525146e-08,
+        -7.173440715851128e-08,
+        -2.2420101738816195e-07,
+        -3.7071925704278997e-07,
+        -4.597776617150597e-07,
+        1.5385733975021418e-07,
+        1.5410027759114444e-07,
+        1.545123786689249e-07,
+        1.549509148575271e-07,
+        1.5521695950488512e-07,
+        2.5027865432351626e-06,
+        2.502021387529862e-06,
+        2.494332153078679e-06,
+        2.4657971493460073e-06,
+        2.391698800185259e-06,
+        50.31264558735168,
+        45.575002501290555,
+        35.03200151924251,
+        16.133897381811625,
+        -16.610168863070395,
+        0.07610426223360418,
+        0.07985567042276669,
+        0.08811324464385746,
+        0.10269338233781211,
+        0.1275669300073251
+      ]
+    }
+  },
+  "rhs_semantics": "processed_differential_equation_rhs_not_ode_residual",
+  "retained_algebraic_comparison": {
+    "shape": [
+      28
+    ],
+    "exact": true,
+    "max_abs_difference": 0.0,
+    "baseline": {
+      "size": 28,
+      "finite_count": 28,
+      "nonfinite_count": 0,
+      "minimum": -4.304102213525951e-12,
+      "maximum": 6.74330946873041e-13,
+      "max_abs": 4.304102213525951e-12,
+      "values": [
+        2.0816681711721685e-17,
+        1.8735013540549517e-16,
+        -1.0842021724855044e-16,
+        -1.9081958235744878e-17,
+        -4.304102213525951e-12,
+        -1.6263032587282567e-19,
+        -1.3823577699190182e-18,
+        8.300922883092143e-19,
+        -4.0657581468206416e-20,
+        3.31633321064978e-14,
+        -4.59239451208824e-13,
+        3.740476556420534e-13,
+        6.74330946873041e-13,
+        -3.8790980383352977e-13,
+        -4.936061122015091e-14,
+        -8.847089727481716e-17,
+        1.4533730122168187e-16,
+        -9.081887260460608e-17,
+        2.0847852524180643e-16,
+        -3.34822230704801e-14,
+        5.264000398809104e-16,
+        -3.652539035269573e-15,
+        3.3866603775126494e-15,
+        1.9070980688748462e-13,
+        -1.816253310943372e-13,
+        -1.9047675209832493e-13,
+        1.9217844004527918e-13,
+        -1.625740490038101e-13
+      ]
+    },
+    "candidate": {
+      "size": 28,
+      "finite_count": 28,
+      "nonfinite_count": 0,
+      "minimum": -4.304102213525951e-12,
+      "maximum": 6.74330946873041e-13,
+      "max_abs": 4.304102213525951e-12,
+      "values": [
+        2.0816681711721685e-17,
+        1.8735013540549517e-16,
+        -1.0842021724855044e-16,
+        -1.9081958235744878e-17,
+        -4.304102213525951e-12,
+        -1.6263032587282567e-19,
+        -1.3823577699190182e-18,
+        8.300922883092143e-19,
+        -4.0657581468206416e-20,
+        3.31633321064978e-14,
+        -4.59239451208824e-13,
+        3.740476556420534e-13,
+        6.74330946873041e-13,
+        -3.8790980383352977e-13,
+        -4.936061122015091e-14,
+        -8.847089727481716e-17,
+        1.4533730122168187e-16,
+        -9.081887260460608e-17,
+        2.0847852524180643e-16,
+        -3.34822230704801e-14,
+        5.264000398809104e-16,
+        -3.652539035269573e-15,
+        3.3866603775126494e-15,
+        1.9070980688748462e-13,
+        -1.816253310943372e-13,
+        -1.9047675209832493e-13,
+        1.9217844004527918e-13,
+        -1.625740490038101e-13
+      ]
+    }
+  },
+  "positive_outputs": {
+    "candidate_jtot_alias_vs_baseline_main_current": {
+      "shape": [
+        5
+      ],
+      "exact": true,
+      "max_abs_difference": 0.0,
+      "baseline": {
+        "size": 5,
+        "finite_count": 5,
+        "nonfinite_count": 0,
+        "minimum": -0.001094112484795118,
+        "maximum": 0.0010740476126399915,
+        "max_abs": 0.001094112484795118,
+        "values": [
+          -0.001094112484795118,
+          -0.0006600182554903849,
+          1.0424290620264813e-05,
+          0.0006696588189742007,
+          0.0010740476126399915
+        ]
+      },
+      "candidate": {
+        "size": 5,
+        "finite_count": 5,
+        "nonfinite_count": 0,
+        "minimum": -0.001094112484795118,
+        "maximum": 0.0010740476126399915,
+        "max_abs": 0.001094112484795118,
+        "values": [
+          -0.001094112484795118,
+          -0.0006600182554903849,
+          1.0424290620264813e-05,
+          0.0006696588189742007,
+          0.0010740476126399915
+        ]
+      }
+    },
+    "x_averaged_total_current_definition": {
+      "shape": [
+        1
+      ],
+      "exact": true,
+      "max_abs_difference": 0.0,
+      "baseline": {
+        "size": 1,
+        "finite_count": 1,
+        "nonfinite_count": 0,
+        "minimum": 0.0,
+        "maximum": 0.0,
+        "max_abs": 0.0,
+        "values": [
+          0.0
+        ]
+      },
+      "candidate": {
+        "size": 1,
+        "finite_count": 1,
+        "nonfinite_count": 0,
+        "minimum": 0.0,
+        "maximum": 0.0,
+        "max_abs": 0.0,
+        "values": [
+          0.0
+        ]
+      }
+    },
+    "positive_surface_area": {
+      "strictly_positive": true,
+      "baseline_minimum_m_inv": 567164.8979187012,
+      "candidate_minimum_m_inv": 567164.8979187012,
+      "baseline": {
+        "size": 5,
+        "finite_count": 5,
+        "nonfinite_count": 0,
+        "minimum": 567164.8979187012,
+        "maximum": 567164.8979187012,
+        "max_abs": 567164.8979187012,
+        "values": [
+          567164.8979187012,
+          567164.8979187012,
+          567164.8979187012,
+          567164.8979187012,
+          567164.8979187012
+        ]
+      },
+      "candidate": {
+        "size": 5,
+        "finite_count": 5,
+        "nonfinite_count": 0,
+        "minimum": 567164.8979187012,
+        "maximum": 567164.8979187012,
+        "max_abs": 567164.8979187012,
+        "values": [
+          567164.8979187012,
+          567164.8979187012,
+          567164.8979187012,
+          567164.8979187012,
+          567164.8979187012
+        ]
+      },
+      "comparison": {
+        "shape": [
+          5
+        ],
+        "exact": true,
+        "max_abs_difference": 0.0,
+        "baseline": {
+          "size": 5,
+          "finite_count": 5,
+          "nonfinite_count": 0,
+          "minimum": 567164.8979187012,
+          "maximum": 567164.8979187012,
+          "max_abs": 567164.8979187012,
+          "values": [
+            567164.8979187012,
+            567164.8979187012,
+            567164.8979187012,
+            567164.8979187012,
+            567164.8979187012
+          ]
+        },
+        "candidate": {
+          "size": 5,
+          "finite_count": 5,
+          "nonfinite_count": 0,
+          "minimum": 567164.8979187012,
+          "maximum": 567164.8979187012,
+          "max_abs": 567164.8979187012,
+          "values": [
+            567164.8979187012,
+            567164.8979187012,
+            567164.8979187012,
+            567164.8979187012,
+            567164.8979187012
+          ]
+        }
+      }
+    }
+  },
+  "comparison_scope": "one captured native returned y row; static Symbol evaluation only; not full-domain equivalence or complete RPT acceptance",
+  "operations": {
+    "baseline_rhs_evaluation_count": 1,
+    "baseline_algebraic_evaluation_count": 1,
+    "candidate_rhs_evaluation_count": 1,
+    "candidate_algebraic_evaluation_count": 1,
+    "solve_count": 0,
+    "initial_condition_solve_count": 0,
+    "jacobian_build_count": 0
+  },
+  "parameter_truth_available": false,
+  "verdict_emitted": false,
+  "failed_Newton_state_claimed": false,
+  "source_matched": false,
+  "full_domain_equivalence_claimed": false,
+  "candidate_equivalence_established": false,
+  "complete_rpt_claimed": false,
+  "state_modified": false
+}

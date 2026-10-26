@@ -1,0 +1,69 @@
+{
+  "status": "audit_completed",
+  "reconstruction_attempts": 2,
+  "case_comparison_attempts": 1,
+  "ode_solves": 0,
+  "algebraic_solves": 0,
+  "consistent_initialisation_solves": 0,
+  "rpt_batch_attempts": 0,
+  "m_cycle_attempts": 0,
+  "retry_or_replacement_attempts": 0,
+  "native_compilations": 0,
+  "training": 0,
+  "state_resumed": false,
+  "source_matched": false,
+  "parameter_truth_available": false,
+  "verdict_emitted": false,
+  "baseline_reconstruction": {
+    "original_batch_steps_reconstructed": 4,
+    "selected_step_number": 2,
+    "positive_current_candidate": false,
+    "discretised_step_models": 3,
+    "experiment_uses_unified_model": false,
+    "step_start_time_s": 2888.6627013349507,
+    "source_initial_conditions_replayed": false,
+    "native_checkpoint_loaded": false,
+    "integrator_called": false,
+    "consistent_initialisation_solved": false,
+    "negative_ocp_function": "original_lg_mj1_spec",
+    "constant_ocp_evaluation": "original",
+    "state_dependent_ocp_evaluation": "original",
+    "inputs": {
+      "Joule MJ1 accessible electrode domain fraction": 0.9993969301228492,
+      "start time": 2888.6627013349507
+    },
+    "var_pts": {
+      "x_n": 5,
+      "x_s": 3,
+      "x_p": 5,
+      "r_n": 10,
+      "r_p": 10
+    }
+  },
+  "candidate_reconstruction": {
+    "original_batch_steps_reconstructed": 4,
+    "selected_step_number": 2,
+    "positive_current_candidate": true,
+    "discretised_step_models": 3,
+    "experiment_uses_unified_model": false,
+    "step_start_time_s": 2888.6627013349507,
+    "source_initial_conditions_replayed": false,
+    "native_checkpoint_loaded": false,
+    "integrator_called": false,
+    "consistent_initialisation_solved": false,
+    "negative_ocp_function": "original_lg_mj1_spec",
+    "constant_ocp_evaluation": "original",
+    "state_dependent_ocp_evaluation": "original",
+    "inputs": {
+      "Joule MJ1 accessible electrode domain fraction": 0.9993969301228492,
+      "start time": 2888.6627013349507
+    },
+    "var_pts": {
+      "x_n": 5,
+      "x_s": 3,
+      "x_p": 5,
+      "r_n": 10,
+      "r_p": 10
+    }
+  }
+}
