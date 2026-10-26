@@ -1019,8 +1019,11 @@
         "source": "Explicit user approval call_11f81885d43f436d806f99cc04a51d76,2026-10-26 Asia/Shanghai",
         "scope": "Develop candidate single-batch entry,contract and fake regression only;39065 accepted batch0 to positive-current candidate batch1,max4 steps. Installed26.4.3/0.6.0 IDAKLU36 defaults and original OCP/physical gates. Existing variable-name/identity IC mapping,no raw truncation or failed-row continuation.0actual DFN construction/evaluation/integration/IC/native compilation/training;new numerical budget separately required."
       },
-      "execution_approved": false,
-      "authorization": null,
+      "execution_approved": true,
+      "authorization": {
+        "source": "Explicit user approval call_3ca17f02270b452a8442473ac63c3757,2026-10-26 Asia/Shanghai",
+        "scope": "One independent CPUcompute/c10/4CPU/24h/no-requeue candidate batch1 run,max96 allocated core-hours,from SHA-bound39065 accepted batch0,max4steps. Include existing checkpoint deserialisation,factories,physical state/boundary mapping and initial-state audit,original calc_ic=true and batch integration. Only positive local auxiliary-current elimination;preserve negative distributed film,installed IDAKLU36 defaults/0.33,original OCP,rtol1e-7/atol1e-12,mesh/11D/7D/hidden state/prior/2e-9mol gate.185-to180 changes WRMS geometry,no precision equivalence presumed. First mapping/solver failure stops,no state/time repair,tuning,retry/replacement/training.0baseline control integration/fullRPT/M/native compilation,no39391 or historical budget reuse;success does not switch production solver or release laterM."
+      },
       "budget_consumed": false,
       "base_derivative_context_contract": "configs/joule_mj1_7d_rpt_derivative_context.json",
       "base_derivative_context_contract_sha256": "f291dcd0130d5d440a597765cd4ea09d38659edfac7ba138f897c258aa81d56c",
