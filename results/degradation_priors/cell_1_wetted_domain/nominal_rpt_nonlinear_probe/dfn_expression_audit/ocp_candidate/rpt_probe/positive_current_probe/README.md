@@ -7,3 +7,5 @@
 状态通过既有润湿域helper导入。当前目标模型未离散，安装版PyBaMM实际按目标IC变量名读取源Solution.last_state；不截断原185维数组，不使用39359失败行。185→180会改变WRMS接受几何，39391单点静态相同不代表轨迹精度等价。
 
 运行后保留summary/source_manifest、必要状态/轨迹和终态审计；Git仅选择小型索引/报告，大数组和native检查点本机保留。准备与运行状态统一见上级[准备记录](../native_error_test_readiness.json)。
+
+当前金属体积计量方法已获开发批准并交付：V_Li从现有模型参数显式输入，净plated+dead体积有符号计入一次。新方法的[保存标量回放](metal_volume_replay.json)通过原账本门，但39392原判定不变；当前候选重验执行门仍false，尚无新积分或接受态。

@@ -1,6 +1,6 @@
 {
   "kind": "cell_1_native_error_test_observer_readiness",
-  "status": "positive_current_probe39392_forward_completed_boundary_rejected_budget_closed",
+  "status": "metal_volume_ledger_code_ready;candidate_revalidation_execution_unapproved",
   "method_approval": "explicit user approval call_01b7f0b8464b48dfa085111dad049027,2026-10-25 Asia/Shanghai",
   "contract": "configs/joule_mj1_7d_native_error_test.json",
   "source_verification": {
@@ -636,7 +636,7 @@
   },
   "last_RPT_capture_terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39303/terminal_audit.json",
   "next_method_decision": {
-    "status": "proposed_not_approved",
+    "status": "approved_code_delivered_execution_unapproved",
     "purpose": "align_bridge_metal_lithium_volume_with_existing_DFN_porosity",
     "evidence": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_probe/39392/boundary_volume_audit.json",
     "proposal": "Pass the already registered model Lithium metal partial molar volume into the boundary bridge and count signed net plated+dead moles once in solid displacement. Retain SEI-only EC consumption and all Li/EC/volume gates.",
@@ -646,7 +646,11 @@
       "retrospective39392 acceptance or failure-state continuation"
     ],
     "development_scope_if_approved": "bridge/boundary/forward plumbing plus scalar and component regressions only;0new DFN construction/evaluation/integration/IC/native compilation/training",
-    "new_numerical_execution_approved": false
+    "new_numerical_execution_approved": false,
+    "method_authorization": {
+      "source": "Explicit user approval call_25474523d8e14a1da2286c423458a97b,2026-10-27 Asia/Shanghai",
+      "scope": "Method/code development only. Pass existing model Lithium metal partial molar volume to boundary bridge;count signed net plated+dead molar change once in solid displacement. EC remains SEI/crack-SEI only. Preserve volume1e-11m3/Li2e-9mol gates,prior/physical state/kinetics/OCP/solver.0new DFN construction/evaluation/integration/IC/native compilation/training,no revised39392 verdict or fabricated continuation. Update contracts/source provenance;new numerical budget separately required."
+    }
   },
   "nonlinear_diagnostic_readiness": {
     "date": "2026-10-26 Asia/Shanghai",
@@ -1396,6 +1400,85 @@
       "terminal_artifact_SHA256": "matched",
       "accepted_state_files": "none",
       "source_changes_this_phase": "none"
+    }
+  },
+  "metal_volume_accounting_readiness": {
+    "status": "ready_execution_unapproved",
+    "implementation_commit": "ffdc6a5",
+    "method": "signed_net_plated_dead_times_model_v_li",
+    "method_authorization": {
+      "source": "Explicit user approval call_25474523d8e14a1da2286c423458a97b,2026-10-27 Asia/Shanghai",
+      "scope": "Method/code development only. Pass existing model Lithium metal partial molar volume to boundary bridge;count signed net plated+dead molar change once in solid displacement. EC remains SEI/crack-SEI only. Preserve volume1e-11m3/Li2e-9mol gates,prior/physical state/kinetics/OCP/solver.0new DFN construction/evaluation/integration/IC/native compilation/training,no revised39392 verdict or fabricated continuation. Update contracts/source provenance;new numerical budget separately required."
+    },
+    "current_source_sha256": {
+      "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
+      "src/degradation/joule_mj1_wetted_domain.py": "ebe81f9033079c8c003f44d3a3e5444ef1d20c1fab42acab91016e2575efab12",
+      "src/degradation/joule_mj1_wetted_domain_forward.py": "582df8b7b475ad48b18c0c23f9c11caef8c87acc510abc93d4a7c1ddd3f8e8ba",
+      "scripts/joule_mj1_7d_rpt_diagnostic.py": "e07400298ae18c0ce1ab26f547e63c8e33e4e39310b0285311f52368095bf1a3",
+      "slurm/joule_mj1_7d_rpt_diagnostic.sbatch": "c9ae7a49c838635d71ef955d3a0f3c26f80aa87aa95282f31daa8e086531b9b6",
+      "src/degradation/joule_mj1_dryout_bridge.py": "545d4d5ac3bd64a1cc90ad512731184184c8a8cb4ec76082fe60e81051dcb581",
+      "src/degradation/joule_mj1_wetted_domain_boundary.py": "9294e9d3c823a6b40d334e88afccf57cf03cbca0e847686e44fda454cee0332b"
+    },
+    "historical_contract_archival": "positive_current_candidate.previous_rpt_probes retains closed39392 contract and executed source bindings. Current rpt_probe is a new unapproved method proposal,not restored39392 budget.",
+    "static_graph_sources": "39391 positive_current.py and wetted_domain.py remain exact;forward change only passes model V_Li to ledger. All three ledger source files plus entry/Slurm remain SHA-bound. No old manifest changed.",
+    "red": {
+      "core_component_command": "pytest -q tests/test_joule_mj1_dryout_bridge.py tests/test_joule_mj1_wetted_domain_boundary.py tests/test_joule_mj1_wetted_domain_forward.py",
+      "before_implementation_failed": 18,
+      "before_implementation_passed": 44,
+      "missing_behavior": "explicit V_Li argument and forward/boundary pass-through",
+      "source_registration_test_before_implementation_failed": 1
+    },
+    "green": {
+      "core_component_checks_passed": 62,
+      "diagnostic_component_document_checks_passed": 195,
+      "total_unique_checks_passed": 257,
+      "python_syntax": "passed",
+      "diff_check": "passed",
+      "legacy_transport_callers": "explicit model-parameter pass-through updated and syntax checked;not numerically run"
+    },
+    "saved_scalar_replay": {
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_probe/metal_volume_replay.json",
+      "historical_rule_reproduced_rejection": true,
+      "new_component_ledger_accepted": true,
+      "new_volume_residual_m3": 5.137555435766823e-15,
+      "unchanged_volume_tolerance_m3": 1e-11,
+      "EC_consumption_exactly_unchanged": true,
+      "old39392_artifact_SHA256_unchanged": true,
+      "new_DFN_construction_or_evaluation": 0,
+      "new_integration_or_IC_solves": 0,
+      "new_accepted_native_state_created": false
+    },
+    "readonly_c10_preflight": {
+      "scope": "in-memory authorization fixture for reader and empty solver only;main not called;real config unchanged",
+      "inherited_inputs": 13,
+      "new_inputs": 4,
+      "source_bindings": 7,
+      "IDAKLU_options": 36,
+      "nonlinear_convergence_coefficient": 0.33,
+      "rtol": 1e-07,
+      "atol": 1e-12,
+      "DFN_constructor_attempts": 0,
+      "checkpoint_deserialisations": 0,
+      "integration_or_IC_solves": 0,
+      "write_probe": "removed",
+      "free_bytes": 22634648567808,
+      "config_sha256": "412caaebb414887929f57615eb3d58bb63b380bda91e737d47fb6ba292405cad",
+      "actual_unapproved_CLI": "exit1 ValueError execution_approved;output_not_created"
+    },
+    "scientific_limits": [
+      "scalar ledger acceptance is not39392 acceptance or full trajectory verification",
+      "no fresh DFN model/equation evaluation or integration/IC in this phase",
+      "all prior/model/OCP/solver/hidden-state choices preserved;new metal ledger representation explicitly approved",
+      "complete nominal RPT,accepted continuation and7D inference remain incomplete"
+    ],
+    "retention": {
+      "new_formal_test": "tests/test_joule_mj1_dryout_bridge.py retained active",
+      "saved_scalar_report": "one small stable JSON beside the existing stage README",
+      "historical39392": "all source reports/logs/curves retained and unchanged",
+      "temporary_probes": "removed;unapproved output never created",
+      "new_directories": 0,
+      "root_user_document_compression": "preserved unstaged",
+      "unrelated_claude": "untouched"
     }
   }
 }

@@ -265,4 +265,10 @@ sbatch --job-name=mj1_native_nls --nodelist=c10 --time=24:00:00 \
 
 [39392结果](positive_current_probe/39392/README.md)登记c10/4CPU、FAILED/1:0、5秒，独立预算已关闭。候选四步均到达命名终止，随后固体位移与孔隙变化残差−8.31084e−10 m³超出原1e−11门，0接受续接态/整场RPT/M/重试。锂账残差小，不覆盖体积拒绝。
 
-[保存标量与源码审计](positive_current_probe/39392/boundary_volume_audit.json)定位到DFN含镀锂/死锂孔隙体积而bridge该项置0的迁移口径差异。登记V_Li乘净plated+dead增量约8.31089e−10 m³，计入后的纯算术余量5.14e−15 m³；未改模型、旧判定或恢复状态。下一步拟明确计入该金属固体体积，方法/代码开发须批准，尚无新的数值预算。
+[保存标量与源码审计](positive_current_probe/39392/boundary_volume_audit.json)定位到DFN含镀锂/死锂孔隙体积而bridge该项置0的迁移口径差异。登记V_Li乘净plated+dead增量约8.31089e−10 m³，计入后的纯算术余量5.14e−15 m³；未改模型、旧判定或恢复状态。该金属固体体积计量现已获开发批准并交付，尚无新的数值预算。
+
+## 金属锂固体体积计量（ffdc6a5交付，未新求解）
+
+bridge/boundary要求显式模型V_Li；forward与旧transport调用者均传入已注册参数，净plated+dead体积一次计入，EC规则/原守恒门不变。核心测试先18项RED后62项GREEN，另195项诊断/组件/文档检查通过；入口显式登记forward的ledger-only源变化，39391两份模型工厂源保持。
+
+[保存标量回放](positive_current_probe/metal_volume_replay.json)重现旧规则拒绝，新规则在原1e−11 m³门下通过，余量5.14e−15 m³且EC消费完全相同。原39392工件/拒绝未改，没有生成原生续接态。c10只读17输入/7源码/36选项和真实未批准CLI拒绝通过，0新DFN/积分/IC。新的候选重验须独立预算，见[准备记录](native_error_test_readiness.json)。
