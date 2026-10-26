@@ -1,0 +1,75 @@
+{
+  "kind": "cell_1_positive_current_static_audit_terminal_audit",
+  "slurm_job_id": "39390",
+  "execution_commit": "3c3ce67",
+  "slurm": {
+    "state": "FAILED",
+    "exit_code": "1:0",
+    "elapsed_seconds": 5,
+    "allocated_cpus": 4,
+    "allocated_cpu_seconds": 20,
+    "node": "c10",
+    "start_reported": "2026-10-26T22:07:37",
+    "end_reported": "2026-10-26T22:07:42",
+    "requeue": 0,
+    "restarts": 0,
+    "actual_cpu_seconds": null,
+    "peak_rss_bytes": null,
+    "stdout_bytes": 0,
+    "stderr_bytes": 0,
+    "accounting_timezone_verified": false,
+    "scontrol_after_terminal": "Invalid job id specified; sacct confirms terminal"
+  },
+  "budget_closed": true,
+  "unused_budget_reusable": false,
+  "scope": {
+    "reconstruction_attempts": 2,
+    "original_batch_steps_reconstructed_per_case": 4,
+    "discretised_step_models_per_case": 3,
+    "discretised_step_models_observed": 6,
+    "case_comparison_attempts": 1,
+    "saved_rows": 1,
+    "ode_solves": 0,
+    "algebraic_solves": 0,
+    "consistent_initialisation_solves": 0,
+    "rpt_batch_attempts": 0,
+    "m_cycle_attempts": 0,
+    "native_compilations": 0,
+    "retry_or_replacement_attempts": 0,
+    "training": 0,
+    "state_resumed": false
+  },
+  "failure": {
+    "stage": "positive_output_evaluation",
+    "message": "NotImplementedError: direct evaluation of an unprocessed PyBaMM FunctionParameter in the positive-output audit helper",
+    "symbol": "Positive electrode exchange-current density [A.m-2]",
+    "comparison_report_published": false,
+    "prior_checks_reached": "metadata, partition, row-order, dependency and RHS/g validation preceded output evaluation",
+    "summary": "summary.json retains the complete traceback; no comparison result was emitted"
+  },
+  "qualifications": {
+    "source_matched": false,
+    "parameter_truth_available": false,
+    "verdict_emitted": false,
+    "full_domain_equivalence_established": false,
+    "production_solver_switched": false,
+    "rest1_or_full_rpt_completed": false
+  },
+  "artifacts_sha256": {
+    "summary.json": "d7b8f09a4063fd9a296db525c56272189d0207c3dc981c2944f5cc390cceb4ea",
+    "source_manifest.json": "217979b4f96a41fb7d19602fe11bd460a5d4fa1e492971eb64fba8c7b342f8ba",
+    "README.md": "47d2953b5e249918c9bb9bfea0d27c4268b06938f20b058d65af9c1aebc2d4dc"
+  },
+  "retention": {
+    "git_selected": [
+      "README.md",
+      "summary.json",
+      "source_manifest.json",
+      "terminal_audit.json"
+    ],
+    "slurm_logs": [
+      "slurm_logs/mj1_positive_static-39390.out",
+      "slurm_logs/mj1_positive_static-39390.err"
+    ]
+  }
+}

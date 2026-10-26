@@ -1093,7 +1093,7 @@
     "implementation_commit": "4df95bf"
   },
   "positive_current_actual_audit_readiness": {
-    "method_basis": "approved positive auxiliary-current candidate development;actual DFN audit budget remains unapproved",
+    "method_basis": "approved positive auxiliary-current candidate development;39390 static audit FAILED and its budget is closed;any new actual audit requires an independent budget",
     "execution_approved": false,
     "entry": "scripts/joule_mj1_7d_failure_equations.py --positive-current-audit",
     "slurm_mode": "slurm/joule_mj1_7d_failure_equations.sbatch CONFIG OUTPUT_ROOT positive_current_audit",
@@ -1206,6 +1206,20 @@
       "integration_or_IC_solves": 0,
       "native_compilation": 0,
       "training": 0
+    },
+    "last_execution": {
+      "slurm_job_id": "39390",
+      "state": "FAILED",
+      "exit_code": "1:0",
+      "budget_closed": true,
+      "execution_commit": "3c3ce67",
+      "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_audit/39390/terminal_audit.json",
+      "summary": "Two four-step reconstructions entered; each observed three discretised step models. The audit stopped while directly evaluating an unprocessed PyBaMM FunctionParameter in the positive-output helper; no comparison report was published.",
+      "allocated_cpu_seconds": 20,
+      "actual_cpu_seconds": null,
+      "peak_rss_bytes": null,
+      "retry_or_replacement_attempts": 0,
+      "new_budget_required": true
     },
     "retention": "Reuse existing library/CLI/Slurm and active tests. No new directory/runtime output created. One temporary /tmp import profile removed;all historic runs retained.",
     "documentation_validation": {

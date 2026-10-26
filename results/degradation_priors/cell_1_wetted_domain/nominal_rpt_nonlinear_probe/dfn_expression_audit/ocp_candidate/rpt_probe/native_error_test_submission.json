@@ -361,6 +361,66 @@
         "PyBaMM_imported": false
       },
       "new_local_compilations_or_candidate_imports_or_solves": 0
+    },
+    {
+      "kind": "positive_current_actual_model_static_audit_submission",
+      "slurm_job_id": "39390",
+      "execution_commit": "3c3ce6790a024a535f7b59bae5c5db62977e3753",
+      "authorization": {
+        "source": "Explicit user approval call_eee12341fbb84cdf8cb21c84b76d9de6,2026-10-26 Asia/Shanghai",
+        "scope": "One independent CPUcompute/c10/4CPU/1h/no-requeue static audit,max4 allocated core-hours. Reconstruct baseline and positive-current candidate original four-step experiment once each, including frozen parameter-key checks/base/wetted factories/parameter processing/discretisation. Compare only the same39359 saved returned row with185-to180 projection, retained dependencies/RHS/g/registered positive outputs.0 integration/algebraic or IC solve/native compilation/RPT/M/training;first exception stops and no historical budget reuse."
+      },
+      "submission_attempted": true,
+      "sbatch_returncode": 0,
+      "output_dir": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_audit/39390",
+      "config_sha256_at_submission": "0c2cda98437328d4be5a647cdae212805169b34498073c4eeb77a30e144026b7",
+      "resources": {
+        "partition": "CPUcompute",
+        "node": "c10",
+        "cpus": 4,
+        "time_limit": "01:00:00",
+        "requeue": false
+      },
+      "scope": {
+        "reconstruction_attempts": 2,
+        "original_batch_steps_per_case": 4,
+        "discretised_step_models_per_case_observed": 3,
+        "case_comparison_attempts": 1,
+        "saved_rows": 1,
+        "ode_solves": 0,
+        "algebraic_solves": 0,
+        "consistent_initialisation_solves": 0,
+        "rpt_batch_attempts": 0,
+        "m_cycle_attempts": 0,
+        "native_compilations": 0,
+        "training": 0,
+        "retry_or_replacement_attempts": 0
+      },
+      "terminal": {
+        "state": "FAILED",
+        "exit_code": "1:0",
+        "elapsed_seconds": 5,
+        "allocated_cpu_seconds": 20,
+        "actual_cpu_seconds": null,
+        "peak_rss_bytes": null,
+        "budget_closed": true,
+        "unused_budget_reusable": false,
+        "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_audit/39390/terminal_audit.json",
+        "failure_stage": "positive_output_evaluation",
+        "failure_message": "NotImplementedError: direct evaluation of an unprocessed PyBaMM FunctionParameter",
+        "comparison_report_published": false
+      },
+      "source_sha256": {
+        "configs/joule_mj1_7d_native_error_test.json": "0c2cda98437328d4be5a647cdae212805169b34498073c4eeb77a30e144026b7",
+        "scripts/joule_mj1_7d_failure_equations.py": "9b6316c2f33408cece0ed00b1a911700142a0a012b34646de90e4d3fd9cbe503",
+        "src/degradation/joule_mj1_failure_equations.py": "65596ccbd8a975a1f7d8916f15f8bbb135486f8970b2a56e4a631a4dfb8274a2",
+        "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
+        "src/degradation/joule_mj1_wetted_domain.py": "ebe81f9033079c8c003f44d3a3e5444ef1d20c1fab42acab91016e2575efab12",
+        "src/degradation/joule_mj1_wetted_domain_forward.py": "2ab1bbbcf3a71428fcf61e9800b2d395759e9e18c4425bf999e0b3344e5d4c0a",
+        "slurm/joule_mj1_7d_failure_equations.sbatch": "7b03fff1c70dc6f539b1571a7e6aa60cd1b3f9f921ec90952a6ad8c7557a27cf"
+      },
+      "execution_git_blobs_matched": true,
+      "new_local_compilations_or_candidate_imports_or_solves": 0
     }
   ]
 }

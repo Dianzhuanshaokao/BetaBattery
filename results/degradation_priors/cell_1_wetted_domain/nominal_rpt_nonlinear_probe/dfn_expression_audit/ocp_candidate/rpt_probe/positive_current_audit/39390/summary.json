@@ -1,0 +1,71 @@
+{
+  "status": "audit_failed",
+  "reconstruction_attempts": 2,
+  "case_comparison_attempts": 1,
+  "ode_solves": 0,
+  "algebraic_solves": 0,
+  "consistent_initialisation_solves": 0,
+  "rpt_batch_attempts": 0,
+  "m_cycle_attempts": 0,
+  "retry_or_replacement_attempts": 0,
+  "native_compilations": 0,
+  "training": 0,
+  "state_resumed": false,
+  "source_matched": false,
+  "parameter_truth_available": false,
+  "verdict_emitted": false,
+  "baseline_reconstruction": {
+    "original_batch_steps_reconstructed": 4,
+    "selected_step_number": 2,
+    "positive_current_candidate": false,
+    "discretised_step_models": 3,
+    "experiment_uses_unified_model": false,
+    "step_start_time_s": 2888.6627013349507,
+    "source_initial_conditions_replayed": false,
+    "native_checkpoint_loaded": false,
+    "integrator_called": false,
+    "consistent_initialisation_solved": false,
+    "negative_ocp_function": "original_lg_mj1_spec",
+    "constant_ocp_evaluation": "original",
+    "state_dependent_ocp_evaluation": "original",
+    "inputs": {
+      "Joule MJ1 accessible electrode domain fraction": 0.9993969301228492,
+      "start time": 2888.6627013349507
+    },
+    "var_pts": {
+      "x_n": 5,
+      "x_s": 3,
+      "x_p": 5,
+      "r_n": 10,
+      "r_p": 10
+    }
+  },
+  "candidate_reconstruction": {
+    "original_batch_steps_reconstructed": 4,
+    "selected_step_number": 2,
+    "positive_current_candidate": true,
+    "discretised_step_models": 3,
+    "experiment_uses_unified_model": false,
+    "step_start_time_s": 2888.6627013349507,
+    "source_initial_conditions_replayed": false,
+    "native_checkpoint_loaded": false,
+    "integrator_called": false,
+    "consistent_initialisation_solved": false,
+    "negative_ocp_function": "original_lg_mj1_spec",
+    "constant_ocp_evaluation": "original",
+    "state_dependent_ocp_evaluation": "original",
+    "inputs": {
+      "Joule MJ1 accessible electrode domain fraction": 0.9993969301228492,
+      "start time": 2888.6627013349507
+    },
+    "var_pts": {
+      "x_n": 5,
+      "x_s": 3,
+      "x_p": 5,
+      "r_n": 10,
+      "r_p": 10
+    }
+  },
+  "failure_message": "NotImplementedError: method self.evaluate() not implemented for symbol Positive electrode exchange-current density [A.m-2] of type <class 'pybamm.expression_tree.parameter.FunctionParameter'>",
+  "failure_traceback": "Traceback (most recent call last):\n  File \"/home/zxsun/BetaBattery/scripts/joule_mj1_7d_failure_equations.py\", line 1483, in _run_positive_current_mode\n    report = _audit_positive_current(\n             ^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/zxsun/BetaBattery/scripts/joule_mj1_7d_failure_equations.py\", line 1429, in _audit_positive_current\n    return audit_positive_current_candidate(**kwargs)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/zxsun/BetaBattery/src/degradation/joule_mj1_failure_equations.py\", line 1803, in audit_positive_current_candidate\n    baseline_main = _positive_variable(\n                    ^^^^^^^^^^^^^^^^^^^\n  File \"/home/zxsun/BetaBattery/src/degradation/joule_mj1_failure_equations.py\", line 1556, in _positive_variable\n    return _array(evaluate(t=t, y=y, inputs=inputs), f\"{label} variable {name}\")\n                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/expression_tree/binary_operators.py\", line 168, in evaluate\n    left = self.left.evaluate(t, y, y_dot, inputs)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/expression_tree/binary_operators.py\", line 169, in evaluate\n    right = self.right.evaluate(t, y, y_dot, inputs)\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/expression_tree/symbol.py\", line 849, in evaluate\n    return self._base_evaluate(t, y, y_dot, inputs)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/expression_tree/symbol.py\", line 818, in _base_evaluate\n    raise NotImplementedError(\nNotImplementedError: method self.evaluate() not implemented for symbol Positive electrode exchange-current density [A.m-2] of type <class 'pybamm.expression_tree.parameter.FunctionParameter'>\n"
+}
