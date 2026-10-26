@@ -11,6 +11,7 @@ from degradation.joule_mj1_failure_equations import (
     audit_native_expression_backends,
     audit_native_returned_residuals,
     audit_native_return_state,
+    audit_positive_current_candidate,
 )
 from degradation.joule_mj1_idaklu_diagnostic import _model
 
@@ -23,6 +24,10 @@ class FakeScalar:
 class FakeStateVector:
     def __init__(self, y_slice):
         self.y_slice = y_slice
+        self.y_slices = (y_slice,)
+        self.evaluation_array = [
+            y_slice.start <= index < y_slice.stop for index in range(y_slice.stop)
+        ]
 
 
 class FakeJacobian:
@@ -37,6 +42,8 @@ class FakePybamm:
     __version__ = "26.4.3"
     Scalar = FakeScalar
     StateVector = FakeStateVector
+    StateVectorBase = FakeStateVector
+    StateVectorDot = FakeStateVector
     Jacobian = FakeJacobian
 
 
@@ -129,6 +136,263 @@ def _context(model, values=None):
         },
         "model": model_info,
     }
+
+
+_POSITIVE_JTOT = "Total positive electrode interfacial current density variable [A.m-2]"
+_POSITIVE_MAIN_CURRENT = "Positive electrode interfacial current density [A.m-2]"
+_POSITIVE_TOTAL_CURRENT_AVERAGE = (
+    "X-averaged positive electrode total interfacial current density [A.m-2]"
+)
+_POSITIVE_SURFACE_AREA = "Positive electrode surface area to volume ratio [m-1]"
+
+
+class FakeEquation:
+    def __init__(self, value, *, size=None, dependencies=(), children=(), name=None):
+        self.value = value
+        self.size = size
+        self.dependencies = list(dependencies)
+        self.children = list(children)
+        self.name = name
+        self.calls = []
+
+    def evaluate(self, t=None, y=None, y_dot=None, inputs=None):
+        self.calls.append((t, y, y_dot, inputs))
+        assert y.flags.writeable is False
+        assert y_dot is None
+        return self.value(y)
+
+    def pre_order(self):
+        return [self, *self.children, *self.dependencies]
+
+
+class FakeAuditModel:
+    def __init__(self, *, candidate=False):
+        self.is_discretised = True
+        self.len_rhs = 120
+        self.len_alg = 60 if candidate else 65
+        self.len_rhs_and_alg = self.len_rhs + self.len_alg
+        self.variables = {}
+
+        if candidate:
+            entries = [
+                ("negative differential", 0, 60),
+                ("positive differential", 60, 120),
+                ("negative algebraic", 120, 140),
+                ("positive algebraic", 140, 180),
+            ]
+            rhs_equations = [
+                FakeEquation(lambda y: y[:60, 0], size=60, name="negative differential"),
+                FakeEquation(lambda y: y[60:120, 0], size=60, name="positive differential"),
+            ]
+            algebraic_equations = [
+                FakeEquation(lambda y: y[120:140, 0], size=20, name="negative algebraic"),
+                FakeEquation(lambda y: y[140:180, 0], size=40, name="positive algebraic"),
+            ]
+            self.algebraic = dict(zip(
+                ("negative algebraic", "positive algebraic"),
+                algebraic_equations,
+                strict=True,
+            ))
+            self.concatenated_algebraic = FakeEquation(
+                lambda y: y[120:, 0] + 10, size=60,
+                children=algebraic_equations, name="numpy_concatenation",
+            )
+            current_alias = lambda y: np.asarray([101.0, 102.0, 103.0, 104.0, 105.0])
+        else:
+            entries = [
+                ("negative differential", 0, 60),
+                ("positive differential", 60, 120),
+                ("negative algebraic", 120, 140),
+                (_POSITIVE_JTOT, 140, 145),
+                ("positive algebraic", 145, 185),
+            ]
+            rhs_equations = [
+                FakeEquation(lambda y: y[:60, 0], size=60, name="negative differential"),
+                FakeEquation(lambda y: y[60:120, 0], size=60, name="positive differential"),
+            ]
+            algebraic_equations = [
+                FakeEquation(lambda y: y[120:140, 0], size=20, name="negative algebraic"),
+                FakeEquation(lambda y: y[140:145, 0], size=5, name=_POSITIVE_JTOT),
+                FakeEquation(lambda y: y[145:185, 0], size=40, name="positive algebraic"),
+            ]
+            self.algebraic = dict(zip(
+                ("negative algebraic", _POSITIVE_JTOT, "positive algebraic"),
+                algebraic_equations,
+                strict=True,
+            ))
+            self.concatenated_algebraic = FakeEquation(
+                lambda y: y[120:, 0] + 10, size=65,
+                children=algebraic_equations, name="numpy_concatenation",
+            )
+            current_alias = lambda y: y[140:145, 0]
+
+        variables = [FakeVariable(name, 1.0, 0.0) for name, _, _ in entries]
+        self.y_slices = {
+            variable: [slice(start, stop)]
+            for variable, (_, start, stop) in zip(variables, entries, strict=True)
+        }
+        self.rhs = dict(zip(
+            ("negative differential", "positive differential"),
+            rhs_equations,
+            strict=True,
+        ))
+        self.concatenated_rhs = FakeEquation(
+            lambda y: y[:120, 0] * 2, size=120,
+            children=rhs_equations, name="numpy_concatenation",
+        )
+        self.variables[_POSITIVE_JTOT] = FakeEquation(current_alias)
+        self.variables[_POSITIVE_MAIN_CURRENT] = FakeEquation(
+            lambda y: np.asarray([101.0, 102.0, 103.0, 104.0, 105.0])
+        )
+        self.variables[_POSITIVE_TOTAL_CURRENT_AVERAGE] = FakeEquation(
+            lambda y: np.asarray([17.0])
+        )
+        self.variables[_POSITIVE_SURFACE_AREA] = FakeEquation(
+            lambda y: np.asarray([20.0, 21.0])
+        )
+
+
+def _positive_current_failure_case():
+    baseline = FakeAuditModel()
+    candidate = FakeAuditModel(candidate=True)
+    context = _context(baseline, np.arange(185, dtype=np.float64))
+    return baseline, candidate, context
+
+
+def test_static_positive_current_candidate_compares_projected_failure_row_once():
+    baseline, candidate, context = _positive_current_failure_case()
+    # The removed equation may depend on its own auxiliary state. It is omitted
+    # from the retained-expression dependency scan by design.
+    baseline.algebraic[_POSITIVE_JTOT].dependencies.append(FakeStateVector(slice(140, 145)))
+
+    result = audit_positive_current_candidate(
+        baseline_model=baseline,
+        candidate_model=candidate,
+        failure_context=context,
+        inputs={"Current function [A]": 0.35},
+        expected_removed_states=5,
+        pybamm_module=FakePybamm,
+    )
+
+    assert result["status"] == "positive_current_candidate_static_comparison"
+    assert result["native_returned_time_s"] == 12.5
+    assert result["projection"]["source_state_count"] == 185
+    assert result["projection"]["target_state_count"] == 180
+    assert result["projection"]["dropped_width"] == 5
+    assert result["differential_state_count"]["baseline"] == 120
+    assert result["differential_state_count"]["candidate"] == 120
+    assert result["rhs_comparison"]["exact"] is True
+    assert result["retained_algebraic_comparison"]["exact"] is True
+    assert result["retained_algebraic_comparison"]["max_abs_difference"] == 0.0
+
+    # The saved baseline jtot state is deliberately off-manifold. The candidate
+    # alias must match the computed baseline main current instead of that state.
+    assert result["positive_outputs"]["candidate_jtot_alias_vs_baseline_main_current"][
+        "exact"
+    ] is True
+    assert result["positive_outputs"]["x_averaged_total_current_definition"]["exact"] is True
+    surface = result["positive_outputs"]["positive_surface_area"]
+    assert surface["strictly_positive"] is True
+    assert surface["candidate_minimum_m_inv"] == 20.0
+
+    for model in (baseline, candidate):
+        assert len(model.concatenated_rhs.calls) == 1
+        assert len(model.concatenated_algebraic.calls) == 1
+    assert len(baseline.variables[_POSITIVE_JTOT].calls) == 0
+    assert len(baseline.variables[_POSITIVE_MAIN_CURRENT].calls) == 1
+    assert len(candidate.variables[_POSITIVE_JTOT].calls) == 1
+    assert len(candidate.variables[_POSITIVE_MAIN_CURRENT].calls) == 0
+    for model in (baseline, candidate):
+        assert len(model.variables[_POSITIVE_TOTAL_CURRENT_AVERAGE].calls) == 1
+        assert len(model.variables[_POSITIVE_SURFACE_AREA].calls) == 1
+    assert result["parameter_truth_available"] is False
+    assert result["verdict_emitted"] is False
+    assert result["failed_Newton_state_claimed"] is False
+    assert result["source_matched"] is False
+
+
+def test_positive_current_audit_rejects_differential_state_count_change():
+    baseline, candidate, context = _positive_current_failure_case()
+    candidate.len_rhs = 119
+    candidate.len_alg = 61
+
+    with pytest.raises(ValueError, match="differential state count"):
+        audit_positive_current_candidate(
+            baseline_model=baseline,
+            candidate_model=candidate,
+            failure_context=context,
+            inputs={},
+            pybamm_module=FakePybamm,
+        )
+
+
+def test_positive_current_audit_rejects_deleted_state_in_differential_partition():
+    baseline, candidate, context = _positive_current_failure_case()
+    for variable, slices in baseline.y_slices.items():
+        if variable.name == "positive differential":
+            slices[0] = slice(60, 115)
+        elif variable.name == _POSITIVE_JTOT:
+            slices[0] = slice(115, 120)
+        elif variable.name == "positive algebraic":
+            slices[0] = slice(140, 185)
+    context["model"] = _model(baseline, FakePybamm)
+
+    with pytest.raises(ValueError, match="must be algebraic"):
+        audit_positive_current_candidate(
+            baseline_model=baseline,
+            candidate_model=candidate,
+            failure_context=context,
+            inputs={},
+            pybamm_module=FakePybamm,
+        )
+
+
+def test_positive_current_audit_rejects_retained_equation_dependency_on_deleted_state():
+    baseline, candidate, context = _positive_current_failure_case()
+    retained = baseline.rhs["negative differential"]
+    retained.dependencies.append(FakeStateVector(slice(140, 145)))
+
+    with pytest.raises(ValueError, match="depends on removed positive jtot"):
+        audit_positive_current_candidate(
+            baseline_model=baseline,
+            candidate_model=candidate,
+            failure_context=context,
+            inputs={},
+            pybamm_module=FakePybamm,
+        )
+
+
+def test_positive_current_audit_rejects_concat_children_out_of_y_slice_order():
+    baseline, candidate, context = _positive_current_failure_case()
+    candidate.concatenated_rhs.children.reverse()
+
+    with pytest.raises(ValueError, match="disagrees with concatenated row order"):
+        audit_positive_current_candidate(
+            baseline_model=baseline,
+            candidate_model=candidate,
+            failure_context=context,
+            inputs={},
+            pybamm_module=FakePybamm,
+        )
+
+
+def test_positive_current_audit_reports_descriptive_nonzero_equation_difference():
+    baseline, candidate, context = _positive_current_failure_case()
+    candidate.concatenated_algebraic.value = lambda y: y[120:, 0] + 11
+
+    result = audit_positive_current_candidate(
+        baseline_model=baseline,
+        candidate_model=candidate,
+        failure_context=context,
+        inputs={},
+        pybamm_module=FakePybamm,
+    )
+
+    comparison = result["retained_algebraic_comparison"]
+    assert comparison["exact"] is False
+    assert comparison["max_abs_difference"] == 1.0
+    assert result["candidate_equivalence_established"] is False
+    assert result["complete_rpt_claimed"] is False
 
 
 def _with_returned_yp(context, values, *, shape=(4,), layout="(t, n_states)"):

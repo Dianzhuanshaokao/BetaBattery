@@ -733,7 +733,7 @@
     "expected_candidate_model_state_count": 180,
     "numerical_geometry_boundary": "Removing auxiliary variables changes the nonlinear WRMS dimension and acceptance geometry;matching rtol/atol does not imply identical numerical acceptance.",
     "eligibility": [
-      "PyBaMM26.4.3 full-cell single-phase symmetric Butler-Volmer scope",
+      "PyBaMM26.4.3 full-cell,single positive phase/particle size,symmetric Butler-Volmer scope",
       "positive SEI/plating/crack-SEI disabled",
       "nonzero positive reaction area in actual model audit",
       "negative distributed film and global total-current-as-state retained"
@@ -765,8 +765,98 @@
     "component_source": "src/degradation/joule_mj1_positive_current.py",
     "component_source_sha256": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
     "component_tests": "tests/test_joule_mj1_positive_current.py",
-    "component_tests_sha256": "4f1f6fee9522eefe60e2818f28a9e58ab348f1c88ad62c15500325694d04b895",
-    "component_checks_passed": 21,
-    "actual_audit_entry_status": "planned_not_implemented"
+    "component_tests_sha256": "ec97e052ecb5ca298b9340e87c3884b3cc6005b7249b73f5e11dc6d64dac22ec",
+    "component_checks_passed": 25,
+    "actual_audit_entry_status": "code_ready_execution_unapproved",
+    "actual_model_audit": {
+      "authorization": null,
+      "budget_consumed": false,
+      "resources": {
+        "partition": "CPUcompute",
+        "node": "c10",
+        "cpus": 4,
+        "time_limit": "01:00:00",
+        "requeue": false
+      },
+      "scope": {
+        "reconstruction_attempts": 2,
+        "original_batch_steps_per_case": 4,
+        "case_comparison_attempts": 1,
+        "saved_rows": 1,
+        "expected_removed_states": 5,
+        "ode_solves": 0,
+        "algebraic_solves": 0,
+        "consistent_initialisation_solves": 0,
+        "rpt_batch_attempts": 0,
+        "m_cycle_attempts": 0,
+        "native_compilations": 0,
+        "retry_or_replacement_attempts": 0,
+        "training": 0
+      },
+      "inputs": {
+        "reference_equation_contract": {
+          "path": "configs/joule_mj1_7d_failure_equations.json",
+          "sha256": "548395a6e5f83e71fff799d54d91fc66063b5788030fef14bfde8c242e760f94"
+        },
+        "source_summary": {
+          "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/capture/summary.json",
+          "sha256": "c1460a9468edfcff4bcfacc788f7687bb941779980e3f08f3a3e1ece1f3d87bd"
+        },
+        "source_manifest": {
+          "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/capture/source_manifest.json",
+          "sha256": "820f747d11f1b3bda8608e97e2c2666f4d81ab4b36272535a00fda62718f684e"
+        },
+        "failure_context": {
+          "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/capture/idaklu_failure_context.json",
+          "sha256": "072993a6b3d99edafe3180690c70e183f3251ec736a2eaddca7acfdf0386bd1d"
+        },
+        "terminal_audit": {
+          "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/terminal_audit.json",
+          "sha256": "5eac91768ebf6200df517bca3ce9dda02f4b68d989002b3f321c616e0ea4dd86"
+        },
+        "source_audit": {
+          "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/positive_current_source_audit.json",
+          "sha256": "4e4212de2dd74f2c64c710761fa657c99d5b675053fd6e739e597f589cc81349"
+        }
+      },
+      "source_sha256": {
+        "scripts/joule_mj1_7d_failure_equations.py": "9b6316c2f33408cece0ed00b1a911700142a0a012b34646de90e4d3fd9cbe503",
+        "src/degradation/joule_mj1_failure_equations.py": "65596ccbd8a975a1f7d8916f15f8bbb135486f8970b2a56e4a631a4dfb8274a2",
+        "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
+        "src/degradation/joule_mj1_wetted_domain.py": "ebe81f9033079c8c003f44d3a3e5444ef1d20c1fab42acab91016e2575efab12",
+        "src/degradation/joule_mj1_wetted_domain_forward.py": "2ab1bbbcf3a71428fcf61e9800b2d395759e9e18c4425bf999e0b3344e5d4c0a",
+        "slurm/joule_mj1_7d_failure_equations.sbatch": "7b03fff1c70dc6f539b1571a7e6aa60cd1b3f9f921ec90952a6ad8c7557a27cf"
+      },
+      "permitted_source_drift": {
+        "src/degradation/joule_mj1_idaklu_diagnostic.py": {
+          "reference_sha256": "b36421af9dd6b54ea2900a28ff428c4bf1cc43db7c04732d047df83ad3896388",
+          "current_sha256": "58b3127e4c2f753f55198a7f09f4a7629ceccd114823b32c5364475b1c1709dc",
+          "reason": "Bounded saved-state/derivative metadata observation only."
+        },
+        "src/degradation/joule_mj1_wetted_domain.py": {
+          "reference_sha256": "34e06aabe9eca2fc1d9d6154327e7e3893af0e03c23c78c69fc34ec8b5546d62",
+          "current_sha256": "ebe81f9033079c8c003f44d3a3e5444ef1d20c1fab42acab91016e2575efab12",
+          "reason": "Explicit default-False positive-current candidate hook;baseline unchanged."
+        },
+        "src/degradation/joule_mj1_wetted_domain_forward.py": {
+          "reference_sha256": "67d7bfab6267bc20f386c5378bf417979ce866d3fab012b9b3e78060f40ff35e",
+          "current_sha256": "2ab1bbbcf3a71428fcf61e9800b2d395759e9e18c4425bf999e0b3344e5d4c0a",
+          "reason": "Default-False candidate pass-through to final wetted builder;baseline unchanged."
+        },
+        "scripts/joule_mj1_7d_rpt_diagnostic.py": {
+          "reference_sha256": "c839379a610ec3c1e1b6ed8b49481145b366d8beee21c24f4359e8e757646ef9",
+          "current_sha256": "62dd11f55009902d89aace167c54cbe9c5726009ddf8d3fbfa938d381b602c5b",
+          "reason": "Authorization/observer entry additions;original physical reconstruction retained."
+        },
+        "src/degradation/joule_mj1_7d_comparison.py": {
+          "reference_sha256": "df7a9f59b034ae7863a12c4a7dd50ec793e3f0a285bcd3224c079a7226cef748",
+          "current_sha256": "8d68ada57465b6605fcf34e617bfb96df33a02ffbfee859a129d97a3ff48c6b6",
+          "reason": "Observation lineage comparison corrections;no physical equation change."
+        }
+      },
+      "source_state_scope": "one39359 returned row for static comparison only;not accepted or resumable",
+      "construction_scope": "two original four-step experiment reconstructions;fixed current factory chain expects4DFN class constructions per case,not yet runtime-observed;record actual unique processed-step model counts",
+      "scientific_acceptance": "Report source dependencies and pointwise differences without inventing a numerical tolerance or declaring global equivalence."
+    }
   }
 }

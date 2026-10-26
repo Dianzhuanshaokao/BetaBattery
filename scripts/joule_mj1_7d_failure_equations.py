@@ -138,6 +138,44 @@ EXPRESSION_VERSIONS = {
 }
 
 
+
+POSITIVE_CURRENT_AUDIT_INPUTS = {
+    "reference_equation_contract": "configs/joule_mj1_7d_failure_equations.json",
+    **{key: (
+        "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/"
+        "dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/" + suffix
+    ) for key, suffix in {
+        "source_summary": "capture/summary.json",
+        "source_manifest": "capture/source_manifest.json",
+        "failure_context": "capture/idaklu_failure_context.json",
+        "terminal_audit": "terminal_audit.json",
+        "source_audit": "positive_current_source_audit.json",
+    }.items()},
+}
+POSITIVE_CURRENT_AUDIT_SOURCE_PATHS = (
+    "scripts/joule_mj1_7d_failure_equations.py",
+    "src/degradation/joule_mj1_failure_equations.py",
+    "src/degradation/joule_mj1_positive_current.py",
+    "src/degradation/joule_mj1_wetted_domain.py",
+    "src/degradation/joule_mj1_wetted_domain_forward.py",
+    "slurm/joule_mj1_7d_failure_equations.sbatch",
+)
+POSITIVE_CURRENT_SOURCE_DRIFT_PATHS = RETURNED_RESIDUAL_SOURCE_DRIFT_PATHS | frozenset({
+    "src/degradation/joule_mj1_wetted_domain.py",
+    "src/degradation/joule_mj1_wetted_domain_forward.py",
+})
+POSITIVE_CURRENT_AUDIT_RESOURCES = dict(
+    partition="CPUcompute", node="c10", cpus=4, time_limit="01:00:00", requeue=False,
+)
+POSITIVE_CURRENT_AUDIT_SCOPE = dict(
+    reconstruction_attempts=2, original_batch_steps_per_case=4,
+    case_comparison_attempts=1, saved_rows=1, expected_removed_states=5,
+    ode_solves=0, algebraic_solves=0, consistent_initialisation_solves=0,
+    rpt_batch_attempts=0, m_cycle_attempts=0, native_compilations=0,
+    retry_or_replacement_attempts=0, training=0,
+)
+
+
 def _validate_contract(c):
     if c.get("budget_consumed") is not False:
         raise ValueError("saved-state audit budget is consumed")
@@ -390,7 +428,8 @@ def _verify_runtime_source_hashes(runtime_sources_sha256, permitted_source_drift
     allowed = frozenset(PERMITTED_SOURCE_DRIFT_PATHS if allowed_drift_paths is None
                         else allowed_drift_paths)
     if allowed not in (frozenset(PERMITTED_SOURCE_DRIFT_PATHS),
-                       RETURNED_RESIDUAL_SOURCE_DRIFT_PATHS):
+                       RETURNED_RESIDUAL_SOURCE_DRIFT_PATHS,
+                       POSITIVE_CURRENT_SOURCE_DRIFT_PATHS):
         raise ValueError("runtime source allowlist is not a fixed registered path set")
     if not isinstance(permitted, dict) or not set(permitted) <= set(runtime_sources_sha256):
         raise ValueError("permitted source drift is not present in the 39150 runtime manifest")
@@ -825,7 +864,7 @@ def _load_ocp_candidate_inputs(c):
     return data
 
 
-def _reconstruct(data, data_root, results_root, *, ocp_function=None):
+def _reconstruct(data, data_root, results_root, *, ocp_function=None, positive_current_candidate=False):
     import pybamm
     from degradation.joule_mj1_wetted_domain import ACCESSIBLE_DOMAIN_INPUT, SolidLithiumInventory
     from degradation.joule_mj1_wetted_domain_forward import (
@@ -848,8 +887,9 @@ def _reconstruct(data, data_root, results_root, *, ocp_function=None):
     handoff["target_solid_lithium"] = SolidLithiumInventory(**handoff["target_solid_lithium"])
     handoff = WettedDomainHandoff(**handoff)
     domain = data["accessible_domain_contract"]
+    candidate_kwargs = {"positive_current_candidate": True} if positive_current_candidate else {}
     runner = JouleMj1WettedDomainForward(
-        full_parameter_values=parameter_values,
+        **candidate_kwargs, full_parameter_values=parameter_values,
         log10_7d_parameters=data["base_pilot_config"]["seven_d_log10"], solver=solver,
         handoff=handoff, amount_tolerance_mol=domain["amount_tolerance_mol"],
         volume_tolerance_m3=domain["volume_tolerance_m3"],
@@ -869,6 +909,11 @@ def _reconstruct(data, data_root, results_root, *, ocp_function=None):
     model = simulation._get_built_experiment_model(step)
     return model, inputs, {
         "original_batch_steps_reconstructed": 4, "selected_step_number": 2,
+        "positive_current_candidate": positive_current_candidate,
+        "discretised_step_models": (
+            len(simulation.steps_to_built_models)
+            if isinstance(getattr(simulation, "steps_to_built_models", None), dict) else None
+        ),
         "experiment_uses_unified_model": unified, "step_start_time_s": start_time,
         "source_initial_conditions_replayed": False, "native_checkpoint_loaded": False,
         "integrator_called": False, "consistent_initialisation_solved": False,
@@ -1277,14 +1322,189 @@ def _run_precision_mode(args, c):
     return 0 if summary["status"] == "audit_completed" else 1
 
 
+
+def _positive_current_audit_contract(c):
+    candidate = c.get("positive_current_candidate", {})
+    if candidate.get("method_approved") is not True:
+        raise ValueError("positive-current candidate method is not approved")
+    if candidate.get("actual_model_audit_approved") is not True:
+        raise ValueError("positive-current actual_model_audit_approved requires an independent budget")
+    audit = candidate.get("actual_model_audit", {})
+    authorization = audit.get("authorization")
+    if (not isinstance(authorization, dict) or any(
+            type(authorization.get(k)) is not str or not authorization[k].strip()
+            for k in ("source", "scope"))):
+        raise ValueError("positive-current audit requires named execution authorization")
+    if audit.get("budget_consumed") is not False:
+        raise ValueError("positive-current audit budget is consumed")
+    for key, expected in (("resources", POSITIVE_CURRENT_AUDIT_RESOURCES),
+                          ("scope", POSITIVE_CURRENT_AUDIT_SCOPE)):
+        if not _strict_json_equal(audit.get(key), expected):
+            raise ValueError(f"positive-current audit {key} differs")
+    inputs = audit.get("inputs")
+    if not isinstance(inputs, dict) or set(inputs) != set(POSITIVE_CURRENT_AUDIT_INPUTS):
+        raise ValueError("positive-current audit input list differs")
+    for key, path in POSITIVE_CURRENT_AUDIT_INPUTS.items():
+        row = inputs[key]
+        if row.get("path") != path or not _valid_sha256(row.get("sha256")):
+            raise ValueError(f"positive-current input binding differs: {key}")
+    sources = audit.get("source_sha256")
+    if (not isinstance(sources, dict) or set(sources) != set(POSITIVE_CURRENT_AUDIT_SOURCE_PATHS)
+            or not all(_valid_sha256(value) for value in sources.values())):
+        raise ValueError("positive-current audit source bindings differ")
+    return audit
+
+
+def _load_positive_current_inputs(c):
+    """Read only frozen inputs; never construct a model or revive old budgets."""
+    candidate = c["positive_current_candidate"]
+    audit = candidate["actual_model_audit"]
+    data = {}
+    for key, row in audit["inputs"].items():
+        path = PROJECT_ROOT / row["path"]
+        if _sha256(path) != row["sha256"]:
+            raise ValueError(f"positive-current input SHA differs: {key}")
+        data[key] = json.loads(path.read_text())
+    for relative, digest in audit["source_sha256"].items():
+        if _sha256(PROJECT_ROOT / relative) != digest:
+            raise ValueError(f"positive-current audit source SHA differs: {relative}")
+    if (audit["source_sha256"][candidate["component_source"]]
+            != candidate["component_source_sha256"]):
+        raise ValueError("positive-current component differs from its development registration")
+    historical = data["reference_equation_contract"]
+    if (historical.get("execution_approved") is not False
+            or not isinstance(historical.get("budget_consumed"), dict)):
+        raise ValueError("historical equation contract must remain closed")
+    inherited = _load_inputs(
+        historical, permitted_source_drift=audit["permitted_source_drift"],
+        allowed_drift_paths=POSITIVE_CURRENT_SOURCE_DRIFT_PATHS,
+    )
+    terminal = data["terminal_audit"]
+    if (terminal.get("slurm_job_id") != "39359" or terminal.get("budget_closed") is not True
+            or terminal.get("slurm", {}).get("state") != "FAILED"
+            or data["source_manifest"].get("slurm_job_id") != "39359"
+            or data["source_summary"].get("status") != "stopped_at_rpt_batch_failure"):
+        raise ValueError("positive-current audit requires the closed39359 failure")
+    old_record = inherited["source_summary"]["attempts"][0]["cycles"][0]
+    new_record = data["source_summary"]["attempts"][0]["cycles"][0]
+    for key in ("handoff", "batch"):
+        if not _strict_json_equal(old_record[key], new_record[key]):
+            raise ValueError(f"39359 physical reconstruction differs from reference: {key}")
+    for key in ("posterior_sha256", "observation_sha256"):
+        if not _strict_json_equal(inherited["source_manifest"][key], data["source_manifest"][key]):
+            raise ValueError(f"39359 model lineage differs: {key}")
+    for key in ("rtol", "atol", "effective_options"):
+        if not _strict_json_equal(inherited["source_manifest"]["effective_solver"][key],
+                                  data["source_manifest"]["effective_solver"][key]):
+            raise ValueError(f"39359 solver settings differ: {key}")
+    if not _strict_json_equal(
+            new_record["forward"]["solver_error_event"]["idaklu_failure_context"],
+            data["failure_context"]):
+        raise ValueError("39359 failure context does not match its original callback")
+    if (audit["inputs"]["failure_context"]["sha256"]
+            != terminal.get("returned_context_dedup_reference", {}).get("sha256")):
+        raise ValueError("39359 failure context does not match its terminal SHA receipt")
+    for key in ("state_count", "y_slices", "y_slices_truncated"):
+        if not _strict_json_equal(inherited["failure_context"]["model"][key],
+                                  data["failure_context"]["model"][key]):
+            raise ValueError(f"39359 saved model metadata differs: {key}")
+    if data["failure_context"]["model"]["state_count"] != 185:
+        raise ValueError("reference model must have185 saved states")
+    if (new_record.get("accepted_for_continuation") is not False
+            or new_record["batch"]["batch_index"] != 1
+            or len(new_record["batch"]["steps"]) != 4):
+        raise ValueError("39359 is not the registered failed batch1")
+    # These are fixed installed primary sources, not an instruction to import a native backend.
+    installed = metadata.distribution("pybamm")
+    for row in data["source_audit"]["source_files"]:
+        if row["source"].startswith("pybamm/"):
+            relative = Path(row["source"])
+            if _sha256(installed.locate_file(relative)) != row["sha256"]:
+                raise ValueError(f"installed positive-current source drift: {relative}")
+    return {**inherited, **data}
+
+
+def _audit_positive_current(**kwargs):
+    from degradation.joule_mj1_failure_equations import audit_positive_current_candidate
+    return audit_positive_current_candidate(**kwargs)
+
+
+def _run_positive_current_mode(args, c):
+    audit = _positive_current_audit_contract(c)
+    versions = {name: metadata.version(name) for name in EXPRESSION_VERSIONS}
+    if versions != EXPRESSION_VERSIONS:
+        raise ValueError(f"positive-current audit runtime drift: {versions}")
+    data = _load_positive_current_inputs(c)
+    _require_compute_job()
+    if os.environ.get("SLURMD_NODENAME") != "c10":
+        raise ValueError("positive-current audit requires the registered c10 node")
+    output = args.output_dir.resolve()
+    if output.exists():
+        raise FileExistsError("positive-current audit refuses an existing output directory")
+    parent_created = not output.parent.exists()
+    output.mkdir(parents=True)
+    if parent_created:
+        (output.parent / "README.md").write_text(
+            "# Positive auxiliary-current static audits\n\n"
+            "Each Slurm job has one directory. Retain reports and failures for reproduction; "
+            "never overwrite previous runs. These audits do not integrate or resume a state.\n")
+    (output / "README.md").write_text(
+        "# Positive auxiliary-current static audit\n\n"
+        "Two registered four-step reconstructions and one saved returned row. "
+        "No integration, IC solve, restart or physical verdict. Keep the reports and source manifest.\n")
+    _publish_strict(output / "source_manifest.json", {
+        "job_id": os.environ["SLURM_JOB_ID"], "config_sha256": _sha256(args.config),
+        "git_head": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=PROJECT_ROOT, text=True).strip(),
+        "input_sha256": audit["inputs"], "audit_source_sha256": audit["source_sha256"],
+        "permitted_source_drift": audit["permitted_source_drift"], "versions": versions,
+        "source_job_id": "39359", "state_scope": "one_returned_row_static_only_not_resumable",
+    })
+    summary = dict(status="initializing", reconstruction_attempts=0, case_comparison_attempts=0,
+        ode_solves=0, algebraic_solves=0, consistent_initialisation_solves=0,
+        rpt_batch_attempts=0, m_cycle_attempts=0, retry_or_replacement_attempts=0,
+        native_compilations=0, training=0, state_resumed=False,
+        source_matched=False, parameter_truth_available=False, verdict_emitted=False)
+    _publish_strict(output / "summary.json", summary)
+    try:
+        with corrected_spatial_averages():
+            summary["reconstruction_attempts"] = 1
+            _publish_strict(output / "summary.json", summary)
+            baseline, inputs, provenance = _reconstruct(data, args.data_root, args.results_root)
+            summary["baseline_reconstruction"] = provenance
+            summary["reconstruction_attempts"] = 2
+            _publish_strict(output / "summary.json", summary)
+            candidate, candidate_inputs, provenance = _reconstruct(
+                data, args.data_root, args.results_root, positive_current_candidate=True)
+            summary["candidate_reconstruction"] = provenance
+            if not _strict_json_equal(inputs, candidate_inputs):
+                raise ValueError("positive-current baseline/candidate inputs differ")
+            summary["case_comparison_attempts"] = 1
+            _publish_strict(output / "summary.json", summary)
+            report = _audit_positive_current(
+                baseline_model=baseline, candidate_model=candidate,
+                failure_context=data["failure_context"], inputs=inputs,
+                expected_removed_states=5,
+            )
+        _publish_strict(output / "positive_current_audit.json", report)
+        summary["status"] = "audit_completed"
+    except Exception as exc:
+        summary.update(status="audit_failed", failure_message=f"{type(exc).__name__}: {exc}",
+                       failure_traceback=traceback.format_exc())
+    _publish_strict(output / "summary.json", summary)
+    return 0 if summary["status"] == "audit_completed" else 1
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, default=PROJECT_ROOT / "configs/joule_mj1_7d_failure_equations.json")
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--data-root", type=Path)
     parser.add_argument("--results-root", type=Path)
+    parser.add_argument("--positive-current-audit", action="store_true")
     args = parser.parse_args(argv)
     c = json.loads(args.config.read_text())
+    if args.positive_current_audit:
+        return _run_positive_current_mode(args, c)
     if c.get("purpose") == OCP_CANDIDATE_PURPOSE:
         return _run_ocp_candidate_mode(args, c)
     if c.get("purpose") == RETURNED_RESIDUAL_PURPOSE:

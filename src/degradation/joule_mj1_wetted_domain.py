@@ -153,7 +153,7 @@ def initialise_wetted_domain_from_state(
     }
 
 
-def build_joule_mj1_wetted_domain_dfn():
+def build_joule_mj1_wetted_domain_dfn(*, positive_current_candidate=False):
     """Build the selected 7D mechanisms with a separate accessible area.
 
     The caller supplies audited MJ1 ParameterValues and a fraction in (0, 1].
@@ -217,6 +217,12 @@ def build_joule_mj1_wetted_domain_dfn():
                 model.param, submodel.domain, submodel.x_average,
                 model.options, submodel.phase,
             )
+    if positive_current_candidate:
+        from degradation.joule_mj1_positive_current import (
+            replace_positive_current_submodel,
+        )
+
+        replace_positive_current_submodel(model)
     model.build_model()
     model.variables.update({
         "Joule MJ1 physical electrode area [m2]": model.param.physical_electrode_area,

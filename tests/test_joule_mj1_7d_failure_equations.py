@@ -492,7 +492,8 @@ def test_saved_source_and_backend_provenance_are_checked_before_build(tmp_path, 
 
 
 @pytest.mark.parametrize("unified", [False, True])
-def test_reconstruction_builds_original_four_steps_without_solver_calls(monkeypatch, unified):
+@pytest.mark.parametrize("positive_candidate", [False, True])
+def test_reconstruction_builds_original_four_steps_without_solver_calls(monkeypatch, unified, positive_candidate):
     import sys
     from types import SimpleNamespace
     import degradation.joule_mj1_wetted_domain_forward as forward
@@ -547,7 +548,12 @@ def test_reconstruction_builds_original_four_steps_without_solver_calls(monkeypa
             "observation_sha256": "observation"},
         "base_pilot_config": {"seven_d_log10": [0.] * 7},
         "accessible_domain_contract": {"amount_tolerance_mol": 2e-9, "volume_tolerance_m3": 1e-11}}
-    result, inputs, provenance = module._reconstruct(data, None, None)
+    result, inputs, provenance = module._reconstruct(
+        data, None, None, positive_current_candidate=positive_candidate)
+    runner_kwargs = calls[0][1]
+    assert runner_kwargs.get("positive_current_candidate", False) is positive_candidate
+    assert ("positive_current_candidate" in runner_kwargs) is positive_candidate
+    assert provenance["positive_current_candidate"] is positive_candidate
     assert result is model and inputs[ACCESSIBLE_DOMAIN_INPUT] == .9
     assert [x[0] for x in calls] == ["runner", "build"]
     assert provenance["source_initial_conditions_replayed"] is False
@@ -1290,3 +1296,77 @@ def test_ocp_candidate_cli_reconstructs_two_cases_and_stops_after_first_exceptio
     monkeypatch.setattr(module, "_audit_ocp_expression_candidate", lambda **kwargs: report)
     assert module.main(["--config", str(path), "--output-dir", str(prepared)]) == 0
     assert (prepared / "README.md").read_text() == "Root-owned index\n"
+
+
+def test_positive_current_audit_unapproved_refuses_before_inputs_versions_or_output(tmp_path, monkeypatch):
+    root = json.loads((module.PROJECT_ROOT / "configs/joule_mj1_7d_native_error_test.json").read_text())
+    config_path = tmp_path / "positive.json"
+    config_path.write_text(json.dumps(root))
+    output = tmp_path / "audit"
+    monkeypatch.setattr(module.metadata, "version", lambda *a: pytest.fail("version before approval"))
+    monkeypatch.setattr(module, "_load_positive_current_inputs", lambda *a: pytest.fail("inputs before approval"), raising=False)
+    with pytest.raises(ValueError, match="actual_model_audit_approved"):
+        module.main(["--config", str(config_path), "--output-dir", str(output), "--positive-current-audit"])
+    assert not output.exists()
+
+
+def _positive_current_audit_contract():
+    root = json.loads((module.PROJECT_ROOT / "configs/joule_mj1_7d_native_error_test.json").read_text())
+    pc = root["positive_current_candidate"]
+    pc["actual_model_audit_approved"] = True
+    pc["actual_model_audit"] = {
+        "authorization": {"source": "mock only", "scope": "two fake reconstructions"},
+        "budget_consumed": False,
+        "resources": module.POSITIVE_CURRENT_AUDIT_RESOURCES.copy(),
+        "scope": module.POSITIVE_CURRENT_AUDIT_SCOPE.copy(),
+        "inputs": {key: {"path": value, "sha256": "a" * 64}
+                   for key, value in module.POSITIVE_CURRENT_AUDIT_INPUTS.items()},
+        "source_sha256": {key: "b" * 64 for key in module.POSITIVE_CURRENT_AUDIT_SOURCE_PATHS},
+        "permitted_source_drift": {key: {"reference_sha256": "c" * 64,
+            "current_sha256": "d" * 64, "reason": "mock registered drift"}
+            for key in module.POSITIVE_CURRENT_SOURCE_DRIFT_PATHS},
+    }
+    return root
+
+
+@pytest.mark.parametrize("fail_first", [False, True])
+def test_positive_current_audit_reconstructs_only_two_cases_without_solves(tmp_path, monkeypatch, fail_first):
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+    root = _positive_current_audit_contract()
+    config_path = tmp_path / "positive.json"
+    config_path.write_text(json.dumps(root))
+    output = tmp_path / "audit"
+    monkeypatch.setattr(module.metadata, "version", lambda name: module.EXPRESSION_VERSIONS[name])
+    monkeypatch.setattr(module, "_load_positive_current_inputs", lambda *a: {"failure_context": {"fake": True}})
+    monkeypatch.setattr(module, "_require_compute_job", lambda: None)
+    monkeypatch.setenv("SLURM_JOB_ID", "40500")
+    monkeypatch.setenv("SLURMD_NODENAME", "c10")
+    monkeypatch.setattr(module, "corrected_spatial_averages", nullcontext)
+    cases = []
+
+    def reconstruct(data, data_root, results_root, **kwargs):
+        candidate = kwargs.get("positive_current_candidate", False)
+        cases.append(candidate)
+        if fail_first:
+            raise ValueError("first fake reconstruction failed")
+        return SimpleNamespace(candidate=candidate), {"wet": 1.0}, {"fake": True}
+
+    def audit(**kwargs):
+        assert kwargs["baseline_model"].candidate is False
+        assert kwargs["candidate_model"].candidate is True
+        assert kwargs["failure_context"] == {"fake": True}
+        return {"status": "synthetic_audit_completed", "parameter_truth_available": False,
+                "verdict_emitted": False}
+
+    monkeypatch.setattr(module, "_reconstruct", reconstruct)
+    monkeypatch.setattr(module, "_audit_positive_current", audit)
+    result = module.main(["--config", str(config_path), "--output-dir", str(output), "--positive-current-audit"])
+    summary = json.loads((output / "summary.json").read_text())
+    assert result == (1 if fail_first else 0)
+    assert cases == ([False] if fail_first else [False, True])
+    assert summary["reconstruction_attempts"] == len(cases)
+    assert summary["case_comparison_attempts"] == (0 if fail_first else 1)
+    assert summary["ode_solves"] == summary["algebraic_solves"] == summary["consistent_initialisation_solves"] == 0
+    assert summary["rpt_batch_attempts"] == summary["m_cycle_attempts"] == 0
+    assert summary["state_resumed"] is False

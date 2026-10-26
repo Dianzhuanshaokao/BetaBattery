@@ -334,3 +334,212 @@ def test_state_projection_checks_alias_indices_even_when_values_are_equal():
     target["y_slices"][2]["slices"] = [{"start": 0, "stop": 1, "step": None}]
     with pytest.raises(ValueError, match="source indices"):
         candidate.project_positive_current_state(np.zeros(4), source, target)
+
+
+def _install_fake_wetted_builder(monkeypatch, options=None):
+    """Install a small, non-PyBaMM model for builder wiring checks."""
+    import degradation.joule_mj1_wetted_domain as wetted_domain
+    import degradation.li2025_7d_parameters as seven_d_parameters
+
+    events = []
+
+    class FakeParameters:
+        def __init__(self, options):
+            self.options = options
+            self.geo = SimpleNamespace(A_cc=pybamm.Scalar(2))
+            self.current_with_time = pybamm.Scalar(1)
+            self._set_parameters()
+            events.append("accessible parameters")
+
+        @property
+        def A_cc(self):
+            return self.geo.A_cc
+
+        @A_cc.setter
+        def A_cc(self, value):
+            self.geo.A_cc = value
+
+        def _set_parameters(self):
+            self.A_cc = self.geo.A_cc
+
+    class FakeSEIGrowth:
+        def __init__(self, *args, **kwargs):
+            self.domain = args[1] if len(args) > 1 else kwargs.get("domain", "negative")
+            self.phase = args[3] if len(args) > 3 else kwargs.get("phase", "primary")
+            self.reaction = "SEI on cracks" if kwargs.get("cracks", False) else "SEI"
+            self.accessible_replacement = type(self).__name__ == "AccessibleSEIGrowth"
+
+    class FakePlating:
+        def __init__(self, *args, **kwargs):
+            self.domain = args[1] if len(args) > 1 else kwargs.get("domain", "negative")
+            self.x_average = args[2] if len(args) > 2 else kwargs.get("x_average", False)
+            self.phase = args[4] if len(args) > 4 else kwargs.get("phase", "primary")
+            self.accessible_replacement = type(self).__name__ == "AccessiblePlating"
+
+    class FakeModel:
+        def __init__(self, *, options, build):
+            assert build is False
+            self.options = options
+            self.param = None
+            self.submodels = {}
+            self.variables = {}
+            self._built = False
+            self.is_discretised = False
+            self.name = "fake"
+            events.append("DFN created")
+
+        def set_standard_output_variables(self):
+            events.append("standard outputs")
+
+        def set_submodels(self, *, build):
+            assert build is False
+            self.submodels = {
+                "negative SEI": FakeSEIGrowth(domain="negative"),
+                "negative plating": FakePlating(domain="negative"),
+                "positive primary interface": SimpleNamespace(kind="original positive"),
+                "negative primary interface": SimpleNamespace(kind="negative interface"),
+            }
+            events.append("submodels created")
+
+        def build_model(self):
+            events.append("model built")
+            self._built = True
+
+    monkeypatch.setattr(pybamm, "LithiumIonParameters", FakeParameters)
+    monkeypatch.setattr(pybamm.sei, "SEIGrowth", FakeSEIGrowth)
+    monkeypatch.setattr(pybamm.lithium_plating, "Plating", FakePlating)
+    monkeypatch.setattr(pybamm.lithium_ion, "DFN", FakeModel)
+    selected_options = _options() if options is None else options
+    monkeypatch.setattr(
+        seven_d_parameters,
+        "li2025_7d_model_options",
+        lambda: selected_options,
+    )
+    return wetted_domain, events, FakeSEIGrowth, FakePlating, selected_options
+
+
+def test_wetted_builder_keeps_positive_current_candidate_disabled_by_default(monkeypatch):
+    options = _options()
+    original_positive = deepcopy(dict(options.positive))
+    original_negative = deepcopy(dict(options.negative))
+    wetted_domain, events, _, _, selected_options = _install_fake_wetted_builder(
+        monkeypatch, options
+    )
+    import degradation.joule_mj1_positive_current as positive_current
+
+    monkeypatch.setattr(
+        positive_current,
+        "replace_positive_current_submodel",
+        lambda model: pytest.fail("default builder must keep the candidate disabled"),
+    )
+    model = wetted_domain.build_joule_mj1_wetted_domain_dfn()
+
+    assert model._built is True
+    assert events.index("accessible parameters") < events.index("model built")
+    assert model.submodels["positive primary interface"].kind == "original positive"
+    assert model.options is selected_options
+    assert model.options["SEI film resistance"] == "distributed"
+    assert dict(model.options.positive) == original_positive
+    assert dict(model.options.negative) == original_negative
+
+
+def test_wetted_builder_applies_opt_in_candidate_after_accessible_replacements(monkeypatch):
+    options = _options()
+    original_positive = deepcopy(dict(options.positive))
+    original_negative = deepcopy(dict(options.negative))
+    wetted_domain, events, FakeSEIGrowth, FakePlating, selected_options = (
+        _install_fake_wetted_builder(monkeypatch, options)
+    )
+    model_reference = {}
+
+    def replace_positive(model):
+        model_reference["model"] = model
+        assert model.options is selected_options
+        assert model.submodels["negative SEI"].accessible_replacement
+        assert model.submodels["negative plating"].accessible_replacement
+        model.submodels["positive primary interface"] = SimpleNamespace(
+            kind="positive current candidate"
+        )
+        events.append("positive current candidate")
+        return model.submodels["positive primary interface"]
+
+    import degradation.joule_mj1_positive_current as positive_current
+
+    monkeypatch.setattr(
+        positive_current, "replace_positive_current_submodel", replace_positive
+    )
+    model = wetted_domain.build_joule_mj1_wetted_domain_dfn(
+        positive_current_candidate=True
+    )
+
+    assert model is model_reference["model"]
+    assert events.index("accessible parameters") < events.index("positive current candidate")
+    assert events.index("positive current candidate") < events.index("model built")
+    assert model.submodels["positive primary interface"].kind == "positive current candidate"
+    assert model.submodels["negative primary interface"].kind == "negative interface"
+    assert model.options["SEI film resistance"] == "distributed"
+    assert dict(model.options.positive) == original_positive
+    assert dict(model.options.negative) == original_negative
+    assert isinstance(model.submodels["negative SEI"], FakeSEIGrowth)
+    assert isinstance(model.submodels["negative plating"], FakePlating)
+    assert options["SEI film resistance"] == "distributed"
+
+
+@pytest.mark.parametrize(
+    ("candidate_enabled", "expected_kwargs"),
+    [(False, {}), (True, {"positive_current_candidate": True})],
+)
+def test_wetted_forward_only_forwards_explicit_candidate_flag(
+    monkeypatch, candidate_enabled, expected_kwargs
+):
+    import degradation.joule_mj1_wetted_domain_forward as wetted_forward
+
+    parent_calls = []
+    builder_calls = []
+    sentinel_model = object()
+    solver = object()
+
+    def fake_parent_init(self, **kwargs):
+        parent_calls.append(kwargs)
+        self.solver = kwargs["solver"]
+
+    monkeypatch.setattr(
+        wetted_forward.JouleMj1SevenDForward, "__init__", fake_parent_init
+    )
+    monkeypatch.setattr(
+        wetted_forward.JouleMj1SevenDForward,
+        "_wire_explicit_dead_lithium_state",
+        lambda self: 0.0,
+    )
+    monkeypatch.setattr(
+        wetted_forward,
+        "build_joule_mj1_wetted_domain_dfn",
+        lambda *args, **kwargs: builder_calls.append((args, kwargs)) or sentinel_model,
+    )
+    solid = wetted_forward.SolidLithiumInventory(1, 1, 1, 1, 1, 1)
+    handoff = wetted_forward.WettedDomainHandoff(
+        source_fraction=1,
+        target_fraction=1,
+        source_liquid_lithium_mol=1,
+        target_liquid_lithium_mol=1,
+        target_pore_volume_m3=1,
+        target_solid_lithium=solid,
+    )
+
+    forward = wetted_forward.JouleMj1WettedDomainForward(
+        full_parameter_values={},
+        log10_7d_parameters=(),
+        solver=solver,
+        handoff=handoff,
+        amount_tolerance_mol=1e-8,
+        volume_tolerance_m3=1e-12,
+        max_step_duration=1,
+        var_pts={},
+        positive_current_candidate=candidate_enabled,
+    )
+
+    assert len(parent_calls) == 1
+    assert "positive_current_candidate" not in parent_calls[0]
+    assert builder_calls == [((), expected_kwargs)]
+    assert forward.model is sentinel_model
+    assert forward.solver is solver

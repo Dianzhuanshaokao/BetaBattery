@@ -20,8 +20,8 @@ if command -v module >/dev/null 2>&1; then
     module load Miniforge/3
 fi
 
-if [[ $# -ne 2 ]]; then
-    echo "usage: sbatch slurm/joule_mj1_7d_failure_equations.sbatch CONFIG OUTPUT_DIR" >&2
+if [[ $# -lt 2 || $# -gt 3 ]]; then
+    echo "usage: sbatch slurm/joule_mj1_7d_failure_equations.sbatch CONFIG OUTPUT_DIR [positive_current_audit]" >&2
     exit 2
 fi
 
@@ -29,5 +29,12 @@ export PYTHONPATH=src:.
 export OMP_NUM_THREADS="${SLURM_CPUS_PER_TASK:-4}"
 export OPENBLAS_NUM_THREADS="${SLURM_CPUS_PER_TASK:-4}"
 export MKL_NUM_THREADS="${SLURM_CPUS_PER_TASK:-4}"
-"${BETABATTERY_PYTHON:-/home/zxsun/miniconda3/envs/pp/bin/python}" -u scripts/joule_mj1_7d_failure_equations.py \
-    --config "$1" --output-dir "$2"
+audit_args=(--config "$1" --output-dir "$2")
+if [[ $# -eq 3 ]]; then
+    if [[ "$3" != "positive_current_audit" ]]; then
+        echo "unsupported static audit mode: $3" >&2
+        exit 2
+    fi
+    audit_args=(--config "$1" --output-dir "$2/${SLURM_JOB_ID}" --positive-current-audit)
+fi
+"${BETABATTERY_PYTHON:-/home/zxsun/miniconda3/envs/pp/bin/python}" -u scripts/joule_mj1_7d_failure_equations.py "${audit_args[@]}"

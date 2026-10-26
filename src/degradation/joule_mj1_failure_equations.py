@@ -1329,3 +1329,579 @@ def audit_ocp_expression_candidate(
         "source_matched": False,
         "state_modified": False,
     }
+
+
+_POSITIVE_JTOT = "Total positive electrode interfacial current density variable [A.m-2]"
+_POSITIVE_MAIN_CURRENT = "Positive electrode interfacial current density [A.m-2]"
+_POSITIVE_TOTAL_CURRENT_AVERAGE = (
+    "X-averaged positive electrode total interfacial current density [A.m-2]"
+)
+_POSITIVE_SURFACE_AREA = "Positive electrode surface area to volume ratio [m-1]"
+
+
+def _positive_slice_ranges(entry: Mapping[str, Any], label: str) -> list[tuple[int, int]]:
+    ranges = [(int(part["start"]), int(part["stop"])) for part in entry["slices"]]
+    if any(start >= stop for start, stop in ranges):
+        raise ValueError(f"{label} y_slices contain an empty range")
+    return ranges
+
+
+def _flatten_numpy_concatenation(expression: Any) -> list[Any]:
+    if getattr(expression, "name", None) != "numpy_concatenation":
+        return [expression]
+    children = getattr(expression, "children", None)
+    if not isinstance(children, (tuple, list)) or not children:
+        raise ValueError("concatenated equation has no readable child expressions")
+    return [child for item in children for child in _flatten_numpy_concatenation(item)]
+
+
+def _same_symbol(left: Any, right: Any) -> bool:
+    if left is right:
+        return True
+    left_id, right_id = getattr(left, "id", None), getattr(right, "id", None)
+    return left_id is not None and right_id is not None and left_id == right_id
+
+
+def _positive_equation_rows(
+    model: Any, mapping_name: str, concatenated: Any,
+    metadata: Sequence[Mapping[str, Any]], start: int, stop: int, label: str,
+) -> dict[str, Any]:
+    equations = getattr(model, mapping_name, None)
+    if not isinstance(equations, Mapping) or not equations:
+        raise ValueError(f"{label} {mapping_name} equation mapping is unavailable")
+    entries: dict[str, Mapping[str, Any]] = {}
+    for entry in metadata:
+        name = entry["name"]
+        if name in entries:
+            raise ValueError(f"{label} metadata has ambiguous state name {name!r}")
+        entries[name] = entry
+
+    records = []
+    names = set()
+    for key, equation in equations.items():
+        name = getattr(key, "name", key if isinstance(key, str) else None)
+        if not isinstance(name, str) or not name or name in names:
+            raise ValueError(f"{label} {mapping_name} keys have missing or duplicate names")
+        names.add(name)
+        entry = entries.get(name)
+        if entry is None:
+            raise ValueError(f"{label} {mapping_name} key {name!r} has no y_slices entry")
+        ranges = _positive_slice_ranges(entry, label)
+        width = sum(end - begin for begin, end in ranges)
+        if any(begin < start or end > stop for begin, end in ranges):
+            raise ValueError(f"{label} {mapping_name} key {name!r} crosses its state partition")
+        if any(left[1] != right[0] for left, right in zip(ranges, ranges[1:])):
+            raise ValueError(f"{label} {mapping_name} key {name!r} has noncontiguous y_slices")
+        records.append((ranges[0][0], name, equation, ranges, width))
+
+    records.sort(key=lambda item: item[0])
+    cursor, by_name, row_records, expected_children = start, {}, [], []
+    for first, name, equation, ranges, width in records:
+        if first != cursor or ranges[-1][1] != cursor + width:
+            raise ValueError(
+                f"{label} {mapping_name} key-to-y_slices order does not match concatenated rows"
+            )
+        row_start = cursor - start
+        row_stop = row_start + width
+        by_name[name] = list(range(row_start, row_stop))
+        row_records.append({
+            "name": name,
+            "state_slice_ranges": [[begin, end] for begin, end in ranges],
+            "concatenated_row_range": [row_start, row_stop],
+        })
+        expected_children.extend(_flatten_numpy_concatenation(equation))
+        cursor += width
+    if cursor != stop:
+        raise ValueError(f"{label} {mapping_name} y_slices do not cover its equation rows")
+
+    actual_children = _flatten_numpy_concatenation(concatenated)
+    if (len(actual_children) != len(expected_children)
+            or any(not _same_symbol(expected, actual)
+                   for expected, actual in zip(expected_children, actual_children, strict=True))):
+        raise ValueError(
+            f"{label} {mapping_name} key-to-y_slices order disagrees with concatenated row order"
+        )
+    return {
+        "state_row_range": [start, stop],
+        "concatenated_row_count": cursor - start,
+        "mapping_order_by_y_slices": [record[1] for record in records],
+        "rows": row_records,
+        "row_indices_by_name": by_name,
+    }
+
+
+def _positive_mapping_names(model: Any, name: str, label: str) -> set[str]:
+    mapping = getattr(model, name, None)
+    if not isinstance(mapping, Mapping):
+        raise ValueError(f"{label} {name} equation mapping is unavailable")
+    result = set()
+    for key in mapping:
+        key_name = getattr(key, "name", key if isinstance(key, str) else None)
+        if not isinstance(key_name, str) or not key_name:
+            raise ValueError(f"{label} {name} has an unnamed equation key")
+        result.add(key_name)
+    return result
+
+
+def _positive_statevector_indices(
+    expression: Any, pybamm_module: Any, state_count: int, label: str,
+) -> tuple[set[int], int]:
+    preorder = getattr(expression, "pre_order", None)
+    if not callable(preorder):
+        raise ValueError(f"{label} equation has no traversable expression tree")
+    state_types = tuple(
+        cls for cls in (
+            getattr(pybamm_module, "StateVectorBase", None),
+            getattr(pybamm_module, "StateVector", None),
+            getattr(pybamm_module, "StateVectorDot", None),
+        ) if isinstance(cls, type)
+    )
+    all_indices, node_count = set(), 0
+    for node in preorder():
+        is_statevector = (
+            (bool(state_types) and isinstance(node, state_types))
+            or hasattr(node, "evaluation_array")
+            or hasattr(node, "y_slices")
+            or hasattr(node, "y_slice")
+        )
+        if not is_statevector:
+            continue
+        node_count += 1
+        mask_indices = None
+        evaluation_array = getattr(node, "evaluation_array", None)
+        if evaluation_array is not None:
+            mask = np.asarray(evaluation_array)
+            if mask.ndim != 1 or mask.dtype.kind != "b":
+                raise ValueError(f"{label} StateVector evaluation_array is unsupported")
+            mask_indices = set(int(index) for index in np.flatnonzero(mask))
+
+        slices = getattr(node, "y_slices", None)
+        if slices is None:
+            one_slice = getattr(node, "y_slice", None)
+            slices = (one_slice,) if one_slice is not None else None
+        slice_indices = None
+        if slices is not None:
+            if isinstance(slices, slice):
+                slices = (slices,)
+            if not isinstance(slices, (tuple, list)) or not slices:
+                raise ValueError(f"{label} StateVector slices are unsupported")
+            slice_indices = set()
+            for item in slices:
+                if (not isinstance(item, slice) or item.step not in (None, 1)
+                        or isinstance(item.start, bool)
+                        or not isinstance(item.start, numbers.Integral)
+                        or isinstance(item.stop, bool)
+                        or not isinstance(item.stop, numbers.Integral)
+                        or item.start < 0 or item.stop <= item.start):
+                    raise ValueError(f"{label} StateVector slices contain an invalid range")
+                slice_indices.update(range(int(item.start), int(item.stop)))
+        if mask_indices is None and slice_indices is None:
+            raise ValueError(f"{label} StateVector has neither evaluation_array nor slices")
+        if mask_indices is not None and slice_indices is not None and mask_indices != slice_indices:
+            raise ValueError(f"{label} StateVector evaluation_array/slices disagree")
+        indices = mask_indices if mask_indices is not None else slice_indices
+        if any(index < 0 or index >= state_count for index in indices):
+            raise ValueError(f"{label} StateVector references an index outside its state vector")
+        all_indices.update(indices)
+    return all_indices, node_count
+
+
+def _positive_dependency_report(
+    model: Any, mapping_name: str, *, removed_name: str | None,
+    removed_indices: set[int], source_index_for_target: Sequence[int] | None,
+    state_count: int, pybamm_module: Any, label: str,
+) -> dict[str, Any]:
+    checked, union, node_total = [], set(), 0
+    for key, equation in getattr(model, mapping_name).items():
+        name = getattr(key, "name", key if isinstance(key, str) else None)
+        if name == removed_name:
+            continue
+        indices, count = _positive_statevector_indices(
+            equation, pybamm_module, state_count, f"{label} {mapping_name} {name}"
+        )
+        if source_index_for_target is None:
+            depends_on_removed = bool(indices & removed_indices)
+        else:
+            depends_on_removed = any(
+                source_index_for_target[index] in removed_indices for index in indices
+            )
+        if depends_on_removed:
+            raise ValueError(
+                f"{label} retained {mapping_name} equation {name!r} depends on removed positive jtot"
+            )
+        checked.append({"name": name, "statevector_nodes": count,
+                        "unique_state_indices": len(indices)})
+        union.update(indices)
+        node_total += count
+    return {
+        "checked_equation_count": len(checked),
+        "statevector_node_count": node_total,
+        "unique_state_index_count": len(union),
+        "removed_positive_jtot_dependency": False,
+        "equations": checked,
+    }
+
+
+def _positive_variable(
+    model: Any, name: str, *, t: float, y: np.ndarray,
+    inputs: dict[str, float], label: str,
+) -> np.ndarray:
+    variables = getattr(model, "variables", None)
+    if not isinstance(variables, Mapping) or name not in variables:
+        raise ValueError(f"{label} model has no processed variable {name!r}")
+    expression = variables[name]
+    evaluate = getattr(expression, "evaluate", None)
+    if not callable(evaluate):
+        raise ValueError(f"{label} variable {name!r} is not evaluable")
+    return _array(evaluate(t=t, y=y, inputs=inputs), f"{label} variable {name}")
+
+
+def _positive_comparison(left: np.ndarray, right: np.ndarray, label: str) -> dict[str, Any]:
+    if left.size != right.size or not np.isfinite(left).all() or not np.isfinite(right).all():
+        raise ValueError(f"{label} comparison requires matching finite arrays")
+    difference = right - left
+    if not np.isfinite(difference).all():
+        raise ValueError(f"{label} difference is non-finite")
+    return {
+        "shape": [int(left.size)],
+        "exact": bool(np.array_equal(left, right)),
+        "max_abs_difference": float(np.max(np.abs(difference))) if difference.size else 0.0,
+        "baseline": _stats(left),
+        "candidate": _stats(right),
+    }
+
+
+def audit_positive_current_candidate(
+    *, baseline_model: Any, candidate_model: Any,
+    failure_context: Mapping[str, Any], inputs: dict[str, numbers.Real],
+    expected_removed_states: int = 5, pybamm_module: Any = None,
+) -> dict[str, Any]:
+    """Compare a positive-jtot candidate at one captured failure return row.
+
+    The models must already be discretised. This static comparison does not
+    build, parameterise, discretise, solve, initialize, or establish model-wide
+    equivalence or continuation eligibility.
+    """
+    from degradation.joule_mj1_positive_current import project_positive_current_state
+
+    if pybamm_module is None:
+        import pybamm as pybamm_module
+    if getattr(pybamm_module, "__version__", None) != _VERSION:
+        raise RuntimeError(f"failure equation audits require PyBaMM {_VERSION}")
+    if (not isinstance(failure_context, Mapping)
+            or failure_context.get("schema") != "joule_mj1_idaklu_failure_context.v1"
+            or failure_context.get("status") != "captured"):
+        raise ValueError("failure_context must be a captured IDAKLU failure context")
+    if (isinstance(expected_removed_states, bool)
+            or not isinstance(expected_removed_states, numbers.Integral)
+            or not 0 < int(expected_removed_states) <= _MAX_STATES):
+        raise ValueError("expected_removed_states must be a positive bounded integer")
+    if not isinstance(inputs, dict):
+        raise ValueError("inputs must be an explicit finite numeric dict")
+    numeric_inputs = {}
+    for name, value in inputs.items():
+        if not isinstance(name, str) or not name:
+            raise ValueError("inputs must have non-empty string keys")
+        try:
+            numeric_inputs[name] = _finite(value)
+        except ValueError as error:
+            raise ValueError("inputs must contain only finite numeric values") from error
+
+    raw = failure_context.get("raw_solution")
+    if not isinstance(raw, Mapping):
+        raise ValueError("failure context has no raw solution")
+    flag, time, state_field = raw.get("flag"), raw.get("t"), raw.get("y")
+    if (not isinstance(flag, Mapping) or flag.get("available") is not True
+            or isinstance(flag.get("value"), bool)
+            or not isinstance(flag.get("value"), numbers.Integral)
+            or int(flag["value"]) >= 0):
+        raise ValueError("failure context must contain a negative native flag")
+    if not isinstance(time, Mapping) or not isinstance(state_field, Mapping):
+        raise ValueError("failure context is missing native time or state metadata")
+    try:
+        t = _finite(time.get("last_value"))
+    except ValueError as error:
+        raise ValueError("native returned time must be finite") from error
+    last = state_field.get("last_state")
+    if (not isinstance(last, Mapping) or last.get("layout") != "(t, n_states)"
+            or last.get("sample_scope") != "one_returned_last_time_row"):
+        raise ValueError("failure context has no supported last state row")
+    values = last.get("raw_scaled_values")
+    if not isinstance(values, list) or not 0 < len(values) <= _MAX_STATES:
+        raise ValueError("failure context state is empty or exceeds the state bound")
+    state = np.asarray([_finite(value) for value in values], dtype=np.float64)
+    n_baseline = int(state.size)
+    captured = failure_context.get("model")
+    captured_count = captured.get("state_count") if isinstance(captured, Mapping) else None
+    if (isinstance(captured_count, bool) or not isinstance(captured_count, numbers.Integral)
+            or int(captured_count) != n_baseline):
+        raise ValueError("failure context state count does not match the last row")
+    captured_slices = _metadata(captured, "captured", n_baseline)
+
+    for label, model in (("baseline", baseline_model), ("candidate", candidate_model)):
+        if getattr(model, "is_discretised", None) is not True:
+            raise ValueError(f"{label} model must already be discretised")
+    baseline_info = _model(baseline_model, pybamm_module)
+    baseline_slices = _metadata(baseline_info, "baseline", n_baseline)
+    if baseline_info.get("state_count") != n_baseline or baseline_slices != captured_slices:
+        raise ValueError("baseline model metadata does not exactly match the captured model")
+    candidate_info = _model(candidate_model, pybamm_module)
+    n_candidate = candidate_info.get("state_count")
+    if (isinstance(n_candidate, bool) or not isinstance(n_candidate, numbers.Integral)
+            or int(n_candidate) != n_baseline - int(expected_removed_states)):
+        raise ValueError("candidate state count does not match the expected removed width")
+    candidate_slices = _metadata(candidate_info, "candidate", int(n_candidate))
+
+    def partition(model: Any, count: int, label: str) -> tuple[int, int]:
+        n_rhs, n_alg = getattr(model, "len_rhs", None), getattr(model, "len_alg", None)
+        if (isinstance(n_rhs, bool) or not isinstance(n_rhs, numbers.Integral)
+                or isinstance(n_alg, bool) or not isinstance(n_alg, numbers.Integral)
+                or int(n_rhs) < 0 or int(n_alg) < 0 or int(n_rhs) + int(n_alg) != count):
+            raise ValueError(f"{label} model differential/algebraic partition is invalid")
+        return int(n_rhs), int(n_alg)
+
+    baseline_rhs_count, baseline_alg_count = partition(baseline_model, n_baseline, "baseline")
+    candidate_rhs_count, candidate_alg_count = partition(
+        candidate_model, int(n_candidate), "candidate"
+    )
+    if baseline_rhs_count != candidate_rhs_count:
+        raise ValueError("baseline/candidate differential state count differs")
+    if baseline_alg_count - candidate_alg_count != int(expected_removed_states):
+        raise ValueError("positive jtot removal is not confined to the algebraic state count")
+
+    source_entries = {entry["name"]: entry for entry in captured_slices}
+    drop_entry = source_entries.get(_POSITIVE_JTOT)
+    if drop_entry is None:
+        raise ValueError("baseline metadata has no positive jtot state")
+    drop_ranges = _positive_slice_ranges(drop_entry, "baseline")
+    drop_indices = {index for begin, end in drop_ranges for index in range(begin, end)}
+    if (len(drop_indices) != int(expected_removed_states)
+            or any(begin < baseline_rhs_count for begin, _ in drop_ranges)):
+        raise ValueError("removed positive jtot state must be algebraic and have the expected width")
+    baseline_rhs_mapping_names = _positive_mapping_names(baseline_model, "rhs", "baseline")
+    baseline_alg_mapping_names = _positive_mapping_names(
+        baseline_model, "algebraic", "baseline"
+    )
+    candidate_rhs_mapping_names = _positive_mapping_names(candidate_model, "rhs", "candidate")
+    candidate_alg_mapping_names = _positive_mapping_names(
+        candidate_model, "algebraic", "candidate"
+    )
+    if _POSITIVE_JTOT in baseline_rhs_mapping_names:
+        raise ValueError("positive jtot state unexpectedly appears in the differential mapping")
+    if _POSITIVE_JTOT not in baseline_alg_mapping_names:
+        raise ValueError("positive jtot state has no baseline algebraic equation")
+    if (_POSITIVE_JTOT in candidate_rhs_mapping_names
+            or _POSITIVE_JTOT in candidate_alg_mapping_names):
+        raise ValueError("candidate still contains the removed positive jtot equation")
+    candidate_state, projection = project_positive_current_state(
+        state, captured, candidate_info,
+    )
+    if projection.get("dropped_width") != int(expected_removed_states):
+        raise ValueError("positive jtot projection width does not match expected_removed_states")
+
+    baseline_rhs_expr = getattr(baseline_model, "concatenated_rhs", None)
+    baseline_alg_expr = getattr(baseline_model, "concatenated_algebraic", None)
+    candidate_rhs_expr = getattr(candidate_model, "concatenated_rhs", None)
+    candidate_alg_expr = getattr(candidate_model, "concatenated_algebraic", None)
+    layouts = {
+        "baseline_rhs": _positive_equation_rows(
+            baseline_model, "rhs", baseline_rhs_expr, baseline_slices,
+            0, baseline_rhs_count, "baseline",
+        ),
+        "candidate_rhs": _positive_equation_rows(
+            candidate_model, "rhs", candidate_rhs_expr, candidate_slices,
+            0, candidate_rhs_count, "candidate",
+        ),
+        "baseline_algebraic": _positive_equation_rows(
+            baseline_model, "algebraic", baseline_alg_expr, baseline_slices,
+            baseline_rhs_count, n_baseline, "baseline",
+        ),
+        "candidate_algebraic": _positive_equation_rows(
+            candidate_model, "algebraic", candidate_alg_expr, candidate_slices,
+            candidate_rhs_count, int(n_candidate), "candidate",
+        ),
+    }
+    baseline_rhs_names = layouts["baseline_rhs"]["mapping_order_by_y_slices"]
+    candidate_rhs_names = layouts["candidate_rhs"]["mapping_order_by_y_slices"]
+    baseline_alg_names = layouts["baseline_algebraic"]["mapping_order_by_y_slices"]
+    candidate_alg_names = layouts["candidate_algebraic"]["mapping_order_by_y_slices"]
+    if baseline_rhs_names != candidate_rhs_names:
+        raise ValueError("baseline/candidate differential equation row order differs")
+    if [name for name in baseline_alg_names if name != _POSITIVE_JTOT] != candidate_alg_names:
+        raise ValueError("baseline/candidate retained algebraic equation row order differs")
+    drop_rows = layouts["baseline_algebraic"]["row_indices_by_name"].get(_POSITIVE_JTOT)
+    if drop_rows is None or len(drop_rows) != int(expected_removed_states):
+        raise ValueError("positive jtot algebraic row mapping does not match its state width")
+    retained_rows = [
+        row for name in baseline_alg_names if name != _POSITIVE_JTOT
+        for row in layouts["baseline_algebraic"]["row_indices_by_name"][name]
+    ]
+    if len(retained_rows) != candidate_alg_count:
+        raise ValueError("retained algebraic row mapping does not match candidate row count")
+
+    dependency_checks = {
+        "baseline_rhs": _positive_dependency_report(
+            baseline_model, "rhs", removed_name=None, removed_indices=drop_indices,
+            source_index_for_target=None, state_count=n_baseline,
+            pybamm_module=pybamm_module, label="baseline",
+        ),
+        "baseline_algebraic": _positive_dependency_report(
+            baseline_model, "algebraic", removed_name=_POSITIVE_JTOT,
+            removed_indices=drop_indices, source_index_for_target=None,
+            state_count=n_baseline, pybamm_module=pybamm_module, label="baseline",
+        ),
+        "candidate_rhs": _positive_dependency_report(
+            candidate_model, "rhs", removed_name=None, removed_indices=drop_indices,
+            source_index_for_target=projection["source_index_for_target"],
+            state_count=int(n_candidate), pybamm_module=pybamm_module, label="candidate",
+        ),
+        "candidate_algebraic": _positive_dependency_report(
+            candidate_model, "algebraic", removed_name=None, removed_indices=drop_indices,
+            source_index_for_target=projection["source_index_for_target"],
+            state_count=int(n_candidate), pybamm_module=pybamm_module, label="candidate",
+        ),
+    }
+
+    baseline_y = state.reshape((-1, 1)).copy()
+    baseline_y.setflags(write=False)
+    candidate_y = candidate_state.reshape((-1, 1)).copy()
+    candidate_y.setflags(write=False)
+    expressions = (
+        ("baseline RHS", baseline_rhs_expr), ("baseline algebraic", baseline_alg_expr),
+        ("candidate RHS", candidate_rhs_expr), ("candidate algebraic", candidate_alg_expr),
+    )
+    if any(not callable(getattr(expression, "evaluate", None)) for _, expression in expressions):
+        raise ValueError("baseline/candidate concatenated equations must be evaluable")
+    baseline_rhs = _array(
+        baseline_rhs_expr.evaluate(t=t, y=baseline_y, inputs=numeric_inputs),
+        "baseline RHS", vector=True,
+    )
+    baseline_alg = _array(
+        baseline_alg_expr.evaluate(t=t, y=baseline_y, inputs=numeric_inputs),
+        "baseline algebraic equations", vector=True,
+    )
+    candidate_rhs = _array(
+        candidate_rhs_expr.evaluate(t=t, y=candidate_y, inputs=numeric_inputs),
+        "candidate RHS", vector=True,
+    )
+    candidate_alg = _array(
+        candidate_alg_expr.evaluate(t=t, y=candidate_y, inputs=numeric_inputs),
+        "candidate algebraic equations", vector=True,
+    )
+    if (baseline_rhs.size != baseline_rhs_count or candidate_rhs.size != candidate_rhs_count
+            or baseline_alg.size != baseline_alg_count or candidate_alg.size != candidate_alg_count):
+        raise ValueError("evaluated equation vector sizes do not match validated row mappings")
+    if any(not np.isfinite(value).all() for value in (
+        baseline_rhs, baseline_alg, candidate_rhs, candidate_alg,
+    )):
+        raise ValueError("equation values must be finite for candidate comparison")
+    if not np.array_equal(baseline_y[:, 0], state) or baseline_y.flags.writeable:
+        raise RuntimeError("baseline equation evaluation modified the captured state copy")
+    if not np.array_equal(candidate_y[:, 0], candidate_state) or candidate_y.flags.writeable:
+        raise RuntimeError("candidate equation evaluation modified the projected state copy")
+
+    baseline_main = _positive_variable(
+        baseline_model, _POSITIVE_MAIN_CURRENT, t=t, y=baseline_y,
+        inputs=numeric_inputs, label="baseline",
+    )
+    candidate_jtot = _positive_variable(
+        candidate_model, _POSITIVE_JTOT, t=t, y=candidate_y,
+        inputs=numeric_inputs, label="candidate",
+    )
+    baseline_total_average = _positive_variable(
+        baseline_model, _POSITIVE_TOTAL_CURRENT_AVERAGE, t=t, y=baseline_y,
+        inputs=numeric_inputs, label="baseline",
+    )
+    candidate_total_average = _positive_variable(
+        candidate_model, _POSITIVE_TOTAL_CURRENT_AVERAGE, t=t, y=candidate_y,
+        inputs=numeric_inputs, label="candidate",
+    )
+    baseline_surface = _positive_variable(
+        baseline_model, _POSITIVE_SURFACE_AREA, t=t, y=baseline_y,
+        inputs=numeric_inputs, label="baseline",
+    )
+    candidate_surface = _positive_variable(
+        candidate_model, _POSITIVE_SURFACE_AREA, t=t, y=candidate_y,
+        inputs=numeric_inputs, label="candidate",
+    )
+    if (not baseline_surface.size or not candidate_surface.size
+            or not np.all(baseline_surface > 0) or not np.all(candidate_surface > 0)):
+        raise ValueError("positive electrode surface area to volume ratio must be strictly positive")
+
+    return {
+        "schema": "joule_mj1_positive_current_candidate_audit.v1",
+        "status": "positive_current_candidate_static_comparison",
+        "pybamm_version": _VERSION,
+        "native_returned_time_s": t,
+        "failure_flag": int(flag["value"]),
+        "inputs": dict(numeric_inputs),
+        "state_count": {"baseline": n_baseline, "candidate": int(n_candidate)},
+        "differential_state_count": {
+            "baseline": baseline_rhs_count, "candidate": candidate_rhs_count,
+        },
+        "model_metadata_gate": {
+            "passed": True,
+            "baseline_matches_failure_context": True,
+            "candidate_matches_positive_jtot_projection": True,
+            "source_state_count": n_baseline,
+            "candidate_state_count": int(n_candidate),
+        },
+        "projection": projection,
+        "equation_row_layout": {
+            "layouts": {
+                name: {key: value for key, value in layout.items()
+                       if key != "row_indices_by_name"}
+                for name, layout in layouts.items()
+            },
+            "dependency_checks": dependency_checks,
+            "removed_positive_jtot_algebraic_rows": drop_rows,
+            "retained_baseline_algebraic_rows": retained_rows,
+        },
+        "rhs_comparison": _positive_comparison(baseline_rhs, candidate_rhs, "RHS"),
+        "rhs_semantics": "processed_differential_equation_rhs_not_ode_residual",
+        "retained_algebraic_comparison": _positive_comparison(
+            baseline_alg[retained_rows], candidate_alg, "retained algebraic equations",
+        ),
+        "positive_outputs": {
+            "candidate_jtot_alias_vs_baseline_main_current": _positive_comparison(
+                baseline_main, candidate_jtot,
+                "candidate jtot alias vs baseline positive main current",
+            ),
+            "x_averaged_total_current_definition": _positive_comparison(
+                baseline_total_average, candidate_total_average,
+                "X-averaged positive total interfacial current density",
+            ),
+            "positive_surface_area": {
+                "strictly_positive": True,
+                "baseline_minimum_m_inv": float(np.min(baseline_surface)),
+                "candidate_minimum_m_inv": float(np.min(candidate_surface)),
+                "baseline": _stats(baseline_surface),
+                "candidate": _stats(candidate_surface),
+                "comparison": _positive_comparison(
+                    baseline_surface, candidate_surface,
+                    "positive electrode surface area to volume ratio",
+                ),
+            },
+        },
+        "comparison_scope": (
+            "one captured native returned y row; static Symbol evaluation only; "
+            "not full-domain equivalence or complete RPT acceptance"
+        ),
+        "operations": {
+            "baseline_rhs_evaluation_count": 1,
+            "baseline_algebraic_evaluation_count": 1,
+            "candidate_rhs_evaluation_count": 1,
+            "candidate_algebraic_evaluation_count": 1,
+            "solve_count": 0,
+            "initial_condition_solve_count": 0,
+            "jacobian_build_count": 0,
+        },
+        "parameter_truth_available": False,
+        "verdict_emitted": False,
+        "failed_Newton_state_claimed": False,
+        "source_matched": False,
+        "full_domain_equivalence_claimed": False,
+        "candidate_equivalence_established": False,
+        "complete_rpt_claimed": False,
+        "state_modified": False,
+    }
