@@ -181,3 +181,5 @@
 该独立续接预算已于2026-10-22获用户明确批准，authorization登记固定47M/0RPT、4CPU/24h及失败即停；原false准备合同由319837b保留。批准不复用任何历史剩余预算，不授权重试、M200/RPT200或posterior。
 
 38945独立续接现已终态关闭：M153–199共47M全部接受/保存，0RPT/0M200/0重试；execution_approved=false并登记budget_consumed。执行时true合同及源由bcfc487保留，当前只有授权/预算记账字段变更；CLI拒绝再次执行，不扩展至新协议、M200或训练。
+
+同一nonlinear_diagnostic已将39310完整闭合合同归档至previous_nonlinear_diagnostics；当前只读current-iteration metadata完善保持原捕获点/公开ABI/控制，作为独立未批准提案（execution_approved=false,budget_consumed=false）。旧记录兼容，真实getter输出和新编译/积分尚未验收，不得据此复用任何旧预算。

@@ -126,3 +126,5 @@ PyBaMM26.4.3的空间平均独立性检查忽略辅助域，并会错误分解�
 `joule_mj1_checkpoint.py::load_coupled_checkpoint`只消费显式project/source_run内的summary、manifest、native state及各SHA，按明确case/cycle核验事件/局部状态/边界/全锂残差/保存位置后才反序列化；支持响应cycles列表和单周期诊断cycle记录。返回原生末态及已接受的下一边界/Handoff，不执行remap、模型构造、求解或预算授权；调用方仍须绑定候选/运行合同。旧manifest源码SHA用于provenance，不要求当前wrapper逐文件等于旧运行源码。当前固定M152诊断逐case独立消费该接口；真实M151/M152仅完成无求解消费审计，不证明后续求解或跨RPT准备合格。
 
 `JouleMj1SevenDForward._run`通过PyBaMM experiment-error callback保留原始SolverError及真实cycle/step/条件日志；PyBaMM返回部分Solution且未外抛时仍标失败，不提供continuation。`solver_error_event`只从真实日志定位failed_active_phase/not_attempted_phases，缺失索引不猜测；默认stderr日志保留。组件替身验证不等于真实故障重放，也不确定物理根因，不改变solver参数、状态或门限。
+
+NLS观察的39310版本已完成实际编译/同call记录，但REST1仍失败、预算关闭。当前补丁仅在同点添加现有公开current-iteration getter的只读metadata，旧无该字段的日志保持兼容；当前计数版未编译/采集，不能宣称rate/maxiter来源已区分（40边界仍有歧义）。

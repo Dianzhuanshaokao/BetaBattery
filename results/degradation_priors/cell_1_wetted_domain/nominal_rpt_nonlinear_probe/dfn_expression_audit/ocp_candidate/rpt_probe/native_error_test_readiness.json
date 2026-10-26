@@ -1,6 +1,6 @@
 {
   "kind": "cell_1_native_error_test_observer_readiness",
-  "status": "39310_FAILED_and_budget_closed;C_observer_captured_raw902_with_finite_buffers",
+  "status": "39310_budget_closed;iteration_metadata_code_ready;new_execution_not_approved",
   "method_approval": "explicit user approval call_01b7f0b8464b48dfa085111dad049027,2026-10-25 Asia/Shanghai",
   "contract": "configs/joule_mj1_7d_native_error_test.json",
   "source_verification": {
@@ -896,5 +896,32 @@
     },
     "code_phase_qualification": "Only text/arithmetic/mock/read-only checks. No new IDAS compilation,module activation,DFN/IC/integration,training or physical result. Predictor/correction are not automatically failed Newton states."
   },
-  "last_nonlinear_terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39310/terminal_audit.json"
+  "last_nonlinear_terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39310/terminal_audit.json",
+  "nonlinear_iteration_metadata_readiness": {
+    "implementation_commit": "41cd725fd2d2a050a97abc0b70b772f080f1686a",
+    "scope": "existing approved post-IDANls/pre-Restore C-only observation;read one existing public getter,not a new solve or control decision",
+    "contract_sha256": "6e10cf9b94a507900862447316eb577585700bbbea5cf19201b96d6d13369774",
+    "patch_sha256": "bb3b4078040cda7d4ba373552ce9ff4ef3cd5b6dd0d094255750974112976b7c",
+    "patched_C_sha256": "602a57804861d9bc46fe43f2d5bb71f7c27012d3f15f06651a96dcbf0698740f",
+    "reader_source_sha256": "c7fa6125b00848b527ea9014eca1d718d72e1f71509dc64c6bad505fc0fae1cc",
+    "tests": {
+      "reader_and_C_wire_checks": 43,
+      "RPT_handoff_checks": 8,
+      "total_changed_checks": 51,
+      "closure_fixture_RED": 4,
+      "closure_fixture_GREEN": 4,
+      "C_patch_apply_check_and_post_SHA_passed": true
+    },
+    "c10_readonly_preflight": {
+      "status": "passed",
+      "private_libraries": 14,
+      "old39310_record": "captured;iteration status not_recorded",
+      "candidate_import_compile_or_solver_calls": 0
+    },
+    "old_39310_contract_preserved": "previous_nonlinear_diagnostics[0]",
+    "execution_approved": false,
+    "new_compile_or_integration_performed": false,
+    "boundary": "Curiter increments after CTest. Below max may narrow rate path;at configured40 both rate cutoff and maxiter remain possible. Reader does not classify cause or label buffers failed Newton states.",
+    "documentation_links_checked": 339
+  }
 }

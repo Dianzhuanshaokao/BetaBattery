@@ -194,3 +194,11 @@ sbatch --job-name=mj1_native_nls --nodelist=c10 --time=24:00:00 \
 新[同call记录](native_build/39310/capture/idas_nonlinear_failure.json)为native/outer−4、raw902、call3021837，tn/h/cj/order及3×185缓冲区全部有限；这完成了C-only observer的实际采集验证，不解除REST1。[源码语义](native_build/39310/return_code_source_audit.json)确认902有rate cutoff与maxiter两条来源；不能排除此前内部线性重试，不称为失败Newton态。保存上下文与39303逐字节相同，只在Git引用既有上下文；完整116M现场留本机，无删除。
 
 沿用已批准的同一点观察，代码正补充现有公开SUNNonlinSolGetCurIter的只读计数及getter返回码，作为可选metadata，保留旧39310日志兼容性。它不改变算法/容差/状态/ABI或新增求解；小于配置上限时可进一步限定来源，达到40边界仍可能两者。39310原源码/新库/日志保持，任何新编译或积分仍需新预算。
+
+## 同观察点的迭代计数完善（代码就绪，未授权执行）
+
+`41cd725`在既有post-IDANls/pre-Restore点读取公开的SUNNonlinSolGetCurIter；只增加`nls_current_iteration`/`nls_iteration_getter_flag`两项可选metadata。getter非零时计数null，旧39310记录明确not_recorded，默认模型/算法/容差/状态/ABI和三缓冲上界保持。不添加新观测点或求解；原39310 source/库/log不改，完整旧执行合同归档在同一配置的previous_nonlinear_diagnostics，当前nonlinear_diagnostic是独立未批准提案。
+
+43项reader/静态wire检查与8项交接检查通过；新patch实际应用临时副本并匹配C SHA `602a57804861d9bc46fe43f2d5bb71f7c27012d3f15f06651a96dcbf0698740f`，副本清理。c10只读输入/14库SHA与真实39310日志兼容回放通过，无新编译/候选导入/求解。详情见[统一准备记录](native_error_test_readiness.json)。配置的maxiter为40；C源码在CTest后递增curiter，故小于40可缩小来源，40边界仍不能区分callback与上限，不能预称已定位根因。
+
+新提案保持c10/4CPU/24h/no-requeue、单次源/两patch/配置/IDAS目标（含必要依赖）及加载门后的一次batch1≤4步；0Cpp/SuiteSparse重建、0整场RPT/M/训练，首败停，不复用39310预算。当前execution_approved=false，尚无新执行许可。
