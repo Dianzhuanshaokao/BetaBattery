@@ -439,7 +439,12 @@ def test_native_error_test_wrong_node_refuses_before_activation(tmp_path, monkey
 
 
 def test_native_nls_unapproved_refuses_before_build_manifest_or_runtime(tmp_path, monkeypatch):
-    config = module.PROJECT_ROOT / "configs/joule_mj1_7d_native_error_test.json"
+    proposal = json.loads((module.PROJECT_ROOT
+        / "configs/joule_mj1_7d_native_error_test.json").read_text())
+    proposal["nonlinear_diagnostic"].update(
+        execution_approved=False, authorization=None, budget_consumed=False)
+    config = tmp_path / "unapproved.json"
+    config.write_text(json.dumps(proposal))
     monkeypatch.setattr(module, "_runtime_versions", lambda: pytest.fail("runtime before approval"))
     monkeypatch.setattr(module.os, "execve", lambda *args: pytest.fail("exec before approval"))
     output = tmp_path / "not_created"

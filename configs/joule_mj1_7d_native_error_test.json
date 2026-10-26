@@ -441,8 +441,11 @@
       "source": "explicit user approval call_3113bebb856f4e8ca251d47d70644ec8,2026-10-26 Asia/Shanghai",
       "scope": "C-only bounded terminal nonlinear-failure observation and reader/entry code development. After nonzero IDANls before Restore record raw return/call/tn/h/order/cj and predictor y/yp/correction each at most512;emit one same-call terminal record. Keep original C++ extension/public ABI and solver/model/parameter/prior/state/tolerances/mesh/physical gates.0compile/DFN/IDASolve/IC/training authorization."
     },
-    "execution_approved": false,
-    "authorization": null,
+    "execution_approved": true,
+    "authorization": {
+      "source": "Explicit user approval call_c0f46eb666454d0996151ace6d94bdf3,2026-10-26 Asia/Shanghai",
+      "scope": "One independent c10/CPUcompute/4CPU/24h/no-requeue joint nonlinear diagnostic,maximum96 allocated core-hours. Fixed SUN source export once;original SUNDIALS LTE patch and C-only NLS patch each once;one configure and one IDAS target build including required C dependencies;publish only new IDAS,0C++/SuiteSparse rebuilds. After public-export gate and one import qualification,from SHA-bound39065 accepted batch0 run batch1 once,at most4 steps,0full RPT/0M. Preserve original C++/OCP/default36 options/0.33/rtol1e-7/atol1e-12/11D/7D/hidden state/prior/mesh and2e-9mol gate. Only same-call terminal NLS observation;first failure stops,no replacement/retry/tuning/extra solve/training or39303/historical budget reuse;success does not release later M or production solver."
+    },
     "budget_consumed": false,
     "resources": {
       "partition": "CPUcompute",
