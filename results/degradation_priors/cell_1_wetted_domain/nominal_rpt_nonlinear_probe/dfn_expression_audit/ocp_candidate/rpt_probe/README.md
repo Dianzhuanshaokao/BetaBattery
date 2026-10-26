@@ -253,4 +253,10 @@ sbatch --job-name=mj1_native_nls --nodelist=c10 --time=24:00:00 \
 
 [39391报告](positive_current_audit/39391/README.md)登记c10/4CPU、COMPLETED/0:0、3秒，预算关闭。原式/候选各重建一次四步实验；185→180只删除正极5个jtot辅助状态，152维RHS和28维保留g、登记正极输出逐元素相同。0积分/代数或IC求解/RPT/M/原生编译/训练。该返回点静态证据不证明全域等价、接受态交接或REST1修复；后续积分须新独立授权。
 
-下一步方法提案：复用单批CLI，从SHA绑定的39065接受batch0只推进正极候选batch1（最多4步），使用原安装版IDAKLU/36默认选项，原物理接受门保持。状态由既有`set_initial_conditions_from`按变量身份/名称导入，不截断原向量或使用失败行；185→180会改变WRMS维数。本提案方法/接线开发待确认，新的实际积分/IC须入口就绪后另批，不自动切换生产solver。
+下一步方法提案：复用单批CLI，从SHA绑定的39065接受batch0只推进正极候选batch1（最多4步），使用原安装版IDAKLU/36默认选项，原物理接受门保持。状态由既有`set_initial_conditions_from`按变量身份/名称导入，不截断原向量或使用失败行；185→180会改变WRMS维数。用户已批准本提案方法/接线开发；新的实际积分/IC须入口就绪后另批，不自动切换生产solver。
+
+## 正极候选单批入口（8a7927d就绪，尚未数值执行）
+
+[阶段索引](positive_current_probe/README.md)与同一合同`positive_current_candidate.rpt_probe`提供独立默认关闭入口，薄继承39262的原式IDAKLU合同，从39065接受batch0只进候选batch1≤4步。新mode绑定39391及5项当前入口源SHA；成功也保持整场RPT未完成、下一M为空。
+
+165项诊断、26项组件、3项文档检查和语法检查通过，另在c10只读核验13继承输入/4新输入/5源码、实际空solver36选项与原容差；0DFN构造/评价、0检查点反序列化/积分/IC/编译/训练。真实未批准CLI拒绝、写探针已删除。旧OCP测试明确保留当前源码漂移拒绝，仅其历史成功夹具使用冻结SHA。详细准备证据见[统一记录](native_error_test_readiness.json)。下一步实际单批积分与IC预算仍须独立批准，未提交新作业。

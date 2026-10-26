@@ -1,6 +1,6 @@
 {
   "kind": "cell_1_native_error_test_observer_readiness",
-  "status": "positive_current_actual_static_audit39391_completed_budget_closed;trajectory_not_authorized",
+  "status": "positive_current_single_batch_entry_ready;execution_unapproved;historical_budgets_closed",
   "method_approval": "explicit user approval call_01b7f0b8464b48dfa085111dad049027,2026-10-25 Asia/Shanghai",
   "contract": "configs/joule_mj1_7d_native_error_test.json",
   "source_verification": {
@@ -642,7 +642,7 @@
   },
   "last_RPT_capture_terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39303/terminal_audit.json",
   "next_method_decision": {
-    "status": "proposed_not_approved",
+    "status": "approved_code_delivered_execution_unapproved",
     "purpose": "positive_auxiliary_current_candidate_single_batch",
     "basis": "39391 pointwise185-to180 static comparison completed. No trajectory evidence yet.",
     "entry_plan": "Reuse existing rpt_diagnostic CLI and wetted forward flag;load SHA-bound39065 accepted batch0 and attempt only candidate batch1,max4 steps.",
@@ -656,7 +656,11 @@
     ],
     "scope_if_method_approved": "Code/contract/fake component checks only;0 actual DFN construction/evaluation/integration/IC/compile/training. Numerical budget requested separately after readiness.",
     "numerical_difference": "Positive local elimination changes185-to180 state count and WRMS acceptance geometry;static pointwise equality does not establish trajectory precision equivalence.",
-    "new_numerical_execution_approved": false
+    "new_numerical_execution_approved": false,
+    "authorization": {
+      "source": "Explicit user approval call_11f81885d43f436d806f99cc04a51d76,2026-10-26 Asia/Shanghai",
+      "scope": "Develop candidate single-batch entry,contract and fake regressions only. From SHA-bound39065 accepted batch0 attempt positive-current-elimination candidate batch1,max4 steps,installed26.4.3/0.6.0 IDAKLU36defaults/original OCP/tolerances/mesh/11D/7D/hidden state/prior/2e-9mol gate. Existing variable identity/name IC mapping,no raw185 truncation or39359 failure-row resume. First mapping failure stops. WRMS185-to180 differs;no precision-equivalence/repair or default-production claim.0actual DFN construction/evaluation/integration/IC/native compilation/training;execution budget separately requested after entry checks."
+    }
   },
   "nonlinear_diagnostic_readiness": {
     "date": "2026-10-26 Asia/Shanghai",
@@ -1293,6 +1297,104 @@
       "document_layout_checks_passed": 3,
       "real_closed_CLI": "refused_before_inputs_or_output",
       "artifacts_SHA256": "matched"
+    }
+  },
+  "positive_current_probe_readiness": {
+    "status": "ready_execution_unapproved",
+    "implementation_commit": "8a7927d",
+    "entry": "scripts/joule_mj1_7d_rpt_diagnostic.py --positive-current-probe",
+    "slurm_mode": "slurm/joule_mj1_7d_rpt_diagnostic.sbatch CONFIG OUTPUT_ROOT positive_current_probe",
+    "contract_subblock": "positive_current_candidate.rpt_probe",
+    "method_authorization": {
+      "source": "Explicit user approval call_11f81885d43f436d806f99cc04a51d76,2026-10-26 Asia/Shanghai",
+      "scope": "Develop candidate single-batch entry,contract and fake regression only;39065 accepted batch0 to positive-current candidate batch1,max4 steps. Installed26.4.3/0.6.0 IDAKLU36 defaults and original OCP/physical gates. Existing variable-name/identity IC mapping,no raw truncation or failed-row continuation.0actual DFN construction/evaluation/integration/IC/native compilation/training;new numerical budget separately required."
+    },
+    "execution_approved": false,
+    "source_sha256": {
+      "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
+      "src/degradation/joule_mj1_wetted_domain.py": "ebe81f9033079c8c003f44d3a3e5444ef1d20c1fab42acab91016e2575efab12",
+      "src/degradation/joule_mj1_wetted_domain_forward.py": "2ab1bbbcf3a71428fcf61e9800b2d395759e9e18c4425bf999e0b3344e5d4c0a",
+      "scripts/joule_mj1_7d_rpt_diagnostic.py": "1aa406eb820abcfc53c7ff3f5d855ddf6edf2b123e76dbbf704db156d35fe301",
+      "slurm/joule_mj1_7d_rpt_diagnostic.sbatch": "c9ae7a49c838635d71ef955d3a0f3c26f80aa87aa95282f31daa8e086531b9b6"
+    },
+    "inputs_sha256": {
+      "base_derivative_context_contract": "f291dcd0130d5d440a597765cd4ea09d38659edfac7ba138f897c258aa81d56c",
+      "reference_static_report": "b962f4cff56f52241eecb74772e0da68b0e0a944d63059067a8a5dafebb087dd",
+      "reference_static_manifest": "b99d26801d6d83c5133cce9935165841da8c480530c6eac680f848f26694707a",
+      "reference_static_terminal_audit": "388d155667858a172a7347023c47873e970b078a808ea595eadb007b66fff52d"
+    },
+    "tests": {
+      "diagnostic_checks_passed": 165,
+      "component_checks_passed": 26,
+      "document_layout_checks_passed": 3,
+      "python_syntax": "passed",
+      "slurm_bash_syntax": "passed",
+      "diff_check": "passed",
+      "red_evidence": "Process deviation: worker did not execute new tests before implementation. Root later replayed af18733 CLI in memory: new mode rejected as unrecognized with argparse exit2 and0DFN/output, then reran8 new-mode GREEN checks. This is a retrospective baseline comparison,not a claim of preimplementation RED execution.",
+      "critical_cases": [
+        "unapproved mode refuses before hashing/runtime/checkpoint/output",
+        "source/static SHA and39391 identity/result mismatch refused",
+        "39065 native checkpoint object passed unchanged to candidate batch1",
+        "positive_current_candidate flag enabled only in explicit mode;original OCP unchanged",
+        "four starts required for accepted batch;three-start pseudo-acceptance rejected",
+        "failed batch or initial-condition mapping exception stops without saving state/retry/M",
+        "actual PyBaMM BaseModel/Solution named IC handoff ignores removed jtot even if target output alias exists;source y unchanged"
+      ]
+    },
+    "readonly_c10_preflight": {
+      "scope": "reader exercised with in-memory test authorization only;on-disk execution gate unchanged;main not run",
+      "inherited_inputs_checked": 13,
+      "new_input_bindings_checked": 4,
+      "source_bindings_checked": 5,
+      "default_IDAKLU_options": 36,
+      "nonlinear_convergence_coefficient": 0.33,
+      "rtol": 1e-07,
+      "atol": 1e-12,
+      "DFN_constructor_attempts": 0,
+      "checkpoint_deserialisations": 0,
+      "integration_or_IC_solves": 0,
+      "write_probe": "removed",
+      "free_bytes": 22651897643008,
+      "config_sha256": "9abbf8d361f8d0153b905c1747eb4307c649c33551f1354e84809aac14382625",
+      "actual_unapproved_CLI": "ValueError execution_approved;exit1;no output directory"
+    },
+    "historical_test_correction": {
+      "issue": "39264 OCP test incorrectly expected the current static-factory SHA to remain identical after later development.",
+      "historical_factory_sha256": "fc5062b3c51c5e83e3fb255e5772af4ac2c029062fdc92e4919174df9b74eea5",
+      "current_factory_sha256": "9b6316c2f33408cece0ed00b1a911700142a0a012b34646de90e4d3fd9cbe503",
+      "fix": "Preserve real source-drift rejection;use recorded historical SHA only within the test fixture to exercise the old valid-report branch. No production validator or historical artifact changed."
+    },
+    "state_mapping_review": "Target is undiscretised;installed26.4.3 setter iterates target IC names against source.last_state. Deleted jtot is not a target IC;output alias does not add it. Existing accessible-domain remap and physical balance audit retained. Real candidate mapping/IC success is unverified.",
+    "proposed_execution": {
+      "partition": "CPUcompute",
+      "node": "c10",
+      "cpus": 4,
+      "time_limit": "24:00:00",
+      "requeue": false,
+      "maximum_allocated_core_hours": 96,
+      "candidate_batch_attempts": 1,
+      "maximum_steps": 4,
+      "baseline_attempts": 0,
+      "full_RPT": 0,
+      "M": 0,
+      "retries_or_replacements": 0,
+      "training": 0,
+      "includes": "Existing trusted SHA-bound39065 checkpoint deserialisation,factories,physical-state/boundary mapping and initial-state audit,original calc_ic=true and one candidate batch integration.",
+      "preserved": "Original installed IDAKLU36defaults/OCP/tolerances/mesh/11D/7D/hidden state/prior/2e-9mol gate.",
+      "production_solver_switch_authorized": false
+    },
+    "this_phase_actual_DFN_construction_or_evaluation": 0,
+    "this_phase_native_compilations": 0,
+    "this_phase_numerical_execution_authorized": false,
+    "retention": {
+      "new_directory": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_probe",
+      "purpose": "candidate batch stage README only;no numerical run",
+      "code_and_tests": "retained active entry and regressions",
+      "temporary_write_probe": "removed",
+      "temporary_output_directory": "not_created",
+      "historical_artifacts": "retained unchanged",
+      "root_four_document_user_compression": "preserved unstaged",
+      "unrelated_claude_directory": "untouched"
     }
   }
 }
