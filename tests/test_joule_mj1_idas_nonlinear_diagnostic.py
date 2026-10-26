@@ -176,6 +176,107 @@ def test_c_style_negative_zero_token_keeps_its_sign(tmp_path):
     assert math.copysign(1.0, result["predictor_y"][0]) == -1.0
 
 
+def test_optional_iteration_metadata_is_retained_when_available(tmp_path):
+    value = record(nls_current_iteration=3, nls_iteration_getter_flag=0)
+
+    result = read(write_log(tmp_path, encoded(value)))
+
+    assert result["status"] == "captured"
+    assert result["nls_current_iteration"] == 3
+    assert result["nls_iteration_getter_flag"] == 0
+    assert result["nls_iteration_status"] == "available"
+
+
+def test_optional_iteration_metadata_reports_getter_unavailable(tmp_path):
+    value = record(nls_current_iteration=None, nls_iteration_getter_flag=-1)
+
+    result = read(write_log(tmp_path, encoded(value)))
+
+    assert result["status"] == "captured"
+    assert result["nls_current_iteration"] is None
+    assert result["nls_iteration_getter_flag"] == -1
+    assert result["nls_iteration_status"] == "unavailable"
+
+
+def test_old_payload_without_optional_iteration_fields_is_not_recorded(tmp_path):
+    result = read(write_log(tmp_path, encoded(record())))
+
+    assert result["status"] == "captured"
+    assert result["nls_iteration_status"] == "not_recorded"
+    assert "nls_current_iteration" not in result
+    assert "nls_iteration_getter_flag" not in result
+
+
+@pytest.mark.parametrize(
+    "iteration,getter_flag",
+    [(None, 0), (3, -1)],
+)
+def test_iteration_and_getter_flag_null_consistency_is_validated(
+    tmp_path, iteration, getter_flag
+):
+    value = record(
+        nls_current_iteration=iteration,
+        nls_iteration_getter_flag=getter_flag,
+    )
+
+    result = read(write_log(tmp_path, encoded(value)))
+
+    assert result["status"] == "invalid_record"
+
+
+@pytest.mark.parametrize(
+    "iteration,getter_flag",
+    [(True, 0), (3, True)],
+)
+def test_boolean_is_not_an_iteration_integer(tmp_path, iteration, getter_flag):
+    value = record(
+        nls_current_iteration=iteration,
+        nls_iteration_getter_flag=getter_flag,
+    )
+
+    result = read(write_log(tmp_path, encoded(value)))
+
+    assert result["status"] == "invalid_record"
+
+
+@pytest.mark.parametrize(
+    "optional_field",
+    ["nls_current_iteration", "nls_iteration_getter_flag"],
+)
+def test_optional_iteration_fields_must_appear_as_a_pair(tmp_path, optional_field):
+    fields = {
+        "nls_current_iteration": 3,
+        "nls_iteration_getter_flag": 0,
+    }
+    fields.pop(optional_field)
+    result = read(write_log(tmp_path, encoded(record(**fields))))
+
+    assert result["status"] == "invalid_record"
+
+
+def test_legacy_39310_real_log_replays_without_iteration_metadata():
+    log_path = (
+        Path(__file__).resolve().parents[1]
+        / "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39310/logs/rpt-capture.err"
+    )
+    if not log_path.is_file():
+        pytest.skip("ignored historical 39310 capture log is unavailable")
+
+    result = read_idas_nls_failure_log(
+        log_path,
+        solve_call_id=3021837,
+        terminal_flag=-4,
+        model_metadata={"state_count": 185},
+    )
+
+    assert result["status"] == "captured"
+    assert result["solve_call_id"] == 3021837
+    assert result["terminal_flag"] == -4
+    assert result["nls_iteration_status"] == "not_recorded"
+    assert "nls_current_iteration" not in result
+    assert "nls_iteration_getter_flag" not in result
+
+
 @pytest.mark.parametrize(
     "capture_status",
     ["state_limit", "unsupported_configuration", "vector_unavailable"],
@@ -313,7 +414,7 @@ def test_c_producer_wire_keys_and_prefix_match_reader():
 
     patch = _producer_patch()
     keys = set(re.findall(r'\\"([A-Za-z_][A-Za-z0-9_]*)\\":', patch))
-    assert keys == reader._RECORD_FIELDS
+    assert keys == reader._RECORD_FIELDS | reader._OPTIONAL_RECORD_FIELDS
     assert '"' + reader._PREFIX.decode() + '"' in patch
     assert "#define IDA_NLS_FAILURE_LINE_CAP 65536" in patch
     assert "IDA_NLS_FAILURE_MAX_STATES IDA_ERROR_TEST_SNAPSHOT_MAX_STATES" in patch

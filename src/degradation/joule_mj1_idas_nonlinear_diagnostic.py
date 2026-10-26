@@ -40,6 +40,10 @@ _RECORD_FIELDS = {
     *_ARRAY_FIELDS,
     "nonfinite_counts",
 }
+_OPTIONAL_RECORD_FIELDS = {
+    "nls_current_iteration",
+    "nls_iteration_getter_flag",
+}
 _CALL_RE = re.compile(rb'"solve_call_id"\s*:\s*(\d+)')
 _FLAG_RE = re.compile(rb'"terminal_flag"\s*:\s*(-?\d+)')
 
@@ -112,7 +116,12 @@ def _validate_record(
 ) -> dict:
     if not isinstance(record, dict):
         raise ValueError("record must be a JSON object")
-    if set(record) != _RECORD_FIELDS:
+    fields = set(record)
+    optional_fields = fields & _OPTIONAL_RECORD_FIELDS
+    if (
+        optional_fields not in (set(), _OPTIONAL_RECORD_FIELDS)
+        or fields != (_RECORD_FIELDS | optional_fields)
+    ):
         raise ValueError("record fields do not match schema")
     if _integer(record.get("schema_version"), "schema_version") != 1:
         raise ValueError("unsupported schema_version")
@@ -154,6 +163,24 @@ def _validate_record(
         "order": order,
         "capture_status": capture_status,
     }
+    if optional_fields:
+        getter_flag = _integer(record["nls_iteration_getter_flag"], "nls_iteration_getter_flag")
+        iteration_value = record["nls_current_iteration"]
+        if getter_flag == 0:
+            iteration = _integer(iteration_value, "nls_current_iteration")
+            if iteration < 0:
+                raise ValueError("nls_current_iteration must be nonnegative")
+            iteration_status = "available"
+        else:
+            if iteration_value is not None:
+                raise ValueError("nls_current_iteration must be null when the getter fails")
+            iteration = None
+            iteration_status = "unavailable"
+        result["nls_current_iteration"] = iteration
+        result["nls_iteration_getter_flag"] = getter_flag
+    else:
+        iteration_status = "not_recorded"
+    result["nls_iteration_status"] = iteration_status
     has_nonfinite = False
     for key in _SCALAR_FIELDS:
         value = _finite_or_null(record.get(key), key)
