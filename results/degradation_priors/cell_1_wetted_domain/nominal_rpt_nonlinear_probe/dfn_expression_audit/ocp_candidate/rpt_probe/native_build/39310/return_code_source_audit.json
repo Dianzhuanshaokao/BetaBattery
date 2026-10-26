@@ -1,0 +1,40 @@
+{
+  "kind": "SUN_NLS_CONV_RECVR_902_source_audit",
+  "source_commit": "e941546af1a5b5e492dcac0a1872540e9961c556",
+  "job": "39310",
+  "sources": {
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39310/source/sundials/include/sundials/sundials_nonlinearsolver.h": "d47ec6185464158247f860f05e38461963fb11118f48685e8f9b2bddb832f024",
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39310/source/sundials/src/idas/idas_nls.c": "3b6447807c5b94c1c921fc011cf7bb52e0af8f8c68b6b96c80c966f694e7de91",
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39310/source/sundials/src/idas/idas_impl.h": "6f8ab1ef48196d7004cef411c334f634fbe74982d701127f818166e948d777ed",
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39310/source/sundials/src/idas/idas.c": "4f06dae44736e3fd78d3eecfa696ad503b33f95ad380bdf2a1b82a38e38e57f6",
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39310/source/sundials/src/sunnonlinsol/newton/sunnonlinsol_newton.c": "28aa24440b74ef2a5114ffa742fbac903189732aa7dc6c0a95b3e6b61e9ca111"
+  },
+  "observed_raw_nflag": 902,
+  "symbol": "SUN_NLS_CONV_RECVR",
+  "other_codes": {
+    "IDA_LSETUP_RECVR": 2,
+    "IDA_LSOLVE_RECVR": 3,
+    "IDA_CONV_FAIL": -4
+  },
+  "findings": [
+    {
+      "source": "include/sundials/sundials_nonlinearsolver.h:191-193",
+      "finding": "902 is the generic recoverable nonlinear convergence return."
+    },
+    {
+      "source": "src/idas/idas_nls.c:325-364",
+      "finding": "The main-state IDA convergence test may return902 when its estimated convergence rate exceeds RATEMAX."
+    },
+    {
+      "source": "src/sunnonlinsol/newton/sunnonlinsol_newton.c:267-275",
+      "finding": "Newton may also return902 when CONTINUE persists until current iteration reaches maxiters."
+    },
+    {
+      "source": "src/idas/idas_nls.c:252-290;src/sunnonlinsol/newton/sunnonlinsol_newton.c:221-241,289-320",
+      "finding": "Direct recoverable linear setup/solve returns are +2/+3 and preserved,though internal retries may precede a final902."
+    }
+  ],
+  "verified_conclusion": "Terminal return is generic Newton convergence recovery;the final IDANls return is not direct+2/+3 or LTE rejection. Earlier internal linear retries are not excluded.",
+  "remaining_gap": "Current payload does not distinguish rate cutoff from Newton iteration cap;no failed Newton state is established.",
+  "observation_refinement": "Read the existing public current-iteration getter at the same approved post-IDANls point;this is diagnostic metadata only,with no new solve,ABI,model or controller choice. Any new compile/integration still needs a fresh budget."
+}

@@ -42,7 +42,7 @@ experimental：入口准备完成，241项相关检查通过，本次独立候�
 
 ## 原生观测器开发交付（2026-10-25）
 
-**当前状态：39303在c10以IDA_CONV_FAIL结束，预算已关闭。** native/Solution flag均−4，同call无主状态error-test拒绝记录（no_main_state_reject），未取得误差向量；y/yp返回行与39262逐元素一致。REST1及完整RPT仍未通过；下一步方法须独立确认。
+**当前状态：39310联合诊断已在c10失败结束，预算关闭。** IDAS构建/导出/加载成功，REST1仍失败；捕获唯一同call raw902/terminal−4及3×185有限缓冲区，902为可恢复非线性收敛返回，当前不能区分rate或迭代上限。下一次编译/积分未授权。
 
 方法、补丁与接口代码开发已获批准；39276预算保持关闭；39283执行至SUNDIALS配置失败，DFN/积分/IC求解/训练仍未授权。该交付用于区分原生误差检验与外层无进展保护，没有解除REST1阻塞。
 
@@ -160,9 +160,9 @@ sbatch --job-name=mj1_native_capture --nodelist=c10 \
 
 39303源审计当时提出的下一方法（现已获代码开发批准）：只在隔离IDAS的C代码中，于IDANls非零返回后/Restore前有界保存raw nflag、call身份、tn/h/order/cj及predictor y/yp和correction（每向量≤512），仅terminal同call convergence failure输出一份结构化记录。缓冲区不自动称为失败Newton态。保留现有C++扩展和公开ABI，优先复用已冻结SuiteSparse/扩展，后续只对IDAS做独立构建；readelf确认扩展按SONAME引用IDAS且未写死39302前缀，实际替换加载与新数值运行仍须另行验收。当前仅提出方法/代码开发，0新编译/DFN/IDASolve/IC/训练授权。
 
-## C-only NLS观察代码交付（执行预算未批准）
+## C-only NLS观察代码及39310独立联合运行
 
-用户已批准方法/补丁/读取及入口开发，同一合同新增`nonlinear_diagnostic`独立未批准执行块；39303的`rpt_capture`预算保持关闭，规范化SHA仅作父输入绑定。批准前的[39303源审计](native_build/39303/convergence_source_audit.json)保持历史原文，当前批准状态以本节和合同为准。
+用户已批准方法/补丁/读取及入口开发，同一合同新增`nonlinear_diagnostic`独立未批准执行块；39303的`rpt_capture`预算保持关闭，规范化SHA仅作父输入绑定。批准前的[39303源审计](native_build/39303/convergence_source_audit.json)保持历史原文，当前批准状态以本节和合同为准；用户已另批准39310的独立联合执行。
 
 - [C-only补丁](../../../../../../../src/degradation/joule_mj1_idas_nonlinear_diagnostic.patch)：只改叠加LTE后的idas.c，在IDANls后/Restore前复制raw nflag、call、tn/h/order/cj及3个≤512缓冲区；仅同call终态负flag输出一行，retry不输出。公开头、IDAMem布局及原C++扩展保持。
 - [纯Python读取器](../../../../../../../src/degradation/joule_mj1_idas_nonlinear_diagnostic.py)：64KiB行上界，call/native flag/model state_count精确匹配唯一记录；不符/缺失/重复/超限/非有限null计数明确标识，保留负零，不计算残差或重建Newton态。
@@ -175,7 +175,7 @@ sbatch --job-name=mj1_native_capture --nodelist=c10 \
 
 c10实际只读输入helper、GNU9/MKL/CMake/Ninja/ELF工具及13继承输入/14复用私有库检查通过；旧39303日志回放返回missing，未补造NLS数据。登录节点readelf不同而c10与旧pin一致，保留目标门。发现并修正Git子目录apply返回0但未修改源码的问题，临时源副本已清理；旧39302/39303原件未改。
 
-拟确认联合执行：c10/CPUcompute/4CPU/24h/no-requeue，最多96分配核小时；仅1次SUN导出、两patch各1次、configure/IDAS target各1次（含必需依赖），0Cpp/SuiteSparse构建或全局安装；静态门及一次import资格通过后，仅同一39065接受态后batch1一次至多4步，0整场RPT/0M/训练。首个失败停止，不重试或补抽，不复用历史预算；build/import与RPT实际调用资格分开登记，不因日志缺失而覆盖原SolverError。当前execution_approved=false，以下只是待批准命令：
+已批准的39310联合执行：c10/CPUcompute/4CPU/24h/no-requeue，最多96分配核小时；仅1次SUN导出、两patch各1次、configure/IDAS target各1次（含必需依赖），0Cpp/SuiteSparse构建或全局安装；静态门及一次import资格通过后，仅同一39065接受态后batch1一次至多4步，0整场RPT/0M/训练。首个失败停止，不重试或补抽，不复用历史预算；build/import与RPT实际调用资格分开登记，不因日志缺失而覆盖原SolverError。39310已终态关闭（execution_approved=false），其执行时命令如下：
 
 ```bash
 sbatch --job-name=mj1_native_nls --nodelist=c10 --time=24:00:00 \
@@ -184,3 +184,13 @@ sbatch --job-name=mj1_native_nls --nodelist=c10 --time=24:00:00 \
   results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build \
   nonlinear_diagnostic
 ```
+
+39310提交代码/授权由`c3d3d08`保存；提交前c10正式门与只读工具/13输入/14私有库、显式源码仓库和写探针通过，未在预检编译或求解。执行八项文件SHA均匹配Git blob，单次提交已核实RUNNING/c10/4CPU、24h、Requeue/Restarts=0。后续以新作业目录各阶段报告及终态为准，现阶段不宣称编译/ABI/加载或REST1通过；执行合同在作业结束前保持不变。
+
+## 39310：构建与观察通过，REST1仍失败
+
+[唯一运行索引](native_build/39310/README.md)与[终态](native_build/39310/terminal_audit.json)登记FAILED/1:0、647秒、2588分配CPU秒，实际CPU/RSS不可得；1次SUN导出、两patch各1、配置/IDAS target各1（含必需C依赖），静态导出与一次加载核验通过。原Cpp/14私有库实际复用；RPT1批/2步、0整场RPT/M/接受批次/重试，c10单次预算关闭。
+
+新[同call记录](native_build/39310/capture/idas_nonlinear_failure.json)为native/outer−4、raw902、call3021837，tn/h/cj/order及3×185缓冲区全部有限；这完成了C-only observer的实际采集验证，不解除REST1。[源码语义](native_build/39310/return_code_source_audit.json)确认902有rate cutoff与maxiter两条来源；不能排除此前内部线性重试，不称为失败Newton态。保存上下文与39303逐字节相同，只在Git引用既有上下文；完整116M现场留本机，无删除。
+
+沿用已批准的同一点观察，代码正补充现有公开SUNNonlinSolGetCurIter的只读计数及getter返回码，作为可选metadata，保留旧39310日志兼容性。它不改变算法/容差/状态/ABI或新增求解；小于配置上限时可进一步限定来源，达到40边界仍可能两者。39310原源码/新库/日志保持，任何新编译或积分仍需新预算。

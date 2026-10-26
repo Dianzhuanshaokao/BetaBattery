@@ -1,6 +1,6 @@
 {
   "kind": "cell_1_native_error_test_observer_readiness",
-  "status": "C_only_NLS_observer_code_ready;execution_not_approved;39303_budget_closed",
+  "status": "39310_FAILED_and_budget_closed;C_observer_captured_raw902_with_finite_buffers",
   "method_approval": "explicit user approval call_01b7f0b8464b48dfa085111dad049027,2026-10-25 Asia/Shanghai",
   "contract": "configs/joule_mj1_7d_native_error_test.json",
   "source_verification": {
@@ -261,18 +261,20 @@
     "source": "scontrol+sacct terminal output"
   },
   "current_execution": {
-    "slurm_job_id": "39303",
+    "slurm_job_id": "39310",
+    "execution_commit": "c3d3d08b264b36e66e7a46079c62ea68d0a063d0",
     "observed_state": "FAILED",
-    "execution_commit": "4f4695e647faf29b3b4f9f49b7292d393bc3bac6",
     "node": "c10",
     "allocated_cpus": 4,
+    "time_limit": "24:00:00",
     "requeue": 0,
     "restarts": 0,
-    "output_dir": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39303",
-    "source": "Luna and independent root scontrol+sacct",
+    "phase": "REST1_failed_same_call_record_captured",
+    "output_dir": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39310",
+    "source": "root independent sacct;Luna terminal scontrol+sacct before usage-limit error",
     "exit_code": "1:0",
-    "elapsed_seconds": 371,
-    "allocated_cpu_seconds": 1484,
+    "elapsed_seconds": 647,
+    "allocated_cpu_seconds": 2588,
     "budget_closed": true
   },
   "import_returncode_correction": {
@@ -680,7 +682,7 @@
   },
   "nonlinear_diagnostic_readiness": {
     "date": "2026-10-26 Asia/Shanghai",
-    "status": "code_and_readonly_preflight_ready;execution_approved_false",
+    "status": "39310_failed_and_closed;read_only_iteration_metadata_refinement_in_progress",
     "contract": "configs/joule_mj1_7d_native_error_test.json#nonlinear_diagnostic",
     "contract_sha256": "0e9d8e18b682454990c364214aec17bebbb72b805fc3e3a934aff82a0c29b5f1",
     "files_sha256": {
@@ -793,7 +795,6 @@
       "requeue": false
     },
     "execution_approved": false,
-    "qualification": "Only text/arithmetic/mock/read-only checks. No new IDAS compilation,module activation,DFN/IC/integration,training or physical result. Predictor/correction are not automatically failed Newton states.",
     "retention": [
       {
         "path": "src/degradation/joule_mj1_idas_nonlinear_diagnostic.patch",
@@ -861,6 +862,39 @@
       ],
       "Git_diff_check": "passed",
       "layout_tests_passed": 3
-    }
-  }
+    },
+    "execution_commit": "c3d3d08b264b36e66e7a46079c62ea68d0a063d0",
+    "execution_contract_sha256": "ec96d7b8251eef42f8f79f67845b5ab563839e25e6d535d1c0c850eb9d4e2aaa",
+    "authorization": {
+      "source": "Explicit user approval call_c0f46eb666454d0996151ace6d94bdf3,2026-10-26 Asia/Shanghai",
+      "scope": "One independent c10/CPUcompute/4CPU/24h/no-requeue joint nonlinear diagnostic,maximum96 allocated core-hours. Fixed SUN source export once;original SUNDIALS LTE patch and C-only NLS patch each once;one configure and one IDAS target build including required C dependencies;publish only new IDAS,0C++/SuiteSparse rebuilds. After public-export gate and one import qualification,from SHA-bound39065 accepted batch0 run batch1 once,at most4 steps,0full RPT/0M. Preserve original C++/OCP/default36 options/0.33/rtol1e-7/atol1e-12/11D/7D/hidden state/prior/mesh and2e-9mol gate. Only same-call terminal NLS observation;first failure stops,no replacement/retry/tuning/extra solve/training or39303/historical budget reuse;success does not release later M or production solver."
+    },
+    "authorized_c10_preflight": {
+      "status": "passed",
+      "inherited_input_SHA_count": 13,
+      "private_library_count": 14,
+      "tool_metadata_commands": 4,
+      "write_probe_removed": true,
+      "free_bytes": 22735772188672,
+      "candidate_import_compile_or_solve": 0,
+      "contract_sha256": "ec96d7b8251eef42f8f79f67845b5ab563839e25e6d535d1c0c850eb9d4e2aaa"
+    },
+    "approval_fixture_check": {
+      "changed_test_only": "unapproved test uses a fresh closed proposal independent of real runtime approval",
+      "tests_passed": 1
+    },
+    "runtime_qualification": {
+      "C_observer_compiled_and_loaded": true,
+      "public_exports_and_import_maps_passed": true,
+      "same_call_NLS_record": true,
+      "raw_nflag": 902,
+      "terminal_flag": -4,
+      "vector_count_each": 185,
+      "all_finite": true,
+      "REST1_passed": false,
+      "budget_closed": true
+    },
+    "code_phase_qualification": "Only text/arithmetic/mock/read-only checks. No new IDAS compilation,module activation,DFN/IC/integration,training or physical result. Predictor/correction are not automatically failed Newton states."
+  },
+  "last_nonlinear_terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39310/terminal_audit.json"
 }

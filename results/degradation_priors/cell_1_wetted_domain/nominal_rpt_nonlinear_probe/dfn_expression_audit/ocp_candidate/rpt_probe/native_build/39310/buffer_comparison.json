@@ -1,0 +1,88 @@
+{
+  "scope": "stored buffer/returned-row arithmetic only;no reconstruction of a failed Newton state,model evaluation or solve",
+  "reference_job": "39303",
+  "current_job": "39310",
+  "cj_times_h": 1.0,
+  "model_metadata_equal": true,
+  "predictor_vs_current_returned": {
+    "predictor_y": {
+      "count": 185,
+      "exactly_equal": true,
+      "max_abs_difference": 0.0
+    },
+    "predictor_yp": {
+      "count": 185,
+      "exactly_equal": false,
+      "max_abs_difference": 1.8474111129762605e-13
+    }
+  },
+  "raw_correction_largest_components": [
+    {
+      "index": 157,
+      "raw_scaled_correction": 9.410984635379453e-12,
+      "state_names": [
+        "Total positive electrode interfacial current density variable [A.m-2]"
+      ]
+    },
+    {
+      "index": 156,
+      "raw_scaled_correction": -5.830751901864891e-12,
+      "state_names": [
+        "Total negative electrode interfacial current density variable [A.m-2]"
+      ]
+    },
+    {
+      "index": 155,
+      "raw_scaled_correction": -5.281558432417324e-12,
+      "state_names": [
+        "Total negative electrode interfacial current density variable [A.m-2]"
+      ]
+    },
+    {
+      "index": 154,
+      "raw_scaled_correction": -4.855178523785133e-12,
+      "state_names": [
+        "Total negative electrode interfacial current density variable [A.m-2]"
+      ]
+    },
+    {
+      "index": 153,
+      "raw_scaled_correction": -4.580883885118335e-12,
+      "state_names": [
+        "Total negative electrode interfacial current density variable [A.m-2]"
+      ]
+    },
+    {
+      "index": 152,
+      "raw_scaled_correction": -4.4481631854122055e-12,
+      "state_names": [
+        "Total negative electrode interfacial current density variable [A.m-2]"
+      ]
+    },
+    {
+      "index": 158,
+      "raw_scaled_correction": 2.6145230383386644e-12,
+      "state_names": [
+        "Total positive electrode interfacial current density variable [A.m-2]"
+      ]
+    },
+    {
+      "index": 159,
+      "raw_scaled_correction": 6.756495115969797e-13,
+      "state_names": [
+        "Total positive electrode interfacial current density variable [A.m-2]"
+      ]
+    }
+  ],
+  "ranking_boundary": "absolute raw correction only;not weighted error,physical contribution or causal ranking",
+  "returned_vs_39303": {
+    "y": {
+      "same_fingerprint": true,
+      "equal_values": true
+    },
+    "yp": {
+      "same_fingerprint": true,
+      "equal_values": true
+    }
+  }
+}

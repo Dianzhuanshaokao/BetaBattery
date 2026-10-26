@@ -195,6 +195,56 @@
       "compile_or_training": 0,
       "submission_returncode": 0,
       "initial_authoritative_state": "RUNNING/c10/4CPU/Requeue0/Restarts0"
+    },
+    {
+      "kind": "C_only_IDAS_nonlinear_joint_submission",
+      "slurm_job_id": "39310",
+      "execution_commit": "c3d3d08b264b36e66e7a46079c62ea68d0a063d0",
+      "authorization": "Explicit user approval call_c0f46eb666454d0996151ace6d94bdf3,2026-10-26 Asia/Shanghai",
+      "submission_attempted": true,
+      "sbatch_returncode": 0,
+      "output_dir": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39310",
+      "sha256": {
+        "configs/joule_mj1_7d_native_error_test.json": "ec96d7b8251eef42f8f79f67845b5ab563839e25e6d535d1c0c850eb9d4e2aaa",
+        "scripts/joule_mj1_native_error_test_build.py": "386c10253f61c42f35eafe719d472a52956ce56ba22cac4ad43aa8b1b107c07a",
+        "scripts/joule_mj1_7d_rpt_diagnostic.py": "8715113872e20b36a039e7814341380cf7174d78205b264435145fef3e50afa2",
+        "slurm/joule_mj1_native_error_test_build.sbatch": "fc493966967391dee7fae4328e148c63c31033bd754a761fb448446d3f915efc",
+        "src/degradation/joule_mj1_idas_nonlinear_diagnostic.patch": "cae2c7f316d10e5f62212e6edf8d5ba7166481ffe24192ccaaad4c1335464a52",
+        "src/degradation/joule_mj1_idas_nonlinear_diagnostic.py": "f4e1577c72364e007e302426b31e7ffadc41b99c6cd8f43ac569cdd354f9b05f",
+        "src/degradation/joule_mj1_idas_error_test.patch": "6229d5c68d77cd95c296be98e758415d1e88449830d35db35e81241448fbf89a",
+        "src/degradation/joule_mj1_idas_error_test_sources.sha256": "3730e53ad3229258d5206bdacbbfff8034b46c8ae4a69b8060d13ca5d2c326ac"
+      },
+      "execution_git_blobs_matched": true,
+      "resources": {
+        "partition": "CPUcompute",
+        "node": "c10",
+        "cpus": 4,
+        "time_limit": "24:00:00",
+        "requeue": false
+      },
+      "scope": {
+        "source_exports": 1,
+        "original_sundials_patch_applications": 1,
+        "nonlinear_patch_applications": 1,
+        "configures": 1,
+        "build_targets": 1,
+        "target": "sundials_idas_shared",
+        "transitive_target_dependencies": true,
+        "published_library": "libsundials_idas.so.6.3.0",
+        "cpp_builds": 0,
+        "suitesparse_builds": 0,
+        "import_checks": 1,
+        "maximum_rpt_batch_attempts": 1,
+        "maximum_steps": 4,
+        "maximum_full_RPT": 0,
+        "maximum_M": 0,
+        "retries": 0,
+        "training": 0,
+        "installed_into_pp": false
+      },
+      "tool_root_environment": "BETABATTERY_NATIVE_TOOLS=scratch/native_error_test_tools",
+      "initial_observed_state": "RUNNING/c10/4CPU/Requeue0/Restarts0",
+      "local_compile_or_candidate_import_or_solve": 0
     }
   ]
 }
