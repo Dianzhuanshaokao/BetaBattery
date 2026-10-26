@@ -79,6 +79,26 @@ def nonlinear_probe_contract():
     return c
 
 
+def native_error_test_contract(*, approved=True):
+    c = json.loads((module.PROJECT_ROOT
+        / "configs/joule_mj1_7d_native_error_test.json").read_text())
+    capture = c["rpt_capture"]
+    capture["execution_approved"] = approved
+    capture["authorization"] = ({
+        "source": "test-only authorization", "scope": "mock environment preparation only",
+    } if approved else None)
+    capture["diagnostic_source_sha256"] = module._sha256(Path(module.__file__).resolve())
+    capture["slurm_source_sha256"] = module._sha256(
+        module.PROJECT_ROOT / "slurm/joule_mj1_7d_rpt_diagnostic.sbatch")
+    return c
+
+
+def _write_native_error_contract(tmp_path, c):
+    path = tmp_path / "native_error_test.json"
+    path.write_text(json.dumps(c), encoding="utf-8")
+    return path
+
+
 def _nonlinear_input_paths(c):
     return {
         **module.INPUTS,
@@ -278,6 +298,159 @@ def test_idaklu_derivative_context_rejects_nonqualifying_reference_audits():
     expression_audit["qualifications"]["root_cause_proven"] = True
     with pytest.raises(ValueError, match="closed 39155 static audit"):
         module._validate_idaklu_derivative_context_evidence(loaded)
+
+
+def test_native_error_test_unapproved_refuses_before_artifact_or_runtime_checks(
+    tmp_path, monkeypatch,
+):
+    path = _write_native_error_contract(tmp_path, native_error_test_contract(approved=False))
+    monkeypatch.setattr(module, "_sha256", lambda *a, **k: pytest.fail("checked artifacts before approval"))
+    monkeypatch.setattr(module, "_runtime_versions", lambda: pytest.fail("probed runtime before approval"))
+    monkeypatch.setattr(module, "_load_inputs", lambda config: pytest.fail("loaded base inputs before approval"))
+    output = tmp_path / "not_created"
+    with pytest.raises(ValueError, match="execution_approved"):
+        module.main(["--config", str(path), "--output-dir", str(output), "--native-error-test"])
+    assert not output.exists()
+
+
+def test_native_error_test_consumed_budget_refuses_before_artifact_checks(tmp_path, monkeypatch):
+    c = native_error_test_contract()
+    c["rpt_capture"]["budget_consumed"] = {"slurm_job_id": "test", "unused_steps_reusable": False}
+    path = _write_native_error_contract(tmp_path, c)
+    monkeypatch.setattr(module, "_sha256", lambda *a, **k: pytest.fail("checked artifacts after closure"))
+    output = tmp_path / "not_created"
+    with pytest.raises(ValueError, match="budget is consumed"):
+        module.main(["--config", str(path), "--output-dir", str(output), "--native-error-test"])
+    assert not output.exists()
+
+
+def test_native_error_test_extension_sha_drift_refuses_before_reexec(tmp_path, monkeypatch):
+    c = native_error_test_contract()
+    c["rpt_capture"]["extension_sha256"] = "0" * 64
+    path = _write_native_error_contract(tmp_path, c)
+    monkeypatch.setattr(module, "_require_compute_job", lambda: None)
+    monkeypatch.setattr(module.os, "execve", lambda *a, **k: pytest.fail("re-executed after SHA drift"))
+    output = tmp_path / "not_created"
+    with pytest.raises(ValueError, match="extension SHA differs"):
+        module.main(["--config", str(path), "--output-dir", str(output), "--native-error-test"])
+    assert not output.exists()
+
+
+def test_native_error_test_reexec_sets_candidate_environment_once(tmp_path, monkeypatch):
+    c = native_error_test_contract()
+    capture = c["rpt_capture"]
+    path = _write_native_error_contract(tmp_path, c)
+    captured = {}
+    effective = idaklu_derivative_context_contract()
+    effective.update(
+        execution_approved=True,
+        execution_authorization=capture["authorization"],
+        budget_consumed=False,
+    )
+    module._validate_contract(effective)
+    import_check = json.loads((module.PROJECT_ROOT / capture["import_check"]).read_text())
+    evidence = {"build_manifest_sha256": capture["build_manifest_sha256"]}
+
+    class ExecveCalled(Exception):
+        pass
+
+    def fake_execve(executable, argv, env):
+        captured.update(executable=executable, argv=argv, env=env)
+        raise ExecveCalled
+
+    monkeypatch.setattr(module, "_require_compute_job", lambda: None)
+    monkeypatch.setattr(module, "_runtime_versions", lambda: pytest.fail("continued before re-exec"))
+    monkeypatch.setattr(module, "_native_error_test_config",
+        lambda _: (effective, capture, evidence, import_check))
+    monkeypatch.setattr(module.os, "execve", fake_execve)
+    monkeypatch.setenv("LD_DEBUG", "bindings")
+    output = tmp_path / "not_created"
+    with pytest.raises(ExecveCalled):
+        module.main(["--config", str(path), "--output-dir", str(output), "--native-error-test"])
+
+    import_check = json.loads((module.PROJECT_ROOT / c["rpt_capture"]["import_check"]).read_text())
+    assert captured["executable"] == import_check["python_executable"]
+    assert captured["env"]["PYBAMMSOLVERS_CAPTURE_IDAS_ERROR_TEST"] == "1"
+    assert captured["env"]["PYTHONDONTWRITEBYTECODE"] == "1"
+    assert "LD_DEBUG" not in captured["env"]
+    expected_pythonpath = [
+        str(module.PROJECT_ROOT / c["rpt_capture"]["native_build_root"] / "python"),
+        str(module.PROJECT_ROOT / "src"), str(module.PROJECT_ROOT),
+    ]
+    assert captured["env"]["PYTHONPATH"].split(":") == expected_pythonpath
+    assert captured["env"]["LD_LIBRARY_PATH"] == import_check["environment"]["LD_LIBRARY_PATH"]
+    assert captured["argv"][1:5] == ["-B", "-u", "-X", "faulthandler"]
+    assert "--native-error-test" in captured["argv"]
+    assert not output.exists()
+
+
+def test_native_error_test_runtime_accepts_only_the_bound_loaded_module(monkeypatch):
+    from types import SimpleNamespace
+
+    c = native_error_test_contract()
+    capture = c["rpt_capture"]
+    import_check = json.loads((module.PROJECT_ROOT / capture["import_check"]).read_text())
+    env = module._native_error_test_environment(capture, import_check)
+    monkeypatch.setenv(module.NATIVE_ERROR_TEST_REEXEC_ENV, capture["build_manifest_sha256"])
+    for key in (
+        "LD_LIBRARY_PATH", "PYTHONPATH", "PYTHONDONTWRITEBYTECODE",
+        "PYBAMMSOLVERS_CAPTURE_IDAS_ERROR_TEST",
+    ):
+        monkeypatch.setenv(key, env[key])
+    monkeypatch.delenv("LD_DEBUG", raising=False)
+    package = (module.PROJECT_ROOT / capture["native_build_root"]
+        / "python/pybammsolvers/__init__.py").resolve()
+    extension = (module.PROJECT_ROOT / capture["native_build_root"] / capture["extension"]).resolve()
+    fake = SimpleNamespace(
+        __file__=str(package),
+        __version__="0.6.0",
+        idaklu=SimpleNamespace(
+            __file__=str(extension),
+            solution=SimpleNamespace(error_test_snapshot=None),
+        ),
+    )
+    monkeypatch.setitem(sys.modules, "pybammsolvers", fake)
+    loaded = module._activate_native_error_test_runtime(capture, import_check, [])
+    assert loaded["package_file"] == str(package)
+    assert loaded["extension_file"] == str(extension)
+    assert loaded["extension_sha256"] == capture["extension_sha256"]
+    assert loaded["error_test_snapshot_property"] is True
+    assert loaded["ldd_dependency_sha_scope"].startswith("build-time")
+
+
+def test_native_error_test_runtime_rejects_another_loaded_extension(monkeypatch):
+    from types import SimpleNamespace
+
+    c = native_error_test_contract()
+    capture = c["rpt_capture"]
+    import_check = json.loads((module.PROJECT_ROOT / capture["import_check"]).read_text())
+    env = module._native_error_test_environment(capture, import_check)
+    for key in (
+        "LD_LIBRARY_PATH", "PYTHONPATH", "PYTHONDONTWRITEBYTECODE",
+        "PYBAMMSOLVERS_CAPTURE_IDAS_ERROR_TEST",
+    ):
+        monkeypatch.setenv(key, env[key])
+    monkeypatch.setenv(module.NATIVE_ERROR_TEST_REEXEC_ENV, capture["build_manifest_sha256"])
+    monkeypatch.delenv("LD_DEBUG", raising=False)
+    fake = SimpleNamespace(
+        __file__="/installed/wheel/pybammsolvers/__init__.py",
+        __version__="0.6.0",
+        idaklu=SimpleNamespace(
+            __file__="/installed/wheel/pybammsolvers/idaklu.so",
+            solution=SimpleNamespace(error_test_snapshot=None),
+        ),
+    )
+    monkeypatch.setitem(sys.modules, "pybammsolvers", fake)
+    with pytest.raises(ValueError, match="loaded native error-test extension differs"):
+        module._activate_native_error_test_runtime(capture, import_check, [])
+
+
+def test_slurm_native_error_test_mode_loads_mkl_and_isolates_by_job_id():
+    script = (module.PROJECT_ROOT / "slurm/joule_mj1_7d_rpt_diagnostic.sbatch").read_text()
+    assert "module load mkl/2020.4" in script
+    assert 'OUTPUT_DIR="${OUTPUT_DIR}/${SLURM_JOB_ID}"' in script
+    assert 'NATIVE_ARGS+=(--native-error-test)' in script
+    assert '[[ "$3" != "native_error_test" ]]' in script
 
 
 @pytest.mark.parametrize("changed_key", ["previous_idaklu_terminal_audit", "previous_idaklu_summary"])

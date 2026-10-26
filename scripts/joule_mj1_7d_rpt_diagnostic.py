@@ -8,6 +8,7 @@ from importlib import metadata
 import json
 import os
 from pathlib import Path
+import sys
 import traceback
 
 import numpy as np
@@ -43,6 +44,7 @@ CONTEXT_INPUTS = {
 IDAKLU_PURPOSE = "cell_1_nominal_rpt_batch_idaklu_comparison"
 IDAKLU_CONTEXT_PURPOSE = "cell_1_nominal_rpt_batch_idaklu_failure_context"
 IDAKLU_DERIVATIVE_CONTEXT_PURPOSE = "cell_1_nominal_rpt_batch_idaklu_derivative_context"
+IDAKLU_NATIVE_ERROR_TEST_PURPOSE = "cell_1_nominal_rpt_batch_idaklu_native_error_test"
 OCP_PROBE_PURPOSE = "cell_1_nominal_rpt_batch_ocp_probe"
 IDAKLU_PURPOSES = (
     IDAKLU_PURPOSE, IDAKLU_CONTEXT_PURPOSE, IDAKLU_DERIVATIVE_CONTEXT_PURPOSE,
@@ -99,6 +101,8 @@ NONLINEAR_PROBE_INPUTS = {
     "static_equation_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_equation_audit/terminal_audit.json",
 }
 IDAKLU_VERSIONS = {"pybamm": "26.4.3", "pybammsolvers": "0.6.0"}
+NATIVE_ERROR_TEST_REEXEC_ENV = "BETABATTERY_NATIVE_ERROR_TEST_REEXEC_SHA256"
+NATIVE_ERROR_TEST_BASE_CONFIG = "configs/joule_mj1_7d_rpt_derivative_context.json"
 NONLINEAR_PROBE_OVERRIDE = {"nonlinear_convergence_coefficient": 0.9}
 NONLINEAR_REFERENCE_COEFFICIENT = 0.33
 NONLINEAR_REFERENCE_IC_COEFFICIENT = 0.0033
@@ -924,15 +928,256 @@ def _load_inputs(config):
     return result
 
 
+def _native_error_test_config(path):
+    contract = json.loads(path.read_text(encoding="utf-8"))
+    capture = contract.get("rpt_capture")
+    if contract.get("purpose") != "cell_1_native_error_test_observer_build" or not isinstance(capture, dict):
+        raise ValueError("native error-test capture requires the observer contract")
+    if type(capture.get("execution_approved")) is not bool:
+        raise ValueError("native error-test execution_approved must be a boolean")
+    if capture["execution_approved"] is not True:
+        raise ValueError("native error-test execution_approved requires separate authorization")
+    if capture.get("budget_consumed") is not False:
+        raise ValueError("native error-test budget is consumed")
+    authorization = capture.get("authorization")
+    if (not isinstance(authorization, dict)
+            or type(authorization.get("source")) is not str or not authorization["source"].strip()
+            or type(authorization.get("scope")) is not str or not authorization["scope"].strip()):
+        raise ValueError("native error-test requires a separate human authorization")
+    return _native_error_test_inputs(contract)
+
+
+def _native_error_test_inputs(contract):
+    capture = contract.get("rpt_capture")
+    if contract.get("purpose") != "cell_1_native_error_test_observer_build" or not isinstance(capture, dict):
+        raise ValueError("native error-test observer contract is missing")
+    authorization = capture.get("authorization")
+    fixed = {
+        "purpose": IDAKLU_NATIVE_ERROR_TEST_PURPOSE,
+        "base_derivative_context_contract": NATIVE_ERROR_TEST_BASE_CONFIG,
+        "resource_scope": {
+            "partition": "CPUcompute", "cpus_per_task": 4,
+            "job_time_limit": "24:00:00", "requeue": False,
+        },
+        "native_build_root": (
+            "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/"
+            "dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302"
+        ),
+        "patch": "src/degradation/joule_mj1_idas_error_test.patch",
+        "wheel_binary_equivalence_verified": False,
+    }
+    for key, value in fixed.items():
+        if capture.get(key) != value:
+            raise ValueError(f"native error-test rpt_capture {key} differs from the registered scope")
+    if contract.get("patch") != capture["patch"] or contract.get("patch_sha256") != capture["patch_sha256"]:
+        raise ValueError("native error-test patch binding differs")
+    if capture.get("source_commits") != contract.get("source_commits"):
+        raise ValueError("native error-test source commits differ from the observer contract")
+    if capture.get("symbol_localization_policy") != contract.get("symbol_localization", {}).get("policy"):
+        raise ValueError("native error-test symbol policy differs from the observer contract")
+    if contract.get("observer", {}).get("opt_in_environment") != {
+        "PYBAMMSOLVERS_CAPTURE_IDAS_ERROR_TEST": "1",
+    }:
+        raise ValueError("native error-test observer environment differs")
+    if (contract.get("budget_consumed", {}).get("slurm_job_id") != "39302"
+            or contract["budget_consumed"].get("state") != "COMPLETED"
+            or contract["budget_consumed"].get("unused_budget_reusable") is not False):
+        raise ValueError("native error-test requires the closed successful 39302 build")
+
+    base_path = PROJECT_ROOT / capture["base_derivative_context_contract"]
+    if _sha256(base_path) != capture["base_derivative_context_contract_sha256"]:
+        raise ValueError("native error-test derivative-context contract SHA differs")
+    base = json.loads(base_path.read_text(encoding="utf-8"))
+    if (base.get("purpose") != IDAKLU_DERIVATIVE_CONTEXT_PURPOSE
+            or base.get("execution_approved") is not False
+            or base.get("budget_consumed", {}).get("slurm_job_id") != "39262"
+            or base.get("budget_consumed", {}).get("unused_steps_reusable") is not False):
+        raise ValueError("native error-test base must remain the closed 39262 derivative-context contract")
+
+    for key in ("build_manifest", "export_audit", "import_check", "terminal_audit"):
+        expected_path = f"{capture['native_build_root']}/{key}.json"
+        if capture.get(key) != expected_path:
+            raise ValueError(f"native error-test {key} path differs")
+        if _sha256(PROJECT_ROOT / capture[key]) != capture[f"{key}_sha256"]:
+            raise ValueError(f"native error-test {key} SHA differs")
+    if _sha256(PROJECT_ROOT / capture["patch"]) != capture["patch_sha256"]:
+        raise ValueError("native error-test patch SHA differs")
+    for key, relative in (
+        ("diagnostic_source_sha256", Path(__file__).resolve()),
+        ("slurm_source_sha256", PROJECT_ROOT / "slurm/joule_mj1_7d_rpt_diagnostic.sbatch"),
+    ):
+        digest = capture.get(key)
+        if type(digest) is not str or len(digest) != 64 or _sha256(relative) != digest:
+            raise ValueError(f"native error-test source SHA differs: {key}")
+
+    build_root = PROJECT_ROOT / capture["native_build_root"]
+    manifest = json.loads((PROJECT_ROOT / capture["build_manifest"]).read_text(encoding="utf-8"))
+    export = json.loads((PROJECT_ROOT / capture["export_audit"]).read_text(encoding="utf-8"))
+    import_check = json.loads((PROJECT_ROOT / capture["import_check"]).read_text(encoding="utf-8"))
+    terminal = json.loads((PROJECT_ROOT / capture["terminal_audit"]).read_text(encoding="utf-8"))
+    symbol = manifest.get("symbol_localization", {})
+    if manifest.get("extension", {}).get("sha256") != capture["extension_sha256"]:
+        raise ValueError("native error-test extension SHA differs from the build manifest")
+    if (manifest.get("status") != "built_and_property_checked"
+            or manifest.get("slurm", {}).get("job_id") != "39302"
+            or manifest.get("source_commits") != contract["source_commits"]
+            or manifest.get("patch_sha256") != capture["patch_sha256"]
+            or manifest.get("extension") != {"path": capture["extension"],
+                "sha256": capture["extension_sha256"]}
+            or symbol.get("policy") != capture["symbol_localization_policy"]
+            or symbol.get("export_audit_sha256") != capture["export_audit_sha256"]
+            or symbol.get("import_check_sha256") != capture["import_check_sha256"]):
+        raise ValueError("native error-test build manifest differs from the closed 39302 candidate")
+    if (export.get("policy") != capture["symbol_localization_policy"]
+            or export.get("static_export_check", {}).get("accepted") is not True):
+        raise ValueError("native error-test static export audit differs")
+    if (import_check.get("status") != "import_property_verified"
+            or import_check.get("extension_import_verified") is not True
+            or import_check.get("returncode") != 0):
+        raise ValueError("native error-test import check differs from 39302")
+    if (terminal.get("slurm_job_id") != "39302"
+            or terminal.get("budget_closed") is not True
+            or terminal.get("unused_budget_reusable") is not False
+            or terminal.get("extension") != manifest.get("extension")):
+        raise ValueError("native error-test terminal audit differs from closed 39302")
+
+    package_files = capture["package_files_sha256"]
+    if set(package_files) != {
+        "python/pybammsolvers/__init__.py", "python/pybammsolvers/version.py",
+    }:
+        raise ValueError("native error-test private Python package file list differs")
+    runtime_files = []
+    for relative, expected_sha in {
+        **package_files, capture["extension"]: capture["extension_sha256"],
+    }.items():
+        target = (build_root / relative).resolve()
+        if not target.is_relative_to(build_root.resolve()) or _sha256(target) != expected_sha:
+            raise ValueError(f"native error-test private artifact SHA differs: {relative}")
+        runtime_files.append({"path": relative, "sha256": expected_sha})
+    dependencies = []
+    for entry in manifest.get("dependency_libraries", []):
+        dep_path = Path(entry["path"])
+        if not dep_path.is_absolute():
+            raise ValueError("native error-test dependency path is invalid")
+        dep = dep_path.resolve()
+        if not dep.is_file() or _sha256(dep) != entry.get("sha256"):
+            raise ValueError(f"native error-test dependency SHA differs: {entry['path']}")
+        dependencies.append({"path": str(dep), "sha256": entry["sha256"]})
+    effective = dict(base)
+    effective.update(
+        execution_approved=capture.get("execution_approved"),
+        execution_authorization=authorization,
+        budget_consumed=capture.get("budget_consumed"),
+    )
+    _validate_contract(effective)
+    evidence = {
+        "purpose": capture["purpose"],
+        "base_derivative_context_contract": capture["base_derivative_context_contract"],
+        "base_derivative_context_contract_sha256": capture["base_derivative_context_contract_sha256"],
+        "build_manifest": capture["build_manifest"],
+        "build_manifest_sha256": capture["build_manifest_sha256"],
+        "export_audit": capture["export_audit"],
+        "export_audit_sha256": capture["export_audit_sha256"],
+        "import_check": capture["import_check"],
+        "import_check_sha256": capture["import_check_sha256"],
+        "terminal_audit": capture["terminal_audit"],
+        "terminal_audit_sha256": capture["terminal_audit_sha256"],
+        "symbol_localization_policy": capture["symbol_localization_policy"],
+        "files": runtime_files,
+        "dependency_libraries_from_ldd_not_runtime_mapping": dependencies,
+        "wheel_binary_equivalence_verified": False,
+        "method": "original OCP, original nonlinear_convergence_coefficient=0.33, frozen 36 IDAKLU options",
+    }
+    return effective, capture, evidence, import_check
+
+
+def _native_error_test_environment(capture, import_check):
+    expected_python = import_check.get("python_executable")
+    if Path(sys.executable).resolve() != Path(expected_python).resolve():
+        raise ValueError("native error-test requires the Python executable bound by 39302")
+    recorded = import_check.get("environment", {})
+    ld_library_path = recorded.get("LD_LIBRARY_PATH")
+    if not isinstance(ld_library_path, str) or not ld_library_path:
+        raise ValueError("native error-test import report has no frozen LD_LIBRARY_PATH")
+    env = os.environ.copy()
+    env.pop("LD_DEBUG", None)
+    env.update(
+        LD_LIBRARY_PATH=ld_library_path,
+        PYTHONPATH=os.pathsep.join((
+            str((PROJECT_ROOT / capture["native_build_root"] / "python").resolve()),
+            str((PROJECT_ROOT / "src").resolve()), str(PROJECT_ROOT.resolve()),
+        )),
+        PYTHONDONTWRITEBYTECODE="1",
+        PYBAMMSOLVERS_CAPTURE_IDAS_ERROR_TEST="1",
+        **{NATIVE_ERROR_TEST_REEXEC_ENV: capture["build_manifest_sha256"]},
+    )
+    return env
+
+
+def _activate_native_error_test_runtime(capture, import_check, argv):
+    env = _native_error_test_environment(capture, import_check)
+    marker = os.environ.get(NATIVE_ERROR_TEST_REEXEC_ENV)
+    if marker is None:
+        command = [sys.executable, "-B", "-u", "-X", "faulthandler",
+            str(Path(__file__).resolve()), *argv]
+        os.execve(sys.executable, command, env)
+        raise RuntimeError("native error-test execve returned without replacing the process")
+    if (marker != capture["build_manifest_sha256"]
+            or os.environ.get("PYBAMMSOLVERS_CAPTURE_IDAS_ERROR_TEST") != "1"
+            or os.environ.get("PYTHONDONTWRITEBYTECODE") != "1"
+            or os.environ.get("LD_LIBRARY_PATH") != env["LD_LIBRARY_PATH"]
+            or os.environ.get("PYTHONPATH") != env["PYTHONPATH"]
+            or "LD_DEBUG" in os.environ):
+        raise ValueError("native error-test re-exec environment differs from the frozen candidate")
+    import pybammsolvers
+    expected_package = (PROJECT_ROOT / capture["native_build_root"] / "python/pybammsolvers/__init__.py").resolve()
+    expected_extension = (PROJECT_ROOT / capture["native_build_root"] / capture["extension"]).resolve()
+    actual_package = Path(pybammsolvers.__file__).resolve()
+    actual_extension = Path(pybammsolvers.idaklu.__file__).resolve()
+    if (sys.version_info[:2] != (3, 11)
+            or str(pybammsolvers.__version__) != IDAKLU_VERSIONS["pybammsolvers"]
+            or actual_package != expected_package or actual_extension != expected_extension
+            or _sha256(actual_extension) != capture["extension_sha256"]
+            or not hasattr(pybammsolvers.idaklu.solution, "error_test_snapshot")):
+        raise ValueError("loaded native error-test extension differs from the verified 39302 candidate")
+    return {
+        "python_executable": str(Path(sys.executable).resolve()),
+        "python_version": ".".join(map(str, sys.version_info[:3])),
+        "package_file": str(actual_package),
+        "extension_file": str(actual_extension),
+        "extension_sha256": capture["extension_sha256"],
+        "pybammsolvers_version": str(pybammsolvers.__version__),
+        "error_test_snapshot_property": True,
+        "capture_environment": {
+            key: os.environ.get(key) for key in (
+                "LD_LIBRARY_PATH", "PYTHONPATH", "PYTHONDONTWRITEBYTECODE",
+                "PYBAMMSOLVERS_CAPTURE_IDAS_ERROR_TEST",
+            )
+        },
+        "ldd_dependency_sha_scope": "build-time dependency inventory, not runtime loaded-library mapping",
+    }
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, default=PROJECT_ROOT / "configs/joule_mj1_7d_rpt_diagnostic.json")
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--data-root", type=Path)
     parser.add_argument("--results-root", type=Path)
+    parser.add_argument("--native-error-test", action="store_true")
     args = parser.parse_args(argv)
-    config = json.loads(args.config.read_text(encoding="utf-8"))
-    _validate_contract(config)
+    native_capture = None
+    native_backend_evidence = None
+    native_runtime = None
+    if args.native_error_test:
+        config, native_capture, native_backend_evidence, import_check = _native_error_test_config(args.config)
+        _require_compute_job()
+        reexec_argv = list(argv) if argv is not None else sys.argv[1:]
+        native_runtime = _activate_native_error_test_runtime(
+            native_capture, import_check, reexec_argv)
+    else:
+        config = json.loads(args.config.read_text(encoding="utf-8"))
+        _validate_contract(config)
     if config["purpose"] == OCP_PROBE_PURPOSE:
         if config["execution_approved"] is not True:
             raise ValueError("OCP probe execution_approved requires a separate human authorization")
@@ -957,7 +1202,8 @@ def main(argv=None):
             raise ValueError("imported PyBaMM version differs from the verified package version")
         solver, solver_provenance = _make_solver(pybamm, config, base, runtime_versions,
             reference_manifest=reference_manifest)
-    _require_compute_job()
+    if not args.native_error_test:
+        _require_compute_job()
     output = args.output_dir.resolve()
     if output.exists() and any(p.name != "README.md" for p in output.iterdir()):
         raise FileExistsError("RPT diagnostic output already contains run artifacts")
@@ -967,7 +1213,8 @@ def main(argv=None):
             handle, allow_nan=False)
     if not (output / "README.md").exists():
         (output / "README.md").write_text("# RPT单批诊断\n\n保留步骤观察、时间顺序异常、原生状态及来源；不修复或覆盖时间。\n", encoding="utf-8")
-    summary = {"purpose": config["purpose"], "status": "initializing", "rpt_batch_attempts": 0,
+    summary = {"purpose": native_capture["purpose"] if native_capture else config["purpose"],
+        "status": "initializing", "rpt_batch_attempts": 0,
         "rpt_protocol_attempts": 0, "m_cycle_attempts": 0, "solver_progress": None,
         "time_validation_failure": None, "source_matched": False,
         "parameter_truth_available": False, "verdict_emitted": False,
@@ -981,6 +1228,23 @@ def main(argv=None):
             budget_limits={"maximum_rpt_batch_attempts": 1, "maximum_rpt_step_attempts": 4,
                 "maximum_rpt_protocol_attempts": 0, "maximum_m_cycle_attempts": 0},
             rpt_step_attempts=0)
+    if native_capture:
+        summary["native_error_test_capture"] = {
+            "enabled": True,
+            "base_derivative_context_contract": native_backend_evidence[
+                "base_derivative_context_contract"],
+            "base_derivative_context_contract_sha256": native_backend_evidence[
+                "base_derivative_context_contract_sha256"],
+            "build_manifest_sha256": native_backend_evidence["build_manifest_sha256"],
+            "export_audit_sha256": native_backend_evidence["export_audit_sha256"],
+            "import_check_sha256": native_backend_evidence["import_check_sha256"],
+            "terminal_audit_sha256": native_backend_evidence["terminal_audit_sha256"],
+            "symbol_localization_policy": native_backend_evidence["symbol_localization_policy"],
+            "method": native_backend_evidence["method"],
+            "runtime_loaded_files": native_runtime,
+            "wheel_binary_equivalence_verified": False,
+            "source_matched": False,
+        }
     if config["purpose"] == OCP_PROBE_PURPOSE:
         summary.update(baseline_rpt_batch_attempts=0, candidate_rpt_batch_attempts=0,
             ocp_candidate_policy=OCP_PROBE_POLICY,
@@ -1078,6 +1342,26 @@ def main(argv=None):
                     "position": int(rng[2]), "has_gauss": int(rng[3]), "cached_gaussian": float(rng[4])},
                 numpy_rng_reset=False,
                 installed_solution_sha256=_sha256(Path(pybamm.__file__).parent / "solvers/solution.py"))
+            if native_capture:
+                manifest["native_error_test_capture"] = {
+                    **native_backend_evidence,
+                    "execution_contract_sha256": _sha256(args.config),
+                    "runtime_loaded_files": native_runtime,
+                    "observer_environment": "PYBAMMSOLVERS_CAPTURE_IDAS_ERROR_TEST=1",
+                    "runtime_dependency_mapping_verified": False,
+                    "scope": {
+                        "source_completed_cycle": 100,
+                        "source_batch_index": 0,
+                        "rpt_cycle": 100,
+                        "diagnostic_batch_index": 1,
+                        "maximum_rpt_batch_attempts": 1,
+                        "maximum_rpt_step_attempts": 4,
+                        "maximum_rpt_protocol_attempts": 0,
+                        "maximum_m_cycle_attempts": 0,
+                        "retry_failed_batches": False,
+                        "stop_on_first_failure": True,
+                    },
+                }
             if is_idaklu:
                 manifest.update(effective_solver=solver_provenance,
                     input_sha256={key: config[f"{key}_sha256"] for key in _input_paths_for_config(config)},

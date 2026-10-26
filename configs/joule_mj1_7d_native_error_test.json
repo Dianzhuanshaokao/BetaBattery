@@ -106,6 +106,46 @@
   ],
   "ninja_version": "1.11.1.git.kitware.jobserver-1",
   "ninja_sha256": "68f6c375c4234305bff9790aa232815b38924390cbb6ad4987ea0f94ad2bc410",
+  "rpt_capture": {
+    "purpose": "cell_1_nominal_rpt_batch_idaklu_native_error_test",
+    "base_derivative_context_contract": "configs/joule_mj1_7d_rpt_derivative_context.json",
+    "base_derivative_context_contract_sha256": "f291dcd0130d5d440a597765cd4ea09d38659edfac7ba138f897c258aa81d56c",
+    "execution_approved": false,
+    "authorization": null,
+    "budget_consumed": false,
+    "resource_scope": {
+      "partition": "CPUcompute",
+      "cpus_per_task": 4,
+      "job_time_limit": "24:00:00",
+      "requeue": false
+    },
+    "native_build_root": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302",
+    "build_manifest": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/build_manifest.json",
+    "build_manifest_sha256": "9bbdc1f22afddf2d7ac853f815ced23a715bdfbbac57e6188cec2f499db7d7fb",
+    "export_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/export_audit.json",
+    "export_audit_sha256": "1c61cf1169e3f1d850dd52f119803cc6120041e334b86f45878a52c9a00db6bc",
+    "import_check": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/import_check.json",
+    "import_check_sha256": "df62a12c2a4765d9d2c529a3b75969c042bf6baf83d26c4738085362daea7076",
+    "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/terminal_audit.json",
+    "terminal_audit_sha256": "5696bef72f40e6e97d71d61e2143a0d3e2695c230f2ff1a788d1a7308cc8ff77",
+    "package_files_sha256": {
+      "python/pybammsolvers/__init__.py": "d232ff67fddf1f81534226f7c193d53356d3d82de5bb04282d8f44d25d1a515c",
+      "python/pybammsolvers/version.py": "7080f58cb9c2fef8f8f0680c37a61bd4503726c43de73366087991604f131616"
+    },
+    "extension": "python/pybammsolvers/idaklu.cpython-311-x86_64-linux-gnu.so",
+    "extension_sha256": "13b41e18c8b45b79e48ab67cf791a3392d69cc39f780b28d1baa7e63116d4e93",
+    "patch": "src/degradation/joule_mj1_idas_error_test.patch",
+    "patch_sha256": "6229d5c68d77cd95c296be98e758415d1e88449830d35db35e81241448fbf89a",
+    "symbol_localization_policy": "localize_registered_zero_weak_abs_only",
+    "source_commits": {
+      "pybammsolvers": "6134cd973b06498bd54d0399cb41fa84f9d493c9",
+      "sundials": "e941546af1a5b5e492dcac0a1872540e9961c556",
+      "suitesparse": "d3c4926d2c47fd6ae558e898bfc072ade210a2a1"
+    },
+    "diagnostic_source_sha256": "d149e7c0b69014ef15b7907be734f6a07063eecb322b2ecbb5a443ea31ae3f86",
+    "slurm_source_sha256": "cef05dbba99d1775fc6136c7b45e4f41cfcf51c7f5d3bd268cb16156f9f86655",
+    "wheel_binary_equivalence_verified": false
+  },
   "previous_builds": [
     {
       "budget_consumed": {
