@@ -510,7 +510,8 @@ def test_native_nls_build_handoff_preserves_closed_parent(tmp_path, monkeypatch,
 
     config = json.loads((module.PROJECT_ROOT / "configs/joule_mj1_7d_native_error_test.json").read_text())
     method = config["nonlinear_diagnostic"]
-    method.update(execution_approved=True, authorization={"source": "mock", "scope": "mock"})
+    method.update(execution_approved=True, authorization={"source": "mock", "scope": "mock"},
+        budget_consumed=False)
     for key in builder.NONLINEAR_SOURCE_SHA_PATHS:
         method[key] = "a" * 64
     method["base_build_manifest"] = "base.json"
