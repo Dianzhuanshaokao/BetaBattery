@@ -245,6 +245,58 @@
       "tool_root_environment": "BETABATTERY_NATIVE_TOOLS=scratch/native_error_test_tools",
       "initial_observed_state": "RUNNING/c10/4CPU/Requeue0/Restarts0",
       "local_compile_or_candidate_import_or_solve": 0
+    },
+    {
+      "kind": "C_only_IDAS_iteration_metadata_joint_submission",
+      "slurm_job_id": "39352",
+      "execution_commit": "832fbce24e8b0cfc4c1b8a08b17eb6428469b798",
+      "authorization": {
+        "source": "Explicit user approval call_7dd9b81d1ee345d0beda3aba154ed52e,2026-10-26 Asia/Shanghai",
+        "scope": "One independent c10/CPUcompute/4CPU/24h/no-requeue iteration-metadata joint diagnostic,max96 allocated core-hours. Fixed SUN export,two patches,configure and IDAS target each once including required dependencies;0C++/SuiteSparse rebuilds. After static and one import qualification,from same39065 accepted batch0 run batch1 once,at most4 steps,0full RPT/0M. Preserve original OCP/default36 options/0.33/rtol1e-7/atol1e-12/11D/7D/hidden state/prior/mesh and2e-9mol gate. Only same-point read-only iteration metadata addition;at40 source ambiguity may remain. First failure stops,no retry/replacement/tuning/extra solve/training or39310/historical budget reuse;no later M or production release."
+      },
+      "submission_attempted": true,
+      "sbatch_returncode": 0,
+      "output_dir": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39352",
+      "sha256": {
+        "configs/joule_mj1_7d_native_error_test.json": "40c680d94950b9c9f0b9e83158b619427916091adc1f6fe8b517624b26b1e34e",
+        "scripts/joule_mj1_native_error_test_build.py": "386c10253f61c42f35eafe719d472a52956ce56ba22cac4ad43aa8b1b107c07a",
+        "scripts/joule_mj1_7d_rpt_diagnostic.py": "8715113872e20b36a039e7814341380cf7174d78205b264435145fef3e50afa2",
+        "slurm/joule_mj1_native_error_test_build.sbatch": "fc493966967391dee7fae4328e148c63c31033bd754a761fb448446d3f915efc",
+        "src/degradation/joule_mj1_idas_nonlinear_diagnostic.patch": "bb3b4078040cda7d4ba373552ce9ff4ef3cd5b6dd0d094255750974112976b7c",
+        "src/degradation/joule_mj1_idas_nonlinear_diagnostic.py": "c7fa6125b00848b527ea9014eca1d718d72e1f71509dc64c6bad505fc0fae1cc",
+        "src/degradation/joule_mj1_idas_error_test.patch": "6229d5c68d77cd95c296be98e758415d1e88449830d35db35e81241448fbf89a",
+        "src/degradation/joule_mj1_idas_error_test_sources.sha256": "3730e53ad3229258d5206bdacbbfff8034b46c8ae4a69b8060d13ca5d2c326ac"
+      },
+      "execution_git_blobs_matched": true,
+      "resources": {
+        "partition": "CPUcompute",
+        "node": "c10",
+        "cpus": 4,
+        "time_limit": "24:00:00",
+        "requeue": false
+      },
+      "scope": {
+        "source_exports": 1,
+        "original_sundials_patch_applications": 1,
+        "nonlinear_patch_applications": 1,
+        "configures": 1,
+        "build_targets": 1,
+        "target": "sundials_idas_shared",
+        "transitive_target_dependencies": true,
+        "published_library": "libsundials_idas.so.6.3.0",
+        "cpp_builds": 0,
+        "suitesparse_builds": 0,
+        "import_checks": 1,
+        "maximum_rpt_batch_attempts": 1,
+        "maximum_steps": 4,
+        "maximum_full_RPT": 0,
+        "maximum_M": 0,
+        "retries": 0,
+        "training": 0,
+        "installed_into_pp": false
+      },
+      "initial_observed_state": "RUNNING/c10/4CPU/Requeue0/Restarts0",
+      "local_compile_or_candidate_import_or_solve": 0
     }
   ]
 }

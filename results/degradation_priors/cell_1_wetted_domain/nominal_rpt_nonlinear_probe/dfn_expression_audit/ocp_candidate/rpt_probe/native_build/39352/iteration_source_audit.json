@@ -1,0 +1,102 @@
+{
+  "kind": "fixed_IDAS_iteration_branch_source_audit",
+  "job_id": "39352",
+  "scope": "read-only fixed source and existing capture;0 compile/model evaluation/integration",
+  "evidence": {
+    "raw_nflag": 902,
+    "native_terminal_flag": -4,
+    "current_iteration_after_CTest": 2,
+    "getter_returncode": 0,
+    "configured_max_iterations": 40,
+    "configuration_evidence": [
+      "capture/summary.json:effective_solver.effective_options.max_nonlinear_iterations",
+      "capture/source_manifest.json:effective_solver.effective_options.max_nonlinear_iterations"
+    ]
+  },
+  "conclusion": "Under the bound default Newton/IDAS path, the final +902 is from idaNlsConvTest rate>RATEMAX, not the configured40-iteration cap. Callback m=1;Newton increments it to2 before the post-IDANls getter. This is source-control-flow localization, not numerical recomputation of the inequality or physical root cause.",
+  "derivation": [
+    "Original39302 C++ applies max_nonlinear_iterations through IDASetMaxNonlinIters;IDAS passes it to active NLS. IDAReInit does not reset maxiters.",
+    "Newton resets curiter before an attempt;calls CTest, increments curiter, then handles a non-CONTINUE return before checking maxiters.",
+    "IDAS CTest has one+902 branch: rate=(delnrm/oldnrm)^(1/m)>0.9. At curiter2<40 the cap cannot produce this terminal902."
+  ],
+  "limits": [
+    "No direct delnrm/oldnrm/rate/delta/ewt values were saved in39352;the actual strict inequality has not been independently recalculated.",
+    "Earlier internal recoverable linear failures are not excluded.",
+    "The existing correction buffer is cumulative ycor,not the final Newton delta;raw amplitude ranking is not weighted/cause ranking.",
+    "No failed Newton state or physical acceptance is inferred;full nominal RPT remains incomplete.",
+    "max40 is established by effective-option and fixed-source setter/ReInit evidence;no native maxiters readback or per-symbol binding trace was captured."
+  ],
+  "source_files": [
+    {
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/source/src/pybammsolvers/idaklu_source/IDAKLUSolverOpenMP.inl",
+      "sha256": "92d1ee99b94284c731d63a7ad9e159266aa81a7c01da354407a00f2791cbbcdc",
+      "lines": [
+        160,
+        533,
+        541,
+        614,
+        779
+      ]
+    },
+    {
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39352/source/sundials/src/idas/idas_io.c",
+      "sha256": "5683b44ce039ea353abc4c3c5058c3e8ef36fba29fd48af74ec0816f8223456c",
+      "lines": [
+        475,
+        513
+      ]
+    },
+    {
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39352/source/sundials/src/idas/idas.c",
+      "sha256": "602a57804861d9bc46fe43f2d5bb71f7c27012d3f15f06651a96dcbf0698740f",
+      "lines": [
+        811,
+        892
+      ]
+    },
+    {
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39352/source/sundials/src/idas/idas_nls.c",
+      "sha256": "3b6447807c5b94c1c921fc011cf7bb52e0af8f8c68b6b96c80c966f694e7de91",
+      "lines": [
+        27,
+        28,
+        325,
+        342,
+        344,
+        356,
+        357,
+        358,
+        361
+      ]
+    },
+    {
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39352/source/sundials/src/sunnonlinsol/newton/sunnonlinsol_newton.c",
+      "sha256": "28aa24440b74ef2a5114ffa742fbac903189732aa7dc6c0a95b3e6b61e9ca111",
+      "lines": [
+        215,
+        248,
+        251,
+        268,
+        271,
+        275
+      ]
+    },
+    {
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39352/source/sundials/include/sundials/sundials_nonlinearsolver.h",
+      "sha256": "d47ec6185464158247f860f05e38461963fb11118f48685e8f9b2bddb832f024",
+      "lines": [
+        193
+      ]
+    }
+  ],
+  "next_method_proposal": {
+    "status": "not_approved;not_implemented",
+    "purpose": "Identify weighted correction components causing rate rejection before choosing a numerical/model change.",
+    "observation_point": "Original idaNlsConvTest rate>RATEMAX branch,without recomputing or changing its decision.",
+    "record": "m,delnrm,oldnrm,rate,RATEMAX,tol plus bounded current delta and ewt (each<=512),bound to same terminal IDASolve call.",
+    "interpretation": "tol is convergence context;ida_ss is not updated on this rejecting branch and must not be treated as current-rate evidence.",
+    "control_model_tolerance_changes": false,
+    "new_compile_or_solve_authorization": false
+  },
+  "runtime_evidence": "build_manifest.json:runtime_mapping plus capture/summary.json:native_nls_diagnostic.runtime_loaded_files. source_manifest native_error_test_capture.runtime_dependency_mapping_verified=false is pre-execution metadata,not the later mapping result."
+}

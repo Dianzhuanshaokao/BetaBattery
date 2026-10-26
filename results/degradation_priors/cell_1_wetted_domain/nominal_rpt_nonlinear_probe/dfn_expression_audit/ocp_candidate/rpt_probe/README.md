@@ -195,10 +195,16 @@ sbatch --job-name=mj1_native_nls --nodelist=c10 --time=24:00:00 \
 
 沿用已批准的同一点观察，代码正补充现有公开SUNNonlinSolGetCurIter的只读计数及getter返回码，作为可选metadata，保留旧39310日志兼容性。它不改变算法/容差/状态/ABI或新增求解；小于配置上限时可进一步限定来源，达到40边界仍可能两者。39310原源码/新库/日志保持，任何新编译或积分仍需新预算。
 
-## 同观察点的迭代计数完善（代码就绪，未授权执行）
+## 同观察点的迭代计数完善（历史准备；39352已执行关闭）
 
-`41cd725`在既有post-IDANls/pre-Restore点读取公开的SUNNonlinSolGetCurIter；只增加`nls_current_iteration`/`nls_iteration_getter_flag`两项可选metadata。getter非零时计数null，旧39310记录明确not_recorded，默认模型/算法/容差/状态/ABI和三缓冲上界保持。不添加新观测点或求解；原39310 source/库/log不改，完整旧执行合同归档在同一配置的previous_nonlinear_diagnostics，当前nonlinear_diagnostic是独立未批准提案。
+`41cd725`在既有post-IDANls/pre-Restore点读取公开的SUNNonlinSolGetCurIter；只增加`nls_current_iteration`/`nls_iteration_getter_flag`两项可选metadata。getter非零时计数null，旧39310记录明确not_recorded，默认模型/算法/容差/状态/ABI和三缓冲上界保持。不添加新观测点或求解；原39310 source/库/log不改，完整旧执行合同归档在同一配置的previous_nonlinear_diagnostics，当时nonlinear_diagnostic是独立未批准提案。
 
 43项reader/静态wire检查与8项交接检查通过；新patch实际应用临时副本并匹配C SHA `602a57804861d9bc46fe43f2d5bb71f7c27012d3f15f06651a96dcbf0698740f`，副本清理。c10只读输入/14库SHA与真实39310日志兼容回放通过，无新编译/候选导入/求解。详情见[统一准备记录](native_error_test_readiness.json)。配置的maxiter为40；C源码在CTest后递增curiter，故小于40可缩小来源，40边界仍不能区分callback与上限，不能预称已定位根因。
 
-新提案保持c10/4CPU/24h/no-requeue、单次源/两patch/配置/IDAS目标（含必要依赖）及加载门后的一次batch1≤4步；0Cpp/SuiteSparse重建、0整场RPT/M/训练，首败停，不复用39310预算。当前execution_approved=false，尚无新执行许可。
+新提案保持c10/4CPU/24h/no-requeue、单次源/两patch/配置/IDAS目标（含必要依赖）及加载门后的一次batch1≤4步；0Cpp/SuiteSparse重建、0整场RPT/M/训练，首败停，不复用39310预算。该提案随后获单独授权并执行39352，现已关闭；见下节。
+
+## 39352：迭代计数采集完成，REST1仍失败
+
+[终态与保留范围](native_build/39352/README.md)、[终态审计](native_build/39352/terminal_audit.json)登记c10/4CPU、FAILED/1:0、659秒；静态ABI/一次加载门通过，batch1第2步REST1失败，0整场RPT/M/重试。832fbce保留执行授权字节，当前预算已关闭。
+
+新增同call计数为2/getter返回0，raw902/native−4；原有三组185维缓冲及返回上下文与39310/39303完全相同，仅记录迭代metadata。[比较](native_build/39352/buffer_comparison.json)不包含新模型求值或求解。[固定源码审计](native_build/39352/iteration_source_audit.json)将最终902定位到CTest收敛率拒绝，排除40次上限；这些缓冲区不代表失败Newton态、物理通过或完整RPT完成。

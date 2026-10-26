@@ -183,3 +183,5 @@
 38945独立续接现已终态关闭：M153–199共47M全部接受/保存，0RPT/0M200/0重试；execution_approved=false并登记budget_consumed。执行时true合同及源由bcfc487保留，当前只有授权/预算记账字段变更；CLI拒绝再次执行，不扩展至新协议、M200或训练。
 
 同一nonlinear_diagnostic已将39310完整闭合合同归档至previous_nonlinear_diagnostics；当前只读current-iteration metadata完善保持原捕获点/公开ABI/控制，作为独立未批准提案（execution_approved=false,budget_consumed=false）。旧记录兼容，真实getter输出和新编译/积分尚未验收，不得据此复用任何旧预算。
+
+同观察点迭代metadata的独立39352已FAILED并关闭预算，nonlinear_diagnostic.execution_approved=false；构建/ABI/import通过，REST1同call raw902/计数2/getter0。执行字节在832fbce，39310旧合同仍在previous_nonlinear_diagnostics。新增执行仍须独立预算，不能复用本次未用步骤；详见唯一原生索引。

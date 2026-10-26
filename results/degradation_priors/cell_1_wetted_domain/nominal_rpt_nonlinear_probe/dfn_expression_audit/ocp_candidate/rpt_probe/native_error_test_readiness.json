@@ -261,21 +261,11 @@
     "source": "scontrol+sacct terminal output"
   },
   "current_execution": {
-    "slurm_job_id": "39310",
-    "execution_commit": "c3d3d08b264b36e66e7a46079c62ea68d0a063d0",
-    "observed_state": "FAILED",
-    "node": "c10",
-    "allocated_cpus": 4,
-    "time_limit": "24:00:00",
-    "requeue": 0,
-    "restarts": 0,
-    "phase": "REST1_failed_same_call_record_captured",
-    "output_dir": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39310",
-    "source": "root independent sacct;Luna terminal scontrol+sacct before usage-limit error",
-    "exit_code": "1:0",
-    "elapsed_seconds": 647,
-    "allocated_cpu_seconds": 2588,
-    "budget_closed": true
+    "slurm_job_id": "39352",
+    "state": "FAILED",
+    "budget_closed": true,
+    "execution_commit": "832fbce",
+    "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39352/terminal_audit.json"
   },
   "import_returncode_correction": {
     "mock_tests_passed": 6,
@@ -896,7 +886,7 @@
     },
     "code_phase_qualification": "Only text/arithmetic/mock/read-only checks. No new IDAS compilation,module activation,DFN/IC/integration,training or physical result. Predictor/correction are not automatically failed Newton states."
   },
-  "last_nonlinear_terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39310/terminal_audit.json",
+  "last_nonlinear_terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39352/terminal_audit.json",
   "nonlinear_iteration_metadata_readiness": {
     "implementation_commit": "41cd725fd2d2a050a97abc0b70b772f080f1686a",
     "scope": "existing approved post-IDANls/pre-Restore C-only observation;read one existing public getter,not a new solve or control decision",
@@ -923,5 +913,14 @@
     "new_compile_or_integration_performed": false,
     "boundary": "Curiter increments after CTest. Below max may narrow rate path;at configured40 both rate cutoff and maxiter remain possible. Reader does not classify cause or label buffers failed Newton states.",
     "documentation_links_checked": 339
+  },
+  "nonlinear_iteration_metadata_execution": {
+    "job": "39352",
+    "status": "FAILED;build/static/import and bounded same-call capture passed",
+    "nls_current_iteration": 2,
+    "nls_iteration_getter_flag": 0,
+    "execution_approved": false,
+    "new_compile_or_integration_performed": true,
+    "physical_acceptance": false
   }
 }
