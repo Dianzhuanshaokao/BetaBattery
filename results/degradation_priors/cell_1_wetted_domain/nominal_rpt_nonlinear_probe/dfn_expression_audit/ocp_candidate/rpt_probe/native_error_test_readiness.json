@@ -1,6 +1,6 @@
 {
   "kind": "cell_1_native_error_test_observer_readiness",
-  "status": "39303_RPT_native_error_capture_RUNNING_on_c10;39302_build_budget_closed",
+  "status": "39303_FAILED_and_budget_closed;native_minus4_observed;no_same_call_main_state_error_reject",
   "method_approval": "explicit user approval call_01b7f0b8464b48dfa085111dad049027,2026-10-25 Asia/Shanghai",
   "contract": "configs/joule_mj1_7d_native_error_test.json",
   "source_verification": {
@@ -262,14 +262,18 @@
   },
   "current_execution": {
     "slurm_job_id": "39303",
-    "observed_state": "RUNNING",
+    "observed_state": "FAILED",
     "execution_commit": "4f4695e647faf29b3b4f9f49b7292d393bc3bac6",
     "node": "c10",
     "allocated_cpus": 4,
     "requeue": 0,
     "restarts": 0,
     "output_dir": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39303",
-    "source": "root scontrol+sacct initial check"
+    "source": "Luna and independent root scontrol+sacct",
+    "exit_code": "1:0",
+    "elapsed_seconds": 371,
+    "allocated_cpu_seconds": 1484,
+    "budget_closed": true
   },
   "import_returncode_correction": {
     "mock_tests_passed": 6,
@@ -469,7 +473,7 @@
   },
   "rpt_capture_readiness": {
     "date": "2026-10-26 Asia/Shanghai",
-    "status": "approved_and_submitted39303_on_c10",
+    "status": "39303_failed_and_closed;next_method_requires_approval",
     "contract": "configs/joule_mj1_7d_native_error_test.json#rpt_capture",
     "contract_sha256": "4d0977df1918cc48c9ee26adc7016d5751c7755cb16404ac9ac5045ab3d9b3eb",
     "implementation_files": {
@@ -537,7 +541,7 @@
       "training": 0,
       "method": "39302 native observer,original OCP,default36 options and0.33,rtol1e-7/atol1e-12,original state/parameters/prior/mesh/physical gates",
       "fail_policy": "first failure stops;no retry/replacement/state or time repair;no historical budget reuse",
-      "status": "approved_and_running39303"
+      "status": "39303_failed_and_closed"
     },
     "verification_boundary": "Mock coverage and stdlib file hashes only;39302 actual import qualification reused without repeat. No candidate activation,reexec,DFN,IDASolve/IC or snapshot collection this phase.",
     "implementation_commit": "4f4695e647faf29b3b4f9f49b7292d393bc3bac6",
@@ -621,12 +625,53 @@
     "runtime_activation_observed": {
       "slurm_job_id": "39303",
       "node": "c10",
-      "phase": "REST1 step2of4",
+      "phase": "REST1 failed",
       "extension_SHA_matches39302": true,
       "capture_environment": "PYBAMMSOLVERS_CAPTURE_IDAS_ERROR_TEST=1",
       "pp_cpp_6_0_34_observed_in_proc_maps": true,
       "default36_options_and_0p33_preserved": true,
-      "terminal_or_snapshot_available": false
+      "terminal_or_snapshot_available": true
+    },
+    "closed_contract_sha256": "e8bb32749c49a6e511da5a92c2893662ba253da5a33887710de8dceb774aafb0",
+    "terminal_result": {
+      "native_flag": -4,
+      "Solution_flag": -4,
+      "same_call_error_test_vectors_available": false,
+      "capture_status": "no_main_state_reject",
+      "returned_y_yp_equal39262": true,
+      "budget_closed": true,
+      "source_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39303/convergence_source_audit.json"
+    },
+    "closure_tests": {
+      "RED_failed": 1,
+      "GREEN_native_checks_passed": 10,
+      "closed_real_CLI_refused_no_output": true,
+      "fixture_change": "reset consumed budget only in synthetic test proposals;real contract stays closed"
     }
+  },
+  "last_RPT_capture_terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39303/terminal_audit.json",
+  "next_method_decision": {
+    "approval_status": "pending_user_method_decision",
+    "observation_point": "main-state IDAStep immediately after IDANls returns nonzero,before IDATestError/IDARestore",
+    "fields": [
+      "raw nflag",
+      "solve_call identity",
+      "trial tn/h/order",
+      "cj",
+      "predictor y",
+      "predictor yp",
+      "correction ee"
+    ],
+    "vector_bound_each": 512,
+    "semantics": "buffers at the failed corrector return,not automatically a failed Newton iterate or physically accepted state",
+    "unchanged": [
+      "parameters/prior/physical state/mesh/tolerances/solver control",
+      "original environment and production solver"
+    ],
+    "development_only": true,
+    "new_compile_or_DFN_or_training_authorized": false,
+    "implementation_strategy": "C-only bounded terminal diagnostic in isolated IDAS;preserve existing C++ extension and public ABI;capture before restore and emit only for terminal same-call convergence failure",
+    "build_strategy_proposed": "reuse SHA-bound SuiteSparse and39302 C++ extension;isolate only changed IDAS library;no compile/run budget authorized",
+    "expected_output": "one structured bounded record at terminal failure,not per-attempt logging"
   }
 }

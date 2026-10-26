@@ -1,0 +1,89 @@
+{
+  "kind": "IDAS_7p3_convergence_failure_source_audit",
+  "job": "39303",
+  "source_build_job": "39302",
+  "source_commit": "e941546af1a5b5e492dcac0a1872540e9961c556",
+  "source_scope": "retained pinned sources plus approved error-test patch;not an assertion about another wheel",
+  "sources": {
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/source/sundials/src/idas/idas.c": "57b5feee21c76ce87301660354f8b62220e5c541521e76507d923da5e8210230",
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/source/sundials/src/idas/idas_io.c": "5683b44ce039ea353abc4c3c5058c3e8ef36fba29fd48af74ec0816f8223456c",
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/source/sundials/include/idas/idas.h": "aa067078649f0217145c7ce98d3a6400f7f58cdef32f458de9a1ee09c1167f16",
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/source/sundials/src/sunnonlinsol/newton/sunnonlinsol_newton.c": "28aa24440b74ef2a5114ffa742fbac903189732aa7dc6c0a95b3e6b61e9ca111"
+  },
+  "observed": {
+    "native_terminal_flag": -4,
+    "solution_flag": -4,
+    "solve_call_id": 3021837,
+    "main_state_error_test_snapshot": "not_captured/no_main_state_reject"
+  },
+  "source_findings": [
+    {
+      "file": "src/idas/idas.c",
+      "lines": "5958-5966",
+      "finding": "IDAStep calls IDANls first;IDATestError is reached only when IDANls succeeds."
+    },
+    {
+      "file": "src/idas/idas.c",
+      "lines": "5971-5995",
+      "finding": "Main-state error snapshot is recorded only for ERROR_TEST_FAIL,before IDARestore;restoration precedes IDAHandleNFlag and retry/exit."
+    },
+    {
+      "file": "src/idas/idas.c",
+      "lines": "6401-6425",
+      "finding": "IDANls forwards a failed SUNNonlinSolSolve return;yy/yp update occurs only after success."
+    },
+    {
+      "file": "src/idas/idas.c",
+      "lines": "7280-7313",
+      "finding": "Recoverable convergence-path failures exhausting maxncf or hmin map to IDA_CONV_FAIL;terminal flag alone does not expose the raw corrector return."
+    },
+    {
+      "file": "src/idas/idas_io.c",
+      "lines": "1517-1579",
+      "finding": "Snapshot is cleared at each IDASolve entry;terminal_error_test_failure additionally requires native -3 and a same-call captured main-state rejection."
+    },
+    {
+      "file": "include/idas/idas.h",
+      "lines": "62-67",
+      "finding": "IDA_ERR_FAIL=-3;IDA_CONV_FAIL=-4."
+    },
+    {
+      "file": "src/sunnonlinsol/newton/sunnonlinsol_newton.c",
+      "lines": "155-175,217-241,287-320",
+      "finding": "Nonlinear solver returns may distinguish generic recoverable convergence,linear setup and linear solve paths;current terminal -4 does not determine which one occurred."
+    }
+  ],
+  "interpretation": "No same-call main-state LTE-rejection vector is available. This is consistent with a corrector failure before error testing;it does not prove that error testing passed,exclude previous-call rejection,or identify a physical cause. IDAHandleFailure prints restored internal time and failing step size,not a validated failed-Newton sample.",
+  "current_getter_gap": "The public Solution.error_test_snapshot covers main-state LTE rejection only. Internal aggregate solver statistics do not provide the terminal raw IDANls return or trial buffers.",
+  "next_method_proposal": {
+    "approval_status": "pending_user_method_decision",
+    "observation_point": "main-state IDAStep immediately after IDANls returns nonzero,before IDATestError/IDARestore",
+    "fields": [
+      "raw nflag",
+      "solve_call identity",
+      "trial tn/h/order",
+      "cj",
+      "predictor y",
+      "predictor yp",
+      "correction ee"
+    ],
+    "vector_bound_each": 512,
+    "semantics": "buffers at the failed corrector return,not automatically a failed Newton iterate or physically accepted state",
+    "unchanged": [
+      "parameters/prior/physical state/mesh/tolerances/solver control",
+      "original environment and production solver"
+    ],
+    "development_only": true,
+    "new_compile_or_DFN_or_training_authorized": false,
+    "implementation_strategy": "C-only bounded terminal diagnostic in isolated IDAS;preserve existing C++ extension and public ABI;capture before restore and emit only for terminal same-call convergence failure",
+    "build_strategy_proposed": "reuse SHA-bound SuiteSparse and39302 C++ extension;isolate only changed IDAS library;no compile/run budget authorized",
+    "expected_output": "one structured bounded record at terminal failure,not per-attempt logging"
+  },
+  "review": "Luna read-only source audit;root independently inspected the IDAStep/IDAHandleNFlag/EndSolve spans;no code/model evaluation or new solve",
+  "extension_dynamic_dependency_check": {
+    "method": "readelf -d only;no execution",
+    "needed": "libsundials_idas.so.6",
+    "RPATH": "$ORIGIN/../casadi",
+    "observation": "No hardcoded39302 prefix in extension RPATH;private IDAS selection can be prepared through the explicit library environment,actual loading still requires later verification"
+  }
+}

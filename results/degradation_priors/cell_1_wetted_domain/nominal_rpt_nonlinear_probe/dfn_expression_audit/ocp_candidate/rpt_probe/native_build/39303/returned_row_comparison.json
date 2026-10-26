@@ -1,0 +1,36 @@
+{
+  "scope": "saved returned row comparison only;no model evaluation/integration/state modification",
+  "reference_job": "39262",
+  "current_job": "39303",
+  "model_metadata_equal": true,
+  "native_current": {
+    "status": "not_captured",
+    "solve_call_id": 3021837,
+    "native_terminal_flag": -4,
+    "solution_flag": -4,
+    "solution_flag_matches_native": true,
+    "reason": "no_main_state_reject"
+  },
+  "returned_time": 3140.658969463359,
+  "reference_time": 3140.658969463359,
+  "rows": {
+    "y": {
+      "current_count": 185,
+      "reference_count": 185,
+      "finite_count": 185,
+      "same_fingerprint": true,
+      "equal_values": true,
+      "max_absolute_raw_scaled_difference": 0.0,
+      "different_components": 0
+    },
+    "yp": {
+      "current_count": 185,
+      "reference_count": 185,
+      "finite_count": 185,
+      "same_fingerprint": true,
+      "equal_values": true,
+      "max_absolute_raw_scaled_difference": 0.0,
+      "different_components": 0
+    }
+  }
+}
