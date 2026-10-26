@@ -260,3 +260,9 @@ sbatch --job-name=mj1_native_nls --nodelist=c10 --time=24:00:00 \
 [阶段索引](positive_current_probe/README.md)与同一合同`positive_current_candidate.rpt_probe`提供独立默认关闭入口，薄继承39262的原式IDAKLU合同，从39065接受batch0只进候选batch1≤4步。新mode绑定39391及5项当前入口源SHA；成功也保持整场RPT未完成、下一M为空。
 
 165项诊断、26项组件、3项文档检查和语法检查通过，另在c10只读核验13继承输入/4新输入/5源码、实际空solver36选项与原容差；0DFN构造/评价、0检查点反序列化/积分/IC/编译/训练。真实未批准CLI拒绝、写探针已删除。旧OCP测试明确保留当前源码漂移拒绝，仅其历史成功夹具使用冻结SHA。详细准备证据见[统一记录](native_error_test_readiness.json)。下一步实际单批积分与IC预算仍须独立批准，未提交新作业。
+
+## 39392：REST1及四步完成，体积边界拒绝
+
+[39392结果](positive_current_probe/39392/README.md)登记c10/4CPU、FAILED/1:0、5秒，独立预算已关闭。候选四步均到达命名终止，随后固体位移与孔隙变化残差−8.31084e−10 m³超出原1e−11门，0接受续接态/整场RPT/M/重试。锂账残差小，不覆盖体积拒绝。
+
+[保存标量与源码审计](positive_current_probe/39392/boundary_volume_audit.json)定位到DFN含镀锂/死锂孔隙体积而bridge该项置0的迁移口径差异。登记V_Li乘净plated+dead增量约8.31089e−10 m³，计入后的纯算术余量5.14e−15 m³；未改模型、旧判定或恢复状态。下一步拟明确计入该金属固体体积，方法/代码开发须批准，尚无新的数值预算。

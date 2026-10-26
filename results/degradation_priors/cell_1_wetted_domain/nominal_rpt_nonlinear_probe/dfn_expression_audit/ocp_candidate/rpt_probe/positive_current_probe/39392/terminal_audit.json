@@ -1,0 +1,88 @@
+{
+  "kind": "positive_current_candidate_batch_terminal_audit",
+  "slurm_job_id": "39392",
+  "execution_commit": "f2b93ba53c7abfb5fc847fccf560491320110776",
+  "slurm": {
+    "state": "FAILED",
+    "exit_code": "1:0",
+    "elapsed_seconds": 5,
+    "allocated_cpus": 4,
+    "allocated_cpu_seconds": 20,
+    "node": "c10",
+    "start_reported": "2026-10-26T23:47:34",
+    "end_reported": "2026-10-26T23:47:39",
+    "accounting_timezone_verified": false,
+    "requeue": 0,
+    "restarts": 0,
+    "actual_cpu_seconds": null,
+    "peak_rss_bytes": null,
+    "scontrol_at_observation": "Invalid job id specified; sacct confirmed terminal",
+    "stdout_bytes": 0,
+    "stderr_bytes": 200
+  },
+  "budget_closed": true,
+  "unused_budget_reusable": false,
+  "scope": {
+    "candidate_batch_attempts": 1,
+    "rpt_step_attempts": 4,
+    "completed_named_events": 4,
+    "baseline_control_integration": 0,
+    "full_RPT": 0,
+    "M": 0,
+    "native_compilations": 0,
+    "retry_or_replacement": 0,
+    "training": 0
+  },
+  "forward_completed": true,
+  "REST1_completed": true,
+  "batch_accepted_for_continuation": false,
+  "accepted_native_state_saved": false,
+  "rejection_reasons": [
+    "solid_displacement_does_not_match_pore_volume_change"
+  ],
+  "volume_residual_m3": -8.310837264373791e-10,
+  "volume_tolerance_m3": 1e-11,
+  "lithium_balance_diagnostics_mol": {
+    "inventory_loss": 7.84922810208909e-05,
+    "total_lost_increment": 7.849228102088657e-05,
+    "side_reaction_loss_increment": 7.849181263185016e-05,
+    "lam_loss_increment": 4.683890112412219e-10,
+    "inventory_vs_total_lost_residual": 4.336808689942018e-18,
+    "inventory_vs_side_reactions_plus_lam_residual": 2.95008870034464e-17
+  },
+  "solver_error_event": null,
+  "failure_traceback": null,
+  "actual_180_state_array_observation_available": false,
+  "full_RPT_or_next_M_released": false,
+  "qualifications": {
+    "source_matched": false,
+    "parameter_truth_available": false,
+    "verdict_emitted": false,
+    "production_solver_switched": false,
+    "full_domain_equivalence_claimed": false
+  },
+  "artifacts_sha256": {
+    "README.md": "7d7f955707514a218a5eed49b88ee9f3937b232afafbd8ffcbf7e99e91b254a9",
+    "execution_claim.json": "43ddb7721f2848547d94fea694e2deed0010305c6445d8c949c605ad95af51f3",
+    "summary.json": "4a45e0db6fbcb1d3cfb926fe46e93cb857ae5d7f3d2155d89ed750d2cea62701",
+    "source_manifest.json": "fd07b85de9fb2dd05bca6823bd18debbacc63568e35fe4376c2615efcdd2b46f",
+    "boundary_volume_audit.json": "9e90d5ec7470778e618554f11dc0b61625709412f6f46204125b63719f90e27c",
+    "trajectories.npz": "f6622ae563f77e44c94c7f490910d31fd8a1d9d3a703c92d4e4a2889a50c8653"
+  },
+  "retention": {
+    "git_selected": [
+      "README.md",
+      "execution_claim.json",
+      "summary.json",
+      "source_manifest.json",
+      "boundary_volume_audit.json",
+      "terminal_audit.json"
+    ],
+    "local_only": [
+      "trajectories.npz",
+      "slurm_logs/mj1_positive_probe-39392.err",
+      "slurm_logs/mj1_positive_probe-39392.out"
+    ],
+    "temporary_files_created": 0
+  }
+}

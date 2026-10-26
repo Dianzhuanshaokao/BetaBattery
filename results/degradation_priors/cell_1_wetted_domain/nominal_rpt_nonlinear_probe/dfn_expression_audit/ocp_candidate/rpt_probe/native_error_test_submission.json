@@ -477,6 +477,58 @@
       "previous_execution": "39390_failed_budget_closed_no_reuse",
       "initial_observed_state": "COMPLETED/c10/4CPU/ExitCode0:0/Requeue0/Restarts0",
       "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_audit/39391/terminal_audit.json"
+    },
+    {
+      "kind": "positive_current_candidate_single_batch_submission",
+      "slurm_job_id": "39392",
+      "execution_commit": "f2b93ba53c7abfb5fc847fccf560491320110776",
+      "authorization": {
+        "source": "Explicit user approval call_3ca17f02270b452a8442473ac63c3757,2026-10-26 Asia/Shanghai",
+        "scope": "One independent CPUcompute/c10/4CPU/24h/no-requeue candidate batch1 run,max96 allocated core-hours,from SHA-bound39065 accepted batch0,max4steps. Include existing checkpoint deserialisation,factories,physical state/boundary mapping and initial-state audit,original calc_ic=true and batch integration. Only positive local auxiliary-current elimination;preserve negative distributed film,installed IDAKLU36 defaults/0.33,original OCP,rtol1e-7/atol1e-12,mesh/11D/7D/hidden state/prior/2e-9mol gate.185-to180 changes WRMS geometry,no precision equivalence presumed. First mapping/solver failure stops,no state/time repair,tuning,retry/replacement/training.0baseline control integration/fullRPT/M/native compilation,no39391 or historical budget reuse;success does not switch production solver or release laterM."
+      },
+      "submission_attempted": true,
+      "sbatch_returncode": 0,
+      "output_dir": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_probe/39392",
+      "sha256": {
+        "configs/joule_mj1_7d_native_error_test.json": "9b253a90f927a6134c20e1496122ede2268ad6c1f0e7b880e87e6cf6c18a540a",
+        "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
+        "src/degradation/joule_mj1_wetted_domain.py": "ebe81f9033079c8c003f44d3a3e5444ef1d20c1fab42acab91016e2575efab12",
+        "src/degradation/joule_mj1_wetted_domain_forward.py": "2ab1bbbcf3a71428fcf61e9800b2d395759e9e18c4425bf999e0b3344e5d4c0a",
+        "scripts/joule_mj1_7d_rpt_diagnostic.py": "1aa406eb820abcfc53c7ff3f5d855ddf6edf2b123e76dbbf704db156d35fe301",
+        "slurm/joule_mj1_7d_rpt_diagnostic.sbatch": "c9ae7a49c838635d71ef955d3a0f3c26f80aa87aa95282f31daa8e086531b9b6"
+      },
+      "execution_git_blobs_matched": true,
+      "resources": {
+        "partition": "CPUcompute",
+        "node": "c10",
+        "cpus": 4,
+        "time_limit": "24:00:00",
+        "requeue": false
+      },
+      "scope": {
+        "candidate_batch_attempts": 1,
+        "maximum_steps": 4,
+        "baseline_control_integration": 0,
+        "full_RPT": 0,
+        "M": 0,
+        "native_compilations": 0,
+        "retry_or_replacement": 0,
+        "training": 0
+      },
+      "readonly_preflight": {
+        "node": "c10",
+        "inherited_inputs": 13,
+        "new_inputs": 4,
+        "source_SHA": 5,
+        "IDAKLU_options": 36,
+        "DFN_constructor_attempts": 0,
+        "checkpoint_deserialisations": 0,
+        "integration_or_IC_solves": 0,
+        "free_bytes": 22651412152320,
+        "write_probe": "removed"
+      },
+      "initial_observed_state": "FAILED/c10/4CPU/ExitCode1:0 (sacct;controller record already absent)",
+      "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_probe/39392/terminal_audit.json"
     }
   ]
 }

@@ -190,4 +190,4 @@
 
 同一合同的`positive_current_candidate`子块登记正极辅助电流局部消元组件；默认forward不启用。`actual_model_audit`的39390失败与39391完成预算均已关闭，原授权和执行SHA保留；实际185→180及同点方程/输出证据见[39391索引](../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_audit/39391/README.md)。单点一致不代表全域等价或接受态交接。
 
-`positive_current_candidate.rpt_probe`是同一问题的独立单批子合同，方法/代码开发已批准、execution_approved=false；薄继承已关闭39262的原式IDAKLU/36默认选项与39065接受batch0来源，另外绑定39391静态证据与候选入口源SHA。候选batch1最多4步，0基线重跑/整场RPT/M/训练，首失败停止；IC沿用按变量身份/名称映射，不截断原状态数组。实际DFN构造/评价、积分/IC及预算仍未批准，不复用任何静态或历史预算。
+`positive_current_candidate.rpt_probe`是同一问题的独立单批子合同，方法/代码开发已批准、execution_approved=false；薄继承已关闭39262的原式IDAKLU/36默认选项与39065接受batch0来源，另外绑定39391静态证据与候选入口源SHA。候选batch1最多4步，0基线重跑/整场RPT/M/训练，首失败停止；IC沿用按变量身份/名称映射，不截断原状态数组。39392独立预算已运行并关闭，四步积分完成但体积边界拒绝；本次执行不恢复静态或历史预算。计量规则变更及新预算须单独确认。

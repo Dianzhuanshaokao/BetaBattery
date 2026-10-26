@@ -135,4 +135,4 @@ NLS观察的39310版本已完成实际编译/同call记录，但REST1仍失败�
 
 正极候选静态比较复用`joule_mj1_failure_equations.py::audit_positive_current_candidate`，只接收已构建模型和既有返回行；其调用须实际审计预算；39391实际同点比较已完成并关闭预算，不能据此恢复执行授权。wetted builder/forward的positive_current_candidate默认False，只在显式True且build_model前替换正极。比较器核验行序、StateVector依赖和按源索引投影，再描述RHS/保留g/登记输出差异，不恢复失败态、不宣称全域等价。
 
-正极候选单批验证复用既有RPT诊断CLI及`positive_current_candidate=True`接线，默认路径不变。新mode只由原生统一合同的`positive_current_candidate.rpt_probe`独立批准门控制，使用原安装版IDAKLU/原式OCP；从39065接受batch0走既有润湿域IC/守恒审计至候选batch1，保留失败时y/yp观察。方法/代码开发已批准，本阶段只有替身验证，接受态映射和真实积分仍需独立预算，单批接受不放行完整RPT或下一M。
+正极候选单批验证复用既有RPT诊断CLI及`positive_current_candidate=True`接线，默认路径不变。新mode只由原生统一合同的`positive_current_candidate.rpt_probe`独立批准门控制，使用原安装版IDAKLU/原式OCP；从39065接受batch0走既有润湿域IC/守恒审计至候选batch1，保留失败时y/yp观察。39392独立单批已完成四步含REST1，随后bridge体积边界拒绝、预算关闭；完整状态数组映射资格未升级，单批输出不放行完整RPT或下一M。当前bridge的plated体积为0、DFN孔隙含plated/dead厚度；新计量方法须单独批准，守恒门不变。

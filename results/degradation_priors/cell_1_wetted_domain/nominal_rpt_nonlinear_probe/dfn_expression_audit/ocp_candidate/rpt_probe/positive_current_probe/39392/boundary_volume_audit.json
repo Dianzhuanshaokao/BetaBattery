@@ -1,0 +1,173 @@
+{
+  "kind": "posthoc_saved_scalar_and_source_volume_audit",
+  "slurm_job_id": "39392",
+  "model_construction_or_evaluation": 0,
+  "integration_or_IC_solves": 0,
+  "pickle_reads": 0,
+  "runtime_source_sha256": {
+    "src/degradation/joule_mj1_dryout_bridge.py": "c9dfda57b3f8a5043b1b03f0dbe0274f15a2a60f084ab3c46e8d48af18eeef88",
+    "src/degradation/joule_mj1_dryout.py": "fb1c73a200497ea0ff5bd985470ee5fcef2987db36fc8898dce025fb167aae06",
+    "src/degradation/joule_mj1_wetted_domain_forward.py": "2ab1bbbcf3a71428fcf61e9800b2d395759e9e18c4425bf999e0b3344e5d4c0a",
+    "src/degradation/joule_mj1_7d_fixed_parameters.py": "f499bb41b4c40f63425a64ccf632dd4ef2bfeb7cb2d90a32cbb63e2c8e65e6e4"
+  },
+  "runtime_sources_match_saved_manifest": {
+    "src/degradation/joule_mj1_dryout_bridge.py": true,
+    "src/degradation/joule_mj1_dryout.py": true,
+    "src/degradation/joule_mj1_wetted_domain_forward.py": true,
+    "src/degradation/joule_mj1_7d_fixed_parameters.py": true
+  },
+  "upstream_version": "26.4.3",
+  "upstream_source_sha256": {
+    "pybamm/models/submodels/porosity/reaction_driven_porosity.py": "5a2996903a09083796e878e7d261caae198db4a4cc6fa38b8dd9c68047c78cc5",
+    "pybamm/models/submodels/interface/lithium_plating/base_plating.py": "598ab607036183a91c2650024397c973c3c4c155fd6af77f296fc92b818f6c68"
+  },
+  "source_findings": [
+    "PyBaMM reaction-driven porosity includes both plated-lithium and dead-lithium thickness in L_tot.",
+    "PyBaMM BasePlating uses V_bar_Li to convert both concentrations to thickness;Loss of lithium to plating [mol] includes plated plus dead lithium.",
+    "The project bridge explicitly sets plated_lithium_solid_volume_change_m3=0,following the prior Li2025-source transfer assumption.",
+    "The volume gate compares SEI+crack-SEI+plated+other solid volume with the full DFN pore decrease. Thus the DFN and bridge count different plating/dead-Li volume contributions."
+  ],
+  "parameter_source": {
+    "path": "results/degradation_priors/joule_mj1_7d_transfer_audit.json",
+    "sha256": "993c9d157debca2f86def75107c5d55e32ca66cf529c812151e102a24dd44a58",
+    "field": "li2025_reference_fixed_values.table_8_negative_sei_and_electrolyte.lithium_metal_partial_molar_volume_m3_mol",
+    "PyBaMM_key": "Lithium metal partial molar volume [m3.mol-1]",
+    "value_m3_mol": 1.3e-05,
+    "qualification": "registered fixed-transfer value and factory source mapping;not a separately captured runtime parameter measurement"
+  },
+  "saved_scalar_arithmetic": {
+    "net_plated_plus_dead_increment_mol": 6.392991261483191e-05,
+    "omitted_volume_m3": 8.310888639928147e-10,
+    "saved_pore_decrease_m3": 1.2112145172816499e-09,
+    "saved_solid_displacement_pore_residual_m3": -8.310837264373791e-10,
+    "residual_if_net_metal_volume_added_m3": 5.1375554356634256e-15,
+    "unchanged_volume_tolerance_m3": 1e-11,
+    "comparison_only_not_a_revised_acceptance": true
+  },
+  "trajectory_finiteness": {
+    "rpt100_batch_1_step_0_time_s": {
+      "shape": [
+        698
+      ],
+      "nonfinite_count": 0
+    },
+    "rpt100_batch_1_step_0_terminal_voltage_v": {
+      "shape": [
+        698
+      ],
+      "nonfinite_count": 0
+    },
+    "rpt100_batch_1_step_0_current_a": {
+      "shape": [
+        698
+      ],
+      "nonfinite_count": 0
+    },
+    "rpt100_batch_1_step_0_discharge_capacity_ah": {
+      "shape": [
+        698
+      ],
+      "nonfinite_count": 0
+    },
+    "rpt100_batch_1_step_0_throughput_capacity_ah": {
+      "shape": [
+        698
+      ],
+      "nonfinite_count": 0
+    },
+    "rpt100_batch_1_step_1_time_s": {
+      "shape": [
+        336
+      ],
+      "nonfinite_count": 0
+    },
+    "rpt100_batch_1_step_1_terminal_voltage_v": {
+      "shape": [
+        336
+      ],
+      "nonfinite_count": 0
+    },
+    "rpt100_batch_1_step_1_current_a": {
+      "shape": [
+        336
+      ],
+      "nonfinite_count": 0
+    },
+    "rpt100_batch_1_step_1_discharge_capacity_ah": {
+      "shape": [
+        336
+      ],
+      "nonfinite_count": 0
+    },
+    "rpt100_batch_1_step_1_throughput_capacity_ah": {
+      "shape": [
+        336
+      ],
+      "nonfinite_count": 0
+    },
+    "rpt100_batch_1_step_2_time_s": {
+      "shape": [
+        91
+      ],
+      "nonfinite_count": 0
+    },
+    "rpt100_batch_1_step_2_terminal_voltage_v": {
+      "shape": [
+        91
+      ],
+      "nonfinite_count": 0
+    },
+    "rpt100_batch_1_step_2_current_a": {
+      "shape": [
+        91
+      ],
+      "nonfinite_count": 0
+    },
+    "rpt100_batch_1_step_2_discharge_capacity_ah": {
+      "shape": [
+        91
+      ],
+      "nonfinite_count": 0
+    },
+    "rpt100_batch_1_step_2_throughput_capacity_ah": {
+      "shape": [
+        91
+      ],
+      "nonfinite_count": 0
+    },
+    "rpt100_batch_1_step_3_time_s": {
+      "shape": [
+        303
+      ],
+      "nonfinite_count": 0
+    },
+    "rpt100_batch_1_step_3_terminal_voltage_v": {
+      "shape": [
+        303
+      ],
+      "nonfinite_count": 0
+    },
+    "rpt100_batch_1_step_3_current_a": {
+      "shape": [
+        303
+      ],
+      "nonfinite_count": 0
+    },
+    "rpt100_batch_1_step_3_discharge_capacity_ah": {
+      "shape": [
+        303
+      ],
+      "nonfinite_count": 0
+    },
+    "rpt100_batch_1_step_3_throughput_capacity_ah": {
+      "shape": [
+        303
+      ],
+      "nonfinite_count": 0
+    }
+  },
+  "warning": "stderr SciPy interpolation RuntimeWarning invalid value encountered in divide;all20 retained series finite. Warning origin was not separately instrumented.",
+  "physical_or_source_qualification_upgraded": false,
+  "old_verdict_or_state_modified": false,
+  "next_method_proposal": "Keep full DFN plating/dead-Li porosity;explicitly pass the existing model metal partial-molar-volume into the bridge and count the signed net plated+dead amount once. Keep EC consumption SEI-only and all existing gates. Requires method approval;no code change or numerical rerun has been performed."
+}

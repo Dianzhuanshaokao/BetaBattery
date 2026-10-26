@@ -1,6 +1,6 @@
 # 正极辅助电流候选单批验证
 
-本目录用于同一REST1科学问题的候选积分阶段；每次独立批准的Slurm作业使用其job ID子目录，禁止覆盖历史结果。当前仅方法与代码开发获批，尚无本阶段数值作业或积分结果。
+本目录用于同一REST1科学问题的候选积分阶段；每次独立批准的Slurm作业使用其job ID子目录，禁止覆盖历史结果。39392独立运行已结束并关闭预算：四步积分完成，批末体积边界拒绝，未保存接受续接态。详见[39392报告](39392/README.md)。
 
 入口为项目根`scripts/joule_mj1_7d_rpt_diagnostic.py --positive-current-probe`；权威合同位于`configs/joule_mj1_7d_native_error_test.json`的`positive_current_candidate.rpt_probe`。从SHA绑定的39065接受batch0仅尝试候选batch1，最多4步，保留原式OCP、原安装版IDAKLU/36默认选项与物理门；失败停止，无重试、基线重跑、整场RPT、后续M或训练。
 
