@@ -1,6 +1,6 @@
 {
   "kind": "cell_1_native_error_test_observer_readiness",
-  "status": "metal_volume_revalidation39393_single_batch_accepted_budget_closed",
+  "status": "uniform_rpt100_tail_code_ready;execution_unapproved;historical_budgets_closed",
   "method_approval": "explicit user approval call_01b7f0b8464b48dfa085111dad049027,2026-10-25 Asia/Shanghai",
   "contract": "configs/joule_mj1_7d_native_error_test.json",
   "source_verification": {
@@ -640,7 +640,7 @@
   },
   "last_RPT_capture_terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39303/terminal_audit.json",
   "next_method_decision": {
-    "status": "proposed_not_approved",
+    "status": "approved_code_delivered_execution_unapproved",
     "purpose": "complete_rpt100_conditioned_tail_with_uniform_candidate_settings",
     "recommended_scope": "Code development to reuse the existing full RPT loop from the unchanged registered RPT100 parameter anchor,20batches/74steps,positive-current candidate/installed IDAKLU/new metal-volume ledger for each integrated batch;0M. No new numerical budget yet.",
     "alternative_scope": "Partial resume from39393 accepted batch1,18batches/68steps,requires strict accepted-prefix lineage and merging diagnostics across Casadi/base batch0 and IDAKLU/candidate batch1.",
@@ -650,7 +650,11 @@
       "new DFN construction/evaluation/integration/IC/native build/training",
       "next M or production solver switch",
       "reuse of39393 or historical budgets"
-    ]
+    ],
+    "method_authorization": {
+      "source": "Explicit user approval call_5910207fc6314ee4871f07e2bcee1ef7,2026-10-27 Asia/Shanghai",
+      "scope": "Develop uniform20batch/74step RPT100 conditioned-tail entry/contract/fake regressions only. Start from unchanged registered11D/mechanistic/reservoir parameter anchor;all integrated batches use positive candidate,installed IDAKLU36defaults and metal-volume ledger,0M. Preserve prior/hidden-state hypotheses/OCP/options/tolerances/mesh/physical gates and prefix-not-simulated/source_matched=false qualification;not a144step measured-protocol replay or production solver switch.0new DFN construction/evaluation/integration/IC/native compilation/training;new numerical budget separately required."
+    }
   },
   "nonlinear_diagnostic_readiness": {
     "date": "2026-10-26 Asia/Shanghai",
@@ -1498,6 +1502,117 @@
       "real_closed_CLI": "exit1 execution_approved;no output created",
       "artifacts_SHA256": "matched",
       "curves_elementwise_equal_to39392": true
+    }
+  },
+  "uniform_rpt100_tail_readiness": {
+    "status": "ready_execution_unapproved",
+    "implementation_commit": "a4c70bf",
+    "entry": "scripts/joule_mj1_7d_rpt_pilot.py --positive-current-tail",
+    "contract_subblock": "positive_current_candidate.rpt_tail",
+    "slurm_mode": "slurm/joule_mj1_7d_rpt_pilot.sbatch CONFIG OUTPUT_ROOT positive_current_tail",
+    "method_authorization": {
+      "source": "Explicit user approval call_5910207fc6314ee4871f07e2bcee1ef7,2026-10-27 Asia/Shanghai",
+      "scope": "Develop uniform20batch/74step RPT100 conditioned-tail entry/contract/fake regressions only. Start from unchanged registered11D/mechanistic/reservoir parameter anchor;all integrated batches use positive candidate,installed IDAKLU36defaults and metal-volume ledger,0M. Preserve prior/hidden-state hypotheses/OCP/options/tolerances/mesh/physical gates and prefix-not-simulated/source_matched=false qualification;not a144step measured-protocol replay or production solver switch.0new DFN construction/evaluation/integration/IC/native compilation/training;new numerical budget separately required."
+    },
+    "execution_approved": false,
+    "current_source_sha256": {
+      "scripts/joule_mj1_7d_rpt_pilot.py": "bea57a4b0a3ba2d838128142466a2bc8d2b79e5254923ee87c7203246048bbdd",
+      "slurm/joule_mj1_7d_rpt_pilot.sbatch": "bcd1669e2cab810171f35d2cabbe66d91b3f5cc2fd8085c3cb459f3f6601d00f",
+      "src/degradation/joule_mj1_rpt.py": "151bc86d3405af022900f237f11d3d655b4c6147aff66effac5a4f0efa048686",
+      "scripts/joule_mj1_7d_rpt_diagnostic.py": "e07400298ae18c0ce1ab26f547e63c8e33e4e39310b0285311f52368095bf1a3",
+      "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
+      "src/degradation/joule_mj1_wetted_domain.py": "ebe81f9033079c8c003f44d3a3e5444ef1d20c1fab42acab91016e2575efab12",
+      "src/degradation/joule_mj1_wetted_domain_forward.py": "582df8b7b475ad48b18c0c23f9c11caef8c87acc510abc93d4a7c1ddd3f8e8ba",
+      "src/degradation/joule_mj1_dryout_bridge.py": "545d4d5ac3bd64a1cc90ad512731184184c8a8cb4ec76082fe60e81051dcb581",
+      "src/degradation/joule_mj1_wetted_domain_boundary.py": "9294e9d3c823a6b40d334e88afccf57cf03cbca0e847686e44fda454cee0332b"
+    },
+    "input_sha256": {
+      "base_rpt_pilot_contract": "46232cc956afca1bcad350fb9859acaf03fc630111c0f1c8ca307dc3e662653e",
+      "base_derivative_context_contract": "f291dcd0130d5d440a597765cd4ea09d38659edfac7ba138f897c258aa81d56c",
+      "reference_accepted_summary": "08ff5811cb9e17f19d12a3bd70abc94d463d22238ee9389a100f59226a7ca3d5",
+      "reference_accepted_manifest": "4e789cd7e775ecba0f8f7fcea575de8bc41738f9f63ca303e24a758b618294c1",
+      "reference_accepted_terminal_audit": "b835632b49faf2cb11c181bbc9a9c1fb3255cc8f6fd6e56948c962660bb1c453"
+    },
+    "red_evidence": {
+      "protocol_library_before_implementation": "4 failed,1 passed,17 deselected;new candidate parameter absent",
+      "CLI_before_implementation": "new flag argparse exit2;full new-mode selection10 failed before implementing helpers/controller",
+      "root_boolean_flag_regression": "1 failed before explicit bool gate",
+      "root_manifest_regression": "1 failed before preserving inherited physics sources and adding solver helper"
+    },
+    "green": {
+      "protocol_library_checks_passed": 23,
+      "CLI_checks_passed": 29,
+      "document_layout_checks_passed": 3,
+      "total_unique_checks_passed": 55,
+      "python_syntax": "passed",
+      "slurm_bash_syntax": "passed",
+      "diff_check": "passed"
+    },
+    "behavior_covered": [
+      "all20batch/74step fake execution uses candidate in anchor and each runner",
+      "fresh parameter anchor;no39393 native state read or partial resume",
+      "installed IDAKLU frozen recipe reused for each solver factory;original OCP unchanged",
+      "whole-tail completion requires20accepted/74named steps and condition-qualified provenance",
+      "first failed batch or missing event stops;no M runner in new mode",
+      "explicit unapproved gate before node/input/version/output",
+      "source and accepted-reference drift refused",
+      "full runtime physics-source manifest retained and solver helper added",
+      "legacy Casadi-plus-M mode retains its old explicit closed contract/default candidate flag"
+    ],
+    "readonly_c10_preflight": {
+      "scope": "copied-dict authorization fixture for readonly inputs/empty solver/pure plan only;actual disk gatefalse",
+      "new_input_bindings": 5,
+      "inherited_input_bindings": 4,
+      "current_source_bindings": 9,
+      "solver_options": 36,
+      "nonlinear_convergence_coefficient": 0.33,
+      "rtol": 1e-07,
+      "atol": 1e-12,
+      "plan_batches": 20,
+      "plan_steps": 74,
+      "DFN_constructor_attempts": 0,
+      "reference_state_reads": 0,
+      "integration_or_IC_solves": 0,
+      "config_unchanged": true,
+      "config_sha256": "89416fb172dcdeeb79f6ceac132c14c88ea01cca0aba44cb9e06b3ef2ebf2645",
+      "write_probe": "removed",
+      "free_bytes": 22634643324928,
+      "actual_unapproved_CLI": "exit1 ValueError execution_approved;output directory not created"
+    },
+    "proposed_execution": {
+      "partition": "CPUcompute",
+      "node": "c10",
+      "cpus": 4,
+      "time_limit": "24:00:00",
+      "requeue": false,
+      "maximum_allocated_core_hours": 96,
+      "maximum_rpt_protocol_attempts": 1,
+      "maximum_rpt_batch_attempts": 20,
+      "maximum_rpt_step_attempts": 74,
+      "M": 0,
+      "native_compilations": 0,
+      "training": 0,
+      "retry_or_replacement": 0,
+      "includes": "original parameter-key/factory checks,initial inventory audit,parameter processing/discretisation and each batch original consistent-initialisation/integration;stop on first failure",
+      "production_solver_switch_authorized": false
+    },
+    "scientific_limits": [
+      "only the conditioned74step RPT100 tail,not all144source protocol steps",
+      "original hidden-state/reservoir assumptions retained,source_matchedfalse and parameter truth unavailable",
+      "fake/controller and readonly preflight do not verify actual fresh-anchor IDAKLU integration or full-tail numerical success",
+      "nextM eligibility after complete tail is distinct from0M execution authorization",
+      "7D posterior and complete closed-loop objective remain incomplete"
+    ],
+    "retention": {
+      "new_directory": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail",
+      "contents": "stageREADME only;no numerical run",
+      "new_source_or_test_files": 0,
+      "formal_existing_tests": "extended and retained",
+      "temporary_write_probe": "removed",
+      "unapproved_output": "not created",
+      "historical39393_and_earlier": "retained unchanged",
+      "root_user_compression": "preserved unstaged",
+      "unrelated_claude_directory": "untouched"
     }
   }
 }

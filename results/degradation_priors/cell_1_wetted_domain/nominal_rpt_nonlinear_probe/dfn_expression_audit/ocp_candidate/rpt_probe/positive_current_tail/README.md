@@ -5,3 +5,5 @@
 权威合同是`configs/joule_mj1_7d_native_error_test.json`的`positive_current_candidate.rpt_tail`；入口复用`scripts/joule_mj1_7d_rpt_pilot.py --positive-current-tail`。目前只批准方法/代码与替身回归，执行门为false，未启动新的DFN或积分。完整尾段成功也不在本阶段执行M101、不切换生产solver。
 
 独立数值批准后，每个Slurm job ID单独存储逐批记录、原生接受态、轨迹和来源；失败立即停止，不补抽/重试或覆盖历史。Git仅选择小型索引和报告，原生检查点、曲线及日志本机保留。准备与运行状态见[统一记录](../native_error_test_readiness.json)。
+
+代码入口a4c70bf已交付；23项协议库、29项CLI与3项文档检查以及c10只读预检通过（9输入/9源码/36选项、20批/74步）。实际数值执行尚未批准，未创建job子目录。
