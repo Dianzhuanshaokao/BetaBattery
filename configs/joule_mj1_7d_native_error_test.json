@@ -1140,8 +1140,11 @@
         "source": "Explicit user approval call_5910207fc6314ee4871f07e2bcee1ef7,2026-10-27 Asia/Shanghai",
         "scope": "Develop uniform20batch/74step RPT100 conditioned-tail entry/contract/fake regressions only. Start from unchanged registered11D/mechanistic/reservoir parameter anchor;all integrated batches use positive candidate,installed IDAKLU36defaults and metal-volume ledger,0M. Preserve prior/hidden-state hypotheses/OCP/options/tolerances/mesh/physical gates and prefix-not-simulated/source_matched=false qualification;not a144step measured-protocol replay or production solver switch.0new DFN construction/evaluation/integration/IC/native compilation/training;new numerical budget separately required."
       },
-      "execution_approved": false,
-      "authorization": null,
+      "execution_approved": true,
+      "authorization": {
+        "source": "Explicit user approval call_99230cd5e0434d08821cc1ff7afa4b19,2026-10-27 Asia/Shanghai",
+        "scope": "One independent CPUcompute/c10/4CPU/24h/no-requeue uniform RPT100 conditioned-tail run,max96 allocated core-hours. Start from the same registered11D draw942/7Dmode/mechanistic-reservoir parameter anchor;at most1full-tail attempt/20batches/74steps/0M. Includes existing parameter-key/factory checks,processing/discretisation,initial inventories and each batch calc_ic=true/integration. All integrated batches use positive candidate,installed IDAKLU36defaults/0.33,original OCP,rtol1e-7/atol1e-12,original mesh/prior/hidden-state hypotheses and1e-11m3/2e-9mol gates,registered metal-volume ledger. First failure stops;no state/time repair,tuning,retry/replacement/training,native compilation or39393 state resume;no historical budget reuse or old-output overwrite. Retain prefix-not-simulated/not144-step measured-replay qualification. Success only records nextM eligibility;noM101 execution or production solver switch."
+      },
       "budget_consumed": false,
       "maximum_rpt_protocol_attempts": 1,
       "maximum_rpt_batch_attempts": 20,
