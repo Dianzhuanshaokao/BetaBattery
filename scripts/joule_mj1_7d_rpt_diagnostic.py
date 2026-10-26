@@ -1184,25 +1184,130 @@ def _activate_native_error_test_runtime(capture, import_check, argv):
     }
 
 
+def _native_nls_diagnostic_config(path, build_manifest_path):
+    from scripts.joule_mj1_native_error_test_build import (
+        _canonical_sha256, _nonlinear_diagnostic_contract, _nonlinear_diagnostic_inputs,
+    )
+
+    contract = json.loads(path.read_text(encoding="utf-8"))
+    _nonlinear_diagnostic_contract(contract)
+    _nonlinear_diagnostic_inputs(contract, config_path=path)
+    method = contract["nonlinear_diagnostic"]
+    if build_manifest_path is None:
+        raise ValueError("native NLS diagnostic requires --idas-build-manifest")
+    build_manifest_path = build_manifest_path.resolve()
+    built = json.loads(build_manifest_path.read_text(encoding="utf-8"))
+    expected = {
+        "schema_version": 1, "purpose": method["purpose"],
+        "status": "static_abi_and_import_verified", "contract_sha256": _sha256(path),
+        "subcontract_sha256": _canonical_sha256(method), "slurm_job_id": os.environ.get("SLURM_JOB_ID"),
+        "base_build_manifest_sha256": method["base_build_manifest_sha256"],
+        "base_rpt_capture_sha256": method["base_rpt_capture_sha256"],
+        "base_terminal_audit_sha256": method["base_terminal_audit_sha256"],
+    }
+    _validate_fixed_fields(built, expected, "native NLS build")
+    if (built.get("import_check", {}).get("verified") is not True
+            or built["import_check"].get("returncode") != 0
+            or built.get("static_abi_audit", {}).get("accepted") is not True
+            or built.get("patches", {}).get("nonlinear_diagnostic_patch_sha256")
+                != method["patch_sha256"]
+            or built.get("sundials_c", {}).get("patched_sha256")
+                != method["patched_sundials_c_sha256"]
+            or built.get("qualification", {}).get("solver_api_called") is not False):
+        raise ValueError("native NLS build has not passed the approved static/import phase")
+    library = built["new_idas_library"]
+    library_path = Path(library["path"]).resolve()
+    expected_library = build_manifest_path.parent / "prefix/lib" / method["scope"]["published_library"]
+    if (library_path != expected_library.resolve()
+            or _sha256(library_path) != library["sha256"]
+            or library.get("soname") != "libsundials_idas.so.6"):
+        raise ValueError("native NLS library path or SHA differs from the qualified build")
+
+    # The historical budget stays closed on disk. This in-memory adapter uses
+    # the fresh joint budget and retains the original physical input contract.
+    effective_root = dict(contract)
+    effective_root["rpt_capture"] = {
+        **contract["rpt_capture"], "execution_approved": True,
+        "authorization": method["authorization"], "budget_consumed": False,
+        "diagnostic_source_sha256": method["diagnostic_source_sha256"],
+    }
+    effective, capture, evidence, old_import = _native_error_test_inputs(effective_root)
+    import_check = {**old_import, "environment": {**old_import["environment"]}}
+    import_check["environment"]["LD_LIBRARY_PATH"] = (
+        str(library_path.parent) + os.pathsep + old_import["environment"]["LD_LIBRARY_PATH"])
+    base = json.loads((PROJECT_ROOT / method["base_build_manifest"]).read_text())
+    old_prefix = (PROJECT_ROOT / capture["native_build_root"] / "prefix/lib").resolve()
+    reused = [str(Path(row["path"]).resolve()) for row in base["dependency_libraries"]
+        if Path(row["path"]).resolve().is_relative_to(old_prefix)
+        and not Path(row["path"]).name.startswith("libsundials_idas.")]
+    provenance = {"purpose": method["purpose"], "build_manifest": str(build_manifest_path),
+        "build_manifest_sha256": _sha256(build_manifest_path),
+        "new_idas_library": {"path": str(library_path), "sha256": library["sha256"]},
+        "reused_private_libraries": reused,
+        "native_log": str(build_manifest_path.parent / "logs/rpt-capture.err"),
+        "patch_sha256": method["patch_sha256"],
+        "failed_Newton_state_claimed": False, "physical_acceptance_checked": False}
+    return effective, capture, evidence, import_check, provenance
+
+
+def _native_nls_runtime_mapping(provenance):
+    mapped = {line.split()[-1] for line in Path("/proc/self/maps").read_text().splitlines()}
+    library = provenance["new_idas_library"]
+    if library["path"] not in mapped or _sha256(Path(library["path"])) != library["sha256"]:
+        raise ValueError("native NLS process did not load the qualified IDAS library")
+    if any(path not in mapped for path in provenance["reused_private_libraries"]):
+        raise ValueError("native NLS process did not load the reused private libraries")
+    return {"new_idas_observed": True, "original_private_dependencies_observed": True,
+        "new_idas_library": library,
+        "reused_private_libraries": provenance["reused_private_libraries"]}
+
+
+def _native_nls_failure_record(log_path, context):
+    from degradation.joule_mj1_idas_nonlinear_diagnostic import read_idas_nls_failure_log
+
+    identity = context.get("native_error_test", {})
+    call, flag = identity.get("solve_call_id"), identity.get("native_terminal_flag")
+    if type(call) is not int or call <= 0 or type(flag) is not int or flag >= 0:
+        return {"status": "unavailable", "reason": "native_call_identity_unavailable",
+            "failed_Newton_state_claimed": False, "physical_acceptance_checked": False}
+    return read_idas_nls_failure_log(log_path, solve_call_id=call,
+        terminal_flag=flag, model_metadata=context.get("model", {}))
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, default=PROJECT_ROOT / "configs/joule_mj1_7d_rpt_diagnostic.json")
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--data-root", type=Path)
     parser.add_argument("--results-root", type=Path)
-    parser.add_argument("--native-error-test", action="store_true")
+    native_mode = parser.add_mutually_exclusive_group()
+    native_mode.add_argument("--native-error-test", action="store_true")
+    native_mode.add_argument("--native-nls-diagnostic", action="store_true")
+    parser.add_argument("--idas-build-manifest", type=Path)
+    parser.add_argument("--native-log", type=Path)
     args = parser.parse_args(argv)
     native_capture = None
     native_backend_evidence = None
     native_runtime = None
-    if args.native_error_test:
-        config, native_capture, native_backend_evidence, import_check = _native_error_test_config(args.config)
+    nls_provenance = None
+    if args.native_error_test or args.native_nls_diagnostic:
+        if args.native_nls_diagnostic:
+            config, native_capture, native_backend_evidence, import_check, nls_provenance = (
+                _native_nls_diagnostic_config(args.config, args.idas_build_manifest))
+            if args.native_log is None or args.native_log.resolve() != Path(nls_provenance["native_log"]):
+                raise ValueError("native NLS diagnostic requires its build-owned --native-log")
+        else:
+            config, native_capture, native_backend_evidence, import_check = _native_error_test_config(args.config)
         _require_compute_job()
         if os.environ.get("SLURMD_NODENAME") != native_capture["execution_node"]:
             raise ValueError("native error-test requires the approved c10 node")
         reexec_argv = list(argv) if argv is not None else sys.argv[1:]
         native_runtime = _activate_native_error_test_runtime(
             native_capture, import_check, reexec_argv)
+        if nls_provenance:
+            native_runtime["nonlinear_idas"] = _native_nls_runtime_mapping(nls_provenance)
+            native_runtime["thread_environment"] = {name: os.environ.get(name) for name in (
+                "OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")}
     else:
         config = json.loads(args.config.read_text(encoding="utf-8"))
         _validate_contract(config)
@@ -1241,7 +1346,8 @@ def main(argv=None):
             handle, allow_nan=False)
     if not (output / "README.md").exists():
         (output / "README.md").write_text("# RPT单批诊断\n\n保留步骤观察、时间顺序异常、原生状态及来源；不修复或覆盖时间。\n", encoding="utf-8")
-    summary = {"purpose": native_capture["purpose"] if native_capture else config["purpose"],
+    summary = {"purpose": nls_provenance["purpose"] if nls_provenance else (
+            native_capture["purpose"] if native_capture else config["purpose"]),
         "status": "initializing", "rpt_batch_attempts": 0,
         "rpt_protocol_attempts": 0, "m_cycle_attempts": 0, "solver_progress": None,
         "time_validation_failure": None, "source_matched": False,
@@ -1273,6 +1379,9 @@ def main(argv=None):
             "wheel_binary_equivalence_verified": False,
             "source_matched": False,
         }
+    if nls_provenance:
+        summary["native_nls_diagnostic"] = {**nls_provenance,
+            "runtime_loaded_files": native_runtime, "record": {"status": "not_observed_yet"}}
     if config["purpose"] == OCP_PROBE_PURPOSE:
         summary.update(baseline_rpt_batch_attempts=0, candidate_rpt_batch_attempts=0,
             ocp_candidate_policy=OCP_PROBE_POLICY,
@@ -1390,6 +1499,9 @@ def main(argv=None):
                         "stop_on_first_failure": True,
                     },
                 }
+            if nls_provenance:
+                manifest["native_nls_diagnostic"] = {**nls_provenance,
+                    "runtime_loaded_files": native_runtime}
             if is_idaklu:
                 manifest.update(effective_solver=solver_provenance,
                     input_sha256={key: config[f"{key}_sha256"] for key in _input_paths_for_config(config)},
@@ -1453,6 +1565,15 @@ def main(argv=None):
                         summary["failure_context_publication_error"] = {
                             "exception_type": type(exc).__name__, "message": str(exc),
                             "traceback": traceback.format_exc()}
+                if nls_provenance:
+                    try:
+                        nls_record = _native_nls_failure_record(args.native_log, failure_context or {})
+                        summary["native_nls_diagnostic"]["record"] = nls_record
+                        publish(output / "idas_nonlinear_failure.json", nls_record)
+                    except Exception as exc:
+                        summary["native_nls_diagnostic"]["record"] = {
+                            "status": "publication_error", "exception_type": type(exc).__name__,
+                            "message": str(exc)}
             if (config["purpose"] == NONLINEAR_PROBE_PURPOSE
                     and record["accepted_for_continuation"] is True
                     and summary["rpt_step_attempts"] != 4):

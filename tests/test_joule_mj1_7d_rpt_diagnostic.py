@@ -438,6 +438,130 @@ def test_native_error_test_wrong_node_refuses_before_activation(tmp_path, monkey
     assert not output.exists()
 
 
+def test_native_nls_unapproved_refuses_before_build_manifest_or_runtime(tmp_path, monkeypatch):
+    config = module.PROJECT_ROOT / "configs/joule_mj1_7d_native_error_test.json"
+    monkeypatch.setattr(module, "_runtime_versions", lambda: pytest.fail("runtime before approval"))
+    monkeypatch.setattr(module.os, "execve", lambda *args: pytest.fail("exec before approval"))
+    output = tmp_path / "not_created"
+    with pytest.raises(ValueError, match="execution_approved"):
+        module.main(["--config", str(config), "--output-dir", str(output),
+            "--native-nls-diagnostic", "--idas-build-manifest", str(tmp_path / "missing.json"),
+            "--native-log", str(tmp_path / "missing.err")])
+    assert not output.exists()
+
+
+def test_native_nls_record_uses_original_failure_call_identity(tmp_path):
+    payload = {"schema_version": 1, "kind": "idas_nls_failure", "solve_call_id": 7,
+        "terminal_flag": -4, "raw_nflag": 901, "tn": 3.0, "h": 1e-70,
+        "order": 1, "cj": 1e70, "state_count": 1, "capture_status": "captured",
+        "predictor_y": [2.0], "predictor_yp": [0.0], "correction": [1e-14],
+        "nonfinite_counts": {k: 0 for k in (
+            "tn", "h", "cj", "predictor_y", "predictor_yp", "correction")}}
+    log = tmp_path / "capture.err"
+    log.write_text("BETABATTERY_IDAS_NLS_FAILURE " + json.dumps(payload) + "\n")
+    context = {"native_error_test": {"solve_call_id": 7, "native_terminal_flag": -4},
+        "model": {"state_count": 1}}
+    result = module._native_nls_failure_record(log, context)
+    assert result["status"] == "captured"
+    assert result["raw_nflag"] == 901
+    assert result["failed_Newton_state_claimed"] is False
+    context["native_error_test"]["solve_call_id"] = 8
+    assert module._native_nls_failure_record(log, context)["status"] == "identity_mismatch"
+
+
+def test_native_nls_missing_failure_identity_is_not_guessed(tmp_path):
+    result = module._native_nls_failure_record(tmp_path / "missing.err", {})
+    assert result["status"] == "unavailable"
+    assert result["reason"] == "native_call_identity_unavailable"
+
+
+def test_native_nls_runtime_mapping_requires_new_and_reused_libraries(tmp_path, monkeypatch):
+    import hashlib
+
+    new = tmp_path / "new_idas.so"
+    new.write_bytes(b"new IDAS")
+    old = tmp_path / "original_core.so"
+    old.write_bytes(b"original core")
+    provenance = {"new_idas_library": {"path": str(new),
+        "sha256": hashlib.sha256(new.read_bytes()).hexdigest()},
+        "reused_private_libraries": [str(old)]}
+    original_read = Path.read_text
+
+    def read(path, *args, **kwargs):
+        if path == Path("/proc/self/maps"):
+            return f"0 0 0 0 0 {new}\n0 0 0 0 0 {old}\n"
+        return original_read(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", read)
+    assert module._native_nls_runtime_mapping(provenance)["new_idas_observed"] is True
+    provenance["reused_private_libraries"] = [str(tmp_path / "not_mapped.so")]
+    with pytest.raises(ValueError, match="reused private"):
+        module._native_nls_runtime_mapping(provenance)
+
+
+@pytest.mark.parametrize("changed", [None, "status", "slurm_job_id", "contract_sha256"])
+def test_native_nls_build_handoff_preserves_closed_parent(tmp_path, monkeypatch, changed):
+    from scripts import joule_mj1_native_error_test_build as builder
+
+    config = json.loads((module.PROJECT_ROOT / "configs/joule_mj1_7d_native_error_test.json").read_text())
+    method = config["nonlinear_diagnostic"]
+    method.update(execution_approved=True, authorization={"source": "mock", "scope": "mock"})
+    for key in builder.NONLINEAR_SOURCE_SHA_PATHS:
+        method[key] = "a" * 64
+    method["base_build_manifest"] = "base.json"
+    config["rpt_capture"]["native_build_root"] = "old_build"
+    method["base_rpt_capture_sha256"] = builder._canonical_sha256(config["rpt_capture"])
+    config_path = tmp_path / "config.json"
+    config_path.write_text(json.dumps(config))
+    library = tmp_path / "build/prefix/lib/libsundials_idas.so.6.3.0"
+    library.parent.mkdir(parents=True)
+    library.write_bytes(b"qualified new IDAS")
+    built = {"schema_version": 1, "purpose": method["purpose"],
+        "status": "static_abi_and_import_verified", "contract_sha256": module._sha256(config_path),
+        "subcontract_sha256": builder._canonical_sha256(method), "slurm_job_id": "55",
+        **{key: method[key] for key in ("base_build_manifest_sha256", "base_rpt_capture_sha256",
+            "base_terminal_audit_sha256")},
+        "import_check": {"verified": True, "returncode": 0},
+        "static_abi_audit": {"accepted": True},
+        "patches": {"nonlinear_diagnostic_patch_sha256": method["patch_sha256"]},
+        "sundials_c": {"patched_sha256": method["patched_sundials_c_sha256"]},
+        "qualification": {"solver_api_called": False},
+        "new_idas_library": {"path": str(library), "sha256": module._sha256(library),
+            "soname": "libsundials_idas.so.6"}}
+    if changed:
+        built[changed] = "wrong"
+    manifest = tmp_path / "build/build_manifest.json"
+    manifest.write_text(json.dumps(built))
+    (tmp_path / "base.json").write_text(json.dumps({"dependency_libraries": [
+        {"path": str(tmp_path / "old_build/prefix/lib/libsundials_core.so.7")},
+        {"path": str(tmp_path / "old_build/prefix/lib/libsundials_idas.so.6.3.0")}]}))
+    monkeypatch.setattr(module, "PROJECT_ROOT", tmp_path)
+    monkeypatch.setenv("SLURM_JOB_ID", "55")
+    monkeypatch.setattr(builder, "_nonlinear_diagnostic_inputs", lambda *args, **kwargs: {})
+    overlays = []
+
+    def base_inputs(value):
+        overlays.append(value["rpt_capture"])
+        return {}, value["rpt_capture"], {}, {"environment": {"LD_LIBRARY_PATH": "/old"}}
+
+    monkeypatch.setattr(module, "_native_error_test_inputs", base_inputs)
+    if changed:
+        with pytest.raises(ValueError, match="native NLS build"):
+            module._native_nls_diagnostic_config(config_path, manifest)
+        assert overlays == []
+    else:
+        _, _, _, importer, provenance = module._native_nls_diagnostic_config(config_path, manifest)
+        assert overlays[0]["budget_consumed"] is False
+        assert overlays[0]["execution_approved"] is True
+        assert overlays[0]["authorization"] == method["authorization"]
+        assert importer["environment"]["LD_LIBRARY_PATH"] == str(library.parent) + ":/old"
+        assert provenance["reused_private_libraries"] == [str(
+            tmp_path / "old_build/prefix/lib/libsundials_core.so.7")]
+    parent = json.loads(config_path.read_text())["rpt_capture"]
+    assert parent["execution_approved"] is False
+    assert parent["budget_consumed"]["slurm_job_id"] == "39303"
+
+
 def test_native_error_test_runtime_accepts_only_the_bound_loaded_module(monkeypatch):
     from types import SimpleNamespace
 

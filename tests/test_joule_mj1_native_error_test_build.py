@@ -990,3 +990,480 @@ def test_approved_build_refuses_login_node_before_source_access(tmp_path, monkey
             "--pybind11-dir", "missing",
         ])
     assert not output.exists()
+
+
+def test_nonlinear_diagnostic_mode_requires_its_explicit_cli_flag():
+    args = module._parser().parse_args([
+        "--config", "contract.json", "--output-dir", "job",
+        "--nonlinear-diagnostic", "--sundials-root", "sources/sundials",
+    ])
+    assert args.nonlinear_diagnostic is True
+    assert args.sundials_root == "sources/sundials"
+
+
+def test_nonlinear_diagnostic_refuses_closed_budget_before_source_output_or_subprocess(
+    tmp_path, monkeypatch
+):
+    config_path = tmp_path / "closed.json"
+    config_path.write_text(json.dumps({"nonlinear_diagnostic": {
+        "purpose": "cell_1_native_idas_nonlinear_diagnostic",
+        "method_approved": True,
+        "method_authorization": {"source": "mock approval", "scope": "method and code"},
+        "execution_approved": False,
+        "authorization": None,
+        "budget_consumed": False,
+    }}), encoding="utf-8")
+    output = tmp_path / "must-not-exist"
+    monkeypatch.setattr(module.subprocess, "run", lambda *a, **k: pytest.fail("subprocess before execution gate"))
+    with pytest.raises(ValueError, match="execution_approved"):
+        module.main([
+            "--config", str(config_path), "--output-dir", str(output),
+            "--nonlinear-diagnostic", "--sundials-root", str(tmp_path / "missing-sundials"),
+        ])
+    assert not output.exists()
+
+
+def test_nonlinear_diagnostic_requires_explicit_sundials_root_before_input_access(tmp_path, monkeypatch):
+    config_path = tmp_path / "missing-root.json"
+    config_path.write_text("{}", encoding="utf-8")
+    output = tmp_path / "must-not-exist"
+    monkeypatch.setattr(module.subprocess, "run", lambda *a, **k: pytest.fail("subprocess without explicit source root"))
+    with pytest.raises(SystemExit):
+        module.main([
+            "--config", str(config_path), "--output-dir", str(output),
+            "--nonlinear-diagnostic",
+        ])
+    assert not output.exists()
+
+
+def _make_nonlinear_inputs_tree(tmp_path: Path, *, execution_approved=False):
+    project = tmp_path / "nls-project"
+    for directory in ("configs", "scripts", "slurm", "src/degradation", "results/base", "scratch/tools"):
+        (project / directory).mkdir(parents=True, exist_ok=True)
+    real_project = Path(module.__file__).resolve().parents[1]
+    for relative in (
+        "scripts/joule_mj1_native_error_test_build.py",
+        "scripts/joule_mj1_7d_rpt_diagnostic.py",
+        "slurm/joule_mj1_native_error_test_build.sbatch",
+        "src/degradation/joule_mj1_idas_nonlinear_diagnostic.py",
+    ):
+        target = project / relative
+        target.write_bytes((real_project / relative).read_bytes())
+
+    pristine_c = b"pristine sundials idas.c\n"
+    base_c = b"39302 original LTE observer patched idas.c\n"
+    patched_c = b"39302 plus NLS diagnostic patched idas.c\n"
+    old_patch = project / "src/degradation/joule_mj1_idas_error_test.patch"
+    old_patch.write_text("".join(
+        f"diff --git a/sundials/{path} b/sundials/{path}\n--- a/sundials/{path}\n+++ b/sundials/{path}\n"
+        for path in ("include/idas/idas.h", "src/idas/idas.c", "src/idas/idas_impl.h", "src/idas/idas_io.c")
+    ), encoding="utf-8")
+    new_patch = project / module.NONLINEAR_PATCH_PATH
+    new_patch.write_text("diff --git a/src/idas/idas.c b/src/idas/idas.c\n--- a/src/idas/idas.c\n+++ b/src/idas/idas.c\n",
+                         encoding="utf-8")
+
+    base_root = project / "results/base/39302"
+    extension = base_root / "python/pybammsolvers/idaklu.cpython-311-x86_64-linux-gnu.so"
+    package_file = extension.parent / "__init__.py"
+    extension.parent.mkdir(parents=True)
+    extension.write_bytes(b"old idaklu extension")
+    package_file.write_text("__version__ = '0.6.0'\n", encoding="utf-8")
+    base_idas = base_root / "prefix/lib/libsundials_idas.so.6.3.0"
+    base_idas.parent.mkdir(parents=True)
+    base_idas.write_bytes(b"old IDAS library")
+    base_core = base_root / "prefix/lib/libsundials_core.so.7.3.0"
+    base_core.write_bytes(b"old private SUNDIALS core")
+    c_source = base_root / "source/sundials/src/idas/idas.c"
+    c_source.parent.mkdir(parents=True)
+    c_source.write_bytes(base_c)
+
+    export_audit = base_root / "export_audit.json"
+    export_audit_data = {"status": "import_property_verified", "static_export_check": {"accepted": True},
+                         "import": {"returncode": 0, "solver_api_called": False}}
+    export_audit.write_text(json.dumps(export_audit_data), encoding="utf-8")
+    import_check = base_root / "import_check.json"
+    import_check_data = {
+        "command": [sys.executable, "-B", "-u", "-X", "faulthandler", "-c",
+                    module._import_check_code(package_file.resolve(), extension.resolve())],
+        "cwd": str(base_root), "environment": {
+            "LD_LIBRARY_PATH": str(base_root / "prefix/lib") + ":/casadi/lib",
+            "PYTHONPATH": str(base_root / "python") + ":src:."},
+        "extension_import_verified": True, "loader_debug": "bindings", "returncode": 0,
+        "solver_api_called": False,
+    }
+    import_check.write_text(json.dumps(import_check_data), encoding="utf-8")
+
+    git = project / "scratch/tools/git"
+    cmake = project / "scratch/tools/cmake"
+    ninja = project / "scratch/tools/ninja"
+    cc = project / "scratch/tools/gcc"
+    cxx = project / "scratch/tools/g++"
+    readelf = project / "scratch/tools/readelf"
+    mkl = project / "scratch/tools/libmkl_gf_lp64.so"
+    for path, data in ((git, b"git"), (cmake, b"cmake"), (ninja, b"ninja"),
+                       (cc, b"gcc"), (cxx, b"g++"), (readelf, b"readelf"),
+                       (mkl, b"mkl")):
+        path.write_bytes(data)
+        path.chmod(0o755)
+    pybind_dir = project / "scratch/tools/pybind11/share/cmake/pybind11"
+    pybind_dir.mkdir(parents=True)
+    (pybind_dir / "pybind11Config.cmake").write_text("# mock\n", encoding="utf-8")
+    (pybind_dir / "pybind11ConfigVersion.cmake").write_text('set(PACKAGE_VERSION "3.0.1")\n', encoding="utf-8")
+    casadi_dir = project / "scratch/tools/casadi"
+    casadi_dir.mkdir()
+
+    source_manifest = project / "src/degradation/joule_mj1_idas_error_test_sources.sha256"
+    source_manifest.write_text(
+        f"{_sha(pristine_c)}  sundials:src/idas/idas.c\n"
+        f"{_sha(old_patch.read_bytes())}  patch:src/degradation/joule_mj1_idas_error_test.patch\n",
+        encoding="utf-8")
+    archive_bytes = io.BytesIO()
+    with tarfile.open(fileobj=archive_bytes, mode="w") as archive:
+        for name, data in (("sundials/CMakeLists.txt", b"# mock SUNDIALS\n"),
+                           ("sundials/src/idas/idas.c", pristine_c)):
+            entry = tarfile.TarInfo(name)
+            entry.size = len(data)
+            archive.addfile(entry, io.BytesIO(data))
+    archive_sha = _sha(archive_bytes.getvalue())
+    sundials_root = project / "scratch/tools/sources/sundials"
+    sundials_root.mkdir(parents=True)
+
+    terminal_path = project / "results/base/39303/terminal_audit.json"
+    terminal_path.parent.mkdir(parents=True, exist_ok=True)
+    runtime_cpp = project / "scratch/tools/pp/libstdc++.so.6.0.34"
+    runtime_cpp.parent.mkdir(parents=True, exist_ok=True)
+    runtime_cpp.write_bytes(b"pp runtime libstdc++")
+    terminal_audit = {
+        "kind": "native_error_test_RPT_capture_terminal_audit", "slurm_job_id": "39303",
+        "budget_closed": True,
+        "counts": {"rpt_batch_attempts": 1, "rpt_step_attempts": 2,
+                   "full_rpt_protocol_attempts": 0, "m_cycle_attempts": 0},
+        "native_error_test": {"native_terminal_flag": -4, "solution_flag": -4,
+                              "reason": "no_main_state_reject"},
+        "runtime_native_source": {"runtime_cpp": {
+            "path": str(runtime_cpp), "sha256": _sha(runtime_cpp.read_bytes()),
+            "observed_in_proc_maps": True}},
+    }
+    terminal_path.write_text(json.dumps(terminal_audit, indent=2), encoding="utf-8")
+    terminal_sha = _sha(terminal_path.read_bytes())
+    parent_terminal_path = project / "results/base/39302/terminal_audit.json"
+    parent_terminal_path.parent.mkdir(parents=True, exist_ok=True)
+    parent_terminal_path.write_text("{}\n", encoding="utf-8")
+
+    tools = {
+        "cmake": {"path": str(cmake), "version": "3.27.9", "sha256": _sha(cmake.read_bytes())},
+        "ninja": {"path": str(ninja), "version": NINJA_VERSION, "sha256": _sha(ninja.read_bytes())},
+        "pybind11": {"cmake_dir": str(pybind_dir), "version": "3.0.1"},
+        "compilers": {"cc": {"path": str(cc), "version": "gcc 9.3.0", "sha256": _sha(cc.read_bytes())},
+                      "cxx": {"path": str(cxx), "version": "g++ 9.3.0", "sha256": _sha(cxx.read_bytes())}},
+        "readelf": {"path": str(readelf), "sha256": _sha(readelf.read_bytes())},
+        "lapack_probe_library": {"path": str(mkl), "sha256": _sha(mkl.read_bytes())},
+        "python": {"path": sys.executable, "version": sys.version.split()[0]},
+        "casadi_version": "3.7.2", "casadi_library_dir": str(casadi_dir),
+    }
+    manifest_path = base_root / "build_manifest.json"
+    old_prefix = base_root / "prefix"
+    configure_command = [
+        str(cmake), "-G", "Ninja", f"-DCMAKE_MAKE_PROGRAM={ninja}",
+        "-S", str(base_root / "source/sundials"), "-B", str(base_root / "build/sundials"),
+        f"-DCMAKE_INSTALL_PREFIX={old_prefix}", "-DCMAKE_INSTALL_LIBDIR=lib",
+        "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_POSITION_INDEPENDENT_CODE=ON",
+        f"-DCMAKE_BUILD_RPATH={old_prefix / 'lib'}", f"-DCMAKE_INSTALL_RPATH={old_prefix / 'lib'}",
+        f"-DCMAKE_C_COMPILER={cc}", f"-DCMAKE_CXX_COMPILER={cxx}",
+        "-DSUNDIALS_INDEX_SIZE=32", "-DSUNDIALS_PRECISION=DOUBLE", "-DBUILD_ARKODE=OFF",
+        "-DBUILD_CVODE=OFF", "-DBUILD_CVODES=OFF", "-DBUILD_IDA=OFF", "-DBUILD_IDAS=ON",
+        "-DBUILD_KINSOL=OFF", "-DBUILD_SHARED_LIBS=ON", "-DBUILD_STATIC_LIBS=OFF",
+        "-DENABLE_KLU=ON", "-DENABLE_LAPACK=ON", "-DBLA_VENDOR=Intel10_64lp_seq",
+        "-DBLA_SIZEOF_INTEGER=4", f"-DLAPACK_mkl_lapack_LIBRARY:FILEPATH={mkl}",
+        f"-DSuiteSparse_ROOT={old_prefix}", f"-DCMAKE_PREFIX_PATH={old_prefix}",
+        f"-DKLU_INCLUDE_DIR={old_prefix / 'include/suitesparse'}", f"-DKLU_LIBRARY_DIR={old_prefix / 'lib'}",
+    ]
+    manifest = {
+        "purpose": "cell_1_native_error_test_observer_build", "status": "built_and_property_checked",
+        "source_commits": COMMITS.copy(), "source_blob_sha256": {"sundials:src/idas/idas.c": _sha(pristine_c)},
+        "solver_api_called": False, "integrations_or_ic_solves": 0,
+        "dfn_builds_or_solves": 0, "training_runs": 0, "installed_into_pp": False,
+        "extension": {"path": str(extension.relative_to(base_root)), "sha256": _sha(extension.read_bytes())},
+        "source_archive_sha256": {"sundials": archive_sha},
+        "patch_sha256": _sha(old_patch.read_bytes()), "source_manifest_sha256": _sha(source_manifest.read_bytes()),
+        "symbol_localization": {
+            "static_export_check": {"accepted": True}, "export_audit": str(export_audit),
+            "export_audit_sha256": _sha(export_audit.read_bytes()),
+            "import_check": str(import_check), "import_check_sha256": _sha(import_check.read_bytes()),
+        },
+        "dependency_libraries": [
+            {"path": str(base_idas), "sha256": _sha(base_idas.read_bytes())},
+            {"path": str(base_core), "sha256": _sha(base_core.read_bytes())},
+        ],
+        "tools": tools,
+        "commands": [
+            {"argv": [str(git), "-C", str(sundials_root), "archive", "--format=tar",
+                       "--prefix=sundials/", COMMITS["sundials"]]},
+            {"argv": configure_command},
+        ],
+    }
+    manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    manifest_sha = _sha(manifest_path.read_bytes())
+    base_capture = {
+        "execution_approved": False,
+        "budget_consumed": {"slurm_job_id": "39303", "state": "FAILED",
+                             "terminal_audit": str(terminal_path.relative_to(project))},
+        "terminal_audit": str(parent_terminal_path.relative_to(project)),
+        "terminal_audit_sha256": _sha(parent_terminal_path.read_bytes()),
+        "extension_sha256": manifest["extension"]["sha256"],
+        "build_manifest_sha256": manifest_sha,
+    }
+    config = {
+        "purpose": "cell_1_native_error_test_observer_build",
+        "patch": str(old_patch.relative_to(project)), "patch_sha256": _sha(old_patch.read_bytes()),
+        "source_manifest": str(source_manifest.relative_to(project)),
+        "source_manifest_sha256": _sha(source_manifest.read_bytes()),
+        "cmake_version": "3.27.9", "cmake_sha256": _sha(cmake.read_bytes()),
+        "ninja_version": NINJA_VERSION, "ninja_sha256": _sha(ninja.read_bytes()),
+        "pybind11_version": "3.0.1", "pybind11_tree_sha256": "0" * 64,
+        "build_backend": {"python_major_minor": ".".join(sys.version.split()[0].split(".")[:2]),
+                          "casadi_version": "3.7.2"},
+        "rpt_capture": base_capture,
+    }
+    diagnostic = {
+        "purpose": module.NONLINEAR_DIAGNOSTIC_PURPOSE,
+        "method_approved": True,
+        "method_authorization": {"source": "mock method approval", "scope": "mock-only"},
+        "execution_approved": execution_approved,
+        "authorization": ({"source": "mock execution approval", "scope": "one mock run"}
+                          if execution_approved else None),
+        "budget_consumed": False,
+        "resources": module.NONLINEAR_DIAGNOSTIC_RESOURCES.copy(),
+        "scope": module.NONLINEAR_DIAGNOSTIC_SCOPE.copy(),
+        "base_build_manifest": str(manifest_path.relative_to(project)),
+        "base_build_manifest_sha256": manifest_sha,
+        "base_rpt_capture_sha256": module._canonical_sha256(base_capture),
+        "base_terminal_audit": str(terminal_path.relative_to(project)),
+        "base_terminal_audit_sha256": terminal_sha,
+        "patch": module.NONLINEAR_PATCH_PATH, "patch_sha256": _sha(new_patch.read_bytes()),
+        "base_sundials_c_sha256": _sha(base_c), "patched_sundials_c_sha256": _sha(patched_c),
+    }
+    for key, relative in module.NONLINEAR_SOURCE_SHA_PATHS.items():
+        diagnostic[key] = _sha((project / relative).read_bytes())
+    config["nonlinear_diagnostic"] = diagnostic
+    config_path = project / "configs/joule_mj1_7d_native_error_test.json"
+    config_path.write_text(json.dumps(config, indent=2), encoding="utf-8")
+    return {"project": project, "config": config, "config_path": config_path,
+            "manifest": manifest, "manifest_path": manifest_path, "terminal_path": terminal_path,
+            "base_capture": base_capture, "archive_bytes": archive_bytes.getvalue(),
+            "pristine_c": pristine_c, "base_c": base_c, "patched_c": patched_c,
+            "extension": extension, "base_idas": base_idas, "runtime_cpp": runtime_cpp,
+            "base_core": base_core,
+            "tools": tools, "sundials_root": sundials_root}
+
+
+def test_nonlinear_inputs_helper_reads_closed_sources_without_subprocess(tmp_path, monkeypatch):
+    tree = _make_nonlinear_inputs_tree(tmp_path, execution_approved=False)
+    monkeypatch.setattr(module, "PROJECT_ROOT", tree["project"])
+    monkeypatch.setattr(module.subprocess, "run", lambda *a, **k: pytest.fail("read-only input verifier launched subprocess"))
+    tree["sundials_root"].rmdir()
+    inputs = module._nonlinear_diagnostic_inputs(tree["config"], tree["config_path"])
+    assert inputs["nonlinear_diagnostic"] == tree["config"]["nonlinear_diagnostic"]
+    assert inputs["base_manifest"]["purpose"] == "cell_1_native_error_test_observer_build"
+    assert inputs["terminal_audit"]["slurm_job_id"] == "39303"
+    assert inputs["base_capture"] == tree["base_capture"]
+
+
+def test_nonlinear_diagnostic_contract_is_an_explicit_method_and_execution_gate(tmp_path):
+    closed = _make_nonlinear_inputs_tree(tmp_path / "closed", execution_approved=False)
+    with pytest.raises(ValueError, match="execution_approved"):
+        module._nonlinear_diagnostic_contract(closed["config"])
+    approved = _make_nonlinear_inputs_tree(tmp_path / "approved", execution_approved=True)
+    assert module._nonlinear_diagnostic_contract(approved["config"]) == approved["config"]["nonlinear_diagnostic"]
+
+
+def test_nonlinear_source_patch_filter_keeps_only_original_sundials_files(tmp_path):
+    patch = tmp_path / "observer.patch"
+    sections = [
+        "diff --git a/src/pybammsolvers/idaklu.cpp b/src/pybammsolvers/idaklu.cpp\n"
+        "--- a/src/pybammsolvers/idaklu.cpp\n+++ b/src/pybammsolvers/idaklu.cpp\n"
+    ]
+    for path in ("include/idas/idas.h", "src/idas/idas.c", "src/idas/idas_impl.h", "src/idas/idas_io.c"):
+        sections.append(f"diff --git a/sundials/{path} b/sundials/{path}\n"
+                        f"--- a/sundials/{path}\n+++ b/sundials/{path}\n")
+    patch.write_text("".join(sections), encoding="utf-8")
+    filtered, paths = module._sundials_patch_only(patch, tmp_path / "sundials.patch")
+    assert paths == ["include/idas/idas.h", "src/idas/idas.c", "src/idas/idas_impl.h", "src/idas/idas_io.c"]
+    assert "pybammsolvers" not in filtered.read_text(encoding="utf-8")
+    assert "a/src/idas/idas.c" in filtered.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("failure_stage", [None, "static", "import", "capture", "capture_no_output"])
+def test_nonlinear_diagnostic_one_archive_build_import_and_capture(tmp_path, monkeypatch, failure_stage):
+    tree = _make_nonlinear_inputs_tree(tmp_path, execution_approved=True)
+    project, output = tree["project"], tmp_path / "new-native-build"
+    monkeypatch.setattr(module, "PROJECT_ROOT", project)
+    _slurm_environment(monkeypatch)
+    monkeypatch.setenv("SLURMD_NODENAME", "c10")
+    monkeypatch.setenv("SLURM_JOB_ID", "39400")
+
+    base_tools = tree["manifest"]["tools"]
+    toolchain = {
+        "cmake": Path(base_tools["cmake"]["path"]), "cmake_version": "3.27.9",
+        "ninja": Path(base_tools["ninja"]["path"]), "ninja_version": NINJA_VERSION,
+        "ninja_sha256": base_tools["ninja"]["sha256"],
+        "lapack_probe_library": Path(base_tools["lapack_probe_library"]["path"]),
+        "lapack_probe_library_sha256": base_tools["lapack_probe_library"]["sha256"],
+        "pybind_dir": Path(base_tools["pybind11"]["cmake_dir"]), "pybind_version": "3.0.1",
+        "pybind_tree_sha256": "mock", "cc": Path(base_tools["compilers"]["cc"]["path"]),
+        "cxx": Path(base_tools["compilers"]["cxx"]["path"]),
+        "compiler_versions": {"cc": "gcc 9.3.0", "cxx": "g++ 9.3.0"},
+        "casadi_version": "3.7.2", "casadi_library_dir": Path(base_tools["casadi_library_dir"]),
+        "git": Path(tree["manifest"]["commands"][0]["argv"][0]),
+        "readelf": Path(base_tools["readelf"]["path"]),
+        "readelf_sha256": base_tools["readelf"]["sha256"],
+    }
+    toolchain_calls = []
+
+    def fake_toolchain(args, config, records):
+        toolchain_calls.append((args, config, records))
+        return toolchain
+
+    monkeypatch.setattr(module, "_toolchain", fake_toolchain)
+    calls = []
+    export_text = (
+        "Symbol table '.dynsym' contains 2 entries:\n"
+        "Num: Value Size Type Bind Vis Ndx Name\n"
+        "  1: 0000000000001000 0 FUNC GLOBAL DEFAULT 12 IDASolve\n"
+    )
+
+    def fake_run(command, *, cwd=None, env=None, capture_output=False, text=False,
+                 stdout=None, stderr=None, check=False):
+        argv = [str(item) for item in command]
+        calls.append((argv, Path(cwd) if cwd else None, env))
+        if argv[:2] == [str(toolchain["git"]), "-C"] and "archive" in argv:
+            assert Path(argv[2]) == tree["sundials_root"]
+            stdout.write(tree["archive_bytes"])
+            return SimpleNamespace(returncode=0, stdout=None, stderr=b"")
+        if argv[:2] == [str(toolchain["git"]), "apply"]:
+            assert argv[2:5] == ["--unsafe-paths", "--directory", str(output / "source/sundials")]
+            patch_path = Path(argv[-1])
+            source_c = output / "source/sundials/src/idas/idas.c"
+            source_c.write_bytes(tree["base_c"] if "original-sundials" in patch_path.name else tree["patched_c"])
+            if stdout is not None:
+                stdout.write("mock patch applied\n")
+            return SimpleNamespace(returncode=0, stdout="", stderr="")
+        if argv and argv[0] == str(toolchain["cmake"]) and "-S" in argv:
+            if stdout is not None:
+                stdout.write("mock configure\n")
+            return SimpleNamespace(returncode=0, stdout="", stderr="")
+        if argv and argv[0] == str(toolchain["cmake"]) and "--build" in argv:
+            candidate = output / "build/sundials/src/idas/libsundials_idas.so.6.3.0"
+            candidate.parent.mkdir(parents=True, exist_ok=True)
+            candidate.write_bytes(b"candidate IDAS BETABATTERY_IDAS_NLS_FAILURE")
+            stdout.write("mock target build\n")
+            return SimpleNamespace(returncode=0, stdout="", stderr="")
+        if argv and argv[0] == str(toolchain["readelf"]):
+            candidate = Path(argv[-1]).name == "libsundials_idas.so.6.3.0" and "build" in Path(argv[-1]).parts
+            symbols = export_text
+            if failure_stage == "static" and candidate:
+                symbols = export_text.replace("IDASolve", "ChangedExport")
+            return SimpleNamespace(returncode=0, stdout=symbols, stderr="")
+        if argv and argv[0] == sys.executable and "-c" in argv:
+            code = argv[argv.index("-c") + 1]
+            assert "/proc/self/maps" in code
+            assert "error_test_snapshot" in code
+            assert "IDASolve" not in code
+            if failure_stage == "import":
+                stdout.write("mock import crash\n")
+                return SimpleNamespace(returncode=-11, stdout="", stderr="")
+            for name, path in (
+                ("new_idas", output / "prefix/lib/libsundials_idas.so.6.3.0"),
+                ("original_extension", tree["extension"]),
+                ("pp_libstdcxx", tree["runtime_cpp"]),
+                ("original_private:libsundials_core.so.7.3.0", tree["base_core"]),
+            ):
+                stdout.write(f"runtime_map_hit={name}={path.resolve()}\n")
+            stdout.write("import_property_and_runtime_maps_verified\n")
+            return SimpleNamespace(returncode=0, stdout="", stderr="")
+        if argv and argv[0] == sys.executable and "scripts/joule_mj1_7d_rpt_diagnostic.py" in argv:
+            assert argv[argv.index("--native-log") + 1] == str(output / "logs/rpt-capture.err")
+            assert "LD_DEBUG" not in env
+            assert all(env[name] == "4" for name in (
+                "OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"))
+            capture_dir = Path(argv[argv.index("--output-dir") + 1])
+            if failure_stage != "capture_no_output":
+                capture_dir.mkdir()
+            stdout.write("mock RPT CLI output\n")
+            stderr.write("mock native diagnostic stderr\n")
+            return SimpleNamespace(returncode=2 if failure_stage == "capture" else 0, stdout="", stderr="")
+        raise AssertionError(f"unexpected nonlinear diagnostic subprocess: {argv}")
+
+    monkeypatch.setattr(module.subprocess, "run", fake_run)
+    invoke = lambda: module.main([
+        "--config", str(tree["config_path"]), "--output-dir", str(output),
+        "--nonlinear-diagnostic", "--sundials-root", str(tree["sundials_root"]),
+    ])
+    if failure_stage == "static":
+        with pytest.raises(RuntimeError, match="static ABI/marker gate"):
+            invoke()
+    elif failure_stage == "import":
+        with pytest.raises(RuntimeError, match="returncode=-11"):
+            invoke()
+    elif failure_stage == "capture":
+        assert invoke() == 2
+    elif failure_stage == "capture_no_output":
+        with pytest.raises(RuntimeError, match="without creating its capture output"):
+            invoke()
+    else:
+        assert invoke() == 0
+
+    static_audit = json.loads((output / "logs/static_abi_audit.json").read_text(encoding="utf-8"))
+    assert static_audit["accepted"] is (failure_stage != "static")
+    assert len([call for call in calls if "archive" in call[0]]) == 1
+    assert len([call for call in calls if "apply" in call[0]]) == 2
+    assert len([call for call in calls if call[0][0] == str(toolchain["cmake"]) and "-S" in call[0]]) == 1
+    build_calls = [call[0] for call in calls if call[0][0] == str(toolchain["cmake"]) and "--build" in call[0]]
+    assert len(build_calls) == 1 and build_calls[0][build_calls[0].index("--target") + 1] == "sundials_idas_shared"
+    configure = next(call[0] for call in calls if call[0][0] == str(toolchain["cmake"]) and "-S" in call[0])
+    assert configure[configure.index("-S") + 1] == str(output / "source/sundials")
+    assert configure[configure.index("-B") + 1] == str(output / "build/sundials")
+    assert "-DBUILD_IDAS=ON" in configure and "-DENABLE_KLU=ON" in configure
+    assert f"-DSuiteSparse_ROOT={tree['manifest_path'].parent / 'prefix'}" in configure
+    assert f"-DCMAKE_INSTALL_PREFIX={output / 'prefix'}" in configure
+    import_calls = [call for call in calls if call[0][0] == sys.executable and "-c" in call[0]]
+    capture_calls = [call for call in calls if call[0][0] == sys.executable and "scripts/joule_mj1_7d_rpt_diagnostic.py" in call[0]]
+    assert len(import_calls) == (0 if failure_stage == "static" else 1)
+    assert len(capture_calls) == (0 if failure_stage in ("static", "import") else 1)
+    assert len(toolchain_calls) == 1
+    if failure_stage == "static":
+        assert not (output / "prefix/lib").exists()
+    else:
+        assert (output / "prefix/lib/libsundials_idas.so.6.3.0").is_file()
+        assert (output / "prefix/lib/libsundials_idas.so.6").is_symlink()
+        assert sorted(path.name for path in (output / "prefix/lib").iterdir()) == [
+            "libsundials_idas.so.6", "libsundials_idas.so.6.3.0",
+        ]
+    if failure_stage == "static":
+        assert not (output / "build_manifest.json").exists()
+        assert not (output / "rpt_capture.json").exists()
+    else:
+        manifest_path = output / "build_manifest.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        import_report = json.loads((output / "logs/import_check.json").read_text(encoding="utf-8"))
+        assert import_report["returncode"] == (-11 if failure_stage == "import" else 0)
+        if failure_stage == "import":
+            assert manifest["status"] == "import_failed"
+            assert not (output / "rpt_capture.json").exists()
+        else:
+            capture_report = json.loads((output / "rpt_capture.json").read_text(encoding="utf-8"))
+            assert capture_report["returncode"] == (2 if failure_stage == "capture" else 0)
+            assert capture_report["solver_api_called"] is None
+            assert capture_report["solver_api_call_authorized"] is True
+            assert capture_report["build_manifest_sha256"] == _sha(manifest_path.read_bytes())
+            if failure_stage == "capture":
+                assert capture_report["status"] == "failed"
+            elif failure_stage == "capture_no_output":
+                assert capture_report["status"] == "missing_capture_output"
+            else:
+                assert capture_report["status"] == "completed"
+        if failure_stage is None:
+            assert manifest["status"] == "static_abi_and_import_verified"
+            assert import_report["verified"] is True
+            assert all(manifest["runtime_mapping"][key] for key in (
+                "new_idas", "original_extension", "pp_libstdcxx", "original_private_dependencies"))

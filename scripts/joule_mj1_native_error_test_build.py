@@ -38,6 +38,22 @@ NATIVE_BACKTRACE_SCOPE = dict(inferior_starts=1, extension_import_checks=1, fram
     continue_after_stop=False, existing_process_attach=False, configures=0, compilations=0,
     installs=0, dfn_builds=0, integrations=0, consistent_initialisation_solves=0,
     training=0, retry_or_replacement=False)
+NONLINEAR_DIAGNOSTIC_PURPOSE = "cell_1_native_idas_nonlinear_diagnostic"
+NONLINEAR_DIAGNOSTIC_RESOURCES = dict(partition="CPUcompute", node="c10", cpus=4,
+    time_limit="24:00:00", requeue=False)
+NONLINEAR_DIAGNOSTIC_SCOPE = dict(source_exports=1, original_sundials_patch_applications=1,
+    nonlinear_patch_applications=1, configures=1, build_targets=1,
+    target="sundials_idas_shared", transitive_target_dependencies=True,
+    published_library="libsundials_idas.so.6.3.0", cpp_builds=0, suitesparse_builds=0,
+    import_checks=1, maximum_rpt_batch_attempts=1, maximum_steps=4,
+    maximum_full_RPT=0, maximum_M=0, retries=0, training=0, installed_into_pp=False)
+NONLINEAR_PATCH_PATH = "src/degradation/joule_mj1_idas_nonlinear_diagnostic.patch"
+NONLINEAR_SOURCE_SHA_PATHS = {
+    "reader_source_sha256": "src/degradation/joule_mj1_idas_nonlinear_diagnostic.py",
+    "build_source_sha256": "scripts/joule_mj1_native_error_test_build.py",
+    "diagnostic_source_sha256": "scripts/joule_mj1_7d_rpt_diagnostic.py",
+    "slurm_source_sha256": "slurm/joule_mj1_native_error_test_build.sbatch",
+}
 PATCHED_SOURCE_BLOBS = (
     ("pybammsolvers", "src/pybammsolvers/idaklu.cpp"),
     ("pybammsolvers", "src/pybammsolvers/idaklu_source/IDAKLUSolverOpenMP.inl"),
@@ -423,6 +439,302 @@ def _validate_native_backtrace(config: dict) -> dict:
     return diagnostic
 
 
+def _validate_nonlinear_diagnostic(config: dict) -> dict:
+    diagnostic = config.get("nonlinear_diagnostic")
+    if not isinstance(diagnostic, dict):
+        raise ValueError("nonlinear_diagnostic contract is missing")
+    if diagnostic.get("purpose") != NONLINEAR_DIAGNOSTIC_PURPOSE:
+        raise ValueError("nonlinear diagnostic purpose differs")
+    if diagnostic.get("method_approved") is not True:
+        raise ValueError("nonlinear_diagnostic.method_approved must be true")
+    method_auth = diagnostic.get("method_authorization")
+    if not isinstance(method_auth, dict) or any(
+        type(method_auth.get(key)) is not str or not method_auth[key].strip()
+        for key in ("source", "scope")
+    ):
+        raise ValueError("nonlinear_diagnostic.method_authorization requires source and scope")
+    if diagnostic.get("execution_approved") is not True:
+        raise ValueError("nonlinear_diagnostic.execution_approved must be true")
+    authorization = diagnostic.get("authorization")
+    if not isinstance(authorization, dict) or any(
+        type(authorization.get(key)) is not str or not authorization[key].strip()
+        for key in ("source", "scope")
+    ):
+        raise ValueError("nonlinear_diagnostic.authorization requires source and scope")
+    if diagnostic.get("budget_consumed") is not False:
+        raise ValueError("nonlinear_diagnostic.budget_consumed must be false")
+    if diagnostic.get("resources") != NONLINEAR_DIAGNOSTIC_RESOURCES:
+        raise ValueError("nonlinear diagnostic resources differ from the registered c10 scope")
+    if diagnostic.get("scope") != NONLINEAR_DIAGNOSTIC_SCOPE:
+        raise ValueError("nonlinear diagnostic scope differs from the registered one-build scope")
+
+    for key in (
+        "base_build_manifest_sha256", "base_rpt_capture_sha256", "base_terminal_audit_sha256",
+        "patch_sha256", "base_sundials_c_sha256", "patched_sundials_c_sha256",
+        *NONLINEAR_SOURCE_SHA_PATHS,
+    ):
+        value = diagnostic.get(key)
+        if type(value) is not str or re.fullmatch(r"[0-9a-f]{64}", value) is None:
+            raise ValueError(f"nonlinear_diagnostic.{key} must be a lowercase SHA-256 digest")
+    if diagnostic.get("patch") != NONLINEAR_PATCH_PATH:
+        raise ValueError("nonlinear diagnostic patch path differs")
+    for key in ("base_build_manifest", "base_terminal_audit", "patch"):
+        path = Path(diagnostic.get(key, ""))
+        if path.is_absolute() or ".." in path.parts or not path.parts:
+            raise ValueError(f"nonlinear_diagnostic.{key} must be a project-relative path")
+    return diagnostic
+
+
+def _project_file(project: Path, relative: str) -> Path:
+    path = Path(relative)
+    if path.is_absolute() or ".." in path.parts:
+        raise ValueError("registered input path must be project-relative")
+    resolved = (project / path).resolve(strict=True)
+    if not resolved.is_relative_to(project):
+        raise ValueError("registered input path resolves outside the project")
+    return resolved
+
+
+def _canonical_sha256(value: object) -> str:
+    payload = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    return _sha256(payload)
+
+
+def _verify_nonlinear_inputs(config: dict, diagnostic: dict, config_path: Path) -> dict:
+    project = PROJECT_ROOT.resolve(strict=True)
+    manifest_path = _project_file(project, diagnostic["base_build_manifest"])
+    if _file_sha256(manifest_path) != diagnostic["base_build_manifest_sha256"]:
+        raise ValueError("base 39302 build manifest SHA differs")
+    base_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if (base_manifest.get("purpose") != "cell_1_native_error_test_observer_build"
+            or base_manifest.get("status") != "built_and_property_checked"
+            or base_manifest.get("source_commits") != SOURCE_COMMITS):
+        raise ValueError("base 39302 manifest is not the closed observer build")
+    if (base_manifest.get("solver_api_called") is not False
+            or base_manifest.get("integrations_or_ic_solves") != 0
+            or base_manifest.get("dfn_builds_or_solves") != 0
+            or base_manifest.get("training_runs") != 0
+            or base_manifest.get("installed_into_pp") is not False):
+        raise ValueError("base 39302 manifest exceeds its build/import-only qualification")
+    if base_manifest.get("source_blob_sha256", {}).get("sundials:src/idas/idas.c") is None:
+        raise ValueError("base 39302 manifest omits pristine SUNDIALS IDAS source SHA")
+
+    capture = config.get("rpt_capture")
+    if not isinstance(capture, dict) or _canonical_sha256(capture) != diagnostic["base_rpt_capture_sha256"]:
+        raise ValueError("closed parent rpt_capture contract SHA differs")
+    if (capture.get("execution_approved") is not False
+            or not isinstance(capture.get("budget_consumed"), dict)
+            or capture["budget_consumed"].get("slurm_job_id") != "39303"
+            or capture["budget_consumed"].get("state") != "FAILED"):
+        raise ValueError("parent rpt_capture contract is not the closed 39303 failure")
+    terminal_path = _project_file(project, diagnostic["base_terminal_audit"])
+    if _file_sha256(terminal_path) != diagnostic["base_terminal_audit_sha256"]:
+        raise ValueError("base 39303 terminal audit SHA differs")
+    if capture["budget_consumed"].get("terminal_audit") != diagnostic["base_terminal_audit"]:
+        raise ValueError("base terminal audit differs from the closed 39303 RPT capture")
+    terminal_audit = json.loads(terminal_path.read_text(encoding="utf-8"))
+    if (terminal_audit.get("kind") != "native_error_test_RPT_capture_terminal_audit"
+            or terminal_audit.get("slurm_job_id") != "39303"
+            or terminal_audit.get("budget_closed") is not True
+            or terminal_audit.get("counts", {}).get("rpt_batch_attempts") != 1
+            or terminal_audit.get("counts", {}).get("rpt_step_attempts") != 2
+            or terminal_audit.get("counts", {}).get("full_rpt_protocol_attempts") != 0
+            or terminal_audit.get("counts", {}).get("m_cycle_attempts") != 0
+            or terminal_audit.get("native_error_test", {}).get("native_terminal_flag") != -4
+            or terminal_audit.get("native_error_test", {}).get("solution_flag") != -4
+            or terminal_audit.get("native_error_test", {}).get("reason") != "no_main_state_reject"):
+        raise ValueError("base terminal audit does not match the closed 39303 no_main_state_reject result")
+
+    manifest_root = manifest_path.parent
+    extension_rel = base_manifest.get("extension", {}).get("path", "")
+    extension = (manifest_root / extension_rel).resolve(strict=True)
+    if (not extension.is_relative_to(manifest_root.resolve())
+            or _file_sha256(extension) != base_manifest["extension"].get("sha256")):
+        raise ValueError("base 39302 IDAKLU extension SHA differs")
+    if (base_manifest["extension"].get("sha256") != capture.get("extension_sha256")
+            or diagnostic.get("base_build_manifest_sha256") != capture.get("build_manifest_sha256")):
+        raise ValueError("base 39302 extension or manifest SHA differs from the closed RPT capture")
+
+    localization = base_manifest.get("symbol_localization")
+    if not isinstance(localization, dict) or localization.get("static_export_check", {}).get("accepted") is not True:
+        raise ValueError("base 39302 static export audit is not accepted")
+    export_audit_path = Path(localization.get("export_audit", ""))
+    if not export_audit_path.is_absolute():
+        export_audit_path = project / export_audit_path
+    export_audit_path = export_audit_path.resolve(strict=True)
+    if (not export_audit_path.is_relative_to(project)
+            or _file_sha256(export_audit_path) != localization.get("export_audit_sha256")):
+        raise ValueError("base 39302 static export report SHA differs")
+    export_audit = json.loads(export_audit_path.read_text(encoding="utf-8"))
+    if (export_audit.get("status") != "import_property_verified"
+            or export_audit.get("static_export_check", {}).get("accepted") is not True
+            or export_audit.get("import", {}).get("returncode") != 0
+            or export_audit.get("import", {}).get("solver_api_called") is not False):
+        raise ValueError("base 39302 export report does not qualify the one import check")
+    import_path = Path(localization.get("import_check", ""))
+    if not import_path.is_absolute():
+        import_path = project / import_path
+    import_path = import_path.resolve(strict=True)
+    if (not import_path.is_relative_to(project)
+            or _file_sha256(import_path) != localization.get("import_check_sha256")):
+        raise ValueError("base 39302 import report SHA differs")
+    import_check = json.loads(import_path.read_text(encoding="utf-8"))
+    if (import_check.get("returncode") != 0
+            or import_check.get("extension_import_verified") is not True
+            or import_check.get("solver_api_called") is not False
+            or import_check.get("loader_debug") != "bindings"):
+        raise ValueError("base 39302 import report does not qualify the old C++ extension")
+
+    dependencies = base_manifest.get("dependency_libraries")
+    if not isinstance(dependencies, list) or not dependencies:
+        raise ValueError("base 39302 dependency SHA inventory is missing")
+    old_prefix_lib = (manifest_root / "prefix/lib").resolve(strict=True)
+    for dependency in dependencies:
+        raw_path = Path(dependency.get("path", ""))
+        if not raw_path.is_absolute() or re.fullmatch(r"[0-9a-f]{64}", dependency.get("sha256", "")) is None:
+            raise ValueError("base 39302 dependency inventory contains an invalid path or SHA")
+        if not raw_path.resolve(strict=False).is_relative_to(old_prefix_lib):
+            continue
+        library = raw_path.resolve(strict=True)
+        if not library.is_file() or _file_sha256(library) != dependency.get("sha256"):
+            raise ValueError(f"base private runtime library SHA differs: {library}")
+    idas_rows = [row for row in dependencies if Path(row.get("path", "")).name == "libsundials_idas.so.6.3.0"]
+    if len(idas_rows) != 1:
+        raise ValueError("base 39302 manifest must bind one private libsundials_idas.so.6.3.0")
+    base_idas = Path(idas_rows[0]["path"]).resolve(strict=True)
+    if (not base_idas.is_relative_to(project)
+            or not base_idas.is_relative_to(manifest_root.resolve())
+            or _file_sha256(base_idas) != idas_rows[0]["sha256"]):
+        raise ValueError("base 39302 private IDAS library SHA differs")
+    private_dependencies = [row for row in dependencies
+                            if Path(row.get("path", "")).resolve(strict=False).is_relative_to(old_prefix_lib)
+                            and Path(row.get("path", "")).name != "libsundials_idas.so.6.3.0"]
+    if not private_dependencies:
+        raise ValueError("base 39302 private runtime dependency inventory is empty")
+
+    runtime_cpp = terminal_audit.get("runtime_native_source", {}).get("runtime_cpp", {})
+    cpp_path = Path(runtime_cpp.get("path", "")).resolve(strict=True)
+    if (runtime_cpp.get("observed_in_proc_maps") is not True
+            or _file_sha256(cpp_path) != runtime_cpp.get("sha256")):
+        raise ValueError("39303 pp libstdc++.so.6.0.34 mapping SHA differs")
+
+    original_patch_path = _project_file(project, config.get("patch", ""))
+    if (_file_sha256(original_patch_path) != config.get("patch_sha256")
+            or config.get("patch_sha256") != base_manifest.get("patch_sha256")):
+        raise ValueError("original LTE observer patch SHA differs from the base build")
+    nonlinear_patch = _project_file(project, diagnostic["patch"])
+    if _file_sha256(nonlinear_patch) != diagnostic["patch_sha256"]:
+        raise ValueError("nonlinear diagnostic patch SHA differs")
+
+    source_manifest_path = _project_file(project, config.get("source_manifest", ""))
+    if (_file_sha256(source_manifest_path) != base_manifest.get("source_manifest_sha256")
+            or _file_sha256(source_manifest_path) != config.get("source_manifest_sha256")):
+        raise ValueError("original source manifest SHA differs from the base build")
+    source_lines = source_manifest_path.read_text(encoding="utf-8").splitlines()
+    source_hashes = {}
+    for line in source_lines:
+        fields = line.strip().split(None, 1)
+        if len(fields) == 2 and not fields[0].startswith("#"):
+            source_hashes[fields[1]] = fields[0]
+    pristine_c_sha = source_hashes.get("sundials:src/idas/idas.c")
+    if (pristine_c_sha != base_manifest["source_blob_sha256"]["sundials:src/idas/idas.c"]
+            or source_hashes.get(f"patch:{config['patch']}") != config["patch_sha256"]):
+        raise ValueError("original source manifest does not bind pristine IDAS C and LTE patch")
+
+    input_sha = {}
+    for key, relative in NONLINEAR_SOURCE_SHA_PATHS.items():
+        path = _project_file(project, relative)
+        digest = _file_sha256(path)
+        if digest != diagnostic[key]:
+            raise ValueError(f"nonlinear diagnostic source SHA differs: {relative}")
+        input_sha[relative] = digest
+
+    tool_rows = base_manifest.get("tools", {})
+    cmake = tool_rows.get("cmake", {}).get("path")
+    ninja = tool_rows.get("ninja", {}).get("path")
+    pybind_dir = tool_rows.get("pybind11", {}).get("cmake_dir")
+    if not all(type(value) is str and value for value in (cmake, ninja, pybind_dir)):
+        raise ValueError("base 39302 manifest omits pinned CMake/Ninja/pybind11 paths")
+    tool_paths = {
+        "cmake": Path(cmake).resolve(strict=True), "ninja": Path(ninja).resolve(strict=True),
+        "pybind11_dir": Path(pybind_dir).resolve(strict=True),
+        "cc": Path(tool_rows.get("compilers", {}).get("cc", {}).get("path", "")).resolve(strict=True),
+        "cxx": Path(tool_rows.get("compilers", {}).get("cxx", {}).get("path", "")).resolve(strict=True),
+        "readelf": Path(tool_rows.get("readelf", {}).get("path", "")).resolve(strict=True),
+        "lapack_probe_library": Path(tool_rows.get("lapack_probe_library", {}).get("path", "")).resolve(strict=True),
+    }
+    for name, row, tool_path in (
+        ("cmake", tool_rows.get("cmake", {}), tool_paths["cmake"]),
+        ("ninja", tool_rows.get("ninja", {}), tool_paths["ninja"]),
+        ("cc", tool_rows.get("compilers", {}).get("cc", {}), tool_paths["cc"]),
+        ("cxx", tool_rows.get("compilers", {}).get("cxx", {}), tool_paths["cxx"]),
+        ("readelf", tool_rows.get("readelf", {}), tool_paths["readelf"]),
+        ("MKL LAPACK", tool_rows.get("lapack_probe_library", {}), tool_paths["lapack_probe_library"]),
+    ):
+        if not tool_path.is_file() or not os.access(tool_path, os.X_OK if name != "MKL LAPACK" else os.R_OK):
+            raise ValueError(f"base 39302 {name} input is unavailable")
+        if _file_sha256(tool_path) != row.get("sha256"):
+            raise ValueError(f"base 39302 {name} tool SHA differs")
+    pybind_version = (tool_paths["pybind11_dir"] / "pybind11ConfigVersion.cmake")
+    if not pybind_version.is_file() or config.get("pybind11_version") not in pybind_version.read_text(encoding="utf-8"):
+        raise ValueError("base 39302 pybind11 version differs")
+    if (tool_rows.get("casadi_version") != config.get("build_backend", {}).get("casadi_version")
+            or not Path(tool_rows.get("casadi_library_dir", "")).is_dir()):
+        raise ValueError("base 39302 CasADi environment differs")
+
+    archive_rows = [row for row in base_manifest.get("commands", [])
+                    if "archive" in row.get("argv", [])
+                    and f"--prefix=sundials/" in row.get("argv", [])]
+    if len(archive_rows) != 1:
+        raise ValueError("base 39302 manifest must record one SUNDIALS source archive")
+    archive_command = archive_rows[0]["argv"]
+    if (archive_command[-1] != SOURCE_COMMITS["sundials"]
+            or not Path(archive_command[0]).is_absolute()
+            or not Path(archive_command[archive_command.index("-C") + 1]).is_absolute()):
+        raise ValueError("base SUNDIALS archive command differs from the pinned commit/tool")
+    historical_sundials_root = Path(archive_command[archive_command.index("-C") + 1])
+    base_root = manifest_root.resolve()
+    source_tree_c = base_root / "source/sundials/src/idas/idas.c"
+    if (not source_tree_c.is_file()
+            or _file_sha256(source_tree_c) != diagnostic["base_sundials_c_sha256"]):
+        raise ValueError("base 39302 SUNDIALS C source SHA differs")
+    return {
+        "project": project, "manifest_path": manifest_path, "manifest_root": manifest_root,
+        "base_manifest": base_manifest, "base_idas": base_idas, "extension": extension,
+        "old_prefix_lib": old_prefix_lib, "private_dependencies": private_dependencies,
+        "import_check": import_check, "terminal_path": terminal_path, "terminal_audit": terminal_audit,
+        "base_capture": capture, "patch": nonlinear_patch, "original_patch": original_patch_path,
+        "pristine_c_sha256": pristine_c_sha, "historical_sundials_root": historical_sundials_root,
+        "tool_paths": tool_paths, "tool_rows": tool_rows, "tool_records": [], "input_sha256": input_sha,
+        "nonlinear_diagnostic": diagnostic, "runtime_cpp": runtime_cpp, "cpp_path": cpp_path,
+        "config_sha256": _file_sha256(config_path),
+        "subcontract_sha256": _canonical_sha256(diagnostic),
+        "source_manifest_path": source_manifest_path,
+    }
+
+
+def _nonlinear_diagnostic_contract(config: dict) -> dict:
+    """Validate the method and execution gate without touching project inputs."""
+    return _validate_nonlinear_diagnostic(config)
+
+
+def _nonlinear_diagnostic_inputs(config: dict, config_path: Path | None = None) -> dict:
+    """Read-only verification of the frozen 39302/39303 inputs; never launches tools."""
+    diagnostic = config.get("nonlinear_diagnostic")
+    if not isinstance(diagnostic, dict):
+        raise ValueError("nonlinear_diagnostic contract is missing")
+    if config_path is None:
+        config_path = PROJECT_ROOT / "configs/joule_mj1_7d_native_error_test.json"
+    config_path = Path(config_path).expanduser().resolve(strict=True)
+    try:
+        on_disk = json.loads(config_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise ValueError(f"cannot reread nonlinear diagnostic contract: {error}") from error
+    if on_disk != config:
+        raise ValueError("nonlinear diagnostic in-memory contract differs from its source JSON")
+    return _verify_nonlinear_inputs(config, diagnostic, config_path)
+
+
 def _verify_native_inputs(config: dict, diagnostic: dict) -> dict:
     project = PROJECT_ROOT.resolve(strict=True)
     import_config = config.get("import_diagnostic")
@@ -800,7 +1112,7 @@ def _check_localized_exports(names: list[str], reference: list[dict], candidate:
             "candidate_pyinit_idaklu_preserved": bool(pyinit)}
 
 
-def _slurm_job(config: dict) -> dict:
+def _slurm_job(config: dict, *, required_node: str | None = None) -> dict:
     job_id = os.getenv("SLURM_JOB_ID", "")
     partition, cpus = os.getenv("SLURM_JOB_PARTITION"), os.getenv("SLURM_CPUS_PER_TASK")
     modules = os.getenv("LOADEDMODULES", "").split(":")
@@ -808,7 +1120,13 @@ def _slurm_job(config: dict) -> dict:
             or "gnu9/9.3.0" not in modules
             or not any(module.startswith("mkl/2020.4") for module in modules)):
         raise ValueError("build requires a CPUcompute Slurm job with 4 CPUs and gnu9/9.3.0+mkl/2020.4")
-    return {"job_id": job_id, "partition": partition, "cpus_per_task": 4, "loaded_modules": modules}
+    node = os.getenv("SLURMD_NODENAME") or os.getenv("SLURM_JOB_NODELIST", "")
+    if required_node is not None and node != required_node:
+        raise ValueError(f"build requires Slurm node {required_node}; found {node or 'unknown'}")
+    job = {"job_id": job_id, "partition": partition, "cpus_per_task": 4, "loaded_modules": modules}
+    if required_node is not None:
+        job["node"] = node
+    return job
 
 
 def _archive(root: Path, commit: str, prefix: str, source: Path, archives: Path,
@@ -849,6 +1167,442 @@ def _cmake_configure(cmake: Path, ninja: Path, source: Path, build: Path, prefix
             "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_POSITION_INDEPENDENT_CODE=ON",
             f"-DCMAKE_BUILD_RPATH={prefix / 'lib'}", f"-DCMAKE_INSTALL_RPATH={prefix / 'lib'}",
             f"-DCMAKE_C_COMPILER={cc}", f"-DCMAKE_CXX_COMPILER={cxx}", *flags]
+
+
+def _registered_sundials_configure(base_manifest: dict, manifest_root: Path, tools: dict,
+                                   source: Path, build: Path, prefix: Path) -> list[str]:
+    old_source = (manifest_root / "source/sundials").resolve()
+    old_build = (manifest_root / "build/sundials").resolve()
+    rows = [row.get("argv", []) for row in base_manifest.get("commands", [])
+            if "-S" in row.get("argv", []) and "-B" in row.get("argv", [])
+            and Path(row["argv"][row["argv"].index("-S") + 1]).resolve() == old_source
+            and Path(row["argv"][row["argv"].index("-B") + 1]).resolve() == old_build]
+    if len(rows) != 1:
+        raise ValueError("base 39302 must record one SUNDIALS configure command")
+    command = list(rows[0])
+    if Path(command[0]).resolve() != tools["cmake"]:
+        raise ValueError("base SUNDIALS configure does not use the pinned CMake executable")
+    command[command.index("-S") + 1] = str(source)
+    command[command.index("-B") + 1] = str(build)
+    replacements = {
+        "-DCMAKE_INSTALL_PREFIX=": str(prefix),
+        "-DCMAKE_BUILD_RPATH=": str(prefix / "lib"),
+        "-DCMAKE_INSTALL_RPATH=": str(prefix / "lib"),
+    }
+    for key, value in replacements.items():
+        matches = [index for index, argument in enumerate(command) if argument.startswith(key)]
+        if len(matches) != 1:
+            raise ValueError(f"base SUNDIALS configure must contain one {key} argument")
+        command[matches[0]] = key + value
+    return command
+
+
+def _sundials_patch_only(original_patch: Path, output: Path) -> tuple[Path, list[str]]:
+    sections, current = [], []
+    for line in original_patch.read_text(encoding="utf-8").splitlines(keepends=True):
+        if line.startswith("diff --git "):
+            if current:
+                sections.append(current)
+            current = [line]
+        elif current:
+            current.append(line)
+    if current:
+        sections.append(current)
+    selected, paths = [], []
+    for section in sections:
+        header = section[0].split()
+        if len(header) != 4 or not header[2].startswith("a/sundials/"):
+            continue
+        if not header[3].startswith("b/sundials/"):
+            raise ValueError("original observer patch has a malformed SUNDIALS path")
+        paths.append(header[2][len("a/sundials/"):])
+        selected.extend(line.replace("a/sundials/", "a/").replace("b/sundials/", "b/")
+                        for line in section)
+    expected = {"include/idas/idas.h", "src/idas/idas.c", "src/idas/idas_impl.h", "src/idas/idas_io.c"}
+    if set(paths) != expected or len(paths) != len(expected):
+        raise ValueError("original observer patch SUNDIALS file set differs")
+    output.write_text("".join(selected), encoding="utf-8")
+    return output, paths
+
+
+def _public_defined_exports(symbols: list[dict]) -> list[dict]:
+    rows = {(symbol["name"], symbol["type"], symbol["binding"], symbol["visibility"])
+            for symbol in symbols if _is_public_defined(symbol)}
+    return [dict(name=name, type=kind, binding=binding, visibility=visibility)
+            for name, kind, binding, visibility in sorted(rows)]
+
+
+def _native_import_code(package_file: Path, extension: Path, libraries: list[tuple[str, Path]]) -> str:
+    lines = [
+        "import pathlib",
+        f"package_file = pathlib.Path({str(package_file)!r}).resolve()",
+        "import pybammsolvers",
+        "assert pybammsolvers.__version__ == '0.6.0'",
+        "assert pathlib.Path(pybammsolvers.__file__).resolve() == package_file",
+        f"assert pathlib.Path(pybammsolvers.idaklu.__file__).resolve() == pathlib.Path({str(extension)!r}).resolve()",
+        "assert hasattr(pybammsolvers.idaklu.solution, 'error_test_snapshot')",
+        "mapped = pathlib.Path('/proc/self/maps').read_text(encoding='utf-8', errors='replace')",
+    ]
+    lines.extend(f"expected = pathlib.Path({str(path)!r}).resolve()\n"
+                 "assert any(str(expected) in row for row in mapped.splitlines()), str(expected)\n"
+                 f"print('runtime_map_hit={name}=' + str(expected), flush=True)"
+                 for name, path in libraries)
+    lines.append("print('import_property_and_runtime_maps_verified', flush=True)")
+    return "\n".join(lines)
+
+
+def _write_json(path: Path, value: dict) -> None:
+    path.write_text(json.dumps(value, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+
+def _main_nonlinear_diagnostic(args, config: dict, config_path: Path) -> int:
+    # This gate deliberately precedes all project input, output, and process access.
+    diagnostic = _nonlinear_diagnostic_contract(config)
+    job = _slurm_job(diagnostic, required_node="c10")
+    inputs = _nonlinear_diagnostic_inputs(config, config_path)
+    if not args.sundials_root:
+        raise ValueError("nonlinear diagnostic mode requires explicit --sundials-root")
+    sundials_root = Path(args.sundials_root).expanduser().resolve(strict=True)
+    if not sundials_root.is_dir():
+        raise ValueError("--sundials-root must point to the caller-provided SUNDIALS git repository")
+    records = inputs["tool_records"]
+    tool_paths = inputs["tool_paths"]
+    tools = _toolchain(argparse.Namespace(cmake=str(tool_paths["cmake"]),
+                                          ninja=str(tool_paths["ninja"]),
+                                          pybind11_dir=str(tool_paths["pybind11_dir"])),
+                       config, records)
+    for key, manifest_key in (("cc", "cc"), ("cxx", "cxx"), ("readelf", "readelf"),
+                              ("lapack_probe_library", "lapack_probe_library")):
+        if Path(tools[key]).resolve() != tool_paths[manifest_key]:
+            raise ValueError(f"active {key} path differs from the base 39302 toolchain")
+    if (Path(tools["git"]).resolve() != Path(inputs["base_manifest"]["commands"][0]["argv"][0]).resolve()
+            or tools["casadi_version"] != inputs["tool_rows"].get("casadi_version")
+            or str(tools["casadi_library_dir"]) != inputs["tool_rows"].get("casadi_library_dir")):
+        raise ValueError("active git or CasADi environment differs from the base 39302 build")
+    inputs["tools"] = tools
+    output = Path(args.output_dir).expanduser().resolve()
+    if output.exists():
+        raise ValueError(f"output directory already exists; refusing overwrite: {output}")
+    if output == inputs["manifest_root"] or output.is_relative_to(inputs["manifest_root"]):
+        raise ValueError("new nonlinear build output must be outside the frozen 39302 build")
+
+    output.mkdir(parents=True, exist_ok=False)
+    source, build, prefix, logs = (output / "source", output / "build", output / "prefix", output / "logs")
+    for directory in (source, build, prefix, logs):
+        directory.mkdir(parents=True, exist_ok=True)
+    (output / "README.md").write_text(
+        "# Isolated IDAS nonlinear diagnostic build\n\n"
+        "This job rebuilds only the patched SUNDIALS IDAS shared target from a pinned archive. "
+        "It reuses the 39302 C++ extension and private dependencies, checks the IDAS dynamic "
+        "exports, performs one import and `/proc/self/maps` check without a solver call, then "
+        "invokes the registered one-batch RPT CLI once. It is not a binary or numerical "
+        "equivalence claim and installs nothing into `pp`.\n",
+        encoding="utf-8",
+    )
+
+    sun_root = source / "sundials"
+    sun_root.mkdir()
+    archive_dir = output / ".archives"
+    archive_dir.mkdir()
+    archive_sha = _archive(sundials_root, SOURCE_COMMITS["sundials"], "sundials/",
+                           source, archive_dir, tools["git"], records)
+    archive_dir.rmdir()
+    expected_archive_sha = inputs["base_manifest"]["source_archive_sha256"]["sundials"]
+    if archive_sha != expected_archive_sha:
+        raise ValueError("new SUNDIALS archive SHA differs from the 39302 build")
+    c_source = sun_root / "src/idas/idas.c"
+    if _file_sha256(c_source) != inputs["pristine_c_sha256"]:
+        raise ValueError("archived pristine SUNDIALS IDAS C SHA differs")
+    original_sundials_patch, original_paths = _sundials_patch_only(
+        inputs["original_patch"], logs / "original-sundials.patch")
+    _log([str(tools["git"]), "apply", "--unsafe-paths", "--directory", str(sun_root),
+          str(original_sundials_patch)],
+         inputs["project"], logs / "original-sundials-patch.log", records)
+    base_c_sha = _file_sha256(c_source)
+    if base_c_sha != diagnostic["base_sundials_c_sha256"]:
+        raise ValueError("original LTE patch did not reproduce the registered base IDAS C SHA")
+
+    new_patch_paths = re.findall(r"^diff --git a/(\S+) b/(\S+)$",
+                                 inputs["patch"].read_text(encoding="utf-8"), re.MULTILINE)
+    if new_patch_paths != [("src/idas/idas.c", "src/idas/idas.c")]:
+        raise ValueError("nonlinear patch must change only SUNDIALS src/idas/idas.c")
+    _log([str(tools["git"]), "apply", "--unsafe-paths", "--directory", str(sun_root),
+          str(inputs["patch"])],
+         inputs["project"], logs / "nonlinear-diagnostic-patch.log", records)
+    patched_c_sha = _file_sha256(c_source)
+    if patched_c_sha != diagnostic["patched_sundials_c_sha256"]:
+        raise ValueError("nonlinear patch did not reproduce the registered patched IDAS C SHA")
+
+    old_prefix = inputs["manifest_root"] / "prefix"
+    build_env = os.environ.copy()
+    build_env.pop("LD_DEBUG", None)
+    build_env["LD_LIBRARY_PATH"] = os.pathsep.join(
+        [str(old_prefix / "lib"), str(tools["casadi_library_dir"])]
+        + ([build_env["LD_LIBRARY_PATH"]] if build_env.get("LD_LIBRARY_PATH") else [])
+    )
+    cmake_command = _registered_sundials_configure(inputs["base_manifest"], inputs["manifest_root"],
+                                                    tools, sun_root, build / "sundials", prefix)
+    _log(cmake_command, output, logs / "sundials-configure.log", records, build_env)
+    build_command = [str(tools["cmake"]), "--build", str(build / "sundials"),
+                     "--target", "sundials_idas_shared", "--parallel", "4"]
+    _log(build_command, output, logs / "sundials-idas-build.log", records, build_env)
+
+    candidates = [path for path in (build / "sundials").rglob("libsundials_idas.so.6.3.0")
+                  if path.is_file()]
+    if len(candidates) != 1:
+        raise RuntimeError(f"expected one new libsundials_idas.so.6.3.0, found {len(candidates)}")
+    candidate = candidates[0].resolve(strict=True)
+    candidate_sha = _file_sha256(candidate)
+    marker_present = b"BETABATTERY_IDAS_NLS_FAILURE" in candidate.read_bytes()
+
+    reference_readelf = _readelf_dynsyms(tools["readelf"], inputs["base_idas"],
+                                           logs / "reference-idas-dynsym.log", records)
+    candidate_readelf = _readelf_dynsyms(tools["readelf"], candidate,
+                                          logs / "candidate-idas-dynsym.log", records)
+    reference_exports = _public_defined_exports(_parse_dynsyms(reference_readelf["output"]))
+    candidate_exports = _public_defined_exports(_parse_dynsyms(candidate_readelf["output"]))
+    abi_accepted = (reference_readelf["returncode"] == 0 and candidate_readelf["returncode"] == 0
+                    and reference_exports == candidate_exports and marker_present)
+    static_audit_path = logs / "static_abi_audit.json"
+    static_audit = {
+        "schema_version": 1, "status": "accepted" if abi_accepted else "rejected",
+        "accepted": abi_accepted, "marker": "BETABATTERY_IDAS_NLS_FAILURE",
+        "marker_present": marker_present,
+        "reference_library": {"path": str(inputs["base_idas"]), "sha256": _file_sha256(inputs["base_idas"])},
+        "candidate_library": {"path": str(candidate), "sha256": candidate_sha},
+        "reference_readelf": {key: reference_readelf[key] for key in ("command", "log", "returncode")},
+        "candidate_readelf": {key: candidate_readelf[key] for key in ("command", "log", "returncode")},
+        "reference_public_defined_exports": reference_exports,
+        "candidate_public_defined_exports": candidate_exports,
+        "issue": None if abi_accepted else "IDAS public exports or diagnostic marker differ",
+        "solver_api_called": False, "physical_acceptance": False,
+    }
+    _write_json(static_audit_path, static_audit)
+    if not abi_accepted:
+        raise RuntimeError("new IDAS shared library failed the static ABI/marker gate")
+
+    lib_dir = prefix / "lib"
+    lib_dir.mkdir(parents=True, exist_ok=True)
+    published = lib_dir / "libsundials_idas.so.6.3.0"
+    shutil.copy2(candidate, published)
+    soname_link = lib_dir / "libsundials_idas.so.6"
+    soname_link.symlink_to(published.name)
+    if _file_sha256(published) != candidate_sha:
+        raise ValueError("published IDAS library SHA differs from the built target")
+
+    manifest_path = output / "build_manifest.json"
+    import_report_path = logs / "import_check.json"
+    import_log = logs / "native-import.log"
+    original_import = inputs["import_check"]
+    original_import_command = original_import.get("command", [])
+    python_path = inputs["base_manifest"].get("tools", {}).get("python", {}).get("path")
+    if (not isinstance(original_import_command, list) or original_import_command[:6] !=
+            [python_path, "-B", "-u", "-X", "faulthandler", "-c"]
+            or Path(sys.executable).resolve() != Path(python_path).resolve()):
+        raise ValueError("active interpreter or import flags differ from the 39302 check")
+    package_file = inputs["extension"].parent / "__init__.py"
+    runtime_cpp = inputs["terminal_audit"].get("runtime_native_source", {}).get("runtime_cpp", {})
+    cpp_path = Path(runtime_cpp.get("path", "")).resolve(strict=True)
+    if (runtime_cpp.get("observed_in_proc_maps") is not True
+            or _file_sha256(cpp_path) != runtime_cpp.get("sha256")):
+        raise ValueError("39303 pp libstdc++.so.6.0.34 mapping SHA differs")
+    mapped_libraries = [
+        ("new_idas", published.resolve()),
+        ("original_extension", inputs["extension"].resolve()),
+        ("pp_libstdcxx", cpp_path),
+        *[(f"original_private:{Path(row['path']).name}", Path(row["path"]).resolve(strict=True))
+          for row in inputs["private_dependencies"]],
+    ]
+    import_code = _native_import_code(package_file, inputs["extension"], mapped_libraries)
+    import_command = [*original_import_command[:6], import_code]
+    import_env = os.environ.copy()
+    import_env.pop("LD_DEBUG", None)
+    old_ld_path = original_import.get("environment", {}).get("LD_LIBRARY_PATH")
+    old_pythonpath = original_import.get("environment", {}).get("PYTHONPATH")
+    if not isinstance(old_ld_path, str) or not isinstance(old_pythonpath, str):
+        raise ValueError("base 39302 import environment is incomplete")
+    import_env["LD_LIBRARY_PATH"] = os.pathsep.join([str(lib_dir), old_ld_path])
+    import_env["PYTHONPATH"] = old_pythonpath
+    import_env["PYTHONDONTWRITEBYTECODE"] = "1"
+    import_report = {
+        "status": "prepared", "command": import_command, "cwd": original_import["cwd"],
+        "log": str(import_log), "environment": {
+            "LD_LIBRARY_PATH": import_env["LD_LIBRARY_PATH"], "PYTHONPATH": import_env["PYTHONPATH"],
+            "PYTHONDONTWRITEBYTECODE": "1", "LD_DEBUG": None},
+        "expected_runtime_maps": [{"name": name, "path": str(path)} for name, path in mapped_libraries],
+        "returncode": None, "verified": False, "solver_api_called": False,
+        "physical_acceptance": False,
+    }
+    _write_json(import_report_path, import_report)
+    scope = dict(diagnostic["scope"])
+    build_manifest = {
+        "schema_version": 1, "purpose": NONLINEAR_DIAGNOSTIC_PURPOSE,
+        "status": "static_abi_verified_import_pending",
+        "contract_sha256": inputs["config_sha256"],
+        "subcontract_sha256": inputs["subcontract_sha256"],
+        "slurm_job_id": job["job_id"], "slurm": job,
+        "base_build_manifest": {"path": str(inputs["manifest_path"]),
+                                "sha256": diagnostic["base_build_manifest_sha256"]},
+        "base_build_manifest_sha256": diagnostic["base_build_manifest_sha256"],
+        "base_rpt_capture_sha256": diagnostic["base_rpt_capture_sha256"],
+        "base_terminal_audit": {"path": str(inputs["terminal_path"]),
+                                "sha256": diagnostic["base_terminal_audit_sha256"]},
+        "base_terminal_audit_sha256": diagnostic["base_terminal_audit_sha256"],
+        "patches": {"original_sundials_patch": str(inputs["original_patch"]),
+                    "original_sundials_patch_sha256": config["patch_sha256"],
+                    "nonlinear_diagnostic_patch": str(inputs["patch"]),
+                    "nonlinear_diagnostic_patch_sha256": diagnostic["patch_sha256"],
+                    "original_sundials_paths": original_paths},
+        "sundials_c": {"pristine_sha256": inputs["pristine_c_sha256"],
+                       "base_sha256": base_c_sha, "patched_sha256": patched_c_sha},
+        "source_archive": {"commit": SOURCE_COMMITS["sundials"], "sha256": archive_sha,
+                            "source": str(sun_root)},
+        "source_sha256": inputs["input_sha256"],
+        "source_manifest": {"path": str(inputs["source_manifest_path"]),
+                             "sha256": inputs["base_manifest"]["source_manifest_sha256"],
+                             "pristine_source_blob_sha256": inputs["base_manifest"]["source_blob_sha256"]},
+        "tools": {
+            "cmake": {"path": str(tools["cmake"]), "version": config["cmake_version"],
+                      "sha256": _file_sha256(tools["cmake"])},
+            "ninja": {"path": str(tools["ninja"]), "version": tools["ninja_version"],
+                      "sha256": tools["ninja_sha256"]},
+            "git": {"path": str(tools["git"]), "sha256": _file_sha256(tools["git"])},
+            "readelf": {"path": str(tools["readelf"]), "sha256": tools["readelf_sha256"]},
+            "pybind11": {"cmake_dir": str(tools["pybind_dir"]),
+                         "version": tools["pybind_version"],
+                         "tree_sha256": tools["pybind_tree_sha256"]},
+            "compilers": {name: {"path": str(tools[name]), "version": tools["compiler_versions"][name],
+                                 "sha256": _file_sha256(tools[name])} for name in ("cc", "cxx")},
+            "lapack_probe_library": {"path": str(tools["lapack_probe_library"]),
+                                     "sha256": tools["lapack_probe_library_sha256"]},
+            "python": {"path": sys.executable, "version": sys.version.split()[0]},
+            "casadi_version": tools["casadi_version"],
+            "casadi_library_dir": str(tools["casadi_library_dir"]),
+        },
+        "commands": records,
+        "source_tree": str(sun_root), "build_tree": str(build / "sundials"),
+        "base_extension_dependency_libraries": inputs["base_manifest"]["dependency_libraries"],
+        "base_private_runtime_dependencies": inputs["private_dependencies"],
+        "base_cpp_extension": {"path": str(inputs["extension"]),
+                               "sha256": inputs["base_manifest"]["extension"]["sha256"]},
+        "base_idas_library": {"path": str(inputs["base_idas"]),
+                              "sha256": _file_sha256(inputs["base_idas"])},
+        "prefix": str(prefix), "published_library": {
+            "path": str(published), "sha256": candidate_sha,
+            "soname": "libsundials_idas.so.6", "soname_link": str(soname_link),
+        },
+        "new_idas_library": {"path": str(published), "sha256": candidate_sha,
+                              "soname": "libsundials_idas.so.6", "soname_link": str(soname_link)},
+        "static_abi_audit": {"path": str(static_audit_path), "sha256": _file_sha256(static_audit_path),
+                             "accepted": True,
+                             "reference_library": static_audit["reference_library"],
+                             "candidate_library": static_audit["candidate_library"]},
+        "import_check": {"path": str(import_report_path), "log": str(import_log),
+                         "returncode": None, "verified": False},
+        "runtime_mapping": {"new_idas": False, "original_extension": False,
+                             "pp_libstdcxx": False, "original_private_dependencies": False,
+                             "private_dependency_hits": {},
+                             "paths": {name: str(path) for name, path in mapped_libraries}},
+        "scope": scope,
+        "qualification": {"scope": "build_and_import_phase_only",
+                          "solver_api_called": False, "dfn_builds": 0,
+                          "integration_solves": 0, "consistent_initialisation_solves": 0,
+                          "training": 0, "installed_into_pp": False,
+                          "wheel_binary_equivalence_verified": False},
+        "capture": {"attempted": False},
+    }
+    _write_json(manifest_path, build_manifest)
+    try:
+        with import_log.open("w", encoding="utf-8") as stream:
+            result = subprocess.run(import_command, cwd=original_import["cwd"], env=import_env,
+                                    stdout=stream, stderr=subprocess.STDOUT, text=True, check=False)
+            stream.write(f"\nreturncode: {result.returncode}\n")
+    except OSError as error:
+        import_log.write_text(f"launch_error: {error}\n", encoding="utf-8")
+        import_report["status"] = "import_launch_failed"
+        import_report["launch_error"] = str(error)
+        _write_json(import_report_path, import_report)
+        build_manifest["status"] = "import_launch_failed"
+        _write_json(manifest_path, build_manifest)
+        raise RuntimeError(f"nonlinear IDAS import check could not launch: {error}") from error
+    import_text = import_log.read_text(encoding="utf-8", errors="replace")
+    map_status = {name: f"runtime_map_hit={name}={path}" in import_text
+                  for name, path in mapped_libraries}
+    private_map_status = {name: matched for name, matched in map_status.items()
+                          if name.startswith("original_private:")}
+    named_map_status = {
+        "new_idas": map_status["new_idas"],
+        "original_extension": map_status["original_extension"],
+        "pp_libstdcxx": map_status["pp_libstdcxx"],
+        "original_private_dependencies": bool(private_map_status) and all(private_map_status.values()),
+        "private_dependency_hits": private_map_status,
+    }
+    extension_unchanged = (
+        _file_sha256(inputs["extension"]) == inputs["base_manifest"]["extension"]["sha256"]
+    )
+    import_ok = result.returncode == 0 and all(map_status.values()) and extension_unchanged
+    import_report.update({"returncode": result.returncode,
+                          "status": "import_property_and_maps_verified" if import_ok else "import_failed",
+                          "verified": import_ok, "runtime_mapping": named_map_status,
+                          "original_cpp_extension_sha_unchanged": extension_unchanged,
+                          "log_sha256": _file_sha256(import_log)})
+    _write_json(import_report_path, import_report)
+    build_manifest["import_check"] = {"path": str(import_report_path), "log": str(import_log),
+                                      "log_sha256": _file_sha256(import_log),
+                                      "returncode": result.returncode, "verified": import_ok}
+    build_manifest["runtime_mapping"].update(named_map_status)
+    build_manifest["status"] = "static_abi_and_import_verified" if import_ok else "import_failed"
+    _write_json(manifest_path, build_manifest)
+    if not import_ok:
+        raise RuntimeError(f"nonlinear IDAS import or runtime-map check failed with returncode={result.returncode}")
+
+    rpt_capture_dir = output / "capture"
+    native_log = logs / "rpt-capture.err"
+    stdout_log = logs / "rpt-capture.out"
+    rpt_command = [sys.executable, "-B", "-u", "-X", "faulthandler",
+                   "scripts/joule_mj1_7d_rpt_diagnostic.py", "--config", str(config_path.resolve()),
+                   "--output-dir", str(rpt_capture_dir), "--native-nls-diagnostic",
+                   "--idas-build-manifest", str(manifest_path), "--native-log", str(native_log)]
+    capture_report_path = output / "rpt_capture.json"
+    build_manifest["capture"] = {"attempted": True, "report": str(capture_report_path)}
+    _write_json(manifest_path, build_manifest)
+    capture_report = {"status": "prepared", "command": rpt_command,
+                      "stdout": str(stdout_log), "stderr": str(native_log),
+                      "native_log": str(native_log), "returncode": None,
+                      "capture_output": str(rpt_capture_dir), "attempted": True,
+                      "build_manifest_sha256": _file_sha256(manifest_path),
+                      "solver_api_called": None, "solver_api_call_authorized": True,
+                      "actual_call_evidence": "capture/summary.json and source_manifest.json",
+                      "physical_acceptance": False}
+    _write_json(capture_report_path, capture_report)
+    capture_env = os.environ.copy()
+    capture_env.pop("LD_DEBUG", None)
+    # Match the original RPT Slurm environment; build/import phases use one
+    # BLAS thread, while the existing numerical entry exports the allocated 4.
+    for name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+        capture_env[name] = str(diagnostic["resources"]["cpus"])
+    try:
+        with stdout_log.open("w", encoding="utf-8") as stdout_stream, native_log.open("w", encoding="utf-8") as stderr_stream:
+            result = subprocess.run(rpt_command, cwd=inputs["project"], env=capture_env,
+                                    stdout=stdout_stream, stderr=stderr_stream, text=True, check=False)
+    except OSError as error:
+        capture_report["status"] = "launch_failed"
+        capture_report["launch_error"] = str(error)
+        _write_json(capture_report_path, capture_report)
+        raise RuntimeError(f"one RPT nonlinear diagnostic could not launch: {error}") from error
+    capture_report.update({"status": "completed" if result.returncode == 0 else "failed",
+                           "returncode": result.returncode,
+                           "stdout_sha256": _file_sha256(stdout_log),
+                           "stderr_sha256": _file_sha256(native_log),
+                           "capture_output_exists": rpt_capture_dir.exists()})
+    _write_json(capture_report_path, capture_report)
+    if result.returncode:
+        return result.returncode
+    if not rpt_capture_dir.is_dir():
+        capture_report["status"] = "missing_capture_output"
+        _write_json(capture_report_path, capture_report)
+        raise RuntimeError("RPT nonlinear diagnostic returned success without creating its capture output")
+    return 0
 
 
 def _main_build(args, config: dict) -> None:
@@ -1122,6 +1876,7 @@ def _parser() -> argparse.ArgumentParser:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--import-diagnostic", action="store_true")
     mode.add_argument("--native-backtrace", action="store_true")
+    mode.add_argument("--nonlinear-diagnostic", action="store_true")
     parser.add_argument("--pybammsolvers-root")
     parser.add_argument("--sundials-root")
     parser.add_argument("--suitesparse-root")
@@ -1142,6 +1897,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.native_backtrace:
         _main_native_backtrace(args, _read_config(config_path))
         return 0
+    if args.nonlinear_diagnostic:
+        if not args.sundials_root:
+            parser.error("nonlinear diagnostic mode requires --sundials-root")
+        config = _read_config(config_path)
+        return _main_nonlinear_diagnostic(args, config, config_path)
     missing = [name for name in ("pybammsolvers_root", "sundials_root", "suitesparse_root",
                                   "cmake", "ninja", "pybind11_dir") if not getattr(args, name)]
     if missing:

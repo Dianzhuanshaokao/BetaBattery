@@ -433,5 +433,56 @@
     "expected_symbol_count": 12,
     "script_sha256": "5392500853e02ca8452bf6fcc1e0dc6dd2e7f1bb246fed9af3f0ed303d609445",
     "loader_debug": "bindings"
+  },
+  "nonlinear_diagnostic": {
+    "purpose": "cell_1_native_idas_nonlinear_diagnostic",
+    "method_approved": true,
+    "method_authorization": {
+      "source": "explicit user approval call_3113bebb856f4e8ca251d47d70644ec8,2026-10-26 Asia/Shanghai",
+      "scope": "C-only bounded terminal nonlinear-failure observation and reader/entry code development. After nonzero IDANls before Restore record raw return/call/tn/h/order/cj and predictor y/yp/correction each at most512;emit one same-call terminal record. Keep original C++ extension/public ABI and solver/model/parameter/prior/state/tolerances/mesh/physical gates.0compile/DFN/IDASolve/IC/training authorization."
+    },
+    "execution_approved": false,
+    "authorization": null,
+    "budget_consumed": false,
+    "resources": {
+      "partition": "CPUcompute",
+      "node": "c10",
+      "cpus": 4,
+      "time_limit": "24:00:00",
+      "requeue": false
+    },
+    "base_build_manifest": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/build_manifest.json",
+    "base_build_manifest_sha256": "9bbdc1f22afddf2d7ac853f815ced23a715bdfbbac57e6188cec2f499db7d7fb",
+    "base_rpt_capture_sha256": "306bae30c03a6dd1246d8bda77b911f016d9a244e44f1bf1b37c980d679bd682",
+    "base_terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39303/terminal_audit.json",
+    "base_terminal_audit_sha256": "185b8651073a66031d0cd5bf34a195e641861f84b39ccc3e3369d7392e1a614a",
+    "patch": "src/degradation/joule_mj1_idas_nonlinear_diagnostic.patch",
+    "patch_sha256": "cae2c7f316d10e5f62212e6edf8d5ba7166481ffe24192ccaaad4c1335464a52",
+    "base_sundials_c_sha256": "57b5feee21c76ce87301660354f8b62220e5c541521e76507d923da5e8210230",
+    "patched_sundials_c_sha256": "4f06dae44736e3fd78d3eecfa696ad503b33f95ad380bdf2a1b82a38e38e57f6",
+    "reader_source_sha256": "f4e1577c72364e007e302426b31e7ffadc41b99c6cd8f43ac569cdd354f9b05f",
+    "build_source_sha256": "386c10253f61c42f35eafe719d472a52956ce56ba22cac4ad43aa8b1b107c07a",
+    "diagnostic_source_sha256": "8715113872e20b36a039e7814341380cf7174d78205b264435145fef3e50afa2",
+    "slurm_source_sha256": "fc493966967391dee7fae4328e148c63c31033bd754a761fb448446d3f915efc",
+    "scope": {
+      "source_exports": 1,
+      "original_sundials_patch_applications": 1,
+      "nonlinear_patch_applications": 1,
+      "configures": 1,
+      "build_targets": 1,
+      "target": "sundials_idas_shared",
+      "transitive_target_dependencies": true,
+      "published_library": "libsundials_idas.so.6.3.0",
+      "cpp_builds": 0,
+      "suitesparse_builds": 0,
+      "import_checks": 1,
+      "maximum_rpt_batch_attempts": 1,
+      "maximum_steps": 4,
+      "maximum_full_RPT": 0,
+      "maximum_M": 0,
+      "retries": 0,
+      "training": 0,
+      "installed_into_pp": false
+    }
   }
 }

@@ -1,0 +1,325 @@
+diff --git a/src/idas/idas.c b/src/idas/idas.c
+--- a/src/idas/idas.c
++++ b/src/idas/idas.c
+@@ -138,6 +138,9 @@
+ 
+ #include "idas/idas.h"
+ 
++#include <errno.h>
++#include <locale.h>
++#include <math.h>
+ #include <stdarg.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+@@ -283,6 +286,31 @@
+ static int IDAQuadSensEwtSetSV(IDAMem IDA_mem, N_Vector* yScur,
+                                N_Vector* weightS);
+ 
++#define IDA_NLS_FAILURE_MAX_STATES IDA_ERROR_TEST_SNAPSHOT_MAX_STATES
++#define IDA_NLS_FAILURE_LINE_CAP 65536
++
++/* Attempt-local predictor/correction copies are not a Newton state. */
++typedef struct
++{
++  sunbooleantype active;
++  long int solve_call_id;
++  int raw_nflag;
++  sunrealtype tn;
++  sunrealtype h;
++  int order;
++  sunrealtype cj;
++  sunindextype state_count;
++  const char* capture_status;
++  sunrealtype predictor_y[IDA_NLS_FAILURE_MAX_STATES];
++  sunrealtype predictor_yp[IDA_NLS_FAILURE_MAX_STATES];
++  sunrealtype correction[IDA_NLS_FAILURE_MAX_STATES];
++} IDANlsFailureSnapshot;
++
++static void IDACaptureNlsFailureAttempt(IDAMem IDA_mem, int raw_nflag,
++                                        IDANlsFailureSnapshot* snapshot);
++static void IDAEmitNlsFailure(IDAMem IDA_mem, int terminal_flag,
++                              const IDANlsFailureSnapshot* snapshot);
++
+ /* Main IDAStep function */
+ 
+ static int IDAStep(IDAMem IDA_mem);
+@@ -5886,6 +5914,7 @@
+   int nflag, kflag;
+   int retval;
+   sunbooleantype sensi_stg, sensi_sim;
++  IDANlsFailureSnapshot nls_failure;
+ 
+   /* Are we computing sensitivities with the staggered or simultaneous approach? */
+   sensi_stg = (IDA_mem->ida_sensi && (IDA_mem->ida_ism == IDA_STAGGERED));
+@@ -5957,6 +5986,7 @@
+ 
+     /* Nonlinear system solution */
+     nflag = IDANls(IDA_mem);
++    IDACaptureNlsFailureAttempt(IDA_mem, nflag, &nls_failure);
+ 
+     /* If NLS was successful, perform error test */
+     if (nflag == IDA_SUCCESS)
+@@ -5988,7 +6018,14 @@
+                    kflag);
+ 
+       /* exit on nonrecoverable failure */
+-      if (kflag != PREDICT_AGAIN) { return (kflag); }
++      if (kflag != PREDICT_AGAIN)
++      {
++        if (kflag < 0 && nls_failure.active)
++        {
++          IDAEmitNlsFailure(IDA_mem, kflag, &nls_failure);
++        }
++        return (kflag);
++      }
+ 
+       /* recoverable error; predict again */
+       if (IDA_mem->ida_nst == 0) { IDAReset(IDA_mem); }
+@@ -7143,6 +7180,247 @@
+   snapshot->capture_status = IDA_ERROR_TEST_SNAPSHOT_CAPTURED;
+ }
+ 
++static void IDACaptureNlsFailureAttempt(IDAMem IDA_mem, int raw_nflag,
++                                        IDANlsFailureSnapshot* snapshot)
++{
++  IDAErrorTestSnapshot* observer;
++  N_Vector y_vector, yp_vector, correction_vector;
++  sunrealtype *y_data, *yp_data, *correction_data;
++  sunindextype n, i;
++  int saved_errno = errno;
++
++  snapshot->active = SUNFALSE;
++  if (raw_nflag == 0) { goto done; }
++
++  observer = IDA_mem->ida_error_test_snapshot;
++  if (observer == NULL || !observer->enabled || observer->solve_call_id <= 0)
++  {
++    goto done;
++  }
++
++  snapshot->active = SUNTRUE;
++  snapshot->solve_call_id = observer->solve_call_id;
++  snapshot->raw_nflag = raw_nflag;
++  snapshot->tn = IDA_mem->ida_tn;
++  snapshot->h = IDA_mem->ida_hh;
++  snapshot->order = IDA_mem->ida_kk;
++  snapshot->cj = IDA_mem->ida_cj;
++  n = IDA_mem->ida_ee == NULL ? 0 : N_VGetLength(IDA_mem->ida_ee);
++  snapshot->state_count = n;
++
++  if (IDA_mem->ida_quadr || IDA_mem->ida_sensi || IDA_mem->ida_quadr_sensi)
++  {
++    snapshot->capture_status = "unsupported_configuration";
++    goto done;
++  }
++
++  if (IDA_mem->ida_ee == NULL)
++  {
++    snapshot->capture_status = "vector_unavailable";
++    goto done;
++  }
++
++  if (n > IDA_NLS_FAILURE_MAX_STATES)
++  {
++    snapshot->capture_status = "state_limit";
++    goto done;
++  }
++
++  y_vector = IDA_mem->ida_yypredict;
++  yp_vector = IDA_mem->ida_yppredict;
++  correction_vector = IDA_mem->ida_ee;
++  if (y_vector == NULL || yp_vector == NULL ||
++      N_VGetLength(y_vector) != n || N_VGetLength(yp_vector) != n)
++  {
++    snapshot->capture_status = "vector_unavailable";
++    goto done;
++  }
++
++  y_data = N_VGetArrayPointer(y_vector);
++  yp_data = N_VGetArrayPointer(yp_vector);
++  correction_data = N_VGetArrayPointer(correction_vector);
++  if (y_data == NULL || yp_data == NULL || correction_data == NULL)
++  {
++    snapshot->capture_status = "vector_unavailable";
++    goto done;
++  }
++
++  for (i = 0; i < n; i++)
++  {
++    snapshot->predictor_y[i] = y_data[i];
++    snapshot->predictor_yp[i] = yp_data[i];
++    snapshot->correction[i] = correction_data[i];
++  }
++
++  snapshot->capture_status = "captured";
++
++done:
++  errno = saved_errno;
++}
++
++static sunbooleantype IDANlsAppend(char* buffer, size_t capacity, size_t* used,
++                                   const char* format, ...)
++{
++  va_list args;
++  int count;
++
++  if (*used >= capacity) { return (SUNFALSE); }
++  va_start(args, format);
++  count = vsnprintf(buffer + *used, capacity - *used, format, args);
++  va_end(args);
++  if (count < 0 || (size_t)count >= capacity - *used) { return (SUNFALSE); }
++  *used += (size_t)count;
++  return (SUNTRUE);
++}
++
++static sunbooleantype IDANlsAppendReal(char* buffer, size_t capacity,
++                                       size_t* used, sunrealtype value,
++                                       unsigned long* nonfinite_count)
++{
++  char formatted[64], normalized[64];
++  struct lconv* number_locale;
++  const char* decimal_point;
++  size_t formatted_length, decimal_length, i, j;
++  int count;
++
++  if (!isfinite((double)value))
++  {
++    (*nonfinite_count)++;
++    return IDANlsAppend(buffer, capacity, used, "null");
++  }
++
++  count = snprintf(formatted, sizeof(formatted), "%.17g", (double)value);
++  if (count < 0 || (size_t)count >= sizeof(formatted)) { return (SUNFALSE); }
++  formatted_length = (size_t)count;
++
++  number_locale = localeconv();
++  decimal_point = (number_locale == NULL) ? NULL : number_locale->decimal_point;
++  if (decimal_point == NULL || decimal_point[0] == '\0') { return (SUNFALSE); }
++  decimal_length = strlen(decimal_point);
++
++  i = j = 0;
++  while (i < formatted_length)
++  {
++    if (decimal_length <= formatted_length - i &&
++        strncmp(formatted + i, decimal_point, decimal_length) == 0)
++    {
++      if (j + 1 >= sizeof(normalized)) { return (SUNFALSE); }
++      normalized[j++] = '.';
++      i += decimal_length;
++    }
++    else
++    {
++      if (j + 1 >= sizeof(normalized)) { return (SUNFALSE); }
++      normalized[j++] = formatted[i++];
++    }
++  }
++  normalized[j] = '\0';
++  return IDANlsAppend(buffer, capacity, used, "%s", normalized);
++}
++
++static void IDAEmitNlsFailure(IDAMem IDA_mem, int terminal_flag,
++                              const IDANlsFailureSnapshot* snapshot)
++{
++  const IDAErrorTestSnapshot* observer = IDA_mem->ida_error_test_snapshot;
++  char line[IDA_NLS_FAILURE_LINE_CAP];
++  size_t used = 0;
++  sunindextype i;
++  unsigned long nonfinite_tn = 0, nonfinite_h = 0, nonfinite_cj = 0;
++  unsigned long nonfinite_y = 0, nonfinite_yp = 0, nonfinite_correction = 0;
++  int saved_errno = errno;
++
++  if (!snapshot->active || snapshot->raw_nflag == 0 || terminal_flag >= 0 ||
++      observer == NULL || !observer->enabled ||
++      observer->solve_call_id != snapshot->solve_call_id ||
++      snapshot->solve_call_id <= 0)
++  {
++    goto done;
++  }
++
++  if (!IDANlsAppend(line, sizeof(line), &used,
++                    "BETABATTERY_IDAS_NLS_FAILURE "
++                    "{\"schema_version\":1,\"kind\":\"idas_nls_failure\","
++                    "\"solve_call_id\":%ld,\"terminal_flag\":%d,"
++                    "\"raw_nflag\":%d,\"tn\":",
++                    snapshot->solve_call_id, terminal_flag, snapshot->raw_nflag) ||
++      !IDANlsAppendReal(line, sizeof(line), &used, snapshot->tn, &nonfinite_tn) ||
++      !IDANlsAppend(line, sizeof(line), &used, ",\"h\":") ||
++      !IDANlsAppendReal(line, sizeof(line), &used, snapshot->h, &nonfinite_h) ||
++      !IDANlsAppend(line, sizeof(line), &used, ",\"order\":%d,\"cj\":",
++                    snapshot->order) ||
++      !IDANlsAppendReal(line, sizeof(line), &used, snapshot->cj, &nonfinite_cj) ||
++      !IDANlsAppend(line, sizeof(line), &used,
++                    ",\"state_count\":%lld,\"capture_status\":\"%s\","
++                    "\"predictor_y\":[",
++                    (long long)snapshot->state_count, snapshot->capture_status))
++  {
++    goto done;
++  }
++
++  if (strcmp(snapshot->capture_status, "captured") == 0)
++  {
++    for (i = 0; i < snapshot->state_count; i++)
++    {
++      if ((i > 0 && !IDANlsAppend(line, sizeof(line), &used, ",")) ||
++          !IDANlsAppendReal(line, sizeof(line), &used, snapshot->predictor_y[i],
++                            &nonfinite_y))
++      {
++        goto done;
++      }
++    }
++  }
++
++  if (!IDANlsAppend(line, sizeof(line), &used, "],\"predictor_yp\":["))
++  {
++    goto done;
++  }
++  if (strcmp(snapshot->capture_status, "captured") == 0)
++  {
++    for (i = 0; i < snapshot->state_count; i++)
++    {
++      if ((i > 0 && !IDANlsAppend(line, sizeof(line), &used, ",")) ||
++          !IDANlsAppendReal(line, sizeof(line), &used, snapshot->predictor_yp[i],
++                            &nonfinite_yp))
++      {
++        goto done;
++      }
++    }
++  }
++
++  if (!IDANlsAppend(line, sizeof(line), &used, "],\"correction\":["))
++  {
++    goto done;
++  }
++  if (strcmp(snapshot->capture_status, "captured") == 0)
++  {
++    for (i = 0; i < snapshot->state_count; i++)
++    {
++      if ((i > 0 && !IDANlsAppend(line, sizeof(line), &used, ",")) ||
++          !IDANlsAppendReal(line, sizeof(line), &used, snapshot->correction[i],
++                            &nonfinite_correction))
++      {
++        goto done;
++      }
++    }
++  }
++
++  if (!IDANlsAppend(line, sizeof(line), &used,
++                    "],\"nonfinite_counts\":{\"tn\":%lu,\"h\":%lu,"
++                    "\"cj\":%lu,\"predictor_y\":%lu,\"predictor_yp\":%lu,"
++                    "\"correction\":%lu}}\n",
++                    nonfinite_tn, nonfinite_h, nonfinite_cj, nonfinite_y,
++                    nonfinite_yp, nonfinite_correction))
++  {
++    goto done;
++  }
++
++  (void)fwrite(line, 1, used, stderr);
++  (void)fflush(stderr);
++
++done:
++  errno = saved_errno;
++}
++
+ static void IDARestore(IDAMem IDA_mem, sunrealtype saved_t)
+ {
+   int i, j, is;
