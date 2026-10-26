@@ -84,6 +84,7 @@ def native_error_test_contract(*, approved=True):
         / "configs/joule_mj1_7d_native_error_test.json").read_text())
     capture = c["rpt_capture"]
     capture["execution_approved"] = approved
+    capture["budget_consumed"] = False
     capture["authorization"] = ({
         "source": "test-only authorization", "scope": "mock environment preparation only",
     } if approved else None)

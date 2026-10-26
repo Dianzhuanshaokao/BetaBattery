@@ -110,12 +110,28 @@
     "purpose": "cell_1_nominal_rpt_batch_idaklu_native_error_test",
     "base_derivative_context_contract": "configs/joule_mj1_7d_rpt_derivative_context.json",
     "base_derivative_context_contract_sha256": "f291dcd0130d5d440a597765cd4ea09d38659edfac7ba138f897c258aa81d56c",
-    "execution_approved": true,
+    "execution_approved": false,
     "authorization": {
       "source": "Explicit user approval call_082bb75e383f4b8088df4216b968c65e,2026-10-26 Asia/Shanghai;user requires c10",
       "scope": "One independent CPUcompute/c10/4CPU/24h/no-requeue native error-test capture from SHA-bound39065 accepted batch0;batch1 once,at most4 steps,0full RPT/0M. Use39302 private observer GNU9/MKL/localized12 exports without old-wheel equivalence claim. Preserve original OCP/default36 options/rtol1e-7/atol1e-12/11D/7D/hidden state/prior/mesh and2e-9mol gate. Include existing consistent initialization and batch integration;after original SolverError read bounded same-call snapshot only. First failure stops;no extra solve/old-wheel comparison/compile/tuning/retry/replacement/training or historical budget reuse;no production solver switch or following M."
     },
-    "budget_consumed": false,
+    "budget_consumed": {
+      "slurm_job_id": "39303",
+      "state": "FAILED",
+      "exit_code": "1:0",
+      "termination_kind": "solver_error",
+      "rpt_batch_attempts": 1,
+      "rpt_step_attempts": 2,
+      "full_rpt_protocol_attempts": 0,
+      "m_cycle_attempts": 0,
+      "accepted_batches": 0,
+      "native_terminal_flag": -4,
+      "solution_flag": -4,
+      "native_error_test_status": "not_captured",
+      "capture_reason": "no_main_state_reject",
+      "unused_steps_reusable": false,
+      "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39303/terminal_audit.json"
+    },
     "resource_scope": {
       "partition": "CPUcompute",
       "cpus_per_task": 4,
