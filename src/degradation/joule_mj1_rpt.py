@@ -73,7 +73,7 @@ def _validate_observed_soc(observed, reference):
 
 def _initial_handoff(*, full_parameter_values, log10_7d_parameters, solver_factory,
                      max_step_duration, var_pts, boundary, amount_tolerance_mol,
-                     volume_tolerance_m3):
+                     volume_tolerance_m3, positive_current_candidate: bool = False):
     """Read model initial inventories without solving an ODE or inventing a state."""
     if boundary.accessible_fraction != 1:
         raise ValueError("registered RPT100 effective anchor requires fraction one")
@@ -81,7 +81,10 @@ def _initial_handoff(*, full_parameter_values, log10_7d_parameters, solver_facto
         full_parameter_values=full_parameter_values, log10_7d_parameters=log10_7d_parameters,
         solver=solver_factory(), max_step_duration=max_step_duration, var_pts=var_pts,
     )
-    probe.model = build_joule_mj1_wetted_domain_dfn()
+    if positive_current_candidate:
+        probe.model = build_joule_mj1_wetted_domain_dfn(positive_current_candidate=True)
+    else:
+        probe.model = build_joule_mj1_wetted_domain_dfn()
     probe._wire_explicit_dead_lithium_state()
     initial = evaluate_wetted_initial_state(
         probe.model, probe.parameter_values, probe.solver, probe.var_pts, fraction=1,
@@ -175,7 +178,8 @@ def run_cell_1_nominal_rpt(
     boundary, handoff, mechanical_lam_increment_mol, full_parameter_values,
     log10_7d_parameters, solver_factory, max_step_duration, var_pts,
     amount_tolerance_mol, volume_tolerance_m3, ec_partial_molar_volume_m3_mol,
-    anchor_at_0p1c_discharge=False, method_contract=None, observed=None,
+    anchor_at_0p1c_discharge=False, positive_current_candidate: bool = False,
+    method_contract=None, observed=None,
     on_accepted_batch=None, publish_progress=None,
 ):
     """Execute every required batch once; only whole success releases a next M.
@@ -186,6 +190,8 @@ def run_cell_1_nominal_rpt(
     Progress callbacks receive a JSON-compatible view without native state or
     boundary objects; the returned result retains these only on whole success.
     """
+    if type(positive_current_candidate) is not bool:
+        raise ValueError("positive_current_candidate must be boolean")
     _require_method(method_contract if method_contract is not None else load_nominal_rpt_method_contract())
     plan = nominal_rpt_batch_plan(rpt_cycle, reference, anchor_at_0p1c_discharge=anchor_at_0p1c_discharge)
     _validate_observed_soc(observed, reference)
@@ -210,12 +216,15 @@ def run_cell_1_nominal_rpt(
     publish(result)
     with corrected_spatial_averages():
         if state is None:
-            handoff = _initial_handoff(
+            initial_handoff_kwargs = dict(
                 full_parameter_values=full_parameter_values, log10_7d_parameters=log10_7d_parameters,
                 solver_factory=solver_factory, max_step_duration=max_step_duration, var_pts=var_pts,
                 boundary=boundary, amount_tolerance_mol=amount_tolerance_mol,
                 volume_tolerance_m3=volume_tolerance_m3,
             )
+            if positive_current_candidate:
+                initial_handoff_kwargs["positive_current_candidate"] = True
+            handoff = _initial_handoff(**initial_handoff_kwargs)
         for batch in plan["batches"]:
             result["solver_progress"] = None
             attempt = {"batch": batch, "status": "running", "accepted_for_continuation": False}
@@ -228,12 +237,15 @@ def run_cell_1_nominal_rpt(
                     }
                     publish(result)
 
-                runner = JouleMj1WettedDomainForward(
+                runner_kwargs = dict(
                     full_parameter_values=full_parameter_values, log10_7d_parameters=log10_7d_parameters,
                     handoff=handoff, solver=solver_factory(), amount_tolerance_mol=amount_tolerance_mol,
                     volume_tolerance_m3=volume_tolerance_m3, max_step_duration=max_step_duration,
                     var_pts=var_pts, progress_callback=solver_progress,
                 )
+                if positive_current_candidate:
+                    runner_kwargs["positive_current_candidate"] = True
+                runner = JouleMj1WettedDomainForward(**runner_kwargs)
                 kwargs = dict(starting_solution=state, starting_state_provenance=provenance,
                               boundary=boundary, mechanical_lam_increment_mol=lam,
                               ec_partial_molar_volume_m3_mol=ec_partial_molar_volume_m3_mol)

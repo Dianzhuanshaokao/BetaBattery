@@ -6,6 +6,7 @@
 #SBATCH --cpus-per-task=4
 #SBATCH --mem=0
 #SBATCH --time=24:00:00
+#SBATCH --no-requeue
 #SBATCH --output=slurm_logs/%x-%j.out
 #SBATCH --error=slurm_logs/%x-%j.err
 
@@ -24,11 +25,27 @@ export OMP_NUM_THREADS="${SLURM_CPUS_PER_TASK:-4}"
 export OPENBLAS_NUM_THREADS="${SLURM_CPUS_PER_TASK:-4}"
 export MKL_NUM_THREADS="${SLURM_CPUS_PER_TASK:-4}"
 
-if [[ $# -ne 2 ]]; then
-    echo "usage: sbatch slurm/joule_mj1_7d_rpt_pilot.sbatch CONFIG OUTPUT_DIR" >&2
+if [[ $# -ne 2 && $# -ne 3 ]]; then
+    echo "usage: sbatch slurm/joule_mj1_7d_rpt_pilot.sbatch CONFIG OUTPUT_DIR [positive_current_tail]" >&2
     exit 2
 fi
 
+if [[ $# -eq 3 && "$3" != "positive_current_tail" ]]; then
+    echo "unsupported RPT pilot mode: $3" >&2
+    exit 2
+fi
+if [[ $# -eq 3 ]]; then
+    if [[ ! "$SLURM_JOB_ID" =~ ^[0-9]+$ ]]; then
+        echo "positive_current_tail requires a numeric SLURM_JOB_ID" >&2
+        exit 2
+    fi
+    python_bin="/home/zxsun/miniconda3/envs/pp/bin/python"
+    if [[ -v BETABATTERY_PYTHON ]]; then
+        python_bin="$BETABATTERY_PYTHON"
+    fi
+    "$python_bin" -u scripts/joule_mj1_7d_rpt_pilot.py --positive-current-tail --config "$1" --output-dir "$2/$SLURM_JOB_ID"
+    exit $?
+fi
 "${BETABATTERY_PYTHON:-/home/zxsun/miniconda3/envs/pp/bin/python}" -u scripts/joule_mj1_7d_rpt_pilot.py \
     --config "$1" \
     --output-dir "$2"

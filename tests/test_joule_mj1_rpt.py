@@ -35,11 +35,13 @@ def case(monkeypatch):
     boundary = AccessibleDomainBoundary(1, 0, local, zero)
     handoff = WettedDomainHandoff(1, 1, .005, .005, 4e-6, solid)
     calls = []
-    opts = {"fail_at": None, "initial": False, "inconsistent_at": None, "emit_progress": False}
+    opts = {"fail_at": None, "initial": False, "inconsistent_at": None,
+            "emit_progress": False, "runner_constructor_kwargs": []}
 
     class Runner:
         def __init__(self, **kwargs):
             self.kwargs = kwargs
+            opts["runner_constructor_kwargs"].append(kwargs)
 
         def run_coupled_rpt_batch(self, **kwargs):
             batch = kwargs["batch"]
@@ -105,7 +107,8 @@ def case(monkeypatch):
 
     monkeypatch.setattr(module, "JouleMj1WettedDomainForward", Runner)
     monkeypatch.setattr(module, "cache_physical_state", lambda state: {"scientific_state_modified": False})
-    monkeypatch.setattr(module, "_initial_handoff", lambda **kwargs: handoff)
+    monkeypatch.setattr(module, "_initial_handoff",
+                        lambda **kwargs: opts.update(initial_handoff_kwargs=kwargs) or handoff)
     return boundary, handoff, calls, opts
 
 
@@ -168,6 +171,92 @@ def test_anchor100_executes_discharge_and_whole_0p5_mode(case):
     assert result["continuation_state_provenance"]["next_m_cycle"] == 101
     assert len(result["pulse_diagnostics"]) == 17
     assert all(d["preparation_charge_c_rate"] == .5 for d in result["pulse_diagnostics"])
+    assert all("positive_current_candidate" not in kwargs
+               for kwargs in case[3]["runner_constructor_kwargs"])
+    assert "positive_current_candidate" not in case[3]["initial_handoff_kwargs"]
+
+
+def test_positive_current_candidate_is_used_for_every_rpt100_tail_batch(case):
+    result = run(case, cycle=100, anchor=True, positive_current_candidate=True)
+
+    assert result["status"] == "completed"
+    assert len(case[2]) == result["accepted_batch_count"] == 20
+    assert result["completed_step_count"] == 74
+    assert all(kwargs["positive_current_candidate"] is True
+               for kwargs in case[3]["runner_constructor_kwargs"])
+    assert case[3]["initial_handoff_kwargs"]["positive_current_candidate"] is True
+    provenance = result["continuation_state_provenance"]
+    assert provenance["conditioned_prefix_not_simulated"] is True
+    assert provenance["scope"] == "conditioned_rpt100_tail"
+    assert provenance["expected_step_count"] == 74
+    assert result["source_matched"] is False
+
+
+def test_positive_candidate_flag_requires_an_explicit_boolean(case):
+    with pytest.raises(ValueError, match="positive_current_candidate must be boolean"):
+        run(case, cycle=100, anchor=True, positive_current_candidate="false")
+    assert case[2] == []
+
+
+def test_initial_handoff_uses_candidate_model_only_when_explicit(monkeypatch):
+    local = DryoutBoundary(4e-6, 4e-6, 0, .005, .02, 0, 0, 1)
+    zero = SolidLithiumInventory(0, 0, 0, 0, 0, 0)
+    boundary = AccessibleDomainBoundary(1, 0, local, zero)
+    builder_calls = []
+
+    class Probe:
+        def __init__(self, **kwargs):
+            self.parameter_values = object()
+            self.solver = kwargs["solver"]
+            self.var_pts = kwargs["var_pts"]
+
+        def _wire_explicit_dead_lithium_state(self):
+            pass
+
+    monkeypatch.setattr(module, "JouleMj1SevenDForward", Probe)
+    monkeypatch.setattr(module, "build_joule_mj1_wetted_domain_dfn",
+                        lambda **kwargs: builder_calls.append(kwargs) or object())
+    monkeypatch.setattr(module, "evaluate_wetted_initial_state", lambda *args, **kwargs: {
+        "electrolyte_lithium_mol": .005,
+        "accessible_pore_volume_m3": 4e-6,
+        "solid_lithium_mol": {"negative_particles_mol": 0, "positive_particles_mol": 0,
+            "planar_sei_mol": 0, "crack_sei_mol": 0, "plated_mol": 0, "dead_mol": 0},
+    })
+    common = dict(full_parameter_values={}, log10_7d_parameters=[0] * 7,
+        solver_factory=lambda: object(), max_step_duration="48 hours", var_pts={"x_n": 5},
+        boundary=boundary, amount_tolerance_mol=2e-9, volume_tolerance_m3=1e-11)
+
+    module._initial_handoff(**common, positive_current_candidate=True)
+    assert builder_calls[-1] == {"positive_current_candidate": True}
+
+    module._initial_handoff(**common)
+    assert builder_calls[-1] == {}
+
+
+def test_rpt100_tail_stops_on_failed_batch_without_releasing_complete_protocol(case):
+    case[3]["fail_at"] = 5
+    result = run(case, cycle=100, anchor=True, positive_current_candidate=True)
+
+    assert result["status"] == "cycle_solver_failed"
+    assert len(case[2]) == 6
+    assert result["accepted_batch_count"] == 5
+    assert result["anchor_at_0p1c_discharge"] is True
+    assert result["full_rpt_protocol_complete"] is False
+    assert result["continuation_state_provenance"] is None
+    assert all(kwargs["positive_current_candidate"] is True
+               for kwargs in case[3]["runner_constructor_kwargs"])
+
+
+def test_rpt100_tail_missing_named_event_does_not_release_completion(case):
+    case[3]["inconsistent_at"] = 4
+    result = run(case, cycle=100, anchor=True, positive_current_candidate=True)
+
+    assert result["status"] == "rpt_execution_error"
+    assert len(case[2]) == 5
+    assert result["accepted_batch_count"] == 4
+    assert result["anchor_at_0p1c_discharge"] is True
+    assert result["full_rpt_protocol_complete"] is False
+    assert result["continuation_state_provenance"] is None
 
 
 def test_rpt500_has_no_next_m_or_eol_verdict(case):

@@ -193,3 +193,5 @@
 `positive_current_candidate.rpt_probe`是同一问题的独立单批子合同，方法/代码开发已批准、execution_approved=false；薄继承已关闭39262的原式IDAKLU/36默认选项与39065接受batch0来源，另外绑定39391静态证据与候选入口源SHA。候选batch1最多4步，0基线重跑/整场RPT/M/训练，首失败停止；IC沿用按变量身份/名称映射，不截断原状态数组。39392独立预算已运行并关闭，四步积分完成但体积边界拒绝；本次执行不恢复静态或历史预算。计量规则变更及新预算须单独确认。
 
 同一`rpt_probe`现登记获批的`metal_volume_method=signed_net_plated_dead_times_model_v_li`及独立方法来源；39392完整关闭子合同保留于`previous_rpt_probes`，当前新方法39393独立预算已接受单批并关闭，execution_approved=false，具名authorization和budget_consumed保留；新运行不能复用。当前源SHA覆盖7文件；39391的正极组件/模型工厂两份图源须保持一致，forward的已批准变化只在外部体积账接线，旧静态manifest不改写。新积分须独立预算。
+
+`positive_current_candidate.rpt_tail`登记统一20批/74步RPT100条件尾段的方法/代码批准，薄继承关闭39065参数锚点与关闭39262的IDAKLU配方，并绑定39393三份JSON资格和9项入口/模型源SHA。独立execution_approved=false，0M/训练，不读取39393原生态续跑、不复用历史预算。新CLI模式为`--positive-current-tail`；完整条件尾段完成与前缀未模拟/144步来源未重放分别记录，完整循环成功只产生M资格，M执行仍须新预算。
