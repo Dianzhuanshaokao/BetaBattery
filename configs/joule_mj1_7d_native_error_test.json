@@ -721,7 +721,7 @@
     },
     "status": "component_ready",
     "default_enabled": false,
-    "actual_model_audit_approved": false,
+    "actual_model_audit_approved": true,
     "execution_approved": false,
     "authorization": null,
     "budget_consumed": false,
@@ -769,7 +769,10 @@
     "component_checks_passed": 25,
     "actual_audit_entry_status": "code_ready_execution_unapproved",
     "actual_model_audit": {
-      "authorization": null,
+      "authorization": {
+        "source": "Explicit user approval call_eee12341fbb84cdf8cb21c84b76d9de6,2026-10-26 Asia/Shanghai",
+        "scope": "One independent CPUcompute/c10/4CPU/1h/no-requeue static audit,max4 allocated core-hours. Reconstruct baseline and positive-current candidate original four-step experiment once each,including frozen parameter-key checks/base/wetted factories/parameter processing/discretisation. Only compare39359 same saved returned row with185-to180 projection,retained dependencies/RHS/g/registered positive outputs. Retain parameters/prior/hidden state/mesh/physical gates.0integration/algebraic orIC solve/native compilation/RPT/M/training;no pickle/failure-state continuation. First exception stops,no retry/state repair/tuning or historical budget reuse;static evidence only,no full-domain equivalence/production release."
+      },
       "budget_consumed": false,
       "resources": {
         "partition": "CPUcompute",
