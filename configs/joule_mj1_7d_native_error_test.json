@@ -441,8 +441,11 @@
       "source": "Explicit user approval call_220b56f1647f413bbf70ddeecd2ea5e4,2026-10-26 Asia/Shanghai",
       "scope": "Development only of read-only observation at the CTest rate-rejection branch. Record m,current/initial norm,rate,unchanged threshold,tolerance and delta/ewt each<=512;bind same terminal call. Preserve solver control/model/prior/state/tolerance/mesh/physical gates;0 native compilation/DFN/IDASolve/IC/training. Execution budget separately required."
     },
-    "execution_approved": false,
-    "authorization": null,
+    "execution_approved": true,
+    "authorization": {
+      "source": "Explicit user approval call_3f02002ddcee4bd0a4bb6b1c6adeb4f7,2026-10-26 Asia/Shanghai",
+      "scope": "One independent c10/CPUcompute/4CPU/24h/no-requeue rate-rejection joint diagnostic,max96 allocated core-hours. SUN export,two patches,configure and IDAS target each once including required C dependencies;0C++/SuiteSparse rebuilds. Static exports and one load gate precede one batch1 from same39065 accepted batch0,at most4 steps;0full RPT/M. Only approved same-call CTest norm/rate/delta/ewt observation;retain original OCP/default36 options/0.33/CTest threshold0.9/tolerances/mesh/11D/7D/hidden state/prior and2e-9mol gate. First failure stops;no retry/replacement/tuning/extra solve/training,no39352 or historical budget reuse,no later M or production solver release."
+    },
     "budget_consumed": false,
     "resources": {
       "partition": "CPUcompute",
