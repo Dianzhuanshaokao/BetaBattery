@@ -43,6 +43,32 @@ def record(**changes):
     return value
 
 
+def rate_rejection(**changes):
+    value = {
+        "capture_status": "captured",
+        "iteration": 2,
+        "current_norm": 1.25,
+        "initial_norm": 4.0,
+        "rate": 0.5,
+        "threshold": 0.1,
+        "tolerance": 0.01,
+        "state_count": 3,
+        "delta": [0.1, 0.2, 0.3],
+        "ewt": [1.0, 1.1, 1.2],
+        "nonfinite_counts": {
+            "current_norm": 0,
+            "initial_norm": 0,
+            "rate": 0,
+            "threshold": 0,
+            "tolerance": 0,
+            "delta": 0,
+            "ewt": 0,
+        },
+    }
+    value.update(changes)
+    return value
+
+
 def write_log(tmp_path, *lines):
     path = tmp_path / "solver.stderr"
     path.write_bytes(b"\n".join(line if isinstance(line, bytes) else line.encode() for line in lines))
@@ -205,6 +231,188 @@ def test_old_payload_without_optional_iteration_fields_is_not_recorded(tmp_path)
     assert result["nls_iteration_status"] == "not_recorded"
     assert "nls_current_iteration" not in result
     assert "nls_iteration_getter_flag" not in result
+
+
+def test_old_payload_without_rate_rejection_is_not_recorded(tmp_path):
+    result = read(write_log(tmp_path, encoded(record())))
+
+    assert result["status"] == "captured"
+    assert result["rate_rejection_status"] == "not_recorded"
+    assert "rate_rejection" not in result
+
+
+def test_explicit_null_rate_rejection_is_not_observed(tmp_path):
+    result = read(write_log(tmp_path, encoded(record(rate_rejection=None))))
+
+    assert result["status"] == "captured"
+    assert result["rate_rejection_status"] == "not_observed"
+    assert "rate_rejection" not in result
+
+
+def test_rate_rejection_retains_same_point_metadata_and_vectors(tmp_path):
+    value = record(
+        raw_nflag=902,
+        nls_current_iteration=3,
+        nls_iteration_getter_flag=0,
+        rate_rejection=rate_rejection(),
+    )
+
+    result = read(write_log(tmp_path, encoded(value)))
+
+    assert result["status"] == "captured"
+    assert result["rate_rejection_status"] == "captured"
+    assert result["nls_current_iteration"] == 3
+    assert result["rate_rejection"]["iteration"] == 2
+    assert result["rate_rejection"]["state_count"] == result["state_count"] == 3
+    assert result["rate_rejection"]["delta"] == [0.1, 0.2, 0.3]
+    assert result["rate_rejection"]["ewt"] == [1.0, 1.1, 1.2]
+    assert result["rate_rejection"]["data_status"] == "finite"
+    assert result["data_status"] == "finite"
+    json.dumps(result, allow_nan=False)
+
+
+def test_rate_rejection_is_independent_of_optional_getter_pair(tmp_path):
+    value = record(raw_nflag=902, rate_rejection=rate_rejection())
+
+    result = read(write_log(tmp_path, encoded(value)))
+
+    assert result["status"] == "captured"
+    assert result["nls_iteration_status"] == "not_recorded"
+    assert result["rate_rejection_status"] == "captured"
+    assert result["rate_rejection"]["iteration"] == 2
+
+
+def test_rate_rejection_state_count_must_match_parent_and_model(tmp_path):
+    value = record(
+        raw_nflag=902,
+        rate_rejection=rate_rejection(
+            state_count=2,
+            delta=[0.1, 0.2],
+            ewt=[1.0, 1.1],
+        ),
+    )
+
+    result = read(write_log(tmp_path, encoded(value)))
+
+    assert result["status"] == "invalid_record"
+
+
+def test_rate_rejection_iteration_must_match_successful_parent_getter(tmp_path):
+    value = record(
+        raw_nflag=902,
+        nls_current_iteration=4,
+        nls_iteration_getter_flag=0,
+        rate_rejection=rate_rejection(iteration=2),
+    )
+
+    result = read(write_log(tmp_path, encoded(value)))
+
+    assert result["status"] == "invalid_record"
+
+
+@pytest.mark.parametrize("iteration", [0, True, 1.0])
+def test_rate_rejection_callback_iteration_must_be_positive_integer(tmp_path, iteration):
+    value = record(raw_nflag=902, rate_rejection=rate_rejection(iteration=iteration))
+
+    result = read(write_log(tmp_path, encoded(value)))
+
+    assert result["status"] == "invalid_record"
+
+
+def test_rate_rejection_vectors_allow_exactly_512_states(tmp_path):
+    count = 512
+    vectors = [float(i) for i in range(count)]
+    value = record(
+        raw_nflag=902,
+        state_count=count,
+        predictor_y=vectors,
+        predictor_yp=vectors,
+        correction=vectors,
+        rate_rejection=rate_rejection(
+            state_count=count,
+            delta=vectors,
+            ewt=vectors,
+        ),
+        nonfinite_counts={
+            "tn": 0,
+            "h": 0,
+            "cj": 0,
+            "predictor_y": 0,
+            "predictor_yp": 0,
+            "correction": 0,
+        },
+    )
+
+    result = read(write_log(tmp_path, encoded(value)), state_count=count)
+
+    assert result["status"] == "captured"
+    assert len(result["rate_rejection"]["delta"]) == count
+    assert len(result["rate_rejection"]["ewt"]) == count
+
+
+def test_rate_rejection_vectors_above_512_states_are_rejected(tmp_path):
+    count = 513
+    vectors = [0.0] * count
+    value = record(
+        raw_nflag=902,
+        state_count=count,
+        capture_status="state_limit",
+        predictor_y=[],
+        predictor_yp=[],
+        correction=[],
+        rate_rejection=rate_rejection(
+            state_count=count,
+            delta=vectors,
+            ewt=vectors,
+        ),
+        nonfinite_counts={
+            "tn": 0,
+            "h": 0,
+            "cj": 0,
+            "predictor_y": 0,
+            "predictor_yp": 0,
+            "correction": 0,
+        },
+    )
+
+    result = read(write_log(tmp_path, encoded(value)), state_count=count)
+
+    assert result["status"] == "invalid_record"
+
+
+def test_rate_rejection_nonfinite_values_are_null_counted_and_merged(tmp_path):
+    rate = rate_rejection(
+        current_norm=None,
+        delta=[0.1, None, 0.3],
+        nonfinite_counts={
+            "current_norm": 1,
+            "initial_norm": 0,
+            "rate": 0,
+            "threshold": 0,
+            "tolerance": 0,
+            "delta": 1,
+            "ewt": 0,
+        },
+    )
+    value = record(raw_nflag=902, rate_rejection=rate)
+
+    result = read(write_log(tmp_path, encoded(value)))
+
+    assert result["status"] == "captured"
+    assert result["rate_rejection_status"] == "captured"
+    assert result["rate_rejection"]["current_norm"] is None
+    assert result["rate_rejection"]["delta"] == [0.1, None, 0.3]
+    assert result["rate_rejection"]["data_status"] == "contains_nonfinite"
+    assert result["data_status"] == "contains_nonfinite"
+    json.dumps(result, allow_nan=False)
+
+
+def test_rate_rejection_object_requires_raw_rate_test_rejection_flag(tmp_path):
+    value = record(raw_nflag=-4, rate_rejection=rate_rejection())
+
+    result = read(write_log(tmp_path, encoded(value)))
+
+    assert result["status"] == "invalid_record"
 
 
 @pytest.mark.parametrize(
@@ -414,7 +622,9 @@ def test_c_producer_wire_keys_and_prefix_match_reader():
 
     patch = _producer_patch()
     keys = set(re.findall(r'\\"([A-Za-z_][A-Za-z0-9_]*)\\":', patch))
-    assert keys == reader._RECORD_FIELDS | reader._OPTIONAL_RECORD_FIELDS
+    assert reader._RECORD_FIELDS | reader._OPTIONAL_RECORD_FIELDS <= keys
+    assert reader._RATE_RECORD_FIELDS <= keys
+    assert '\\"rate_rejection\\":' in patch
     assert '"' + reader._PREFIX.decode() + '"' in patch
     assert "#define IDA_NLS_FAILURE_LINE_CAP 65536" in patch
     assert "IDA_NLS_FAILURE_MAX_STATES IDA_ERROR_TEST_SNAPSHOT_MAX_STATES" in patch
@@ -422,11 +632,17 @@ def test_c_producer_wire_keys_and_prefix_match_reader():
 
 def test_c_producer_patch_preserves_public_interface_and_solver_state():
     patch = _producer_patch()
-    assert re.findall(r"^diff --git a/(\S+) b/(\S+)$", patch, re.M) == [
-        ("src/idas/idas.c", "src/idas/idas.c")]
+    targets = {
+        left
+        for left, right in re.findall(r"^diff --git a/(\S+) b/(\S+)$", patch, re.M)
+        if left == right
+    }
+    assert targets == {"src/idas/idas.c", "src/idas/idas_nls.c", "src/idas/idas_impl.h"}
+    assert "include/idas/idas.h" not in patch
     added = "\n".join(line[1:] for line in patch.splitlines()
         if line.startswith("+") and not line.startswith("+++"))
-    assert not re.search(r"IDA_mem->\w+\s*(?:=(?!=)|\+=|-=|\+\+|--)", added)
+    mem_writes = set(re.findall(r"IDA_mem->(\w+)\s*(?:=(?!=)|\+=|-=|\+\+|--)", added))
+    assert mem_writes <= {"ida_nls_rate_rejection"}
     assert "memset(" not in added
     assert "IDASolve(" not in added and "IDACalcIC(" not in added
 

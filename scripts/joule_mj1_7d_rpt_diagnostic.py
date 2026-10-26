@@ -1213,6 +1213,7 @@ def _native_nls_diagnostic_config(path, build_manifest_path):
                 != method["patch_sha256"]
             or built.get("sundials_c", {}).get("patched_sha256")
                 != method["patched_sundials_c_sha256"]
+            or built.get("additional_sundials_sources") != method["additional_sundials_sources"]
             or built.get("qualification", {}).get("solver_api_called") is not False):
         raise ValueError("native NLS build has not passed the approved static/import phase")
     library = built["new_idas_library"]

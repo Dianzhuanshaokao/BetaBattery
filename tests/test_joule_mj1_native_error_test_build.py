@@ -1059,8 +1059,10 @@ def _make_nonlinear_inputs_tree(tmp_path: Path, *, execution_approved=False):
         for path in ("include/idas/idas.h", "src/idas/idas.c", "src/idas/idas_impl.h", "src/idas/idas_io.c")
     ), encoding="utf-8")
     new_patch = project / module.NONLINEAR_PATCH_PATH
-    new_patch.write_text("diff --git a/src/idas/idas.c b/src/idas/idas.c\n--- a/src/idas/idas.c\n+++ b/src/idas/idas.c\n",
-                         encoding="utf-8")
+    new_patch.write_text("".join(
+        f"diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n"
+        for path in ("src/idas/idas.c", "src/idas/idas_impl.h", "src/idas/idas_nls.c")
+    ), encoding="utf-8")
 
     base_root = project / "results/base/39302"
     extension = base_root / "python/pybammsolvers/idaklu.cpython-311-x86_64-linux-gnu.so"
@@ -1076,6 +1078,11 @@ def _make_nonlinear_inputs_tree(tmp_path: Path, *, execution_approved=False):
     c_source = base_root / "source/sundials/src/idas/idas.c"
     c_source.parent.mkdir(parents=True)
     c_source.write_bytes(base_c)
+    extra_sources = {path: {"base": f"base {path}\n".encode(),
+                            "patched": f"rate observer {path}\n".encode()}
+                     for path in ("src/idas/idas_impl.h", "src/idas/idas_nls.c")}
+    for relative, row in extra_sources.items():
+        (base_root / "source/sundials" / relative).write_bytes(row["base"])
 
     export_audit = base_root / "export_audit.json"
     export_audit_data = {"status": "import_property_verified", "static_export_check": {"accepted": True},
@@ -1120,7 +1127,8 @@ def _make_nonlinear_inputs_tree(tmp_path: Path, *, execution_approved=False):
     archive_bytes = io.BytesIO()
     with tarfile.open(fileobj=archive_bytes, mode="w") as archive:
         for name, data in (("sundials/CMakeLists.txt", b"# mock SUNDIALS\n"),
-                           ("sundials/src/idas/idas.c", pristine_c)):
+                           ("sundials/src/idas/idas.c", pristine_c),
+                           *(("sundials/" + path, row["base"]) for path, row in extra_sources.items())):
             entry = tarfile.TarInfo(name)
             entry.size = len(data)
             archive.addfile(entry, io.BytesIO(data))
@@ -1242,6 +1250,10 @@ def _make_nonlinear_inputs_tree(tmp_path: Path, *, execution_approved=False):
         "base_terminal_audit_sha256": terminal_sha,
         "patch": module.NONLINEAR_PATCH_PATH, "patch_sha256": _sha(new_patch.read_bytes()),
         "base_sundials_c_sha256": _sha(base_c), "patched_sundials_c_sha256": _sha(patched_c),
+        "additional_sundials_sources": {
+            path: {"base_sha256": _sha(row["base"]), "patched_sha256": _sha(row["patched"])}
+            for path, row in extra_sources.items()
+        },
     }
     for key, relative in module.NONLINEAR_SOURCE_SHA_PATHS.items():
         diagnostic[key] = _sha((project / relative).read_bytes())
@@ -1252,6 +1264,7 @@ def _make_nonlinear_inputs_tree(tmp_path: Path, *, execution_approved=False):
             "manifest": manifest, "manifest_path": manifest_path, "terminal_path": terminal_path,
             "base_capture": base_capture, "archive_bytes": archive_bytes.getvalue(),
             "pristine_c": pristine_c, "base_c": base_c, "patched_c": patched_c,
+            "extra_sources": extra_sources,
             "extension": extension, "base_idas": base_idas, "runtime_cpp": runtime_cpp,
             "base_core": base_core,
             "tools": tools, "sundials_root": sundials_root}
@@ -1345,6 +1358,9 @@ def test_nonlinear_diagnostic_one_archive_build_import_and_capture(tmp_path, mon
             patch_path = Path(argv[-1])
             source_c = output / "source/sundials/src/idas/idas.c"
             source_c.write_bytes(tree["base_c"] if "original-sundials" in patch_path.name else tree["patched_c"])
+            if "original-sundials" not in patch_path.name:
+                for relative, row in tree["extra_sources"].items():
+                    (output / "source/sundials" / relative).write_bytes(row["patched"])
             if stdout is not None:
                 stdout.write("mock patch applied\n")
             return SimpleNamespace(returncode=0, stdout="", stderr="")
@@ -1467,3 +1483,21 @@ def test_nonlinear_diagnostic_one_archive_build_import_and_capture(tmp_path, mon
             assert import_report["verified"] is True
             assert all(manifest["runtime_mapping"][key] for key in (
                 "new_idas", "original_extension", "pp_libstdcxx", "original_private_dependencies"))
+
+
+def test_rate_observer_private_source_hashes_reject_drift(tmp_path):
+    root = tmp_path / "sundials"
+    extra = {}
+    for relative in ("src/idas/idas_impl.h", "src/idas/idas_nls.c"):
+        path = root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(relative.encode())
+        extra[relative] = {"base_sha256": _sha(path.read_bytes()),
+                           "patched_sha256": _sha(path.read_bytes())}
+    diagnostic = {"additional_sundials_sources": extra}
+    assert module._verify_rate_observer_sources(root, diagnostic, "base") == {
+        path: entry["base_sha256"] for path, entry in extra.items()
+    }
+    (root / "src/idas/idas_nls.c").write_bytes(b"changed CTest")
+    with pytest.raises(ValueError, match="idas_nls.c"):
+        module._verify_rate_observer_sources(root, diagnostic, "base")

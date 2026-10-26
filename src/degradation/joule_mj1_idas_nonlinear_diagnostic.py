@@ -44,6 +44,16 @@ _OPTIONAL_RECORD_FIELDS = {
     "nls_current_iteration",
     "nls_iteration_getter_flag",
 }
+_RATE_RECORD_FIELDS = {"rate_rejection"}
+_RATE_SCALAR_FIELDS = (
+    "current_norm",
+    "initial_norm",
+    "rate",
+    "threshold",
+    "tolerance",
+)
+_RATE_ARRAY_FIELDS = ("delta", "ewt")
+_RATE_COUNT_FIELDS = (*_RATE_SCALAR_FIELDS, *_RATE_ARRAY_FIELDS)
 _CALL_RE = re.compile(rb'"solve_call_id"\s*:\s*(\d+)')
 _FLAG_RE = re.compile(rb'"terminal_flag"\s*:\s*(-?\d+)')
 
@@ -90,6 +100,94 @@ def _qualification(status: str, **fields) -> dict:
     }
 
 
+def _validate_rate_rejection(
+    record: object,
+    *,
+    raw_nflag: int,
+    parent_state_count: int,
+    parent_iteration: int | None,
+    parent_getter_available: bool,
+) -> tuple[str, dict | None, bool]:
+    if record is None:
+        return "not_observed", None, False
+    if not isinstance(record, dict):
+        raise ValueError("rate_rejection must be an object or null")
+    expected_fields = {
+        "capture_status",
+        "iteration",
+        *_RATE_SCALAR_FIELDS,
+        "state_count",
+        *_RATE_ARRAY_FIELDS,
+        "nonfinite_counts",
+    }
+    if set(record) != expected_fields:
+        raise ValueError("rate_rejection fields do not match schema")
+    if raw_nflag != 902:
+        raise ValueError("rate_rejection requires raw_nflag 902")
+
+    capture_status = record.get("capture_status")
+    if capture_status not in _CAPTURE_STATUSES:
+        raise ValueError("unknown rate_rejection.capture_status")
+    iteration = _integer(record.get("iteration"), "rate_rejection.iteration")
+    if iteration < 1:
+        raise ValueError("rate_rejection.iteration must be positive")
+    state_count = _integer(record.get("state_count"), "rate_rejection.state_count")
+    if state_count <= 0 or state_count != parent_state_count:
+        raise ValueError("rate_rejection.state_count differs from parent state_count")
+    if parent_getter_available and parent_iteration != iteration + 1:
+        raise ValueError("parent iteration does not follow rate_rejection.iteration")
+
+    nonfinite_counts = record.get("nonfinite_counts")
+    if not isinstance(nonfinite_counts, dict) or set(nonfinite_counts) != set(_RATE_COUNT_FIELDS):
+        raise ValueError("rate_rejection.nonfinite_counts must contain exactly seven fields")
+    counts = {
+        key: _integer(nonfinite_counts[key], f"rate_rejection.nonfinite_counts.{key}")
+        for key in _RATE_COUNT_FIELDS
+    }
+
+    has_nonfinite = False
+    result = {
+        "capture_status": capture_status,
+        "iteration": iteration,
+        "state_count": state_count,
+    }
+    for key in _RATE_SCALAR_FIELDS:
+        value = _finite_or_null(record.get(key), f"rate_rejection.{key}")
+        if counts[key] != int(value is None):
+            raise ValueError(f"rate_rejection.nonfinite_counts.{key} does not match null status")
+        result[key] = value
+        has_nonfinite |= value is None
+
+    for key in _RATE_ARRAY_FIELDS:
+        values = record.get(key)
+        if not isinstance(values, list):
+            raise ValueError(f"rate_rejection.{key} must be an array")
+        if capture_status == "captured":
+            if state_count > _MAX_STATES or len(values) != state_count:
+                raise ValueError(
+                    f"rate_rejection.{key} must contain exactly state_count values up to {_MAX_STATES}"
+                )
+        elif values:
+            raise ValueError(
+                f"rate_rejection.{key} must be empty when capture_status is {capture_status}"
+            )
+        converted = [
+            _finite_or_null(value, f"rate_rejection.{key}[{i}]")
+            for i, value in enumerate(values)
+        ]
+        null_count = sum(value is None for value in converted)
+        if counts[key] != null_count:
+            raise ValueError(
+                f"rate_rejection.nonfinite_counts.{key} does not match null entries"
+            )
+        result[key] = converted
+        has_nonfinite |= null_count > 0
+
+    result["nonfinite_counts"] = counts
+    result["data_status"] = "contains_nonfinite" if has_nonfinite else "finite"
+    return capture_status, result, has_nonfinite
+
+
 def _identity(data: bytes) -> tuple[int | None, int | None]:
     call_match = _CALL_RE.search(data)
     flag_match = _FLAG_RE.search(data)
@@ -118,10 +216,12 @@ def _validate_record(
         raise ValueError("record must be a JSON object")
     fields = set(record)
     optional_fields = fields & _OPTIONAL_RECORD_FIELDS
-    if (
-        optional_fields not in (set(), _OPTIONAL_RECORD_FIELDS)
-        or fields != (_RECORD_FIELDS | optional_fields)
-    ):
+    if optional_fields not in (set(), _OPTIONAL_RECORD_FIELDS):
+        raise ValueError("record fields do not match schema")
+    expected_fields = _RECORD_FIELDS | optional_fields
+    if fields & _RATE_RECORD_FIELDS:
+        expected_fields |= _RATE_RECORD_FIELDS
+    if fields != expected_fields:
         raise ValueError("record fields do not match schema")
     if _integer(record.get("schema_version"), "schema_version") != 1:
         raise ValueError("unsupported schema_version")
@@ -217,6 +317,26 @@ def _validate_record(
         result["data_status"] = "contains_nonfinite" if has_nonfinite else "finite"
     result["nonfinite_counts"] = counts
     result.update(arrays)
+
+    result["rate_rejection_status"] = "not_recorded"
+    rate_has_nonfinite = False
+    if "rate_rejection" in record:
+        rate_status, rate_result, rate_has_nonfinite = _validate_rate_rejection(
+            record["rate_rejection"],
+            raw_nflag=raw_nflag,
+            parent_state_count=state_count,
+            parent_iteration=(
+                result.get("nls_current_iteration")
+                if result["nls_iteration_status"] == "available"
+                else None
+            ),
+            parent_getter_available=result["nls_iteration_status"] == "available",
+        )
+        result["rate_rejection_status"] = rate_status
+        if rate_result is not None:
+            result["rate_rejection"] = rate_result
+    if rate_has_nonfinite:
+        result["data_status"] = "contains_nonfinite"
     return _qualification(status, **result)
 
 

@@ -11,7 +11,7 @@ diff --git a/src/idas/idas.c b/src/idas/idas.c
  #include <stdarg.h>
  #include <stdio.h>
  #include <stdlib.h>
-@@ -283,6 +286,33 @@
+@@ -283,6 +286,34 @@
  static int IDAQuadSensEwtSetSV(IDAMem IDA_mem, N_Vector* yScur,
                                 N_Vector* weightS);
  
@@ -26,6 +26,7 @@ diff --git a/src/idas/idas.c b/src/idas/idas.c
 +  int raw_nflag;
 +  int nls_current_iteration;
 +  int nls_iteration_getter_flag;
++  IDANlsRateRejection rate_rejection;
 +  sunrealtype tn;
 +  sunrealtype h;
 +  int order;
@@ -45,7 +46,15 @@ diff --git a/src/idas/idas.c b/src/idas/idas.c
  /* Main IDAStep function */
  
  static int IDAStep(IDAMem IDA_mem);
-@@ -5886,6 +5916,7 @@
+@@ -426,6 +457,7 @@
+   memset(IDA_mem, 0, sizeof(struct IDAMemRec));
+ 
+   IDA_mem->ida_sunctx = sunctx;
++  IDA_mem->ida_nls_rate_rejection = NULL;
+ 
+   /* Set unit roundoff in IDA_mem */
+   IDA_mem->ida_uround = SUN_UNIT_ROUNDOFF;
+@@ -5886,6 +5918,7 @@
    int nflag, kflag;
    int retval;
    sunbooleantype sensi_stg, sensi_sim;
@@ -53,15 +62,25 @@ diff --git a/src/idas/idas.c b/src/idas/idas.c
  
    /* Are we computing sensitivities with the staggered or simultaneous approach? */
    sensi_stg = (IDA_mem->ida_sensi && (IDA_mem->ida_ism == IDA_STAGGERED));
-@@ -5957,6 +5988,7 @@
+@@ -5956,7 +5989,17 @@
+     }
  
      /* Nonlinear system solution */
++    nls_failure.rate_rejection.active = SUNFALSE;
++    if (IDA_mem->ida_error_test_snapshot != NULL &&
++        IDA_mem->ida_error_test_snapshot->enabled &&
++        IDA_mem->ida_error_test_snapshot->solve_call_id > 0)
++    {
++      IDA_mem->ida_nls_rate_rejection = &nls_failure.rate_rejection;
++    }
++    else { IDA_mem->ida_nls_rate_rejection = NULL; }
      nflag = IDANls(IDA_mem);
++    IDA_mem->ida_nls_rate_rejection = NULL;
 +    IDACaptureNlsFailureAttempt(IDA_mem, nflag, &nls_failure);
  
      /* If NLS was successful, perform error test */
      if (nflag == IDA_SUCCESS)
-@@ -5988,7 +6020,14 @@
+@@ -5988,7 +6031,14 @@
                     kflag);
  
        /* exit on nonrecoverable failure */
@@ -77,10 +96,12 @@ diff --git a/src/idas/idas.c b/src/idas/idas.c
  
        /* recoverable error; predict again */
        if (IDA_mem->ida_nst == 0) { IDAReset(IDA_mem); }
-@@ -7143,6 +7182,271 @@
+@@ -7141,6 +7191,357 @@
+   snapshot->wrms_norm = wrms_norm;
+   snapshot->suppress_algebraic = IDA_mem->ida_suppressalg;
    snapshot->capture_status = IDA_ERROR_TEST_SNAPSHOT_CAPTURED;
- }
- 
++}
++
 +static void IDACaptureNlsFailureAttempt(IDAMem IDA_mem, int raw_nflag,
 +                                        IDANlsFailureSnapshot* snapshot)
 +{
@@ -232,6 +253,10 @@ diff --git a/src/idas/idas.c b/src/idas/idas.c
 +  sunindextype i;
 +  unsigned long nonfinite_tn = 0, nonfinite_h = 0, nonfinite_cj = 0;
 +  unsigned long nonfinite_y = 0, nonfinite_yp = 0, nonfinite_correction = 0;
++  unsigned long nonfinite_current_norm = 0, nonfinite_initial_norm = 0;
++  unsigned long nonfinite_rate = 0, nonfinite_threshold = 0;
++  unsigned long nonfinite_tolerance = 0, nonfinite_delta = 0, nonfinite_ewt = 0;
++  int rate_rejection_matches;
 +  int saved_errno = errno;
 +
 +  if (!snapshot->active || snapshot->raw_nflag == 0 || terminal_flag >= 0 ||
@@ -332,20 +357,242 @@ diff --git a/src/idas/idas.c b/src/idas/idas.c
 +  if (!IDANlsAppend(line, sizeof(line), &used,
 +                    "],\"nonfinite_counts\":{\"tn\":%lu,\"h\":%lu,"
 +                    "\"cj\":%lu,\"predictor_y\":%lu,\"predictor_yp\":%lu,"
-+                    "\"correction\":%lu}}\n",
++                    "\"correction\":%lu},\"rate_rejection\":",
 +                    nonfinite_tn, nonfinite_h, nonfinite_cj, nonfinite_y,
 +                    nonfinite_yp, nonfinite_correction))
 +  {
 +    goto done;
 +  }
 +
++  rate_rejection_matches =
++    snapshot->raw_nflag == 902 && snapshot->rate_rejection.active &&
++    snapshot->nls_iteration_getter_flag == 0 &&
++    snapshot->nls_current_iteration > 0 &&
++    snapshot->rate_rejection.iteration == snapshot->nls_current_iteration - 1;
++  if (!rate_rejection_matches)
++  {
++    if (!IDANlsAppend(line, sizeof(line), &used, "null")) { goto done; }
++  }
++  else
++  {
++    const IDANlsRateRejection* rate = &snapshot->rate_rejection;
++    if (!IDANlsAppend(line, sizeof(line), &used,
++                      "{\"capture_status\":\"%s\",\"iteration\":%d,"
++                      "\"current_norm\":",
++                      rate->capture_status, rate->iteration) ||
++        !IDANlsAppendReal(line, sizeof(line), &used, rate->current_norm,
++                          &nonfinite_current_norm) ||
++        !IDANlsAppend(line, sizeof(line), &used, ",\"initial_norm\":") ||
++        !IDANlsAppendReal(line, sizeof(line), &used, rate->initial_norm,
++                          &nonfinite_initial_norm) ||
++        !IDANlsAppend(line, sizeof(line), &used, ",\"rate\":") ||
++        !IDANlsAppendReal(line, sizeof(line), &used, rate->rate,
++                          &nonfinite_rate) ||
++        !IDANlsAppend(line, sizeof(line), &used, ",\"threshold\":") ||
++        !IDANlsAppendReal(line, sizeof(line), &used, rate->threshold,
++                          &nonfinite_threshold) ||
++        !IDANlsAppend(line, sizeof(line), &used, ",\"tolerance\":") ||
++        !IDANlsAppendReal(line, sizeof(line), &used, rate->tolerance,
++                          &nonfinite_tolerance) ||
++        !IDANlsAppend(line, sizeof(line), &used,
++                      ",\"state_count\":%lld,\"delta\":[",
++                      (long long)rate->state_count))
++    {
++      goto done;
++    }
++
++    if (strcmp(rate->capture_status, "captured") == 0)
++    {
++      for (i = 0; i < rate->state_count; i++)
++      {
++        if ((i > 0 && !IDANlsAppend(line, sizeof(line), &used, ",")) ||
++            !IDANlsAppendReal(line, sizeof(line), &used, rate->delta[i],
++                              &nonfinite_delta))
++        {
++          goto done;
++        }
++      }
++    }
++
++    if (!IDANlsAppend(line, sizeof(line), &used, "],\"ewt\":["))
++    {
++      goto done;
++    }
++    if (strcmp(rate->capture_status, "captured") == 0)
++    {
++      for (i = 0; i < rate->state_count; i++)
++      {
++        if ((i > 0 && !IDANlsAppend(line, sizeof(line), &used, ",")) ||
++            !IDANlsAppendReal(line, sizeof(line), &used, rate->ewt[i],
++                              &nonfinite_ewt))
++        {
++          goto done;
++        }
++      }
++    }
++
++    if (!IDANlsAppend(line, sizeof(line), &used,
++                      "],\"nonfinite_counts\":{\"current_norm\":%lu,"
++                      "\"initial_norm\":%lu,\"rate\":%lu,"
++                      "\"threshold\":%lu,\"tolerance\":%lu,"
++                      "\"delta\":%lu,\"ewt\":%lu}}",
++                      nonfinite_current_norm, nonfinite_initial_norm, nonfinite_rate,
++                      nonfinite_threshold, nonfinite_tolerance, nonfinite_delta,
++                      nonfinite_ewt))
++    {
++      goto done;
++    }
++  }
++
++  if (!IDANlsAppend(line, sizeof(line), &used, "}\n")) { goto done; }
++
 +  (void)fwrite(line, 1, used, stderr);
 +  (void)fflush(stderr);
 +
 +done:
 +  errno = saved_errno;
+ }
+ 
+ static void IDARestore(IDAMem IDA_mem, sunrealtype saved_t)
+diff --git a/src/idas/idas_nls.c b/src/idas/idas_nls.c
+--- a/src/idas/idas_nls.c
++++ b/src/idas/idas_nls.c
+@@ -15,6 +15,9 @@
+  * ---------------------------------------------------------------------------*/
+ 
+ #include "idas_impl.h"
++
++#include <errno.h>
++
+ #include "sundials/sundials_math.h"
+ 
+ /* constant macros */
+@@ -322,6 +325,67 @@
+   return (IDA_SUCCESS);
+ }
+ 
++static void idaNlsCaptureRateRejection(IDAMem IDA_mem, int iteration,
++                                       sunrealtype delnrm, sunrealtype rate,
++                                       sunrealtype tol, N_Vector delta,
++                                       N_Vector ewt)
++{
++  IDANlsRateRejection* snapshot = IDA_mem->ida_nls_rate_rejection;
++  sunrealtype *delta_data, *ewt_data;
++  sunindextype n, i;
++  int saved_errno = errno;
++
++  if (snapshot == NULL) { return; }
++
++  snapshot->active = SUNTRUE;
++  snapshot->capture_status = "vector_unavailable";
++  snapshot->iteration = iteration;
++  snapshot->current_norm = delnrm;
++  snapshot->initial_norm = IDA_mem->ida_oldnrm;
++  snapshot->rate = rate;
++  snapshot->threshold = RATEMAX;
++  snapshot->tolerance = tol;
++  n = (IDA_mem->ida_ee == NULL) ? 0 : N_VGetLength(IDA_mem->ida_ee);
++  snapshot->state_count = n;
++
++  if (IDA_mem->ida_quadr || IDA_mem->ida_sensi || IDA_mem->ida_quadr_sensi)
++  {
++    snapshot->capture_status = "unsupported_configuration";
++    goto done;
++  }
++
++  if (n > IDA_NLS_RATE_MAX_STATES)
++  {
++    snapshot->capture_status = "state_limit";
++    goto done;
++  }
++
++  if (n <= 0 || delta == NULL || ewt == NULL ||
++      N_VGetLength(delta) != n || N_VGetLength(ewt) != n)
++  {
++    snapshot->capture_status = "vector_unavailable";
++    goto done;
++  }
++
++  delta_data = N_VGetArrayPointer(delta);
++  ewt_data = N_VGetArrayPointer(ewt);
++  if (delta_data == NULL || ewt_data == NULL)
++  {
++    snapshot->capture_status = "vector_unavailable";
++    goto done;
++  }
++
++  for (i = 0; i < n; i++)
++  {
++    snapshot->delta[i] = delta_data[i];
++    snapshot->ewt[i] = ewt_data[i];
++  }
++  snapshot->capture_status = "captured";
++
++done:
++  errno = saved_errno;
 +}
 +
- static void IDARestore(IDAMem IDA_mem, sunrealtype saved_t)
- {
-   int i, j, is;
+ static int idaNlsConvTest(SUNNonlinearSolver NLS,
+                           SUNDIALS_MAYBE_UNUSED N_Vector ycor, N_Vector del,
+                           sunrealtype tol, N_Vector ewt, void* ida_mem)
+@@ -348,13 +412,23 @@
+   /* test for convergence, first directly, then with rate estimate. */
+   if (m == 0)
+   {
++    if (IDA_mem->ida_nls_rate_rejection != NULL)
++    {
++      IDA_mem->ida_nls_rate_rejection->active = SUNFALSE;
++    }
+     IDA_mem->ida_oldnrm = delnrm;
+     if (delnrm <= PT0001 * IDA_mem->ida_toldel) { return (SUN_SUCCESS); }
+   }
+   else
+   {
+     rate = SUNRpowerR(delnrm / IDA_mem->ida_oldnrm, ONE / m);
+-    if (rate > RATEMAX) { return (SUN_NLS_CONV_RECVR); }
++    if (rate > RATEMAX)
++    {
++      const int saved_errno = errno;
++      idaNlsCaptureRateRejection(IDA_mem, m, delnrm, rate, tol, del, ewt);
++      errno = saved_errno;
++      return (SUN_NLS_CONV_RECVR);
++    }
+     IDA_mem->ida_ss = rate / (ONE - rate);
+   }
+ 
+diff --git a/src/idas/idas_impl.h b/src/idas/idas_impl.h
+--- a/src/idas/idas_impl.h
++++ b/src/idas/idas_impl.h
+@@ -84,6 +84,23 @@
+ #define IDA_SV 2
+ #define IDA_WF 3
+ #define IDA_EE 4
++
++#define IDA_NLS_RATE_MAX_STATES IDA_ERROR_TEST_SNAPSHOT_MAX_STATES
++
++typedef struct IDANlsRateRejection
++{
++  sunbooleantype active;
++  const char* capture_status;
++  int iteration;
++  sunrealtype current_norm;
++  sunrealtype initial_norm;
++  sunrealtype rate;
++  sunrealtype threshold;
++  sunrealtype tolerance;
++  sunindextype state_count;
++  sunrealtype delta[IDA_NLS_RATE_MAX_STATES];
++  sunrealtype ewt[IDA_NLS_RATE_MAX_STATES];
++} IDANlsRateRejection;
+ 
+ /*
+  * ----------------------------------------------------------------
+@@ -522,5 +539,8 @@
+   struct IDAadjMemRec* ida_adj_mem; /* Pointer to adjoint memory structure    */
+ 
+   sunbooleantype ida_adjMallocDone;
++
++  /* Attempt-local observer storage; the pointer is never owned by IDAMem. */
++  IDANlsRateRejection* ida_nls_rate_rejection;
+ 
+ }* IDAMem;

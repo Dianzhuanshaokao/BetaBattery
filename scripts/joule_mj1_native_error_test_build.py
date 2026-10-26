@@ -485,6 +485,27 @@ def _validate_nonlinear_diagnostic(config: dict) -> dict:
     return diagnostic
 
 
+def _verify_rate_observer_sources(root: Path, diagnostic: dict, phase: str) -> dict:
+    """Verify the two additional private IDAS files used by the rate observer."""
+    sources = diagnostic.get("additional_sundials_sources")
+    expected = {"src/idas/idas_impl.h", "src/idas/idas_nls.c"}
+    if not isinstance(sources, dict) or set(sources) != expected:
+        raise ValueError("rate observer requires exactly the private IDAS header and CTest source")
+    digests = {}
+    for relative in sorted(expected):
+        row = sources[relative]
+        if not isinstance(row, dict) or set(row) != {"base_sha256", "patched_sha256"}:
+            raise ValueError(f"rate observer source hashes differ: {relative}")
+        for value in row.values():
+            if type(value) is not str or re.fullmatch(r"[0-9a-f]{64}", value) is None:
+                raise ValueError(f"rate observer source digest is invalid: {relative}")
+        digest = _file_sha256(root / relative)
+        if digest != row[f"{phase}_sha256"]:
+            raise ValueError(f"rate observer {phase} source SHA differs: {relative}")
+        digests[relative] = digest
+    return digests
+
+
 def _project_file(project: Path, relative: str) -> Path:
     path = Path(relative)
     if path.is_absolute() or ".." in path.parts:
@@ -698,6 +719,7 @@ def _verify_nonlinear_inputs(config: dict, diagnostic: dict, config_path: Path) 
     if (not source_tree_c.is_file()
             or _file_sha256(source_tree_c) != diagnostic["base_sundials_c_sha256"]):
         raise ValueError("base 39302 SUNDIALS C source SHA differs")
+    _verify_rate_observer_sources(base_root / "source/sundials", diagnostic, "base")
     return {
         "project": project, "manifest_path": manifest_path, "manifest_root": manifest_root,
         "base_manifest": base_manifest, "base_idas": base_idas, "extension": extension,
@@ -1324,14 +1346,18 @@ def _main_nonlinear_diagnostic(args, config: dict, config_path: Path) -> int:
 
     new_patch_paths = re.findall(r"^diff --git a/(\S+) b/(\S+)$",
                                  inputs["patch"].read_text(encoding="utf-8"), re.MULTILINE)
-    if new_patch_paths != [("src/idas/idas.c", "src/idas/idas.c")]:
-        raise ValueError("nonlinear patch must change only SUNDIALS src/idas/idas.c")
+    expected_patch_paths = {"src/idas/idas.c", "src/idas/idas_impl.h", "src/idas/idas_nls.c"}
+    if (len(new_patch_paths) != len(expected_patch_paths)
+            or set(new_patch_paths) != {(path, path) for path in expected_patch_paths}):
+        raise ValueError("nonlinear patch must change exactly the three registered private IDAS files")
+    base_rate_sources = _verify_rate_observer_sources(sun_root, diagnostic, "base")
     _log([str(tools["git"]), "apply", "--unsafe-paths", "--directory", str(sun_root),
           str(inputs["patch"])],
          inputs["project"], logs / "nonlinear-diagnostic-patch.log", records)
     patched_c_sha = _file_sha256(c_source)
     if patched_c_sha != diagnostic["patched_sundials_c_sha256"]:
         raise ValueError("nonlinear patch did not reproduce the registered patched IDAS C SHA")
+    patched_rate_sources = _verify_rate_observer_sources(sun_root, diagnostic, "patched")
 
     old_prefix = inputs["manifest_root"] / "prefix"
     build_env = os.environ.copy()
@@ -1453,6 +1479,10 @@ def _main_nonlinear_diagnostic(args, config: dict, config_path: Path) -> int:
                     "nonlinear_diagnostic_patch": str(inputs["patch"]),
                     "nonlinear_diagnostic_patch_sha256": diagnostic["patch_sha256"],
                     "original_sundials_paths": original_paths},
+        "additional_sundials_sources": {
+            path: {"base_sha256": base_rate_sources[path], "patched_sha256": patched_rate_sources[path]}
+            for path in base_rate_sources
+        },
         "sundials_c": {"pristine_sha256": inputs["pristine_c_sha256"],
                        "base_sha256": base_c_sha, "patched_sha256": patched_c_sha},
         "source_archive": {"commit": SOURCE_COMMITS["sundials"], "sha256": archive_sha,

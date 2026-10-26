@@ -504,7 +504,7 @@ def test_native_nls_runtime_mapping_requires_new_and_reused_libraries(tmp_path, 
         module._native_nls_runtime_mapping(provenance)
 
 
-@pytest.mark.parametrize("changed", [None, "status", "slurm_job_id", "contract_sha256"])
+@pytest.mark.parametrize("changed", [None, "status", "slurm_job_id", "contract_sha256", "additional_sundials_sources"])
 def test_native_nls_build_handoff_preserves_closed_parent(tmp_path, monkeypatch, changed):
     from scripts import joule_mj1_native_error_test_build as builder
 
@@ -515,6 +515,10 @@ def test_native_nls_build_handoff_preserves_closed_parent(tmp_path, monkeypatch,
     for key in builder.NONLINEAR_SOURCE_SHA_PATHS:
         method[key] = "a" * 64
     method["base_build_manifest"] = "base.json"
+    method["additional_sundials_sources"] = {
+        path: {"base_sha256": "b" * 64, "patched_sha256": "c" * 64}
+        for path in ("src/idas/idas_impl.h", "src/idas/idas_nls.c")
+    }
     config["rpt_capture"]["native_build_root"] = "old_build"
     method["base_rpt_capture_sha256"] = builder._canonical_sha256(config["rpt_capture"])
     config_path = tmp_path / "config.json"
@@ -532,6 +536,7 @@ def test_native_nls_build_handoff_preserves_closed_parent(tmp_path, monkeypatch,
         "patches": {"nonlinear_diagnostic_patch_sha256": method["patch_sha256"]},
         "sundials_c": {"patched_sha256": method["patched_sundials_c_sha256"]},
         "qualification": {"solver_api_called": False},
+        "additional_sundials_sources": method["additional_sundials_sources"],
         "new_idas_library": {"path": str(library), "sha256": module._sha256(library),
             "soname": "libsundials_idas.so.6"}}
     if changed:
