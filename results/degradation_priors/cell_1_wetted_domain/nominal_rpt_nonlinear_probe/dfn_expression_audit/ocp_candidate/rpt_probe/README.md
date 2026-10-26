@@ -227,8 +227,16 @@ sbatch --job-name=mj1_native_nls --nodelist=c10 --time=24:00:00 \
 
 ## 正极辅助电流局部消元候选（4df95bf组件交付，实际模型未验收）
 
-用户已批准方法/组件开发；39359源码审计中的“未批准”是批准前的历史快照。同一合同的`positive_current_candidate`登记本阶段，当前actual_model_audit_approved/execution_approved均false；实际审计入口仍planned_not_implemented，旧数值预算均关闭。
+用户已批准方法/组件开发；39359源码审计中的“未批准”是批准前的历史快照。同一合同的`positive_current_candidate`登记本阶段，当前actual_model_audit_approved/execution_approved均false；实际静态审计入口已准备，执行尚未批准，旧数值预算均关闭。
 
 [唯一组件](../../../../../../../src/degradation/joule_mj1_positive_current.py)提供正极局部options工厂、未built模型的显式正极替换、按metadata投影的三个接口。正极BV/OCP/j0沿用原实现，只将本地零膜项和辅助状态显式化；负极对象及global options保持。两个旧jtot状态输出名作为表达式别名保留，既有由施加电流/平均面积定义的total-average输出保持原式。
 
 21项[组件检查](../../../../../../../tests/test_joule_mj1_positive_current.py)与Python语法检查通过；DFN构造在测试中直接拦截。合成185→180仅移除指定5维辅助量，其他变量宽度/scale/reference及源索引一一对应；别名即使当前值均零也必须源索引一致。此处不含真实检查点或实际DFN构造/参数处理/离散化/求值/积分/IC/原生编译/训练。实际依赖关闭、DAE等价和接受态交接尚未验证；全模型维数和WRMS变化目前是预期值。准备证据见[统一记录](native_error_test_readiness.json)。
+
+## 正极候选的实际模型静态审计入口（5847565就绪，未执行）
+
+复用现有failure-equations库、CLI和Slurm；显式`--positive-current-audit`，同一合同positive_current_candidate.actual_model_audit登记新范围。wetted builder/forward仅在显式True时替换正极，默认False保留原调用。入口先核验独立批准/预算，再验证版本、6输入/6源码及50份历史运行源（5个明确漂移），最后检查计算节点；未批准时拒绝，不构造模型或写科学输出。
+
+拟在CPUcompute/c10/4CPU/1h下将原四步实验和候选各重建一次，静态比较39359同一返回行。重建包含现有参数键检查、基座及wetted工厂、参数处理/离散化；源码调用链预计每例4次DFN factory构造，未实测。运行报告将记录实际unique-step模型数。检查185→180、剩余StateVector依赖、RHS与保留g行，以及jtot别名/total-average/正比表面积；不改返回行，不将其续接，不引入差值验收容差。单点比较不等于全域证明。
+
+180项相关检查、Python/Slurm语法和c10真实只读预检通过（DFN构造被拦截，尝试数0）；原生编译/实际DFN构造/评价/积分/IC/训练均为0。正式预算未批准；实际结果目录将按Slurm job ID生成，当前不创建或链接尚不存在的目录。源码/输入指纹和验证见[统一准备记录](native_error_test_readiness.json)。

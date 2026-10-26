@@ -132,3 +132,5 @@ NLS观察的39310版本已完成实际编译/同call记录，但REST1仍失败�
 当前rate拒绝观测复用原判据的m、norm/rate/threshold/tol，delta与ewt各≤512；不额外计算norm/残差。内部尝试首轮清除旧记录，IDANls返回后解绑，仅raw902且回调/外层迭代号匹配时随同call终态输出。读取器保留旧记录兼容，输出不构成Newton态重建或物理通过。代码/组件及只读输入验证已完成；独立39359已完成实际编译/加载和同call rate记录，REST1仍失败且预算关闭；正极jtot的范数贡献不构成物理根因或模型验收。
 
 `joule_mj1_positive_current.py`是已批准开发的实验性正极jtot局部消元组件：只适用登记的零正极SEI/析锂、单正极相/粒径、对称BV范围；本地options副本不改global/负极。只重建两个原jtot状态输出别名，既有total-average定义保持。状态投影只删除指定辅助变量，其他宽度/scale/reference和源索引必须一一保持；接受态资格由外层合同独立核验。组件测试使用符号子模型和合成185→180数据并拦截DFN构造；实际DFN结构/等价与继续仿真均未验收，不接默认forward。
+
+正极候选静态比较复用`joule_mj1_failure_equations.py::audit_positive_current_candidate`，只接收已构建模型和既有返回行；其调用须实际审计预算，当前仅Fake验证。wetted builder/forward的positive_current_candidate默认False，只在显式True且build_model前替换正极。比较器核验行序、StateVector依赖和按源索引投影，再描述RHS/保留g/登记输出差异，不恢复失败态、不宣称全域等价。

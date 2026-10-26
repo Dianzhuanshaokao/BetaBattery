@@ -1,6 +1,6 @@
 {
   "kind": "cell_1_native_error_test_observer_readiness",
-  "status": "positive_current_component_ready;39359_and_all_historical_budgets_closed",
+  "status": "positive_current_static_audit_code_ready;execution_unapproved;historical_budgets_closed",
   "method_approval": "explicit user approval call_01b7f0b8464b48dfa085111dad049027,2026-10-25 Asia/Shanghai",
   "contract": "configs/joule_mj1_7d_native_error_test.json",
   "source_verification": {
@@ -1032,8 +1032,8 @@
     "component_source": "src/degradation/joule_mj1_positive_current.py",
     "component_source_sha256": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
     "component_tests": "tests/test_joule_mj1_positive_current.py",
-    "component_tests_sha256": "4f1f6fee9522eefe60e2818f28a9e58ab348f1c88ad62c15500325694d04b895",
-    "component_checks_passed": 21,
+    "component_tests_sha256": "ec97e052ecb5ca298b9340e87c3884b3cc6005b7249b73f5e11dc6d64dac22ec",
+    "component_checks_passed": 25,
     "RED_GREEN": {
       "missing_module_in_pp_before_implementation": true,
       "inherited_total_average_output_RED_then_preserved": true,
@@ -1071,7 +1071,7 @@
       "remaining DAE equivalence and correctly re-computed positive outputs",
       "independent numerical execution approval before any trajectory test"
     ],
-    "actual_audit_entry_status": "planned_not_implemented",
+    "actual_audit_entry_status": "code_ready_execution_unapproved",
     "retention": {
       "decision": "Keep one experimental component and its active formal tests;no new directory or temporary source copy;old runs and libraries retained unchanged",
       "files": [
@@ -1091,5 +1091,127 @@
       "layout_checks_passed": 3
     },
     "implementation_commit": "4df95bf"
+  },
+  "positive_current_actual_audit_readiness": {
+    "method_basis": "approved positive auxiliary-current candidate development;actual DFN audit budget remains unapproved",
+    "execution_approved": false,
+    "entry": "scripts/joule_mj1_7d_failure_equations.py --positive-current-audit",
+    "slurm_mode": "slurm/joule_mj1_7d_failure_equations.sbatch CONFIG OUTPUT_ROOT positive_current_audit",
+    "source_sha256": {
+      "scripts/joule_mj1_7d_failure_equations.py": "9b6316c2f33408cece0ed00b1a911700142a0a012b34646de90e4d3fd9cbe503",
+      "src/degradation/joule_mj1_failure_equations.py": "65596ccbd8a975a1f7d8916f15f8bbb135486f8970b2a56e4a631a4dfb8274a2",
+      "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
+      "src/degradation/joule_mj1_wetted_domain.py": "ebe81f9033079c8c003f44d3a3e5444ef1d20c1fab42acab91016e2575efab12",
+      "src/degradation/joule_mj1_wetted_domain_forward.py": "2ab1bbbcf3a71428fcf61e9800b2d395759e9e18c4425bf999e0b3344e5d4c0a",
+      "slurm/joule_mj1_7d_failure_equations.sbatch": "7b03fff1c70dc6f539b1571a7e6aa60cd1b3f9f921ec90952a6ad8c7557a27cf"
+    },
+    "input_bindings": {
+      "reference_equation_contract": {
+        "path": "configs/joule_mj1_7d_failure_equations.json",
+        "sha256": "548395a6e5f83e71fff799d54d91fc66063b5788030fef14bfde8c242e760f94"
+      },
+      "source_summary": {
+        "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/capture/summary.json",
+        "sha256": "c1460a9468edfcff4bcfacc788f7687bb941779980e3f08f3a3e1ece1f3d87bd"
+      },
+      "source_manifest": {
+        "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/capture/source_manifest.json",
+        "sha256": "820f747d11f1b3bda8608e97e2c2666f4d81ab4b36272535a00fda62718f684e"
+      },
+      "failure_context": {
+        "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/capture/idaklu_failure_context.json",
+        "sha256": "072993a6b3d99edafe3180690c70e183f3251ec736a2eaddca7acfdf0386bd1d"
+      },
+      "terminal_audit": {
+        "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/terminal_audit.json",
+        "sha256": "5eac91768ebf6200df517bca3ce9dda02f4b68d989002b3f321c616e0ea4dd86"
+      },
+      "source_audit": {
+        "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/positive_current_source_audit.json",
+        "sha256": "4e4212de2dd74f2c64c710761fa657c99d5b675053fd6e739e597f589cc81349"
+      }
+    },
+    "explicit_source_drift_paths": [
+      "scripts/joule_mj1_7d_rpt_diagnostic.py",
+      "src/degradation/joule_mj1_7d_comparison.py",
+      "src/degradation/joule_mj1_idaklu_diagnostic.py",
+      "src/degradation/joule_mj1_wetted_domain.py",
+      "src/degradation/joule_mj1_wetted_domain_forward.py"
+    ],
+    "proposed_resources": {
+      "partition": "CPUcompute",
+      "node": "c10",
+      "cpus": 4,
+      "time_limit": "01:00:00",
+      "requeue": false
+    },
+    "proposed_scope": {
+      "reconstruction_attempts": 2,
+      "original_batch_steps_per_case": 4,
+      "case_comparison_attempts": 1,
+      "saved_rows": 1,
+      "expected_removed_states": 5,
+      "ode_solves": 0,
+      "algebraic_solves": 0,
+      "consistent_initialisation_solves": 0,
+      "rpt_batch_attempts": 0,
+      "m_cycle_attempts": 0,
+      "native_compilations": 0,
+      "retry_or_replacement_attempts": 0,
+      "training": 0
+    },
+    "constructor_scope": "source inspection finds4DFN factory constructions per_reconstruct/8perpair;not runtime-observed. Budget unit is two fixed four-step experiment reconstructions including their required factory/parameter/discretisation work.",
+    "report_scope": [
+      "baseline metadata matched to39359",
+      "all non-positive-jtot states/scales/references mapped by index",
+      "differential/algebraic partition and concatenated row order",
+      "remaining equation StateVector dependency closure",
+      "same returned-row RHS/retainedg comparison",
+      "computed positivejtot alias versus original main current",
+      "original applied-current/area total-average output",
+      "strictly positive positive-electrode surface area at this row"
+    ],
+    "scientific_limits": [
+      "saved failure return row is static input only,not an accepted continuation",
+      "no tolerance introduced for differences;exact flags and descriptive differences only",
+      "pointwise agreement is not full-domain equivalence",
+      "no production switch or laterM released"
+    ],
+    "tests": {
+      "related_component_library_CLI_checks_passed": 180,
+      "new_CLI_RED_cases": 3,
+      "new_plumbing_RED_cases": 4,
+      "shell_syntax_passed": true,
+      "Python_syntax_passed": true
+    },
+    "actual_readonly_preflight": {
+      "node": "c10",
+      "status": "passed",
+      "historical_runtime_sources": 50,
+      "audit_source_files": 6,
+      "explicit_current_source_drifts": 5,
+      "DFN_constructor_attempts": 0,
+      "write_probe": "passed_and_removed",
+      "free_bytes": 22663840923648
+    },
+    "unapproved_CLI": {
+      "returncode": 1,
+      "exception": "actual_model_audit_approved requires an independent budget",
+      "output_created": false
+    },
+    "scope_performed_this_phase": {
+      "actual_DFN_construction": 0,
+      "actual_parameter_processing_or_discretisation": 0,
+      "actual_equation_evaluations": 0,
+      "integration_or_IC_solves": 0,
+      "native_compilation": 0,
+      "training": 0
+    },
+    "retention": "Reuse existing library/CLI/Slurm and active tests. No new directory/runtime output created. One temporary /tmp import profile removed;all historic runs retained.",
+    "documentation_validation": {
+      "local_links_checked": 352,
+      "diff_check_passed": true
+    },
+    "implementation_commit": "5847565"
   }
 }
