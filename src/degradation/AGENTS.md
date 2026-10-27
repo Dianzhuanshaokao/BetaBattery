@@ -146,3 +146,5 @@ NLS观察的39310版本已完成实际编译/同call记录，但REST1仍失败�
 39400现已实际捕获当前180维失败返回行y/yp并关闭预算。它只确认public Solution.flag及末返回点，未取得被拒绝trial的主误差估计/权重或独立native返回身份；不从代数yp/raw量级推断根因。既有私有原生观察器若复用仍须显式新运行预算与加载来源记录，默认生产环境不变。
 
 固定batch11私有误差观察仅复用`error_test_snapshot`既有接口及39302CPP/39359IDAS，不改C/C++、模型或solver配方。它在主误差拒绝、IDARestore之前保存ee/ewt/id/ck/time/h/order，再按同native终态callID资格输出；不支持quad/sensitivity保持明确。preflight文件SHA不等于当前加载映射或实际180-state采集；私有输出不证明public39400失败必现、全域等价或物理根因。原环境和production选择不变。
+
+39408原生上下文的native0/outer−3，经对应CPP源与默认滑窗0/0设置核对，属于私有返回时间不再前进保护；其main-state EE是同call内局部拒绝，不是terminalnativeFAIL。normalizer原本已验证captured_solve_call_id与solve_call_id相等，现仅将该ID显式保留输出，不改capture资格、算法或旧JSON；不得从局部排名直接推导物理根因。
