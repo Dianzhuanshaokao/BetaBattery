@@ -288,3 +288,9 @@ bridge/boundary要求显式模型V_Li；forward与旧transport调用者均传入
 ## 39394：统一尾段batch11失败，预算关闭
 
 [39394结果](positive_current_tail/39394/README.md)登记c10/4CPU、FAILED/1:0、38秒：11批/42步接受，batch11名义SOC65%前三步完成，最后REST2 IDA_ERR_FAIL；0整段完成/M/重试。最后接受batch10的180维检查点经loader只读核验，210条已接受曲线均有限。原始1.07MB summary、11份原生态及NPZ/日志本机保留；Git只选14KB紧凑审计、manifest/终态/读取核验。现有日志没有原生y/yp返回上下文，不能确定物理根因。下一步复用既有512项有界y/yp读取到固定batch11，数值须新独立预算。
+
+## 固定batch11返回态观察（7e5dca9就绪，执行未批）
+
+[阶段入口](positive_current_tail/failure_context/README.md)复用已有IDAKLU有界y/yp方法，从39394接受batch10单独执行batch11四步，保持candidate/原式OCP/原36选项与金属体积账/门；不是从失败REST2内部态续算。174项诊断+3项文档检查通过（新mode先8项RED后GREEN），c10只读6新工件/1观察recipe/8代码/13历史solver输入及空solver36选项通过，0新DFN/原生态读取/积分/IC。
+
+新子块`rpt_failure_context.execution_approved=false`，0整段RPT/M，独立预算未批准；源39394的预算保持关闭。历史39065只为旧solver证据hash，不作为实际checkpoint；manifest独立登记目标39394。详情见[统一准备记录](native_error_test_readiness.json)。

@@ -1,6 +1,6 @@
 {
   "kind": "cell_1_native_error_test_observer_readiness",
-  "status": "uniform_rpt100_tail39394_failed_batch11_budget_closed",
+  "status": "fixed_rpt_batch11_context_code_ready;execution_unapproved;39394_budget_closed",
   "method_approval": "explicit user approval call_01b7f0b8464b48dfa085111dad049027,2026-10-25 Asia/Shanghai",
   "contract": "configs/joule_mj1_7d_native_error_test.json",
   "source_verification": {
@@ -640,7 +640,7 @@
   },
   "last_RPT_capture_terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39303/terminal_audit.json",
   "next_method_decision": {
-    "status": "existing_observation_method_reuse_code_preparation",
+    "status": "existing_approved_observer_reused_code_ready_execution_unapproved",
     "purpose": "fixed39394_batch10_to_batch11_returned_state_context",
     "basis": "Reuse approved IDAKLU derivative-context observer;no scientific/model/solver/instrumentation-semantic change. Only a fixed accepted-source/target selection and existing candidate/capture flags.",
     "scope": "Prepare one diagnostic batch11 from accepted39394 batch10;four steps including original IC,0protocol/M. New execution budget required after readiness.",
@@ -1630,6 +1630,113 @@
       "artifacts_SHA256": "matched",
       "all210_saved_accepted_arrays": "finite",
       "original_summary": "retained local unchanged"
+    }
+  },
+  "rpt_tail_failure_context_readiness": {
+    "status": "ready_execution_unapproved",
+    "implementation_commit": "7e5dca9",
+    "entry": "scripts/joule_mj1_7d_rpt_diagnostic.py --rpt-tail-failure-context",
+    "contract_subblock": "positive_current_candidate.rpt_failure_context",
+    "slurm_mode": "slurm/joule_mj1_7d_rpt_diagnostic.sbatch CONFIG OUTPUT_ROOT rpt_tail_failure_context",
+    "method_basis": "Reuse already approved closed39262 IDAKLU same-call bounded lastreturned y/yp observer;only fixed accepted-source/target selection changed. No model,solver,prior,physical-gate,observer semantic or native API change.",
+    "observer_recipe_contract": "configs/joule_mj1_7d_rpt_derivative_context.json",
+    "observer_recipe_sha256": "f291dcd0130d5d440a597765cd4ea09d38659edfac7ba138f897c258aa81d56c",
+    "current_source_sha256": {
+      "scripts/joule_mj1_7d_rpt_diagnostic.py": "9b7c3e039313e2107c915424c0b297c9597933923434e0b3980db1d34195df5d",
+      "slurm/joule_mj1_7d_rpt_diagnostic.sbatch": "d7c3108c35526df4e2a16a9b877c66603cc53d3380f80ecd5168c12b3e2e3b00",
+      "src/degradation/joule_mj1_checkpoint.py": "1e17f430a40e12d8ca85b64be2567335944cc7df963db3c3766d8616f55b5a2c",
+      "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
+      "src/degradation/joule_mj1_wetted_domain.py": "ebe81f9033079c8c003f44d3a3e5444ef1d20c1fab42acab91016e2575efab12",
+      "src/degradation/joule_mj1_wetted_domain_forward.py": "582df8b7b475ad48b18c0c23f9c11caef8c87acc510abc93d4a7c1ddd3f8e8ba",
+      "src/degradation/joule_mj1_dryout_bridge.py": "545d4d5ac3bd64a1cc90ad512731184184c8a8cb4ec76082fe60e81051dcb581",
+      "src/degradation/joule_mj1_wetted_domain_boundary.py": "9294e9d3c823a6b40d334e88afccf57cf03cbca0e847686e44fda454cee0332b"
+    },
+    "source_artifact_sha256": {
+      "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39394/summary.json": "05fc094f94155c8f23d337dc789b8630d0769430ab40029335ecedb366f363ae",
+      "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39394/source_manifest.json": "baeebf6b57b7aad737e205a3f2a53b71eb46679b110385630ef0cbe77fd2e982",
+      "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39394/terminal_audit.json": "4e9f0e0712d05149b1e8a4433b50ad75e4a4f290933ee805dc27740b8dbd5bbb",
+      "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39394/run_audit.json": "256b91d004abf530981c0395580d61accc92f3b38a67430870a8fab09fe266c2",
+      "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39394/checkpoint_read_audit.json": "cc2bd74f1f5c8bb828e26eabc992f03452bc731f702b3997c8a1c28b7d52af9d",
+      "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39394/rpt100_batch_10_state.pkl": "cad82fce15a3a8d1e0bbedc995c4d13256775f730c7acb7dcbe6223284b39002"
+    },
+    "execution_approved": false,
+    "red": {
+      "command": "pytest -q tests/test_joule_mj1_7d_rpt_diagnostic.py -k rpt_tail_failure_context",
+      "before_implementation_failed": 8,
+      "basis": "unrecognized CLI flag/missing resolver-evidence helpers/Slurm mode before implementation"
+    },
+    "green": {
+      "diagnostic_checks_passed": 174,
+      "document_layout_checks_passed": 3,
+      "total_checks_passed": 177,
+      "new_mode_checks_passed": 8,
+      "python_syntax": "passed",
+      "slurm_bash_syntax": "passed",
+      "diff_check": "passed"
+    },
+    "critical_scope_checks": [
+      "unapproved before source/runtime/checkpoint/output",
+      "source39394 closed/acceptedbatch10/failedbatch11 and all artifact hashes match",
+      "current posterior/observation hashes equal39394",
+      "actual checkpoint loader receives only accepted39394 batch10,not39065 or a failed partial state",
+      "one candidate batch11 four steps,original OCP/solver/metal-volume ledger/gates",
+      "failed raw y/yp publication retains original failure,no failed state save/retry",
+      "accepted batch requires all4 steps and still releases no full-tail/M",
+      "old0-to1 modes keep original scope"
+    ],
+    "readonly_c10_preflight": {
+      "scope": "in-memory authorization fixture for reader/JSON/hash/empty solver only;main not invoked,real file unchanged",
+      "historical_solver_inputs_checked": 13,
+      "new_source_artifact_files_checked": 6,
+      "observer_recipe_contracts_checked": 1,
+      "current_source_bindings": 8,
+      "source_batch_index": 10,
+      "target_batch_index": 11,
+      "solver_options": 36,
+      "nonlinear_convergence_coefficient": 0.33,
+      "rtol": 1e-07,
+      "atol": 1e-12,
+      "DFN_constructor_attempts": 0,
+      "checkpoint_deserialisations": 0,
+      "integration_or_IC_solves": 0,
+      "on_disk_execution_approved": false,
+      "config_sha256": "7207422c6e8929874e7dc673d9bc254532545ba6bed8b002e06b7de6a42b2a7f",
+      "write_probe": "removed",
+      "free_bytes": 22634509107200,
+      "actual_unapproved_CLI": "exit1 ValueError execution_approved;output not created"
+    },
+    "proposed_execution": {
+      "partition": "CPUcompute",
+      "node": "c10",
+      "cpus": 4,
+      "time_limit": "24:00:00",
+      "requeue": false,
+      "maximum_allocated_core_hours": 96,
+      "maximum_batch_attempts": 1,
+      "maximum_steps": 4,
+      "protocol_attempts": 0,
+      "M": 0,
+      "native_compilations": 0,
+      "training": 0,
+      "retry_or_replacement": 0,
+      "source": "39394 accepted batch10 only;whole batch11 repeats all4 steps under new independent budget,not failedREST2 continuation",
+      "observations": "same original SolverError path then bounded y/yp≤512 at same lastreturned time,no extra solve or equation evaluation"
+    },
+    "scientific_limits": [
+      "no actual new integration/IC or failure return capture yet",
+      "returned row is not failedNewton state/exact failure time/physical acceptance",
+      "no root cause or repair claimed",
+      "acceptance or failure cannot release fullRPT/M",
+      "39394 remains failed/closed;lastaccepted checkpoint and raw data unchanged"
+    ],
+    "retention": {
+      "new_directory": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/failure_context",
+      "contents": "stageREADME only,job dirs await future numeric approval",
+      "temporary_probes": "removed;unapproved output never created",
+      "formal_code_tests": "retained active",
+      "source39394": "rawsummary/11states/NPZ/logs local;compact reports selected forGit",
+      "root_user_compression": "preserved unstaged",
+      "unrelated_claude": "untouched"
     }
   }
 }
