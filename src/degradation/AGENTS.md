@@ -144,3 +144,5 @@ NLS观察的39310版本已完成实际编译/同call记录，但REST1仍失败�
 统一尾段39394的batch11失败观察仅复用现有`capture_idaklu_failure_context=True`和同调用lastreturned y/yp≤512语义。新CLI模式`--rpt-tail-failure-context`从SHA绑定39394接受batch10加载状态，原模型/solver/门和candidate/V_Li账不变；旧39065输入只作39262 solver历史证据校验，目标checkpoint来源独立登记。该接线未新增observer/物理方法或原生接口，代码/替身与只读核验不授权新积分；失败返回行不是可续接态。
 
 39400现已实际捕获当前180维失败返回行y/yp并关闭预算。它只确认public Solution.flag及末返回点，未取得被拒绝trial的主误差估计/权重或独立native返回身份；不从代数yp/raw量级推断根因。既有私有原生观察器若复用仍须显式新运行预算与加载来源记录，默认生产环境不变。
+
+固定batch11私有误差观察仅复用`error_test_snapshot`既有接口及39302CPP/39359IDAS，不改C/C++、模型或solver配方。它在主误差拒绝、IDARestore之前保存ee/ewt/id/ck/time/h/order，再按同native终态callID资格输出；不支持quad/sensitivity保持明确。preflight文件SHA不等于当前加载映射或实际180-state采集；私有输出不证明public39400失败必现、全域等价或物理根因。原环境和production选择不变。

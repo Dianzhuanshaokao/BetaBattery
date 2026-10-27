@@ -148,6 +148,26 @@ RPT_TAIL_FAILURE_CONTEXT_SOURCE_CODE = (
     "src/degradation/joule_mj1_dryout_bridge.py",
     "src/degradation/joule_mj1_wetted_domain_boundary.py",
 )
+RPT_TAIL_NATIVE_ERROR_TEST_PURPOSE = "cell_1_positive_current_rpt_native_error_test"
+RPT_TAIL_NATIVE_ERROR_TEST_SOURCE_CONTEXT = "positive_current_candidate.rpt_failure_context"
+RPT_TAIL_NATIVE_ERROR_TEST_RUN = (
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/"
+    "dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359"
+)
+RPT_TAIL_NATIVE_ERROR_TEST_ARTIFACTS = {
+    "nls_build_manifest": f"{RPT_TAIL_NATIVE_ERROR_TEST_RUN}/build_manifest.json",
+    "nls_import_check": f"{RPT_TAIL_NATIVE_ERROR_TEST_RUN}/logs/import_check.json",
+    "nls_terminal_audit": f"{RPT_TAIL_NATIVE_ERROR_TEST_RUN}/terminal_audit.json",
+    "public_reference_report": (
+        "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/"
+        "dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/"
+        "failure_context/39400/terminal_audit.json"
+    ),
+}
+RPT_TAIL_NATIVE_ERROR_TEST_IDAS_LIBRARY = (
+    f"{RPT_TAIL_NATIVE_ERROR_TEST_RUN}/prefix/lib/libsundials_idas.so.6.3.0"
+)
+_RPT_TAIL_NATIVE_ERROR_TEST_OVERLAY_TOKEN = object()
 METAL_VOLUME_METHOD = "signed_net_plated_dead_times_model_v_li"
 METAL_VOLUME_METHOD_APPROVAL_SOURCE = (
     "Explicit user approval call_25474523d8e14a1da2286c423458a97b"
@@ -455,11 +475,16 @@ def _validate_positive_current_probe_evidence(probe, evidence):
             raise ValueError(f"positive-current terminal artifact binding differs: {filename}")
 
 
-def _rpt_tail_failure_context_config(path):
+def _rpt_tail_failure_context_config(path, block_override=None, *, _native_gate_token=None):
     """Preflight the single source-bound observer mode for accepted batch 10."""
+    if (block_override is not None
+            and _native_gate_token is not _RPT_TAIL_NATIVE_ERROR_TEST_OVERLAY_TOKEN):
+        raise ValueError("RPT tail source overlay requires the verified native error-test gate")
     contract = json.loads(Path(path).read_text(encoding="utf-8"))
     candidate = contract.get("positive_current_candidate")
-    block = candidate.get("rpt_failure_context") if isinstance(candidate, dict) else None
+    block = block_override
+    if block is None:
+        block = candidate.get("rpt_failure_context") if isinstance(candidate, dict) else None
     if not isinstance(block, dict):
         raise ValueError("positive-current RPT failure-context block is missing")
     if type(block.get("execution_approved")) is not bool:
@@ -559,6 +584,291 @@ def _rpt_tail_failure_context_config(path):
     evidence["source_artifact_sha256"] = artifact_sha
     evidence["source_code_sha256"] = code_sha
     return effective, block, evidence
+
+
+def _canonical_json_sha256(value):
+    payload = json.dumps(value, sort_keys=True, separators=(",", ":"),
+        ensure_ascii=False, allow_nan=False).encode("utf-8")
+    import hashlib
+
+    return hashlib.sha256(payload).hexdigest()
+
+
+def _rpt_tail_native_error_test_config(path):
+    """Prepare a private observer overlay without reopening historical budgets."""
+    contract = json.loads(Path(path).read_text(encoding="utf-8"))
+    candidate = contract.get("positive_current_candidate")
+    block = candidate.get("rpt_native_error_test") if isinstance(candidate, dict) else None
+    if not isinstance(block, dict):
+        raise ValueError("RPT tail native error-test block is missing")
+    if type(block.get("execution_approved")) is not bool:
+        raise ValueError("RPT tail native error-test execution_approved must be boolean")
+    if block["execution_approved"] is not True:
+        raise ValueError("RPT tail native error-test execution_approved requires separate authorization")
+    authorization = block.get("authorization")
+    if (not isinstance(authorization, dict)
+            or type(authorization.get("source")) is not str
+            or not authorization["source"].strip()
+            or type(authorization.get("scope")) is not str
+            or not authorization["scope"].strip()):
+        raise ValueError("RPT tail native error-test requires separate authorization")
+    if block.get("budget_consumed") is not False:
+        raise ValueError("RPT tail native error-test budget is consumed")
+
+    if contract.get("purpose") != "cell_1_native_error_test_observer_build":
+        raise ValueError("RPT tail native error-test requires the registered observer contract")
+    source_context = candidate.get("rpt_failure_context")
+    if not isinstance(source_context, dict):
+        raise ValueError("RPT tail native error-test source failure-context is missing")
+    expected = {
+        "purpose": RPT_TAIL_NATIVE_ERROR_TEST_PURPOSE,
+        "source_failure_context": RPT_TAIL_NATIVE_ERROR_TEST_SOURCE_CONTEXT,
+        **RPT_TAIL_NATIVE_ERROR_TEST_ARTIFACTS,
+        "idas_library": RPT_TAIL_NATIVE_ERROR_TEST_IDAS_LIBRARY,
+    }
+    _validate_fixed_fields(block, expected, "RPT tail native error-test")
+    expected_fields = {
+        "purpose", "execution_approved", "authorization", "budget_consumed",
+        "source_failure_context", "source_failure_context_sha256", "source_code_sha256",
+        "public_39400_execution_source_sha256", "idas_library", "idas_library_sha256",
+        *(key for key in RPT_TAIL_NATIVE_ERROR_TEST_ARTIFACTS),
+        *(f"{key}_sha256" for key in RPT_TAIL_NATIVE_ERROR_TEST_ARTIFACTS),
+    }
+    if set(block) != expected_fields:
+        raise ValueError("RPT tail native error-test contract contains missing or unregistered fields")
+    if block.get("source_failure_context_sha256") != _canonical_json_sha256(source_context):
+        raise ValueError("RPT tail native error-test source failure-context SHA differs")
+
+    # Historical public and native runs remain closed. Only this new block can
+    # authorize a future run; these values are never written back to the JSON.
+    capture_contract = contract.get("rpt_capture", {})
+    capture_budget = capture_contract.get("budget_consumed", {})
+    if (capture_contract.get("execution_approved") is not False
+            or capture_budget.get("slurm_job_id") != "39303"
+            or capture_budget.get("state") != "FAILED"
+            or capture_budget.get("unused_steps_reusable") is not False):
+        raise ValueError("historical 39303 native capture budget must remain closed")
+    nls_contract = contract.get("nonlinear_diagnostic", {})
+    nls_budget = nls_contract.get("budget_consumed", {})
+    if (nls_contract.get("execution_approved") is not False
+            or nls_budget.get("slurm_job_id") != "39359"
+            or nls_budget.get("state") != "FAILED"
+            or nls_budget.get("unused_budget_reusable") is not False):
+        raise ValueError("historical 39359 NLS budget must remain closed")
+    build_budget = contract.get("budget_consumed", {})
+    if (contract.get("build_approved") is not False
+            or build_budget.get("slurm_job_id") != "39302"
+            or build_budget.get("state") != "COMPLETED"
+            or build_budget.get("unused_budget_reusable") is not False):
+        raise ValueError("historical 39302 native build budget must remain closed")
+    source_budget = source_context.get("budget_consumed", {})
+    if (source_context.get("execution_approved") is not False
+            or source_budget.get("slurm_job_id") != "39400"
+            or source_budget.get("state") != "FAILED"
+            or source_budget.get("unused_budget_reusable") is not False):
+        raise ValueError("public 39400 source budget must remain closed")
+    old_source_sha = source_context.get("source_code_sha256")
+    if (not isinstance(old_source_sha, dict)
+            or set(old_source_sha) != set(RPT_TAIL_FAILURE_CONTEXT_SOURCE_CODE)
+            or block.get("public_39400_execution_source_sha256") != old_source_sha):
+        raise ValueError("RPT tail native error-test 39400 source SHA record differs")
+
+    source_code_sha = block.get("source_code_sha256")
+    if (not isinstance(source_code_sha, dict)
+            or set(source_code_sha) != set(RPT_TAIL_FAILURE_CONTEXT_SOURCE_CODE)):
+        raise ValueError("RPT tail native error-test source-code SHA bindings differ")
+    for relative in RPT_TAIL_FAILURE_CONTEXT_SOURCE_CODE:
+        digest = source_code_sha.get(relative)
+        target = PROJECT_ROOT / relative
+        if not _is_sha256(digest) or _sha256(target) != digest:
+            raise ValueError(f"RPT tail native error-test source-code SHA differs: {relative}")
+
+    artifact_paths = {
+        **RPT_TAIL_NATIVE_ERROR_TEST_ARTIFACTS,
+        "idas_library": RPT_TAIL_NATIVE_ERROR_TEST_IDAS_LIBRARY,
+    }
+    loaded = {}
+    for key, relative in artifact_paths.items():
+        digest = block.get(f"{key}_sha256")
+        target = PROJECT_ROOT / relative
+        if not _is_sha256(digest) or _sha256(target) != digest:
+            raise ValueError(f"RPT tail native error-test artifact SHA differs: {relative}")
+        if key != "idas_library":
+            loaded[key] = json.loads(target.read_text(encoding="utf-8"))
+
+    # Let the existing batch10 source gate consume a narrowly scoped in-memory
+    # approval overlay; the closed 39400 block itself is preserved unchanged.
+    source_overlay = dict(source_context)
+    source_overlay.update(
+        execution_approved=True, authorization=authorization, budget_consumed=False,
+        source_code_sha256=source_code_sha,
+    )
+    effective, source_overlay, source_evidence = _rpt_tail_failure_context_config(
+        path, block_override=source_overlay,
+        _native_gate_token=_RPT_TAIL_NATIVE_ERROR_TEST_OVERLAY_TOKEN)
+
+    # Reuse the verified 39302 extension inputs, while binding this process to
+    # the already-built 39359 IDAS library. No build or import check is run here.
+    effective_root = dict(contract)
+    capture_overlay = dict(capture_contract)
+    capture_overlay.update(
+        execution_approved=True, authorization=authorization, budget_consumed=False,
+        diagnostic_source_sha256=source_code_sha["scripts/joule_mj1_7d_rpt_diagnostic.py"],
+        slurm_source_sha256=source_code_sha["slurm/joule_mj1_7d_rpt_diagnostic.sbatch"],
+    )
+    effective_root["rpt_capture"] = capture_overlay
+    effective, capture, backend_evidence, import_check = _native_error_test_inputs(effective_root)
+    _validate_rpt_tail_native_error_test_evidence(
+        block, source_context, capture, loaded)
+
+    imported_environment = dict(import_check.get("environment", {}))
+    old_ld_library_path = imported_environment.get("LD_LIBRARY_PATH")
+    if not isinstance(old_ld_library_path, str) or not old_ld_library_path:
+        raise ValueError("39302 import report has no frozen LD_LIBRARY_PATH")
+    idas_path = (PROJECT_ROOT / block["idas_library"]).resolve()
+    import_check = {**import_check, "environment": imported_environment}
+    import_check["environment"]["LD_LIBRARY_PATH"] = os.pathsep.join(
+        (str(idas_path.parent), old_ld_library_path))
+    base_manifest = json.loads((PROJECT_ROOT / capture["build_manifest"]).read_text(
+        encoding="utf-8"))
+    old_prefix = (PROJECT_ROOT / capture["native_build_root"] / "prefix/lib").resolve()
+    reused = [str(Path(row["path"]).resolve())
+        for row in base_manifest["dependency_libraries"]
+        if Path(row["path"]).resolve().is_relative_to(old_prefix)
+        and not Path(row["path"]).name.startswith("libsundials_idas.")]
+    provenance = {
+        "purpose": RPT_TAIL_NATIVE_ERROR_TEST_PURPOSE,
+        "new_idas_library": {
+            "path": str(idas_path), "sha256": block["idas_library_sha256"],
+        },
+        "reused_private_libraries": reused,
+        "build_manifest": block["nls_build_manifest"],
+        "build_manifest_sha256": block["nls_build_manifest_sha256"],
+        "wheel_binary_equivalence_verified": False,
+    }
+    backend_evidence.update(
+        rpt_tail_native_error_test={
+            "purpose": RPT_TAIL_NATIVE_ERROR_TEST_PURPOSE,
+            "native_idas_build_manifest": block["nls_build_manifest"],
+            "native_idas_build_manifest_sha256": block["nls_build_manifest_sha256"],
+            "native_idas_import_check_sha256": block["nls_import_check_sha256"],
+            "native_idas_terminal_audit_sha256": block["nls_terminal_audit_sha256"],
+            "native_idas_library": provenance["new_idas_library"],
+            "public_reference_report": block["public_reference_report"],
+            "public_reference_report_sha256": block["public_reference_report_sha256"],
+            "public_39400_execution_source_sha256": block[
+                "public_39400_execution_source_sha256"],
+            "wheel_binary_equivalence_verified": False,
+        })
+    return {
+        "block": block,
+        "config": effective,
+        "source_context": source_overlay,
+        "source_evidence": source_evidence,
+        "capture": capture,
+        "backend_evidence": backend_evidence,
+        "import_check": import_check,
+        "idas_provenance": provenance,
+    }
+
+
+def _validate_rpt_tail_native_error_test_evidence(block, source_context, capture, evidence):
+    build = evidence["nls_build_manifest"]
+    imported = evidence["nls_import_check"]
+    terminal = evidence["nls_terminal_audit"]
+    public = evidence["public_reference_report"]
+    library_path = str((PROJECT_ROOT / block["idas_library"]).resolve())
+    library_sha = block["idas_library_sha256"]
+    old_source_sha = source_context.get("source_code_sha256", {})
+    if (not isinstance(old_source_sha, dict)
+            or set(old_source_sha) != set(RPT_TAIL_FAILURE_CONTEXT_SOURCE_CODE)
+            or block.get("public_39400_execution_source_sha256") != old_source_sha):
+        raise ValueError("RPT tail native error-test 39400 source SHA record differs")
+
+    library = build.get("new_idas_library", {})
+    base_cpp = build.get("base_cpp_extension", {})
+    qualification = build.get("qualification", {})
+    if (build.get("purpose") != "cell_1_native_idas_nonlinear_diagnostic"
+            or build.get("status") != "static_abi_and_import_verified"
+            or build.get("slurm_job_id") != "39359"
+            or build.get("static_abi_audit", {}).get("accepted") is not True
+            or build.get("import_check", {}).get("verified") is not True
+            or build.get("import_check", {}).get("returncode") != 0
+            or library.get("path") != str((PROJECT_ROOT / block["idas_library"]).resolve())
+            or library.get("sha256") != library_sha
+            or base_cpp.get("path") != str((PROJECT_ROOT / capture["native_build_root"]
+                / capture["extension"]).resolve())
+            or base_cpp.get("sha256") != capture["extension_sha256"]
+            or build.get("base_build_manifest_sha256") != capture["build_manifest_sha256"]
+            or qualification.get("solver_api_called") is not False
+            or qualification.get("dfn_builds") != 0
+            or qualification.get("integration_solves") != 0
+            or qualification.get("consistent_initialisation_solves") != 0
+            or qualification.get("training") != 0
+            or qualification.get("wheel_binary_equivalence_verified") is not False
+            or build.get("import_check", {}).get("path") != str(
+                (PROJECT_ROOT / block["nls_import_check"]).resolve())):
+        raise ValueError("39359 IDAS build manifest identity or qualification differs")
+
+    runtime_mapping = imported.get("runtime_mapping", {})
+    expected_maps = {entry.get("name"): entry.get("path")
+        for entry in imported.get("expected_runtime_maps", [])}
+    if (imported.get("status") != "import_property_and_maps_verified"
+            or imported.get("verified") is not True
+            or imported.get("returncode") != 0
+            or imported.get("solver_api_called") is not False
+            or imported.get("physical_acceptance") is not False
+            or runtime_mapping.get("new_idas") is not True
+            or runtime_mapping.get("original_extension") is not True
+            or runtime_mapping.get("original_private_dependencies") is not True
+            or runtime_mapping.get("pp_libstdcxx") is not True
+            or expected_maps.get("new_idas") != library_path
+            or expected_maps.get("original_extension") != str(
+                (PROJECT_ROOT / capture["native_build_root"] / capture["extension"]).resolve())
+            or expected_maps.get("pp_libstdcxx") != str(Path(capture["runtime_cpp"]["path"]).resolve())):
+        raise ValueError("39359 import/runtime-map qualification differs")
+
+    original_cpp = terminal.get("original_CPP", {})
+    terminal_library = terminal.get("new_IDAS_library", {})
+    terminal_scope = terminal.get("stages", {})
+    terminal_runtime = terminal.get("actual_runtime_mapping", {}).get("nonlinear_idas", {})
+    terminal_build_artifact = terminal.get("artifacts", {}).get(
+        block["nls_build_manifest"], {})
+    if (terminal.get("kind") != "IDAS_CTest_rate_rejection_joint_terminal_audit"
+            or terminal.get("slurm_job_id") != "39359"
+            or terminal.get("budget_closed") is not True
+            or terminal.get("unused_budget_reusable") is not False
+            or terminal.get("slurm", {}).get("state") != "FAILED"
+            or terminal.get("slurm", {}).get("exit_code") != "1:0"
+            or terminal.get("slurm", {}).get("node") != "c10"
+            or terminal_scope.get("rpt_batch_attempts") != 1
+            or terminal_scope.get("training") != 0
+            or terminal.get("qualifications", {}).get("wheel_numerical_equivalence_claimed") is not False
+            or terminal.get("qualifications", {}).get("physical_acceptance_checked") is not False
+            or terminal_runtime.get("new_idas_observed") is not True
+            or terminal_runtime.get("original_private_dependencies_observed") is not True
+            or terminal_runtime.get("new_idas_library", {}).get("path") != library_path
+            or terminal_library.get("path") != library_path
+            or terminal_library.get("sha256") != library_sha
+            or terminal_build_artifact.get("sha256") != block["nls_build_manifest_sha256"]
+            or original_cpp.get("path") != str((PROJECT_ROOT / capture["native_build_root"]
+                / capture["extension"]).resolve())
+            or original_cpp.get("sha256") != capture["extension_sha256"]):
+        raise ValueError("39359 terminal audit identity or closed budget differs")
+
+    if (public.get("kind") != "fixed_rpt_batch11_returned_context_terminal_audit"
+            or public.get("slurm_job_id") != "39400"
+            or public.get("budget_closed") is not True
+            or public.get("unused_budget_reusable") is not False
+            or public.get("slurm", {}).get("state") != "FAILED"
+            or public.get("scope", {}).get("rpt_step_attempts") != 4
+            or public.get("scope", {}).get("accepted_batches") != 0
+            or public.get("source_checkpoint", {}).get("job_id") != "39394"
+            or public.get("source_checkpoint", {}).get("batch_index") != 10
+            or public.get("source_checkpoint", {}).get("target_batch_index") != 11
+            or public.get("source_checkpoint", {}).get("failedREST2_state_resumed") is not False
+            or public.get("failure", {}).get("phase") != "rpt100_0p5c_soc_10_rest2"):
+        raise ValueError("public 39400 terminal reference identity or scope differs")
 
 
 def _validate_rpt_tail_failure_context_evidence(block, evidence):
@@ -1787,6 +2097,7 @@ def main(argv=None):
     native_mode.add_argument("--native-nls-diagnostic", action="store_true")
     native_mode.add_argument("--positive-current-probe", action="store_true")
     native_mode.add_argument("--rpt-tail-failure-context", action="store_true")
+    native_mode.add_argument("--rpt-tail-native-error-test", action="store_true")
     parser.add_argument("--idas-build-manifest", type=Path)
     parser.add_argument("--native-log", type=Path)
     args = parser.parse_args(argv)
@@ -1797,7 +2108,27 @@ def main(argv=None):
     positive_current_evidence = None
     rpt_tail_failure_context = None
     rpt_tail_failure_evidence = None
-    if args.rpt_tail_failure_context:
+    rpt_tail_native_error_test = None
+    native_idas_provenance = None
+    if args.rpt_tail_native_error_test:
+        prepared = _rpt_tail_native_error_test_config(args.config)
+        config = prepared["config"]
+        rpt_tail_failure_context = prepared["source_context"]
+        rpt_tail_failure_evidence = prepared["source_evidence"]
+        native_capture = prepared["capture"]
+        native_backend_evidence = prepared["backend_evidence"]
+        import_check = prepared["import_check"]
+        native_idas_provenance = prepared["idas_provenance"]
+        rpt_tail_native_error_test = prepared["block"]
+        _require_compute_job()
+        if os.environ.get("SLURMD_NODENAME") != native_capture["execution_node"]:
+            raise ValueError("RPT tail native error-test requires the approved c10 node")
+        reexec_argv = list(argv) if argv is not None else sys.argv[1:]
+        native_runtime = _activate_native_error_test_runtime(
+            native_capture, import_check, reexec_argv)
+        native_runtime["nonlinear_idas"] = _native_nls_runtime_mapping(
+            native_idas_provenance)
+    elif args.rpt_tail_failure_context:
         config, rpt_tail_failure_context, rpt_tail_failure_evidence = (
             _rpt_tail_failure_context_config(args.config))
         _require_compute_job()
@@ -1829,6 +2160,7 @@ def main(argv=None):
     else:
         config = json.loads(args.config.read_text(encoding="utf-8"))
         _validate_contract(config)
+    rpt_tail_source_mode = args.rpt_tail_failure_context or args.rpt_tail_native_error_test
     if config["purpose"] == OCP_PROBE_PURPOSE:
         if config["execution_approved"] is not True:
             raise ValueError("OCP probe execution_approved requires a separate human authorization")
@@ -1865,16 +2197,17 @@ def main(argv=None):
     if not (output / "README.md").exists():
         (output / "README.md").write_text("# RPT单批诊断\n\n保留步骤观察、时间顺序异常、原生状态及来源；不修复或覆盖时间。\n", encoding="utf-8")
     summary = {"purpose": POSITIVE_CURRENT_PROBE_PURPOSE if args.positive_current_probe else (
+            RPT_TAIL_NATIVE_ERROR_TEST_PURPOSE if args.rpt_tail_native_error_test else (
             RPT_TAIL_FAILURE_CONTEXT_PURPOSE if args.rpt_tail_failure_context else (
                 nls_provenance["purpose"] if nls_provenance else (
-                    native_capture["purpose"] if native_capture else config["purpose"]))),
+                    native_capture["purpose"] if native_capture else config["purpose"])))),
         "status": "initializing", "rpt_batch_attempts": 0,
         "rpt_protocol_attempts": 0, "m_cycle_attempts": 0, "solver_progress": None,
         "time_validation_failure": None, "source_matched": False,
         "parameter_truth_available": False, "verdict_emitted": False,
         "full_rpt_protocol_complete": False, "next_m_cycle": None,
         "attempts": [{"case": "positive_current_candidate" if (
-                args.positive_current_probe or args.rpt_tail_failure_context) else (
+                args.positive_current_probe or rpt_tail_source_mode) else (
             "ocp_candidate" if config["purpose"] == OCP_PROBE_PURPOSE else "base"), "cycles": []}]}
     if is_idaklu:
         summary.update(effective_solver=solver_provenance,
@@ -1900,6 +2233,12 @@ def main(argv=None):
             "wheel_binary_equivalence_verified": False,
             "source_matched": False,
         }
+        if args.rpt_tail_native_error_test:
+            summary["native_error_test_capture"]["native_idas"] = {
+                **native_backend_evidence["rpt_tail_native_error_test"],
+                "runtime_loaded_files": native_runtime["nonlinear_idas"],
+                "wheel_binary_equivalence_verified": False,
+            }
     if nls_provenance:
         summary["native_nls_diagnostic"] = {**nls_provenance,
             "runtime_loaded_files": native_runtime, "record": {"status": "not_observed_yet"}}
@@ -1972,6 +2311,39 @@ def main(argv=None):
             baseline_rpt_batch_attempts=0,
             positive_current_candidate_batch_attempts=1,
         )
+    if args.rpt_tail_native_error_test:
+        block = rpt_tail_native_error_test
+        source = rpt_tail_failure_context
+        summary["rpt_tail_native_error_test"] = {
+            "candidate_model_enabled": True,
+            "source_run": source["source_run"],
+            "source_case_name": source["source_case_name"],
+            "source_completed_cycle": source["source_completed_cycle"],
+            "source_batch_index": source["source_batch_index"],
+            "diagnostic_batch_index": source["diagnostic_batch_index"],
+            "capture_idaklu_failure_context": True,
+            "native_idas_build_manifest_sha256": block["nls_build_manifest_sha256"],
+            "native_idas_import_check_sha256": block["nls_import_check_sha256"],
+            "native_idas_terminal_audit_sha256": block["nls_terminal_audit_sha256"],
+            "native_idas_library": block["idas_library"],
+            "public_reference_report": block["public_reference_report"],
+            "public_reference_report_sha256": block["public_reference_report_sha256"],
+            "public_39400_execution_source_sha256": block[
+                "public_39400_execution_source_sha256"],
+            "source_artifact_sha256": source["source_artifact_sha256"],
+            "source_code_sha256": block["source_code_sha256"],
+            "source_matched": False,
+            "public_39400_failure_reproduced": False,
+            "wheel_binary_equivalence_verified": False,
+            "root_cause_claimed": False,
+            "physical_acceptance_checked": False,
+            "full_rpt_protocol_complete": False,
+            "next_m_cycle": None,
+        }
+        summary["budget_limits"].update(
+            baseline_rpt_batch_attempts=0,
+            positive_current_candidate_batch_attempts=1,
+        )
     path = output / "summary.json"
     def publish(target, payload):
         if is_idaklu:
@@ -1993,7 +2365,7 @@ def main(argv=None):
                 baseline_rpt_batch_attempts=0,
                 candidate_rpt_batch_attempts=summary["candidate_rpt_batch_attempts"],
             )
-        if args.positive_current_probe or args.rpt_tail_failure_context:
+        if args.positive_current_probe or rpt_tail_source_mode:
             manifest["actual_budget_counters"].update(
                 baseline_rpt_batch_attempts=0,
                 positive_current_candidate_batch_attempts=(
@@ -2008,7 +2380,7 @@ def main(argv=None):
         if not is_idaklu:
             import pybamm
         with corrected_spatial_averages():
-            if args.rpt_tail_failure_context:
+            if rpt_tail_source_mode:
                 block = rpt_tail_failure_context
                 source_artifact_sha = block["source_artifact_sha256"]
                 checkpoint = load_coupled_checkpoint(
@@ -2043,7 +2415,7 @@ def main(argv=None):
                         or source.get("source_batch_index") != 0
                         or source.get("full_rpt_protocol_complete") is not False):
                     raise ValueError("positive-current probe loader did not return accepted 39065 batch 0")
-            if args.rpt_tail_failure_context:
+            if rpt_tail_source_mode:
                 source = checkpoint.source_metadata
                 if (source.get("source_slurm_job_id") != "39394"
                         or source.get("source_case") != "positive_current_candidate"
@@ -2056,8 +2428,8 @@ def main(argv=None):
                 parameter_values = _candidate_ocp_parameter_values(pybamm, parameter_values)
             reference = load_cell_1_rpt_reference_voltages(data_root=args.data_root)
             diagnostic_batch_index = (rpt_tail_failure_context["diagnostic_batch_index"]
-                if args.rpt_tail_failure_context else 1)
-            if args.rpt_tail_failure_context:
+                if rpt_tail_source_mode else 1)
+            if rpt_tail_source_mode:
                 source_manifest = rpt_tail_failure_evidence["source_manifest"]
                 if (bundle.get("posterior_sha256") != source_manifest.get("posterior_sha256")
                         or bundle.get("observation_sha256") != source_manifest.get("observation_sha256")):
@@ -2067,7 +2439,7 @@ def main(argv=None):
             if len(batches) <= diagnostic_batch_index:
                 raise ValueError("registered RPT failure-context batch index is outside the protocol plan")
             batch = batches[diagnostic_batch_index]
-            if (args.rpt_tail_failure_context
+            if (rpt_tail_source_mode
                     and batch.get("batch_index") != diagnostic_batch_index):
                 raise ValueError("RPT failure-context plan index differs from its batch identity")
             if batch["kind"] != "pulse_point" or batch["mode_c_rate"] != .5 or len(batch["steps"]) != 4:
@@ -2093,7 +2465,7 @@ def main(argv=None):
                 if config["purpose"] in (
                     IDAKLU_CONTEXT_PURPOSE, IDAKLU_DERIVATIVE_CONTEXT_PURPOSE, OCP_PROBE_PURPOSE,
                 ) else {})
-            if args.positive_current_probe or args.rpt_tail_failure_context:
+            if args.positive_current_probe or rpt_tail_source_mode:
                 diagnostic_options["positive_current_candidate"] = True
             runner = JouleMj1WettedDomainForward(full_parameter_values=parameter_values,
                 log10_7d_parameters=base["seven_d_log10"],
@@ -2109,8 +2481,9 @@ def main(argv=None):
             manifest = json.loads(manifest_path.read_text())
             if args.positive_current_probe:
                 manifest["purpose"] = POSITIVE_CURRENT_PROBE_PURPOSE
-            if args.rpt_tail_failure_context:
-                manifest["purpose"] = RPT_TAIL_FAILURE_CONTEXT_PURPOSE
+            if rpt_tail_source_mode:
+                manifest["purpose"] = (RPT_TAIL_NATIVE_ERROR_TEST_PURPOSE
+                    if args.rpt_tail_native_error_test else RPT_TAIL_FAILURE_CONTEXT_PURPOSE)
             rng = np.random.get_state()
             manifest.update(source_checkpoint=checkpoint.source_metadata,
                 numpy_rng_state_before_batch={"algorithm": rng[0], "keys": rng[1].tolist(),
@@ -2118,17 +2491,22 @@ def main(argv=None):
                 numpy_rng_reset=False,
                 installed_solution_sha256=_sha256(Path(pybamm.__file__).parent / "solvers/solution.py"))
             if native_capture:
+                source_batch_index = rpt_tail_failure_context["source_batch_index"] \
+                    if rpt_tail_source_mode else 0
+                diagnostic_batch_index = rpt_tail_failure_context["diagnostic_batch_index"] \
+                    if rpt_tail_source_mode else 1
                 manifest["native_error_test_capture"] = {
                     **native_backend_evidence,
                     "execution_contract_sha256": _sha256(args.config),
                     "runtime_loaded_files": native_runtime,
                     "observer_environment": "PYBAMMSOLVERS_CAPTURE_IDAS_ERROR_TEST=1",
                     "runtime_dependency_mapping_verified": False,
+                    "private_dependency_mapping_verified": args.rpt_tail_native_error_test,
                     "scope": {
                         "source_completed_cycle": 100,
-                        "source_batch_index": 0,
+                        "source_batch_index": source_batch_index,
                         "rpt_cycle": 100,
-                        "diagnostic_batch_index": 1,
+                        "diagnostic_batch_index": diagnostic_batch_index,
                         "maximum_rpt_batch_attempts": 1,
                         "maximum_rpt_step_attempts": 4,
                         "maximum_rpt_protocol_attempts": 0,
@@ -2213,6 +2591,38 @@ def main(argv=None):
                     "full_rpt_protocol_complete": False,
                     "next_m_cycle": None,
                 }
+            if args.rpt_tail_native_error_test:
+                manifest["rpt_tail_native_error_test"] = {
+                    **summary["rpt_tail_native_error_test"],
+                    "source_failure_context_contract": rpt_tail_native_error_test[
+                        "source_failure_context"],
+                    "source_failure_context_sha256": rpt_tail_native_error_test[
+                        "source_failure_context_sha256"],
+                    "observer_recipe_contract": rpt_tail_failure_context[
+                        "base_derivative_context_contract"],
+                    "observer_recipe_contract_sha256": rpt_tail_failure_context[
+                        "base_derivative_context_contract_sha256"],
+                    "historical_solver_inputs": {
+                        "purpose": config["purpose"],
+                        "historical_recipe_job_id": "39262",
+                        "input_sha256": {key: config[f"{key}_sha256"]
+                            for key in _input_paths_for_config(config)},
+                        "effective_solver": solver_provenance,
+                    },
+                    "target_checkpoint_source": {
+                        **checkpoint.source_metadata,
+                        "source_run": rpt_tail_failure_context["source_run"],
+                        "source_batch_index": rpt_tail_failure_context["source_batch_index"],
+                    },
+                    "maximum_rpt_batch_attempts": 1,
+                    "maximum_rpt_step_attempts": 4,
+                    "maximum_rpt_protocol_attempts": 0,
+                    "maximum_m_cycle_attempts": 0,
+                    "retry_failed_batches": False,
+                    "stop_on_first_failure": True,
+                    "full_rpt_protocol_complete": False,
+                    "next_m_cycle": None,
+                }
             if config["purpose"] == CONTEXT_PURPOSE:
                 manifest["previous_diagnostic_evidence_sha256"] = {
                     relative: _sha256(PROJECT_ROOT / relative) for relative in CONTEXT_INPUTS.values()
@@ -2224,7 +2634,7 @@ def main(argv=None):
             summary.update(status="rpt_batch_running", rpt_batch_attempts=1)
             if config["purpose"] == OCP_PROBE_PURPOSE:
                 summary["candidate_rpt_batch_attempts"] = 1
-            if args.positive_current_probe or args.rpt_tail_failure_context:
+            if args.positive_current_probe or rpt_tail_source_mode:
                 summary["positive_current_candidate_batch_attempts"] = 1
             summary["attempts"][0]["cycles"].append({"batch": batch, "status": "running"})
             update_idaklu_manifest_counters()
@@ -2267,7 +2677,7 @@ def main(argv=None):
                     and record["accepted_for_continuation"] is True
                     and summary["rpt_step_attempts"] != 4):
                 raise RuntimeError("nonlinear probe acceptance requires all four batch steps")
-            if ((args.positive_current_probe or args.rpt_tail_failure_context)
+            if ((args.positive_current_probe or rpt_tail_source_mode)
                     and record["accepted_for_continuation"] is True
                     and summary["rpt_step_attempts"] != 4):
                 raise RuntimeError("positive-current candidate acceptance requires all four batch steps")
@@ -2294,7 +2704,7 @@ def main(argv=None):
                     baseline_rpt_batch_attempts=0,
                     candidate_rpt_batch_attempts=summary["candidate_rpt_batch_attempts"],
                 )
-            if args.positive_current_probe or args.rpt_tail_failure_context:
+            if args.positive_current_probe or rpt_tail_source_mode:
                 manifest["actual_budget_counters"].update(
                     baseline_rpt_batch_attempts=0,
                     positive_current_candidate_batch_attempts=(

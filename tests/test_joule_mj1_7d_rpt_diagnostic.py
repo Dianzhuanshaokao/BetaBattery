@@ -2,6 +2,7 @@
 
 import json
 from contextlib import nullcontext
+import os
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -659,14 +660,16 @@ def test_slurm_native_error_test_mode_loads_mkl_and_isolates_by_job_id():
     assert "module load mkl/2020.4" in script
     assert 'OUTPUT_DIR="${OUTPUT_DIR}/${SLURM_JOB_ID}"' in script
     assert 'MODE_ARGS+=(--native-error-test)' in script
-    assert 'if [[ "$MODE" == "native_error_test" ]]' in script
+    assert ('if [[ "$MODE" == "native_error_test" || '
+        '"$MODE" == "rpt_tail_native_error_test" ]]') in script
 
 
 def test_slurm_positive_current_probe_mode_uses_job_isolation_without_native_mkl():
     script = (module.PROJECT_ROOT / "slurm/joule_mj1_7d_rpt_diagnostic.sbatch").read_text()
     assert 'positive_current_probe)' in script
     assert 'MODE_ARGS+=(--positive-current-probe)' in script
-    assert 'if [[ "$MODE" == "native_error_test" ]]' in script
+    assert ('if [[ "$MODE" == "native_error_test" || '
+        '"$MODE" == "rpt_tail_native_error_test" ]]') in script
     assert 'OUTPUT_DIR="${OUTPUT_DIR}/${SLURM_JOB_ID}"' in script
 
 
@@ -2118,9 +2121,10 @@ def test_rpt_tail_failure_context_rejects_terminal_scope_mismatch():
         module._validate_rpt_tail_failure_context_evidence(block, evidence)
 
 
+@pytest.mark.parametrize("mode", ["public", "native"])
 @pytest.mark.parametrize("step_count,accepted", [(4, True), (3, True), (3, False)])
 def test_rpt_tail_failure_context_uses_only_batch10_checkpoint_for_batch11_and_never_releases_m(
-    tmp_path, monkeypatch, step_count, accepted,
+    tmp_path, monkeypatch, mode, step_count, accepted,
 ):
     fake_package = tmp_path / "fake_pybamm"
     (fake_package / "solvers").mkdir(parents=True)
@@ -2129,8 +2133,63 @@ def test_rpt_tail_failure_context_uses_only_batch10_checkpoint_for_batch11_and_n
         __version__=module.IDAKLU_VERSIONS["pybamm"], __file__=str(fake_package / "__init__.py"),
     )
     monkeypatch.setitem(sys.modules, "pybamm", fake_pybamm)
-    c = rpt_tail_failure_context_contract()
-    config_path = _write_native_error_contract(tmp_path, c)
+    native_prepared = None
+    if mode == "public":
+        c = rpt_tail_failure_context_contract()
+        config_path = _write_native_error_contract(tmp_path, c)
+    else:
+        c = rpt_tail_native_error_test_contract(approved=True)
+        config_path = _write_native_error_contract(tmp_path, c)
+        block = c["positive_current_candidate"]["rpt_native_error_test"]
+        source_context = dict(c["positive_current_candidate"]["rpt_failure_context"])
+        source_context.update(execution_approved=True, authorization=block["authorization"],
+            budget_consumed=False, source_code_sha256=block["source_code_sha256"])
+        source_manifest = json.loads((module.PROJECT_ROOT
+            / source_context["source_manifest"]).read_text(encoding="utf-8"))
+        effective = json.loads((module.PROJECT_ROOT
+            / source_context["base_derivative_context_contract"]).read_text(encoding="utf-8"))
+        effective.update(execution_approved=True,
+            execution_authorization=block["authorization"], budget_consumed=False)
+        capture = dict(c["rpt_capture"])
+        backend_evidence = {
+            "base_derivative_context_contract": capture["base_derivative_context_contract"],
+            "base_derivative_context_contract_sha256": capture[
+                "base_derivative_context_contract_sha256"],
+            "build_manifest_sha256": capture["build_manifest_sha256"],
+            "export_audit_sha256": capture["export_audit_sha256"],
+            "import_check_sha256": capture["import_check_sha256"],
+            "terminal_audit_sha256": capture["terminal_audit_sha256"],
+            "symbol_localization_policy": capture["symbol_localization_policy"],
+            "method": "original OCP, original nonlinear coefficient and frozen IDAKLU options",
+            "rpt_tail_native_error_test": {
+                "purpose": module.RPT_TAIL_NATIVE_ERROR_TEST_PURPOSE,
+                "native_idas_build_manifest_sha256": block["nls_build_manifest_sha256"],
+                "native_idas_import_check_sha256": block["nls_import_check_sha256"],
+                "native_idas_terminal_audit_sha256": block["nls_terminal_audit_sha256"],
+                "native_idas_library": {"path": block["idas_library"],
+                    "sha256": block["idas_library_sha256"]},
+                "public_reference_report": block["public_reference_report"],
+                "public_reference_report_sha256": block["public_reference_report_sha256"],
+                "public_39400_execution_source_sha256": block[
+                    "public_39400_execution_source_sha256"],
+                "wheel_binary_equivalence_verified": False,
+            },
+        }
+        native_prepared = {
+            "block": block, "config": effective, "source_context": source_context,
+            "source_evidence": {"source_manifest": source_manifest},
+            "capture": capture, "backend_evidence": backend_evidence,
+            "import_check": {}, "idas_provenance": {"new_idas_library": {
+                "path": block["idas_library"], "sha256": block["idas_library_sha256"]},
+                "reused_private_libraries": []}, "native_evidence": {},
+        }
+        monkeypatch.setattr(module, "_rpt_tail_native_error_test_config",
+            lambda path: native_prepared)
+        monkeypatch.setattr(module, "_activate_native_error_test_runtime",
+            lambda capture, imported, argv: {"mock_extension_loaded": True})
+        monkeypatch.setattr(module, "_native_nls_runtime_mapping",
+            lambda provenance: {"new_idas_observed": True,
+                "original_private_dependencies_observed": True})
     for key, value in {
         "SLURM_JOB_ID": "mock-job", "SLURM_JOB_PARTITION": "CPUcompute",
         "SLURM_CPUS_PER_TASK": "4", "SLURMD_NODENAME": "c10",
@@ -2201,9 +2260,8 @@ def test_rpt_tail_failure_context_uses_only_batch10_checkpoint_for_batch11_and_n
     monkeypatch.setattr(module, "_save_accepted_response_state", lambda *args: saves.append(args[-1]))
 
     output = tmp_path / "rpt_failure_context"
-    code = module.main([
-        "--config", str(config_path), "--output-dir", str(output), "--rpt-tail-failure-context",
-    ])
+    mode_flag = "--rpt-tail-failure-context" if mode == "public" else "--rpt-tail-native-error-test"
+    code = module.main(["--config", str(config_path), "--output-dir", str(output), mode_flag])
     summary = json.loads((output / "summary.json").read_text(encoding="utf-8"))
     assert len(checkpoint_calls) == len(runner_calls) == 1
     assert checkpoint_calls[0]["source_run"] == TAIL_SOURCE_RUN
@@ -2223,6 +2281,18 @@ def test_rpt_tail_failure_context_uses_only_batch10_checkpoint_for_batch11_and_n
     assert summary["full_rpt_protocol_complete"] is False
     assert summary["next_m_cycle"] is None
     assert summary["attempts"][0]["case"] == "positive_current_candidate"
+    if mode == "native":
+        assert summary["purpose"] == module.RPT_TAIL_NATIVE_ERROR_TEST_PURPOSE
+        assert summary["rpt_tail_native_error_test"]["source_batch_index"] == 10
+        assert summary["rpt_tail_native_error_test"]["diagnostic_batch_index"] == 11
+        assert summary["rpt_tail_native_error_test"]["public_39400_failure_reproduced"] is False
+        assert summary["rpt_tail_native_error_test"]["wheel_binary_equivalence_verified"] is False
+        assert summary["native_error_test_capture"]["native_idas"][
+            "runtime_loaded_files"]["new_idas_observed"] is True
+        manifest = json.loads((output / "source_manifest.json").read_text())
+        capture = manifest["native_error_test_capture"]
+        assert capture["runtime_dependency_mapping_verified"] is False
+        assert capture["private_dependency_mapping_verified"] is True
     if accepted and step_count == 4:
         assert code == 0 and summary["status"] == "diagnostic_batch_accepted"
         assert saves == ["rpt100_batch_11"]
@@ -2243,3 +2313,192 @@ def test_rpt_tail_failure_context_has_a_slurm_mode():
     script = (module.PROJECT_ROOT / "slurm/joule_mj1_7d_rpt_diagnostic.sbatch").read_text()
     assert "--rpt-tail-failure-context" in script
     assert "rpt_tail_failure_context)" in script
+
+
+def _canonical_sha256(value):
+    import hashlib
+
+    payload = json.dumps(value, sort_keys=True, separators=(",", ":"),
+        ensure_ascii=False, allow_nan=False).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
+
+
+NATIVE_IDAS_RUN = (
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/"
+    "dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359"
+)
+PUBLIC_TAIL_FAILURE_RUN = (
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/"
+    "dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/failure_context/39400"
+)
+
+
+def rpt_tail_native_error_test_contract(*, approved=False):
+    c = json.loads((module.PROJECT_ROOT
+        / "configs/joule_mj1_7d_native_error_test.json").read_text(encoding="utf-8"))
+    public_block = c["positive_current_candidate"]["rpt_failure_context"]
+    nls_build = f"{NATIVE_IDAS_RUN}/build_manifest.json"
+    nls_import = f"{NATIVE_IDAS_RUN}/logs/import_check.json"
+    nls_terminal = f"{NATIVE_IDAS_RUN}/terminal_audit.json"
+    idas_library = f"{NATIVE_IDAS_RUN}/prefix/lib/libsundials_idas.so.6.3.0"
+    public_report = f"{PUBLIC_TAIL_FAILURE_RUN}/terminal_audit.json"
+    block = {
+        "purpose": "cell_1_positive_current_rpt_native_error_test",
+        "execution_approved": approved,
+        "authorization": ({"source": "test-only native error-test authorization",
+            "scope": "mock batch11 observer wiring only"} if approved else None),
+        "budget_consumed": False,
+        "source_failure_context": "positive_current_candidate.rpt_failure_context",
+        "source_failure_context_sha256": _canonical_sha256(public_block),
+        "source_code_sha256": {
+            relative: module._sha256(module.PROJECT_ROOT / relative)
+            for relative in TAIL_SOURCE_CODE
+        },
+        "public_39400_execution_source_sha256": public_block["source_code_sha256"],
+        "nls_build_manifest": nls_build,
+        "nls_build_manifest_sha256": module._sha256(module.PROJECT_ROOT / nls_build),
+        "nls_import_check": nls_import,
+        "nls_import_check_sha256": module._sha256(module.PROJECT_ROOT / nls_import),
+        "nls_terminal_audit": nls_terminal,
+        "nls_terminal_audit_sha256": module._sha256(module.PROJECT_ROOT / nls_terminal),
+        "idas_library": idas_library,
+        "idas_library_sha256": module._sha256(module.PROJECT_ROOT / idas_library),
+        "public_reference_report": public_report,
+        "public_reference_report_sha256": module._sha256(module.PROJECT_ROOT / public_report),
+    }
+    c["positive_current_candidate"]["rpt_native_error_test"] = block
+    return c
+
+
+def test_rpt_tail_native_error_test_closed_gate_refuses_before_hashing_or_activation(
+    tmp_path, monkeypatch,
+):
+    path = _write_native_error_contract(
+        tmp_path, rpt_tail_native_error_test_contract(approved=False))
+    monkeypatch.setattr(module, "_sha256",
+        lambda *a, **k: pytest.fail("hashed before native execution approval"))
+    monkeypatch.setattr(module, "_native_error_test_inputs",
+        lambda *a, **k: pytest.fail("private build inputs read before native execution approval"))
+    monkeypatch.setattr(module, "_activate_native_error_test_runtime",
+        lambda *a, **k: pytest.fail("private package activation before native execution approval"))
+    monkeypatch.setattr(module, "_rpt_tail_failure_context_config",
+        lambda *a, **k: pytest.fail("batch10 inputs read before native execution approval"))
+
+    with pytest.raises(ValueError, match="execution_approved"):
+        module._rpt_tail_native_error_test_config(path)
+
+
+def test_rpt_tail_source_block_override_requires_the_native_gate_capability():
+    with pytest.raises(ValueError, match="verified native error-test gate"):
+        module._rpt_tail_failure_context_config("unused.json", block_override={})
+
+
+def _rpt_tail_native_error_evidence(block):
+    return {key: json.loads((module.PROJECT_ROOT / block[key]).read_text(encoding="utf-8"))
+        for key in module.RPT_TAIL_NATIVE_ERROR_TEST_ARTIFACTS
+        if key != "public_reference_report"} | {
+            "public_reference_report": json.loads((module.PROJECT_ROOT
+                / block["public_reference_report"]).read_text(encoding="utf-8"))
+        }
+
+
+def test_rpt_tail_native_error_test_static_evidence_binds_both_closed_jobs():
+    c = rpt_tail_native_error_test_contract(approved=True)
+    block = c["positive_current_candidate"]["rpt_native_error_test"]
+    evidence = _rpt_tail_native_error_evidence(block)
+    capture = c["rpt_capture"]
+    source = c["positive_current_candidate"]["rpt_failure_context"]
+
+    module._validate_rpt_tail_native_error_test_evidence(block, source, capture, evidence)
+
+    evidence["nls_build_manifest"]["slurm_job_id"] = "39358"
+    with pytest.raises(ValueError, match="39359 IDAS build manifest"):
+        module._validate_rpt_tail_native_error_test_evidence(block, source, capture, evidence)
+    evidence["nls_build_manifest"]["slurm_job_id"] = "39359"
+    evidence["nls_terminal_audit"]["new_IDAS_library"]["sha256"] = "0" * 64
+    with pytest.raises(ValueError, match="39359 terminal audit"):
+        module._validate_rpt_tail_native_error_test_evidence(block, source, capture, evidence)
+
+
+def test_rpt_tail_native_error_test_rejects_changed_current_source_or_reopened_history(
+    tmp_path, monkeypatch,
+):
+    c = rpt_tail_native_error_test_contract(approved=True)
+    block = c["positive_current_candidate"]["rpt_native_error_test"]
+    block["source_code_sha256"][TAIL_SOURCE_CODE[0]] = "0" * 64
+    path = _write_native_error_contract(tmp_path, c)
+    with pytest.raises(ValueError, match="source-code SHA differs"):
+        module._rpt_tail_native_error_test_config(path)
+
+    c = rpt_tail_native_error_test_contract(approved=True)
+    c["rpt_capture"]["budget_consumed"]["unused_steps_reusable"] = True
+    path = _write_native_error_contract(tmp_path, c)
+    monkeypatch.setattr(module, "_sha256",
+        lambda *a, **k: pytest.fail("hashed after detecting reopened historical capture budget"))
+    with pytest.raises(ValueError, match="39303 native capture budget must remain closed"):
+        module._rpt_tail_native_error_test_config(path)
+
+
+def test_rpt_tail_native_error_test_adapter_overlays_only_the_new_gate_and_idas_path(
+    tmp_path, monkeypatch,
+):
+    c = rpt_tail_native_error_test_contract(approved=True)
+    path = _write_native_error_contract(tmp_path, c)
+    block = c["positive_current_candidate"]["rpt_native_error_test"]
+    original_source = c["positive_current_candidate"]["rpt_failure_context"]
+    old_capture = c["rpt_capture"]
+    base_path = module.PROJECT_ROOT / module.NATIVE_ERROR_TEST_BASE_CONFIG
+    base = json.loads(base_path.read_text(encoding="utf-8"))
+    effective = dict(base)
+    effective.update(execution_approved=True,
+        execution_authorization=block["authorization"], budget_consumed=False)
+    import_check = json.loads((module.PROJECT_ROOT / old_capture["import_check"]).read_text(
+        encoding="utf-8"))
+    seen = {}
+
+    def base_inputs(effective_root):
+        seen["capture"] = effective_root["rpt_capture"]
+        assert effective_root["rpt_capture"]["execution_approved"] is True
+        assert effective_root["rpt_capture"]["budget_consumed"] is False
+        assert effective_root["rpt_capture"]["diagnostic_source_sha256"] == block[
+            "source_code_sha256"]["scripts/joule_mj1_7d_rpt_diagnostic.py"]
+        assert effective_root["rpt_capture"]["slurm_source_sha256"] == block[
+            "source_code_sha256"]["slurm/joule_mj1_7d_rpt_diagnostic.sbatch"]
+        capture = effective_root["rpt_capture"]
+        evidence = {
+            "base_derivative_context_contract": old_capture["base_derivative_context_contract"],
+            "base_derivative_context_contract_sha256": old_capture[
+                "base_derivative_context_contract_sha256"],
+            "build_manifest_sha256": old_capture["build_manifest_sha256"],
+            "export_audit_sha256": old_capture["export_audit_sha256"],
+            "import_check_sha256": old_capture["import_check_sha256"],
+            "terminal_audit_sha256": old_capture["terminal_audit_sha256"],
+            "symbol_localization_policy": old_capture["symbol_localization_policy"],
+            "method": "original OCP and frozen IDAKLU options",
+        }
+        return effective, capture, evidence, import_check
+
+    monkeypatch.setattr(module, "_native_error_test_inputs", base_inputs)
+    prepared = module._rpt_tail_native_error_test_config(path)
+    assert prepared["config"]["effective_solver"] == base["effective_solver"]
+    assert prepared["source_context"]["source_batch_index"] == 10
+    assert prepared["source_context"]["diagnostic_batch_index"] == 11
+    assert prepared["source_context"]["source_artifact_sha256"] == original_source[
+        "source_artifact_sha256"]
+    expected_ld = os.pathsep.join((
+        str((module.PROJECT_ROOT / block["idas_library"]).resolve().parent),
+        import_check["environment"]["LD_LIBRARY_PATH"],
+    ))
+    assert prepared["import_check"]["environment"]["LD_LIBRARY_PATH"] == expected_ld
+    env = module._native_error_test_environment(prepared["capture"], prepared["import_check"])
+    assert env["LD_LIBRARY_PATH"] == expected_ld
+    assert prepared["idas_provenance"]["wheel_binary_equivalence_verified"] is False
+    assert all("libsundials_idas" not in row
+        for row in prepared["idas_provenance"]["reused_private_libraries"])
+
+
+def test_rpt_tail_native_error_test_has_a_slurm_mode():
+    script = (module.PROJECT_ROOT / "slurm/joule_mj1_7d_rpt_diagnostic.sbatch").read_text()
+    assert "rpt_tail_native_error_test)" in script
+    assert "--rpt-tail-native-error-test" in script
+    assert '"$MODE" == "rpt_tail_native_error_test"' in script
