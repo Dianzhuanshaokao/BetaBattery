@@ -312,3 +312,6 @@ bridge/boundary要求显式模型V_Li；forward与旧transport调用者均传入
 [39408结果](positive_current_tail/failure_context/native_error_test/39408/README.md)登记c10/4CPU、FAILED/1:0、7秒；实际CPP/IDAS/private/ppCpp映射门通过，前三步完成、REST2停止，0接受态/整尾段/M。native最后flag0、outer−3；对应CPP唯一−3赋值和禁用的滑窗guard确认私有`t_prev==t_val`分支，不能把generic文字当native终态错误。
 
 [局部trial](positive_current_tail/failure_context/native_error_test/39408/local_trial_audit.json)复算metric1.44079一致，negativejtot占平方weighted99.999998%、index153占99.860044%，但不是terminalerror-test失败；[源码审计](positive_current_tail/failure_context/native_error_test/39408/cpp_stop_audit.json)确认call1189关联，旧normalizer验证capturedID后省略输出，新reader只补显式元数据。raw y/yp和尾8时间与public39400相同，不声明binary/numeric全域等价或物理根因。下一步拟在当前180模型复用已有state-dependent stableOCP候选，保持原全部误差控制和时钟；新实际评价/积分仍待独立批准。
+## 当前180维模型的稳定OCP组合探针就绪
+
+[唯一阶段入口](positive_current_tail/failure_context/stable_ocp_probe/README.md)由`5d374ff`交付，复用原式常量/稳定动态OCP组件，在39394接受batch10上只拟执行batch11一次四步。217项相关检查和c10只读输入/源/空solver核验通过，0新实际模型评价或积分。新候选选用与独立数值预算尚未批准，门false；保持public IDAKLU及全部原误差控制/时钟/容差/物理门，不启私有运行时。局部jtot排名不证明OCP根因，旧失败不改写，详见[准备记录](native_error_test_readiness.json)。

@@ -7,3 +7,5 @@
 权威子块为`configs/joule_mj1_7d_native_error_test.json`的`positive_current_candidate.rpt_stable_ocp_probe`，薄引用已关闭39400上下文块及11项代码SHA。入口复用`--rpt-tail-stable-ocp`；新执行门false，代码阶段0实际OCP点/DFN/积分/IC/编译/训练。新的数值实验及选用该候选须明确独立批准。
 
 固定最多1批/4步，原IC/映射/完整接受门，0整段RPT/M。失败停止、不调参/修状态时间/重试/旧预算复用；接受也不自动放行完整尾段/M或生产切换。按Slurm job ID隔离，保留必要小报告，原生状态/数组/日志本机保留。既有基线见[39400](../39400/README.md)与[39408](../native_error_test/39408/README.md)，准备记录见[统一索引](../../../native_error_test_readiness.json)。
+
+入口提交`5d374ff`；217项相关检查、Python/Slurm语法、c10只读输入/11源SHA/空public solver36选项和真实未批准拒绝通过。代码准备未执行实际OCP点、DFN评价、检查点反序列化、IC或积分。数值执行门仍为false，拟议独立预算为c10/4CPU/24h/no-requeue，最多96分配核小时。

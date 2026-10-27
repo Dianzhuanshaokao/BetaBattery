@@ -1,6 +1,6 @@
 {
   "kind": "cell_1_native_error_test_observer_readiness",
-  "status": "private39408_cpp_no_time_progress_confirmed_budget_closed",
+  "status": "stable_OCP_180state_batch11_probe_ready_execution_unapproved",
   "method_approval": "explicit user approval call_01b7f0b8464b48dfa085111dad049027,2026-10-25 Asia/Shanghai",
   "contract": "configs/joule_mj1_7d_native_error_test.json",
   "source_verification": {
@@ -640,7 +640,7 @@
   },
   "last_RPT_capture_terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39303/terminal_audit.json",
   "next_method_decision": {
-    "status": "existing_stable_OCP_candidate_reuse_code_preparation_execution_unapproved",
+    "status": "existing_stable_OCP_180state_combination_ready_independent_execution_and_candidate_confirmation_required",
     "purpose": "fixed_batch11_stable_state_dependent_anode_OCP_in180model",
     "basis": "Private recovered local rejection dominated by negativejtot;time no-progress stop confirmed. Existing mathematically equivalent stable negative OCP candidate is available;its applicability/causality here unproven.",
     "scope": "Prepare a disabled installed-public-backend fixedbatch11 probe from39394acceptedbatch10;constantOCP original,state-dependent stable;all error controls/clock/solver options/physical gates unchanged.0new model evaluation/integration until independent approval.",
@@ -1885,5 +1885,67 @@
       "user_root_compression_and_codex_config_deletion": "preserved unstaged",
       "unrelated_claude": "untouched"
     }
+  },
+  "rpt_tail_stable_ocp_probe_readiness": {
+    "code_commit": "5d374ff6d298c928212a26347e51a307275ad3bd",
+    "contract_block": "positive_current_candidate.rpt_stable_ocp_probe",
+    "execution_approved": false,
+    "budget_consumed": false,
+    "contract_sha256": "798797b9cc3c38ef71f2d6af99adfe439ce20d49c7dd7253d500db9f958cc94b",
+    "source_code_sha256": {
+      "scripts/joule_mj1_7d_rpt_diagnostic.py": "7823eae50dcdf4efe16d923b77b83f74a596b4b6b319d09b5547e71e3c1d4c77",
+      "slurm/joule_mj1_7d_rpt_diagnostic.sbatch": "60507db291e330116947edf320ccb4f3edbb795a96915b9aec8843baf85f9174",
+      "src/degradation/joule_mj1_checkpoint.py": "1e17f430a40e12d8ca85b64be2567335944cc7df963db3c3766d8616f55b5a2c",
+      "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
+      "src/degradation/joule_mj1_wetted_domain.py": "ebe81f9033079c8c003f44d3a3e5444ef1d20c1fab42acab91016e2575efab12",
+      "src/degradation/joule_mj1_wetted_domain_forward.py": "582df8b7b475ad48b18c0c23f9c11caef8c87acc510abc93d4a7c1ddd3f8e8ba",
+      "src/degradation/joule_mj1_dryout_bridge.py": "545d4d5ac3bd64a1cc90ad512731184184c8a8cb4ec76082fe60e81051dcb581",
+      "src/degradation/joule_mj1_wetted_domain_boundary.py": "9294e9d3c823a6b40d334e88afccf57cf03cbca0e847686e44fda454cee0332b",
+      "src/degradation/joule_mj1_ocp_expression.py": "6d973ce011673cdbc92ed8251c881dba274ccff176612543c4774cead35af85f",
+      "scripts/joule_mj1_7d_failure_equations.py": "9b6316c2f33408cece0ed00b1a911700142a0a012b34646de90e4d3fd9cbe503",
+      "configs/cell_specs/lg_mj1_spec.py": "4050711abdc0eb02070724551bfe65c72e0468b01c6e60bd84386a21ece49e4e"
+    },
+    "scope": "Reuse registered stable state-dependent negative OCP expression in current 180-state positive-current candidate; constant OCP retains original expression. Installed public backend; no private activation.",
+    "source_checkpoint": "39394 accepted batch10",
+    "target": "whole batch11 once, at most four steps",
+    "verification": {
+      "red": "New CLI flag initially rejected: 1 failed, 183 deselected.",
+      "green": "196 diagnostic + 18 native-reader + 3 documentation tests: 217 passed.",
+      "syntax": "Python compilation and Slurm bash -n passed.",
+      "c10_read_only": "6 source artifacts + 1 closed observer recipe + 13 historical solver inputs + 11 current source SHA verified; empty public IDAKLU constructor matches all 36 options, coefficient 0.33, rtol=1e-7/atol=1e-12.",
+      "actual_unapproved_cli": "exit 1 at execution_approved; scratch/unapproved_stable_ocp_batch11 was not created.",
+      "free_bytes": 22622362402816,
+      "write_probe": "removed",
+      "new_actual_OCP_point_evaluations": 0,
+      "new_DFN_constructions_or_equation_evaluations": 0,
+      "new_checkpoint_deserializations": 0,
+      "new_IC_or_integrations": 0,
+      "new_private_imports_or_builds": 0
+    },
+    "proposed_independent_execution": {
+      "partition": "CPUcompute",
+      "node": "c10",
+      "cpus": 4,
+      "time_limit_hours": 24,
+      "maximum_allocated_core_hours": 96,
+      "requeue": false,
+      "attempts": 1,
+      "maximum_batches": 1,
+      "maximum_steps": 4,
+      "full_RPT": 0,
+      "M": 0,
+      "training": 0,
+      "compilation": 0,
+      "includes": "Original accepted-checkpoint mapping, initial-state audit, calc_ic=true and this batch integration; existing bounded y/yp capture only on original SolverError.",
+      "stop": "First failure stops; no retry, tuning, state/time repair, replacement or historical budget reuse.",
+      "unchanged": "Public IDAKLU 36 options/0.33, rtol=1e-7/atol=1e-12, clock/error control including suppress_alg=false, grid, coefficients, 11D/7D prior and hidden-state assumptions, metal-Li volume ledger, 1e-11 m3 and 2e-9 mol gates."
+    },
+    "limits": [
+      "Local negative-jtot error contribution is not a physical root cause or terminal-native-failure proof.",
+      "Prior 185-state stable-expression candidate failure and nonuniform scalar-grid improvements remain historical evidence.",
+      "Current 180-state combination has not been evaluated or integrated; no repair or numerical-accuracy-equivalence claim.",
+      "Single-batch acceptance would not release full tail, subsequent M or production solver switch."
+    ],
+    "retention": "Keep code, active regression and one stage README; no new simulation arrays or temporary directories created. Historical failure evidence retained unchanged."
   }
 }
