@@ -122,6 +122,32 @@ POSITIVE_CURRENT_PROBE_SOURCE_FILES = (
     "src/degradation/joule_mj1_dryout_bridge.py",
     "src/degradation/joule_mj1_wetted_domain_boundary.py",
 )
+RPT_TAIL_FAILURE_CONTEXT_PURPOSE = "cell_1_positive_current_candidate_rpt_failure_context"
+RPT_TAIL_FAILURE_CONTEXT_BASE_CONTRACT = "configs/joule_mj1_7d_rpt_derivative_context.json"
+RPT_TAIL_FAILURE_CONTEXT_SOURCE_RUN = (
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/"
+    "dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39394"
+)
+RPT_TAIL_FAILURE_CONTEXT_ARTIFACTS = {
+    "source_summary": f"{RPT_TAIL_FAILURE_CONTEXT_SOURCE_RUN}/summary.json",
+    "source_manifest": f"{RPT_TAIL_FAILURE_CONTEXT_SOURCE_RUN}/source_manifest.json",
+    "source_terminal_audit": f"{RPT_TAIL_FAILURE_CONTEXT_SOURCE_RUN}/terminal_audit.json",
+    "source_run_audit": f"{RPT_TAIL_FAILURE_CONTEXT_SOURCE_RUN}/run_audit.json",
+    "source_checkpoint_read_audit": (
+        f"{RPT_TAIL_FAILURE_CONTEXT_SOURCE_RUN}/checkpoint_read_audit.json"
+    ),
+    "source_state": f"{RPT_TAIL_FAILURE_CONTEXT_SOURCE_RUN}/rpt100_batch_10_state.pkl",
+}
+RPT_TAIL_FAILURE_CONTEXT_SOURCE_CODE = (
+    "scripts/joule_mj1_7d_rpt_diagnostic.py",
+    "slurm/joule_mj1_7d_rpt_diagnostic.sbatch",
+    "src/degradation/joule_mj1_checkpoint.py",
+    "src/degradation/joule_mj1_positive_current.py",
+    "src/degradation/joule_mj1_wetted_domain.py",
+    "src/degradation/joule_mj1_wetted_domain_forward.py",
+    "src/degradation/joule_mj1_dryout_bridge.py",
+    "src/degradation/joule_mj1_wetted_domain_boundary.py",
+)
 METAL_VOLUME_METHOD = "signed_net_plated_dead_times_model_v_li"
 METAL_VOLUME_METHOD_APPROVAL_SOURCE = (
     "Explicit user approval call_25474523d8e14a1da2286c423458a97b"
@@ -427,6 +453,272 @@ def _validate_positive_current_probe_evidence(probe, evidence):
                           ("reference_static_manifest", "source_manifest.json")):
         if artifact_sha.get(filename) != probe[f"{key}_sha256"]:
             raise ValueError(f"positive-current terminal artifact binding differs: {filename}")
+
+
+def _rpt_tail_failure_context_config(path):
+    """Preflight the single source-bound observer mode for accepted batch 10."""
+    contract = json.loads(Path(path).read_text(encoding="utf-8"))
+    candidate = contract.get("positive_current_candidate")
+    block = candidate.get("rpt_failure_context") if isinstance(candidate, dict) else None
+    if not isinstance(block, dict):
+        raise ValueError("positive-current RPT failure-context block is missing")
+    if type(block.get("execution_approved")) is not bool:
+        raise ValueError("RPT tail failure-context execution_approved must be boolean")
+    if block["execution_approved"] is not True:
+        raise ValueError("RPT tail failure-context execution_approved requires separate authorization")
+    authorization = block.get("authorization")
+    if (not isinstance(authorization, dict)
+            or type(authorization.get("source")) is not str
+            or not authorization["source"].strip()
+            or type(authorization.get("scope")) is not str
+            or not authorization["scope"].strip()):
+        raise ValueError("RPT tail failure-context requires separate authorization")
+    if block.get("budget_consumed") is not False:
+        raise ValueError("RPT tail failure-context budget is consumed")
+
+    expected = {
+        "purpose": RPT_TAIL_FAILURE_CONTEXT_PURPOSE,
+        "base_derivative_context_contract": RPT_TAIL_FAILURE_CONTEXT_BASE_CONTRACT,
+        "source_run": RPT_TAIL_FAILURE_CONTEXT_SOURCE_RUN,
+        **RPT_TAIL_FAILURE_CONTEXT_ARTIFACTS,
+        "source_case_name": "positive_current_candidate",
+        "source_completed_cycle": 100,
+        "source_batch_index": 10,
+        "rpt_cycle": 100,
+        "diagnostic_batch_index": 11,
+        "maximum_rpt_protocol_attempts": 0,
+        "maximum_rpt_batch_attempts": 1,
+        "maximum_rpt_step_attempts": 4,
+        "maximum_m_cycle_attempts": 0,
+        "retry_failed_batches": False,
+        "stop_on_first_failure": True,
+        "posterior_training_authorized": False,
+        "source_matched": False,
+        "capture_idaklu_failure_context": True,
+        "diagnostic_instrumentation": (
+            "observe_original_idaklu_solver_error_same_native_return_y_and_yp_only"
+        ),
+        "derivative_context_scope": IDAKLU_DERIVATIVE_CONTEXT_SCOPE,
+        "resource_scope": {
+            "partition": "CPUcompute", "cpus_per_task": 4,
+            "job_time_limit": "24:00:00", "requeue": False,
+        },
+    }
+    _validate_fixed_fields(block, expected, "RPT tail failure-context")
+    expected_fields = set(expected) | {
+        "execution_approved", "authorization", "budget_consumed",
+        "base_derivative_context_contract_sha256", "source_artifact_sha256",
+        "source_code_sha256",
+    }
+    if set(block) != expected_fields:
+        raise ValueError("RPT tail failure-context contract contains missing or unregistered fields")
+
+    base_path = PROJECT_ROOT / RPT_TAIL_FAILURE_CONTEXT_BASE_CONTRACT
+    if _sha256(base_path) != block["base_derivative_context_contract_sha256"]:
+        raise ValueError("RPT tail failure-context derivative-context contract SHA differs")
+    base_derivative = json.loads(base_path.read_text(encoding="utf-8"))
+    consumed = base_derivative.get("budget_consumed")
+    if (base_derivative.get("purpose") != IDAKLU_DERIVATIVE_CONTEXT_PURPOSE
+            or base_derivative.get("execution_approved") is not False
+            or not isinstance(consumed, dict)
+            or consumed.get("slurm_job_id") != "39262"
+            or consumed.get("unused_steps_reusable") is not False
+            or base_derivative.get("capture_idaklu_failure_context") is not True
+            or base_derivative.get("derivative_context_scope") != IDAKLU_DERIVATIVE_CONTEXT_SCOPE):
+        raise ValueError("RPT tail failure-context must inherit the closed 39262 observer recipe")
+
+    artifact_sha = block.get("source_artifact_sha256")
+    expected_artifacts = set(RPT_TAIL_FAILURE_CONTEXT_ARTIFACTS.values())
+    if not isinstance(artifact_sha, dict) or set(artifact_sha) != expected_artifacts:
+        raise ValueError("RPT tail failure-context artifact SHA bindings differ")
+    evidence = {}
+    for key, relative in RPT_TAIL_FAILURE_CONTEXT_ARTIFACTS.items():
+        digest = artifact_sha.get(relative)
+        target = PROJECT_ROOT / relative
+        if (not _is_sha256(digest) or _sha256(target) != digest):
+            raise ValueError(f"RPT tail failure-context source artifact SHA differs: {relative}")
+        # The checkpoint is only hashed here. Deserialization happens after this
+        # complete JSON and provenance preflight, through the named loader call.
+        if key != "source_state":
+            evidence[key] = json.loads(target.read_text(encoding="utf-8"))
+
+    code_sha = block.get("source_code_sha256")
+    if not isinstance(code_sha, dict) or set(code_sha) != set(RPT_TAIL_FAILURE_CONTEXT_SOURCE_CODE):
+        raise ValueError("RPT tail failure-context source-code SHA bindings differ")
+    for relative in RPT_TAIL_FAILURE_CONTEXT_SOURCE_CODE:
+        digest = code_sha.get(relative)
+        target = PROJECT_ROOT / relative
+        if not _is_sha256(digest) or _sha256(target) != digest:
+            raise ValueError(f"RPT tail failure-context source-code SHA differs: {relative}")
+
+    _validate_rpt_tail_failure_context_evidence(block, evidence)
+    effective = dict(base_derivative)
+    effective.update(execution_approved=True, execution_authorization=authorization,
+        budget_consumed=False)
+    _validate_idaklu_contract(effective)
+    evidence["source_artifact_sha256"] = artifact_sha
+    evidence["source_code_sha256"] = code_sha
+    return effective, block, evidence
+
+
+def _validate_rpt_tail_failure_context_evidence(block, evidence):
+    """Require the 39394 accepted batch 10 / failed batch 11 lineage."""
+    summary = evidence["source_summary"]
+    manifest = evidence["source_manifest"]
+    terminal = evidence["source_terminal_audit"]
+    run_audit = evidence["source_run_audit"]
+    checkpoint = evidence["source_checkpoint_read_audit"]
+    artifact_sha = block["source_artifact_sha256"]
+    summary_sha = artifact_sha[RPT_TAIL_FAILURE_CONTEXT_ARTIFACTS["source_summary"]]
+    manifest_sha = artifact_sha[RPT_TAIL_FAILURE_CONTEXT_ARTIFACTS["source_manifest"]]
+    state_sha = artifact_sha[RPT_TAIL_FAILURE_CONTEXT_ARTIFACTS["source_state"]]
+
+    if (summary.get("purpose") != "cell_1_positive_current_rpt100_tail"
+            or summary.get("status") != "stopped_at_rpt_failure"
+            or summary.get("rpt_protocol_attempts") != 1
+            or summary.get("accepted_rpt_batches") != 11
+            or summary.get("completed_rpt_steps") != 42
+            or summary.get("m_cycle_attempts") != 0
+            or summary.get("conditioned_prefix_not_simulated") is not True
+            or summary.get("full_rpt_protocol_complete") is not False
+            or summary.get("rpt100_tail_complete") is not False
+            or summary.get("eligible_next_m") is not False
+            or summary.get("m_execution_authorized") is not False):
+        raise ValueError("39394 summary identity or scope differs")
+    attempts = summary.get("attempts")
+    if not isinstance(attempts, list) or len(attempts) != 1:
+        raise ValueError("39394 summary case list differs")
+    attempt = attempts[0]
+    cycles = attempt.get("cycles") if isinstance(attempt, dict) else None
+    if (attempt.get("case") != "positive_current_candidate"
+            or not isinstance(cycles, list) or len(cycles) != 12):
+        raise ValueError("39394 summary does not contain the single candidate tail attempt")
+    accepted = [record for record in cycles if record.get("batch", {}).get("batch_index") == 10]
+    failed = [record for record in cycles if record.get("batch", {}).get("batch_index") == 11]
+    if (len(accepted) != 1 or accepted[0].get("status") != "completed"
+            or accepted[0].get("accepted_for_continuation") is not True
+            or accepted[0].get("continuation_state", {}).get("sha256") != state_sha
+            or accepted[0].get("continuation_state", {}).get("path") != "rpt100_batch_10_state.pkl"
+            or len(accepted[0].get("batch", {}).get("steps", [])) != 4
+            or len(failed) != 1 or failed[0].get("status") != "cycle_solver_failed"
+            or failed[0].get("accepted_for_continuation") is not False
+            or failed[0].get("continuation_state") is not None
+            or failed[0].get("boundary_update") is not None):
+        raise ValueError("39394 accepted/failed batch records differ")
+
+    scope = terminal.get("scope", {})
+    failure = terminal.get("failure", {})
+    last_accepted = terminal.get("last_accepted_checkpoint", {})
+    if (terminal.get("kind") != "uniform_rpt100_tail_terminal_audit"
+            or terminal.get("slurm_job_id") != "39394"
+            or terminal.get("slurm", {}).get("state") != "FAILED"
+            or terminal.get("slurm", {}).get("exit_code") != "1:0"
+            or terminal.get("budget_closed") is not True
+            or terminal.get("unused_budget_reusable") is not False
+            or scope.get("protocol_attempts") != 1
+            or scope.get("attempted_batches") != 12
+            or scope.get("accepted_batches") != 11
+            or scope.get("completed_accepted_steps") != 42
+            or scope.get("completed_events_in_failed_batch") != 3
+            or scope.get("M") != 0
+            or scope.get("native_compilations") != 0
+            or scope.get("retry_or_replacement") != 0
+            or scope.get("training") != 0
+            or failure.get("batch_index") != 11
+            or failure.get("phase") != "rpt100_0p5c_soc_10_rest2"
+            or failure.get("native_returned_y_yp_saved") is not False
+            or failure.get("failed_batch_boundary_accepted") is not False
+            or failure.get("failed_state_saved") is not False
+            or failure.get("physical_root_cause_established") is not False
+            or last_accepted.get("batch_index") != 10
+            or last_accepted.get("path") != "rpt100_batch_10_state.pkl"
+            or last_accepted.get("sha256") != state_sha
+            or last_accepted.get("state_shape") != [180, 1]
+            or last_accepted.get("source_state_all_finite") is not True
+            or last_accepted.get("checkpoint_loader_read_passed") is not True):
+        raise ValueError("39394 terminal audit identity or failure scope differs")
+    qualifications = terminal.get("qualifications", {})
+    if (qualifications.get("source_matched") is not False
+            or qualifications.get("parameter_truth_available") is not False
+            or qualifications.get("verdict_emitted") is not False
+            or qualifications.get("conditioned_prefix_not_simulated") is not True
+            or qualifications.get("rpt100_tail_complete") is not False
+            or qualifications.get("full_RPT_or_next_M_released") is not False
+            or qualifications.get("eligible_next_m") is not False
+            or qualifications.get("production_solver_switched") is not False):
+        raise ValueError("39394 terminal audit qualifications differ")
+
+    if (run_audit.get("kind") != "compact_uniform_rpt100_tail39394_run_audit"
+            or run_audit.get("status") != "stopped_at_rpt_failure"
+            or run_audit.get("source_summary_sha256") != summary_sha
+            or run_audit.get("protocol_attempts") != 1
+            or run_audit.get("attempted_batches") != 12
+            or run_audit.get("accepted_batches") != 11
+            or run_audit.get("completed_accepted_steps") != 42
+            or run_audit.get("completed_steps_in_failed_batch") != 3
+            or run_audit.get("M_attempts") != 0
+            or run_audit.get("failed_batch", {}).get("batch_index") != 11
+            or run_audit.get("failed_batch_accepted") is not False
+            or run_audit.get("native_failure_return_state_available") is not False
+            or run_audit.get("full_rpt_protocol_complete") is not False
+            or run_audit.get("rpt100_tail_complete") is not False
+            or run_audit.get("eligible_next_m") is not False
+            or run_audit.get("m_execution_authorized") is not False):
+        raise ValueError("39394 run audit identity or failure scope differs")
+
+    metadata = checkpoint.get("source_metadata", {})
+    if (checkpoint.get("kind") != "last_accepted39394_batch10_checkpoint_read_audit"
+            or checkpoint.get("source_summary_sha256") != summary_sha
+            or checkpoint.get("source_manifest_sha256") != manifest_sha
+            or checkpoint.get("source_state_sha256") != state_sha
+            or metadata.get("source_run") != RPT_TAIL_FAILURE_CONTEXT_SOURCE_RUN
+            or metadata.get("source_summary") != RPT_TAIL_FAILURE_CONTEXT_ARTIFACTS["source_summary"]
+            or metadata.get("source_manifest") != RPT_TAIL_FAILURE_CONTEXT_ARTIFACTS["source_manifest"]
+            or metadata.get("source_state") != RPT_TAIL_FAILURE_CONTEXT_ARTIFACTS["source_state"]
+            or metadata.get("source_slurm_job_id") != "39394"
+            or metadata.get("source_summary_status") != "stopped_at_rpt_failure"
+            or metadata.get("source_case") != "positive_current_candidate"
+            or metadata.get("source_cycle") != 100
+            or metadata.get("source_batch_index") != 10
+            or checkpoint.get("state_shape") != [180, 1]
+            or checkpoint.get("state_all_finite") is not True
+            or checkpoint.get("model_state_count") != 180
+            or checkpoint.get("model_differential_count") != 152
+            or checkpoint.get("model_algebraic_count") != 28
+            or checkpoint.get("new_model_constructions_or_equation_evaluations") != 0
+            or checkpoint.get("new_integration_or_IC_solves") != 0
+            or checkpoint.get("new_state_written") is not False
+            or checkpoint.get("failing_batch11_state_accepted") is not False
+            or checkpoint.get("future_execution_authorized") is not False):
+        raise ValueError("39394 accepted-checkpoint audit identity or scope differs")
+
+    if (manifest.get("slurm_job_id") != "39394"
+            or manifest.get("purpose") != "cell_1_positive_current_rpt100_tail"
+            or manifest.get("tail_scope", {}).get("positive_current_candidate") is not True
+            or manifest.get("tail_scope", {}).get("conditioned_prefix_not_simulated") is not True
+            or manifest.get("tail_scope", {}).get("source_matched") is not False
+            or manifest.get("tail_scope", {}).get("m_cycle_attempts") != 0
+            or not _is_sha256(manifest.get("posterior_sha256"))
+            or not _is_sha256(manifest.get("observation_sha256"))):
+        raise ValueError("39394 source manifest identity or model-input digests differ")
+    terminal_artifacts = terminal.get("artifacts_sha256", {})
+    expected_terminal_artifacts = {
+        "summary.json": summary_sha,
+        "source_manifest.json": manifest_sha,
+        "run_audit.json": artifact_sha[RPT_TAIL_FAILURE_CONTEXT_ARTIFACTS["source_run_audit"]],
+        "checkpoint_read_audit.json": artifact_sha[
+            RPT_TAIL_FAILURE_CONTEXT_ARTIFACTS["source_checkpoint_read_audit"]
+        ],
+        "rpt100_batch_10_state.pkl": state_sha,
+    }
+    if any(terminal_artifacts.get(name) != digest
+            for name, digest in expected_terminal_artifacts.items()):
+        raise ValueError("39394 terminal audit artifact bindings differ")
+
+
+def _is_sha256(value):
+    return (type(value) is str and len(value) == 64
+            and all(ch in "0123456789abcdef" for ch in value))
 
 
 def _candidate_ocp_parameter_values(pybamm, parameter_values):
@@ -1494,6 +1786,7 @@ def main(argv=None):
     native_mode.add_argument("--native-error-test", action="store_true")
     native_mode.add_argument("--native-nls-diagnostic", action="store_true")
     native_mode.add_argument("--positive-current-probe", action="store_true")
+    native_mode.add_argument("--rpt-tail-failure-context", action="store_true")
     parser.add_argument("--idas-build-manifest", type=Path)
     parser.add_argument("--native-log", type=Path)
     args = parser.parse_args(argv)
@@ -1502,7 +1795,15 @@ def main(argv=None):
     native_runtime = None
     nls_provenance = None
     positive_current_evidence = None
-    if args.positive_current_probe:
+    rpt_tail_failure_context = None
+    rpt_tail_failure_evidence = None
+    if args.rpt_tail_failure_context:
+        config, rpt_tail_failure_context, rpt_tail_failure_evidence = (
+            _rpt_tail_failure_context_config(args.config))
+        _require_compute_job()
+        if os.environ.get("SLURMD_NODENAME") != "c10":
+            raise ValueError("RPT tail failure-context requires the registered c10 node")
+    elif args.positive_current_probe:
         config, positive_current_evidence = _positive_current_probe_config(args.config)
         _require_compute_job()
         if os.environ.get("SLURMD_NODENAME") != "c10":
@@ -1564,14 +1865,16 @@ def main(argv=None):
     if not (output / "README.md").exists():
         (output / "README.md").write_text("# RPT单批诊断\n\n保留步骤观察、时间顺序异常、原生状态及来源；不修复或覆盖时间。\n", encoding="utf-8")
     summary = {"purpose": POSITIVE_CURRENT_PROBE_PURPOSE if args.positive_current_probe else (
-            nls_provenance["purpose"] if nls_provenance else (
-                native_capture["purpose"] if native_capture else config["purpose"])),
+            RPT_TAIL_FAILURE_CONTEXT_PURPOSE if args.rpt_tail_failure_context else (
+                nls_provenance["purpose"] if nls_provenance else (
+                    native_capture["purpose"] if native_capture else config["purpose"]))),
         "status": "initializing", "rpt_batch_attempts": 0,
         "rpt_protocol_attempts": 0, "m_cycle_attempts": 0, "solver_progress": None,
         "time_validation_failure": None, "source_matched": False,
         "parameter_truth_available": False, "verdict_emitted": False,
         "full_rpt_protocol_complete": False, "next_m_cycle": None,
-        "attempts": [{"case": "positive_current_candidate" if args.positive_current_probe else (
+        "attempts": [{"case": "positive_current_candidate" if (
+                args.positive_current_probe or args.rpt_tail_failure_context) else (
             "ocp_candidate" if config["purpose"] == OCP_PROBE_PURPOSE else "base"), "cycles": []}]}
     if is_idaklu:
         summary.update(effective_solver=solver_provenance,
@@ -1644,6 +1947,31 @@ def main(argv=None):
             baseline_rpt_batch_attempts=0,
             positive_current_candidate_batch_attempts=1,
         )
+    if args.rpt_tail_failure_context:
+        block = rpt_tail_failure_context
+        summary["rpt_tail_failure_context"] = {
+            "candidate_model_enabled": True,
+            "source_run": block["source_run"],
+            "source_case_name": block["source_case_name"],
+            "source_completed_cycle": block["source_completed_cycle"],
+            "source_batch_index": block["source_batch_index"],
+            "diagnostic_batch_index": block["diagnostic_batch_index"],
+            "capture_idaklu_failure_context": True,
+            "snapshot_scope": block["derivative_context_scope"],
+            "source_artifact_sha256": block["source_artifact_sha256"],
+            "source_code_sha256": block["source_code_sha256"],
+            "target_source_posterior_sha256": rpt_tail_failure_evidence[
+                "source_manifest"]["posterior_sha256"],
+            "target_source_observation_sha256": rpt_tail_failure_evidence[
+                "source_manifest"]["observation_sha256"],
+            "source_matched": False,
+            "full_rpt_protocol_complete": False,
+            "next_m_cycle": None,
+        }
+        summary["budget_limits"].update(
+            baseline_rpt_batch_attempts=0,
+            positive_current_candidate_batch_attempts=1,
+        )
     path = output / "summary.json"
     def publish(target, payload):
         if is_idaklu:
@@ -1665,11 +1993,11 @@ def main(argv=None):
                 baseline_rpt_batch_attempts=0,
                 candidate_rpt_batch_attempts=summary["candidate_rpt_batch_attempts"],
             )
-        if args.positive_current_probe:
+        if args.positive_current_probe or args.rpt_tail_failure_context:
             manifest["actual_budget_counters"].update(
                 baseline_rpt_batch_attempts=0,
                 positive_current_candidate_batch_attempts=(
-                    summary["positive_current_candidate_batch_attempts"]
+                    summary.get("positive_current_candidate_batch_attempts", 0)
                 ),
             )
         manifest["execution_status"] = summary["status"]
@@ -1680,11 +2008,29 @@ def main(argv=None):
         if not is_idaklu:
             import pybamm
         with corrected_spatial_averages():
-            checkpoint_keys = ("source_run", "source_summary", "source_manifest", "source_state",
-                "source_summary_sha256", "source_manifest_sha256", "source_state_sha256")
-            checkpoint = load_coupled_checkpoint(project_root=PROJECT_ROOT,
-                **{k: config[k] for k in checkpoint_keys}, case_name=config["source_case_name"],
-                completed_cycle=100, batch_index=0, amount_tolerance_mol=domain["amount_tolerance_mol"])
+            if args.rpt_tail_failure_context:
+                block = rpt_tail_failure_context
+                source_artifact_sha = block["source_artifact_sha256"]
+                checkpoint = load_coupled_checkpoint(
+                    project_root=PROJECT_ROOT,
+                    source_run=block["source_run"],
+                    source_summary=block["source_summary"],
+                    source_manifest=block["source_manifest"],
+                    source_state=block["source_state"],
+                    source_summary_sha256=source_artifact_sha[block["source_summary"]],
+                    source_manifest_sha256=source_artifact_sha[block["source_manifest"]],
+                    source_state_sha256=source_artifact_sha[block["source_state"]],
+                    case_name=block["source_case_name"],
+                    completed_cycle=block["source_completed_cycle"],
+                    batch_index=block["source_batch_index"],
+                    amount_tolerance_mol=domain["amount_tolerance_mol"],
+                )
+            else:
+                checkpoint_keys = ("source_run", "source_summary", "source_manifest", "source_state",
+                    "source_summary_sha256", "source_manifest_sha256", "source_state_sha256")
+                checkpoint = load_coupled_checkpoint(project_root=PROJECT_ROOT,
+                    **{k: config[k] for k in checkpoint_keys}, case_name=config["source_case_name"],
+                    completed_cycle=100, batch_index=0, amount_tolerance_mol=domain["amount_tolerance_mol"])
             if config["purpose"] == OCP_PROBE_PURPOSE:
                 source = checkpoint.source_metadata
                 if (source.get("source_slurm_job_id") != "39065"
@@ -1697,16 +2043,39 @@ def main(argv=None):
                         or source.get("source_batch_index") != 0
                         or source.get("full_rpt_protocol_complete") is not False):
                     raise ValueError("positive-current probe loader did not return accepted 39065 batch 0")
+            if args.rpt_tail_failure_context:
+                source = checkpoint.source_metadata
+                if (source.get("source_slurm_job_id") != "39394"
+                        or source.get("source_case") != "positive_current_candidate"
+                        or source.get("source_batch_index") != 10
+                        or source.get("full_rpt_protocol_complete") is not False):
+                    raise ValueError("RPT tail failure-context loader did not return accepted 39394 batch 10")
             candidate, template, bundle = _candidate(base, args.data_root, args.results_root)
             parameter_values = candidate.parameter_values
             if config["purpose"] == OCP_PROBE_PURPOSE:
                 parameter_values = _candidate_ocp_parameter_values(pybamm, parameter_values)
             reference = load_cell_1_rpt_reference_voltages(data_root=args.data_root)
-            batch = nominal_rpt_batch_plan(100, reference, anchor_at_0p1c_discharge=True)["batches"][1]
+            diagnostic_batch_index = (rpt_tail_failure_context["diagnostic_batch_index"]
+                if args.rpt_tail_failure_context else 1)
+            if args.rpt_tail_failure_context:
+                source_manifest = rpt_tail_failure_evidence["source_manifest"]
+                if (bundle.get("posterior_sha256") != source_manifest.get("posterior_sha256")
+                        or bundle.get("observation_sha256") != source_manifest.get("observation_sha256")):
+                    raise ValueError("RPT tail failure-context candidate inputs differ from 39394")
+            plan = nominal_rpt_batch_plan(100, reference, anchor_at_0p1c_discharge=True)
+            batches = plan["batches"]
+            if len(batches) <= diagnostic_batch_index:
+                raise ValueError("registered RPT failure-context batch index is outside the protocol plan")
+            batch = batches[diagnostic_batch_index]
+            if (args.rpt_tail_failure_context
+                    and batch.get("batch_index") != diagnostic_batch_index):
+                raise ValueError("RPT failure-context plan index differs from its batch identity")
             if batch["kind"] != "pulse_point" or batch["mode_c_rate"] != .5 or len(batch["steps"]) != 4:
                 raise ValueError("diagnostic batch differs from the fixed four-step scope")
             def progress(event):
-                summary["solver_progress"] = {**event, "rpt_cycle": 100, "batch_index": 1}
+                summary["solver_progress"] = {
+                    **event, "rpt_cycle": 100, "batch_index": diagnostic_batch_index,
+                }
                 if is_idaklu and event.get("event") == "solver_step_started":
                     summary["rpt_step_attempts"] += 1
                     if summary["rpt_step_attempts"] > 4:
@@ -1724,7 +2093,7 @@ def main(argv=None):
                 if config["purpose"] in (
                     IDAKLU_CONTEXT_PURPOSE, IDAKLU_DERIVATIVE_CONTEXT_PURPOSE, OCP_PROBE_PURPOSE,
                 ) else {})
-            if args.positive_current_probe:
+            if args.positive_current_probe or args.rpt_tail_failure_context:
                 diagnostic_options["positive_current_candidate"] = True
             runner = JouleMj1WettedDomainForward(full_parameter_values=parameter_values,
                 log10_7d_parameters=base["seven_d_log10"],
@@ -1740,6 +2109,8 @@ def main(argv=None):
             manifest = json.loads(manifest_path.read_text())
             if args.positive_current_probe:
                 manifest["purpose"] = POSITIVE_CURRENT_PROBE_PURPOSE
+            if args.rpt_tail_failure_context:
+                manifest["purpose"] = RPT_TAIL_FAILURE_CONTEXT_PURPOSE
             rng = np.random.get_state()
             manifest.update(source_checkpoint=checkpoint.source_metadata,
                 numpy_rng_state_before_batch={"algorithm": rng[0], "keys": rng[1].tolist(),
@@ -1814,6 +2185,34 @@ def main(argv=None):
                         "no raw-state truncation"
                     ),
                 }
+            if args.rpt_tail_failure_context:
+                manifest["rpt_tail_failure_context"] = {
+                    **summary["rpt_tail_failure_context"],
+                    "observer_recipe_contract": rpt_tail_failure_context[
+                        "base_derivative_context_contract"],
+                    "observer_recipe_contract_sha256": rpt_tail_failure_context[
+                        "base_derivative_context_contract_sha256"],
+                    "historical_solver_inputs": {
+                        "purpose": config["purpose"],
+                        "historical_recipe_job_id": "39262",
+                        "input_sha256": {key: config[f"{key}_sha256"]
+                            for key in _input_paths_for_config(config)},
+                        "effective_solver": solver_provenance,
+                    },
+                    "target_checkpoint_source": {
+                        **checkpoint.source_metadata,
+                        "source_run": rpt_tail_failure_context["source_run"],
+                        "source_batch_index": rpt_tail_failure_context["source_batch_index"],
+                    },
+                    "maximum_rpt_batch_attempts": 1,
+                    "maximum_rpt_step_attempts": 4,
+                    "maximum_rpt_protocol_attempts": 0,
+                    "maximum_m_cycle_attempts": 0,
+                    "retry_failed_batches": False,
+                    "stop_on_first_failure": True,
+                    "full_rpt_protocol_complete": False,
+                    "next_m_cycle": None,
+                }
             if config["purpose"] == CONTEXT_PURPOSE:
                 manifest["previous_diagnostic_evidence_sha256"] = {
                     relative: _sha256(PROJECT_ROOT / relative) for relative in CONTEXT_INPUTS.values()
@@ -1825,7 +2224,7 @@ def main(argv=None):
             summary.update(status="rpt_batch_running", rpt_batch_attempts=1)
             if config["purpose"] == OCP_PROBE_PURPOSE:
                 summary["candidate_rpt_batch_attempts"] = 1
-            if args.positive_current_probe:
+            if args.positive_current_probe or args.rpt_tail_failure_context:
                 summary["positive_current_candidate_batch_attempts"] = 1
             summary["attempts"][0]["cycles"].append({"batch": batch, "status": "running"})
             update_idaklu_manifest_counters()
@@ -1837,7 +2236,8 @@ def main(argv=None):
                     ec_partial_molar_volume_m3_mol=domain["ec_partial_molar_volume_m3_mol"])
             solved = coupled.pop("forward")
             record = {k: asdict(v) if hasattr(v, "__dataclass_fields__") else v for k, v in coupled.items()}
-            record["forward"] = _record(solved, "rpt100_batch_1", arrays)
+            record["forward"] = _record(
+                solved, f"rpt100_batch_{diagnostic_batch_index}", arrays)
             if config["purpose"] == OCP_PROBE_PURPOSE:
                 record["full_rpt_protocol_complete"] = False
                 record["next_m_cycle"] = None
@@ -1867,12 +2267,13 @@ def main(argv=None):
                     and record["accepted_for_continuation"] is True
                     and summary["rpt_step_attempts"] != 4):
                 raise RuntimeError("nonlinear probe acceptance requires all four batch steps")
-            if (args.positive_current_probe
+            if ((args.positive_current_probe or args.rpt_tail_failure_context)
                     and record["accepted_for_continuation"] is True
                     and summary["rpt_step_attempts"] != 4):
-                raise RuntimeError("positive-current probe acceptance requires all four batch steps")
+                raise RuntimeError("positive-current candidate acceptance requires all four batch steps")
             if record["accepted_for_continuation"]:
-                _save_accepted_response_state(solved, record, output, "rpt100_batch_1")
+                _save_accepted_response_state(
+                    solved, record, output, f"rpt100_batch_{diagnostic_batch_index}")
             np.savez_compressed(output / "trajectories.npz", **arrays)
             summary["status"] = "diagnostic_batch_accepted" if record["accepted_for_continuation"] else "stopped_at_rpt_batch_failure"
     except Exception as exc:
@@ -1893,11 +2294,11 @@ def main(argv=None):
                     baseline_rpt_batch_attempts=0,
                     candidate_rpt_batch_attempts=summary["candidate_rpt_batch_attempts"],
                 )
-            if args.positive_current_probe:
+            if args.positive_current_probe or args.rpt_tail_failure_context:
                 manifest["actual_budget_counters"].update(
                     baseline_rpt_batch_attempts=0,
                     positive_current_candidate_batch_attempts=(
-                        summary["positive_current_candidate_batch_attempts"]
+                        summary.get("positive_current_candidate_batch_attempts", 0)
                     ),
                 )
             manifest["final_scientific_status"] = summary["status"]

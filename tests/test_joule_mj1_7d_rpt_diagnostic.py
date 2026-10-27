@@ -1989,3 +1989,257 @@ def test_positive_current_probe_passes_original_checkpoint_to_one_candidate_batc
         assert runner_calls[0]["call"]["starting_solution"] is source_state
         assert saves == []
         assert not list(output.glob("*state.pkl"))
+
+
+TAIL_SOURCE_RUN = (
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/"
+    "dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39394"
+)
+TAIL_SOURCE_ARTIFACTS = {
+    "source_summary": f"{TAIL_SOURCE_RUN}/summary.json",
+    "source_manifest": f"{TAIL_SOURCE_RUN}/source_manifest.json",
+    "source_terminal_audit": f"{TAIL_SOURCE_RUN}/terminal_audit.json",
+    "source_run_audit": f"{TAIL_SOURCE_RUN}/run_audit.json",
+    "source_checkpoint_read_audit": f"{TAIL_SOURCE_RUN}/checkpoint_read_audit.json",
+    "source_state": f"{TAIL_SOURCE_RUN}/rpt100_batch_10_state.pkl",
+}
+TAIL_SOURCE_CODE = (
+    "scripts/joule_mj1_7d_rpt_diagnostic.py",
+    "slurm/joule_mj1_7d_rpt_diagnostic.sbatch",
+    "src/degradation/joule_mj1_checkpoint.py",
+    "src/degradation/joule_mj1_positive_current.py",
+    "src/degradation/joule_mj1_wetted_domain.py",
+    "src/degradation/joule_mj1_wetted_domain_forward.py",
+    "src/degradation/joule_mj1_dryout_bridge.py",
+    "src/degradation/joule_mj1_wetted_domain_boundary.py",
+)
+
+
+def rpt_tail_failure_context_contract(*, approved=True):
+    base_contract = "configs/joule_mj1_7d_rpt_derivative_context.json"
+    block = {
+        "purpose": "cell_1_positive_current_candidate_rpt_failure_context",
+        "execution_approved": approved,
+        "authorization": ({"source": "test-only authorization", "scope": "mock-only"}
+            if approved else None),
+        "budget_consumed": False,
+        "base_derivative_context_contract": base_contract,
+        "base_derivative_context_contract_sha256": module._sha256(
+            module.PROJECT_ROOT / base_contract),
+        "source_run": TAIL_SOURCE_RUN,
+        **TAIL_SOURCE_ARTIFACTS,
+        "source_case_name": "positive_current_candidate",
+        "source_completed_cycle": 100,
+        "source_batch_index": 10,
+        "rpt_cycle": 100,
+        "diagnostic_batch_index": 11,
+        "maximum_rpt_protocol_attempts": 0,
+        "maximum_rpt_batch_attempts": 1,
+        "maximum_rpt_step_attempts": 4,
+        "maximum_m_cycle_attempts": 0,
+        "retry_failed_batches": False,
+        "stop_on_first_failure": True,
+        "posterior_training_authorized": False,
+        "source_matched": False,
+        "capture_idaklu_failure_context": True,
+        "diagnostic_instrumentation": (
+            "observe_original_idaklu_solver_error_same_native_return_y_and_yp_only"),
+        "derivative_context_scope": module.IDAKLU_DERIVATIVE_CONTEXT_SCOPE,
+        "resource_scope": {
+            "partition": "CPUcompute", "cpus_per_task": 4,
+            "job_time_limit": "24:00:00", "requeue": False,
+        },
+        "source_artifact_sha256": {
+            relative: module._sha256(module.PROJECT_ROOT / relative)
+            for relative in TAIL_SOURCE_ARTIFACTS.values()
+        },
+        "source_code_sha256": {
+            relative: module._sha256(module.PROJECT_ROOT / relative)
+            for relative in TAIL_SOURCE_CODE
+        },
+    }
+    c = native_error_test_contract(approved=False)
+    c["positive_current_candidate"]["rpt_failure_context"] = block
+    return c
+
+
+def test_rpt_tail_failure_context_refuses_before_hashing_or_checkpoint_access(tmp_path, monkeypatch):
+    c = rpt_tail_failure_context_contract(approved=False)
+    path = _write_native_error_contract(tmp_path, c)
+    monkeypatch.setattr(module, "_sha256", lambda *a, **k: pytest.fail("hashed before approval"))
+    monkeypatch.setattr(module, "_runtime_versions", lambda: pytest.fail("probed before approval"))
+    monkeypatch.setattr(module, "_load_inputs", lambda config: pytest.fail("loaded inputs before approval"))
+    monkeypatch.setattr(module, "load_coupled_checkpoint",
+        lambda **kwargs: pytest.fail("unpickled checkpoint before approval"))
+    monkeypatch.setattr(module, "_candidate", lambda *a, **k: pytest.fail("built before approval"))
+    output = tmp_path / "not_created"
+    with pytest.raises(ValueError, match="execution_approved"):
+        module.main([
+            "--config", str(path), "--output-dir", str(output), "--rpt-tail-failure-context",
+        ])
+    assert not output.exists()
+
+
+def test_rpt_tail_failure_context_source_hash_mismatch_is_rejected(tmp_path):
+    c = rpt_tail_failure_context_contract()
+    block = c["positive_current_candidate"]["rpt_failure_context"]
+    block["source_artifact_sha256"][TAIL_SOURCE_ARTIFACTS["source_terminal_audit"]] = "0" * 64
+    path = _write_native_error_contract(tmp_path, c)
+    with pytest.raises(ValueError, match="source artifact SHA differs"):
+        module._rpt_tail_failure_context_config(path)
+
+
+def test_rpt_tail_failure_context_preflights_39394_json_without_unpickling(tmp_path, monkeypatch):
+    c = rpt_tail_failure_context_contract()
+    path = _write_native_error_contract(tmp_path, c)
+    monkeypatch.setattr(module, "load_coupled_checkpoint",
+        lambda **kwargs: pytest.fail("preflight deserialized the source state"))
+    effective, block, evidence = module._rpt_tail_failure_context_config(path)
+    assert effective["purpose"] == module.IDAKLU_DERIVATIVE_CONTEXT_PURPOSE
+    assert effective["effective_solver"]["effective_options"] == json.loads(
+        (module.PROJECT_ROOT / module.NATIVE_ERROR_TEST_BASE_CONFIG).read_text()
+    )["effective_solver"]["effective_options"]
+    assert block["source_state"] == TAIL_SOURCE_ARTIFACTS["source_state"]
+    assert evidence["source_terminal_audit"]["slurm_job_id"] == "39394"
+    assert evidence["source_checkpoint_read_audit"]["state_shape"] == [180, 1]
+    assert evidence["source_manifest"]["posterior_sha256"]
+    assert evidence["source_manifest"]["observation_sha256"]
+
+
+def test_rpt_tail_failure_context_rejects_terminal_scope_mismatch():
+    c = rpt_tail_failure_context_contract()
+    block = c["positive_current_candidate"]["rpt_failure_context"]
+    evidence = {
+        key: json.loads((module.PROJECT_ROOT / relative).read_text(encoding="utf-8"))
+        for key, relative in TAIL_SOURCE_ARTIFACTS.items() if key != "source_state"
+    }
+    evidence["source_terminal_audit"]["failure"]["batch_index"] = 10
+    with pytest.raises(ValueError, match="39394 terminal audit"):
+        module._validate_rpt_tail_failure_context_evidence(block, evidence)
+
+
+@pytest.mark.parametrize("step_count,accepted", [(4, True), (3, True), (3, False)])
+def test_rpt_tail_failure_context_uses_only_batch10_checkpoint_for_batch11_and_never_releases_m(
+    tmp_path, monkeypatch, step_count, accepted,
+):
+    fake_package = tmp_path / "fake_pybamm"
+    (fake_package / "solvers").mkdir(parents=True)
+    (fake_package / "solvers" / "solution.py").write_text("# synthetic solution module\n")
+    fake_pybamm = SimpleNamespace(
+        __version__=module.IDAKLU_VERSIONS["pybamm"], __file__=str(fake_package / "__init__.py"),
+    )
+    monkeypatch.setitem(sys.modules, "pybamm", fake_pybamm)
+    c = rpt_tail_failure_context_contract()
+    config_path = _write_native_error_contract(tmp_path, c)
+    for key, value in {
+        "SLURM_JOB_ID": "mock-job", "SLURM_JOB_PARTITION": "CPUcompute",
+        "SLURM_CPUS_PER_TASK": "4", "SLURMD_NODENAME": "c10",
+    }.items():
+        monkeypatch.setenv(key, value)
+
+    base = {"seven_d_log10": [0.0] * 7, "solver": {"rtol": 1e-7, "atol": 1e-12}}
+    domain = {"amount_tolerance_mol": 2e-9, "volume_tolerance_m3": 1e-11,
+        "ec_partial_molar_volume_m3_mol": 6.667e-5}
+    monkeypatch.setattr(module, "_runtime_versions", lambda: module.IDAKLU_VERSIONS.copy())
+    monkeypatch.setattr(module, "_validate_runtime_versions", lambda versions: None)
+    monkeypatch.setattr(module, "_load_inputs", lambda config: (base, domain))
+    solver_provenance = {"kind": "IDAKLUSolver", "method_differences": [],
+        "reference_casadi_solver": {}}
+    solver = object()
+    monkeypatch.setattr(module, "_make_solver", lambda *a, **k: (solver, solver_provenance))
+    monkeypatch.setattr(module, "_require_compute_job", lambda: None)
+    monkeypatch.setattr(module, "corrected_spatial_averages", lambda: nullcontext())
+    monkeypatch.setattr(module, "capture_solution_time_failure", lambda callback: nullcontext())
+    monkeypatch.setattr(module, "load_cell_1_rpt_reference_voltages", lambda **k: object())
+    batches = [{"batch_index": i, "kind": "pulse_point", "mode_c_rate": .5,
+        "steps": [{"phase": f"step_{i}_{j}"} for j in range(4)]} for i in range(20)]
+    monkeypatch.setattr(module, "nominal_rpt_batch_plan", lambda *a, **k: {"batches": batches})
+
+    source_state = object()
+    checkpoint_calls = []
+    checkpoint = SimpleNamespace(native_state=source_state, provenance={"batch_index": 10},
+        handoff="handoff", boundary="boundary", mechanical_lam_increment_mol=0.0,
+        source_metadata={"source_slurm_job_id": "39394", "source_case": "positive_current_candidate",
+            "source_batch_index": 10, "full_rpt_protocol_complete": False})
+    monkeypatch.setattr(module, "load_coupled_checkpoint", lambda **kwargs: (
+        checkpoint_calls.append(kwargs) or checkpoint))
+    candidate_parameters = {"Negative electrode OCP [V]": "original OCP", "unrelated": 4.0}
+    source_manifest = json.loads(
+        (module.PROJECT_ROOT / TAIL_SOURCE_ARTIFACTS["source_manifest"]).read_text(encoding="utf-8"))
+    bundle = {key: source_manifest[key] for key in ("posterior_sha256", "observation_sha256")}
+    monkeypatch.setattr(module, "_candidate", lambda *a, **k: (
+        SimpleNamespace(parameter_values=candidate_parameters),
+        SimpleNamespace(max_step_duration="48 hours", var_pts={}), bundle))
+
+    def write_runtime_manifest(output, *args):
+        (output / "source_manifest.json").write_text(
+            json.dumps({"runtime_sources_sha256": {}}), encoding="utf-8")
+    monkeypatch.setattr(module, "_write_runtime_manifest", write_runtime_manifest)
+
+    runner_calls, saves = [], []
+    class FakeRunner:
+        def __init__(self, **kwargs):
+            runner_calls.append({"init": kwargs})
+            self.callback = kwargs["progress_callback"]
+
+        def run_coupled_rpt_batch(self, **kwargs):
+            runner_calls[-1]["call"] = kwargs
+            for i in range(step_count):
+                self.callback({"event": "solver_step_started", "phase": f"step_{i}"})
+            failure_context = {"returned_y_count": 180, "returned_yp_count": 180,
+                "failed_Newton_state_claimed": False, "physical_acceptance_checked": False}
+            return {"cycle_number": 100, "batch": kwargs["batch"],
+                "accepted_for_continuation": accepted,
+                "status": "completed" if accepted else "cycle_solver_failed",
+                "forward": {"status": "completed" if accepted else "failed",
+                    "solver_error_event": None if accepted else {
+                        "type": "SolverError", "message": "synthetic failure",
+                        "idaklu_failure_context": failure_context}}}
+
+    monkeypatch.setattr(module, "JouleMj1WettedDomainForward", FakeRunner)
+    monkeypatch.setattr(module, "_record", lambda solved, *args: solved)
+    monkeypatch.setattr(module, "_save_accepted_response_state", lambda *args: saves.append(args[-1]))
+
+    output = tmp_path / "rpt_failure_context"
+    code = module.main([
+        "--config", str(config_path), "--output-dir", str(output), "--rpt-tail-failure-context",
+    ])
+    summary = json.loads((output / "summary.json").read_text(encoding="utf-8"))
+    assert len(checkpoint_calls) == len(runner_calls) == 1
+    assert checkpoint_calls[0]["source_run"] == TAIL_SOURCE_RUN
+    assert checkpoint_calls[0]["batch_index"] == 10
+    assert checkpoint_calls[0]["completed_cycle"] == 100
+    assert checkpoint_calls[0]["source_state"] == TAIL_SOURCE_ARTIFACTS["source_state"]
+    assert runner_calls[0]["init"]["positive_current_candidate"] is True
+    assert runner_calls[0]["init"]["capture_idaklu_failure_context"] is True
+    assert runner_calls[0]["init"]["solver"] is solver
+    assert runner_calls[0]["init"]["full_parameter_values"] is candidate_parameters
+    assert runner_calls[0]["call"]["starting_solution"] is source_state
+    assert runner_calls[0]["call"]["batch"]["batch_index"] == 11
+    assert len(runner_calls[0]["call"]["batch"]["steps"]) == 4
+    assert summary["rpt_batch_attempts"] == 1
+    assert summary["rpt_step_attempts"] == step_count
+    assert summary["rpt_protocol_attempts"] == summary["m_cycle_attempts"] == 0
+    assert summary["full_rpt_protocol_complete"] is False
+    assert summary["next_m_cycle"] is None
+    assert summary["attempts"][0]["case"] == "positive_current_candidate"
+    if accepted and step_count == 4:
+        assert code == 0 and summary["status"] == "diagnostic_batch_accepted"
+        assert saves == ["rpt100_batch_11"]
+    elif accepted:
+        assert code == 1 and summary["status"] == "execution_error"
+        assert "all four batch steps" in summary["failure_message"]
+        assert saves == [] and not list(output.glob("*state.pkl"))
+    else:
+        assert code == 1 and summary["status"] == "stopped_at_rpt_batch_failure"
+        assert saves == [] and not list(output.glob("*state.pkl"))
+        context = json.loads((output / "idaklu_failure_context.json").read_text())
+        assert context["returned_y_count"] == context["returned_yp_count"] == 180
+        assert context["failed_Newton_state_claimed"] is False
+        assert context["physical_acceptance_checked"] is False
+
+
+def test_rpt_tail_failure_context_has_a_slurm_mode():
+    script = (module.PROJECT_ROOT / "slurm/joule_mj1_7d_rpt_diagnostic.sbatch").read_text()
+    assert "--rpt-tail-failure-context" in script
+    assert "rpt_tail_failure_context)" in script

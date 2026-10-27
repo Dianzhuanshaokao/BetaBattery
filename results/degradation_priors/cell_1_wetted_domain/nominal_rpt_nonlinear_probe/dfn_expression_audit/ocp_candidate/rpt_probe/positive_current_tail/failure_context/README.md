@@ -1,0 +1,7 @@
+# 统一尾段batch11的有界返回态观察
+
+本阶段复用既有IDAKLU同调用返回态观察方法，从39394已接受的batch10检查点独立执行整个batch11四步，启用同一lastreturned时刻y/yp各最多512项的读取。模型/正极候选/金属锂体积账/原式OCP/原IDAKLU36选项/容差/网格/隐态/prior和原接受门不变；不从失败REST2内部状态或partial Solution续接。
+
+权威子合同为`configs/joule_mj1_7d_native_error_test.json`的`positive_current_candidate.rpt_failure_context`；入口复用`scripts/joule_mj1_7d_rpt_diagnostic.py --rpt-tail-failure-context`。旧39262合同只作为已批准方法和冻结solver历史来源，39394预算已关闭；当前新执行门false、尚无新积分。
+
+独立预算后最多1批/4步，0整场RPT/M/训练/原生编译，首次失败停止；无修状态/时间、调参、重试或旧预算复用。原生末返回行不等于失败Newton态、精确失败时刻或物理通过；本次无论接受或失败均不放行完整尾段或下一M。作业按Slurm job ID隔离输出，保留必要小报告，状态/数组/日志本机保留，禁止覆盖历史。准备记录见[统一索引](../../native_error_test_readiness.json)。

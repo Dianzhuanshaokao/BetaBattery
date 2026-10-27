@@ -15,7 +15,7 @@ cd "${SLURM_SUBMIT_DIR}"
 mkdir -p slurm_logs
 
 if [[ $# -lt 2 || $# -gt 3 ]]; then
-    echo "usage: sbatch slurm/joule_mj1_7d_rpt_diagnostic.sbatch CONFIG OUTPUT_DIR [native_error_test|positive_current_probe]" >&2
+    echo "usage: sbatch slurm/joule_mj1_7d_rpt_diagnostic.sbatch CONFIG OUTPUT_DIR [native_error_test|positive_current_probe|rpt_tail_failure_context]" >&2
     exit 2
 fi
 
@@ -30,8 +30,11 @@ if [[ $# -eq 3 ]]; then
         positive_current_probe)
             MODE_ARGS+=(--positive-current-probe)
             ;;
+        rpt_tail_failure_context)
+            MODE_ARGS+=(--rpt-tail-failure-context)
+            ;;
         *)
-            echo "third argument must be native_error_test or positive_current_probe" >&2
+            echo "third argument must be native_error_test, positive_current_probe, or rpt_tail_failure_context" >&2
             exit 2
             ;;
     esac
