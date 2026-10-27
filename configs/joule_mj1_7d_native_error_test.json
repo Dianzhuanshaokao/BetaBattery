@@ -1362,8 +1362,11 @@
     },
     "rpt_stable_ocp_probe": {
       "purpose": "cell_1_positive_current_rpt_stable_ocp_probe",
-      "execution_approved": false,
-      "authorization": null,
+      "execution_approved": true,
+      "authorization": {
+        "source": "Explicit user approval call_4960a96fae5d4495a9a5943654a28094,2026-10-27 Asia/Shanghai",
+        "scope": "One independent CPUcompute/c10/4CPU/24h/no-requeue stable-OCP fixed batch11 comparison,max96 allocated core-hours. From39394 accepted batch10,recompute wholebatch11 once,max4steps including original mapping,initial-state audit,IC and integration. Only state-dependent negative OCP uses registered same-real-function stable expression;constant calls original. Preserve180-state positive-current candidate,metal-Li ledger,public IDAKLU36options/0.33,rtol1e-7/atol1e-12,error control/clock/grid/prior/hidden state and original physical gates.0private activation/compilation/install/baseline rerun/wholeRPT/M/training;first failure stops,no tuning/state-time repair/retry/replacement or oldbudget reuse. Acceptance releases no full tail/M/production solver;no rootcause or accuracy-equivalence claim."
+      },
       "budget_consumed": false,
       "source_failure_context": "positive_current_candidate.rpt_failure_context",
       "source_failure_context_sha256": "7807c523b7e08fa8e4ab3400bf1cf5ea668109dd6e36e101b4f20216293bc21e",
