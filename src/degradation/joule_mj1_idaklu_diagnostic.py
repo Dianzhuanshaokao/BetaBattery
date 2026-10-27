@@ -6,6 +6,7 @@ from collections.abc import Mapping
 import hashlib
 import math
 import numbers
+import os
 from typing import Any
 
 import numpy as np
@@ -274,6 +275,20 @@ def _snapshot(frame: Any, pybamm: Any, frames: int) -> dict[str, Any]:
         result["native_error_test"] = {
             "status": "unavailable", "reason": "snapshot_access_failed", "error": _error(error)
         }
+    trial_path = os.environ.get("BETABATTERY_IDAS_ERROR_TRIAL_PATH")
+    if trial_path:
+        # This function is reached only from the original SolverError frame.
+        # The reader pairs the file with this same-call native error snapshot.
+        try:
+            from .joule_mj1_idas_error_test import read_idas_corrected_trial
+
+            result["native_corrected_trial"] = read_idas_corrected_trial(trial_path, result)
+        except Exception as error:
+            result["native_corrected_trial"] = {
+                "status": "unavailable", "reason": "trial_observer_read_failed",
+                "error": _error(error), "physical_acceptance_checked": False,
+                "failed_Newton_state_claimed": False,
+            }
     return result
 
 

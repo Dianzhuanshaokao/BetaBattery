@@ -449,4 +449,84 @@ def test_malformed_native_error_test_does_not_discard_original_failure():
     raw.error_test_snapshot = {"captured": True}
     result = summarize_idaklu_failure(_error_with_idaklu_frame(raw, _model(1)), FakePybamm)
     assert result["native_error_test"]["status"] == "invalid_snapshot"
+
+
+def test_corrected_trial_reader_is_opt_in_and_uses_original_failure_context(monkeypatch):
+    from degradation import joule_mj1_idas_error_test as reader
+
+    raw = RawSolution(flag=-3, t=np.array([1.0]), y=np.array([2.0]))
+    raw.error_test_snapshot = {
+        "schema_version": 1, "captured": True, "branch": "main_state",
+        "state_count": 1, "solve_call_id": 8, "captured_solve_call_id": 8,
+        "terminal_flag": 0, "terminal_error_test_failure": False,
+        "trial_time": 1.0, "step_size": 0.01, "order": 1,
+        "error_test_failures": 1, "ck": 0.5, "suppress_algebraic": False,
+        "ee": [4.0], "ewt": [1.0], "id": [1.0], "wrms_norm": 4.0,
+    }
+    seen = []
+
+    def read_trial(path, context):
+        seen.append((path, context["native_error_test"].copy()))
+        return {"status": "captured", "trial_y": [3.0], "trial_yp": [4.0]}
+
+    monkeypatch.setattr(reader, "read_idas_corrected_trial", read_trial, raising=False)
+    monkeypatch.delenv("BETABATTERY_IDAS_ERROR_TRIAL_PATH", raising=False)
+    error = _error_with_idaklu_frame(raw, _model(1))
+    original = summarize_idaklu_failure(error, FakePybamm)
+    assert not seen
+    assert "native_corrected_trial" not in original
+
+    monkeypatch.setenv("BETABATTERY_IDAS_ERROR_TRIAL_PATH", "run-owned/trial.json")
+    result = summarize_idaklu_failure(error, FakePybamm)
+    assert result["native_corrected_trial"]["trial_y"] == [3.0]
+    assert seen[0][0] == "run-owned/trial.json"
+    assert seen[0][1]["native_terminal_flag"] == 0
+    assert seen[0][1]["solution_flag"] == -3
+    assert result["raw_solution"] == original["raw_solution"]
+    assert str(error) == "IDA_CONV_FAIL"
+
+
+def test_corrected_trial_observer_error_does_not_replace_solver_error(monkeypatch):
+    from degradation import joule_mj1_idas_error_test as reader
+
+    def broken_reader(*args):
+        raise OSError("trial file unavailable")
+
+    monkeypatch.setattr(reader, "read_idas_corrected_trial", broken_reader, raising=False)
+    monkeypatch.setenv("BETABATTERY_IDAS_ERROR_TRIAL_PATH", "run-owned/trial.json")
+    error = _error_with_idaklu_frame(RawSolution(flag=-3), _model(1))
+    result = summarize_idaklu_failure(error, FakePybamm)
+    assert result["native_corrected_trial"]["status"] == "unavailable"
+    assert result["raw_solution"]["flag"]["value"] == -3
+    assert str(error) == "IDA_CONV_FAIL"
+
+
+def test_corrected_trial_file_pairs_native_success_with_outer_failure(tmp_path, monkeypatch):
+    raw = RawSolution(flag=-3, t=np.array([1.0]), y=np.array([2.0]))
+    raw.error_test_snapshot = {
+        "schema_version": 1, "captured": True, "branch": "main_state",
+        "state_count": 1, "solve_call_id": 8, "captured_solve_call_id": 8,
+        "terminal_flag": 0, "terminal_error_test_failure": False,
+        "trial_time": 1.01, "step_size": 0.01, "order": 1,
+        "error_test_failures": 1, "ck": 0.5, "suppress_algebraic": False,
+        "ee": [4.0], "ewt": [1.0], "id": [1.0], "wrms_norm": 4.0,
+    }
+    path = tmp_path / "corrected_trial.json"
+    path.write_text(json.dumps({
+        "schema_version": 1, "kind": "idas_lte_corrected_trial",
+        "capture_status": "captured", "solve_call_id": 8,
+        "captured_solve_call_id": 8, "terminal_flag": 0, "state_count": 1,
+        "trial_time": 1.01, "step_size": 0.01, "order": 1, "ck": 0.5,
+        "trial_y": [3.0], "trial_yp": [4.0],
+        "nonfinite_counts": dict(trial_y=0, trial_yp=0, trial_time=0, step_size=0, ck=0),
+        "semantics": "nls_converged_lte_rejected_corrected_trial",
+    }))
+    monkeypatch.setenv("BETABATTERY_IDAS_ERROR_TRIAL_PATH", str(path))
+    result = summarize_idaklu_failure(_error_with_idaklu_frame(raw, _model(1)), FakePybamm)
+    trial = result["native_corrected_trial"]
+    assert trial["status"] == "captured"
+    assert trial["trial_y"] == [3.0]
+    assert trial["trial_yp"] == [4.0]
+    assert trial["terminal_error_test_failure"] is False
+    assert result["raw_solution"]["y"]["last_state"]["raw_scaled_values"] == [2.0]
     assert result["raw_solution"]["flag"]["value"] == -3
