@@ -148,3 +148,5 @@ NLS观察的39310版本已完成实际编译/同call记录，但REST1仍失败�
 固定batch11私有误差观察仅复用`error_test_snapshot`既有接口及39302CPP/39359IDAS，不改C/C++、模型或solver配方。它在主误差拒绝、IDARestore之前保存ee/ewt/id/ck/time/h/order，再按同native终态callID资格输出；不支持quad/sensitivity保持明确。preflight文件SHA不等于当前加载映射或实际180-state采集；私有输出不证明public39400失败必现、全域等价或物理根因。原环境和production选择不变。
 
 39408原生上下文的native0/outer−3，经对应CPP源与默认滑窗0/0设置核对，属于私有返回时间不再前进保护；其main-state EE是同call内局部拒绝，不是terminalnativeFAIL。normalizer原本已验证captured_solve_call_id与solve_call_id相等，现仅将该ID显式保留输出，不改capture资格、算法或旧JSON；不得从局部排名直接推导物理根因。
+
+当前正极180模型上的stable-OCP单批组合只复用既有`_candidate_ocp_parameter_values`与原constant/dynamic分派，不改规格系数/默认绑定或数据prior。数值抵消是待检验假设，局部negativejtot排名不证明OCP根因；此前185模型候选失败与非逐点一致的标量改善均保留。新flag独立预算门；代码/假runner与source预检不代表实际组合DFN或积分已验收。

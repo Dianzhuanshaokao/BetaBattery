@@ -2121,7 +2121,7 @@ def test_rpt_tail_failure_context_rejects_terminal_scope_mismatch():
         module._validate_rpt_tail_failure_context_evidence(block, evidence)
 
 
-@pytest.mark.parametrize("mode", ["public", "native"])
+@pytest.mark.parametrize("mode", ["public", "native", "stable_ocp"])
 @pytest.mark.parametrize("step_count,accepted", [(4, True), (3, True), (3, False)])
 def test_rpt_tail_failure_context_uses_only_batch10_checkpoint_for_batch11_and_never_releases_m(
     tmp_path, monkeypatch, mode, step_count, accepted,
@@ -2137,7 +2137,7 @@ def test_rpt_tail_failure_context_uses_only_batch10_checkpoint_for_batch11_and_n
     if mode == "public":
         c = rpt_tail_failure_context_contract()
         config_path = _write_native_error_contract(tmp_path, c)
-    else:
+    elif mode == "native":
         c = rpt_tail_native_error_test_contract(approved=True)
         config_path = _write_native_error_contract(tmp_path, c)
         block = c["positive_current_candidate"]["rpt_native_error_test"]
@@ -2190,6 +2190,33 @@ def test_rpt_tail_failure_context_uses_only_batch10_checkpoint_for_batch11_and_n
         monkeypatch.setattr(module, "_native_nls_runtime_mapping",
             lambda provenance: {"new_idas_observed": True,
                 "original_private_dependencies_observed": True})
+    else:
+        c = rpt_tail_stable_ocp_probe_contract(approved=True)
+        config_path = _write_native_error_contract(tmp_path, c)
+        block = c["positive_current_candidate"]["rpt_stable_ocp_probe"]
+        source_context = dict(c["positive_current_candidate"]["rpt_failure_context"])
+        source_context.update(
+            execution_approved=True,
+            authorization=block["authorization"],
+            budget_consumed=False,
+            source_code_sha256={
+                relative: block["source_code_sha256"][relative]
+                for relative in module.RPT_TAIL_FAILURE_CONTEXT_SOURCE_CODE
+            },
+        )
+        stable_effective = json.loads((module.PROJECT_ROOT
+            / source_context["base_derivative_context_contract"]).read_text(encoding="utf-8"))
+        stable_effective.update(execution_approved=True,
+            execution_authorization=block["authorization"], budget_consumed=False)
+        source_manifest = json.loads((module.PROJECT_ROOT
+            / source_context["source_manifest"]).read_text(encoding="utf-8"))
+        stable_prepared = {
+            "block": block, "config": stable_effective,
+            "source_context": source_context,
+            "source_evidence": {"source_manifest": source_manifest},
+        }
+        monkeypatch.setattr(module, "_rpt_tail_stable_ocp_probe_config",
+            lambda path: stable_prepared, raising=False)
     for key, value in {
         "SLURM_JOB_ID": "mock-job", "SLURM_JOB_PARTITION": "CPUcompute",
         "SLURM_CPUS_PER_TASK": "4", "SLURMD_NODENAME": "c10",
@@ -2222,7 +2249,8 @@ def test_rpt_tail_failure_context_uses_only_batch10_checkpoint_for_batch11_and_n
             "source_batch_index": 10, "full_rpt_protocol_complete": False})
     monkeypatch.setattr(module, "load_coupled_checkpoint", lambda **kwargs: (
         checkpoint_calls.append(kwargs) or checkpoint))
-    candidate_parameters = {"Negative electrode OCP [V]": "original OCP", "unrelated": 4.0}
+    candidate_parameters = {"Negative electrode OCP [V]": "original OCP", "unrelated": 4.0,
+        "Lithium metal partial molar volume [m3.mol-1]": 1.7e-5}
     source_manifest = json.loads(
         (module.PROJECT_ROOT / TAIL_SOURCE_ARTIFACTS["source_manifest"]).read_text(encoding="utf-8"))
     bundle = {key: source_manifest[key] for key in ("posterior_sha256", "observation_sha256")}
@@ -2258,9 +2286,21 @@ def test_rpt_tail_failure_context_uses_only_batch10_checkpoint_for_batch11_and_n
     monkeypatch.setattr(module, "JouleMj1WettedDomainForward", FakeRunner)
     monkeypatch.setattr(module, "_record", lambda solved, *args: solved)
     monkeypatch.setattr(module, "_save_accepted_response_state", lambda *args: saves.append(args[-1]))
+    if mode == "stable_ocp":
+        stable_parameters = {"Negative electrode OCP [V]": "stable OCP", "unrelated": 4.0,
+            "Lithium metal partial molar volume [m3.mol-1]": 1.7e-5}
+        wrapper_calls = []
+        monkeypatch.setattr(module, "_candidate_ocp_parameter_values",
+            lambda pybamm, values: (wrapper_calls.append((pybamm, values)) or stable_parameters))
+        expected_parameters = stable_parameters
+    else:
+        monkeypatch.setattr(module, "_candidate_ocp_parameter_values",
+            lambda *args, **kwargs: pytest.fail("legacy public/private mode changed OCP binding"))
+        expected_parameters = candidate_parameters
 
     output = tmp_path / "rpt_failure_context"
-    mode_flag = "--rpt-tail-failure-context" if mode == "public" else "--rpt-tail-native-error-test"
+    mode_flag = ("--rpt-tail-failure-context" if mode == "public" else (
+        "--rpt-tail-native-error-test" if mode == "native" else "--rpt-tail-stable-ocp"))
     code = module.main(["--config", str(config_path), "--output-dir", str(output), mode_flag])
     summary = json.loads((output / "summary.json").read_text(encoding="utf-8"))
     assert len(checkpoint_calls) == len(runner_calls) == 1
@@ -2271,7 +2311,7 @@ def test_rpt_tail_failure_context_uses_only_batch10_checkpoint_for_batch11_and_n
     assert runner_calls[0]["init"]["positive_current_candidate"] is True
     assert runner_calls[0]["init"]["capture_idaklu_failure_context"] is True
     assert runner_calls[0]["init"]["solver"] is solver
-    assert runner_calls[0]["init"]["full_parameter_values"] is candidate_parameters
+    assert runner_calls[0]["init"]["full_parameter_values"] is expected_parameters
     assert runner_calls[0]["call"]["starting_solution"] is source_state
     assert runner_calls[0]["call"]["batch"]["batch_index"] == 11
     assert len(runner_calls[0]["call"]["batch"]["steps"]) == 4
@@ -2293,9 +2333,28 @@ def test_rpt_tail_failure_context_uses_only_batch10_checkpoint_for_batch11_and_n
         capture = manifest["native_error_test_capture"]
         assert capture["runtime_dependency_mapping_verified"] is False
         assert capture["private_dependency_mapping_verified"] is True
+    if mode == "stable_ocp":
+        assert summary["purpose"] == module.RPT_TAIL_STABLE_OCP_PROBE_PURPOSE
+        assert summary["rpt_tail_stable_ocp_probe"]["source_batch_index"] == 10
+        assert summary["rpt_tail_stable_ocp_probe"]["diagnostic_batch_index"] == 11
+        assert summary["rpt_tail_stable_ocp_probe"]["constant_ocp_evaluation"] == "original"
+        assert summary["rpt_tail_stable_ocp_probe"]["state_dependent_ocp_evaluation"] == (
+            "stable_equivalent_candidate")
+        assert wrapper_calls == [(fake_pybamm, candidate_parameters)]
+        assert candidate_parameters == {
+            "Negative electrode OCP [V]": "original OCP", "unrelated": 4.0,
+            "Lithium metal partial molar volume [m3.mol-1]": 1.7e-5}
+        assert runner_calls[0]["init"]["full_parameter_values"][
+            "Lithium metal partial molar volume [m3.mol-1]"] == 1.7e-5
+        manifest = json.loads((output / "source_manifest.json").read_text())
+        assert manifest["rpt_tail_stable_ocp_probe"]["source_batch_index"] == 10
+        assert manifest["rpt_tail_stable_ocp_probe"]["diagnostic_batch_index"] == 11
     if accepted and step_count == 4:
         assert code == 0 and summary["status"] == "diagnostic_batch_accepted"
         assert saves == ["rpt100_batch_11"]
+        if mode == "stable_ocp":
+            assert summary["rpt_tail_stable_ocp_probe"]["rpt_tail_complete"] is False
+            assert summary["rpt_tail_stable_ocp_probe"]["next_m_cycle"] is None
     elif accepted:
         assert code == 1 and summary["status"] == "execution_error"
         assert "all four batch steps" in summary["failure_message"]
@@ -2368,6 +2427,57 @@ def rpt_tail_native_error_test_contract(*, approved=False):
     }
     c["positive_current_candidate"]["rpt_native_error_test"] = block
     return c
+
+
+STABLE_OCP_SOURCE_CODE = (
+    *module.RPT_TAIL_FAILURE_CONTEXT_SOURCE_CODE,
+    "src/degradation/joule_mj1_ocp_expression.py",
+    "scripts/joule_mj1_7d_failure_equations.py",
+    "configs/cell_specs/lg_mj1_spec.py",
+)
+
+
+def rpt_tail_stable_ocp_probe_contract(*, approved=False):
+    c = json.loads((module.PROJECT_ROOT
+        / "configs/joule_mj1_7d_native_error_test.json").read_text(encoding="utf-8"))
+    source_context = c["positive_current_candidate"]["rpt_failure_context"]
+    block = {
+        "purpose": "cell_1_positive_current_rpt_stable_ocp_probe",
+        "execution_approved": approved,
+        "authorization": ({"source": "test-only authorization",
+            "scope": "mock stable OCP batch wiring only"} if approved else None),
+        "budget_consumed": False,
+        "source_failure_context": "positive_current_candidate.rpt_failure_context",
+        "source_failure_context_sha256": _canonical_sha256(source_context),
+        "source_code_sha256": {
+            relative: module._sha256(module.PROJECT_ROOT / relative)
+            for relative in STABLE_OCP_SOURCE_CODE
+        },
+        "public_39400_execution_source_sha256": source_context["source_code_sha256"],
+        "constant_ocp_evaluation": "original",
+        "state_dependent_ocp_evaluation": "stable_equivalent_candidate",
+    }
+    c["positive_current_candidate"]["rpt_stable_ocp_probe"] = block
+    return c
+
+
+def test_registered_stable_ocp_block_is_closed_and_freezes_the_eleven_sources(monkeypatch):
+    path = module.PROJECT_ROOT / "configs/joule_mj1_7d_native_error_test.json"
+    c = json.loads(path.read_text(encoding="utf-8"))
+    block = c["positive_current_candidate"]["rpt_stable_ocp_probe"]
+    assert block["purpose"] == module.RPT_TAIL_STABLE_OCP_PROBE_PURPOSE
+    assert block["execution_approved"] is False
+    assert block["authorization"] is None
+    assert block["budget_consumed"] is False
+    assert set(block["source_code_sha256"]) == set(STABLE_OCP_SOURCE_CODE)
+    assert block["public_39400_execution_source_sha256"] == c[
+        "positive_current_candidate"]["rpt_failure_context"]["source_code_sha256"]
+    assert block["constant_ocp_evaluation"] == "original"
+    assert block["state_dependent_ocp_evaluation"] == "stable_equivalent_candidate"
+    monkeypatch.setattr(module, "_sha256",
+        lambda *a, **k: pytest.fail("checked source SHA before execution authorization"))
+    with pytest.raises(ValueError, match="execution_approved"):
+        module._rpt_tail_stable_ocp_probe_config(path)
 
 
 def test_rpt_tail_native_error_test_closed_gate_refuses_before_hashing_or_activation(
@@ -2502,3 +2612,124 @@ def test_rpt_tail_native_error_test_has_a_slurm_mode():
     assert "rpt_tail_native_error_test)" in script
     assert "--rpt-tail-native-error-test" in script
     assert '"$MODE" == "rpt_tail_native_error_test"' in script
+
+
+def test_rpt_tail_stable_ocp_unapproved_refuses_before_source_or_runtime_reads(
+    tmp_path, monkeypatch,
+):
+    path = _write_native_error_contract(
+        tmp_path, rpt_tail_stable_ocp_probe_contract(approved=False))
+    monkeypatch.setattr(module, "_sha256",
+        lambda *a, **k: pytest.fail("hashed source before separate execution approval"))
+    monkeypatch.setattr(module, "_rpt_tail_failure_context_config",
+        lambda *a, **k: pytest.fail("opened accepted source before separate execution approval"))
+    monkeypatch.setattr(module, "_runtime_versions",
+        lambda: pytest.fail("probed runtime before separate execution approval"))
+    monkeypatch.setattr(module, "_load_inputs",
+        lambda *a, **k: pytest.fail("loaded runtime inputs before separate execution approval"))
+    output = tmp_path / "unapproved_output"
+    with pytest.raises(ValueError, match="execution_approved"):
+        module.main(["--config", str(path), "--output-dir", str(output),
+            "--rpt-tail-stable-ocp"])
+    assert not output.exists()
+
+
+@pytest.mark.parametrize("drift", [
+    "reopened_source", "reopened_private_source", "base_source_sha",
+    "public_source_sha", "controller_sha",
+])
+def test_rpt_tail_stable_ocp_rejects_closed_source_or_provenance_drift(
+    tmp_path, monkeypatch, drift,
+):
+    c = rpt_tail_stable_ocp_probe_contract(approved=True)
+    block = c["positive_current_candidate"]["rpt_stable_ocp_probe"]
+    source = c["positive_current_candidate"]["rpt_failure_context"]
+    if drift == "reopened_source":
+        source["execution_approved"] = True
+        source["budget_consumed"] = False
+        block["source_failure_context_sha256"] = _canonical_sha256(source)
+    elif drift == "reopened_private_source":
+        private = c["positive_current_candidate"]["rpt_native_error_test"]
+        private["execution_approved"] = True
+    elif drift == "base_source_sha":
+        source["base_derivative_context_contract_sha256"] = "0" * 64
+        block["source_failure_context_sha256"] = _canonical_sha256(source)
+    elif drift == "public_source_sha":
+        block["public_39400_execution_source_sha256"][
+            module.RPT_TAIL_FAILURE_CONTEXT_SOURCE_CODE[0]] = "0" * 64
+    else:
+        block["source_code_sha256"][
+            "scripts/joule_mj1_7d_rpt_diagnostic.py"] = "0" * 64
+    path = _write_native_error_contract(tmp_path, c)
+    if drift != "base_source_sha":
+        monkeypatch.setattr(module, "_rpt_tail_failure_context_config",
+            lambda *a, **k: pytest.fail("accepted source adapter ran after provenance drift"))
+    with pytest.raises(ValueError):
+        module._rpt_tail_stable_ocp_probe_config(path)
+
+
+def test_rpt_tail_stable_ocp_uses_only_the_eight_source_adapter_hashes(
+    tmp_path, monkeypatch,
+):
+    c = rpt_tail_stable_ocp_probe_contract(approved=True)
+    path = _write_native_error_contract(tmp_path, c)
+    original_adapter = module._rpt_tail_failure_context_config
+    adapter_calls = []
+
+    def observe_adapter(*args, **kwargs):
+        adapter_calls.append((args, kwargs))
+        return original_adapter(*args, **kwargs)
+
+    monkeypatch.setattr(module, "_rpt_tail_failure_context_config", observe_adapter)
+    prepared = module._rpt_tail_stable_ocp_probe_config(path)
+    source = prepared["source_context"]
+    assert source["source_batch_index"] == 10
+    assert source["diagnostic_batch_index"] == 11
+    assert set(source["source_code_sha256"]) == set(
+        module.RPT_TAIL_FAILURE_CONTEXT_SOURCE_CODE)
+    assert set(prepared["source_evidence"]["stable_ocp_source_code_sha256"]) == set(
+        STABLE_OCP_SOURCE_CODE)
+    assert len(adapter_calls) == 1
+    assert adapter_calls[0][1]["_stable_ocp_gate_token"] is (
+        module._RPT_TAIL_STABLE_OCP_PROBE_OVERLAY_TOKEN)
+    assert adapter_calls[0][1].get("_native_gate_token") is None
+
+
+def test_stable_ocp_parameter_wrapper_copies_values_and_uses_existing_candidate_factory(
+    monkeypatch,
+):
+    from scripts import joule_mj1_7d_failure_equations as equations
+
+    candidate_factory = object()
+    monkeypatch.setattr(equations, "_candidate_ocp_function", lambda: candidate_factory)
+    calls = []
+
+    class FakeParameterValues:
+        def __init__(self, values):
+            self.values = values
+
+        def update(self, values, *, check_already_exists):
+            calls.append((values, check_already_exists))
+            self.values.update(values)
+
+    v_li = object()
+    original = {"Negative electrode OCP [V]": "original", "other": 7,
+        "Lithium metal partial molar volume [m3.mol-1]": v_li}
+    result = module._candidate_ocp_parameter_values(
+        SimpleNamespace(ParameterValues=FakeParameterValues), original)
+    assert result is not original
+    assert original == {"Negative electrode OCP [V]": "original", "other": 7,
+        "Lithium metal partial molar volume [m3.mol-1]": v_li}
+    assert result.values["Negative electrode OCP [V]"] is candidate_factory
+    assert result.values["Lithium metal partial molar volume [m3.mol-1]"] is v_li
+    assert calls == [({"Negative electrode OCP [V]": candidate_factory}, True)]
+    assert module.OCP_PROBE_POLICY == {
+        "constant_ocp_evaluation": "original",
+        "state_dependent_ocp_evaluation": "stable_equivalent_candidate",
+    }
+
+
+def test_rpt_tail_stable_ocp_has_a_slurm_mode():
+    script = (module.PROJECT_ROOT / "slurm/joule_mj1_7d_rpt_diagnostic.sbatch").read_text()
+    assert "rpt_tail_stable_ocp)" in script
+    assert "--rpt-tail-stable-ocp" in script

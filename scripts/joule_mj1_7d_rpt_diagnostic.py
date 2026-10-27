@@ -148,6 +148,17 @@ RPT_TAIL_FAILURE_CONTEXT_SOURCE_CODE = (
     "src/degradation/joule_mj1_dryout_bridge.py",
     "src/degradation/joule_mj1_wetted_domain_boundary.py",
 )
+RPT_TAIL_STABLE_OCP_PROBE_PURPOSE = "cell_1_positive_current_rpt_stable_ocp_probe"
+RPT_TAIL_STABLE_OCP_PROBE_SOURCE_CODE = (
+    *RPT_TAIL_FAILURE_CONTEXT_SOURCE_CODE,
+    "src/degradation/joule_mj1_ocp_expression.py",
+    "scripts/joule_mj1_7d_failure_equations.py",
+    "configs/cell_specs/lg_mj1_spec.py",
+)
+RPT_TAIL_STABLE_OCP_PROBE_POLICY = {
+    "constant_ocp_evaluation": OCP_PROBE_POLICY["constant_ocp_evaluation"],
+    "state_dependent_ocp_evaluation": OCP_PROBE_POLICY["state_dependent_ocp_evaluation"],
+}
 RPT_TAIL_NATIVE_ERROR_TEST_PURPOSE = "cell_1_positive_current_rpt_native_error_test"
 RPT_TAIL_NATIVE_ERROR_TEST_SOURCE_CONTEXT = "positive_current_candidate.rpt_failure_context"
 RPT_TAIL_NATIVE_ERROR_TEST_RUN = (
@@ -168,6 +179,7 @@ RPT_TAIL_NATIVE_ERROR_TEST_IDAS_LIBRARY = (
     f"{RPT_TAIL_NATIVE_ERROR_TEST_RUN}/prefix/lib/libsundials_idas.so.6.3.0"
 )
 _RPT_TAIL_NATIVE_ERROR_TEST_OVERLAY_TOKEN = object()
+_RPT_TAIL_STABLE_OCP_PROBE_OVERLAY_TOKEN = object()
 METAL_VOLUME_METHOD = "signed_net_plated_dead_times_model_v_li"
 METAL_VOLUME_METHOD_APPROVAL_SOURCE = (
     "Explicit user approval call_25474523d8e14a1da2286c423458a97b"
@@ -475,11 +487,16 @@ def _validate_positive_current_probe_evidence(probe, evidence):
             raise ValueError(f"positive-current terminal artifact binding differs: {filename}")
 
 
-def _rpt_tail_failure_context_config(path, block_override=None, *, _native_gate_token=None):
+def _rpt_tail_failure_context_config(path, block_override=None, *, _native_gate_token=None,
+                                    _stable_ocp_gate_token=None):
     """Preflight the single source-bound observer mode for accepted batch 10."""
     if (block_override is not None
-            and _native_gate_token is not _RPT_TAIL_NATIVE_ERROR_TEST_OVERLAY_TOKEN):
-        raise ValueError("RPT tail source overlay requires the verified native error-test gate")
+            and _native_gate_token is not _RPT_TAIL_NATIVE_ERROR_TEST_OVERLAY_TOKEN
+            and _stable_ocp_gate_token is not _RPT_TAIL_STABLE_OCP_PROBE_OVERLAY_TOKEN):
+        raise ValueError(
+            "RPT tail source overlay requires the verified native error-test gate "
+            "or stable-OCP probe gate"
+        )
     contract = json.loads(Path(path).read_text(encoding="utf-8"))
     candidate = contract.get("positive_current_candidate")
     block = block_override
@@ -592,6 +609,109 @@ def _canonical_json_sha256(value):
     import hashlib
 
     return hashlib.sha256(payload).hexdigest()
+
+
+def _rpt_tail_stable_ocp_probe_config(path):
+    """Verify the separate stable-OCP gate, then adapt its closed source recipe."""
+    contract = json.loads(Path(path).read_text(encoding="utf-8"))
+    candidate = contract.get("positive_current_candidate")
+    block = candidate.get("rpt_stable_ocp_probe") if isinstance(candidate, dict) else None
+    if not isinstance(block, dict):
+        raise ValueError("RPT tail stable-OCP probe block is missing")
+    if type(block.get("execution_approved")) is not bool:
+        raise ValueError("RPT tail stable-OCP probe execution_approved must be boolean")
+    if block["execution_approved"] is not True:
+        raise ValueError("RPT tail stable-OCP probe execution_approved requires separate authorization")
+    authorization = block.get("authorization")
+    if (not isinstance(authorization, dict)
+            or type(authorization.get("source")) is not str
+            or not authorization["source"].strip()
+            or type(authorization.get("scope")) is not str
+            or not authorization["scope"].strip()):
+        raise ValueError("RPT tail stable-OCP probe requires separate authorization")
+    if block.get("budget_consumed") is not False:
+        raise ValueError("RPT tail stable-OCP probe budget is consumed")
+    if contract.get("purpose") != "cell_1_native_error_test_observer_build":
+        raise ValueError("RPT tail stable-OCP probe requires the registered observer contract")
+
+    source_context = candidate.get("rpt_failure_context")
+    if not isinstance(source_context, dict):
+        raise ValueError("RPT tail stable-OCP probe source failure-context is missing")
+    private_context = candidate.get("rpt_native_error_test")
+    private_budget = private_context.get("budget_consumed", {}) if isinstance(
+        private_context, dict) else {}
+    if (not isinstance(private_context, dict)
+            or private_context.get("execution_approved") is not False
+            or private_budget.get("slurm_job_id") != "39408"
+            or private_budget.get("state") != "FAILED"
+            or private_budget.get("unused_budget_reusable") is not False):
+        raise ValueError("private 39408 source budget must remain closed")
+    expected = {
+        "purpose": RPT_TAIL_STABLE_OCP_PROBE_PURPOSE,
+        "source_failure_context": RPT_TAIL_NATIVE_ERROR_TEST_SOURCE_CONTEXT,
+        "constant_ocp_evaluation": RPT_TAIL_STABLE_OCP_PROBE_POLICY[
+            "constant_ocp_evaluation"],
+        "state_dependent_ocp_evaluation": RPT_TAIL_STABLE_OCP_PROBE_POLICY[
+            "state_dependent_ocp_evaluation"],
+    }
+    _validate_fixed_fields(block, expected, "RPT tail stable-OCP probe")
+    expected_fields = {
+        "purpose", "execution_approved", "authorization", "budget_consumed",
+        "source_failure_context", "source_failure_context_sha256", "source_code_sha256",
+        "public_39400_execution_source_sha256", "constant_ocp_evaluation",
+        "state_dependent_ocp_evaluation",
+    }
+    if set(block) != expected_fields:
+        raise ValueError("RPT tail stable-OCP probe contract contains missing or unregistered fields")
+    if block.get("source_failure_context_sha256") != _canonical_json_sha256(source_context):
+        raise ValueError("RPT tail stable-OCP probe source failure-context SHA differs")
+
+    # This mode is layered on the original public context only. Preserve its
+    # closed 39400 identity and the closed 39262 source recipe; the private
+    # native error-test overlay and its execution token are not reused here.
+    source_budget = source_context.get("budget_consumed", {})
+    if (source_context.get("execution_approved") is not False
+            or source_budget.get("slurm_job_id") != "39400"
+            or source_budget.get("state") != "FAILED"
+            or source_budget.get("unused_budget_reusable") is not False):
+        raise ValueError("public 39400 source budget must remain closed")
+    old_source_sha = source_context.get("source_code_sha256")
+    if (not isinstance(old_source_sha, dict)
+            or set(old_source_sha) != set(RPT_TAIL_FAILURE_CONTEXT_SOURCE_CODE)
+            or block.get("public_39400_execution_source_sha256") != old_source_sha):
+        raise ValueError("RPT tail stable-OCP probe 39400 source SHA record differs")
+
+    source_code_sha = block.get("source_code_sha256")
+    if (not isinstance(source_code_sha, dict)
+            or set(source_code_sha) != set(RPT_TAIL_STABLE_OCP_PROBE_SOURCE_CODE)):
+        raise ValueError("RPT tail stable-OCP probe source-code SHA bindings differ")
+    for relative in RPT_TAIL_STABLE_OCP_PROBE_SOURCE_CODE:
+        digest = source_code_sha.get(relative)
+        target = PROJECT_ROOT / relative
+        if not _is_sha256(digest) or _sha256(target) != digest:
+            raise ValueError(f"RPT tail stable-OCP probe source-code SHA differs: {relative}")
+
+    source_overlay = dict(source_context)
+    source_overlay.update(
+        execution_approved=True,
+        authorization=authorization,
+        budget_consumed=False,
+        source_code_sha256={
+            relative: source_code_sha[relative]
+            for relative in RPT_TAIL_FAILURE_CONTEXT_SOURCE_CODE
+        },
+    )
+    effective, source_overlay, source_evidence = _rpt_tail_failure_context_config(
+        path, block_override=source_overlay,
+        _stable_ocp_gate_token=_RPT_TAIL_STABLE_OCP_PROBE_OVERLAY_TOKEN)
+    source_evidence["stable_ocp_source_code_sha256"] = source_code_sha
+    source_evidence["public_39400_execution_source_sha256"] = old_source_sha
+    return {
+        "block": block,
+        "config": effective,
+        "source_context": source_overlay,
+        "source_evidence": source_evidence,
+    }
 
 
 def _rpt_tail_native_error_test_config(path):
@@ -2098,6 +2218,7 @@ def main(argv=None):
     native_mode.add_argument("--positive-current-probe", action="store_true")
     native_mode.add_argument("--rpt-tail-failure-context", action="store_true")
     native_mode.add_argument("--rpt-tail-native-error-test", action="store_true")
+    native_mode.add_argument("--rpt-tail-stable-ocp", action="store_true")
     parser.add_argument("--idas-build-manifest", type=Path)
     parser.add_argument("--native-log", type=Path)
     args = parser.parse_args(argv)
@@ -2109,8 +2230,18 @@ def main(argv=None):
     rpt_tail_failure_context = None
     rpt_tail_failure_evidence = None
     rpt_tail_native_error_test = None
+    rpt_tail_stable_ocp_probe = None
     native_idas_provenance = None
-    if args.rpt_tail_native_error_test:
+    if args.rpt_tail_stable_ocp:
+        prepared = _rpt_tail_stable_ocp_probe_config(args.config)
+        config = prepared["config"]
+        rpt_tail_failure_context = prepared["source_context"]
+        rpt_tail_failure_evidence = prepared["source_evidence"]
+        rpt_tail_stable_ocp_probe = prepared["block"]
+        _require_compute_job()
+        if os.environ.get("SLURMD_NODENAME") != "c10":
+            raise ValueError("RPT tail stable-OCP probe requires the registered c10 node")
+    elif args.rpt_tail_native_error_test:
         prepared = _rpt_tail_native_error_test_config(args.config)
         config = prepared["config"]
         rpt_tail_failure_context = prepared["source_context"]
@@ -2160,7 +2291,8 @@ def main(argv=None):
     else:
         config = json.loads(args.config.read_text(encoding="utf-8"))
         _validate_contract(config)
-    rpt_tail_source_mode = args.rpt_tail_failure_context or args.rpt_tail_native_error_test
+    rpt_tail_source_mode = (args.rpt_tail_failure_context or args.rpt_tail_native_error_test
+        or args.rpt_tail_stable_ocp)
     if config["purpose"] == OCP_PROBE_PURPOSE:
         if config["execution_approved"] is not True:
             raise ValueError("OCP probe execution_approved requires a separate human authorization")
@@ -2196,11 +2328,12 @@ def main(argv=None):
             handle, allow_nan=False)
     if not (output / "README.md").exists():
         (output / "README.md").write_text("# RPT单批诊断\n\n保留步骤观察、时间顺序异常、原生状态及来源；不修复或覆盖时间。\n", encoding="utf-8")
-    summary = {"purpose": POSITIVE_CURRENT_PROBE_PURPOSE if args.positive_current_probe else (
+    summary = {"purpose": RPT_TAIL_STABLE_OCP_PROBE_PURPOSE if args.rpt_tail_stable_ocp else (
+            POSITIVE_CURRENT_PROBE_PURPOSE if args.positive_current_probe else (
             RPT_TAIL_NATIVE_ERROR_TEST_PURPOSE if args.rpt_tail_native_error_test else (
             RPT_TAIL_FAILURE_CONTEXT_PURPOSE if args.rpt_tail_failure_context else (
                 nls_provenance["purpose"] if nls_provenance else (
-                    native_capture["purpose"] if native_capture else config["purpose"])))),
+                    native_capture["purpose"] if native_capture else config["purpose"]))))),
         "status": "initializing", "rpt_batch_attempts": 0,
         "rpt_protocol_attempts": 0, "m_cycle_attempts": 0, "solver_progress": None,
         "time_validation_failure": None, "source_matched": False,
@@ -2344,6 +2477,34 @@ def main(argv=None):
             baseline_rpt_batch_attempts=0,
             positive_current_candidate_batch_attempts=1,
         )
+    if args.rpt_tail_stable_ocp:
+        block = rpt_tail_stable_ocp_probe
+        source = rpt_tail_failure_context
+        summary["rpt_tail_stable_ocp_probe"] = {
+            "candidate_model_enabled": True,
+            "source_run": source["source_run"],
+            "source_case_name": source["source_case_name"],
+            "source_completed_cycle": source["source_completed_cycle"],
+            "source_batch_index": source["source_batch_index"],
+            "diagnostic_batch_index": source["diagnostic_batch_index"],
+            "constant_ocp_evaluation": block["constant_ocp_evaluation"],
+            "state_dependent_ocp_evaluation": block["state_dependent_ocp_evaluation"],
+            "source_failure_context_sha256": block["source_failure_context_sha256"],
+            "source_code_sha256": block["source_code_sha256"],
+            "public_39400_execution_source_sha256": block[
+                "public_39400_execution_source_sha256"],
+            "candidate_parameter_values_copied": True,
+            "source_matched": False,
+            "physical_acceptance_checked": False,
+            "root_cause_claimed": False,
+            "rpt_tail_complete": False,
+            "full_rpt_protocol_complete": False,
+            "next_m_cycle": None,
+        }
+        summary["budget_limits"].update(
+            baseline_rpt_batch_attempts=0,
+            positive_current_candidate_batch_attempts=1,
+        )
     path = output / "summary.json"
     def publish(target, payload):
         if is_idaklu:
@@ -2424,7 +2585,7 @@ def main(argv=None):
                     raise ValueError("RPT tail failure-context loader did not return accepted 39394 batch 10")
             candidate, template, bundle = _candidate(base, args.data_root, args.results_root)
             parameter_values = candidate.parameter_values
-            if config["purpose"] == OCP_PROBE_PURPOSE:
+            if config["purpose"] == OCP_PROBE_PURPOSE or args.rpt_tail_stable_ocp:
                 parameter_values = _candidate_ocp_parameter_values(pybamm, parameter_values)
             reference = load_cell_1_rpt_reference_voltages(data_root=args.data_root)
             diagnostic_batch_index = (rpt_tail_failure_context["diagnostic_batch_index"]
@@ -2484,6 +2645,8 @@ def main(argv=None):
             if rpt_tail_source_mode:
                 manifest["purpose"] = (RPT_TAIL_NATIVE_ERROR_TEST_PURPOSE
                     if args.rpt_tail_native_error_test else RPT_TAIL_FAILURE_CONTEXT_PURPOSE)
+            if args.rpt_tail_stable_ocp:
+                manifest["purpose"] = RPT_TAIL_STABLE_OCP_PROBE_PURPOSE
             rng = np.random.get_state()
             manifest.update(source_checkpoint=checkpoint.source_metadata,
                 numpy_rng_state_before_batch={"algorithm": rng[0], "keys": rng[1].tolist(),
@@ -2621,6 +2784,31 @@ def main(argv=None):
                     "retry_failed_batches": False,
                     "stop_on_first_failure": True,
                     "full_rpt_protocol_complete": False,
+                    "next_m_cycle": None,
+                }
+            if args.rpt_tail_stable_ocp:
+                manifest["rpt_tail_stable_ocp_probe"] = {
+                    **summary["rpt_tail_stable_ocp_probe"],
+                    "execution_contract_sha256": _sha256(args.config),
+                    "source_failure_context_contract": rpt_tail_stable_ocp_probe[
+                        "source_failure_context"],
+                    "observer_recipe_contract": rpt_tail_failure_context[
+                        "base_derivative_context_contract"],
+                    "observer_recipe_contract_sha256": rpt_tail_failure_context[
+                        "base_derivative_context_contract_sha256"],
+                    "effective_solver": solver_provenance,
+                    "consistent_initialisation": (
+                        "existing variable-name/identity mapping into the candidate model; "
+                        "no raw-state truncation"
+                    ),
+                    "maximum_rpt_batch_attempts": 1,
+                    "maximum_rpt_step_attempts": 4,
+                    "maximum_rpt_protocol_attempts": 0,
+                    "maximum_m_cycle_attempts": 0,
+                    "retry_failed_batches": False,
+                    "stop_on_first_failure": True,
+                    "full_rpt_protocol_complete": False,
+                    "rpt_tail_complete": False,
                     "next_m_cycle": None,
                 }
             if config["purpose"] == CONTEXT_PURPOSE:
