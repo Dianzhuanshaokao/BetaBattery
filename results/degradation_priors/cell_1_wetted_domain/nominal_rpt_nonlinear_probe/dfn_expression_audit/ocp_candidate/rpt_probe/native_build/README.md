@@ -45,3 +45,7 @@ The script-file argv correction is mock-tested, not executed.
 PC0 with std::string/extension initialization frames and actual mappings.
 The diagnostic completed and budget closed;extension import remains failed.
 No build or solver ran.
+
+## corrected-trial C-only构建入口（未执行）
+
+方法与组件已获批准，入口`2b80c8c`在既有builder/Slurm增加独立`corrected_trial_build`模式；同一权威JSON的`positive_current_candidate.corrected_trial_observer.execution_approved=false`。仅拟编译隔离IDAS shared目标与静态导出核查，0import/DFN/IC/积分/训练，不复用历史预算；实际c10只读预检和mock检查不等于编译通过。状态与独立预算提案见[统一准备记录](../native_error_test_readiness.json)，试探态语义见[阶段入口](../positive_current_tail/failure_context/native_error_test/README.md)。

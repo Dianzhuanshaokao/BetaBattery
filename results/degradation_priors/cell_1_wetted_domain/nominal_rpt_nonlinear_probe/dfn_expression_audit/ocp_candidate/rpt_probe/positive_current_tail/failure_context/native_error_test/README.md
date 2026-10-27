@@ -1,13 +1,22 @@
-# 固定batch11私有原生误差检验观察
+# 固定batch11原生误差与试探态观察
 
-本阶段复用已构建的39302私有C++扩展和39359 IDAS观察库，从39394接受batch10独立诊断batch11四步。它在被拒绝主状态误差测试、恢复状态之前读取有界误差/权重/系数/mask及时间/步长/阶数，并绑定同一native终态调用；不新增C/C++补丁或编译。
+历史39408阶段复用已构建的39302私有C++扩展和39359 IDAS观察库，从39394接受batch10独立诊断batch11四步。它在被拒绝主状态误差测试、恢复状态之前读取有界误差/权重/系数/mask及时间/步长/阶数，并绑定同一native终态调用；当时不新增C/C++补丁或编译。
 
 权威子块为`configs/joule_mj1_7d_native_error_test.json`的`positive_current_candidate.rpt_native_error_test`，source仅薄引用已关闭public39400来源块。入口复用`--rpt-tail-native-error-test`，执行门默认false，代码阶段未导入私有模块、构造DFN或求解。未来执行须独立预算，先一次隔离exec/模块与加载库映射门，再执行原IC/四步；原安装环境保留。
 
-该GNU9/MKL及12个导出局部化构件与publicwheel不声明二进制或数值等价；不保证39400原失败必现，不把私有采集的局部误差贡献当物理根因。无snapshot、unsupported或native/outer flag/call身份不符时明确拒绝采集资格，不补造数据。任何接受/失败都不放行完整尾段/M或切换生产solver。
+该GNU9/MKL及12个导出局部化构件与publicwheel不声明二进制或数值等价；不保证39400原失败必现，不把私有采集的局部误差贡献当物理根因。无snapshot、unsupported或调用身份不符时明确拒绝采集资格；native与outer flag分别记录，不因flag不同就抹去同call局部拒绝，不补造数据。任何接受/失败都不放行完整尾段/M或切换生产solver。
 
 固定1批/4步、0整段RPT/M/训练/新编译，失败停止、无调参/重试/旧预算复用。原模型/正极候选/V_Li账/原式OCP/36选项/容差/网格/prior/隐态/门保持。原生状态/数组/日志本机保留，只选择小报告入Git；输出按新Slurm job ID隔离。公版基线见[39400报告](../39400/README.md)，既有构件见[39359报告](../../../native_build/39359/README.md)，准备事实见[统一记录](../../../native_error_test_readiness.json)。
 
-接线7fcd017已交付，最终204项CLI/误差reader/文档检查及c10纯文件/JSON/环境预检通过；当前未导入private模块、未运行DFN，执行门保持false。运行时映射只会验证明确的private/CPP子集，不将文件哈希预检冒充全部动态依赖加载证明。
+接线7fcd017已交付，最终204项CLI/误差reader/文档检查及c10纯文件/JSON/环境预检通过；该接线准备时未导入private模块、未运行DFN；随后39408已执行并关闭，当前门false。运行时映射只会验证明确的private/CPP子集，不将文件哈希预检冒充全部动态依赖加载证明。
 
 39408独立私有诊断已结束并关闭预算：实际加载门通过，REST2外层−3/nativelast0；源代码确认CPP无时间前进保护。EE/EWT属于同调用的局部非终态拒绝，不能称native致命拒绝。见[39408结果](39408/README.md)。所有新运行继续需要独立授权。
+## corrected trial有界观察开发（方法已批准，未编译）
+
+用户批准的`positive_current_candidate.corrected_trial_observer`仅开发既有LTE拒绝点的C私有记录与读取：NLS成功后、Restore/重试前复制y/yp各≤512，按原误差快照绑定同一call/trial，EndSolve记录实际native返回（包括0）。新增`BETABATTERY_IDAS_ERROR_TRIAL_PATH`非空才捕获/覆盖单个≤131072字节文件；C++、公共header/快照结构和数值控制不变。新补丁增加私有`idas_io.c`目标，不改旧39359二进制或历史SHA。
+
+核心交付`0d72e9c`，69项reader/原SolverError接线/补丁静态检查通过；整合后367项相关检查通过（366项整组通过，遗留3文件约束更新后1项定向通过），固定源真实apply/reverse检查通过，独立只读审查发现的capture opt-in缺口已补。新读取器严格配对call、native flag、维数、time/h/order/ck，拒绝旧调用和超限；native0/outer−3保留为局部恢复拒绝，不能称失败Newton态、native终态LTE失败或物理通过。
+
+执行门false，编译/加载/实际DFN/IC/积分/训练均为0，没有新trial数据。独立C-only编译薄入口已由`2b80c8c`交付：既有builder的`--corrected-trial-build`及Slurm的`corrected_trial_build`，仅编译IDAS shared目标并做静态导出对照，不导入或重放39065；后续实际编译及原39394接受batch10→11积分均须独立授权。来源、合同和准备范围只维护[统一记录](../../../native_error_test_readiness.json)。
+
+C-only入口拟议预算为CPUcompute/c10/4CPU/4h/no-requeue（最多16分配核小时），执行门仍false。一次SUN导出、两补丁各一次、configure/IDAS目标各一次，静态导出核验后发布隔离库；0import/DFN/IC/积分/训练，不恢复历史预算。c10只读4基线源/4入口源/6工具SHA与源工件预检通过，真实关闭CLI拒绝且无输出；固定Git源commit存在。上述不是实际编译或运行验收。

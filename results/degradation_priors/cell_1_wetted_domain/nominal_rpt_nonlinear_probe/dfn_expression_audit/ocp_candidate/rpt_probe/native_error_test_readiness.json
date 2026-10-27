@@ -1,6 +1,6 @@
 {
   "kind": "cell_1_native_error_test_observer_readiness",
-  "status": "stable_OCP_39426_REST2_failed_budget_closed",
+  "status": "corrected_trial_observer_component_and_C_only_entry_ready_uncompiled",
   "method_approval": "explicit user approval call_01b7f0b8464b48dfa085111dad049027,2026-10-25 Asia/Shanghai",
   "contract": "configs/joule_mj1_7d_native_error_test.json",
   "source_verification": {
@@ -640,7 +640,7 @@
   },
   "last_RPT_capture_terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39303/terminal_audit.json",
   "next_method_decision": {
-    "status": "method_and_code_development_proposed_not_approved",
+    "status": "method_code_delivered_C_only_build_budget_pending",
     "method": "bounded_corrected_trial_y_yp_at_existing_main_state_error_test_rejection",
     "source_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/failure_context/stable_ocp_probe/39426/negative_current_source_audit.json",
     "basis": "Stable OCP probe failed; existing39408 local LTE error dominated negative jtot, but same rejected-trial state is missing. Returned row cannot supply exact same-point closure.",
@@ -655,7 +655,11 @@
       "static closure/Jacobian evaluation",
       "training"
     ],
-    "later_execution_budget": "Independent approval after code readiness; no existing budget reused."
+    "later_execution_budget": "Independent approval after code readiness; no existing budget reused.",
+    "authorization_source": "Explicit user approval call_a43d8e0b554c4586944074054fd76b32",
+    "code_commit": "0d72e9c",
+    "build_entry_commit": "2b80c8c1b7f79ff6ad6bd772846eca0ce86c9874",
+    "next_gate": "Independent C-only build budget;0import/DFN/IC/integration/training. No subsequent runtime capture or equation audit authorized."
   },
   "nonlinear_diagnostic_readiness": {
     "date": "2026-10-26 Asia/Shanghai",
@@ -2034,6 +2038,145 @@
       },
       "unapproved_CLI_exit_code": 1,
       "unapproved_output_created": false
+    }
+  },
+  "corrected_trial_observer_development": {
+    "status": "component_and_C_only_entry_ready_uncompiled",
+    "method_approval_source": "call_a43d8e0b554c4586944074054fd76b32",
+    "contract_block": "positive_current_candidate.corrected_trial_observer",
+    "execution_approved": false,
+    "compilation_attempts": 0,
+    "actual_model_constructions_or_evaluations": 0,
+    "integration_or_IC_attempts": 0,
+    "training": 0,
+    "source_checkpoint_for_future_probe": "39394 accepted batch10",
+    "source_case": "positive_current_candidate",
+    "target_batch": 11,
+    "OCP": "original",
+    "new_trial_record_captured": false,
+    "historical_context_backfilled": false,
+    "core_commit": "0d72e9c",
+    "build_entry_commit": "2b80c8c1b7f79ff6ad6bd772846eca0ce86c9874",
+    "contract_sha256": "4609cbeb9bdec9880f11100cc20fd3d51d78a92da724ecc9091f7c9f475e3d57",
+    "observer_patch_sha256": "1ae51fa6668f7f5ead86706379b40f81503c8b2981bde7746269e83f170acccc",
+    "source_files": {
+      "src/idas/idas.c": {
+        "base_sha256": "57b5feee21c76ce87301660354f8b62220e5c541521e76507d923da5e8210230",
+        "patched_sha256": "67d4b4ab7053e016ce61653b2e81e90a77d852efb4cfea74a06b6ff72309bedd"
+      },
+      "src/idas/idas_impl.h": {
+        "base_sha256": "6f8ab1ef48196d7004cef411c334f634fbe74982d701127f818166e948d777ed",
+        "patched_sha256": "fd94ed7804b9f5d0d54d6bf2e486074e79af9ce341f35cdb7787c1d405e8bcae"
+      },
+      "src/idas/idas_io.c": {
+        "base_sha256": "5683b44ce039ea353abc4c3c5058c3e8ef36fba29fd48af74ec0816f8223456c",
+        "patched_sha256": "c339f0f3ea098ebb94d4371b7500200924ef78ffd046b6b83cdf564526d12a5f"
+      },
+      "src/idas/idas_nls.c": {
+        "base_sha256": "3b6447807c5b94c1c921fc011cf7bb52e0af8f8c68b6b96c80c966f694e7de91",
+        "patched_sha256": "74e403f605de59e28f7a142eb5f17cd89754a5d2c3fe757af8efa3c86288f68e"
+      }
+    },
+    "entry_source_sha256": {
+      "scripts/joule_mj1_native_error_test_build.py": "e14f22cbe3fb5f12908c1683197f11bc1357b6e24d3a9cb0225d8b8949f4ee7f",
+      "slurm/joule_mj1_native_error_test_build.sbatch": "2d3d3c68c2a6c24beaba93303d8c5bb73051f3116224f6e61c3d3817bde8cac4",
+      "src/degradation/joule_mj1_idas_error_test.py": "b81b3e1c064b21d7d86f631675247cb9afd959ec3da2687c6c292e9ccaaa49df",
+      "src/degradation/joule_mj1_idaklu_diagnostic.py": "b28f8a36bd9fe9011fb0fe4e29242f4e81dc9a80272be1e12e137ded8bc21432"
+    },
+    "verification": {
+      "core": {
+        "passed": 69,
+        "scope": "35 native error/trial reader +23 original SolverError hook +11 static patch checks"
+      },
+      "entry": {
+        "passed": 43,
+        "scope": "mock-only builder tests;no source export/toolchain/build/private import"
+      },
+      "combined_regression": {
+        "total_distinct_tests_passed": 367,
+        "last_full_invocation": {
+          "passed": 366,
+          "failed": 1,
+          "reason": "legacy patch-contract test expected only3private files and no private observer reset"
+        },
+        "targeted_final_rerun": {
+          "passed": 1,
+          "failed": 0,
+          "updated_contract": "allow4privatefiles and memset only observer-local trial pointer;all solver-state restrictions retained"
+        },
+        "note": "Unchanged366passed checks were not rerun after test-only assertion correction."
+      },
+      "RED_cases": [
+        "reader API missing",
+        "new CLI flag unknown",
+        "capture opt-in missing",
+        "real39302manifest omits pristine idas_nls.c blob"
+      ],
+      "native_source_file_operations": "Fixed source new patch apply/reverse and old-patch restoration checks passed;temporary trees removed.",
+      "independent_source_review": "Identified capture path opt-in gap; fixed before vector access. Other reviewed call/lifetime/schema/ABI-source conditions passed,uncompiled.",
+      "syntax": "All changed Python modules/tests compiled with py_compile;Slurm bash-n passed.",
+      "actual_closed_CLI": {
+        "exit_code": 2,
+        "refusal": "execution_approved requires separate authorization",
+        "output_created": false
+      },
+      "c10_read_only_preflight": {
+        "base_source_SHA": 4,
+        "entry_source_SHA": 4,
+        "tool_artifact_SHA": 6,
+        "base_manifest": "39302",
+        "public_export_reference": "39359",
+        "source_archive_sha256": "4178d354c857eb8b70cf6adbea8799b744336e5240049db40392e3d04bb79fac",
+        "free_bytes": 22609103159296,
+        "write_probe": "removed",
+        "source_export_or_patch_application": 0,
+        "compilation": 0,
+        "private_import": 0,
+        "DFN_or_IC_integration": 0
+      },
+      "environment_boundary": "Login-node readelf differs from frozen build tool;actual targetc10six-tool hashes and input preflight match. Entry remains c10-only.",
+      "source_cache": "Pinned e941546af1a5b5e492dcac0a1872540e9961c556 Git commit exists in explicit cached SUNDIALS repository.",
+      "final_document_checks": {
+        "documentation_tests_passed": 3,
+        "markdown_files_with_existing_local_link_targets": 9,
+        "diff_check": "passed",
+        "entry_git_blob_SHA": "matched",
+        "config_and_readiness_json": "parsed"
+      }
+    },
+    "limitations": [
+      "No new native library compiled/loaded or corrected trial captured.",
+      "Source-level unchanged public definitions are not actual static export or runtime ABI acceptance.",
+      "Original39394batch10 checkpoint and original OCP required for later probe;future run gate not released.",
+      "No new state/equation/OCP evaluation,IC/integration,posterior or training.",
+      "Old39302/39303/39359/39400/39408/39426budgets remain closed."
+    ],
+    "retention": {
+      "src": "Reusable patch and two readers retained;no new duplicate library entry.",
+      "scripts": "Existing builder/Slurm extended by C-only mode;no standalone duplicate CLI.",
+      "tests": "Active reader/failure-hook/patch/builder regressions retained.",
+      "results": "Existing readiness and stage/native-build indices only;no new numerical output arrays or directories.",
+      "scratch": "Worker apply trees removed;refused-output directory absent;pre-existing source/tool caches retained."
+    },
+    "proposed_C_only_build": {
+      "approved": false,
+      "partition": "CPUcompute",
+      "node": "c10",
+      "cpus": 4,
+      "time_limit": "04:00:00",
+      "max_allocated_core_hours": 16,
+      "requeue": false,
+      "source_exports": 1,
+      "base_patch_applications": 1,
+      "observer_patch_applications": 1,
+      "configures": 1,
+      "build_targets": 1,
+      "target": "sundials_idas_shared",
+      "cpp_extension_or_suitesparse_rebuild": 0,
+      "imports": 0,
+      "DFN_IC_integrations_training": 0,
+      "retry_or_replacement": 0,
+      "success_does_not_release_runtime_probe": true
     }
   }
 }
