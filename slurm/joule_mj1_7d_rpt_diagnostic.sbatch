@@ -15,7 +15,7 @@ cd "${SLURM_SUBMIT_DIR}"
 mkdir -p slurm_logs
 
 if [[ $# -lt 2 || $# -gt 3 ]]; then
-    echo "usage: sbatch slurm/joule_mj1_7d_rpt_diagnostic.sbatch CONFIG OUTPUT_DIR [native_error_test|positive_current_probe|rpt_tail_failure_context|rpt_tail_native_error_test|rpt_tail_stable_ocp]" >&2
+    echo "usage: sbatch slurm/joule_mj1_7d_rpt_diagnostic.sbatch CONFIG OUTPUT_DIR [native_error_test|positive_current_probe|rpt_tail_failure_context|rpt_tail_native_error_test|rpt_tail_corrected_trial|rpt_tail_stable_ocp]" >&2
     exit 2
 fi
 
@@ -36,11 +36,14 @@ if [[ $# -eq 3 ]]; then
         rpt_tail_native_error_test)
             MODE_ARGS+=(--rpt-tail-native-error-test)
             ;;
+        rpt_tail_corrected_trial)
+            MODE_ARGS+=(--rpt-tail-corrected-trial)
+            ;;
         rpt_tail_stable_ocp)
             MODE_ARGS+=(--rpt-tail-stable-ocp)
             ;;
         *)
-            echo "third argument must be native_error_test, positive_current_probe, rpt_tail_failure_context, rpt_tail_native_error_test, or rpt_tail_stable_ocp" >&2
+            echo "third argument must be native_error_test, positive_current_probe, rpt_tail_failure_context, rpt_tail_native_error_test, rpt_tail_corrected_trial, or rpt_tail_stable_ocp" >&2
             exit 2
             ;;
     esac
@@ -52,7 +55,7 @@ if command -v module >/dev/null 2>&1; then
     module purge 2>/dev/null || true
     module load gnu9/9.3.0
     module load Miniforge/3
-    if [[ "$MODE" == "native_error_test" || "$MODE" == "rpt_tail_native_error_test" ]]; then
+    if [[ "$MODE" == "native_error_test" || "$MODE" == "rpt_tail_native_error_test" || "$MODE" == "rpt_tail_corrected_trial" ]]; then
         module load mkl/2020.4
     fi
 fi

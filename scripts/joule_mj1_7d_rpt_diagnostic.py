@@ -178,8 +178,30 @@ RPT_TAIL_NATIVE_ERROR_TEST_ARTIFACTS = {
 RPT_TAIL_NATIVE_ERROR_TEST_IDAS_LIBRARY = (
     f"{RPT_TAIL_NATIVE_ERROR_TEST_RUN}/prefix/lib/libsundials_idas.so.6.3.0"
 )
+RPT_TAIL_CORRECTED_TRIAL_PURPOSE = "cell_1_positive_current_rpt_corrected_trial"
+RPT_TAIL_CORRECTED_TRIAL_RUN = (
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/"
+    "dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39449"
+)
+RPT_TAIL_CORRECTED_TRIAL_ARTIFACTS = {
+    "build_manifest": f"{RPT_TAIL_CORRECTED_TRIAL_RUN}/build_manifest.json",
+    "static_public_export_audit": (
+        f"{RPT_TAIL_CORRECTED_TRIAL_RUN}/logs/static_public_export_audit.json"
+    ),
+    "terminal_audit": f"{RPT_TAIL_CORRECTED_TRIAL_RUN}/terminal_audit.json",
+    "idas_library": (
+        f"{RPT_TAIL_CORRECTED_TRIAL_RUN}/prefix/lib/libsundials_idas.so.6.3.0"
+    ),
+}
+RPT_TAIL_CORRECTED_TRIAL_SOURCE_CODE = (
+    *RPT_TAIL_FAILURE_CONTEXT_SOURCE_CODE,
+    "src/degradation/joule_mj1_idas_error_test.py",
+    "src/degradation/joule_mj1_idaklu_diagnostic.py",
+)
+CORRECTED_TRIAL_PATH_ENV = "BETABATTERY_IDAS_ERROR_TRIAL_PATH"
 _RPT_TAIL_NATIVE_ERROR_TEST_OVERLAY_TOKEN = object()
 _RPT_TAIL_STABLE_OCP_PROBE_OVERLAY_TOKEN = object()
+_RPT_TAIL_CORRECTED_TRIAL_OVERLAY_TOKEN = object()
 METAL_VOLUME_METHOD = "signed_net_plated_dead_times_model_v_li"
 METAL_VOLUME_METHOD_APPROVAL_SOURCE = (
     "Explicit user approval call_25474523d8e14a1da2286c423458a97b"
@@ -488,14 +510,16 @@ def _validate_positive_current_probe_evidence(probe, evidence):
 
 
 def _rpt_tail_failure_context_config(path, block_override=None, *, _native_gate_token=None,
-                                    _stable_ocp_gate_token=None):
+                                    _stable_ocp_gate_token=None,
+                                    _corrected_trial_gate_token=None):
     """Preflight the single source-bound observer mode for accepted batch 10."""
     if (block_override is not None
             and _native_gate_token is not _RPT_TAIL_NATIVE_ERROR_TEST_OVERLAY_TOKEN
-            and _stable_ocp_gate_token is not _RPT_TAIL_STABLE_OCP_PROBE_OVERLAY_TOKEN):
+            and _stable_ocp_gate_token is not _RPT_TAIL_STABLE_OCP_PROBE_OVERLAY_TOKEN
+            and _corrected_trial_gate_token is not _RPT_TAIL_CORRECTED_TRIAL_OVERLAY_TOKEN):
         raise ValueError(
-            "RPT tail source overlay requires the verified native error-test gate "
-            "or stable-OCP probe gate"
+            "RPT tail source overlay requires the verified native error-test gate, "
+            "stable-OCP probe gate, or corrected-trial observer gate"
         )
     contract = json.loads(Path(path).read_text(encoding="utf-8"))
     candidate = contract.get("positive_current_candidate")
@@ -890,6 +914,366 @@ def _rpt_tail_native_error_test_config(path):
         "import_check": import_check,
         "idas_provenance": provenance,
     }
+
+
+def _rpt_tail_corrected_trial_capture_config(path):
+    """Verify the independent corrected-trial gate and prepare its private runtime."""
+    contract = json.loads(Path(path).read_text(encoding="utf-8"))
+    if contract.get("purpose") != "cell_1_native_error_test_observer_build":
+        raise ValueError("corrected-trial capture requires the registered observer contract")
+    candidate = contract.get("positive_current_candidate")
+    observer = candidate.get("corrected_trial_observer") if isinstance(candidate, dict) else None
+    if not isinstance(observer, dict):
+        raise ValueError("corrected-trial observer contract is missing")
+    block = observer.get("rpt_capture")
+    if not isinstance(block, dict):
+        raise ValueError("corrected-trial RPT capture block is missing")
+    if type(block.get("execution_approved")) is not bool:
+        raise ValueError("corrected-trial RPT capture execution_approved must be boolean")
+    if block["execution_approved"] is not True:
+        raise ValueError("corrected-trial RPT capture execution_approved requires separate authorization")
+    authorization = block.get("authorization")
+    if (not isinstance(authorization, dict)
+            or type(authorization.get("source")) is not str
+            or not authorization["source"].strip()
+            or type(authorization.get("scope")) is not str
+            or not authorization["scope"].strip()):
+        raise ValueError("corrected-trial RPT capture requires separate authorization")
+    if block.get("budget_consumed") is not False:
+        raise ValueError("corrected-trial RPT capture budget is consumed")
+
+    if observer.get("purpose") != "cell_1_negative_current_corrected_trial_observer":
+        raise ValueError("corrected-trial observer purpose differs")
+    if observer.get("method_approved") is not True:
+        raise ValueError("corrected-trial observation method is not approved")
+    if observer.get("execution_approved") is not False:
+        raise ValueError("corrected-trial parent observer execution gate must remain closed")
+    completed_build = observer.get("budget_consumed")
+    if (not isinstance(completed_build, dict)
+            or completed_build.get("slurm_job_id") != "39449"
+            or completed_build.get("state") != "COMPLETED"
+            or completed_build.get("exit_code") != "0:0"
+            or completed_build.get("unused_budget_reusable") is not False
+            or completed_build.get("runtime_RPT_or_equation_audit_released") is not False
+            or completed_build.get("terminal_audit") != RPT_TAIL_CORRECTED_TRIAL_ARTIFACTS[
+                "terminal_audit"]):
+        raise ValueError("corrected-trial C-only build budget must remain closed after 39449")
+    if (observer.get("implementation_status")
+            != "C_only_built_static_exports_verified_runtime_unverified"):
+        raise ValueError("corrected-trial C-only build does not have the registered static-only status")
+
+    # These are historical authorizations. The new nested block is the only
+    # gate that may authorize this capture; never overlay their execution state.
+    old_capture = contract.get("rpt_capture", {})
+    old_capture_budget = old_capture.get("budget_consumed", {})
+    if (old_capture.get("execution_approved") is not False
+            or old_capture_budget.get("slurm_job_id") != "39303"
+            or old_capture_budget.get("state") != "FAILED"
+            or old_capture_budget.get("unused_steps_reusable") is not False):
+        raise ValueError("historical 39303 capture budget must remain closed")
+    old_nls = contract.get("nonlinear_diagnostic", {})
+    old_nls_budget = old_nls.get("budget_consumed", {})
+    if (old_nls.get("execution_approved") is not False
+            or old_nls_budget.get("slurm_job_id") != "39359"
+            or old_nls_budget.get("state") != "FAILED"
+            or old_nls_budget.get("unused_budget_reusable") is not False):
+        raise ValueError("historical 39359 NLS budget must remain closed")
+    old_tail_native = candidate.get("rpt_native_error_test", {})
+    old_tail_native_budget = old_tail_native.get("budget_consumed", {})
+    if (old_tail_native.get("execution_approved") is not False
+            or old_tail_native_budget.get("slurm_job_id") != "39408"
+            or old_tail_native_budget.get("state") != "FAILED"
+            or old_tail_native_budget.get("unused_budget_reusable") is not False):
+        raise ValueError("historical 39408 tail native-error budget must remain closed")
+    if (contract.get("build_approved") is not False
+            or contract.get("budget_consumed", {}).get("slurm_job_id") != "39302"
+            or contract.get("budget_consumed", {}).get("state") != "COMPLETED"
+            or contract.get("budget_consumed", {}).get("unused_budget_reusable") is not False):
+        raise ValueError("historical 39302 native build budget must remain closed")
+
+    expected = {
+        "purpose": RPT_TAIL_CORRECTED_TRIAL_PURPOSE,
+        "resources": {
+            "partition": "CPUcompute", "node": "c10", "cpus_per_task": 4,
+            "job_time_limit": "24:00:00", "requeue": False,
+        },
+        "source_failure_context": RPT_TAIL_NATIVE_ERROR_TEST_SOURCE_CONTEXT,
+        **RPT_TAIL_CORRECTED_TRIAL_ARTIFACTS,
+    }
+    _validate_fixed_fields(block, expected, "corrected-trial RPT capture")
+    expected_fields = {
+        "purpose", "execution_approved", "authorization", "budget_consumed",
+        "resources", "source_failure_context", "source_failure_context_sha256",
+        "public_39400_execution_source_sha256", "source_code_sha256",
+        *(RPT_TAIL_CORRECTED_TRIAL_ARTIFACTS),
+        *(f"{key}_sha256" for key in RPT_TAIL_CORRECTED_TRIAL_ARTIFACTS),
+    }
+    if set(block) != expected_fields:
+        raise ValueError("corrected-trial RPT capture contains missing or unregistered fields")
+    source_context = candidate.get("rpt_failure_context")
+    if not isinstance(source_context, dict):
+        raise ValueError("corrected-trial source failure-context is missing")
+    source_budget = source_context.get("budget_consumed", {})
+    if (source_context.get("execution_approved") is not False
+            or source_budget.get("slurm_job_id") != "39400"
+            or source_budget.get("state") != "FAILED"
+            or source_budget.get("unused_budget_reusable") is not False):
+        raise ValueError("historical 39400 source budget must remain closed")
+    if block.get("source_failure_context_sha256") != _canonical_json_sha256(source_context):
+        raise ValueError("corrected-trial source failure-context SHA differs")
+    public_source_sha = source_context.get("source_code_sha256")
+    if (not isinstance(public_source_sha, dict)
+            or set(public_source_sha) != set(RPT_TAIL_FAILURE_CONTEXT_SOURCE_CODE)
+            or block.get("public_39400_execution_source_sha256") != public_source_sha):
+        raise ValueError("corrected-trial public 39400 source SHA record differs")
+
+    source_code_sha = block.get("source_code_sha256")
+    if (not isinstance(source_code_sha, dict)
+            or set(source_code_sha) != set(RPT_TAIL_CORRECTED_TRIAL_SOURCE_CODE)):
+        raise ValueError("corrected-trial source-code SHA bindings differ")
+    for relative in RPT_TAIL_CORRECTED_TRIAL_SOURCE_CODE:
+        digest = source_code_sha.get(relative)
+        target = PROJECT_ROOT / relative
+        if not _is_sha256(digest) or _sha256(target) != digest:
+            raise ValueError(f"corrected-trial source-code SHA differs: {relative}")
+
+    evidence = _load_rpt_tail_corrected_trial_artifacts(block)
+    _validate_rpt_tail_corrected_trial_evidence(block, observer, evidence)
+
+    source_overlay = dict(source_context)
+    source_overlay.update(
+        execution_approved=True, authorization=authorization, budget_consumed=False,
+        source_code_sha256={relative: source_code_sha[relative]
+            for relative in RPT_TAIL_FAILURE_CONTEXT_SOURCE_CODE},
+    )
+    effective, source_overlay, source_evidence = _rpt_tail_failure_context_config(
+        path, block_override=source_overlay,
+        _corrected_trial_gate_token=_RPT_TAIL_CORRECTED_TRIAL_OVERLAY_TOKEN)
+
+    # Load only the read-only 39302 extension/package artifacts. No old run
+    # authorization is copied into an effective config or marked executable.
+    base, capture, backend_evidence, import_check = _load_native_error_test_static_inputs(contract)
+    expected_effective = dict(base)
+    expected_effective.update(
+        execution_approved=True, execution_authorization=authorization, budget_consumed=False,
+    )
+    if effective != expected_effective:
+        raise ValueError("corrected-trial source recipe differs from the verified 39302 base inputs")
+
+    imported_environment = dict(import_check.get("environment", {}))
+    old_ld_library_path = imported_environment.get("LD_LIBRARY_PATH")
+    if not isinstance(old_ld_library_path, str) or not old_ld_library_path:
+        raise ValueError("39302 import report has no frozen LD_LIBRARY_PATH")
+    idas_path = (PROJECT_ROOT / block["idas_library"]).resolve()
+    import_check = {**import_check, "environment": imported_environment}
+    import_check["environment"]["LD_LIBRARY_PATH"] = os.pathsep.join(
+        (str(idas_path.parent), old_ld_library_path))
+    base_manifest = json.loads((PROJECT_ROOT / capture["build_manifest"]).read_text(
+        encoding="utf-8"))
+    old_prefix = (PROJECT_ROOT / capture["native_build_root"] / "prefix/lib").resolve()
+    reused = [str(Path(row["path"]).resolve())
+        for row in base_manifest["dependency_libraries"]
+        if Path(row["path"]).resolve().is_relative_to(old_prefix)
+        and not Path(row["path"]).name.startswith("libsundials_idas.")]
+    provenance = {
+        "purpose": RPT_TAIL_CORRECTED_TRIAL_PURPOSE,
+        "new_idas_library": {
+            "path": str(idas_path), "sha256": block["idas_library_sha256"],
+        },
+        "reused_private_libraries": reused,
+        "build_manifest": block["build_manifest"],
+        "build_manifest_sha256": block["build_manifest_sha256"],
+        "wheel_binary_equivalence_verified": False,
+    }
+    backend_evidence["rpt_tail_corrected_trial"] = {
+        "purpose": RPT_TAIL_CORRECTED_TRIAL_PURPOSE,
+        "build_manifest": block["build_manifest"],
+        "build_manifest_sha256": block["build_manifest_sha256"],
+        "static_public_export_audit": block["static_public_export_audit"],
+        "static_public_export_audit_sha256": block["static_public_export_audit_sha256"],
+        "terminal_audit": block["terminal_audit"],
+        "terminal_audit_sha256": block["terminal_audit_sha256"],
+        "new_idas_library": provenance["new_idas_library"],
+        "wheel_binary_equivalence_verified": False,
+        "runtime_verified": False,
+    }
+    return {
+        "block": block,
+        "config": effective,
+        "source_context": source_overlay,
+        "source_evidence": source_evidence,
+        "capture": capture,
+        "backend_evidence": backend_evidence,
+        "import_check": import_check,
+        "idas_provenance": provenance,
+        "static_evidence": evidence,
+    }
+
+
+def _load_rpt_tail_corrected_trial_artifacts(block):
+    loaded = {}
+    for key, relative in RPT_TAIL_CORRECTED_TRIAL_ARTIFACTS.items():
+        digest = block.get(f"{key}_sha256")
+        target = PROJECT_ROOT / relative
+        if not _is_sha256(digest) or _sha256(target) != digest:
+            raise ValueError(f"corrected-trial C-only artifact SHA differs: {relative}")
+        if key != "idas_library":
+            loaded[key] = json.loads(target.read_text(encoding="utf-8"))
+    return loaded
+
+
+def _validate_rpt_tail_corrected_trial_evidence(block, observer, evidence):
+    build = evidence["build_manifest"]
+    static = evidence["static_public_export_audit"]
+    terminal = evidence["terminal_audit"]
+    library_path = str((PROJECT_ROOT / block["idas_library"]).resolve())
+    library_sha = block["idas_library_sha256"]
+    expected_static = {
+        "purpose": "cell_1_negative_current_corrected_trial_c_only_build",
+        "status": "built_static_exports_matched",
+        "candidate_library": {
+            "path": str((PROJECT_ROOT / RPT_TAIL_CORRECTED_TRIAL_RUN
+                / "build/sundials/src/idas/libsundials_idas.so.6.3.0").resolve()),
+            "sha256": library_sha,
+        },
+    }
+    for key, value in expected_static.items():
+        if build.get(key) != value:
+            raise ValueError(f"39449 corrected-trial build manifest {key} differs")
+    if (build.get("slurm", {}).get("job_id") != "39449"
+            or build.get("slurm", {}).get("node") != "c10"
+            or build.get("slurm", {}).get("partition") != "CPUcompute"
+            or build.get("slurm", {}).get("cpus_per_task") != 4):
+        raise ValueError("39449 corrected-trial build resource identity differs")
+    patches = build.get("patches", {})
+    if (patches.get("base_error_test_patch_sha256")
+            != observer.get("base_error_test_patch_sha256")
+            or patches.get("corrected_trial_patch_sha256") != observer.get("patch_sha256")
+            or build.get("base_build_manifest", {}).get("sha256")
+                != observer.get("base_build_manifest_sha256")
+            or build.get("entry_source_sha256", {}).get(
+                "src/degradation/joule_mj1_idas_error_test.py")
+                != block["source_code_sha256"][
+                    "src/degradation/joule_mj1_idas_error_test.py"]
+            or build.get("entry_source_sha256", {}).get(
+                "src/degradation/joule_mj1_idaklu_diagnostic.py")
+                != block["source_code_sha256"][
+                    "src/degradation/joule_mj1_idaklu_diagnostic.py"]):
+        raise ValueError("39449 corrected-trial patch or observer source binding differs")
+    if (build.get("published_library", {}).get("path") != library_path
+            or build.get("published_library", {}).get("sha256") != library_sha
+            or build.get("published_library", {}).get("soname") != "libsundials_idas.so.6"):
+        raise ValueError("39449 corrected-trial published library identity differs")
+    scope = build.get("scope", {})
+    qualification = build.get("qualification", {})
+    if (scope.get("source_exports") != 1
+            or scope.get("base_patch_applications") != 1
+            or scope.get("observer_patch_applications") != 1
+            or scope.get("configures") != 1
+            or scope.get("build_targets") != 1
+            or scope.get("target") != "sundials_idas_shared"
+            or scope.get("cpp_builds") != 0
+            or scope.get("suitesparse_builds") != 0
+            or scope.get("imports") != 0
+            or scope.get("DFN") != 0
+            or scope.get("IC_integrations") != 0
+            or scope.get("training") != 0
+            or scope.get("retry_or_replacement") != 0
+            or qualification.get("cpp_builds") != 0
+            or qualification.get("suitesparse_builds") != 0
+            or qualification.get("imports") != 0
+            or qualification.get("dfn_builds_or_solves") != 0
+            or qualification.get("ic_solves") != 0
+            or qualification.get("idasolve_calls") != 0
+            or qualification.get("integrations") != 0
+            or qualification.get("training") != 0
+            or qualification.get("installed_into_pp") is not False
+            or qualification.get("runtime_abi_equivalence_verified") is not False
+            or qualification.get("numerical_equivalence_verified") is not False
+            or qualification.get("physical_acceptance") is not False):
+        raise ValueError("39449 corrected-trial build exceeded or misreported the C-only scope")
+
+    if (static.get("accepted") is not True
+            or static.get("status") != "accepted"
+            or static.get("candidate_library", {}).get("path")
+                != build.get("candidate_library", {}).get("path")
+            or static.get("candidate_library", {}).get("sha256") != library_sha
+            or static.get("marker") != CORRECTED_TRIAL_PATH_ENV
+            or static.get("marker_present") is not True
+            or static.get("solver_api_called") is not False
+            or static.get("runtime_abi_claimed") is not False
+            or static.get("numerical_equivalence_claimed") is not False
+            or static.get("physical_acceptance") is not False
+            or static.get("reference_public_defined_exports")
+                != static.get("candidate_public_defined_exports")
+            or len(static.get("reference_public_defined_exports", [])) != 525
+            or len(static.get("candidate_public_defined_exports", [])) != 525):
+        raise ValueError("39449 corrected-trial static public-export audit differs")
+
+    terminal_build = terminal.get("build_manifest", {})
+    terminal_static = terminal.get("static_public_export_audit", {})
+    terminal_library = terminal.get("published_library", {})
+    terminal_scope = terminal.get("scope", {})
+    terminal_qualification = terminal.get("qualification", {})
+    if (terminal.get("kind") != "corrected_trial_C_only_build_terminal_audit"
+            or terminal.get("slurm_job_id") != "39449"
+            or terminal.get("slurm", {}).get("state") != "COMPLETED"
+            or terminal.get("slurm", {}).get("exit_code") != "0:0"
+            or terminal.get("slurm", {}).get("node") != "c10"
+            or terminal.get("slurm", {}).get("partition") != "CPUcompute"
+            or terminal.get("slurm", {}).get("allocated_cpus") != 4
+            or terminal.get("budget_closed") is not True
+            or terminal.get("unused_budget_reusable") is not False
+            or terminal_build.get("path") != RPT_TAIL_CORRECTED_TRIAL_ARTIFACTS[
+                "build_manifest"]
+            or terminal_build.get("sha256") != block["build_manifest_sha256"]
+            or terminal_build.get("status") != "built_static_exports_matched"
+            or terminal_static.get("path") != RPT_TAIL_CORRECTED_TRIAL_ARTIFACTS[
+                "static_public_export_audit"]
+            or terminal_static.get("sha256") != block["static_public_export_audit_sha256"]
+            or terminal_static.get("accepted") is not True
+            or terminal_static.get("reference_count") != 525
+            or terminal_static.get("candidate_count") != 525
+            or terminal_static.get("public_defined_exports_equal") is not True
+            or terminal_library.get("path") != RPT_TAIL_CORRECTED_TRIAL_ARTIFACTS[
+                "idas_library"]
+            or terminal_library.get("sha256") != library_sha
+            or terminal_scope.get("imports") != 0
+            or terminal_scope.get("cpp_builds") != 0
+            or terminal_scope.get("suitesparse_builds") != 0
+            or terminal_scope.get("DFN") != 0
+            or terminal_scope.get("IC_integrations") != 0
+            or terminal_scope.get("training") != 0
+            or terminal_scope.get("retry_or_replacement") != 0
+            or terminal_qualification.get("cpp_builds") != 0
+            or terminal_qualification.get("suitesparse_builds") != 0
+            or terminal_qualification.get("imports") != 0
+            or terminal_qualification.get("dfn_builds_or_solves") != 0
+            or terminal_qualification.get("ic_solves") != 0
+            or terminal_qualification.get("idasolve_calls") != 0
+            or terminal_qualification.get("integrations") != 0
+            or terminal_qualification.get("training") != 0
+            or terminal_qualification.get("installed_into_pp") is not False
+            or terminal_qualification.get("runtime_abi_equivalence_verified") is not False
+            or terminal.get("runtime_RPT_or_equation_audit_released") is not False):
+        raise ValueError("39449 corrected-trial terminal audit identity or runtime release differs")
+    if (terminal.get("verification", {}).get("all4compiled_source_SHA_matches") is not True
+            or terminal.get("verification", {}).get("all4entry_SHA_matches") is not True
+            or terminal.get("verification", {}).get(
+                "published_and_built_library_SHA_matches") is not True):
+        raise ValueError("39449 corrected-trial terminal SHA verification differs")
+    terminal_counts = terminal.get("counts", {})
+    if any(terminal_counts.get(key) != 0 for key in (
+        "cpp_extension_rebuilds", "suitesparse_rebuilds", "imports", "DFN", "IDASolve",
+        "IC_integrations", "training", "retry_or_replacement",
+    )):
+        raise ValueError("39449 corrected-trial terminal counts include unauthorized runtime work")
+    if terminal.get("verification", {}).get(
+            "new_native_import_or_solver_calls_during_audit") != 0:
+        raise ValueError("39449 corrected-trial audit reports an import or solver call")
+    if observer.get("budget_consumed", {}).get("runtime_RPT_or_equation_audit_released") is not False:
+        raise ValueError("39449 corrected-trial runtime release must remain false")
+    return None
 
 
 def _validate_rpt_tail_native_error_test_evidence(block, source_context, capture, evidence):
@@ -1880,9 +2264,30 @@ def _native_error_test_config(path):
 
 def _native_error_test_inputs(contract):
     capture = contract.get("rpt_capture")
+    if isinstance(capture, dict):
+        for key, relative in (
+            ("diagnostic_source_sha256", Path(__file__).resolve()),
+            ("slurm_source_sha256", PROJECT_ROOT / "slurm/joule_mj1_7d_rpt_diagnostic.sbatch"),
+        ):
+            digest = capture.get(key)
+            if type(digest) is not str or len(digest) != 64 or _sha256(relative) != digest:
+                raise ValueError(f"native error-test source SHA differs: {key}")
+    base, capture, evidence, import_check = _load_native_error_test_static_inputs(contract)
+    effective = dict(base)
+    effective.update(
+        execution_approved=capture.get("execution_approved"),
+        execution_authorization=capture.get("authorization"),
+        budget_consumed=capture.get("budget_consumed"),
+    )
+    _validate_contract(effective)
+    return effective, capture, evidence, import_check
+
+
+def _load_native_error_test_static_inputs(contract):
+    """Read-only verification of the closed 39302 base observer artifacts."""
+    capture = contract.get("rpt_capture")
     if contract.get("purpose") != "cell_1_native_error_test_observer_build" or not isinstance(capture, dict):
         raise ValueError("native error-test observer contract is missing")
-    authorization = capture.get("authorization")
     fixed = {
         "purpose": IDAKLU_NATIVE_ERROR_TEST_PURPOSE,
         "base_derivative_context_contract": NATIVE_ERROR_TEST_BASE_CONFIG,
@@ -1934,14 +2339,6 @@ def _native_error_test_inputs(contract):
             raise ValueError(f"native error-test {key} SHA differs")
     if _sha256(PROJECT_ROOT / capture["patch"]) != capture["patch_sha256"]:
         raise ValueError("native error-test patch SHA differs")
-    for key, relative in (
-        ("diagnostic_source_sha256", Path(__file__).resolve()),
-        ("slurm_source_sha256", PROJECT_ROOT / "slurm/joule_mj1_7d_rpt_diagnostic.sbatch"),
-    ):
-        digest = capture.get(key)
-        if type(digest) is not str or len(digest) != 64 or _sha256(relative) != digest:
-            raise ValueError(f"native error-test source SHA differs: {key}")
-
     build_root = PROJECT_ROOT / capture["native_build_root"]
     manifest = json.loads((PROJECT_ROOT / capture["build_manifest"]).read_text(encoding="utf-8"))
     export = json.loads((PROJECT_ROOT / capture["export_audit"]).read_text(encoding="utf-8"))
@@ -1990,13 +2387,6 @@ def _native_error_test_inputs(contract):
     runtime_cpp = capture["runtime_cpp"]
     if _sha256(Path(runtime_cpp["path"])) != runtime_cpp["sha256"]:
         raise ValueError("native error-test pp C++ runtime SHA differs")
-    effective = dict(base)
-    effective.update(
-        execution_approved=capture.get("execution_approved"),
-        execution_authorization=authorization,
-        budget_consumed=capture.get("budget_consumed"),
-    )
-    _validate_contract(effective)
     evidence = {
         "purpose": capture["purpose"],
         "base_derivative_context_contract": capture["base_derivative_context_contract"],
@@ -2017,7 +2407,7 @@ def _native_error_test_inputs(contract):
         "wheel_binary_equivalence_verified": False,
         "method": "original OCP, original nonlinear_convergence_coefficient=0.33, frozen 36 IDAKLU options",
     }
-    return effective, capture, evidence, import_check
+    return base, capture, evidence, import_check
 
 
 def _native_error_test_dependencies(manifest, capture):
@@ -2040,7 +2430,7 @@ def _native_error_test_dependencies(manifest, capture):
     return dependencies
 
 
-def _native_error_test_environment(capture, import_check):
+def _native_error_test_environment(capture, import_check, *, corrected_trial_path=None):
     expected_python = import_check.get("python_executable")
     if Path(sys.executable).resolve() != Path(expected_python).resolve():
         raise ValueError("native error-test requires the Python executable bound by 39302")
@@ -2050,6 +2440,7 @@ def _native_error_test_environment(capture, import_check):
         raise ValueError("native error-test import report has no frozen LD_LIBRARY_PATH")
     env = os.environ.copy()
     env.pop("LD_DEBUG", None)
+    env.pop(CORRECTED_TRIAL_PATH_ENV, None)
     env.update(
         LD_LIBRARY_PATH=ld_library_path,
         PYTHONPATH=os.pathsep.join((
@@ -2060,11 +2451,15 @@ def _native_error_test_environment(capture, import_check):
         PYBAMMSOLVERS_CAPTURE_IDAS_ERROR_TEST="1",
         **{NATIVE_ERROR_TEST_REEXEC_ENV: capture["build_manifest_sha256"]},
     )
+    if corrected_trial_path is not None:
+        trial_path = Path(corrected_trial_path).resolve()
+        env[CORRECTED_TRIAL_PATH_ENV] = str(trial_path)
     return env
 
 
-def _activate_native_error_test_runtime(capture, import_check, argv):
-    env = _native_error_test_environment(capture, import_check)
+def _activate_native_error_test_runtime(capture, import_check, argv, *, corrected_trial_path=None):
+    env = _native_error_test_environment(
+        capture, import_check, corrected_trial_path=corrected_trial_path)
     marker = os.environ.get(NATIVE_ERROR_TEST_REEXEC_ENV)
     if marker is None:
         command = [sys.executable, "-B", "-u", "-X", "faulthandler",
@@ -2076,6 +2471,8 @@ def _activate_native_error_test_runtime(capture, import_check, argv):
             or os.environ.get("PYTHONDONTWRITEBYTECODE") != "1"
             or os.environ.get("LD_LIBRARY_PATH") != env["LD_LIBRARY_PATH"]
             or os.environ.get("PYTHONPATH") != env["PYTHONPATH"]
+            or os.environ.get(CORRECTED_TRIAL_PATH_ENV)
+                != env.get(CORRECTED_TRIAL_PATH_ENV)
             or "LD_DEBUG" in os.environ):
         raise ValueError("native error-test re-exec environment differs from the frozen candidate")
     import pybammsolvers
@@ -2108,7 +2505,7 @@ def _activate_native_error_test_runtime(capture, import_check, argv):
         "capture_environment": {
             key: os.environ.get(key) for key in (
                 "LD_LIBRARY_PATH", "PYTHONPATH", "PYTHONDONTWRITEBYTECODE",
-                "PYBAMMSOLVERS_CAPTURE_IDAS_ERROR_TEST",
+                "PYBAMMSOLVERS_CAPTURE_IDAS_ERROR_TEST", CORRECTED_TRIAL_PATH_ENV,
             )
         },
         "ldd_dependency_sha_scope": "build-time dependency inventory, not runtime loaded-library mapping",
@@ -2206,6 +2603,13 @@ def _native_nls_failure_record(log_path, context):
         terminal_flag=flag, model_metadata=context.get("model", {}))
 
 
+def _preflight_output_dir(path):
+    output = Path(path).resolve()
+    if output.exists() and any(item.name != "README.md" for item in output.iterdir()):
+        raise FileExistsError("RPT diagnostic output already contains run artifacts")
+    return output
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, default=PROJECT_ROOT / "configs/joule_mj1_7d_rpt_diagnostic.json")
@@ -2218,6 +2622,7 @@ def main(argv=None):
     native_mode.add_argument("--positive-current-probe", action="store_true")
     native_mode.add_argument("--rpt-tail-failure-context", action="store_true")
     native_mode.add_argument("--rpt-tail-native-error-test", action="store_true")
+    native_mode.add_argument("--rpt-tail-corrected-trial", action="store_true")
     native_mode.add_argument("--rpt-tail-stable-ocp", action="store_true")
     parser.add_argument("--idas-build-manifest", type=Path)
     parser.add_argument("--native-log", type=Path)
@@ -2230,8 +2635,11 @@ def main(argv=None):
     rpt_tail_failure_context = None
     rpt_tail_failure_evidence = None
     rpt_tail_native_error_test = None
+    rpt_tail_corrected_trial_capture = None
     rpt_tail_stable_ocp_probe = None
     native_idas_provenance = None
+    if not args.rpt_tail_corrected_trial:
+        os.environ.pop(CORRECTED_TRIAL_PATH_ENV, None)
     if args.rpt_tail_stable_ocp:
         prepared = _rpt_tail_stable_ocp_probe_config(args.config)
         config = prepared["config"]
@@ -2258,6 +2666,26 @@ def main(argv=None):
         native_runtime = _activate_native_error_test_runtime(
             native_capture, import_check, reexec_argv)
         native_runtime["nonlinear_idas"] = _native_nls_runtime_mapping(
+            native_idas_provenance)
+    elif args.rpt_tail_corrected_trial:
+        prepared = _rpt_tail_corrected_trial_capture_config(args.config)
+        config = prepared["config"]
+        rpt_tail_failure_context = prepared["source_context"]
+        rpt_tail_failure_evidence = prepared["source_evidence"]
+        native_capture = prepared["capture"]
+        native_backend_evidence = prepared["backend_evidence"]
+        import_check = prepared["import_check"]
+        native_idas_provenance = prepared["idas_provenance"]
+        rpt_tail_corrected_trial_capture = prepared["block"]
+        _require_compute_job()
+        if os.environ.get("SLURMD_NODENAME") != native_capture["execution_node"]:
+            raise ValueError("corrected-trial RPT capture requires the registered c10 node")
+        output = _preflight_output_dir(args.output_dir)
+        trial_path = output / "idas_corrected_trial.json"
+        reexec_argv = list(argv) if argv is not None else sys.argv[1:]
+        native_runtime = _activate_native_error_test_runtime(
+            native_capture, import_check, reexec_argv, corrected_trial_path=trial_path)
+        native_runtime["corrected_trial_idas"] = _native_nls_runtime_mapping(
             native_idas_provenance)
     elif args.rpt_tail_failure_context:
         config, rpt_tail_failure_context, rpt_tail_failure_evidence = (
@@ -2292,7 +2720,7 @@ def main(argv=None):
         config = json.loads(args.config.read_text(encoding="utf-8"))
         _validate_contract(config)
     rpt_tail_source_mode = (args.rpt_tail_failure_context or args.rpt_tail_native_error_test
-        or args.rpt_tail_stable_ocp)
+        or args.rpt_tail_corrected_trial or args.rpt_tail_stable_ocp)
     if config["purpose"] == OCP_PROBE_PURPOSE:
         if config["execution_approved"] is not True:
             raise ValueError("OCP probe execution_approved requires a separate human authorization")
@@ -2330,10 +2758,11 @@ def main(argv=None):
         (output / "README.md").write_text("# RPT单批诊断\n\n保留步骤观察、时间顺序异常、原生状态及来源；不修复或覆盖时间。\n", encoding="utf-8")
     summary = {"purpose": RPT_TAIL_STABLE_OCP_PROBE_PURPOSE if args.rpt_tail_stable_ocp else (
             POSITIVE_CURRENT_PROBE_PURPOSE if args.positive_current_probe else (
+            RPT_TAIL_CORRECTED_TRIAL_PURPOSE if args.rpt_tail_corrected_trial else (
             RPT_TAIL_NATIVE_ERROR_TEST_PURPOSE if args.rpt_tail_native_error_test else (
             RPT_TAIL_FAILURE_CONTEXT_PURPOSE if args.rpt_tail_failure_context else (
                 nls_provenance["purpose"] if nls_provenance else (
-                    native_capture["purpose"] if native_capture else config["purpose"]))))),
+                    native_capture["purpose"] if native_capture else config["purpose"])))))),
         "status": "initializing", "rpt_batch_attempts": 0,
         "rpt_protocol_attempts": 0, "m_cycle_attempts": 0, "solver_progress": None,
         "time_validation_failure": None, "source_matched": False,
@@ -2370,6 +2799,12 @@ def main(argv=None):
             summary["native_error_test_capture"]["native_idas"] = {
                 **native_backend_evidence["rpt_tail_native_error_test"],
                 "runtime_loaded_files": native_runtime["nonlinear_idas"],
+                "wheel_binary_equivalence_verified": False,
+            }
+        if args.rpt_tail_corrected_trial:
+            summary["native_error_test_capture"]["corrected_trial_idas"] = {
+                **native_backend_evidence["rpt_tail_corrected_trial"],
+                "runtime_loaded_files": native_runtime["corrected_trial_idas"],
                 "wheel_binary_equivalence_verified": False,
             }
     if nls_provenance:
@@ -2470,6 +2905,40 @@ def main(argv=None):
             "wheel_binary_equivalence_verified": False,
             "root_cause_claimed": False,
             "physical_acceptance_checked": False,
+            "full_rpt_protocol_complete": False,
+            "next_m_cycle": None,
+        }
+        summary["budget_limits"].update(
+            baseline_rpt_batch_attempts=0,
+            positive_current_candidate_batch_attempts=1,
+        )
+    if args.rpt_tail_corrected_trial:
+        block = rpt_tail_corrected_trial_capture
+        source = rpt_tail_failure_context
+        summary["rpt_tail_corrected_trial"] = {
+            "candidate_model_enabled": True,
+            "source_run": source["source_run"],
+            "source_case_name": source["source_case_name"],
+            "source_completed_cycle": source["source_completed_cycle"],
+            "source_batch_index": source["source_batch_index"],
+            "diagnostic_batch_index": source["diagnostic_batch_index"],
+            "capture_idaklu_failure_context": True,
+            "corrected_trial_path": str((output / "idas_corrected_trial.json").resolve()),
+            "corrected_trial_opt_in_environment": CORRECTED_TRIAL_PATH_ENV,
+            "source_failure_context_sha256": block["source_failure_context_sha256"],
+            "source_artifact_sha256": source["source_artifact_sha256"],
+            "source_code_sha256": block["source_code_sha256"],
+            "build_manifest_sha256": block["build_manifest_sha256"],
+            "static_public_export_audit_sha256": block[
+                "static_public_export_audit_sha256"],
+            "terminal_audit_sha256": block["terminal_audit_sha256"],
+            "idas_library": {"path": block["idas_library"],
+                "sha256": block["idas_library_sha256"]},
+            "private_runtime_import_verified": True,
+            "wheel_binary_equivalence_verified": False,
+            "failed_Newton_state_claimed": False,
+            "physical_acceptance_checked": False,
+            "source_matched": False,
             "full_rpt_protocol_complete": False,
             "next_m_cycle": None,
         }
@@ -2643,8 +3112,10 @@ def main(argv=None):
             if args.positive_current_probe:
                 manifest["purpose"] = POSITIVE_CURRENT_PROBE_PURPOSE
             if rpt_tail_source_mode:
-                manifest["purpose"] = (RPT_TAIL_NATIVE_ERROR_TEST_PURPOSE
-                    if args.rpt_tail_native_error_test else RPT_TAIL_FAILURE_CONTEXT_PURPOSE)
+                manifest["purpose"] = (RPT_TAIL_CORRECTED_TRIAL_PURPOSE
+                    if args.rpt_tail_corrected_trial else (
+                    RPT_TAIL_NATIVE_ERROR_TEST_PURPOSE if args.rpt_tail_native_error_test else
+                    RPT_TAIL_FAILURE_CONTEXT_PURPOSE))
             if args.rpt_tail_stable_ocp:
                 manifest["purpose"] = RPT_TAIL_STABLE_OCP_PROBE_PURPOSE
             rng = np.random.get_state()
@@ -2664,7 +3135,8 @@ def main(argv=None):
                     "runtime_loaded_files": native_runtime,
                     "observer_environment": "PYBAMMSOLVERS_CAPTURE_IDAS_ERROR_TEST=1",
                     "runtime_dependency_mapping_verified": False,
-                    "private_dependency_mapping_verified": args.rpt_tail_native_error_test,
+                    "private_dependency_mapping_verified": (
+                        args.rpt_tail_native_error_test or args.rpt_tail_corrected_trial),
                     "scope": {
                         "source_completed_cycle": 100,
                         "source_batch_index": source_batch_index,
@@ -2776,6 +3248,54 @@ def main(argv=None):
                         **checkpoint.source_metadata,
                         "source_run": rpt_tail_failure_context["source_run"],
                         "source_batch_index": rpt_tail_failure_context["source_batch_index"],
+                    },
+                    "maximum_rpt_batch_attempts": 1,
+                    "maximum_rpt_step_attempts": 4,
+                    "maximum_rpt_protocol_attempts": 0,
+                    "maximum_m_cycle_attempts": 0,
+                    "retry_failed_batches": False,
+                    "stop_on_first_failure": True,
+                    "full_rpt_protocol_complete": False,
+                    "next_m_cycle": None,
+                }
+            if args.rpt_tail_corrected_trial:
+                manifest["rpt_tail_corrected_trial"] = {
+                    **summary["rpt_tail_corrected_trial"],
+                    "execution_contract_sha256": _sha256(args.config),
+                    "source_failure_context_contract": rpt_tail_corrected_trial_capture[
+                        "source_failure_context"],
+                    "source_failure_context_sha256": rpt_tail_corrected_trial_capture[
+                        "source_failure_context_sha256"],
+                    "observer_recipe_contract": rpt_tail_failure_context[
+                        "base_derivative_context_contract"],
+                    "observer_recipe_contract_sha256": rpt_tail_failure_context[
+                        "base_derivative_context_contract_sha256"],
+                    "historical_solver_inputs": {
+                        "purpose": config["purpose"],
+                        "historical_recipe_job_id": "39262",
+                        "input_sha256": {key: config[f"{key}_sha256"]
+                            for key in _input_paths_for_config(config)},
+                        "effective_solver": solver_provenance,
+                    },
+                    "target_checkpoint_source": {
+                        **checkpoint.source_metadata,
+                        "source_run": rpt_tail_failure_context["source_run"],
+                        "source_batch_index": rpt_tail_failure_context["source_batch_index"],
+                    },
+                    "observer_build": {
+                        "job_id": "39449",
+                        "build_manifest": rpt_tail_corrected_trial_capture["build_manifest"],
+                        "build_manifest_sha256": rpt_tail_corrected_trial_capture[
+                            "build_manifest_sha256"],
+                        "static_public_export_audit": rpt_tail_corrected_trial_capture[
+                            "static_public_export_audit"],
+                        "static_public_export_audit_sha256": rpt_tail_corrected_trial_capture[
+                            "static_public_export_audit_sha256"],
+                        "terminal_audit": rpt_tail_corrected_trial_capture["terminal_audit"],
+                        "terminal_audit_sha256": rpt_tail_corrected_trial_capture[
+                            "terminal_audit_sha256"],
+                        "runtime_loaded_files": native_runtime["corrected_trial_idas"],
+                        "wheel_binary_equivalence_verified": False,
                     },
                     "maximum_rpt_batch_attempts": 1,
                     "maximum_rpt_step_attempts": 4,
