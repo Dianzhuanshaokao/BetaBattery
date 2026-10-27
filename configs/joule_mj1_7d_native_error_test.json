@@ -1429,8 +1429,11 @@
         "source": "Explicit user approval call_a43d8e0b554c4586944074054fd76b32,2026-10-27 Asia/Shanghai",
         "scope": "Only C-private bounded read-only corrected-trial y/yp capture at existing main-state LTE reject point before retry,paired with existing error snapshot and same solve_call_id;EndSolve must allow actual native0/outerCPP-3. Preserve CPP/public ABI/model/prior/state/solver/tolerances/grid/physical gates;no state/time repair,no failedNewton-state claim. Patch/reader/component development only;0 compilation/actualDFN construction or evaluation/IC/integration/training. Later execution and equation audits require independent approval."
       },
-      "execution_approved": false,
-      "authorization": null,
+      "execution_approved": true,
+      "authorization": {
+        "source": "Explicit user approval call_39a73e7ec215431bb772085890646b1d,2026-10-27 Asia/Shanghai",
+        "scope": "One independent CPUcompute/c10/4CPU/4h/no-requeue C-only corrected-trial observer build,max16 allocated core-hours. Pinned SUN source export once,base LTE patch and corrected-trial patch once each,configure once,sundials_idas_shared target build once including required C dependencies. Static public-export comparison against frozen reference before publishing isolated IDAS to native_build/<jobid>. Preserve GNU9/MKL and frozen sources.0Cpp extension/SuiteSparse rebuild,0import/DFN/IDASolve/IC/integration/training or install into pp. First failure stops,no retry or historical budget reuse. Static success does not establish runtime ABI/numerical equivalence or authorize subsequentRPT/equation audit."
+      },
       "budget_consumed": false,
       "patch": "src/degradation/joule_mj1_idas_nonlinear_diagnostic.patch",
       "base_error_test_patch": "src/degradation/joule_mj1_idas_error_test.patch",
