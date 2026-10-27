@@ -1,6 +1,6 @@
 {
   "kind": "cell_1_native_error_test_observer_readiness",
-  "status": "fixed_rpt_batch11_context_code_ready;execution_unapproved;39394_budget_closed",
+  "status": "fixed_batch11_context39400_failed_capture_available_budget_closed",
   "method_approval": "explicit user approval call_01b7f0b8464b48dfa085111dad049027,2026-10-25 Asia/Shanghai",
   "contract": "configs/joule_mj1_7d_native_error_test.json",
   "source_verification": {
@@ -247,21 +247,21 @@
     "39289_LAPACK_link_test": "Testing LAPACK - success"
   },
   "last_execution": {
-    "slurm_job_id": "39394",
+    "slurm_job_id": "39400",
     "state": "FAILED",
     "budget_closed": true,
-    "execution_commit": "a5e9c2c",
-    "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39394/terminal_audit.json",
-    "accepted_batches": 11,
+    "execution_commit": "4bd716c",
+    "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/failure_context/39400/terminal_audit.json",
+    "accepted_batches": 0,
     "full_RPT_or_next_M_released": false
   },
   "current_execution": {
-    "slurm_job_id": "39394",
+    "slurm_job_id": "39400",
     "state": "FAILED",
     "budget_closed": true,
-    "execution_commit": "a5e9c2c",
-    "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39394/terminal_audit.json",
-    "accepted_batches": 11,
+    "execution_commit": "4bd716c",
+    "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/failure_context/39400/terminal_audit.json",
+    "accepted_batches": 0,
     "full_RPT_or_next_M_released": false
   },
   "import_returncode_correction": {
@@ -640,16 +640,17 @@
   },
   "last_RPT_capture_terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39303/terminal_audit.json",
   "next_method_decision": {
-    "status": "existing_approved_observer_reused_code_ready_execution_unapproved",
-    "purpose": "fixed39394_batch10_to_batch11_returned_state_context",
-    "basis": "Reuse approved IDAKLU derivative-context observer;no scientific/model/solver/instrumentation-semantic change. Only a fixed accepted-source/target selection and existing candidate/capture flags.",
-    "scope": "Prepare one diagnostic batch11 from accepted39394 batch10;four steps including original IC,0protocol/M. New execution budget required after readiness.",
-    "constraints": [
-      "do not resume failed REST2 internal or partial state",
-      "keep512 bound,lastreturned same-time y/yp semantics,no failed-Newton or physical acceptance claim",
-      "no state/time repair or solver/prior/physical-gate change",
-      "do not reuse39394 budget or complete tail/M automatically"
-    ]
+    "status": "existing_native_observer_reuse_code_preparation_execution_unapproved",
+    "purpose": "fixed_batch11_private_native_error_test_components",
+    "basis": "Existing39302 CPP error-test property and qualified39359 C-only IDAS can expose same-call pre-Restore main error-test data. No newC/C++/model/recipe/gate change;private GNU9/MKL backend remains explicitly non-equivalent to publicwheel.",
+    "future_scope": "Independent private-backend diagnostic from39394 acceptedbatch10 to wholebatch11 once;0protocol/M/compile/training;new numerical approval required after readiness.",
+    "qualification": "Read-only currentc10 file hashes match16 private artifacts +10 external dependencies and existingpp/node C++ overrides. Build-node systemstd6.0.28 missing on c10 is covered by the prior explicitly registered replacement;actual current loaded maps unverified.",
+    "remaining_unknowns": [
+      "whether private backend repeats public failure",
+      "actual nativeIDA terminalflag and rejected error-test contributors",
+      "physical/scientific rootcause/fulltail success"
+    ],
+    "new_execution_approved": false
   },
   "nonlinear_diagnostic_readiness": {
     "date": "2026-10-26 Asia/Shanghai",
@@ -1633,7 +1634,7 @@
     }
   },
   "rpt_tail_failure_context_readiness": {
-    "status": "ready_execution_unapproved",
+    "status": "executed39400_failed_bounded_context_captured_budget_closed",
     "implementation_commit": "7e5dca9",
     "entry": "scripts/joule_mj1_7d_rpt_diagnostic.py --rpt-tail-failure-context",
     "contract_subblock": "positive_current_candidate.rpt_failure_context",
@@ -1737,6 +1738,29 @@
       "source39394": "rawsummary/11states/NPZ/logs local;compact reports selected forGit",
       "root_user_compression": "preserved unstaged",
       "unrelated_claude": "untouched"
+    }
+  },
+  "rpt_tail_failure_context_execution": {
+    "slurm_job_id": "39400",
+    "status": "failed_bounded_context_captured_budget_closed",
+    "rpt_batch_attempts": 1,
+    "rpt_step_attempts": 4,
+    "completed_named_events": 3,
+    "accepted_batches": 0,
+    "y_count": 180,
+    "yp_count": 180,
+    "all_y_yp_finite": true,
+    "last_returned_time_s": 2929.8098295253026,
+    "raw_CPP_Solution_flag": -3,
+    "independent_native_IDASolve_identity_available": false,
+    "main_error_test_vector_weights_available": false,
+    "full_RPT_or_next_M_released": false,
+    "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/failure_context/39400/terminal_audit.json",
+    "closure_checks": {
+      "diagnostic_document_tests_passed": 177,
+      "real_closed_CLI": "exit1 execution_approved;output absent",
+      "source_artifacts": "retained",
+      "first3_step_curves": "exactlyequal39394"
     }
   }
 }

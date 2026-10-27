@@ -196,4 +196,4 @@
 
 `positive_current_candidate.rpt_tail`登记统一20批/74步RPT100条件尾段的方法/代码批准，薄继承关闭39065参数锚点与关闭39262的IDAKLU配方，并绑定39393三份JSON资格和9项入口/模型源SHA。39394独立预算已在batch11失败关闭，execution_approved=false，具名authorization与budget_consumed保留；0M/训练，不读取39393原生态续跑、不复用历史预算。新CLI模式为`--positive-current-tail`；完整条件尾段完成与前缀未模拟/144步来源未重放分别记录，完整循环成功只产生M资格，M执行仍须新预算。
 
-`positive_current_candidate.rpt_failure_context`复用关闭39262的既有有界y/yp方法与原IDAKLU配方，仅将固定观察来源移到39394接受batch10、目标batch11。来源6个工件/1份recipe合同与8份当前代码逐SHA绑定，39394及旧recipe预算保持关闭；execution_approved=false、authorization=null。最多1批/4步、0整段RPT/M/训练，接受/失败均不放行整尾段；新数值执行须独立预算。
+`positive_current_candidate.rpt_failure_context`复用关闭39262的既有有界y/yp方法与原IDAKLU配方，仅将固定观察来源移到39394接受batch10、目标batch11。来源6个工件/1份recipe合同与8份当前代码逐SHA绑定，39394及旧recipe预算保持关闭；39400单次预算已失败关闭，execution_approved=false，authorization与budget_consumed保留。最多1批/4步、0整段RPT/M/训练，接受/失败均不放行整尾段；新数值执行须独立预算。

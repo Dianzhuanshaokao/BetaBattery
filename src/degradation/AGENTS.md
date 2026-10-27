@@ -142,3 +142,5 @@ NLS观察的39310版本已完成实际编译/同call记录，但REST1仍失败�
 `run_cell_1_nominal_rpt(...positive_current_candidate=False)`在显式True时给初始库存模型和每个批次runner传相同候选，False保留旧调用。新RPT100统一尾段CLI从已登记参数锚点开始，原式OCP/原安装版IDAKLU36选项/新金属体积账逐批统一，仍经既有完整事件/物理/库存/边界门。方法/代码及替身核验完成；39394实际统一尾段在11批接受后batch11 REST2失败，预算关闭。完整74步条件尾段不是144步实测协议重放，成功不在此入口执行M101或改变生产solver。
 
 统一尾段39394的batch11失败观察仅复用现有`capture_idaklu_failure_context=True`和同调用lastreturned y/yp≤512语义。新CLI模式`--rpt-tail-failure-context`从SHA绑定39394接受batch10加载状态，原模型/solver/门和candidate/V_Li账不变；旧39065输入只作39262 solver历史证据校验，目标checkpoint来源独立登记。该接线未新增observer/物理方法或原生接口，代码/替身与只读核验不授权新积分；失败返回行不是可续接态。
+
+39400现已实际捕获当前180维失败返回行y/yp并关闭预算。它只确认public Solution.flag及末返回点，未取得被拒绝trial的主误差估计/权重或独立native返回身份；不从代数yp/raw量级推断根因。既有私有原生观察器若复用仍须显式新运行预算与加载来源记录，默认生产环境不变。

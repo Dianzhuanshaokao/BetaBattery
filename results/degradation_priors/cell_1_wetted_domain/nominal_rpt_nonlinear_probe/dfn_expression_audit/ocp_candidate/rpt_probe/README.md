@@ -294,3 +294,9 @@ bridge/boundary要求显式模型V_Li；forward与旧transport调用者均传入
 [阶段入口](positive_current_tail/failure_context/README.md)复用已有IDAKLU有界y/yp方法，从39394接受batch10单独执行batch11四步，保持candidate/原式OCP/原36选项与金属体积账/门；不是从失败REST2内部态续算。174项诊断+3项文档检查通过（新mode先8项RED后GREEN），c10只读6新工件/1观察recipe/8代码/13历史solver输入及空solver36选项通过，0新DFN/原生态读取/积分/IC。
 
 新子块`rpt_failure_context.execution_approved=false`，0整段RPT/M，独立预算未批准；源39394的预算保持关闭。历史39065只为旧solver证据hash，不作为实际checkpoint；manifest独立登记目标39394。详情见[统一准备记录](native_error_test_readiness.json)。
+
+## 39400：固定batch11再现REST2失败并捕获返回y/yp
+
+[39400报告](positive_current_tail/failure_context/39400/README.md)登记c10/4CPU、FAILED/1:0、5秒，预算关闭。前三步数组与39394逐元素相同，REST2仍IDA_ERR_FAIL；同点返回y/yp各180全finite，t_last2929.80983 s。末8返回采样最小1ULP，未读取内部h；−3为public C++ Solution.flag，非独立确认的nativeIDASolve身份。177项关闭回归/文档及真实CLI拒绝通过，0接受态/整段RPT/M。
+
+[返回行审计](positive_current_tail/failure_context/39400/returned_row_audit.json)只读保存值/数值metadata，不计算DFN方程、加权误差或物理通过。现存39302CPP+39359IDAS观察器可在被拒绝主误差测试/Restore前记录ee/ewt/id/ck/time/h/order及call身份；c10所需文件与已登记CPP覆盖路径已只读核SHA，尚未导入。复用代码准备将明确私有GNU9/MKL和publicwheel非二进制/数值等价，不预称公版失败必现或根因；新实际运行仍须独立预算。

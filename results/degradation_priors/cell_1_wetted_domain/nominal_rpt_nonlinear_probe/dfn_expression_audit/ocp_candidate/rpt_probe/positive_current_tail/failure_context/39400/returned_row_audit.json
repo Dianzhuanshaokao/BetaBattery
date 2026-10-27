@@ -1,0 +1,640 @@
+{
+  "kind": "saved_return_row_scalar_metadata_audit",
+  "source_context_sha256": "04df971a6e100b8a6216a3f582f4e9ebc1d30c0ba814fecd1f868df49b1e6b15",
+  "raw_solution_flag": -3,
+  "flag_semantics": "public C++ Solution.flag observed by PyBaMM post-process;no independent nativeIDASolve terminal identity captured",
+  "returned_y_count": 180,
+  "returned_yp_count": 180,
+  "all_y_finite": true,
+  "all_yp_finite": true,
+  "returned_time_first_s": 2015.3233806683372,
+  "returned_time_last_s": 2929.8098295253026,
+  "returned_interval_from_REST2_first_sample_s": 914.4864488569654,
+  "last8_returned_spacing_s": [
+    5.9117155615240335e-12,
+    1.1823431123048067e-11,
+    2.3646862246096134e-11,
+    2.7284841053187847e-12,
+    5.9117155615240335e-12,
+    7.275957614183426e-12,
+    4.547473508864641e-13
+  ],
+  "minimum_last8_spacing_s": 4.547473508864641e-13,
+  "last_time_ULP_s": 4.547473508864641e-13,
+  "internal_IDA_h_observed": false,
+  "pointwise_state_rows": [
+    {
+      "name": "Discharge capacity [A.h]",
+      "slices": [
+        {
+          "start": 0,
+          "stop": 1,
+          "step": null
+        }
+      ],
+      "raw_y_min": 1.066013743555865,
+      "raw_y_max": 1.066013743555865,
+      "raw_yp_absmax": 0.0,
+      "captured_scale": 1.0,
+      "captured_reference": 0.0,
+      "decoded_coordinate_min": 1.066013743555865,
+      "decoded_coordinate_max": 1.066013743555865
+    },
+    {
+      "name": "Throughput capacity [A.h]",
+      "slices": [
+        {
+          "start": 1,
+          "stop": 2,
+          "step": null
+        }
+      ],
+      "raw_y_min": 5.7312231557153845,
+      "raw_y_max": 5.7312231557153845,
+      "raw_yp_absmax": 0.0,
+      "captured_scale": 1.0,
+      "captured_reference": 0.0,
+      "decoded_coordinate_min": 5.7312231557153845,
+      "decoded_coordinate_max": 5.7312231557153845
+    },
+    {
+      "name": "Negative particle crack length [m]",
+      "slices": [
+        {
+          "start": 2,
+          "stop": 7,
+          "step": null
+        }
+      ],
+      "raw_y_min": 1.0000000371212028,
+      "raw_y_max": 1.0000000408508656,
+      "raw_yp_absmax": 1.1177214931992249e-15,
+      "captured_scale": 2e-08,
+      "captured_reference": 0.0,
+      "decoded_coordinate_min": 2.0000000742424054e-08,
+      "decoded_coordinate_max": 2.0000000817017313e-08
+    },
+    {
+      "name": "Loss of lithium due to loss of active material in negative electrode [mol]",
+      "slices": [
+        {
+          "start": 7,
+          "stop": 8,
+          "step": null
+        }
+      ],
+      "raw_y_min": 4.459637092719142e-07,
+      "raw_y_max": 4.459637092719142e-07,
+      "raw_yp_absmax": 1.628801072384104e-14,
+      "captured_scale": 1.0,
+      "captured_reference": 0.0,
+      "decoded_coordinate_min": 4.459637092719142e-07,
+      "decoded_coordinate_max": 4.459637092719142e-07
+    },
+    {
+      "name": "Negative electrode active material volume fraction",
+      "slices": [
+        {
+          "start": 8,
+          "stop": 13,
+          "step": null
+        }
+      ],
+      "raw_y_min": 0.6511136954836777,
+      "raw_y_max": 0.651114059201369,
+      "raw_yp_absmax": 2.286845721967711e-13,
+      "captured_scale": 1.0,
+      "captured_reference": 0.0,
+      "decoded_coordinate_min": 0.6511136954836777,
+      "decoded_coordinate_max": 0.651114059201369
+    },
+    {
+      "name": "Loss of lithium due to loss of active material in positive electrode [mol]",
+      "slices": [
+        {
+          "start": 13,
+          "stop": 14,
+          "step": null
+        }
+      ],
+      "raw_y_min": 2.0470996991355298e-26,
+      "raw_y_max": 2.0470996991355298e-26,
+      "raw_yp_absmax": 6.407484880159649e-44,
+      "captured_scale": 1.0,
+      "captured_reference": 0.0,
+      "decoded_coordinate_min": 2.0470996991355298e-26,
+      "decoded_coordinate_max": 2.0470996991355298e-26
+    },
+    {
+      "name": "Positive electrode active material volume fraction",
+      "slices": [
+        {
+          "start": 14,
+          "stop": 19,
+          "step": null
+        }
+      ],
+      "raw_y_min": 0.5671648979187012,
+      "raw_y_max": 0.5671648979187012,
+      "raw_yp_absmax": 2.3338241303661794e-42,
+      "captured_scale": 1.0,
+      "captured_reference": 0.0,
+      "decoded_coordinate_min": 0.5671648979187012,
+      "decoded_coordinate_max": 0.5671648979187012
+    },
+    {
+      "name": "Negative particle concentration [mol.m-3]",
+      "slices": [
+        {
+          "start": 19,
+          "stop": 69,
+          "step": null
+        }
+      ],
+      "raw_y_min": 0.4628556742720322,
+      "raw_y_max": 0.4664883245459744,
+      "raw_yp_absmax": 2.5055012194654898e-06,
+      "captured_scale": 42102.0,
+      "captured_reference": 0.0,
+      "decoded_coordinate_min": 19487.1495982011,
+      "decoded_coordinate_max": 19640.091440034612
+    },
+    {
+      "name": "Positive particle concentration [mol.m-3]",
+      "slices": [
+        {
+          "start": 69,
+          "stop": 119,
+          "step": null
+        }
+      ],
+      "raw_y_min": 0.44627185273941355,
+      "raw_y_max": 0.44627187605424046,
+      "raw_yp_absmax": 4.17739638804615e-11,
+      "captured_scale": 50975.0,
+      "captured_reference": 0.0,
+      "decoded_coordinate_min": 22748.707693391607,
+      "decoded_coordinate_max": 22748.708881864906
+    },
+    {
+      "name": "Negative electrode porosity times concentration [mol.m-3]",
+      "slices": [
+        {
+          "start": 119,
+          "stop": 124,
+          "step": null
+        }
+      ],
+      "raw_y_min": 0.2697432283954811,
+      "raw_y_max": 0.26981297115814856,
+      "raw_yp_absmax": 3.681924330236205e-08,
+      "captured_scale": 1200.0,
+      "captured_reference": 0.0,
+      "decoded_coordinate_min": 323.6918740745773,
+      "decoded_coordinate_max": 323.77556538977825
+    },
+    {
+      "name": "Separator porosity times concentration [mol.m-3]",
+      "slices": [
+        {
+          "start": 124,
+          "stop": 127,
+          "step": null
+        }
+      ],
+      "raw_y_min": 0.3937160379546659,
+      "raw_y_max": 0.39371608815702275,
+      "raw_yp_absmax": 1.730624246936282e-08,
+      "captured_scale": 1200.0,
+      "captured_reference": 0.0,
+      "decoded_coordinate_min": 472.4592455455991,
+      "decoded_coordinate_max": 472.4593057884273
+    },
+    {
+      "name": "Positive electrode porosity times concentration [mol.m-3]",
+      "slices": [
+        {
+          "start": 127,
+          "stop": 132,
+          "step": null
+        }
+      ],
+      "raw_y_min": 0.3606557183681515,
+      "raw_y_max": 0.36065586613269834,
+      "raw_yp_absmax": 1.6402811761754038e-08,
+      "captured_scale": 1200.0,
+      "captured_reference": 0.0,
+      "decoded_coordinate_min": 432.78686204178183,
+      "decoded_coordinate_max": 432.787039359238
+    },
+    {
+      "name": "Porosity times concentration [mol.m-3]",
+      "slices": [
+        {
+          "start": 119,
+          "stop": 132,
+          "step": null
+        }
+      ],
+      "raw_y_min": 0.2697432283954811,
+      "raw_y_max": 0.39371608815702275,
+      "raw_yp_absmax": 3.681924330236205e-08,
+      "captured_scale": 1200.0,
+      "captured_reference": 0.0,
+      "decoded_coordinate_min": 323.6918740745773,
+      "decoded_coordinate_max": 472.4593057884273
+    },
+    {
+      "name": "Negative SEI concentration [mol.m-3]",
+      "slices": [
+        {
+          "start": 132,
+          "stop": 137,
+          "step": null
+        }
+      ],
+      "raw_y_min": 1.015092021753022,
+      "raw_y_max": 1.0181079311951993,
+      "raw_yp_absmax": 2.545831419571036e-07,
+      "captured_scale": 24.279599064589146,
+      "captured_reference": 0.0,
+      "decoded_coordinate_min": 24.646027301826575,
+      "decoded_coordinate_max": 24.71925237389775
+    },
+    {
+      "name": "Negative SEI on cracks concentration [mol.m-3]",
+      "slices": [
+        {
+          "start": 137,
+          "stop": 142,
+          "step": null
+        }
+      ],
+      "raw_y_min": 0.33273580254916996,
+      "raw_y_max": 0.3647413471943979,
+      "raw_yp_absmax": 2.8274328258012375e-06,
+      "captured_scale": 24.279599064589146,
+      "captured_reference": 0.0,
+      "decoded_coordinate_min": 8.078691880328146,
+      "decoded_coordinate_max": 8.855773672158088
+    },
+    {
+      "name": "Negative lithium plating concentration [mol.m-3]",
+      "slices": [
+        {
+          "start": 142,
+          "stop": 147,
+          "step": null
+        }
+      ],
+      "raw_y_min": 1824389.9849416104,
+      "raw_y_max": 2008760.0906791135,
+      "raw_yp_absmax": 10.463750163838089,
+      "captured_scale": 1e-05,
+      "captured_reference": 0.0,
+      "decoded_coordinate_min": 18.243899849416106,
+      "decoded_coordinate_max": 20.08760090679114
+    },
+    {
+      "name": "Negative dead lithium concentration [mol.m-3]",
+      "slices": [
+        {
+          "start": 147,
+          "stop": 152,
+          "step": null
+        }
+      ],
+      "raw_y_min": 7370.197306881106,
+      "raw_y_max": 7782.844331618921,
+      "raw_yp_absmax": 0.1973019207241724,
+      "captured_scale": 1e-05,
+      "captured_reference": 0.0,
+      "decoded_coordinate_min": 0.07370197306881106,
+      "decoded_coordinate_max": 0.07782844331618922
+    },
+    {
+      "name": "Total negative electrode interfacial current density variable [A.m-2]",
+      "slices": [
+        {
+          "start": 152,
+          "stop": 157,
+          "step": null
+        }
+      ],
+      "raw_y_min": -0.0010750037955209331,
+      "raw_y_max": 0.0008731002579205503,
+      "raw_yp_absmax": 53.354879589648164,
+      "captured_scale": 1.0,
+      "captured_reference": 0.0,
+      "decoded_coordinate_min": -0.0010750037955209331,
+      "decoded_coordinate_max": 0.0008731002579205503
+    },
+    {
+      "name": "Negative electrode potential [V]",
+      "slices": [
+        {
+          "start": 157,
+          "stop": 162,
+          "step": null
+        }
+      ],
+      "raw_y_min": -1.489401579337193e-09,
+      "raw_y_max": 4.2711912579854486e-10,
+      "raw_yp_absmax": 0.0009182754104528239,
+      "captured_scale": 1.0,
+      "captured_reference": 0.0,
+      "decoded_coordinate_min": -1.489401579337193e-09,
+      "decoded_coordinate_max": 4.2711912579854486e-10
+    },
+    {
+      "name": "Positive electrode potential [V]",
+      "slices": [
+        {
+          "start": 162,
+          "stop": 167,
+          "step": null
+        }
+      ],
+      "raw_y_min": -0.3197467288443543,
+      "raw_y_max": -0.3197467288183945,
+      "raw_yp_absmax": 3.1799114019774475,
+      "captured_scale": 1.0,
+      "captured_reference": 4.168226109959706,
+      "decoded_coordinate_min": 3.848479381115352,
+      "decoded_coordinate_max": 3.8484793811413116
+    },
+    {
+      "name": "Negative electrolyte potential [V]",
+      "slices": [
+        {
+          "start": 167,
+          "stop": 172,
+          "step": null
+        }
+      ],
+      "raw_y_min": -0.02406273824267248,
+      "raw_y_max": -0.024060244604388627,
+      "raw_yp_absmax": 2.831036510371958,
+      "captured_scale": 1.0,
+      "captured_reference": -0.08227740242162235,
+      "decoded_coordinate_min": -0.10634014066429483,
+      "decoded_coordinate_max": -0.10633764702601098
+    },
+    {
+      "name": "Separator electrolyte potential [V]",
+      "slices": [
+        {
+          "start": 172,
+          "stop": 175,
+          "step": null
+        }
+      ],
+      "raw_y_min": -0.02406276604385346,
+      "raw_y_max": -0.024062757919284,
+      "raw_yp_absmax": 3.03039887966776,
+      "captured_scale": 1.0,
+      "captured_reference": -0.08227740242162235,
+      "decoded_coordinate_min": -0.10634016846547581,
+      "decoded_coordinate_max": -0.10634016034090635
+    },
+    {
+      "name": "Positive electrolyte potential [V]",
+      "slices": [
+        {
+          "start": 175,
+          "stop": 180,
+          "step": null
+        }
+      ],
+      "raw_y_min": -0.024062801261030803,
+      "raw_y_max": -0.024062774258639386,
+      "raw_yp_absmax": 3.1785150277259366,
+      "captured_scale": 1.0,
+      "captured_reference": -0.08227740242162235,
+      "decoded_coordinate_min": -0.10634020368265315,
+      "decoded_coordinate_max": -0.10634017668026173
+    },
+    {
+      "name": "Electrolyte potential [V]",
+      "slices": [
+        {
+          "start": 167,
+          "stop": 180,
+          "step": null
+        }
+      ],
+      "raw_y_min": -0.024062801261030803,
+      "raw_y_max": -0.024060244604388627,
+      "raw_yp_absmax": 3.1785150277259366,
+      "captured_scale": 1.0,
+      "captured_reference": -0.08227740242162235,
+      "decoded_coordinate_min": -0.10634020368265315,
+      "decoded_coordinate_max": -0.10633764702601098
+    }
+  ],
+  "row_interpretation": "Numeric scale/reference decoding only. Porosity-times-concentration is not electrolyte concentration;electrode-potential coordinates include gauge/reference semantics. No physical acceptance test,DAE residual or weighted error statistic computed. Algebraic yp and raw magnitudes do not identify error-test cause.",
+  "first_three_step_curve_comparison_to39394": [
+    {
+      "step_index": 0,
+      "field": "time_s",
+      "source_shape": [
+        208
+      ],
+      "diagnostic_shape": [
+        208
+      ],
+      "exact": true,
+      "max_abs_difference_same_shape": 0.0,
+      "diagnostic_all_finite": true
+    },
+    {
+      "step_index": 0,
+      "field": "terminal_voltage_v",
+      "source_shape": [
+        208
+      ],
+      "diagnostic_shape": [
+        208
+      ],
+      "exact": true,
+      "max_abs_difference_same_shape": 0.0,
+      "diagnostic_all_finite": true
+    },
+    {
+      "step_index": 0,
+      "field": "current_a",
+      "source_shape": [
+        208
+      ],
+      "diagnostic_shape": [
+        208
+      ],
+      "exact": true,
+      "max_abs_difference_same_shape": 0.0,
+      "diagnostic_all_finite": true
+    },
+    {
+      "step_index": 0,
+      "field": "discharge_capacity_ah",
+      "source_shape": [
+        208
+      ],
+      "diagnostic_shape": [
+        208
+      ],
+      "exact": true,
+      "max_abs_difference_same_shape": 0.0,
+      "diagnostic_all_finite": true
+    },
+    {
+      "step_index": 0,
+      "field": "throughput_capacity_ah",
+      "source_shape": [
+        208
+      ],
+      "diagnostic_shape": [
+        208
+      ],
+      "exact": true,
+      "max_abs_difference_same_shape": 0.0,
+      "diagnostic_all_finite": true
+    },
+    {
+      "step_index": 1,
+      "field": "time_s",
+      "source_shape": [
+        540
+      ],
+      "diagnostic_shape": [
+        540
+      ],
+      "exact": true,
+      "max_abs_difference_same_shape": 0.0,
+      "diagnostic_all_finite": true
+    },
+    {
+      "step_index": 1,
+      "field": "terminal_voltage_v",
+      "source_shape": [
+        540
+      ],
+      "diagnostic_shape": [
+        540
+      ],
+      "exact": true,
+      "max_abs_difference_same_shape": 0.0,
+      "diagnostic_all_finite": true
+    },
+    {
+      "step_index": 1,
+      "field": "current_a",
+      "source_shape": [
+        540
+      ],
+      "diagnostic_shape": [
+        540
+      ],
+      "exact": true,
+      "max_abs_difference_same_shape": 0.0,
+      "diagnostic_all_finite": true
+    },
+    {
+      "step_index": 1,
+      "field": "discharge_capacity_ah",
+      "source_shape": [
+        540
+      ],
+      "diagnostic_shape": [
+        540
+      ],
+      "exact": true,
+      "max_abs_difference_same_shape": 0.0,
+      "diagnostic_all_finite": true
+    },
+    {
+      "step_index": 1,
+      "field": "throughput_capacity_ah",
+      "source_shape": [
+        540
+      ],
+      "diagnostic_shape": [
+        540
+      ],
+      "exact": true,
+      "max_abs_difference_same_shape": 0.0,
+      "diagnostic_all_finite": true
+    },
+    {
+      "step_index": 2,
+      "field": "time_s",
+      "source_shape": [
+        92
+      ],
+      "diagnostic_shape": [
+        92
+      ],
+      "exact": true,
+      "max_abs_difference_same_shape": 0.0,
+      "diagnostic_all_finite": true
+    },
+    {
+      "step_index": 2,
+      "field": "terminal_voltage_v",
+      "source_shape": [
+        92
+      ],
+      "diagnostic_shape": [
+        92
+      ],
+      "exact": true,
+      "max_abs_difference_same_shape": 0.0,
+      "diagnostic_all_finite": true
+    },
+    {
+      "step_index": 2,
+      "field": "current_a",
+      "source_shape": [
+        92
+      ],
+      "diagnostic_shape": [
+        92
+      ],
+      "exact": true,
+      "max_abs_difference_same_shape": 0.0,
+      "diagnostic_all_finite": true
+    },
+    {
+      "step_index": 2,
+      "field": "discharge_capacity_ah",
+      "source_shape": [
+        92
+      ],
+      "diagnostic_shape": [
+        92
+      ],
+      "exact": true,
+      "max_abs_difference_same_shape": 0.0,
+      "diagnostic_all_finite": true
+    },
+    {
+      "step_index": 2,
+      "field": "throughput_capacity_ah",
+      "source_shape": [
+        92
+      ],
+      "diagnostic_shape": [
+        92
+      ],
+      "exact": true,
+      "max_abs_difference_same_shape": 0.0,
+      "diagnostic_all_finite": true
+    }
+  ],
+  "all_compared_arrays_exact": true,
+  "new_model_constructions_or_equation_evaluations": 0,
+  "new_solve_or_IC": 0,
+  "pickle_reads": 0,
+  "failed_Newton_state_claimed": false,
+  "root_cause_established": false,
+  "accepted_state_created": false
+}

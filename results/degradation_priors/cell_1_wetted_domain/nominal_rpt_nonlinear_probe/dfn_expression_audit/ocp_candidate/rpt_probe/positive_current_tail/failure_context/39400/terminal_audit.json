@@ -1,0 +1,97 @@
+{
+  "kind": "fixed_rpt_batch11_returned_context_terminal_audit",
+  "slurm_job_id": "39400",
+  "execution_commit": "4bd716c",
+  "approved_config_sha256": "9be6b0a9becbe73417af9e0ca00dc896c620de9748c62d06dcbcb3bc791275c8",
+  "slurm": {
+    "state": "FAILED",
+    "exit_code": "1:0",
+    "elapsed_seconds": 5,
+    "allocated_cpus": 4,
+    "allocated_cpu_seconds": 20,
+    "node": "c10",
+    "start_reported": "2026-10-27T10:39:37",
+    "end_reported": "2026-10-27T10:39:42",
+    "accounting_timezone_verified": false,
+    "requeue": 0,
+    "restarts": 0,
+    "actual_cpu_seconds": null,
+    "peak_rss_bytes": null
+  },
+  "budget_closed": true,
+  "unused_budget_reusable": false,
+  "scope": {
+    "rpt_batch_attempts": 1,
+    "rpt_step_attempts": 4,
+    "completed_named_events": 3,
+    "accepted_batches": 0,
+    "protocol_attempts": 0,
+    "M": 0,
+    "native_compilations": 0,
+    "retry_or_replacement": 0,
+    "training": 0
+  },
+  "source_checkpoint": {
+    "job_id": "39394",
+    "batch_index": 10,
+    "target_batch_index": 11,
+    "failedREST2_state_resumed": false
+  },
+  "failure": {
+    "phase": "rpt100_0p5c_soc_10_rest2",
+    "message": "SolverError: IDA_ERR_FAIL: Error test failures occurred too many times during one step or minimum step size was reached",
+    "traceback": "Traceback (most recent call last):\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/simulation/simulation.py\", line 959, in solve\n    step_solution = solver.step(\n                    ^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/base_solver.py\", line 1483, in step\n    solution = self._integrate(model, t_eval, [model_inputs], t_interp)[0]\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/idaklu_solver.py\", line 644, in _integrate\n    return [\n           ^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/idaklu_solver.py\", line 645, in <listcomp>\n    self._post_process_solution(\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/idaklu_solver.py\", line 698, in _post_process_solution\n    raise pybamm.SolverError(msg)\npybamm.expression_tree.exceptions.SolverError: IDA_ERR_FAIL: Error test failures occurred too many times during one step or minimum step size was reached\n"
+  },
+  "returned_context": {
+    "status": "captured",
+    "model_state_count": 180,
+    "y_count": 180,
+    "yp_count": 180,
+    "all_y_yp_finite": true,
+    "raw_CPP_Solution_flag": -3,
+    "native_IDASolve_terminal_identity_available": false,
+    "last_returned_time_s": 2929.8098295253026,
+    "first_returned_time_s": 2015.3233806683372,
+    "internal_IDA_h_available": false,
+    "main_error_test_delta_ewt_available": false
+  },
+  "first3_step_arrays_equal39394": true,
+  "accepted_state_saved": false,
+  "qualifications": {
+    "source_matched": false,
+    "parameter_truth_available": false,
+    "verdict_emitted": false,
+    "failed_Newton_state_claimed": false,
+    "exact_failure_time_claimed": false,
+    "physical_acceptance_emitted": false,
+    "root_cause_established": false,
+    "full_RPT_or_next_M_released": false,
+    "production_solver_switched": false
+  },
+  "artifacts_sha256": {
+    "README.md": "1643391c0b9aef57b40a8163e27570f23f8049e8b8bae76f546cb721102fd94d",
+    "execution_claim.json": "3ddd3148f5364969bdeab3ec6b7ca7b639eb9aad3616ac489807fadfd5b54699",
+    "summary.json": "e324af48c0641366a8c2ad889a90d969dc316e6b913931fd55c34fe8d04c583b",
+    "source_manifest.json": "da9120012cff006f74f987f7e0b61381998d0519ee95d942d3f93ef2400d865d",
+    "idaklu_failure_context.json": "04df971a6e100b8a6216a3f582f4e9ebc1d30c0ba814fecd1f868df49b1e6b15",
+    "returned_row_audit.json": "90d2f9803e579e3a2f12d0e983d1702abf829121621f2d23a0cc59baf7be9163",
+    "trajectories.npz": "7aadcfaab668c4fe685b5be8630531e83535ceba306823d44229051ab6106e19"
+  },
+  "retention": {
+    "git_selected": [
+      "README.md",
+      "execution_claim.json",
+      "summary.json",
+      "source_manifest.json",
+      "idaklu_failure_context.json",
+      "returned_row_audit.json",
+      "terminal_audit.json"
+    ],
+    "local_only": [
+      "trajectories.npz",
+      "slurm_logs/mj1_batch11_ctx-39400.err",
+      "slurm_logs/mj1_batch11_ctx-39400.out"
+    ],
+    "temporary_files_created": 0
+  }
+}
