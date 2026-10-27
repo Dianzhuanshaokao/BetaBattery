@@ -1,0 +1,91 @@
+{
+  "kind": "fixed_batch11_public_stable_OCP_terminal_audit",
+  "slurm_job_id": "39426",
+  "execution_commit": "3d5db50bf310abe1780e7204ddb7c71dee55587f",
+  "approved_config_sha256": "ca443861eef72e1856e0236a2751fe510e7a48faae676f5ed2fedd91a034574e",
+  "slurm": {
+    "state": "FAILED",
+    "exit_code": "1:0",
+    "elapsed_seconds": 6,
+    "allocated_cpus": 4,
+    "allocated_cpu_seconds": 24,
+    "node": "c10",
+    "start_reported": "2026-10-27T16:24:22",
+    "end_reported": "2026-10-27T16:24:28",
+    "accounting_timezone_verified": false,
+    "requeue": 0,
+    "restarts": 0,
+    "actual_cpu_seconds": null,
+    "peak_rss_bytes": null
+  },
+  "budget_closed": true,
+  "unused_budget_reusable": false,
+  "scope": {
+    "batch_attempts": 1,
+    "rpt_step_attempts": 4,
+    "completed_named_events": 3,
+    "accepted_batches": 0,
+    "protocol_attempts": 0,
+    "M": 0,
+    "private_activation": 0,
+    "native_compilations_or_installs": 0,
+    "baseline_rerun": 0,
+    "retry_or_replacement": 0,
+    "training": 0
+  },
+  "candidate_policy": {
+    "constant_ocp": "original",
+    "state_dependent_ocp": "stable_equivalent_candidate",
+    "installed_public_backend": true,
+    "all36_solver_options_and_metadata_match39400": true,
+    "all11_sources_and_approved_config_matched": true
+  },
+  "failure": {
+    "phase": "rpt100_0p5c_soc_10_rest2",
+    "message": "SolverError: IDA_ERR_FAIL: Error test failures occurred too many times during one step or minimum step size was reached",
+    "traceback": "Traceback (most recent call last):\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/simulation/simulation.py\", line 959, in solve\n    step_solution = solver.step(\n                    ^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/base_solver.py\", line 1483, in step\n    solution = self._integrate(model, t_eval, [model_inputs], t_interp)[0]\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/idaklu_solver.py\", line 644, in _integrate\n    return [\n           ^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/idaklu_solver.py\", line 645, in <listcomp>\n    self._post_process_solution(\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/idaklu_solver.py\", line 698, in _post_process_solution\n    raise pybamm.SolverError(msg)\npybamm.expression_tree.exceptions.SolverError: IDA_ERR_FAIL: Error test failures occurred too many times during one step or minimum step size was reached\n",
+    "outer_CPP_Solution_flag": -3,
+    "native_IDASolve_return_independently_observed": false,
+    "last_returned_time_s": 2024.755643631568,
+    "REST2_complete": false
+  },
+  "accepted_native_state_saved": false,
+  "qualifications": {
+    "physical_root_cause_established": false,
+    "failed_Newton_state_claimed": false,
+    "source_matched": false,
+    "parameter_truth_available": false,
+    "verdict_emitted": false,
+    "full_RPT_or_next_M_released": false,
+    "production_solver_switched": false,
+    "expression_candidate_completes_batch": false
+  },
+  "closure_verification": {
+    "initial_run": {
+      "passed": 216,
+      "failed": 1,
+      "reason": "repository-state test still expected unapproved/unconsumed preparation snapshot"
+    },
+    "test_only_update": "assert retained authorization and39426 closed budget; no production source changed",
+    "final": {
+      "passed": 217,
+      "failed": 0
+    },
+    "unapproved_CLI_exit_code": 1,
+    "unapproved_output_created": false
+  },
+  "artifacts_sha256": {
+    "README.md": "c14807231e71cfbad087e687ad0a232c37f32ee562d3357b6f04e35f57a8ddd7",
+    "execution_claim.json": "fade2e5c1ce02563f79ef0508aa724a72aad505a492d68eea14e9de85e4ceff2",
+    "summary.json": "84946b29f38ae7988a398179561c4b2ee2ef5348ff7dede36de6cebc342a1cf9",
+    "source_manifest.json": "5592448207e990de38313aca16427fc8573aaffd422b349238c928d83e904ae1",
+    "idaklu_failure_context.json": "2b936e1355b4a3be7f0b1648f6a3b4ed2689dc6cac0110b8097dde3f6ffb83df",
+    "returned_row_audit.json": "cdd7383da01d064f63449b8e8cc85400355aa059e6e6beb40d59b4e0ecab5386"
+  },
+  "local_artifacts_sha256": {
+    "trajectories.npz": "7fb62d0677f3e19ed8111fd1d6ae980610d69e798ba255d89bd32bd3201f95ca",
+    "slurm_stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "slurm_stderr": "5aaf4fb2a3a4b6dac8be13fcb316866a9c0c2b9543b1a2e28bd5ffaee0432f51"
+  },
+  "retention": "Small reports explicitly selected for Git; NPZ/logs retained locally; no accepted state saved and no source run modified."
+}

@@ -1,0 +1,82 @@
+{
+  "kind": "saved_returned_row_and_endpoint_arithmetic_only",
+  "new_DFN_constructions_or_evaluations": 0,
+  "new_IC_integrations": 0,
+  "checkpoint_deserializations": 0,
+  "source_context_sha256": "2b936e1355b4a3be7f0b1648f6a3b4ed2689dc6cac0110b8097dde3f6ffb83df",
+  "outer_CPP_Solution_flag": -3,
+  "independent_native_IDASolve_flag": null,
+  "rows": {
+    "y": {
+      "count": 180,
+      "all_finite": true,
+      "sample_scope": "last returned raw scaled row; not failed Newton state or physical acceptance"
+    },
+    "yp": {
+      "count": 180,
+      "all_finite": true,
+      "sample_scope": "last returned raw scaled row; not failed Newton state or physical acceptance"
+    }
+  },
+  "time": {
+    "returned_sample_count": 221,
+    "first": 2015.3233766423332,
+    "last": 2024.755643631568,
+    "tail_hex": [
+      "0x1.fa305c771b405p+10",
+      "0x1.fa305c771b406p+10",
+      "0x1.fa305c771b407p+10",
+      "0x1.fa305c771b408p+10",
+      "0x1.fa305c771b40ap+10",
+      "0x1.fa305c771b40cp+10",
+      "0x1.fa305c771b40ep+10",
+      "0x1.fa305c771b410p+10"
+    ],
+    "minimum_tail_gap": 2.2737367544323206e-13,
+    "last_time_ULP": 2.2737367544323206e-13,
+    "last_returned_rest2_elapsed_s": 9.432266989235131,
+    "original39400_last_returned_rest2_elapsed_s": 914.4864488569656,
+    "returned_samples_are_not_exact_failure_time": true
+  },
+  "comparison": {
+    "same_source39394_batch10": true,
+    "all36_solver_options_and_solver_metadata_equal": true,
+    "first_three_saved_endpoints": [
+      {
+        "phase": "rpt100_0p5c_soc_10_charge_to_reference_voltage",
+        "candidate_minus_original_saved_endpoint": {
+          "end_time_s": -4.026003978196968e-06,
+          "end_voltage_v": 4.440892098500626e-16,
+          "discharge_capacity_change_ah": 1.957091599891214e-09,
+          "throughput_capacity_change_ah": -1.95708871331135e-09
+        }
+      },
+      {
+        "phase": "rpt100_0p5c_soc_10_rest1",
+        "candidate_minus_original_saved_endpoint": {
+          "end_time_s": -4.026004035040387e-06,
+          "end_voltage_v": -8.509530857736536e-10,
+          "discharge_capacity_change_ah": 0.0,
+          "throughput_capacity_change_ah": 0.0
+        }
+      },
+      {
+        "phase": "rpt100_0p5c_soc_10_pulse_2c_discharge",
+        "candidate_minus_original_saved_endpoint": {
+          "end_time_s": -4.026004035040387e-06,
+          "end_voltage_v": -6.258074058962393e-10,
+          "discharge_capacity_change_ah": 3.3306690738754696e-15,
+          "throughput_capacity_change_ah": -4.440892098500626e-15
+        }
+      }
+    ],
+    "different_return_times_no_state_difference_at_same_time_claim": true
+  },
+  "trajectory_arrays": {
+    "array_count": 15,
+    "all_finite": true,
+    "total_entries": 4155
+  },
+  "physical_root_cause_established": false,
+  "stable_expression_sufficient_to_complete_batch": false
+}

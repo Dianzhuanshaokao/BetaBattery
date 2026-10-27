@@ -2467,8 +2467,10 @@ def test_registered_stable_ocp_block_is_closed_and_freezes_the_eleven_sources(mo
     block = c["positive_current_candidate"]["rpt_stable_ocp_probe"]
     assert block["purpose"] == module.RPT_TAIL_STABLE_OCP_PROBE_PURPOSE
     assert block["execution_approved"] is False
-    assert block["authorization"] is None
-    assert block["budget_consumed"] is False
+    assert block["authorization"]["source"].startswith("Explicit user approval")
+    assert block["budget_consumed"]["slurm_job_id"] == "39426"
+    assert block["budget_consumed"]["state"] == "FAILED"
+    assert block["budget_consumed"]["unused_budget_reusable"] is False
     assert set(block["source_code_sha256"]) == set(STABLE_OCP_SOURCE_CODE)
     assert block["public_39400_execution_source_sha256"] == c[
         "positive_current_candidate"]["rpt_failure_context"]["source_code_sha256"]

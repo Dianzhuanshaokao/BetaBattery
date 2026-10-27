@@ -200,4 +200,4 @@
 
 `positive_current_candidate.rpt_native_error_test`薄引用已关闭的public39400子块及其规范化SHA，另绑定已构建39302CPP/39359IDAS资格文件与当前8份代码。它只复用既有pre-Restore主误差观察，不新增编译；39408独立运行已失败关闭，新执行门false，具名authorization和budget_consumed保留；不能提升39302/39303/39359/39400旧预算。私有GNU9/MKL/导出局部化构件不宣称publicwheel二进制或数值等价；运行须先独立预算、隔离exec与实际private加载映射门，再执行原IC/固定batch11四步，0整段RPT/M。
 
-`positive_current_candidate.rpt_stable_ocp_probe`仅复用已登记同实函数稳定负极OCP候选至当前180模型的固定batch11对照，薄引用关闭public39400来源块。新门false/authnull/budgetfalse，冻结原8代码及OCP表达式/包装工厂/规格3份来源（共11）。常量OCP保持原式，状态相关才走stable式；原public solver/36选项/误差控制/时钟/网格/prior/隐态及守恒门不变。不激活私有后端，不重开39400/39408预算；新实际模型评价/积分与候选选用须独立确认。
+`positive_current_candidate.rpt_stable_ocp_probe`仅复用已登记同实函数稳定负极OCP候选至当前180模型的固定batch11对照，薄引用关闭public39400来源块。39426独立运行已在REST2失败关闭，门false并保留具名授权与已消耗记录，冻结原8代码及OCP表达式/包装工厂/规格3份来源（共11）。常量OCP保持原式，状态相关才走stable式；原public solver/36选项/误差控制/时钟/网格/prior/隐态及守恒门不变。不激活私有后端，不重开39400/39408预算；新实际模型评价/积分与候选选用须独立确认。

@@ -1,6 +1,6 @@
 {
   "kind": "cell_1_native_error_test_observer_readiness",
-  "status": "stable_OCP_180state_batch11_probe_ready_execution_unapproved",
+  "status": "stable_OCP_39426_REST2_failed_budget_closed",
   "method_approval": "explicit user approval call_01b7f0b8464b48dfa085111dad049027,2026-10-25 Asia/Shanghai",
   "contract": "configs/joule_mj1_7d_native_error_test.json",
   "source_verification": {
@@ -640,16 +640,9 @@
   },
   "last_RPT_capture_terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39303/terminal_audit.json",
   "next_method_decision": {
-    "status": "existing_stable_OCP_180state_combination_ready_independent_execution_and_candidate_confirmation_required",
-    "purpose": "fixed_batch11_stable_state_dependent_anode_OCP_in180model",
-    "basis": "Private recovered local rejection dominated by negativejtot;time no-progress stop confirmed. Existing mathematically equivalent stable negative OCP candidate is available;its applicability/causality here unproven.",
-    "scope": "Prepare a disabled installed-public-backend fixedbatch11 probe from39394acceptedbatch10;constantOCP original,state-dependent stable;all error controls/clock/solver options/physical gates unchanged.0new model evaluation/integration until independent approval.",
-    "not_selected": [
-      "looseningatol/rtol",
-      "suppressingalgebraicerror",
-      "disablingtimeguard or repairingtime",
-      "changingnegativefilm/kinetics/physicalprior"
-    ]
+    "status": "read_only_negative_film_equation_source_audit_in_progress_no_new_execution_authorized",
+    "basis": "Stable OCP candidate did not complete current180-state batch11; three named events completed,REST2 failed. Public final Solution.flag is not independent native IDASolve return. Prior39408 local jtot error contribution does not identify physical cause.",
+    "scope": "Read fixed installed/project source to identify negative main/SEI/crack-SEI/plating dependencies and distinguish from zero-side-reaction positive-current elimination; no actual model construction/evaluation,IC/integration or new numerical assumptions."
   },
   "nonlinear_diagnostic_readiness": {
     "date": "2026-10-26 Asia/Shanghai",
@@ -1890,7 +1883,33 @@
     "code_commit": "5d374ff6d298c928212a26347e51a307275ad3bd",
     "contract_block": "positive_current_candidate.rpt_stable_ocp_probe",
     "execution_approved": false,
-    "budget_consumed": false,
+    "budget_consumed": {
+      "slurm_job_id": "39426",
+      "state": "FAILED",
+      "exit_code": "1:0",
+      "elapsed_seconds": 6,
+      "allocated_cpus": 4,
+      "allocated_cpu_seconds": 24,
+      "actual_CPU_seconds": null,
+      "peak_RSS_bytes": null,
+      "rpt_batch_attempts": 1,
+      "rpt_step_attempts": 4,
+      "completed_named_events": 3,
+      "accepted_batches": 0,
+      "protocol_attempts": 0,
+      "M": 0,
+      "private_activation": 0,
+      "native_compilations_or_installs": 0,
+      "baseline_rerun": 0,
+      "retry_or_replacement": 0,
+      "training": 0,
+      "unused_budget_reusable": false,
+      "failure_message": "SolverError: IDA_ERR_FAIL: Error test failures occurred too many times during one step or minimum step size was reached",
+      "failed_phase": "rpt100_0p5c_soc_10_rest2",
+      "execution_commit": "3d5db50",
+      "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/failure_context/stable_ocp_probe/39426/terminal_audit.json",
+      "full_RPT_or_next_M_released": false
+    },
     "contract_sha256": "798797b9cc3c38ef71f2d6af99adfe439ce20d49c7dd7253d500db9f958cc94b",
     "source_code_sha256": {
       "scripts/joule_mj1_7d_rpt_diagnostic.py": "7823eae50dcdf4efe16d923b77b83f74a596b4b6b319d09b5547e71e3c1d4c77",
@@ -1946,6 +1965,62 @@
       "Current 180-state combination has not been evaluated or integrated; no repair or numerical-accuracy-equivalence claim.",
       "Single-batch acceptance would not release full tail, subsequent M or production solver switch."
     ],
-    "retention": "Keep code, active regression and one stage README; no new simulation arrays or temporary directories created. Historical failure evidence retained unchanged."
+    "retention": "Keep code, active regression and one stage README; no new simulation arrays or temporary directories created. Historical failure evidence retained unchanged.",
+    "authorization": {
+      "source": "Explicit user approval call_4960a96fae5d4495a9a5943654a28094,2026-10-27 Asia/Shanghai",
+      "scope": "One independent CPUcompute/c10/4CPU/24h/no-requeue stable-OCP fixed batch11 comparison,max96 allocated core-hours. From39394 accepted batch10,recompute wholebatch11 once,max4steps including original mapping,initial-state audit,IC and integration. Only state-dependent negative OCP uses registered same-real-function stable expression;constant calls original. Preserve180-state positive-current candidate,metal-Li ledger,public IDAKLU36options/0.33,rtol1e-7/atol1e-12,error control/clock/grid/prior/hidden state and original physical gates.0private activation/compilation/install/baseline rerun/wholeRPT/M/training;first failure stops,no tuning/state-time repair/retry/replacement or oldbudget reuse. Acceptance releases no full tail/M/production solver;no rootcause or accuracy-equivalence claim."
+    }
+  },
+  "rpt_tail_stable_ocp_probe_execution": {
+    "slurm_job_id": "39426",
+    "execution_commit": "3d5db50bf310abe1780e7204ddb7c71dee55587f",
+    "contract_sha256": "ca443861eef72e1856e0236a2751fe510e7a48faae676f5ed2fedd91a034574e",
+    "output_dir": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/failure_context/stable_ocp_probe/39426",
+    "status": "FAILED_budget_closed",
+    "production_solver_changed": false,
+    "full_RPT_or_next_M_released": false,
+    "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/failure_context/stable_ocp_probe/39426/terminal_audit.json",
+    "budget_consumed": {
+      "slurm_job_id": "39426",
+      "state": "FAILED",
+      "exit_code": "1:0",
+      "elapsed_seconds": 6,
+      "allocated_cpus": 4,
+      "allocated_cpu_seconds": 24,
+      "actual_CPU_seconds": null,
+      "peak_RSS_bytes": null,
+      "rpt_batch_attempts": 1,
+      "rpt_step_attempts": 4,
+      "completed_named_events": 3,
+      "accepted_batches": 0,
+      "protocol_attempts": 0,
+      "M": 0,
+      "private_activation": 0,
+      "native_compilations_or_installs": 0,
+      "baseline_rerun": 0,
+      "retry_or_replacement": 0,
+      "training": 0,
+      "unused_budget_reusable": false,
+      "failure_message": "SolverError: IDA_ERR_FAIL: Error test failures occurred too many times during one step or minimum step size was reached",
+      "failed_phase": "rpt100_0p5c_soc_10_rest2",
+      "execution_commit": "3d5db50",
+      "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/failure_context/stable_ocp_probe/39426/terminal_audit.json",
+      "full_RPT_or_next_M_released": false
+    },
+    "saved_row_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/failure_context/stable_ocp_probe/39426/returned_row_audit.json",
+    "closure_verification": {
+      "initial_run": {
+        "passed": 216,
+        "failed": 1,
+        "reason": "repository-state test still expected unapproved/unconsumed preparation snapshot"
+      },
+      "test_only_update": "assert retained authorization and39426 closed budget; no production source changed",
+      "final": {
+        "passed": 217,
+        "failed": 0
+      },
+      "unapproved_CLI_exit_code": 1,
+      "unapproved_output_created": false
+    }
   }
 }
