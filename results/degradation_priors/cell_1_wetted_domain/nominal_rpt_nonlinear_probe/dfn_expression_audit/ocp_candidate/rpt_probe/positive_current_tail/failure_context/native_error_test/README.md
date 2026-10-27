@@ -22,3 +22,11 @@
 C-only入口拟议预算为CPUcompute/c10/4CPU/4h/no-requeue（最多16分配核小时），执行门仍false。一次SUN导出、两补丁各一次、configure/IDAS目标各一次，静态导出核验后发布隔离库；0import/DFN/IC/积分/训练，不恢复历史预算。c10只读4基线源/4入口源/6工具SHA与源工件预检通过，真实关闭CLI拒绝且无输出；固定Git源commit存在。以上准备快照之后，39449实际编译已完成；运行验收仍未完成。
 
 [39449构建结果](../../../native_build/39449/README.md)已核验库SHA、四份编译源码与525项公开导出集合；0import/IDASolve/DFN/IC/积分。下一步仅准备同一CLI的独立固定batch11 runtime gate，实际一次隔离加载/映射和四步积分仍须新预算，不能复用本次构建额度。
+
+## 固定batch11 corrected-trial采集入口就绪（运行未批准）
+
+`eb4b1da`在同一RPT CLI/Slurm增加`--rpt-tail-corrected-trial` / `rpt_tail_corrected_trial`。同一JSON的`corrected_trial_observer.rpt_capture`独立门false；继承已关闭39400的来源定义，从39394接受batch10只重做batch11四步。复用39302私有CPP与39449新C库，先隔离exec/import/property/实际库映射，成功后才原映射/初态审计/IC/积分；原OCP、180候选、VLi账、36选项/容差/网格/物理门保持。
+
+新mode强制run-owned `idas_corrected_trial.json`路径，原SolverError->_snapshot读取/配对并保留在failure context；成功不额外读取。385项相关回归、Python/Slurm语法、c10真实10源码/4构件/13历史solver输入与写探针通过，0private import/DFN/IC/积分；真实未批准CLI拒绝。实配预检发现的旧entrySHA残留已移回旧mode校验，新mode不伪造或重开旧预算；独立审查补齐39400源关闭资格。
+
+拟议新预算为c10/4CPU/24h/no-requeue、最多96分配核小时，一次隔离加载门后最多1批/4步；0新编译/基线重跑/整场RPT/M/额外方程审计/训练，首次失败停止、不重试/修状态时间/调参/复用旧额度。运行未授权，尚无新trial数据；接受也不放行完整尾段/M或production。来源与边界以[统一准备记录](../../../native_error_test_readiness.json)为准。

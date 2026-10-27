@@ -319,3 +319,7 @@ bridge/boundary要求显式模型V_Li；forward与旧transport调用者均传入
 ## corrected-trial观察组件与C-only构建完成（采集未运行）
 
 [同一阶段入口](positive_current_tail/failure_context/native_error_test/README.md)登记获批的C私有trial记录/读取方法，核心`0d72e9c`、C-only入口`2b80c8c`；367项相关检查、固定源apply/reverse与c10只读来源/工具检查通过。捕获NLS收敛但LTE拒绝的y/yp，不当作失败Newton态。独立[39449构建](native_build/39449/README.md)已完成并关闭预算，静态公开导出核验通过；未导入新库、未采集trial或执行新DFN/IC/积分。下一门为固定batch11运行入口与独立预算，39426等历史结果保持。
+
+## 固定batch11 corrected-trial运行入口就绪（未执行）
+
+[同一阶段入口](positive_current_tail/failure_context/native_error_test/README.md)由`eb4b1da`增加独立关闭的采集门，385项相关检查与c10真实工件/输入预检通过。后续仅拟一次私有加载门及39394接受batch10→batch11四步，原数值/物理控制保持；0实际导入/DFN/IC/积分，新预算待批。39449的静态构建成功不放行此运行。

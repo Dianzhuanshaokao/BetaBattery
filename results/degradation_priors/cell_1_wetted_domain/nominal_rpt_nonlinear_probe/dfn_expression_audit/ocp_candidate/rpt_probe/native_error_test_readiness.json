@@ -1,6 +1,6 @@
 {
   "kind": "cell_1_native_error_test_observer_readiness",
-  "status": "corrected_trial_C_only_build39449_completed_budget_closed_runtime_unverified",
+  "status": "corrected_trial_fixed_batch11_runtime_entry_ready_execution_unapproved",
   "method_approval": "explicit user approval call_01b7f0b8464b48dfa085111dad049027,2026-10-25 Asia/Shanghai",
   "contract": "configs/joule_mj1_7d_native_error_test.json",
   "source_verification": {
@@ -640,7 +640,7 @@
   },
   "last_RPT_capture_terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39303/terminal_audit.json",
   "next_method_decision": {
-    "status": "C_only_build_completed_fixed_batch11_runtime_entry_preparation",
+    "status": "fixed_batch11_runtime_capture_budget_pending",
     "method": "bounded_corrected_trial_y_yp_at_existing_main_state_error_test_rejection",
     "source_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/failure_context/stable_ocp_probe/39426/negative_current_source_audit.json",
     "basis": "Stable OCP probe failed; existing39408 local LTE error dominated negative jtot, but same rejected-trial state is missing. Returned row cannot supply exact same-point closure.",
@@ -659,7 +659,8 @@
     "authorization_source": "Explicit user approval call_a43d8e0b554c4586944074054fd76b32",
     "code_commit": "0d72e9c",
     "build_entry_commit": "2b80c8c1b7f79ff6ad6bd772846eca0ce86c9874",
-    "next_gate": "Independent C-only build budget;0import/DFN/IC/integration/training. No subsequent runtime capture or equation audit authorized."
+    "next_gate": "Independent one isolated private exec/import/maps and one fixed batch11 attempt,max4steps;C-only39449 budget closed and not reusable.",
+    "runtime_entry_commit": "eb4b1da34162bbd516ec54c50a40a1e0e82cecc4"
   },
   "nonlinear_diagnostic_readiness": {
     "date": "2026-10-26 Asia/Shanghai",
@@ -2220,5 +2221,116 @@
       "closed_output_created": false,
       "diff_check": "passed"
     }
+  },
+  "corrected_trial_runtime_capture_readiness": {
+    "code_commit": "eb4b1da34162bbd516ec54c50a40a1e0e82cecc4",
+    "contract_block": "positive_current_candidate.corrected_trial_observer.rpt_capture",
+    "execution_approved": false,
+    "budget_consumed": false,
+    "compiled_base_job": "39449",
+    "source_checkpoint": "39394 accepted batch10",
+    "diagnostic_batch": 11,
+    "source_failure_context": "closed public39400 recipe only",
+    "source_code_sha256": {
+      "scripts/joule_mj1_7d_rpt_diagnostic.py": "a0f90f289136f8a4631fd113099410a8a7a037a7883aa90fc761e743621b8ec5",
+      "slurm/joule_mj1_7d_rpt_diagnostic.sbatch": "1d2059a50beee3f7ddf3020ce5c081fbc054f40a2ca24d13d00fc3fc52462062",
+      "src/degradation/joule_mj1_checkpoint.py": "1e17f430a40e12d8ca85b64be2567335944cc7df963db3c3766d8616f55b5a2c",
+      "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
+      "src/degradation/joule_mj1_wetted_domain.py": "ebe81f9033079c8c003f44d3a3e5444ef1d20c1fab42acab91016e2575efab12",
+      "src/degradation/joule_mj1_wetted_domain_forward.py": "582df8b7b475ad48b18c0c23f9c11caef8c87acc510abc93d4a7c1ddd3f8e8ba",
+      "src/degradation/joule_mj1_dryout_bridge.py": "545d4d5ac3bd64a1cc90ad512731184184c8a8cb4ec76082fe60e81051dcb581",
+      "src/degradation/joule_mj1_wetted_domain_boundary.py": "9294e9d3c823a6b40d334e88afccf57cf03cbca0e847686e44fda454cee0332b",
+      "src/degradation/joule_mj1_idas_error_test.py": "b81b3e1c064b21d7d86f631675247cb9afd959ec3da2687c6c292e9ccaaa49df",
+      "src/degradation/joule_mj1_idaklu_diagnostic.py": "b28f8a36bd9fe9011fb0fe4e29242f4e81dc9a80272be1e12e137ded8bc21432"
+    },
+    "artifacts": {
+      "build_manifest": {
+        "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39449/build_manifest.json",
+        "sha256": "dcfa8d7a81be2abc6146f83ebef9a9461673be580c6c69b6f92f471bbbf99f77"
+      },
+      "static_public_export_audit": {
+        "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39449/logs/static_public_export_audit.json",
+        "sha256": "f29b10b4039c2fdb95606976d3be7406d517555dd61948f487cda5f70ba21217"
+      },
+      "terminal_audit": {
+        "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39449/terminal_audit.json",
+        "sha256": "16a3ae8287630c14d6c803db2592a1d7063e7eb57e71987e0783e8a1fab1d506"
+      },
+      "idas_library": {
+        "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39449/prefix/lib/libsundials_idas.so.6.3.0",
+        "sha256": "ead7ea33e5b7e4674f0daf35eb18c4492296555f4f88d4c85e8bcd938c3cfe15"
+      }
+    },
+    "verification": {
+      "related_tests_passed": 385,
+      "failed": 0,
+      "scope": "builder/error reader/failure hook/native patch/NLS reader/RPT diagnostic/documentation;all code tests use mocks/component data,no realDFN/IC/integration/private import",
+      "syntax": "Python compilation and Slurm bash-n passed",
+      "initial_RED": [
+        "newmode/helper not present",
+        "realc10loader incorrectly retained old39303 CLI sourceSHA gate"
+      ],
+      "fixes": [
+        "39302 static artifact loader no longer owns legacy entrySHA;oldmode caller retains its original source drift rejection and newmode verifies all10 registered sources",
+        "explicit closed39400source gate checked before source overlay,including test with synchronized canonicalSHA"
+      ],
+      "independent_review": "Budget/output/source/private mapping/original-model/reader propagation reviewed;the suspected missing frontend reader was withdrawn after tracing existing originalSolverError->_snapshot->native_corrected_trial publication.",
+      "c10_actual_metadata_preflight": {
+        "historical_solver_inputs": 13,
+        "source_code_SHA": 10,
+        "compiled_artifacts": 4,
+        "source_batch": 10,
+        "target_batch": 11,
+        "rtol": 1e-07,
+        "atol": 1e-12,
+        "private_import_DFN_IC_integration": 0,
+        "official_execution_gate": false,
+        "free_bytes": 22601547120640,
+        "output_base_write_probe": "removed"
+      },
+      "real_unapproved_CLI": {
+        "exit_code": 1,
+        "reason": "execution_approved requires separate authorization",
+        "output_created": false
+      },
+      "temporary_configs_remaining": 0,
+      "final_document_checks": {
+        "documentation_layout_passed": 3,
+        "diff_check": "passed",
+        "entry_Git_blob_SHA10": "matched",
+        "actual_artifact_SHA4": "matched",
+        "local_link_targets": "present",
+        "temporary_readonly_configs": "removed",
+        "refused_output": "absent"
+      }
+    },
+    "runtime_sequence": "New capture gate/source hashes/output preflight ->one isolated exec/import/property/private maps ->original accepted checkpoint mapping/initial-state audit/IC/batch integration ->only originalSolverError path reads samecall paired trial record.",
+    "unchanged": "Original OCP,180positivecandidate,metalVLi ledger,11D draw942/7Dmode/prior/hidden assumptions,36IDAKLU defaults/0.33,rtol1e-7/atol1e-12,grid/time control,and1e-11m3/2e-9mol physical gates.",
+    "limitations": [
+      "No runtime import or newDFN/IC/integration has been executed.",
+      "Private39302CPP plus39449IDAS is not claimed equivalent to installed publicwheel binary/numerics.",
+      "NLS-converged LTE-rejected corrected trial is not failedNewton state or exact terminal failure time;native0 may be a recovered local rejection.",
+      "Singlebatch acceptance releases no fulltail/M/production switch;rootcause and full7Dclosedloop remain unverified."
+    ],
+    "proposed_independent_budget": {
+      "partition": "CPUcompute",
+      "node": "c10",
+      "cpus": 4,
+      "time_limit_hours": 24,
+      "maximum_allocated_core_hours": 96,
+      "requeue": false,
+      "isolated_exec_import_and_loading_gate": 1,
+      "maximum_batch_attempts": 1,
+      "maximum_steps": 4,
+      "protocol_attempts": 0,
+      "M": 0,
+      "new_compilation": 0,
+      "baseline_rerun": 0,
+      "equation_or_residual_audit": 0,
+      "training": 0,
+      "retry_or_replacement": 0,
+      "first_failure_stops": true
+    },
+    "retention": "Reuse sameRPT CLI/Slurm and existingstage;retain active regressions/one readiness index. No new numerical output directory or arrays;temporary metadata configs/write probe removed;historical source/tool/build/run data retained."
   }
 }
