@@ -1534,8 +1534,11 @@
       "runtime_verified": false,
       "rpt_capture": {
         "purpose": "cell_1_positive_current_rpt_corrected_trial",
-        "execution_approved": false,
-        "authorization": null,
+        "execution_approved": true,
+        "authorization": {
+          "source": "Explicit user approval call_15f7784c6abc4e5abd139bd10b4148fe,2026-10-27 Asia/Shanghai",
+          "scope": "One independent CPUcompute/c10/4CPU/24h/no-requeue corrected-trial capture,max96 allocated core-hours. One isolated exec/import/property/actual mapping gate for39302CPP+39449IDAS before SHA-bound39394 acceptedbatch10 to wholebatch11 once,max4steps,including original mapping/initial-state audit/IC/integration. Preserve originalOCP,180candidate,metal-Li ledger,36defaults/0.33,rtol1e-7/atol1e-12,mesh/prior/hiddenstate and1e-11m3/2e-9mol gates. Only originalSolverError path publishes samecall error snapshot,corrected-trialy/yp each<=512 and originalbounded returned state;no extra equation/residual evaluation.0newcompilation/baseline rerun/wholeRPT/M/training;first failure stops,no tuning/state-time repair/retry or historicalbudget reuse. No guarantee historical failure recurs,no publicwheel binary/numerical equivalence claim;acceptance releases no fulltail/M/production solver."
+        },
         "budget_consumed": false,
         "resources": {
           "partition": "CPUcompute",
