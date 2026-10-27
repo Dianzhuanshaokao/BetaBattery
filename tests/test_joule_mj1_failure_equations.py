@@ -1,13 +1,16 @@
 import copy
 import json
+import sys
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
 from degradation.joule_mj1_failure_equations import (
+    NEGATIVE_CURRENT_CORRECTED_TRIAL_VARIABLE_NAMES,
     PRECISION_VARIABLE_NAMES,
     audit_ocp_expression_candidate,
+    audit_negative_current_corrected_trial,
     audit_native_expression_backends,
     audit_native_returned_residuals,
     audit_native_return_state,
@@ -338,6 +341,250 @@ def test_positive_current_audit_processes_lazy_output_variables():
         "exact"
     ] is True
     assert result["positive_outputs"]["positive_surface_area"]["strictly_positive"] is True
+
+
+class CorrectedTrialExpression(FakeEquation):
+    def __init__(self, value, casadi_value, *, size=None, children=(), name=None):
+        super().__init__(value, size=size, children=children, name=name)
+        self.casadi_value = casadi_value
+
+    def to_casadi(self, *, t, y, inputs):
+        return self.casadi_value(t=t, y=y, inputs=inputs)
+
+
+_NEGATIVE_JTOT = "Total negative electrode interfacial current density variable [A.m-2]"
+def _corrected_trial_model(casadi):
+    """A toy 11-state DAE with five jtot rows after two earlier algebraic rows."""
+    model = SimpleNamespace()
+    model.is_discretised = True
+    model.len_rhs = 4
+    model.len_alg = 7
+    model.len_rhs_and_alg = 11
+    variables = [
+        FakeVariable("negative differential one", 2.0, 0.1),
+        FakeVariable("negative differential two", 3.0, 0.2),
+        FakeVariable("negative algebraic prefix", 4.0, 0.3),
+        FakeVariable(_NEGATIVE_JTOT, 5.0, 0.4),
+    ]
+    slices = [slice(0, 2), slice(2, 4), slice(4, 6), slice(6, 11)]
+    model.y_slices = {variable: [part] for variable, part in zip(variables, slices, strict=True)}
+
+    rhs_one = FakeEquation(lambda y: y[:2, 0], size=2, name=variables[0].name)
+    rhs_two = FakeEquation(lambda y: y[2:4, 0], size=2, name=variables[1].name)
+    prefix = FakeEquation(lambda y: y[4:6, 0], size=2, name=variables[2].name)
+
+    def jtot_residual(y):
+        # g_jtot = jtot - sum(a_j)/a, using nonzero main/SEI/plating/crack terms.
+        return 0.5 * y[6:11, 0] - 0.2 * y[0, 0] - 0.3
+
+    jtot = FakeEquation(jtot_residual, size=5, name=_NEGATIVE_JTOT)
+    model.rhs = {variables[0].name: rhs_one, variables[1].name: rhs_two}
+    model.algebraic = {variables[2].name: prefix, variables[3].name: jtot}
+    model.concatenated_rhs = FakeEquation(
+        lambda y: y[:4, 0], size=4, children=[rhs_one, rhs_two], name="numpy_concatenation"
+    )
+    model.concatenated_algebraic = CorrectedTrialExpression(
+        lambda y: np.concatenate((y[4:6, 0], jtot_residual(y))),
+        lambda *, t, y, inputs: casadi.vertcat(
+            y[4], y[5], 0.5 * y[6:11] - 0.2 * y[0] - 0.3
+        ),
+        size=7,
+        children=[prefix, jtot],
+        name="numpy_concatenation",
+    )
+
+    trial_y = np.asarray([0.25, 0.5, 0.75, 1.0, 2.0, 3.0, 2.0, 3.0, 4.0, 5.0, 6.0])
+    components = {
+        "Negative electrode volumetric interfacial current density [A.m-3]":
+            lambda y: y[6:11] + 0.4 * y[0],
+        "Negative electrode SEI volumetric interfacial current density [A.m-3]":
+            lambda y: np.full(5, 0.2),
+        "Negative electrode lithium plating volumetric interfacial current density [A.m-3]":
+            lambda y: np.full(5, 0.1),
+        "Negative electrode SEI on cracks volumetric interfacial current density [A.m-3]":
+            lambda y: np.full(5, 0.3),
+        "Negative electrode surface area to volume ratio [m-1]":
+            lambda y: np.full(5, 2.0),
+        "Sum of negative electrode volumetric interfacial current densities [A.m-3]":
+            lambda y: y[6:11] + 0.4 * y[0] + 0.6,
+        _NEGATIVE_JTOT: lambda y: y[6:11],
+    }
+    values = {}
+    for name in NEGATIVE_CURRENT_CORRECTED_TRIAL_VARIABLE_NAMES:
+        if name in components:
+            value = components[name]
+        elif name == "Negative electrode interfacial current density [A.m-2]":
+            value = lambda y: y[6:11] - 0.15
+        elif name == "Negative electrode SEI interfacial current density [A.m-2]":
+            value = lambda y: np.full(5, -0.2)
+        elif name == "Negative electrode lithium plating interfacial current density [A.m-2]":
+            value = lambda y: np.full(5, -0.1)
+        elif name == "Negative electrode SEI on cracks interfacial current density [A.m-2]":
+            value = lambda y: np.full(5, -0.3)
+        else:
+            value = lambda y: np.full(5, 0.125)
+        values[name] = FakeEquation(lambda y, fn=value: fn(y[:, 0]))
+    model.variables = values
+    model.get_processed_variable_or_event = values.__getitem__
+    model.trial_y = trial_y
+    return model
+
+
+def _corrected_trial_context(model, trial_y=None):
+    trial_y = model.trial_y if trial_y is None else np.asarray(trial_y, dtype=np.float64)
+    context = _context(model, np.full(11, 99.0))
+    context["raw_solution"]["t"]["last_value"] = 777.0
+    context["native_corrected_trial"] = {
+        "status": "captured",
+        "qualified": True,
+        "capture_status": "captured",
+        "kind": "idas_lte_corrected_trial",
+        "schema_version": 1,
+        "solve_call_id": 1189,
+        "captured_solve_call_id": 1189,
+        "native_terminal_flag": 0,
+        "terminal_flag": 0,
+        "solution_flag": -3,
+        "terminal_error_test_failure": False,
+        "physical_acceptance_checked": False,
+        "source_semantics": "nls_converged_lte_rejected_corrected_trial",
+        "state_count": len(trial_y),
+        "trial_time": 12.5,
+        "step_size": 1e-8,
+        "order": 1,
+        "ck": 0.5,
+        "trial_y": trial_y.tolist(),
+        "trial_yp": (trial_y * 0.01).tolist(),
+        "nonfinite_counts": {"trial_y": 0, "trial_yp": 0, "trial_time": 0,
+                             "step_size": 0, "ck": 0},
+    }
+    return context
+
+
+def test_negative_current_audit_uses_same_call_corrected_trial_and_full_state_casadi_jacobian(
+    monkeypatch,
+):
+    casadi = pytest.importorskip("casadi")
+    monkeypatch.setitem(
+        sys.modules, "pybamm", SimpleNamespace(__version__="26.4.3", Scalar=FakeScalar)
+    )
+    model = _corrected_trial_model(casadi)
+    context = _corrected_trial_context(model)
+    raw_return = list(context["raw_solution"]["y"]["last_state"]["raw_scaled_values"])
+
+    result = audit_negative_current_corrected_trial(
+        model, context, inputs={"Current function [A]": 0.0}
+    )
+
+    assert result["schema"] == "joule_mj1_negative_current_corrected_trial_audit.v1"
+    assert result["status"] == "negative_current_corrected_trial_audited"
+    assert result["point"]["kind"] == "idas_lte_corrected_trial"
+    assert result["point"]["solve_call_id"] == 1189
+    assert result["point"]["trial_time_s"] == 12.5
+    assert result["point"]["state_count"] == 11
+    assert result["point"]["state_coordinates"] == "raw_scaled_y_trial"
+    assert result["model_metadata_gate"]["passed"] is True
+    assert result["model_metadata_gate"]["state_count"] == 11
+    assert result["model_metadata_gate"]["differential_state_count"] == 4
+    assert result["model_metadata_gate"]["algebraic_state_count"] == 7
+
+    closure = result["negative_current"]["jtot_closure"]
+    assert closure["state_indices"] == [6, 7, 8, 9, 10]
+    assert closure["g_row_indices"] == [2, 3, 4, 5, 6]
+    assert closure["g_row_values"]["values"] == pytest.approx(
+        closure["jtot_minus_sum_over_area"]["values"]
+    )
+    assert closure["jtot_minus_sum_over_area"]["values"] == pytest.approx(
+        closure["jtot_minus_component_sum_over_area"]["values"]
+    )
+    assert closure["model_sum_minus_registered_component_sum"]["max_abs"] == pytest.approx(0.0)
+
+    jacobian = result["negative_current"]["jtot_local_jacobian"]
+    assert jacobian["shape"] == [5, 11]
+    assert jacobian["state_indices"] == [6, 7, 8, 9, 10]
+    assert jacobian["g_row_indices"] == [2, 3, 4, 5, 6]
+    expected = np.zeros((5, 11))
+    expected[:, 0] = -0.2
+    expected[np.arange(5), np.arange(6, 11)] = 0.5
+    np.testing.assert_allclose(jacobian["values"], expected)
+    assert jacobian["coordinates"] == "d(g_jtot)/d(raw_scaled_y_all_states)"
+    assert jacobian["matrix_semantics"] == "selected algebraic rows; not IDA full Newton matrix"
+
+    assert model.concatenated_algebraic.calls[0][0] == 12.5
+    np.testing.assert_array_equal(
+        model.concatenated_algebraic.calls[0][1][:, 0], model.trial_y
+    )
+    assert context["raw_solution"]["t"]["last_value"] == 777.0
+    assert context["raw_solution"]["y"]["last_state"]["raw_scaled_values"] == raw_return
+    assert result["physical_acceptance_evaluated"] is False
+    assert result["parameter_truth_available"] is False
+    assert result["verdict_emitted"] is False
+
+
+@pytest.mark.parametrize(
+    "mutate, message",
+    [
+        (lambda context: context["model"].update(y_slices_truncated=True), "truncated"),
+        (lambda context: context["model"]["y_slices"][0]["scale"].update(value=999.0), "metadata"),
+        (lambda context: context["model"]["y_slices"][0]["reference"].update(value=999.0), "metadata"),
+        (lambda context: context["model"]["y_slices"].reverse(), "metadata"),
+        (lambda context: context["native_corrected_trial"].update(qualified=False), "qualified"),
+        (lambda context: context["native_corrected_trial"].update(captured_solve_call_id=7), "same-call"),
+        (lambda context: context["native_corrected_trial"].update(trial_time=float("nan")), "time"),
+        (lambda context: context["native_corrected_trial"].update(trial_y=[1.0, 2.0]), "state count"),
+        (lambda context: context["native_corrected_trial"].update(trial_y=[np.nan] + context["native_corrected_trial"]["trial_y"][1:]), "non-finite"),
+    ],
+)
+def test_negative_current_audit_rejects_unqualified_or_mismatched_trial_before_evaluation(
+    monkeypatch, mutate, message
+):
+    casadi = pytest.importorskip("casadi")
+    monkeypatch.setitem(
+        sys.modules, "pybamm", SimpleNamespace(__version__="26.4.3", Scalar=FakeScalar)
+    )
+    model = _corrected_trial_model(casadi)
+    context = _corrected_trial_context(model)
+    mutate(context)
+
+    with pytest.raises(ValueError, match=message):
+        audit_negative_current_corrected_trial(model, context, inputs={})
+
+    assert model.concatenated_algebraic.calls == []
+
+
+def test_negative_current_audit_validates_equation_rows_before_algebraic_evaluation(monkeypatch):
+    casadi = pytest.importorskip("casadi")
+    monkeypatch.setitem(
+        sys.modules, "pybamm", SimpleNamespace(__version__="26.4.3", Scalar=FakeScalar)
+    )
+    model = _corrected_trial_model(casadi)
+    model.concatenated_algebraic.children.reverse()
+    context = _corrected_trial_context(model)
+
+    with pytest.raises(ValueError, match="disagrees with concatenated row order"):
+        audit_negative_current_corrected_trial(model, context, inputs={})
+
+    assert model.concatenated_algebraic.calls == []
+
+
+def test_negative_current_audit_rejects_missing_or_nonfinite_required_variables(monkeypatch):
+    casadi = pytest.importorskip("casadi")
+    monkeypatch.setitem(
+        sys.modules, "pybamm", SimpleNamespace(__version__="26.4.3", Scalar=FakeScalar)
+    )
+    model = _corrected_trial_model(casadi)
+    context = _corrected_trial_context(model)
+    del model.variables["Negative electrode SEI film overpotential [V]"]
+    with pytest.raises(ValueError, match="SEI film overpotential.*unavailable"):
+        audit_negative_current_corrected_trial(model, context, inputs={})
+
+    model = _corrected_trial_model(casadi)
+    context = _corrected_trial_context(model)
+    model.variables["Negative electrode SEI film overpotential [V]"] = FakeEquation(
+        lambda y: np.asarray([np.nan])
+    )
+    with pytest.raises(ValueError, match="SEI film overpotential.*non-finite"):
+        audit_negative_current_corrected_trial(model, context, inputs={})
 
 
 def test_positive_current_audit_rejects_differential_state_count_change():

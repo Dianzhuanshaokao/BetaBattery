@@ -1337,6 +1337,34 @@ _POSITIVE_TOTAL_CURRENT_AVERAGE = (
     "X-averaged positive electrode total interfacial current density [A.m-2]"
 )
 _POSITIVE_SURFACE_AREA = "Positive electrode surface area to volume ratio [m-1]"
+_NEGATIVE_JTOT = "Total negative electrode interfacial current density variable [A.m-2]"
+_NEGATIVE_SURFACE_AREA = "Negative electrode surface area to volume ratio [m-1]"
+_NEGATIVE_VOLUMETRIC_CURRENT_COMPONENTS = (
+    "Negative electrode volumetric interfacial current density [A.m-3]",
+    "Negative electrode SEI volumetric interfacial current density [A.m-3]",
+    "Negative electrode lithium plating volumetric interfacial current density [A.m-3]",
+    "Negative electrode SEI on cracks volumetric interfacial current density [A.m-3]",
+)
+_NEGATIVE_VOLUMETRIC_CURRENT_SUM = (
+    "Sum of negative electrode volumetric interfacial current densities [A.m-3]"
+)
+NEGATIVE_CURRENT_CORRECTED_TRIAL_VARIABLE_NAMES = (
+    _NEGATIVE_JTOT,
+    "Negative electrode interfacial current density [A.m-2]",
+    "Negative electrode SEI interfacial current density [A.m-2]",
+    "Negative electrode lithium plating interfacial current density [A.m-2]",
+    "Negative electrode SEI on cracks interfacial current density [A.m-2]",
+    *_NEGATIVE_VOLUMETRIC_CURRENT_COMPONENTS,
+    _NEGATIVE_VOLUMETRIC_CURRENT_SUM,
+    _NEGATIVE_SURFACE_AREA,
+    "Negative electrode surface potential difference [V]",
+    "Negative electrode open-circuit potential [V]",
+    "Negative electrode reaction overpotential [V]",
+    "Negative electrode exchange current density [A.m-2]",
+    "Negative electrode SEI film overpotential [V]",
+    "Negative electrode lithium plating reaction overpotential [V]",
+    "Negative electrode roughness ratio",
+)
 
 
 def _positive_slice_ranges(entry: Mapping[str, Any], label: str) -> list[tuple[int, int]]:
@@ -1427,6 +1455,303 @@ def _positive_equation_rows(
         "mapping_order_by_y_slices": [record[1] for record in records],
         "rows": row_records,
         "row_indices_by_name": by_name,
+    }
+
+
+def audit_negative_current_corrected_trial(
+    model: Any, failure_context: Mapping[str, Any], *,
+    inputs: dict[str, numbers.Real] | None = None,
+) -> dict[str, Any]:
+    """Describe negative-jtot closure and its local AD Jacobian at one corrected trial.
+
+    The explicit point is ``failure_context.native_corrected_trial``. The raw
+    returned row is intentionally not read, projected, or treated as a trial.
+    This audit does not evaluate RHS, M, full DAE F, solver weights, or
+    physical acceptance.
+    """
+    import casadi
+    import pybamm
+
+    if getattr(pybamm, "__version__", None) != _VERSION:
+        raise RuntimeError(f"corrected-trial equation audits require PyBaMM {_VERSION}")
+    if not isinstance(failure_context, Mapping):
+        raise ValueError("failure_context must be a mapping")
+    if failure_context.get("schema") != "joule_mj1_idaklu_failure_context.v1":
+        raise ValueError("unsupported failure_context schema")
+    if failure_context.get("status") != "captured":
+        raise ValueError("failure_context status must be captured")
+    if getattr(model, "is_discretised", None) is not True:
+        raise ValueError("model must already be discretised")
+
+    trial = failure_context.get("native_corrected_trial")
+    if not isinstance(trial, Mapping):
+        raise ValueError("failure context has no corrected-trial record")
+    schema_version = trial.get("schema_version")
+    if (trial.get("status") != "captured" or trial.get("capture_status") != "captured"
+            or trial.get("kind") != "idas_lte_corrected_trial"
+            or isinstance(schema_version, bool) or schema_version != 1
+            or trial.get("qualified") is not True
+            or trial.get("physical_acceptance_checked") is not False):
+        raise ValueError("corrected trial is not qualified and captured")
+    call_id, captured_call_id = trial.get("solve_call_id"), trial.get("captured_solve_call_id")
+    if (isinstance(call_id, bool) or not isinstance(call_id, numbers.Integral)
+            or isinstance(captured_call_id, bool)
+            or not isinstance(captured_call_id, numbers.Integral)
+            or int(call_id) != int(captured_call_id)):
+        raise ValueError("corrected trial same-call identity does not match")
+    native_flag, terminal_flag, solution_flag = (
+        trial.get("native_terminal_flag"), trial.get("terminal_flag"), trial.get("solution_flag")
+    )
+    if (isinstance(native_flag, bool) or not isinstance(native_flag, numbers.Integral)
+            or int(native_flag) != 0 or isinstance(terminal_flag, bool)
+            or not isinstance(terminal_flag, numbers.Integral) or int(terminal_flag) != 0
+            or isinstance(solution_flag, bool) or not isinstance(solution_flag, numbers.Integral)
+            or int(solution_flag) != -3
+            or trial.get("terminal_error_test_failure") is not False
+            or trial.get("source_semantics") != "nls_converged_lte_rejected_corrected_trial"):
+        raise ValueError("corrected trial point semantics or terminal identity differs")
+
+    try:
+        trial_time = _finite(trial.get("trial_time"))
+        step_size = _finite(trial.get("step_size"))
+        ck = _finite(trial.get("ck"))
+    except ValueError as error:
+        raise ValueError("corrected trial time or method coefficients are invalid") from error
+    order = trial.get("order")
+    if isinstance(order, bool) or not isinstance(order, numbers.Integral) or int(order) <= 0:
+        raise ValueError("corrected trial order is invalid")
+    trial_state = _array(trial.get("trial_y"), "corrected trial y", vector=True)
+    trial_derivative = _array(trial.get("trial_yp"), "corrected trial yp", vector=True)
+    if not np.isfinite(trial_state).all() or not np.isfinite(trial_derivative).all():
+        raise ValueError("corrected trial y or yp contains non-finite values")
+    state_count = trial.get("state_count")
+    if (isinstance(state_count, bool) or not isinstance(state_count, numbers.Integral)
+            or int(state_count) != trial_state.size or trial_derivative.size != trial_state.size):
+        raise ValueError("corrected trial state count does not match y and yp")
+    nonfinite_counts = trial.get("nonfinite_counts")
+    if not isinstance(nonfinite_counts, Mapping) or any(
+        isinstance(nonfinite_counts.get(name), bool)
+        or not isinstance(nonfinite_counts.get(name), numbers.Integral)
+        or int(nonfinite_counts[name]) != 0
+        for name in ("trial_y", "trial_yp", "trial_time", "step_size", "ck")
+    ):
+        raise ValueError("corrected trial contains non-finite values")
+
+    captured_model = failure_context.get("model")
+    captured_count = captured_model.get("state_count") if isinstance(captured_model, Mapping) else None
+    if (isinstance(captured_count, bool) or not isinstance(captured_count, numbers.Integral)
+            or int(captured_count) != trial_state.size):
+        raise ValueError("corrected trial state count does not match captured model metadata")
+    captured_slices = _metadata(captured_model, "captured", trial_state.size)
+    actual_model = _model(model, pybamm)
+    if actual_model.get("state_count") != trial_state.size:
+        raise ValueError("discretised model state count does not match corrected trial")
+    actual_slices = _metadata(actual_model, "discretised", trial_state.size)
+    if actual_slices != captured_slices:
+        raise ValueError("discretised model metadata does not match corrected trial slices, scale, and reference")
+
+    rhs_count, algebraic_count = getattr(model, "len_rhs", None), getattr(model, "len_alg", None)
+    if (isinstance(rhs_count, bool) or not isinstance(rhs_count, numbers.Integral)
+            or isinstance(algebraic_count, bool)
+            or not isinstance(algebraic_count, numbers.Integral)
+            or int(rhs_count) <= 0 or int(algebraic_count) <= 0
+            or int(rhs_count) + int(algebraic_count) != trial_state.size):
+        raise ValueError("discretised model differential/algebraic partition is invalid")
+    rhs_count, algebraic_count = int(rhs_count), int(algebraic_count)
+
+    if inputs is None:
+        numeric_inputs: dict[str, float] = {}
+    elif not isinstance(inputs, dict):
+        raise ValueError("inputs must be an explicit finite numeric dict")
+    else:
+        numeric_inputs = {}
+        for name, value in inputs.items():
+            if not isinstance(name, str) or not name:
+                raise ValueError("inputs must have non-empty string keys")
+            try:
+                numeric_inputs[name] = _finite(value)
+            except ValueError as error:
+                raise ValueError("inputs must contain only finite numeric values") from error
+
+    state = trial_state.reshape((-1, 1)).copy()
+    state.setflags(write=False)
+    algebraic_expression = getattr(model, "concatenated_algebraic", None)
+    if not callable(getattr(algebraic_expression, "evaluate", None)):
+        raise ValueError("discretised model has no evaluable algebraic equations")
+    equation_layout = _positive_equation_rows(
+        model, "algebraic", algebraic_expression, actual_slices,
+        rhs_count, trial_state.size, "corrected trial",
+    )
+    jtot_rows = equation_layout["row_indices_by_name"].get(_NEGATIVE_JTOT)
+    jtot_entry = next(
+        (entry for entry in actual_slices if entry.get("name") == _NEGATIVE_JTOT), None
+    )
+    if jtot_rows is None or jtot_entry is None:
+        raise ValueError("corrected trial model has no mapped negative-jtot algebraic rows")
+    jtot_ranges = _positive_slice_ranges(jtot_entry, "corrected trial")
+    jtot_state_indices = [index for start, stop in jtot_ranges for index in range(start, stop)]
+    if (len(jtot_rows) != 5 or len(jtot_state_indices) != 5
+            or len(jtot_rows) != len(jtot_state_indices)):
+        raise ValueError("negative-jtot state/equation width must match the registered five-point mesh")
+
+    algebraic = _array(
+        algebraic_expression.evaluate(t=trial_time, y=state, inputs=numeric_inputs),
+        "corrected trial algebraic equations", vector=True,
+    )
+    if algebraic.size != algebraic_count or not np.isfinite(algebraic).all():
+        raise ValueError("corrected trial algebraic equations have an invalid size or non-finite values")
+    selected_g = algebraic[np.asarray(jtot_rows, dtype=np.int64)]
+
+    variable_reports = _variables(
+        model, NEGATIVE_CURRENT_CORRECTED_TRIAL_VARIABLE_NAMES,
+        trial_time, state, numeric_inputs,
+    )
+    variable_arrays: dict[str, np.ndarray] = {}
+    for report in variable_reports:
+        name = report["name"]
+        if report.get("status") != "available":
+            raise ValueError(
+                f"required variable {name} is unavailable ({report.get('reason', 'unknown')})"
+            )
+        if report.get("nonfinite_count") != 0 or report.get("finite_count") != report.get("size"):
+            raise ValueError(f"required variable {name} contains non-finite values")
+        values = report.get("values")
+        if not isinstance(values, list):
+            raise ValueError(f"required variable {name} has no numeric values")
+        variable_arrays[name] = np.asarray(values, dtype=np.float64)
+
+    closure_names = (_NEGATIVE_JTOT, *_NEGATIVE_VOLUMETRIC_CURRENT_COMPONENTS,
+                     _NEGATIVE_VOLUMETRIC_CURRENT_SUM, _NEGATIVE_SURFACE_AREA)
+    closure_sizes = {name: int(variable_arrays[name].size) for name in closure_names}
+    if any(size != 5 for size in closure_sizes.values()):
+        raise ValueError(f"negative-current closure variable widths differ from the five-point mesh: {closure_sizes}")
+    area = variable_arrays[_NEGATIVE_SURFACE_AREA]
+    if np.any(area == 0.0):
+        raise ValueError("negative-electrode surface area to volume ratio contains zero")
+    component_sum = variable_arrays[_NEGATIVE_VOLUMETRIC_CURRENT_COMPONENTS[0]].copy()
+    for name in _NEGATIVE_VOLUMETRIC_CURRENT_COMPONENTS[1:]:
+        component_sum = component_sum + variable_arrays[name]
+    model_sum = variable_arrays[_NEGATIVE_VOLUMETRIC_CURRENT_SUM]
+    jtot = variable_arrays[_NEGATIVE_JTOT]
+    with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
+        component_sum_difference = model_sum - component_sum
+        model_closure = jtot - model_sum / area
+        component_closure = jtot - component_sum / area
+        g_identity_difference = selected_g - model_closure
+    arithmetic = (component_sum_difference, model_closure, component_closure, g_identity_difference)
+    if any(not np.isfinite(values).all() for values in arithmetic):
+        raise ValueError("negative-current closure arithmetic produced non-finite values")
+
+    to_casadi = getattr(algebraic_expression, "to_casadi", None)
+    if not callable(to_casadi):
+        raise ValueError("negative-jtot algebraic expression has no CasADi converter")
+    time_symbol = casadi.MX.sym("negative_current_trial_time")
+    state_symbol = casadi.MX.sym("negative_current_trial_y", trial_state.size, 1)
+    input_symbols = {
+        name: casadi.MX.sym(f"negative_current_trial_input_{index}")
+        for index, name in enumerate(numeric_inputs)
+    }
+    try:
+        algebraic_symbol = to_casadi(t=time_symbol, y=state_symbol, inputs=input_symbols)
+        symbol_size = int(algebraic_symbol.numel())
+        if symbol_size != algebraic_count:
+            raise ValueError("CasADi algebraic expression size does not match model metadata")
+        selected_symbol = algebraic_symbol[jtot_rows[0]:jtot_rows[-1] + 1]
+        jacobian_symbol = casadi.jacobian(selected_symbol, state_symbol)
+        function = casadi.Function(
+            f"joule_mj1_negative_current_trial_{int(call_id)}",
+            [time_symbol, state_symbol, *input_symbols.values()],
+            [selected_symbol, jacobian_symbol],
+        )
+        casadi_outputs = function(
+            trial_time, state, *[numeric_inputs[name] for name in input_symbols]
+        )
+    except ValueError:
+        raise
+    except Exception as error:
+        raise ValueError(f"negative-jtot CasADi AD construction or evaluation failed: {type(error).__name__}") from error
+    if not isinstance(casadi_outputs, (tuple, list)) or len(casadi_outputs) != 2:
+        raise ValueError("negative-jtot CasADi function returned an unexpected output count")
+    casadi_g_value = casadi_outputs[0].full() if callable(
+        getattr(casadi_outputs[0], "full", None)
+    ) else casadi_outputs[0]
+    casadi_g = np.asarray(casadi_g_value, dtype=np.float64).reshape(-1)
+    jacobian_value = casadi_outputs[1].full() if callable(
+        getattr(casadi_outputs[1], "full", None)
+    ) else casadi_outputs[1]
+    jacobian = np.asarray(jacobian_value, dtype=np.float64)
+    if (casadi_g.shape != (5,) or jacobian.shape != (5, trial_state.size)
+            or not np.isfinite(casadi_g).all() or not np.isfinite(jacobian).all()):
+        raise ValueError("negative-jtot CasADi values or full-state Jacobian are non-finite or misshaped")
+    if not np.array_equal(state[:, 0], trial_state) or state.flags.writeable:
+        raise RuntimeError("corrected-trial evaluation modified the read-only raw-scaled state copy")
+
+    return {
+        "schema": "joule_mj1_negative_current_corrected_trial_audit.v1",
+        "status": "negative_current_corrected_trial_audited",
+        "pybamm_version": _VERSION,
+        "point": {
+            "kind": "idas_lte_corrected_trial",
+            "source": "failure_context.native_corrected_trial",
+            "solve_call_id": int(call_id),
+            "native_terminal_flag": 0,
+            "solution_flag": -3,
+            "trial_time_s": trial_time,
+            "step_size_s": step_size,
+            "order": int(order),
+            "ck": ck,
+            "state_count": int(trial_state.size),
+            "state_coordinates": "raw_scaled_y_trial",
+            "point_unmodified": True,
+        },
+        "inputs": dict(numeric_inputs),
+        "model_metadata_gate": {
+            "passed": True,
+            "state_count": int(trial_state.size),
+            "differential_state_count": rhs_count,
+            "algebraic_state_count": algebraic_count,
+            "captured_y_slices": captured_slices,
+            "discretised_y_slices": actual_slices,
+            "slice_scale_reference_matched": True,
+        },
+        "negative_current": {
+            "variables": variable_reports,
+            "jtot_closure": {
+                "state_indices": jtot_state_indices,
+                "g_row_indices": jtot_rows,
+                "g_row_values": _stats(selected_g),
+                "casadi_g_row_values": _stats(casadi_g),
+                "jtot_minus_sum_over_area": _stats(model_closure),
+                "jtot_minus_component_sum_over_area": _stats(component_closure),
+                "model_sum_minus_registered_component_sum": _stats(component_sum_difference),
+                "g_minus_jtot_identity": _stats(g_identity_difference),
+                "definition": "jtot - (sum of main, planar SEI, lithium plating, and crack-SEI volumetric currents)/negative-electrode surface area to volume ratio",
+            },
+            "jtot_local_jacobian": {
+                "state_indices": jtot_state_indices,
+                "g_row_indices": jtot_rows,
+                "shape": [5, int(trial_state.size)],
+                "finite": True,
+                "coordinates": "d(g_jtot)/d(raw_scaled_y_all_states)",
+                "matrix_semantics": "selected algebraic rows; not IDA full Newton matrix",
+                "values": jacobian.tolist(),
+            },
+        },
+        "operations": {
+            "algebraic_equation_evaluations": 1,
+            "processed_variable_evaluations": len(variable_reports),
+            "casadi_function_evaluations": 1,
+            "integration_count": 0,
+            "initial_condition_solve_count": 0,
+            "native_solver_calls": 0,
+            "rhs_evaluated": False,
+            "mass_matrix_evaluated": False,
+            "full_dae_F_evaluated": False,
+        },
+        "physical_acceptance_evaluated": False,
+        "parameter_truth_available": False,
+        "verdict_emitted": False,
+        "state_modified": False,
     }
 
 
