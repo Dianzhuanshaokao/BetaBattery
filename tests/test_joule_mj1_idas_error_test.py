@@ -89,6 +89,7 @@ def test_native_return_and_outer_no_progress_flag_are_distinct():
     assert result["solution_flag"] == -3
     assert result["solution_flag_matches_native"] is False
     assert result["terminal_error_test_failure"] is False
+    assert result["captured_solve_call_id"] == result["solve_call_id"] == 8
 
 
 def test_minus_three_alone_does_not_claim_terminal_trial():

@@ -1297,12 +1297,36 @@
     },
     "rpt_native_error_test": {
       "purpose": "cell_1_positive_current_rpt_native_error_test",
-      "execution_approved": true,
+      "execution_approved": false,
       "authorization": {
         "source": "Explicit user approval call_fc24c72b22674f02badb73296e14b910,2026-10-27 Asia/Shanghai",
         "scope": "One independent CPUcompute/c10/4CPU/24h/no-requeue private native-error diagnostic,max96 allocated core-hours. Reuse built39302CPP+39359IDAS (GNU9/MKL/12localized exports),one isolated exec/import and actual loading-map gates before source39394acceptedbatch10 to wholebatch11 four steps once. Preserve model/candidate/V_Li ledger/original OCP/36options0.33/tolerances/mesh/prior/hiddenstate/physical gates;originalIC and integration only. On originalSolverError read samecall native terminal/main error ee-ewt-ck-mask-time-h-order and originalbounded y/yp,no extra solve/equation evaluation.0new compilation/install/public baseline rerun/wholeRPT/M/training;first failure stops,no tuning/state-time repair/retry/replacement or old budget reuse. No publicwheel binary/numeric equivalence or public39400 failure recurrence guarantee;error contributions are not physical rootcause,no production switch/fulltail/M release."
       },
-      "budget_consumed": false,
+      "budget_consumed": {
+        "slurm_job_id": "39408",
+        "state": "FAILED",
+        "exit_code": "1:0",
+        "elapsed_seconds": 7,
+        "allocated_cpus": 4,
+        "allocated_cpu_seconds": 28,
+        "actual_CPU_seconds": null,
+        "peak_RSS_bytes": null,
+        "rpt_batch_attempts": 1,
+        "rpt_step_attempts": 4,
+        "completed_named_events": 3,
+        "accepted_batches": 0,
+        "protocol_attempts": 0,
+        "M": 0,
+        "native_compilations_or_installs": 0,
+        "public_baseline_rerun": 0,
+        "retry_or_replacement": 0,
+        "training": 0,
+        "unused_budget_reusable": false,
+        "failure_message": "SolverError: IDA_ERR_FAIL: Error test failures occurred too many times during one step or minimum step size was reached",
+        "execution_commit": "c19bf1dc4b4a60067daa3423e4155b269c5e1194",
+        "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/failure_context/native_error_test/39408/terminal_audit.json",
+        "full_RPT_or_next_M_released": false
+      },
       "source_failure_context": "positive_current_candidate.rpt_failure_context",
       "source_failure_context_sha256": "7807c523b7e08fa8e4ab3400bf1cf5ea668109dd6e36e101b4f20216293bc21e",
       "source_code_sha256": {

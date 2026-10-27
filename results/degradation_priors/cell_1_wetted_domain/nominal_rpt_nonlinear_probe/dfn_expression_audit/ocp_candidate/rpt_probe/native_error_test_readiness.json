@@ -1,6 +1,6 @@
 {
   "kind": "cell_1_native_error_test_observer_readiness",
-  "status": "fixed_batch11_native_error_observer_ready;execution_unapproved;historical_budgets_closed",
+  "status": "private39408_cpp_no_time_progress_confirmed_budget_closed",
   "method_approval": "explicit user approval call_01b7f0b8464b48dfa085111dad049027,2026-10-25 Asia/Shanghai",
   "contract": "configs/joule_mj1_7d_native_error_test.json",
   "source_verification": {
@@ -247,20 +247,20 @@
     "39289_LAPACK_link_test": "Testing LAPACK - success"
   },
   "last_execution": {
-    "slurm_job_id": "39400",
+    "slurm_job_id": "39408",
     "state": "FAILED",
     "budget_closed": true,
-    "execution_commit": "4bd716c",
-    "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/failure_context/39400/terminal_audit.json",
+    "execution_commit": "c19bf1d",
+    "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/failure_context/native_error_test/39408/terminal_audit.json",
     "accepted_batches": 0,
     "full_RPT_or_next_M_released": false
   },
   "current_execution": {
-    "slurm_job_id": "39400",
+    "slurm_job_id": "39408",
     "state": "FAILED",
     "budget_closed": true,
-    "execution_commit": "4bd716c",
-    "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/failure_context/39400/terminal_audit.json",
+    "execution_commit": "c19bf1d",
+    "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/failure_context/native_error_test/39408/terminal_audit.json",
     "accepted_batches": 0,
     "full_RPT_or_next_M_released": false
   },
@@ -640,17 +640,16 @@
   },
   "last_RPT_capture_terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39303/terminal_audit.json",
   "next_method_decision": {
-    "status": "existing_native_observer_reused_code_ready_execution_unapproved",
-    "purpose": "fixed_batch11_private_native_error_test_components",
-    "basis": "Existing39302 CPP error-test property and qualified39359 C-only IDAS can expose same-call pre-Restore main error-test data. No newC/C++/model/recipe/gate change;private GNU9/MKL backend remains explicitly non-equivalent to publicwheel.",
-    "future_scope": "Independent private-backend diagnostic from39394 acceptedbatch10 to wholebatch11 once;0protocol/M/compile/training;new numerical approval required after readiness.",
-    "qualification": "Read-only currentc10 file hashes match16 private artifacts +10 external dependencies and existingpp/node C++ overrides. Build-node systemstd6.0.28 missing on c10 is covered by the prior explicitly registered replacement;actual current loaded maps unverified.",
-    "remaining_unknowns": [
-      "whether private backend repeats public failure",
-      "actual nativeIDA terminalflag and rejected error-test contributors",
-      "physical/scientific rootcause/fulltail success"
-    ],
-    "new_execution_approved": false
+    "status": "existing_stable_OCP_candidate_reuse_code_preparation_execution_unapproved",
+    "purpose": "fixed_batch11_stable_state_dependent_anode_OCP_in180model",
+    "basis": "Private recovered local rejection dominated by negativejtot;time no-progress stop confirmed. Existing mathematically equivalent stable negative OCP candidate is available;its applicability/causality here unproven.",
+    "scope": "Prepare a disabled installed-public-backend fixedbatch11 probe from39394acceptedbatch10;constantOCP original,state-dependent stable;all error controls/clock/solver options/physical gates unchanged.0new model evaluation/integration until independent approval.",
+    "not_selected": [
+      "looseningatol/rtol",
+      "suppressingalgebraicerror",
+      "disablingtimeguard or repairingtime",
+      "changingnegativefilm/kinetics/physicalprior"
+    ]
   },
   "nonlinear_diagnostic_readiness": {
     "date": "2026-10-26 Asia/Shanghai",
@@ -1764,7 +1763,7 @@
     }
   },
   "rpt_tail_native_error_test_readiness": {
-    "status": "ready_execution_unapproved",
+    "status": "executed39408_local_snapshot_and_private_stop_branch_audited_budget_closed",
     "implementation_commit": "7fcd017",
     "entry": "scripts/joule_mj1_7d_rpt_diagnostic.py --rpt-tail-native-error-test",
     "contract_subblock": "positive_current_candidate.rpt_native_error_test",

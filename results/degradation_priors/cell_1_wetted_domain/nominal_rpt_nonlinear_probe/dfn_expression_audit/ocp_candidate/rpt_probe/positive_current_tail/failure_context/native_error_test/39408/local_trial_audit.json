@@ -1,0 +1,41 @@
+{
+  "kind": "private_local_rejected_trial_scalar_audit",
+  "source_context_sha256": "f70e1defb6f5af5fd0e2429f7dddb8f0f5bea0928eddbaf7d026b629b89d4b29",
+  "native_terminal_flag": 0,
+  "outer_solution_flag": -3,
+  "flags_match": false,
+  "terminal_error_test_failure_qualified": false,
+  "solve_call_id": 1189,
+  "trial_time_s": 2929.809829525303,
+  "rejected_trial_h_s": 4.358717131924839e-13,
+  "order": 1,
+  "ck": 0.5201971765031238,
+  "normalisation_count": 180,
+  "weighted_RMS_recomputed": 1.4407919206121504,
+  "weighted_RMS_reported": 1.4407919206121504,
+  "weighted_RMS_difference": 0.0,
+  "negative_jtot_indices": [
+    152,
+    153,
+    154,
+    155,
+    156
+  ],
+  "negative_jtot_fraction_of_squared_error_pct": 99.99999824367008,
+  "largest_index": 153,
+  "largest_fraction_of_squared_error_pct": 99.86004396666057,
+  "largest_signed_weighted_component": 19.316720392269243,
+  "last_returned_time_s": 2929.8098295253026,
+  "last_time_ULP_s": 4.547473508864641e-13,
+  "public39400_saved_return_rows_comparison": {
+    "y": true,
+    "yp": true,
+    "last8_times_equal": true
+  },
+  "interpretation": "This is a recorded local main-state error-test rejection,not a native terminal error-test failure (native0/outer-3). Ranking concerns only that local trial,not the fatal step or physical cause. C++ stop path and capture call semantics require source corroboration.",
+  "model_or_equation_evaluations": 0,
+  "new_solves_or_IC": 0,
+  "physical_acceptance_claimed": false,
+  "root_cause_established": false,
+  "public_private_binary_equivalence_claimed": false
+}

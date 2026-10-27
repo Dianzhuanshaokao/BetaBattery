@@ -306,3 +306,9 @@ bridge/boundary要求显式模型V_Li；forward与旧transport调用者均传入
 [阶段入口](positive_current_tail/failure_context/native_error_test/README.md)将已构建39302CPP/39359IDAS绑定到同一39394接受batch10→11来源，独立`rpt_native_error_test`门关闭；同原模型/36选项/OCP/体积账/守恒门，不编译、不安装、不切生产。私有GNU9/MKL不声明public39400数值等价或失败必现。
 
 先RED后GREEN，最终204项CLI/原生误差reader/文档检查、语法/Slurm和c10文件/JSON/环境预检通过；私有16文件+10外部依赖、既有node/pp CPP覆盖SHA匹配。旧build节点sysstd路径缺失由已登记node/pp覆盖规则处理；实际当前private加载映射未验证。此阶段0privateimport/DFN/IC/积分，原生EE/EWT/h/call身份仍待新独立数值预算，见[统一准备记录](native_error_test_readiness.json)。
+
+## 39408：私有C++无时间前进停止已确认，预算关闭
+
+[39408结果](positive_current_tail/failure_context/native_error_test/39408/README.md)登记c10/4CPU、FAILED/1:0、7秒；实际CPP/IDAS/private/ppCpp映射门通过，前三步完成、REST2停止，0接受态/整尾段/M。native最后flag0、outer−3；对应CPP唯一−3赋值和禁用的滑窗guard确认私有`t_prev==t_val`分支，不能把generic文字当native终态错误。
+
+[局部trial](positive_current_tail/failure_context/native_error_test/39408/local_trial_audit.json)复算metric1.44079一致，negativejtot占平方weighted99.999998%、index153占99.860044%，但不是terminalerror-test失败；[源码审计](positive_current_tail/failure_context/native_error_test/39408/cpp_stop_audit.json)确认call1189关联，旧normalizer验证capturedID后省略输出，新reader只补显式元数据。raw y/yp和尾8时间与public39400相同，不声明binary/numeric全域等价或物理根因。下一步拟在当前180模型复用已有state-dependent stableOCP候选，保持原全部误差控制和时钟；新实际评价/积分仍待独立批准。

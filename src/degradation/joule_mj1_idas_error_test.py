@@ -77,7 +77,8 @@ def summarize_idas_error_test(snapshot, model_metadata, *, solution_flag):
         count = _integer(snapshot.get("state_count"), "state_count")
         if not 0 < count <= _MAX_STATES or model_metadata.get("state_count") != count:
             raise ValueError("state count differs or exceeds the observer bound")
-        if call <= 0 or _integer(snapshot.get("captured_solve_call_id"), "captured_solve_call_id") != call:
+        captured_call = _integer(snapshot.get("captured_solve_call_id"), "captured_solve_call_id")
+        if call <= 0 or captured_call != call:
             raise ValueError("snapshot belongs to a different solve call")
         ck = _number(snapshot.get("ck"), "ck")
         if ck <= 0:
@@ -105,6 +106,7 @@ def summarize_idas_error_test(snapshot, model_metadata, *, solution_flag):
             raise ValueError("native error norm is invalid")
         return {
             "status": "captured", "branch": "main_state", **flags,
+            "captured_solve_call_id": captured_call,
             "terminal_error_test_failure": terminal,
             **scalars, "order": order, "error_test_failures": failures,
             "ck": ck, "suppress_algebraic": suppress,

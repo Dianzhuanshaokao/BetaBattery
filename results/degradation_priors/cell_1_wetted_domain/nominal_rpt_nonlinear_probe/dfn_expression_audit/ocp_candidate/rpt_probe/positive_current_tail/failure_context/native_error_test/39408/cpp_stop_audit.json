@@ -1,0 +1,37 @@
+{
+  "kind": "private39408_cpp_stop_and_call_source_audit",
+  "source_context_sha256": "f70e1defb6f5af5fd0e2429f7dddb8f0f5bea0928eddbaf7d026b629b89d4b29",
+  "native_terminal_flag": 0,
+  "outer_solution_flag": -3,
+  "num_steps_no_progress": 0,
+  "t_no_progress": 0.0,
+  "sliding_window_guard_disabled": true,
+  "cpp_stop_branch_deduction": "With native0,outer-3,unique C++ retval=IDA_ERR_FAIL assignment and disabled NoProgressGuard::Violated(),the t_prev==t_val branch must have triggered in this private run. Native0 is not completed REST2/acceptedbatch.",
+  "private_time_no_progress_confirmed": true,
+  "same_call_association": {
+    "solve_call_id": 1189,
+    "captured_solve_call_id_exposed_in_original_normalized_JSON": false,
+    "equality_validated_by_executed_Python_reader": true,
+    "reason": "Binding supplies captured_solve_call_id;reader requires equality beforestatus=captured but original normalizer omitted that validatedfield. Its deduced value is1189,not a separately retained rawJSON field."
+  },
+  "source_locations": {
+    "CPP_IDASolve_wrappers": "IDAKLUSolverOpenMP.inl lines364-370 and420-426",
+    "CPP_stop": "IDAKLUSolverOpenMP.inl lines386-390",
+    "disabled_guard": "NoProgressGuard.hpp lines21-23 and45-48",
+    "binding_fields": "SolutionData.hpp line139",
+    "observer_begin_capture_end": "39359 idas_io.c line1517 andidas.c line7143",
+    "normalizer_equality_gate": "joule_mj1_idas_error_test.py line80"
+  },
+  "source_file_sha256": {
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/python/pybammsolvers/idaklu_source/IDAKLUSolverOpenMP.inl": "92d1ee99b94284c731d63a7ad9e159266aa81a7c01da354407a00f2791cbbcdc",
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/python/pybammsolvers/idaklu_source/NoProgressGuard.hpp": "dd065f5c448a966cb1a7f54e77f47b9ec4533cf4170c722f4a85871b8b9973ba",
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/python/pybammsolvers/idaklu_source/SolutionData.hpp": "5227f49e21a16f5dce710cc0deead22d46e9c83f5eebd52847dd52251cda7d2a",
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/source/sundials/src/idas/idas.c": "6fa5db4909d441bb7a9c36e612296a69f9ebe7614fd52cea7e9add7e0aa0adda",
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/source/sundials/src/idas/idas_io.c": "5683b44ce039ea353abc4c3c5058c3e8ef36fba29fd48af74ec0816f8223456c",
+    "src/degradation/joule_mj1_idas_error_test.py": "3859b7175046f5f3119419dbe0d0a4f9a18e913eafbb5b62dbddff167538dc8f"
+  },
+  "actual_loaded_CPP_SHA": "13b41e18c8b45b79e48ab67cf791a3392d69cc39f780b28d1baa7e63116d4e93",
+  "actual_loaded_IDAS_SHA": "0771873ec45b078884a35e21c4eb5ed613c1e0cd46ea873260543514efabb2ec",
+  "scope": "private built artifact andrecordedflags only;no publicwheel stop-branch proof,globalbinary equivalence,physicalcause ornewmodel evaluation",
+  "new_import_model_or_solver_calls": 0
+}
