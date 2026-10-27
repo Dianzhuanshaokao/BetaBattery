@@ -640,9 +640,22 @@
   },
   "last_RPT_capture_terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39303/terminal_audit.json",
   "next_method_decision": {
-    "status": "read_only_negative_film_equation_source_audit_in_progress_no_new_execution_authorized",
-    "basis": "Stable OCP candidate did not complete current180-state batch11; three named events completed,REST2 failed. Public final Solution.flag is not independent native IDASolve return. Prior39408 local jtot error contribution does not identify physical cause.",
-    "scope": "Read fixed installed/project source to identify negative main/SEI/crack-SEI/plating dependencies and distinguish from zero-side-reaction positive-current elimination; no actual model construction/evaluation,IC/integration or new numerical assumptions."
+    "status": "method_and_code_development_proposed_not_approved",
+    "method": "bounded_corrected_trial_y_yp_at_existing_main_state_error_test_rejection",
+    "source_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/failure_context/stable_ocp_probe/39426/negative_current_source_audit.json",
+    "basis": "Stable OCP probe failed; existing39408 local LTE error dominated negative jtot, but same rejected-trial state is missing. Returned row cannot supply exact same-point closure.",
+    "development_scope": "Extend existing C-only patch and reader, same authority file/modes. C-private pending state stores y/yp each<=512 at existing reject point before retries overwrite. Bind solve_call_id, captured trial time/h/order and existing LTE snapshot; EndSolve allows actual native0 as well as negative status. No change to CPP/public snapshot ABI, physics or numerical control.",
+    "record_policy": "Opt-in run-owned bounded record; prevent stale-call acceptance and unbounded accumulation. Read/publish only after original SolverError. Explicit native0/outerCPP-3 regression; no claimed terminal fatal or failed Newton iterate.",
+    "unchanged": "Original OCP/current180candidate/metal ledger/11D/7D/prior/hidden state/36 solver options/tolerances/grid/physical gates and production backend.",
+    "allowed_if_method_approved": "Patch/reader/contract and component/mock validation only.",
+    "not_authorized_now": [
+      "new native compilation",
+      "actual DFN construction or evaluation",
+      "IC/integration",
+      "static closure/Jacobian evaluation",
+      "training"
+    ],
+    "later_execution_budget": "Independent approval after code readiness; no existing budget reused."
   },
   "nonlinear_diagnostic_readiness": {
     "date": "2026-10-26 Asia/Shanghai",

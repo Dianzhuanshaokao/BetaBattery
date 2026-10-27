@@ -75,12 +75,13 @@
     "unapproved_output_created": false
   },
   "artifacts_sha256": {
-    "README.md": "c14807231e71cfbad087e687ad0a232c37f32ee562d3357b6f04e35f57a8ddd7",
+    "README.md": "6ff42efa203f206b1f45601f7c81a909bfd1e66549993147012b7c46d1c8a320",
     "execution_claim.json": "fade2e5c1ce02563f79ef0508aa724a72aad505a492d68eea14e9de85e4ceff2",
     "summary.json": "84946b29f38ae7988a398179561c4b2ee2ef5348ff7dede36de6cebc342a1cf9",
     "source_manifest.json": "5592448207e990de38313aca16427fc8573aaffd422b349238c928d83e904ae1",
     "idaklu_failure_context.json": "2b936e1355b4a3be7f0b1648f6a3b4ed2689dc6cac0110b8097dde3f6ffb83df",
-    "returned_row_audit.json": "cdd7383da01d064f63449b8e8cc85400355aa059e6e6beb40d59b4e0ecab5386"
+    "returned_row_audit.json": "cdd7383da01d064f63449b8e8cc85400355aa059e6e6beb40d59b4e0ecab5386",
+    "negative_current_source_audit.json": "85c172c29fb80a0451a0c6355d7085d00a8f023269662642944342d4ba88de86"
   },
   "local_artifacts_sha256": {
     "trajectories.npz": "7fb62d0677f3e19ed8111fd1d6ae980610d69e798ba255d89bd32bd3201f95ca",

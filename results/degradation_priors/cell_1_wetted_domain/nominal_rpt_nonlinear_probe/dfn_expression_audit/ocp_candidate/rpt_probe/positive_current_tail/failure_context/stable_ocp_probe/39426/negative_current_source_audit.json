@@ -1,0 +1,91 @@
+{
+  "kind": "negative_distributed_film_read_only_source_audit",
+  "pybamm_version": "26.4.3",
+  "source_basis": "Installed PyBaMM source plus project registered mechanism/candidate source; no model or expression evaluation.",
+  "source_sha256": {
+    "pybamm:models/submodels/interface/kinetics/base_kinetics.py": "2aad9d406a9c66f99f736e260eb758e1c456777bcfd01ed8a1b9b655c2c3c55b",
+    "pybamm:models/submodels/interface/kinetics/butler_volmer.py": "2671481c2f406dbd90e0e9f6c34573f3d8732db4b3e9e482aecfa1ccf1d03e10",
+    "pybamm:models/submodels/interface/total_interfacial_current.py": "c637d5abeebd4694f533ad82607a1a40fbcd65b534feec711d59abc87e88e9f0",
+    "pybamm:models/submodels/interface/base_interface.py": "ad84a23552237b6e16fbbcbf8f5634bad6134f4bcb3c756eabeec00d4f525ff6",
+    "pybamm:models/submodels/interface/sei/sei_growth.py": "b85a1ae62c6e024737ead714d3f0fb8134a8a7796a6fbe2fde6b75cd50e376f3",
+    "pybamm:models/submodels/interface/sei/no_sei.py": "37619ce4360c3c2e1141c36cff971088aad5ca42cf021271fda54c2164624119",
+    "pybamm:models/submodels/interface/lithium_plating/plating.py": "e39d2d116272443ecfdcc44dff4fd4ee97400768ab206bce9280541a8497e739",
+    "pybamm:models/full_battery_models/base_battery_model.py": "d7076a916a7f41c2606de7453c8c2369b589ef828364056f79175f48c4550654",
+    "pybamm:expression_tree/variable.py": "26a0970048c74bb121c8464e64aaa598162788c8557202d985582d586664da9f",
+    "src/degradation/li2025_7d_parameters.py": "6d0632297fb11bf78b73b9ddfc4855fadb9f33fd4c2ab7809480a576f190bae6",
+    "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
+    "src/degradation/joule_mj1_7d_fixed_parameters.py": "f499bb41b4c40f63425a64ccf632dd4ef2bfeb7cb2d90a32cbb63e2c8e65e6e4",
+    "configs/cell_specs/lg_mj1_spec.py": "4050711abdc0eb02070724551bfe65c72e0468b01c6e60bd84386a21ece49e4e",
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/source/sundials/src/idas/idas.c": "6fa5db4909d441bb7a9c36e612296a69f9ebe7614fd52cea7e9add7e0aa0adda",
+    "src/degradation/joule_mj1_idas_error_test.patch": "6229d5c68d77cd95c296be98e758415d1e88449830d35db35e81241448fbf89a",
+    "src/degradation/joule_mj1_idas_nonlinear_diagnostic.patch": "fb1f0d305ce5cbc0c187e4431bf79202310c00c4b19779857350add8a286f74a"
+  },
+  "new_model_construction_or_evaluation": 0,
+  "new_IC_integration_or_private_import": 0,
+  "scalar_OCP_evaluations": 0,
+  "negative_current_equation": {
+    "general": "g_n=jtot_n-sum_reactions(a_j)/a=0",
+    "single_phase_expansion": "jtot_n=j_main_n+j_SEI_n+j_plating_n+(roughness_n-1)*j_crack_SEI_n",
+    "source_locations": [
+      "pybamm:models/submodels/interface/kinetics/base_kinetics.py:238",
+      "pybamm:models/submodels/interface/total_interfacial_current.py:58",
+      "pybamm:models/submodels/interface/base_interface.py:315"
+    ],
+    "units": {
+      "jtot": "A/m2",
+      "a": "1/m",
+      "a_j": "A/m3",
+      "L_SEI": "m",
+      "rho_SEI": "ohm*m",
+      "L_SEI_times_rho_SEI": "ohm*m2",
+      "film_voltage": "V"
+    },
+    "variable_scale": 1,
+    "variable_reference": 0,
+    "negative_nodes": 5
+  },
+  "dependencies": {
+    "main": "eta_main=delta_phi-U_n-jtot*L_SEI*rho_SEI; symmetric Butler-Volmer depends directly on jtot",
+    "plating": "stripping/plating exponential overpotentials use delta_phi+eta_SEI, depend directly on jtot",
+    "planar_SEI": "current interstitial-diffusion limited branch depends on delta_phi and thickness, not directly on jtot",
+    "crack_SEI": "same limited branch on crack thickness, with additional area factor roughness-1"
+  },
+  "positive_elimination_difference": "Positive NoSEI has zero thickness/side currents, so its jtot equals main current and has no film feedback. Negative has nonzero film and side-current feedback; direct jtot=main would remove registered reactions.",
+  "source_defect_verified": false,
+  "source_conclusion": "No proved redundant negative state, double-counted side reaction, or implementation defect in reviewed source. Nonzero film feedback prevents copying positive direct elimination.",
+  "limits": [
+    "Source dependency audit is not actual graph/DAE or trial-state numerical validation.",
+    "39408 local WRMS contribution does not prove current-equation residual or physical root cause.",
+    "39426 public outer flag-3 does not identify independent native return."
+  ],
+  "next_observation_candidate": "Method approval required: bounded corrected-trial y/yp capture at existing LTE reject point; compile/integration and any later static closure/term/Jacobian evaluation require independent authorization.",
+  "conditional_symbolic_local_closure": {
+    "assumptions": [
+      "fixed other states",
+      "temperature>0",
+      "membrane resistance L*rho>=0",
+      "BV utilization and exchange-current prefactors>=0",
+      "stripping/plating prefactors>=0",
+      "current interstitial-SEI branches have no direct jtot dependency"
+    ],
+    "deduction": "Main and net plating derivatives with respect to jtot are nonpositive, hence g_jtot derivative >=1.",
+    "limits": "Paper symbolic deduction only; assumptions unverified at actual rejected state. Does not establish coupled DFN conditioning, full-state uniqueness or failure cause."
+  },
+  "trial_capture_feasibility": {
+    "verified_by_source": true,
+    "actual_implementation_or_build": false,
+    "corrected_state_locations": [
+      "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/source/sundials/src/idas/idas.c:6471",
+      "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/source/sundials/src/idas/idas.c:6772"
+    ],
+    "capture_location": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/source/sundials/src/idas/idas.c:6012",
+    "restore_location": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/source/sundials/src/idas/idas.c:7547",
+    "semantics": "ida_yy/ida_yp are NLS-converged corrected trial vectors before main-state LTE rejection. Restore changes tn/psi/phi, not these vectors; retries overwrite them, so copy at reject.",
+    "existing_writer_limitation": "C-only NLS recorder ignores raw_nflag==0 and emits only terminal native<0, so misses native0/outerCPP-3 case.",
+    "needed_minimal_extension": "C-private IDAMem bounded pending copy, y/yp each<=512, tied to same rejected error-test/call; existing EndSolve hook receives actual native flag, including0; original CPP/public snapshot ABI unchanged. Only inspect same-call record in original SolverError path.",
+    "unknowns": [
+      "No new patch, reader, compile or runtime trial capture verified.",
+      "Native0 local rejection remains a locally recovered trial, not terminal fatal/error Newton state."
+    ]
+  }
+}
