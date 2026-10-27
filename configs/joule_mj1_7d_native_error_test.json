@@ -1429,12 +1429,39 @@
         "source": "Explicit user approval call_a43d8e0b554c4586944074054fd76b32,2026-10-27 Asia/Shanghai",
         "scope": "Only C-private bounded read-only corrected-trial y/yp capture at existing main-state LTE reject point before retry,paired with existing error snapshot and same solve_call_id;EndSolve must allow actual native0/outerCPP-3. Preserve CPP/public ABI/model/prior/state/solver/tolerances/grid/physical gates;no state/time repair,no failedNewton-state claim. Patch/reader/component development only;0 compilation/actualDFN construction or evaluation/IC/integration/training. Later execution and equation audits require independent approval."
       },
-      "execution_approved": true,
+      "execution_approved": false,
       "authorization": {
         "source": "Explicit user approval call_39a73e7ec215431bb772085890646b1d,2026-10-27 Asia/Shanghai",
         "scope": "One independent CPUcompute/c10/4CPU/4h/no-requeue C-only corrected-trial observer build,max16 allocated core-hours. Pinned SUN source export once,base LTE patch and corrected-trial patch once each,configure once,sundials_idas_shared target build once including required C dependencies. Static public-export comparison against frozen reference before publishing isolated IDAS to native_build/<jobid>. Preserve GNU9/MKL and frozen sources.0Cpp extension/SuiteSparse rebuild,0import/DFN/IDASolve/IC/integration/training or install into pp. First failure stops,no retry or historical budget reuse. Static success does not establish runtime ABI/numerical equivalence or authorize subsequentRPT/equation audit."
       },
-      "budget_consumed": false,
+      "budget_consumed": {
+        "slurm_job_id": "39449",
+        "state": "COMPLETED",
+        "exit_code": "0:0",
+        "elapsed_seconds": 653,
+        "allocated_cpus": 4,
+        "allocated_cpu_seconds": 2612,
+        "actual_CPU_seconds": null,
+        "peak_RSS_bytes": null,
+        "source_exports": 1,
+        "base_patch_applications": 1,
+        "observer_patch_applications": 1,
+        "configures": 1,
+        "build_targets": 1,
+        "native_build_steps": 56,
+        "cpp_extension_rebuilds": 0,
+        "suitesparse_rebuilds": 0,
+        "imports": 0,
+        "DFN": 0,
+        "IDASolve": 0,
+        "IC_integrations": 0,
+        "training": 0,
+        "retry_or_replacement": 0,
+        "unused_budget_reusable": false,
+        "execution_commit": "065825d5e264495b5730b6e7e27e8f07695d2447",
+        "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39449/terminal_audit.json",
+        "runtime_RPT_or_equation_audit_released": false
+      },
       "patch": "src/degradation/joule_mj1_idas_nonlinear_diagnostic.patch",
       "base_error_test_patch": "src/degradation/joule_mj1_idas_error_test.patch",
       "reader": "src/degradation/joule_mj1_idas_error_test.py",
@@ -1448,8 +1475,8 @@
       "opt_in_environment": "BETABATTERY_IDAS_ERROR_TRIAL_PATH",
       "semantics": "nls_converged_lte_rejected_corrected_trial",
       "record_policy": "single bounded current-call record;no stale-call acceptance or unbounded accumulation;read only after originalSolverError",
-      "implementation_status": "component_and_C_only_build_entry_ready_uncompiled",
-      "compilation_or_runtime_verified": false,
+      "implementation_status": "C_only_built_static_exports_verified_runtime_unverified",
+      "compilation_or_runtime_verified": true,
       "base_build_manifest": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/build_manifest.json",
       "base_build_manifest_sha256": "9bbdc1f22afddf2d7ac853f815ced23a715bdfbbac57e6188cec2f499db7d7fb",
       "base_idas_library": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/prefix/lib/libsundials_idas.so.6.3.0",
@@ -1502,7 +1529,9 @@
         "slurm/joule_mj1_native_error_test_build.sbatch": "2d3d3c68c2a6c24beaba93303d8c5bb73051f3116224f6e61c3d3817bde8cac4",
         "src/degradation/joule_mj1_idas_error_test.py": "b81b3e1c064b21d7d86f631675247cb9afd959ec3da2687c6c292e9ccaaa49df",
         "src/degradation/joule_mj1_idaklu_diagnostic.py": "b28f8a36bd9fe9011fb0fe4e29242f4e81dc9a80272be1e12e137ded8bc21432"
-      }
+      },
+      "compilation_verified": true,
+      "runtime_verified": false
     }
   }
 }

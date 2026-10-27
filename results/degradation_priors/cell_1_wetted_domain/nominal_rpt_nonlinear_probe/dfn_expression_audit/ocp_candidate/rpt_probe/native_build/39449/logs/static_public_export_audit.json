@@ -1,0 +1,6344 @@
+{
+  "accepted": true,
+  "candidate_library": {
+    "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39449/build/sundials/src/idas/libsundials_idas.so.6.3.0",
+    "sha256": "ead7ea33e5b7e4674f0daf35eb18c4492296555f4f88d4c85e8bcd938c3cfe15"
+  },
+  "candidate_public_defined_exports": [
+    {
+      "binding": "GLOBAL",
+      "name": "IDAAdjFree",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAAdjInit",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAAdjReInit",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAAdjSetNoSensi",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDABBDPrecGetNumGfnEvals",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDABBDPrecGetWorkSpace",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDABBDPrecInit",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDABBDPrecInitB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDABBDPrecReInit",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDABBDPrecReInitB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDACalcIC",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDACalcICB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDACalcICBS",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAClearStopTime",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAComputeY",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAComputeYSens",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAComputeYp",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAComputeYpSens",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDACreate",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDACreateB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAErrorTestSnapshotBeginSolve",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAErrorTestSnapshotEndSolve",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAEwtSet",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAFree",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetActualInitStep",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetAdjCheckPointsInfo",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetAdjCurrentCheckPoint",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetAdjDataPointHermite",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetAdjDataPointPolynomial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetAdjIDABmem",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetAdjY",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetConsistentIC",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetConsistentICB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetCurrentCj",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetCurrentOrder",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetCurrentStep",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetCurrentTime",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetCurrentY",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetCurrentYSens",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetCurrentYp",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetCurrentYpSens",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetDky",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetErrWeights",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetErrorTestSnapshot",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetEstLocalErrors",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetIntegratorStats",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetJac",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetJacCj",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetJacNumSteps",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetJacTime",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetLastLinFlag",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetLastOrder",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetLastStep",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetLinReturnFlagName",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetLinWorkSpace",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetNonlinSolvStats",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetNonlinearSystemData",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetNonlinearSystemDataSens",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetNumBacktrackOps",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetNumErrTestFails",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetNumGEvals",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetNumJTSetupEvals",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetNumJacEvals",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetNumJtimesEvals",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetNumLinConvFails",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetNumLinIters",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetNumLinResEvals",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetNumLinSolvSetups",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetNumNonlinSolvConvFails",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetNumNonlinSolvIters",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetNumPrecEvals",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetNumPrecSolves",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetNumResEvals",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetNumResEvalsSens",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetNumStepSensSolveFails",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetNumStepSolveFails",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetNumSteps",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetQuad",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetQuadB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetQuadDky",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetQuadErrWeights",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetQuadNumErrTestFails",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetQuadNumRhsEvals",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetQuadSens",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetQuadSens1",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetQuadSensDky",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetQuadSensDky1",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetQuadSensErrWeights",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetQuadSensNumErrTestFails",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetQuadSensNumRhsEvals",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetQuadSensStats",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetQuadStats",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetReturnFlagName",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetRootInfo",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetSens",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetSens1",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetSensConsistentIC",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetSensDky",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetSensDky1",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetSensErrWeights",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetSensNonlinSolvStats",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetSensNumErrTestFails",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetSensNumLinSolvSetups",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetSensNumNonlinSolvConvFails",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetSensNumNonlinSolvIters",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetSensNumResEvals",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetSensStats",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetSolution",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetTolScaleFactor",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetUserData",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetWorkSpace",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAInit",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAInitB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAInitBS",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAInitialSetup",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAPrintAllStats",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAProcessError",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAQuadFree",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAQuadInit",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAQuadInitB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAQuadInitBS",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAQuadReInit",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAQuadReInitB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAQuadSStolerances",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAQuadSStolerancesB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAQuadSVtolerances",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAQuadSVtolerancesB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAQuadSensEEtolerances",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAQuadSensEwtSet",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAQuadSensFree",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAQuadSensInit",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAQuadSensReInit",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAQuadSensSStolerances",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAQuadSensSVtolerances",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAReInit",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAReInitB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDARootInit",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASStolerances",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASStolerancesB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASVtolerances",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASVtolerancesB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASensEEtolerances",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASensEwtSet",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASensFree",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASensInit",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASensReInit",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASensResDQ",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASensSStolerances",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASensSVtolerances",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASensToggleOff",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASensWrmsNorm",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASensWrmsNormUpdate",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetConstraints",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetConstraintsB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetDeltaCjLSetup",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetEpsLin",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetEpsLinB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetErrorTestSnapshotCapture",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetEtaConvFail",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetEtaFixedStepBounds",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetEtaLow",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetEtaMax",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetEtaMin",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetEtaMinErrFail",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetId",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetIdB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetIncrementFactor",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetIncrementFactorB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetInitStep",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetInitStepB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetJacFn",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetJacFnB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetJacFnBS",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetJacTimes",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetJacTimesB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetJacTimesBS",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetJacTimesResFn",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetJacTimesResFnB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetLSNormFactor",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetLSNormFactorB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetLineSearchOffIC",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetLinearSolutionScaling",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetLinearSolutionScalingB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetLinearSolver",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetLinearSolverB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetMaxBacksIC",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetMaxConvFails",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetMaxErrTestFails",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetMaxNonlinIters",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetMaxNumItersIC",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetMaxNumJacsIC",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetMaxNumSteps",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetMaxNumStepsB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetMaxNumStepsIC",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetMaxOrd",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetMaxOrdB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetMaxStep",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetMaxStepB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetMinStep",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetNlsResFn",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetNoInactiveRootWarn",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetNonlinConvCoef",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetNonlinConvCoefIC",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetNonlinearSolver",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetNonlinearSolverB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetNonlinearSolverSensSim",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetNonlinearSolverSensStg",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetPreconditioner",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetPreconditionerB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetPreconditionerBS",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetQuadErrCon",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetQuadErrConB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetQuadSensErrCon",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetRootDirection",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetSensDQMethod",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetSensErrCon",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetSensMaxNonlinIters",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetSensParams",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetStepToleranceIC",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetStopTime",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetSuppressAlg",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetSuppressAlgB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetUserData",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetUserDataB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASolve",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASolveB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASolveF",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAWFtolerances",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAWrmsNorm",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VAbs_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VAddConst_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VBufPack_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VBufSize_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VBufUnpack_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VCloneEmpty_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VClone_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VCompare_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VConstVectorArray_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VConst_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VConstrMask_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VDestroy_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VDiv_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VDotProdMulti_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VDotProd_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VEnableConstVectorArray_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VEnableDotProdMulti_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VEnableFusedOps_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VEnableLinearCombinationVectorArray_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VEnableLinearCombination_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VEnableLinearSumVectorArray_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VEnableScaleAddMultiVectorArray_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VEnableScaleAddMulti_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VEnableScaleVectorArray_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VEnableWrmsNormMaskVectorArray_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VEnableWrmsNormVectorArray_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VGetArrayPointer_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VGetLength_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VGetVectorID_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VInvTest_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VInv_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VL1Norm_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VLinearCombinationVectorArray_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VLinearCombination_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VLinearSumVectorArray_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VLinearSum_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VMake_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VMaxNorm_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VMinQuotient_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VMin_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VNewEmpty_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VNew_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VPrintFile_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VPrint_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VProd_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VScaleAddMultiVectorArray_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VScaleAddMulti_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VScaleVectorArray_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VScale_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VSetArrayPointer_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VSpace_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VWL2Norm_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VWSqrSumLocal_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VWSqrSumMaskLocal_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VWrmsNormMaskVectorArray_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VWrmsNormMask_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VWrmsNormVectorArray_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VWrmsNorm_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNBandMatrix",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNBandMatrixStorage",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNBandMatrix_Cols",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNBandMatrix_Column",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNBandMatrix_Columns",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNBandMatrix_Data",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNBandMatrix_LData",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNBandMatrix_LDim",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNBandMatrix_LowerBandwidth",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNBandMatrix_Print",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNBandMatrix_Rows",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNBandMatrix_StoredUpperBandwidth",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNBandMatrix_UpperBandwidth",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNDenseMatrix",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNDenseMatrix_Cols",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNDenseMatrix_Column",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNDenseMatrix_Columns",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNDenseMatrix_Data",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNDenseMatrix_LData",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNDenseMatrix_Print",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNDenseMatrix_Rows",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolFree_Band",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolFree_Dense",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolFree_PCG",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolFree_SPBCGS",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolFree_SPFGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolFree_SPGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolFree_SPTFQMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolGetID_Band",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolGetID_Dense",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolGetID_PCG",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolGetID_SPBCGS",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolGetID_SPFGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolGetID_SPGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolGetID_SPTFQMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolGetType_Band",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolGetType_Dense",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolGetType_PCG",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolGetType_SPBCGS",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolGetType_SPFGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolGetType_SPGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolGetType_SPTFQMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolInitialize_Band",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolInitialize_Dense",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolInitialize_PCG",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolInitialize_SPBCGS",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolInitialize_SPFGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolInitialize_SPGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolInitialize_SPTFQMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolLastFlag_Band",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolLastFlag_Dense",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolLastFlag_PCG",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolLastFlag_SPBCGS",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolLastFlag_SPFGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolLastFlag_SPGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolLastFlag_SPTFQMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolNumIters_PCG",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolNumIters_SPBCGS",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolNumIters_SPFGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolNumIters_SPGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolNumIters_SPTFQMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolResNorm_PCG",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolResNorm_SPBCGS",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolResNorm_SPFGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolResNorm_SPGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolResNorm_SPTFQMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolResid_PCG",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolResid_SPBCGS",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolResid_SPFGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolResid_SPGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolResid_SPTFQMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetATimes_PCG",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetATimes_SPBCGS",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetATimes_SPFGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetATimes_SPGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetATimes_SPTFQMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetPreconditioner_PCG",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetPreconditioner_SPBCGS",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetPreconditioner_SPFGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetPreconditioner_SPGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetPreconditioner_SPTFQMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetScalingVectors_PCG",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetScalingVectors_SPBCGS",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetScalingVectors_SPFGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetScalingVectors_SPGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetScalingVectors_SPTFQMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetZeroGuess_PCG",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetZeroGuess_SPBCGS",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetZeroGuess_SPFGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetZeroGuess_SPGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetZeroGuess_SPTFQMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetup_Band",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetup_Dense",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetup_PCG",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetup_SPBCGS",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetup_SPFGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetup_SPGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetup_SPTFQMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSolve_Band",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSolve_Dense",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSolve_PCG",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSolve_SPBCGS",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSolve_SPFGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSolve_SPGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSolve_SPTFQMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSpace_Band",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSpace_Dense",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSpace_PCG",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSpace_SPBCGS",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSpace_SPFGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSpace_SPGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSpace_SPTFQMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSol_Band",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSol_Dense",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSol_PCG",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSol_PCGSetMaxl",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSol_PCGSetPrecType",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSol_SPBCGS",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSol_SPBCGSSetMaxl",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSol_SPBCGSSetPrecType",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSol_SPFGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSol_SPFGMRSetGSType",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSol_SPFGMRSetMaxRestarts",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSol_SPFGMRSetPrecType",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSol_SPGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSol_SPGMRSetGSType",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSol_SPGMRSetMaxRestarts",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSol_SPGMRSetPrecType",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSol_SPTFQMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSol_SPTFQMRSetMaxl",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSol_SPTFQMRSetPrecType",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatClone_Band",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatClone_Dense",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatClone_Sparse",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatCopy_Band",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatCopy_Dense",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatCopy_Sparse",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatDestroy_Band",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatDestroy_Dense",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatDestroy_Sparse",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatGetID_Band",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatGetID_Dense",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatGetID_Sparse",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatHermitianTransposeVec_Band",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatHermitianTransposeVec_Dense",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatHermitianTransposeVec_Sparse",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatMatvec_Band",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatMatvec_Dense",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatMatvec_Sparse",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatScaleAddI_Band",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatScaleAddI_Dense",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatScaleAddI_Sparse",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatScaleAdd_Band",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatScaleAdd_Dense",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatScaleAdd_Sparse",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatSpace_Band",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatSpace_Dense",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatSpace_Sparse",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatZero_Band",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatZero_Dense",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatZero_Sparse",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMemoryHelper_AllocStrided_Sys",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMemoryHelper_Alloc_Sys",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMemoryHelper_Clone_Sys",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMemoryHelper_Copy_Sys",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMemoryHelper_Dealloc_Sys",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMemoryHelper_Destroy_Sys",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMemoryHelper_GetAllocStats_Sys",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMemoryHelper_Sys",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSolFree_FixedPoint",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSolFree_Newton",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSolGetCurIter_FixedPoint",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSolGetCurIter_Newton",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSolGetNumConvFails_FixedPoint",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSolGetNumConvFails_Newton",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSolGetNumIters_FixedPoint",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSolGetNumIters_Newton",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSolGetSysFn_FixedPoint",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSolGetSysFn_Newton",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSolGetType_FixedPoint",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSolGetType_Newton",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSolInitialize_FixedPoint",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSolInitialize_Newton",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSolSetConvTestFn_FixedPoint",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSolSetConvTestFn_Newton",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSolSetDamping_FixedPoint",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSolSetLSetupFn_Newton",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSolSetLSolveFn_Newton",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSolSetMaxIters_FixedPoint",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSolSetMaxIters_Newton",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSolSetSysFn_FixedPoint",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSolSetSysFn_Newton",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSolSolve_FixedPoint",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSolSolve_Newton",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSol_FixedPoint",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSol_FixedPointSens",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSol_Newton",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSol_NewtonSens",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNSparseFromBandMatrix",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNSparseFromDenseMatrix",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNSparseMatrix",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNSparseMatrix_Columns",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNSparseMatrix_Data",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNSparseMatrix_IndexPointers",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNSparseMatrix_IndexValues",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNSparseMatrix_NNZ",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNSparseMatrix_NP",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNSparseMatrix_Print",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNSparseMatrix_Realloc",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNSparseMatrix_Reallocate",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNSparseMatrix_Rows",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNSparseMatrix_SparseType",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNSparseMatrix_ToCSC",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNSparseMatrix_ToCSR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "__bss_start",
+      "type": "NOTYPE",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "_edata",
+      "type": "NOTYPE",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "_end",
+      "type": "NOTYPE",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "idaLsATimes",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "idaLsBandDQJac",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "idaLsDQJac",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "idaLsDQJtimes",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "idaLsDenseDQJac",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "idaLsFree",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "idaLsFreeB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "idaLsInitialize",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "idaLsInitializeCounters",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "idaLsPSetup",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "idaLsPSolve",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "idaLsPerf",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "idaLsSetup",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "idaLsSolve",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "idaLs_AccessLMem",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "idaLs_AccessLMemB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "idaLs_AccessLMemBCur",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "idaNlsInit",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "idaNlsInitSensSim",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "idaNlsInitSensStg",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    }
+  ],
+  "candidate_readelf": {
+    "command": [
+      "/usr/bin/readelf",
+      "--dyn-syms",
+      "--wide",
+      "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39449/build/sundials/src/idas/libsundials_idas.so.6.3.0"
+    ],
+    "log": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39449/logs/candidate-idas-dynsym.log",
+    "returncode": 0
+  },
+  "issue": null,
+  "marker": "BETABATTERY_IDAS_ERROR_TRIAL_PATH",
+  "marker_present": true,
+  "numerical_equivalence_claimed": false,
+  "physical_acceptance": false,
+  "reference_library": {
+    "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/prefix/lib/libsundials_idas.so.6.3.0",
+    "sha256": "0771873ec45b078884a35e21c4eb5ed613c1e0cd46ea873260543514efabb2ec"
+  },
+  "reference_public_defined_exports": [
+    {
+      "binding": "GLOBAL",
+      "name": "IDAAdjFree",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAAdjInit",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAAdjReInit",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAAdjSetNoSensi",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDABBDPrecGetNumGfnEvals",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDABBDPrecGetWorkSpace",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDABBDPrecInit",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDABBDPrecInitB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDABBDPrecReInit",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDABBDPrecReInitB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDACalcIC",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDACalcICB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDACalcICBS",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAClearStopTime",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAComputeY",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAComputeYSens",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAComputeYp",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAComputeYpSens",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDACreate",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDACreateB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAErrorTestSnapshotBeginSolve",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAErrorTestSnapshotEndSolve",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAEwtSet",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAFree",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetActualInitStep",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetAdjCheckPointsInfo",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetAdjCurrentCheckPoint",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetAdjDataPointHermite",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetAdjDataPointPolynomial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetAdjIDABmem",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetAdjY",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetConsistentIC",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetConsistentICB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetCurrentCj",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetCurrentOrder",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetCurrentStep",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetCurrentTime",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetCurrentY",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetCurrentYSens",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetCurrentYp",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetCurrentYpSens",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetDky",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetErrWeights",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetErrorTestSnapshot",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetEstLocalErrors",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetIntegratorStats",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetJac",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetJacCj",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetJacNumSteps",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetJacTime",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetLastLinFlag",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetLastOrder",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetLastStep",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetLinReturnFlagName",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetLinWorkSpace",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetNonlinSolvStats",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetNonlinearSystemData",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetNonlinearSystemDataSens",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetNumBacktrackOps",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetNumErrTestFails",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetNumGEvals",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetNumJTSetupEvals",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetNumJacEvals",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetNumJtimesEvals",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetNumLinConvFails",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetNumLinIters",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetNumLinResEvals",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetNumLinSolvSetups",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetNumNonlinSolvConvFails",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetNumNonlinSolvIters",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetNumPrecEvals",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetNumPrecSolves",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetNumResEvals",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetNumResEvalsSens",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetNumStepSensSolveFails",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetNumStepSolveFails",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetNumSteps",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetQuad",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetQuadB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetQuadDky",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetQuadErrWeights",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetQuadNumErrTestFails",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetQuadNumRhsEvals",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetQuadSens",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetQuadSens1",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetQuadSensDky",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetQuadSensDky1",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetQuadSensErrWeights",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetQuadSensNumErrTestFails",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetQuadSensNumRhsEvals",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetQuadSensStats",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetQuadStats",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetReturnFlagName",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetRootInfo",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetSens",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetSens1",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetSensConsistentIC",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetSensDky",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetSensDky1",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetSensErrWeights",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetSensNonlinSolvStats",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetSensNumErrTestFails",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetSensNumLinSolvSetups",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetSensNumNonlinSolvConvFails",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetSensNumNonlinSolvIters",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetSensNumResEvals",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetSensStats",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetSolution",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetTolScaleFactor",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetUserData",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAGetWorkSpace",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAInit",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAInitB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAInitBS",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAInitialSetup",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAPrintAllStats",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAProcessError",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAQuadFree",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAQuadInit",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAQuadInitB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAQuadInitBS",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAQuadReInit",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAQuadReInitB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAQuadSStolerances",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAQuadSStolerancesB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAQuadSVtolerances",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAQuadSVtolerancesB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAQuadSensEEtolerances",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAQuadSensEwtSet",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAQuadSensFree",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAQuadSensInit",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAQuadSensReInit",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAQuadSensSStolerances",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAQuadSensSVtolerances",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAReInit",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAReInitB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDARootInit",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASStolerances",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASStolerancesB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASVtolerances",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASVtolerancesB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASensEEtolerances",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASensEwtSet",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASensFree",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASensInit",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASensReInit",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASensResDQ",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASensSStolerances",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASensSVtolerances",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASensToggleOff",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASensWrmsNorm",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASensWrmsNormUpdate",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetConstraints",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetConstraintsB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetDeltaCjLSetup",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetEpsLin",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetEpsLinB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetErrorTestSnapshotCapture",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetEtaConvFail",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetEtaFixedStepBounds",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetEtaLow",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetEtaMax",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetEtaMin",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetEtaMinErrFail",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetId",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetIdB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetIncrementFactor",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetIncrementFactorB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetInitStep",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetInitStepB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetJacFn",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetJacFnB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetJacFnBS",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetJacTimes",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetJacTimesB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetJacTimesBS",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetJacTimesResFn",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetJacTimesResFnB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetLSNormFactor",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetLSNormFactorB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetLineSearchOffIC",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetLinearSolutionScaling",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetLinearSolutionScalingB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetLinearSolver",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetLinearSolverB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetMaxBacksIC",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetMaxConvFails",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetMaxErrTestFails",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetMaxNonlinIters",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetMaxNumItersIC",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetMaxNumJacsIC",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetMaxNumSteps",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetMaxNumStepsB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetMaxNumStepsIC",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetMaxOrd",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetMaxOrdB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetMaxStep",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetMaxStepB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetMinStep",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetNlsResFn",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetNoInactiveRootWarn",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetNonlinConvCoef",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetNonlinConvCoefIC",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetNonlinearSolver",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetNonlinearSolverB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetNonlinearSolverSensSim",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetNonlinearSolverSensStg",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetPreconditioner",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetPreconditionerB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetPreconditionerBS",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetQuadErrCon",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetQuadErrConB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetQuadSensErrCon",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetRootDirection",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetSensDQMethod",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetSensErrCon",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetSensMaxNonlinIters",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetSensParams",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetStepToleranceIC",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetStopTime",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetSuppressAlg",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetSuppressAlgB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetUserData",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASetUserDataB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASolve",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASolveB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDASolveF",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAWFtolerances",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "IDAWrmsNorm",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VAbs_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VAddConst_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VBufPack_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VBufSize_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VBufUnpack_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VCloneEmpty_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VClone_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VCompare_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VConstVectorArray_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VConst_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VConstrMask_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VDestroy_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VDiv_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VDotProdMulti_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VDotProd_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VEnableConstVectorArray_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VEnableDotProdMulti_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VEnableFusedOps_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VEnableLinearCombinationVectorArray_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VEnableLinearCombination_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VEnableLinearSumVectorArray_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VEnableScaleAddMultiVectorArray_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VEnableScaleAddMulti_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VEnableScaleVectorArray_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VEnableWrmsNormMaskVectorArray_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VEnableWrmsNormVectorArray_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VGetArrayPointer_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VGetLength_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VGetVectorID_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VInvTest_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VInv_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VL1Norm_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VLinearCombinationVectorArray_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VLinearCombination_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VLinearSumVectorArray_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VLinearSum_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VMake_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VMaxNorm_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VMinQuotient_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VMin_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VNewEmpty_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VNew_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VPrintFile_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VPrint_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VProd_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VScaleAddMultiVectorArray_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VScaleAddMulti_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VScaleVectorArray_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VScale_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VSetArrayPointer_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VSpace_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VWL2Norm_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VWSqrSumLocal_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VWSqrSumMaskLocal_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VWrmsNormMaskVectorArray_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VWrmsNormMask_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VWrmsNormVectorArray_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "N_VWrmsNorm_Serial",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNBandMatrix",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNBandMatrixStorage",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNBandMatrix_Cols",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNBandMatrix_Column",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNBandMatrix_Columns",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNBandMatrix_Data",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNBandMatrix_LData",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNBandMatrix_LDim",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNBandMatrix_LowerBandwidth",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNBandMatrix_Print",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNBandMatrix_Rows",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNBandMatrix_StoredUpperBandwidth",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNBandMatrix_UpperBandwidth",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNDenseMatrix",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNDenseMatrix_Cols",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNDenseMatrix_Column",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNDenseMatrix_Columns",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNDenseMatrix_Data",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNDenseMatrix_LData",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNDenseMatrix_Print",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNDenseMatrix_Rows",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolFree_Band",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolFree_Dense",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolFree_PCG",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolFree_SPBCGS",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolFree_SPFGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolFree_SPGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolFree_SPTFQMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolGetID_Band",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolGetID_Dense",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolGetID_PCG",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolGetID_SPBCGS",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolGetID_SPFGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolGetID_SPGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolGetID_SPTFQMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolGetType_Band",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolGetType_Dense",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolGetType_PCG",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolGetType_SPBCGS",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolGetType_SPFGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolGetType_SPGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolGetType_SPTFQMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolInitialize_Band",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolInitialize_Dense",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolInitialize_PCG",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolInitialize_SPBCGS",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolInitialize_SPFGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolInitialize_SPGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolInitialize_SPTFQMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolLastFlag_Band",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolLastFlag_Dense",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolLastFlag_PCG",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolLastFlag_SPBCGS",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolLastFlag_SPFGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolLastFlag_SPGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolLastFlag_SPTFQMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolNumIters_PCG",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolNumIters_SPBCGS",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolNumIters_SPFGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolNumIters_SPGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolNumIters_SPTFQMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolResNorm_PCG",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolResNorm_SPBCGS",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolResNorm_SPFGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolResNorm_SPGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolResNorm_SPTFQMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolResid_PCG",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolResid_SPBCGS",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolResid_SPFGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolResid_SPGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolResid_SPTFQMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetATimes_PCG",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetATimes_SPBCGS",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetATimes_SPFGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetATimes_SPGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetATimes_SPTFQMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetPreconditioner_PCG",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetPreconditioner_SPBCGS",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetPreconditioner_SPFGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetPreconditioner_SPGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetPreconditioner_SPTFQMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetScalingVectors_PCG",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetScalingVectors_SPBCGS",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetScalingVectors_SPFGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetScalingVectors_SPGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetScalingVectors_SPTFQMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetZeroGuess_PCG",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetZeroGuess_SPBCGS",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetZeroGuess_SPFGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetZeroGuess_SPGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetZeroGuess_SPTFQMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetup_Band",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetup_Dense",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetup_PCG",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetup_SPBCGS",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetup_SPFGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetup_SPGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSetup_SPTFQMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSolve_Band",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSolve_Dense",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSolve_PCG",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSolve_SPBCGS",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSolve_SPFGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSolve_SPGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSolve_SPTFQMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSpace_Band",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSpace_Dense",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSpace_PCG",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSpace_SPBCGS",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSpace_SPFGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSpace_SPGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSolSpace_SPTFQMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSol_Band",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSol_Dense",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSol_PCG",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSol_PCGSetMaxl",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSol_PCGSetPrecType",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSol_SPBCGS",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSol_SPBCGSSetMaxl",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSol_SPBCGSSetPrecType",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSol_SPFGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSol_SPFGMRSetGSType",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSol_SPFGMRSetMaxRestarts",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSol_SPFGMRSetPrecType",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSol_SPGMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSol_SPGMRSetGSType",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSol_SPGMRSetMaxRestarts",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSol_SPGMRSetPrecType",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSol_SPTFQMR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSol_SPTFQMRSetMaxl",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNLinSol_SPTFQMRSetPrecType",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatClone_Band",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatClone_Dense",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatClone_Sparse",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatCopy_Band",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatCopy_Dense",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatCopy_Sparse",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatDestroy_Band",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatDestroy_Dense",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatDestroy_Sparse",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatGetID_Band",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatGetID_Dense",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatGetID_Sparse",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatHermitianTransposeVec_Band",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatHermitianTransposeVec_Dense",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatHermitianTransposeVec_Sparse",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatMatvec_Band",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatMatvec_Dense",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatMatvec_Sparse",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatScaleAddI_Band",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatScaleAddI_Dense",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatScaleAddI_Sparse",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatScaleAdd_Band",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatScaleAdd_Dense",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatScaleAdd_Sparse",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatSpace_Band",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatSpace_Dense",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatSpace_Sparse",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatZero_Band",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatZero_Dense",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMatZero_Sparse",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMemoryHelper_AllocStrided_Sys",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMemoryHelper_Alloc_Sys",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMemoryHelper_Clone_Sys",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMemoryHelper_Copy_Sys",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMemoryHelper_Dealloc_Sys",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMemoryHelper_Destroy_Sys",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMemoryHelper_GetAllocStats_Sys",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNMemoryHelper_Sys",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSolFree_FixedPoint",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSolFree_Newton",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSolGetCurIter_FixedPoint",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSolGetCurIter_Newton",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSolGetNumConvFails_FixedPoint",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSolGetNumConvFails_Newton",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSolGetNumIters_FixedPoint",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSolGetNumIters_Newton",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSolGetSysFn_FixedPoint",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSolGetSysFn_Newton",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSolGetType_FixedPoint",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSolGetType_Newton",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSolInitialize_FixedPoint",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSolInitialize_Newton",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSolSetConvTestFn_FixedPoint",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSolSetConvTestFn_Newton",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSolSetDamping_FixedPoint",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSolSetLSetupFn_Newton",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSolSetLSolveFn_Newton",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSolSetMaxIters_FixedPoint",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSolSetMaxIters_Newton",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSolSetSysFn_FixedPoint",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSolSetSysFn_Newton",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSolSolve_FixedPoint",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSolSolve_Newton",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSol_FixedPoint",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSol_FixedPointSens",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSol_Newton",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNNonlinSol_NewtonSens",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNSparseFromBandMatrix",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNSparseFromDenseMatrix",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNSparseMatrix",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNSparseMatrix_Columns",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNSparseMatrix_Data",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNSparseMatrix_IndexPointers",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNSparseMatrix_IndexValues",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNSparseMatrix_NNZ",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNSparseMatrix_NP",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNSparseMatrix_Print",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNSparseMatrix_Realloc",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNSparseMatrix_Reallocate",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNSparseMatrix_Rows",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNSparseMatrix_SparseType",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNSparseMatrix_ToCSC",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "SUNSparseMatrix_ToCSR",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "__bss_start",
+      "type": "NOTYPE",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "_edata",
+      "type": "NOTYPE",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "_end",
+      "type": "NOTYPE",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "idaLsATimes",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "idaLsBandDQJac",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "idaLsDQJac",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "idaLsDQJtimes",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "idaLsDenseDQJac",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "idaLsFree",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "idaLsFreeB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "idaLsInitialize",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "idaLsInitializeCounters",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "idaLsPSetup",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "idaLsPSolve",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "idaLsPerf",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "idaLsSetup",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "idaLsSolve",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "idaLs_AccessLMem",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "idaLs_AccessLMemB",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "idaLs_AccessLMemBCur",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "idaNlsInit",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "idaNlsInitSensSim",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    },
+    {
+      "binding": "GLOBAL",
+      "name": "idaNlsInitSensStg",
+      "type": "FUNC",
+      "visibility": "DEFAULT"
+    }
+  ],
+  "reference_readelf": {
+    "command": [
+      "/usr/bin/readelf",
+      "--dyn-syms",
+      "--wide",
+      "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/prefix/lib/libsundials_idas.so.6.3.0"
+    ],
+    "log": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39449/logs/reference-idas-dynsym.log",
+    "returncode": 0
+  },
+  "runtime_abi_claimed": false,
+  "schema_version": 1,
+  "solver_api_called": false,
+  "status": "accepted"
+}

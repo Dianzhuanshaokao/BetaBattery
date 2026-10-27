@@ -11,12 +11,14 @@
 接线7fcd017已交付，最终204项CLI/误差reader/文档检查及c10纯文件/JSON/环境预检通过；该接线准备时未导入private模块、未运行DFN；随后39408已执行并关闭，当前门false。运行时映射只会验证明确的private/CPP子集，不将文件哈希预检冒充全部动态依赖加载证明。
 
 39408独立私有诊断已结束并关闭预算：实际加载门通过，REST2外层−3/nativelast0；源代码确认CPP无时间前进保护。EE/EWT属于同调用的局部非终态拒绝，不能称native致命拒绝。见[39408结果](39408/README.md)。所有新运行继续需要独立授权。
-## corrected trial有界观察开发（方法已批准，未编译）
+## corrected trial有界观察（C-only39449完成，未运行采集）
 
 用户批准的`positive_current_candidate.corrected_trial_observer`仅开发既有LTE拒绝点的C私有记录与读取：NLS成功后、Restore/重试前复制y/yp各≤512，按原误差快照绑定同一call/trial，EndSolve记录实际native返回（包括0）。新增`BETABATTERY_IDAS_ERROR_TRIAL_PATH`非空才捕获/覆盖单个≤131072字节文件；C++、公共header/快照结构和数值控制不变。新补丁增加私有`idas_io.c`目标，不改旧39359二进制或历史SHA。
 
 核心交付`0d72e9c`，69项reader/原SolverError接线/补丁静态检查通过；整合后367项相关检查通过（366项整组通过，遗留3文件约束更新后1项定向通过），固定源真实apply/reverse检查通过，独立只读审查发现的capture opt-in缺口已补。新读取器严格配对call、native flag、维数、time/h/order/ck，拒绝旧调用和超限；native0/outer−3保留为局部恢复拒绝，不能称失败Newton态、native终态LTE失败或物理通过。
 
-执行门false，编译/加载/实际DFN/IC/积分/训练均为0，没有新trial数据。独立C-only编译薄入口已由`2b80c8c`交付：既有builder的`--corrected-trial-build`及Slurm的`corrected_trial_build`，仅编译IDAS shared目标并做静态导出对照，不导入或重放39065；后续实际编译及原39394接受batch10→11积分均须独立授权。来源、合同和准备范围只维护[统一记录](../../../native_error_test_readiness.json)。
+独立39449已完成C-only构建且预算关闭，525项公开导出相同；加载/实际DFN/IC/积分/训练仍为0，没有新trial数据。独立C-only编译薄入口已由`2b80c8c`交付：既有builder的`--corrected-trial-build`及Slurm的`corrected_trial_build`，仅编译IDAS shared目标并做静态导出对照，不导入或重放39065；后续实际编译及原39394接受batch10→11积分均须独立授权。来源、合同和准备范围只维护[统一记录](../../../native_error_test_readiness.json)。
 
-C-only入口拟议预算为CPUcompute/c10/4CPU/4h/no-requeue（最多16分配核小时），执行门仍false。一次SUN导出、两补丁各一次、configure/IDAS目标各一次，静态导出核验后发布隔离库；0import/DFN/IC/积分/训练，不恢复历史预算。c10只读4基线源/4入口源/6工具SHA与源工件预检通过，真实关闭CLI拒绝且无输出；固定Git源commit存在。上述不是实际编译或运行验收。
+C-only入口拟议预算为CPUcompute/c10/4CPU/4h/no-requeue（最多16分配核小时），执行门仍false。一次SUN导出、两补丁各一次、configure/IDAS目标各一次，静态导出核验后发布隔离库；0import/DFN/IC/积分/训练，不恢复历史预算。c10只读4基线源/4入口源/6工具SHA与源工件预检通过，真实关闭CLI拒绝且无输出；固定Git源commit存在。以上准备快照之后，39449实际编译已完成；运行验收仍未完成。
+
+[39449构建结果](../../../native_build/39449/README.md)已核验库SHA、四份编译源码与525项公开导出集合；0import/IDASolve/DFN/IC/积分。下一步仅准备同一CLI的独立固定batch11 runtime gate，实际一次隔离加载/映射和四步积分仍须新预算，不能复用本次构建额度。

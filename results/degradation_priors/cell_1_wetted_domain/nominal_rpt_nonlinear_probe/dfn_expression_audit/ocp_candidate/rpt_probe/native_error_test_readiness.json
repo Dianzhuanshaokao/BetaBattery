@@ -1,6 +1,6 @@
 {
   "kind": "cell_1_native_error_test_observer_readiness",
-  "status": "corrected_trial_observer_component_and_C_only_entry_ready_uncompiled",
+  "status": "corrected_trial_C_only_build39449_completed_budget_closed_runtime_unverified",
   "method_approval": "explicit user approval call_01b7f0b8464b48dfa085111dad049027,2026-10-25 Asia/Shanghai",
   "contract": "configs/joule_mj1_7d_native_error_test.json",
   "source_verification": {
@@ -640,7 +640,7 @@
   },
   "last_RPT_capture_terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39303/terminal_audit.json",
   "next_method_decision": {
-    "status": "method_code_delivered_C_only_build_budget_pending",
+    "status": "C_only_build_completed_fixed_batch11_runtime_entry_preparation",
     "method": "bounded_corrected_trial_y_yp_at_existing_main_state_error_test_rejection",
     "source_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/failure_context/stable_ocp_probe/39426/negative_current_source_audit.json",
     "basis": "Stable OCP probe failed; existing39408 local LTE error dominated negative jtot, but same rejected-trial state is missing. Returned row cannot supply exact same-point closure.",
@@ -2045,7 +2045,7 @@
     "method_approval_source": "call_a43d8e0b554c4586944074054fd76b32",
     "contract_block": "positive_current_candidate.corrected_trial_observer",
     "execution_approved": false,
-    "compilation_attempts": 0,
+    "compilation_attempts": 1,
     "actual_model_constructions_or_evaluations": 0,
     "integration_or_IC_attempts": 0,
     "training": 0,
@@ -2176,7 +2176,49 @@
       "imports": 0,
       "DFN_IC_integrations_training": 0,
       "retry_or_replacement": 0,
-      "success_does_not_release_runtime_probe": true
+      "success_does_not_release_runtime_probe": true,
+      "authorization_source": "call_39a73e7ec215431bb772085890646b1d",
+      "slurm_job_id": "39449",
+      "budget_consumed": true
+    }
+  },
+  "corrected_trial_C_only_build_execution": {
+    "slurm_job_id": "39449",
+    "execution_commit": "065825d5e264495b5730b6e7e27e8f07695d2447",
+    "approved_config_sha256": "a04e7c2a48daef7f55e58199cdb9a699fc6cfe7f589d77764b2288385b49aaab",
+    "output_dir": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39449",
+    "status": "COMPLETED_budget_closed",
+    "authorization": {
+      "source": "Explicit user approval call_39a73e7ec215431bb772085890646b1d,2026-10-27 Asia/Shanghai",
+      "scope": "One independent CPUcompute/c10/4CPU/4h/no-requeue C-only corrected-trial observer build,max16 allocated core-hours. Pinned SUN source export once,base LTE patch and corrected-trial patch once each,configure once,sundials_idas_shared target build once including required C dependencies. Static public-export comparison against frozen reference before publishing isolated IDAS to native_build/<jobid>. Preserve GNU9/MKL and frozen sources.0Cpp extension/SuiteSparse rebuild,0import/DFN/IDASolve/IC/integration/training or install into pp. First failure stops,no retry or historical budget reuse. Static success does not establish runtime ABI/numerical equivalence or authorize subsequentRPT/equation audit."
+    },
+    "no_runtime_RPT_or_equation_audit_released": true,
+    "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39449/terminal_audit.json",
+    "terminal_audit_sha256": "16a3ae8287630c14d6c803db2592a1d7063e7eb57e71987e0783e8a1fab1d506",
+    "manifest_sha256": "dcfa8d7a81be2abc6146f83ebef9a9461673be580c6c69b6f92f471bbbf99f77",
+    "static_export_audit_sha256": "f29b10b4039c2fdb95606976d3be7406d517555dd61948f487cda5f70ba21217",
+    "published_library_sha256": "ead7ea33e5b7e4674f0daf35eb18c4492296555f4f88d4c85e8bcd938c3cfe15",
+    "public_defined_exports": 525,
+    "scope_actual": {
+      "source_exports": 1,
+      "base_patch_applications": 1,
+      "observer_patch_applications": 1,
+      "configures": 1,
+      "build_targets": 1,
+      "native_build_steps": 56,
+      "imports": 0,
+      "DFN": 0,
+      "IDASolve": 0,
+      "IC_integrations": 0,
+      "training": 0
+    },
+    "runtime_ABI_or_numerical_equivalence_verified": false,
+    "closure_verification": {
+      "passed": 46,
+      "failed": 0,
+      "closed_CLI_exit_code": 2,
+      "closed_output_created": false,
+      "diff_check": "passed"
     }
   }
 }

@@ -800,6 +800,63 @@
         "free_bytes": 22622355062784,
         "write_probe": "removed"
       }
+    },
+    {
+      "kind": "corrected_trial_C_only_build_submission",
+      "slurm_job_id": "39449",
+      "execution_commit": "065825d5e264495b5730b6e7e27e8f07695d2447",
+      "authorization": {
+        "source": "Explicit user approval call_39a73e7ec215431bb772085890646b1d,2026-10-27 Asia/Shanghai",
+        "scope": "One independent CPUcompute/c10/4CPU/4h/no-requeue C-only corrected-trial observer build,max16 allocated core-hours. Pinned SUN source export once,base LTE patch and corrected-trial patch once each,configure once,sundials_idas_shared target build once including required C dependencies. Static public-export comparison against frozen reference before publishing isolated IDAS to native_build/<jobid>. Preserve GNU9/MKL and frozen sources.0Cpp extension/SuiteSparse rebuild,0import/DFN/IDASolve/IC/integration/training or install into pp. First failure stops,no retry or historical budget reuse. Static success does not establish runtime ABI/numerical equivalence or authorize subsequentRPT/equation audit."
+      },
+      "submission_attempted": true,
+      "sbatch_returncode": 0,
+      "output_dir": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39449",
+      "sha256": {
+        "configs/joule_mj1_7d_native_error_test.json": "a04e7c2a48daef7f55e58199cdb9a699fc6cfe7f589d77764b2288385b49aaab",
+        "scripts/joule_mj1_native_error_test_build.py": "e14f22cbe3fb5f12908c1683197f11bc1357b6e24d3a9cb0225d8b8949f4ee7f",
+        "slurm/joule_mj1_native_error_test_build.sbatch": "2d3d3c68c2a6c24beaba93303d8c5bb73051f3116224f6e61c3d3817bde8cac4",
+        "src/degradation/joule_mj1_idas_error_test.py": "b81b3e1c064b21d7d86f631675247cb9afd959ec3da2687c6c292e9ccaaa49df",
+        "src/degradation/joule_mj1_idaklu_diagnostic.py": "b28f8a36bd9fe9011fb0fe4e29242f4e81dc9a80272be1e12e137ded8bc21432",
+        "src/degradation/joule_mj1_idas_nonlinear_diagnostic.patch": "1ae51fa6668f7f5ead86706379b40f81503c8b2981bde7746269e83f170acccc",
+        "src/degradation/joule_mj1_idas_error_test.patch": "6229d5c68d77cd95c296be98e758415d1e88449830d35db35e81241448fbf89a"
+      },
+      "execution_git_blobs_matched": true,
+      "resources": {
+        "partition": "CPUcompute",
+        "node": "c10",
+        "cpus": 4,
+        "time_limit": "04:00:00",
+        "requeue": false
+      },
+      "scope": {
+        "source_exports": 1,
+        "base_patch_applications": 1,
+        "observer_patch_applications": 1,
+        "configures": 1,
+        "build_targets": 1,
+        "target": "sundials_idas_shared",
+        "required_C_dependencies": true,
+        "cpp_builds": 0,
+        "suitesparse_builds": 0,
+        "imports": 0,
+        "DFN": 0,
+        "IC_integrations": 0,
+        "training": 0,
+        "retry_or_replacement": 0
+      },
+      "readonly_preflight": {
+        "node": "c10",
+        "base_source_SHA": 4,
+        "entry_source_SHA": 4,
+        "tool_artifact_SHA": 6,
+        "write_probe": "removed",
+        "free_bytes": 22609054924800,
+        "source_export_patch_build_import_DFN": 0
+      },
+      "initial_observed_state": "RUNNING_c10_4CPU_then_COMPLETED0:0",
+      "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39449/terminal_audit.json",
+      "budget_closed": true
     }
   ]
 }

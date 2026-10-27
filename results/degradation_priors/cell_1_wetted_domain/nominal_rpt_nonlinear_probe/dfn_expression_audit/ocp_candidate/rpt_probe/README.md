@@ -316,6 +316,6 @@ bridge/boundary要求显式模型V_Li；forward与旧transport调用者均传入
 
 [39426唯一结果](positive_current_tail/failure_context/stable_ocp_probe/39426/README.md)登记执行提交3d5db50，c10/4CPU、FAILED/1:0、6秒。原public solver与全部36选项保持，前三步完成，REST2仍IDA_ERR_FAIL，0接受态/整尾段/M；该同实函数表达候选不足以打通此批次。最后返回y/yp各180有限，停止返回时间与39400不同，不能据此宣称同点状态或精度等价；public外层−3的native身份未独立观察。217项关闭回归/文档及真实关闭CLI拒绝通过，预算关闭不复用。下一步只读核查负极膜耦合代数结构，新的科学方法/实际数值执行仍须独立确认，见[准备及关闭记录](native_error_test_readiness.json)。
 
-## corrected-trial观察组件与C-only入口交付（未编译）
+## corrected-trial观察组件与C-only构建完成（采集未运行）
 
-[同一阶段入口](positive_current_tail/failure_context/native_error_test/README.md)登记获批的C私有trial记录/读取方法，核心`0d72e9c`、C-only入口`2b80c8c`；367项相关检查、固定源apply/reverse与c10只读来源/工具检查通过。捕获NLS收敛但LTE拒绝的y/yp，不当作失败Newton态。执行门false，未编译、未导入新库、未采集trial或执行新DFN/IC/积分；下一门仅独立C-only编译预算，成功也不自动放行RPT。39426及全部历史失败和预算保持关闭。
+[同一阶段入口](positive_current_tail/failure_context/native_error_test/README.md)登记获批的C私有trial记录/读取方法，核心`0d72e9c`、C-only入口`2b80c8c`；367项相关检查、固定源apply/reverse与c10只读来源/工具检查通过。捕获NLS收敛但LTE拒绝的y/yp，不当作失败Newton态。独立[39449构建](native_build/39449/README.md)已完成并关闭预算，静态公开导出核验通过；未导入新库、未采集trial或执行新DFN/IC/积分。下一门为固定batch11运行入口与独立预算，39426等历史结果保持。

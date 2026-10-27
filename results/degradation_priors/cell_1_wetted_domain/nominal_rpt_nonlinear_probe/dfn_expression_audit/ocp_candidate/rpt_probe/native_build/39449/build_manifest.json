@@ -1,0 +1,275 @@
+{
+  "base_build_manifest": {
+    "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/build_manifest.json",
+    "sha256": "9bbdc1f22afddf2d7ac853f815ced23a715bdfbbac57e6188cec2f499db7d7fb"
+  },
+  "base_idas_library": {
+    "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/prefix/lib/libsundials_idas.so.6.3.0",
+    "sha256": "0771873ec45b078884a35e21c4eb5ed613c1e0cd46ea873260543514efabb2ec",
+    "source_run": "39359",
+    "use": "static public-export reference only"
+  },
+  "build_tree": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39449/build/sundials",
+  "candidate_library": {
+    "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39449/build/sundials/src/idas/libsundials_idas.so.6.3.0",
+    "sha256": "ead7ea33e5b7e4674f0daf35eb18c4492296555f4f88d4c85e8bcd938c3cfe15"
+  },
+  "commands": [
+    {
+      "archive": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39449/.archives/sundials.tar",
+      "argv": [
+        "/home/zxsun/.local/bin/git",
+        "-C",
+        "/home/zxsun/BetaBattery/scratch/native_error_test_tools/sources/sundials",
+        "archive",
+        "--format=tar",
+        "--prefix=sundials/",
+        "e941546af1a5b5e492dcac0a1872540e9961c556"
+      ],
+      "cwd": null
+    },
+    {
+      "argv": [
+        "/home/zxsun/.local/bin/git",
+        "apply",
+        "--unsafe-paths",
+        "--directory",
+        "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39449/source/sundials",
+        "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39449/logs/base-error-test-sundials.patch"
+      ],
+      "cwd": "/home/zxsun/BetaBattery",
+      "log": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39449/logs/base-error-test-patch.log"
+    },
+    {
+      "argv": [
+        "/home/zxsun/.local/bin/git",
+        "apply",
+        "--unsafe-paths",
+        "--directory",
+        "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39449/source/sundials",
+        "/home/zxsun/BetaBattery/src/degradation/joule_mj1_idas_nonlinear_diagnostic.patch"
+      ],
+      "cwd": "/home/zxsun/BetaBattery",
+      "log": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39449/logs/corrected-trial-observer-patch.log"
+    },
+    {
+      "argv": [
+        "/home/zxsun/BetaBattery/scratch/native_error_test_tools/cmake/cmake/data/bin/cmake",
+        "-G",
+        "Ninja",
+        "-DCMAKE_MAKE_PROGRAM=/home/zxsun/BetaBattery/scratch/native_error_test_tools/ninja/ninja/data/bin/ninja",
+        "-S",
+        "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39449/source/sundials",
+        "-B",
+        "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39449/build/sundials",
+        "-DCMAKE_INSTALL_PREFIX=/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39449/prefix",
+        "-DCMAKE_INSTALL_LIBDIR=lib",
+        "-DCMAKE_BUILD_TYPE=Release",
+        "-DCMAKE_POSITION_INDEPENDENT_CODE=ON",
+        "-DCMAKE_BUILD_RPATH=/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39449/prefix/lib",
+        "-DCMAKE_INSTALL_RPATH=/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39449/prefix/lib",
+        "-DCMAKE_C_COMPILER=/opt/ohpc/pub/compiler/gcc/9.3.0/bin/gcc",
+        "-DCMAKE_CXX_COMPILER=/opt/ohpc/pub/compiler/gcc/9.3.0/bin/g++",
+        "-DSUNDIALS_INDEX_SIZE=32",
+        "-DSUNDIALS_PRECISION=DOUBLE",
+        "-DBUILD_ARKODE=OFF",
+        "-DBUILD_CVODE=OFF",
+        "-DBUILD_CVODES=OFF",
+        "-DBUILD_IDA=OFF",
+        "-DBUILD_IDAS=ON",
+        "-DBUILD_KINSOL=OFF",
+        "-DBUILD_SHARED_LIBS=ON",
+        "-DBUILD_STATIC_LIBS=OFF",
+        "-DBUILD_FORTRAN_MODULE_INTERFACE=OFF",
+        "-DEXAMPLES_ENABLE_C=OFF",
+        "-DEXAMPLES_ENABLE_CXX=OFF",
+        "-DEXAMPLES_INSTALL=OFF",
+        "-DSUNDIALS_TEST_ENABLE_UNIT_TESTS=OFF",
+        "-DBUILD_BENCHMARKS=OFF",
+        "-DSUNDIALS_ENABLE_EXTERNAL_ADDONS=OFF",
+        "-DENABLE_OPENMP=ON",
+        "-DENABLE_KLU=ON",
+        "-DENABLE_LAPACK=ON",
+        "-DBLA_VENDOR=Intel10_64lp_seq",
+        "-DBLA_SIZEOF_INTEGER=4",
+        "-DLAPACK_mkl_lapack_LIBRARY:FILEPATH=/opt/pub/toolkits/intel/2020u4/compilers_and_libraries_2020.4.304/linux/mkl/lib/intel64_lin/libmkl_gf_lp64.so",
+        "-DSuiteSparse_ROOT=/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix",
+        "-DCMAKE_PREFIX_PATH=/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix",
+        "-DKLU_INCLUDE_DIR=/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix/include/suitesparse",
+        "-DKLU_LIBRARY_DIR=/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix/lib"
+      ],
+      "cwd": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39449",
+      "log": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39449/logs/sundials-configure.log"
+    },
+    {
+      "argv": [
+        "/home/zxsun/BetaBattery/scratch/native_error_test_tools/cmake/cmake/data/bin/cmake",
+        "--build",
+        "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39449/build/sundials",
+        "--target",
+        "sundials_idas_shared",
+        "--parallel",
+        "4"
+      ],
+      "cwd": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39449",
+      "log": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39449/logs/sundials-idas-build.log"
+    },
+    {
+      "argv": [
+        "/usr/bin/readelf",
+        "--dyn-syms",
+        "--wide",
+        "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/prefix/lib/libsundials_idas.so.6.3.0"
+      ],
+      "log": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39449/logs/reference-idas-dynsym.log",
+      "returncode": 0
+    },
+    {
+      "argv": [
+        "/usr/bin/readelf",
+        "--dyn-syms",
+        "--wide",
+        "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39449/build/sundials/src/idas/libsundials_idas.so.6.3.0"
+      ],
+      "log": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39449/logs/candidate-idas-dynsym.log",
+      "returncode": 0
+    }
+  ],
+  "contract_sha256": "a04e7c2a48daef7f55e58199cdb9a699fc6cfe7f589d77764b2288385b49aaab",
+  "entry_source_sha256": {
+    "scripts/joule_mj1_native_error_test_build.py": "e14f22cbe3fb5f12908c1683197f11bc1357b6e24d3a9cb0225d8b8949f4ee7f",
+    "slurm/joule_mj1_native_error_test_build.sbatch": "2d3d3c68c2a6c24beaba93303d8c5bb73051f3116224f6e61c3d3817bde8cac4",
+    "src/degradation/joule_mj1_idaklu_diagnostic.py": "b28f8a36bd9fe9011fb0fe4e29242f4e81dc9a80272be1e12e137ded8bc21432",
+    "src/degradation/joule_mj1_idas_error_test.py": "b81b3e1c064b21d7d86f631675247cb9afd959ec3da2687c6c292e9ccaaa49df"
+  },
+  "observer_contract_sha256": "aada0d635a4645635de6516f78bddb45588a78f1e94405b82c99bdf609ea9e40",
+  "patches": {
+    "base_error_test_patch": "/home/zxsun/BetaBattery/src/degradation/joule_mj1_idas_error_test.patch",
+    "base_error_test_patch_sha256": "6229d5c68d77cd95c296be98e758415d1e88449830d35db35e81241448fbf89a",
+    "base_sundials_paths": [
+      "include/idas/idas.h",
+      "src/idas/idas.c",
+      "src/idas/idas_impl.h",
+      "src/idas/idas_io.c"
+    ],
+    "corrected_trial_patch": "/home/zxsun/BetaBattery/src/degradation/joule_mj1_idas_nonlinear_diagnostic.patch",
+    "corrected_trial_patch_sha256": "1ae51fa6668f7f5ead86706379b40f81503c8b2981bde7746269e83f170acccc",
+    "corrected_trial_paths": [
+      "src/idas/idas.c",
+      "src/idas/idas_impl.h",
+      "src/idas/idas_io.c",
+      "src/idas/idas_nls.c"
+    ]
+  },
+  "published_library": {
+    "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39449/prefix/lib/libsundials_idas.so.6.3.0",
+    "sha256": "ead7ea33e5b7e4674f0daf35eb18c4492296555f4f88d4c85e8bcd938c3cfe15",
+    "soname": "libsundials_idas.so.6",
+    "soname_link": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39449/prefix/lib/libsundials_idas.so.6"
+  },
+  "purpose": "cell_1_negative_current_corrected_trial_c_only_build",
+  "qualification": {
+    "cpp_builds": 0,
+    "dfn_builds_or_solves": 0,
+    "ic_solves": 0,
+    "idasolve_calls": 0,
+    "imports": 0,
+    "installed_into_pp": false,
+    "integrations": 0,
+    "numerical_equivalence_verified": false,
+    "physical_acceptance": false,
+    "runtime_abi_equivalence_verified": false,
+    "suitesparse_builds": 0,
+    "target": "sundials_idas_shared",
+    "training": 0
+  },
+  "schema_version": 1,
+  "scope": {
+    "DFN": 0,
+    "IC_integrations": 0,
+    "base_patch_applications": 1,
+    "build_targets": 1,
+    "configures": 1,
+    "cpp_builds": 0,
+    "imports": 0,
+    "observer_patch_applications": 1,
+    "required_C_dependencies": true,
+    "retry_or_replacement": 0,
+    "source_exports": 1,
+    "suitesparse_builds": 0,
+    "target": "sundials_idas_shared",
+    "training": 0
+  },
+  "slurm": {
+    "cpus_per_task": 4,
+    "job_id": "39449",
+    "loaded_modules": [
+      "gnu9/9.3.0",
+      "Miniforge/3",
+      "mkl/2020.4"
+    ],
+    "node": "c10",
+    "partition": "CPUcompute"
+  },
+  "source_archive": {
+    "commit": "e941546af1a5b5e492dcac0a1872540e9961c556",
+    "sha256": "4178d354c857eb8b70cf6adbea8799b744336e5240049db40392e3d04bb79fac",
+    "source": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39449/source/sundials"
+  },
+  "source_commits": {
+    "pybammsolvers": "6134cd973b06498bd54d0399cb41fa84f9d493c9",
+    "suitesparse": "d3c4926d2c47fd6ae558e898bfc072ade210a2a1",
+    "sundials": "e941546af1a5b5e492dcac0a1872540e9961c556"
+  },
+  "source_files": {
+    "src/idas/idas.c": {
+      "base_sha256": "57b5feee21c76ce87301660354f8b62220e5c541521e76507d923da5e8210230",
+      "patched_sha256": "67d4b4ab7053e016ce61653b2e81e90a77d852efb4cfea74a06b6ff72309bedd"
+    },
+    "src/idas/idas_impl.h": {
+      "base_sha256": "6f8ab1ef48196d7004cef411c334f634fbe74982d701127f818166e948d777ed",
+      "patched_sha256": "fd94ed7804b9f5d0d54d6bf2e486074e79af9ce341f35cdb7787c1d405e8bcae"
+    },
+    "src/idas/idas_io.c": {
+      "base_sha256": "5683b44ce039ea353abc4c3c5058c3e8ef36fba29fd48af74ec0816f8223456c",
+      "patched_sha256": "c339f0f3ea098ebb94d4371b7500200924ef78ffd046b6b83cdf564526d12a5f"
+    },
+    "src/idas/idas_nls.c": {
+      "base_sha256": "3b6447807c5b94c1c921fc011cf7bb52e0af8f8c68b6b96c80c966f694e7de91",
+      "patched_sha256": "74e403f605de59e28f7a142eb5f17cd89754a5d2c3fe757af8efa3c86288f68e"
+    }
+  },
+  "source_tree": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39449/source/sundials",
+  "static_public_export_audit": {
+    "accepted": true,
+    "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39449/logs/static_public_export_audit.json",
+    "sha256": "f29b10b4039c2fdb95606976d3be7406d517555dd61948f487cda5f70ba21217"
+  },
+  "status": "built_static_exports_matched",
+  "tools": {
+    "cc": {
+      "path": "/opt/ohpc/pub/compiler/gcc/9.3.0/bin/gcc",
+      "sha256": "488366dfaed40dda1eb0c8acfecec6c063944b7d3ffd2b1287c015826cc86d8c"
+    },
+    "cmake": {
+      "path": "/home/zxsun/BetaBattery/scratch/native_error_test_tools/cmake/cmake/data/bin/cmake",
+      "sha256": "ade9326f83f4996b17e2cb1bbfe4848df30a237ef5769cd3c00239b9f0d3ec58"
+    },
+    "cxx": {
+      "path": "/opt/ohpc/pub/compiler/gcc/9.3.0/bin/g++",
+      "sha256": "fb19dddaacb687e6bfb006c568353b3332c0cf4e1090c2e6a9aa674b87fa43e7"
+    },
+    "lapack_probe_library": {
+      "path": "/opt/pub/toolkits/intel/2020u4/compilers_and_libraries_2020.4.304/linux/mkl/lib/intel64_lin/libmkl_gf_lp64.so",
+      "sha256": "e350bb11f7fed765adedbc1dbd209b42a2f3018f8728c65e07304205b638b876"
+    },
+    "ninja": {
+      "path": "/home/zxsun/BetaBattery/scratch/native_error_test_tools/ninja/ninja/data/bin/ninja",
+      "sha256": "68f6c375c4234305bff9790aa232815b38924390cbb6ad4987ea0f94ad2bc410"
+    },
+    "readelf": {
+      "path": "/usr/bin/readelf",
+      "sha256": "323dac8823f999eb98c1e00ef0b7644c2c167bcd28bbec0a80b48b04311aec36"
+    }
+  }
+}

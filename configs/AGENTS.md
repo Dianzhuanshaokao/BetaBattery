@@ -202,4 +202,4 @@
 
 `positive_current_candidate.rpt_stable_ocp_probe`仅复用已登记同实函数稳定负极OCP候选至当前180模型的固定batch11对照，薄引用关闭public39400来源块。39426独立运行已在REST2失败关闭，门false并保留具名授权与已消耗记录，冻结原8代码及OCP表达式/包装工厂/规格3份来源（共11）。常量OCP保持原式，状态相关才走stable式；原public solver/36选项/误差控制/时钟/网格/prior/隐态及守恒门不变。不激活私有后端，不重开39400/39408预算；新实际模型评价/积分与候选选用须独立确认。
 
-`positive_current_candidate.corrected_trial_observer`登记已批准的C私有corrected-trial只读方法开发，独立执行门false；它不恢复39302/39359/39408/39426等历史预算。新补丁在原主状态LTE拒绝点复制有界y/yp，EndSolve按同call记录包括native0，C++/公共结构保持；编译范围另限隔离IDAS shared目标和静态导出检查，0import/DFN/IC/积分/训练，实际执行须另批。当前组件/静态/替身验证不证明新库编译、ABI运行或trial采集。旧nonlinear_diagnostic三文件及旧SHA为历史快照，不随新四文件补丁更新。
+`positive_current_candidate.corrected_trial_observer`登记已批准的C私有corrected-trial只读方法开发，独立执行门控制，不恢复任何历史预算，实际已执行范围以本子块消费字段与唯一结果索引为准。新补丁在原主状态LTE拒绝点复制有界y/yp，EndSolve按同call记录包括native0，C++/公共结构保持；编译范围另限隔离IDAS shared目标和静态导出检查，0import/DFN/IC/积分/训练，实际执行须另批。当前组件/静态/替身验证不证明新库编译、ABI运行或trial采集。旧nonlinear_diagnostic三文件及旧SHA为历史快照，不随新四文件补丁更新。
