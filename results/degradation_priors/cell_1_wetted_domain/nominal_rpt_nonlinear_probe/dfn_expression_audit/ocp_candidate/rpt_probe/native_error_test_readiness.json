@@ -1,6 +1,6 @@
 {
   "kind": "cell_1_native_error_test_observer_readiness",
-  "status": "fixed_batch11_context39400_failed_capture_available_budget_closed",
+  "status": "fixed_batch11_native_error_observer_ready;execution_unapproved;historical_budgets_closed",
   "method_approval": "explicit user approval call_01b7f0b8464b48dfa085111dad049027,2026-10-25 Asia/Shanghai",
   "contract": "configs/joule_mj1_7d_native_error_test.json",
   "source_verification": {
@@ -640,7 +640,7 @@
   },
   "last_RPT_capture_terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39303/terminal_audit.json",
   "next_method_decision": {
-    "status": "existing_native_observer_reuse_code_preparation_execution_unapproved",
+    "status": "existing_native_observer_reused_code_ready_execution_unapproved",
     "purpose": "fixed_batch11_private_native_error_test_components",
     "basis": "Existing39302 CPP error-test property and qualified39359 C-only IDAS can expose same-call pre-Restore main error-test data. No newC/C++/model/recipe/gate change;private GNU9/MKL backend remains explicitly non-equivalent to publicwheel.",
     "future_scope": "Independent private-backend diagnostic from39394 acceptedbatch10 to wholebatch11 once;0protocol/M/compile/training;new numerical approval required after readiness.",
@@ -1761,6 +1761,130 @@
       "real_closed_CLI": "exit1 execution_approved;output absent",
       "source_artifacts": "retained",
       "first3_step_curves": "exactlyequal39394"
+    }
+  },
+  "rpt_tail_native_error_test_readiness": {
+    "status": "ready_execution_unapproved",
+    "implementation_commit": "7fcd017",
+    "entry": "scripts/joule_mj1_7d_rpt_diagnostic.py --rpt-tail-native-error-test",
+    "contract_subblock": "positive_current_candidate.rpt_native_error_test",
+    "slurm_mode": "slurm/joule_mj1_7d_rpt_diagnostic.sbatch CONFIG OUTPUT_ROOT rpt_tail_native_error_test",
+    "method_basis": "Reuse already approved pre-Restore main error-test observer with previously built39302 CPP/39359 IDAS;no new C/C++/model/solver-recipe/control/gate change. Existing isolated private backend remains explicitly not binary/numerically equivalent to publicwheel.",
+    "execution_approved": false,
+    "public39400_closed_context_SHA": "7807c523b7e08fa8e4ab3400bf1cf5ea668109dd6e36e101b4f20216293bc21e",
+    "public39400_executed_source_SHA": {
+      "scripts/joule_mj1_7d_rpt_diagnostic.py": "9b7c3e039313e2107c915424c0b297c9597933923434e0b3980db1d34195df5d",
+      "slurm/joule_mj1_7d_rpt_diagnostic.sbatch": "d7c3108c35526df4e2a16a9b877c66603cc53d3380f80ecd5168c12b3e2e3b00",
+      "src/degradation/joule_mj1_checkpoint.py": "1e17f430a40e12d8ca85b64be2567335944cc7df963db3c3766d8616f55b5a2c",
+      "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
+      "src/degradation/joule_mj1_wetted_domain.py": "ebe81f9033079c8c003f44d3a3e5444ef1d20c1fab42acab91016e2575efab12",
+      "src/degradation/joule_mj1_wetted_domain_forward.py": "582df8b7b475ad48b18c0c23f9c11caef8c87acc510abc93d4a7c1ddd3f8e8ba",
+      "src/degradation/joule_mj1_dryout_bridge.py": "545d4d5ac3bd64a1cc90ad512731184184c8a8cb4ec76082fe60e81051dcb581",
+      "src/degradation/joule_mj1_wetted_domain_boundary.py": "9294e9d3c823a6b40d334e88afccf57cf03cbca0e847686e44fda454cee0332b"
+    },
+    "current_code_SHA": {
+      "scripts/joule_mj1_7d_rpt_diagnostic.py": "3d1a5313ee184f9212936170f7f13c0b0df7285cf336ec5babed29b28ed306a1",
+      "slurm/joule_mj1_7d_rpt_diagnostic.sbatch": "94d2e6c1577b50d3791013da7a092d2b584291f9296cc9fd3ea149c1c0847d30",
+      "src/degradation/joule_mj1_checkpoint.py": "1e17f430a40e12d8ca85b64be2567335944cc7df963db3c3766d8616f55b5a2c",
+      "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
+      "src/degradation/joule_mj1_wetted_domain.py": "ebe81f9033079c8c003f44d3a3e5444ef1d20c1fab42acab91016e2575efab12",
+      "src/degradation/joule_mj1_wetted_domain_forward.py": "582df8b7b475ad48b18c0c23f9c11caef8c87acc510abc93d4a7c1ddd3f8e8ba",
+      "src/degradation/joule_mj1_dryout_bridge.py": "545d4d5ac3bd64a1cc90ad512731184184c8a8cb4ec76082fe60e81051dcb581",
+      "src/degradation/joule_mj1_wetted_domain_boundary.py": "9294e9d3c823a6b40d334e88afccf57cf03cbca0e847686e44fda454cee0332b"
+    },
+    "private_CPP_SHA": "13b41e18c8b45b79e48ab67cf791a3392d69cc39f780b28d1baa7e63116d4e93",
+    "private_IDAS_SHA": "0771873ec45b078884a35e21c4eb5ed613c1e0cd46ea873260543514efabb2ec",
+    "source_inputs": {
+      "nls_build_manifest": "3306199bd489dfa8cd9da25615f938b6f1a73bdf7a48f771b6f30125f20dac86",
+      "nls_import_check": "fa0ac35e50f8d2cc92c3f8874c61803d547bc246607498f84fef929d7ac9221f",
+      "nls_terminal_audit": "5eac91768ebf6200df517bca3ce9dda02f4b68d989002b3f321c616e0ea4dd86",
+      "public_reference_report": "39f523835f520168a9b33d36f7f5208e8cd7e5f475cf68d7a3f3e5aabad23b6a"
+    },
+    "red": {
+      "new_closed_gate_before_implementation": "1 failed,174 deselected;new helper absent",
+      "mapping_scope_regression_before_fix": "3 failed/3passed;global dependency-map qualification incorrectly true despite only private subset mapping. Fixed to explicitprivate scope."
+    },
+    "green": {
+      "root_final_CLI_error_reader_document_checks_passed": 204,
+      "syntax": "passed",
+      "slurm_bash_syntax": "passed",
+      "diff_check": "passed",
+      "private_imports_or_native_executions": 0
+    },
+    "binary_file_verification_on_c10": {
+      "scope": "file SHA only,no ldd/import/solve",
+      "private_CPP_newIDAS_and_private_dependencies_checked": 16,
+      "non_CPP_external_dependencies_checked": 10,
+      "all_checked_SHA_matched": true,
+      "build_node_system_CPP6_0_28_present": false,
+      "known_node_replacement": "existing system_cpp_dependency node6.0.25 andpp runtime_cpp6.0.34 bothSHA matched;no new replacement choice",
+      "actual_current_loaded_maps_verified": false
+    },
+    "applicability_evidence": {
+      "captured_model_state_count": 180,
+      "native_observer_limit": 512,
+      "quad_or_sensitivity_supported": false,
+      "hook": "main-state ERROR_TEST_FAIL after IDATestError,before IDARestore",
+      "saved_quantities": "ee/ewt/id/ck,tn/h/order,error-test counter,WRMS norm/suppress mask",
+      "same_call_gate": "Begin resets capture and allocatescallID;Endnativeflag;Python verifiesmatching terminal/capturedcall,statecount andnative/outer status",
+      "limits": "rejected trial numerical error contribution only,not a failedNewton state/DAE residual/physicalcause"
+    },
+    "final_readonly_preflight": {
+      "node": "c10",
+      "scope": "JSON/fileSHA/environment construction only;in-memory authorization fixture;noexec/privateimport/solver/model",
+      "source_code_SHA_checked": 8,
+      "source_batch": 10,
+      "target_batch": 11,
+      "historical39302_39303_39359_39400_budgets_closed": true,
+      "qualified39302_39359_static_history": "matched",
+      "runtime_CPP_override_file_SHA": "matched",
+      "private_imports": 0,
+      "runtime_activation_or_solver_calls": 0,
+      "DFN_constructor_attempts": 0,
+      "actual_current_loaded_maps_verified": false,
+      "config_unchanged": true,
+      "execution_approved_on_disk": false,
+      "config_sha256": "c75089614910d642e631559bb641164c92a958a375ee989c32cd5d7e19f3a6ee",
+      "write_probe": "removed",
+      "free_bytes": 22625327775744,
+      "real_closed_CLI": "exit1 execution_approved;output absent"
+    },
+    "proposed_execution": {
+      "partition": "CPUcompute",
+      "node": "c10",
+      "cpus": 4,
+      "time_limit": "24:00:00",
+      "requeue": false,
+      "maximum_allocated_core_hours": 96,
+      "imports": "one isolated exec/qualified private import and actual package/CPP/newIDAS/private dependency mapping gate beforeintegration",
+      "batch_attempts": 1,
+      "maximum_steps": 4,
+      "protocol_attempts": 0,
+      "M": 0,
+      "native_compilations_or_installs": 0,
+      "training": 0,
+      "retry_or_replacement": 0,
+      "source": "39394acceptedbatch10->wholebatch11,not failedREST2 returnedrow",
+      "preserved": "original installed API/36options0.33,originalOCP,prior/11D/7D/hidden state/mesh/rtol1e-7atol1e-12/volume1e-11Li2e-9 gates",
+      "capture": "originalSolverError then samecall mainerror snapshot and original bounded y/yp;no extra solve/equation eval",
+      "production_solver_switch_authorized": false
+    },
+    "scientific_limits": [
+      "no actual private import/mapping/model/integration in this code phase",
+      "private backend can differ in outcome/flag/time from public39400",
+      "snapshot ranks local numerical error contribution,not physical rootcause or publicwheel equivalence",
+      "no snapshot/unsupported/native-outer orcall mismatch explicitly unavailable",
+      "acceptance releases no fulltail/M"
+    ],
+    "retention": {
+      "new_directory": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/failure_context/native_error_test",
+      "contents": "README only;no job outputs",
+      "code_tests": "retained active",
+      "C_CPP_artifacts": "existing only,no rebuild/copy/installation",
+      "historical39400_and39394": "retained unchanged",
+      "temporary_probe": "removed;unapproved output absent",
+      "user_root_compression_and_codex_config_deletion": "preserved unstaged",
+      "unrelated_claude": "untouched"
     }
   }
 }

@@ -300,3 +300,9 @@ bridge/boundary要求显式模型V_Li；forward与旧transport调用者均传入
 [39400报告](positive_current_tail/failure_context/39400/README.md)登记c10/4CPU、FAILED/1:0、5秒，预算关闭。前三步数组与39394逐元素相同，REST2仍IDA_ERR_FAIL；同点返回y/yp各180全finite，t_last2929.80983 s。末8返回采样最小1ULP，未读取内部h；−3为public C++ Solution.flag，非独立确认的nativeIDASolve身份。177项关闭回归/文档及真实CLI拒绝通过，0接受态/整段RPT/M。
 
 [返回行审计](positive_current_tail/failure_context/39400/returned_row_audit.json)只读保存值/数值metadata，不计算DFN方程、加权误差或物理通过。现存39302CPP+39359IDAS观察器可在被拒绝主误差测试/Restore前记录ee/ewt/id/ck/time/h/order及call身份；c10所需文件与已登记CPP覆盖路径已只读核SHA，尚未导入。复用代码准备将明确私有GNU9/MKL和publicwheel非二进制/数值等价，不预称公版失败必现或根因；新实际运行仍须独立预算。
+
+## 固定batch11既有原生误差观察接线（7fcd017就绪，未执行）
+
+[阶段入口](positive_current_tail/failure_context/native_error_test/README.md)将已构建39302CPP/39359IDAS绑定到同一39394接受batch10→11来源，独立`rpt_native_error_test`门关闭；同原模型/36选项/OCP/体积账/守恒门，不编译、不安装、不切生产。私有GNU9/MKL不声明public39400数值等价或失败必现。
+
+先RED后GREEN，最终204项CLI/原生误差reader/文档检查、语法/Slurm和c10文件/JSON/环境预检通过；私有16文件+10外部依赖、既有node/pp CPP覆盖SHA匹配。旧build节点sysstd路径缺失由已登记node/pp覆盖规则处理；实际当前private加载映射未验证。此阶段0privateimport/DFN/IC/积分，原生EE/EWT/h/call身份仍待新独立数值预算，见[统一准备记录](native_error_test_readiness.json)。
