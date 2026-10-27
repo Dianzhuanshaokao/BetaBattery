@@ -1421,6 +1421,85 @@
       },
       "constant_ocp_evaluation": "original",
       "state_dependent_ocp_evaluation": "stable_equivalent_candidate"
+    },
+    "corrected_trial_observer": {
+      "purpose": "cell_1_negative_current_corrected_trial_observer",
+      "method_approved": true,
+      "method_authorization": {
+        "source": "Explicit user approval call_a43d8e0b554c4586944074054fd76b32,2026-10-27 Asia/Shanghai",
+        "scope": "Only C-private bounded read-only corrected-trial y/yp capture at existing main-state LTE reject point before retry,paired with existing error snapshot and same solve_call_id;EndSolve must allow actual native0/outerCPP-3. Preserve CPP/public ABI/model/prior/state/solver/tolerances/grid/physical gates;no state/time repair,no failedNewton-state claim. Patch/reader/component development only;0 compilation/actualDFN construction or evaluation/IC/integration/training. Later execution and equation audits require independent approval."
+      },
+      "execution_approved": false,
+      "authorization": null,
+      "budget_consumed": false,
+      "patch": "src/degradation/joule_mj1_idas_nonlinear_diagnostic.patch",
+      "base_error_test_patch": "src/degradation/joule_mj1_idas_error_test.patch",
+      "reader": "src/degradation/joule_mj1_idas_error_test.py",
+      "reference_native_run": "39408",
+      "source_checkpoint_run": "39394",
+      "source_batch_index": 10,
+      "diagnostic_batch_index": 11,
+      "original_OCP_required": true,
+      "maximum_state_count": 512,
+      "maximum_record_bytes": 131072,
+      "opt_in_environment": "BETABATTERY_IDAS_ERROR_TRIAL_PATH",
+      "semantics": "nls_converged_lte_rejected_corrected_trial",
+      "record_policy": "single bounded current-call record;no stale-call acceptance or unbounded accumulation;read only after originalSolverError",
+      "implementation_status": "component_and_C_only_build_entry_ready_uncompiled",
+      "compilation_or_runtime_verified": false,
+      "base_build_manifest": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/build_manifest.json",
+      "base_build_manifest_sha256": "9bbdc1f22afddf2d7ac853f815ced23a715bdfbbac57e6188cec2f499db7d7fb",
+      "base_idas_library": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/prefix/lib/libsundials_idas.so.6.3.0",
+      "base_idas_library_sha256": "0771873ec45b078884a35e21c4eb5ed613c1e0cd46ea873260543514efabb2ec",
+      "resources": {
+        "partition": "CPUcompute",
+        "node": "c10",
+        "cpus": 4,
+        "time_limit": "04:00:00",
+        "requeue": false
+      },
+      "execution_scope": {
+        "source_exports": 1,
+        "base_patch_applications": 1,
+        "observer_patch_applications": 1,
+        "configures": 1,
+        "build_targets": 1,
+        "target": "sundials_idas_shared",
+        "required_C_dependencies": true,
+        "cpp_builds": 0,
+        "suitesparse_builds": 0,
+        "imports": 0,
+        "DFN": 0,
+        "IC_integrations": 0,
+        "training": 0,
+        "retry_or_replacement": 0
+      },
+      "base_error_test_patch_sha256": "6229d5c68d77cd95c296be98e758415d1e88449830d35db35e81241448fbf89a",
+      "source_files": {
+        "src/idas/idas.c": {
+          "base_sha256": "57b5feee21c76ce87301660354f8b62220e5c541521e76507d923da5e8210230",
+          "patched_sha256": "67d4b4ab7053e016ce61653b2e81e90a77d852efb4cfea74a06b6ff72309bedd"
+        },
+        "src/idas/idas_impl.h": {
+          "base_sha256": "6f8ab1ef48196d7004cef411c334f634fbe74982d701127f818166e948d777ed",
+          "patched_sha256": "fd94ed7804b9f5d0d54d6bf2e486074e79af9ce341f35cdb7787c1d405e8bcae"
+        },
+        "src/idas/idas_io.c": {
+          "base_sha256": "5683b44ce039ea353abc4c3c5058c3e8ef36fba29fd48af74ec0816f8223456c",
+          "patched_sha256": "c339f0f3ea098ebb94d4371b7500200924ef78ffd046b6b83cdf564526d12a5f"
+        },
+        "src/idas/idas_nls.c": {
+          "base_sha256": "3b6447807c5b94c1c921fc011cf7bb52e0af8f8c68b6b96c80c966f694e7de91",
+          "patched_sha256": "74e403f605de59e28f7a142eb5f17cd89754a5d2c3fe757af8efa3c86288f68e"
+        }
+      },
+      "patch_sha256": "1ae51fa6668f7f5ead86706379b40f81503c8b2981bde7746269e83f170acccc",
+      "entry_source_sha256": {
+        "scripts/joule_mj1_native_error_test_build.py": "e14f22cbe3fb5f12908c1683197f11bc1357b6e24d3a9cb0225d8b8949f4ee7f",
+        "slurm/joule_mj1_native_error_test_build.sbatch": "2d3d3c68c2a6c24beaba93303d8c5bb73051f3116224f6e61c3d3817bde8cac4",
+        "src/degradation/joule_mj1_idas_error_test.py": "b81b3e1c064b21d7d86f631675247cb9afd959ec3da2687c6c292e9ccaaa49df",
+        "src/degradation/joule_mj1_idaklu_diagnostic.py": "b28f8a36bd9fe9011fb0fe4e29242f4e81dc9a80272be1e12e137ded8bc21432"
+      }
     }
   }
 }

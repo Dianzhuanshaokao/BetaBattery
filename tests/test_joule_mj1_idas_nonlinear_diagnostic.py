@@ -637,13 +637,18 @@ def test_c_producer_patch_preserves_public_interface_and_solver_state():
         for left, right in re.findall(r"^diff --git a/(\S+) b/(\S+)$", patch, re.M)
         if left == right
     }
-    assert targets == {"src/idas/idas.c", "src/idas/idas_nls.c", "src/idas/idas_impl.h"}
+    assert targets == {
+        "src/idas/idas.c", "src/idas/idas_nls.c", "src/idas/idas_impl.h",
+        "src/idas/idas_io.c",
+    }
     assert "include/idas/idas.h" not in patch
     added = "\n".join(line[1:] for line in patch.splitlines()
         if line.startswith("+") and not line.startswith("+++"))
     mem_writes = set(re.findall(r"IDA_mem->(\w+)\s*(?:=(?!=)|\+=|-=|\+\+|--)", added))
     assert mem_writes <= {"ida_nls_rate_rejection"}
-    assert "memset(" not in added
+    # The new observer resets only its private pending copy, never solver state.
+    assert re.findall(r"memset\(\s*([^,]+),", added) == ["trial"]
+    assert "IDAErrorTrialSnapshot* trial = &IDA_mem->ida_error_trial_snapshot;" in added
     assert "IDASolve(" not in added and "IDACalcIC(" not in added
 
 

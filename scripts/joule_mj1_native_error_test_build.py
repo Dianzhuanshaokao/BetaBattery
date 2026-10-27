@@ -1,8 +1,8 @@
-"""Export pinned sources and build the isolated IDAS observer extension.
+"""Build isolated IDAS observers under separate, source-bound contracts.
 
-The command requires a separately approved build contract and CPUcompute job.
-It writes only to a new output directory, never installs into ``pp``, and makes
-one import/property check without calling a solver or constructing a DFN.
+The existing extension modes retain their import/property checks. The
+corrected-trial mode builds only the private IDAS C target and checks its
+public exports; it performs no import, solver call, or DFN construction.
 """
 
 from __future__ import annotations
@@ -54,6 +54,26 @@ NONLINEAR_SOURCE_SHA_PATHS = {
     "diagnostic_source_sha256": "scripts/joule_mj1_7d_rpt_diagnostic.py",
     "slurm_source_sha256": "slurm/joule_mj1_native_error_test_build.sbatch",
 }
+CORRECTED_TRIAL_BUILD_PURPOSE = "cell_1_negative_current_corrected_trial_observer"
+CORRECTED_TRIAL_BUILD_RESOURCES = dict(
+    partition="CPUcompute", node="c10", cpus=4, time_limit="04:00:00", requeue=False,
+)
+CORRECTED_TRIAL_BUILD_SCOPE = dict(
+    source_exports=1, base_patch_applications=1, observer_patch_applications=1,
+    configures=1, build_targets=1, target="sundials_idas_shared",
+    required_C_dependencies=True, cpp_builds=0, suitesparse_builds=0, imports=0,
+    DFN=0, IC_integrations=0, training=0, retry_or_replacement=0,
+)
+CORRECTED_TRIAL_SOURCE_FILES = (
+    "src/idas/idas.c", "src/idas/idas_impl.h", "src/idas/idas_io.c", "src/idas/idas_nls.c",
+)
+CORRECTED_TRIAL_ENTRY_SOURCES = (
+    "scripts/joule_mj1_native_error_test_build.py",
+    "slurm/joule_mj1_native_error_test_build.sbatch",
+    "src/degradation/joule_mj1_idas_error_test.py",
+    "src/degradation/joule_mj1_idaklu_diagnostic.py",
+)
+CORRECTED_TRIAL_RECORD_MARKER = b"BETABATTERY_IDAS_ERROR_TRIAL_PATH"
 PATCHED_SOURCE_BLOBS = (
     ("pybammsolvers", "src/pybammsolvers/idaklu.cpp"),
     ("pybammsolvers", "src/pybammsolvers/idaklu_source/IDAKLUSolverOpenMP.inl"),
@@ -755,6 +775,181 @@ def _nonlinear_diagnostic_inputs(config: dict, config_path: Path | None = None) 
     if on_disk != config:
         raise ValueError("nonlinear diagnostic in-memory contract differs from its source JSON")
     return _verify_nonlinear_inputs(config, diagnostic, config_path)
+
+
+def _corrected_trial_build_contract(config: dict) -> dict:
+    """Validate the independent C-only build authorization before input access."""
+    if config.get("purpose") != "cell_1_native_error_test_observer_build":
+        raise ValueError("corrected-trial build requires the registered native observer contract")
+    candidate = config.get("positive_current_candidate")
+    diagnostic = candidate.get("corrected_trial_observer") if isinstance(candidate, dict) else None
+    if not isinstance(diagnostic, dict):
+        raise ValueError("corrected_trial_observer contract is missing")
+    if diagnostic.get("purpose") != CORRECTED_TRIAL_BUILD_PURPOSE:
+        raise ValueError("corrected-trial build purpose differs")
+    if diagnostic.get("method_approved") is not True:
+        raise ValueError("corrected-trial observer method approval is missing")
+    method = diagnostic.get("method_authorization")
+    if not isinstance(method, dict) or any(
+        type(method.get(key)) is not str or not method[key].strip() for key in ("source", "scope")
+    ):
+        raise ValueError("corrected-trial method authorization requires source and scope")
+    if diagnostic.get("execution_approved") is not True:
+        raise ValueError("corrected-trial C-only build execution_approved requires separate authorization")
+    authorization = diagnostic.get("authorization")
+    if not isinstance(authorization, dict) or any(
+        type(authorization.get(key)) is not str or not authorization[key].strip()
+        for key in ("source", "scope")
+    ):
+        raise ValueError("corrected-trial C-only build authorization requires source and scope")
+    if diagnostic.get("budget_consumed") is not False:
+        raise ValueError("corrected-trial C-only build budget is consumed")
+    if diagnostic.get("resources") != CORRECTED_TRIAL_BUILD_RESOURCES:
+        raise ValueError("corrected-trial C-only build resources differ from the approved c10 scope")
+    if diagnostic.get("execution_scope") != CORRECTED_TRIAL_BUILD_SCOPE:
+        raise ValueError("corrected-trial C-only build scope differs from the registered C-only build")
+    if (diagnostic.get("patch") != NONLINEAR_PATCH_PATH
+            or diagnostic.get("base_error_test_patch") != PATCH_PATH
+            or diagnostic.get("reader") != "src/degradation/joule_mj1_idas_error_test.py"):
+        raise ValueError("corrected-trial patch or reader path differs")
+    if config.get("source_commits") != SOURCE_COMMITS:
+        raise ValueError("corrected-trial source commits differ from the frozen build contract")
+    for key in ("base_build_manifest", "base_idas_library", "patch", "base_error_test_patch"):
+        path = Path(diagnostic.get(key, ""))
+        if path.is_absolute() or ".." in path.parts or not path.parts:
+            raise ValueError(f"corrected-trial {key} must be project-relative")
+    for key in ("patch_sha256", "base_error_test_patch_sha256", "base_build_manifest_sha256",
+                "base_idas_library_sha256"):
+        value = diagnostic.get(key)
+        if type(value) is not str or re.fullmatch(r"[0-9a-f]{64}", value) is None:
+            raise ValueError(f"corrected-trial {key} must be a lowercase SHA-256 digest")
+    source_files = diagnostic.get("source_files")
+    if not isinstance(source_files, dict) or set(source_files) != set(CORRECTED_TRIAL_SOURCE_FILES):
+        raise ValueError("corrected-trial source_files must bind exactly the four private IDAS files")
+    for relative, row in source_files.items():
+        if not isinstance(row, dict) or set(row) != {"base_sha256", "patched_sha256"}:
+            raise ValueError(f"corrected-trial source_files hash fields differ: {relative}")
+        for digest in row.values():
+            if type(digest) is not str or re.fullmatch(r"[0-9a-f]{64}", digest) is None:
+                raise ValueError(f"corrected-trial source_files digest is invalid: {relative}")
+    entry_sources = diagnostic.get("entry_source_sha256")
+    if not isinstance(entry_sources, dict) or set(entry_sources) != set(CORRECTED_TRIAL_ENTRY_SOURCES):
+        raise ValueError("corrected-trial entry_source_sha256 must bind the four registered entry/read files")
+    for relative, digest in entry_sources.items():
+        path = Path(relative)
+        if (path.is_absolute() or ".." in path.parts or not path.parts
+                or type(digest) is not str or re.fullmatch(r"[0-9a-f]{64}", digest) is None):
+            raise ValueError(f"corrected-trial entry source binding is invalid: {relative}")
+    return diagnostic
+
+
+def _verify_corrected_trial_source_hashes(root: Path, diagnostic: dict, phase: str) -> dict:
+    if phase not in ("base", "patched"):
+        raise ValueError("corrected-trial source phase must be base or patched")
+    digests = {}
+    for relative in CORRECTED_TRIAL_SOURCE_FILES:
+        expected = diagnostic["source_files"][relative][f"{phase}_sha256"]
+        path = (root / relative).resolve(strict=True)
+        if not path.is_relative_to(root.resolve(strict=True)) or _file_sha256(path) != expected:
+            raise ValueError(f"corrected-trial {phase} source SHA differs: {relative}")
+        digests[relative] = expected
+    return digests
+
+
+def _corrected_trial_build_inputs(config: dict, diagnostic: dict, config_path: Path) -> dict:
+    """Verify only the frozen base build, its C IDAS inputs, and tool hashes."""
+    project = PROJECT_ROOT.resolve(strict=True)
+    config_path = Path(config_path).expanduser().resolve(strict=True)
+    if not config_path.is_relative_to(project) or _read_config(config_path) != config:
+        raise ValueError("corrected-trial build in-memory contract differs from its project JSON")
+    manifest_path = _project_file(project, diagnostic["base_build_manifest"])
+    if _file_sha256(manifest_path) != diagnostic["base_build_manifest_sha256"]:
+        raise ValueError("corrected-trial base 39302 build manifest SHA differs")
+    base_manifest = _read_config(manifest_path)
+    if (base_manifest.get("purpose") != "cell_1_native_error_test_observer_build"
+            or base_manifest.get("status") != "built_and_property_checked"
+            or base_manifest.get("source_commits") != SOURCE_COMMITS
+            or base_manifest.get("patch_sha256") != diagnostic["base_error_test_patch_sha256"]):
+        raise ValueError("corrected-trial base build is not the frozen 39302 LTE observer build")
+    if (base_manifest.get("solver_api_called") is not False
+            or base_manifest.get("dfn_builds_or_solves") != 0
+            or base_manifest.get("integrations_or_ic_solves") != 0
+            or base_manifest.get("training_runs") != 0
+            or base_manifest.get("installed_into_pp") is not False):
+        raise ValueError("corrected-trial base build qualification differs")
+    if config.get("patch") != diagnostic["base_error_test_patch"]:
+        raise ValueError("corrected-trial base LTE patch differs from the frozen build patch")
+    base_patch = _project_file(project, diagnostic["base_error_test_patch"])
+    observer_patch = _project_file(project, diagnostic["patch"])
+    if _file_sha256(base_patch) != diagnostic["base_error_test_patch_sha256"]:
+        raise ValueError("corrected-trial base LTE patch SHA differs")
+    if _file_sha256(observer_patch) != diagnostic["patch_sha256"]:
+        raise ValueError("corrected-trial observer patch SHA differs")
+    patch_paths = re.findall(r"^diff --git a/(\S+) b/(\S+)$",
+                             observer_patch.read_text(encoding="utf-8"), re.MULTILINE)
+    expected_patch_paths = {(relative, relative) for relative in CORRECTED_TRIAL_SOURCE_FILES}
+    if len(patch_paths) != len(expected_patch_paths) or set(patch_paths) != expected_patch_paths:
+        raise ValueError("corrected-trial observer patch must change exactly the four private IDAS files")
+
+    source_tree = (manifest_path.parent / "source/sundials").resolve(strict=True)
+    if not source_tree.is_relative_to(project):
+        raise ValueError("corrected-trial base SUNDIALS source must remain inside the project")
+    base_source_sha = _verify_corrected_trial_source_hashes(source_tree, diagnostic, "base")
+    base_idas = _project_file(project, diagnostic["base_idas_library"])
+    if _file_sha256(base_idas) != diagnostic["base_idas_library_sha256"]:
+        raise ValueError("corrected-trial reference 39359 IDAS library SHA differs")
+
+    for relative, expected in diagnostic["entry_source_sha256"].items():
+        path = _project_file(project, relative)
+        if _file_sha256(path) != expected:
+            raise ValueError(f"corrected-trial entry source SHA differs: {relative}")
+
+    archive_sha = base_manifest.get("source_archive_sha256", {}).get("sundials")
+    if type(archive_sha) is not str or re.fullmatch(r"[0-9a-f]{64}", archive_sha) is None:
+        raise ValueError("corrected-trial base manifest omits its SUNDIALS source archive SHA")
+    command_rows = base_manifest.get("commands", [])
+    sundials_configures = [row.get("argv", []) for row in command_rows
+        if "-S" in row.get("argv", []) and "-B" in row.get("argv", [])
+        and Path(row["argv"][row["argv"].index("-S") + 1]).resolve()
+            == (manifest_path.parent / "source/sundials").resolve()]
+    if len(sundials_configures) != 1:
+        raise ValueError("corrected-trial base manifest must record one SUNDIALS configure command")
+    tools_row = base_manifest.get("tools", {})
+
+    def registered_tool(name: str, row: dict, *, executable: bool = True) -> Path:
+        path = Path(row.get("path", "")).resolve(strict=True)
+        if (not path.is_file() or not os.access(path, os.X_OK if executable else os.R_OK)
+                or _file_sha256(path) != row.get("sha256")):
+            raise ValueError(f"corrected-trial registered {name} tool differs")
+        return path
+
+    cmake = registered_tool("CMake", tools_row.get("cmake", {}))
+    ninja = registered_tool("Ninja", tools_row.get("ninja", {}))
+    cc = registered_tool("C compiler", tools_row.get("compilers", {}).get("cc", {}))
+    cxx = registered_tool("C++ configure compiler", tools_row.get("compilers", {}).get("cxx", {}))
+    readelf = registered_tool("readelf", tools_row.get("readelf", {}))
+    lapack = registered_tool("MKL LAPACK", tools_row.get("lapack_probe_library", {}), executable=False)
+    archive_commands = [row.get("argv", []) for row in command_rows
+        if "archive" in row.get("argv", []) and "--format=tar" in row.get("argv", [])
+        and f"--prefix=sundials/" in row.get("argv", [])]
+    if (len(archive_commands) != 1 or archive_commands[0][-1] != SOURCE_COMMITS["sundials"]
+            or not Path(archive_commands[0][0]).is_absolute()):
+        raise ValueError("corrected-trial base manifest must bind one pinned SUNDIALS archive command")
+    git = Path(archive_commands[0][0]).resolve(strict=True)
+    if not git.is_file() or not os.access(git, os.X_OK):
+        raise ValueError("corrected-trial pinned git executable is unavailable")
+    tools = {
+        "git": git, "cmake": cmake, "ninja": ninja, "cc": cc, "cxx": cxx,
+        "readelf": readelf, "lapack_probe_library": lapack,
+    }
+    return {
+        "project": project, "config_sha256": _file_sha256(config_path),
+        "manifest_path": manifest_path, "manifest_root": manifest_path.parent,
+        "base_manifest": base_manifest, "base_idas": base_idas,
+        "base_error_test_patch": base_patch, "observer_patch": observer_patch,
+        "source_archive_sha256": archive_sha, "base_source_sha256": base_source_sha,
+        "tools": tools, "tool_records": [],
+    }
 
 
 def _verify_native_inputs(config: dict, diagnostic: dict) -> dict:
@@ -1635,6 +1830,214 @@ def _main_nonlinear_diagnostic(args, config: dict, config_path: Path) -> int:
     return 0
 
 
+def _main_corrected_trial_build(args, config: dict, config_path: Path) -> int:
+    """Build only the private IDAS C observer; never import or enter an RPT call."""
+    diagnostic = _corrected_trial_build_contract(config)
+    job = _slurm_job(diagnostic, required_node="c10")
+    inputs = _corrected_trial_build_inputs(config, diagnostic, config_path)
+    if not args.sundials_root:
+        raise ValueError("corrected-trial build requires explicit --sundials-root")
+    sundials_root = Path(args.sundials_root).expanduser().resolve(strict=True)
+    if not sundials_root.is_dir():
+        raise ValueError("--sundials-root must point to the caller-provided SUNDIALS git repository")
+    output = Path(args.output_dir).expanduser().resolve()
+    if output.exists():
+        raise ValueError(f"output directory already exists; refusing overwrite: {output}")
+    if output == inputs["manifest_root"] or output.is_relative_to(inputs["manifest_root"]):
+        raise ValueError("corrected-trial output must be outside the frozen 39302 base build")
+
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.mkdir(parents=True, exist_ok=False)
+    source, build, prefix, logs = (output / "source", output / "build", output / "prefix", output / "logs")
+    for directory in (source, build, prefix, logs):
+        directory.mkdir(parents=True, exist_ok=True)
+    (output / "README.md").write_text(
+        "# Isolated IDAS corrected-trial C build\n\n"
+        "This output contains one pinned SUNDIALS IDAS C target build and its static public-export audit. "
+        "It does not build or import the pybammsolvers extension, install into the project environment, "
+        "run IDASolve, construct a DFN, solve an initial condition, integrate a model, or train. "
+        "A successful static export comparison does not establish runtime ABI or numerical equivalence.\n",
+        encoding="utf-8",
+    )
+
+    records = inputs["tool_records"]
+    sun_root = source / "sundials"
+    sun_root.mkdir()
+    archive_dir = output / ".archives"
+    archive_dir.mkdir()
+    archive_sha = _archive(
+        sundials_root, SOURCE_COMMITS["sundials"], "sundials/", source,
+        archive_dir, inputs["tools"]["git"], records,
+    )
+    archive_dir.rmdir()
+    if archive_sha != inputs["source_archive_sha256"]:
+        raise ValueError("corrected-trial SUNDIALS archive SHA differs from the frozen base")
+    pristine_sources = inputs["base_manifest"].get("source_blob_sha256", {})
+    for relative in CORRECTED_TRIAL_SOURCE_FILES:
+        expected = pristine_sources.get(f"sundials:{relative}")
+        if relative == "src/idas/idas_nls.c":
+            # The 39302 source-blob inventory records only files changed by the
+            # base LTE patch; that patch does not touch IDAS nonlinear source.
+            expected = diagnostic["source_files"][relative]["base_sha256"]
+        source_path = (sun_root / relative).resolve(strict=True)
+        if (not isinstance(expected, str) or not source_path.is_relative_to(sun_root.resolve())
+                or _file_sha256(source_path) != expected):
+            raise ValueError(f"corrected-trial pristine SUNDIALS source SHA differs: {relative}")
+
+    base_patch, base_paths = _sundials_patch_only(
+        inputs["base_error_test_patch"], logs / "base-error-test-sundials.patch",
+    )
+    _log([str(inputs["tools"]["git"]), "apply", "--unsafe-paths", "--directory", str(sun_root),
+          str(base_patch)], inputs["project"], logs / "base-error-test-patch.log", records)
+    base_source_sha = _verify_corrected_trial_source_hashes(sun_root, diagnostic, "base")
+    observer_paths = re.findall(
+        r"^diff --git a/(\S+) b/(\S+)$",
+        inputs["observer_patch"].read_text(encoding="utf-8"), re.MULTILINE,
+    )
+    expected_patch_paths = {(relative, relative) for relative in CORRECTED_TRIAL_SOURCE_FILES}
+    if len(observer_paths) != len(expected_patch_paths) or set(observer_paths) != expected_patch_paths:
+        raise ValueError("corrected-trial patch must change exactly the four private IDAS files")
+    _log([str(inputs["tools"]["git"]), "apply", "--unsafe-paths", "--directory", str(sun_root),
+          str(inputs["observer_patch"])], inputs["project"],
+         logs / "corrected-trial-observer-patch.log", records)
+    patched_source_sha = _verify_corrected_trial_source_hashes(sun_root, diagnostic, "patched")
+
+    old_prefix = inputs["manifest_root"] / "prefix"
+    build_env = os.environ.copy()
+    build_env.pop("LD_DEBUG", None)
+    old_ld_path = build_env.get("LD_LIBRARY_PATH")
+    build_env["LD_LIBRARY_PATH"] = os.pathsep.join(
+        [str(old_prefix / "lib")] + ([old_ld_path] if old_ld_path else [])
+    )
+    cmake_command = _registered_sundials_configure(
+        inputs["base_manifest"], inputs["manifest_root"],
+        {"cmake": inputs["tools"]["cmake"]}, sun_root, build / "sundials", prefix,
+    )
+    _log(cmake_command, output, logs / "sundials-configure.log", records, build_env)
+    build_command = [str(inputs["tools"]["cmake"]), "--build", str(build / "sundials"),
+                     "--target", "sundials_idas_shared", "--parallel", "4"]
+    _log(build_command, output, logs / "sundials-idas-build.log", records, build_env)
+
+    candidates = [path for path in (build / "sundials").rglob("libsundials_idas.so.6.3.0")
+                  if path.is_file()]
+    if len(candidates) != 1:
+        raise RuntimeError(f"expected one new libsundials_idas.so.6.3.0, found {len(candidates)}")
+    candidate = candidates[0].resolve(strict=True)
+    candidate_sha = _file_sha256(candidate)
+    marker_present = CORRECTED_TRIAL_RECORD_MARKER in candidate.read_bytes()
+    reference_readelf = _readelf_dynsyms(
+        inputs["tools"]["readelf"], inputs["base_idas"], logs / "reference-idas-dynsym.log", records,
+    )
+    candidate_readelf = _readelf_dynsyms(
+        inputs["tools"]["readelf"], candidate, logs / "candidate-idas-dynsym.log", records,
+    )
+    reference_exports = _public_defined_exports(_parse_dynsyms(reference_readelf["output"]))
+    candidate_exports = _public_defined_exports(_parse_dynsyms(candidate_readelf["output"]))
+    static_accepted = (
+        reference_readelf["returncode"] == 0 and candidate_readelf["returncode"] == 0
+        and reference_exports == candidate_exports and marker_present
+    )
+    static_audit_path = logs / "static_public_export_audit.json"
+    static_audit = {
+        "schema_version": 1,
+        "status": "accepted" if static_accepted else "rejected",
+        "accepted": static_accepted,
+        "marker": CORRECTED_TRIAL_RECORD_MARKER.decode("ascii"),
+        "marker_present": marker_present,
+        "reference_library": {
+            "path": str(inputs["base_idas"]), "sha256": _file_sha256(inputs["base_idas"]),
+        },
+        "candidate_library": {"path": str(candidate), "sha256": candidate_sha},
+        "reference_readelf": {key: reference_readelf[key] for key in ("command", "log", "returncode")},
+        "candidate_readelf": {key: candidate_readelf[key] for key in ("command", "log", "returncode")},
+        "reference_public_defined_exports": reference_exports,
+        "candidate_public_defined_exports": candidate_exports,
+        "issue": None if static_accepted else "IDAS public exports or corrected-trial marker differ",
+        "runtime_abi_claimed": False,
+        "numerical_equivalence_claimed": False,
+        "solver_api_called": False,
+        "physical_acceptance": False,
+    }
+    _write_json(static_audit_path, static_audit)
+    if not static_accepted:
+        raise RuntimeError("corrected-trial IDAS static public-export audit failed")
+
+    lib_dir = prefix / "lib"
+    lib_dir.mkdir(parents=True, exist_ok=True)
+    published = lib_dir / "libsundials_idas.so.6.3.0"
+    shutil.copy2(candidate, published)
+    soname_link = lib_dir / "libsundials_idas.so.6"
+    soname_link.symlink_to(published.name)
+    if _file_sha256(published) != candidate_sha:
+        raise ValueError("published corrected-trial IDAS library SHA differs from the build target")
+
+    manifest_path = output / "build_manifest.json"
+    manifest = {
+        "schema_version": 1,
+        "purpose": "cell_1_negative_current_corrected_trial_c_only_build",
+        "status": "built_static_exports_matched",
+        "contract_sha256": inputs["config_sha256"],
+        "observer_contract_sha256": _canonical_sha256(diagnostic),
+        "slurm": job,
+        "base_build_manifest": {
+            "path": str(inputs["manifest_path"]),
+            "sha256": diagnostic["base_build_manifest_sha256"],
+        },
+        "base_idas_library": {
+            "path": str(inputs["base_idas"]),
+            "sha256": diagnostic["base_idas_library_sha256"],
+            "source_run": "39359",
+            "use": "static public-export reference only",
+        },
+        "source_commits": SOURCE_COMMITS,
+        "source_archive": {"commit": SOURCE_COMMITS["sundials"], "sha256": archive_sha,
+                           "source": str(sun_root)},
+        "patches": {
+            "base_error_test_patch": str(inputs["base_error_test_patch"]),
+            "base_error_test_patch_sha256": diagnostic["base_error_test_patch_sha256"],
+            "base_sundials_paths": base_paths,
+            "corrected_trial_patch": str(inputs["observer_patch"]),
+            "corrected_trial_patch_sha256": diagnostic["patch_sha256"],
+            "corrected_trial_paths": list(CORRECTED_TRIAL_SOURCE_FILES),
+        },
+        "source_files": {
+            relative: {"base_sha256": base_source_sha[relative],
+                       "patched_sha256": patched_source_sha[relative]}
+            for relative in CORRECTED_TRIAL_SOURCE_FILES
+        },
+        "entry_source_sha256": diagnostic["entry_source_sha256"],
+        "tools": {
+            name: {"path": str(path), "sha256": _file_sha256(path)}
+            for name, path in inputs["tools"].items() if name != "git"
+        },
+        "commands": records,
+        "source_tree": str(sun_root),
+        "build_tree": str(build / "sundials"),
+        "candidate_library": {"path": str(candidate), "sha256": candidate_sha},
+        "published_library": {
+            "path": str(published), "sha256": candidate_sha,
+            "soname": "libsundials_idas.so.6", "soname_link": str(soname_link),
+        },
+        "static_public_export_audit": {
+            "path": str(static_audit_path), "sha256": _file_sha256(static_audit_path),
+            "accepted": True,
+        },
+        "scope": dict(diagnostic["execution_scope"]),
+        "qualification": {
+            "target": "sundials_idas_shared",
+            "cpp_builds": 0, "suitesparse_builds": 0,
+            "imports": 0, "idasolve_calls": 0, "ic_solves": 0,
+            "dfn_builds_or_solves": 0, "integrations": 0, "training": 0,
+            "installed_into_pp": False,
+            "runtime_abi_equivalence_verified": False,
+            "numerical_equivalence_verified": False,
+            "physical_acceptance": False,
+        },
+    }
+    _write_json(manifest_path, manifest)
+    return 0
+
+
 def _main_build(args, config: dict) -> None:
     job = _slurm_job(config)
     output = Path(args.output_dir).expanduser().resolve()
@@ -1907,6 +2310,7 @@ def _parser() -> argparse.ArgumentParser:
     mode.add_argument("--import-diagnostic", action="store_true")
     mode.add_argument("--native-backtrace", action="store_true")
     mode.add_argument("--nonlinear-diagnostic", action="store_true")
+    mode.add_argument("--corrected-trial-build", action="store_true")
     parser.add_argument("--pybammsolvers-root")
     parser.add_argument("--sundials-root")
     parser.add_argument("--suitesparse-root")
@@ -1932,6 +2336,9 @@ def main(argv: list[str] | None = None) -> int:
             parser.error("nonlinear diagnostic mode requires --sundials-root")
         config = _read_config(config_path)
         return _main_nonlinear_diagnostic(args, config, config_path)
+    if args.corrected_trial_build:
+        config = _read_config(config_path)
+        return _main_corrected_trial_build(args, config, config_path)
     missing = [name for name in ("pybammsolvers_root", "sundials_root", "suitesparse_root",
                                   "cmake", "ninja", "pybind11_dir") if not getattr(args, name)]
     if missing:

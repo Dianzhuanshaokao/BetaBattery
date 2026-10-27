@@ -29,7 +29,7 @@ export MKL_NUM_THREADS=1
 export OPENBLAS_NUM_THREADS=1
 
 if [[ $# -lt 2 || $# -gt 3 ]]; then
-    echo "usage: sbatch [--time=24:00:00 --nodelist=c10] slurm/joule_mj1_native_error_test_build.sbatch CONFIG OUTPUT_ROOT [build|import_diagnostic|native_backtrace|nonlinear_diagnostic]" >&2
+    echo "usage: sbatch --nodelist=c10 slurm/joule_mj1_native_error_test_build.sbatch CONFIG OUTPUT_ROOT [build|import_diagnostic|native_backtrace|nonlinear_diagnostic|corrected_trial_build]" >&2
     exit 2
 fi
 
@@ -56,6 +56,10 @@ case "${3:-build}" in
     nonlinear_diagnostic)
         tool_root="${BETABATTERY_NATIVE_TOOLS:-scratch/native_error_test_tools}"
         args+=(--nonlinear-diagnostic --sundials-root "$tool_root/sources/sundials")
+        ;;
+    corrected_trial_build)
+        tool_root="${BETABATTERY_NATIVE_TOOLS:-scratch/native_error_test_tools}"
+        args+=(--corrected-trial-build --sundials-root "$tool_root/sources/sundials")
         ;;
     *)
         echo "unsupported native observer phase: $3" >&2

@@ -1501,3 +1501,277 @@ def test_rate_observer_private_source_hashes_reject_drift(tmp_path):
     (root / "src/idas/idas_nls.c").write_bytes(b"changed CTest")
     with pytest.raises(ValueError, match="idas_nls.c"):
         module._verify_rate_observer_sources(root, diagnostic, "base")
+
+
+@pytest.mark.parametrize(("execution_approved", "budget_consumed", "error"), [
+    (False, False, "execution_approved"), (True, True, "budget is consumed"),
+])
+def test_corrected_trial_build_refuses_closed_budget_before_slurm_or_inputs(
+    tmp_path, monkeypatch, execution_approved, budget_consumed, error
+):
+    contract = {
+        "purpose": "cell_1_native_error_test_observer_build",
+        "positive_current_candidate": {
+            "corrected_trial_observer": {
+                "purpose": "cell_1_negative_current_corrected_trial_observer",
+                "method_approved": True,
+                "method_authorization": {"source": "mock method approval", "scope": "patch development"},
+                "execution_approved": execution_approved,
+                "authorization": ({"source": "mock authorization", "scope": "mock only"}
+                                  if execution_approved else None),
+                "budget_consumed": budget_consumed,
+            },
+        },
+    }
+    config_path = tmp_path / "corrected_trial_contract.json"
+    config_path.write_text(json.dumps(contract), encoding="utf-8")
+    output = tmp_path / "should-not-exist"
+    monkeypatch.delenv("SLURM_JOB_ID", raising=False)
+    monkeypatch.setattr(module.subprocess, "run", lambda *a, **k: pytest.fail("subprocess before gate"))
+
+    with pytest.raises(ValueError, match=error):
+        module.main([
+            "--config", str(config_path), "--output-dir", str(output), "--corrected-trial-build",
+        ])
+
+    assert not output.exists()
+
+
+def _make_corrected_trial_build_tree(tmp_path: Path, *, execution_approved=True):
+    project = tmp_path / "project"
+    (project / "src/degradation").mkdir(parents=True)
+    (project / "slurm").mkdir()
+    (project / "scripts").mkdir()
+    (project / "configs").mkdir()
+    source_data = {}
+    for relative in module.CORRECTED_TRIAL_SOURCE_FILES:
+        pristine = f"pristine {relative}\n".encode()
+        base = (pristine if relative.endswith("idas_nls.c") else f"base {relative}\n".encode())
+        patched = f"patched {relative}\n".encode()
+        source_data[relative] = {
+            "pristine": pristine, "base": base, "patched": patched,
+        }
+
+    base_patch_path = project / module.PATCH_PATH
+    base_patch_path.parent.mkdir(parents=True, exist_ok=True)
+    base_patch_paths = (
+        "include/idas/idas.h", "src/idas/idas.c", "src/idas/idas_impl.h", "src/idas/idas_io.c",
+    )
+    base_patch_path.write_text("".join(
+        f"diff --git a/sundials/{relative} b/sundials/{relative}\n"
+        f"--- a/sundials/{relative}\n+++ b/sundials/{relative}\n"
+        for relative in base_patch_paths
+    ), encoding="utf-8")
+    observer_patch_path = project / module.NONLINEAR_PATCH_PATH
+    observer_patch_path.write_text("".join(
+        f"diff --git a/{relative} b/{relative}\n--- a/{relative}\n+++ b/{relative}\n"
+        for relative in module.CORRECTED_TRIAL_SOURCE_FILES
+    ), encoding="utf-8")
+
+    tools_root = tmp_path / "tools"
+    tool_paths = {}
+    for name in ("cmake", "ninja", "cc", "cxx", "readelf", "git"):
+        path = tools_root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(f"mock {name}".encode())
+        path.chmod(0o755)
+        tool_paths[name] = path
+    lapack = tools_root / "libmkl_gf_lp64.so"
+    lapack.write_bytes(b"mock MKL library")
+
+    manifest_path = project / "results/native_build/39302/build_manifest.json"
+    manifest_root = manifest_path.parent
+    base_source_root = manifest_root / "source/sundials"
+    base_build_root = manifest_root / "build/sundials"
+    base_prefix = manifest_root / "prefix"
+    base_source_sha = {}
+    pristine_sha = {}
+    for relative, row in source_data.items():
+        source_path = base_source_root / relative
+        source_path.parent.mkdir(parents=True, exist_ok=True)
+        source_path.write_bytes(row["base"])
+        base_source_sha[relative] = _sha(row["base"])
+        pristine_sha[f"sundials:{relative}"] = _sha(row["pristine"])
+
+    archive_sha = _sha(b"mock pinned SUNDIALS archive")
+    build_args = [
+        str(tool_paths["cmake"]), "-G", "Ninja",
+        f"-DCMAKE_MAKE_PROGRAM={tool_paths['ninja']}", "-S", str(base_source_root),
+        "-B", str(base_build_root), f"-DCMAKE_INSTALL_PREFIX={base_prefix}",
+        "-DCMAKE_INSTALL_LIBDIR=lib", "-DCMAKE_BUILD_TYPE=Release",
+        f"-DCMAKE_BUILD_RPATH={base_prefix / 'lib'}",
+        f"-DCMAKE_INSTALL_RPATH={base_prefix / 'lib'}",
+        f"-DCMAKE_C_COMPILER={tool_paths['cc']}",
+        f"-DCMAKE_CXX_COMPILER={tool_paths['cxx']}",
+        "-DSUNDIALS_INDEX_SIZE=32", "-DBUILD_IDAS=ON",
+    ]
+    archive_args = [str(tool_paths["git"]), "-C", str(tools_root / "sundials"),
+        "archive", "--format=tar", "--prefix=sundials/", COMMITS["sundials"]]
+    base_manifest = {
+        "purpose": "cell_1_native_error_test_observer_build",
+        "status": "built_and_property_checked",
+        "source_commits": COMMITS.copy(),
+        "patch_sha256": _sha(base_patch_path.read_bytes()),
+        "source_archive_sha256": {"sundials": archive_sha},
+        "source_blob_sha256": {
+            key: digest for key, digest in pristine_sha.items()
+            if key != "sundials:src/idas/idas_nls.c"
+        },
+        "solver_api_called": False, "dfn_builds_or_solves": 0,
+        "integrations_or_ic_solves": 0, "training_runs": 0, "installed_into_pp": False,
+        "tools": {
+            "cmake": {"path": str(tool_paths["cmake"]), "sha256": _sha(tool_paths["cmake"].read_bytes())},
+            "ninja": {"path": str(tool_paths["ninja"]), "sha256": _sha(tool_paths["ninja"].read_bytes())},
+            "compilers": {
+                "cc": {"path": str(tool_paths["cc"]), "sha256": _sha(tool_paths["cc"].read_bytes())},
+                "cxx": {"path": str(tool_paths["cxx"]), "sha256": _sha(tool_paths["cxx"].read_bytes())},
+            },
+            "readelf": {"path": str(tool_paths["readelf"]), "sha256": _sha(tool_paths["readelf"].read_bytes())},
+            "lapack_probe_library": {"path": str(lapack), "sha256": _sha(lapack.read_bytes())},
+        },
+        "commands": [
+            {"argv": archive_args}, {"argv": build_args, "cwd": str(manifest_root / "source")},
+        ],
+    }
+    manifest_path.parent.mkdir(parents=True, exist_ok=True)
+    manifest_path.write_text(json.dumps(base_manifest, sort_keys=True), encoding="utf-8")
+
+    reference = project / "results/native_build/39359/prefix/lib/libsundials_idas.so.6.3.0"
+    reference.parent.mkdir(parents=True, exist_ok=True)
+    reference.write_bytes(b"mock 39359 IDAS reference")
+    entry_sources = {}
+    for relative in module.CORRECTED_TRIAL_ENTRY_SOURCES:
+        path = project / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(f"entry source {relative}\n".encode())
+        entry_sources[relative] = _sha(path.read_bytes())
+
+    diagnostic = {
+        "purpose": module.CORRECTED_TRIAL_BUILD_PURPOSE,
+        "method_approved": True,
+        "method_authorization": {"source": "mock method approval", "scope": "C-private patch development"},
+        "execution_approved": execution_approved,
+        "authorization": ({"source": "mock build authorization", "scope": "one mocked C-only build"}
+                           if execution_approved else None),
+        "budget_consumed": False,
+        "patch": module.NONLINEAR_PATCH_PATH,
+        "base_error_test_patch": module.PATCH_PATH,
+        "reader": "src/degradation/joule_mj1_idas_error_test.py",
+        "patch_sha256": _sha(observer_patch_path.read_bytes()),
+        "base_error_test_patch_sha256": _sha(base_patch_path.read_bytes()),
+        "base_build_manifest": "results/native_build/39302/build_manifest.json",
+        "base_build_manifest_sha256": _sha(manifest_path.read_bytes()),
+        "base_idas_library": "results/native_build/39359/prefix/lib/libsundials_idas.so.6.3.0",
+        "base_idas_library_sha256": _sha(reference.read_bytes()),
+        "resources": module.CORRECTED_TRIAL_BUILD_RESOURCES.copy(),
+        "execution_scope": module.CORRECTED_TRIAL_BUILD_SCOPE.copy(),
+        "source_files": {
+            relative: {"base_sha256": _sha(row["base"]), "patched_sha256": _sha(row["patched"])}
+            for relative, row in source_data.items()
+        },
+        "entry_source_sha256": entry_sources,
+    }
+    config = {
+        "purpose": "cell_1_native_error_test_observer_build",
+        "source_commits": COMMITS.copy(),
+        "patch": module.PATCH_PATH,
+        "patch_sha256": diagnostic["base_error_test_patch_sha256"],
+        "positive_current_candidate": {"corrected_trial_observer": diagnostic},
+    }
+    config_path = project / "configs/joule_mj1_7d_native_error_test.json"
+    config_path.write_text(json.dumps(config, sort_keys=True), encoding="utf-8")
+    sundials_root = tools_root / "sundials"
+    sundials_root.mkdir(parents=True)
+    return {
+        "project": project, "config": config, "config_path": config_path,
+        "diagnostic": diagnostic, "base_manifest": base_manifest, "manifest_root": manifest_root,
+        "source_data": source_data, "archive_sha": archive_sha,
+        "tools": tool_paths, "lapack": lapack, "base_idas": reference,
+        "sundials_root": sundials_root,
+    }
+
+
+def test_corrected_trial_build_is_one_isolated_c_target_with_static_exports_only(tmp_path, monkeypatch):
+    tree = _make_corrected_trial_build_tree(tmp_path)
+    monkeypatch.setattr(module, "PROJECT_ROOT", tree["project"])
+    _slurm_environment(monkeypatch)
+    monkeypatch.setenv("SLURMD_NODENAME", "c10")
+    calls = []
+
+    def fake_archive(root, commit, prefix, source, archives, git, records):
+        assert Path(root) == tree["sundials_root"]
+        assert commit == COMMITS["sundials"]
+        assert prefix == "sundials/"
+        records.append({"argv": [str(git), "archive", commit], "archive": "mock.tar"})
+        for relative, row in tree["source_data"].items():
+            destination = source / "sundials" / relative
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_bytes(row["pristine"])
+        return tree["archive_sha"]
+
+    def fake_log(command, cwd, log, records, env=None):
+        command = [str(item) for item in command]
+        calls.append(command)
+        records.append({"argv": command, "cwd": str(cwd), "log": str(log)})
+        if "apply" in command:
+            patch_path = Path(command[-1])
+            phase = "base" if patch_path.name == "base-error-test-sundials.patch" else "patched"
+            relatives = (module.CORRECTED_TRIAL_SOURCE_FILES if phase == "patched" else
+                         ("src/idas/idas.c", "src/idas/idas_impl.h", "src/idas/idas_io.c"))
+            for relative in relatives:
+                row = tree["source_data"][relative]
+                path = Path(command[command.index("--directory") + 1]) / relative
+                path.write_bytes(row[phase])
+        elif "--build" in command:
+            candidate = Path(command[2]) / "src/idas/libsundials_idas.so.6.3.0"
+            candidate.parent.mkdir(parents=True, exist_ok=True)
+            candidate.write_bytes(module.CORRECTED_TRIAL_RECORD_MARKER + b"\0candidate")
+        elif "-S" in command:
+            assert "--target" not in command
+        else:
+            raise AssertionError(f"unexpected build subprocess: {command}")
+
+    public_symbols = [{"value": "0000000000012345", "size": 80, "type": "FUNC",
+                       "binding": "GLOBAL", "visibility": "DEFAULT", "section": "12",
+                       "name": "IDASolve"}]
+    readelf_output = _readelf_fixture(public_symbols)
+
+    def fake_readelf(readelf, target, log, records):
+        command = [str(readelf), "--dyn-syms", "--wide", str(target)]
+        records.append({"argv": command, "log": str(log), "returncode": 0})
+        return {"command": command, "log": str(log), "returncode": 0, "output": readelf_output}
+
+    monkeypatch.setattr(module, "_archive", fake_archive)
+    monkeypatch.setattr(module, "_log", fake_log)
+    monkeypatch.setattr(module, "_readelf_dynsyms", fake_readelf)
+    monkeypatch.setattr(module.subprocess, "run", lambda *a, **k: pytest.fail("unexpected real subprocess"))
+
+    output = tree["project"] / "results/corrected_trial_build/mock-job"
+    result = module.main([
+        "--config", str(tree["config_path"]), "--output-dir", str(output),
+        "--sundials-root", str(tree["sundials_root"]), "--corrected-trial-build",
+    ])
+
+    assert result == 0
+    manifest = json.loads((output / "build_manifest.json").read_text(encoding="utf-8"))
+    static = json.loads((output / "logs/static_public_export_audit.json").read_text(encoding="utf-8"))
+    assert manifest["status"] == "built_static_exports_matched"
+    assert static["accepted"] is True and static["reference_public_defined_exports"] == static[
+        "candidate_public_defined_exports"]
+    assert manifest["qualification"] == {
+        "target": "sundials_idas_shared", "cpp_builds": 0, "suitesparse_builds": 0,
+        "imports": 0, "idasolve_calls": 0, "ic_solves": 0,
+        "dfn_builds_or_solves": 0, "integrations": 0, "training": 0,
+        "installed_into_pp": False, "runtime_abi_equivalence_verified": False,
+        "numerical_equivalence_verified": False, "physical_acceptance": False,
+    }
+    builds = [command for command in calls if "--build" in command]
+    configures = [command for command in calls if "-S" in command]
+    applies = [command for command in calls if "apply" in command]
+    assert len(builds) == len(configures) == 1 and len(applies) == 2
+    assert builds[0][builds[0].index("--target") + 1] == "sundials_idas_shared"
+    assert not any("--install" in command or "pybammsolvers" in " ".join(command) for command in calls)
+    assert not any("import" in command[0] or "python" in " ".join(command).lower() for command in calls)
+    assert (output / "README.md").is_file()
+    assert (output / "prefix/lib/libsundials_idas.so.6.3.0").is_file()
+    assert (output / "prefix/lib/libsundials_idas.so.6").is_symlink()

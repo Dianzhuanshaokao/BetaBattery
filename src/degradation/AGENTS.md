@@ -150,3 +150,5 @@ NLS观察的39310版本已完成实际编译/同call记录，但REST1仍失败�
 39408原生上下文的native0/outer−3，经对应CPP源与默认滑窗0/0设置核对，属于私有返回时间不再前进保护；其main-state EE是同call内局部拒绝，不是terminalnativeFAIL。normalizer原本已验证captured_solve_call_id与solve_call_id相等，现仅将该ID显式保留输出，不改capture资格、算法或旧JSON；不得从局部排名直接推导物理根因。
 
 当前正极180模型上的stable-OCP单批组合只复用既有`_candidate_ocp_parameter_values`与原constant/dynamic分派，不改规格系数/默认绑定或数据prior。数值抵消是待检验假设，局部negativejtot排名不证明OCP根因；此前185模型候选失败与非逐点一致的标量改善均保留。新flag独立预算门；39426实际组合单批REST2仍失败，预算关闭且无接受态，不据代码/替身或局部排名宣称修复，新的实际执行须另批。
+
+获批corrected-trial扩展仅在原LTE拒绝点、NLS已收敛而本地误差未接受时，按同一snapshot复制C私有y/yp各≤512；不读取失败Newton迭代或改变状态。新增path环境变量非空才捕获/覆盖有界单记录，Begin重置、End保存真实native flag（允许0），保持C++/公共header/快照结构。读取器`read_idas_corrected_trial`核对同call与trial元数据；`summarize_idaklu_failure`仅在原SolverError框架和显式path下读取，错误不替换原SolverError。新累计补丁涉及四份C私有源，旧39359快照三文件及其证据不改写；当前无新编译/实际DFN/IC/积分或trial数据。
