@@ -1206,8 +1206,11 @@
     },
     "rpt_failure_context": {
       "purpose": "cell_1_positive_current_candidate_rpt_failure_context",
-      "execution_approved": false,
-      "authorization": null,
+      "execution_approved": true,
+      "authorization": {
+        "source": "Explicit user approval call_840bc1e0fc2243509011b3aedd0c3455,2026-10-27 Asia/Shanghai",
+        "scope": "One independent CPUcompute/c10/4CPU/24h/no-requeue fixed batch11 context run,max96 allocated core-hours. From SHA-bound39394 accepted batch10,recompute whole batch11 four steps once,including original mapping/initial inventory audit/IC/integration;0whole RPT/M. Preserve candidate,metal-volume ledger,installed IDAKLU36defaults/0.33,original OCP,tolerances/mesh/11D/7D/hidden state/prior and1e-11m3/2e-9mol gates. Only after original SolverError read same lastreturned time y/yp each<=512;no extra solve/equation evaluation or failedREST2-state continuation. First failure stops,no state/time repair,tuning,retry/replacement/native compilation/training,no39394 budget reuse. Acceptance releases no full-tail/nextM;returned row is not failedNewton state/exact failure time/physical acceptance."
+      },
       "budget_consumed": false,
       "base_derivative_context_contract": "configs/joule_mj1_7d_rpt_derivative_context.json",
       "base_derivative_context_contract_sha256": "f291dcd0130d5d440a597765cd4ea09d38659edfac7ba138f897c258aa81d56c",
