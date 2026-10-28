@@ -347,3 +347,7 @@ bridge/boundary要求显式模型V_Li；forward与旧transport调用者均传入
 ## 局部jtot分量容差单批39627已接受
 
 [39627](positive_current_tail/failure_context/native_error_test/39627/README.md)在`c4089af`独立预算下完成固定batch11四步含REST2、四条映射与原物理/库存/体积门；预算关闭，保存态往返核验通过。完整RPT尾段及下一M未放行，原39394仍保留原失败，未自动修改production。数值精度与SciPy插值警告边界见唯一报告。
+
+## 统一74步分量容差入口就绪（执行未批准）
+
+`7167e00/65577ca`扩展CV变量身份映射并接入原20批/74步循环，保留原固定batch11的180维验收及39394完整关闭快照。348项相关检查和真实计划/SHA检查通过，当前无新实际DFN或求解；CV181布局只由替身验证。方法与执行资格见[统一尾段入口](positive_current_tail/README.md)，新预算独立确认。
