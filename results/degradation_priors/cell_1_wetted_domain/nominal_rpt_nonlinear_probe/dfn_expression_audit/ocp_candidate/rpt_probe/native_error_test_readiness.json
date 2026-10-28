@@ -1,6 +1,6 @@
 {
   "kind": "cell_1_native_error_test_observer_readiness",
-  "status": "M101_continuation_ready_execution_closed",
+  "status": "post_RPT_M101_independent_execution_authorized_not_submitted",
   "method_approval": "explicit user approval call_01b7f0b8464b48dfa085111dad049027,2026-10-25 Asia/Shanghai",
   "contract": "configs/joule_mj1_7d_native_error_test.json",
   "source_verification": {
@@ -3293,7 +3293,7 @@
     "source_job_id": "39640",
     "actual_M_attempts": 0,
     "method_approved": true,
-    "new_numerical_budget_approved": false,
+    "new_numerical_budget_approved": true,
     "verified_facts": [
       "load_coupled_checkpoint supports accepted technical RPT batch state and accepted ending boundary/handoff; its batch provenance intentionally remains single-batch.",
       "M101 _m_cycle_start_provenance requires aggregate rpt100_two_mode_protocol_complete,20/74,nextM101,conditioned-tail and prefix/source qualifications.",
@@ -3320,7 +3320,7 @@
       "source": "Explicit user approval call_0d01e3ac9bbb4b5e92803c889e3f77f8, 2026-10-28 Asia/Shanghai",
       "scope": "Develop an explicit completed-RPT checkpoint consumer gate and thin experimental M101 entry. Verify source39640 full20batch74step events,physical/boundary/inventory/component-atol audits,bind accepted batch19 state/ending boundary/handoff to validated aggregate full-tail provenance,retain the original individual-batch record and avoid duplicate remap. Reuse registered6step M with3CV controls,positive-current candidate/public IDAKLU36options/rtol1e-7,5jtot atol1e-10 and all other raw1e-12;preserve original OCP/prior/hidden state/V_Li/physical gates and production defaults. Contract/minimal loader/entry/fake regressions only;no real pickle read,actual DFN construction/evaluation,IC/integration,compilation or training. ActualM101 mapping/6step execution needs separate numerical budget;0RPT rerun/no old unusedM budget reuse."
     },
-    "execution_approved": false,
+    "execution_approved": true,
     "budget_consumed": false,
     "source_job_id": "39640",
     "source_completed_tail_canonical_sha256": "75d680b3309a4a3f079254358cb86b4cd29cd0f9f61873a2ab932ade6362c59d",
@@ -3416,6 +3416,10 @@
       "temporary_project_artifacts_created": false
     },
     "loader_commit": "c7b9a24",
-    "entry_contract_commit": "8799678"
+    "entry_contract_commit": "8799678",
+    "execution_authorization": {
+      "source": "Explicit user approval call_536fac6285ae4ca6ab080eaac90e87a1, 2026-10-28 Asia/Shanghai",
+      "scope": "One independent CPUcompute/c10/4CPU/24h/no-requeue post-RPT M101 verification,max96 allocated core-hours. From SHA-bound39640 accepted batch19 state/ending boundary and aggregate completed-RPT provenance,attempt at most1M101 cycle/6registered steps including3CV,0RPT replay. Includes source checkpoint read,existing factories/processing/discretisation,one state remap/initial inventory audit,original calc_ic=true/IC and6step integration. Preserve originalOCP/positive-current candidate/publicIDAKLU36options/rtol1e-7,5jtot atol1e-10/all other raw1e-12,V_Li ledger/prior/hidden state/mesh and1e-11m3/2e-9mol gates. Save M101 accepted state only after6events/6mapping audits/original physical gates. First exception stops;no tuning,state/time repair,clipping,retry/replacement,private activation/compilation/training,historical budget reuse,M102 or production switch. Retain prefix-not-simulated/source_matched=false/not144step replay/no accuracy-equivalence qualifications;no7Dposterior completion claim."
+    }
   }
 }
