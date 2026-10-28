@@ -1140,8 +1140,11 @@
         "source": "Explicit user approval call_d190acd6cae34365a8f245dd85bdf491, 2026-10-28 Asia/Shanghai",
         "scope": "Develop the existing uniform20batch74step RPT100 conditioned-tail contract/runner using registered11D draw942/7D mode/hidden-state anchors. Each batch uses5negative jtot component atol1e-10; all other states including CV current keep original raw-coordinate1e-12. Reuse variable identity/scale and actual discretised size without state truncation/reordering; keep fixedbatch11 strict180 gate. Preserve original OCP/public IDAKLU36options/rtol/positive-current candidate/V_Li ledger/prior/physical gates. Preserve closed39394 snapshot,0M and no39627 state resume or mixed-prefix concatenation. Contract/minimal wiring/fake regressions only;0actual DFN construction/evaluation,pickle read,IC/integration/native compilation/training. ActualCV layout and fulltail need independent future numerical budget;no production switch or144step measured-source replay claim."
       },
-      "execution_approved": false,
-      "authorization": null,
+      "execution_approved": true,
+      "authorization": {
+        "source": "Explicit user approval call_a713290b122445ab90264519a8627f11, 2026-10-28 Asia/Shanghai",
+        "scope": "One independent CPUcompute/c10/4CPU/24h/no-requeue uniform component-atol RPT100 conditioned-tail run,max96 allocated core-hours. Start from the original registered11D draw942/7D mode/hidden-state/reservoir anchors;at most1attempt,20batches,74steps,0M. Includes existing factories,parameter processing/discretisation,initial inventory audits and each batch original calc_ic=true/integration. First actual CC/CV180/181 layout and identity verification;only5jtot atol1e-10,all other states including CV current retain original-coordinate1e-12. Preserve public IDAKLU36options,rtol1e-7,original OCP,positive-current candidate,V_Li ledger,prior/hidden state/mesh and1e-11m3/2e-9mol gates. Per-batch audits before acceptance;whole tail requires20batches74matching mapping records. No baseline rerun,39627 state resume,private activation,compilation or training. First exception stops;no state/time repair,tuning,retry,replacement,old-budget reuse or overwrite. Weights may affect NLS/IC/LTE;no accuracy-equivalence claim. Retain prefix-not-simulated/source_matched=false/not144step measured-replay qualification. Success only records nextM eligibility;no M101 or production switch."
+      },
       "budget_consumed": false,
       "maximum_rpt_protocol_attempts": 1,
       "maximum_rpt_batch_attempts": 20,
