@@ -75,3 +75,11 @@ PyBaMM26.4.3的IDAKLU支持数组atol，原5个jtot的scale=1/reference=0，原�
 ## 39627：固定batch11四步已接受
 
 [唯一结果](39627/README.md)完成批准的一批四步、四条容差映射与原物理/边界门，原接受态已由writer往返核验；预算关闭。20个导出数组有限、4条时间严格递增，保留两条SciPy插值警告及未确定来源。该结果不证明精度等价或全域根因；完整尾段需要单独范围/预算，不能直接执行后续M。
+
+## 下一开发范围：统一74步尾段（待确认）
+
+建议从原登记draw942/7D众数/隐态锚点重做统一20批/74步条件尾段，每批同用原式OCP/public IDAKLU/正极候选/V_Li账及5项jtot分量atol，0M；不从39627继续拼成混合标量/分量容差前缀。仍保留未模拟前缀、source_matched=false与非144步来源重放资格。
+
+需要处理的代码差异是CV控制：安装版step.voltage→VoltageFunctionControl会加入Current variable [A]及电压代数方程，原pulse固定180=152+28映射不能直接套到所有CV步。若其余布局相同，源码预计为181=152+29，但实际候选图尚未构造核验。建议仅让显式full-tail路径按实际离散维数/变量身份与scale构造atol数组，保留其余全部条目（含CV电流变量）和原门；旧固定batch11门保留180要求。使用现有tail合同和入口，保留39394历史快照，不复制近似JSON。
+
+本轮只读源码核查，0新DFN/pickle/IC/积分；方法开发与后续数值预算均未批准，来源SHA与边界见准备记录next_full_tail_scope_review。

@@ -2950,5 +2950,39 @@
     "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/failure_context/native_error_test/39627/terminal_audit.json",
     "next_scope_or_budget_approved": false,
     "terminal_audit_sha256": "9f304ed755d386153fa0476d4f2af1edfb637c166635a12c642742110829eede"
+  },
+  "next_full_tail_scope_review": {
+    "status": "method_and_code_development_pending_confirmation",
+    "basis": "39627 fixed batch11 accepted; source review only, no new model/pickle/equation evaluation.",
+    "recommended_scope": "Develop one uniform20batch74step RPT100 conditional tail from original registered draw942/7D mode/hidden-state anchors, rather than resuming a mixed scalar/component-atol prefix from39627. All newly integrated batches use original OCP/public IDAKLU/positive-current candidate/V_Li ledger and the same5jtot component atol. No M.",
+    "gap": "Current component mapper hard-codes180/152/28 and other175 entries. Existing tail contains CV steps; cannot apply unchanged mapper blindly.",
+    "verified_software_facts": [
+      "step.voltage uses VoltageFunctionControl; that control adds Current variable [A] with a voltage algebraic equation.",
+      "BaseStepImplicit adds control variables and algebraic equations to the step model.",
+      "Existing nominal RPT tail includes full-charge/full-discharge CC-CV batches.",
+      "39627 only covers CC/REST/CC/REST180-state layout;39394 CV completion did not record its state dimension."
+    ],
+    "unverified_actual_fact": "181=152+29 is an expected source-derived CV layout if all else matches180; actual candidate CV dimensions have not been built/verified.",
+    "proposed_development": [
+      "Reuse existing RPT100tail runner and authority tail contract, preserve original39394 snapshot and closed budgets.",
+      "Build component atol arrays from the actual discretised model size and jtot variable identity/scale, preserve all other entries including any CV current state; no state truncation/reordering or new physics.",
+      "Keep original fixed-batch11 mode strict180 mapping; extend only the explicitly selected full-tail path.",
+      "Fake regressions and contract/entry preparation only; actual build/IC/integration requires a later independent budget."
+    ],
+    "method_approved": false,
+    "new_numerical_budget_approved": false,
+    "source_sha256": {
+      "/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/experiment/step/steps.py": "6d5ca0dcc226d569e218ad4b70d6499463043bd9a3afca3df498f98825fad3e8",
+      "/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/experiment/step/base_step.py": "cff63e18b8d5010b45cede778cc856f7ea68887ed97dfadc10ac5496a3d384b5",
+      "/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/models/submodels/external_circuit/function_control_external_circuit.py": "e2952be800dfcbb5e50525f247c0917056ef5b66eff20d13b66a2b6fce3f9464",
+      "src/degradation/joule_mj1_protocol.py": "e3882d380507918951c02254fd2bb2283406be6e334df7c500b327e2fcb23534",
+      "src/degradation/joule_mj1_rpt.py": "151bc86d3405af022900f237f11d3d655b4c6147aff66effac5a4f0efa048686",
+      "scripts/joule_mj1_7d_rpt_pilot.py": "bea57a4b0a3ba2d838128142466a2bc8d2b79e5254923ee87c7203246048bbdd",
+      "src/degradation/joule_mj1_wetted_domain_forward.py": "7eaa079b2e19ab888aa1421180481554f62553616aa7a035bf1b6372592bf54d"
+    },
+    "extra_DFN_constructions_or_evaluations": 0,
+    "extra_pickle_deserialisations": 0,
+    "extra_IC_or_integrations": 0,
+    "production_solver_switched": false
   }
 }
