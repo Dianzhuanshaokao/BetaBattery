@@ -3,20 +3,21 @@
 from __future__ import annotations
 
 import argparse
+from dataclasses import asdict, is_dataclass
 from importlib import metadata
+import hashlib
 import json
 import math
 import os
 from pathlib import Path
 import subprocess
+import sys
 import traceback
+
+import numpy as np
 
 from degradation.joule_mj1_failure_equations import audit_native_return_state
 from degradation.joule_mj1_spatial_average import corrected_spatial_averages
-from scripts.joule_mj1_7d_pilot import _candidate, _sha256
-from scripts.joule_mj1_7d_response import _publish
-from scripts.joule_mj1_7d_rpt_diagnostic import _strict_json_equal
-from scripts.joule_mj1_7d_rpt_pilot import _require_compute_job
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -174,6 +175,544 @@ POSITIVE_CURRENT_AUDIT_SCOPE = dict(
     rpt_batch_attempts=0, m_cycle_attempts=0, native_compilations=0,
     retry_or_replacement_attempts=0, training=0,
 )
+
+NEGATIVE_CURRENT_TRIAL_PURPOSE = "cell_1_saved_negative_current_corrected_trial_closure_audit"
+NEGATIVE_CURRENT_TRIAL_BASE_CONTRACT = "configs/joule_mj1_7d_native_error_test.json"
+NEGATIVE_CURRENT_TRIAL_RUN = (
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/"
+    "dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail"
+)
+NEGATIVE_CURRENT_TRIAL_SOURCE_RUN = f"{NEGATIVE_CURRENT_TRIAL_RUN}/39394"
+NEGATIVE_CURRENT_TRIAL_DIAGNOSTIC_RUN = (
+    f"{NEGATIVE_CURRENT_TRIAL_RUN}/failure_context/native_error_test/39486"
+)
+NEGATIVE_CURRENT_TRIAL_INPUTS = {
+    "failure_context": f"{NEGATIVE_CURRENT_TRIAL_DIAGNOSTIC_RUN}/idaklu_failure_context.json",
+    "corrected_trial": f"{NEGATIVE_CURRENT_TRIAL_DIAGNOSTIC_RUN}/idas_corrected_trial.json",
+    "trial_capture_audit": f"{NEGATIVE_CURRENT_TRIAL_DIAGNOSTIC_RUN}/trial_capture_audit.json",
+    "diagnostic_summary": f"{NEGATIVE_CURRENT_TRIAL_DIAGNOSTIC_RUN}/summary.json",
+    "diagnostic_manifest": f"{NEGATIVE_CURRENT_TRIAL_DIAGNOSTIC_RUN}/source_manifest.json",
+    "diagnostic_terminal_audit": f"{NEGATIVE_CURRENT_TRIAL_DIAGNOSTIC_RUN}/terminal_audit.json",
+    "source_summary": f"{NEGATIVE_CURRENT_TRIAL_SOURCE_RUN}/summary.json",
+    "source_manifest": f"{NEGATIVE_CURRENT_TRIAL_SOURCE_RUN}/source_manifest.json",
+    "source_run_audit": f"{NEGATIVE_CURRENT_TRIAL_SOURCE_RUN}/run_audit.json",
+    "source_terminal_audit": f"{NEGATIVE_CURRENT_TRIAL_SOURCE_RUN}/terminal_audit.json",
+    "source_checkpoint_read_audit": f"{NEGATIVE_CURRENT_TRIAL_SOURCE_RUN}/checkpoint_read_audit.json",
+    "base_pilot_config": "configs/joule_mj1_7d_plating_scale_0p00001.json",
+    "accessible_domain_contract": "configs/joule_mj1_7d_wetted_domain_pilot.json",
+    "posterior_manifest": "results/SBI_0.1C/parameter_trajectory_cell_1/manifest.json",
+    "posterior_metadata": "results/SBI_0.1C/parameter_trajectory_cell_1/metadata.json",
+    "posterior_draws": "results/SBI_0.1C/parameter_trajectory_cell_1/posterior_draws.npz",
+    "training_manifest": "results/SBI_0.1C/training/manifest.json",
+    "observation_qv": "data/LG_MJ1/observations/cell_1/rpt_100/observation_qv.npy",
+    "observation_report": "data/LG_MJ1/observations/cell_1/rpt_100/report.json",
+    "physical_prior_config": "configs/sbi_0p1c_physical_prior.json",
+    "seven_d_prior_config": "configs/mj1_li2025_7d_informative_prior.json",
+    "seven_d_transfer_audit": "results/degradation_priors/joule_mj1_7d_transfer_audit.json",
+    "seven_d_source_audit": "results/degradation_priors/li2025_7d_source_audit.json",
+}
+NEGATIVE_CURRENT_TRIAL_SOURCE_PATHS = (
+    "scripts/joule_mj1_7d_failure_equations.py",
+    "slurm/joule_mj1_7d_failure_equations.sbatch",
+    "src/degradation/joule_mj1_failure_equations.py",
+    "src/degradation/joule_mj1_idaklu_diagnostic.py",
+    "src/degradation/joule_mj1_checkpoint.py",
+    "src/degradation/joule_mj1_state_transfer.py",
+    "src/degradation/joule_mj1_11d_input.py",
+    "src/degradation/joule_mj1_7d_fixed_parameters.py",
+    "src/degradation/joule_mj1_7d_forward.py",
+    "src/degradation/joule_mj1_dryout.py",
+    "src/degradation/joule_mj1_dryout_observables.py",
+    "src/degradation/joule_mj1_positive_current.py",
+    "src/degradation/joule_mj1_dryout_bridge.py",
+    "src/degradation/joule_mj1_wetted_domain.py",
+    "src/degradation/joule_mj1_wetted_domain_boundary.py",
+    "src/degradation/joule_mj1_wetted_domain_forward.py",
+    "src/degradation/joule_mj1_spatial_average.py",
+    "src/degradation/li2025_7d_parameters.py",
+    "src/calibration/sbi_0p1c_observation.py",
+    "src/calibration/sbi_0p1c_prior.py",
+    "configs/cell_specs/__init__.py",
+    "configs/cell_specs/lg_mj1_spec.py",
+)
+NEGATIVE_CURRENT_TRIAL_RESOURCES = {
+    "partition": "CPUcompute", "node": "c10", "cpus": 4,
+    "time_limit": "01:00:00", "requeue": False,
+}
+NEGATIVE_CURRENT_TRIAL_SCOPE = {
+    "reconstruction_attempts": 1,
+    "selected_step_evaluations": 1,
+    "saved_rows": 1,
+    "state_count": 180,
+    "removed_states": 0,
+    "ode_integrations": 0,
+    "algebraic_solves": 0,
+    "ic_solves": 0,
+    "native_solver_calls": 0,
+    "private_runtime_imports": 0,
+    "pickle_reads": 0,
+    "integrations": 0,
+    "training": 0,
+    "rpt_batch_attempts": 0,
+    "m_cycle_attempts": 0,
+    "rhs_evaluations": 0,
+    "mass_matrix_evaluations": 0,
+    "full_dae_F_evaluations": 0,
+    "native_weighted_residual_evaluations": 0,
+    "state_perturbations": 0,
+    "state_projections": 0,
+    "state_truncations": 0,
+    "state_reorderings": 0,
+}
+NEGATIVE_CURRENT_TRIAL_METADATA = {
+    "source_job_id": "39486",
+    "source_batch_index": 10,
+    "diagnostic_batch_index": 11,
+    "trial_call_id": 1189,
+    "trial_state_count": 180,
+    "selected_step_number": 4,
+    "selected_step_phase": "rpt100_0p5c_soc_10_rest2",
+    "expected_step_start_time_s": 2015.323380668337,
+    "expected_trial_time_s": 2929.809829525303,
+    "expected_source_fraction": 0.9992844428685749,
+    "expected_target_fraction": 0.9992695448395765,
+    "expected_liquid_lithium_mol": 0.004994567999999995,
+    "expected_target_pore_volume_m3": 4.154993556093904e-06,
+}
+NEGATIVE_CURRENT_TRIAL_VERSIONS = {
+    "pybamm": "26.4.3", "pybammsolvers": "0.6.0", "casadi": "3.7.2", "numpy": "2.3.5",
+}
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for block in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _publish(path: Path, payload: dict) -> None:
+    pending = path.with_name(f".{path.name}.pending")
+    pending.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    os.replace(pending, path)
+
+
+def _strict_json_equal(actual, expected):
+    if type(actual) is not type(expected):
+        return False
+    if isinstance(expected, dict):
+        return (actual.keys() == expected.keys()
+                and all(_strict_json_equal(actual[key], value) for key, value in expected.items()))
+    if isinstance(expected, list):
+        return len(actual) == len(expected) and all(
+            _strict_json_equal(a, e) for a, e in zip(actual, expected, strict=True))
+    return actual == expected
+
+
+def _require_compute_job():
+    if (not os.getenv("SLURM_JOB_ID", "").isdigit()
+            or os.getenv("SLURM_JOB_PARTITION") != "CPUcompute"
+            or os.getenv("SLURM_CPUS_PER_TASK") != "4"):
+        raise ValueError("nominal RPT pilot requires a CPUcompute Slurm job with4 CPUs")
+
+
+def _public_solver_package_provenance():
+    """Confirm the ordinary pp package location; never activate isolated native_build paths."""
+    import importlib
+
+    package = importlib.import_module("pybammsolvers")
+    idaklu = importlib.import_module("pybammsolvers.idaklu")
+    package_path = Path(package.__file__).resolve()
+    idaklu_path = Path(idaklu.__file__).resolve()
+    private_build_root = (PROJECT_ROOT / "results/degradation_priors/cell_1_wetted_domain/"
+                          "nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/"
+                          "rpt_probe/native_build").resolve()
+    if (package_path.is_relative_to(private_build_root)
+            or idaklu_path.is_relative_to(private_build_root)
+            or not package_path.is_relative_to(Path(sys.prefix).resolve())
+            or not idaklu_path.is_relative_to(Path(sys.prefix).resolve())):
+        raise ValueError("current closure audit must use only the standard pp pybammsolvers package")
+    return {
+        "package_file": str(package_path),
+        "idaklu_extension_file": str(idaklu_path),
+        "under_python_prefix": True,
+        "isolated_private_native_build_activated": False,
+        "private_runtime_imports": 0,
+        "native_solver_calls": 0,
+    }
+
+
+def rebuild_boundary_and_handoff(record):
+    """Lazily import the JSON-only accepted-boundary reconstruction helper."""
+    from degradation.joule_mj1_checkpoint import rebuild_boundary_and_handoff as rebuild
+    return rebuild(record)
+
+
+def _candidate(*args, **kwargs):
+    """Import the checkpoint-capable pilot lazily for legacy audit modes only."""
+    from scripts.joule_mj1_7d_pilot import _candidate as build_candidate
+    return build_candidate(*args, **kwargs)
+
+
+def _negative_current_trial_audit_config(root):
+    try:
+        return root["positive_current_candidate"]["corrected_trial_observer"][
+            "current_closure_audit"
+        ]
+    except (KeyError, TypeError) as error:
+        raise ValueError("current_closure_audit is missing from the corrected-trial observer") from error
+
+
+def _validate_negative_current_trial_contract(root):
+    """Validate the new, independently gated static closure budget only."""
+    observer = root.get("positive_current_candidate", {}).get("corrected_trial_observer", {})
+    capture = observer.get("rpt_capture", {})
+    if (observer.get("method_approved") is not True
+            or observer.get("execution_approved") is not False
+            or not isinstance(observer.get("authorization"), dict)
+            or observer.get("budget_consumed", {}).get("slurm_job_id") != "39449"
+            or observer.get("budget_consumed", {}).get("state") != "COMPLETED"
+            or observer.get("budget_consumed", {}).get("unused_budget_reusable") is not False
+            or capture.get("execution_approved") is not False
+            or capture.get("budget_consumed", {}).get("slurm_job_id") != "39486"
+            or capture.get("budget_consumed", {}).get("state") != "FAILED"
+            or capture.get("budget_consumed", {}).get("unused_budget_reusable") is not False):
+        raise ValueError("the closed 39486 corrected-trial source gate differs")
+
+    audit = _negative_current_trial_audit_config(root)
+    if audit.get("purpose") != NEGATIVE_CURRENT_TRIAL_PURPOSE:
+        raise ValueError("current closure audit purpose differs")
+    if type(audit.get("method_approved")) is not bool:
+        raise ValueError("current closure audit method_approved must be boolean")
+    method_authorization = audit.get("method_authorization")
+    if audit["method_approved"]:
+        if (not isinstance(method_authorization, dict)
+                or set(method_authorization) != {"source", "scope"}
+                or any(type(method_authorization.get(key)) is not str
+                       or not method_authorization[key].strip()
+                       for key in ("source", "scope"))):
+            raise ValueError("current closure method approval needs a named authorization")
+    elif method_authorization is not None:
+        raise ValueError("unapproved current closure method cannot carry authorization")
+
+    if type(audit.get("execution_approved")) is not bool:
+        raise ValueError("current closure execution_approved must be boolean")
+    authorization = audit.get("authorization")
+    if audit["execution_approved"]:
+        if (not isinstance(authorization, dict) or set(authorization) != {"source", "scope"}
+                or any(type(authorization.get(key)) is not str or not authorization[key].strip()
+                       for key in ("source", "scope"))):
+            raise ValueError("current closure execution needs a named independent authorization")
+    elif authorization is not None:
+        raise ValueError("unapproved current closure execution cannot carry authorization")
+    if audit.get("budget_consumed") is not False:
+        raise ValueError("current closure audit budget is consumed")
+
+    expected_inputs = {
+        key: {"path": path}
+        for key, path in NEGATIVE_CURRENT_TRIAL_INPUTS.items()
+    }
+    expected_paths = set(NEGATIVE_CURRENT_TRIAL_SOURCE_PATHS)
+    if set(audit) != {
+        "purpose", "method_approved", "method_authorization", "execution_approved",
+        "authorization", "budget_consumed", "inputs", "source_sha256", "resources", "scope",
+    }:
+        raise ValueError("unregistered current closure audit fields")
+    inputs = audit.get("inputs")
+    if not isinstance(inputs, dict) or set(inputs) != set(expected_inputs):
+        raise ValueError("current closure input list differs")
+    for key, expected in expected_inputs.items():
+        row = inputs[key]
+        if (not isinstance(row, dict) or set(row) != {"path", "sha256"}
+                or row.get("path") != expected["path"]
+                or not _valid_sha256(row.get("sha256"))):
+            raise ValueError(f"current closure input binding differs: {key}")
+        if Path(row["path"]).suffix in {".pkl", ".pickle", ".cloudpickle"}:
+            raise ValueError("current closure may not read a serialized checkpoint")
+
+    sources = audit.get("source_sha256")
+    if (not isinstance(sources, dict) or set(sources) != expected_paths
+            or not all(_valid_sha256(value) for value in sources.values())):
+        raise ValueError("current closure source SHA bindings differ")
+    if not _strict_json_equal(audit.get("resources"), NEGATIVE_CURRENT_TRIAL_RESOURCES):
+        raise ValueError("current closure resource scope differs")
+    if not _strict_json_equal(audit.get("scope"), NEGATIVE_CURRENT_TRIAL_SCOPE):
+        raise ValueError("current closure static evaluation scope differs")
+    return audit
+
+
+def _load_negative_current_trial_json_inputs(audit, *, project_root=PROJECT_ROOT):
+    data = {}
+    input_sha256 = {}
+    for key, row in audit["inputs"].items():
+        path = (project_root / row["path"]).resolve(strict=True)
+        if not path.is_relative_to(project_root.resolve()):
+            raise ValueError(f"current closure input escapes the project: {key}")
+        digest = _sha256(path)
+        if digest != row["sha256"]:
+            raise ValueError(f"current closure input SHA differs: {key}")
+        input_sha256[key] = digest
+        if path.suffix == ".json":
+            value = json.loads(path.read_text(encoding="utf-8"))
+            if (key == "seven_d_prior_config" and not isinstance(value, list)) or (
+                    key != "seven_d_prior_config" and not isinstance(value, dict)):
+                raise ValueError(f"current closure JSON input must be an object: {key}")
+            data[key] = value
+        else:
+            data[key] = path
+
+    for relative, digest in audit["source_sha256"].items():
+        path = (project_root / relative).resolve(strict=True)
+        if not path.is_relative_to(project_root.resolve()) or _sha256(path) != digest:
+            raise ValueError(f"current closure source SHA differs: {relative}")
+    data["input_sha256"] = input_sha256
+    data["audit_source_sha256"] = dict(audit["source_sha256"])
+    return data
+
+
+def _preflight_negative_current_trial_sources(audit, *, project_root=PROJECT_ROOT):
+    """Check SHA-bound JSON and array metadata; no model or OCP evaluation."""
+    data = _load_negative_current_trial_json_inputs(audit, project_root=project_root)
+    _validate_negative_current_trial_records(data)
+
+    base = data["base_pilot_config"]
+    domain = data["accessible_domain_contract"]
+    if (base.get("purpose") != "single_candidate_rpt100_to_m101_solver_feasibility_only"
+            or base.get("cell_id") != 1 or base.get("rpt_cycle") != 100
+            or base.get("draw_index") != 942 or base.get("truth_available") is not False
+            or base.get("scientific_verdict_enabled") is not False):
+        raise ValueError("base 11D/7D candidate identity differs")
+    if (domain.get("purpose") != "cell_1_accessible_domain_two_cycle_feasibility"
+            or domain.get("cycles") != [101, 102]
+            or domain.get("base_pilot_config") != NEGATIVE_CURRENT_TRIAL_INPUTS["base_pilot_config"]
+            or domain.get("base_pilot_config_sha256") != data["input_sha256"]["base_pilot_config"]):
+        raise ValueError("accessible-domain contract does not bind the registered base candidate")
+    diagnostic_inputs = data["diagnostic_manifest"].get("input_sha256", {})
+    if any(diagnostic_inputs.get(key) != data["input_sha256"][input_key]
+           for key, input_key in (("base_pilot_config", "base_pilot_config"),
+                                  ("accessible_domain_contract", "accessible_domain_contract"),
+                                  ("prior_config", "seven_d_prior_config"))):
+        raise ValueError("39486 base/domain/prior input lineage differs")
+    checkpoint = data["diagnostic_manifest"].get("source_checkpoint", {})
+    if (checkpoint.get("source_run") != NEGATIVE_CURRENT_TRIAL_SOURCE_RUN
+            or checkpoint.get("source_summary") != NEGATIVE_CURRENT_TRIAL_INPUTS["source_summary"]
+            or checkpoint.get("source_manifest") != NEGATIVE_CURRENT_TRIAL_INPUTS["source_manifest"]
+            or checkpoint.get("source_summary_sha256") != data["input_sha256"]["source_summary"]
+            or checkpoint.get("source_manifest_sha256") != data["input_sha256"]["source_manifest"]
+            or checkpoint.get("source_slurm_job_id") != "39394"
+            or checkpoint.get("source_batch_index") != 10
+            or not str(checkpoint.get("source_state", "")).endswith("rpt100_batch_10_state.pkl")):
+        raise ValueError("39486 manifest does not identify 39394 accepted batch10 as source")
+    tail = data["diagnostic_manifest"].get("rpt_tail_corrected_trial", {})
+    if (tail.get("source_run") != NEGATIVE_CURRENT_TRIAL_SOURCE_RUN
+            or tail.get("source_batch_index") != 10
+            or tail.get("diagnostic_batch_index") != 11
+            or tail.get("source_artifact_sha256", {}).get(
+                NEGATIVE_CURRENT_TRIAL_INPUTS["source_summary"]
+            ) != data["input_sha256"]["source_summary"]
+            or tail.get("source_artifact_sha256", {}).get(
+                NEGATIVE_CURRENT_TRIAL_INPUTS["source_manifest"]
+            ) != data["input_sha256"]["source_manifest"]):
+        raise ValueError("39486 corrected-trial recipe does not bind the accepted batch10 source")
+
+    posterior_manifest = data["posterior_manifest"]
+    posterior_metadata = data["posterior_metadata"]
+    if (posterior_metadata.get("cell_id") != 1
+            or posterior_metadata.get("dataset_role") != "Joule-adapted"
+            or posterior_metadata.get("parameter_semantics") != "current_RPT_effective_parameters_not_BOL"
+            or posterior_metadata.get("rpt_cycles") != [100, 200, 300, 400, 500]):
+        raise ValueError("11D posterior metadata identity or meaning differs")
+    posterior_dir = project_root / Path(NEGATIVE_CURRENT_TRIAL_INPUTS["posterior_draws"]).parent
+    for key, filename in (("posterior_metadata", "metadata.json"),
+                          ("posterior_draws", "posterior_draws.npz")):
+        if posterior_manifest.get("files_sha256", {}).get(filename) != data["input_sha256"][key]:
+            raise ValueError(f"11D posterior manifest SHA differs: {filename}")
+    if (data["input_sha256"]["physical_prior_config"]
+            != posterior_metadata.get("source_sha256", {}).get("configs/sbi_0p1c_physical_prior.json")
+            or _sha256(project_root / NEGATIVE_CURRENT_TRIAL_INPUTS["training_manifest"])
+            != posterior_metadata.get("training_manifest_sha256")):
+        raise ValueError("11D posterior prior or training lineage differs")
+    observation_report = data["observation_report"]
+    if (observation_report.get("cell_id") != 1
+            or observation_report.get("nominal_checkpoint_cycles") != 100
+            or observation_report.get("source_member") != "D/D_1.csv"
+            or observation_report.get("observation_sha256") != data["input_sha256"]["observation_qv"]):
+        raise ValueError("11D Q–V metadata identity differs")
+    source = posterior_metadata.get("rpt_source_records", [{}])[0]
+    if (source.get("rpt_cycle") != 100 or source.get("source_member") != "D/D_1.csv"
+            or source.get("observation_sha256") != data["input_sha256"]["observation_qv"]
+            or posterior_metadata.get("sampling", {}).get("draws_per_rpt") != 1000):
+        raise ValueError("11D posterior does not bind the registered RPT100 observation")
+
+    draw_index = data["base_pilot_config"].get("draw_index")
+    with np.load(data["posterior_draws"], allow_pickle=False) as arrays:
+        expected_names = [row["key"] for row in posterior_metadata.get("parameters", [])]
+        if (arrays["cell_id"].tolist() != [1]
+                or arrays["rpt_cycles"].tolist() != [100, 200, 300, 400, 500]
+                or arrays["source_members"].tolist()[0] != "D/D_1.csv"
+                or arrays["parameter_names"].tolist() != expected_names
+                or arrays["model_coordinate_draws"].shape != (5, 1000, 11)
+                or arrays["physical_parameter_draws"].shape != (5, 1000, 11)
+                or isinstance(draw_index, bool) or not isinstance(draw_index, int)
+                or not 0 <= draw_index < arrays["physical_parameter_draws"].shape[1]):
+            raise ValueError("11D posterior draw array identity or dimensions differ")
+    observation = np.load(data["observation_qv"], allow_pickle=False)
+    if observation.shape != (100, 2) or observation.dtype != np.float32:
+        raise ValueError("RPT100 observation array must be float32 (100, 2)")
+    data["posterior_root"] = posterior_dir
+    data["posterior_draw_index"] = draw_index
+    return data
+
+
+def _record_from_summary(summary, *, batch_index):
+    attempts = summary.get("attempts")
+    if (not isinstance(attempts, list) or len(attempts) != 1
+            or attempts[0].get("case") != "positive_current_candidate"):
+        raise ValueError("current closure source must contain exactly the registered candidate case")
+    cycles = attempts[0].get("cycles")
+    if not isinstance(cycles, list):
+        raise ValueError("current closure source cycles are missing")
+    matches = [row for row in cycles if row.get("batch", {}).get("batch_index") == batch_index]
+    if len(matches) != 1:
+        raise ValueError(f"current closure requires exactly one batch{batch_index} record")
+    return matches[0]
+
+
+def _validate_negative_current_trial_records(data):
+    """Bind the failed batch11 point to accepted batch10's *next* boundary."""
+    source_summary = data["source_summary"]
+    source_manifest = data["source_manifest"]
+    source_terminal = data["source_terminal_audit"]
+    source_run_audit = data["source_run_audit"]
+    source_checkpoint_audit = data["source_checkpoint_read_audit"]
+    diagnostic_summary = data["diagnostic_summary"]
+    diagnostic_manifest = data["diagnostic_manifest"]
+    diagnostic_terminal = data["diagnostic_terminal_audit"]
+    failure_context = data["failure_context"]
+    corrected_trial = data["corrected_trial"]
+    capture_audit = data["trial_capture_audit"]
+
+    source_record = _record_from_summary(source_summary, batch_index=10)
+    diagnostic_record = _record_from_summary(diagnostic_summary, batch_index=11)
+    if (source_summary.get("status") != "stopped_at_rpt_failure"
+            or source_manifest.get("slurm_job_id") != "39394"
+            or source_terminal.get("slurm_job_id") != "39394"
+            or source_terminal.get("budget_closed") is not True
+            or source_terminal.get("slurm", {}).get("state") != "FAILED"
+            or source_terminal.get("unused_budget_reusable") is not False
+            or source_terminal.get("last_accepted_checkpoint", {}).get("batch_index") != 10
+            or source_run_audit.get("source_summary_sha256") != data["input_sha256"]["source_summary"]
+            or source_run_audit.get("status") != "stopped_at_rpt_failure"
+            or source_run_audit.get("accepted_batches") != 11
+            or source_run_audit.get("accepted_records", [{}])[-1].get("batch_index") != 10
+            or source_run_audit.get("accepted_records", [{}])[-1].get("accepted") is not True
+            or source_checkpoint_audit.get("kind") != "last_accepted39394_batch10_checkpoint_read_audit"
+            or source_checkpoint_audit.get("source_summary_sha256") != data["input_sha256"]["source_summary"]
+            or source_checkpoint_audit.get("source_manifest_sha256") != data["input_sha256"]["source_manifest"]
+            or source_checkpoint_audit.get("source_state_sha256")
+                != source_terminal.get("last_accepted_checkpoint", {}).get("sha256")
+            or source_checkpoint_audit.get("source_metadata", {}).get("source_batch_index") != 10
+            or source_checkpoint_audit.get("new_model_constructions_or_equation_evaluations") != 0
+            or source_checkpoint_audit.get("new_integration_or_IC_solves") != 0
+            or source_checkpoint_audit.get("failing_batch11_state_accepted") is not False
+            or source_record.get("accepted_for_continuation") is not True
+            or source_record.get("boundary_update", {}).get("accepted") is not True):
+        raise ValueError("39394 accepted batch10 boundary provenance is not qualified")
+    if (diagnostic_manifest.get("slurm_job_id") != "39486"
+            or diagnostic_summary.get("status") != "stopped_at_rpt_batch_failure"
+            or diagnostic_terminal.get("slurm_job_id") != "39486"
+            or diagnostic_terminal.get("budget_closed") is not True
+            or diagnostic_terminal.get("slurm", {}).get("state") != "FAILED"
+            or diagnostic_terminal.get("unused_budget_reusable") is not False
+            or diagnostic_record.get("accepted_for_continuation") is not False):
+        raise ValueError("39486 failed trial source budget is not closed")
+    if (source_manifest.get("posterior_sha256") != diagnostic_manifest.get("posterior_sha256")
+            or source_manifest.get("observation_sha256") != diagnostic_manifest.get("observation_sha256")):
+        raise ValueError("39394/39486 posterior and observation lineage differs")
+
+    boundary, handoff = rebuild_boundary_and_handoff(source_record)
+    next_handoff = asdict(handoff) if is_dataclass(handoff) else dict(handoff)
+    if _strict_json_equal(source_record.get("handoff"), next_handoff):
+        raise ValueError("batch10 handoff is its starting boundary, not the next boundary")
+    if not _strict_json_equal(diagnostic_record.get("handoff"), next_handoff):
+        raise ValueError("39486 handoff differs from the rebuilt accepted batch10 boundary update")
+    if (next_handoff.get("source_fraction") != NEGATIVE_CURRENT_TRIAL_METADATA["expected_source_fraction"]
+            or next_handoff.get("target_fraction") != NEGATIVE_CURRENT_TRIAL_METADATA["expected_target_fraction"]
+            or next_handoff.get("source_liquid_lithium_mol")
+                != NEGATIVE_CURRENT_TRIAL_METADATA["expected_liquid_lithium_mol"]
+            or next_handoff.get("target_liquid_lithium_mol")
+                != NEGATIVE_CURRENT_TRIAL_METADATA["expected_liquid_lithium_mol"]
+            or next_handoff.get("target_pore_volume_m3")
+                != NEGATIVE_CURRENT_TRIAL_METADATA["expected_target_pore_volume_m3"]):
+        raise ValueError("rebuilt accepted batch10 next-boundary quantities differ")
+    domain_init = diagnostic_record["forward"].get("domain_initialisation", {})
+    required_inputs = domain_init.get("required_inputs", {})
+    if (domain_init.get("solver_executed") is not False
+            or domain_init.get("fraction_before") != next_handoff["source_fraction"]
+            or domain_init.get("fraction_after") != next_handoff["target_fraction"]
+            or domain_init.get("liquid_lithium_after_mol") != next_handoff["target_liquid_lithium_mol"]
+            or required_inputs.get("Joule MJ1 accessible electrode domain fraction")
+                != next_handoff["target_fraction"]):
+        raise ValueError("39486 domain initialisation metadata differs from the accepted next boundary")
+
+    steps = diagnostic_record.get("batch", {}).get("steps")
+    step_results = diagnostic_record.get("forward", {}).get("step_results")
+    if (not isinstance(steps, list) or len(steps) != 4
+            or steps[3].get("phase") != NEGATIVE_CURRENT_TRIAL_METADATA["selected_step_phase"]
+            or not isinstance(step_results, list) or len(step_results) != 4
+            or step_results[2].get("end_time_s")
+                != NEGATIVE_CURRENT_TRIAL_METADATA["expected_step_start_time_s"]
+            or step_results[3].get("phase") != NEGATIVE_CURRENT_TRIAL_METADATA["selected_step_phase"]
+            or step_results[3].get("actual_termination") != "solver_error"
+            or step_results[3].get("end_time_s") is not None):
+        raise ValueError("39486 selected REST2 start metadata differs")
+
+    trial = failure_context.get("native_corrected_trial", {})
+    if (trial.get("qualified") is not True
+            or trial.get("source_semantics") != "nls_converged_lte_rejected_corrected_trial"
+            or trial.get("state_count") != 180
+            or trial.get("solve_call_id") != NEGATIVE_CURRENT_TRIAL_METADATA["trial_call_id"]
+            or trial.get("captured_solve_call_id") != NEGATIVE_CURRENT_TRIAL_METADATA["trial_call_id"]
+            or trial.get("native_terminal_flag") != 0
+            or trial.get("solution_flag") != -3
+            or trial.get("trial_time") != NEGATIVE_CURRENT_TRIAL_METADATA["expected_trial_time_s"]
+            or trial.get("physical_acceptance_checked") is not False):
+        raise ValueError("39486 corrected trial identity or semantics differs")
+    if (corrected_trial.get("kind") != "idas_lte_corrected_trial"
+            or corrected_trial.get("capture_status") != "captured"
+            or corrected_trial.get("state_count") != 180
+            or corrected_trial.get("solve_call_id") != trial.get("solve_call_id")
+            or corrected_trial.get("captured_solve_call_id") != trial.get("captured_solve_call_id")
+            or corrected_trial.get("trial_time") != trial.get("trial_time")
+            or corrected_trial.get("trial_y") != trial.get("trial_y")
+            or corrected_trial.get("trial_yp") != trial.get("trial_yp")):
+        raise ValueError("39486 raw corrected trial differs from the captured context")
+    for name in ("trial_y", "trial_yp"):
+        values = np.asarray(trial.get(name), dtype=np.float64)
+        if values.shape != (180,) or not np.isfinite(values).all():
+            raise ValueError(f"39486 corrected trial {name} must be finite and length180")
+    if (capture_audit.get("kind") != "same_call_corrected_trial_metadata_and_array_audit"
+            or capture_audit.get("same_call_id") != trial.get("solve_call_id")
+            or capture_audit.get("state_count") != 180
+            or capture_audit.get("all_call_ids_match") is not True
+            or capture_audit.get("same_trial_metadata_match") is not True
+            or capture_audit.get("raw_and_normalized_trial_vectors_equal") is not True
+            or capture_audit.get("raw_trial_sha256") != data["input_sha256"]["corrected_trial"]
+            or capture_audit.get("source_context_sha256") != data["input_sha256"]["failure_context"]
+            or capture_audit.get("trial_semantics") != trial.get("source_semantics")
+            or capture_audit.get("trial_time") != trial.get("trial_time")
+            or capture_audit.get("rows", {}).get("y", {}).get("trial_count") != 180
+            or capture_audit.get("rows", {}).get("yp", {}).get("trial_count") != 180):
+        raise ValueError("39486 corrected trial capture audit differs")
+
+    data["source_record"] = source_record
+    data["diagnostic_record"] = diagnostic_record
+    data["handoff"] = handoff
+    data["boundary"] = boundary
+    data["step_start_time_s"] = NEGATIVE_CURRENT_TRIAL_METADATA["expected_step_start_time_s"]
+    data["trial_time_s"] = float(trial["trial_time"])
+    return data
 
 
 def _validate_contract(c):
@@ -866,6 +1405,7 @@ def _load_ocp_candidate_inputs(c):
 
 def _reconstruct(data, data_root, results_root, *, ocp_function=None, positive_current_candidate=False):
     import pybamm
+
     from degradation.joule_mj1_wetted_domain import ACCESSIBLE_DOMAIN_INPUT, SolidLithiumInventory
     from degradation.joule_mj1_wetted_domain_forward import (
         JouleMj1WettedDomainForward, WettedDomainHandoff,
@@ -1429,6 +1969,350 @@ def _audit_positive_current(**kwargs):
     return audit_positive_current_candidate(**kwargs)
 
 
+def _negative_current_trial_parameter_values(data):
+    """Build the registered 11D/7D ParameterValues after the execution gate."""
+    import pybamm
+    from pybamm.input.parameters.lithium_ion.OKane2022 import graphite_volume_change_Ai2020
+
+    from degradation.joule_mj1_11d_input import (
+        load_cell_1_100_cycle_11d_input,
+    )
+    from degradation.joule_mj1_7d_fixed_parameters import (
+        PyBaMMFunctionHypothesis,
+        RPT100MechanisticInitialState,
+        RPT100ReservoirState,
+        build_joule_mj1_7d_fixed_parameter_candidate,
+        select_cell_1_100_cycle_11d_draw,
+    )
+
+    base = data["base_pilot_config"]
+    bundle = load_cell_1_100_cycle_11d_input(
+        data_root=PROJECT_ROOT / "data",
+        results_root=PROJECT_ROOT / "results",
+        config_path=PROJECT_ROOT / NEGATIVE_CURRENT_TRIAL_INPUTS["physical_prior_config"],
+    )
+    if (bundle["posterior_sha256"] != data["diagnostic_manifest"].get("posterior_sha256")
+            or bundle["observation_sha256"] != data["diagnostic_manifest"].get("observation_sha256")):
+        raise ValueError("decoded 11D bundle differs from the preflight lineage")
+    draw = select_cell_1_100_cycle_11d_draw(bundle, base["draw_index"])
+    state_source = base["mechanistic_state"]
+    reservoir_source = base["reservoir_state"]
+    state = RPT100MechanisticInitialState(
+        **state_source["values"], source_status=state_source["source_status"],
+        field_provenance=state_source["field_provenance"],
+    )
+    reservoir = RPT100ReservoirState(
+        **reservoir_source["values"], source_status=reservoir_source["source_status"],
+        field_provenance=reservoir_source["field_provenance"],
+    )
+    function = PyBaMMFunctionHypothesis(
+        function=graphite_volume_change_Ai2020,
+        source_reference="PyBaMM 26.4.3 OKane2022 graphite_volume_change_Ai2020",
+        status="source_transfer_hypothesis",
+        rationale="Registered feasibility transfer hypothesis; unchanged for this static audit.",
+    )
+    candidate = build_joule_mj1_7d_fixed_parameter_candidate(
+        eleven_d_draw=draw,
+        mechanistic_state=state,
+        reservoir_state=reservoir,
+        seven_d_log10_values=base["seven_d_log10"],
+        seven_d_role=base["seven_d_role"],
+        plating_state_scale_mol_m3=base.get("plating_state_scale_mol_m3", 1000.0),
+        function_overrides={"Negative electrode volume change": function},
+        transfer_audit_path=PROJECT_ROOT / NEGATIVE_CURRENT_TRIAL_INPUTS["seven_d_transfer_audit"],
+    )
+    if not candidate.parameter_keys_complete_for_audited_dfn:
+        raise ValueError("registered 11D/7D ParameterValues are incomplete for the audited DFN")
+    solver_config = base["solver"]
+    template = {
+        "max_step_duration": solver_config["max_step_duration"],
+        "var_pts": dict(solver_config["var_pts"]),
+        "rtol": float(solver_config["rtol"]),
+        "atol": float(solver_config["atol"]),
+    }
+    return candidate, template, bundle
+
+
+def _negative_current_trial_runtime_factory():
+    import pybamm
+    from degradation.joule_mj1_wetted_domain import ACCESSIBLE_DOMAIN_INPUT
+    from degradation.joule_mj1_wetted_domain_forward import JouleMj1WettedDomainForward
+    return pybamm, JouleMj1WettedDomainForward, ACCESSIBLE_DOMAIN_INPUT
+
+
+def _reconstruct_negative_current_trial(data, data_root, results_root):
+    candidate, template, bundle = _negative_current_trial_parameter_values(data)
+    pybamm, forward_class, accessible_domain_input = _negative_current_trial_runtime_factory()
+    effective_solver = pybamm.CasadiSolver(
+        mode="safe", rtol=template["rtol"], atol=template["atol"],
+    )
+    runner = forward_class(
+        positive_current_candidate=True,
+        full_parameter_values=candidate.parameter_values,
+        log10_7d_parameters=data["base_pilot_config"]["seven_d_log10"],
+        solver=effective_solver,
+        handoff=data["handoff"],
+        amount_tolerance_mol=data["accessible_domain_contract"]["amount_tolerance_mol"],
+        volume_tolerance_m3=data["accessible_domain_contract"]["volume_tolerance_m3"],
+        max_step_duration=template["max_step_duration"],
+        var_pts=template["var_pts"],
+    )
+    record = data["diagnostic_record"]
+    simulation = runner._simulation("negative_current_corrected_trial_static", record["batch"]["steps"])
+    domain_inputs = {accessible_domain_input: data["handoff"].target_fraction}
+    simulation.build_for_experiment(inputs=domain_inputs)
+    step = simulation.experiment.steps[3]
+    unified = simulation._experiment_uses_unified_model
+    index = simulation._experiment_step_indices[3] if unified else None
+    step_start_time = data["step_start_time_s"]
+    inputs = simulation._build_experiment_step_inputs(
+        domain_inputs, step, step_start_time, index, include_temperature=unified,
+    )
+    if inputs.get("start time") != step_start_time or step_start_time == data["trial_time_s"]:
+        raise ValueError("REST2 start time must remain distinct from the captured corrected-trial time")
+    model = simulation._get_built_experiment_model(step)
+    return model, inputs, {
+        "source_batch_index": 10,
+        "diagnostic_batch_index": 11,
+        "original_batch_steps_reconstructed": 4,
+        "selected_step_number": 4,
+        "selected_step_phase": record["batch"]["steps"][3]["phase"],
+        "step_start_time_s": step_start_time,
+        "corrected_trial_time_s": data["trial_time_s"],
+        "positive_current_candidate": True,
+        "parameter_draw_index": candidate.draw_index,
+        "posterior_sha256": bundle["posterior_sha256"],
+        "observation_sha256": bundle["observation_sha256"],
+        "var_pts": template["var_pts"],
+        "source_initial_conditions_replayed": False,
+        "native_checkpoint_loaded": False,
+        "solver_step_called": False,
+        "consistent_initialisation_solved": False,
+        "OCP_function": "original_lg_mj1_spec",
+        "model_scope": "positive_current_candidate_180_state_batch11_REST2",
+    }
+
+
+def _audit_negative_current_trial(*, model, failure_context, inputs):
+    from degradation.joule_mj1_failure_equations import audit_negative_current_corrected_trial
+    return audit_negative_current_corrected_trial(model, failure_context, inputs=inputs)
+
+
+def _assert_negative_current_trial_model_metadata(model, failure_context):
+    """Reject dimensions or y_slices drift before the audit can evaluate any g row."""
+    if getattr(model, "is_discretised", None) is not True:
+        raise ValueError("negative-current model must be parameter-processed and discretised")
+    if (getattr(model, "len_rhs", None) != 152
+            or getattr(model, "len_alg", None) != 28
+            or getattr(model, "len_rhs_and_alg", None) != 180):
+        raise ValueError("negative-current model partition must be 152 differential + 28 algebraic = 180")
+
+    from degradation.joule_mj1_idaklu_diagnostic import _model
+    import pybamm
+
+    captured = failure_context.get("model")
+    if (not isinstance(captured, dict) or captured.get("state_count") != 180
+            or captured.get("y_slices_truncated") is not False):
+        raise ValueError("captured corrected-trial model metadata must be complete at 180 states")
+    actual = _model(model, pybamm)
+    if (actual.get("available") is not True or actual.get("state_count") != 180
+            or actual.get("y_slices_truncated") is not False
+            or not _strict_json_equal(actual.get("y_slices"), captured.get("y_slices"))):
+        raise ValueError("discretised y_slices order, ranges, scale or reference differs from capture")
+
+    ranges = []
+    for entry in actual["y_slices"]:
+        if (not isinstance(entry, dict)
+                or entry.get("scale", {}).get("available") is not True
+                or entry.get("reference", {}).get("available") is not True):
+            raise ValueError("discretised y_slices scale/reference metadata is incomplete")
+        for part in entry.get("slices", []):
+            start, stop, step = part.get("start"), part.get("stop"), part.get("step")
+            if (isinstance(start, bool) or not isinstance(start, int)
+                    or isinstance(stop, bool) or not isinstance(stop, int)
+                    or start < 0 or stop < start or stop > 180 or step not in (None, 1)):
+                raise ValueError("discretised y_slices range is outside the 180-state vector")
+            ranges.append((start, stop))
+    cursor = 0
+    for start, stop in sorted(ranges):
+        if start != cursor:
+            raise ValueError("discretised y_slices ranges overlap or leave a state uncovered")
+        cursor = stop
+    if cursor != 180:
+        raise ValueError("discretised y_slices ranges do not cover all180 states")
+    return {
+        "passed": True,
+        "state_count": 180,
+        "differential_state_count": 152,
+        "algebraic_state_count": 28,
+        "captured_y_slices": captured["y_slices"],
+        "discretised_y_slices": actual["y_slices"],
+        "slice_scale_reference_matched": True,
+        "evaluated_before_any_g": True,
+    }
+
+
+def _validate_negative_current_trial_report(report, *, trial_time_s):
+    if (report.get("schema") != "joule_mj1_negative_current_corrected_trial_audit.v1"
+            or report.get("status") != "negative_current_corrected_trial_audited"
+            or report.get("point", {}).get("source") != "failure_context.native_corrected_trial"
+            or report.get("point", {}).get("trial_time_s") != trial_time_s
+            or report.get("point", {}).get("state_count") != 180
+            or report.get("point", {}).get("point_unmodified") is not True
+            or report.get("model_metadata_gate", {}).get("passed") is not True
+            or report.get("model_metadata_gate", {}).get("differential_state_count") != 152
+            or report.get("model_metadata_gate", {}).get("algebraic_state_count") != 28
+            or report.get("physical_acceptance_evaluated") is not False
+            or report.get("parameter_truth_available") is not False
+            or report.get("verdict_emitted") is not False
+            or report.get("state_modified") is not False):
+        raise ValueError("negative-current corrected-trial report failed its static scope gate")
+    operations = report.get("operations", {})
+    if (operations.get("integration_count") != 0
+            or operations.get("initial_condition_solve_count") != 0
+            or operations.get("native_solver_calls") != 0
+            or operations.get("rhs_evaluated") is not False
+            or operations.get("mass_matrix_evaluated") is not False
+            or operations.get("full_dae_F_evaluated") is not False):
+        raise ValueError("negative-current corrected-trial report exceeded its static scope")
+    jacobian = report.get("negative_current", {}).get("jtot_local_jacobian", {})
+    if (jacobian.get("shape") != [5, 180]
+            or jacobian.get("finite") is not True
+            or jacobian.get("coordinates") != "d(g_jtot)/d(raw_scaled_y_all_states)"):
+        raise ValueError("negative-current local Jacobian is not the registered full-state 5x180 block")
+    return report
+
+
+def _run_negative_current_trial_mode(args, root):
+    audit = _validate_negative_current_trial_contract(root)
+    if audit["method_approved"] is not True:
+        raise ValueError("current closure audit method_approved requires independent confirmation")
+    if audit["execution_approved"] is not True:
+        raise ValueError("current closure audit execution_approved requires a separate static budget")
+
+    output = args.output_dir.resolve()
+    if output.exists():
+        raise FileExistsError("current closure audit refuses an existing output directory")
+    _require_compute_job()
+    if os.environ.get("SLURMD_NODENAME") != "c10":
+        raise ValueError("current closure audit requires the registered CPUcompute node c10")
+    for root_arg, registered in (
+        (args.data_root, PROJECT_ROOT / "data"),
+        (args.results_root, PROJECT_ROOT / "results"),
+    ):
+        if root_arg is not None and root_arg.resolve() != registered.resolve():
+            raise ValueError("current closure audit uses only its SHA-bound project data/results roots")
+    versions = {name: metadata.version(name) for name in NEGATIVE_CURRENT_TRIAL_VERSIONS}
+    if versions != NEGATIVE_CURRENT_TRIAL_VERSIONS:
+        raise ValueError(f"current closure audit runtime versions differ: {versions}")
+    data = _preflight_negative_current_trial_sources(audit)
+    public_solver_package = _public_solver_package_provenance()
+
+    parent_created = not output.parent.exists()
+    output.parent.mkdir(parents=True, exist_ok=True)
+    if parent_created:
+        (output.parent / "README.md").write_text(
+            "# Negative-current corrected-trial audits\n\n"
+            "Each Slurm job owns one immutable subdirectory; retain compact reports and source hashes.\n",
+            encoding="utf-8",
+        )
+    output.mkdir()
+    (output / "README.md").write_text(
+        "# Negative-current corrected-trial closure audit\n\n"
+        "One rebuilt four-step batch11 model and one same-call corrected-trial row. "
+        "No integration, IC solve, native solver, returned-state substitution, RHS, M, or full DAE F. "
+        "Retain the manifest and compact report; the result does not authorize a later batch.\n",
+        encoding="utf-8",
+    )
+    _publish_strict(output / "source_manifest.json", {
+        "job_id": os.environ["SLURM_JOB_ID"],
+        "config_sha256": _sha256(args.config),
+        "git_head": subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=PROJECT_ROOT, text=True,
+        ).strip(),
+        "input_sha256": data["input_sha256"],
+        "audit_source_sha256": data["audit_source_sha256"],
+        "versions": versions,
+        "source_job_id": "39486",
+        "accepted_boundary_source_job_id": "39394",
+        "accepted_boundary_batch_index": 10,
+        "diagnostic_batch_index": 11,
+        "selected_step_number": 4,
+        "step_start_time_s": data["step_start_time_s"],
+        "corrected_trial_time_s": data["trial_time_s"],
+        "public_solver_package_provenance": public_solver_package,
+        "scope": audit["scope"],
+        "source_matched": False,
+        "parameter_truth_available": False,
+        "verdict_emitted": False,
+    })
+    summary = {
+        "status": "initializing",
+        "reconstruction_attempts": 0,
+        "selected_step_evaluations": 0,
+        "saved_rows": 1,
+        "state_count": 180,
+        "removed_states": 0,
+        "ode_integrations": 0,
+        "algebraic_solves": 0,
+        "ic_solves": 0,
+        "native_solver_calls": 0,
+        "private_runtime_imports": 0,
+        "pickle_reads": 0,
+        "integrations": 0,
+        "training": 0,
+        "rhs_evaluations": 0,
+        "mass_matrix_evaluations": 0,
+        "full_dae_F_evaluations": 0,
+        "state_perturbations": 0,
+        "state_projections": 0,
+        "state_truncations": 0,
+        "state_reorderings": 0,
+        "private_runtime_activation": False,
+        "source_matched": False,
+        "parameter_truth_available": False,
+        "verdict_emitted": False,
+    }
+    _publish_strict(output / "summary.json", summary)
+    try:
+        with corrected_spatial_averages():
+            summary["reconstruction_attempts"] = 1
+            _publish_strict(output / "summary.json", summary)
+            model, inputs, provenance = _reconstruct_negative_current_trial(
+                data, args.data_root, args.results_root,
+            )
+            summary["reconstruction"] = provenance
+            metadata_gate = _assert_negative_current_trial_model_metadata(
+                model, data["failure_context"],
+            )
+            summary["model_metadata_gate"] = metadata_gate
+            summary["selected_step_evaluations"] = 1
+            _publish_strict(output / "summary.json", summary)
+            report = _validate_negative_current_trial_report(
+                _audit_negative_current_trial(
+                    model=model, failure_context=data["failure_context"], inputs=inputs,
+                ),
+                trial_time_s=data["trial_time_s"],
+            )
+            report.update(
+                source_job_id="39486",
+                accepted_boundary_source_job_id="39394",
+                accepted_boundary_batch_index=10,
+                selected_step_number=4,
+                step_start_time_s=data["step_start_time_s"],
+                failure_context_sha256=data["input_sha256"]["failure_context"],
+                corrected_trial_sha256=data["input_sha256"]["corrected_trial"],
+                source_matched=False,
+            )
+        _publish_strict(output / "negative_current_trial_audit.json", report)
+        summary["status"] = "audit_completed"
+    except Exception as exc:
+        summary.update(status="audit_failed", failure_message=f"{type(exc).__name__}: {exc}",
+                       failure_traceback=traceback.format_exc())
+    _publish_strict(output / "summary.json", summary)
+    return 0 if summary["status"] == "audit_completed" else 1
+
+
 def _run_positive_current_mode(args, c):
     audit = _positive_current_audit_contract(c)
     versions = {name: metadata.version(name) for name in EXPRESSION_VERSIONS}
@@ -1501,8 +2385,13 @@ def main(argv=None):
     parser.add_argument("--data-root", type=Path)
     parser.add_argument("--results-root", type=Path)
     parser.add_argument("--positive-current-audit", action="store_true")
+    parser.add_argument("--negative-current-trial-audit", action="store_true")
     args = parser.parse_args(argv)
+    if args.positive_current_audit and args.negative_current_trial_audit:
+        parser.error("positive-current and negative-current trial audit modes are mutually exclusive")
     c = json.loads(args.config.read_text())
+    if args.negative_current_trial_audit:
+        return _run_negative_current_trial_mode(args, c)
     if args.positive_current_audit:
         return _run_positive_current_mode(args, c)
     if c.get("purpose") == OCP_CANDIDATE_PURPOSE:

@@ -1,0 +1,69 @@
+{
+  "kind": "same_call_corrected_trial_metadata_and_array_audit",
+  "source_context_sha256": "82b3c1553f0eaf59cb5f7201639b67065e15e5e756978370a0139b0601057dab",
+  "raw_trial_sha256": "93c0fadbe1d6e6db18c90294c76f3df94073692a991502edab8aea17fbb05e69",
+  "state_count": 180,
+  "same_call_id": 1189,
+  "all_call_ids_match": true,
+  "same_trial_metadata_match": true,
+  "raw_and_normalized_trial_vectors_equal": true,
+  "native_terminal_flag": 0,
+  "outer_CPP_Solution_flag": -3,
+  "terminal_error_test_failure": false,
+  "trial_semantics": "nls_converged_lte_rejected_corrected_trial",
+  "trial_time": 2929.809829525303,
+  "trial_h": 4.358717131924839e-13,
+  "last_returned_time": 2929.8098295253026,
+  "last_returned_ULP": 4.547473508864641e-13,
+  "trial_time_minus_last_returned_time": 4.547473508864641e-13,
+  "rows": {
+    "y": {
+      "returned_count": 180,
+      "trial_count": 180,
+      "all_trial_finite": true,
+      "returned_row_equal39408": true,
+      "trial_equals_current_returned_row": false,
+      "trial_different_element_count": 28
+    },
+    "yp": {
+      "returned_count": 180,
+      "trial_count": 180,
+      "all_trial_finite": true,
+      "returned_row_equal39408": true,
+      "trial_equals_current_returned_row": false,
+      "trial_different_element_count": 103
+    }
+  },
+  "existing_error_norm_arithmetic": {
+    "weighted_RMS": 1.4407919206121504,
+    "native_weighted_RMS": 1.440791920612151,
+    "negative_jtot_indices": [
+      152,
+      153,
+      154,
+      155,
+      156
+    ],
+    "negative_jtot_squared_weighted_contribution_pct": 99.99999824367008
+  },
+  "comparison_to39408": {
+    "existing_snapshot_fields_equal": {
+      "solve_call_id": true,
+      "trial_time": true,
+      "step_size": true,
+      "order": true,
+      "ck": true,
+      "ee": true,
+      "ewt": true,
+      "id": true
+    },
+    "all_compared_error_arrays_and_metadata_equal": true,
+    "scope": "This saved row/local rejection only;not binary or global numerical equivalence."
+  },
+  "new_model_constructions_or_equation_evaluations": 0,
+  "new_IC_or_integrations": 0,
+  "new_state_projection_or_unit_conversion": 0,
+  "physical_acceptance_checked": false,
+  "residual_or_Jacobian_evaluated": false,
+  "failed_Newton_state_claimed": false
+}

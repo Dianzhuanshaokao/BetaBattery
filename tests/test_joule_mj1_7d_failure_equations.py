@@ -1371,3 +1371,384 @@ def test_positive_current_audit_reconstructs_only_two_cases_without_solves(tmp_p
     assert summary["ode_solves"] == summary["algebraic_solves"] == summary["consistent_initialisation_solves"] == 0
     assert summary["rpt_batch_attempts"] == summary["m_cycle_attempts"] == 0
     assert summary["state_resumed"] is False
+
+
+def _negative_current_trial_contract():
+    root = json.loads((module.PROJECT_ROOT / "configs/joule_mj1_7d_native_error_test.json").read_text())
+    observer = root["positive_current_candidate"]["corrected_trial_observer"]
+    observer["current_closure_audit"] = {
+        "purpose": module.NEGATIVE_CURRENT_TRIAL_PURPOSE,
+        "method_approved": False,
+        "method_authorization": None,
+        "execution_approved": False,
+        "authorization": None,
+        "budget_consumed": False,
+        "inputs": {
+            key: {"path": path, "sha256": "a" * 64}
+            for key, path in module.NEGATIVE_CURRENT_TRIAL_INPUTS.items()
+        },
+        "source_sha256": {path: "b" * 64 for path in module.NEGATIVE_CURRENT_TRIAL_SOURCE_PATHS},
+        "resources": module.NEGATIVE_CURRENT_TRIAL_RESOURCES.copy(),
+        "scope": module.NEGATIVE_CURRENT_TRIAL_SCOPE.copy(),
+    }
+    return root
+
+
+def test_negative_current_trial_scope_is_separately_closed_and_static():
+    root = _negative_current_trial_contract()
+    module._validate_negative_current_trial_contract(root)
+    audit = root["positive_current_candidate"]["corrected_trial_observer"]["current_closure_audit"]
+    assert audit["method_approved"] is False
+    assert audit["execution_approved"] is False
+    assert audit["authorization"] is None
+    assert audit["budget_consumed"] is False
+    assert audit["scope"]["native_solver_calls"] == 0
+    assert audit["scope"]["pickle_reads"] == 0
+    assert audit["scope"]["removed_states"] == 0
+
+
+@pytest.mark.parametrize("field,value", [
+    ("purpose", "cell_1_saved_native_rest_equation_audit"),
+    ("native_solver_calls", 1),
+    ("private_runtime_imports", 1),
+    ("pickle_reads", 1),
+    ("integrations", 1),
+    ("rhs_evaluations", 1),
+    ("state_perturbations", 1),
+    ("removed_states", 5),
+])
+def test_negative_current_trial_contract_rejects_scope_expansion(field, value):
+    root = _negative_current_trial_contract()
+    root["positive_current_candidate"]["corrected_trial_observer"]["current_closure_audit"]["scope"][field] = value
+    with pytest.raises(ValueError):
+        module._validate_negative_current_trial_contract(root)
+
+
+def test_negative_current_trial_default_gate_refuses_before_inputs_model_or_output(tmp_path, monkeypatch):
+    path = tmp_path / "native_error_test.json"
+    path.write_text(json.dumps(_negative_current_trial_contract()))
+    for name in (
+        "_preflight_negative_current_trial_sources",
+        "_reconstruct_negative_current_trial",
+        "_audit_negative_current_trial",
+    ):
+        monkeypatch.setattr(
+            module, name, lambda *a, _name=name, **k: pytest.fail(f"{_name} before approval"),
+            raising=False,
+        )
+    monkeypatch.setattr(module.metadata, "version", lambda *a: pytest.fail("backend checked before approval"))
+    monkeypatch.setattr(module, "_require_compute_job", lambda: pytest.fail("scheduler checked before approval"))
+    output = tmp_path / "must_not_exist"
+    with pytest.raises(ValueError, match="method_approved"):
+        module.main([
+            "--config", str(path), "--output-dir", str(output), "--negative-current-trial-audit",
+        ])
+    assert not output.exists()
+
+
+def test_negative_current_trial_execution_gate_refuses_before_source_preflight(tmp_path, monkeypatch):
+    root = _negative_current_trial_contract()
+    audit = root["positive_current_candidate"]["corrected_trial_observer"]["current_closure_audit"]
+    audit["method_approved"] = True
+    audit["method_authorization"] = {"source": "mock approval", "scope": "test only"}
+    path = tmp_path / "execution_unapproved.json"
+    path.write_text(json.dumps(root))
+    monkeypatch.setattr(module, "_preflight_negative_current_trial_sources",
+                        lambda *a, **k: pytest.fail("source read before execution approval"), raising=False)
+    output = tmp_path / "must_not_exist"
+    with pytest.raises(ValueError, match="execution_approved"):
+        module.main([
+            "--config", str(path), "--output-dir", str(output), "--negative-current-trial-audit",
+        ])
+    assert not output.exists()
+
+
+def test_negative_current_trial_preflight_requires_batch10_boundary_not_handoff(monkeypatch):
+    data = {
+        "diagnostic_summary": {"status": "stopped_at_rpt_batch_failure", "attempts": [{"case": "positive_current_candidate", "cycles": [{
+            "handoff": {"source_fraction": 0.9, "target_fraction": 0.8},
+            "batch": {"batch_index": 11, "steps": [1, 2, 3, 4]},
+            "accepted_for_continuation": False,
+            "forward": {"domain_initialisation": {"required_inputs": {
+                "Joule MJ1 accessible electrode domain fraction": 0.7,
+            }}, "step_results": [{}, {}, {"end_time_s": 2015.323380668337}]},
+        }]}]},
+        "diagnostic_manifest": {"slurm_job_id": "39486", "posterior_sha256": "p", "observation_sha256": "o"},
+        "diagnostic_terminal_audit": {"slurm_job_id": "39486", "budget_closed": True,
+            "slurm": {"state": "FAILED"}, "unused_budget_reusable": False},
+        "source_summary": {"status": "stopped_at_rpt_failure", "attempts": [{"case": "positive_current_candidate", "cycles": [{
+            "handoff": {"source_fraction": 1.0, "target_fraction": 0.9},
+            "batch": {"batch_index": 10}, "accepted_for_continuation": True,
+            "boundary_update": {"accepted": True},
+        }]}]},
+        "source_manifest": {"slurm_job_id": "39394", "posterior_sha256": "p", "observation_sha256": "o"},
+        "source_terminal_audit": {"slurm_job_id": "39394", "budget_closed": True,
+            "slurm": {"state": "FAILED"}, "unused_budget_reusable": False,
+            "last_accepted_checkpoint": {"batch_index": 10, "sha256": "s"}},
+        "source_run_audit": {"source_summary_sha256": "a" * 64,
+            "status": "stopped_at_rpt_failure", "accepted_batches": 11,
+            "accepted_records": [{"batch_index": 10, "accepted": True}]},
+        "source_checkpoint_read_audit": {"kind": "last_accepted39394_batch10_checkpoint_read_audit",
+            "source_summary_sha256": "a" * 64, "source_manifest_sha256": "m",
+            "source_state_sha256": "s", "source_metadata": {"source_batch_index": 10},
+            "new_model_constructions_or_equation_evaluations": 0,
+            "new_integration_or_IC_solves": 0, "failing_batch11_state_accepted": False},
+        "input_sha256": {"failure_context": "a" * 64, "corrected_trial": "b" * 64,
+                         "source_summary": "a" * 64, "source_manifest": "m"},
+        "failure_context": {"native_corrected_trial": {"trial_time": 2929.809829525303}},
+        "corrected_trial": {},
+        "trial_capture_audit": {},
+    }
+    calls = []
+    monkeypatch.setattr(module, "rebuild_boundary_and_handoff", lambda record: (
+        calls.append(record) or (object(), {"target_fraction": 0.7})
+    ), raising=False)
+    with pytest.raises(ValueError, match="handoff|boundary"):
+        module._validate_negative_current_trial_records(data)
+    assert calls == [data["source_summary"]["attempts"][0]["cycles"][0]]
+
+
+def _qualified_negative_current_trial_source_data():
+    from types import SimpleNamespace
+
+    next_handoff = {
+        "source_fraction": module.NEGATIVE_CURRENT_TRIAL_METADATA["expected_source_fraction"],
+        "target_fraction": module.NEGATIVE_CURRENT_TRIAL_METADATA["expected_target_fraction"],
+        "source_liquid_lithium_mol": module.NEGATIVE_CURRENT_TRIAL_METADATA["expected_liquid_lithium_mol"],
+        "target_liquid_lithium_mol": module.NEGATIVE_CURRENT_TRIAL_METADATA["expected_liquid_lithium_mol"],
+        "target_pore_volume_m3": module.NEGATIVE_CURRENT_TRIAL_METADATA["expected_target_pore_volume_m3"],
+        "target_solid_lithium": {"negative_particles_mol": 0.1},
+    }
+    y = [float(index) for index in range(180)]
+    yp = [float(index) / 2 for index in range(180)]
+    trial = {
+        "status": "captured", "qualified": True, "capture_status": "captured",
+        "kind": "idas_lte_corrected_trial", "schema_version": 1,
+        "solve_call_id": 1189, "captured_solve_call_id": 1189,
+        "native_terminal_flag": 0, "terminal_flag": 0, "solution_flag": -3,
+        "terminal_error_test_failure": False, "state_count": 180,
+        "trial_time": module.NEGATIVE_CURRENT_TRIAL_METADATA["expected_trial_time_s"],
+        "trial_y": y, "trial_yp": yp,
+        "source_semantics": "nls_converged_lte_rejected_corrected_trial",
+        "physical_acceptance_checked": False,
+    }
+    source_record = {
+        "handoff": {"source_fraction": 1.0, "target_fraction": 0.9},
+        "batch": {"batch_index": 10}, "accepted_for_continuation": True,
+        "boundary_update": {"accepted": True},
+    }
+    diagnostic_record = {
+        "handoff": next_handoff,
+        "accepted_for_continuation": False,
+        "batch": {"batch_index": 11, "steps": [
+            {"phase": "charge"}, {"phase": "rest1"}, {"phase": "pulse"},
+            {"phase": "rpt100_0p5c_soc_10_rest2"},
+        ]},
+        "forward": {
+            "domain_initialisation": {
+                "solver_executed": False,
+                "fraction_before": next_handoff["source_fraction"],
+                "fraction_after": next_handoff["target_fraction"],
+                "liquid_lithium_after_mol": next_handoff["target_liquid_lithium_mol"],
+                "required_inputs": {
+                    "Joule MJ1 accessible electrode domain fraction": next_handoff["target_fraction"],
+                },
+            },
+            "step_results": [{}, {}, {"end_time_s": 2015.323380668337}, {
+                "phase": "rpt100_0p5c_soc_10_rest2",
+                "actual_termination": "solver_error", "end_time_s": None,
+            }],
+        },
+    }
+    failure_context = {"native_corrected_trial": trial}
+    corrected_trial = {key: trial[key] for key in (
+        "kind", "capture_status", "schema_version", "solve_call_id", "captured_solve_call_id",
+        "terminal_flag", "state_count", "trial_time", "trial_y", "trial_yp",
+    )}
+    return {
+        "diagnostic_summary": {"status": "stopped_at_rpt_batch_failure", "attempts": [{
+            "case": "positive_current_candidate", "cycles": [diagnostic_record],
+        }]},
+        "diagnostic_manifest": {"slurm_job_id": "39486", "posterior_sha256": "p",
+                                "observation_sha256": "o"},
+        "diagnostic_terminal_audit": {"slurm_job_id": "39486", "budget_closed": True,
+            "slurm": {"state": "FAILED"}, "unused_budget_reusable": False},
+        "source_summary": {"status": "stopped_at_rpt_failure", "attempts": [{
+            "case": "positive_current_candidate", "cycles": [source_record],
+        }]},
+        "source_manifest": {"slurm_job_id": "39394", "posterior_sha256": "p",
+                             "observation_sha256": "o"},
+        "source_terminal_audit": {"slurm_job_id": "39394", "budget_closed": True,
+            "slurm": {"state": "FAILED"}, "unused_budget_reusable": False,
+            "last_accepted_checkpoint": {"batch_index": 10, "sha256": "s"}},
+        "source_run_audit": {"source_summary_sha256": "a" * 64,
+            "status": "stopped_at_rpt_failure", "accepted_batches": 11,
+            "accepted_records": [{"batch_index": 10, "accepted": True}]},
+        "source_checkpoint_read_audit": {"kind": "last_accepted39394_batch10_checkpoint_read_audit",
+            "source_summary_sha256": "a" * 64, "source_manifest_sha256": "m",
+            "source_state_sha256": "s", "source_metadata": {"source_batch_index": 10},
+            "new_model_constructions_or_equation_evaluations": 0,
+            "new_integration_or_IC_solves": 0, "failing_batch11_state_accepted": False},
+        "failure_context": failure_context,
+        "corrected_trial": corrected_trial,
+        "trial_capture_audit": {
+            "kind": "same_call_corrected_trial_metadata_and_array_audit",
+            "same_call_id": 1189, "state_count": 180, "all_call_ids_match": True,
+            "same_trial_metadata_match": True, "raw_and_normalized_trial_vectors_equal": True,
+            "raw_trial_sha256": "b" * 64, "source_context_sha256": "a" * 64,
+            "trial_semantics": trial["source_semantics"], "trial_time": trial["trial_time"],
+            "rows": {"y": {"trial_count": 180}, "yp": {"trial_count": 180}},
+        },
+        "input_sha256": {"failure_context": "a" * 64, "corrected_trial": "b" * 64,
+                         "source_summary": "a" * 64, "source_manifest": "m"},
+        "source_record": source_record,
+        "diagnostic_record": diagnostic_record,
+        "expected_next_handoff": next_handoff,
+        "expected_boundary": SimpleNamespace(accessible_fraction=next_handoff["target_fraction"]),
+    }
+
+
+def test_negative_current_trial_preflight_uses_batch10_boundary_update_for_next_handoff(monkeypatch):
+    data = _qualified_negative_current_trial_source_data()
+    calls = []
+    monkeypatch.setattr(module, "rebuild_boundary_and_handoff", lambda record: (
+        calls.append(record) or (data["expected_boundary"], data["expected_next_handoff"])
+    ))
+    validated = module._validate_negative_current_trial_records(data)
+    assert calls == [data["source_record"]]
+    assert validated["handoff"] is data["expected_next_handoff"]
+    assert validated["step_start_time_s"] == 2015.323380668337
+    assert validated["trial_time_s"] == 2929.809829525303
+    assert validated["step_start_time_s"] != validated["trial_time_s"]
+
+
+def test_negative_current_trial_preflight_rejects_wrong_source_batch_and_trial_mismatch(monkeypatch):
+    data = _qualified_negative_current_trial_source_data()
+    data["source_summary"]["attempts"][0]["cycles"][0]["batch"]["batch_index"] = 9
+    with pytest.raises(ValueError, match="batch10"):
+        module._validate_negative_current_trial_records(data)
+
+    data = _qualified_negative_current_trial_source_data()
+    data["corrected_trial"]["trial_time"] += 1.0
+    monkeypatch.setattr(module, "rebuild_boundary_and_handoff", lambda record: (
+        None, data["expected_next_handoff"]
+    ))
+    with pytest.raises(ValueError, match="raw corrected trial"):
+        module._validate_negative_current_trial_records(data)
+
+
+def test_negative_current_trial_reconstruction_uses_rest2_start_not_trial_time(monkeypatch):
+    from types import SimpleNamespace
+
+    data = {
+        "diagnostic_record": {
+            "batch": {"steps": [{"phase": "cc"}, {"phase": "rest1"},
+                                  {"phase": "pulse"}, {"phase": "rest2"}]},
+            "forward": {"step_results": [{}, {}, {"end_time_s": 2015.323380668337}]},
+        },
+        "handoff": SimpleNamespace(target_fraction=0.9),
+        "step_start_time_s": 2015.323380668337,
+        "trial_time_s": 2929.809829525303,
+        "base_pilot_config": {"seven_d_log10": [-18.0] * 7},
+        "accessible_domain_contract": {"amount_tolerance_mol": 2e-9, "volume_tolerance_m3": 1e-11},
+    }
+    seen = {}
+
+    class FakeSimulation:
+        _experiment_uses_unified_model = False
+        _experiment_step_indices = []
+        steps_to_built_models = {}
+
+        def __init__(self):
+            self.experiment = SimpleNamespace(steps=["cc", "rest1", "pulse", "rest2"])
+
+        def build_for_experiment(self, *, inputs):
+            seen["domain_inputs"] = inputs
+
+        def _build_experiment_step_inputs(self, inputs, step, start_time, index, **kwargs):
+            seen.update(step=step, start_time=start_time)
+            return {**inputs, "start time": start_time}
+
+        def _get_built_experiment_model(self, step):
+            seen["selected_step"] = step
+            return object()
+
+    class FakeRunner:
+        def __init__(self, **kwargs):
+            seen["runner_kwargs"] = kwargs
+
+        def _simulation(self, key, steps):
+            seen["steps"] = steps
+            return FakeSimulation()
+
+    monkeypatch.setattr(module, "_negative_current_trial_parameter_values",
+                        lambda data: (SimpleNamespace(parameter_values="pv", draw_index=942), {
+                            "max_step_duration": "48 hours", "var_pts": {"x_n": 5},
+                            "rtol": 1e-7, "atol": 1e-12,
+                        }, {"posterior_sha256": "p", "observation_sha256": "o"}), raising=False)
+    monkeypatch.setattr(module, "_negative_current_trial_runtime_factory", lambda: (
+        SimpleNamespace(CasadiSolver=lambda **kwargs: SimpleNamespace(step=lambda: None)),
+        FakeRunner,
+        "domain fraction",
+    ), raising=False)
+    result = module._reconstruct_negative_current_trial(data, None, None)
+    assert seen["start_time"] == 2015.323380668337
+    assert seen["start_time"] != 2929.809829525303
+    assert seen["selected_step"] == "rest2"
+    assert result[1]["start time"] == 2015.323380668337
+    assert result[2]["corrected_trial_time_s"] == 2929.809829525303
+
+
+def test_negative_current_trial_parser_is_additive_and_legacy_positive_mode_unchanged():
+    parser_args = module.main
+    assert callable(parser_args)
+    assert "--positive-current-audit" in module.main.__code__.co_consts
+    assert "--negative-current-trial-audit" in module.main.__code__.co_consts
+
+
+def test_negative_current_trial_wrong_partition_stops_before_g_audit(tmp_path, monkeypatch):
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+
+    root = _negative_current_trial_contract()
+    audit = root["positive_current_candidate"]["corrected_trial_observer"]["current_closure_audit"]
+    audit.update(
+        method_approved=True,
+        method_authorization={"source": "mock approval", "scope": "test only"},
+        execution_approved=True,
+        authorization={"source": "mock budget", "scope": "one synthetic model only"},
+    )
+    path = tmp_path / "approved.json"
+    path.write_text(json.dumps(root))
+    output = tmp_path / "audit"
+    context = {"model": {"state_count": 180, "y_slices_truncated": False, "y_slices": []}}
+    wrong_partition_model = SimpleNamespace(
+        is_discretised=True, len_rhs=151, len_alg=29, len_rhs_and_alg=180,
+    )
+    monkeypatch.setattr(module, "_require_compute_job", lambda: None)
+    monkeypatch.setenv("SLURM_JOB_ID", "40501")
+    monkeypatch.setenv("SLURMD_NODENAME", "c10")
+    monkeypatch.setattr(module.metadata, "version", lambda name: module.NEGATIVE_CURRENT_TRIAL_VERSIONS[name])
+    monkeypatch.setattr(module, "_public_solver_package_provenance", lambda: {
+        "package_file": "/mock/pp/site-packages/pybammsolvers/__init__.py",
+        "idaklu_extension_file": "/mock/pp/site-packages/pybammsolvers/idaklu.so",
+        "under_python_prefix": True, "isolated_private_native_build_activated": False,
+        "private_runtime_imports": 0, "native_solver_calls": 0,
+    })
+    monkeypatch.setattr(module, "_preflight_negative_current_trial_sources", lambda *a, **k: {
+        "failure_context": context, "input_sha256": {"failure_context": "a" * 64,
+        "corrected_trial": "b" * 64}, "audit_source_sha256": {},
+        "step_start_time_s": 2015.323380668337, "trial_time_s": 2929.809829525303,
+    })
+    monkeypatch.setattr(module, "corrected_spatial_averages", nullcontext)
+    monkeypatch.setattr(module, "_reconstruct_negative_current_trial",
+                        lambda *a: (wrong_partition_model, {"start time": 2015.323380668337}, {}))
+    monkeypatch.setattr(module, "_audit_negative_current_trial",
+                        lambda **k: pytest.fail("g audit called before 152/28 model gate"))
+    assert module.main([
+        "--config", str(path), "--output-dir", str(output), "--negative-current-trial-audit",
+    ]) == 1
+    summary = json.loads((output / "summary.json").read_text())
+    assert summary["reconstruction_attempts"] == 1
+    assert summary["selected_step_evaluations"] == 0
+    assert "152 differential + 28 algebraic" in summary["failure_message"]

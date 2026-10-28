@@ -2731,6 +2731,11 @@ def rpt_tail_corrected_trial_capture_contract(*, approved=False):
         / "configs/joule_mj1_7d_native_error_test.json").read_text(encoding="utf-8"))
     source_context = c["positive_current_candidate"]["rpt_failure_context"]
     observer = c["positive_current_candidate"]["corrected_trial_observer"]
+    # Mock the original prepared experiment; keep the live 39486 record closed.
+    observer.update(
+        implementation_status="C_only_built_static_exports_verified_runtime_unverified",
+        runtime_verified=False,
+    )
     build_run = (
         "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/"
         "dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39449"
@@ -2798,13 +2803,18 @@ def test_registered_corrected_trial_capture_is_closed_and_binds_39449_static_art
     block = observer["rpt_capture"]
     assert observer["method_approved"] is True
     assert observer["execution_approved"] is False
-    assert observer["runtime_verified"] is False
+    assert observer["runtime_verified"] is True
+    assert "failed39486 only" in observer["runtime_verification_scope"]
     assert observer["budget_consumed"]["slurm_job_id"] == "39449"
     assert observer["budget_consumed"]["state"] == "COMPLETED"
     assert observer["budget_consumed"]["unused_budget_reusable"] is False
     assert block["execution_approved"] is False
-    assert block["authorization"] is None
-    assert block["budget_consumed"] is False
+    assert block["authorization"]["source"].startswith("Explicit user approval")
+    assert block["budget_consumed"]["slurm_job_id"] == "39486"
+    assert block["budget_consumed"]["state"] == "FAILED"
+    assert block["budget_consumed"]["corrected_trial_same_call_qualified"] is True
+    assert block["budget_consumed"]["unused_budget_reusable"] is False
+    assert block["budget_consumed"]["full_RPT_or_next_M_released"] is False
     assert block["purpose"] == module.RPT_TAIL_CORRECTED_TRIAL_PURPOSE
     assert {key: block[key] for key in module.RPT_TAIL_CORRECTED_TRIAL_ARTIFACTS} == (
         module.RPT_TAIL_CORRECTED_TRIAL_ARTIFACTS)

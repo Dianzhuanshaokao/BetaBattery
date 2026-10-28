@@ -205,3 +205,5 @@
 `positive_current_candidate.corrected_trial_observer`登记已批准的C私有corrected-trial只读方法开发，独立执行门控制，不恢复任何历史预算，实际已执行范围以本子块消费字段与唯一结果索引为准。新补丁在原主状态LTE拒绝点复制有界y/yp，EndSolve按同call记录包括native0，C++/公共结构保持；编译范围另限隔离IDAS shared目标和静态导出检查，0import/DFN/IC/积分/训练，实际执行须另批。当前组件/静态/替身验证不证明新库编译、ABI运行或trial采集。旧nonlinear_diagnostic三文件及旧SHA为历史快照，不随新四文件补丁更新。
 
 同一观察方法的`corrected_trial_observer.rpt_capture`是独立、默认关闭的固定batch11采集门。只读继承关闭39400的来源定义，核验39449静态构建/库及当前10份源码，不能重开39303/39359/39408或C-only预算；隔离加载与真实map门先于39394接受batch10映射、原IC和四步积分。新mode强制run-owned trial路径，沿原SolverError读取器记录同call corrected trial；接受也不放行尾段/M/production。代码/静态工件预检不等于实际加载或求解，运行须另批。
+
+`corrected_trial_observer.current_closure_audit`是保存trial的静态候选合同，方法/执行均默认false，不能借39486运行或C-only构建预算。23个来源输入与22份代码绑定39486的合格trial和39394 batch10结束boundary；一次四步建图仅取REST2一点，180/152/28及全部坐标/行映射先于代数g评价。只报告负极电流分项与5×180原坐标AD Jacobian；不计算RHS、完整DAE F或native加权残差，不做求解/扰动/投影/截断/重排/续接/物理接受，也不宣称未记录的runtime M已经相等。正常公共依赖导入不等于私有诊断运行时激活；实际数值须独立确认。

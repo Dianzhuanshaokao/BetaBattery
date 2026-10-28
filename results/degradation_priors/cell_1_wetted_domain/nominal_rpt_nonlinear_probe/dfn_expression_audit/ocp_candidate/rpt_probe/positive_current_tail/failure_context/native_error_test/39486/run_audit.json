@@ -1,0 +1,230 @@
+{
+  "kind": "corrected_trial_capture_compact_run_audit",
+  "status": "stopped_at_rpt_batch_failure",
+  "source_checkpoint": {
+    "source_run": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39394",
+    "source_summary": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39394/summary.json",
+    "source_manifest": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39394/source_manifest.json",
+    "source_state": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39394/rpt100_batch_10_state.pkl",
+    "source_summary_sha256": "05fc094f94155c8f23d337dc789b8630d0769430ab40029335ecedb366f363ae",
+    "source_manifest_sha256": "baeebf6b57b7aad737e205a3f2a53b71eb46679b110385630ef0cbe77fd2e982",
+    "source_state_sha256": "cad82fce15a3a8d1e0bbedc995c4d13256775f730c7acb7dcbe6223284b39002",
+    "source_git_head": "a5e9c2cba53ee2a74a3db5d6d879764630d53deb",
+    "source_slurm_job_id": "39394",
+    "source_summary_status": "stopped_at_rpt_failure",
+    "source_case": "positive_current_candidate",
+    "source_cycle": 100,
+    "source_manifest_role": "source_run_manifest",
+    "source_state_position": "completed_dfn_cycle_before_accepted_boundary_remap",
+    "source_protocol_code": "DMMMM",
+    "full_rpt_protocol_complete": false,
+    "rpt_checkpoint_scope": "protocol_batch",
+    "source_batch_index": 10
+  },
+  "counts": {
+    "rpt_batch_attempts": 1,
+    "rpt_step_attempts": 4,
+    "completed_named_events": 3,
+    "accepted_batches": 0,
+    "protocol_attempts": 0,
+    "M": 0,
+    "extra_equation_evaluations": 0
+  },
+  "batch": {
+    "rpt_cycle": 100,
+    "batch_index": 11,
+    "mode_c_rate": 0.5,
+    "kind": "pulse_point",
+    "soc_index": 10,
+    "nominal_soc_target_pct": 65.0,
+    "reference_id": "cell_1_fresh_first_logged_voltage",
+    "steps": [
+      {
+        "phase": "rpt100_0p5c_soc_10_charge_to_reference_voltage",
+        "control": "CC",
+        "direction": "charge",
+        "c_rate": 0.5,
+        "nominal_current_a": 1.75,
+        "until_voltage_v": 3.951003,
+        "termination_kind": "event"
+      },
+      {
+        "phase": "rpt100_0p5c_soc_10_rest1",
+        "control": "REST",
+        "direction": "rest",
+        "termination_kind": "duration",
+        "duration_s": 1800
+      },
+      {
+        "phase": "rpt100_0p5c_soc_10_pulse_2c_discharge",
+        "control": "CC",
+        "direction": "discharge",
+        "c_rate": 2.0,
+        "nominal_current_a": 7.0,
+        "termination_kind": "duration",
+        "duration_s": 10
+      },
+      {
+        "phase": "rpt100_0p5c_soc_10_rest2",
+        "control": "REST",
+        "direction": "rest",
+        "termination_kind": "duration",
+        "duration_s": 1200
+      }
+    ]
+  },
+  "step_results": [
+    {
+      "phase": "rpt100_0p5c_soc_10_charge_to_reference_voltage",
+      "control": "CC",
+      "direction": "charge",
+      "target": {
+        "c_rate": 0.5,
+        "voltage_v": 3.951003,
+        "current_cutoff_c_rate": null,
+        "duration_s": null
+      },
+      "expected_termination": "event: Voltage > 3.951 [V] [experiment]",
+      "actual_termination": "event: Voltage > 3.951 [V] [experiment]",
+      "event_completed": true,
+      "start_time_s": 0.0,
+      "end_time_s": 205.32338066833694,
+      "start_voltage_v": 3.8817889544919373,
+      "end_voltage_v": 3.951,
+      "start_current_a": -1.75,
+      "end_current_a": -1.75,
+      "discharge_capacity_change_ah": -0.09980997671377434,
+      "throughput_capacity_change_ah": 0.09980997671377612
+    },
+    {
+      "phase": "rpt100_0p5c_soc_10_rest1",
+      "control": "REST",
+      "direction": "rest",
+      "target": {
+        "c_rate": null,
+        "voltage_v": null,
+        "current_cutoff_c_rate": null,
+        "duration_s": 1800
+      },
+      "expected_termination": "final time",
+      "actual_termination": "final time",
+      "event_completed": true,
+      "duration_s": 1800.0,
+      "actual_duration_s": 1800.0,
+      "duration_matches": true,
+      "expected_current_a": 0.0,
+      "current_matches_expected": true,
+      "start_time_s": 205.32338066833697,
+      "end_time_s": 2005.323380668337,
+      "start_voltage_v": 3.8865152690293163,
+      "end_voltage_v": 3.8589890973306797,
+      "start_current_a": 0.0,
+      "end_current_a": 0.0,
+      "discharge_capacity_change_ah": 0.0,
+      "throughput_capacity_change_ah": 0.0
+    },
+    {
+      "phase": "rpt100_0p5c_soc_10_pulse_2c_discharge",
+      "control": "CC",
+      "direction": "discharge",
+      "target": {
+        "c_rate": 2.0,
+        "voltage_v": null,
+        "current_cutoff_c_rate": null,
+        "duration_s": 10
+      },
+      "expected_termination": "final time",
+      "actual_termination": "final time",
+      "event_completed": true,
+      "duration_s": 10.0,
+      "actual_duration_s": 9.999999999999773,
+      "duration_matches": true,
+      "expected_current_a": 7.0,
+      "current_matches_expected": true,
+      "start_time_s": 2005.3233806683372,
+      "end_time_s": 2015.323380668337,
+      "start_voltage_v": 3.6885197113108585,
+      "end_voltage_v": 3.654161638267206,
+      "start_current_a": 7.0,
+      "end_current_a": 7.0,
+      "discharge_capacity_change_ah": 0.01944444444444282,
+      "throughput_capacity_change_ah": 0.01944444444444482
+    },
+    {
+      "phase": "rpt100_0p5c_soc_10_rest2",
+      "event_completed": false,
+      "actual_termination": "solver_error",
+      "discharge_capacity_change_ah": null,
+      "throughput_capacity_change_ah": null,
+      "execution_status": "failed_active_phase"
+    }
+  ],
+  "initial_state_audit": {
+    "solid_lithium_mol": {
+      "negative_particles_mol": 0.07904543544849836,
+      "positive_particles_mol": 0.07354819174381086,
+      "planar_sei_mol": 0.00031803459283363664,
+      "crack_sei_mol": 0.00010246395474628137,
+      "plated_mol": 0.00010047627433506217,
+      "dead_mol": 4.501824955602101e-07
+    },
+    "electrolyte_lithium_mol": 0.004994567999999994,
+    "accessible_pore_volume_m3": 4.154993556093904e-06,
+    "fraction": 0.9992695448395765,
+    "ode_or_algebraic_solver_executed": false
+  },
+  "domain_initialisation": {
+    "fraction_before": 0.9992844428685749,
+    "fraction_after": 0.9992695448395765,
+    "required_inputs": {
+      "Joule MJ1 accessible electrode domain fraction": 0.9992695448395765
+    },
+    "liquid_lithium_before_mol": 0.004994567999999995,
+    "liquid_lithium_after_mol": 0.004994567999999995,
+    "electrolyte_concentration_multiplier": 1.0000149089192953,
+    "local_solid_states_modified": false,
+    "source_state_vectors_modified": false,
+    "mixing_hypothesis": "uniform_multiplier_preserves_electrolyte_profile_shape",
+    "solver_executed": false
+  },
+  "failure_phase": "rpt100_0p5c_soc_10_rest2",
+  "failure_message": "SolverError: IDA_ERR_FAIL: Error test failures occurred too many times during one step or minimum step size was reached",
+  "failure_traceback": "Traceback (most recent call last):\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/simulation/simulation.py\", line 959, in solve\n    step_solution = solver.step(\n                    ^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/base_solver.py\", line 1483, in step\n    solution = self._integrate(model, t_eval, [model_inputs], t_interp)[0]\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/idaklu_solver.py\", line 644, in _integrate\n    return [\n           ^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/idaklu_solver.py\", line 645, in <listcomp>\n    self._post_process_solution(\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/idaklu_solver.py\", line 698, in _post_process_solution\n    raise pybamm.SolverError(msg)\npybamm.expression_tree.exceptions.SolverError: IDA_ERR_FAIL: Error test failures occurred too many times during one step or minimum step size was reached\n",
+  "runtime_import_and_private_maps_verified": true,
+  "corrected_trial": {
+    "status": "captured",
+    "qualified": true,
+    "capture_status": "captured",
+    "kind": "idas_lte_corrected_trial",
+    "schema_version": 1,
+    "solve_call_id": 1189,
+    "captured_solve_call_id": 1189,
+    "native_terminal_flag": 0,
+    "terminal_flag": 0,
+    "solution_flag": -3,
+    "terminal_error_test_failure": false,
+    "state_count": 180,
+    "trial_time": 2929.809829525303,
+    "step_size": 4.358717131924839e-13,
+    "order": 1,
+    "ck": 0.5201971765031238,
+    "nonfinite_counts": {
+      "trial_y": 0,
+      "trial_yp": 0,
+      "trial_time": 0,
+      "step_size": 0,
+      "ck": 0
+    },
+    "source_semantics": "nls_converged_lte_rejected_corrected_trial",
+    "physical_acceptance_checked": false,
+    "interpretation": "Same-call main-state corrected trial on raw scaled coordinates; no equations, residuals, projection, or physical acceptance were evaluated."
+  },
+  "source_matched": false,
+  "parameter_truth_available": false,
+  "verdict_emitted": false,
+  "full_rpt_protocol_complete": false,
+  "next_m_cycle": null,
+  "raw_summary_sha256": "a78a16d3a76c3c5ea84e6decbf7b1da1dcacb7fdf67e57675568fa4e2ef3e335",
+  "raw_trial_sha256": "93c0fadbe1d6e6db18c90294c76f3df94073692a991502edab8aea17fbb05e69",
+  "context_sha256": "82b3c1553f0eaf59cb5f7201639b67065e15e5e756978370a0139b0601057dab"
+}
