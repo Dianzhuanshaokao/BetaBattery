@@ -1,6 +1,6 @@
 {
   "kind": "cell_1_native_error_test_observer_readiness",
-  "status": "negative_jtot_component_atol_development_ready_value_and_execution_pending",
+  "status": "negative_jtot_atol_value_and_independent_single_batch_authorized_not_submitted",
   "method_approval": "explicit user approval call_01b7f0b8464b48dfa085111dad049027,2026-10-25 Asia/Shanghai",
   "contract": "configs/joule_mj1_7d_native_error_test.json",
   "source_verification": {
@@ -2720,8 +2720,8 @@
     "official_guidance": "Algebraic error suppression generally discouraged for index1 DAE; no index proof from this static audit.",
     "scope_unchanged": true,
     "new_DFN_or_solver_calls": 0,
-    "numerical_threshold_approved": false,
-    "new_execution_budget_approved": false
+    "numerical_threshold_approved": true,
+    "new_execution_budget_approved": true
   },
   "negative_jtot_atol_development": {
     "method_approved": true,
@@ -2729,8 +2729,8 @@
       "source": "Explicit user approval call_f66c2a6362b7479d9d252d45df0de6fb, 2026-10-28 Asia/Shanghai",
       "scope": "Develop only a physically motivated error budget and one fixed component-atol proposal for the five negative auxiliary jtot states. Reuse existing ndarray interface and fixed batch11 runner; retain the other175 atol entries, rtol, all36 options, equations/parameters/prior/OCP/mesh and physical gates. No global algebraic error suppression or constant enumeration. Identity/scale mapping and fake regressions only; zero actual DFN construction/evaluation, IC, integration, native compilation or training. Candidate value and a fresh numerical budget require separate confirmation; no production/RPT/M release."
     },
-    "candidate_value_approved": false,
-    "execution_approved": false,
+    "candidate_value_approved": true,
+    "execution_approved": true,
     "budget_consumed": false,
     "contract_block": "positive_current_candidate.rpt_jtot_atol_probe",
     "fixed_candidate_atol_a_m2": 1e-10,
@@ -2907,6 +2907,10 @@
       "raw_or_result_arrays_copied_or_removed": false,
       "prior_run_reports_rewritten": false,
       "selected_reports": "Existing readiness and stage README only; no new numerical result."
+    },
+    "execution_authorization": {
+      "source": "Explicit user approval call_dded42e5783f4cbe80165a885ca221dd, 2026-10-28 Asia/Shanghai",
+      "scope": "Approve the unique negative-jtot component atol=1e-10 A/m2 and one independent CPUcompute/c10/4CPU/24h/no-requeue batch11 attempt, max96 allocated core-hours. From SHA-bound39394 accepted batch10, load the original checkpoint and perform existing mapping/initial-state audit, IC and at most4 batch11 steps once. Only5 jtot atol entries change from1e-12; other175 entries, rtol1e-7, all36 options, original OCP, positive-current180-state candidate, V_Li ledger, parameters/prior/hidden state/mesh and original1e-11m3/2e-9mol gates remain. Engineering one-electron scale is not a global-error or inventory-drift guarantee; weights may affect NLS/IC/LTE, no accuracy-equivalence claim. Acceptance requires4 completed steps and4 matching mapping audits; retain existing bounded failure y/yp observation. Zero baseline reruns, private activation, compilation, wholeRPT/M/training. First failure stops; no tuning, state/time repair, retries, replacement or historical-budget reuse; no full-tail/M/production release."
     }
   }
 }
