@@ -139,8 +139,12 @@ def advance_dryout_boundary(
         raise ValueError("cannot draw liquid from a zero-volume reservoir")
     if squeezed and unmixed_jr <= 0:
         raise ValueError("cannot squeeze liquid from an empty jelly roll")
-    added_li = added * boundary.reservoir_lithium_mol / boundary.reservoir_volume_m3 if added else 0.0
-    added_ec = added * boundary.reservoir_ec_mol / boundary.reservoir_volume_m3 if added else 0.0
+    reservoir_draw_fraction = (
+        added / boundary.reservoir_volume_m3 if added else 0.0
+    )
+    # Match the validator's amount-times-volume-fraction ordering.
+    added_li = boundary.reservoir_lithium_mol * reservoir_draw_fraction
+    added_ec = boundary.reservoir_ec_mol * reservoir_draw_fraction
     squeezed_li = squeezed * electrolyte_after / unmixed_jr if squeezed else 0.0
     squeezed_ec = squeezed * ec_postreaction / unmixed_jr if squeezed else 0.0
     batch = JouleMj1DryoutBatch(

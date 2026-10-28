@@ -1141,44 +1141,8 @@
         "scope": "Develop the existing uniform20batch74step RPT100 conditioned-tail contract/runner using registered11D draw942/7D mode/hidden-state anchors. Each batch uses5negative jtot component atol1e-10; all other states including CV current keep original raw-coordinate1e-12. Reuse variable identity/scale and actual discretised size without state truncation/reordering; keep fixedbatch11 strict180 gate. Preserve original OCP/public IDAKLU36options/rtol/positive-current candidate/V_Li ledger/prior/physical gates. Preserve closed39394 snapshot,0M and no39627 state resume or mixed-prefix concatenation. Contract/minimal wiring/fake regressions only;0actual DFN construction/evaluation,pickle read,IC/integration/native compilation/training. ActualCV layout and fulltail need independent future numerical budget;no production switch or144step measured-source replay claim."
       },
       "execution_approved": false,
-      "authorization": {
-        "source": "Explicit user approval call_a713290b122445ab90264519a8627f11, 2026-10-28 Asia/Shanghai",
-        "scope": "One independent CPUcompute/c10/4CPU/24h/no-requeue uniform component-atol RPT100 conditioned-tail run,max96 allocated core-hours. Start from the original registered11D draw942/7D mode/hidden-state/reservoir anchors;at most1attempt,20batches,74steps,0M. Includes existing factories,parameter processing/discretisation,initial inventory audits and each batch original calc_ic=true/integration. First actual CC/CV180/181 layout and identity verification;only5jtot atol1e-10,all other states including CV current retain original-coordinate1e-12. Preserve public IDAKLU36options,rtol1e-7,original OCP,positive-current candidate,V_Li ledger,prior/hidden state/mesh and1e-11m3/2e-9mol gates. Per-batch audits before acceptance;whole tail requires20batches74matching mapping records. No baseline rerun,39627 state resume,private activation,compilation or training. First exception stops;no state/time repair,tuning,retry,replacement,old-budget reuse or overwrite. Weights may affect NLS/IC/LTE;no accuracy-equivalence claim. Retain prefix-not-simulated/source_matched=false/not144step measured-replay qualification. Success only records nextM eligibility;no M101 or production switch."
-      },
-      "budget_consumed": {
-        "slurm_job_id": "39632",
-        "state": "FAILED",
-        "exit_code": "1:0",
-        "termination_kind": "cycle_boundary_rejected",
-        "elapsed_seconds": 52,
-        "allocated_cpus": 4,
-        "allocated_cpu_seconds": 208,
-        "actual_CPU_seconds": null,
-        "peak_RSS_bytes": null,
-        "rpt_protocol_attempts": 1,
-        "rpt_batch_attempts": 6,
-        "accepted_batches": 5,
-        "completed_accepted_steps": 18,
-        "completed_steps_in_failed_batch": 4,
-        "completed_solver_named_events": 22,
-        "mapping_audits": 22,
-        "failed_batch_index": 5,
-        "last_accepted_batch_index": 4,
-        "failure_reasons": [
-          "negative_reservoir_state",
-          "nonzero_reservoir_amount_with_zero_volume"
-        ],
-        "m_cycle_attempts": 0,
-        "baseline_reruns": 0,
-        "private_activation": 0,
-        "native_compilations": 0,
-        "training": 0,
-        "retry_or_replacement": 0,
-        "unused_budget_reusable": false,
-        "execution_commit": "d73a5fe727718f415d14f8019c2d679665025fbe",
-        "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39632/terminal_audit.json",
-        "full_RPT_or_next_M_released": false
-      },
+      "authorization": null,
+      "budget_consumed": false,
       "maximum_rpt_protocol_attempts": 1,
       "maximum_rpt_batch_attempts": 20,
       "maximum_rpt_step_attempts": 74,
@@ -1199,15 +1163,16 @@
       "reference_accepted_terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_probe/39393/terminal_audit.json",
       "reference_accepted_terminal_audit_sha256": "b835632b49faf2cb11c181bbc9a9c1fb3255cc8f6fd6e56948c962660bb1c453",
       "source_sha256": {
-        "scripts/joule_mj1_7d_rpt_pilot.py": "1f5631a175620f1d1ff56037799010c68383f62c263878992f60770dfdd488f7",
-        "slurm/joule_mj1_7d_rpt_pilot.sbatch": "bcd1669e2cab810171f35d2cabbe66d91b3f5cc2fd8085c3cb459f3f6601d00f",
-        "src/degradation/joule_mj1_rpt.py": "0009d3ed03806c0bad9962c4af7f0b42a266b99545ae77d56add5b22ee5e4317",
         "scripts/joule_mj1_7d_rpt_diagnostic.py": "7d5b52f2e69a35ac1838e6ccc4a686e2f416db2ed58cce279185c04bba170942",
+        "scripts/joule_mj1_7d_rpt_pilot.py": "c02833cacfbe6dcbe59714031a9e2fe0793a9d8c41b1d79dd6b31a56db629228",
+        "slurm/joule_mj1_7d_rpt_pilot.sbatch": "bcd1669e2cab810171f35d2cabbe66d91b3f5cc2fd8085c3cb459f3f6601d00f",
+        "src/degradation/joule_mj1_dryout.py": "c1c81ed91dec24698378d1cc883a9b9d63f66ae0e4ecefc953f55e7d8bd5ae80",
+        "src/degradation/joule_mj1_dryout_bridge.py": "1e843d850729d6bd7096b81c3318537dc451d9fde4e3d8252c5a9532d7260ecb",
         "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
+        "src/degradation/joule_mj1_rpt.py": "0009d3ed03806c0bad9962c4af7f0b42a266b99545ae77d56add5b22ee5e4317",
         "src/degradation/joule_mj1_wetted_domain.py": "ebe81f9033079c8c003f44d3a3e5444ef1d20c1fab42acab91016e2575efab12",
-        "src/degradation/joule_mj1_wetted_domain_forward.py": "795bf5b03ea2738d30de562de56aac274ef784c20256e87432ab6355ccdaf70d",
-        "src/degradation/joule_mj1_dryout_bridge.py": "545d4d5ac3bd64a1cc90ad512731184184c8a8cb4ec76082fe60e81051dcb581",
-        "src/degradation/joule_mj1_wetted_domain_boundary.py": "9294e9d3c823a6b40d334e88afccf57cf03cbca0e847686e44fda454cee0332b"
+        "src/degradation/joule_mj1_wetted_domain_boundary.py": "9294e9d3c823a6b40d334e88afccf57cf03cbca0e847686e44fda454cee0332b",
+        "src/degradation/joule_mj1_wetted_domain_forward.py": "795bf5b03ea2738d30de562de56aac274ef784c20256e87432ab6355ccdaf70d"
       },
       "negative_jtot_atol_a_m2": 1e-10
     },
@@ -1993,6 +1958,84 @@
           "src/degradation/joule_mj1_dryout_bridge.py": "545d4d5ac3bd64a1cc90ad512731184184c8a8cb4ec76082fe60e81051dcb581",
           "src/degradation/joule_mj1_wetted_domain_boundary.py": "9294e9d3c823a6b40d334e88afccf57cf03cbca0e847686e44fda454cee0332b"
         }
+      },
+      {
+        "purpose": "cell_1_positive_current_rpt100_tail",
+        "method_approved": true,
+        "method_authorization": {
+          "source": "Explicit user approval call_d190acd6cae34365a8f245dd85bdf491, 2026-10-28 Asia/Shanghai",
+          "scope": "Develop the existing uniform20batch74step RPT100 conditioned-tail contract/runner using registered11D draw942/7D mode/hidden-state anchors. Each batch uses5negative jtot component atol1e-10; all other states including CV current keep original raw-coordinate1e-12. Reuse variable identity/scale and actual discretised size without state truncation/reordering; keep fixedbatch11 strict180 gate. Preserve original OCP/public IDAKLU36options/rtol/positive-current candidate/V_Li ledger/prior/physical gates. Preserve closed39394 snapshot,0M and no39627 state resume or mixed-prefix concatenation. Contract/minimal wiring/fake regressions only;0actual DFN construction/evaluation,pickle read,IC/integration/native compilation/training. ActualCV layout and fulltail need independent future numerical budget;no production switch or144step measured-source replay claim."
+        },
+        "execution_approved": false,
+        "authorization": {
+          "source": "Explicit user approval call_a713290b122445ab90264519a8627f11, 2026-10-28 Asia/Shanghai",
+          "scope": "One independent CPUcompute/c10/4CPU/24h/no-requeue uniform component-atol RPT100 conditioned-tail run,max96 allocated core-hours. Start from the original registered11D draw942/7D mode/hidden-state/reservoir anchors;at most1attempt,20batches,74steps,0M. Includes existing factories,parameter processing/discretisation,initial inventory audits and each batch original calc_ic=true/integration. First actual CC/CV180/181 layout and identity verification;only5jtot atol1e-10,all other states including CV current retain original-coordinate1e-12. Preserve public IDAKLU36options,rtol1e-7,original OCP,positive-current candidate,V_Li ledger,prior/hidden state/mesh and1e-11m3/2e-9mol gates. Per-batch audits before acceptance;whole tail requires20batches74matching mapping records. No baseline rerun,39627 state resume,private activation,compilation or training. First exception stops;no state/time repair,tuning,retry,replacement,old-budget reuse or overwrite. Weights may affect NLS/IC/LTE;no accuracy-equivalence claim. Retain prefix-not-simulated/source_matched=false/not144step measured-replay qualification. Success only records nextM eligibility;no M101 or production switch."
+        },
+        "budget_consumed": {
+          "slurm_job_id": "39632",
+          "state": "FAILED",
+          "exit_code": "1:0",
+          "termination_kind": "cycle_boundary_rejected",
+          "elapsed_seconds": 52,
+          "allocated_cpus": 4,
+          "allocated_cpu_seconds": 208,
+          "actual_CPU_seconds": null,
+          "peak_RSS_bytes": null,
+          "rpt_protocol_attempts": 1,
+          "rpt_batch_attempts": 6,
+          "accepted_batches": 5,
+          "completed_accepted_steps": 18,
+          "completed_steps_in_failed_batch": 4,
+          "completed_solver_named_events": 22,
+          "mapping_audits": 22,
+          "failed_batch_index": 5,
+          "last_accepted_batch_index": 4,
+          "failure_reasons": [
+            "negative_reservoir_state",
+            "nonzero_reservoir_amount_with_zero_volume"
+          ],
+          "m_cycle_attempts": 0,
+          "baseline_reruns": 0,
+          "private_activation": 0,
+          "native_compilations": 0,
+          "training": 0,
+          "retry_or_replacement": 0,
+          "unused_budget_reusable": false,
+          "execution_commit": "d73a5fe727718f415d14f8019c2d679665025fbe",
+          "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39632/terminal_audit.json",
+          "full_RPT_or_next_M_released": false
+        },
+        "maximum_rpt_protocol_attempts": 1,
+        "maximum_rpt_batch_attempts": 20,
+        "maximum_rpt_step_attempts": 74,
+        "maximum_m_cycle_attempts": 0,
+        "retry_failed_batches": false,
+        "stop_on_first_failure": true,
+        "source_matched": false,
+        "anchor_at_0p1c_discharge": true,
+        "posterior_training_authorized": false,
+        "base_rpt_pilot_contract": "configs/joule_mj1_7d_rpt_pilot.json",
+        "base_rpt_pilot_contract_sha256": "46232cc956afca1bcad350fb9859acaf03fc630111c0f1c8ca307dc3e662653e",
+        "base_derivative_context_contract": "configs/joule_mj1_7d_rpt_derivative_context.json",
+        "base_derivative_context_contract_sha256": "f291dcd0130d5d440a597765cd4ea09d38659edfac7ba138f897c258aa81d56c",
+        "reference_accepted_summary": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_probe/39393/summary.json",
+        "reference_accepted_summary_sha256": "08ff5811cb9e17f19d12a3bd70abc94d463d22238ee9389a100f59226a7ca3d5",
+        "reference_accepted_manifest": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_probe/39393/source_manifest.json",
+        "reference_accepted_manifest_sha256": "4e789cd7e775ecba0f8f7fcea575de8bc41738f9f63ca303e24a758b618294c1",
+        "reference_accepted_terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_probe/39393/terminal_audit.json",
+        "reference_accepted_terminal_audit_sha256": "b835632b49faf2cb11c181bbc9a9c1fb3255cc8f6fd6e56948c962660bb1c453",
+        "source_sha256": {
+          "scripts/joule_mj1_7d_rpt_pilot.py": "1f5631a175620f1d1ff56037799010c68383f62c263878992f60770dfdd488f7",
+          "slurm/joule_mj1_7d_rpt_pilot.sbatch": "bcd1669e2cab810171f35d2cabbe66d91b3f5cc2fd8085c3cb459f3f6601d00f",
+          "src/degradation/joule_mj1_rpt.py": "0009d3ed03806c0bad9962c4af7f0b42a266b99545ae77d56add5b22ee5e4317",
+          "scripts/joule_mj1_7d_rpt_diagnostic.py": "7d5b52f2e69a35ac1838e6ccc4a686e2f416db2ed58cce279185c04bba170942",
+          "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
+          "src/degradation/joule_mj1_wetted_domain.py": "ebe81f9033079c8c003f44d3a3e5444ef1d20c1fab42acab91016e2575efab12",
+          "src/degradation/joule_mj1_wetted_domain_forward.py": "795bf5b03ea2738d30de562de56aac274ef784c20256e87432ab6355ccdaf70d",
+          "src/degradation/joule_mj1_dryout_bridge.py": "545d4d5ac3bd64a1cc90ad512731184184c8a8cb4ec76082fe60e81051dcb581",
+          "src/degradation/joule_mj1_wetted_domain_boundary.py": "9294e9d3c823a6b40d334e88afccf57cf03cbca0e847686e44fda454cee0332b"
+        },
+        "negative_jtot_atol_a_m2": 1e-10
       }
     ]
   }

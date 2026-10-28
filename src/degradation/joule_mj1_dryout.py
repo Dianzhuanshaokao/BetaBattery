@@ -355,8 +355,13 @@ def update_joule_mj1_dryout(
     c_jr_li = li_postreaction / unmixed_jr_volume if unmixed_jr_volume > 0 else None
     c_jr_ec = ec_postreaction / unmixed_jr_volume if unmixed_jr_volume > 0 else None
 
-    li_added = volume_add * c_res_li if c_res_li is not None else 0.0
-    ec_added = volume_add * c_res_ec if c_res_ec is not None else 0.0
+    reservoir_draw_fraction = (
+        volume_add / res_v_before if res_v_before > 0 else 0.0
+    )
+    # Keep the amount transfer order aligned with the independent bridge:
+    # a full-volume draw must transfer the original donor amount exactly.
+    li_added = res_li_before * reservoir_draw_fraction
+    ec_added = res_ec_before * reservoir_draw_fraction
     li_squeezed = volume_squeeze * c_jr_li if c_jr_li is not None else 0.0
     ec_squeezed = volume_squeeze * c_jr_ec if c_jr_ec is not None else 0.0
     li_res_expected = res_li_before - li_added + li_squeezed

@@ -1,5 +1,7 @@
 """Scalar ledger tests for explicit lithium-metal solid displacement."""
 
+from dataclasses import replace
+
 import pytest
 
 from degradation.joule_mj1_dryout_bridge import DryoutBoundary, advance_dryout_boundary
@@ -38,16 +40,61 @@ def _case(*, net_plated_dead_lithium_mol, pore_after, reservoir_volume):
     return boundary, observables
 
 
-def _advance(boundary, observables, **kwargs):
+def _advance(
+    boundary,
+    observables,
+    *,
+    sei_partial_molar_volume_m3_mol=1.0,
+    ec_partial_molar_volume_m3_mol=1.0,
+    amount_tolerance_mol=1e-9,
+    volume_tolerance_m3=1e-12,
+    **kwargs,
+):
     return advance_dryout_boundary(
         boundary,
         observables,
-        sei_partial_molar_volume_m3_mol=1.0,
-        ec_partial_molar_volume_m3_mol=1.0,
-        amount_tolerance_mol=1e-9,
-        volume_tolerance_m3=1e-12,
+        sei_partial_molar_volume_m3_mol=sei_partial_molar_volume_m3_mol,
+        ec_partial_molar_volume_m3_mol=ec_partial_molar_volume_m3_mol,
+        amount_tolerance_mol=amount_tolerance_mol,
+        volume_tolerance_m3=volume_tolerance_m3,
         **kwargs,
     )
+
+
+def _saved_39632_arithmetic_case():
+    """Scalar replay of the reservoir boundary in the closed 39632 run."""
+    boundary = DryoutBoundary(
+        pore_volume_m3=4.156334250988314e-6,
+        jelly_roll_liquid_volume_m3=4.156334250988314e-6,
+        reservoir_volume_m3=1.2023497634578971e-11,
+        jelly_roll_lithium_mol=0.004994553554122782,
+        jelly_roll_ec_mol=0.018813460340347254,
+        reservoir_lithium_mol=1.4445877222295326e-8,
+        reservoir_ec_mol=5.4445018170904244e-8,
+        effective_wetted_fraction=1.0,
+    )
+    observables = {
+        "physical_state_valid": True,
+        "pore_volume_m3": (4.156334250988314e-6, 4.156219197463236e-6),
+        "endpoint_values": {
+            "electrolyte_lithium_mol": (
+                0.004994553554122784,
+                0.004994553554122783,
+            ),
+            "particle_lithium_mol": (
+                0.15265501709239498,
+                0.15264935842955235,
+            ),
+        },
+        "loss_increments_mol": {
+            "planar_sei_lithium_loss_mol": 2.1816163155317364e-7,
+            "crack_sei_lithium_loss_mol": 2.9487872632369953e-6,
+            "negative_lam_lithium_loss_mol": 7.830221843006463e-10,
+            "positive_lam_lithium_loss_mol": 6.08427888997764e-28,
+            "plating_lithium_loss_mol": 2.4909309257120985e-6,
+        },
+    }
+    return boundary, observables
 
 
 @pytest.mark.parametrize(
@@ -126,3 +173,135 @@ def test_invalid_lithium_metal_molar_volume_is_rejected(metal_volume):
             observables,
             lithium_metal_partial_molar_volume_m3_mol=metal_volume,
         )
+
+
+def test_saved_full_reservoir_depletion_arithmetic_replay_is_accepted():
+    boundary, observables = _saved_39632_arithmetic_case()
+
+    batch, update = _advance(
+        boundary,
+        observables,
+        sei_partial_molar_volume_m3_mol=5.220895493033446e-5,
+        lithium_metal_partial_molar_volume_m3_mol=1.3e-5,
+        ec_partial_molar_volume_m3_mol=6.667e-5,
+        amount_tolerance_mol=2e-9,
+        volume_tolerance_m3=1e-11,
+    )
+
+    assert update.accepted, update.rejection_reasons
+    assert batch.reservoir_volume_after_candidate_m3 == 0.0
+    assert batch.reservoir_lithium_after_candidate_mol == 0.0
+    assert batch.reservoir_ec_after_candidate_mol == 0.0
+    assert update.state is not None
+    assert update.state.reservoir_lithium_mol == 0.0
+    assert update.state.reservoir_ec_mol == 0.0
+    assert update.diagnostics["volume_added_from_reservoir_m3"] == (
+        batch.reservoir_volume_before_m3
+    )
+    assert update.diagnostics["lithium_added_from_reservoir_mol"] == (
+        batch.reservoir_lithium_before_mol
+    )
+    assert update.diagnostics["ec_added_from_reservoir_mol"] == (
+        batch.reservoir_ec_before_mol
+    )
+    assert (
+        update.diagnostics["post_reservoir_lithium_candidate_residual_mol"] == 0.0
+    )
+    assert update.diagnostics["post_reservoir_ec_candidate_residual_mol"] == 0.0
+
+
+def test_partial_reservoir_draw_preserves_liquid_amounts():
+    boundary, observables = _case(
+        net_plated_dead_lithium_mol=0.125,
+        pore_after=0.8125,
+        reservoir_volume=0.125,
+    )
+
+    batch, update = _advance(
+        boundary,
+        observables,
+        lithium_metal_partial_molar_volume_m3_mol=0.5,
+    )
+
+    assert update.accepted
+    assert update.state is not None
+    assert update.diagnostics["volume_added_from_reservoir_m3"] == pytest.approx(0.0625)
+    assert update.diagnostics["lithium_added_from_reservoir_mol"] == pytest.approx(
+        0.0625
+    )
+    assert update.diagnostics["ec_added_from_reservoir_mol"] == pytest.approx(0.0625)
+    assert update.state.reservoir_lithium_mol == pytest.approx(0.0625)
+    assert update.state.reservoir_ec_mol == pytest.approx(0.0625)
+    assert (
+        update.diagnostics["post_reservoir_lithium_candidate_residual_mol"] == 0.0
+    )
+    assert update.diagnostics["post_reservoir_ec_candidate_residual_mol"] == 0.0
+
+
+def test_zero_reservoir_causes_no_transfer_or_nonzero_residual_amount():
+    boundary, observables = _case(
+        net_plated_dead_lithium_mol=0.0,
+        pore_after=0.875,
+        reservoir_volume=0.0,
+    )
+
+    batch, update = _advance(
+        boundary,
+        observables,
+        lithium_metal_partial_molar_volume_m3_mol=1.0,
+    )
+
+    assert update.accepted
+    assert update.state is not None
+    assert batch.reservoir_volume_after_candidate_m3 == 0.0
+    assert update.diagnostics["volume_added_from_reservoir_m3"] == 0.0
+    assert update.diagnostics["lithium_added_from_reservoir_mol"] == 0.0
+    assert update.diagnostics["ec_added_from_reservoir_mol"] == 0.0
+    assert update.state.reservoir_lithium_mol == 0.0
+    assert update.state.reservoir_ec_mol == 0.0
+
+
+def test_zero_reservoir_draw_preserves_existing_reservoir_amounts():
+    boundary, observables = _case(
+        net_plated_dead_lithium_mol=0.0,
+        pore_after=0.75,
+        reservoir_volume=0.25,
+    )
+
+    batch, update = _advance(
+        boundary,
+        observables,
+        sei_partial_molar_volume_m3_mol=2.0,
+        lithium_metal_partial_molar_volume_m3_mol=1.0,
+    )
+
+    assert update.accepted
+    assert update.state is not None
+    assert update.diagnostics["volume_added_from_reservoir_m3"] == 0.0
+    assert update.state.reservoir_volume_m3 == 0.25
+    assert update.state.reservoir_lithium_mol == 0.25
+    assert update.state.reservoir_ec_mol == 0.25
+    assert batch.reservoir_lithium_after_candidate_mol == 0.25
+    assert batch.reservoir_ec_after_candidate_mol == 0.25
+
+
+def test_negative_initial_reservoir_amount_still_fails_closed():
+    boundary, observables = _case(
+        net_plated_dead_lithium_mol=0.0,
+        pore_after=0.875,
+        reservoir_volume=0.25,
+    )
+    boundary = replace(boundary, reservoir_lithium_mol=-1e-8)
+
+    _, update = _advance(
+        boundary,
+        observables,
+        lithium_metal_partial_molar_volume_m3_mol=1.0,
+    )
+
+    assert not update.accepted
+    assert update.state is None
+    assert (
+        "reservoir_lithium_before_mol_must_be_nonnegative"
+        in update.rejection_reasons
+    )

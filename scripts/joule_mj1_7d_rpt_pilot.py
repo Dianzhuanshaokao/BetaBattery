@@ -48,6 +48,7 @@ TAIL_SOURCE_FILES = {
     "src/degradation/joule_mj1_positive_current.py",
     "src/degradation/joule_mj1_wetted_domain.py",
     "src/degradation/joule_mj1_wetted_domain_forward.py",
+    "src/degradation/joule_mj1_dryout.py",
     "src/degradation/joule_mj1_dryout_bridge.py",
     "src/degradation/joule_mj1_wetted_domain_boundary.py",
 }
