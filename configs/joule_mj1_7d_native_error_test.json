@@ -2068,6 +2068,48 @@
         },
         "negative_jtot_atol_a_m2": 1e-10
       }
-    ]
+    ],
+    "m101_continuation": {
+      "purpose": "cell_1_post_rpt100_m101_continuation",
+      "method_approved": true,
+      "method_authorization": {
+        "source": "Explicit user approval call_0d01e3ac9bbb4b5e92803c889e3f77f8, 2026-10-28 Asia/Shanghai",
+        "scope": "Develop an explicit completed-RPT checkpoint consumer gate and thin experimental M101 entry. Verify source39640 full20batch74step events,physical/boundary/inventory/component-atol audits,bind accepted batch19 state/ending boundary/handoff to validated aggregate full-tail provenance,retain the original individual-batch record and avoid duplicate remap. Reuse registered6step M with3CV controls,positive-current candidate/public IDAKLU36options/rtol1e-7,5jtot atol1e-10 and all other raw1e-12;preserve original OCP/prior/hidden state/V_Li/physical gates and production defaults. Contract/minimal loader/entry/fake regressions only;no real pickle read,actual DFN construction/evaluation,IC/integration,compilation or training. ActualM101 mapping/6step execution needs separate numerical budget;0RPT rerun/no old unusedM budget reuse."
+      },
+      "execution_approved": false,
+      "authorization": null,
+      "budget_consumed": false,
+      "source_run": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39640",
+      "source_tail_contract_sha256": "75d680b3309a4a3f079254358cb86b4cd29cd0f9f61873a2ab932ade6362c59d",
+      "source_summary": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39640/summary.json",
+      "source_summary_sha256": "bc1eb53170544d5e83a4be093129065ec6d8e8f76aecb8f1d8e4820658e60d58",
+      "source_manifest": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39640/source_manifest.json",
+      "source_manifest_sha256": "18ab617eeb9c810cbcaac397434c9fe4b7902546b870735fddb05928d5b7cb55",
+      "source_run_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39640/run_audit.json",
+      "source_run_audit_sha256": "a129b65ee13f7e6b3b1d08eb9aa159314730dc6ac5eb164c9e31b276d841a3c6",
+      "source_terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39640/terminal_audit.json",
+      "source_terminal_audit_sha256": "987b5f5a6184185c9248af5226d75b3f318d2bb85d91bc1c943f037f69c11071",
+      "source_state": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39640/rpt100_batch_19_state.pkl",
+      "source_state_sha256": "7d8dc279f651cfc0117db3cac7994256b3240a99868b6bace83a321977c2ece1",
+      "source_code_sha256": {
+        "scripts/joule_mj1_7d_pilot.py": "d4c7ed9fd057bc1e4dd89e36a45daba98214f77e6b6ed5fcb64db6fce4084b5e",
+        "scripts/joule_mj1_7d_response.py": "27a35d6e2c3fdbf73e077b7b0a1ab11154603ffd89bff6e289e2e24e9e95ee6f",
+        "scripts/joule_mj1_7d_rpt_diagnostic.py": "7d5b52f2e69a35ac1838e6ccc4a686e2f416db2ed58cce279185c04bba170942",
+        "scripts/joule_mj1_7d_rpt_pilot.py": "9b965c8af31dedeae3226732a96d3c1388ff6a2d9456c7508c957f9409ef7c25",
+        "slurm/joule_mj1_7d_rpt_pilot.sbatch": "9e2895fe73ca305185219601238bf0a63e496f96b20e1a727e1f954e22321194",
+        "src/degradation/joule_mj1_7d_forward.py": "0d19b08f8f1bf7d22b3b95c28ff75f3c5da16bc7eab5df83a1918476a7508965",
+        "src/degradation/joule_mj1_checkpoint.py": "62d930b20387b1afcfc96f250d6779ad76f2847c3ad3f0ff2f950e46ac51867b",
+        "src/degradation/joule_mj1_dryout.py": "c1c81ed91dec24698378d1cc883a9b9d63f66ae0e4ecefc953f55e7d8bd5ae80",
+        "src/degradation/joule_mj1_dryout_bridge.py": "1e843d850729d6bd7096b81c3318537dc451d9fde4e3d8252c5a9532d7260ecb",
+        "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
+        "src/degradation/joule_mj1_protocol.py": "e3882d380507918951c02254fd2bb2283406be6e334df7c500b327e2fcb23534",
+        "src/degradation/joule_mj1_rpt.py": "0009d3ed03806c0bad9962c4af7f0b42a266b99545ae77d56add5b22ee5e4317",
+        "src/degradation/joule_mj1_wetted_domain.py": "ebe81f9033079c8c003f44d3a3e5444ef1d20c1fab42acab91016e2575efab12",
+        "src/degradation/joule_mj1_wetted_domain_boundary.py": "9294e9d3c823a6b40d334e88afccf57cf03cbca0e847686e44fda454cee0332b",
+        "src/degradation/joule_mj1_wetted_domain_forward.py": "795bf5b03ea2738d30de562de56aac274ef784c20256e87432ab6355ccdaf70d"
+      },
+      "negative_jtot_atol_a_m2": 1e-10,
+      "base_atol": 1e-12
+    }
   }
 }

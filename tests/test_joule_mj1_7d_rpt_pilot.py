@@ -88,6 +88,28 @@ def current_source_hashes(tail):
     return tail
 
 
+def post_rpt_m101_contract(*, approved=False):
+    value = json.loads((module.PROJECT_ROOT
+        / module.POSITIVE_CURRENT_TAIL_CONTRACT).read_text(encoding="utf-8"))
+    block = deepcopy(value["positive_current_candidate"]["m101_continuation"])
+    block["source_code_sha256"] = {
+        relative: module._sha256(module.PROJECT_ROOT / relative)
+        for relative in module.M101_SOURCE_CODE_FILES
+    }
+    if approved:
+        # Regression authorization releases only fake M101 orchestration.
+        block.update(
+            execution_approved=True,
+            authorization={
+                "source": "fake M101 regression authorization",
+                "scope": "stubbed checkpoint/runner only; no real state or solver",
+            },
+            budget_consumed=False,
+        )
+    value["positive_current_candidate"]["m101_continuation"] = block
+    return value, block
+
+
 def test_tail_contract_binds_sources_and_39393_is_closed_accepted_eligibility_only():
     tail = current_source_hashes(tail_contract(approved=True))
     loaded = module._load_positive_current_tail_inputs(tail)
@@ -221,6 +243,326 @@ def test_positive_current_tail_requires_c10_before_loading_inputs_or_versions(tm
     with pytest.raises(ValueError, match="c10"):
         module.main(["--positive-current-tail", "--output-dir", str(output)])
     assert not output.exists()
+
+
+def test_post_rpt_m101_closed_execution_gate_refuses_before_state_inputs_or_output(
+    tmp_path, monkeypatch,
+):
+    output = tmp_path / "m101-not-created"
+    for name in ("load_completed_rpt_checkpoint", "_candidate", "_runtime_versions",
+                 "JouleMj1WettedDomainForward"):
+        if hasattr(module, name):
+            monkeypatch.setattr(module, name, lambda *a, _name=name, **k: pytest.fail(
+                f"{_name} accessed before the M101 execution gate"))
+    with pytest.raises(ValueError, match="execution_approved"):
+        module.main([
+            "--post-rpt-m101", "--config", str(
+                module.PROJECT_ROOT / module.POSITIVE_CURRENT_TAIL_CONTRACT),
+            "--output-dir", str(output),
+        ])
+    assert not output.exists()
+
+
+def test_post_rpt_m101_contract_is_method_approved_but_execution_closed():
+    contract, block = post_rpt_m101_contract()
+    tail = contract["positive_current_candidate"]["rpt_tail"]
+    assert block["purpose"] == module.M101_CONTINUATION_PURPOSE
+    assert block["method_approved"] is True
+    assert block["method_authorization"]["source"].startswith(
+        "Explicit user approval call_0d01e3ac9bbb4b5e92803c889e3f77f8")
+    assert block["execution_approved"] is False
+    assert block["authorization"] is None
+    assert block["budget_consumed"] is False
+    assert block["source_tail_contract_sha256"] == module._canonical_json_sha256(tail)
+    assert block["negative_jtot_atol_a_m2"] == 1e-10
+    assert block["base_atol"] == 1e-12
+    assert block["source_run"].endswith("positive_current_tail/39640")
+
+
+def test_post_rpt_m101_and_tail_modes_are_mutually_exclusive(tmp_path):
+    with pytest.raises(SystemExit) as error:
+        module.main([
+            "--post-rpt-m101", "--positive-current-tail",
+            "--config", str(module.PROJECT_ROOT / module.POSITIVE_CURRENT_TAIL_CONTRACT),
+            "--output-dir", str(tmp_path / "not-created"),
+        ])
+    assert error.value.code == 2
+    assert not (tmp_path / "not-created").exists()
+
+
+def test_post_rpt_m101_has_a_slurm_mode():
+    script = (module.PROJECT_ROOT / "slurm/joule_mj1_7d_rpt_pilot.sbatch").read_text()
+    assert "post_rpt_m101" in script
+    assert "--post-rpt-m101" in script
+
+
+def _m101_provenance():
+    return {
+        "cell_id": 1, "completed_cycle": 100, "rpt_cycle": 100,
+        "completed_event": "rpt100_two_mode_protocol_complete",
+        "full_rpt_protocol_complete": True, "completed_mode_rates": [.1, .5],
+        "next_m_cycle": 101, "state_kind": "pybamm_solution", "protocol_code": "DMMMM",
+        "reference_id": "cell_1_fresh_first_logged_voltage", "source_matched": False,
+        "expected_step_count": 74, "completed_step_count": 74,
+        "expected_batch_count": 20, "completed_batch_count": 20,
+        "conditioned_prefix_not_simulated": True, "scope": "conditioned_rpt100_tail",
+        "source": "joule_mj1_rpt.run_cell_1_nominal_rpt",
+    }
+
+
+def _fake_m101_atol_audit():
+    from degradation.joule_mj1_protocol import cycle_step_list
+
+    audit = []
+    for index, step in enumerate(cycle_step_list("M")):
+        phase = step["phase"]
+        has_cv_current = "cv" in phase.lower()
+        state_count = 181 if has_cv_current else 180
+        jtot_indices = [153, 154, 155, 156, 157] if has_cv_current else [152, 153, 154, 155, 156]
+        audit.append({
+            "run_key": "m_cycle", "step_index": index, "phase": phase,
+            "model_name": f"fake_m101_model_{index}", "model_identity": 2000 + index,
+            "state_count": state_count, "rhs_count": 152,
+            "alg_count": state_count - 152, "state_indices": jtot_indices,
+            "variable_name": "Negative electrode interfacial current density",
+            "variable_aliases": [{"class": "Variable", "ranges": [jtot_indices]}],
+            "scale": 1.0, "reference": 0.0,
+            "cv_current_variable_name": "Current variable [A]",
+            "cv_current_state_indices": [152] if has_cv_current else [],
+            "cv_current_variable_aliases": ([{"class": "Variable", "ranges": [[152, 153]]}]
+                if has_cv_current else []),
+            "cv_current_atol_values": [1e-12] if has_cv_current else [],
+            "initial_source": "model.atol", "base_atol": 1e-12,
+            "negative_jtot_atol_a_m2": 1e-10,
+            "negative_jtot_atol_allow_cv": True,
+            "unchanged_count": state_count - 5,
+            "applied_before_solver_setup": True,
+            "model_atol_values_at_state_indices": [1e-10] * 5,
+        })
+    return audit
+
+
+def _run_post_rpt_m101_main(
+    tmp_path, monkeypatch, *, accepted=True, missing_audit=False, source_rejected=False,
+):
+    from contextlib import contextmanager
+    from degradation.joule_mj1_protocol import cycle_step_list
+    from types import SimpleNamespace
+    import sys
+
+    contract, authority = post_rpt_m101_contract(approved=True)
+    monkeypatch.setattr(module, "_load_post_rpt_m101_authority",
+        lambda path: (contract, authority))
+    for key, value in {
+        "SLURM_JOB_ID": "456", "SLURM_JOB_PARTITION": "CPUcompute",
+        "SLURM_CPUS_PER_TASK": "4", "SLURMD_NODENAME": "c10",
+    }.items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.setattr(module, "_require_positive_current_tail_job", lambda: None)
+    base = {"seven_d_log10": [0.0] * 7, "solver": {"rtol": 1e-7, "atol": 1e-12}}
+    domain = {"amount_tolerance_mol": 2e-9, "volume_tolerance_m3": 1e-11,
+        "ec_partial_molar_volume_m3_mol": 6.667e-5}
+    derivative = {"effective_solver": {"effective_options": {f"o{i}": i for i in range(36)}}}
+    loaded = {"base": base, "domain": domain, "method": {}, "derivative_context": derivative}
+    source_manifest = {
+        "posterior_sha256": "a" * 64, "observation_sha256": "b" * 64,
+    }
+    source_metadata = {
+        "expected_execution_config_sha256": "c" * 64,
+        "posterior_sha256": source_manifest["posterior_sha256"],
+        "observation_sha256": source_manifest["observation_sha256"],
+        "solver_recipe_source": "configs/joule_mj1_7d_rpt_derivative_context.json",
+        "solver_recipe_sha256": "d" * 64,
+        "solver_provenance": {
+            "kind": "IDAKLUSolver", "rtol": 1e-7, "atol": 1e-12,
+            "effective_options": {f"o{i}": i for i in range(36)},
+            "versions": {"pybamm": "26.4.3", "pybammsolvers": "0.6.0"},
+        },
+        "source_run_audit": {"warnings": []},
+    }
+    monkeypatch.setattr(module, "_load_post_rpt_m101_inputs", lambda tail: loaded)
+    monkeypatch.setattr(module, "_load_post_rpt_m101_source_metadata",
+        lambda *args: source_metadata)
+    versions = {"pybamm": "26.4.3", "pybammsolvers": "0.6.0"}
+    monkeypatch.setattr(module, "_tail_runtime_versions", lambda loaded: versions)
+    parameters = {"model_parameters": "fake"}
+    template = SimpleNamespace(max_step_duration="48 hours", var_pts={"x_n": 20})
+    bundle = {"posterior_sha256": source_manifest["posterior_sha256"],
+        "observation_sha256": source_manifest["observation_sha256"]}
+    spatial_scope = {"active": False}
+
+    @contextmanager
+    def corrected_scope():
+        spatial_scope["active"] = True
+        try:
+            yield
+        finally:
+            spatial_scope["active"] = False
+
+    def candidate_factory(*args, **kwargs):
+        assert spatial_scope["active"], "candidate factory requires corrected spatial averages"
+        return SimpleNamespace(parameter_values=parameters), template, bundle
+
+    monkeypatch.setattr(module, "_candidate", candidate_factory)
+
+    native_state, boundary, handoff = object(), object(), object()
+    checkpoint = SimpleNamespace(
+        native_state=native_state, boundary=boundary, handoff=handoff,
+        mechanical_lam_increment_mol=.0002,
+        provenance=_m101_provenance(),
+        source_metadata={"source_job_id": "39640", "source_batch_index": 19,
+            "rpt_checkpoint_scope": "conditioned_rpt100_tail", "eligible_next_m": True,
+            "m_execution_authorized": False},
+        record={"cycle_number": 100, "batch": {"batch_index": 19},
+            "forward": {"continuation_state_provenance": {
+                "completed_event": "rpt100_batch_complete", "batch_index": 19,
+                "next_m_cycle": None, "full_rpt_protocol_complete": False}}},
+    )
+    loader_calls = []
+    monkeypatch.setattr(module, "load_completed_rpt_checkpoint",
+        lambda **kwargs: loader_calls.append(kwargs) or checkpoint)
+    if source_rejected:
+        def reject_source(**kwargs):
+            raise ValueError("full-tail source gate rejected")
+        monkeypatch.setattr(module, "load_completed_rpt_checkpoint", reject_source)
+        monkeypatch.setattr(module, "_candidate",
+            lambda *args, **kwargs: pytest.fail("candidate factory ran before full-tail gate"))
+    from scripts import joule_mj1_7d_rpt_diagnostic as diagnostic
+    solver_provenance = source_metadata["solver_provenance"]
+    solver = object()
+    monkeypatch.setattr(diagnostic, "_make_solver",
+        lambda *a, **k: (solver, solver_provenance))
+    fake_pybamm = SimpleNamespace()
+    monkeypatch.setitem(sys.modules, "pybamm", fake_pybamm)
+    monkeypatch.setattr(module, "corrected_spatial_averages", corrected_scope)
+    audits = _fake_m101_atol_audit()
+    if missing_audit:
+        audits = audits[:-1]
+    runner_calls, saved = [], []
+
+    class Runner:
+        def __init__(self, **kwargs):
+            runner_calls.append({"init": kwargs})
+            self.negative_jtot_atol_audit = audits
+            self.progress = kwargs["progress_callback"]
+
+        def run_coupled_m_cycle(self, **kwargs):
+            runner_calls[-1]["call"] = kwargs
+            for step in cycle_step_list("M"):
+                self.progress({"event": "solver_step_started", "phase": step["phase"]})
+            return {
+                "cycle_number": 101, "status": "completed" if accepted else "cycle_solver_failed",
+                "accepted_for_continuation": accepted,
+                "boundary_update": {"accepted": accepted},
+                "dryout_observables": {"physical_state_valid": accepted},
+                "whole_cell_lithium_balance_residual_mol": 1e-14,
+                "mechanical_lam_increment_mol": .0001,
+                "forward": {
+                    "status": "completed" if accepted else "failed", "cell_id": 1,
+                    "cycle_number": 101, "protocol_code": "M",
+                    "completed_event_count": 6 if accepted else 0,
+                    "all_named_events_completed": accepted,
+                    "step_results": [{"phase": step["phase"], "event_completed": accepted}
+                        for step in cycle_step_list("M")],
+                    "continuation_state_provenance": {
+                        "cell_id": 1, "completed_cycle": 101,
+                        "completed_event": "m_cycle_complete", "protocol_code": "M",
+                        "state_kind": "pybamm_solution", "source": "fake M101 runner"},
+                },
+            }
+
+    monkeypatch.setattr(module, "JouleMj1WettedDomainForward", Runner)
+    monkeypatch.setattr(module, "_record", lambda solved, *a: solved)
+    monkeypatch.setattr(module, "_save_accepted_response_state",
+        lambda *args: saved.append(args[-1]))
+    output = tmp_path / "post-rpt-m101"
+    code = module.main([
+        "--post-rpt-m101", "--config",
+        str(module.PROJECT_ROOT / module.POSITIVE_CURRENT_TAIL_CONTRACT),
+        "--output-dir", str(output),
+    ])
+    summary = json.loads((output / "summary.json").read_text())
+    return code, summary, runner_calls, saved, loader_calls, checkpoint, output
+
+
+def test_post_rpt_m101_source_metadata_uses_json_only_completed_tail_gate(monkeypatch):
+    contract, block = post_rpt_m101_contract(approved=True)
+    tail = contract["positive_current_candidate"]["rpt_tail"]
+    monkeypatch.setattr(module, "load_completed_rpt_checkpoint",
+        lambda **kwargs: pytest.fail("metadata-only source check read the native checkpoint"))
+
+    module._validate_post_rpt_m101_authority(contract, block)
+    loaded = module._load_post_rpt_m101_inputs(tail)
+    evidence = module._load_post_rpt_m101_source_metadata(block, tail, loaded)
+
+    assert evidence["expected_execution_config_sha256"] == (
+        "8c289d0f03f35a4c016da62c2e0234b5626140a2479ffbb3da9ad846975b59c7")
+    assert evidence["source_run_audit"]["accepted_checkpoints"][-1]["batch_index"] == 19
+    assert evidence["source_run_audit"]["all74_component_atol_audits_verified"] is True
+
+
+def test_post_rpt_m101_rejects_source_before_candidate_model_factory(tmp_path, monkeypatch):
+    with pytest.raises(ValueError, match="full-tail source gate rejected"):
+        _run_post_rpt_m101_main(tmp_path, monkeypatch, source_rejected=True)
+    assert not (tmp_path / "post-rpt-m101").exists()
+
+
+def test_post_rpt_m101_runs_only_six_steps_from_the_loaded_tail_checkpoint(
+    tmp_path, monkeypatch,
+):
+    code, summary, runner_calls, saved, loader_calls, checkpoint, output = (
+        _run_post_rpt_m101_main(tmp_path, monkeypatch))
+
+    assert code == 0
+    assert len(loader_calls) == 1
+    assert loader_calls[0]["source_run"] == module.M101_SOURCE_RUN
+    assert loader_calls[0]["source_state"].endswith("rpt100_batch_19_state.pkl")
+    assert loader_calls[0]["expected_source_job_id"] == "39640"
+    assert loader_calls[0]["expected_execution_config_sha256"] == "c" * 64
+    assert len(runner_calls) == 1
+    init = runner_calls[0]["init"]
+    call = runner_calls[0]["call"]
+    assert init["positive_current_candidate"] is True
+    assert init["negative_jtot_atol_a_m2"] == 1e-10
+    assert init["negative_jtot_atol_allow_cv"] is True
+    assert init["handoff"] is checkpoint.handoff
+    assert call["cycle_number"] == 101
+    assert call["starting_solution"] is checkpoint.native_state
+    assert call["starting_state_provenance"] is checkpoint.provenance
+    assert call["boundary"] is checkpoint.boundary
+    assert len(summary["negative_jtot_atol_audit"]) == 6
+    assert summary["m101_step_attempts"] == summary["m101_completed_named_steps"] == 6
+    assert summary["rpt_protocol_attempts"] == summary["rpt_batch_attempts"] == 0
+    assert summary["m_cycle_attempts"] == 1
+    assert summary["status"] == "completed_m101_technical_cycle"
+    current_contract = json.loads((module.PROJECT_ROOT
+        / module.POSITIVE_CURRENT_TAIL_CONTRACT).read_text())
+    assert summary["source_tail_contract_sha256"] == module._canonical_json_sha256(
+        current_contract["positive_current_candidate"]["rpt_tail"])
+    assert summary["conditioned_prefix_not_simulated"] is True
+    assert summary["full_144_step_replay_complete"] is False
+    assert summary["source_matched"] is False
+    assert summary["m102_attempts"] == 0 and summary["m102_execution_authorized"] is False
+    assert summary["numerical_path_equivalence_claimed"] is False
+    assert saved == ["m101"]
+    manifest = json.loads((output / "source_manifest.json").read_text())
+    assert manifest["scope"]["rpt_protocol_attempts"] == 0
+    assert manifest["scope"]["m_cycle_attempts"] == 1
+    assert manifest["scope"]["m101_named_step_limit"] == 6
+    assert manifest["source_checkpoint_metadata"]["source_batch_index"] == 19
+
+
+def test_post_rpt_m101_does_not_save_continuation_when_six_step_atol_audit_is_incomplete(
+    tmp_path, monkeypatch,
+):
+    code, summary, runner_calls, saved, _, _, _ = _run_post_rpt_m101_main(
+        tmp_path, monkeypatch, missing_audit=True)
+    assert code == 1
+    assert len(runner_calls) == 1
+    assert summary["status"] == "m101_acceptance_rejected"
+    assert summary["m101_step_attempts"] == 6
+    assert len(summary["negative_jtot_atol_audit"]) == 5
+    assert saved == []
 
 
 def _fake_rpt_result(kwargs, *, complete=True, deficient=False, failed=False):

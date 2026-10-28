@@ -217,3 +217,5 @@
 同一tail的供体转移算术修正保持原物理合同；当前source_sha256增加直接依赖的joule_mj1_dryout.py，共10份源码。39632关闭快照不可改写；新proposal的authorization=null、budget_consumed=false表示尚未批准独立新预算，不表示可复用39632额度。
 
 修正后39640统一条件尾段20批/74步已COMPLETED并关闭独立预算，当前消费记录保留；M资格不等于M授权。不能借旧39065未用M或RPT预算执行M101，跨作业full-tail消费方法/新预算另批，条件前缀与source_matched=false保持。
+
+`positive_current_candidate.m101_continuation`是完成条件RPT100后M101实验的独立预算门，method批准/execution=false/auth=null/budget=false；不复用39065或39640未用M。source_tail_contract_sha256绑定已关闭39640 tail对象的canonical摘要，source manifest/terminal中的执行config SHA另行核验，二者不得混用。基座和solver recipe只读继承原冻结输入，采用新M授权适配数值factory，不改写源预算或授权；源state在完整JSON资格通过且新执行批准后才允许读取。

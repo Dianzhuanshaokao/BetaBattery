@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import asdict
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -20,6 +21,7 @@ from degradation.joule_mj1_ageing_observation import (
     load_cell_1_7d_candidate_observations, load_cell_1_rpt_reference_voltages,
 )
 from degradation.joule_mj1_dryout_bridge import DryoutBoundary
+from degradation.joule_mj1_checkpoint import load_completed_rpt_checkpoint
 from degradation.joule_mj1_rpt import (
     _negative_jtot_atol_audit_matches_batch, load_nominal_rpt_method_contract,
     run_cell_1_nominal_rpt,
@@ -28,6 +30,7 @@ from degradation.joule_mj1_spatial_average import corrected_spatial_averages
 from degradation.joule_mj1_wetted_domain import SolidLithiumInventory
 from degradation.joule_mj1_wetted_domain_boundary import AccessibleDomainBoundary
 from degradation.joule_mj1_wetted_domain_forward import JouleMj1WettedDomainForward
+from degradation.joule_mj1_protocol import cycle_step_list
 from scripts.joule_mj1_7d_pilot import _candidate, _record, _sha256
 from scripts.joule_mj1_7d_response import _publish, _save_accepted_response_state
 
@@ -52,6 +55,39 @@ TAIL_SOURCE_FILES = {
     "src/degradation/joule_mj1_dryout_bridge.py",
     "src/degradation/joule_mj1_wetted_domain_boundary.py",
 }
+M101_CONTINUATION_PURPOSE = "cell_1_post_rpt100_m101_continuation"
+M101_SOURCE_RUN = (
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/"
+    "dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39640"
+)
+M101_SOURCE_CODE_FILES = TAIL_SOURCE_FILES | {
+    "src/degradation/joule_mj1_checkpoint.py",
+    "src/degradation/joule_mj1_protocol.py",
+    "src/degradation/joule_mj1_7d_forward.py",
+    "scripts/joule_mj1_7d_pilot.py",
+    "scripts/joule_mj1_7d_response.py",
+}
+M101_ADAPTATION_SOURCE_FILES = {
+    "scripts/joule_mj1_7d_rpt_pilot.py",
+    "slurm/joule_mj1_7d_rpt_pilot.sbatch",
+    "src/degradation/joule_mj1_checkpoint.py",
+}
+M101_SOURCE_ARTIFACT_FIELDS = {
+    "source_summary": "summary.json",
+    "source_manifest": "source_manifest.json",
+    "source_run_audit": "run_audit.json",
+    "source_terminal_audit": "terminal_audit.json",
+}
+M101_SOURCE_STATE = f"{M101_SOURCE_RUN}/rpt100_batch_19_state.pkl"
+M101_METHOD_AUTHORIZATION_SOURCE = (
+    "Explicit user approval call_0d01e3ac9bbb4b5e92803c889e3f77f8, 2026-10-28 Asia/Shanghai"
+)
+
+
+def _canonical_json_sha256(value):
+    payload = json.dumps(value, sort_keys=True, separators=(",", ":"),
+        ensure_ascii=False, allow_nan=False).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
 
 
 def _validate_contract(config):
@@ -98,6 +134,535 @@ def _load_positive_current_tail_authority(path):
         return config["positive_current_candidate"]["rpt_tail"]
     except (KeyError, TypeError) as exc:
         raise ValueError("registered positive-current RPT tail contract is missing") from exc
+
+
+def _load_post_rpt_m101_authority(path):
+    path = path.resolve()
+    if path != (PROJECT_ROOT / POSITIVE_CURRENT_TAIL_CONTRACT).resolve():
+        raise ValueError("post-RPT M101 --config must be the authoritative native-error-test contract")
+    contract = json.loads(path.read_text(encoding="utf-8"))
+    candidate = contract.get("positive_current_candidate")
+    block = candidate.get("m101_continuation") if isinstance(candidate, dict) else None
+    if not isinstance(block, dict):
+        raise ValueError("registered post-RPT M101 continuation contract is missing")
+    return contract, block
+
+
+def _validate_post_rpt_m101_authority(contract, block):
+    """Fail closed on M101 execution before reading source JSON or native state."""
+    if block.get("method_approved") is not True:
+        raise ValueError("post-RPT M101 method must be approved")
+    method_authorization = block.get("method_authorization")
+    if (not isinstance(method_authorization, dict)
+            or method_authorization.get("source") != M101_METHOD_AUTHORIZATION_SOURCE
+            or not isinstance(method_authorization.get("scope"), str)
+            or not method_authorization["scope"].strip()):
+        raise ValueError("post-RPT M101 method authorization source or scope differs")
+    if type(block.get("execution_approved")) is not bool:
+        raise ValueError("post-RPT M101 execution_approved must be boolean")
+    if block["execution_approved"] is not True:
+        raise ValueError("post-RPT M101 execution_approved requires a separate numerical authorization")
+    if block.get("budget_consumed") is not False:
+        raise ValueError("post-RPT M101 budget is consumed")
+    authorization = block.get("authorization")
+    if (not isinstance(authorization, dict)
+            or not isinstance(authorization.get("source"), str)
+            or not authorization["source"].strip()
+            or not isinstance(authorization.get("scope"), str)
+            or not authorization["scope"].strip()):
+        raise ValueError("post-RPT M101 requires separate numerical execution authorization")
+
+    expected_fields = {
+        "purpose", "method_approved", "method_authorization", "execution_approved",
+        "authorization", "budget_consumed", "source_run", "source_tail_contract_sha256",
+        "source_state", "source_state_sha256", "source_code_sha256",
+        "negative_jtot_atol_a_m2", "base_atol",
+        *(M101_SOURCE_ARTIFACT_FIELDS.keys()),
+        *(f"{key}_sha256" for key in M101_SOURCE_ARTIFACT_FIELDS),
+    }
+    if set(block) != expected_fields:
+        raise ValueError("post-RPT M101 continuation contract contains missing or unregistered fields")
+    expected = {
+        "purpose": M101_CONTINUATION_PURPOSE,
+        "source_run": M101_SOURCE_RUN,
+        "source_state": M101_SOURCE_STATE,
+        "negative_jtot_atol_a_m2": 1e-10,
+        "base_atol": 1e-12,
+    }
+    for key, value in expected.items():
+        if block.get(key) != value:
+            raise ValueError(f"post-RPT M101 continuation contract differs: {key}")
+    if type(block.get("negative_jtot_atol_a_m2")) not in (int, float):
+        raise ValueError("post-RPT M101 jtot component atol must be numeric")
+
+    positive_current = contract.get("positive_current_candidate")
+    tail = positive_current.get("rpt_tail") if isinstance(positive_current, dict) else None
+    if not isinstance(tail, dict):
+        raise ValueError("post-RPT M101 registered source tail contract is missing")
+    budget = tail.get("budget_consumed", {})
+    if (tail.get("execution_approved") is not False
+            or not isinstance(budget, dict)
+            or budget.get("slurm_job_id") != "39640"
+            or budget.get("state") != "COMPLETED"
+            or budget.get("unused_budget_reusable") is not False
+            or tail.get("negative_jtot_atol_a_m2") != block["negative_jtot_atol_a_m2"]
+            or tail.get("source_matched") is not False):
+        raise ValueError("post-RPT M101 must bind the closed, non-reusable 39640 tail snapshot")
+    if block.get("source_tail_contract_sha256") != _canonical_json_sha256(tail):
+        raise ValueError("post-RPT M101 closed-tail canonical SHA differs")
+
+    for key, filename in M101_SOURCE_ARTIFACT_FIELDS.items():
+        expected_path = f"{M101_SOURCE_RUN}/{filename}"
+        if block.get(key) != expected_path:
+            raise ValueError(f"post-RPT M101 source artifact path differs: {key}")
+        digest = block.get(f"{key}_sha256")
+        if (not isinstance(digest, str) or len(digest) != 64
+                or any(character not in "0123456789abcdef" for character in digest)):
+            raise ValueError(f"post-RPT M101 source artifact SHA is invalid: {key}")
+    state_sha = block.get("source_state_sha256")
+    if (not isinstance(state_sha, str) or len(state_sha) != 64
+            or any(character not in "0123456789abcdef" for character in state_sha)):
+        raise ValueError("post-RPT M101 batch-19 state SHA is invalid")
+
+    source_code = block.get("source_code_sha256")
+    if not isinstance(source_code, dict) or set(source_code) != M101_SOURCE_CODE_FILES:
+        raise ValueError("post-RPT M101 source-code SHA manifest differs")
+    for relative, digest in source_code.items():
+        path = (PROJECT_ROOT / relative).resolve()
+        if (not path.is_relative_to(PROJECT_ROOT)
+                or not isinstance(digest, str) or len(digest) != 64
+                or any(character not in "0123456789abcdef" for character in digest)
+                or _sha256(path) != digest):
+            raise ValueError(f"post-RPT M101 source-code SHA differs: {relative}")
+
+
+def _write_post_rpt_m101_manifest(
+    output, args, authority, source_metadata, checkpoint, bundle, versions, solver_provenance,
+):
+    checkpoint_record = checkpoint.record
+    _publish(output / "source_manifest.json", {
+        "stage": "before_first_m101_numerical_attempt",
+        "purpose": authority["purpose"],
+        "slurm_job_id": os.environ["SLURM_JOB_ID"],
+        "git_head": subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=PROJECT_ROOT, text=True,
+        ).strip(),
+        "config_sha256": _sha256(args.config),
+        "m101_contract_sha256": _canonical_json_sha256(authority),
+        "method_authorization": authority["method_authorization"],
+        "execution_authorization": authority["authorization"],
+        "source_tail_contract_sha256": authority["source_tail_contract_sha256"],
+        "source_run": authority["source_run"],
+        "source_job_id": "39640",
+        "source_execution_config_sha256": source_metadata[
+            "expected_execution_config_sha256"],
+        "source_artifacts": {
+            **{
+                key: {"path": authority[key], "sha256": authority[f"{key}_sha256"]}
+                for key in M101_SOURCE_ARTIFACT_FIELDS
+            },
+            "source_state": {"path": authority["source_state"],
+                "sha256": authority["source_state_sha256"]},
+        },
+        "source_state_unpickled": True,
+        "source_full_tail_provenance": checkpoint.provenance,
+        "source_final_batch_provenance": checkpoint.record["forward"][
+            "continuation_state_provenance"],
+        "source_checkpoint_metadata": checkpoint.source_metadata,
+        "source_checkpoint_record_sha256": _canonical_json_sha256(checkpoint_record),
+        "source_tail_qualifications": {
+            "conditioned_prefix_not_simulated": True,
+            "full_144_step_replay_complete": False,
+            "source_matched": False,
+            "source_eligible_next_m": True,
+            "old_m_execution_authorized": False,
+        },
+        "parameter_bundle_sha256": {
+            key: bundle[key] for key in ("posterior_sha256", "observation_sha256")
+        },
+        "solver_runtime_versions": versions,
+        "solver_recipe_source": source_metadata["solver_recipe_source"],
+        "solver_recipe_sha256": source_metadata["solver_recipe_sha256"],
+        "solver_provenance": solver_provenance,
+        "m101_component_atol": {
+            "negative_jtot_atol_a_m2": authority["negative_jtot_atol_a_m2"],
+            "base_atol": authority["base_atol"],
+            "cv_current_atol": authority["base_atol"],
+            "target_mapping": "five negative-electrode jtot y_slices identities per discrete model",
+            "unchanged_count_rule": "actual_state_count_minus_five",
+            "allow_cv": True,
+            "error_control_changed": True,
+            "atol_error_weight_effect": (
+                "per-model atol enters IDAS error weights and may affect NLS/IC and LTE decisions"
+            ),
+            "root_and_calc_ic_options_changed": False,
+            "numerical_path_equivalence_claimed": False,
+            "precision_equivalence_claimed": False,
+        },
+        "scope": {
+            "rpt_protocol_attempts": 0,
+            "rpt_batch_attempts": 0,
+            "m_cycle_attempts": 1,
+            "m101_named_step_limit": 6,
+            "retry_or_replacement_attempts": 0,
+            "training": 0,
+            "production_solver_switched": False,
+            "m102_execution_authorized": False,
+        },
+        "runtime_sources_sha256": {
+            relative: _sha256(PROJECT_ROOT / relative)
+            for relative in sorted(M101_SOURCE_CODE_FILES)
+        },
+    })
+
+
+def _run_post_rpt_m101(args, authority, loaded, source_metadata, checkpoint,
+                       candidate, template, bundle, versions):
+    import pybamm
+
+    output = args.output_dir.resolve()
+    if output.exists() and any(path.name != "README.md" for path in output.iterdir()):
+        raise FileExistsError("post-RPT M101 output already contains run artifacts")
+    output.mkdir(parents=True, exist_ok=True)
+    with (output / "execution_claim.json").open("x", encoding="utf-8") as handle:
+        json.dump({
+            "slurm_job_id": os.environ["SLURM_JOB_ID"],
+            "config_sha256": _sha256(args.config),
+            "m101_contract_sha256": _canonical_json_sha256(authority),
+            "source_tail_contract_sha256": authority["source_tail_contract_sha256"],
+            "source_execution_config_sha256": source_metadata[
+                "expected_execution_config_sha256"],
+        }, handle, allow_nan=False)
+    if not (output / "README.md").exists():
+        (output / "README.md").write_text(
+            "# Post-RPT M101 技术续接\n\n"
+            "从已完成的 39640 RPT100 条件尾段 batch 19 接续一次 M101；本运行不重跑 RPT，"
+            "成功也不授权 M102 或生产 solver 切换。\n",
+            encoding="utf-8",
+        )
+
+    summary = {
+        "purpose": authority["purpose"], "mode": "post_rpt_m101",
+        "status": "initializing", "rpt_protocol_attempts": 0,
+        "rpt_batch_attempts": 0, "m_cycle_attempts": 0,
+        "m101_step_attempts": 0, "m101_completed_named_steps": 0,
+        "negative_jtot_atol_a_m2": authority["negative_jtot_atol_a_m2"],
+        "base_atol": authority["base_atol"], "negative_jtot_atol_audit": [],
+        "source_tail_contract_sha256": authority["source_tail_contract_sha256"],
+        "source_execution_config_sha256": source_metadata[
+            "expected_execution_config_sha256"],
+        "source_job_id": "39640", "source_batch_index": 19,
+        "source_full_tail_provenance": checkpoint.provenance,
+        "source_final_batch_provenance": checkpoint.record["forward"][
+            "continuation_state_provenance"],
+        "conditioned_prefix_not_simulated": True,
+        "full_144_step_replay_complete": False,
+        "full_rpt_protocol_complete": True,
+        "rpt_replayed": False, "source_matched": False,
+        "parameter_truth_available": False, "verdict_emitted": False,
+        "m102_attempts": 0, "m102_execution_authorized": False,
+        "production_solver_switched": False,
+        "error_control_changed": True,
+        "atol_error_weight_effect": (
+            "per-model atol enters IDAS error weights and may affect NLS/IC and LTE decisions"
+        ),
+        "root_and_calc_ic_options_changed": False,
+        "numerical_path_equivalence_claimed": False,
+        "precision_equivalence_claimed": False,
+        "solver_provenance": None,
+        "source_warnings": source_metadata["source_run_audit"].get("warnings", []),
+        "attempts": [{"case": "M101", "cycles": []}],
+        "solver_progress": None,
+    }
+    attempt = summary["attempts"][0]
+    arrays = {}
+    path = output / "summary.json"
+    _publish(path, summary)
+    solver_state = {"provenance": None}
+    runner = None
+
+    try:
+        with corrected_spatial_averages():
+            def solver_factory():
+                from scripts.joule_mj1_7d_rpt_diagnostic import _make_solver
+
+                solver_contract = dict(loaded["derivative_context"])
+                solver_contract.update(
+                    execution_approved=True,
+                    execution_authorization=authority["authorization"],
+                    budget_consumed=False,
+                )
+                solver, provenance = _make_solver(
+                    pybamm, solver_contract, loaded["base"], versions=versions,
+                )
+                expected = source_metadata["solver_provenance"]
+                if json.dumps(provenance, sort_keys=True, allow_nan=False) != json.dumps(
+                        expected, sort_keys=True, allow_nan=False):
+                    raise ValueError("M101 public IDAKLU solver provenance differs from completed RPT100")
+                if solver_state["provenance"] is None:
+                    solver_state["provenance"] = provenance
+                    summary["solver_provenance"] = provenance
+                elif json.dumps(provenance, sort_keys=True, allow_nan=False) != json.dumps(
+                        solver_state["provenance"], sort_keys=True, allow_nan=False):
+                    raise ValueError("M101 IDAKLU provenance changed during the cycle")
+                return solver
+
+            def progress(event):
+                if event.get("event") == "solver_step_started":
+                    summary["m101_step_attempts"] += 1
+                    if summary["m101_step_attempts"] > 6:
+                        raise RuntimeError("M101 exceeded the six named-step limit")
+                if runner is not None:
+                    summary["negative_jtot_atol_audit"] = list(
+                        getattr(runner, "negative_jtot_atol_audit", []))
+                summary["solver_progress"] = {
+                    **event, "stage": "m101", "nominal_cycle_number": 101,
+                }
+                _publish(path, summary)
+
+            runner = JouleMj1WettedDomainForward(
+                full_parameter_values=candidate.parameter_values,
+                log10_7d_parameters=loaded["base"]["seven_d_log10"],
+                solver=solver_factory(), handoff=checkpoint.handoff,
+                max_step_duration=template.max_step_duration, var_pts=template.var_pts,
+                amount_tolerance_mol=loaded["domain"]["amount_tolerance_mol"],
+                volume_tolerance_m3=loaded["domain"]["volume_tolerance_m3"],
+                progress_callback=progress, positive_current_candidate=True,
+                negative_jtot_atol_a_m2=authority["negative_jtot_atol_a_m2"],
+                negative_jtot_atol_allow_cv=True,
+            )
+            _write_post_rpt_m101_manifest(
+                output, args, authority, source_metadata, checkpoint, bundle, versions,
+                solver_state["provenance"],
+            )
+            summary.update(status="m101_running", m_cycle_attempts=1,
+                solver_progress=None)
+            _publish(path, summary)
+            coupled = runner.run_coupled_m_cycle(
+                cycle_number=101,
+                starting_solution=checkpoint.native_state,
+                starting_state_provenance=checkpoint.provenance,
+                boundary=checkpoint.boundary,
+                mechanical_lam_increment_mol=checkpoint.mechanical_lam_increment_mol,
+                ec_partial_molar_volume_m3_mol=(
+                    loaded["domain"]["ec_partial_molar_volume_m3_mol"]),
+            )
+            audit = list(runner.negative_jtot_atol_audit)
+            summary["negative_jtot_atol_audit"] = audit
+            solved = coupled.pop("forward")
+            record = {
+                key: asdict(value) if hasattr(value, "__dataclass_fields__") else value
+                for key, value in coupled.items()
+            }
+            record["negative_jtot_atol_audit"] = audit
+            record["forward"] = _record(solved, "m101", arrays)
+            attempt["cycles"].append(record)
+            summary["m101_completed_named_steps"] = solved.get("completed_event_count", 0)
+            m_steps = cycle_step_list("M")
+            audit_ok = _negative_jtot_atol_audit_matches_batch(
+                audit, {"steps": m_steps}, authority["negative_jtot_atol_a_m2"])
+            named_steps_ok = (
+                summary["m101_step_attempts"] == 6
+                and solved.get("status") == "completed"
+                and solved.get("cell_id") == 1
+                and solved.get("cycle_number") == 101
+                and solved.get("protocol_code") == "M"
+                and solved.get("completed_event_count") == 6
+                and solved.get("all_named_events_completed") is True
+                and isinstance(solved.get("step_results"), list)
+                and len(solved["step_results"]) == 6
+                and [step.get("phase") for step in solved["step_results"]]
+                    == [step["phase"] for step in m_steps]
+                and all(step.get("event_completed") is True
+                    for step in solved["step_results"])
+            )
+            physical_gates_ok = (
+                record.get("status") == "completed"
+                and record.get("boundary_update", {}).get("accepted") is True
+                and record.get("dryout_observables", {}).get("physical_state_valid") is True
+                and isinstance(record.get("whole_cell_lithium_balance_residual_mol"), (int, float))
+                and abs(record["whole_cell_lithium_balance_residual_mol"])
+                    <= loaded["domain"]["amount_tolerance_mol"]
+            )
+            if not record.get("accepted_for_continuation"):
+                summary.update(status="stopped_at_m101_failure", solver_progress=None)
+            elif not audit_ok or not named_steps_ok or not physical_gates_ok:
+                record["source_coupled_acceptance"] = True
+                record["accepted_for_continuation"] = False
+                record["status"] = "m101_acceptance_rejected"
+                summary.update(
+                    status="m101_acceptance_rejected",
+                    failure_message=(
+                        "M101 requires six named events, six matching jtot-atol audits, "
+                        "and the original coupled physical gates"
+                    ),
+                    solver_progress=None,
+                )
+            else:
+                _save_accepted_response_state(solved, record, output, "m101")
+                np.savez_compressed(output / "trajectories.npz", **arrays)
+                summary.update(
+                    status="completed_m101_technical_cycle",
+                    m101_complete=True,
+                    m101_completed_named_steps=6,
+                    m102_eligible=False,
+                    solver_progress=None,
+                    continuation_state_provenance=solved.get(
+                        "continuation_state_provenance"),
+                )
+            _publish(path, summary)
+    except Exception as exc:
+        summary.update(status="execution_error", failure_message=f"{type(exc).__name__}: {exc}",
+            failure_traceback=traceback.format_exc(), solver_progress=None)
+    _publish(path, summary)
+    return 0 if summary["status"] == "completed_m101_technical_cycle" else 1
+
+
+def _load_post_rpt_m101_source_metadata(authority, tail, loaded):
+    """Validate only the source-run sidecars; the checkpoint loader owns the tail gate."""
+    artifacts = {
+        key: _read_tail_contract_json(authority, key)[1]
+        for key in M101_SOURCE_ARTIFACT_FIELDS if key != "source_summary"
+    }
+    manifest = artifacts["source_manifest"]
+    run_audit = artifacts["source_run_audit"]
+    terminal = artifacts["source_terminal_audit"]
+    expected_execution_config_sha256 = manifest.get("config_sha256")
+    expected_hash = lambda value: isinstance(value, str) and len(value) == 64
+    if (not expected_hash(expected_execution_config_sha256)
+            or manifest.get("tail_contract_sha256") != expected_execution_config_sha256
+            or terminal.get("execution_config_sha256") != expected_execution_config_sha256
+            or manifest.get("slurm_job_id") != "39640"
+            or manifest.get("purpose") != "cell_1_positive_current_rpt100_tail"
+            or manifest.get("reference_state_file_read") is not False
+            or manifest.get("solver_recipe_sha256")
+                != tail["base_derivative_context_contract_sha256"]):
+        raise ValueError("39640 source manifest or execution SHA identity differs")
+    actual_counts = terminal.get("actual_counts", {})
+    slurm = terminal.get("slurm", {})
+    qualification = terminal.get("qualification", {})
+    if (terminal.get("kind") != "completed_uniform_RPT100_tail_terminal_audit"
+            or terminal.get("job_id") != "39640"
+            or terminal.get("budget_closed") is not True
+            or terminal.get("unused_budget_reusable") is not False
+            or slurm.get("state") != "COMPLETED"
+            or slurm.get("exit_code") != "0:0"
+            or slurm.get("node") != "c10"
+            or slurm.get("partition") != "CPUcompute"
+            or actual_counts.get("m_cycle_attempts") != 0
+            or actual_counts.get("unused_budget_reusable") is not False
+            or qualification.get("eligible_next_M") is not True
+            or qualification.get("M_executed") is not False
+            or qualification.get("source_matched") is not False
+            or qualification.get("conditioned_prefix_not_simulated") is not True
+            or qualification.get("full_144_step_measured_replay") is not False):
+        raise ValueError("39640 terminal audit is not a closed zero-M source")
+    expected_artifact_hashes = {
+        "summary.json": authority["source_summary_sha256"],
+        "source_manifest.json": authority["source_manifest_sha256"],
+        "run_audit.json": authority["source_run_audit_sha256"],
+    }
+    if any(terminal.get("sha256", {}).get(name) != digest
+            for name, digest in expected_artifact_hashes.items()):
+        raise ValueError("39640 terminal audit artifact SHA bindings differ")
+    checkpoints = run_audit.get("accepted_checkpoints")
+    if (run_audit.get("kind") != "completed_uniform_RPT100_conditioned_tail_run_audit"
+            or run_audit.get("job_id") != "39640"
+            or run_audit.get("accepted_batches") != 20
+            or run_audit.get("completed_named_steps") != 74
+            or run_audit.get("all_physical_and_boundary_gates_passed") is not True
+            or run_audit.get("all74_component_atol_audits_verified") is not True
+            or run_audit.get("jtot_atol_a_m2") != authority["negative_jtot_atol_a_m2"]
+            or run_audit.get("other_raw_coordinate_atol") != authority["base_atol"]
+            or run_audit.get("all36_options_match") is not True
+            or run_audit.get("eligible_next_m") is not True
+            or run_audit.get("M_execution_authorized") is not False
+            or run_audit.get("M_attempts") != 0
+            or run_audit.get("conditioned_prefix_not_simulated") is not True
+            or run_audit.get("source_matched") is not False
+            or not isinstance(checkpoints, list) or len(checkpoints) != 20
+            or checkpoints[-1].get("batch_index") != 19
+            or checkpoints[-1].get("path") != "rpt100_batch_19_state.pkl"
+            or checkpoints[-1].get("sha256") != authority["source_state_sha256"]
+            or checkpoints[-1].get("round_trip_verified") is not True):
+        raise ValueError("39640 run audit does not bind the accepted batch-19 state")
+
+    solver_provenance = manifest.get("solver_provenance")
+    expected_solver = loaded["derivative_context"]["effective_solver"]
+    if (not isinstance(solver_provenance, dict)
+            or solver_provenance.get("kind") != "IDAKLUSolver"
+            or solver_provenance.get("rtol") != 1e-7
+            or solver_provenance.get("atol") != 1e-12
+            or solver_provenance.get("versions") != expected_solver["versions"]
+            or solver_provenance.get("effective_options") != expected_solver[
+                "effective_options"]
+            or len(solver_provenance.get("effective_options", {})) != 36
+            or solver_provenance["effective_options"].get("calc_ic") is not True):
+        raise ValueError("39640 source solver provenance differs from the registered IDAKLU recipe")
+
+    runtime_sources = manifest.get("runtime_sources_sha256", {})
+    source_code_sha256 = authority["source_code_sha256"]
+    for relative in M101_SOURCE_CODE_FILES - M101_ADAPTATION_SOURCE_FILES:
+        if runtime_sources.get(relative) != source_code_sha256[relative]:
+            raise ValueError(f"39640 physical runtime source drift is not approved: {relative}")
+
+    return {
+        **artifacts,
+        "expected_execution_config_sha256": expected_execution_config_sha256,
+        "posterior_sha256": manifest["posterior_sha256"],
+        "observation_sha256": manifest["observation_sha256"],
+        "solver_provenance": solver_provenance,
+        "solver_recipe_source": tail["base_derivative_context_contract"],
+        "solver_recipe_sha256": tail["base_derivative_context_contract_sha256"],
+        "source_tail_contract_sha256": authority["source_tail_contract_sha256"],
+    }
+
+
+def _load_post_rpt_m101_inputs(tail):
+    """Read only the registered parameter anchor and closed IDAKLU recipe JSON."""
+    base_path, base_config = _read_tail_contract_json(tail, "base_rpt_pilot_contract")
+    derivative_path, derivative = _read_tail_contract_json(
+        tail, "base_derivative_context_contract")
+    if base_path != (PROJECT_ROOT / "configs/joule_mj1_7d_rpt_pilot.json").resolve():
+        raise ValueError("post-RPT M101 must use the registered 39065 parameter anchor")
+    base_budget = base_config.get("budget_consumed", {})
+    if (base_config.get("execution_approved") is not False
+            or not isinstance(base_budget, dict)
+            or base_budget.get("slurm_job_id") != 39065
+            or base_budget.get("scheduler_status") != "FAILED"
+            or base_budget.get("unused_budget_reusable") is not False):
+        raise ValueError("39065 source contract is not a closed historical input snapshot")
+    if derivative_path != (PROJECT_ROOT
+            / "configs/joule_mj1_7d_rpt_derivative_context.json").resolve():
+        raise ValueError("post-RPT M101 must use the registered 39262 solver recipe")
+    derivative_budget = derivative.get("budget_consumed", {})
+    effective_solver = derivative.get("effective_solver", {})
+    if (derivative.get("purpose") != "cell_1_nominal_rpt_batch_idaklu_derivative_context"
+            or derivative.get("execution_approved") is not False
+            or not isinstance(derivative_budget, dict)
+            or derivative_budget.get("slurm_job_id") != "39262"
+            or derivative_budget.get("state") != "FAILED"
+            or derivative_budget.get("unused_steps_reusable") is not False
+            or effective_solver.get("kind") != "IDAKLUSolver"
+            or effective_solver.get("versions") != {"pybamm": "26.4.3", "pybammsolvers": "0.6.0"}
+            or not isinstance(effective_solver.get("effective_options"), dict)
+            or len(effective_solver["effective_options"]) != 36
+            or effective_solver["effective_options"].get("nonlinear_convergence_coefficient") != .33):
+        raise ValueError("39262 solver recipe source is not the closed registered IDAKLU36 recipe")
+    base, domain, method = _load_inputs(base_config)
+    if (base.get("draw_index") != 942
+            or base.get("solver", {}).get("rtol") != 1e-7
+            or base.get("solver", {}).get("atol") != 1e-12):
+        raise ValueError("post-RPT M101 parameter anchor or scalar base tolerances differ")
+    return {
+        "base": base,
+        "domain": domain,
+        "method": method,
+        "base_config": base_config,
+        "derivative_context": derivative,
+        "base_path": base_path,
+        "derivative_path": derivative_path,
+    }
 
 
 def _validate_positive_current_tail_contract(config):
@@ -606,9 +1171,53 @@ def main(argv=None):
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--data-root", type=Path)
     parser.add_argument("--results-root", type=Path)
-    parser.add_argument("--positive-current-tail", action="store_true",
+    mode_group = parser.add_mutually_exclusive_group()
+    mode_group.add_argument("--positive-current-tail", action="store_true",
                         help="run the separately contracted 20-batch positive-current RPT100 tail; never run M")
+    mode_group.add_argument("--post-rpt-m101", action="store_true",
+                        help="continue one M101 cycle from the separately contracted completed RPT100 tail")
     args = parser.parse_args(argv)
+    if args.post_rpt_m101:
+        args.config = args.config or PROJECT_ROOT / POSITIVE_CURRENT_TAIL_CONTRACT
+        contract, authority = _load_post_rpt_m101_authority(args.config)
+        _validate_post_rpt_m101_authority(contract, authority)
+        _require_positive_current_tail_job()
+        candidate_contract = contract["positive_current_candidate"]
+        tail = candidate_contract["rpt_tail"]
+        loaded = _load_post_rpt_m101_inputs(tail)
+        source_metadata = _load_post_rpt_m101_source_metadata(
+            authority, tail, loaded)
+        versions = _tail_runtime_versions(loaded)
+        checkpoint = load_completed_rpt_checkpoint(
+            project_root=PROJECT_ROOT,
+            source_run=authority["source_run"],
+            source_summary=authority["source_summary"],
+            source_manifest=authority["source_manifest"],
+            source_state=authority["source_state"],
+            source_summary_sha256=authority["source_summary_sha256"],
+            source_manifest_sha256=authority["source_manifest_sha256"],
+            source_state_sha256=authority["source_state_sha256"],
+            amount_tolerance_mol=loaded["domain"]["amount_tolerance_mol"],
+            expected_source_job_id="39640",
+            expected_execution_config_sha256=source_metadata[
+                "expected_execution_config_sha256"],
+            expected_posterior_sha256=source_metadata["posterior_sha256"],
+            expected_observation_sha256=source_metadata["observation_sha256"],
+            expected_solver_recipe_sha256=tail[
+                "base_derivative_context_contract_sha256"],
+            expected_solver_provenance=source_metadata["solver_provenance"],
+        )
+        with corrected_spatial_averages():
+            candidate, template, bundle = _candidate(
+                loaded["base"], args.data_root, args.results_root)
+        if (bundle.get("posterior_sha256") != source_metadata["posterior_sha256"]
+                or bundle.get("observation_sha256")
+                    != source_metadata["observation_sha256"]):
+            raise ValueError("M101 parameter/observation candidate differs from the completed RPT100 source")
+        return _run_post_rpt_m101(
+            args, authority, loaded, source_metadata, checkpoint,
+            candidate, template, bundle, versions,
+        )
     if args.positive_current_tail:
         args.config = args.config or PROJECT_ROOT / POSITIVE_CURRENT_TAIL_CONTRACT
         authority = _load_positive_current_tail_authority(args.config)

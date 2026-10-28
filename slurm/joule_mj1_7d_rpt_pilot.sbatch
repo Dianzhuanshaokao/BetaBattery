@@ -26,24 +26,28 @@ export OPENBLAS_NUM_THREADS="${SLURM_CPUS_PER_TASK:-4}"
 export MKL_NUM_THREADS="${SLURM_CPUS_PER_TASK:-4}"
 
 if [[ $# -ne 2 && $# -ne 3 ]]; then
-    echo "usage: sbatch slurm/joule_mj1_7d_rpt_pilot.sbatch CONFIG OUTPUT_DIR [positive_current_tail]" >&2
+    echo "usage: sbatch slurm/joule_mj1_7d_rpt_pilot.sbatch CONFIG OUTPUT_DIR [positive_current_tail|post_rpt_m101]" >&2
     exit 2
 fi
 
-if [[ $# -eq 3 && "$3" != "positive_current_tail" ]]; then
+if [[ $# -eq 3 && "$3" != "positive_current_tail" && "$3" != "post_rpt_m101" ]]; then
     echo "unsupported RPT pilot mode: $3" >&2
     exit 2
 fi
 if [[ $# -eq 3 ]]; then
     if [[ ! "$SLURM_JOB_ID" =~ ^[0-9]+$ ]]; then
-        echo "positive_current_tail requires a numeric SLURM_JOB_ID" >&2
+        echo "$3 requires a numeric SLURM_JOB_ID" >&2
         exit 2
     fi
     python_bin="/home/zxsun/miniconda3/envs/pp/bin/python"
     if [[ -v BETABATTERY_PYTHON ]]; then
         python_bin="$BETABATTERY_PYTHON"
     fi
-    "$python_bin" -u scripts/joule_mj1_7d_rpt_pilot.py --positive-current-tail --config "$1" --output-dir "$2/$SLURM_JOB_ID"
+    if [[ "$3" == "positive_current_tail" ]]; then
+        "$python_bin" -u scripts/joule_mj1_7d_rpt_pilot.py --positive-current-tail --config "$1" --output-dir "$2/$SLURM_JOB_ID"
+    else
+        "$python_bin" -u scripts/joule_mj1_7d_rpt_pilot.py --post-rpt-m101 --config "$1" --output-dir "$2/$SLURM_JOB_ID"
+    fi
     exit $?
 fi
 "${BETABATTERY_PYTHON:-/home/zxsun/miniconda3/envs/pp/bin/python}" -u scripts/joule_mj1_7d_rpt_pilot.py \
