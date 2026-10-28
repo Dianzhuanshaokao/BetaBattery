@@ -156,3 +156,5 @@ NLS观察的39310版本已完成实际编译/同call记录，但REST1仍失败�
 `audit_negative_current_corrected_trial`是保存trial点的静态审计API：只消费显式配对trial，严格匹配完整y_slices/scale/reference并先确认algebraic行映射；不把raw returned row伪装为trial，不重排/投影状态。仅评价代数g、注册负极反应分项和原缩放坐标5行AD Jacobian，不评价RHS/M/完整DAE F、求解或物理接受。toy检查只证明组件行为；39626完成独立实际图构建和单点评价后预算已关闭，新评价须独立批准，CLI另强制180/152/28。
 
 PyBaMM `y_slices` 可同时包含拼接父变量及分区子变量的合法别名；静态caller保留全名称/顺序/范围/scale/reference逐项相等和180/152/28检查，覆盖检验使用索引并集，不要求变量标签互斥，不删除别名或变换state。已完成一次模型重建不等于点评价完成，manifest明确区分scope_limits与actual_budget_counters。
+
+`JouleMj1WettedDomainForward(...negative_jtot_atol_a_m2=None)`默认不安装容差hook；显式候选在现有Simulation逐step离散模型取得后、首次setup前，以变量身份/坐标核验180/152/28及5项jtot的scale=1/reference=0，仅设置该model.atol的五项，保留原solver标量及其他175项。复用已有模型时核验已登记数组不再覆盖；每step记录审计。该方法仅获代码开发，实际模型/IC/积分及候选值仍待独立批准，不建立通用容差框架。

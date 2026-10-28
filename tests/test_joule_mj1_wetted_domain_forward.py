@@ -4,6 +4,7 @@ from copy import deepcopy
 from dataclasses import replace
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 from degradation.joule_mj1_wetted_domain import SolidLithiumInventory
@@ -34,6 +35,212 @@ def test_wetted_runner_forwards_optional_solver_progress_without_solving(monkeyp
     )
     assert calls[0]["progress_callback"] is callback
     assert calls[0]["capture_idaklu_failure_context"] is capture_context
+    assert calls[0].get("negative_jtot_atol_a_m2") is None
+
+
+def test_wetted_runner_accepts_explicit_negative_jtot_atol_candidate(monkeypatch):
+    import degradation.joule_mj1_wetted_domain_forward as module
+    from degradation.joule_mj1_7d_forward import JouleMj1SevenDForward
+
+    solid = SolidLithiumInventory(.08, .07, 1e-4, 2e-4, 1e-6, 2e-6)
+    handoff = WettedDomainHandoff(1, 1, .005, .005, 4e-6, solid)
+    monkeypatch.setattr(JouleMj1SevenDForward, "__init__", lambda self, **kwargs: None)
+    monkeypatch.setattr(module, "build_joule_mj1_wetted_domain_dfn", lambda: object())
+    monkeypatch.setattr(JouleMj1SevenDForward, "_wire_explicit_dead_lithium_state", lambda self: None)
+
+    runner = module.JouleMj1WettedDomainForward(
+        full_parameter_values={}, log10_7d_parameters=[], solver=SimpleNamespace(atol=1e-12),
+        handoff=handoff, amount_tolerance_mol=2e-9, volume_tolerance_m3=1e-11,
+        max_step_duration="48 hours", var_pts={},
+        negative_jtot_atol_a_m2=1e-10,
+    )
+
+    assert runner.negative_jtot_atol_a_m2 == 1e-10
+    assert runner.negative_jtot_atol_audit == []
+
+
+class _ScaleOrReference:
+    def __init__(self, value):
+        self.value = value
+
+    def evaluate(self):
+        return self.value
+
+
+class _AtolStateVariable:
+    def __init__(self, name, *, scale=1.0, reference=0.0):
+        self.name = name
+        self.scale = _ScaleOrReference(scale)
+        self.reference = _ScaleOrReference(reference)
+
+
+def _negative_jtot_atol_model(*, atol=None, jtot_slice=slice(152, 157), scale=1.0, reference=0.0):
+    jtot = _AtolStateVariable(
+        "Total negative electrode interfacial current density variable [A.m-2]",
+        scale=scale, reference=reference,
+    )
+    alias = _AtolStateVariable(jtot.name, scale=scale, reference=reference)
+    return SimpleNamespace(
+        name="fake wetted DFN step",
+        len_rhs=152,
+        len_alg=28,
+        len_rhs_and_alg=180,
+        y_slices={jtot: [jtot_slice], alias: [jtot_slice]},
+        atol=np.full(180, 1e-12) if atol is None else atol,
+    )
+
+
+class _FakeBuiltModelSimulation:
+    def __init__(self, models):
+        self.models = models
+        self.steps = [SimpleNamespace(description=f"phase_{index}", index=index) for index in range(len(models))]
+
+    def _get_built_experiment_model(self, step):
+        return self.models[step.index]
+
+
+class _FakeAtolSolver:
+    def __init__(self):
+        self.atols_seen_at_setup = []
+
+    def set_up(self, model):
+        self.atols_seen_at_setup.append(model.atol.copy())
+
+
+def _explicit_atol_runner(simulation, *, candidate=1e-10, solver_atol=1e-12):
+    runner = object.__new__(JouleMj1WettedDomainForward)
+    runner.negative_jtot_atol_a_m2 = candidate
+    runner.negative_jtot_atol_audit = []
+    runner.solver = SimpleNamespace(atol=solver_atol)
+    return runner
+
+
+def test_negative_jtot_atol_is_applied_per_step_before_solver_setup(monkeypatch):
+    from degradation.joule_mj1_7d_forward import JouleMj1SevenDForward
+
+    shared_model = _negative_jtot_atol_model()
+    second_model = _negative_jtot_atol_model()
+    simulation = _FakeBuiltModelSimulation([shared_model, shared_model, second_model])
+    monkeypatch.setattr(JouleMj1SevenDForward, "_simulation", lambda self, key, specs: simulation)
+    runner = _explicit_atol_runner(simulation)
+    specs = [{"phase": f"phase_{index}"} for index in range(3)]
+    hooked = runner._simulation("fake_run", specs)
+
+    fake_solver = _FakeAtolSolver()
+    for step in hooked.steps:
+        model = hooked._get_built_experiment_model(step)
+        fake_solver.set_up(model)
+
+    setup_atols = fake_solver.atols_seen_at_setup
+    assert len(runner.negative_jtot_atol_audit) == 3
+    assert [record["step_index"] for record in runner.negative_jtot_atol_audit] == [0, 1, 2]
+    assert [record["phase"] for record in runner.negative_jtot_atol_audit] == [
+        "phase_0", "phase_1", "phase_2",
+    ]
+    assert all(record["applied_before_solver_setup"] for record in runner.negative_jtot_atol_audit)
+    assert all(record["state_count"] == 180 for record in runner.negative_jtot_atol_audit)
+    assert all(record["rhs_count"] == 152 and record["alg_count"] == 28
+               for record in runner.negative_jtot_atol_audit)
+    assert all(record["state_indices"] == [152, 153, 154, 155, 156]
+               for record in runner.negative_jtot_atol_audit)
+    assert all(record["scale"] == 1.0 and record["reference"] == 0.0
+               for record in runner.negative_jtot_atol_audit)
+    assert all(record["unchanged_count"] == 175 for record in runner.negative_jtot_atol_audit)
+    for result in setup_atols:
+        np.testing.assert_array_equal(result[:152], np.full(152, 1e-12))
+        np.testing.assert_array_equal(result[152:157], np.full(5, 1e-10))
+        np.testing.assert_array_equal(result[157:], np.full(23, 1e-12))
+    assert runner.negative_jtot_atol_audit[0]["variable_aliases"] == [
+        {"class": "_AtolStateVariable", "ranges": [[152, 157]], "scale": 1.0, "reference": 0.0},
+        {"class": "_AtolStateVariable", "ranges": [[152, 157]], "scale": 1.0, "reference": 0.0},
+    ]
+    assert runner.negative_jtot_atol_audit[0]["initial_source"] == "model.atol"
+    assert runner.negative_jtot_atol_audit[2]["initial_source"] == "model.atol"
+
+
+def test_negative_jtot_atol_expands_registered_scalar_when_model_has_no_array(monkeypatch):
+    from degradation.joule_mj1_7d_forward import JouleMj1SevenDForward
+
+    model = _negative_jtot_atol_model()
+    del model.atol
+    simulation = _FakeBuiltModelSimulation([model])
+    monkeypatch.setattr(JouleMj1SevenDForward, "_simulation", lambda self, key, specs: simulation)
+    runner = _explicit_atol_runner(simulation)
+    hooked = runner._simulation("scalar_base", [{"phase": "cc"}])
+
+    hooked._get_built_experiment_model(hooked.steps[0])
+
+    assert runner.negative_jtot_atol_audit[0]["initial_source"] == "solver.atol"
+    assert runner.negative_jtot_atol_audit[0]["base_atol"] == 1e-12
+    np.testing.assert_array_equal(model.atol[:152], np.full(152, 1e-12))
+    np.testing.assert_array_equal(model.atol[152:157], np.full(5, 1e-10))
+    np.testing.assert_array_equal(model.atol[157:], np.full(23, 1e-12))
+
+
+def test_default_negative_jtot_atol_path_does_not_wrap_or_change_models(monkeypatch):
+    from degradation.joule_mj1_7d_forward import JouleMj1SevenDForward
+
+    model = _negative_jtot_atol_model()
+    original_atol = model.atol.copy()
+    simulation = _FakeBuiltModelSimulation([model])
+    original_accessor = simulation._get_built_experiment_model
+    monkeypatch.setattr(JouleMj1SevenDForward, "_simulation", lambda self, key, specs: simulation)
+    runner = _explicit_atol_runner(simulation, candidate=None)
+
+    result = runner._simulation("default_run", [{"phase": "cc"}])
+
+    assert result._get_built_experiment_model.__func__ is original_accessor.__func__
+    result._get_built_experiment_model(result.steps[0])
+    np.testing.assert_array_equal(model.atol, original_atol)
+    assert runner.negative_jtot_atol_audit == []
+
+
+@pytest.mark.parametrize(
+    "model_changes,solver_atol,message",
+    [
+        ({"atol": np.full(179, 1e-12)}, 1e-12, "shape"),
+        ({"jtot_slice": slice(151, 156)}, 1e-12, "indices 152:157"),
+        ({"scale": 2.0}, 1e-12, "scale 1 and reference 0"),
+        ({"reference": 1.0}, 1e-12, "scale 1 and reference 0"),
+        ({"atol": np.r_[np.full(179, 1e-12), 2e-12]}, 1e-12, "every base model atol"),
+        ({}, 1e-11, "solver atol=1e-12"),
+    ],
+)
+def test_negative_jtot_atol_rejects_incompatible_mapping_or_base(
+    monkeypatch, model_changes, solver_atol, message,
+):
+    from degradation.joule_mj1_7d_forward import JouleMj1SevenDForward
+
+    model = _negative_jtot_atol_model(**model_changes)
+    simulation = _FakeBuiltModelSimulation([model])
+    monkeypatch.setattr(JouleMj1SevenDForward, "_simulation", lambda self, key, specs: simulation)
+    runner = _explicit_atol_runner(simulation, solver_atol=solver_atol)
+    hooked = runner._simulation("bad_model", [{"phase": "cc"}])
+
+    with pytest.raises(ValueError, match=message):
+        hooked._get_built_experiment_model(hooked.steps[0])
+
+    assert runner.negative_jtot_atol_audit == []
+
+
+@pytest.mark.parametrize("candidate", [0.0, -1e-10, float("nan"), float("inf"), True])
+def test_negative_jtot_atol_candidate_requires_positive_finite_scalar(monkeypatch, candidate):
+    import degradation.joule_mj1_wetted_domain_forward as module
+    from degradation.joule_mj1_7d_forward import JouleMj1SevenDForward
+
+    solid = SolidLithiumInventory(.08, .07, 1e-4, 2e-4, 1e-6, 2e-6)
+    handoff = WettedDomainHandoff(1, 1, .005, .005, 4e-6, solid)
+    monkeypatch.setattr(JouleMj1SevenDForward, "__init__", lambda self, **kwargs: None)
+    monkeypatch.setattr(module, "build_joule_mj1_wetted_domain_dfn", lambda: object())
+    monkeypatch.setattr(JouleMj1SevenDForward, "_wire_explicit_dead_lithium_state", lambda self: None)
+
+    with pytest.raises((TypeError, ValueError), match="positive finite scalar"):
+        module.JouleMj1WettedDomainForward(
+            full_parameter_values={}, log10_7d_parameters=[], solver=SimpleNamespace(atol=1e-12),
+            handoff=handoff, amount_tolerance_mol=2e-9, volume_tolerance_m3=1e-11,
+            max_step_duration="48 hours", var_pts={},
+            negative_jtot_atol_a_m2=candidate,
+        )
 
 
 @pytest.mark.parametrize("liquid_error,volume_error", [(0., 0.), (3e-9, 0.), (0., 2e-11)])

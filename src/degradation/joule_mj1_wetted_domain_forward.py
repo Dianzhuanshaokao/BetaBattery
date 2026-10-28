@@ -22,6 +22,159 @@ from degradation.joule_mj1_wetted_domain_boundary import (
 )
 
 
+_NEGATIVE_JTOT_VARIABLE = "Total negative electrode interfacial current density variable [A.m-2]"
+_NEGATIVE_JTOT_BASE_ATOL = 1e-12
+_NEGATIVE_JTOT_STATE_INDICES = tuple(range(152, 157))
+
+
+def _positive_finite_atol_candidate(value: Any) -> float:
+    if isinstance(value, (bool, np.bool_)) or not isinstance(
+        value, (int, float, np.integer, np.floating)
+    ):
+        raise TypeError("negative_jtot_atol_a_m2 must be a positive finite scalar")
+    result = float(value)
+    if not math.isfinite(result) or result <= 0:
+        raise ValueError("negative_jtot_atol_a_m2 must be a positive finite scalar")
+    return result
+
+
+def _constant_scalar_value(value: Any, *, label: str) -> float:
+    try:
+        raw = value.evaluate() if callable(getattr(value, "evaluate", None)) else value
+        array = np.asarray(raw, dtype=np.float64)
+    except (TypeError, ValueError, RuntimeError) as exc:
+        raise ValueError(f"negative-jtot {label} must evaluate to a scalar") from exc
+    if array.size != 1:
+        raise ValueError(f"negative-jtot {label} must evaluate to a scalar")
+    result = float(array.reshape(-1)[0])
+    if not math.isfinite(result):
+        raise ValueError(f"negative-jtot {label} must be finite")
+    return result
+
+
+def _negative_jtot_state_mapping(model) -> dict[str, Any]:
+    rhs_count = getattr(model, "len_rhs", None)
+    alg_count = getattr(model, "len_alg", None)
+    state_count = getattr(model, "len_rhs_and_alg", None)
+    counts = (rhs_count, alg_count, state_count)
+    if any(isinstance(value, bool) or not isinstance(value, (int, np.integer)) for value in counts):
+        raise ValueError("negative-jtot atol requires discretised 180-state model dimensions")
+    if (int(rhs_count), int(alg_count), int(state_count)) != (152, 28, 180):
+        raise ValueError("negative-jtot atol requires 180 states split as 152 differential + 28 algebraic")
+
+    y_slices = getattr(model, "y_slices", None)
+    if not isinstance(y_slices, Mapping):
+        raise ValueError("negative-jtot atol requires discretised model y_slices")
+    aliases = []
+    mapped_indices = set()
+    for variable, slices in y_slices.items():
+        if getattr(variable, "name", None) != _NEGATIVE_JTOT_VARIABLE:
+            continue
+        scale = _constant_scalar_value(getattr(variable, "scale", None), label="scale")
+        reference = _constant_scalar_value(getattr(variable, "reference", None), label="reference")
+        if scale != 1.0 or reference != 0.0:
+            raise ValueError("negative-jtot state must have scale 1 and reference 0")
+        if not isinstance(slices, (list, tuple)) or not slices:
+            raise ValueError("negative-jtot state has no discretised y_slices")
+        ranges = []
+        for state_slice in slices:
+            if not isinstance(state_slice, slice):
+                raise ValueError("negative-jtot y_slices contain a non-slice mapping")
+            start, stop, step = state_slice.start, state_slice.stop, state_slice.step
+            if (
+                isinstance(start, bool) or not isinstance(start, (int, np.integer))
+                or isinstance(stop, bool) or not isinstance(stop, (int, np.integer))
+                or step not in (None, 1)
+                or start < 0 or stop < start or stop > 180
+            ):
+                raise ValueError("negative-jtot y_slices contain an invalid state range")
+            ranges.append([int(start), int(stop)])
+            mapped_indices.update(range(int(start), int(stop)))
+        aliases.append({
+            "class": type(variable).__name__,
+            "ranges": ranges,
+            "scale": scale,
+            "reference": reference,
+        })
+    if not aliases:
+        raise ValueError("negative-jtot state identity is absent from discretised y_slices")
+    indices = tuple(sorted(mapped_indices))
+    if indices != _NEGATIVE_JTOT_STATE_INDICES:
+        raise ValueError("negative-jtot state identity must map exactly to indices 152:157")
+    return {
+        "state_count": int(state_count),
+        "rhs_count": int(rhs_count),
+        "alg_count": int(alg_count),
+        "state_indices": list(indices),
+        "variable_name": _NEGATIVE_JTOT_VARIABLE,
+        "variable_aliases": aliases,
+        "scale": 1.0,
+        "reference": 0.0,
+    }
+
+
+def _solver_base_atol(solver) -> float:
+    value = getattr(solver, "atol", None)
+    result = _constant_scalar_value(value, label="base solver atol")
+    if result != _NEGATIVE_JTOT_BASE_ATOL:
+        raise ValueError("negative-jtot atol requires the registered scalar solver atol=1e-12")
+    return result
+
+
+def _install_negative_jtot_atol(model, *, solver, candidate: float, previous=None) -> dict[str, Any]:
+    mapping = _negative_jtot_state_mapping(model)
+    _solver_base_atol(solver)
+    current = getattr(model, "atol", None)
+    if previous is not None:
+        if previous["model"] is not model or previous["candidate"] != candidate:
+            raise RuntimeError("negative-jtot atol model cache identity changed")
+        if not isinstance(current, np.ndarray) or not np.array_equal(current, previous["applied_atol"]):
+            raise ValueError("model.atol changed after the negative-jtot candidate was applied")
+        baseline = previous["baseline_atol"]
+        initial_source = previous["initial_source"]
+        applied = previous["applied_atol"]
+    else:
+        initial_source = "model.atol"
+        if current is None:
+            baseline_value = _solver_base_atol(solver)
+            baseline = np.full(180, baseline_value, dtype=np.float64)
+            initial_source = "solver.atol"
+        else:
+            if not isinstance(current, np.ndarray):
+                raise ValueError("discretised model.atol must be a numpy ndarray")
+            if current.ndim != 1 or current.shape != (180,):
+                raise ValueError("model.atol must have shape (180,)")
+            if not np.issubdtype(current.dtype, np.number):
+                raise ValueError("model.atol must contain numeric values")
+            baseline = np.asarray(current, dtype=np.float64).copy()
+        if baseline.shape != (180,) or not np.isfinite(baseline).all():
+            raise ValueError("base model atol must be a finite 180-entry array")
+        if not np.all(baseline == _NEGATIVE_JTOT_BASE_ATOL):
+            raise ValueError("every base model atol entry must equal 1e-12")
+        applied = baseline.copy()
+        applied[np.asarray(mapping["state_indices"], dtype=np.int64)] = candidate
+        model.atol = applied
+
+    return {
+        **mapping,
+        "initial_source": initial_source,
+        "base_atol": _NEGATIVE_JTOT_BASE_ATOL,
+        "negative_jtot_atol_a_m2": candidate,
+        "unchanged_count": 175,
+        "applied_before_solver_setup": True,
+        "model_atol_values_at_state_indices": applied[
+            np.asarray(mapping["state_indices"], dtype=np.int64)
+        ].tolist(),
+        "_cache": {
+            "model": model,
+            "candidate": candidate,
+            "baseline_atol": baseline,
+            "applied_atol": applied.copy(),
+            "initial_source": initial_source,
+        },
+    }
+
+
 def _total_lithium(solid, boundary, mechanical_lam_increment_mol):
     return (
         sum(asdict(solid).values()) + sum(asdict(boundary.dry_solid_increment).values())
@@ -268,9 +421,14 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
         handoff: WettedDomainHandoff, amount_tolerance_mol: float,
         volume_tolerance_m3: float, max_step_duration, var_pts, progress_callback=None,
         capture_idaklu_failure_context=False, positive_current_candidate=False,
+        negative_jtot_atol_a_m2=None,
     ):
         if not isinstance(handoff, WettedDomainHandoff):
             raise TypeError("an explicit wetted-domain handoff is required")
+        negative_jtot_atol_a_m2 = (
+            None if negative_jtot_atol_a_m2 is None
+            else _positive_finite_atol_candidate(negative_jtot_atol_a_m2)
+        )
         for value in (amount_tolerance_mol, volume_tolerance_m3):
             if not math.isfinite(float(value)) or value <= 0:
                 raise ValueError("explicit positive numerical balance tolerances are required")
@@ -292,6 +450,59 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
         self.amount_tolerance_mol = float(amount_tolerance_mol)
         self.volume_tolerance_m3 = float(volume_tolerance_m3)
         self._wetting_inputs = {ACCESSIBLE_DOMAIN_INPUT: handoff.target_fraction}
+        self.negative_jtot_atol_a_m2 = negative_jtot_atol_a_m2
+        self.negative_jtot_atol_audit = []
+
+    def _simulation(self, key, specs):
+        simulation = super()._simulation(key, specs)
+        if self.negative_jtot_atol_a_m2 is None:
+            return simulation
+        if getattr(simulation, "_negative_jtot_atol_hook_owner", None) is self:
+            return simulation
+        original_get_model = getattr(simulation, "_get_built_experiment_model", None)
+        if not callable(original_get_model):
+            raise RuntimeError(
+                "explicit negative-jtot atol requires the per-step built-model hook"
+            )
+
+        applied_models = {}
+        step_index = 0
+
+        def get_built_experiment_model(step):
+            nonlocal step_index
+            current_step_index = step_index
+            step_index += 1
+            if current_step_index >= len(specs):
+                raise RuntimeError("PyBaMM requested more built models than registered steps")
+            model = original_get_model(step)
+            cached = applied_models.get(id(model))
+            if cached is not None and cached["model"] is not model:
+                raise RuntimeError("negative-jtot atol model identity collision")
+            applied = _install_negative_jtot_atol(
+                model,
+                solver=self.solver,
+                candidate=self.negative_jtot_atol_a_m2,
+                previous=cached,
+            )
+            applied_models[id(model)] = applied.pop("_cache")
+            self.negative_jtot_atol_audit.append({
+                "run_key": key,
+                "step_index": current_step_index,
+                "phase": getattr(step, "description", None) or specs[current_step_index]["phase"],
+                "model_name": getattr(model, "name", None),
+                "model_identity": id(model),
+                **applied,
+            })
+            return model
+
+        try:
+            simulation._get_built_experiment_model = get_built_experiment_model
+            simulation._negative_jtot_atol_hook_owner = self
+        except (AttributeError, TypeError) as exc:
+            raise RuntimeError(
+                "explicit negative-jtot atol cannot wrap the PyBaMM per-step model accessor"
+            ) from exc
+        return simulation
 
     def run_coupled_m_cycle(
         self, *, cycle_number, starting_solution, starting_state_provenance,
