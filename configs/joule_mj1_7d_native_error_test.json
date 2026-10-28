@@ -1612,9 +1612,12 @@
       "runtime_verification_scope": "39302CPP+39449IDAS import/property/private-map and same-call corrected-trial capture in failed39486 only;not runtime ABI/numerical equivalence,physical acceptance,fullRPT or7Dposterior",
       "current_closure_audit": {
         "purpose": "cell_1_saved_negative_current_corrected_trial_closure_audit",
-        "method_approved": false,
-        "execution_approved": false,
-        "authorization": null,
+        "method_approved": true,
+        "execution_approved": true,
+        "authorization": {
+          "source": "Explicit user approval call_83afa2735ab24ce8a097d75d3758cfa9,2026-10-28 Asia/Shanghai",
+          "scope": "One independent CPUcompute/c10/4CPU/1h/no-requeue saved-trial static current audit,max4 allocated core-hours. Reconstruct original batch11fourstepgraph once from39394acceptedbatch10endingboundary,including existingfactories/parameterprocessing/discretisation;selectREST2savedtrial only. Exact180/152/28,fullcoordinates andequationrowmapping beforeSymbol/CasADig;reportnegative5grows,18current/filmvariables and5x180rawscaledADJac. Preservephysics/prior/OCP/mesh. No pickle,stateperturbation/projection/truncation/reorder/continuation;0integration/IC/algebraicsolve/IDASolve/privateactivation/compilation/training. NoRHS,massmatrix/fullDAEF/nativeweightedresidualaudit or runtimeMfingerprintequality claim. Firstexceptionstops,no statefix/tuning/retry/historicalbudgetreuse;descriptiveonly,no physicalpass orRPT/M/productionrelease."
+        },
         "budget_consumed": false,
         "inputs": {
           "failure_context": {
@@ -1766,7 +1769,10 @@
           "state_truncations": 0,
           "state_reorderings": 0
         },
-        "method_authorization": null
+        "method_authorization": {
+          "source": "Explicit user approval call_83afa2735ab24ce8a097d75d3758cfa9,2026-10-28 Asia/Shanghai",
+          "scope": "One independent CPUcompute/c10/4CPU/1h/no-requeue saved-trial static current audit,max4 allocated core-hours. Reconstruct original batch11fourstepgraph once from39394acceptedbatch10endingboundary,including existingfactories/parameterprocessing/discretisation;selectREST2savedtrial only. Exact180/152/28,fullcoordinates andequationrowmapping beforeSymbol/CasADig;reportnegative5grows,18current/filmvariables and5x180rawscaledADJac. Preservephysics/prior/OCP/mesh. No pickle,stateperturbation/projection/truncation/reorder/continuation;0integration/IC/algebraicsolve/IDASolve/privateactivation/compilation/training. NoRHS,massmatrix/fullDAEF/nativeweightedresidualaudit or runtimeMfingerprintequality claim. Firstexceptionstops,no statefix/tuning/retry/historicalbudgetreuse;descriptiveonly,no physicalpass orRPT/M/productionrelease."
+        }
       }
     }
   }
