@@ -1,0 +1,103 @@
+{
+  "kind": "completed_uniform_RPT100_tail_terminal_audit",
+  "job_id": "39640",
+  "execution_commit": "d3b8b5658fcaaeb0013701b0b7dbf7dc6880750c",
+  "execution_config_sha256": "8c289d0f03f35a4c016da62c2e0234b5626140a2479ffbb3da9ad846975b59c7",
+  "authorization": {
+    "source": "Explicit user approval call_4f5419f7c6c64eb486b52a22fc58e8f7, 2026-10-28 Asia/Shanghai",
+    "scope": "One new independent CPUcompute/c10/4CPU/24h/no-requeue corrected uniform RPT100 conditioned-tail run,max96 allocated core-hours. From original draw942/7D mode/hidden-state/reservoir anchors,at most1attempt/20batches/74steps/0M. Include existing factories,processing/discretisation,initial inventories,each batch original IC/integration. Preserve5jtot component atol1e-10,all other raw-coordinate states includingCVcurrent1e-12,public IDAKLU36options/rtol1e-7,original OCP,positive-current candidate,V_Li ledger,prior/mesh/hidden-state hypotheses and1e-11m3/2e-9mol gates. Only reservoir donor transfer floating operation ordering is corrected;no clipping,new tolerance or physical mixing assumption. Original per-batch/whole-tail audit gates remain. First exception stops;no tuning,state/time repair,retry/replacement,baseline rerun,old-budget reuse or old-state resume. Zero private activation/compilation/training. Retain prefix-not-simulated/source_matched=false/not144step measured-replay/no accuracy-equivalence qualification. Success only records M eligibility;noM101 or production switch;original39632 failure unchanged."
+  },
+  "slurm": {
+    "state": "COMPLETED",
+    "exit_code": "0:0",
+    "node": "c10",
+    "partition": "CPUcompute",
+    "elapsed_seconds": 175,
+    "allocated_cpus": 4,
+    "allocated_cpu_seconds": 700,
+    "actual_CPU_seconds": null,
+    "peak_RSS_bytes": null,
+    "requeue": 0,
+    "restarts": 0
+  },
+  "budget_closed": true,
+  "unused_budget_reusable": false,
+  "actual_counts": {
+    "slurm_job_id": "39640",
+    "state": "COMPLETED",
+    "exit_code": "0:0",
+    "termination_kind": "completed_rpt100_tail",
+    "elapsed_seconds": 175,
+    "allocated_cpus": 4,
+    "allocated_cpu_seconds": 700,
+    "actual_CPU_seconds": null,
+    "peak_RSS_bytes": null,
+    "rpt_protocol_attempts": 1,
+    "rpt_batch_attempts": 20,
+    "accepted_batches": 20,
+    "completed_steps": 74,
+    "mapping_audits": 74,
+    "m_cycle_attempts": 0,
+    "baseline_reruns": 0,
+    "old_state_resume": 0,
+    "private_activation": 0,
+    "native_compilations": 0,
+    "training": 0,
+    "retry_or_replacement": 0,
+    "unused_budget_reusable": false,
+    "execution_commit": "d3b8b5658fcaaeb0013701b0b7dbf7dc6880750c",
+    "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39640/terminal_audit.json",
+    "eligible_next_m": true,
+    "M_execution_authorized": false,
+    "production_solver_switched": false
+  },
+  "sha256": {
+    "summary.json": "bc1eb53170544d5e83a4be093129065ec6d8e8f76aecb8f1d8e4820658e60d58",
+    "source_manifest.json": "18ab617eeb9c810cbcaac397434c9fe4b7902546b870735fddb05928d5b7cb55",
+    "run_audit.json": "a129b65ee13f7e6b3b1d08eb9aa159314730dc6ac5eb164c9e31b276d841a3c6"
+  },
+  "qualification": {
+    "completion_scope": "conditioned_rpt100_tail",
+    "20batches_74steps_verified": true,
+    "full_rpt_protocol_complete_is_scoped_to_declared_conditioned_tail": true,
+    "full_144_step_measured_replay": false,
+    "conditioned_prefix_not_simulated": true,
+    "source_matched": false,
+    "eligible_next_M": true,
+    "M_executed": false,
+    "parameter_truth_available": false,
+    "verdict_emitted": false
+  },
+  "retention": {
+    "selected_reports": [
+      "README.md",
+      "execution_claim.json",
+      "source_manifest.json",
+      "run_audit.json",
+      "terminal_audit.json"
+    ],
+    "local_only": [
+      "summary.json",
+      "trajectories.npz",
+      "twenty_accepted_state_pickles",
+      "slurm_logs/mj1_corrected_uniform_tail-39640.out",
+      "slurm_logs/mj1_corrected_uniform_tail-39640.err"
+    ],
+    "state_pickle_bytes": 183725723,
+    "raw_summary_bytes": 1821385,
+    "trajectory_bytes": 543967,
+    "no_raw_arrays_copied_or_removed": true,
+    "no_extra_unpickling_or_model_work": true
+  },
+  "closeout_verification": {
+    "closed_CLI_return_code": 1,
+    "closed_CLI_output_created": false,
+    "closed_CLI_model_or_solver_calls": 0,
+    "registered_budget_test_RED": "Old proposal-only assertion failed after actual budget was consumed; test updated to require completed39640,20/74,eligibleM but0M/noMauth.",
+    "RPT_and_CLI_regressions_passed": 60,
+    "documentation_tests_passed": 3,
+    "local_file_links_verified": 428,
+    "diff_check_passed": true,
+    "no_extra_DFN_or_solver_evaluation_after_job": true
+  }
+}

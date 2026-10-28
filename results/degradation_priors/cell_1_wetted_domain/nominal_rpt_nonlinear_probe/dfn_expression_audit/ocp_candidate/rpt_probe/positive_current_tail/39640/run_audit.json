@@ -1,0 +1,1122 @@
+{
+  "kind": "completed_uniform_RPT100_conditioned_tail_run_audit",
+  "job_id": "39640",
+  "execution_commit": "d3b8b5658fcaaeb0013701b0b7dbf7dc6880750c",
+  "status": "completed_rpt100_tail",
+  "accepted_batches": 20,
+  "completed_named_steps": 74,
+  "mapping_audits": 74,
+  "batch_order": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19
+  ],
+  "all_physical_and_boundary_gates_passed": true,
+  "per_batch": [
+    {
+      "batch_index": 0,
+      "kind": "full_discharge",
+      "mode_c_rate": 0.1,
+      "accepted": true,
+      "events": 2,
+      "audit_count": 2,
+      "whole_cell_Li_residual_mol": 1.8013368574543165e-14,
+      "solid_displacement_pore_residual_m3": -5.111058980107359e-14,
+      "restored_state_verified_in_original_job": true
+    },
+    {
+      "batch_index": 1,
+      "kind": "pulse_point",
+      "mode_c_rate": 0.5,
+      "accepted": true,
+      "events": 4,
+      "audit_count": 4,
+      "whole_cell_Li_residual_mol": -1.1102230246251565e-16,
+      "solid_displacement_pore_residual_m3": 5.137575340213903e-15,
+      "restored_state_verified_in_original_job": true
+    },
+    {
+      "batch_index": 2,
+      "kind": "pulse_point",
+      "mode_c_rate": 0.5,
+      "accepted": true,
+      "events": 4,
+      "audit_count": 4,
+      "whole_cell_Li_residual_mol": -5.551115123125783e-17,
+      "solid_displacement_pore_residual_m3": 5.444664767229651e-16,
+      "restored_state_verified_in_original_job": true
+    },
+    {
+      "batch_index": 3,
+      "kind": "pulse_point",
+      "mode_c_rate": 0.5,
+      "accepted": true,
+      "events": 4,
+      "audit_count": 4,
+      "whole_cell_Li_residual_mol": 2.7755575615628914e-17,
+      "solid_displacement_pore_residual_m3": 2.723314829905764e-16,
+      "restored_state_verified_in_original_job": true
+    },
+    {
+      "batch_index": 4,
+      "kind": "pulse_point",
+      "mode_c_rate": 0.5,
+      "accepted": true,
+      "events": 4,
+      "audit_count": 4,
+      "whole_cell_Li_residual_mol": 0.0,
+      "solid_displacement_pore_residual_m3": 1.7063505957359549e-16,
+      "restored_state_verified_in_original_job": true
+    },
+    {
+      "batch_index": 5,
+      "kind": "pulse_point",
+      "mode_c_rate": 0.5,
+      "accepted": true,
+      "events": 4,
+      "audit_count": 4,
+      "whole_cell_Li_residual_mol": 5.551115123125783e-17,
+      "solid_displacement_pore_residual_m3": 1.2301371748498258e-16,
+      "restored_state_verified_in_original_job": true
+    },
+    {
+      "batch_index": 6,
+      "kind": "pulse_point",
+      "mode_c_rate": 0.5,
+      "accepted": true,
+      "events": 4,
+      "audit_count": 4,
+      "whole_cell_Li_residual_mol": -2.7755575615628914e-17,
+      "solid_displacement_pore_residual_m3": 1.0188152975228635e-16,
+      "restored_state_verified_in_original_job": true
+    },
+    {
+      "batch_index": 7,
+      "kind": "pulse_point",
+      "mode_c_rate": 0.5,
+      "accepted": true,
+      "events": 4,
+      "audit_count": 4,
+      "whole_cell_Li_residual_mol": 5.551115123125783e-17,
+      "solid_displacement_pore_residual_m3": 1.1587015240803028e-16,
+      "restored_state_verified_in_original_job": true
+    },
+    {
+      "batch_index": 8,
+      "kind": "pulse_point",
+      "mode_c_rate": 0.5,
+      "accepted": true,
+      "events": 4,
+      "audit_count": 4,
+      "whole_cell_Li_residual_mol": 0.0,
+      "solid_displacement_pore_residual_m3": 1.3216356860583223e-16,
+      "restored_state_verified_in_original_job": true
+    },
+    {
+      "batch_index": 9,
+      "kind": "pulse_point",
+      "mode_c_rate": 0.5,
+      "accepted": true,
+      "events": 4,
+      "audit_count": 4,
+      "whole_cell_Li_residual_mol": 2.7755575615628914e-17,
+      "solid_displacement_pore_residual_m3": 2.2373238310951116e-16,
+      "restored_state_verified_in_original_job": true
+    },
+    {
+      "batch_index": 10,
+      "kind": "pulse_point",
+      "mode_c_rate": 0.5,
+      "accepted": true,
+      "events": 4,
+      "audit_count": 4,
+      "whole_cell_Li_residual_mol": 2.7755575615628914e-17,
+      "solid_displacement_pore_residual_m3": 6.135210734167983e-16,
+      "restored_state_verified_in_original_job": true
+    },
+    {
+      "batch_index": 11,
+      "kind": "pulse_point",
+      "mode_c_rate": 0.5,
+      "accepted": true,
+      "events": 4,
+      "audit_count": 4,
+      "whole_cell_Li_residual_mol": 8.326672684688674e-17,
+      "solid_displacement_pore_residual_m3": 1.743009261558087e-15,
+      "restored_state_verified_in_original_job": true
+    },
+    {
+      "batch_index": 12,
+      "kind": "pulse_point",
+      "mode_c_rate": 0.5,
+      "accepted": true,
+      "events": 4,
+      "audit_count": 4,
+      "whole_cell_Li_residual_mol": -5.551115123125783e-17,
+      "solid_displacement_pore_residual_m3": 2.9737427548664596e-15,
+      "restored_state_verified_in_original_job": true
+    },
+    {
+      "batch_index": 13,
+      "kind": "pulse_point",
+      "mode_c_rate": 0.5,
+      "accepted": true,
+      "events": 4,
+      "audit_count": 4,
+      "whole_cell_Li_residual_mol": 0.0,
+      "solid_displacement_pore_residual_m3": 3.1233256958261e-15,
+      "restored_state_verified_in_original_job": true
+    },
+    {
+      "batch_index": 14,
+      "kind": "pulse_point",
+      "mode_c_rate": 0.5,
+      "accepted": true,
+      "events": 4,
+      "audit_count": 4,
+      "whole_cell_Li_residual_mol": 8.326672684688674e-17,
+      "solid_displacement_pore_residual_m3": 2.6031234478499e-15,
+      "restored_state_verified_in_original_job": true
+    },
+    {
+      "batch_index": 15,
+      "kind": "pulse_point",
+      "mode_c_rate": 0.5,
+      "accepted": true,
+      "events": 4,
+      "audit_count": 4,
+      "whole_cell_Li_residual_mol": -2.7755575615628914e-17,
+      "solid_displacement_pore_residual_m3": 2.0719781831183653e-15,
+      "restored_state_verified_in_original_job": true
+    },
+    {
+      "batch_index": 16,
+      "kind": "pulse_point",
+      "mode_c_rate": 0.5,
+      "accepted": true,
+      "events": 4,
+      "audit_count": 4,
+      "whole_cell_Li_residual_mol": 8.326672684688674e-17,
+      "solid_displacement_pore_residual_m3": 1.6039331170920057e-15,
+      "restored_state_verified_in_original_job": true
+    },
+    {
+      "batch_index": 17,
+      "kind": "pulse_point",
+      "mode_c_rate": 0.5,
+      "accepted": true,
+      "events": 4,
+      "audit_count": 4,
+      "whole_cell_Li_residual_mol": 8.326672684688674e-17,
+      "solid_displacement_pore_residual_m3": 1.2688837439289623e-15,
+      "restored_state_verified_in_original_job": true
+    },
+    {
+      "batch_index": 18,
+      "kind": "full_charge",
+      "mode_c_rate": 0.5,
+      "accepted": true,
+      "events": 2,
+      "audit_count": 2,
+      "whole_cell_Li_residual_mol": -5.551115123125783e-17,
+      "solid_displacement_pore_residual_m3": 7.845019824726088e-15,
+      "restored_state_verified_in_original_job": true
+    },
+    {
+      "batch_index": 19,
+      "kind": "full_discharge",
+      "mode_c_rate": 0.5,
+      "accepted": true,
+      "events": 2,
+      "audit_count": 2,
+      "whole_cell_Li_residual_mol": 2.7228219678931964e-14,
+      "solid_displacement_pore_residual_m3": -2.1718438334594965e-13,
+      "restored_state_verified_in_original_job": true
+    }
+  ],
+  "actual_layout_counts": [
+    {
+      "state_count": 180,
+      "rhs_count": 152,
+      "alg_count": 28,
+      "audit_records": 71
+    },
+    {
+      "state_count": 181,
+      "rhs_count": 152,
+      "alg_count": 29,
+      "audit_records": 3
+    }
+  ],
+  "actual_CV_audits": [
+    {
+      "run_key": "rpt100_parameter_anchor",
+      "step_index": 1,
+      "phase": "rpt100_0p1c_full_discharge_cv_01",
+      "model_name": "Joule MJ1 DFN with accessible domain",
+      "model_identity": 23343534379472,
+      "state_count": 181,
+      "rhs_count": 152,
+      "alg_count": 29,
+      "state_indices": [
+        152,
+        153,
+        154,
+        155,
+        156
+      ],
+      "variable_name": "Total negative electrode interfacial current density variable [A.m-2]",
+      "variable_aliases": [
+        {
+          "class": "Variable",
+          "ranges": [
+            [
+              152,
+              157
+            ]
+          ],
+          "scale": 1.0,
+          "reference": 0.0
+        }
+      ],
+      "scale": 1.0,
+      "reference": 0.0,
+      "cv_current_variable_name": "Current variable [A]",
+      "cv_current_state_indices": [
+        180
+      ],
+      "cv_current_variable_aliases": [
+        {
+          "class": "Variable",
+          "ranges": [
+            [
+              180,
+              181
+            ]
+          ]
+        }
+      ],
+      "negative_jtot_atol_allow_cv": true,
+      "initial_source": "solver.atol",
+      "base_atol": 1e-12,
+      "negative_jtot_atol_a_m2": 1e-10,
+      "unchanged_count": 176,
+      "cv_current_atol_values": [
+        1e-12
+      ],
+      "applied_before_solver_setup": true,
+      "model_atol_values_at_state_indices": [
+        1e-10,
+        1e-10,
+        1e-10,
+        1e-10,
+        1e-10
+      ]
+    },
+    {
+      "run_key": "rpt100_batch_18",
+      "step_index": 1,
+      "phase": "rpt100_0p5c_full_charge_cv_01",
+      "model_name": "Joule MJ1 DFN with accessible domain",
+      "model_identity": 23343521421968,
+      "state_count": 181,
+      "rhs_count": 152,
+      "alg_count": 29,
+      "state_indices": [
+        152,
+        153,
+        154,
+        155,
+        156
+      ],
+      "variable_name": "Total negative electrode interfacial current density variable [A.m-2]",
+      "variable_aliases": [
+        {
+          "class": "Variable",
+          "ranges": [
+            [
+              152,
+              157
+            ]
+          ],
+          "scale": 1.0,
+          "reference": 0.0
+        }
+      ],
+      "scale": 1.0,
+      "reference": 0.0,
+      "cv_current_variable_name": "Current variable [A]",
+      "cv_current_state_indices": [
+        180
+      ],
+      "cv_current_variable_aliases": [
+        {
+          "class": "Variable",
+          "ranges": [
+            [
+              180,
+              181
+            ]
+          ]
+        }
+      ],
+      "negative_jtot_atol_allow_cv": true,
+      "initial_source": "solver.atol",
+      "base_atol": 1e-12,
+      "negative_jtot_atol_a_m2": 1e-10,
+      "unchanged_count": 176,
+      "cv_current_atol_values": [
+        1e-12
+      ],
+      "applied_before_solver_setup": true,
+      "model_atol_values_at_state_indices": [
+        1e-10,
+        1e-10,
+        1e-10,
+        1e-10,
+        1e-10
+      ]
+    },
+    {
+      "run_key": "rpt100_batch_19",
+      "step_index": 1,
+      "phase": "rpt100_0p5c_full_discharge_cv_01",
+      "model_name": "Joule MJ1 DFN with accessible domain",
+      "model_identity": 23343527056976,
+      "state_count": 181,
+      "rhs_count": 152,
+      "alg_count": 29,
+      "state_indices": [
+        152,
+        153,
+        154,
+        155,
+        156
+      ],
+      "variable_name": "Total negative electrode interfacial current density variable [A.m-2]",
+      "variable_aliases": [
+        {
+          "class": "Variable",
+          "ranges": [
+            [
+              152,
+              157
+            ]
+          ],
+          "scale": 1.0,
+          "reference": 0.0
+        }
+      ],
+      "scale": 1.0,
+      "reference": 0.0,
+      "cv_current_variable_name": "Current variable [A]",
+      "cv_current_state_indices": [
+        180
+      ],
+      "cv_current_variable_aliases": [
+        {
+          "class": "Variable",
+          "ranges": [
+            [
+              180,
+              181
+            ]
+          ]
+        }
+      ],
+      "negative_jtot_atol_allow_cv": true,
+      "initial_source": "solver.atol",
+      "base_atol": 1e-12,
+      "negative_jtot_atol_a_m2": 1e-10,
+      "unchanged_count": 176,
+      "cv_current_atol_values": [
+        1e-12
+      ],
+      "applied_before_solver_setup": true,
+      "model_atol_values_at_state_indices": [
+        1e-10,
+        1e-10,
+        1e-10,
+        1e-10,
+        1e-10
+      ]
+    }
+  ],
+  "all74_component_atol_audits_verified": true,
+  "jtot_atol_a_m2": 1e-10,
+  "other_raw_coordinate_atol": 1e-12,
+  "all36_options_match": true,
+  "max_abs_whole_cell_Li_residual_mol": 2.7228219678931964e-14,
+  "sum_per_batch_Li_residual_mol": 4.543587728278453e-14,
+  "max_abs_solid_displacement_pore_residual_m3": 2.1718438334594965e-13,
+  "original_Li_gate_mol": 2e-09,
+  "original_volume_gate_m3": 1e-11,
+  "batch5_empty_reservoir_after": {
+    "reservoir_volume_after_m3": 0.0,
+    "reservoir_lithium_after_mol": 0.0,
+    "reservoir_ec_after_mol": 0.0
+  },
+  "exported_trajectory_audit": {
+    "arrays": 370,
+    "time_arrays": 74,
+    "time_samples_across_steps": 23609,
+    "all_finite": true,
+    "each_time_array_strictly_increasing": true,
+    "scope": "Per-step local/reset model clocks, not measured lifetime time."
+  },
+  "accepted_checkpoints": [
+    {
+      "batch_index": 0,
+      "path": "rpt100_batch_0_state.pkl",
+      "sha256": "5477645cd50a9b273048a58607948893a9e1d7afdfb8c8454312525fc54a7686",
+      "bytes": 8303653,
+      "serialization": "cloudpickle_trusted_local_pybamm_last_state",
+      "round_trip_verified": true,
+      "state_position": "completed_dfn_cycle_before_accepted_boundary_remap"
+    },
+    {
+      "batch_index": 1,
+      "path": "rpt100_batch_1_state.pkl",
+      "sha256": "22e07acf125d1c15aed64df43e8ca34c318ecb2e6fe39aa8524a75bc2a261213",
+      "bytes": 9325717,
+      "serialization": "cloudpickle_trusted_local_pybamm_last_state",
+      "round_trip_verified": true,
+      "state_position": "completed_dfn_cycle_before_accepted_boundary_remap"
+    },
+    {
+      "batch_index": 2,
+      "path": "rpt100_batch_2_state.pkl",
+      "sha256": "d520fae69864e78321d4a03d11f08e765dfa2922f50f1db8edc70ec972a19760",
+      "bytes": 9071431,
+      "serialization": "cloudpickle_trusted_local_pybamm_last_state",
+      "round_trip_verified": true,
+      "state_position": "completed_dfn_cycle_before_accepted_boundary_remap"
+    },
+    {
+      "batch_index": 3,
+      "path": "rpt100_batch_3_state.pkl",
+      "sha256": "97fe66a3bce779e548ad4bc5cf12e9b0ae598ceda232e4d02b30af26c99e798d",
+      "bytes": 8936743,
+      "serialization": "cloudpickle_trusted_local_pybamm_last_state",
+      "round_trip_verified": true,
+      "state_position": "completed_dfn_cycle_before_accepted_boundary_remap"
+    },
+    {
+      "batch_index": 4,
+      "path": "rpt100_batch_4_state.pkl",
+      "sha256": "50abe0706bca7522bed8ea1589ac6d1bd492af1bf6e126f16a6e5874786faf45",
+      "bytes": 9226615,
+      "serialization": "cloudpickle_trusted_local_pybamm_last_state",
+      "round_trip_verified": true,
+      "state_position": "completed_dfn_cycle_before_accepted_boundary_remap"
+    },
+    {
+      "batch_index": 5,
+      "path": "rpt100_batch_5_state.pkl",
+      "sha256": "a1e9fc04b66f06aacc38a5c186b99e96dec8cb79e201b81b257ea909feb81553",
+      "bytes": 9220759,
+      "serialization": "cloudpickle_trusted_local_pybamm_last_state",
+      "round_trip_verified": true,
+      "state_position": "completed_dfn_cycle_before_accepted_boundary_remap"
+    },
+    {
+      "batch_index": 6,
+      "path": "rpt100_batch_6_state.pkl",
+      "sha256": "3c7e159a7e92ac71c390ba40958511ce6dd7a625a04353cbd0861e5a79d7a208",
+      "bytes": 9112422,
+      "serialization": "cloudpickle_trusted_local_pybamm_last_state",
+      "round_trip_verified": true,
+      "state_position": "completed_dfn_cycle_before_accepted_boundary_remap"
+    },
+    {
+      "batch_index": 7,
+      "path": "rpt100_batch_7_state.pkl",
+      "sha256": "50354d4f86a42c6bf05f5ed8b84424544992f074f6e406b640b1e04219589690",
+      "bytes": 9252967,
+      "serialization": "cloudpickle_trusted_local_pybamm_last_state",
+      "round_trip_verified": true,
+      "state_position": "completed_dfn_cycle_before_accepted_boundary_remap"
+    },
+    {
+      "batch_index": 8,
+      "path": "rpt100_batch_8_state.pkl",
+      "sha256": "048474c85f56b67c82ff510abda412519393dac67f1f77dee2adb90c6d45f2ab",
+      "bytes": 9197335,
+      "serialization": "cloudpickle_trusted_local_pybamm_last_state",
+      "round_trip_verified": true,
+      "state_position": "completed_dfn_cycle_before_accepted_boundary_remap"
+    },
+    {
+      "batch_index": 9,
+      "path": "rpt100_batch_9_state.pkl",
+      "sha256": "58354000633f51e6875f4af93f7242b67caccd5b2ca54b408931e602ecf0514b",
+      "bytes": 9405223,
+      "serialization": "cloudpickle_trusted_local_pybamm_last_state",
+      "round_trip_verified": true,
+      "state_position": "completed_dfn_cycle_before_accepted_boundary_remap"
+    },
+    {
+      "batch_index": 10,
+      "path": "rpt100_batch_10_state.pkl",
+      "sha256": "d7c09d8f185489dfd2f50549bfe170b9e650cdd7b8c5f24f782b95ad1678a6f6",
+      "bytes": 9273463,
+      "serialization": "cloudpickle_trusted_local_pybamm_last_state",
+      "round_trip_verified": true,
+      "state_position": "completed_dfn_cycle_before_accepted_boundary_remap"
+    },
+    {
+      "batch_index": 11,
+      "path": "rpt100_batch_11_state.pkl",
+      "sha256": "60661973cc8b2b6352e4c328171c81ac9bca13f9bb465d3887ffbdccfb82bf77",
+      "bytes": 9422790,
+      "serialization": "cloudpickle_trusted_local_pybamm_last_state",
+      "round_trip_verified": true,
+      "state_position": "completed_dfn_cycle_before_accepted_boundary_remap"
+    },
+    {
+      "batch_index": 12,
+      "path": "rpt100_batch_12_state.pkl",
+      "sha256": "4ae6782b4b0ba21ed36cebc9c45587d2aeca830102ce915d6ecaadb941205553",
+      "bytes": 9624823,
+      "serialization": "cloudpickle_trusted_local_pybamm_last_state",
+      "round_trip_verified": true,
+      "state_position": "completed_dfn_cycle_before_accepted_boundary_remap"
+    },
+    {
+      "batch_index": 13,
+      "path": "rpt100_batch_13_state.pkl",
+      "sha256": "4b6bcb4f570564185e91a8800ce74c6c8c8f3ba57a9c84e7c6283b15f2e0d7c3",
+      "bytes": 9674599,
+      "serialization": "cloudpickle_trusted_local_pybamm_last_state",
+      "round_trip_verified": true,
+      "state_position": "completed_dfn_cycle_before_accepted_boundary_remap"
+    },
+    {
+      "batch_index": 14,
+      "path": "rpt100_batch_14_state.pkl",
+      "sha256": "e669acbf26bf183b16cd8c34584bfd518e924304a7391fa661689bdbbf65d890",
+      "bytes": 9683381,
+      "serialization": "cloudpickle_trusted_local_pybamm_last_state",
+      "round_trip_verified": true,
+      "state_position": "completed_dfn_cycle_before_accepted_boundary_remap"
+    },
+    {
+      "batch_index": 15,
+      "path": "rpt100_batch_15_state.pkl",
+      "sha256": "3cc309a194c8cf9b415e1ea2f3628b0ed453bd424d97a87a24e9f9bbf84c8430",
+      "bytes": 9399367,
+      "serialization": "cloudpickle_trusted_local_pybamm_last_state",
+      "round_trip_verified": true,
+      "state_position": "completed_dfn_cycle_before_accepted_boundary_remap"
+    },
+    {
+      "batch_index": 16,
+      "path": "rpt100_batch_16_state.pkl",
+      "sha256": "187fa16f3ac83e7b6d7aae814e7b1c4f5fc22118fb0f1628131b0d9356fb863b",
+      "bytes": 9323219,
+      "serialization": "cloudpickle_trusted_local_pybamm_last_state",
+      "round_trip_verified": true,
+      "state_position": "completed_dfn_cycle_before_accepted_boundary_remap"
+    },
+    {
+      "batch_index": 17,
+      "path": "rpt100_batch_17_state.pkl",
+      "sha256": "08d726b533ff96e2a32d044db19ea2c1d493193f5e4ede82388ef72667cb38f2",
+      "bytes": 9296887,
+      "serialization": "cloudpickle_trusted_local_pybamm_last_state",
+      "round_trip_verified": true,
+      "state_position": "completed_dfn_cycle_before_accepted_boundary_remap"
+    },
+    {
+      "batch_index": 18,
+      "path": "rpt100_batch_18_state.pkl",
+      "sha256": "f0c48f51dbc3523f4ef8b5bdb898230817de363ff8dfb9b8a397d43de0fa7ca6",
+      "bytes": 8440518,
+      "serialization": "cloudpickle_trusted_local_pybamm_last_state",
+      "round_trip_verified": true,
+      "state_position": "completed_dfn_cycle_before_accepted_boundary_remap"
+    },
+    {
+      "batch_index": 19,
+      "path": "rpt100_batch_19_state.pkl",
+      "sha256": "7d8dc279f651cfc0117db3cac7994256b3240a99868b6bace83a321977c2ece1",
+      "bytes": 8533811,
+      "serialization": "cloudpickle_trusted_local_pybamm_last_state",
+      "round_trip_verified": true,
+      "state_position": "completed_dfn_cycle_before_accepted_boundary_remap"
+    }
+  ],
+  "checkpoint_SHAs_rechecked_without_extra_unpickling": true,
+  "original_job_state_round_trip_and_finite_cache_verified": true,
+  "model_observables": {
+    "rpt100_0p1c_CC_CV_capacity_Ah": 3.18472955895662,
+    "capacity_step_delta_Ah": [
+      3.1709684397663778,
+      0.013761119190242255
+    ],
+    "pulse_records": [
+      {
+        "alignment_basis": "nominal_reference_voltage",
+        "cell_id": 1,
+        "rpt_cycle": 100,
+        "preparation_charge_c_rate": 0.5,
+        "nominal_soc_target_pct": 40.0,
+        "source_actual_soc_target_pct": 37.56,
+        "model_charge_normalized_soc_pct": 44.35,
+        "soc_definition_id": "official_v1.0.4_SOC_Data",
+        "reference_id": "cell_1_fresh_first_logged_voltage",
+        "source_reference_voltage_v": 3.739014,
+        "official_dcir_extractor_cycle": true,
+        "full_pulse_sequence_complete": true,
+        "model_dcir_candidate_available": true,
+        "v_pre_v": 3.6548673569353323,
+        "v_pulse_10s_v": 3.462916525221959,
+        "resistance_ohm": 0.027421547387624732,
+        "source_matched": false,
+        "source_sample_time_alignment_verified": false,
+        "cross_source_dcir_likelihood_qualified": false
+      },
+      {
+        "alignment_basis": "nominal_reference_voltage",
+        "cell_id": 1,
+        "rpt_cycle": 100,
+        "preparation_charge_c_rate": 0.5,
+        "nominal_soc_target_pct": 42.5,
+        "source_actual_soc_target_pct": 40.5,
+        "model_charge_normalized_soc_pct": 47.88,
+        "soc_definition_id": "official_v1.0.4_SOC_Data",
+        "reference_id": "cell_1_fresh_first_logged_voltage",
+        "source_reference_voltage_v": 3.754021,
+        "official_dcir_extractor_cycle": true,
+        "full_pulse_sequence_complete": true,
+        "model_dcir_candidate_available": true,
+        "v_pre_v": 3.6751869749480246,
+        "v_pulse_10s_v": 3.483226079484248,
+        "resistance_ohm": 0.02742298506625383,
+        "source_matched": false,
+        "source_sample_time_alignment_verified": false,
+        "cross_source_dcir_likelihood_qualified": false
+      },
+      {
+        "alignment_basis": "nominal_reference_voltage",
+        "cell_id": 1,
+        "rpt_cycle": 100,
+        "preparation_charge_c_rate": 0.5,
+        "nominal_soc_target_pct": 45.0,
+        "source_actual_soc_target_pct": 43.14,
+        "model_charge_normalized_soc_pct": 50.34,
+        "soc_definition_id": "official_v1.0.4_SOC_Data",
+        "reference_id": "cell_1_fresh_first_logged_voltage",
+        "source_reference_voltage_v": 3.770016,
+        "official_dcir_extractor_cycle": true,
+        "full_pulse_sequence_complete": true,
+        "model_dcir_candidate_available": true,
+        "v_pre_v": 3.6914897225099477,
+        "v_pulse_10s_v": 3.4993009829450346,
+        "resistance_ohm": 0.027455534223559015,
+        "source_matched": false,
+        "source_sample_time_alignment_verified": false,
+        "cross_source_dcir_likelihood_qualified": false
+      },
+      {
+        "alignment_basis": "nominal_reference_voltage",
+        "cell_id": 1,
+        "rpt_cycle": 100,
+        "preparation_charge_c_rate": 0.5,
+        "nominal_soc_target_pct": 47.5,
+        "source_actual_soc_target_pct": 45.68,
+        "model_charge_normalized_soc_pct": 52.55,
+        "soc_definition_id": "official_v1.0.4_SOC_Data",
+        "reference_id": "cell_1_fresh_first_logged_voltage",
+        "source_reference_voltage_v": 3.787007,
+        "official_dcir_extractor_cycle": true,
+        "full_pulse_sequence_complete": true,
+        "model_dcir_candidate_available": true,
+        "v_pre_v": 3.7077805663383154,
+        "v_pulse_10s_v": 3.515269243722737,
+        "resistance_ohm": 0.027501617516511194,
+        "source_matched": false,
+        "source_sample_time_alignment_verified": false,
+        "cross_source_dcir_likelihood_qualified": false
+      },
+      {
+        "alignment_basis": "nominal_reference_voltage",
+        "cell_id": 1,
+        "rpt_cycle": 100,
+        "preparation_charge_c_rate": 0.5,
+        "nominal_soc_target_pct": 50.0,
+        "source_actual_soc_target_pct": 48.24,
+        "model_charge_normalized_soc_pct": 54.7,
+        "soc_definition_id": "official_v1.0.4_SOC_Data",
+        "reference_id": "cell_1_fresh_first_logged_voltage",
+        "source_reference_voltage_v": 3.80604,
+        "official_dcir_extractor_cycle": true,
+        "full_pulse_sequence_complete": true,
+        "model_dcir_candidate_available": true,
+        "v_pre_v": 3.725136673128843,
+        "v_pulse_10s_v": 3.532246943796542,
+        "resistance_ohm": 0.027555675618900124,
+        "source_matched": false,
+        "source_sample_time_alignment_verified": false,
+        "cross_source_dcir_likelihood_qualified": false
+      },
+      {
+        "alignment_basis": "nominal_reference_voltage",
+        "cell_id": 1,
+        "rpt_cycle": 100,
+        "preparation_charge_c_rate": 0.5,
+        "nominal_soc_target_pct": 52.5,
+        "source_actual_soc_target_pct": 50.79,
+        "model_charge_normalized_soc_pct": 56.82,
+        "soc_definition_id": "official_v1.0.4_SOC_Data",
+        "reference_id": "cell_1_fresh_first_logged_voltage",
+        "source_reference_voltage_v": 3.827021,
+        "official_dcir_extractor_cycle": true,
+        "full_pulse_sequence_complete": true,
+        "model_dcir_candidate_available": true,
+        "v_pre_v": 3.743706615143088,
+        "v_pulse_10s_v": 3.5504133840412733,
+        "resistance_ohm": 0.027613318728830678,
+        "source_matched": false,
+        "source_sample_time_alignment_verified": false,
+        "cross_source_dcir_likelihood_qualified": false
+      },
+      {
+        "alignment_basis": "nominal_reference_voltage",
+        "cell_id": 1,
+        "rpt_cycle": 100,
+        "preparation_charge_c_rate": 0.5,
+        "nominal_soc_target_pct": 55.0,
+        "source_actual_soc_target_pct": 53.47,
+        "model_charge_normalized_soc_pct": 58.99,
+        "soc_definition_id": "official_v1.0.4_SOC_Data",
+        "reference_id": "cell_1_fresh_first_logged_voltage",
+        "source_reference_voltage_v": 3.851017,
+        "official_dcir_extractor_cycle": true,
+        "full_pulse_sequence_complete": true,
+        "model_dcir_candidate_available": true,
+        "v_pre_v": 3.763865711817478,
+        "v_pulse_10s_v": 3.570154301706954,
+        "resistance_ohm": 0.027673058587217674,
+        "source_matched": false,
+        "source_sample_time_alignment_verified": false,
+        "cross_source_dcir_likelihood_qualified": false
+      },
+      {
+        "alignment_basis": "nominal_reference_voltage",
+        "cell_id": 1,
+        "rpt_cycle": 100,
+        "preparation_charge_c_rate": 0.5,
+        "nominal_soc_target_pct": 57.5,
+        "source_actual_soc_target_pct": 56.08,
+        "model_charge_normalized_soc_pct": 61.01,
+        "soc_definition_id": "official_v1.0.4_SOC_Data",
+        "reference_id": "cell_1_fresh_first_logged_voltage",
+        "source_reference_voltage_v": 3.87502,
+        "official_dcir_extractor_cycle": true,
+        "full_pulse_sequence_complete": true,
+        "model_dcir_candidate_available": true,
+        "v_pre_v": 3.783518350242586,
+        "v_pulse_10s_v": 3.5893669966499173,
+        "resistance_ohm": 0.027735907656095522,
+        "source_matched": false,
+        "source_sample_time_alignment_verified": false,
+        "cross_source_dcir_likelihood_qualified": false
+      },
+      {
+        "alignment_basis": "nominal_reference_voltage",
+        "cell_id": 1,
+        "rpt_cycle": 100,
+        "preparation_charge_c_rate": 0.5,
+        "nominal_soc_target_pct": 60.0,
+        "source_actual_soc_target_pct": 58.71,
+        "model_charge_normalized_soc_pct": 62.91,
+        "soc_definition_id": "official_v1.0.4_SOC_Data",
+        "reference_id": "cell_1_fresh_first_logged_voltage",
+        "source_reference_voltage_v": 3.900004,
+        "official_dcir_extractor_cycle": true,
+        "full_pulse_sequence_complete": true,
+        "model_dcir_candidate_available": true,
+        "v_pre_v": 3.8026997971483008,
+        "v_pulse_10s_v": 3.6078746173294007,
+        "resistance_ohm": 0.027832168545557145,
+        "source_matched": false,
+        "source_sample_time_alignment_verified": false,
+        "cross_source_dcir_likelihood_qualified": false
+      },
+      {
+        "alignment_basis": "nominal_reference_voltage",
+        "cell_id": 1,
+        "rpt_cycle": 100,
+        "preparation_charge_c_rate": 0.5,
+        "nominal_soc_target_pct": 62.5,
+        "source_actual_soc_target_pct": 61.53,
+        "model_charge_normalized_soc_pct": 65.01,
+        "soc_definition_id": "official_v1.0.4_SOC_Data",
+        "reference_id": "cell_1_fresh_first_logged_voltage",
+        "source_reference_voltage_v": 3.926023,
+        "official_dcir_extractor_cycle": true,
+        "full_pulse_sequence_complete": true,
+        "model_dcir_candidate_available": true,
+        "v_pre_v": 3.8254017553177224,
+        "v_pulse_10s_v": 3.6285861499551366,
+        "resistance_ohm": 0.02811651505179797,
+        "source_matched": false,
+        "source_sample_time_alignment_verified": false,
+        "cross_source_dcir_likelihood_qualified": false
+      },
+      {
+        "alignment_basis": "nominal_reference_voltage",
+        "cell_id": 1,
+        "rpt_cycle": 100,
+        "preparation_charge_c_rate": 0.5,
+        "nominal_soc_target_pct": 65.0,
+        "source_actual_soc_target_pct": 64.29,
+        "model_charge_normalized_soc_pct": 67.55,
+        "soc_definition_id": "official_v1.0.4_SOC_Data",
+        "reference_id": "cell_1_fresh_first_logged_voltage",
+        "source_reference_voltage_v": 3.951003,
+        "official_dcir_extractor_cycle": true,
+        "full_pulse_sequence_complete": true,
+        "model_dcir_candidate_available": true,
+        "v_pre_v": 3.858989101588289,
+        "v_pulse_10s_v": 3.6541616408512816,
+        "resistance_ohm": 0.029261065819572503,
+        "source_matched": false,
+        "source_sample_time_alignment_verified": false,
+        "cross_source_dcir_likelihood_qualified": false
+      },
+      {
+        "alignment_basis": "nominal_reference_voltage",
+        "cell_id": 1,
+        "rpt_cycle": 100,
+        "preparation_charge_c_rate": 0.5,
+        "nominal_soc_target_pct": 67.5,
+        "source_actual_soc_target_pct": 66.91,
+        "model_charge_normalized_soc_pct": 70.22,
+        "soc_definition_id": "official_v1.0.4_SOC_Data",
+        "reference_id": "cell_1_fresh_first_logged_voltage",
+        "source_reference_voltage_v": 3.974013,
+        "official_dcir_extractor_cycle": true,
+        "full_pulse_sequence_complete": true,
+        "model_dcir_candidate_available": true,
+        "v_pre_v": 3.8935819042944253,
+        "v_pulse_10s_v": 3.684847129623402,
+        "resistance_ohm": 0.02981925352443187,
+        "source_matched": false,
+        "source_sample_time_alignment_verified": false,
+        "cross_source_dcir_likelihood_qualified": false
+      },
+      {
+        "alignment_basis": "nominal_reference_voltage",
+        "cell_id": 1,
+        "rpt_cycle": 100,
+        "preparation_charge_c_rate": 0.5,
+        "nominal_soc_target_pct": 70.0,
+        "source_actual_soc_target_pct": 69.56,
+        "model_charge_normalized_soc_pct": 72.98,
+        "soc_definition_id": "official_v1.0.4_SOC_Data",
+        "reference_id": "cell_1_fresh_first_logged_voltage",
+        "source_reference_voltage_v": 3.997011,
+        "official_dcir_extractor_cycle": true,
+        "full_pulse_sequence_complete": true,
+        "model_dcir_candidate_available": true,
+        "v_pre_v": 3.9201892783323427,
+        "v_pulse_10s_v": 3.7221652808041243,
+        "resistance_ohm": 0.028289142504031188,
+        "source_matched": false,
+        "source_sample_time_alignment_verified": false,
+        "cross_source_dcir_likelihood_qualified": false
+      },
+      {
+        "alignment_basis": "nominal_reference_voltage",
+        "cell_id": 1,
+        "rpt_cycle": 100,
+        "preparation_charge_c_rate": 0.5,
+        "nominal_soc_target_pct": 72.5,
+        "source_actual_soc_target_pct": 72.14,
+        "model_charge_normalized_soc_pct": 75.51,
+        "soc_definition_id": "official_v1.0.4_SOC_Data",
+        "reference_id": "cell_1_fresh_first_logged_voltage",
+        "source_reference_voltage_v": 4.019027,
+        "official_dcir_extractor_cycle": true,
+        "full_pulse_sequence_complete": true,
+        "model_dcir_candidate_available": true,
+        "v_pre_v": 3.9431421557844177,
+        "v_pulse_10s_v": 3.7496205339424904,
+        "resistance_ohm": 0.02764594597741819,
+        "source_matched": false,
+        "source_sample_time_alignment_verified": false,
+        "cross_source_dcir_likelihood_qualified": false
+      },
+      {
+        "alignment_basis": "nominal_reference_voltage",
+        "cell_id": 1,
+        "rpt_cycle": 100,
+        "preparation_charge_c_rate": 0.5,
+        "nominal_soc_target_pct": 75.0,
+        "source_actual_soc_target_pct": 74.74,
+        "model_charge_normalized_soc_pct": 77.93,
+        "soc_definition_id": "official_v1.0.4_SOC_Data",
+        "reference_id": "cell_1_fresh_first_logged_voltage",
+        "source_reference_voltage_v": 4.042005,
+        "official_dcir_extractor_cycle": true,
+        "full_pulse_sequence_complete": true,
+        "model_dcir_candidate_available": true,
+        "v_pre_v": 3.966287532915657,
+        "v_pulse_10s_v": 3.773301360885637,
+        "resistance_ohm": 0.0275694531471457,
+        "source_matched": false,
+        "source_sample_time_alignment_verified": false,
+        "cross_source_dcir_likelihood_qualified": false
+      },
+      {
+        "alignment_basis": "nominal_reference_voltage",
+        "cell_id": 1,
+        "rpt_cycle": 100,
+        "preparation_charge_c_rate": 0.5,
+        "nominal_soc_target_pct": 77.5,
+        "source_actual_soc_target_pct": 77.33,
+        "model_charge_normalized_soc_pct": 80.28,
+        "soc_definition_id": "official_v1.0.4_SOC_Data",
+        "reference_id": "cell_1_fresh_first_logged_voltage",
+        "source_reference_voltage_v": 4.066,
+        "official_dcir_extractor_cycle": true,
+        "full_pulse_sequence_complete": true,
+        "model_dcir_candidate_available": true,
+        "v_pre_v": 3.9901290336100894,
+        "v_pulse_10s_v": 3.7968076258268337,
+        "resistance_ohm": 0.027617343969036527,
+        "source_matched": false,
+        "source_sample_time_alignment_verified": false,
+        "cross_source_dcir_likelihood_qualified": false
+      },
+      {
+        "alignment_basis": "nominal_reference_voltage",
+        "cell_id": 1,
+        "rpt_cycle": 100,
+        "preparation_charge_c_rate": 0.5,
+        "nominal_soc_target_pct": 80.0,
+        "source_actual_soc_target_pct": 79.91,
+        "model_charge_normalized_soc_pct": 82.7,
+        "soc_definition_id": "official_v1.0.4_SOC_Data",
+        "reference_id": "cell_1_fresh_first_logged_voltage",
+        "source_reference_voltage_v": 4.092027,
+        "official_dcir_extractor_cycle": true,
+        "full_pulse_sequence_complete": true,
+        "model_dcir_candidate_available": true,
+        "v_pre_v": 4.015740515069562,
+        "v_pulse_10s_v": 3.82211916551294,
+        "resistance_ohm": 0.027660192793803162,
+        "source_matched": false,
+        "source_sample_time_alignment_verified": false,
+        "cross_source_dcir_likelihood_qualified": false
+      }
+    ],
+    "pulse_count": 17,
+    "pulse_mode_c_rate": 0.5,
+    "resistance_ohm_min": 0.027421547387624732,
+    "resistance_ohm_max": 0.02981925352443187,
+    "cross_source_dcir_likelihood_qualified": false,
+    "source_sample_time_alignment_verified": false,
+    "zero_point_one_C_pulse_prefix_not_simulated": true
+  },
+  "full_tail_continuation_provenance": {
+    "cell_id": 1,
+    "completed_cycle": 100,
+    "rpt_cycle": 100,
+    "completed_event": "rpt100_two_mode_protocol_complete",
+    "full_rpt_protocol_complete": true,
+    "completed_mode_rates": [
+      0.1,
+      0.5
+    ],
+    "next_m_cycle": 101,
+    "state_kind": "pybamm_solution",
+    "protocol_code": "DMMMM",
+    "reference_id": "cell_1_fresh_first_logged_voltage",
+    "source_matched": false,
+    "expected_step_count": 74,
+    "completed_step_count": 74,
+    "expected_batch_count": 20,
+    "completed_batch_count": 20,
+    "conditioned_prefix_not_simulated": true,
+    "scope": "conditioned_rpt100_tail",
+    "source": "joule_mj1_rpt.run_cell_1_nominal_rpt"
+  },
+  "final_batch_individual_provenance": {
+    "cell_id": 1,
+    "completed_cycle": 100,
+    "rpt_cycle": 100,
+    "completed_event": "rpt100_batch_complete",
+    "protocol_code": "DMMMM",
+    "state_kind": "pybamm_solution",
+    "source": "joule_mj1_7d_forward.run_rpt_batch",
+    "scope": "single_rpt_batch",
+    "full_rpt_protocol_complete": false,
+    "batch_index": 19,
+    "mode_c_rate": 0.5,
+    "kind": "full_discharge",
+    "reference_id": "cell_1_fresh_first_logged_voltage",
+    "source_matched": false,
+    "next_m_cycle": null
+  },
+  "final_accepted_boundary": {
+    "accessible_fraction": 0.9982550814716157,
+    "dry_pore_volume_m3": 7.256391979699282e-09,
+    "local": {
+      "pore_volume_m3": 4.150195011505523e-06,
+      "jelly_roll_liquid_volume_m3": 4.150195011505523e-06,
+      "reservoir_volume_m3": 0.0,
+      "jelly_roll_lithium_mol": 0.004994568000000002,
+      "jelly_roll_ec_mol": 0.018721250453875623,
+      "reservoir_lithium_mol": 0.0,
+      "reservoir_ec_mol": 0.0,
+      "effective_wetted_fraction": 1.0
+    },
+    "dry_solid_increment": {
+      "negative_particles_mol": 2.0670100729567892e-05,
+      "positive_particles_mol": 0.0002459058510060341,
+      "planar_sei_mol": 5.610117191116263e-07,
+      "crack_sei_mol": 2.1776384482787177e-07,
+      "plated_mol": 1.1227346224041091e-08,
+      "dead_mol": 1.2469136000703138e-09
+    }
+  },
+  "mechanical_lam_increment_mol": 1.8199401887953178e-06,
+  "eligible_next_m": true,
+  "M_execution_authorized": false,
+  "M_attempts": 0,
+  "full_144_step_replay_complete": false,
+  "conditioned_prefix_not_simulated": true,
+  "source_matched": false,
+  "parameter_truth_available": false,
+  "verdict_emitted": false,
+  "warnings": {
+    "count": 1,
+    "source": "scipy/interpolate/_interpolate.py:501",
+    "message": "invalid value encountered in divide",
+    "cause_established": false,
+    "raw_log_retained": "slurm_logs/mj1_corrected_uniform_tail-39640.err"
+  },
+  "new_DFN_or_solver_calls_after_job": 0,
+  "precision_equivalence_claimed": false,
+  "7D_posterior_trained": false
+}

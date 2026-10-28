@@ -104,7 +104,7 @@ def test_tail_contract_binds_sources_and_39393_is_closed_accepted_eligibility_on
     assert tail_contract(approved=True)["negative_jtot_atol_a_m2"] == 1e-10
 
 
-def test_registered_tail_method_is_closed_and_uses_the_confirmed_method_source():
+def test_registered_tail_preserves_completed_39640_without_M_authorization():
     contract_path = module.PROJECT_ROOT / module.POSITIVE_CURRENT_TAIL_CONTRACT
     tail = json.loads(contract_path.read_text(encoding="utf-8"))["positive_current_candidate"][
         "rpt_tail"]
@@ -113,8 +113,16 @@ def test_registered_tail_method_is_closed_and_uses_the_confirmed_method_source()
         "Explicit user approval call_d190acd6cae34365a8f245dd85bdf491, 2026-10-28 Asia/Shanghai")
     assert tail["negative_jtot_atol_a_m2"] == 1e-10
     assert tail["execution_approved"] is False
-    assert tail["authorization"] is None
-    assert tail["budget_consumed"] is False
+    assert tail["authorization"]["source"].startswith("Explicit user approval call_4f5419")
+    budget = tail["budget_consumed"]
+    assert budget["slurm_job_id"] == "39640"
+    assert budget["state"] == "COMPLETED"
+    assert budget["accepted_batches"] == 20
+    assert budget["completed_steps"] == budget["mapping_audits"] == 74
+    assert budget["unused_budget_reusable"] is False
+    assert budget["eligible_next_m"] is True
+    assert budget["m_cycle_attempts"] == 0
+    assert budget["M_execution_authorized"] is False
 
 
 def test_tail_manifest_preserves_base_physics_sources_and_adds_solver_helper(tmp_path, monkeypatch):

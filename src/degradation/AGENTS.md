@@ -159,6 +159,8 @@ PyBaMM `y_slices` 可同时包含拼接父变量及分区子变量的合法别�
 
 `JouleMj1WettedDomainForward(...negative_jtot_atol_a_m2=None)`默认不安装容差hook；显式候选在现有Simulation逐step离散模型取得后、首次setup前，以变量身份/坐标核验180/152/28及5项jtot的scale=1/reference=0，仅设置该model.atol的五项，保留原solver标量及其他175项。复用已有模型时核验已登记数组不再覆盖；每step记录审计。该方法的39627独立单批已完成实际映射/IC/积分且四步接受，预算关闭；新范围与求解仍须独立批准，不建立通用容差框架。
 
-统一RPT尾段仅在显式`negative_jtot_atol_allow_cv=True`时按180或带一个CV Current variable [A]的181候选布局映射，jtot身份与scale/ref严格核验，原固定模式保留180/152/28与索引要求。每步数组按实际N建立，其他N−5项含CV电流保持原坐标atol，39632已实际记录首个0.1C CV181布局，其他未运行CV工作点未验收。`run_cell_1_nominal_rpt`的可选分量参数默认None时不转发新kwargs，显式时每批收集/核验完整映射后才接受；此开发不授权新求解。
+统一RPT尾段仅在显式`negative_jtot_atol_allow_cv=True`时按180或带一个CV Current variable [A]的181候选布局映射，jtot身份与scale/ref严格核验，原固定模式保留180/152/28与索引要求。每步数组按实际N建立，其他N−5项含CV电流保持原坐标atol，39640实际完成注册尾段的全部3个CV181布局，20批74步均通过；仅覆盖此条件尾段，不外推其他循环。`run_cell_1_nominal_rpt`的可选分量参数默认None时不转发新kwargs，显式时每批收集/核验完整映射后才接受；此开发不授权新求解。
 
 储液池供体加入量在producer bridge及independent validator均按`N_before*(V_added/V_before)`计算，余额仍为原`N_before−N_added+N_squeezed`；既有分支保证转移体积不超过供体，完全取尽比例为1。该实现修正不截零、不增容差、不改均匀混合/EC/体积假设或原接受门；39632原拒绝保留，保存标量通过不作新DFN接受证据。
+
+39640仅完成RPT100条件tail并取得M101技术资格，跨作业通用checkpoint loader仍只返回单批provenance。消费末批19时必须另核验全段聚合资格/20批74步/源state与结束boundary身份，不覆盖原单批provenance或重复remap；新的M实验方法和数值预算尚未批准。

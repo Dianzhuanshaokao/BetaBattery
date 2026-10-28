@@ -215,3 +215,5 @@
 统一分量容差tail的39632独立预算已执行并在储液池边界拒绝后关闭；完整消费记录保留于previous_rpt_tails，0M。后续同物理收支的浮点运算实现修正只以保存标量/组件检验，不截零或放宽门；新的求解仍须独立授权，不复用39632未用批次。
 
 同一tail的供体转移算术修正保持原物理合同；当前source_sha256增加直接依赖的joule_mj1_dryout.py，共10份源码。39632关闭快照不可改写；新proposal的authorization=null、budget_consumed=false表示尚未批准独立新预算，不表示可复用39632额度。
+
+修正后39640统一条件尾段20批/74步已COMPLETED并关闭独立预算，当前消费记录保留；M资格不等于M授权。不能借旧39065未用M或RPT预算执行M101，跨作业full-tail消费方法/新预算另批，条件前缀与source_matched=false保持。
