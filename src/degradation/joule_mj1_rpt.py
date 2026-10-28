@@ -29,6 +29,8 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 REFERENCE_ID = "cell_1_fresh_first_logged_voltage"
 SOC_PULSE_CHARGE_CORRECTION_AH = .019344  # Official SOC_Data label convention, not a physical current.
 _NATIVE_RESULT_KEYS = frozenset(("continuation_solution", "final_boundary", "final_handoff"))
+_NEGATIVE_JTOT_ATOL_A_M2 = 1e-10
+_BASE_ATOL = 1e-12
 
 
 def load_nominal_rpt_method_contract(path=None):
@@ -115,6 +117,78 @@ def _incoming_state(rpt_cycle, anchor, state, provenance):
         raise ValueError("incoming RPT must follow the completed M at the same cycle")
 
 
+def _negative_jtot_atol_audit_matches_batch(audit, batch, candidate_atol):
+    """Require one correctly mapped component-atol audit for each accepted step."""
+    steps = batch["steps"]
+    if not isinstance(audit, list) or len(audit) != len(steps):
+        return False
+    for step_index, entry in enumerate(audit):
+        if not isinstance(entry, dict):
+            return False
+        state_count = entry.get("state_count")
+        rhs_count = entry.get("rhs_count")
+        alg_count = entry.get("alg_count")
+        if state_count == 180:
+            expected_rhs, expected_alg = 152, 28
+        elif state_count == 181:
+            expected_rhs, expected_alg = 152, 29
+        else:
+            return False
+        indices = entry.get("state_indices")
+        if (type(state_count) is not int or type(rhs_count) is not int
+                or type(alg_count) is not int
+                or rhs_count != expected_rhs or alg_count != expected_alg
+                or state_count != rhs_count + alg_count
+                or not isinstance(indices, list) or len(indices) != 5
+                or any(type(index) is not int or index < rhs_count or index >= state_count
+                    for index in indices)
+                or len(set(indices)) != 5
+                or entry.get("unchanged_count") != state_count - 5
+                or entry.get("negative_jtot_atol_a_m2") != candidate_atol
+                or entry.get("base_atol") != _BASE_ATOL
+                or type(entry.get("scale")) not in (int, float)
+                or entry["scale"] != 1.0
+                or type(entry.get("reference")) not in (int, float)
+                or entry["reference"] != 0.0
+                or not isinstance(entry.get("run_key"), str) or not entry["run_key"]
+                or type(entry.get("model_identity")) is not int
+                or not isinstance(entry.get("variable_name"), str) or not entry["variable_name"]
+                or not isinstance(entry.get("variable_aliases"), list)
+                or not entry["variable_aliases"]
+                or entry.get("initial_source") not in ("model.atol", "solver.atol")
+                or entry.get("negative_jtot_atol_allow_cv") is not True
+                or entry.get("applied_before_solver_setup") is not True
+                or not isinstance(entry.get("phase"), str)
+                or not entry["phase"]
+                or type(entry.get("step_index")) is not int
+                or entry["step_index"] != step_index):
+            return False
+        target_atols = entry.get("model_atol_values_at_state_indices")
+        if (not isinstance(target_atols, list) or len(target_atols) != 5
+                or any(value != candidate_atol for value in target_atols)):
+            return False
+        cv_indices = entry.get("cv_current_state_indices")
+        cv_atols = entry.get("cv_current_atol_values")
+        if (not isinstance(cv_indices, list) or not isinstance(cv_atols, list)
+                or not isinstance(entry.get("cv_current_variable_aliases"), list)
+                or len(cv_indices) != len(cv_atols)):
+            return False
+        if state_count == 180 and (cv_indices or cv_atols):
+            return False
+        if state_count == 180 and entry["cv_current_variable_aliases"]:
+            return False
+        if state_count == 181 and (
+                len(cv_indices) != 1
+                or type(cv_indices[0]) is not int
+                or cv_indices[0] < rhs_count or cv_indices[0] >= state_count
+                or cv_indices[0] in indices
+                or cv_atols != [_BASE_ATOL]
+                or not entry["cv_current_variable_aliases"]
+                or entry.get("cv_current_variable_name") != "Current variable [A]"):
+            return False
+    return True
+
+
 def _positive_charge(steps):
     value = -sum(float(s["discharge_capacity_change_ah"]) for s in steps)
     if not math.isfinite(value) or value <= 0:
@@ -179,6 +253,7 @@ def run_cell_1_nominal_rpt(
     log10_7d_parameters, solver_factory, max_step_duration, var_pts,
     amount_tolerance_mol, volume_tolerance_m3, ec_partial_molar_volume_m3_mol,
     anchor_at_0p1c_discharge=False, positive_current_candidate: bool = False,
+    negative_jtot_atol_a_m2: float | None = None,
     method_contract=None, observed=None,
     on_accepted_batch=None, publish_progress=None,
 ):
@@ -192,6 +267,12 @@ def run_cell_1_nominal_rpt(
     """
     if type(positive_current_candidate) is not bool:
         raise ValueError("positive_current_candidate must be boolean")
+    if (negative_jtot_atol_a_m2 is not None
+            and (type(negative_jtot_atol_a_m2) not in (float, int)
+                 or negative_jtot_atol_a_m2 != _NEGATIVE_JTOT_ATOL_A_M2)):
+        raise ValueError("negative_jtot_atol_a_m2 must be the registered 1e-10 candidate or None")
+    if negative_jtot_atol_a_m2 is not None and not positive_current_candidate:
+        raise ValueError("negative jtot component atol requires the positive-current candidate")
     _require_method(method_contract if method_contract is not None else load_nominal_rpt_method_contract())
     plan = nominal_rpt_batch_plan(rpt_cycle, reference, anchor_at_0p1c_discharge=anchor_at_0p1c_discharge)
     _validate_observed_soc(observed, reference)
@@ -209,6 +290,12 @@ def run_cell_1_nominal_rpt(
         "capacity_observation_record": None,
         "solver_progress": None,
     }
+    if negative_jtot_atol_a_m2 is not None:
+        result.update(
+            negative_jtot_atol_a_m2=negative_jtot_atol_a_m2,
+            base_atol=_BASE_ATOL,
+            negative_jtot_atol_audit=[],
+        )
     def publish(payload):
         if publish_progress is not None:
             publish_progress({k: v for k, v in payload.items() if k not in _NATIVE_RESULT_KEYS})
@@ -230,8 +317,25 @@ def run_cell_1_nominal_rpt(
             attempt = {"batch": batch, "status": "running", "accepted_for_continuation": False}
             result["batches"].append(attempt)
             publish(result)
+            runner = None
+
+            def publish_jtot_atol_audit():
+                if negative_jtot_atol_a_m2 is None:
+                    return
+                audit = getattr(runner, "negative_jtot_atol_audit", None)
+                if not isinstance(audit, list):
+                    audit = []
+                attempt["negative_jtot_atol_audit"] = list(audit)
+                result["negative_jtot_atol_audit"] = [
+                    entry
+                    for item in result["batches"]
+                    for entry in item.get("negative_jtot_atol_audit", [])
+                ]
+                json.dumps(result["negative_jtot_atol_audit"], allow_nan=False)
+
             try:
                 def solver_progress(event):
+                    publish_jtot_atol_audit()
                     result["solver_progress"] = {
                         **event, "rpt_cycle": rpt_cycle, "batch_index": batch["batch_index"],
                     }
@@ -245,22 +349,42 @@ def run_cell_1_nominal_rpt(
                 )
                 if positive_current_candidate:
                     runner_kwargs["positive_current_candidate"] = True
+                if negative_jtot_atol_a_m2 is not None:
+                    runner_kwargs["negative_jtot_atol_a_m2"] = negative_jtot_atol_a_m2
+                    runner_kwargs["negative_jtot_atol_allow_cv"] = True
                 runner = JouleMj1WettedDomainForward(**runner_kwargs)
                 kwargs = dict(starting_solution=state, starting_state_provenance=provenance,
                               boundary=boundary, mechanical_lam_increment_mol=lam,
                               ec_partial_molar_volume_m3_mol=ec_partial_molar_volume_m3_mol)
                 coupled = (runner.run_coupled_rpt100_anchor(batch=batch, **kwargs) if state is None
                            else runner.run_coupled_rpt_batch(batch=batch, **kwargs))
+                publish_jtot_atol_audit()
                 solved = coupled.pop("forward")
                 record = {k: asdict(v) if hasattr(v, "__dataclass_fields__") else v for k, v in coupled.items()}
+                if negative_jtot_atol_a_m2 is not None:
+                    audit = getattr(runner, "negative_jtot_atol_audit", None)
+                    record["negative_jtot_atol_audit"] = list(audit) if isinstance(audit, list) else []
                 record["forward"] = {k: v for k, v in solved.items() if k not in ("continuation_solution", "final_state")}
                 record["batch"] = batch
                 attempt.clear()
                 attempt.update(record)
+                publish_jtot_atol_audit()
                 if not record["accepted_for_continuation"]:
                     result["status"] = record["status"]
                     publish(result)
                     return result
+                if (negative_jtot_atol_a_m2 is not None
+                        and not _negative_jtot_atol_audit_matches_batch(
+                            record.get("negative_jtot_atol_audit"), batch,
+                            negative_jtot_atol_a_m2)):
+                    record["source_coupled_acceptance"] = True
+                    record["accepted_for_continuation"] = False
+                    record["status"] = "rpt_jtot_atol_audit_rejected"
+                    attempt.clear()
+                    attempt.update(record)
+                    raise ValueError(
+                        "RPT batch jtot-atol audit must cover every step with the registered dynamic mapping"
+                    )
                 if (record["status"] != "completed" or not record["boundary_update"]["accepted"]
                         or not record["dryout_observables"]["physical_state_valid"]
                         or not math.isfinite(record["whole_cell_lithium_balance_residual_mol"])
@@ -285,6 +409,7 @@ def run_cell_1_nominal_rpt(
                     result["capacity_observation_record"] = attempt
                 publish(result)
             except Exception as exc:
+                publish_jtot_atol_audit()
                 result.update(status="rpt_execution_error", failure_message=f"{type(exc).__name__}: {exc}",
                               failure_traceback=traceback.format_exc())
                 publish(result)

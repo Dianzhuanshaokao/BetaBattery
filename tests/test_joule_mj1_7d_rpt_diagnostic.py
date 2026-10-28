@@ -2692,7 +2692,7 @@ def rpt_tail_jtot_atol_probe_contract(*, approved=False):
     return c
 
 
-def test_registered_rpt_tail_jtot_atol_block_is_proposed_and_closed():
+def test_registered_rpt_tail_jtot_atol_block_preserves_closed_39627():
     c = json.loads((module.PROJECT_ROOT
         / "configs/joule_mj1_7d_native_error_test.json").read_text(encoding="utf-8"))
     block = c["positive_current_candidate"]["rpt_jtot_atol_probe"]
@@ -2700,8 +2700,12 @@ def test_registered_rpt_tail_jtot_atol_block_is_proposed_and_closed():
     assert block["purpose"] == module.RPT_TAIL_JTOT_ATOL_PROBE_PURPOSE
     assert block["method_approved"] is True
     assert block["execution_approved"] is False
-    assert block["authorization"] is None
-    assert block["budget_consumed"] is False
+    assert block["authorization"]["source"].startswith("Explicit user approval call_dded42")
+    assert block["budget_consumed"]["slurm_job_id"] == "39627"
+    assert block["budget_consumed"]["state"] == "COMPLETED"
+    assert block["budget_consumed"]["accepted_batches"] == 1
+    assert block["budget_consumed"]["rpt_step_attempts"] == 4
+    assert block["budget_consumed"]["unused_budget_reusable"] is False
     assert block["candidate_parameter_key"] == "negative_jtot_atol_a_m2"
     assert block["negative_jtot_atol_a_m2"] == 1e-10
     assert block["base_atol"] == 1e-12

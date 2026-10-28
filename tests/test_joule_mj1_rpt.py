@@ -36,25 +36,64 @@ def case(monkeypatch):
     handoff = WettedDomainHandoff(1, 1, .005, .005, 4e-6, solid)
     calls = []
     opts = {"fail_at": None, "initial": False, "inconsistent_at": None,
+            "bad_atol_audit_at": None,
             "emit_progress": False, "runner_constructor_kwargs": []}
 
     class Runner:
         def __init__(self, **kwargs):
             self.kwargs = kwargs
             opts["runner_constructor_kwargs"].append(kwargs)
+            if "negative_jtot_atol_a_m2" in kwargs:
+                self.negative_jtot_atol_audit = []
 
         def run_coupled_rpt_batch(self, **kwargs):
             batch = kwargs["batch"]
             calls.append(kwargs)
+            accepted = batch["batch_index"] != opts["fail_at"]
+            audited_steps = batch["steps"] if accepted else batch["steps"][:1]
             callback = self.kwargs.get("progress_callback")
-            if opts["emit_progress"] and callback is not None:
-                for number, spec in enumerate(batch["steps"], 1):
+            for number, spec in enumerate(audited_steps, 1):
+                if "negative_jtot_atol_a_m2" in self.kwargs:
+                    phase = spec["phase"]
+                    has_cv_current = "cv" in phase.lower()
+                    state_count = 181 if has_cv_current else 180
+                    jtot_indices = [153, 154, 155, 156, 157] if has_cv_current else [152, 153, 154, 155, 156]
+                    self.negative_jtot_atol_audit.append({
+                        "run_key": f"rpt{batch['rpt_cycle']}_batch_{batch['batch_index']}",
+                        "step_index": number - 1,
+                        "phase": phase,
+                        "model_name": f"fake_model_{batch['batch_index']}_{number}",
+                        "model_identity": 1000 + number,
+                        "state_count": state_count, "rhs_count": 152,
+                        "alg_count": state_count - 152,
+                        "state_indices": jtot_indices,
+                        "variable_name": "Negative electrode interfacial current density",
+                        "variable_aliases": [{"class": "Variable", "ranges": [jtot_indices]}],
+                        "scale": 1.0, "reference": 0.0,
+                        "cv_current_variable_name": "Current variable [A]",
+                        "cv_current_state_indices": [152] if has_cv_current else [],
+                        "cv_current_variable_aliases": ([{"class": "Variable", "ranges": [[152, 153]]}]
+                            if has_cv_current else []),
+                        "cv_current_atol_values": [1e-12] if has_cv_current else [],
+                        "initial_source": "model.atol", "base_atol": 1e-12,
+                        "negative_jtot_atol_a_m2": self.kwargs["negative_jtot_atol_a_m2"],
+                        "negative_jtot_atol_allow_cv": self.kwargs.get(
+                            "negative_jtot_atol_allow_cv", False),
+                        "unchanged_count": state_count - 5,
+                        "applied_before_solver_setup": True,
+                        "model_atol_values_at_state_indices": [
+                            self.kwargs["negative_jtot_atol_a_m2"]
+                        ] * 5,
+                    })
+                    if opts["bad_atol_audit_at"] == batch["batch_index"]:
+                        self.negative_jtot_atol_audit[-1][
+                            "model_atol_values_at_state_indices"][0] = 1e-12
+                if opts["emit_progress"] and callback is not None:
                     for event in ("solver_step_started", "solver_step_ended"):
                         callback({"event": event, "phase": spec["phase"],
                             "forward_cycle_number": batch["rpt_cycle"],
                             "experiment_cycle_number": [1, 1],
                             "step_number": [number, len(batch["steps"])]})
-            accepted = batch["batch_index"] != opts["fail_at"]
             steps = []
             for spec in batch["steps"]:
                 phase = spec["phase"]
@@ -184,12 +223,69 @@ def test_positive_current_candidate_is_used_for_every_rpt100_tail_batch(case):
     assert result["completed_step_count"] == 74
     assert all(kwargs["positive_current_candidate"] is True
                for kwargs in case[3]["runner_constructor_kwargs"])
+    assert all("negative_jtot_atol_a_m2" not in kwargs
+               for kwargs in case[3]["runner_constructor_kwargs"])
     assert case[3]["initial_handoff_kwargs"]["positive_current_candidate"] is True
     provenance = result["continuation_state_provenance"]
     assert provenance["conditioned_prefix_not_simulated"] is True
     assert provenance["scope"] == "conditioned_rpt100_tail"
     assert provenance["expected_step_count"] == 74
     assert result["source_matched"] is False
+
+
+def test_rpt100_tail_component_atol_is_applied_and_audited_for_each_step(case):
+    result = run(case, cycle=100, anchor=True, positive_current_candidate=True,
+        negative_jtot_atol_a_m2=1e-10)
+
+    assert result["status"] == "completed"
+    assert len(case[3]["runner_constructor_kwargs"]) == 20
+    assert all(kwargs["negative_jtot_atol_a_m2"] == 1e-10
+        and kwargs["negative_jtot_atol_allow_cv"] is True
+        for kwargs in case[3]["runner_constructor_kwargs"])
+    assert len(result["negative_jtot_atol_audit"]) == 74
+    for record in result["batches"]:
+        audit = record["negative_jtot_atol_audit"]
+        assert len(audit) == len(record["batch"]["steps"])
+        assert all(entry["negative_jtot_atol_a_m2"] == 1e-10
+            and entry["base_atol"] == 1e-12
+            and entry["applied_before_solver_setup"] is True
+            for entry in audit)
+    assert {entry["state_count"] for entry in result["negative_jtot_atol_audit"]} == {180, 181}
+    assert all(entry["cv_current_atol_values"] == [1e-12]
+        for entry in result["negative_jtot_atol_audit"] if entry["state_count"] == 181)
+
+
+def test_rpt100_tail_rejects_accepted_batch_with_incomplete_atol_audit(case):
+    case[3]["bad_atol_audit_at"] = 0
+    result = run(case, cycle=100, anchor=True, positive_current_candidate=True,
+        negative_jtot_atol_a_m2=1e-10)
+
+    assert result["status"] == "rpt_execution_error"
+    assert result["accepted_batch_count"] == 0
+    assert result["batches"][0]["accepted_for_continuation"] is False
+    assert result["batches"][0]["source_coupled_acceptance"] is True
+    assert result["continuation_state_provenance"] is None
+    assert "continuation_solution" not in result
+
+
+def test_rpt100_tail_retains_partial_atol_audit_for_failed_batch_without_acceptance(case):
+    case[3]["fail_at"] = 0
+    result = run(case, cycle=100, anchor=True, positive_current_candidate=True,
+        negative_jtot_atol_a_m2=1e-10)
+
+    assert result["status"] == "cycle_solver_failed"
+    assert result["accepted_batch_count"] == 0
+    assert len(result["batches"][0]["negative_jtot_atol_audit"]) == 1
+    assert len(result["negative_jtot_atol_audit"]) == 1
+    assert result["full_rpt_protocol_complete"] is False
+    assert result["continuation_state_provenance"] is None
+
+
+def test_rpt_tail_accepts_only_the_registered_component_atol_candidate(case):
+    with pytest.raises(ValueError, match="registered 1e-10 candidate"):
+        run(case, cycle=100, anchor=True, positive_current_candidate=True,
+            negative_jtot_atol_a_m2=2e-10)
+    assert case[2] == []
 
 
 def test_positive_candidate_flag_requires_an_explicit_boolean(case):

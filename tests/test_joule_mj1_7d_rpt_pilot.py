@@ -101,6 +101,20 @@ def test_tail_contract_binds_sources_and_39393_is_closed_accepted_eligibility_on
     assert terminal["scope"]["full_RPT"] == terminal["scope"]["M"] == 0
     assert terminal["qualifications"]["full_RPT_or_next_M_released"] is False
     assert "source_state" not in loaded
+    assert tail_contract(approved=True)["negative_jtot_atol_a_m2"] == 1e-10
+
+
+def test_registered_tail_method_is_closed_and_uses_the_confirmed_method_source():
+    contract_path = module.PROJECT_ROOT / module.POSITIVE_CURRENT_TAIL_CONTRACT
+    tail = json.loads(contract_path.read_text(encoding="utf-8"))["positive_current_candidate"][
+        "rpt_tail"]
+    assert tail["method_approved"] is True
+    assert tail["method_authorization"]["source"] == (
+        "Explicit user approval call_d190acd6cae34365a8f245dd85bdf491, 2026-10-28 Asia/Shanghai")
+    assert tail["negative_jtot_atol_a_m2"] == 1e-10
+    assert tail["execution_approved"] is False
+    assert tail["authorization"] is None
+    assert tail["budget_consumed"] is False
 
 
 def test_tail_manifest_preserves_base_physics_sources_and_adds_solver_helper(tmp_path, monkeypatch):
@@ -121,6 +135,12 @@ def test_tail_manifest_preserves_base_physics_sources_and_adds_solver_helper(tmp
     assert sources["model_dependency.py"] == "a" * 64
     helper = "scripts/joule_mj1_7d_rpt_diagnostic.py"
     assert sources[helper] == module._sha256(module.PROJECT_ROOT / helper)
+    method = json.loads((tmp_path / "source_manifest.json").read_text())[
+        "rpt_tail_component_atol"]
+    assert method["negative_jtot_atol_a_m2"] == 1e-10
+    assert method["base_atol"] == 1e-12
+    assert method["numerical_path_equivalence_claimed"] is False
+    assert "NLS/IC and LTE" in method["atol_error_weight_effect"]
 
 
 @pytest.mark.parametrize("field,value", [
@@ -139,6 +159,17 @@ def test_tail_contract_rejects_runtime_source_drift():
     tail["source_sha256"]["scripts/joule_mj1_7d_rpt_pilot.py"] = "0" * 64
     with pytest.raises(ValueError, match="source SHA differs"):
         module._load_positive_current_tail_inputs(tail)
+
+
+@pytest.mark.parametrize("field,value", [
+    ("negative_jtot_atol_a_m2", 2e-10),
+    ("negative_jtot_atol_a_m2", None),
+])
+def test_tail_contract_rejects_any_nonregistered_component_atol(field, value):
+    tail = current_source_hashes(tail_contract(approved=True))
+    tail[field] = value
+    with pytest.raises(ValueError, match="registered 1e-10 candidate"):
+        module._validate_positive_current_tail_contract(tail)
 
 
 @pytest.mark.parametrize("mutation", [
@@ -189,6 +220,7 @@ def _fake_rpt_result(kwargs, *, complete=True, deficient=False, failed=False):
     assert kwargs["starting_solution"] is None
     assert kwargs["anchor_at_0p1c_discharge"] is True
     assert kwargs["positive_current_candidate"] is True
+    assert kwargs["negative_jtot_atol_a_m2"] == 1e-10
     # Exercise every solver_factory entry without constructing a DFN.
     solvers = [kwargs["solver_factory"]() for _ in range(21)]
     assert len({id(x) for x in solvers}) == 21
@@ -199,11 +231,44 @@ def _fake_rpt_result(kwargs, *, complete=True, deficient=False, failed=False):
     for index in range(batches):
         accepted = not (failed and index == 1)
         event_count = step_counts[index] if accepted else 0
+        if index in (0, 18, 19):
+            phases = [f"full_{index}_cc", f"full_{index}_cv"]
+        else:
+            phases = [f"pulse_{index}_{step}" for step in range(step_counts[index])]
+        audit = []
+        if accepted:
+            for step_index, phase in enumerate(phases):
+                has_cv_current = "cv" in phase
+                state_count = 181 if has_cv_current else 180
+                state_indices = [153, 154, 155, 156, 157] if has_cv_current else [152, 153, 154, 155, 156]
+                audit.append({
+                    "run_key": f"rpt100_batch_{index}", "step_index": step_index,
+                    "phase": phase, "model_identity": 10000 + index * 10 + step_index,
+                    "state_count": state_count, "rhs_count": 152,
+                    "alg_count": state_count - 152, "state_indices": state_indices,
+                    "variable_name": "Negative electrode interfacial current density",
+                    "variable_aliases": [{"class": "Variable", "ranges": [state_indices]}],
+                    "scale": 1.0, "reference": 0.0,
+                    "cv_current_variable_name": "Current variable [A]",
+                    "cv_current_state_indices": [152] if has_cv_current else [],
+                    "cv_current_variable_aliases": ([{"class": "Variable", "ranges": [[152, 153]]}]
+                        if has_cv_current else []),
+                    "cv_current_atol_values": [1e-12] if has_cv_current else [],
+                    "initial_source": "model.atol", "base_atol": 1e-12,
+                    "negative_jtot_atol_a_m2": 1e-10,
+                    "negative_jtot_atol_allow_cv": True,
+                    "unchanged_count": state_count - 5,
+                    "applied_before_solver_setup": True,
+                    "model_atol_values_at_state_indices": [1e-10] * 5,
+                })
         item = {
-            "batch_index": index, "batch": {"batch_index": index},
+            "batch_index": index,
+            "batch": {"batch_index": index,
+                "steps": [{"phase": phase} for phase in phases]},
             "accepted_for_continuation": accepted,
             "status": "cycle_solver_failed" if not accepted else "completed",
             "forward": {"completed_event_count": event_count},
+            "negative_jtot_atol_audit": audit,
         }
         completed_steps += event_count
         records.append(item)
@@ -214,6 +279,10 @@ def _fake_rpt_result(kwargs, *, complete=True, deficient=False, failed=False):
             "batches": records.copy(),
             "accepted_batch_count": sum(record["accepted_for_continuation"] for record in records),
             "completed_step_count": completed_steps,
+            "negative_jtot_atol_a_m2": kwargs["negative_jtot_atol_a_m2"],
+            "negative_jtot_atol_audit": [
+                row for record in records for row in record["negative_jtot_atol_audit"]
+            ],
             "full_rpt_protocol_complete": False,
             "solver_progress": {"event": "solver_step_ended", "batch_index": index,
                                 "phase": "fake_rpt_step"},
@@ -226,6 +295,10 @@ def _fake_rpt_result(kwargs, *, complete=True, deficient=False, failed=False):
         "batches": records,
         "accepted_batch_count": 19 if deficient else 20,
         "completed_step_count": completed_steps,
+        "negative_jtot_atol_a_m2": kwargs["negative_jtot_atol_a_m2"],
+        "negative_jtot_atol_audit": [
+            row for record in records for row in record["negative_jtot_atol_audit"]
+        ],
         "anchor_at_0p1c_discharge": True,
         "full_rpt_protocol_complete": True,
         "conditioned_prefix_not_simulated": True,
@@ -247,7 +320,10 @@ def _fake_rpt_result(kwargs, *, complete=True, deficient=False, failed=False):
     return payload
 
 
-def _run_tail_main(tmp_path, monkeypatch, *, complete=True, deficient=False, failed=False):
+def _run_tail_main(
+    tmp_path, monkeypatch, *, complete=True, deficient=False, failed=False,
+    missing_audit=False,
+):
     from contextlib import nullcontext
     from types import SimpleNamespace
     import sys
@@ -280,7 +356,10 @@ def _run_tail_main(tmp_path, monkeypatch, *, complete=True, deficient=False, fai
     calls = []
     def rpt(**kwargs):
         calls.append(kwargs)
-        return _fake_rpt_result(kwargs, complete=complete, deficient=deficient, failed=failed)
+        payload = _fake_rpt_result(kwargs, complete=complete, deficient=deficient, failed=failed)
+        if missing_audit:
+            payload["negative_jtot_atol_audit"] = payload["negative_jtot_atol_audit"][:-1]
+        return payload
     monkeypatch.setattr(module, "run_cell_1_nominal_rpt", rpt)
     monkeypatch.setattr(module, "_record", lambda solved, *a: solved)
     monkeypatch.setattr(module, "_save_accepted_response_state", lambda *a: None)
@@ -295,6 +374,7 @@ def test_positive_current_tail_records_all_20_batches_74_steps_and_never_runs_m(
     code, summary, calls, output, solver_calls = _run_tail_main(tmp_path, monkeypatch)
     assert code == 0
     assert len(calls) == 1
+    assert calls[0]["negative_jtot_atol_a_m2"] == 1e-10
     assert len(solver_calls) == 21
     assert len({id(value) for value in solver_calls}) == 1
     assert summary["status"] == "completed_rpt100_tail"
@@ -309,6 +389,11 @@ def test_positive_current_tail_records_all_20_batches_74_steps_and_never_runs_m(
     assert summary["full_144_step_replay_complete"] is False
     assert summary["eligible_next_m"] is True
     assert summary["m_execution_authorized"] is False
+    assert summary["negative_jtot_atol_a_m2"] == 1e-10
+    assert summary["base_atol"] == 1e-12
+    assert len(summary["negative_jtot_atol_audit"]) == 74
+    assert summary["numerical_path_equivalence_claimed"] is False
+    assert "NLS/IC and LTE" in summary["atol_error_weight_effect"]
     assert len(summary["attempts"][0]["cycles"]) == 20
     assert summary["attempts"][0]["rpt_protocol"]["full_rpt_protocol_complete"] is True
     assert (output / "execution_claim.json").exists()
@@ -336,6 +421,13 @@ def test_positive_current_tail_rejects_incomplete_whole_protocol_success_claim(t
     assert summary["completed_rpt_steps"] == 72
     assert summary["eligible_next_m"] is False
     assert summary["m_cycle_attempts"] == 0
+
+
+def test_positive_current_tail_requires_all_74_component_mapping_audits(tmp_path, monkeypatch):
+    code, summary, _, _, _ = _run_tail_main(tmp_path, monkeypatch, missing_audit=True)
+    assert code == 1
+    assert summary["status"] == "rpt100_tail_completion_rejected"
+    assert summary["eligible_next_m"] is False
 
 
 @pytest.mark.parametrize("rpt_ok,m_ok", [(False, False), (True, False), (True, True)])

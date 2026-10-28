@@ -20,7 +20,10 @@ from degradation.joule_mj1_ageing_observation import (
     load_cell_1_7d_candidate_observations, load_cell_1_rpt_reference_voltages,
 )
 from degradation.joule_mj1_dryout_bridge import DryoutBoundary
-from degradation.joule_mj1_rpt import run_cell_1_nominal_rpt, load_nominal_rpt_method_contract
+from degradation.joule_mj1_rpt import (
+    _negative_jtot_atol_audit_matches_batch, load_nominal_rpt_method_contract,
+    run_cell_1_nominal_rpt,
+)
 from degradation.joule_mj1_spatial_average import corrected_spatial_averages
 from degradation.joule_mj1_wetted_domain import SolidLithiumInventory
 from degradation.joule_mj1_wetted_domain_boundary import AccessibleDomainBoundary
@@ -124,10 +127,13 @@ def _validate_positive_current_tail_contract(config):
             raise ValueError(f"positive-current RPT tail contract differs: {key}")
     if set(config.get("source_sha256", {})) != TAIL_SOURCE_FILES:
         raise ValueError("positive-current RPT tail source SHA manifest differs")
+    if (type(config.get("negative_jtot_atol_a_m2")) not in (int, float)
+            or config["negative_jtot_atol_a_m2"] != 1e-10):
+        raise ValueError("positive-current RPT tail component atol must be the registered 1e-10 candidate")
     method_authorization = config.get("method_authorization", {})
     if (not isinstance(method_authorization, dict)
             or method_authorization.get("source")
-                != "Explicit user approval call_5910207fc6314ee4871f07e2bcee1ef7,2026-10-27 Asia/Shanghai"
+                != "Explicit user approval call_d190acd6cae34365a8f245dd85bdf491, 2026-10-28 Asia/Shanghai"
             or not isinstance(method_authorization.get("scope"), str)
             or not method_authorization["scope"].strip()):
         raise ValueError("positive-current RPT tail method approval source or scope differs")
@@ -363,16 +369,32 @@ def _write_tail_runtime_manifest(output, config_path, authority, loaded, referen
             "source_matched": False, "m_execution_authorized": False,
         },
     })
+    if "negative_jtot_atol_a_m2" in authority:
+        manifest["rpt_tail_component_atol"] = {
+            "negative_jtot_atol_a_m2": authority["negative_jtot_atol_a_m2"],
+            "base_atol": 1e-12,
+            "target": "five negative-electrode jtot states resolved by each discrete model y_slices",
+            "unchanged_count_rule": "actual_state_count_minus_five",
+            "cv_current_atol": 1e-12,
+            "error_control_changed": True,
+            "atol_error_weight_effect": (
+                "per-model atol enters IDAS error weights and may affect NLS/IC and LTE decisions"
+            ),
+            "root_and_calc_ic_options_changed": False,
+            "numerical_path_equivalence_claimed": False,
+            "precision_equivalence_claimed": False,
+        }
     manifest["runtime_sources_sha256"].update({
         path.relative_to(PROJECT_ROOT).as_posix(): _sha256(path) for path in sorted(paths)
     })
     _publish(manifest_path, manifest)
 
 
-def _positive_current_tail_complete(rpt):
+def _positive_current_tail_complete(rpt, expected_negative_jtot_atol_a_m2=None):
     provenance = rpt.get("continuation_state_provenance") or {}
     batches = rpt.get("batches", [])
     observed_steps = 0
+    mapped_audit = []
     for record in batches:
         forward = record.get("forward", {})
         count = forward.get("completed_event_count")
@@ -380,6 +402,19 @@ def _positive_current_tail_complete(rpt):
                 or type(count) is not int or count < 0):
             return False
         observed_steps += count
+        if expected_negative_jtot_atol_a_m2 is not None:
+            audit = record.get("negative_jtot_atol_audit")
+            batch = record.get("batch")
+            if (not isinstance(batch, dict)
+                    or not _negative_jtot_atol_audit_matches_batch(
+                        audit, batch, expected_negative_jtot_atol_a_m2)):
+                return False
+            mapped_audit.extend(audit)
+    if expected_negative_jtot_atol_a_m2 is not None:
+        if (rpt.get("negative_jtot_atol_a_m2") != expected_negative_jtot_atol_a_m2
+                or len(mapped_audit) != 74
+                or rpt.get("negative_jtot_atol_audit") != mapped_audit):
+            return False
     return (
         rpt.get("status") == "completed"
         and rpt.get("anchor_at_0p1c_discharge") is True
@@ -433,8 +468,22 @@ def _run_positive_current_tail(args, authority, loaded, versions):
         "rpt100_tail_complete": False, "eligible_next_m": False,
         "m_execution_authorized": False,
         "attempts": [{"case": "positive_current_candidate", "cycles": []}],
-        "solver_progress": None,
+        "solver_progress": None, "solver_provenance": None,
     }
+    negative_jtot_atol_a_m2 = authority.get("negative_jtot_atol_a_m2")
+    if negative_jtot_atol_a_m2 is not None:
+        summary.update(
+            negative_jtot_atol_a_m2=negative_jtot_atol_a_m2,
+            base_atol=1e-12,
+            negative_jtot_atol_audit=[],
+            error_control_changed=True,
+            atol_error_weight_effect=(
+                "per-model atol enters IDAS error weights and may affect NLS/IC and LTE decisions"
+            ),
+            root_and_calc_ic_options_changed=False,
+            numerical_path_equivalence_claimed=False,
+            precision_equivalence_claimed=False,
+        )
     attempt = summary["attempts"][0]
     arrays = {}
     path = output / "summary.json"
@@ -467,6 +516,8 @@ def _run_positive_current_tail(args, authority, loaded, versions):
                 )
                 if solver_state["provenance"] is None:
                     solver_state["provenance"] = provenance
+                    summary["solver_provenance"] = provenance
+                    _publish(path, summary)
                     _write_tail_runtime_manifest(
                         output, args.config, authority, loaded, reference, bundle,
                         versions, solver_provenance=provenance,
@@ -487,6 +538,9 @@ def _run_positive_current_tail(args, authority, loaded, versions):
                 attempt["cycles"] = list(payload.get("batches", []))
                 summary["accepted_rpt_batches"] = payload.get("accepted_batch_count", 0)
                 summary["completed_rpt_steps"] = payload.get("completed_step_count", 0)
+                if negative_jtot_atol_a_m2 is not None:
+                    summary["negative_jtot_atol_audit"] = list(
+                        payload.get("negative_jtot_atol_audit", []))
                 event = payload.get("solver_progress")
                 summary["solver_progress"] = {**event, "stage": "rpt100_tail"} if event else None
                 _publish(path, summary)
@@ -510,6 +564,7 @@ def _run_positive_current_tail(args, authority, loaded, versions):
                 solver_factory=solver_factory, max_step_duration=template.max_step_duration,
                 var_pts=template.var_pts, anchor_at_0p1c_discharge=True,
                 positive_current_candidate=True, method_contract=method,
+                negative_jtot_atol_a_m2=negative_jtot_atol_a_m2,
                 observed=observed, on_accepted_batch=save, publish_progress=progress,
                 **tolerances,
             )
@@ -518,8 +573,11 @@ def _run_positive_current_tail(args, authority, loaded, versions):
             attempt["cycles"] = list(rpt.get("batches", []))
             summary["accepted_rpt_batches"] = rpt.get("accepted_batch_count", 0)
             summary["completed_rpt_steps"] = rpt.get("completed_step_count", 0)
+            if negative_jtot_atol_a_m2 is not None:
+                summary["negative_jtot_atol_audit"] = list(
+                    rpt.get("negative_jtot_atol_audit", []))
             summary["solver_progress"] = None
-            if _positive_current_tail_complete(rpt):
+            if _positive_current_tail_complete(rpt, negative_jtot_atol_a_m2):
                 summary.update(
                     status="completed_rpt100_tail",
                     rpt100_tail_complete=True,
