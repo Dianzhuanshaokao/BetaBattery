@@ -1,6 +1,6 @@
 {
   "kind": "cell_1_native_error_test_observer_readiness",
-  "status": "equivalent_reservoir_transfer_arithmetic_fixed_new_tail_budget_pending",
+  "status": "corrected_reservoir_uniform_tail_authorized_not_submitted",
   "method_approval": "explicit user approval call_01b7f0b8464b48dfa085111dad049027,2026-10-25 Asia/Shanghai",
   "contract": "configs/joule_mj1_7d_native_error_test.json",
   "source_verification": {
@@ -2996,7 +2996,7 @@
       "scope": "Develop the existing uniform20batch74step RPT100 conditioned-tail contract/runner using registered11D draw942/7D mode/hidden-state anchors. Each batch uses5negative jtot component atol1e-10; all other states including CV current keep original raw-coordinate1e-12. Reuse variable identity/scale and actual discretised size without state truncation/reordering; keep fixedbatch11 strict180 gate. Preserve original OCP/public IDAKLU36options/rtol/positive-current candidate/V_Li ledger/prior/physical gates. Preserve closed39394 snapshot,0M and no39627 state resume or mixed-prefix concatenation. Contract/minimal wiring/fake regressions only;0actual DFN construction/evaluation,pickle read,IC/integration/native compilation/training. ActualCV layout and fulltail need independent future numerical budget;no production switch or144step measured-source replay claim."
     },
     "method_approved": true,
-    "execution_approved": false,
+    "execution_approved": true,
     "budget_consumed": false,
     "negative_jtot_atol_a_m2": 1e-10,
     "other_state_raw_coordinate_atol": 1e-12,
@@ -3136,8 +3136,8 @@
     },
     "error_budget_limitation": "The prior175810s one-electron charge-scale proxy was for the fixed batch11 proposal only; it is not a cumulative74step error bound. Original physical and inventory gates retained.",
     "execution_authorization": {
-      "source": "Explicit user approval call_a713290b122445ab90264519a8627f11, 2026-10-28 Asia/Shanghai",
-      "scope": "One independent CPUcompute/c10/4CPU/24h/no-requeue uniform component-atol RPT100 conditioned-tail run,max96 allocated core-hours. Start from the original registered11D draw942/7D mode/hidden-state/reservoir anchors;at most1attempt,20batches,74steps,0M. Includes existing factories,parameter processing/discretisation,initial inventory audits and each batch original calc_ic=true/integration. First actual CC/CV180/181 layout and identity verification;only5jtot atol1e-10,all other states including CV current retain original-coordinate1e-12. Preserve public IDAKLU36options,rtol1e-7,original OCP,positive-current candidate,V_Li ledger,prior/hidden state/mesh and1e-11m3/2e-9mol gates. Per-batch audits before acceptance;whole tail requires20batches74matching mapping records. No baseline rerun,39627 state resume,private activation,compilation or training. First exception stops;no state/time repair,tuning,retry,replacement,old-budget reuse or overwrite. Weights may affect NLS/IC/LTE;no accuracy-equivalence claim. Retain prefix-not-simulated/source_matched=false/not144step measured-replay qualification. Success only records nextM eligibility;no M101 or production switch."
+      "source": "Explicit user approval call_4f5419f7c6c64eb486b52a22fc58e8f7, 2026-10-28 Asia/Shanghai",
+      "scope": "One new independent CPUcompute/c10/4CPU/24h/no-requeue corrected uniform RPT100 conditioned-tail run,max96 allocated core-hours. From original draw942/7D mode/hidden-state/reservoir anchors,at most1attempt/20batches/74steps/0M. Include existing factories,processing/discretisation,initial inventories,each batch original IC/integration. Preserve5jtot component atol1e-10,all other raw-coordinate states includingCVcurrent1e-12,public IDAKLU36options/rtol1e-7,original OCP,positive-current candidate,V_Li ledger,prior/mesh/hidden-state hypotheses and1e-11m3/2e-9mol gates. Only reservoir donor transfer floating operation ordering is corrected;no clipping,new tolerance or physical mixing assumption. Original per-batch/whole-tail audit gates remain. First exception stops;no tuning,state/time repair,retry/replacement,baseline rerun,old-budget reuse or old-state resume. Zero private activation/compilation/training. Retain prefix-not-simulated/source_matched=false/not144step measured-replay/no accuracy-equivalence qualification. Success only records M eligibility;noM101 or production switch;original39632 failure unchanged."
     }
   },
   "uniform_component_atol_tail_execution": {
@@ -3179,7 +3179,7 @@
       "src/degradation/joule_mj1_wetted_domain_boundary.py": "9294e9d3c823a6b40d334e88afccf57cf03cbca0e847686e44fda454cee0332b",
       "src/degradation/joule_mj1_wetted_domain_forward.py": "795bf5b03ea2738d30de562de56aac274ef784c20256e87432ab6355ccdaf70d"
     },
-    "execution_approved": false,
+    "execution_approved": true,
     "budget_consumed": false,
     "verification": {
       "scalar_and_wetted_boundary_tests_passed": 34,
@@ -3206,6 +3206,10 @@
     },
     "original39632_outcome_preserved": true,
     "next_run_scope": "Original parameter anchors,one uniform20batch74step tail;no failed-state or39627/39632 checkpoint resume.",
-    "new_numerical_budget_required": true
+    "new_numerical_budget_required": true,
+    "execution_authorization": {
+      "source": "Explicit user approval call_4f5419f7c6c64eb486b52a22fc58e8f7, 2026-10-28 Asia/Shanghai",
+      "scope": "One new independent CPUcompute/c10/4CPU/24h/no-requeue corrected uniform RPT100 conditioned-tail run,max96 allocated core-hours. From original draw942/7D mode/hidden-state/reservoir anchors,at most1attempt/20batches/74steps/0M. Include existing factories,processing/discretisation,initial inventories,each batch original IC/integration. Preserve5jtot component atol1e-10,all other raw-coordinate states includingCVcurrent1e-12,public IDAKLU36options/rtol1e-7,original OCP,positive-current candidate,V_Li ledger,prior/mesh/hidden-state hypotheses and1e-11m3/2e-9mol gates. Only reservoir donor transfer floating operation ordering is corrected;no clipping,new tolerance or physical mixing assumption. Original per-batch/whole-tail audit gates remain. First exception stops;no tuning,state/time repair,retry/replacement,baseline rerun,old-budget reuse or old-state resume. Zero private activation/compilation/training. Retain prefix-not-simulated/source_matched=false/not144step measured-replay/no accuracy-equivalence qualification. Success only records M eligibility;noM101 or production switch;original39632 failure unchanged."
+    }
   }
 }
