@@ -56,6 +56,7 @@ def test_wetted_runner_accepts_explicit_negative_jtot_atol_candidate(monkeypatch
     )
 
     assert runner.negative_jtot_atol_a_m2 == 1e-10
+    assert runner.negative_jtot_atol_allow_cv is False
     assert runner.negative_jtot_atol_audit == []
 
 
@@ -74,19 +75,27 @@ class _AtolStateVariable:
         self.reference = _ScaleOrReference(reference)
 
 
-def _negative_jtot_atol_model(*, atol=None, jtot_slice=slice(152, 157), scale=1.0, reference=0.0):
+def _negative_jtot_atol_model(
+    *, atol=None, jtot_slice=slice(152, 157), scale=1.0, reference=0.0,
+    state_count=180, alg_count=28, cv_current_slice=None, cv_current_name="Current variable [A]",
+    cv_current_scale=1.0,
+):
     jtot = _AtolStateVariable(
         "Total negative electrode interfacial current density variable [A.m-2]",
         scale=scale, reference=reference,
     )
     alias = _AtolStateVariable(jtot.name, scale=scale, reference=reference)
+    y_slices = {jtot: [jtot_slice], alias: [jtot_slice]}
+    if cv_current_slice is not None:
+        current = _AtolStateVariable(cv_current_name, scale=cv_current_scale)
+        y_slices[current] = [cv_current_slice]
     return SimpleNamespace(
         name="fake wetted DFN step",
         len_rhs=152,
-        len_alg=28,
-        len_rhs_and_alg=180,
-        y_slices={jtot: [jtot_slice], alias: [jtot_slice]},
-        atol=np.full(180, 1e-12) if atol is None else atol,
+        len_alg=alg_count,
+        len_rhs_and_alg=state_count,
+        y_slices=y_slices,
+        atol=np.full(state_count, 1e-12) if atol is None else atol,
     )
 
 
@@ -107,9 +116,10 @@ class _FakeAtolSolver:
         self.atols_seen_at_setup.append(model.atol.copy())
 
 
-def _explicit_atol_runner(simulation, *, candidate=1e-10, solver_atol=1e-12):
+def _explicit_atol_runner(simulation, *, candidate=1e-10, solver_atol=1e-12, allow_cv=False):
     runner = object.__new__(JouleMj1WettedDomainForward)
     runner.negative_jtot_atol_a_m2 = candidate
+    runner.negative_jtot_atol_allow_cv = allow_cv
     runner.negative_jtot_atol_audit = []
     runner.solver = SimpleNamespace(atol=solver_atol)
     return runner
@@ -177,6 +187,107 @@ def test_negative_jtot_atol_expands_registered_scalar_when_model_has_no_array(mo
     np.testing.assert_array_equal(model.atol[157:], np.full(23, 1e-12))
 
 
+def test_cv_aware_negative_jtot_atol_maps_181_state_current_and_jtot_identity(monkeypatch):
+    from degradation.joule_mj1_7d_forward import JouleMj1SevenDForward
+
+    model = _negative_jtot_atol_model(
+        atol=None, state_count=181, alg_count=29,
+        cv_current_slice=slice(152, 153), jtot_slice=slice(153, 158), cv_current_scale=3.5,
+    )
+    del model.atol
+    simulation = _FakeBuiltModelSimulation([model])
+    monkeypatch.setattr(JouleMj1SevenDForward, "_simulation", lambda self, key, specs: simulation)
+    runner = _explicit_atol_runner(simulation, allow_cv=True)
+    hooked = runner._simulation("cv_tail", [{"phase": "cv"}])
+
+    fake_solver = _FakeAtolSolver()
+    stepped_model = hooked._get_built_experiment_model(hooked.steps[0])
+    fake_solver.set_up(stepped_model)
+    audit = runner.negative_jtot_atol_audit[0]
+
+    assert audit["state_count"] == 181
+    assert audit["rhs_count"] == 152 and audit["alg_count"] == 29
+    assert audit["state_indices"] == [153, 154, 155, 156, 157]
+    assert audit["cv_current_state_indices"] == [152]
+    assert audit["cv_current_atol_values"] == [1e-12]
+    assert audit["unchanged_count"] == 176
+    assert audit["negative_jtot_atol_allow_cv"] is True
+    np.testing.assert_array_equal(fake_solver.atols_seen_at_setup[0][:152], np.full(152, 1e-12))
+    assert fake_solver.atols_seen_at_setup[0][152] == 1e-12
+    np.testing.assert_array_equal(fake_solver.atols_seen_at_setup[0][153:158], np.full(5, 1e-10))
+    np.testing.assert_array_equal(fake_solver.atols_seen_at_setup[0][158:], np.full(23, 1e-12))
+
+
+def test_cv_aware_mode_keeps_original_180_state_layout(monkeypatch):
+    from degradation.joule_mj1_7d_forward import JouleMj1SevenDForward
+
+    model = _negative_jtot_atol_model()
+    simulation = _FakeBuiltModelSimulation([model])
+    monkeypatch.setattr(JouleMj1SevenDForward, "_simulation", lambda self, key, specs: simulation)
+    runner = _explicit_atol_runner(simulation, allow_cv=True)
+    hooked = runner._simulation("cv_mode_cc_step", [{"phase": "cc"}])
+
+    hooked._get_built_experiment_model(hooked.steps[0])
+
+    assert runner.negative_jtot_atol_audit[0]["state_indices"] == [152, 153, 154, 155, 156]
+    assert runner.negative_jtot_atol_audit[0]["cv_current_state_indices"] == []
+    assert runner.negative_jtot_atol_audit[0]["cv_current_atol_values"] == []
+    assert runner.negative_jtot_atol_audit[0]["unchanged_count"] == 175
+
+
+def test_default_mode_rejects_181_state_cv_layout(monkeypatch):
+    from degradation.joule_mj1_7d_forward import JouleMj1SevenDForward
+
+    model = _negative_jtot_atol_model(
+        state_count=181, alg_count=29,
+        cv_current_slice=slice(152, 153), jtot_slice=slice(153, 158),
+    )
+    simulation = _FakeBuiltModelSimulation([model])
+    monkeypatch.setattr(JouleMj1SevenDForward, "_simulation", lambda self, key, specs: simulation)
+    runner = _explicit_atol_runner(simulation)
+    hooked = runner._simulation("strict_mode", [{"phase": "cv"}])
+
+    with pytest.raises(ValueError, match=r"180 states split as 152 differential \+ 28 algebraic"):
+        hooked._get_built_experiment_model(hooked.steps[0])
+
+    assert runner.negative_jtot_atol_audit == []
+
+
+@pytest.mark.parametrize(
+    "model_changes,message",
+    [
+        ({"cv_current_slice": None}, "one algebraic Current variable"),
+        ({"cv_current_slice": slice(152, 154)}, "one algebraic Current variable"),
+        ({"cv_current_slice": slice(151, 152)}, "one algebraic Current variable"),
+        ({"cv_current_name": "Other auxiliary state"}, "one algebraic Current variable"),
+        ({"state_count": 182, "alg_count": 30}, "180 or 181 states"),
+        ({"scale": 2.0}, "scale 1 and reference 0"),
+    ],
+)
+def test_cv_aware_mode_rejects_unregistered_181_state_mappings(
+    monkeypatch, model_changes, message,
+):
+    from degradation.joule_mj1_7d_forward import JouleMj1SevenDForward
+
+    defaults = {
+        "state_count": 181,
+        "alg_count": 29,
+        "cv_current_slice": slice(152, 153),
+        "jtot_slice": slice(153, 158),
+    }
+    defaults.update(model_changes)
+    model = _negative_jtot_atol_model(**defaults)
+    simulation = _FakeBuiltModelSimulation([model])
+    monkeypatch.setattr(JouleMj1SevenDForward, "_simulation", lambda self, key, specs: simulation)
+    runner = _explicit_atol_runner(simulation, allow_cv=True)
+    hooked = runner._simulation("invalid_cv_layout", [{"phase": "cv"}])
+
+    with pytest.raises(ValueError, match=message):
+        hooked._get_built_experiment_model(hooked.steps[0])
+
+    assert runner.negative_jtot_atol_audit == []
+
+
 def test_default_negative_jtot_atol_path_does_not_wrap_or_change_models(monkeypatch):
     from degradation.joule_mj1_7d_forward import JouleMj1SevenDForward
 
@@ -199,10 +310,11 @@ def test_default_negative_jtot_atol_path_does_not_wrap_or_change_models(monkeypa
     "model_changes,solver_atol,message",
     [
         ({"atol": np.full(179, 1e-12)}, 1e-12, "shape"),
-        ({"jtot_slice": slice(151, 156)}, 1e-12, "indices 152:157"),
+        ({"jtot_slice": slice(151, 156)}, 1e-12, "five contiguous algebraic indices"),
         ({"scale": 2.0}, 1e-12, "scale 1 and reference 0"),
         ({"reference": 1.0}, 1e-12, "scale 1 and reference 0"),
         ({"atol": np.r_[np.full(179, 1e-12), 2e-12]}, 1e-12, "every base model atol"),
+        ({"state_count": 181, "alg_count": 29}, 1e-12, "180 states split"),
         ({}, 1e-11, "solver atol=1e-12"),
     ],
 )

@@ -158,3 +158,5 @@ NLS观察的39310版本已完成实际编译/同call记录，但REST1仍失败�
 PyBaMM `y_slices` 可同时包含拼接父变量及分区子变量的合法别名；静态caller保留全名称/顺序/范围/scale/reference逐项相等和180/152/28检查，覆盖检验使用索引并集，不要求变量标签互斥，不删除别名或变换state。已完成一次模型重建不等于点评价完成，manifest明确区分scope_limits与actual_budget_counters。
 
 `JouleMj1WettedDomainForward(...negative_jtot_atol_a_m2=None)`默认不安装容差hook；显式候选在现有Simulation逐step离散模型取得后、首次setup前，以变量身份/坐标核验180/152/28及5项jtot的scale=1/reference=0，仅设置该model.atol的五项，保留原solver标量及其他175项。复用已有模型时核验已登记数组不再覆盖；每step记录审计。该方法的39627独立单批已完成实际映射/IC/积分且四步接受，预算关闭；新范围与求解仍须独立批准，不建立通用容差框架。
+
+统一RPT尾段仅在显式`negative_jtot_atol_allow_cv=True`时按180或带一个CV Current variable[A]的181候选布局映射，jtot身份与scale/ref严格核验，原固定模式保留180/152/28与索引要求。每步数组按实际N建立，其他N−5项含CV电流保持原坐标atol，当前181验证仅是替身而非实际DFN。`run_cell_1_nominal_rpt`的可选分量参数默认None时不转发新kwargs，显式时每批收集/核验完整映射后才接受；此开发不授权新求解。

@@ -23,6 +23,7 @@ from degradation.joule_mj1_wetted_domain_boundary import (
 
 
 _NEGATIVE_JTOT_VARIABLE = "Total negative electrode interfacial current density variable [A.m-2]"
+_CV_CURRENT_VARIABLE = "Current variable [A]"
 _NEGATIVE_JTOT_BASE_ATOL = 1e-12
 _NEGATIVE_JTOT_STATE_INDICES = tuple(range(152, 157))
 
@@ -52,64 +53,109 @@ def _constant_scalar_value(value: Any, *, label: str) -> float:
     return result
 
 
-def _negative_jtot_state_mapping(model) -> dict[str, Any]:
+def _named_state_slices(y_slices, *, variable_name: str, state_count: int):
+    matches = []
+    indices = set()
+    for variable, slices in y_slices.items():
+        if getattr(variable, "name", None) != variable_name:
+            continue
+        if not isinstance(slices, (list, tuple)) or not slices:
+            raise ValueError(f"{variable_name!r} has no discretised y_slices")
+        ranges = []
+        for state_slice in slices:
+            if not isinstance(state_slice, slice):
+                raise ValueError(f"{variable_name!r} y_slices contain a non-slice mapping")
+            start, stop, step = state_slice.start, state_slice.stop, state_slice.step
+            if (
+                isinstance(start, bool) or not isinstance(start, (int, np.integer))
+                or isinstance(stop, bool) or not isinstance(stop, (int, np.integer))
+                or step not in (None, 1)
+                or start < 0 or stop < start or stop > state_count
+            ):
+                raise ValueError(f"{variable_name!r} y_slices contain an invalid state range")
+            ranges.append([int(start), int(stop)])
+            indices.update(range(int(start), int(stop)))
+        matches.append((variable, ranges))
+    return matches, tuple(sorted(indices))
+
+
+def _negative_jtot_state_mapping(model, *, allow_cv: bool = False) -> dict[str, Any]:
     rhs_count = getattr(model, "len_rhs", None)
     alg_count = getattr(model, "len_alg", None)
     state_count = getattr(model, "len_rhs_and_alg", None)
     counts = (rhs_count, alg_count, state_count)
     if any(isinstance(value, bool) or not isinstance(value, (int, np.integer)) for value in counts):
         raise ValueError("negative-jtot atol requires discretised 180-state model dimensions")
-    if (int(rhs_count), int(alg_count), int(state_count)) != (152, 28, 180):
+    rhs_count, alg_count, state_count = map(int, counts)
+    if rhs_count != 152:
+        raise ValueError("negative-jtot atol requires 152 differential states")
+    if allow_cv:
+        if state_count not in (180, 181) or alg_count != state_count - rhs_count:
+            raise ValueError("CV-aware negative-jtot atol requires 180 or 181 states with matching algebraic count")
+    elif (rhs_count, alg_count, state_count) != (152, 28, 180):
         raise ValueError("negative-jtot atol requires 180 states split as 152 differential + 28 algebraic")
 
     y_slices = getattr(model, "y_slices", None)
     if not isinstance(y_slices, Mapping):
         raise ValueError("negative-jtot atol requires discretised model y_slices")
+    matches, indices = _named_state_slices(
+        y_slices, variable_name=_NEGATIVE_JTOT_VARIABLE, state_count=state_count
+    )
+    if not matches:
+        raise ValueError("negative-jtot state identity is absent from discretised y_slices")
     aliases = []
-    mapped_indices = set()
-    for variable, slices in y_slices.items():
-        if getattr(variable, "name", None) != _NEGATIVE_JTOT_VARIABLE:
-            continue
+    for variable, ranges in matches:
         scale = _constant_scalar_value(getattr(variable, "scale", None), label="scale")
         reference = _constant_scalar_value(getattr(variable, "reference", None), label="reference")
         if scale != 1.0 or reference != 0.0:
             raise ValueError("negative-jtot state must have scale 1 and reference 0")
-        if not isinstance(slices, (list, tuple)) or not slices:
-            raise ValueError("negative-jtot state has no discretised y_slices")
-        ranges = []
-        for state_slice in slices:
-            if not isinstance(state_slice, slice):
-                raise ValueError("negative-jtot y_slices contain a non-slice mapping")
-            start, stop, step = state_slice.start, state_slice.stop, state_slice.step
-            if (
-                isinstance(start, bool) or not isinstance(start, (int, np.integer))
-                or isinstance(stop, bool) or not isinstance(stop, (int, np.integer))
-                or step not in (None, 1)
-                or start < 0 or stop < start or stop > 180
-            ):
-                raise ValueError("negative-jtot y_slices contain an invalid state range")
-            ranges.append([int(start), int(stop)])
-            mapped_indices.update(range(int(start), int(stop)))
         aliases.append({
             "class": type(variable).__name__,
             "ranges": ranges,
             "scale": scale,
             "reference": reference,
         })
-    if not aliases:
-        raise ValueError("negative-jtot state identity is absent from discretised y_slices")
-    indices = tuple(sorted(mapped_indices))
-    if indices != _NEGATIVE_JTOT_STATE_INDICES:
+    if (
+        len(indices) != 5
+        or indices != tuple(range(indices[0], indices[0] + 5))
+        or indices[0] < rhs_count
+        or indices[-1] >= state_count
+    ):
+        raise ValueError("negative-jtot state identity must map to five contiguous algebraic indices")
+
+    cv_aliases, cv_indices = _named_state_slices(
+        y_slices, variable_name=_CV_CURRENT_VARIABLE, state_count=state_count
+    )
+    if not allow_cv and indices != _NEGATIVE_JTOT_STATE_INDICES:
         raise ValueError("negative-jtot state identity must map exactly to indices 152:157")
+    if allow_cv and state_count == 180:
+        if cv_indices:
+            raise ValueError("180-state CV-aware model unexpectedly contains a Current variable state")
+        if indices != _NEGATIVE_JTOT_STATE_INDICES:
+            raise ValueError("180-state CV-aware model must map negative-jtot to indices 152:157")
+    elif allow_cv:
+        if len(cv_indices) != 1 or cv_indices[0] < rhs_count or cv_indices[0] >= state_count:
+            raise ValueError("181-state CV model must map one algebraic Current variable [A] state")
+        if cv_indices[0] in indices:
+            raise ValueError("CV Current variable [A] state overlaps negative-jtot state indices")
+        if len(cv_aliases) == 0:
+            raise ValueError("181-state CV model has no Current variable [A] identity")
+
     return {
-        "state_count": int(state_count),
-        "rhs_count": int(rhs_count),
-        "alg_count": int(alg_count),
+        "state_count": state_count,
+        "rhs_count": rhs_count,
+        "alg_count": alg_count,
         "state_indices": list(indices),
         "variable_name": _NEGATIVE_JTOT_VARIABLE,
         "variable_aliases": aliases,
         "scale": 1.0,
         "reference": 0.0,
+        "cv_current_variable_name": _CV_CURRENT_VARIABLE,
+        "cv_current_state_indices": list(cv_indices),
+        "cv_current_variable_aliases": [
+            {"class": type(variable).__name__, "ranges": ranges}
+            for variable, ranges in cv_aliases
+        ],
     }
 
 
@@ -121,10 +167,13 @@ def _solver_base_atol(solver) -> float:
     return result
 
 
-def _install_negative_jtot_atol(model, *, solver, candidate: float, previous=None) -> dict[str, Any]:
-    mapping = _negative_jtot_state_mapping(model)
+def _install_negative_jtot_atol(
+    model, *, solver, candidate: float, allow_cv: bool = False, previous=None,
+) -> dict[str, Any]:
+    mapping = _negative_jtot_state_mapping(model, allow_cv=allow_cv)
     _solver_base_atol(solver)
     current = getattr(model, "atol", None)
+    state_count = mapping["state_count"]
     if previous is not None:
         if previous["model"] is not model or previous["candidate"] != candidate:
             raise RuntimeError("negative-jtot atol model cache identity changed")
@@ -137,18 +186,18 @@ def _install_negative_jtot_atol(model, *, solver, candidate: float, previous=Non
         initial_source = "model.atol"
         if current is None:
             baseline_value = _solver_base_atol(solver)
-            baseline = np.full(180, baseline_value, dtype=np.float64)
+            baseline = np.full(state_count, baseline_value, dtype=np.float64)
             initial_source = "solver.atol"
         else:
             if not isinstance(current, np.ndarray):
                 raise ValueError("discretised model.atol must be a numpy ndarray")
-            if current.ndim != 1 or current.shape != (180,):
-                raise ValueError("model.atol must have shape (180,)")
+            if current.ndim != 1 or current.shape != (state_count,):
+                raise ValueError(f"model.atol must have shape ({state_count},)")
             if not np.issubdtype(current.dtype, np.number):
                 raise ValueError("model.atol must contain numeric values")
             baseline = np.asarray(current, dtype=np.float64).copy()
-        if baseline.shape != (180,) or not np.isfinite(baseline).all():
-            raise ValueError("base model atol must be a finite 180-entry array")
+        if baseline.shape != (state_count,) or not np.isfinite(baseline).all():
+            raise ValueError(f"base model atol must be a finite {state_count}-entry array")
         if not np.all(baseline == _NEGATIVE_JTOT_BASE_ATOL):
             raise ValueError("every base model atol entry must equal 1e-12")
         applied = baseline.copy()
@@ -157,10 +206,14 @@ def _install_negative_jtot_atol(model, *, solver, candidate: float, previous=Non
 
     return {
         **mapping,
+        "negative_jtot_atol_allow_cv": allow_cv,
         "initial_source": initial_source,
         "base_atol": _NEGATIVE_JTOT_BASE_ATOL,
         "negative_jtot_atol_a_m2": candidate,
-        "unchanged_count": 175,
+        "unchanged_count": state_count - 5,
+        "cv_current_atol_values": [
+            float(baseline[index]) for index in mapping["cv_current_state_indices"]
+        ],
         "applied_before_solver_setup": True,
         "model_atol_values_at_state_indices": applied[
             np.asarray(mapping["state_indices"], dtype=np.int64)
@@ -422,6 +475,7 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
         volume_tolerance_m3: float, max_step_duration, var_pts, progress_callback=None,
         capture_idaklu_failure_context=False, positive_current_candidate=False,
         negative_jtot_atol_a_m2=None,
+        negative_jtot_atol_allow_cv=False,
     ):
         if not isinstance(handoff, WettedDomainHandoff):
             raise TypeError("an explicit wetted-domain handoff is required")
@@ -429,6 +483,8 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
             None if negative_jtot_atol_a_m2 is None
             else _positive_finite_atol_candidate(negative_jtot_atol_a_m2)
         )
+        if type(negative_jtot_atol_allow_cv) is not bool:
+            raise TypeError("negative_jtot_atol_allow_cv must be a bool")
         for value in (amount_tolerance_mol, volume_tolerance_m3):
             if not math.isfinite(float(value)) or value <= 0:
                 raise ValueError("explicit positive numerical balance tolerances are required")
@@ -451,6 +507,7 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
         self.volume_tolerance_m3 = float(volume_tolerance_m3)
         self._wetting_inputs = {ACCESSIBLE_DOMAIN_INPUT: handoff.target_fraction}
         self.negative_jtot_atol_a_m2 = negative_jtot_atol_a_m2
+        self.negative_jtot_atol_allow_cv = negative_jtot_atol_allow_cv
         self.negative_jtot_atol_audit = []
 
     def _simulation(self, key, specs):
@@ -482,6 +539,7 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
                 model,
                 solver=self.solver,
                 candidate=self.negative_jtot_atol_a_m2,
+                allow_cv=self.negative_jtot_atol_allow_cv,
                 previous=cached,
             )
             applied_models[id(model)] = applied.pop("_cache")
