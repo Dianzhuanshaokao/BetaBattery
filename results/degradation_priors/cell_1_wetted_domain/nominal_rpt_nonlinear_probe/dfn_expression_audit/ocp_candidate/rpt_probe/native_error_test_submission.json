@@ -1068,6 +1068,65 @@
       "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/failure_context/native_error_test/39626/terminal_audit.json",
       "actual_reconstruction_attempts": 1,
       "actual_selected_step_evaluations": 1
+    },
+    {
+      "kind": "negative_jtot_component_atol_probe_submission",
+      "slurm_job_id": "39627",
+      "execution_commit": "c4089af230cf8114a76fdee76f4f099fa2fb1ebc",
+      "authorization": {
+        "source": "Explicit user approval call_dded42e5783f4cbe80165a885ca221dd, 2026-10-28 Asia/Shanghai",
+        "scope": "Approve the unique negative-jtot component atol=1e-10 A/m2 and one independent CPUcompute/c10/4CPU/24h/no-requeue batch11 attempt, max96 allocated core-hours. From SHA-bound39394 accepted batch10, load the original checkpoint and perform existing mapping/initial-state audit, IC and at most4 batch11 steps once. Only5 jtot atol entries change from1e-12; other175 entries, rtol1e-7, all36 options, original OCP, positive-current180-state candidate, V_Li ledger, parameters/prior/hidden state/mesh and original1e-11m3/2e-9mol gates remain. Engineering one-electron scale is not a global-error or inventory-drift guarantee; weights may affect NLS/IC/LTE, no accuracy-equivalence claim. Acceptance requires4 completed steps and4 matching mapping audits; retain existing bounded failure y/yp observation. Zero baseline reruns, private activation, compilation, wholeRPT/M/training. First failure stops; no tuning, state/time repair, retries, replacement or historical-budget reuse; no full-tail/M/production release."
+      },
+      "submission_attempted": true,
+      "sbatch_returncode": 0,
+      "output_dir": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/failure_context/native_error_test/39627",
+      "sha256": {
+        "configs/joule_mj1_7d_native_error_test.json": "4af3f1d61ec91ecc8e5a372287146f7fb98ddddabb6d76b993039ffe5a8c4140",
+        "scripts/joule_mj1_7d_rpt_diagnostic.py": "7d5b52f2e69a35ac1838e6ccc4a686e2f416db2ed58cce279185c04bba170942",
+        "slurm/joule_mj1_7d_rpt_diagnostic.sbatch": "402683296bff7c4baf7b58a4b6778bae5d73226607e7ea238cac090a75278891",
+        "src/degradation/joule_mj1_checkpoint.py": "1e17f430a40e12d8ca85b64be2567335944cc7df963db3c3766d8616f55b5a2c",
+        "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
+        "src/degradation/joule_mj1_wetted_domain.py": "ebe81f9033079c8c003f44d3a3e5444ef1d20c1fab42acab91016e2575efab12",
+        "src/degradation/joule_mj1_wetted_domain_forward.py": "7eaa079b2e19ab888aa1421180481554f62553616aa7a035bf1b6372592bf54d",
+        "src/degradation/joule_mj1_dryout_bridge.py": "545d4d5ac3bd64a1cc90ad512731184184c8a8cb4ec76082fe60e81051dcb581",
+        "src/degradation/joule_mj1_wetted_domain_boundary.py": "9294e9d3c823a6b40d334e88afccf57cf03cbca0e847686e44fda454cee0332b"
+      },
+      "execution_git_blobs_matched": true,
+      "candidate_negative_jtot_atol_a_m2": 1e-10,
+      "unchanged_other_175_atol": 1e-12,
+      "resources": {
+        "partition": "CPUcompute",
+        "node": "c10",
+        "cpus": 4,
+        "time_limit": "24:00:00",
+        "requeue": false
+      },
+      "approved_scope_limits": {
+        "rpt_batch_attempts": 1,
+        "rpt_step_attempts": 4,
+        "baseline_reruns": 0,
+        "whole_rpt_attempts": 0,
+        "m_cycle_attempts": 0,
+        "private_activation": 0,
+        "compilations": 0,
+        "training": 0,
+        "retry_or_replacement": 0
+      },
+      "source_checkpoint": "39394 accepted batch10",
+      "target_batch": 11,
+      "historical_budget_reused": false,
+      "budget_closed": true,
+      "terminal_state": "COMPLETED0:0",
+      "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/failure_context/native_error_test/39627/terminal_audit.json",
+      "actual_budget_counters": {
+        "rpt_batch_attempts": 1,
+        "rpt_step_attempts": 4,
+        "rpt_protocol_attempts": 0,
+        "m_cycle_attempts": 0,
+        "baseline_rpt_batch_attempts": 0,
+        "positive_current_candidate_batch_attempts": 1
+      },
+      "four_steps_and_mapping_audits_passed": true
     }
   ]
 }

@@ -343,3 +343,7 @@ bridge/boundary要求显式模型V_Li；forward与旧transport调用者均传入
 ## 局部jtot分量atol入口开发就绪（数值未批准）
 
 `50b74c8/0b29d44`复用现有forward与单批CLI，5项身份/scale映射、逐step数组及独立新门已交付；278项相关检查通过，真实未批准拒绝、8代码/6来源工件SHA及36项recipe检查完成。仅候选1e−10 A/m²，其余175项保持原1e−12；工程误差尺度、NLS/IC/LTE影响与执行边界见[同一阶段索引](positive_current_tail/failure_context/native_error_test/README.md)。本轮无新DFN/IC/积分，不称为REST2修复或完整闭环。
+
+## 局部jtot分量容差单批39627已接受
+
+[39627](positive_current_tail/failure_context/native_error_test/39627/README.md)在`c4089af`独立预算下完成固定batch11四步含REST2、四条映射与原物理/库存/体积门；预算关闭，保存态往返核验通过。完整RPT尾段及下一M未放行，原39394仍保留原失败，未自动修改production。数值精度与SciPy插值警告边界见唯一报告。

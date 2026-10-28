@@ -1,0 +1,217 @@
+{
+  "kind": "negative_jtot_component_atol_single_batch_run_audit",
+  "job_id": "39627",
+  "execution_commit": "c4089af230cf8114a76fdee76f4f099fa2fb1ebc",
+  "status": "diagnostic_batch_accepted",
+  "source_checkpoint": "39394 accepted batch10",
+  "target_batch": 11,
+  "four_named_events_completed": true,
+  "four_per_step_tolerance_audits_matched": true,
+  "scalar_solver_rtol": 1e-07,
+  "scalar_solver_atol": 1e-12,
+  "per_model_jtot_atol_a_m2": 1e-10,
+  "other175_atol": 1e-12,
+  "all36_options_match_registered_recipe": true,
+  "positive_current_candidate": true,
+  "original_negative_OCP": true,
+  "initial_solid_residual_max_abs_mol": 2.7755575615628914e-17,
+  "initial_liquid_alignment_residual_mol": -8.673617379884035e-19,
+  "initial_pore_alignment_residual_m3": 0.0,
+  "whole_cell_lithium_balance_residual_mol": -8.326672684688674e-17,
+  "solid_displacement_pore_residual_m3": 1.7430093614918448e-15,
+  "original_amount_gate_mol": 2e-09,
+  "original_volume_gate_m3": 1e-11,
+  "physical_state_and_boundary_accepted": true,
+  "trajectory_array_audit": {
+    "rpt100_batch_11_step_0_time_s": {
+      "shape": [
+        205
+      ],
+      "dtype": "float64",
+      "all_finite": true,
+      "strictly_increasing_if_time": true
+    },
+    "rpt100_batch_11_step_0_terminal_voltage_v": {
+      "shape": [
+        205
+      ],
+      "dtype": "float64",
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_11_step_0_current_a": {
+      "shape": [
+        205
+      ],
+      "dtype": "float64",
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_11_step_0_discharge_capacity_ah": {
+      "shape": [
+        205
+      ],
+      "dtype": "float64",
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_11_step_0_throughput_capacity_ah": {
+      "shape": [
+        205
+      ],
+      "dtype": "float64",
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_11_step_1_time_s": {
+      "shape": [
+        434
+      ],
+      "dtype": "float64",
+      "all_finite": true,
+      "strictly_increasing_if_time": true
+    },
+    "rpt100_batch_11_step_1_terminal_voltage_v": {
+      "shape": [
+        434
+      ],
+      "dtype": "float64",
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_11_step_1_current_a": {
+      "shape": [
+        434
+      ],
+      "dtype": "float64",
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_11_step_1_discharge_capacity_ah": {
+      "shape": [
+        434
+      ],
+      "dtype": "float64",
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_11_step_1_throughput_capacity_ah": {
+      "shape": [
+        434
+      ],
+      "dtype": "float64",
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_11_step_2_time_s": {
+      "shape": [
+        92
+      ],
+      "dtype": "float64",
+      "all_finite": true,
+      "strictly_increasing_if_time": true
+    },
+    "rpt100_batch_11_step_2_terminal_voltage_v": {
+      "shape": [
+        92
+      ],
+      "dtype": "float64",
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_11_step_2_current_a": {
+      "shape": [
+        92
+      ],
+      "dtype": "float64",
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_11_step_2_discharge_capacity_ah": {
+      "shape": [
+        92
+      ],
+      "dtype": "float64",
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_11_step_2_throughput_capacity_ah": {
+      "shape": [
+        92
+      ],
+      "dtype": "float64",
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_11_step_3_time_s": {
+      "shape": [
+        454
+      ],
+      "dtype": "float64",
+      "all_finite": true,
+      "strictly_increasing_if_time": true
+    },
+    "rpt100_batch_11_step_3_terminal_voltage_v": {
+      "shape": [
+        454
+      ],
+      "dtype": "float64",
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_11_step_3_current_a": {
+      "shape": [
+        454
+      ],
+      "dtype": "float64",
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_11_step_3_discharge_capacity_ah": {
+      "shape": [
+        454
+      ],
+      "dtype": "float64",
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_11_step_3_throughput_capacity_ah": {
+      "shape": [
+        454
+      ],
+      "dtype": "float64",
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    }
+  },
+  "accepted_checkpoint": {
+    "path": "rpt100_batch_11_state.pkl",
+    "sha256": "c92f2314f76962b4be131cae5609a12a879f1f3072d596731be91d22dd8a7896",
+    "bytes": 9334945,
+    "serialization": "cloudpickle_trusted_local_pybamm_last_state",
+    "round_trip_verified": true,
+    "state_position": "completed_dfn_cycle_before_accepted_boundary_remap"
+  },
+  "checkpoint_SHA_rechecked_without_unpickling": true,
+  "checkpoint_round_trip_verification": "Original job writer compared restored y exactly and cached finite physical state; no additional deserialisation after run.",
+  "end_model_time_s": 3215.323380472181,
+  "rest2_completed_duration_s": 1199.9999999999998,
+  "warnings": {
+    "count": 2,
+    "source": "scipy/interpolate/_interpolate.py:501",
+    "message": "RuntimeWarning: invalid value encountered in divide",
+    "all_exported_trajectory_arrays_finite": true,
+    "original_job_state_cache_finite": true,
+    "warning_cause_established": false,
+    "log_retained": "slurm_logs/mj1_jtot_atol_probe-39627.err"
+  },
+  "source_matched": false,
+  "parameter_truth_available": false,
+  "verdict_emitted": false,
+  "precision_equivalence_claimed": false,
+  "root_cause_claimed": false,
+  "full_rpt_protocol_complete": false,
+  "next_M_released": false,
+  "production_solver_switched": false,
+  "new_DFN_or_solver_calls_after_job": 0
+}

@@ -1,0 +1,83 @@
+{
+  "kind": "negative_jtot_component_atol_terminal_audit",
+  "job_id": "39627",
+  "execution_commit": "c4089af230cf8114a76fdee76f4f099fa2fb1ebc",
+  "execution_config_sha256": "4af3f1d61ec91ecc8e5a372287146f7fb98ddddabb6d76b993039ffe5a8c4140",
+  "authorization": {
+    "source": "Explicit user approval call_dded42e5783f4cbe80165a885ca221dd, 2026-10-28 Asia/Shanghai",
+    "scope": "Approve the unique negative-jtot component atol=1e-10 A/m2 and one independent CPUcompute/c10/4CPU/24h/no-requeue batch11 attempt, max96 allocated core-hours. From SHA-bound39394 accepted batch10, load the original checkpoint and perform existing mapping/initial-state audit, IC and at most4 batch11 steps once. Only5 jtot atol entries change from1e-12; other175 entries, rtol1e-7, all36 options, original OCP, positive-current180-state candidate, V_Li ledger, parameters/prior/hidden state/mesh and original1e-11m3/2e-9mol gates remain. Engineering one-electron scale is not a global-error or inventory-drift guarantee; weights may affect NLS/IC/LTE, no accuracy-equivalence claim. Acceptance requires4 completed steps and4 matching mapping audits; retain existing bounded failure y/yp observation. Zero baseline reruns, private activation, compilation, wholeRPT/M/training. First failure stops; no tuning, state/time repair, retries, replacement or historical-budget reuse; no full-tail/M/production release."
+  },
+  "slurm": {
+    "state": "COMPLETED",
+    "exit_code": "0:0",
+    "node": "c10",
+    "partition": "CPUcompute",
+    "elapsed_seconds": 17,
+    "allocated_cpus": 4,
+    "allocated_cpu_seconds": 68,
+    "actual_CPU_seconds": null,
+    "peak_RSS_bytes": null,
+    "requeue": 0,
+    "restarts": 0
+  },
+  "budget_closed": true,
+  "unused_budget_reusable": false,
+  "actual_counts": {
+    "rpt_batch_attempts": 1,
+    "rpt_step_attempts": 4,
+    "rpt_protocol_attempts": 0,
+    "m_cycle_attempts": 0,
+    "baseline_rpt_batch_attempts": 0,
+    "positive_current_candidate_batch_attempts": 1
+  },
+  "four_step_and_audit_gate_passed": true,
+  "checkpoint": {
+    "path": "rpt100_batch_11_state.pkl",
+    "sha256": "c92f2314f76962b4be131cae5609a12a879f1f3072d596731be91d22dd8a7896",
+    "bytes": 9334945,
+    "serialization": "cloudpickle_trusted_local_pybamm_last_state",
+    "round_trip_verified": true,
+    "state_position": "completed_dfn_cycle_before_accepted_boundary_remap"
+  },
+  "warnings_count": 2,
+  "sha256": {
+    "summary.json": "4d18d620e05b27429fdcef8a6f425f73f1c78a011f41e91c972c7c104f76356c",
+    "source_manifest.json": "0dfaf497b989ae929e6d04a5d157625617620b85b741ea175f2882f5959a4572",
+    "run_audit.json": "0190fd5a0d0a2b9223e926d7889e189bdb9c3083fe6b894e4d1a59b499f394fe"
+  },
+  "limitations": [
+    "Single fixed candidate and batch only; no tolerance-refinement or accuracy-equivalence proof.",
+    "Engineering charge scale is not a global-error/inventory-drift bound.",
+    "No full74-step tail,144-step source replay,nextM or7Dposterior acceptance.",
+    "Scipy interpolation warnings retained; their cause was not established."
+  ],
+  "retention": {
+    "selected_small_reports": [
+      "README.md",
+      "summary.json",
+      "source_manifest.json",
+      "run_audit.json",
+      "terminal_audit.json",
+      "execution_claim.json"
+    ],
+    "local_only": [
+      "rpt100_batch_11_state.pkl",
+      "trajectories.npz",
+      "slurm_logs/mj1_jtot_atol_probe-39627.out",
+      "slurm_logs/mj1_jtot_atol_probe-39627.err"
+    ],
+    "checkpoint_bytes": 9334945,
+    "new_temporary_files_or_dirs": false,
+    "raw_or_arrays_copied_or_removed": false
+  },
+  "closeout_verification": {
+    "closed_CLI_return_code": 1,
+    "closed_CLI_output_created": false,
+    "closed_CLI_reason": "RPT tail jtot-atol probe execution_approved requires separate authorization",
+    "closed_CLI_model_or_solver_calls": 0,
+    "documentation_tests_passed": 3,
+    "local_file_links_checked": 430,
+    "diff_check_passed": true,
+    "no_extra_DFN_or_solver_work_after_job": true
+  }
+}

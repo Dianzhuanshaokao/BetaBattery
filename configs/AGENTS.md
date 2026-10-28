@@ -208,4 +208,4 @@
 
 `corrected_trial_observer.current_closure_audit`是保存trial的静态候选合同，方法已获独立确认，数值按逐次授权门控制，不能借任何关闭的运行/构建/静态预算。23个来源输入与22份代码绑定39486的合格trial和39394 batch10结束boundary；一次四步建图仅取REST2一点，180/152/28及全部坐标/行映射先于代数g评价。只报告负极电流分项与5×180原坐标AD Jacobian；不计算RHS、完整DAE F或native加权残差，不做求解/扰动/投影/截断/重排/续接/物理接受，也不宣称未记录的runtime M已经相等。正常公共依赖导入不等于私有诊断运行时激活；实际数值须独立确认。
 
-`positive_current_candidate.rpt_jtot_atol_probe`复用已关闭public39400来源，独立登记已批准的方法开发、待确认的唯一5项jtot分量atol和新执行门；历史预算不重开。其他175项/rtol/36选项及物理门保持，工程电荷尺度与候选值须区别于物理误差保证；默认执行关闭，组件/替身检查不授权实际模型或求解。
+`positive_current_candidate.rpt_jtot_atol_probe`复用已关闭public39400来源，独立登记已批准的方法及5项jtot分量atol，39627单批接受后执行预算关闭；历史预算不重开。其他175项/rtol/36选项及物理门保持，工程电荷尺度与候选值须区别于物理误差保证；默认执行关闭，组件/替身检查不授权实际模型或求解。
