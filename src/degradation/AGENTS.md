@@ -153,6 +153,6 @@ NLS观察的39310版本已完成实际编译/同call记录，但REST1仍失败�
 
 获批corrected-trial扩展仅在原LTE拒绝点、NLS已收敛而本地误差未接受时，按同一snapshot复制C私有y/yp各≤512；不读取失败Newton迭代或改变状态。新增path环境变量非空才捕获/覆盖有界单记录，Begin重置、End保存真实native flag（允许0），保持C++/公共header/快照结构。读取器`read_idas_corrected_trial`核对同call与trial元数据；`summarize_idaklu_failure`仅在原SolverError框架和显式path下读取，错误不替换原SolverError。新累计补丁涉及四份C私有源，旧39359快照三文件及其证据不改写；组件验证不代表实际库构建、加载或trial采集，实际编译/DFN/IC/积分遵循独立预算。
 
-`audit_negative_current_corrected_trial`是未执行实际DFN的静态候选API：只消费显式配对trial，严格匹配完整y_slices/scale/reference并先确认algebraic行映射；不把raw returned row伪装为trial，不重排/投影状态。仅评价代数g、注册负极反应分项和原缩放坐标5行AD Jacobian，不评价RHS/M/完整DAE F、求解或物理接受。toy检查只证明组件行为；当前实际图建构及单点评价均待独立预算，CLI另强制180/152/28。
+`audit_negative_current_corrected_trial`是保存trial点的静态审计API：只消费显式配对trial，严格匹配完整y_slices/scale/reference并先确认algebraic行映射；不把raw returned row伪装为trial，不重排/投影状态。仅评价代数g、注册负极反应分项和原缩放坐标5行AD Jacobian，不评价RHS/M/完整DAE F、求解或物理接受。toy检查只证明组件行为；39626完成独立实际图构建和单点评价后预算已关闭，新评价须独立批准，CLI另强制180/152/28。
 
 PyBaMM `y_slices` 可同时包含拼接父变量及分区子变量的合法别名；静态caller保留全名称/顺序/范围/scale/reference逐项相等和180/152/28检查，覆盖检验使用索引并集，不要求变量标签互斥，不删除别名或变换state。已完成一次模型重建不等于点评价完成，manifest明确区分scope_limits与actual_budget_counters。

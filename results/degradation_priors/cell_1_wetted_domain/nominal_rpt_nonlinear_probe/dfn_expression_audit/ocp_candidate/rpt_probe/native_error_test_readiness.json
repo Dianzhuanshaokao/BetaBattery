@@ -1,6 +1,6 @@
 {
   "kind": "cell_1_native_error_test_observer_readiness",
-  "status": "corrected_static_audit_independent_budget_authorized_not_yet_submitted",
+  "status": "static39626_completed_budget_closed_rest2_still_unresolved",
   "method_approval": "explicit user approval call_01b7f0b8464b48dfa085111dad049027,2026-10-25 Asia/Shanghai",
   "contract": "configs/joule_mj1_7d_native_error_test.json",
   "source_verification": {
@@ -2345,8 +2345,41 @@
     "library_commit": "b038a39",
     "contract_block": "positive_current_candidate.corrected_trial_observer.current_closure_audit",
     "method_approved": true,
-    "execution_approved": true,
-    "budget_consumed": false,
+    "execution_approved": false,
+    "budget_consumed": {
+      "slurm_job_id": "39626",
+      "state": "COMPLETED",
+      "exit_code": "0:0",
+      "elapsed_seconds": 9,
+      "allocated_cpus": 4,
+      "allocated_cpu_seconds": 36,
+      "actual_CPU_seconds": null,
+      "peak_RSS_bytes": null,
+      "reconstruction_attempts": 1,
+      "selected_step_evaluations": 1,
+      "saved_rows": 1,
+      "state_count": 180,
+      "removed_states": 0,
+      "ode_integrations": 0,
+      "algebraic_solves": 0,
+      "ic_solves": 0,
+      "native_solver_calls": 0,
+      "private_runtime_imports": 0,
+      "pickle_reads": 0,
+      "integrations": 0,
+      "training": 0,
+      "rhs_evaluations": 0,
+      "mass_matrix_evaluations": 0,
+      "full_dae_F_evaluations": 0,
+      "state_perturbations": 0,
+      "state_projections": 0,
+      "state_truncations": 0,
+      "state_reorderings": 0,
+      "private_runtime_activation": false,
+      "retry_or_replacement": 0,
+      "unused_budget_reusable": false,
+      "execution_commit": "0270c4cd834e73b8fe717da0ab4b070fdb596136"
+    },
     "input_sha256": {
       "failure_context": {
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/failure_context/native_error_test/39486/idaklu_failure_context.json",
@@ -2580,7 +2613,7 @@
       "first_exception_stops": true
     },
     "retention": "Reuse existingstaticlibrary/CLI/Slurm andsameauditresultroot,retainactivecomponenttests;no newnumericalrunfolder/array.39486rawsummary/rawCtrial/NPZ/logskeptlocal,compactreports/contextselected;no unknowncache/userfilecleanup.",
-    "new_independent_budget_required": false,
+    "new_independent_budget_required": true,
     "current_alias_fix_verification": {
       "CLI_passed": 135,
       "library_passed": 59,
@@ -2608,19 +2641,6 @@
       "scope": "One new independent CPUcompute/c10/4CPU/1h/no-requeue static audit, at most 4 allocated core-hours. Reconstruct the original batch11 four-step graph once from the same SHA-bound 39394 accepted batch10 ending boundary; evaluate only the 39486 REST2 corrected trial. Preserve 180/152/28 and exact full coordinate/equation-row matching, allow matching aliases and require index-union coverage without gaps. Evaluate only Symbol/CasADi algebraic g, 18 negative reaction/film variables, and a 5x180 AD Jacobian in original coordinates. Preserve parameters, prior, OCP, mesh, and state. Zero integration, IC/algebraic solves, IDASolve, private runtime activation, compilation, training, RHS, M, full DAE F or state perturbation. First exception stops; no state/time repair, tuning, retry or reuse of 39603/other historical budgets. Preserve old failure; descriptive only, no RPT/M/production release."
     }
   },
-  "negative_current_trial_static_execution": {
-    "slurm_job_id": "39603",
-    "execution_commit": "7a56d1ed9146e6858eb3cfa7e48128439a382470",
-    "state": "FAILED",
-    "budget_closed": true,
-    "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/failure_context/native_error_test/39603/terminal_audit.json",
-    "terminal_audit_sha256": "f028739d409d7fd9f567484d13bd40aea4b3fe2341cebcf9493d7f6139cacd25",
-    "reconstruction_attempts": 1,
-    "selected_step_evaluations": 0,
-    "partition_and_full_layout_comparison_passed_before_error": true,
-    "full_metadata_gate_passed": false,
-    "g_values_available": false
-  },
   "negative_current_alias_fix": {
     "source_sha256": "225858db01ecb21ff733b5d1e81508b7ec933eeaec6e9b7ff4945cf768ab86a8",
     "evidence": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/failure_context/native_error_test/39603/metadata_alias_audit.json",
@@ -2636,5 +2656,40 @@
     "actual_reconstruction_after_fix": 0,
     "old_budget_reusable": false,
     "code_commit": "cfcd4d0"
+  },
+  "negative_current_trial_static_execution_history": [
+    {
+      "slurm_job_id": "39603",
+      "execution_commit": "7a56d1ed9146e6858eb3cfa7e48128439a382470",
+      "state": "FAILED",
+      "budget_closed": true,
+      "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/failure_context/native_error_test/39603/terminal_audit.json",
+      "terminal_audit_sha256": "f028739d409d7fd9f567484d13bd40aea4b3fe2341cebcf9493d7f6139cacd25",
+      "reconstruction_attempts": 1,
+      "selected_step_evaluations": 0,
+      "partition_and_full_layout_comparison_passed_before_error": true,
+      "full_metadata_gate_passed": false,
+      "g_values_available": false
+    }
+  ],
+  "negative_current_trial_static_execution": {
+    "slurm_job_id": "39626",
+    "execution_commit": "0270c4cd834e73b8fe717da0ab4b070fdb596136",
+    "state": "COMPLETED",
+    "budget_closed": true,
+    "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/failure_context/native_error_test/39626/terminal_audit.json",
+    "terminal_audit_sha256": "1efbcc3a687a9a8388185197fa66f341519284d55e7de06c86f225ae11d4b4a3",
+    "reconstruction_attempts": 1,
+    "selected_step_evaluations": 1,
+    "full_metadata_gate_passed": true,
+    "g_values_available": true,
+    "closeout_checks": {
+      "closed_CLI_rejected_without_output": true,
+      "documentation_tests_passed": 3,
+      "local_file_links_checked": 413,
+      "diff_check_passed": true,
+      "formal_code_unchanged": true,
+      "new_model_evaluations_after_job": 0
+    }
   }
 }

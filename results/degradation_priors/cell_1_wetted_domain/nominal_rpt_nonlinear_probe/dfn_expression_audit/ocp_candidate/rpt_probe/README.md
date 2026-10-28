@@ -335,3 +335,7 @@ bridge/boundary要求显式模型V_Li；forward与旧transport调用者均传入
 ## 静态39603与别名覆盖修复
 
 [39603](positive_current_tail/failure_context/native_error_test/39603/README.md)在完整坐标比较后被检查器误拒绝，0g评价、预算关闭。修正`cfcd4d0`保留全部坐标与无遗漏要求，允许与捕获一致的合法别名；197项相关检查通过，修后未实际重建/评价。方法仍有效，新的独立数值预算待批，原失败证据不改写，完整7D闭环未验收。
+
+## corrected trial同点静态39626已完成
+
+[39626](positive_current_tail/failure_context/native_error_test/39626/README.md)完成一次原四步建图、REST2保存trial的g/18项反应膜变量及5×180Jacobian，预算关闭。登记分项与模型总和在本点相同，没有求解或物理接受；REST2/完整尾段仍未打通，后续方法与预算独立确认。
