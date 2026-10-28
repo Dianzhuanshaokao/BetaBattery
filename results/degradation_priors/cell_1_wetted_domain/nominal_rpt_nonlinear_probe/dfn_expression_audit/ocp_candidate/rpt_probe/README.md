@@ -339,3 +339,7 @@ bridge/boundary要求显式模型V_Li；forward与旧transport调用者均传入
 ## corrected trial同点静态39626已完成
 
 [39626](positive_current_tail/failure_context/native_error_test/39626/README.md)完成一次原四步建图、REST2保存trial的g/18项反应膜变量及5×180Jacobian，预算关闭。登记分项与模型总和在本点相同，没有求解或物理接受；REST2/完整尾段仍未打通，后续方法与预算独立确认。
+
+## 局部jtot分量atol入口开发就绪（数值未批准）
+
+`50b74c8/0b29d44`复用现有forward与单批CLI，5项身份/scale映射、逐step数组及独立新门已交付；278项相关检查通过，真实未批准拒绝、8代码/6来源工件SHA及36项recipe检查完成。仅候选1e−10 A/m²，其余175项保持原1e−12；工程误差尺度、NLS/IC/LTE影响与执行边界见[同一阶段索引](positive_current_tail/failure_context/native_error_test/README.md)。本轮无新DFN/IC/积分，不称为REST2修复或完整闭环。

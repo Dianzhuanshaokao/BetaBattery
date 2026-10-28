@@ -1,6 +1,6 @@
 # 固定batch11原生误差与试探态观察
 
-当前：39626同点静态审计已COMPLETED并关闭预算，负极电流分项与模型总和匹配，18项变量/5×180Jacobian有限；REST2停止根因与完整RPT仍未解决。
+当前：局部jtot分量atol方法/代码已交付，48项核心＋227项CLI替身及3项文档检查通过；唯一候选值和新的实际求解预算未批准。39626静态预算保持关闭，REST2/完整RPT仍未打通。
 
 历史39408阶段复用已构建的39302私有C++扩展和39359 IDAS观察库，从39394接受batch10独立诊断batch11四步。它在被拒绝主状态误差测试、恢复状态之前读取有界误差/权重/系数/mask及时间/步长/阶数，并绑定同一native终态调用；当时不新增C/C++补丁或编译。
 
@@ -55,10 +55,19 @@ C-only入口拟议预算为CPUcompute/c10/4CPU/4h/no-requeue（最多16分配核
 
 [唯一结果](39626/README.md)保存一次四步重建/一点g与18项变量、5×180Jacobian；完整坐标/行映射通过，0积分/IC/原生调用/私有激活/RHS/M/F。分项求和与模型总和逐点一致，Symbol与CasADi的同点闭合结果已有报告；不据此断言原生误差来源、物理通过或完整RPT完成。独立预算已关闭，新的方法/执行按根规范确认。
 
-## 下一方法候选（尚未批准）
+## 局部jtot分量容差方法（开发已批准，数值未批准）
 
 39626的本点g闭合与39486的LTE权重是不同证据，不据任一直接指定容差。只读评审建议下一步研究仅负极5个辅助jtot的物理单位分量atol，保持其他175个状态、rtol、方程/代数求解/物理门；阈值及执行均未批准，不继续枚举非线性常数。该候选仅指向数值误差预算，不能替代电压/容量/R、命名事件、库存与电流闭合的后续验证。
 
-PyBaMM26.4.3的IDAKLU支持数组atol，原5个jtot的scale=1/reference=0，原坐标对应A/m²；现有静态残差不能决定可接受的电流误差。全局`suppress_algebraic_error`则会排除全部28个代数状态的LTE，而非只5个；[SUNDIALS7.3.0官方接口说明](https://sundials.readthedocs.io/en/v7.3.0/idas/Usage/SIM.html)对index-1 DAE一般不建议该选项。本次未改变任何solver设置或增加求解，后续方法须先按根AGENTS §7确认。
+PyBaMM26.4.3的IDAKLU支持数组atol，原5个jtot的scale=1/reference=0，原坐标对应A/m²；现有静态残差不能决定可接受的电流误差。全局`suppress_algebraic_error`则会排除全部28个代数状态的LTE，而非只5个；[SUNDIALS7.3.0官方接口说明](https://sundials.readthedocs.io/en/v7.3.0/idas/Usage/SIM.html)对index-1 DAE一般不建议该选项。本次未改变任何solver设置或增加求解，该方法开发现已按根AGENTS §7确认，具体容差与新执行仍须另批。
 
-安装版26.4.3会在首次set_up前读取model.atol/self.atol，支持ndarray，未发现按变量名接口或自动scale换算；故若方法获批，只需复用现有数组路径并核验jtot身份/坐标。保留0.6.0源码Options.cpp→IDAKLUSolverOpenMP.inl亦确认全局选项转交IDASetSuppressAlg，但不据此宣称wheel二进制等价。源码登记见[准备记录](../../../native_error_test_readiness.json)的next_method_readonly_review；无阈值/执行批准。
+安装版26.4.3会在首次set_up前读取model.atol/self.atol，支持ndarray，未发现按变量名接口或自动scale换算；故本次开发复用现有数组路径并核验jtot身份/坐标。保留0.6.0源码Options.cpp→IDAKLUSolverOpenMP.inl亦确认全局选项转交IDASetSuppressAlg，但不据此宣称wheel二进制等价。源码登记见[准备记录](../../../native_error_test_readiness.json)的next_method_readonly_review；方法开发已批准，无阈值/执行批准。
+
+
+唯一待确认候选为`1e-10 A/m²`（原`1e-12`），仅5项，其余175项、rtol和36选项保持。工程尺度提案将现有2e−9 mol库存门的20%作为一电子等效量级参考：固定几何及prior负极eps_s上限得到全负极参考界面面积1.88632 m²，本批48 h CC上限＋1800/10/1200 s共175810 s；按`A_interface * δj * T / F_reference`折算，候选约3.43716e−10 mol。20%分配与候选值本身均是未批准提案，不是论文给定值；atol是局部误差权重，该折算不是全局误差/库存漂移上界，主反应电流也不等于锂损失。完整计算与源SHA在同一准备记录的`negative_jtot_atol_development`。
+
+新入口复用`joule_mj1_7d_rpt_diagnostic.py --rpt-tail-jtot-atol-probe`与同一Slurm脚本mode `rpt_tail_jtot_atol_probe`，独立子合同`positive_current_candidate.rpt_jtot_atol_probe`默认执行false；方法授权不能代替候选值/数值预算授权。未来范围仍限39394接受batch10至batch11四步一次，原式OCP/public solver/正极候选/V_Li账与物理门保持；本轮0实际DFN构造/评价、IC或积分，不产生接受态或放行后续M。
+
+分量atol进入IDAS统一误差权重，可能同时影响非线性迭代、一致初值和LTE；保留root/calc_ic等选项不代表这些路径数值相同。后续独立单批如果批准，将包含原IC及积分，并保留原事件/库存/边界接受门；本次没有执行。
+
+开发交付`50b74c8`（身份映射/逐step数组）和`0b29d44`（CLI/合同/Slurm）。合计278项检查通过，实际未批准CLI拒绝且未创建输出，8份当前源码和6份source工件SHA通过，登记recipe36选项保持；未构造实际solver/DFN或反序列化pickle。接受必须四步完成并匹配四条映射审计，缺失记录不保存续接态。保留两份活跃正式测试、既有入口/合同/小型索引，无新临时目录/重复raw或结果数组。

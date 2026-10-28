@@ -1,6 +1,6 @@
 {
   "kind": "cell_1_native_error_test_observer_readiness",
-  "status": "static39626_completed_budget_closed_rest2_still_unresolved",
+  "status": "negative_jtot_component_atol_development_ready_value_and_execution_pending",
   "method_approval": "explicit user approval call_01b7f0b8464b48dfa085111dad049027,2026-10-25 Asia/Shanghai",
   "contract": "configs/joule_mj1_7d_native_error_test.json",
   "source_verification": {
@@ -2693,7 +2693,7 @@
     }
   },
   "next_method_readonly_review": {
-    "status": "method_development_pending_user_confirmation",
+    "status": "method_development_approved_candidate_value_and_execution_pending",
     "candidate": "Physically motivated component atol for only five negative auxiliary jtot states; no value frozen and no setting changed.",
     "source_provenance": {
       "installed_idaklu_solver": {
@@ -2722,5 +2722,191 @@
     "new_DFN_or_solver_calls": 0,
     "numerical_threshold_approved": false,
     "new_execution_budget_approved": false
+  },
+  "negative_jtot_atol_development": {
+    "method_approved": true,
+    "method_authorization": {
+      "source": "Explicit user approval call_f66c2a6362b7479d9d252d45df0de6fb, 2026-10-28 Asia/Shanghai",
+      "scope": "Develop only a physically motivated error budget and one fixed component-atol proposal for the five negative auxiliary jtot states. Reuse existing ndarray interface and fixed batch11 runner; retain the other175 atol entries, rtol, all36 options, equations/parameters/prior/OCP/mesh and physical gates. No global algebraic error suppression or constant enumeration. Identity/scale mapping and fake regressions only; zero actual DFN construction/evaluation, IC, integration, native compilation or training. Candidate value and a fresh numerical budget require separate confirmation; no production/RPT/M release."
+    },
+    "candidate_value_approved": false,
+    "execution_approved": false,
+    "budget_consumed": false,
+    "contract_block": "positive_current_candidate.rpt_jtot_atol_probe",
+    "fixed_candidate_atol_a_m2": 1e-10,
+    "unchanged_base_atol": 1e-12,
+    "unchanged_rtol": 1e-07,
+    "modified_entries": 5,
+    "unchanged_entries": 175,
+    "proposal_basis": {
+      "kind": "engineering_one_electron_charge_scale_not_solver_error_bound",
+      "allocation_fraction_of_existing_amount_gate": 0.2,
+      "existing_amount_gate_mol": 2e-09,
+      "proposed_equivalent_amount_scale_mol": 4.0000000000000007e-10,
+      "allocation_fraction_is_new_unapproved_proposal": true,
+      "project_reference_constants": {
+        "AREA": 0.076,
+        "L_N": 8.5e-05,
+        "RP_N": 7.5e-06,
+        "FARADAY": 96485
+      },
+      "eps_s_n_registered_prior_upper": 0.73,
+      "reference_full_negative_interface_area_m2": 1.8863199999999998,
+      "reference_area_formula": "AREA*L_N*(3*eps_s_n_prior_upper/RP_N); full area, no roughness double counting, no five-point multiplication",
+      "duration_components_s": {
+        "charge_CC_guard": 172800,
+        "rest1": 1800,
+        "pulse": 10,
+        "rest2": 1200
+      },
+      "maximum_batch_duration_s": 175810,
+      "continuous_candidate_limit_a_m2": 1.163753095373967e-10,
+      "single_candidate_rule": "10**floor(log10(reference_charge_scale_limit))",
+      "candidate_uniform_current_scale_A": 1.88632e-10,
+      "candidate_equivalent_charge_C": 3.316339192e-05,
+      "candidate_equivalent_capacity_Ah": 9.21205331111111e-09,
+      "candidate_equivalent_one_electron_amount_mol": 3.4371551971809093e-10,
+      "interpretation": [
+        "Reference full-area fixed-radius scale only; no actual DFN construction or surface evaluation.",
+        "20% allocation and candidate value are proposed, not source facts or approved tolerances.",
+        "atol controls a local weighted error test, not a uniform global current error; this multiplication is not an upper bound on solution error, inventory drift, or side-reaction consumption.",
+        "Bulk reversible intercalation current is not lithium loss; no one-to-one inventory-error claim.",
+        "Project FARADAY literal is a reference scale only; no PyBaMM runtime constant is modified.",
+        "Existing Li and volume acceptance gates remain unchanged; no precision-equivalence claim."
+      ]
+    },
+    "source_sha256": {
+      "configs/cell_specs/lg_mj1_spec.py": "4050711abdc0eb02070724551bfe65c72e0468b01c6e60bd84386a21ece49e4e",
+      "configs/sbi_0p1c_physical_prior.json": "be9d17a337ecd46fb7ad8c70f42bd79d798be7f62cc07d6b58a27a55b612289b",
+      "configs/joule_mj1_7d_wetted_domain_pilot.json": "b24b3e30bba3bb2e17b7886fd345c9efccba0f70d2bb8cab74cbdebde4982ee2",
+      "configs/joule_mj1_7d_plating_scale_0p00001.json": "d279b45344067768b90e3e9798b4539a8712963039da146125a6c891e8a1f396",
+      "src/degradation/joule_mj1_protocol.py": "e3882d380507918951c02254fd2bb2283406be6e334df7c500b327e2fcb23534",
+      "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/failure_context/native_error_test/39626/negative_current_trial_audit.json": "f143bf8a3584a78720b3857c1ef57bfcb10e675c32f9331a41c45548978736f4"
+    },
+    "scope": {
+      "actual_DFN_constructions": 0,
+      "actual_DFN_evaluations": 0,
+      "IC_solves": 0,
+      "integrations": 0,
+      "native_compilations": 0,
+      "training": 0,
+      "scalar_or_array_arithmetic_only": true
+    },
+    "verification": {
+      "red_core": "explicit argument absent before implementation",
+      "red_CLI": "baseline parser rejects new mode",
+      "core_fake_regressions_passed": 48,
+      "CLI_fake_regressions_passed": 227,
+      "documentation_tests_passed": 3,
+      "total_tests_passed": 278,
+      "target_python": "pp Python3.11.15",
+      "syntax_compile_passed": true,
+      "slurm_bash_syntax_passed": true,
+      "source_SHA_verified": 8,
+      "source_artifact_SHA_verified_without_deserialisation": 6,
+      "solver_recipe_options_verified": 36,
+      "actual_DFN_constructions": 0,
+      "actual_DFN_evaluations": 0,
+      "actual_solver_constructions": 0,
+      "IC_solves": 0,
+      "integrations": 0,
+      "pickle_deserialisations": 0,
+      "native_compilations": 0,
+      "training": 0,
+      "actual_numerical_improvement_verified": false
+    },
+    "installed_hook_provenance": {
+      "/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/simulation/simulation.py": {
+        "sha256": "79c1fcd58c73dc8942a485f9dbe84b30eb03d3d453ea6572d2738dda424e8108",
+        "basis": "get built model line933 before solver.step line959; one call per experiment step in registered loop; no actual solve performed"
+      },
+      "/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/base_solver.py": {
+        "sha256": "465139140411ff61fc9cae08ce004bd605b0308f53dd94a0d7a73efc8d2b4700",
+        "basis": "step line1392 checks first setup and calls self.set_up at1401"
+      },
+      "/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/idaklu_solver.py": {
+        "sha256": "3bd68db698f1c7f8bb0ff52ee90b1443a914afb48ae26ce7b762d70344e0201d",
+        "basis": "set_up reads model.atol or self.atol then check_atol; ndarray is passed without automatic scale conversion"
+      }
+    },
+    "unapproved_CLI_check": {
+      "return_code": 1,
+      "message": "RPT tail jtot-atol probe execution_approved requires separate authorization",
+      "output_created": false,
+      "actual_DFN_or_solver_constructions": 0
+    },
+    "core_commit": "50b74c8",
+    "entry_contract_commit": "0b29d44",
+    "source_code_sha256": {
+      "scripts/joule_mj1_7d_rpt_diagnostic.py": "7d5b52f2e69a35ac1838e6ccc4a686e2f416db2ed58cce279185c04bba170942",
+      "slurm/joule_mj1_7d_rpt_diagnostic.sbatch": "402683296bff7c4baf7b58a4b6778bae5d73226607e7ea238cac090a75278891",
+      "src/degradation/joule_mj1_checkpoint.py": "1e17f430a40e12d8ca85b64be2567335944cc7df963db3c3766d8616f55b5a2c",
+      "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
+      "src/degradation/joule_mj1_wetted_domain.py": "ebe81f9033079c8c003f44d3a3e5444ef1d20c1fab42acab91016e2575efab12",
+      "src/degradation/joule_mj1_wetted_domain_forward.py": "7eaa079b2e19ab888aa1421180481554f62553616aa7a035bf1b6372592bf54d",
+      "src/degradation/joule_mj1_dryout_bridge.py": "545d4d5ac3bd64a1cc90ad512731184184c8a8cb4ec76082fe60e81051dcb581",
+      "src/degradation/joule_mj1_wetted_domain_boundary.py": "9294e9d3c823a6b40d334e88afccf57cf03cbca0e847686e44fda454cee0332b"
+    },
+    "source_artifact_sha256": {
+      "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39394/summary.json": "05fc094f94155c8f23d337dc789b8630d0769430ab40029335ecedb366f363ae",
+      "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39394/source_manifest.json": "baeebf6b57b7aad737e205a3f2a53b71eb46679b110385630ef0cbe77fd2e982",
+      "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39394/terminal_audit.json": "4e9f0e0712d05149b1e8a4433b50ad75e4a4f290933ee805dc27740b8dbd5bbb",
+      "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39394/run_audit.json": "256b91d004abf530981c0395580d61accc92f3b38a67430870a8fab09fe266c2",
+      "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39394/checkpoint_read_audit.json": "cc2bd74f1f5c8bb828e26eabc992f03452bc731f702b3997c8a1c28b7d52af9d",
+      "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39394/rpt100_batch_10_state.pkl": "cad82fce15a3a8d1e0bbedc995c4d13256775f730c7acb7dcbe6223284b39002"
+    },
+    "registered_solver_options": {
+      "print_stats": false,
+      "compile": false,
+      "jacobian": "sparse",
+      "preconditioner": "BBDP",
+      "precon_half_bandwidth": 5,
+      "precon_half_bandwidth_keep": 5,
+      "num_threads": 1,
+      "num_solvers": 1,
+      "linear_solver": "SUNLinSol_KLU",
+      "linsol_max_iterations": 5,
+      "epsilon_linear_tolerance": 0.05,
+      "increment_factor": 1.0,
+      "linear_solution_scaling": true,
+      "silence_sundials_errors": false,
+      "max_order_bdf": 5,
+      "max_num_steps": 100000,
+      "dt_init": 0.0,
+      "dt_min": 0.0,
+      "dt_max": 0.0,
+      "max_error_test_failures": 10,
+      "max_nonlinear_iterations": 40,
+      "max_convergence_failures": 100,
+      "nonlinear_convergence_coefficient": 0.33,
+      "suppress_algebraic_error": false,
+      "hermite_interpolation": true,
+      "hermite_reduction_factor": 1.0,
+      "nonlinear_convergence_coefficient_ic": 0.0033,
+      "max_num_steps_ic": 50,
+      "max_num_jacobians_ic": 40,
+      "max_num_iterations_ic": 100,
+      "max_linesearch_backtracks_ic": 100,
+      "linesearch_off_ic": false,
+      "init_all_y_ic": false,
+      "calc_ic": true,
+      "num_steps_no_progress": 0,
+      "t_no_progress": 0.0
+    },
+    "retention": {
+      "formal_code_and_tests": [
+        "src/degradation/joule_mj1_wetted_domain_forward.py",
+        "tests/test_joule_mj1_wetted_domain_forward.py",
+        "scripts/joule_mj1_7d_rpt_diagnostic.py",
+        "tests/test_joule_mj1_7d_rpt_diagnostic.py",
+        "slurm/joule_mj1_7d_rpt_diagnostic.sbatch"
+      ],
+      "contract": "configs/joule_mj1_7d_native_error_test.json",
+      "new_output_directories_created": false,
+      "temporary_verification_outputs_created": false,
+      "raw_or_result_arrays_copied_or_removed": false,
+      "prior_run_reports_rewritten": false,
+      "selected_reports": "Existing readiness and stage README only; no new numerical result."
+    }
   }
 }
