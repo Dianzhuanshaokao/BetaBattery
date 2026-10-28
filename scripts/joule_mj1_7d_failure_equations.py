@@ -2120,7 +2120,7 @@ def _assert_negative_current_trial_model_metadata(model, failure_context):
             or not _strict_json_equal(actual.get("y_slices"), captured.get("y_slices"))):
         raise ValueError("discretised y_slices order, ranges, scale or reference differs from capture")
 
-    ranges = []
+    covered_states = bytearray(180)
     for entry in actual["y_slices"]:
         if (not isinstance(entry, dict)
                 or entry.get("scale", {}).get("available") is not True
@@ -2132,14 +2132,9 @@ def _assert_negative_current_trial_model_metadata(model, failure_context):
                     or isinstance(stop, bool) or not isinstance(stop, int)
                     or start < 0 or stop < start or stop > 180 or step not in (None, 1)):
                 raise ValueError("discretised y_slices range is outside the 180-state vector")
-            ranges.append((start, stop))
-    cursor = 0
-    for start, stop in sorted(ranges):
-        if start != cursor:
-            raise ValueError("discretised y_slices ranges overlap or leave a state uncovered")
-        cursor = stop
-    if cursor != 180:
-        raise ValueError("discretised y_slices ranges do not cover all180 states")
+            covered_states[start:stop] = b"\x01" * (stop - start)
+    if not all(covered_states):
+        raise ValueError("discretised y_slices ranges do not cover all 180 states")
     return {
         "passed": True,
         "state_count": 180,
@@ -2150,6 +2145,17 @@ def _assert_negative_current_trial_model_metadata(model, failure_context):
         "slice_scale_reference_matched": True,
         "evaluated_before_any_g": True,
     }
+
+
+def _sync_negative_current_trial_manifest(output, summary):
+    manifest_path = output / "source_manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["actual_budget_counters"] = {
+        "reconstruction_attempts": summary["reconstruction_attempts"],
+        "selected_step_evaluations": summary["selected_step_evaluations"],
+    }
+    manifest["execution_status"] = summary["status"]
+    _publish_strict(manifest_path, manifest)
 
 
 def _validate_negative_current_trial_report(report, *, trial_time_s):
@@ -2241,7 +2247,12 @@ def _run_negative_current_trial_mode(args, root):
         "step_start_time_s": data["step_start_time_s"],
         "corrected_trial_time_s": data["trial_time_s"],
         "public_solver_package_provenance": public_solver_package,
-        "scope": audit["scope"],
+        "scope_limits": audit["scope"],
+        "actual_budget_counters": {
+            "reconstruction_attempts": 0,
+            "selected_step_evaluations": 0,
+        },
+        "execution_status": "initializing",
         "source_matched": False,
         "parameter_truth_available": False,
         "verdict_emitted": False,
@@ -2310,6 +2321,7 @@ def _run_negative_current_trial_mode(args, root):
         summary.update(status="audit_failed", failure_message=f"{type(exc).__name__}: {exc}",
                        failure_traceback=traceback.format_exc())
     _publish_strict(output / "summary.json", summary)
+    _sync_negative_current_trial_manifest(output, summary)
     return 0 if summary["status"] == "audit_completed" else 1
 
 

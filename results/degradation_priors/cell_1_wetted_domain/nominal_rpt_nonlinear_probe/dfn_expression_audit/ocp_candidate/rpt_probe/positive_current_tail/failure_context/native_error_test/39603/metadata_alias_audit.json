@@ -1,0 +1,137 @@
+{
+  "kind": "captured_coordinate_alias_representation_audit",
+  "new_model_constructions_or_equation_evaluations": 0,
+  "source_context_sha256": "82b3c1553f0eaf59cb5f7201639b67065e15e5e756978370a0139b0601057dab",
+  "state_count": 180,
+  "metadata_entries": 24,
+  "coverage_min": 1,
+  "coverage_max": 2,
+  "uncovered_state_indices": [],
+  "overlapping_state_indices": [
+    119,
+    120,
+    121,
+    122,
+    123,
+    124,
+    125,
+    126,
+    127,
+    128,
+    129,
+    130,
+    131,
+    167,
+    168,
+    169,
+    170,
+    171,
+    172,
+    173,
+    174,
+    175,
+    176,
+    177,
+    178,
+    179
+  ],
+  "aliases": [
+    {
+      "name": "Negative electrode porosity times concentration [mol.m-3]",
+      "slices": [
+        {
+          "start": 119,
+          "stop": 124,
+          "step": null
+        }
+      ]
+    },
+    {
+      "name": "Separator porosity times concentration [mol.m-3]",
+      "slices": [
+        {
+          "start": 124,
+          "stop": 127,
+          "step": null
+        }
+      ]
+    },
+    {
+      "name": "Positive electrode porosity times concentration [mol.m-3]",
+      "slices": [
+        {
+          "start": 127,
+          "stop": 132,
+          "step": null
+        }
+      ]
+    },
+    {
+      "name": "Porosity times concentration [mol.m-3]",
+      "slices": [
+        {
+          "start": 119,
+          "stop": 132,
+          "step": null
+        }
+      ]
+    },
+    {
+      "name": "Negative electrolyte potential [V]",
+      "slices": [
+        {
+          "start": 167,
+          "stop": 172,
+          "step": null
+        }
+      ]
+    },
+    {
+      "name": "Separator electrolyte potential [V]",
+      "slices": [
+        {
+          "start": 172,
+          "stop": 175,
+          "step": null
+        }
+      ]
+    },
+    {
+      "name": "Positive electrolyte potential [V]",
+      "slices": [
+        {
+          "start": 175,
+          "stop": 180,
+          "step": null
+        }
+      ]
+    },
+    {
+      "name": "Electrolyte potential [V]",
+      "slices": [
+        {
+          "start": 167,
+          "stop": 180,
+          "step": null
+        }
+      ]
+    }
+  ],
+  "duplicate_names": [],
+  "installed_source": {
+    "path": "/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/discretisations/discretisation.py",
+    "sha256": "85e739ae75244ee74594749627689ca028cf046d579625f9b49c424a5b6260a4",
+    "version": "PyBaMM26.4.3",
+    "lines": "363-416",
+    "fact": "ConcatenationVariable child slices plus whole parent slice are both registered."
+  },
+  "execution_control_flow_evidence": {
+    "executed_commit": "7a56d1ed9146e6858eb3cfa7e48128439a382470",
+    "partition_180_152_28_passed": true,
+    "full_y_slices_names_ranges_scale_reference_comparison_passed": true,
+    "basis": "Exact mismatch check occurs before line2139 coverage error in frozen executed source;the traceback reaches line2139.",
+    "full_metadata_gate_completed": false,
+    "algebraic_row_mapping_or_g_evaluation_reached": false
+  },
+  "conclusion": "Checker incorrectly required nonoverlapping labels;parent/child aliases share coordinates. Full coordinate namespace must still match and union must cover180;no state values or ordering changed."
+}

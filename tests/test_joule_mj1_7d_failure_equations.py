@@ -1394,6 +1394,117 @@ def _negative_current_trial_contract():
     return root
 
 
+def _negative_current_trial_y_slices():
+    def entry(name, start, stop, *, scale=1.0, reference=0.0):
+        return {
+            "name": name,
+            "slices": [{"start": start, "stop": stop, "step": None}],
+            "scale": {"available": True, "value": scale},
+            "reference": {"available": True, "value": reference},
+        }
+
+    return [
+        entry("prefix", 0, 119),
+        entry("porosity times concentration", 119, 132, scale=0.5, reference=2.0),
+        entry("negative electrode concentration child", 119, 124),
+        entry("separator concentration child", 124, 127),
+        entry("positive electrode concentration child", 127, 132),
+        entry("middle", 132, 167),
+        entry("electrolyte potential", 167, 180, scale=0.2, reference=3.0),
+        entry("negative electrode potential child", 167, 172),
+        entry("separator potential child", 172, 175),
+        entry("positive electrode potential child", 175, 180),
+    ]
+
+
+def _negative_current_trial_gate_model(y_slices):
+    from types import SimpleNamespace
+
+    return SimpleNamespace(
+        is_discretised=True,
+        len_rhs=152,
+        len_alg=28,
+        len_rhs_and_alg=180,
+        audit_metadata={
+            "available": True,
+            "state_count": 180,
+            "y_slices": y_slices,
+            "y_slices_truncated": False,
+        },
+    )
+
+
+def _install_negative_current_trial_model_metadata(monkeypatch):
+    import importlib
+
+    diagnostic = importlib.import_module("degradation.joule_mj1_idaklu_diagnostic")
+    monkeypatch.setattr(diagnostic, "_model", lambda model, pybamm: model.audit_metadata)
+
+
+def test_negative_current_trial_metadata_gate_accepts_exact_concat_aliases(monkeypatch):
+    import copy
+
+    _install_negative_current_trial_model_metadata(monkeypatch)
+    y_slices = _negative_current_trial_y_slices()
+    model = _negative_current_trial_gate_model(copy.deepcopy(y_slices))
+    failure_context = {"model": {
+        "state_count": 180,
+        "y_slices_truncated": False,
+        "y_slices": copy.deepcopy(y_slices),
+    }}
+
+    gate = module._assert_negative_current_trial_model_metadata(model, failure_context)
+
+    assert gate["passed"] is True
+    assert gate["state_count"] == 180
+    assert gate["differential_state_count"] == 152
+    assert gate["algebraic_state_count"] == 28
+    assert gate["evaluated_before_any_g"] is True
+    assert gate["captured_y_slices"] == y_slices
+    assert gate["discretised_y_slices"] == y_slices
+
+
+@pytest.mark.parametrize("drift", ["source_name", "reference", "alias_range"])
+def test_negative_current_trial_metadata_gate_rejects_exact_metadata_drift(monkeypatch, drift):
+    import copy
+
+    _install_negative_current_trial_model_metadata(monkeypatch)
+    captured_y_slices = _negative_current_trial_y_slices()
+    actual_y_slices = copy.deepcopy(captured_y_slices)
+    if drift == "source_name":
+        actual_y_slices[0]["name"] = "different source variable"
+    elif drift == "reference":
+        actual_y_slices[1]["reference"]["value"] = 2.5
+    else:
+        actual_y_slices[1]["slices"][0]["stop"] = 131
+    model = _negative_current_trial_gate_model(actual_y_slices)
+    failure_context = {"model": {
+        "state_count": 180,
+        "y_slices_truncated": False,
+        "y_slices": captured_y_slices,
+    }}
+
+    with pytest.raises(ValueError, match="order, ranges, scale or reference differs"):
+        module._assert_negative_current_trial_model_metadata(model, failure_context)
+
+
+def test_negative_current_trial_metadata_gate_rejects_matching_metadata_with_hole(monkeypatch):
+    import copy
+
+    _install_negative_current_trial_model_metadata(monkeypatch)
+    y_slices = _negative_current_trial_y_slices()
+    y_slices[0]["slices"][0]["stop"] = 118
+    model = _negative_current_trial_gate_model(copy.deepcopy(y_slices))
+    failure_context = {"model": {
+        "state_count": 180,
+        "y_slices_truncated": False,
+        "y_slices": copy.deepcopy(y_slices),
+    }}
+
+    with pytest.raises(ValueError, match="do not cover all 180 states"):
+        module._assert_negative_current_trial_model_metadata(model, failure_context)
+
+
 def test_negative_current_trial_scope_is_separately_closed_and_static():
     root = _negative_current_trial_contract()
     module._validate_negative_current_trial_contract(root)
@@ -1706,9 +1817,11 @@ def test_negative_current_trial_parser_is_additive_and_legacy_positive_mode_unch
     assert "--negative-current-trial-audit" in module.main.__code__.co_consts
 
 
-def test_negative_current_trial_wrong_partition_stops_before_g_audit(tmp_path, monkeypatch):
+@pytest.mark.parametrize("failure_kind", ["wrong_partition", "metadata_drift", "metadata_hole"])
+def test_negative_current_trial_model_gate_stops_before_g_audit(tmp_path, monkeypatch, failure_kind):
     from contextlib import nullcontext
     from types import SimpleNamespace
+    import copy
 
     root = _negative_current_trial_contract()
     audit = root["positive_current_candidate"]["corrected_trial_observer"]["current_closure_audit"]
@@ -1721,10 +1834,25 @@ def test_negative_current_trial_wrong_partition_stops_before_g_audit(tmp_path, m
     path = tmp_path / "approved.json"
     path.write_text(json.dumps(root))
     output = tmp_path / "audit"
-    context = {"model": {"state_count": 180, "y_slices_truncated": False, "y_slices": []}}
-    wrong_partition_model = SimpleNamespace(
-        is_discretised=True, len_rhs=151, len_alg=29, len_rhs_and_alg=180,
-    )
+    captured_y_slices = _negative_current_trial_y_slices()
+    actual_y_slices = copy.deepcopy(captured_y_slices)
+    if failure_kind == "metadata_drift":
+        actual_y_slices[0]["name"] = "different source variable"
+    elif failure_kind == "metadata_hole":
+        captured_y_slices[0]["slices"][0]["stop"] = 118
+        actual_y_slices = copy.deepcopy(captured_y_slices)
+    context = {"model": {
+        "state_count": 180,
+        "y_slices_truncated": False,
+        "y_slices": copy.deepcopy(captured_y_slices),
+    }}
+    if failure_kind == "wrong_partition":
+        model = SimpleNamespace(
+            is_discretised=True, len_rhs=151, len_alg=29, len_rhs_and_alg=180,
+        )
+    else:
+        model = _negative_current_trial_gate_model(actual_y_slices)
+        _install_negative_current_trial_model_metadata(monkeypatch)
     monkeypatch.setattr(module, "_require_compute_job", lambda: None)
     monkeypatch.setenv("SLURM_JOB_ID", "40501")
     monkeypatch.setenv("SLURMD_NODENAME", "c10")
@@ -1742,13 +1870,58 @@ def test_negative_current_trial_wrong_partition_stops_before_g_audit(tmp_path, m
     })
     monkeypatch.setattr(module, "corrected_spatial_averages", nullcontext)
     monkeypatch.setattr(module, "_reconstruct_negative_current_trial",
-                        lambda *a: (wrong_partition_model, {"start time": 2015.323380668337}, {}))
+                        lambda *a: (model, {"start time": 2015.323380668337}, {}))
     monkeypatch.setattr(module, "_audit_negative_current_trial",
                         lambda **k: pytest.fail("g audit called before 152/28 model gate"))
     assert module.main([
         "--config", str(path), "--output-dir", str(output), "--negative-current-trial-audit",
     ]) == 1
     summary = json.loads((output / "summary.json").read_text())
+    manifest = json.loads((output / "source_manifest.json").read_text())
     assert summary["reconstruction_attempts"] == 1
     assert summary["selected_step_evaluations"] == 0
-    assert "152 differential + 28 algebraic" in summary["failure_message"]
+    if failure_kind == "wrong_partition":
+        assert "152 differential + 28 algebraic" in summary["failure_message"]
+    elif failure_kind == "metadata_drift":
+        assert "order, ranges, scale or reference differs" in summary["failure_message"]
+    else:
+        assert "do not cover all 180 states" in summary["failure_message"]
+    assert manifest["scope_limits"]["selected_step_evaluations"] == 1
+    assert manifest["actual_budget_counters"] == {
+        "reconstruction_attempts": 1,
+        "selected_step_evaluations": 0,
+    }
+    assert manifest["execution_status"] == "audit_failed"
+
+
+@pytest.mark.parametrize(("status", "selected_step_evaluations"), [
+    ("audit_completed", 1),
+    ("audit_failed", 0),
+])
+def test_negative_current_trial_manifest_sync_distinguishes_limit_from_actual(
+    tmp_path, status, selected_step_evaluations,
+):
+    output = tmp_path / "audit"
+    output.mkdir()
+    manifest_path = output / "source_manifest.json"
+    manifest_path.write_text(json.dumps({
+        "scope_limits": {"selected_step_evaluations": 1},
+        "actual_budget_counters": {"reconstruction_attempts": 0,
+                                    "selected_step_evaluations": 0},
+        "execution_status": "initializing",
+    }))
+    summary = {
+        "status": status,
+        "reconstruction_attempts": 1,
+        "selected_step_evaluations": selected_step_evaluations,
+    }
+
+    module._sync_negative_current_trial_manifest(output, summary)
+
+    manifest = json.loads(manifest_path.read_text())
+    assert manifest["scope_limits"]["selected_step_evaluations"] == 1
+    assert manifest["actual_budget_counters"] == {
+        "reconstruction_attempts": 1,
+        "selected_step_evaluations": selected_step_evaluations,
+    }
+    assert manifest["execution_status"] == status
