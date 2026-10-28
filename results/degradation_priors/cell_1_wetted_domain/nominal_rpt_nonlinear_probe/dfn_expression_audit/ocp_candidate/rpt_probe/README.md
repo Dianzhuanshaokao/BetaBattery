@@ -323,3 +323,11 @@ bridge/boundary要求显式模型V_Li；forward与旧transport调用者均传入
 ## 固定batch11 corrected-trial运行入口就绪（未执行）
 
 [同一阶段入口](positive_current_tail/failure_context/native_error_test/README.md)由`eb4b1da`增加独立关闭的采集门，385项相关检查与c10真实工件/输入预检通过。后续仅拟一次私有加载门及39394接受batch10→batch11四步，原数值/物理控制保持；0实际导入/DFN/IC/积分，新预算待批。39449的静态构建成功不放行此运行。
+
+## 39486试探态采集完成，静态电流闭合入口准备中
+
+[39486结果](positive_current_tail/failure_context/native_error_test/39486/README.md)已验证同调用corrected trial与私有映射；RPT批次仍失败、预算关闭。当前缺口转为该trial点的负极电流闭合与局部Jac，而不是再重跑返回态或枚举solver常数；静态入口只做代码准备，未获方法/数值执行确认。
+
+## 保存trial的负极电流闭合静态候选就绪（未执行）
+
+[同一审计阶段](positive_current_tail/failure_context/native_error_test/README.md)的`current_closure_audit`由`b038a39/e072c70`交付，570项相关检查与c10真实23输入/22源码预检通过；只准备重建一次四步图和REST2 trial的g/分项/局部ADJac，0实际图建构或点评价。方法与4CPU/1h独立预算均未批准，原RPT失败/预算记录保持，未宣称完整闭环或根因。

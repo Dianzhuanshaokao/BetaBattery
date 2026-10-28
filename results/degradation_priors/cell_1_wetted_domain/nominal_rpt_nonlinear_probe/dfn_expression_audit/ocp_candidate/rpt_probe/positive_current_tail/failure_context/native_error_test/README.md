@@ -1,5 +1,7 @@
 # 固定batch11原生误差与试探态观察
 
+当前：39486已取得同调用trial，RPT批次仍失败且预算关闭；负极电流闭合静态候选入口已就绪，方法/实际数值运行待确认。
+
 历史39408阶段复用已构建的39302私有C++扩展和39359 IDAS观察库，从39394接受batch10独立诊断batch11四步。它在被拒绝主状态误差测试、恢复状态之前读取有界误差/权重/系数/mask及时间/步长/阶数，并绑定同一native终态调用；当时不新增C/C++补丁或编译。
 
 权威子块为`configs/joule_mj1_7d_native_error_test.json`的`positive_current_candidate.rpt_native_error_test`，source仅薄引用已关闭public39400来源块。入口复用`--rpt-tail-native-error-test`，执行门默认false，代码阶段未导入私有模块、构造DFN或求解。未来执行须独立预算，先一次隔离exec/模块与加载库映射门，再执行原IC/四步；原安装环境保留。
@@ -30,3 +32,15 @@ C-only入口拟议预算为CPUcompute/c10/4CPU/4h/no-requeue（最多16分配核
 新mode强制run-owned `idas_corrected_trial.json`路径，原SolverError->_snapshot读取/配对并保留在failure context；成功不额外读取。385项相关回归、Python/Slurm语法、c10真实10源码/4构件/13历史solver输入与写探针通过，0private import/DFN/IC/积分；真实未批准CLI拒绝。实配预检发现的旧entrySHA残留已移回旧mode校验，新mode不伪造或重开旧预算；独立审查补齐39400源关闭资格。
 
 拟议新预算为c10/4CPU/24h/no-requeue、最多96分配核小时，一次隔离加载门后最多1批/4步；0新编译/基线重跑/整场RPT/M/额外方程审计/训练，首次失败停止、不重试/修状态时间/调参/复用旧额度。运行未授权，尚无新trial数据；接受也不放行完整尾段/M或production。来源与边界以[统一准备记录](../../../native_error_test_readiness.json)为准。
+
+## 39486：trial采集资格已验证，批次仍失败且预算关闭
+
+[唯一结果](39486/README.md)登记私有加载/依赖映射与call1189配对通过，180维trial的y/yp有限，前三步完成、REST2失败，没有接受态/整段RPT/M。新trial与返回行不同，不再用返回行代替它。新数值预算已关闭；下一步静态负极电流闭合候选仅准备代码，方法/单点构建评价待独立确认，不追加RHS/M/F或状态扰动，不把trial当失败Newton态或续接态。
+
+## 同点负极电流闭合静态入口（未执行）
+
+库`b038a39`与CLI/合同`e072c70`复用已有failure-equations入口，新增`--negative-current-trial-audit` / Slurm `negative_current_trial_audit`，同一权威JSON的`current_closure_audit`方法/执行均false。23输入/22源码把39486 trial、39394 batch10结束boundary和11D/7D常量绑定；不读pickle，不把record10起始handoff错用作结束边界。
+
+570项相关组件/回归通过（568整组＋2定向复验），c10真实SHA/JSON/NPZ/NPY及boundary预检通过；只导入正常pp公共依赖，未激活隔离私有运行时，也未构建/评价实际DFN或OCP、求IC/积分。未来一次四步图仅选REST2，先严格核对180/152/28、全部state坐标与方程行映射，再评价本点Symbol/CasADi代数g、18项负极反应/膜压降变量及5×180原坐标ADJacobian。不评价RHS/完整DAEF/native加权残差，也不把缺失fingerprint的runtime M称作已匹配；没有物理接受或根因判定。
+
+拟议独立范围为CPUcompute/c10/4CPU/1h/no-requeue（最多4分配核小时），一次现有模型重建和一个保存点，0积分/IC/代数求解/私有激活/原生调用/编译/训练/状态扰动，首次异常停止、不重试/修状态、不复用旧额度。实际方法与预算仍待用户确认；全部限制见[唯一准备记录](../../../native_error_test_readiness.json)。
