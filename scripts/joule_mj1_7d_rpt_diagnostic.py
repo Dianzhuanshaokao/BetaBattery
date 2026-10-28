@@ -159,6 +159,10 @@ RPT_TAIL_STABLE_OCP_PROBE_POLICY = {
     "constant_ocp_evaluation": OCP_PROBE_POLICY["constant_ocp_evaluation"],
     "state_dependent_ocp_evaluation": OCP_PROBE_POLICY["state_dependent_ocp_evaluation"],
 }
+RPT_TAIL_JTOT_ATOL_PROBE_PURPOSE = "cell_1_positive_current_rpt_jtot_atol_probe"
+RPT_TAIL_JTOT_ATOL_PROBE_SOURCE_CONTEXT = "positive_current_candidate.rpt_failure_context"
+RPT_TAIL_JTOT_ATOL_PROBE_CANDIDATE_KEY = "negative_jtot_atol_a_m2"
+RPT_TAIL_JTOT_ATOL_PROBE_BASE_ATOL = 1e-12
 RPT_TAIL_NATIVE_ERROR_TEST_PURPOSE = "cell_1_positive_current_rpt_native_error_test"
 RPT_TAIL_NATIVE_ERROR_TEST_SOURCE_CONTEXT = "positive_current_candidate.rpt_failure_context"
 RPT_TAIL_NATIVE_ERROR_TEST_RUN = (
@@ -201,6 +205,7 @@ RPT_TAIL_CORRECTED_TRIAL_SOURCE_CODE = (
 CORRECTED_TRIAL_PATH_ENV = "BETABATTERY_IDAS_ERROR_TRIAL_PATH"
 _RPT_TAIL_NATIVE_ERROR_TEST_OVERLAY_TOKEN = object()
 _RPT_TAIL_STABLE_OCP_PROBE_OVERLAY_TOKEN = object()
+_RPT_TAIL_JTOT_ATOL_PROBE_OVERLAY_TOKEN = object()
 _RPT_TAIL_CORRECTED_TRIAL_OVERLAY_TOKEN = object()
 METAL_VOLUME_METHOD = "signed_net_plated_dead_times_model_v_li"
 METAL_VOLUME_METHOD_APPROVAL_SOURCE = (
@@ -511,15 +516,17 @@ def _validate_positive_current_probe_evidence(probe, evidence):
 
 def _rpt_tail_failure_context_config(path, block_override=None, *, _native_gate_token=None,
                                     _stable_ocp_gate_token=None,
+                                    _jtot_atol_gate_token=None,
                                     _corrected_trial_gate_token=None):
     """Preflight the single source-bound observer mode for accepted batch 10."""
     if (block_override is not None
             and _native_gate_token is not _RPT_TAIL_NATIVE_ERROR_TEST_OVERLAY_TOKEN
             and _stable_ocp_gate_token is not _RPT_TAIL_STABLE_OCP_PROBE_OVERLAY_TOKEN
+            and _jtot_atol_gate_token is not _RPT_TAIL_JTOT_ATOL_PROBE_OVERLAY_TOKEN
             and _corrected_trial_gate_token is not _RPT_TAIL_CORRECTED_TRIAL_OVERLAY_TOKEN):
         raise ValueError(
             "RPT tail source overlay requires the verified native error-test gate, "
-            "stable-OCP probe gate, or corrected-trial observer gate"
+            "stable-OCP probe gate, jtot-atol probe gate, or corrected-trial observer gate"
         )
     contract = json.loads(Path(path).read_text(encoding="utf-8"))
     candidate = contract.get("positive_current_candidate")
@@ -729,6 +736,100 @@ def _rpt_tail_stable_ocp_probe_config(path):
         path, block_override=source_overlay,
         _stable_ocp_gate_token=_RPT_TAIL_STABLE_OCP_PROBE_OVERLAY_TOKEN)
     source_evidence["stable_ocp_source_code_sha256"] = source_code_sha
+    source_evidence["public_39400_execution_source_sha256"] = old_source_sha
+    return {
+        "block": block,
+        "config": effective,
+        "source_context": source_overlay,
+        "source_evidence": source_evidence,
+    }
+
+
+def _rpt_tail_jtot_atol_probe_config(path):
+    """Verify the new jtot-atol gate, then adapt only the closed public source."""
+    contract = json.loads(Path(path).read_text(encoding="utf-8"))
+    if contract.get("purpose") != "cell_1_native_error_test_observer_build":
+        raise ValueError("RPT tail jtot-atol probe requires the registered observer contract")
+    candidate = contract.get("positive_current_candidate")
+    block = candidate.get("rpt_jtot_atol_probe") if isinstance(candidate, dict) else None
+    if not isinstance(block, dict):
+        raise ValueError("RPT tail jtot-atol probe block is missing")
+    if block.get("purpose") != RPT_TAIL_JTOT_ATOL_PROBE_PURPOSE:
+        raise ValueError("RPT tail jtot-atol probe purpose differs")
+    if block.get("method_approved") is not True:
+        raise ValueError("RPT tail jtot-atol probe method is not approved")
+    method_authorization = block.get("method_authorization")
+    if (not isinstance(method_authorization, dict)
+            or type(method_authorization.get("source")) is not str
+            or not method_authorization["source"].strip()
+            or type(method_authorization.get("scope")) is not str
+            or not method_authorization["scope"].strip()):
+        raise ValueError("RPT tail jtot-atol probe method authorization is missing")
+    if type(block.get("execution_approved")) is not bool:
+        raise ValueError("RPT tail jtot-atol probe execution_approved must be boolean")
+    if block["execution_approved"] is not True:
+        raise ValueError("RPT tail jtot-atol probe execution_approved requires separate authorization")
+    authorization = block.get("authorization")
+    if (not isinstance(authorization, dict)
+            or type(authorization.get("source")) is not str
+            or not authorization["source"].strip()
+            or type(authorization.get("scope")) is not str
+            or not authorization["scope"].strip()):
+        raise ValueError("RPT tail jtot-atol probe requires separate execution authorization")
+    if block.get("budget_consumed") is not False:
+        raise ValueError("RPT tail jtot-atol probe budget is consumed")
+
+    expected = {
+        "source_failure_context": RPT_TAIL_JTOT_ATOL_PROBE_SOURCE_CONTEXT,
+        "candidate_parameter_key": RPT_TAIL_JTOT_ATOL_PROBE_CANDIDATE_KEY,
+        "negative_jtot_atol_a_m2": 1e-10,
+        "base_atol": RPT_TAIL_JTOT_ATOL_PROBE_BASE_ATOL,
+    }
+    _validate_fixed_fields(block, expected, "RPT tail jtot-atol probe")
+    source_context = candidate.get("rpt_failure_context")
+    if not isinstance(source_context, dict):
+        raise ValueError("RPT tail jtot-atol probe source failure-context is missing")
+    if block.get("source_failure_context_sha256") != _canonical_json_sha256(source_context):
+        raise ValueError("RPT tail jtot-atol probe source failure-context SHA differs")
+    source_budget = source_context.get("budget_consumed", {})
+    if (source_context.get("execution_approved") is not False
+            or source_budget.get("slurm_job_id") != "39400"
+            or source_budget.get("state") != "FAILED"
+            or source_budget.get("unused_budget_reusable") is not False):
+        raise ValueError("public 39400 source budget must remain closed")
+    old_source_sha = source_context.get("source_code_sha256")
+    if (not isinstance(old_source_sha, dict)
+            or set(old_source_sha) != set(RPT_TAIL_FAILURE_CONTEXT_SOURCE_CODE)
+            or block.get("public_39400_execution_source_sha256") != old_source_sha):
+        raise ValueError("RPT tail jtot-atol probe 39400 source SHA record differs")
+
+    source_code_sha = block.get("source_code_sha256")
+    if (not isinstance(source_code_sha, dict)
+            or set(source_code_sha) != set(RPT_TAIL_FAILURE_CONTEXT_SOURCE_CODE)):
+        raise ValueError("RPT tail jtot-atol probe source-code SHA bindings differ")
+    for relative in RPT_TAIL_FAILURE_CONTEXT_SOURCE_CODE:
+        digest = source_code_sha.get(relative)
+        target = PROJECT_ROOT / relative
+        if not _is_sha256(digest) or _sha256(target) != digest:
+            raise ValueError(f"RPT tail jtot-atol probe source-code SHA differs: {relative}")
+
+    # The new block owns this execution gate. The public 39400 source remains
+    # closed in the contract and is only overlaid in memory for its existing
+    # batch-10 source validation and checkpoint loader.
+    source_overlay = dict(source_context)
+    source_overlay.update(
+        execution_approved=True,
+        authorization=authorization,
+        budget_consumed=False,
+        source_code_sha256={
+            relative: source_code_sha[relative]
+            for relative in RPT_TAIL_FAILURE_CONTEXT_SOURCE_CODE
+        },
+    )
+    effective, source_overlay, source_evidence = _rpt_tail_failure_context_config(
+        path, block_override=source_overlay,
+        _jtot_atol_gate_token=_RPT_TAIL_JTOT_ATOL_PROBE_OVERLAY_TOKEN)
+    source_evidence["jtot_atol_source_code_sha256"] = source_code_sha
     source_evidence["public_39400_execution_source_sha256"] = old_source_sha
     return {
         "block": block,
@@ -2624,6 +2725,7 @@ def main(argv=None):
     native_mode.add_argument("--rpt-tail-native-error-test", action="store_true")
     native_mode.add_argument("--rpt-tail-corrected-trial", action="store_true")
     native_mode.add_argument("--rpt-tail-stable-ocp", action="store_true")
+    native_mode.add_argument("--rpt-tail-jtot-atol-probe", action="store_true")
     parser.add_argument("--idas-build-manifest", type=Path)
     parser.add_argument("--native-log", type=Path)
     args = parser.parse_args(argv)
@@ -2637,10 +2739,20 @@ def main(argv=None):
     rpt_tail_native_error_test = None
     rpt_tail_corrected_trial_capture = None
     rpt_tail_stable_ocp_probe = None
+    rpt_tail_jtot_atol_probe = None
     native_idas_provenance = None
     if not args.rpt_tail_corrected_trial:
         os.environ.pop(CORRECTED_TRIAL_PATH_ENV, None)
-    if args.rpt_tail_stable_ocp:
+    if args.rpt_tail_jtot_atol_probe:
+        prepared = _rpt_tail_jtot_atol_probe_config(args.config)
+        config = prepared["config"]
+        rpt_tail_failure_context = prepared["source_context"]
+        rpt_tail_failure_evidence = prepared["source_evidence"]
+        rpt_tail_jtot_atol_probe = prepared["block"]
+        _require_compute_job()
+        if os.environ.get("SLURMD_NODENAME") != "c10":
+            raise ValueError("RPT tail jtot-atol probe requires the registered c10 node")
+    elif args.rpt_tail_stable_ocp:
         prepared = _rpt_tail_stable_ocp_probe_config(args.config)
         config = prepared["config"]
         rpt_tail_failure_context = prepared["source_context"]
@@ -2720,7 +2832,8 @@ def main(argv=None):
         config = json.loads(args.config.read_text(encoding="utf-8"))
         _validate_contract(config)
     rpt_tail_source_mode = (args.rpt_tail_failure_context or args.rpt_tail_native_error_test
-        or args.rpt_tail_corrected_trial or args.rpt_tail_stable_ocp)
+        or args.rpt_tail_corrected_trial or args.rpt_tail_stable_ocp
+        or args.rpt_tail_jtot_atol_probe)
     if config["purpose"] == OCP_PROBE_PURPOSE:
         if config["execution_approved"] is not True:
             raise ValueError("OCP probe execution_approved requires a separate human authorization")
@@ -2735,6 +2848,17 @@ def main(argv=None):
         _validate_runtime_versions(runtime_versions)
     loaded_inputs = _load_inputs(config)
     base, domain = loaded_inputs[:2]
+    if args.rpt_tail_jtot_atol_probe:
+        base_solver = base.get("solver")
+        if (not isinstance(base_solver, dict)
+                or type(base_solver.get("atol")) not in (float, int)
+                or base_solver["atol"] != rpt_tail_jtot_atol_probe["base_atol"]
+                or type(base_solver.get("rtol")) not in (float, int)
+                or base_solver["rtol"] != 1e-7
+                or len(config["effective_solver"]["effective_options"]) != 36):
+            raise ValueError(
+                "RPT tail jtot-atol probe base scalar tolerances or 36-option IDAKLU recipe differ"
+            )
     reference_manifest = loaded_inputs[2] if config["purpose"] == NONLINEAR_PROBE_PURPOSE else None
     ocp_reference = loaded_inputs[2] if config["purpose"] == OCP_PROBE_PURPOSE else None
     solver = None
@@ -2756,13 +2880,14 @@ def main(argv=None):
             handle, allow_nan=False)
     if not (output / "README.md").exists():
         (output / "README.md").write_text("# RPT单批诊断\n\n保留步骤观察、时间顺序异常、原生状态及来源；不修复或覆盖时间。\n", encoding="utf-8")
-    summary = {"purpose": RPT_TAIL_STABLE_OCP_PROBE_PURPOSE if args.rpt_tail_stable_ocp else (
+    summary = {"purpose": RPT_TAIL_JTOT_ATOL_PROBE_PURPOSE if args.rpt_tail_jtot_atol_probe else (
+            RPT_TAIL_STABLE_OCP_PROBE_PURPOSE if args.rpt_tail_stable_ocp else (
             POSITIVE_CURRENT_PROBE_PURPOSE if args.positive_current_probe else (
             RPT_TAIL_CORRECTED_TRIAL_PURPOSE if args.rpt_tail_corrected_trial else (
             RPT_TAIL_NATIVE_ERROR_TEST_PURPOSE if args.rpt_tail_native_error_test else (
             RPT_TAIL_FAILURE_CONTEXT_PURPOSE if args.rpt_tail_failure_context else (
                 nls_provenance["purpose"] if nls_provenance else (
-                    native_capture["purpose"] if native_capture else config["purpose"])))))),
+                    native_capture["purpose"] if native_capture else config["purpose"]))))))),
         "status": "initializing", "rpt_batch_attempts": 0,
         "rpt_protocol_attempts": 0, "m_cycle_attempts": 0, "solver_progress": None,
         "time_validation_failure": None, "source_matched": False,
@@ -2879,6 +3004,49 @@ def main(argv=None):
             baseline_rpt_batch_attempts=0,
             positive_current_candidate_batch_attempts=1,
         )
+    if args.rpt_tail_jtot_atol_probe:
+        summary.update(
+            baseline_rpt_batch_attempts=0,
+            positive_current_candidate_batch_attempts=0,
+            rpt_tail_jtot_atol_probe={
+                "candidate_parameter_key": rpt_tail_jtot_atol_probe[
+                    "candidate_parameter_key"],
+                "negative_jtot_atol_a_m2": rpt_tail_jtot_atol_probe[
+                    "negative_jtot_atol_a_m2"],
+                "base_atol": rpt_tail_jtot_atol_probe["base_atol"],
+                "target_component": "negative electrode jtot algebraic states",
+                "target_state_indices": [152, 153, 154, 155, 156],
+                "expected_model_state_count": 180,
+                "expected_rhs_count": 152,
+                "expected_alg_count": 28,
+                "expected_unchanged_atol_entries": 175,
+                "source_failure_context": rpt_tail_jtot_atol_probe[
+                    "source_failure_context"],
+                "source_failure_context_sha256": rpt_tail_jtot_atol_probe[
+                    "source_failure_context_sha256"],
+                "public_39400_execution_source_sha256": rpt_tail_jtot_atol_probe[
+                    "public_39400_execution_source_sha256"],
+                "source_code_sha256": rpt_tail_jtot_atol_probe[
+                    "source_code_sha256"],
+                "source_batch_index": rpt_tail_failure_context["source_batch_index"],
+                "diagnostic_batch_index": rpt_tail_failure_context[
+                    "diagnostic_batch_index"],
+                "negative_jtot_atol_audit": [],
+                "precision_equivalence_claimed": False,
+                "numerical_path_equivalence_claimed": False,
+                "atol_error_weight_effect": (
+                    "per-model atol enters IDAS error weights and may affect NLS/IC and LTE decisions"
+                ),
+                "root_and_calc_ic_options_changed": False,
+                "error_control_changed": True,
+                "full_rpt_protocol_complete": False,
+                "next_m_cycle": None,
+            },
+        )
+        summary["budget_limits"].update(
+            baseline_rpt_batch_attempts=0,
+            positive_current_candidate_batch_attempts=1,
+        )
     if args.rpt_tail_native_error_test:
         block = rpt_tail_native_error_test
         source = rpt_tail_failure_context
@@ -2975,6 +3143,18 @@ def main(argv=None):
             positive_current_candidate_batch_attempts=1,
         )
     path = output / "summary.json"
+    runner = None
+
+    def capture_jtot_atol_audit():
+        if not args.rpt_tail_jtot_atol_probe or runner is None:
+            return None
+        audit = getattr(runner, "negative_jtot_atol_audit", None)
+        if not isinstance(audit, list):
+            raise ValueError("jtot-atol candidate runner did not expose its audit list")
+        json.dumps(audit, ensure_ascii=False, allow_nan=False)
+        summary["rpt_tail_jtot_atol_probe"]["negative_jtot_atol_audit"] = audit
+        return audit
+
     def publish(target, payload):
         if is_idaklu:
             json.dumps(payload, ensure_ascii=False, allow_nan=False)
@@ -3002,6 +3182,11 @@ def main(argv=None):
                     summary.get("positive_current_candidate_batch_attempts", 0)
                 ),
             )
+        if args.rpt_tail_jtot_atol_probe and "rpt_tail_jtot_atol_probe" in manifest:
+            audit = capture_jtot_atol_audit()
+            if audit is not None:
+                manifest["rpt_tail_jtot_atol_probe"][
+                    "negative_jtot_atol_audit"] = audit
         manifest["execution_status"] = summary["status"]
         publish(manifest_path, manifest)
     publish(path, summary)
@@ -3097,7 +3282,7 @@ def main(argv=None):
                 ) else {})
             if args.positive_current_probe or rpt_tail_source_mode:
                 diagnostic_options["positive_current_candidate"] = True
-            runner = JouleMj1WettedDomainForward(full_parameter_values=parameter_values,
+            runner_options = dict(full_parameter_values=parameter_values,
                 log10_7d_parameters=base["seven_d_log10"],
                 solver=solver if is_idaklu else pybamm.CasadiSolver(mode="safe",
                     rtol=base["solver"]["rtol"], atol=base["solver"]["atol"],
@@ -3106,12 +3291,18 @@ def main(argv=None):
                 var_pts=template.var_pts, amount_tolerance_mol=domain["amount_tolerance_mol"],
                 volume_tolerance_m3=domain["volume_tolerance_m3"], progress_callback=progress,
                 **diagnostic_options)
+            if args.rpt_tail_jtot_atol_probe:
+                runner_options["negative_jtot_atol_a_m2"] = rpt_tail_jtot_atol_probe[
+                    "negative_jtot_atol_a_m2"]
+            runner = JouleMj1WettedDomainForward(**runner_options)
             _write_runtime_manifest(output, args.config, reference, bundle)
             manifest_path = output / "source_manifest.json"
             manifest = json.loads(manifest_path.read_text())
             if args.positive_current_probe:
                 manifest["purpose"] = POSITIVE_CURRENT_PROBE_PURPOSE
-            if rpt_tail_source_mode:
+            if rpt_tail_jtot_atol_probe:
+                manifest["purpose"] = RPT_TAIL_JTOT_ATOL_PROBE_PURPOSE
+            elif rpt_tail_source_mode:
                 manifest["purpose"] = (RPT_TAIL_CORRECTED_TRIAL_PURPOSE
                     if args.rpt_tail_corrected_trial else (
                     RPT_TAIL_NATIVE_ERROR_TEST_PURPOSE if args.rpt_tail_native_error_test else
@@ -3331,6 +3522,53 @@ def main(argv=None):
                     "rpt_tail_complete": False,
                     "next_m_cycle": None,
                 }
+            if args.rpt_tail_jtot_atol_probe:
+                manifest["rpt_tail_jtot_atol_probe"] = {
+                    **summary["rpt_tail_jtot_atol_probe"],
+                    "execution_contract_sha256": _sha256(args.config),
+                    "method_authorization": rpt_tail_jtot_atol_probe[
+                        "method_authorization"],
+                    "execution_authorization": rpt_tail_jtot_atol_probe[
+                        "authorization"],
+                    "source_failure_context_contract": rpt_tail_jtot_atol_probe[
+                        "source_failure_context"],
+                    "observer_recipe_contract": rpt_tail_failure_context[
+                        "base_derivative_context_contract"],
+                    "observer_recipe_contract_sha256": rpt_tail_failure_context[
+                        "base_derivative_context_contract_sha256"],
+                    "historical_solver_inputs": {
+                        "purpose": config["purpose"],
+                        "historical_recipe_job_id": "39262",
+                        "input_sha256": {key: config[f"{key}_sha256"]
+                            for key in _input_paths_for_config(config)},
+                        "effective_solver": solver_provenance,
+                    },
+                    "effective_solver": solver_provenance,
+                    "source_checkpoint": {
+                        **checkpoint.source_metadata,
+                        "source_run": rpt_tail_failure_context["source_run"],
+                        "source_batch_index": rpt_tail_failure_context[
+                            "source_batch_index"],
+                    },
+                    "positive_current_candidate": True,
+                    "negative_ocp_expression": "original",
+                    "rtol_and_36_idaklu_options_changed": False,
+                    "baseline_rpt_batch_attempts": 0,
+                    "candidate_rpt_batch_attempt_limit": 1,
+                    "maximum_rpt_batch_attempts": 1,
+                    "maximum_rpt_step_attempts": 4,
+                    "maximum_rpt_protocol_attempts": 0,
+                    "maximum_m_cycle_attempts": 0,
+                    "retry_failed_batches": False,
+                    "stop_on_first_failure": True,
+                    "full_rpt_protocol_complete": False,
+                    "precision_equivalence_claimed": False,
+                    "numerical_path_equivalence_claimed": False,
+                    "atol_error_weight_effect": (
+                        "per-model atol enters IDAS error weights and may affect NLS/IC and LTE decisions"
+                    ),
+                    "next_m_cycle": None,
+                }
             if config["purpose"] == CONTEXT_PURPOSE:
                 manifest["previous_diagnostic_evidence_sha256"] = {
                     relative: _sha256(PROJECT_ROOT / relative) for relative in CONTEXT_INPUTS.values()
@@ -3352,6 +3590,10 @@ def main(argv=None):
                     starting_state_provenance=checkpoint.provenance, boundary=checkpoint.boundary,
                     mechanical_lam_increment_mol=checkpoint.mechanical_lam_increment_mol,
                     ec_partial_molar_volume_m3_mol=domain["ec_partial_molar_volume_m3_mol"])
+            if args.rpt_tail_jtot_atol_probe:
+                capture_jtot_atol_audit()
+                update_idaklu_manifest_counters()
+                publish(path, summary)
             solved = coupled.pop("forward")
             record = {k: asdict(v) if hasattr(v, "__dataclass_fields__") else v for k, v in coupled.items()}
             record["forward"] = _record(
@@ -3389,6 +3631,20 @@ def main(argv=None):
                     and record["accepted_for_continuation"] is True
                     and summary["rpt_step_attempts"] != 4):
                 raise RuntimeError("positive-current candidate acceptance requires all four batch steps")
+            if args.rpt_tail_jtot_atol_probe and record["accepted_for_continuation"] is True:
+                audit = capture_jtot_atol_audit()
+                if (len(audit) != 4
+                        or [row.get("step_index") for row in audit] != [0, 1, 2, 3]
+                        or any(row.get("state_indices") != [152, 153, 154, 155, 156]
+                            or row.get("negative_jtot_atol_a_m2") != 1e-10
+                            or row.get("base_atol") != 1e-12
+                            or row.get("unchanged_count") != 175
+                            or row.get("applied_before_solver_setup") is not True
+                            or row.get("model_atol_values_at_state_indices") != [1e-10] * 5
+                            for row in audit)):
+                    raise RuntimeError(
+                        "jtot-atol candidate acceptance requires four matching per-step mapping audits"
+                    )
             if record["accepted_for_continuation"]:
                 _save_accepted_response_state(
                     solved, record, output, f"rpt100_batch_{diagnostic_batch_index}")
@@ -3401,6 +3657,11 @@ def main(argv=None):
         try:
             manifest_path = output / "source_manifest.json"
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            if args.rpt_tail_jtot_atol_probe and runner is not None:
+                audit = capture_jtot_atol_audit()
+                if "rpt_tail_jtot_atol_probe" in manifest:
+                    manifest["rpt_tail_jtot_atol_probe"][
+                        "negative_jtot_atol_audit"] = audit
             manifest["actual_budget_counters"] = {
                 "rpt_batch_attempts": summary["rpt_batch_attempts"],
                 "rpt_step_attempts": summary.get("rpt_step_attempts", 0),
