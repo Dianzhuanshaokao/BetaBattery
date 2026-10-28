@@ -35,3 +35,9 @@
 ## 39640：20批/74步全部接受
 
 [唯一报告](39640/README.md)记录74条审计、370个有限导出数组和20份接受态SHA；原物理/Li/体积门通过，已得到0.1C容量和17个0.5C脉冲R候选。仅条件化tail完成，前缀未模拟/source_matched=false/非144步来源重放资格保持；R似然尚未合格，0M/训练/production切换。新跨作业M消费门须验证聚合资格，不能把末批状态直接当作完整RPT。
+
+## M101跨作业接续开发（执行关闭）
+
+方法开发`call_0d01e3ac9bbb4b5e92803c889e3f77f8`已获批准，独立子合同`positive_current_candidate.m101_continuation`不复用任何历史M预算。完整20/74资格核验后，将lastbatch19的state/结束boundary/handoff与聚合provenance绑定，原single-batch provenance保留；映射仅由既有M runner做一次。新入口复用同一pilot的`--post-rpt-m101`与Slurm mode `post_rpt_m101`，最多一圈M101/6步/0RPT；同正极候选/public IDAKLU36/5jtot容差及原OCP/prior/物理门，production默认保持。当前仅代码和替身回归，未读真实pickle、未构造实际模型或求解，M3CV实际映射未验收。
+
+M101开发交付`c7b9a24`（完整尾段consumer）和`8799678`（薄入口/合同）。98项本轮检查通过：54项checkpoint、41项CLI及3项文档；真实39640 JSON资格、15项源码SHA、12项原物理依赖不变和36项recipe核验通过，关闭CLI在读状态/模型/输出前拒绝。最终审查保证full-tail gate先于候选工厂、工厂处于corrected spatial averages作用域。0真实pickle/实际DFN/solver/IC/积分，M101的6步/3CV实际映射未验收，执行预算待独立批准。

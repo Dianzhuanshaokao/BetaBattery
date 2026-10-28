@@ -359,3 +359,7 @@ bridge/boundary要求显式模型V_Li；forward与旧transport调用者均传入
 ## 统一条件尾段39640完成并关闭预算
 
 [39640](positive_current_tail/39640/README.md)在`d3b8b56`独立预算下20批/74步全部接受，74条映射与原物理/库存/体积门通过；0.1C容量及17个0.5C R候选已输出。只获得M101技术资格，0M/训练，source_matched=false与未模拟前缀保持；不称144步实测重放或7D识别完成。完整报告含跨作业接续和R似然限制。
+
+## 完成RPT后的M101入口开发就绪（未执行）
+
+`c7b9a24/8799678`提供显式full-tail消费门与同一pilot的`--post-rpt-m101`，98项相关检查和真实JSON/15源SHA检查通过。仅39640聚合资格被消费，末批记录不升级，不重复remap；M101仍0实际尝试/预算未批，production未改。[入口、来源与限制](positive_current_tail/README.md)。
