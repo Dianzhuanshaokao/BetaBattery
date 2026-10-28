@@ -1,0 +1,915 @@
+{
+  "kind": "uniform_component_atol_RPT100_tail_run_audit",
+  "job_id": "39632",
+  "execution_commit": "d73a5fe727718f415d14f8019c2d679665025fbe",
+  "status": "stopped_at_rpt_failure",
+  "accepted_batches": 5,
+  "accepted_steps": 18,
+  "attempted_batches": 6,
+  "completed_solver_named_events": 22,
+  "completed_events_in_rejected_batch": 4,
+  "mapping_audit_records": 22,
+  "actual_layout_counts": [
+    {
+      "state_count": 180,
+      "rhs_count": 152,
+      "alg_count": 28,
+      "audit_records": 21
+    },
+    {
+      "state_count": 181,
+      "rhs_count": 152,
+      "alg_count": 29,
+      "audit_records": 1
+    }
+  ],
+  "actual_CV_audits": [
+    {
+      "run_key": "rpt100_parameter_anchor",
+      "step_index": 1,
+      "phase": "rpt100_0p1c_full_discharge_cv_01",
+      "model_name": "Joule MJ1 DFN with accessible domain",
+      "model_identity": 23231972459728,
+      "state_count": 181,
+      "rhs_count": 152,
+      "alg_count": 29,
+      "state_indices": [
+        152,
+        153,
+        154,
+        155,
+        156
+      ],
+      "variable_name": "Total negative electrode interfacial current density variable [A.m-2]",
+      "variable_aliases": [
+        {
+          "class": "Variable",
+          "ranges": [
+            [
+              152,
+              157
+            ]
+          ],
+          "scale": 1.0,
+          "reference": 0.0
+        }
+      ],
+      "scale": 1.0,
+      "reference": 0.0,
+      "cv_current_variable_name": "Current variable [A]",
+      "cv_current_state_indices": [
+        180
+      ],
+      "cv_current_variable_aliases": [
+        {
+          "class": "Variable",
+          "ranges": [
+            [
+              180,
+              181
+            ]
+          ]
+        }
+      ],
+      "negative_jtot_atol_allow_cv": true,
+      "initial_source": "solver.atol",
+      "base_atol": 1e-12,
+      "negative_jtot_atol_a_m2": 1e-10,
+      "unchanged_count": 176,
+      "cv_current_atol_values": [
+        1e-12
+      ],
+      "applied_before_solver_setup": true,
+      "model_atol_values_at_state_indices": [
+        1e-10,
+        1e-10,
+        1e-10,
+        1e-10,
+        1e-10
+      ]
+    }
+  ],
+  "all22_mapping_audits_verified": true,
+  "per_model_jtot_atol_a_m2": 1e-10,
+  "all_other_raw_coordinate_atol": 1e-12,
+  "registered36_options_match": true,
+  "reference_scalar_solver_atol": 1e-12,
+  "rtol": 1e-07,
+  "failed_batch_identity": {
+    "rpt_cycle": 100,
+    "batch_index": 5,
+    "mode_c_rate": 0.5,
+    "kind": "pulse_point",
+    "soc_index": 4,
+    "nominal_soc_target_pct": 50.0,
+    "reference_id": "cell_1_fresh_first_logged_voltage",
+    "steps": [
+      {
+        "phase": "rpt100_0p5c_soc_04_charge_to_reference_voltage",
+        "control": "CC",
+        "direction": "charge",
+        "c_rate": 0.5,
+        "nominal_current_a": 1.75,
+        "until_voltage_v": 3.80604,
+        "termination_kind": "event"
+      },
+      {
+        "phase": "rpt100_0p5c_soc_04_rest1",
+        "control": "REST",
+        "direction": "rest",
+        "termination_kind": "duration",
+        "duration_s": 1800
+      },
+      {
+        "phase": "rpt100_0p5c_soc_04_pulse_2c_discharge",
+        "control": "CC",
+        "direction": "discharge",
+        "c_rate": 2.0,
+        "nominal_current_a": 7.0,
+        "termination_kind": "duration",
+        "duration_s": 10
+      },
+      {
+        "phase": "rpt100_0p5c_soc_04_rest2",
+        "control": "REST",
+        "direction": "rest",
+        "termination_kind": "duration",
+        "duration_s": 1200
+      }
+    ]
+  },
+  "failed_boundary_external_batch": {
+    "pore_volume_before_m3": 4.156334250988314e-06,
+    "pore_volume_after_m3": 4.156219197463236e-06,
+    "effective_wetted_fraction_before": 1.0,
+    "reservoir_volume_before_m3": 1.2023497634578971e-11,
+    "reservoir_lithium_before_mol": 1.4445877222295326e-08,
+    "reservoir_ec_before_mol": 5.4445018170904244e-08,
+    "jelly_roll_lithium_before_reaction_mol": 0.004994553554122782,
+    "jelly_roll_lithium_after_reaction_before_mixing_mol": 0.004994553554122783,
+    "jelly_roll_ec_before_reaction_mol": 0.018813460340347254,
+    "jelly_roll_ec_after_reaction_before_mixing_mol": 0.018810293391452466,
+    "planar_sei": {
+      "lithium_mol": 2.1816163155317364e-07,
+      "ec_mol": 2.1816163155317364e-07,
+      "solid_volume_change_m3": 5.694995394643937e-12
+    },
+    "crack_sei": {
+      "lithium_mol": 2.9487872632369953e-06,
+      "ec_mol": 2.9487872632369953e-06,
+      "solid_volume_change_m3": 7.697655066274229e-11
+    },
+    "other_lithium_pool_change_mol": -3.1669488947372116e-06,
+    "plated_lithium_solid_volume_change_m3": 3.238210203425728e-11,
+    "other_solid_volume_change_m3": 0.0,
+    "sei_partial_molar_volume_m3_mol": 5.220895493033446e-05,
+    "ec_partial_molar_volume_m3_mol": 6.667e-05,
+    "reservoir_volume_after_candidate_m3": 0.0,
+    "reservoir_lithium_after_candidate_mol": 0.0,
+    "reservoir_ec_after_candidate_mol": 0.0,
+    "volume_tolerance_m3": 1e-11,
+    "amount_tolerance_mol": 2e-09,
+    "source_test_v_policy": "record_only"
+  },
+  "failed_external_update_diagnostics": {
+    "reaction_lithium_balance_residual_mol": -5.3824708633274515e-17,
+    "reaction_ec_balance_residual_mol": -2.1446874224478885e-18,
+    "post_reservoir_volume_candidate_residual_m3": 0.0,
+    "post_reservoir_lithium_candidate_residual_mol": 1.6543612251060553e-24,
+    "post_reservoir_ec_candidate_residual_mol": 0.0,
+    "solid_displacement_pore_residual_m3": 1.2301371748498258e-16,
+    "source_test_v_m3": -3.2381979020539794e-11,
+    "source_test_v2_pct": 0.0,
+    "source_ec_volume_consumed_m3": 2.1114048281566056e-10,
+    "conserved_ec_volume_consumed_m3": 2.1114048281566056e-10,
+    "source_ec_add_branch_mole_subtraction_mol": 2.1816163155317364e-07,
+    "conserved_ec_moles_consumed_mol": 3.166948894790169e-06,
+    "ec_mole_correction_vs_source_mol": 2.9487872632369953e-06,
+    "ec_volume_correction_vs_source_m3": 0.0,
+    "volume_needed_for_full_pore_m3": 9.608695773773454e-11,
+    "volume_added_from_reservoir_m3": 1.2023497634578971e-11,
+    "volume_squeezed_to_reservoir_m3": 0.0,
+    "jelly_roll_liquid_volume_after_mixing_m3": 4.156135134003133e-06,
+    "reservoir_volume_after_m3": 0.0,
+    "effective_wetted_fraction_after": 0.9999797740551908,
+    "lithium_added_from_reservoir_mol": 1.4445877222295328e-08,
+    "ec_added_from_reservoir_mol": 5.4445018170904244e-08,
+    "lithium_squeezed_to_reservoir_mol": 0.0,
+    "ec_squeezed_to_reservoir_mol": 0.0,
+    "reservoir_lithium_after_mol": -1.6543612251060553e-24,
+    "reservoir_ec_after_mol": 0.0,
+    "jelly_roll_lithium_after_mixing_mol": 0.004994568000000005,
+    "jelly_roll_ec_after_mixing_mol": 0.018810347836470637,
+    "expected_total_electrolyte_volume_after_m3": 4.156135134003133e-06,
+    "actual_total_electrolyte_volume_after_m3": 4.156135134003133e-06,
+    "reservoir_lithium_concentration_before_mol_m3": 1201.4704590409463,
+    "reservoir_ec_concentration_before_mol_m3": 4528.217979959769,
+    "jelly_roll_lithium_concentration_after_reaction_mol_m3": 1201.7337844247131,
+    "jelly_roll_ec_concentration_after_reaction_mol_m3": 4525.923051678953
+  },
+  "boundary_rejection_reasons": [
+    "negative_reservoir_state",
+    "nonzero_reservoir_amount_with_zero_volume"
+  ],
+  "failed_boundary_state_available": false,
+  "failed_batch_solver_completed": true,
+  "failed_batch_DFN_physical_state_gate_passed": true,
+  "failed_batch_boundary_accepted": false,
+  "failed_batch_accepted_checkpoint_created": false,
+  "accepted_checkpoints": [
+    {
+      "batch_index": 0,
+      "path": "rpt100_batch_0_state.pkl",
+      "sha256": "cdc1364e4e402ae0db7dd73087b2575595bf639e0e70dab9ef19e376badbc7a0",
+      "bytes": 8303654,
+      "serialization": "cloudpickle_trusted_local_pybamm_last_state",
+      "round_trip_verified": true,
+      "state_position": "completed_dfn_cycle_before_accepted_boundary_remap"
+    },
+    {
+      "batch_index": 1,
+      "path": "rpt100_batch_1_state.pkl",
+      "sha256": "39648224e6a06bc51a0f305378b099e95182cc23df4b356ff5a1e4db428296b8",
+      "bytes": 9325718,
+      "serialization": "cloudpickle_trusted_local_pybamm_last_state",
+      "round_trip_verified": true,
+      "state_position": "completed_dfn_cycle_before_accepted_boundary_remap"
+    },
+    {
+      "batch_index": 2,
+      "path": "rpt100_batch_2_state.pkl",
+      "sha256": "74f4e71ccc9747d90c52a76ac06086a96be9e0883742bdfd30e20a7da1e7f513",
+      "bytes": 9071432,
+      "serialization": "cloudpickle_trusted_local_pybamm_last_state",
+      "round_trip_verified": true,
+      "state_position": "completed_dfn_cycle_before_accepted_boundary_remap"
+    },
+    {
+      "batch_index": 3,
+      "path": "rpt100_batch_3_state.pkl",
+      "sha256": "76de093d0004af5e782c37541215aa295f332087c4b217c03f91c64f2caed599",
+      "bytes": 8936744,
+      "serialization": "cloudpickle_trusted_local_pybamm_last_state",
+      "round_trip_verified": true,
+      "state_position": "completed_dfn_cycle_before_accepted_boundary_remap"
+    },
+    {
+      "batch_index": 4,
+      "path": "rpt100_batch_4_state.pkl",
+      "sha256": "fcaf3e54ba75a333ed39af4bf94d265125437e152b1ef891127c164d04534484",
+      "bytes": 9226616,
+      "serialization": "cloudpickle_trusted_local_pybamm_last_state",
+      "round_trip_verified": true,
+      "state_position": "completed_dfn_cycle_before_accepted_boundary_remap"
+    }
+  ],
+  "checkpoint_SHAs_verified_without_additional_unpickling": true,
+  "trajectory_arrays": {
+    "rpt100_batch_0_step_0_time_s": {
+      "shape": [
+        1973
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": true
+    },
+    "rpt100_batch_0_step_0_terminal_voltage_v": {
+      "shape": [
+        1973
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_0_step_0_current_a": {
+      "shape": [
+        1973
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_0_step_0_discharge_capacity_ah": {
+      "shape": [
+        1973
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_0_step_0_throughput_capacity_ah": {
+      "shape": [
+        1973
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_0_step_1_time_s": {
+      "shape": [
+        139
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": true
+    },
+    "rpt100_batch_0_step_1_terminal_voltage_v": {
+      "shape": [
+        139
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_0_step_1_current_a": {
+      "shape": [
+        139
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_0_step_1_discharge_capacity_ah": {
+      "shape": [
+        139
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_0_step_1_throughput_capacity_ah": {
+      "shape": [
+        139
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_1_step_0_time_s": {
+      "shape": [
+        684
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": true
+    },
+    "rpt100_batch_1_step_0_terminal_voltage_v": {
+      "shape": [
+        684
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_1_step_0_current_a": {
+      "shape": [
+        684
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_1_step_0_discharge_capacity_ah": {
+      "shape": [
+        684
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_1_step_0_throughput_capacity_ah": {
+      "shape": [
+        684
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_1_step_1_time_s": {
+      "shape": [
+        380
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": true
+    },
+    "rpt100_batch_1_step_1_terminal_voltage_v": {
+      "shape": [
+        380
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_1_step_1_current_a": {
+      "shape": [
+        380
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_1_step_1_discharge_capacity_ah": {
+      "shape": [
+        380
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_1_step_1_throughput_capacity_ah": {
+      "shape": [
+        380
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_1_step_2_time_s": {
+      "shape": [
+        91
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": true
+    },
+    "rpt100_batch_1_step_2_terminal_voltage_v": {
+      "shape": [
+        91
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_1_step_2_current_a": {
+      "shape": [
+        91
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_1_step_2_discharge_capacity_ah": {
+      "shape": [
+        91
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_1_step_2_throughput_capacity_ah": {
+      "shape": [
+        91
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_1_step_3_time_s": {
+      "shape": [
+        451
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": true
+    },
+    "rpt100_batch_1_step_3_terminal_voltage_v": {
+      "shape": [
+        451
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_1_step_3_current_a": {
+      "shape": [
+        451
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_1_step_3_discharge_capacity_ah": {
+      "shape": [
+        451
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_1_step_3_throughput_capacity_ah": {
+      "shape": [
+        451
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_2_step_0_time_s": {
+      "shape": [
+        175
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": true
+    },
+    "rpt100_batch_2_step_0_terminal_voltage_v": {
+      "shape": [
+        175
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_2_step_0_current_a": {
+      "shape": [
+        175
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_2_step_0_discharge_capacity_ah": {
+      "shape": [
+        175
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_2_step_0_throughput_capacity_ah": {
+      "shape": [
+        175
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_2_step_1_time_s": {
+      "shape": [
+        442
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": true
+    },
+    "rpt100_batch_2_step_1_terminal_voltage_v": {
+      "shape": [
+        442
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_2_step_1_current_a": {
+      "shape": [
+        442
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_2_step_1_discharge_capacity_ah": {
+      "shape": [
+        442
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_2_step_1_throughput_capacity_ah": {
+      "shape": [
+        442
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_2_step_2_time_s": {
+      "shape": [
+        91
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": true
+    },
+    "rpt100_batch_2_step_2_terminal_voltage_v": {
+      "shape": [
+        91
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_2_step_2_current_a": {
+      "shape": [
+        91
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_2_step_2_discharge_capacity_ah": {
+      "shape": [
+        91
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_2_step_2_throughput_capacity_ah": {
+      "shape": [
+        91
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_2_step_3_time_s": {
+      "shape": [
+        364
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": true
+    },
+    "rpt100_batch_2_step_3_terminal_voltage_v": {
+      "shape": [
+        364
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_2_step_3_current_a": {
+      "shape": [
+        364
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_2_step_3_discharge_capacity_ah": {
+      "shape": [
+        364
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_2_step_3_throughput_capacity_ah": {
+      "shape": [
+        364
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_3_step_0_time_s": {
+      "shape": [
+        153
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": true
+    },
+    "rpt100_batch_3_step_0_terminal_voltage_v": {
+      "shape": [
+        153
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_3_step_0_current_a": {
+      "shape": [
+        153
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_3_step_0_discharge_capacity_ah": {
+      "shape": [
+        153
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_3_step_0_throughput_capacity_ah": {
+      "shape": [
+        153
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_3_step_1_time_s": {
+      "shape": [
+        361
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": true
+    },
+    "rpt100_batch_3_step_1_terminal_voltage_v": {
+      "shape": [
+        361
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_3_step_1_current_a": {
+      "shape": [
+        361
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_3_step_1_discharge_capacity_ah": {
+      "shape": [
+        361
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_3_step_1_throughput_capacity_ah": {
+      "shape": [
+        361
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_3_step_2_time_s": {
+      "shape": [
+        92
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": true
+    },
+    "rpt100_batch_3_step_2_terminal_voltage_v": {
+      "shape": [
+        92
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_3_step_2_current_a": {
+      "shape": [
+        92
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_3_step_2_discharge_capacity_ah": {
+      "shape": [
+        92
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_3_step_2_throughput_capacity_ah": {
+      "shape": [
+        92
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_3_step_3_time_s": {
+      "shape": [
+        318
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": true
+    },
+    "rpt100_batch_3_step_3_terminal_voltage_v": {
+      "shape": [
+        318
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_3_step_3_current_a": {
+      "shape": [
+        318
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_3_step_3_discharge_capacity_ah": {
+      "shape": [
+        318
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_3_step_3_throughput_capacity_ah": {
+      "shape": [
+        318
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_4_step_0_time_s": {
+      "shape": [
+        165
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": true
+    },
+    "rpt100_batch_4_step_0_terminal_voltage_v": {
+      "shape": [
+        165
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_4_step_0_current_a": {
+      "shape": [
+        165
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_4_step_0_discharge_capacity_ah": {
+      "shape": [
+        165
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_4_step_0_throughput_capacity_ah": {
+      "shape": [
+        165
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_4_step_1_time_s": {
+      "shape": [
+        357
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": true
+    },
+    "rpt100_batch_4_step_1_terminal_voltage_v": {
+      "shape": [
+        357
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_4_step_1_current_a": {
+      "shape": [
+        357
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_4_step_1_discharge_capacity_ah": {
+      "shape": [
+        357
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_4_step_1_throughput_capacity_ah": {
+      "shape": [
+        357
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_4_step_2_time_s": {
+      "shape": [
+        92
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": true
+    },
+    "rpt100_batch_4_step_2_terminal_voltage_v": {
+      "shape": [
+        92
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_4_step_2_current_a": {
+      "shape": [
+        92
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_4_step_2_discharge_capacity_ah": {
+      "shape": [
+        92
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_4_step_2_throughput_capacity_ah": {
+      "shape": [
+        92
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_4_step_3_time_s": {
+      "shape": [
+        417
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": true
+    },
+    "rpt100_batch_4_step_3_terminal_voltage_v": {
+      "shape": [
+        417
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_4_step_3_current_a": {
+      "shape": [
+        417
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_4_step_3_discharge_capacity_ah": {
+      "shape": [
+        417
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "rpt100_batch_4_step_3_throughput_capacity_ah": {
+      "shape": [
+        417
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    }
+  },
+  "exported_trajectory_scope": "Accepted batches0..4 only; rejected batch5 has endpoint summaries but no persisted accepted trajectory/checkpoint.",
+  "warnings": {
+    "count": 1,
+    "source": "scipy/interpolate/_interpolate.py:501",
+    "cause_established": false,
+    "raw_log_retained": "slurm_logs/mj1_uniform_atol_tail-39632.err"
+  },
+  "source_matched": false,
+  "conditioned_prefix_not_simulated": true,
+  "full_144_step_replay_complete": false,
+  "parameter_truth_available": false,
+  "verdict_emitted": false,
+  "rpt100_tail_complete": false,
+  "eligible_next_M": false,
+  "new_model_evaluations_or_solves_after_job": 0,
+  "original_run_outcome_modified": false
+}

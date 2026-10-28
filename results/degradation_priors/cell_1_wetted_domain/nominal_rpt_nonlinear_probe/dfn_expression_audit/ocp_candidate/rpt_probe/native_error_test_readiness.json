@@ -1,6 +1,6 @@
 {
   "kind": "cell_1_native_error_test_observer_readiness",
-  "status": "uniform_component_atol_tail_independent_execution_authorized_not_submitted",
+  "status": "uniform_component_atol39632_boundary_rejected_budget_closed",
   "method_approval": "explicit user approval call_01b7f0b8464b48dfa085111dad049027,2026-10-25 Asia/Shanghai",
   "contract": "configs/joule_mj1_7d_native_error_test.json",
   "source_verification": {
@@ -2952,7 +2952,7 @@
     "terminal_audit_sha256": "9f304ed755d386153fa0476d4f2af1edfb637c166635a12c642742110829eede"
   },
   "next_full_tail_scope_review": {
-    "status": "method_and_code_development_approved_numerical_budget_pending",
+    "status": "39632_executed_and_closed_boundary_rejection",
     "basis": "39627 fixed batch11 accepted; source review only, no new model/pickle/equation evaluation.",
     "recommended_scope": "Develop one uniform20batch74step RPT100 conditional tail from original registered draw942/7D mode/hidden-state anchors, rather than resuming a mixed scalar/component-atol prefix from39627. All newly integrated batches use original OCP/public IDAKLU/positive-current candidate/V_Li ledger and the same5jtot component atol. No M.",
     "gap": "Current component mapper hard-codes180/152/28 and other175 entries. Existing tail contains CV steps; cannot apply unchanged mapper blindly.",
@@ -2970,7 +2970,7 @@
       "Fake regressions and contract/entry preparation only; actual build/IC/integration requires a later independent budget."
     ],
     "method_approved": true,
-    "new_numerical_budget_approved": true,
+    "new_numerical_budget_approved": false,
     "source_sha256": {
       "/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/experiment/step/steps.py": "6d5ca0dcc226d569e218ad4b70d6499463043bd9a3afca3df498f98825fad3e8",
       "/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/experiment/step/base_step.py": "cff63e18b8d5010b45cede778cc856f7ea68887ed97dfadc10ac5496a3d384b5",
@@ -2996,13 +2996,46 @@
       "scope": "Develop the existing uniform20batch74step RPT100 conditioned-tail contract/runner using registered11D draw942/7D mode/hidden-state anchors. Each batch uses5negative jtot component atol1e-10; all other states including CV current keep original raw-coordinate1e-12. Reuse variable identity/scale and actual discretised size without state truncation/reordering; keep fixedbatch11 strict180 gate. Preserve original OCP/public IDAKLU36options/rtol/positive-current candidate/V_Li ledger/prior/physical gates. Preserve closed39394 snapshot,0M and no39627 state resume or mixed-prefix concatenation. Contract/minimal wiring/fake regressions only;0actual DFN construction/evaluation,pickle read,IC/integration/native compilation/training. ActualCV layout and fulltail need independent future numerical budget;no production switch or144step measured-source replay claim."
     },
     "method_approved": true,
-    "execution_approved": true,
-    "budget_consumed": false,
+    "execution_approved": false,
+    "budget_consumed": {
+      "slurm_job_id": "39632",
+      "state": "FAILED",
+      "exit_code": "1:0",
+      "termination_kind": "cycle_boundary_rejected",
+      "elapsed_seconds": 52,
+      "allocated_cpus": 4,
+      "allocated_cpu_seconds": 208,
+      "actual_CPU_seconds": null,
+      "peak_RSS_bytes": null,
+      "rpt_protocol_attempts": 1,
+      "rpt_batch_attempts": 6,
+      "accepted_batches": 5,
+      "completed_accepted_steps": 18,
+      "completed_steps_in_failed_batch": 4,
+      "completed_solver_named_events": 22,
+      "mapping_audits": 22,
+      "failed_batch_index": 5,
+      "last_accepted_batch_index": 4,
+      "failure_reasons": [
+        "negative_reservoir_state",
+        "nonzero_reservoir_amount_with_zero_volume"
+      ],
+      "m_cycle_attempts": 0,
+      "baseline_reruns": 0,
+      "private_activation": 0,
+      "native_compilations": 0,
+      "training": 0,
+      "retry_or_replacement": 0,
+      "unused_budget_reusable": false,
+      "execution_commit": "d73a5fe727718f415d14f8019c2d679665025fbe",
+      "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39632/terminal_audit.json",
+      "full_RPT_or_next_M_released": false
+    },
     "negative_jtot_atol_a_m2": 1e-10,
     "other_state_raw_coordinate_atol": 1e-12,
     "historical39394_snapshot_preserved": true,
     "historical39394_snapshot_canonical_sha256": "39840022c391077243e94e8935a7790019d4d8e4ec6d2246cc30ae49c7211c82",
-    "actual_CV_layout_verified": false,
+    "actual_CV_layout_verified": true,
     "scope": {
       "rpt_batches_planned": 20,
       "steps_planned": 74,
@@ -3139,5 +3172,23 @@
       "source": "Explicit user approval call_a713290b122445ab90264519a8627f11, 2026-10-28 Asia/Shanghai",
       "scope": "One independent CPUcompute/c10/4CPU/24h/no-requeue uniform component-atol RPT100 conditioned-tail run,max96 allocated core-hours. Start from the original registered11D draw942/7D mode/hidden-state/reservoir anchors;at most1attempt,20batches,74steps,0M. Includes existing factories,parameter processing/discretisation,initial inventory audits and each batch original calc_ic=true/integration. First actual CC/CV180/181 layout and identity verification;only5jtot atol1e-10,all other states including CV current retain original-coordinate1e-12. Preserve public IDAKLU36options,rtol1e-7,original OCP,positive-current candidate,V_Li ledger,prior/hidden state/mesh and1e-11m3/2e-9mol gates. Per-batch audits before acceptance;whole tail requires20batches74matching mapping records. No baseline rerun,39627 state resume,private activation,compilation or training. First exception stops;no state/time repair,tuning,retry,replacement,old-budget reuse or overwrite. Weights may affect NLS/IC/LTE;no accuracy-equivalence claim. Retain prefix-not-simulated/source_matched=false/not144step measured-replay qualification. Success only records nextM eligibility;no M101 or production switch."
     }
+  },
+  "uniform_component_atol_tail_execution": {
+    "slurm_job_id": "39632",
+    "state": "FAILED",
+    "status": "stopped_at_rpt_failure",
+    "execution_commit": "d73a5fe727718f415d14f8019c2d679665025fbe",
+    "accepted_batches": 5,
+    "accepted_steps": 18,
+    "solver_completed_steps": 22,
+    "actual_CV_layout": "First0.1C dischargeCV181/152/29,current180 retained1e-12; other unattempted CV operating points not verified.",
+    "failure_reasons": [
+      "negative_reservoir_state",
+      "nonzero_reservoir_amount_with_zero_volume"
+    ],
+    "run_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39632/run_audit.json",
+    "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39632/terminal_audit.json",
+    "budget_closed": true,
+    "terminal_audit_sha256": "a47978e3f82e4bd2d223d2fd073a6ce4703b65bad9a99c5a26f058f08398c189"
   }
 }

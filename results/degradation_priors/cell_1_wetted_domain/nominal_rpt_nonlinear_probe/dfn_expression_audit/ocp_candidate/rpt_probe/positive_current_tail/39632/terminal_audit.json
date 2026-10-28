@@ -1,0 +1,96 @@
+{
+  "kind": "uniform_component_atol_RPT100_tail_terminal_audit",
+  "job_id": "39632",
+  "execution_commit": "d73a5fe727718f415d14f8019c2d679665025fbe",
+  "execution_config_sha256": "8e3c94c9ece830afbadc62f1ec31fe651c1ef366da8d22a8bbd33fb7337000a7",
+  "authorization": {
+    "source": "Explicit user approval call_a713290b122445ab90264519a8627f11, 2026-10-28 Asia/Shanghai",
+    "scope": "One independent CPUcompute/c10/4CPU/24h/no-requeue uniform component-atol RPT100 conditioned-tail run,max96 allocated core-hours. Start from the original registered11D draw942/7D mode/hidden-state/reservoir anchors;at most1attempt,20batches,74steps,0M. Includes existing factories,parameter processing/discretisation,initial inventory audits and each batch original calc_ic=true/integration. First actual CC/CV180/181 layout and identity verification;only5jtot atol1e-10,all other states including CV current retain original-coordinate1e-12. Preserve public IDAKLU36options,rtol1e-7,original OCP,positive-current candidate,V_Li ledger,prior/hidden state/mesh and1e-11m3/2e-9mol gates. Per-batch audits before acceptance;whole tail requires20batches74matching mapping records. No baseline rerun,39627 state resume,private activation,compilation or training. First exception stops;no state/time repair,tuning,retry,replacement,old-budget reuse or overwrite. Weights may affect NLS/IC/LTE;no accuracy-equivalence claim. Retain prefix-not-simulated/source_matched=false/not144step measured-replay qualification. Success only records nextM eligibility;no M101 or production switch."
+  },
+  "slurm": {
+    "state": "FAILED",
+    "exit_code": "1:0",
+    "partition": "CPUcompute",
+    "node": "c10",
+    "elapsed_seconds": 52,
+    "allocated_cpus": 4,
+    "allocated_cpu_seconds": 208,
+    "actual_CPU_seconds": null,
+    "peak_RSS_bytes": null,
+    "requeue": 0,
+    "restarts": 0
+  },
+  "budget_closed": true,
+  "unused_budget_reusable": false,
+  "actual_counts": {
+    "slurm_job_id": "39632",
+    "state": "FAILED",
+    "exit_code": "1:0",
+    "termination_kind": "cycle_boundary_rejected",
+    "elapsed_seconds": 52,
+    "allocated_cpus": 4,
+    "allocated_cpu_seconds": 208,
+    "actual_CPU_seconds": null,
+    "peak_RSS_bytes": null,
+    "rpt_protocol_attempts": 1,
+    "rpt_batch_attempts": 6,
+    "accepted_batches": 5,
+    "completed_accepted_steps": 18,
+    "completed_steps_in_failed_batch": 4,
+    "completed_solver_named_events": 22,
+    "mapping_audits": 22,
+    "failed_batch_index": 5,
+    "last_accepted_batch_index": 4,
+    "failure_reasons": [
+      "negative_reservoir_state",
+      "nonzero_reservoir_amount_with_zero_volume"
+    ],
+    "m_cycle_attempts": 0,
+    "baseline_reruns": 0,
+    "private_activation": 0,
+    "native_compilations": 0,
+    "training": 0,
+    "retry_or_replacement": 0,
+    "unused_budget_reusable": false,
+    "execution_commit": "d73a5fe727718f415d14f8019c2d679665025fbe",
+    "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39632/terminal_audit.json",
+    "full_RPT_or_next_M_released": false
+  },
+  "failed_batch_solver_traceback": null,
+  "failure_is_boundary_rejection_not_solver_exception": true,
+  "sha256": {
+    "summary.json": "40d2df82113dc68f61191da57b70146871fd0fec33b3bed1dd72347c29e6412a",
+    "source_manifest.json": "5acbbdfe56a2cf5616a1835f1cb571a71b67d0cc266780c57eabbc12f538b9ae",
+    "run_audit.json": "4ef55a0331f5a27800d03f284dc0a4b7df33b6add7efaeb897b3181d84745e3e"
+  },
+  "retention": {
+    "selected_reports": [
+      "README.md",
+      "execution_claim.json",
+      "source_manifest.json",
+      "run_audit.json",
+      "terminal_audit.json"
+    ],
+    "local_only": [
+      "summary.json",
+      "trajectories.npz",
+      "five_accepted_state_pickles",
+      "slurm_logs/mj1_uniform_atol_tail-39632.out",
+      "slurm_logs/mj1_uniform_atol_tail-39632.err"
+    ],
+    "state_pickle_bytes": 44864164,
+    "summary_bytes": 909902,
+    "trajectory_bytes": 170022,
+    "new_extra_numeric_work_after_job": false,
+    "raw_arrays_copied_or_removed": false
+  },
+  "closeout_verification": {
+    "closed_CLI_return_code": 1,
+    "closed_CLI_output_created": false,
+    "closed_CLI_reason": "positive-current RPT tail execution_approved must be true",
+    "closed_CLI_model_or_solver_calls": 0,
+    "documentation_tests_passed": 3,
+    "diff_check_passed": true,
+    "no_extra_DFN_or_solver_calls_after_job": true
+  }
+}
