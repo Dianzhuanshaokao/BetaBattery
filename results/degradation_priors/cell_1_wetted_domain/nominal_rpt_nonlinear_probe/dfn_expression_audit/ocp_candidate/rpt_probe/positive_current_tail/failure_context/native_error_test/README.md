@@ -59,4 +59,6 @@ C-only入口拟议预算为CPUcompute/c10/4CPU/4h/no-requeue（最多16分配核
 
 39626的本点g闭合与39486的LTE权重是不同证据，不据任一直接指定容差。只读评审建议下一步研究仅负极5个辅助jtot的物理单位分量atol，保持其他175个状态、rtol、方程/代数求解/物理门；阈值及执行均未批准，不继续枚举非线性常数。该候选仅指向数值误差预算，不能替代电压/容量/R、命名事件、库存与电流闭合的后续验证。
 
-PyBaMM26.4.3的IDAKLU支持数组atol，原5个jtot的scale=1/reference=0，原坐标对应A/m²；现有静态残差不能决定可接受的电流误差。全局`suppress_algebraic_error`则会排除全部28个代数状态的LTE，而非只5个；[SUNDIALS7.3.0官方接口说明](https://sundials.readthedocs.io/en/v7.3.0/idas/Usage/SIM.html#IDASetSuppressAlg)对index-1 DAE一般不建议该选项。本次未改变任何solver设置或增加求解，后续方法须先按根AGENTS §7确认。
+PyBaMM26.4.3的IDAKLU支持数组atol，原5个jtot的scale=1/reference=0，原坐标对应A/m²；现有静态残差不能决定可接受的电流误差。全局`suppress_algebraic_error`则会排除全部28个代数状态的LTE，而非只5个；[SUNDIALS7.3.0官方接口说明](https://sundials.readthedocs.io/en/v7.3.0/idas/Usage/SIM.html)对index-1 DAE一般不建议该选项。本次未改变任何solver设置或增加求解，后续方法须先按根AGENTS §7确认。
+
+安装版26.4.3会在首次set_up前读取model.atol/self.atol，支持ndarray，未发现按变量名接口或自动scale换算；故若方法获批，只需复用现有数组路径并核验jtot身份/坐标。保留0.6.0源码Options.cpp→IDAKLUSolverOpenMP.inl亦确认全局选项转交IDASetSuppressAlg，但不据此宣称wheel二进制等价。源码登记见[准备记录](../../../native_error_test_readiness.json)的next_method_readonly_review；无阈值/执行批准。

@@ -2691,5 +2691,36 @@
       "formal_code_unchanged": true,
       "new_model_evaluations_after_job": 0
     }
+  },
+  "next_method_readonly_review": {
+    "status": "method_development_pending_user_confirmation",
+    "candidate": "Physically motivated component atol for only five negative auxiliary jtot states; no value frozen and no setting changed.",
+    "source_provenance": {
+      "installed_idaklu_solver": {
+        "path": "/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/idaklu_solver.py",
+        "sha256": "3bd68db698f1c7f8bb0ff52ee90b1443a914afb48ae26ce7b762d70344e0201d"
+      },
+      "installed_base_solver": {
+        "path": "/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/base_solver.py",
+        "sha256": "465139140411ff61fc9cae08ce004bd605b0308f53dd94a0d7a73efc8d2b4700"
+      },
+      "retained_0p6_options": {
+        "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/source/src/pybammsolvers/idaklu_source/Options.cpp",
+        "sha256": "8034f18f535dbdd29fd880ae753d47dee0f291fddfff281c5ac7275ad6d56c1c"
+      },
+      "retained_0p6_idaklu_solver": {
+        "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/source/src/pybammsolvers/idaklu_source/IDAKLUSolverOpenMP.inl",
+        "sha256": "92d1ee99b94284c731d63a7ad9e159266aa81a7c01da354407a00f2791cbbcdc"
+      }
+    },
+    "verified_interface": "IDAKLUSolver.set_up uses model.atol or self.atol; ndarray is passed without variable-scale conversion and must precede solver setup. No set_atol_by_variable API found in installed26.4.3.",
+    "captured_coordinate_evidence": "39626 full layout, negative jtot152:157, scale1 reference0, A/m2; future mapping must use verified identity/ranges, not merely a hard-coded slice.",
+    "global_suppression_review": "Retained0.6.0 source passes suppress_algebraic_error to IDASetSuppressAlg. Would exclude28algebraic states, not only5jtot. This does not establish retained build/wheel binary equivalence.",
+    "official_reference": "https://sundials.readthedocs.io/en/v7.3.0/idas/Usage/SIM.html",
+    "official_guidance": "Algebraic error suppression generally discouraged for index1 DAE; no index proof from this static audit.",
+    "scope_unchanged": true,
+    "new_DFN_or_solver_calls": 0,
+    "numerical_threshold_approved": false,
+    "new_execution_budget_approved": false
   }
 }
