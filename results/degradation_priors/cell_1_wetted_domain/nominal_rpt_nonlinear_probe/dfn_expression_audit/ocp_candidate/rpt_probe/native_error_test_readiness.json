@@ -1,6 +1,6 @@
 {
   "kind": "cell_1_native_error_test_observer_readiness",
-  "status": "corrected_trial39486_closed_current_closure_static_entry_ready_unapproved",
+  "status": "static39603_failed_alias_checker_fixed_new_independent_budget_pending",
   "method_approval": "explicit user approval call_01b7f0b8464b48dfa085111dad049027,2026-10-25 Asia/Shanghai",
   "contract": "configs/joule_mj1_7d_native_error_test.json",
   "source_verification": {
@@ -640,12 +640,12 @@
   },
   "last_RPT_capture_terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39303/terminal_audit.json",
   "next_method_decision": {
-    "status": "current_closure_method_and_static_budget_pending",
-    "basis": "Same-call corrected trial now captured;itsy differs28entries/yp103entries from returned row. Local negativejtot LTE dominates but exact-pointg/terms/Jac not evaluated.",
-    "code_scope": "Reuse existing static library/CLI for explicit trialpoint;endingbatch10acceptedboundaryJSON ->one candidate batch11fourstepgraph/REST2. Exact180/152/28 andlayout match precedes g eval. No model solve/privateactivation/pickle; noRHS/M/F becauseruntimeMfingerprint is absent and this task targets algebraic current closure.",
-    "actual_method_and_numeric_budget_approved": false,
-    "code_commit": "e072c70",
-    "library_commit": "b038a39"
+    "status": "same_approved_static_method_alias_checker_fix_ready_new_budget_required",
+    "method_approval_source": "call_83afa2735ab24ce8a097d75d3758cfa9",
+    "scope_change": false,
+    "cause": "Falseextraone-label-per-stateassumption;PyBaMMparentandchildaliasesvalidandall24metadataentriesmatchedcapturebeforetheerror.",
+    "fix": "Keepfullnamespace/order/scale/referenceand152/28/180checks;requireunioncoverageall180insteadlabelnonoverlap;stateandphysicsunchanged.",
+    "actual_model_or_g_evaluation_after_fix": 0
   },
   "nonlinear_diagnostic_readiness": {
     "date": "2026-10-26 Asia/Shanghai",
@@ -2341,10 +2341,10 @@
     "extra_equation_or_residual_evaluations": 0
   },
   "negative_current_trial_closure_readiness": {
-    "code_commit": "e072c70",
+    "code_commit": "cfcd4d0",
     "library_commit": "b038a39",
     "contract_block": "positive_current_candidate.corrected_trial_observer.current_closure_audit",
-    "method_approved": false,
+    "method_approved": true,
     "execution_approved": false,
     "budget_consumed": false,
     "input_sha256": {
@@ -2442,7 +2442,7 @@
       }
     },
     "source_sha256": {
-      "scripts/joule_mj1_7d_failure_equations.py": "abf366bdaa6b945288828f4782174b7407d10e6f6d21d8a722284c87e19771bc",
+      "scripts/joule_mj1_7d_failure_equations.py": "225858db01ecb21ff733b5d1e81508b7ec933eeaec6e9b7ff4945cf768ab86a8",
       "slurm/joule_mj1_7d_failure_equations.sbatch": "b48e83f59cc1d2a55053cf39385b63e6d3af90403c9ad99248b99d8eecd94cb1",
       "src/degradation/joule_mj1_failure_equations.py": "0fad92dc81c388467d9ddffa571c5f1a273a1ad3ce877eafc9a2be58e532e9a9",
       "src/degradation/joule_mj1_idaklu_diagnostic.py": "b28f8a36bd9fe9011fb0fe4e29242f4e81dc9a80272be1e12e137ded8bc21432",
@@ -2579,6 +2579,58 @@
       "retry_or_replacement": 0,
       "first_exception_stops": true
     },
-    "retention": "Reuse existingstaticlibrary/CLI/Slurm andsameauditresultroot,retainactivecomponenttests;no newnumericalrunfolder/array.39486rawsummary/rawCtrial/NPZ/logskeptlocal,compactreports/contextselected;no unknowncache/userfilecleanup."
+    "retention": "Reuse existingstaticlibrary/CLI/Slurm andsameauditresultroot,retainactivecomponenttests;no newnumericalrunfolder/array.39486rawsummary/rawCtrial/NPZ/logskeptlocal,compactreports/contextselected;no unknowncache/userfilecleanup.",
+    "new_independent_budget_required": true,
+    "current_alias_fix_verification": {
+      "CLI_passed": 135,
+      "library_passed": 59,
+      "documentation_passed": 3,
+      "combined_passed": 197,
+      "actual_model_reconstruction_after_fix": 0,
+      "point_evaluations_after_fix": 0,
+      "actual_source_metadata_preflight": {
+        "inputs": 23,
+        "sources": 22,
+        "source_batch": 10,
+        "target_batch": 11,
+        "step_start_time_s": 2015.323380668337,
+        "trial_time_s": 2929.809829525303,
+        "private_activation": 0,
+        "DFN_or_point_evaluations": 0,
+        "pickle_reads": 0
+      },
+      "closed_CLI_exit_code": 1,
+      "closed_CLI_reason": "execution_approved requires a separate static budget",
+      "output_created": false
+    }
+  },
+  "negative_current_trial_static_execution": {
+    "slurm_job_id": "39603",
+    "execution_commit": "7a56d1ed9146e6858eb3cfa7e48128439a382470",
+    "state": "FAILED",
+    "budget_closed": true,
+    "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/failure_context/native_error_test/39603/terminal_audit.json",
+    "terminal_audit_sha256": "f028739d409d7fd9f567484d13bd40aea4b3fe2341cebcf9493d7f6139cacd25",
+    "reconstruction_attempts": 1,
+    "selected_step_evaluations": 0,
+    "partition_and_full_layout_comparison_passed_before_error": true,
+    "full_metadata_gate_passed": false,
+    "g_values_available": false
+  },
+  "negative_current_alias_fix": {
+    "source_sha256": "225858db01ecb21ff733b5d1e81508b7ec933eeaec6e9b7ff4945cf768ab86a8",
+    "evidence": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/failure_context/native_error_test/39603/metadata_alias_audit.json",
+    "tests": {
+      "RED": "matchingparent/childaliasmetadataincorrectlyrejected",
+      "targeted_passed": 10,
+      "full_CLI_passed": 135,
+      "lib_plus_CLI_plus_docs_passed": 197
+    },
+    "target_environment": "pp Python3.11/PyBaMM26.4.3/pybammsolvers0.6.0",
+    "non_target_environment": "basePythonhas26.6.2.0/0.8.2andfailedtwoexistingversiongates;notusedforprojectverification",
+    "scope_limits_vs_actual_counts": "Original39603manifest.scopeisapprovedlimits;summaryactualpoint0.Newrunsusescope_limitsandactual_budget_counters.Historicalmanifestunchanged.",
+    "actual_reconstruction_after_fix": 0,
+    "old_budget_reusable": false,
+    "code_commit": "cfcd4d0"
   }
 }

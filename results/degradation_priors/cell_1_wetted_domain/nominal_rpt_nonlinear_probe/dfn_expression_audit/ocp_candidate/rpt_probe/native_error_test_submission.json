@@ -908,6 +908,85 @@
       "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/failure_context/native_error_test/39486/terminal_audit.json",
       "budget_closed": true,
       "terminal_state": "FAILED1:0"
+    },
+    {
+      "kind": "negative_current_trial_static_audit_submission",
+      "slurm_job_id": "39603",
+      "execution_commit": "7a56d1ed9146e6858eb3cfa7e48128439a382470",
+      "method_authorization": {
+        "source": "Explicit user approval call_83afa2735ab24ce8a097d75d3758cfa9,2026-10-28 Asia/Shanghai",
+        "scope": "One independent CPUcompute/c10/4CPU/1h/no-requeue saved-trial static current audit,max4 allocated core-hours. Reconstruct original batch11fourstepgraph once from39394acceptedbatch10endingboundary,including existingfactories/parameterprocessing/discretisation;selectREST2savedtrial only. Exact180/152/28,fullcoordinates andequationrowmapping beforeSymbol/CasADig;reportnegative5grows,18current/filmvariables and5x180rawscaledADJac. Preservephysics/prior/OCP/mesh. No pickle,stateperturbation/projection/truncation/reorder/continuation;0integration/IC/algebraicsolve/IDASolve/privateactivation/compilation/training. NoRHS,massmatrix/fullDAEF/nativeweightedresidualaudit or runtimeMfingerprintequality claim. Firstexceptionstops,no statefix/tuning/retry/historicalbudgetreuse;descriptiveonly,no physicalpass orRPT/M/productionrelease."
+      },
+      "authorization": {
+        "source": "Explicit user approval call_83afa2735ab24ce8a097d75d3758cfa9,2026-10-28 Asia/Shanghai",
+        "scope": "One independent CPUcompute/c10/4CPU/1h/no-requeue saved-trial static current audit,max4 allocated core-hours. Reconstruct original batch11fourstepgraph once from39394acceptedbatch10endingboundary,including existingfactories/parameterprocessing/discretisation;selectREST2savedtrial only. Exact180/152/28,fullcoordinates andequationrowmapping beforeSymbol/CasADig;reportnegative5grows,18current/filmvariables and5x180rawscaledADJac. Preservephysics/prior/OCP/mesh. No pickle,stateperturbation/projection/truncation/reorder/continuation;0integration/IC/algebraicsolve/IDASolve/privateactivation/compilation/training. NoRHS,massmatrix/fullDAEF/nativeweightedresidualaudit or runtimeMfingerprintequality claim. Firstexceptionstops,no statefix/tuning/retry/historicalbudgetreuse;descriptiveonly,no physicalpass orRPT/M/productionrelease."
+      },
+      "submission_attempted": true,
+      "sbatch_returncode": 0,
+      "output_dir": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/failure_context/native_error_test/39603",
+      "sha256": {
+        "configs/joule_mj1_7d_native_error_test.json": "c95a6e1b8f965e1cc61a5e81c578df51fba5b08298da95dbb98408031f35fa3e",
+        "scripts/joule_mj1_7d_failure_equations.py": "abf366bdaa6b945288828f4782174b7407d10e6f6d21d8a722284c87e19771bc",
+        "slurm/joule_mj1_7d_failure_equations.sbatch": "b48e83f59cc1d2a55053cf39385b63e6d3af90403c9ad99248b99d8eecd94cb1",
+        "src/degradation/joule_mj1_failure_equations.py": "0fad92dc81c388467d9ddffa571c5f1a273a1ad3ce877eafc9a2be58e532e9a9",
+        "src/degradation/joule_mj1_idaklu_diagnostic.py": "b28f8a36bd9fe9011fb0fe4e29242f4e81dc9a80272be1e12e137ded8bc21432",
+        "src/degradation/joule_mj1_checkpoint.py": "1e17f430a40e12d8ca85b64be2567335944cc7df963db3c3766d8616f55b5a2c",
+        "src/degradation/joule_mj1_state_transfer.py": "ef17842c541936f4b8972370c7edd7a30c24dd8ce872380203c48b99c2339044",
+        "src/degradation/joule_mj1_11d_input.py": "cd59f0adf5baa0db4065b02b16190fd600677fe5a108535ecfefde3a6b38ef46",
+        "src/degradation/joule_mj1_7d_fixed_parameters.py": "f499bb41b4c40f63425a64ccf632dd4ef2bfeb7cb2d90a32cbb63e2c8e65e6e4",
+        "src/degradation/joule_mj1_7d_forward.py": "0d19b08f8f1bf7d22b3b95c28ff75f3c5da16bc7eab5df83a1918476a7508965",
+        "src/degradation/joule_mj1_dryout.py": "fb1c73a200497ea0ff5bd985470ee5fcef2987db36fc8898dce025fb167aae06",
+        "src/degradation/joule_mj1_dryout_observables.py": "953853ec8963a6b62eca0483c293ba798e1b8d55f63243a61fd2b0d16cbfc6bf",
+        "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
+        "src/degradation/joule_mj1_dryout_bridge.py": "545d4d5ac3bd64a1cc90ad512731184184c8a8cb4ec76082fe60e81051dcb581",
+        "src/degradation/joule_mj1_wetted_domain.py": "ebe81f9033079c8c003f44d3a3e5444ef1d20c1fab42acab91016e2575efab12",
+        "src/degradation/joule_mj1_wetted_domain_boundary.py": "9294e9d3c823a6b40d334e88afccf57cf03cbca0e847686e44fda454cee0332b",
+        "src/degradation/joule_mj1_wetted_domain_forward.py": "582df8b7b475ad48b18c0c23f9c11caef8c87acc510abc93d4a7c1ddd3f8e8ba",
+        "src/degradation/joule_mj1_spatial_average.py": "98974e4f34d80d6a7c0a1f861b69c847123b5fb5374fcbf46dcfd199b24a4336",
+        "src/degradation/li2025_7d_parameters.py": "6d0632297fb11bf78b73b9ddfc4855fadb9f33fd4c2ab7809480a576f190bae6",
+        "src/calibration/sbi_0p1c_observation.py": "e86ef5b3bd10cdb8c0c1ce2b6278ea5b916e860220a6df9102feb9cad82b1331",
+        "src/calibration/sbi_0p1c_prior.py": "3e8def8c4df6d3fcdf0b7853019b1e0e9243abf62bf872098feb63c687f8425f",
+        "configs/cell_specs/__init__.py": "459059f25a0889ace1c114540c9928b2b3f470ef295558186e779d443e022479",
+        "configs/cell_specs/lg_mj1_spec.py": "4050711abdc0eb02070724551bfe65c72e0468b01c6e60bd84386a21ece49e4e"
+      },
+      "execution_git_blobs_matched": true,
+      "resources": {
+        "partition": "CPUcompute",
+        "node": "c10",
+        "cpus": 4,
+        "time_limit": "01:00:00",
+        "requeue": false
+      },
+      "approved_scope_limits": {
+        "reconstruction_attempts": 1,
+        "selected_step_evaluations": 1,
+        "saved_rows": 1,
+        "state_count": 180,
+        "removed_states": 0,
+        "ode_integrations": 0,
+        "algebraic_solves": 0,
+        "ic_solves": 0,
+        "native_solver_calls": 0,
+        "private_runtime_imports": 0,
+        "pickle_reads": 0,
+        "integrations": 0,
+        "training": 0,
+        "rpt_batch_attempts": 0,
+        "m_cycle_attempts": 0,
+        "rhs_evaluations": 0,
+        "mass_matrix_evaluations": 0,
+        "full_dae_F_evaluations": 0,
+        "native_weighted_residual_evaluations": 0,
+        "state_perturbations": 0,
+        "state_projections": 0,
+        "state_truncations": 0,
+        "state_reorderings": 0
+      },
+      "initial_observed_state": "terminalFAILED1:0_after9s_beforeg_eval",
+      "budget_closed": true,
+      "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/failure_context/native_error_test/39603/terminal_audit.json",
+      "actual_reconstruction_attempts": 1,
+      "actual_selected_step_evaluations": 0
     }
   ]
 }
