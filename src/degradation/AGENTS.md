@@ -166,3 +166,5 @@ PyBaMM `y_slices` 可同时包含拼接父变量及分区子变量的合法别�
 39640仅完成RPT100条件tail并取得M101技术资格，跨作业通用checkpoint loader仍只返回单批provenance。消费末批19时必须另核验全段聚合资格/20批74步/源state与结束boundary身份，不覆盖原单批provenance或重复remap；M101接续方法开发已批准，新的数值预算仍未批准。
 
 `validate_completed_rpt_tail`只消费JSON元数据，核验20/74与全部事件/物理/边界/库存/分量容差和源身份；`load_completed_rpt_checkpoint`在此门后复用原batch19加载器，再核验原生行数与最后CV audit一致。返回对象采用聚合provenance但不修改原record的单批provenance，不改Y或提前remap；新M101实验入口及source contract不能改变默认production或授权本身。开发检查只用fake pickle与真实JSON，实际加载和M积分另批。
+
+39681实际验证了full-tail消费门→一次状态映射→M101六步与6条分量审计，原门均通过；0M102。该结果只覆盖固定源/候选，不将通用loader存在视为M102–M200或RPT200已验收。RPT200按现有_incoming_state要求completed M200，计划38批144步；新编排与数值范围须独立确认，旧M199/Casadi入口不默认沿用。

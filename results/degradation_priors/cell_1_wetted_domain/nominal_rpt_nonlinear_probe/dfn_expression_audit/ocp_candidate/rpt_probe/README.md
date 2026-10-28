@@ -363,3 +363,7 @@ bridge/boundary要求显式模型V_Li；forward与旧transport调用者均传入
 ## 完成RPT后的M101入口开发就绪（未执行）
 
 `c7b9a24/8799678`提供显式full-tail消费门与同一pilot的`--post-rpt-m101`，98项相关检查和真实JSON/15源SHA检查通过。仅39640聚合资格被消费，末批记录不升级，不重复remap；M101仍0实际尝试/预算未批，production未改。[入口、来源与限制](positive_current_tail/README.md)。
+
+## 39681：已完成条件RPT后的M101验证
+
+[39681](positive_current_tail/39681/README.md)在`d84294b`独立预算下从39640完整tail接入M101，6事件/6映射与原接受门通过；0RPT回放、0M102，预算关闭。固定候选技术链与7D识别/未来RPT仍分开，原条件前缀/source_matched=false资格保留，下一首个RPT200需先完成M200。

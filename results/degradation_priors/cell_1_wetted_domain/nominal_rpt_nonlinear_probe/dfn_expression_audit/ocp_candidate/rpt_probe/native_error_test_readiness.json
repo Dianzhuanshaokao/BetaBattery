@@ -1,6 +1,6 @@
 {
   "kind": "cell_1_native_error_test_observer_readiness",
-  "status": "post_RPT_M101_independent_execution_authorized_not_submitted",
+  "status": "conditioned_RPT100_to_M101_chain39640_39681_completed_budget_closed",
   "method_approval": "explicit user approval call_01b7f0b8464b48dfa085111dad049027,2026-10-25 Asia/Shanghai",
   "contract": "configs/joule_mj1_7d_native_error_test.json",
   "source_verification": {
@@ -3289,11 +3289,11 @@
     }
   ],
   "next_M101_handoff_review": {
-    "status": "method_and_code_development_approved_numerical_budget_pending",
+    "status": "M101_executed_and_closed",
     "source_job_id": "39640",
     "actual_M_attempts": 0,
     "method_approved": true,
-    "new_numerical_budget_approved": true,
+    "new_numerical_budget_approved": false,
     "verified_facts": [
       "load_coupled_checkpoint supports accepted technical RPT batch state and accepted ending boundary/handoff; its batch provenance intentionally remains single-batch.",
       "M101 _m_cycle_start_provenance requires aggregate rpt100_two_mode_protocol_complete,20/74,nextM101,conditioned-tail and prefix/source qualifications.",
@@ -3320,8 +3320,37 @@
       "source": "Explicit user approval call_0d01e3ac9bbb4b5e92803c889e3f77f8, 2026-10-28 Asia/Shanghai",
       "scope": "Develop an explicit completed-RPT checkpoint consumer gate and thin experimental M101 entry. Verify source39640 full20batch74step events,physical/boundary/inventory/component-atol audits,bind accepted batch19 state/ending boundary/handoff to validated aggregate full-tail provenance,retain the original individual-batch record and avoid duplicate remap. Reuse registered6step M with3CV controls,positive-current candidate/public IDAKLU36options/rtol1e-7,5jtot atol1e-10 and all other raw1e-12;preserve original OCP/prior/hidden state/V_Li/physical gates and production defaults. Contract/minimal loader/entry/fake regressions only;no real pickle read,actual DFN construction/evaluation,IC/integration,compilation or training. ActualM101 mapping/6step execution needs separate numerical budget;0RPT rerun/no old unusedM budget reuse."
     },
-    "execution_approved": true,
-    "budget_consumed": false,
+    "execution_approved": false,
+    "budget_consumed": {
+      "slurm_job_id": "39681",
+      "state": "COMPLETED",
+      "exit_code": "0:0",
+      "termination_kind": "completed_m101_technical_cycle",
+      "elapsed_seconds": 42,
+      "allocated_cpus": 4,
+      "allocated_cpu_seconds": 168,
+      "actual_CPU_seconds": null,
+      "peak_RSS_bytes": null,
+      "m_cycle_attempts": 1,
+      "m101_completed_named_steps": 6,
+      "mapping_audits": 6,
+      "accepted_M101_cycles": 1,
+      "rpt_protocol_attempts": 0,
+      "rpt_batch_attempts": 0,
+      "m102_attempts": 0,
+      "M102_execution_authorized": false,
+      "private_activation": 0,
+      "native_compilations": 0,
+      "training": 0,
+      "retry_or_replacement": 0,
+      "historical_budget_reused": false,
+      "unused_budget_reusable": false,
+      "execution_commit": "d84294b88fe4ff3ab51d1686bceb849d4fbad48c",
+      "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39681/terminal_audit.json",
+      "whole_cell_Li_residual_mol": -6.492029136495603e-14,
+      "solid_displacement_pore_residual_m3": -3.182721498581301e-13,
+      "production_solver_switched": false
+    },
     "source_job_id": "39640",
     "source_completed_tail_canonical_sha256": "75d680b3309a4a3f079254358cb86b4cd29cd0f9f61873a2ab932ade6362c59d",
     "source_execution_config_sha256": "8c289d0f03f35a4c016da62c2e0234b5626140a2479ffbb3da9ad846975b59c7",
@@ -3399,7 +3428,7 @@
       "output_created": false,
       "message": "ValueError: post-RPT M101 execution_approved requires a separate numerical authorization"
     },
-    "status": "code_and_source_JSON_checks_ready_independent_M_budget_pending",
+    "status": "actual_six_step_M101_accepted_execution_closed",
     "retention": {
       "formal_sources": [
         "src/degradation/joule_mj1_checkpoint.py",
@@ -3421,5 +3450,49 @@
       "source": "Explicit user approval call_536fac6285ae4ca6ab080eaac90e87a1, 2026-10-28 Asia/Shanghai",
       "scope": "One independent CPUcompute/c10/4CPU/24h/no-requeue post-RPT M101 verification,max96 allocated core-hours. From SHA-bound39640 accepted batch19 state/ending boundary and aggregate completed-RPT provenance,attempt at most1M101 cycle/6registered steps including3CV,0RPT replay. Includes source checkpoint read,existing factories/processing/discretisation,one state remap/initial inventory audit,original calc_ic=true/IC and6step integration. Preserve originalOCP/positive-current candidate/publicIDAKLU36options/rtol1e-7,5jtot atol1e-10/all other raw1e-12,V_Li ledger/prior/hidden state/mesh and1e-11m3/2e-9mol gates. Save M101 accepted state only after6events/6mapping audits/original physical gates. First exception stops;no tuning,state/time repair,clipping,retry/replacement,private activation/compilation/training,historical budget reuse,M102 or production switch. Retain prefix-not-simulated/source_matched=false/not144step replay/no accuracy-equivalence qualifications;no7Dposterior completion claim."
     }
+  },
+  "M101_continuation_execution": {
+    "slurm_job_id": "39681",
+    "state": "COMPLETED",
+    "status": "completed_m101_technical_cycle",
+    "execution_commit": "d84294b88fe4ff3ab51d1686bceb849d4fbad48c",
+    "six_events_and_audits_passed": true,
+    "physical_and_boundary_gates_passed": true,
+    "run_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39681/run_audit.json",
+    "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39681/terminal_audit.json",
+    "budget_closed": true,
+    "M102_authorized": false,
+    "terminal_audit_sha256": "1f31dda3e94a2b8b9375e7ec7f294a612c266db32042b69758dec21e5f5ee679"
+  },
+  "next_future_RPT200_scope_review": {
+    "status": "method_and_code_development_pending_confirmation",
+    "method_approved": false,
+    "new_numerical_budget_approved": false,
+    "source_M101_job": "39681",
+    "verified_incoming_contract": {
+      "M199_rejected_for_RPT200": true,
+      "M200_accepted_as_metadata_for_RPT200": true,
+      "no_native_state_loaded": true
+    },
+    "first_M_cycle": 102,
+    "last_M_cycle": 200,
+    "M_cycles_planned": 99,
+    "RPT_cycle": 200,
+    "RPT_batches_planned": 38,
+    "RPT_steps_planned": 144,
+    "real_nominal_plan_JSON_reference_verified": true,
+    "old_M199_endpoints_are_not_RPT200_entry": true,
+    "recommended_scope": "A bounded same-candidate/publicIDAKLU/component-atol M102..200 plus complete RPT200 stage,using current coupled boundary loop and existingRPT planner,first failure stops;noM201/training/production switch.",
+    "code_gaps": [
+      "Explicit acceptedM101 source qualification before checkpoint decode;verify source39681,6events/gates/atol and source chain.",
+      "Existing coupled_continue is closedM153..199/Casadi/no currentcandidate;reuse loop pattern without inheriting its authorization or defaults.",
+      "Extend one stable entry/authority sub-contract for99M then38batch144stepRPT200;preserve all events/mapping/physical/source qualifications."
+    ],
+    "science_still_unresolved": [
+      "Qualified capacity/R likelihood and error scales",
+      "11D posterior/100cycle hidden-state uncertainty propagation or conditioning",
+      "Cross-cell sharing and7Dposterior training;LLI/LAM missing masks remain"
+    ],
+    "extra_real_pickle_or_DFN_or_solver_calls": 0
   }
 }

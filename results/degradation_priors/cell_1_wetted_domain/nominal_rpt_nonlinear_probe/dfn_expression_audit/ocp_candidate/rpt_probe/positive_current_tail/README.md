@@ -1,6 +1,6 @@
 # 统一候选设置的RPT100条件尾段
 
-当前39640已完成统一RPT100条件尾段20批/74步并关闭预算；M101仅取得技术资格，尚未执行，7D posterior与完整144步来源重放未完成。
+当前39640条件RPT100的20批/74步与39681跨作业M101六步均已接受并关闭预算；只建立固定候选技术链，尚无M102+或7D posterior。
 
 本入口计划从已登记的RPT100参数锚点开始，执行现有20批/74步计划，不读取39393检查点续跑。每个被积分批次统一使用正极辅助电流消元候选、原安装版IDAKLU及金属锂体积账；原11D/7D/prior/隐态假设/OCP/36选项/网格/物理门保持；当前已批准开发只更改5个jtot分量atol为1e−10，其余原坐标atol仍1e−12。此前未模拟的RPT准备前缀继续明确标注，不能称为完整144步实测协议重放。
 
@@ -41,3 +41,7 @@
 方法开发`call_0d01e3ac9bbb4b5e92803c889e3f77f8`已获批准，独立子合同`positive_current_candidate.m101_continuation`不复用任何历史M预算。完整20/74资格核验后，将lastbatch19的state/结束boundary/handoff与聚合provenance绑定，原single-batch provenance保留；映射仅由既有M runner做一次。新入口复用同一pilot的`--post-rpt-m101`与Slurm mode `post_rpt_m101`，最多一圈M101/6步/0RPT；同正极候选/public IDAKLU36/5jtot容差及原OCP/prior/物理门，production默认保持。当前仅代码和替身回归，未读真实pickle、未构造实际模型或求解，M3CV实际映射未验收。
 
 M101开发交付`c7b9a24`（完整尾段consumer）和`8799678`（薄入口/合同）。98项本轮检查通过：54项checkpoint、41项CLI及3项文档；真实39640 JSON资格、15项源码SHA、12项原物理依赖不变和36项recipe核验通过，关闭CLI在读状态/模型/输出前拒绝。最终审查保证full-tail gate先于候选工厂、工厂处于corrected spatial averages作用域。0真实pickle/实际DFN/solver/IC/积分，M101的6步/3CV实际映射未验收，执行预算待独立批准。
+
+## 39681：RPT100条件尾段→M101技术接续完成
+
+[唯一报告](39681/README.md)记录0RPT回放、1M101/6步/6审计及原物理/边界门通过；30导出数组有限，接受态已往返/SHA核验。预算关闭，M102未执行/未授权，未切换production或训练posterior。首个未来RPT200入场要求M200，下一有界阶段是M102–M200/99圈及38批144步RPT200，方法与预算尚未批准。

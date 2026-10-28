@@ -263,7 +263,7 @@ def test_post_rpt_m101_closed_execution_gate_refuses_before_state_inputs_or_outp
     assert not output.exists()
 
 
-def test_post_rpt_m101_contract_is_method_approved_but_execution_closed():
+def test_post_rpt_m101_contract_preserves_closed_completed_39681():
     contract, block = post_rpt_m101_contract()
     tail = contract["positive_current_candidate"]["rpt_tail"]
     assert block["purpose"] == module.M101_CONTINUATION_PURPOSE
@@ -271,8 +271,15 @@ def test_post_rpt_m101_contract_is_method_approved_but_execution_closed():
     assert block["method_authorization"]["source"].startswith(
         "Explicit user approval call_0d01e3ac9bbb4b5e92803c889e3f77f8")
     assert block["execution_approved"] is False
-    assert block["authorization"] is None
-    assert block["budget_consumed"] is False
+    assert block["authorization"]["source"].startswith("Explicit user approval call_536fac")
+    budget = block["budget_consumed"]
+    assert budget["slurm_job_id"] == "39681"
+    assert budget["state"] == "COMPLETED"
+    assert budget["m_cycle_attempts"] == budget["accepted_M101_cycles"] == 1
+    assert budget["m101_completed_named_steps"] == budget["mapping_audits"] == 6
+    assert budget["rpt_protocol_attempts"] == budget["m102_attempts"] == 0
+    assert budget["M102_execution_authorized"] is False
+    assert budget["unused_budget_reusable"] is False
     assert block["source_tail_contract_sha256"] == module._canonical_json_sha256(tail)
     assert block["negative_jtot_atol_a_m2"] == 1e-10
     assert block["base_atol"] == 1e-12

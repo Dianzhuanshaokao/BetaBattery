@@ -1,0 +1,816 @@
+{
+  "kind": "post_completed_RPT100_M101_run_audit",
+  "job_id": "39681",
+  "execution_commit": "d84294b88fe4ff3ab51d1686bceb849d4fbad48c",
+  "status": "completed_m101_technical_cycle",
+  "source_RPT_job": "39640",
+  "source_batch_index": 19,
+  "source_summary_sha256": "bc1eb53170544d5e83a4be093129065ec6d8e8f76aecb8f1d8e4820658e60d58",
+  "source_manifest_sha256": "18ab617eeb9c810cbcaac397434c9fe4b7902546b870735fddb05928d5b7cb55",
+  "source_state_sha256": "7d8dc279f651cfc0117db3cac7994256b3240a99868b6bace83a321977c2ece1",
+  "source_tail_closed_object_canonical_sha256": "75d680b3309a4a3f079254358cb86b4cd29cd0f9f61873a2ab932ade6362c59d",
+  "source_RPT_execution_config_sha256": "8c289d0f03f35a4c016da62c2e0234b5626140a2479ffbb3da9ad846975b59c7",
+  "source_full_tail_provenance": {
+    "cell_id": 1,
+    "completed_cycle": 100,
+    "rpt_cycle": 100,
+    "completed_event": "rpt100_two_mode_protocol_complete",
+    "full_rpt_protocol_complete": true,
+    "completed_mode_rates": [
+      0.1,
+      0.5
+    ],
+    "next_m_cycle": 101,
+    "state_kind": "pybamm_solution",
+    "protocol_code": "DMMMM",
+    "reference_id": "cell_1_fresh_first_logged_voltage",
+    "source_matched": false,
+    "expected_step_count": 74,
+    "completed_step_count": 74,
+    "expected_batch_count": 20,
+    "completed_batch_count": 20,
+    "conditioned_prefix_not_simulated": true,
+    "scope": "conditioned_rpt100_tail",
+    "source": "joule_mj1_rpt.run_cell_1_nominal_rpt"
+  },
+  "source_final_batch_original_provenance": {
+    "cell_id": 1,
+    "completed_cycle": 100,
+    "rpt_cycle": 100,
+    "completed_event": "rpt100_batch_complete",
+    "protocol_code": "DMMMM",
+    "state_kind": "pybamm_solution",
+    "source": "joule_mj1_7d_forward.run_rpt_batch",
+    "scope": "single_rpt_batch",
+    "full_rpt_protocol_complete": false,
+    "batch_index": 19,
+    "mode_c_rate": 0.5,
+    "kind": "full_discharge",
+    "reference_id": "cell_1_fresh_first_logged_voltage",
+    "source_matched": false,
+    "next_m_cycle": null
+  },
+  "source_native_read_and_gate_verified_in_original_job": true,
+  "m_cycle_attempts": 1,
+  "rpt_replay_attempts": 0,
+  "M102_attempts": 0,
+  "six_named_events_verified": true,
+  "step_results": [
+    {
+      "phase": "CC1",
+      "control": "CC",
+      "direction": "charge",
+      "target": {
+        "c_rate": 0.5,
+        "voltage_v": 3.8,
+        "current_cutoff_c_rate": null,
+        "duration_s": null
+      },
+      "expected_termination": "event: Voltage > 3.8 [V] [experiment]",
+      "actual_termination": "event: Voltage > 3.8 [V] [experiment]",
+      "event_completed": true,
+      "start_time_s": 0.0,
+      "end_time_s": 3059.7582361950244,
+      "start_voltage_v": 2.812024012817853,
+      "end_voltage_v": 3.8,
+      "start_current_a": -1.75,
+      "end_current_a": -1.75,
+      "discharge_capacity_change_ah": -1.4873824759281247,
+      "throughput_capacity_change_ah": 1.4873824759281487
+    },
+    {
+      "phase": "CV1",
+      "control": "CV",
+      "direction": "charge",
+      "target": {
+        "c_rate": null,
+        "voltage_v": 3.8,
+        "current_cutoff_c_rate": 0.1,
+        "duration_s": null
+      },
+      "expected_termination": "event: C-rate cut-off [experiment]",
+      "actual_termination": "event: C-rate cut-off [experiment]",
+      "event_completed": true,
+      "start_time_s": 3059.758236195025,
+      "end_time_s": 4162.645426658901,
+      "start_voltage_v": 3.7999999999999994,
+      "end_voltage_v": 3.799999999999998,
+      "start_current_a": -1.7500000526245976,
+      "end_current_a": -0.34999999999999887,
+      "discharge_capacity_change_ah": -0.24376069172000214,
+      "throughput_capacity_change_ah": 0.24376069172000925
+    },
+    {
+      "phase": "CC2",
+      "control": "CC",
+      "direction": "charge",
+      "target": {
+        "c_rate": 0.5,
+        "voltage_v": 4.2,
+        "current_cutoff_c_rate": null,
+        "duration_s": null
+      },
+      "expected_termination": "event: Voltage > 4.2 [V] [experiment]",
+      "actual_termination": "event: Voltage > 4.2 [V] [experiment]",
+      "event_completed": true,
+      "start_time_s": 4162.645426658902,
+      "end_time_s": 6426.855499062734,
+      "start_voltage_v": 3.850089639071897,
+      "end_voltage_v": 4.200000000000008,
+      "start_current_a": -1.75,
+      "end_current_a": -1.75,
+      "discharge_capacity_change_ah": -1.100657674085193,
+      "throughput_capacity_change_ah": 1.100657674085225
+    },
+    {
+      "phase": "CV2",
+      "control": "CV",
+      "direction": "charge",
+      "target": {
+        "c_rate": null,
+        "voltage_v": 4.2,
+        "current_cutoff_c_rate": 0.05,
+        "duration_s": null
+      },
+      "expected_termination": "event: C-rate cut-off [experiment]",
+      "actual_termination": "event: C-rate cut-off [experiment]",
+      "event_completed": true,
+      "start_time_s": 6426.855499062735,
+      "end_time_s": 7394.939515328729,
+      "start_voltage_v": 4.200000000000001,
+      "end_voltage_v": 4.199999999999998,
+      "start_current_a": -1.750000014145674,
+      "end_current_a": -0.17499999999999977,
+      "discharge_capacity_change_ah": -0.2080727062413442,
+      "throughput_capacity_change_ah": 0.20807270624134588
+    },
+    {
+      "phase": "discharge_CC",
+      "control": "CC",
+      "direction": "discharge",
+      "target": {
+        "c_rate": 1.0,
+        "voltage_v": 2.5,
+        "current_cutoff_c_rate": null,
+        "duration_s": null
+      },
+      "expected_termination": "event: Voltage < 2.5 [V] [experiment]",
+      "actual_termination": "event: Voltage < 2.5 [V] [experiment]",
+      "event_completed": true,
+      "start_time_s": 7394.93951532873,
+      "end_time_s": 9903.99569540065,
+      "start_voltage_v": 4.076020569617346,
+      "end_voltage_v": 2.499999999997484,
+      "start_current_a": 3.5,
+      "end_current_a": 3.5,
+      "discharge_capacity_change_ah": 2.4393601750698743,
+      "throughput_capacity_change_ah": 2.439360175069817
+    },
+    {
+      "phase": "discharge_CV",
+      "control": "CV",
+      "direction": "discharge",
+      "target": {
+        "c_rate": null,
+        "voltage_v": 2.5,
+        "current_cutoff_c_rate": 0.1,
+        "duration_s": null
+      },
+      "expected_termination": "event: C-rate cut-off [experiment]",
+      "actual_termination": "event: C-rate cut-off [experiment]",
+      "event_completed": true,
+      "start_time_s": 9903.995695400652,
+      "end_time_s": 12282.24675005078,
+      "start_voltage_v": 2.5,
+      "end_voltage_v": 2.5,
+      "start_current_a": 3.5000005123443896,
+      "end_current_a": 0.35000000000000003,
+      "discharge_capacity_change_ah": 0.7120505995609792,
+      "throughput_capacity_change_ah": 0.7120505995609872
+    }
+  ],
+  "component_atol_audits": [
+    {
+      "run_key": "m_cycle",
+      "step_index": 0,
+      "phase": "CC1",
+      "model_name": "Joule MJ1 DFN with accessible domain",
+      "model_identity": 23357206699344,
+      "state_count": 180,
+      "rhs_count": 152,
+      "alg_count": 28,
+      "state_indices": [
+        152,
+        153,
+        154,
+        155,
+        156
+      ],
+      "variable_name": "Total negative electrode interfacial current density variable [A.m-2]",
+      "variable_aliases": [
+        {
+          "class": "Variable",
+          "ranges": [
+            [
+              152,
+              157
+            ]
+          ],
+          "scale": 1.0,
+          "reference": 0.0
+        }
+      ],
+      "scale": 1.0,
+      "reference": 0.0,
+      "cv_current_variable_name": "Current variable [A]",
+      "cv_current_state_indices": [],
+      "cv_current_variable_aliases": [],
+      "negative_jtot_atol_allow_cv": true,
+      "initial_source": "solver.atol",
+      "base_atol": 1e-12,
+      "negative_jtot_atol_a_m2": 1e-10,
+      "unchanged_count": 175,
+      "cv_current_atol_values": [],
+      "applied_before_solver_setup": true,
+      "model_atol_values_at_state_indices": [
+        1e-10,
+        1e-10,
+        1e-10,
+        1e-10,
+        1e-10
+      ]
+    },
+    {
+      "run_key": "m_cycle",
+      "step_index": 1,
+      "phase": "CV1",
+      "model_name": "Joule MJ1 DFN with accessible domain",
+      "model_identity": 23357205027280,
+      "state_count": 181,
+      "rhs_count": 152,
+      "alg_count": 29,
+      "state_indices": [
+        152,
+        153,
+        154,
+        155,
+        156
+      ],
+      "variable_name": "Total negative electrode interfacial current density variable [A.m-2]",
+      "variable_aliases": [
+        {
+          "class": "Variable",
+          "ranges": [
+            [
+              152,
+              157
+            ]
+          ],
+          "scale": 1.0,
+          "reference": 0.0
+        }
+      ],
+      "scale": 1.0,
+      "reference": 0.0,
+      "cv_current_variable_name": "Current variable [A]",
+      "cv_current_state_indices": [
+        180
+      ],
+      "cv_current_variable_aliases": [
+        {
+          "class": "Variable",
+          "ranges": [
+            [
+              180,
+              181
+            ]
+          ]
+        }
+      ],
+      "negative_jtot_atol_allow_cv": true,
+      "initial_source": "solver.atol",
+      "base_atol": 1e-12,
+      "negative_jtot_atol_a_m2": 1e-10,
+      "unchanged_count": 176,
+      "cv_current_atol_values": [
+        1e-12
+      ],
+      "applied_before_solver_setup": true,
+      "model_atol_values_at_state_indices": [
+        1e-10,
+        1e-10,
+        1e-10,
+        1e-10,
+        1e-10
+      ]
+    },
+    {
+      "run_key": "m_cycle",
+      "step_index": 2,
+      "phase": "CC2",
+      "model_name": "Joule MJ1 DFN with accessible domain",
+      "model_identity": 23357207369616,
+      "state_count": 180,
+      "rhs_count": 152,
+      "alg_count": 28,
+      "state_indices": [
+        152,
+        153,
+        154,
+        155,
+        156
+      ],
+      "variable_name": "Total negative electrode interfacial current density variable [A.m-2]",
+      "variable_aliases": [
+        {
+          "class": "Variable",
+          "ranges": [
+            [
+              152,
+              157
+            ]
+          ],
+          "scale": 1.0,
+          "reference": 0.0
+        }
+      ],
+      "scale": 1.0,
+      "reference": 0.0,
+      "cv_current_variable_name": "Current variable [A]",
+      "cv_current_state_indices": [],
+      "cv_current_variable_aliases": [],
+      "negative_jtot_atol_allow_cv": true,
+      "initial_source": "solver.atol",
+      "base_atol": 1e-12,
+      "negative_jtot_atol_a_m2": 1e-10,
+      "unchanged_count": 175,
+      "cv_current_atol_values": [],
+      "applied_before_solver_setup": true,
+      "model_atol_values_at_state_indices": [
+        1e-10,
+        1e-10,
+        1e-10,
+        1e-10,
+        1e-10
+      ]
+    },
+    {
+      "run_key": "m_cycle",
+      "step_index": 3,
+      "phase": "CV2",
+      "model_name": "Joule MJ1 DFN with accessible domain",
+      "model_identity": 23357205747024,
+      "state_count": 181,
+      "rhs_count": 152,
+      "alg_count": 29,
+      "state_indices": [
+        152,
+        153,
+        154,
+        155,
+        156
+      ],
+      "variable_name": "Total negative electrode interfacial current density variable [A.m-2]",
+      "variable_aliases": [
+        {
+          "class": "Variable",
+          "ranges": [
+            [
+              152,
+              157
+            ]
+          ],
+          "scale": 1.0,
+          "reference": 0.0
+        }
+      ],
+      "scale": 1.0,
+      "reference": 0.0,
+      "cv_current_variable_name": "Current variable [A]",
+      "cv_current_state_indices": [
+        180
+      ],
+      "cv_current_variable_aliases": [
+        {
+          "class": "Variable",
+          "ranges": [
+            [
+              180,
+              181
+            ]
+          ]
+        }
+      ],
+      "negative_jtot_atol_allow_cv": true,
+      "initial_source": "solver.atol",
+      "base_atol": 1e-12,
+      "negative_jtot_atol_a_m2": 1e-10,
+      "unchanged_count": 176,
+      "cv_current_atol_values": [
+        1e-12
+      ],
+      "applied_before_solver_setup": true,
+      "model_atol_values_at_state_indices": [
+        1e-10,
+        1e-10,
+        1e-10,
+        1e-10,
+        1e-10
+      ]
+    },
+    {
+      "run_key": "m_cycle",
+      "step_index": 4,
+      "phase": "discharge_CC",
+      "model_name": "Joule MJ1 DFN with accessible domain",
+      "model_identity": 23357206619664,
+      "state_count": 180,
+      "rhs_count": 152,
+      "alg_count": 28,
+      "state_indices": [
+        152,
+        153,
+        154,
+        155,
+        156
+      ],
+      "variable_name": "Total negative electrode interfacial current density variable [A.m-2]",
+      "variable_aliases": [
+        {
+          "class": "Variable",
+          "ranges": [
+            [
+              152,
+              157
+            ]
+          ],
+          "scale": 1.0,
+          "reference": 0.0
+        }
+      ],
+      "scale": 1.0,
+      "reference": 0.0,
+      "cv_current_variable_name": "Current variable [A]",
+      "cv_current_state_indices": [],
+      "cv_current_variable_aliases": [],
+      "negative_jtot_atol_allow_cv": true,
+      "initial_source": "solver.atol",
+      "base_atol": 1e-12,
+      "negative_jtot_atol_a_m2": 1e-10,
+      "unchanged_count": 175,
+      "cv_current_atol_values": [],
+      "applied_before_solver_setup": true,
+      "model_atol_values_at_state_indices": [
+        1e-10,
+        1e-10,
+        1e-10,
+        1e-10,
+        1e-10
+      ]
+    },
+    {
+      "run_key": "m_cycle",
+      "step_index": 5,
+      "phase": "discharge_CV",
+      "model_name": "Joule MJ1 DFN with accessible domain",
+      "model_identity": 23357206173520,
+      "state_count": 181,
+      "rhs_count": 152,
+      "alg_count": 29,
+      "state_indices": [
+        152,
+        153,
+        154,
+        155,
+        156
+      ],
+      "variable_name": "Total negative electrode interfacial current density variable [A.m-2]",
+      "variable_aliases": [
+        {
+          "class": "Variable",
+          "ranges": [
+            [
+              152,
+              157
+            ]
+          ],
+          "scale": 1.0,
+          "reference": 0.0
+        }
+      ],
+      "scale": 1.0,
+      "reference": 0.0,
+      "cv_current_variable_name": "Current variable [A]",
+      "cv_current_state_indices": [
+        180
+      ],
+      "cv_current_variable_aliases": [
+        {
+          "class": "Variable",
+          "ranges": [
+            [
+              180,
+              181
+            ]
+          ]
+        }
+      ],
+      "negative_jtot_atol_allow_cv": true,
+      "initial_source": "solver.atol",
+      "base_atol": 1e-12,
+      "negative_jtot_atol_a_m2": 1e-10,
+      "unchanged_count": 176,
+      "cv_current_atol_values": [
+        1e-12
+      ],
+      "applied_before_solver_setup": true,
+      "model_atol_values_at_state_indices": [
+        1e-10,
+        1e-10,
+        1e-10,
+        1e-10,
+        1e-10
+      ]
+    }
+  ],
+  "all36_options_match": true,
+  "initial_domain_mapping": {
+    "fraction_before": 0.9992695448453836,
+    "fraction_after": 0.9982550814716157,
+    "required_inputs": {
+      "Joule MJ1 accessible electrode domain fraction": 0.9982550814716157
+    },
+    "liquid_lithium_before_mol": 0.004993633604085166,
+    "liquid_lithium_after_mol": 0.004994568000000002,
+    "electrolyte_concentration_multiplier": 1.001203544215176,
+    "local_solid_states_modified": false,
+    "source_state_vectors_modified": false,
+    "mixing_hypothesis": "uniform_multiplier_preserves_electrolyte_profile_shape",
+    "solver_executed": false
+  },
+  "initial_solid_alignment_residual_mol": {
+    "negative_particles_mol": 0.0,
+    "positive_particles_mol": 0.0,
+    "planar_sei_mol": 0.0,
+    "crack_sei_mol": 0.0,
+    "plated_mol": 1.504632769052528e-36,
+    "dead_mol": -2.117582368135751e-22
+  },
+  "initial_liquid_alignment_residual_mol": 8.673617379884035e-19,
+  "initial_pore_alignment_residual_m3": -8.470329472543003e-22,
+  "physical_state_and_boundary_gates_passed": true,
+  "whole_cell_Li_residual_mol": -6.492029136495603e-14,
+  "original_Li_gate_mol": 2e-09,
+  "solid_displacement_pore_residual_m3": -3.182721498581301e-13,
+  "original_volume_gate_m3": 1e-11,
+  "model_M101_full_discharge_capacity_Ah": 3.1514107746308535,
+  "model_cycle_duration_s": 12282.24675005078,
+  "model_clock_is_not_measured_lifetime_clock": true,
+  "trajectory_arrays": {
+    "m101_step_0_time_s": {
+      "shape": [
+        837
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": true
+    },
+    "m101_step_0_terminal_voltage_v": {
+      "shape": [
+        837
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "m101_step_0_current_a": {
+      "shape": [
+        837
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "m101_step_0_discharge_capacity_ah": {
+      "shape": [
+        837
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "m101_step_0_throughput_capacity_ah": {
+      "shape": [
+        837
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "m101_step_1_time_s": {
+      "shape": [
+        191
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": true
+    },
+    "m101_step_1_terminal_voltage_v": {
+      "shape": [
+        191
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "m101_step_1_current_a": {
+      "shape": [
+        191
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "m101_step_1_discharge_capacity_ah": {
+      "shape": [
+        191
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "m101_step_1_throughput_capacity_ah": {
+      "shape": [
+        191
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "m101_step_2_time_s": {
+      "shape": [
+        328
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": true
+    },
+    "m101_step_2_terminal_voltage_v": {
+      "shape": [
+        328
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "m101_step_2_current_a": {
+      "shape": [
+        328
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "m101_step_2_discharge_capacity_ah": {
+      "shape": [
+        328
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "m101_step_2_throughput_capacity_ah": {
+      "shape": [
+        328
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "m101_step_3_time_s": {
+      "shape": [
+        178
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": true
+    },
+    "m101_step_3_terminal_voltage_v": {
+      "shape": [
+        178
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "m101_step_3_current_a": {
+      "shape": [
+        178
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "m101_step_3_discharge_capacity_ah": {
+      "shape": [
+        178
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "m101_step_3_throughput_capacity_ah": {
+      "shape": [
+        178
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "m101_step_4_time_s": {
+      "shape": [
+        903
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": true
+    },
+    "m101_step_4_terminal_voltage_v": {
+      "shape": [
+        903
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "m101_step_4_current_a": {
+      "shape": [
+        903
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "m101_step_4_discharge_capacity_ah": {
+      "shape": [
+        903
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "m101_step_4_throughput_capacity_ah": {
+      "shape": [
+        903
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "m101_step_5_time_s": {
+      "shape": [
+        329
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": true
+    },
+    "m101_step_5_terminal_voltage_v": {
+      "shape": [
+        329
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "m101_step_5_current_a": {
+      "shape": [
+        329
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "m101_step_5_discharge_capacity_ah": {
+      "shape": [
+        329
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    },
+    "m101_step_5_throughput_capacity_ah": {
+      "shape": [
+        329
+      ],
+      "all_finite": true,
+      "strictly_increasing_if_time": null
+    }
+  },
+  "accepted_checkpoint": {
+    "path": "m101_state.pkl",
+    "sha256": "23cb26fae8a3b271e876556dba1c8c17197da5219cf9663d6f39a9d13a8f7a71",
+    "bytes": 8851762,
+    "serialization": "cloudpickle_trusted_local_pybamm_last_state",
+    "round_trip_verified": true,
+    "state_position": "completed_dfn_cycle_before_accepted_boundary_remap"
+  },
+  "checkpoint_SHA_verified_without_extra_unpickling": true,
+  "checkpoint_round_trip_and_finite_cache_verified_in_original_job": true,
+  "continuation_state_provenance": {
+    "cell_id": 1,
+    "completed_cycle": 101,
+    "completed_event": "m_cycle_complete",
+    "protocol_code": "M",
+    "state_kind": "pybamm_solution",
+    "source": "joule_mj1_7d_forward.run_m_cycle"
+  },
+  "M102_eligible_as_reported": false,
+  "M102_authorized": false,
+  "conditioned_prefix_not_simulated": true,
+  "full_144_step_replay_complete": false,
+  "source_matched": false,
+  "parameter_truth_available": false,
+  "verdict_emitted": false,
+  "7D_posterior_trained": false,
+  "precision_equivalence_claimed": false,
+  "production_solver_switched": false,
+  "warnings": {
+    "count": 1,
+    "source": "scipy/interpolate/_interpolate.py:501",
+    "cause_established": false,
+    "log_retained": "slurm_logs/mj1_post_rpt_m101-39681.err"
+  },
+  "extra_model_or_solver_calls_after_job": 0
+}
