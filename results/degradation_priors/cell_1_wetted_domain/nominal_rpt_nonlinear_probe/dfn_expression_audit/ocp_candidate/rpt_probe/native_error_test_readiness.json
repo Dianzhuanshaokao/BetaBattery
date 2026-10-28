@@ -1,6 +1,6 @@
 {
   "kind": "cell_1_native_error_test_observer_readiness",
-  "status": "uniform_component_atol39632_boundary_rejected_budget_closed",
+  "status": "equivalent_reservoir_transfer_arithmetic_fixed_new_tail_budget_pending",
   "method_approval": "explicit user approval call_01b7f0b8464b48dfa085111dad049027,2026-10-25 Asia/Shanghai",
   "contract": "configs/joule_mj1_7d_native_error_test.json",
   "source_verification": {
@@ -2997,40 +2997,7 @@
     },
     "method_approved": true,
     "execution_approved": false,
-    "budget_consumed": {
-      "slurm_job_id": "39632",
-      "state": "FAILED",
-      "exit_code": "1:0",
-      "termination_kind": "cycle_boundary_rejected",
-      "elapsed_seconds": 52,
-      "allocated_cpus": 4,
-      "allocated_cpu_seconds": 208,
-      "actual_CPU_seconds": null,
-      "peak_RSS_bytes": null,
-      "rpt_protocol_attempts": 1,
-      "rpt_batch_attempts": 6,
-      "accepted_batches": 5,
-      "completed_accepted_steps": 18,
-      "completed_steps_in_failed_batch": 4,
-      "completed_solver_named_events": 22,
-      "mapping_audits": 22,
-      "failed_batch_index": 5,
-      "last_accepted_batch_index": 4,
-      "failure_reasons": [
-        "negative_reservoir_state",
-        "nonzero_reservoir_amount_with_zero_volume"
-      ],
-      "m_cycle_attempts": 0,
-      "baseline_reruns": 0,
-      "private_activation": 0,
-      "native_compilations": 0,
-      "training": 0,
-      "retry_or_replacement": 0,
-      "unused_budget_reusable": false,
-      "execution_commit": "d73a5fe727718f415d14f8019c2d679665025fbe",
-      "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39632/terminal_audit.json",
-      "full_RPT_or_next_M_released": false
-    },
+    "budget_consumed": false,
     "negative_jtot_atol_a_m2": 1e-10,
     "other_state_raw_coordinate_atol": 1e-12,
     "historical39394_snapshot_preserved": true,
@@ -3146,7 +3113,7 @@
     },
     "core_commit": "7167e00",
     "entry_contract_commit": "65577ca",
-    "status": "code_and_fake_verification_ready_numerical_budget_pending",
+    "status": "same_method_arithmetic_implementation_corrected_fresh_budget_pending",
     "retention": {
       "formal_sources_and_tests": [
         "src/degradation/joule_mj1_wetted_domain_forward.py",
@@ -3190,5 +3157,55 @@
     "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39632/terminal_audit.json",
     "budget_closed": true,
     "terminal_audit_sha256": "a47978e3f82e4bd2d223d2fd073a6ce4703b65bad9a99c5a26f058f08398c189"
+  },
+  "reservoir_transfer_arithmetic_fix": {
+    "basis": "Implementation correction of the unchanged uniform donor transfer law; no new scientific parameter, physical assumption, threshold or state clipping.",
+    "audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39632/reservoir_transfer_arithmetic_audit.json",
+    "source_run": "39632",
+    "source_commit": "65860e9",
+    "corrected_source_sha256": {
+      "src/degradation/joule_mj1_dryout.py": "c1c81ed91dec24698378d1cc883a9b9d63f66ae0e4ecefc953f55e7d8bd5ae80",
+      "src/degradation/joule_mj1_dryout_bridge.py": "1e843d850729d6bd7096b81c3318537dc451d9fde4e3d8252c5a9532d7260ecb"
+    },
+    "fresh_tail_code_sha256": {
+      "scripts/joule_mj1_7d_rpt_diagnostic.py": "7d5b52f2e69a35ac1838e6ccc4a686e2f416db2ed58cce279185c04bba170942",
+      "scripts/joule_mj1_7d_rpt_pilot.py": "c02833cacfbe6dcbe59714031a9e2fe0793a9d8c41b1d79dd6b31a56db629228",
+      "slurm/joule_mj1_7d_rpt_pilot.sbatch": "bcd1669e2cab810171f35d2cabbe66d91b3f5cc2fd8085c3cb459f3f6601d00f",
+      "src/degradation/joule_mj1_dryout.py": "c1c81ed91dec24698378d1cc883a9b9d63f66ae0e4ecefc953f55e7d8bd5ae80",
+      "src/degradation/joule_mj1_dryout_bridge.py": "1e843d850729d6bd7096b81c3318537dc451d9fde4e3d8252c5a9532d7260ecb",
+      "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
+      "src/degradation/joule_mj1_rpt.py": "0009d3ed03806c0bad9962c4af7f0b42a266b99545ae77d56add5b22ee5e4317",
+      "src/degradation/joule_mj1_wetted_domain.py": "ebe81f9033079c8c003f44d3a3e5444ef1d20c1fab42acab91016e2575efab12",
+      "src/degradation/joule_mj1_wetted_domain_boundary.py": "9294e9d3c823a6b40d334e88afccf57cf03cbca0e847686e44fda454cee0332b",
+      "src/degradation/joule_mj1_wetted_domain_forward.py": "795bf5b03ea2738d30de562de56aac274ef784c20256e87432ab6355ccdaf70d"
+    },
+    "execution_approved": false,
+    "budget_consumed": false,
+    "verification": {
+      "scalar_and_wetted_boundary_tests_passed": 34,
+      "original_case_RED_rejection": [
+        "negative_reservoir_state",
+        "nonzero_reservoir_amount_with_zero_volume"
+      ],
+      "corrected_scalar_case_GREEN": true,
+      "partial_empty_zero_and_negative_state_cases_covered": true,
+      "extra_DFN_or_solver_calls": 0,
+      "pickle_reads": 0,
+      "IC_or_integrations": 0,
+      "compiled_native_code": 0,
+      "training": 0,
+      "RPT_library_and_CLI_regressions_passed": 60,
+      "documentation_tests_passed": 3,
+      "total_current_checks_passed": 97,
+      "syntax_compile_passed": true,
+      "source_SHA_count": 10,
+      "source_blobs_match_committed_code": true,
+      "unapproved_CLI_return_code": 1,
+      "unapproved_CLI_output_created": false,
+      "actual_numerical_improvement_verified": false
+    },
+    "original39632_outcome_preserved": true,
+    "next_run_scope": "Original parameter anchors,one uniform20batch74step tail;no failed-state or39627/39632 checkpoint resume.",
+    "new_numerical_budget_required": true
   }
 }

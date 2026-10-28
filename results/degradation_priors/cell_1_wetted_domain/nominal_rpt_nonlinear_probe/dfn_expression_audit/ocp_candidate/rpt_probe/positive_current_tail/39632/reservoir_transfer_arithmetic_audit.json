@@ -1,0 +1,65 @@
+{
+  "kind": "saved_39632_reservoir_transfer_arithmetic_audit",
+  "source_job_id": "39632",
+  "source_execution_commit": "d73a5fe",
+  "source_summary_sha256": "40d2df82113dc68f61191da57b70146871fd0fec33b3bed1dd72347c29e6412a",
+  "source_run_audit_sha256": "4ef55a0331f5a27800d03f284dc0a4b7df33b6add7efaeb897b3181d84745e3e",
+  "source_as_run_sha256": {
+    "src/degradation/joule_mj1_dryout.py": "fb1c73a200497ea0ff5bd985470ee5fcef2987db36fc8898dce025fb167aae06",
+    "src/degradation/joule_mj1_dryout_bridge.py": "545d4d5ac3bd64a1cc90ad512731184184c8a8cb4ec76082fe60e81051dcb581"
+  },
+  "saved_point": {
+    "reservoir_volume_before_m3": 1.2023497634578971e-11,
+    "volume_added_m3": 1.2023497634578971e-11,
+    "reservoir_lithium_before_mol": 1.4445877222295326e-08,
+    "reservoir_ec_before_mol": 5.4445018170904244e-08
+  },
+  "original_validator_order": {
+    "formula": "V_added*(N_before/V_before)",
+    "li_added_mol": 1.4445877222295328e-08,
+    "li_remaining_mol": -1.6543612251060553e-24,
+    "one_ULP_of_donor_mol": 1.6543612251060553e-24
+  },
+  "original_bridge_order": {
+    "formula": "(V_added*N_before)/V_before",
+    "li_added_mol": 1.4445877222295326e-08,
+    "li_remaining_mol": 0.0
+  },
+  "corrected_same_physical_formula": {
+    "formula": "N_before*(V_added/V_before)",
+    "volume_fraction": 1.0,
+    "li_added_mol": 1.4445877222295326e-08,
+    "li_remaining_mol": 0.0,
+    "ec_added_mol": 5.4445018170904244e-08,
+    "ec_remaining_mol": 0.0,
+    "remaining_update_unchanged": "N_before-N_added+N_squeezed"
+  },
+  "interpretation": [
+    "Same uniform donor concentration law in real arithmetic; only operation ordering is aligned in producer and validator.",
+    "Bounded volume fraction and full-volume ratio1 prevent transferring more than the finite positive donor amount.",
+    "No clipping, new tolerance, solver/parameter/prior/mixing assumption change, or new physical acceptance gate.",
+    "Pure scalar regression accepts the original external reservoir case; the original39632 whole boundary rejection is unchanged.",
+    "Does not prove complete tail acceptance, physical reservoir depletion cause, or model validity."
+  ],
+  "verification": {
+    "scalar_and_wetted_boundary_tests_passed": 34,
+    "original_case_RED_rejection": [
+      "negative_reservoir_state",
+      "nonzero_reservoir_amount_with_zero_volume"
+    ],
+    "corrected_scalar_case_GREEN": true,
+    "partial_empty_zero_and_negative_state_cases_covered": true,
+    "extra_DFN_or_solver_calls": 0,
+    "pickle_reads": 0,
+    "IC_or_integrations": 0,
+    "compiled_native_code": 0,
+    "training": 0,
+    "RPT_library_and_CLI_regressions_passed": 60,
+    "total_current_checks_passed": 97
+  },
+  "corrected_source_sha256": {
+    "src/degradation/joule_mj1_dryout.py": "c1c81ed91dec24698378d1cc883a9b9d63f66ae0e4ecefc953f55e7d8bd5ae80",
+    "src/degradation/joule_mj1_dryout_bridge.py": "1e843d850729d6bd7096b81c3318537dc451d9fde4e3d8252c5a9532d7260ecb"
+  },
+  "corrected_source_commit": "65860e9"
+}

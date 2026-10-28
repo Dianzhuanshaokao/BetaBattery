@@ -27,3 +27,7 @@
 ## 39632：边界拒绝后关闭预算
 
 [唯一结果](39632/README.md)记录21条180维与首个0.1C CV的181维实际映射，22条逐步审计通过；5批/18步被接受，batch5求解完成但储液池volume0时Li为负1ULP，引发原两条严格检查。原拒绝不改、无失败态续接；保存标量与算术实现正在审计，新求解另需预算。
+
+## 储液池转移算术修正后待独立重验
+
+39632保存标量证实两条独立账在浮点运算顺序上不一致。已按同一均匀供体浓度法统一为`N_before*(V_added/V_before)`，无状态截零或新容差；原余额减法、挤出分支及全部物理门保持。34项标量/边界与60项RPT/CLI检查通过，当前tail为新proposal：原39632完整关闭合同已归档到previous_rpt_tails，execution=false/auth=null/budget=false；10份源码包括直接修改的dryout.py绑定。新尝试仍从原参数锚点做20批/74步，不续接旧state，不复用余量。证据见[保存点算术审计](39632/reservoir_transfer_arithmetic_audit.json)。
