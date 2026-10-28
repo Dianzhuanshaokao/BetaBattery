@@ -163,4 +163,6 @@ PyBaMM `y_slices` 可同时包含拼接父变量及分区子变量的合法别�
 
 储液池供体加入量在producer bridge及independent validator均按`N_before*(V_added/V_before)`计算，余额仍为原`N_before−N_added+N_squeezed`；既有分支保证转移体积不超过供体，完全取尽比例为1。该实现修正不截零、不增容差、不改均匀混合/EC/体积假设或原接受门；39632原拒绝保留，保存标量通过不作新DFN接受证据。
 
-39640仅完成RPT100条件tail并取得M101技术资格，跨作业通用checkpoint loader仍只返回单批provenance。消费末批19时必须另核验全段聚合资格/20批74步/源state与结束boundary身份，不覆盖原单批provenance或重复remap；新的M实验方法和数值预算尚未批准。
+39640仅完成RPT100条件tail并取得M101技术资格，跨作业通用checkpoint loader仍只返回单批provenance。消费末批19时必须另核验全段聚合资格/20批74步/源state与结束boundary身份，不覆盖原单批provenance或重复remap；M101接续方法开发已批准，新的数值预算仍未批准。
+
+`validate_completed_rpt_tail`只消费JSON元数据，核验20/74与全部事件/物理/边界/库存/分量容差和源身份；`load_completed_rpt_checkpoint`在此门后复用原batch19加载器，再核验原生行数与最后CV audit一致。返回对象采用聚合provenance但不修改原record的单批provenance，不改Y或提前remap；新M101实验入口及source contract不能改变默认production或授权本身。开发检查只用fake pickle与真实JSON，实际加载和M积分另批。

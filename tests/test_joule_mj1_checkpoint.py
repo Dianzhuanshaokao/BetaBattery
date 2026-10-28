@@ -520,3 +520,552 @@ def test_cache_must_leave_native_y_finite_and_unchanged(tmp_path, monkeypatch):
     monkeypatch.setattr(module, "cache_physical_state", corrupt)
     with pytest.raises(ValueError, match="changed"):
         module.load_coupled_checkpoint(**inputs)
+
+
+TAIL_REFERENCE = "cell_1_fresh_first_logged_voltage"
+TAIL_CONFIG_SHA = "a" * 64
+TAIL_POSTERIOR_SHA = "b" * 64
+TAIL_OBSERVATION_SHA = "c" * 64
+TAIL_RECIPE_SHA = "d" * 64
+
+
+def _tail_solver_provenance():
+    options = {
+        "print_stats": False,
+        "compile": False,
+        "jacobian": "sparse",
+        "preconditioner": "BBDP",
+        "precon_half_bandwidth": 5,
+        "precon_half_bandwidth_keep": 5,
+        "num_threads": 1,
+        "num_solvers": 1,
+        "linear_solver": "SUNLinSol_KLU",
+        "linsol_max_iterations": 5,
+        "epsilon_linear_tolerance": 0.05,
+        "increment_factor": 1.0,
+        "linear_solution_scaling": True,
+        "silence_sundials_errors": False,
+        "max_order_bdf": 5,
+        "max_num_steps": 100000,
+        "dt_init": 0.0,
+        "dt_min": 0.0,
+        "dt_max": 0.0,
+        "max_error_test_failures": 10,
+        "max_nonlinear_iterations": 40,
+        "max_convergence_failures": 100,
+        "nonlinear_convergence_coefficient": 0.33,
+        "suppress_algebraic_error": False,
+        "hermite_interpolation": True,
+        "hermite_reduction_factor": 1.0,
+        "nonlinear_convergence_coefficient_ic": 0.0033,
+        "max_num_steps_ic": 50,
+        "max_num_jacobians_ic": 40,
+        "max_num_iterations_ic": 100,
+        "max_linesearch_backtracks_ic": 100,
+        "linesearch_off_ic": False,
+        "init_all_y_ic": False,
+        "calc_ic": True,
+        "num_steps_no_progress": 0,
+        "t_no_progress": 0.0,
+    }
+    assert len(options) == 36
+    return {
+        "kind": "IDAKLUSolver",
+        "rtol": 1e-7,
+        "atol": 1e-12,
+        "versions": {"pybamm": "26.4.3", "pybammsolvers": "0.6.0"},
+        "effective_options": options,
+    }
+
+
+def _tail_batches_and_records(state_sha):
+    shapes = [
+        (0.1, "full_discharge", None, [
+            "rpt100_0p1c_full_discharge_cc_00",
+            "rpt100_0p1c_full_discharge_cv_01",
+        ]),
+    ]
+    for soc_index in range(17):
+        prefix = f"rpt100_0p5c_soc_{soc_index:02d}"
+        shapes.append((0.5, "pulse_point", soc_index, [
+            f"{prefix}_charge_to_reference_voltage",
+            f"{prefix}_rest1",
+            f"{prefix}_pulse_2c_discharge",
+            f"{prefix}_rest2",
+        ]))
+    shapes.extend([
+        (0.5, "full_charge", None, [
+            "rpt100_0p5c_full_charge_cc_00",
+            "rpt100_0p5c_full_charge_cv_01",
+        ]),
+        (0.5, "full_discharge", None, [
+            "rpt100_0p5c_full_discharge_cc_00",
+            "rpt100_0p5c_full_discharge_cv_01",
+        ]),
+    ])
+    assert len(shapes) == 20
+    assert sum(len(shape[3]) for shape in shapes) == 74
+
+    records = []
+    audits = []
+    for batch_index, (mode, kind, soc_index, phases) in enumerate(shapes):
+        batch = {
+            "rpt_cycle": 100,
+            "batch_index": batch_index,
+            "mode_c_rate": mode,
+            "kind": kind,
+            "soc_index": soc_index,
+            "nominal_soc_target_pct": None if soc_index is None else 40.0 + 2.5 * soc_index,
+            "reference_id": TAIL_REFERENCE,
+            "steps": [{"phase": phase} for phase in phases],
+        }
+        batch_provenance = {
+            "cell_id": 1,
+            "rpt_cycle": 100,
+            "completed_event": "rpt100_batch_complete",
+            "protocol_code": "DMMMM",
+            "state_kind": "pybamm_solution",
+            "source": "joule_mj1_7d_forward.run_rpt_batch",
+            "scope": "single_rpt_batch",
+            "full_rpt_protocol_complete": False,
+            "batch_index": batch_index,
+            "mode_c_rate": mode,
+            "kind": kind,
+            "reference_id": TAIL_REFERENCE,
+            "source_matched": False,
+            "next_m_cycle": None,
+        }
+        starting_provenance = (
+            {
+                "cell_id": 1,
+                "rpt_cycle": 100,
+                "completed_event": "rpt100_effective_full_charge_state",
+                "state_kind": "parameter_values_initial_conditions",
+                "state_semantics": "rpt100_effective_state_plus_explicit_7d_degradation_initial_conditions",
+                "complete_7d_initial_conditions": True,
+                "source": "SHA-bound fixed RPT100 candidate",
+            }
+            if batch_index == 0
+            else records[-1]["forward"]["continuation_state_provenance"]
+        )
+        step_results = []
+        batch_audits = []
+        for step_index, phase in enumerate(phases):
+            step_results.append({"phase": phase, "event_completed": True})
+            is_cv = phase.endswith("_cv_01")
+            state_count = 181 if is_cv else 180
+            audit = {
+                "run_key": "rpt100_parameter_anchor" if batch_index == 0 else f"rpt100_batch_{batch_index}",
+                "step_index": step_index,
+                "phase": phase,
+                "state_count": state_count,
+                "rhs_count": 152,
+                "alg_count": state_count - 152,
+                "state_indices": [152, 153, 154, 155, 156],
+                "variable_name": "Total negative electrode interfacial current density variable [A.m-2]",
+                "variable_aliases": [{"class": "Variable", "ranges": [[152, 157]], "scale": 1.0, "reference": 0.0}],
+                "scale": 1.0,
+                "reference": 0.0,
+                "cv_current_variable_name": "Current variable [A]",
+                "cv_current_state_indices": [180] if is_cv else [],
+                "cv_current_variable_aliases": [{"class": "Variable", "ranges": [[180, 181]]}] if is_cv else [],
+                "negative_jtot_atol_allow_cv": True,
+                "base_atol": 1e-12,
+                "negative_jtot_atol_a_m2": 1e-10,
+                "unchanged_count": state_count - 5,
+                "cv_current_atol_values": [1e-12] if is_cv else [],
+                "applied_before_solver_setup": True,
+                "model_atol_values_at_state_indices": [1e-10] * 5,
+            }
+            audits.append(audit)
+            batch_audits.append(audit)
+
+        record = {
+            "cycle_number": 100,
+            "rpt_cycle": 100,
+            "status": "completed",
+            "accepted_for_continuation": True,
+            "scope": "single_rpt_batch",
+            "full_rpt_protocol_complete": False,
+            "batch": batch,
+            "forward": {
+                "status": "completed",
+                "cell_id": 1,
+                "cycle_number": 100,
+                "phase": "rpt_protocol_batch",
+                "protocol_code": "DMMMM",
+                "scope": "single_rpt_batch",
+                "full_rpt_protocol_complete": False,
+                "batch": batch,
+                "completed_event_count": len(phases),
+                "all_named_events_completed": True,
+                "step_results": step_results,
+                "starting_state_provenance": starting_provenance,
+                "continuation_state_provenance": batch_provenance,
+            },
+            "dryout_observables": {"physical_state_valid": True},
+            "whole_cell_lithium_balance_residual_mol": 1e-12,
+            "mechanical_lam_increment_mol": 1.2e-6,
+            "negative_jtot_atol_audit": batch_audits,
+            "handoff": {
+                "source_fraction": 0.99,
+                "target_fraction": 0.98,
+                "source_liquid_lithium_mol": 0.0051,
+                "target_liquid_lithium_mol": 0.005,
+                "target_pore_volume_m3": 4e-6,
+                "target_solid_lithium": {
+                    "negative_particles_mol": 0.1,
+                    "positive_particles_mol": 0.2,
+                    "planar_sei_mol": 0.01,
+                    "crack_sei_mol": 0.02,
+                    "plated_mol": 0.03,
+                    "dead_mol": 0.04,
+                },
+            },
+            "boundary_update": {
+                "accepted": True,
+                "state": {
+                    "accessible_fraction": 0.98,
+                    "dry_pore_volume_m3": 1e-8,
+                    "local": {
+                        "pore_volume_m3": 4e-6,
+                        "jelly_roll_liquid_volume_m3": 4e-6,
+                        "reservoir_volume_m3": 1e-7,
+                        "jelly_roll_lithium_mol": 0.005,
+                        "jelly_roll_ec_mol": 0.017,
+                        "reservoir_lithium_mol": 2e-5,
+                        "reservoir_ec_mol": 4e-5,
+                        "effective_wetted_fraction": 1.0,
+                    },
+                    "dry_solid_increment": {
+                        "negative_particles_mol": 0.01,
+                        "positive_particles_mol": 0.02,
+                        "planar_sei_mol": 0.003,
+                        "crack_sei_mol": 0.004,
+                        "plated_mol": 0.005,
+                        "dead_mol": 0.006,
+                    },
+                },
+                "solid_transfer": {
+                    "wetted": {
+                        "negative_particles_mol": 0.1,
+                        "positive_particles_mol": 0.2,
+                        "planar_sei_mol": 0.01,
+                        "crack_sei_mol": 0.02,
+                        "plated_mol": 0.03,
+                        "dead_mol": 0.04,
+                    },
+                },
+                "diagnostics": {
+                    "old_accessible_fraction": 0.99,
+                    "solid_displacement_pore_residual_m3": 0.0,
+                },
+                "external_batch": {"volume_tolerance_m3": 1e-11},
+                "source_dfn_end_liquid_lithium_mol": 0.0051,
+                "target_mixed_liquid_lithium_mol": 0.005,
+            },
+            "continuation_state": {
+                "path": f"rpt100_batch_{batch_index}_state.pkl",
+                "sha256": state_sha,
+                "serialization": "cloudpickle_trusted_local_pybamm_last_state",
+                "round_trip_verified": True,
+                "state_position": "completed_dfn_cycle_before_accepted_boundary_remap",
+            },
+            "state_handoff_cache": {"scientific_state_modified": False},
+        }
+        records.append(record)
+    return records, audits
+
+
+def _completed_rpt_tail_files(tmp_path: Path, *, native_state_rows: int = 181):
+    project = tmp_path / "project"
+    source_run_path = project / "results" / "rpt_tail"
+    source_run_path.mkdir(parents=True)
+    native = SimpleNamespace(all_ys=[
+        np.arange(native_state_rows * 2, dtype=np.float64).reshape(native_state_rows, 2)
+    ])
+    state_bytes = pickle.dumps(native)
+    state_sha = SHA(state_bytes)
+    records, audits = _tail_batches_and_records(state_sha)
+    state_path = source_run_path / "rpt100_batch_19_state.pkl"
+    state_path.write_bytes(state_bytes)
+
+    aggregate_provenance = {
+        "cell_id": 1,
+        "completed_cycle": 100,
+        "rpt_cycle": 100,
+        "completed_event": "rpt100_two_mode_protocol_complete",
+        "full_rpt_protocol_complete": True,
+        "completed_mode_rates": [0.1, 0.5],
+        "next_m_cycle": 101,
+        "state_kind": "pybamm_solution",
+        "protocol_code": "DMMMM",
+        "reference_id": TAIL_REFERENCE,
+        "source_matched": False,
+        "expected_step_count": 74,
+        "completed_step_count": 74,
+        "expected_batch_count": 20,
+        "completed_batch_count": 20,
+        "conditioned_prefix_not_simulated": True,
+        "scope": "conditioned_rpt100_tail",
+        "source": "joule_mj1_rpt.run_cell_1_nominal_rpt",
+    }
+    rpt_protocol = {
+        "cell_id": 1,
+        "rpt_cycle": 100,
+        "reference_id": TAIL_REFERENCE,
+        "status": "completed",
+        "source_matched": False,
+        "full_rpt_protocol_complete": True,
+        "controller_stop_event_verified": False,
+        "source_sample_time_alignment_verified": False,
+        "parameter_truth_available": False,
+        "verdict_emitted": False,
+        "anchor_at_0p1c_discharge": True,
+        "accepted_batch_count": 20,
+        "completed_step_count": 74,
+        "continuation_state_provenance": aggregate_provenance,
+        "batches": records,
+        "negative_jtot_atol_a_m2": 1e-10,
+        "base_atol": 1e-12,
+        "negative_jtot_atol_audit": audits,
+    }
+    attempt = {"case": "positive_current_candidate", "cycles": records, "rpt_protocol": rpt_protocol}
+    summary = {
+        "purpose": "cell_1_positive_current_rpt100_tail",
+        "mode": "positive_current_tail",
+        "status": "completed_rpt100_tail",
+        "rpt_protocol_attempts": 1,
+        "accepted_rpt_batches": 20,
+        "completed_rpt_steps": 74,
+        "m_cycle_attempts": 0,
+        "parameter_truth_available": False,
+        "verdict_emitted": False,
+        "source_matched": False,
+        "conditioned_prefix_not_simulated": True,
+        "full_rpt_protocol_complete": True,
+        "full_144_step_replay_complete": False,
+        "completion_scope": "conditioned_rpt100_tail",
+        "rpt100_tail_complete": True,
+        "eligible_next_m": True,
+        "m_execution_authorized": False,
+        "negative_jtot_atol_a_m2": 1e-10,
+        "base_atol": 1e-12,
+        "negative_jtot_atol_audit": audits,
+        "attempts": [attempt],
+    }
+    solver = _tail_solver_provenance()
+    manifest = {
+        "purpose": "cell_1_positive_current_rpt100_tail",
+        "slurm_job_id": "39640",
+        "config_sha256": TAIL_CONFIG_SHA,
+        "tail_contract_sha256": TAIL_CONFIG_SHA,
+        "posterior_sha256": TAIL_POSTERIOR_SHA,
+        "observation_sha256": TAIL_OBSERVATION_SHA,
+        "solver_recipe_sha256": TAIL_RECIPE_SHA,
+        "solver_provenance": solver,
+        "solver_runtime_versions": solver["versions"],
+        "reference_state_file_read": False,
+        "accepted_reference_39393_is_eligibility_only": True,
+        "runtime_sources_sha256": {
+            "src/degradation/joule_mj1_checkpoint.py": "e" * 64,
+        },
+        "rpt_tail_component_atol": {
+            "negative_jtot_atol_a_m2": 1e-10,
+            "base_atol": 1e-12,
+            "target": "five negative-electrode jtot states resolved by each discrete model y_slices",
+            "unchanged_count_rule": "actual_state_count_minus_five",
+            "cv_current_atol": 1e-12,
+            "error_control_changed": True,
+            "atol_error_weight_effect": "per-model atol enters IDAS error weights and may affect NLS/IC and LTE decisions",
+            "root_and_calc_ic_options_changed": False,
+            "numerical_path_equivalence_claimed": False,
+            "precision_equivalence_claimed": False,
+        },
+        "tail_scope": {
+            "rpt_protocol_attempts": 1,
+            "rpt_batch_attempts": 20,
+            "rpt_step_attempts": 74,
+            "m_cycle_attempts": 0,
+            "positive_current_candidate": True,
+            "conditioned_prefix_not_simulated": True,
+            "source_matched": False,
+            "m_execution_authorized": False,
+        },
+    }
+    summary_path = source_run_path / "summary.json"
+    summary_bytes = json.dumps(summary).encode()
+    summary_path.write_bytes(summary_bytes)
+    manifest_path = source_run_path / "source_manifest.json"
+    manifest_bytes = json.dumps(manifest).encode()
+    manifest_path.write_bytes(manifest_bytes)
+    return {
+        "project_root": project,
+        "source_run": "results/rpt_tail",
+        "source_summary": "results/rpt_tail/summary.json",
+        "source_manifest": "results/rpt_tail/source_manifest.json",
+        "source_state": "results/rpt_tail/rpt100_batch_19_state.pkl",
+        "source_summary_sha256": SHA(summary_bytes),
+        "source_manifest_sha256": SHA(manifest_bytes),
+        "source_state_sha256": state_sha,
+        "amount_tolerance_mol": 2e-9,
+        "expected_source_job_id": "39640",
+        "expected_execution_config_sha256": TAIL_CONFIG_SHA,
+        "expected_posterior_sha256": TAIL_POSTERIOR_SHA,
+        "expected_observation_sha256": TAIL_OBSERVATION_SHA,
+        "expected_solver_recipe_sha256": TAIL_RECIPE_SHA,
+        "expected_solver_provenance": solver,
+    }, summary, manifest, aggregate_provenance
+
+
+def test_completed_rpt_tail_loader_returns_aggregate_provenance_without_promoting_batch_record(
+    tmp_path, monkeypatch,
+):
+    inputs, summary, _, aggregate = _completed_rpt_tail_files(tmp_path)
+    original_record = json.loads(json.dumps(summary["attempts"][0]["cycles"][-1]))
+    _install_cloudpickle_stub(monkeypatch)
+    calls = _install_cache_stub(monkeypatch)
+
+    checkpoint = module.load_completed_rpt_checkpoint(**inputs)
+
+    assert checkpoint.source_metadata["source_batch_index"] == 19
+    assert checkpoint.source_metadata["full_rpt_protocol_complete"] is True
+    assert checkpoint.provenance == aggregate
+    assert checkpoint.record == original_record
+    assert checkpoint.record["forward"]["continuation_state_provenance"]["full_rpt_protocol_complete"] is False
+    assert checkpoint.record["forward"]["continuation_state_provenance"]["next_m_cycle"] is None
+    assert checkpoint.native_state_position == "saved_native_before_boundary_remap"
+    assert checkpoint.boundary.accessible_fraction == 0.98
+    assert checkpoint.handoff.source_fraction == 0.99
+    assert checkpoint.mechanical_lam_increment_mol == pytest.approx(1.2e-6)
+    assert np.array_equal(
+        checkpoint.native_state.all_ys[-1],
+        np.arange(362, dtype=np.float64).reshape(181, 2),
+    )
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize(
+    ("mutation", "message"),
+    [
+        (lambda s, m: s["attempts"][0]["cycles"].pop(4), "20 ordered batches"),
+        (lambda s, m: s["attempts"][0]["cycles"].__setitem__(slice(1, 3), reversed(s["attempts"][0]["cycles"][1:3])), "20 ordered batches"),
+        (lambda s, m: s["attempts"][0]["cycles"][4].update(batch={**s["attempts"][0]["cycles"][4]["batch"], "batch_index": 5}), "20 ordered batches"),
+        (lambda s, m: s["attempts"][0]["cycles"][4]["forward"]["step_results"].pop(), "forward event evidence"),
+        (lambda s, m: s["attempts"][0]["cycles"][4]["boundary_update"].update(accepted=False), "boundary"),
+        (lambda s, m: s["attempts"][0]["cycles"][4]["handoff"].update(target_fraction=0.97), "preceding accepted boundary"),
+        (lambda s, m: s["attempts"][0]["cycles"][4].update(whole_cell_lithium_balance_residual_mol=2e-8), "lithium"),
+        (lambda s, m: s["attempts"][0]["rpt_protocol"]["negative_jtot_atol_audit"].pop(), "74-step jtot-atol audit"),
+        (lambda s, m: s.update(m_cycle_attempts=1), "zero-M RPT100 tail"),
+        (lambda s, m: s["attempts"][0]["rpt_protocol"]["continuation_state_provenance"].update(next_m_cycle=102), "aggregate RPT100 provenance"),
+        (lambda s, m: m["tail_scope"].update(positive_current_candidate=False), "positive-current zero-M tail scope"),
+        (lambda s, m: m["solver_provenance"]["effective_options"].update(calc_ic=False), "solver provenance"),
+        (lambda s, m: m["rpt_tail_component_atol"].update(negative_jtot_atol_a_m2=1e-9), "component-atol contract"),
+    ],
+)
+def test_rejects_incomplete_or_mismatched_tail_before_cloudpickle(
+    tmp_path, monkeypatch, mutation, message,
+):
+    inputs, summary, manifest, _ = _completed_rpt_tail_files(tmp_path)
+    mutation(summary, manifest)
+    summary_path = inputs["project_root"] / inputs["source_summary"]
+    manifest_path = inputs["project_root"] / inputs["source_manifest"]
+    summary_bytes = json.dumps(summary).encode()
+    manifest_bytes = json.dumps(manifest).encode()
+    summary_path.write_bytes(summary_bytes)
+    manifest_path.write_bytes(manifest_bytes)
+    inputs["source_summary_sha256"] = SHA(summary_bytes)
+    inputs["source_manifest_sha256"] = SHA(manifest_bytes)
+    _install_cloudpickle_stub(monkeypatch)
+    monkeypatch.setattr(CLOUDPICKLE_STUB, "loads", lambda *_: pytest.fail("decoded invalid full RPT tail"))
+
+    with pytest.raises(ValueError, match=message):
+        module.load_completed_rpt_checkpoint(**inputs)
+
+
+@pytest.mark.parametrize("field", ["path", "sha256"])
+def test_tail_loader_rejects_a_nonmatching_batch19_state_before_cloudpickle(
+    tmp_path, monkeypatch, field,
+):
+    inputs, summary, _, _ = _completed_rpt_tail_files(tmp_path)
+    state_metadata = summary["attempts"][0]["cycles"][-1]["continuation_state"]
+    state_metadata[field] = "different_state.pkl" if field == "path" else "e" * 64
+    summary_path = inputs["project_root"] / inputs["source_summary"]
+    summary_bytes = json.dumps(summary).encode()
+    summary_path.write_bytes(summary_bytes)
+    inputs["source_summary_sha256"] = SHA(summary_bytes)
+    _install_cloudpickle_stub(monkeypatch)
+    monkeypatch.setattr(CLOUDPICKLE_STUB, "loads", lambda *_: pytest.fail("decoded mismatched final state"))
+
+    with pytest.raises(ValueError, match="source_state|state SHA"):
+        module.load_completed_rpt_checkpoint(**inputs)
+
+
+def test_tail_loader_rejects_accepted_boundary_with_volume_residual_over_original_gate_before_cloudpickle(
+    tmp_path, monkeypatch,
+):
+    inputs, summary, _, _ = _completed_rpt_tail_files(tmp_path)
+    record = summary["attempts"][0]["cycles"][8]
+    transition = record["boundary_update"]
+    assert transition["accepted"] is True
+    assert transition["external_batch"]["volume_tolerance_m3"] == 1e-11
+    transition["diagnostics"]["solid_displacement_pore_residual_m3"] = 1.01e-11
+    summary_path = inputs["project_root"] / inputs["source_summary"]
+    summary_bytes = json.dumps(summary).encode()
+    summary_path.write_bytes(summary_bytes)
+    inputs["source_summary_sha256"] = SHA(summary_bytes)
+    _install_cloudpickle_stub(monkeypatch)
+    monkeypatch.setattr(CLOUDPICKLE_STUB, "loads", lambda *_: pytest.fail("decoded volume-invalid RPT tail"))
+
+    with pytest.raises(ValueError, match="solid-displacement volume residual"):
+        module.load_completed_rpt_checkpoint(**inputs)
+
+
+def test_tail_loader_checks_decoded_state_rows_against_final_cv_audit(tmp_path, monkeypatch):
+    inputs, _, _, _ = _completed_rpt_tail_files(tmp_path, native_state_rows=180)
+    _install_cloudpickle_stub(monkeypatch)
+    _install_cache_stub(monkeypatch)
+
+    with pytest.raises(ValueError, match="row count differs from its final CV audit"):
+        module.load_completed_rpt_checkpoint(**inputs)
+
+
+@pytest.mark.parametrize(
+    ("argument", "value", "message"),
+    [
+        ("expected_source_job_id", "other-job", "source manifest identity"),
+        ("expected_execution_config_sha256", "f" * 64, "source manifest identity"),
+        ("expected_posterior_sha256", "f" * 64, "source manifest identity"),
+        ("expected_observation_sha256", "f" * 64, "source manifest identity"),
+        ("expected_solver_recipe_sha256", "f" * 64, "source manifest identity"),
+    ],
+)
+def test_tail_loader_binds_source_manifest_expectations_before_cloudpickle(
+    tmp_path, monkeypatch, argument, value, message,
+):
+    inputs, _, _, _ = _completed_rpt_tail_files(tmp_path)
+    inputs[argument] = value
+    _install_cloudpickle_stub(monkeypatch)
+    monkeypatch.setattr(CLOUDPICKLE_STUB, "loads", lambda *_: pytest.fail("decoded source-mismatched state"))
+
+    with pytest.raises(ValueError, match=message):
+        module.load_completed_rpt_checkpoint(**inputs)
+
+
+def test_pure_full_tail_validator_matches_registered_39640_json_without_state_read(tmp_path):
+    _, summary, manifest, aggregate = _completed_rpt_tail_files(tmp_path)
+    validated = module.validate_completed_rpt_tail(
+        summary,
+        manifest,
+        amount_tolerance_mol=2e-9,
+        source_state_path="rpt100_batch_19_state.pkl",
+        source_state_sha256=summary["attempts"][0]["cycles"][-1]["continuation_state"]["sha256"],
+        expected_source_job_id="39640",
+        expected_execution_config_sha256=TAIL_CONFIG_SHA,
+        expected_posterior_sha256=TAIL_POSTERIOR_SHA,
+        expected_observation_sha256=TAIL_OBSERVATION_SHA,
+        expected_solver_recipe_sha256=TAIL_RECIPE_SHA,
+        expected_solver_provenance=_tail_solver_provenance(),
+    )
+    assert validated["provenance"] == aggregate
+    assert validated["record"]["batch"]["batch_index"] == 19
