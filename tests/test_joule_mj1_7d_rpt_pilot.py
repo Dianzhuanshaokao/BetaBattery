@@ -164,6 +164,7 @@ def material_porosity_tail_authority(*, approved=False):
         relative: module._sha256(module.PROJECT_ROOT / relative)
         for relative in block["source_code_sha256"]
     }
+    block.update(execution_approved=False, authorization=None, budget_consumed=False)
     if approved:
         block.update(
             execution_approved=True,
@@ -1300,8 +1301,8 @@ def test_material_porosity_tail_default_gate_stops_before_source_reports_or_outp
     _, candidate, authority, closed_tail = material_porosity_tail_authority()
     monkeypatch.setattr(module, "_sha256", lambda *a, **k:
                         pytest.fail("closed material tail read a source report before authorization"))
-    monkeypatch.setattr(module, "_require_positive_current_tail_job",
-                        lambda: pytest.fail("closed material tail checked compute job before authorization"))
+    monkeypatch.setattr(module, "_require_material_porosity_tail_job",
+                        lambda *args: pytest.fail("closed material tail checked compute job before authorization"))
     monkeypatch.setattr(module, "_candidate", lambda *a, **k:
                         pytest.fail("closed material tail constructed a candidate"))
     monkeypatch.setattr(module, "_load_material_porosity_rpt_tail_authority",
@@ -1357,9 +1358,8 @@ def _run_material_porosity_tail_main(tmp_path, monkeypatch, *, failed=False):
         candidate_contract, authority, closed_tail)
     monkeypatch.setattr(module, "_load_material_porosity_rpt_tail_authority",
                         lambda path: (contract, candidate_contract, authority, closed_tail))
-    monkeypatch.setattr(module, "_require_positive_current_tail_job", lambda: None)
     for key, value in {"SLURM_JOB_ID": "123", "SLURM_JOB_PARTITION": "CPUcompute",
-                       "SLURM_CPUS_PER_TASK": "4", "SLURMD_NODENAME": "c10"}.items():
+                       "SLURM_CPUS_PER_TASK": "4", "SLURMD_NODENAME": "c9"}.items():
         monkeypatch.setenv(key, value)
     loaded, run_authority = module._load_material_porosity_tail_inputs(
         candidate_contract, authority, closed_tail, initial_evidence)
@@ -2208,3 +2208,14 @@ def test_material_porosity_tail_requires_closed_initial_audit_budget():
     candidate['initial_state_audit']['execution_approved'] = True
     with pytest.raises(ValueError, match='39887.*closed'):
         module._validate_material_porosity_rpt_tail_authority(candidate, authority, closed_tail)
+
+
+def test_material_porosity_tail_controller_uses_amended_node_only(monkeypatch):
+    authority = {'resource_scope': {'node': 'c9'}}
+    for key, value in {'SLURM_JOB_ID': '39945', 'SLURM_JOB_PARTITION': 'CPUcompute',
+                       'SLURM_CPUS_PER_TASK': '4', 'SLURMD_NODENAME': 'c9'}.items():
+        monkeypatch.setenv(key, value)
+    module._require_material_porosity_tail_job(authority)
+    monkeypatch.setenv('SLURMD_NODENAME', 'c10')
+    with pytest.raises(ValueError, match='registered.*c9'):
+        module._require_material_porosity_tail_job(authority)

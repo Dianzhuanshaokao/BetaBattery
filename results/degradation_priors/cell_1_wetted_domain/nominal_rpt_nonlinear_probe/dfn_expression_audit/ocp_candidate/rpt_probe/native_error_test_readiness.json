@@ -4064,7 +4064,7 @@
       "scripts/joule_mj1_7d_pilot.py": "1c0cadaf53d1a3ba13b90fbb57c849f5a53a1ebbb5c9486adcea45f622b513ac",
       "scripts/joule_mj1_7d_response.py": "27a35d6e2c3fdbf73e077b7b0a1ab11154603ffd89bff6e289e2e24e9e95ee6f",
       "scripts/joule_mj1_7d_rpt_diagnostic.py": "7d5b52f2e69a35ac1838e6ccc4a686e2f416db2ed58cce279185c04bba170942",
-      "scripts/joule_mj1_7d_rpt_pilot.py": "04a1c3dd1bd46d12f91a624cd68b5400d83575855a30717ab1151f7eb9e4e1c8",
+      "scripts/joule_mj1_7d_rpt_pilot.py": "5c7feb347c624874e60a6a4d5319a2d8e7963d0e1e3842f19c16872b03a5a698",
       "slurm/joule_mj1_7d_porosity_audit.sbatch": "bdb46720d6c7242fcc1179b26538c771d6924ff790455e80c2fb2d265b9d5ccb",
       "slurm/joule_mj1_7d_rpt_pilot.sbatch": "ec6610e320a6e123f2ace2c786acb9cb71e9f6d80d2263a7fa9ad9c436ca78c5",
       "src/degradation/joule_mj1_11d_input.py": "cd59f0adf5baa0db4065b02b16190fd600677fe5a108535ecfefde3a6b38ef46",
@@ -4131,8 +4131,8 @@
       "Full RPT200 and7D likelihood/posterior remain incomplete."
     ],
     "execution_authorization": {
-      "source": "Explicit user approval call_e858c758bbd54490a91abdd74bfb1060, 2026-10-29 Asia/Shanghai",
-      "scope": "One independent CPUcompute/c10/4CPU/24h/no-requeue material-porosity RPT100 conditional-tail run,max96 allocated core-hours. From originaldraw942/7Dmode/mechanistic-reservoir parameter anchor,at most1 attempt20batches74steps,0M. Includes existing model factories,processing/discretisation,initial inventory audit and per-batchcalc_ic=true/IC/integration. Uniform material-volume porosity and positive-current candidates;preserve publicIDAKLU36options/0.33,rtol1e-7,fivejtotatol1e-10/all other raw1e-12,originalOCP/prior/hiddenstate/mesh/VLi ledger and1e-11m3/2e-9mol gates. First failure stops;no state/time/boundary repair,tuning,retry,replacement or historical budget reuse. No old evolved-state reads,private activation,compilation or training. Retain unsimulated prefix/source_matched=false/not144step measured replay;success records M101 technical eligibility only,noM or production switch,not physical acceptance or7Dposterior completion."
+      "source": "Explicit user approval call_e858c758bbd54490a91abdd74bfb1060, 2026-10-29 Asia/Shanghai; explicit pending-job node amendment call_1eb4032cf20b4bddb94d0b20f4f60138, 2026-10-29 Asia/Shanghai",
+      "scope": "One independent CPUcompute/c9/4CPU/24h/no-requeue material-porosity RPT100 conditional-tail run,max96 allocated core-hours. From originaldraw942/7Dmode/mechanistic-reservoir parameter anchor,at most1 attempt20batches74steps,0M. Includes existing model factories,processing/discretisation,initial inventory audit and per-batchcalc_ic=true/IC/integration. Uniform material-volume porosity and positive-current candidates;preserve publicIDAKLU36options/0.33,rtol1e-7,fivejtotatol1e-10/all other raw1e-12,originalOCP/prior/hiddenstate/mesh/VLi ledger and1e-11m3/2e-9mol gates. First failure stops;no state/time/boundary repair,tuning,retry,replacement or historical budget reuse. No old evolved-state reads,private activation,compilation or training. Retain unsimulated prefix/source_matched=false/not144step measured replay;success records M101 technical eligibility only,noM or production switch,not physical acceptance or7Dposterior completion. Same unstarted Slurm39945 held before modification and released on c9 with unchanged4CPU/24h/no-requeue and original single-attempt budget;no cancellation,resubmission or additional numerical attempt. Node performance/floating-point differences are not claimed equivalent to c10."
     },
     "authorized_run_preflight": {
       "node": "c10",
@@ -4144,6 +4144,49 @@
       "free_gib": 20969.83203125,
       "numerical_calls": 0,
       "submission_policy": "retain approved c10 constraint and queue once;do not switch nodes or resubmit"
+    },
+    "pending_job_node_amendment": {
+      "slurm_job_id": "39945",
+      "authorization": "Explicit user approval call_1eb4032cf20b4bddb94d0b20f4f60138, 2026-10-29 Asia/Shanghai",
+      "old_node": "c10",
+      "new_node": "c9",
+      "before": "PENDING/Priority,RunTime0,no nodes allocated",
+      "hold_verified": "PENDING/JobHeldUser,RunTime0",
+      "updated_request_verified": "ReqNodeList=c9,stillheld,4CPU/24h/Requeue0",
+      "current_state": "held_until_committed_inputs_verified",
+      "original_execution_commit": "ec39526",
+      "original_config_sha256": "7779a5aba07b144ffcd7ba0153b6be353f79fec3afcb1ab47847ecd3f519cd4c",
+      "changed_contract_fields": [
+        "authorization",
+        "source_code_sha256",
+        "resource_scope"
+      ],
+      "changed_source_files": [
+        "scripts/joule_mj1_7d_rpt_pilot.py"
+      ],
+      "scientific_parameters_solver_and_gates_changed": false,
+      "c9_readonly_preflight": {
+        "cpu_model": "Intel Xeon Platinum8172M@2.60GHz",
+        "pybamm": "26.4.3",
+        "pybammsolvers": "0.6.0",
+        "source_files_matched_before_resource_edit": 21,
+        "parent_writable": true,
+        "numerical_calls": 0
+      },
+      "verification": {
+        "full_cli_initial_run": "87 passed,1 closed-test fixture incorrectly inherited actual approval",
+        "closed_fixture_correction": "test copy explicitly closes gate independently of actual budget;related2 cases passed",
+        "distinct_cli_cases_covered": 88,
+        "new_controller_test_red_then_green": true,
+        "compiler": "pp py_compile passed",
+        "new_numeric_attempts": 0,
+        "c9_amended_source_sha_matched": 21,
+        "c9_modules_verified": [
+          "gnu9/9.3.0",
+          "Miniforge/3"
+        ],
+        "prior_numeric_attempts": 0
+      }
     }
   }
 }

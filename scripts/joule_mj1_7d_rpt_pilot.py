@@ -491,7 +491,7 @@ def _validate_material_porosity_rpt_tail_authority(candidate, block, closed_tail
         "maximum_rpt_step_attempts": 74,
         "maximum_m_cycle_attempts": 0,
         "resource_scope": {
-            "partition": "CPUcompute", "node": "c10", "cpus_per_task": 4,
+            "partition": "CPUcompute", "node": "c9", "cpus_per_task": 4,
             "time_limit": "24:00:00", "requeue": False,
         },
     }
@@ -2936,6 +2936,13 @@ def _require_compute_job():
         raise ValueError("nominal RPT pilot requires a CPUcompute Slurm job with4 CPUs")
 
 
+def _require_material_porosity_tail_job(authority):
+    _require_compute_job()
+    node = authority["resource_scope"]["node"]
+    if os.getenv("SLURMD_NODENAME") != node:
+        raise ValueError(f"material-porosity RPT tail requires the registered node {node}")
+
+
 def _require_positive_current_tail_job():
     _require_compute_job()
     if os.getenv("SLURMD_NODENAME") != "c10":
@@ -3360,7 +3367,7 @@ def main(argv=None):
             args.config)
         initial_state_evidence = _validate_material_porosity_rpt_tail_authority(
             candidate, authority, closed_tail)
-        _require_positive_current_tail_job()
+        _require_material_porosity_tail_job(authority)
         loaded, run_authority = _load_material_porosity_tail_inputs(
             candidate, authority, closed_tail, initial_state_evidence)
         versions = _tail_runtime_versions(loaded)
