@@ -120,6 +120,24 @@ RPT_VOLUME_CONTEXT_AMOUNT_TOLERANCE_MOL = 2e-9
 RPT_VOLUME_CONTEXT_VOLUME_TOLERANCE_M3 = 1e-11
 RPT_VOLUME_CONTEXT_NEGATIVE_JTOT_ATOL_A_M2 = 1e-10
 RPT_VOLUME_CONTEXT_BASE_ATOL = 1e-12
+MATERIAL_POROSITY_GRAPH_AUDIT_SOURCE = (
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/"
+    "dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39872/"
+    "volume_mapping_audit.json"
+)
+MATERIAL_POROSITY_GRAPH_AUDIT_SOURCE_FILES = {
+    "src/degradation/joule_mj1_porosity.py",
+    "src/degradation/joule_mj1_wetted_domain.py",
+    "src/degradation/joule_mj1_spatial_average.py",
+    "src/degradation/joule_mj1_positive_current.py",
+    "src/degradation/li2025_7d_parameters.py",
+    "scripts/joule_mj1_7d_rpt_pilot.py",
+    "slurm/joule_mj1_7d_porosity_audit.sbatch",
+}
+MATERIAL_POROSITY_GRAPH_AUDIT_OPERATIONS = {
+    "parameter_processing", "discretisation", "equation_evaluations",
+    "ic_solves", "integrations", "pickle_reads", "training",
+}
 TO_RPT200_METHOD_AUTHORIZATION_SOURCE = (
     "Explicit user approval call_f058d95f7b724dff844ce0d434f0eefb, 2026-10-29 Asia/Shanghai"
 )
@@ -244,6 +262,129 @@ def _load_rpt_volume_context_authority(path):
     if not isinstance(block, dict):
         raise ValueError("registered RPT volume-context contract is missing")
     return contract, block
+
+
+def _load_material_porosity_graph_audit_authority(path):
+    path = path.resolve()
+    if path != (PROJECT_ROOT / POSITIVE_CURRENT_TAIL_CONTRACT).resolve():
+        raise ValueError(
+            "material-porosity graph audit --config must be the authoritative native-error-test contract"
+        )
+    contract = json.loads(path.read_text(encoding="utf-8"))
+    candidate = contract.get("positive_current_candidate", {}).get(
+        "material_porosity_candidate")
+    if not isinstance(candidate, dict) or not isinstance(candidate.get("graph_audit"), dict):
+        raise ValueError("registered material-porosity graph audit contract is missing")
+    return contract, candidate, candidate["graph_audit"]
+
+
+def _validate_material_porosity_graph_audit_authority(candidate, block):
+    """Require both development scope and the independent graph-audit budget."""
+    if not isinstance(candidate, dict):
+        raise ValueError("material-porosity candidate contract is missing")
+    candidate_expected = {
+        "purpose": "cell_1_material_volume_porosity_candidate",
+        "candidate_default_enabled": False,
+        "candidate_formula": (
+            "epsilon_init-(a_k*L_SEI-a_typ*L_SEI0)-a_k*L_cr*(roughness-1)-"
+            "V_Li*(c_plated+c_dead)"
+        ),
+        "native_reference_retained": True,
+        "external_ledger_or_physical_gates_changed": False,
+        "old_checkpoint_compatibility_assumed": False,
+    }
+    for key, expected in candidate_expected.items():
+        if candidate.get(key) is not expected if isinstance(expected, bool) else (
+                isinstance(candidate.get(key), bool) or candidate.get(key) != expected):
+            raise ValueError(f"material-porosity candidate contract differs: {key}")
+    if candidate.get("method_approved") is not True:
+        raise ValueError("material-porosity candidate method must be approved for code development")
+    method_authorization = candidate.get("method_authorization")
+    if (not isinstance(method_authorization, dict)
+            or not isinstance(method_authorization.get("source"), str)
+            or not method_authorization["source"].strip()
+            or not isinstance(method_authorization.get("scope"), str)
+            or not method_authorization["scope"].strip()):
+        raise ValueError("material-porosity candidate method authorization is missing")
+
+    expected_fields = {
+        "purpose", "execution_approved", "authorization", "budget_consumed",
+        "source_mapping_audit", "source_mapping_audit_sha256", "source_code_sha256",
+        "maximum_factory_calls", "parameter_processing", "discretisation",
+        "equation_evaluations", "ic_solves", "integrations", "pickle_reads",
+        "training", "resource_scope",
+    }
+    if not isinstance(block, dict) or set(block) != expected_fields:
+        raise ValueError("material-porosity graph-audit contract contains missing or unregistered fields")
+    expected_block = {
+        "purpose": "cell_1_material_porosity_graph_audit",
+        "source_mapping_audit": MATERIAL_POROSITY_GRAPH_AUDIT_SOURCE,
+        "maximum_factory_calls": 2,
+        "parameter_processing": 0,
+        "discretisation": 0,
+        "equation_evaluations": 0,
+        "ic_solves": 0,
+        "integrations": 0,
+        "pickle_reads": 0,
+        "training": 0,
+        "resource_scope": {
+            "partition": "CPUcompute", "node": "c10", "cpus_per_task": 4,
+            "time_limit": "01:00:00", "requeue": False,
+        },
+    }
+    for key, expected in expected_block.items():
+        actual = block.get(key)
+        if (actual is not expected if isinstance(expected, bool)
+                else (isinstance(actual, bool) or actual != expected)):
+            raise ValueError(f"material-porosity graph-audit scope differs: {key}")
+    digest = block.get("source_mapping_audit_sha256")
+    if (not isinstance(digest, str) or len(digest) != 64
+            or any(character not in "0123456789abcdef" for character in digest)):
+        raise ValueError("material-porosity mapping-audit SHA is invalid")
+    source_code = block.get("source_code_sha256")
+    if not isinstance(source_code, dict) or set(source_code) != MATERIAL_POROSITY_GRAPH_AUDIT_SOURCE_FILES:
+        raise ValueError("material-porosity graph-audit source-code SHA manifest differs")
+    for relative, source_digest in source_code.items():
+        if (not isinstance(source_digest, str) or len(source_digest) != 64
+                or any(character not in "0123456789abcdef" for character in source_digest)):
+            raise ValueError(f"material-porosity source-code SHA is invalid: {relative}")
+
+    if type(block.get("execution_approved")) is not bool:
+        raise ValueError("material-porosity graph-audit execution_approved must be boolean")
+    if block["execution_approved"] is not True:
+        if block.get("authorization") is not None:
+            raise ValueError("closed material-porosity graph-audit authorization must be null")
+        if block.get("budget_consumed") is not False:
+            raise ValueError("closed material-porosity graph-audit budget must remain unconsumed")
+        raise ValueError("material-porosity graph-audit execution_approved requires separate authorization")
+    if block.get("budget_consumed") is not False:
+        raise ValueError("material-porosity graph-audit budget is consumed")
+    authorization = block.get("authorization")
+    if (not isinstance(authorization, dict)
+            or not isinstance(authorization.get("source"), str)
+            or not authorization["source"].strip()
+            or not isinstance(authorization.get("scope"), str)
+            or not authorization["scope"].strip()):
+        raise ValueError("material-porosity graph-audit authorization is missing")
+
+    for relative, source_digest in source_code.items():
+        source_path = (PROJECT_ROOT / relative).resolve()
+        if (not source_path.is_relative_to(PROJECT_ROOT)
+                or _sha256(source_path) != source_digest):
+            raise ValueError(f"material-porosity graph-audit source SHA differs: {relative}")
+    source_path = (PROJECT_ROOT / block["source_mapping_audit"]).resolve()
+    if (not source_path.is_relative_to(PROJECT_ROOT)
+            or _sha256(source_path) != digest):
+        raise ValueError("material-porosity source mapping audit SHA differs")
+    source_audit = json.loads(source_path.read_text(encoding="utf-8"))
+    if (not isinstance(source_audit, dict)
+            or source_audit.get("kind") != "same_point_volume_mapping_audit"
+            or source_audit.get("source_job_id") != "39872"
+            or source_audit.get("extra_model_or_state_evaluation_or_solver_calls") != 0
+            or source_audit.get("independent_review", {}).get(
+                "new_state_or_model_or_solver_calls") != 0):
+        raise ValueError("material-porosity source mapping audit identity or scope differs")
+    return source_audit
 
 
 def _validate_rpt_volume_context_authority(block):
@@ -1612,6 +1753,197 @@ def _run_to_rpt200(args, authority, loaded, source_metadata, checkpoint,
     return 0 if summary["status"] == "completed_to_rpt200" else 1
 
 
+def _require_material_porosity_graph_audit_job():
+    if (not os.getenv("SLURM_JOB_ID", "").isdigit()
+            or os.getenv("SLURM_JOB_PARTITION") != "CPUcompute"
+            or os.getenv("SLURM_CPUS_PER_TASK") != "4"
+            or os.getenv("SLURMD_NODENAME") != "c10"):
+        raise ValueError(
+            "material-porosity graph audit requires CPUcompute/c10 with 4 CPUs"
+        )
+
+
+def _write_material_porosity_graph_audit_manifest(
+    output, args, candidate, authority, versions, progress_state, report=None,
+):
+    operations = report.get("operations") if isinstance(report, dict) else None
+    _publish(output / "source_manifest.json", {
+        "purpose": authority["purpose"],
+        "mode": "material_porosity_graph_audit",
+        "slurm_job_id": os.environ["SLURM_JOB_ID"],
+        "config_sha256": _sha256(args.config),
+        "method_authorization": candidate["method_authorization"],
+        "execution_authorization": authority["authorization"],
+        "source_mapping_audit": authority["source_mapping_audit"],
+        "source_mapping_audit_sha256": authority["source_mapping_audit_sha256"],
+        "runtime_sources_sha256": authority["source_code_sha256"],
+        "pybamm_version": versions["pybamm"],
+        "resource_scope": authority["resource_scope"],
+        "maximum_factory_calls": authority["maximum_factory_calls"],
+        "factory_attempts": progress_state["factory_attempts"],
+        "completed_models": progress_state["completed_models"],
+        "actual_factory_calls": (
+            report.get("actual_factory_calls") if isinstance(report, dict) else None
+        ),
+        "operations": operations,
+        "report": (
+            {"path": "graph_audit.json", "sha256": _sha256(output / "graph_audit.json")}
+            if (output / "graph_audit.json").is_file() else None
+        ),
+        "parameter_values_loaded": False,
+        "states_loaded": False,
+        "solver_constructed": False,
+    })
+
+
+def _run_material_porosity_graph_audit(args, candidate, authority, versions):
+    output = args.output_dir.resolve()
+    if output.exists() and any(path.name != "README.md" for path in output.iterdir()):
+        raise FileExistsError("material-porosity graph-audit output already contains artifacts")
+    output.mkdir(parents=True, exist_ok=True)
+    with (output / "execution_claim.json").open("x", encoding="utf-8") as handle:
+        json.dump({
+            "slurm_job_id": os.environ["SLURM_JOB_ID"],
+            "config_sha256": _sha256(args.config),
+            "graph_audit_contract_sha256": _canonical_json_sha256(authority),
+            "source_mapping_audit_sha256": authority["source_mapping_audit_sha256"],
+        }, handle, allow_nan=False)
+    if not (output / "README.md").exists():
+        (output / "README.md").write_text(
+            "# Material-volume porosity graph audit\n\n"
+            "Compare two unparameterized, undiscretized DFN submodel graphs; this output "
+            "does not perform parameter processing or equation evaluation.\n",
+            encoding="utf-8",
+        )
+
+    path = output / "summary.json"
+    progress_state = {"factory_attempts": 0, "completed_models": 0, "events": []}
+    summary = {
+        "purpose": authority["purpose"],
+        "mode": "material_porosity_graph_audit",
+        "status": "initializing",
+        "source_mapping_audit": authority["source_mapping_audit"],
+        "source_mapping_audit_sha256": authority["source_mapping_audit_sha256"],
+        "pybamm_version": versions["pybamm"],
+        "factory_attempts": 0,
+        "completed_models": 0,
+        "actual_factory_calls": None,
+        "parameter_processing": 0,
+        "discretisation": 0,
+        "equation_evaluations": 0,
+        "ic_solves": 0,
+        "integrations": 0,
+        "pickle_reads": 0,
+        "training": 0,
+        "next_numerical_execution_released": False,
+        "progress_events": [],
+        "report": None,
+    }
+    _publish(path, summary)
+    _write_material_porosity_graph_audit_manifest(
+        output, args, candidate, authority, versions, progress_state,
+    )
+
+    report = None
+    try:
+        from degradation.joule_mj1_porosity import audit_material_volume_porosity_graphs
+
+        def progress(event):
+            if not isinstance(event, dict):
+                raise ValueError("porosity graph-audit progress event must be an object")
+            event_name = event.get("event")
+            if event_name == "model_build_started":
+                attempt = event.get("factory_attempt")
+                if (type(attempt) is not int or attempt != progress_state["factory_attempts"] + 1
+                        or attempt > authority["maximum_factory_calls"]
+                        or not isinstance(event.get("variant"), str)
+                        or not event["variant"]):
+                    raise ValueError("porosity graph-audit factory-attempt progress differs")
+                progress_state["factory_attempts"] = attempt
+            elif event_name == "model_build_completed":
+                completed = event.get("completed_models")
+                if (type(completed) is not int
+                        or completed != progress_state["completed_models"] + 1
+                        or completed > progress_state["factory_attempts"]
+                        or not isinstance(event.get("variant"), str)
+                        or not event["variant"]):
+                    raise ValueError("porosity graph-audit completed-model progress differs")
+                progress_state["completed_models"] = completed
+            else:
+                raise ValueError("porosity graph-audit progress event is not registered")
+            progress_state["events"].append(dict(event))
+            summary.update(
+                factory_attempts=progress_state["factory_attempts"],
+                completed_models=progress_state["completed_models"],
+                progress_events=list(progress_state["events"]),
+                status="graph_audit_running",
+            )
+            _publish(path, summary)
+            _write_material_porosity_graph_audit_manifest(
+                output, args, candidate, authority, versions, progress_state,
+            )
+
+        report = audit_material_volume_porosity_graphs(publish_progress=progress)
+        if not isinstance(report, dict):
+            raise ValueError("material-porosity graph audit must return a JSON object")
+        json.dumps(report, ensure_ascii=False, allow_nan=False)
+        report_path = output / "graph_audit.json"
+        if report_path.exists():
+            raise FileExistsError("material-porosity graph-audit report already exists")
+        _publish(report_path, report)
+        summary["report"] = {"path": report_path.name, "sha256": _sha256(report_path)}
+        summary["actual_factory_calls"] = report.get("actual_factory_calls")
+
+        operations = report.get("operations")
+        models = report.get("models")
+        if (report.get("actual_factory_calls") != authority["maximum_factory_calls"]
+                or not isinstance(models, dict)
+                or set(models) != {"native", "material"}
+                or not isinstance(operations, dict)
+                or set(operations) != MATERIAL_POROSITY_GRAPH_AUDIT_OPERATIONS
+                or any(type(operations[key]) is not int or operations[key] != 0
+                       for key in MATERIAL_POROSITY_GRAPH_AUDIT_OPERATIONS)
+                or progress_state["factory_attempts"] != authority["maximum_factory_calls"]
+                or progress_state["completed_models"] != authority["maximum_factory_calls"]
+                or report.get("state_symbols_match") is not True
+                or report.get("parameter_keys_match") is not True
+                or report.get("other_submodel_classes_match") is not True
+                or report.get("porosity_expression_changed") is not True):
+            raise ValueError("material-porosity graph-audit result differs from its registered scope")
+
+        summary.update(
+            status="completed",
+            factory_attempts=progress_state["factory_attempts"],
+            completed_models=progress_state["completed_models"],
+            actual_factory_calls=report["actual_factory_calls"],
+            parameter_processing=operations["parameter_processing"],
+            discretisation=operations["discretisation"],
+            equation_evaluations=operations["equation_evaluations"],
+            ic_solves=operations["ic_solves"],
+            integrations=operations["integrations"],
+            pickle_reads=operations["pickle_reads"],
+            training=operations["training"],
+        )
+        _write_material_porosity_graph_audit_manifest(
+            output, args, candidate, authority, versions, progress_state, report,
+        )
+    except Exception as exc:
+        summary.update(
+            status="execution_error",
+            factory_attempts=progress_state["factory_attempts"],
+            completed_models=progress_state["completed_models"],
+            progress_events=list(progress_state["events"]),
+            failure_message=f"{type(exc).__name__}: {exc}",
+            failure_traceback=traceback.format_exc(),
+        )
+        _write_material_porosity_graph_audit_manifest(
+            output, args, candidate, authority, versions, progress_state,
+            report if isinstance(report, dict) else None,
+        )
+    _publish(path, summary)
+    return 0 if summary["status"] == "completed" else 1
+
+
 def _write_rpt_volume_context_manifest(
     output, args, authority, source_metadata, checkpoint, bundle, versions,
 ):
@@ -2374,7 +2706,20 @@ def main(argv=None):
                         help="continue accepted M101 through M200 and one complete RPT200")
     mode_group.add_argument("--rpt-volume-context", action="store_true",
                         help="observe read-only volume diagnostics for RPT200 batch 18")
+    mode_group.add_argument("--material-porosity-graph-audit", action="store_true",
+                        help="compare native and material-volume porosity model graphs only")
     args = parser.parse_args(argv)
+    if args.material_porosity_graph_audit:
+        args.config = args.config or PROJECT_ROOT / POSITIVE_CURRENT_TAIL_CONTRACT
+        _, candidate, authority = _load_material_porosity_graph_audit_authority(args.config)
+        _validate_material_porosity_graph_audit_authority(candidate, authority)
+        _require_material_porosity_graph_audit_job()
+        versions = _runtime_versions()
+        if versions.get("pybamm") != "26.4.3":
+            raise ValueError("material-porosity graph audit requires PyBaMM 26.4.3")
+        return _run_material_porosity_graph_audit(
+            args, candidate, authority, versions,
+        )
     if args.rpt_volume_context:
         args.config = args.config or PROJECT_ROOT / POSITIVE_CURRENT_TAIL_CONTRACT
         contract, authority = _load_rpt_volume_context_authority(args.config)

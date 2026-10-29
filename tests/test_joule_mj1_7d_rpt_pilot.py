@@ -110,6 +110,29 @@ def post_rpt_m101_contract(*, approved=False):
     return value, block
 
 
+def material_porosity_graph_authority(*, approved=False):
+    contract = json.loads((module.PROJECT_ROOT
+        / module.POSITIVE_CURRENT_TAIL_CONTRACT).read_text(encoding="utf-8"))
+    candidate = deepcopy(contract["positive_current_candidate"]["material_porosity_candidate"])
+    block = candidate["graph_audit"]
+    block["source_mapping_audit_sha256"] = module._sha256(
+        module.PROJECT_ROOT / block["source_mapping_audit"])
+    block["source_code_sha256"] = {
+        relative: module._sha256(module.PROJECT_ROOT / relative)
+        for relative in module.MATERIAL_POROSITY_GRAPH_AUDIT_SOURCE_FILES
+    }
+    if approved:
+        block.update(
+            execution_approved=True,
+            authorization={
+                "source": "fake CLI regression authorization",
+                "scope": "stubbed porosity helper only; no PyBaMM factory",
+            },
+            budget_consumed=False,
+        )
+    return contract, candidate, block
+
+
 def test_tail_contract_binds_sources_and_39393_is_closed_accepted_eligibility_only():
     tail = current_source_hashes(tail_contract(approved=True))
     loaded = module._load_positive_current_tail_inputs(tail)
@@ -410,6 +433,9 @@ def test_to_rpt200_json_gate_checks_sidecars_without_reading_pickle_bytes(monkey
     block["source_code_sha256"][
         "src/degradation/joule_mj1_wetted_domain_forward.py"] = historical_sources[
             "src/degradation/joule_mj1_wetted_domain_forward.py"]
+    block["source_code_sha256"][
+        "src/degradation/joule_mj1_wetted_domain.py"] = historical_sources[
+            "src/degradation/joule_mj1_wetted_domain.py"]
     tail = contract_value["positive_current_candidate"]["rpt_tail"]
     loaded = {"domain": {"amount_tolerance_mol": 2e-9}}
     original_sha256 = module._sha256
@@ -807,6 +833,9 @@ def test_post_rpt_m101_source_metadata_uses_json_only_completed_tail_gate(monkey
     block["source_code_sha256"][
         "src/degradation/joule_mj1_wetted_domain_forward.py"] = historical_sources[
             "src/degradation/joule_mj1_wetted_domain_forward.py"]
+    block["source_code_sha256"][
+        "src/degradation/joule_mj1_wetted_domain.py"] = historical_sources[
+            "src/degradation/joule_mj1_wetted_domain.py"]
     loaded = module._load_post_rpt_m101_inputs(tail)
     evidence = module._load_post_rpt_m101_source_metadata(block, tail, loaded)
 
@@ -1529,3 +1558,204 @@ def test_rpt_volume_context_preserves_solver_error_with_partial_audit_and_no_vol
     assert record["forward"]["status"] == "failed"
     assert record["forward"]["failure_traceback"] == failure_traceback
     assert record["negative_jtot_atol_audit"] == partial_audit
+
+
+def test_material_porosity_graph_audit_closed_gate_stops_before_versions_output_or_helper(
+    tmp_path, monkeypatch,
+):
+    output = tmp_path / "porosity-graph-not-created"
+    for name in ("_runtime_versions", "_require_material_porosity_graph_audit_job",
+                 "_audit_material_volume_porosity_graphs", "_candidate"):
+        if hasattr(module, name):
+            monkeypatch.setattr(module, name, lambda *a, _name=name, **k: pytest.fail(
+                f"{_name} accessed before the material-porosity graph execution gate"))
+    with pytest.raises(ValueError, match="execution_approved"):
+        module.main([
+            "--material-porosity-graph-audit", "--config", str(
+                module.PROJECT_ROOT / module.POSITIVE_CURRENT_TAIL_CONTRACT),
+            "--output-dir", str(output),
+        ])
+    assert not output.exists()
+
+
+def test_material_porosity_graph_audit_rejects_scope_and_source_hash_drift():
+    _, candidate, authority = material_porosity_graph_authority(approved=True)
+    module._validate_material_porosity_graph_audit_authority(candidate, authority)
+
+    broadened = deepcopy(authority)
+    broadened["maximum_factory_calls"] = 3
+    with pytest.raises(ValueError, match="scope differs"):
+        module._validate_material_porosity_graph_audit_authority(candidate, broadened)
+
+    changed_source = deepcopy(authority)
+    changed_source["source_code_sha256"][
+        "src/degradation/joule_mj1_porosity.py"] = "0" * 64
+    with pytest.raises(ValueError, match="source SHA differs"):
+        module._validate_material_porosity_graph_audit_authority(candidate, changed_source)
+
+    changed_report = deepcopy(authority)
+    changed_report["source_mapping_audit_sha256"] = "0" * 64
+    with pytest.raises(ValueError, match="mapping audit SHA differs"):
+        module._validate_material_porosity_graph_audit_authority(candidate, changed_report)
+
+
+def test_material_porosity_graph_audit_cli_uses_only_fake_graph_helper(
+    tmp_path, monkeypatch,
+):
+    import sys
+
+    contract, candidate, authority = material_porosity_graph_authority(approved=True)
+    monkeypatch.setattr(module, "_load_material_porosity_graph_audit_authority",
+        lambda path: (contract, candidate, authority))
+    for key, value in {
+        "SLURM_JOB_ID": "1001", "SLURM_JOB_PARTITION": "CPUcompute",
+        "SLURM_CPUS_PER_TASK": "4", "SLURMD_NODENAME": "c10",
+    }.items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.setattr(module, "_runtime_versions", lambda: {
+        "pybamm": "26.4.3", "pybammsolvers": "0.6.0"})
+    monkeypatch.setattr(module, "_candidate", lambda *a, **k: pytest.fail(
+        "porosity graph audit read parameter candidates"))
+    monkeypatch.setattr(module, "_load_post_rpt_m101_inputs", lambda *a, **k: pytest.fail(
+        "porosity graph audit read an old-run source chain"))
+    monkeypatch.setattr(module, "load_coupled_checkpoint", lambda *a, **k: pytest.fail(
+        "porosity graph audit read a checkpoint"))
+
+    import degradation.joule_mj1_porosity as porosity_module
+    helper_calls = []
+
+    def fake_graph_audit(*, publish_progress):
+        helper_calls.append(True)
+        publish_progress({"event": "model_build_started", "variant": "native",
+                          "factory_attempt": 1})
+        publish_progress({"event": "model_build_completed", "variant": "native",
+                          "completed_models": 1})
+        publish_progress({"event": "model_build_started", "variant": "material",
+                          "factory_attempt": 2})
+        publish_progress({"event": "model_build_completed", "variant": "material",
+                          "completed_models": 2})
+        return {
+            "models": {
+                "native": {"porosity_submodel": "ReactionDriven", "state_symbols": ["x"]},
+                "material": {"porosity_submodel": "MaterialVolumePorosity", "state_symbols": ["x"]},
+            },
+            "state_symbols_match": True,
+            "parameter_keys_match": True,
+            "other_submodel_classes_match": True,
+            "porosity_expression_changed": True,
+            "actual_factory_calls": 2,
+            "operations": {
+                "parameter_processing": 0, "discretisation": 0,
+                "equation_evaluations": 0, "ic_solves": 0,
+                "integrations": 0, "pickle_reads": 0, "training": 0,
+            },
+        }
+
+    monkeypatch.setattr(porosity_module, "audit_material_volume_porosity_graphs",
+        fake_graph_audit, raising=False)
+    output = tmp_path / "porosity-graph-output"
+    result = module.main([
+        "--material-porosity-graph-audit", "--config", str(
+            module.PROJECT_ROOT / module.POSITIVE_CURRENT_TAIL_CONTRACT),
+        "--output-dir", str(output),
+    ])
+    summary = json.loads((output / "summary.json").read_text(encoding="utf-8"))
+    manifest = json.loads((output / "source_manifest.json").read_text(encoding="utf-8"))
+    report = json.loads((output / "graph_audit.json").read_text(encoding="utf-8"))
+    assert result == 0
+    assert helper_calls == [True]
+    assert summary["status"] == "completed"
+    assert summary["factory_attempts"] == summary["completed_models"] == 2
+    assert summary["actual_factory_calls"] == 2
+    assert len(summary["progress_events"]) == 4
+    assert report["actual_factory_calls"] == 2
+    assert manifest["execution_authorization"] == authority["authorization"]
+    assert manifest["runtime_sources_sha256"] == authority["source_code_sha256"]
+    assert manifest["actual_factory_calls"] == manifest["completed_models"] == 2
+    assert manifest["parameter_values_loaded"] is False
+    assert manifest["states_loaded"] is False
+    assert manifest["solver_constructed"] is False
+
+
+def test_material_porosity_graph_audit_rejects_wrong_pybamm_version_before_output(
+    tmp_path, monkeypatch,
+):
+    contract, candidate, authority = material_porosity_graph_authority(approved=True)
+    monkeypatch.setattr(module, "_load_material_porosity_graph_audit_authority",
+        lambda path: (contract, candidate, authority))
+    for key, value in {
+        "SLURM_JOB_ID": "1003", "SLURM_JOB_PARTITION": "CPUcompute",
+        "SLURM_CPUS_PER_TASK": "4", "SLURMD_NODENAME": "c10",
+    }.items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.setattr(module, "_runtime_versions", lambda: {
+        "pybamm": "26.5.0", "pybammsolvers": "0.6.0"})
+    output = tmp_path / "porosity-wrong-version"
+    with pytest.raises(ValueError, match="PyBaMM 26.4.3"):
+        module.main([
+            "--material-porosity-graph-audit", "--config", str(
+                module.PROJECT_ROOT / module.POSITIVE_CURRENT_TAIL_CONTRACT),
+            "--output-dir", str(output),
+        ])
+    assert not output.exists()
+
+
+def test_material_porosity_graph_audit_preserves_first_failure_and_partial_progress(
+    tmp_path, monkeypatch,
+):
+    import degradation.joule_mj1_porosity as porosity_module
+
+    contract, candidate, authority = material_porosity_graph_authority(approved=True)
+    monkeypatch.setattr(module, "_load_material_porosity_graph_audit_authority",
+        lambda path: (contract, candidate, authority))
+    for key, value in {
+        "SLURM_JOB_ID": "1002", "SLURM_JOB_PARTITION": "CPUcompute",
+        "SLURM_CPUS_PER_TASK": "4", "SLURMD_NODENAME": "c10",
+    }.items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.setattr(module, "_runtime_versions", lambda: {"pybamm": "26.4.3"})
+    calls = []
+
+    def fail_first_factory(*, publish_progress):
+        calls.append(True)
+        publish_progress({"event": "model_build_started", "variant": "native",
+                          "factory_attempt": 1})
+        raise RuntimeError("fake native graph factory failed")
+
+    monkeypatch.setattr(porosity_module, "audit_material_volume_porosity_graphs",
+        fail_first_factory, raising=False)
+    output = tmp_path / "porosity-graph-failure"
+    result = module.main([
+        "--material-porosity-graph-audit", "--config", str(
+            module.PROJECT_ROOT / module.POSITIVE_CURRENT_TAIL_CONTRACT),
+        "--output-dir", str(output),
+    ])
+    summary = json.loads((output / "summary.json").read_text(encoding="utf-8"))
+    manifest = json.loads((output / "source_manifest.json").read_text(encoding="utf-8"))
+    assert result == 1
+    assert calls == [True]
+    assert summary["status"] == "execution_error"
+    assert summary["factory_attempts"] == 1
+    assert summary["completed_models"] == 0
+    assert summary["failure_message"] == "RuntimeError: fake native graph factory failed"
+    assert "fake native graph factory failed" in summary["failure_traceback"]
+    assert summary["progress_events"] == [{
+        "event": "model_build_started", "variant": "native", "factory_attempt": 1,
+    }]
+    assert manifest["factory_attempts"] == 1
+    assert manifest["completed_models"] == 0
+    assert not (output / "graph_audit.json").exists()
+
+
+def test_material_porosity_graph_audit_has_a_separate_slurm_entry():
+    script = (module.PROJECT_ROOT
+        / "slurm/joule_mj1_7d_porosity_audit.sbatch").read_text(encoding="utf-8")
+    assert "--partition=CPUcompute" in script
+    assert "--nodelist=c10" in script
+    assert "--cpus-per-task=4" in script
+    assert "--mem=0" in script
+    assert "--time=01:00:00" in script
+    assert "--no-requeue" in script
+    assert "slurm_logs/%x-%j.out" in script
+    assert "Miniforge/3" in script
+    assert "--material-porosity-graph-audit" in script

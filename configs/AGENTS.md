@@ -225,3 +225,5 @@ M101独立39681已COMPLETED并关闭预算，当前authorization保留作历史�
 同一原生合同的`positive_current_candidate.to_rpt200`登记从39681已接受M101出发的有界开发：99圈M102–M200后再运行完整名义RPT200（38批/144步），不重置为RPT100参数锚点。方法/代码的JSON/替身回归已完成；用户随后独立批准99M＋RPT200的c10/4CPU/24h/no-requeue单次运行，该次39864在RPT200体积边界拒绝后FAILED关闭，当前execution_approved=false并登记budget_consumed，授权历史保留且余量不可复用；0M201/训练/生产solver切换，历史39640/39681合同及预算保持关闭。
 
 `positive_current_candidate.rpt_volume_context`是39864后同批体积分解的候选合同：从其batch17接受态仅重做batch18两步，输出同图起止分项；用户随后独立批准一次c10/4CPU/24h/no-requeue单批两步诊断，该次39872已完成两步观测并在原体积门FAILED关闭，当前execution=false并登记budget_consumed；方法授权历史保留，新的实际状态读取、DFN或求解须另批。原39864合同与失败保持关闭，不借本候选修改计量方法或原门。
+
+`positive_current_candidate.material_porosity_candidate`登记用户批准的隔离物质体积孔隙率方法/组件开发，默认candidate false，原模型参照与独立账/门保持，不假定旧checkpoint兼容。其`graph_audit`只准备两次未参数化DFN图构造，绑定39872小报告与7份源码SHA，execution=false/auth=null/budget=false；0参数处理/离散化/方程评价/IC/积分/pickle/训练。独立入口`--material-porosity-graph-audit`和`slurm/joule_mj1_7d_porosity_audit.sbatch`为CPUcompute/c10/4CPU/1h/no-requeue，不复用关闭预算。图检查即使通过也不放行参数化/离散交接或积分。

@@ -3757,5 +3757,102 @@
     "next_action": "User scientific choice between material-volume-consistent porosity candidate and changing external geometry ledger;no newmodel/state/solver operation authorized.",
     "actual_graph_scope": "Only frozenbatch18 scalar outputs and180/181layouts evaluated;no corrected model/physical truth verdict",
     "closed_CLI_rejected_before_output": true
+  },
+  "material_volume_porosity_candidate_development": {
+    "status": "component_verified_actual_graph_audit_not_authorized",
+    "method_authorization": {
+      "source": "Explicit user approval call_9c9368b8f3194d129b94b5ded7fd7051, 2026-10-29 Asia/Shanghai",
+      "scope": "Develop an isolated material-volume-consistent porosity candidate while retaining the independent external inventory ledger and original1e-11m3/2e-9mol gates. Preserve prior/physical parameter values/solver controls and native model reference;default candidate disabled. Symbol/units/limits and old-state handoff-difference component checks only.0actualDFNconstruction/evaluation,realcheckpointreads,IC/integration,nativecompilation/training;actual model audit and numerical execution require an independent budget. Old accepted states are not assumed compatible."
+    },
+    "candidate_formula": "epsilon_init-(a_k*L_SEI-a_typ*L_SEI0)-a_k*L_cr*(roughness-1)-V_Li*(c_plated+c_dead)",
+    "default_enabled": false,
+    "external_inventory_ledger_and_gates_unchanged": true,
+    "verification": {
+      "component_and_fake_factory_tests": 20,
+      "full_pilot_cli_fake_tests": 75,
+      "documentation_layout_tests": 3,
+      "total": 98,
+      "syntax_checks": "passed",
+      "slurm_bash_syntax": "passed",
+      "diff_check": "passed",
+      "seven_source_sha_and_one_report_sha": "matched",
+      "real_disabled_cli": "ValueError before environment/output/helper",
+      "disabled_cli_output_created": false,
+      "local_document_link_paths_checked": 322,
+      "local_document_missing_paths": 0
+    },
+    "actual_operations": {
+      "dfn_construction": 0,
+      "dfn_evaluation": 0,
+      "real_checkpoint_reads": 0,
+      "ic_solves": 0,
+      "integrations": 0,
+      "native_compilation": 0,
+      "training": 0
+    },
+    "old_endpoint_algebra_only": {
+      "initial_pore_shift_m3": 1.3520514267066785e-11,
+      "old_accepted_state_compatibility_assumed": false
+    },
+    "source_code_sha256": {
+      "src/degradation/joule_mj1_porosity.py": "f74d7a08a8c7dc3700f0a7a9dd50e6242c5dff958b30f9a47acafa58847a7537",
+      "src/degradation/joule_mj1_wetted_domain.py": "ab5e2debc4f8214f8d50d405b9e76b59dea20886e83ba6eeed36e7dd3a533658",
+      "src/degradation/joule_mj1_spatial_average.py": "98974e4f34d80d6a7c0a1f861b69c847123b5fb5374fcbf46dcfd199b24a4336",
+      "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
+      "src/degradation/li2025_7d_parameters.py": "6d0632297fb11bf78b73b9ddfc4855fadb9f33fd4c2ab7809480a576f190bae6",
+      "scripts/joule_mj1_7d_rpt_pilot.py": "5696c43ac5a98a81e09097b67bbddbff3d81cdfff15a4ed7610ba46d182a36cd",
+      "slurm/joule_mj1_7d_porosity_audit.sbatch": "bbfaf0fc3ac0728b0af6d70534d68208a6ec437ec2e7e5f4b1f21c48e1847fda"
+    },
+    "next_graph_audit": {
+      "execution_approved": false,
+      "scope": "2 unparameterized symbolic DFN factories,0parameter processing/discretisation/equation evaluation/IC/integration/state reads/solver construction/training",
+      "resource_scope": {
+        "partition": "CPUcompute",
+        "node": "c10",
+        "cpus_per_task": 4,
+        "time_limit": "01:00:00",
+        "requeue": false
+      }
+    },
+    "corrected_agent_report": {
+      "initial_report": "Agent claimed actual DFN construction; root initially repeated it.",
+      "verified_command_traceback": "AttributeError on BatteryModelOptions.whole_cell_domains.fget occurred before the later DFN statement; that statement did not execute.",
+      "correction": "Root corrected the user-facing false alarm and took ownership. No actual DFN construction in this development phase.",
+      "exit_code": "not captured by original wrapper"
+    },
+    "retention": {
+      "new_files": [
+        "src/degradation/joule_mj1_porosity.py",
+        "tests/test_joule_mj1_porosity.py",
+        "slurm/joule_mj1_7d_porosity_audit.sbatch"
+      ],
+      "modified_files": [
+        "src/degradation/joule_mj1_wetted_domain.py",
+        "scripts/joule_mj1_7d_rpt_pilot.py",
+        "tests/test_joule_mj1_wetted_domain.py",
+        "tests/test_joule_mj1_7d_rpt_pilot.py"
+      ],
+      "decision": "retain active candidate,tests and default-closed entry; no raw/results/state arrays removed; no scratch deliverable dependency",
+      "new_temporary_artifacts": "none retained",
+      "artifact_sizes_bytes": {
+        "src/degradation/joule_mj1_porosity.py": 8855,
+        "tests/test_joule_mj1_porosity.py": 12588,
+        "slurm/joule_mj1_7d_porosity_audit.sbatch": 1174,
+        "src/degradation/joule_mj1_wetted_domain.py": 11220,
+        "scripts/joule_mj1_7d_rpt_pilot.py": 156716,
+        "tests/test_joule_mj1_wetted_domain.py": 15191,
+        "tests/test_joule_mj1_7d_rpt_pilot.py": 85143
+      }
+    },
+    "limitations": [
+      "no actual model graph built",
+      "no parameterized or discrete coordinate/handoff validation",
+      "constitutive relation and feedback change;physical correctness not established",
+      "no new solve budget or 7D posterior completion"
+    ],
+    "implementation_commits": {
+      "component": "44fac24",
+      "graph_entry": "prepared in current submission"
+    }
   }
 }

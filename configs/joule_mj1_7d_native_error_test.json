@@ -2309,6 +2309,51 @@
       "native_compilations": 0,
       "volume_tolerance_m3": 1e-11,
       "amount_tolerance_mol": 2e-09
+    },
+    "material_porosity_candidate": {
+      "purpose": "cell_1_material_volume_porosity_candidate",
+      "method_approved": true,
+      "method_authorization": {
+        "source": "Explicit user approval call_9c9368b8f3194d129b94b5ded7fd7051, 2026-10-29 Asia/Shanghai",
+        "scope": "Develop an isolated material-volume-consistent porosity candidate while retaining the independent external inventory ledger and original1e-11m3/2e-9mol gates. Preserve prior/physical parameter values/solver controls and native model reference;default candidate disabled. Symbol/units/limits and old-state handoff-difference component checks only.0actualDFNconstruction/evaluation,realcheckpointreads,IC/integration,nativecompilation/training;actual model audit and numerical execution require an independent budget. Old accepted states are not assumed compatible."
+      },
+      "candidate_default_enabled": false,
+      "candidate_formula": "epsilon_init-(a_k*L_SEI-a_typ*L_SEI0)-a_k*L_cr*(roughness-1)-V_Li*(c_plated+c_dead)",
+      "native_reference_retained": true,
+      "external_ledger_or_physical_gates_changed": false,
+      "old_checkpoint_compatibility_assumed": false,
+      "graph_audit": {
+        "purpose": "cell_1_material_porosity_graph_audit",
+        "execution_approved": false,
+        "authorization": null,
+        "budget_consumed": false,
+        "source_mapping_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39872/volume_mapping_audit.json",
+        "source_mapping_audit_sha256": "c52c684dcd948844ebc6c8ae21b0a36c8b64eb6413e66e3d91c411f84c3238fd",
+        "source_code_sha256": {
+          "src/degradation/joule_mj1_porosity.py": "f74d7a08a8c7dc3700f0a7a9dd50e6242c5dff958b30f9a47acafa58847a7537",
+          "src/degradation/joule_mj1_wetted_domain.py": "ab5e2debc4f8214f8d50d405b9e76b59dea20886e83ba6eeed36e7dd3a533658",
+          "src/degradation/joule_mj1_spatial_average.py": "98974e4f34d80d6a7c0a1f861b69c847123b5fb5374fcbf46dcfd199b24a4336",
+          "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
+          "src/degradation/li2025_7d_parameters.py": "6d0632297fb11bf78b73b9ddfc4855fadb9f33fd4c2ab7809480a576f190bae6",
+          "scripts/joule_mj1_7d_rpt_pilot.py": "5696c43ac5a98a81e09097b67bbddbff3d81cdfff15a4ed7610ba46d182a36cd",
+          "slurm/joule_mj1_7d_porosity_audit.sbatch": "bbfaf0fc3ac0728b0af6d70534d68208a6ec437ec2e7e5f4b1f21c48e1847fda"
+        },
+        "maximum_factory_calls": 2,
+        "parameter_processing": 0,
+        "discretisation": 0,
+        "equation_evaluations": 0,
+        "ic_solves": 0,
+        "integrations": 0,
+        "pickle_reads": 0,
+        "training": 0,
+        "resource_scope": {
+          "partition": "CPUcompute",
+          "node": "c10",
+          "cpus_per_task": 4,
+          "time_limit": "01:00:00",
+          "requeue": false
+        }
+      }
     }
   }
 }
