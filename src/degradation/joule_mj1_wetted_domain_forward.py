@@ -481,11 +481,14 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
         negative_jtot_atol_a_m2=None,
         negative_jtot_atol_allow_cv=False,
         volume_diagnostic=False,
+        material_volume_porosity_candidate=False,
     ):
         if not isinstance(handoff, WettedDomainHandoff):
             raise TypeError("an explicit wetted-domain handoff is required")
         if type(volume_diagnostic) is not bool:
             raise TypeError("volume_diagnostic must be a bool")
+        if type(material_volume_porosity_candidate) is not bool:
+            raise TypeError("material_volume_porosity_candidate must be a bool")
         negative_jtot_atol_a_m2 = (
             None if negative_jtot_atol_a_m2 is None
             else _positive_finite_atol_candidate(negative_jtot_atol_a_m2)
@@ -502,7 +505,12 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
             progress_callback=progress_callback,
             capture_idaklu_failure_context=capture_idaklu_failure_context,
         )
-        if positive_current_candidate:
+        if material_volume_porosity_candidate:
+            self.model = build_joule_mj1_wetted_domain_dfn(
+                positive_current_candidate=positive_current_candidate,
+                material_volume_porosity_candidate=True,
+            )
+        elif positive_current_candidate:
             self.model = build_joule_mj1_wetted_domain_dfn(
                 positive_current_candidate=True
             )
@@ -522,6 +530,7 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
         self.volume_tolerance_m3 = float(volume_tolerance_m3)
         self._wetting_inputs = {ACCESSIBLE_DOMAIN_INPUT: handoff.target_fraction}
         self.volume_diagnostic = volume_diagnostic
+        self.material_volume_porosity_candidate = material_volume_porosity_candidate
         self.negative_jtot_atol_a_m2 = negative_jtot_atol_a_m2
         self.negative_jtot_atol_allow_cv = negative_jtot_atol_allow_cv
         self.negative_jtot_atol_audit = []

@@ -120,6 +120,57 @@ def test_wetted_runner_accepts_explicit_negative_jtot_atol_candidate(monkeypatch
     assert runner.negative_jtot_atol_audit == []
 
 
+@pytest.mark.parametrize("positive_current_candidate", [False, True])
+def test_material_porosity_candidate_preserves_positive_current_candidate(
+    monkeypatch, positive_current_candidate,
+):
+    import degradation.joule_mj1_wetted_domain_forward as module
+    from degradation.joule_mj1_7d_forward import JouleMj1SevenDForward
+
+    solid = SolidLithiumInventory(.08, .07, 1e-4, 2e-4, 1e-6, 2e-6)
+    handoff = WettedDomainHandoff(1, .8, .005, .005, 4e-6, solid)
+    builder_calls = []
+    monkeypatch.setattr(JouleMj1SevenDForward, "__init__", lambda self, **kwargs: None)
+    monkeypatch.setattr(
+        module, "build_joule_mj1_wetted_domain_dfn",
+        lambda **kwargs: builder_calls.append(kwargs) or object(),
+    )
+    monkeypatch.setattr(JouleMj1SevenDForward, "_wire_explicit_dead_lithium_state", lambda self: None)
+
+    runner = module.JouleMj1WettedDomainForward(
+        full_parameter_values={}, log10_7d_parameters=[], solver=object(),
+        handoff=handoff, amount_tolerance_mol=2e-9, volume_tolerance_m3=1e-11,
+        max_step_duration="48 hours", var_pts={},
+        positive_current_candidate=positive_current_candidate,
+        material_volume_porosity_candidate=True,
+    )
+
+    assert builder_calls == [{
+        "positive_current_candidate": positive_current_candidate,
+        "material_volume_porosity_candidate": True,
+    }]
+    assert runner.material_volume_porosity_candidate is True
+
+
+def test_material_porosity_candidate_flag_requires_bool(monkeypatch):
+    import degradation.joule_mj1_wetted_domain_forward as module
+    from degradation.joule_mj1_7d_forward import JouleMj1SevenDForward
+
+    solid = SolidLithiumInventory(.08, .07, 1e-4, 2e-4, 1e-6, 2e-6)
+    handoff = WettedDomainHandoff(1, 1, .005, .005, 4e-6, solid)
+    monkeypatch.setattr(JouleMj1SevenDForward, "__init__", lambda self, **kwargs: None)
+    monkeypatch.setattr(module, "build_joule_mj1_wetted_domain_dfn", lambda: object())
+    monkeypatch.setattr(JouleMj1SevenDForward, "_wire_explicit_dead_lithium_state", lambda self: None)
+
+    with pytest.raises(TypeError, match="material_volume_porosity_candidate must be a bool"):
+        module.JouleMj1WettedDomainForward(
+            full_parameter_values={}, log10_7d_parameters=[], solver=object(),
+            handoff=handoff, amount_tolerance_mol=2e-9, volume_tolerance_m3=1e-11,
+            max_step_duration="48 hours", var_pts={},
+            material_volume_porosity_candidate="true",
+        )
+
+
 class _ScaleOrReference:
     def __init__(self, value):
         self.value = value

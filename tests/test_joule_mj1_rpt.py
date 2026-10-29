@@ -1,6 +1,7 @@
 """Nominal RPT orchestration contracts, with no DFN integration."""
 
 from dataclasses import asdict
+from contextlib import nullcontext
 from types import SimpleNamespace
 
 import numpy as np
@@ -203,16 +204,21 @@ def test_first_rejected_batch_stops_without_m_handoff_or_native_state(case):
     assert result["batches"][-1]["forward"]["solver_error_event"]["message"] == "raw solver error"
 
 
-def test_anchor100_executes_discharge_and_whole_0p5_mode(case):
+def test_anchor100_executes_discharge_and_whole_0p5_mode(case, monkeypatch):
+    monkeypatch.setattr(module, "corrected_spatial_averages", nullcontext)
     result = run(case, cycle=100, anchor=True)
     assert case[3]["initial"] is True
     assert len(case[2]) == 20 and result["completed_step_count"] == 74
+    assert result["material_volume_porosity_candidate"] is False
     assert result["continuation_state_provenance"]["next_m_cycle"] == 101
     assert len(result["pulse_diagnostics"]) == 17
     assert all(d["preparation_charge_c_rate"] == .5 for d in result["pulse_diagnostics"])
     assert all("positive_current_candidate" not in kwargs
                for kwargs in case[3]["runner_constructor_kwargs"])
     assert "positive_current_candidate" not in case[3]["initial_handoff_kwargs"]
+    assert all("material_volume_porosity_candidate" not in kwargs
+               for kwargs in case[3]["runner_constructor_kwargs"])
+    assert "material_volume_porosity_candidate" not in case[3]["initial_handoff_kwargs"]
 
 
 def test_positive_current_candidate_is_used_for_every_rpt100_tail_batch(case):
@@ -231,6 +237,33 @@ def test_positive_current_candidate_is_used_for_every_rpt100_tail_batch(case):
     assert provenance["scope"] == "conditioned_rpt100_tail"
     assert provenance["expected_step_count"] == 74
     assert result["source_matched"] is False
+
+
+def test_material_porosity_candidate_is_consistent_for_anchor_and_all_batches(case, monkeypatch):
+    monkeypatch.setattr(module, "corrected_spatial_averages", nullcontext)
+    result = run(case, cycle=100, anchor=True, positive_current_candidate=True,
+        material_volume_porosity_candidate=True)
+
+    assert result["status"] == "completed"
+    assert result["material_volume_porosity_candidate"] is True
+    assert len(case[2]) == result["accepted_batch_count"] == 20
+    assert result["completed_step_count"] == 74
+    assert all(kwargs["positive_current_candidate"] is True
+        and kwargs["material_volume_porosity_candidate"] is True
+        for kwargs in case[3]["runner_constructor_kwargs"])
+    assert case[3]["initial_handoff_kwargs"]["positive_current_candidate"] is True
+    assert case[3]["initial_handoff_kwargs"]["material_volume_porosity_candidate"] is True
+    provenance = result["continuation_state_provenance"]
+    assert provenance["material_volume_porosity_candidate"] is True
+    assert provenance["conditioned_prefix_not_simulated"] is True
+    assert provenance["source_matched"] is False
+    assert provenance["next_m_cycle"] == 101
+
+
+def test_material_porosity_candidate_flag_requires_an_explicit_boolean(case):
+    with pytest.raises(ValueError, match="material_volume_porosity_candidate must be boolean"):
+        run(case, cycle=100, anchor=True, material_volume_porosity_candidate=1)
+    assert case[2] == []
 
 
 def test_rpt100_tail_component_atol_is_applied_and_audited_for_each_step(case):
@@ -324,6 +357,19 @@ def test_initial_handoff_uses_candidate_model_only_when_explicit(monkeypatch):
 
     module._initial_handoff(**common, positive_current_candidate=True)
     assert builder_calls[-1] == {"positive_current_candidate": True}
+
+    module._initial_handoff(**common, positive_current_candidate=True,
+        material_volume_porosity_candidate=True)
+    assert builder_calls[-1] == {
+        "positive_current_candidate": True,
+        "material_volume_porosity_candidate": True,
+    }
+
+    module._initial_handoff(**common, material_volume_porosity_candidate=True)
+    assert builder_calls[-1] == {
+        "positive_current_candidate": False,
+        "material_volume_porosity_candidate": True,
+    }
 
     module._initial_handoff(**common)
     assert builder_calls[-1] == {}

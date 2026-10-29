@@ -75,15 +75,23 @@ def _validate_observed_soc(observed, reference):
 
 def _initial_handoff(*, full_parameter_values, log10_7d_parameters, solver_factory,
                      max_step_duration, var_pts, boundary, amount_tolerance_mol,
-                     volume_tolerance_m3, positive_current_candidate: bool = False):
+                     volume_tolerance_m3, positive_current_candidate: bool = False,
+                     material_volume_porosity_candidate: bool = False):
     """Read model initial inventories without solving an ODE or inventing a state."""
     if boundary.accessible_fraction != 1:
         raise ValueError("registered RPT100 effective anchor requires fraction one")
+    if type(material_volume_porosity_candidate) is not bool:
+        raise TypeError("material_volume_porosity_candidate must be a bool")
     probe = JouleMj1SevenDForward(
         full_parameter_values=full_parameter_values, log10_7d_parameters=log10_7d_parameters,
         solver=solver_factory(), max_step_duration=max_step_duration, var_pts=var_pts,
     )
-    if positive_current_candidate:
+    if material_volume_porosity_candidate:
+        probe.model = build_joule_mj1_wetted_domain_dfn(
+            positive_current_candidate=positive_current_candidate,
+            material_volume_porosity_candidate=True,
+        )
+    elif positive_current_candidate:
         probe.model = build_joule_mj1_wetted_domain_dfn(positive_current_candidate=True)
     else:
         probe.model = build_joule_mj1_wetted_domain_dfn()
@@ -253,6 +261,7 @@ def run_cell_1_nominal_rpt(
     log10_7d_parameters, solver_factory, max_step_duration, var_pts,
     amount_tolerance_mol, volume_tolerance_m3, ec_partial_molar_volume_m3_mol,
     anchor_at_0p1c_discharge=False, positive_current_candidate: bool = False,
+    material_volume_porosity_candidate: bool = False,
     negative_jtot_atol_a_m2: float | None = None,
     method_contract=None, observed=None,
     on_accepted_batch=None, publish_progress=None,
@@ -267,6 +276,8 @@ def run_cell_1_nominal_rpt(
     """
     if type(positive_current_candidate) is not bool:
         raise ValueError("positive_current_candidate must be boolean")
+    if type(material_volume_porosity_candidate) is not bool:
+        raise ValueError("material_volume_porosity_candidate must be boolean")
     if (negative_jtot_atol_a_m2 is not None
             and (type(negative_jtot_atol_a_m2) not in (float, int)
                  or negative_jtot_atol_a_m2 != _NEGATIVE_JTOT_ATOL_A_M2)):
@@ -285,6 +296,7 @@ def run_cell_1_nominal_rpt(
         "controller_stop_event_verified": False, "source_sample_time_alignment_verified": False,
         "parameter_truth_available": False, "verdict_emitted": False,
         "anchor_at_0p1c_discharge": anchor_at_0p1c_discharge,
+        "material_volume_porosity_candidate": material_volume_porosity_candidate,
         "batches": [], "accepted_batch_count": 0, "completed_step_count": 0,
         "continuation_state_provenance": None, "pulse_diagnostics": [],
         "capacity_observation_record": None,
@@ -311,6 +323,8 @@ def run_cell_1_nominal_rpt(
             )
             if positive_current_candidate:
                 initial_handoff_kwargs["positive_current_candidate"] = True
+            if material_volume_porosity_candidate:
+                initial_handoff_kwargs["material_volume_porosity_candidate"] = True
             handoff = _initial_handoff(**initial_handoff_kwargs)
         for batch in plan["batches"]:
             result["solver_progress"] = None
@@ -349,6 +363,8 @@ def run_cell_1_nominal_rpt(
                 )
                 if positive_current_candidate:
                     runner_kwargs["positive_current_candidate"] = True
+                if material_volume_porosity_candidate:
+                    runner_kwargs["material_volume_porosity_candidate"] = True
                 if negative_jtot_atol_a_m2 is not None:
                     runner_kwargs["negative_jtot_atol_a_m2"] = negative_jtot_atol_a_m2
                     runner_kwargs["negative_jtot_atol_allow_cv"] = True
@@ -435,6 +451,7 @@ def run_cell_1_nominal_rpt(
         "conditioned_prefix_not_simulated": anchor_at_0p1c_discharge,
         "scope": "conditioned_rpt100_tail" if anchor_at_0p1c_discharge else "full_nominal_rpt",
         "source": "joule_mj1_rpt.run_cell_1_nominal_rpt",
+        "material_volume_porosity_candidate": material_volume_porosity_candidate,
     }
     result.update(status="completed", full_rpt_protocol_complete=True,
                   continuation_state_provenance=completion, continuation_solution=state,
