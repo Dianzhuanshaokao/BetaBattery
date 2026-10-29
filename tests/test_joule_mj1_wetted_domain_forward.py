@@ -2,6 +2,8 @@
 
 from copy import deepcopy
 from dataclasses import replace
+import sys
+from types import ModuleType
 from types import SimpleNamespace
 
 import numpy as np
@@ -27,7 +29,7 @@ def test_wetted_runner_forwards_optional_solver_progress_without_solving(monkeyp
     monkeypatch.setattr(JouleMj1SevenDForward, "_wire_explicit_dead_lithium_state", lambda self: None)
     events = []
     callback = events.append
-    module.JouleMj1WettedDomainForward(
+    runner = module.JouleMj1WettedDomainForward(
         full_parameter_values={}, log10_7d_parameters=[], solver=object(),
         handoff=handoff, amount_tolerance_mol=2e-9, volume_tolerance_m3=1e-11,
         max_step_duration="48 hours", var_pts={}, progress_callback=callback,
@@ -36,6 +38,64 @@ def test_wetted_runner_forwards_optional_solver_progress_without_solving(monkeyp
     assert calls[0]["progress_callback"] is callback
     assert calls[0]["capture_idaklu_failure_context"] is capture_context
     assert calls[0].get("negative_jtot_atol_a_m2") is None
+    assert runner.volume_diagnostic is False
+
+
+def test_volume_diagnostic_adds_only_named_variables_after_factory_before_wiring(monkeypatch):
+    import degradation.joule_mj1_wetted_domain_forward as module
+    from degradation.joule_mj1_7d_forward import JouleMj1SevenDForward
+
+    solid = SolidLithiumInventory(.08, .07, 1e-4, 2e-4, 1e-6, 2e-6)
+    handoff = WettedDomainHandoff(1, .8, .005, .005, 4e-6, solid)
+    model = object()
+    calls = []
+    monkeypatch.setattr(JouleMj1SevenDForward, "__init__", lambda self, **kwargs: calls.append(kwargs))
+    monkeypatch.setattr(
+        module, "build_joule_mj1_wetted_domain_dfn",
+        lambda **kwargs: calls.append(("factory", kwargs)) or model,
+    )
+    monkeypatch.setattr(
+        JouleMj1SevenDForward, "_wire_explicit_dead_lithium_state",
+        lambda self: calls.append(("wire", self.model)),
+    )
+    volume_module = ModuleType("degradation.joule_mj1_volume_observation")
+    volume_module.add_volume_diagnostic_variables = lambda built_model, fraction: calls.append(
+        ("add_volume_diagnostic", built_model, fraction)
+    ) or built_model
+    monkeypatch.setitem(sys.modules, volume_module.__name__, volume_module)
+
+    runner = module.JouleMj1WettedDomainForward(
+        full_parameter_values={}, log10_7d_parameters=[], solver=object(),
+        handoff=handoff, amount_tolerance_mol=2e-9, volume_tolerance_m3=1e-11,
+        max_step_duration="48 hours", var_pts={}, volume_diagnostic=True,
+    )
+
+    assert runner.volume_diagnostic is True
+    assert runner.model is model
+    assert calls[-3:] == [
+        ("factory", {}),
+        ("add_volume_diagnostic", model, .8),
+        ("wire", model),
+    ]
+
+
+@pytest.mark.parametrize("value", [None, 1, "true"])
+def test_volume_diagnostic_flag_requires_bool(monkeypatch, value):
+    import degradation.joule_mj1_wetted_domain_forward as module
+    from degradation.joule_mj1_7d_forward import JouleMj1SevenDForward
+
+    solid = SolidLithiumInventory(.08, .07, 1e-4, 2e-4, 1e-6, 2e-6)
+    handoff = WettedDomainHandoff(1, 1, .005, .005, 4e-6, solid)
+    monkeypatch.setattr(JouleMj1SevenDForward, "__init__", lambda self, **kwargs: None)
+    monkeypatch.setattr(module, "build_joule_mj1_wetted_domain_dfn", lambda **kwargs: object())
+    monkeypatch.setattr(JouleMj1SevenDForward, "_wire_explicit_dead_lithium_state", lambda self: None)
+
+    with pytest.raises(TypeError, match="volume_diagnostic must be a bool"):
+        module.JouleMj1WettedDomainForward(
+            full_parameter_values={}, log10_7d_parameters=[], solver=object(),
+            handoff=handoff, amount_tolerance_mol=2e-9, volume_tolerance_m3=1e-11,
+            max_step_duration="48 hours", var_pts={}, volume_diagnostic=value,
+        )
 
 
 def test_wetted_runner_accepts_explicit_negative_jtot_atol_candidate(monkeypatch):
@@ -672,6 +732,38 @@ def test_coupled_rpt_rejects_each_acceptance_gate_without_native_continuation(
     assert "continuation_solution" not in result["forward"]
     assert "final_state" not in result["forward"]
     assert len(coupled_case[-1]) == 1
+
+
+def test_volume_diagnostic_is_retained_when_original_physical_volume_gate_rejects(
+    coupled_case, monkeypatch,
+):
+    import degradation.joule_mj1_wetted_domain_forward as module
+
+    runner, _, observed, forward, _ = coupled_case
+    runner.volume_diagnostic = True
+    observed["physical_state_valid"] = False
+    solution = forward["continuation_solution"].cycles[-1]
+    extraction_order = []
+    monkeypatch.setattr(
+        module, "extract_wetted_domain_observables",
+        lambda *args, **kwargs: extraction_order.append("base_observables") or deepcopy(observed),
+    )
+    volume_module = ModuleType("degradation.joule_mj1_volume_observation")
+    volume_module.extract_volume_diagnostic = lambda candidate: (
+        extraction_order.append(("volume_diagnostic", candidate))
+        or {"toy_model_volume": 3.0, "solution_identity": id(candidate)}
+    )
+    monkeypatch.setitem(sys.modules, volume_module.__name__, volume_module)
+
+    result = _run_coupled(coupled_case)
+
+    assert result["status"] == "cycle_physical_state_rejected"
+    assert result["accepted_for_continuation"] is False
+    assert result["dryout_observables"]["volume_diagnostic"] == {
+        "toy_model_volume": 3.0,
+        "solution_identity": id(solution),
+    }
+    assert extraction_order == ["base_observables", ("volume_diagnostic", solution)]
 
 
 @pytest.mark.parametrize("gate,status", [

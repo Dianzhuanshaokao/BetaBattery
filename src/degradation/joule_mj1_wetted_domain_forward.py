@@ -355,6 +355,10 @@ def _run_coupled_boundary_cycle(
         solution, dry_pore_volume_m3=boundary.dry_pore_volume_m3,
     )
     result["dryout_observables"] = observed
+    if getattr(runner, "volume_diagnostic", False):
+        from degradation.joule_mj1_volume_observation import extract_volume_diagnostic
+
+        observed["volume_diagnostic"] = extract_volume_diagnostic(solution)
     if not observed["physical_state_valid"]:
         result["status"] = "cycle_physical_state_rejected"
         return result
@@ -476,9 +480,12 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
         capture_idaklu_failure_context=False, positive_current_candidate=False,
         negative_jtot_atol_a_m2=None,
         negative_jtot_atol_allow_cv=False,
+        volume_diagnostic=False,
     ):
         if not isinstance(handoff, WettedDomainHandoff):
             raise TypeError("an explicit wetted-domain handoff is required")
+        if type(volume_diagnostic) is not bool:
+            raise TypeError("volume_diagnostic must be a bool")
         negative_jtot_atol_a_m2 = (
             None if negative_jtot_atol_a_m2 is None
             else _positive_finite_atol_candidate(negative_jtot_atol_a_m2)
@@ -501,11 +508,20 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
             )
         else:
             self.model = build_joule_mj1_wetted_domain_dfn()
+        if volume_diagnostic:
+            from degradation.joule_mj1_volume_observation import (
+                add_volume_diagnostic_variables,
+            )
+
+            self.model = add_volume_diagnostic_variables(
+                self.model, handoff.target_fraction,
+            )
         self._wire_explicit_dead_lithium_state()
         self.handoff = handoff
         self.amount_tolerance_mol = float(amount_tolerance_mol)
         self.volume_tolerance_m3 = float(volume_tolerance_m3)
         self._wetting_inputs = {ACCESSIBLE_DOMAIN_INPUT: handoff.target_fraction}
+        self.volume_diagnostic = volume_diagnostic
         self.negative_jtot_atol_a_m2 = negative_jtot_atol_a_m2
         self.negative_jtot_atol_allow_cv = negative_jtot_atol_allow_cv
         self.negative_jtot_atol_audit = []
