@@ -4153,7 +4153,7 @@
       "before": "PENDING/Priority,RunTime0,no nodes allocated",
       "hold_verified": "PENDING/JobHeldUser,RunTime0",
       "updated_request_verified": "ReqNodeList=c9,stillheld,4CPU/24h/Requeue0",
-      "current_state": "held_until_committed_inputs_verified",
+      "current_state": "released_same_job_on_c9",
       "original_execution_commit": "ec39526",
       "original_config_sha256": "7779a5aba07b144ffcd7ba0153b6be353f79fec3afcb1ab47847ecd3f519cd4c",
       "changed_contract_fields": [
@@ -4186,7 +4186,9 @@
           "Miniforge/3"
         ],
         "prior_numeric_attempts": 0
-      }
+      },
+      "amended_execution_commit": "f72e92c19610bff7952646bb6febe8a5c842a129",
+      "amended_execution_config_sha256": "c1e423b3ecc5aa7b59cb2f244fbb4ec86a8dad672aae6b58dbd80da5a076495f"
     }
   }
 }

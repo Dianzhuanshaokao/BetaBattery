@@ -1566,6 +1566,102 @@
         "initial_evaluation_passes_completed": 2,
         "total_dfn_factory_calls": 3
       }
+    },
+    {
+      "slurm_job_id": "39945",
+      "mode": "material_porosity_tail",
+      "execution_commit": "f72e92c19610bff7952646bb6febe8a5c842a129",
+      "execution_config_sha256": "c1e423b3ecc5aa7b59cb2f244fbb4ec86a8dad672aae6b58dbd80da5a076495f",
+      "subcontract_canonical_sha256": "1109ef8869310398ba6c828b067d6330be51c8b62922a26306effcd813dc1e2e",
+      "method_authorization": {
+        "source": "Explicit user approval call_9c9368b8f3194d129b94b5ded7fd7051, 2026-10-29 Asia/Shanghai",
+        "scope": "Develop an isolated material-volume-consistent porosity candidate while retaining the independent external inventory ledger and original1e-11m3/2e-9mol gates. Preserve prior/physical parameter values/solver controls and native model reference;default candidate disabled. Symbol/units/limits and old-state handoff-difference component checks only.0actualDFNconstruction/evaluation,realcheckpointreads,IC/integration,nativecompilation/training;actual model audit and numerical execution require an independent budget. Old accepted states are not assumed compatible."
+      },
+      "execution_authorization": {
+        "source": "Explicit user approval call_e858c758bbd54490a91abdd74bfb1060, 2026-10-29 Asia/Shanghai; explicit pending-job node amendment call_1eb4032cf20b4bddb94d0b20f4f60138, 2026-10-29 Asia/Shanghai",
+        "scope": "One independent CPUcompute/c9/4CPU/24h/no-requeue material-porosity RPT100 conditional-tail run,max96 allocated core-hours. From originaldraw942/7Dmode/mechanistic-reservoir parameter anchor,at most1 attempt20batches74steps,0M. Includes existing model factories,processing/discretisation,initial inventory audit and per-batchcalc_ic=true/IC/integration. Uniform material-volume porosity and positive-current candidates;preserve publicIDAKLU36options/0.33,rtol1e-7,fivejtotatol1e-10/all other raw1e-12,originalOCP/prior/hiddenstate/mesh/VLi ledger and1e-11m3/2e-9mol gates. First failure stops;no state/time/boundary repair,tuning,retry,replacement or historical budget reuse. No old evolved-state reads,private activation,compilation or training. Retain unsimulated prefix/source_matched=false/not144step measured replay;success records M101 technical eligibility only,noM or production switch,not physical acceptance or7Dposterior completion. Same unstarted Slurm39945 held before modification and released on c9 with unchanged4CPU/24h/no-requeue and original single-attempt budget;no cancellation,resubmission or additional numerical attempt. Node performance/floating-point differences are not claimed equivalent to c10."
+      },
+      "submitted_utc": "2026-10-29T12:42:15.912427+00:00",
+      "output_dir": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39945",
+      "source_initial_run": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39887",
+      "source_initial_report_sha256": "2ee9cc9b5331e95b49e11862212c4a301915c84adc02ef95f5b78a05959fe01a",
+      "base_closed_tail_contract_sha256": "75d680b3309a4a3f079254358cb86b4cd29cd0f9f61873a2ab932ade6362c59d",
+      "source_code_sha256": {
+        "configs/cell_specs/lg_mj1_spec.py": "4050711abdc0eb02070724551bfe65c72e0468b01c6e60bd84386a21ece49e4e",
+        "scripts/joule_mj1_7d_pilot.py": "1c0cadaf53d1a3ba13b90fbb57c849f5a53a1ebbb5c9486adcea45f622b513ac",
+        "scripts/joule_mj1_7d_response.py": "27a35d6e2c3fdbf73e077b7b0a1ab11154603ffd89bff6e289e2e24e9e95ee6f",
+        "scripts/joule_mj1_7d_rpt_diagnostic.py": "7d5b52f2e69a35ac1838e6ccc4a686e2f416db2ed58cce279185c04bba170942",
+        "scripts/joule_mj1_7d_rpt_pilot.py": "5c7feb347c624874e60a6a4d5319a2d8e7963d0e1e3842f19c16872b03a5a698",
+        "slurm/joule_mj1_7d_porosity_audit.sbatch": "bdb46720d6c7242fcc1179b26538c771d6924ff790455e80c2fb2d265b9d5ccb",
+        "slurm/joule_mj1_7d_rpt_pilot.sbatch": "ec6610e320a6e123f2ace2c786acb9cb71e9f6d80d2263a7fa9ad9c436ca78c5",
+        "src/degradation/joule_mj1_11d_input.py": "cd59f0adf5baa0db4065b02b16190fd600677fe5a108535ecfefde3a6b38ef46",
+        "src/degradation/joule_mj1_7d_fixed_parameters.py": "f499bb41b4c40f63425a64ccf632dd4ef2bfeb7cb2d90a32cbb63e2c8e65e6e4",
+        "src/degradation/joule_mj1_7d_forward.py": "0d19b08f8f1bf7d22b3b95c28ff75f3c5da16bc7eab5df83a1918476a7508965",
+        "src/degradation/joule_mj1_dryout.py": "c1c81ed91dec24698378d1cc883a9b9d63f66ae0e4ecefc953f55e7d8bd5ae80",
+        "src/degradation/joule_mj1_dryout_bridge.py": "1e843d850729d6bd7096b81c3318537dc451d9fde4e3d8252c5a9532d7260ecb",
+        "src/degradation/joule_mj1_porosity.py": "0940177aba7d9505050ac98c35b8e4dc68ed932846b9efdcbbf2fcdb5a0b4c2a",
+        "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
+        "src/degradation/joule_mj1_protocol.py": "e3882d380507918951c02254fd2bb2283406be6e334df7c500b327e2fcb23534",
+        "src/degradation/joule_mj1_rpt.py": "daec93cfa15fe499b5c82b9711bee2650b259bc98f0f2a6ff0cc7472cf496df3",
+        "src/degradation/joule_mj1_spatial_average.py": "98974e4f34d80d6a7c0a1f861b69c847123b5fb5374fcbf46dcfd199b24a4336",
+        "src/degradation/joule_mj1_wetted_domain.py": "ab5e2debc4f8214f8d50d405b9e76b59dea20886e83ba6eeed36e7dd3a533658",
+        "src/degradation/joule_mj1_wetted_domain_boundary.py": "9294e9d3c823a6b40d334e88afccf57cf03cbca0e847686e44fda454cee0332b",
+        "src/degradation/joule_mj1_wetted_domain_forward.py": "576abbfa45160b0449e038719822ac3014cb0bb2658335f396918e8b2095f59d",
+        "src/degradation/li2025_7d_parameters.py": "6d0632297fb11bf78b73b9ddfc4855fadb9f33fd4c2ab7809480a576f190bae6"
+      },
+      "resources": {
+        "partition": "CPUcompute",
+        "node": "c9",
+        "cpus_per_task": 4,
+        "time_limit": "24:00:00",
+        "requeue": false
+      },
+      "approved_scope_limits": {
+        "maximum_rpt_protocol_attempts": 1,
+        "maximum_rpt_batch_attempts": 20,
+        "maximum_rpt_step_attempts": 74,
+        "maximum_m_cycle_attempts": 0
+      },
+      "historical_budget_reused": false,
+      "budget_closed": false,
+      "resource_amendments": [
+        {
+          "approval_source": "Explicit user approval call_1eb4032cf20b4bddb94d0b20f4f60138, 2026-10-29 Asia/Shanghai",
+          "original_execution_commit": "ec395263cddf35c373e3a13bf230fa18b3b9a9ea",
+          "original_execution_config_sha256": "7779a5aba07b144ffcd7ba0153b6be353f79fec3afcb1ab47847ecd3f519cd4c",
+          "original_resources": {
+            "partition": "CPUcompute",
+            "node": "c10",
+            "cpus_per_task": 4,
+            "time_limit": "24:00:00",
+            "requeue": false
+          },
+          "amended_execution_commit": "f72e92c19610bff7952646bb6febe8a5c842a129",
+          "amended_execution_config_sha256": "c1e423b3ecc5aa7b59cb2f244fbb4ec86a8dad672aae6b58dbd80da5a076495f",
+          "amended_resources": {
+            "partition": "CPUcompute",
+            "node": "c9",
+            "cpus_per_task": 4,
+            "time_limit": "24:00:00",
+            "requeue": false
+          },
+          "held_before_start": true,
+          "pre_start_elapsed_seconds": 0,
+          "job_id_unchanged": true,
+          "cancelled_or_resubmitted": false,
+          "additional_numeric_attempts": 0,
+          "changed_source_only": {
+            "path": "scripts/joule_mj1_7d_rpt_pilot.py",
+            "old_sha256": "04a1c3dd1bd46d12f91a624cd68b5400d83575855a30717ab1151f7eb9e4e1c8",
+            "new_sha256": "5c7feb347c624874e60a6a4d5319a2d8e7963d0e1e3842f19c16872b03a5a698"
+          },
+          "scientific_inputs_solver_and_gates_changed": false,
+          "prepared_utc": "2026-10-29T12:59:20.550647+00:00",
+          "state": "released_same_job_on_c9",
+          "released_utc": "2026-10-29T13:02:01.120690+00:00",
+          "post_release_state": "PENDING/Priority,ReqNodeList=c9,RunTime0"
+        }
+      ]
     }
   ]
 }
