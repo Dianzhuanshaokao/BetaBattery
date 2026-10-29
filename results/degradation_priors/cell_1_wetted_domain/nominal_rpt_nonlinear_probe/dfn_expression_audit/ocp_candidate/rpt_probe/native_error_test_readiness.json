@@ -4207,6 +4207,41 @@
       "interpretation": "With CR_CORE,NO prevents oversubscribing each selected core;EXCLUSIVE is the separate whole-node setting. No partition-level whole-node exclusivity was observed. This does not establish absence of other priority/backfill reservations.",
       "next_action": "continue monitoring same live job;do not change priority,time limit or submit another attempt",
       "numerical_calls": 0
+    },
+    "queue_readonly_forecasts": {
+      "mechanism": "sbatch --test-only;installed sbatch manual explicitly says no job is actually submitted",
+      "manual": "/usr/share/man/man1/sbatch.1.gz",
+      "manual_sha256": "a980dc27765ab69801bc702f356d3d3191f76eeb7c2c774b7608efa9c3d923f2",
+      "timezone": "Asia/Shanghai",
+      "queries": [
+        {
+          "node": "c9",
+          "cpus": 4,
+          "time_limit": "24:00:00",
+          "predicted_start": "2026-10-30T06:49:31",
+          "ephemeral_will_run_id": "39967"
+        },
+        {
+          "node": "c9",
+          "cpus": 4,
+          "time_limit": "04:00:00",
+          "predicted_start": "2026-10-30T06:49:31",
+          "ephemeral_will_run_id": "39968"
+        },
+        {
+          "node": "any_CPUcompute",
+          "cpus": 4,
+          "time_limit": "24:00:00",
+          "predicted_start": "2026-10-30T06:55:36",
+          "predicted_node": "c9",
+          "ephemeral_will_run_id": "39969"
+        }
+      ],
+      "actual_jobs_submitted": 0,
+      "numeric_attempts": 0,
+      "own_job_set_unchanged": true,
+      "meaning": "Forecasts concern hypothetical lower-priority new requests under the then-current queue,not a promised start time for39945. The will-run IDs are not actual execution attempts and have no result directories.",
+      "decision": "No clear scheduling benefit observed from these alternatives;retain approved39945,c9,4CPU/24h and original frozen inputs."
     }
   }
 }
