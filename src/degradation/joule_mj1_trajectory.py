@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, is_dataclass
+import json
 import math
 from numbers import Real
 import traceback
@@ -23,12 +24,25 @@ from degradation.joule_mj1_7d_forward import (
     RPT100_EFFECTIVE_FULL_CHARGE_EVENT,
 )
 from degradation.joule_mj1_checkpoint import rebuild_boundary_and_handoff
-from degradation.joule_mj1_rpt import run_cell_1_nominal_rpt
+from degradation.joule_mj1_rpt import (
+    _BASE_ATOL,
+    _NEGATIVE_JTOT_ATOL_A_M2,
+    _negative_jtot_atol_audit_matches_batch,
+    run_cell_1_nominal_rpt,
+)
 from degradation.joule_mj1_spatial_average import corrected_spatial_averages
 from degradation.joule_mj1_state_transfer import cache_physical_state
-from degradation.joule_mj1_wetted_domain_forward import JouleMj1WettedDomainForward
+from degradation.joule_mj1_wetted_domain_forward import (
+    _CV_CURRENT_VARIABLE,
+    _NEGATIVE_JTOT_VARIABLE,
+    JouleMj1WettedDomainForward,
+)
 from degradation.joule_mj1_wetted_domain_boundary import AccessibleDomainBoundary
-from degradation.joule_mj1_protocol import cell_1_stage_list, cycle_step_list
+from degradation.joule_mj1_protocol import (
+    cell_1_stage_list,
+    cycle_step_list,
+    nominal_rpt_batch_plan,
+)
 from degradation.li2025_7d_parameters import PARAMETER_ORDER
 
 
@@ -172,6 +186,159 @@ def _m_cycle_is_accepted(
         and math.isfinite(float(result["mechanical_lam_increment_mol"]))
         and float(result["mechanical_lam_increment_mol"]) >= 0
     )
+
+
+def _m101_provenance_is_accepted(value: Any) -> bool:
+    return bool(
+        isinstance(value, Mapping)
+        and value.get("cell_id") == 1
+        and value.get("completed_cycle") == 101
+        and value.get("completed_event") == M_CYCLE_COMPLETE_EVENT
+        and value.get("protocol_code") == "M"
+        and value.get("state_kind") == PYBAMM_SOLUTION_STATE_KIND
+        and isinstance(value.get("source"), str)
+        and bool(value["source"].strip())
+    )
+
+
+def _component_atol_audit_matches_steps(
+    audit: Any, steps: Sequence[Mapping[str, Any]], candidate_atol: float,
+) -> bool:
+    if not _negative_jtot_atol_audit_matches_batch(
+        audit, {"steps": list(steps)}, candidate_atol,
+    ):
+        return False
+    for step, entry in zip(steps, audit):
+        phase = step.get("phase")
+        is_cv = step.get("control") == "CV"
+        expected_state_count = 181 if is_cv else 180
+        if (
+            entry.get("phase") != phase
+            or entry.get("state_count") != expected_state_count
+            or entry.get("variable_name") != _NEGATIVE_JTOT_VARIABLE
+            or entry.get("scale") != 1.0
+            or entry.get("reference") != 0.0
+            or entry.get("model_atol_values_at_state_indices") != [candidate_atol] * 5
+        ):
+            return False
+        if is_cv:
+            if (
+                not isinstance(entry.get("cv_current_state_indices"), list)
+                or len(entry["cv_current_state_indices"]) != 1
+                or entry.get("cv_current_variable_name") != _CV_CURRENT_VARIABLE
+                or entry.get("cv_current_atol_values") != [_BASE_ATOL]
+            ):
+                return False
+        elif (
+            entry.get("cv_current_state_indices") != []
+            or entry.get("cv_current_atol_values") != []
+        ):
+            return False
+    return True
+
+
+def _volume_boundary_audit_is_accepted(
+    boundary_update: Any, volume_tolerance_m3: float,
+) -> bool:
+    if is_dataclass(boundary_update):
+        boundary_update = asdict(boundary_update)
+    if not isinstance(boundary_update, Mapping) or boundary_update.get("accepted") is not True:
+        return False
+    if (
+        not isinstance(boundary_update.get("state"), Mapping)
+        or not isinstance(boundary_update.get("solid_transfer"), Mapping)
+        or not isinstance(boundary_update.get("external_update"), Mapping)
+        or boundary_update["external_update"].get("accepted") is not True
+    ):
+        return False
+    diagnostics = boundary_update.get("diagnostics")
+    if not isinstance(diagnostics, Mapping):
+        return False
+    for key in (
+        "post_reservoir_volume_candidate_residual_m3",
+        "solid_displacement_pore_residual_m3",
+        "physical_pore_volume_conservation_residual_m3",
+    ):
+        value = diagnostics.get(key)
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, Real)
+            or not math.isfinite(float(value))
+            or abs(float(value)) > volume_tolerance_m3
+        ):
+            return False
+    return True
+
+
+def _bounded_m_cycle_is_accepted(
+    result: Mapping[str, Any],
+    cycle_number: int,
+    amount_tolerance_mol: float,
+    volume_tolerance_m3: float,
+    component_atol_a_m2: float,
+) -> bool:
+    if not _m_cycle_is_accepted(result, cycle_number, amount_tolerance_mol):
+        return False
+    if not _volume_boundary_audit_is_accepted(
+        result.get("boundary_update"), volume_tolerance_m3,
+    ):
+        return False
+    audit = result.get("negative_jtot_atol_audit")
+    return _component_atol_audit_matches_steps(
+        audit, cycle_step_list("M"), component_atol_a_m2,
+    )
+
+
+def _rpt200_is_complete_with_component_atol(
+    result: Mapping[str, Any], reference: Mapping[str, Any],
+) -> bool:
+    reference_id = reference.get("reference_id")
+    if not isinstance(reference_id, str) or not reference_id:
+        return False
+    if not _rpt_is_complete(result, 200, reference_id):
+        return False
+    plan = nominal_rpt_batch_plan(200, reference)
+    expected_batches = plan.get("batches")
+    attempts = result.get("batches")
+    if (
+        plan.get("batch_count") != 38
+        or plan.get("step_count") != 144
+        or not isinstance(expected_batches, list)
+        or not isinstance(attempts, list)
+        or len(expected_batches) != 38
+        or len(attempts) != 38
+    ):
+        return False
+    all_audits: list[Mapping[str, Any]] = []
+    for expected, attempt in zip(expected_batches, attempts):
+        if (
+            not isinstance(attempt, Mapping)
+            or attempt.get("status") != "completed"
+            or attempt.get("accepted_for_continuation") is not True
+            or attempt.get("batch") != expected
+        ):
+            return False
+        audit = attempt.get("negative_jtot_atol_audit")
+        if not _component_atol_audit_matches_steps(
+            audit, expected["steps"], _NEGATIVE_JTOT_ATOL_A_M2,
+        ):
+            return False
+        all_audits.extend(audit)
+    recorded_audits = result.get("negative_jtot_atol_audit")
+    return (
+        len(all_audits) == 144
+        and isinstance(recorded_audits, list)
+        and len(recorded_audits) == 144
+        and recorded_audits == all_audits
+    )
+
+
+def _clear_bounded_continuation(result: dict[str, Any]) -> None:
+    for key in _NATIVE_KEYS | {
+        "continuation_state_provenance",
+        "mechanical_lam_increment_mol",
+    }:
+        result.pop(key, None)
 
 
 def run_cell_1_nominal_trajectory(
@@ -501,3 +668,333 @@ def run_cell_1_nominal_trajectory(
             except Exception:
                 pass
         return result
+
+
+def run_cell_1_to_rpt200(
+    *,
+    reference: Mapping[str, Any],
+    starting_solution: Any,
+    starting_state_provenance: Mapping[str, Any],
+    boundary: AccessibleDomainBoundary,
+    handoff: Any,
+    mechanical_lam_increment_mol: float,
+    full_parameter_values: Any,
+    log10_7d_parameters: Sequence[float] | Mapping[str, float],
+    solver_factory: Callable[[], Any],
+    max_step_duration: str | float,
+    var_pts: Mapping[str, int],
+    amount_tolerance_mol: float,
+    volume_tolerance_m3: float,
+    ec_partial_molar_volume_m3_mol: float,
+    method_contract: Mapping[str, Any] | None = None,
+    observed: Mapping[str, Any] | None = None,
+    on_accepted_m_cycle: Callable[[Mapping[str, Any], Any], None] | None = None,
+    on_accepted_rpt_batch: Callable[[Mapping[str, Any], Any], None] | None = None,
+    publish_progress: Callable[[Mapping[str, Any]], None] | None = None,
+) -> dict[str, Any]:
+    """Continue a qualified M101 state through M200 and the full RPT200.
+
+    The caller supplies the already loaded M101 state and its accepted ending
+    boundary/handoff. This function does not load a checkpoint or authorize a
+    numerical run. Each new cycle uses the positive-current candidate and the
+    registered component-atol candidate; production defaults stay untouched.
+    """
+    if not isinstance(starting_state_provenance, Mapping) or not _m101_provenance_is_accepted(
+        starting_state_provenance
+    ):
+        raise ValueError("starting state must identify the accepted cell-1 M101 completion")
+    if starting_solution is None or boundary is None or handoff is None:
+        raise TypeError("an M101 native state, accepted boundary, and accepted handoff are required")
+    if not isinstance(reference, Mapping) or not isinstance(reference.get("reference_id"), str):
+        raise TypeError("the registered cell-1 RPT reference is required")
+    if full_parameter_values is None:
+        raise TypeError("the caller must supply one fixed 11D/7D full parameter candidate")
+    if not callable(solver_factory):
+        raise TypeError("solver_factory must be callable")
+    if (isinstance(mechanical_lam_increment_mol, bool)
+            or not isinstance(mechanical_lam_increment_mol, Real)
+            or not math.isfinite(float(mechanical_lam_increment_mol))
+            or float(mechanical_lam_increment_mol) < 0):
+        raise ValueError("mechanical_lam_increment_mol must be finite and nonnegative")
+    for name, callback in (
+        ("on_accepted_m_cycle", on_accepted_m_cycle),
+        ("on_accepted_rpt_batch", on_accepted_rpt_batch),
+        ("publish_progress", publish_progress),
+    ):
+        if callback is not None and not callable(callback):
+            raise TypeError(f"{name} must be callable")
+
+    seven_d = _freeze_log10_7d(log10_7d_parameters)
+    rpt_plan = nominal_rpt_batch_plan(200, reference, anchor_at_0p1c_discharge=False)
+    if rpt_plan.get("batch_count") != 38 or rpt_plan.get("step_count") != 144:
+        raise RuntimeError("registered RPT200 plan must contain 38 batches and 144 named steps")
+
+    result: dict[str, Any] = {
+        "status": "running",
+        "purpose": "cell_1_m102_to_m200_then_rpt200",
+        "cell_id": 1,
+        "protocol_code": PROTOCOL_CODE,
+        "starting_state_provenance": _public_value(starting_state_provenance),
+        "first_m_cycle": 102,
+        "last_m_cycle": 200,
+        "rpt_cycle": 200,
+        "planned_m_cycle_count": 99,
+        "planned_rpt_batch_count": 38,
+        "planned_rpt_step_count": 144,
+        "steps": [],
+        "attempted_m_cycle_count": 0,
+        "accepted_m_cycle_count": 0,
+        "attempted_rpt_batch_count": 0,
+        "accepted_rpt_batch_count": 0,
+        "completed_rpt_step_count": 0,
+        "completed_through_cycle": 101,
+        "parameter_truth_available": False,
+        "source_matched": False,
+        "verdict_emitted": False,
+        "full_rpt_protocol_complete": False,
+        "full_cell_1_trajectory_complete": False,
+        "model_time_semantics": "nominal_model_time_not_measured_source_time",
+        "negative_jtot_atol_a_m2": _NEGATIVE_JTOT_ATOL_A_M2,
+        "base_atol": _BASE_ATOL,
+        "positive_current_candidate": True,
+        "production_solver_switched": False,
+    }
+    state_now = _last_state(starting_solution)
+    boundary_now, handoff_now = boundary, handoff
+    provenance_now = dict(starting_state_provenance)
+    lam_now = float(mechanical_lam_increment_mol)
+
+    def publish(event: Mapping[str, Any]) -> None:
+        if publish_progress is None:
+            return
+        public_event = _public_value(event)
+        json.dumps(public_event, allow_nan=False)
+        publish_progress(public_event)
+
+    def m_progress(cycle_number: int, payload: Mapping[str, Any]) -> None:
+        publish({"event": "m_cycle_progress", "cycle_number": cycle_number, "payload": payload})
+
+    def rpt_progress(payload: Mapping[str, Any]) -> None:
+        batches = payload.get("batches") if isinstance(payload, Mapping) else None
+        if isinstance(batches, list):
+            result["attempted_rpt_batch_count"] = max(
+                result["attempted_rpt_batch_count"], len(batches),
+            )
+        publish({"event": "rpt200_progress", "payload": payload})
+
+    def fail_execution(kind: str, identity: Mapping[str, Any], exc: Exception) -> dict[str, Any]:
+        trace = traceback.format_exc()
+        _clear_bounded_continuation(result)
+        result["status"] = "execution_error"
+        result["exception"] = f"{type(exc).__name__}: {exc}"
+        result["traceback"] = trace
+        result["failure"] = {"kind": kind, **identity, "status": "execution_error", "traceback": trace}
+        return result
+
+    try:
+        with corrected_spatial_averages():
+            for cycle_number in range(102, 201):
+                step: dict[str, Any] = {
+                    "kind": "m_cycle",
+                    "cycle_number": cycle_number,
+                    "status": "running",
+                    "accepted_for_continuation": False,
+                }
+                result["steps"].append(step)
+                result["attempted_m_cycle_count"] += 1
+                publish({"event": "m_cycle_started", "cycle_number": cycle_number})
+                public_record = None
+                coupled_record = None
+
+                try:
+                    runner = JouleMj1WettedDomainForward(
+                        full_parameter_values=full_parameter_values,
+                        log10_7d_parameters=seven_d,
+                        solver=solver_factory(),
+                        handoff=handoff_now,
+                        amount_tolerance_mol=amount_tolerance_mol,
+                        volume_tolerance_m3=volume_tolerance_m3,
+                        max_step_duration=max_step_duration,
+                        var_pts=var_pts,
+                        progress_callback=lambda payload, cycle=cycle_number: m_progress(cycle, payload),
+                        positive_current_candidate=True,
+                        negative_jtot_atol_a_m2=_NEGATIVE_JTOT_ATOL_A_M2,
+                        negative_jtot_atol_allow_cv=True,
+                    )
+                    coupled = runner.run_coupled_m_cycle(
+                        cycle_number=cycle_number,
+                        starting_solution=state_now,
+                        starting_state_provenance=dict(provenance_now),
+                        boundary=boundary_now,
+                        mechanical_lam_increment_mol=lam_now,
+                        ec_partial_molar_volume_m3_mol=ec_partial_molar_volume_m3_mol,
+                    )
+                    coupled_record = dict(coupled)
+                    audit = getattr(runner, "negative_jtot_atol_audit", None)
+                    coupled_record["negative_jtot_atol_audit"] = list(audit) if isinstance(audit, list) else []
+                    step["status"] = coupled.get("status", "missing_status")
+                    accepted = _bounded_m_cycle_is_accepted(
+                        coupled_record,
+                        cycle_number,
+                        amount_tolerance_mol,
+                        volume_tolerance_m3,
+                        _NEGATIVE_JTOT_ATOL_A_M2,
+                    )
+                    step["accepted_for_continuation"] = accepted
+                    if not accepted:
+                        step["record"] = _public_value(coupled_record)
+                        if step["status"] == "completed":
+                            step["status"] = "m_cycle_acceptance_rejected"
+                        result["status"] = "stopped_at_m_cycle_failure"
+                        result["failure"] = {
+                            "kind": "m_cycle",
+                            "cycle_number": cycle_number,
+                            "status": step["status"],
+                        }
+                        publish({
+                            "event": "m_cycle_stopped",
+                            "cycle_number": cycle_number,
+                            "status": step["status"],
+                        })
+                        return result
+
+                    solved = coupled["forward"]
+                    next_state = _last_state(solved["continuation_solution"])
+                    rebuild_record = dict(coupled_record)
+                    if is_dataclass(rebuild_record.get("boundary_update")):
+                        rebuild_record["boundary_update"] = asdict(rebuild_record["boundary_update"])
+                    next_boundary, next_handoff = rebuild_boundary_and_handoff(rebuild_record)
+                    cache_physical_state(next_state)
+
+                    result["accepted_m_cycle_count"] += 1
+                    result["completed_through_cycle"] = cycle_number
+                    step["accepted_for_continuation"] = True
+                    public_record = _public_value(coupled_record)
+                    if on_accepted_m_cycle is not None:
+                        on_accepted_m_cycle(public_record, solved)
+                    step["record"] = _public_value(public_record)
+
+                    state_now = next_state
+                    boundary_now, handoff_now = next_boundary, next_handoff
+                    lam_now = float(coupled["mechanical_lam_increment_mol"])
+                    provenance_now = dict(solved["continuation_state_provenance"])
+                    publish({"event": "m_cycle_completed", "cycle_number": cycle_number})
+                except Exception as exc:
+                    step["status"] = "execution_error"
+                    step["exception"] = f"{type(exc).__name__}: {exc}"
+                    step["traceback"] = traceback.format_exc()
+                    if public_record is not None:
+                        step["record"] = _public_value(public_record)
+                    elif "record" not in step and coupled_record is not None:
+                        step["record"] = _public_value(coupled_record)
+                    return fail_execution("m_cycle", {"cycle_number": cycle_number}, exc)
+
+            rpt_step: dict[str, Any] = {
+                "kind": "rpt",
+                "rpt_cycle": 200,
+                "status": "running",
+                "accepted_for_continuation": False,
+                "anchor_at_0p1c_discharge": False,
+                "accepted_batches": [],
+            }
+            result["steps"].append(rpt_step)
+            expected_batches = rpt_plan["batches"]
+
+            def accepted_rpt_batch(attempt: Mapping[str, Any], solved: Mapping[str, Any]) -> None:
+                index = result["accepted_rpt_batch_count"]
+                if (
+                    index >= len(expected_batches)
+                    or attempt.get("status") != "completed"
+                    or attempt.get("accepted_for_continuation") is not True
+                    or attempt.get("batch") != expected_batches[index]
+                    or not isinstance(solved, Mapping)
+                    or not _component_atol_audit_matches_steps(
+                        attempt.get("negative_jtot_atol_audit"),
+                        expected_batches[index]["steps"],
+                        _NEGATIVE_JTOT_ATOL_A_M2,
+                    )
+                ):
+                    raise ValueError("RPT200 accepted-batch order or component-atol mapping audit was rejected")
+                result["accepted_rpt_batch_count"] += 1
+                result["completed_rpt_step_count"] += len(expected_batches[index]["steps"])
+                public_attempt = _public_value(attempt)
+                rpt_step["accepted_batches"].append(public_attempt)
+                try:
+                    if on_accepted_rpt_batch is not None:
+                        on_accepted_rpt_batch(public_attempt, solved)
+                finally:
+                    rpt_step["accepted_batches"][-1] = _public_value(public_attempt)
+
+            def retain_rpt_callback_records(rpt_result: Mapping[str, Any]) -> None:
+                attempts = rpt_result.get("batches")
+                if not isinstance(attempts, list):
+                    return
+                for index, saved in enumerate(rpt_step["accepted_batches"]):
+                    if index < len(attempts) and isinstance(attempts[index], dict):
+                        attempts[index].update(saved)
+
+            try:
+                publish({"event": "rpt200_started", "rpt_cycle": 200})
+                rpt = run_cell_1_nominal_rpt(
+                    rpt_cycle=200,
+                    reference=reference,
+                    starting_solution=state_now,
+                    starting_state_provenance=provenance_now,
+                    boundary=boundary_now,
+                    handoff=handoff_now,
+                    mechanical_lam_increment_mol=lam_now,
+                    full_parameter_values=full_parameter_values,
+                    log10_7d_parameters=seven_d,
+                    solver_factory=solver_factory,
+                    max_step_duration=max_step_duration,
+                    var_pts=var_pts,
+                    amount_tolerance_mol=amount_tolerance_mol,
+                    volume_tolerance_m3=volume_tolerance_m3,
+                    ec_partial_molar_volume_m3_mol=ec_partial_molar_volume_m3_mol,
+                    anchor_at_0p1c_discharge=False,
+                    positive_current_candidate=True,
+                    negative_jtot_atol_a_m2=_NEGATIVE_JTOT_ATOL_A_M2,
+                    method_contract=method_contract,
+                    observed=observed,
+                    on_accepted_batch=accepted_rpt_batch,
+                    publish_progress=rpt_progress,
+                )
+            except Exception as exc:
+                rpt_step["status"] = "execution_error"
+                return fail_execution("rpt", {"rpt_cycle": 200}, exc)
+
+            retain_rpt_callback_records(rpt)
+            rpt_step["record"] = _public_value(rpt)
+            rpt_step["status"] = rpt.get("status", "missing_status")
+            if not _rpt200_is_complete_with_component_atol(rpt, reference):
+                if rpt_step["status"] == "completed":
+                    rpt_step["status"] = "rpt200_acceptance_rejected"
+                result["status"] = "stopped_at_rpt_failure"
+                result["failure"] = {
+                    "kind": "rpt",
+                    "rpt_cycle": 200,
+                    "status": rpt_step["status"],
+                }
+                publish({"event": "rpt200_stopped", "status": rpt_step["status"]})
+                return result
+
+            rpt_step["accepted_for_continuation"] = True
+            result.update(
+                status="completed",
+                completed_through_cycle=200,
+                full_rpt_protocol_complete=True,
+                continuation_solution=_last_state(rpt["continuation_solution"]),
+                final_boundary=rpt["final_boundary"],
+                final_handoff=rpt["final_handoff"],
+                mechanical_lam_increment_mol=float(rpt["mechanical_lam_increment_mol"]),
+                continuation_state_provenance=dict(rpt["continuation_state_provenance"]),
+                full_cell_1_trajectory_complete=False,
+            )
+            publish({
+                "event": "rpt200_completed",
+                "completed_rpt_batch_count": result["accepted_rpt_batch_count"],
+                "completed_rpt_step_count": result["completed_rpt_step_count"],
+            })
+            return result
+    except Exception as exc:
+        return fail_execution("trajectory", {}, exc)
