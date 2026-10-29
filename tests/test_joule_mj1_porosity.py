@@ -16,6 +16,7 @@ from degradation.li2025_7d_parameters import li2025_7d_model_options
 @pytest.fixture(autouse=True)
 def forbid_dfn(monkeypatch):
     monkeypatch.setattr(pybamm.lithium_ion, "DFN", lambda *a, **k: pytest.fail("real DFN forbidden"))
+    monkeypatch.setattr(pybamm, "Simulation", lambda *a, **k: pytest.fail("real Simulation forbidden"))
 
 
 def fixture_fields(*, area_ratio=(0.99, 0.98), after=False, no_reactions=False):
@@ -238,3 +239,173 @@ def test_symbolic_area_derivative_excludes_metal_and_fixed_initial_reference():
     derivative = np.asarray(expression.diff(area).evaluate(inputs={'toy area': 2e5})).reshape(-1)
     expected = -values(fields['Negative SEI thickness [m]']) - values(fields['Negative SEI on cracks thickness [m]']) * (values(fields['Negative electrode roughness ratio']) - 1)
     np.testing.assert_allclose(derivative, expected, atol=1e-23, rtol=0)
+
+
+def _initial_audit_fixture_values(offset=0.0):
+    return {
+        "solid_lithium_mol": {
+            "negative_particles_mol": 2.0 + offset,
+            "positive_particles_mol": 3.0 + offset,
+            "planar_sei_mol": 0.2 + offset,
+            "crack_sei_mol": 0.1 + offset,
+            "plated_mol": 0.03 + offset,
+            "dead_mol": 0.04 + offset,
+        },
+        "electrolyte_lithium_mol": 10.1 + offset,
+        "accessible_pore_volume_m3": 2.0e-5 + offset * 1.0e-6,
+        "fraction": 1.0,
+        "ode_or_algebraic_solver_executed": False,
+    }
+
+
+def _call_initial_state_audit(monkeypatch, *, material_values=None, native_values=None):
+    from degradation import (
+        joule_mj1_7d_forward, joule_mj1_wetted_domain,
+        joule_mj1_wetted_domain_forward,
+    )
+    from degradation.joule_mj1_porosity import audit_material_volume_porosity_initial_state
+
+    # The fake-model tests exercise the scoped backport without asserting the
+    # installed PyBaMM version's scientific behavior.
+    monkeypatch.setattr(pybamm, "__version__", "26.4.3")
+
+    parameter_values = {"sentinel": object()}
+    parameter_snapshot = dict(parameter_values)
+    solver = object()
+    var_pts = {"x_n": 2}
+    var_pts_snapshot = dict(var_pts)
+    boundary = SimpleNamespace(
+        accessible_fraction=1.0,
+        local=SimpleNamespace(jelly_roll_lithium_mol=10.0, pore_volume_m3=2.1e-5),
+    )
+    boundary_snapshot = (boundary.accessible_fraction,
+        boundary.local.jelly_roll_lithium_mol, boundary.local.pore_volume_m3)
+    factory_calls, wire_calls, evaluations, progress = [], [], [], []
+
+    def factory(**kwargs):
+        factory_calls.append(kwargs)
+        return SimpleNamespace(initial_conditions={}, variant=kwargs["material_volume_porosity_candidate"])
+
+    monkeypatch.setattr(joule_mj1_wetted_domain, "build_joule_mj1_wetted_domain_dfn", factory)
+
+    def fake_wire(adapter):
+        wire_calls.append(adapter)
+        adapter.model.dead_lithium_wired = True
+        return 0.0
+
+    monkeypatch.setattr(joule_mj1_7d_forward.JouleMj1SevenDForward,
+        "_wire_explicit_dead_lithium_state", fake_wire)
+
+    chosen = {
+        "native": native_values or _initial_audit_fixture_values(),
+        "material": material_values or _initial_audit_fixture_values(0.2),
+    }
+
+    def evaluator(model, supplied_parameters, supplied_solver, supplied_var_pts, *, fraction):
+        evaluations.append((model, supplied_parameters, supplied_solver, supplied_var_pts, fraction))
+        assert model.dead_lithium_wired is True
+        return chosen["material" if model.variant else "native"]
+
+    monkeypatch.setattr(joule_mj1_wetted_domain_forward, "evaluate_wetted_initial_state", evaluator)
+    report = audit_material_volume_porosity_initial_state(
+        parameter_values=parameter_values, solver=solver, var_pts=var_pts,
+        boundary=boundary, amount_tolerance_mol=0.4, volume_tolerance_m3=2e-6,
+        publish_progress=progress.append,
+    )
+    assert parameter_values == parameter_snapshot
+    assert var_pts == var_pts_snapshot
+    assert boundary_snapshot == (boundary.accessible_fraction,
+        boundary.local.jelly_roll_lithium_mol, boundary.local.pore_volume_m3)
+    assert all(call[1] is parameter_values and call[2] is solver and call[3] is var_pts
+        and call[4] == 1.0 for call in evaluations)
+    assert len(wire_calls) == len(factory_calls) == len(evaluations) == 2
+    assert all(adapter.parameter_values is parameter_values for adapter in wire_calls)
+    assert all(adapter.pybamm is pybamm for adapter in wire_calls)
+    assert factory_calls == [
+        {"positive_current_candidate": True, "material_volume_porosity_candidate": False},
+        {"positive_current_candidate": True, "material_volume_porosity_candidate": True},
+    ]
+    return report, factory_calls, wire_calls, evaluations, progress
+
+
+def test_initial_state_audit_uses_two_fake_variants_and_reports_without_mutation(monkeypatch):
+    report, _, _, _, progress = _call_initial_state_audit(monkeypatch)
+
+    assert report["factory_calls"] == report["initial_evaluations"] == report["simulation_builds"] == 2
+    assert report["operations"] == {
+        "ic_solves": 0, "integrations": 0, "pickle_reads": 0, "training": 0,
+    }
+    assert report["models"]["native"]["initial_state"]["electrolyte_lithium_mol"] == pytest.approx(10.1)
+    assert report["models"]["material"]["initial_state"]["accessible_pore_volume_m3"] == pytest.approx(2.02e-5)
+    assert report["differences"]["material_minus_native"]["electrolyte_lithium_mol"] == pytest.approx(0.2)
+    assert report["models"]["native"]["boundary_comparison"]["original_boundary_gate_passed"] is True
+    assert report["models"]["material"]["boundary_comparison"]["original_boundary_gate_passed"] is True
+    assert report["standard_parameter_audit_dfns_included"] is False
+    assert report["differences"]["material_minus_native"]["solid_lithium_mol"] == {
+        name: pytest.approx(0.2)
+        for name in _initial_audit_fixture_values()["solid_lithium_mol"]
+    }
+    assert not {
+        "accepted_for_continuation", "continuation_solution", "final_boundary", "final_handoff",
+    }.intersection(report)
+    assert [event["event"] for event in progress] == [
+        "model_build_started", "model_build_completed",
+        "initial_evaluation_started", "initial_evaluation_completed",
+        "model_build_started", "model_build_completed",
+        "initial_evaluation_started", "initial_evaluation_completed",
+    ]
+    import json
+    json.dumps(report, allow_nan=False)
+
+
+def test_initial_state_audit_reports_failed_original_gate_without_rejecting(monkeypatch):
+    report, *_ = _call_initial_state_audit(
+        monkeypatch,
+        material_values={**_initial_audit_fixture_values(0.7), "accessible_pore_volume_m3": 2.5e-5},
+    )
+
+    comparison = report["models"]["material"]["boundary_comparison"]
+    assert comparison["original_boundary_gate_passed"] is False
+    assert comparison["electrolyte_lithium_delta_mol"] == pytest.approx(0.8)
+    assert comparison["pore_volume_delta_m3"] == pytest.approx(4.0e-6)
+    assert report["models"]["native"]["boundary_comparison"]["original_boundary_gate_passed"] is True
+
+
+@pytest.mark.parametrize("failure", ["factory", "evaluation"])
+def test_initial_state_audit_stops_at_first_failure(monkeypatch, failure):
+    from degradation import (
+        joule_mj1_7d_forward, joule_mj1_wetted_domain,
+        joule_mj1_wetted_domain_forward,
+    )
+    from degradation.joule_mj1_porosity import audit_material_volume_porosity_initial_state
+
+    monkeypatch.setattr(pybamm, "__version__", "26.4.3")
+
+    factory_calls, evaluation_calls = [], []
+    if failure == "factory":
+        def fail_factory(**kwargs):
+            factory_calls.append(kwargs)
+            raise RuntimeError("factory stopped")
+        monkeypatch.setattr(joule_mj1_wetted_domain, "build_joule_mj1_wetted_domain_dfn", fail_factory)
+    else:
+        def factory(**kwargs):
+            factory_calls.append(kwargs)
+            return SimpleNamespace(initial_conditions={}, variant=kwargs["material_volume_porosity_candidate"])
+        monkeypatch.setattr(joule_mj1_wetted_domain, "build_joule_mj1_wetted_domain_dfn",
+            factory)
+        monkeypatch.setattr(joule_mj1_7d_forward.JouleMj1SevenDForward,
+            "_wire_explicit_dead_lithium_state", lambda adapter: None)
+        def fail_evaluation(*args, **kwargs):
+            evaluation_calls.append(kwargs)
+            raise RuntimeError("evaluation stopped")
+        monkeypatch.setattr(joule_mj1_wetted_domain_forward, "evaluate_wetted_initial_state", fail_evaluation)
+
+    with pytest.raises(RuntimeError, match=failure + " stopped"):
+        audit_material_volume_porosity_initial_state(
+            parameter_values={}, solver=object(), var_pts={},
+            boundary=SimpleNamespace(accessible_fraction=1.0,
+                local=SimpleNamespace(jelly_roll_lithium_mol=1.0, pore_volume_m3=1.0)),
+            amount_tolerance_mol=1.0, volume_tolerance_m3=1.0,
+        )
+    assert len(factory_calls) == 1
+    assert len(evaluation_calls) == (1 if failure == "evaluation" else 0)

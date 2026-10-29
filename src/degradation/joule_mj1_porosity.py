@@ -6,7 +6,9 @@ is explicit and precedes model building; old checkpoints require a separate
 handoff audit. No parameter values, reaction laws or solver controls are set.
 """
 
-from collections.abc import MutableMapping
+from collections.abc import Mapping, MutableMapping
+import math
+from types import SimpleNamespace
 
 import pybamm
 
@@ -181,4 +183,189 @@ def audit_material_volume_porosity_graphs(publish_progress=None):
         'limitations': ['unprocessed symbolic graphs only',
             'no discrete state layout or accepted-state handoff audit',
             'no numerical or physical acceptance'],
+    }
+
+
+def _initial_state_snapshot(result):
+    """Keep only the registered initial inventories, with finite JSON numbers."""
+    solid_names = (
+        'negative_particles_mol', 'positive_particles_mol', 'planar_sei_mol',
+        'crack_sei_mol', 'plated_mol', 'dead_mol',
+    )
+    if not isinstance(result, Mapping):
+        raise TypeError('initial-state evaluation must return a mapping')
+    solid = result['solid_lithium_mol']
+    if not isinstance(solid, Mapping) or set(solid) != set(solid_names):
+        raise ValueError('initial-state evaluation must contain the six registered solid Li pools')
+
+    def finite_number(value, name, *, nonnegative=True):
+        value = float(value)
+        if not math.isfinite(value) or (nonnegative and value < 0):
+            raise ValueError(f'{name} must be finite and nonnegative')
+        return value
+
+    solid_snapshot = {
+        name: finite_number(solid[name], f'solid_lithium_mol.{name}')
+        for name in solid_names
+    }
+    fraction = finite_number(result['fraction'], 'fraction')
+    if fraction != 1.0:
+        raise ValueError('initial-state comparison requires accessible fraction one')
+    if result['ode_or_algebraic_solver_executed'] is not False:
+        raise ValueError('initial-state evaluator must not execute an ODE or algebraic solver')
+    return {
+        'solid_lithium_mol': solid_snapshot,
+        'electrolyte_lithium_mol': finite_number(
+            result['electrolyte_lithium_mol'], 'electrolyte_lithium_mol'),
+        'accessible_pore_volume_m3': finite_number(
+            result['accessible_pore_volume_m3'], 'accessible_pore_volume_m3'),
+        'fraction': fraction,
+        'ode_or_algebraic_solver_executed': False,
+    }
+
+
+def audit_material_volume_porosity_initial_state(
+    *, parameter_values, solver, var_pts, boundary, amount_tolerance_mol,
+    volume_tolerance_m3, publish_progress=None,
+):
+    """Compare native and material-volume initial inventories against a boundary.
+
+    The caller owns execution authorization. This function builds each
+    wetted-domain model once and delegates its one Simulation.build to
+    ``evaluate_wetted_initial_state``. It reports the historical boundary
+    comparison independently for each variant; a failed comparison neither
+    rejects this audit nor changes an existing state.
+    """
+    amount_tolerance_mol = float(amount_tolerance_mol)
+    volume_tolerance_m3 = float(volume_tolerance_m3)
+    if (not math.isfinite(amount_tolerance_mol) or amount_tolerance_mol <= 0
+            or not math.isfinite(volume_tolerance_m3) or volume_tolerance_m3 <= 0):
+        raise ValueError('positive finite amount and volume tolerances are required')
+
+    accessible_fraction = float(boundary.accessible_fraction)
+    if not math.isfinite(accessible_fraction) or accessible_fraction != 1.0:
+        raise ValueError('registered initial-state comparison requires accessible fraction one')
+    boundary_li = float(boundary.local.jelly_roll_lithium_mol)
+    boundary_pore = float(boundary.local.pore_volume_m3)
+    if (not math.isfinite(boundary_li) or boundary_li < 0
+            or not math.isfinite(boundary_pore) or boundary_pore <= 0):
+        raise ValueError('boundary Li amount and pore volume must be finite and valid')
+
+    from degradation.joule_mj1_7d_forward import JouleMj1SevenDForward
+    from degradation.joule_mj1_spatial_average import corrected_spatial_averages
+    from degradation.joule_mj1_wetted_domain import build_joule_mj1_wetted_domain_dfn
+    from degradation.joule_mj1_wetted_domain_forward import evaluate_wetted_initial_state
+
+    variants = ('native', 'material')
+    initial_states = {}
+    factory_calls = 0
+    initial_evaluations = 0
+    simulation_builds = 0
+
+    with corrected_spatial_averages():
+        for variant in variants:
+            material_candidate = variant == 'material'
+            factory_calls += 1
+            if publish_progress:
+                publish_progress({
+                    'event': 'model_build_started', 'variant': variant,
+                    'factory_attempt': factory_calls,
+                })
+            model = build_joule_mj1_wetted_domain_dfn(
+                positive_current_candidate=True,
+                material_volume_porosity_candidate=material_candidate,
+            )
+            if publish_progress:
+                publish_progress({
+                    'event': 'model_build_completed', 'variant': variant,
+                    'completed_models': factory_calls,
+                })
+
+            adapter = SimpleNamespace(
+                model=model, parameter_values=parameter_values, pybamm=pybamm,
+            )
+            JouleMj1SevenDForward._wire_explicit_dead_lithium_state(adapter)
+
+            initial_evaluations += 1
+            simulation_builds += 1
+            if publish_progress:
+                publish_progress({
+                    'event': 'initial_evaluation_started', 'variant': variant,
+                    'evaluation_attempt': initial_evaluations,
+                })
+            result = evaluate_wetted_initial_state(
+                model, parameter_values, solver, var_pts, fraction=1,
+            )
+            initial_states[variant] = _initial_state_snapshot(result)
+            if publish_progress:
+                publish_progress({
+                    'event': 'initial_evaluation_completed', 'variant': variant,
+                    'completed_evaluations': initial_evaluations,
+                })
+
+    comparisons = {}
+    for variant in variants:
+        state = initial_states[variant]
+        amount_delta = state['electrolyte_lithium_mol'] - boundary_li
+        volume_delta = state['accessible_pore_volume_m3'] - boundary_pore
+        if not math.isfinite(amount_delta) or not math.isfinite(volume_delta):
+            raise ValueError('boundary comparison differences must be finite')
+        comparisons[variant] = {
+            'electrolyte_lithium_delta_mol': amount_delta,
+            'pore_volume_delta_m3': volume_delta,
+            'amount_tolerance_mol': amount_tolerance_mol,
+            'volume_tolerance_m3': volume_tolerance_m3,
+            'original_boundary_gate_passed': (
+                abs(amount_delta) <= amount_tolerance_mol
+                and abs(volume_delta) <= volume_tolerance_m3
+            ),
+        }
+
+    differences = {
+        'solid_lithium_mol': {
+            name: initial_states['material']['solid_lithium_mol'][name]
+            - initial_states['native']['solid_lithium_mol'][name]
+            for name in initial_states['native']['solid_lithium_mol']
+        },
+        'electrolyte_lithium_mol': (
+            initial_states['material']['electrolyte_lithium_mol']
+            - initial_states['native']['electrolyte_lithium_mol']
+        ),
+        'accessible_pore_volume_m3': (
+            initial_states['material']['accessible_pore_volume_m3']
+            - initial_states['native']['accessible_pore_volume_m3']
+        ),
+    }
+    difference_values = list(differences['solid_lithium_mol'].values()) + [
+        differences['electrolyte_lithium_mol'], differences['accessible_pore_volume_m3'],
+    ]
+    if not all(math.isfinite(value) for value in difference_values):
+        raise ValueError('native/material differences must be finite')
+
+    return {
+        'factory_calls': factory_calls,
+        'initial_evaluations': initial_evaluations,
+        'simulation_builds': simulation_builds,
+        'standard_parameter_audit_dfns_included': False,
+        'models': {
+            variant: {
+                'initial_state': initial_states[variant],
+                'boundary_comparison': comparisons[variant],
+            }
+            for variant in variants
+        },
+        'differences': {'material_minus_native': differences},
+        'operations': {
+            'ic_solves': 0,
+            'integrations': 0,
+            'pickle_reads': 0,
+            'training': 0,
+        },
+        'limitations': [
+            'initial_evaluations counts one static initial-state audit per model; each evaluator call includes one Simulation.build',
+            'CLI standard parameter-audit DFN is not included in these counts',
+            'original boundary gate results are descriptive and do not accept or reject an existing state',
+            'boundary checks cover total pore volume and liquid lithium only, not local porosity, algebraic consistency, or physical acceptance',
+            'no continuation state is emitted',
+        ],
     }
