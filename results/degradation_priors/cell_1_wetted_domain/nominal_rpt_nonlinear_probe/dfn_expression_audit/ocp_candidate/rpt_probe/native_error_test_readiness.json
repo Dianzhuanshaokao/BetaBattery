@@ -3465,8 +3465,8 @@
     "terminal_audit_sha256": "1f31dda3e94a2b8b9375e7ec7f294a612c266db32042b69758dec21e5f5ee679"
   },
   "next_future_RPT200_scope_review": {
-    "status": "method_and_code_development_pending_confirmation",
-    "method_approved": false,
+    "status": "code_and_metadata_ready_execution_not_approved",
+    "method_approved": true,
     "new_numerical_budget_approved": false,
     "source_M101_job": "39681",
     "verified_incoming_contract": {
@@ -3483,16 +3483,103 @@
     "real_nominal_plan_JSON_reference_verified": true,
     "old_M199_endpoints_are_not_RPT200_entry": true,
     "recommended_scope": "A bounded same-candidate/publicIDAKLU/component-atol M102..200 plus complete RPT200 stage,using current coupled boundary loop and existingRPT planner,first failure stops;noM201/training/production switch.",
-    "code_gaps": [
-      "Explicit acceptedM101 source qualification before checkpoint decode;verify source39681,6events/gates/atol and source chain.",
-      "Existing coupled_continue is closedM153..199/Casadi/no currentcandidate;reuse loop pattern without inheriting its authorization or defaults.",
-      "Extend one stable entry/authority sub-contract for99M then38batch144stepRPT200;preserve all events/mapping/physical/source qualifications."
-    ],
     "science_still_unresolved": [
       "Qualified capacity/R likelihood and error scales",
       "11D posterior/100cycle hidden-state uncertainty propagation or conditioning",
       "Cross-cell sharing and7Dposterior training;LLI/LAM missing masks remain"
     ],
-    "extra_real_pickle_or_DFN_or_solver_calls": 0
+    "extra_real_pickle_or_DFN_or_solver_calls": 0,
+    "method_authorization_source": "Explicit user approval call_f058d95f7b724dff844ce0d434f0eefb, 2026-10-29 Asia/Shanghai",
+    "execution_approved": false,
+    "development_scope": "Contract,minimal source consumer/orchestration/entry and JSON/fake regressions;0 real pickle/DFN/evaluation/IC/integration/compilation/training.",
+    "code_gaps_at_method_approval": [
+      "Explicit acceptedM101 source qualification before checkpoint decode;verify source39681,6events/gates/atol and source chain.",
+      "Existing coupled_continue is closedM153..199/Casadi/no currentcandidate;reuse loop pattern without inheriting its authorization or defaults.",
+      "Extend one stable entry/authority sub-contract for99M then38batch144stepRPT200;preserve all events/mapping/physical/source qualifications."
+    ],
+    "code_gaps": [],
+    "code_deliverables": {
+      "accepted_M101_consumer": "src/degradation/joule_mj1_checkpoint.py",
+      "bounded_loop": "src/degradation/joule_mj1_trajectory.py::run_cell_1_to_rpt200",
+      "entry": "scripts/joule_mj1_7d_rpt_pilot.py --to-rpt200",
+      "slurm_mode": "to_rpt200",
+      "authority_block": "positive_current_candidate.to_rpt200",
+      "checkpoint_commit": "3d61ec7",
+      "trajectory_commit": "80ab077"
+    },
+    "verification": {
+      "checkpoint_regressions": 66,
+      "trajectory_regressions": 29,
+      "CLI_regressions": 56,
+      "documentation_layout_checks": 3,
+      "total_checks": 154,
+      "AST_files": 6,
+      "slurm_bash_syntax": "passed",
+      "actual_39681_JSON_only_source_gate": "passed",
+      "source_code_SHA_count": 16,
+      "unchanged_physical_source_count": 12,
+      "public_IDAKLU_recipe_options": 36,
+      "unapproved_CLI_rejected_before_output": true,
+      "M_cycle_named_steps": 6,
+      "M_cycles": 99,
+      "M_steps": 594,
+      "RPT200_batches": 38,
+      "RPT200_steps": 144,
+      "M199_rejected_M200_admitted_as_metadata": true,
+      "RED_evidence_scope": "CLI unknown-option baseline was observed before entry implementation; per-component implementation-first RED order is not fully evidenced and is not claimed."
+    },
+    "c10_read_only_preflight": {
+      "node": "c10",
+      "versions": {
+        "pybamm": "26.4.3",
+        "pybammsolvers": "0.6.0",
+        "casadi": "3.7.2",
+        "numpy": "2.3.5"
+      },
+      "source_JSON_present": true,
+      "source_state_stat_bytes": 8851762,
+      "source_pickle_bytes_read": 0,
+      "models_or_solver_calls": 0,
+      "transport": "existing cluster SSH configuration outside network sandbox"
+    },
+    "development_actual_counts": {
+      "real_pickle_bytes_read": 0,
+      "DFN_constructions_or_evaluations": 0,
+      "IC_or_integration_calls": 0,
+      "compilations": 0,
+      "training": 0,
+      "M102_or_RPT200_attempts": 0
+    },
+    "retention": {
+      "code_tests_contract_and_small_existing_indexes": "retain for bounded stage and reproduction",
+      "new_results_directories": 0,
+      "new_scratch_artifacts": 0,
+      "historical_results_and_closed_budgets": "unchanged",
+      "root_four_documents": "updated in workspace; preserve mixed user changes,not staged",
+      "unrelated_dot_codex_deletion_and_dot_claude": "untouched"
+    },
+    "unverified": {
+      "actual_checkpoint_load_M102_to_M200_RPT200": true,
+      "actual_RPT200_layout_and_integrations": true,
+      "capacity_R_likelihood_and_7D_posterior": true
+    },
+    "source_code_sha256": {
+      "scripts/joule_mj1_7d_pilot.py": "d4c7ed9fd057bc1e4dd89e36a45daba98214f77e6b6ed5fcb64db6fce4084b5e",
+      "scripts/joule_mj1_7d_response.py": "27a35d6e2c3fdbf73e077b7b0a1ab11154603ffd89bff6e289e2e24e9e95ee6f",
+      "scripts/joule_mj1_7d_rpt_diagnostic.py": "7d5b52f2e69a35ac1838e6ccc4a686e2f416db2ed58cce279185c04bba170942",
+      "scripts/joule_mj1_7d_rpt_pilot.py": "e99a92e76e805beee6a03f6db022f366880c8c207207a1d9187e828efe420ac8",
+      "slurm/joule_mj1_7d_rpt_pilot.sbatch": "4b7f2c7cc8c2357482663e10da8209ec3b79f4f6a694459d6535b29baadbcac0",
+      "src/degradation/joule_mj1_7d_forward.py": "0d19b08f8f1bf7d22b3b95c28ff75f3c5da16bc7eab5df83a1918476a7508965",
+      "src/degradation/joule_mj1_checkpoint.py": "13a1517b385ee70916ad775bbce175cf8f1914a7a0c95dc38930d29bbe31ecd1",
+      "src/degradation/joule_mj1_dryout.py": "c1c81ed91dec24698378d1cc883a9b9d63f66ae0e4ecefc953f55e7d8bd5ae80",
+      "src/degradation/joule_mj1_dryout_bridge.py": "1e843d850729d6bd7096b81c3318537dc451d9fde4e3d8252c5a9532d7260ecb",
+      "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
+      "src/degradation/joule_mj1_protocol.py": "e3882d380507918951c02254fd2bb2283406be6e334df7c500b327e2fcb23534",
+      "src/degradation/joule_mj1_rpt.py": "0009d3ed03806c0bad9962c4af7f0b42a266b99545ae77d56add5b22ee5e4317",
+      "src/degradation/joule_mj1_wetted_domain.py": "ebe81f9033079c8c003f44d3a3e5444ef1d20c1fab42acab91016e2575efab12",
+      "src/degradation/joule_mj1_wetted_domain_boundary.py": "9294e9d3c823a6b40d334e88afccf57cf03cbca0e847686e44fda454cee0332b",
+      "src/degradation/joule_mj1_wetted_domain_forward.py": "795bf5b03ea2738d30de562de56aac274ef784c20256e87432ab6355ccdaf70d",
+      "src/degradation/joule_mj1_trajectory.py": "86d9bda9b5bbf16b274a0339a11c3ae18743d99f9b7c7db5e304d98f54b4d296"
+    }
   }
 }

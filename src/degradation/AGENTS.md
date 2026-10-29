@@ -163,8 +163,10 @@ PyBaMM `y_slices` 可同时包含拼接父变量及分区子变量的合法别�
 
 储液池供体加入量在producer bridge及independent validator均按`N_before*(V_added/V_before)`计算，余额仍为原`N_before−N_added+N_squeezed`；既有分支保证转移体积不超过供体，完全取尽比例为1。该实现修正不截零、不增容差、不改均匀混合/EC/体积假设或原接受门；39632原拒绝保留，保存标量通过不作新DFN接受证据。
 
-39640仅完成RPT100条件tail并取得M101技术资格，跨作业通用checkpoint loader仍只返回单批provenance。消费末批19时必须另核验全段聚合资格/20批74步/源state与结束boundary身份，不覆盖原单批provenance或重复remap；M101接续方法开发已批准，新的数值预算仍未批准。
+39640完成RPT100条件tail后，通用checkpoint loader仍只返回单批provenance。消费末批19必须经完整tail消费门核验聚合资格/20批74步/源state与结束boundary身份，不覆盖原单批provenance或重复remap；39681已独立完成M101接续且预算关闭。
 
 `validate_completed_rpt_tail`只消费JSON元数据，核验20/74与全部事件/物理/边界/库存/分量容差和源身份；`load_completed_rpt_checkpoint`在此门后复用原batch19加载器，再核验原生行数与最后CV audit一致。返回对象采用聚合provenance但不修改原record的单批provenance，不改Y或提前remap；新M101实验入口及source contract不能改变默认production或授权本身。开发检查只用fake pickle与真实JSON，实际加载和M积分另批。
 
-39681实际验证了full-tail消费门→一次状态映射→M101六步与6条分量审计，原门均通过；0M102。该结果只覆盖固定源/候选，不将通用loader存在视为M102–M200或RPT200已验收。RPT200按现有_incoming_state要求completed M200，计划38批144步；新编排与数值范围须独立确认，旧M199/Casadi入口不默认沿用。
+39681实际验证了full-tail消费门→一次状态映射→M101六步与6条分量审计，原门均通过；0M102。该结果只覆盖固定源/候选，不将通用loader存在视为M102–M200或RPT200已验收。RPT200按现有_incoming_state要求completed M200，计划38批144步；新的M102–M200/99圈与完整RPT200有界编排方法及代码开发已确认，现有checkpoint/trajectory/pilot中扩展，执行门仍关闭。开发阶段只用JSON和替身，0真实pickle/实际DFN或求解；旧M199/Casadi入口与已关闭预算不沿用。
+
+`validate_accepted_m101_checkpoint`在真实状态读取前只核验39681 JSON来源、六事件/六分量审计、公版solver与原物理边界门；`load_accepted_m101_checkpoint`随后复用通用M101 loader并核验181行，不提前remap。`run_cell_1_to_rpt200`从该接受态复用M runner逐圈执行M102–M200，再调用完整RPT200；按实际变量身份核验CC/CV分量容差，接受回调保留原记录schema、原生状态SHA/往返与handoff cache。失败保留已接受前缀但不返回可续接native对象。此实验入口只在新独立执行门后运行，代码/替身交付不授权99M/144步求解，不切换production。

@@ -221,3 +221,5 @@
 `positive_current_candidate.m101_continuation`是完成条件RPT100后M101实验的独立预算门，method批准，39681消费后execution=false且完整授权/消费记录保留；不复用39065或39640未用M。source_tail_contract_sha256绑定已关闭39640 tail对象的canonical摘要，source manifest/terminal中的执行config SHA另行核验，二者不得混用。基座和solver recipe只读继承原冻结输入，采用新M授权适配数值factory，不改写源预算或授权；源state在完整JSON资格通过且新执行批准后才允许读取。
 
 M101独立39681已COMPLETED并关闭预算，当前authorization保留作历史且execution=false、budget_consumed记录1圈/6步，0RPT/M102。下一未来RPT200必须从M200完整M态入场，旧M199和任何旧未用额度不能替代新范围/新授权。
+
+同一原生合同的`positive_current_candidate.to_rpt200`登记从39681已接受M101出发的有界开发：99圈M102–M200后再运行完整名义RPT200（38批/144步），不重置为RPT100参数锚点。方法/代码已批准，仅来源JSON/替身回归；execution_approved=false、authorization=null、budget_consumed=false。实际读取状态、DFN/IC/积分须独立预算；0M201/训练/生产solver切换，历史39640/39681合同及预算保持关闭。
