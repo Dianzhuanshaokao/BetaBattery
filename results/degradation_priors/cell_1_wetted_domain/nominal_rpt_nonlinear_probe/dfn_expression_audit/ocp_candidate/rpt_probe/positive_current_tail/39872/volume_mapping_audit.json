@@ -1,0 +1,78 @@
+{
+  "kind": "same_point_volume_mapping_audit",
+  "source_job_id": "39872",
+  "source_summary_sha256": "67c16b55eff76be928943976f89e99eef2ffb3b1cf303d0ad44d4b9ea239b47d",
+  "source_record_sha256": "63341edece78b5779ea538897deab6a6e4c8dfd4d48d5953d6bdca4f717f79c4",
+  "native_time_interval_s": [
+    0.0,
+    32384.086946374686
+  ],
+  "sign_convention": "positive delta=solid volume increase; pore loss=pore_before-pore_after",
+  "native_volume_deltas_m3": {
+    "planar": 1.8161613929310366e-11,
+    "crack": 3.907712669826771e-11,
+    "metal": -4.4382337614194664e-09
+  },
+  "external_stock_volume_deltas_m3": {
+    "planar": 1.8112170652711182e-11,
+    "crack": 3.907712669826359e-11,
+    "metal": -4.455727782404861e-09
+  },
+  "stock_minus_native_m3": {
+    "planar": -4.944327659918419e-14,
+    "crack": -4.122978365693997e-24,
+    "metal": -1.7494020985394857e-11
+  },
+  "pore_loss_m3": -4.380995020792223e-09,
+  "native_sum_minus_pore_loss_m3": 3.350081480839762e-22,
+  "reported_residual_m3": -1.7543464261663085e-11,
+  "reconstructed_residual_m3": -1.7543464261998164e-11,
+  "reconstruction_minus_reported_m3": -3.350792339178675e-22,
+  "delta_planar_initial_reference_m3": -4.9443276598273e-14,
+  "metal_inventory_volume_delta_m3": -4.455727782404861e-09,
+  "negative_mean_a_k_over_a_typ": [
+    0.9960907858857331,
+    0.9960846561509472
+  ],
+  "negative_local_ratio_min_end": 0.9952894805307669,
+  "negative_local_ratio_max_end": 0.996655507772874,
+  "fraction_of_reported_residual_from_metal": 0.9971816697357617,
+  "fraction_from_planar_initial_reference": 0.0028183302831032227,
+  "mathematical_finding": "At these endpoints,the native pore loss equals native film/metal displacement. The external molar-volume ledger differs by the metal a_k/a_typ mapping and planar initial-layer reference;these terms reconstruct the rejected residual within3.4e-22m3.",
+  "equations": {
+    "native_metal": "A*L*f*average[(a_k/a_typ)*V_Li*(c_plated+c_dead)]",
+    "external_metal": "V_Li*delta(total plated+dead moles)",
+    "native_planar": "A*L*f*average[a_k*(L_SEI-L_SEI0)]",
+    "planar_difference": "external stock delta-native planar delta=delta(A*L*f*average[a_k*L_SEI0])"
+  },
+  "scope_limit": "This diagnoses this model/ledger mismatch at one reproduced batch;it does not decide physical truth,justify a relaxed gate,or validate a corrected model.",
+  "paper_context": {
+    "source": "https://arxiv.org/html/2112.02037",
+    "section": "3.4",
+    "applies_to": "Mechanical LAM denotes a change in accessible active-material fraction;the cited paper does not validate the proposed fix for this MJ1 transfer.",
+    "claim": "No electrode dissolution is modeled in that LAM formulation."
+  },
+  "extra_model_or_state_evaluation_or_solver_calls": 0,
+  "independent_review": {
+    "reviewer": "GPT-6-Luna-Max read-only subagent",
+    "result": "Independently reproduced all three native/stock deltas and the total residual within3.4e-22m3;did not infer physical correctness or approve a change.",
+    "new_state_or_model_or_solver_calls": 0
+  },
+  "next_scientific_choice": {
+    "status": "requires_user_selection_no_model_change_approved",
+    "recommended": "Develop an isolated material-volume-consistent porosity candidate while retaining the independent molar-volume ledger and original gates.",
+    "candidate_material_porosity": "epsilon_init - [a_k*L_SEI - a_typ*L_SEI0] - a_k*L_cr*(roughness-1) - V_Li*(c_plated+c_dead),single phase;initial reference and inventory conventions must be checked explicitly.",
+    "candidate_native_porosity": "epsilon_init - a_k*[(L_SEI-L_SEI0)+L_cr*(roughness-1)+(V_Li/a_typ)*(c_plated+c_dead)]",
+    "material_candidate_impact": "Changes the porosity constitutive relation and therefore coupled model dynamics;not a solver/fit tweak. Requires symbolic/units/source and initial-state interface audits before actual model evaluation or integration. Old accepted states cannot be assumed compatible. Prior,parameters,solver and gates are not proposed to change.",
+    "alternative": "Keep native ReactionDriven physics and explicitly remap the external geometric ledger. This changes the meaning of the independent material-volume acceptance gate and needs a separate scientific justification.",
+    "excluded": "No empirical residual offset,clipping,relaxed gate,solver constant sweep,or default production switch.",
+    "development_scope_if_selected": "Isolated symbol/component candidate and handoff-difference audit only;0actualDFN construction/evaluation,state loads,IC/integration,nativecompilation/training. Actual budget separately approved after readiness.",
+    "same_state_candidate_pore_volume_shift_m3": [
+      1.3520514267066785e-11,
+      3.1063978529059475e-11
+    ],
+    "fixed_initial_reference_from_endpoint_algebra_m3": 8.066136354274114e-09,
+    "fixed_reference_crosscheck_end_minus_start_m3": 0.0,
+    "same_state_shift_scope": "Algebraic prediction for the displayed candidate and frozen uniform L0/reference parameters only;not an actual candidate model build/evaluation or approved state conversion."
+  }
+}

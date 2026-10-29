@@ -1,0 +1,378 @@
+{
+  "purpose": "cell_1_rpt200_volume_context",
+  "mode": "rpt_volume_context",
+  "status": "cycle_boundary_rejected",
+  "source_run": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39864",
+  "source_summary": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39864/rpt200_batch_17.json",
+  "source_summary_sha256": "f635ee48cb5d06f3352c8ae61490598df31d91726a32f202d2df8889faf234e6",
+  "source_state_sha256": "8b4a1ad01d412eb90f502ea5b74d0b08cbf80145dd9a3cb6fc4f57aedb375560",
+  "source_execution_config_sha256": "40da2efb431eb8e4616ecf37196fb0989c8fb4efb1e6d0bec9b1da8912053765",
+  "source_validation": "json_only_closed_39864_accepted_rpt200_batch17",
+  "source_batch_index": 17,
+  "source_matched": false,
+  "parameter_truth_available": false,
+  "verdict_emitted": false,
+  "rpt_protocol_attempts": 0,
+  "rpt_batch_attempts": 1,
+  "rpt_step_attempts": 2,
+  "m_cycle_attempts": 0,
+  "m201_attempts": 0,
+  "training": 0,
+  "native_compilations": 0,
+  "full_rpt_protocol_complete": false,
+  "accepted_checkpoint_persisted": false,
+  "next_m_released": false,
+  "volume_diagnostic": {
+    "start_time_s": 0.0,
+    "end_time_s": 32384.086946374686,
+    "endpoint_values": {
+      "negative_planar_sei_displacement_m3": [
+        9.776611144133612e-09,
+        9.794772758062922e-09
+      ],
+      "negative_planar_sei_initial_reference_m3": [
+        8.034604100190384e-09,
+        8.034554656913786e-09
+      ],
+      "negative_sei_initial_thickness_m": [
+        4.867060532376399e-09,
+        4.867060532376399e-09
+      ],
+      "negative_crack_sei_displacement_m3": [
+        3.025204317475721e-08,
+        3.029112030145548e-08
+      ],
+      "negative_crack_sei_initial_thickness_m": [
+        5.000444502911705e-13,
+        5.000444502911705e-13
+      ],
+      "negative_plated_dead_displacement_m3": [
+        4.568546593537003e-09,
+        1.3031283211753587e-10
+      ],
+      "negative_plated_dead_typical_area_volume_m3": [
+        4.586558333353666e-09,
+        1.3083055094880465e-10
+      ],
+      "negative_plated_dead_inventory_mol": [
+        0.00035281217948874357,
+        1.0063888534523434e-05
+      ],
+      "negative_plated_dead_inventory_volume_m3": [
+        4.586558333353666e-09,
+        1.3083055094880465e-10
+      ],
+      "negative_a_typ_m_inv": [
+        260447.23987579346,
+        260447.23987579346
+      ],
+      "negative_a_k_over_a_typ_min": [
+        0.9952964363818371,
+        0.9952894805307669
+      ],
+      "negative_a_k_over_a_typ_mean": [
+        0.9960907858857331,
+        0.9960846561509472
+      ],
+      "negative_a_k_over_a_typ_max": [
+        0.996661134838066,
+        0.996655507772874
+      ],
+      "negative_current_active_material_volume_fraction_min": [
+        0.6480555242846568,
+        0.6480509952041263
+      ],
+      "negative_current_active_material_volume_fraction_mean": [
+        0.648572739624123,
+        0.6485687484428575
+      ],
+      "negative_current_active_material_volume_fraction_max": [
+        0.6489441041501258,
+        0.6489404402661312
+      ],
+      "positive_planar_sei_displacement_m3": [
+        0.0,
+        0.0
+      ],
+      "positive_planar_sei_initial_reference_m3": [
+        0.0,
+        0.0
+      ],
+      "positive_sei_initial_thickness_m": [
+        0.0,
+        0.0
+      ],
+      "positive_crack_sei_displacement_m3": [
+        0.0,
+        0.0
+      ],
+      "positive_crack_sei_initial_thickness_m": [
+        0.0,
+        0.0
+      ],
+      "positive_plated_dead_displacement_m3": [
+        0.0,
+        0.0
+      ],
+      "positive_plated_dead_typical_area_volume_m3": [
+        0.0,
+        0.0
+      ],
+      "positive_plated_dead_inventory_mol": [
+        0.0,
+        0.0
+      ],
+      "positive_plated_dead_inventory_volume_m3": [
+        0.0,
+        0.0
+      ],
+      "positive_a_typ_m_inv": [
+        567164.8979187012,
+        567164.8979187012
+      ],
+      "positive_a_k_over_a_typ_min": [
+        0.9999999999999999,
+        0.9999999999999999
+      ],
+      "positive_a_k_over_a_typ_mean": [
+        1.0,
+        1.0
+      ],
+      "positive_a_k_over_a_typ_max": [
+        0.9999999999999999,
+        0.9999999999999999
+      ],
+      "positive_current_active_material_volume_fraction_min": [
+        0.5671648979187012,
+        0.5671648979187012
+      ],
+      "positive_current_active_material_volume_fraction_mean": [
+        0.5671648979187012,
+        0.5671648979187012
+      ],
+      "positive_current_active_material_volume_fraction_max": [
+        0.5671648979187012,
+        0.5671648979187012
+      ]
+    }
+  },
+  "negative_jtot_atol_audit": [
+    {
+      "run_key": "rpt200_batch_18",
+      "step_index": 0,
+      "phase": "rpt200_0p1c_full_discharge_cc_00",
+      "model_name": "Joule MJ1 DFN with accessible domain",
+      "model_identity": 22464219870864,
+      "state_count": 180,
+      "rhs_count": 152,
+      "alg_count": 28,
+      "state_indices": [
+        152,
+        153,
+        154,
+        155,
+        156
+      ],
+      "variable_name": "Total negative electrode interfacial current density variable [A.m-2]",
+      "variable_aliases": [
+        {
+          "class": "Variable",
+          "ranges": [
+            [
+              152,
+              157
+            ]
+          ],
+          "scale": 1.0,
+          "reference": 0.0
+        }
+      ],
+      "scale": 1.0,
+      "reference": 0.0,
+      "cv_current_variable_name": "Current variable [A]",
+      "cv_current_state_indices": [],
+      "cv_current_variable_aliases": [],
+      "negative_jtot_atol_allow_cv": true,
+      "initial_source": "solver.atol",
+      "base_atol": 1e-12,
+      "negative_jtot_atol_a_m2": 1e-10,
+      "unchanged_count": 175,
+      "cv_current_atol_values": [],
+      "applied_before_solver_setup": true,
+      "model_atol_values_at_state_indices": [
+        1e-10,
+        1e-10,
+        1e-10,
+        1e-10,
+        1e-10
+      ]
+    },
+    {
+      "run_key": "rpt200_batch_18",
+      "step_index": 1,
+      "phase": "rpt200_0p1c_full_discharge_cv_01",
+      "model_name": "Joule MJ1 DFN with accessible domain",
+      "model_identity": 22464290650448,
+      "state_count": 181,
+      "rhs_count": 152,
+      "alg_count": 29,
+      "state_indices": [
+        152,
+        153,
+        154,
+        155,
+        156
+      ],
+      "variable_name": "Total negative electrode interfacial current density variable [A.m-2]",
+      "variable_aliases": [
+        {
+          "class": "Variable",
+          "ranges": [
+            [
+              152,
+              157
+            ]
+          ],
+          "scale": 1.0,
+          "reference": 0.0
+        }
+      ],
+      "scale": 1.0,
+      "reference": 0.0,
+      "cv_current_variable_name": "Current variable [A]",
+      "cv_current_state_indices": [
+        180
+      ],
+      "cv_current_variable_aliases": [
+        {
+          "class": "Variable",
+          "ranges": [
+            [
+              180,
+              181
+            ]
+          ]
+        }
+      ],
+      "negative_jtot_atol_allow_cv": true,
+      "initial_source": "solver.atol",
+      "base_atol": 1e-12,
+      "negative_jtot_atol_a_m2": 1e-10,
+      "unchanged_count": 176,
+      "cv_current_atol_values": [
+        1e-12
+      ],
+      "applied_before_solver_setup": true,
+      "model_atol_values_at_state_indices": [
+        1e-10,
+        1e-10,
+        1e-10,
+        1e-10,
+        1e-10
+      ]
+    }
+  ],
+  "solver_provenance": {
+    "kind": "IDAKLUSolver",
+    "rtol": 1e-07,
+    "atol": 1e-12,
+    "effective_options": {
+      "print_stats": false,
+      "compile": false,
+      "jacobian": "sparse",
+      "preconditioner": "BBDP",
+      "precon_half_bandwidth": 5,
+      "precon_half_bandwidth_keep": 5,
+      "num_threads": 1,
+      "num_solvers": 1,
+      "linear_solver": "SUNLinSol_KLU",
+      "linsol_max_iterations": 5,
+      "epsilon_linear_tolerance": 0.05,
+      "increment_factor": 1.0,
+      "linear_solution_scaling": true,
+      "silence_sundials_errors": false,
+      "max_order_bdf": 5,
+      "max_num_steps": 100000,
+      "dt_init": 0.0,
+      "dt_min": 0.0,
+      "dt_max": 0.0,
+      "max_error_test_failures": 10,
+      "max_nonlinear_iterations": 40,
+      "max_convergence_failures": 100,
+      "nonlinear_convergence_coefficient": 0.33,
+      "suppress_algebraic_error": false,
+      "hermite_interpolation": true,
+      "hermite_reduction_factor": 1.0,
+      "nonlinear_convergence_coefficient_ic": 0.0033,
+      "max_num_steps_ic": 50,
+      "max_num_jacobians_ic": 40,
+      "max_num_iterations_ic": 100,
+      "max_linesearch_backtracks_ic": 100,
+      "linesearch_off_ic": false,
+      "init_all_y_ic": false,
+      "calc_ic": true,
+      "num_steps_no_progress": 0,
+      "t_no_progress": 0.0
+    },
+    "root_method_class": "CasadiAlgebraicSolver",
+    "root_tol": 1e-06,
+    "versions": {
+      "pybamm": "26.4.3",
+      "pybammsolvers": "0.6.0"
+    },
+    "reference_casadi_solver": {
+      "kind": "CasadiSolver",
+      "mode": "safe",
+      "rtol": 1e-07,
+      "atol": 1e-12,
+      "max_step_duration": "48 hours",
+      "var_pts": {
+        "x_n": 5,
+        "x_s": 3,
+        "x_p": 5,
+        "r_n": 10,
+        "r_p": 10
+      },
+      "max_step_decrease_count_reference_only": 5
+    },
+    "method_differences": [
+      "IDA adaptive stepping differs from Casadi safe global-window halving and postprocessed event localization.",
+      "calc_ic=true computes consistent initial state/derivative; the physical state mapping is retained but numerical initialization differs.",
+      "Native IDA event root return differs from Casadi event localization.",
+      "With period=None, adaptive output sampling follows different t_eval/t_interp branches and returned samples may differ.",
+      "The Casadi max_step_decrease_count=5 is a reference-only setting with no IDAKLU equivalent."
+    ],
+    "casadi_max_step_decrease_count_applied": false
+  },
+  "solver_progress": {
+    "event": "solver_step_ended",
+    "forward_cycle_number": 200,
+    "experiment_cycle_number": [
+      1,
+      1
+    ],
+    "step_number": [
+      2,
+      2
+    ],
+    "step_operating_conditions": "rpt200_0p1c_full_discharge_cv_01",
+    "step_duration": 172800.0,
+    "elapsed_time": "14.978 us",
+    "experiment_time": 32384.086946374686,
+    "phase": "rpt200_0p1c_full_discharge_cv_01",
+    "step_spec": {
+      "phase": "rpt200_0p1c_full_discharge_cv_01",
+      "control": "CV",
+      "direction": "discharge",
+      "voltage_v": 2.5,
+      "until_current_c_rate": 0.05,
+      "nominal_cutoff_current_a": 0.17500000000000002,
+      "termination_kind": "event"
+    }
+  },
+  "attempt": {
+    "record": "rpt200_batch_18.json",
+    "record_sha256": "63341edece78b5779ea538897deab6a6e4c8dfd4d48d5953d6bdca4f717f79c4"
+  },
+  "accepted_for_continuation": false
+}

@@ -3641,10 +3641,10 @@
     "next_action": "Read-only source and saved-scalar ledger audit;no new DFN/evaluation/IC/integration or old-budget reuse."
   },
   "rpt200_volume_context_candidate": {
-    "status": "independent_method_and_execution_approved_pre_submission",
+    "status": "39872_volume_observed_boundary_rejected_budget_closed",
     "authority_block": "positive_current_candidate.rpt_volume_context",
     "method_approved": true,
-    "execution_approved": true,
+    "execution_approved": false,
     "source_job_id": "39864",
     "source_accepted_batch_index": 17,
     "target_batch_index": 18,
@@ -3663,7 +3663,7 @@
     "diagnostic_output": "dryout_observables.volume_diagnostic.endpoint_values,32 same-graph scalars at native batch start/end",
     "model_change": "Only register output expressions in model.variables;no rhs/algebraic/IC/parameter/mesh/solver/prior/gate changes. Production flag defaults false.",
     "causal_hypothesis_proven": false,
-    "actual_DFN_or_graph_mapping_validated": false,
+    "actual_DFN_or_graph_mapping_validated": true,
     "verification": {
       "volume_component_checks": 7,
       "wetted_forward_checks": 63,
@@ -3740,6 +3740,22 @@
       },
       "DFN_or_solver_calls": 0,
       "pickle_bytes_read": 0
-    }
+    },
+    "slurm_job_id": "39872",
+    "execution_commit": "9a8b63b4354f208c3a871d1261ab88ef6a454282",
+    "execution_config_sha256": "4b6245ea45417c279a8878637dc3538d64dce4dfbaac30b139e1ee00b2bac287",
+    "output_dir": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39872",
+    "budget_closed": true,
+    "terminal_state": "FAILED1:0",
+    "completed_named_steps": 2,
+    "finite_endpoint_values": 64,
+    "run_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39872/run_audit.json",
+    "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39872/terminal_audit.json",
+    "volume_mapping_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39872/volume_mapping_audit.json",
+    "mathematical_discrepancy_decomposed": true,
+    "physical_model_selection_approved": false,
+    "next_action": "User scientific choice between material-volume-consistent porosity candidate and changing external geometry ledger;no newmodel/state/solver operation authorized.",
+    "actual_graph_scope": "Only frozenbatch18 scalar outputs and180/181layouts evaluated;no corrected model/physical truth verdict",
+    "closed_CLI_rejected_before_output": true
   }
 }

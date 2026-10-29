@@ -1,0 +1,175 @@
+{
+  "purpose": "cell_1_rpt200_volume_context",
+  "mode": "rpt_volume_context",
+  "slurm_job_id": "39872",
+  "config_sha256": "4b6245ea45417c279a8878637dc3538d64dce4dfbaac30b139e1ee00b2bac287",
+  "rpt_volume_context_contract_sha256": "e11047ccfffdee3281427a7f95842b91c746a6dce57c6e3a82f5f76ea09d9451",
+  "method_authorization": {
+    "source": "Explicit user approval call_b41caa6a4dab40bc8f09d198ecd61387, 2026-10-29 Asia/Shanghai",
+    "scope": "Use default-isolated read-only same-graph volume diagnostics for RPT200 batch18,register32 output scalars and extract native batch endpoints to distinguish film/metal pore contributions,initial-layer references and dynamic a_k/fixed a_typ mapping. Preserve rhs/algebraic/IC/physical parameters/prior/hiddenstate/mesh/solver controls and original physical gates;no scientific correction,precision-equivalence or causal claim. Only this explicit diagnostic flag is enabled;production defaults remain unchanged."
+  },
+  "execution_authorization": {
+    "source": "Explicit user approval call_b41caa6a4dab40bc8f09d198ecd61387, 2026-10-29 Asia/Shanghai",
+    "scope": "One independent CPUcompute/c10/4CPU/24h/no-requeue single-batch diagnostic,max96 allocated core-hours. From SHA-bound39864 acceptedbatch17,execute onlybatch18 once,max2 CC/CV steps,including original native checkpoint read,state mapping/initial inventory audit,existing factories/processing/discretisation,calc_ic=true/IC and integration. Add only32 same-graph start/end scalars;preserve original rhs/algebraic equations,parameters/prior/hiddenstate/mesh/publicIDAKLU36options/rtol1e-7,fivejtotatol1e-10/all other raw1e-12 and2e-9mol/1e-11m3 gates. First failure stops and original error/rejection is retained;0wholeRPT/otherbatch/M/privateactivation/nativecompilation/training,0tuning,state/time repair,relaxedgates,retry/replacement or historicalbudget reuse. Success does not rewrite39864,releasenextM or switchproduction."
+  },
+  "source_run": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39864",
+  "source_execution_config_sha256": "40da2efb431eb8e4616ecf37196fb0989c8fb4efb1e6d0bec9b1da8912053765",
+  "source_artifacts": {
+    "source_summary": {
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39864/rpt200_batch_17.json",
+      "sha256": "f635ee48cb5d06f3352c8ae61490598df31d91726a32f202d2df8889faf234e6"
+    },
+    "source_manifest": {
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39864/source_manifest.json",
+      "sha256": "026e544c10f0cf0d3bb35fcd3f32545605f5c6fd742ed4638520704e94453b45"
+    },
+    "source_terminal_audit": {
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39864/terminal_audit.json",
+      "sha256": "2fd8ec9f433fdf912ae8b7e83470492ea891dcf793c508453ef44c543200690f"
+    },
+    "source_state": {
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39864/rpt200_batch_17_state.pkl",
+      "sha256": "8b4a1ad01d412eb90f502ea5b74d0b08cbf80145dd9a3cb6fc4f57aedb375560"
+    }
+  },
+  "source_state_unpickled": true,
+  "source_checkpoint_scope": "protocol_batch",
+  "source_record_sha256": "8815a3f22d7bc16be493a4651b5f3852cf3eb2fa659064b4039aab5eade7579f",
+  "source_provenance": {
+    "cell_id": 1,
+    "completed_cycle": 200,
+    "rpt_cycle": 200,
+    "completed_event": "rpt200_batch_complete",
+    "protocol_code": "DMMMM",
+    "state_kind": "pybamm_solution",
+    "source": "joule_mj1_7d_forward.run_rpt_batch",
+    "scope": "single_rpt_batch",
+    "full_rpt_protocol_complete": false,
+    "batch_index": 17,
+    "mode_c_rate": 0.1,
+    "kind": "full_charge",
+    "reference_id": "cell_1_fresh_first_logged_voltage",
+    "source_matched": false,
+    "next_m_cycle": null
+  },
+  "m101_source_validation": "json_only_accepted_m101_gate_passed",
+  "source_validation": "json_only_closed_39864_accepted_rpt200_batch17",
+  "parameter_bundle_sha256": {
+    "posterior_sha256": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
+    "observation_sha256": "9b3e7e04f8c5a8843bb9776dddf39086d15cc7fa8a0f9b65b8fcef033327eb1a"
+  },
+  "solver_runtime_versions": {
+    "pybamm": "26.4.3",
+    "pybammsolvers": "0.6.0"
+  },
+  "solver_recipe_source": "configs/joule_mj1_7d_rpt_derivative_context.json",
+  "solver_recipe_sha256": "f291dcd0130d5d440a597765cd4ea09d38659edfac7ba138f897c258aa81d56c",
+  "solver_provenance": {
+    "kind": "IDAKLUSolver",
+    "rtol": 1e-07,
+    "atol": 1e-12,
+    "effective_options": {
+      "print_stats": false,
+      "compile": false,
+      "jacobian": "sparse",
+      "preconditioner": "BBDP",
+      "precon_half_bandwidth": 5,
+      "precon_half_bandwidth_keep": 5,
+      "num_threads": 1,
+      "num_solvers": 1,
+      "linear_solver": "SUNLinSol_KLU",
+      "linsol_max_iterations": 5,
+      "epsilon_linear_tolerance": 0.05,
+      "increment_factor": 1.0,
+      "linear_solution_scaling": true,
+      "silence_sundials_errors": false,
+      "max_order_bdf": 5,
+      "max_num_steps": 100000,
+      "dt_init": 0.0,
+      "dt_min": 0.0,
+      "dt_max": 0.0,
+      "max_error_test_failures": 10,
+      "max_nonlinear_iterations": 40,
+      "max_convergence_failures": 100,
+      "nonlinear_convergence_coefficient": 0.33,
+      "suppress_algebraic_error": false,
+      "hermite_interpolation": true,
+      "hermite_reduction_factor": 1.0,
+      "nonlinear_convergence_coefficient_ic": 0.0033,
+      "max_num_steps_ic": 50,
+      "max_num_jacobians_ic": 40,
+      "max_num_iterations_ic": 100,
+      "max_linesearch_backtracks_ic": 100,
+      "linesearch_off_ic": false,
+      "init_all_y_ic": false,
+      "calc_ic": true,
+      "num_steps_no_progress": 0,
+      "t_no_progress": 0.0
+    },
+    "root_method_class": "CasadiAlgebraicSolver",
+    "root_tol": 1e-06,
+    "versions": {
+      "pybamm": "26.4.3",
+      "pybammsolvers": "0.6.0"
+    },
+    "reference_casadi_solver": {
+      "kind": "CasadiSolver",
+      "mode": "safe",
+      "rtol": 1e-07,
+      "atol": 1e-12,
+      "max_step_duration": "48 hours",
+      "var_pts": {
+        "x_n": 5,
+        "x_s": 3,
+        "x_p": 5,
+        "r_n": 10,
+        "r_p": 10
+      },
+      "max_step_decrease_count_reference_only": 5
+    },
+    "method_differences": [
+      "IDA adaptive stepping differs from Casadi safe global-window halving and postprocessed event localization.",
+      "calc_ic=true computes consistent initial state/derivative; the physical state mapping is retained but numerical initialization differs.",
+      "Native IDA event root return differs from Casadi event localization.",
+      "With period=None, adaptive output sampling follows different t_eval/t_interp branches and returned samples may differ.",
+      "The Casadi max_step_decrease_count=5 is a reference-only setting with no IDAKLU equivalent."
+    ],
+    "casadi_max_step_decrease_count_applied": false
+  },
+  "scope": {
+    "rpt_cycle": 200,
+    "batch_index": 18,
+    "rpt_batch_attempts": 1,
+    "rpt_step_attempts": 2,
+    "rpt_protocol_attempts": 0,
+    "m_cycle_attempts": 0,
+    "m201_attempts": 0,
+    "training": 0,
+    "native_compilations": 0
+  },
+  "volume_diagnostic_read_only": true,
+  "model_equations_changed": false,
+  "prior_or_state_changed": false,
+  "solver_or_tolerance_changed": false,
+  "physical_gate_changed": false,
+  "next_m_released": false,
+  "runtime_sources_sha256": {
+    "scripts/joule_mj1_7d_pilot.py": "d4c7ed9fd057bc1e4dd89e36a45daba98214f77e6b6ed5fcb64db6fce4084b5e",
+    "scripts/joule_mj1_7d_response.py": "27a35d6e2c3fdbf73e077b7b0a1ab11154603ffd89bff6e289e2e24e9e95ee6f",
+    "scripts/joule_mj1_7d_rpt_diagnostic.py": "7d5b52f2e69a35ac1838e6ccc4a686e2f416db2ed58cce279185c04bba170942",
+    "scripts/joule_mj1_7d_rpt_pilot.py": "e9ee0471c1f39397b6748cc8a1cc3a88c9af99e449769575a68a61d7367c408e",
+    "slurm/joule_mj1_7d_rpt_pilot.sbatch": "ee5efe31a39a7da33ab607995925905241cd809bce057991481a485c4b83896a",
+    "src/degradation/joule_mj1_7d_forward.py": "0d19b08f8f1bf7d22b3b95c28ff75f3c5da16bc7eab5df83a1918476a7508965",
+    "src/degradation/joule_mj1_checkpoint.py": "c4ee75d0421aea0b2e7af748ca5dae76243a83b999694137a15cbe379ab81d6b",
+    "src/degradation/joule_mj1_dryout.py": "c1c81ed91dec24698378d1cc883a9b9d63f66ae0e4ecefc953f55e7d8bd5ae80",
+    "src/degradation/joule_mj1_dryout_bridge.py": "1e843d850729d6bd7096b81c3318537dc451d9fde4e3d8252c5a9532d7260ecb",
+    "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
+    "src/degradation/joule_mj1_protocol.py": "e3882d380507918951c02254fd2bb2283406be6e334df7c500b327e2fcb23534",
+    "src/degradation/joule_mj1_rpt.py": "0009d3ed03806c0bad9962c4af7f0b42a266b99545ae77d56add5b22ee5e4317",
+    "src/degradation/joule_mj1_trajectory.py": "86d9bda9b5bbf16b274a0339a11c3ae18743d99f9b7c7db5e304d98f54b4d296",
+    "src/degradation/joule_mj1_volume_observation.py": "c318724f33425aa932fdfb294e1e16ed3389e43b147766377908c8d31dda6ea0",
+    "src/degradation/joule_mj1_wetted_domain.py": "ebe81f9033079c8c003f44d3a3e5444ef1d20c1fab42acab91016e2575efab12",
+    "src/degradation/joule_mj1_wetted_domain_boundary.py": "9294e9d3c823a6b40d334e88afccf57cf03cbca0e847686e44fda454cee0332b",
+    "src/degradation/joule_mj1_wetted_domain_forward.py": "d96645e4a792b58a306d556c0f0853825f877fedf7a8bf15b9133d872ea3ee27"
+  }
+}

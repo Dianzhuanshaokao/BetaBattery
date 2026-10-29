@@ -1,0 +1,62 @@
+{
+  "kind": "rpt200_volume_context_run_audit",
+  "job_id": "39872",
+  "execution_commit": "9a8b63b",
+  "status": "cycle_boundary_rejected",
+  "actual_counts": {
+    "RPT_protocol_attempts": 0,
+    "RPT_batch_attempts": 1,
+    "RPT_step_attempts": 2,
+    "completed_named_steps": 2,
+    "M_attempts": 0,
+    "M201": 0,
+    "training": 0,
+    "native_compilations": 0
+  },
+  "diagnostics": {
+    "fields": 32,
+    "finite_endpoint_values": 64,
+    "same_native_batch_time": true
+  },
+  "state_layouts": [
+    {
+      "state_count": 180,
+      "rhs_count": 152,
+      "alg_count": 28
+    },
+    {
+      "state_count": 181,
+      "rhs_count": 152,
+      "alg_count": 29
+    }
+  ],
+  "mapping_audits": 2,
+  "original_solver36_provenance_matched": true,
+  "runtime_source17_hashes_verified": true,
+  "execution_config_Git_blob_matched": true,
+  "original_39864_two_step_scalar_records_exactly_match": true,
+  "same_volume_residual_as39864": true,
+  "rejection_reasons": [
+    "solid_displacement_does_not_match_pore_volume_change"
+  ],
+  "rejected_residual_m3": -1.7543464261663085e-11,
+  "original_volume_gate_m3": 1e-11,
+  "reaction_Li_residual_mol": -1.6346814310161384e-14,
+  "trajectory": {
+    "path": "rpt200_batch_18_trajectory.npz",
+    "sha256": "deb226912437527f3a1948c8a504f37518fc26cda29ca748d3c7de7078f1fa48",
+    "bytes": 32476,
+    "finite_arrays": 10,
+    "strictly_increasing_time_arrays": 2
+  },
+  "accepted_state_published": false,
+  "source_checkpoint_extra_unpickles_after_job": 0,
+  "new_model_or_solver_calls_after_job": 0,
+  "full_RPT200_complete": false,
+  "next_M_released": false,
+  "source_matched": false,
+  "7D_posterior_complete": false,
+  "production_solver_switched": false,
+  "warning": "SciPy interpolation divide RuntimeWarning;effect not established;original stderr retained.",
+  "math_audit": "volume_mapping_audit.json"
+}

@@ -62,10 +62,14 @@ M101开发交付`c7b9a24`（完整尾段consumer）和`8799678`（薄入口/合�
 
 [本次报告](39864/README.md)记录99M/594事件接受，RPT200接受18批/70步后在batch18体积边界拒绝：两放电事件已完成，solid/pore残差−1.7543464261663085e−11 m³超原1e−11门。117个接受态SHA及3320有限数组核验通过。单次预算关闭，余量不可复用，0M201/训练/production切换；后续只读源码与标量溯源，根因未定，不能据此称完整RPT200或7D posterior完成。此前授权段落为本次执行时快照，当前execution_approved=false。
 
-## 同批体积分解诊断（独立单批已批准）
+## 同批体积分解诊断（39872已关闭）
 
 已准备`--rpt-volume-context`/Slurm模式`rpt_volume_context`，唯一子合同为`positive_current_candidate.rpt_volume_context`。从39864的batch17接受态只运行batch18的CC/CV两步，原模型方程/IC/prior/参数/网格/public IDAKLU36/分量容差与物理门保持，仅增加32个同图端点标量，区分膜/金属的孔隙贡献与库存隐含体积、初始层和a_k/a_typ。原求解失败保留原错误与部分记录，不以缺诊断替换；本入口不放行后续M。
 
 209项组件/替身检查通过（volume7、forward63、checkpoint70、CLI69），8文件语法、Slurm语法、17源码SHA、12未改变依赖、真实39864 JSON来源门和未授权CLI拒绝通过。参数层级按pp/26.4.3的n.prim/p.prim核验。开发阶段0真实pickle/实际DFN/处理离散化/IC/积分/编译，实际图映射与分项体积尚未评价；method/execution均false，待单独批准方法及独立预算。32输出只登记variables，不据toy检查宣称实际数值等价或因果。准备与清单见[共享准备记录](../native_error_test_readiness.json)。
 
 用户call_b41caa6a4dab40bc8f09d198ecd61387批准本方法及一次独立c10/4CPU/24h/no-requeue执行：仅source39864 batch17→batch18两步，保留原门和模型/solver控制。当前rpt_volume_context执行门true，之前开发检查是关闭门快照；39864与其他历史预算继续关闭。
+
+## 39872：直接计量差来源已分解，物理口径待选择
+
+[本次报告](39872/README.md)记录两事件和32字段完成，原体积门仍拒绝；单次预算FAILED关闭，原39864判定不改。金属a_k/a_typ加权体积与库存V_LiΔn之差占本批残差约99.72%，平面SEI初始层参考变化解释其余主要部分；三项重建误差约3.35e−22 m³，独立复核通过。新观测同图三项与孔隙变化一致，但这不判定物理口径正确性或验证修正。下一科学选择为独立物质体积守恒的孔隙率候选，或改变外部几何映射账；新方法/模型变更和实际计算均未批准，当前execution=false。
