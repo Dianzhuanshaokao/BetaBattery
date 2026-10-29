@@ -1,6 +1,7 @@
 """Check that accessible volume and current density use one domain fraction."""
 
-from types import SimpleNamespace
+import sys
+from types import ModuleType, SimpleNamespace
 
 import numpy as np
 import pybamm
@@ -134,6 +135,188 @@ def test_rewetting_requires_an_explicit_dry_state_model():
 def test_nonphysical_inventory_cannot_enter_dry_pool(value):
     with pytest.raises(ValueError):
         SolidLithiumInventory(value, 0, 0, 0, 0, 0)
+
+
+def _install_fake_wetted_builder_for_porosity(monkeypatch):
+    """Install an unprocessed fake DFN to check factory candidate wiring."""
+    import degradation.joule_mj1_wetted_domain as wetted_domain
+    import degradation.li2025_7d_parameters as seven_d_parameters
+
+    events = []
+
+    class FakeParameters:
+        def __init__(self, options):
+            self.options = options
+            self.geo = SimpleNamespace(A_cc=pybamm.Scalar(0.076))
+            self.current_with_time = pybamm.Scalar(0.35)
+            self._set_parameters()
+
+        @property
+        def A_cc(self):
+            return self.geo.A_cc
+
+        @A_cc.setter
+        def A_cc(self, value):
+            self.geo.A_cc = value
+
+        def _set_parameters(self):
+            self.A_cc = self.geo.A_cc
+
+    class FakeSEIGrowth:
+        def __init__(self, *args, **kwargs):
+            self.domain = args[1] if len(args) > 1 else kwargs.get("domain", "negative")
+            self.phase = args[3] if len(args) > 3 else kwargs.get("phase", "primary")
+            self.reaction = "SEI on cracks" if kwargs.get("cracks", False) else "SEI"
+
+    class FakePlating:
+        def __init__(self, *args, **kwargs):
+            self.domain = args[1] if len(args) > 1 else kwargs.get("domain", "negative")
+            self.x_average = args[2] if len(args) > 2 else kwargs.get("x_average", False)
+            self.phase = args[4] if len(args) > 4 else kwargs.get("phase", "primary")
+
+    class FakeModel:
+        def __init__(self, *, options, build):
+            assert build is False
+            self.options = options
+            self.param = None
+            self.submodels = {}
+            self.variables = {}
+            self.name = "fake"
+            self.is_discretised = False
+            self._built = False
+            events.append("DFN constructor")
+
+        def set_standard_output_variables(self):
+            events.append("standard outputs")
+
+        def set_submodels(self, *, build):
+            assert build is False
+            self.submodels = {
+                "negative primary sei": FakeSEIGrowth(domain="negative"),
+                "negative primary sei on cracks": FakeSEIGrowth(domain="negative", cracks=True),
+                "negative primary lithium plating": FakePlating(domain="negative"),
+                "positive primary interface": SimpleNamespace(kind="original positive"),
+                "porosity": SimpleNamespace(kind="original porosity"),
+            }
+            events.append("set_submodels")
+
+        def build_model(self):
+            events.append("build_model")
+            self._built = True
+
+        def solve(self, *args, **kwargs):
+            pytest.fail("factory wiring must not solve a model")
+
+    monkeypatch.setattr(pybamm, "LithiumIonParameters", FakeParameters)
+    monkeypatch.setattr(pybamm.sei, "SEIGrowth", FakeSEIGrowth)
+    monkeypatch.setattr(pybamm.lithium_plating, "Plating", FakePlating)
+    monkeypatch.setattr(pybamm.lithium_ion, "DFN", FakeModel)
+    options = {"fake": "options"}
+    monkeypatch.setattr(seven_d_parameters, "li2025_7d_model_options", lambda: options)
+    return wetted_domain, events
+
+
+def _fake_material_porosity_module(monkeypatch, replace):
+    module = ModuleType("degradation.joule_mj1_porosity")
+    module.replace_material_volume_porosity_submodel = replace
+    monkeypatch.setitem(sys.modules, module.__name__, module)
+
+
+def test_material_volume_porosity_candidate_is_disabled_by_default(monkeypatch):
+    wetted_domain, events = _install_fake_wetted_builder_for_porosity(monkeypatch)
+
+    def unexpected_replacement(model):
+        pytest.fail("default factory must not install the material-volume candidate")
+
+    _fake_material_porosity_module(monkeypatch, unexpected_replacement)
+    model = wetted_domain.build_joule_mj1_wetted_domain_dfn()
+
+    assert model._built is True
+    assert model.is_discretised is False
+    assert events[-1] == "build_model"
+    assert events.count("DFN constructor") == 1
+    assert model.name == "Joule MJ1 DFN with accessible domain"
+
+
+@pytest.mark.parametrize("flag", ["false", 1, None])
+def test_material_volume_porosity_requires_an_explicit_boolean(monkeypatch, flag):
+    wetted_domain, events = _install_fake_wetted_builder_for_porosity(monkeypatch)
+    _fake_material_porosity_module(monkeypatch, lambda model: pytest.fail("invalid flag enabled candidate"))
+    with pytest.raises(TypeError, match="must be a bool"):
+        wetted_domain.build_joule_mj1_wetted_domain_dfn(material_volume_porosity_candidate=flag)
+    assert "DFN constructor" not in events
+
+
+def test_material_volume_porosity_candidate_is_installed_before_build(monkeypatch):
+    wetted_domain, events = (
+        _install_fake_wetted_builder_for_porosity(monkeypatch)
+    )
+
+    def replace(model):
+        assert (
+            type(model.submodels["negative primary sei"]).__name__
+            == "AccessibleSEIGrowth"
+        )
+        assert (
+            type(model.submodels["negative primary sei on cracks"]).__name__
+            == "AccessibleSEIGrowth"
+        )
+        assert (
+            type(model.submodels["negative primary lithium plating"]).__name__
+            == "AccessiblePlating"
+        )
+        assert model.submodels["porosity"].kind == "original porosity"
+        model.submodels["porosity"] = SimpleNamespace(kind="material-volume candidate")
+        events.append("material-volume candidate")
+        return model.submodels["porosity"]
+
+    _fake_material_porosity_module(monkeypatch, replace)
+    model = wetted_domain.build_joule_mj1_wetted_domain_dfn(
+        material_volume_porosity_candidate=True
+    )
+
+    assert events.index("set_submodels") < events.index("material-volume candidate")
+    assert events.index("material-volume candidate") < events.index("build_model")
+    assert model.submodels["porosity"].kind == "material-volume candidate"
+    assert model.is_discretised is False
+    assert model.name.endswith("and material-volume porosity candidate")
+
+
+def test_material_volume_porosity_candidate_combines_with_positive_current_candidate(
+    monkeypatch,
+):
+    wetted_domain, events = _install_fake_wetted_builder_for_porosity(monkeypatch)
+    import degradation.joule_mj1_positive_current as positive_current
+
+    def replace_positive(model):
+        model.submodels["positive primary interface"] = SimpleNamespace(
+            kind="positive current candidate"
+        )
+        events.append("positive-current candidate")
+
+    def replace_porosity(model):
+        model.submodels["porosity"] = SimpleNamespace(kind="material-volume candidate")
+        events.append("material-volume candidate")
+
+    monkeypatch.setattr(
+        positive_current, "replace_positive_current_submodel", replace_positive
+    )
+    _fake_material_porosity_module(monkeypatch, replace_porosity)
+
+    model = wetted_domain.build_joule_mj1_wetted_domain_dfn(
+        positive_current_candidate=True,
+        material_volume_porosity_candidate=True,
+    )
+
+    assert model.submodels["positive primary interface"].kind == "positive current candidate"
+    assert model.submodels["porosity"].kind == "material-volume candidate"
+    assert events.index("set_submodels") < events.index("positive-current candidate")
+    assert (
+        events.index("positive-current candidate")
+        < events.index("material-volume candidate")
+    )
+    assert events.index("material-volume candidate") < events.index("build_model")
+    assert model.is_discretised is False
 
 
 def test_domain_handoff_preserves_solid_states_and_maps_liquid_amount():

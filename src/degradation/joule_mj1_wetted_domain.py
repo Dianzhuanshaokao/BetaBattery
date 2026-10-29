@@ -153,15 +153,21 @@ def initialise_wetted_domain_from_state(
     }
 
 
-def build_joule_mj1_wetted_domain_dfn(*, positive_current_candidate=False):
+def build_joule_mj1_wetted_domain_dfn(
+    *, positive_current_candidate=False, material_volume_porosity_candidate=False
+):
     """Build the selected 7D mechanisms with a separate accessible area.
 
     The caller supplies audited MJ1 ParameterValues and a fraction in (0, 1].
     Physical width, height, thickness, nominal capacity and temperature are
     preserved. This model must not also receive transport-porosity or kinetic
-    utilisation multipliers from the earlier wetting hypothesis.
+    utilisation multipliers from the earlier wetting hypothesis. The optional
+    material-volume porosity candidate is installed only when explicitly enabled.
     """
     import pybamm
+
+    if type(material_volume_porosity_candidate) is not bool:
+        raise TypeError("material_volume_porosity_candidate must be a bool")
 
     from degradation.li2025_7d_parameters import li2025_7d_model_options
 
@@ -223,6 +229,12 @@ def build_joule_mj1_wetted_domain_dfn(*, positive_current_candidate=False):
         )
 
         replace_positive_current_submodel(model)
+    if material_volume_porosity_candidate:
+        from degradation.joule_mj1_porosity import (
+            replace_material_volume_porosity_submodel,
+        )
+
+        replace_material_volume_porosity_submodel(model)
     model.build_model()
     model.variables.update({
         "Joule MJ1 physical electrode area [m2]": model.param.physical_electrode_area,
@@ -230,4 +242,6 @@ def build_joule_mj1_wetted_domain_dfn(*, positive_current_candidate=False):
         ACCESSIBLE_DOMAIN_INPUT: pybamm.InputParameter(ACCESSIBLE_DOMAIN_INPUT),
     })
     model.name = "Joule MJ1 DFN with accessible domain"
+    if material_volume_porosity_candidate:
+        model.name += " and material-volume porosity candidate"
     return model
