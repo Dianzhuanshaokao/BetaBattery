@@ -3804,7 +3804,7 @@
       "slurm/joule_mj1_7d_porosity_audit.sbatch": "bbfaf0fc3ac0728b0af6d70534d68208a6ec437ec2e7e5f4b1f21c48e1847fda"
     },
     "next_graph_audit": {
-      "execution_approved": false,
+      "execution_approved": true,
       "scope": "2 unparameterized symbolic DFN factories,0parameter processing/discretisation/equation evaluation/IC/integration/state reads/solver construction/training",
       "resource_scope": {
         "partition": "CPUcompute",
@@ -3812,6 +3812,10 @@
         "cpus_per_task": 4,
         "time_limit": "01:00:00",
         "requeue": false
+      },
+      "authorization": {
+        "source": "Explicit user approval call_5529813d57964af98c311785eb9749d9, 2026-10-29 Asia/Shanghai",
+        "scope": "One independent CPUcompute/c10/4CPU/1h/no-requeue static graph audit,max4 allocated core-hours. Build native and material-volume porosity variants once each through the registered wetted DFN factory,max2 factory calls. Compare only unparameterized symbolic state coordinates,parameter keys,other submodel classes and porosity expressions. Preserve prior/parameter definitions,independent external inventory ledger and original physical gates.0parameter processing/discretisation/equation evaluation/real state or pickle reads/solver construction/IC/integration/compilation/training. First exception stops,no retry or historical budget reuse. Success does not establish old accepted-state compatibility or authorize numerical solving."
       }
     },
     "corrected_agent_report": {
@@ -3852,7 +3856,16 @@
     ],
     "implementation_commits": {
       "component": "44fac24",
-      "graph_entry": "prepared in current submission"
+      "graph_entry": "0c388fb"
+    },
+    "actual_c10_preflight": {
+      "node_state": "IDLE",
+      "pybamm_version": "26.4.3",
+      "source_hashes_matched": 7,
+      "source_report_sha_matched": true,
+      "parent_writable_probe_removed": true,
+      "free_gib": 20975.55078125,
+      "actual_dfn_calls": 0
     }
   }
 }
