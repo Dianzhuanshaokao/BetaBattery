@@ -222,4 +222,4 @@
 
 M101独立39681已COMPLETED并关闭预算，当前authorization保留作历史且execution=false、budget_consumed记录1圈/6步，0RPT/M102。下一未来RPT200必须从M200完整M态入场，旧M199和任何旧未用额度不能替代新范围/新授权。
 
-同一原生合同的`positive_current_candidate.to_rpt200`登记从39681已接受M101出发的有界开发：99圈M102–M200后再运行完整名义RPT200（38批/144步），不重置为RPT100参数锚点。方法/代码已批准，仅来源JSON/替身回归；execution_approved=false、authorization=null、budget_consumed=false。实际读取状态、DFN/IC/积分须独立预算；0M201/训练/生产solver切换，历史39640/39681合同及预算保持关闭。
+同一原生合同的`positive_current_candidate.to_rpt200`登记从39681已接受M101出发的有界开发：99圈M102–M200后再运行完整名义RPT200（38批/144步），不重置为RPT100参数锚点。方法/代码的JSON/替身回归已完成；用户随后独立批准99M＋RPT200的c10/4CPU/24h/no-requeue单次运行，当前execution_approved=true并登记具名authorization、budget_consumed=false。仅此次预算可执行既有checkpoint/DFN/IC/积分，首失败即停；0M201/训练/生产solver切换，历史39640/39681合同及预算保持关闭。

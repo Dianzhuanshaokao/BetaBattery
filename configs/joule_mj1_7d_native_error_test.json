@@ -2150,8 +2150,11 @@
         "source": "Explicit user approval call_f058d95f7b724dff844ce0d434f0eefb, 2026-10-29 Asia/Shanghai",
         "scope": "Develop the bounded accepted-M101 consumer and existing-loop orchestration for M102 through M200 (99 cycles), then one complete nominal RPT200 (38 batches/144 steps) from the native M200 state without resetting the RPT100 parameter anchor. Preserve positive-current candidate/public IDAKLU36/rtol1e-7, five jtot atol1e-10 and all other raw coordinates1e-12, original OCP/prior/hidden-state/V_Li/mesh/physical gates. Verify source39681 events, physical/boundary/inventory/component-atol audits and state identity before consumption; persist only accepted cycles/batches and propagate boundary/handoff/LAM. First failure stops,0M201/training/production switch. Contract/minimal entry/source gate/metadata/fake regressions only;0 real pickle reads,actual DFN construction/evaluation,IC/integration/compilation. Actual99M+RPT200 execution requires a separately approved numerical budget."
       },
-      "execution_approved": false,
-      "authorization": null,
+      "execution_approved": true,
+      "authorization": {
+        "source": "Explicit user approval call_ff76a61acdc94929a07953b286bd5f4e, 2026-10-29 Asia/Shanghai",
+        "scope": "One independent CPUcompute/c10/4CPU/24h/no-requeue bounded stage,max96 allocated core-hours. From SHA-bound39681 accepted M101 state,attempt M102 through M200 once,at most99M/594 registered steps;only after M200 accepts,run one complete nominal RPT200,at most38batches/144steps,from its native state without resetting the RPT100 parameter anchor. Includes checkpoint read,existing factories/processing/discretisation,per-cycle/batch state mapping and initial inventory audits,original calc_ic=true/IC and integration. Preserve positive-current candidate/publicIDAKLU36options/rtol1e-7,fivejtot atol1e-10 and every other rawcoordinate1e-12,originalOCP/prior/hiddenstate/mesh/V_Li ledger and1e-11m3/2e-9mol gates. Persist only accepted cycles/batches;first exception stops,no state/time repair,tuning,clipping,retry/replacement or historicalbudget reuse.0M201/private activation/compilation/training/production switch. Retain unmodeled RPT100 prefix/source_matched=false/not measured waveform replay/no7Dposterior completion qualification."
+      },
       "budget_consumed": false,
       "source_run": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39681",
       "source_m101_contract_sha256": "ac8ad83a0b69c877186f3e6dc0d07f878e21736cc3b01f998c7bb815bc7f72cc",
