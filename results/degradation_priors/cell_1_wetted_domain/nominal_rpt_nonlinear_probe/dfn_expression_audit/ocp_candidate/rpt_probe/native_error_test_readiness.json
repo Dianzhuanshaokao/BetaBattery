@@ -4189,6 +4189,24 @@
       },
       "amended_execution_commit": "f72e92c19610bff7952646bb6febe8a5c842a129",
       "amended_execution_config_sha256": "c1e423b3ecc5aa7b59cb2f244fbb4ec86a8dad672aae6b58dbd80da5a076495f"
+    },
+    "queue_readonly_diagnosis": {
+      "job_id": "39945",
+      "observed_local_time": "2026-10-29 21:37:57 Asia/Shanghai",
+      "job_state": "PENDING/Priority",
+      "job_oversubscribe": "OK",
+      "job_min_cpus_node": 4,
+      "partition_oversubscribe": "NO",
+      "partition_max_time": "UNLIMITED",
+      "partition_state": "UP",
+      "select_type": "select/cons_tres",
+      "select_parameters": "CR_CORE",
+      "scheduler_type": "sched/backfill",
+      "manual": "/usr/share/man/man5/slurm.conf.5.gz",
+      "manual_sha256": "34699a5249bbcac112846d486741961631f35433e98a35c9bddb2b18b25fdf5e",
+      "interpretation": "With CR_CORE,NO prevents oversubscribing each selected core;EXCLUSIVE is the separate whole-node setting. No partition-level whole-node exclusivity was observed. This does not establish absence of other priority/backfill reservations.",
+      "next_action": "continue monitoring same live job;do not change priority,time limit or submit another attempt",
+      "numerical_calls": 0
     }
   }
 }
