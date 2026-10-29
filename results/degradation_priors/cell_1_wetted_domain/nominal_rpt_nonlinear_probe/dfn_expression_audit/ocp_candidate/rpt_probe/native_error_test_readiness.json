@@ -3907,13 +3907,13 @@
     "next_phase": "parameterized initial inventory/reference audit needed;not authorized for execution"
   },
   "material_porosity_initial_state_audit_development": {
-    "status": "prepared_execution_not_approved",
+    "status": "approved_for_one_independent_run",
     "component_commit": "d56bb9a",
     "entry": "scripts/joule_mj1_7d_rpt_pilot.py --material-porosity-initial-audit",
     "slurm_entry": "slurm/joule_mj1_7d_porosity_audit.sbatch CONFIG OUTPUT_PARENT initial",
     "source_graph_job": "39885",
     "scope": "Same original RPT100 draw942,7Dmode,hidden/reservoir anchor and grid;no old accepted state. One standardDFN parameter-key audit,two wettedDFN factories,one publicIDAKLU construction including existing root object(no call),two Simulation.build and per-model initial inventory evaluation passes. Compare original boundary without repairing states.",
-    "execution_approved": false,
+    "execution_approved": true,
     "source_code_sha256": {
       "src/degradation/joule_mj1_porosity.py": "0940177aba7d9505050ac98c35b8e4dc68ed932846b9efdcbbf2fcdb5a0b4c2a",
       "src/degradation/joule_mj1_wetted_domain.py": "ab5e2debc4f8214f8d50d405b9e76b59dea20886e83ba6eeed36e7dd3a533658",
@@ -3998,6 +3998,23 @@
         "tests/test_joule_mj1_7d_rpt_pilot.py": 97835
       },
       "decision": "retain active component,shared parameter assembly,thin CLI,tests and single authority contract;no new scratch directory or state arrays;no deletion of prior runs"
+    },
+    "execution_authorization": {
+      "source": "Explicit user approval call_d59c3aedb35f41ae8692c0443d177c59, 2026-10-29 Asia/Shanghai",
+      "scope": "One independent CPUcompute/c10/4CPU/1h/no-requeue static initial-state comparison,max4 allocated core-hours. Keep originalRPT100 draw942,7Dmode,mechanistic/reservoir parameters and mesh. At most1 standardDFN parameter-key audit plus2 wetted factories(native/material),3 total;construct1 publicIDAKLU main object including existing root object but do not call it;two parameter-processing/discretisation/initial-inventory audit passes. Report six solidLi pools,total liquidLi,total pore volume and differences against original boundary/gates only. No old accepted-state or pickle reads;no parameter,state or boundary changes;0algebraic/ICsolve,integration,compilation or training. First exception stops,no retry or39885/historical budget reuse;completion does not release continuation or establish physical acceptance."
+    },
+    "authorized_run_preflight": {
+      "node": "c10",
+      "node_state": "IDLE",
+      "pybamm": "26.4.3",
+      "pybammsolvers": "0.6.0",
+      "source_sha_matched": 15,
+      "input_sha_matched": 7,
+      "graph_report_sha_matched": true,
+      "write_probe_removed": true,
+      "free_gib": 20973.19140625,
+      "dfn_or_solver_calls": 0,
+      "parameter_processing_or_equation_evaluation": 0
     }
   }
 }

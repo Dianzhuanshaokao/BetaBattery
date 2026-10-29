@@ -2379,8 +2379,11 @@
       },
       "initial_state_audit": {
         "purpose": "cell_1_material_porosity_initial_state_audit",
-        "execution_approved": false,
-        "authorization": null,
+        "execution_approved": true,
+        "authorization": {
+          "source": "Explicit user approval call_d59c3aedb35f41ae8692c0443d177c59, 2026-10-29 Asia/Shanghai",
+          "scope": "One independent CPUcompute/c10/4CPU/1h/no-requeue static initial-state comparison,max4 allocated core-hours. Keep originalRPT100 draw942,7Dmode,mechanistic/reservoir parameters and mesh. At most1 standardDFN parameter-key audit plus2 wetted factories(native/material),3 total;construct1 publicIDAKLU main object including existing root object but do not call it;two parameter-processing/discretisation/initial-inventory audit passes. Report six solidLi pools,total liquidLi,total pore volume and differences against original boundary/gates only. No old accepted-state or pickle reads;no parameter,state or boundary changes;0algebraic/ICsolve,integration,compilation or training. First exception stops,no retry or39885/historical budget reuse;completion does not release continuation or establish physical acceptance."
+        },
         "budget_consumed": false,
         "source_graph_run": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39885",
         "source_graph_report_sha256": "65f4d5e1773a5227155c8440a9054fb05b4ef054e24f815c9fc18b5cc1869c84",
