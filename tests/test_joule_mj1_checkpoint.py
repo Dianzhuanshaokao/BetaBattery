@@ -1276,3 +1276,46 @@ def test_m101_loader_rejects_decoded_state_without_181_rows(tmp_path, monkeypatc
 
     with pytest.raises(ValueError, match="181-row audit"):
         module.load_accepted_m101_checkpoint(**inputs)
+
+
+def _accepted_batch_artifact_inputs(tmp_path):
+    inputs = _checkpoint_files(tmp_path, completed_cycle=200,
+        case_name='rpt200_batch_07', protocol='RPT_BATCH')
+    path = inputs['project_root'] / inputs['source_summary']
+    old = json.loads(path.read_text())
+    wrapper = {'kind': 'accepted_rpt200_batch', 'name': inputs['case_name'],
+        'record': old['attempts'][0]['cycles'][0]}
+    wrapper['record']['forward']['continuation_state_provenance']['full_rpt_protocol_complete'] = False
+    path.write_text(json.dumps(wrapper))
+    inputs['source_summary_sha256'] = SHA(path.read_bytes())
+    inputs['batch_index'] = 7
+    return inputs
+
+
+def test_loads_accepted_rpt_batch_artifact_without_promoting_full_rpt(tmp_path, monkeypatch):
+    inputs = _accepted_batch_artifact_inputs(tmp_path)
+    _install_cloudpickle_stub(monkeypatch)
+    calls = _install_cache_stub(monkeypatch)
+    checkpoint = module.load_coupled_checkpoint(**inputs)
+    assert checkpoint.record['batch']['batch_index'] == 7
+    assert checkpoint.provenance['full_rpt_protocol_complete'] is False
+    assert checkpoint.provenance['next_m_cycle'] is None
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize('field,value', [('kind', 'unaccepted_rpt200_batch'),
+    ('name', 'rpt200_batch_08'), ('accepted_for_continuation', False)])
+def test_rpt_batch_artifact_keeps_identity_and_acceptance_gates(tmp_path, monkeypatch, field, value):
+    inputs = _accepted_batch_artifact_inputs(tmp_path)
+    path = inputs['project_root'] / inputs['source_summary']
+    wrapper = json.loads(path.read_text())
+    if field == 'accepted_for_continuation':
+        wrapper['record'][field] = value
+    else:
+        wrapper[field] = value
+    path.write_text(json.dumps(wrapper))
+    inputs['source_summary_sha256'] = SHA(path.read_bytes())
+    _install_cloudpickle_stub(monkeypatch)
+    monkeypatch.setattr(CLOUDPICKLE_STUB, 'loads', lambda *_: pytest.fail('rejected artifact decoded'))
+    with pytest.raises(ValueError):
+        module.load_coupled_checkpoint(**inputs)

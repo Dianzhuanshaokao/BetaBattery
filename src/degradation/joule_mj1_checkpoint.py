@@ -1088,6 +1088,10 @@ def _select_record(
     *, batch_index: int | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     attempts = summary.get("attempts")
+    if summary.get("kind") == "accepted_rpt200_batch":
+        if summary.get("name") != case_name or not isinstance(summary.get("record"), dict):
+            raise ValueError("accepted batch artifact must match its explicit case name")
+        attempts = [{"case": case_name, "cycle": summary["record"]}]
     if not isinstance(attempts, list):
         raise ValueError("source summary attempts are missing")
     matches = [entry for entry in attempts if isinstance(entry, dict) and entry.get("case") == case_name]
