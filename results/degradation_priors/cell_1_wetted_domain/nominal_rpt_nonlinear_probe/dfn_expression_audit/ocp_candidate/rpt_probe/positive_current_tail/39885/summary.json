@@ -1,0 +1,45 @@
+{
+  "purpose": "cell_1_material_porosity_graph_audit",
+  "mode": "material_porosity_graph_audit",
+  "status": "completed",
+  "source_mapping_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39872/volume_mapping_audit.json",
+  "source_mapping_audit_sha256": "c52c684dcd948844ebc6c8ae21b0a36c8b64eb6413e66e3d91c411f84c3238fd",
+  "pybamm_version": "26.4.3",
+  "factory_attempts": 2,
+  "completed_models": 2,
+  "actual_factory_calls": 2,
+  "parameter_processing": 0,
+  "discretisation": 0,
+  "equation_evaluations": 0,
+  "ic_solves": 0,
+  "integrations": 0,
+  "pickle_reads": 0,
+  "training": 0,
+  "next_numerical_execution_released": false,
+  "progress_events": [
+    {
+      "event": "model_build_started",
+      "variant": "native",
+      "factory_attempt": 1
+    },
+    {
+      "event": "model_build_completed",
+      "variant": "native",
+      "completed_models": 1
+    },
+    {
+      "event": "model_build_started",
+      "variant": "material",
+      "factory_attempt": 2
+    },
+    {
+      "event": "model_build_completed",
+      "variant": "material",
+      "completed_models": 2
+    }
+  ],
+  "report": {
+    "path": "graph_audit.json",
+    "sha256": "65f4d5e1773a5227155c8440a9054fb05b4ef054e24f815c9fc18b5cc1869c84"
+  }
+}

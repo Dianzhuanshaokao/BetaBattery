@@ -75,10 +75,13 @@ M101开发交付`c7b9a24`（完整尾段consumer）和`8799678`（薄入口/合�
 [本次报告](39872/README.md)记录两事件和32字段完成，原体积门仍拒绝；单次预算FAILED关闭，原39864判定不改。金属a_k/a_typ加权体积与库存V_LiΔn之差占本批残差约99.72%，平面SEI初始层参考变化解释其余主要部分；三项重建误差约3.35e−22 m³，独立复核通过。新观测同图三项与孔隙变化一致，但这不判定物理口径正确性或验证修正。下一科学选择为独立物质体积守恒的孔隙率候选，或改变外部几何映射账；新方法/模型变更和实际计算均未批准，当前execution=false。
 
 
-## 守恒孔隙率候选（组件已交付，实际图待批）
+## 守恒孔隙率候选（39885两图已完成，预算关闭）
 
 用户`call_9c9368b8f3194d129b94b5ded7fd7051`已选择保留独立物质体积账与原门，开发隔离孔隙率本构。候选使用固定初始层参考`a_typ*L_SEI0`和金属库存`V_Li*(c_plated+c_dead)`；裂纹项保留先乘后平均。实现为`src/degradation/joule_mj1_porosity.py`，wetted factory显式开关默认false，原模型保留。此项改变本构和反馈，不能据组件恒等式声称物理修复。
 
 20项组件/替身factory、75项完整CLI替身和3项文档检查通过，7源码及39872报告SHA相符，真实未批准CLI在输出创建前拒绝。当前0实际DFN构造/评价、真实状态读取、IC/积分/编译/训练；旧端点纯算术预计起点孔隙体积偏移+1.35205e−11 m³，旧接受态不视为兼容。
 
-同一权威JSON的`positive_current_candidate.material_porosity_candidate.graph_audit`保持execution=false。准备的`--material-porosity-graph-audit`及独立`slurm/joule_mj1_7d_porosity_audit.sbatch`仅拟各构造一次原式/候选未参数化符号图，比较符号状态/参数名/其他子模型与孔隙表达式；CPUcompute/c10/4CPU/1h/no-requeue。0参数处理、离散、方程评价、状态读取或求解，不代表180/181离散交接验收；必须独立批准后执行。完整验证及纠正代理误报的原命令证据见[唯一准备记录](../native_error_test_readiness.json)。
+同一权威JSON的`positive_current_candidate.material_porosity_candidate.graph_audit`现已完成39885并关闭预算，execution=false、授权历史/消费记录保留。此前准备的`--material-porosity-graph-audit`及独立`slurm/joule_mj1_7d_porosity_audit.sbatch`仅拟各构造一次原式/候选未参数化符号图，比较符号状态/参数名/其他子模型与孔隙表达式；CPUcompute/c10/4CPU/1h/no-requeue。0参数处理、离散、方程评价、状态读取或求解，不代表180/181离散交接验收；本次独立授权已由39885消费，新的实际模型评价/求解仍须另批。完整验证及纠正代理误报的原命令证据见[唯一准备记录](../native_error_test_readiness.json)。
+
+
+[39885唯一结果](39885/README.md)：两工厂各一次、COMPLETED/0:0，14个RHS/4个代数/18个IC符号键、82类型/名称参数键和其他子模型类匹配，孔隙表达式改变；0参数处理/离散化/方程评价/状态读取/IC/积分。预算关闭，76项CLI关闭回归通过；去掉了关闭状态必须抹除历史授权/消费记录的限制，仍在运行前拒绝关闭或已消费预算。原执行源码/配置SHA按74c406d冻结，不随关闭修正刷新。不证明旧接受态兼容，下一缺口为同一RPT100参数锚点的初始库存/参考层数值审计。

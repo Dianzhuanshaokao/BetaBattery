@@ -2324,12 +2324,32 @@
       "old_checkpoint_compatibility_assumed": false,
       "graph_audit": {
         "purpose": "cell_1_material_porosity_graph_audit",
-        "execution_approved": true,
+        "execution_approved": false,
         "authorization": {
           "source": "Explicit user approval call_5529813d57964af98c311785eb9749d9, 2026-10-29 Asia/Shanghai",
           "scope": "One independent CPUcompute/c10/4CPU/1h/no-requeue static graph audit,max4 allocated core-hours. Build native and material-volume porosity variants once each through the registered wetted DFN factory,max2 factory calls. Compare only unparameterized symbolic state coordinates,parameter keys,other submodel classes and porosity expressions. Preserve prior/parameter definitions,independent external inventory ledger and original physical gates.0parameter processing/discretisation/equation evaluation/real state or pickle reads/solver construction/IC/integration/compilation/training. First exception stops,no retry or historical budget reuse. Success does not establish old accepted-state compatibility or authorize numerical solving."
         },
-        "budget_consumed": false,
+        "budget_consumed": {
+          "slurm_job_id": "39885",
+          "terminal_state": "COMPLETED",
+          "exit_code": "0:0",
+          "elapsed_seconds": 4,
+          "allocated_cpus": 4,
+          "allocated_cpu_seconds": 16,
+          "factory_attempts": 2,
+          "completed_models": 2,
+          "parameter_processing": 0,
+          "discretisation": 0,
+          "equation_evaluations": 0,
+          "ic_solves": 0,
+          "integrations": 0,
+          "pickle_reads": 0,
+          "training": 0,
+          "remaining_budget_reusable": false,
+          "execution_config_sha256": "61f39241c16010a2ee9f8ec992bbfe6f2720d87f42da8a0e6318f8a3fce91e75",
+          "execution_commit": "74c406d",
+          "result_dir": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39885"
+        },
         "source_mapping_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39872/volume_mapping_audit.json",
         "source_mapping_audit_sha256": "c52c684dcd948844ebc6c8ae21b0a36c8b64eb6413e66e3d91c411f84c3238fd",
         "source_code_sha256": {

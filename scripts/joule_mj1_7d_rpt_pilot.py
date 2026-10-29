@@ -352,10 +352,6 @@ def _validate_material_porosity_graph_audit_authority(candidate, block):
     if type(block.get("execution_approved")) is not bool:
         raise ValueError("material-porosity graph-audit execution_approved must be boolean")
     if block["execution_approved"] is not True:
-        if block.get("authorization") is not None:
-            raise ValueError("closed material-porosity graph-audit authorization must be null")
-        if block.get("budget_consumed") is not False:
-            raise ValueError("closed material-porosity graph-audit budget must remain unconsumed")
         raise ValueError("material-porosity graph-audit execution_approved requires separate authorization")
     if block.get("budget_consumed") is not False:
         raise ValueError("material-porosity graph-audit budget is consumed")

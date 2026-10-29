@@ -1,0 +1,95 @@
+{
+  "kind": "material_porosity_symbolic_graph_terminal_audit",
+  "slurm_job_id": "39885",
+  "terminal_state": "COMPLETED",
+  "exit_code": "0:0",
+  "elapsed_seconds": 4,
+  "allocated_cpus": 4,
+  "allocated_cpu_seconds": 16,
+  "actual_total_cpu_seconds": null,
+  "max_rss": null,
+  "accounting_note": "sacct reported TotalCPU00:00:00 and no MaxRSS; these do not establish zero actual CPU or memory use.",
+  "resources": {
+    "partition": "CPUcompute",
+    "node": "c10",
+    "cpus_per_task": 4,
+    "time_limit": "01:00:00",
+    "requeue": false
+  },
+  "restarts": 0,
+  "execution_commit": "74c406d",
+  "execution_config_sha256": "61f39241c16010a2ee9f8ec992bbfe6f2720d87f42da8a0e6318f8a3fce91e75",
+  "execution_git_blob_sources_matched": 7,
+  "report_sha256": "65f4d5e1773a5227155c8440a9054fb05b4ef054e24f815c9fc18b5cc1869c84",
+  "factory_attempts": 2,
+  "completed_models": 2,
+  "operations": {
+    "parameter_processing": 0,
+    "discretisation": 0,
+    "equation_evaluations": 0,
+    "ic_solves": 0,
+    "integrations": 0,
+    "pickle_reads": 0,
+    "training": 0
+  },
+  "comparisons": {
+    "state_symbols_match": true,
+    "parameter_keys_match": true,
+    "other_submodel_classes_match": true,
+    "porosity_expression_changed": true
+  },
+  "state_symbol_key_counts": {
+    "native": {
+      "rhs": 14,
+      "algebraic": 4,
+      "initial_conditions": 18
+    },
+    "material": {
+      "rhs": 14,
+      "algebraic": 4,
+      "initial_conditions": 18
+    }
+  },
+  "typed_parameter_name_keys_per_model": {
+    "native": 82,
+    "material": 82
+  },
+  "submodel_classes_per_model": {
+    "native": 42,
+    "material": 42
+  },
+  "whole_graph_scanned_expression_node_count": {
+    "native": 1143,
+    "material": 1152
+  },
+  "stdout_bytes": 0,
+  "stderr_bytes": 0,
+  "budget_closed": true,
+  "remaining_budget_reusable": false,
+  "next_numerical_execution_released": false,
+  "raw_sacct": "JobIDRaw|State|ExitCode|ElapsedRaw|AllocCPUS|TotalCPU|MaxRSS|NodeList|Partition\n39885|COMPLETED|0:0|4|4|00:00:00||c10|CPUcompute\n39885.batch|COMPLETED|0:0|4|4|00:00:00||c10|",
+  "limitations": [
+    "state counts are undiscretized symbolic equation keys,not scalar y dimensions",
+    "initial-condition keys match;their numerical expressions were not evaluated",
+    "no parameter processing,discretisation,equation evaluation,state/pickle read,solver construction,IC solve,integration or training",
+    "no numerical equivalence,old-state handoff or physical acceptance",
+    "full RPT200 and7D likelihood/posterior remain incomplete"
+  ],
+  "retention": {
+    "decision": "retain six small JSON/README audit files;empty Slurm logs stay local;no arrays or checkpoints created/deleted",
+    "files": {
+      "source_manifest.json": 3679,
+      "README.md": 1620,
+      "execution_claim.json": 308,
+      "graph_audit.json": 103183,
+      "summary.json": 1331
+    },
+    "self_record": "terminal_audit.json retained;self byte size omitted"
+  },
+  "closure_verification": {
+    "full_cli_regressions": 76,
+    "real_closed_cli": "refused before output/helper/environment",
+    "closed_probe_output_created": false,
+    "actual_new_graph_or_solve_calls": 0
+  }
+}

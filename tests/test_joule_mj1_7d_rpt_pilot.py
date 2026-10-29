@@ -1759,3 +1759,14 @@ def test_material_porosity_graph_audit_has_a_separate_slurm_entry():
     assert "slurm_logs/%x-%j.out" in script
     assert "Miniforge/3" in script
     assert "--material-porosity-graph-audit" in script
+
+
+def test_material_porosity_graph_audit_retains_consumed_authorization_but_denies_execution():
+    _, candidate, authority = material_porosity_graph_authority(approved=True)
+    authority['execution_approved'] = False
+    authority['budget_consumed'] = {'slurm_job_id': '39885', 'state': 'COMPLETED', 'factory_calls': 2}
+    with pytest.raises(ValueError, match='execution_approved requires separate authorization'):
+        module._validate_material_porosity_graph_audit_authority(candidate, authority)
+    authority['execution_approved'] = True
+    with pytest.raises(ValueError, match='budget is consumed'):
+        module._validate_material_porosity_graph_audit_authority(candidate, authority)

@@ -1,0 +1,2403 @@
+{
+  "actual_factory_calls": 2,
+  "state_symbols_match": true,
+  "parameter_keys_match": true,
+  "other_submodel_classes_match": true,
+  "porosity_expression_changed": true,
+  "models": {
+    "native": {
+      "state_symbols": {
+        "rhs": [
+          {
+            "name": "Discharge capacity [A.h]",
+            "type": "Variable",
+            "domains": {
+              "primary": [],
+              "secondary": [],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "1.0",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Throughput capacity [A.h]",
+            "type": "Variable",
+            "domains": {
+              "primary": [],
+              "secondary": [],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "1.0",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Negative particle crack length [m]",
+            "type": "Variable",
+            "domains": {
+              "primary": [
+                "negative electrode"
+              ],
+              "secondary": [
+                "current collector"
+              ],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "Negative electrode initial crack length [m]",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Loss of lithium due to loss of active material in negative electrode [mol]",
+            "type": "Variable",
+            "domains": {
+              "primary": [],
+              "secondary": [],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "1.0",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Negative electrode active material volume fraction",
+            "type": "Variable",
+            "domains": {
+              "primary": [
+                "negative electrode"
+              ],
+              "secondary": [
+                "current collector"
+              ],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "1.0",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Loss of lithium due to loss of active material in positive electrode [mol]",
+            "type": "Variable",
+            "domains": {
+              "primary": [],
+              "secondary": [],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "1.0",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Positive electrode active material volume fraction",
+            "type": "Variable",
+            "domains": {
+              "primary": [
+                "positive electrode"
+              ],
+              "secondary": [
+                "current collector"
+              ],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "1.0",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Negative particle concentration [mol.m-3]",
+            "type": "Variable",
+            "domains": {
+              "primary": [
+                "negative particle"
+              ],
+              "secondary": [
+                "negative electrode"
+              ],
+              "tertiary": [
+                "current collector"
+              ],
+              "quaternary": []
+            },
+            "scale": "Maximum concentration in negative electrode [mol.m-3]",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Positive particle concentration [mol.m-3]",
+            "type": "Variable",
+            "domains": {
+              "primary": [
+                "positive particle"
+              ],
+              "secondary": [
+                "positive electrode"
+              ],
+              "tertiary": [
+                "current collector"
+              ],
+              "quaternary": []
+            },
+            "scale": "Maximum concentration in positive electrode [mol.m-3]",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Porosity times concentration [mol.m-3]",
+            "type": "ConcatenationVariable",
+            "domains": {
+              "primary": [
+                "negative electrode",
+                "separator",
+                "positive electrode"
+              ],
+              "secondary": [
+                "current collector"
+              ],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "Initial concentration in electrolyte [mol.m-3]",
+            "reference": "0.0",
+            "children": [
+              {
+                "name": "Negative electrode porosity times concentration [mol.m-3]",
+                "type": "Variable",
+                "domains": {
+                  "primary": [
+                    "negative electrode"
+                  ],
+                  "secondary": [
+                    "current collector"
+                  ],
+                  "tertiary": [],
+                  "quaternary": []
+                },
+                "scale": "Initial concentration in electrolyte [mol.m-3]",
+                "reference": "0.0",
+                "children": []
+              },
+              {
+                "name": "Separator porosity times concentration [mol.m-3]",
+                "type": "Variable",
+                "domains": {
+                  "primary": [
+                    "separator"
+                  ],
+                  "secondary": [
+                    "current collector"
+                  ],
+                  "tertiary": [],
+                  "quaternary": []
+                },
+                "scale": "Initial concentration in electrolyte [mol.m-3]",
+                "reference": "0.0",
+                "children": []
+              },
+              {
+                "name": "Positive electrode porosity times concentration [mol.m-3]",
+                "type": "Variable",
+                "domains": {
+                  "primary": [
+                    "positive electrode"
+                  ],
+                  "secondary": [
+                    "current collector"
+                  ],
+                  "tertiary": [],
+                  "quaternary": []
+                },
+                "scale": "Initial concentration in electrolyte [mol.m-3]",
+                "reference": "0.0",
+                "children": []
+              }
+            ]
+          },
+          {
+            "name": "Negative SEI concentration [mol.m-3]",
+            "type": "Variable",
+            "domains": {
+              "primary": [
+                "negative electrode"
+              ],
+              "secondary": [
+                "current collector"
+              ],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "Initial SEI thickness [m] * 3.0 * yz-average(x-average(Negative electrode active material volume fraction)) / Negative particle radius [m] / SEI partial molar volume [m3.mol-1]",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Negative SEI on cracks concentration [mol.m-3]",
+            "type": "Variable",
+            "domains": {
+              "primary": [
+                "negative electrode"
+              ],
+              "secondary": [
+                "current collector"
+              ],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "Initial SEI thickness [m] * 3.0 * yz-average(x-average(Negative electrode active material volume fraction)) / Negative particle radius [m] / SEI partial molar volume [m3.mol-1]",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Negative lithium plating concentration [mol.m-3]",
+            "type": "Variable",
+            "domains": {
+              "primary": [
+                "negative electrode"
+              ],
+              "secondary": [
+                "current collector"
+              ],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "Typical plated lithium concentration [mol.m-3]",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Negative dead lithium concentration [mol.m-3]",
+            "type": "Variable",
+            "domains": {
+              "primary": [
+                "negative electrode"
+              ],
+              "secondary": [
+                "current collector"
+              ],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "Typical plated lithium concentration [mol.m-3]",
+            "reference": "0.0",
+            "children": []
+          }
+        ],
+        "algebraic": [
+          {
+            "name": "Total negative electrode interfacial current density variable [A.m-2]",
+            "type": "Variable",
+            "domains": {
+              "primary": [
+                "negative electrode"
+              ],
+              "secondary": [
+                "current collector"
+              ],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "1.0",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Negative electrode potential [V]",
+            "type": "Variable",
+            "domains": {
+              "primary": [
+                "negative electrode"
+              ],
+              "secondary": [
+                "current collector"
+              ],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "1.0",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Positive electrode potential [V]",
+            "type": "Variable",
+            "domains": {
+              "primary": [
+                "positive electrode"
+              ],
+              "secondary": [
+                "current collector"
+              ],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "1.0",
+            "reference": "Positive electrode OCP [V] + (Initial temperature [K] - Reference temperature [K]) * Positive electrode OCP entropic change [V.K-1] + 205.0568621937484 * log(1.0 + exp(-5.320847978265381 + -6910.192179565431 * (maximum(-0.10206964287679504, yz-average(x-average(r-average(Initial concentration in positive electrode [mol.m-3]))) / Maximum concentration in positive electrode [mol.m-3])))) + -1416982.3254974664 * (minimum(0.0, 0.10206964287679504 + yz-average(x-average(r-average(Initial concentration in positive electrode [mol.m-3]))) / Maximum concentration in positive electrode [mol.m-3])) - (205.0568621937484 * log(1.0 + exp(-5.320847978265381 + -6910.192179565431 * (maximum(-0.10206964287679504, 1.0 - (yz-average(x-average(r-average(Initial concentration in positive electrode [mol.m-3]))) / Maximum concentration in positive electrode [mol.m-3]))))) + -1416982.3254974664 * (minimum(0.0, 1.102069642876795 - (yz-average(x-average(r-average(Initial concentration in positive electrode [mol.m-3]))) / Maximum concentration in positive electrode [mol.m-3])))) - (Negative electrode OCP [V] + (Initial temperature [K] - Reference temperature [K]) * Negative electrode OCP entropic change [V.K-1] + 205.0568621937484 * log(1.0 + exp(-5.320847978265381 + -6910.192179565431 * (maximum(-0.10206964287679504, yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3])))) + -1416982.3254974664 * (minimum(0.0, 0.10206964287679504 + yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3])) - (205.0568621937484 * log(1.0 + exp(-5.320847978265381 + -6910.192179565431 * (maximum(-0.10206964287679504, 1.0 - (yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3]))))) + -1416982.3254974664 * (minimum(0.0, 1.102069642876795 - (yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3])))))",
+            "children": []
+          },
+          {
+            "name": "Electrolyte potential [V]",
+            "type": "ConcatenationVariable",
+            "domains": {
+              "primary": [
+                "negative electrode",
+                "separator",
+                "positive electrode"
+              ],
+              "secondary": [
+                "current collector"
+              ],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "1.0",
+            "reference": "-Negative electrode OCP [V] + (Initial temperature [K] - Reference temperature [K]) * Negative electrode OCP entropic change [V.K-1] + 205.0568621937484 * log(1.0 + exp(-5.320847978265381 + -6910.192179565431 * (maximum(-0.10206964287679504, yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3])))) + -1416982.3254974664 * (minimum(0.0, 0.10206964287679504 + yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3])) - (205.0568621937484 * log(1.0 + exp(-5.320847978265381 + -6910.192179565431 * (maximum(-0.10206964287679504, 1.0 - (yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3]))))) + -1416982.3254974664 * (minimum(0.0, 1.102069642876795 - (yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3]))))",
+            "children": [
+              {
+                "name": "Negative electrolyte potential [V]",
+                "type": "Variable",
+                "domains": {
+                  "primary": [
+                    "negative electrode"
+                  ],
+                  "secondary": [
+                    "current collector"
+                  ],
+                  "tertiary": [],
+                  "quaternary": []
+                },
+                "scale": "1.0",
+                "reference": "-Negative electrode OCP [V] + (Initial temperature [K] - Reference temperature [K]) * Negative electrode OCP entropic change [V.K-1] + 205.0568621937484 * log(1.0 + exp(-5.320847978265381 + -6910.192179565431 * (maximum(-0.10206964287679504, yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3])))) + -1416982.3254974664 * (minimum(0.0, 0.10206964287679504 + yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3])) - (205.0568621937484 * log(1.0 + exp(-5.320847978265381 + -6910.192179565431 * (maximum(-0.10206964287679504, 1.0 - (yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3]))))) + -1416982.3254974664 * (minimum(0.0, 1.102069642876795 - (yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3]))))",
+                "children": []
+              },
+              {
+                "name": "Separator electrolyte potential [V]",
+                "type": "Variable",
+                "domains": {
+                  "primary": [
+                    "separator"
+                  ],
+                  "secondary": [
+                    "current collector"
+                  ],
+                  "tertiary": [],
+                  "quaternary": []
+                },
+                "scale": "1.0",
+                "reference": "-Negative electrode OCP [V] + (Initial temperature [K] - Reference temperature [K]) * Negative electrode OCP entropic change [V.K-1] + 205.0568621937484 * log(1.0 + exp(-5.320847978265381 + -6910.192179565431 * (maximum(-0.10206964287679504, yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3])))) + -1416982.3254974664 * (minimum(0.0, 0.10206964287679504 + yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3])) - (205.0568621937484 * log(1.0 + exp(-5.320847978265381 + -6910.192179565431 * (maximum(-0.10206964287679504, 1.0 - (yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3]))))) + -1416982.3254974664 * (minimum(0.0, 1.102069642876795 - (yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3]))))",
+                "children": []
+              },
+              {
+                "name": "Positive electrolyte potential [V]",
+                "type": "Variable",
+                "domains": {
+                  "primary": [
+                    "positive electrode"
+                  ],
+                  "secondary": [
+                    "current collector"
+                  ],
+                  "tertiary": [],
+                  "quaternary": []
+                },
+                "scale": "1.0",
+                "reference": "-Negative electrode OCP [V] + (Initial temperature [K] - Reference temperature [K]) * Negative electrode OCP entropic change [V.K-1] + 205.0568621937484 * log(1.0 + exp(-5.320847978265381 + -6910.192179565431 * (maximum(-0.10206964287679504, yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3])))) + -1416982.3254974664 * (minimum(0.0, 0.10206964287679504 + yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3])) - (205.0568621937484 * log(1.0 + exp(-5.320847978265381 + -6910.192179565431 * (maximum(-0.10206964287679504, 1.0 - (yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3]))))) + -1416982.3254974664 * (minimum(0.0, 1.102069642876795 - (yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3]))))",
+                "children": []
+              }
+            ]
+          }
+        ],
+        "initial_conditions": [
+          {
+            "name": "Discharge capacity [A.h]",
+            "type": "Variable",
+            "domains": {
+              "primary": [],
+              "secondary": [],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "1.0",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Throughput capacity [A.h]",
+            "type": "Variable",
+            "domains": {
+              "primary": [],
+              "secondary": [],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "1.0",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Negative particle crack length [m]",
+            "type": "Variable",
+            "domains": {
+              "primary": [
+                "negative electrode"
+              ],
+              "secondary": [
+                "current collector"
+              ],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "Negative electrode initial crack length [m]",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Negative electrode active material volume fraction",
+            "type": "Variable",
+            "domains": {
+              "primary": [
+                "negative electrode"
+              ],
+              "secondary": [
+                "current collector"
+              ],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "1.0",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Loss of lithium due to loss of active material in negative electrode [mol]",
+            "type": "Variable",
+            "domains": {
+              "primary": [],
+              "secondary": [],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "1.0",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Positive electrode active material volume fraction",
+            "type": "Variable",
+            "domains": {
+              "primary": [
+                "positive electrode"
+              ],
+              "secondary": [
+                "current collector"
+              ],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "1.0",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Loss of lithium due to loss of active material in positive electrode [mol]",
+            "type": "Variable",
+            "domains": {
+              "primary": [],
+              "secondary": [],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "1.0",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Total negative electrode interfacial current density variable [A.m-2]",
+            "type": "Variable",
+            "domains": {
+              "primary": [
+                "negative electrode"
+              ],
+              "secondary": [
+                "current collector"
+              ],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "1.0",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Negative particle concentration [mol.m-3]",
+            "type": "Variable",
+            "domains": {
+              "primary": [
+                "negative particle"
+              ],
+              "secondary": [
+                "negative electrode"
+              ],
+              "tertiary": [
+                "current collector"
+              ],
+              "quaternary": []
+            },
+            "scale": "Maximum concentration in negative electrode [mol.m-3]",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Positive particle concentration [mol.m-3]",
+            "type": "Variable",
+            "domains": {
+              "primary": [
+                "positive particle"
+              ],
+              "secondary": [
+                "positive electrode"
+              ],
+              "tertiary": [
+                "current collector"
+              ],
+              "quaternary": []
+            },
+            "scale": "Maximum concentration in positive electrode [mol.m-3]",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Negative electrode potential [V]",
+            "type": "Variable",
+            "domains": {
+              "primary": [
+                "negative electrode"
+              ],
+              "secondary": [
+                "current collector"
+              ],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "1.0",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Positive electrode potential [V]",
+            "type": "Variable",
+            "domains": {
+              "primary": [
+                "positive electrode"
+              ],
+              "secondary": [
+                "current collector"
+              ],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "1.0",
+            "reference": "Positive electrode OCP [V] + (Initial temperature [K] - Reference temperature [K]) * Positive electrode OCP entropic change [V.K-1] + 205.0568621937484 * log(1.0 + exp(-5.320847978265381 + -6910.192179565431 * (maximum(-0.10206964287679504, yz-average(x-average(r-average(Initial concentration in positive electrode [mol.m-3]))) / Maximum concentration in positive electrode [mol.m-3])))) + -1416982.3254974664 * (minimum(0.0, 0.10206964287679504 + yz-average(x-average(r-average(Initial concentration in positive electrode [mol.m-3]))) / Maximum concentration in positive electrode [mol.m-3])) - (205.0568621937484 * log(1.0 + exp(-5.320847978265381 + -6910.192179565431 * (maximum(-0.10206964287679504, 1.0 - (yz-average(x-average(r-average(Initial concentration in positive electrode [mol.m-3]))) / Maximum concentration in positive electrode [mol.m-3]))))) + -1416982.3254974664 * (minimum(0.0, 1.102069642876795 - (yz-average(x-average(r-average(Initial concentration in positive electrode [mol.m-3]))) / Maximum concentration in positive electrode [mol.m-3])))) - (Negative electrode OCP [V] + (Initial temperature [K] - Reference temperature [K]) * Negative electrode OCP entropic change [V.K-1] + 205.0568621937484 * log(1.0 + exp(-5.320847978265381 + -6910.192179565431 * (maximum(-0.10206964287679504, yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3])))) + -1416982.3254974664 * (minimum(0.0, 0.10206964287679504 + yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3])) - (205.0568621937484 * log(1.0 + exp(-5.320847978265381 + -6910.192179565431 * (maximum(-0.10206964287679504, 1.0 - (yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3]))))) + -1416982.3254974664 * (minimum(0.0, 1.102069642876795 - (yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3])))))",
+            "children": []
+          },
+          {
+            "name": "Porosity times concentration [mol.m-3]",
+            "type": "ConcatenationVariable",
+            "domains": {
+              "primary": [
+                "negative electrode",
+                "separator",
+                "positive electrode"
+              ],
+              "secondary": [
+                "current collector"
+              ],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "Initial concentration in electrolyte [mol.m-3]",
+            "reference": "0.0",
+            "children": [
+              {
+                "name": "Negative electrode porosity times concentration [mol.m-3]",
+                "type": "Variable",
+                "domains": {
+                  "primary": [
+                    "negative electrode"
+                  ],
+                  "secondary": [
+                    "current collector"
+                  ],
+                  "tertiary": [],
+                  "quaternary": []
+                },
+                "scale": "Initial concentration in electrolyte [mol.m-3]",
+                "reference": "0.0",
+                "children": []
+              },
+              {
+                "name": "Separator porosity times concentration [mol.m-3]",
+                "type": "Variable",
+                "domains": {
+                  "primary": [
+                    "separator"
+                  ],
+                  "secondary": [
+                    "current collector"
+                  ],
+                  "tertiary": [],
+                  "quaternary": []
+                },
+                "scale": "Initial concentration in electrolyte [mol.m-3]",
+                "reference": "0.0",
+                "children": []
+              },
+              {
+                "name": "Positive electrode porosity times concentration [mol.m-3]",
+                "type": "Variable",
+                "domains": {
+                  "primary": [
+                    "positive electrode"
+                  ],
+                  "secondary": [
+                    "current collector"
+                  ],
+                  "tertiary": [],
+                  "quaternary": []
+                },
+                "scale": "Initial concentration in electrolyte [mol.m-3]",
+                "reference": "0.0",
+                "children": []
+              }
+            ]
+          },
+          {
+            "name": "Electrolyte potential [V]",
+            "type": "ConcatenationVariable",
+            "domains": {
+              "primary": [
+                "negative electrode",
+                "separator",
+                "positive electrode"
+              ],
+              "secondary": [
+                "current collector"
+              ],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "1.0",
+            "reference": "-Negative electrode OCP [V] + (Initial temperature [K] - Reference temperature [K]) * Negative electrode OCP entropic change [V.K-1] + 205.0568621937484 * log(1.0 + exp(-5.320847978265381 + -6910.192179565431 * (maximum(-0.10206964287679504, yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3])))) + -1416982.3254974664 * (minimum(0.0, 0.10206964287679504 + yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3])) - (205.0568621937484 * log(1.0 + exp(-5.320847978265381 + -6910.192179565431 * (maximum(-0.10206964287679504, 1.0 - (yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3]))))) + -1416982.3254974664 * (minimum(0.0, 1.102069642876795 - (yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3]))))",
+            "children": [
+              {
+                "name": "Negative electrolyte potential [V]",
+                "type": "Variable",
+                "domains": {
+                  "primary": [
+                    "negative electrode"
+                  ],
+                  "secondary": [
+                    "current collector"
+                  ],
+                  "tertiary": [],
+                  "quaternary": []
+                },
+                "scale": "1.0",
+                "reference": "-Negative electrode OCP [V] + (Initial temperature [K] - Reference temperature [K]) * Negative electrode OCP entropic change [V.K-1] + 205.0568621937484 * log(1.0 + exp(-5.320847978265381 + -6910.192179565431 * (maximum(-0.10206964287679504, yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3])))) + -1416982.3254974664 * (minimum(0.0, 0.10206964287679504 + yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3])) - (205.0568621937484 * log(1.0 + exp(-5.320847978265381 + -6910.192179565431 * (maximum(-0.10206964287679504, 1.0 - (yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3]))))) + -1416982.3254974664 * (minimum(0.0, 1.102069642876795 - (yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3]))))",
+                "children": []
+              },
+              {
+                "name": "Separator electrolyte potential [V]",
+                "type": "Variable",
+                "domains": {
+                  "primary": [
+                    "separator"
+                  ],
+                  "secondary": [
+                    "current collector"
+                  ],
+                  "tertiary": [],
+                  "quaternary": []
+                },
+                "scale": "1.0",
+                "reference": "-Negative electrode OCP [V] + (Initial temperature [K] - Reference temperature [K]) * Negative electrode OCP entropic change [V.K-1] + 205.0568621937484 * log(1.0 + exp(-5.320847978265381 + -6910.192179565431 * (maximum(-0.10206964287679504, yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3])))) + -1416982.3254974664 * (minimum(0.0, 0.10206964287679504 + yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3])) - (205.0568621937484 * log(1.0 + exp(-5.320847978265381 + -6910.192179565431 * (maximum(-0.10206964287679504, 1.0 - (yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3]))))) + -1416982.3254974664 * (minimum(0.0, 1.102069642876795 - (yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3]))))",
+                "children": []
+              },
+              {
+                "name": "Positive electrolyte potential [V]",
+                "type": "Variable",
+                "domains": {
+                  "primary": [
+                    "positive electrode"
+                  ],
+                  "secondary": [
+                    "current collector"
+                  ],
+                  "tertiary": [],
+                  "quaternary": []
+                },
+                "scale": "1.0",
+                "reference": "-Negative electrode OCP [V] + (Initial temperature [K] - Reference temperature [K]) * Negative electrode OCP entropic change [V.K-1] + 205.0568621937484 * log(1.0 + exp(-5.320847978265381 + -6910.192179565431 * (maximum(-0.10206964287679504, yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3])))) + -1416982.3254974664 * (minimum(0.0, 0.10206964287679504 + yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3])) - (205.0568621937484 * log(1.0 + exp(-5.320847978265381 + -6910.192179565431 * (maximum(-0.10206964287679504, 1.0 - (yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3]))))) + -1416982.3254974664 * (minimum(0.0, 1.102069642876795 - (yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3]))))",
+                "children": []
+              }
+            ]
+          },
+          {
+            "name": "Negative SEI concentration [mol.m-3]",
+            "type": "Variable",
+            "domains": {
+              "primary": [
+                "negative electrode"
+              ],
+              "secondary": [
+                "current collector"
+              ],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "Initial SEI thickness [m] * 3.0 * yz-average(x-average(Negative electrode active material volume fraction)) / Negative particle radius [m] / SEI partial molar volume [m3.mol-1]",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Negative SEI on cracks concentration [mol.m-3]",
+            "type": "Variable",
+            "domains": {
+              "primary": [
+                "negative electrode"
+              ],
+              "secondary": [
+                "current collector"
+              ],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "Initial SEI thickness [m] * 3.0 * yz-average(x-average(Negative electrode active material volume fraction)) / Negative particle radius [m] / SEI partial molar volume [m3.mol-1]",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Negative lithium plating concentration [mol.m-3]",
+            "type": "Variable",
+            "domains": {
+              "primary": [
+                "negative electrode"
+              ],
+              "secondary": [
+                "current collector"
+              ],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "Typical plated lithium concentration [mol.m-3]",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Negative dead lithium concentration [mol.m-3]",
+            "type": "Variable",
+            "domains": {
+              "primary": [
+                "negative electrode"
+              ],
+              "secondary": [
+                "current collector"
+              ],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "Typical plated lithium concentration [mol.m-3]",
+            "reference": "0.0",
+            "children": []
+          }
+        ]
+      },
+      "parameter_keys": [
+        [
+          "FunctionParameter",
+          "Ambient temperature [K]"
+        ],
+        [
+          "FunctionParameter",
+          "Cation transference number"
+        ],
+        [
+          "FunctionParameter",
+          "Current function [A]"
+        ],
+        [
+          "FunctionParameter",
+          "Dead lithium decay rate [s-1]"
+        ],
+        [
+          "FunctionParameter",
+          "Electrolyte conductivity [S.m-1]"
+        ],
+        [
+          "FunctionParameter",
+          "Electrolyte diffusivity [m2.s-1]"
+        ],
+        [
+          "FunctionParameter",
+          "Exchange-current density for plating [A.m-2]"
+        ],
+        [
+          "FunctionParameter",
+          "Exchange-current density for stripping [A.m-2]"
+        ],
+        [
+          "FunctionParameter",
+          "Initial concentration in negative electrode [mol.m-3]"
+        ],
+        [
+          "FunctionParameter",
+          "Initial concentration in positive electrode [mol.m-3]"
+        ],
+        [
+          "FunctionParameter",
+          "Negative electrode LAM constant proportional term [s-1]"
+        ],
+        [
+          "FunctionParameter",
+          "Negative electrode OCP [V]"
+        ],
+        [
+          "FunctionParameter",
+          "Negative electrode OCP entropic change [V.K-1]"
+        ],
+        [
+          "FunctionParameter",
+          "Negative electrode Young's modulus [Pa]"
+        ],
+        [
+          "FunctionParameter",
+          "Negative electrode active material volume fraction"
+        ],
+        [
+          "FunctionParameter",
+          "Negative electrode conductivity [S.m-1]"
+        ],
+        [
+          "FunctionParameter",
+          "Negative electrode cracking rate"
+        ],
+        [
+          "FunctionParameter",
+          "Negative electrode exchange-current density [A.m-2]"
+        ],
+        [
+          "FunctionParameter",
+          "Negative electrode partial molar volume [m3.mol-1]"
+        ],
+        [
+          "FunctionParameter",
+          "Negative electrode porosity"
+        ],
+        [
+          "FunctionParameter",
+          "Negative electrode volume change"
+        ],
+        [
+          "FunctionParameter",
+          "Negative particle diffusivity [m2.s-1]"
+        ],
+        [
+          "FunctionParameter",
+          "Negative particle radius [m]"
+        ],
+        [
+          "FunctionParameter",
+          "Positive electrode LAM constant proportional term [s-1]"
+        ],
+        [
+          "FunctionParameter",
+          "Positive electrode OCP [V]"
+        ],
+        [
+          "FunctionParameter",
+          "Positive electrode OCP entropic change [V.K-1]"
+        ],
+        [
+          "FunctionParameter",
+          "Positive electrode Young's modulus [Pa]"
+        ],
+        [
+          "FunctionParameter",
+          "Positive electrode active material volume fraction"
+        ],
+        [
+          "FunctionParameter",
+          "Positive electrode conductivity [S.m-1]"
+        ],
+        [
+          "FunctionParameter",
+          "Positive electrode exchange-current density [A.m-2]"
+        ],
+        [
+          "FunctionParameter",
+          "Positive electrode partial molar volume [m3.mol-1]"
+        ],
+        [
+          "FunctionParameter",
+          "Positive electrode porosity"
+        ],
+        [
+          "FunctionParameter",
+          "Positive electrode volume change"
+        ],
+        [
+          "FunctionParameter",
+          "Positive particle diffusivity [m2.s-1]"
+        ],
+        [
+          "FunctionParameter",
+          "Positive particle radius [m]"
+        ],
+        [
+          "FunctionParameter",
+          "Separator porosity"
+        ],
+        [
+          "FunctionParameter",
+          "Thermodynamic factor"
+        ],
+        [
+          "InputParameter",
+          "Joule MJ1 accessible electrode domain fraction"
+        ],
+        [
+          "Parameter",
+          "Cell thermal expansion coefficient [m.K-1]"
+        ],
+        [
+          "Parameter",
+          "Electrode height [m]"
+        ],
+        [
+          "Parameter",
+          "Electrode width [m]"
+        ],
+        [
+          "Parameter",
+          "Initial SEI on cracks thickness [m]"
+        ],
+        [
+          "Parameter",
+          "Initial SEI thickness [m]"
+        ],
+        [
+          "Parameter",
+          "Initial concentration in electrolyte [mol.m-3]"
+        ],
+        [
+          "Parameter",
+          "Initial plated lithium concentration [mol.m-3]"
+        ],
+        [
+          "Parameter",
+          "Initial temperature [K]"
+        ],
+        [
+          "Parameter",
+          "Lithium interstitial reference concentration [mol.m-3]"
+        ],
+        [
+          "Parameter",
+          "Lithium metal partial molar volume [m3.mol-1]"
+        ],
+        [
+          "Parameter",
+          "Lithium plating transfer coefficient"
+        ],
+        [
+          "Parameter",
+          "Maximum concentration in negative electrode [mol.m-3]"
+        ],
+        [
+          "Parameter",
+          "Maximum concentration in positive electrode [mol.m-3]"
+        ],
+        [
+          "Parameter",
+          "Negative electrode Bruggeman coefficient (electrode)"
+        ],
+        [
+          "Parameter",
+          "Negative electrode Bruggeman coefficient (electrolyte)"
+        ],
+        [
+          "Parameter",
+          "Negative electrode LAM constant exponential term"
+        ],
+        [
+          "Parameter",
+          "Negative electrode Paris' law constant b"
+        ],
+        [
+          "Parameter",
+          "Negative electrode Paris' law constant m"
+        ],
+        [
+          "Parameter",
+          "Negative electrode Poisson's ratio"
+        ],
+        [
+          "Parameter",
+          "Negative electrode critical stress [Pa]"
+        ],
+        [
+          "Parameter",
+          "Negative electrode initial crack length [m]"
+        ],
+        [
+          "Parameter",
+          "Negative electrode initial crack width [m]"
+        ],
+        [
+          "Parameter",
+          "Negative electrode number of cracks per unit area [m-2]"
+        ],
+        [
+          "Parameter",
+          "Negative electrode reference concentration for free of deformation [mol.m-3]"
+        ],
+        [
+          "Parameter",
+          "Negative electrode thickness [m]"
+        ],
+        [
+          "Parameter",
+          "Nominal cell capacity [A.h]"
+        ],
+        [
+          "Parameter",
+          "Number of cells connected in series to make a battery"
+        ],
+        [
+          "Parameter",
+          "Number of electrodes connected in parallel to make a cell"
+        ],
+        [
+          "Parameter",
+          "Positive electrode Bruggeman coefficient (electrode)"
+        ],
+        [
+          "Parameter",
+          "Positive electrode Bruggeman coefficient (electrolyte)"
+        ],
+        [
+          "Parameter",
+          "Positive electrode LAM constant exponential term"
+        ],
+        [
+          "Parameter",
+          "Positive electrode Poisson's ratio"
+        ],
+        [
+          "Parameter",
+          "Positive electrode critical stress [Pa]"
+        ],
+        [
+          "Parameter",
+          "Positive electrode reference concentration for free of deformation [mol.m-3]"
+        ],
+        [
+          "Parameter",
+          "Positive electrode thickness [m]"
+        ],
+        [
+          "Parameter",
+          "Ratio of lithium moles to SEI moles"
+        ],
+        [
+          "Parameter",
+          "Reference temperature [K]"
+        ],
+        [
+          "Parameter",
+          "SEI growth activation energy [J.mol-1]"
+        ],
+        [
+          "Parameter",
+          "SEI lithium interstitial diffusivity [m2.s-1]"
+        ],
+        [
+          "Parameter",
+          "SEI partial molar volume [m3.mol-1]"
+        ],
+        [
+          "Parameter",
+          "SEI resistivity [Ohm.m]"
+        ],
+        [
+          "Parameter",
+          "Separator Bruggeman coefficient (electrolyte)"
+        ],
+        [
+          "Parameter",
+          "Separator thickness [m]"
+        ],
+        [
+          "Parameter",
+          "Typical plated lithium concentration [mol.m-3]"
+        ]
+      ],
+      "submodel_classes": {
+        "external circuit": "pybamm.models.submodels.external_circuit.explicit_control_external_circuit.ExplicitCurrentControl",
+        "discharge and throughput variables": "pybamm.models.submodels.external_circuit.discharge_throughput.DischargeThroughput",
+        "porosity": "pybamm.models.submodels.porosity.reaction_driven_porosity.ReactionDriven",
+        "Negative interface utilisation": "pybamm.models.submodels.interface.interface_utilisation.full_utilisation.Full",
+        "Positive interface utilisation": "pybamm.models.submodels.interface.interface_utilisation.full_utilisation.Full",
+        "negative primaryparticle mechanics": "pybamm.models.submodels.particle_mechanics.crack_propagation.CrackPropagation",
+        "positive primaryparticle mechanics": "pybamm.models.submodels.particle_mechanics.swelling_only.SwellingOnly",
+        "negative primary active material": "pybamm.models.submodels.active_material.loss_active_material.LossActiveMaterial",
+        "positive primary active material": "pybamm.models.submodels.active_material.loss_active_material.LossActiveMaterial",
+        "electrolyte transport efficiency": "pybamm.models.submodels.transport_efficiency.bruggeman.Bruggeman",
+        "electrode transport efficiency": "pybamm.models.submodels.transport_efficiency.bruggeman.Bruggeman",
+        "transverse convection": "pybamm.models.submodels.convection.transverse.no_convection.NoConvection",
+        "through-cell convection": "pybamm.models.submodels.convection.through_cell.no_convection.NoConvection",
+        "negative primary open-circuit potential": "pybamm.models.submodels.interface.open_circuit_potential.single_ocp.SingleOpenCircuitPotential",
+        "positive primary open-circuit potential": "pybamm.models.submodels.interface.open_circuit_potential.single_ocp.SingleOpenCircuitPotential",
+        "negative primary interface": "pybamm.models.submodels.interface.kinetics.butler_volmer.SymmetricButlerVolmer",
+        "positive primary interface": "degradation.joule_mj1_positive_current._PositiveCurrentSymmetricButlerVolmer",
+        "negative primary particle": "pybamm.models.submodels.particle.fickian_diffusion.FickianDiffusion",
+        "negative primary total particle concentration": "pybamm.models.submodels.particle.total_particle_concentration.TotalConcentration",
+        "positive primary particle": "pybamm.models.submodels.particle.fickian_diffusion.FickianDiffusion",
+        "positive primary total particle concentration": "pybamm.models.submodels.particle.total_particle_concentration.TotalConcentration",
+        "negative electrode potential": "pybamm.models.submodels.electrode.ohm.full_ohm.Full",
+        "positive electrode potential": "pybamm.models.submodels.electrode.ohm.full_ohm.Full",
+        "electrolyte diffusion": "pybamm.models.submodels.electrolyte_diffusion.full_diffusion.Full",
+        "electrolyte conductivity": "pybamm.models.submodels.electrolyte_conductivity.full_conductivity.Full",
+        "negative surface potential difference": "pybamm.models.submodels.electrolyte_conductivity.surface_potential_form.explicit_surface_form_conductivity.Explicit",
+        "separator surface potential difference": "pybamm.models.submodels.electrolyte_conductivity.surface_potential_form.explicit_surface_form_conductivity.Explicit",
+        "positive surface potential difference": "pybamm.models.submodels.electrolyte_conductivity.surface_potential_form.explicit_surface_form_conductivity.Explicit",
+        "thermal": "pybamm.models.submodels.thermal.isothermal.Isothermal",
+        "surface temperature": "pybamm.models.submodels.thermal.surface.ambient.Ambient",
+        "current collector": "pybamm.models.submodels.current_collector.homogeneous_current_collector.Uniform",
+        "negative primary sei": "degradation.joule_mj1_wetted_domain.build_joule_mj1_wetted_domain_dfn.<locals>.AccessibleSEIGrowth",
+        "negative primary sei thickness": "pybamm.models.submodels.interface.sei.sei_thickness.SEIThickness",
+        "positive primary sei": "pybamm.models.submodels.interface.sei.no_sei.NoSEI",
+        "positive primary sei thickness": "pybamm.models.submodels.interface.sei.sei_thickness.SEIThickness",
+        "negative primary sei on cracks": "degradation.joule_mj1_wetted_domain.build_joule_mj1_wetted_domain_dfn.<locals>.AccessibleSEIGrowth",
+        "negative primary sei on cracks thickness": "pybamm.models.submodels.interface.sei.sei_thickness.SEIThickness",
+        "positive primary sei on cracks": "pybamm.models.submodels.interface.sei.no_sei.NoSEI",
+        "positive primary sei on cracks thickness": "pybamm.models.submodels.interface.sei.sei_thickness.SEIThickness",
+        "negative primary lithium plating": "degradation.joule_mj1_wetted_domain.build_joule_mj1_wetted_domain_dfn.<locals>.AccessiblePlating",
+        "positive primary lithium plating": "pybamm.models.submodels.interface.lithium_plating.no_plating.NoPlating",
+        "total interface": "pybamm.models.submodels.interface.total_interfacial_current.TotalInterfacialCurrent"
+      },
+      "porosity_expression_sha256": "77933ff19da96f2b3635afc3f4374c2ae94f93592ba0f719c95ec605531461e6",
+      "expression_node_count": 1143
+    },
+    "material": {
+      "state_symbols": {
+        "rhs": [
+          {
+            "name": "Discharge capacity [A.h]",
+            "type": "Variable",
+            "domains": {
+              "primary": [],
+              "secondary": [],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "1.0",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Throughput capacity [A.h]",
+            "type": "Variable",
+            "domains": {
+              "primary": [],
+              "secondary": [],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "1.0",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Negative particle crack length [m]",
+            "type": "Variable",
+            "domains": {
+              "primary": [
+                "negative electrode"
+              ],
+              "secondary": [
+                "current collector"
+              ],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "Negative electrode initial crack length [m]",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Loss of lithium due to loss of active material in negative electrode [mol]",
+            "type": "Variable",
+            "domains": {
+              "primary": [],
+              "secondary": [],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "1.0",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Negative electrode active material volume fraction",
+            "type": "Variable",
+            "domains": {
+              "primary": [
+                "negative electrode"
+              ],
+              "secondary": [
+                "current collector"
+              ],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "1.0",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Loss of lithium due to loss of active material in positive electrode [mol]",
+            "type": "Variable",
+            "domains": {
+              "primary": [],
+              "secondary": [],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "1.0",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Positive electrode active material volume fraction",
+            "type": "Variable",
+            "domains": {
+              "primary": [
+                "positive electrode"
+              ],
+              "secondary": [
+                "current collector"
+              ],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "1.0",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Negative particle concentration [mol.m-3]",
+            "type": "Variable",
+            "domains": {
+              "primary": [
+                "negative particle"
+              ],
+              "secondary": [
+                "negative electrode"
+              ],
+              "tertiary": [
+                "current collector"
+              ],
+              "quaternary": []
+            },
+            "scale": "Maximum concentration in negative electrode [mol.m-3]",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Positive particle concentration [mol.m-3]",
+            "type": "Variable",
+            "domains": {
+              "primary": [
+                "positive particle"
+              ],
+              "secondary": [
+                "positive electrode"
+              ],
+              "tertiary": [
+                "current collector"
+              ],
+              "quaternary": []
+            },
+            "scale": "Maximum concentration in positive electrode [mol.m-3]",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Porosity times concentration [mol.m-3]",
+            "type": "ConcatenationVariable",
+            "domains": {
+              "primary": [
+                "negative electrode",
+                "separator",
+                "positive electrode"
+              ],
+              "secondary": [
+                "current collector"
+              ],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "Initial concentration in electrolyte [mol.m-3]",
+            "reference": "0.0",
+            "children": [
+              {
+                "name": "Negative electrode porosity times concentration [mol.m-3]",
+                "type": "Variable",
+                "domains": {
+                  "primary": [
+                    "negative electrode"
+                  ],
+                  "secondary": [
+                    "current collector"
+                  ],
+                  "tertiary": [],
+                  "quaternary": []
+                },
+                "scale": "Initial concentration in electrolyte [mol.m-3]",
+                "reference": "0.0",
+                "children": []
+              },
+              {
+                "name": "Separator porosity times concentration [mol.m-3]",
+                "type": "Variable",
+                "domains": {
+                  "primary": [
+                    "separator"
+                  ],
+                  "secondary": [
+                    "current collector"
+                  ],
+                  "tertiary": [],
+                  "quaternary": []
+                },
+                "scale": "Initial concentration in electrolyte [mol.m-3]",
+                "reference": "0.0",
+                "children": []
+              },
+              {
+                "name": "Positive electrode porosity times concentration [mol.m-3]",
+                "type": "Variable",
+                "domains": {
+                  "primary": [
+                    "positive electrode"
+                  ],
+                  "secondary": [
+                    "current collector"
+                  ],
+                  "tertiary": [],
+                  "quaternary": []
+                },
+                "scale": "Initial concentration in electrolyte [mol.m-3]",
+                "reference": "0.0",
+                "children": []
+              }
+            ]
+          },
+          {
+            "name": "Negative SEI concentration [mol.m-3]",
+            "type": "Variable",
+            "domains": {
+              "primary": [
+                "negative electrode"
+              ],
+              "secondary": [
+                "current collector"
+              ],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "Initial SEI thickness [m] * 3.0 * yz-average(x-average(Negative electrode active material volume fraction)) / Negative particle radius [m] / SEI partial molar volume [m3.mol-1]",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Negative SEI on cracks concentration [mol.m-3]",
+            "type": "Variable",
+            "domains": {
+              "primary": [
+                "negative electrode"
+              ],
+              "secondary": [
+                "current collector"
+              ],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "Initial SEI thickness [m] * 3.0 * yz-average(x-average(Negative electrode active material volume fraction)) / Negative particle radius [m] / SEI partial molar volume [m3.mol-1]",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Negative lithium plating concentration [mol.m-3]",
+            "type": "Variable",
+            "domains": {
+              "primary": [
+                "negative electrode"
+              ],
+              "secondary": [
+                "current collector"
+              ],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "Typical plated lithium concentration [mol.m-3]",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Negative dead lithium concentration [mol.m-3]",
+            "type": "Variable",
+            "domains": {
+              "primary": [
+                "negative electrode"
+              ],
+              "secondary": [
+                "current collector"
+              ],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "Typical plated lithium concentration [mol.m-3]",
+            "reference": "0.0",
+            "children": []
+          }
+        ],
+        "algebraic": [
+          {
+            "name": "Total negative electrode interfacial current density variable [A.m-2]",
+            "type": "Variable",
+            "domains": {
+              "primary": [
+                "negative electrode"
+              ],
+              "secondary": [
+                "current collector"
+              ],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "1.0",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Negative electrode potential [V]",
+            "type": "Variable",
+            "domains": {
+              "primary": [
+                "negative electrode"
+              ],
+              "secondary": [
+                "current collector"
+              ],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "1.0",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Positive electrode potential [V]",
+            "type": "Variable",
+            "domains": {
+              "primary": [
+                "positive electrode"
+              ],
+              "secondary": [
+                "current collector"
+              ],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "1.0",
+            "reference": "Positive electrode OCP [V] + (Initial temperature [K] - Reference temperature [K]) * Positive electrode OCP entropic change [V.K-1] + 205.0568621937484 * log(1.0 + exp(-5.320847978265381 + -6910.192179565431 * (maximum(-0.10206964287679504, yz-average(x-average(r-average(Initial concentration in positive electrode [mol.m-3]))) / Maximum concentration in positive electrode [mol.m-3])))) + -1416982.3254974664 * (minimum(0.0, 0.10206964287679504 + yz-average(x-average(r-average(Initial concentration in positive electrode [mol.m-3]))) / Maximum concentration in positive electrode [mol.m-3])) - (205.0568621937484 * log(1.0 + exp(-5.320847978265381 + -6910.192179565431 * (maximum(-0.10206964287679504, 1.0 - (yz-average(x-average(r-average(Initial concentration in positive electrode [mol.m-3]))) / Maximum concentration in positive electrode [mol.m-3]))))) + -1416982.3254974664 * (minimum(0.0, 1.102069642876795 - (yz-average(x-average(r-average(Initial concentration in positive electrode [mol.m-3]))) / Maximum concentration in positive electrode [mol.m-3])))) - (Negative electrode OCP [V] + (Initial temperature [K] - Reference temperature [K]) * Negative electrode OCP entropic change [V.K-1] + 205.0568621937484 * log(1.0 + exp(-5.320847978265381 + -6910.192179565431 * (maximum(-0.10206964287679504, yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3])))) + -1416982.3254974664 * (minimum(0.0, 0.10206964287679504 + yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3])) - (205.0568621937484 * log(1.0 + exp(-5.320847978265381 + -6910.192179565431 * (maximum(-0.10206964287679504, 1.0 - (yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3]))))) + -1416982.3254974664 * (minimum(0.0, 1.102069642876795 - (yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3])))))",
+            "children": []
+          },
+          {
+            "name": "Electrolyte potential [V]",
+            "type": "ConcatenationVariable",
+            "domains": {
+              "primary": [
+                "negative electrode",
+                "separator",
+                "positive electrode"
+              ],
+              "secondary": [
+                "current collector"
+              ],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "1.0",
+            "reference": "-Negative electrode OCP [V] + (Initial temperature [K] - Reference temperature [K]) * Negative electrode OCP entropic change [V.K-1] + 205.0568621937484 * log(1.0 + exp(-5.320847978265381 + -6910.192179565431 * (maximum(-0.10206964287679504, yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3])))) + -1416982.3254974664 * (minimum(0.0, 0.10206964287679504 + yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3])) - (205.0568621937484 * log(1.0 + exp(-5.320847978265381 + -6910.192179565431 * (maximum(-0.10206964287679504, 1.0 - (yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3]))))) + -1416982.3254974664 * (minimum(0.0, 1.102069642876795 - (yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3]))))",
+            "children": [
+              {
+                "name": "Negative electrolyte potential [V]",
+                "type": "Variable",
+                "domains": {
+                  "primary": [
+                    "negative electrode"
+                  ],
+                  "secondary": [
+                    "current collector"
+                  ],
+                  "tertiary": [],
+                  "quaternary": []
+                },
+                "scale": "1.0",
+                "reference": "-Negative electrode OCP [V] + (Initial temperature [K] - Reference temperature [K]) * Negative electrode OCP entropic change [V.K-1] + 205.0568621937484 * log(1.0 + exp(-5.320847978265381 + -6910.192179565431 * (maximum(-0.10206964287679504, yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3])))) + -1416982.3254974664 * (minimum(0.0, 0.10206964287679504 + yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3])) - (205.0568621937484 * log(1.0 + exp(-5.320847978265381 + -6910.192179565431 * (maximum(-0.10206964287679504, 1.0 - (yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3]))))) + -1416982.3254974664 * (minimum(0.0, 1.102069642876795 - (yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3]))))",
+                "children": []
+              },
+              {
+                "name": "Separator electrolyte potential [V]",
+                "type": "Variable",
+                "domains": {
+                  "primary": [
+                    "separator"
+                  ],
+                  "secondary": [
+                    "current collector"
+                  ],
+                  "tertiary": [],
+                  "quaternary": []
+                },
+                "scale": "1.0",
+                "reference": "-Negative electrode OCP [V] + (Initial temperature [K] - Reference temperature [K]) * Negative electrode OCP entropic change [V.K-1] + 205.0568621937484 * log(1.0 + exp(-5.320847978265381 + -6910.192179565431 * (maximum(-0.10206964287679504, yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3])))) + -1416982.3254974664 * (minimum(0.0, 0.10206964287679504 + yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3])) - (205.0568621937484 * log(1.0 + exp(-5.320847978265381 + -6910.192179565431 * (maximum(-0.10206964287679504, 1.0 - (yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3]))))) + -1416982.3254974664 * (minimum(0.0, 1.102069642876795 - (yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3]))))",
+                "children": []
+              },
+              {
+                "name": "Positive electrolyte potential [V]",
+                "type": "Variable",
+                "domains": {
+                  "primary": [
+                    "positive electrode"
+                  ],
+                  "secondary": [
+                    "current collector"
+                  ],
+                  "tertiary": [],
+                  "quaternary": []
+                },
+                "scale": "1.0",
+                "reference": "-Negative electrode OCP [V] + (Initial temperature [K] - Reference temperature [K]) * Negative electrode OCP entropic change [V.K-1] + 205.0568621937484 * log(1.0 + exp(-5.320847978265381 + -6910.192179565431 * (maximum(-0.10206964287679504, yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3])))) + -1416982.3254974664 * (minimum(0.0, 0.10206964287679504 + yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3])) - (205.0568621937484 * log(1.0 + exp(-5.320847978265381 + -6910.192179565431 * (maximum(-0.10206964287679504, 1.0 - (yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3]))))) + -1416982.3254974664 * (minimum(0.0, 1.102069642876795 - (yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3]))))",
+                "children": []
+              }
+            ]
+          }
+        ],
+        "initial_conditions": [
+          {
+            "name": "Discharge capacity [A.h]",
+            "type": "Variable",
+            "domains": {
+              "primary": [],
+              "secondary": [],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "1.0",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Throughput capacity [A.h]",
+            "type": "Variable",
+            "domains": {
+              "primary": [],
+              "secondary": [],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "1.0",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Negative particle crack length [m]",
+            "type": "Variable",
+            "domains": {
+              "primary": [
+                "negative electrode"
+              ],
+              "secondary": [
+                "current collector"
+              ],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "Negative electrode initial crack length [m]",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Negative electrode active material volume fraction",
+            "type": "Variable",
+            "domains": {
+              "primary": [
+                "negative electrode"
+              ],
+              "secondary": [
+                "current collector"
+              ],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "1.0",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Loss of lithium due to loss of active material in negative electrode [mol]",
+            "type": "Variable",
+            "domains": {
+              "primary": [],
+              "secondary": [],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "1.0",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Positive electrode active material volume fraction",
+            "type": "Variable",
+            "domains": {
+              "primary": [
+                "positive electrode"
+              ],
+              "secondary": [
+                "current collector"
+              ],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "1.0",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Loss of lithium due to loss of active material in positive electrode [mol]",
+            "type": "Variable",
+            "domains": {
+              "primary": [],
+              "secondary": [],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "1.0",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Total negative electrode interfacial current density variable [A.m-2]",
+            "type": "Variable",
+            "domains": {
+              "primary": [
+                "negative electrode"
+              ],
+              "secondary": [
+                "current collector"
+              ],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "1.0",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Negative particle concentration [mol.m-3]",
+            "type": "Variable",
+            "domains": {
+              "primary": [
+                "negative particle"
+              ],
+              "secondary": [
+                "negative electrode"
+              ],
+              "tertiary": [
+                "current collector"
+              ],
+              "quaternary": []
+            },
+            "scale": "Maximum concentration in negative electrode [mol.m-3]",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Positive particle concentration [mol.m-3]",
+            "type": "Variable",
+            "domains": {
+              "primary": [
+                "positive particle"
+              ],
+              "secondary": [
+                "positive electrode"
+              ],
+              "tertiary": [
+                "current collector"
+              ],
+              "quaternary": []
+            },
+            "scale": "Maximum concentration in positive electrode [mol.m-3]",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Negative electrode potential [V]",
+            "type": "Variable",
+            "domains": {
+              "primary": [
+                "negative electrode"
+              ],
+              "secondary": [
+                "current collector"
+              ],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "1.0",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Positive electrode potential [V]",
+            "type": "Variable",
+            "domains": {
+              "primary": [
+                "positive electrode"
+              ],
+              "secondary": [
+                "current collector"
+              ],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "1.0",
+            "reference": "Positive electrode OCP [V] + (Initial temperature [K] - Reference temperature [K]) * Positive electrode OCP entropic change [V.K-1] + 205.0568621937484 * log(1.0 + exp(-5.320847978265381 + -6910.192179565431 * (maximum(-0.10206964287679504, yz-average(x-average(r-average(Initial concentration in positive electrode [mol.m-3]))) / Maximum concentration in positive electrode [mol.m-3])))) + -1416982.3254974664 * (minimum(0.0, 0.10206964287679504 + yz-average(x-average(r-average(Initial concentration in positive electrode [mol.m-3]))) / Maximum concentration in positive electrode [mol.m-3])) - (205.0568621937484 * log(1.0 + exp(-5.320847978265381 + -6910.192179565431 * (maximum(-0.10206964287679504, 1.0 - (yz-average(x-average(r-average(Initial concentration in positive electrode [mol.m-3]))) / Maximum concentration in positive electrode [mol.m-3]))))) + -1416982.3254974664 * (minimum(0.0, 1.102069642876795 - (yz-average(x-average(r-average(Initial concentration in positive electrode [mol.m-3]))) / Maximum concentration in positive electrode [mol.m-3])))) - (Negative electrode OCP [V] + (Initial temperature [K] - Reference temperature [K]) * Negative electrode OCP entropic change [V.K-1] + 205.0568621937484 * log(1.0 + exp(-5.320847978265381 + -6910.192179565431 * (maximum(-0.10206964287679504, yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3])))) + -1416982.3254974664 * (minimum(0.0, 0.10206964287679504 + yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3])) - (205.0568621937484 * log(1.0 + exp(-5.320847978265381 + -6910.192179565431 * (maximum(-0.10206964287679504, 1.0 - (yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3]))))) + -1416982.3254974664 * (minimum(0.0, 1.102069642876795 - (yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3])))))",
+            "children": []
+          },
+          {
+            "name": "Porosity times concentration [mol.m-3]",
+            "type": "ConcatenationVariable",
+            "domains": {
+              "primary": [
+                "negative electrode",
+                "separator",
+                "positive electrode"
+              ],
+              "secondary": [
+                "current collector"
+              ],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "Initial concentration in electrolyte [mol.m-3]",
+            "reference": "0.0",
+            "children": [
+              {
+                "name": "Negative electrode porosity times concentration [mol.m-3]",
+                "type": "Variable",
+                "domains": {
+                  "primary": [
+                    "negative electrode"
+                  ],
+                  "secondary": [
+                    "current collector"
+                  ],
+                  "tertiary": [],
+                  "quaternary": []
+                },
+                "scale": "Initial concentration in electrolyte [mol.m-3]",
+                "reference": "0.0",
+                "children": []
+              },
+              {
+                "name": "Separator porosity times concentration [mol.m-3]",
+                "type": "Variable",
+                "domains": {
+                  "primary": [
+                    "separator"
+                  ],
+                  "secondary": [
+                    "current collector"
+                  ],
+                  "tertiary": [],
+                  "quaternary": []
+                },
+                "scale": "Initial concentration in electrolyte [mol.m-3]",
+                "reference": "0.0",
+                "children": []
+              },
+              {
+                "name": "Positive electrode porosity times concentration [mol.m-3]",
+                "type": "Variable",
+                "domains": {
+                  "primary": [
+                    "positive electrode"
+                  ],
+                  "secondary": [
+                    "current collector"
+                  ],
+                  "tertiary": [],
+                  "quaternary": []
+                },
+                "scale": "Initial concentration in electrolyte [mol.m-3]",
+                "reference": "0.0",
+                "children": []
+              }
+            ]
+          },
+          {
+            "name": "Electrolyte potential [V]",
+            "type": "ConcatenationVariable",
+            "domains": {
+              "primary": [
+                "negative electrode",
+                "separator",
+                "positive electrode"
+              ],
+              "secondary": [
+                "current collector"
+              ],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "1.0",
+            "reference": "-Negative electrode OCP [V] + (Initial temperature [K] - Reference temperature [K]) * Negative electrode OCP entropic change [V.K-1] + 205.0568621937484 * log(1.0 + exp(-5.320847978265381 + -6910.192179565431 * (maximum(-0.10206964287679504, yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3])))) + -1416982.3254974664 * (minimum(0.0, 0.10206964287679504 + yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3])) - (205.0568621937484 * log(1.0 + exp(-5.320847978265381 + -6910.192179565431 * (maximum(-0.10206964287679504, 1.0 - (yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3]))))) + -1416982.3254974664 * (minimum(0.0, 1.102069642876795 - (yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3]))))",
+            "children": [
+              {
+                "name": "Negative electrolyte potential [V]",
+                "type": "Variable",
+                "domains": {
+                  "primary": [
+                    "negative electrode"
+                  ],
+                  "secondary": [
+                    "current collector"
+                  ],
+                  "tertiary": [],
+                  "quaternary": []
+                },
+                "scale": "1.0",
+                "reference": "-Negative electrode OCP [V] + (Initial temperature [K] - Reference temperature [K]) * Negative electrode OCP entropic change [V.K-1] + 205.0568621937484 * log(1.0 + exp(-5.320847978265381 + -6910.192179565431 * (maximum(-0.10206964287679504, yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3])))) + -1416982.3254974664 * (minimum(0.0, 0.10206964287679504 + yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3])) - (205.0568621937484 * log(1.0 + exp(-5.320847978265381 + -6910.192179565431 * (maximum(-0.10206964287679504, 1.0 - (yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3]))))) + -1416982.3254974664 * (minimum(0.0, 1.102069642876795 - (yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3]))))",
+                "children": []
+              },
+              {
+                "name": "Separator electrolyte potential [V]",
+                "type": "Variable",
+                "domains": {
+                  "primary": [
+                    "separator"
+                  ],
+                  "secondary": [
+                    "current collector"
+                  ],
+                  "tertiary": [],
+                  "quaternary": []
+                },
+                "scale": "1.0",
+                "reference": "-Negative electrode OCP [V] + (Initial temperature [K] - Reference temperature [K]) * Negative electrode OCP entropic change [V.K-1] + 205.0568621937484 * log(1.0 + exp(-5.320847978265381 + -6910.192179565431 * (maximum(-0.10206964287679504, yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3])))) + -1416982.3254974664 * (minimum(0.0, 0.10206964287679504 + yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3])) - (205.0568621937484 * log(1.0 + exp(-5.320847978265381 + -6910.192179565431 * (maximum(-0.10206964287679504, 1.0 - (yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3]))))) + -1416982.3254974664 * (minimum(0.0, 1.102069642876795 - (yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3]))))",
+                "children": []
+              },
+              {
+                "name": "Positive electrolyte potential [V]",
+                "type": "Variable",
+                "domains": {
+                  "primary": [
+                    "positive electrode"
+                  ],
+                  "secondary": [
+                    "current collector"
+                  ],
+                  "tertiary": [],
+                  "quaternary": []
+                },
+                "scale": "1.0",
+                "reference": "-Negative electrode OCP [V] + (Initial temperature [K] - Reference temperature [K]) * Negative electrode OCP entropic change [V.K-1] + 205.0568621937484 * log(1.0 + exp(-5.320847978265381 + -6910.192179565431 * (maximum(-0.10206964287679504, yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3])))) + -1416982.3254974664 * (minimum(0.0, 0.10206964287679504 + yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3])) - (205.0568621937484 * log(1.0 + exp(-5.320847978265381 + -6910.192179565431 * (maximum(-0.10206964287679504, 1.0 - (yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3]))))) + -1416982.3254974664 * (minimum(0.0, 1.102069642876795 - (yz-average(x-average(r-average(Initial concentration in negative electrode [mol.m-3]))) / Maximum concentration in negative electrode [mol.m-3]))))",
+                "children": []
+              }
+            ]
+          },
+          {
+            "name": "Negative SEI concentration [mol.m-3]",
+            "type": "Variable",
+            "domains": {
+              "primary": [
+                "negative electrode"
+              ],
+              "secondary": [
+                "current collector"
+              ],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "Initial SEI thickness [m] * 3.0 * yz-average(x-average(Negative electrode active material volume fraction)) / Negative particle radius [m] / SEI partial molar volume [m3.mol-1]",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Negative SEI on cracks concentration [mol.m-3]",
+            "type": "Variable",
+            "domains": {
+              "primary": [
+                "negative electrode"
+              ],
+              "secondary": [
+                "current collector"
+              ],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "Initial SEI thickness [m] * 3.0 * yz-average(x-average(Negative electrode active material volume fraction)) / Negative particle radius [m] / SEI partial molar volume [m3.mol-1]",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Negative lithium plating concentration [mol.m-3]",
+            "type": "Variable",
+            "domains": {
+              "primary": [
+                "negative electrode"
+              ],
+              "secondary": [
+                "current collector"
+              ],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "Typical plated lithium concentration [mol.m-3]",
+            "reference": "0.0",
+            "children": []
+          },
+          {
+            "name": "Negative dead lithium concentration [mol.m-3]",
+            "type": "Variable",
+            "domains": {
+              "primary": [
+                "negative electrode"
+              ],
+              "secondary": [
+                "current collector"
+              ],
+              "tertiary": [],
+              "quaternary": []
+            },
+            "scale": "Typical plated lithium concentration [mol.m-3]",
+            "reference": "0.0",
+            "children": []
+          }
+        ]
+      },
+      "parameter_keys": [
+        [
+          "FunctionParameter",
+          "Ambient temperature [K]"
+        ],
+        [
+          "FunctionParameter",
+          "Cation transference number"
+        ],
+        [
+          "FunctionParameter",
+          "Current function [A]"
+        ],
+        [
+          "FunctionParameter",
+          "Dead lithium decay rate [s-1]"
+        ],
+        [
+          "FunctionParameter",
+          "Electrolyte conductivity [S.m-1]"
+        ],
+        [
+          "FunctionParameter",
+          "Electrolyte diffusivity [m2.s-1]"
+        ],
+        [
+          "FunctionParameter",
+          "Exchange-current density for plating [A.m-2]"
+        ],
+        [
+          "FunctionParameter",
+          "Exchange-current density for stripping [A.m-2]"
+        ],
+        [
+          "FunctionParameter",
+          "Initial concentration in negative electrode [mol.m-3]"
+        ],
+        [
+          "FunctionParameter",
+          "Initial concentration in positive electrode [mol.m-3]"
+        ],
+        [
+          "FunctionParameter",
+          "Negative electrode LAM constant proportional term [s-1]"
+        ],
+        [
+          "FunctionParameter",
+          "Negative electrode OCP [V]"
+        ],
+        [
+          "FunctionParameter",
+          "Negative electrode OCP entropic change [V.K-1]"
+        ],
+        [
+          "FunctionParameter",
+          "Negative electrode Young's modulus [Pa]"
+        ],
+        [
+          "FunctionParameter",
+          "Negative electrode active material volume fraction"
+        ],
+        [
+          "FunctionParameter",
+          "Negative electrode conductivity [S.m-1]"
+        ],
+        [
+          "FunctionParameter",
+          "Negative electrode cracking rate"
+        ],
+        [
+          "FunctionParameter",
+          "Negative electrode exchange-current density [A.m-2]"
+        ],
+        [
+          "FunctionParameter",
+          "Negative electrode partial molar volume [m3.mol-1]"
+        ],
+        [
+          "FunctionParameter",
+          "Negative electrode porosity"
+        ],
+        [
+          "FunctionParameter",
+          "Negative electrode volume change"
+        ],
+        [
+          "FunctionParameter",
+          "Negative particle diffusivity [m2.s-1]"
+        ],
+        [
+          "FunctionParameter",
+          "Negative particle radius [m]"
+        ],
+        [
+          "FunctionParameter",
+          "Positive electrode LAM constant proportional term [s-1]"
+        ],
+        [
+          "FunctionParameter",
+          "Positive electrode OCP [V]"
+        ],
+        [
+          "FunctionParameter",
+          "Positive electrode OCP entropic change [V.K-1]"
+        ],
+        [
+          "FunctionParameter",
+          "Positive electrode Young's modulus [Pa]"
+        ],
+        [
+          "FunctionParameter",
+          "Positive electrode active material volume fraction"
+        ],
+        [
+          "FunctionParameter",
+          "Positive electrode conductivity [S.m-1]"
+        ],
+        [
+          "FunctionParameter",
+          "Positive electrode exchange-current density [A.m-2]"
+        ],
+        [
+          "FunctionParameter",
+          "Positive electrode partial molar volume [m3.mol-1]"
+        ],
+        [
+          "FunctionParameter",
+          "Positive electrode porosity"
+        ],
+        [
+          "FunctionParameter",
+          "Positive electrode volume change"
+        ],
+        [
+          "FunctionParameter",
+          "Positive particle diffusivity [m2.s-1]"
+        ],
+        [
+          "FunctionParameter",
+          "Positive particle radius [m]"
+        ],
+        [
+          "FunctionParameter",
+          "Separator porosity"
+        ],
+        [
+          "FunctionParameter",
+          "Thermodynamic factor"
+        ],
+        [
+          "InputParameter",
+          "Joule MJ1 accessible electrode domain fraction"
+        ],
+        [
+          "Parameter",
+          "Cell thermal expansion coefficient [m.K-1]"
+        ],
+        [
+          "Parameter",
+          "Electrode height [m]"
+        ],
+        [
+          "Parameter",
+          "Electrode width [m]"
+        ],
+        [
+          "Parameter",
+          "Initial SEI on cracks thickness [m]"
+        ],
+        [
+          "Parameter",
+          "Initial SEI thickness [m]"
+        ],
+        [
+          "Parameter",
+          "Initial concentration in electrolyte [mol.m-3]"
+        ],
+        [
+          "Parameter",
+          "Initial plated lithium concentration [mol.m-3]"
+        ],
+        [
+          "Parameter",
+          "Initial temperature [K]"
+        ],
+        [
+          "Parameter",
+          "Lithium interstitial reference concentration [mol.m-3]"
+        ],
+        [
+          "Parameter",
+          "Lithium metal partial molar volume [m3.mol-1]"
+        ],
+        [
+          "Parameter",
+          "Lithium plating transfer coefficient"
+        ],
+        [
+          "Parameter",
+          "Maximum concentration in negative electrode [mol.m-3]"
+        ],
+        [
+          "Parameter",
+          "Maximum concentration in positive electrode [mol.m-3]"
+        ],
+        [
+          "Parameter",
+          "Negative electrode Bruggeman coefficient (electrode)"
+        ],
+        [
+          "Parameter",
+          "Negative electrode Bruggeman coefficient (electrolyte)"
+        ],
+        [
+          "Parameter",
+          "Negative electrode LAM constant exponential term"
+        ],
+        [
+          "Parameter",
+          "Negative electrode Paris' law constant b"
+        ],
+        [
+          "Parameter",
+          "Negative electrode Paris' law constant m"
+        ],
+        [
+          "Parameter",
+          "Negative electrode Poisson's ratio"
+        ],
+        [
+          "Parameter",
+          "Negative electrode critical stress [Pa]"
+        ],
+        [
+          "Parameter",
+          "Negative electrode initial crack length [m]"
+        ],
+        [
+          "Parameter",
+          "Negative electrode initial crack width [m]"
+        ],
+        [
+          "Parameter",
+          "Negative electrode number of cracks per unit area [m-2]"
+        ],
+        [
+          "Parameter",
+          "Negative electrode reference concentration for free of deformation [mol.m-3]"
+        ],
+        [
+          "Parameter",
+          "Negative electrode thickness [m]"
+        ],
+        [
+          "Parameter",
+          "Nominal cell capacity [A.h]"
+        ],
+        [
+          "Parameter",
+          "Number of cells connected in series to make a battery"
+        ],
+        [
+          "Parameter",
+          "Number of electrodes connected in parallel to make a cell"
+        ],
+        [
+          "Parameter",
+          "Positive electrode Bruggeman coefficient (electrode)"
+        ],
+        [
+          "Parameter",
+          "Positive electrode Bruggeman coefficient (electrolyte)"
+        ],
+        [
+          "Parameter",
+          "Positive electrode LAM constant exponential term"
+        ],
+        [
+          "Parameter",
+          "Positive electrode Poisson's ratio"
+        ],
+        [
+          "Parameter",
+          "Positive electrode critical stress [Pa]"
+        ],
+        [
+          "Parameter",
+          "Positive electrode reference concentration for free of deformation [mol.m-3]"
+        ],
+        [
+          "Parameter",
+          "Positive electrode thickness [m]"
+        ],
+        [
+          "Parameter",
+          "Ratio of lithium moles to SEI moles"
+        ],
+        [
+          "Parameter",
+          "Reference temperature [K]"
+        ],
+        [
+          "Parameter",
+          "SEI growth activation energy [J.mol-1]"
+        ],
+        [
+          "Parameter",
+          "SEI lithium interstitial diffusivity [m2.s-1]"
+        ],
+        [
+          "Parameter",
+          "SEI partial molar volume [m3.mol-1]"
+        ],
+        [
+          "Parameter",
+          "SEI resistivity [Ohm.m]"
+        ],
+        [
+          "Parameter",
+          "Separator Bruggeman coefficient (electrolyte)"
+        ],
+        [
+          "Parameter",
+          "Separator thickness [m]"
+        ],
+        [
+          "Parameter",
+          "Typical plated lithium concentration [mol.m-3]"
+        ]
+      ],
+      "submodel_classes": {
+        "external circuit": "pybamm.models.submodels.external_circuit.explicit_control_external_circuit.ExplicitCurrentControl",
+        "discharge and throughput variables": "pybamm.models.submodels.external_circuit.discharge_throughput.DischargeThroughput",
+        "porosity": "degradation.joule_mj1_porosity.MaterialVolumePorosity",
+        "Negative interface utilisation": "pybamm.models.submodels.interface.interface_utilisation.full_utilisation.Full",
+        "Positive interface utilisation": "pybamm.models.submodels.interface.interface_utilisation.full_utilisation.Full",
+        "negative primaryparticle mechanics": "pybamm.models.submodels.particle_mechanics.crack_propagation.CrackPropagation",
+        "positive primaryparticle mechanics": "pybamm.models.submodels.particle_mechanics.swelling_only.SwellingOnly",
+        "negative primary active material": "pybamm.models.submodels.active_material.loss_active_material.LossActiveMaterial",
+        "positive primary active material": "pybamm.models.submodels.active_material.loss_active_material.LossActiveMaterial",
+        "electrolyte transport efficiency": "pybamm.models.submodels.transport_efficiency.bruggeman.Bruggeman",
+        "electrode transport efficiency": "pybamm.models.submodels.transport_efficiency.bruggeman.Bruggeman",
+        "transverse convection": "pybamm.models.submodels.convection.transverse.no_convection.NoConvection",
+        "through-cell convection": "pybamm.models.submodels.convection.through_cell.no_convection.NoConvection",
+        "negative primary open-circuit potential": "pybamm.models.submodels.interface.open_circuit_potential.single_ocp.SingleOpenCircuitPotential",
+        "positive primary open-circuit potential": "pybamm.models.submodels.interface.open_circuit_potential.single_ocp.SingleOpenCircuitPotential",
+        "negative primary interface": "pybamm.models.submodels.interface.kinetics.butler_volmer.SymmetricButlerVolmer",
+        "positive primary interface": "degradation.joule_mj1_positive_current._PositiveCurrentSymmetricButlerVolmer",
+        "negative primary particle": "pybamm.models.submodels.particle.fickian_diffusion.FickianDiffusion",
+        "negative primary total particle concentration": "pybamm.models.submodels.particle.total_particle_concentration.TotalConcentration",
+        "positive primary particle": "pybamm.models.submodels.particle.fickian_diffusion.FickianDiffusion",
+        "positive primary total particle concentration": "pybamm.models.submodels.particle.total_particle_concentration.TotalConcentration",
+        "negative electrode potential": "pybamm.models.submodels.electrode.ohm.full_ohm.Full",
+        "positive electrode potential": "pybamm.models.submodels.electrode.ohm.full_ohm.Full",
+        "electrolyte diffusion": "pybamm.models.submodels.electrolyte_diffusion.full_diffusion.Full",
+        "electrolyte conductivity": "pybamm.models.submodels.electrolyte_conductivity.full_conductivity.Full",
+        "negative surface potential difference": "pybamm.models.submodels.electrolyte_conductivity.surface_potential_form.explicit_surface_form_conductivity.Explicit",
+        "separator surface potential difference": "pybamm.models.submodels.electrolyte_conductivity.surface_potential_form.explicit_surface_form_conductivity.Explicit",
+        "positive surface potential difference": "pybamm.models.submodels.electrolyte_conductivity.surface_potential_form.explicit_surface_form_conductivity.Explicit",
+        "thermal": "pybamm.models.submodels.thermal.isothermal.Isothermal",
+        "surface temperature": "pybamm.models.submodels.thermal.surface.ambient.Ambient",
+        "current collector": "pybamm.models.submodels.current_collector.homogeneous_current_collector.Uniform",
+        "negative primary sei": "degradation.joule_mj1_wetted_domain.build_joule_mj1_wetted_domain_dfn.<locals>.AccessibleSEIGrowth",
+        "negative primary sei thickness": "pybamm.models.submodels.interface.sei.sei_thickness.SEIThickness",
+        "positive primary sei": "pybamm.models.submodels.interface.sei.no_sei.NoSEI",
+        "positive primary sei thickness": "pybamm.models.submodels.interface.sei.sei_thickness.SEIThickness",
+        "negative primary sei on cracks": "degradation.joule_mj1_wetted_domain.build_joule_mj1_wetted_domain_dfn.<locals>.AccessibleSEIGrowth",
+        "negative primary sei on cracks thickness": "pybamm.models.submodels.interface.sei.sei_thickness.SEIThickness",
+        "positive primary sei on cracks": "pybamm.models.submodels.interface.sei.no_sei.NoSEI",
+        "positive primary sei on cracks thickness": "pybamm.models.submodels.interface.sei.sei_thickness.SEIThickness",
+        "negative primary lithium plating": "degradation.joule_mj1_wetted_domain.build_joule_mj1_wetted_domain_dfn.<locals>.AccessiblePlating",
+        "positive primary lithium plating": "pybamm.models.submodels.interface.lithium_plating.no_plating.NoPlating",
+        "total interface": "pybamm.models.submodels.interface.total_interfacial_current.TotalInterfacialCurrent"
+      },
+      "porosity_expression_sha256": "dd3c74119b950d51a98eceb0a583ec1a5bacaa3e2aa067c7420514cb3d53f9a3",
+      "expression_node_count": 1152
+    }
+  },
+  "operations": {
+    "parameter_processing": 0,
+    "discretisation": 0,
+    "equation_evaluations": 0,
+    "ic_solves": 0,
+    "integrations": 0,
+    "pickle_reads": 0,
+    "training": 0
+  },
+  "limitations": [
+    "unprocessed symbolic graphs only",
+    "no discrete state layout or accepted-state handoff audit",
+    "no numerical or physical acceptance"
+  ]
+}

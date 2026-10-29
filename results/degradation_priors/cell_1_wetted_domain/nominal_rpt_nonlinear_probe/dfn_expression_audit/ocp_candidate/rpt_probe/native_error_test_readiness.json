@@ -3804,7 +3804,7 @@
       "slurm/joule_mj1_7d_porosity_audit.sbatch": "bbfaf0fc3ac0728b0af6d70534d68208a6ec437ec2e7e5f4b1f21c48e1847fda"
     },
     "next_graph_audit": {
-      "execution_approved": true,
+      "execution_approved": false,
       "scope": "2 unparameterized symbolic DFN factories,0parameter processing/discretisation/equation evaluation/IC/integration/state reads/solver construction/training",
       "resource_scope": {
         "partition": "CPUcompute",
@@ -3867,5 +3867,43 @@
       "free_gib": 20975.55078125,
       "actual_dfn_calls": 0
     }
+  },
+  "material_porosity_graph_execution": {
+    "slurm_job_id": "39885",
+    "terminal_state": "COMPLETED0:0",
+    "budget_closed": true,
+    "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39885/terminal_audit.json",
+    "actual_factory_calls": 2,
+    "comparisons": {
+      "state_symbols_match": true,
+      "parameter_keys_match": true,
+      "other_submodel_classes_match": true,
+      "porosity_expression_changed": true
+    },
+    "state_symbol_key_counts": {
+      "native": {
+        "rhs": 14,
+        "algebraic": 4,
+        "initial_conditions": 18
+      },
+      "material": {
+        "rhs": 14,
+        "algebraic": 4,
+        "initial_conditions": 18
+      }
+    },
+    "operations": {
+      "parameter_processing": 0,
+      "discretisation": 0,
+      "equation_evaluations": 0,
+      "ic_solves": 0,
+      "integrations": 0,
+      "pickle_reads": 0,
+      "training": 0
+    },
+    "closure_cli_tests": 76,
+    "execution_sources_kept_frozen": true,
+    "closure_code_change": "Removed closed-gate requirements to erase historical authorization/consumption;execution=false still refuses before runtime/output,consumed budget also refuses if execution toggled true. No new solve or graph call.",
+    "next_phase": "parameterized initial inventory/reference audit needed;not authorized for execution"
   }
 }
