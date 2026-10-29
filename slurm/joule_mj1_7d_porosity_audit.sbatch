@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#SBATCH --job-name=mj1_porosity_graph
+#SBATCH --job-name=mj1_porosity_audit
 #SBATCH --partition=CPUcompute
 #SBATCH --nodelist=c10
 #SBATCH --nodes=1
@@ -26,17 +26,31 @@ export OMP_NUM_THREADS="${SLURM_CPUS_PER_TASK:-4}"
 export OPENBLAS_NUM_THREADS="${SLURM_CPUS_PER_TASK:-4}"
 export MKL_NUM_THREADS="${SLURM_CPUS_PER_TASK:-4}"
 
-if [[ $# -ne 2 ]]; then
-    echo "usage: sbatch slurm/joule_mj1_7d_porosity_audit.sbatch CONFIG OUTPUT_PARENT" >&2
+if [[ $# -ne 2 && $# -ne 3 ]]; then
+    echo "usage: sbatch slurm/joule_mj1_7d_porosity_audit.sbatch CONFIG OUTPUT_PARENT [graph|initial]" >&2
     exit 2
 fi
 if [[ ! "${SLURM_JOB_ID:-}" =~ ^[0-9]+$ ]]; then
-    echo "material-porosity graph audit requires a numeric SLURM_JOB_ID" >&2
+    echo "material-porosity audit requires a numeric SLURM_JOB_ID" >&2
     exit 2
 fi
 
+mode="${3:-graph}"
+case "$mode" in
+    graph)
+        audit_mode="--material-porosity-graph-audit"
+        ;;
+    initial)
+        audit_mode="--material-porosity-initial-audit"
+        ;;
+    *)
+        echo "unsupported material-porosity audit mode: $mode" >&2
+        exit 2
+        ;;
+esac
+
 "${BETABATTERY_PYTHON:-/home/zxsun/miniconda3/envs/pp/bin/python}" -u \
     scripts/joule_mj1_7d_rpt_pilot.py \
-    --material-porosity-graph-audit \
+    "$audit_mode" \
     --config "$1" \
     --output-dir "$2/$SLURM_JOB_ID"

@@ -133,6 +133,130 @@ def material_porosity_graph_authority(*, approved=False):
     return contract, candidate, block
 
 
+def material_porosity_initial_state_authority(*, approved=False):
+    contract = json.loads((module.PROJECT_ROOT
+        / module.POSITIVE_CURRENT_TAIL_CONTRACT).read_text(encoding="utf-8"))
+    candidate = deepcopy(contract["positive_current_candidate"]["material_porosity_candidate"])
+    block = candidate["initial_state_audit"]
+    block["source_code_sha256"] = {
+        relative: module._sha256(module.PROJECT_ROOT / relative)
+        for relative in module.MATERIAL_POROSITY_INITIAL_AUDIT_SOURCE_CODE_FILES
+    }
+    if approved:
+        block.update(
+            execution_approved=True,
+            authorization={
+                "source": "fake initial-state audit regression authorization",
+                "scope": "stubbed parameter builder/solver/audit; no real DFN or solve",
+            },
+            budget_consumed=False,
+        )
+    return contract, candidate, block
+
+
+def _install_material_porosity_initial_audit_fakes(monkeypatch, tmp_path, *, fail=False):
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+    import sys
+
+    from scripts import joule_mj1_7d_pilot as pilot
+    from scripts import joule_mj1_7d_rpt_diagnostic as diagnostic
+    import degradation.joule_mj1_porosity as porosity_module
+
+    contract, candidate_contract, authority = material_porosity_initial_state_authority(
+        approved=True)
+    contract["positive_current_candidate"]["material_porosity_candidate"] = candidate_contract
+    config_path = tmp_path / "approved_initial_audit.json"
+    config_path.write_text(json.dumps(contract), encoding="utf-8")
+    monkeypatch.setattr(module, "_load_material_porosity_initial_state_audit_authority",
+                        lambda path: (contract, candidate_contract, authority))
+    monkeypatch.setattr(module, "_require_material_porosity_graph_audit_job", lambda: None)
+    monkeypatch.setattr(module, "_runtime_versions", lambda: {
+        "pybamm": "26.4.3", "pybammsolvers": "0.6.0"})
+    monkeypatch.setattr(module, "corrected_spatial_averages", nullcontext)
+    monkeypatch.setitem(sys.modules, "pybamm", SimpleNamespace())
+
+    fake_candidate = SimpleNamespace(
+        parameter_values={"parameter": 1}, draw_index=942,
+        seven_d_log10_values=(-18.0, -4.2, -7.0, -10.0, -17.5, -8.5, -24.2),
+        seven_d_role="feasibility_seed", parameter_keys_complete_for_audited_dfn=True,
+    )
+    posterior_sha = authority["inputs_sha256"][
+        "results/SBI_0.1C/parameter_trajectory_cell_1/posterior_draws.npz"]
+    observation_sha = authority["inputs_sha256"][
+        "data/LG_MJ1/observations/cell_1/rpt_100/observation_qv.npy"]
+    monkeypatch.setattr(pilot, "_parameter_candidate", lambda *args, **kwargs: (
+        fake_candidate, {"posterior_sha256": posterior_sha,
+                        "observation_sha256": observation_sha}))
+    monkeypatch.setattr(pilot, "_candidate", lambda *args, **kwargs:
+                        pytest.fail("initial-state audit constructed a Forward"))
+    solver_calls = []
+
+    def make_solver(*args, **kwargs):
+        solver_calls.append((args, kwargs))
+        return object(), {"kind": "IDAKLUSolver", "versions": {
+            "pybamm": "26.4.3", "pybammsolvers": "0.6.0"}}
+
+    monkeypatch.setattr(diagnostic, "_make_solver", make_solver)
+    audit_calls = []
+
+    def fake_audit(**kwargs):
+        audit_calls.append(kwargs)
+        events = []
+        for index, variant in enumerate(("native", "material"), start=1):
+            events.extend([
+                {"event": "model_build_started", "variant": variant, "factory_attempt": index},
+                {"event": "model_build_completed", "variant": variant, "completed_models": index},
+                {"event": "initial_evaluation_started", "variant": variant, "evaluation_attempt": index},
+                {"event": "initial_evaluation_completed", "variant": variant,
+                 "completed_evaluations": index},
+            ])
+        kwargs["publish_progress"](events[0])
+        if fail:
+            raise RuntimeError("fake initial-state evaluator failed")
+        for event in events[1:]:
+            kwargs["publish_progress"](event)
+
+        def initial_state():
+            return {
+                "solid_lithium_mol": {
+                    "negative_particles_mol": 1.0, "positive_particles_mol": 1.0,
+                    "planar_sei_mol": 1.0, "crack_sei_mol": 1.0,
+                    "plated_mol": 1.0, "dead_mol": 1.0,
+                },
+                "electrolyte_lithium_mol": 1.0,
+                "accessible_pore_volume_m3": 1.0,
+                "fraction": 1.0, "ode_or_algebraic_solver_executed": False,
+            }
+
+        boundary = {
+            "electrolyte_lithium_delta_mol": 0.0, "pore_volume_delta_m3": 0.0,
+            "amount_tolerance_mol": authority["amount_tolerance_mol"],
+            "volume_tolerance_m3": authority["volume_tolerance_m3"],
+            "original_boundary_gate_passed": True,
+        }
+        return {
+            "factory_calls": 2, "initial_evaluations": 2, "simulation_builds": 2,
+            "standard_parameter_audit_dfns_included": False,
+            "models": {name: {"initial_state": initial_state(),
+                              "boundary_comparison": boundary}
+                       for name in ("native", "material")},
+            "differences": {"material_minus_native": {
+                "solid_lithium_mol": {name: 0.0 for name in initial_state()["solid_lithium_mol"]},
+                "electrolyte_lithium_mol": 0.0, "accessible_pore_volume_m3": 0.0,
+            }},
+            "operations": {"ic_solves": 0, "integrations": 0,
+                           "pickle_reads": 0, "training": 0},
+        }
+
+    monkeypatch.setattr(porosity_module, "audit_material_volume_porosity_initial_state",
+                        fake_audit)
+    for key, value in {"SLURM_JOB_ID": "123", "SLURM_JOB_PARTITION": "CPUcompute",
+                       "SLURM_CPUS_PER_TASK": "4", "SLURMD_NODENAME": "c10"}.items():
+        monkeypatch.setenv(key, value)
+    return config_path, candidate_contract, authority, fake_candidate, solver_calls, audit_calls
+
+
 def test_tail_contract_binds_sources_and_39393_is_closed_accepted_eligibility_only():
     tail = current_source_hashes(tail_contract(approved=True))
     loaded = module._load_positive_current_tail_inputs(tail)
@@ -436,6 +560,9 @@ def test_to_rpt200_json_gate_checks_sidecars_without_reading_pickle_bytes(monkey
     block["source_code_sha256"][
         "src/degradation/joule_mj1_wetted_domain.py"] = historical_sources[
             "src/degradation/joule_mj1_wetted_domain.py"]
+    block["source_code_sha256"][
+        "scripts/joule_mj1_7d_pilot.py"] = historical_sources[
+            "scripts/joule_mj1_7d_pilot.py"]
     tail = contract_value["positive_current_candidate"]["rpt_tail"]
     loaded = {"domain": {"amount_tolerance_mol": 2e-9}}
     original_sha256 = module._sha256
@@ -836,6 +963,9 @@ def test_post_rpt_m101_source_metadata_uses_json_only_completed_tail_gate(monkey
     block["source_code_sha256"][
         "src/degradation/joule_mj1_wetted_domain.py"] = historical_sources[
             "src/degradation/joule_mj1_wetted_domain.py"]
+    block["source_code_sha256"][
+        "scripts/joule_mj1_7d_pilot.py"] = historical_sources[
+            "scripts/joule_mj1_7d_pilot.py"]
     loaded = module._load_post_rpt_m101_inputs(tail)
     evidence = module._load_post_rpt_m101_source_metadata(block, tail, loaded)
 
@@ -1759,6 +1889,8 @@ def test_material_porosity_graph_audit_has_a_separate_slurm_entry():
     assert "slurm_logs/%x-%j.out" in script
     assert "Miniforge/3" in script
     assert "--material-porosity-graph-audit" in script
+    assert "--material-porosity-initial-audit" in script
+    assert "[graph|initial]" in script
 
 
 def test_material_porosity_graph_audit_retains_consumed_authorization_but_denies_execution():
@@ -1770,3 +1902,113 @@ def test_material_porosity_graph_audit_retains_consumed_authorization_but_denies
     authority['execution_approved'] = True
     with pytest.raises(ValueError, match='budget is consumed'):
         module._validate_material_porosity_graph_audit_authority(candidate, authority)
+
+
+def test_material_porosity_initial_audit_default_gate_stops_before_output_or_inputs(
+    tmp_path, monkeypatch,
+):
+    contract, candidate, authority = material_porosity_initial_state_authority()
+    config_path = tmp_path / "unapproved_initial_audit.json"
+    contract["positive_current_candidate"]["material_porosity_candidate"] = candidate
+    config_path.write_text(json.dumps(contract), encoding="utf-8")
+    monkeypatch.setattr(module, "_load_material_porosity_initial_state_audit_authority",
+                        lambda path: (contract, candidate, authority))
+    monkeypatch.setattr(module, "_require_material_porosity_graph_audit_job",
+                        lambda: pytest.fail("compute gate checked before approval"))
+    monkeypatch.setattr(module, "_load_material_porosity_initial_state_audit_inputs",
+                        lambda *a: pytest.fail("inputs read before approval"))
+    monkeypatch.setattr(module, "_runtime_versions",
+                        lambda: pytest.fail("runtime inspected before approval"))
+    output = tmp_path / "initial-not-created"
+    with pytest.raises(ValueError, match="execution_approved"):
+        module.main([
+            "--material-porosity-initial-audit", "--config", str(config_path),
+            "--output-dir", str(output),
+        ])
+    assert not output.exists()
+
+
+def test_7d_pilot_parameter_candidate_split_keeps_forward_only_in_full_entry(monkeypatch):
+    from types import SimpleNamespace
+    import sys
+
+    from scripts import joule_mj1_7d_pilot as pilot
+
+    config = json.loads((module.PROJECT_ROOT
+        / "configs/joule_mj1_7d_plating_scale_0p00001.json").read_text(encoding="utf-8"))
+    candidate = SimpleNamespace(parameter_keys_complete_for_audited_dfn=True,
+                                parameter_values={"p": 1})
+    bundle = {"posterior_sha256": "posterior", "observation_sha256": "observation"}
+    monkeypatch.setattr(pilot, "_parameter_candidate", lambda *args: (candidate, bundle))
+    solver = object()
+    solver_kwargs = []
+    monkeypatch.setitem(sys.modules, "pybamm", SimpleNamespace(
+        CasadiSolver=lambda **kwargs: solver_kwargs.append(kwargs) or solver))
+    forward_kwargs = []
+    monkeypatch.setattr(pilot, "JouleMj1SevenDForward",
+                        lambda **kwargs: forward_kwargs.append(kwargs) or "forward")
+
+    result = pilot._candidate(config, None, None)
+    assert result == (candidate, "forward", bundle)
+    assert solver_kwargs == [{"mode": "safe", "rtol": config["solver"]["rtol"],
+                              "atol": config["solver"]["atol"]}]
+    assert forward_kwargs[0]["full_parameter_values"] == {"p": 1}
+    assert forward_kwargs[0]["solver"] is solver
+
+
+def test_material_porosity_initial_audit_uses_only_fake_parameter_and_state_helpers(
+    tmp_path, monkeypatch,
+):
+    config_path, _, _, _, solver_calls, audit_calls = _install_material_porosity_initial_audit_fakes(
+        monkeypatch, tmp_path)
+    output = tmp_path / "initial-audit-output"
+    result = module.main([
+        "--material-porosity-initial-audit", "--config", str(config_path),
+        "--output-dir", str(output),
+    ])
+    summary = json.loads((output / "summary.json").read_text(encoding="utf-8"))
+    manifest = json.loads((output / "source_manifest.json").read_text(encoding="utf-8"))
+    report = json.loads((output / "initial_state_audit.json").read_text(encoding="utf-8"))
+    assert result == 0
+    assert len(solver_calls) == len(audit_calls) == 1
+    assert summary["status"] == "completed"
+    assert summary["actual_counters"] == {
+        "standard_parameter_audit_dfns": 1,
+        "wetted_factory_calls_started": 2,
+        "solver_constructions": 1,
+        "simulation_builds": 2,
+        "initial_evaluation_passes_completed": 2,
+        "total_dfn_factory_calls": 3,
+    }
+    assert summary["old_boundary_comparison_used_as_acceptance"] is False
+    assert summary["continuation_state_emitted"] is False
+    assert report["factory_calls"] == report["initial_evaluations"] == 2
+    assert manifest["actual_counters"] == summary["actual_counters"]
+    assert not list(output.glob("*_state.pkl"))
+    assert not (output / "trajectories.npz").exists()
+
+
+def test_material_porosity_initial_audit_preserves_first_failure_and_progress(
+    tmp_path, monkeypatch,
+):
+    config_path, _, _, _, solver_calls, audit_calls = _install_material_porosity_initial_audit_fakes(
+        monkeypatch, tmp_path, fail=True)
+    output = tmp_path / "initial-audit-failure"
+    result = module.main([
+        "--material-porosity-initial-audit", "--config", str(config_path),
+        "--output-dir", str(output),
+    ])
+    summary = json.loads((output / "summary.json").read_text(encoding="utf-8"))
+    manifest = json.loads((output / "source_manifest.json").read_text(encoding="utf-8"))
+    assert result == 1
+    assert len(solver_calls) == len(audit_calls) == 1
+    assert summary["status"] == "execution_error"
+    assert summary["failure_message"] == "RuntimeError: fake initial-state evaluator failed"
+    assert "fake initial-state evaluator failed" in summary["failure_traceback"]
+    assert summary["progress_events"] == [{
+        "event": "model_build_started", "variant": "native", "factory_attempt": 1,
+    }]
+    assert summary["actual_counters"]["wetted_factory_calls_started"] == 1
+    assert summary["actual_counters"]["total_dfn_factory_calls"] == 2
+    assert manifest["progress_events"] == summary["progress_events"]
+    assert not (output / "initial_state_audit.json").exists()

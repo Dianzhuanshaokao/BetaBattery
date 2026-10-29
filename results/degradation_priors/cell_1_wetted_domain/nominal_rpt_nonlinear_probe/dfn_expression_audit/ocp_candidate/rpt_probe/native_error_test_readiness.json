@@ -3905,5 +3905,99 @@
     "execution_sources_kept_frozen": true,
     "closure_code_change": "Removed closed-gate requirements to erase historical authorization/consumption;execution=false still refuses before runtime/output,consumed budget also refuses if execution toggled true. No new solve or graph call.",
     "next_phase": "parameterized initial inventory/reference audit needed;not authorized for execution"
+  },
+  "material_porosity_initial_state_audit_development": {
+    "status": "prepared_execution_not_approved",
+    "component_commit": "d56bb9a",
+    "entry": "scripts/joule_mj1_7d_rpt_pilot.py --material-porosity-initial-audit",
+    "slurm_entry": "slurm/joule_mj1_7d_porosity_audit.sbatch CONFIG OUTPUT_PARENT initial",
+    "source_graph_job": "39885",
+    "scope": "Same original RPT100 draw942,7Dmode,hidden/reservoir anchor and grid;no old accepted state. One standardDFN parameter-key audit,two wettedDFN factories,one publicIDAKLU construction including existing root object(no call),two Simulation.build and per-model initial inventory evaluation passes. Compare original boundary without repairing states.",
+    "execution_approved": false,
+    "source_code_sha256": {
+      "src/degradation/joule_mj1_porosity.py": "0940177aba7d9505050ac98c35b8e4dc68ed932846b9efdcbbf2fcdb5a0b4c2a",
+      "src/degradation/joule_mj1_wetted_domain.py": "ab5e2debc4f8214f8d50d405b9e76b59dea20886e83ba6eeed36e7dd3a533658",
+      "src/degradation/joule_mj1_wetted_domain_forward.py": "d96645e4a792b58a306d556c0f0853825f877fedf7a8bf15b9133d872ea3ee27",
+      "src/degradation/joule_mj1_7d_forward.py": "0d19b08f8f1bf7d22b3b95c28ff75f3c5da16bc7eab5df83a1918476a7508965",
+      "src/degradation/joule_mj1_7d_fixed_parameters.py": "f499bb41b4c40f63425a64ccf632dd4ef2bfeb7cb2d90a32cbb63e2c8e65e6e4",
+      "src/degradation/joule_mj1_11d_input.py": "cd59f0adf5baa0db4065b02b16190fd600677fe5a108535ecfefde3a6b38ef46",
+      "src/degradation/joule_mj1_spatial_average.py": "98974e4f34d80d6a7c0a1f861b69c847123b5fb5374fcbf46dcfd199b24a4336",
+      "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
+      "src/degradation/li2025_7d_parameters.py": "6d0632297fb11bf78b73b9ddfc4855fadb9f33fd4c2ab7809480a576f190bae6",
+      "src/degradation/joule_mj1_dryout_bridge.py": "1e843d850729d6bd7096b81c3318537dc451d9fde4e3d8252c5a9532d7260ecb",
+      "configs/cell_specs/lg_mj1_spec.py": "4050711abdc0eb02070724551bfe65c72e0468b01c6e60bd84386a21ece49e4e",
+      "scripts/joule_mj1_7d_rpt_pilot.py": "d0b5ae18130726618ccdb76b2e87ab92ebf033e3a23873eb689c45440e52a526",
+      "scripts/joule_mj1_7d_pilot.py": "1c0cadaf53d1a3ba13b90fbb57c849f5a53a1ebbb5c9486adcea45f622b513ac",
+      "slurm/joule_mj1_7d_porosity_audit.sbatch": "bdb46720d6c7242fcc1179b26538c771d6924ff790455e80c2fb2d265b9d5ccb",
+      "scripts/joule_mj1_7d_rpt_diagnostic.py": "7d5b52f2e69a35ac1838e6ccc4a686e2f416db2ed58cce279185c04bba170942"
+    },
+    "inputs_sha256": {
+      "configs/joule_mj1_7d_plating_scale_0p00001.json": "d279b45344067768b90e3e9798b4539a8712963039da146125a6c891e8a1f396",
+      "configs/joule_mj1_7d_wetted_domain_pilot.json": "b24b3e30bba3bb2e17b7886fd345c9efccba0f70d2bb8cab74cbdebde4982ee2",
+      "configs/mj1_li2025_7d_informative_prior.json": "f18fd74d564aa27d0e9d28c75cbc87596f7792564404983d81d8bd2193356d6d",
+      "configs/joule_mj1_7d_rpt_derivative_context.json": "f291dcd0130d5d440a597765cd4ea09d38659edfac7ba138f897c258aa81d56c",
+      "results/SBI_0.1C/parameter_trajectory_cell_1/posterior_draws.npz": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
+      "data/LG_MJ1/observations/cell_1/rpt_100/observation_qv.npy": "9b3e7e04f8c5a8843bb9776dddf39086d15cc7fa8a0f9b65b8fcef033327eb1a",
+      "results/degradation_priors/joule_mj1_7d_transfer_audit.json": "993c9d157debca2f86def75107c5d55e32ca66cf529c812151e102a24dd44a58"
+    },
+    "actual_c10_preflight": {
+      "pybamm": "26.4.3",
+      "pybammsolvers": "0.6.0",
+      "source_sha_matched": 15,
+      "input_sha_matched": 7,
+      "graph_report_sha_matched": true,
+      "actual_new_dfn_or_solver_calls": 0,
+      "parameter_processing_or_numeric_state_evaluation": 0
+    },
+    "verification": {
+      "latest_initial_component_fake_tests": 4,
+      "cli_cases": 80,
+      "cli_evidence": "Full fake CLI run78 passed/2 failed because historical metadata fixtures substituted current pilot SHA;restore frozen historical SHA only in those2 fixtures,then2 passed. Other78 unchanged. No production adaptation whitelist or historical contract changed.",
+      "python_syntax": "passed",
+      "slurm_bash_syntax": "passed",
+      "real_unapproved_cli": "execution_approved refusal before output/input/model",
+      "output_created": false,
+      "environment_correction": "Worker first used system Python and collection lacked cloudpickle;reran its checks with registered pp environment successfully.",
+      "documentation_layout_tests": 3,
+      "local_document_link_paths_checked": 324,
+      "missing_link_paths": 0,
+      "diff_check": "passed"
+    },
+    "future_budget_scope": {
+      "total_dfn_factory_calls": 3,
+      "maximum_standard_parameter_audit_factories": 1,
+      "maximum_wetted_factory_calls": 2,
+      "solver_constructions": 1,
+      "simulation_builds": 2,
+      "initial_evaluations": 2,
+      "ic_solves": 0,
+      "integrations": 0,
+      "pickle_reads": 0,
+      "training": 0,
+      "resource_scope": {
+        "partition": "CPUcompute",
+        "node": "c10",
+        "cpus_per_task": 4,
+        "time_limit": "01:00:00",
+        "requeue": false
+      }
+    },
+    "limitations": [
+      "No actual initial-state inventory evaluation performed during preparation",
+      "Two audit passes are not two scalar evaluate calls;each reads the registered initial expressions",
+      "Only total pore/liquid Li boundary differences;not local porosity,algebraic consistency or physical acceptance",
+      "No old checkpoint compatibility,no continuation emission,no posterior training"
+    ],
+    "retention": {
+      "modified_active_files": {
+        "scripts/joule_mj1_7d_pilot.py": 11846,
+        "scripts/joule_mj1_7d_rpt_pilot.py": 175996,
+        "src/degradation/joule_mj1_porosity.py": 17366,
+        "slurm/joule_mj1_7d_porosity_audit.sbatch": 1473,
+        "tests/test_joule_mj1_porosity.py": 20841,
+        "tests/test_joule_mj1_7d_rpt_pilot.py": 97835
+      },
+      "decision": "retain active component,shared parameter assembly,thin CLI,tests and single authority contract;no new scratch directory or state arrays;no deletion of prior runs"
+    }
   }
 }

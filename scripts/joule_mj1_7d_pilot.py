@@ -42,15 +42,11 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _candidate(
+def _parameter_candidate(
     config: dict,
     data_root: Path | None,
     results_root: Path | None,
-    *,
-    electrolyte_wetting_fraction: float | None = None,
-    electrolyte_reaction_area_feedback: bool = False,
 ):
-    import pybamm
     from pybamm.input.parameters.lithium_ion.OKane2022 import graphite_volume_change_Ai2020
 
     if (
@@ -95,6 +91,20 @@ def _candidate(
         plating_state_scale_mol_m3=config.get("plating_state_scale_mol_m3", 1000.0),
         function_overrides={"Negative electrode volume change": function},
     )
+    return candidate, bundle
+
+
+def _candidate(
+    config: dict,
+    data_root: Path | None,
+    results_root: Path | None,
+    *,
+    electrolyte_wetting_fraction: float | None = None,
+    electrolyte_reaction_area_feedback: bool = False,
+):
+    import pybamm
+
+    candidate, bundle = _parameter_candidate(config, data_root, results_root)
     if not candidate.parameter_keys_complete_for_audited_dfn:
         raise ValueError(f"DFN parameter keys remain missing: {candidate.missing_model_keys}")
     solver_config = config["solver"]

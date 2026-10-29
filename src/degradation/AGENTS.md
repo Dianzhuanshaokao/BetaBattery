@@ -174,3 +174,5 @@ PyBaMM `y_slices` 可同时包含拼接父变量及分区子变量的合法别�
 `joule_mj1_volume_observation`只向既有单相未处理模型注册只读输出，按实际primary phase参数和先乘后平均的域积分拆分膜/金属占据体积与a_k/a_typ；不改模型方程、初态、参数或接受门。forward的`volume_diagnostic=False`默认不调用它；显式候选只在同一成功批次解上提取端点，并在原物理/体积门前保留数据。原SolverError路径保留原状态/traceback，不用缺少诊断替换失败。组件/替身验证不代表实际模型图或数值验收；该候选随后获独立单批两步方法/执行批准，39872已完成观测后因原体积门拒绝而关闭预算，execution=false。分解解释当前模型/账差异，不作物理正确性或候选修正验收；任何新本构/账定义仍需科学确认。
 
 `joule_mj1_porosity.py::MaterialVolumePorosity`为默认关闭的物质体积孔隙率候选，仅通过wetted factory的`material_volume_porosity_candidate=True`替换未构建的原ReactionDriven子模型。单相/单粒径/full-cell/26.4.3限定；固定`a_typ*L_SEI0`初始层参考，金属用`V_Li*(c_plated+c_dead)`，裂纹项先乘后平均。原独立外账/参数/prior/solver/门保持，本构与反馈改变。`audit_material_volume_porosity_graphs`只供独立执行门后各构造一次两种未参数化图，比较符号坐标/参数名/其他子模型类与孔隙表达式，不处理参数、离散、评价方程或读取状态；组件检查不证明实际图、离散坐标、交接兼容或物理正确性。方法批准仅代码/组件，后续独立39885已完成两次未参数化图构造并关闭预算；参数化/离散化/状态交接或求解仍须独立预算。
+
+`audit_material_volume_porosity_initial_state`复用两次wetted factory、原显式dead-Li接线和`evaluate_wetted_initial_state`；保留原参数/solver/网格/boundary，比较两模型初始六池固体Li、液相Li与总孔体积。两个原边界门只作描述，失败也不修状态、接受旧态或输出续接态；作用域覆盖构造/处理/离散/评价的空间平均修复。新实际执行须独立预算；当前仅替身证据，不覆盖局部孔隙率、代数一致性或物理验收。

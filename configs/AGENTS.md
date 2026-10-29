@@ -227,3 +227,5 @@ M101独立39681已COMPLETED并关闭预算，当前authorization保留作历史�
 `positive_current_candidate.rpt_volume_context`是39864后同批体积分解的候选合同：从其batch17接受态仅重做batch18两步，输出同图起止分项；用户随后独立批准一次c10/4CPU/24h/no-requeue单批两步诊断，该次39872已完成两步观测并在原体积门FAILED关闭，当前execution=false并登记budget_consumed；方法授权历史保留，新的实际状态读取、DFN或求解须另批。原39864合同与失败保持关闭，不借本候选修改计量方法或原门。
 
 `positive_current_candidate.material_porosity_candidate`登记用户批准的隔离物质体积孔隙率方法/组件开发，默认candidate false，原模型参照与独立账/门保持，不假定旧checkpoint兼容。其`graph_audit`只准备两次未参数化DFN图构造，绑定39872小报告与7份源码SHA，用户call_5529813d57964af98c311785eb9749d9批准的一次两图预算已由39885 COMPLETED消费关闭，当前execution=false且保留授权/消费记录；0参数处理/离散化/方程评价/IC/积分/pickle/训练。独立入口`--material-porosity-graph-audit`和`slurm/joule_mj1_7d_porosity_audit.sbatch`为CPUcompute/c10/4CPU/1h/no-requeue，不复用关闭预算。图检查即使通过也不放行参数化/离散交接或积分。
+
+同一候选的`initial_state_audit`是关闭的同锚点初态静态对照提案：直接冻结15源码/7输入及39885图报告；只拟复用原draw942/7D mode/隐态/储液/网格，1次标准参数键DFN+2次wetted工厂、1公共IDAKLU主对象（含既有root对象但不调用）、两套参数处理/离散化/初态库存评价，0IC/积分/pickle/训练。差异只报告，不修状态或放行旧态。入口`--material-porosity-initial-audit`与现有porosity Slurm的显式initial mode复用；组件/替身通过不授权新执行。

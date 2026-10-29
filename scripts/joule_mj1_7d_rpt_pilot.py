@@ -138,6 +138,61 @@ MATERIAL_POROSITY_GRAPH_AUDIT_OPERATIONS = {
     "parameter_processing", "discretisation", "equation_evaluations",
     "ic_solves", "integrations", "pickle_reads", "training",
 }
+MATERIAL_POROSITY_INITIAL_AUDIT_SOURCE_CODE_FILES = {
+    "src/degradation/joule_mj1_porosity.py",
+    "src/degradation/joule_mj1_wetted_domain.py",
+    "src/degradation/joule_mj1_wetted_domain_forward.py",
+    "src/degradation/joule_mj1_7d_forward.py",
+    "src/degradation/joule_mj1_7d_fixed_parameters.py",
+    "src/degradation/joule_mj1_11d_input.py",
+    "src/degradation/joule_mj1_spatial_average.py",
+    "src/degradation/joule_mj1_positive_current.py",
+    "src/degradation/li2025_7d_parameters.py",
+    "src/degradation/joule_mj1_dryout_bridge.py",
+    "configs/cell_specs/lg_mj1_spec.py",
+    "scripts/joule_mj1_7d_rpt_diagnostic.py",
+    "scripts/joule_mj1_7d_rpt_pilot.py",
+    "scripts/joule_mj1_7d_pilot.py",
+    "slurm/joule_mj1_7d_porosity_audit.sbatch",
+}
+MATERIAL_POROSITY_INITIAL_AUDIT_INPUT_PATHS = {
+    "configs/joule_mj1_7d_plating_scale_0p00001.json",
+    "configs/joule_mj1_7d_wetted_domain_pilot.json",
+    "configs/mj1_li2025_7d_informative_prior.json",
+    "configs/joule_mj1_7d_rpt_derivative_context.json",
+    "results/SBI_0.1C/parameter_trajectory_cell_1/posterior_draws.npz",
+    "data/LG_MJ1/observations/cell_1/rpt_100/observation_qv.npy",
+    "results/degradation_priors/joule_mj1_7d_transfer_audit.json",
+}
+MATERIAL_POROSITY_INITIAL_AUDIT_SOURCE_GRAPH_RUN = (
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/"
+    "dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39885"
+)
+MATERIAL_POROSITY_INITIAL_AUDIT_SOURCE_GRAPH_SHA256 = (
+    "65f4d5e1773a5227155c8440a9054fb05b4ef054e24f815c9fc18b5cc1869c84"
+)
+MATERIAL_POROSITY_INITIAL_AUDIT_SCOPE = {
+    "draw_index": 942,
+    "amount_tolerance_mol": 2e-9,
+    "volume_tolerance_m3": 1e-11,
+    "resource_scope": {
+        "partition": "CPUcompute", "node": "c10", "cpus_per_task": 4,
+        "time_limit": "01:00:00", "requeue": False,
+    },
+    "source_graph_run": MATERIAL_POROSITY_INITIAL_AUDIT_SOURCE_GRAPH_RUN,
+    "source_graph_report": MATERIAL_POROSITY_INITIAL_AUDIT_SOURCE_GRAPH_RUN + "/graph_audit.json",
+    "source_graph_report_sha256": MATERIAL_POROSITY_INITIAL_AUDIT_SOURCE_GRAPH_SHA256,
+    "total_dfn_factory_calls": 3,
+    "maximum_standard_parameter_audit_factories": 1,
+    "maximum_wetted_factory_calls": 2,
+    "solver_constructions": 1,
+    "simulation_builds": 2,
+    "initial_evaluations": 2,
+    "ic_solves": 0,
+    "integrations": 0,
+    "pickle_reads": 0,
+    "training": 0,
+}
 TO_RPT200_METHOD_AUTHORIZATION_SOURCE = (
     "Explicit user approval call_f058d95f7b724dff844ce0d434f0eefb, 2026-10-29 Asia/Shanghai"
 )
@@ -276,6 +331,78 @@ def _load_material_porosity_graph_audit_authority(path):
     if not isinstance(candidate, dict) or not isinstance(candidate.get("graph_audit"), dict):
         raise ValueError("registered material-porosity graph audit contract is missing")
     return contract, candidate, candidate["graph_audit"]
+
+
+def _load_material_porosity_initial_state_audit_authority(path):
+    path = path.resolve()
+    if path != (PROJECT_ROOT / POSITIVE_CURRENT_TAIL_CONTRACT).resolve():
+        raise ValueError(
+            "material-porosity initial-state audit --config must be the authoritative native-error-test contract"
+        )
+    contract = json.loads(path.read_text(encoding="utf-8"))
+    candidate = contract.get("positive_current_candidate", {}).get(
+        "material_porosity_candidate")
+    if not isinstance(candidate, dict) or not isinstance(candidate.get("initial_state_audit"), dict):
+        raise ValueError("registered material-porosity initial-state audit contract is missing")
+    return contract, candidate, candidate["initial_state_audit"]
+
+
+def _validate_material_porosity_initial_state_audit_authority(candidate, block):
+    """Require the separate gate and the exact registered inputs/scope."""
+    if (not isinstance(candidate, dict) or candidate.get("method_approved") is not True
+            or candidate.get("candidate_default_enabled") is not False
+            or candidate.get("candidate_formula") != (
+                "epsilon_init-(a_k*L_SEI-a_typ*L_SEI0)-a_k*L_cr*(roughness-1)-"
+                "V_Li*(c_plated+c_dead)")
+            or candidate.get("native_reference_retained") is not True
+            or candidate.get("external_ledger_or_physical_gates_changed") is not False
+            or candidate.get("old_checkpoint_compatibility_assumed") is not False):
+        raise ValueError("material-porosity candidate is not the approved default-off candidate")
+    method = candidate.get("method_authorization")
+    if (not isinstance(method, dict) or not method.get("source") or not method.get("scope")):
+        raise ValueError("material-porosity candidate method authorization is missing")
+    fields = {
+        "purpose", "execution_approved", "authorization", "budget_consumed",
+        "source_graph_run", "source_graph_report", "source_graph_report_sha256",
+        "source_code_sha256", "inputs_sha256", "draw_index", "amount_tolerance_mol",
+        "volume_tolerance_m3", "resource_scope", "total_dfn_factory_calls",
+        "maximum_standard_parameter_audit_factories", "maximum_wetted_factory_calls",
+        "solver_constructions", "simulation_builds", "initial_evaluations",
+        "ic_solves", "integrations", "pickle_reads", "training",
+    }
+    if not isinstance(block, dict) or set(block) != fields:
+        raise ValueError("material-porosity initial-state audit contract fields differ")
+    if block.get("purpose") != "cell_1_material_porosity_initial_state_audit":
+        raise ValueError("material-porosity initial-state audit purpose differs")
+    if block.get("execution_approved") is not True:
+        raise ValueError("material-porosity initial-state audit execution_approved requires separate authorization")
+    if block.get("budget_consumed") is not False:
+        raise ValueError("material-porosity initial-state audit budget is consumed")
+    authorization = block.get("authorization")
+    if (not isinstance(authorization, dict) or not authorization.get("source")
+            or not authorization.get("scope")):
+        raise ValueError("material-porosity initial-state audit authorization is missing")
+    if any(block.get(key) != value for key, value in MATERIAL_POROSITY_INITIAL_AUDIT_SCOPE.items()):
+        raise ValueError("material-porosity initial-state audit fixed scope differs")
+
+    source_code = block["source_code_sha256"]
+    inputs = block["inputs_sha256"]
+    if (not isinstance(source_code, dict)
+            or set(source_code) != MATERIAL_POROSITY_INITIAL_AUDIT_SOURCE_CODE_FILES
+            or not isinstance(inputs, dict)
+            or set(inputs) != MATERIAL_POROSITY_INITIAL_AUDIT_INPUT_PATHS):
+        raise ValueError("material-porosity initial-state SHA manifest paths differ")
+    for relative, digest in {**source_code, **inputs}.items():
+        path = (PROJECT_ROOT / relative).resolve()
+        if (not path.is_relative_to(PROJECT_ROOT) or not path.is_file()
+                or not isinstance(digest, str) or len(digest) != 64
+                or _sha256(path) != digest):
+            raise ValueError(f"material-porosity initial-state SHA differs: {relative}")
+    report_path = (PROJECT_ROOT / block["source_graph_report"]).resolve()
+    if (not report_path.is_relative_to(PROJECT_ROOT) or not report_path.is_file()
+            or _sha256(report_path) != block["source_graph_report_sha256"]):
+        raise ValueError("material-porosity 39885 source graph report SHA differs")
+    return None
 
 
 def _validate_material_porosity_graph_audit_authority(candidate, block):
@@ -1940,6 +2067,200 @@ def _run_material_porosity_graph_audit(args, candidate, authority, versions):
     return 0 if summary["status"] == "completed" else 1
 
 
+def _load_material_porosity_initial_state_audit_inputs(authority):
+    paths = {
+        "base": "configs/joule_mj1_7d_plating_scale_0p00001.json",
+        "domain": "configs/joule_mj1_7d_wetted_domain_pilot.json",
+        "derivative_context": "configs/joule_mj1_7d_rpt_derivative_context.json",
+    }
+    loaded = {key: json.loads((PROJECT_ROOT / path).read_text(encoding="utf-8"))
+              for key, path in paths.items()}
+    base, domain, derivative = (loaded[key] for key in ("base", "domain", "derivative_context"))
+    recipe = derivative.get("effective_solver", {})
+    if (domain.get("accessible_domain_seed", {}).get("accessible_fraction") != 1.0
+            or recipe.get("kind") != "IDAKLUSolver"
+            or recipe.get("versions") != {"pybamm": "26.4.3", "pybammsolvers": "0.6.0"}
+            or len(recipe.get("effective_options", {})) != 36
+            or base.get("solver", {}).get("rtol") != 1e-7
+            or base.get("solver", {}).get("atol") != 1e-12):
+        raise ValueError("material-porosity initial-state frozen inputs or IDAKLU36 recipe differ")
+    return loaded
+
+
+def _write_material_porosity_initial_audit_manifest(output, args, candidate, authority,
+                                                      versions, summary):
+    _publish(output / "source_manifest.json", {
+        "purpose": authority["purpose"], "mode": "material_porosity_initial_state_audit",
+        "slurm_job_id": os.environ["SLURM_JOB_ID"], "config_sha256": _sha256(args.config),
+        "contract_sha256": _canonical_json_sha256(authority),
+        "source_graph_run": authority["source_graph_run"],
+        "source_graph_report_sha256": authority["source_graph_report_sha256"],
+        "runtime_sources_sha256": authority["source_code_sha256"],
+        "input_sha256": authority["inputs_sha256"],
+        "method_authorization": candidate["method_authorization"],
+        "resource_scope": authority["resource_scope"],
+        "input": summary["input"], "solver_provenance": summary["solver_provenance"],
+        "pybamm_versions": versions, "actual_counters": summary["actual_counters"],
+        "progress_events": summary["progress_events"],
+        "report": summary.get("initial_state_audit", summary.get("report")),
+    })
+
+
+def _run_material_porosity_initial_state_audit(args, candidate_contract, authority, loaded,
+                                                 versions):
+    output = args.output_dir.resolve()
+    if output.exists() and any(output.iterdir()):
+        raise FileExistsError("material-porosity initial-state audit output already contains artifacts")
+    output.mkdir(parents=True, exist_ok=True)
+    with (output / "execution_claim.json").open("x", encoding="utf-8") as handle:
+        json.dump({
+            "slurm_job_id": os.environ["SLURM_JOB_ID"], "config_sha256": _sha256(args.config),
+            "contract_sha256": _canonical_json_sha256(authority),
+            "method_authorization": candidate_contract["method_authorization"],
+            "source_graph_report_sha256": authority["source_graph_report_sha256"],
+        }, handle, allow_nan=False)
+    (output / "README.md").write_text(
+        "# Material-volume porosity initial-state audit\n\n"
+        "Compares the native and candidate initial inventories against the RPT100 boundary. "
+        "Differences and historical gates are descriptive and do not release continuation.\n",
+        encoding="utf-8",
+    )
+    summary_path = output / "summary.json"
+    event_plan = []
+    for index, variant in enumerate(("native", "material"), start=1):
+        event_plan.extend([
+            ("model_build_started", variant, "factory_attempt", index),
+            ("model_build_completed", variant, "completed_models", index),
+            ("initial_evaluation_started", variant, "evaluation_attempt", index),
+            ("initial_evaluation_completed", variant, "completed_evaluations", index),
+        ])
+    progress = []
+    actual = {
+        "standard_parameter_audit_dfns": None, "wetted_factory_calls_started": 0,
+        "solver_constructions": 0, "simulation_builds": None,
+        "initial_evaluation_passes_completed": 0,
+        "total_dfn_factory_calls": None,
+    }
+    summary = {
+        "purpose": authority["purpose"], "mode": "material_porosity_initial_state_audit",
+        "status": "initializing", "parameter_truth_available": False,
+        "verdict_emitted": False, "source_matched": False,
+        "old_checkpoint_compatibility_assumed": False,
+        "old_boundary_comparison_used_as_acceptance": False,
+        "continuation_state_emitted": False, "next_numerical_execution_released": False,
+        "actual_counters": actual,
+        "initial_evaluation_count_semantics": (
+            "two per-model audit passes, each including one Simulation.build and its parameter processing/discretisation"),
+        "solver_construction_semantics": (
+            "one IDAKLUSolver through the registered _make_solver, including root-method construction; the solver is not called"),
+        "progress_events": progress, "input": None, "solver_provenance": None,
+    }
+    _publish(summary_path, summary)
+    candidate = bundle = report = solver_provenance = None
+    try:
+        import pybamm
+        from degradation.joule_mj1_dryout_bridge import DryoutBoundary
+        from degradation.joule_mj1_porosity import audit_material_volume_porosity_initial_state
+        from degradation.joule_mj1_wetted_domain import SolidLithiumInventory
+        from degradation.joule_mj1_wetted_domain_boundary import AccessibleDomainBoundary
+        from scripts.joule_mj1_7d_pilot import _parameter_candidate
+        from scripts.joule_mj1_7d_rpt_diagnostic import _make_solver
+
+        def publish_progress(event):
+            position = len(progress)
+            if position >= len(event_plan):
+                raise ValueError("material-porosity initial-state emitted excess progress")
+            name, variant, counter, count = event_plan[position]
+            if (event != {"event": name, "variant": variant, counter: count}
+                    or type(event[counter]) is not int):
+                raise ValueError("material-porosity initial-state progress differs from its scope")
+            progress.append(dict(event))
+            if counter == "factory_attempt":
+                actual["wetted_factory_calls_started"] = count
+            elif counter == "completed_evaluations":
+                actual["initial_evaluation_passes_completed"] = count
+            if actual["standard_parameter_audit_dfns"] == 1:
+                actual["total_dfn_factory_calls"] = 1 + actual["wetted_factory_calls_started"]
+            summary["status"] = "initial_state_audit_running"
+            _publish(summary_path, summary)
+            print(json.dumps(event, ensure_ascii=False, allow_nan=False), flush=True)
+
+        summary["stage"] = "parameter_mapping_and_standard_dfn_key_audit_started"
+        _publish(summary_path, summary)
+        with corrected_spatial_averages():
+            candidate, bundle = _parameter_candidate(
+                loaded["base"], args.data_root, args.results_root)
+            actual["standard_parameter_audit_dfns"] = 1
+            actual["total_dfn_factory_calls"] = 1
+            if (candidate.draw_index != authority["draw_index"]
+                    or not candidate.parameter_keys_complete_for_audited_dfn
+                    or bundle["posterior_sha256"] != authority["inputs_sha256"][
+                        "results/SBI_0.1C/parameter_trajectory_cell_1/posterior_draws.npz"]
+                    or bundle["observation_sha256"] != authority["inputs_sha256"][
+                        "data/LG_MJ1/observations/cell_1/rpt_100/observation_qv.npy"]):
+                raise ValueError("material-porosity initial-state parameter/input identity differs")
+            summary["input"] = {
+                "draw_index": candidate.draw_index,
+                "posterior_sha256": bundle["posterior_sha256"],
+                "observation_sha256": bundle["observation_sha256"],
+                "seven_d_log10": list(candidate.seven_d_log10_values),
+                "seven_d_role": candidate.seven_d_role,
+                "parameter_keys_complete_for_audited_dfn": True,
+            }
+            summary["stage"] = "parameter_mapping_and_standard_dfn_key_audit_completed"
+            _publish(summary_path, summary)
+
+            derivative = loaded["derivative_context"]
+            actual["solver_constructions"] = None
+            summary["stage"] = "IDAKLU_solver_construction_started_not_called"
+            _publish(summary_path, summary)
+            solver, solver_provenance = _make_solver(
+                pybamm, derivative, loaded["base"], versions=versions)
+            actual["solver_constructions"] = 1
+            summary["solver_provenance"] = solver_provenance
+            seed = loaded["domain"]["accessible_domain_seed"]
+            boundary = AccessibleDomainBoundary(
+                accessible_fraction=float(seed["accessible_fraction"]),
+                dry_pore_volume_m3=float(seed["dry_pore_volume_m3"]),
+                local=DryoutBoundary.from_seed(loaded["base"]["reservoir_state"]["values"]),
+                dry_solid_increment=SolidLithiumInventory(**seed["dry_solid_increment_mol"]))
+            report = audit_material_volume_porosity_initial_state(
+                parameter_values=candidate.parameter_values, solver=solver,
+                var_pts=loaded["base"]["solver"]["var_pts"], boundary=boundary,
+                amount_tolerance_mol=authority["amount_tolerance_mol"],
+                volume_tolerance_m3=authority["volume_tolerance_m3"],
+                publish_progress=publish_progress)
+        json.dumps(report, ensure_ascii=False, allow_nan=False)
+        if len(progress) != len(event_plan):
+            raise ValueError("material-porosity initial-state progress is incomplete")
+        report_path = output / "initial_state_audit.json"
+        _publish(report_path, report)
+        summary["report"] = {"path": report_path.name, "sha256": _sha256(report_path)}
+        if (report.get("factory_calls") != 2 or report.get("initial_evaluations") != 2
+                or report.get("simulation_builds") != 2
+                or report.get("standard_parameter_audit_dfns_included") is not False
+                or set(report.get("models", {})) != {"native", "material"}
+                or report.get("operations") != {
+                    "ic_solves": 0, "integrations": 0, "pickle_reads": 0, "training": 0}):
+            raise ValueError("material-porosity initial-state report differs from its registered scope")
+        actual.update(
+            simulation_builds=report["simulation_builds"],
+            initial_evaluation_passes_completed=report["initial_evaluations"],
+            total_dfn_factory_calls=1 + report["factory_calls"],
+        )
+        summary.update(status="completed", stage="initial_state_comparison_completed")
+    except Exception as exc:
+        summary.update(status="execution_error", failure_message=f"{type(exc).__name__}: {exc}",
+                       failure_traceback=traceback.format_exc())
+        actual["total_dfn_factory_calls"] = (
+            1 + actual["wetted_factory_calls_started"]
+            if actual["standard_parameter_audit_dfns"] == 1 else None)
+    _publish(summary_path, summary)
+    _write_material_porosity_initial_audit_manifest(
+        output, args, candidate_contract, authority, versions, summary)
+    return 0 if summary["status"] == "completed" else 1
+
+
 def _write_rpt_volume_context_manifest(
     output, args, authority, source_metadata, checkpoint, bundle, versions,
 ):
@@ -2704,7 +3025,24 @@ def main(argv=None):
                         help="observe read-only volume diagnostics for RPT200 batch 18")
     mode_group.add_argument("--material-porosity-graph-audit", action="store_true",
                         help="compare native and material-volume porosity model graphs only")
+    mode_group.add_argument("--material-porosity-initial-audit", action="store_true",
+                        help="compare native and material-volume initial inventories against the RPT100 boundary")
     args = parser.parse_args(argv)
+    if args.material_porosity_initial_audit:
+        args.config = args.config or PROJECT_ROOT / POSITIVE_CURRENT_TAIL_CONTRACT
+        _, candidate_contract, authority = _load_material_porosity_initial_state_audit_authority(
+            args.config)
+        _validate_material_porosity_initial_state_audit_authority(
+            candidate_contract, authority,
+        )
+        _require_material_porosity_graph_audit_job()
+        loaded = _load_material_porosity_initial_state_audit_inputs(authority)
+        versions = _runtime_versions()
+        if versions != loaded["derivative_context"]["effective_solver"]["versions"]:
+            raise ValueError("material-porosity initial-state audit runtime versions differ")
+        return _run_material_porosity_initial_state_audit(
+            args, candidate_contract, authority, loaded, versions,
+        )
     if args.material_porosity_graph_audit:
         args.config = args.config or PROJECT_ROOT / POSITIVE_CURRENT_TAIL_CONTRACT
         _, candidate, authority = _load_material_porosity_graph_audit_authority(args.config)
