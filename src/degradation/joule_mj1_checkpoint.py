@@ -51,6 +51,17 @@ _RPT100_TAIL_COMPONENT_ATOL = {
     "numerical_path_equivalence_claimed": False,
     "precision_equivalence_claimed": False,
 }
+_M101_SOURCE_JOB_ID = "39681"
+_M101_SOURCE_RPT_JOB_ID = "39640"
+_M101_VOLUME_TOLERANCE_M3 = 1e-11
+_M101_COMPONENT_ATOL = {
+    "negative_jtot_atol_a_m2": 1e-10,
+    "base_atol": 1e-12,
+    "cv_current_atol": 1e-12,
+    "allow_cv": True,
+    "error_control_changed": True,
+    "root_and_calc_ic_options_changed": False,
+}
 
 
 @dataclass(frozen=True)
@@ -523,6 +534,300 @@ def load_completed_rpt_checkpoint(
         attempt=verified["attempt"],
         record=verified["record"],
     )
+
+
+def validate_accepted_m101_checkpoint(
+    summary: Mapping[str, Any],
+    manifest: Mapping[str, Any],
+    *,
+    amount_tolerance_mol: float,
+    source_state_path: str,
+    source_state_sha256: str,
+    expected_execution_config_sha256: str,
+    expected_m101_contract_sha256: str,
+    expected_source_tail_contract_sha256: str,
+    expected_solver_recipe_sha256: str,
+    expected_solver_provenance: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Validate 39681 and its 39640 source using JSON metadata only."""
+    if not isinstance(summary, Mapping) or not isinstance(manifest, Mapping):
+        raise ValueError("M101 summary and manifest must be JSON objects")
+    tolerance = _finite_real(amount_tolerance_mol, "amount_tolerance_mol")
+    if tolerance <= 0:
+        raise ValueError("amount_tolerance_mol must be positive")
+    _check_sha_value(source_state_sha256, "source_state_sha256")
+    for value, name in (
+        (expected_execution_config_sha256, "expected_execution_config_sha256"),
+        (expected_m101_contract_sha256, "expected_m101_contract_sha256"),
+        (expected_source_tail_contract_sha256, "expected_source_tail_contract_sha256"),
+        (expected_solver_recipe_sha256, "expected_solver_recipe_sha256"),
+    ):
+        _check_sha_value(value, name)
+    state_path = _m101_relative_path(source_state_path, "source_state_path")
+
+    expected_manifest = {
+        "purpose": "cell_1_post_rpt100_m101_continuation",
+        "slurm_job_id": _M101_SOURCE_JOB_ID,
+        "config_sha256": expected_execution_config_sha256,
+        "m101_contract_sha256": expected_m101_contract_sha256,
+        "source_tail_contract_sha256": expected_source_tail_contract_sha256,
+    }
+    if any(manifest.get(key) != value for key, value in expected_manifest.items()):
+        raise ValueError("M101 source manifest identity or contract hashes differ")
+    if manifest.get("solver_recipe_sha256") != expected_solver_recipe_sha256:
+        raise ValueError("M101 solver recipe SHA differs")
+
+    expected_summary = {
+        "purpose": "cell_1_post_rpt100_m101_continuation",
+        "mode": "post_rpt_m101",
+        "status": "completed_m101_technical_cycle",
+        "rpt_protocol_attempts": 0,
+        "rpt_batch_attempts": 0,
+        "m_cycle_attempts": 1,
+        "m101_step_attempts": 6,
+        "m101_completed_named_steps": 6,
+        "negative_jtot_atol_a_m2": 1e-10,
+        "base_atol": 1e-12,
+        "source_tail_contract_sha256": expected_source_tail_contract_sha256,
+        "conditioned_prefix_not_simulated": True,
+        "full_144_step_replay_complete": False,
+        "full_rpt_protocol_complete": True,
+        "rpt_replayed": False,
+        "source_matched": False,
+        "parameter_truth_available": False,
+        "verdict_emitted": False,
+        "source_job_id": _M101_SOURCE_RPT_JOB_ID,
+        "source_batch_index": 19,
+        "m102_attempts": 0,
+        "m102_execution_authorized": False,
+        "production_solver_switched": False,
+        "error_control_changed": True,
+        "root_and_calc_ic_options_changed": False,
+        "m101_complete": True,
+    }
+    if any(summary.get(key) != value for key, value in expected_summary.items()):
+        raise ValueError("M101 summary scope or acceptance fields differ")
+    _check_sha_value(summary.get("source_execution_config_sha256"), "source RPT config SHA")
+    if summary.get("source_execution_config_sha256") != manifest.get("source_execution_config_sha256"):
+        raise ValueError("M101 summary and manifest source RPT config hashes differ")
+
+    _validate_m101_source_rpt(summary, manifest)
+    _validate_m101_solver(manifest, summary, expected_solver_recipe_sha256, expected_solver_provenance)
+    _validate_m101_component_atol(manifest)
+    scope = manifest.get("scope")
+    if not isinstance(scope, Mapping) or any(scope.get(k) != v for k, v in {
+        "rpt_protocol_attempts": 0, "rpt_batch_attempts": 0,
+        "m_cycle_attempts": 1, "m101_named_step_limit": 6,
+        "m102_execution_authorized": False,
+    }.items()):
+        raise ValueError("M101 manifest scope differs from the single-cycle run")
+
+    attempt, record = _select_record(summary, "M101", 101)
+    if attempt.get("case") != "M101" or len(attempt.get("cycles", [])) != 1:
+        raise ValueError("M101 summary must contain exactly its one accepted cycle")
+    forward = record.get("forward")
+    if (
+        not isinstance(forward, Mapping)
+        or forward.get("phase") != "ageing_cycle"
+        or forward.get("model_form") != "fully_wetted_accessible_domain_with_external_dry_pools"
+        or forward.get("starting_state_provenance") != summary.get("source_full_tail_provenance")
+    ):
+        raise ValueError("M101 candidate or RPT100 starting provenance differs")
+    forward, _ = _validate_record(dict(record), 101, tolerance, source_state_sha256)
+    if record.get("continuation_state", {}).get("path") != state_path.as_posix():
+        raise ValueError("explicit M101 source_state path differs from the accepted record")
+    if any(
+        not isinstance(step.get("expected_termination"), str)
+        or not step["expected_termination"].startswith("event:")
+        or step.get("actual_termination") != step.get("expected_termination")
+        for step in forward["step_results"]
+    ):
+        raise ValueError("M101 named event termination evidence differs")
+    _validate_m101_boundary_gates(record, tolerance)
+    audits = record.get("negative_jtot_atol_audit")
+    if summary.get("negative_jtot_atol_audit") != audits:
+        raise ValueError("M101 summary and record component-atol audits differ")
+    _validate_m101_component_atol_audits(audits)
+    return {"attempt": attempt, "record": record, "provenance": dict(forward["continuation_state_provenance"])}
+
+
+def load_accepted_m101_checkpoint(
+    *,
+    project_root: str | Path,
+    source_run: str,
+    source_summary: str,
+    source_manifest: str,
+    source_state: str,
+    source_summary_sha256: str,
+    source_manifest_sha256: str,
+    source_state_sha256: str,
+    amount_tolerance_mol: float,
+    expected_execution_config_sha256: str,
+    expected_m101_contract_sha256: str,
+    expected_source_tail_contract_sha256: str,
+    expected_solver_recipe_sha256: str,
+    expected_solver_provenance: Mapping[str, Any],
+) -> CoupledCheckpoint:
+    """Load accepted M101 through the existing checkpoint decoder."""
+    root = Path(project_root).resolve(strict=True)
+    if not root.is_dir():
+        raise ValueError("project_root must be a directory")
+    run_path = _resolve_path(root, source_run, label="source_run")
+    paths = [
+        _resolve_path(root, value, label=label)
+        for value, label in ((source_summary, "source_summary"),
+                             (source_manifest, "source_manifest"), (source_state, "source_state"))
+    ]
+    summary_path, manifest_path, state_path = paths
+    for value, name in ((source_summary_sha256, "source_summary_sha256"),
+                        (source_manifest_sha256, "source_manifest_sha256"),
+                        (source_state_sha256, "source_state_sha256")):
+        _check_sha_value(value, name)
+    if not run_path.is_dir() or any(not path.is_relative_to(run_path) for path in paths):
+        raise ValueError("M101 summary, manifest, and state must stay inside source_run")
+    summary = _json_object(_read_verified(summary_path, source_summary_sha256, "M101 summary"), "M101 summary")
+    manifest = _json_object(_read_verified(manifest_path, source_manifest_sha256, "M101 manifest"), "M101 manifest")
+    verified = validate_accepted_m101_checkpoint(
+        summary, manifest,
+        amount_tolerance_mol=amount_tolerance_mol,
+        source_state_path=state_path.relative_to(run_path).as_posix(),
+        source_state_sha256=source_state_sha256,
+        expected_execution_config_sha256=expected_execution_config_sha256,
+        expected_m101_contract_sha256=expected_m101_contract_sha256,
+        expected_source_tail_contract_sha256=expected_source_tail_contract_sha256,
+        expected_solver_recipe_sha256=expected_solver_recipe_sha256,
+        expected_solver_provenance=expected_solver_provenance,
+    )
+    checkpoint = load_coupled_checkpoint(
+        project_root=project_root, source_run=source_run,
+        source_summary=source_summary, source_manifest=source_manifest, source_state=source_state,
+        source_summary_sha256=source_summary_sha256, source_manifest_sha256=source_manifest_sha256,
+        source_state_sha256=source_state_sha256, case_name="M101", completed_cycle=101,
+        amount_tolerance_mol=amount_tolerance_mol,
+    )
+    if checkpoint.record != verified["record"] or checkpoint.provenance != verified["provenance"]:
+        raise ValueError("decoded M101 checkpoint differs from its validated record")
+    if _finite_native_y(checkpoint.native_state, "after M101 loading").shape[0] != 181:
+        raise ValueError("decoded M101 state row count differs from its 181-row audit")
+    return checkpoint
+
+
+def _m101_relative_path(value: Any, name: str) -> Path:
+    path = Path(value) if isinstance(value, str) else Path()
+    if not isinstance(value, str) or not value or path.is_absolute() or ".." in path.parts:
+        raise ValueError(f"{name} must stay inside source_run")
+    return path
+
+
+def _validate_m101_source_rpt(summary: Mapping[str, Any], manifest: Mapping[str, Any]) -> None:
+    run = _m101_relative_path(manifest.get("source_run"), "source RPT source_run")
+    metadata = manifest.get("source_checkpoint_metadata")
+    artifact = manifest.get("source_artifacts", {}).get("source_state") if isinstance(manifest.get("source_artifacts"), Mapping) else None
+    provenance = manifest.get("source_full_tail_provenance")
+    if (
+        run.name != _M101_SOURCE_RPT_JOB_ID or "positive_current_tail" not in run.parts
+        or manifest.get("source_job_id") != _M101_SOURCE_RPT_JOB_ID
+        or summary.get("source_job_id") != _M101_SOURCE_RPT_JOB_ID
+        or summary.get("source_batch_index") != 19
+        or summary.get("source_full_tail_provenance") != provenance
+        or summary.get("source_final_batch_provenance") != manifest.get("source_final_batch_provenance")
+        or not isinstance(metadata, Mapping) or not isinstance(artifact, Mapping)
+    ):
+        raise ValueError("M101 source is not the accepted RPT39640 batch-19 run")
+    _validate_rpt100_tail_provenance(provenance)
+    source_state = _m101_relative_path(artifact.get("path"), "source RPT state path")
+    _check_sha_value(artifact.get("sha256"), "source RPT state SHA")
+    if (
+        not source_state.is_relative_to(run) or source_state.name != "rpt100_batch_19_state.pkl"
+        or metadata.get("source_run") != run.as_posix()
+        or metadata.get("source_state") != source_state.as_posix()
+        or metadata.get("source_state_sha256") != artifact.get("sha256")
+        or metadata.get("source_slurm_job_id") != _M101_SOURCE_RPT_JOB_ID
+        or metadata.get("source_case") != "positive_current_candidate"
+        or metadata.get("source_cycle") != 100 or metadata.get("source_batch_index") != 19
+        or metadata.get("eligible_next_m") is not True
+    ):
+        raise ValueError("M101 source RPT state path or SHA differs")
+    if manifest.get("source_execution_config_sha256") != summary.get("source_execution_config_sha256"):
+        raise ValueError("M101 source RPT execution config hashes differ")
+    _check_sha_value(manifest.get("source_execution_config_sha256"), "source RPT config SHA")
+
+
+def _validate_m101_solver(
+    manifest: Mapping[str, Any], summary: Mapping[str, Any], recipe_sha: str,
+    expected: Mapping[str, Any],
+) -> None:
+    options = expected.get("effective_options") if isinstance(expected, Mapping) else None
+    actual_manifest, actual_summary = manifest.get("solver_provenance"), summary.get("solver_provenance")
+    if (
+        not isinstance(options, Mapping) or len(options) != 36 or options.get("calc_ic") is not True
+        or expected.get("kind") != "IDAKLUSolver" or expected.get("rtol") != 1e-7
+        or expected.get("atol") != 1e-12
+        or expected.get("versions") != {"pybamm": "26.4.3", "pybammsolvers": "0.6.0"}
+        or actual_manifest != expected or actual_summary != expected
+        or manifest.get("solver_runtime_versions") != expected.get("versions")
+        or manifest.get("solver_recipe_sha256") != recipe_sha
+    ):
+        raise ValueError("M101 solver provenance differs from the public IDAKLU36 recipe")
+
+
+def _validate_m101_component_atol(manifest: Mapping[str, Any]) -> None:
+    actual = manifest.get("m101_component_atol")
+    if not isinstance(actual, Mapping) or any(actual.get(k) != v for k, v in _M101_COMPONENT_ATOL.items()):
+        raise ValueError("M101 component-atol contract differs")
+
+
+def _validate_m101_boundary_gates(record: Mapping[str, Any], amount_tol: float) -> None:
+    transition = record.get("boundary_update")
+    batch = transition.get("external_batch") if isinstance(transition, Mapping) else None
+    update = transition.get("external_update") if isinstance(transition, Mapping) else None
+    if (
+        not isinstance(batch, Mapping) or batch.get("amount_tolerance_mol") != amount_tol
+        or batch.get("volume_tolerance_m3") != _M101_VOLUME_TOLERANCE_M3
+        or not isinstance(update, Mapping) or update.get("accepted") is not True
+        or update.get("rejection_reasons") != []
+    ):
+        raise ValueError("M101 physical boundary gates are missing or rejected")
+    diagnostics = update.get("diagnostics")
+    if not isinstance(diagnostics, Mapping):
+        raise ValueError("M101 physical boundary diagnostics are missing")
+    for key in ("reaction_lithium_balance_residual_mol", "post_reservoir_lithium_candidate_residual_mol"):
+        if abs(_finite_real(diagnostics.get(key), key)) > amount_tol:
+            raise ValueError("M101 lithium boundary residual exceeds tolerance")
+    for key in ("solid_displacement_pore_residual_m3", "post_reservoir_volume_candidate_residual_m3"):
+        if abs(_finite_real(diagnostics.get(key), key)) > _M101_VOLUME_TOLERANCE_M3:
+            raise ValueError("M101 volume gate residual exceeds tolerance")
+    dryout = record.get("dryout_observables")
+    if not isinstance(dryout, Mapping) or dryout.get("physical_state_valid") is not True:
+        raise ValueError("M101 physical-state gate did not pass")
+
+
+def _validate_m101_component_atol_audits(audits: Any) -> None:
+    if not isinstance(audits, list) or len(audits) != 6:
+        raise ValueError("M101 component-atol audit must cover six steps")
+    cv_phases = {"CV1", "CV2", "discharge_CV"}
+    for index, (audit, phase) in enumerate(zip(audits, _M_PHASES)):
+        if not isinstance(audit, Mapping):
+            raise ValueError("M101 component-atol audit row must be an object")
+        cv = phase in cv_phases
+        count = 181 if cv else 180
+        expected = {
+            "run_key": "m_cycle", "step_index": index, "phase": phase,
+            "state_count": count, "rhs_count": 152, "alg_count": count - 152,
+            "state_indices": [152, 153, 154, 155, 156], "scale": 1.0, "reference": 0.0,
+            "base_atol": 1e-12, "negative_jtot_atol_a_m2": 1e-10,
+            "unchanged_count": count - 5, "negative_jtot_atol_allow_cv": True,
+            "initial_source": "solver.atol", "applied_before_solver_setup": True,
+            "model_atol_values_at_state_indices": [1e-10] * 5,
+            "cv_current_variable_name": "Current variable [A]",
+            "cv_current_state_indices": [180] if cv else [],
+            "cv_current_variable_aliases": ([{"class": "Variable", "ranges": [[180, 181]]}] if cv else []),
+            "cv_current_atol_values": [1e-12] if cv else [],
+            "variable_name": "Total negative electrode interfacial current density variable [A.m-2]",
+            "variable_aliases": [{"class": "Variable", "ranges": [[152, 157]], "scale": 1.0, "reference": 0.0}],
+        }
+        if any(audit.get(k) != v for k, v in expected.items()):
+            raise ValueError("M101 six-step component-atol mapping audit differs")
 
 
 def _validate_rpt100_tail_source_manifest(

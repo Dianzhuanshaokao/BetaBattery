@@ -918,6 +918,127 @@ def _completed_rpt_tail_files(tmp_path: Path, *, native_state_rows: int = 181):
     }, summary, manifest, aggregate_provenance
 
 
+M101_CONFIG_SHA, M101_CONTRACT_SHA = "a" * 64, "b" * 64
+M101_TAIL_CONTRACT_SHA, M101_RECIPE_SHA = "c" * 64, "d" * 64
+M101_SOURCE_CONFIG_SHA, M101_SOURCE_STATE_SHA = "e" * 64, "f" * 64
+
+
+def _m101_solver_provenance():
+    options = {f"option_{i}": i for i in range(35)}
+    options["calc_ic"] = True
+    return {"kind": "IDAKLUSolver", "rtol": 1e-7, "atol": 1e-12,
+            "effective_options": options, "versions": {"pybamm": "26.4.3", "pybammsolvers": "0.6.0"}}
+
+
+def _m101_atol_audits():
+    phases = ("CC1", "CV1", "CC2", "CV2", "discharge_CC", "discharge_CV")
+    audits = []
+    for i, phase in enumerate(phases):
+        cv, count = phase in {"CV1", "CV2", "discharge_CV"}, 181 if phase in {"CV1", "CV2", "discharge_CV"} else 180
+        audits.append({
+            "run_key": "m_cycle", "step_index": i, "phase": phase,
+            "state_count": count, "rhs_count": 152, "alg_count": count - 152,
+            "state_indices": [152, 153, 154, 155, 156], "scale": 1.0, "reference": 0.0,
+            "base_atol": 1e-12, "negative_jtot_atol_a_m2": 1e-10,
+            "unchanged_count": count - 5, "negative_jtot_atol_allow_cv": True,
+            "initial_source": "solver.atol", "applied_before_solver_setup": True,
+            "model_atol_values_at_state_indices": [1e-10] * 5,
+            "cv_current_variable_name": "Current variable [A]",
+            "cv_current_state_indices": [180] if cv else [],
+            "cv_current_variable_aliases": [{"class": "Variable", "ranges": [[180, 181]]}] if cv else [],
+            "cv_current_atol_values": [1e-12] if cv else [],
+            "variable_name": "Total negative electrode interfacial current density variable [A.m-2]",
+            "variable_aliases": [{"class": "Variable", "ranges": [[152, 157]], "scale": 1.0, "reference": 0.0}],
+        })
+    return audits
+
+
+def _accepted_m101_files(tmp_path: Path, *, native_state_rows: int = 181):
+    project, run = tmp_path / "project", tmp_path / "project/results/m101_run"
+    run.mkdir(parents=True)
+    state = pickle.dumps(SimpleNamespace(all_ys=[
+        np.arange(native_state_rows * 2, dtype=np.float64).reshape(native_state_rows, 2)
+    ]))
+    state_sha = SHA(state)
+    (run / "m101_state.pkl").write_bytes(state)
+    record = _accepted_record(101, state_sha)
+    record["continuation_state"]["path"] = "m101_state.pkl"
+    forward = record["forward"]
+    forward.update(phase="ageing_cycle", model_form="fully_wetted_accessible_domain_with_external_dry_pools")
+    events = {"CC1": "event: Voltage > 3.8 [V] [experiment]", "CV1": "event: C-rate cut-off [experiment]",
+              "CC2": "event: Voltage > 4.2 [V] [experiment]", "CV2": "event: C-rate cut-off [experiment]",
+              "discharge_CC": "event: Voltage < 2.5 [V] [experiment]", "discharge_CV": "event: C-rate cut-off [experiment]"}
+    for step in forward["step_results"]:
+        step.update(expected_termination=events[step["phase"]], actual_termination=events[step["phase"]])
+    audits = record["negative_jtot_atol_audit"] = _m101_atol_audits()
+    boundary = record["boundary_update"]
+    boundary["external_batch"] = {"amount_tolerance_mol": 2e-9, "volume_tolerance_m3": 1e-11}
+    boundary["external_update"] = {"accepted": True, "rejection_reasons": [], "diagnostics": {
+        "reaction_lithium_balance_residual_mol": 1e-13,
+        "post_reservoir_lithium_candidate_residual_mol": 0.0,
+        "solid_displacement_pore_residual_m3": -3e-13,
+        "post_reservoir_volume_candidate_residual_m3": 0.0}}
+
+    tail = {"cell_id": 1, "completed_cycle": 100, "rpt_cycle": 100,
+            "completed_event": "rpt100_two_mode_protocol_complete", "full_rpt_protocol_complete": True,
+            "completed_mode_rates": [0.1, 0.5], "next_m_cycle": 101, "state_kind": "pybamm_solution",
+            "protocol_code": "DMMMM", "reference_id": "cell_1_fresh_first_logged_voltage",
+            "source_matched": False, "expected_step_count": 74, "completed_step_count": 74,
+            "expected_batch_count": 20, "completed_batch_count": 20,
+            "conditioned_prefix_not_simulated": True, "scope": "conditioned_rpt100_tail",
+            "source": "joule_mj1_rpt.run_cell_1_nominal_rpt"}
+    source_run = "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39640"
+    source_state = f"{source_run}/rpt100_batch_19_state.pkl"
+    solver = _m101_solver_provenance()
+    atol = {"negative_jtot_atol_a_m2": 1e-10, "base_atol": 1e-12, "cv_current_atol": 1e-12,
+            "allow_cv": True, "error_control_changed": True, "root_and_calc_ic_options_changed": False}
+    summary = {
+        "purpose": "cell_1_post_rpt100_m101_continuation", "mode": "post_rpt_m101",
+        "status": "completed_m101_technical_cycle", "rpt_protocol_attempts": 0, "rpt_batch_attempts": 0,
+        "m_cycle_attempts": 1, "m101_step_attempts": 6, "m101_completed_named_steps": 6,
+        "negative_jtot_atol_a_m2": 1e-10, "base_atol": 1e-12, "negative_jtot_atol_audit": audits,
+        "source_tail_contract_sha256": M101_TAIL_CONTRACT_SHA, "source_execution_config_sha256": M101_SOURCE_CONFIG_SHA,
+        "source_job_id": "39640", "source_batch_index": 19, "source_full_tail_provenance": tail,
+        "source_final_batch_provenance": {"batch_index": 19, "completed_cycle": 100},
+        "conditioned_prefix_not_simulated": True, "full_144_step_replay_complete": False,
+        "full_rpt_protocol_complete": True, "rpt_replayed": False, "source_matched": False,
+        "parameter_truth_available": False, "verdict_emitted": False, "m102_attempts": 0,
+        "m102_execution_authorized": False, "production_solver_switched": False,
+        "error_control_changed": True, "root_and_calc_ic_options_changed": False,
+        "m101_complete": True, "m102_eligible": False, "solver_provenance": solver,
+        "continuation_state_provenance": forward["continuation_state_provenance"],
+        "attempts": [{"case": "M101", "cycles": [record]}]}
+    forward["starting_state_provenance"] = tail
+    manifest = {
+        "purpose": "cell_1_post_rpt100_m101_continuation", "slurm_job_id": "39681",
+        "config_sha256": M101_CONFIG_SHA, "m101_contract_sha256": M101_CONTRACT_SHA,
+        "source_tail_contract_sha256": M101_TAIL_CONTRACT_SHA,
+        "source_execution_config_sha256": M101_SOURCE_CONFIG_SHA, "source_run": source_run,
+        "source_job_id": "39640", "source_full_tail_provenance": tail,
+        "source_final_batch_provenance": summary["source_final_batch_provenance"],
+        "source_artifacts": {"source_state": {"path": source_state, "sha256": M101_SOURCE_STATE_SHA}},
+        "source_checkpoint_metadata": {"source_run": source_run, "source_state": source_state,
+            "source_state_sha256": M101_SOURCE_STATE_SHA, "source_slurm_job_id": "39640",
+            "source_case": "positive_current_candidate", "source_cycle": 100,
+            "source_batch_index": 19, "eligible_next_m": True},
+        "solver_runtime_versions": solver["versions"], "solver_recipe_sha256": M101_RECIPE_SHA,
+        "solver_provenance": solver, "m101_component_atol": atol,
+        "scope": {"rpt_protocol_attempts": 0, "rpt_batch_attempts": 0, "m_cycle_attempts": 1,
+                  "m101_named_step_limit": 6, "m102_execution_authorized": False}}
+    summary_path, manifest_path = run / "summary.json", run / "source_manifest.json"
+    summary_bytes, manifest_bytes = json.dumps(summary).encode(), json.dumps(manifest).encode()
+    summary_path.write_bytes(summary_bytes)
+    manifest_path.write_bytes(manifest_bytes)
+    return {"project_root": project, "source_run": "results/m101_run",
+            "source_summary": "results/m101_run/summary.json", "source_manifest": "results/m101_run/source_manifest.json",
+            "source_state": "results/m101_run/m101_state.pkl", "source_summary_sha256": SHA(summary_bytes),
+            "source_manifest_sha256": SHA(manifest_bytes), "source_state_sha256": state_sha,
+            "amount_tolerance_mol": 2e-9, "expected_execution_config_sha256": M101_CONFIG_SHA,
+            "expected_m101_contract_sha256": M101_CONTRACT_SHA,
+            "expected_source_tail_contract_sha256": M101_TAIL_CONTRACT_SHA,
+            "expected_solver_recipe_sha256": M101_RECIPE_SHA, "expected_solver_provenance": solver}, summary, manifest
+
+
 def test_completed_rpt_tail_loader_returns_aggregate_provenance_without_promoting_batch_record(
     tmp_path, monkeypatch,
 ):
@@ -1069,3 +1190,89 @@ def test_pure_full_tail_validator_matches_registered_39640_json_without_state_re
     )
     assert validated["provenance"] == aggregate
     assert validated["record"]["batch"]["batch_index"] == 19
+
+
+def _m101_validation_kwargs(inputs):
+    return {
+        "amount_tolerance_mol": inputs["amount_tolerance_mol"],
+        "source_state_path": "m101_state.pkl",
+        "source_state_sha256": inputs["source_state_sha256"],
+        "expected_execution_config_sha256": inputs["expected_execution_config_sha256"],
+        "expected_m101_contract_sha256": inputs["expected_m101_contract_sha256"],
+        "expected_source_tail_contract_sha256": inputs["expected_source_tail_contract_sha256"],
+        "expected_solver_recipe_sha256": inputs["expected_solver_recipe_sha256"],
+        "expected_solver_provenance": inputs["expected_solver_provenance"],
+    }
+
+
+def test_pure_m101_validator_accepts_39681_json_and_preserves_old_m102_marker(tmp_path):
+    inputs, summary, manifest = _accepted_m101_files(tmp_path)
+
+    validated = module.validate_accepted_m101_checkpoint(
+        summary, manifest, **_m101_validation_kwargs(inputs),
+    )
+
+    assert validated["record"]["cycle_number"] == 101
+    assert validated["attempt"]["case"] == "M101"
+    assert validated["provenance"] == summary["continuation_state_provenance"]
+    assert summary["m102_eligible"] is False
+
+
+@pytest.mark.parametrize(
+    ("mutation", "message"),
+    [
+        (lambda s, m: s.update(m101_completed_named_steps=5), "summary scope"),
+        (lambda s, m: s["attempts"][0]["cycles"][0]["forward"]["step_results"][2].update(event_completed=False), "named event"),
+        (lambda s, m: s["attempts"][0]["cycles"][0]["negative_jtot_atol_audit"][4].update(unchanged_count=174), "component-atol mapping audit"),
+        (lambda s, m: s["attempts"][0]["cycles"][0]["boundary_update"]["external_update"]["diagnostics"].update(solid_displacement_pore_residual_m3=1.01e-11), "volume gate"),
+        (lambda s, m: s["attempts"][0]["cycles"][0].update(whole_cell_lithium_balance_residual_mol=2.01e-9), "lithium residual"),
+        (lambda s, m: m.update(source_job_id="other-job"), "RPT39640 batch-19 run"),
+        (lambda s, m: m["source_checkpoint_metadata"].update(source_state="other/state.pkl"), "state path or SHA differs"),
+        (lambda s, m: m.update(solver_recipe_sha256="9" * 64), "solver recipe SHA"),
+        (lambda s, m: m["solver_provenance"]["effective_options"].update(calc_ic=False), "solver provenance"),
+    ],
+)
+def test_m101_validator_rejects_invalid_evidence_before_any_state_load(
+    tmp_path, mutation, message,
+):
+    inputs, summary, manifest = _accepted_m101_files(tmp_path)
+    mutation(summary, manifest)
+
+    with pytest.raises(ValueError, match=message):
+        module.validate_accepted_m101_checkpoint(
+            summary, manifest, **_m101_validation_kwargs(inputs),
+        )
+
+
+def test_m101_loader_reuses_accepted_cycle_loader_and_keeps_native_181_rows(tmp_path, monkeypatch):
+    inputs, summary, _, = _accepted_m101_files(tmp_path)
+    _install_cloudpickle_stub(monkeypatch)
+    cache_calls = _install_cache_stub(monkeypatch)
+    loader_calls = []
+    original_loader = module.load_coupled_checkpoint
+
+    def capture_loader(**kwargs):
+        loader_calls.append(kwargs.copy())
+        return original_loader(**kwargs)
+
+    monkeypatch.setattr(module, "load_coupled_checkpoint", capture_loader)
+
+    checkpoint = module.load_accepted_m101_checkpoint(**inputs)
+
+    assert len(loader_calls) == 1
+    assert loader_calls[0]["case_name"] == "M101"
+    assert loader_calls[0]["completed_cycle"] == 101
+    assert checkpoint.attempt["case"] == "M101"
+    assert checkpoint.provenance == summary["continuation_state_provenance"]
+    assert checkpoint.native_state_position == "saved_native_before_boundary_remap"
+    assert checkpoint.native_state.all_ys[-1].shape[0] == 181
+    assert len(cache_calls) == 1
+
+
+def test_m101_loader_rejects_decoded_state_without_181_rows(tmp_path, monkeypatch):
+    inputs, _, _ = _accepted_m101_files(tmp_path, native_state_rows=180)
+    _install_cloudpickle_stub(monkeypatch)
+    _install_cache_stub(monkeypatch)
+
+    with pytest.raises(ValueError, match="181-row audit"):
+        module.load_accepted_m101_checkpoint(**inputs)
