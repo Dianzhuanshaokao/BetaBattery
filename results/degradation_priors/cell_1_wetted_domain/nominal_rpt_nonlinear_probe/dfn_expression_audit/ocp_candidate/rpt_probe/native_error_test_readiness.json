@@ -3641,10 +3641,10 @@
     "next_action": "Read-only source and saved-scalar ledger audit;no new DFN/evaluation/IC/integration or old-budget reuse."
   },
   "rpt200_volume_context_candidate": {
-    "status": "code_candidate_ready_method_and_execution_not_approved",
+    "status": "independent_method_and_execution_approved_pre_submission",
     "authority_block": "positive_current_candidate.rpt_volume_context",
-    "method_approved": false,
-    "execution_approved": false,
+    "method_approved": true,
+    "execution_approved": true,
     "source_job_id": "39864",
     "source_accepted_batch_index": 17,
     "target_batch_index": 18,
@@ -3718,6 +3718,28 @@
     "component_commits": {
       "volume_observer": "239eb63",
       "batch_artifact_consumer": "504112f"
+    },
+    "method_authorization": {
+      "source": "Explicit user approval call_b41caa6a4dab40bc8f09d198ecd61387, 2026-10-29 Asia/Shanghai",
+      "scope": "Use default-isolated read-only same-graph volume diagnostics for RPT200 batch18,register32 output scalars and extract native batch endpoints to distinguish film/metal pore contributions,initial-layer references and dynamic a_k/fixed a_typ mapping. Preserve rhs/algebraic/IC/physical parameters/prior/hiddenstate/mesh/solver controls and original physical gates;no scientific correction,precision-equivalence or causal claim. Only this explicit diagnostic flag is enabled;production defaults remain unchanged."
+    },
+    "execution_authorization": {
+      "source": "Explicit user approval call_b41caa6a4dab40bc8f09d198ecd61387, 2026-10-29 Asia/Shanghai",
+      "scope": "One independent CPUcompute/c10/4CPU/24h/no-requeue single-batch diagnostic,max96 allocated core-hours. From SHA-bound39864 acceptedbatch17,execute onlybatch18 once,max2 CC/CV steps,including original native checkpoint read,state mapping/initial inventory audit,existing factories/processing/discretisation,calc_ic=true/IC and integration. Add only32 same-graph start/end scalars;preserve original rhs/algebraic equations,parameters/prior/hiddenstate/mesh/publicIDAKLU36options/rtol1e-7,fivejtotatol1e-10/all other raw1e-12 and2e-9mol/1e-11m3 gates. First failure stops and original error/rejection is retained;0wholeRPT/otherbatch/M/privateactivation/nativecompilation/training,0tuning,state/time repair,relaxedgates,retry/replacement or historicalbudget reuse. Success does not rewrite39864,releasenextM or switchproduction."
+    },
+    "current_c10_preflight": {
+      "source_SHA": 17,
+      "source_JSON_SHA": 3,
+      "source_state_stat_bytes": 8343384,
+      "output_parent_writable": true,
+      "versions": {
+        "pybamm": "26.4.3",
+        "pybammsolvers": "0.6.0",
+        "casadi": "3.7.2",
+        "numpy": "2.3.5"
+      },
+      "DFN_or_solver_calls": 0,
+      "pickle_bytes_read": 0
     }
   }
 }

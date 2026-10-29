@@ -171,4 +171,4 @@ PyBaMM `y_slices` 可同时包含拼接父变量及分区子变量的合法别�
 
 `validate_accepted_m101_checkpoint`在真实状态读取前只核验39681 JSON来源、六事件/六分量审计、公版solver与原物理边界门；`load_accepted_m101_checkpoint`随后复用通用M101 loader并核验181行，不提前remap。`run_cell_1_to_rpt200`从该接受态复用M runner逐圈执行M102–M200，再调用完整RPT200；按实际变量身份核验CC/CV分量容差，接受回调保留原记录schema、原生状态SHA/往返与handoff cache。失败保留已接受前缀但不返回可续接native对象。此实验入口只在新独立执行门后运行，代码/替身交付不授权99M/144步求解，不切换production。
 
-`joule_mj1_volume_observation`只向既有单相未处理模型注册只读输出，按实际primary phase参数和先乘后平均的域积分拆分膜/金属占据体积与a_k/a_typ；不改模型方程、初态、参数或接受门。forward的`volume_diagnostic=False`默认不调用它；显式候选只在同一成功批次解上提取端点，并在原物理/体积门前保留数据。原SolverError路径保留原状态/traceback，不用缺少诊断替换失败。组件/替身验证不代表实际模型图或数值验收；该候选method/execution门均关闭。
+`joule_mj1_volume_observation`只向既有单相未处理模型注册只读输出，按实际primary phase参数和先乘后平均的域积分拆分膜/金属占据体积与a_k/a_typ；不改模型方程、初态、参数或接受门。forward的`volume_diagnostic=False`默认不调用它；显式候选只在同一成功批次解上提取端点，并在原物理/体积门前保留数据。原SolverError路径保留原状态/traceback，不用缺少诊断替换失败。组件/替身验证不代表实际模型图或数值验收；该候选随后获独立单批两步方法/执行批准，只放行本次已登记预算，其他路径仍默认关闭。
