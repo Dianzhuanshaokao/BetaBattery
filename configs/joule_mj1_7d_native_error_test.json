@@ -2379,12 +2379,31 @@
       },
       "initial_state_audit": {
         "purpose": "cell_1_material_porosity_initial_state_audit",
-        "execution_approved": true,
+        "execution_approved": false,
         "authorization": {
           "source": "Explicit user approval call_d59c3aedb35f41ae8692c0443d177c59, 2026-10-29 Asia/Shanghai",
           "scope": "One independent CPUcompute/c10/4CPU/1h/no-requeue static initial-state comparison,max4 allocated core-hours. Keep originalRPT100 draw942,7Dmode,mechanistic/reservoir parameters and mesh. At most1 standardDFN parameter-key audit plus2 wetted factories(native/material),3 total;construct1 publicIDAKLU main object including existing root object but do not call it;two parameter-processing/discretisation/initial-inventory audit passes. Report six solidLi pools,total liquidLi,total pore volume and differences against original boundary/gates only. No old accepted-state or pickle reads;no parameter,state or boundary changes;0algebraic/ICsolve,integration,compilation or training. First exception stops,no retry or39885/historical budget reuse;completion does not release continuation or establish physical acceptance."
         },
-        "budget_consumed": false,
+        "budget_consumed": {
+          "slurm_job_id": "39887",
+          "terminal_state": "COMPLETED",
+          "exit_code": "0:0",
+          "elapsed_seconds": 4,
+          "allocated_cpus": 4,
+          "allocated_cpu_seconds": 16,
+          "actual_counters": {
+            "standard_parameter_audit_dfns": 1,
+            "wetted_factory_calls_started": 2,
+            "solver_constructions": 1,
+            "simulation_builds": 2,
+            "initial_evaluation_passes_completed": 2,
+            "total_dfn_factory_calls": 3
+          },
+          "execution_commit": "2ff7df8",
+          "execution_config_sha256": "20d2feb3bcc60360571cb939064ad85b51c277e1d54368c3e11de7bda53e0e6c",
+          "result_dir": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39887",
+          "remaining_budget_reusable": false
+        },
         "source_graph_run": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39885",
         "source_graph_report_sha256": "65f4d5e1773a5227155c8440a9054fb05b4ef054e24f815c9fc18b5cc1869c84",
         "source_code_sha256": {
@@ -2434,6 +2453,52 @@
         "integrations": 0,
         "pickle_reads": 0,
         "training": 0
+      },
+      "rpt_tail": {
+        "purpose": "cell_1_material_porosity_rpt100_tail",
+        "execution_approved": false,
+        "authorization": null,
+        "budget_consumed": false,
+        "base_closed_tail_contract_sha256": "75d680b3309a4a3f079254358cb86b4cd29cd0f9f61873a2ab932ade6362c59d",
+        "source_initial_run": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39887",
+        "source_initial_report": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39887/initial_state_audit.json",
+        "source_initial_report_sha256": "2ee9cc9b5331e95b49e11862212c4a301915c84adc02ef95f5b78a05959fe01a",
+        "source_initial_summary_sha256": "131b549146af7dccdc9a0b47e899d11adff434e970475ee433732318a79ae557",
+        "source_code_sha256": {
+          "configs/cell_specs/lg_mj1_spec.py": "4050711abdc0eb02070724551bfe65c72e0468b01c6e60bd84386a21ece49e4e",
+          "scripts/joule_mj1_7d_pilot.py": "1c0cadaf53d1a3ba13b90fbb57c849f5a53a1ebbb5c9486adcea45f622b513ac",
+          "scripts/joule_mj1_7d_response.py": "27a35d6e2c3fdbf73e077b7b0a1ab11154603ffd89bff6e289e2e24e9e95ee6f",
+          "scripts/joule_mj1_7d_rpt_diagnostic.py": "7d5b52f2e69a35ac1838e6ccc4a686e2f416db2ed58cce279185c04bba170942",
+          "scripts/joule_mj1_7d_rpt_pilot.py": "04a1c3dd1bd46d12f91a624cd68b5400d83575855a30717ab1151f7eb9e4e1c8",
+          "slurm/joule_mj1_7d_porosity_audit.sbatch": "bdb46720d6c7242fcc1179b26538c771d6924ff790455e80c2fb2d265b9d5ccb",
+          "slurm/joule_mj1_7d_rpt_pilot.sbatch": "ec6610e320a6e123f2ace2c786acb9cb71e9f6d80d2263a7fa9ad9c436ca78c5",
+          "src/degradation/joule_mj1_11d_input.py": "cd59f0adf5baa0db4065b02b16190fd600677fe5a108535ecfefde3a6b38ef46",
+          "src/degradation/joule_mj1_7d_fixed_parameters.py": "f499bb41b4c40f63425a64ccf632dd4ef2bfeb7cb2d90a32cbb63e2c8e65e6e4",
+          "src/degradation/joule_mj1_7d_forward.py": "0d19b08f8f1bf7d22b3b95c28ff75f3c5da16bc7eab5df83a1918476a7508965",
+          "src/degradation/joule_mj1_dryout.py": "c1c81ed91dec24698378d1cc883a9b9d63f66ae0e4ecefc953f55e7d8bd5ae80",
+          "src/degradation/joule_mj1_dryout_bridge.py": "1e843d850729d6bd7096b81c3318537dc451d9fde4e3d8252c5a9532d7260ecb",
+          "src/degradation/joule_mj1_porosity.py": "0940177aba7d9505050ac98c35b8e4dc68ed932846b9efdcbbf2fcdb5a0b4c2a",
+          "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
+          "src/degradation/joule_mj1_protocol.py": "e3882d380507918951c02254fd2bb2283406be6e334df7c500b327e2fcb23534",
+          "src/degradation/joule_mj1_rpt.py": "daec93cfa15fe499b5c82b9711bee2650b259bc98f0f2a6ff0cc7472cf496df3",
+          "src/degradation/joule_mj1_spatial_average.py": "98974e4f34d80d6a7c0a1f861b69c847123b5fb5374fcbf46dcfd199b24a4336",
+          "src/degradation/joule_mj1_wetted_domain.py": "ab5e2debc4f8214f8d50d405b9e76b59dea20886e83ba6eeed36e7dd3a533658",
+          "src/degradation/joule_mj1_wetted_domain_boundary.py": "9294e9d3c823a6b40d334e88afccf57cf03cbca0e847686e44fda454cee0332b",
+          "src/degradation/joule_mj1_wetted_domain_forward.py": "576abbfa45160b0449e038719822ac3014cb0bb2658335f396918e8b2095f59d",
+          "src/degradation/li2025_7d_parameters.py": "6d0632297fb11bf78b73b9ddfc4855fadb9f33fd4c2ab7809480a576f190bae6"
+        },
+        "material_volume_porosity_candidate": true,
+        "maximum_rpt_protocol_attempts": 1,
+        "maximum_rpt_batch_attempts": 20,
+        "maximum_rpt_step_attempts": 74,
+        "maximum_m_cycle_attempts": 0,
+        "resource_scope": {
+          "partition": "CPUcompute",
+          "node": "c10",
+          "cpus_per_task": 4,
+          "time_limit": "24:00:00",
+          "requeue": false
+        }
       }
     }
   }

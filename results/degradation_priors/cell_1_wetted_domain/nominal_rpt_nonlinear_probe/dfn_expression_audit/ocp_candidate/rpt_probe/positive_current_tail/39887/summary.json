@@ -1,0 +1,157 @@
+{
+  "purpose": "cell_1_material_porosity_initial_state_audit",
+  "mode": "material_porosity_initial_state_audit",
+  "status": "completed",
+  "parameter_truth_available": false,
+  "verdict_emitted": false,
+  "source_matched": false,
+  "old_checkpoint_compatibility_assumed": false,
+  "old_boundary_comparison_used_as_acceptance": false,
+  "continuation_state_emitted": false,
+  "next_numerical_execution_released": false,
+  "actual_counters": {
+    "standard_parameter_audit_dfns": 1,
+    "wetted_factory_calls_started": 2,
+    "solver_constructions": 1,
+    "simulation_builds": 2,
+    "initial_evaluation_passes_completed": 2,
+    "total_dfn_factory_calls": 3
+  },
+  "initial_evaluation_count_semantics": "two per-model audit passes, each including one Simulation.build and its parameter processing/discretisation",
+  "solver_construction_semantics": "one IDAKLUSolver through the registered _make_solver, including root-method construction; the solver is not called",
+  "progress_events": [
+    {
+      "event": "model_build_started",
+      "variant": "native",
+      "factory_attempt": 1
+    },
+    {
+      "event": "model_build_completed",
+      "variant": "native",
+      "completed_models": 1
+    },
+    {
+      "event": "initial_evaluation_started",
+      "variant": "native",
+      "evaluation_attempt": 1
+    },
+    {
+      "event": "initial_evaluation_completed",
+      "variant": "native",
+      "completed_evaluations": 1
+    },
+    {
+      "event": "model_build_started",
+      "variant": "material",
+      "factory_attempt": 2
+    },
+    {
+      "event": "model_build_completed",
+      "variant": "material",
+      "completed_models": 2
+    },
+    {
+      "event": "initial_evaluation_started",
+      "variant": "material",
+      "evaluation_attempt": 2
+    },
+    {
+      "event": "initial_evaluation_completed",
+      "variant": "material",
+      "completed_evaluations": 2
+    }
+  ],
+  "input": {
+    "draw_index": 942,
+    "posterior_sha256": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
+    "observation_sha256": "9b3e7e04f8c5a8843bb9776dddf39086d15cc7fa8a0f9b65b8fcef033327eb1a",
+    "seven_d_log10": [
+      -18.008423,
+      -4.282255,
+      -7.0,
+      -10.0,
+      -17.525828,
+      -8.546775,
+      -24.276558
+    ],
+    "seven_d_role": "feasibility_seed",
+    "parameter_keys_complete_for_audited_dfn": true
+  },
+  "solver_provenance": {
+    "kind": "IDAKLUSolver",
+    "rtol": 1e-07,
+    "atol": 1e-12,
+    "effective_options": {
+      "print_stats": false,
+      "compile": false,
+      "jacobian": "sparse",
+      "preconditioner": "BBDP",
+      "precon_half_bandwidth": 5,
+      "precon_half_bandwidth_keep": 5,
+      "num_threads": 1,
+      "num_solvers": 1,
+      "linear_solver": "SUNLinSol_KLU",
+      "linsol_max_iterations": 5,
+      "epsilon_linear_tolerance": 0.05,
+      "increment_factor": 1.0,
+      "linear_solution_scaling": true,
+      "silence_sundials_errors": false,
+      "max_order_bdf": 5,
+      "max_num_steps": 100000,
+      "dt_init": 0.0,
+      "dt_min": 0.0,
+      "dt_max": 0.0,
+      "max_error_test_failures": 10,
+      "max_nonlinear_iterations": 40,
+      "max_convergence_failures": 100,
+      "nonlinear_convergence_coefficient": 0.33,
+      "suppress_algebraic_error": false,
+      "hermite_interpolation": true,
+      "hermite_reduction_factor": 1.0,
+      "nonlinear_convergence_coefficient_ic": 0.0033,
+      "max_num_steps_ic": 50,
+      "max_num_jacobians_ic": 40,
+      "max_num_iterations_ic": 100,
+      "max_linesearch_backtracks_ic": 100,
+      "linesearch_off_ic": false,
+      "init_all_y_ic": false,
+      "calc_ic": true,
+      "num_steps_no_progress": 0,
+      "t_no_progress": 0.0
+    },
+    "root_method_class": "CasadiAlgebraicSolver",
+    "root_tol": 1e-06,
+    "versions": {
+      "pybamm": "26.4.3",
+      "pybammsolvers": "0.6.0"
+    },
+    "reference_casadi_solver": {
+      "kind": "CasadiSolver",
+      "mode": "safe",
+      "rtol": 1e-07,
+      "atol": 1e-12,
+      "max_step_duration": "48 hours",
+      "var_pts": {
+        "x_n": 5,
+        "x_s": 3,
+        "x_p": 5,
+        "r_n": 10,
+        "r_p": 10
+      },
+      "max_step_decrease_count_reference_only": 5
+    },
+    "method_differences": [
+      "IDA adaptive stepping differs from Casadi safe global-window halving and postprocessed event localization.",
+      "calc_ic=true computes consistent initial state/derivative; the physical state mapping is retained but numerical initialization differs.",
+      "Native IDA event root return differs from Casadi event localization.",
+      "With period=None, adaptive output sampling follows different t_eval/t_interp branches and returned samples may differ.",
+      "The Casadi max_step_decrease_count=5 is a reference-only setting with no IDAKLU equivalent."
+    ],
+    "casadi_max_step_decrease_count_applied": false
+  },
+  "stage": "initial_state_comparison_completed",
+  "report": {
+    "path": "initial_state_audit.json",
+    "sha256": "2ee9cc9b5331e95b49e11862212c4a301915c84adc02ef95f5b78a05959fe01a"
+  }
+}

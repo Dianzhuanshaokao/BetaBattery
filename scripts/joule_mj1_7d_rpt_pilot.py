@@ -193,6 +193,26 @@ MATERIAL_POROSITY_INITIAL_AUDIT_SCOPE = {
     "pickle_reads": 0,
     "training": 0,
 }
+MATERIAL_POROSITY_TAIL_SOURCE_RUN = (
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/"
+    "dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39887"
+)
+MATERIAL_POROSITY_TAIL_SOURCE_REPORT = (
+    MATERIAL_POROSITY_TAIL_SOURCE_RUN + "/initial_state_audit.json"
+)
+MATERIAL_POROSITY_TAIL_SOURCE_REPORT_SHA256 = (
+    "2ee9cc9b5331e95b49e11862212c4a301915c84adc02ef95f5b78a05959fe01a"
+)
+MATERIAL_POROSITY_TAIL_SOURCE_SUMMARY_SHA256 = (
+    "131b549146af7dccdc9a0b47e899d11adff434e970475ee433732318a79ae557"
+)
+MATERIAL_POROSITY_TAIL_SOURCE_EXTRA_FILES = {
+    "scripts/joule_mj1_7d_response.py",
+    "src/degradation/joule_mj1_protocol.py",
+}
+MATERIAL_POROSITY_CLOSED_TAIL_SHA256 = (
+    "75d680b3309a4a3f079254358cb86b4cd29cd0f9f61873a2ab932ade6362c59d"
+)
 TO_RPT200_METHOD_AUTHORIZATION_SOURCE = (
     "Explicit user approval call_f058d95f7b724dff844ce0d434f0eefb, 2026-10-29 Asia/Shanghai"
 )
@@ -347,6 +367,22 @@ def _load_material_porosity_initial_state_audit_authority(path):
     return contract, candidate, candidate["initial_state_audit"]
 
 
+def _load_material_porosity_rpt_tail_authority(path):
+    path = path.resolve()
+    if path != (PROJECT_ROOT / POSITIVE_CURRENT_TAIL_CONTRACT).resolve():
+        raise ValueError(
+            "material-porosity RPT tail --config must be the authoritative native-error-test contract"
+        )
+    contract = json.loads(path.read_text(encoding="utf-8"))
+    positive = contract.get("positive_current_candidate")
+    candidate = positive.get("material_porosity_candidate") if isinstance(positive, dict) else None
+    block = candidate.get("rpt_tail") if isinstance(candidate, dict) else None
+    closed_tail = positive.get("rpt_tail") if isinstance(positive, dict) else None
+    if not isinstance(candidate, dict) or not isinstance(block, dict):
+        raise ValueError("registered material-porosity RPT tail contract is missing")
+    return contract, candidate, block, closed_tail
+
+
 def _validate_material_porosity_initial_state_audit_authority(candidate, block):
     """Require the separate gate and the exact registered inputs/scope."""
     if (not isinstance(candidate, dict) or candidate.get("method_approved") is not True
@@ -403,6 +439,172 @@ def _validate_material_porosity_initial_state_audit_authority(candidate, block):
             or _sha256(report_path) != block["source_graph_report_sha256"]):
         raise ValueError("material-porosity 39885 source graph report SHA differs")
     return None
+
+
+def _validate_material_porosity_rpt_tail_authority(candidate, block, closed_tail):
+    """Validate the independent tail gate and its read-only 39887 qualification."""
+    if (not isinstance(candidate, dict) or candidate.get("method_approved") is not True
+            or candidate.get("candidate_default_enabled") is not False
+            or candidate.get("candidate_formula") != (
+                "epsilon_init-(a_k*L_SEI-a_typ*L_SEI0)-a_k*L_cr*(roughness-1)-"
+                "V_Li*(c_plated+c_dead)")
+            or candidate.get("native_reference_retained") is not True
+            or candidate.get("external_ledger_or_physical_gates_changed") is not False
+            or candidate.get("old_checkpoint_compatibility_assumed") is not False):
+        raise ValueError("material-porosity tail candidate is not the approved default-off candidate")
+    method = candidate.get("method_authorization")
+    if (not isinstance(method, dict) or not method.get("source") or not method.get("scope")):
+        raise ValueError("material-porosity candidate method authorization is missing")
+    fields = {
+        "purpose", "execution_approved", "authorization", "budget_consumed",
+        "base_closed_tail_contract_sha256", "source_initial_run", "source_initial_report",
+        "source_initial_report_sha256", "source_initial_summary_sha256", "source_code_sha256",
+        "material_volume_porosity_candidate", "maximum_rpt_protocol_attempts",
+        "maximum_rpt_batch_attempts", "maximum_rpt_step_attempts",
+        "maximum_m_cycle_attempts", "resource_scope",
+    }
+    if not isinstance(block, dict) or set(block) != fields:
+        raise ValueError("material-porosity RPT tail contract fields differ")
+    if block.get("purpose") != "cell_1_material_porosity_rpt100_tail":
+        raise ValueError("material-porosity RPT tail purpose differs")
+    # The default contract stops here, before reading source reports or run inputs.
+    if block.get("execution_approved") is not True:
+        raise ValueError("material-porosity RPT tail execution_approved requires a separate authorization")
+    authorization = block.get("authorization")
+    if (not isinstance(authorization, dict)
+            or not isinstance(authorization.get("source"), str)
+            or not authorization["source"].strip()
+            or not isinstance(authorization.get("scope"), str)
+            or not authorization["scope"].strip()):
+        raise ValueError("material-porosity RPT tail execution authorization is missing")
+    if block.get("budget_consumed") is not False:
+        raise ValueError("material-porosity RPT tail budget is consumed")
+    expected = {
+        "base_closed_tail_contract_sha256": MATERIAL_POROSITY_CLOSED_TAIL_SHA256,
+        "source_initial_run": MATERIAL_POROSITY_TAIL_SOURCE_RUN,
+        "source_initial_report": MATERIAL_POROSITY_TAIL_SOURCE_REPORT,
+        "source_initial_report_sha256": MATERIAL_POROSITY_TAIL_SOURCE_REPORT_SHA256,
+        "source_initial_summary_sha256": MATERIAL_POROSITY_TAIL_SOURCE_SUMMARY_SHA256,
+        "material_volume_porosity_candidate": True,
+        "maximum_rpt_protocol_attempts": 1,
+        "maximum_rpt_batch_attempts": 20,
+        "maximum_rpt_step_attempts": 74,
+        "maximum_m_cycle_attempts": 0,
+        "resource_scope": {
+            "partition": "CPUcompute", "node": "c10", "cpus_per_task": 4,
+            "time_limit": "24:00:00", "requeue": False,
+        },
+    }
+    for key, value in expected.items():
+        actual = block.get(key)
+        if (actual is not value if isinstance(value, bool)
+                else (isinstance(actual, bool) or actual != value)):
+            raise ValueError(f"material-porosity RPT tail fixed scope differs: {key}")
+    if (not isinstance(closed_tail, dict)
+            or _canonical_json_sha256(closed_tail) != block["base_closed_tail_contract_sha256"]
+            or closed_tail.get("execution_approved") is not False
+            or closed_tail.get("source_matched") is not False
+            or closed_tail.get("anchor_at_0p1c_discharge") is not True
+            or closed_tail.get("negative_jtot_atol_a_m2") != 1e-10
+            or closed_tail.get("maximum_rpt_protocol_attempts") != 1
+            or closed_tail.get("maximum_rpt_batch_attempts") != 20
+            or closed_tail.get("maximum_rpt_step_attempts") != 74
+            or closed_tail.get("maximum_m_cycle_attempts") != 0):
+        raise ValueError("material-porosity tail does not bind the closed 39640 source contract")
+    budget = closed_tail.get("budget_consumed", {})
+    if (not isinstance(budget, dict) or budget.get("slurm_job_id") != "39640"
+            or budget.get("state") != "COMPLETED"
+            or budget.get("accepted_batches") != 20
+            or budget.get("completed_steps") != 74
+            or budget.get("m_cycle_attempts") != 0
+            or budget.get("unused_budget_reusable") is not False):
+        raise ValueError("39640 closed-tail source budget differs")
+
+    initial = candidate.get("initial_state_audit", {})
+    initial_budget = initial.get("budget_consumed", {})
+    if (initial.get("execution_approved") is not False
+            or not isinstance(initial_budget, dict)
+            or initial_budget.get("slurm_job_id") != "39887"
+            or initial_budget.get("terminal_state") != "COMPLETED"
+            or initial_budget.get("remaining_budget_reusable") is not False):
+        raise ValueError("39887 initial audit must be completed with its budget closed")
+
+    report_path = (PROJECT_ROOT / block["source_initial_report"]).resolve()
+    summary_path = (PROJECT_ROOT / block["source_initial_run"] / "summary.json").resolve()
+    if (not report_path.is_relative_to(PROJECT_ROOT) or not report_path.is_file()
+            or _sha256(report_path) != block["source_initial_report_sha256"]
+            or not summary_path.is_relative_to(PROJECT_ROOT) or not summary_path.is_file()
+            or _sha256(summary_path) != block["source_initial_summary_sha256"]):
+        raise ValueError("material-porosity 39887 source report or summary SHA differs")
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    summary = json.loads(summary_path.read_text(encoding="utf-8"))
+    if (summary.get("purpose") != "cell_1_material_porosity_initial_state_audit"
+            or summary.get("mode") != "material_porosity_initial_state_audit"
+            or summary.get("status") != "completed"
+            or summary.get("input", {}).get("draw_index") != 942
+            or summary.get("report") != {
+                "path": "initial_state_audit.json",
+                "sha256": MATERIAL_POROSITY_TAIL_SOURCE_REPORT_SHA256,
+            }
+            or summary.get("old_checkpoint_compatibility_assumed") is not False
+            or summary.get("continuation_state_emitted") is not False
+            or summary.get("next_numerical_execution_released") is not False):
+        raise ValueError("39887 source summary is outside completed draw-942 audit scope")
+    counters = summary.get("actual_counters", {})
+    if (counters.get("standard_parameter_audit_dfns") != 1
+            or counters.get("wetted_factory_calls_started") != 2
+            or counters.get("total_dfn_factory_calls") != 3
+            or counters.get("solver_constructions") != 1
+            or counters.get("simulation_builds") != 2
+            or counters.get("initial_evaluation_passes_completed") != 2):
+        raise ValueError("39887 source counters differ from the completed static audit")
+    initial_audit_sources = candidate.get("initial_state_audit", {}).get(
+        "source_code_sha256", {})
+    expected_code = (set(initial_audit_sources)
+                     | set(closed_tail.get("source_sha256", {}))
+                     | MATERIAL_POROSITY_TAIL_SOURCE_EXTRA_FILES)
+    source_code = block.get("source_code_sha256")
+    if not isinstance(source_code, dict) or set(source_code) != expected_code:
+        raise ValueError("material-porosity RPT tail source-code SHA paths differ")
+    for relative, digest in source_code.items():
+        path = (PROJECT_ROOT / relative).resolve()
+        if (not path.is_relative_to(PROJECT_ROOT) or not path.is_file()
+                or not isinstance(digest, str) or len(digest) != 64
+                or _sha256(path) != digest):
+            raise ValueError(f"material-porosity RPT tail source-code SHA differs: {relative}")
+
+    if (report.get("factory_calls") != 2 or report.get("initial_evaluations") != 2
+            or report.get("simulation_builds") != 2
+            or report.get("standard_parameter_audit_dfns_included") is not False
+            or report.get("operations") != {
+                "ic_solves": 0, "integrations": 0, "pickle_reads": 0, "training": 0}
+            or set(report.get("models", {})) != {"native", "material"}):
+        raise ValueError("39887 source report counters differ from the static audit scope")
+    native = report["models"]["native"]
+    material = report["models"]["material"]
+    if native.get("initial_state") != material.get("initial_state"):
+        raise ValueError("39887 native/material initial-state inventories are not equal")
+    if (native["initial_state"].get("ode_or_algebraic_solver_executed") is not False
+            or material["initial_state"].get("ode_or_algebraic_solver_executed") is not False
+            or native.get("boundary_comparison", {}).get("original_boundary_gate_passed") is not True
+            or material.get("boundary_comparison", {}).get("original_boundary_gate_passed") is not True):
+        raise ValueError("39887 source initial-state report does not retain its static boundary evidence")
+    for model in (native, material):
+        boundary = model["boundary_comparison"]
+        if (boundary.get("amount_tolerance_mol") != 2e-9
+                or boundary.get("volume_tolerance_m3") != 1e-11
+                or abs(boundary.get("electrolyte_lithium_delta_mol", float("inf"))
+                       ) > 2e-9
+                or abs(boundary.get("pore_volume_delta_m3", float("inf"))) > 1e-11):
+            raise ValueError("39887 source boundary comparison exceeds the original gates")
+    differences = report.get("differences", {}).get("material_minus_native", {})
+    solid_differences = differences.get("solid_lithium_mol", {})
+    if (set(solid_differences) != set(native["initial_state"].get("solid_lithium_mol", {}))
+            or any(value != 0 for value in solid_differences.values())
+            or differences.get("electrolyte_lithium_mol") != 0
+            or differences.get("accessible_pore_volume_m3") != 0):
+        raise ValueError("39887 source initial-state differences are not exactly zero")
+    return {"summary": summary, "report": report}
 
 
 def _validate_material_porosity_graph_audit_authority(candidate, block):
@@ -2701,6 +2903,32 @@ def _load_positive_current_tail_inputs(config):
     }
 
 
+def _load_material_porosity_tail_inputs(candidate, authority, closed_tail,
+                                        initial_state_evidence):
+    """Reuse the strict historical input loader through an unpersisted runtime view."""
+    runtime_tail = dict(closed_tail)
+    runtime_tail.update(
+        execution_approved=True,
+        authorization=authority["authorization"],
+        budget_consumed=False,
+        source_sha256={relative: _sha256(PROJECT_ROOT / relative)
+                       for relative in TAIL_SOURCE_FILES},
+    )
+    # The closed 39640 JSON is immutable. This ephemeral view only allows the new,
+    # separately authorized candidate to reuse the source/input integrity checks.
+    loaded = _load_positive_current_tail_inputs(runtime_tail)
+    loaded["material_porosity_context"] = {
+        "candidate": candidate,
+        "authority": authority,
+        "initial_state_evidence": initial_state_evidence,
+        "closed_tail_contract_sha256": authority["base_closed_tail_contract_sha256"],
+        "closed_tail_method_authorization": closed_tail["method_authorization"],
+    }
+    run_authority = dict(runtime_tail)
+    run_authority.update(authority)
+    return loaded, run_authority
+
+
 def _require_compute_job():
     if (not os.getenv("SLURM_JOB_ID", "").isdigit()
             or os.getenv("SLURM_JOB_PARTITION") != "CPUcompute"
@@ -2793,13 +3021,53 @@ def _write_tail_runtime_manifest(output, config_path, authority, loaded, referen
             "numerical_path_equivalence_claimed": False,
             "precision_equivalence_claimed": False,
         }
+    material_context = loaded.get("material_porosity_context")
+    if material_context is not None:
+        candidate = material_context["candidate"]
+        material_authority = material_context["authority"]
+        initial_evidence = material_context["initial_state_evidence"]
+        manifest.update({
+            "mode": "material_porosity_tail",
+            "material_volume_porosity_candidate": True,
+            "material_porosity_method_authorization": candidate["method_authorization"],
+            "material_porosity_execution_authorization": material_authority["authorization"],
+            "material_porosity_execution_scope": {
+                key: material_authority[key] for key in (
+                    "maximum_rpt_protocol_attempts", "maximum_rpt_batch_attempts",
+                    "maximum_rpt_step_attempts", "maximum_m_cycle_attempts",
+                    "resource_scope",
+                )
+            },
+            "material_porosity_initial_state_source": {
+                "run": material_authority["source_initial_run"],
+                "summary_sha256": material_authority["source_initial_summary_sha256"],
+                "report": material_authority["source_initial_report"],
+                "report_sha256": material_authority["source_initial_report_sha256"],
+                "draw_index": initial_evidence["summary"]["input"]["draw_index"],
+                "initial_state_equality_is_compatibility_or_acceptance": False,
+            },
+            "base_closed_tail_contract": {
+                "canonical_sha256": material_authority["base_closed_tail_contract_sha256"],
+                "method_authorization_source": material_context[
+                    "closed_tail_method_authorization"]["source"],
+                "method_authorization_role": "historical input/source only",
+                "execution_authorization_reused": False,
+                "budget_reused": False,
+            },
+        })
+        manifest["runtime_sources_sha256"].update({
+            relative: _sha256(PROJECT_ROOT / relative)
+            for relative in material_authority["source_code_sha256"]
+        })
     manifest["runtime_sources_sha256"].update({
         path.relative_to(PROJECT_ROOT).as_posix(): _sha256(path) for path in sorted(paths)
     })
     _publish(manifest_path, manifest)
 
 
-def _positive_current_tail_complete(rpt, expected_negative_jtot_atol_a_m2=None):
+def _positive_current_tail_complete(
+    rpt, expected_negative_jtot_atol_a_m2=None, *, material_volume_porosity_candidate=False,
+):
     provenance = rpt.get("continuation_state_provenance") or {}
     batches = rpt.get("batches", [])
     observed_steps = 0
@@ -2841,13 +3109,18 @@ def _positive_current_tail_complete(rpt, expected_negative_jtot_atol_a_m2=None):
         and provenance.get("completed_batch_count") == 20
         and provenance.get("expected_step_count") == 74
         and provenance.get("completed_step_count") == 74
+        and (not material_volume_porosity_candidate
+             or (rpt.get("material_volume_porosity_candidate") is True
+                 and provenance.get("material_volume_porosity_candidate") is True))
     )
 
 
-def _run_positive_current_tail(args, authority, loaded, versions):
+def _run_positive_current_tail(args, authority, loaded, versions, *, mode="positive_current_tail"):
     import pybamm
 
     base, domain, method = loaded["base"], loaded["domain"], loaded["method"]
+    material_context = loaded.get("material_porosity_context")
+    material_porosity_enabled = material_context is not None
     output = args.output_dir.resolve()
     if output.exists() and any(path.name != "README.md" for path in output.iterdir()):
         raise FileExistsError("positive-current RPT tail output already contains run artifacts")
@@ -2857,16 +3130,25 @@ def _run_positive_current_tail(args, authority, loaded, versions):
             "slurm_job_id": os.environ["SLURM_JOB_ID"],
             "tail_contract_sha256": _sha256(loaded["contract_path"]),
             "config_sha256": _sha256(args.config),
+            **({
+                "mode": mode,
+                "material_volume_porosity_candidate": True,
+                "base_closed_tail_contract_sha256": material_context["authority"][
+                    "base_closed_tail_contract_sha256"],
+                "material_porosity_execution_authorization": material_context["authority"][
+                    "authorization"],
+            } if material_porosity_enabled else {}),
         }, handle)
     if not (output / "README.md").exists():
         (output / "README.md").write_text(
-            "# 正极局部消元 RPT100 条件尾段\n\n"
-            "只记录以 RPT100 放电锚点为条件的 20 批、74 步计算；未模拟的源协议前缀不补造。"
-            "39393 仅为接受态资格证据，运行不读取或续接其状态文件。此运行不自动执行后续 M。\n",
+            ("# 物质体积孔隙率 RPT100 条件尾段\n\n" if material_porosity_enabled
+             else "# 正极局部消元 RPT100 条件尾段\n\n")
+            + "只记录以 RPT100 放电锚点为条件的 20 批、74 步计算；未模拟的源协议前缀不补造。"
+              "39393 仅为接受态资格证据，运行不读取或续接其状态文件。此运行不自动执行后续 M。\n",
             encoding="utf-8",
         )
     summary = {
-        "purpose": authority["purpose"], "mode": "positive_current_tail",
+        "purpose": authority["purpose"], "mode": mode,
         "status": "initializing", "rpt_protocol_attempts": 0,
         "accepted_rpt_batches": 0, "completed_rpt_steps": 0,
         "m_cycle_attempts": 0, "parameter_truth_available": False,
@@ -2876,9 +3158,43 @@ def _run_positive_current_tail(args, authority, loaded, versions):
         "completion_scope": "conditioned_rpt100_tail",
         "rpt100_tail_complete": False, "eligible_next_m": False,
         "m_execution_authorized": False,
-        "attempts": [{"case": "positive_current_candidate", "cycles": []}],
+        "attempts": [{"case": (
+            "material_volume_porosity_candidate" if material_porosity_enabled
+            else "positive_current_candidate"), "cycles": []}],
         "solver_progress": None, "solver_provenance": None,
     }
+    if material_porosity_enabled:
+        material_authority = material_context["authority"]
+        initial_summary = material_context["initial_state_evidence"]["summary"]
+        summary.update({
+            "material_volume_porosity_candidate": True,
+            "material_porosity_method_authorization": material_context["candidate"][
+                "method_authorization"],
+            "material_porosity_execution_authorization": material_authority["authorization"],
+            "material_porosity_execution_scope": {
+                key: material_authority[key] for key in (
+                    "maximum_rpt_protocol_attempts", "maximum_rpt_batch_attempts",
+                    "maximum_rpt_step_attempts", "maximum_m_cycle_attempts",
+                    "resource_scope",
+                )
+            },
+            "material_porosity_initial_state_source": {
+                "run": material_authority["source_initial_run"],
+                "summary_sha256": material_authority["source_initial_summary_sha256"],
+                "report": material_authority["source_initial_report"],
+                "report_sha256": material_authority["source_initial_report_sha256"],
+                "draw_index": initial_summary["input"]["draw_index"],
+                "initial_state_equality_is_compatibility_or_acceptance": False,
+            },
+            "base_closed_tail_contract_sha256": material_authority[
+                "base_closed_tail_contract_sha256"],
+            "base_closed_tail_method_authorization_source": material_context[
+                "closed_tail_method_authorization"]["source"],
+            "base_closed_tail_method_authorization_role": "historical input/source only",
+            "base_closed_tail_execution_authorization_reused": False,
+            "base_closed_tail_budget_reused": False,
+            "next_m_cycle": None,
+        })
     negative_jtot_atol_a_m2 = authority.get("negative_jtot_atol_a_m2")
     if negative_jtot_atol_a_m2 is not None:
         summary.update(
@@ -2966,6 +3282,8 @@ def _run_positive_current_tail(args, authority, loaded, versions):
                     "state_semantics": RPT100_EFFECTIVE_STATE_SEMANTICS,
                     "complete_7d_initial_conditions": True,
                     "source": "SHA-bound fixed RPT100 candidate",
+                    **({"material_volume_porosity_candidate": True}
+                       if material_porosity_enabled else {}),
                 },
                 boundary=boundary, handoff=None, mechanical_lam_increment_mol=0,
                 full_parameter_values=candidate.parameter_values,
@@ -2976,6 +3294,8 @@ def _run_positive_current_tail(args, authority, loaded, versions):
                 negative_jtot_atol_a_m2=negative_jtot_atol_a_m2,
                 observed=observed, on_accepted_batch=save, publish_progress=progress,
                 **tolerances,
+                **({"material_volume_porosity_candidate": True}
+                   if material_porosity_enabled else {}),
             )
             attempt["rpt_protocol"] = {k: v for k, v in rpt.items()
                                        if k not in ("continuation_solution", "final_boundary", "final_handoff")}
@@ -2986,7 +3306,9 @@ def _run_positive_current_tail(args, authority, loaded, versions):
                 summary["negative_jtot_atol_audit"] = list(
                     rpt.get("negative_jtot_atol_audit", []))
             summary["solver_progress"] = None
-            if _positive_current_tail_complete(rpt, negative_jtot_atol_a_m2):
+            if _positive_current_tail_complete(
+                    rpt, negative_jtot_atol_a_m2,
+                    material_volume_porosity_candidate=material_porosity_enabled):
                 summary.update(
                     status="completed_rpt100_tail",
                     rpt100_tail_complete=True,
@@ -2994,6 +3316,8 @@ def _run_positive_current_tail(args, authority, loaded, versions):
                     full_rpt_protocol_complete=True,
                     full_144_step_replay_complete=False,
                 )
+                if material_porosity_enabled:
+                    summary["next_m_cycle"] = 101
             elif rpt.get("status") == "completed":
                 summary.update(
                     status="rpt100_tail_completion_rejected",
@@ -3027,7 +3351,21 @@ def main(argv=None):
                         help="compare native and material-volume porosity model graphs only")
     mode_group.add_argument("--material-porosity-initial-audit", action="store_true",
                         help="compare native and material-volume initial inventories against the RPT100 boundary")
+    mode_group.add_argument("--material-porosity-tail", action="store_true",
+                        help="run the independently contracted material-porosity 20-batch RPT100 tail")
     args = parser.parse_args(argv)
+    if args.material_porosity_tail:
+        args.config = args.config or PROJECT_ROOT / POSITIVE_CURRENT_TAIL_CONTRACT
+        _, candidate, authority, closed_tail = _load_material_porosity_rpt_tail_authority(
+            args.config)
+        initial_state_evidence = _validate_material_porosity_rpt_tail_authority(
+            candidate, authority, closed_tail)
+        _require_positive_current_tail_job()
+        loaded, run_authority = _load_material_porosity_tail_inputs(
+            candidate, authority, closed_tail, initial_state_evidence)
+        versions = _tail_runtime_versions(loaded)
+        return _run_positive_current_tail(
+            args, run_authority, loaded, versions, mode="material_porosity_tail")
     if args.material_porosity_initial_audit:
         args.config = args.config or PROJECT_ROOT / POSITIVE_CURRENT_TAIL_CONTRACT
         _, candidate_contract, authority = _load_material_porosity_initial_state_audit_authority(

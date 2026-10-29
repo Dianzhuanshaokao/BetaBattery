@@ -1,0 +1,137 @@
+{
+  "kind": "material_porosity_initial_state_terminal_audit",
+  "slurm_job_id": "39887",
+  "terminal_state": "COMPLETED",
+  "exit_code": "0:0",
+  "elapsed_seconds": 4,
+  "allocated_cpus": 4,
+  "allocated_cpu_seconds": 16,
+  "actual_total_cpu_seconds": null,
+  "max_rss": null,
+  "accounting_note": "sacct TotalCPU00:00:00/emptyMaxRSS do not establish zero actual CPU or memory.",
+  "execution_commit": "2ff7df8",
+  "execution_config_sha256": "20d2feb3bcc60360571cb939064ad85b51c277e1d54368c3e11de7bda53e0e6c",
+  "execution_git_blob_sources_verified": 15,
+  "report_sha256": "2ee9cc9b5331e95b49e11862212c4a301915c84adc02ef95f5b78a05959fe01a",
+  "source_graph_job": "39885",
+  "resources": {
+    "partition": "CPUcompute",
+    "node": "c10",
+    "cpus_per_task": 4,
+    "time_limit": "01:00:00",
+    "requeue": false
+  },
+  "actual_counters": {
+    "standard_parameter_audit_dfns": 1,
+    "wetted_factory_calls_started": 2,
+    "solver_constructions": 1,
+    "simulation_builds": 2,
+    "initial_evaluation_passes_completed": 2,
+    "total_dfn_factory_calls": 3
+  },
+  "operations": {
+    "ic_solves": 0,
+    "integrations": 0,
+    "pickle_reads": 0,
+    "training": 0
+  },
+  "same_initial_inventories_and_pore_volume": true,
+  "native_and_material": {
+    "initial_state": {
+      "solid_lithium_mol": {
+        "negative_particles_mol": 0.12203737824057487,
+        "positive_particles_mol": 0.03087567391852402,
+        "planar_sei_mol": 0.0003136924199144917,
+        "crack_sei_mol": 3.2226064893324754e-08,
+        "plated_mol": 6.46e-07,
+        "dead_mol": 6.4599999999999995e-12
+      },
+      "electrolyte_lithium_mol": 0.0049945680000000004,
+      "accessible_pore_volume_m3": 4.1621307606714355e-06,
+      "fraction": 1.0,
+      "ode_or_algebraic_solver_executed": false
+    },
+    "boundary_comparison": {
+      "electrolyte_lithium_delta_mol": 8.673617379884035e-19,
+      "pore_volume_delta_m3": -9.239328564242732e-12,
+      "amount_tolerance_mol": 2e-09,
+      "volume_tolerance_m3": 1e-11,
+      "original_boundary_gate_passed": true
+    }
+  },
+  "raw_sacct": "JobIDRaw|State|ExitCode|ElapsedRaw|AllocCPUS|TotalCPU|MaxRSS|NodeList|Partition\n39887|COMPLETED|0:0|4|4|00:00:00||c10|CPUcompute\n39887.batch|COMPLETED|0:0|4|4|00:00:00||c10|",
+  "stderr_bytes": 0,
+  "stdout_events": [
+    {
+      "event": "model_build_started",
+      "variant": "native",
+      "factory_attempt": 1
+    },
+    {
+      "event": "model_build_completed",
+      "variant": "native",
+      "completed_models": 1
+    },
+    {
+      "event": "initial_evaluation_started",
+      "variant": "native",
+      "evaluation_attempt": 1
+    },
+    {
+      "event": "initial_evaluation_completed",
+      "variant": "native",
+      "completed_evaluations": 1
+    },
+    {
+      "event": "model_build_started",
+      "variant": "material",
+      "factory_attempt": 2
+    },
+    {
+      "event": "model_build_completed",
+      "variant": "material",
+      "completed_models": 2
+    },
+    {
+      "event": "initial_evaluation_started",
+      "variant": "material",
+      "evaluation_attempt": 2
+    },
+    {
+      "event": "initial_evaluation_completed",
+      "variant": "material",
+      "completed_evaluations": 2
+    }
+  ],
+  "budget_closed": true,
+  "remaining_budget_reusable": false,
+  "continuation_state_emitted": false,
+  "next_numerical_execution_released": false,
+  "limitations": [
+    "Same original parameter anchor only;old evolved accepted states are not compatible by assumption.",
+    "Total pore/liquid-Li boundary comparison only;not local porosity,algebraic consistency or physical acceptance.",
+    "No algebraic/ICsolve,integration,pickle/native state read,compilation or training.",
+    "The original boundary pore mismatch remains unchanged at-9.239328564242732e-12m3;no offset or repair was applied.",
+    "Full RPT200,7D likelihood/posterior remain incomplete."
+  ],
+  "retention": {
+    "decision": "Retain six small JSON/README audit files;Slurm logs remain local;no checkpoint/state arrays created or removed.",
+    "files": {
+      "summary.json": 5036,
+      "execution_claim.json": 997,
+      "initial_state_audit.json": 2862,
+      "source_manifest.json": 8494,
+      "README.md": 1932
+    }
+  },
+  "closure_verification": {
+    "real_closed_initial_cli": "refused before input/model/output",
+    "full_cli_fake_regressions_pp": 87,
+    "documentation_layout_tests": 3,
+    "local_link_paths_checked": 331,
+    "missing_link_paths": 0,
+    "diff_check": "passed",
+    "new_model_or_solver_calls": 0
+  },
+  "execution_inputs_verified": 7
+}

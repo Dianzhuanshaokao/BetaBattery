@@ -154,6 +154,28 @@ def material_porosity_initial_state_authority(*, approved=False):
     return contract, candidate, block
 
 
+def material_porosity_tail_authority(*, approved=False):
+    contract = json.loads((module.PROJECT_ROOT
+        / module.POSITIVE_CURRENT_TAIL_CONTRACT).read_text(encoding="utf-8"))
+    positive = contract["positive_current_candidate"]
+    candidate = deepcopy(positive["material_porosity_candidate"])
+    block = candidate["rpt_tail"]
+    block["source_code_sha256"] = {
+        relative: module._sha256(module.PROJECT_ROOT / relative)
+        for relative in block["source_code_sha256"]
+    }
+    if approved:
+        block.update(
+            execution_approved=True,
+            authorization={
+                "source": "fake material-porosity tail regression authorization",
+                "scope": "stubbed 20-batch controller only; no model or solver",
+            },
+            budget_consumed=False,
+        )
+    return contract, candidate, block, positive["rpt_tail"]
+
+
 def _install_material_porosity_initial_audit_fakes(monkeypatch, tmp_path, *, fail=False):
     from contextlib import nullcontext
     from types import SimpleNamespace
@@ -448,6 +470,18 @@ def test_post_rpt_m101_has_a_slurm_mode():
     script = (module.PROJECT_ROOT / "slurm/joule_mj1_7d_rpt_pilot.sbatch").read_text()
     assert "post_rpt_m101" in script
     assert "--post-rpt-m101" in script
+
+
+def test_material_porosity_tail_has_a_separate_slurm_mode():
+    script = (module.PROJECT_ROOT / "slurm/joule_mj1_7d_rpt_pilot.sbatch").read_text()
+    assert "material_porosity_tail" in script
+    assert "--material-porosity-tail" in script
+    assert "#SBATCH --partition=CPUcompute" in script
+    assert "#SBATCH --nodelist" not in script
+    assert "#SBATCH --cpus-per-task=4" in script
+    assert "#SBATCH --time=24:00:00" in script
+    assert "#SBATCH --mem=0" in script
+    assert "#SBATCH --no-requeue" in script
     assert "to_rpt200" in script
     assert "--to-rpt200" in script
 
@@ -563,6 +597,9 @@ def test_to_rpt200_json_gate_checks_sidecars_without_reading_pickle_bytes(monkey
     block["source_code_sha256"][
         "scripts/joule_mj1_7d_pilot.py"] = historical_sources[
             "scripts/joule_mj1_7d_pilot.py"]
+    block["source_code_sha256"][
+        "src/degradation/joule_mj1_rpt.py"] = historical_sources[
+            "src/degradation/joule_mj1_rpt.py"]
     tail = contract_value["positive_current_candidate"]["rpt_tail"]
     loaded = {"domain": {"amount_tolerance_mol": 2e-9}}
     original_sha256 = module._sha256
@@ -966,6 +1003,9 @@ def test_post_rpt_m101_source_metadata_uses_json_only_completed_tail_gate(monkey
     block["source_code_sha256"][
         "scripts/joule_mj1_7d_pilot.py"] = historical_sources[
             "scripts/joule_mj1_7d_pilot.py"]
+    block["source_code_sha256"][
+        "src/degradation/joule_mj1_rpt.py"] = historical_sources[
+            "src/degradation/joule_mj1_rpt.py"]
     loaded = module._load_post_rpt_m101_inputs(tail)
     evidence = module._load_post_rpt_m101_source_metadata(block, tail, loaded)
 
@@ -1252,6 +1292,155 @@ def test_positive_current_tail_requires_all_74_component_mapping_audits(tmp_path
     assert code == 1
     assert summary["status"] == "rpt100_tail_completion_rejected"
     assert summary["eligible_next_m"] is False
+
+
+def test_material_porosity_tail_default_gate_stops_before_source_reports_or_output(
+    tmp_path, monkeypatch,
+):
+    _, candidate, authority, closed_tail = material_porosity_tail_authority()
+    monkeypatch.setattr(module, "_sha256", lambda *a, **k:
+                        pytest.fail("closed material tail read a source report before authorization"))
+    monkeypatch.setattr(module, "_require_positive_current_tail_job",
+                        lambda: pytest.fail("closed material tail checked compute job before authorization"))
+    monkeypatch.setattr(module, "_candidate", lambda *a, **k:
+                        pytest.fail("closed material tail constructed a candidate"))
+    monkeypatch.setattr(module, "_load_material_porosity_rpt_tail_authority",
+                        lambda path: ({}, candidate, authority, closed_tail))
+    output = tmp_path / "closed-material-tail"
+    with pytest.raises(ValueError, match="execution_approved"):
+        module.main(["--material-porosity-tail", "--output-dir", str(output)])
+    assert not output.exists()
+
+
+def test_material_porosity_tail_validator_binds_39887_and_fixed_scope():
+    _, candidate, authority, closed_tail = material_porosity_tail_authority(approved=True)
+    evidence = module._validate_material_porosity_rpt_tail_authority(
+        candidate, authority, closed_tail)
+    assert evidence["summary"]["input"]["draw_index"] == 942
+    assert evidence["summary"]["actual_counters"]["total_dfn_factory_calls"] == 3
+    assert evidence["report"]["models"]["native"]["initial_state"] == (
+        evidence["report"]["models"]["material"]["initial_state"])
+    assert evidence["report"]["operations"] == {
+        "ic_solves": 0, "integrations": 0, "pickle_reads": 0, "training": 0}
+
+    broadened = deepcopy(authority)
+    broadened["maximum_rpt_step_attempts"] = 144
+    with pytest.raises(ValueError, match="maximum_rpt_step_attempts"):
+        module._validate_material_porosity_rpt_tail_authority(
+            candidate, broadened, closed_tail)
+
+
+def test_material_porosity_tail_reuses_only_closed_json_inputs_without_mutating_source():
+    _, candidate, authority, closed_tail = material_porosity_tail_authority(approved=True)
+    closed_before = deepcopy(closed_tail)
+    evidence = module._validate_material_porosity_rpt_tail_authority(
+        candidate, authority, closed_tail)
+    loaded, run_authority = module._load_material_porosity_tail_inputs(
+        candidate, authority, closed_tail, evidence)
+    assert loaded["base"]["draw_index"] == 942
+    assert loaded["method"]["source_matched"] is False
+    assert loaded["reference_summary"]["status"] == "diagnostic_batch_accepted"
+    assert "source_state" not in loaded
+    assert run_authority["purpose"] == authority["purpose"]
+    assert run_authority["authorization"] == authority["authorization"]
+    assert closed_tail == closed_before
+
+
+def _run_material_porosity_tail_main(tmp_path, monkeypatch, *, failed=False):
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+    import sys
+
+    contract, candidate_contract, authority, closed_tail = material_porosity_tail_authority(
+        approved=True)
+    initial_evidence = module._validate_material_porosity_rpt_tail_authority(
+        candidate_contract, authority, closed_tail)
+    monkeypatch.setattr(module, "_load_material_porosity_rpt_tail_authority",
+                        lambda path: (contract, candidate_contract, authority, closed_tail))
+    monkeypatch.setattr(module, "_require_positive_current_tail_job", lambda: None)
+    for key, value in {"SLURM_JOB_ID": "123", "SLURM_JOB_PARTITION": "CPUcompute",
+                       "SLURM_CPUS_PER_TASK": "4", "SLURMD_NODENAME": "c10"}.items():
+        monkeypatch.setenv(key, value)
+    loaded, run_authority = module._load_material_porosity_tail_inputs(
+        candidate_contract, authority, closed_tail, initial_evidence)
+    monkeypatch.setattr(module, "_load_material_porosity_tail_inputs",
+                        lambda *a: (loaded, run_authority))
+    monkeypatch.setattr(module, "_tail_runtime_versions", lambda value: {
+        "pybamm": "26.4.3", "pybammsolvers": "0.6.0"})
+    template = SimpleNamespace(max_step_duration="48 hours", var_pts={})
+    monkeypatch.setattr(module, "_candidate", lambda *a, **k: (
+        SimpleNamespace(parameter_values={}), template,
+        {"posterior_sha256": "p", "observation_sha256": "o"}))
+    monkeypatch.setattr(module, "load_cell_1_rpt_reference_voltages", lambda **k: {
+        "source": "fake reference"})
+    monkeypatch.setattr(module, "load_cell_1_7d_candidate_observations", lambda **k: {})
+    monkeypatch.setattr(module, "corrected_spatial_averages", lambda: nullcontext())
+    monkeypatch.setitem(sys.modules, "pybamm", SimpleNamespace())
+    from scripts import joule_mj1_7d_rpt_diagnostic as diagnostic
+    monkeypatch.setattr(diagnostic, "_make_solver", lambda *a, **k: (
+        object(), {"kind": "IDAKLUSolver", "versions": {
+            "pybamm": "26.4.3", "pybammsolvers": "0.6.0"}}))
+    monkeypatch.setattr(module, "_record", lambda solved, *a: solved)
+    monkeypatch.setattr(module, "_save_accepted_response_state", lambda *a: None)
+    calls = []
+
+    def fake_rpt(**kwargs):
+        calls.append(kwargs)
+        payload = _fake_rpt_result(kwargs, failed=failed)
+        payload["material_volume_porosity_candidate"] = kwargs.get(
+            "material_volume_porosity_candidate") is True
+        payload["continuation_state_provenance"]["material_volume_porosity_candidate"] = (
+            payload["material_volume_porosity_candidate"])
+        return payload
+
+    monkeypatch.setattr(module, "run_cell_1_nominal_rpt", fake_rpt)
+    output = tmp_path / "material-tail-output"
+    code = module.main(["--material-porosity-tail", "--output-dir", str(output)])
+    summary = json.loads((output / "summary.json").read_text(encoding="utf-8"))
+    manifest = json.loads((output / "source_manifest.json").read_text(encoding="utf-8"))
+    claim = json.loads((output / "execution_claim.json").read_text(encoding="utf-8"))
+    return code, summary, manifest, claim, calls
+
+
+@pytest.mark.parametrize("failed", [False, True])
+def test_material_porosity_tail_reuses_twenty_batch_runner_with_candidate_enabled(
+    tmp_path, monkeypatch, failed,
+):
+    code, summary, manifest, claim, calls = _run_material_porosity_tail_main(
+        tmp_path, monkeypatch, failed=failed)
+    assert len(calls) == 1
+    assert calls[0]["material_volume_porosity_candidate"] is True
+    assert calls[0]["positive_current_candidate"] is True
+    assert calls[0]["starting_solution"] is None
+    assert calls[0]["starting_state_provenance"]["material_volume_porosity_candidate"] is True
+    assert summary["mode"] == manifest["mode"] == "material_porosity_tail"
+    assert summary["material_volume_porosity_candidate"] is True
+    assert summary["material_porosity_method_authorization"]["source"].startswith("Explicit user approval")
+    assert summary["material_porosity_execution_authorization"]["source"].startswith("fake material")
+    assert summary["material_porosity_initial_state_source"]["report_sha256"] == (
+        module.MATERIAL_POROSITY_TAIL_SOURCE_REPORT_SHA256)
+    assert summary["base_closed_tail_method_authorization_role"] == "historical input/source only"
+    assert summary["base_closed_tail_execution_authorization_reused"] is False
+    assert summary["base_closed_tail_budget_reused"] is False
+    assert manifest["base_closed_tail_contract"]["budget_reused"] is False
+    assert manifest["material_porosity_execution_authorization"]["source"].startswith("fake material")
+    assert claim["material_volume_porosity_candidate"] is True
+    assert claim["mode"] == "material_porosity_tail"
+    assert summary["m_cycle_attempts"] == 0
+    assert summary["m_execution_authorized"] is False
+    if failed:
+        assert code == 1
+        assert summary["status"] != "completed_rpt100_tail"
+        assert summary["accepted_rpt_batches"] == 1
+        assert summary["next_m_cycle"] is None
+    else:
+        assert code == 0
+        assert summary["status"] == "completed_rpt100_tail"
+        assert summary["accepted_rpt_batches"] == 20
+        assert summary["completed_rpt_steps"] == 74
+        assert summary["next_m_cycle"] == 101
+        assert summary["eligible_next_m"] is True
+        assert summary["full_144_step_replay_complete"] is False
 
 
 @pytest.mark.parametrize("rpt_ok,m_ok", [(False, False), (True, False), (True, True)])
@@ -2012,3 +2201,10 @@ def test_material_porosity_initial_audit_preserves_first_failure_and_progress(
     assert summary["actual_counters"]["total_dfn_factory_calls"] == 2
     assert manifest["progress_events"] == summary["progress_events"]
     assert not (output / "initial_state_audit.json").exists()
+
+
+def test_material_porosity_tail_requires_closed_initial_audit_budget():
+    _, candidate, authority, closed_tail = material_porosity_tail_authority(approved=True)
+    candidate['initial_state_audit']['execution_approved'] = True
+    with pytest.raises(ValueError, match='39887.*closed'):
+        module._validate_material_porosity_rpt_tail_authority(candidate, authority, closed_tail)

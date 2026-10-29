@@ -26,11 +26,11 @@ export OPENBLAS_NUM_THREADS="${SLURM_CPUS_PER_TASK:-4}"
 export MKL_NUM_THREADS="${SLURM_CPUS_PER_TASK:-4}"
 
 if [[ $# -ne 2 && $# -ne 3 ]]; then
-    echo "usage: sbatch [--nodelist=c10] slurm/joule_mj1_7d_rpt_pilot.sbatch CONFIG OUTPUT_DIR [positive_current_tail|post_rpt_m101|to_rpt200|rpt_volume_context]" >&2
+    echo "usage: sbatch [--nodelist=c10] slurm/joule_mj1_7d_rpt_pilot.sbatch CONFIG OUTPUT_DIR [positive_current_tail|material_porosity_tail|post_rpt_m101|to_rpt200|rpt_volume_context]" >&2
     exit 2
 fi
 
-if [[ $# -eq 3 && "$3" != "positive_current_tail" && "$3" != "post_rpt_m101" && "$3" != "to_rpt200" && "$3" != "rpt_volume_context" ]]; then
+if [[ $# -eq 3 && "$3" != "positive_current_tail" && "$3" != "material_porosity_tail" && "$3" != "post_rpt_m101" && "$3" != "to_rpt200" && "$3" != "rpt_volume_context" ]]; then
     echo "unsupported RPT pilot mode: $3" >&2
     exit 2
 fi
@@ -45,6 +45,8 @@ if [[ $# -eq 3 ]]; then
     fi
     if [[ "$3" == "positive_current_tail" ]]; then
         "$python_bin" -u scripts/joule_mj1_7d_rpt_pilot.py --positive-current-tail --config "$1" --output-dir "$2/$SLURM_JOB_ID"
+    elif [[ "$3" == "material_porosity_tail" ]]; then
+        "$python_bin" -u scripts/joule_mj1_7d_rpt_pilot.py --material-porosity-tail --config "$1" --output-dir "$2/$SLURM_JOB_ID"
     elif [[ "$3" == "post_rpt_m101" ]]; then
         "$python_bin" -u scripts/joule_mj1_7d_rpt_pilot.py --post-rpt-m101 --config "$1" --output-dir "$2/$SLURM_JOB_ID"
     elif [[ "$3" == "rpt_volume_context" ]]; then

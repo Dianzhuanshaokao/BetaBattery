@@ -1,0 +1,192 @@
+{
+  "purpose": "cell_1_material_porosity_initial_state_audit",
+  "mode": "material_porosity_initial_state_audit",
+  "slurm_job_id": "39887",
+  "config_sha256": "20d2feb3bcc60360571cb939064ad85b51c277e1d54368c3e11de7bda53e0e6c",
+  "contract_sha256": "8459ef1f2788bb85705fd8b691e56d8dfc4956e72c30282d512135bd2a4c9318",
+  "source_graph_run": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39885",
+  "source_graph_report_sha256": "65f4d5e1773a5227155c8440a9054fb05b4ef054e24f815c9fc18b5cc1869c84",
+  "runtime_sources_sha256": {
+    "src/degradation/joule_mj1_porosity.py": "0940177aba7d9505050ac98c35b8e4dc68ed932846b9efdcbbf2fcdb5a0b4c2a",
+    "src/degradation/joule_mj1_wetted_domain.py": "ab5e2debc4f8214f8d50d405b9e76b59dea20886e83ba6eeed36e7dd3a533658",
+    "src/degradation/joule_mj1_wetted_domain_forward.py": "d96645e4a792b58a306d556c0f0853825f877fedf7a8bf15b9133d872ea3ee27",
+    "src/degradation/joule_mj1_7d_forward.py": "0d19b08f8f1bf7d22b3b95c28ff75f3c5da16bc7eab5df83a1918476a7508965",
+    "src/degradation/joule_mj1_7d_fixed_parameters.py": "f499bb41b4c40f63425a64ccf632dd4ef2bfeb7cb2d90a32cbb63e2c8e65e6e4",
+    "src/degradation/joule_mj1_11d_input.py": "cd59f0adf5baa0db4065b02b16190fd600677fe5a108535ecfefde3a6b38ef46",
+    "src/degradation/joule_mj1_spatial_average.py": "98974e4f34d80d6a7c0a1f861b69c847123b5fb5374fcbf46dcfd199b24a4336",
+    "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
+    "src/degradation/li2025_7d_parameters.py": "6d0632297fb11bf78b73b9ddfc4855fadb9f33fd4c2ab7809480a576f190bae6",
+    "src/degradation/joule_mj1_dryout_bridge.py": "1e843d850729d6bd7096b81c3318537dc451d9fde4e3d8252c5a9532d7260ecb",
+    "configs/cell_specs/lg_mj1_spec.py": "4050711abdc0eb02070724551bfe65c72e0468b01c6e60bd84386a21ece49e4e",
+    "scripts/joule_mj1_7d_rpt_pilot.py": "d0b5ae18130726618ccdb76b2e87ab92ebf033e3a23873eb689c45440e52a526",
+    "scripts/joule_mj1_7d_pilot.py": "1c0cadaf53d1a3ba13b90fbb57c849f5a53a1ebbb5c9486adcea45f622b513ac",
+    "slurm/joule_mj1_7d_porosity_audit.sbatch": "bdb46720d6c7242fcc1179b26538c771d6924ff790455e80c2fb2d265b9d5ccb",
+    "scripts/joule_mj1_7d_rpt_diagnostic.py": "7d5b52f2e69a35ac1838e6ccc4a686e2f416db2ed58cce279185c04bba170942"
+  },
+  "input_sha256": {
+    "configs/joule_mj1_7d_plating_scale_0p00001.json": "d279b45344067768b90e3e9798b4539a8712963039da146125a6c891e8a1f396",
+    "configs/joule_mj1_7d_wetted_domain_pilot.json": "b24b3e30bba3bb2e17b7886fd345c9efccba0f70d2bb8cab74cbdebde4982ee2",
+    "configs/mj1_li2025_7d_informative_prior.json": "f18fd74d564aa27d0e9d28c75cbc87596f7792564404983d81d8bd2193356d6d",
+    "configs/joule_mj1_7d_rpt_derivative_context.json": "f291dcd0130d5d440a597765cd4ea09d38659edfac7ba138f897c258aa81d56c",
+    "results/SBI_0.1C/parameter_trajectory_cell_1/posterior_draws.npz": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
+    "data/LG_MJ1/observations/cell_1/rpt_100/observation_qv.npy": "9b3e7e04f8c5a8843bb9776dddf39086d15cc7fa8a0f9b65b8fcef033327eb1a",
+    "results/degradation_priors/joule_mj1_7d_transfer_audit.json": "993c9d157debca2f86def75107c5d55e32ca66cf529c812151e102a24dd44a58"
+  },
+  "method_authorization": {
+    "source": "Explicit user approval call_9c9368b8f3194d129b94b5ded7fd7051, 2026-10-29 Asia/Shanghai",
+    "scope": "Develop an isolated material-volume-consistent porosity candidate while retaining the independent external inventory ledger and original1e-11m3/2e-9mol gates. Preserve prior/physical parameter values/solver controls and native model reference;default candidate disabled. Symbol/units/limits and old-state handoff-difference component checks only.0actualDFNconstruction/evaluation,realcheckpointreads,IC/integration,nativecompilation/training;actual model audit and numerical execution require an independent budget. Old accepted states are not assumed compatible."
+  },
+  "resource_scope": {
+    "partition": "CPUcompute",
+    "node": "c10",
+    "cpus_per_task": 4,
+    "time_limit": "01:00:00",
+    "requeue": false
+  },
+  "input": {
+    "draw_index": 942,
+    "posterior_sha256": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
+    "observation_sha256": "9b3e7e04f8c5a8843bb9776dddf39086d15cc7fa8a0f9b65b8fcef033327eb1a",
+    "seven_d_log10": [
+      -18.008423,
+      -4.282255,
+      -7.0,
+      -10.0,
+      -17.525828,
+      -8.546775,
+      -24.276558
+    ],
+    "seven_d_role": "feasibility_seed",
+    "parameter_keys_complete_for_audited_dfn": true
+  },
+  "solver_provenance": {
+    "kind": "IDAKLUSolver",
+    "rtol": 1e-07,
+    "atol": 1e-12,
+    "effective_options": {
+      "print_stats": false,
+      "compile": false,
+      "jacobian": "sparse",
+      "preconditioner": "BBDP",
+      "precon_half_bandwidth": 5,
+      "precon_half_bandwidth_keep": 5,
+      "num_threads": 1,
+      "num_solvers": 1,
+      "linear_solver": "SUNLinSol_KLU",
+      "linsol_max_iterations": 5,
+      "epsilon_linear_tolerance": 0.05,
+      "increment_factor": 1.0,
+      "linear_solution_scaling": true,
+      "silence_sundials_errors": false,
+      "max_order_bdf": 5,
+      "max_num_steps": 100000,
+      "dt_init": 0.0,
+      "dt_min": 0.0,
+      "dt_max": 0.0,
+      "max_error_test_failures": 10,
+      "max_nonlinear_iterations": 40,
+      "max_convergence_failures": 100,
+      "nonlinear_convergence_coefficient": 0.33,
+      "suppress_algebraic_error": false,
+      "hermite_interpolation": true,
+      "hermite_reduction_factor": 1.0,
+      "nonlinear_convergence_coefficient_ic": 0.0033,
+      "max_num_steps_ic": 50,
+      "max_num_jacobians_ic": 40,
+      "max_num_iterations_ic": 100,
+      "max_linesearch_backtracks_ic": 100,
+      "linesearch_off_ic": false,
+      "init_all_y_ic": false,
+      "calc_ic": true,
+      "num_steps_no_progress": 0,
+      "t_no_progress": 0.0
+    },
+    "root_method_class": "CasadiAlgebraicSolver",
+    "root_tol": 1e-06,
+    "versions": {
+      "pybamm": "26.4.3",
+      "pybammsolvers": "0.6.0"
+    },
+    "reference_casadi_solver": {
+      "kind": "CasadiSolver",
+      "mode": "safe",
+      "rtol": 1e-07,
+      "atol": 1e-12,
+      "max_step_duration": "48 hours",
+      "var_pts": {
+        "x_n": 5,
+        "x_s": 3,
+        "x_p": 5,
+        "r_n": 10,
+        "r_p": 10
+      },
+      "max_step_decrease_count_reference_only": 5
+    },
+    "method_differences": [
+      "IDA adaptive stepping differs from Casadi safe global-window halving and postprocessed event localization.",
+      "calc_ic=true computes consistent initial state/derivative; the physical state mapping is retained but numerical initialization differs.",
+      "Native IDA event root return differs from Casadi event localization.",
+      "With period=None, adaptive output sampling follows different t_eval/t_interp branches and returned samples may differ.",
+      "The Casadi max_step_decrease_count=5 is a reference-only setting with no IDAKLU equivalent."
+    ],
+    "casadi_max_step_decrease_count_applied": false
+  },
+  "pybamm_versions": {
+    "pybamm": "26.4.3",
+    "pybammsolvers": "0.6.0"
+  },
+  "actual_counters": {
+    "standard_parameter_audit_dfns": 1,
+    "wetted_factory_calls_started": 2,
+    "solver_constructions": 1,
+    "simulation_builds": 2,
+    "initial_evaluation_passes_completed": 2,
+    "total_dfn_factory_calls": 3
+  },
+  "progress_events": [
+    {
+      "event": "model_build_started",
+      "variant": "native",
+      "factory_attempt": 1
+    },
+    {
+      "event": "model_build_completed",
+      "variant": "native",
+      "completed_models": 1
+    },
+    {
+      "event": "initial_evaluation_started",
+      "variant": "native",
+      "evaluation_attempt": 1
+    },
+    {
+      "event": "initial_evaluation_completed",
+      "variant": "native",
+      "completed_evaluations": 1
+    },
+    {
+      "event": "model_build_started",
+      "variant": "material",
+      "factory_attempt": 2
+    },
+    {
+      "event": "model_build_completed",
+      "variant": "material",
+      "completed_models": 2
+    },
+    {
+      "event": "initial_evaluation_started",
+      "variant": "material",
+      "evaluation_attempt": 2
+    },
+    {
+      "event": "initial_evaluation_completed",
+      "variant": "material",
+      "completed_evaluations": 2
+    }
+  ],
+  "report": {
+    "path": "initial_state_audit.json",
+    "sha256": "2ee9cc9b5331e95b49e11862212c4a301915c84adc02ef95f5b78a05959fe01a"
+  }
+}

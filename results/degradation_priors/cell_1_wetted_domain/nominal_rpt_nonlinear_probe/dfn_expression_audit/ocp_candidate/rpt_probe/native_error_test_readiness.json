@@ -3907,13 +3907,13 @@
     "next_phase": "parameterized initial inventory/reference audit needed;not authorized for execution"
   },
   "material_porosity_initial_state_audit_development": {
-    "status": "approved_for_one_independent_run",
+    "status": "completed_39887_budget_closed",
     "component_commit": "d56bb9a",
     "entry": "scripts/joule_mj1_7d_rpt_pilot.py --material-porosity-initial-audit",
     "slurm_entry": "slurm/joule_mj1_7d_porosity_audit.sbatch CONFIG OUTPUT_PARENT initial",
     "source_graph_job": "39885",
     "scope": "Same original RPT100 draw942,7Dmode,hidden/reservoir anchor and grid;no old accepted state. One standardDFN parameter-key audit,two wettedDFN factories,one publicIDAKLU construction including existing root object(no call),two Simulation.build and per-model initial inventory evaluation passes. Compare original boundary without repairing states.",
-    "execution_approved": true,
+    "execution_approved": false,
     "source_code_sha256": {
       "src/degradation/joule_mj1_porosity.py": "0940177aba7d9505050ac98c35b8e4dc68ed932846b9efdcbbf2fcdb5a0b4c2a",
       "src/degradation/joule_mj1_wetted_domain.py": "ab5e2debc4f8214f8d50d405b9e76b59dea20886e83ba6eeed36e7dd3a533658",
@@ -4016,5 +4016,119 @@
       "dfn_or_solver_calls": 0,
       "parameter_processing_or_equation_evaluation": 0
     }
+  },
+  "material_porosity_initial_state_execution": {
+    "slurm_job_id": "39887",
+    "terminal_state": "COMPLETED0:0",
+    "budget_closed": true,
+    "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39887/terminal_audit.json",
+    "actual_counters": {
+      "standard_parameter_audit_dfns": 1,
+      "wetted_factory_calls_started": 2,
+      "solver_constructions": 1,
+      "simulation_builds": 2,
+      "initial_evaluation_passes_completed": 2,
+      "total_dfn_factory_calls": 3
+    },
+    "operations": {
+      "ic_solves": 0,
+      "integrations": 0,
+      "pickle_reads": 0,
+      "training": 0
+    },
+    "native_material_inventory_differences_all_zero": true,
+    "original_boundary_comparison": {
+      "electrolyte_lithium_delta_mol": 8.673617379884035e-19,
+      "pore_volume_delta_m3": -9.239328564242732e-12,
+      "amount_tolerance_mol": 2e-09,
+      "volume_tolerance_m3": 1e-11,
+      "original_boundary_gate_passed": true
+    },
+    "next_numerical_execution_released": false,
+    "closure_verification": {
+      "full_cli_fake_cases": 87,
+      "real_closed_initial_cli": "refused before input/model/output",
+      "new_model_or_solver_calls": 0
+    }
+  },
+  "material_porosity_tail_development": {
+    "status": "prepared_execution_not_approved",
+    "component_commit": "22cca3b",
+    "entry": "scripts/joule_mj1_7d_rpt_pilot.py --material-porosity-tail",
+    "slurm_mode": "material_porosity_tail",
+    "source_initial_job": "39887",
+    "source_initial_report_sha256": "2ee9cc9b5331e95b49e11862212c4a301915c84adc02ef95f5b78a05959fe01a",
+    "inherited_closed_39640_tail_canonical_sha256": "75d680b3309a4a3f079254358cb86b4cd29cd0f9f61873a2ab932ade6362c59d",
+    "source_code_sha256": {
+      "configs/cell_specs/lg_mj1_spec.py": "4050711abdc0eb02070724551bfe65c72e0468b01c6e60bd84386a21ece49e4e",
+      "scripts/joule_mj1_7d_pilot.py": "1c0cadaf53d1a3ba13b90fbb57c849f5a53a1ebbb5c9486adcea45f622b513ac",
+      "scripts/joule_mj1_7d_response.py": "27a35d6e2c3fdbf73e077b7b0a1ab11154603ffd89bff6e289e2e24e9e95ee6f",
+      "scripts/joule_mj1_7d_rpt_diagnostic.py": "7d5b52f2e69a35ac1838e6ccc4a686e2f416db2ed58cce279185c04bba170942",
+      "scripts/joule_mj1_7d_rpt_pilot.py": "04a1c3dd1bd46d12f91a624cd68b5400d83575855a30717ab1151f7eb9e4e1c8",
+      "slurm/joule_mj1_7d_porosity_audit.sbatch": "bdb46720d6c7242fcc1179b26538c771d6924ff790455e80c2fb2d265b9d5ccb",
+      "slurm/joule_mj1_7d_rpt_pilot.sbatch": "ec6610e320a6e123f2ace2c786acb9cb71e9f6d80d2263a7fa9ad9c436ca78c5",
+      "src/degradation/joule_mj1_11d_input.py": "cd59f0adf5baa0db4065b02b16190fd600677fe5a108535ecfefde3a6b38ef46",
+      "src/degradation/joule_mj1_7d_fixed_parameters.py": "f499bb41b4c40f63425a64ccf632dd4ef2bfeb7cb2d90a32cbb63e2c8e65e6e4",
+      "src/degradation/joule_mj1_7d_forward.py": "0d19b08f8f1bf7d22b3b95c28ff75f3c5da16bc7eab5df83a1918476a7508965",
+      "src/degradation/joule_mj1_dryout.py": "c1c81ed91dec24698378d1cc883a9b9d63f66ae0e4ecefc953f55e7d8bd5ae80",
+      "src/degradation/joule_mj1_dryout_bridge.py": "1e843d850729d6bd7096b81c3318537dc451d9fde4e3d8252c5a9532d7260ecb",
+      "src/degradation/joule_mj1_porosity.py": "0940177aba7d9505050ac98c35b8e4dc68ed932846b9efdcbbf2fcdb5a0b4c2a",
+      "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
+      "src/degradation/joule_mj1_protocol.py": "e3882d380507918951c02254fd2bb2283406be6e334df7c500b327e2fcb23534",
+      "src/degradation/joule_mj1_rpt.py": "daec93cfa15fe499b5c82b9711bee2650b259bc98f0f2a6ff0cc7472cf496df3",
+      "src/degradation/joule_mj1_spatial_average.py": "98974e4f34d80d6a7c0a1f861b69c847123b5fb5374fcbf46dcfd199b24a4336",
+      "src/degradation/joule_mj1_wetted_domain.py": "ab5e2debc4f8214f8d50d405b9e76b59dea20886e83ba6eeed36e7dd3a533658",
+      "src/degradation/joule_mj1_wetted_domain_boundary.py": "9294e9d3c823a6b40d334e88afccf57cf03cbca0e847686e44fda454cee0332b",
+      "src/degradation/joule_mj1_wetted_domain_forward.py": "576abbfa45160b0449e038719822ac3014cb0bb2658335f396918e8b2095f59d",
+      "src/degradation/li2025_7d_parameters.py": "6d0632297fb11bf78b73b9ddfc4855fadb9f33fd4c2ab7809480a576f190bae6"
+    },
+    "scope": "Same originalRPT100 draw942/7Dmode/hidden-reservoir parameter anchor;all initial probes and20batches74steps use material-volume porosity plus existing positive-current candidate. Do not consume any old evolved state;0M/privateactivation/nativecompilation/training. Independent future budget only.",
+    "execution_approved": false,
+    "solver_and_acceptance": "Original publicIDAKLU36options/0.33,rtol1e-7,fivejtotatol1e-10/other raw1e-12 includingCV,original1e-11m3/2e-9mol gates,VLi inventory ledger. M101 technical qualification is not execution authorization.",
+    "verification": {
+      "library_fake_regressions_pp": 95,
+      "cli_fake_regressions_pp": 87,
+      "python_syntax": "passed",
+      "slurm_bash_syntax": "passed",
+      "real_closed_initial_cli": "refused before model/output",
+      "real_unapproved_tail_cli": "refused before source/input/model/output",
+      "library_environment_correction": "Worker first used base Python3.13,one RED case stopped at version gate before actualDFN;root final validation used registered pp and95cases passed. No actual model constructed by that failed check.",
+      "agent_usage_limit": "Entry worker quota error was redispatched per user authorization;completed fake tests and stopped. No numerical job resubmitted.",
+      "source_consumer_gate": "Explicitly requires39887COMPLETED and its budget closed;newRED check failed before guard was added,87caseGREEN suite passed afterwards.",
+      "documentation_layout_tests": 3,
+      "local_link_paths_checked": 331,
+      "missing_link_paths": 0,
+      "diff_check": "passed"
+    },
+    "c10_readonly_preflight": {
+      "source_files_matched": 21,
+      "inherited_json_inputs_matched": 9,
+      "initial_report_and_summary_matched": true,
+      "pybamm": "26.4.3",
+      "pybammsolvers": "0.6.0",
+      "plan_batches": 20,
+      "plan_steps": 74,
+      "source_matched": false,
+      "new_dfn_or_solver_calls": 0,
+      "new_parameter_processing_or_state_evaluation": 0
+    },
+    "retention": {
+      "modified_active_files": {
+        "src/degradation/joule_mj1_rpt.py": 26004,
+        "src/degradation/joule_mj1_wetted_domain_forward.py": 35789,
+        "scripts/joule_mj1_7d_rpt_pilot.py": 195937,
+        "slurm/joule_mj1_7d_rpt_pilot.sbatch": 2444,
+        "tests/test_joule_mj1_rpt.py": 30775,
+        "tests/test_joule_mj1_wetted_domain_forward.py": 38651,
+        "tests/test_joule_mj1_7d_rpt_pilot.py": 108310
+      },
+      "decision": "Retain active pipeline/tests/single authority and39887six small reports;no temporary scratch dependency,new state array or prior result deletion."
+    },
+    "limitations": [
+      "No candidate tail integration has run.",
+      "RPT100 preparation prefix remains unsimulated;source_matched=false,not144step measured replay.",
+      "39887 total inventories/pore comparison is not local porosity,algebraic consistency or physical acceptance.",
+      "Full RPT200 and7D likelihood/posterior remain incomplete."
+    ]
   }
 }

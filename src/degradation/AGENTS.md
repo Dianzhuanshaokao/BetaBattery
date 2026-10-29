@@ -176,3 +176,5 @@ PyBaMM `y_slices` 可同时包含拼接父变量及分区子变量的合法别�
 `joule_mj1_porosity.py::MaterialVolumePorosity`为默认关闭的物质体积孔隙率候选，仅通过wetted factory的`material_volume_porosity_candidate=True`替换未构建的原ReactionDriven子模型。单相/单粒径/full-cell/26.4.3限定；固定`a_typ*L_SEI0`初始层参考，金属用`V_Li*(c_plated+c_dead)`，裂纹项先乘后平均。原独立外账/参数/prior/solver/门保持，本构与反馈改变。`audit_material_volume_porosity_graphs`只供独立执行门后各构造一次两种未参数化图，比较符号坐标/参数名/其他子模型类与孔隙表达式，不处理参数、离散、评价方程或读取状态；组件检查不证明实际图、离散坐标、交接兼容或物理正确性。方法批准仅代码/组件，后续独立39885已完成两次未参数化图构造并关闭预算；参数化/离散化/状态交接或求解仍须独立预算。
 
 `audit_material_volume_porosity_initial_state`复用两次wetted factory、原显式dead-Li接线和`evaluate_wetted_initial_state`；保留原参数/solver/网格/boundary，比较两模型初始六池固体Li、液相Li与总孔体积。两个原边界门只作描述，失败也不修状态、接受旧态或输出续接态；作用域覆盖构造/处理/离散/评价的空间平均修复。新实际执行须独立预算；当前仅替身证据，不覆盖局部孔隙率、代数一致性或物理验收。
+
+名义RPT的`material_volume_porosity_candidate=False`为显式实验开关：仅True时给初态probe和每批wetted factory传相同候选，False保持原调用；原dead-Li、分量atol、边界/库存门与M技术资格保持。完成provenance记录候选身份。当前95项库替身验证通过，尚未积分候选条件尾段；M101技术资格不等于M执行授权。
