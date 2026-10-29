@@ -1,0 +1,55 @@
+{
+  "kind": "saved_scalar_volume_ledger_audit",
+  "source_job_id": "39864",
+  "source_summary_sha256": "0ce067eefcdf2019538b7bbe5a489b8380adb214a034ff15e0ba3acb3042fa98",
+  "source_batch_index": 18,
+  "formula": "planar_SEI_volume + crack_SEI_volume + plated_dead_volume + other_solid_volume - (pore_before-pore_after)",
+  "terms_m3": {
+    "planar_SEI": 1.8112170652711182e-11,
+    "crack_SEI": 3.907712669826359e-11,
+    "plated_dead": -4.455727782404861e-09,
+    "other_solid": 0.0,
+    "pore_before_minus_after": -4.380995020792223e-09
+  },
+  "recomputed_residual_m3": -1.7543464261663085e-11,
+  "exactly_matches_saved_residual": true,
+  "volume_gate_m3": 1e-11,
+  "ratio_abs_residual_to_abs_metal_volume": 0.003937283675843066,
+  "missing_positive_volume_required_to_close_algebra_m3": 1.7543464261663085e-11,
+  "missing_positive_volume_is_not_an_identified_physical_term": true,
+  "source_sha256": {
+    "src/degradation/joule_mj1_dryout_bridge.py": "1e843d850729d6bd7096b81c3318537dc451d9fde4e3d8252c5a9532d7260ecb",
+    "src/degradation/joule_mj1_dryout.py": "c1c81ed91dec24698378d1cc883a9b9d63f66ae0e4ecefc953f55e7d8bd5ae80",
+    "src/degradation/joule_mj1_dryout_observables.py": "953853ec8963a6b62eca0483c293ba798e1b8d55f63243a61fd2b0d16cbfc6bf",
+    "src/degradation/joule_mj1_wetted_domain_forward.py": "795bf5b03ea2738d30de562de56aac274ef784c20256e87432ab6355ccdaf70d"
+  },
+  "verified": "Residual is an existing DFN pore-volume versus external solid-ledger discrepancy; saved scalar arithmetic reproduces it. Li/EC/reservoir balances are not the rejecting gates.",
+  "not_determined": [
+    "Which per-phase volume term causes mismatch",
+    "Whether mismatch is due to model constitutive mapping or ledger omission or integration error",
+    "Whether any physical/scientific change is appropriate"
+  ],
+  "no_new_DFN_or_equation_evaluation_or_state_load_or_integration": true,
+  "failure_verdict_changed": false,
+  "installed_26_4_3_read_only_source_hypothesis": {
+    "runtime_environment": "pp Python3.11, PyBaMM26.4.3",
+    "source_sha256": {
+      "models/submodels/porosity/reaction_driven_porosity.py": "5a2996903a09083796e878e7d261caae198db4a4cc6fa38b8dd9c68047c78cc5",
+      "models/submodels/interface/lithium_plating/base_plating.py": "598ab607036183a91c2650024397c973c3c4c155fd6af77f296fc92b818f6c68",
+      "models/submodels/active_material/base_active_material.py": "0cc5ddf1660f0f944ca10184a930e7394c268528e046dedb1e0fe9f39d1b80be",
+      "parameters/lithium_ion_parameters.py": "d384db69c663a47a3993e33f19e12a23174de02dd71732c7b08e3167b16d14c2"
+    },
+    "pore_term": "delta_epsilon=-a_k*((L_SEI-L_SEI0)+L_plated+L_dead+L_cr*(roughness-1))",
+    "plating_thickness": "L_plated+L_dead=(c_plated+c_dead)*V_Li/a_typ",
+    "area_relations": "a_k=3*epsilon_solid/R; a_typ=3*xyz_average(parameter_epsilon_s)/R_typ",
+    "candidate": "LAM may make dynamic a_k differ from fixed a_typ,so a pore-derived metal volume need not equal V_Li times raw plated+dead inventory. Initial planar SEI and crack roughness terms also require endpoint decomposition.",
+    "conditional_effective_area_ratio_if_all_other_terms_match": 0.9960627163241569,
+    "not_observed": [
+      "same-point a_k/a_typ",
+      "phase-specific film-volume contributions",
+      "end-of-batch18 native state"
+    ],
+    "causality_proven": false,
+    "actual_model_constructed_or_evaluated": false
+  }
+}

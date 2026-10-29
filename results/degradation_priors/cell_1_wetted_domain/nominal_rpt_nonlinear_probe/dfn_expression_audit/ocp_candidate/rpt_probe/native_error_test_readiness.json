@@ -3465,7 +3465,7 @@
     "terminal_audit_sha256": "1f31dda3e94a2b8b9375e7ec7f294a612c266db32042b69758dec21e5f5ee679"
   },
   "next_future_RPT200_scope_review": {
-    "status": "independent_execution_approved_pre_submission",
+    "status": "39864_failed_volume_boundary_budget_closed",
     "method_approved": true,
     "new_numerical_budget_approved": true,
     "source_M101_job": "39681",
@@ -3490,7 +3490,7 @@
     ],
     "extra_real_pickle_or_DFN_or_solver_calls": 0,
     "method_authorization_source": "Explicit user approval call_f058d95f7b724dff844ce0d434f0eefb, 2026-10-29 Asia/Shanghai",
-    "execution_approved": true,
+    "execution_approved": false,
     "development_scope": "Contract,minimal source consumer/orchestration/entry and JSON/fake regressions;0 real pickle/DFN/evaluation/IC/integration/compilation/training.",
     "code_gaps_at_method_approval": [
       "Explicit acceptedM101 source qualification before checkpoint decode;verify source39681,6events/gates/atol and source chain.",
@@ -3605,6 +3605,39 @@
         "numpy": "2.3.5"
       },
       "actual_state_or_DFN_or_solver_calls": 0
-    }
+    },
+    "slurm_job_id": "39864",
+    "execution_commit": "a8a20d2f4e309ecdd534e8ab4ed3f000765ab17a",
+    "execution_config_sha256": "40da2efb431eb8e4616ecf37196fb0989c8fb4efb1e6d0bec9b1da8912053765",
+    "output_dir": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39864",
+    "budget_closed": true,
+    "terminal_state": "FAILED1:0",
+    "actual_counts": {
+      "M_attempts": 99,
+      "M_accepted": 99,
+      "M_named_events": 594,
+      "RPT_protocol_attempts": 1,
+      "RPT_batch_attempts": 19,
+      "RPT_batches_accepted": 18,
+      "RPT_accepted_steps": 70,
+      "RPT_solver_completed_steps_including_rejected_batch": 72,
+      "accepted_mapping_audits": 664,
+      "all_mapping_audits_including_rejected_batch": 666,
+      "M201": 0,
+      "training": 0,
+      "private_activation": 0,
+      "native_compilation": 0
+    },
+    "run_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39864/run_audit.json",
+    "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39864/terminal_audit.json",
+    "failure": {
+      "batch_index": 18,
+      "solver_named_steps_completed": 2,
+      "boundary_accepted": false,
+      "reason": "solid_displacement_does_not_match_pore_volume_change",
+      "solid_displacement_pore_residual_m3": -1.7543464261663085e-11,
+      "original_gate_m3": 1e-11
+    },
+    "next_action": "Read-only source and saved-scalar ledger audit;no new DFN/evaluation/IC/integration or old-budget reuse."
   }
 }

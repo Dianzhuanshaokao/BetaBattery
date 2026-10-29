@@ -1,0 +1,79 @@
+{
+  "kind": "bounded_M102_to_RPT200_terminal_audit",
+  "job_id": "39864",
+  "execution_commit": "a8a20d2",
+  "execution_config_sha256": "40da2efb431eb8e4616ecf37196fb0989c8fb4efb1e6d0bec9b1da8912053765",
+  "slurm": {
+    "state": "FAILED",
+    "exit_code": "1:0",
+    "elapsed_seconds": 679,
+    "allocated_cpus": 4,
+    "allocated_cpu_seconds": 2716,
+    "actual_CPU_seconds": null,
+    "peak_RSS_bytes": null,
+    "node": "c10",
+    "partition": "CPUcompute"
+  },
+  "budget_closed": true,
+  "unused_budget_reusable": false,
+  "actual_counts": {
+    "M_attempts": 99,
+    "M_accepted": 99,
+    "M_named_events": 594,
+    "RPT_protocol_attempts": 1,
+    "RPT_batch_attempts": 19,
+    "RPT_batches_accepted": 18,
+    "RPT_accepted_steps": 70,
+    "RPT_solver_completed_steps_including_rejected_batch": 72,
+    "accepted_mapping_audits": 664,
+    "all_mapping_audits_including_rejected_batch": 666,
+    "M201": 0,
+    "training": 0,
+    "private_activation": 0,
+    "native_compilation": 0
+  },
+  "failure_reason": [
+    "solid_displacement_does_not_match_pore_volume_change"
+  ],
+  "sha256": {
+    "summary.json": "0ce067eefcdf2019538b7bbe5a489b8380adb214a034ff15e0ba3acb3042fa98",
+    "source_manifest.json": "026e544c10f0cf0d3bb35fcd3f32545605f5c6fd742ed4638520704e94453b45",
+    "execution_claim.json": "9f3026376558daeb6a184e75652a08e468d827cd45b17b2626b3c7ab2ffb76d0",
+    "run_audit.json": "8143de6c0296cd440bf8bad2b969963e9c18b1bb78bd256a27f5b9b2da1137f4",
+    "volume_ledger_audit.json": "dfb8720a7d8dc4ba987a7c2d45f635044f11784539b06262a202c91072f5c989"
+  },
+  "qualification": {
+    "all99_M_accepted": true,
+    "RPT200_complete": false,
+    "failed_batch_solver_events_completed": true,
+    "failed_batch_physical_boundary_accepted": false,
+    "failed_state_reused": false,
+    "M201_executed_or_authorized": false,
+    "7D_posterior_complete": false,
+    "production_solver_switched": false
+  },
+  "retention": {
+    "git_selected": [
+      "README.md",
+      "execution_claim.json",
+      "source_manifest.json",
+      "run_audit.json",
+      "terminal_audit.json",
+      "volume_ledger_audit.json"
+    ],
+    "local_only": [
+      "summary.json",
+      "117 accepted state/record/trajectory sets",
+      "slurm logs"
+    ],
+    "deleted": []
+  },
+  "closeout_verification": {
+    "closed_CLI_rejected_before_output": true,
+    "execution_config_Git_blob_SHA_matched": true,
+    "runtime16_source_hashes_matched": true,
+    "actual_public_solver_provenance_matched_expected": true,
+    "post_job_extra_DFN_or_solver_calls": 0,
+    "source_and_saved_scalar_audit_only": true
+  }
+}
