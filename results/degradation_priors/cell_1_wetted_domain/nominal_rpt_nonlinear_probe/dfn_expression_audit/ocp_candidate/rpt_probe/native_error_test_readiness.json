@@ -3639,5 +3639,85 @@
       "original_gate_m3": 1e-11
     },
     "next_action": "Read-only source and saved-scalar ledger audit;no new DFN/evaluation/IC/integration or old-budget reuse."
+  },
+  "rpt200_volume_context_candidate": {
+    "status": "code_candidate_ready_method_and_execution_not_approved",
+    "authority_block": "positive_current_candidate.rpt_volume_context",
+    "method_approved": false,
+    "execution_approved": false,
+    "source_job_id": "39864",
+    "source_accepted_batch_index": 17,
+    "target_batch_index": 18,
+    "scope": {
+      "RPT_batches": 1,
+      "RPT_steps": 2,
+      "M_cycles": 0,
+      "full_RPT_protocols": 0,
+      "M201": 0,
+      "native_compilations": 0,
+      "training": 0
+    },
+    "entry": "scripts/joule_mj1_7d_rpt_pilot.py --rpt-volume-context",
+    "slurm_mode": "rpt_volume_context",
+    "code": "src/degradation/joule_mj1_volume_observation.py",
+    "diagnostic_output": "dryout_observables.volume_diagnostic.endpoint_values,32 same-graph scalars at native batch start/end",
+    "model_change": "Only register output expressions in model.variables;no rhs/algebraic/IC/parameter/mesh/solver/prior/gate changes. Production flag defaults false.",
+    "causal_hypothesis_proven": false,
+    "actual_DFN_or_graph_mapping_validated": false,
+    "verification": {
+      "volume_component_checks": 7,
+      "wetted_forward_checks": 63,
+      "checkpoint_checks": 70,
+      "CLI_checks": 69,
+      "total": 209,
+      "AST_files": 8,
+      "slurm_bash_syntax": "passed",
+      "actual_39864_JSON_only_source_gate": "passed;pickle bytes rejected by guard",
+      "current_source_SHA_count": 17,
+      "unchanged_source_count": 12,
+      "frozen_public_solver_options": 36,
+      "actual_unapproved_CLI_refused_before_output": true,
+      "RED_record": "New component absent-module collection failure;new forward flag/missing-field5fail;artifact-wrapper positive1fail;new SolverError-shaped CLI regression failed before preservation fix.",
+      "fixed_review_issue": "n/p.prim.a_typ and L_sei_0/L_sei_cr0 hierarchy verified against installed pp26.4.3 parameter API;toy fixture corrected.",
+      "original_solver_failure_is_retained": true
+    },
+    "development_actual_counts": {
+      "real_pickle_bytes_read": 0,
+      "actual_DFN_construction_or_evaluation": 0,
+      "parameter_processing_or_discretisation": 0,
+      "IC_or_integration": 0,
+      "native_compilation": 0,
+      "training": 0
+    },
+    "source_code_sha256": {
+      "scripts/joule_mj1_7d_pilot.py": "d4c7ed9fd057bc1e4dd89e36a45daba98214f77e6b6ed5fcb64db6fce4084b5e",
+      "scripts/joule_mj1_7d_response.py": "27a35d6e2c3fdbf73e077b7b0a1ab11154603ffd89bff6e289e2e24e9e95ee6f",
+      "scripts/joule_mj1_7d_rpt_diagnostic.py": "7d5b52f2e69a35ac1838e6ccc4a686e2f416db2ed58cce279185c04bba170942",
+      "scripts/joule_mj1_7d_rpt_pilot.py": "e9ee0471c1f39397b6748cc8a1cc3a88c9af99e449769575a68a61d7367c408e",
+      "slurm/joule_mj1_7d_rpt_pilot.sbatch": "ee5efe31a39a7da33ab607995925905241cd809bce057991481a485c4b83896a",
+      "src/degradation/joule_mj1_7d_forward.py": "0d19b08f8f1bf7d22b3b95c28ff75f3c5da16bc7eab5df83a1918476a7508965",
+      "src/degradation/joule_mj1_checkpoint.py": "c4ee75d0421aea0b2e7af748ca5dae76243a83b999694137a15cbe379ab81d6b",
+      "src/degradation/joule_mj1_dryout.py": "c1c81ed91dec24698378d1cc883a9b9d63f66ae0e4ecefc953f55e7d8bd5ae80",
+      "src/degradation/joule_mj1_dryout_bridge.py": "1e843d850729d6bd7096b81c3318537dc451d9fde4e3d8252c5a9532d7260ecb",
+      "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
+      "src/degradation/joule_mj1_protocol.py": "e3882d380507918951c02254fd2bb2283406be6e334df7c500b327e2fcb23534",
+      "src/degradation/joule_mj1_rpt.py": "0009d3ed03806c0bad9962c4af7f0b42a266b99545ae77d56add5b22ee5e4317",
+      "src/degradation/joule_mj1_trajectory.py": "86d9bda9b5bbf16b274a0339a11c3ae18743d99f9b7c7db5e304d98f54b4d296",
+      "src/degradation/joule_mj1_volume_observation.py": "c318724f33425aa932fdfb294e1e16ed3389e43b147766377908c8d31dda6ea0",
+      "src/degradation/joule_mj1_wetted_domain.py": "ebe81f9033079c8c003f44d3a3e5444ef1d20c1fab42acab91016e2575efab12",
+      "src/degradation/joule_mj1_wetted_domain_boundary.py": "9294e9d3c823a6b40d334e88afccf57cf03cbca0e847686e44fda454cee0332b",
+      "src/degradation/joule_mj1_wetted_domain_forward.py": "d96645e4a792b58a306d556c0f0853825f877fedf7a8bf15b9133d872ea3ee27"
+    },
+    "retention": {
+      "new_directories": 0,
+      "new_module_and_test": "retain active candidate behavior",
+      "modified_existing_forward_checkpoint_CLI_tests": "retain active default-closed observability and source consumer tests",
+      "new_scratch_probe_artifacts": 0,
+      "history_and_39864_rejection": "unchanged;closed budget"
+    },
+    "component_commits": {
+      "volume_observer": "239eb63",
+      "batch_artifact_consumer": "504112f"
+    }
   }
 }

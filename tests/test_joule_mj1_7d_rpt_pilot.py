@@ -404,6 +404,12 @@ def test_to_rpt200_contract_rejects_code_sha_drift():
 
 def test_to_rpt200_json_gate_checks_sidecars_without_reading_pickle_bytes(monkeypatch):
     contract_value, block = to_rpt200_contract()
+    historical_sources = json.loads((module.PROJECT_ROOT
+        / module.POSITIVE_CURRENT_TAIL_CONTRACT).read_text(encoding="utf-8")
+    )["positive_current_candidate"]["to_rpt200"]["source_code_sha256"]
+    block["source_code_sha256"][
+        "src/degradation/joule_mj1_wetted_domain_forward.py"] = historical_sources[
+            "src/degradation/joule_mj1_wetted_domain_forward.py"]
     tail = contract_value["positive_current_candidate"]["rpt_tail"]
     loaded = {"domain": {"amount_tolerance_mol": 2e-9}}
     original_sha256 = module._sha256
@@ -795,6 +801,12 @@ def test_post_rpt_m101_source_metadata_uses_json_only_completed_tail_gate(monkey
         lambda **kwargs: pytest.fail("metadata-only source check read the native checkpoint"))
 
     module._validate_post_rpt_m101_authority(contract, block)
+    historical_sources = json.loads((module.PROJECT_ROOT
+        / module.POSITIVE_CURRENT_TAIL_CONTRACT).read_text(encoding="utf-8")
+    )["positive_current_candidate"]["m101_continuation"]["source_code_sha256"]
+    block["source_code_sha256"][
+        "src/degradation/joule_mj1_wetted_domain_forward.py"] = historical_sources[
+            "src/degradation/joule_mj1_wetted_domain_forward.py"]
     loaded = module._load_post_rpt_m101_inputs(tail)
     evidence = module._load_post_rpt_m101_source_metadata(block, tail, loaded)
 
@@ -1148,3 +1160,372 @@ def test_pilot_attempts_one_m_only_after_whole_rpt_and_keeps_rpt_ledger_separate
     assert "accepted_for_continuation" not in event
     with pytest.raises(FileExistsError):
         module.main(["--config", str(config_path), "--output-dir", str(output)])
+
+
+def test_rpt_volume_context_mode_is_mutually_exclusive(tmp_path):
+    with pytest.raises(SystemExit) as error:
+        module.main([
+            "--rpt-volume-context", "--to-rpt200",
+            "--config", str(module.PROJECT_ROOT / module.POSITIVE_CURRENT_TAIL_CONTRACT),
+            "--output-dir", str(tmp_path / "not-created"),
+        ])
+    assert error.value.code == 2
+    assert not (tmp_path / "not-created").exists()
+
+
+def test_rpt_volume_context_has_a_distinct_slurm_mode():
+    script = (module.PROJECT_ROOT
+        / "slurm/joule_mj1_7d_rpt_pilot.sbatch").read_text(encoding="utf-8")
+    assert "rpt_volume_context" in script
+    assert "--rpt-volume-context" in script
+
+
+def test_rpt_volume_context_closed_gate_stops_before_source_state_or_factory(
+    tmp_path, monkeypatch,
+):
+    output = tmp_path / "volume-context-not-created"
+    for name in (
+        "_load_rpt_volume_context_source_metadata", "load_coupled_checkpoint",
+        "_load_post_rpt_m101_inputs", "_candidate", "_tail_runtime_versions",
+        "load_cell_1_rpt_reference_voltages", "JouleMj1WettedDomainForward",
+    ):
+        if hasattr(module, name):
+            monkeypatch.setattr(module, name, lambda *a, _name=name, **k: pytest.fail(
+                f"{_name} accessed before the RPT volume-context execution gate"))
+    with pytest.raises(ValueError, match="method_approved|execution_approved"):
+        module.main([
+            "--rpt-volume-context", "--config", str(
+                module.PROJECT_ROOT / module.POSITIVE_CURRENT_TAIL_CONTRACT),
+            "--output-dir", str(output),
+        ])
+    assert not output.exists()
+
+
+@pytest.mark.parametrize("field,value", [
+    ("batch_index", 17), ("maximum_rpt_batch_attempts", 2),
+    ("maximum_rpt_step_attempts", 4), ("maximum_m_cycle_attempts", 1),
+    ("volume_tolerance_m3", 2e-11), ("amount_tolerance_mol", 2e-9 + 1e-12),
+])
+def test_rpt_volume_context_rejects_broadened_scope(field, value):
+    authority = deepcopy(json.loads((module.PROJECT_ROOT
+        / module.POSITIVE_CURRENT_TAIL_CONTRACT).read_text(encoding="utf-8")
+    )["positive_current_candidate"]["rpt_volume_context"])
+    authority[field] = value
+    with pytest.raises(ValueError, match="contract differs"):
+        module._validate_rpt_volume_context_authority(authority)
+
+
+def test_rpt_volume_context_source_metadata_is_json_only_and_binds_closed_39864(
+    monkeypatch,
+):
+    contract, authority = module._load_rpt_volume_context_authority(
+        module.PROJECT_ROOT / module.POSITIVE_CURRENT_TAIL_CONTRACT)
+    tail = contract["positive_current_candidate"]["rpt_tail"]
+    loaded = module._load_post_rpt_m101_inputs(tail)
+    original_sha256 = module._sha256
+
+    def reject_pickle_read(path):
+        assert Path(path).suffix != ".pkl", "JSON-only metadata gate read native checkpoint bytes"
+        return original_sha256(path)
+
+    monkeypatch.setattr(module, "_sha256", reject_pickle_read)
+    metadata = module._load_rpt_volume_context_source_metadata(
+        contract, authority, tail, loaded)
+    assert metadata["source_validation"] == (
+        "json_only_closed_39864_accepted_rpt200_batch17")
+    assert metadata["source_run_summary"]["status"] == "stopped_at_rpt_failure"
+    assert metadata["source_terminal_audit"]["budget_closed"] is True
+    assert metadata["source_terminal_audit"]["unused_budget_reusable"] is False
+    assert metadata["source_summary"]["name"] == "rpt200_batch_17"
+    assert metadata["solver_provenance"]["kind"] == "IDAKLUSolver"
+    assert len(metadata["solver_provenance"]["effective_options"]) == 36
+
+
+def test_rpt_volume_context_authorized_fake_gate_binds_all_runtime_sources():
+    authority = deepcopy(json.loads((module.PROJECT_ROOT
+        / module.POSITIVE_CURRENT_TAIL_CONTRACT).read_text(encoding="utf-8")
+    )["positive_current_candidate"]["rpt_volume_context"])
+    authority.update(
+        method_approved=True,
+        method_authorization={"source": "fake regression", "scope": "hash validation only"},
+        execution_approved=True,
+        authorization={"source": "fake regression", "scope": "hash validation only"},
+        budget_consumed=False,
+        source_code_sha256={
+            relative: module._sha256(module.PROJECT_ROOT / relative)
+            for relative in module.RPT_VOLUME_CONTEXT_SOURCE_CODE_FILES
+        },
+    )
+    module._validate_rpt_volume_context_authority(authority)
+    authority["source_code_sha256"]["src/degradation/joule_mj1_protocol.py"] = "0" * 64
+    with pytest.raises(ValueError, match="runtime source SHA differs"):
+        module._validate_rpt_volume_context_authority(authority)
+
+
+def test_rpt_volume_context_runs_only_planned_batch_18_with_read_only_diagnostic(
+    tmp_path, monkeypatch,
+):
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+    import sys
+
+    contract, authority = module._load_rpt_volume_context_authority(
+        module.PROJECT_ROOT / module.POSITIVE_CURRENT_TAIL_CONTRACT)
+    authority = deepcopy(authority)
+    authority.update(
+        method_approved=True,
+        method_authorization={"source": "fake regression", "scope": "controller fakes only"},
+        execution_approved=True,
+        authorization={"source": "fake regression", "scope": "no DFN or solver"},
+        budget_consumed=False,
+    )
+    monkeypatch.setattr(module, "_load_rpt_volume_context_authority",
+        lambda path: (contract, authority))
+    monkeypatch.setattr(module, "_validate_rpt_volume_context_authority", lambda block: None)
+    monkeypatch.setattr(module, "_require_positive_current_tail_job", lambda: None)
+    for key, value in {
+        "SLURM_JOB_ID": "999", "SLURM_JOB_PARTITION": "CPUcompute",
+        "SLURM_CPUS_PER_TASK": "4", "SLURMD_NODENAME": "c10",
+    }.items():
+        monkeypatch.setenv(key, value)
+
+    from degradation.joule_mj1_protocol import nominal_rpt_batch_plan
+    reference = {"reference_id": "cell_1_fresh_first_logged_voltage"}
+    batch_plan = nominal_rpt_batch_plan(200, module.load_cell_1_rpt_reference_voltages(
+        data_root=module.PROJECT_ROOT / "data"))["batches"]
+    batch = batch_plan[18]
+    monkeypatch.setattr(module, "_load_post_rpt_m101_inputs", lambda tail: {
+        "base": {"seven_d_log10": [0.0] * 7},
+        "domain": {"amount_tolerance_mol": 2e-9, "volume_tolerance_m3": 1e-11,
+                   "ec_partial_molar_volume_m3_mol": 6.667e-5},
+        "method": {"method": "registered fake protocol"},
+        "derivative_context": {"effective_solver": {"effective_options": {"x": 1}}},
+        "derivative_path": module.PROJECT_ROOT / "configs/joule_mj1_7d_rpt_derivative_context.json",
+    })
+    source_metadata = {
+        "source_validation": "fake_json_gate",
+        "m101_source_validation": "fake_m101_json_gate",
+        "expected_execution_config_sha256": "c" * 64,
+        "source_state_sha256": authority["source_state_sha256"],
+        "posterior_sha256": "a" * 64,
+        "observation_sha256": "b" * 64,
+        "solver_provenance": {"kind": "fake IDAKLU", "versions": {"pybamm": "26.4.3"}},
+        "solver_recipe_source": "configs/joule_mj1_7d_rpt_derivative_context.json",
+        "solver_recipe_sha256": "d" * 64,
+    }
+    order = []
+    monkeypatch.setattr(module, "_load_rpt_volume_context_source_metadata",
+        lambda *args: order.append("source_gate") or source_metadata)
+    native_state, boundary, handoff = object(), object(), object()
+    checkpoint = SimpleNamespace(
+        native_state=native_state, boundary=boundary, handoff=handoff,
+        mechanical_lam_increment_mol=.0001,
+        provenance={"completed_cycle": 200, "completed_event": "rpt200_batch_complete",
+                    "batch_index": 17, "scope": "single_rpt_batch",
+                    "full_rpt_protocol_complete": False},
+        source_metadata={"rpt_checkpoint_scope": "single_rpt_batch"},
+        record={"cycle_number": 200, "batch": {"batch_index": 17}},
+    )
+    loader_calls = []
+    monkeypatch.setattr(module, "load_coupled_checkpoint", lambda **kwargs:
+        order.append("checkpoint_load") or loader_calls.append(kwargs) or checkpoint)
+    monkeypatch.setattr(module, "_tail_runtime_versions", lambda loaded: {
+        "pybamm": "26.4.3", "pybammsolvers": "0.6.0"})
+    def candidate_factory(*args, **kwargs):
+        assert scope["active"]
+        order.append("candidate")
+        return (
+            SimpleNamespace(parameter_values={"fixed": True}),
+            SimpleNamespace(max_step_duration="48 hours", var_pts={"x_n": 20}),
+            {"posterior_sha256": "a" * 64, "observation_sha256": "b" * 64},
+        )
+    monkeypatch.setattr(module, "_candidate", candidate_factory)
+    monkeypatch.setattr(module, "load_cell_1_rpt_reference_voltages", lambda **kwargs: reference)
+    monkeypatch.setattr(module, "nominal_rpt_batch_plan", lambda cycle, ref: {"batches": batch_plan})
+
+    scope = {"active": False}
+
+    @contextmanager
+    def corrected_scope():
+        scope["active"] = True
+        try:
+            yield
+        finally:
+            scope["active"] = False
+
+    monkeypatch.setattr(module, "corrected_spatial_averages", corrected_scope)
+    output = tmp_path / "volume-context-output"
+    monkeypatch.setattr(module, "_write_rpt_volume_context_manifest", lambda *args: None)
+    solver = object()
+    provenance = source_metadata["solver_provenance"]
+    diagnostic = {"start_time_s": 0.0, "end_time_s": 42.0,
+                  "solid_volume_m3": [1.0, 2.0], "read_only": True}
+    calls = {"runner_init": None, "batch": None}
+
+    class Runner:
+        def __init__(self, **kwargs):
+            assert scope["active"]
+            order.append("runner")
+            calls["runner_init"] = kwargs
+            self.negative_jtot_atol_audit = [{"fake": True}]
+
+        def run_coupled_rpt_batch(self, **kwargs):
+            order.append("batch")
+            calls["batch"] = kwargs
+            for step in batch["steps"]:
+                calls["runner_init"]["progress_callback"]({
+                    "event": "solver_step_started", "phase": step["phase"],
+                })
+            return {
+                "status": "cycle_boundary_rejected",
+                "accepted_for_continuation": False,
+                "dryout_observables": {"volume_diagnostic": diagnostic},
+                "boundary_update": {"accepted": False},
+                "forward": {
+                    "status": "completed", "phase": "rpt_protocol_batch",
+                    "step_results": [
+                        {"phase": step["phase"], "event_completed": True,
+                         "time_s": [0.0, 1.0], "terminal_voltage_v": [3.4, 3.3],
+                         "current_a": [0.35, 0.35], "discharge_capacity_ah": [0.0, .1],
+                         "throughput_capacity_ah": [0.0, .1]}
+                        for step in batch["steps"]
+                    ],
+                    "continuation_solution": object(),
+                },
+            }
+
+    monkeypatch.setattr(module, "JouleMj1WettedDomainForward", Runner)
+    monkeypatch.setattr(module, "_negative_jtot_atol_audit_matches_batch",
+        lambda audit, target, atol: audit == [{"fake": True}] and target is batch and atol == 1e-10)
+    from scripts import joule_mj1_7d_rpt_diagnostic as diagnostic_module
+    monkeypatch.setattr(diagnostic_module, "_make_solver",
+        lambda *args, **kwargs: (solver, provenance))
+    monkeypatch.setitem(sys.modules, "pybamm", SimpleNamespace())
+
+    result = module.main([
+        "--rpt-volume-context", "--config", str(
+            module.PROJECT_ROOT / module.POSITIVE_CURRENT_TAIL_CONTRACT),
+        "--output-dir", str(output),
+    ])
+    summary = json.loads((output / "summary.json").read_text(encoding="utf-8"))
+    assert result == 1
+    assert loader_calls[0]["case_name"] == "rpt200_batch_17"
+    assert loader_calls[0]["completed_cycle"] == 200
+    assert loader_calls[0]["batch_index"] == 17
+    assert calls["runner_init"]["volume_diagnostic"] is True
+    assert calls["runner_init"]["positive_current_candidate"] is True
+    assert calls["runner_init"]["negative_jtot_atol_a_m2"] == 1e-10
+    assert calls["runner_init"]["negative_jtot_atol_allow_cv"] is True
+    assert calls["runner_init"]["handoff"] is handoff
+    assert calls["batch"]["batch"] is batch
+    assert calls["batch"]["starting_solution"] is native_state
+    assert calls["batch"]["boundary"] is boundary
+    assert calls["batch"]["mechanical_lam_increment_mol"] == .0001
+    assert len(calls["batch"]["batch"]["steps"]) == 2
+    assert order == ["source_gate", "checkpoint_load", "candidate", "runner", "batch"]
+    assert summary["rpt_protocol_attempts"] == summary["m_cycle_attempts"] == 0
+    assert summary["rpt_batch_attempts"] == 1 and summary["rpt_step_attempts"] == 2
+    assert summary["next_m_released"] is False
+    assert summary["accepted_checkpoint_persisted"] is False
+    assert summary["volume_diagnostic"] == diagnostic
+    record = json.loads((output / "rpt200_batch_18.json").read_text(encoding="utf-8"))
+    assert record["dryout_observables"]["volume_diagnostic"] == diagnostic
+    assert (output / "rpt200_batch_18_trajectory.npz").exists()
+
+
+def test_rpt_volume_context_preserves_solver_error_with_partial_audit_and_no_volume_data(
+    tmp_path, monkeypatch,
+):
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+    import sys
+
+    monkeypatch.setenv("SLURM_JOB_ID", "1000")
+    config = tmp_path / "config.json"
+    config.write_text("{}", encoding="utf-8")
+    args = SimpleNamespace(output_dir=tmp_path / "solver-error-output", config=config)
+    authority = {"purpose": "cell_1_rpt200_volume_context", "authorization": {
+        "source": "fake regression", "scope": "stubbed error record only",
+    }, "method_authorization": {"source": "fake regression", "scope": "stubbed error record only"},
+        "source_run": "fake source", "source_summary": "fake-summary.json",
+        "source_summary_sha256": "a" * 64, "source_state_sha256": "b" * 64,
+        "source_execution_config_sha256": "c" * 64}
+    loaded = {"base": {"seven_d_log10": [0.0] * 7},
+        "domain": {"amount_tolerance_mol": 2e-9, "volume_tolerance_m3": 1e-11,
+                   "ec_partial_molar_volume_m3_mol": 6.667e-5},
+        "derivative_context": {}}
+    solver_provenance = {"kind": "fake IDAKLU", "versions": {"pybamm": "26.4.3"}}
+    source_metadata = {"source_validation": "fake_json_gate",
+        "m101_source_validation": "fake_m101_json_gate",
+        "solver_provenance": solver_provenance,
+        "solver_recipe_source": "fake-recipe.json", "solver_recipe_sha256": "d" * 64}
+    checkpoint = SimpleNamespace(
+        handoff=object(), native_state=object(), boundary=object(),
+        mechanical_lam_increment_mol=0.0001,
+        provenance={"completed_cycle": 200, "completed_event": "rpt200_batch_complete",
+                    "batch_index": 17, "scope": "single_rpt_batch",
+                    "full_rpt_protocol_complete": False},
+        source_metadata={"rpt_checkpoint_scope": "single_rpt_batch"},
+        record={"cycle_number": 200, "batch": {"batch_index": 17}},
+    )
+    candidate = SimpleNamespace(parameter_values={"fixed": True})
+    template = SimpleNamespace(max_step_duration="48 hours", var_pts={"x_n": 20})
+    bundle = {"posterior_sha256": "e" * 64, "observation_sha256": "f" * 64}
+    batch = {"rpt_cycle": 200, "batch_index": 18, "kind": "full_discharge",
+        "steps": [{"phase": "CC"}, {"phase": "CV"}]}
+    versions = {"pybamm": "26.4.3", "pybammsolvers": "0.6.0"}
+    monkeypatch.setattr(module, "_write_rpt_volume_context_manifest", lambda *args: None)
+
+    @contextmanager
+    def corrected_scope():
+        yield
+
+    monkeypatch.setattr(module, "corrected_spatial_averages", corrected_scope)
+    from scripts import joule_mj1_7d_rpt_diagnostic as diagnostic_module
+    solver = object()
+    monkeypatch.setattr(diagnostic_module, "_make_solver",
+        lambda *args, **kwargs: (solver, solver_provenance))
+    monkeypatch.setitem(sys.modules, "pybamm", SimpleNamespace())
+
+    failure_message = "SolverError: IDAKLU failed during the first RPT200 batch step"
+    failure_traceback = "Traceback (most recent call last):\n  SolverError: IDAKLU failed\n"
+    partial_audit = [{"step_index": 0, "phase": "CC", "partial": True}]
+
+    class Runner:
+        def __init__(self, **kwargs):
+            assert kwargs["volume_diagnostic"] is True
+            self.negative_jtot_atol_audit = partial_audit
+
+        def run_coupled_rpt_batch(self, **kwargs):
+            return {
+                "status": "cycle_solver_failed",
+                "accepted_for_continuation": False,
+                "forward": {
+                    "status": "failed",
+                    "failure_message": failure_message,
+                    "failure_traceback": failure_traceback,
+                    "step_results": [{"phase": "CC", "event_completed": False,
+                        "time_s": [0.0], "terminal_voltage_v": [3.7],
+                        "current_a": [0.35], "discharge_capacity_ah": [0.0],
+                        "throughput_capacity_ah": [0.0]}],
+                },
+            }
+
+    monkeypatch.setattr(module, "JouleMj1WettedDomainForward", Runner)
+    result = module._run_rpt_volume_context(
+        args, authority, loaded, source_metadata, checkpoint,
+        candidate, template, bundle, batch, versions,
+    )
+    summary = json.loads((args.output_dir / "summary.json").read_text(encoding="utf-8"))
+    record = json.loads((args.output_dir / "rpt200_batch_18.json").read_text(encoding="utf-8"))
+    assert result == 1
+    assert summary["status"] == "cycle_solver_failed"
+    assert summary["failure_message"] == failure_message
+    assert summary["failure_traceback"] == failure_traceback
+    assert summary["accepted_for_continuation"] is False
+    assert summary["volume_diagnostic"] is None
+    assert summary["negative_jtot_atol_audit"] == partial_audit
+    assert record["status"] == "cycle_solver_failed"
+    assert record["forward"]["status"] == "failed"
+    assert record["forward"]["failure_traceback"] == failure_traceback
+    assert record["negative_jtot_atol_audit"] == partial_audit
