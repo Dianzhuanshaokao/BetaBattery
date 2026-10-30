@@ -4256,7 +4256,7 @@
     }
   },
   "material_continuation_development": {
-    "status": "m101_source_verified_execution_closed;rpt200_code_delivered_source_pending",
+    "status": "independent_material_m101_execution_authorized_not_yet_submitted",
     "method_authorization": {
       "source": "Explicit user approval call_1e8e4f0adad0465c9b3d92daa83c8491, 2026-10-30 Asia/Shanghai",
       "scope": "Develop the material-volume-porosity candidate M101 continuation and bounded M102-M200/RPT200 source chain using the completed 39945 material tail. Preserve the existing prior, parameter anchor, hidden state, OCP, public IDAKLU36 options, component atol and physical gates; keep production defaults disabled. Add only explicit CLI routing, source qualification, metadata identity and fake regressions. No real pickle deserialization, actual DFN construction/evaluation, IC/integration, compilation or training. Numerical execution requires separate authorization; do not reuse the 39945 tail budget or legacy 39681 M101 output."
@@ -4355,7 +4355,7 @@
         "time_limit": "24:00:00",
         "requeue": false
       },
-      "approved_for_execution": false
+      "approved_for_execution": true
     },
     "rpt200_source_status": "pending_m101_execution",
     "execution_and_closed_M101_contract_SHA_separated": true,
@@ -4365,6 +4365,25 @@
       "toRPT200 source remains null until an independently authorized material M101 is accepted and its budget closed.",
       "No7D likelihood,posterior or full-life closure is completed.",
       "c9 SSH metadata preflight produced no completion output before the client was stopped;do not claim a fresh remote environment/storage check. The actual39945 c9 runtime and local registered26.4.3/0.6.0 evidence are retained;future authorized job must pass its existing startup environment/source gates."
-    ]
+    ],
+    "execution_authorization": {
+      "source": "Explicit user approval call_d7b2928608804c27b98453723a8dd74a, 2026-10-30 Asia/Shanghai",
+      "scope": "One independent CPUcompute/c9/4CPU/24h/no-requeue material-porosity M101 validation,max96 allocated core-hours. From39945 SHA-bound accepted batch19 state/ending boundary and completed-tail aggregate provenance,execute at most1M101 cycle/6registered steps including3CV,0RPT replay/0M102. Includes original state mapping/initial inventory audit,existing model factories/processing/discretisation,calc_ic=true/IC and this cycle integration. Preserve material and positive-current candidates,originalprior/parameters/hidden state/OCP/mesh,publicIDAKLU36options/0.33,rtol1e-7,fivejtotatol1e-10/allotherraw1e-12,VLi ledger and original1e-11m3/2e-9mol gates. c9 direct SSH preflight was inconclusive;require existing in-job node/environment/source gates before numerical work. First failure stops,no retries,replacements,state/time repair,tuning,clipping,private activation,compilation,training,production switch or historical-budget reuse. Success does not authorizeM102 orRPT200 and is not7Dposterior/physical validation."
+    },
+    "approved_run_preflight": {
+      "module_avail_verified": [
+        "gnu9/9.3.0",
+        "Miniforge/3"
+      ],
+      "source_SHA_matched": 22,
+      "sidecar_SHA_matched": 4,
+      "accepted_state_byte_SHA_verified": true,
+      "JSON_source_and_solver_recipe_verified": true,
+      "c9_state": "MIXED48allocated4idle52total",
+      "new_model_or_solver_calls": 0,
+      "source_state_deserialized": false,
+      "execution_config_sha256": "e85ccaa946ecc9651d38cf3f3100281bc72267b82b4ec69ce8740d00e0122f00",
+      "m101_object_sha256": "ffd28be4e4f413084267b7163c39c400b856fec132dbc3530f861b9e05689b44"
+    }
   }
 }
