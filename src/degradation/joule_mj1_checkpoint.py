@@ -735,10 +735,14 @@ def validate_accepted_m101_checkpoint(
                 runtime_sources.get(relative),
                 f"material-porosity M101 runtime SHA for {relative}",
             )
-        if (not isinstance(provenance, Mapping)
+        if (forward.get("material_volume_porosity_candidate") is not True
+                or not isinstance(provenance, Mapping)
                 or provenance.get("material_volume_porosity_candidate") is not True
                 or summary.get("continuation_state_provenance") != provenance):
-            raise ValueError("material-porosity M101 output provenance is missing or inconsistent")
+            raise ValueError(
+                "material-porosity M101 forward model candidate identity or output provenance "
+                "is missing or inconsistent"
+            )
     forward, _ = _validate_record(dict(record), 101, tolerance, source_state_sha256)
     if record.get("continuation_state", {}).get("path") != state_path.as_posix():
         raise ValueError("explicit M101 source_state path differs from the accepted record")

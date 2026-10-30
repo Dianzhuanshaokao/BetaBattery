@@ -177,6 +177,42 @@ def material_porosity_tail_authority(*, approved=False):
     return contract, candidate, block, positive["rpt_tail"]
 
 
+def material_porosity_continuation_contract(mode, *, approved=False):
+    contract = json.loads((module.PROJECT_ROOT
+        / module.POSITIVE_CURRENT_TAIL_CONTRACT).read_text(encoding="utf-8"))
+    candidate = deepcopy(
+        contract["positive_current_candidate"]["material_porosity_candidate"])
+    key = "m101_continuation" if mode == "m101" else "to_rpt200"
+    authority = candidate[key]
+    if approved:
+        authority.update(
+            execution_approved=True,
+            authorization={
+                "source": f"fake material {mode} regression authorization",
+                "scope": "stubbed checkpoint/runner only; no real state or solve",
+            },
+            budget_consumed=False,
+        )
+    return contract, candidate, authority
+
+
+def material_m101_source_hashes(authority):
+    for key in (
+        "source_summary", "source_manifest", "source_run_audit", "source_terminal_audit",
+    ):
+        authority[f"{key}_sha256"] = module._sha256(
+            module.PROJECT_ROOT / authority[key])
+    run_audit = json.loads((module.PROJECT_ROOT
+        / authority["source_run_audit"]).read_text(encoding="utf-8"))
+    authority["source_state_sha256"] = run_audit["checkpoint_audit"]["per_batch"][-1][
+        "state_sha256_actual"]
+    authority["source_code_sha256"] = {
+        relative: module._sha256(module.PROJECT_ROOT / relative)
+        for relative in authority["source_code_sha256"]
+    }
+    authority["source_binding_status"] = "verified_39945_source"
+
+
 def _install_material_porosity_initial_audit_fakes(monkeypatch, tmp_path, *, fail=False):
     from contextlib import nullcontext
     from types import SimpleNamespace
@@ -485,6 +521,9 @@ def test_material_porosity_tail_has_a_separate_slurm_mode():
     assert "#SBATCH --no-requeue" in script
     assert "to_rpt200" in script
     assert "--to-rpt200" in script
+    assert "material_post_rpt_m101" in script
+    assert "material_to_rpt200" in script
+    assert "--material-porosity" in script
 
 
 def test_to_rpt200_closed_execution_gate_refuses_before_checkpoint_or_output(
@@ -542,6 +581,57 @@ def to_rpt200_contract(*, approved=False):
     return value, block
 
 
+def material_to_rpt200_contract(*, approved=False):
+    contract, candidate, block = material_porosity_continuation_contract(
+        "to_rpt200", approved=approved)
+    m101 = candidate["m101_continuation"]
+    m101["source_code_sha256"] = {
+        relative: module._sha256(module.PROJECT_ROOT / relative)
+        for relative in m101["source_code_sha256"]
+    }
+    execution_m101 = deepcopy(m101)
+    execution_m101.update(
+        execution_approved=True,
+        authorization={
+            "source": "fake material M101 execution authorization",
+            "scope": "closed-object digest regression only; no source run or solver",
+        },
+        budget_consumed=False,
+    )
+    execution_contract_sha256 = module._canonical_json_sha256(execution_m101)
+    closed_m101 = deepcopy(execution_m101)
+    closed_m101.update(
+        execution_approved=False,
+        budget_consumed={
+            "slurm_job_id": "987654", "state": "COMPLETED",
+            "m_cycle_attempts": 1, "m101_completed_named_steps": 6,
+            "accepted_M101_cycles": 1, "rpt_protocol_attempts": 0,
+            "rpt_batch_attempts": 0, "unused_budget_reusable": False,
+        },
+    )
+    candidate["m101_continuation"] = closed_m101
+    block["source_binding_status"] = "verified_material_m101_source"
+    block["source_job_id"] = "987654"
+    block["source_run"] = (
+        "results/degradation_priors/cell_1_wetted_domain/material_m101/987654")
+    block["source_m101_contract_sha256"] = execution_contract_sha256
+    block["source_closed_m101_contract_sha256"] = module._canonical_json_sha256(
+        closed_m101)
+    block["source_execution_config_sha256"] = "a" * 64
+    block["source_tail_contract_sha256"] = m101["source_tail_contract_sha256"]
+    for key, filename in module.TO_RPT200_SOURCE_ARTIFACT_FIELDS.items():
+        block[key] = f"{block['source_run']}/{filename}"
+        block[f"{key}_sha256"] = "b" * 64
+    block["source_state"] = f"{block['source_run']}/m101_state.pkl"
+    block["source_state_sha256"] = "c" * 64
+    block["source_code_sha256"] = {
+        relative: module._sha256(module.PROJECT_ROOT / relative)
+        for relative in (set(m101["source_code_sha256"])
+            | {"src/degradation/joule_mj1_trajectory.py"})
+    }
+    return contract, candidate, block
+
+
 def test_to_rpt200_contract_binds_the_accepted_m101_source_and_fixed_scope():
     contract_value, block = to_rpt200_contract(approved=True)
     module._validate_to_rpt200_authority(contract_value, block)
@@ -562,6 +652,26 @@ def test_to_rpt200_contract_binds_the_accepted_m101_source_and_fixed_scope():
     assert block["negative_jtot_atol_a_m2"] == 1e-10
     assert block["base_atol"] == 1e-12
     assert set(block["source_code_sha256"]) == module.TO_RPT200_SOURCE_CODE_FILES
+
+
+def test_material_to_rpt200_binds_execution_and_closed_m101_contracts_separately():
+    contract, candidate, block = material_to_rpt200_contract(approved=True)
+    m101 = candidate["m101_continuation"]
+    assert block["source_m101_contract_sha256"] != module._canonical_json_sha256(m101)
+    assert block["source_closed_m101_contract_sha256"] == module._canonical_json_sha256(m101)
+    assert m101["budget_consumed"]["state"] == "COMPLETED"
+    assert m101["budget_consumed"]["m_cycle_attempts"] == 1
+    assert m101["budget_consumed"]["m101_completed_named_steps"] == 6
+    module._validate_material_porosity_to_rpt200_authority(contract, candidate, block)
+
+
+def test_material_to_rpt200_rejects_bad_closed_m101_budget():
+    contract, candidate, block = material_to_rpt200_contract(approved=True)
+    candidate["m101_continuation"]["budget_consumed"]["m101_completed_named_steps"] = 5
+    block["source_closed_m101_contract_sha256"] = module._canonical_json_sha256(
+        candidate["m101_continuation"])
+    with pytest.raises(ValueError, match="closed M101 budget"):
+        module._validate_material_porosity_to_rpt200_authority(contract, candidate, block)
 
 
 @pytest.mark.parametrize("field,value", [
@@ -626,20 +736,27 @@ def test_to_rpt200_json_gate_checks_sidecars_without_reading_pickle_bytes(monkey
         "base_derivative_context_contract_sha256"]
 
 
+@pytest.mark.parametrize("material", [False, True])
 def test_to_rpt200_main_passes_native_m101_state_to_loop_and_atomically_records_acceptances(
-    tmp_path, monkeypatch,
+    tmp_path, monkeypatch, material,
 ):
     from contextlib import contextmanager
     from types import SimpleNamespace
     import sys
     import numpy as np
 
-    contract_value, authority = to_rpt200_contract(approved=True)
-    monkeypatch.setattr(module, "_load_to_rpt200_authority",
-        lambda path: (contract_value, authority))
+    if material:
+        contract_value, material_candidate, authority = material_to_rpt200_contract(
+            approved=True)
+        monkeypatch.setattr(module, "_load_material_porosity_continuation_authority",
+            lambda path, *, mode: (contract_value, material_candidate, authority))
+    else:
+        contract_value, authority = to_rpt200_contract(approved=True)
+        monkeypatch.setattr(module, "_load_to_rpt200_authority",
+            lambda path: (contract_value, authority))
     monkeypatch.setattr(module, "_require_positive_current_tail_job", lambda: None)
     for key, value in {"SLURM_JOB_ID": "789", "SLURM_JOB_PARTITION": "CPUcompute",
-                       "SLURM_CPUS_PER_TASK": "4", "SLURMD_NODENAME": "c10"}.items():
+                       "SLURM_CPUS_PER_TASK": "4", "SLURMD_NODENAME": "c9" if material else "c10"}.items():
         monkeypatch.setenv(key, value)
     base = {"seven_d_log10": [0.0] * 7}
     domain = {
@@ -667,19 +784,36 @@ def test_to_rpt200_main_passes_native_m101_state_to_loop_and_atomically_records_
         "cell_id": 1, "completed_cycle": 101, "completed_event": "m_cycle_complete",
         "protocol_code": "M", "state_kind": "pybamm_solution", "source": "fake M101",
     }
+    if material:
+        source_provenance["material_volume_porosity_candidate"] = True
     native_state, boundary, handoff = object(), object(), object()
     checkpoint = SimpleNamespace(
         native_state=native_state, boundary=boundary, handoff=handoff,
         mechanical_lam_increment_mol=0.0001, provenance=source_provenance,
-        source_metadata={"source_state_sha256": authority["source_state_sha256"]},
+        source_metadata={"source_state_sha256": authority["source_state_sha256"],
+            "material_volume_porosity_candidate": material,
+            "source_case": "material_volume_porosity_candidate" if material
+                else "positive_current_candidate"},
         record={"cycle_number": 101, "accepted_for_continuation": True},
     )
     order = []
     monkeypatch.setattr(module, "_load_post_rpt_m101_inputs", lambda tail: loaded)
-    monkeypatch.setattr(module, "_load_to_rpt200_source_metadata",
-        lambda *args: order.append("source_gate") or source_metadata)
-    monkeypatch.setattr(module, "load_accepted_m101_checkpoint",
-        lambda **kwargs: order.append("checkpoint_load") or checkpoint)
+    source_gate_calls = []
+
+    def source_gate(*args, **kwargs):
+        source_gate_calls.append((args, kwargs))
+        order.append("source_gate")
+        return source_metadata
+
+    monkeypatch.setattr(module, "_load_to_rpt200_source_metadata", source_gate)
+    loader_calls = []
+
+    def load_checkpoint(**kwargs):
+        loader_calls.append(kwargs)
+        order.append("checkpoint_load")
+        return checkpoint
+
+    monkeypatch.setattr(module, "load_accepted_m101_checkpoint", load_checkpoint)
     monkeypatch.setattr(module, "_tail_runtime_versions",
         lambda loaded: {"pybamm": "26.4.3", "pybammsolvers": "0.6.0"})
     scope = {"active": False}
@@ -752,10 +886,13 @@ def test_to_rpt200_main_passes_native_m101_state_to_loop_and_atomically_records_
     monkeypatch.setattr(module, "run_cell_1_to_rpt200", loop)
     monkeypatch.setitem(sys.modules, "pybamm", SimpleNamespace())
     output = tmp_path / "to-rpt200-output"
-    result = module.main([
+    argv = [
         "--to-rpt200", "--config", str(module.PROJECT_ROOT / module.POSITIVE_CURRENT_TAIL_CONTRACT),
         "--output-dir", str(output),
-    ])
+    ]
+    if material:
+        argv.insert(1, "--material-porosity")
+    result = module.main(argv)
     summary = json.loads((output / "summary.json").read_text())
     assert result == 0
     assert order[:4] == ["source_gate", "checkpoint_load", "candidate", "loop"]
@@ -769,6 +906,14 @@ def test_to_rpt200_main_passes_native_m101_state_to_loop_and_atomically_records_
     assert call["full_parameter_values"] is candidate.parameter_values
     assert call["method_contract"] is loaded["method"]
     assert call["observed"] is observed
+    assert call["material_volume_porosity_candidate"] is material
+    if material:
+        assert source_gate_calls[0][1]["material_volume_porosity_candidate"] is True
+        assert source_gate_calls[0][1]["material_m101_authority"] is material_candidate[
+            "m101_continuation"]
+        assert loader_calls[0]["material_volume_porosity_candidate"] is True
+        assert loader_calls[0]["expected_m101_contract_sha256"] == authority[
+            "source_m101_contract_sha256"]
     assert call["on_accepted_m_cycle"] is not None
     assert call["on_accepted_rpt_batch"] is not None
     assert summary["status"] == "completed_to_rpt200"
@@ -781,6 +926,7 @@ def test_to_rpt200_main_passes_native_m101_state_to_loop_and_atomically_records_
     assert summary["full_144_step_measured_replay_complete"] is False
     assert summary["m201_attempts"] == 0
     assert summary["m201_execution_authorized"] is False
+    assert summary.get("material_volume_porosity_candidate", False) is material
     assert summary["m201_eligible_for_technical_continuation"] is True
     assert len(summary["accepted_artifacts"]) == 2
     assert (output / "m_cycle_102_state.pkl").exists()
@@ -794,10 +940,14 @@ def test_to_rpt200_main_passes_native_m101_state_to_loop_and_atomically_records_
     assert "time_s" not in record["record"]["forward"]["step_results"][0]
     with np.load(output / "m_cycle_102_trajectory.npz") as trajectory:
         assert "m_cycle_102_step_0_time_s" in trajectory
+    if material:
+        manifest = json.loads((output / "source_manifest.json").read_text())
+        assert manifest["material_volume_porosity_candidate"] is True
+        assert manifest["source_case"] == "material_volume_porosity_candidate"
 
 
-def _m101_provenance():
-    return {
+def _m101_provenance(*, material=False):
+    provenance = {
         "cell_id": 1, "completed_cycle": 100, "rpt_cycle": 100,
         "completed_event": "rpt100_two_mode_protocol_complete",
         "full_rpt_protocol_complete": True, "completed_mode_rates": [.1, .5],
@@ -808,6 +958,9 @@ def _m101_provenance():
         "conditioned_prefix_not_simulated": True, "scope": "conditioned_rpt100_tail",
         "source": "joule_mj1_rpt.run_cell_1_nominal_rpt",
     }
+    if material:
+        provenance["material_volume_porosity_candidate"] = True
+    return provenance
 
 
 def _fake_m101_atol_audit():
@@ -844,21 +997,36 @@ def _fake_m101_atol_audit():
 
 def _run_post_rpt_m101_main(
     tmp_path, monkeypatch, *, accepted=True, missing_audit=False, source_rejected=False,
+    material=False,
 ):
     from contextlib import contextmanager
     from degradation.joule_mj1_protocol import cycle_step_list
     from types import SimpleNamespace
     import sys
 
-    contract, authority = post_rpt_m101_contract(approved=True)
-    monkeypatch.setattr(module, "_load_post_rpt_m101_authority",
-        lambda path: (contract, authority))
+    if material:
+        contract, candidate_contract, authority = material_porosity_continuation_contract(
+            "m101", approved=True)
+        authority["source_code_sha256"] = {
+            relative: module._sha256(module.PROJECT_ROOT / relative)
+            for relative in authority["source_code_sha256"]
+        }
+        candidate_contract["m101_continuation"] = authority
+        monkeypatch.setattr(module, "_load_material_porosity_continuation_authority",
+            lambda path, *, mode: (contract, candidate_contract, authority))
+        monkeypatch.setattr(module, "_validate_material_porosity_m101_authority",
+            lambda *args: None)
+    else:
+        contract, authority = post_rpt_m101_contract(approved=True)
+        monkeypatch.setattr(module, "_load_post_rpt_m101_authority",
+            lambda path: (contract, authority))
     for key, value in {
         "SLURM_JOB_ID": "456", "SLURM_JOB_PARTITION": "CPUcompute",
         "SLURM_CPUS_PER_TASK": "4", "SLURMD_NODENAME": "c10",
     }.items():
         monkeypatch.setenv(key, value)
     monkeypatch.setattr(module, "_require_positive_current_tail_job", lambda: None)
+    monkeypatch.setattr(module, "_require_material_porosity_tail_job", lambda authority: None)
     base = {"seven_d_log10": [0.0] * 7, "solver": {"rtol": 1e-7, "atol": 1e-12}}
     domain = {"amount_tolerance_mol": 2e-9, "volume_tolerance_m3": 1e-11,
         "ec_partial_molar_volume_m3_mol": 6.667e-5}
@@ -880,9 +1048,20 @@ def _run_post_rpt_m101_main(
         },
         "source_run_audit": {"warnings": []},
     }
+    if material:
+        source_metadata.update(
+            source_warnings=[{"text": "source interpolation warning"}],
+            runtime_warning_audit={"warnings": [{"text": "source interpolation warning"}]},
+            source_qualification={"accepted_batches": 20, "completed_steps": 74,
+                "material_volume_porosity_candidate": True},
+            material_volume_porosity_candidate=True,
+        )
     monkeypatch.setattr(module, "_load_post_rpt_m101_inputs", lambda tail: loaded)
     monkeypatch.setattr(module, "_load_post_rpt_m101_source_metadata",
         lambda *args: source_metadata)
+    if material:
+        monkeypatch.setattr(module, "_load_material_porosity_m101_source_metadata",
+            lambda *args: source_metadata)
     versions = {"pybamm": "26.4.3", "pybammsolvers": "0.6.0"}
     monkeypatch.setattr(module, "_tail_runtime_versions", lambda loaded: versions)
     parameters = {"model_parameters": "fake"}
@@ -909,8 +1088,12 @@ def _run_post_rpt_m101_main(
     checkpoint = SimpleNamespace(
         native_state=native_state, boundary=boundary, handoff=handoff,
         mechanical_lam_increment_mol=.0002,
-        provenance=_m101_provenance(),
-        source_metadata={"source_job_id": "39640", "source_batch_index": 19,
+        provenance=_m101_provenance(material=material),
+        source_metadata={"source_job_id": "39945" if material else "39640",
+            "source_case": "material_volume_porosity_candidate" if material
+                else "positive_current_candidate",
+            "material_volume_porosity_candidate": material,
+            "source_batch_index": 19,
             "rpt_checkpoint_scope": "conditioned_rpt100_tail", "eligible_next_m": True,
             "m_execution_authorized": False},
         record={"cycle_number": 100, "batch": {"batch_index": 19},
@@ -962,12 +1145,14 @@ def _run_post_rpt_m101_main(
                     "cycle_number": 101, "protocol_code": "M",
                     "completed_event_count": 6 if accepted else 0,
                     "all_named_events_completed": accepted,
+                    "material_volume_porosity_candidate": material,
                     "step_results": [{"phase": step["phase"], "event_completed": accepted}
                         for step in cycle_step_list("M")],
                     "continuation_state_provenance": {
                         "cell_id": 1, "completed_cycle": 101,
                         "completed_event": "m_cycle_complete", "protocol_code": "M",
-                        "state_kind": "pybamm_solution", "source": "fake M101 runner"},
+                        "state_kind": "pybamm_solution", "source": "fake M101 runner",
+                        **({"material_volume_porosity_candidate": True} if material else {})},
                 },
             }
 
@@ -976,11 +1161,14 @@ def _run_post_rpt_m101_main(
     monkeypatch.setattr(module, "_save_accepted_response_state",
         lambda *args: saved.append(args[-1]))
     output = tmp_path / "post-rpt-m101"
-    code = module.main([
+    argv = [
         "--post-rpt-m101", "--config",
         str(module.PROJECT_ROOT / module.POSITIVE_CURRENT_TAIL_CONTRACT),
         "--output-dir", str(output),
-    ])
+    ]
+    if material:
+        argv.insert(1, "--material-porosity")
+    code = module.main(argv)
     summary = json.loads((output / "summary.json").read_text())
     return code, summary, runner_calls, saved, loader_calls, checkpoint, output
 
@@ -1065,6 +1253,29 @@ def test_post_rpt_m101_runs_only_six_steps_from_the_loaded_tail_checkpoint(
     assert manifest["scope"]["m_cycle_attempts"] == 1
     assert manifest["scope"]["m101_named_step_limit"] == 6
     assert manifest["source_checkpoint_metadata"]["source_batch_index"] == 19
+
+
+def test_material_m101_keeps_candidate_identity_through_checkpoint_runner_and_outputs(
+    tmp_path, monkeypatch,
+):
+    code, summary, runner_calls, _, loader_calls, _, output = _run_post_rpt_m101_main(
+        tmp_path, monkeypatch, material=True)
+    assert code == 0
+    assert loader_calls[0]["expected_source_job_id"] == "39945"
+    assert loader_calls[0]["material_volume_porosity_candidate"] is True
+    assert runner_calls[0]["init"]["material_volume_porosity_candidate"] is True
+    assert summary["status"] == "completed_m101_technical_cycle"
+    assert summary["source_job_id"] == "39945"
+    assert summary["material_volume_porosity_candidate"] is True
+    assert summary["source_warnings"] == [{"text": "source interpolation warning"}]
+    assert summary["source_qualification"]["accepted_batches"] == 20
+    manifest = json.loads((output / "source_manifest.json").read_text())
+    assert manifest["material_volume_porosity_candidate"] is True
+    assert manifest["source_case"] == "material_volume_porosity_candidate"
+    assert manifest["source_checkpoint_metadata"][
+        "material_volume_porosity_candidate"] is True
+    assert manifest["source_full_tail_provenance"][
+        "material_volume_porosity_candidate"] is True
 
 
 def test_post_rpt_m101_does_not_save_continuation_when_six_step_atol_audit_is_incomplete(
@@ -2219,3 +2430,148 @@ def test_material_porosity_tail_controller_uses_amended_node_only(monkeypatch):
     monkeypatch.setenv('SLURMD_NODENAME', 'c10')
     with pytest.raises(ValueError, match='registered.*c9'):
         module._require_material_porosity_tail_job(authority)
+
+
+def test_material_continuations_are_closed_and_rpt200_source_is_explicitly_pending():
+    contract, candidate, m101 = material_porosity_continuation_contract("m101")
+    assert candidate["candidate_default_enabled"] is False
+    assert m101["method_approved"] is True
+    assert m101["method_authorization"]["source"].startswith(
+        "Explicit user approval call_1e8e4f0adad0465c9b3d92daa83c8491")
+    assert m101["execution_approved"] is False
+    assert m101["authorization"] is None
+    assert m101["budget_consumed"] is False
+    assert m101["source_job_id"] == "39945"
+    assert m101["source_run"].endswith("positive_current_tail/39945")
+    assert m101["material_volume_porosity_candidate"] is True
+    assert m101["maximum_m_cycle_attempts"] == 1
+    assert m101["maximum_m101_named_steps"] == 6
+    assert m101["source_tail_contract_sha256"] == module._canonical_json_sha256(
+        candidate["rpt_tail"])
+
+    _, candidate, to_rpt200 = material_porosity_continuation_contract("to_rpt200")
+    assert to_rpt200["method_approved"] is True
+    assert to_rpt200["execution_approved"] is False
+    assert to_rpt200["authorization"] is None
+    assert to_rpt200["budget_consumed"] is False
+    assert to_rpt200["source_binding_status"] == "pending_m101_execution"
+    assert to_rpt200["source_job_id"] is None
+    assert to_rpt200["source_run"] is None
+    assert to_rpt200["source_summary_sha256"] is None
+    assert to_rpt200["source_state_sha256"] is None
+    assert to_rpt200["material_volume_porosity_candidate"] is True
+    assert to_rpt200["first_m_cycle"] == 102
+    assert to_rpt200["last_m_cycle"] == 200
+    assert to_rpt200["maximum_m_cycle_attempts"] == 99
+    assert to_rpt200["maximum_rpt_batch_attempts"] == 38
+    assert to_rpt200["maximum_rpt_step_attempts"] == 144
+    assert contract["positive_current_candidate"]["m101_continuation"][
+        "budget_consumed"]["slurm_job_id"] == "39681"
+
+
+def test_material_option_requires_an_m101_or_to_rpt200_mode(tmp_path):
+    with pytest.raises(SystemExit) as error:
+        module.main([
+            "--material-porosity", "--output-dir", str(tmp_path / "not-created"),
+        ])
+    assert error.value.code == 2
+    assert not (tmp_path / "not-created").exists()
+
+
+@pytest.mark.parametrize("mode", ["m101", "to_rpt200"])
+def test_material_continuation_default_gate_stops_before_source_or_model(
+    mode, tmp_path, monkeypatch,
+):
+    output = tmp_path / f"{mode}-not-created"
+    for name in (
+        "load_completed_rpt_checkpoint", "load_accepted_m101_checkpoint",
+        "_load_material_porosity_m101_source_metadata",
+        "_load_material_porosity_to_rpt200_source_metadata", "_candidate",
+        "_tail_runtime_versions", "run_cell_1_to_rpt200",
+    ):
+        if hasattr(module, name):
+            monkeypatch.setattr(module, name, lambda *a, _name=name, **k: pytest.fail(
+                f"{_name} accessed before the material continuation execution gate"))
+    flag = "--post-rpt-m101" if mode == "m101" else "--to-rpt200"
+    with pytest.raises(ValueError, match="execution_approved"):
+        module.main([
+            flag, "--material-porosity", "--config",
+            str(module.PROJECT_ROOT / module.POSITIVE_CURRENT_TAIL_CONTRACT),
+            "--output-dir", str(output),
+        ])
+    assert not output.exists()
+
+
+def test_material_rpt200_source_binding_has_no_future_or_legacy_job_id():
+    _, _, authority = material_porosity_continuation_contract("to_rpt200")
+    assert authority["source_binding_status"] == "pending_m101_execution"
+    assert authority["source_job_id"] is None
+    assert authority["source_run"] is None
+    assert authority["source_m101_contract_sha256"] is None
+    assert authority["source_closed_m101_contract_sha256"] is None
+    assert authority["source_execution_config_sha256"] is None
+    assert authority["source_tail_contract_sha256"] is None
+    assert all("39681" not in str(authority.get(key)) for key in (
+        "source_job_id", "source_run", "source_m101_contract_sha256",
+        "source_execution_config_sha256", "source_tail_contract_sha256",
+        "source_summary", "source_manifest", "source_run_audit",
+        "source_terminal_audit", "source_state",
+    ))
+    assert not authority["execution_approved"]
+
+
+def test_material_m101_source_metadata_binds_39945_json_and_state_hash_without_pickle_read(
+    monkeypatch,
+):
+    _, candidate, authority = material_porosity_continuation_contract("m101")
+    material_m101_source_hashes(authority)
+    state_path = authority["source_state"]
+    original_sha = module._sha256
+    seen = []
+
+    def json_only_sha(path):
+        assert Path(path).name != "rpt100_batch_19_state.pkl"
+        seen.append(Path(path).name)
+        return original_sha(path)
+
+    monkeypatch.setattr(module, "_sha256", json_only_sha)
+    derivative = json.loads((module.PROJECT_ROOT
+        / "configs/joule_mj1_7d_rpt_derivative_context.json").read_text(
+            encoding="utf-8"))
+    evidence = module._load_material_porosity_m101_source_metadata(
+        authority, candidate["rpt_tail"],
+        {"domain": {"amount_tolerance_mol": 2e-9},
+         "derivative_context": derivative},
+    )
+    assert evidence["source_job_id"] == "39945"
+    assert evidence["material_volume_porosity_candidate"] is True
+    assert evidence["source_run_audit"]["checkpoint_audit"]["per_batch"][-1][
+        "state_sha256_actual"] == authority["source_state_sha256"]
+    assert evidence["source_run_audit"]["checkpoint_audit"]["all_20_accepted"] is True
+    assert evidence["source_run_audit"]["component_atol_audit"]["record_count"] == 74
+    assert all(evidence["source_run_audit"]["component_atol_audit"][
+        "invariants"].values())
+    assert set(seen) == {
+        "summary.json", "source_manifest.json", "run_audit.json", "terminal_audit.json",
+        "joule_mj1_7d_rpt_derivative_context.json",
+    }
+    assert state_path.endswith("rpt100_batch_19_state.pkl")
+
+@pytest.mark.parametrize('mode', ['m101', 'to_rpt200'])
+def test_material_continuation_checks_registered_node_before_inputs(tmp_path, monkeypatch, mode):
+    contract, candidate, authority = material_porosity_continuation_contract(mode)
+    authority['resource_scope'] = {'node': 'c9'}
+    monkeypatch.setattr(module, '_load_material_porosity_continuation_authority',
+                        lambda *a, **k: (contract, candidate, authority))
+    name = ('_validate_material_porosity_m101_authority' if mode == 'm101'
+            else '_validate_material_porosity_to_rpt200_authority')
+    monkeypatch.setattr(module, name, lambda *a: None)
+    monkeypatch.setattr(module, '_load_post_rpt_m101_inputs',
+                        lambda *a: pytest.fail('source inputs read before registered node gate'))
+    for key, value in {'SLURM_JOB_ID': '1234', 'SLURM_JOB_PARTITION': 'CPUcompute',
+                       'SLURM_CPUS_PER_TASK': '4', 'SLURMD_NODENAME': 'c10'}.items():
+        monkeypatch.setenv(key, value)
+    flag = '--post-rpt-m101' if mode == 'm101' else '--to-rpt200'
+    with pytest.raises(ValueError, match='registered node c9'):
+        module.main([flag, '--material-porosity', '--output-dir', str(tmp_path/'unused')])
+    assert not (tmp_path/'unused').exists()

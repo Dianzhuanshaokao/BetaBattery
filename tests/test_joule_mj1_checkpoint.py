@@ -1073,6 +1073,7 @@ def _accepted_m101_files(
         tail["material_volume_porosity_candidate"] = True
         forward["continuation_state_provenance"][
             "material_volume_porosity_candidate"] = True
+        forward["material_volume_porosity_candidate"] = True
     source_job_id = "39945" if material_volume_porosity_candidate else "39640"
     source_case = (
         "material_volume_porosity_candidate" if material_volume_porosity_candidate
@@ -1466,6 +1467,19 @@ def test_pure_m101_validator_accepts_explicit_material_identity_from_39945(tmp_p
     assert summary["source_job_id"] == "39945"
     assert manifest["source_checkpoint_metadata"]["source_case"] == (
         "material_volume_porosity_candidate")
+
+
+def test_material_m101_validator_requires_candidate_flag_on_forward_record(tmp_path):
+    inputs, summary, manifest = _accepted_m101_files(
+        tmp_path, material_volume_porosity_candidate=True)
+    summary["attempts"][0]["cycles"][0]["forward"][
+        "material_volume_porosity_candidate"] = False
+
+    with pytest.raises(ValueError, match="forward model candidate identity"):
+        module.validate_accepted_m101_checkpoint(
+            summary, manifest, **_m101_validation_kwargs(inputs),
+            material_volume_porosity_candidate=True,
+        )
 
 
 @pytest.mark.parametrize("field", [
