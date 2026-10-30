@@ -4052,7 +4052,7 @@
     }
   },
   "material_porosity_tail_development": {
-    "status": "approved_for_one_independent_run",
+    "status": "completed39945_budget_closed",
     "component_commit": "22cca3b",
     "entry": "scripts/joule_mj1_7d_rpt_pilot.py --material-porosity-tail",
     "slurm_mode": "material_porosity_tail",
@@ -4083,7 +4083,7 @@
       "src/degradation/li2025_7d_parameters.py": "6d0632297fb11bf78b73b9ddfc4855fadb9f33fd4c2ab7809480a576f190bae6"
     },
     "scope": "Same originalRPT100 draw942/7Dmode/hidden-reservoir parameter anchor;all initial probes and20batches74steps use material-volume porosity plus existing positive-current candidate. Do not consume any old evolved state;0M/privateactivation/nativecompilation/training. Independent future budget only.",
-    "execution_approved": true,
+    "execution_approved": false,
     "solver_and_acceptance": "Original publicIDAKLU36options/0.33,rtol1e-7,fivejtotatol1e-10/other raw1e-12 includingCV,original1e-11m3/2e-9mol gates,VLi inventory ledger. M101 technical qualification is not execution authorization.",
     "verification": {
       "library_fake_regressions_pp": 95,
@@ -4242,6 +4242,17 @@
       "own_job_set_unchanged": true,
       "meaning": "Forecasts concern hypothetical lower-priority new requests under the then-current queue,not a promised start time for39945. The will-run IDs are not actual execution attempts and have no result directories.",
       "decision": "No clear scheduling benefit observed from these alternatives;retain approved39945,c9,4CPU/24h and original frozen inputs."
+    },
+    "completed_run": {
+      "job_id": "39945",
+      "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39945/terminal_audit.json",
+      "terminal_audit_sha256": "a7a2134217e20ae3d5482d3a463075a0486be16710a95268ad400a443c68d3dc",
+      "run_audit_sha256": "76bcc2cf3ea7490ec4446460b5b1ca5a9461e41ff2f78b513d7e005dba1b8149",
+      "accepted_batches": 20,
+      "completed_steps": 74,
+      "m_cycle_attempts": 0,
+      "budget_closed": true,
+      "new_numeric_execution_released": false
     }
   }
 }

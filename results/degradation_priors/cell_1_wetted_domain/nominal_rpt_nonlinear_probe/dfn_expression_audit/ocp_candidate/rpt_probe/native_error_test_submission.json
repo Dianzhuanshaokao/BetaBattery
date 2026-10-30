@@ -1623,7 +1623,7 @@
         "maximum_m_cycle_attempts": 0
       },
       "historical_budget_reused": false,
-      "budget_closed": false,
+      "budget_closed": true,
       "resource_amendments": [
         {
           "approval_source": "Explicit user approval call_1eb4032cf20b4bddb94d0b20f4f60138, 2026-10-29 Asia/Shanghai",
@@ -1661,7 +1661,16 @@
           "released_utc": "2026-10-29T13:02:01.120690+00:00",
           "post_release_state": "PENDING/Priority,ReqNodeList=c9,RunTime0"
         }
-      ]
+      ],
+      "terminal_state": "COMPLETED",
+      "exit_code": "0:0",
+      "elapsed_seconds": 161,
+      "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39945/terminal_audit.json",
+      "terminal_audit_sha256": "a7a2134217e20ae3d5482d3a463075a0486be16710a95268ad400a443c68d3dc",
+      "accepted_batches": 20,
+      "completed_steps": 74,
+      "m_cycle_attempts": 0,
+      "unused_budget_reusable": false
     }
   ]
 }

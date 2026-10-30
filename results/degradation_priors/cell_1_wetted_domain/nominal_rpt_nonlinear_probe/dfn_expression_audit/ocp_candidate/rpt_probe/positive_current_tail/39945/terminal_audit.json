@@ -1,0 +1,240 @@
+{
+  "kind": "completed_material_porosity_RPT100_conditional_tail_terminal_audit",
+  "job_id": "39945",
+  "execution_commit": "f72e92c19610bff7952646bb6febe8a5c842a129",
+  "manifest_git_head": "593ea02fcc1680814d99f87172cc1573a8a9e6b6",
+  "execution_config_sha256": "c1e423b3ecc5aa7b59cb2f244fbb4ec86a8dad672aae6b58dbd80da5a076495f",
+  "authorization": {
+    "source": "Explicit user approval call_e858c758bbd54490a91abdd74bfb1060, 2026-10-29 Asia/Shanghai; explicit pending-job node amendment call_1eb4032cf20b4bddb94d0b20f4f60138, 2026-10-29 Asia/Shanghai",
+    "scope": "One independent CPUcompute/c9/4CPU/24h/no-requeue material-porosity RPT100 conditional-tail run,max96 allocated core-hours. From originaldraw942/7Dmode/mechanistic-reservoir parameter anchor,at most1 attempt20batches74steps,0M. Includes existing model factories,processing/discretisation,initial inventory audit and per-batchcalc_ic=true/IC/integration. Uniform material-volume porosity and positive-current candidates;preserve publicIDAKLU36options/0.33,rtol1e-7,fivejtotatol1e-10/all other raw1e-12,originalOCP/prior/hiddenstate/mesh/VLi ledger and1e-11m3/2e-9mol gates. First failure stops;no state/time/boundary repair,tuning,retry,replacement or historical budget reuse. No old evolved-state reads,private activation,compilation or training. Retain unsimulated prefix/source_matched=false/not144step measured replay;success records M101 technical eligibility only,noM or production switch,not physical acceptance or7Dposterior completion. Same unstarted Slurm39945 held before modification and released on c9 with unchanged4CPU/24h/no-requeue and original single-attempt budget;no cancellation,resubmission or additional numerical attempt. Node performance/floating-point differences are not claimed equivalent to c10."
+  },
+  "slurm": {
+    "state": "COMPLETED",
+    "exit_code": "0:0",
+    "node": "c9",
+    "partition": "CPUcompute",
+    "start": "2026-10-30T05:23:25",
+    "end": "2026-10-30T05:26:06",
+    "timezone": "Asia/Shanghai",
+    "elapsed_seconds": 161,
+    "allocated_cpus": 4,
+    "allocated_cpu_seconds": 644,
+    "actual_cpu_seconds": null,
+    "peak_rss_bytes": null,
+    "accounting_note": "sacct TotalCPU00:00:00/emptyMaxRSS do not establish zero actual CPU or memory."
+  },
+  "raw_sacct": "JobIDRaw|State|ExitCode|ElapsedRaw|AllocCPUS|CPUTimeRAW|TotalCPU|MaxRSS|NodeList|Partition|Start|End\n39945|COMPLETED|0:0|161|4|644|00:00:00||c9|CPUcompute|2026-10-30T05:23:25|2026-10-30T05:26:06\n39945.batch|COMPLETED|0:0|161|4|644|00:00:00||c9||2026-10-30T05:23:25|2026-10-30T05:26:06",
+  "budget_closed": true,
+  "unused_budget_reusable": false,
+  "actual_counts": {
+    "rpt_protocol_attempts": 1,
+    "rpt_batch_attempts": 20,
+    "accepted_batches": 20,
+    "completed_named_steps": 74,
+    "mapping_audits": 74,
+    "m_cycle_attempts": 0,
+    "training": 0,
+    "old_state_resume": 0,
+    "private_activation": 0,
+    "native_compilations": 0,
+    "retry_or_replacement": 0
+  },
+  "sha256": {
+    "summary.json": "27dab1f08395561ef1cb10bc33d96b05d420fc7e816863601b3f1e044f81bd4e",
+    "source_manifest.json": "aa595f81f0a3b0bf9737bc205a1bd32171506291234190125c17aa4e7efa5440",
+    "execution_claim.json": "993991ee261a31effd97e578ca73ae777c66be119a42fc7538fc73f17de86b43",
+    "trajectories.npz": "f5089fde5d51ec8d48e913c13c57367ebc1c4433623d793e3d95f3a3cd65e156",
+    "run_audit.json": "76bcc2cf3ea7490ec4446460b5b1ca5a9461e41ff2f78b513d7e005dba1b8149"
+  },
+  "effective_input_sha256": {
+    "posterior_draws": {
+      "path": "results/SBI_0.1C/parameter_trajectory_cell_1/posterior_draws.npz",
+      "sha256": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494"
+    },
+    "qv_observation": {
+      "path": "data/LG_MJ1/observations/cell_1/rpt_100/observation_qv.npy",
+      "sha256": "9b3e7e04f8c5a8843bb9776dddf39086d15cc7fa8a0f9b65b8fcef033327eb1a"
+    },
+    "ageing_observation": {
+      "path": "data/LG_MJ1/observations/cell_1_ageing_observations.json",
+      "sha256": "acaf5dbbdb46e4d72d707acb5907f8f5c6f0c9c56d5904fcd03df55ff319fe00"
+    }
+  },
+  "post_job_json_validation": {
+    "registered_completion_predicate": true,
+    "per_batch_record_shape_and_original_acceptance_gates": 20,
+    "ordered_handoff_chain": true,
+    "named_step_atol_mapping_audits": 74,
+    "material_model_name_each_step": true,
+    "aggregate_material_candidate_identity": true,
+    "no_native_state_deserialization": true,
+    "no_actual_model_or_solver_calls": true
+  },
+  "batch_identity_metadata_gap": {
+    "starting_flag_absent_batch_indices": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19
+    ],
+    "continuation_flag_absent_batch_indices": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19
+    ],
+    "status": "aggregate_and_manifest_are_material_true_and_74_step_model_audits_match;existing_batch_provenance_does_not_carry_candidate_flag",
+    "next_action": "explicit candidate-aware source consumption and M runner wiring required;do not rewrite historical records or silently use default_false M paths"
+  },
+  "warning": {
+    "stderr_bytes": 200,
+    "message": "/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/scipy/interpolate/_interpolate.py:501: RuntimeWarning: invalid value encountered in divide\n  slope = (y_hi - y_lo) / (x_hi - x_lo)[:, None]",
+    "triggering_input_identified": false,
+    "saved_arrays_and_json_finite": true,
+    "extra_solve_to_localize_warning": false
+  },
+  "qualification": {
+    "completion_scope": "conditioned_rpt100_tail",
+    "full_144_step_measured_replay": false,
+    "conditioned_prefix_not_simulated": true,
+    "source_matched": false,
+    "eligible_next_m": true,
+    "m_executed": false,
+    "m_execution_authorized": false,
+    "production_solver_switched": false,
+    "parameter_truth_available": false,
+    "verdict_emitted": false,
+    "seven_d_posterior_complete": false
+  },
+  "retention": {
+    "selected_reports": [
+      "README.md",
+      "execution_claim.json",
+      "source_manifest.json",
+      "run_audit.json",
+      "terminal_audit.json"
+    ],
+    "local_only": [
+      "summary.json",
+      "trajectories.npz",
+      "twenty_accepted_state_pickles",
+      "slurm_logs/mj1_7d_rpt-39945.out",
+      "slurm_logs/mj1_7d_rpt-39945.err"
+    ],
+    "state_pickle_bytes": 184255574,
+    "summary_bytes": 1838369,
+    "trajectory_bytes": 510648,
+    "no_arrays_removed_or_copied": true,
+    "no_new_temporary_check_directory": true
+  },
+  "closure_verification": {
+    "actual_closed_cli": "ValueError execution_approved before source/model/output",
+    "closed_cli_output_created": false,
+    "extra_pickle_model_or_solver_calls": 0,
+    "execution_code_modified": false,
+    "new_regression_tests_run": false,
+    "local_link_paths_checked": 348,
+    "missing_link_paths": 0,
+    "json_parsing_passed": true,
+    "diff_check_passed": true
+  },
+  "independent_artifact_verification": {
+    "runtime_git_blobs_matched": 65,
+    "current_sources_matched_after_budget_closure": 64,
+    "only_current_difference": "closed authority JSON",
+    "state_file_sha256_matched": 20,
+    "numeric_trajectory_arrays": 370,
+    "numeric_trajectory_values": 110600,
+    "all_finite": true,
+    "strictly_increasing_step_time_arrays": 74
+  },
+  "residual_ranges": {
+    "whole_cell_lithium_balance": {
+      "count": 20,
+      "unit": "mol",
+      "min": -1.9456658506555868e-14,
+      "max": 2.6895152771544417e-14,
+      "max_abs": 2.6895152771544417e-14
+    },
+    "reaction_lithium_balance": {
+      "count": 20,
+      "unit": "mol",
+      "min": -2.6852577507483627e-14,
+      "max": 1.9366493543386543e-14,
+      "max_abs": 2.6852577507483627e-14
+    },
+    "post_reservoir_lithium_candidate": {
+      "count": 20,
+      "unit": "mol",
+      "min": -4.889431513576444e-19,
+      "max": 3.034760231334548e-19,
+      "max_abs": 4.889431513576444e-19
+    },
+    "physical_pore_volume_conservation": {
+      "count": 20,
+      "unit": "m3",
+      "min": 0.0,
+      "max": 0.0,
+      "max_abs": 0.0
+    },
+    "solid_displacement_pore": {
+      "count": 20,
+      "unit": "m3",
+      "min": -9.17550094474446e-22,
+      "max": 6.185243030365264e-22,
+      "max_abs": 9.17550094474446e-22
+    },
+    "post_reservoir_volume_candidate": {
+      "count": 20,
+      "unit": "m3",
+      "min": -4.067143674346668e-22,
+      "max": 2.5260027955838083e-22,
+      "max_abs": 4.067143674346668e-22
+    },
+    "source_test_v_record_only": {
+      "count": 20,
+      "unit": "m3",
+      "min": -1.2103870082615487e-09,
+      "max": 4.976654099219682e-09,
+      "max_abs": 4.976654099219682e-09
+    },
+    "minimum_local_or_bulk_plated_dead_concentration": {
+      "count": 80,
+      "unit": "mol/m3",
+      "min": 2.487858136729047e-16,
+      "max": 44.904631820503646,
+      "max_abs": 44.904631820503646
+    }
+  }
+}
