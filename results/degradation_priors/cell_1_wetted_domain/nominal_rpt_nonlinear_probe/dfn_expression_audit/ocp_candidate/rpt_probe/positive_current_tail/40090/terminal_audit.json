@@ -1,0 +1,190 @@
+{
+  "kind": "post_RPT_M101_terminal_audit",
+  "job_id": "40090",
+  "execution_commit": "44df61cede57762d2209c3a58cf3c2a299327e31",
+  "manifest_metadata_git_head": "5bca9d53d8f5df05b490915fcf4ad489f8625d34",
+  "execution_config_sha256": "e85ccaa946ecc9651d38cf3f3100281bc72267b82b4ec69ce8740d00e0122f00",
+  "execution_m101_contract_sha256": "ffd28be4e4f413084267b7163c39c400b856fec132dbc3530f861b9e05689b44",
+  "closed_m101_contract_sha256": "57ace6783645c48a198de4eb0b4c86e5b9e91a8741c57677c170aef47500ad65",
+  "authorization": {
+    "source": "Explicit user approval call_d7b2928608804c27b98453723a8dd74a, 2026-10-30 Asia/Shanghai",
+    "scope": "One independent CPUcompute/c9/4CPU/24h/no-requeue material-porosity M101 validation,max96 allocated core-hours. From39945 SHA-bound accepted batch19 state/ending boundary and completed-tail aggregate provenance,execute at most1M101 cycle/6registered steps including3CV,0RPT replay/0M102. Includes original state mapping/initial inventory audit,existing model factories/processing/discretisation,calc_ic=true/IC and this cycle integration. Preserve material and positive-current candidates,originalprior/parameters/hidden state/OCP/mesh,publicIDAKLU36options/0.33,rtol1e-7,fivejtotatol1e-10/allotherraw1e-12,VLi ledger and original1e-11m3/2e-9mol gates. c9 direct SSH preflight was inconclusive;require existing in-job node/environment/source gates before numerical work. First failure stops,no retries,replacements,state/time repair,tuning,clipping,private activation,compilation,training,production switch or historical-budget reuse. Success does not authorizeM102 orRPT200 and is not7Dposterior/physical validation."
+  },
+  "slurm": {
+    "state": "COMPLETED",
+    "exit_code": "0:0",
+    "node": "c9",
+    "partition": "CPUcompute",
+    "start": "2026-10-30T13:34:17",
+    "end": "2026-10-30T13:48:26",
+    "timezone": "Asia/Shanghai",
+    "elapsed_seconds": 849,
+    "allocated_cpus": 4,
+    "allocated_cpu_seconds": 3396,
+    "actual_cpu_seconds": null,
+    "peak_rss_bytes": null,
+    "accounting_note": "TotalCPU00:00:00/emptyMaxRSS and implausible sstat AveCPU213503982+ do not establish actual zero usage;actual usage is unknown."
+  },
+  "raw_sacct": "JobIDRaw|State|ExitCode|ElapsedRaw|AllocCPUS|CPUTimeRAW|TotalCPU|MaxRSS|NodeList|Partition|Start|End\n40090|COMPLETED|0:0|849|4|3396|00:00:00||c9|CPUcompute|2026-10-30T13:34:17|2026-10-30T13:48:26\n40090.batch|COMPLETED|0:0|849|4|3396|00:00:00||c9||2026-10-30T13:34:17|2026-10-30T13:48:26",
+  "budget_closed": true,
+  "unused_budget_reusable": false,
+  "material_volume_porosity_candidate": true,
+  "actual_counts": {
+    "m_cycle_attempts": 1,
+    "accepted_M101_cycles": 1,
+    "m101_completed_named_steps": 6,
+    "mapping_audits": 6,
+    "cv_steps": 3,
+    "rpt_protocol_attempts": 0,
+    "rpt_batch_attempts": 0,
+    "M102_attempts": 0,
+    "private_activation": 0,
+    "compilations": 0,
+    "training": 0,
+    "retry_or_replacement": 0
+  },
+  "source": {
+    "job_id": "39945",
+    "batch_index": 19,
+    "accepted_batches": 20,
+    "completed_steps": 74,
+    "source_tail_contract_sha256": "1113e8f71b0d4ad4b50c663a0ace32a11a61abb8fd80c14a45864f5cd90e337d",
+    "source_full_tail_provenance": {
+      "cell_id": 1,
+      "completed_cycle": 100,
+      "rpt_cycle": 100,
+      "completed_event": "rpt100_two_mode_protocol_complete",
+      "full_rpt_protocol_complete": true,
+      "completed_mode_rates": [
+        0.1,
+        0.5
+      ],
+      "next_m_cycle": 101,
+      "state_kind": "pybamm_solution",
+      "protocol_code": "DMMMM",
+      "reference_id": "cell_1_fresh_first_logged_voltage",
+      "source_matched": false,
+      "expected_step_count": 74,
+      "completed_step_count": 74,
+      "expected_batch_count": 20,
+      "completed_batch_count": 20,
+      "conditioned_prefix_not_simulated": true,
+      "scope": "conditioned_rpt100_tail",
+      "source": "joule_mj1_rpt.run_cell_1_nominal_rpt",
+      "material_volume_porosity_candidate": true
+    }
+  },
+  "sha256": {
+    "summary.json": "4bcd440ee5d776fd26621897c96f1df56f5a578342ecf461da787f7760d99bee",
+    "source_manifest.json": "c56d51a4a32c9a7f6c5f6497d371d67042db7eb9a83ba1bd3e7f3601740f4406",
+    "execution_claim.json": "834be9b2abfedf2b20035e175197ad2d3b25f5445442f0a45633f0498cb0d1f5",
+    "run_audit.json": "5b5059fb751727dc8469cfcbf61a31c7036cd92d1ddaaaa6b62bfee2baf97111",
+    "trajectories.npz": "2c3d790076635750ff2344519c330f450e03d9aad3898e6e0b5ba5f9683c2940"
+  },
+  "acceptance": {
+    "pure_material_M101_JSON_validator": "passed",
+    "six_named_events_verified": true,
+    "six_component_atol_audits_verified": true,
+    "initial_state_and_boundary_gates_verified": true,
+    "physical_and_conservation": {
+      "dryout_physical_state_valid": true,
+      "dryout_rejections": [],
+      "boundary_accepted": true,
+      "boundary_rejections": [],
+      "external_update_accepted": true,
+      "external_update_rejections": [],
+      "volume_tolerance_m3": 1e-11,
+      "amount_tolerance_mol": 2e-09,
+      "residuals": {
+        "whole_cell_lithium_balance_mol": -2.439159985101469e-13,
+        "reaction_lithium_balance_mol": 2.438760117787729e-13,
+        "post_reservoir_lithium_candidate_mol": 0.0,
+        "physical_pore_volume_conservation_m3": 0.0,
+        "solid_displacement_pore_m3": -1.780506268520392e-22,
+        "post_reservoir_volume_candidate_m3": 0.0,
+        "post_reservoir_ec_candidate_mol": 0.0,
+        "source_test_v_m3_record_only": -1.727212786627485e-12
+      },
+      "minimum_concentration_mol_m3": {
+        "plated_lithium_concentration_mol_m3": 9.057568672177633e-17,
+        "dead_lithium_concentration_mol_m3": 0.1663025885326881
+      },
+      "minimum_local_concentration_mol_m3": {
+        "plated_lithium_concentration_mol_m3": 1.7608863873663868e-17,
+        "dead_lithium_concentration_mol_m3": 0.16185176015442945
+      },
+      "source_test_v_policy": "record_only"
+    },
+    "state_artifact": {
+      "path": "m101_state.pkl",
+      "sha256_recorded": "0289effd1f38f03b7fb76a959ecc3507466f324beaed1675357c774b699ba45b",
+      "sha256_actual": "0289effd1f38f03b7fb76a959ecc3507466f324beaed1675357c774b699ba45b",
+      "bytes_recorded": 8879181,
+      "bytes_actual": 8879181,
+      "hash_matches": true,
+      "bytes_match": true,
+      "round_trip_verified_recorded": true,
+      "serialization": "cloudpickle_trusted_local_pybamm_last_state",
+      "state_position": "completed_dfn_cycle_before_accepted_boundary_remap",
+      "deserialized_by_auditor": false
+    },
+    "runtime_git_blobs_verified": 22,
+    "post_job_state_deserialization": false,
+    "extra_model_or_solver_calls": 0
+  },
+  "warning": {
+    "stderr_bytes": 200,
+    "SciPy_interpolation_warning_retained": true,
+    "cause_identified": false,
+    "all30_saved_arrays_finite": true,
+    "all6_step_times_strictly_increasing": true,
+    "job_total_time_is_isolated_DFN_cost": false
+  },
+  "qualification": {
+    "M101_accepted": true,
+    "M102_execution_authorized": false,
+    "full_RPT200_complete": false,
+    "conditioned_prefix_not_simulated": true,
+    "full_144_step_measured_replay": false,
+    "source_matched": false,
+    "parameter_truth_available": false,
+    "verdict_emitted": false,
+    "seven_d_posterior_complete": false,
+    "production_solver_switched": false
+  },
+  "retention": {
+    "selected_reports": [
+      "README.md",
+      "execution_claim.json",
+      "source_manifest.json",
+      "run_audit.json",
+      "terminal_audit.json"
+    ],
+    "local_only": [
+      "summary.json",
+      "trajectories.npz",
+      "m101_state.pkl",
+      "slurm_logs/mj1_7d_rpt-40090.out",
+      "slurm_logs/mj1_7d_rpt-40090.err"
+    ],
+    "state_bytes": 8879181,
+    "summary_bytes": 57349,
+    "trajectory_bytes": 82542,
+    "arrays_removed_or_copied": false
+  },
+  "closure_verification": {
+    "pure_JSON_validation_passed": true,
+    "new_numerical_calls": 0,
+    "readme_source_label_red_green": "old39640 label failed material39945 assertion;fixed generator to use registered source_job_id",
+    "targeted_fake_regressions": 2,
+    "closed_actual_CLI_refused": true,
+    "closed_CLI_output_created": false,
+    "py_compile": "passed",
+    "diff_check": "passed",
+    "local_link_paths_checked": 352,
+    "missing_links": 0,
+    "current_cli_fake_regressions": 100,
+    "config_status_assertions_updated": "Old proposal-only assertions failed after real40090 budget consumption/source binding;now assert closed40090 and still-unapproved RPT200.",
+    "json_parsing": "passed"
+  }
+}

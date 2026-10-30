@@ -1266,6 +1266,7 @@ def test_material_m101_keeps_candidate_identity_through_checkpoint_runner_and_ou
     assert runner_calls[0]["init"]["material_volume_porosity_candidate"] is True
     assert summary["status"] == "completed_m101_technical_cycle"
     assert summary["source_job_id"] == "39945"
+    assert "39945 RPT100" in (output / "README.md").read_text()
     assert summary["material_volume_porosity_candidate"] is True
     assert summary["source_warnings"] == [{"text": "source interpolation warning"}]
     assert summary["source_qualification"]["accepted_batches"] == 20
@@ -2432,15 +2433,18 @@ def test_material_porosity_tail_controller_uses_amended_node_only(monkeypatch):
         module._require_material_porosity_tail_job(authority)
 
 
-def test_material_continuations_are_closed_and_rpt200_source_is_explicitly_pending():
+def test_material_m101_budget_is_closed_and_rpt200_source_is_bound_to_40090():
     contract, candidate, m101 = material_porosity_continuation_contract("m101")
     assert candidate["candidate_default_enabled"] is False
     assert m101["method_approved"] is True
     assert m101["method_authorization"]["source"].startswith(
         "Explicit user approval call_1e8e4f0adad0465c9b3d92daa83c8491")
     assert m101["execution_approved"] is False
-    assert m101["authorization"] is None
-    assert m101["budget_consumed"] is False
+    assert m101["authorization"]["source"].startswith("Explicit user approval call_d7b292")
+    assert m101["budget_consumed"]["slurm_job_id"] == "40090"
+    assert m101["budget_consumed"]["state"] == "COMPLETED"
+    assert m101["budget_consumed"]["m101_completed_named_steps"] == 6
+    assert m101["budget_consumed"]["unused_budget_reusable"] is False
     assert m101["source_job_id"] == "39945"
     assert m101["source_run"].endswith("positive_current_tail/39945")
     assert m101["material_volume_porosity_candidate"] is True
@@ -2454,11 +2458,11 @@ def test_material_continuations_are_closed_and_rpt200_source_is_explicitly_pendi
     assert to_rpt200["execution_approved"] is False
     assert to_rpt200["authorization"] is None
     assert to_rpt200["budget_consumed"] is False
-    assert to_rpt200["source_binding_status"] == "pending_m101_execution"
-    assert to_rpt200["source_job_id"] is None
-    assert to_rpt200["source_run"] is None
-    assert to_rpt200["source_summary_sha256"] is None
-    assert to_rpt200["source_state_sha256"] is None
+    assert to_rpt200["source_binding_status"] == "verified_material_m101_source"
+    assert to_rpt200["source_job_id"] == "40090"
+    assert to_rpt200["source_run"].endswith("positive_current_tail/40090")
+    assert len(to_rpt200["source_summary_sha256"]) == 64
+    assert len(to_rpt200["source_state_sha256"]) == 64
     assert to_rpt200["material_volume_porosity_candidate"] is True
     assert to_rpt200["first_m_cycle"] == 102
     assert to_rpt200["last_m_cycle"] == 200
@@ -2502,15 +2506,16 @@ def test_material_continuation_default_gate_stops_before_source_or_model(
     assert not output.exists()
 
 
-def test_material_rpt200_source_binding_has_no_future_or_legacy_job_id():
-    _, _, authority = material_porosity_continuation_contract("to_rpt200")
-    assert authority["source_binding_status"] == "pending_m101_execution"
-    assert authority["source_job_id"] is None
-    assert authority["source_run"] is None
-    assert authority["source_m101_contract_sha256"] is None
-    assert authority["source_closed_m101_contract_sha256"] is None
-    assert authority["source_execution_config_sha256"] is None
-    assert authority["source_tail_contract_sha256"] is None
+def test_material_rpt200_source_binding_uses_only_closed40090_not_legacy():
+    _, candidate, authority = material_porosity_continuation_contract("to_rpt200")
+    assert authority["source_binding_status"] == "verified_material_m101_source"
+    assert authority["source_job_id"] == "40090"
+    assert authority["source_run"].endswith("/40090")
+    assert authority["source_m101_contract_sha256"] == "ffd28be4e4f413084267b7163c39c400b856fec132dbc3530f861b9e05689b44"
+    assert authority["source_closed_m101_contract_sha256"] == module._canonical_json_sha256(candidate["m101_continuation"])
+    assert authority["source_m101_contract_sha256"] != authority["source_closed_m101_contract_sha256"]
+    assert authority["source_execution_config_sha256"] == "e85ccaa946ecc9651d38cf3f3100281bc72267b82b4ec69ce8740d00e0122f00"
+    assert authority["source_tail_contract_sha256"] == candidate["m101_continuation"]["source_tail_contract_sha256"]
     assert all("39681" not in str(authority.get(key)) for key in (
         "source_job_id", "source_run", "source_m101_contract_sha256",
         "source_execution_config_sha256", "source_tail_contract_sha256",

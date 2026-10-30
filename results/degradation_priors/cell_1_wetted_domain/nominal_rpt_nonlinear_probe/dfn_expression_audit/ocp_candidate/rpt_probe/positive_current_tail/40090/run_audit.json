@@ -1,0 +1,510 @@
+{
+  "kind": "post_completed_RPT100_M101_run_audit",
+  "job_id": "40090",
+  "status": "completed_m101_technical_cycle",
+  "audited_at_local": "2026-10-30T13:52:22+08:00",
+  "scope": {
+    "read_only": true,
+    "pickle_deserialized": false,
+    "m101_state_sha_bytes_only": true,
+    "npz_opened_with_allow_pickle_false": true,
+    "model_constructed_or_evaluated": false,
+    "solver_run": false,
+    "tests_run": false,
+    "only_run_audit_json_written": true
+  },
+  "source_tail_closed_object_canonical_sha256": "1113e8f71b0d4ad4b50c663a0ace32a11a61abb8fd80c14a45864f5cd90e337d",
+  "m101_contract_canonical_sha256": "ffd28be4e4f413084267b7163c39c400b856fec132dbc3530f861b9e05689b44",
+  "execution_identity": {
+    "execution_commit": "44df61cede57762d2209c3a58cf3c2a299327e31",
+    "manifest_metadata_git_head": "5bca9d53d8f5df05b490915fcf4ad489f8625d34",
+    "runtime_source_hashes_expected": 22,
+    "runtime_source_git_blob_matches_at_execution_commit": 22,
+    "runtime_source_git_blob_mismatches": [],
+    "runtime_source_git_blobs_missing": [],
+    "execution_config_path": "configs/joule_mj1_7d_native_error_test.json",
+    "execution_config_sha256_manifest": "e85ccaa946ecc9651d38cf3f3100281bc72267b82b4ec69ce8740d00e0122f00",
+    "execution_config_sha256_claim": "e85ccaa946ecc9651d38cf3f3100281bc72267b82b4ec69ce8740d00e0122f00",
+    "execution_config_sha256_git_blob": "e85ccaa946ecc9651d38cf3f3100281bc72267b82b4ec69ce8740d00e0122f00",
+    "execution_config_sha256_all_match": true,
+    "source_job_id": "39945",
+    "source_batch_index": 19,
+    "source_execution_config_sha256": "c1e423b3ecc5aa7b59cb2f244fbb4ec86a8dad672aae6b58dbd80da5a076495f",
+    "source_tail_contract_sha256": "1113e8f71b0d4ad4b50c663a0ace32a11a61abb8fd80c14a45864f5cd90e337d",
+    "m101_contract_sha256": "ffd28be4e4f413084267b7163c39c400b856fec132dbc3530f861b9e05689b44",
+    "manifest_execution_claim_contract_hashes_agree": true
+  },
+  "source_tail": {
+    "source_full_tail_provenance": {
+      "cell_id": 1,
+      "completed_cycle": 100,
+      "rpt_cycle": 100,
+      "completed_event": "rpt100_two_mode_protocol_complete",
+      "full_rpt_protocol_complete": true,
+      "expected_step_count": 74,
+      "completed_step_count": 74,
+      "expected_batch_count": 20,
+      "completed_batch_count": 20,
+      "conditioned_prefix_not_simulated": true,
+      "source_matched": false,
+      "material_volume_porosity_candidate": true,
+      "scope": "conditioned_rpt100_tail",
+      "source": "joule_mj1_rpt.run_cell_1_nominal_rpt"
+    },
+    "source_final_batch_provenance": {
+      "cell_id": 1,
+      "completed_cycle": 100,
+      "rpt_cycle": 100,
+      "completed_event": "rpt100_batch_complete",
+      "batch_index": 19,
+      "mode_c_rate": 0.5,
+      "kind": "full_discharge",
+      "source_matched": false,
+      "next_m_cycle": null,
+      "source": "joule_mj1_7d_forward.run_rpt_batch",
+      "scope": "single_rpt_batch"
+    },
+    "source_tail_accepted_batches": 20,
+    "source_tail_completed_steps": 74,
+    "conditioned_prefix_not_simulated": true,
+    "full_144_step_replay_complete": false,
+    "source_matched": false
+  },
+  "m101_result": {
+    "attempts": 1,
+    "named_step_attempts": 6,
+    "named_steps_completed": 6,
+    "m101_complete": true,
+    "rpt_protocol_attempts": 0,
+    "rpt_batch_attempts": 0,
+    "m102_attempts": 0,
+    "m102_execution_authorized": false,
+    "m102_eligible": false,
+    "production_solver_switched": false,
+    "parameter_truth_available": false,
+    "verdict_emitted": false,
+    "cycle_number": 101,
+    "cycle_status": "completed",
+    "accepted_for_continuation": true,
+    "completed_event_count": 6,
+    "all_named_events_completed": true,
+    "failure_message": null,
+    "failure_traceback": null,
+    "solver_error_event": null,
+    "whole_cell_lithium_balance_residual_mol": -2.439159985101469e-13,
+    "mechanical_lam_increment_mol": 4.074748160252469e-06,
+    "continuation_state_provenance": {
+      "cell_id": 1,
+      "completed_cycle": 101,
+      "completed_event": "m_cycle_complete",
+      "protocol_code": "M",
+      "state_kind": "pybamm_solution",
+      "source": "joule_mj1_7d_forward.run_m_cycle",
+      "material_volume_porosity_candidate": true
+    }
+  },
+  "per_step_audit": {
+    "record_count": 6,
+    "six_named_events_verified": true,
+    "state_layout_distribution": {
+      "180": 3,
+      "181": 3
+    },
+    "cv_step_count": 3,
+    "cv_current_atol_values": [
+      1e-12
+    ],
+    "all_target_state_counts_five": true,
+    "all_target_values_are_1e_10": true,
+    "all_applied_before_solver_setup": true,
+    "all_cv_current_values_unchanged_1e_12": true,
+    "base_atol": 1e-12,
+    "negative_jtot_atol_a_m2": 1e-10,
+    "steps": [
+      {
+        "step_index": 0,
+        "phase": "CC1",
+        "control": "CC",
+        "direction": "charge",
+        "event_completed": true,
+        "actual_termination": "event: Voltage > 3.8 [V] [experiment]",
+        "state_count": 180,
+        "rhs_count": 152,
+        "algebraic_count": 28,
+        "negative_jtot_state_indices": [
+          152,
+          153,
+          154,
+          155,
+          156
+        ],
+        "negative_jtot_atol_a_m2": 1e-10,
+        "target_values_a_m2": [
+          1e-10,
+          1e-10,
+          1e-10,
+          1e-10,
+          1e-10
+        ],
+        "unchanged_count": 175,
+        "cv_current_state_indices": [],
+        "cv_current_atol_values": [],
+        "applied_before_solver_setup": true
+      },
+      {
+        "step_index": 1,
+        "phase": "CV1",
+        "control": "CV",
+        "direction": "charge",
+        "event_completed": true,
+        "actual_termination": "event: C-rate cut-off [experiment]",
+        "state_count": 181,
+        "rhs_count": 152,
+        "algebraic_count": 29,
+        "negative_jtot_state_indices": [
+          152,
+          153,
+          154,
+          155,
+          156
+        ],
+        "negative_jtot_atol_a_m2": 1e-10,
+        "target_values_a_m2": [
+          1e-10,
+          1e-10,
+          1e-10,
+          1e-10,
+          1e-10
+        ],
+        "unchanged_count": 176,
+        "cv_current_state_indices": [
+          180
+        ],
+        "cv_current_atol_values": [
+          1e-12
+        ],
+        "applied_before_solver_setup": true
+      },
+      {
+        "step_index": 2,
+        "phase": "CC2",
+        "control": "CC",
+        "direction": "charge",
+        "event_completed": true,
+        "actual_termination": "event: Voltage > 4.2 [V] [experiment]",
+        "state_count": 180,
+        "rhs_count": 152,
+        "algebraic_count": 28,
+        "negative_jtot_state_indices": [
+          152,
+          153,
+          154,
+          155,
+          156
+        ],
+        "negative_jtot_atol_a_m2": 1e-10,
+        "target_values_a_m2": [
+          1e-10,
+          1e-10,
+          1e-10,
+          1e-10,
+          1e-10
+        ],
+        "unchanged_count": 175,
+        "cv_current_state_indices": [],
+        "cv_current_atol_values": [],
+        "applied_before_solver_setup": true
+      },
+      {
+        "step_index": 3,
+        "phase": "CV2",
+        "control": "CV",
+        "direction": "charge",
+        "event_completed": true,
+        "actual_termination": "event: C-rate cut-off [experiment]",
+        "state_count": 181,
+        "rhs_count": 152,
+        "algebraic_count": 29,
+        "negative_jtot_state_indices": [
+          152,
+          153,
+          154,
+          155,
+          156
+        ],
+        "negative_jtot_atol_a_m2": 1e-10,
+        "target_values_a_m2": [
+          1e-10,
+          1e-10,
+          1e-10,
+          1e-10,
+          1e-10
+        ],
+        "unchanged_count": 176,
+        "cv_current_state_indices": [
+          180
+        ],
+        "cv_current_atol_values": [
+          1e-12
+        ],
+        "applied_before_solver_setup": true
+      },
+      {
+        "step_index": 4,
+        "phase": "discharge_CC",
+        "control": "CC",
+        "direction": "discharge",
+        "event_completed": true,
+        "actual_termination": "event: Voltage < 2.5 [V] [experiment]",
+        "state_count": 180,
+        "rhs_count": 152,
+        "algebraic_count": 28,
+        "negative_jtot_state_indices": [
+          152,
+          153,
+          154,
+          155,
+          156
+        ],
+        "negative_jtot_atol_a_m2": 1e-10,
+        "target_values_a_m2": [
+          1e-10,
+          1e-10,
+          1e-10,
+          1e-10,
+          1e-10
+        ],
+        "unchanged_count": 175,
+        "cv_current_state_indices": [],
+        "cv_current_atol_values": [],
+        "applied_before_solver_setup": true
+      },
+      {
+        "step_index": 5,
+        "phase": "discharge_CV",
+        "control": "CV",
+        "direction": "discharge",
+        "event_completed": true,
+        "actual_termination": "event: C-rate cut-off [experiment]",
+        "state_count": 181,
+        "rhs_count": 152,
+        "algebraic_count": 29,
+        "negative_jtot_state_indices": [
+          152,
+          153,
+          154,
+          155,
+          156
+        ],
+        "negative_jtot_atol_a_m2": 1e-10,
+        "target_values_a_m2": [
+          1e-10,
+          1e-10,
+          1e-10,
+          1e-10,
+          1e-10
+        ],
+        "unchanged_count": 176,
+        "cv_current_state_indices": [
+          180
+        ],
+        "cv_current_atol_values": [
+          1e-12
+        ],
+        "applied_before_solver_setup": true
+      }
+    ]
+  },
+  "physical_state_and_conservation": {
+    "dryout_physical_state_valid": true,
+    "dryout_rejections": [],
+    "boundary_accepted": true,
+    "boundary_rejections": [],
+    "external_update_accepted": true,
+    "external_update_rejections": [],
+    "volume_tolerance_m3": 1e-11,
+    "amount_tolerance_mol": 2e-09,
+    "residuals": {
+      "whole_cell_lithium_balance_mol": -2.439159985101469e-13,
+      "reaction_lithium_balance_mol": 2.438760117787729e-13,
+      "post_reservoir_lithium_candidate_mol": 0.0,
+      "physical_pore_volume_conservation_m3": 0.0,
+      "solid_displacement_pore_m3": -1.780506268520392e-22,
+      "post_reservoir_volume_candidate_m3": 0.0,
+      "post_reservoir_ec_candidate_mol": 0.0,
+      "source_test_v_m3_record_only": -1.727212786627485e-12
+    },
+    "minimum_concentration_mol_m3": {
+      "plated_lithium_concentration_mol_m3": 9.057568672177633e-17,
+      "dead_lithium_concentration_mol_m3": 0.1663025885326881
+    },
+    "minimum_local_concentration_mol_m3": {
+      "plated_lithium_concentration_mol_m3": 1.7608863873663868e-17,
+      "dead_lithium_concentration_mol_m3": 0.16185176015442945
+    },
+    "source_test_v_policy": "record_only"
+  },
+  "initial_state_audit": {
+    "audit": {
+      "solid_lithium_mol": {
+        "negative_particles_mol": 0.009347467510056606,
+        "positive_particles_mol": 0.14311771385521152,
+        "planar_sei_mol": 0.00032515039519737175,
+        "crack_sei_mol": 0.00016682272985079073,
+        "plated_mol": 7.380812780933521e-21,
+        "dead_mol": 1.072440068982511e-06
+      },
+      "electrolyte_lithium_mol": 0.004994567999999996,
+      "accessible_pore_volume_m3": 4.150195011816945e-06,
+      "fraction": 0.9982550244352031,
+      "ode_or_algebraic_solver_executed": false
+    },
+    "alignment_residuals": {
+      "solid_lithium_mol": {
+        "negative_particles_mol": 0.0,
+        "positive_particles_mol": 0.0,
+        "planar_sei_mol": 0.0,
+        "crack_sei_mol": 0.0,
+        "plated_mol": 0.0,
+        "dead_mol": -2.117582368135751e-22
+      },
+      "liquid_lithium_mol": -8.673617379884035e-19,
+      "pore_volume_m3": 0.0
+    },
+    "initial_state_audit_solver_executed": false
+  },
+  "m101_state_artifact": {
+    "path": "m101_state.pkl",
+    "sha256_recorded": "0289effd1f38f03b7fb76a959ecc3507466f324beaed1675357c774b699ba45b",
+    "sha256_actual": "0289effd1f38f03b7fb76a959ecc3507466f324beaed1675357c774b699ba45b",
+    "bytes_recorded": 8879181,
+    "bytes_actual": 8879181,
+    "hash_matches": true,
+    "bytes_match": true,
+    "round_trip_verified_recorded": true,
+    "serialization": "cloudpickle_trusted_local_pybamm_last_state",
+    "state_position": "completed_dfn_cycle_before_accepted_boundary_remap",
+    "deserialized_by_auditor": false
+  },
+  "trajectory_npz": {
+    "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40090/trajectories.npz",
+    "sha256": "2c3d790076635750ff2344519c330f450e03d9aad3898e6e0b5ba5f9683c2940",
+    "array_count": 30,
+    "total_numeric_elements": 13070,
+    "dtype_distribution": {
+      "float64": 30
+    },
+    "all_numeric_arrays_finite": true,
+    "nonfinite_or_nonnumeric_names": [],
+    "time_array_count": 6,
+    "time_arrays_strictly_increasing_count": 6,
+    "all_time_arrays_strictly_increasing": true,
+    "time_arrays": [
+      {
+        "name": "m101_step_0_time_s",
+        "count": 667,
+        "start_s": 0.0,
+        "end_s": 3059.7580439053404,
+        "strictly_increasing": true,
+        "nonfinite_deltas": 0
+      },
+      {
+        "name": "m101_step_1_time_s",
+        "count": 178,
+        "start_s": 3059.758043905341,
+        "end_s": 4162.645257497072,
+        "strictly_increasing": true,
+        "nonfinite_deltas": 0
+      },
+      {
+        "name": "m101_step_2_time_s",
+        "count": 372,
+        "start_s": 4162.645257497073,
+        "end_s": 6426.855169216947,
+        "strictly_increasing": true,
+        "nonfinite_deltas": 0
+      },
+      {
+        "name": "m101_step_3_time_s",
+        "count": 162,
+        "start_s": 6426.855169216948,
+        "end_s": 7394.93913723353,
+        "strictly_increasing": true,
+        "nonfinite_deltas": 0
+      },
+      {
+        "name": "m101_step_4_time_s",
+        "count": 926,
+        "start_s": 7394.939137233531,
+        "end_s": 9903.995128021745,
+        "strictly_increasing": true,
+        "nonfinite_deltas": 0
+      },
+      {
+        "name": "m101_step_5_time_s",
+        "count": 309,
+        "start_s": 9903.995128021746,
+        "end_s": 12282.245110981676,
+        "strictly_increasing": true,
+        "nonfinite_deltas": 0
+      }
+    ]
+  },
+  "warnings": {
+    "job_stderr_path": "slurm_logs/mj1_7d_rpt-40090.err",
+    "job_stderr_bytes": 200,
+    "job_stderr_text": [
+      "/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/scipy/interpolate/_interpolate.py:501: RuntimeWarning: invalid value encountered in divide",
+      "  slope = (y_hi - y_lo) / (x_hi - x_lo)[:, None]"
+    ],
+    "job_traceback_present": false,
+    "source_runtime_warning_audit": {
+      "stderr_path": "slurm_logs/mj1_7d_rpt-39945.err",
+      "stderr_exists": true,
+      "warning_count": 1,
+      "warnings": [
+        {
+          "line_number": 1,
+          "text": "/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/scipy/interpolate/_interpolate.py:501: RuntimeWarning: invalid value encountered in divide",
+          "context": [
+            "  slope = (y_hi - y_lo) / (x_hi - x_lo)[:, None]"
+          ]
+        }
+      ],
+      "traceback_present": false,
+      "forward_failure_traceback_count": 0,
+      "impact_note": "SciPy interp1d reported invalid value encountered in divide while forming a slope from x_hi-x_lo. No traceback or field mapping was present. Persisted JSON numbers and numeric trajectory arrays are finite; the exact transient interpolation input and warning cause remain unidentified."
+    },
+    "source_warnings": [
+      {
+        "line_number": 1,
+        "text": "/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/scipy/interpolate/_interpolate.py:501: RuntimeWarning: invalid value encountered in divide",
+        "context": [
+          "  slope = (y_hi - y_lo) / (x_hi - x_lo)[:, None]"
+        ]
+      }
+    ],
+    "warning_interpretation": "The SciPy invalid divide warning is retained; its exact transient interpolation input is unlocated. It does not correspond to a forward failure/traceback in the summary."
+  },
+  "artifact_hashes": {
+    "summary_json_sha256": "4bcd440ee5d776fd26621897c96f1df56f5a578342ecf461da787f7760d99bee",
+    "source_manifest_json_sha256": "c56d51a4a32c9a7f6c5f6497d371d67042db7eb9a83ba1bd3e7f3601740f4406",
+    "execution_claim_json_sha256": "834be9b2abfedf2b20035e175197ad2d3b25f5445442f0a45633f0498cb0d1f5",
+    "trajectory_npz_sha256": "2c3d790076635750ff2344519c330f450e03d9aad3898e6e0b5ba5f9683c2940",
+    "m101_state_pickle_sha256_only": "0289effd1f38f03b7fb76a959ecc3507466f324beaed1675357c774b699ba45b"
+  },
+  "limitations": [
+    "Only M101 technical cycle completed: no RPT replay, no M102 attempt, and M102 is not authorized.",
+    "The source run did not simulate the conditioned prefix or the full 144-step measured RPT; source_matched=false.",
+    "parameter_truth_available=false and verdict_emitted=false; this is not parameter-truth or posterior validation.",
+    "The checkpoint was SHA/size-checked only; no pickle was loaded or deserialized during this audit."
+  ],
+  "source_batch_index": 19,
+  "six_named_events_verified": true,
+  "post_run_documentation_correction": {
+    "source_readme_was_legacy_39640": true,
+    "correct_source_job_id": "39945",
+    "science_artifacts_modified": false,
+    "generator_change": "Render registered source_job_id rather than a fixed legacy39640 label;no solver/model change."
+  }
+}

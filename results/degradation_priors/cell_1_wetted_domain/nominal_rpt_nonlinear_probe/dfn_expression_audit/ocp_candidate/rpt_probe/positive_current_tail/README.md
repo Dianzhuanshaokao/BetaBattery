@@ -109,7 +109,7 @@ M101开发交付`c7b9a24`（完整尾段consumer）和`8799678`（薄入口/合�
 
 [39945唯一结果](39945/README.md)：c9/4CPU、COMPLETED/0:0，20批/74步与全部分量容差映射通过、0M。来源、原门、交接链和保存数组均已审计，保留插值warning未定位说明。候选尚未接续M；旧M101入口绑定39640并缺material接线，新的同模型消费门/方法与数值预算须另行确认，不能借技术资格或旧预算执行。
 
-## 同一material模型的M接续（M101已获一次独立数值授权）
+## 同一material模型的M接续（40090完成，预算关闭）
 
 39945的full-tail消费门与候选身份验证已接入既有M101/99M→RPT200路径，默认仍关闭；新输出持续登记`material_volume_porosity_candidate=true`，默认False不得消费material来源。执行时M101摘要与预算关闭后的canonical摘要分别绑定。297项相关替身回归及真实39945 JSON-only预检通过，不代表真实M映射或积分验收。
 
@@ -119,8 +119,8 @@ M101开发交付`c7b9a24`（完整尾段consumer）和`8799678`（薄入口/合�
 PYTHONPATH=src:. python scripts/joule_mj1_7d_rpt_pilot.py --post-rpt-m101 --material-porosity --config configs/joule_mj1_7d_native_error_test.json --output-dir <独立输出目录>
 ```
 
-对应Slurm第三参数为`material_post_rpt_m101`；后续`--to-rpt200 --material-porosity`/`material_to_rpt200`须先绑定新material M101接受态。开发阶段两入口已核验在未批准时拒绝；用户随后批准一次独立c9/4CPU/24h/no-requeue、M101六步/0RPT/0M102验证，首次失败停止，不复用旧预算；to-RPT200仍关闭、pending_m101_execution。
+对应Slurm第三参数为`material_post_rpt_m101`；后续`--to-rpt200 --material-porosity`/`material_to_rpt200`须先绑定新material M101接受态。开发阶段两入口已核验在未批准时拒绝；用户随后批准的一次独立c9/4CPU/24h/no-requeue、M101六步/0RPT/0M102验证已由40090完成并关闭预算；to-RPT200现已绑定40090，执行仍关闭。
 
 22份新源码与39945四份侧车、batch19状态摘要已登记，旧tail/39681/39864合同与科学产物不改。完整开发/验证范围见[唯一准备记录](../native_error_test_readiness.json)。
 
-M101独立授权已由`44df61c`冻结并唯一提交40090；当前已在c9启动，结果待核。保留同模型、1M/6步/0RPT/0M102范围，其他历史预算与to-RPT200执行门保持关闭。
+M101独立授权由`44df61c`冻结，唯一40090已COMPLETED/0:0、849秒，六步/六映射通过、0RPT/0M102，预算关闭。[40090唯一报告](40090/README.md)保留来源、原门和warning限制。后续M102–M200/99圈后进入完整RPT200/38批144步，已绑定40090结束态/boundary/handoff及原生LAM，不从RPT100参数锚点重置；独立数值预算尚未批准。

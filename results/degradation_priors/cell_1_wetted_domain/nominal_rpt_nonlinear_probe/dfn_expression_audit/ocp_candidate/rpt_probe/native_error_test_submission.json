@@ -1734,9 +1734,20 @@
         "retry_or_replacement": 0
       },
       "historical_budget_reused": false,
-      "budget_closed": false,
-      "last_observed_state": "RUNNING on c9",
-      "numerical_result_verified": false
+      "budget_closed": true,
+      "last_observed_state": "COMPLETED0:0",
+      "numerical_result_verified": true,
+      "terminal_state": "COMPLETED",
+      "exit_code": "0:0",
+      "elapsed_seconds": 849,
+      "allocated_cpu_seconds": 3396,
+      "m_cycle_attempts": 1,
+      "completed_named_steps": 6,
+      "mapping_audits": 6,
+      "rpt_replay_attempts": 0,
+      "M102_authorized": false,
+      "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40090/terminal_audit.json",
+      "terminal_audit_sha256": "3c4b1b027226514348f5ec39b56b548d3f1ad23b90f534cd4be1bd98df63542d"
     }
   ]
 }

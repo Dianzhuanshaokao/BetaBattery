@@ -178,3 +178,5 @@ PyBaMM `y_slices` 可同时包含拼接父变量及分区子变量的合法别�
 `audit_material_volume_porosity_initial_state`复用两次wetted factory、原显式dead-Li接线和`evaluate_wetted_initial_state`；保留原参数/solver/网格/boundary，比较两模型初始六池固体Li、液相Li与总孔体积。两个原边界门只作描述，失败也不修状态、接受旧态或输出续接态；作用域覆盖构造/处理/离散/评价的空间平均修复。39887已独立完成原锚点初态库存静态对照并关闭预算；不覆盖局部孔隙率、代数一致性或物理验收，新的实际执行仍须独立预算。
 
 名义RPT的`material_volume_porosity_candidate=False`为显式实验开关：仅True时给初态probe和每批wetted factory传相同候选，False保持原调用；原dead-Li、分量atol、边界/库存门与M技术资格保持。完成provenance记录候选身份。95项库替身验证后，39945独立实际运行已完成20批74步且预算关闭；M101技术资格不等于M执行授权。显式material M接续现复用既有loader/runner/循环：四个checkpoint API以严格bool选择候选，39945聚合/manifest/74步审计先于状态读取，不回写旧单批record；M101及M102–M200/RPT200的新输出保留候选身份，缺失或默认false遇到material来源即拒绝。仅组件/替身与JSON资格已验证，新M实际状态读取/模型/求解仍须独立预算。
+
+40090已独立完成material M101六步实际接续并关闭预算；同模型到RPT200编排仍只具代码/替身及40090 JSON来源门证据。新99M/144步及真实状态加载/求解须独立预算，M101的接受不自动放行下一圈。

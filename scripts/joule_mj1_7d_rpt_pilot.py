@@ -1278,7 +1278,7 @@ def _run_post_rpt_m101(args, authority, loaded, source_metadata, checkpoint,
     if not (output / "README.md").exists():
         (output / "README.md").write_text(
             "# Post-RPT M101 技术续接\n\n"
-            "从已完成的 39640 RPT100 条件尾段 batch 19 接续一次 M101；本运行不重跑 RPT，"
+            f"从已完成的 {authority.get('source_job_id', '39640')} RPT100 条件尾段 batch 19 接续一次 M101；本运行不重跑 RPT，"
             "成功也不授权 M102 或生产 solver 切换。\n",
             encoding="utf-8",
         )
