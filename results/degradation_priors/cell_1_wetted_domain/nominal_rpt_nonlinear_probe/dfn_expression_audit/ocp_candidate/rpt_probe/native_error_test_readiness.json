@@ -4406,7 +4406,7 @@
     }
   },
   "material_to_rpt200_preparation": {
-    "status": "source_verified_execution_closed",
+    "status": "independent99M_RPT200_execution_authorized_not_yet_submitted",
     "method_authorization": {
       "source": "Explicit user approval call_1e8e4f0adad0465c9b3d92daa83c8491, 2026-10-30 Asia/Shanghai",
       "scope": "Develop the material-volume-porosity candidate M101 continuation and bounded M102-M200/RPT200 source chain using the completed 39945 material tail. Preserve the existing prior, parameter anchor, hidden state, OCP, public IDAKLU36 options, component atol and physical gates; keep production defaults disabled. Add only explicit CLI routing, source qualification, metadata identity and fake regressions. No real pickle deserialization, actual DFN construction/evaluation, IC/integration, compilation or training. Numerical execution requires separate authorization; do not reuse the 39945 tail budget or legacy 39681 M101 output."
@@ -4478,7 +4478,7 @@
         "time_limit": "24:00:00",
         "requeue": false
       },
-      "execution_approved": false
+      "execution_approved": true
     },
     "retention": "Keep five small40090 reports,index/authority and active tests;retain summary/NPZ/native checkpoint/logs locally;no arrays removed or copied. No persistent temporary files created.",
     "limitations": [
@@ -4486,6 +4486,25 @@
       "Job40090 total849s includes startup/IO/model work;pure DFN CPU cost and peakRSS are unknown,so do not extrapolate a guaranteed full-stage runtime.",
       "Conditioned prefix/source_matched=false and no physical/parameter-truth/7Dposterior verdict remain.",
       "Only post-run runtime-source difference is the generator README source-label fix;execution44df61c/manifest5bca9d5 and all historical model/solver/parameter records are retained."
-    ]
+    ],
+    "execution_authorization": {
+      "source": "Explicit user approval call_ee21206f9a1440ca8514bd09aee40f4d, 2026-10-30 Asia/Shanghai",
+      "scope": "One independent CPUcompute/c9/4CPU/24h/no-requeue material-porosity bounded stage,max96 allocated core-hours. From SHA-bound40090 accepted M101 native state/ending boundary/handoff,execute M102-M200 once:99cycles/594registered steps. Only after M200 is accepted,execute one complete nominalRPT200 from its native state:38batches/144steps. Includes existing checkpoint read,model factories/processing/discretisation,each cycle/batch original state mapping/initial inventory audit,calc_ic=true/IC and integration. Preserve material and positive-current candidates,originalprior/parameters/hidden state/OCP/mesh/publicIDAKLU36options/0.33,rtol1e-7,fivejtotatol1e-10/allotherraw1e-12,VLi ledger and original1e-11m3/2e-9mol gates. First failure stops;no tuning,state/time repair,clipping,retry,replacement,historical-budget reuse,RPT100 rerun,M201,private activation,compilation,training or production switch. Retain unsimulated conditioned prefix/source_matched=false/not measured-waveform replay/no7Dposterior or physical verdict."
+    },
+    "approved_run_preflight": {
+      "c9_current_state": "IDLE0allocated52idle52total",
+      "modules_verified": [
+        "gnu9/9.3.0",
+        "Miniforge/3"
+      ],
+      "output_write_probe_removed": true,
+      "free_bytes": 22492679372800,
+      "source_SHA_matched": 23,
+      "sidecar_SHA_matched": 4,
+      "source_state_byte_SHA_verified": true,
+      "native_state_deserialized": false,
+      "DFN_or_solver_calls": 0,
+      "config_sha256": "536a2239058f9d26a43d7b36fa0aef3a1b4bf1b01bbfa71d8c30e0247b279855"
+    }
   }
 }
