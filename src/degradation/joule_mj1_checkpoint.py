@@ -39,6 +39,28 @@ _RPT100_TAIL_BATCH_COUNT = 20
 _RPT100_TAIL_STEP_COUNT = 74
 _RPT100_TAIL_VOLUME_TOLERANCE_M3 = 1e-11
 _RPT100_TAIL_REFERENCE_ID = "cell_1_fresh_first_logged_voltage"
+_MATERIAL_POROSITY_RPT100_TAIL_PURPOSE = "cell_1_material_porosity_rpt100_tail"
+_MATERIAL_POROSITY_RPT100_TAIL_MODE = "material_porosity_tail"
+_MATERIAL_POROSITY_RPT100_CASE = "material_volume_porosity_candidate"
+_MATERIAL_POROSITY_RPT100_SOURCE_JOB_ID = "39945"
+_MATERIAL_POROSITY_RPT100_EXECUTION_SCOPE = {
+    "maximum_rpt_protocol_attempts": 1,
+    "maximum_rpt_batch_attempts": 20,
+    "maximum_rpt_step_attempts": 74,
+    "maximum_m_cycle_attempts": 0,
+    "resource_scope": {
+        "partition": "CPUcompute", "node": "c9", "cpus_per_task": 4,
+        "time_limit": "24:00:00", "requeue": False,
+    },
+}
+_MATERIAL_POROSITY_RUNTIME_SOURCES = (
+    "src/degradation/joule_mj1_porosity.py",
+    "src/degradation/joule_mj1_wetted_domain.py",
+    "src/degradation/joule_mj1_wetted_domain_forward.py",
+    "src/degradation/joule_mj1_rpt.py",
+    "src/degradation/joule_mj1_checkpoint.py",
+    "scripts/joule_mj1_7d_rpt_pilot.py",
+)
 _RPT100_TAIL_COMPONENT_ATOL = {
     "negative_jtot_atol_a_m2": 1e-10,
     "base_atol": 1e-12,
@@ -53,6 +75,7 @@ _RPT100_TAIL_COMPONENT_ATOL = {
 }
 _M101_SOURCE_JOB_ID = "39681"
 _M101_SOURCE_RPT_JOB_ID = "39640"
+_MATERIAL_POROSITY_M101_SOURCE_RPT_JOB_ID = "39945"
 _M101_VOLUME_TOLERANCE_M3 = 1e-11
 _M101_COMPONENT_ATOL = {
     "negative_jtot_atol_a_m2": 1e-10,
@@ -237,14 +260,22 @@ def validate_completed_rpt_tail(
     expected_observation_sha256: str,
     expected_solver_recipe_sha256: str,
     expected_solver_provenance: Mapping[str, Any],
+    material_volume_porosity_candidate: bool = False,
 ) -> dict[str, Any]:
     """Validate the aggregate RPT100 tail that may supply an M101 start.
 
     This is a JSON-only gate. ``source_state_path`` is relative to
     ``source_run``; the native state is neither read nor deserialized here.
+    The material-porosity path is explicit and only accepts the registered
+    39945 aggregate; batch-level provenance is preserved without augmentation.
     Expected source hashes and solver provenance must come from the caller's
     independently SHA-bound execution contract.
     """
+    if type(material_volume_porosity_candidate) is not bool:
+        raise ValueError("material_volume_porosity_candidate must be boolean")
+    if (material_volume_porosity_candidate
+            and expected_source_job_id != _MATERIAL_POROSITY_RPT100_SOURCE_JOB_ID):
+        raise ValueError("material-porosity full-tail source must be job 39945")
     if not isinstance(summary, Mapping) or not isinstance(manifest, Mapping):
         raise ValueError("RPT100 tail summary and manifest must be JSON objects")
     tolerance = _finite_real(amount_tolerance_mol, "amount_tolerance_mol")
@@ -274,10 +305,14 @@ def validate_completed_rpt_tail(
         expected_observation_sha256=expected_observation_sha256,
         expected_solver_recipe_sha256=expected_solver_recipe_sha256,
         expected_solver_provenance=expected_solver_provenance,
+        material_volume_porosity_candidate=material_volume_porosity_candidate,
     )
     required_summary = {
-        "purpose": "cell_1_positive_current_rpt100_tail",
-        "mode": "positive_current_tail",
+        "purpose": (_MATERIAL_POROSITY_RPT100_TAIL_PURPOSE
+                    if material_volume_porosity_candidate
+                    else "cell_1_positive_current_rpt100_tail"),
+        "mode": (_MATERIAL_POROSITY_RPT100_TAIL_MODE
+                 if material_volume_porosity_candidate else "positive_current_tail"),
         "status": "completed_rpt100_tail",
         "rpt_protocol_attempts": 1,
         "accepted_rpt_batches": _RPT100_TAIL_BATCH_COUNT,
@@ -296,17 +331,23 @@ def validate_completed_rpt_tail(
         "negative_jtot_atol_a_m2": 1e-10,
         "base_atol": 1e-12,
     }
+    if material_volume_porosity_candidate:
+        required_summary["material_volume_porosity_candidate"] = True
     if any(summary.get(key) != value for key, value in required_summary.items()):
         raise ValueError("summary does not identify the completed, zero-M RPT100 tail")
+    if material_volume_porosity_candidate:
+        _validate_material_porosity_tail_audit(summary, manifest)
 
     attempts = summary.get("attempts")
     if (
         not isinstance(attempts, list)
         or len(attempts) != 1
         or not isinstance(attempts[0], Mapping)
-        or attempts[0].get("case") != "positive_current_candidate"
+        or attempts[0].get("case") != (
+            _MATERIAL_POROSITY_RPT100_CASE if material_volume_porosity_candidate
+            else "positive_current_candidate")
     ):
-        raise ValueError("RPT100 tail must contain exactly the positive-current candidate case")
+        raise ValueError("RPT100 tail case differs from the explicit candidate identity")
     attempt = attempts[0]
     protocol = attempt.get("rpt_protocol")
     if not isinstance(protocol, Mapping):
@@ -328,8 +369,14 @@ def validate_completed_rpt_tail(
     }
     if any(protocol.get(key) != value for key, value in required_protocol.items()):
         raise ValueError("aggregate RPT100 protocol completion fields differ")
+    if (material_volume_porosity_candidate
+            and protocol.get("material_volume_porosity_candidate") is not True):
+        raise ValueError("material-porosity aggregate RPT100 protocol flag is missing")
     provenance = protocol.get("continuation_state_provenance")
-    _validate_rpt100_tail_provenance(provenance)
+    _validate_rpt100_tail_provenance(
+        provenance,
+        material_volume_porosity_candidate=material_volume_porosity_candidate,
+    )
 
     cycles = attempt.get("cycles")
     batches = protocol.get("batches")
@@ -374,7 +421,10 @@ def validate_completed_rpt_tail(
             raise ValueError("RPT100 batch forward record is missing")
         starting_provenance = forward.get("starting_state_provenance")
         if index == 0:
-            _validate_rpt100_tail_anchor_provenance(starting_provenance)
+            _validate_rpt100_tail_anchor_provenance(
+                starting_provenance,
+                material_volume_porosity_candidate=material_volume_porosity_candidate,
+            )
         elif starting_provenance != previous_provenance:
             raise ValueError("RPT100 batch starting provenance does not continue the preceding batch")
         if index > 0 and record.get("handoff") != asdict(previous_handoff):
@@ -428,11 +478,14 @@ def validate_completed_rpt_tail(
         raise ValueError("full RPT100 tail does not contain a matching 74-step jtot-atol audit")
     _validate_rpt100_tail_atol_audit(audits, expected_batches)
 
-    return {
+    validated = {
         "attempt": attempt,
         "record": final_record,
         "provenance": dict(provenance),
     }
+    if material_volume_porosity_candidate:
+        validated["material_volume_porosity_candidate"] = True
+    return validated
 
 
 def load_completed_rpt_checkpoint(
@@ -452,14 +505,18 @@ def load_completed_rpt_checkpoint(
     expected_observation_sha256: str,
     expected_solver_recipe_sha256: str,
     expected_solver_provenance: Mapping[str, Any],
+    material_volume_porosity_candidate: bool = False,
 ) -> CoupledCheckpoint:
     """Load the accepted RPT100 batch-19 checkpoint after full-tail validation.
 
     Only the aggregate provenance is returned as the checkpoint provenance.
     The selected batch record and its technical single-batch provenance remain
     unchanged. The native state is left before boundary remapping for the M
-    runner to map once.
+    runner to map once. Candidate identity is returned in source metadata when
+    the explicit material-porosity mode is selected.
     """
+    if type(material_volume_porosity_candidate) is not bool:
+        raise ValueError("material_volume_porosity_candidate must be boolean")
     root = Path(project_root).resolve(strict=True)
     if not root.is_dir():
         raise ValueError("project_root must be a directory")
@@ -496,6 +553,7 @@ def load_completed_rpt_checkpoint(
         expected_observation_sha256=expected_observation_sha256,
         expected_solver_recipe_sha256=expected_solver_recipe_sha256,
         expected_solver_provenance=expected_solver_provenance,
+        material_volume_porosity_candidate=material_volume_porosity_candidate,
     )
 
     checkpoint = load_coupled_checkpoint(
@@ -507,7 +565,10 @@ def load_completed_rpt_checkpoint(
         source_summary_sha256=source_summary_sha256,
         source_manifest_sha256=source_manifest_sha256,
         source_state_sha256=source_state_sha256,
-        case_name="positive_current_candidate",
+        case_name=(
+            _MATERIAL_POROSITY_RPT100_CASE if material_volume_porosity_candidate
+            else "positive_current_candidate"
+        ),
         completed_cycle=100,
         amount_tolerance_mol=amount_tolerance_mol,
         batch_index=19,
@@ -527,6 +588,8 @@ def load_completed_rpt_checkpoint(
         "eligible_next_m": True,
         "m_execution_authorized": False,
     })
+    if material_volume_porosity_candidate:
+        source_metadata["material_volume_porosity_candidate"] = True
     return replace(
         checkpoint,
         provenance=dict(verified["provenance"]),
@@ -548,10 +611,25 @@ def validate_accepted_m101_checkpoint(
     expected_source_tail_contract_sha256: str,
     expected_solver_recipe_sha256: str,
     expected_solver_provenance: Mapping[str, Any],
+    material_volume_porosity_candidate: bool = False,
 ) -> dict[str, Any]:
-    """Validate 39681 and its 39640 source using JSON metadata only."""
+    """Validate the accepted M101 handoff using JSON metadata only.
+
+    The default path remains pinned to historical 39681/39640 evidence. The
+    explicit material mode requires a candidate-marked M101 output from the
+    39945 full-tail source.
+    """
+    if type(material_volume_porosity_candidate) is not bool:
+        raise ValueError("material_volume_porosity_candidate must be boolean")
     if not isinstance(summary, Mapping) or not isinstance(manifest, Mapping):
         raise ValueError("M101 summary and manifest must be JSON objects")
+    if (not material_volume_porosity_candidate
+            and (summary.get("material_volume_porosity_candidate") is True
+                 or manifest.get("material_volume_porosity_candidate") is True
+                 or (isinstance(summary.get("source_full_tail_provenance"), Mapping)
+                     and summary["source_full_tail_provenance"].get(
+                         "material_volume_porosity_candidate") is True))):
+        raise ValueError("material-porosity M101 source requires explicit candidate mode")
     tolerance = _finite_real(amount_tolerance_mol, "amount_tolerance_mol")
     if tolerance <= 0:
         raise ValueError("amount_tolerance_mol must be positive")
@@ -567,11 +645,18 @@ def validate_accepted_m101_checkpoint(
 
     expected_manifest = {
         "purpose": "cell_1_post_rpt100_m101_continuation",
-        "slurm_job_id": _M101_SOURCE_JOB_ID,
         "config_sha256": expected_execution_config_sha256,
         "m101_contract_sha256": expected_m101_contract_sha256,
         "source_tail_contract_sha256": expected_source_tail_contract_sha256,
     }
+    if material_volume_porosity_candidate:
+        run_job_id = manifest.get("slurm_job_id")
+        if (not isinstance(run_job_id, str) or not run_job_id.isdigit()
+                or manifest.get("material_volume_porosity_candidate") is not True):
+            raise ValueError("material-porosity M101 manifest identity is missing")
+        expected_manifest["source_job_id"] = _MATERIAL_POROSITY_M101_SOURCE_RPT_JOB_ID
+    else:
+        expected_manifest["slurm_job_id"] = _M101_SOURCE_JOB_ID
     if any(manifest.get(key) != value for key, value in expected_manifest.items()):
         raise ValueError("M101 source manifest identity or contract hashes differ")
     if manifest.get("solver_recipe_sha256") != expected_solver_recipe_sha256:
@@ -596,7 +681,9 @@ def validate_accepted_m101_checkpoint(
         "source_matched": False,
         "parameter_truth_available": False,
         "verdict_emitted": False,
-        "source_job_id": _M101_SOURCE_RPT_JOB_ID,
+        "source_job_id": (_MATERIAL_POROSITY_M101_SOURCE_RPT_JOB_ID
+                          if material_volume_porosity_candidate
+                          else _M101_SOURCE_RPT_JOB_ID),
         "source_batch_index": 19,
         "m102_attempts": 0,
         "m102_execution_authorized": False,
@@ -605,13 +692,18 @@ def validate_accepted_m101_checkpoint(
         "root_and_calc_ic_options_changed": False,
         "m101_complete": True,
     }
+    if material_volume_porosity_candidate:
+        expected_summary["material_volume_porosity_candidate"] = True
     if any(summary.get(key) != value for key, value in expected_summary.items()):
         raise ValueError("M101 summary scope or acceptance fields differ")
     _check_sha_value(summary.get("source_execution_config_sha256"), "source RPT config SHA")
     if summary.get("source_execution_config_sha256") != manifest.get("source_execution_config_sha256"):
         raise ValueError("M101 summary and manifest source RPT config hashes differ")
 
-    _validate_m101_source_rpt(summary, manifest)
+    _validate_m101_source_rpt(
+        summary, manifest,
+        material_volume_porosity_candidate=material_volume_porosity_candidate,
+    )
     _validate_m101_solver(manifest, summary, expected_solver_recipe_sha256, expected_solver_provenance)
     _validate_m101_component_atol(manifest)
     scope = manifest.get("scope")
@@ -633,6 +725,20 @@ def validate_accepted_m101_checkpoint(
         or forward.get("starting_state_provenance") != summary.get("source_full_tail_provenance")
     ):
         raise ValueError("M101 candidate or RPT100 starting provenance differs")
+    provenance = forward.get("continuation_state_provenance")
+    if material_volume_porosity_candidate:
+        runtime_sources = manifest.get("runtime_sources_sha256")
+        if not isinstance(runtime_sources, Mapping):
+            raise ValueError("material-porosity M101 runtime source hashes are missing")
+        for relative in _MATERIAL_POROSITY_RUNTIME_SOURCES:
+            _check_sha_value(
+                runtime_sources.get(relative),
+                f"material-porosity M101 runtime SHA for {relative}",
+            )
+        if (not isinstance(provenance, Mapping)
+                or provenance.get("material_volume_porosity_candidate") is not True
+                or summary.get("continuation_state_provenance") != provenance):
+            raise ValueError("material-porosity M101 output provenance is missing or inconsistent")
     forward, _ = _validate_record(dict(record), 101, tolerance, source_state_sha256)
     if record.get("continuation_state", {}).get("path") != state_path.as_posix():
         raise ValueError("explicit M101 source_state path differs from the accepted record")
@@ -648,7 +754,14 @@ def validate_accepted_m101_checkpoint(
     if summary.get("negative_jtot_atol_audit") != audits:
         raise ValueError("M101 summary and record component-atol audits differ")
     _validate_m101_component_atol_audits(audits)
-    return {"attempt": attempt, "record": record, "provenance": dict(forward["continuation_state_provenance"])}
+    validated = {
+        "attempt": attempt,
+        "record": record,
+        "provenance": dict(forward["continuation_state_provenance"]),
+    }
+    if material_volume_porosity_candidate:
+        validated["material_volume_porosity_candidate"] = True
+    return validated
 
 
 def load_accepted_m101_checkpoint(
@@ -667,8 +780,11 @@ def load_accepted_m101_checkpoint(
     expected_source_tail_contract_sha256: str,
     expected_solver_recipe_sha256: str,
     expected_solver_provenance: Mapping[str, Any],
+    material_volume_porosity_candidate: bool = False,
 ) -> CoupledCheckpoint:
     """Load accepted M101 through the existing checkpoint decoder."""
+    if type(material_volume_porosity_candidate) is not bool:
+        raise ValueError("material_volume_porosity_candidate must be boolean")
     root = Path(project_root).resolve(strict=True)
     if not root.is_dir():
         raise ValueError("project_root must be a directory")
@@ -697,6 +813,7 @@ def load_accepted_m101_checkpoint(
         expected_source_tail_contract_sha256=expected_source_tail_contract_sha256,
         expected_solver_recipe_sha256=expected_solver_recipe_sha256,
         expected_solver_provenance=expected_solver_provenance,
+        material_volume_porosity_candidate=material_volume_porosity_candidate,
     )
     checkpoint = load_coupled_checkpoint(
         project_root=project_root, source_run=source_run,
@@ -709,6 +826,10 @@ def load_accepted_m101_checkpoint(
         raise ValueError("decoded M101 checkpoint differs from its validated record")
     if _finite_native_y(checkpoint.native_state, "after M101 loading").shape[0] != 181:
         raise ValueError("decoded M101 state row count differs from its 181-row audit")
+    if material_volume_porosity_candidate:
+        source_metadata = dict(checkpoint.source_metadata)
+        source_metadata["material_volume_porosity_candidate"] = True
+        checkpoint = replace(checkpoint, source_metadata=source_metadata)
     return checkpoint
 
 
@@ -719,22 +840,38 @@ def _m101_relative_path(value: Any, name: str) -> Path:
     return path
 
 
-def _validate_m101_source_rpt(summary: Mapping[str, Any], manifest: Mapping[str, Any]) -> None:
+def _validate_m101_source_rpt(
+    summary: Mapping[str, Any], manifest: Mapping[str, Any], *,
+    material_volume_porosity_candidate: bool = False,
+) -> None:
     run = _m101_relative_path(manifest.get("source_run"), "source RPT source_run")
     metadata = manifest.get("source_checkpoint_metadata")
     artifact = manifest.get("source_artifacts", {}).get("source_state") if isinstance(manifest.get("source_artifacts"), Mapping) else None
     provenance = manifest.get("source_full_tail_provenance")
+    expected_source_job_id = (
+        _MATERIAL_POROSITY_M101_SOURCE_RPT_JOB_ID
+        if material_volume_porosity_candidate else _M101_SOURCE_RPT_JOB_ID
+    )
+    expected_source_case = (
+        _MATERIAL_POROSITY_RPT100_CASE if material_volume_porosity_candidate
+        else "positive_current_candidate"
+    )
     if (
-        run.name != _M101_SOURCE_RPT_JOB_ID or "positive_current_tail" not in run.parts
-        or manifest.get("source_job_id") != _M101_SOURCE_RPT_JOB_ID
-        or summary.get("source_job_id") != _M101_SOURCE_RPT_JOB_ID
+        run.name != expected_source_job_id or "positive_current_tail" not in run.parts
+        or manifest.get("source_job_id") != expected_source_job_id
+        or summary.get("source_job_id") != expected_source_job_id
         or summary.get("source_batch_index") != 19
         or summary.get("source_full_tail_provenance") != provenance
         or summary.get("source_final_batch_provenance") != manifest.get("source_final_batch_provenance")
         or not isinstance(metadata, Mapping) or not isinstance(artifact, Mapping)
     ):
+        if material_volume_porosity_candidate:
+            raise ValueError("M101 source is not the material-porosity RPT100 batch-19 run")
         raise ValueError("M101 source is not the accepted RPT39640 batch-19 run")
-    _validate_rpt100_tail_provenance(provenance)
+    _validate_rpt100_tail_provenance(
+        provenance,
+        material_volume_porosity_candidate=material_volume_porosity_candidate,
+    )
     source_state = _m101_relative_path(artifact.get("path"), "source RPT state path")
     _check_sha_value(artifact.get("sha256"), "source RPT state SHA")
     if (
@@ -742,12 +879,19 @@ def _validate_m101_source_rpt(summary: Mapping[str, Any], manifest: Mapping[str,
         or metadata.get("source_run") != run.as_posix()
         or metadata.get("source_state") != source_state.as_posix()
         or metadata.get("source_state_sha256") != artifact.get("sha256")
-        or metadata.get("source_slurm_job_id") != _M101_SOURCE_RPT_JOB_ID
-        or metadata.get("source_case") != "positive_current_candidate"
+        or metadata.get("source_slurm_job_id") != expected_source_job_id
+        or metadata.get("source_case") != expected_source_case
         or metadata.get("source_cycle") != 100 or metadata.get("source_batch_index") != 19
         or metadata.get("eligible_next_m") is not True
     ):
         raise ValueError("M101 source RPT state path or SHA differs")
+    if material_volume_porosity_candidate:
+        if (manifest.get("material_volume_porosity_candidate") is not True
+                or metadata.get("material_volume_porosity_candidate") is not True):
+            raise ValueError("material-porosity M101 source checkpoint identity is missing")
+    elif (manifest.get("material_volume_porosity_candidate") is True
+          or metadata.get("material_volume_porosity_candidate") is True):
+        raise ValueError("material-porosity M101 source requires explicit candidate mode")
     if manifest.get("source_execution_config_sha256") != summary.get("source_execution_config_sha256"):
         raise ValueError("M101 source RPT execution config hashes differ")
     _check_sha_value(manifest.get("source_execution_config_sha256"), "source RPT config SHA")
@@ -839,10 +983,16 @@ def _validate_rpt100_tail_source_manifest(
     expected_observation_sha256: str,
     expected_solver_recipe_sha256: str,
     expected_solver_provenance: Mapping[str, Any],
+    material_volume_porosity_candidate: bool = False,
 ) -> None:
     source_job_id = manifest.get("slurm_job_id")
+    expected_purpose = (
+        _MATERIAL_POROSITY_RPT100_TAIL_PURPOSE
+        if material_volume_porosity_candidate
+        else "cell_1_positive_current_rpt100_tail"
+    )
     if (
-        manifest.get("purpose") != "cell_1_positive_current_rpt100_tail"
+        manifest.get("purpose") != expected_purpose
         or not isinstance(source_job_id, str)
         or source_job_id != expected_source_job_id
         or manifest.get("config_sha256") != expected_execution_config_sha256
@@ -868,9 +1018,24 @@ def _validate_rpt100_tail_source_manifest(
     if not isinstance(tail_scope, Mapping) or any(
         tail_scope.get(key) != value for key, value in expected_scope.items()
     ):
+        if material_volume_porosity_candidate:
+            raise ValueError("source manifest does not bind the material-porosity zero-M tail scope")
         raise ValueError("source manifest does not bind the positive-current zero-M tail scope")
     if manifest.get("rpt_tail_component_atol") != _RPT100_TAIL_COMPONENT_ATOL:
         raise ValueError("source manifest component-atol contract differs")
+    if material_volume_porosity_candidate:
+        if manifest.get("mode") != _MATERIAL_POROSITY_RPT100_TAIL_MODE:
+            raise ValueError("material-porosity tail source manifest mode differs")
+        if manifest.get("material_volume_porosity_candidate") is not True:
+            raise ValueError("material-porosity tail source manifest candidate flag is missing")
+        runtime_sources = manifest.get("runtime_sources_sha256")
+        if not isinstance(runtime_sources, Mapping):
+            raise ValueError("material-porosity source runtime hashes are missing")
+        for relative in _MATERIAL_POROSITY_RUNTIME_SOURCES:
+            _check_sha_value(
+                runtime_sources.get(relative),
+                f"material-porosity source runtime SHA for {relative}",
+            )
 
     expected_solver = expected_solver_provenance
     actual_solver = manifest.get("solver_provenance")
@@ -903,7 +1068,9 @@ def _validate_rpt100_tail_source_manifest(
     )
 
 
-def _validate_rpt100_tail_provenance(value: Any) -> None:
+def _validate_rpt100_tail_provenance(
+    value: Any, *, material_volume_porosity_candidate: bool = False,
+) -> None:
     expected = {
         "cell_id": 1,
         "completed_cycle": 100,
@@ -927,9 +1094,14 @@ def _validate_rpt100_tail_provenance(value: Any) -> None:
         raise ValueError("aggregate RPT100 provenance does not qualify the M101 handoff")
     if not isinstance(value.get("source"), str) or not value["source"].strip():
         raise ValueError("aggregate RPT100 provenance source is missing")
+    if (material_volume_porosity_candidate
+            and value.get("material_volume_porosity_candidate") is not True):
+        raise ValueError("aggregate RPT100 provenance does not identify material porosity")
 
 
-def _validate_rpt100_tail_anchor_provenance(value: Any) -> None:
+def _validate_rpt100_tail_anchor_provenance(
+    value: Any, *, material_volume_porosity_candidate: bool = False,
+) -> None:
     expected = {
         "cell_id": 1,
         "rpt_cycle": 100,
@@ -941,6 +1113,9 @@ def _validate_rpt100_tail_anchor_provenance(value: Any) -> None:
     }
     if not isinstance(value, Mapping) or any(value.get(key) != expected_value for key, expected_value in expected.items()):
         raise ValueError("RPT100 tail does not begin at its registered effective-state anchor")
+    if (material_volume_porosity_candidate
+            and value.get("material_volume_porosity_candidate") is not True):
+        raise ValueError("RPT100 material-porosity anchor provenance is missing")
 
 
 def _rpt100_tail_batch_shapes() -> list[tuple[float, str, int | None, list[str]]]:
@@ -1045,6 +1220,66 @@ def _validate_rpt100_tail_atol_audit(
             or audit.get("model_atol_values_at_state_indices") != [1e-10] * 5
         ):
             raise ValueError("74-step jtot-atol audit differs from the registered CV-aware mapping")
+
+
+def _validate_material_porosity_tail_audit(
+    summary: Mapping[str, Any], manifest: Mapping[str, Any],
+) -> None:
+    """Validate the material-model identity and its registered audit provenance."""
+    if (summary.get("material_volume_porosity_candidate") is not True
+            or manifest.get("material_volume_porosity_candidate") is not True):
+        raise ValueError("material-porosity tail candidate identity is missing")
+    if (summary.get("purpose") != _MATERIAL_POROSITY_RPT100_TAIL_PURPOSE
+            or summary.get("mode") != _MATERIAL_POROSITY_RPT100_TAIL_MODE
+            or manifest.get("purpose") != _MATERIAL_POROSITY_RPT100_TAIL_PURPOSE
+            or manifest.get("mode") != _MATERIAL_POROSITY_RPT100_TAIL_MODE):
+        raise ValueError("material-porosity tail purpose or mode differs")
+
+    for key in ("material_porosity_method_authorization",
+                "material_porosity_execution_authorization"):
+        authorization = summary.get(key)
+        if (not isinstance(authorization, Mapping)
+                or not isinstance(authorization.get("source"), str)
+                or not authorization["source"].strip()
+                or not isinstance(authorization.get("scope"), str)
+                or not authorization["scope"].strip()
+                or manifest.get(key) != authorization):
+            raise ValueError(f"material-porosity tail {key} differs between summary and manifest")
+
+    if (summary.get("material_porosity_execution_scope")
+            != _MATERIAL_POROSITY_RPT100_EXECUTION_SCOPE
+            or manifest.get("material_porosity_execution_scope")
+                != _MATERIAL_POROSITY_RPT100_EXECUTION_SCOPE):
+        raise ValueError("material-porosity tail execution scope differs")
+
+    initial = summary.get("material_porosity_initial_state_source")
+    if not isinstance(initial, Mapping) or manifest.get(
+            "material_porosity_initial_state_source") != initial:
+        raise ValueError("material-porosity initial-state audit source differs")
+    run = initial.get("run")
+    report = initial.get("report")
+    if (not isinstance(run, str) or not run.endswith("/39887")
+            or Path(run).is_absolute() or ".." in Path(run).parts
+            or report != f"{run}/initial_state_audit.json"
+            or initial.get("draw_index") != 942
+            or initial.get("initial_state_equality_is_compatibility_or_acceptance") is not False):
+        raise ValueError("material-porosity initial-state audit identity differs")
+    _check_sha_value(initial.get("summary_sha256"), "material-porosity initial summary SHA")
+    _check_sha_value(initial.get("report_sha256"), "material-porosity initial report SHA")
+
+    base_sha = summary.get("base_closed_tail_contract_sha256")
+    base = manifest.get("base_closed_tail_contract")
+    _check_sha_value(base_sha, "material-porosity historical base tail SHA")
+    if (not isinstance(base, Mapping)
+            or base.get("canonical_sha256") != base_sha
+            or summary.get("base_closed_tail_method_authorization_role")
+                != "historical input/source only"
+            or base.get("method_authorization_role") != "historical input/source only"
+            or summary.get("base_closed_tail_execution_authorization_reused") is not False
+            or base.get("execution_authorization_reused") is not False
+            or summary.get("base_closed_tail_budget_reused") is not False
+            or base.get("budget_reused") is not False):
+        raise ValueError("material-porosity tail reuses or misidentifies the historical base")
 
 
 def _resolve_path(root: Path, relative: str, *, label: str) -> Path:

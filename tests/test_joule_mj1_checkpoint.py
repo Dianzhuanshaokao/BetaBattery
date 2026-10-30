@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import pickle
+from copy import deepcopy
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -918,6 +919,84 @@ def _completed_rpt_tail_files(tmp_path: Path, *, native_state_rows: int = 181):
     }, summary, manifest, aggregate_provenance
 
 
+def _as_material_porosity_tail(inputs, summary, manifest):
+    """Make a fake 39945-shaped JSON bundle; per-batch provenance stays native."""
+    summary = deepcopy(summary)
+    manifest = deepcopy(manifest)
+    summary.update({
+        "purpose": "cell_1_material_porosity_rpt100_tail",
+        "mode": "material_porosity_tail",
+        "material_volume_porosity_candidate": True,
+        "material_porosity_method_authorization": {
+            "source": "fake method approval", "scope": "material candidate test"},
+        "material_porosity_execution_authorization": {
+            "source": "fake numerical authorization", "scope": "39945-shaped fixture"},
+        "material_porosity_execution_scope": {
+            "maximum_rpt_protocol_attempts": 1,
+            "maximum_rpt_batch_attempts": 20,
+            "maximum_rpt_step_attempts": 74,
+            "maximum_m_cycle_attempts": 0,
+            "resource_scope": {
+                "partition": "CPUcompute", "node": "c9", "cpus_per_task": 4,
+                "time_limit": "24:00:00", "requeue": False,
+            },
+        },
+        "material_porosity_initial_state_source": {
+            "run": "results/material_porosity_initial_audit/39887",
+            "summary_sha256": "1" * 64,
+            "report": "results/material_porosity_initial_audit/39887/initial_state_audit.json",
+            "report_sha256": "2" * 64,
+            "draw_index": 942,
+            "initial_state_equality_is_compatibility_or_acceptance": False,
+        },
+        "base_closed_tail_contract_sha256": "3" * 64,
+        "base_closed_tail_method_authorization_role": "historical input/source only",
+        "base_closed_tail_execution_authorization_reused": False,
+        "base_closed_tail_budget_reused": False,
+    })
+    attempt = summary["attempts"][0]
+    attempt["case"] = "material_volume_porosity_candidate"
+    protocol = attempt["rpt_protocol"]
+    protocol["material_volume_porosity_candidate"] = True
+    protocol["continuation_state_provenance"][
+        "material_volume_porosity_candidate"] = True
+    protocol["batches"][0]["forward"]["starting_state_provenance"][
+        "material_volume_porosity_candidate"] = True
+    # 39945 batch provenance is intentionally kept byte-for-byte unchanged.
+
+    manifest.update({
+        "purpose": "cell_1_material_porosity_rpt100_tail",
+        "mode": "material_porosity_tail",
+        "slurm_job_id": "39945",
+        "material_volume_porosity_candidate": True,
+        "material_porosity_method_authorization":
+            summary["material_porosity_method_authorization"],
+        "material_porosity_execution_authorization":
+            summary["material_porosity_execution_authorization"],
+        "material_porosity_execution_scope":
+            summary["material_porosity_execution_scope"],
+        "material_porosity_initial_state_source":
+            summary["material_porosity_initial_state_source"],
+        "base_closed_tail_contract": {
+            "canonical_sha256": summary["base_closed_tail_contract_sha256"],
+            "method_authorization_role": "historical input/source only",
+            "execution_authorization_reused": False,
+            "budget_reused": False,
+        },
+    })
+    manifest["runtime_sources_sha256"].update({
+        "src/degradation/joule_mj1_porosity.py": "4" * 64,
+        "src/degradation/joule_mj1_wetted_domain.py": "5" * 64,
+        "src/degradation/joule_mj1_wetted_domain_forward.py": "6" * 64,
+        "src/degradation/joule_mj1_rpt.py": "7" * 64,
+        "scripts/joule_mj1_7d_rpt_pilot.py": "8" * 64,
+    })
+    inputs = dict(inputs)
+    inputs["expected_source_job_id"] = "39945"
+    inputs["material_volume_porosity_candidate"] = True
+    return inputs, summary, manifest
+
+
 M101_CONFIG_SHA, M101_CONTRACT_SHA = "a" * 64, "b" * 64
 M101_TAIL_CONTRACT_SHA, M101_RECIPE_SHA = "c" * 64, "d" * 64
 M101_SOURCE_CONFIG_SHA, M101_SOURCE_STATE_SHA = "e" * 64, "f" * 64
@@ -953,7 +1032,10 @@ def _m101_atol_audits():
     return audits
 
 
-def _accepted_m101_files(tmp_path: Path, *, native_state_rows: int = 181):
+def _accepted_m101_files(
+    tmp_path: Path, *, native_state_rows: int = 181,
+    material_volume_porosity_candidate: bool = False,
+):
     project, run = tmp_path / "project", tmp_path / "project/results/m101_run"
     run.mkdir(parents=True)
     state = pickle.dumps(SimpleNamespace(all_ys=[
@@ -987,7 +1069,18 @@ def _accepted_m101_files(tmp_path: Path, *, native_state_rows: int = 181):
             "expected_batch_count": 20, "completed_batch_count": 20,
             "conditioned_prefix_not_simulated": True, "scope": "conditioned_rpt100_tail",
             "source": "joule_mj1_rpt.run_cell_1_nominal_rpt"}
-    source_run = "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39640"
+    if material_volume_porosity_candidate:
+        tail["material_volume_porosity_candidate"] = True
+        forward["continuation_state_provenance"][
+            "material_volume_porosity_candidate"] = True
+    source_job_id = "39945" if material_volume_porosity_candidate else "39640"
+    source_case = (
+        "material_volume_porosity_candidate" if material_volume_porosity_candidate
+        else "positive_current_candidate")
+    source_run = (
+        "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/"
+        f"dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/{source_job_id}"
+    )
     source_state = f"{source_run}/rpt100_batch_19_state.pkl"
     solver = _m101_solver_provenance()
     atol = {"negative_jtot_atol_a_m2": 1e-10, "base_atol": 1e-12, "cv_current_atol": 1e-12,
@@ -998,7 +1091,8 @@ def _accepted_m101_files(tmp_path: Path, *, native_state_rows: int = 181):
         "m_cycle_attempts": 1, "m101_step_attempts": 6, "m101_completed_named_steps": 6,
         "negative_jtot_atol_a_m2": 1e-10, "base_atol": 1e-12, "negative_jtot_atol_audit": audits,
         "source_tail_contract_sha256": M101_TAIL_CONTRACT_SHA, "source_execution_config_sha256": M101_SOURCE_CONFIG_SHA,
-        "source_job_id": "39640", "source_batch_index": 19, "source_full_tail_provenance": tail,
+        "source_job_id": source_job_id, "source_batch_index": 19,
+        "source_full_tail_provenance": tail,
         "source_final_batch_provenance": {"batch_index": 19, "completed_cycle": 100},
         "conditioned_prefix_not_simulated": True, "full_144_step_replay_complete": False,
         "full_rpt_protocol_complete": True, "rpt_replayed": False, "source_matched": False,
@@ -1008,23 +1102,39 @@ def _accepted_m101_files(tmp_path: Path, *, native_state_rows: int = 181):
         "m101_complete": True, "m102_eligible": False, "solver_provenance": solver,
         "continuation_state_provenance": forward["continuation_state_provenance"],
         "attempts": [{"case": "M101", "cycles": [record]}]}
+    if material_volume_porosity_candidate:
+        summary["material_volume_porosity_candidate"] = True
     forward["starting_state_provenance"] = tail
     manifest = {
-        "purpose": "cell_1_post_rpt100_m101_continuation", "slurm_job_id": "39681",
+        "purpose": "cell_1_post_rpt100_m101_continuation",
+        "slurm_job_id": "40001" if material_volume_porosity_candidate else "39681",
         "config_sha256": M101_CONFIG_SHA, "m101_contract_sha256": M101_CONTRACT_SHA,
         "source_tail_contract_sha256": M101_TAIL_CONTRACT_SHA,
         "source_execution_config_sha256": M101_SOURCE_CONFIG_SHA, "source_run": source_run,
-        "source_job_id": "39640", "source_full_tail_provenance": tail,
+        "source_job_id": source_job_id, "source_full_tail_provenance": tail,
         "source_final_batch_provenance": summary["source_final_batch_provenance"],
         "source_artifacts": {"source_state": {"path": source_state, "sha256": M101_SOURCE_STATE_SHA}},
         "source_checkpoint_metadata": {"source_run": source_run, "source_state": source_state,
-            "source_state_sha256": M101_SOURCE_STATE_SHA, "source_slurm_job_id": "39640",
-            "source_case": "positive_current_candidate", "source_cycle": 100,
+            "source_state_sha256": M101_SOURCE_STATE_SHA,
+            "source_slurm_job_id": source_job_id,
+            "source_case": source_case, "source_cycle": 100,
             "source_batch_index": 19, "eligible_next_m": True},
         "solver_runtime_versions": solver["versions"], "solver_recipe_sha256": M101_RECIPE_SHA,
         "solver_provenance": solver, "m101_component_atol": atol,
         "scope": {"rpt_protocol_attempts": 0, "rpt_batch_attempts": 0, "m_cycle_attempts": 1,
                   "m101_named_step_limit": 6, "m102_execution_authorized": False}}
+    if material_volume_porosity_candidate:
+        manifest["material_volume_porosity_candidate"] = True
+        manifest["source_checkpoint_metadata"][
+            "material_volume_porosity_candidate"] = True
+        manifest["runtime_sources_sha256"] = {
+            "src/degradation/joule_mj1_porosity.py": "4" * 64,
+            "src/degradation/joule_mj1_wetted_domain.py": "5" * 64,
+            "src/degradation/joule_mj1_wetted_domain_forward.py": "6" * 64,
+            "src/degradation/joule_mj1_rpt.py": "7" * 64,
+            "src/degradation/joule_mj1_checkpoint.py": "8" * 64,
+            "scripts/joule_mj1_7d_rpt_pilot.py": "9" * 64,
+        }
     summary_path, manifest_path = run / "summary.json", run / "source_manifest.json"
     summary_bytes, manifest_bytes = json.dumps(summary).encode(), json.dumps(manifest).encode()
     summary_path.write_bytes(summary_bytes)
@@ -1064,6 +1174,67 @@ def test_completed_rpt_tail_loader_returns_aggregate_provenance_without_promotin
         np.arange(362, dtype=np.float64).reshape(181, 2),
     )
     assert len(calls) == 1
+
+
+def test_material_porosity_rpt_tail_loader_preserves_aggregate_identity_and_original_batch_record(
+    tmp_path, monkeypatch,
+):
+    inputs, summary, manifest, _ = _completed_rpt_tail_files(tmp_path)
+    inputs, summary, manifest = _as_material_porosity_tail(inputs, summary, manifest)
+    source_run = Path(inputs["project_root"]) / inputs["source_run"]
+    summary_bytes = json.dumps(summary).encode()
+    manifest_bytes = json.dumps(manifest).encode()
+    (source_run / "summary.json").write_bytes(summary_bytes)
+    (source_run / "source_manifest.json").write_bytes(manifest_bytes)
+    inputs.update(
+        source_summary_sha256=SHA(summary_bytes),
+        source_manifest_sha256=SHA(manifest_bytes),
+    )
+    _install_cloudpickle_stub(monkeypatch)
+    _install_cache_stub(monkeypatch)
+    loader_calls = []
+    original_loader = module.load_coupled_checkpoint
+
+    def capture_loader(**kwargs):
+        loader_calls.append(kwargs.copy())
+        return original_loader(**kwargs)
+
+    monkeypatch.setattr(module, "load_coupled_checkpoint", capture_loader)
+
+    checkpoint = module.load_completed_rpt_checkpoint(**inputs)
+
+    assert checkpoint.source_metadata["material_volume_porosity_candidate"] is True
+    assert checkpoint.provenance["material_volume_porosity_candidate"] is True
+    assert loader_calls[0]["case_name"] == "material_volume_porosity_candidate"
+    assert "material_volume_porosity_candidate" not in (
+        checkpoint.record["forward"]["continuation_state_provenance"])
+
+
+def test_rpt_tail_candidate_mode_requires_literal_bool_before_validation_or_file_access(
+    tmp_path,
+):
+    with pytest.raises(ValueError, match="material_volume_porosity_candidate must be boolean"):
+        module.validate_completed_rpt_tail(
+            {}, {}, amount_tolerance_mol=2e-9, source_state_path="state.pkl",
+            source_state_sha256="0" * 64, expected_source_job_id="0",
+            expected_execution_config_sha256="0" * 64,
+            expected_posterior_sha256="0" * 64,
+            expected_observation_sha256="0" * 64,
+            expected_solver_recipe_sha256="0" * 64,
+            expected_solver_provenance={}, material_volume_porosity_candidate=1,
+        )
+    with pytest.raises(ValueError, match="material_volume_porosity_candidate must be boolean"):
+        module.load_completed_rpt_checkpoint(
+            project_root=tmp_path / "missing", source_run="r", source_summary="s",
+            source_manifest="m", source_state="p", source_summary_sha256="0" * 64,
+            source_manifest_sha256="0" * 64, source_state_sha256="0" * 64,
+            amount_tolerance_mol=2e-9, expected_source_job_id="0",
+            expected_execution_config_sha256="0" * 64,
+            expected_posterior_sha256="0" * 64,
+            expected_observation_sha256="0" * 64,
+            expected_solver_recipe_sha256="0" * 64,
+            expected_solver_provenance={}, material_volume_porosity_candidate=1,
+        )
 
 
 @pytest.mark.parametrize(
@@ -1192,6 +1363,69 @@ def test_pure_full_tail_validator_matches_registered_39640_json_without_state_re
     assert validated["record"]["batch"]["batch_index"] == 19
 
 
+def test_pure_material_porosity_tail_validator_accepts_39945_json_shape_without_state_read(
+    tmp_path,
+):
+    inputs, summary, manifest, _ = _completed_rpt_tail_files(tmp_path)
+    inputs, summary, manifest = _as_material_porosity_tail(inputs, summary, manifest)
+    validated = module.validate_completed_rpt_tail(
+        summary,
+        manifest,
+        amount_tolerance_mol=inputs["amount_tolerance_mol"],
+        source_state_path="rpt100_batch_19_state.pkl",
+        source_state_sha256=summary["attempts"][0]["cycles"][-1][
+            "continuation_state"]["sha256"],
+        expected_source_job_id="39945",
+        expected_execution_config_sha256=inputs["expected_execution_config_sha256"],
+        expected_posterior_sha256=inputs["expected_posterior_sha256"],
+        expected_observation_sha256=inputs["expected_observation_sha256"],
+        expected_solver_recipe_sha256=inputs["expected_solver_recipe_sha256"],
+        expected_solver_provenance=inputs["expected_solver_provenance"],
+        material_volume_porosity_candidate=True,
+    )
+
+    assert validated["provenance"]["material_volume_porosity_candidate"] is True
+    assert "material_volume_porosity_candidate" not in (
+        validated["record"]["forward"]["continuation_state_provenance"])
+
+
+@pytest.mark.parametrize("field", [
+    "summary", "manifest", "aggregate", "material_runtime_source", "audit_scope",
+])
+def test_material_porosity_tail_validator_rejects_missing_candidate_evidence(field, tmp_path):
+    inputs, summary, manifest, _ = _completed_rpt_tail_files(tmp_path)
+    inputs, summary, manifest = _as_material_porosity_tail(inputs, summary, manifest)
+    if field == "summary":
+        summary["material_volume_porosity_candidate"] = False
+    elif field == "manifest":
+        manifest["material_volume_porosity_candidate"] = False
+    elif field == "aggregate":
+        summary["attempts"][0]["rpt_protocol"][
+            "continuation_state_provenance"]["material_volume_porosity_candidate"] = False
+    elif field == "material_runtime_source":
+        manifest["runtime_sources_sha256"].pop("src/degradation/joule_mj1_porosity.py")
+    else:
+        summary["material_porosity_execution_scope"][
+            "maximum_rpt_step_attempts"] = 72
+
+    with pytest.raises(ValueError):
+        module.validate_completed_rpt_tail(
+            summary,
+            manifest,
+            amount_tolerance_mol=2e-9,
+            source_state_path="rpt100_batch_19_state.pkl",
+            source_state_sha256=summary["attempts"][0]["cycles"][-1][
+                "continuation_state"]["sha256"],
+            expected_source_job_id="39945",
+            expected_execution_config_sha256=TAIL_CONFIG_SHA,
+            expected_posterior_sha256=TAIL_POSTERIOR_SHA,
+            expected_observation_sha256=TAIL_OBSERVATION_SHA,
+            expected_solver_recipe_sha256=TAIL_RECIPE_SHA,
+            expected_solver_provenance=_tail_solver_provenance(),
+            material_volume_porosity_candidate=True,
+        )
+
+
 def _m101_validation_kwargs(inputs):
     return {
         "amount_tolerance_mol": inputs["amount_tolerance_mol"],
@@ -1216,6 +1450,88 @@ def test_pure_m101_validator_accepts_39681_json_and_preserves_old_m102_marker(tm
     assert validated["attempt"]["case"] == "M101"
     assert validated["provenance"] == summary["continuation_state_provenance"]
     assert summary["m102_eligible"] is False
+
+
+def test_pure_m101_validator_accepts_explicit_material_identity_from_39945(tmp_path):
+    inputs, summary, manifest = _accepted_m101_files(
+        tmp_path, material_volume_porosity_candidate=True)
+
+    validated = module.validate_accepted_m101_checkpoint(
+        summary, manifest, **_m101_validation_kwargs(inputs),
+        material_volume_porosity_candidate=True,
+    )
+
+    assert validated["record"]["cycle_number"] == 101
+    assert validated["provenance"]["material_volume_porosity_candidate"] is True
+    assert summary["source_job_id"] == "39945"
+    assert manifest["source_checkpoint_metadata"]["source_case"] == (
+        "material_volume_porosity_candidate")
+
+
+@pytest.mark.parametrize("field", [
+    "summary", "manifest", "source_tail", "source_case", "m101_provenance",
+])
+def test_material_m101_validator_rejects_candidate_identity_mismatch(field, tmp_path):
+    inputs, summary, manifest = _accepted_m101_files(
+        tmp_path, material_volume_porosity_candidate=True)
+    if field == "summary":
+        summary["material_volume_porosity_candidate"] = False
+    elif field == "manifest":
+        manifest["material_volume_porosity_candidate"] = False
+    elif field == "source_tail":
+        summary["source_full_tail_provenance"][
+            "material_volume_porosity_candidate"] = False
+        manifest["source_full_tail_provenance"][
+            "material_volume_porosity_candidate"] = False
+        summary["attempts"][0]["cycles"][0]["forward"][
+            "starting_state_provenance"]["material_volume_porosity_candidate"] = False
+    elif field == "source_case":
+        manifest["source_checkpoint_metadata"]["source_case"] = "positive_current_candidate"
+    else:
+        summary["continuation_state_provenance"][
+            "material_volume_porosity_candidate"] = False
+        summary["attempts"][0]["cycles"][0]["forward"][
+            "continuation_state_provenance"]["material_volume_porosity_candidate"] = False
+
+    with pytest.raises(ValueError):
+        module.validate_accepted_m101_checkpoint(
+            summary, manifest, **_m101_validation_kwargs(inputs),
+            material_volume_porosity_candidate=True,
+        )
+
+
+def test_default_m101_validator_rejects_material_checkpoint_without_candidate_opt_in(tmp_path):
+    inputs, summary, manifest = _accepted_m101_files(
+        tmp_path, material_volume_porosity_candidate=True)
+
+    with pytest.raises(ValueError):
+        module.validate_accepted_m101_checkpoint(
+            summary, manifest, **_m101_validation_kwargs(inputs),
+        )
+
+
+@pytest.mark.parametrize("value", [1, None, "true"])
+def test_m101_candidate_mode_requires_literal_bool_before_validation_or_file_access(
+    value, tmp_path,
+):
+    with pytest.raises(ValueError, match="material_volume_porosity_candidate must be boolean"):
+        module.validate_accepted_m101_checkpoint(
+            {}, {}, amount_tolerance_mol=2e-9, source_state_path="state.pkl",
+            source_state_sha256="0" * 64, expected_execution_config_sha256="0" * 64,
+            expected_m101_contract_sha256="0" * 64,
+            expected_source_tail_contract_sha256="0" * 64,
+            expected_solver_recipe_sha256="0" * 64,
+            expected_solver_provenance={}, material_volume_porosity_candidate=value)
+    with pytest.raises(ValueError, match="material_volume_porosity_candidate must be boolean"):
+        module.load_accepted_m101_checkpoint(
+            project_root=tmp_path / "missing", source_run="r", source_summary="s",
+            source_manifest="m", source_state="p", source_summary_sha256="0" * 64,
+            source_manifest_sha256="0" * 64, source_state_sha256="0" * 64,
+            amount_tolerance_mol=2e-9, expected_execution_config_sha256="0" * 64,
+            expected_m101_contract_sha256="0" * 64,
+            expected_source_tail_contract_sha256="0" * 64,
+            expected_solver_recipe_sha256="0" * 64,
+            expected_solver_provenance={}, material_volume_porosity_candidate=value)
 
 
 @pytest.mark.parametrize(
@@ -1267,6 +1583,20 @@ def test_m101_loader_reuses_accepted_cycle_loader_and_keeps_native_181_rows(tmp_
     assert checkpoint.native_state_position == "saved_native_before_boundary_remap"
     assert checkpoint.native_state.all_ys[-1].shape[0] == 181
     assert len(cache_calls) == 1
+
+
+def test_material_m101_loader_keeps_candidate_identity_in_checkpoint_metadata(tmp_path, monkeypatch):
+    inputs, summary, _ = _accepted_m101_files(
+        tmp_path, material_volume_porosity_candidate=True)
+    inputs["material_volume_porosity_candidate"] = True
+    _install_cloudpickle_stub(monkeypatch)
+    _install_cache_stub(monkeypatch)
+
+    checkpoint = module.load_accepted_m101_checkpoint(**inputs)
+
+    assert checkpoint.source_metadata["material_volume_porosity_candidate"] is True
+    assert checkpoint.provenance["material_volume_porosity_candidate"] is True
+    assert checkpoint.provenance == summary["continuation_state_provenance"]
 
 
 def test_m101_loader_rejects_decoded_state_without_181_rows(tmp_path, monkeypatch):

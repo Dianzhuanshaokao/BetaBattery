@@ -171,6 +171,111 @@ def test_material_porosity_candidate_flag_requires_bool(monkeypatch):
         )
 
 
+def _material_identity_run_case(monkeypatch, *, material_candidate, starting_provenance):
+    import degradation.joule_mj1_wetted_domain_forward as module
+    from degradation.joule_mj1_7d_forward import JouleMj1SevenDForward
+
+    solid = SolidLithiumInventory(.08, .07, 1e-4, 2e-4, 1e-6, 2e-6)
+    handoff = WettedDomainHandoff(1, .9, .005, .005, 4e-6, solid)
+    audit = {
+        "solid_lithium_mol": {
+            name: getattr(solid, name)
+            for name in (
+                "negative_particles_mol", "positive_particles_mol", "planar_sei_mol",
+                "crack_sei_mol", "plated_mol", "dead_mol",
+            )
+        },
+        "electrolyte_lithium_mol": handoff.target_liquid_lithium_mol,
+        "accessible_pore_volume_m3": handoff.target_pore_volume_m3,
+    }
+    helper_calls = []
+    monkeypatch.setattr(
+        module, "initialise_wetted_domain_from_state",
+        lambda *args, **kwargs: helper_calls.append("mapping") or {"mapped": True},
+    )
+    monkeypatch.setattr(
+        module, "evaluate_wetted_initial_state",
+        lambda *args, **kwargs: helper_calls.append("audit") or audit,
+    )
+    monkeypatch.setattr(
+        JouleMj1SevenDForward, "_run",
+        lambda self, **kwargs: {
+            "status": "completed",
+            "continuation_state_provenance": dict(kwargs["completion_provenance"]),
+        },
+    )
+    runner = object.__new__(JouleMj1WettedDomainForward)
+    runner.handoff = handoff
+    runner.amount_tolerance_mol = 2e-9
+    runner.volume_tolerance_m3 = 1e-11
+    runner.parameter_values = {}
+    runner.solver = object()
+    runner.var_pts = {}
+    runner.model = object()
+    runner._simulations = {}
+    runner._steps = {}
+    runner.material_volume_porosity_candidate = material_candidate
+    source = SimpleNamespace(t=[3.0])
+    kwargs = {
+        "key": "M102", "phase": "ageing_cycle", "cycle_number": 102,
+        "protocol_code": "M", "specs": [], "starting_solution": source,
+        "starting_state_provenance": starting_provenance,
+        "completion_provenance": {
+            "cell_id": 1, "completed_cycle": 102,
+            "completed_event": "m_cycle_complete", "protocol_code": "M",
+            "state_kind": "pybamm_solution", "source": "fake M102",
+        },
+    }
+    return module, runner, kwargs, helper_calls
+
+
+@pytest.mark.parametrize("material_candidate", [False, True])
+def test_accessible_forward_marks_only_actual_material_candidate_provenance(
+    monkeypatch, material_candidate,
+):
+    starting_provenance = {"source": "accepted M101"}
+    if material_candidate:
+        starting_provenance["material_volume_porosity_candidate"] = True
+    module, runner, kwargs, _ = _material_identity_run_case(
+        monkeypatch,
+        material_candidate=material_candidate,
+        starting_provenance=starting_provenance,
+    )
+
+    result = runner._run(**kwargs)
+
+    assert result["model_form"] == "fully_wetted_accessible_domain_with_external_dry_pools"
+    if material_candidate:
+        assert result["material_volume_porosity_candidate"] is True
+        assert result["continuation_state_provenance"][
+            "material_volume_porosity_candidate"
+        ] is True
+    else:
+        assert "material_volume_porosity_candidate" not in result
+        assert "material_volume_porosity_candidate" not in result["continuation_state_provenance"]
+
+
+@pytest.mark.parametrize(
+    "material_candidate,starting_provenance",
+    [
+        (True, {"source": "accepted state"}),
+        (False, {"source": "material accepted state", "material_volume_porosity_candidate": True}),
+    ],
+)
+def test_accessible_forward_rejects_material_model_identity_mismatch_before_mapping(
+    monkeypatch, material_candidate, starting_provenance,
+):
+    _, runner, kwargs, helper_calls = _material_identity_run_case(
+        monkeypatch,
+        material_candidate=material_candidate,
+        starting_provenance=starting_provenance,
+    )
+
+    with pytest.raises(ValueError, match="material_volume_porosity_candidate identities must match"):
+        runner._run(**kwargs)
+    assert helper_calls == []
+
+
 class _ScaleOrReference:
     def __init__(self, value):
         self.value = value

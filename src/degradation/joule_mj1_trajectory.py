@@ -138,8 +138,21 @@ def _rpt_is_complete(result: Mapping[str, Any], rpt_cycle: int, reference_id: st
     )
 
 
+def _material_candidate_identity_matches(
+    value: Any, expected: bool, *, allow_missing: bool = False,
+) -> bool:
+    if not isinstance(value, Mapping):
+        return False
+    if "material_volume_porosity_candidate" not in value:
+        return allow_missing and not expected
+    return type(value["material_volume_porosity_candidate"]) is bool and (
+        value["material_volume_porosity_candidate"] is expected
+    )
+
+
 def _m_cycle_is_accepted(
     result: Mapping[str, Any], cycle_number: int, amount_tolerance_mol: float,
+    material_volume_porosity_candidate: bool = False,
 ) -> bool:
     forward = result.get("forward")
     if not isinstance(forward, Mapping):
@@ -150,6 +163,12 @@ def _m_cycle_is_accepted(
     residual = result.get("whole_cell_lithium_balance_residual_mol")
     if is_dataclass(boundary_update):
         boundary_update = asdict(boundary_update)
+    if not _material_candidate_identity_matches(
+        forward, material_volume_porosity_candidate, allow_missing=True,
+    ) or not _material_candidate_identity_matches(
+        provenance, material_volume_porosity_candidate, allow_missing=True,
+    ):
+        return False
     expected_phases = [step["phase"] for step in cycle_step_list("M")]
     step_results = forward.get("step_results")
     return bool(
@@ -188,7 +207,9 @@ def _m_cycle_is_accepted(
     )
 
 
-def _m101_provenance_is_accepted(value: Any) -> bool:
+def _m101_provenance_is_accepted(
+    value: Any, *, material_volume_porosity_candidate: bool = False,
+) -> bool:
     return bool(
         isinstance(value, Mapping)
         and value.get("cell_id") == 1
@@ -198,6 +219,9 @@ def _m101_provenance_is_accepted(value: Any) -> bool:
         and value.get("state_kind") == PYBAMM_SOLUTION_STATE_KIND
         and isinstance(value.get("source"), str)
         and bool(value["source"].strip())
+        and _material_candidate_identity_matches(
+            value, material_volume_porosity_candidate, allow_missing=True,
+        )
     )
 
 
@@ -276,8 +300,12 @@ def _bounded_m_cycle_is_accepted(
     amount_tolerance_mol: float,
     volume_tolerance_m3: float,
     component_atol_a_m2: float,
+    material_volume_porosity_candidate: bool = False,
 ) -> bool:
-    if not _m_cycle_is_accepted(result, cycle_number, amount_tolerance_mol):
+    if not _m_cycle_is_accepted(
+        result, cycle_number, amount_tolerance_mol,
+        material_volume_porosity_candidate=material_volume_porosity_candidate,
+    ):
         return False
     if not _volume_boundary_audit_is_accepted(
         result.get("boundary_update"), volume_tolerance_m3,
@@ -291,11 +319,18 @@ def _bounded_m_cycle_is_accepted(
 
 def _rpt200_is_complete_with_component_atol(
     result: Mapping[str, Any], reference: Mapping[str, Any],
+    material_volume_porosity_candidate: bool = False,
 ) -> bool:
     reference_id = reference.get("reference_id")
     if not isinstance(reference_id, str) or not reference_id:
         return False
     if not _rpt_is_complete(result, 200, reference_id):
+        return False
+    completion_provenance = result.get("continuation_state_provenance")
+    if material_volume_porosity_candidate and (
+        not _material_candidate_identity_matches(result, True)
+        or not _material_candidate_identity_matches(completion_provenance, True)
+    ):
         return False
     plan = nominal_rpt_batch_plan(200, reference)
     expected_batches = plan.get("batches")
@@ -318,6 +353,15 @@ def _rpt200_is_complete_with_component_atol(
             or attempt.get("batch") != expected
         ):
             return False
+        if material_volume_porosity_candidate:
+            forward = attempt.get("forward")
+            if (
+                not _material_candidate_identity_matches(forward, True)
+                or not _material_candidate_identity_matches(
+                    forward.get("continuation_state_provenance"), True,
+                )
+            ):
+                return False
         audit = attempt.get("negative_jtot_atol_audit")
         if not _component_atol_audit_matches_steps(
             audit, expected["steps"], _NEGATIVE_JTOT_ATOL_A_M2,
@@ -687,6 +731,7 @@ def run_cell_1_to_rpt200(
     volume_tolerance_m3: float,
     ec_partial_molar_volume_m3_mol: float,
     method_contract: Mapping[str, Any] | None = None,
+    material_volume_porosity_candidate: bool = False,
     observed: Mapping[str, Any] | None = None,
     on_accepted_m_cycle: Callable[[Mapping[str, Any], Any], None] | None = None,
     on_accepted_rpt_batch: Callable[[Mapping[str, Any], Any], None] | None = None,
@@ -697,11 +742,27 @@ def run_cell_1_to_rpt200(
     The caller supplies the already loaded M101 state and its accepted ending
     boundary/handoff. This function does not load a checkpoint or authorize a
     numerical run. Each new cycle uses the positive-current candidate and the
-    registered component-atol candidate; production defaults stay untouched.
+    registered component-atol candidate; the material-volume porosity model is
+    selected only by its explicit flag, and production defaults stay untouched.
     """
-    if not isinstance(starting_state_provenance, Mapping) or not _m101_provenance_is_accepted(
-        starting_state_provenance
+    if type(material_volume_porosity_candidate) is not bool:
+        raise TypeError("material_volume_porosity_candidate must be a bool")
+    if (
+        isinstance(starting_state_provenance, Mapping)
+        and starting_state_provenance.get("material_volume_porosity_candidate") is True
+        and not material_volume_porosity_candidate
     ):
+        raise ValueError(
+            "M101 material_volume_porosity_candidate=True cannot be continued with the default model"
+        )
+    if not isinstance(starting_state_provenance, Mapping) or not _m101_provenance_is_accepted(
+        starting_state_provenance,
+        material_volume_porosity_candidate=material_volume_porosity_candidate,
+    ):
+        if material_volume_porosity_candidate:
+            raise ValueError(
+                "starting state must identify the accepted M101 material-volume candidate"
+            )
         raise ValueError("starting state must identify the accepted cell-1 M101 completion")
     if starting_solution is None or boundary is None or handoff is None:
         raise TypeError("an M101 native state, accepted boundary, and accepted handoff are required")
@@ -759,6 +820,8 @@ def run_cell_1_to_rpt200(
         "positive_current_candidate": True,
         "production_solver_switched": False,
     }
+    if material_volume_porosity_candidate:
+        result["material_volume_porosity_candidate"] = True
     state_now = _last_state(starting_solution)
     boundary_now, handoff_now = boundary, handoff
     provenance_now = dict(starting_state_provenance)
@@ -818,6 +881,7 @@ def run_cell_1_to_rpt200(
                         var_pts=var_pts,
                         progress_callback=lambda payload, cycle=cycle_number: m_progress(cycle, payload),
                         positive_current_candidate=True,
+                        material_volume_porosity_candidate=material_volume_porosity_candidate,
                         negative_jtot_atol_a_m2=_NEGATIVE_JTOT_ATOL_A_M2,
                         negative_jtot_atol_allow_cv=True,
                     )
@@ -839,6 +903,7 @@ def run_cell_1_to_rpt200(
                         amount_tolerance_mol,
                         volume_tolerance_m3,
                         _NEGATIVE_JTOT_ATOL_A_M2,
+                        material_volume_porosity_candidate,
                     )
                     step["accepted_for_continuation"] = accepted
                     if not accepted:
@@ -857,6 +922,9 @@ def run_cell_1_to_rpt200(
                             "status": step["status"],
                         })
                         return result
+
+                    if material_volume_porosity_candidate:
+                        coupled_record["material_volume_porosity_candidate"] = True
 
                     solved = coupled["forward"]
                     next_state = _last_state(solved["continuation_solution"])
@@ -902,6 +970,14 @@ def run_cell_1_to_rpt200(
 
             def accepted_rpt_batch(attempt: Mapping[str, Any], solved: Mapping[str, Any]) -> None:
                 index = result["accepted_rpt_batch_count"]
+                if material_volume_porosity_candidate and (
+                    not _material_candidate_identity_matches(attempt.get("forward"), True)
+                    or not isinstance(solved, Mapping)
+                    or not _material_candidate_identity_matches(
+                        solved.get("continuation_state_provenance"), True,
+                    )
+                ):
+                    raise ValueError("RPT200 accepted batch material candidate identity was rejected")
                 if (
                     index >= len(expected_batches)
                     or attempt.get("status") != "completed"
@@ -918,6 +994,8 @@ def run_cell_1_to_rpt200(
                 result["accepted_rpt_batch_count"] += 1
                 result["completed_rpt_step_count"] += len(expected_batches[index]["steps"])
                 public_attempt = _public_value(attempt)
+                if material_volume_porosity_candidate:
+                    public_attempt["material_volume_porosity_candidate"] = True
                 rpt_step["accepted_batches"].append(public_attempt)
                 try:
                     if on_accepted_rpt_batch is not None:
@@ -953,6 +1031,7 @@ def run_cell_1_to_rpt200(
                     ec_partial_molar_volume_m3_mol=ec_partial_molar_volume_m3_mol,
                     anchor_at_0p1c_discharge=False,
                     positive_current_candidate=True,
+                    material_volume_porosity_candidate=material_volume_porosity_candidate,
                     negative_jtot_atol_a_m2=_NEGATIVE_JTOT_ATOL_A_M2,
                     method_contract=method_contract,
                     observed=observed,
@@ -966,7 +1045,10 @@ def run_cell_1_to_rpt200(
             retain_rpt_callback_records(rpt)
             rpt_step["record"] = _public_value(rpt)
             rpt_step["status"] = rpt.get("status", "missing_status")
-            if not _rpt200_is_complete_with_component_atol(rpt, reference):
+            if not _rpt200_is_complete_with_component_atol(
+                rpt, reference,
+                material_volume_porosity_candidate=material_volume_porosity_candidate,
+            ):
                 if rpt_step["status"] == "completed":
                     rpt_step["status"] = "rpt200_acceptance_rejected"
                 result["status"] = "stopped_at_rpt_failure"
@@ -990,6 +1072,8 @@ def run_cell_1_to_rpt200(
                 continuation_state_provenance=dict(rpt["continuation_state_provenance"]),
                 full_cell_1_trajectory_complete=False,
             )
+            if material_volume_porosity_candidate:
+                result["material_volume_porosity_candidate"] = True
             publish({
                 "event": "rpt200_completed",
                 "completed_rpt_batch_count": result["accepted_rpt_batch_count"],

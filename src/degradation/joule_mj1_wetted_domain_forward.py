@@ -711,6 +711,7 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
 
     def _run(self, **kwargs):
         source = kwargs["starting_solution"]
+        material_candidate = getattr(self, "material_volume_porosity_candidate", False)
         if source is None:
             if not getattr(self, "_parameter_anchor_active", False):
                 raise ValueError("accessible-domain execution requires an explicit source Solution")
@@ -718,6 +719,18 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
                        "native_state_remapped": False}
         h = self.handoff
         if source is not None:
+            starting_provenance = kwargs.get("starting_state_provenance")
+            if not isinstance(starting_provenance, Mapping):
+                raise TypeError("source Solution requires explicit starting-state provenance")
+            source_material_candidate = starting_provenance.get(
+                "material_volume_porosity_candidate", False,
+            )
+            if type(source_material_candidate) is not bool:
+                raise ValueError("source material-volume porosity identity must be a bool")
+            if source_material_candidate is not material_candidate:
+                raise ValueError(
+                    "source and forward material_volume_porosity_candidate identities must match"
+                )
             mapping = initialise_wetted_domain_from_state(
                 self.model, source,
                 fraction_before=h.source_fraction, fraction_after=h.target_fraction,
@@ -755,4 +768,11 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
             "initial_liquid_alignment_residual_mol": liquid_error,
             "initial_pore_alignment_residual_m3": volume_error,
         })
+        if material_candidate:
+            result["material_volume_porosity_candidate"] = True
+            completion_provenance = result.get("continuation_state_provenance")
+            if isinstance(completion_provenance, Mapping):
+                completion_provenance = dict(completion_provenance)
+                completion_provenance["material_volume_porosity_candidate"] = True
+                result["continuation_state_provenance"] = completion_provenance
         return result

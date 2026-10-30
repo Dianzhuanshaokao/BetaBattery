@@ -120,12 +120,15 @@ def trajectory_harness(monkeypatch):
         "bad_m_report": None,
         "bad_m_audit_cycle": None,
         "fail_rpt_batch": None,
+        "omit_m_material_identity": False,
+        "omit_rpt_material_identity": False,
     }
     candidate = object()
     seven_d = [float(i) for i in range(7)]
 
     def full_rpt200(kwargs):
         plan = module.nominal_rpt_batch_plan(200, kwargs["reference"])
+        material_candidate = kwargs.get("material_volume_porosity_candidate", False)
         attempts, all_audits = [], []
         accepted_steps = 0
         for batch in plan["batches"]:
@@ -136,6 +139,18 @@ def trajectory_harness(monkeypatch):
                 "step_results": [{"phase": s["phase"], "event_completed": True} for s in batch["steps"]],
                 "completed_event_count": len(batch["steps"]), "all_named_events_completed": True,
             }
+            batch_provenance = {
+                "cell_id": 1, "completed_cycle": 200,
+                "completed_event": "rpt200_batch_complete", "state_kind": PYBAMM_SOLUTION_STATE_KIND,
+                "protocol_code": "DMMMM", "source": "fake RPT200 batch",
+            }
+            if material_candidate and not options["omit_rpt_material_identity"]:
+                forward["material_volume_porosity_candidate"] = True
+                forward["continuation_state_provenance"] = dict(
+                    batch_provenance, material_volume_porosity_candidate=True,
+                )
+            elif material_candidate:
+                forward["continuation_state_provenance"] = batch_provenance
             attempt = {
                 "batch": batch, "status": "completed", "accepted_for_continuation": True,
                 "boundary_update": accepted_volume_update(),
@@ -150,6 +165,10 @@ def trajectory_harness(monkeypatch):
                 attempt["accepted_for_continuation"] = False
                 return {"status": "cycle_solver_failed", "batches": attempts}
             solved = {**forward, "continuation_solution": FakeState(f"RPT200-B{batch['batch_index']}")}
+            if material_candidate and not options["omit_rpt_material_identity"]:
+                solved["continuation_state_provenance"] = dict(
+                    batch_provenance, material_volume_porosity_candidate=True,
+                )
             kwargs["on_accepted_batch"](attempt, solved)
             all_audits.extend(audit)
             accepted_steps += len(batch["steps"])
@@ -165,6 +184,8 @@ def trajectory_harness(monkeypatch):
             "completed_batch_count": 38, "conditioned_prefix_not_simulated": False,
             "scope": "full_nominal_rpt", "source": "fake full RPT200",
         }
+        if material_candidate and not options["omit_rpt_material_identity"]:
+            completion["material_volume_porosity_candidate"] = True
         return {
             "status": "completed", "cell_id": 1, "rpt_cycle": 200,
             "reference_id": kwargs["reference"]["reference_id"],
@@ -176,6 +197,8 @@ def trajectory_harness(monkeypatch):
             "continuation_solution": FakeState("RPT200"),
             "final_boundary": Token("after-RPT200"), "final_handoff": Token("handoff-RPT200"),
             "mechanical_lam_increment_mol": 200.0,
+            **({"material_volume_porosity_candidate": True}
+               if material_candidate and not options["omit_rpt_material_identity"] else {}),
         }
 
     def rpt_runner(**kwargs):
@@ -191,6 +214,8 @@ def trajectory_harness(monkeypatch):
             assert kwargs["starting_state_provenance"]["completed_cycle"] == cycle
             assert kwargs["starting_state_provenance"]["completed_event"] == M_CYCLE_COMPLETE_EVENT
             assert kwargs["anchor_at_0p1c_discharge"] is False
+            if kwargs.get("material_volume_porosity_candidate") is True:
+                assert kwargs["starting_state_provenance"]["material_volume_porosity_candidate"] is True
         if kwargs.get("negative_jtot_atol_a_m2") is not None:
             assert kwargs["positive_current_candidate"] is True
             assert kwargs["boundary"].name == "after-M200"
@@ -316,6 +341,10 @@ def trajectory_harness(monkeypatch):
                 "state_kind": PYBAMM_SOLUTION_STATE_KIND,
                 "source": f"test M{cycle}",
             }
+            if self.kwargs.get("material_volume_porosity_candidate") is True and not options[
+                "omit_m_material_identity"
+            ]:
+                provenance["material_volume_porosity_candidate"] = True
             if self.kwargs.get("negative_jtot_atol_a_m2") is not None:
                 self.negative_jtot_atol_audit = jtot_atol_audit(cycle_step_list("M"), "m_cycle")
                 if options["bad_m_audit_cycle"] == cycle:
@@ -348,6 +377,10 @@ def trajectory_harness(monkeypatch):
                     "continuation_state_provenance": provenance,
                 },
             }
+            if self.kwargs.get("material_volume_porosity_candidate") is True and not options[
+                "omit_m_material_identity"
+            ]:
+                coupled["forward"]["material_volume_porosity_candidate"] = True
             if options["bad_m_report"] == "named_event":
                 coupled["forward"]["step_results"][0]["event_completed"] = False
                 coupled["forward"]["completed_event_count"] = 5
@@ -693,6 +726,7 @@ def test_m102_to_m200_then_rpt200_preserves_accepted_callback_records(trajectory
     assert rpt["starting_solution"].name == "M200"
     assert rpt["boundary"].name == "after-M200" and rpt["handoff"].name == "handoff-M200"
     assert rpt["anchor_at_0p1c_discharge"] is False
+    assert rpt["material_volume_porosity_candidate"] is False
     assert result["status"] == "completed"
     assert result["accepted_m_cycle_count"] == result["planned_m_cycle_count"] == 99
     assert result["accepted_rpt_batch_count"] == result["planned_rpt_batch_count"] == 38
@@ -780,3 +814,117 @@ def test_invalid_m101_provenance_fails_before_any_m_or_rpt(trajectory_harness):
     with pytest.raises(ValueError, match="accepted cell-1 M101"):
         run_to_rpt200(h, starting_state_provenance=provenance)
     assert h["events"] == []
+
+
+@pytest.mark.parametrize("value", [None, 1, "true"])
+def test_m101_to_rpt200_material_flag_requires_exact_bool_before_forward_calls(
+    trajectory_harness, value,
+):
+    h = trajectory_harness
+    with pytest.raises(TypeError, match="material_volume_porosity_candidate must be a bool"):
+        run_to_rpt200(h, material_volume_porosity_candidate=value)
+    assert h["events"] == []
+
+
+def test_material_m101_provenance_cannot_be_silently_downgraded_to_default_model(
+    trajectory_harness,
+):
+    h = trajectory_harness
+    provenance = accepted_m101_provenance()
+    provenance["material_volume_porosity_candidate"] = True
+    with pytest.raises(ValueError, match="material_volume_porosity_candidate=True"):
+        run_to_rpt200(h, starting_state_provenance=provenance)
+    assert h["events"] == []
+
+
+def test_material_candidate_requires_matching_m101_and_propagates_through_all_accepted_records(
+    trajectory_harness,
+):
+    h = trajectory_harness
+    provenance = accepted_m101_provenance()
+    provenance["material_volume_porosity_candidate"] = True
+    saved_m, saved_batches = [], []
+
+    result = run_to_rpt200(
+        h,
+        starting_state_provenance=provenance,
+        material_volume_porosity_candidate=True,
+        on_accepted_m_cycle=lambda record, solved: saved_m.append(record),
+        on_accepted_rpt_batch=lambda record, solved: saved_batches.append(record),
+    )
+
+    assert result["status"] == "completed"
+    assert result["material_volume_porosity_candidate"] is True
+    assert result["starting_state_provenance"]["material_volume_porosity_candidate"] is True
+    assert result["continuation_state_provenance"]["material_volume_porosity_candidate"] is True
+    assert len(saved_m) == 99 and len(saved_batches) == 38
+    assert all(call[0]["material_volume_porosity_candidate"] is True for call in h["m_calls"])
+    assert h["rpt_calls"][0]["material_volume_porosity_candidate"] is True
+    assert all(record["material_volume_porosity_candidate"] is True for record in saved_m)
+    assert all(
+        record["forward"]["material_volume_porosity_candidate"] is True
+        and record["forward"]["continuation_state_provenance"][
+            "material_volume_porosity_candidate"
+        ] is True
+        for record in saved_m
+    )
+    assert all(record["material_volume_porosity_candidate"] is True for record in saved_batches)
+    assert all(
+        batch["material_volume_porosity_candidate"] is True
+        and batch["forward"]["material_volume_porosity_candidate"] is True
+        and batch["forward"]["continuation_state_provenance"][
+            "material_volume_porosity_candidate"
+        ] is True
+        for batch in result["steps"][-1]["record"]["batches"]
+    )
+
+
+def test_material_candidate_requires_m101_material_identity_before_any_forward_call(
+    trajectory_harness,
+):
+    h = trajectory_harness
+    with pytest.raises(ValueError, match="accepted M101 material-volume candidate"):
+        run_to_rpt200(h, material_volume_porosity_candidate=True)
+    assert h["events"] == []
+
+
+def test_missing_m_cycle_material_identity_rejects_before_callback_or_rpt(
+    trajectory_harness,
+):
+    h = trajectory_harness
+    provenance = accepted_m101_provenance()
+    provenance["material_volume_porosity_candidate"] = True
+    saved = []
+    h["options"]["omit_m_material_identity"] = True
+
+    result = run_to_rpt200(
+        h,
+        starting_state_provenance=provenance,
+        material_volume_porosity_candidate=True,
+        on_accepted_m_cycle=lambda record, solved: saved.append(record),
+    )
+
+    assert result["status"] == "stopped_at_m_cycle_failure"
+    assert result["accepted_m_cycle_count"] == 0
+    assert saved == [] and not h["rpt_calls"]
+
+
+def test_missing_rpt_material_identity_rejects_without_releasing_continuation(
+    trajectory_harness,
+):
+    h = trajectory_harness
+    provenance = accepted_m101_provenance()
+    provenance["material_volume_porosity_candidate"] = True
+    h["options"]["omit_rpt_material_identity"] = True
+
+    result = run_to_rpt200(
+        h,
+        starting_state_provenance=provenance,
+        material_volume_porosity_candidate=True,
+    )
+
+    assert result["status"] == "execution_error"
+    assert result["accepted_m_cycle_count"] == 99
+    assert result["accepted_rpt_batch_count"] == 0
+    assert result["steps"][-1]["accepted_batches"] == []
+    assert "continuation_solution" not in result
