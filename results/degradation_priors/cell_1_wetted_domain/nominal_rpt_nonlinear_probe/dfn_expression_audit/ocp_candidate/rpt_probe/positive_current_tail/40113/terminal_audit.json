@@ -1,0 +1,201 @@
+{
+  "kind": "material_M102_to_RPT200_terminal_audit",
+  "job_id": "40113",
+  "execution_commit": "b110d81164bb81d1f6d7ded3b26559fe96ce46be",
+  "manifest_metadata_git_head": "b110d81164bb81d1f6d7ded3b26559fe96ce46be",
+  "execution_config_sha256": "536a2239058f9d26a43d7b36fa0aef3a1b4bf1b01bbfa71d8c30e0247b279855",
+  "execution_to_rpt200_contract_sha256": "40c13fe26a9034441e3acd7459a563ada8b3eed1266ed3fc33bca4cdac386f5b",
+  "closed_to_rpt200_contract_sha256": "8b5aab3b263a5b6566061feef7f4712e0138d11e5f1f0ba0f2cc332de015050e",
+  "authorization": {
+    "source": "Explicit user approval call_ee21206f9a1440ca8514bd09aee40f4d, 2026-10-30 Asia/Shanghai",
+    "scope": "One independent CPUcompute/c9/4CPU/24h/no-requeue material-porosity bounded stage,max96 allocated core-hours. From SHA-bound40090 accepted M101 native state/ending boundary/handoff,execute M102-M200 once:99cycles/594registered steps. Only after M200 is accepted,execute one complete nominalRPT200 from its native state:38batches/144steps. Includes existing checkpoint read,model factories/processing/discretisation,each cycle/batch original state mapping/initial inventory audit,calc_ic=true/IC and integration. Preserve material and positive-current candidates,originalprior/parameters/hidden state/OCP/mesh/publicIDAKLU36options/0.33,rtol1e-7,fivejtotatol1e-10/allotherraw1e-12,VLi ledger and original1e-11m3/2e-9mol gates. First failure stops;no tuning,state/time repair,clipping,retry,replacement,historical-budget reuse,RPT100 rerun,M201,private activation,compilation,training or production switch. Retain unsimulated conditioned prefix/source_matched=false/not measured-waveform replay/no7Dposterior or physical verdict."
+  },
+  "budget_closed": true,
+  "unused_budget_reusable": false,
+  "material_volume_porosity_candidate": true,
+  "slurm": {
+    "state": "COMPLETED",
+    "exit_code": "0:0",
+    "node": "c9",
+    "partition": "CPUcompute",
+    "start": "2026-10-30T15:47:03",
+    "end": "2026-10-30T15:59:32",
+    "timezone": "Asia/Shanghai",
+    "elapsed_seconds": 749,
+    "allocated_cpus": 4,
+    "allocated_cpu_seconds": 2996,
+    "actual_cpu_seconds": null,
+    "peak_rss_bytes": null,
+    "accounting_note": "TotalCPU00:00:00 and emptyMaxRSS do not establish zero usage;actual usage unknown."
+  },
+  "raw_sacct": "JobIDRaw|State|ExitCode|ElapsedRaw|AllocCPUS|CPUTimeRAW|TotalCPU|MaxRSS|NodeList|Partition|Start|End\n40113|COMPLETED|0:0|749|4|2996|00:00:00||c9|CPUcompute|2026-10-30T15:47:03|2026-10-30T15:59:32\n40113.batch|COMPLETED|0:0|749|4|2996|00:00:00||c9||2026-10-30T15:47:03|2026-10-30T15:59:32",
+  "actual_counts": {
+    "M_attempts": 99,
+    "M_accepted": 99,
+    "M_named_steps": 594,
+    "M_atol_maps": 594,
+    "RPT200_attempts": 1,
+    "RPT_batches_accepted": 38,
+    "RPT_completed_steps": 144,
+    "RPT_atol_maps": 144,
+    "accepted_native_states": 137,
+    "M201_attempts": 0,
+    "training": 0,
+    "private_activation": 0,
+    "compilations": 0,
+    "retry_or_replacement": 0
+  },
+  "sha256": {
+    "summary.json": "9c16e146ffeff862dd59f446d733667059874250a3d6801a8508006cae270944",
+    "source_manifest.json": "ad0ea637759e5f7ef2a6d270492a6246a6dbc5aced9afd88b6f41d5a8d2398e7",
+    "execution_claim.json": "878b06706552f3cd5fdf05f4c30681d35153e3be2aedf62983f0b11cc9b71473",
+    "run_audit.json": "85a7ee0619751b4c38edf5416088b9005695f46c5de15622562fb7b2bae469d1"
+  },
+  "source": {
+    "job_id": "40090",
+    "m101_state_sha256": "0289effd1f38f03b7fb76a959ecc3507466f324beaed1675357c774b699ba45b",
+    "execution_m101_contract_sha256": "ffd28be4e4f413084267b7163c39c400b856fec132dbc3530f861b9e05689b44",
+    "closed_m101_contract_sha256": "57ace6783645c48a198de4eb0b4c86e5b9e91a8741c57677c170aef47500ad65"
+  },
+  "acceptance": {
+    "JSON_checkpoint_record_gates": 137,
+    "registered_RPT_batch_plan_matches": 38,
+    "all_component_atol_maps_passed": true,
+    "material_identity_all_records": true,
+    "all_original_recorded_gates_passed": true,
+    "all137_state_byte_SHAs_match": true,
+    "state_deserialization_by_auditors": false,
+    "extra_model_or_solver_calls": 0,
+    "runtime_git_blobs_verified": 23,
+    "NPZ_arrays_numeric_finite": 3690,
+    "time_axes_strictly_increasing": 738,
+    "residual_ranges": {
+      "lithium_balance.inventory_vs_side_reactions_plus_lam_residual": {
+        "count": 137,
+        "max": 4.549633984981226e-13,
+        "max_abs": 4.549633984981226e-13,
+        "min": -3.0250853363077146e-13
+      },
+      "lithium_balance.inventory_vs_total_lost_residual": {
+        "count": 137,
+        "max": 2.6020852139652106e-17,
+        "max_abs": 2.6020852139652106e-17,
+        "min": -2.6020852139652106e-17
+      },
+      "physical_pore_volume_conservation_residual_m3": {
+        "count": 137,
+        "max": 0.0,
+        "max_abs": 0.0,
+        "min": 0.0
+      },
+      "post_reservoir_ec_candidate_residual_mol": {
+        "count": 137,
+        "max": 1.8041801776516597e-18,
+        "max_abs": 1.8041801776516597e-18,
+        "min": -1.7889335846010823e-18
+      },
+      "post_reservoir_lithium_candidate_residual_mol": {
+        "count": 137,
+        "max": 5.18807680193259e-19,
+        "max_abs": 5.18807680193259e-19,
+        "min": -5.145725154569875e-19
+      },
+      "post_reservoir_volume_candidate_residual_m3": {
+        "count": 137,
+        "max": 4.218621124020441e-22,
+        "max_abs": 4.218621124020441e-22,
+        "min": -4.1834659479869375e-22
+      },
+      "reaction_ec_balance_residual_mol": {
+        "count": 137,
+        "max": 2.9815559743351372e-18,
+        "max_abs": 3.40168431617327e-18,
+        "min": -3.40168431617327e-18
+      },
+      "reaction_lithium_balance_residual_mol": {
+        "count": 137,
+        "max": 4.549642048734884e-13,
+        "max_abs": 4.549642048734884e-13,
+        "min": -3.0250856751208935e-13
+      },
+      "solid_displacement_pore_residual_m3": {
+        "count": 137,
+        "max": 1.4795676219159437e-21,
+        "max_abs": 1.7959125074291922e-21,
+        "min": -1.7959125074291922e-21
+      },
+      "source_test_v2_pct": {
+        "count": 137,
+        "max": 0.0,
+        "max_abs": 0.0,
+        "min": 0.0
+      },
+      "source_test_v_m3": {
+        "count": 137,
+        "max": 4.891244639512171e-09,
+        "max_abs": 4.891244639512171e-09,
+        "min": -1.2038096873171347e-09
+      },
+      "whole_cell_lithium_balance_residual_mol": {
+        "count": 137,
+        "max": 3.0250801863473953e-13,
+        "max_abs": 4.549693954913892e-13,
+        "min": -4.549693954913892e-13
+      }
+    },
+    "final_native_state": {
+      "path": "rpt200_batch_37_state.pkl",
+      "sha256": "d180003df525166b0b8b45bcfeed65f0ebdbb8911707aa13b9818fdfb0b623bb",
+      "bytes": 8782358,
+      "serialization": "cloudpickle_trusted_local_pybamm_last_state",
+      "round_trip_verified": true,
+      "state_position": "completed_dfn_cycle_before_accepted_boundary_remap"
+    }
+  },
+  "warning": {
+    "SciPy_interpolation_warning_count": 1,
+    "traceback_count": 0,
+    "transient_input_cause_identified": false,
+    "total_lithium_lost_endpoint_nonmonotonic": true,
+    "final_RPT_batch_total_lithium_change_mol": -0.0003748548717747435,
+    "note": "Signed serialized endpoint change is retained;not a physical truth or monotonic LLI verdict."
+  },
+  "qualification": {
+    "M102_M200_accepted": true,
+    "full_nominal_RPT200_complete": true,
+    "M201_execution_authorized": false,
+    "conditioned_RPT100_prefix_not_simulated": true,
+    "source_matched": false,
+    "full_144_step_measured_replay": false,
+    "parameter_truth_available": false,
+    "verdict_emitted": false,
+    "seven_d_posterior_complete": false,
+    "production_solver_switched": false
+  },
+  "retention": {
+    "Git_selected": [
+      "README.md",
+      "execution_claim.json",
+      "source_manifest.json",
+      "run_audit.json",
+      "terminal_audit.json",
+      "observation_comparison.json"
+    ],
+    "local_only": "summary/all137state pickles andNPZ/wrappers/Slurm logs retained unchanged",
+    "state_bytes": 1280606260,
+    "arrays_removed_or_copied": false
+  },
+  "closure_verification": {
+    "pure_JSON_acceptance": true,
+    "new_numerical_calls": 0,
+    "closed_actual_CLI_refused": true,
+    "diff_check": "passed",
+    "local_link_check": {
+      "paths_checked": 355,
+      "missing": 0
+    },
+    "closed_CLI_output_created": false,
+    "json_parsing": "passed",
+    "documentation_layout_tests": 3
+  }
+}

@@ -1819,9 +1819,26 @@
         "retry_or_replacement": 0
       },
       "historical_budget_reused": false,
-      "budget_closed": false,
-      "last_observed_state": "RUNNING on c9",
-      "numerical_result_verified": false
+      "budget_closed": true,
+      "last_observed_state": "COMPLETED0:0 on c9",
+      "numerical_result_verified": true,
+      "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/terminal_audit.json",
+      "actual_counts": {
+        "M_attempts": 99,
+        "M_accepted": 99,
+        "M_named_steps": 594,
+        "M_atol_maps": 594,
+        "RPT200_attempts": 1,
+        "RPT_batches_accepted": 38,
+        "RPT_completed_steps": 144,
+        "RPT_atol_maps": 144,
+        "accepted_native_states": 137,
+        "M201_attempts": 0,
+        "training": 0,
+        "private_activation": 0,
+        "compilations": 0,
+        "retry_or_replacement": 0
+      }
     }
   ]
 }

@@ -107,7 +107,7 @@ M101开发交付`c7b9a24`（完整尾段consumer）和`8799678`（薄入口/合�
 
 95项库替身、87项完整CLI替身回归通过；Python/Slurm语法、真实关闭initial和未批准tail入口拒绝通过。c10只读核验21源码SHA、9继承JSON、39887两报告SHA与真实20批74步计划通过。上述为运行前的代码准备证据；用户随后独立批准并由39945完成尾段，预算已关闭。完整准备证据见[唯一记录](../native_error_test_readiness.json)。
 
-[39945唯一结果](39945/README.md)：c9/4CPU、COMPLETED/0:0，20批/74步与全部分量容差映射通过、0M。来源、原门、交接链和保存数组均已审计，保留插值warning未定位说明。候选尚未接续M；旧M101入口绑定39640并缺material接线，新的同模型消费门/方法与数值预算须另行确认，不能借技术资格或旧预算执行。
+[39945唯一结果](39945/README.md)：c9/4CPU、COMPLETED/0:0，20批/74步与全部分量容差映射通过、0M。来源、原门、交接链和保存数组均已审计，保留插值warning未定位说明。同模型接续已由40090完成M101、40113完成M102–M200及完整名义RPT200；各独立预算均已关闭。
 
 ## 同一material模型的M接续（40090完成，预算关闭）
 
@@ -119,8 +119,8 @@ M101开发交付`c7b9a24`（完整尾段consumer）和`8799678`（薄入口/合�
 PYTHONPATH=src:. python scripts/joule_mj1_7d_rpt_pilot.py --post-rpt-m101 --material-porosity --config configs/joule_mj1_7d_native_error_test.json --output-dir <独立输出目录>
 ```
 
-对应Slurm第三参数为`material_post_rpt_m101`；后续`--to-rpt200 --material-porosity`/`material_to_rpt200`须先绑定新material M101接受态。开发阶段两入口已核验在未批准时拒绝；用户随后批准的一次独立c9/4CPU/24h/no-requeue、M101六步/0RPT/0M102验证已由40090完成并关闭预算；to-RPT200现已绑定40090，执行仍关闭。
+对应Slurm第三参数为`material_post_rpt_m101`；后续`--to-rpt200 --material-porosity`/`material_to_rpt200`须先绑定新material M101接受态。开发阶段两入口已核验在未批准时拒绝；40090随后完成M101，40113随后完成99M＋RPT200，两项独立预算均已关闭。
 
 22份新源码与39945四份侧车、batch19状态摘要已登记，旧tail/39681/39864合同与科学产物不改。完整开发/验证范围见[唯一准备记录](../native_error_test_readiness.json)。
 
-M101独立授权由`44df61c`冻结，唯一40090已COMPLETED/0:0、849秒，六步/六映射通过、0RPT/0M102，预算关闭。[40090唯一报告](40090/README.md)保留来源、原门和warning限制。后续M102–M200/99圈后进入完整RPT200/38批144步，已绑定40090结束态/boundary/handoff及原生LAM，不从RPT100参数锚点重置；用户call_ee21206f9a1440ca8514bd09aee40f4d已批准一次独立c9/4CPU/24h/no-requeue预算，已唯一提交40113并在c9运行；首次失败停止、0M201/训练，不复用旧预算。
+M101独立授权由`44df61c`冻结，唯一40090已COMPLETED/0:0、849秒，六步/六映射通过、0RPT/0M102，预算关闭。[40090唯一报告](40090/README.md)保留来源、原门和warning限制。后续M102–M200/99圈后进入完整RPT200/38批144步，已绑定40090结束态/boundary/handoff及原生LAM，不从RPT100参数锚点重置；用户call_ee21206f9a1440ca8514bd09aee40f4d已批准一次独立c9/4CPU/24h/no-requeue预算，40113已在c9完成99圈/594步和完整RPT200的38批/144步，COMPLETED/0:0、749秒，独立预算关闭；0M201/训练，不复用旧预算。[40113唯一结果](40113/README.md)。
