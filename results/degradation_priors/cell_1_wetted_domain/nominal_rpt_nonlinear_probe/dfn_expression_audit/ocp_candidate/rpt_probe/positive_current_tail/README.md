@@ -123,4 +123,4 @@ PYTHONPATH=src:. python scripts/joule_mj1_7d_rpt_pilot.py --post-rpt-m101 --mate
 
 22份新源码与39945四份侧车、batch19状态摘要已登记，旧tail/39681/39864合同与科学产物不改。完整开发/验证范围见[唯一准备记录](../native_error_test_readiness.json)。
 
-M101独立授权由`44df61c`冻结，唯一40090已COMPLETED/0:0、849秒，六步/六映射通过、0RPT/0M102，预算关闭。[40090唯一报告](40090/README.md)保留来源、原门和warning限制。后续M102–M200/99圈后进入完整RPT200/38批144步，已绑定40090结束态/boundary/handoff及原生LAM，不从RPT100参数锚点重置；用户call_ee21206f9a1440ca8514bd09aee40f4d已批准一次独立c9/4CPU/24h/no-requeue预算，当前准备唯一提交；首次失败停止、0M201/训练，不复用旧预算。
+M101独立授权由`44df61c`冻结，唯一40090已COMPLETED/0:0、849秒，六步/六映射通过、0RPT/0M102，预算关闭。[40090唯一报告](40090/README.md)保留来源、原门和warning限制。后续M102–M200/99圈后进入完整RPT200/38批144步，已绑定40090结束态/boundary/handoff及原生LAM，不从RPT100参数锚点重置；用户call_ee21206f9a1440ca8514bd09aee40f4d已批准一次独立c9/4CPU/24h/no-requeue预算，已唯一提交40113并在c9运行；首次失败停止、0M201/训练，不复用旧预算。

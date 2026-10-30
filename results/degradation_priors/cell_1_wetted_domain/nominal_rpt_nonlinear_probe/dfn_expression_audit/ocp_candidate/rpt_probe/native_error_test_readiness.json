@@ -4406,7 +4406,7 @@
     }
   },
   "material_to_rpt200_preparation": {
-    "status": "independent99M_RPT200_execution_authorized_not_yet_submitted",
+    "status": "material99M_RPT20040113_running",
     "method_authorization": {
       "source": "Explicit user approval call_1e8e4f0adad0465c9b3d92daa83c8491, 2026-10-30 Asia/Shanghai",
       "scope": "Develop the material-volume-porosity candidate M101 continuation and bounded M102-M200/RPT200 source chain using the completed 39945 material tail. Preserve the existing prior, parameter anchor, hidden state, OCP, public IDAKLU36 options, component atol and physical gates; keep production defaults disabled. Add only explicit CLI routing, source qualification, metadata identity and fake regressions. No real pickle deserialization, actual DFN construction/evaluation, IC/integration, compilation or training. Numerical execution requires separate authorization; do not reuse the 39945 tail budget or legacy 39681 M101 output."
@@ -4505,6 +4505,14 @@
       "native_state_deserialized": false,
       "DFN_or_solver_calls": 0,
       "config_sha256": "536a2239058f9d26a43d7b36fa0aef3a1b4bf1b01bbfa71d8c30e0247b279855"
+    },
+    "submission": {
+      "slurm_job_id": "40113",
+      "execution_commit": "b110d81",
+      "execution_config_sha256": "536a2239058f9d26a43d7b36fa0aef3a1b4bf1b01bbfa71d8c30e0247b279855",
+      "output_dir": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113",
+      "budget_closed": false,
+      "last_observed_state": "RUNNING on c9"
     }
   }
 }
