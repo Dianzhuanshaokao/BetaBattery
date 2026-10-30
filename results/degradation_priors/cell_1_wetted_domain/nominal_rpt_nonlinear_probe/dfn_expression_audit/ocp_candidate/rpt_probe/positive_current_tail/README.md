@@ -122,3 +122,5 @@ PYTHONPATH=src:. python scripts/joule_mj1_7d_rpt_pilot.py --post-rpt-m101 --mate
 对应Slurm第三参数为`material_post_rpt_m101`；后续`--to-rpt200 --material-porosity`/`material_to_rpt200`须先绑定新material M101接受态。开发阶段两入口已核验在未批准时拒绝；用户随后批准一次独立c9/4CPU/24h/no-requeue、M101六步/0RPT/0M102验证，首次失败停止，不复用旧预算；to-RPT200仍关闭、pending_m101_execution。
 
 22份新源码与39945四份侧车、batch19状态摘要已登记，旧tail/39681/39864合同与科学产物不改。完整开发/验证范围见[唯一准备记录](../native_error_test_readiness.json)。
+
+M101独立授权已由`44df61c`冻结并唯一提交40090；当前已在c9启动，结果待核。保留同模型、1M/6步/0RPT/0M102范围，其他历史预算与to-RPT200执行门保持关闭。
