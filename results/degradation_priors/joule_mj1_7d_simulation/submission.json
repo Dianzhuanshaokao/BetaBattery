@@ -138,5 +138,43 @@
       "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/completed_candidates_observations.png",
       "sha256": "eaa9330723f1600707a377fdbc40f1359d0971fd805f475db61bd205074719e0"
     }
+  },
+  "completed_candidate_wall_interval_proxies": {
+    "rows": [
+      {
+        "candidate_id": 0,
+        "role": "feasibility_seed",
+        "claim_mtime_unix_s": 1793531104.8288367,
+        "terminal_mtime_unix_s": 1793534046.9175181,
+        "publication_interval_seconds": 2942.088681459427,
+        "actual_cpu_seconds": null
+      },
+      {
+        "candidate_id": 1,
+        "role": "explicit_prior_draw",
+        "claim_mtime_unix_s": 1793534046.9845176,
+        "terminal_mtime_unix_s": 1793537630.460423,
+        "publication_interval_seconds": 3583.475905418396,
+        "actual_cpu_seconds": null
+      },
+      {
+        "candidate_id": 2,
+        "role": "explicit_prior_draw",
+        "claim_mtime_unix_s": 1793537632.6624038,
+        "terminal_mtime_unix_s": 1793541605.73001,
+        "publication_interval_seconds": 3973.0676062107086,
+        "actual_cpu_seconds": null
+      },
+      {
+        "candidate_id": 3,
+        "role": "explicit_prior_draw",
+        "claim_mtime_unix_s": 1793541606.0690072,
+        "terminal_mtime_unix_s": 1793545637.2130754,
+        "publication_interval_seconds": 4031.1440682411194,
+        "actual_cpu_seconds": null
+      }
+    ],
+    "interval_semantics": "filesystem terminal mtime minus claim mtime; includes parameter/model setup, solve, prediction and I/O; not pure DFN or actual CPU usage",
+    "scope": "completed candidates0-3 only; no extrapolated training-cost guarantee"
   }
 }
