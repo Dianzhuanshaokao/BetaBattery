@@ -760,7 +760,7 @@ class JouleMj1SevenDForward:
                 step = self.pybamm.step.c_rate(
                     -c_rate if direction == "charge" else c_rate,
                     duration=self.max_step_duration,
-                    termination=f"{float(spec['until_voltage_v']):g} V",
+                    termination=f"{float(spec['until_voltage_v'])!r} V",
                     description=phase,
                     tags=[phase],
                     direction=direction,

@@ -75,6 +75,41 @@ def test_pybamm_adapter_preserves_charge_discharge_sign_and_parses_one_cycle():
     assert len(pybamm.Experiment([tuple(steps)]).steps) == 6
 
 
+@pytest.mark.parametrize("source_voltage_v", [3.900004, 3.912345])
+def test_pybamm_cycle_builder_round_trips_source_voltage_cutoffs(monkeypatch, source_voltage_v):
+    from types import SimpleNamespace
+    import sys
+
+    calls = []
+
+    def c_rate(value, **kwargs):
+        calls.append(("CC", value, kwargs))
+        return SimpleNamespace(value=value, **kwargs)
+
+    def voltage(value, **kwargs):
+        calls.append(("CV", value, kwargs))
+        return SimpleNamespace(value=value, **kwargs)
+
+    monkeypatch.setitem(
+        sys.modules,
+        "pybamm",
+        SimpleNamespace(step=SimpleNamespace(c_rate=c_rate, voltage=voltage)),
+    )
+    specs = cycle_step_list("D")
+    specs[0]["until_voltage_v"] = source_voltage_v
+    monkeypatch.setattr(protocol, "cycle_step_list", lambda _code: specs)
+
+    steps = pybamm_cycle_steps("D", max_step_duration="48 hours")
+
+    assert len(steps) == 6
+    assert [call[0] for call in calls] == ["CC", "CV", "CC", "CV", "CC", "CV"]
+    assert [step.value for step in steps] == [-2.0, 3.9, -0.5, 4.2, 1.0, 2.5]
+    assert [step.duration for step in steps] == ["48 hours"] * 6
+    assert steps[0].termination == f"{source_voltage_v!r} V"
+    assert float(steps[0].termination.removesuffix(" V")) == source_voltage_v
+    assert steps[2].termination == "4.2 V"
+
+
 def _fresh_reference():
     return {
         "cell_id": 1,

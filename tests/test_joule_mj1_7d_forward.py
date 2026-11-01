@@ -417,6 +417,30 @@ def test_make_steps_accepts_the_nominal_protocol_batch_shape():
     assert steps[3].duration == "1200 seconds"
 
 
+@pytest.mark.parametrize("source_voltage_v", [3.900004, 3.912345])
+def test_make_steps_preserves_source_voltage_cutoff_precision(source_voltage_v):
+    from degradation.joule_mj1_protocol import cycle_step_list
+
+    runner, _ = _runner(lambda **kwargs: None)
+    runner.max_step_duration = "48 hours"
+    runner.pybamm.step = SimpleNamespace(
+        rest=_step_builder,
+        c_rate=lambda value, **kwargs: _step_builder(value=value, **kwargs),
+        voltage=lambda value, **kwargs: _step_builder(value=value, **kwargs),
+    )
+    specs = cycle_step_list("D")
+    specs[0]["until_voltage_v"] = source_voltage_v
+
+    steps = runner._make_steps(specs)
+
+    assert [step.description for step in steps] == [spec["phase"] for spec in specs]
+    assert [step.value for step in steps] == [-2.0, 3.9, -0.5, 4.2, 1.0, 2.5]
+    assert [step.duration for step in steps] == ["48 hours"] * 6
+    assert steps[0].termination == f"{source_voltage_v!r} V"
+    assert float(steps[0].termination.removesuffix(" V")) == source_voltage_v
+    assert steps[2].termination == "4.2 V"
+
+
 @pytest.mark.parametrize("changes", [
     {"termination_kind": "event", "duration_s": 10},
     {"termination_kind": "duration", "duration_s": 0},

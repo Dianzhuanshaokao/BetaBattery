@@ -391,7 +391,7 @@ def pybamm_cycle_steps(protocol_code: str, *, max_step_duration: str = "24 hours
                 pybamm.step.c_rate(
                     current,
                     duration=max_step_duration,
-                    termination=f"{spec['until_voltage_v']:g} V",
+                    termination=f"{float(spec['until_voltage_v'])!r} V",
                 )
             )
         else:
