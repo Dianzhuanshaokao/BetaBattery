@@ -204,6 +204,9 @@ def test_each_phi_reassembles_candidate_and_runs_from_the_fresh_rpt100_anchor(mo
         assert result["comparison"] is comparison
         assert result["candidate_identity"]["mechanistic_state"]["initial_electrolyte_concentration_mol_m3"] == 1200.0
         assert result["candidate_identity"]["reservoir_state"]["jelly_roll_lithium_mol"] == .004994568
+        assert result["candidate_identity"]["plating_state_scale_mol_m3"] == 1e-5
+        assert result["candidate_identity"]["function_hypotheses"][
+            "Negative electrode volume change"]["source_reference"] == "fixed test source"
 
 
 @pytest.mark.parametrize(

@@ -178,6 +178,15 @@ def simulate_cell_1_7d_candidate(
             "mechanistic_state": asdict(mechanistic_state),
             "reservoir_state": asdict(reservoir_state),
             "initial_boundary": asdict(initial_boundary),
+            "plating_state_scale_mol_m3": float(plating_state_scale_mol_m3),
+            "function_hypotheses": {
+                name: {
+                    "source_reference": item.source_reference,
+                    "status": item.status,
+                    "rationale": item.rationale,
+                }
+                for name, item in function_overrides.items()
+            },
             "positive_current_candidate": True,
             "material_volume_porosity_candidate": True,
             "negative_jtot_atol_a_m2": _REGISTERED_NEGATIVE_JTOT_ATOL_A_M2,
