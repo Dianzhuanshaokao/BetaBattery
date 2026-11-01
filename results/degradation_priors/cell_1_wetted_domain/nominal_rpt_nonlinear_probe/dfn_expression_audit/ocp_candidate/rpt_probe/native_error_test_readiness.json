@@ -4688,5 +4688,29 @@
     "comparison_and_trajectory_combined_prior_check": 143,
     "new_DFN_or_solver_calls": 0,
     "status": "experimental_single_candidate_adapter;bounded multi-candidate CLI being prepared,no new execution/training authorization"
+  },
+  "fixed_condition_7d_candidate_production": {
+    "status": "code_ready_execution_not_approved",
+    "method_authorization": "call_16f310a18bfd4400b0d5c2072b5068b8",
+    "authority": "configs/joule_mj1_7d_simulation.json",
+    "authority_sha256": "b7eaa3355ee84d87fceb2a83c5cdcb1034a23e5473411257236c7b8d25d0c770",
+    "cli": "scripts/joule_mj1_7d_simulate.py",
+    "slurm": "slurm/joule_mj1_7d_simulate.sbatch",
+    "source_sha_count": 28,
+    "inherited_json_sha_count": 7,
+    "proposed_candidates": 8,
+    "candidate_design_and_budget_approved": false,
+    "execution_approved": false,
+    "cli_tests_passed": 10,
+    "adapter_tests_passed": 5,
+    "documentation_tests_passed": 3,
+    "syntax_checks_passed": true,
+    "shell_syntax_passed": true,
+    "actual_closed_cli_refused_before_pybamm_import_or_output": true,
+    "actual_new_model_construction": 0,
+    "actual_solver_construction": 0,
+    "actual_ic_or_integration": 0,
+    "training": 0,
+    "retention": "Formal source/config/test files retained; no run output created; all historical state/NPZ evidence retained. User root compression drafts remain unstaged."
   }
 }

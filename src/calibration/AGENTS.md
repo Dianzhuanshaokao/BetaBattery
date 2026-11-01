@@ -64,3 +64,5 @@ VITO 的 1C 模型、raw-flow BOL、masked likelihood、exposure 及 DVA 的**�
 7D先验适配的独立组件检查：`PYTHONPATH=src:. python -m pytest tests/test_joule_mj1_7d_prior.py -q`，仅数学/接口，不生成DFN训练集或训练posterior。
 
 DFN耗时计算只经CPUcompute；结束预算不自动重跑。新增联合采样应测试顺序/分布/几何/OCV域/可复现性与解码，不能只测shape。命名、状态、及时清理继承根AGENTS，不积累重复CLI或一次性审查测试。
+
+固定条件候选的有界生产入口为`scripts/joule_mj1_7d_simulate.py`，唯一合同`configs/joule_mj1_7d_simulation.json`；所列8候选为尚未获准执行的提案。复用现有单候选adapter、轨迹循环及接受态/NPZ writer；合同快照、逐候选claim/终态、raw容量/R/mask与失败原始诊断独立保存。单候选失败不重试或补抽，储存/全局配置异常停止整作业；这些执行策略需随新预算确认。10项CLI替身/静态检查、5项adapter检查与3项文档检查通过，28源码/7继承JSON绑定及实际关闭CLI拒绝核验通过，0新实际模型/IC/积分/训练；不新增7D网络或likelihood。
