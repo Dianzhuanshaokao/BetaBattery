@@ -96,7 +96,10 @@ def _last_state(solution: Any) -> Any:
     return getattr(solution, "last_state", solution)
 
 
-def _rpt_is_complete(result: Mapping[str, Any], rpt_cycle: int, reference_id: str) -> bool:
+def _rpt_is_complete(
+    result: Mapping[str, Any], rpt_cycle: int, reference_id: str,
+    *, material_volume_porosity_candidate: bool = False,
+) -> bool:
     batches, steps = (20, 74) if rpt_cycle == 100 else (38, 144)
     provenance = result.get("continuation_state_provenance")
     expected_next = rpt_cycle + 1 if rpt_cycle < 500 else None
@@ -135,6 +138,13 @@ def _rpt_is_complete(result: Mapping[str, Any], rpt_cycle: int, reference_id: st
         and isinstance(provenance.get("source"), str)
         and bool(provenance["source"].strip())
         and result.get("source_matched") is False
+        and (
+            not material_volume_porosity_candidate
+            or (
+                _material_candidate_identity_matches(result, True)
+                and _material_candidate_identity_matches(provenance, True)
+            )
+        )
     )
 
 
@@ -317,31 +327,33 @@ def _bounded_m_cycle_is_accepted(
     )
 
 
-def _rpt200_is_complete_with_component_atol(
-    result: Mapping[str, Any], reference: Mapping[str, Any],
+def _rpt_is_complete_with_component_atol(
+    result: Mapping[str, Any], rpt_cycle: int, reference: Mapping[str, Any],
     material_volume_porosity_candidate: bool = False,
+    component_atol_a_m2: float = _NEGATIVE_JTOT_ATOL_A_M2,
 ) -> bool:
     reference_id = reference.get("reference_id")
     if not isinstance(reference_id, str) or not reference_id:
         return False
-    if not _rpt_is_complete(result, 200, reference_id):
-        return False
-    completion_provenance = result.get("continuation_state_provenance")
-    if material_volume_porosity_candidate and (
-        not _material_candidate_identity_matches(result, True)
-        or not _material_candidate_identity_matches(completion_provenance, True)
+    if not _rpt_is_complete(
+        result, rpt_cycle, reference_id,
+        material_volume_porosity_candidate=material_volume_porosity_candidate,
     ):
         return False
-    plan = nominal_rpt_batch_plan(200, reference)
+    plan = nominal_rpt_batch_plan(
+        rpt_cycle, reference, anchor_at_0p1c_discharge=rpt_cycle == 100,
+    )
     expected_batches = plan.get("batches")
     attempts = result.get("batches")
+    expected_count = plan.get("batch_count")
+    expected_step_count = plan.get("step_count")
     if (
-        plan.get("batch_count") != 38
-        or plan.get("step_count") != 144
+        not isinstance(expected_count, int)
+        or not isinstance(expected_step_count, int)
         or not isinstance(expected_batches, list)
         or not isinstance(attempts, list)
-        or len(expected_batches) != 38
-        or len(attempts) != 38
+        or len(expected_batches) != expected_count
+        or len(attempts) != expected_count
     ):
         return False
     all_audits: list[Mapping[str, Any]] = []
@@ -356,7 +368,8 @@ def _rpt200_is_complete_with_component_atol(
         if material_volume_porosity_candidate:
             forward = attempt.get("forward")
             if (
-                not _material_candidate_identity_matches(forward, True)
+                not isinstance(forward, Mapping)
+                or not _material_candidate_identity_matches(forward, True)
                 or not _material_candidate_identity_matches(
                     forward.get("continuation_state_provenance"), True,
                 )
@@ -364,16 +377,27 @@ def _rpt200_is_complete_with_component_atol(
                 return False
         audit = attempt.get("negative_jtot_atol_audit")
         if not _component_atol_audit_matches_steps(
-            audit, expected["steps"], _NEGATIVE_JTOT_ATOL_A_M2,
+            audit, expected["steps"], component_atol_a_m2,
         ):
             return False
         all_audits.extend(audit)
     recorded_audits = result.get("negative_jtot_atol_audit")
     return (
-        len(all_audits) == 144
+        len(all_audits) == expected_step_count
         and isinstance(recorded_audits, list)
-        and len(recorded_audits) == 144
+        and len(recorded_audits) == expected_step_count
         and recorded_audits == all_audits
+    )
+
+
+def _rpt200_is_complete_with_component_atol(
+    result: Mapping[str, Any], reference: Mapping[str, Any],
+    material_volume_porosity_candidate: bool = False,
+) -> bool:
+    """Compatibility wrapper for the existing M200-to-RPT200 path."""
+    return _rpt_is_complete_with_component_atol(
+        result, 200, reference,
+        material_volume_porosity_candidate=material_volume_porosity_candidate,
     )
 
 
@@ -388,9 +412,9 @@ def _clear_bounded_continuation(result: dict[str, Any]) -> None:
 def run_cell_1_nominal_trajectory(
     *,
     reference: Mapping[str, Any],
-    starting_state_provenance: Mapping[str, Any],
-    boundary: AccessibleDomainBoundary,
-    mechanical_lam_increment_mol: float,
+    starting_state_provenance: Mapping[str, Any] | None = None,
+    boundary: AccessibleDomainBoundary | None = None,
+    mechanical_lam_increment_mol: float | None = None,
     full_parameter_values: Any,
     log10_7d_parameters: Sequence[float] | Mapping[str, float],
     solver_factory: Callable[[], Any],
@@ -402,15 +426,20 @@ def run_cell_1_nominal_trajectory(
     method_contract: Mapping[str, Any] | None = None,
     observed: Mapping[str, Any] | None = None,
     end_cycle: int = 500,
+    completed_rpt200_checkpoint: Any | None = None,
+    positive_current_candidate: bool = False,
+    material_volume_porosity_candidate: bool = False,
+    negative_jtot_atol_a_m2: float | None = None,
     on_accepted_step: Callable[[Mapping[str, Any], Any], None] | None = None,
     publish_progress: Callable[[Mapping[str, Any]], None] | None = None,
 ) -> dict[str, Any]:
-    """Run RPT100's conditional tail through one requested DMMMM endpoint.
+    """Run the RPT100 tail or the explicit post-RPT200 cell-1 segment.
 
     M cycles and RPTs use the existing physical entry points. Cell-1 stage
-    metadata determines where each full RPT follows its M block. The initial
-    11D/7D candidate, effective RPT100 hidden state, solver, mesh and balance
-    tolerances are supplied by the caller and remain fixed for this call.
+    metadata determines where each full RPT follows its M block. The caller
+    supplies one fixed 11D/7D candidate, hidden-state anchor, solver, mesh and
+    balance tolerances. A supplied RPT200 checkpoint is expected to have
+    passed a separate JSON-only source gate and starts only cycles 201–500.
 
     A failed RPT/M cycle stops the schedule. Its result contains accepted and
     rejected evidence only; a native continuation state is returned only when
@@ -419,32 +448,141 @@ def run_cell_1_nominal_trajectory(
     """
     if isinstance(end_cycle, bool) or not isinstance(end_cycle, int) or not 101 <= end_cycle <= 500:
         raise ValueError("end_cycle must be an integer from 101 through 500")
-    if not isinstance(starting_state_provenance, Mapping):
-        raise TypeError("explicit RPT100 effective-state provenance is required")
+    if type(positive_current_candidate) is not bool:
+        raise TypeError("positive_current_candidate must be a bool")
+    if type(material_volume_porosity_candidate) is not bool:
+        raise TypeError("material_volume_porosity_candidate must be a bool")
+    if material_volume_porosity_candidate and not positive_current_candidate:
+        raise ValueError("material-volume porosity requires the positive-current candidate")
+    if negative_jtot_atol_a_m2 is not None:
+        if (
+            isinstance(negative_jtot_atol_a_m2, bool)
+            or not isinstance(negative_jtot_atol_a_m2, Real)
+            or not math.isfinite(float(negative_jtot_atol_a_m2))
+            or float(negative_jtot_atol_a_m2) != _NEGATIVE_JTOT_ATOL_A_M2
+        ):
+            raise ValueError("negative_jtot_atol_a_m2 must be the registered 1e-10 candidate or None")
+        if not positive_current_candidate:
+            raise ValueError("negative jtot component atol requires the positive-current candidate")
     if full_parameter_values is None:
         raise TypeError("the caller must supply one fixed 11D/7D full parameter candidate")
     if not callable(solver_factory):
         raise TypeError("solver_factory must be callable")
-    if (isinstance(mechanical_lam_increment_mol, bool)
-            or not isinstance(mechanical_lam_increment_mol, Real)
-            or not math.isfinite(float(mechanical_lam_increment_mol))
-            or float(mechanical_lam_increment_mol) < 0):
-        raise ValueError("mechanical_lam_increment_mol must be finite and nonnegative")
     if on_accepted_step is not None and not callable(on_accepted_step):
         raise TypeError("on_accepted_step must be callable")
     if publish_progress is not None and not callable(publish_progress):
         raise TypeError("publish_progress must be callable")
+
+    resume_from_rpt200 = completed_rpt200_checkpoint is not None
+    if resume_from_rpt200:
+        if end_cycle != 500:
+            raise ValueError("an RPT200 checkpoint may only start the registered cycle-500 segment")
+        if not (
+            positive_current_candidate is True
+            and material_volume_porosity_candidate is True
+            and negative_jtot_atol_a_m2 == _NEGATIVE_JTOT_ATOL_A_M2
+        ):
+            raise ValueError(
+                "RPT200 continuation requires the matching material, positive-current and component-atol candidates"
+            )
+        provenance = getattr(completed_rpt200_checkpoint, "provenance", None)
+        source_metadata = getattr(completed_rpt200_checkpoint, "source_metadata", None)
+        if not isinstance(provenance, Mapping):
+            raise TypeError("RPT200 checkpoint must expose validated completion provenance")
+        expected_provenance = {
+            "cell_id": 1,
+            "completed_cycle": 200,
+            "rpt_cycle": 200,
+            "completed_event": "rpt200_two_mode_protocol_complete",
+            "full_rpt_protocol_complete": True,
+            "completed_mode_rates": [0.1, 0.5],
+            "next_m_cycle": 201,
+            "state_kind": PYBAMM_SOLUTION_STATE_KIND,
+            "protocol_code": PROTOCOL_CODE,
+            "reference_id": reference.get("reference_id") if isinstance(reference, Mapping) else None,
+            "source_matched": False,
+            "expected_step_count": 144,
+            "completed_step_count": 144,
+            "expected_batch_count": 38,
+            "completed_batch_count": 38,
+            "conditioned_prefix_not_simulated": False,
+            "scope": "full_nominal_rpt",
+            "material_volume_porosity_candidate": True,
+        }
+        if any(provenance.get(key) != value for key, value in expected_provenance.items()):
+            raise ValueError("checkpoint provenance is not a completed full RPT200 candidate state")
+        source = provenance.get("source")
+        if not isinstance(source, str) or not source.strip():
+            raise ValueError("RPT200 completion provenance must identify its source")
+        if (
+            not isinstance(source_metadata, Mapping)
+            or source_metadata.get("full_rpt_protocol_complete") is not True
+            or source_metadata.get("material_volume_porosity_candidate") is not True
+        ):
+            raise ValueError("RPT200 checkpoint source metadata must preserve completed material-candidate identity")
+        checkpoint_state = getattr(completed_rpt200_checkpoint, "native_state", None)
+        checkpoint_boundary = getattr(completed_rpt200_checkpoint, "boundary", None)
+        checkpoint_handoff = getattr(completed_rpt200_checkpoint, "handoff", None)
+        checkpoint_lam = getattr(completed_rpt200_checkpoint, "mechanical_lam_increment_mol", None)
+        if checkpoint_state is None or checkpoint_boundary is None or checkpoint_handoff is None:
+            raise TypeError("RPT200 checkpoint must expose its native state, boundary and handoff")
+        if (
+            isinstance(checkpoint_lam, bool)
+            or not isinstance(checkpoint_lam, Real)
+            or not math.isfinite(float(checkpoint_lam))
+            or float(checkpoint_lam) < 0
+        ):
+            raise ValueError("RPT200 checkpoint mechanical LAM increment must be finite and nonnegative")
+        if starting_state_provenance is not None and (
+            not isinstance(starting_state_provenance, Mapping)
+            or dict(starting_state_provenance) != dict(provenance)
+        ):
+            raise ValueError("explicit starting provenance differs from the accepted RPT200 checkpoint")
+        if boundary is not None and boundary != checkpoint_boundary:
+            raise ValueError("explicit starting boundary differs from the accepted RPT200 checkpoint")
+        if mechanical_lam_increment_mol is not None and (
+            isinstance(mechanical_lam_increment_mol, bool)
+            or not isinstance(mechanical_lam_increment_mol, Real)
+            or float(mechanical_lam_increment_mol) != float(checkpoint_lam)
+        ):
+            raise ValueError("explicit mechanical LAM increment differs from the accepted RPT200 checkpoint")
+        if not isinstance(reference, Mapping) or not isinstance(reference.get("reference_id"), str):
+            raise TypeError("the registered cell-1 RPT reference is required")
+        starting_state_provenance = provenance
+        boundary = checkpoint_boundary
+        mechanical_lam_increment_mol = float(checkpoint_lam)
+        starting_solution = checkpoint_state
+        starting_handoff = checkpoint_handoff
+        start_cycle = 201
+    else:
+        if not isinstance(starting_state_provenance, Mapping):
+            raise TypeError("explicit RPT100 effective-state provenance is required")
+        if boundary is None:
+            raise TypeError("an explicit accessible-domain boundary is required")
+        if (isinstance(mechanical_lam_increment_mol, bool)
+                or not isinstance(mechanical_lam_increment_mol, Real)
+                or not math.isfinite(float(mechanical_lam_increment_mol))
+                or float(mechanical_lam_increment_mol) < 0):
+            raise ValueError("mechanical_lam_increment_mol must be finite and nonnegative")
+        starting_solution = None
+        starting_handoff = None
+        start_cycle = 101
+
     seven_d = _freeze_log10_7d(log10_7d_parameters)
-    schedule = cell_1_stage_list(start_cycle=101, end_cycle=end_cycle)
+    schedule = cell_1_stage_list(start_cycle=start_cycle, end_cycle=end_cycle)
     if not schedule or any(block["protocol_code"] != "M" for block in schedule):
-        raise RuntimeError("cell-1 post-RPT100 schedule must contain nominal M cycles")
+        raise RuntimeError("cell-1 continuation schedule must contain nominal M cycles")
 
     result: dict[str, Any] = {
         "status": "running",
         "cell_id": 1,
         "protocol_code": PROTOCOL_CODE,
-        "start_event": RPT100_EFFECTIVE_FULL_CHARGE_EVENT,
+        "start_event": (
+            "rpt200_two_mode_protocol_complete"
+            if resume_from_rpt200 else RPT100_EFFECTIVE_FULL_CHARGE_EVENT
+        ),
         "starting_state_provenance": _public_value(starting_state_provenance),
+        "starting_completed_cycle": 200 if resume_from_rpt200 else 100,
         "end_cycle": end_cycle,
         "seven_d_log10_parameters": list(seven_d),
         "steps": [],
@@ -452,17 +590,26 @@ def run_cell_1_nominal_trajectory(
         "accepted_m_cycle_count": 0,
         "attempted_rpt_cycle_count": 0,
         "completed_rpt_cycle_count": 0,
-        "completed_through_cycle": None,
+        "completed_through_cycle": 200 if resume_from_rpt200 else None,
         "parameter_truth_available": False,
         "source_matched": False,
         "verdict_emitted": False,
         "model_time_semantics": "nominal_model_time_not_measured_source_time",
         "full_cell_1_trajectory_complete": False,
     }
-    boundary_now, handoff_now = boundary, None
+    if resume_from_rpt200:
+        result.update(
+            trajectory_scope="post_rpt200_segment",
+            conditioned_prefix_not_simulated=True,
+            positive_current_candidate=True,
+            material_volume_porosity_candidate=True,
+            negative_jtot_atol_a_m2=_NEGATIVE_JTOT_ATOL_A_M2,
+            base_atol=_BASE_ATOL,
+        )
+    boundary_now, handoff_now = boundary, starting_handoff
     lam_now = float(mechanical_lam_increment_mol)
     provenance_now = dict(starting_state_provenance)
-    state_now = None
+    state_now = _last_state(starting_solution) if resume_from_rpt200 else None
 
     def publish(event: Mapping[str, Any]) -> None:
         if publish_progress is not None:
@@ -502,7 +649,7 @@ def run_cell_1_nominal_trajectory(
 
         try:
             publish({"event": "rpt_started", "rpt_cycle": rpt_cycle, "anchor": anchor})
-            rpt = run_cell_1_nominal_rpt(
+            rpt_kwargs = dict(
                 rpt_cycle=rpt_cycle,
                 reference=reference,
                 starting_solution=None if anchor else state_now,
@@ -524,6 +671,13 @@ def run_cell_1_nominal_trajectory(
                 on_accepted_batch=accepted_batch,
                 publish_progress=batch_progress,
             )
+            if positive_current_candidate:
+                rpt_kwargs["positive_current_candidate"] = True
+            if material_volume_porosity_candidate:
+                rpt_kwargs["material_volume_porosity_candidate"] = True
+            if negative_jtot_atol_a_m2 is not None:
+                rpt_kwargs["negative_jtot_atol_a_m2"] = negative_jtot_atol_a_m2
+            rpt = run_cell_1_nominal_rpt(**rpt_kwargs)
         except Exception as exc:
             step["status"] = "execution_error"
             step["exception"] = f"{type(exc).__name__}: {exc}"
@@ -544,9 +698,17 @@ def run_cell_1_nominal_trajectory(
             return False
         step["record"] = _public_value(rpt)
         step["status"] = rpt.get("status", "missing_status")
-        step["accepted_for_continuation"] = _rpt_is_complete(
-            rpt, rpt_cycle, str(reference.get("reference_id", "")),
-        )
+        if negative_jtot_atol_a_m2 is not None:
+            step["accepted_for_continuation"] = _rpt_is_complete_with_component_atol(
+                rpt, rpt_cycle, reference,
+                material_volume_porosity_candidate=material_volume_porosity_candidate,
+                component_atol_a_m2=negative_jtot_atol_a_m2,
+            )
+        else:
+            step["accepted_for_continuation"] = _rpt_is_complete(
+                rpt, rpt_cycle, str(reference.get("reference_id", "")),
+                material_volume_porosity_candidate=material_volume_porosity_candidate,
+            )
         if not step["accepted_for_continuation"]:
             result["status"] = "stopped_at_rpt_failure"
             result["failure"] = {
@@ -569,11 +731,12 @@ def run_cell_1_nominal_trajectory(
         return True
 
     try:
-        # RPT100's already registered effective 0.1C discharge start is the
-        # conditional anchor; its unobserved preceding RPT prefix is not made up.
         with corrected_spatial_averages():
-            if not run_rpt(100, anchor=True):
-                return result
+            if not resume_from_rpt200:
+                # RPT100's effective 0.1C discharge start is the conditional
+                # anchor; its unobserved preceding prefix is not made up.
+                if not run_rpt(100, anchor=True):
+                    return result
 
             for block in schedule:
                 first, last = block["first_cycle"], block["last_cycle"]
@@ -591,7 +754,7 @@ def run_cell_1_nominal_trajectory(
                         def m_progress(payload):
                             publish({"event": "m_cycle_progress", "cycle_number": cycle_number, "payload": payload})
 
-                        runner = JouleMj1WettedDomainForward(
+                        runner_kwargs = dict(
                             full_parameter_values=full_parameter_values,
                             log10_7d_parameters=seven_d,
                             solver=solver_factory(),
@@ -602,6 +765,14 @@ def run_cell_1_nominal_trajectory(
                             var_pts=var_pts,
                             progress_callback=m_progress,
                         )
+                        if positive_current_candidate:
+                            runner_kwargs["positive_current_candidate"] = True
+                        if material_volume_porosity_candidate:
+                            runner_kwargs["material_volume_porosity_candidate"] = True
+                        if negative_jtot_atol_a_m2 is not None:
+                            runner_kwargs["negative_jtot_atol_a_m2"] = negative_jtot_atol_a_m2
+                            runner_kwargs["negative_jtot_atol_allow_cv"] = True
+                        runner = JouleMj1WettedDomainForward(**runner_kwargs)
                         coupled = runner.run_coupled_m_cycle(
                             cycle_number=cycle_number,
                             starting_solution=state_now,
@@ -610,11 +781,32 @@ def run_cell_1_nominal_trajectory(
                             mechanical_lam_increment_mol=lam_now,
                             ec_partial_molar_volume_m3_mol=ec_partial_molar_volume_m3_mol,
                         )
-                        step["record"] = _public_value(coupled)
+                        coupled_record = dict(coupled)
+                        if negative_jtot_atol_a_m2 is not None:
+                            audit = getattr(runner, "negative_jtot_atol_audit", None)
+                            coupled_record["negative_jtot_atol_audit"] = (
+                                list(audit) if isinstance(audit, list) else []
+                            )
+                        if material_volume_porosity_candidate:
+                            coupled_record["material_volume_porosity_candidate"] = True
+                        step["record"] = _public_value(coupled_record)
                         step["status"] = coupled.get("status", "missing_status")
-                        step["accepted_for_continuation"] = _m_cycle_is_accepted(
-                            coupled, cycle_number, amount_tolerance_mol,
-                        )
+                        if negative_jtot_atol_a_m2 is not None:
+                            step["accepted_for_continuation"] = _bounded_m_cycle_is_accepted(
+                                coupled_record,
+                                cycle_number,
+                                amount_tolerance_mol,
+                                volume_tolerance_m3,
+                                negative_jtot_atol_a_m2,
+                                material_volume_porosity_candidate,
+                            )
+                        else:
+                            step["accepted_for_continuation"] = _m_cycle_is_accepted(
+                                coupled_record,
+                                cycle_number,
+                                amount_tolerance_mol,
+                                material_volume_porosity_candidate=material_volume_porosity_candidate,
+                            )
                         if not step["accepted_for_continuation"]:
                             result["status"] = "stopped_at_m_cycle_failure"
                             result["failure"] = {
@@ -631,7 +823,7 @@ def run_cell_1_nominal_trajectory(
 
                         solved = coupled["forward"]
                         next_state = _last_state(solved["continuation_solution"])
-                        rebuild_record = dict(coupled)
+                        rebuild_record = dict(coupled_record)
                         if is_dataclass(rebuild_record.get("boundary_update")):
                             rebuild_record["boundary_update"] = asdict(rebuild_record["boundary_update"])
                         next_boundary, next_handoff = rebuild_boundary_and_handoff(rebuild_record)
@@ -642,7 +834,7 @@ def run_cell_1_nominal_trajectory(
                         provenance_now = dict(solved["continuation_state_provenance"])
                         result["accepted_m_cycle_count"] += 1
                         result["completed_through_cycle"] = cycle_number
-                        accepted_callback("m_cycle", cycle_number, coupled, solved)
+                        accepted_callback("m_cycle", cycle_number, coupled_record, solved)
                         publish({"event": "m_cycle_completed", "cycle_number": cycle_number})
                     except Exception as exc:
                         step["status"] = "execution_error"
@@ -671,7 +863,8 @@ def run_cell_1_nominal_trajectory(
 
         result["status"] = "completed"
         result["full_cell_1_trajectory_complete"] = (
-            end_cycle == 500
+            not resume_from_rpt200
+            and end_cycle == 500
             and result["completed_through_cycle"] == 500
             and result["steps"][-1].get("kind") == "rpt"
             and result["steps"][-1].get("rpt_cycle") == 500
