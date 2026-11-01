@@ -23,6 +23,7 @@ from degradation.joule_mj1_ageing_observation import (
 from degradation.joule_mj1_dryout_bridge import DryoutBoundary
 from degradation.joule_mj1_checkpoint import (
     load_accepted_m101_checkpoint, load_completed_rpt_checkpoint, load_coupled_checkpoint,
+    load_completed_rpt200_checkpoint, validate_completed_rpt200_checkpoint,
     validate_accepted_m101_checkpoint,
 )
 from degradation.joule_mj1_rpt import (
@@ -36,7 +37,9 @@ from degradation.joule_mj1_wetted_domain_forward import JouleMj1WettedDomainForw
 from degradation.joule_mj1_protocol import (
     cycle_step_list, nominal_rpt_batch_plan,
 )
-from degradation.joule_mj1_trajectory import run_cell_1_to_rpt200
+from degradation.joule_mj1_trajectory import (
+    run_cell_1_nominal_trajectory, run_cell_1_to_rpt200,
+)
 from scripts.joule_mj1_7d_pilot import _candidate, _record, _sha256
 from scripts.joule_mj1_7d_response import (
     _publish, _save_accepted_response_state,
@@ -94,6 +97,23 @@ TO_RPT200_SOURCE_CODE_FILES = M101_SOURCE_CODE_FILES | {
     "src/degradation/joule_mj1_trajectory.py",
 }
 TO_RPT200_ADAPTATION_SOURCE_FILES = M101_ADAPTATION_SOURCE_FILES | {
+    "src/degradation/joule_mj1_trajectory.py",
+}
+TO_RPT500_SOURCE_RUN = (
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/"
+    "dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113"
+)
+TO_RPT500_SOURCE_ARTIFACTS = {
+    "source_summary": "summary.json",
+    "source_manifest": "source_manifest.json",
+    "source_run_audit": "run_audit.json",
+    "source_terminal_audit": "terminal_audit.json",
+    "source_final_batch_artifact": "rpt200_batch_37.json",
+}
+TO_RPT500_REQUIRED_SOURCE_CODE = {
+    "scripts/joule_mj1_7d_rpt_pilot.py",
+    "slurm/joule_mj1_7d_rpt_pilot.sbatch",
+    "src/degradation/joule_mj1_checkpoint.py",
     "src/degradation/joule_mj1_trajectory.py",
 }
 RPT_VOLUME_CONTEXT_SOURCE_RUN = (
@@ -1162,6 +1182,333 @@ def _validate_material_porosity_to_rpt200_authority(contract, candidate, block):
                 or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest)
                 or _sha256(source) != digest):
             raise ValueError(f"material to-RPT200 source-code SHA differs: {relative}")
+
+
+def _load_material_porosity_to_rpt500_authority(path):
+    path = path.resolve()
+    if path != (PROJECT_ROOT / POSITIVE_CURRENT_TAIL_CONTRACT).resolve():
+        raise ValueError(
+            "material to-RPT500 --config must be the authoritative native-error-test contract"
+        )
+    contract = json.loads(path.read_text(encoding="utf-8"))
+    positive = contract.get("positive_current_candidate")
+    candidate = positive.get("material_porosity_candidate") if isinstance(positive, dict) else None
+    block = candidate.get("to_rpt500") if isinstance(candidate, dict) else None
+    if not isinstance(candidate, dict) or not isinstance(block, dict):
+        raise ValueError("registered material-porosity to-RPT500 contract is missing")
+    return contract, candidate, block
+
+
+def _validate_material_porosity_to_rpt500_authority(contract, candidate, block):
+    """Reject the closed budget before touching source artifacts or run inputs."""
+    if type(block.get("execution_approved")) is not bool:
+        raise ValueError("material to-RPT500 execution_approved must be boolean")
+    if block["execution_approved"] is not True:
+        raise ValueError(
+            "material to-RPT500 execution_approved requires a separate numerical authorization"
+        )
+    authorization = block.get("authorization")
+    if (not isinstance(authorization, dict)
+            or not isinstance(authorization.get("source"), str)
+            or not authorization["source"].strip()
+            or not isinstance(authorization.get("scope"), str)
+            or not authorization["scope"].strip()):
+        raise ValueError("material to-RPT500 requires a separate numerical authorization")
+    if block.get("budget_consumed") is not False:
+        raise ValueError("material to-RPT500 budget is consumed")
+    if (candidate.get("method_approved") is not True
+            or candidate.get("candidate_default_enabled") is not False
+            or block.get("method_approved") is not True):
+        raise ValueError("material to-RPT500 candidate/method identity differs")
+
+    expected_fields = {
+        "authorization", "base_atol", "budget_consumed", "conditioned_prefix_not_simulated",
+        "execution_approved", "first_m_cycle", "full_144_step_measured_replay",
+        "full_cell_1_trajectory_complete", "last_m_cycle", "material_volume_porosity_candidate",
+        "maximum_m501_attempts", "maximum_m_cycle_attempts", "maximum_m_cycle_number",
+        "maximum_m_step_attempts", "maximum_rpt_batch_attempts", "maximum_rpt_protocol_attempts",
+        "maximum_rpt_step_attempts", "method_approved", "method_authorization",
+        "negative_jtot_atol_a_m2", "parameter_bundle_sha256", "purpose", "resource_scope",
+        "rpt_cycles", "source_binding_status", "source_case", "source_closed_m101_contract_sha256",
+        "source_code_sha256", "source_execution_config_sha256", "source_final_batch_artifact",
+        "source_final_batch_artifact_sha256", "source_full_rpt_protocol_complete", "source_job_id",
+        "source_m101_contract_sha256", "source_manifest", "source_manifest_sha256", "source_matched",
+        "source_reference_id", "source_rpt200_batches", "source_rpt200_steps", "source_run",
+        "source_run_audit", "source_run_audit_sha256", "source_solver_recipe_sha256", "source_state",
+        "source_state_position", "source_state_sha256", "source_summary", "source_summary_sha256",
+        "source_tail_contract_sha256", "source_terminal_audit", "source_terminal_audit_sha256",
+        "source_to_rpt200_closed_contract_sha256", "source_to_rpt200_execution_contract_sha256",
+        "stop_on_first_failure",
+    }
+    if set(block) != expected_fields:
+        raise ValueError("material to-RPT500 contract has missing or unregistered fields")
+    method = block.get("method_authorization")
+    if (not isinstance(method, dict)
+            or not isinstance(method.get("source"), str)
+            or not method["source"].strip()
+            or not isinstance(method.get("scope"), str)
+            or not method["scope"].strip()):
+        raise ValueError("material to-RPT500 method authorization source or scope differs")
+
+    expected = {
+        "purpose": "cell_1_rpt200_to_rpt500_bounded_stage",
+        "source_binding_status": "verified_material_RPT200_source",
+        "source_job_id": "40113",
+        "source_run": TO_RPT500_SOURCE_RUN,
+        "source_case": "material_volume_porosity_candidate",
+        "material_volume_porosity_candidate": True,
+        "source_state_position": "completed_dfn_cycle_before_accepted_boundary_remap",
+        "source_reference_id": "cell_1_fresh_first_logged_voltage",
+        "source_full_rpt_protocol_complete": True,
+        "source_rpt200_batches": 38,
+        "source_rpt200_steps": 144,
+        "source_solver_recipe_sha256": "f291dcd0130d5d440a597765cd4ea09d38659edfac7ba138f897c258aa81d56c",
+        "first_m_cycle": 201,
+        "last_m_cycle": 500,
+        "maximum_m_cycle_attempts": 300,
+        "maximum_m_step_attempts": 1800,
+        "rpt_cycles": [300, 400, 500],
+        "maximum_rpt_protocol_attempts": 3,
+        "maximum_rpt_batch_attempts": 114,
+        "maximum_rpt_step_attempts": 432,
+        "maximum_m_cycle_number": 500,
+        "maximum_m501_attempts": 0,
+        "negative_jtot_atol_a_m2": 1e-10,
+        "base_atol": 1e-12,
+        "stop_on_first_failure": True,
+        "conditioned_prefix_not_simulated": True,
+        "full_144_step_measured_replay": False,
+        "source_matched": False,
+        "full_cell_1_trajectory_complete": False,
+        "resource_scope": {
+            "partition": "CPUcompute", "node": "c9", "cpus_per_task": 4,
+            "time_limit": "24:00:00", "requeue": False,
+        },
+    }
+    for key, value in expected.items():
+        actual = block.get(key)
+        if type(value) is bool:
+            differs = actual is not value
+        else:
+            differs = actual != value
+        if differs:
+            raise ValueError(f"material to-RPT500 fixed scope differs: {key}")
+
+    hashes = {
+        key: block.get(key)
+        for key in (
+            "source_to_rpt200_execution_contract_sha256", "source_to_rpt200_closed_contract_sha256",
+            "source_execution_config_sha256", "source_m101_contract_sha256",
+            "source_closed_m101_contract_sha256", "source_tail_contract_sha256",
+            "source_solver_recipe_sha256", "source_summary_sha256", "source_manifest_sha256",
+            "source_run_audit_sha256", "source_terminal_audit_sha256",
+            "source_final_batch_artifact_sha256", "source_state_sha256",
+        )
+    }
+    for key, digest in hashes.items():
+        if (not isinstance(digest, str) or len(digest) != 64
+                or any(character not in "0123456789abcdef" for character in digest)):
+            raise ValueError(f"material to-RPT500 source SHA is invalid: {key}")
+    if (block["source_to_rpt200_execution_contract_sha256"]
+            == block["source_to_rpt200_closed_contract_sha256"]
+            or block["source_m101_contract_sha256"]
+            == block["source_closed_m101_contract_sha256"]):
+        raise ValueError("to-RPT500 execution and closed canonical source hashes must stay distinct")
+
+    if (block.get("source_summary") != f"{TO_RPT500_SOURCE_RUN}/summary.json"
+            or block.get("source_manifest") != f"{TO_RPT500_SOURCE_RUN}/source_manifest.json"
+            or block.get("source_run_audit") != f"{TO_RPT500_SOURCE_RUN}/run_audit.json"
+            or block.get("source_terminal_audit") != f"{TO_RPT500_SOURCE_RUN}/terminal_audit.json"
+            or block.get("source_final_batch_artifact")
+                != f"{TO_RPT500_SOURCE_RUN}/rpt200_batch_37.json"
+            or block.get("source_state") != f"{TO_RPT500_SOURCE_RUN}/rpt200_batch_37_state.pkl"):
+        raise ValueError("material to-RPT500 source paths differ from the completed RPT200 endpoint")
+    bundle = block.get("parameter_bundle_sha256")
+    if (not isinstance(bundle, dict) or set(bundle) != {"posterior_sha256", "observation_sha256"}
+            or any(not isinstance(value, str) or len(value) != 64
+                   or any(character not in "0123456789abcdef" for character in value)
+                   for value in bundle.values())):
+        raise ValueError("material to-RPT500 parameter bundle hashes are invalid")
+
+    source_code = block.get("source_code_sha256")
+    if (not isinstance(source_code, dict)
+            or not TO_RPT500_REQUIRED_SOURCE_CODE.issubset(source_code)):
+        raise ValueError("material to-RPT500 source-code SHA manifest is incomplete")
+    for relative, digest in source_code.items():
+        source = (PROJECT_ROOT / relative).resolve()
+        if (not source.is_relative_to(PROJECT_ROOT) or not source.is_file()
+                or not isinstance(digest, str) or len(digest) != 64
+                or any(character not in "0123456789abcdef" for character in digest)
+                or _sha256(source) != digest):
+            raise ValueError(f"material to-RPT500 source-code SHA differs: {relative}")
+
+    material = contract.get("positive_current_candidate", {}).get("material_porosity_candidate", {})
+    completed_to_rpt200 = material.get("to_rpt200", {})
+    completed_budget = completed_to_rpt200.get("budget_consumed", {})
+    if (_canonical_json_sha256(material.get("m101_continuation", {}))
+            != block["source_closed_m101_contract_sha256"]
+            or _canonical_json_sha256(completed_to_rpt200)
+            != block["source_to_rpt200_closed_contract_sha256"]
+            or completed_to_rpt200.get("execution_approved") is not False
+            or not isinstance(completed_to_rpt200.get("authorization"), dict)
+            or completed_budget.get("slurm_job_id") != "40113"
+            or completed_budget.get("state") != "COMPLETED"
+            or completed_budget.get("exit_code") != "0:0"
+            or completed_budget.get("M_attempts") != 99
+            or completed_budget.get("M_accepted") != 99
+            or completed_budget.get("M_named_events") != 594
+            or completed_budget.get("rpt_protocol_attempts") != 1
+            or completed_budget.get("RPT_batch_attempts") != 38
+            or completed_budget.get("RPT_batches_accepted") != 38
+            or completed_budget.get("RPT_completed_named_steps") != 144
+            or completed_budget.get("RPT200_complete") is not True
+            or completed_budget.get("M201_attempts") != 0
+            or completed_budget.get("training") != 0
+            or completed_budget.get("budget_closed") is not True
+            or completed_budget.get("unused_budget_reusable") is not False):
+        raise ValueError("material to-RPT500 closed-source canonicals differ")
+
+
+def _read_material_to_rpt500_source_json(authority, key, run_path):
+    relative = authority.get(key)
+    if not isinstance(relative, str) or not relative:
+        raise ValueError(f"material to-RPT500 source is missing {key}")
+    path = (PROJECT_ROOT / relative).resolve()
+    if not path.is_relative_to(run_path):
+        raise ValueError(f"material to-RPT500 source path escapes the accepted run: {key}")
+    if _sha256(path) != authority.get(f"{key}_sha256"):
+        raise ValueError(f"material to-RPT500 source SHA differs: {key}")
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(payload, dict):
+        raise ValueError(f"material to-RPT500 source JSON must be an object: {key}")
+    return path, payload
+
+
+def _load_material_porosity_to_rpt500_source_metadata(authority, loaded, reference):
+    """Validate the complete accepted RPT200 JSON chain before native state loading."""
+    run_path = (PROJECT_ROOT / authority["source_run"]).resolve()
+    if not run_path.is_relative_to(PROJECT_ROOT) or not run_path.is_dir():
+        raise ValueError("material to-RPT500 source run is missing or outside the project")
+    artifacts = {
+        key: _read_material_to_rpt500_source_json(authority, key, run_path)[1]
+        for key in TO_RPT500_SOURCE_ARTIFACTS
+    }
+    summary = artifacts["source_summary"]
+    manifest = artifacts["source_manifest"]
+    run_audit = artifacts["source_run_audit"]
+    terminal = artifacts["source_terminal_audit"]
+    final_batch = artifacts["source_final_batch_artifact"]
+    solver_provenance = manifest.get("expected_solver_provenance")
+    identity = run_audit.get("execution_identity", {})
+    execution_result = run_audit.get("execution_result", {})
+    if (manifest.get("slurm_job_id") != authority["source_job_id"]
+            or manifest.get("config_sha256") != authority["source_execution_config_sha256"]
+            or manifest.get("to_rpt200_contract_sha256")
+                != authority["source_to_rpt200_execution_contract_sha256"]
+            or manifest.get("source_m101_contract_sha256")
+                != authority["source_m101_contract_sha256"]
+            or manifest.get("source_closed_m101_contract_sha256")
+                != authority["source_closed_m101_contract_sha256"]
+            or manifest.get("source_tail_contract_sha256") != authority["source_tail_contract_sha256"]
+            or manifest.get("solver_recipe_sha256") != authority["source_solver_recipe_sha256"]
+            or manifest.get("source_case") != "material_volume_porosity_candidate"
+            or manifest.get("material_volume_porosity_candidate") is not True
+            or summary.get("status") != "completed_to_rpt200"
+            or summary.get("material_volume_porosity_candidate") is not True
+            or summary.get("rpt200_full_protocol_complete") is not True
+            or summary.get("source_state_sha256")
+                != manifest.get("source_checkpoint_metadata", {}).get("source_state_sha256")
+            or summary.get("solver_provenance") != solver_provenance
+            or identity.get("job_id") != authority["source_job_id"]
+            or identity.get("config_sha256_execution_expected")
+                != authority["source_execution_config_sha256"]
+            or identity.get("to_rpt200_contract_sha256")
+                != authority["source_to_rpt200_execution_contract_sha256"]
+            or run_audit.get("job_id") != authority["source_job_id"]
+            or run_audit.get("status") != "completed_to_rpt200_technical_stage"
+            or run_audit.get("kind") != "post_completed_M101_to_RPT200_run_audit"
+            or execution_result.get("summary_status") != "completed_to_rpt200"
+            or execution_result.get("material_volume_porosity_candidate") is not True):
+        raise ValueError("40113 summary, manifest, and run audit do not identify the accepted material RPT200 source")
+    if (terminal.get("kind") != "material_M102_to_RPT200_terminal_audit"
+            or terminal.get("job_id") != authority["source_job_id"]
+            or terminal.get("execution_config_sha256")
+                != authority["source_execution_config_sha256"]
+            or terminal.get("execution_to_rpt200_contract_sha256")
+                != authority["source_to_rpt200_execution_contract_sha256"]
+            or terminal.get("closed_to_rpt200_contract_sha256")
+                != authority["source_to_rpt200_closed_contract_sha256"]
+            or terminal.get("budget_closed") is not True
+            or terminal.get("unused_budget_reusable") is not False
+            or terminal.get("slurm", {}).get("state") != "COMPLETED"
+            or terminal.get("slurm", {}).get("exit_code") != "0:0"
+            or terminal.get("slurm", {}).get("node") != "c9"
+            or terminal.get("slurm", {}).get("partition") != "CPUcompute"
+            or terminal.get("slurm", {}).get("allocated_cpus") != 4):
+        raise ValueError("40113 terminal audit does not establish a closed accepted CPUcompute run")
+    for filename, key in (
+        ("summary.json", "source_summary"),
+        ("source_manifest.json", "source_manifest"),
+        ("run_audit.json", "source_run_audit"),
+    ):
+        if terminal.get("sha256", {}).get(filename) != authority[f"{key}_sha256"]:
+            raise ValueError(f"40113 terminal audit SHA differs: {filename}")
+    artifact_record = final_batch.get("record")
+    final_state = final_batch.get("continuation_state")
+    relative_state = Path(authority["source_state"]).relative_to(Path(authority["source_run"])).as_posix()
+    if (final_batch.get("kind") != "accepted_rpt200_batch"
+            or final_batch.get("name") != "rpt200_batch_37"
+            or not isinstance(artifact_record, dict)
+            or artifact_record.get("rpt_cycle") != 200
+            or artifact_record.get("batch", {}).get("batch_index") != 37
+            or artifact_record.get("accepted_for_continuation") is not True
+            or not isinstance(final_state, dict)
+            or final_state.get("path") != relative_state
+            or final_state.get("sha256") != authority["source_state_sha256"]):
+        raise ValueError("40113 final RPT200 batch artifact does not bind the accepted batch-37 state")
+    if not isinstance(solver_provenance, dict) or solver_provenance != summary.get("solver_provenance"):
+        raise ValueError("40113 source IDAKLU provenance is missing or inconsistent")
+
+    validation = validate_completed_rpt200_checkpoint(
+        summary,
+        manifest,
+        amount_tolerance_mol=loaded["domain"]["amount_tolerance_mol"],
+        source_state_path=relative_state,
+        source_state_sha256=authority["source_state_sha256"],
+        expected_source_job_id=authority["source_job_id"],
+        expected_execution_config_sha256=authority["source_execution_config_sha256"],
+        expected_to_rpt200_contract_sha256=authority[
+            "source_to_rpt200_execution_contract_sha256"],
+        expected_m101_contract_sha256=authority["source_m101_contract_sha256"],
+        expected_closed_m101_contract_sha256=authority[
+            "source_closed_m101_contract_sha256"],
+        expected_source_tail_contract_sha256=authority["source_tail_contract_sha256"],
+        expected_solver_recipe_sha256=authority["source_solver_recipe_sha256"],
+        expected_solver_provenance=solver_provenance,
+        material_volume_porosity_candidate=True,
+        rpt_reference=reference,
+    )
+    return {
+        **artifacts,
+        "source_path": str(run_path),
+        "source_validation": "json_only_complete_material_rpt200_chain_passed",
+        "source_validation_record": validation,
+        "solver_provenance": solver_provenance,
+        "solver_recipe_sha256": authority["source_solver_recipe_sha256"],
+        "expected_execution_config_sha256": authority["source_execution_config_sha256"],
+        "posterior_sha256": manifest["parameter_bundle_sha256"]["posterior_sha256"],
+        "observation_sha256": manifest["parameter_bundle_sha256"]["observation_sha256"],
+        "final_batch_state_sha256": authority["source_state_sha256"],
+    }
+
+
+def _require_material_porosity_rpt500_job(authority):
+    _require_compute_job()
+    if os.getenv("SLURMD_NODENAME") != authority["resource_scope"]["node"]:
+        raise ValueError(
+            f"material to-RPT500 requires the registered CPUcompute node "
+            f"{authority['resource_scope']['node']}"
+        )
 
 
 def _write_post_rpt_m101_manifest(
@@ -2541,6 +2888,352 @@ def _run_to_rpt200(args, authority, loaded, source_metadata, checkpoint,
     return 0 if summary["status"] == "completed_to_rpt200" else 1
 
 
+def _run_material_porosity_to_rpt500(
+    args, authority, loaded, source_metadata, checkpoint,
+    candidate, template, bundle, reference, observed, versions,
+):
+    import pybamm
+
+    output = args.output_dir.resolve()
+    if output.exists() and any(path.name != "README.md" for path in output.iterdir()):
+        raise FileExistsError("to-RPT500 output already contains run artifacts")
+    output.mkdir(parents=True, exist_ok=True)
+    with (output / "execution_claim.json").open("x", encoding="utf-8") as handle:
+        json.dump({
+            "slurm_job_id": os.environ["SLURM_JOB_ID"],
+            "config_sha256": _sha256(args.config),
+            "to_rpt500_contract_sha256": _canonical_json_sha256(authority),
+            "source_to_rpt200_execution_contract_sha256": authority[
+                "source_to_rpt200_execution_contract_sha256"],
+            "source_to_rpt200_closed_contract_sha256": authority[
+                "source_to_rpt200_closed_contract_sha256"],
+            "source_final_batch_artifact_sha256": authority[
+                "source_final_batch_artifact_sha256"],
+        }, handle, allow_nan=False)
+    if not (output / "README.md").exists():
+        (output / "README.md").write_text(
+            "# RPT200 至 RPT500 条件续接\n\n"
+            "从完整通过 JSON 聚合门的 40113 RPT200 batch 37 接受态执行 M201–M500，"
+            "并完成 RPT300、RPT400、RPT500。该段不执行 M501；全 cell 轨迹保持未完成。\n",
+            encoding="utf-8",
+        )
+
+    summary_path = output / "summary.json"
+    summary = {
+        "purpose": authority["purpose"],
+        "mode": "to_rpt500",
+        "status": "initializing",
+        "source_run": authority["source_run"],
+        "source_job_id": authority["source_job_id"],
+        "source_state_sha256": authority["source_state_sha256"],
+        "source_final_batch_artifact": authority["source_final_batch_artifact"],
+        "source_final_batch_artifact_sha256": authority["source_final_batch_artifact_sha256"],
+        "source_to_rpt200_execution_contract_sha256": authority[
+            "source_to_rpt200_execution_contract_sha256"],
+        "source_to_rpt200_closed_contract_sha256": authority[
+            "source_to_rpt200_closed_contract_sha256"],
+        "source_validation": source_metadata["source_validation"],
+        "source_state_position": authority["source_state_position"],
+        "source_matched": False,
+        "parameter_truth_available": False,
+        "verdict_emitted": False,
+        "conditioned_prefix_not_simulated": True,
+        "full_rpt100_replay_complete": False,
+        "full_rpt200_replay_complete": False,
+        "rpt_cycles": list(authority["rpt_cycles"]),
+        "rpt_protocol_attempts": 0,
+        "rpt_batch_attempts": 0,
+        "rpt_step_attempts": 0,
+        "completed_rpt_step_count": 0,
+        "m_cycle_attempts": 0,
+        "accepted_m_cycle_count": 0,
+        "accepted_rpt_batch_count": 0,
+        "m201_first_cycle": authority["first_m_cycle"],
+        "m500_last_cycle": authority["last_m_cycle"],
+        "m501_attempts": 0,
+        "m501_execution_authorized": False,
+        "training": 0,
+        "full_144_step_measured_replay_complete": False,
+        "full_cell_1_trajectory_complete": False,
+        "negative_jtot_atol_a_m2": authority["negative_jtot_atol_a_m2"],
+        "base_atol": authority["base_atol"],
+        "negative_jtot_atol_audit": [],
+        "accepted_artifacts": [],
+        "solver_progress": None,
+        "solver_provenance": None,
+        "material_volume_porosity_candidate": True,
+        "source_case": "material_volume_porosity_candidate",
+    }
+    _publish(summary_path, summary)
+    _publish(output / "source_manifest.json", {
+        "stage": "before_first_m201_numerical_attempt",
+        "purpose": authority["purpose"],
+        "slurm_job_id": os.environ["SLURM_JOB_ID"],
+        "config_sha256": _sha256(args.config),
+        "to_rpt500_contract_sha256": _canonical_json_sha256(authority),
+        "method_authorization": authority["method_authorization"],
+        "execution_authorization": authority["authorization"],
+        "source_run": authority["source_run"],
+        "source_artifacts": {
+            key: {"path": authority[key], "sha256": authority[f"{key}_sha256"]}
+            for key in TO_RPT500_SOURCE_ARTIFACTS
+        },
+        "source_state": {
+            "path": authority["source_state"], "sha256": authority["source_state_sha256"],
+            "position": authority["source_state_position"],
+        },
+        "source_to_rpt200_execution_contract_sha256": authority[
+            "source_to_rpt200_execution_contract_sha256"],
+        "source_to_rpt200_closed_contract_sha256": authority[
+            "source_to_rpt200_closed_contract_sha256"],
+        "source_validation": source_metadata["source_validation"],
+        "source_rpt200_validation": source_metadata["source_validation_record"][
+            "source_metadata"],
+        "source_solver_recipe_sha256": source_metadata["solver_recipe_sha256"],
+        "source_solver_provenance": source_metadata["solver_provenance"],
+        "source_parameter_bundle_sha256": {
+            "posterior_sha256": source_metadata["posterior_sha256"],
+            "observation_sha256": source_metadata["observation_sha256"],
+        },
+        "parameter_bundle_sha256": {
+            key: bundle[key] for key in ("posterior_sha256", "observation_sha256")
+        },
+        "reference_id": reference.get("reference_id"),
+        "solver_runtime_versions": versions,
+        "runtime_sources_sha256": {
+            relative: _sha256(PROJECT_ROOT / relative)
+            for relative in sorted(authority["source_code_sha256"])
+        },
+        "scope": {
+            "first_m_cycle": authority["first_m_cycle"],
+            "last_m_cycle": authority["last_m_cycle"],
+            "maximum_m_cycle_attempts": authority["maximum_m_cycle_attempts"],
+            "maximum_m_step_attempts": authority["maximum_m_step_attempts"],
+            "rpt_cycles": authority["rpt_cycles"],
+            "maximum_rpt_protocol_attempts": authority["maximum_rpt_protocol_attempts"],
+            "maximum_rpt_batch_attempts": authority["maximum_rpt_batch_attempts"],
+            "maximum_rpt_step_attempts": authority["maximum_rpt_step_attempts"],
+            "m501_attempts": 0,
+            "training": 0,
+            "full_cell_1_trajectory_complete": False,
+        },
+    })
+    solver_state = {"provenance": None}
+    compacted_steps = {}
+    rpt_batch_attempts_by_cycle = {}
+    rpt_started_steps_by_cycle = {}
+    completed_rpt_steps_by_cycle = {}
+
+    def save_accepted(event, native_state):
+        kind = event.get("kind") if isinstance(event, dict) else None
+        record = event.get("record") if isinstance(event, dict) else None
+        if kind == "m_cycle":
+            cycle = event.get("cycle")
+            if type(cycle) is not int or not isinstance(record, dict):
+                raise ValueError("accepted to-RPT500 M-cycle callback identity is invalid")
+            artifact_kind, name = "accepted_m_cycle", f"m_cycle_{cycle}"
+        elif kind == "rpt_batch":
+            batch = record.get("batch") if isinstance(record, dict) else None
+            cycle = event.get("cycle")
+            index = batch.get("batch_index") if isinstance(batch, dict) else None
+            if (type(cycle) is not int or type(index) is not int or not isinstance(record, dict)
+                    or cycle not in authority["rpt_cycles"]):
+                raise ValueError("accepted to-RPT500 RPT-batch callback identity is invalid")
+            artifact_kind, name = f"accepted_rpt{cycle}_batch", f"rpt{cycle}_batch_{index:02d}"
+        else:
+            return
+        forward = record.pop("forward", None)
+        if not isinstance(forward, dict):
+            raise ValueError("accepted to-RPT500 record has no compactable forward trajectory")
+        solved = {**forward, "continuation_solution": native_state}
+        artifact = _save_to_rpt200_acceptance(
+            output, artifact_kind, record, solved, name,
+        )
+        summary["accepted_artifacts"].append(artifact)
+        if kind == "m_cycle":
+            compacted_steps[("m_cycle", cycle)] = record
+            summary["accepted_m_cycle_count"] += 1
+        else:
+            compacted_steps[("rpt_batch", cycle, index)] = record
+            summary["accepted_rpt_batch_count"] += 1
+        _publish(summary_path, summary)
+
+    def progress(event):
+        if isinstance(event, dict):
+            name = event.get("event")
+            if name == "m_cycle_started":
+                cycle = event.get("cycle_number")
+                if type(cycle) is not int or not authority["first_m_cycle"] <= cycle <= authority[
+                        "last_m_cycle"]:
+                    raise ValueError("to-RPT500 M-cycle exceeded its registered cycle range")
+                summary["m_cycle_attempts"] = max(
+                    summary["m_cycle_attempts"], cycle - authority["first_m_cycle"] + 1,
+                )
+                if summary["m_cycle_attempts"] > authority["maximum_m_cycle_attempts"]:
+                    raise RuntimeError("to-RPT500 exceeded its M-cycle attempt limit")
+            elif name == "rpt_started":
+                cycle = event.get("rpt_cycle")
+                if cycle not in authority["rpt_cycles"]:
+                    raise ValueError("to-RPT500 attempted an unregistered RPT cycle")
+                summary["rpt_protocol_attempts"] += 1
+                if summary["rpt_protocol_attempts"] > authority["maximum_rpt_protocol_attempts"]:
+                    raise RuntimeError("to-RPT500 exceeded its RPT protocol attempt limit")
+            elif name == "rpt_progress":
+                payload = event.get("payload")
+                if isinstance(payload, dict):
+                    cycle = event.get("rpt_cycle")
+                    batches = payload.get("batches")
+                    if cycle in authority["rpt_cycles"] and isinstance(batches, list):
+                        rpt_batch_attempts_by_cycle[cycle] = max(
+                            rpt_batch_attempts_by_cycle.get(cycle, 0), len(batches),
+                        )
+                    solver_progress = payload.get("solver_progress")
+                    if (cycle in authority["rpt_cycles"]
+                            and isinstance(solver_progress, dict)
+                            and solver_progress.get("event") == "solver_step_started"):
+                        batch_index = solver_progress.get("batch_index")
+                        phase = solver_progress.get("phase")
+                        if (type(batch_index) is not int or not 0 <= batch_index < 38
+                                or not isinstance(phase, str) or not phase):
+                            raise ValueError("to-RPT500 step-start progress has no registered batch/phase identity")
+                        started = rpt_started_steps_by_cycle.setdefault(cycle, set())
+                        started.add((batch_index, phase))
+                    if cycle in authority["rpt_cycles"]:
+                        completed_rpt_steps_by_cycle[cycle] = max(
+                            completed_rpt_steps_by_cycle.get(cycle, 0),
+                            int(payload.get("completed_step_count", 0) or 0),
+                        )
+                    summary["rpt_batch_attempts"] = sum(rpt_batch_attempts_by_cycle.values())
+                    summary["rpt_step_attempts"] = sum(
+                        len(started) for started in rpt_started_steps_by_cycle.values())
+                    summary["completed_rpt_step_count"] = sum(
+                        completed_rpt_steps_by_cycle.values())
+                    summary["negative_jtot_atol_audit"] = list(
+                        payload.get("negative_jtot_atol_audit", [])
+                    )
+                    if summary["rpt_batch_attempts"] > authority["maximum_rpt_batch_attempts"]:
+                        raise RuntimeError("to-RPT500 exceeded its RPT batch attempt limit")
+                    if summary["completed_rpt_step_count"] > authority["maximum_rpt_step_attempts"]:
+                        raise RuntimeError("to-RPT500 exceeded its RPT step limit")
+                    if summary["rpt_step_attempts"] > authority["maximum_rpt_step_attempts"]:
+                        raise RuntimeError("to-RPT500 exceeded its RPT step-start limit")
+            progress_record = {
+                key: value for key, value in event.items() if key != "payload"
+            }
+            if "payload" in event:
+                progress_record["payload"] = _to_rpt200_json_value(event["payload"])
+            summary["solver_progress"] = _to_rpt200_json_value(progress_record)
+        _publish(summary_path, summary)
+
+    try:
+        def solver_factory():
+            from scripts.joule_mj1_7d_rpt_diagnostic import _make_solver
+
+            solver, provenance = _make_solver(
+                pybamm, loaded["derivative_context"], loaded["base"], versions=versions,
+            )
+            expected = source_metadata["solver_provenance"]
+            if json.dumps(provenance, sort_keys=True, allow_nan=False) != json.dumps(
+                    expected, sort_keys=True, allow_nan=False):
+                raise ValueError("to-RPT500 public IDAKLU provenance differs from accepted RPT200")
+            if solver_state["provenance"] is None:
+                solver_state["provenance"] = provenance
+                summary["solver_provenance"] = provenance
+                _publish(summary_path, summary)
+            elif json.dumps(provenance, sort_keys=True, allow_nan=False) != json.dumps(
+                    solver_state["provenance"], sort_keys=True, allow_nan=False):
+                raise ValueError("to-RPT500 IDAKLU provenance changed during the bounded segment")
+            return solver
+
+        summary["status"] = "post_rpt200_segment_running"
+        _publish(summary_path, summary)
+        result = run_cell_1_nominal_trajectory(
+            reference=reference,
+            full_parameter_values=candidate.parameter_values,
+            log10_7d_parameters=loaded["base"]["seven_d_log10"],
+            solver_factory=solver_factory,
+            max_step_duration=template.max_step_duration,
+            var_pts=template.var_pts,
+            amount_tolerance_mol=loaded["domain"]["amount_tolerance_mol"],
+            volume_tolerance_m3=loaded["domain"]["volume_tolerance_m3"],
+            ec_partial_molar_volume_m3_mol=loaded["domain"][
+                "ec_partial_molar_volume_m3_mol"],
+            method_contract=loaded["method"],
+            observed=observed,
+            end_cycle=authority["last_m_cycle"],
+            completed_rpt200_checkpoint=checkpoint,
+            positive_current_candidate=True,
+            material_volume_porosity_candidate=True,
+            negative_jtot_atol_a_m2=authority["negative_jtot_atol_a_m2"],
+            on_accepted_step=save_accepted,
+            publish_progress=progress,
+        )
+        for step in result.get("steps", []):
+            if step.get("kind") == "m_cycle":
+                key = ("m_cycle", step.get("cycle_number"))
+                if key in compacted_steps:
+                    step["record"] = compacted_steps[key]
+            elif step.get("kind") == "rpt" and isinstance(step.get("record"), dict):
+                rpt_record = step["record"]
+                cycle = step.get("rpt_cycle")
+                batches = rpt_record.get("batches")
+                if isinstance(batches, list):
+                    rpt_record["batches"] = [
+                        compacted_steps.get(("rpt_batch", cycle,
+                            batch.get("batch", {}).get("batch_index")), batch)
+                        if isinstance(batch, dict) else batch
+                        for batch in batches
+                    ]
+                capacity = rpt_record.get("capacity_observation_record")
+                if isinstance(capacity, dict):
+                    capacity_index = capacity.get("batch", {}).get("batch_index")
+                    rpt_record["capacity_observation_record"] = compacted_steps.get(
+                        ("rpt_batch", cycle, capacity_index), capacity,
+                    )
+        public_result = _to_rpt200_json_value(result)
+        summary["trajectory_result"] = public_result
+        summary["solver_progress"] = None
+        summary["status"] = (
+            "completed_post_rpt200_segment" if result.get("status") == "completed"
+            else result.get("status") or "stopped_before_rpt500"
+        )
+        summary["rpt_protocol_attempts"] = result.get(
+            "attempted_rpt_cycle_count", summary["rpt_protocol_attempts"])
+        summary["rpt_batch_attempts"] = sum(rpt_batch_attempts_by_cycle.values())
+        summary["rpt_step_attempts"] = sum(
+            len(started) for started in rpt_started_steps_by_cycle.values())
+        summary["completed_rpt_step_count"] = sum(completed_rpt_steps_by_cycle.values())
+        summary["m_cycle_attempts"] = result.get(
+            "attempted_m_cycle_count", summary["m_cycle_attempts"])
+        summary["accepted_m_cycle_count"] = result.get(
+            "accepted_m_cycle_count", summary["accepted_m_cycle_count"])
+        completed_rpts = {
+            step.get("rpt_cycle") for step in result.get("steps", [])
+            if step.get("kind") == "rpt" and step.get("accepted_for_continuation") is True
+        }
+        summary["completed_rpt_cycles"] = sorted(completed_rpts)
+        summary["m501_attempts"] = 0
+        summary["full_cell_1_trajectory_complete"] = False
+        summary["post_rpt200_segment_complete"] = (
+            summary["status"] == "completed_post_rpt200_segment"
+            and result.get("completed_through_cycle") == authority["last_m_cycle"]
+            and completed_rpts == set(authority["rpt_cycles"])
+            and summary["m_cycle_attempts"] == authority["maximum_m_cycle_attempts"]
+            and summary["accepted_m_cycle_count"] == authority["maximum_m_cycle_attempts"]
+            and summary["rpt_batch_attempts"] == authority["maximum_rpt_batch_attempts"]
+            and summary["completed_rpt_step_count"] == authority["maximum_rpt_step_attempts"]
+        )
+    except Exception as exc:
+        summary.update(
+            status="execution_error",
+            failure_message=f"{type(exc).__name__}: {exc}",
+            failure_traceback=traceback.format_exc(),
+            solver_progress=None,
+        )
+    _publish(summary_path, summary)
+    return 0 if summary.get("post_rpt200_segment_complete") is True else 1
+
+
 def _require_material_porosity_graph_audit_job():
     if (not os.getenv("SLURM_JOB_ID", "").isdigit()
             or os.getenv("SLURM_JOB_PARTITION") != "CPUcompute"
@@ -3815,6 +4508,8 @@ def main(argv=None):
                         help="continue one M101 cycle from the separately contracted completed RPT100 tail")
     mode_group.add_argument("--to-rpt200", action="store_true",
                         help="continue accepted M101 through M200 and one complete RPT200")
+    mode_group.add_argument("--to-rpt500", action="store_true",
+                        help="continue the accepted material-porosity RPT200 state through M500/RPT500")
     mode_group.add_argument("--rpt-volume-context", action="store_true",
                         help="observe read-only volume diagnostics for RPT200 batch 18")
     mode_group.add_argument("--material-porosity-graph-audit", action="store_true",
@@ -3824,10 +4519,13 @@ def main(argv=None):
     mode_group.add_argument("--material-porosity-tail", action="store_true",
                         help="run the independently contracted material-porosity 20-batch RPT100 tail")
     parser.add_argument("--material-porosity", action="store_true",
-                        help="select the separately contracted material-porosity M101/to-RPT200 candidate")
+                        help="select the separately contracted material-porosity continuation candidate")
     args = parser.parse_args(argv)
-    if args.material_porosity and not (args.post_rpt_m101 or args.to_rpt200):
-        parser.error("--material-porosity requires --post-rpt-m101 or --to-rpt200")
+    if args.material_porosity and not (
+            args.post_rpt_m101 or args.to_rpt200 or args.to_rpt500):
+        parser.error("--material-porosity requires --post-rpt-m101, --to-rpt200, or --to-rpt500")
+    if args.to_rpt500 and not args.material_porosity:
+        parser.error("--to-rpt500 requires --material-porosity")
     if args.material_porosity_tail:
         args.config = args.config or PROJECT_ROOT / POSITIVE_CURRENT_TAIL_CONTRACT
         _, candidate, authority, closed_tail = _load_material_porosity_rpt_tail_authority(
@@ -4044,6 +4742,66 @@ def main(argv=None):
             args, authority, loaded, source_metadata, checkpoint,
             candidate, template, bundle, reference, observed, versions,
             material_volume_porosity_candidate=bool(material_candidate),
+        )
+    if args.to_rpt500:
+        args.config = args.config or PROJECT_ROOT / POSITIVE_CURRENT_TAIL_CONTRACT
+        contract, material_candidate, authority = _load_material_porosity_to_rpt500_authority(
+            args.config)
+        _validate_material_porosity_to_rpt500_authority(
+            contract, material_candidate, authority,
+        )
+        _require_material_porosity_rpt500_job(authority)
+        positive = contract["positive_current_candidate"]
+        tail = positive.get("rpt_tail")
+        if not isinstance(tail, dict):
+            raise ValueError("to-RPT500 requires the registered material-porosity RPT parameter anchor")
+        loaded = _load_post_rpt_m101_inputs(tail)
+        reference = load_cell_1_rpt_reference_voltages(data_root=args.data_root)
+        source_metadata = _load_material_porosity_to_rpt500_source_metadata(
+            authority, loaded, reference,
+        )
+        versions = _tail_runtime_versions(loaded)
+        if versions != loaded["derivative_context"]["effective_solver"]["versions"]:
+            raise ValueError("to-RPT500 runtime versions differ from the source IDAKLU recipe")
+        checkpoint_kwargs = {
+            "project_root": PROJECT_ROOT,
+            "source_run": authority["source_run"],
+            "source_summary": authority["source_summary"],
+            "source_manifest": authority["source_manifest"],
+            "source_state": authority["source_state"],
+            "source_final_batch_artifact": authority["source_final_batch_artifact"],
+            "source_summary_sha256": authority["source_summary_sha256"],
+            "source_manifest_sha256": authority["source_manifest_sha256"],
+            "source_state_sha256": authority["source_state_sha256"],
+            "source_final_batch_artifact_sha256": authority[
+                "source_final_batch_artifact_sha256"],
+            "amount_tolerance_mol": loaded["domain"]["amount_tolerance_mol"],
+            "expected_source_job_id": authority["source_job_id"],
+            "expected_execution_config_sha256": authority[
+                "source_execution_config_sha256"],
+            "expected_to_rpt200_contract_sha256": authority[
+                "source_to_rpt200_execution_contract_sha256"],
+            "expected_m101_contract_sha256": authority["source_m101_contract_sha256"],
+            "expected_closed_m101_contract_sha256": authority[
+                "source_closed_m101_contract_sha256"],
+            "expected_source_tail_contract_sha256": authority[
+                "source_tail_contract_sha256"],
+            "expected_solver_recipe_sha256": authority["source_solver_recipe_sha256"],
+            "expected_solver_provenance": source_metadata["solver_provenance"],
+            "material_volume_porosity_candidate": True,
+            "rpt_reference": reference,
+        }
+        checkpoint = load_completed_rpt200_checkpoint(**checkpoint_kwargs)
+        with corrected_spatial_averages():
+            candidate, template, bundle = _candidate(
+                loaded["base"], args.data_root, args.results_root)
+        if (bundle.get("posterior_sha256") != source_metadata["posterior_sha256"]
+                or bundle.get("observation_sha256") != source_metadata["observation_sha256"]):
+            raise ValueError("to-RPT500 parameter/observation bundle differs from accepted RPT200")
+        observed = load_cell_1_7d_candidate_observations(data_root=args.data_root)
+        return _run_material_porosity_to_rpt500(
+            args, authority, loaded, source_metadata, checkpoint,
+            candidate, template, bundle, reference, observed, versions,
         )
     if args.positive_current_tail:
         args.config = args.config or PROJECT_ROOT / POSITIVE_CURRENT_TAIL_CONTRACT

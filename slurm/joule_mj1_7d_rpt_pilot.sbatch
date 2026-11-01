@@ -10,6 +10,7 @@
 #SBATCH --output=slurm_logs/%x-%j.out
 #SBATCH --error=slurm_logs/%x-%j.err
 
+# Submit material_to_rpt500 with `sbatch --nodelist=c9` (runtime enforces c9).
 set -euo pipefail
 cd "${SLURM_SUBMIT_DIR}"
 mkdir -p slurm_logs
@@ -26,11 +27,11 @@ export OPENBLAS_NUM_THREADS="${SLURM_CPUS_PER_TASK:-4}"
 export MKL_NUM_THREADS="${SLURM_CPUS_PER_TASK:-4}"
 
 if [[ $# -ne 2 && $# -ne 3 ]]; then
-    echo "usage: sbatch [--nodelist=c10] slurm/joule_mj1_7d_rpt_pilot.sbatch CONFIG OUTPUT_DIR [positive_current_tail|material_porosity_tail|post_rpt_m101|material_post_rpt_m101|to_rpt200|material_to_rpt200|rpt_volume_context]" >&2
+    echo "usage: sbatch [--nodelist=c9] slurm/joule_mj1_7d_rpt_pilot.sbatch CONFIG OUTPUT_DIR [positive_current_tail|material_porosity_tail|post_rpt_m101|material_post_rpt_m101|to_rpt200|material_to_rpt200|material_to_rpt500|rpt_volume_context]" >&2
     exit 2
 fi
 
-if [[ $# -eq 3 && "$3" != "positive_current_tail" && "$3" != "material_porosity_tail" && "$3" != "post_rpt_m101" && "$3" != "material_post_rpt_m101" && "$3" != "to_rpt200" && "$3" != "material_to_rpt200" && "$3" != "rpt_volume_context" ]]; then
+if [[ $# -eq 3 && "$3" != "positive_current_tail" && "$3" != "material_porosity_tail" && "$3" != "post_rpt_m101" && "$3" != "material_post_rpt_m101" && "$3" != "to_rpt200" && "$3" != "material_to_rpt200" && "$3" != "material_to_rpt500" && "$3" != "rpt_volume_context" ]]; then
     echo "unsupported RPT pilot mode: $3" >&2
     exit 2
 fi
@@ -55,6 +56,8 @@ if [[ $# -eq 3 ]]; then
         "$python_bin" -u scripts/joule_mj1_7d_rpt_pilot.py --rpt-volume-context --config "$1" --output-dir "$2/$SLURM_JOB_ID"
     elif [[ "$3" == "material_to_rpt200" ]]; then
         "$python_bin" -u scripts/joule_mj1_7d_rpt_pilot.py --to-rpt200 --material-porosity --config "$1" --output-dir "$2/$SLURM_JOB_ID"
+    elif [[ "$3" == "material_to_rpt500" ]]; then
+        "$python_bin" -u scripts/joule_mj1_7d_rpt_pilot.py --to-rpt500 --material-porosity --config "$1" --output-dir "$2/$SLURM_JOB_ID"
     else
         "$python_bin" -u scripts/joule_mj1_7d_rpt_pilot.py --to-rpt200 --config "$1" --output-dir "$2/$SLURM_JOB_ID"
     fi
