@@ -1,0 +1,80 @@
+{
+  "kind": "candidate_05_original_failure_audit",
+  "job_id": "40196",
+  "candidate_id": 5,
+  "candidate_role": "explicit_prior_draw",
+  "seven_d_log10": [
+    -18.660816365238162,
+    -4.32204189632211,
+    -6.62984477123863,
+    -9.766668365580328,
+    -17.763517512708844,
+    -14.178802081785046,
+    -24.424709797067514
+  ],
+  "status": "stopped_at_rpt_failure",
+  "classification": "numerical_solver_error_physical_root_cause_undetermined",
+  "physical_parameter_invalidity_proved": false,
+  "summary_sha256": "e3e5d1080889f86d81d01b33a9d6bf98095cc9767f854ca310f2a8e5db46a713",
+  "terminal_sha256": "1c2d756d0496146f9cba50d72da888cb01bcde9fdc2fd03b938829bcff30550d",
+  "accepted_rpt_batches": 9,
+  "accepted_rpt_steps": 34,
+  "accepted_m_cycles": 0,
+  "failed_rpt_cycle": 100,
+  "failed_batch_index": 9,
+  "failed_active_phase": "rpt100_0p5c_soc_08_rest1",
+  "completed_events_in_failed_batch": 1,
+  "not_attempted_phases": [
+    "rpt100_0p5c_soc_08_pulse_2c_discharge",
+    "rpt100_0p5c_soc_08_rest2"
+  ],
+  "original_failure_message": "SolverError: IDA_ERR_FAIL: Error test failures occurred too many times during one step or minimum step size was reached",
+  "original_tracebacks": [
+    "Traceback (most recent call last):\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/simulation/simulation.py\", line 959, in solve\n    step_solution = solver.step(\n                    ^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/base_solver.py\", line 1483, in step\n    solution = self._integrate(model, t_eval, [model_inputs], t_interp)[0]\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/idaklu_solver.py\", line 644, in _integrate\n    return [\n           ^\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/idaklu_solver.py\", line 645, in <listcomp>\n    self._post_process_solution(\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/idaklu_solver.py\", line 698, in _post_process_solution\n    raise pybamm.SolverError(msg)\npybamm.expression_tree.exceptions.SolverError: IDA_ERR_FAIL: Error test failures occurred too many times during one step or minimum step size was reached\n"
+  ],
+  "raw_native_return_flag": null,
+  "failed_trial_y_yp_or_error_weights_saved": false,
+  "initial_alignment_residuals": {
+    "solid_mol": {
+      "negative_particles_mol": 0.0,
+      "positive_particles_mol": 0.0,
+      "planar_sei_mol": 0.0,
+      "crack_sei_mol": 0.0,
+      "plated_mol": 0.0,
+      "dead_mol": 0.0
+    },
+    "liquid_mol": 0.0,
+    "pore_volume_m3": 8.470329472543003e-22
+  },
+  "last_accepted_checkpoint": {
+    "wrapper_path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_05/rpt100_batch_08.json",
+    "wrapper_sha256": "6f86a7573d1889d633006dc09b316a91cce8cf441a27a4009b27b3a2282bea7a",
+    "state_path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_05/rpt100_batch_08_state.pkl",
+    "state_sha256": "7ce812d9eaab7e0d7b4680cb1242b6126b5472a059bdfdec49cd4d5ea25a96bb",
+    "state_bytes": 9447033,
+    "state_bytes_hash_verified": true,
+    "pickle_deserialized": false
+  },
+  "voltage_serialization_finding": {
+    "source_proxy_voltage_v": 3.900004,
+    "emitted_g_format_voltage_v": 3.9,
+    "difference_v": -4.000000000115023e-06,
+    "observed_cc_end_voltage_v": 3.9000000000000004,
+    "source_locations": [
+      "src/degradation/joule_mj1_7d_forward.py:763",
+      "src/degradation/joule_mj1_protocol.py:394"
+    ],
+    "interpretation": "Existing frozen code emits voltage termination strings with default g precision; this rounds the declared proxy. It is an observed source/serialization difference, not an established cause of this SolverError. No running source or historical result changed."
+  },
+  "candidate_retry_or_replacement": false,
+  "whole_job_stopped": false,
+  "whole_budget_closed": false,
+  "future_raw_or_difference_paired_coverage": 0,
+  "missing_predictions_imputed_or_clipped": false,
+  "dataset_ready_for_training": false,
+  "source_matched": false,
+  "parameter_truth_available": false,
+  "verdict_emitted": false,
+  "new_model_solver_ic_integration_or_training": 0,
+  "next_execution_requires_independent_budget": true
+}

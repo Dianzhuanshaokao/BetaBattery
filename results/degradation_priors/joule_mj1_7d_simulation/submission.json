@@ -110,7 +110,8 @@
       0,
       1,
       2,
-      3
+      3,
+      4
     ],
     "mode_control_ids": [
       0
@@ -118,7 +119,8 @@
     "iid_prior_draw_ids": [
       1,
       2,
-      3
+      3,
+      4
     ],
     "accepted_M_per_candidate": 400,
     "accepted_RPT_batches_per_candidate": 172,
@@ -129,14 +131,15 @@
       0,
       1,
       2,
-      3
+      3,
+      4
     ],
     "job_budget_closed": false,
     "audit_reports": {
       "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_00_audit.json": "4c769ed87231345eee7664aea92a88e7f4c5ae64e1ee12740f33d46fc0232530",
       "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_00_observation_audit.json": "fdac3c690d8ba88edcbc5368c719f137af81b50b43f30fa7dd637b235220ab68",
-      "results/degradation_priors/joule_mj1_7d_simulation/40196/prior_candidates_observation_audit.json": "a71c7135900169fea668ada074f21eb7ea301bbd40dd4147c3bffb7c27d9fa12",
-      "results/degradation_priors/joule_mj1_7d_simulation/40196/run_audit.json": "55d99a9b58915b6e3d25b08dcd7651e80cf3715e95ca49975b2dffccb3013aee"
+      "results/degradation_priors/joule_mj1_7d_simulation/40196/prior_candidates_observation_audit.json": "e53d6cf15536a395fc371694832188885310bca8d217c2e174331cefec88ec62",
+      "results/degradation_priors/joule_mj1_7d_simulation/40196/run_audit.json": "7167c9642139caca22ca46d0b671cd87e9e5525750196c3a3842c9abd21ba211"
     },
     "descriptive_figure": {
       "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/completed_candidates_observations.png",
@@ -274,5 +277,20 @@
       }
     ],
     "retention": "All accepted native states, trajectories and numerical encodings retained locally; only selected reports/index/figure in Git. No future training retention change is authorized."
-  }
+  },
+  "failed_candidates": [
+    {
+      "candidate_id": 5,
+      "status": "stopped_at_rpt_failure",
+      "accepted_rpt_batches": 9,
+      "accepted_rpt_steps": 34,
+      "accepted_M": 0,
+      "active_phase": "rpt100_0p5c_soc_08_rest1",
+      "classification": "numerical_solver_error_physical_root_cause_undetermined",
+      "retry_or_replacement": false,
+      "raw_difference_future_paired_coverage": 0,
+      "audit_path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_05_failure_audit.json",
+      "audit_sha256": "b9215542dcd4103aa6a45a75416240bb092d233491b98f858679fc6a03b3e87c"
+    }
+  ]
 }
