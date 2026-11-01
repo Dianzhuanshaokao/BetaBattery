@@ -24,6 +24,9 @@ from degradation.joule_mj1_7d_forward import (
     PROTOCOL_CODE,
     RPT_DISCHARGE_CYCLES,
 )
+from degradation.joule_mj1_protocol import (
+    nominal_rpt_batch_plan,
+)
 from degradation.joule_mj1_state_transfer import cache_physical_state
 from degradation.joule_mj1_wetted_domain import SolidLithiumInventory
 from degradation.joule_mj1_wetted_domain_boundary import AccessibleDomainBoundary
@@ -77,6 +80,19 @@ _M101_SOURCE_JOB_ID = "39681"
 _M101_SOURCE_RPT_JOB_ID = "39640"
 _MATERIAL_POROSITY_M101_SOURCE_RPT_JOB_ID = "39945"
 _M101_VOLUME_TOLERANCE_M3 = 1e-11
+_RPT200_BATCH_COUNT = 38
+_RPT200_STEP_COUNT = 144
+_RPT200_M_CYCLE_COUNT = 99
+_RPT200_SOURCE_JOB_ID = "40113"
+_RPT200_SOURCE_M101_JOB_ID = "40090"
+_RPT200_VOLUME_TOLERANCE_M3 = 1e-11
+_RPT200_REFERENCE_ID = "cell_1_fresh_first_logged_voltage"
+# SHA recorded in data/LG_MJ1/manifests/joule_mj1_cell_1_dcir.json for the
+# first-row Fresh voltage proxy used to build the accepted RPT200 plan.
+_RPT200_REFERENCE_SOURCE_SHA256 = "aa4dfd2039ad89921fdd0346f2fe9c502a9daef38bafcbd39bfd2d8ff8bf6bfb"
+_MATERIAL_POROSITY_RPT200_CASE = "material_volume_porosity_candidate"
+_MATERIAL_POROSITY_RPT200_PURPOSE = "cell_1_m101_to_rpt200_bounded_stage"
+_MATERIAL_POROSITY_RPT200_MODE = "to_rpt200"
 _M101_COMPONENT_ATOL = {
     "negative_jtot_atol_a_m2": 1e-10,
     "base_atol": 1e-12,
@@ -596,6 +612,761 @@ def load_completed_rpt_checkpoint(
         source_metadata=source_metadata,
         attempt=verified["attempt"],
         record=verified["record"],
+    )
+
+
+def _validate_completed_rpt200_manifest(
+    manifest: Mapping[str, Any],
+    *,
+    expected_source_job_id: str,
+    expected_execution_config_sha256: str,
+    expected_to_rpt200_contract_sha256: str,
+    expected_m101_contract_sha256: str,
+    expected_closed_m101_contract_sha256: str,
+    expected_source_tail_contract_sha256: str,
+    expected_solver_recipe_sha256: str,
+    expected_solver_provenance: Mapping[str, Any],
+) -> None:
+    """Check the frozen 40113 run identity without opening its native state."""
+    required = {
+        "purpose": _MATERIAL_POROSITY_RPT200_PURPOSE,
+        "slurm_job_id": expected_source_job_id,
+        "config_sha256": expected_execution_config_sha256,
+        "to_rpt200_contract_sha256": expected_to_rpt200_contract_sha256,
+        "source_m101_contract_sha256": expected_m101_contract_sha256,
+        "source_material_m101_contract_sha256": expected_m101_contract_sha256,
+        "source_closed_m101_contract_sha256": expected_closed_m101_contract_sha256,
+        "source_tail_contract_sha256": expected_source_tail_contract_sha256,
+        "solver_recipe_sha256": expected_solver_recipe_sha256,
+        "source_solver_recipe_sha256": expected_solver_recipe_sha256,
+        "source_case": _MATERIAL_POROSITY_RPT200_CASE,
+        "reference_id": _RPT200_REFERENCE_ID,
+        "material_volume_porosity_candidate": True,
+        "source_validation": "json_only_material_m101_gate_passed",
+    }
+    if any(manifest.get(key) != value for key, value in required.items()):
+        raise ValueError("RPT200 manifest does not identify the registered 40113 source")
+
+    source_run = _m101_relative_path(manifest.get("source_run"), "RPT200 source M101 run")
+    metadata = manifest.get("source_checkpoint_metadata")
+    artifacts = manifest.get("source_artifacts")
+    m101_state = artifacts.get("source_state") if isinstance(artifacts, Mapping) else None
+    if (
+        source_run.parts[-2:] != ("positive_current_tail", _RPT200_SOURCE_M101_JOB_ID)
+        or not isinstance(metadata, Mapping)
+        or metadata.get("source_run") != source_run.as_posix()
+        or metadata.get("source_slurm_job_id") != _RPT200_SOURCE_M101_JOB_ID
+        or metadata.get("source_case") != "M101"
+        or metadata.get("source_cycle") != 101
+        or metadata.get("source_protocol_code") != "M"
+        or metadata.get("source_state_position") != _STATE_POSITION
+        or metadata.get("material_volume_porosity_candidate") is not True
+        or not isinstance(m101_state, Mapping)
+        or m101_state.get("path") != metadata.get("source_state")
+        or m101_state.get("sha256") != metadata.get("source_state_sha256")
+    ):
+        raise ValueError("RPT200 manifest M101 source checkpoint identity differs")
+    _check_sha_value(metadata.get("source_state_sha256"), "source M101 state SHA")
+    for artifact_name, metadata_path_key, metadata_sha_key in (
+        ("source_summary", "source_summary", "source_summary_sha256"),
+        ("source_manifest", "source_manifest", "source_manifest_sha256"),
+    ):
+        artifact = artifacts.get(artifact_name) if isinstance(artifacts, Mapping) else None
+        if (
+            not isinstance(artifact, Mapping)
+            or artifact.get("path") != metadata.get(metadata_path_key)
+            or artifact.get("sha256") != metadata.get(metadata_sha_key)
+        ):
+            raise ValueError(f"RPT200 manifest M101 {artifact_name} identity differs")
+    for artifact_name in ("source_summary", "source_manifest", "source_state", "source_run_audit", "source_terminal_audit"):
+        artifact = artifacts.get(artifact_name) if isinstance(artifacts, Mapping) else None
+        if not isinstance(artifact, Mapping):
+            raise ValueError(f"RPT200 manifest is missing M101 {artifact_name}")
+        artifact_path = _m101_relative_path(artifact.get("path"), f"M101 {artifact_name} path")
+        if not artifact_path.is_relative_to(source_run):
+            raise ValueError(f"M101 {artifact_name} is outside its source run")
+        _check_sha_value(artifact.get("sha256"), f"M101 {artifact_name} SHA")
+    if metadata.get("source_state") != m101_state.get("path"):
+        raise ValueError("RPT200 manifest M101 state path differs")
+
+    if not isinstance(expected_solver_provenance, Mapping):
+        raise ValueError("expected RPT200 solver provenance must be a JSON object")
+    expected_versions = expected_solver_provenance.get("versions")
+    component_atol = manifest.get("component_atol")
+    if (
+        not isinstance(expected_versions, Mapping)
+        or expected_solver_provenance.get("kind") != "IDAKLUSolver"
+        or expected_solver_provenance.get("rtol") != 1e-7
+        or expected_solver_provenance.get("atol") != 1e-12
+        or expected_versions != {"pybamm": "26.4.3", "pybammsolvers": "0.6.0"}
+        or manifest.get("expected_solver_provenance") != expected_solver_provenance
+        or manifest.get("solver_runtime_versions") != expected_versions
+        or manifest.get("source_solver_recipe_source") != "configs/joule_mj1_7d_rpt_derivative_context.json"
+        or not isinstance(component_atol, Mapping)
+        or component_atol.get("negative_jtot_atol_a_m2") != 1e-10
+        or component_atol.get("base_atol") != 1e-12
+        or component_atol.get("cv_current_atol") != 1e-12
+        or component_atol.get("error_control_changed") is not True
+        or component_atol.get("root_and_calc_ic_options_changed") is not False
+        or component_atol.get("numerical_path_equivalence_claimed") is not False
+        or component_atol.get("precision_equivalence_claimed") is not False
+    ):
+        raise ValueError("RPT200 manifest solver or component-atol provenance differs")
+
+    expected_scope = {
+        "first_m_cycle": 102,
+        "last_m_cycle": 200,
+        "maximum_m_cycle_attempts": _RPT200_M_CYCLE_COUNT,
+        "rpt_cycle": 200,
+        "maximum_rpt_protocol_attempts": 1,
+        "maximum_rpt_batch_attempts": _RPT200_BATCH_COUNT,
+        "maximum_rpt_step_attempts": _RPT200_STEP_COUNT,
+        "maximum_m201_attempts": 0,
+        "m201_execution_authorized": False,
+        "m201_attempts": 0,
+        "training": 0,
+        "production_solver_switched": False,
+    }
+    scope = manifest.get("scope")
+    if not isinstance(scope, Mapping) or any(scope.get(k) != v for k, v in expected_scope.items()):
+        raise ValueError("RPT200 manifest execution scope differs")
+
+
+def _validate_completed_rpt200_provenance(provenance: Any) -> None:
+    if not isinstance(provenance, Mapping):
+        raise ValueError("aggregate RPT200 continuation provenance is missing")
+    expected = {
+        "cell_id": 1,
+        "completed_cycle": 200,
+        "rpt_cycle": 200,
+        "completed_event": "rpt200_two_mode_protocol_complete",
+        "full_rpt_protocol_complete": True,
+        "completed_mode_rates": [0.1, 0.5],
+        "next_m_cycle": 201,
+        "state_kind": "pybamm_solution",
+        "protocol_code": PROTOCOL_CODE,
+        "reference_id": _RPT200_REFERENCE_ID,
+        "source_matched": False,
+        "expected_step_count": _RPT200_STEP_COUNT,
+        "completed_step_count": _RPT200_STEP_COUNT,
+        "expected_batch_count": _RPT200_BATCH_COUNT,
+        "completed_batch_count": _RPT200_BATCH_COUNT,
+        "conditioned_prefix_not_simulated": False,
+        "scope": "full_nominal_rpt",
+        "source": "joule_mj1_rpt.run_cell_1_nominal_rpt",
+        "material_volume_porosity_candidate": True,
+    }
+    if any(provenance.get(key) != value for key, value in expected.items()):
+        raise ValueError("aggregate provenance does not qualify a complete material RPT200")
+
+
+def _rpt200_provenance_identity(provenance: Mapping[str, Any]) -> tuple[Any, ...]:
+    return tuple(
+        provenance.get(key)
+        for key in (
+            "cell_id", "completed_cycle", "rpt_cycle", "protocol_code", "state_kind",
+            "reference_id", "source_matched", "material_volume_porosity_candidate",
+        )
+    )
+
+
+def _rpt200_batch_plan(reference: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Regenerate the plan from the caller's independently loaded RPT reference."""
+    source = reference.get("source") if isinstance(reference, Mapping) else None
+    if not isinstance(source, Mapping) or source.get("sha256") != _RPT200_REFERENCE_SOURCE_SHA256:
+        raise ValueError("RPT200 plan requires the registered SHA-verified Fresh reference")
+    return nominal_rpt_batch_plan(200, reference, anchor_at_0p1c_discharge=False)["batches"]
+
+
+def _validate_rpt200_batch_shape(
+    record: Mapping[str, Any], batch_index: int, expected: Mapping[str, Any],
+) -> None:
+    batch = record.get("batch")
+    if (
+        record.get("cycle_number") != 200
+        or record.get("rpt_cycle") != 200
+        or record.get("scope") != "single_rpt_batch"
+        or record.get("full_rpt_protocol_complete") is not False
+        or not isinstance(batch, Mapping)
+        or dict(batch) != dict(expected)
+    ):
+        raise ValueError(f"RPT200 batch {batch_index} does not match the registered nominal plan")
+
+
+def _validate_rpt200_boundary_gates(record: Mapping[str, Any], amount_tolerance_mol: float) -> None:
+    transition = record.get("boundary_update")
+    external_batch = transition.get("external_batch") if isinstance(transition, Mapping) else None
+    external_update = transition.get("external_update") if isinstance(transition, Mapping) else None
+    if (
+        not isinstance(transition, Mapping)
+        or transition.get("accepted") is not True
+        or transition.get("rejection_reasons") != []
+        or not isinstance(external_batch, Mapping)
+        or external_batch.get("amount_tolerance_mol") != amount_tolerance_mol
+        or external_batch.get("volume_tolerance_m3") != _RPT200_VOLUME_TOLERANCE_M3
+        or external_batch.get("source_test_v_policy") != "record_only"
+        or not isinstance(external_update, Mapping)
+        or external_update.get("accepted") is not True
+        or external_update.get("rejection_reasons") != []
+    ):
+        raise ValueError("RPT200 physical boundary or registered external update was rejected")
+    diagnostics = external_update.get("diagnostics")
+    if not isinstance(diagnostics, Mapping):
+        raise ValueError("RPT200 external boundary diagnostics are missing")
+    amount_fields = (
+        "reaction_lithium_balance_residual_mol",
+        "post_reservoir_lithium_candidate_residual_mol",
+        "reaction_ec_balance_residual_mol",
+        "post_reservoir_ec_candidate_residual_mol",
+    )
+    volume_fields = (
+        "solid_displacement_pore_residual_m3",
+        "post_reservoir_volume_candidate_residual_m3",
+    )
+    if any(abs(_finite_real(diagnostics.get(key), key)) > amount_tolerance_mol for key in amount_fields):
+        raise ValueError("RPT200 lithium or EC boundary residual exceeds the amount tolerance")
+    if any(
+        abs(_finite_real(diagnostics.get(key), key)) > _RPT200_VOLUME_TOLERANCE_M3
+        for key in volume_fields
+    ):
+        raise ValueError("RPT200 boundary volume residual exceeds the volume tolerance")
+    transition_diagnostics = transition.get("diagnostics")
+    if (
+        not isinstance(transition_diagnostics, Mapping)
+        or abs(_finite_real(
+            transition_diagnostics.get("physical_pore_volume_conservation_residual_m3"),
+            "physical_pore_volume_conservation_residual_m3",
+        )) > _RPT200_VOLUME_TOLERANCE_M3
+    ):
+        raise ValueError("RPT200 physical pore-volume conservation gate failed")
+
+    dryout = record.get("dryout_observables")
+    if (
+        not isinstance(dryout, Mapping)
+        or dryout.get("physical_state_valid") is not True
+        or dryout.get("physical_state_rejection_reasons") != []
+        or dryout.get("nonnegative_tolerance_mol_m3") != 1e-12
+    ):
+        raise ValueError("RPT200 nonnegative physical-state gate is missing or rejected")
+    for key in ("minimum_concentration_mol_m3", "minimum_local_concentration_mol_m3"):
+        values = dryout.get(key)
+        if not isinstance(values, Mapping) or not values:
+            raise ValueError(f"RPT200 {key} is missing")
+        if any(_finite_real(value, f"{key}.{name}") < -1e-12 for name, value in values.items()):
+            raise ValueError(f"RPT200 {key} violates the registered nonnegative tolerance")
+
+
+def _validate_rpt200_atol_audit(audits: Any, phases: list[str], run_key: str) -> None:
+    if not isinstance(audits, list) or len(audits) != len(phases):
+        raise ValueError("RPT200 component-atol audit must cover every named step")
+    for index, (audit, phase) in enumerate(zip(audits, phases)):
+        if not isinstance(audit, Mapping):
+            raise ValueError("RPT200 component-atol audit row must be an object")
+        cv = phase.endswith("_cv_01")
+        state_count = 181 if cv else 180
+        expected = {
+            "run_key": run_key,
+            "step_index": index,
+            "phase": phase,
+            "state_count": state_count,
+            "rhs_count": 152,
+            "alg_count": state_count - 152,
+            "state_indices": [152, 153, 154, 155, 156],
+            "variable_name": "Total negative electrode interfacial current density variable [A.m-2]",
+            "variable_aliases": [{"class": "Variable", "ranges": [[152, 157]], "scale": 1.0, "reference": 0.0}],
+            "scale": 1.0,
+            "reference": 0.0,
+            "cv_current_variable_name": "Current variable [A]",
+            "cv_current_state_indices": [180] if cv else [],
+            "cv_current_variable_aliases": ([{"class": "Variable", "ranges": [[180, 181]]}] if cv else []),
+            "negative_jtot_atol_allow_cv": True,
+            "initial_source": "solver.atol",
+            "base_atol": 1e-12,
+            "negative_jtot_atol_a_m2": 1e-10,
+            "unchanged_count": state_count - 5,
+            "cv_current_atol_values": [1e-12] if cv else [],
+            "applied_before_solver_setup": True,
+            "model_atol_values_at_state_indices": [1e-10] * 5,
+        }
+        if any(audit.get(key) != value for key, value in expected.items()):
+            raise ValueError("RPT200 component-atol mapping or CV state layout differs")
+
+
+def validate_completed_rpt200_checkpoint(
+    summary: Mapping[str, Any],
+    manifest: Mapping[str, Any],
+    *,
+    rpt_reference: Mapping[str, Any],
+    amount_tolerance_mol: float,
+    source_state_path: str,
+    source_state_sha256: str,
+    expected_source_job_id: str,
+    expected_execution_config_sha256: str,
+    expected_to_rpt200_contract_sha256: str,
+    expected_m101_contract_sha256: str,
+    expected_closed_m101_contract_sha256: str,
+    expected_source_tail_contract_sha256: str,
+    expected_solver_recipe_sha256: str,
+    expected_solver_provenance: Mapping[str, Any],
+    material_volume_porosity_candidate: bool = False,
+) -> dict[str, Any]:
+    """Validate the complete 40113 M102--M200 plus RPT200 JSON source chain.
+
+    This pure metadata gate requires the explicit material-porosity candidate
+    identity. It validates every M cycle, every RPT batch and registered step,
+    the original lithium/volume/nonnegative gates, component-atol maps, source
+    contracts, and the final accepted batch/state identity. It does not read or
+    deserialize a checkpoint state.
+    """
+    if type(material_volume_porosity_candidate) is not bool:
+        raise ValueError("material_volume_porosity_candidate must be boolean")
+    if not material_volume_porosity_candidate:
+        raise ValueError("40113 RPT200 checkpoint requires explicit material-porosity candidate mode")
+    if not isinstance(summary, Mapping) or not isinstance(manifest, Mapping):
+        raise ValueError("RPT200 summary and manifest must be JSON objects")
+    tolerance = _finite_real(amount_tolerance_mol, "amount_tolerance_mol")
+    if tolerance != 2e-9:
+        raise ValueError("RPT200 checkpoint must preserve the registered 2e-9 mol tolerance")
+    _check_sha_value(source_state_sha256, "source_state_sha256")
+    for value, label in (
+        (expected_execution_config_sha256, "expected_execution_config_sha256"),
+        (expected_to_rpt200_contract_sha256, "expected_to_rpt200_contract_sha256"),
+        (expected_m101_contract_sha256, "expected_m101_contract_sha256"),
+        (expected_closed_m101_contract_sha256, "expected_closed_m101_contract_sha256"),
+        (expected_source_tail_contract_sha256, "expected_source_tail_contract_sha256"),
+        (expected_solver_recipe_sha256, "expected_solver_recipe_sha256"),
+    ):
+        _check_sha_value(value, label)
+    if not isinstance(expected_source_job_id, str) or expected_source_job_id != _RPT200_SOURCE_JOB_ID:
+        raise ValueError("RPT200 source job must be 40113")
+    state_path = _m101_relative_path(source_state_path, "RPT200 final source_state_path")
+
+    _validate_completed_rpt200_manifest(
+        manifest,
+        expected_source_job_id=expected_source_job_id,
+        expected_execution_config_sha256=expected_execution_config_sha256,
+        expected_to_rpt200_contract_sha256=expected_to_rpt200_contract_sha256,
+        expected_m101_contract_sha256=expected_m101_contract_sha256,
+        expected_closed_m101_contract_sha256=expected_closed_m101_contract_sha256,
+        expected_source_tail_contract_sha256=expected_source_tail_contract_sha256,
+        expected_solver_recipe_sha256=expected_solver_recipe_sha256,
+        expected_solver_provenance=expected_solver_provenance,
+    )
+
+    required_summary = {
+        "purpose": _MATERIAL_POROSITY_RPT200_PURPOSE,
+        "mode": _MATERIAL_POROSITY_RPT200_MODE,
+        "status": "completed_to_rpt200",
+        "source_m101_contract_sha256": expected_m101_contract_sha256,
+        "source_tail_contract_sha256": expected_source_tail_contract_sha256,
+        "source_matched": False,
+        "parameter_truth_available": False,
+        "verdict_emitted": False,
+        "conditioned_prefix_not_simulated": True,
+        "full_rpt100_replay_complete": False,
+        "rpt200_full_protocol_complete": True,
+        "rpt_protocol_attempts": 1,
+        "rpt_batch_attempts": _RPT200_BATCH_COUNT,
+        "completed_rpt_step_count": _RPT200_STEP_COUNT,
+        "m_cycle_attempts": _RPT200_M_CYCLE_COUNT,
+        "accepted_m_cycle_count": _RPT200_M_CYCLE_COUNT,
+        "accepted_rpt_batch_count": _RPT200_BATCH_COUNT,
+        "m102_first_cycle": 102,
+        "m200_last_cycle": 200,
+        "m201_attempts": 0,
+        "m201_execution_authorized": False,
+        "training": 0,
+        "full_144_step_measured_replay_complete": False,
+        "negative_jtot_atol_a_m2": 1e-10,
+        "base_atol": 1e-12,
+        "material_volume_porosity_candidate": True,
+        "source_case": _MATERIAL_POROSITY_RPT200_CASE,
+        "source_material_m101_contract_sha256": expected_m101_contract_sha256,
+        "source_closed_m101_contract_sha256": expected_closed_m101_contract_sha256,
+    }
+    if any(summary.get(key) != value for key, value in required_summary.items()):
+        raise ValueError("summary does not identify the accepted material M102--M200/RPT200 scope")
+    if (summary.get("source_execution_config_sha256")
+            != manifest.get("source_execution_config_sha256")):
+        raise ValueError("summary and manifest source M101 execution config hashes differ")
+    if summary.get("solver_provenance") != expected_solver_provenance:
+        raise ValueError("RPT200 summary solver provenance differs from the registered recipe")
+    if summary.get("source_state_sha256") != manifest.get("source_checkpoint_metadata", {}).get(
+            "source_state_sha256"):
+        raise ValueError("summary and manifest M101 source state SHA differs")
+    _check_sha_value(summary.get("source_state_sha256"), "source M101 state SHA")
+
+    trajectory = summary.get("trajectory_result")
+    if not isinstance(trajectory, Mapping):
+        raise ValueError("RPT200 complete trajectory result is missing")
+    expected_trajectory = {
+        "status": "completed",
+        "purpose": "cell_1_m102_to_m200_then_rpt200",
+        "cell_id": 1,
+        "protocol_code": PROTOCOL_CODE,
+        "first_m_cycle": 102,
+        "last_m_cycle": 200,
+        "rpt_cycle": 200,
+        "planned_m_cycle_count": _RPT200_M_CYCLE_COUNT,
+        "planned_rpt_batch_count": _RPT200_BATCH_COUNT,
+        "planned_rpt_step_count": _RPT200_STEP_COUNT,
+        "attempted_m_cycle_count": _RPT200_M_CYCLE_COUNT,
+        "accepted_m_cycle_count": _RPT200_M_CYCLE_COUNT,
+        "attempted_rpt_batch_count": _RPT200_BATCH_COUNT,
+        "accepted_rpt_batch_count": _RPT200_BATCH_COUNT,
+        "completed_rpt_step_count": _RPT200_STEP_COUNT,
+        "completed_through_cycle": 200,
+        "parameter_truth_available": False,
+        "source_matched": False,
+        "verdict_emitted": False,
+        "full_rpt_protocol_complete": True,
+        "full_cell_1_trajectory_complete": False,
+        "model_time_semantics": "nominal_model_time_not_measured_source_time",
+        "negative_jtot_atol_a_m2": 1e-10,
+        "base_atol": 1e-12,
+        "positive_current_candidate": True,
+        "production_solver_switched": False,
+        "material_volume_porosity_candidate": True,
+    }
+    if any(trajectory.get(key) != value for key, value in expected_trajectory.items()):
+        raise ValueError("trajectory result does not qualify the complete M102--M200/RPT200 chain")
+    start_provenance = manifest.get("source_m101_provenance")
+    if (not isinstance(start_provenance, Mapping)
+            or trajectory.get("starting_state_provenance") != start_provenance
+            or manifest.get("source_validation_provenance") != start_provenance
+            or start_provenance.get("completed_cycle") != 101
+            or start_provenance.get("protocol_code") != "M"
+            or start_provenance.get("material_volume_porosity_candidate") is not True):
+        raise ValueError("trajectory M101 starting provenance differs from the accepted source")
+    aggregate_provenance = trajectory.get("continuation_state_provenance")
+    _validate_completed_rpt200_provenance(aggregate_provenance)
+    if (trajectory.get("solver_provenance") is not None
+            and trajectory.get("solver_provenance") != manifest.get("solver_provenance")):
+        raise ValueError("trajectory and manifest solver provenance differ")
+
+    steps = trajectory.get("steps")
+    artifacts = summary.get("accepted_artifacts")
+    if not isinstance(steps, list) or len(steps) != _RPT200_M_CYCLE_COUNT + 1:
+        raise ValueError("complete trajectory must contain 99 M cycles and one aggregate RPT200 record")
+    if not isinstance(artifacts, list) or len(artifacts) != _RPT200_M_CYCLE_COUNT + _RPT200_BATCH_COUNT:
+        raise ValueError("accepted artifact manifest must contain 99 M cycles and 38 RPT200 batches")
+    if len({x.get("name") for x in artifacts if isinstance(x, Mapping)}) != len(artifacts):
+        raise ValueError("accepted artifact names must be unique")
+
+    state_paths: set[str] = set()
+    expected_artifacts: list[dict[str, Any]] = []
+    previous_record: Mapping[str, Any] | None = None
+    previous_provenance: Mapping[str, Any] = start_provenance
+    total_m_steps = 0
+    total_m_atols = 0
+    for step, cycle in zip(steps[:_RPT200_M_CYCLE_COUNT], range(102, 201)):
+        if (not isinstance(step, Mapping) or step.get("kind") != "m_cycle"
+                or step.get("cycle_number") != cycle or step.get("status") != "completed"
+                or step.get("accepted_for_continuation") is not True):
+            raise ValueError("M102--M200 records must be 99 ordered, accepted cycles")
+        record = step.get("record")
+        if not isinstance(record, Mapping):
+            raise ValueError("accepted M-cycle JSON record is missing")
+        state = record.get("continuation_state")
+        state_sha = state.get("sha256") if isinstance(state, Mapping) else None
+        _check_sha_value(state_sha, f"M{cycle} state SHA")
+        state_rel = _m101_relative_path(state.get("path") if isinstance(state, Mapping) else None,
+                                        f"M{cycle} state path").as_posix()
+        if state_rel in state_paths:
+            raise ValueError("accepted continuation state paths must be unique")
+        state_paths.add(state_rel)
+        forward, _ = _validate_record(dict(record), cycle, tolerance, state_sha)
+        if (forward.get("material_volume_porosity_candidate") is not True
+                or record.get("material_volume_porosity_candidate") is not True
+                or forward.get("starting_state_provenance") != previous_provenance
+                or forward.get("starting_state_provenance", {}).get(
+                    "material_volume_porosity_candidate") is not True
+                or forward.get("continuation_state_provenance", {}).get(
+                    "material_volume_porosity_candidate") is not True):
+            raise ValueError("M-cycle material identity or state provenance chain differs")
+        if previous_record is not None:
+            _, previous_handoff = rebuild_boundary_and_handoff(dict(previous_record))
+            if record.get("handoff") != asdict(previous_handoff):
+                raise ValueError("M-cycle handoff differs from the preceding accepted boundary")
+        _validate_rpt200_boundary_gates(record, tolerance)
+        rebuild_boundary_and_handoff(dict(record))
+        _validate_m101_component_atol_audits(record.get("negative_jtot_atol_audit"))
+        total_m_steps += len(forward["step_results"])
+        total_m_atols += len(record["negative_jtot_atol_audit"])
+        previous_provenance = forward["continuation_state_provenance"]
+        previous_record = record
+        expected_artifacts.append({
+            "kind": "accepted_m_cycle", "name": f"m_cycle_{cycle}",
+            "record": f"m_cycle_{cycle}.json", "state": state_rel,
+            "trajectory": f"m_cycle_{cycle}_trajectory.npz",
+        })
+    if total_m_steps != 594 or total_m_atols != 594:
+        raise ValueError("M102--M200 must contain exactly 594 named events and 594 component-atol maps")
+
+    rpt_step = steps[-1]
+    if (not isinstance(rpt_step, Mapping) or rpt_step.get("kind") != "rpt"
+            or rpt_step.get("rpt_cycle") != 200 or rpt_step.get("status") != "completed"
+            or rpt_step.get("accepted_for_continuation") is not True
+            or rpt_step.get("anchor_at_0p1c_discharge") is not False):
+        raise ValueError("RPT200 aggregate trajectory record is missing or starts at the wrong anchor")
+    rpt = rpt_step.get("record")
+    batches = rpt.get("batches") if isinstance(rpt, Mapping) else None
+    accepted_batches = rpt_step.get("accepted_batches")
+    if (not isinstance(rpt, Mapping) or not isinstance(batches, list)
+            or len(batches) != _RPT200_BATCH_COUNT or accepted_batches != batches):
+        raise ValueError("RPT200 aggregate must contain 38 matching ordered accepted batches")
+    aggregate_fields = {
+        "cell_id": 1, "rpt_cycle": 200, "reference_id": _RPT200_REFERENCE_ID,
+        "status": "completed", "source_matched": False,
+        "full_rpt_protocol_complete": True,
+        "controller_stop_event_verified": False,
+        "source_sample_time_alignment_verified": False,
+        "parameter_truth_available": False, "verdict_emitted": False,
+        "anchor_at_0p1c_discharge": False,
+        "material_volume_porosity_candidate": True,
+        "accepted_batch_count": _RPT200_BATCH_COUNT,
+        "completed_step_count": _RPT200_STEP_COUNT,
+        "negative_jtot_atol_a_m2": 1e-10, "base_atol": 1e-12,
+    }
+    if any(rpt.get(key) != value for key, value in aggregate_fields.items()):
+        raise ValueError("RPT200 aggregate protocol status or candidate identity differs")
+    if rpt.get("continuation_state_provenance") != aggregate_provenance:
+        raise ValueError("RPT200 aggregate protocol and trajectory provenance differ")
+    if rpt.get("starting_state_provenance") is not None:
+        raise ValueError("unexpected aggregate starting-state provenance would hide batch handoff")
+    batch_plan = _rpt200_batch_plan(rpt_reference)
+    flattened_audits: list[Mapping[str, Any]] = []
+    total_rpt_steps = 0
+    for batch_index, (record, plan_entry) in enumerate(zip(batches, batch_plan)):
+        if not isinstance(record, Mapping):
+            raise ValueError("RPT200 batch record must be a JSON object")
+        _validate_rpt200_batch_shape(record, batch_index, plan_entry)
+        state = record.get("continuation_state")
+        state_sha = state.get("sha256") if isinstance(state, Mapping) else None
+        _check_sha_value(state_sha, f"RPT200 batch {batch_index} state SHA")
+        state_rel = _m101_relative_path(
+            state.get("path") if isinstance(state, Mapping) else None,
+            f"RPT200 batch {batch_index} state path",
+        ).as_posix()
+        if state_rel in state_paths:
+            raise ValueError("M/RPT200 accepted state paths must be unique")
+        state_paths.add(state_rel)
+        forward, _ = _validate_record(dict(record), 200, tolerance, state_sha)
+        if (record.get("material_volume_porosity_candidate") is not True
+                or forward.get("material_volume_porosity_candidate") is not True
+                or forward.get("starting_state_provenance") != previous_provenance
+                or forward.get("starting_state_provenance", {}).get(
+                    "material_volume_porosity_candidate") is not True
+                or forward.get("continuation_state_provenance", {}).get(
+                    "material_volume_porosity_candidate") is not True):
+            raise ValueError("RPT200 batch material identity or state provenance chain differs")
+        if previous_record is not None:
+            _, previous_handoff = rebuild_boundary_and_handoff(dict(previous_record))
+            if record.get("handoff") != asdict(previous_handoff):
+                raise ValueError("RPT200 batch handoff differs from the preceding accepted boundary")
+        _validate_rpt200_boundary_gates(record, tolerance)
+        rebuild_boundary_and_handoff(dict(record))
+        maps = record.get("negative_jtot_atol_audit")
+        phases = [step["phase"] for step in record["batch"]["steps"]]
+        _validate_rpt200_atol_audit(maps, phases, f"rpt200_batch_{batch_index}")
+        flattened_audits.extend(maps)
+        total_rpt_steps += len(forward["step_results"])
+        previous_provenance = forward["continuation_state_provenance"]
+        previous_record = record
+        expected_artifacts.append({
+            "kind": "accepted_rpt200_batch", "name": f"rpt200_batch_{batch_index:02d}",
+            "record": f"rpt200_batch_{batch_index:02d}.json", "state": state_rel,
+            "trajectory": f"rpt200_batch_{batch_index:02d}_trajectory.npz",
+        })
+    if total_rpt_steps != _RPT200_STEP_COUNT:
+        raise ValueError("RPT200 batch plan must contain exactly 144 named steps")
+    if (rpt.get("negative_jtot_atol_audit") != flattened_audits
+            or summary.get("negative_jtot_atol_audit") != flattened_audits
+            or len(flattened_audits) != _RPT200_STEP_COUNT):
+        raise ValueError("RPT200 aggregate must retain the matching 144-step component-atol audit")
+    if artifacts != expected_artifacts:
+        raise ValueError("accepted artifact index differs from the ordered M/RPT200 record chain")
+
+    final_record = batches[-1]
+    final_state = final_record.get("continuation_state")
+    final_artifact = artifacts[-1]
+    if (final_record.get("batch", {}).get("batch_index") != 37
+            or not isinstance(final_state, Mapping)
+            or final_state.get("path") != source_state_path
+            or final_state.get("sha256") != source_state_sha256
+            or final_artifact.get("name") != "rpt200_batch_37"
+            or final_artifact.get("record") != "rpt200_batch_37.json"
+            or final_artifact.get("state") != source_state_path):
+        raise ValueError("explicit source state does not match the completed RPT200 batch 37")
+    if _rpt200_provenance_identity(final_record["forward"]["continuation_state_provenance"]) != _rpt200_provenance_identity(aggregate_provenance):
+        raise ValueError("final batch state/protocol identity differs from aggregate RPT200 provenance")
+    source_metadata = {
+        "source_job_id": expected_source_job_id,
+        "source_summary_status": summary.get("status"),
+        "source_case": _MATERIAL_POROSITY_RPT200_CASE,
+        "source_cycle": 200,
+        "source_batch_index": 37,
+        "full_rpt_protocol_complete": True,
+        "rpt_checkpoint_scope": "full_nominal_rpt",
+        "accepted_batch_count": _RPT200_BATCH_COUNT,
+        "completed_step_count": _RPT200_STEP_COUNT,
+        "conditioned_prefix_not_simulated": False,
+        "source_matched": False,
+        "material_volume_porosity_candidate": True,
+        "source_state_path": source_state_path,
+        "source_state_sha256": source_state_sha256,
+        "source_state_position": final_state.get("state_position"),
+        "source_protocol_code": PROTOCOL_CODE,
+    }
+    return {
+        "attempt": dict(rpt_step),
+        "record": dict(rpt),
+        "final_batch_record": dict(final_record),
+        "final_batch_artifact": dict(final_artifact),
+        "provenance": dict(aggregate_provenance),
+        "source_metadata": source_metadata,
+        "material_volume_porosity_candidate": True,
+    }
+
+
+def load_completed_rpt200_checkpoint(
+    *,
+    project_root: str | Path,
+    source_run: str,
+    source_summary: str,
+    source_manifest: str,
+    source_state: str,
+    source_final_batch_artifact: str,
+    source_summary_sha256: str,
+    source_manifest_sha256: str,
+    source_state_sha256: str,
+    source_final_batch_artifact_sha256: str,
+    amount_tolerance_mol: float,
+    expected_source_job_id: str,
+    expected_execution_config_sha256: str,
+    expected_to_rpt200_contract_sha256: str,
+    expected_m101_contract_sha256: str,
+    expected_closed_m101_contract_sha256: str,
+    expected_source_tail_contract_sha256: str,
+    expected_solver_recipe_sha256: str,
+    expected_solver_provenance: Mapping[str, Any],
+    rpt_reference: Mapping[str, Any],
+    material_volume_porosity_candidate: bool = False,
+) -> CoupledCheckpoint:
+    """Load batch 37 only after validating the complete 40113 M/RPT200 chain.
+
+    The full run summary and final accepted-batch artifact are both explicit
+    SHA-bound inputs. The final artifact is cross-checked against its embedded
+    JSON summary record before the existing generic checkpoint loader decodes
+    the state once. The returned provenance is aggregate RPT200 provenance;
+    the original batch-37 record and single-batch provenance are preserved.
+    """
+    if type(material_volume_porosity_candidate) is not bool:
+        raise ValueError("material_volume_porosity_candidate must be boolean")
+    if not material_volume_porosity_candidate:
+        raise ValueError("40113 RPT200 checkpoint requires explicit material-porosity candidate mode")
+    root = Path(project_root).resolve(strict=True)
+    if not root.is_dir():
+        raise ValueError("project_root must be a directory")
+    run_path = _resolve_path(root, source_run, label="source_run")
+    summary_path = _resolve_path(root, source_summary, label="source_summary")
+    manifest_path = _resolve_path(root, source_manifest, label="source_manifest")
+    state_path = _resolve_path(root, source_state, label="source_state")
+    artifact_path = _resolve_path(root, source_final_batch_artifact, label="source_final_batch_artifact")
+    for path in (summary_path, manifest_path, state_path, artifact_path):
+        if not path.is_relative_to(run_path):
+            raise ValueError("RPT200 summary, manifest, batch artifact, and state must stay inside source_run")
+    for value, label in (
+        (source_summary_sha256, "source_summary_sha256"),
+        (source_manifest_sha256, "source_manifest_sha256"),
+        (source_state_sha256, "source_state_sha256"),
+        (source_final_batch_artifact_sha256, "source_final_batch_artifact_sha256"),
+    ):
+        _check_sha_value(value, label)
+    summary = _json_object(_read_verified(summary_path, source_summary_sha256, "source summary"), "source summary")
+    manifest = _json_object(_read_verified(manifest_path, source_manifest_sha256, "source manifest"), "source manifest")
+    validated = validate_completed_rpt200_checkpoint(
+        summary,
+        manifest,
+        rpt_reference=rpt_reference,
+        amount_tolerance_mol=amount_tolerance_mol,
+        source_state_path=state_path.relative_to(run_path).as_posix(),
+        source_state_sha256=source_state_sha256,
+        expected_source_job_id=expected_source_job_id,
+        expected_execution_config_sha256=expected_execution_config_sha256,
+        expected_to_rpt200_contract_sha256=expected_to_rpt200_contract_sha256,
+        expected_m101_contract_sha256=expected_m101_contract_sha256,
+        expected_closed_m101_contract_sha256=expected_closed_m101_contract_sha256,
+        expected_source_tail_contract_sha256=expected_source_tail_contract_sha256,
+        expected_solver_recipe_sha256=expected_solver_recipe_sha256,
+        expected_solver_provenance=expected_solver_provenance,
+        material_volume_porosity_candidate=True,
+    )
+    final_artifact = validated["final_batch_artifact"]
+    if artifact_path.relative_to(run_path).as_posix() != final_artifact["record"]:
+        raise ValueError("explicit final batch artifact path differs from the accepted artifact index")
+    wrapper = _json_object(
+        _read_verified(artifact_path, source_final_batch_artifact_sha256, "final RPT200 batch artifact"),
+        "final RPT200 batch artifact",
+    )
+    final_record = validated["final_batch_record"]
+    if (
+        wrapper.get("kind") != "accepted_rpt200_batch"
+        or wrapper.get("name") != final_artifact.get("name")
+        or wrapper.get("record") != final_record
+        or wrapper.get("continuation_state") != final_record.get("continuation_state")
+        or wrapper.get("continuation_state", {}).get("path") != final_artifact.get("state")
+        or wrapper.get("trajectory", {}).get("path") != final_artifact.get("trajectory")
+    ):
+        raise ValueError("final batch artifact JSON differs from the embedded accepted batch record")
+
+    checkpoint = load_coupled_checkpoint(
+        project_root=project_root,
+        source_run=source_run,
+        source_summary=source_final_batch_artifact,
+        source_manifest=source_manifest,
+        source_state=source_state,
+        source_summary_sha256=source_final_batch_artifact_sha256,
+        source_manifest_sha256=source_manifest_sha256,
+        source_state_sha256=source_state_sha256,
+        case_name="rpt200_batch_37",
+        completed_cycle=200,
+        amount_tolerance_mol=amount_tolerance_mol,
+        batch_index=37,
+    )
+    if checkpoint.record != final_record:
+        raise ValueError("decoded batch-37 checkpoint differs from the validated aggregate endpoint")
+    expected_rows = final_record["negative_jtot_atol_audit"][-1]["state_count"]
+    native_y = _finite_native_y(checkpoint.native_state, "after complete RPT200 loading")
+    if native_y.shape[0] != expected_rows:
+        raise ValueError("decoded RPT200 batch 37 row count differs from its final CV audit")
+    aggregate_mechanical_lam = _finite_real(
+        validated["record"].get("mechanical_lam_increment_mol"),
+        "aggregate RPT200 mechanical_lam_increment_mol",
+    )
+    if aggregate_mechanical_lam < 0:
+        raise ValueError("aggregate RPT200 mechanical_lam_increment_mol must be nonnegative")
+    source_metadata = dict(checkpoint.source_metadata)
+    source_metadata.update(validated["source_metadata"])
+    source_metadata.update({
+        "source_run": _relative(root, run_path),
+        "source_summary": _relative(root, summary_path),
+        "source_manifest": _relative(root, manifest_path),
+        "source_state": _relative(root, state_path),
+        "source_final_batch_artifact": _relative(root, artifact_path),
+        "source_summary_sha256": source_summary_sha256,
+        "source_manifest_sha256": source_manifest_sha256,
+        "source_state_sha256": source_state_sha256,
+        "source_final_batch_artifact_sha256": source_final_batch_artifact_sha256,
+        "source_git_head": manifest.get("git_head"),
+        "source_slurm_job_id": manifest.get("slurm_job_id"),
+        "source_manifest_role": "source_run_manifest",
+    })
+    return replace(
+        checkpoint,
+        mechanical_lam_increment_mol=aggregate_mechanical_lam,
+        provenance=dict(validated["provenance"]),
+        source_metadata=source_metadata,
     )
 
 

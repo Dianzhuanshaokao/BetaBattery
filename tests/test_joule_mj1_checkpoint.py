@@ -14,6 +14,10 @@ import numpy as np
 import pytest
 
 from degradation import joule_mj1_checkpoint as module
+from degradation.joule_mj1_protocol import (
+    FRESH_RPT_REFERENCE_COLUMNS_ZERO_BASED,
+    FRESH_RPT_REFERENCE_RELATIVE_PATH,
+)
 
 
 SHA = lambda payload: hashlib.sha256(payload).hexdigest()
@@ -1663,3 +1667,567 @@ def test_rpt_batch_artifact_keeps_identity_and_acceptance_gates(tmp_path, monkey
     monkeypatch.setattr(CLOUDPICKLE_STUB, 'loads', lambda *_: pytest.fail('rejected artifact decoded'))
     with pytest.raises(ValueError):
         module.load_coupled_checkpoint(**inputs)
+
+
+RPT200_CONFIG_SHA = "1" * 64
+RPT200_CONTRACT_SHA = "2" * 64
+RPT200_M101_CONTRACT_SHA = "3" * 64
+RPT200_CLOSED_M101_CONTRACT_SHA = "4" * 64
+RPT200_TAIL_CONTRACT_SHA = "5" * 64
+RPT200_RECIPE_SHA = "6" * 64
+RPT200_SOURCE_M101_STATE_SHA = "7" * 64
+RPT200_REFERENCE = "cell_1_fresh_first_logged_voltage"
+
+
+def _rpt200_reference():
+    return {
+        "cell_id": 1,
+        "protocol_code": "DMMMM",
+        "reference_id": RPT200_REFERENCE,
+        "source": {
+            "relative_path": FRESH_RPT_REFERENCE_RELATIVE_PATH,
+            "sha256": module._RPT200_REFERENCE_SOURCE_SHA256,
+            "row_zero_based": 0,
+            "columns_zero_based_by_mode": FRESH_RPT_REFERENCE_COLUMNS_ZERO_BASED,
+        },
+        "nominal_soc_targets_pct": [40.0 + 2.5 * i for i in range(17)],
+        "charge_c_rates": [0.1, 0.5],
+        "reference_voltage_v": [
+            [3.60 + 0.01 * i for i in range(17)],
+            [3.70 + 0.01 * i for i in range(17)],
+        ],
+        "source_matched": False,
+        "controller_stop_event_verified": False,
+    }
+
+
+def _rpt200_batch_shapes():
+    return module.nominal_rpt_batch_plan(200, _rpt200_reference())["batches"]
+
+
+def _rpt200_component_atol(run_key, phases):
+    audits = []
+    cv_phases = {"CV1", "CV2", "discharge_CV"}
+    for index, phase in enumerate(phases):
+        is_cv = phase in cv_phases or phase.endswith("_cv_01")
+        state_count = 181 if is_cv else 180
+        audits.append({
+            "run_key": run_key,
+            "step_index": index,
+            "phase": phase,
+            "state_count": state_count,
+            "rhs_count": 152,
+            "alg_count": state_count - 152,
+            "state_indices": [152, 153, 154, 155, 156],
+            "variable_name": "Total negative electrode interfacial current density variable [A.m-2]",
+            "variable_aliases": [{
+                "class": "Variable", "ranges": [[152, 157]], "scale": 1.0, "reference": 0.0,
+            }],
+            "scale": 1.0,
+            "reference": 0.0,
+            "cv_current_variable_name": "Current variable [A]",
+            "cv_current_state_indices": [180] if is_cv else [],
+            "cv_current_variable_aliases": ([{"class": "Variable", "ranges": [[180, 181]]}]
+                                             if is_cv else []),
+            "negative_jtot_atol_allow_cv": True,
+            "initial_source": "solver.atol",
+            "base_atol": 1e-12,
+            "negative_jtot_atol_a_m2": 1e-10,
+            "unchanged_count": state_count - 5,
+            "cv_current_atol_values": [1e-12] if is_cv else [],
+            "applied_before_solver_setup": True,
+            "model_atol_values_at_state_indices": [1e-10] * 5,
+        })
+    return audits
+
+
+def _rpt200_record_gates(record):
+    """Add original recorded physical/volume gates to a fake JSON record."""
+    record["dryout_observables"].update({
+        "physical_state_valid": True,
+        "physical_state_rejection_reasons": [],
+        "nonnegative_tolerance_mol_m3": 1e-12,
+        "minimum_concentration_mol_m3": {
+            "plated_lithium_concentration_mol_m3": 0.0,
+            "dead_lithium_concentration_mol_m3": 0.1,
+        },
+        "minimum_local_concentration_mol_m3": {
+            "plated_lithium_concentration_mol_m3": 0.0,
+            "dead_lithium_concentration_mol_m3": 0.1,
+        },
+    })
+    transition = record["boundary_update"]
+    transition.update({
+        "external_batch": {
+            "amount_tolerance_mol": 2e-9,
+            "volume_tolerance_m3": 1e-11,
+            "source_test_v_policy": "record_only",
+        },
+        "diagnostics": {
+            "old_accessible_fraction": 0.99,
+            "physical_pore_volume_conservation_residual_m3": 0.0,
+            "solid_displacement_pore_residual_m3": 0.0,
+            "post_reservoir_volume_candidate_residual_m3": 0.0,
+            "post_reservoir_lithium_candidate_residual_mol": 0.0,
+            "reaction_lithium_balance_residual_mol": 0.0,
+        },
+        "rejection_reasons": [],
+        "external_update": {
+            "accepted": True,
+            "rejection_reasons": [],
+            "diagnostics": {
+                "reaction_lithium_balance_residual_mol": 0.0,
+                "reaction_ec_balance_residual_mol": 0.0,
+                "post_reservoir_volume_candidate_residual_m3": 0.0,
+                "post_reservoir_lithium_candidate_residual_mol": 0.0,
+                "post_reservoir_ec_candidate_residual_mol": 0.0,
+                "solid_displacement_pore_residual_m3": 0.0,
+            },
+        },
+    })
+
+
+def _rpt200_handoff():
+    return {
+        "source_fraction": 0.99,
+        "target_fraction": 0.98,
+        "source_liquid_lithium_mol": 0.0051,
+        "target_liquid_lithium_mol": 0.005,
+        "target_pore_volume_m3": 4e-6,
+        "target_solid_lithium": {
+            "negative_particles_mol": 0.1,
+            "positive_particles_mol": 0.2,
+            "planar_sei_mol": 0.01,
+            "crack_sei_mol": 0.02,
+            "plated_mol": 0.03,
+            "dead_mol": 0.04,
+        },
+    }
+
+
+def _as_material_rpt200_record(record, *, starting_provenance, state_path, state_sha, batch_index=None):
+    record["continuation_state"].update({"path": state_path, "sha256": state_sha, "bytes": 128})
+    record["handoff"] = _rpt200_handoff()
+    record["forward"]["starting_state_provenance"] = deepcopy(starting_provenance)
+    record["forward"]["material_volume_porosity_candidate"] = True
+    record["forward"]["continuation_state_provenance"]["material_volume_porosity_candidate"] = True
+    record["material_volume_porosity_candidate"] = True
+    _rpt200_record_gates(record)
+    if batch_index is not None:
+        record["rpt_cycle"] = 200
+        record["batch"].update({"batch_index": batch_index, "rpt_cycle": 200})
+        record["forward"]["batch"] = record["batch"]
+        record["forward"]["continuation_state_provenance"]["completed_cycle"] = 200
+        record["forward"]["continuation_state_provenance"]["full_rpt_protocol_complete"] = False
+    return record
+
+
+def _completed_rpt200_files(tmp_path: Path, *, native_state_rows=181):
+    project = tmp_path / "project"
+    source_run = project / "results" / "positive_current_tail" / "40113"
+    source_run.mkdir(parents=True)
+    m101_provenance = {
+        "cell_id": 1, "completed_cycle": 101, "completed_event": "m_cycle_complete",
+        "protocol_code": "M", "state_kind": "pybamm_solution",
+        "source": "joule_mj1_7d_forward.run_m_cycle",
+        "material_volume_porosity_candidate": True,
+    }
+    artifacts = []
+    trajectory_steps = []
+    previous_m_provenance = m101_provenance
+    m_records = []
+    for cycle in range(102, 201):
+        name = f"m_cycle_{cycle}"
+        state_sha = hashlib.sha256(name.encode()).hexdigest()
+        record = _accepted_record(cycle, state_sha, "M")
+        record = _as_material_rpt200_record(
+            record,
+            starting_provenance=previous_m_provenance,
+            state_path=f"{name}_state.pkl",
+            state_sha=state_sha,
+        )
+        record["forward"]["starting_state_provenance"][
+            "material_volume_porosity_candidate"] = True
+        record["negative_jtot_atol_audit"] = _rpt200_component_atol(
+            "m_cycle", [step["phase"] for step in record["forward"]["step_results"]],
+        )
+        previous_m_provenance = deepcopy(record["forward"]["continuation_state_provenance"])
+        m_records.append(record)
+        artifacts.append({
+            "kind": "accepted_m_cycle", "name": name, "record": f"{name}.json",
+            "state": f"{name}_state.pkl", "trajectory": f"{name}_trajectory.npz",
+        })
+        trajectory_steps.append({
+            "kind": "m_cycle", "cycle_number": cycle, "status": "completed",
+            "accepted_for_continuation": True, "record": record,
+        })
+
+    rpt_shapes = _rpt200_batch_shapes()
+    rpt_batches = []
+    rpt_audits = []
+    previous_rpt_provenance = deepcopy(previous_m_provenance)
+    rpt_mechanical_lam = 0.0
+    for batch_index, batch_plan in enumerate(rpt_shapes):
+        mode = batch_plan["mode_c_rate"]
+        kind = batch_plan["kind"]
+        phases = [step["phase"] for step in batch_plan["steps"]]
+        name = f"rpt200_batch_{batch_index:02d}"
+        state_sha = hashlib.sha256(name.encode()).hexdigest()
+        record = _accepted_record(
+            200, state_sha, "RPT_BATCH", batch_step_count=len(phases),
+        )
+        record = _as_material_rpt200_record(
+            record,
+            starting_provenance=previous_rpt_provenance,
+            state_path=f"{name}_state.pkl",
+            state_sha=state_sha,
+            batch_index=batch_index,
+        )
+        record["batch"] = deepcopy(batch_plan)
+        record["forward"]["batch"] = record["batch"]
+        record["forward"]["step_results"] = [
+            {"phase": phase, "event_completed": True} for phase in phases
+        ]
+        record["forward"]["continuation_state_provenance"].update({
+            "batch_index": batch_index,
+            "mode_c_rate": mode,
+            "kind": kind,
+            "reference_id": RPT200_REFERENCE,
+        })
+        record["negative_jtot_atol_audit"] = _rpt200_component_atol(
+            f"rpt200_batch_{batch_index}", phases,
+        )
+        previous_rpt_provenance = deepcopy(record["forward"]["continuation_state_provenance"])
+        rpt_mechanical_lam += record["mechanical_lam_increment_mol"]
+        rpt_batches.append(record)
+        rpt_audits.extend(record["negative_jtot_atol_audit"])
+        artifacts.append({
+            "kind": "accepted_rpt200_batch", "name": name, "record": f"{name}.json",
+            "state": f"{name}_state.pkl", "trajectory": f"{name}_trajectory.npz",
+        })
+
+    aggregate_provenance = {
+        "cell_id": 1,
+        "completed_cycle": 200,
+        "rpt_cycle": 200,
+        "completed_event": "rpt200_two_mode_protocol_complete",
+        "full_rpt_protocol_complete": True,
+        "completed_mode_rates": [0.1, 0.5],
+        "next_m_cycle": 201,
+        "state_kind": "pybamm_solution",
+        "protocol_code": "DMMMM",
+        "reference_id": RPT200_REFERENCE,
+        "source_matched": False,
+        "expected_step_count": 144,
+        "completed_step_count": 144,
+        "expected_batch_count": 38,
+        "completed_batch_count": 38,
+        "conditioned_prefix_not_simulated": False,
+        "scope": "full_nominal_rpt",
+        "source": "joule_mj1_rpt.run_cell_1_nominal_rpt",
+        "material_volume_porosity_candidate": True,
+    }
+    rpt_record = {
+        "cell_id": 1, "rpt_cycle": 200, "reference_id": RPT200_REFERENCE,
+        "status": "completed", "source_matched": False,
+        "full_rpt_protocol_complete": True,
+        "controller_stop_event_verified": False,
+        "source_sample_time_alignment_verified": False,
+        "parameter_truth_available": False, "verdict_emitted": False,
+        "anchor_at_0p1c_discharge": False,
+        "material_volume_porosity_candidate": True,
+        "batches": rpt_batches, "accepted_batch_count": 38, "completed_step_count": 144,
+        "continuation_state_provenance": aggregate_provenance,
+        "negative_jtot_atol_a_m2": 1e-10, "base_atol": 1e-12,
+        "negative_jtot_atol_audit": rpt_audits,
+        "mechanical_lam_increment_mol": rpt_mechanical_lam,
+    }
+    rpt_wrapper = {
+        "kind": "rpt", "rpt_cycle": 200, "status": "completed",
+        "accepted_for_continuation": True, "anchor_at_0p1c_discharge": False,
+        "accepted_batches": rpt_batches, "record": rpt_record,
+    }
+    trajectory = {
+        "status": "completed", "purpose": "cell_1_m102_to_m200_then_rpt200",
+        "cell_id": 1, "protocol_code": "DMMMM",
+        "starting_state_provenance": m101_provenance,
+        "first_m_cycle": 102, "last_m_cycle": 200, "rpt_cycle": 200,
+        "planned_m_cycle_count": 99, "planned_rpt_batch_count": 38,
+        "planned_rpt_step_count": 144,
+        "steps": trajectory_steps + [rpt_wrapper],
+        "attempted_m_cycle_count": 99, "accepted_m_cycle_count": 99,
+        "attempted_rpt_batch_count": 38, "accepted_rpt_batch_count": 38,
+        "completed_rpt_step_count": 144, "completed_through_cycle": 200,
+        "parameter_truth_available": False, "source_matched": False,
+        "verdict_emitted": False, "full_rpt_protocol_complete": True,
+        "full_cell_1_trajectory_complete": False,
+        "model_time_semantics": "nominal_model_time_not_measured_source_time",
+        "negative_jtot_atol_a_m2": 1e-10, "base_atol": 1e-12,
+        "positive_current_candidate": True, "production_solver_switched": False,
+        "material_volume_porosity_candidate": True,
+        "mechanical_lam_increment_mol": sum(x["mechanical_lam_increment_mol"] for x in m_records) + rpt_mechanical_lam,
+        "continuation_state_provenance": aggregate_provenance,
+    }
+    summary = {
+        "purpose": "cell_1_m101_to_rpt200_bounded_stage", "mode": "to_rpt200",
+        "status": "completed_to_rpt200",
+        "source_run": "results/positive_current_tail/40090",
+        "source_m101_contract_sha256": RPT200_M101_CONTRACT_SHA,
+        "source_execution_config_sha256": "8" * 64,
+        "source_tail_contract_sha256": RPT200_TAIL_CONTRACT_SHA,
+        "source_state_sha256": RPT200_SOURCE_M101_STATE_SHA,
+        "source_matched": False, "parameter_truth_available": False,
+        "verdict_emitted": False, "conditioned_prefix_not_simulated": True,
+        "full_rpt100_replay_complete": False, "rpt200_full_protocol_complete": True,
+        "rpt_protocol_attempts": 1, "rpt_batch_attempts": 38,
+        "completed_rpt_step_count": 144, "m_cycle_attempts": 99,
+        "accepted_m_cycle_count": 99, "accepted_rpt_batch_count": 38,
+        "m102_first_cycle": 102, "m200_last_cycle": 200,
+        "m201_attempts": 0, "m201_execution_authorized": False,
+        "m201_eligible_for_technical_continuation": True, "training": 0,
+        "full_144_step_measured_replay_complete": False,
+        "negative_jtot_atol_a_m2": 1e-10, "base_atol": 1e-12,
+        "negative_jtot_atol_audit": rpt_audits,
+        "accepted_artifacts": artifacts, "solver_progress": None,
+        "solver_provenance": _tail_solver_provenance(),
+        "material_volume_porosity_candidate": True,
+        "source_case": "material_volume_porosity_candidate",
+        "source_material_m101_contract_sha256": RPT200_M101_CONTRACT_SHA,
+        "source_closed_m101_contract_sha256": RPT200_CLOSED_M101_CONTRACT_SHA,
+        "trajectory_result": trajectory,
+    }
+    # Settle the sole terminal step and accepted artifact record metadata.
+    final_record = rpt_batches[-1]
+    final_state = SimpleNamespace(all_ys=[
+        np.arange(native_state_rows * 2, dtype=np.float64).reshape(native_state_rows, 2)
+    ])
+    final_state_bytes = pickle.dumps(final_state)
+    final_state_sha = SHA(final_state_bytes)
+    final_record["continuation_state"].update({
+        "sha256": final_state_sha, "bytes": len(final_state_bytes),
+    })
+    # Keep the summary copies synchronized after replacing the final test state hash.
+    accepted_batch_artifact = artifacts[-1]
+    artifact_path = source_run / accepted_batch_artifact["record"]
+    final_wrapper = {
+        "kind": "accepted_rpt200_batch",
+        "name": "rpt200_batch_37",
+        "record": final_record,
+        "continuation_state": final_record["continuation_state"],
+        "trajectory": {"path": "rpt200_batch_37_trajectory.npz", "sha256": "9" * 64,
+                       "bytes": 128, "series_count": len(final_record["forward"]["step_results"]) * 5},
+    }
+    artifact_path.write_text(json.dumps(final_wrapper))
+    (source_run / "rpt200_batch_37_state.pkl").write_bytes(final_state_bytes)
+    summary_path = source_run / "summary.json"
+    summary_bytes = json.dumps(summary).encode()
+    summary_path.write_bytes(summary_bytes)
+    m101_state_sha = RPT200_SOURCE_M101_STATE_SHA
+    m101_source_run = "results/positive_current_tail/40090"
+    source_checkpoint = {
+        "source_run": m101_source_run,
+        "source_summary": f"{m101_source_run}/summary.json",
+        "source_manifest": f"{m101_source_run}/source_manifest.json",
+        "source_state": f"{m101_source_run}/m101_state.pkl",
+        "source_summary_sha256": "a" * 64,
+        "source_manifest_sha256": "b" * 64,
+        "source_state_sha256": m101_state_sha,
+        "source_git_head": "c" * 40,
+        "source_slurm_job_id": "40090",
+        "source_summary_status": "completed_m101_technical_cycle",
+        "source_case": "M101", "source_cycle": 101,
+        "source_manifest_role": "source_run_manifest",
+        "source_state_position": "completed_dfn_cycle_before_accepted_boundary_remap",
+        "source_protocol_code": "M",
+        "material_volume_porosity_candidate": True,
+    }
+    m101_artifacts = {
+        "source_summary": {"path": source_checkpoint["source_summary"], "sha256": "a" * 64},
+        "source_manifest": {"path": source_checkpoint["source_manifest"], "sha256": "b" * 64},
+        "source_run_audit": {"path": f"{m101_source_run}/run_audit.json", "sha256": "c" * 64},
+        "source_terminal_audit": {"path": f"{m101_source_run}/terminal_audit.json", "sha256": "d" * 64},
+        "source_state": {"path": source_checkpoint["source_state"], "sha256": m101_state_sha},
+    }
+    solver = _tail_solver_provenance()
+    manifest = {
+        "stage": "before_first_m102_numerical_attempt",
+        "purpose": "cell_1_m101_to_rpt200_bounded_stage",
+        "slurm_job_id": "40113", "git_head": "e" * 40,
+        "config_sha256": RPT200_CONFIG_SHA,
+        "to_rpt200_contract_sha256": RPT200_CONTRACT_SHA,
+        "source_run": m101_source_run,
+        "source_m101_contract_sha256": RPT200_M101_CONTRACT_SHA,
+        "source_material_m101_contract_sha256": RPT200_M101_CONTRACT_SHA,
+        "source_closed_m101_contract_sha256": RPT200_CLOSED_M101_CONTRACT_SHA,
+        "source_execution_config_sha256": "8" * 64,
+        "source_tail_contract_sha256": RPT200_TAIL_CONTRACT_SHA,
+        "source_artifacts": m101_artifacts,
+        "source_checkpoint_metadata": source_checkpoint,
+        "source_m101_provenance": m101_provenance,
+        "source_validation_provenance": m101_provenance,
+        "source_validation": "json_only_material_m101_gate_passed",
+        "source_parameter_bundle_sha256": {"posterior_sha256": "f" * 64, "observation_sha256": "a" * 64},
+        "parameter_bundle_sha256": {"posterior_sha256": "f" * 64, "observation_sha256": "a" * 64},
+        "solver_runtime_versions": solver["versions"],
+        "solver_recipe_source": "configs/joule_mj1_7d_rpt_derivative_context.json",
+        "solver_recipe_sha256": RPT200_RECIPE_SHA,
+        "source_solver_recipe_source": "configs/joule_mj1_7d_rpt_derivative_context.json",
+        "source_solver_recipe_sha256": RPT200_RECIPE_SHA,
+        "expected_solver_provenance": solver,
+        "solver_provenance": solver,
+        "component_atol": {
+            "negative_jtot_atol_a_m2": 1e-10,
+            "base_atol": 1e-12,
+            "cv_current_atol": 1e-12,
+            "error_control_changed": True,
+            "root_and_calc_ic_options_changed": False,
+            "numerical_path_equivalence_claimed": False,
+            "precision_equivalence_claimed": False,
+        },
+        "scope": {
+            "first_m_cycle": 102, "last_m_cycle": 200, "maximum_m_cycle_attempts": 99,
+            "rpt_cycle": 200, "maximum_rpt_protocol_attempts": 1,
+            "maximum_rpt_batch_attempts": 38, "maximum_rpt_step_attempts": 144,
+            "maximum_m201_attempts": 0, "m201_execution_authorized": False,
+            "m201_attempts": 0, "training": 0, "production_solver_switched": False,
+        },
+        "material_volume_porosity_candidate": True,
+        "source_case": "material_volume_porosity_candidate",
+        "reference_id": RPT200_REFERENCE,
+        "source_material_m101_contract_sha256": RPT200_M101_CONTRACT_SHA,
+        "source_closed_m101_contract_sha256": RPT200_CLOSED_M101_CONTRACT_SHA,
+        "runtime_sources_sha256": {"src/degradation/joule_mj1_checkpoint.py": "b" * 64},
+    }
+    manifest_path = source_run / "source_manifest.json"
+    manifest_bytes = json.dumps(manifest).encode()
+    manifest_path.write_bytes(manifest_bytes)
+    final_batch_project_path = (source_run / accepted_batch_artifact["record"]).relative_to(project).as_posix()
+    return {
+        "project_root": project,
+        "source_run": "results/positive_current_tail/40113",
+        "source_summary": "results/positive_current_tail/40113/summary.json",
+        "source_manifest": "results/positive_current_tail/40113/source_manifest.json",
+        "source_state": "results/positive_current_tail/40113/rpt200_batch_37_state.pkl",
+        "source_final_batch_artifact": final_batch_project_path,
+        "source_summary_sha256": SHA(summary_bytes),
+        "source_manifest_sha256": SHA(manifest_bytes),
+        "source_state_sha256": final_state_sha,
+        "source_final_batch_artifact_sha256": SHA(artifact_path.read_bytes()),
+        "rpt_reference": _rpt200_reference(),
+        "amount_tolerance_mol": 2e-9,
+        "expected_source_job_id": "40113",
+        "expected_execution_config_sha256": RPT200_CONFIG_SHA,
+        "expected_to_rpt200_contract_sha256": RPT200_CONTRACT_SHA,
+        "expected_m101_contract_sha256": RPT200_M101_CONTRACT_SHA,
+        "expected_closed_m101_contract_sha256": RPT200_CLOSED_M101_CONTRACT_SHA,
+        "expected_source_tail_contract_sha256": RPT200_TAIL_CONTRACT_SHA,
+        "expected_solver_recipe_sha256": RPT200_RECIPE_SHA,
+        "expected_solver_provenance": solver,
+        "material_volume_porosity_candidate": True,
+    }, summary, manifest
+
+
+def _rpt200_validation_kwargs(inputs):
+    return {key: value for key, value in inputs.items() if key in {
+        "rpt_reference", "amount_tolerance_mol", "source_state_sha256", "expected_source_job_id",
+        "expected_execution_config_sha256", "expected_to_rpt200_contract_sha256",
+        "expected_m101_contract_sha256", "expected_closed_m101_contract_sha256",
+        "expected_source_tail_contract_sha256", "expected_solver_recipe_sha256",
+        "expected_solver_provenance", "material_volume_porosity_candidate",
+    }} | {"source_state_path": "rpt200_batch_37_state.pkl"}
+
+
+def test_pure_completed_rpt200_validator_returns_aggregate_provenance_and_final_batch(tmp_path):
+    inputs, summary, manifest = _completed_rpt200_files(tmp_path)
+    validated = module.validate_completed_rpt200_checkpoint(
+        summary, manifest, **_rpt200_validation_kwargs(inputs),
+    )
+    assert validated["provenance"]["full_rpt_protocol_complete"] is True
+    assert validated["provenance"]["material_volume_porosity_candidate"] is True
+    assert validated["provenance"]["conditioned_prefix_not_simulated"] is False
+    assert validated["record"]["accepted_batch_count"] == 38
+    assert validated["final_batch_record"]["batch"]["batch_index"] == 37
+    assert validated["final_batch_record"]["forward"]["continuation_state_provenance"][
+        "full_rpt_protocol_complete"] is False
+
+
+def test_completed_rpt200_loader_reuses_final_batch_loader_without_remap(tmp_path, monkeypatch):
+    inputs, summary, _ = _completed_rpt200_files(tmp_path)
+    _install_cloudpickle_stub(monkeypatch)
+    cache_calls = _install_cache_stub(monkeypatch)
+    loader_calls = []
+    original_loader = module.load_coupled_checkpoint
+
+    def capture_loader(**kwargs):
+        loader_calls.append(kwargs.copy())
+        return original_loader(**kwargs)
+
+    monkeypatch.setattr(module, "load_coupled_checkpoint", capture_loader)
+    checkpoint = module.load_completed_rpt200_checkpoint(**inputs)
+    assert len(loader_calls) == 1
+    assert loader_calls[0]["case_name"] == "rpt200_batch_37"
+    assert loader_calls[0]["completed_cycle"] == 200
+    assert loader_calls[0]["batch_index"] == 37
+    assert checkpoint.record["batch"]["batch_index"] == 37
+    assert checkpoint.record["forward"]["continuation_state_provenance"][
+        "full_rpt_protocol_complete"] is False
+    assert checkpoint.provenance == summary["trajectory_result"]["continuation_state_provenance"]
+    assert checkpoint.source_metadata["full_rpt_protocol_complete"] is True
+    assert checkpoint.source_metadata["material_volume_porosity_candidate"] is True
+    assert checkpoint.mechanical_lam_increment_mol == pytest.approx(
+        summary["trajectory_result"]["steps"][-1]["record"]["mechanical_lam_increment_mol"]
+    )
+    assert checkpoint.native_state.all_ys[-1].shape[0] == 181
+    assert checkpoint.native_state_position == "saved_native_before_boundary_remap"
+    assert len(cache_calls) == 1
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    ["m_cycle_count", "rpt_batch_count", "material_flag", "aggregate_provenance", "physical_gate", "atol_map"],
+)
+def test_completed_rpt200_validator_rejects_incomplete_source_before_state_load(tmp_path, monkeypatch, mutation):
+    inputs, summary, manifest = _completed_rpt200_files(tmp_path)
+    if mutation == "m_cycle_count":
+        summary["trajectory_result"]["steps"].pop(4)
+    elif mutation == "rpt_batch_count":
+        summary["trajectory_result"]["steps"][-1]["record"]["batches"].pop()
+    elif mutation == "material_flag":
+        manifest["material_volume_porosity_candidate"] = False
+    elif mutation == "aggregate_provenance":
+        summary["trajectory_result"]["continuation_state_provenance"][
+            "full_rpt_protocol_complete"] = False
+    elif mutation == "physical_gate":
+        summary["trajectory_result"]["steps"][-1]["record"]["batches"][-1][
+            "dryout_observables"]["minimum_local_concentration_mol_m3"][
+                "plated_lithium_concentration_mol_m3"] = -2e-12
+    else:
+        summary["trajectory_result"]["steps"][-1]["record"]["batches"][-1][
+            "negative_jtot_atol_audit"][-1]["state_count"] = 180
+    _install_cloudpickle_stub(monkeypatch)
+    monkeypatch.setattr(CLOUDPICKLE_STUB, "loads", lambda *_: pytest.fail("decoded unqualified RPT200 state"))
+    with pytest.raises(ValueError):
+        module.validate_completed_rpt200_checkpoint(
+            summary, manifest, **_rpt200_validation_kwargs(inputs),
+        )
+
+
+def test_completed_rpt200_loader_rejects_mismatched_final_artifact_before_cloudpickle(tmp_path, monkeypatch):
+    inputs, _, _ = _completed_rpt200_files(tmp_path)
+    artifact = inputs["project_root"] / inputs["source_final_batch_artifact"]
+    wrapper = json.loads(artifact.read_text())
+    wrapper["record"]["handoff"]["target_fraction"] = 0.97
+    artifact.write_text(json.dumps(wrapper))
+    inputs["source_final_batch_artifact_sha256"] = SHA(artifact.read_bytes())
+    _install_cloudpickle_stub(monkeypatch)
+    monkeypatch.setattr(CLOUDPICKLE_STUB, "loads", lambda *_: pytest.fail("decoded mismatched final batch"))
+    with pytest.raises(ValueError, match="final batch artifact"):
+        module.load_completed_rpt200_checkpoint(**inputs)
+
+
+def test_completed_rpt200_loader_rejects_native_rows_different_from_final_cv_audit(tmp_path, monkeypatch):
+    inputs, _, _ = _completed_rpt200_files(tmp_path, native_state_rows=180)
+    _install_cloudpickle_stub(monkeypatch)
+    _install_cache_stub(monkeypatch)
+    with pytest.raises(ValueError, match="final CV audit"):
+        module.load_completed_rpt200_checkpoint(**inputs)
