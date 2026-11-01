@@ -126,7 +126,7 @@ PYTHONPATH=src:. python scripts/joule_mj1_7d_rpt_pilot.py --post-rpt-m101 --mate
 M101独立授权由`44df61c`冻结，唯一40090已COMPLETED/0:0、849秒，六步/六映射通过、0RPT/0M102，预算关闭。[40090唯一报告](40090/README.md)保留来源、原门和warning限制。后续M102–M200/99圈后进入完整RPT200/38批144步，已绑定40090结束态/boundary/handoff及原生LAM，不从RPT100参数锚点重置；用户call_ee21206f9a1440ca8514bd09aee40f4d已批准一次独立c9/4CPU/24h/no-requeue预算，40113已在c9完成99圈/594步和完整RPT200的38批/144步，COMPLETED/0:0、749秒，独立预算关闭；0M201/训练，不复用旧预算。[40113唯一结果](40113/README.md)。
 
 
-## 同模型RPT200至RPT500接续（代码就绪，数值预算未批准）
+## 同模型RPT200至RPT500接续（40165运行中）
 
 2026-11-01，复用`run_cell_1_nominal_trajectory`与已登记M/RPT计划；新入口消费40113完整聚合RPT200和显式batch37侧车，源执行摘要与闭合摘要分开。先核验原99M/38批144步、Fresh参考与来源/物理/容差门，再加载一个原生末态；不提前remap、不重写旧单批记录。
 
@@ -136,6 +136,6 @@ M101独立授权由`44df61c`冻结，唯一40090已COMPLETED/0:0、849秒，六�
 PYTHONPATH=src:. python scripts/joule_mj1_7d_rpt_pilot.py --to-rpt500 --material-porosity --config configs/joule_mj1_7d_native_error_test.json --output-dir <独立输出目录>
 ```
 
-Slurm模式为`material_to_rpt500`，拟用CPUcompute/c9/4CPU/24h/no-requeue（最多96分配核小时）。以上仅说明已开发入口；**execution_approved=false、authorization=null，新数值预算尚未批准**，不得直接执行。首次失败停止，不重试/补抽/调参/修状态时间，不复用旧预算，0RPT100/200重跑/私有激活/原生编译/训练/production切换。
+Slurm模式为`material_to_rpt500`，拟用CPUcompute/c9/4CPU/24h/no-requeue（最多96分配核小时）。用户call_2f95448521cb4016a0a91376983aea6b随后独立批准该范围，授权提交`a292f7f`；已唯一提交[40165](40165/README.md)，当前RUNNING/c9，执行门仅对这次单次预算开放，尚无整段完成结论。首次失败停止，不重试/补抽/调参/修状态时间，不复用旧预算，0RPT100/200重跑/私有激活/原生编译/训练/production切换。
 
 轨迹库54项替身回归已在前轮通过；本轮checkpoint100项、CLI107项通过，AST/Slurm语法与真实40113 JSON消费门、末态字节SHA通过，关闭CLI未创建输出。源23代码与5份JSON侧车冻结，原生状态未反序列化，实际DFN/solver/IC/积分调用0。RPT尝试与完成步分账、重复进度不重复记账，接受轨迹复用原NPZ/状态原子保存。代码分批提交`76da7f3`、`50327be`、`c91ce4d`。准备与保留清单见[唯一准备记录](../native_error_test_readiness.json)。

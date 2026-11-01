@@ -4532,7 +4532,7 @@
     }
   },
   "material_to_rpt500_preparation": {
-    "status": "independently_authorized_preflight_passed_not_yet_submitted",
+    "status": "independently_authorized40165_running",
     "authority": "positive_current_candidate.material_porosity_candidate.to_rpt500",
     "source_job_id": "40113",
     "difference_from_to_rpt200": "Consumes full nominal RPT200 aggregate provenance and final batch37 rather than M101. Reuses cell_1_stage_list(201,500) and the existing nominal trajectory loop for three successive M/RPT blocks; does not change physics, solver, protocol, prior or acceptance gates. No duplicated numerical contract or production switch.",
@@ -4639,6 +4639,16 @@
       "native_state_deserializations": 0,
       "model_or_solver_calls": 0,
       "config_sha256": "6ad97aa7b6391c80e6425f6092da63c1b6b8f0ccac468d23ff566c5d921d90e1"
-    }
+    },
+    "submission": {
+      "slurm_job_id": "40165",
+      "execution_commit": "a292f7ffebc962ba90e4225f3aa7c05e528657c0",
+      "execution_config_sha256": "6ad97aa7b6391c80e6425f6092da63c1b6b8f0ccac468d23ff566c5d921d90e1",
+      "to_rpt500_contract_sha256": "9ed8d11a0a5ed11280a6ed657737193e0b5443b3cd988714fd34ce692dbbd7dc",
+      "output_dir": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40165",
+      "last_observed_state": "RUNNING on c9",
+      "budget_closed": false
+    },
+    "canonical_digest_note": "Submission journal initially used ensure_ascii=True;corrected to project UTF8 canonical digest matching execution_claim. Original digest retained in journal. Runtime config and scientific outputs unchanged."
   }
 }

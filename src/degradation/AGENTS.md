@@ -181,4 +181,4 @@ PyBaMM `y_slices` 可同时包含拼接父变量及分区子变量的合法别�
 
 40090已独立完成material M101六步，40113随后完成99M102–200/594步与完整名义RPT200/38批144步，独立预算均已关闭。137条接受记录/738条映射与原门核验通过；0M201/训练，不自动放行下一圈。下一段复用现有轨迹循环和专用RPT200聚合来源门进行组件开发，真实状态加载/模型/IC或积分另需独立预算。
 
-完整RPT200跨作业消费入口为`validate_completed_rpt200_checkpoint`/`load_completed_rpt200_checkpoint`：先校验SHA绑定的聚合summary/manifest、显式Fresh参考、完整M/RPT接受链和末批37侧车，再复用通用loader读取一个原生接受态；返回聚合provenance并保留原单批记录，不提前remap。`run_cell_1_nominal_trajectory(completed_rpt200_checkpoint=...)`仅在显式material/正极/分量atol候选下从201执行到500，复用原三段M/RPT循环；产物标为post-RPT200片段，不将其单独称为完整cell轨迹，也不把500圈当EOL。当前为代码/替身及真实JSON来源资格；实际原生加载/模型/IC/积分仍待独立预算。
+完整RPT200跨作业消费入口为`validate_completed_rpt200_checkpoint`/`load_completed_rpt200_checkpoint`：先校验SHA绑定的聚合summary/manifest、显式Fresh参考、完整M/RPT接受链和末批37侧车，再复用通用loader读取一个原生接受态；返回聚合provenance并保留原单批记录，不提前remap。`run_cell_1_nominal_trajectory(completed_rpt200_checkpoint=...)`仅在显式material/正极/分量atol候选下从201执行到500，复用原三段M/RPT循环；产物标为post-RPT200片段，不将其单独称为完整cell轨迹，也不把500圈当EOL。代码/替身及真实JSON来源资格通过后，用户另行批准的40165单次预算正在c9执行；当前不称完整300M/3RPT已验收，不自动放行任何新预算或训练。
