@@ -1,0 +1,350 @@
+{
+  "schema_version": 1,
+  "report_kind": "candidate_00_bounded_prefix_audit",
+  "job_id": "40196",
+  "candidate_id": 0,
+  "audit_scope": {
+    "inventory_snapshot": {
+      "frozen_once": true,
+      "file_count": 446,
+      "total_bytes_at_freeze": 1393502236,
+      "ordered_path_size_fingerprint": {
+        "algorithm": "SHA-256",
+        "input": "UTF-8 compact JSON array of {name,bytes} objects in frozen enumeration order",
+        "sha256": "1e7c65cbb9dbb8fdd687c14df4f5abb86ce94dde91343825911013c3371010ec"
+      },
+      "contents": {
+        "m_cycle_wrappers": 100,
+        "rpt100_batch_wrappers": 20,
+        "rpt200_batch_wrappers": 28,
+        "native_state_artifacts_hashed_only": 148,
+        "trajectory_npz_artifacts": 148,
+        "other_files": 2
+      },
+      "sequence_checks": {
+        "m_cycles": "101..200 inclusive",
+        "rpt100_batches": "00..19",
+        "rpt200_batches": "00..27"
+      },
+      "prefix_end": {
+        "last_m_cycle": 200,
+        "last_rpt_cycle": 200,
+        "last_rpt200_batch": 27,
+        "rpt200_batches_present_of_full_protocol": 28,
+        "rpt200_batches_in_full_protocol": 38
+      }
+    },
+    "explicit_scope_limit": "This report audits only the frozen candidate_00 prefix. It does not establish completion of candidate_00, job 40196, the full RPT200 protocol, or the 8-candidate run."
+  },
+  "source_identity": {
+    "source_manifest": {
+      "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/source_manifest.json",
+      "sha256": "5695fb2602b122b95e79c8ef9d034b5b0e6004a09288c4676775fb0468488e06"
+    },
+    "source_commit": "f36fe87af48d7aa8034a1c5e8ec335dbece04857",
+    "config_path": "configs/joule_mj1_7d_simulation.json",
+    "config_sha256": "fe125a19680f0eaa58081e5a1179c00fab27d79fa8fd252329f566155a2eac69",
+    "contract_snapshot": {
+      "equals_config_at_source_commit": true,
+      "equals_current_config": true,
+      "canonical_json_sha256": "d3830e73283d3f307830a283932e00f5ea172c3ae89c919bb14b2d7ce4daf7e9"
+    },
+    "source_code_sha256_entries": {
+      "declared": 28,
+      "verified_against_source_commit_git_blobs": 28,
+      "mismatches": 0
+    },
+    "claim": {
+      "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_00/.claim.json",
+      "candidate_id": 0,
+      "job_id": "40196",
+      "contract_sha256": "fe125a19680f0eaa58081e5a1179c00fab27d79fa8fd252329f566155a2eac69",
+      "policy": "one_attempt_no_resume_no_retry"
+    }
+  },
+  "candidate_identity": {
+    "role": "feasibility_seed",
+    "role_source": "registered_prior_mode_control_not_iid",
+    "seven_d_log10_mode_vector": [
+      -18.008423,
+      -4.282255,
+      -7,
+      -10,
+      -17.525828,
+      -8.546775,
+      -24.276558
+    ],
+    "fixed_condition_anchor": {
+      "base_pilot_config": "configs/joule_mj1_7d_plating_scale_0p00001.json",
+      "base_pilot_config_sha256": "d279b45344067768b90e3e9798b4539a8712963039da146125a6c891e8a1f396",
+      "posterior_draw_index": 942,
+      "posterior_draws_path": "results/SBI_0.1C/parameter_trajectory_cell_1/posterior_draws.npz",
+      "posterior_draws_sha256": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
+      "draw_selection": "row with rpt_cycles == 100 and draw index 942",
+      "parameter_order": [
+        "D_s_n",
+        "D_s_p",
+        "k_n",
+        "k_p",
+        "D_e",
+        "sigma_e",
+        "R_f",
+        "eps_s_n",
+        "eps_s_p",
+        "theta_n_init",
+        "theta_p_init"
+      ],
+      "physical_parameter_values": [
+        2.4921272024488765e-15,
+        2.8601854666772276e-11,
+        6.766219890164706e-07,
+        4.539097873808266e-05,
+        5.842367649078369,
+        1.1172124147415161,
+        0.0009734121151710007,
+        0.6511180996894836,
+        0.5671648979187012,
+        0.6891247630119324,
+        0.19516582787036896
+      ],
+      "registered_prior_path": "configs/mj1_li2025_7d_informative_prior.json",
+      "registered_prior_sha256": "f18fd74d564aa27d0e9d28c75cbc87596f7792564404983d81d8bd2193356d6d",
+      "candidate_vector_matches_registered_prior_centers": true,
+      "qv_observation_path": "data/LG_MJ1/observations/cell_1/rpt_100/observation_qv.npy",
+      "qv_observation_sha256": "9b3e7e04f8c5a8843bb9776dddf39086d15cc7fa8a0f9b65b8fcef033327eb1a"
+    },
+    "authorized_run_resources": {
+      "authorized_candidates": 8,
+      "partition": "CPUcompute",
+      "node": "c9",
+      "cpus_per_task": 4,
+      "time_limit": "24:00:00",
+      "requeue": false,
+      "m_cycles_per_candidate_max": 400,
+      "rpt_batches_per_candidate_max": 172,
+      "rpt_steps_per_candidate_max": 650,
+      "m501_attempts_authorized": 0,
+      "training_authorized": false
+    }
+  },
+  "prefix_artifact_audit": {
+    "wrapper_count": 148,
+    "accepted_wrapper_count": 148,
+    "failed_wrapper_count": 0,
+    "state_files": {
+      "count": 148,
+      "existence_verified": true,
+      "declared_bytes_match": 148,
+      "declared_sha256_match": 148,
+      "pickle_deserialization_performed": false
+    },
+    "trajectory_npz_files": {
+      "count": 148,
+      "existence_verified": true,
+      "declared_bytes_match": 148,
+      "declared_sha256_match": 148,
+      "loaded_with_allow_pickle_false": true,
+      "numeric_arrays": 3910,
+      "numeric_values": 1604825,
+      "nonfinite_values": 0,
+      "time_axes": 782,
+      "strictly_increasing_time_axes": 782,
+      "nonincreasing_time_axes": 0,
+      "series_count_mismatches": 0,
+      "minimum_positive_time_delta_s": 3.336811885954562e-09
+    },
+    "named_step_counts": {
+      "m_cycles": 100,
+      "m_steps": 600,
+      "rpt100_batches": 20,
+      "rpt100_steps": 74,
+      "rpt200_batches": 28,
+      "rpt200_steps": 108,
+      "total_step_time_axes": 782
+    },
+    "accepted_state_checks": {
+      "boundary_updates_accepted": 148,
+      "physical_states_valid": 148,
+      "failures": 0
+    }
+  },
+  "model_identity_and_atol": {
+    "contract_positive_current_candidate": true,
+    "frozen_execution_path": {
+      "builder": "scripts/joule_mj1_7d_simulate.py::_build_fixed_inputs",
+      "adapter": "src/calibration/joule_mj1_7d_simulator.py",
+      "source_commit": "f36fe87af48d7aa8034a1c5e8ec335dbece04857",
+      "control_flow_evidence": "The frozen builder supplies positive_current_candidate=True; the adapter requires explicit true identity flags and passes them to the trajectory factory."
+    },
+    "wrapper_metadata_gap": {
+      "explicit_positive_current_candidate_boolean_present": 0,
+      "wrappers_audited": 148,
+      "classification": "metadata omission; not treated as model failure because the frozen builder/adapter path enforces the candidate identity"
+    },
+    "material_volume_porosity": {
+      "contract_identity": true,
+      "forward_record_identity_true": 148,
+      "m_cycle_top_level_identity_true": 100,
+      "rpt_top_level_identity_missing": 48,
+      "classification": "RPT wrapper top-level identity field is absent; forward provenance records and frozen contract preserve the candidate identity."
+    },
+    "negative_jtot_atol": {
+      "contract_value_a_m2": 1e-10,
+      "maps_verified": 782,
+      "invalid_maps": 0,
+      "state_layouts": {
+        "180": {
+          "map_count": 477,
+          "jtot_state_indices": [
+            152,
+            153,
+            154,
+            155,
+            156
+          ]
+        },
+        "181": {
+          "map_count": 305,
+          "jtot_state_indices": [
+            152,
+            153,
+            154,
+            155,
+            156
+          ],
+          "cv_current_index": 180,
+          "cv_current_atol_a": 1e-12
+        }
+      },
+      "jtot_atol_a_m2": 1e-10,
+      "base_atol": 1e-12,
+      "audit_logic_note": "Final audit honors both 180- and 181-state layouts, including the appended CV-current entry. A preliminary validator assumption was corrected; no wrapper, trajectory, state artifact, or recorded tolerance was changed."
+    }
+  },
+  "conservation_gates": {
+    "amount_tolerance_mol": 2e-09,
+    "volume_tolerance_m3": 1e-11,
+    "accepted_records": 148,
+    "li_gate_failures": 0,
+    "volume_gate_failures": 0,
+    "state_gate_failures": 0,
+    "maximum_absolute_residuals": {
+      "whole_cell_li_mol": 4.549693954913892e-13,
+      "reaction_li_mol": 4.549642048734884e-13,
+      "solid_displacement_pore_m3": 1.7959125074291922e-21,
+      "physical_pore_volume_m3": 0,
+      "post_reservoir_volume_m3": 4.218621124020441e-22
+    }
+  },
+  "selected_baseline_json_scalar_comparisons": {
+    "qualification": "The earlier per-batch baseline paths did not exist and their 303/317/378 equality counts are withdrawn. The actual baseline JSONs are the recorded summary.json files below; each selected record is identified by an explicit JSON selector. These are JSON scalar comparisons only, not array comparison, numerical equivalence, or model equivalence.",
+    "comparison_method": {
+      "candidate_record_selector": "$.record",
+      "baseline_record_container": "$.attempts[0].cycles[index] in summary.json",
+      "numeric_leaf_policy": "Recursive common JSON numeric scalar paths; booleans excluded; equality is exact on parsed JSON numbers.",
+      "run_specific_metadata_excluded_from_normalized_view": [
+        "continuation_state.bytes (serialization size)",
+        "negative_jtot_atol_audit[*].model_identity (process-local object identity token)"
+      ],
+      "interpretation": "The normalized view only excludes those run-specific metadata leaves. It is not a solver or scientific equivalence test."
+    },
+    "comparisons": [
+      {
+        "candidate_json": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_00/rpt100_batch_00.json",
+        "candidate_sha256": "c79a8bca895a0446428f000adf64031d57f71d6ac4e797ac022535194d9662bf",
+        "candidate_record_selector": "$.record",
+        "baseline_json": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39945/summary.json",
+        "baseline_sha256": "27dab1f08395561ef1cb10bc33d96b05d420fc7e816863601b3f1e044f81bd4e",
+        "baseline_bytes": 1838369,
+        "baseline_record_selector": "$.attempts[0].cycles[0]",
+        "raw_common_numeric_scalar_count": 340,
+        "raw_exactly_equal_count": 337,
+        "raw_different_count": 3,
+        "raw_maximum_absolute_difference": 437808704000,
+        "raw_differing_paths": [
+          "continuation_state.bytes",
+          "negative_jtot_atol_audit[0].model_identity",
+          "negative_jtot_atol_audit[1].model_identity"
+        ],
+        "normalized_common_numeric_scalar_count": 337,
+        "normalized_exactly_equal_count": 337,
+        "normalized_different_count": 0,
+        "normalized_maximum_absolute_difference": 0
+      },
+      {
+        "candidate_json": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_00/rpt100_batch_19.json",
+        "candidate_sha256": "43aaabf0bbb1a98c55a7c549cda04e2c92eb4446e452a8238fe74ff21139b268",
+        "candidate_record_selector": "$.record",
+        "baseline_json": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39945/summary.json",
+        "baseline_sha256": "27dab1f08395561ef1cb10bc33d96b05d420fc7e816863601b3f1e044f81bd4e",
+        "baseline_bytes": 1838369,
+        "baseline_record_selector": "$.attempts[0].cycles[19]",
+        "raw_common_numeric_scalar_count": 354,
+        "raw_exactly_equal_count": 351,
+        "raw_different_count": 3,
+        "raw_maximum_absolute_difference": 437894724032,
+        "raw_differing_paths": [
+          "continuation_state.bytes",
+          "negative_jtot_atol_audit[0].model_identity",
+          "negative_jtot_atol_audit[1].model_identity"
+        ],
+        "normalized_common_numeric_scalar_count": 351,
+        "normalized_exactly_equal_count": 351,
+        "normalized_different_count": 0,
+        "normalized_maximum_absolute_difference": 0
+      },
+      {
+        "candidate_json": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_00/m_cycle_101.json",
+        "candidate_sha256": "583fd7cb0c29d725f7d079c70fff7845eed6e8793ec09d123a2a18f228d55ad2",
+        "candidate_record_selector": "$.record",
+        "baseline_json": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40090/summary.json",
+        "baseline_sha256": "4bcd440ee5d776fd26621897c96f1df56f5a578342ecf461da787f7760d99bee",
+        "baseline_bytes": 57349,
+        "baseline_record_selector": "$.attempts[0].cycles[0]",
+        "raw_common_numeric_scalar_count": 477,
+        "raw_exactly_equal_count": 470,
+        "raw_different_count": 7,
+        "raw_maximum_absolute_difference": 320245042944,
+        "raw_differing_paths": [
+          "continuation_state.bytes",
+          "negative_jtot_atol_audit[0].model_identity",
+          "negative_jtot_atol_audit[1].model_identity",
+          "negative_jtot_atol_audit[2].model_identity",
+          "negative_jtot_atol_audit[3].model_identity",
+          "negative_jtot_atol_audit[4].model_identity",
+          "negative_jtot_atol_audit[5].model_identity"
+        ],
+        "normalized_common_numeric_scalar_count": 470,
+        "normalized_exactly_equal_count": 470,
+        "normalized_different_count": 0,
+        "normalized_maximum_absolute_difference": 0
+      }
+    ],
+    "path_basis": "project_relative"
+  },
+  "qualification": {
+    "prefix_audit_passed": true,
+    "whole_candidate_completion_claimed": false,
+    "whole_job_completion_claimed": false,
+    "full_rpt200_completion_claimed": false,
+    "source_matched": false,
+    "parameter_truth_available": false,
+    "verdict_emitted": false,
+    "likelihood_defined": false,
+    "training_authorized": false,
+    "dataset_ready_for_training": false,
+    "conditioned_rpt100_prefix_not_simulated": true,
+    "no_m501_authorized": true,
+    "interpretation": "Descriptive audit of a bounded forward prefix only. It does not establish parameter truth, source match, model validity, candidate completion, full job completion, or a 7D posterior."
+  },
+  "evidence_paths": [
+    "results/degradation_priors/joule_mj1_7d_simulation/40196/source_manifest.json",
+    "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_00/.claim.json",
+    "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_00/README.md",
+    "configs/joule_mj1_7d_simulation.json",
+    "configs/mj1_li2025_7d_informative_prior.json",
+    "configs/joule_mj1_7d_plating_scale_0p00001.json",
+    "scripts/joule_mj1_7d_simulate.py",
+    "src/calibration/joule_mj1_7d_simulator.py"
+  ]
+}

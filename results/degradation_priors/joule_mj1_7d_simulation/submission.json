@@ -93,5 +93,16 @@
   "observed_allocated_cpus": 4,
   "actual_output_directory": "results/degradation_priors/joule_mj1_7d_simulation/40196",
   "storage_fallback_reason": "Permission denied creating /data/lab/simulation; configured project results fallback succeeded",
-  "first_progress_observation": "candidate0 completed20RPT100batches and entered M cycles; candidate1-7 not yet started"
+  "first_progress_observation": "candidate0 completed20RPT100batches and entered M cycles; candidate1-7 not yet started",
+  "prefix_audit": {
+    "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/prefix_audit.json",
+    "sha256": "dea6ca9d930fe734e6032b71aef43d1eedef9ea9b3dc74314bf43c452217a387",
+    "candidate_id": 0,
+    "M101_200_accepted": 100,
+    "RPT100_batches": 20,
+    "RPT200_batches_at_snapshot": 28,
+    "state_and_npz_pairs": 148,
+    "atol_and_strict_time_axes": 782,
+    "whole_candidate_or_job_completion_claimed": false
+  }
 }
