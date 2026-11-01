@@ -4530,5 +4530,90 @@
       "closed_CLI_refused": true,
       "observation_comparison_sha256": "7248f8b5a5f732803badacb81541a10bd1c9f65e3f39bc4d93ebb703cb3ba0ce"
     }
+  },
+  "material_to_rpt500_preparation": {
+    "status": "code_ready_execution_not_approved",
+    "authority": "positive_current_candidate.material_porosity_candidate.to_rpt500",
+    "source_job_id": "40113",
+    "difference_from_to_rpt200": "Consumes full nominal RPT200 aggregate provenance and final batch37 rather than M101. Reuses cell_1_stage_list(201,500) and the existing nominal trajectory loop for three successive M/RPT blocks; does not change physics, solver, protocol, prior or acceptance gates. No duplicated numerical contract or production switch.",
+    "proposed_scope": {
+      "first_M": 201,
+      "last_M": 500,
+      "M_cycles": 300,
+      "M_named_steps": 1800,
+      "RPT_cycles": [
+        300,
+        400,
+        500
+      ],
+      "RPT_batches": 114,
+      "RPT_steps": 432,
+      "M501": 0,
+      "execution_approved": false
+    },
+    "verification": {
+      "trajectory_fake_regressions_prior_turn": 54,
+      "current_CLI_checks": "107_passed_fake_regressions",
+      "real_RPT200_JSON_consumer": "passed2026-11-01_with_explicit_SHA_verified_Fresh_reference",
+      "native_state_deserialization": 0,
+      "new_model_or_solver_calls": 0,
+      "current_checkpoint_regressions": 100,
+      "checkpoint_py_compile": "passed",
+      "actual_CLI_JSON_source_consumer": "passed2026-11-01",
+      "accepted_state_byte_sha": "matched_d180003df525166b0b8b45bcfeed65f0ebdbb8911707aa13b9818fdfb0b623bb",
+      "accepted_state_bytes": 8782358,
+      "closed_actual_CLI_refused": true,
+      "closed_CLI_output_created": false,
+      "runtime_versions": {
+        "pybamm": "26.4.3",
+        "pybammsolvers": "0.6.0"
+      },
+      "current_CLI_AST": "passed",
+      "Slurm_bash_n": "passed",
+      "source_SHA_matched": 23,
+      "source_JSON_sidecars_matched": 5,
+      "closed_contract_canonical_verified": true,
+      "real_inherited_parameter_solver_protocol_JSON": "passed",
+      "fixed_authority_scope_check": "passed_in_memory_only_file_execution_false",
+      "local_link_paths_checked": 361,
+      "local_anchors_checked": 22,
+      "missing_links_or_anchors": 0,
+      "diff_check": "passed",
+      "runtime_Git_blobs_matched_at_c91ce4d": 23
+    },
+    "git_status": {
+      "previous_review_failure": "Automatic approval review usage limit; original commit not executed. No bypass attempted.",
+      "current_state": "review service recovered; local authorized commits succeeded",
+      "commits": {
+        "trajectory": "76da7f3",
+        "checkpoint": "50327be",
+        "CLI_and_outputs": "c91ce4d"
+      },
+      "root_user_compression_documents": "preserved unstaged"
+    },
+    "retention": {
+      "modified_active_files": [
+        "src/degradation/joule_mj1_checkpoint.py",
+        "src/degradation/joule_mj1_trajectory.py",
+        "scripts/joule_mj1_7d_rpt_pilot.py",
+        "slurm/joule_mj1_7d_rpt_pilot.sbatch",
+        "tests/test_joule_mj1_checkpoint.py",
+        "tests/test_joule_mj1_trajectory.py",
+        "tests/test_joule_mj1_7d_rpt_pilot.py",
+        "configs/joule_mj1_7d_native_error_test.json"
+      ],
+      "keep": "Active modules,formal tests,authority,existing readiness/index. All40113 science arrays/states/logs retained unchanged. Root user compression drafts and unrelated workspace edits preserved.",
+      "new_persistent_temporary_scripts": 0,
+      "new_output_directories": 0,
+      "cleanup_deletions": 0
+    },
+    "verified_on": "2026-11-01 Asia/Shanghai",
+    "entry_points": {
+      "CLI": "scripts/joule_mj1_7d_rpt_pilot.py --to-rpt500 --material-porosity",
+      "Slurm_mode": "material_to_rpt500",
+      "loop": "src/degradation/joule_mj1_trajectory.py::run_cell_1_nominal_trajectory",
+      "checkpoint": "src/degradation/joule_mj1_checkpoint.py::load_completed_rpt200_checkpoint"
+    },
+    "runtime_source_hash_authority": "configs/joule_mj1_7d_native_error_test.json#positive_current_candidate.material_porosity_candidate.to_rpt500.source_code_sha256"
   }
 }
