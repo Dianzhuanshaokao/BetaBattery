@@ -96,3 +96,5 @@ RPT100的11D联合posterior draw锚定有效电化学参数和`theta_n/theta_p`�
 [Fresh电压代理与完整名义RPT](cell_1_pulse_probe/README.md#名义rptfresh电压代理与两mode完成门)的方法/代码开发已获确认，144步两mode计划、逐批耦合、SOC响应、单批checkpoint和M完成门已有组件实现；100圈从原11D有效放电起点执行剩余74步。[独立pilot39065](cell_1_wetted_domain/nominal_rpt_pilot/README.md)已FAILED/1，73:06：0.1C两步接受，首个0.5C批次跨segment时间顺序ValueError、未记录确切活动步，M0；预算关闭，未用次数不可复用。终态审计保留源/轨迹/状态与锚点描述性容量比较，不构成完整RPT或7D posterior通过。
 
 [38694脉冲回归终态](cell_1_pulse_whole_cell_handoff/README.md#终态与预算)为24h TIMEOUT，无summary/轨迹；0.1C/0.5C实际模式与停止阶段均不可定位，没有模型R结果。预算耗尽、不自动重提。终态后已集成forward原始SolverError捕获9f64827（22项组件/替身检查），未改变本次历史结论。
+
+- [Fixed-condition cell-1 7D candidate production](joule_mj1_7d_simulation/README.md): experimental eight-case forward pilot; independent execution approved, unique submission pending; no posterior training.
