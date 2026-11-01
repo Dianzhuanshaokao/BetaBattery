@@ -2,11 +2,19 @@
 
 ## Scope and status
 
-The fixed-condition adapter and bounded candidate producer are experimental. The user independently approved one CPUcompute/c9/4CPU/24h/no-requeue run under call_1e8a1cc68fcc49a58d601f93c6eddd4c: one mode control plus seven seed-7 prior draws, each beginning at the RPT100 draw-942 physical-coordinate anchor. The unique submission is **40196**, execution commit `f36fe87`; the first authorized scheduler query confirmed RUNNING onCPUcompute/c9 with4CPUs. Storage preflight fell back from /data/lab permission denial to `results/degradation_priors/joule_mj1_7d_simulation/40196`; candidate0 completed the20-batch RPT100 conditional tail and entered M cycling. No candidate terminal outcome is yet recorded. See [submission.json](submission.json).
+**40196 remains RUNNING onCPUcompute/c9; candidates0–3 have terminal status completed, and candidate4 is in progress.** Each completed candidate has400 accepted M cycles and172 accepted RPT batches/650 RPT steps. These are one mode control and three registered IID prior draws, not four independent prior draws. The remaining IDs are covered by the same single approved budget.
 
-The authority is [joule_mj1_7d_simulation.json](../../../configs/joule_mj1_7d_simulation.json); the producer is [joule_mj1_7d_simulate.py](../../../scripts/joule_mj1_7d_simulate.py). Every candidate may attempt at most 400 M cycles and 172 RPT batches/650 RPT steps; RPT100 has an unmodeled prefix. First candidate failure stops that candidate; remaining fixed IDs may proceed. Global/storage failure stops the job. No retry/refill or reuse of historical budgets.
+The authority is [joule_mj1_7d_simulation.json](../../../configs/joule_mj1_7d_simulation.json), execution commit `f36fe87`; the producer is [joule_mj1_7d_simulate.py](../../../scripts/joule_mj1_7d_simulate.py). See [submission.json](submission.json). Storage fell back from `/data/lab` permission denial to project results. Each candidate starts afresh at the RPT100 draw942/physical-coordinate anchor; no retry/refill or historical budget reuse is permitted. The first candidate failure stops that candidate; global/storage failure stops the job. No M501 or training is authorized.
 
-Outputs are stored by Slurm job ID, with one directory per candidate, a contract snapshot, accepted native state and trajectory artifacts, masked raw capacity/R prediction, original failure diagnostics and terminal records. Native arrays, logs and state files remain outside Git; retain only selected small audit/index files in Git. Source matching, parameter truth, likelihood and training readiness remain false. No training or M501 is authorized.
+### Completed verification
+
+- [Candidate0 artifact audit](40196/candidate_00_audit.json):572 accepted records;148 earlier pairs reuse the frozen prefix audit and424 new state/NPZ pairs were newly hashed/read. All3050 step time axes/atol maps and registered gates pass within that combined evidence scope. Per-wrapper positive-current and RPT top-level material metadata gaps remain explicit.
+- [Candidate0 observation encoding](40196/candidate_00_observation_audit.json):raw506 and difference488 are finite and paired; five RPT capacity scalars exactly match the four-job mode reference. The claim-to-terminal file timestamp interval is2942s, a wall proxy including I/O, not actual CPU or pure DFN time.
+- [Prior candidates1–3 observation/initial-state audit](40196/prior_candidates_observation_audit.json):each produces finite paired506/488 views. The fixed11D/h/reservoir coordinates match candidate0, while phi2 changes the initial planar/crack-SEI Li inventory inversely with its molar volume. This is a saved-output/source-formula check, not new model evaluation or an external deep artifact audit of candidates1–3.
+
+A [four-candidate response figure](40196/completed_candidates_observations.png) compares the completed mode control and prior draws1–3 with source differences. It shows M/RPT capacity changes and R changes at the nominal60% reference index; actualSOC remains a response. The figure is descriptive and has no posterior bands or calibrated error bars.
+
+Encoded NPZ files remain local with SHA/roundtrip evidence in the reports. Raw native states, trajectories and logs are retained outside Git; only selected small audit/index/manifest files enter Git. The complete job budget is still open. Source matching, parameter truth, physical verdict, likelihood and training readiness remain false; these results do not establish a7D posterior.
 
 ## Accepted-prefix verification
 

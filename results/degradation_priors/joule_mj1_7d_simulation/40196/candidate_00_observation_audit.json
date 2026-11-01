@@ -1,0 +1,117 @@
+{
+  "kind": "completed_single_candidate_observation_encoding",
+  "job_id": "40196",
+  "candidate_id": 0,
+  "candidate_role": "feasibility_seed",
+  "iid_prior_draw": false,
+  "candidate_summary_sha256": "a8775029984fa45f7731b410eb6de4fa41d5e348bb76bed9b8d0a92826ae28a4",
+  "candidate_terminal_sha256": "d1b4602c769315fa3e000bd6018741f533d79abe1eb84a874a812d8fae891961",
+  "source_manifest_sha256": "5695fb2602b122b95e79c8ef9d034b5b0e6004a09288c4676775fb0468488e06",
+  "observation_operator_sha256": "672cc5fa8b8267c437e078be688a79132d0dc99e9955c3a626c5841b5753cf7a",
+  "observation_contract_sha256": "ba6c5e88c406f679454014f88b4b1c33bc9191c7376a2ef255c94762a8036e3d",
+  "candidate_completed": true,
+  "accepted_M_cycles": 400,
+  "accepted_RPT_batches": 172,
+  "RPT_registered_steps": 650,
+  "accepted_artifact_records": 572,
+  "rep_coverage": {
+    "raw_506": {
+      "dimension": 506,
+      "channel_order": [
+        "cycling_discharge_capacity_ah",
+        "rpt_discharge_capacity_ah",
+        "pulse_resistance_ohm"
+      ],
+      "paired_available_counts": {
+        "cycling_discharge_capacity_ah": 400,
+        "rpt_discharge_capacity_ah": 4,
+        "pulse_resistance_ohm": 102
+      },
+      "all_values_finite": true,
+      "units": {
+        "cycling_discharge_capacity_ah": "Ah",
+        "rpt_discharge_capacity_ah": "Ah",
+        "pulse_resistance_ohm": "ohm"
+      }
+    },
+    "difference_488": {
+      "dimension": 488,
+      "channel_order": [
+        "cycling_discharge_capacity_ah",
+        "rpt_discharge_capacity_ah",
+        "pulse_resistance_ohm"
+      ],
+      "paired_available_counts": {
+        "cycling_discharge_capacity_ah": 399,
+        "rpt_discharge_capacity_ah": 4,
+        "pulse_resistance_ohm": 85
+      },
+      "all_values_finite": true,
+      "units": {
+        "cycling_discharge_capacity_ah": "Ah",
+        "rpt_discharge_capacity_ah": "Ah",
+        "pulse_resistance_ohm": "ohm"
+      }
+    }
+  },
+  "output_npz": {
+    "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_00_observation.npz",
+    "sha256": "a984170919e93082a0e3dd20a55fb0d6c7ce0f4c054baa4e3729cd4a81bcb4b0",
+    "bytes": 16810,
+    "roundtrip_all_arrays_equal": true,
+    "array_count": 11
+  },
+  "candidate_publication_interval_seconds": 2942.088681459427,
+  "interval_semantics": "terminal.json filesystem mtime minus claim mtime; wall-interval proxy including I/O, not pure DFN time or actual CPU usage",
+  "whole_job_completed": false,
+  "budget_closed": false,
+  "rpt100_conditioned_prefix_not_simulated": true,
+  "source_matched": false,
+  "parameter_truth_available": false,
+  "verdict_emitted": false,
+  "likelihood_defined": false,
+  "noise_or_covariance_defined": false,
+  "uncertainty_propagated": false,
+  "dataset_ready_for_training": false,
+  "training_authorized": false,
+  "new_model_solver_ic_integration_or_training": 0,
+  "raw_and_difference_are_mutually_exclusive": true,
+  "reference_capacity_comparison": {
+    "reference_report_path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40165/observation_comparison.json",
+    "reference_report_sha256": "8bbf8772babbbead711a0f8d6c33f2970a7cfc866fb15293c5fc9012dd5f3655",
+    "rows": [
+      {
+        "rpt_cycle": 100,
+        "new_continuous_candidate_ah": 3.184729561118073,
+        "four_job_reference_ah": 3.184729561118073,
+        "difference_ah": 0.0
+      },
+      {
+        "rpt_cycle": 200,
+        "new_continuous_candidate_ah": 3.13710145823211,
+        "four_job_reference_ah": 3.13710145823211,
+        "difference_ah": 0.0
+      },
+      {
+        "rpt_cycle": 300,
+        "new_continuous_candidate_ah": 3.0925510372843155,
+        "four_job_reference_ah": 3.0925510372843155,
+        "difference_ah": 0.0
+      },
+      {
+        "rpt_cycle": 400,
+        "new_continuous_candidate_ah": 3.0556462392010295,
+        "four_job_reference_ah": 3.0556462392010295,
+        "difference_ah": 0.0
+      },
+      {
+        "rpt_cycle": 500,
+        "new_continuous_candidate_ah": 3.0230362524993977,
+        "four_job_reference_ah": 3.0230362524993977,
+        "difference_ah": 0.0
+      }
+    ],
+    "all_five_capacities_exact": true,
+    "qualification": "Capacity scalar comparison only; does not prove whole-state or general numerical equivalence, parameter truth, or source matching."
+  }
+}

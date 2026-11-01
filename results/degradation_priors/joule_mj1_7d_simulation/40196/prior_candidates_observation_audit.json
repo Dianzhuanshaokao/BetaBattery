@@ -1,0 +1,729 @@
+{
+  "kind": "completed_prior_candidate_observation_encoding",
+  "job_id": "40196",
+  "scope": "Candidates 1-3 only; completed serialized summaries and batch-0 JSON; deterministic array post-processing; no new numerical work.",
+  "source_identity": {
+    "source_manifest_path": "results/degradation_priors/joule_mj1_7d_simulation/40196/source_manifest.json",
+    "source_manifest_sha256": "5695fb2602b122b95e79c8ef9d034b5b0e6004a09288c4676775fb0468488e06",
+    "execution_config_path": "configs/joule_mj1_7d_simulation.json",
+    "execution_config_sha256": "fe125a19680f0eaa58081e5a1179c00fab27d79fa8fd252329f566155a2eac69",
+    "registered_execution_config_sha256": "fe125a19680f0eaa58081e5a1179c00fab27d79fa8fd252329f566155a2eac69",
+    "observation_contract_path": "configs/joule_mj1_7d_observation.json",
+    "observation_contract_sha256": "ba6c5e88c406f679454014f88b4b1c33bc9191c7376a2ef255c94762a8036e3d",
+    "observation_operator_path": "src/calibration/joule_mj1_7d_observation.py",
+    "observation_operator_sha256": "672cc5fa8b8267c437e078be688a79132d0dc99e9955c3a626c5841b5753cf7a",
+    "source_observation_snapshot_path": "data/LG_MJ1/observations/cell_1_ageing_observations.json",
+    "source_observation_snapshot_sha256": "acaf5dbbdb46e4d72d707acb5907f8f5c6f0c9c56d5904fcd03df55ff319fe00",
+    "reference_id": "cell_1_fresh_first_logged_voltage",
+    "reference_source": {
+      "relative_path": "raw/relaxation data/F/RAW CSV/F_1.csv",
+      "sha256": "aa4dfd2039ad89921fdd0346f2fe9c502a9daef38bafcbd39bfd2d8ff8bf6bfb",
+      "row_zero_based": 0,
+      "columns_zero_based_by_mode": {
+        "0.1C": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17
+        ],
+        "0.5C": [
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32,
+          33,
+          34
+        ]
+      }
+    },
+    "simulation_source_code_sha256": {
+      "configs/cell_specs/lg_mj1_spec.py": "4050711abdc0eb02070724551bfe65c72e0468b01c6e60bd84386a21ece49e4e",
+      "scripts/joule_mj1_7d_rpt_diagnostic.py": "7d5b52f2e69a35ac1838e6ccc4a686e2f416db2ed58cce279185c04bba170942",
+      "scripts/joule_mj1_7d_rpt_pilot.py": "aefcb3d9d41b4d125e2e9d8b8c2263a92b59b4ad1355305b423b3a2cbd6b9ba6",
+      "scripts/joule_mj1_7d_simulate.py": "f3457441c7a0719d26234679bcefe0555a37c02816264ade198f7fdfb32477fa",
+      "slurm/joule_mj1_7d_simulate.sbatch": "e66d179049f337864d735e785911235ede31ccecd0b41c4452d6a9f301859613",
+      "src/calibration/joule_mj1_7d_simulator.py": "cd94a333dee78f0eba217811a1f91d85f8d6c46c3d7d259e5947247797ece11e",
+      "src/degradation/joule_mj1_11d_input.py": "cd59f0adf5baa0db4065b02b16190fd600677fe5a108535ecfefde3a6b38ef46",
+      "src/degradation/joule_mj1_7d_comparison.py": "8d68ada57465b6605fcf34e617bfb96df33a02ffbfee859a129d97a3ff48c6b6",
+      "src/degradation/joule_mj1_7d_fixed_parameters.py": "f499bb41b4c40f63425a64ccf632dd4ef2bfeb7cb2d90a32cbb63e2c8e65e6e4",
+      "src/degradation/joule_mj1_7d_forward.py": "0d19b08f8f1bf7d22b3b95c28ff75f3c5da16bc7eab5df83a1918476a7508965",
+      "src/degradation/joule_mj1_ageing_observation.py": "b717c7d1c901d1d5e3f75004bdc5e120e2b1d7471c1b50188f1a5105c022964a",
+      "src/degradation/joule_mj1_checkpoint.py": "4da9eb708362fb40a324e0a18f799b26e436a9597a069b678a1574924fb9d9e3",
+      "src/degradation/joule_mj1_dryout.py": "c1c81ed91dec24698378d1cc883a9b9d63f66ae0e4ecefc953f55e7d8bd5ae80",
+      "src/degradation/joule_mj1_dryout_bridge.py": "1e843d850729d6bd7096b81c3318537dc451d9fde4e3d8252c5a9532d7260ecb",
+      "src/degradation/joule_mj1_dryout_observables.py": "953853ec8963a6b62eca0483c293ba798e1b8d55f63243a61fd2b0d16cbfc6bf",
+      "src/degradation/joule_mj1_porosity.py": "0940177aba7d9505050ac98c35b8e4dc68ed932846b9efdcbbf2fcdb5a0b4c2a",
+      "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
+      "src/degradation/joule_mj1_protocol.py": "e3882d380507918951c02254fd2bb2283406be6e334df7c500b327e2fcb23534",
+      "src/degradation/joule_mj1_pulse_diagnostic.py": "1aba8231e33349c50e388e81b4b8599339d182c00711e36ab0b041ce2c75008d",
+      "src/degradation/joule_mj1_rpt.py": "daec93cfa15fe499b5c82b9711bee2650b259bc98f0f2a6ff0cc7472cf496df3",
+      "src/degradation/joule_mj1_spatial_average.py": "98974e4f34d80d6a7c0a1f861b69c847123b5fb5374fcbf46dcfd199b24a4336",
+      "src/degradation/joule_mj1_state_transfer.py": "ef17842c541936f4b8972370c7edd7a30c24dd8ce872380203c48b99c2339044",
+      "src/degradation/joule_mj1_trajectory.py": "3a4c170865009d997609c87dbe71355f4f440d88c4c335125f29105c03e1db6f",
+      "src/degradation/joule_mj1_wetted_domain.py": "ab5e2debc4f8214f8d50d405b9e76b59dea20886e83ba6eeed36e7dd3a533658",
+      "src/degradation/joule_mj1_wetted_domain_boundary.py": "9294e9d3c823a6b40d334e88afccf57cf03cbca0e847686e44fda454cee0332b",
+      "src/degradation/joule_mj1_wetted_domain_forward.py": "6c877b236d8ad9da36d32030115acf1d08c9b8c1d19cb4cc5be0cc055d69f8fb",
+      "src/degradation/joule_mj1_wetting.py": "360a4d2a19cbcdde0e92ba9018b101fa5a454ac7393ef224cbbc0d884706c76b",
+      "src/degradation/li2025_7d_parameters.py": "6d0632297fb11bf78b73b9ddfc4855fadb9f33fd4c2ab7809480a576f190bae6"
+    }
+  },
+  "design_identity": {
+    "candidate_count": 8,
+    "candidates": [
+      {
+        "candidate_id": 0,
+        "role": "feasibility_seed",
+        "seven_d_log10": [
+          -18.008423,
+          -4.282255,
+          -7.0,
+          -10.0,
+          -17.525828,
+          -8.546775,
+          -24.276558
+        ],
+        "source": "registered_prior_mode_control_not_iid"
+      },
+      {
+        "candidate_id": 1,
+        "role": "explicit_prior_draw",
+        "seven_d_log10": [
+          -18.06744281784927,
+          -4.118054384918409,
+          -6.779015230136065,
+          -10.162839651872881,
+          -13.943001705059832,
+          -13.645254888788596,
+          -23.237597901014514
+        ],
+        "source": "registered_independent_log10_triangular_prior_seed7"
+      },
+      {
+        "candidate_id": 2,
+        "role": "explicit_prior_draw",
+        "seven_d_log10": [
+          -17.55763420048861,
+          -4.13095929119253,
+          -6.719363818700163,
+          -9.642873514134553,
+          -14.80325784218726,
+          -12.089577096524696,
+          -21.807859005428895
+        ],
+        "source": "registered_independent_log10_triangular_prior_seed7"
+      },
+      {
+        "candidate_id": 3,
+        "role": "explicit_prior_draw",
+        "seven_d_log10": [
+          -17.82377856706618,
+          -4.2610845298482305,
+          -5.714223574976238,
+          -10.372035108680688,
+          -14.922930822037994,
+          -17.40585666440887,
+          -22.775581409339857
+        ],
+        "source": "registered_independent_log10_triangular_prior_seed7"
+      },
+      {
+        "candidate_id": 4,
+        "role": "explicit_prior_draw",
+        "seven_d_log10": [
+          -18.84002052627657,
+          -4.313354935595921,
+          -6.363435330115609,
+          -10.394784006993422,
+          -16.4664298410453,
+          -9.14188058866042,
+          -22.349820760070937
+        ],
+        "source": "registered_independent_log10_triangular_prior_seed7"
+      },
+      {
+        "candidate_id": 5,
+        "role": "explicit_prior_draw",
+        "seven_d_log10": [
+          -18.660816365238162,
+          -4.32204189632211,
+          -6.62984477123863,
+          -9.766668365580328,
+          -17.763517512708844,
+          -14.178802081785046,
+          -24.424709797067514
+        ],
+        "source": "registered_independent_log10_triangular_prior_seed7"
+      },
+      {
+        "candidate_id": 6,
+        "role": "explicit_prior_draw",
+        "seven_d_log10": [
+          -17.61849401112662,
+          -4.330725470395388,
+          -5.777747513213579,
+          -9.823708025379458,
+          -16.770996676298935,
+          -12.970411114330524,
+          -23.13235140233484
+        ],
+        "source": "registered_independent_log10_triangular_prior_seed7"
+      },
+      {
+        "candidate_id": 7,
+        "role": "explicit_prior_draw",
+        "seven_d_log10": [
+          -19.822633773191228,
+          -4.268316932582098,
+          -7.092886640799571,
+          -9.08329691284602,
+          -13.416317056824122,
+          -8.877512441052374,
+          -23.244256910813206
+        ],
+        "source": "registered_independent_log10_triangular_prior_seed7"
+      }
+    ]
+  },
+  "whole_job_completed": false,
+  "budget_closed": false,
+  "current_slurm_state": "RUNNING (provided by parent; no Slurm query performed)",
+  "rpt100_conditioned_prefix_not_simulated": true,
+  "source_matched": false,
+  "parameter_truth_available": false,
+  "verdict_emitted": false,
+  "likelihood_defined": false,
+  "noise_or_covariance_defined": false,
+  "uncertainty_propagated": false,
+  "dataset_ready_for_training": false,
+  "training_authorized": false,
+  "new_model_solver_ic_integration_or_training": 0,
+  "raw_and_difference_are_mutually_exclusive": true,
+  "candidates": [
+    {
+      "candidate_id": 1,
+      "candidate_role": "explicit_prior_draw",
+      "explicit_prior_draw": true,
+      "seven_d_log10": [
+        -18.06744281784927,
+        -4.118054384918409,
+        -6.779015230136065,
+        -10.162839651872881,
+        -13.943001705059832,
+        -13.645254888788596,
+        -23.237597901014514
+      ],
+      "seven_d_source": "registered_independent_log10_triangular_prior_seed7",
+      "candidate_completed": true,
+      "accepted_M_cycles": 400,
+      "accepted_RPT_batches": 172,
+      "RPT_registered_steps": 650,
+      "accepted_artifact_records": 572,
+      "candidate_summary_sha256": "f7bd69b798781604b5fa02d69583861e90b407605233a1193d43d269471f2c5c",
+      "candidate_terminal_sha256": "15a7888f66677696149ab6d83d9cf280cc229a791637dd51d51e688a53119670",
+      "claim_sha256": "ea15f66e11e8e477b46b37fdda6cd5aada2f2e902bd7113976b41deb8a9833e1",
+      "contract_sha256": "fe125a19680f0eaa58081e5a1179c00fab27d79fa8fd252329f566155a2eac69",
+      "rep_coverage": {
+        "raw_506": {
+          "dimension": 506,
+          "channel_order": [
+            "cycling_discharge_capacity_ah",
+            "rpt_discharge_capacity_ah",
+            "pulse_resistance_ohm"
+          ],
+          "units": {
+            "cycling_discharge_capacity_ah": "Ah",
+            "rpt_discharge_capacity_ah": "Ah",
+            "pulse_resistance_ohm": "ohm"
+          },
+          "source_available_counts": {
+            "cycling_discharge_capacity_ah": 400,
+            "rpt_discharge_capacity_ah": 4,
+            "pulse_resistance_ohm": 102
+          },
+          "prediction_available_counts": {
+            "cycling_discharge_capacity_ah": 400,
+            "rpt_discharge_capacity_ah": 4,
+            "pulse_resistance_ohm": 102
+          },
+          "paired_available_counts": {
+            "cycling_discharge_capacity_ah": 400,
+            "rpt_discharge_capacity_ah": 4,
+            "pulse_resistance_ohm": 102
+          },
+          "all_available_values_finite": true
+        },
+        "difference_488": {
+          "dimension": 488,
+          "channel_order": [
+            "cycling_discharge_capacity_ah",
+            "rpt_discharge_capacity_ah",
+            "pulse_resistance_ohm"
+          ],
+          "units": {
+            "cycling_discharge_capacity_ah": "Ah",
+            "rpt_discharge_capacity_ah": "Ah",
+            "pulse_resistance_ohm": "ohm"
+          },
+          "source_available_counts": {
+            "cycling_discharge_capacity_ah": 399,
+            "rpt_discharge_capacity_ah": 4,
+            "pulse_resistance_ohm": 85
+          },
+          "prediction_available_counts": {
+            "cycling_discharge_capacity_ah": 399,
+            "rpt_discharge_capacity_ah": 4,
+            "pulse_resistance_ohm": 85
+          },
+          "paired_available_counts": {
+            "cycling_discharge_capacity_ah": 399,
+            "rpt_discharge_capacity_ah": 4,
+            "pulse_resistance_ohm": 85
+          },
+          "all_available_values_finite": true
+        }
+      },
+      "output_npz": {
+        "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_01_observation.npz",
+        "array_count": 11,
+        "array_names": [
+          "seven_d_log10",
+          "raw_observed_values",
+          "raw_predicted_values",
+          "raw_source_available",
+          "raw_prediction_available",
+          "raw_paired_available",
+          "difference_observed_values",
+          "difference_predicted_values",
+          "difference_source_available",
+          "difference_prediction_available",
+          "difference_paired_available"
+        ],
+        "roundtrip_all_arrays_equal": true,
+        "sha256": "89c395f954cbba37e178bd40c969fe5aa8f7f2ac87a646ca286d011daf02a41b",
+        "bytes": 16569
+      },
+      "rpt100_conditioned_prefix_not_simulated": true,
+      "source_matched": false,
+      "parameter_truth_available": false,
+      "verdict_emitted": false,
+      "likelihood_defined": false,
+      "noise_or_covariance_defined": false,
+      "uncertainty_propagated": false,
+      "dataset_ready_for_training": false,
+      "training_authorized": false,
+      "new_model_solver_ic_integration_or_training": 0,
+      "raw_and_difference_are_mutually_exclusive": true
+    },
+    {
+      "candidate_id": 2,
+      "candidate_role": "explicit_prior_draw",
+      "explicit_prior_draw": true,
+      "seven_d_log10": [
+        -17.55763420048861,
+        -4.13095929119253,
+        -6.719363818700163,
+        -9.642873514134553,
+        -14.80325784218726,
+        -12.089577096524696,
+        -21.807859005428895
+      ],
+      "seven_d_source": "registered_independent_log10_triangular_prior_seed7",
+      "candidate_completed": true,
+      "accepted_M_cycles": 400,
+      "accepted_RPT_batches": 172,
+      "RPT_registered_steps": 650,
+      "accepted_artifact_records": 572,
+      "candidate_summary_sha256": "ead152808c363816c3947e1056b675b03628ec20d8f7168a3687ac4471e18e93",
+      "candidate_terminal_sha256": "389d26f5feb5b902c19b5aaeefc8b1bea105e68827a17f676d10d667f677cd5a",
+      "claim_sha256": "f34c571bab777cafb5bfa853cc2377d8ace64d8f88adbafb2484b355df7669cd",
+      "contract_sha256": "fe125a19680f0eaa58081e5a1179c00fab27d79fa8fd252329f566155a2eac69",
+      "rep_coverage": {
+        "raw_506": {
+          "dimension": 506,
+          "channel_order": [
+            "cycling_discharge_capacity_ah",
+            "rpt_discharge_capacity_ah",
+            "pulse_resistance_ohm"
+          ],
+          "units": {
+            "cycling_discharge_capacity_ah": "Ah",
+            "rpt_discharge_capacity_ah": "Ah",
+            "pulse_resistance_ohm": "ohm"
+          },
+          "source_available_counts": {
+            "cycling_discharge_capacity_ah": 400,
+            "rpt_discharge_capacity_ah": 4,
+            "pulse_resistance_ohm": 102
+          },
+          "prediction_available_counts": {
+            "cycling_discharge_capacity_ah": 400,
+            "rpt_discharge_capacity_ah": 4,
+            "pulse_resistance_ohm": 102
+          },
+          "paired_available_counts": {
+            "cycling_discharge_capacity_ah": 400,
+            "rpt_discharge_capacity_ah": 4,
+            "pulse_resistance_ohm": 102
+          },
+          "all_available_values_finite": true
+        },
+        "difference_488": {
+          "dimension": 488,
+          "channel_order": [
+            "cycling_discharge_capacity_ah",
+            "rpt_discharge_capacity_ah",
+            "pulse_resistance_ohm"
+          ],
+          "units": {
+            "cycling_discharge_capacity_ah": "Ah",
+            "rpt_discharge_capacity_ah": "Ah",
+            "pulse_resistance_ohm": "ohm"
+          },
+          "source_available_counts": {
+            "cycling_discharge_capacity_ah": 399,
+            "rpt_discharge_capacity_ah": 4,
+            "pulse_resistance_ohm": 85
+          },
+          "prediction_available_counts": {
+            "cycling_discharge_capacity_ah": 399,
+            "rpt_discharge_capacity_ah": 4,
+            "pulse_resistance_ohm": 85
+          },
+          "paired_available_counts": {
+            "cycling_discharge_capacity_ah": 399,
+            "rpt_discharge_capacity_ah": 4,
+            "pulse_resistance_ohm": 85
+          },
+          "all_available_values_finite": true
+        }
+      },
+      "output_npz": {
+        "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_02_observation.npz",
+        "array_count": 11,
+        "array_names": [
+          "seven_d_log10",
+          "raw_observed_values",
+          "raw_predicted_values",
+          "raw_source_available",
+          "raw_prediction_available",
+          "raw_paired_available",
+          "difference_observed_values",
+          "difference_predicted_values",
+          "difference_source_available",
+          "difference_prediction_available",
+          "difference_paired_available"
+        ],
+        "roundtrip_all_arrays_equal": true,
+        "sha256": "1a34477eb53db9fe68cff1127d283f61441ace3d21c8968b373b32b377581ec3",
+        "bytes": 16873
+      },
+      "rpt100_conditioned_prefix_not_simulated": true,
+      "source_matched": false,
+      "parameter_truth_available": false,
+      "verdict_emitted": false,
+      "likelihood_defined": false,
+      "noise_or_covariance_defined": false,
+      "uncertainty_propagated": false,
+      "dataset_ready_for_training": false,
+      "training_authorized": false,
+      "new_model_solver_ic_integration_or_training": 0,
+      "raw_and_difference_are_mutually_exclusive": true
+    },
+    {
+      "candidate_id": 3,
+      "candidate_role": "explicit_prior_draw",
+      "explicit_prior_draw": true,
+      "seven_d_log10": [
+        -17.82377856706618,
+        -4.2610845298482305,
+        -5.714223574976238,
+        -10.372035108680688,
+        -14.922930822037994,
+        -17.40585666440887,
+        -22.775581409339857
+      ],
+      "seven_d_source": "registered_independent_log10_triangular_prior_seed7",
+      "candidate_completed": true,
+      "accepted_M_cycles": 400,
+      "accepted_RPT_batches": 172,
+      "RPT_registered_steps": 650,
+      "accepted_artifact_records": 572,
+      "candidate_summary_sha256": "88737667d815cb5d38e17b5cf0e39ac1d1bd7c3164070adf48de1e54b3641fa9",
+      "candidate_terminal_sha256": "dd36560f8cbd22324071838840c41a7443a53be8e36ba6484f1855e7402826d4",
+      "claim_sha256": "c1e6857af1abc482ae4462e226431ae474f7b52f96e5462086d7c6954d07b1c3",
+      "contract_sha256": "fe125a19680f0eaa58081e5a1179c00fab27d79fa8fd252329f566155a2eac69",
+      "rep_coverage": {
+        "raw_506": {
+          "dimension": 506,
+          "channel_order": [
+            "cycling_discharge_capacity_ah",
+            "rpt_discharge_capacity_ah",
+            "pulse_resistance_ohm"
+          ],
+          "units": {
+            "cycling_discharge_capacity_ah": "Ah",
+            "rpt_discharge_capacity_ah": "Ah",
+            "pulse_resistance_ohm": "ohm"
+          },
+          "source_available_counts": {
+            "cycling_discharge_capacity_ah": 400,
+            "rpt_discharge_capacity_ah": 4,
+            "pulse_resistance_ohm": 102
+          },
+          "prediction_available_counts": {
+            "cycling_discharge_capacity_ah": 400,
+            "rpt_discharge_capacity_ah": 4,
+            "pulse_resistance_ohm": 102
+          },
+          "paired_available_counts": {
+            "cycling_discharge_capacity_ah": 400,
+            "rpt_discharge_capacity_ah": 4,
+            "pulse_resistance_ohm": 102
+          },
+          "all_available_values_finite": true
+        },
+        "difference_488": {
+          "dimension": 488,
+          "channel_order": [
+            "cycling_discharge_capacity_ah",
+            "rpt_discharge_capacity_ah",
+            "pulse_resistance_ohm"
+          ],
+          "units": {
+            "cycling_discharge_capacity_ah": "Ah",
+            "rpt_discharge_capacity_ah": "Ah",
+            "pulse_resistance_ohm": "ohm"
+          },
+          "source_available_counts": {
+            "cycling_discharge_capacity_ah": 399,
+            "rpt_discharge_capacity_ah": 4,
+            "pulse_resistance_ohm": 85
+          },
+          "prediction_available_counts": {
+            "cycling_discharge_capacity_ah": 399,
+            "rpt_discharge_capacity_ah": 4,
+            "pulse_resistance_ohm": 85
+          },
+          "paired_available_counts": {
+            "cycling_discharge_capacity_ah": 399,
+            "rpt_discharge_capacity_ah": 4,
+            "pulse_resistance_ohm": 85
+          },
+          "all_available_values_finite": true
+        }
+      },
+      "output_npz": {
+        "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_03_observation.npz",
+        "array_count": 11,
+        "array_names": [
+          "seven_d_log10",
+          "raw_observed_values",
+          "raw_predicted_values",
+          "raw_source_available",
+          "raw_prediction_available",
+          "raw_paired_available",
+          "difference_observed_values",
+          "difference_predicted_values",
+          "difference_source_available",
+          "difference_prediction_available",
+          "difference_paired_available"
+        ],
+        "roundtrip_all_arrays_equal": true,
+        "sha256": "feea88649d6b622eac02653e2e84a1c6013996a5605725b2cc0d71b6903274a2",
+        "bytes": 16852
+      },
+      "rpt100_conditioned_prefix_not_simulated": true,
+      "source_matched": false,
+      "parameter_truth_available": false,
+      "verdict_emitted": false,
+      "likelihood_defined": false,
+      "noise_or_covariance_defined": false,
+      "uncertainty_propagated": false,
+      "dataset_ready_for_training": false,
+      "training_authorized": false,
+      "new_model_solver_ic_integration_or_training": 0,
+      "raw_and_difference_are_mutually_exclusive": true
+    }
+  ],
+  "initial_inventory_reassembly_audit": {
+    "evidence_scope": "serialized candidate_identity and rpt100_batch_00.json only; no native state/checkpoint bytes read",
+    "fixed_physical_identity_matches_candidate_00": {
+      "eleven_d_physical_values": true,
+      "mechanistic_state": true,
+      "reservoir_state": true,
+      "initial_boundary": true
+    },
+    "candidate_00_existing_observation_audit_sha256": "fdac3c690d8ba88edcbc5368c719f137af81b50b43f30fa7dd637b235220ab68",
+    "mechanistic_state_and_reservoir_are_declared_transfer_hypotheses": true,
+    "initial_inventory_policy": "reassemble_for_each_phi_from_fixed_physical_coordinates",
+    "source_code_paths": [
+      "src/calibration/joule_mj1_7d_simulator.py::simulate_cell_1_7d_candidate",
+      "src/degradation/joule_mj1_trajectory.py::run_cell_1_nominal_trajectory",
+      "src/degradation/joule_mj1_7d_fixed_parameters.py::build_joule_mj1_7d_fixed_parameter_candidate",
+      "src/degradation/joule_mj1_wetted_domain_forward.py::evaluate_wetted_initial_state/_solid_amounts"
+    ],
+    "per_candidate_batch0": [
+      {
+        "candidate_id": 0,
+        "candidate_role": "feasibility_seed",
+        "seven_d_phi2_log10": -4.282255,
+        "seven_d_phi2_decoded_m3_mol": 5.220895493033446e-05,
+        "batch0_sei_partial_molar_volume_m3_mol": 5.220895493033446e-05,
+        "initial_handoff_source_fraction": 1,
+        "initial_handoff_target_fraction": 1,
+        "initial_liquid_lithium_mol": 0.0049945680000000004,
+        "initial_pore_volume_m3": 4.1621307606714355e-06,
+        "target_solid_lithium_mol": {
+          "negative_particles_mol": 0.12203737824057487,
+          "positive_particles_mol": 0.03087567391852402,
+          "planar_sei_mol": 0.0003136924199144917,
+          "crack_sei_mol": 3.2226064893324754e-08,
+          "plated_mol": 6.46e-07,
+          "dead_mol": 6.4599999999999995e-12
+        },
+        "planar_sei_amount_times_phi_m3": 1.6377553413303247e-08,
+        "crack_sei_amount_times_phi_m3": 1.6824891695976256e-12,
+        "initial_inventory_formula": "AREA * L_N * fraction * lithium_per_sei_mole * t0_X-averaged_SEI_concentration",
+        "source_formula_planar_sei_material_volume_m3": 8.188776706651624e-09,
+        "source_formula_crack_sei_material_volume_m3": 8.412445847988128e-13
+      },
+      {
+        "candidate_id": 1,
+        "candidate_role": "explicit_prior_draw",
+        "seven_d_phi2_log10": -4.118054384918409,
+        "seven_d_phi2_decoded_m3_mol": 7.619835839687039e-05,
+        "batch0_sei_partial_molar_volume_m3_mol": 7.619835839687039e-05,
+        "initial_handoff_source_fraction": 1,
+        "initial_handoff_target_fraction": 1,
+        "initial_liquid_lithium_mol": 0.0049945680000000004,
+        "initial_pore_volume_m3": 4.1621307606714355e-06,
+        "target_solid_lithium_mol": {
+          "negative_particles_mol": 0.12203737824057487,
+          "positive_particles_mol": 0.03087567391852402,
+          "planar_sei_mol": 0.00021493315286403742,
+          "crack_sei_mol": 2.2080386047617642e-08,
+          "plated_mol": 6.46e-07,
+          "dead_mol": 6.4599999999999995e-12
+        },
+        "planar_sei_amount_times_phi_m3": 1.6377553413303254e-08,
+        "crack_sei_amount_times_phi_m3": 1.6824891695976254e-12,
+        "initial_inventory_formula": "AREA * L_N * fraction * lithium_per_sei_mole * t0_X-averaged_SEI_concentration",
+        "source_formula_planar_sei_material_volume_m3": 8.188776706651627e-09,
+        "source_formula_crack_sei_material_volume_m3": 8.412445847988127e-13
+      },
+      {
+        "candidate_id": 2,
+        "candidate_role": "explicit_prior_draw",
+        "seven_d_phi2_log10": -4.13095929119253,
+        "seven_d_phi2_decoded_m3_mol": 7.396746055728074e-05,
+        "batch0_sei_partial_molar_volume_m3_mol": 7.396746055728074e-05,
+        "initial_handoff_source_fraction": 1,
+        "initial_handoff_target_fraction": 1,
+        "initial_liquid_lithium_mol": 0.0049945680000000004,
+        "initial_pore_volume_m3": 4.1621307606714355e-06,
+        "target_solid_lithium_mol": {
+          "negative_particles_mol": 0.12203737824057487,
+          "positive_particles_mol": 0.03087567391852402,
+          "planar_sei_mol": 0.00022141565074578165,
+          "crack_sei_mol": 2.2746342201307538e-08,
+          "plated_mol": 6.46e-07,
+          "dead_mol": 6.4599999999999995e-12
+        },
+        "planar_sei_amount_times_phi_m3": 1.637755341330325e-08,
+        "crack_sei_amount_times_phi_m3": 1.6824891695976256e-12,
+        "initial_inventory_formula": "AREA * L_N * fraction * lithium_per_sei_mole * t0_X-averaged_SEI_concentration",
+        "source_formula_planar_sei_material_volume_m3": 8.188776706651625e-09,
+        "source_formula_crack_sei_material_volume_m3": 8.412445847988128e-13
+      },
+      {
+        "candidate_id": 3,
+        "candidate_role": "explicit_prior_draw",
+        "seven_d_phi2_log10": -4.2610845298482305,
+        "seven_d_phi2_decoded_m3_mol": 5.481702602295623e-05,
+        "batch0_sei_partial_molar_volume_m3_mol": 5.481702602295623e-05,
+        "initial_handoff_source_fraction": 1,
+        "initial_handoff_target_fraction": 1,
+        "initial_liquid_lithium_mol": 0.0049945680000000004,
+        "initial_pore_volume_m3": 4.1621307606714355e-06,
+        "target_solid_lithium_mol": {
+          "negative_particles_mol": 0.12203737824057487,
+          "positive_particles_mol": 0.03087567391852402,
+          "planar_sei_mol": 0.000298767638478685,
+          "crack_sei_mol": 3.069282103872316e-08,
+          "plated_mol": 6.46e-07,
+          "dead_mol": 6.4599999999999995e-12
+        },
+        "planar_sei_amount_times_phi_m3": 1.6377553413303254e-08,
+        "crack_sei_amount_times_phi_m3": 1.6824891695976258e-12,
+        "initial_inventory_formula": "AREA * L_N * fraction * lithium_per_sei_mole * t0_X-averaged_SEI_concentration",
+        "source_formula_planar_sei_material_volume_m3": 8.188776706651627e-09,
+        "source_formula_crack_sei_material_volume_m3": 8.412445847988129e-13
+      }
+    ],
+    "interpretation": "Batch-0 saved handoffs keep the same 11D draw, mechanistic state, reservoir and initial boundary. Decoded phi[1] equals the saved SEI partial molar volume. Initial planar/crack SEI Li amounts change with phi while the other saved solid/liquid inventories match; this is consistent with parameterized t0 SEI concentration entering the existing inventory formula, not an evaluation performed here.",
+    "no_evolved_state_reused": "The candidate adapter accepts no native-state/checkpoint input; each call rebuilds a candidate and calls the RPT100-anchor trajectory with completed_rpt200_checkpoint=None. Code-path review only.",
+    "limitations": [
+      "No pickle bytes were opened or deserialized.",
+      "No new model/expression was constructed or evaluated.",
+      "Mechanistic and reservoir initial coordinates are declared transfer hypotheses, not measured MJ1 RPT100 hidden state."
+    ],
+    "registered_transfer_lithium_moles_per_sei_mole": 2.0,
+    "amount_phi_product_unit_note": "The saved SEI amounts count Li moles. Amount times partial molar volume is a Li-equivalent proportionality check; divide by the registered Li/SEI stoichiometric ratio to obtain a reconstructed SEI material volume. The product alone is not the physical SEI volume."
+  },
+  "descriptive_figure": {
+    "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/completed_candidates_observations.png",
+    "sha256": "eaa9330723f1600707a377fdbc40f1359d0971fd805f475db61bd205074719e0",
+    "bytes": 297365,
+    "candidate_ids": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "mode_control_ids": [
+      0
+    ],
+    "iid_prior_draw_ids": [
+      1,
+      2,
+      3
+    ],
+    "source_npz_sha256": {
+      "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_00_observation.npz": "a984170919e93082a0e3dd20a55fb0d6c7ce0f4c054baa4e3729cd4a81bcb4b0",
+      "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_01_observation.npz": "89c395f954cbba37e178bd40c969fe5aa8f7f2ac87a646ca286d011daf02a41b",
+      "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_02_observation.npz": "1a34477eb53db9fe68cff1127d283f61441ace3d21c8968b373b32b377581ec3",
+      "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_03_observation.npz": "feea88649d6b622eac02653e2e84a1c6013996a5605725b2cc0d71b6903274a2"
+    },
+    "nominal_soc_reference_pct": 60,
+    "pulse_soc_index_zero_based": 8,
+    "r_display_unit": "mOhm; saved vectors remain ohm",
+    "error_bars_or_posterior_bands": false,
+    "source_matched": false,
+    "matplotlib_version": "3.10.9",
+    "plot_kind": "four_completed_preregistered_candidates_not_full_prior_coverage_or_posterior"
+  }
+}
