@@ -239,3 +239,5 @@ M101独立39681已COMPLETED并关闭预算，当前authorization保留作历史�
 `joule_mj1_7d_simulation.json`是固定条件多候选前向生产的唯一新合同，区别于旧两圈响应及已关闭的单众数接续：每个显式φ从同一RPT100 draw942/物理坐标锚点重新组装库存，复用既有400M＋5RPT循环。用户只确认固定条件目标和接口开发；用户call_1e8a1cc68fcc49a58d601f93c6eddd4c已独立批准所列8候选（众数对照＋seed7七个prior draw）、逐候选失败停止策略及c9/4CPU/24h/no-requeue单次预算，已唯一提交40196，execution=true、终态消费待登记；不复用旧预算。原prior/solver/物理门不变，raw容量/R与mask输出不定义R似然、噪声或训练配方，dataset_ready_for_training=false；训练仍未授权。
 
 `joule_mj1_7d_observation.json`是488维确定性差分表示的唯一方法合同，与前向生产合同分别负责表征与求解；用户call_95042a95896b42c495e53f59586f903a只批准独立后处理/合同/替身开发。固定reference/模式/SOC轴、Ah/ohm、source/模型mask与raw506互斥规则，不选择噪声/协方差/R likelihood或网络；训练与新数值执行授权均false。当前loader成功输出的源三轴均可用，非有限/缺失源输入拒绝，不伪造源值。
+
+`joule_mj1_7d_training.json`是7D条件推断训练准备的唯一统计合同，当前stage仅为用户call_637a20644a314e6fa173d69a3890990d批准的working-error协方差/采样组件；引用prior和488维观测合同，不复制物理仿真预算。四块DKDᵀ高斯差异与low/base/high幅度情景按已批数值固定，校准测量误差资格false；不按真实残差拟合幅度/挑情景、不启用jitter。network_recipe与training_execution均未批准；合同存在不表示trainer或posterior已实现。

@@ -1,0 +1,157 @@
+{
+  "purpose": "joule_mj1_7d_conditional_training",
+  "development_stage": "working_error_components_only",
+  "method_approved": true,
+  "method_authorization": {
+    "source": "Explicit user approval call_637a20644a314e6fa173d69a3890990d, 2026-11-02 Asia/Shanghai",
+    "scope": "Develop the488D conditional correlated Gaussian working-discrepancy covariance/sampler and component checks at the specified engineering amplitudes/correlation lengths and0.5/1/2 scenarios. No prior/physical gate or40196 source change,no approved network recipe,new DFN/IC/integration,training or posterior execution budget."
+  },
+  "prior_config": "configs/mj1_li2025_7d_informative_prior.json",
+  "prior_config_sha256": "f18fd74d564aa27d0e9d28c75cbc87596f7792564404983d81d8bd2193356d6d",
+  "observation_contract": "configs/joule_mj1_7d_observation.json",
+  "observation_contract_sha256": "ba6c5e88c406f679454014f88b4b1c33bc9191c7376a2ef255c94762a8036e3d",
+  "conditioning": {
+    "cell_id": 1,
+    "protocol_code": "DMMMM",
+    "rpt_cycle": 100,
+    "draw_index": 942,
+    "eleven_d_uncertainty_propagated": false,
+    "hidden_state_uncertainty_propagated": false,
+    "initial_inventory_policy": "reassemble_for_each_phi_from_fixed_physical_coordinates"
+  },
+  "representation": "difference_488",
+  "dimension": 488,
+  "working_error": {
+    "distribution": "gaussian",
+    "interpretation": "direct_conditional_working_model_discrepancy_given_D0_not_calibrated_sensor_noise",
+    "mean": 0.0,
+    "cross_block_independence_assumed": true,
+    "covariance_construction": "block_diag(D_i @ K_i @ D_i.T)",
+    "kernel": "amplitude_squared_times_exponential_l1_distance",
+    "scenarios": {
+      "low": {
+        "amplitude_multiplier": 0.5
+      },
+      "base": {
+        "amplitude_multiplier": 1.0
+      },
+      "high": {
+        "amplitude_multiplier": 2.0
+      }
+    },
+    "blocks": [
+      {
+        "name": "m_capacity",
+        "dimension": 399,
+        "unit": "Ah",
+        "base_amplitude": 0.01,
+        "cycle_length": 20.0,
+        "source_cycle_range_inclusive": [
+          101,
+          500
+        ],
+        "reference_cycle": 101,
+        "target_cycle_range_inclusive": [
+          102,
+          500
+        ]
+      },
+      {
+        "name": "rpt_capacity",
+        "dimension": 4,
+        "unit": "Ah",
+        "base_amplitude": 0.01,
+        "cycle_length": 100.0,
+        "source_cycles": [
+          100,
+          200,
+          300,
+          400,
+          500
+        ],
+        "reference_cycle": 100,
+        "target_cycles": [
+          200,
+          300,
+          400,
+          500
+        ]
+      },
+      {
+        "name": "pulse_r_0p5c",
+        "dimension": 51,
+        "unit": "ohm",
+        "base_amplitude": 0.001,
+        "cycle_length": 100.0,
+        "soc_length_percentage_points": 10.0,
+        "preparation_charge_c_rate": 0.5,
+        "source_cycles": [
+          100,
+          200,
+          300,
+          400
+        ],
+        "reference_cycle": 100,
+        "target_cycles": [
+          200,
+          300,
+          400
+        ],
+        "nominal_soc_range_percentage_points": [
+          40.0,
+          80.0
+        ],
+        "nominal_soc_step_percentage_points": 2.5
+      },
+      {
+        "name": "pulse_r_0p1c",
+        "dimension": 34,
+        "unit": "ohm",
+        "base_amplitude": 0.001,
+        "cycle_length": 100.0,
+        "soc_length_percentage_points": 10.0,
+        "preparation_charge_c_rate": 0.1,
+        "source_cycles": [
+          200,
+          300,
+          400
+        ],
+        "reference_cycle": 200,
+        "target_cycles": [
+          300,
+          400
+        ],
+        "nominal_soc_range_percentage_points": [
+          40.0,
+          80.0
+        ],
+        "nominal_soc_step_percentage_points": 2.5
+      }
+    ],
+    "jitter": 0.0,
+    "fit_scales_from_real_residuals": false,
+    "select_best_scenario_by_real_residual": false,
+    "report_all_scenarios": true,
+    "rpt100_capacity_is_independent_target": false,
+    "reference_error_caveat": "D K D.T defines a chosen conditional model-discrepancy law. It is not inferred sensor covariance and is not a derivation from the joint measurement errors of D0,Q100 and future measurements."
+  },
+  "measurement_error_calibrated": false,
+  "source_matched": false,
+  "parameter_truth_available": false,
+  "verdict_emitted": false,
+  "dataset_ready_for_training": false,
+  "network_recipe": {
+    "approved": false,
+    "implemented": false
+  },
+  "training_execution": {
+    "approved": false,
+    "authorization": null,
+    "budget_consumed": false
+  },
+  "new_dfn_or_ic_or_integration_authorized": false,
+  "posterior_execution_authorized": false,
+  "data_split_policy": "candidate_level_before_any_noise_augmentation; actual fraction/seed pending recipe approval",
+  "failed_candidate_policy": "retain_original_terminal_records_and_success_selection_effect; do_not_silently_refill_or_filter_by_real_residual",
+  "mode_control_is_iid_prior_sample": false
+}
