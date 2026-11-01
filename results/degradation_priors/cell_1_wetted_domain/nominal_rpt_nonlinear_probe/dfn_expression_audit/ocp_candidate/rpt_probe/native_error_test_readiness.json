@@ -4532,7 +4532,7 @@
     }
   },
   "material_to_rpt500_preparation": {
-    "status": "code_ready_execution_not_approved",
+    "status": "independently_authorized_preflight_passed_not_yet_submitted",
     "authority": "positive_current_candidate.material_porosity_candidate.to_rpt500",
     "source_job_id": "40113",
     "difference_from_to_rpt200": "Consumes full nominal RPT200 aggregate provenance and final batch37 rather than M101. Reuses cell_1_stage_list(201,500) and the existing nominal trajectory loop for three successive M/RPT blocks; does not change physics, solver, protocol, prior or acceptance gates. No duplicated numerical contract or production switch.",
@@ -4549,7 +4549,7 @@
       "RPT_batches": 114,
       "RPT_steps": 432,
       "M501": 0,
-      "execution_approved": false
+      "execution_approved": true
     },
     "verification": {
       "trajectory_fake_regressions_prior_turn": 54,
@@ -4614,6 +4614,31 @@
       "loop": "src/degradation/joule_mj1_trajectory.py::run_cell_1_nominal_trajectory",
       "checkpoint": "src/degradation/joule_mj1_checkpoint.py::load_completed_rpt200_checkpoint"
     },
-    "runtime_source_hash_authority": "configs/joule_mj1_7d_native_error_test.json#positive_current_candidate.material_porosity_candidate.to_rpt500.source_code_sha256"
+    "runtime_source_hash_authority": "configs/joule_mj1_7d_native_error_test.json#positive_current_candidate.material_porosity_candidate.to_rpt500.source_code_sha256",
+    "execution_authorization": {
+      "source": "Explicit user approval call_2f95448521cb4016a0a91376983aea6b, 2026-11-01 Asia/Shanghai",
+      "scope": "One independent CPUcompute/c9/4CPU/24h/no-requeue run,max96 allocated core-hours. From SHA-bound40113 accepted complete nominal RPT200 batch37 state,execute M201-M500 once:300cycles/1800registered steps;after each accepted M300/M400/M500 execute its complete nominal RPT300/RPT400/RPT500:3protocols,114batches,432steps total. Includes original checkpoint read,model factories/processing/discretisation,state mapping/initial inventory audit,calc_ic=true/IC and integration. Preserve material and positive-current candidates,originalprior/parameters/hidden state/OCP/mesh/publicIDAKLU36options/0.33,rtol1e-7,fivejtotatol1e-10/allotherraw1e-12,VLi ledger and original1e-11m3/2e-9mol gates. First failure stops;no tuning,state/time repair,retry,replacement,historical-budget reuse,RPT100/200 rerun,M501,private activation/native compilation,training or production switch. Retain unsimulated conditioned prefix/source_matched=false/not measured-waveform replay/no7Dposterior or physical verdict. The new result is a post-RPT200 segment,not standalone proof of the full100-500 trajectory or EOL."
+    },
+    "approved_run_preflight": {
+      "verified_on": "2026-11-01 Asia/Shanghai",
+      "c9_state": "IDLE,0allocated52totalCPUs",
+      "existing_queue_other_project_jobs": "40155/40156/40157;left untouched",
+      "modules_verified": [
+        "gnu9/9.3.0",
+        "Miniforge/3"
+      ],
+      "c9_ssh_metadata": "passed",
+      "c9_versions": {
+        "pybamm": "26.4.3",
+        "pybammsolvers": "0.6.0"
+      },
+      "source_SHA_matched_on_c9": 23,
+      "output_write_probe_removed": true,
+      "free_bytes_on_c9": 22444296372224,
+      "state_byte_SHA_verified": true,
+      "native_state_deserializations": 0,
+      "model_or_solver_calls": 0,
+      "config_sha256": "6ad97aa7b6391c80e6425f6092da63c1b6b8f0ccac468d23ff566c5d921d90e1"
+    }
   }
 }
