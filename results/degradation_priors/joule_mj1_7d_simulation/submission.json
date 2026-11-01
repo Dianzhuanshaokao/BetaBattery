@@ -49,7 +49,7 @@
     "retry_failed_candidates": false,
     "replace_failed_candidates": false
   },
-  "first_observed_state": "submission_accepted_scheduler_state_pending_observation",
+  "first_observed_state": "RUNNING",
   "state_observation_delegated_to": "GPT-6-Luna-Max",
   "source_code_sha256": {
     "configs/cell_specs/lg_mj1_spec.py": "4050711abdc0eb02070724551bfe65c72e0468b01c6e60bd84386a21ece49e4e",
@@ -87,5 +87,11 @@
   "source_matched": false,
   "parameter_truth_available": false,
   "verdict_emitted": false,
-  "training": false
+  "training": false,
+  "observed_partition": "CPUcompute",
+  "observed_node": "c9",
+  "observed_allocated_cpus": 4,
+  "actual_output_directory": "results/degradation_priors/joule_mj1_7d_simulation/40196",
+  "storage_fallback_reason": "Permission denied creating /data/lab/simulation; configured project results fallback succeeded",
+  "first_progress_observation": "candidate0 completed20RPT100batches and entered M cycles; candidate1-7 not yet started"
 }
