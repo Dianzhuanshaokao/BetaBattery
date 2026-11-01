@@ -126,7 +126,10 @@ PYTHONPATH=src:. python scripts/joule_mj1_7d_rpt_pilot.py --post-rpt-m101 --mate
 M101独立授权由`44df61c`冻结，唯一40090已COMPLETED/0:0、849秒，六步/六映射通过、0RPT/0M102，预算关闭。[40090唯一报告](40090/README.md)保留来源、原门和warning限制。后续M102–M200/99圈后进入完整RPT200/38批144步，已绑定40090结束态/boundary/handoff及原生LAM，不从RPT100参数锚点重置；用户call_ee21206f9a1440ca8514bd09aee40f4d已批准一次独立c9/4CPU/24h/no-requeue预算，40113已在c9完成99圈/594步和完整RPT200的38批/144步，COMPLETED/0:0、749秒，独立预算关闭；0M201/训练，不复用旧预算。[40113唯一结果](40113/README.md)。
 
 
-## 同模型RPT200至RPT500接续（40165运行中）
+<a id="同模型rpt200至rpt500接续40165运行中"></a>
+<a id="同模型rpt200至rpt500接续代码就绪数值预算未批准"></a>
+
+## 同模型RPT200至RPT500接续
 
 2026-11-01，复用`run_cell_1_nominal_trajectory`与已登记M/RPT计划；新入口消费40113完整聚合RPT200和显式batch37侧车，源执行摘要与闭合摘要分开。先核验原99M/38批144步、Fresh参考与来源/物理/容差门，再加载一个原生末态；不提前remap、不重写旧单批记录。
 
@@ -136,6 +139,11 @@ M101独立授权由`44df61c`冻结，唯一40090已COMPLETED/0:0、849秒，六�
 PYTHONPATH=src:. python scripts/joule_mj1_7d_rpt_pilot.py --to-rpt500 --material-porosity --config configs/joule_mj1_7d_native_error_test.json --output-dir <独立输出目录>
 ```
 
-Slurm模式为`material_to_rpt500`，拟用CPUcompute/c9/4CPU/24h/no-requeue（最多96分配核小时）。用户call_2f95448521cb4016a0a91376983aea6b随后独立批准该范围，授权提交`a292f7f`；已唯一提交[40165](40165/README.md)，当前RUNNING/c9，执行门仅对这次单次预算开放，尚无整段完成结论。首次失败停止，不重试/补抽/调参/修状态时间，不复用旧预算，0RPT100/200重跑/私有激活/原生编译/训练/production切换。
+Slurm模式为`material_to_rpt500`，拟用CPUcompute/c9/4CPU/24h/no-requeue（最多96分配核小时）。用户call_2f95448521cb4016a0a91376983aea6b随后独立批准该范围，授权提交`a292f7f`；[40165](40165/README.md)已COMPLETED/0:0，c9/4CPU/2678秒，300M＋3RPT全部接受并关闭独立预算；执行门已恢复false，旧额度不复用。首次失败停止，不重试/补抽/调参/修状态时间，不复用旧预算，0RPT100/200重跑/私有激活/原生编译/训练/production切换。
 
 轨迹库54项替身回归已在前轮通过；本轮checkpoint100项、CLI107项通过，AST/Slurm语法与真实40113 JSON消费门、末态字节SHA通过，关闭CLI未创建输出。源23代码与5份JSON侧车冻结，原生状态未反序列化，实际DFN/solver/IC/积分调用0。RPT尝试与完成步分账、重复进度不重复记账，接受轨迹复用原NPZ/状态原子保存。代码分批提交`76da7f3`、`50327be`、`c91ce4d`。准备与保留清单见[唯一准备记录](../native_error_test_readiness.json)。
+
+
+四作业条件基准链39945→40090→40113→40165现已通过405条有序记录与来源SHA核验，对应400个M、5个RPT。raw预测/源比较覆盖400/5/119点，严格未来400/4/102共506点；RPT100缺失的17点与RPT500源R排除不填补。全部414个40165接受态、NPZ与2232条容差/时间轴审计通过，详细指标和限制只在[40165唯一报告](40165/README.md)展开。
+
+固定条件7D首版目标已另获call_16f310a18bfd4400b0d5c2072b5068b8确认；[单候选校准接口](../../../../../../../../src/calibration/joule_mj1_7d_simulator.py)以显式φ从同一100圈物理坐标重新组装。原prior、状态/solver/物理门保持；候选工厂开发不等于新求解或posterior训练授权。下一阶段多候选提案位于[新独立运行合同](../../../../../../../../configs/joule_mj1_7d_simulation.json)，与本目录的单基准续接历史分离，执行仍关闭。

@@ -2587,6 +2587,8 @@ def test_to_rpt500_contract_accepts_only_its_fixed_closed_scope_with_fake_author
         for path in module.TO_RPT500_REQUIRED_SOURCE_CODE
     }
     authority["execution_approved"] = True
+    # This copy models a separate fake budget; the real 40165 receipt stays closed.
+    authority["budget_consumed"] = False
     authority["authorization"] = {
         "source": "fake validator coverage only",
         "scope": "no input read, model build, state load, or numerical execution",
@@ -2594,6 +2596,22 @@ def test_to_rpt500_contract_accepts_only_its_fixed_closed_scope_with_fake_author
     module._validate_material_porosity_to_rpt500_authority(
         contract, candidate, authority,
     )
+
+
+def test_material_to_rpt500_consumed40165_budget_cannot_be_reenabled():
+    contract, candidate, configured = module._load_material_porosity_to_rpt500_authority(
+        module.PROJECT_ROOT / module.POSITIVE_CURRENT_TAIL_CONTRACT)
+    assert configured["execution_approved"] is False
+    assert configured["budget_consumed"]["slurm_job_id"] == "40165"
+    assert configured["budget_consumed"]["state"] == "COMPLETED"
+    assert configured["budget_consumed"]["M_accepted"] == 300
+    assert configured["budget_consumed"]["RPT_batches_accepted"] == 114
+    assert configured["budget_consumed"]["budget_closed"] is True
+    assert configured["budget_consumed"]["unused_budget_reusable"] is False
+    authority = deepcopy(configured)
+    authority["execution_approved"] = True
+    with pytest.raises(ValueError, match="budget is consumed"):
+        module._validate_material_porosity_to_rpt500_authority(contract, candidate, authority)
 
 
 def test_material_to_rpt500_source_gate_validates_complete_json_chain_without_pickle():

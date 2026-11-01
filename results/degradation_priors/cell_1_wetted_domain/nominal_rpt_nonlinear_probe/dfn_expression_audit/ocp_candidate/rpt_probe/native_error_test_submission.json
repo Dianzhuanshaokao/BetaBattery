@@ -1913,9 +1913,9 @@
         "retry_or_replacement": 0
       },
       "historical_budget_reused": false,
-      "budget_closed": false,
-      "last_observed_state": "RUNNING on c9",
-      "numerical_result_verified": false,
+      "budget_closed": true,
+      "last_observed_state": "COMPLETED0:0 on c9",
+      "numerical_result_verified": true,
       "sbatch_stdout": "40165",
       "sbatch_stderr": "",
       "canonical_digest_registration_correction": {
@@ -1931,7 +1931,14 @@
         "current_M_cycle": 215,
         "RPT_attempts": 0,
         "tracebacks": 0
-      }
+      },
+      "terminal_verification_status": "Slurm,414state/NPZ,2232mapping audit and four-job observation composition verified",
+      "elapsed_seconds": 2678,
+      "allocated_cpu_seconds": 10712,
+      "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40165/terminal_audit.json",
+      "run_audit_sha256": "7338c56084254bf273a104af41ce8c51c492d2d386a9bcdc8b96888e6cc36ea3",
+      "terminal_audit_sha256": "ba47d4c719739b4554e0b6f17687b728712a80dd53a7b4a40f81cb9af370c6ff",
+      "observation_comparison_sha256": "8bbf8772babbbead711a0f8d6c33f2970a7cfc866fb15293c5fc9012dd5f3655"
     }
   ]
 }

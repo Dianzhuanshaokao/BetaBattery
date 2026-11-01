@@ -1,0 +1,178 @@
+{
+  "kind": "material_RPT200_to_RPT500_terminal_audit",
+  "job_id": "40165",
+  "execution_commit": "a292f7ffebc962ba90e4225f3aa7c05e528657c0",
+  "manifest_metadata_git_head": null,
+  "execution_config_sha256": "6ad97aa7b6391c80e6425f6092da63c1b6b8f0ccac468d23ff566c5d921d90e1",
+  "execution_to_rpt500_contract_sha256": "9ed8d11a0a5ed11280a6ed657737193e0b5443b3cd988714fd34ce692dbbd7dc",
+  "closed_to_rpt500_contract_sha256": "fa629301acccf8316e83262dfaa87dcdccf6d3ea95ac326c831c59c2e457652b",
+  "authorization": {
+    "source": "Explicit user approval call_2f95448521cb4016a0a91376983aea6b, 2026-11-01 Asia/Shanghai",
+    "scope": "One independent CPUcompute/c9/4CPU/24h/no-requeue run,max96 allocated core-hours. From SHA-bound40113 accepted complete nominal RPT200 batch37 state,execute M201-M500 once:300cycles/1800registered steps;after each accepted M300/M400/M500 execute its complete nominal RPT300/RPT400/RPT500:3protocols,114batches,432steps total. Includes original checkpoint read,model factories/processing/discretisation,state mapping/initial inventory audit,calc_ic=true/IC and integration. Preserve material and positive-current candidates,originalprior/parameters/hidden state/OCP/mesh/publicIDAKLU36options/0.33,rtol1e-7,fivejtotatol1e-10/allotherraw1e-12,VLi ledger and original1e-11m3/2e-9mol gates. First failure stops;no tuning,state/time repair,retry,replacement,historical-budget reuse,RPT100/200 rerun,M501,private activation/native compilation,training or production switch. Retain unsimulated conditioned prefix/source_matched=false/not measured-waveform replay/no7Dposterior or physical verdict. The new result is a post-RPT200 segment,not standalone proof of the full100-500 trajectory or EOL."
+  },
+  "budget_closed": true,
+  "unused_budget_reusable": false,
+  "slurm": {
+    "state": "COMPLETED",
+    "exit_code": "0:0",
+    "partition": "CPUcompute",
+    "node": "c9",
+    "start": "2026-11-01T13:20:31",
+    "end": "2026-11-01T14:05:09",
+    "timezone": "Asia/Shanghai",
+    "elapsed_seconds": 2678,
+    "allocated_cpus": 4,
+    "allocated_cpu_seconds": 10712,
+    "actual_cpu_seconds": null,
+    "peak_rss_bytes": null,
+    "requeue": false,
+    "restarts": 0
+  },
+  "raw_sacct": "JobIDRaw|State|ExitCode|ElapsedRaw|AllocCPUS|CPUTimeRAW|TotalCPU|MaxRSS|NodeList|Partition|Start|End\n40165|COMPLETED|0:0|2678|4|10712|00:00:00||c9|CPUcompute|2026-11-01T13:20:31|2026-11-01T14:05:09\n40165.batch|COMPLETED|0:0|2678|4|10712|00:00:00||c9||2026-11-01T13:20:31|2026-11-01T14:05:09",
+  "accounting_note": "TotalCPU00:00:00/blankMaxRSS do not establish zero usage;actual CPU/RSS unknown.",
+  "actual_counts": {
+    "M_attempts": 300,
+    "M_accepted": 300,
+    "M_registered_steps": 1800,
+    "RPT_protocol_attempts": 3,
+    "RPT_cycles_completed": [
+      300,
+      400,
+      500
+    ],
+    "RPT_batch_attempts": 114,
+    "RPT_batches_accepted": 114,
+    "RPT_registered_steps": 432,
+    "RPT_event_terminated_steps": 126,
+    "RPT_timed_REST_steps": 204,
+    "RPT_timed_CC_pulse_steps": 102,
+    "component_atol_maps": 2232,
+    "accepted_state_artifacts": 414,
+    "M501_attempts": 0,
+    "training": 0,
+    "native_compilations": 0,
+    "private_activation": 0,
+    "retry_or_replacement": 0
+  },
+  "sha256": {
+    "summary.json": "420508560be15494b756243338bafac13638bd292799533351a4516566e33e2c",
+    "source_manifest.json": "02ddc5c00e9d2fb68a27f64553786203a2af372da95311f9fe6a00b94684a833",
+    "execution_claim.json": "4d699997c4507699061f5c808aa50caeec6aac4ff23199db1738164daed9f929",
+    "run_audit.json": "7338c56084254bf273a104af41ce8c51c492d2d386a9bcdc8b96888e6cc36ea3"
+  },
+  "acceptance": {
+    "validation_error_count": 0,
+    "all414_recorded_acceptance_and_original_gates_passed": true,
+    "state_sha256_size_matches": 414,
+    "runtime_source_Git_blobs_matched": 23,
+    "NPZ_sha256_matches": 414,
+    "NPZ_arrays_numeric_finite": 11160,
+    "strictly_increasing_step_time_axes": 2232,
+    "post_run_native_deserializations": 0,
+    "post_run_model_or_solver_or_equation_calls": 0,
+    "final_state": {
+      "path": "rpt500_batch_37_state.pkl",
+      "sha256": "098e80beb93761d19376446674fcc030611c6e84af7de84edd39d225c4bc0076",
+      "bytes": 8711726,
+      "serialization": "cloudpickle_trusted_local_pybamm_last_state",
+      "round_trip_verified": true,
+      "state_position": "completed_dfn_cycle_before_accepted_boundary_remap"
+    },
+    "residual_ranges": {
+      "inventory_loss_identity_mol": {
+        "inventory_vs_side_reactions_plus_lam_residual_mol": {
+          "max": 8.243041665911832e-13,
+          "max_abs": 8.243041665911832e-13,
+          "min": -4.5431692262398737e-13
+        },
+        "inventory_vs_total_lost_residual_mol": {
+          "max": 2.7755575615628914e-17,
+          "max_abs": 2.7755575615628914e-17,
+          "min": -2.6020852139652106e-17
+        },
+        "records_checked": 414
+      },
+      "pore_volume_candidate_m3": {
+        "max": 1.720122083804021e-21,
+        "max_abs": 2.4331000730364463e-21,
+        "min": -2.4331000730364463e-21
+      },
+      "pore_volume_tolerance_m3": 1e-11,
+      "reaction_ec_mol": {
+        "max": 3.144186300207963e-18,
+        "max_abs": 3.469446951953614e-18,
+        "min": -3.469446951953614e-18
+      },
+      "reaction_lithium_mol": {
+        "max": 8.243054134236816e-13,
+        "max_abs": 8.243054134236816e-13,
+        "min": -4.543160146046679e-13
+      },
+      "reservoir_ec_candidate_mol": {
+        "max": 1.7440408383966044e-18,
+        "max_abs": 1.7440408383966044e-18,
+        "min": -1.6517142471458857e-18
+      },
+      "reservoir_lithium_candidate_mol": {
+        "max": 5.234663614031576e-19,
+        "max_abs": 5.277015261394291e-19,
+        "min": -5.277015261394291e-19
+      },
+      "whole_cell_amount_tolerance_mol": 2e-09,
+      "whole_cell_lithium_mol": {
+        "max": 4.5427550610099843e-13,
+        "max_abs": 8.243683513597944e-13,
+        "min": -8.243683513597944e-13
+      }
+    }
+  },
+  "source": {
+    "source_job_id": "40113",
+    "source_state_sha256": "d180003df525166b0b8b45bcfeed65f0ebdbb8911707aa13b9818fdfb0b623bb",
+    "source_to_rpt200_execution_contract_sha256": "40c13fe26a9034441e3acd7459a563ada8b3eed1266ed3fc33bca4cdac386f5b",
+    "source_to_rpt200_closed_contract_sha256": "8b5aab3b263a5b6566061feef7f4712e0138d11e5f1f0ba0f2cc332de015050e"
+  },
+  "warning_and_limits": {
+    "SciPy_invalid_divide_warning_count": 1,
+    "warning_trigger_identified": false,
+    "failure_traceback_count": 0,
+    "timed_REST_and_pulse_final_time_is_planned_protocol_termination": true,
+    "signed_endpoint_changes_are_not_irreversible_LLI_truth": true,
+    "final_RPT500_batch_signed_total_lithium_change_mol": -0.0003658701294227129
+  },
+  "qualification": {
+    "post_rpt200_segment_complete": true,
+    "this_job_full_cell_1_trajectory_complete": false,
+    "source_RPT100_prefix_not_simulated": true,
+    "full_144_step_measured_replay": false,
+    "source_matched": false,
+    "parameter_truth_available": false,
+    "verdict_emitted": false,
+    "M501_authorized": false,
+    "data_endpoint500_is_EOL": false,
+    "seven_d_posterior_complete": false,
+    "production_solver_switched": false
+  },
+  "retention": {
+    "Git_selected": [
+      "README.md",
+      "source_manifest.json",
+      "execution_claim.json",
+      "run_audit.json",
+      "terminal_audit.json",
+      "observation_comparison.json"
+    ],
+    "local_only": "All414 native states,NPZ and record wrappers;summary and Slurm logs retained unchanged.",
+    "state_bytes": 3933111384,
+    "trajectory_bytes": 27708420,
+    "arrays_removed_or_copied": false
+  },
+  "closure_verification": {
+    "Slurm_terminal_independently_verified": true,
+    "closed_actual_CLI_refused_before_inputs_models_output": true,
+    "closed_CLI_output_created": false,
+    "execution_runtime_sources_unchanged": 23,
+    "diff_check": "passed",
+    "new_numerical_calls": 0
+  }
+}
