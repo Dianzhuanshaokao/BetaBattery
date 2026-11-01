@@ -66,3 +66,5 @@ VITO 的 1C 模型、raw-flow BOL、masked likelihood、exposure 及 DVA 的**�
 DFN耗时计算只经CPUcompute；结束预算不自动重跑。新增联合采样应测试顺序/分布/几何/OCV域/可复现性与解码，不能只测shape。命名、状态、及时清理继承根AGENTS，不积累重复CLI或一次性审查测试。
 
 固定条件候选的有界生产入口为`scripts/joule_mj1_7d_simulate.py`，唯一合同`configs/joule_mj1_7d_simulation.json`；所列8候选已由用户call_1e8a1cc68fcc49a58d601f93c6eddd4c独立批准单次c9/4CPU/24h/no-requeue预算，训练未授权。复用现有单候选adapter、轨迹循环及接受态/NPZ writer；合同快照、逐候选claim/终态、raw容量/R/mask与失败原始诊断独立保存。单候选失败不重试或补抽，储存/全局配置异常停止整作业；上述执行策略已随该独立预算确认。10项CLI替身/静态检查、5项adapter检查与3项文档检查通过，28源码/7继承JSON绑定及实际关闭CLI拒绝核验通过，0新实际模型/IC/积分/训练；不新增7D网络或likelihood。
+
+`joule_mj1_7d_observation.py::build_cell_1_7d_difference_observation`实现用户call_95042a95896b42c495e53f59586f903a批准的488维确定性差分，复用现有comparison核验source/模型轴与pulse资格，独立返回raw506和difference488、source/prediction/paired mask、Ah/ohm及reference/SOC元数据。当前源loader成功时三轴全可用，缺失源值拒绝；预测target或对应reference缺失时仅屏蔽实际依赖项。6项新增替身和既有comparison84项检查通过；对已完成四作业JSON的纯后处理覆盖506/488配对项且全部有限，未新增模型/solver/IC/积分。两表征不能叠加计分，不生成noise/cov/loss，likelihood/训练仍未授权；40196冻结源码不变。

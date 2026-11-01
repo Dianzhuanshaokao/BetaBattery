@@ -1,0 +1,95 @@
+{
+  "kind": "fixed_condition_difference_observation_postprocess_audit",
+  "authorization": "call_95042a95896b42c495e53f59586f903a",
+  "input_kind": "composed_serialized_evidence_not_one_job_or_measured_clock",
+  "source_summary_sha256": {
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39945/summary.json": "27dab1f08395561ef1cb10bc33d96b05d420fc7e816863601b3f1e044f81bd4e",
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40090/summary.json": "4bcd440ee5d776fd26621897c96f1df56f5a578342ecf461da787f7760d99bee",
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/summary.json": "9c16e146ffeff862dd59f446d733667059874250a3d6801a8508006cae270944",
+    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40165/summary.json": "420508560be15494b756243338bafac13638bd292799533351a4516566e33e2c"
+  },
+  "operator_sha256": "672cc5fa8b8267c437e078be688a79132d0dc99e9955c3a626c5841b5753cf7a",
+  "contract_sha256": "ba6c5e88c406f679454014f88b4b1c33bc9191c7376a2ef255c94762a8036e3d",
+  "ordered_step_count": 405,
+  "representations": {
+    "raw_506": {
+      "dimension": 506,
+      "shapes": {
+        "cycling_discharge_capacity_ah": [
+          400
+        ],
+        "rpt_discharge_capacity_ah": [
+          4
+        ],
+        "pulse_resistance_ohm": [
+          3,
+          2,
+          17
+        ]
+      },
+      "paired_available_counts": {
+        "cycling_discharge_capacity_ah": 400,
+        "rpt_discharge_capacity_ah": 4,
+        "pulse_resistance_ohm": 102
+      },
+      "source_and_prediction_values_finite": true,
+      "units": {
+        "cycling_discharge_capacity_ah": "Ah",
+        "rpt_discharge_capacity_ah": "Ah",
+        "pulse_resistance_ohm": "ohm"
+      }
+    },
+    "difference_488": {
+      "dimension": 488,
+      "shapes": {
+        "cycling_discharge_capacity_ah": [
+          399
+        ],
+        "rpt_discharge_capacity_ah": [
+          4
+        ],
+        "pulse_resistance_ohm": [
+          85
+        ]
+      },
+      "paired_available_counts": {
+        "cycling_discharge_capacity_ah": 399,
+        "rpt_discharge_capacity_ah": 4,
+        "pulse_resistance_ohm": 85
+      },
+      "source_and_prediction_values_finite": true,
+      "units": {
+        "cycling_discharge_capacity_ah": "Ah",
+        "rpt_discharge_capacity_ah": "Ah",
+        "pulse_resistance_ohm": "ohm"
+      }
+    }
+  },
+  "mutually_exclusive_representations": true,
+  "source_matched": false,
+  "parameter_truth_available": false,
+  "verdict_emitted": false,
+  "likelihood_defined": false,
+  "noise_or_covariance_model_defined": false,
+  "new_model_solver_ic_integration_or_training": 0,
+  "original_40165_full_cell_1_trajectory_complete": false,
+  "rpt100_prefix_not_simulated": true,
+  "source_pulse_10s_endpoint_verified": false,
+  "original_reports_or_states_changed": false,
+  "explicit_capacity_subtraction_checks": "exact",
+  "difference_r_reference_cycles": {
+    "0.5C": 100,
+    "0.1C": 200
+  },
+  "excluded_channels": [
+    "LLI",
+    "LAM_NE",
+    "LAM_PE",
+    "RPT500_R"
+  ],
+  "uncertainty_propagated": false,
+  "observed_snapshot_sha256": "acaf5dbbdb46e4d72d707acb5907f8f5c6f0c9c56d5904fcd03df55ff319fe00",
+  "observed_snapshot_path": "data/LG_MJ1/observations/cell_1_ageing_observations.json",
+  "source_loader": "degradation.joule_mj1_ageing_observation.load_cell_1_7d_candidate_observations",
+  "reference_loader": "degradation.joule_mj1_ageing_observation.load_cell_1_rpt_reference_voltages"
+}

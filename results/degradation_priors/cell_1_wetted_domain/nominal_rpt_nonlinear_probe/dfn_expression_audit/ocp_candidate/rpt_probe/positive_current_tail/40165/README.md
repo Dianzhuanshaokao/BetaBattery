@@ -35,3 +35,7 @@
 执行提交`a292f7f`，23份登记运行源码与Git快照匹配，配置SHA为`6ad97aa7…`。提交日志曾误用ASCII转义形式计算含中文的方法摘要，已更正为项目UTF-8 canonical并保留原登记值；运行配置/产物不变。旧39945/40090及本作业的部分material/git_head字段缺项在比较报告逐项登记，使用已存在的前向审计、参数bundle和提交/Git源码链核验，不伪造原字段。
 
 日志有1条SciPy插值warning，触发点未定位；最终RPT500末批模型`total_lithium_lost`端点有符号下降约3.659e−4 mol，原样保留，不解释成不可逆LLI真值。未模拟的RPT100前缀、source_matched=false、非144步实测波形重放、无参数真值/verdict等限制保持。500圈是数据端点，不是EOL；这是固定prior-mode候选的前向技术证据，**不是7D posterior完成或物理适用性验收**。
+
+## Deterministic difference observation postprocessing
+
+After separate method approval `call_95042a95896b42c495e53f59586f903a`, [difference_observation_audit.json](difference_observation_audit.json) verifies the composed39945→40090→40113→40165 serialized view through the independent488D operator. Raw506 and difference488 paired values are all available and finite, with Ah/ohm units and distinct references. This adds only deterministic array postprocessing: zero model construction, IC, integration or training; original run flags, states and earlier reports are unchanged. Neither representation defines a likelihood or fixes source pulse/SOC mismatch.

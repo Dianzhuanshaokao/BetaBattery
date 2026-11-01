@@ -1,0 +1,90 @@
+{
+  "purpose": "joule_mj1_7d_difference_observation",
+  "method_approved": true,
+  "method_authorization": {
+    "source": "Explicit user approval call_95042a95896b42c495e53f59586f903a, 2026-11-01 Asia/Shanghai",
+    "scope": "Develop the deterministic488-dimensional additive capacity/R difference operator,its independent contract and fake regressions. Preserve raw506 as an alternative representation;raw and difference are mutually exclusive for inference. No frozen40196 source change,no noise/covariance/likelihood/loss/network choice,new model/IC/integration or training authorization."
+  },
+  "cell_id": 1,
+  "protocol_code": "DMMMM",
+  "conditioning_rpt_cycle": 100,
+  "source_observation_snapshot": "data/LG_MJ1/observations/cell_1_ageing_observations.json",
+  "source_observation_snapshot_sha256": "acaf5dbbdb46e4d72d707acb5907f8f5c6f0c9c56d5904fcd03df55ff319fe00",
+  "input_source_binding": "caller_supplied_verified_loader_output",
+  "source_availability_policy": "registered_loader_success_means_all_three_source_axes_available; invalid_or_missing_source_values_are_rejected_not_filled",
+  "default_representation": "difference",
+  "mutually_exclusive_representations": true,
+  "raw_dimension": 506,
+  "difference_dimension": 488,
+  "raw_order": [
+    "m_capacity_cycles101_500",
+    "rpt_capacity_cycles200_500",
+    "pulse_r_cycles200_400_mode0p1_then0p5_soc_source_order"
+  ],
+  "difference_blocks": [
+    {
+      "name": "m_capacity",
+      "target_cycle_range_inclusive": [
+        102,
+        500
+      ],
+      "reference_cycle": 101,
+      "count": 399,
+      "unit": "Ah"
+    },
+    {
+      "name": "rpt_capacity",
+      "target_cycles": [
+        200,
+        300,
+        400,
+        500
+      ],
+      "reference_cycle": 100,
+      "count": 4,
+      "unit": "Ah"
+    },
+    {
+      "name": "pulse_r_0p5c",
+      "target_cycles": [
+        200,
+        300,
+        400
+      ],
+      "reference_cycle": 100,
+      "preparation_charge_c_rate": 0.5,
+      "soc_point_count": 17,
+      "count": 51,
+      "unit": "ohm"
+    },
+    {
+      "name": "pulse_r_0p1c",
+      "target_cycles": [
+        300,
+        400
+      ],
+      "reference_cycle": 200,
+      "preparation_charge_c_rate": 0.1,
+      "soc_point_count": 17,
+      "count": 34,
+      "unit": "ohm"
+    }
+  ],
+  "difference_definition": "target_minus_same_channel_reference; retain nominalSOC/mode identity and actualSOC responses separately",
+  "mask_policy": "each_side_target_and_reference_available; paired_mask_is_source_and_prediction_mask; unavailable_output_is_NaN_not_zero",
+  "rpt100_capacity_is_independent_target": false,
+  "rpt500_pulse_in_target": false,
+  "excluded_channels": [
+    "LLI",
+    "LAM_NE",
+    "LAM_PE"
+  ],
+  "source_matched": false,
+  "likelihood_defined": false,
+  "noise_model_defined": false,
+  "covariance_defined": false,
+  "dataset_ready_for_training": false,
+  "new_numerical_execution_authorized": false,
+  "training_authorized": false,
+  "reference_error_caveat": "Shared reference can create correlated errors. The marginal independent-additive formula diag(sigma_i^2)+sigma_ref^2*11T is not an authorized conditional covariance given D0. D0/Q100 and future measurements require a joint error model before defining a conditional distribution."
+}
