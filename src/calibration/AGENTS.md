@@ -6,6 +6,8 @@
 
 `joule_mj1_7d_prior.py`另提供实验性7D Torch先验适配，仅复用唯一注册JSON及`load_li2025_7d_prior()`，供后续7D SBI接口使用；当前没有7D训练器、posterior或识别后闭环。此组件不改变本节11D已执行合同。
 
+用户call_16f310a18bfd4400b0d5c2072b5068b8批准单电芯7D首版固定条件目标和候选工厂/接口开发：固定RPT100 joint draw942与显式物理初态坐标，逐φ重算其派生库存，从同一参数锚点运行既有条件轨迹；不以基准候选的演化state替换新φ的初态。`joule_mj1_7d_simulator.py::simulate_cell_1_7d_candidate`已交付experimental单候选接口，输入为显式7D向量；每次公开builder重组参数后从RPT100锚点调用既有全窗轨迹与raw容量/R预测，不接收native/checkpoint。接口保留未模拟前缀、条件身份及未传播11D/h不确定性的标记，不选择采样设计或定义误差、R似然与网络。5项新增替身回归通过（并与既有comparison/trajectory共143项通过），0真实新模型/IC/积分；实际候选调用或训练仍须独立预算，不据此称posterior完成。
+
 当前权威实现按流程收拢：`sbi_0p1c_observation.py` 负责来源登记与 Q–V 编码，`sbi_0p1c_prior.py` 负责 prior、参数坐标解码和初态映射，`sbi_0p1c_simulation.py` 负责 DFN、pilot、正向诊断和候选模拟，`sbi_0p1c_training.py` 负责冻结数据集校验与 SNPE/NSF 训练。posterior/evaluator、split、region exploration、real identification、closed loop 保持独立职责。旧 `intake`、`preparation`、`initial_state`、`dfn_pilot`、`diagnostics`、`dataset` 模块仅保留兼容转发，不再承载算法。
 
 完成405条来源登记、401条观测编码及64候选原作者box诊断。联合prior与准平衡初态通过既有检查；新prior作业37226的32/32候选完成实际DFN初始化和完整命名CC-CV终止，无几何/起始过压/采样反向。实测经验包络32.7%，模型适用性/11D可辨识性未验收；本小批预算已结束，不自动放量。**2026-10-13 已交付并执行**：训练作业38056、posterior评估作业38073；这只是**权重与逐维描述量**，Joule 7D 标定、模型适用性与11D可辨识性仍未交付。同日 `sbi_0p1c_real_identification` 以作业38078首次合上“实测→反演→正向”闭环（development cell 1 第100圈，3次DFN，全Q RMS 33.1–46.1 mV）——真实曲线无11D真值，同样不构成验收。根AGENTS §3/§4是参数权威，不在此复写范围表。
