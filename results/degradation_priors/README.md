@@ -97,4 +97,4 @@ RPT100的11D联合posterior draw锚定有效电化学参数和`theta_n/theta_p`�
 
 [38694脉冲回归终态](cell_1_pulse_whole_cell_handoff/README.md#终态与预算)为24h TIMEOUT，无summary/轨迹；0.1C/0.5C实际模式与停止阶段均不可定位，没有模型R结果。预算耗尽、不自动重提。终态后已集成forward原始SolverError捕获9f64827（22项组件/替身检查），未改变本次历史结论。
 
-- [Fixed-condition cell-1 7D candidate production](joule_mj1_7d_simulation/README.md): experimental eight-case forward pilot; independent execution approved, unique submission pending; no posterior training.
+- [Fixed-condition cell-1 7D candidate production](joule_mj1_7d_simulation/README.md): experimental eight-case forward pilot; independent execution approved and uniquely submitted as40196; no posterior training.
