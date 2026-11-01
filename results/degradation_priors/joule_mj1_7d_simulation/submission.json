@@ -126,13 +126,17 @@
     "raw_paired_per_candidate": 506,
     "difference_paired_per_candidate": 488,
     "deep_artifact_audit_candidate_ids": [
-      0
+      0,
+      1,
+      2,
+      3
     ],
     "job_budget_closed": false,
     "audit_reports": {
       "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_00_audit.json": "4c769ed87231345eee7664aea92a88e7f4c5ae64e1ee12740f33d46fc0232530",
       "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_00_observation_audit.json": "fdac3c690d8ba88edcbc5368c719f137af81b50b43f30fa7dd637b235220ab68",
-      "results/degradation_priors/joule_mj1_7d_simulation/40196/prior_candidates_observation_audit.json": "a71c7135900169fea668ada074f21eb7ea301bbd40dd4147c3bffb7c27d9fa12"
+      "results/degradation_priors/joule_mj1_7d_simulation/40196/prior_candidates_observation_audit.json": "a71c7135900169fea668ada074f21eb7ea301bbd40dd4147c3bffb7c27d9fa12",
+      "results/degradation_priors/joule_mj1_7d_simulation/40196/run_audit.json": "55d99a9b58915b6e3d25b08dcd7651e80cf3715e95ca49975b2dffccb3013aee"
     },
     "descriptive_figure": {
       "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/completed_candidates_observations.png",
@@ -176,5 +180,99 @@
     ],
     "interval_semantics": "filesystem terminal mtime minus claim mtime; includes parameter/model setup, solve, prediction and I/O; not pure DFN or actual CPU usage",
     "scope": "completed candidates0-3 only; no extrapolated training-cost guarantee"
+  },
+  "completed_candidate_storage_inventory": {
+    "scope": "completed candidates0-3 published files only; no running candidate4 or storage deletion",
+    "rows": [
+      {
+        "candidate_id": 0,
+        "counts": {
+          "native_states": {
+            "files": 572,
+            "bytes": 5406229812
+          },
+          "trajectories": {
+            "files": 572,
+            "bytes": 37427274
+          },
+          "json_metadata": {
+            "files": 575,
+            "bytes": 20647358
+          },
+          "other": {
+            "files": 1,
+            "bytes": 322
+          }
+        },
+        "total_bytes": 5464304766
+      },
+      {
+        "candidate_id": 1,
+        "counts": {
+          "native_states": {
+            "files": 572,
+            "bytes": 5387607359
+          },
+          "trajectories": {
+            "files": 572,
+            "bytes": 37125293
+          },
+          "json_metadata": {
+            "files": 575,
+            "bytes": 20650681
+          },
+          "other": {
+            "files": 1,
+            "bytes": 398
+          }
+        },
+        "total_bytes": 5445383731
+      },
+      {
+        "candidate_id": 2,
+        "counts": {
+          "native_states": {
+            "files": 572,
+            "bytes": 5341976236
+          },
+          "trajectories": {
+            "files": 572,
+            "bytes": 36319406
+          },
+          "json_metadata": {
+            "files": 575,
+            "bytes": 20644332
+          },
+          "other": {
+            "files": 1,
+            "bytes": 395
+          }
+        },
+        "total_bytes": 5398940369
+      },
+      {
+        "candidate_id": 3,
+        "counts": {
+          "native_states": {
+            "files": 572,
+            "bytes": 5448050526
+          },
+          "trajectories": {
+            "files": 572,
+            "bytes": 37444901
+          },
+          "json_metadata": {
+            "files": 575,
+            "bytes": 20639760
+          },
+          "other": {
+            "files": 1,
+            "bytes": 398
+          }
+        },
+        "total_bytes": 5506135585
+      }
+    ],
+    "retention": "All accepted native states, trajectories and numerical encodings retained locally; only selected reports/index/figure in Git. No future training retention change is authorized."
   }
 }

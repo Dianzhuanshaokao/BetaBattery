@@ -1,0 +1,805 @@
+{
+  "schema_version": 1,
+  "stage": "partial_completed_candidates_audit",
+  "report_kind": "completed_candidates_0_to_3_audit",
+  "job_id": "40196",
+  "audit_scope": {
+    "completed_candidate_ids": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "candidate_count": 4,
+    "candidate_4_and_later_included": false,
+    "candidate_4_or_later_enumerated": false,
+    "candidate_0_reused_audit_sha256": "4c769ed87231345eee7664aea92a88e7f4c5ae64e1ee12740f33d46fc0232530",
+    "candidate_0_native_state_or_npz_reread": false,
+    "candidates_1_to_3_full_artifact_audit": true,
+    "baseline_scalar_comparison_repeated": false,
+    "summary_prediction_array_audit_repeated": false,
+    "stage_is_job_terminal": false
+  },
+  "source_contract": {
+    "source_manifest_path": "results/degradation_priors/joule_mj1_7d_simulation/40196/source_manifest.json",
+    "source_manifest_sha256": "5695fb2602b122b95e79c8ef9d034b5b0e6004a09288c4676775fb0468488e06",
+    "config_path": "configs/joule_mj1_7d_simulation.json",
+    "config_sha256": "fe125a19680f0eaa58081e5a1179c00fab27d79fa8fd252329f566155a2eac69",
+    "contract_snapshot_matches_current_config": true,
+    "source_commit_reused_from_candidate_00_prefix_audit": "f36fe87af48d7aa8034a1c5e8ec335dbece04857",
+    "source_code_sha256_entries": 28,
+    "source_code_sha256_verification": "Reused from candidate_00 prefix audit; no Git operation here.",
+    "prior_sha256": "f18fd74d564aa27d0e9d28c75cbc87596f7792564404983d81d8bd2193356d6d",
+    "fixed_anchor": {
+      "cell_id": 1,
+      "rpt_cycle": 100,
+      "draw_index": 942,
+      "posterior_sha256": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
+      "observation_qv_sha256": "9b3e7e04f8c5a8843bb9776dddf39086d15cc7fa8a0f9b65b8fcef033327eb1a"
+    },
+    "resource_scope": {
+      "partition": "CPUcompute",
+      "node": "c9",
+      "cpus_per_task": 4,
+      "time_limit": "24:00:00",
+      "requeue": false,
+      "authorized_candidate_count": 8
+    },
+    "solver_recipe": {
+      "contract_claim": "public IDAKLU 36 options, primary integration coefficient 0.33, rtol 1e-7",
+      "per_wrapper_runtime_fingerprint_recorded": false,
+      "qualification": "Verified at contract/source level. No per-wrapper solver fingerprint is present; preserve this as a provenance limit."
+    },
+    "material_positive_current_source_chain": {
+      "contract_material_volume_porosity_candidate": true,
+      "contract_positive_current_candidate": true,
+      "positive_current_builder_adapter_enforcement_reused_from_candidate_00_audit": true,
+      "per_wrapper_positive_current_bool_absent": true
+    }
+  },
+  "candidate_design": {
+    "seed": 7,
+    "rng_kind": "PCG64",
+    "parameter_order": [
+      "sei_lithium_diffusivity",
+      "inner_outer_sei_partial_molar_volume",
+      "dead_lithium_decay_constant",
+      "plating_rate_constant",
+      "positive_lam_rate",
+      "negative_lam_rate",
+      "negative_cracking_rate_factor"
+    ],
+    "candidates": [
+      {
+        "candidate_id": 0,
+        "role": "feasibility_seed",
+        "source": "registered_prior_mode_control_not_iid",
+        "seven_d_log10": [
+          -18.008423,
+          -4.282255,
+          -7,
+          -10,
+          -17.525828,
+          -8.546775,
+          -24.276558
+        ],
+        "summary_matches_design": true
+      },
+      {
+        "candidate_id": 1,
+        "role": "explicit_prior_draw",
+        "source": "registered_independent_log10_triangular_prior_seed7",
+        "seven_d_log10": [
+          -18.06744281784927,
+          -4.118054384918409,
+          -6.779015230136065,
+          -10.162839651872881,
+          -13.943001705059832,
+          -13.645254888788596,
+          -23.237597901014514
+        ],
+        "summary_matches_design": true
+      },
+      {
+        "candidate_id": 2,
+        "role": "explicit_prior_draw",
+        "source": "registered_independent_log10_triangular_prior_seed7",
+        "seven_d_log10": [
+          -17.55763420048861,
+          -4.13095929119253,
+          -6.719363818700163,
+          -9.642873514134553,
+          -14.80325784218726,
+          -12.089577096524696,
+          -21.807859005428895
+        ],
+        "summary_matches_design": true
+      },
+      {
+        "candidate_id": 3,
+        "role": "explicit_prior_draw",
+        "source": "registered_independent_log10_triangular_prior_seed7",
+        "seven_d_log10": [
+          -17.82377856706618,
+          -4.2610845298482305,
+          -5.714223574976238,
+          -10.372035108680688,
+          -14.922930822037994,
+          -17.40585666440887,
+          -22.775581409339857
+        ],
+        "summary_matches_design": true
+      }
+    ]
+  },
+  "per_candidate_results": [
+    {
+      "candidate_id": 0,
+      "role": "feasibility_seed",
+      "role_source": "registered_prior_mode_control_not_iid",
+      "seven_d_log10": [
+        -18.008423,
+        -4.282255,
+        -7,
+        -10,
+        -17.525828,
+        -8.546775,
+        -24.276558
+      ],
+      "design_match": true,
+      "claim": {
+        "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_00/.claim.json",
+        "sha256": "2d8c4f87b7a60b2acf5d82adfe274ee153963c67b93bf1b44dd123687fd9c0cd",
+        "contract_sha256": "fe125a19680f0eaa58081e5a1179c00fab27d79fa8fd252329f566155a2eac69"
+      },
+      "summary": {
+        "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_00/summary.json",
+        "sha256": "a8775029984fa45f7731b410eb6de4fa41d5e348bb76bed9b8d0a92826ae28a4",
+        "bytes": 469034,
+        "status": "completed"
+      },
+      "terminal": {
+        "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_00/terminal.json",
+        "sha256": "d1b4602c769315fa3e000bd6018741f533d79abe1eb84a874a812d8fae891961",
+        "status": "completed",
+        "accepted_record_count": 572
+      },
+      "audit_reference": {
+        "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_00_audit.json",
+        "sha256": "4c769ed87231345eee7664aea92a88e7f4c5ae64e1ee12740f33d46fc0232530"
+      },
+      "audit": {
+        "accepted_records": 572,
+        "wrapper_count": 572,
+        "state_files": {
+          "count": 572,
+          "bytes_and_sha256_matched": 572,
+          "pickle_deserialized": false
+        },
+        "npz_files": {
+          "count": 572,
+          "bytes_and_sha256_matched": 572,
+          "arrays": 15250,
+          "numeric_values": 6381850,
+          "nonnumeric_arrays": 0,
+          "nonfinite_values": 0,
+          "time_axes": 3050,
+          "strict_time_axes": 3050,
+          "minimum_positive_time_delta_s": 3.336811885954562e-09
+        },
+        "trajectory": {
+          "m_cycles": 400,
+          "rpt_batches": {
+            "100": 20,
+            "200": 38,
+            "300": 38,
+            "400": 38,
+            "500": 38
+          },
+          "rpt_steps": {
+            "100": 74,
+            "200": 144,
+            "300": 144,
+            "400": 144,
+            "500": 144
+          },
+          "named_steps": 3050
+        },
+        "atol": {
+          "maps": 3050,
+          "invalid_maps": 0,
+          "state_layout_counts": {
+            "180": 1831,
+            "181": 1219
+          },
+          "jtot_state_indices": [
+            152,
+            153,
+            154,
+            155,
+            156
+          ],
+          "jtot_atol_a_m2": 1e-10,
+          "base_atol": 1e-12,
+          "cv_layout_181": {
+            "extra_state_index": 180,
+            "atol_a": 1e-12
+          }
+        },
+        "physical_gates": {
+          "amount_tolerance_mol": 2e-09,
+          "volume_tolerance_m3": 1e-11,
+          "failures": {
+            "lithium": 0,
+            "volume": 0,
+            "physical_state": 0
+          },
+          "combined_prefix_and_new_max_abs_residuals": {
+            "whole_cell_lithium_balance_residual_mol": 8.243683513597944e-13,
+            "reaction_lithium_balance_residual_mol": 8.243054134236816e-13,
+            "solid_displacement_pore_residual_m3": 2.4331000730364463e-21,
+            "physical_pore_volume_conservation_residual_m3": 0,
+            "post_reservoir_volume_residual_m3": 4.218621124020441e-22
+          },
+          "newly_audited_424_max_abs_residuals": {
+            "whole_cell_lithium_balance_residual_mol": 8.243683513597944e-13,
+            "reaction_lithium_balance_residual_mol": 8.243054134236816e-13,
+            "reaction_ec_balance_residual_mol": 3.469446951953614e-18,
+            "post_reservoir_volume_candidate_residual_m3": 4.204145463300763e-22,
+            "post_reservoir_lithium_candidate_residual_mol": 5.277015261394291e-19,
+            "post_reservoir_ec_candidate_residual_mol": 1.7440408383966044e-18,
+            "solid_displacement_pore_residual_m3": 2.4331000730364463e-21,
+            "physical_pore_volume_conservation_residual_m3": 0,
+            "inventory_vs_total_lost_residual_mol": 2.7755575615628914e-17,
+            "inventory_vs_side_reactions_plus_lam_residual_mol": 8.243041665911832e-13
+          }
+        },
+        "identity_flags": {
+          "summary_positive_current_candidate": true,
+          "summary_material_volume_porosity_candidate": true,
+          "explicit_positive_current_wrapper_bool_count": 0,
+          "positive_current_path_qualification": "Contract flag and builder-to-adapter enforcement are inherited from the verified prefix source audit; missing per-wrapper boolean is retained as metadata absence, not treated as model failure.",
+          "material_forward_identity_true": 572,
+          "material_top_level_true_m_cycle_records": 400,
+          "material_top_level_missing_rpt_records": 172
+        }
+      }
+    },
+    {
+      "candidate_id": 1,
+      "role": "explicit_prior_draw",
+      "role_source": "registered_independent_log10_triangular_prior_seed7",
+      "seven_d_log10": [
+        -18.06744281784927,
+        -4.118054384918409,
+        -6.779015230136065,
+        -10.162839651872881,
+        -13.943001705059832,
+        -13.645254888788596,
+        -23.237597901014514
+      ],
+      "design_match": true,
+      "claim": {
+        "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_01/.claim.json",
+        "sha256": "ea15f66e11e8e477b46b37fdda6cd5aada2f2e902bd7113976b41deb8a9833e1",
+        "contract_sha256": "fe125a19680f0eaa58081e5a1179c00fab27d79fa8fd252329f566155a2eac69"
+      },
+      "summary": {
+        "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_01/summary.json",
+        "sha256": "f7bd69b798781604b5fa02d69583861e90b407605233a1193d43d269471f2c5c",
+        "bytes": 469271,
+        "status": "completed"
+      },
+      "terminal": {
+        "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_01/terminal.json",
+        "sha256": "15a7888f66677696149ab6d83d9cf280cc229a791637dd51d51e688a53119670",
+        "status": "completed",
+        "accepted_record_count": 572
+      },
+      "audit": {
+        "passed": true,
+        "accepted_records": 572,
+        "wrapper_count": 572,
+        "state_files": {
+          "count": 572,
+          "declared_bytes_match": 572,
+          "declared_sha256_match": 572,
+          "pickle_deserialized": false
+        },
+        "npz_files": {
+          "count": 572,
+          "declared_bytes_match": 572,
+          "declared_sha256_match": 572,
+          "opened_with_allow_pickle_false": true,
+          "arrays": 15250,
+          "numeric_values": 6327310,
+          "nonnumeric_arrays": 0,
+          "nonfinite_values": 0,
+          "time_axes": 3050,
+          "strict_time_axes": 3050,
+          "invalid_time_axes": 0,
+          "series_count_mismatches": 0,
+          "step_time_axis_mismatches": 0,
+          "minimum_positive_time_delta_s": 2.5301134805234823e-09
+        },
+        "trajectory": {
+          "m_cycles": 400,
+          "rpt_batches": {
+            "100": 20,
+            "200": 38,
+            "300": 38,
+            "400": 38,
+            "500": 38
+          },
+          "rpt_steps": {
+            "100": 74,
+            "200": 144,
+            "300": 144,
+            "400": 144,
+            "500": 144
+          },
+          "named_steps": 3050
+        },
+        "atol": {
+          "maps": 3050,
+          "invalid_maps": 0,
+          "state_layout_counts": {
+            "180": 1831,
+            "181": 1219
+          },
+          "jtot_state_indices": [
+            152,
+            153,
+            154,
+            155,
+            156
+          ],
+          "jtot_atol_a_m2": 1e-10,
+          "base_atol": 1e-12,
+          "applied_before_solver_setup": true,
+          "cv_layout_181": {
+            "extra_state_index": 180,
+            "atol_a": 1e-12
+          }
+        },
+        "physical_gates": {
+          "amount_tolerance_mol": 2e-09,
+          "volume_tolerance_m3": 1e-11,
+          "amount_tolerance_values": [
+            2e-09
+          ],
+          "volume_tolerance_values": [
+            1e-11
+          ],
+          "failures": {
+            "lithium": 0,
+            "volume": 0,
+            "physical_state": 0,
+            "residuals": 0
+          },
+          "maximum_absolute_residuals": {
+            "whole_cell_lithium_balance_residual_mol": 8.326672684688674e-16,
+            "reaction_lithium_balance_residual_mol": 8.053580792164415e-16,
+            "reaction_ec_balance_residual_mol": 3.3203691532368573e-18,
+            "post_reservoir_lithium_candidate_residual_mol": 5.234663614031576e-19,
+            "post_reservoir_ec_candidate_residual_mol": 1.8253560013330172e-18,
+            "inventory_vs_total_lost_residual": 2.7755575615628914e-17,
+            "inventory_vs_side_reactions_plus_lam_residual": 8.045220947934647e-16,
+            "post_reservoir_volume_candidate_residual_m3": 4.2051794390664544e-22,
+            "solid_displacement_pore_residual_m3": 1.8595278664133485e-21,
+            "physical_pore_volume_conservation_residual_m3": 0
+          }
+        },
+        "identity_flags": {
+          "summary_positive_current_candidate": true,
+          "summary_material_volume_porosity_candidate": true,
+          "positive_current_wrapper_boolean_present": 0,
+          "material_forward_true": 572,
+          "material_top_level_true_m_cycle_records": 400,
+          "material_top_level_missing_rpt_records": 172
+        },
+        "identity_check_results": {
+          "candidate_id_job_contract": true,
+          "claim_contract_sha": true,
+          "planned_role": true,
+          "planned_phi_vector": true,
+          "cell_draw_anchor": true,
+          "material_positive_atol_identity": true,
+          "terminal_completed_572": true,
+          "no_source_truth_verdict_likelihood_training": true,
+          "unmodeled_rpt100_prefix": true
+        },
+        "audit_issues": []
+      }
+    },
+    {
+      "candidate_id": 2,
+      "role": "explicit_prior_draw",
+      "role_source": "registered_independent_log10_triangular_prior_seed7",
+      "seven_d_log10": [
+        -17.55763420048861,
+        -4.13095929119253,
+        -6.719363818700163,
+        -9.642873514134553,
+        -14.80325784218726,
+        -12.089577096524696,
+        -21.807859005428895
+      ],
+      "design_match": true,
+      "claim": {
+        "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_02/.claim.json",
+        "sha256": "f34c571bab777cafb5bfa853cc2377d8ace64d8f88adbafb2484b355df7669cd",
+        "contract_sha256": "fe125a19680f0eaa58081e5a1179c00fab27d79fa8fd252329f566155a2eac69"
+      },
+      "summary": {
+        "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_02/summary.json",
+        "sha256": "ead152808c363816c3947e1056b675b03628ec20d8f7168a3687ac4471e18e93",
+        "bytes": 469055,
+        "status": "completed"
+      },
+      "terminal": {
+        "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_02/terminal.json",
+        "sha256": "389d26f5feb5b902c19b5aaeefc8b1bea105e68827a17f676d10d667f677cd5a",
+        "status": "completed",
+        "accepted_record_count": 572
+      },
+      "audit": {
+        "passed": true,
+        "accepted_records": 572,
+        "wrapper_count": 572,
+        "state_files": {
+          "count": 572,
+          "declared_bytes_match": 572,
+          "declared_sha256_match": 572,
+          "pickle_deserialized": false
+        },
+        "npz_files": {
+          "count": 572,
+          "declared_bytes_match": 572,
+          "declared_sha256_match": 572,
+          "opened_with_allow_pickle_false": true,
+          "arrays": 15250,
+          "numeric_values": 6168120,
+          "nonnumeric_arrays": 0,
+          "nonfinite_values": 0,
+          "time_axes": 3050,
+          "strict_time_axes": 3050,
+          "invalid_time_axes": 0,
+          "series_count_mismatches": 0,
+          "step_time_axis_mismatches": 0,
+          "minimum_positive_time_delta_s": 1.4279066817834973e-10
+        },
+        "trajectory": {
+          "m_cycles": 400,
+          "rpt_batches": {
+            "100": 20,
+            "200": 38,
+            "300": 38,
+            "400": 38,
+            "500": 38
+          },
+          "rpt_steps": {
+            "100": 74,
+            "200": 144,
+            "300": 144,
+            "400": 144,
+            "500": 144
+          },
+          "named_steps": 3050
+        },
+        "atol": {
+          "maps": 3050,
+          "invalid_maps": 0,
+          "state_layout_counts": {
+            "180": 1831,
+            "181": 1219
+          },
+          "jtot_state_indices": [
+            152,
+            153,
+            154,
+            155,
+            156
+          ],
+          "jtot_atol_a_m2": 1e-10,
+          "base_atol": 1e-12,
+          "applied_before_solver_setup": true,
+          "cv_layout_181": {
+            "extra_state_index": 180,
+            "atol_a": 1e-12
+          }
+        },
+        "physical_gates": {
+          "amount_tolerance_mol": 2e-09,
+          "volume_tolerance_m3": 1e-11,
+          "amount_tolerance_values": [
+            2e-09
+          ],
+          "volume_tolerance_values": [
+            1e-11
+          ],
+          "failures": {
+            "lithium": 0,
+            "volume": 0,
+            "physical_state": 0,
+            "residuals": 0
+          },
+          "maximum_absolute_residuals": {
+            "whole_cell_lithium_balance_residual_mol": 3.608224830031759e-16,
+            "reaction_lithium_balance_residual_mol": 3.3899613801832706e-16,
+            "reaction_ec_balance_residual_mol": 3.0357660829594124e-18,
+            "post_reservoir_lithium_candidate_residual_mol": 5.47183283926278e-19,
+            "post_reservoir_ec_candidate_residual_mol": 1.830014682542916e-18,
+            "inventory_vs_total_lost_residual": 2.7755575615628914e-17,
+            "inventory_vs_side_reactions_plus_lam_residual": 3.3920018258913343e-16,
+            "post_reservoir_volume_candidate_residual_m3": 4.2155191967233673e-22,
+            "solid_displacement_pore_residual_m3": 1.8170056130492944e-21,
+            "physical_pore_volume_conservation_residual_m3": 0
+          }
+        },
+        "identity_flags": {
+          "summary_positive_current_candidate": true,
+          "summary_material_volume_porosity_candidate": true,
+          "positive_current_wrapper_boolean_present": 0,
+          "material_forward_true": 572,
+          "material_top_level_true_m_cycle_records": 400,
+          "material_top_level_missing_rpt_records": 172
+        },
+        "identity_check_results": {
+          "candidate_id_job_contract": true,
+          "claim_contract_sha": true,
+          "planned_role": true,
+          "planned_phi_vector": true,
+          "cell_draw_anchor": true,
+          "material_positive_atol_identity": true,
+          "terminal_completed_572": true,
+          "no_source_truth_verdict_likelihood_training": true,
+          "unmodeled_rpt100_prefix": true
+        },
+        "audit_issues": []
+      }
+    },
+    {
+      "candidate_id": 3,
+      "role": "explicit_prior_draw",
+      "role_source": "registered_independent_log10_triangular_prior_seed7",
+      "seven_d_log10": [
+        -17.82377856706618,
+        -4.2610845298482305,
+        -5.714223574976238,
+        -10.372035108680688,
+        -14.922930822037994,
+        -17.40585666440887,
+        -22.775581409339857
+      ],
+      "design_match": true,
+      "claim": {
+        "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_03/.claim.json",
+        "sha256": "c1e6857af1abc482ae4462e226431ae474f7b52f96e5462086d7c6954d07b1c3",
+        "contract_sha256": "fe125a19680f0eaa58081e5a1179c00fab27d79fa8fd252329f566155a2eac69"
+      },
+      "summary": {
+        "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_03/summary.json",
+        "sha256": "88737667d815cb5d38e17b5cf0e39ac1d1bd7c3164070adf48de1e54b3641fa9",
+        "bytes": 469074,
+        "status": "completed"
+      },
+      "terminal": {
+        "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_03/terminal.json",
+        "sha256": "dd36560f8cbd22324071838840c41a7443a53be8e36ba6484f1855e7402826d4",
+        "status": "completed",
+        "accepted_record_count": 572
+      },
+      "audit": {
+        "passed": true,
+        "accepted_records": 572,
+        "wrapper_count": 572,
+        "state_files": {
+          "count": 572,
+          "declared_bytes_match": 572,
+          "declared_sha256_match": 572,
+          "pickle_deserialized": false
+        },
+        "npz_files": {
+          "count": 572,
+          "declared_bytes_match": 572,
+          "declared_sha256_match": 572,
+          "opened_with_allow_pickle_false": true,
+          "arrays": 15250,
+          "numeric_values": 6393600,
+          "nonnumeric_arrays": 0,
+          "nonfinite_values": 0,
+          "time_axes": 3050,
+          "strict_time_axes": 3050,
+          "invalid_time_axes": 0,
+          "series_count_mismatches": 0,
+          "step_time_axis_mismatches": 0,
+          "minimum_positive_time_delta_s": 4.5565684558823705e-10
+        },
+        "trajectory": {
+          "m_cycles": 400,
+          "rpt_batches": {
+            "100": 20,
+            "200": 38,
+            "300": 38,
+            "400": 38,
+            "500": 38
+          },
+          "rpt_steps": {
+            "100": 74,
+            "200": 144,
+            "300": 144,
+            "400": 144,
+            "500": 144
+          },
+          "named_steps": 3050
+        },
+        "atol": {
+          "maps": 3050,
+          "invalid_maps": 0,
+          "state_layout_counts": {
+            "180": 1831,
+            "181": 1219
+          },
+          "jtot_state_indices": [
+            152,
+            153,
+            154,
+            155,
+            156
+          ],
+          "jtot_atol_a_m2": 1e-10,
+          "base_atol": 1e-12,
+          "applied_before_solver_setup": true,
+          "cv_layout_181": {
+            "extra_state_index": 180,
+            "atol_a": 1e-12
+          }
+        },
+        "physical_gates": {
+          "amount_tolerance_mol": 2e-09,
+          "volume_tolerance_m3": 1e-11,
+          "amount_tolerance_values": [
+            2e-09
+          ],
+          "volume_tolerance_values": [
+            1e-11
+          ],
+          "failures": {
+            "lithium": 0,
+            "volume": 0,
+            "physical_state": 0,
+            "residuals": 0
+          },
+          "maximum_absolute_residuals": {
+            "whole_cell_lithium_balance_residual_mol": 1.4988010832439613e-15,
+            "reaction_lithium_balance_residual_mol": 1.5039739134528433e-15,
+            "reaction_ec_balance_residual_mol": 3.469446951953614e-18,
+            "post_reservoir_lithium_candidate_residual_mol": 5.334189985333956e-19,
+            "post_reservoir_ec_candidate_residual_mol": 1.7076184216646695e-18,
+            "inventory_vs_total_lost_residual": 2.7755575615628914e-17,
+            "inventory_vs_side_reactions_plus_lam_residual": 1.5034588969166117e-15,
+            "post_reservoir_volume_candidate_residual_m3": 4.1586505296103466e-22,
+            "solid_displacement_pore_residual_m3": 1.78002805472876e-21,
+            "physical_pore_volume_conservation_residual_m3": 0
+          }
+        },
+        "identity_flags": {
+          "summary_positive_current_candidate": true,
+          "summary_material_volume_porosity_candidate": true,
+          "positive_current_wrapper_boolean_present": 0,
+          "material_forward_true": 572,
+          "material_top_level_true_m_cycle_records": 400,
+          "material_top_level_missing_rpt_records": 172
+        },
+        "identity_check_results": {
+          "candidate_id_job_contract": true,
+          "claim_contract_sha": true,
+          "planned_role": true,
+          "planned_phi_vector": true,
+          "cell_draw_anchor": true,
+          "material_positive_atol_identity": true,
+          "terminal_completed_572": true,
+          "no_source_truth_verdict_likelihood_training": true,
+          "unmodeled_rpt100_prefix": true
+        },
+        "audit_issues": []
+      }
+    }
+  ],
+  "aggregate_completed_candidates_0_to_3": {
+    "completed_candidates": 4,
+    "candidate_ids": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "accepted_records": 2288,
+    "m_cycles": 1600,
+    "rpt_batches": 688,
+    "rpt_steps": 2600,
+    "named_steps": 12200,
+    "atol_maps": 12200,
+    "state_files": 2288,
+    "npz_files": 2288,
+    "numeric_arrays": 61000,
+    "numeric_values": 25270880,
+    "time_axes": 12200,
+    "strict_time_axes": 12200,
+    "map_layout_counts": {
+      "180": 7324,
+      "181": 4876
+    }
+  },
+  "shared_scope": {
+    "per_candidate_m_cycles": {
+      "first": 101,
+      "last": 500,
+      "count": 400
+    },
+    "per_candidate_rpt_batches": {
+      "100": 20,
+      "200": 38,
+      "300": 38,
+      "400": 38,
+      "500": 38,
+      "total": 172
+    },
+    "per_candidate_rpt_steps": {
+      "100": 74,
+      "200": 144,
+      "300": 144,
+      "400": 144,
+      "500": 144,
+      "total": 650
+    },
+    "per_candidate_named_steps": 3050,
+    "rpt100_conditioned_prefix": {
+      "not_simulated": true,
+      "protocol_steps": 144,
+      "simulated_steps": 74,
+      "unmodeled_steps": 70
+    },
+    "physical_gates": {
+      "amount_tolerance_mol": 2e-09,
+      "volume_tolerance_m3": 1e-11
+    },
+    "atol_mapping": {
+      "jtot_indices": [
+        152,
+        153,
+        154,
+        155,
+        156
+      ],
+      "jtot_atol_a_m2": 1e-10,
+      "base_atol": 1e-12,
+      "cv_current_181_layout_index": 180,
+      "cv_current_atol_a": 1e-12
+    }
+  },
+  "global_qualification": {
+    "completed_candidate_count": 4,
+    "whole_job_completed": false,
+    "whole_job_budget_closed": false,
+    "dataset_ready_for_training": false,
+    "source_matched": false,
+    "parameter_truth_available": false,
+    "verdict_emitted": false,
+    "likelihood_defined": false,
+    "seven_d_posterior_exists": false,
+    "training_authorized": false,
+    "m501_authorized": false,
+    "overall_status": "Partial completed-candidate audit; not job terminal."
+  },
+  "audit_boundaries": {
+    "pickle_deserialized": false,
+    "actual_model_constructed_or_evaluated": false,
+    "solver_or_ic_run": false,
+    "integration_run": false,
+    "training_run": false,
+    "other_files_modified": false,
+    "git_modified": false
+  }
+}
