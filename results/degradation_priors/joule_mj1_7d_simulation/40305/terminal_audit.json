@@ -1,0 +1,117 @@
+{
+  "purpose": "candidate5_rpt100_batch9_corrected_diagnostic_closeout",
+  "job_id": "40305",
+  "execution_commit": "1d95425",
+  "execution_config_sha256": "ee175b6529df48ba7211e981a68286f20248bf3acca940abebb8e4c03b13f952",
+  "scheduler": {
+    "state": "COMPLETED",
+    "exit_code": "0:0",
+    "node": "c9",
+    "allocated_cpus": 4,
+    "elapsed_seconds": 330,
+    "allocated_core_hours": 0.36666666666666664,
+    "start_time": "2026-11-02T15:53:58",
+    "end_time": "2026-11-02T15:59:28",
+    "timezone": "Asia/Shanghai"
+  },
+  "budget_closed": true,
+  "budget_closeout_commit": "a1b9fed",
+  "no_retry_or_resubmission": true,
+  "result": {
+    "status": "completed_single_rpt_batch",
+    "batch_attempts": 1,
+    "step_attempts": 4,
+    "completed_steps": 4,
+    "accepted_batches": 1,
+    "m_cycles": 0,
+    "cc_cutoff_voltage_v": 3.900004,
+    "whole_cell_lithium_balance_residual_mol": 5.273559366969494e-16,
+    "solid_displacement_pore_residual_m3": 1.0686656526302272e-21,
+    "original_amount_gate_mol": 2e-09,
+    "original_volume_gate_m3": 1e-11,
+    "physical_state_valid": true,
+    "boundary_accepted": true,
+    "failure_traceback": null,
+    "solver_error_event": null,
+    "failure_context_sidecar": null
+  },
+  "step_audit": {
+    "phases": [
+      "rpt100_0p5c_soc_08_charge_to_reference_voltage",
+      "rpt100_0p5c_soc_08_rest1",
+      "rpt100_0p5c_soc_08_pulse_2c_discharge",
+      "rpt100_0p5c_soc_08_rest2"
+    ],
+    "all_four_events_completed": true,
+    "jtot_audit_count": 4,
+    "state_count_per_step": 180,
+    "rhs_count": 152,
+    "algebraic_count": 28,
+    "jtot_state_indices": [
+      152,
+      153,
+      154,
+      155,
+      156
+    ],
+    "jtot_atol_a_m2": 1e-10,
+    "other175_atol": 1e-12
+  },
+  "trajectory_audit": {
+    "allow_pickle": false,
+    "numeric_array_count": 20,
+    "all_arrays_finite": true,
+    "step_time_sample_counts": [
+      191,
+      482,
+      92,
+      520
+    ],
+    "all_step_times_strictly_increasing": true,
+    "concatenated_time_samples": 1285,
+    "concatenated_time_strictly_increasing": true,
+    "minimum_dt_s": 2.842170943040401e-14,
+    "total_array_elements": 6425,
+    "total_uncompressed_array_bytes": 51400,
+    "state_deserialized_for_postrun_audit": false,
+    "saved_state_sha_matches_writer": true
+  },
+  "artifacts": {
+    "summary.json": {
+      "sha256": "ef60f541d302f599aa5986c155b4ecc58da4db5ca1adabb4a398eed9e7af2a41",
+      "bytes": 45329
+    },
+    "terminal.json": {
+      "sha256": "1a269bfb9bd6a5c51310c79dd020b23272a950f4b13b203eee5e887fc643f5fd",
+      "bytes": 197
+    },
+    "source_manifest.json": {
+      "sha256": "edffc433494c2a92df9832cbd573bd1b31411759e9f6adf57c05a59e6a9d79b6",
+      "bytes": 22719
+    },
+    "rpt100_batch_09.json": {
+      "sha256": "e90442a4b65d7c11d8f66d2af68b2fc32442b37d61c95017c0d31d6c99ffe281",
+      "bytes": 34918
+    },
+    "rpt100_batch_09_trajectory.npz": {
+      "sha256": "05a2ebd2bd9518fbcf04ac5859d05b28016bfdd43a29856a1d5ecbf70828c12b",
+      "bytes": 26249
+    },
+    "rpt100_batch_09_state.pkl": {
+      "sha256": "4f625281c6b0f582598d481d32c9b0838bc7390d48eb69b8a91513b55864730d",
+      "bytes": 9613946
+    }
+  },
+  "qualification": {
+    "source_matched": false,
+    "full_rpt_protocol_complete": false,
+    "next_m_cycle": null,
+    "whole_candidate_trajectory_verified": false,
+    "voltage_precision_is_sole_failure_cause_proved": false,
+    "parameter_truth_available": false,
+    "verdict_emitted": false,
+    "dataset_ready_for_training": false,
+    "posterior_training_authorized": false,
+    "interpretation": "Only this batch from the accepted legacy-prefix batch8 passed. No old-cutoff baseline was rerun and no corrected whole trajectory was run. Single-batch acceptance does not release full RPT/M or establish global solver robustness."
+  }
+}

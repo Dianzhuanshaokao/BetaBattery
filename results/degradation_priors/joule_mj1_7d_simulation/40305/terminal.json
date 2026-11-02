@@ -1,0 +1,9 @@
+{
+  "candidate_id": 5,
+  "status": "completed_single_rpt_batch",
+  "terminal": true,
+  "rpt_batch_attempts": 1,
+  "rpt_step_attempts": 4,
+  "m_cycle_attempts": 0,
+  "accepted_rpt_batch_count": 1
+}
