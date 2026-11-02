@@ -65,10 +65,14 @@ VITO 的 1C 模型、raw-flow BOL、masked likelihood、exposure 及 DVA 的**�
 
 DFN耗时计算只经CPUcompute；结束预算不自动重跑。新增联合采样应测试顺序/分布/几何/OCV域/可复现性与解码，不能只测shape。命名、状态、及时清理继承根AGENTS，不积累重复CLI或一次性审查测试。
 
-固定条件候选的有界生产入口为`scripts/joule_mj1_7d_simulate.py`，唯一合同`configs/joule_mj1_7d_simulation.json`；所列8候选已由用户call_1e8a1cc68fcc49a58d601f93c6eddd4c独立批准单次c9/4CPU/24h/no-requeue预算，训练未授权。复用现有单候选adapter、轨迹循环及接受态/NPZ writer；合同快照、逐候选claim/终态、raw容量/R/mask与失败原始诊断独立保存。单候选失败不重试或补抽，储存/全局配置异常停止整作业；上述执行策略已随该独立预算确认。10项CLI替身/静态检查、5项adapter检查与3项文档检查通过，28源码/7继承JSON绑定及实际关闭CLI拒绝核验通过，0新实际模型/IC/积分/训练；不新增7D网络或likelihood。
+固定条件候选前向入口为`scripts/joule_mj1_7d_simulate.py`，唯一合同`configs/joule_mj1_7d_simulation.json`。父8候选运行40196已终态并关闭预算；`rpt_batch_diagnostic`的40305只验收candidate5的一批四步，亦已关闭，不放行完整候选。`candidate_trajectory_verification`复用同一adapter/轨迹循环，只从原RPT100锚点重新组装已登记candidate5，0旧状态续接，新执行门默认关闭。claim、接受态/NPZ、raw容量/R/mask与失败诊断沿原writer保留；候选失败不重试或补抽，存储/全局异常停止。运行状态、预算与源码准备证据见[唯一结果索引](../../results/degradation_priors/joule_mj1_7d_simulation/README.md)，不从旧授权推断新执行权限。
 
-`joule_mj1_7d_observation.py::build_cell_1_7d_difference_observation`实现用户call_95042a95896b42c495e53f59586f903a批准的488维确定性差分，复用现有comparison核验source/模型轴与pulse资格，独立返回raw506和difference488、source/prediction/paired mask、Ah/ohm及reference/SOC元数据。当前源loader成功时三轴全可用，缺失源值拒绝；预测target或对应reference缺失时仅屏蔽实际依赖项。6项新增替身和既有comparison84项检查通过；对已完成四作业JSON的纯后处理覆盖506/488配对项且全部有限，未新增模型/solver/IC/积分。两表征不能叠加计分，不生成noise/cov/loss，likelihood/训练仍未授权；40196冻结源码不变。
+`joule_mj1_7d_observation.py::build_cell_1_7d_difference_observation`实现用户call_95042a95896b42c495e53f59586f903a批准的488维确定性差分，复用现有comparison核验source/模型轴与pulse资格，独立返回raw506和difference488、source/prediction/paired mask、Ah/ohm及reference/SOC元数据。当前源loader成功时三轴全可用，缺失源值拒绝；预测target或对应reference缺失时仅屏蔽实际依赖项。6项新增替身和既有comparison84项检查通过；对已完成四作业JSON的纯后处理覆盖506/488配对项且全部有限，未新增模型/solver/IC/积分。两表征不能叠加计分；该算子不生成noise/cov/loss，也不授予训练权限。工作差异与网络接口的后续授权见下文，40196原执行快照不改写。
 
 `joule_mj1_7d_training.py`的working-error准备已交付：`build_working_error_model()`生成488维float64四块DKDᵀ及可复用Cholesky，`WorkingErrorModel.sample()`显式消费调用方np.random.Generator；三幅度情景、无jitter/拟合残差选场景，测量校准/真实参数资格false。8项新增数学组件与6项既有观测检查通过，三情景实际Cholesky/复现/幅度平方缩放核验通过；该阶段不含网络/trainer/训练或posterior执行，后续接口范围见下段。文件名不代表训练器已实现，唯一统计合同为configs/joule_mj1_7d_training.json。
 
 用户call_3a5a5d3d8f3e44d18965aef45cb274fe已批准7D名义R工作代理、base协方差固定白化与SNPE-C/NSF接口开发；权威配方仍在`configs/joule_mj1_7d_training.json`。`joule_mj1_7d_training.py`负责误差/前处理与network builder，`joule_mj1_7d_posterior.py`负责显式情景的薄推断包装。source_matched=false，四块误差情景不混合；训练/真实后验调用必须独立授权，不能由网络构建或替身检查推导授权。
+
+## 6. 7D闭环的当前缺口
+
+网络builder与推断包装不是训练器；当前没有7D优化器循环、冻结训练数据/候选级切分、已发布estimator或真实后验P2D闭环证据。训练规模/超参、失败选择目标及训练/后验/SBC/P2D执行范围仍须在唯一统计合同中确认，不能沿用11D训练预算。全程重验和后续训练应冻结同一数值规则；旧40196轨迹与修复截止值后的新结果不能静默混合。纯JSON/源码预检可在执行批准前读取来源元数据；CLI实际执行必须先过独立授权门，预检不读取native状态或构造/运行DFN。
