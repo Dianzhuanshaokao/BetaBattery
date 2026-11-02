@@ -204,7 +204,15 @@ def load_coupled_checkpoint(
         record, completed_cycle, tolerance, source_state_sha256,
     )
     continuation = record["continuation_state"]
-    record_state_path = _record_state_path(run_path, continuation.get("path"))
+    direct_batch_wrapper = summary.get("kind") in {
+        "accepted_rpt100_batch",
+        "accepted_rpt200_batch",
+    }
+    record_state_path = _record_state_path(
+        run_path,
+        continuation.get("path"),
+        record_parent=summary_path.parent if direct_batch_wrapper else None,
+    )
     if record_state_path != state_path:
         raise ValueError("explicit source_state path differs from the selected record")
     boundary, handoff = rebuild_boundary_and_handoff(record)
@@ -243,6 +251,13 @@ def load_coupled_checkpoint(
         "source_state_position": continuation["state_position"],
         "source_protocol_code": forward["protocol_code"],
     }
+    if summary.get("kind") == "accepted_rpt100_batch":
+        # This producer wrapper has no manifest job_id. Preserve that absence so
+        # the outer diagnostic can bind the real run/candidate identity separately.
+        source_metadata.update({
+            "source_manifest_job_id_present": "job_id" in manifest,
+            "source_manifest_job_id": manifest.get("job_id"),
+        })
     if rpt_checkpoint_scope is not None:
         source_metadata.update({
             "full_rpt_protocol_complete": False,
@@ -2098,9 +2113,13 @@ def _select_record(
     *, batch_index: int | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     attempts = summary.get("attempts")
-    if summary.get("kind") == "accepted_rpt200_batch":
+    wrapper_kind = summary.get("kind")
+    if wrapper_kind in {"accepted_rpt100_batch", "accepted_rpt200_batch"}:
         if summary.get("name") != case_name or not isinstance(summary.get("record"), dict):
             raise ValueError("accepted batch artifact must match its explicit case name")
+        expected_cycle = 100 if wrapper_kind == "accepted_rpt100_batch" else 200
+        if completed_cycle != expected_cycle:
+            raise ValueError("accepted batch wrapper kind must match its completed cycle")
         attempts = [{"case": case_name, "cycle": summary["record"]}]
     if not isinstance(attempts, list):
         raise ValueError("source summary attempts are missing")
@@ -2329,11 +2348,16 @@ def _validate_legacy_rpt_record(
     return "single_mode_technical_state"
 
 
-def _record_state_path(source_run: Path, relative: Any) -> Path:
+def _record_state_path(
+    source_run: Path, relative: Any, *, record_parent: Path | None = None,
+) -> Path:
     if not isinstance(relative, str) or not relative or Path(relative).is_absolute():
         raise ValueError("selected continuation state path must be relative to source_run")
+    base = source_run if record_parent is None else record_parent.resolve(strict=True)
+    if not base.is_relative_to(source_run):
+        raise ValueError("record parent must stay inside source_run")
     try:
-        path = (source_run / relative).resolve(strict=True)
+        path = (base / relative).resolve(strict=True)
     except (OSError, RuntimeError) as exc:
         raise ValueError("selected continuation state path does not exist") from exc
     if not path.is_relative_to(source_run):

@@ -182,3 +182,5 @@ PyBaMM `y_slices` 可同时包含拼接父变量及分区子变量的合法别�
 40090已独立完成material M101六步，40113随后完成99M102–200/594步与完整名义RPT200/38批144步，独立预算均已关闭。137条接受记录/738条映射与原门核验通过；0M201/训练，不自动放行下一圈。下一段复用现有轨迹循环和专用RPT200聚合来源门进行组件开发，真实状态加载/模型/IC或积分另需独立预算。
 
 完整RPT200跨作业消费入口为`validate_completed_rpt200_checkpoint`/`load_completed_rpt200_checkpoint`：先校验SHA绑定的聚合summary/manifest、显式Fresh参考、完整M/RPT接受链和末批37侧车，再复用通用loader读取一个原生接受态；返回聚合provenance并保留原单批记录，不提前remap。`run_cell_1_nominal_trajectory(completed_rpt200_checkpoint=...)`仅在显式material/正极/分量atol候选下从201执行到500，复用原三段M/RPT循环；产物标为post-RPT200片段，不将其单独称为完整cell轨迹，也不把500圈当EOL。代码/替身及真实JSON来源资格通过后，用户另行批准的40165已完成300M/3RPT并关闭预算；414接受态/NPZ与原门审计通过，四作业条件证据链到500圈。新φ求解或训练仍须新独立预算，不据此称7D识别或物理适用性已验收。
+
+通用`load_coupled_checkpoint`支持writer产生的`accepted_rpt100_batch`与`accepted_rpt200_batch`直接wrapper，kind/cycle/case/batch须对应；直接wrapper的相对state路径以其JSON父目录解析，全部显式路径与解析结果仍限制在source_run内。legacy attempts仍沿原规则解析。单批保持full_rpt_protocol_complete=false/next_m_cycle=None，不把RPT100部分态升级为M101起点；稀疏source manifest缺少job字段时保留缺失，外层来源门单独绑定job/candidate身份。

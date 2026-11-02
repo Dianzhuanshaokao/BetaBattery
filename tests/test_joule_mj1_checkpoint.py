@@ -242,6 +242,55 @@ def _checkpoint_files(
     }
 
 
+def _direct_rpt100_batch_wrapper_files(tmp_path: Path):
+    project = tmp_path / "project"
+    source_run = project / "results" / "source_run"
+    wrapper_dir = source_run / "candidate_05"
+    wrapper_dir.mkdir(parents=True)
+    native = SimpleNamespace(all_ys=[np.array([[1.0, 2.0], [3.0, 4.0]])])
+    state_bytes = pickle.dumps(native)
+    state_sha = SHA(state_bytes)
+    state_path = wrapper_dir / "rpt100_batch_08_state.pkl"
+    state_path.write_bytes(state_bytes)
+
+    case_name = "rpt100_batch_08"
+    record = _accepted_record(
+        100, state_sha, "RPT_BATCH", batch_step_count=2,
+    )
+    record["continuation_state"]["path"] = state_path.name
+    record["batch"]["batch_index"] = 8
+    record["forward"]["continuation_state_provenance"]["batch_index"] = 8
+    wrapper = {
+        "kind": "accepted_rpt100_batch",
+        "name": case_name,
+        "record": record,
+    }
+    summary_path = wrapper_dir / f"{case_name}.json"
+    summary_bytes = json.dumps(wrapper).encode()
+    summary_path.write_bytes(summary_bytes)
+
+    # This producer manifest intentionally lacks job_id. The outer diagnostic
+    # binds the actual job/candidate identity separately.
+    manifest = {"purpose": "fake accepted RPT100 batch"}
+    manifest_path = source_run / "source_manifest.json"
+    manifest_bytes = json.dumps(manifest).encode()
+    manifest_path.write_bytes(manifest_bytes)
+    return {
+        "project_root": project,
+        "source_run": "results/source_run",
+        "source_summary": "results/source_run/candidate_05/rpt100_batch_08.json",
+        "source_manifest": "results/source_run/source_manifest.json",
+        "source_state": "results/source_run/candidate_05/rpt100_batch_08_state.pkl",
+        "source_summary_sha256": SHA(summary_bytes),
+        "source_manifest_sha256": SHA(manifest_bytes),
+        "source_state_sha256": state_sha,
+        "case_name": case_name,
+        "completed_cycle": 100,
+        "amount_tolerance_mol": 2e-9,
+        "batch_index": 8,
+    }
+
+
 def _install_cache_stub(monkeypatch):
     calls = []
 
@@ -265,6 +314,89 @@ def test_rpt_batch_selection_requires_an_explicit_index_when_cycle_repeats():
     assert record is records[1]
     with pytest.raises(ValueError, match="exactly one"):
         module._select_record(summary, "base", 200, batch_index=2)
+
+
+def test_selects_direct_accepted_rpt100_batch_wrapper_by_explicit_case_and_index():
+    state_sha = "a" * 64
+    record = _accepted_record(100, state_sha, "RPT_BATCH", batch_step_count=2)
+    record["batch"]["batch_index"] = 8
+    record["forward"]["continuation_state_provenance"]["batch_index"] = 8
+    summary = {
+        "kind": "accepted_rpt100_batch",
+        "name": "rpt100_batch_08",
+        "record": record,
+    }
+
+    attempt, selected = module._select_record(
+        summary, "rpt100_batch_08", 100, batch_index=8,
+    )
+
+    assert attempt["case"] == "rpt100_batch_08"
+    assert selected is record
+
+
+@pytest.mark.parametrize(
+    ("wrapper_kind", "record_cycle", "requested_cycle"),
+    [
+        ("accepted_rpt100_batch", 100, 200),
+        ("accepted_rpt200_batch", 200, 100),
+    ],
+)
+def test_direct_rpt_batch_wrapper_kind_must_match_requested_cycle(
+    wrapper_kind, record_cycle, requested_cycle,
+):
+    record = _accepted_record(record_cycle, "a" * 64, "RPT_BATCH", batch_step_count=2)
+    summary = {
+        "kind": wrapper_kind,
+        "name": f"rpt{record_cycle}_batch_08",
+        "record": record,
+    }
+
+    with pytest.raises(ValueError, match="wrapper kind must match its completed cycle"):
+        module._select_record(
+            summary, summary["name"], requested_cycle, batch_index=8,
+        )
+
+
+def test_loads_direct_rpt100_batch_state_relative_to_wrapper_parent(
+    tmp_path, monkeypatch,
+):
+    inputs = _direct_rpt100_batch_wrapper_files(tmp_path)
+    _install_cloudpickle_stub(monkeypatch)
+    _install_cache_stub(monkeypatch)
+
+    checkpoint = module.load_coupled_checkpoint(**inputs)
+
+    assert checkpoint.record["cycle_number"] == 100
+    assert checkpoint.record["batch"]["batch_index"] == 8
+    assert checkpoint.source_metadata["source_case"] == "rpt100_batch_08"
+    assert checkpoint.source_metadata["source_cycle"] == 100
+    assert checkpoint.source_metadata["source_batch_index"] == 8
+    assert checkpoint.source_metadata["full_rpt_protocol_complete"] is False
+    assert checkpoint.source_metadata["rpt_checkpoint_scope"] == "protocol_batch"
+    assert checkpoint.provenance["next_m_cycle"] is None
+    assert checkpoint.source_metadata["source_manifest_job_id_present"] is False
+    assert checkpoint.source_metadata["source_manifest_job_id"] is None
+
+
+def test_m_cycle_start_rejects_direct_rpt100_batch_provenance():
+    from degradation.joule_mj1_7d_forward import _m_cycle_start_provenance
+
+    partial_rpt100_batch = {
+        "cell_id": 1,
+        "completed_cycle": 100,
+        "completed_event": "rpt100_batch_complete",
+        "protocol_code": "DMMMM",
+        "state_kind": "pybamm_solution",
+        "source": "accepted RPT100 batch 8",
+        "full_rpt_protocol_complete": False,
+        "completed_mode_rates": [0.1],
+        "next_m_cycle": None,
+        "scope": "protocol_batch",
+    }
+
+    with pytest.raises(ValueError, match="completed two-mode RPT"):
+        _m_cycle_start_provenance(partial_rpt100_batch, 101)
 
 
 def test_loads_explicit_accepted_cycle_from_38705_cycles_list(tmp_path, monkeypatch):
