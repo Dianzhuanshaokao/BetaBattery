@@ -1,0 +1,46 @@
+{
+  "kind": "source_voltage_precision_patch_integration",
+  "source_job_id": "40196",
+  "source_candidate_id": 5,
+  "executed_source_commit": "f36fe87af48d7aa8034a1c5e8ec335dbece04857",
+  "isolated_patch_commit": "6dc2a9f31e4295d8b52d702d48a54aa5e9069da3",
+  "integrated_patch_commit": "e5fc3c0b14ada41f390779bc3ec89d4a2b8f4194",
+  "change": "Preserve registered float voltage cutoff through round-trip string formatting instead of default six-significant-digit g formatting. No solver, prior, mesh, physical state or acceptance-gate change.",
+  "observed_executed_cutoff": {
+    "declared_voltage_v": 3.900004,
+    "old_emitted_voltage_v": 3.9,
+    "old_observed_cc_end_voltage_v": 3.9000000000000004
+  },
+  "checks": {
+    "two_source_two_test_files_byte_equal_to_isolated_tested_commit": true,
+    "isolated_red_then_green_new_cases": 4,
+    "isolated_full_protocol_forward_tests_passed": 78,
+    "isolated_four_file_syntax_passed": true,
+    "test_repeated_after_identical_cherry_pick": false,
+    "closure_frozen_source_differences": [
+      "src/degradation/joule_mj1_7d_forward.py",
+      "src/degradation/joule_mj1_protocol.py"
+    ],
+    "other_26_frozen_physical_sources_unchanged": true,
+    "new_model_solver_ic_integration_or_training": 0
+  },
+  "source_sha256": {
+    "src/degradation/joule_mj1_7d_forward.py": "f8d8fcf43f5a1c9d8aa05f6fc4a672ee3a651c090208491150fe4027d4bee9a2",
+    "src/degradation/joule_mj1_protocol.py": "ec4d738144cdc525334b0784487ec6ac6b83243c5bbb83842b938be55e9045a0",
+    "tests/test_joule_mj1_7d_forward.py": "e071316e02ab2a0f95c12f6609bdcf73bbfa133c3be1dac02a9ecbac1b83b805",
+    "tests/test_joule_mj1_protocol.py": "b8ff77b93c1ce7a2a1d7f44452c9ce7f8c6ab5a84cd0138e3cf2d5285db00495"
+  },
+  "qualification": {
+    "failure_cause_proved": false,
+    "rest1_fixed_by_integration_proved": false,
+    "new_diagnostic_solve_authorized": false,
+    "old_candidate_result_or_budget_rewritten": false,
+    "seven_d_posterior_exists": false
+  },
+  "temporary_worktree": {
+    "path": "/tmp/betabattery_rpt_voltage_precision",
+    "owner": "this task",
+    "clean_status_confirmed": true,
+    "cleanup": "Removed with git worktree remove after clean-status and exact-byte integration checks; Claude and scratch worktrees retained."
+  }
+}

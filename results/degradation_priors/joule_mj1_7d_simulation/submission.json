@@ -355,5 +355,12 @@
   "terminal_audit": {
     "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/terminal_audit.json",
     "sha256": "ace7aee31ff303052723f0b07dd1add40118f048dea0acf41a861ac153bc6239"
+  },
+  "post_closeout_precision_patch": {
+    "path": "results/degradation_priors/joule_mj1_7d_simulation/voltage_precision_audit.json",
+    "sha256": "188e84c58cf528f17b57af7335a2b6a3b740b5bf593af48f8aca65d4d279b64a",
+    "commit": "e5fc3c0",
+    "new_numerical_execution": false,
+    "executed_source_manifest_rewritten": false
   }
 }
