@@ -170,5 +170,80 @@
     "simulation_job_40196_budget_changed": false,
     "remaining": "Training hyperparameters, sample scale/split, numerical-failure selection target, data freeze, training/calibration/P2D budgets and execution remain unapproved/unverified."
   },
-  "retention": "Only component source, formal tests, one authority contract and this small audit are retained. No network weights, real posterior samples or new physical trajectories were created."
+  "retention": "Only component source, formal tests, one authority contract and this small audit are retained. No network weights, real posterior samples or new physical trajectories were created.",
+  "readonly_gpu_environment_preflight": {
+    "scope": "Read-only preparation while40318 CPU simulation runs; no training authorization or environment modification.",
+    "local_package_metadata": {
+      "torch": "2.11.0+cu128",
+      "torch_cuda_build": "12.8",
+      "sbi": "0.26.1",
+      "numpy": "2.3.5",
+      "pybamm": "26.4.3",
+      "pybammsolvers": "0.6.0"
+    },
+    "module_avail_verified": [
+      "gnu9/9.3.0",
+      "Miniforge/3",
+      "cuda/11.5"
+    ],
+    "scheduler_snapshot": {
+      "c1": {
+        "partition": "GPUcompute",
+        "state": "idle",
+        "gres": "gpu:2"
+      },
+      "c2": {
+        "partition": "GPUcompute",
+        "state": "alloc",
+        "gres": "gpu:2"
+      },
+      "c3": {
+        "partition": "GPUcompute",
+        "state": "mix",
+        "gres": "gpu:2"
+      },
+      "qualification": "Observed snapshot only, not reserved future resources."
+    },
+    "c1_nvidia_smi": {
+      "query": "name,driver_version",
+      "returncode": 0,
+      "gpus": [
+        {
+          "name": "NVIDIA GeForce RTX 3080 Ti",
+          "driver_version": "570.133.07"
+        },
+        {
+          "name": "NVIDIA GeForce RTX 3080 Ti",
+          "driver_version": "570.133.07"
+        }
+      ]
+    },
+    "c1_torch_metadata_query": {
+      "remote_command_budget_seconds": 30,
+      "local_ssh_process_timeout_seconds": 45,
+      "status": "observation_timeout_no_result",
+      "failure_type": "subprocess.TimeoutExpired",
+      "requested_fields": [
+        "torch version",
+        "torch CUDA build",
+        "cuda_available",
+        "compiled architectures",
+        "device0 capability"
+      ],
+      "cuda_available": null,
+      "compiled_architectures": null,
+      "device0_capability": null,
+      "interpretation": "Timeout does not establish GPU/runtime failure or incompatibility. No model/tensor forward, optimizer update or training was requested."
+    },
+    "qualification": {
+      "runtime_compatibility_verified": false,
+      "gpu_model_forward_executed": false,
+      "optimizer_updates": 0,
+      "training_job_submitted": false,
+      "environment_modified": false,
+      "module_load_script_written": false,
+      "training_authorized": false,
+      "required_before_training": "Verify the selected training environment CUDA availability/architecture on an allocated GPU with the approved recipe; do not infer compatibility solely from module or wheel version labels."
+    }
+  }
 }
