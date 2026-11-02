@@ -1,0 +1,50 @@
+{
+  "purpose": "bounded_readonly_progress_payload_source_audit",
+  "job_id": "40318",
+  "observed_stdout_bytes": 254421535,
+  "bounded_log_read": {
+    "head_max_bytes": 4096,
+    "tail_max_bytes": 4096,
+    "whole_log_scanned": false,
+    "whole_log_copied": false
+  },
+  "verified_source_chain": [
+    {
+      "file": "src/degradation/joule_mj1_rpt.py",
+      "producer": "run_cell_1_nominal_rpt progress publisher",
+      "finding": "Publishes the cumulative mutable RPT result at initial/batch/solver-step/accepted/failure events."
+    },
+    {
+      "file": "src/degradation/joule_mj1_trajectory.py",
+      "producer": "run_rpt.batch_progress",
+      "finding": "Wraps the full RPT value in rpt_progress.payload and recursively converts it for the caller."
+    },
+    {
+      "file": "scripts/joule_mj1_7d_simulate.py",
+      "producer": "_run_fixed_candidates.progress",
+      "finding": "JSON-serializes and flushes every full event to stdout."
+    }
+  ],
+  "duplicated_fields": [
+    "payload.batches accepted/current batch records with forward/steps/dryout/boundary/audits",
+    "payload.negative_jtot_atol_audit repeats per-batch audits",
+    "payload.capacity_observation_record also references the first capacity batch"
+  ],
+  "interpretation": {
+    "main_verified_source": "Repeated cumulative RPT records, rather than small M step events.",
+    "native_object_absence_proved": false,
+    "raw_solution_seen_in_bounded_head_or_tail": false,
+    "runtime_scientific_failure_implied": false
+  },
+  "deferred_engineering_action": {
+    "after_job_terminal_only": true,
+    "scope": "Project RPT progress at its publishing boundary to current identity/status/counters/current solver event; retain full failure type/message/traceback. Keep all existing JSON/NPZ/native-state scientific records.",
+    "implemented": false,
+    "change_model_solver_or_acceptance_gates": false
+  },
+  "qualification": {
+    "runtime_source_modified": false,
+    "native_state_read": false,
+    "new_dfn_solver_ic_integration_or_training": 0
+  }
+}
