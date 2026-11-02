@@ -140,6 +140,7 @@ def _solver_error_callback(
                     event[target] = self._json_value(logs[source])
 
             step_metadata = self._step_metadata(logs)
+            event["step_index"] = step_metadata["step_index"]
             event["phase"] = step_metadata["phase"]
             event["step_spec"] = step_metadata["step_spec"]
 

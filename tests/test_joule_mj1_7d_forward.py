@@ -870,9 +870,11 @@ def test_progress_callback_emits_serializable_step_events_with_spec_mapping():
         "experiment time": 2.0,  # Previous step's value can remain in the reused logs.
     }
     end_logs = {**start_logs, "experiment time": 2.75}
+    unknown_logs = {**start_logs, "step number": (7, 6)}
 
     def solve(**kwargs):
         callback = _callback_from(kwargs)
+        callback.on_step_start(unknown_logs)
         callback.on_step_start(start_logs)
         callback.on_step_end(end_logs)
         return complete
@@ -884,18 +886,24 @@ def test_progress_callback_emits_serializable_step_events_with_spec_mapping():
 
     assert result["status"] == "completed"
     assert [event["event"] for event in events] == [
+        "solver_step_started",
         "solver_step_started", "solver_step_ended",
     ]
     assert all(event["forward_cycle_number"] == 152 for event in events)
     assert all(event["experiment_cycle_number"] == [1, 1] for event in events)
-    assert all(event["step_number"] == [1, 6] for event in events)
-    assert all(event["phase"] == "CC1" for event in events)
-    assert all(event["step_spec"] == dict(SPECS[0]) for event in events)
-    assert events[0]["elapsed_time"] == 1.25
-    assert "experiment_time" not in events[0]
-    assert events[1]["experiment_time"] == 2.75
-    assert "termination" not in events[1]
-    assert "event_completed" not in events[1]
+    assert events[0]["step_number"] == [7, 6]
+    assert events[0]["step_index"] is None
+    assert events[0]["phase"] is None
+    assert events[0]["step_spec"] is None
+    assert [event["step_index"] for event in events[1:]] == [0, 0]
+    assert all(event["step_number"] == [1, 6] for event in events[1:])
+    assert all(event["phase"] == "CC1" for event in events[1:])
+    assert all(event["step_spec"] == dict(SPECS[0]) for event in events[1:])
+    assert events[1]["elapsed_time"] == 1.25
+    assert "experiment_time" not in events[1]
+    assert events[2]["experiment_time"] == 2.75
+    assert "termination" not in events[2]
+    assert "event_completed" not in events[2]
     json.dumps(events)
 
 
