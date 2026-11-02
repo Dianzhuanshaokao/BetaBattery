@@ -542,8 +542,12 @@
       "source": "user call_3c8080f90f7f4733aafd4a6db6aa0e64, approved 2026-11-02 Asia/Shanghai",
       "scope": "Read-only method and code for associating native IC-related stderr text with the actual Python BaseSolver.step call window; no DFN construction/evaluation, checkpoint loading, IC solve, integration, native compilation, training, or new numerical job is authorized."
     },
-    "execution_approved": false,
-    "authorization": null,
+    "execution_approved": true,
+    "authorization": {
+      "source": "Explicit user approval call_17ccaf248f67421fb65c5d29c0e07129, 2026-11-03 Asia/Shanghai",
+      "approved_at_utc": "2026-11-02T17:48:55.860213+00:00",
+      "scope": "One independent CPUcompute/c5/4CPU/24h/no-requeue diagnostic, maximum96 allocated core-hours. Reload only the SHA-bound40318 candidate5 acceptedRPT500 batch17 checkpoint, and execute batch18 once with at most2 canonical CC/CV PythonBaseSolver.step calls, zero fullRPT/M/baseline/privatecompile/training. Includes original state mapping/model processing/calc_ic=true and integration after runtime/FD2/stateSHA gates. Preserve original phi5/11D/hidden coordinates, prior/model/material/positive-current/OCP/mesh/publicIDAKLU36options/rtol1e-7/fivejtotatol1e-10/allotherraw1e-12/VLi ledger and original2e-9mol/1e-11m3 gates. Observe bounded stderr step windows only; IC text does not introduce a new stopping rule. First original numerical/physical/global failure stops; no retry/refill/state-time fix or historical budget reuse; no automatic data admission or root-cause claim."
+    },
     "budget_consumed": false,
     "source": {
       "job_id": "40318",

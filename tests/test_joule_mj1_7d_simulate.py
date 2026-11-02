@@ -1255,10 +1255,21 @@ def test_candidate_trajectory_runs_one_fresh_candidate5_and_preserves_incomplete
         assert preserved["status"] == "stopped_at_rpt_failure"
 
 
+def _ic_code_only_contract():
+    """Model the development gate independently of the live budget lifecycle."""
+    contract = json.loads(Path("configs/joule_mj1_7d_simulation.json").read_text())
+    block = contract["ic_step_context"]
+    block.update(execution_approved=False, authorization=None, budget_consumed=False)
+    block.pop("consumed_execution", None)
+    return contract
+
+
 def test_ic_step_context_is_default_closed_before_source_or_output_access(
     tmp_path, monkeypatch, capsys,
 ):
-    contract = json.loads(Path("configs/joule_mj1_7d_simulation.json").read_text())
+    contract = _ic_code_only_contract()
+    config_path = tmp_path / "code_only.json"
+    config_path.write_text(json.dumps(contract))
     block = contract["ic_step_context"]
     assert block["method_approved"] is True
     assert block["execution_approved"] is False
@@ -1275,7 +1286,7 @@ def test_ic_step_context_is_default_closed_before_source_or_output_access(
     )
 
     status = module.main([
-        "--config", "configs/joule_mj1_7d_simulation.json",
+        "--config", str(config_path),
         "--output-dir", str(output), "--ic-step-context",
     ])
 
@@ -1285,7 +1296,7 @@ def test_ic_step_context_is_default_closed_before_source_or_output_access(
 
 
 def test_ic_step_context_proposes_idle_c5_without_authorizing_execution():
-    contract = json.loads(Path("configs/joule_mj1_7d_simulation.json").read_text())
+    contract = _ic_code_only_contract()
     contract["ic_step_context"]["resource_proposal"]["node"] = "c5"
     block = module._ic_step_context_block(contract)
     assert block["resource_proposal"]["node"] == "c5"
