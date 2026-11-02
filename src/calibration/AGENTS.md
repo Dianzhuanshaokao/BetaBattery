@@ -65,7 +65,7 @@ VITO 的 1C 模型、raw-flow BOL、masked likelihood、exposure 及 DVA 的**�
 
 DFN耗时计算只经CPUcompute；结束预算不自动重跑。新增联合采样应测试顺序/分布/几何/OCV域/可复现性与解码，不能只测shape。命名、状态、及时清理继承根AGENTS，不积累重复CLI或一次性审查测试。
 
-固定条件候选前向入口为`scripts/joule_mj1_7d_simulate.py`，唯一合同`configs/joule_mj1_7d_simulation.json`。父8候选运行40196已终态并关闭预算；`rpt_batch_diagnostic`的40305只验收candidate5的一批四步，亦已关闭，不放行完整候选。`candidate_trajectory_verification`复用同一adapter/轨迹循环，只从原RPT100锚点重新组装已登记candidate5，0旧状态续接，新执行门默认关闭。claim、接受态/NPZ、raw容量/R/mask与失败诊断沿原writer保留；候选失败不重试或补抽，存储/全局异常停止。运行状态、预算与源码准备证据见[唯一结果索引](../../results/degradation_priors/joule_mj1_7d_simulation/README.md)，不从旧授权推断新执行权限。
+固定条件候选前向入口为`scripts/joule_mj1_7d_simulate.py`，唯一合同`configs/joule_mj1_7d_simulation.json`。父8候选运行40196已终态并关闭预算；`rpt_batch_diagnostic`的40305只验收candidate5的一批四步，亦已关闭，不放行完整候选。`candidate_trajectory_verification`复用同一adapter/轨迹循环，只从原RPT100锚点重新组装已登记candidate5，0旧状态续接，新范围的默认门关闭；用户随后call_5dc056已独立批准并提交40318，当前仅该次执行门打开，不恢复父/40305预算。claim、接受态/NPZ、raw容量/R/mask与失败诊断沿原writer保留；候选失败不重试或补抽，存储/全局异常停止。运行状态、预算与源码准备证据见[唯一结果索引](../../results/degradation_priors/joule_mj1_7d_simulation/README.md)，不从旧授权推断新执行权限。
 
 `joule_mj1_7d_observation.py::build_cell_1_7d_difference_observation`实现用户call_95042a95896b42c495e53f59586f903a批准的488维确定性差分，复用现有comparison核验source/模型轴与pulse资格，独立返回raw506和difference488、source/prediction/paired mask、Ah/ohm及reference/SOC元数据。当前源loader成功时三轴全可用，缺失源值拒绝；预测target或对应reference缺失时仅屏蔽实际依赖项。6项新增替身和既有comparison84项检查通过；对已完成四作业JSON的纯后处理覆盖506/488配对项且全部有限，未新增模型/solver/IC/积分。两表征不能叠加计分；该算子不生成noise/cov/loss，也不授予训练权限。工作差异与网络接口的后续授权见下文，40196原执行快照不改写。
 
