@@ -1,0 +1,437 @@
+{
+  "purpose": "joule_mj1_7d_ic_step_context_method_readiness",
+  "created_utc": "2026-11-02T17:40:26.083208+00:00",
+  "method_authorization": "call_3c8080f90f7f4733aafd4a6db6aa0e64",
+  "status": "experimental_code_ready_execution_not_authorized",
+  "issue": "https://github.com/Dianzhuanshaokao/BetaBattery/issues/15",
+  "authority": {
+    "path": "configs/joule_mj1_7d_simulation.json",
+    "sha256": "26a3e59333acce1eaa9355849838f0a94801cfd486513e8bb0ef75b310c0d16f",
+    "child": "ic_step_context",
+    "execution_approved": false,
+    "authorization": null,
+    "budget_consumed": false,
+    "historical_parent_contract_unchanged": true
+  },
+  "entry_points": {
+    "cli": "scripts/joule_mj1_7d_simulate.py --ic-step-context",
+    "slurm": "slurm/joule_mj1_7d_simulate.sbatch --ic-step-context",
+    "observer": "src/degradation/joule_mj1_idaklu_diagnostic.py::observe_idaklu_step_stderr"
+  },
+  "source": {
+    "job_id": "40318",
+    "candidate_id": 5,
+    "candidate_role": "explicit_prior_draw",
+    "execution_config_sha256": "6af13d88734915d7aae4ce46524e836c816196801940fa64d2f8a01adb986c01",
+    "source_manifest": "results/degradation_priors/joule_mj1_7d_simulation/40318/source_manifest.json",
+    "source_manifest_sha256": "6d702e8999d2de047a285c4acb08fd71b6820da6a0d233ee37b7257141247f4d",
+    "job_summary": "results/degradation_priors/joule_mj1_7d_simulation/40318/summary.json",
+    "job_summary_sha256": "eee9ba2943715b0843838704e29f70956a76e0c23020395531ea5d6a797e996c",
+    "job_terminal": "results/degradation_priors/joule_mj1_7d_simulation/40318/terminal.json",
+    "job_terminal_sha256": "2a947a926ffa0df7cc286b12dd1c6c577a4cb478b130a27e139c2d76301bcfd3",
+    "candidate_summary": "results/degradation_priors/joule_mj1_7d_simulation/40318/candidate_05/summary.json",
+    "candidate_summary_sha256": "dc46aa12c309704a8903260cee1321cc86685f958822306b13af8eb86ab901f6",
+    "checkpoint_record": "results/degradation_priors/joule_mj1_7d_simulation/40318/candidate_05/rpt500_batch_17.json",
+    "checkpoint_record_sha256": "75c2355e0d839424c3d433cc3cbfdf33c2935145857819ed0a2e410b687f15d7",
+    "checkpoint_state": "results/degradation_priors/joule_mj1_7d_simulation/40318/candidate_05/rpt500_batch_17_state.pkl",
+    "checkpoint_state_sha256": "7d20bc459163026ec6d8062ed2cf2d80718c0af19db8334f44696d6576107c93",
+    "checkpoint_state_sha256_semantics": "writer-declared only; native state bytes were not opened, deserialized, or independently hashed during method development",
+    "checkpoint_state_stat": {
+      "size_bytes": 8396736,
+      "mtime_ns": 1793615408406208103
+    },
+    "state_writer_code": "scripts/joule_mj1_7d_rpt_pilot.py",
+    "state_writer_code_sha256": "aefcb3d9d41b4d125e2e9d8b8c2263a92b59b4ad1355305b423b3a2cbd6b9ba6",
+    "case_name": "rpt500_batch_17",
+    "completed_cycle": 500,
+    "accepted_batch_index": 17
+  },
+  "target": {
+    "rpt_cycle": 500,
+    "batch_index": 18,
+    "mode_c_rate": 0.1,
+    "kind": "full_discharge",
+    "step_count": 2,
+    "reference_id": "cell_1_fresh_first_logged_voltage",
+    "steps": [
+      {
+        "phase": "rpt500_0p1c_full_discharge_cc_00",
+        "control": "CC",
+        "direction": "discharge",
+        "c_rate": 0.1,
+        "nominal_current_a": 0.35000000000000003,
+        "until_voltage_v": 2.5,
+        "termination_kind": "event"
+      },
+      {
+        "phase": "rpt500_0p1c_full_discharge_cv_01",
+        "control": "CV",
+        "direction": "discharge",
+        "voltage_v": 2.5,
+        "until_current_c_rate": 0.05,
+        "nominal_cutoff_current_a": 0.17500000000000002,
+        "termination_kind": "event"
+      }
+    ]
+  },
+  "proposed_scope": {
+    "maximum_rpt_protocol_attempts": 0,
+    "maximum_rpt_batch_attempts": 1,
+    "maximum_rpt_step_attempts": 2,
+    "maximum_m_cycle_attempts": 0,
+    "retry_failed_batch": false,
+    "replace_failed_batch": false,
+    "stop_on_first_failure": true,
+    "posterior_training_authorized": false,
+    "full_rpt_protocol_complete_on_success": false,
+    "next_m_cycle_on_success": null
+  },
+  "resource_proposal": {
+    "partition": "CPUcompute",
+    "node": "c5",
+    "cpus_per_task": 4,
+    "time_limit": "24:00:00",
+    "requeue": false,
+    "authorization_created": false
+  },
+  "proposed_submission_after_separate_approval": "sbatch --parsable --job-name=mj1_7d_ic_context --nodelist=c5 slurm/joule_mj1_7d_simulate.sbatch --ic-step-context",
+  "slurm_header_note": "The shared historical script retains c9 in its header. The proposed new diagnostic explicitly overrides the nodelist with c5 and its runtime gate checks the actual node.",
+  "observations": {
+    "descriptor": "Separate read-only handle to the same regular stderr file, pread over appended bytes; no redirect/replay/seek/truncate of original FD",
+    "capture_limit_bytes_per_step": 65536,
+    "step_identity": "Actual callback active_step snapshot; missing identity remains null and cannot qualify a complete diagnostic",
+    "pattern": "IDAICFailFlag / IDACalcIC / consistent-initial-condition text, descriptive only",
+    "state_or_control_change": false,
+    "new_stop_rule_on_pattern": false,
+    "native_ic_call_count_or_return_observed": false,
+    "terminal_sink_failure": "Preserve original solver result/exception and mark observation incomplete; operator interrupt is not swallowed after normal return"
+  },
+  "guarded_real_source_preflight": {
+    "result": "passed",
+    "runtime_source_count": 29,
+    "files_read": 53,
+    "native_or_array_bytes_read": 0,
+    "model_facing_imports": 0,
+    "native_state_handling": "writer SHA declaration plus stat only; actual bytes and deserialization are deferred until independently approved execution",
+    "stat": {
+      "size_bytes": 8396736,
+      "mtime_ns": 1793615408406208103
+    }
+  },
+  "real_reference_plan": {
+    "source_relative_path": "raw/relaxation data/F/RAW CSV/F_1.csv",
+    "sha256": "aa4dfd2039ad89921fdd0346f2fe9c502a9daef38bafcbd39bfd2d8ff8bf6bfb",
+    "row_zero_based": 0,
+    "columns_zero_based_by_mode": {
+      "0.1C": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17
+      ],
+      "0.5C": [
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34
+      ]
+    },
+    "canonical_target_verified": true,
+    "actual_DFN_or_solver_called": false
+  },
+  "runtime_evidence": {
+    "local_imported_modules": {
+      "python": "3.11.15",
+      "numpy": "2.3.5",
+      "torch": "2.11.0+cu128",
+      "sbi": "0.26.1",
+      "pybamm": "26.4.3",
+      "pybammsolvers": "0.6.0"
+    },
+    "current_local_idaklu_extension_sha256": "ad0c47adf608fa764864ecdf90ae0f50e08548e6a297735dc2c5faabc643be2e",
+    "matches_postrun_40318_static_audit": true,
+    "proves_same_binary_was_loaded_during_40318": false,
+    "c5": {
+      "slurm_node_name": "c5",
+      "state": "IDLE",
+      "allocated_cpus": 0,
+      "total_cpus": 52,
+      "partition": "CPUcompute",
+      "architecture": "x86_64",
+      "sockets": 2,
+      "cores_per_socket": 26,
+      "ssh_hostname": "c5",
+      "shared_package_metadata": {
+        "pybamm": "26.4.3",
+        "pybammsolvers": "0.6.0",
+        "sbi": "0.26.1"
+      },
+      "python_metadata_subprocess_exit_code": 124,
+      "actual_native_import_or_ABI_on_c5_verified": false,
+      "runtime_environment_gate_required_before_pickle_load": true
+    },
+    "resource_snapshot_is_reservation": false,
+    "transient_approval_service_failure": "Two initial c5 queries were not executed due auto-review usage limit; no bypass was attempted. Same permitted read-only checks were retried after the specified 2026-11-03 01:15 Asia/Shanghai recovery time and the node/SSH/raw package metadata queries succeeded."
+  },
+  "checks": [
+    {
+      "suite": "IDAKLU observer",
+      "unique_cases_covered": 34,
+      "evidence": "31 worker module checks plus actual IDAICFailFlag text, installed dispatch with zero calls, and operator-interrupt regressions; exception-related cases rerun after narrowing terminal exception handling."
+    },
+    {
+      "suite": "7D forward + wetted forward",
+      "unique_cases_covered": 122,
+      "commands": [
+        "pytest tests/test_joule_mj1_7d_forward.py tests/test_joule_mj1_wetted_domain_forward.py -q -k step_stderr",
+        "pytest tests/test_joule_mj1_7d_forward.py tests/test_joule_mj1_wetted_domain_forward.py -q -k 'not step_stderr'"
+      ],
+      "results": [
+        "6 passed",
+        "116 passed"
+      ]
+    },
+    {
+      "suite": "Checkpoint",
+      "unique_cases_covered": 107,
+      "command": "pytest tests/test_joule_mj1_checkpoint.py -q",
+      "result": "107 passed"
+    },
+    {
+      "suite": "CLI orchestration",
+      "unique_cases_covered": 46,
+      "evidence": "41 worker module cases plus 3 fake end-to-end batch orchestration cases, idle-node proposal and runtime-before-deserialization regressions",
+      "results": [
+        "41 passed",
+        "3 passed, 41 deselected",
+        "3 passed, 42 deselected (two existing cases plus node proposal)",
+        "1 passed (runtime ordering)"
+      ]
+    },
+    {
+      "check": "Actual closed CLI",
+      "returncode": 2,
+      "output_created": false,
+      "error": "IC step-context execution_approved requires a separate numeric authorization"
+    },
+    {
+      "check": "Syntax and whitespace",
+      "result": "bash -n, py_compile for ten affected Python files, and git diff --check passed"
+    }
+  ],
+  "unique_behavior_cases_covered": 309,
+  "red_to_green": [
+    {
+      "component": "new observer API",
+      "red": "6 absent-API cases failed before worker implementation",
+      "green": "31 observer cases passed at worker handoff"
+    },
+    {
+      "component": "forward/wetted wiring",
+      "red": "2 failed / 4 passed before wiring",
+      "green": "6 passed after wiring; existing 116 cases passed separately"
+    },
+    {
+      "component": "RPT500 accepted wrapper",
+      "red": "2 failed / 2 passed on missing direct-wrapper support",
+      "green": "107 checkpoint cases passed"
+    },
+    {
+      "component": "actual historical IC logger tag",
+      "red": "Actual IDAICFailFlag text was classified not_observed",
+      "green": "Fixture now classified present; no numerical solve"
+    },
+    {
+      "component": "operator interrupt",
+      "red": "KeyboardInterrupt was swallowed by terminal observer path",
+      "green": "Interrupt propagates and original descriptor is restored; original exceptions remain primary"
+    },
+    {
+      "component": "resource proposal",
+      "red": "New c5 proposal rejected by c9-only development validator",
+      "green": "c5 proposal and closed execution gate pass; old authorities unchanged"
+    },
+    {
+      "component": "runtime prerequisite order",
+      "red": "Corrected fake fixture reached forbidden checkpoint load before runtime validation",
+      "green": "Runtime rejection occurs before checkpoint deserialization",
+      "invalid_initial_fixture_not_counted": "The first draft failed with a missing amount_tolerance_mol fixture key; corrected fixture was rerun to establish the actual ordering failure"
+    }
+  ],
+  "source_code_sha256": {
+    "configs/cell_specs/lg_mj1_spec.py": "4050711abdc0eb02070724551bfe65c72e0468b01c6e60bd84386a21ece49e4e",
+    "scripts/joule_mj1_7d_rpt_diagnostic.py": "7d5b52f2e69a35ac1838e6ccc4a686e2f416db2ed58cce279185c04bba170942",
+    "scripts/joule_mj1_7d_rpt_pilot.py": "aefcb3d9d41b4d125e2e9d8b8c2263a92b59b4ad1355305b423b3a2cbd6b9ba6",
+    "scripts/joule_mj1_7d_simulate.py": "c661213e114a200845253c537a4bfeeff68994e78077609d1b33137ee91d00b6",
+    "slurm/joule_mj1_7d_simulate.sbatch": "e745a819dc08a17e02287e214f888d030b26d7bd5074159698f6fdcc37bfc6f5",
+    "src/calibration/joule_mj1_7d_simulator.py": "cd94a333dee78f0eba217811a1f91d85f8d6c46c3d7d259e5947247797ece11e",
+    "src/degradation/joule_mj1_11d_input.py": "cd59f0adf5baa0db4065b02b16190fd600677fe5a108535ecfefde3a6b38ef46",
+    "src/degradation/joule_mj1_7d_comparison.py": "8d68ada57465b6605fcf34e617bfb96df33a02ffbfee859a129d97a3ff48c6b6",
+    "src/degradation/joule_mj1_7d_fixed_parameters.py": "f499bb41b4c40f63425a64ccf632dd4ef2bfeb7cb2d90a32cbb63e2c8e65e6e4",
+    "src/degradation/joule_mj1_7d_forward.py": "fe5648e11335fc38cf79daed84a2bc2f6b325c8afccf3b343960ea462deca537",
+    "src/degradation/joule_mj1_ageing_observation.py": "b717c7d1c901d1d5e3f75004bdc5e120e2b1d7471c1b50188f1a5105c022964a",
+    "src/degradation/joule_mj1_checkpoint.py": "8fb80fbcf155c145b52f54e4b460910013ac8f36851cf4f5e74e1cfc82c98327",
+    "src/degradation/joule_mj1_dryout.py": "c1c81ed91dec24698378d1cc883a9b9d63f66ae0e4ecefc953f55e7d8bd5ae80",
+    "src/degradation/joule_mj1_dryout_bridge.py": "1e843d850729d6bd7096b81c3318537dc451d9fde4e3d8252c5a9532d7260ecb",
+    "src/degradation/joule_mj1_dryout_observables.py": "953853ec8963a6b62eca0483c293ba798e1b8d55f63243a61fd2b0d16cbfc6bf",
+    "src/degradation/joule_mj1_idaklu_diagnostic.py": "d5287b0e4c4ef1cf4128e34e69cb0c05831b8e7a54ad99ffb4c23d10bc3dbf8a",
+    "src/degradation/joule_mj1_porosity.py": "0940177aba7d9505050ac98c35b8e4dc68ed932846b9efdcbbf2fcdb5a0b4c2a",
+    "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
+    "src/degradation/joule_mj1_protocol.py": "ec4d738144cdc525334b0784487ec6ac6b83243c5bbb83842b938be55e9045a0",
+    "src/degradation/joule_mj1_pulse_diagnostic.py": "1aba8231e33349c50e388e81b4b8599339d182c00711e36ab0b041ce2c75008d",
+    "src/degradation/joule_mj1_rpt.py": "b8239c5425324ac313b4ead425062691cc999ac449ffbd2ca11ee3705ba0c7bb",
+    "src/degradation/joule_mj1_spatial_average.py": "98974e4f34d80d6a7c0a1f861b69c847123b5fb5374fcbf46dcfd199b24a4336",
+    "src/degradation/joule_mj1_state_transfer.py": "ef17842c541936f4b8972370c7edd7a30c24dd8ce872380203c48b99c2339044",
+    "src/degradation/joule_mj1_trajectory.py": "3a4c170865009d997609c87dbe71355f4f440d88c4c335125f29105c03e1db6f",
+    "src/degradation/joule_mj1_wetted_domain.py": "ab5e2debc4f8214f8d50d405b9e76b59dea20886e83ba6eeed36e7dd3a533658",
+    "src/degradation/joule_mj1_wetted_domain_boundary.py": "9294e9d3c823a6b40d334e88afccf57cf03cbca0e847686e44fda454cee0332b",
+    "src/degradation/joule_mj1_wetted_domain_forward.py": "9224eb742689b9eb41264e16ae39f93a238e637ef2782fc74254528202b59c07",
+    "src/degradation/joule_mj1_wetting.py": "360a4d2a19cbcdde0e92ba9018b101fa5a454ac7393ef224cbbc0d884706c76b",
+    "src/degradation/li2025_7d_parameters.py": "6d0632297fb11bf78b73b9ddfc4855fadb9f33fd4c2ab7809480a576f190bae6"
+  },
+  "retained_files": {
+    "scripts/joule_mj1_7d_simulate.py": {
+      "size_bytes": 166309,
+      "sha256": "c661213e114a200845253c537a4bfeeff68994e78077609d1b33137ee91d00b6",
+      "decision": "retain active implementation/formal regression"
+    },
+    "slurm/joule_mj1_7d_simulate.sbatch": {
+      "size_bytes": 1962,
+      "sha256": "e745a819dc08a17e02287e214f888d030b26d7bd5074159698f6fdcc37bfc6f5",
+      "decision": "retain active implementation/formal regression"
+    },
+    "src/degradation/joule_mj1_idaklu_diagnostic.py": {
+      "size_bytes": 25225,
+      "sha256": "d5287b0e4c4ef1cf4128e34e69cb0c05831b8e7a54ad99ffb4c23d10bc3dbf8a",
+      "decision": "retain active implementation/formal regression"
+    },
+    "src/degradation/joule_mj1_7d_forward.py": {
+      "size_bytes": 57672,
+      "sha256": "fe5648e11335fc38cf79daed84a2bc2f6b325c8afccf3b343960ea462deca537",
+      "decision": "retain active implementation/formal regression"
+    },
+    "src/degradation/joule_mj1_wetted_domain_forward.py": {
+      "size_bytes": 37453,
+      "sha256": "9224eb742689b9eb41264e16ae39f93a238e637ef2782fc74254528202b59c07",
+      "decision": "retain active implementation/formal regression"
+    },
+    "src/degradation/joule_mj1_checkpoint.py": {
+      "size_bytes": 120248,
+      "sha256": "8fb80fbcf155c145b52f54e4b460910013ac8f36851cf4f5e74e1cfc82c98327",
+      "decision": "retain active implementation/formal regression"
+    },
+    "tests/test_joule_mj1_idaklu_diagnostic.py": {
+      "size_bytes": 32708,
+      "sha256": "92d88e2f0dbefa0bbb77137b449d69c03e9776eb0b36c57f98dab042262d2058",
+      "decision": "retain active implementation/formal regression"
+    },
+    "tests/test_joule_mj1_7d_forward.py": {
+      "size_bytes": 45275,
+      "sha256": "bf303f1319dd67435758420885b8523a66b54f4d8c19af719958db082922b1da",
+      "decision": "retain active implementation/formal regression"
+    },
+    "tests/test_joule_mj1_wetted_domain_forward.py": {
+      "size_bytes": 43935,
+      "sha256": "0345e2485e7ac246f864b8ab582972aceaab0a8724f4522e391ded8c3a39b695",
+      "decision": "retain active implementation/formal regression"
+    },
+    "tests/test_joule_mj1_checkpoint.py": {
+      "size_bytes": 110020,
+      "sha256": "4296fb91c1f59692133881a19b5f0f5f2b6d7f17a7c0f45113f22b53704896f5",
+      "decision": "retain active implementation/formal regression"
+    },
+    "tests/test_joule_mj1_7d_simulate.py": {
+      "size_bytes": 69970,
+      "sha256": "98d990ef5e01508eec53bfb10eb2575f24ee1667c395759f4009c6b73525c932",
+      "decision": "retain active implementation/formal regression"
+    }
+  },
+  "current_executions": {
+    "actual_DFN_constructions_or_evaluations": 0,
+    "actual_IC_or_integrations": 0,
+    "real_checkpoint_deserializations": 0,
+    "real_checkpoint_bytes_hashed": 0,
+    "native_compilations": 0,
+    "optimizer_updates_or_training_runs": 0,
+    "real_posterior_calls": 0,
+    "slurm_submissions": 0
+  },
+  "remaining_gates": [
+    "Independent numerical budget for one batch/two steps, including original checkpoint/model/IC/integration path.",
+    "Actual node runtime/backend import and FD2 compatibility are checked in the job before loading native state.",
+    "An observed pattern only associates text with a Python step window; no native IC flag, recovery or causal result is guaranteed.",
+    "Dataset source normalizer, admission/IC policy, IID sample scale, numeric training recipe and training/posterior/P2D budgets remain incomplete."
+  ],
+  "cleanup": {
+    "new_library_or_cli_or_slurm_files": false,
+    "new_permanent_directories": false,
+    "temporary_outputs": "Only pytest/TemporaryDirectory stub logs and fake checkpoints; no scientific output published.",
+    "original_run_arrays_states_logs_removed": false,
+    "unrelated_user_changes_preserved": [
+      "AGENTS.md",
+      "README.md",
+      "Workthrough.md",
+      "Achieve.md",
+      ".codex/config.toml deletion",
+      ".claude/"
+    ]
+  },
+  "parameter_truth_available": false,
+  "verdict_emitted": false,
+  "source_matched": false,
+  "seven_d_posterior_complete": false,
+  "final_checks": {
+    "new_local_links": [
+      {
+        "document": "README.md",
+        "target": "results/degradation_priors/joule_mj1_7d_simulation/ic_step_context_readiness.json"
+      },
+      {
+        "document": "Workthrough.md",
+        "target": "results/degradation_priors/joule_mj1_7d_simulation/ic_step_context_readiness.json"
+      },
+      {
+        "document": "Achieve.md",
+        "target": "results/degradation_priors/joule_mj1_7d_simulation/ic_step_context_readiness.json"
+      },
+      {
+        "document": "results/degradation_priors/joule_mj1_7d_simulation/README.md",
+        "target": "ic_step_context_readiness.json"
+      }
+    ],
+    "syntax_and_shell": "passed",
+    "git_diff_check": "passed",
+    "documentation_layout": "3 passed",
+    "current_runtime_source_hashes": "29 matched",
+    "retained_code_and_tests_hashes": 11,
+    "closed_old_and_new_execution_gates": "passed",
+    "library_home_hardcodes": "none introduced"
+  },
+  "implementation_commit": "561fe0251ee98e99e557ca965a550b131b57d1a2"
+}

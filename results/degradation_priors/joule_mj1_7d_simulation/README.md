@@ -79,3 +79,9 @@ The [bounded prefix audit](40318/prefix_audit.json) verifies only RPT100 batch00
 [40318](40318/README.md) completed the corrected fixedcandidate5 trajectory:400M,5RPT,172 accepted batches,3,050 phases/audits and572 accepted records. All15,250 arrays are finite. Post-run approved encoding supplies raw506/difference488 with complete paired masks; it is not mixed with40196. Wall time94minutes corresponds to6.2667 allocated core-hours; actual CPU/RSS accounting is unavailable. Native files were not independently rehashed/deserialized in postrun audit.
 
 The [IC diagnostic audit](40318/native_ic_diagnostic_audit.json) preserves one native linesearch error and verifies unchecked IDACalcIC return paths in the current installed extension. It does not identify the runtime call or prove scientific impact/absence of impact. Training eligibility remains false. [The descriptive figure](40318/candidate_observations.png) shows one fixed prior point, including source/model SOC-response mismatch; it is not inferred parameters or posterior uncertainty.
+
+## IC文本与步骤关联入口（方法/代码准备）
+
+[准备审计](ic_step_context_readiness.json)对应同一权威JSON的`ic_step_context`与既有CLI/Slurm的`--ic-step-context`。拟从40318候选5已接受RPT500 batch17进入batch18一次、两步CC/CV，记录原Python step窗口的stderr追加字节；当前`execution_approved=false`、无新作业。309项相关检查、真实JSON/stat及Fresh计划通过；没有读取真实pickle或运行新DFN/IC/积分。拟议资源为c5/4CPU/24h/no-requeue，须独立确认；共享Slurm头仍为旧模式保留c9，获批的新模式提交命令须显式`--nodelist=c5`。
+
+窗口关联不提供native IC返回码/次数、恢复或因果结论；缺失/截断/写入失败不能作为无错误证据。此次不改旧40318判定、恢复预算或授予训练准入。
