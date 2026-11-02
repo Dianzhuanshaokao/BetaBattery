@@ -20,8 +20,19 @@ export OPENBLAS_NUM_THREADS=4
 export MKL_NUM_THREADS=4
 
 python_bin="${BETABATTERY_PYTHON:-/home/zxsun/miniconda3/envs/pp/bin/python}"
+diagnostic_args=()
+output_dir="/data/lab/simulation/BetaBattery/joule_mj1_7d_simulation/${SLURM_JOB_ID}"
+if (($# == 1)) && [[ "$1" == "--rpt-batch-diagnostic" ]]; then
+    diagnostic_args=(--rpt-batch-diagnostic)
+    output_dir="/data/lab/simulation/BetaBattery/joule_mj1_7d_rpt_batch_diagnostic/${SLURM_JOB_ID}"
+elif (($# != 0)); then
+    echo "usage: $0 [--rpt-batch-diagnostic]" >&2
+    exit 2
+fi
+
 "${python_bin}" -u scripts/joule_mj1_7d_simulate.py \
     --config configs/joule_mj1_7d_simulation.json \
-    --output-dir "/data/lab/simulation/BetaBattery/joule_mj1_7d_simulation/${SLURM_JOB_ID}" \
+    --output-dir "${output_dir}" \
     --data-root "${BETABATTERY_DATA_DIR:-data}" \
-    --results-root "${BETABATTERY_RESULTS_DIR:-results}"
+    --results-root "${BETABATTERY_RESULTS_DIR:-results}" \
+    "${diagnostic_args[@]}"

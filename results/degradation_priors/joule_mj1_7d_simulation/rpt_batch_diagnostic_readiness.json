@@ -1,0 +1,164 @@
+{
+  "kind": "candidate5_single_rpt_batch_diagnostic_preparation",
+  "authority": {
+    "path": "configs/joule_mj1_7d_simulation.json",
+    "child": "rpt_batch_diagnostic",
+    "preapproval_contract_sha256": "0fdd1768f04412081e08dac2d36703abfdbe19b6f0e034d07719b69c446197ca",
+    "method_approved": false,
+    "execution_approved": false,
+    "budget_consumed": false,
+    "original_eight_candidate_execution_approved": false,
+    "original_eight_candidate_budget_consumed": true,
+    "original_closed_parent_sha256_after_removing_only_new_child": "9f5a5200ec40aea689488029801ba46ce8b5575338ad7580c347a473e38ddcec"
+  },
+  "scope": {
+    "source_job_id": "40196",
+    "candidate_id": 5,
+    "source_accepted_batch": 8,
+    "target_rpt_cycle": 100,
+    "target_batch": 9,
+    "maximum_rpt_batches": 1,
+    "maximum_rpt_steps": 4,
+    "maximum_full_rpt_protocols": 0,
+    "maximum_m_cycles": 0,
+    "retry_or_replacement": false,
+    "source_checkpoint_only_not_original_candidate_resume": true
+  },
+  "proposed_resource_scope": {
+    "partition": "CPUcompute",
+    "node": "c9",
+    "cpus": 4,
+    "hours": 24,
+    "maximum_allocated_core_hours": 96,
+    "requeue": false,
+    "approval_required": true
+  },
+  "checks": {
+    "checkpoint_code_commit": "95397c5",
+    "syntax_passed": true,
+    "bash_syntax_passed": true,
+    "component_tests": {
+      "checkpoint": 105,
+      "cli": 27,
+      "documentation_layout": 3,
+      "total_grouped_passed": 135
+    },
+    "source_code_hash_entries": 29,
+    "original_source_json_sha_bindings": 5,
+    "state_sha_bound_in_config_and_wrapper_but_native_bytes_not_read_in_preparation": true,
+    "guarded_real_input_preflight": {
+      "contract_sha256": "0fdd1768f04412081e08dac2d36703abfdbe19b6f0e034d07719b69c446197ca",
+      "source_code_entries": 29,
+      "native_state_loaded": false,
+      "actual_11d_hidden_reservoir_identity_matches": true,
+      "target_batch": {
+        "rpt_cycle": 100,
+        "batch_index": 9,
+        "mode_c_rate": 0.5,
+        "kind": "pulse_point",
+        "soc_index": 8,
+        "nominal_soc_target_pct": 60,
+        "reference_id": "cell_1_fresh_first_logged_voltage"
+      },
+      "phases": [
+        "rpt100_0p5c_soc_08_charge_to_reference_voltage",
+        "rpt100_0p5c_soc_08_rest1",
+        "rpt100_0p5c_soc_08_pulse_2c_discharge",
+        "rpt100_0p5c_soc_08_rest2"
+      ],
+      "declared_cutoff_v": 3.900004,
+      "constructor_calls": {
+        "dfn": 0,
+        "casadi_solver": 0,
+        "idaklu_solver": 0
+      },
+      "new_ic_integration_or_training": 0
+    },
+    "real_closed_cli": [
+      {
+        "mode": "original_eight_candidates",
+        "exit_code": 2,
+        "stderr": "ERROR: execution_approved is false; no input, model, or output was accessed",
+        "output_created": false
+      },
+      {
+        "mode": "diagnostic",
+        "exit_code": 2,
+        "stderr": "ERROR: RPT batch diagnostic method approval is required",
+        "output_created": false
+      }
+    ],
+    "execution_order": "Independent method/execution/budget gate; JSON/code and Slurm checks; output health/manifest; fixed inputs and identity; checkpoint SHA/acceptance/cache; candidate construction; solver factory; one batch.",
+    "negative_regressions": [
+      "wrong step phase/order",
+      "incomplete or missing step_results",
+      "audit phase mismatch",
+      "checkpoint rejection before candidate/solver construction",
+      "closed authorization before source path resolution"
+    ],
+    "acceptance_requires_four_canonical_named_steps_and_four_audits": true,
+    "old_budget_reopened": false,
+    "constructor_or_native_state_compatibility_actually_executed": false
+  },
+  "source_changes_since_executed_run": {
+    "changed_original_sources": [
+      "scripts/joule_mj1_7d_simulate.py",
+      "slurm/joule_mj1_7d_simulate.sbatch",
+      "src/degradation/joule_mj1_7d_forward.py",
+      "src/degradation/joule_mj1_checkpoint.py",
+      "src/degradation/joule_mj1_protocol.py"
+    ],
+    "additional_frozen_sources": [
+      "src/degradation/joule_mj1_idaklu_diagnostic.py"
+    ],
+    "other_original_sources_unchanged": 23,
+    "file_sha256": {
+      "tests/test_joule_mj1_7d_simulate.py": "5b11c5c7858a564da427d5fe16bcb6afad0ad2ac7af009a1f428a86577544edf",
+      "tests/test_joule_mj1_checkpoint.py": "43f47d944efce9acc4ff948faef213315cb1f5d07d0f58b2e2ecc0650b3d40b9"
+    }
+  },
+  "local_metadata": {
+    "python_version": "3.11.15",
+    "package_metadata": {
+      "pybamm": "26.4.3",
+      "pybammsolvers": "0.6.0",
+      "cloudpickle": "3.1.2"
+    },
+    "project_results_free_bytes": 22354841567232
+  },
+  "node_preflight_snapshot": {
+    "node": "c9",
+    "partition": "CPUcompute",
+    "state": "MIXED",
+    "cpu_total": 52,
+    "cpu_allocated": 44,
+    "cpu_unallocated_at_observation": 8,
+    "scope": "Read-only scontrol observation during preparation; actual execution retains the job node/resource gate."
+  },
+  "failure_observation": {
+    "backend": "existing public IDAKLU SolverError observer",
+    "maximum_y_entries": 512,
+    "maximum_yp_entries": 512,
+    "sidecar": "idaklu_failure_context.json",
+    "only_after_original_solver_error": true,
+    "extra_equation_or_residual_evaluation": false,
+    "private_native_activation": false,
+    "preserved_original_error_and_traceback": true,
+    "interpretation": "Bounded returned-state evidence; not rejected trial or failure Newton state."
+  },
+  "qualification": {
+    "new_dfn_model_constructions": 0,
+    "new_solver_constructions": 0,
+    "native_checkpoint_deserializations": 0,
+    "new_ic_or_integration": 0,
+    "new_training_or_posterior_execution": 0,
+    "source_matched": false,
+    "full_rpt_protocol_complete": false,
+    "next_m_cycle": null,
+    "rest1_cause_proved": false,
+    "voltage_precision_fix_numerically_verified": false,
+    "parameter_truth_available": false,
+    "verdict_emitted": false
+  },
+  "retention": "Only existing source/test/CLI files, one authority child, and this small report are new/changed. Original candidate data and budget receipt remain untouched; no new simulation directory was created."
+}

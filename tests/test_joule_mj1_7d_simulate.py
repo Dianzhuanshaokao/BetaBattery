@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+from contextlib import nullcontext
+import importlib
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -396,7 +398,648 @@ def test_sbatch_pins_the_approved_cpu_resource_scope_without_running_it():
     assert "#SBATCH --cpus-per-task=4" in script
     assert "#SBATCH --time=24:00:00" in script
     assert "#SBATCH --no-requeue" in script
+    assert '[[ "$1" == "--rpt-batch-diagnostic" ]]' in script
+    assert 'usage: $0 [--rpt-batch-diagnostic]' in script
+    assert '"${diagnostic_args[@]}"' in script
+    assert 'output_dir="/data/lab/simulation/BetaBattery/joule_mj1_7d_simulation/${SLURM_JOB_ID}"' in script
+    assert 'output_dir="/data/lab/simulation/BetaBattery/joule_mj1_7d_rpt_batch_diagnostic/${SLURM_JOB_ID}"' in script
     executable_lines = "\n".join(
         line for line in script.splitlines() if not line.startswith("#SBATCH")
     )
     assert "sbatch" not in executable_lines.lower()
+
+
+def _rpt_batch_diagnostic_contract_with_current_source_hashes():
+    contract = json.loads(Path("configs/joule_mj1_7d_simulation.json").read_text())
+    source_files = set(contract["source_code_sha256"])
+    source_files.add("src/degradation/joule_mj1_idaklu_diagnostic.py")
+    contract["rpt_batch_diagnostic"]["source_code_sha256"] = {
+        relative: module._sha256(module.PROJECT_ROOT / relative)
+        for relative in sorted(source_files)
+    }
+    return contract
+
+
+def test_rpt_batch_diagnostic_rejects_unapproved_method_before_source_or_output(
+    tmp_path, monkeypatch, capsys,
+):
+    output = tmp_path / "rpt-diagnostic"
+    monkeypatch.setattr(
+        module,
+        "preflight_rpt_batch_diagnostic_sources",
+        lambda *_args, **_kwargs: pytest.fail("method gate accessed source artifacts"),
+        raising=False,
+    )
+    monkeypatch.setattr(
+        module,
+        "_prepare_output",
+        lambda *_args, **_kwargs: pytest.fail("method gate accessed output"),
+        raising=False,
+    )
+    for name in ("_project_file", "_read_bound_source_json", "_validate_common_source_contract", "_sha256"):
+        monkeypatch.setattr(
+            module,
+            name,
+            lambda *_args, _name=name, **_kwargs: pytest.fail(
+                f"method gate accessed source helper {_name}"
+            ),
+        )
+
+    status = module.main([
+        "--config", "configs/joule_mj1_7d_simulation.json",
+        "--output-dir", str(output), "--rpt-batch-diagnostic",
+    ])
+
+    assert status == 2
+    assert not output.exists()
+    assert "method approval" in capsys.readouterr().err
+
+
+def test_rpt_batch_diagnostic_fixed_identity_gate_precedes_checkpoint_loader(
+    monkeypatch, tmp_path,
+):
+    contract = json.loads(Path("configs/joule_mj1_7d_simulation.json").read_text())
+    child = contract["rpt_batch_diagnostic"]
+    child.update({
+        "method_approved": True,
+        "execution_approved": True,
+        "authorization": {"source": "synthetic test", "scope": "fake only"},
+        "budget_consumed": False,
+    })
+    config_path = tmp_path / "config.json"
+    config_path.write_text(json.dumps(contract))
+    draw_fields = {
+        "cell_id": 1, "rpt_cycle": 100, "draw_index": 942,
+        "parameter_semantics": "current_RPT_effective_parameters_not_BOL",
+        "parameter_names": [f"p{i}" for i in range(11)], "source_member": "D/D_1.csv",
+        "posterior_sha256": "a" * 64, "observation_sha256": "b" * 64,
+        "training_manifest_sha256": "c" * 64,
+    }
+    expected_identity = {
+        **draw_fields, "physical_values": [1.0] * 11,
+        "mechanistic_state": {"state": 1}, "reservoir_state": {"reservoir": 2},
+        "initial_boundary": {"boundary": 3}, "plating_state_scale_mol_m3": 1e-5,
+        "seven_d_role": "explicit_prior_draw", "seven_d_log10_values": [-1.0] * 7,
+        "positive_current_candidate": True, "material_volume_porosity_candidate": True,
+        "negative_jtot_atol_a_m2": 1e-10, "function_hypotheses": {},
+    }
+    fake_source = {
+        "loaded_contract_inputs": {}, "candidate_identity": expected_identity,
+        "candidate_summary": {"candidate_identity": expected_identity},
+        "candidate": {"role": "explicit_prior_draw", "seven_d_log10": [-1.0] * 7},
+    }
+    monkeypatch.setattr(module, "preflight_rpt_batch_diagnostic_sources", lambda *_: fake_source)
+    monkeypatch.setattr(
+        module, "_build_fixed_inputs",
+        lambda *_args, **_kwargs: {
+            "eleven_d_draw": SimpleNamespace(
+                **{**draw_fields, "physical_values": tuple([2.0] * 11),
+                   "parameter_names": tuple(draw_fields["parameter_names"])},
+            ),
+        },
+    )
+    prepared_output = tmp_path / "new-output" / "50001"
+
+    def prepare(*_args, **_kwargs):
+        prepared_output.mkdir(parents=True)
+        (prepared_output / "README.md").write_text("fake output index\n")
+        return prepared_output, []
+
+    monkeypatch.setattr(module, "_prepare_output", prepare)
+    monkeypatch.setitem(sys.modules, "degradation.joule_mj1_checkpoint", SimpleNamespace(
+        load_coupled_checkpoint=lambda **_kwargs: pytest.fail("identity mismatch loaded checkpoint"),
+    ))
+
+    with pytest.raises(module.ContractError, match="physical values"):
+        module._execute_rpt_batch_diagnostic(
+            contract,
+            config_path=config_path,
+            output_dir=tmp_path / "new-output",
+            data_root=None,
+            results_root=None,
+            environ={
+                "SLURM_JOB_ID": "50001", "SLURM_JOB_PARTITION": "CPUcompute",
+                "SLURM_JOB_NODELIST": "c9", "SLURM_CPUS_PER_TASK": "4",
+                "SLURM_JOB_NUM_NODES": "1",
+            },
+        )
+    assert (prepared_output / "source_manifest.json").is_file()
+
+
+def test_rpt_batch_diagnostic_execution_gate_precedes_source_preflight(
+    tmp_path, monkeypatch, capsys,
+):
+    contract = json.loads(Path("configs/joule_mj1_7d_simulation.json").read_text())
+    contract["rpt_batch_diagnostic"]["method_approved"] = True
+    contract_path = tmp_path / "closed-child.json"
+    contract_path.write_text(json.dumps(contract))
+    output = tmp_path / "new-output"
+    monkeypatch.setattr(
+        module,
+        "preflight_rpt_batch_diagnostic_sources",
+        lambda *_args, **_kwargs: pytest.fail("closed child gate accessed source artifacts"),
+    )
+    monkeypatch.setattr(
+        module,
+        "_prepare_output",
+        lambda *_args, **_kwargs: pytest.fail("closed child gate accessed output"),
+    )
+
+    status = module.main([
+        "--config", str(contract_path), "--output-dir", str(output),
+        "--rpt-batch-diagnostic",
+    ])
+
+    assert status == 2
+    assert not output.exists()
+    assert "execution_approved" in capsys.readouterr().err
+
+
+def test_rpt_batch_diagnostic_persists_manifest_and_loads_checkpoint_before_candidate_builder(
+    monkeypatch, tmp_path, capsys,
+):
+    contract = json.loads(Path("configs/joule_mj1_7d_simulation.json").read_text())
+    child = contract["rpt_batch_diagnostic"]
+    child.update({
+        "method_approved": True,
+        "execution_approved": True,
+        "authorization": {"source": "synthetic test", "scope": "fake checkpoint gate"},
+        "budget_consumed": False,
+    })
+    config_path = tmp_path / "config.json"
+    config_path.write_text(json.dumps(contract))
+    output = tmp_path / "50002"
+    events = []
+    source = {
+        "loaded_contract_inputs": {},
+        "source": {
+            "job_manifest": "results/degradation_priors/joule_mj1_7d_simulation/40196/source_manifest.json",
+                "checkpoint_record": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_05/rpt100_batch_08.json",
+                "checkpoint_state": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_05/rpt100_batch_08_state.pkl",
+                "checkpoint_record_sha256": "a" * 64,
+                "job_manifest_sha256": "b" * 64,
+                "checkpoint_state_sha256": "c" * 64,
+                "case_name": "rpt100_batch_08",
+                "accepted_batch_index": 8,
+        },
+        "candidate": {"role": "explicit_prior_draw", "seven_d_log10": [-1.0] * 7},
+    }
+    monkeypatch.setattr(
+        module, "preflight_rpt_batch_diagnostic_sources",
+        lambda *_args: events.append("json_preflight") or source,
+    )
+
+    def prepare(*_args, **_kwargs):
+        events.append("prepare_output")
+        output.mkdir()
+        return output, []
+
+    monkeypatch.setattr(module, "_prepare_output", prepare)
+    original_manifest_writer = module._write_source_manifest
+
+    def write_manifest(*args, **kwargs):
+        original_manifest_writer(*args, **kwargs)
+        events.append("source_manifest")
+
+    monkeypatch.setattr(module, "_write_source_manifest", write_manifest)
+    monkeypatch.setattr(
+        module, "_build_fixed_inputs",
+        lambda *_args, **_kwargs: events.append("fixed_inputs") or {
+            "amount_tolerance_mol": 2e-9,
+            "eleven_d_draw": object(), "mechanistic_state": object(),
+            "reservoir_state": object(), "plating_state_scale_mol_m3": 1e-5,
+            "function_overrides": {},
+        },
+    )
+    monkeypatch.setattr(
+        module, "_require_rpt_batch_diagnostic_fixed_identity",
+        lambda *_args: events.append("typed_identity"),
+    )
+
+    def reject_checkpoint(**_kwargs):
+        events.append("checkpoint")
+        assert (output / "source_manifest.json").is_file()
+        raise module.ContractError("fake checkpoint rejected")
+
+    monkeypatch.setitem(sys.modules, "degradation.joule_mj1_checkpoint", SimpleNamespace(
+        load_coupled_checkpoint=reject_checkpoint,
+    ))
+    monkeypatch.setitem(sys.modules, "degradation.joule_mj1_7d_fixed_parameters", SimpleNamespace(
+        build_joule_mj1_7d_fixed_parameter_candidate=lambda **_kwargs: events.append("candidate_builder") or SimpleNamespace(
+            parameter_keys_complete_for_audited_dfn=True, draw_index=942,
+            seven_d_role="explicit_prior_draw", seven_d_log10_values=[-1.0] * 7,
+        ),
+    ))
+    monkeypatch.setattr(
+        module, "_attach_solver_factory",
+        lambda *_args, **_kwargs: events.append("solver_factory"),
+    )
+
+    with pytest.raises(module.ContractError, match="fake checkpoint rejected"):
+        module._execute_rpt_batch_diagnostic(
+            contract,
+            config_path=config_path,
+            output_dir=output,
+            data_root=None,
+            results_root=None,
+            environ={
+                "SLURM_JOB_ID": "50002", "SLURM_JOB_PARTITION": "CPUcompute",
+                "SLURM_JOB_NODELIST": "c9", "SLURM_CPUS_PER_TASK": "4",
+                "SLURM_JOB_NUM_NODES": "1",
+            },
+        )
+
+    assert events == [
+        "json_preflight", "prepare_output", "source_manifest",
+        "fixed_inputs", "typed_identity", "checkpoint",
+    ]
+    assert (output / "source_manifest.json").is_file()
+    assert "Traceback" in capsys.readouterr().err
+
+
+def test_rpt_batch_diagnostic_source_preflight_is_json_only_and_does_not_require_approval(
+    monkeypatch,
+):
+    contract = _rpt_batch_diagnostic_contract_with_current_source_hashes()
+    assert contract["execution_approved"] is False
+    assert contract["budget_consumed"] is True
+    assert contract["rpt_batch_diagnostic"]["method_approved"] is False
+    contract["rpt_batch_diagnostic"]["consumed_execution"] = {"receipt": "future-closeout"}
+    read_bytes = Path.read_bytes
+
+    def reject_pickle_bytes(path):
+        if path.suffix == ".pkl":
+            pytest.fail("source preflight must not read state/pickle bytes")
+        return read_bytes(path)
+
+    monkeypatch.setattr(Path, "read_bytes", reject_pickle_bytes)
+
+    source = module.preflight_rpt_batch_diagnostic_sources(contract)
+
+    assert source["candidate"]["candidate_id"] == 5
+    assert source["candidate"]["seven_d_log10"] == contract["candidate_design"]["candidates"][5]["seven_d_log10"]
+    assert source["candidate_identity"]["draw_index"] == 942
+    assert source["checkpoint_record"]["record"]["batch"]["batch_index"] == 8
+    assert source["checkpoint_native_state_loaded"] is False
+    assert "native_state" not in source
+
+
+def _fake_rpt_batch_diagnostic_case(
+    monkeypatch, tmp_path, *, accepted, audit_matches=True, failure_context=False,
+    acceptance_mutation=None,
+):
+    importlib.import_module("degradation.joule_mj1_rpt")
+    target = {
+        "rpt_cycle": 100, "batch_index": 9, "mode_c_rate": 0.5,
+        "soc_index": 8, "nominal_soc_target_pct": 60.0, "step_count": 4,
+        "declared_cc_cutoff_voltage_v": 3.900004,
+    }
+    batch = {
+        "rpt_cycle": 100, "batch_index": 9, "mode_c_rate": 0.5,
+        "kind": "pulse_point", "soc_index": 8, "nominal_soc_target_pct": 60.0,
+        "reference_id": "cell_1_fresh_first_logged_voltage",
+        "steps": [
+            {"phase": "charge", "until_voltage_v": 3.900004},
+            {"phase": "rest1"}, {"phase": "pulse"}, {"phase": "rest2"},
+        ],
+    }
+    batches = [dict(batch, batch_index=index) for index in range(10)]
+    monkeypatch.setitem(sys.modules, "degradation.joule_mj1_protocol", SimpleNamespace(
+        nominal_rpt_batch_plan=lambda *_args, **_kwargs: {"batches": batches},
+    ))
+    monkeypatch.setitem(sys.modules, "degradation.joule_mj1_spatial_average", SimpleNamespace(
+        corrected_spatial_averages=nullcontext,
+    ))
+
+    state = object()
+    continuation = SimpleNamespace(last_state=state)
+    provenance = {
+        "batch_index": 9, "mode_c_rate": 0.5, "kind": "pulse_point",
+        "reference_id": batch["reference_id"],
+        "material_volume_porosity_candidate": True,
+        "full_rpt_protocol_complete": False, "next_m_cycle": None,
+    }
+    coupled_status = "completed" if accepted else "cycle_solver_failed"
+    forward = {
+        "status": "completed" if accepted else "failed",
+        "cell_id": 1, "cycle_number": 100, "phase": "rpt_protocol_batch",
+        "protocol_code": "DMMMM", "completed_event_count": 4 if accepted else 1,
+        "all_named_events_completed": accepted,
+        "step_results": [
+            {"phase": step["phase"], "event_completed": True}
+            for step in batch["steps"]
+        ] if accepted else [],
+        "material_volume_porosity_candidate": True,
+        "continuation_state_provenance": provenance if accepted else None,
+        "continuation_solution": continuation if accepted else None,
+        "failure_traceback": None if accepted else "original full solver traceback",
+        "solver_error_event": None,
+    }
+    if not accepted:
+        forward["solver_error_event"] = {
+            "event": "pybamm_experiment_solver_error",
+            "exception_type": "SolverError",
+            "exception_message": "fake REST1 failure",
+            "traceback": "original full solver traceback",
+        }
+        if failure_context:
+            count = (
+                failure_context
+                if isinstance(failure_context, int) and not isinstance(failure_context, bool)
+                else 2
+            )
+            forward["solver_error_event"]["idaklu_failure_context"] = {
+                "schema": "joule_mj1_idaklu_failure_context.v1",
+                "status": "captured",
+                "raw_solution": {
+                    "y": {"last_state": {"raw_scaled_values": list(range(1, count + 1))}},
+                    "yp": {"last_state": {"raw_scaled_values": list(range(3, count + 3))}},
+                },
+            }
+    record = {
+        "status": coupled_status, "accepted_for_continuation": accepted,
+        "full_rpt_protocol_complete": False,
+        "boundary_update": {"accepted": accepted},
+        "dryout_observables": {"physical_state_valid": accepted},
+        "whole_cell_lithium_balance_residual_mol": 0.0,
+        "batch": batch, "forward": forward,
+    }
+    runner_calls = []
+
+    class FakeRunner:
+        def __init__(self, **kwargs):
+            runner_calls.append(kwargs)
+            self.negative_jtot_atol_audit = [
+                {
+                    "state_count": 180, "rhs_count": 152, "alg_count": 28,
+                    "state_indices": [152, 153, 154, 155, 156],
+                    "unchanged_count": 175,
+                    "negative_jtot_atol_a_m2": 1e-10, "base_atol": 1e-12,
+                    "scale": 1.0, "reference": 0.0,
+                    "run_key": f"batch9_step_{index}", "model_identity": index + 1,
+                    "variable_name": "Negative electrode interfacial current density [A.m-2]",
+                    "variable_aliases": ["Negative electrode interfacial current density [A.m-2]"],
+                    "initial_source": "model.atol",
+                    "negative_jtot_atol_allow_cv": True,
+                    "applied_before_solver_setup": True,
+                    "phase": step["phase"], "step_index": index,
+                    "model_atol_values_at_state_indices": [1e-10] * 5,
+                    "cv_current_state_indices": [], "cv_current_atol_values": [],
+                    "cv_current_variable_aliases": [],
+                }
+                for index, step in enumerate(batch["steps"])
+            ]
+            if not audit_matches:
+                self.negative_jtot_atol_audit[0]["negative_jtot_atol_a_m2"] = 2e-10
+            if acceptance_mutation == "audit_phase":
+                self.negative_jtot_atol_audit[1]["phase"] = "wrong_phase"
+
+        def run_coupled_rpt_batch(self, **kwargs):
+            progress = runner_calls[-1]["progress_callback"]
+            step_count = 4 if accepted else 2
+            for index in range(step_count):
+                progress({
+                    "event": "solver_step_started", "forward_cycle_number": 100,
+                    "step_index": index, "phase": f"step_{index}",
+                })
+            return {**record, "forward": forward, "batch": batch}
+
+    if accepted:
+        if acceptance_mutation == "wrong_phase":
+            forward["step_results"][0]["phase"] = "wrong_phase"
+        elif acceptance_mutation == "wrong_order":
+            forward["step_results"].reverse()
+        elif acceptance_mutation == "incomplete":
+            forward["step_results"][2]["event_completed"] = False
+        elif acceptance_mutation == "missing_steps":
+            forward["step_results"].pop()
+
+    monkeypatch.setitem(sys.modules, "degradation.joule_mj1_wetted_domain_forward", SimpleNamespace(
+        JouleMj1WettedDomainForward=FakeRunner,
+    ))
+    saved = []
+    monkeypatch.setattr(
+        module, "_persist_accepted_step",
+        lambda directory, event, saved_state: saved.append((directory, event, saved_state))
+        or {"kind": "accepted_rpt100_batch", "record": "rpt100_batch_09.json"},
+    )
+
+    fixed_inputs = {
+        "reference": {"reference_id": batch["reference_id"]},
+        "solver_factory": lambda: "fake solver",
+        "amount_tolerance_mol": 2e-9, "volume_tolerance_m3": 1e-11,
+        "max_step_duration": "48 hours", "var_pts": {"x_n": 5},
+        "ec_partial_molar_volume_m3_mol": 6.667e-5,
+    }
+    source = {
+        "source": {"job_manifest": "results/degradation_priors/joule_mj1_7d_simulation/40196/source_manifest.json"},
+        "source_execution_snapshot": {
+            "job_id": "40196", "config_sha256": "a" * 64,
+            "candidate_count": 8, "source_code_sha256": {},
+        },
+        "candidate": {"role": "explicit_prior_draw", "seven_d_log10": [-1.0] * 7},
+        "checkpoint_accepted_record": {"batch": {"reference_id": batch["reference_id"]}},
+    }
+    checkpoint = SimpleNamespace(
+        handoff=object(), native_state=object(), boundary=object(),
+        mechanical_lam_increment_mol=0.0, provenance={"material_volume_porosity_candidate": True},
+        source_metadata={"source_summary_sha256": "a" * 64},
+        native_state_position="saved_native_before_boundary_remap",
+        state_handoff_cache={"x": np.asarray([1.0])},
+        record={"state_handoff_cache": {"state_variable_count": 1}},
+    )
+    contract = {"rpt_batch_diagnostic": {"target": target}}
+    output = tmp_path / "output"
+    output.mkdir()
+    candidate = SimpleNamespace(parameter_values=object(), seven_d_log10_values=[-1.0] * 7)
+    return (contract, source, fixed_inputs, candidate, checkpoint, output,
+            runner_calls, saved, batch)
+
+
+def test_rpt_batch_diagnostic_fake_acceptance_uses_one_checkpoint_batch_and_audit_gate(
+    monkeypatch, tmp_path,
+):
+    values = _fake_rpt_batch_diagnostic_case(monkeypatch, tmp_path, accepted=True)
+    contract, source, fixed_inputs, candidate, checkpoint, output, calls, saved, batch = values
+
+    result = module._run_rpt_batch_diagnostic_batch(
+        contract=contract, source=source, fixed_inputs=fixed_inputs,
+        parameter_candidate=candidate, checkpoint=checkpoint, output_dir=output,
+    )
+
+    assert len(calls) == 1
+    kwargs = calls[0]
+    assert kwargs["capture_idaklu_failure_context"] is True
+    assert kwargs["positive_current_candidate"] is True
+    assert kwargs["material_volume_porosity_candidate"] is True
+    assert kwargs["negative_jtot_atol_a_m2"] == 1e-10
+    assert kwargs["negative_jtot_atol_allow_cv"] is True
+    assert len(saved) == 1
+    assert saved[0][1]["kind"] == "rpt_batch"
+    assert saved[0][1]["record"]["batch"] == batch
+    assert result["status"] == "completed_single_rpt_batch"
+    assert result["rpt_batch_attempts"] == 1
+    assert result["rpt_step_attempts"] == 4
+    assert result["accepted_rpt_batch_count"] == 1
+    assert result["full_rpt_protocol_complete"] is False
+    assert result["next_m_cycle"] is None
+    assert result["source_matched"] is False
+
+
+def test_rpt_batch_diagnostic_jtot_audit_failure_never_writes_an_accepted_state(
+    monkeypatch, tmp_path,
+):
+    values = _fake_rpt_batch_diagnostic_case(
+        monkeypatch, tmp_path, accepted=True, audit_matches=False,
+    )
+    contract, source, fixed_inputs, candidate, checkpoint, output, _calls, saved, _batch = values
+
+    result = module._run_rpt_batch_diagnostic_batch(
+        contract=contract, source=source, fixed_inputs=fixed_inputs,
+        parameter_candidate=candidate, checkpoint=checkpoint, output_dir=output,
+    )
+
+    assert saved == []
+    assert result["status"] == "rpt_jtot_atol_or_acceptance_gate_rejected"
+    assert result["accepted_rpt_batch_count"] == 0
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    ["wrong_phase", "wrong_order", "incomplete", "missing_steps", "audit_phase"],
+)
+def test_rpt_batch_diagnostic_rejects_step_or_audit_identity_mismatch(
+    mutation, monkeypatch, tmp_path,
+):
+    values = _fake_rpt_batch_diagnostic_case(
+        monkeypatch, tmp_path, accepted=True, acceptance_mutation=mutation,
+    )
+    contract, source, fixed_inputs, candidate, checkpoint, output, _calls, saved, _batch = values
+
+    result = module._run_rpt_batch_diagnostic_batch(
+        contract=contract, source=source, fixed_inputs=fixed_inputs,
+        parameter_candidate=candidate, checkpoint=checkpoint, output_dir=output,
+    )
+
+    assert saved == []
+    assert result["accepted_rpt_batch_count"] == 0
+    assert result["status"] == "rpt_jtot_atol_or_acceptance_gate_rejected"
+
+
+def test_rpt_batch_diagnostic_failure_sidecar_keeps_bounded_idaklu_context_and_traceback(
+    monkeypatch, tmp_path,
+):
+    values = _fake_rpt_batch_diagnostic_case(
+        monkeypatch, tmp_path, accepted=False, failure_context=True,
+    )
+    contract, source, fixed_inputs, candidate, checkpoint, output, _calls, saved, _batch = values
+
+    result = module._run_rpt_batch_diagnostic_batch(
+        contract=contract, source=source, fixed_inputs=fixed_inputs,
+        parameter_candidate=candidate, checkpoint=checkpoint, output_dir=output,
+    )
+
+    sidecar = json.loads((output / "idaklu_failure_context.json").read_text())
+    assert result["status"] == "cycle_solver_failed"
+    assert result["failure_traceback"] == "original full solver traceback"
+    assert result["rpt_step_attempts"] == 2
+    assert result["accepted_rpt_batch_count"] == 0
+    assert saved == []
+    assert sidecar["raw_solution"]["y"]["last_state"]["raw_scaled_values"] == [1.0, 2.0]
+    assert sidecar["raw_solution"]["yp"]["last_state"]["raw_scaled_values"] == [3.0, 4.0]
+    assert result["failure_context_sidecar"]["sha256"] == module._sha256(
+        output / "idaklu_failure_context.json"
+    )
+
+
+def test_rpt_batch_diagnostic_refuses_to_persist_oversized_observer_context(
+    monkeypatch, tmp_path,
+):
+    values = _fake_rpt_batch_diagnostic_case(
+        monkeypatch, tmp_path, accepted=False, failure_context=513,
+    )
+    contract, source, fixed_inputs, candidate, checkpoint, output, _calls, saved, _batch = values
+
+    result = module._run_rpt_batch_diagnostic_batch(
+        contract=contract, source=source, fixed_inputs=fixed_inputs,
+        parameter_candidate=candidate, checkpoint=checkpoint, output_dir=output,
+    )
+
+    assert result["status"] == "cycle_solver_failed"
+    assert result["failure_traceback"] == "original full solver traceback"
+    assert result["failure_context_sidecar"] is None
+    assert "512-entry bound" in result["failure_context_sidecar_error"]
+    assert not (output / "idaklu_failure_context.json").exists()
+    assert saved == []
+
+
+def test_rpt_batch_diagnostic_sidecar_storage_error_reports_original_solver_trace(
+    monkeypatch, tmp_path, capsys,
+):
+    values = _fake_rpt_batch_diagnostic_case(
+        monkeypatch, tmp_path, accepted=False, failure_context=True,
+    )
+    contract, source, fixed_inputs, candidate, checkpoint, output, _calls, _saved, _batch = values
+    original_writer = module._write_json_atomic
+
+    def fail_context(path, payload):
+        if path.name == "idaklu_failure_context.json":
+            raise OSError("fake context disk error")
+        return original_writer(path, payload)
+
+    monkeypatch.setattr(module, "_write_json_atomic", fail_context)
+
+    with pytest.raises(module.StorageFailure, match="bounded IDAKLU failure context"):
+        module._run_rpt_batch_diagnostic_batch(
+            contract=contract, source=source, fixed_inputs=fixed_inputs,
+            parameter_candidate=candidate, checkpoint=checkpoint, output_dir=output,
+        )
+
+    stderr = capsys.readouterr().err
+    assert "Original SolverError before IDAKLU context sidecar storage failure" in stderr
+    assert "fake REST1 failure" in stderr
+    assert "original full solver traceback" in stderr
+
+
+def test_rpt_batch_diagnostic_fixed_identity_compares_typed_eleven_d_values():
+    draw_fields = {
+        "cell_id": 1, "rpt_cycle": 100, "draw_index": 942,
+        "parameter_semantics": "current_RPT_effective_parameters_not_BOL",
+        "parameter_names": [f"p{i}" for i in range(11)], "source_member": "D/D_1.csv",
+        "posterior_sha256": "a" * 64, "observation_sha256": "b" * 64,
+        "training_manifest_sha256": "c" * 64,
+    }
+    physical = [float(index) for index in range(11)]
+    identity = {
+        **draw_fields, "physical_values": physical,
+        "mechanistic_state": {"state": 1}, "reservoir_state": {"reservoir": 2},
+        "initial_boundary": {"boundary": 3}, "plating_state_scale_mol_m3": 1e-5,
+        "seven_d_role": "explicit_prior_draw", "seven_d_log10_values": [-1.0] * 7,
+        "positive_current_candidate": True, "material_volume_porosity_candidate": True,
+        "negative_jtot_atol_a_m2": 1e-10, "function_hypotheses": {"Negative electrode volume change": {
+            "source_reference": "source", "status": "hypothesis", "rationale": "fixed",
+        }},
+    }
+    draw = SimpleNamespace(**{**draw_fields, "physical_values": tuple(physical),
+                              "parameter_names": tuple(draw_fields["parameter_names"])})
+    functions = {"Negative electrode volume change": SimpleNamespace(
+        source_reference="source", status="hypothesis", rationale="fixed",
+    )}
+    source = {
+        "candidate_identity": identity,
+        "candidate_summary": {"candidate_identity": identity},
+        "candidate": {"role": "explicit_prior_draw", "seven_d_log10": [-1.0] * 7},
+    }
+    fixed = {
+        "eleven_d_draw": draw, "mechanistic_state": {"state": 1},
+        "reservoir_state": {"reservoir": 2}, "initial_boundary": {"boundary": 3},
+        "plating_state_scale_mol_m3": 1e-5, "function_overrides": functions,
+    }
+
+    module._require_rpt_batch_diagnostic_fixed_identity(fixed, source)
+    fixed["eleven_d_draw"] = SimpleNamespace(**{
+        **draw_fields, "physical_values": tuple([*physical[:-1], 10.5]),
+        "parameter_names": tuple(draw_fields["parameter_names"]),
+    })
+    with pytest.raises(module.ContractError, match="physical values"):
+        module._require_rpt_batch_diagnostic_fixed_identity(fixed, source)

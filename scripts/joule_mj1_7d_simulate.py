@@ -54,6 +54,13 @@ _REQUIRED_SOURCE_CODE = frozenset({
     "src/degradation/li2025_7d_parameters.py",
     "configs/cell_specs/lg_mj1_spec.py",
 })
+_RPT_BATCH_DIAGNOSTIC_SOURCE_CODE = frozenset(_REQUIRED_SOURCE_CODE | {
+    "src/degradation/joule_mj1_checkpoint.py",
+    "src/degradation/joule_mj1_dryout_observables.py",
+    "src/degradation/joule_mj1_pulse_diagnostic.py",
+    "src/degradation/joule_mj1_wetting.py",
+    "src/degradation/joule_mj1_idaklu_diagnostic.py",
+})
 _DROP_DIAGNOSTIC = object()
 _DIAGNOSTIC_KEY_PARTS = (
     "status", "reason", "traceback", "exception", "reject", "accept",
@@ -233,7 +240,7 @@ def _validate_scope(contract: Mapping[str, Any]) -> None:
 
 
 def _validate_global_contract(contract: Mapping[str, Any]) -> dict[str, Any]:
-    """Check all repository JSON/hash gates before fixed data or model access."""
+    """Check the original eight-candidate execution gate before input access."""
     if contract.get("purpose") != PURPOSE:
         raise ContractError(f"config purpose must be {PURPOSE}")
     if contract.get("method_approved") is not True:
@@ -244,6 +251,21 @@ def _validate_global_contract(contract: Mapping[str, Any]) -> dict[str, Any]:
         raise ContractError("this fixed pilot budget is already consumed or its state is ambiguous")
     if not isinstance(contract.get("authorization"), dict):
         raise ContractError("execution authorization record is required")
+    return _validate_common_source_contract(
+        contract,
+        source_code_sha256=contract.get("source_code_sha256"),
+        required_source_code=_REQUIRED_SOURCE_CODE,
+    )
+
+
+def _validate_common_source_contract(
+    contract: Mapping[str, Any],
+    *,
+    source_code_sha256: Any,
+    required_source_code: frozenset[str],
+    exact_source_code: bool = False,
+) -> dict[str, Any]:
+    """Validate the fixed scientific inputs independently of a job budget."""
     _validate_scope(contract)
 
     fixed = contract.get("fixed_condition_source")
@@ -343,15 +365,17 @@ def _validate_global_contract(contract: Mapping[str, Any]) -> dict[str, Any]:
         raise ContractError("base candidate state or transfer scale differs from the registered source")
     candidates = _validate_candidate_design(contract, loaded["prior_config"])
 
-    code_hashes = contract.get("source_code_sha256")
+    code_hashes = source_code_sha256
     if not isinstance(code_hashes, dict) or not code_hashes:
         raise ContractError("source_code_sha256 must be populated before numerical execution")
-    missing_code = _REQUIRED_SOURCE_CODE - set(code_hashes)
+    missing_code = required_source_code - set(code_hashes)
     if missing_code:
         raise ContractError(
             "source_code_sha256 omits required executable/model sources: "
             + ", ".join(sorted(missing_code))
         )
+    if exact_source_code and set(code_hashes) != required_source_code:
+        raise ContractError("source_code_sha256 differs from the diagnostic runtime source set")
     for relative, expected_hash in code_hashes.items():
         path = _project_file(relative, "source code")
         if not isinstance(expected_hash, str) or len(expected_hash) != 64 or _sha256(path) != expected_hash:
@@ -364,6 +388,407 @@ def _validate_global_contract(contract: Mapping[str, Any]) -> dict[str, Any]:
         candidates=candidates,
     )
     return loaded
+
+
+def _rpt_batch_diagnostic_block(contract: Mapping[str, Any]) -> Mapping[str, Any]:
+    """Validate the child authority schema without consuming its authorization."""
+    if contract.get("purpose") != PURPOSE or contract.get("method_approved") is not True:
+        raise ContractError("candidate simulation source contract identity differs")
+    if (contract.get("execution_approved") is not False
+            or contract.get("budget_consumed") is not True):
+        raise ContractError("the original eight-candidate budget must remain closed")
+    block = contract.get("rpt_batch_diagnostic")
+    expected_fields = {
+        "purpose", "development_authorized", "development_authorization",
+        "method_approved", "execution_approved", "authorization", "budget_consumed",
+        "source", "target", "scope", "resource_scope", "method", "qualification",
+        "source_code_sha256", "failure_context",
+    }
+    if (not isinstance(block, Mapping)
+            or set(block) not in (expected_fields, expected_fields | {"consumed_execution"})):
+        raise ContractError("rpt_batch_diagnostic contract fields differ from the registered schema")
+    if (block.get("purpose") != "cell_1_candidate_rpt_batch_diagnostic"
+            or block.get("development_authorized") is not True
+            or not isinstance(block.get("development_authorization"), str)
+            or not block["development_authorization"].strip()):
+        raise ContractError("RPT batch diagnostic development scope is missing")
+    for key in ("method_approved", "execution_approved", "budget_consumed"):
+        if type(block.get(key)) is not bool:
+            raise ContractError(f"RPT batch diagnostic {key} must be boolean")
+    authorization = block.get("authorization")
+    if authorization is not None and (
+        not isinstance(authorization, Mapping)
+        or not isinstance(authorization.get("source"), str)
+        or not authorization["source"].strip()
+        or not isinstance(authorization.get("scope"), str)
+        or not authorization["scope"].strip()
+    ):
+        raise ContractError("RPT batch diagnostic authorization record is invalid")
+
+    source = block.get("source")
+    expected_source_identity = {
+        "job_id": "40196",
+        "candidate_id": 5,
+        "case_name": "rpt100_batch_08",
+        "rpt_cycle": 100,
+        "accepted_batch_index": 8,
+        "execution_config_sha256": "fe125a19680f0eaa58081e5a1179c00fab27d79fa8fd252329f566155a2eac69",
+    }
+    source_artifacts = (
+        "job_summary", "job_manifest", "candidate_summary", "candidate_claim",
+        "checkpoint_record", "checkpoint_state",
+    )
+    expected_source_fields = set(expected_source_identity) | {
+        field for key in source_artifacts for field in (key, f"{key}_sha256")
+    }
+    if (not isinstance(source, Mapping) or set(source) != expected_source_fields
+            or any(not _strict_json_equal(source.get(key), value)
+                   for key, value in expected_source_identity.items())):
+        raise ContractError("RPT batch diagnostic source identity differs from candidate5 batch8")
+    for key in source_artifacts:
+        path = source[key]
+        if (not isinstance(path, str) or not path or "\x00" in path
+                or "\\" in path or Path(path).is_absolute()
+                or Path(path).as_posix() != path or ".." in Path(path).parts):
+            raise ContractError(f"RPT batch diagnostic {key} must be a lexical project-relative path")
+        digest = source[f"{key}_sha256"]
+        if not isinstance(digest, str) or len(digest) != 64 or any(
+            character not in "0123456789abcdef" for character in digest
+        ):
+            raise ContractError(f"RPT batch diagnostic {key} SHA-256 is invalid")
+    if Path(source["checkpoint_state"]).suffix != ".pkl":
+        raise ContractError("RPT batch diagnostic checkpoint state must be the registered pickle artifact")
+
+    target = block.get("target")
+    expected_target = {
+        "rpt_cycle": 100, "batch_index": 9, "mode_c_rate": 0.5,
+        "soc_index": 8, "nominal_soc_target_pct": 60.0, "step_count": 4,
+        "declared_cc_cutoff_voltage_v": 3.900004,
+    }
+    if not isinstance(target, Mapping) or not _strict_json_equal(target, expected_target):
+        raise ContractError("RPT batch diagnostic target differs from registered batch9")
+
+    scope = block.get("scope")
+    expected_scope = {
+        "maximum_rpt_protocol_attempts": 0, "maximum_rpt_batch_attempts": 1,
+        "maximum_rpt_step_attempts": 4, "maximum_m_cycle_attempts": 0,
+        "retry_failed_batches": False, "replace_failed_candidates": False,
+        "stop_on_first_failure": True, "posterior_training_authorized": False,
+        "resume_original_candidate": False,
+    }
+    if not isinstance(scope, Mapping) or not _strict_json_equal(scope, expected_scope):
+        raise ContractError("RPT batch diagnostic scope is not the single four-step batch")
+
+    resource_scope = block.get("resource_scope")
+    expected_resources = {
+        "partition": "CPUcompute", "node": "c9", "cpus_per_task": 4,
+        "time_limit": "24:00:00", "requeue": False,
+    }
+    if not isinstance(resource_scope, Mapping) or not _strict_json_equal(
+        resource_scope, expected_resources,
+    ):
+        raise ContractError("RPT batch diagnostic resource scope differs")
+
+    qualification = block.get("qualification")
+    expected_qualification = {
+        "source_matched": False, "full_rpt_protocol_complete": False,
+        "next_m_cycle": None, "failure_cause_proved": False,
+        "precision_equivalence_claimed": False,
+    }
+    if not isinstance(qualification, Mapping) or not _strict_json_equal(
+        qualification, expected_qualification,
+    ):
+        raise ContractError("RPT batch diagnostic qualification flags differ")
+
+    failure_context = block.get("failure_context")
+    expected_failure_context = {
+        "capture_idaklu_failure_context": True,
+        "maximum_y_entries": 512,
+        "maximum_yp_entries": 512,
+        "observe_only_after_original_solver_error": True,
+        "extra_equation_or_residual_evaluation": False,
+        "private_native_activation": False,
+        "interpretation": (
+            "Existing public-IDAKLU bounded returned-state observer only; not the rejected trial or failure Newton state."
+        ),
+    }
+    if not isinstance(failure_context, Mapping) or not _strict_json_equal(
+        failure_context, expected_failure_context,
+    ):
+        raise ContractError("RPT batch diagnostic failure observer contract differs")
+    code_hashes = block.get("source_code_sha256")
+    if not isinstance(code_hashes, dict):
+        raise ContractError("RPT batch diagnostic source_code_sha256 must be an object")
+    return block
+
+
+def _rpt_batch_diagnostic_execution_gate(contract: Mapping[str, Any]) -> Mapping[str, Any]:
+    """Check the independent child authorization before source, state, or output access."""
+    block = _rpt_batch_diagnostic_block(contract)
+    if block.get("development_authorized") is not True:
+        raise ContractError("RPT batch diagnostic code development is not authorized")
+    if block.get("method_approved") is not True:
+        raise ContractError("RPT batch diagnostic method approval is required")
+    if block.get("execution_approved") is not True:
+        raise ContractError("RPT batch diagnostic execution_approved requires numerical authorization")
+    if block.get("budget_consumed") is not False:
+        raise ContractError("RPT batch diagnostic budget is already consumed or ambiguous")
+    authorization = block.get("authorization")
+    if (not isinstance(authorization, Mapping)
+            or not isinstance(authorization.get("source"), str)
+            or not authorization["source"].strip()
+            or not isinstance(authorization.get("scope"), str)
+            or not authorization["scope"].strip()):
+        raise ContractError("RPT batch diagnostic execution authorization record is required")
+    return block
+
+
+def _read_bound_source_json(source: Mapping[str, Any], key: str) -> dict[str, Any]:
+    path = _project_file(source[key], key)
+    digest = source[f"{key}_sha256"]
+    if not isinstance(digest, str) or len(digest) != 64 or _sha256(path) != digest:
+        raise ContractError(f"RPT batch diagnostic {key} SHA-256 mismatch")
+    value = _read_json(path, key)
+    if not isinstance(value, dict):
+        raise ContractError(f"RPT batch diagnostic {key} must be a JSON object")
+    return value
+
+
+def preflight_rpt_batch_diagnostic_sources(
+    contract: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Read and validate source JSON/code hashes only; never read native state bytes.
+
+    This helper intentionally ignores the diagnostic method/execution authorization
+    bits so the root can validate its JSON/SHA bindings before deciding whether
+    to authorize a numerical attempt. The CLI execution branch gates first.
+    """
+    if contract is None:
+        value = _read_json(PROJECT_ROOT / "configs/joule_mj1_7d_simulation.json", "simulation config")
+        if not isinstance(value, Mapping):
+            raise ContractError("simulation config must be an object")
+        contract = value
+    block = _rpt_batch_diagnostic_block(contract)
+    if contract.get("execution_approved") is not False or contract.get("budget_consumed") is not True:
+        raise ContractError("the original eight-candidate execution authority must remain closed")
+    if not isinstance(block.get("method"), str) or not block["method"].strip():
+        raise ContractError("RPT batch diagnostic method description is missing")
+    loaded = _validate_common_source_contract(
+        contract,
+        source_code_sha256=block["source_code_sha256"],
+        required_source_code=_RPT_BATCH_DIAGNOSTIC_SOURCE_CODE,
+        exact_source_code=True,
+    )
+    source = block["source"]
+    job_summary = _read_bound_source_json(source, "job_summary")
+    job_manifest = _read_bound_source_json(source, "job_manifest")
+    candidate_summary = _read_bound_source_json(source, "candidate_summary")
+    candidate_claim = _read_bound_source_json(source, "candidate_claim")
+    checkpoint_wrapper = _read_bound_source_json(source, "checkpoint_record")
+
+    if (job_summary.get("job_id") != source["job_id"]
+            or job_summary.get("purpose") != PURPOSE
+            or job_summary.get("status") != "completed_with_candidate_failures"
+            or job_summary.get("config_sha256") != source["execution_config_sha256"]
+            or job_summary.get("terminal_candidate_count") != 8
+            or 5 not in job_summary.get("failed_candidate_ids", [])):
+        raise ContractError("candidate5 job summary identity or terminal status differs")
+    source_snapshot = job_manifest.get("contract_snapshot")
+    source_snapshot_code = (
+        source_snapshot.get("source_code_sha256")
+        if isinstance(source_snapshot, Mapping) else None
+    )
+    source_snapshot_candidates = (
+        source_snapshot.get("candidate_design", {}).get("candidates")
+        if isinstance(source_snapshot, Mapping)
+        and isinstance(source_snapshot.get("candidate_design"), Mapping) else None
+    )
+    source_snapshot_candidate5 = (
+        source_snapshot_candidates[5]
+        if isinstance(source_snapshot_candidates, list) and len(source_snapshot_candidates) > 5
+        else None
+    )
+    original_source_code = _RPT_BATCH_DIAGNOSTIC_SOURCE_CODE - {
+        "src/degradation/joule_mj1_idaklu_diagnostic.py",
+    }
+    if (job_manifest.get("purpose") != PURPOSE
+            or job_manifest.get("config_sha256") != source["execution_config_sha256"]
+            or not isinstance(source_snapshot, Mapping)
+            or source_snapshot.get("method_approved") is not True
+            or source_snapshot.get("execution_approved") is not True
+            or source_snapshot.get("budget_consumed") is not False
+            or not isinstance(source_snapshot.get("fixed_condition_source"), Mapping)
+            or source_snapshot["fixed_condition_source"].get("draw_index") != 942
+            or not isinstance(source_snapshot.get("scope"), Mapping)
+            or source_snapshot["scope"].get("candidate_count") != 8
+            or not isinstance(source_snapshot_candidates, list)
+            or len(source_snapshot_candidates) != 8
+            or not isinstance(source_snapshot_candidate5, Mapping)
+            or source_snapshot_candidate5.get("candidate_id") != 5
+            or source_snapshot_candidate5.get("role") != "explicit_prior_draw"
+            or not _strict_json_equal(
+                source_snapshot_candidate5.get("seven_d_log10"),
+                loaded["candidates"][5]["seven_d_log10"],
+            )
+            or not isinstance(source_snapshot_code, Mapping)
+            or set(source_snapshot_code) != original_source_code
+            or any(
+                not isinstance(digest, str) or len(digest) != 64
+                or any(character not in "0123456789abcdef" for character in digest)
+                for digest in source_snapshot_code.values()
+            )):
+        raise ContractError("candidate5 job source manifest does not match its frozen execution snapshot")
+    if (candidate_claim.get("candidate_id") != 5
+            or candidate_claim.get("job_id") != source["job_id"]
+            or candidate_claim.get("contract_sha256") != source["execution_config_sha256"]
+            or candidate_claim.get("claim_policy") != "one_attempt_no_resume_no_retry"):
+        raise ContractError("candidate5 claim identity or no-resume policy differs")
+
+    registered_candidate = loaded["candidates"][5]
+    candidate_identity = candidate_summary.get("candidate_identity")
+    fixed_condition = candidate_summary.get("fixed_condition")
+    fixed_source_identity = (
+        fixed_condition.get("source_identity")
+        if isinstance(fixed_condition, Mapping) else None
+    )
+    fixed_draw_identity = (
+        fixed_source_identity.get("eleven_d_draw")
+        if isinstance(fixed_source_identity, Mapping) else None
+    )
+    identity_fields = (
+        "cell_id", "rpt_cycle", "draw_index", "parameter_semantics",
+        "parameter_names", "source_member", "posterior_sha256",
+        "observation_sha256", "training_manifest_sha256",
+    )
+    if (candidate_summary.get("candidate_id") != 5
+            or candidate_summary.get("job_id") != source["job_id"]
+            or candidate_summary.get("contract_sha256") != source["execution_config_sha256"]
+            or candidate_summary.get("status") != "stopped_at_rpt_failure"
+            or candidate_summary.get("candidate_role") != "explicit_prior_draw"
+            or candidate_summary.get("seven_d_source") != registered_candidate["source"]
+            or not _strict_json_equal(candidate_summary.get("seven_d_log10"), registered_candidate["seven_d_log10"])
+            or not isinstance(candidate_identity, Mapping)
+            or candidate_identity.get("cell_id") != 1
+            or candidate_identity.get("rpt_cycle") != 100
+            or candidate_identity.get("draw_index") != 942
+            or not _strict_json_equal(candidate_identity.get("seven_d_log10_values"), registered_candidate["seven_d_log10"])
+            or candidate_identity.get("positive_current_candidate") is not True
+            or candidate_identity.get("material_volume_porosity_candidate") is not True
+            or candidate_identity.get("negative_jtot_atol_a_m2") != 1e-10
+            or not isinstance(fixed_source_identity, Mapping)
+            or not isinstance(fixed_draw_identity, Mapping)
+            or any(
+                not _strict_json_equal(candidate_identity.get(key), fixed_draw_identity.get(key))
+                for key in identity_fields
+            )
+            or not isinstance(candidate_identity.get("physical_values"), list)
+            or len(candidate_identity["physical_values"]) != 11
+            or any(
+                isinstance(value, bool) or not isinstance(value, (int, float))
+                or not math.isfinite(float(value))
+                for value in candidate_identity["physical_values"]
+            )
+            or not _strict_json_equal(
+                candidate_identity.get("mechanistic_state"),
+                fixed_source_identity.get("mechanistic_state"),
+            )
+            or not _strict_json_equal(
+                candidate_identity.get("reservoir_state"),
+                fixed_source_identity.get("reservoir_state"),
+            )
+            or not _strict_json_equal(
+                candidate_identity.get("initial_boundary"),
+                fixed_source_identity.get("initial_boundary"),
+            )
+            or candidate_identity.get("plating_state_scale_mol_m3")
+                != fixed_source_identity.get("plating_state_scale_mol_m3")):
+        raise ContractError("candidate5 summary, registered phi, or model-candidate identity differs")
+
+    accepted = candidate_summary.get("accepted_records")
+    if (not isinstance(accepted, list) or len(accepted) != 9
+            or accepted[-1].get("kind") != "accepted_rpt100_batch"
+            or accepted[-1].get("artifact", {}).get("record") != "rpt100_batch_08.json"):
+        raise ContractError("candidate5 accepted prefix no longer ends at RPT100 batch8")
+    trajectory = candidate_summary.get("trajectory")
+    steps = trajectory.get("steps") if isinstance(trajectory, Mapping) else None
+    failed = next((step for step in steps or [] if isinstance(step, Mapping)
+                   and step.get("kind") == "rpt" and step.get("rpt_cycle") == 100), None)
+    diagnostics = failed.get("failure_diagnostics") if isinstance(failed, Mapping) else None
+    failed_batch = diagnostics.get("failed_batch") if isinstance(diagnostics, Mapping) else None
+    failed_forward = failed_batch.get("forward") if isinstance(failed_batch, Mapping) else None
+    failed_steps = failed_forward.get("step_results") if isinstance(failed_forward, Mapping) else None
+    if (not isinstance(failed_batch, Mapping)
+            or failed_batch.get("batch", {}).get("batch_index") != 9
+            or not isinstance(failed_steps, list) or len(failed_steps) != 4
+            or failed_steps[0].get("target", {}).get("voltage_v") != 3.900004
+            or failed_steps[0].get("event_completed") is not True
+            or failed_steps[1].get("execution_status") != "failed_active_phase"
+            or any(step.get("execution_status") != "not_attempted" for step in failed_steps[2:])):
+        raise ContractError("candidate5 original batch9 failed-event record differs")
+
+    wrapper = checkpoint_wrapper
+    record = wrapper.get("record")
+    batch = record.get("batch") if isinstance(record, Mapping) else None
+    forward = record.get("forward") if isinstance(record, Mapping) else None
+    continuation = record.get("continuation_state") if isinstance(record, Mapping) else None
+    provenance = forward.get("continuation_state_provenance") if isinstance(forward, Mapping) else None
+    state_path = _project_file(source["checkpoint_state"], "checkpoint_state")
+    if (wrapper.get("kind") != "accepted_rpt100_batch"
+            or wrapper.get("name") != source["case_name"]
+            or not isinstance(record, Mapping)
+            or record.get("status") != "completed"
+            or record.get("accepted_for_continuation") is not True
+            or record.get("cycle_number") != 100
+            or record.get("rpt_cycle") != 100
+            or not isinstance(batch, Mapping)
+            or batch.get("rpt_cycle") != 100
+            or batch.get("batch_index") != 8
+            or batch.get("mode_c_rate") != 0.5
+            or batch.get("kind") != "pulse_point"
+            or batch.get("soc_index") != 7
+            or batch.get("nominal_soc_target_pct") != 57.5
+            or not isinstance(forward, Mapping)
+            or forward.get("material_volume_porosity_candidate") is not True
+            or forward.get("full_rpt_protocol_complete") is not False
+            or not isinstance(provenance, Mapping)
+            or provenance.get("batch_index") != 8
+            or provenance.get("material_volume_porosity_candidate") is not True
+            or provenance.get("next_m_cycle") is not None
+            or not isinstance(continuation, Mapping)
+            or continuation.get("sha256") != source["checkpoint_state_sha256"]
+            or continuation.get("path") != state_path.name
+            or continuation.get("serialization") != "cloudpickle_trusted_local_pybamm_last_state"
+            or continuation.get("round_trip_verified") is not True
+            or continuation.get("state_position") != "completed_dfn_cycle_before_accepted_boundary_remap"
+            or record.get("boundary_update", {}).get("accepted") is not True
+            or record.get("dryout_observables", {}).get("physical_state_valid") is not True):
+        raise ContractError("candidate5 batch8 checkpoint wrapper or accepted boundary differs")
+    if not state_path.is_file():
+        raise ContractError("candidate5 accepted batch8 state path is missing")
+    if not math.isfinite(float(record.get("whole_cell_lithium_balance_residual_mol", math.nan))) or abs(
+        float(record["whole_cell_lithium_balance_residual_mol"])
+    ) > loaded["accessible_domain_contract"]["amount_tolerance_mol"]:
+        raise ContractError("candidate5 batch8 whole-cell Li residual exceeds the original gate")
+
+    return {
+        "loaded_contract_inputs": loaded,
+        "candidate": registered_candidate,
+        "candidate_summary": candidate_summary,
+        "candidate_identity": dict(candidate_identity),
+        "job_summary": job_summary,
+        "job_manifest": job_manifest,
+        "candidate_claim": candidate_claim,
+        "checkpoint_record": checkpoint_wrapper,
+        "checkpoint_accepted_record": dict(record),
+        "source_execution_snapshot": {
+            "job_id": source["job_id"],
+            "config_sha256": source["execution_config_sha256"],
+            "candidate_count": len(source_snapshot_candidates),
+            "source_code_sha256": dict(source_snapshot_code),
+        },
+        "source": dict(source),
+        "checkpoint_native_state_loaded": False,
+    }
 
 
 def _require_slurm_scope(contract: Mapping[str, Any], environ: Mapping[str, str]) -> str:
@@ -443,6 +868,7 @@ def _write_source_manifest(
 
 def _prepare_output(
     requested: Path, job_id: str, *, results_root: Path | None = None,
+    readme_text: str | None = None,
 ) -> tuple[Path, list[str]]:
     """Probe the requested destination, falling back only from the lab tier."""
     requested = requested.expanduser().resolve()
@@ -505,7 +931,7 @@ def _prepare_output(
         prepare(fallback)
         destination = fallback
 
-    readme = (
+    readme = readme_text or (
         "# Conditional Joule MJ1 7D candidate simulation\n\n"
         "This directory contains one explicitly authorized fixed-condition job. Each candidate starts from the same verified cell-1 RPT100 draw-942 parameter anchor and fixed hidden/reservoir conditions, with a fresh phi-dependent assembly. It does not reuse evolved native state. Candidate failures stop only that candidate; IDs are never retried or replaced. This is forward data production only: source matching, parameter truth, verdicts, likelihood, and training readiness remain false.\n"
     )
@@ -553,6 +979,60 @@ def _fixed_source_identity(fixed_inputs: Mapping[str, Any]) -> dict[str, Any]:
             "unavailable_channels": _to_json_value(observed.get("unavailable_channels")),
         }
     return identity
+
+
+def _require_rpt_batch_diagnostic_fixed_identity(
+    fixed_inputs: Mapping[str, Any], source: Mapping[str, Any],
+) -> None:
+    """Require the loaded public 11D/hidden anchors to match candidate 5 JSON."""
+    identity = source["candidate_identity"]
+    draw = fixed_inputs["eleven_d_draw"]
+    expected_draw = source["candidate_summary"]["candidate_identity"]
+    draw_fields = (
+        "cell_id", "rpt_cycle", "draw_index", "parameter_semantics",
+        "parameter_names", "source_member", "posterior_sha256",
+        "observation_sha256", "training_manifest_sha256",
+    )
+    actual_draw = {
+        "cell_id": draw.cell_id,
+        "rpt_cycle": draw.rpt_cycle,
+        "draw_index": draw.draw_index,
+        "parameter_semantics": draw.parameter_semantics,
+        "parameter_names": list(draw.parameter_names),
+        "source_member": draw.source_member,
+        "posterior_sha256": draw.posterior_sha256,
+        "observation_sha256": draw.observation_sha256,
+        "training_manifest_sha256": draw.training_manifest_sha256,
+    }
+    if any(not _strict_json_equal(actual_draw[key], expected_draw.get(key)) for key in draw_fields):
+        raise ContractError("loaded candidate5 11D draw metadata differs from its frozen summary")
+    if list(draw.physical_values) != expected_draw.get("physical_values"):
+        raise ContractError("loaded candidate5 11D physical values differ from its frozen summary")
+
+    for key in ("mechanistic_state", "reservoir_state", "initial_boundary"):
+        if not _strict_json_equal(_to_json_value(fixed_inputs[key]), identity.get(key)):
+            raise ContractError(f"loaded candidate5 {key} differs from its frozen identity")
+    if fixed_inputs.get("plating_state_scale_mol_m3") != identity.get("plating_state_scale_mol_m3"):
+        raise ContractError("loaded candidate5 plating state scale differs from its frozen identity")
+    if (identity.get("positive_current_candidate") is not True
+            or identity.get("material_volume_porosity_candidate") is not True
+            or identity.get("negative_jtot_atol_a_m2") != 1e-10
+            or identity.get("seven_d_role") != source["candidate"]["role"]
+            or not _strict_json_equal(
+                identity.get("seven_d_log10_values"), source["candidate"]["seven_d_log10"],
+            )):
+        raise ContractError("loaded candidate5 phi or physical candidate identity differs")
+    function_hypotheses = identity.get("function_hypotheses")
+    expected_function_hypotheses = {
+        name: {
+            "source_reference": hypothesis.source_reference,
+            "status": hypothesis.status,
+            "rationale": hypothesis.rationale,
+        }
+        for name, hypothesis in fixed_inputs["function_overrides"].items()
+    }
+    if not _strict_json_equal(function_hypotheses, expected_function_hypotheses):
+        raise ContractError("loaded candidate5 volume-function hypothesis differs from its frozen identity")
 
 
 def _persist_accepted_step(candidate_dir: Path, event: Mapping[str, Any], state: Any) -> dict[str, Any]:
@@ -1058,12 +1538,482 @@ def _execute_approved_contract(
     return 0
 
 
+def _require_rpt_batch_diagnostic_plan(
+    reference: Mapping[str, Any], target: Mapping[str, Any],
+) -> dict[str, Any]:
+    from degradation.joule_mj1_protocol import nominal_rpt_batch_plan
+
+    plan = nominal_rpt_batch_plan(100, reference, anchor_at_0p1c_discharge=True)
+    batches = plan.get("batches")
+    if not isinstance(batches, list) or len(batches) <= target["batch_index"]:
+        raise ContractError("registered RPT100 plan does not contain batch9")
+    batch = batches[target["batch_index"]]
+    expected = {
+        "rpt_cycle": 100,
+        "batch_index": 9,
+        "mode_c_rate": 0.5,
+        "soc_index": 8,
+        "nominal_soc_target_pct": 60.0,
+        "kind": "pulse_point",
+        "reference_id": reference.get("reference_id"),
+    }
+    if (not isinstance(batch, Mapping)
+            or any(not _strict_json_equal(batch.get(key), value) for key, value in expected.items())
+            or len(batch.get("steps", [])) != 4
+            or batch["steps"][0].get("until_voltage_v")
+                != target["declared_cc_cutoff_voltage_v"]):
+        raise ContractError("canonical RPT100 batch9 differs from the frozen diagnostic target")
+    return dict(batch)
+
+
+def _require_rpt_batch_diagnostic_checkpoint(
+    checkpoint: Any, source: Mapping[str, Any], amount_tolerance_mol: float,
+) -> None:
+    wrapper = source["checkpoint_record"]
+    expected_record = wrapper["record"]
+    metadata = checkpoint.source_metadata
+    expected_source = source["source"]
+    if (checkpoint.native_state_position != "saved_native_before_boundary_remap"
+            or not isinstance(checkpoint.state_handoff_cache, Mapping)
+            or not isinstance(checkpoint.provenance, Mapping)
+            or not _strict_json_equal(
+                _to_json_value(checkpoint.provenance),
+                expected_record["forward"]["continuation_state_provenance"],
+            )
+            or checkpoint.provenance.get("material_volume_porosity_candidate") is not True
+            or not isinstance(metadata, Mapping)
+            or metadata.get("source_run") != str(Path(expected_source["job_manifest"]).parent)
+            or metadata.get("source_summary") != expected_source["checkpoint_record"]
+            or metadata.get("source_manifest") != expected_source["job_manifest"]
+            or metadata.get("source_state") != expected_source["checkpoint_state"]
+            or metadata.get("source_summary_sha256") != expected_source["checkpoint_record_sha256"]
+            or metadata.get("source_manifest_sha256") != expected_source["job_manifest_sha256"]
+            or metadata.get("source_state_sha256") != expected_source["checkpoint_state_sha256"]
+            or metadata.get("source_case") != expected_source["case_name"]
+            or metadata.get("source_cycle") != 100
+            or metadata.get("source_batch_index") != 8
+            or metadata.get("full_rpt_protocol_complete") is not False
+            or not math.isfinite(float(checkpoint.mechanical_lam_increment_mol))
+            or checkpoint.mechanical_lam_increment_mol < 0
+            or not math.isfinite(float(
+                expected_record.get("whole_cell_lithium_balance_residual_mol", math.nan)
+            ))
+            or abs(float(expected_record["whole_cell_lithium_balance_residual_mol"]))
+                > amount_tolerance_mol):
+        raise ContractError("loaded candidate5 batch8 checkpoint metadata differs from its JSON gate")
+
+
+def _idaklu_failure_context_within_limits(context: Mapping[str, Any]) -> bool:
+    raw_solution = context.get("raw_solution")
+    if not isinstance(raw_solution, Mapping):
+        return True
+    for name, maximum in (("y", 512), ("yp", 512)):
+        field = raw_solution.get(name)
+        if not isinstance(field, Mapping):
+            continue
+        state = field.get("last_state")
+        if not isinstance(state, Mapping) or "raw_scaled_values" not in state:
+            continue
+        values = state["raw_scaled_values"]
+        if not isinstance(values, list) or len(values) > maximum:
+            return False
+    return True
+
+
+def _run_rpt_batch_diagnostic_batch(
+    *, contract: Mapping[str, Any], source: Mapping[str, Any], fixed_inputs: Mapping[str, Any],
+    parameter_candidate: Any, checkpoint: Any, output_dir: Path,
+) -> dict[str, Any]:
+    from degradation.joule_mj1_rpt import _negative_jtot_atol_audit_matches_batch
+    from degradation.joule_mj1_spatial_average import corrected_spatial_averages
+    from degradation.joule_mj1_wetted_domain_forward import JouleMj1WettedDomainForward
+
+    block = contract["rpt_batch_diagnostic"]
+    target = block["target"]
+    batch = _require_rpt_batch_diagnostic_plan(fixed_inputs["reference"], target)
+    expected_source_batch = source["checkpoint_accepted_record"]["batch"]
+    if batch["reference_id"] != expected_source_batch.get("reference_id"):
+        raise ContractError("source and target batch9 reference identities differ")
+
+    started_steps: set[tuple[Any, int, str]] = set()
+
+    def progress(event: Mapping[str, Any]) -> None:
+        if event.get("event") == "solver_step_started":
+            step_index = event.get("step_index")
+            phase = event.get("phase")
+            cycle = event.get("forward_cycle_number")
+            if type(step_index) is not int or not isinstance(phase, str) or not phase:
+                raise ContractError("batch9 solver start did not report a bounded step identity")
+            started_steps.add((cycle, target["batch_index"], phase))
+            if len(started_steps) > target["step_count"]:
+                raise ContractError("RPT batch diagnostic exceeded its four-step attempt cap")
+            if step_index >= target["step_count"]:
+                raise ContractError("RPT batch diagnostic observed a solver step beyond batch9")
+        if event.get("event") in {
+            "solver_step_started", "solver_step_ended", "pybamm_experiment_solver_error",
+        }:
+            print(json.dumps({
+                "event": "rpt_batch_diagnostic_progress",
+                "rpt_cycle": 100,
+                "batch_index": target["batch_index"],
+                **_to_json_value(event),
+            }, allow_nan=False), flush=True)
+
+    failure_traceback = None
+    coupled: dict[str, Any] | None = None
+    runner: Any | None = None
+    batch_attempted = False
+    try:
+        with corrected_spatial_averages():
+            runner = JouleMj1WettedDomainForward(
+                full_parameter_values=parameter_candidate.parameter_values,
+                log10_7d_parameters=parameter_candidate.seven_d_log10_values,
+                solver=fixed_inputs["solver_factory"](),
+                handoff=checkpoint.handoff,
+                amount_tolerance_mol=fixed_inputs["amount_tolerance_mol"],
+                volume_tolerance_m3=fixed_inputs["volume_tolerance_m3"],
+                max_step_duration=fixed_inputs["max_step_duration"],
+                var_pts=fixed_inputs["var_pts"],
+                progress_callback=progress,
+                capture_idaklu_failure_context=True,
+                positive_current_candidate=True,
+                material_volume_porosity_candidate=True,
+                negative_jtot_atol_a_m2=1e-10,
+                negative_jtot_atol_allow_cv=True,
+            )
+            batch_attempted = True
+            coupled_result = runner.run_coupled_rpt_batch(
+                batch=batch,
+                starting_solution=checkpoint.native_state,
+                starting_state_provenance=checkpoint.provenance,
+                boundary=checkpoint.boundary,
+                mechanical_lam_increment_mol=checkpoint.mechanical_lam_increment_mol,
+                ec_partial_molar_volume_m3_mol=fixed_inputs["ec_partial_molar_volume_m3_mol"],
+            )
+            if not isinstance(coupled_result, Mapping):
+                raise TypeError("RPT batch diagnostic runner returned no coupled record")
+            coupled = dict(coupled_result)
+    except StorageFailure:
+        raise
+    except Exception:
+        failure_traceback = traceback.format_exc()
+
+    record: dict[str, Any] = {}
+    forward: dict[str, Any] = {}
+    accepted_artifact = None
+    accepted = False
+    status = "stopped_at_rpt_batch_exception"
+    if isinstance(coupled, Mapping):
+        raw_forward = coupled.get("forward")
+        if isinstance(raw_forward, Mapping):
+            forward = dict(raw_forward)
+        returned_batch = coupled.get("batch")
+        record = {
+            key: _to_json_value(value)
+            for key, value in coupled.items() if key != "forward"
+        }
+        record["batch"] = batch
+        record["forward"] = {
+            key: value for key, value in forward.items()
+            if key not in ("continuation_solution", "final_state")
+        }
+        audits = getattr(runner, "negative_jtot_atol_audit", None)
+        record["negative_jtot_atol_audit"] = list(audits) if isinstance(audits, list) else []
+        expected_phases = [step["phase"] for step in batch["steps"]]
+        step_results = forward.get("step_results")
+        step_identity_matches = (
+            isinstance(step_results, list)
+            and len(step_results) == len(expected_phases)
+            and all(
+                isinstance(step, Mapping)
+                and step.get("phase") == expected_phases[index]
+                and step.get("event_completed") is True
+                for index, step in enumerate(step_results)
+            )
+        )
+        audit_identity_matches = (
+            len(record["negative_jtot_atol_audit"]) == len(expected_phases)
+            and all(
+                isinstance(entry, Mapping)
+                and entry.get("step_index") == index
+                and entry.get("phase") == expected_phases[index]
+                for index, entry in enumerate(record["negative_jtot_atol_audit"])
+            )
+        )
+        audit_schema_matches = _negative_jtot_atol_audit_matches_batch(
+            record["negative_jtot_atol_audit"], batch, 1e-10,
+        )
+        residual = record.get("whole_cell_lithium_balance_residual_mol")
+        residual_ok = (
+            isinstance(residual, (int, float)) and not isinstance(residual, bool)
+            and math.isfinite(float(residual))
+            and abs(float(residual)) <= fixed_inputs["amount_tolerance_mol"]
+        )
+        continuation_provenance = forward.get("continuation_state_provenance")
+        accepted = (
+            record.get("status") == "completed"
+            and record.get("accepted_for_continuation") is True
+            and record.get("full_rpt_protocol_complete") is False
+            and isinstance(returned_batch, Mapping)
+            and _strict_json_equal(_to_json_value(returned_batch), batch)
+            and record.get("boundary_update", {}).get("accepted") is True
+            and record.get("dryout_observables", {}).get("physical_state_valid") is True
+            and residual_ok
+            and forward.get("status") == "completed"
+            and forward.get("cell_id") == 1
+            and forward.get("cycle_number") == 100
+            and forward.get("phase") == "rpt_protocol_batch"
+            and forward.get("protocol_code") == "DMMMM"
+            and forward.get("material_volume_porosity_candidate") is True
+            and isinstance(continuation_provenance, Mapping)
+            and continuation_provenance.get("batch_index") == target["batch_index"]
+            and continuation_provenance.get("mode_c_rate") == target["mode_c_rate"]
+            and continuation_provenance.get("kind") == "pulse_point"
+            and continuation_provenance.get("reference_id") == batch["reference_id"]
+            and continuation_provenance.get("material_volume_porosity_candidate") is True
+            and continuation_provenance.get("full_rpt_protocol_complete") is False
+            and continuation_provenance.get("next_m_cycle") is None
+            and forward.get("completed_event_count") == 4
+            and forward.get("all_named_events_completed") is True
+            and step_identity_matches
+            and audit_identity_matches
+            and audit_schema_matches
+        )
+        if accepted:
+            continuation = forward.get("continuation_solution")
+            state = getattr(continuation, "last_state", None)
+            if state is None:
+                accepted = False
+                record["status"] = "rpt_batch_missing_native_continuation_state"
+                record["accepted_for_continuation"] = False
+            else:
+                accepted_artifact = _persist_accepted_step(
+                    output_dir,
+                    {"kind": "rpt_batch", "cycle": 100, "record": record},
+                    state,
+                )
+        if accepted:
+            status = "completed_single_rpt_batch"
+        else:
+            status = str(record.get("status", "rpt_batch_rejected"))
+            if record.get("status") == "completed":
+                status = "rpt_jtot_atol_or_acceptance_gate_rejected"
+                record["status"] = status
+                record["accepted_for_continuation"] = False
+
+    failure_context = None
+    solver_error_event = forward.get("solver_error_event")
+    if isinstance(solver_error_event, Mapping):
+        failure_context = solver_error_event.get("idaklu_failure_context")
+    sidecar = None
+    failure_context_sidecar_error = None
+    if isinstance(failure_context, Mapping):
+        if not _idaklu_failure_context_within_limits(failure_context):
+            failure_context_sidecar_error = "captured y/yp sample exceeds the configured 512-entry bound"
+        else:
+            try:
+                sidecar_path = output_dir / "idaklu_failure_context.json"
+                _write_json_atomic(sidecar_path, failure_context)
+                sidecar = {
+                    "path": sidecar_path.name,
+                    "sha256": _sha256(sidecar_path),
+                    "bytes": sidecar_path.stat().st_size,
+                }
+            except Exception as exc:
+                original = None
+                if isinstance(solver_error_event, Mapping):
+                    original = (
+                        f"{solver_error_event.get('exception_type')}: "
+                        f"{solver_error_event.get('exception_message')}\n"
+                        f"{solver_error_event.get('traceback') or forward.get('failure_traceback') or ''}"
+                    )
+                print(
+                    "Original SolverError before IDAKLU context sidecar storage failure:\n"
+                    + (original or str(forward.get("failure_traceback") or "original trace unavailable")),
+                    file=sys.stderr, flush=True,
+                )
+                raise StorageFailure(f"cannot persist bounded IDAKLU failure context: {exc}") from exc
+
+    compact_solver_error = _compact_failure_diagnostics(solver_error_event)
+    if compact_solver_error is _DROP_DIAGNOSTIC:
+        compact_solver_error = None
+    compact_record = _to_json_value(record) if accepted else _compact_failure_diagnostics(record)
+    if compact_record is _DROP_DIAGNOSTIC:
+        compact_record = None
+
+    return {
+        "status": status,
+        "purpose": "cell_1_candidate_rpt_batch_diagnostic",
+        "candidate_id": 5,
+        "candidate_role": "explicit_prior_draw",
+        "seven_d_log10": source["candidate"]["seven_d_log10"],
+        "rpt_protocol_attempts": 0,
+        "rpt_batch_attempts": 1 if batch_attempted else 0,
+        "rpt_step_attempts": len(started_steps),
+        "rpt_step_completed_count": forward.get("completed_event_count", 0),
+        "m_cycle_attempts": 0,
+        "accepted_rpt_batch_count": 1 if accepted else 0,
+        "accepted_artifact": accepted_artifact,
+        "batch": batch,
+        "record": compact_record,
+        "failure_traceback": (
+            failure_traceback or forward.get("failure_traceback")
+            or (solver_error_event.get("traceback")
+                if isinstance(solver_error_event, Mapping) else None)
+        ),
+        "solver_error_event": compact_solver_error,
+        "failure_context_sidecar": sidecar,
+        "failure_context_sidecar_error": failure_context_sidecar_error,
+        "source_execution_snapshot": source["source_execution_snapshot"],
+        "source_checkpoint": {
+            **checkpoint.source_metadata,
+            "native_state_position": checkpoint.native_state_position,
+            "source_state_handoff_cache": checkpoint.record.get("state_handoff_cache"),
+            "loaded_state_handoff_variable_count": len(checkpoint.state_handoff_cache),
+            "loaded_state_handoff_variable_names": sorted(checkpoint.state_handoff_cache),
+            "full_rpt_protocol_complete": False,
+            "next_m_cycle": None,
+        },
+        "positive_current_candidate": True,
+        "material_volume_porosity_candidate": True,
+        "negative_jtot_atol_a_m2": 1e-10,
+        "base_atol": 1e-12,
+        "source_matched": False,
+        "full_rpt_protocol_complete": False,
+        "next_m_cycle": None,
+        "parameter_truth_available": False,
+        "verdict_emitted": False,
+        "likelihood_defined": False,
+        "dataset_ready_for_training": False,
+        "posterior_training_authorized": False,
+        "retry_failed_batches": False,
+        "replace_failed_batches": False,
+    }
+
+
+def _execute_rpt_batch_diagnostic(
+    contract: Mapping[str, Any],
+    *,
+    config_path: Path,
+    output_dir: Path,
+    data_root: Path | None,
+    results_root: Path | None,
+    environ: Mapping[str, str] | None = None,
+) -> int:
+    block = _rpt_batch_diagnostic_execution_gate(contract)
+    source = preflight_rpt_batch_diagnostic_sources(contract)
+    loaded = source["loaded_contract_inputs"]
+    job_id = _require_slurm_scope(
+        {"resource_scope": block["resource_scope"]},
+        os.environ if environ is None else environ,
+    )
+    requested = output_dir
+    if requested.name not in {job_id, f"job-{job_id}"}:
+        requested = requested / job_id
+    readme = (
+        "# Candidate 5 RPT100 batch diagnostic\n\n"
+        "This single-batch diagnostic loads the accepted candidate 5 RPT100 batch 8 "
+        "checkpoint and attempts canonical RPT100 batch 9 once. It is a checkpoint "
+        "continuation, not a fresh full-window RPT run. The result does not complete "
+        "the RPT protocol or release an M cycle; source matching and training readiness "
+        "remain false.\n"
+    )
+    prepared_output, warnings = _prepare_output(
+        requested, job_id, results_root=results_root, readme_text=readme,
+    )
+    _write_source_manifest(
+        prepared_output, contract,
+        config_path=config_path,
+        config_sha256=_sha256(config_path),
+    )
+    for warning in warnings:
+        print(f"WARNING: {warning}", file=sys.stderr, flush=True)
+    try:
+        fixed_inputs = _build_fixed_inputs(
+            loaded, data_root=data_root, results_root=results_root,
+        )
+        _require_rpt_batch_diagnostic_fixed_identity(fixed_inputs, source)
+
+        from degradation.joule_mj1_checkpoint import load_coupled_checkpoint
+
+        src = source["source"]
+        checkpoint = load_coupled_checkpoint(
+            project_root=PROJECT_ROOT,
+            source_run=str(Path(src["job_manifest"]).parent),
+            source_summary=src["checkpoint_record"],
+            source_manifest=src["job_manifest"],
+            source_state=src["checkpoint_state"],
+            source_summary_sha256=src["checkpoint_record_sha256"],
+            source_manifest_sha256=src["job_manifest_sha256"],
+            source_state_sha256=src["checkpoint_state_sha256"],
+            case_name=src["case_name"],
+            completed_cycle=100,
+            batch_index=src["accepted_batch_index"],
+            amount_tolerance_mol=fixed_inputs["amount_tolerance_mol"],
+        )
+        _require_rpt_batch_diagnostic_checkpoint(
+            checkpoint, source, fixed_inputs["amount_tolerance_mol"],
+        )
+
+        from degradation.joule_mj1_7d_fixed_parameters import (
+            build_joule_mj1_7d_fixed_parameter_candidate,
+        )
+        parameter_candidate = build_joule_mj1_7d_fixed_parameter_candidate(
+            eleven_d_draw=fixed_inputs["eleven_d_draw"],
+            mechanistic_state=fixed_inputs["mechanistic_state"],
+            reservoir_state=fixed_inputs["reservoir_state"],
+            seven_d_log10_values=source["candidate"]["seven_d_log10"],
+            seven_d_role=source["candidate"]["role"],
+            plating_state_scale_mol_m3=fixed_inputs["plating_state_scale_mol_m3"],
+            function_overrides=fixed_inputs["function_overrides"],
+        )
+        if (not parameter_candidate.parameter_keys_complete_for_audited_dfn
+                or parameter_candidate.draw_index != 942
+                or parameter_candidate.seven_d_role != "explicit_prior_draw"
+                or not _strict_json_equal(
+                    list(parameter_candidate.seven_d_log10_values),
+                    source["candidate"]["seven_d_log10"],
+                )):
+            raise ContractError("assembled candidate5 parameters differ from the registered draw")
+        solver_provenance = _attach_solver_factory(fixed_inputs, loaded)
+
+        result = _run_rpt_batch_diagnostic_batch(
+            contract=contract,
+            source=source,
+            fixed_inputs=fixed_inputs,
+            parameter_candidate=parameter_candidate,
+            checkpoint=checkpoint,
+            output_dir=prepared_output,
+        )
+        result["job_id"] = job_id
+        result["config_sha256"] = _sha256(config_path)
+        result["solver_provenance"] = solver_provenance
+        result["output_directory"] = str(prepared_output)
+        result["storage_warnings"] = warnings
+        _write_json_atomic(prepared_output / "summary.json", result)
+        _write_json_atomic(prepared_output / "terminal.json", {
+            "candidate_id": 5,
+            "status": result["status"],
+            "terminal": True,
+            "rpt_batch_attempts": result["rpt_batch_attempts"],
+            "rpt_step_attempts": result["rpt_step_attempts"],
+            "m_cycle_attempts": result["m_cycle_attempts"],
+            "accepted_rpt_batch_count": result["accepted_rpt_batch_count"],
+        })
+        print(json.dumps(_to_json_value(result), indent=2, allow_nan=False), flush=True)
+        return 0 if result["accepted_rpt_batch_count"] == 1 else 1
+    except Exception:
+        print(traceback.format_exc(), file=sys.stderr, flush=True)
+        raise
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, default=PROJECT_ROOT / "configs/joule_mj1_7d_simulation.json")
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--data-root", type=Path)
     parser.add_argument("--results-root", type=Path)
+    parser.add_argument("--rpt-batch-diagnostic", action="store_true")
     args = parser.parse_args(argv)
 
     # The disabled authority is checked before resolving or touching output and
@@ -1072,6 +2022,15 @@ def main(argv: list[str] | None = None) -> int:
         contract = _read_json(args.config, "simulation config")
         if not isinstance(contract, dict):
             raise ContractError("simulation config must be a JSON object")
+        if args.rpt_batch_diagnostic:
+            _rpt_batch_diagnostic_execution_gate(contract)
+            return _execute_rpt_batch_diagnostic(
+                contract,
+                config_path=args.config.resolve(),
+                output_dir=args.output_dir,
+                data_root=args.data_root,
+                results_root=args.results_root,
+            )
         if contract.get("execution_approved") is not True:
             raise ContractError("execution_approved is false; no input, model, or output was accessed")
         return _execute_approved_contract(
