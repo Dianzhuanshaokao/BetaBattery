@@ -1,10 +1,10 @@
 {
   "purpose": "joule_mj1_7d_conditional_training",
-  "development_stage": "working_error_components_only",
+  "development_stage": "network_interfaces_only",
   "method_approved": true,
   "method_authorization": {
     "source": "Explicit user approval call_637a20644a314e6fa173d69a3890990d, 2026-11-02 Asia/Shanghai",
-    "scope": "Develop the488D conditional correlated Gaussian working-discrepancy covariance/sampler and component checks at the specified engineering amplitudes/correlation lengths and0.5/1/2 scenarios. No prior/physical gate or40196 source change,no approved network recipe,new DFN/IC/integration,training or posterior execution budget."
+    "scope": "Initial approval for the 488D conditional correlated Gaussian working-discrepancy covariance/sampler and component checks at the specified engineering amplitudes, correlation lengths and 0.5/1/2 scenarios. This authorization alone does not approve a network recipe, new DFN/IC/integration, training or posterior execution. The later independent network-method approval is recorded in network_recipe."
   },
   "prior_config": "configs/mj1_li2025_7d_informative_prior.json",
   "prior_config_sha256": "f18fd74d564aa27d0e9d28c75cbc87596f7792564404983d81d8bd2193356d6d",
@@ -141,8 +141,35 @@
   "verdict_emitted": false,
   "dataset_ready_for_training": false,
   "network_recipe": {
-    "approved": false,
-    "implemented": false
+    "approved": true,
+    "implemented": true,
+    "method_authorization": "Explicit user approval call_3a5a5d3d8f3e44d18965aef45cb274fe item 1, 2026-11-02 Asia/Shanghai",
+    "method": "SNPE_C",
+    "model": "nsf",
+    "parameter_count": 7,
+    "z_score_theta": "independent",
+    "z_score_x": "none",
+    "hidden_features": 128,
+    "num_transforms": 5,
+    "num_bins": 10,
+    "embedding": {
+      "kind": "fc",
+      "input_dim": 488,
+      "output_dim": 64,
+      "num_layers": 2,
+      "num_hiddens": 128
+    },
+    "preprocessing": {
+      "kind": "base_cholesky_whitening",
+      "factor_scenario": "base",
+      "factor_dtype": "float64",
+      "network_input_dtype": "float32",
+      "shared_across_scenarios": true,
+      "fit_to_real_residuals": false
+    },
+    "scenario_policy": "separate_inference_objects_for_low_base_high; no pooling or selecting by real residuals",
+    "scope": "Builder, fixed coordinate transform and inference wrapper, fake-component checks and small CPU construction/forward checks only. No optimizer update, training, DFN, IC, integration or real posterior sampling.",
+    "training_hyperparameters_approved": false
   },
   "training_execution": {
     "approved": false,
@@ -153,5 +180,17 @@
   "posterior_execution_authorized": false,
   "data_split_policy": "candidate_level_before_any_noise_augmentation; actual fraction/seed pending recipe approval",
   "failed_candidate_policy": "retain_original_terminal_records_and_success_selection_effect; do_not_silently_refill_or_filter_by_real_residual",
-  "mode_control_is_iid_prior_sample": false
+  "mode_control_is_iid_prior_sample": false,
+  "r_observation_operator": {
+    "method_approved": true,
+    "method_authorization": "Explicit user approval call_3a5a5d3d8f3e44d18965aef45cb274fe item 0, 2026-11-02 Asia/Shanghai",
+    "kind": "nominal_2c_10s_model_resistance_as_working_observation_proxy",
+    "difference_dimension": 85,
+    "source_matched": false,
+    "source_sample_time_verified": false,
+    "actual_soc_alignment_verified": false,
+    "source_contract": "configs/joule_mj1_7d_observation.json",
+    "scope": "Inference interface development only; retain registered axes/masks and actual SOC responses; no claim of measured operator matching."
+  },
+  "posterior_execution_authorization": null
 }

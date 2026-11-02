@@ -1,0 +1,266 @@
+"""Component tests for the gated 7D posterior adapter; no trained posterior is loaded."""
+
+import numpy as np
+import pytest
+import torch
+
+from calibration import joule_mj1_7d_training as training_module
+from calibration.joule_mj1_7d_posterior import JouleMj1SevenDPosterior
+
+
+RAW_OBSERVATION = np.linspace(-0.25, 0.25, 488, dtype=np.float64)
+BASE_CHOLESKY = np.eye(488, dtype=np.float64)
+
+
+class _FakeEstimator(torch.nn.Module):
+    def __init__(self, device="cpu"):
+        super().__init__()
+        self.weight = torch.nn.Parameter(torch.zeros(1, device=device))
+
+
+class _FakePosterior:
+    def __init__(self, *, scenario=None, device="cpu"):
+        self.scenario = scenario
+        self.posterior_estimator = _FakeEstimator(device=device)
+        self.sample_calls = []
+        self.log_prob_calls = []
+        self.sample_result = torch.tensor(
+            [[-18.0, -4.2, -7.0, -10.0, -17.0, -8.5, -24.0]],
+            dtype=torch.float32,
+        ).repeat(2, 1)
+
+    def sample(self, sample_shape=torch.Size(), *, x=None):
+        self.sample_calls.append((sample_shape, x))
+        return self.sample_result
+
+    def log_prob(self, theta, *, x=None):
+        self.log_prob_calls.append((theta, x))
+        if x.shape[0] != 1:
+            raise ValueError("DirectPosterior requires a single observation row")
+        return torch.full((theta.shape[0],), -1.25, dtype=theta.dtype, device=theta.device)
+
+
+def _test_execution_config(**overrides):
+    config = {
+        "posterior_execution_authorized": True,
+        "posterior_execution_authorization": "test-only-fake-posterior-contract",
+    }
+    config.update(overrides)
+    return config
+
+
+def _adapter(posterior=None, *, scenario="base", config=None, factor=None):
+    return JouleMj1SevenDPosterior(
+        _FakePosterior(scenario=scenario) if posterior is None else posterior,
+        scenario=scenario,
+        base_cholesky=BASE_CHOLESKY if factor is None else factor,
+        config=config,
+    )
+
+
+def test_default_contract_blocks_sample_and_log_prob_before_posterior_calls():
+    posterior = _FakePosterior()
+    adapter = _adapter(posterior)
+
+    assert adapter.posterior_execution_authorized is False
+    assert adapter.posterior_execution_authorization is None
+    assert adapter.scenario == "base"
+    assert adapter.parameter_coordinates == "log10"
+    assert posterior.sample_calls == []
+    assert posterior.log_prob_calls == []
+
+    invalid_observation = np.full(488, np.nan, dtype=np.float64)
+    with pytest.raises(PermissionError, match="posterior execution"):
+        adapter.sample(torch.Size([2]), raw_observation=invalid_observation)
+    with pytest.raises(PermissionError, match="posterior execution"):
+        adapter.log_prob(torch.zeros(7), raw_observation=invalid_observation)
+
+    assert posterior.sample_calls == []
+    assert posterior.log_prob_calls == []
+
+
+@pytest.mark.parametrize("scenario", ["low", "base", "high"])
+def test_sample_forwards_one_whitened_condition_and_preserves_sbi_single_x_shape(
+    scenario, monkeypatch
+):
+    posterior = _FakePosterior(scenario=scenario)
+    factor = np.eye(488, dtype=np.float64)
+    raw = RAW_OBSERVATION.copy()
+    raw_before = raw.copy()
+    received = {}
+
+    def whiten(values, *, base_cholesky=None):
+        received["factor"] = base_cholesky
+        received["input_shape"] = np.asarray(values).shape
+        return np.asarray(values, dtype=np.float32)
+
+    monkeypatch.setattr(
+        training_module, "whiten_difference_observation", whiten, raising=False
+    )
+    adapter = _adapter(
+        posterior,
+        scenario=scenario,
+        config=_test_execution_config(),
+        factor=factor,
+    )
+    sample_shape = torch.Size([2])
+    result = adapter.sample(sample_shape, raw_observation=raw)
+
+    assert received["factor"] is factor
+    assert received["input_shape"] == (488,)
+    assert np.array_equal(raw, raw_before)
+    assert result is posterior.sample_result
+    assert result.shape == (2, 7)
+    assert torch.equal(result[..., 0], torch.full((2,), -18.0))
+    assert len(posterior.sample_calls) == 1
+    seen_shape, condition = posterior.sample_calls[0]
+    assert seen_shape == sample_shape
+    assert condition.shape == (1, 488)
+    assert condition.dtype == torch.float32
+    assert condition.device.type == "cpu"
+    torch.testing.assert_close(condition[0], torch.as_tensor(raw_before, dtype=torch.float32))
+    assert adapter.scenario == scenario
+
+
+def test_log_prob_retains_theta_batch_and_forwards_single_condition(monkeypatch):
+    posterior = _FakePosterior()
+    raw = RAW_OBSERVATION.copy()
+    received = {}
+
+    def whiten(values, *, base_cholesky=None):
+        received["factor"] = base_cholesky
+        return np.asarray(values, dtype=np.float32)
+
+    monkeypatch.setattr(
+        training_module, "whiten_difference_observation", whiten, raising=False
+    )
+    adapter = _adapter(posterior, config=_test_execution_config())
+    theta = torch.arange(21, dtype=torch.float64).reshape(3, 7)
+    theta_before = theta.clone()
+    result = adapter.log_prob(theta, raw_observation=raw)
+
+    assert torch.equal(theta, theta_before)
+    assert result.shape == (3,)
+    assert torch.equal(result, torch.full((3,), -1.25))
+    assert received["factor"] is BASE_CHOLESKY
+    assert len(posterior.log_prob_calls) == 1
+    forwarded_theta, condition = posterior.log_prob_calls[0]
+    assert forwarded_theta.shape == (3, 7)
+    assert forwarded_theta.dtype == torch.float32
+    assert forwarded_theta.device.type == "cpu"
+    assert condition.shape == (1, 488)
+    assert condition.dtype == torch.float32
+
+
+def test_single_log_prob_vector_keeps_a_leading_pair_dimension(monkeypatch):
+    posterior = _FakePosterior()
+    monkeypatch.setattr(
+        training_module,
+        "whiten_difference_observation",
+        lambda values, *, base_cholesky=None: np.asarray(values, dtype=np.float32),
+        raising=False,
+    )
+    adapter = _adapter(posterior, config=_test_execution_config())
+
+    result = adapter.log_prob(torch.zeros(7), raw_observation=RAW_OBSERVATION)
+
+    assert result.shape == (1,)
+    forwarded_theta, condition = posterior.log_prob_calls[0]
+    assert forwarded_theta.shape == (1, 7)
+    assert condition.shape == (1, 488)
+
+
+@pytest.mark.parametrize("scenario", ["", "median", "LOW"])
+def test_unknown_scenario_is_rejected(scenario):
+    with pytest.raises(ValueError, match="scenario"):
+        _adapter(scenario=scenario)
+
+
+def test_authorized_execution_requires_a_nonempty_named_authorization():
+    posterior = _FakePosterior()
+    with pytest.raises(ValueError, match="authorization"):
+        _adapter(
+            posterior,
+            config={
+                "posterior_execution_authorized": True,
+                "posterior_execution_authorization": None,
+            },
+        )
+
+
+def test_scenario_metadata_must_match_the_fixed_inference_object():
+    with pytest.raises(ValueError, match="scenario"):
+        _adapter(_FakePosterior(scenario="high"), scenario="low")
+
+
+def test_condition_and_scenario_cannot_be_overridden_per_call():
+    posterior = _FakePosterior()
+    adapter = _adapter(posterior, config=_test_execution_config())
+
+    with pytest.raises(ValueError, match="fixed by this wrapper"):
+        adapter.sample(
+            torch.Size([2]),
+            raw_observation=RAW_OBSERVATION,
+            x=torch.zeros((1, 488)),
+        )
+    with pytest.raises(ValueError, match="fixed by this wrapper"):
+        adapter.log_prob(
+            torch.zeros(7),
+            raw_observation=RAW_OBSERVATION,
+            scenario="high",
+        )
+
+    assert posterior.sample_calls == []
+    assert posterior.log_prob_calls == []
+
+
+def test_sample_rejects_a_posterior_with_the_wrong_event_dimension():
+    posterior = _FakePosterior()
+    posterior.sample_result = torch.zeros((2, 1, 11))
+    adapter = _adapter(posterior, config=_test_execution_config())
+
+    with pytest.raises(ValueError, match="seven-dimensional"):
+        adapter.sample(torch.Size([2]), raw_observation=RAW_OBSERVATION)
+
+
+def test_log_prob_rejects_a_result_that_drops_the_pair_batch_dimension():
+    class _ScalarLogProbPosterior(_FakePosterior):
+        def log_prob(self, theta, *, x=None):
+            self.log_prob_calls.append((theta, x))
+            return torch.tensor(-1.25)
+
+    posterior = _ScalarLogProbPosterior()
+    adapter = _adapter(posterior, config=_test_execution_config())
+
+    with pytest.raises(ValueError, match="one value per parameter row"):
+        adapter.log_prob(torch.zeros(7), raw_observation=RAW_OBSERVATION)
+
+
+def test_real_base_whitening_is_connected_through_wrapper_to_fake_posterior():
+    error_model = training_module.build_working_error_model("base")
+    factor = error_model.cholesky
+    whitened = np.linspace(-1.0, 1.0, 488, dtype=np.float64)
+    raw = factor @ whitened
+    raw_before = raw.copy()
+    posterior = _FakePosterior(scenario="base")
+    adapter = _adapter(
+        posterior,
+        scenario="base",
+        config=_test_execution_config(),
+        factor=factor,
+    )
+
+    adapter.sample(torch.Size([2]), raw_observation=raw)
+
+    assert adapter.base_cholesky is factor
+    assert np.array_equal(raw, raw_before)
+    assert len(posterior.sample_calls) == 1
+    _, condition = posterior.sample_calls[0]
+    assert condition.shape == (1, 488)
+    assert condition.dtype == torch.float32
+    torch.testing.assert_close(
+        condition[0],
+        torch.as_tensor(whitened, dtype=torch.float32),
+        rtol=1e-6,
+        atol=1e-6,
+    )

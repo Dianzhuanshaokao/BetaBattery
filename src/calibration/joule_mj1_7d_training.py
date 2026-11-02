@@ -1,4 +1,4 @@
-"""Conditional Gaussian working-error preparation; no network or trainer."""
+"""Conditional working-error, whitening and network-builder interfaces; no trainer."""
 
 from __future__ import annotations
 
@@ -90,7 +90,9 @@ def _read_config(config: Mapping | None) -> Mapping:
     if not isinstance(payload, Mapping):
         raise ValueError("training config must be a mapping")
     if (payload.get("purpose") != "joule_mj1_7d_conditional_training"
-            or payload.get("development_stage") != "working_error_components_only"
+            or payload.get("development_stage") not in {
+                "working_error_components_only", "network_interfaces_only",
+            }
             or payload.get("method_approved") is not True):
         raise ValueError("training config does not authorize the registered working-error component")
     if payload.get("representation") != "difference_488" or payload.get("dimension") != 488:
@@ -124,8 +126,6 @@ def _read_config(config: Mapping | None) -> Mapping:
         raise ValueError("working_error blocks do not sum to 488 dimensions")
     if payload.get("new_dfn_or_ic_or_integration_authorized") is not False:
         raise ValueError("working-error preparation must not authorize new numerical solves")
-    if payload.get("posterior_execution_authorized") is not False:
-        raise ValueError("posterior execution remains unauthorized")
     return payload
 
 
@@ -299,3 +299,104 @@ def build_working_error_model(
         training_authorized=training.get("approved") is True,
         posterior_execution_authorized=payload.get("posterior_execution_authorized") is True,
     )
+
+
+def whiten_difference_observation(values, *, base_cholesky=None) -> np.ndarray:
+    """Whiten one 488D difference vector or a batch with the shared base factor.
+
+    ``values`` are converted to float64 for the solve and returned as float32 for
+    the network. Pass the base-scenario Cholesky explicitly when whitening more
+    than one array; the same factor is used for low/base/high discrepancy cases.
+    Missing and nonfinite entries cannot be whitened without changing the model.
+    """
+    if np.ma.isMaskedArray(values) and np.ma.getmaskarray(values).any():
+        raise ValueError("difference observations with masked values cannot be whitened")
+    array = np.asarray(values)
+    if np.iscomplexobj(array):
+        raise ValueError("difference observations must be real-valued")
+    array = np.asarray(array, dtype=np.float64)
+    if array.ndim not in (1, 2) or array.shape[-1] != 488:
+        raise ValueError("difference observations must have shape (488,) or (N, 488)")
+    if not np.isfinite(array).all():
+        raise ValueError("difference observations must be finite and complete")
+
+    if base_cholesky is None:
+        base_cholesky = build_working_error_model("base").cholesky
+    factor = np.asarray(base_cholesky, dtype=np.float64)
+    if (factor.shape != (488, 488) or not np.isfinite(factor).all()
+            or np.any(np.triu(factor, k=1) != 0.0)
+            or np.any(np.diag(factor) <= 0.0)):
+        raise ValueError("base_cholesky must be a finite lower-triangular 488x488 factor")
+
+    from scipy.linalg import solve_triangular
+
+    if array.ndim == 1:
+        whitened = solve_triangular(factor, array, lower=True, check_finite=False)
+    else:
+        whitened = solve_triangular(factor, array.T, lower=True, check_finite=False).T
+    if not np.isfinite(whitened).all():
+        raise FloatingPointError("whitened difference observation is nonfinite")
+    return whitened.astype(np.float32)
+
+
+def build_network_builder(config: Mapping | None = None):
+    """Return the registered SNPE-C/NSF builder for whitened difference vectors.
+
+    The caller must whiten ``x`` with the shared base factor before invoking the
+    returned builder. The sbi builder infers the seven-dimensional parameter
+    event from ``theta``; this wrapper rejects any other theta or x axis first.
+    """
+    payload = _read_config(config)
+    recipe = payload.get("network_recipe")
+    if not isinstance(recipe, Mapping) or recipe.get("approved") is not True:
+        raise ValueError("network recipe is not approved")
+    embedding = recipe.get("embedding")
+    preprocessing = recipe.get("preprocessing")
+    if (
+        recipe.get("method") != "SNPE_C"
+        or recipe.get("model") != "nsf"
+        or recipe.get("parameter_count") != 7
+        or recipe.get("z_score_theta") != "independent"
+        or recipe.get("z_score_x") != "none"
+        or recipe.get("hidden_features") != 128
+        or recipe.get("num_transforms") != 5
+        or recipe.get("num_bins") != 10
+        or not isinstance(embedding, Mapping)
+        or dict(embedding) != {
+            "kind": "fc", "input_dim": 488, "output_dim": 64,
+            "num_layers": 2, "num_hiddens": 128,
+        }
+        or not isinstance(preprocessing, Mapping)
+        or dict(preprocessing) != {
+            "kind": "base_cholesky_whitening", "factor_scenario": "base",
+            "factor_dtype": "float64", "network_input_dtype": "float32",
+            "shared_across_scenarios": True, "fit_to_real_residuals": False,
+        }
+    ):
+        raise ValueError("network recipe differs from the registered whitened 7D NSF interface")
+
+    from calibration.sbi_0p1c_posterior import build_network_builder as build_shared_builder
+
+    spec = {
+        "model": recipe["model"],
+        "z_score_theta": recipe["z_score_theta"],
+        "z_score_x": recipe["z_score_x"],
+        "hidden_features": recipe["hidden_features"],
+        "num_transforms": recipe["num_transforms"],
+        "num_bins": recipe["num_bins"],
+        "embedding": dict(embedding),
+    }
+    sbi_builder = build_shared_builder(spec)
+
+    def checked_builder(theta, x):
+        theta_shape = getattr(theta, "shape", ())
+        x_shape = getattr(x, "shape", ())
+        if len(theta_shape) != 2 or theta_shape[1] != 7:
+            raise ValueError("network theta input must have shape (N, 7)")
+        if len(x_shape) != 2 or x_shape[1] != 488:
+            raise ValueError("network x input must be whitened with shape (N, 488)")
+        if theta_shape[0] != x_shape[0]:
+            raise ValueError("network theta and x inputs must have the same batch size")
+        return sbi_builder(theta, x)
+
+    return checked_builder

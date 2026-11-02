@@ -99,4 +99,6 @@ RPT100的11D联合posterior draw锚定有效电化学参数和`theta_n/theta_p`�
 
 - [Fixed-condition cell-1 7D candidate production](joule_mj1_7d_simulation/README.md): experimental eight-case forward pilot; independent execution approved and uniquely submitted as40196; no posterior training.
 
-- [7D conditional working-error component audit](joule_mj1_7d_working_error_audit.json): three registered Gaussian discrepancy scenarios; covariance/sampler only, not calibrated sensor noise or an implemented trainer.
+- [7D conditional working-error component audit](joule_mj1_7d_working_error_audit.json): frozen covariance/sampler preparation at commit `c6c22a4`; three Gaussian discrepancy scenarios, not calibrated sensor noise.
+
+- [7D network and inference-interface audit](joule_mj1_7d_network_audit.json): approved nominal-R working proxy, fixed whitening, three CPU-built NSF networks and a gated single-scenario wrapper; no trained weights, training or real posterior execution.

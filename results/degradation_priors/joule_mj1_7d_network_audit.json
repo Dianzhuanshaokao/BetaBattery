@@ -1,0 +1,174 @@
+{
+  "kind": "conditional_7d_network_interface_development_audit",
+  "method_authorization": "call_3a5a5d3d8f3e44d18965aef45cb274fe items 0 and 1",
+  "contract_path": "configs/joule_mj1_7d_training.json",
+  "contract_sha256": "8cf8551e8a63ffb49ce995e7f5c7bdee601af37c1f0a9bdd0ddcb6fa2ad4f8a1",
+  "scope": "Fixed base-Cholesky whitening, registered 488D-to-7D SNPE-C/NSF builder and single-scenario posterior wrapper; development and CPU-forward checks, no trained inference artifact.",
+  "source_code_sha256": {
+    "src/calibration/joule_mj1_7d_training.py": "b73da1959688d833c0bee459f80ddf5f17fce0f0adb4afc272d9fb039cf03389",
+    "src/calibration/joule_mj1_7d_posterior.py": "b6272b7118aff86453d32558a6a1bf9f9881831ca9fc82c3c33127239b344193",
+    "src/calibration/sbi_0p1c_posterior.py": "a422764462ff9937d4d4a6e03d0d85afb997f6124975d86a1d55beb7f157c434",
+    "tests/test_joule_mj1_7d_training.py": "5d47f565094204d03ee7ba4dd41a8007d244613e5ea1c4bad75a4d9d8938d7a2",
+    "tests/test_joule_mj1_7d_posterior.py": "1ece67766eebadf7fd32355971d4931431dc33372a5e830c70acd85a1e3b363a"
+  },
+  "previous_working_error_preparation": {
+    "path": "results/degradation_priors/joule_mj1_7d_working_error_audit.json",
+    "sha256": "d2d0ced34dd67d3ef6a904eeef3e29628d32b47fd96cd61865301a722fdf760a",
+    "source_commit": "c6c22a4",
+    "qualification": "Frozen earlier covariance/sampler preparation. Its source/config hashes identify that Git snapshot, not the current expanded interface source."
+  },
+  "checks": {
+    "syntax_passed": true,
+    "formal_tests": {
+      "training_component_and_builder": 18,
+      "posterior_interface_and_math_integration": 15,
+      "existing_observation": 6,
+      "documentation_layout": 3,
+      "total": 42,
+      "execution_scope": "Root ran training/observation/documentation together after the final implemented flag; worker ran 14 posterior tests after the single-condition fix and then the one new real-factor integration test without rerunning unchanged tests."
+    },
+    "actual_cpu_forward": {
+      "versions": {
+        "numpy": "2.3.5",
+        "scipy": "1.17.1",
+        "torch": "2.11.0+cu128",
+        "sbi": "0.26.1",
+        "nflows": "0.14"
+      },
+      "device": "cpu",
+      "threads": 1,
+      "scenarios": {
+        "low": {
+          "synthetic_rows": 8,
+          "parameter_dim": 7,
+          "whitened_input_dim": 488,
+          "input_dtype": "torch.float32",
+          "input_shape": [
+            7
+          ],
+          "condition_shape": [
+            488
+          ],
+          "log_prob_shape": [
+            1,
+            8
+          ],
+          "all_log_prob_finite": true,
+          "number_of_parameters": 595682,
+          "working_error_white_finite": true,
+          "parameter_initialization_seed": 7,
+          "optimizer_updates": 0
+        },
+        "base": {
+          "synthetic_rows": 8,
+          "parameter_dim": 7,
+          "whitened_input_dim": 488,
+          "input_dtype": "torch.float32",
+          "input_shape": [
+            7
+          ],
+          "condition_shape": [
+            488
+          ],
+          "log_prob_shape": [
+            1,
+            8
+          ],
+          "all_log_prob_finite": true,
+          "number_of_parameters": 595682,
+          "working_error_white_finite": true,
+          "parameter_initialization_seed": 8,
+          "optimizer_updates": 0
+        },
+        "high": {
+          "synthetic_rows": 8,
+          "parameter_dim": 7,
+          "whitened_input_dim": 488,
+          "input_dtype": "torch.float32",
+          "input_shape": [
+            7
+          ],
+          "condition_shape": [
+            488
+          ],
+          "log_prob_shape": [
+            1,
+            8
+          ],
+          "all_log_prob_finite": true,
+          "number_of_parameters": 595682,
+          "working_error_white_finite": true,
+          "parameter_initialization_seed": 9,
+          "optimizer_updates": 0
+        }
+      },
+      "independent_estimator_objects": true,
+      "shared_base_factor": true,
+      "synthetic_data_only": true,
+      "real_observations_evaluated": false,
+      "elapsed_seconds": 49.30790022900328,
+      "optimizer_updates": 0,
+      "training": 0,
+      "posterior_samples": 0,
+      "dfn_ic_integration": 0
+    },
+    "cpu_probe_contract_sha256": "becb0b89a585be7330af74a853e516299e1219d0a5638f7376c4a4a809f44d15",
+    "cpu_probe_training_source_sha256": "b73da1959688d833c0bee459f80ddf5f17fce0f0adb4afc272d9fb039cf03389",
+    "release_contract_change_after_cpu_probe": "network_recipe.implemented changed false to true after successful probe; initial authorization wording clarified as historical. Operative recipe, working error and execution gates unchanged.",
+    "synthetic_whitening_recovery": {
+      "input_shape": [
+        8,
+        488
+      ],
+      "float64_solve": true,
+      "float32_output": true,
+      "absolute_tolerance": 2e-07,
+      "assertion_passed": true
+    },
+    "direct_posterior_contract_review": {
+      "installed_sbi_version": "0.26.1",
+      "interface": "sbi.inference.posteriors.direct_posterior.DirectPosterior.log_prob",
+      "theta_batch_shape": "N x 7",
+      "single_condition_shape": "1 x 488",
+      "test_reproduced_expanded_condition_failure": true,
+      "fix": "Retain one condition and let DirectPosterior broadcast parameter rows; no x expansion.",
+      "sample_returns_underlying_sbi_shape": true
+    },
+    "default_real_posterior_gate_blocks_before_delegate": true,
+    "simulation_28_source_hashes_unchanged": true,
+    "diff_and_document_link_checks": "Recorded at closeout in the accompanying index."
+  },
+  "implementation": {
+    "network_builder_implemented": true,
+    "posterior_wrapper_implemented": true,
+    "trainer_implemented": false,
+    "trained_weights_created": false,
+    "input_representation": "difference_488",
+    "output_coordinates": "seven registered log10 parameters",
+    "scenarios": [
+      "low",
+      "base",
+      "high"
+    ],
+    "shared_transform": "base-scenario float64 Cholesky inverse followed by float32",
+    "nominal_r_proxy_approved": true,
+    "missing_predictions_imputed": false
+  },
+  "qualification": {
+    "measurement_error_calibrated": false,
+    "source_matched": false,
+    "parameter_truth_available": false,
+    "verdict_emitted": false,
+    "eleven_d_uncertainty_propagated": false,
+    "hidden_state_uncertainty_propagated": false,
+    "dataset_ready_for_training": false,
+    "training_authorized": false,
+    "posterior_execution_authorized": false,
+    "optimizer_updates": 0,
+    "new_dfn_ic_integration": 0,
+    "real_posterior_samples": 0,
+    "simulation_job_40196_budget_changed": false,
+    "remaining": "Training hyperparameters, sample scale/split, numerical-failure selection target, data freeze, training/calibration/P2D budgets and execution remain unapproved/unverified."
+  },
+  "retention": "Only component source, formal tests, one authority contract and this small audit are retained. No network weights, real posterior samples or new physical trajectories were created."
+}

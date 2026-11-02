@@ -1,12 +1,15 @@
-"""Component tests for the conditional Gaussian working-error model only."""
+"""Component tests for working-error and network-coordinate interfaces only."""
 
 from copy import deepcopy
 import json
 from pathlib import Path
+import sys
+from types import ModuleType
 
 import numpy as np
 import pytest
 
+from calibration import joule_mj1_7d_training as training
 from calibration.joule_mj1_7d_training import build_working_error_model
 
 
@@ -137,7 +140,8 @@ def test_cholesky_failure_is_propagated_without_jitter_or_fallback(monkeypatch):
 
 
 def test_metadata_identifies_working_discrepancy_not_calibrated_measurement_noise():
-    model = build_working_error_model("base")
+    config = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+    model = build_working_error_model("base", config=config)
     assert model.working_model_defined is True
     assert model.distribution == "gaussian"
     assert "not_calibrated_sensor_noise" in model.interpretation
@@ -151,7 +155,127 @@ def test_metadata_identifies_working_discrepancy_not_calibrated_measurement_nois
     assert model.verdict_emitted is False
     assert model.source_matched is False
     assert model.dataset_ready_for_training is False
-    assert model.network_implemented is False
+    assert model.network_implemented is config["network_recipe"]["implemented"]
     assert model.trainer_implemented is False
     assert model.training_authorized is False
     assert model.posterior_execution_authorized is False
+
+
+def test_math_builder_passes_through_posterior_authorization_metadata_without_gating():
+    config = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+    config["posterior_execution_authorized"] = True
+
+    model = build_working_error_model("base", config=config)
+
+    assert model.posterior_execution_authorized is True
+
+
+def test_whiten_difference_observation_solves_with_reusable_base_factor_without_mutating_input():
+    factor = np.eye(488, dtype=np.float64)
+    factor[1, 0] = 0.25
+    factor[7, 4] = -0.1
+    vector = np.linspace(-2.0, 3.0, 488, dtype=np.float64)
+    batch = np.stack((vector, vector * 0.5))
+    original = batch.copy()
+
+    whitened = training.whiten_difference_observation(batch, base_cholesky=factor)
+    expected = np.linalg.solve(factor, batch.T).T
+
+    assert whitened.shape == batch.shape
+    assert whitened.dtype == np.float32
+    np.testing.assert_allclose(whitened, expected.astype(np.float32), rtol=1e-6, atol=1e-7)
+    np.testing.assert_array_equal(batch, original)
+    single = training.whiten_difference_observation(vector, base_cholesky=factor)
+    assert single.shape == (488,)
+    assert single.dtype == np.float32
+    np.testing.assert_allclose(single, np.linalg.solve(factor, vector).astype(np.float32), rtol=1e-6, atol=1e-7)
+
+
+def test_whitening_builds_base_factor_by_default_and_reuses_explicit_factor(monkeypatch):
+    factor = np.diag(np.linspace(0.5, 1.5, 488))
+    calls = []
+
+    class Model:
+        cholesky = factor
+
+    def build(scenario):
+        calls.append(scenario)
+        return Model()
+
+    monkeypatch.setattr(training, "build_working_error_model", build)
+    values = np.ones(488, dtype=np.float64)
+    default = training.whiten_difference_observation(values)
+    assert calls == ["base"]
+    np.testing.assert_allclose(default, (values / np.diag(factor)).astype(np.float32))
+
+    calls.clear()
+    first = training.whiten_difference_observation(values, base_cholesky=factor)
+    second = training.whiten_difference_observation(values * 2, base_cholesky=factor)
+    assert calls == []
+    np.testing.assert_allclose(second, 2 * first)
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        np.full(488, np.nan),
+        np.full(488, np.inf),
+        np.ma.array(np.ones(488), mask=np.arange(488) == 12),
+        np.ones((2, 487)),
+        np.ones((1, 1, 488)),
+    ],
+)
+def test_whitening_rejects_missing_nonfinite_or_wrong_axis(values):
+    with pytest.raises(ValueError):
+        training.whiten_difference_observation(values, base_cholesky=np.eye(488))
+
+
+def test_network_builder_adapts_registered_recipe_to_shared_sbi_builder(monkeypatch):
+    received = {}
+    sentinel_result = object()
+
+    def fake_generic_builder(spec):
+        received.update(spec)
+        return lambda theta, x: sentinel_result
+
+    fake_module = ModuleType("calibration.sbi_0p1c_posterior")
+    fake_module.build_network_builder = fake_generic_builder
+    monkeypatch.setitem(sys.modules, "calibration.sbi_0p1c_posterior", fake_module)
+    builder = training.build_network_builder()
+
+    assert callable(builder)
+    assert builder(np.zeros((3, 7)), np.zeros((3, 488))) is sentinel_result
+    assert received == {
+        "model": "nsf",
+        "z_score_theta": "independent",
+        "z_score_x": "none",
+        "hidden_features": 128,
+        "num_transforms": 5,
+        "num_bins": 10,
+        "embedding": {
+            "kind": "fc",
+            "input_dim": 488,
+            "output_dim": 64,
+            "num_layers": 2,
+            "num_hiddens": 128,
+        },
+    }
+
+    with pytest.raises(ValueError, match="theta input"):
+        builder(np.zeros((3, 11)), np.zeros((3, 488)))
+    with pytest.raises(ValueError, match="x input"):
+        builder(np.zeros((3, 7)), np.zeros((3, 506)))
+    with pytest.raises(ValueError, match="same batch size"):
+        builder(np.zeros((3, 7)), np.zeros((2, 488)))
+
+
+def test_network_builder_rejects_unapproved_recipe_before_generic_builder(monkeypatch):
+    config = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+    config["network_recipe"]["approved"] = False
+    fake_module = ModuleType("calibration.sbi_0p1c_posterior")
+    fake_module.build_network_builder = lambda *_: pytest.fail(
+        "unapproved recipe reached the estimator builder"
+    )
+    monkeypatch.setitem(sys.modules, "calibration.sbi_0p1c_posterior", fake_module)
+    with pytest.raises(ValueError, match="network recipe"):
+        training.build_network_builder(config)

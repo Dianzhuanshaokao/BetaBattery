@@ -69,4 +69,6 @@ DFN耗时计算只经CPUcompute；结束预算不自动重跑。新增联合采�
 
 `joule_mj1_7d_observation.py::build_cell_1_7d_difference_observation`实现用户call_95042a95896b42c495e53f59586f903a批准的488维确定性差分，复用现有comparison核验source/模型轴与pulse资格，独立返回raw506和difference488、source/prediction/paired mask、Ah/ohm及reference/SOC元数据。当前源loader成功时三轴全可用，缺失源值拒绝；预测target或对应reference缺失时仅屏蔽实际依赖项。6项新增替身和既有comparison84项检查通过；对已完成四作业JSON的纯后处理覆盖506/488配对项且全部有限，未新增模型/solver/IC/积分。两表征不能叠加计分，不生成noise/cov/loss，likelihood/训练仍未授权；40196冻结源码不变。
 
-`joule_mj1_7d_training.py`当前仅实现working-error准备：`build_working_error_model()`生成488维float64四块DKDᵀ及可复用Cholesky，`WorkingErrorModel.sample()`显式消费调用方np.random.Generator；三幅度情景、无jitter/拟合残差选场景，测量校准/真实参数资格false。8项新增数学组件与6项既有观测检查通过，三情景实际Cholesky/复现/幅度平方缩放核验通过；无网络/trainer/训练或posterior执行。文件名不代表训练器已实现，统计合同为configs/joule_mj1_7d_training.json，当前仅方法/组件开发授权。
+`joule_mj1_7d_training.py`的working-error准备已交付：`build_working_error_model()`生成488维float64四块DKDᵀ及可复用Cholesky，`WorkingErrorModel.sample()`显式消费调用方np.random.Generator；三幅度情景、无jitter/拟合残差选场景，测量校准/真实参数资格false。8项新增数学组件与6项既有观测检查通过，三情景实际Cholesky/复现/幅度平方缩放核验通过；该阶段不含网络/trainer/训练或posterior执行，后续接口范围见下段。文件名不代表训练器已实现，唯一统计合同为configs/joule_mj1_7d_training.json。
+
+用户call_3a5a5d3d8f3e44d18965aef45cb274fe已批准7D名义R工作代理、base协方差固定白化与SNPE-C/NSF接口开发；权威配方仍在`configs/joule_mj1_7d_training.json`。`joule_mj1_7d_training.py`负责误差/前处理与network builder，`joule_mj1_7d_posterior.py`负责显式情景的薄推断包装。source_matched=false，四块误差情景不混合；训练/真实后验调用必须独立授权，不能由网络构建或替身检查推导授权。
