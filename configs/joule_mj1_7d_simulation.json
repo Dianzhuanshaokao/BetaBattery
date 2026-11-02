@@ -279,12 +279,12 @@
     "development_authorized": true,
     "development_authorization": "Prepare a reviewable bounded diagnostic entry under the active user goal: 补全缺口，打通7D仿真闭环. Code and fake checks only; this is not approval of the diagnostic experiment or numerical execution.",
     "method_approved": true,
-    "execution_approved": false,
+    "execution_approved": true,
     "authorization": {
-      "source": "user call_5a78b7fd595d420995a4dd04df34e316, approved 2026-11-02 Asia/Shanghai",
-      "scope": "One independent CPUcompute/c9/4CPU/24h/no-requeue diagnostic, maximum 96 allocated core-hours: load SHA-bound 40196 candidate5 accepted RPT100 batch8 and redo batch9 once, at most four steps, including original checkpoint reading, mapping, IC and integration. Restore declared 3.900004 V round-trip cutoff; retain original phi5/11D/hidden state/model/OCP/prior/public IDAKLU36/tolerances/grid/Li and volume gates. After original SolverError only, save existing bounded returned y/yp each <=512 and traceback, without extra equation evaluation. Stop on first failure; zero full RPT/M/training/private constructs, retries, replacement draws or old-budget reuse; do not rewrite 40196 or release subsequent trajectories."
+      "source": "user call_4817c677767744bf8f6cbfe2365bc518, approved 2026-11-02 Asia/Shanghai",
+      "scope": "One new independent CPUcompute/c9/4CPU/24h/no-requeue single-batch verification (maximum 96 allocated core-hours), from SHA-bound 40196 candidate5 accepted batch8 to RPT100 batch9 once, at most four steps, including original checkpoint reading, mapping, IC and integration. Only code change from 40296 is e567266 publishing the existing progress step_index. Retain declared 3.900004 V, phi5/11D/hidden state/model/OCP/prior/public IDAKLU36/tolerances/grid and original Li/volume gates. Original SolverError path may save existing bounded y/yp each <=512 and traceback only. First failure stops; zero full RPT/M/training/private constructs/retries/refills/old-budget reuse. Closed 40296 contract remains recoverable at 55a242e and its terminal audit; do not rewrite 40296/40196 or release the full trajectory."
     },
-    "budget_consumed": true,
+    "budget_consumed": false,
     "source": {
       "job_id": "40196",
       "candidate_id": 5,
@@ -350,7 +350,7 @@
       "src/degradation/joule_mj1_11d_input.py": "cd59f0adf5baa0db4065b02b16190fd600677fe5a108535ecfefde3a6b38ef46",
       "src/degradation/joule_mj1_7d_comparison.py": "8d68ada57465b6605fcf34e617bfb96df33a02ffbfee859a129d97a3ff48c6b6",
       "src/degradation/joule_mj1_7d_fixed_parameters.py": "f499bb41b4c40f63425a64ccf632dd4ef2bfeb7cb2d90a32cbb63e2c8e65e6e4",
-      "src/degradation/joule_mj1_7d_forward.py": "f8d8fcf43f5a1c9d8aa05f6fc4a672ee3a651c090208491150fe4027d4bee9a2",
+      "src/degradation/joule_mj1_7d_forward.py": "5dfaffc7af0cc527c2057e082ba7f5ecc77d23c552e8ab64fca2b50ecfe824f5",
       "src/degradation/joule_mj1_ageing_observation.py": "b717c7d1c901d1d5e3f75004bdc5e120e2b1d7471c1b50188f1a5105c022964a",
       "src/degradation/joule_mj1_checkpoint.py": "4ad169a98a58f7be4c2daee34beb0c4ccafadebaa50986c376b890ae3bba0315",
       "src/degradation/joule_mj1_dryout.py": "c1c81ed91dec24698378d1cc883a9b9d63f66ae0e4ecefc953f55e7d8bd5ae80",
@@ -379,31 +379,6 @@
       "extra_equation_or_residual_evaluation": false,
       "private_native_activation": false,
       "interpretation": "Existing public-IDAKLU bounded returned-state observer only; not the rejected trial or failure Newton state."
-    },
-    "consumed_execution": {
-      "job_id": "40296",
-      "scheduler_state": "FAILED",
-      "scheduler_exit_code": "1:0",
-      "elapsed_seconds": 415,
-      "allocated_cpus": 4,
-      "allocated_core_hours": 0.46111111111111114,
-      "execution_config_sha256": "c880dbb29457492d3035260aad880197bc96c969432faf2eb9e6634559d152d7",
-      "execution_commit": "ad96e33",
-      "summary": "results/degradation_priors/joule_mj1_7d_simulation/40296/summary.json",
-      "summary_sha256": "eba32ac9c834d3e98ceac1b34d744ae83f8ebf550195d92bf895846a9047b8ac",
-      "terminal": "results/degradation_priors/joule_mj1_7d_simulation/40296/terminal.json",
-      "terminal_sha256": "853846bd8abab114b299d564d76d3ac12399ba2a9e5b9a17a8fe7272aa0561d5",
-      "manifest": "results/degradation_priors/joule_mj1_7d_simulation/40296/source_manifest.json",
-      "manifest_sha256": "16b86fc2de6c026a5ccef8b985ca0067706220bb1dc157d20d5e602456e56617",
-      "rpt_batch_attempts": 1,
-      "reported_rpt_step_attempts": 0,
-      "rpt_step_completed_count": 0,
-      "accepted_rpt_batch_count": 0,
-      "m_cycle_attempts": 0,
-      "failure_kind": "progress_callback_contract_error_before_first_step",
-      "failure_message": "ContractError: batch9 solver start did not report a bounded step identity",
-      "solver_error_observed": false,
-      "remaining_budget_reusable": false
     }
   }
 }
