@@ -1,0 +1,129 @@
+{
+  "status": "completed",
+  "purpose": "joule_mj1_7d_conditional_candidate_simulation",
+  "job_id": "40318",
+  "config_sha256": "6af13d88734915d7aae4ce46524e836c816196801940fa64d2f8a01adb986c01",
+  "candidate_count": 1,
+  "terminal_candidate_count": 1,
+  "failed_candidate_ids": [],
+  "candidates": [
+    {
+      "candidate_id": 5,
+      "role": "explicit_prior_draw",
+      "status": "completed",
+      "summary": "candidate_05/summary.json"
+    }
+  ],
+  "budget_consumed": true,
+  "source_matched": false,
+  "parameter_truth_available": false,
+  "verdict_emitted": false,
+  "likelihood_defined": false,
+  "training": false,
+  "dataset_ready_for_training": false,
+  "candidate_trajectory_verification": {
+    "candidate_id": 5,
+    "restart_from_original_rpt100_anchor": true,
+    "reused_40305_native_state": false,
+    "source_40305": {
+      "source_manifest_sha256": "edffc433494c2a92df9832cbd573bd1b31411759e9f6adf57c05a59e6a9d79b6",
+      "source_summary_sha256": "ef60f541d302f599aa5986c155b4ecc58da4db5ca1adabb4a398eed9e7af2a41",
+      "source_terminal_sha256": "1a269bfb9bd6a5c51310c79dd020b23272a950f4b13b203eee5e887fc643f5fd",
+      "accepted_batch9_four_events": true
+    },
+    "expected_counts": {
+      "candidate_count": 1,
+      "m_cycles": 400,
+      "rpt_cycles": 5,
+      "rpt_batches": 172,
+      "rpt_steps": 650
+    },
+    "observed_counts": {
+      "m_cycles": 400,
+      "rpt_cycles": 5,
+      "rpt_batches": 172,
+      "rpt_steps": 650,
+      "accepted_artifact_records": 572
+    },
+    "full_candidate_trajectory_complete": true
+  },
+  "output_directory": "/home/zxsun/BetaBattery/results/degradation_priors/joule_mj1_7d_simulation/40318",
+  "storage_warnings": [
+    "lab storage unavailable; using project results fallback: [Errno 13] Permission denied: '/data/lab/simulation'"
+  ],
+  "solver_provenance": [
+    {
+      "kind": "IDAKLUSolver",
+      "rtol": 1e-07,
+      "atol": 1e-12,
+      "effective_options": {
+        "print_stats": false,
+        "compile": false,
+        "jacobian": "sparse",
+        "preconditioner": "BBDP",
+        "precon_half_bandwidth": 5,
+        "precon_half_bandwidth_keep": 5,
+        "num_threads": 1,
+        "num_solvers": 1,
+        "linear_solver": "SUNLinSol_KLU",
+        "linsol_max_iterations": 5,
+        "epsilon_linear_tolerance": 0.05,
+        "increment_factor": 1.0,
+        "linear_solution_scaling": true,
+        "silence_sundials_errors": false,
+        "max_order_bdf": 5,
+        "max_num_steps": 100000,
+        "dt_init": 0.0,
+        "dt_min": 0.0,
+        "dt_max": 0.0,
+        "max_error_test_failures": 10,
+        "max_nonlinear_iterations": 40,
+        "max_convergence_failures": 100,
+        "nonlinear_convergence_coefficient": 0.33,
+        "suppress_algebraic_error": false,
+        "hermite_interpolation": true,
+        "hermite_reduction_factor": 1.0,
+        "nonlinear_convergence_coefficient_ic": 0.0033,
+        "max_num_steps_ic": 50,
+        "max_num_jacobians_ic": 40,
+        "max_num_iterations_ic": 100,
+        "max_linesearch_backtracks_ic": 100,
+        "linesearch_off_ic": false,
+        "init_all_y_ic": false,
+        "calc_ic": true,
+        "num_steps_no_progress": 0,
+        "t_no_progress": 0.0
+      },
+      "root_method_class": "CasadiAlgebraicSolver",
+      "root_tol": 1e-06,
+      "versions": {
+        "pybamm": "26.4.3",
+        "pybammsolvers": "0.6.0"
+      },
+      "reference_casadi_solver": {
+        "kind": "CasadiSolver",
+        "mode": "safe",
+        "rtol": 1e-07,
+        "atol": 1e-12,
+        "max_step_duration": "48 hours",
+        "var_pts": {
+          "x_n": 5,
+          "x_s": 3,
+          "x_p": 5,
+          "r_n": 10,
+          "r_p": 10
+        },
+        "max_step_decrease_count_reference_only": 5
+      },
+      "method_differences": [
+        "IDA adaptive stepping differs from Casadi safe global-window halving and postprocessed event localization.",
+        "calc_ic=true computes consistent initial state/derivative; the physical state mapping is retained but numerical initialization differs.",
+        "Native IDA event root return differs from Casadi event localization.",
+        "With period=None, adaptive output sampling follows different t_eval/t_interp branches and returned samples may differ.",
+        "The Casadi max_step_decrease_count=5 is a reference-only setting with no IDAKLU equivalent."
+      ],
+      "casadi_max_step_decrease_count_applied": false
+    }
+  ],
+  "training_authorized": false
+}

@@ -1,0 +1,42 @@
+{
+  "purpose": "postterminal_rpt_progress_projection_integration",
+  "source_job_id": "40318",
+  "budget_closed_before_merge_commit": "9250fc6",
+  "isolated_worktree": "/tmp/betabattery_rpt_progress_projection",
+  "isolated_base_commit": "3c02d5e",
+  "isolated_patch_commit": "075e024",
+  "integrated_patch_commit": "9d39ddd",
+  "recovery_baseline": "Reachable main commit9d39ddd and its parent; no dependency on temporary worktree.",
+  "checks": {
+    "worker_red": "new snapshot test failed before implementation",
+    "worker_fake_progress": "5 passed,26 deselected",
+    "worker_rpt_fake_module": "31 passed in its Python environment",
+    "project_pp_version": "PyBaMM26.4.3",
+    "project_pp_full_rpt_fake_module": "31 passed",
+    "changed_file_compile": "passed",
+    "integrated_two_files_equal_isolated_tested_bytes": true,
+    "unchanged_tests_repeated_after_identical_merge": false
+  },
+  "changed_files_sha256": {
+    "src/degradation/joule_mj1_rpt.py": "b8239c5425324ac313b4ead425062691cc999ac449ffbd2ca11ee3705ba0c7bb",
+    "tests/test_joule_mj1_rpt.py": "e5e9b2190153017aa60494d6ac9dc02851be8d54119f412e4e428ac7d564f080"
+  },
+  "scope": {
+    "current_identity_status_counters_solver_events_logged": true,
+    "cumulative_history_and_aggregate_audit_removed_from_progress": true,
+    "current_failure_record_and_complete_traceback_retained": true,
+    "full_return_and_on_accepted_batch_unchanged": true,
+    "model_prior_solver_protocol_tolerances_acceptance_gates_changed": false,
+    "new_DFN_or_IC_or_integration_or_training": 0,
+    "numeric_equivalence_benchmarked": false,
+    "old40318_artifacts_or_source_manifest_rewritten": false
+  },
+  "compatibility": "Progress callback consumers use current_batch/counters rather than cumulative batches. Full result and scientific artifact callbacks retain complete records.",
+  "cleanup": {
+    "owned_worktree_removed": true,
+    "other_user_worktrees_touched": false,
+    "matplotlib_temp_cache_path": "/home/zxsun/.cache/codex-tmp/matplotlib-i1g4xwrd",
+    "matplotlib_cache_already_absent_before_manual_cleanup": true,
+    "manual_matplotlib_deletion_performed": false
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "candidate_count": 1,
+  "candidate_ids": [
+    5
+  ],
+  "status": "completed",
+  "terminal": true,
+  "full_candidate_trajectory_complete": true,
+  "m_cycles": 400,
+  "rpt_cycles": 5,
+  "rpt_batches": 172,
+  "rpt_steps": 650,
+  "accepted_artifact_records": 572
+}
