@@ -278,9 +278,12 @@
     "purpose": "cell_1_candidate_rpt_batch_diagnostic",
     "development_authorized": true,
     "development_authorization": "Prepare a reviewable bounded diagnostic entry under the active user goal: 补全缺口，打通7D仿真闭环. Code and fake checks only; this is not approval of the diagnostic experiment or numerical execution.",
-    "method_approved": false,
-    "execution_approved": false,
-    "authorization": null,
+    "method_approved": true,
+    "execution_approved": true,
+    "authorization": {
+      "source": "user call_5a78b7fd595d420995a4dd04df34e316, approved 2026-11-02 Asia/Shanghai",
+      "scope": "One independent CPUcompute/c9/4CPU/24h/no-requeue diagnostic, maximum 96 allocated core-hours: load SHA-bound 40196 candidate5 accepted RPT100 batch8 and redo batch9 once, at most four steps, including original checkpoint reading, mapping, IC and integration. Restore declared 3.900004 V round-trip cutoff; retain original phi5/11D/hidden state/model/OCP/prior/public IDAKLU36/tolerances/grid/Li and volume gates. After original SolverError only, save existing bounded returned y/yp each <=512 and traceback, without extra equation evaluation. Stop on first failure; zero full RPT/M/training/private constructs, retries, replacement draws or old-budget reuse; do not rewrite 40196 or release subsequent trajectories."
+    },
     "budget_consumed": false,
     "source": {
       "job_id": "40196",
