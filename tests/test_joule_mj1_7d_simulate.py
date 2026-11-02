@@ -1060,7 +1060,7 @@ def _candidate_trajectory_contract_with_current_source_hashes():
     return contract
 
 
-def test_candidate_trajectory_authority_is_separate_and_starts_closed():
+def test_candidate_trajectory_authority_is_separate_and_lifecycle_is_valid():
     contract = json.loads(Path("configs/joule_mj1_7d_simulation.json").read_text())
     child = contract["candidate_trajectory_verification"]
     assert contract["execution_approved"] is False
@@ -1068,17 +1068,36 @@ def test_candidate_trajectory_authority_is_separate_and_starts_closed():
     assert contract["rpt_batch_diagnostic"]["execution_approved"] is False
     assert contract["rpt_batch_diagnostic"]["budget_consumed"] is True
     assert child["method_approved"] is True
-    assert child["execution_approved"] is False
-    assert child["authorization"] is None
-    assert child["budget_consumed"] is False
+    assert type(child["execution_approved"]) is bool
+    assert type(child["budget_consumed"]) is bool
+    if child["execution_approved"]:
+        assert child["budget_consumed"] is False
+        assert isinstance(child["authorization"], dict)
+        assert child["authorization"]["source"].strip()
+        assert child["authorization"]["scope"].strip()
+    elif child["budget_consumed"]:
+        assert isinstance(child["authorization"], dict)
+        assert child["authorization"]["source"].strip()
+        assert child["authorization"]["scope"].strip()
+    else:
+        assert child["authorization"] is None
+    assert child["scope"] == module._CANDIDATE_TRAJECTORY_SCOPE
     assert child["scope"]["candidate_ids"] == [5]
     assert child["scope"]["reuse_40305_state"] is False
+    assert child["scope"]["m_cycle_attempts"] == 400
+    assert child["scope"]["maximum_rpt_batch_attempts"] == 172
+    assert child["scope"]["maximum_rpt_step_attempts"] == 650
 
 
 def test_candidate_trajectory_closed_cli_stops_before_source_or_output(
     tmp_path, monkeypatch, capsys,
 ):
     contract = json.loads(Path("configs/joule_mj1_7d_simulation.json").read_text())
+    contract["candidate_trajectory_verification"].update({
+        "execution_approved": False,
+        "authorization": None,
+        "budget_consumed": False,
+    })
     config_path = tmp_path / "closed.json"
     config_path.write_text(json.dumps(contract))
     output = tmp_path / "must-not-exist"
@@ -1160,6 +1179,7 @@ def test_candidate_trajectory_runs_one_fresh_candidate5_and_preserves_incomplete
     block.update({
         "execution_approved": True,
         "authorization": {"source": "synthetic test", "scope": "fake runner only"},
+        "budget_consumed": False,
     })
     candidate = contract["candidate_design"]["candidates"][5]
     loaded = {"candidates": contract["candidate_design"]["candidates"]}
