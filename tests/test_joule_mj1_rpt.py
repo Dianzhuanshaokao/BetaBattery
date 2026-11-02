@@ -30,6 +30,8 @@ def reference():
 
 @pytest.fixture
 def case(monkeypatch):
+    # Fake orchestration does not construct a graph or depend on its installed version.
+    monkeypatch.setattr(module, "corrected_spatial_averages", nullcontext)
     local = DryoutBoundary(4e-6, 4e-6, 0, .005, .02, 0, 0, 1)
     zero = SolidLithiumInventory(0, 0, 0, 0, 0, 0)
     solid = SolidLithiumInventory(.02, .03, .001, .001, .0001, .0001)
@@ -94,6 +96,7 @@ def case(monkeypatch):
                         callback({"event": event, "phase": spec["phase"],
                             "forward_cycle_number": batch["rpt_cycle"],
                             "experiment_cycle_number": [1, 1],
+                            "step_index": number - 1,
                             "step_number": [number, len(batch["steps"])]})
             steps = []
             for spec in batch["steps"]:
@@ -429,11 +432,13 @@ def test_progress_and_checkpoint_callback_stop_on_persistence_error(case):
         if record["batch"]["batch_index"] == 2:
             raise OSError("synthetic checkpoint failure")
     result = run(case, on_accepted_batch=save,
-                 publish_progress=lambda result: published.append(len(result["batches"])))
+                 publish_progress=lambda progress: published.append(
+                     progress["accepted_batch_count"]
+                 ))
     assert result["status"] == "rpt_execution_error"
     assert result["accepted_batch_count"] == 3
     assert "synthetic checkpoint failure" in result["failure_traceback"]
-    assert len(case[2]) == 3 and published
+    assert len(case[2]) == 3 and max(published) == 3
     assert result["continuation_state_provenance"] is None
 
 
@@ -580,14 +585,48 @@ def test_progress_publisher_receives_json_without_native_state_even_on_completio
     assert "final_boundary" not in final
 
 
+def test_progress_snapshot_size_ignores_accumulated_batch_history():
+    import json
+
+    current_batch = {
+        "batch": {
+            "rpt_cycle": 200, "batch_index": 4, "mode_c_rate": .5,
+            "kind": "pulse_point", "reference_id": "ref",
+        },
+        "status": "running", "accepted_for_continuation": False,
+    }
+    base = {
+        "cell_id": 1, "rpt_cycle": 200, "reference_id": "ref", "status": "running",
+        "accepted_batch_count": 4, "completed_step_count": 16,
+        "solver_progress": {
+            "event": "solver_step_started", "rpt_cycle": 200, "batch_index": 4,
+            "phase": "CC", "step_index": 0,
+        },
+    }
+    accumulated = {
+        **base,
+        "batches": [{"forward": {"step_results": [{"details": "history" * 1000}]}}] * 20,
+        "capacity_observation_record": {"record": "history" * 1000},
+        "negative_jtot_atol_audit": [{"audit": "history" * 1000}] * 80,
+    }
+
+    small = module._progress_snapshot(base, current_batch)
+    large = module._progress_snapshot(accumulated, current_batch)
+
+    assert json.dumps(large, sort_keys=True) == json.dumps(small, sort_keys=True)
+
+
 def test_solver_progress_is_published_with_batch_identity_before_acceptance(case):
     import json
     case[3]["emit_progress"] = True
     snapshots = []
-    result = run(case, publish_progress=lambda payload: snapshots.append(json.loads(json.dumps(payload))))
+    result = run(
+        case, positive_current_candidate=True, negative_jtot_atol_a_m2=1e-10,
+        publish_progress=lambda payload: snapshots.append(json.loads(json.dumps(payload))),
+    )
     assert result["status"] == "completed"
     progress = [p for p in snapshots if p.get("solver_progress")
-                and p["batches"][-1]["status"] == "running"]
+                and p["current_batch"]["status"] == "running"]
     assert len(progress) == 288  # Two callbacks per step, before coupled acceptance.
     first = progress[0]
     assert first["accepted_batch_count"] == 0
@@ -595,19 +634,67 @@ def test_solver_progress_is_published_with_batch_identity_before_acceptance(case
     assert event["event"] == "solver_step_started"
     assert event["rpt_cycle"] == 200 and event["batch_index"] == 0
     assert event["experiment_cycle_number"] == [1, 1]
-    assert first["batches"][0]["status"] == "running"
+    assert first["current_batch"]["batch_index"] == 0
+    assert first["current_batch"]["status"] == "running"
+    first_batch = module.nominal_rpt_batch_plan(
+        200, reference(), anchor_at_0p1c_discharge=False,
+    )["batches"][0]
+    assert event["phase"] == first_batch["steps"][0]["phase"]
+    assert event["step_index"] == 0
+    assert "batches" not in first
+    assert "capacity_observation_record" not in first
+    assert "negative_jtot_atol_audit" not in first
     assert "event_completed" not in event
+
+    assert len(result["batches"]) == 38
+    assert result["accepted_batch_count"] == 38
+    assert result["completed_step_count"] == 144
+    assert len(result["negative_jtot_atol_audit"]) == 144
+    assert all(len(batch["negative_jtot_atol_audit"]) == len(batch["batch"]["steps"])
+               for batch in result["batches"])
+    capacity_record = next(
+        batch for batch in result["batches"]
+        if batch["batch"]["kind"] == "full_discharge"
+        and batch["batch"]["mode_c_rate"] == .1
+    )
+    assert result["capacity_observation_record"] is capacity_record
+    assert snapshots[-1]["full_rpt_protocol_complete"] is True
 
 
 def test_solver_progress_publication_error_stops_before_any_batch_is_accepted(case):
     case[3]["emit_progress"] = True
     failed = []
+    published = []
     def publish(payload):
         if payload.get("solver_progress") and not failed:
             failed.append(True)
             raise OSError("synthetic solver progress persistence failure")
+        published.append(payload)
     result = run(case, publish_progress=publish)
     assert result["status"] == "rpt_execution_error"
     assert result["accepted_batch_count"] == 0 and len(case[2]) == 1
     assert result["continuation_state_provenance"] is None
     assert "persistence failure" in result["failure_traceback"]
+    failure_progress = published[-1]
+    assert failure_progress["status"] == "rpt_execution_error"
+    assert failure_progress["failure_message"].startswith("OSError:")
+    assert "synthetic solver progress persistence failure" in failure_progress[
+        "failure_traceback"]
+    assert failure_progress["current_batch"]["batch_index"] == 0
+    assert failure_progress["current_batch_record"]["batch"]["batch_index"] == 0
+    assert "batches" not in failure_progress
+
+
+def test_progress_failure_snapshot_retains_current_rejected_batch_record(case):
+    case[3]["emit_progress"] = True
+    case[3]["fail_at"] = 0
+    published = []
+    result = run(case, publish_progress=published.append)
+
+    assert result["status"] == "cycle_solver_failed"
+    failure_progress = published[-1]
+    assert failure_progress["status"] == "cycle_solver_failed"
+    assert failure_progress["current_batch"]["batch_index"] == 0
+    assert failure_progress["current_batch_record"]["forward"][
+        "solver_error_event"]["message"] == "raw solver error"
+    assert "batches" not in failure_progress

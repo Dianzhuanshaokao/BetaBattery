@@ -28,7 +28,6 @@ from degradation.joule_mj1_wetted_domain_forward import (
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 REFERENCE_ID = "cell_1_fresh_first_logged_voltage"
 SOC_PULSE_CHARGE_CORRECTION_AH = .019344  # Official SOC_Data label convention, not a physical current.
-_NATIVE_RESULT_KEYS = frozenset(("continuation_solution", "final_boundary", "final_handoff"))
 _NEGATIVE_JTOT_ATOL_A_M2 = 1e-10
 _BASE_ATOL = 1e-12
 
@@ -197,6 +196,38 @@ def _negative_jtot_atol_audit_matches_batch(audit, batch, candidate_atol):
     return True
 
 
+def _progress_snapshot(result, current_batch):
+    fields = (
+        "cell_id", "rpt_cycle", "reference_id", "status", "source_matched",
+        "full_rpt_protocol_complete", "anchor_at_0p1c_discharge",
+        "material_volume_porosity_candidate", "parameter_truth_available",
+        "verdict_emitted", "accepted_batch_count", "completed_step_count",
+    )
+    snapshot = {key: result[key] for key in fields if key in result}
+    if current_batch is not None:
+        batch = current_batch.get("batch", {})
+        snapshot["current_batch"] = {
+            **{
+                key: batch[key]
+                for key in (
+                    "rpt_cycle", "batch_index", "mode_c_rate", "kind",
+                    "soc_index", "nominal_soc_target_pct", "reference_id",
+                )
+                if key in batch
+            },
+            "status": current_batch.get("status"),
+            "accepted_for_continuation": current_batch.get("accepted_for_continuation"),
+        }
+        if result.get("status") not in {"running", "completed"}:
+            snapshot["current_batch_record"] = current_batch
+    if result.get("solver_progress") is not None:
+        snapshot["solver_progress"] = result["solver_progress"]
+    for key in ("failure_message", "failure_traceback"):
+        if key in result:
+            snapshot[key] = result[key]
+    return snapshot
+
+
 def _positive_charge(steps):
     value = -sum(float(s["discharge_capacity_change_ah"]) for s in steps)
     if not math.isfinite(value) or value <= 0:
@@ -271,8 +302,10 @@ def run_cell_1_nominal_rpt(
     A caller running this numerical function must hold an independent approved
     compute contract and run on CPUcompute. The method contract grants no jobs.
     Accepted batches may be persisted by the callback before proceeding.
-    Progress callbacks receive a JSON-compatible view without native state or
-    boundary objects; the returned result retains these only on whole success.
+    Progress callbacks receive current identity, counters and solver events,
+    without cumulative batch/audit history. Failures retain the current batch
+    diagnostic and traceback; complete history remains in the returned result.
+    Native state and boundary objects are returned only on whole success.
     """
     if type(positive_current_candidate) is not bool:
         raise ValueError("positive_current_candidate must be boolean")
@@ -308,9 +341,10 @@ def run_cell_1_nominal_rpt(
             base_atol=_BASE_ATOL,
             negative_jtot_atol_audit=[],
         )
+    current_batch = None
     def publish(payload):
         if publish_progress is not None:
-            publish_progress({k: v for k, v in payload.items() if k not in _NATIVE_RESULT_KEYS})
+            publish_progress(_progress_snapshot(payload, current_batch))
     state, provenance, lam = starting_solution, dict(starting_state_provenance), mechanical_lam_increment_mol
     publish(result)
     with corrected_spatial_averages():
@@ -330,6 +364,7 @@ def run_cell_1_nominal_rpt(
             result["solver_progress"] = None
             attempt = {"batch": batch, "status": "running", "accepted_for_continuation": False}
             result["batches"].append(attempt)
+            current_batch = attempt
             publish(result)
             runner = None
 
