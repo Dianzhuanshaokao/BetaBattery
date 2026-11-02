@@ -279,12 +279,12 @@
     "development_authorized": true,
     "development_authorization": "Prepare a reviewable bounded diagnostic entry under the active user goal: 补全缺口，打通7D仿真闭环. Code and fake checks only; this is not approval of the diagnostic experiment or numerical execution.",
     "method_approved": true,
-    "execution_approved": true,
+    "execution_approved": false,
     "authorization": {
       "source": "user call_4817c677767744bf8f6cbfe2365bc518, approved 2026-11-02 Asia/Shanghai",
       "scope": "One new independent CPUcompute/c9/4CPU/24h/no-requeue single-batch verification (maximum 96 allocated core-hours), from SHA-bound 40196 candidate5 accepted batch8 to RPT100 batch9 once, at most four steps, including original checkpoint reading, mapping, IC and integration. Only code change from 40296 is e567266 publishing the existing progress step_index. Retain declared 3.900004 V, phi5/11D/hidden state/model/OCP/prior/public IDAKLU36/tolerances/grid and original Li/volume gates. Original SolverError path may save existing bounded y/yp each <=512 and traceback only. First failure stops; zero full RPT/M/training/private constructs/retries/refills/old-budget reuse. Closed 40296 contract remains recoverable at 55a242e and its terminal audit; do not rewrite 40296/40196 or release the full trajectory."
     },
-    "budget_consumed": false,
+    "budget_consumed": true,
     "source": {
       "job_id": "40196",
       "candidate_id": 5,
@@ -379,6 +379,31 @@
       "extra_equation_or_residual_evaluation": false,
       "private_native_activation": false,
       "interpretation": "Existing public-IDAKLU bounded returned-state observer only; not the rejected trial or failure Newton state."
+    },
+    "consumed_execution": {
+      "job_id": "40305",
+      "scheduler_state": "COMPLETED",
+      "scheduler_exit_code": "0:0",
+      "elapsed_seconds": 330,
+      "allocated_cpus": 4,
+      "allocated_core_hours": 0.36666666666666664,
+      "execution_config_sha256": "ee175b6529df48ba7211e981a68286f20248bf3acca940abebb8e4c03b13f952",
+      "execution_commit": "1d95425",
+      "rpt_batch_attempts": 1,
+      "rpt_step_attempts": 4,
+      "rpt_step_completed_count": 4,
+      "accepted_rpt_batch_count": 1,
+      "m_cycle_attempts": 0,
+      "whole_cell_lithium_balance_residual_mol": 5.273559366969494e-16,
+      "full_rpt_protocol_complete": false,
+      "next_m_cycle": null,
+      "remaining_budget_reusable": false,
+      "summary": "results/degradation_priors/joule_mj1_7d_simulation/40305/summary.json",
+      "summary_sha256": "ef60f541d302f599aa5986c155b4ecc58da4db5ca1adabb4a398eed9e7af2a41",
+      "terminal": "results/degradation_priors/joule_mj1_7d_simulation/40305/terminal.json",
+      "terminal_sha256": "1a269bfb9bd6a5c51310c79dd020b23272a950f4b13b203eee5e887fc643f5fd",
+      "source_manifest": "results/degradation_priors/joule_mj1_7d_simulation/40305/source_manifest.json",
+      "source_manifest_sha256": "edffc433494c2a92df9832cbd573bd1b31411759e9f6adf57c05a59e6a9d79b6"
     }
   }
 }
