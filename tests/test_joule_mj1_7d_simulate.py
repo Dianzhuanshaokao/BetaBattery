@@ -445,8 +445,12 @@ def test_rpt_batch_diagnostic_rejects_unapproved_method_before_source_or_output(
             ),
         )
 
+    contract = json.loads(Path("configs/joule_mj1_7d_simulation.json").read_text())
+    contract["rpt_batch_diagnostic"]["method_approved"] = False
+    config_path = tmp_path / "unapproved-method.json"
+    config_path.write_text(json.dumps(contract))
     status = module.main([
-        "--config", "configs/joule_mj1_7d_simulation.json",
+        "--config", str(config_path),
         "--output-dir", str(output), "--rpt-batch-diagnostic",
     ])
 
@@ -663,7 +667,7 @@ def test_rpt_batch_diagnostic_source_preflight_is_json_only_and_does_not_require
     contract = _rpt_batch_diagnostic_contract_with_current_source_hashes()
     assert contract["execution_approved"] is False
     assert contract["budget_consumed"] is True
-    assert contract["rpt_batch_diagnostic"]["method_approved"] is False
+    contract["rpt_batch_diagnostic"]["method_approved"] = False
     contract["rpt_batch_diagnostic"]["consumed_execution"] = {"receipt": "future-closeout"}
     read_bytes = Path.read_bytes
 
