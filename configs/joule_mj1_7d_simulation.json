@@ -279,12 +279,12 @@
     "development_authorized": true,
     "development_authorization": "Prepare a reviewable bounded diagnostic entry under the active user goal: 补全缺口，打通7D仿真闭环. Code and fake checks only; this is not approval of the diagnostic experiment or numerical execution.",
     "method_approved": true,
-    "execution_approved": true,
+    "execution_approved": false,
     "authorization": {
       "source": "user call_5a78b7fd595d420995a4dd04df34e316, approved 2026-11-02 Asia/Shanghai",
       "scope": "One independent CPUcompute/c9/4CPU/24h/no-requeue diagnostic, maximum 96 allocated core-hours: load SHA-bound 40196 candidate5 accepted RPT100 batch8 and redo batch9 once, at most four steps, including original checkpoint reading, mapping, IC and integration. Restore declared 3.900004 V round-trip cutoff; retain original phi5/11D/hidden state/model/OCP/prior/public IDAKLU36/tolerances/grid/Li and volume gates. After original SolverError only, save existing bounded returned y/yp each <=512 and traceback, without extra equation evaluation. Stop on first failure; zero full RPT/M/training/private constructs, retries, replacement draws or old-budget reuse; do not rewrite 40196 or release subsequent trajectories."
     },
-    "budget_consumed": false,
+    "budget_consumed": true,
     "source": {
       "job_id": "40196",
       "candidate_id": 5,
@@ -379,6 +379,31 @@
       "extra_equation_or_residual_evaluation": false,
       "private_native_activation": false,
       "interpretation": "Existing public-IDAKLU bounded returned-state observer only; not the rejected trial or failure Newton state."
+    },
+    "consumed_execution": {
+      "job_id": "40296",
+      "scheduler_state": "FAILED",
+      "scheduler_exit_code": "1:0",
+      "elapsed_seconds": 415,
+      "allocated_cpus": 4,
+      "allocated_core_hours": 0.46111111111111114,
+      "execution_config_sha256": "c880dbb29457492d3035260aad880197bc96c969432faf2eb9e6634559d152d7",
+      "execution_commit": "ad96e33",
+      "summary": "results/degradation_priors/joule_mj1_7d_simulation/40296/summary.json",
+      "summary_sha256": "eba32ac9c834d3e98ceac1b34d744ae83f8ebf550195d92bf895846a9047b8ac",
+      "terminal": "results/degradation_priors/joule_mj1_7d_simulation/40296/terminal.json",
+      "terminal_sha256": "853846bd8abab114b299d564d76d3ac12399ba2a9e5b9a17a8fe7272aa0561d5",
+      "manifest": "results/degradation_priors/joule_mj1_7d_simulation/40296/source_manifest.json",
+      "manifest_sha256": "16b86fc2de6c026a5ccef8b985ca0067706220bb1dc157d20d5e602456e56617",
+      "rpt_batch_attempts": 1,
+      "reported_rpt_step_attempts": 0,
+      "rpt_step_completed_count": 0,
+      "accepted_rpt_batch_count": 0,
+      "m_cycle_attempts": 0,
+      "failure_kind": "progress_callback_contract_error_before_first_step",
+      "failure_message": "ContractError: batch9 solver start did not report a bounded step identity",
+      "solver_error_observed": false,
+      "remaining_budget_reusable": false
     }
   }
 }
