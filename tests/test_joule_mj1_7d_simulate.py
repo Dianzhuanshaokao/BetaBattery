@@ -400,7 +400,7 @@ def test_sbatch_pins_the_approved_cpu_resource_scope_without_running_it():
     assert "#SBATCH --no-requeue" in script
     assert '[[ "$1" == "--rpt-batch-diagnostic" ]]' in script
     assert '[[ "$1" == "--candidate-trajectory-verification" ]]' in script
-    assert 'usage: $0 [--rpt-batch-diagnostic|--candidate-trajectory-verification]' in script
+    assert 'usage: $0 [--rpt-batch-diagnostic|--candidate-trajectory-verification|--ic-step-context]' in script
     assert '"${diagnostic_args[@]}"' in script
     assert 'output_dir="/data/lab/simulation/BetaBattery/joule_mj1_7d_simulation/${SLURM_JOB_ID}"' in script
     assert 'output_dir="/data/lab/simulation/BetaBattery/joule_mj1_7d_rpt_batch_diagnostic/${SLURM_JOB_ID}"' in script
@@ -1253,3 +1253,354 @@ def test_candidate_trajectory_runs_one_fresh_candidate5_and_preserves_incomplete
     if not complete:
         assert summary["status"] == "candidate_trajectory_incomplete"
         assert preserved["status"] == "stopped_at_rpt_failure"
+
+
+def test_ic_step_context_is_default_closed_before_source_or_output_access(
+    tmp_path, monkeypatch, capsys,
+):
+    contract = json.loads(Path("configs/joule_mj1_7d_simulation.json").read_text())
+    block = contract["ic_step_context"]
+    assert block["method_approved"] is True
+    assert block["execution_approved"] is False
+    assert block["authorization"] is None
+    assert block["budget_consumed"] is False
+    output = tmp_path / "never-created"
+    monkeypatch.setattr(
+        module, "preflight_ic_step_context_sources",
+        lambda *_args, **_kwargs: pytest.fail("closed gate read registered sources"),
+    )
+    monkeypatch.setattr(
+        module, "_prepare_output",
+        lambda *_args, **_kwargs: pytest.fail("closed gate created output"),
+    )
+
+    status = module.main([
+        "--config", "configs/joule_mj1_7d_simulation.json",
+        "--output-dir", str(output), "--ic-step-context",
+    ])
+
+    assert status == 2
+    assert not output.exists()
+    assert "execution_approved" in capsys.readouterr().err
+
+
+def test_ic_step_context_proposes_idle_c5_without_authorizing_execution():
+    contract = json.loads(Path("configs/joule_mj1_7d_simulation.json").read_text())
+    contract["ic_step_context"]["resource_proposal"]["node"] = "c5"
+    block = module._ic_step_context_block(contract)
+    assert block["resource_proposal"]["node"] == "c5"
+    assert block["execution_approved"] is False
+    assert block["authorization"] is None
+
+
+def test_ic_step_context_checks_runtime_before_deserializing_checkpoint(tmp_path, monkeypatch):
+    contract_path = Path("configs/joule_mj1_7d_simulation.json")
+    contract = json.loads(contract_path.read_text())
+    block = contract["ic_step_context"]
+    monkeypatch.setattr(module, "_ic_step_context_execution_gate", lambda config: block)
+    monkeypatch.setattr(module, "_require_slurm_scope", lambda *args: "12345")
+    monkeypatch.setattr(module, "_require_readable_stderr_fd", lambda **kwargs: {})
+    monkeypatch.setattr(module, "preflight_ic_step_context_sources", lambda *args, **kwargs: {
+        "loaded_contract_inputs": {}, "source": block["source"],
+    })
+    monkeypatch.setattr(module, "_prepare_output", lambda *args, **kwargs: (tmp_path, []))
+    monkeypatch.setattr(module, "_write_source_manifest", lambda *args, **kwargs: None)
+    monkeypatch.setattr(module, "_build_fixed_inputs", lambda *args, **kwargs: {"amount_tolerance_mol": 2e-9})
+    monkeypatch.setattr(module, "_require_rpt_batch_diagnostic_fixed_identity", lambda *args: None)
+    monkeypatch.setitem(sys.modules, "degradation.joule_mj1_checkpoint", SimpleNamespace(
+        load_coupled_checkpoint=lambda **kwargs: pytest.fail(
+            "unsupported runtime must not deserialize a checkpoint"
+        ),
+    ))
+
+    class RuntimeRejected(RuntimeError):
+        pass
+
+    def reject_runtime(*args):
+        raise RuntimeRejected("synthetic backend version mismatch")
+
+    monkeypatch.setattr(module, "_attach_solver_factory", reject_runtime)
+    with pytest.raises(RuntimeRejected, match="backend version mismatch"):
+        module._execute_ic_step_context(
+            contract, config_path=contract_path, output_dir=tmp_path,
+            data_root=None, results_root=None,
+        )
+
+
+def test_ic_step_context_source_preflight_binds_json_and_stats_native_state_only(
+    monkeypatch,
+):
+    contract = json.loads(Path("configs/joule_mj1_7d_simulation.json").read_text())
+    block = module._ic_step_context_block(contract)
+    source = block["source"]
+    real_sha256 = module._sha256
+    hashed_paths = []
+    native_state = module._project_file(source["checkpoint_state"], "checkpoint_state")
+
+    def track_json_hash(path):
+        path = Path(path)
+        assert path != native_state, "method preflight must not hash native pickle bytes"
+        hashed_paths.append(path)
+        return real_sha256(path)
+
+    monkeypatch.setattr(module, "_sha256", track_json_hash)
+    monkeypatch.setattr(
+        module, "_validate_common_source_contract",
+        lambda *_args, **_kwargs: {
+            "candidates": contract["candidate_design"]["candidates"],
+        },
+    )
+
+    prepared = module.preflight_ic_step_context_sources(contract, block=block)
+
+    assert prepared["candidate"]["candidate_id"] == 5
+    assert prepared["checkpoint_state_stat"]["size_bytes"] == source[
+        "checkpoint_state_stat"
+    ]["size_bytes"]
+    assert prepared["checkpoint_state_stat"]["mtime_ns"] == source[
+        "checkpoint_state_stat"
+    ]["mtime_ns"]
+    assert source["checkpoint_state_sha256"] == "7d20bc459163026ec6d8062ed2cf2d80718c0af19db8334f44696d6576107c93"
+    assert native_state not in hashed_paths
+    assert native_state.stat().st_size == 8396736
+
+
+def test_ic_step_context_plan_selects_canonical_rpt500_batch18_discharge_pair():
+    reference = {
+        "cell_id": 1,
+        "protocol_code": "DMMMM",
+        "reference_id": "cell_1_fresh_first_logged_voltage",
+        "source_matched": False,
+        "controller_stop_event_verified": False,
+        "source": {
+            "relative_path": "raw/relaxation data/F/RAW CSV/F_1.csv",
+            "row_zero_based": 0,
+            "columns_zero_based_by_mode": {
+                "0.1C": list(range(1, 18)), "0.5C": list(range(18, 35)),
+            },
+            "sha256": "a" * 64,
+        },
+        "nominal_soc_targets_pct": [40.0 + 2.5 * i for i in range(17)],
+        "charge_c_rates": [0.1, 0.5],
+        "reference_voltage_v": [
+            [3.0 + 0.01 * i for i in range(17)],
+            [3.1 + 0.01 * i for i in range(17)],
+        ],
+    }
+    target = module._ic_step_context_block(
+        json.loads(Path("configs/joule_mj1_7d_simulation.json").read_text())
+    )["target"]
+
+    batch = module._require_ic_step_context_plan(reference, target)
+
+    assert batch["rpt_cycle"] == 500
+    assert batch["batch_index"] == 18
+    assert batch["mode_c_rate"] == 0.1
+    assert batch["kind"] == "full_discharge"
+    assert [step["control"] for step in batch["steps"]] == ["CC", "CV"]
+    assert [step["direction"] for step in batch["steps"]] == ["discharge", "discharge"]
+    assert [step["phase"] for step in batch["steps"]] == [
+        "rpt500_0p1c_full_discharge_cc_00",
+        "rpt500_0p1c_full_discharge_cv_01",
+    ]
+    assert batch["steps"][0]["until_voltage_v"] == 2.5
+    assert batch["steps"][1]["until_current_c_rate"] == 0.05
+
+
+def test_ic_step_context_stderr_preflight_requires_readable_regular_fd2(tmp_path):
+    import os
+
+    stderr_path = tmp_path / "scheduler.err"
+    fd = os.open(stderr_path, os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        os.write(fd, b"existing\n")
+        position_before = os.lseek(fd, 0, os.SEEK_CUR)
+        identity = module._require_readable_stderr_fd(stderr_fd=fd)
+        assert identity["device"] == os.fstat(fd).st_dev
+        assert identity["inode"] == os.fstat(fd).st_ino
+        assert identity["initial_size_bytes"] == len(b"existing\n")
+        assert os.lseek(fd, 0, os.SEEK_CUR) == position_before
+    finally:
+        os.close(fd)
+
+    read_fd, write_fd = os.pipe()
+    try:
+        with pytest.raises(module.ContractError, match="regular file"):
+            module._require_readable_stderr_fd(stderr_fd=write_fd)
+    finally:
+        os.close(read_fd)
+        os.close(write_fd)
+
+
+def test_ic_step_context_publisher_fsyncs_records_without_inventing_step_identity(
+    tmp_path, monkeypatch, capsys,
+):
+    import os
+
+    output = tmp_path / "run"
+    output.mkdir()
+    record = {
+        "schema": "joule_mj1_idaklu_step_stderr.v1",
+        "event": "started",
+        "context_identity": {"rpt_cycle": 500, "batch_index": 18},
+        "callback_step_identity": None,
+        "call_ordinal": 1,
+        "stderr": {"start_offset": 21},
+    }
+    fsync_calls = []
+    original_fsync = os.fsync
+    monkeypatch.setattr(os, "fsync", lambda fd: fsync_calls.append(fd) or original_fsync(fd))
+
+    module._publish_ic_step_context_record(output, record)
+
+    persisted = json.loads((output / "step_stderr.jsonl").read_text().strip())
+    assert persisted == record
+    assert persisted["callback_step_identity"] is None
+    assert fsync_calls
+    assert "joule_mj1_idaklu_step_stderr.v1" in capsys.readouterr().out
+
+
+def test_ic_step_context_pattern_is_descriptive_and_truncated_windows_stay_unknown():
+    contract = json.loads(Path("configs/joule_mj1_7d_simulation.json").read_text())
+    target = contract["ic_step_context"]["target"]
+    records = []
+    for index, step in enumerate(target["steps"]):
+        identity = {"step_index": index, "phase": step["phase"]}
+        records.append({"event": "started", "call_ordinal": index + 1,
+                        "callback_step_identity": identity})
+        records.append({
+            "event": "terminal", "call_ordinal": index + 1,
+            "callback_step_identity": identity,
+            "stderr": {
+                "native_ic_pattern_present": "present" if index == 0 else "not_observed",
+                "capture_truncated": False,
+                "association_scope": "python_BaseSolver.step_call_window",
+                "start_offset": 1 + index, "end_offset": 5 + index,
+            },
+        })
+
+    audit = module._ic_step_context_window_audit(records, [], target)
+    assert audit["window_metadata_complete"] is True
+    assert [window["native_ic_pattern_present"] for window in audit["call_windows"]] == [
+        "present", "not_observed",
+    ]
+    records[1]["stderr"]["capture_truncated"] = True
+    truncated = module._ic_step_context_window_audit(records, [], target)
+    assert truncated["window_metadata_complete"] is False
+    assert truncated["call_windows"][0]["native_ic_pattern_present"] == "present"
+
+
+def test_sbatch_exposes_ic_step_context_as_a_separate_default_closed_mode():
+    script = Path("slurm/joule_mj1_7d_simulate.sbatch").read_text()
+    assert '[[ "$1" == "--ic-step-context" ]]' in script
+    assert 'usage: $0 [--rpt-batch-diagnostic|--candidate-trajectory-verification|--ic-step-context]' in script
+    assert 'diagnostic_args=(--ic-step-context)' in script
+    assert 'output_dir="/data/lab/simulation/BetaBattery/joule_mj1_7d_ic_step_context/${SLURM_JOB_ID}"' in script
+
+
+@pytest.mark.parametrize("case", ["complete", "terminal_writer_failure", "third_call"])
+def test_ic_step_batch_keeps_physical_acceptance_separate_from_observation_and_call_cap(
+    tmp_path, monkeypatch, case,
+):
+    from copy import deepcopy
+    from degradation import joule_mj1_rpt as rpt
+    from degradation import joule_mj1_spatial_average as spatial
+    from degradation import joule_mj1_wetted_domain_forward as wetted
+
+    contract = json.loads(Path("configs/joule_mj1_7d_simulation.json").read_text())
+    target = contract["ic_step_context"]["target"]
+    batch = deepcopy(target)
+    phases = [step["phase"] for step in batch["steps"]]
+    observations, original_step_calls = [], []
+    original_publish = module._publish_ic_step_context_record
+
+    def persist(output_dir, record):
+        observations.append(record)
+        if case == "terminal_writer_failure" and record["event"] == "terminal":
+            raise OSError("synthetic terminal writer failure")
+        return original_publish(output_dir, record)
+
+    class StubRunner:
+        def __init__(self, **kwargs):
+            self.kwargs = kwargs
+            self.negative_jtot_atol_audit = [
+                {"step_index": i, "phase": phase} for i, phase in enumerate(phases)
+            ]
+
+        def run_coupled_rpt_batch(self, **kwargs):
+            publish = self.kwargs["step_stderr_callback"]
+            for index in range(3 if case == "third_call" else 2):
+                identity = {"step_index": index, "phase": phases[min(index, 1)]}
+                common = {
+                    "schema": "joule_mj1_idaklu_step_stderr.v1", "call_ordinal": index + 1,
+                    "callback_step_identity": identity,
+                }
+                publish({**common, "event": "started"})
+                original_step_calls.append(index)
+                publish({
+                    **common, "event": "terminal", "step_status": "returned",
+                    "stderr": {
+                        "capture_truncated": False, "start_offset": index, "end_offset": index + 1,
+                        "native_ic_pattern_present": "present" if index == 0 else "not_observed",
+                        "association_scope": "python_BaseSolver.step_call_window",
+                    },
+                })
+            return {
+                "status": "completed", "accepted_for_continuation": True,
+                "full_rpt_protocol_complete": False, "boundary_update": {"accepted": True},
+                "dryout_observables": {"physical_state_valid": True},
+                "whole_cell_lithium_balance_residual_mol": 0.0,
+                "forward": {
+                    "status": "completed", "cycle_number": 500, "phase": "rpt_protocol_batch",
+                    "protocol_code": "DMMMM", "material_volume_porosity_candidate": True,
+                    "completed_event_count": 2, "all_named_events_completed": True,
+                    "step_results": [{"phase": phase, "event_completed": True} for phase in phases],
+                    "continuation_state_provenance": {
+                        "rpt_cycle": 500, "batch_index": 18, "mode_c_rate": 0.1,
+                        "kind": "full_discharge", "reference_id": batch["reference_id"],
+                        "full_rpt_protocol_complete": False, "next_m_cycle": None,
+                    },
+                },
+            }
+
+    monkeypatch.setattr(wetted, "JouleMj1WettedDomainForward", StubRunner)
+    monkeypatch.setattr(spatial, "corrected_spatial_averages", nullcontext)
+    monkeypatch.setattr(rpt, "_negative_jtot_atol_audit_matches_batch", lambda *args: True)
+    monkeypatch.setattr(module, "_require_ic_step_context_plan", lambda *args: batch)
+    monkeypatch.setattr(module, "_publish_ic_step_context_record", persist)
+    source = {
+        "source": contract["ic_step_context"]["source"],
+        "checkpoint_accepted_record": {"batch": {"reference_id": batch["reference_id"]}},
+        "candidate": contract["candidate_design"]["candidates"][5],
+    }
+    checkpoint = SimpleNamespace(
+        handoff=object(), native_state=object(), provenance={}, boundary=object(),
+        mechanical_lam_increment_mol=0.0, source_metadata={},
+        native_state_position="saved_native_before_boundary_remap",
+    )
+    result = module._run_ic_step_context_batch(
+        contract=contract, source=source,
+        fixed_inputs={
+            "reference": {}, "solver_factory": object, "amount_tolerance_mol": 2e-9,
+            "volume_tolerance_m3": 1e-11, "max_step_duration": "48 hours", "var_pts": {},
+            "ec_partial_molar_volume_m3_mol": 1e-5,
+        },
+        parameter_candidate=SimpleNamespace(parameter_values={}, seven_d_log10_values=[]),
+        checkpoint=checkpoint, output_dir=tmp_path, job_id="12345",
+        stderr_identity={"device": 1, "inode": 2, "initial_size_bytes": 0},
+    )
+
+    assert original_step_calls == [0, 1]
+    assert result["dataset_ready_for_training"] is False
+    if case == "complete":
+        assert result["accepted_rpt_batch_count"] == 1
+        assert result["ic_step_context"]["diagnostic_complete"] is True
+    elif case == "terminal_writer_failure":
+        assert result["accepted_rpt_batch_count"] == 1
+        assert result["status"] == "accepted_batch_ic_context_incomplete"
+        assert result["ic_step_context"]["diagnostic_complete"] is False
+        assert result["ic_step_context"]["callback_errors"]
+    else:
+        assert result["accepted_rpt_batch_count"] == 0
+        assert result["ic_step_context"]["diagnostic_complete"] is False
+        assert len([record for record in observations if record["event"] == "started"]) == 3

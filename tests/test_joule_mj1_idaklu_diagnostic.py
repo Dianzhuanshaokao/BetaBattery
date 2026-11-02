@@ -1,11 +1,15 @@
 import gc
+import hashlib
 import json
+import os
+import threading
 import weakref
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
+from degradation import joule_mj1_idaklu_diagnostic as idaklu_diagnostic
 from degradation.joule_mj1_idaklu_diagnostic import summarize_idaklu_failure
 
 
@@ -530,3 +534,307 @@ def test_corrected_trial_file_pairs_native_success_with_outer_failure(tmp_path, 
     assert trial["terminal_error_test_failure"] is False
     assert result["raw_solution"]["y"]["last_state"]["raw_scaled_values"] == [2.0]
     assert result["raw_solution"]["flag"]["value"] == -3
+
+
+def _step_observer_pybamm(step):
+    class BaseSolver:
+        def step(self, *args, **kwargs):
+            return step(self, *args, **kwargs)
+
+    class IDAKLUSolver(BaseSolver):
+        pass
+
+    return SimpleNamespace(
+        __version__="26.4.3", BaseSolver=BaseSolver, IDAKLUSolver=IDAKLUSolver
+    )
+
+
+def _observe_step_stderr(pybamm, fd, records, *, max_capture_bytes=65536,
+                         get_step_identity=None, context_identity=None,
+                         publish_record=None):
+    return idaklu_diagnostic.observe_idaklu_step_stderr(
+        pybamm,
+        get_step_identity=get_step_identity or (lambda solver, args, kwargs: None),
+        publish_record=publish_record or records.append,
+        context_identity=context_identity or {
+            "candidate_id": "candidate-7", "rpt_cycle": 100, "batch_index": 11,
+        },
+        stderr_fd=fd,
+        max_capture_bytes=max_capture_bytes,
+    )
+
+
+def test_step_stderr_observer_recognizes_the_actual_40318_ic_fail_logger_tag(tmp_path):
+    message = (
+        b"[ERROR][rank 0][/project/sundials/src/idas/idas_ic.c:1410]"
+        b"[IDAICFailFlag] The linesearch algorithm failed: step too small or too many backtracks.\n"
+    )
+    with (tmp_path / "stderr.log").open("w+b") as stream:
+        records = []
+        fd = stream.fileno()
+        module = _step_observer_pybamm(lambda solver: os.write(fd, message))
+        with _observe_step_stderr(module, fd, records):
+            module.IDAKLUSolver().step()
+    assert records[-1]["stderr"]["text"] == message.decode()
+    assert records[-1]["stderr"]["native_ic_pattern_present"] == "present"
+
+
+def test_step_stderr_observer_binds_installed_pybamm_dispatch_without_calling_solver(tmp_path):
+    import pybamm
+
+    original = pybamm.BaseSolver.step
+    assert pybamm.IDAKLUSolver.step is original
+    records = []
+    with (tmp_path / "stderr.log").open("w+b") as stream:
+        with _observe_step_stderr(pybamm, stream.fileno(), records):
+            assert pybamm.IDAKLUSolver.step is pybamm.BaseSolver.step
+            assert pybamm.BaseSolver.step.__wrapped__ is original
+    assert pybamm.BaseSolver.step is original
+    assert records == []
+
+
+def test_step_stderr_observer_does_not_swallow_operator_interrupt_after_return(tmp_path):
+    module = _step_observer_pybamm(lambda solver: object())
+    original = module.BaseSolver.step
+    records = []
+
+    def publish(record):
+        records.append(record)
+        if record["event"] == "terminal":
+            raise KeyboardInterrupt("operator interrupt")
+
+    with (tmp_path / "stderr.log").open("w+b") as stream:
+        with pytest.raises(KeyboardInterrupt, match="operator interrupt"):
+            with _observe_step_stderr(module, stream.fileno(), records, publish_record=publish):
+                module.IDAKLUSolver().step()
+    assert module.BaseSolver.step is original
+
+
+def test_step_stderr_observer_preserves_step_call_and_reads_only_new_bytes(tmp_path):
+    path = tmp_path / "stderr.log"
+    path.write_bytes(b"existing bytes\n")
+    with path.open("r+b") as stream:
+        stream.seek(0, 2)
+        fd = stream.fileno()
+        written = b"IDACalcIC failed in stub\n"
+        result = object()
+        observed = {}
+
+        def original_step(solver, *args, **kwargs):
+            observed["args"] = args
+            observed["kwargs"] = kwargs
+            observed["count"] = observed.get("count", 0) + 1
+            observed["started_seen"] = [r["event"] for r in records]
+            os.write(fd, written)
+            observed["offset_after_write"] = os.lseek(fd, 0, os.SEEK_CUR)
+            return result
+
+        pybamm = _step_observer_pybamm(original_step)
+        original_method = pybamm.BaseSolver.step
+        records = []
+        identity = {"step_index": 3, "phase": "REST2"}
+        solver = pybamm.IDAKLUSolver()
+        positional = (object(), object(), 0.25)
+        keywords = {"inputs": {"sentinel": 9}, "save": False}
+
+        def publish(record):
+            records.append(record)
+            if record["event"] == "terminal":
+                raise OSError("terminal record sink failed")
+
+        with _observe_step_stderr(
+            pybamm, fd, records,
+            get_step_identity=lambda owner, args, kwargs: identity,
+            publish_record=publish,
+        ):
+            assert solver.step(*positional, **keywords) is result
+
+        assert pybamm.BaseSolver.step is original_method
+        assert observed["count"] == 1
+        assert observed["args"] == positional
+        assert observed["kwargs"] == keywords
+        assert observed["started_seen"] == ["started"]
+        assert os.lseek(fd, 0, os.SEEK_CUR) == observed["offset_after_write"]
+        assert path.read_bytes() == b"existing bytes\n" + written
+        assert [record["event"] for record in records] == ["started", "terminal"]
+        terminal = records[1]
+        assert terminal["step_status"] == "returned"
+        assert terminal["context_identity"]["candidate_id"] == "candidate-7"
+        assert terminal["context_identity"]["rpt_cycle"] == 100
+        assert terminal["context_identity"]["batch_index"] == 11
+        assert terminal["callback_step_identity"] == identity
+        assert terminal["stderr"]["text"] == written.decode()
+        assert terminal["stderr"]["new_bytes"] == len(written)
+        assert terminal["stderr"]["start_offset"] == len(b"existing bytes\n")
+        assert terminal["stderr"]["end_offset"] == len(b"existing bytes\n") + len(written)
+        assert terminal["stderr"]["sha256"] == hashlib.sha256(written).hexdigest()
+        assert terminal["stderr"]["device"] == path.stat().st_dev
+        assert terminal["stderr"]["inode"] == path.stat().st_ino
+        assert terminal["stderr"]["capture_truncated"] is False
+        assert terminal["stderr"]["native_ic_pattern_present"] == "present"
+        assert len(terminal["stderr"]["sha256"]) == 64
+        assert terminal["stderr"]["native_ic_call_count_observed"] is False
+        assert terminal["stderr"]["association_scope"] == "python_BaseSolver.step_call_window"
+        assert terminal["pid"] == os.getpid()
+        assert terminal["call_ordinal"] == 1
+        assert "raw_return" not in terminal and "physical_verdict" not in terminal
+
+
+def test_step_stderr_observer_preserves_original_exception_identity_and_restores(tmp_path):
+    path = tmp_path / "stderr.log"
+    with path.open("w+b") as stream:
+        fd = stream.fileno()
+        error = FakeSolverError("step failed")
+        records = []
+
+        def original_step(solver, *args, **kwargs):
+            os.write(fd, b"solver diagnostic\n")
+            raise error
+
+        pybamm = _step_observer_pybamm(original_step)
+        original_method = pybamm.BaseSolver.step
+        solver = pybamm.IDAKLUSolver()
+
+        def publish(record):
+            records.append(record)
+            if record["event"] == "terminal":
+                raise OSError("terminal record sink failed")
+
+        with _observe_step_stderr(pybamm, fd, records, publish_record=publish):
+            with pytest.raises(FakeSolverError) as captured:
+                solver.step("sentinel")
+
+        assert captured.value is error
+        assert pybamm.BaseSolver.step is original_method
+        assert records[-1]["event"] == "terminal"
+        assert records[-1]["step_status"] == "raised"
+        assert records[-1]["callback_step_identity"] is None
+        assert records[-1]["stderr"]["native_ic_pattern_present"] == "not_observed"
+
+
+def test_step_stderr_observer_refuses_pipe_before_call(tmp_path):
+    read_fd, write_fd = os.pipe()
+    calls = []
+    records = []
+    pybamm = _step_observer_pybamm(
+        lambda solver, *args, **kwargs: calls.append((args, kwargs))
+    )
+    original_method = pybamm.BaseSolver.step
+    try:
+        with pytest.raises(RuntimeError, match="regular file"):
+            with _observe_step_stderr(pybamm, write_fd, records):
+                pass
+        assert calls == []
+        assert pybamm.BaseSolver.step is original_method
+    finally:
+        os.close(read_fd)
+        os.close(write_fd)
+
+
+def test_step_stderr_observer_reports_truncated_capture_without_absence_claim(tmp_path):
+    path = tmp_path / "stderr.log"
+    with path.open("w+b") as stream:
+        fd = stream.fileno()
+        records = []
+        body = b"IDACalcIC failure detail follows"
+        pybamm = _step_observer_pybamm(
+            lambda solver, *args, **kwargs: (os.write(fd, body), object())[1]
+        )
+        with _observe_step_stderr(pybamm, fd, records, max_capture_bytes=8):
+            pybamm.IDAKLUSolver().step()
+
+    stderr = records[-1]["stderr"]
+    assert stderr["new_bytes"] == len(body)
+    assert stderr["captured_bytes"] == 8
+    assert stderr["capture_truncated"] is True
+    assert stderr["text"] == body[-8:].decode()
+    assert stderr["native_ic_pattern_present"] == "unknown_truncated"
+
+
+def test_step_stderr_observer_rejects_nested_context_and_restores_outer_method(tmp_path):
+    path = tmp_path / "stderr.log"
+    with path.open("w+b") as stream:
+        fd = stream.fileno()
+        pybamm = _step_observer_pybamm(lambda solver, *args, **kwargs: None)
+        original_method = pybamm.BaseSolver.step
+        records = []
+        with _observe_step_stderr(pybamm, fd, records):
+            with pytest.raises(RuntimeError, match="already active"):
+                with _observe_step_stderr(pybamm, fd, records):
+                    pass
+        assert pybamm.BaseSolver.step is original_method
+
+
+def test_step_stderr_observer_fails_before_step_if_started_record_cannot_publish(tmp_path):
+    path = tmp_path / "stderr.log"
+    with path.open("w+b") as stream:
+        fd = stream.fileno()
+        calls = []
+        pybamm = _step_observer_pybamm(
+            lambda solver, *args, **kwargs: calls.append((args, kwargs))
+        )
+        original_method = pybamm.BaseSolver.step
+
+        def fail_publish(record):
+            raise OSError("cannot publish start")
+
+        with pytest.raises(OSError, match="cannot publish start"):
+            with _observe_step_stderr(
+                pybamm, fd, [], publish_record=fail_publish
+            ):
+                pybamm.IDAKLUSolver().step("must-not-run")
+
+        assert calls == []
+        assert pybamm.BaseSolver.step is original_method
+
+
+def test_step_stderr_observer_rejects_version_drift_before_patching(tmp_path):
+    path = tmp_path / "stderr.log"
+    with path.open("w+b") as stream:
+        fd = stream.fileno()
+        calls = []
+        pybamm = _step_observer_pybamm(
+            lambda solver, *args, **kwargs: calls.append((args, kwargs))
+        )
+        pybamm.__version__ = "26.4.4"
+        original_method = pybamm.BaseSolver.step
+
+        with pytest.raises(RuntimeError, match="requires PyBaMM 26.4.3"):
+            with _observe_step_stderr(pybamm, fd, []):
+                pybamm.IDAKLUSolver().step("must-not-run")
+
+        assert calls == []
+        assert pybamm.BaseSolver.step is original_method
+
+
+def test_step_stderr_observer_rejects_concurrent_context(tmp_path):
+    path = tmp_path / "stderr.log"
+    with path.open("w+b") as stream:
+        fd = stream.fileno()
+        pybamm = _step_observer_pybamm(lambda solver, *args, **kwargs: None)
+        entered = threading.Event()
+        release = threading.Event()
+        thread_errors = []
+
+        def hold_context():
+            try:
+                with _observe_step_stderr(pybamm, fd, []):
+                    entered.set()
+                    if not release.wait(timeout=5):
+                        raise TimeoutError("observer context release timed out")
+            except Exception as error:
+                thread_errors.append(error)
+
+        worker = threading.Thread(target=hold_context)
+        worker.start()
+        try:
+            assert entered.wait(timeout=5)
+            with pytest.raises(RuntimeError, match="already active"):
+                with _observe_step_stderr(pybamm, fd, []):
+                    pass
+        finally:
+            release.set()
+            worker.join(timeout=5)
+
+        assert not worker.is_alive()
+        assert thread_errors == []

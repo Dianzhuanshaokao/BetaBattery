@@ -38,6 +38,11 @@ _M_PHASES = ("CC1", "CV1", "CC2", "CV2", "discharge_CC", "discharge_CV")
 _RPT_PHASES = ("RPT_discharge_CC", "RPT_discharge_CV")
 _STATE_SERIALIZATION = "cloudpickle_trusted_local_pybamm_last_state"
 _STATE_POSITION = "completed_dfn_cycle_before_accepted_boundary_remap"
+_DIRECT_RPT_BATCH_CYCLES = {
+    "accepted_rpt100_batch": 100,
+    "accepted_rpt200_batch": 200,
+    "accepted_rpt500_batch": 500,
+}
 _RPT100_TAIL_BATCH_COUNT = 20
 _RPT100_TAIL_STEP_COUNT = 74
 _RPT100_TAIL_VOLUME_TOLERANCE_M3 = 1e-11
@@ -204,10 +209,7 @@ def load_coupled_checkpoint(
         record, completed_cycle, tolerance, source_state_sha256,
     )
     continuation = record["continuation_state"]
-    direct_batch_wrapper = summary.get("kind") in {
-        "accepted_rpt100_batch",
-        "accepted_rpt200_batch",
-    }
+    direct_batch_wrapper = summary.get("kind") in _DIRECT_RPT_BATCH_CYCLES
     record_state_path = _record_state_path(
         run_path,
         continuation.get("path"),
@@ -251,7 +253,7 @@ def load_coupled_checkpoint(
         "source_state_position": continuation["state_position"],
         "source_protocol_code": forward["protocol_code"],
     }
-    if summary.get("kind") == "accepted_rpt100_batch":
+    if summary.get("kind") in {"accepted_rpt100_batch", "accepted_rpt500_batch"}:
         # This producer wrapper has no manifest job_id. Preserve that absence so
         # the outer diagnostic can bind the real run/candidate identity separately.
         source_metadata.update({
@@ -2114,10 +2116,10 @@ def _select_record(
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     attempts = summary.get("attempts")
     wrapper_kind = summary.get("kind")
-    if wrapper_kind in {"accepted_rpt100_batch", "accepted_rpt200_batch"}:
+    if wrapper_kind in _DIRECT_RPT_BATCH_CYCLES:
         if summary.get("name") != case_name or not isinstance(summary.get("record"), dict):
             raise ValueError("accepted batch artifact must match its explicit case name")
-        expected_cycle = 100 if wrapper_kind == "accepted_rpt100_batch" else 200
+        expected_cycle = _DIRECT_RPT_BATCH_CYCLES[wrapper_kind]
         if completed_cycle != expected_cycle:
             raise ValueError("accepted batch wrapper kind must match its completed cycle")
         attempts = [{"case": case_name, "cycle": summary["record"]}]

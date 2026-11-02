@@ -1153,3 +1153,66 @@ def test_solver_error_step_number_takes_priority_over_active_start_if_unmapped()
     assert result["failure_step_diagnostic"]["failed_active_phase"] is None
     assert result["solver_error_event"]["step_number"] == [0, len(PHASES)]
     assert all("execution_status" not in row for row in result["step_results"])
+
+
+def test_step_stderr_observer_uses_live_callback_identity_and_restores_scope(monkeypatch):
+    from contextlib import contextmanager
+    from degradation import joule_mj1_idaklu_diagnostic as diagnostic
+
+    calls = {}
+    events = []
+    context = {"candidate_id": 5, "rpt_cycle": 500, "batch_index": 18}
+
+    @contextmanager
+    def observe(module, **kwargs):
+        calls.update(kwargs)
+        calls["inside"] = True
+        try:
+            yield
+        finally:
+            calls["inside"] = False
+            calls["exited"] = True
+
+    def solve(**kwargs):
+        callback = _callback_from(kwargs)
+        assert calls.get("inside") is True
+        callback.on_step_start({"cycle number": (1, 1), "step number": (1, 6)})
+        metadata = calls["get_step_identity"](object(), (), {})
+        assert metadata["step_index"] == 0
+        assert metadata["phase"] == "CC1"
+        calls["publish_record"]({"event": "synthetic_step_window"})
+        callback.on_step_end({"cycle number": (1, 1), "step number": (1, 6)})
+        assert calls["get_step_identity"](object(), (), {}) is None
+        return _FakeSolution([True] * len(PHASES))
+
+    monkeypatch.setattr(diagnostic, "observe_idaklu_step_stderr", observe)
+    runner, _ = _runner(solve)
+    runner.step_stderr_context = context
+    runner.step_stderr_callback = events.append
+
+    result = _run(runner)
+
+    assert result["status"] == "completed"
+    assert calls["context_identity"] == context
+    assert calls["exited"] is True
+    assert calls["inside"] is False
+    assert events == [{"event": "synthetic_step_window"}]
+
+
+def test_step_stderr_observer_is_not_entered_by_default(monkeypatch):
+    from degradation import joule_mj1_idaklu_diagnostic as diagnostic
+
+    monkeypatch.setattr(diagnostic, "observe_idaklu_step_stderr", lambda *args, **kwargs: pytest.fail(
+        "default forward must not enable stderr observation"
+    ))
+    runner, _ = _runner(lambda **kwargs: _FakeSolution([True] * len(PHASES)))
+    assert _run(runner)["status"] == "completed"
+
+
+@pytest.mark.parametrize("context,callback", [(None, lambda event: None), ({}, None), ({"candidate_id": 5}, None)])
+def test_step_stderr_settings_are_validated_before_model_construction(context, callback):
+    with pytest.raises((TypeError, ValueError), match="step_stderr"):
+        JouleMj1SevenDForward(
+            full_parameter_values={}, log10_7d_parameters=[], solver=None,
+            step_stderr_context=context, step_stderr_callback=callback,
+        )

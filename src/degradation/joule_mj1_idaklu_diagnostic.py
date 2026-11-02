@@ -1,12 +1,19 @@
-"""Bounded snapshots of native IDAKLU data after a PyBaMM solver error."""
+"""Bounded IDAKLU step stderr observations and post-error native snapshots."""
 
 from __future__ import annotations
 
 from collections.abc import Mapping
+from contextlib import contextmanager
+from functools import wraps
 import hashlib
+import json
 import math
 import numbers
 import os
+import re
+import stat
+import threading
+import time
 from typing import Any
 
 import numpy as np
@@ -15,6 +22,270 @@ import numpy as np
 _VERSION = "26.4.3"
 _MAX_FRAMES, _MAX_STATES, _MAX_TIME_TAIL, _MAX_SLICES = 48, 512, 8, 64
 _SCHEMA = "joule_mj1_idaklu_failure_context.v1"
+_STEP_STDERR_SCHEMA = "joule_mj1_idaklu_step_stderr.v1"
+_MAX_STEP_STDERR_BYTES = 1024 * 1024
+_STEP_STDERR_CONTEXT_LOCK = threading.Lock()
+_NATIVE_IC_PATTERN = re.compile(
+    r"\bIDACalcIC(?:B)?\b|\bIDAICFailFlag\b|\bconsistent\s+initial\s+conditions?\b", re.IGNORECASE
+)
+
+
+def _json_snapshot(value: Any, field_name: str) -> Any:
+    try:
+        encoded = json.dumps(value, allow_nan=False, separators=(",", ":"))
+        return json.loads(encoded)
+    except (TypeError, ValueError) as error:
+        raise TypeError(f"{field_name} must be JSON-compatible finite data") from error
+
+
+def _step_stderr_terminal(
+    *,
+    context_identity: dict[str, Any],
+    callback_step_identity: Any,
+    pid: int,
+    call_ordinal: int,
+    started_monotonic_ns: int,
+    step_status: str,
+    stderr_fd: int,
+    stderr_read_fd: int,
+    start_stat: os.stat_result,
+    start_offset: int,
+    max_capture_bytes: int,
+) -> dict[str, Any]:
+    record = {
+        "schema": _STEP_STDERR_SCHEMA,
+        "event": "terminal",
+        "step_status": step_status,
+        "context_identity": context_identity,
+        "callback_step_identity": callback_step_identity,
+        "pid": pid,
+        "call_ordinal": call_ordinal,
+        "started_monotonic_ns": started_monotonic_ns,
+        "ended_monotonic_ns": time.monotonic_ns(),
+    }
+    try:
+        end_stat = os.fstat(stderr_fd)
+        if (end_stat.st_dev, end_stat.st_ino) != (start_stat.st_dev, start_stat.st_ino):
+            raise RuntimeError("stderr file identity changed during solver step")
+        end_offset = int(end_stat.st_size)
+        if end_offset < start_offset:
+            raise RuntimeError("stderr file size decreased during solver step")
+        new_bytes = end_offset - start_offset
+        captured_bytes = min(new_bytes, max_capture_bytes)
+        capture_window_start = end_offset - captured_bytes
+        payload = os.pread(stderr_read_fd, captured_bytes, capture_window_start)
+        if len(payload) != captured_bytes:
+            raise RuntimeError("stderr capture window changed while it was being read")
+        capture_truncated = new_bytes > captured_bytes
+        text = payload.decode("utf-8", errors="replace")
+        has_native_ic_pattern = bool(_NATIVE_IC_PATTERN.search(text))
+        if has_native_ic_pattern:
+            ic_pattern_status = "present"
+        elif capture_truncated:
+            ic_pattern_status = "unknown_truncated"
+        else:
+            ic_pattern_status = "not_observed"
+        record["stderr"] = {
+            "device": int(start_stat.st_dev),
+            "inode": int(start_stat.st_ino),
+            "start_offset": start_offset,
+            "end_offset": end_offset,
+            "capture_window_start": capture_window_start,
+            "capture_window_end": end_offset,
+            "new_bytes": new_bytes,
+            "captured_bytes": captured_bytes,
+            "capture_truncated": capture_truncated,
+            "sha256": hashlib.sha256(payload).hexdigest(),
+            "text": text,
+            "native_ic_pattern_present": ic_pattern_status,
+            "association_scope": "python_BaseSolver.step_call_window",
+            "native_ic_call_count_observed": False,
+        }
+    except Exception as error:
+        record["stderr"] = {
+            "device": int(start_stat.st_dev),
+            "inode": int(start_stat.st_ino),
+            "start_offset": start_offset,
+            "capture_status": "unavailable",
+            "capture_error": type(error).__name__,
+            "native_ic_pattern_present": "unknown",
+            "association_scope": "python_BaseSolver.step_call_window",
+            "native_ic_call_count_observed": False,
+        }
+    return record
+
+
+@contextmanager
+def observe_idaklu_step_stderr(
+    pybamm_module: Any,
+    *,
+    get_step_identity,
+    publish_record,
+    context_identity: Mapping[str, Any],
+    stderr_fd: int = 2,
+    max_capture_bytes: int = 65536,
+):
+    """Record bounded stderr bytes emitted during Python IDAKLU ``step`` calls.
+
+    The context changes only ``BaseSolver.step`` dispatch. It reads a regular
+    stderr file through a separate ``/proc/self/fd`` descriptor and never
+    redirects, seeks, truncates, or replays writes to the original descriptor.
+    """
+    if not _STEP_STDERR_CONTEXT_LOCK.acquire(blocking=False):
+        raise RuntimeError("an IDAKLU step stderr observer context is already active")
+
+    stderr_read_fd = None
+    base_solver_type = None
+    original_step_descriptor = None
+    had_own_step = False
+    patched = False
+    try:
+        if getattr(pybamm_module, "__version__", None) != _VERSION:
+            raise RuntimeError(f"IDAKLU step stderr observation requires PyBaMM {_VERSION}")
+        base_solver_type = getattr(pybamm_module, "BaseSolver", None)
+        idaklu_solver_type = getattr(pybamm_module, "IDAKLUSolver", None)
+        if not isinstance(base_solver_type, type) or not isinstance(idaklu_solver_type, type):
+            raise TypeError("PyBaMM BaseSolver and IDAKLUSolver types are required")
+        if not issubclass(idaklu_solver_type, base_solver_type):
+            raise TypeError("PyBaMM IDAKLUSolver must inherit BaseSolver")
+        if not callable(getattr(base_solver_type, "step", None)):
+            raise TypeError("PyBaMM BaseSolver.step is unavailable")
+        if not callable(get_step_identity) or not callable(publish_record):
+            raise TypeError("get_step_identity and publish_record must be callable")
+        if not isinstance(context_identity, Mapping):
+            raise TypeError("context_identity must be a mapping")
+        context_values = dict(context_identity)
+        if not all(isinstance(key, str) for key in context_values):
+            raise TypeError("context_identity keys must be strings")
+        context_copy = _json_snapshot(context_values, "context_identity")
+        if isinstance(stderr_fd, bool) or not isinstance(stderr_fd, int) or stderr_fd < 0:
+            raise ValueError("stderr_fd must be a nonnegative integer file descriptor")
+        if (isinstance(max_capture_bytes, bool) or not isinstance(max_capture_bytes, int)
+                or not 1 <= max_capture_bytes <= _MAX_STEP_STDERR_BYTES):
+            raise ValueError(
+                f"max_capture_bytes must be an integer from 1 to {_MAX_STEP_STDERR_BYTES}"
+            )
+
+        try:
+            start_stat = os.fstat(stderr_fd)
+        except OSError as error:
+            raise RuntimeError("stderr_fd is not readable for preflight") from error
+        if not stat.S_ISREG(start_stat.st_mode):
+            raise RuntimeError("stderr_fd must refer to a readable regular file")
+        proc_fd_path = f"/proc/self/fd/{stderr_fd}"
+        try:
+            stderr_read_fd = os.open(
+                proc_fd_path, os.O_RDONLY | getattr(os, "O_CLOEXEC", 0)
+            )
+            read_stat = os.fstat(stderr_read_fd)
+        except OSError as error:
+            raise RuntimeError("stderr_fd cannot be opened read-only for preflight") from error
+        if (read_stat.st_dev, read_stat.st_ino) != (start_stat.st_dev, start_stat.st_ino):
+            raise RuntimeError("read-only stderr descriptor does not match stderr_fd")
+
+        start_offset = int(start_stat.st_size)
+        original_step_descriptor = base_solver_type.__dict__.get("step")
+        had_own_step = "step" in base_solver_type.__dict__
+        original_step = getattr(base_solver_type, "step")
+        call_ordinal = 0
+        step_call_lock = threading.Lock()
+
+        @wraps(original_step)
+        def observed_step(solver, *args, **kwargs):
+            nonlocal call_ordinal
+            if not isinstance(solver, idaklu_solver_type):
+                return original_step(solver, *args, **kwargs)
+            if not step_call_lock.acquire(blocking=False):
+                raise RuntimeError("concurrent IDAKLU step calls are not supported by observer")
+            try:
+                callback_identity = _json_snapshot(
+                    get_step_identity(solver, args, kwargs), "callback step identity"
+                )
+                step_start_stat = os.fstat(stderr_fd)
+                if (step_start_stat.st_dev, step_start_stat.st_ino) != (
+                    start_stat.st_dev, start_stat.st_ino
+                ):
+                    raise RuntimeError("stderr file identity changed before solver step")
+                step_start_offset = int(step_start_stat.st_size)
+                call_ordinal += 1
+                ordinal = call_ordinal
+                pid = os.getpid()
+                started_ns = time.monotonic_ns()
+                started_record = {
+                    "schema": _STEP_STDERR_SCHEMA,
+                    "event": "started",
+                    "context_identity": context_copy,
+                    "callback_step_identity": callback_identity,
+                    "pid": pid,
+                    "call_ordinal": ordinal,
+                    "started_monotonic_ns": started_ns,
+                    "stderr": {
+                        "device": int(start_stat.st_dev),
+                        "inode": int(start_stat.st_ino),
+                        "start_offset": step_start_offset,
+                        "max_capture_bytes": max_capture_bytes,
+                    },
+                }
+                # A failed start publish is a preflight failure: do not call step.
+                publish_record(started_record)
+                try:
+                    result = original_step(solver, *args, **kwargs)
+                except BaseException:
+                    try:
+                        terminal = _step_stderr_terminal(
+                            context_identity=context_copy,
+                            callback_step_identity=callback_identity,
+                            pid=pid,
+                            call_ordinal=ordinal,
+                            started_monotonic_ns=started_ns,
+                            step_status="raised",
+                            stderr_fd=stderr_fd,
+                            stderr_read_fd=stderr_read_fd,
+                            start_stat=step_start_stat,
+                            start_offset=step_start_offset,
+                            max_capture_bytes=max_capture_bytes,
+                        )
+                        publish_record(terminal)
+                    except BaseException:
+                        pass
+                    raise
+                try:
+                    terminal = _step_stderr_terminal(
+                        context_identity=context_copy,
+                        callback_step_identity=callback_identity,
+                        pid=pid,
+                        call_ordinal=ordinal,
+                        started_monotonic_ns=started_ns,
+                        step_status="returned",
+                        stderr_fd=stderr_fd,
+                        stderr_read_fd=stderr_read_fd,
+                        start_stat=step_start_stat,
+                        start_offset=step_start_offset,
+                        max_capture_bytes=max_capture_bytes,
+                    )
+                    publish_record(terminal)
+                except Exception:
+                    pass
+                return result
+            finally:
+                step_call_lock.release()
+
+        setattr(base_solver_type, "step", observed_step)
+        patched = True
+        yield
+    finally:
+        try:
+            if patched:
+                if had_own_step:
+                    setattr(base_solver_type, "step", original_step_descriptor)
+                else:
+                    delattr(base_solver_type, "step")
+        finally:
+            try:
+                if stderr_read_fd is not None:
+                    os.close(stderr_read_fd)
+            finally:
+                _STEP_STDERR_CONTEXT_LOCK.release()
 
 
 def _error(error: Exception) -> dict[str, str]:

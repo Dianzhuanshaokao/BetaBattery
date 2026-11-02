@@ -340,6 +340,7 @@ def test_selects_direct_accepted_rpt100_batch_wrapper_by_explicit_case_and_index
     [
         ("accepted_rpt100_batch", 100, 200),
         ("accepted_rpt200_batch", 200, 100),
+        ("accepted_rpt500_batch", 500, 200),
     ],
 )
 def test_direct_rpt_batch_wrapper_kind_must_match_requested_cycle(
@@ -377,6 +378,39 @@ def test_loads_direct_rpt100_batch_state_relative_to_wrapper_parent(
     assert checkpoint.provenance["next_m_cycle"] is None
     assert checkpoint.source_metadata["source_manifest_job_id_present"] is False
     assert checkpoint.source_metadata["source_manifest_job_id"] is None
+
+
+def test_loads_direct_rpt500_batch_as_partial_checkpoint_without_m_qualification(tmp_path, monkeypatch):
+    inputs = _direct_rpt100_batch_wrapper_files(tmp_path)
+    project = inputs["project_root"]
+    old_summary = project / inputs["source_summary"]
+    old_state = project / inputs["source_state"]
+    state_path = old_state.with_name("rpt500_batch_17_state.pkl")
+    old_state.rename(state_path)
+    record = _accepted_record(500, inputs["source_state_sha256"], "RPT_BATCH", batch_step_count=2)
+    record["continuation_state"]["path"] = state_path.name
+    record["batch"]["batch_index"] = 17
+    record["forward"]["continuation_state_provenance"]["batch_index"] = 17
+    summary_path = old_summary.with_name("rpt500_batch_17.json")
+    summary_bytes = json.dumps({
+        "kind": "accepted_rpt500_batch", "name": "rpt500_batch_17", "record": record,
+    }).encode()
+    summary_path.write_bytes(summary_bytes)
+    inputs.update(
+        source_summary=summary_path.relative_to(project).as_posix(),
+        source_summary_sha256=SHA(summary_bytes),
+        source_state=state_path.relative_to(project).as_posix(),
+        case_name="rpt500_batch_17", completed_cycle=500, batch_index=17,
+    )
+    _install_cloudpickle_stub(monkeypatch)
+    _install_cache_stub(monkeypatch)
+
+    checkpoint = module.load_coupled_checkpoint(**inputs)
+
+    assert checkpoint.record["cycle_number"] == 500
+    assert checkpoint.source_metadata["source_batch_index"] == 17
+    assert checkpoint.source_metadata["full_rpt_protocol_complete"] is False
+    assert checkpoint.provenance["next_m_cycle"] is None
 
 
 def test_m_cycle_start_rejects_direct_rpt100_batch_provenance():

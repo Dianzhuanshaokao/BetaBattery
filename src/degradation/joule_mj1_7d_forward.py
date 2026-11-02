@@ -8,6 +8,7 @@ an 11D posterior or apply the external Li2025 electrolyte-reservoir update.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from contextlib import nullcontext
 import logging
 import math
 import traceback
@@ -458,7 +459,16 @@ class JouleMj1SevenDForward:
         electrolyte_reaction_area_feedback: bool = False,
         progress_callback=None,
         capture_idaklu_failure_context: bool = False,
+        step_stderr_context: Mapping[str, Any] | None = None,
+        step_stderr_callback=None,
     ) -> None:
+        if step_stderr_context is None:
+            if step_stderr_callback is not None:
+                raise ValueError("step_stderr_context and step_stderr_callback must be supplied together")
+        elif not isinstance(step_stderr_context, Mapping) or not step_stderr_context:
+            raise TypeError("step_stderr_context must be a nonempty identity mapping")
+        elif not callable(step_stderr_callback):
+            raise TypeError("step_stderr_callback must be callable when observation is enabled")
         import pybamm
         from degradation.li2025_7d_parameters import build_li2025_7d_dfn
 
@@ -517,6 +527,8 @@ class JouleMj1SevenDForward:
             raise TypeError("capture_idaklu_failure_context must be a bool")
         self.progress_callback = progress_callback
         self.capture_idaklu_failure_context = capture_idaklu_failure_context
+        self.step_stderr_context = None if step_stderr_context is None else dict(step_stderr_context)
+        self.step_stderr_callback = step_stderr_callback
         self.max_step_duration = _duration_guard(max_step_duration)
         self.var_pts = None if var_pts is None else dict(var_pts)
         self._simulations: dict[str, Any] = {}
@@ -998,7 +1010,18 @@ class JouleMj1SevenDForward:
                 kwargs["inputs"] = dict(self._wetting_inputs)
             if starting_solution is not None:
                 kwargs["starting_solution"] = starting_solution
-            solution = simulation.solve(**kwargs)
+            stderr_scope = nullcontext()
+            if getattr(self, "step_stderr_context", None) is not None:
+                from degradation.joule_mj1_idaklu_diagnostic import observe_idaklu_step_stderr
+
+                stderr_scope = observe_idaklu_step_stderr(
+                    self.pybamm,
+                    get_step_identity=lambda solver, args, kwargs: solver_error_callback.active_step,
+                    publish_record=self.step_stderr_callback,
+                    context_identity=self.step_stderr_context,
+                )
+            with stderr_scope:
+                solution = simulation.solve(**kwargs)
         except Exception as exc:
             failure = exc
             solution = self._partial_solution(simulation, starting_solution)

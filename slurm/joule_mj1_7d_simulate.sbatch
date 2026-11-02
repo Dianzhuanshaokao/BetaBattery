@@ -10,6 +10,9 @@
 #SBATCH --output=slurm_logs/%x-%j.out
 #SBATCH --error=slurm_logs/%x-%j.err
 
+# After separate approval, the IC diagnostic proposal uses
+# sbatch --nodelist=c5 slurm/joule_mj1_7d_simulate.sbatch --ic-step-context.
+# The header above retains c9 for the historical candidate modes.
 set -euo pipefail
 cd "${SLURM_SUBMIT_DIR:?submit from the BetaBattery project root}"
 mkdir -p slurm_logs
@@ -28,8 +31,11 @@ if (($# == 1)) && [[ "$1" == "--rpt-batch-diagnostic" ]]; then
 elif (($# == 1)) && [[ "$1" == "--candidate-trajectory-verification" ]]; then
     diagnostic_args=(--candidate-trajectory-verification)
     output_dir="/data/lab/simulation/BetaBattery/joule_mj1_7d_candidate_trajectory_verification/${SLURM_JOB_ID}"
+elif (($# == 1)) && [[ "$1" == "--ic-step-context" ]]; then
+    diagnostic_args=(--ic-step-context)
+    output_dir="/data/lab/simulation/BetaBattery/joule_mj1_7d_ic_step_context/${SLURM_JOB_ID}"
 elif (($# != 0)); then
-    echo "usage: $0 [--rpt-batch-diagnostic|--candidate-trajectory-verification]" >&2
+    echo "usage: $0 [--rpt-batch-diagnostic|--candidate-trajectory-verification|--ic-step-context]" >&2
     exit 2
 fi
 

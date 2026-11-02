@@ -15,6 +15,7 @@ import math
 import os
 from pathlib import Path
 import shutil
+import stat
 import sys
 import traceback
 from typing import Any, Mapping
@@ -61,6 +62,9 @@ _RPT_BATCH_DIAGNOSTIC_SOURCE_CODE = frozenset(_REQUIRED_SOURCE_CODE | {
     "src/degradation/joule_mj1_wetting.py",
     "src/degradation/joule_mj1_idaklu_diagnostic.py",
 })
+_IC_STEP_CONTEXT_SOURCE_CODE = frozenset(
+    _RPT_BATCH_DIAGNOSTIC_SOURCE_CODE | {"scripts/joule_mj1_7d_rpt_pilot.py"}
+)
 _CANDIDATE_TRAJECTORY_SCOPE = {
     "candidate_count": 1, "candidate_ids": [5], "candidate_role": "explicit_prior_draw",
     "restart_from_original_rpt100_anchor": True, "reuse_40305_state": False,
@@ -955,6 +959,864 @@ def preflight_candidate_trajectory_verification_sources(
     return {"loaded_contract_inputs": loaded, "candidate": loaded["candidates"][5],
             "source_manifest": manifest, "source_summary": summary, "source_terminal": terminal,
             "source": dict(source)}
+
+
+def _ic_step_context_block(contract: Mapping[str, Any]) -> Mapping[str, Any]:
+    """Validate the independent child authority without opening its inputs."""
+    if (contract.get("purpose") != PURPOSE
+            or contract.get("execution_approved") is not False
+            or contract.get("budget_consumed") is not True):
+        raise ContractError("the original eight-candidate contract must remain closed")
+    for name in ("rpt_batch_diagnostic", "candidate_trajectory_verification"):
+        prior = contract.get(name)
+        if (not isinstance(prior, Mapping) or prior.get("execution_approved") is not False
+                or prior.get("budget_consumed") is not True):
+            raise ContractError(f"the consumed {name} authority must remain closed")
+    consumed = contract["candidate_trajectory_verification"].get("consumed_execution")
+    if (not isinstance(consumed, Mapping) or consumed.get("job_id") != "40318"
+            or consumed.get("execution_config_sha256") !=
+                "6af13d88734915d7aae4ce46524e836c816196801940fa64d2f8a01adb986c01"
+            or consumed.get("remaining_budget_reusable") is not False):
+        raise ContractError("the completed 40318 budget must remain closed")
+
+    block = contract.get("ic_step_context")
+    fields = {
+        "purpose", "method_approved", "method_authorization", "execution_approved",
+        "authorization", "budget_consumed", "source", "target", "scope",
+        "resource_proposal", "stderr_observer", "method", "qualification",
+        "source_code_sha256",
+    }
+    if (not isinstance(block, Mapping)
+            or set(block) not in (fields, fields | {"consumed_execution"})
+            or block.get("purpose") != "cell_1_candidate_ic_step_context"
+            or block.get("method_approved") is not True
+            or type(block.get("execution_approved")) is not bool
+            or type(block.get("budget_consumed")) is not bool
+            or not isinstance(block.get("method"), str) or not block["method"].strip()):
+        raise ContractError("IC step-context contract identity or fields differ")
+    method_auth, authorization = block.get("method_authorization"), block.get("authorization")
+    if (not isinstance(method_auth, Mapping) or not method_auth.get("source")
+            or not isinstance(method_auth.get("source"), str)
+            or not method_auth.get("scope") or not isinstance(method_auth.get("scope"), str)):
+        raise ContractError("IC step-context method approval record is required")
+    if block["execution_approved"] is False and authorization is not None:
+        raise ContractError("execution authorization must remain null while execution is closed")
+    if block["execution_approved"] is True and (
+        not isinstance(authorization, Mapping) or not isinstance(authorization.get("source"), str)
+        or not authorization.get("source") or not isinstance(authorization.get("scope"), str)
+        or not authorization.get("scope")
+    ):
+        raise ContractError("IC step-context execution authorization record is required")
+    if block["budget_consumed"] is not False and "consumed_execution" not in block:
+        raise ContractError("consumed IC step-context budget must retain terminal evidence")
+
+    source = block.get("source")
+    identity = {
+        "job_id": "40318", "candidate_id": 5, "candidate_role": "explicit_prior_draw",
+        "execution_config_sha256": "6af13d88734915d7aae4ce46524e836c816196801940fa64d2f8a01adb986c01",
+        "case_name": "rpt500_batch_17", "completed_cycle": 500, "accepted_batch_index": 17,
+    }
+    artifact_keys = ("source_manifest", "job_summary", "job_terminal", "candidate_summary", "checkpoint_record")
+    required = set(identity) | {f for key in artifact_keys for f in (key, f"{key}_sha256")} | {
+        "checkpoint_state", "checkpoint_state_sha256", "checkpoint_state_sha256_semantics",
+        "checkpoint_state_stat", "state_writer_code", "state_writer_code_sha256",
+    }
+    if (not isinstance(source, Mapping) or set(source) != required
+            or any(source.get(key) != value for key, value in identity.items())):
+        raise ContractError("IC step-context source must be the registered 40318 RPT500 batch17")
+    for key in artifact_keys:
+        path, digest = source[key], source[f"{key}_sha256"]
+        if (not isinstance(path, str) or not path or Path(path).is_absolute()
+                or ".." in Path(path).parts or Path(path).as_posix() != path
+                or not isinstance(digest, str) or len(digest) != 64
+                or any(c not in "0123456789abcdef" for c in digest)):
+            raise ContractError(f"IC step-context {key} path or SHA-256 is invalid")
+    native_sha = source.get("checkpoint_state_sha256")
+    state_stat = source.get("checkpoint_state_stat")
+    if (not isinstance(source.get("checkpoint_state"), str)
+            or Path(source["checkpoint_state"]).is_absolute()
+            or ".." in Path(source["checkpoint_state"]).parts
+            or Path(source["checkpoint_state"]).as_posix() != source["checkpoint_state"]
+            or Path(source["checkpoint_state"]).suffix != ".pkl"
+            or not isinstance(native_sha, str) or len(native_sha) != 64
+            or any(c not in "0123456789abcdef" for c in native_sha)
+            or source.get("checkpoint_state_sha256_semantics") !=
+                "writer-declared only; native state bytes were not opened, deserialized, or independently hashed during method development"
+            or not isinstance(state_stat, Mapping) or set(state_stat) != {"size_bytes", "mtime_ns"}
+            or any(type(state_stat.get(k)) is not int or state_stat[k] <= 0 for k in state_stat)
+            or source.get("state_writer_code") != "scripts/joule_mj1_7d_rpt_pilot.py"
+            or not isinstance(source.get("state_writer_code_sha256"), str)
+            or len(source["state_writer_code_sha256"]) != 64
+            or any(c not in "0123456789abcdef" for c in source["state_writer_code_sha256"])):
+        raise ContractError("IC step-context native-state declaration or stat is invalid")
+
+    target = block.get("target")
+    expected_phases = ["rpt500_0p1c_full_discharge_cc_00", "rpt500_0p1c_full_discharge_cv_01"]
+    steps = target.get("steps") if isinstance(target, Mapping) else None
+    if (not isinstance(target, Mapping) or target.get("rpt_cycle") != 500
+            or target.get("batch_index") != 18 or target.get("mode_c_rate") != 0.1
+            or target.get("kind") != "full_discharge" or target.get("step_count") != 2
+            or target.get("reference_id") != "cell_1_fresh_first_logged_voltage"
+            or not isinstance(steps, list) or [s.get("phase") for s in steps] != expected_phases
+            or [s.get("control") for s in steps] != ["CC", "CV"]
+            or any(s.get("direction") != "discharge" for s in steps)
+            or steps[0].get("c_rate") != 0.1
+            or steps[0].get("nominal_current_a") != 0.35000000000000003
+            or steps[0].get("until_voltage_v") != 2.5
+            or steps[0].get("termination_kind") != "event"
+            or steps[1].get("voltage_v") != 2.5
+            or steps[1].get("until_current_c_rate") != 0.05):
+        raise ContractError("IC step-context target differs from canonical RPT500 batch18")
+    if (block.get("scope", {}).get("maximum_rpt_protocol_attempts") != 0
+            or block["scope"].get("maximum_rpt_batch_attempts") != 1
+            or block["scope"].get("maximum_rpt_step_attempts") != 2
+            or block["scope"].get("maximum_m_cycle_attempts") != 0
+            or block["scope"].get("posterior_training_authorized") is not False
+            or block["scope"].get("retry_failed_batch") is not False
+            or block["scope"].get("replace_failed_batch") is not False):
+        raise ContractError("IC step-context scope differs from the two-step, zero-M limit")
+    if (block.get("resource_proposal", {}).get("partition") != "CPUcompute"
+            or block["resource_proposal"].get("node") != "c5"
+            or block["resource_proposal"].get("cpus_per_task") != 4
+            or block["resource_proposal"].get("time_limit") != "24:00:00"
+            or block["resource_proposal"].get("requeue") is not False
+            or block["resource_proposal"].get("authorization_created") is not False):
+        raise ContractError("IC step-context resource proposal must not grant execution")
+    observer = block.get("stderr_observer")
+    if (not isinstance(observer, Mapping)
+            or observer.get("schema") != "joule_mj1_idaklu_step_stderr.v1"
+            or observer.get("source_fd") != 2
+            or observer.get("require_readable_regular_file") is not True
+            or observer.get("capture_limit_bytes_per_step") != 65536
+            or observer.get("read_original_fd") is not False
+            or observer.get("reopen_same_regular_file_read_only") is not True
+            or observer.get("redirect_stderr") is not False
+            or observer.get("seek_or_truncate_original_fd") is not False
+            or observer.get("replay_stderr") is not False
+            or observer.get("record_progress_separately") is not True
+            or observer.get("persist_jsonl_with_fsync") is not True
+            or observer.get("native_ic_pattern_scope") !=
+                "bytes appended between the original BaseSolver.step call's start/end offsets"):
+        raise ContractError("IC step-context stderr observer scope differs")
+    qualification = block.get("qualification")
+    if (not isinstance(qualification, Mapping)
+            or any(qualification.get(key) is not False for key in (
+                "historical_ic_call_identified", "native_idacalcic_return_observed",
+                "recovery_or_scientific_effect_established", "causal_attribution",
+                "source_matched", "full_rpt_protocol_complete", "parameter_truth_available",
+                "verdict_emitted", "dataset_ready_for_training", "training_authorized"))
+            or qualification.get("next_m_cycle") is not None):
+        raise ContractError("IC step-context qualification must remain false")
+    hashes = block.get("source_code_sha256")
+    if not isinstance(hashes, dict) or set(hashes) not in (set(), _IC_STEP_CONTEXT_SOURCE_CODE):
+        raise ContractError("IC step-context source-code SHA paths differ")
+    for path, digest in hashes.items():
+        if not isinstance(digest, str) or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
+            raise ContractError(f"IC step-context source-code SHA is invalid: {path}")
+    return block
+
+
+def _ic_step_context_execution_gate(contract: Mapping[str, Any]) -> Mapping[str, Any]:
+    block = _ic_step_context_block(contract)
+    if block.get("execution_approved") is not True:
+        raise ContractError("IC step-context execution_approved requires a separate numeric authorization")
+    if block.get("budget_consumed") is not False:
+        raise ContractError("IC step-context execution budget is consumed or ambiguous")
+    if not block.get("source_code_sha256"):
+        raise ContractError("IC step-context source-code hashes must be refreshed before execution")
+    return block
+
+
+def preflight_ic_step_context_sources(
+    contract: Mapping[str, Any] | None = None, *, block: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Bind the 40318 JSON identity and stat its pickle without reading bytes."""
+    if contract is None:
+        contract = _read_json(PROJECT_ROOT / "configs/joule_mj1_7d_simulation.json", "simulation config")
+    if not isinstance(contract, Mapping):
+        raise ContractError("simulation config must be an object")
+    block = block or _ic_step_context_block(contract)
+    loaded = _validate_common_source_contract(
+        contract, source_code_sha256=block["source_code_sha256"],
+        required_source_code=_IC_STEP_CONTEXT_SOURCE_CODE, exact_source_code=True,
+    )
+    src = block["source"]
+    manifest = _read_bound_source_json(src, "source_manifest")
+    job_summary = _read_bound_source_json(src, "job_summary")
+    job_terminal = _read_bound_source_json(src, "job_terminal")
+    candidate_summary = _read_bound_source_json(src, "candidate_summary")
+    wrapper = _read_bound_source_json(src, "checkpoint_record")
+    snapshot = manifest.get("contract_snapshot", {})
+    old_run = snapshot.get("candidate_trajectory_verification", {})
+    consumed = contract["candidate_trajectory_verification"]["consumed_execution"]
+    candidate = loaded["candidates"][5]
+    identity = candidate_summary.get("candidate_identity", {})
+    records = candidate_summary.get("accepted_records", [])
+    previous = next((i for i, r in enumerate(records) if r.get("artifact", {}).get("name") == "rpt500_batch_17"), None)
+    record = wrapper.get("record", {})
+    batch = record.get("batch", {})
+    forward = record.get("forward", {})
+    continuation = record.get("continuation_state", {})
+    if (manifest.get("config_sha256") != src["execution_config_sha256"]
+            or snapshot.get("execution_approved") is not False or snapshot.get("budget_consumed") is not True
+            or old_run.get("execution_approved") is not True or old_run.get("budget_consumed") is not False
+            or job_summary.get("job_id") != "40318" or job_summary.get("status") != "completed"
+            or job_summary.get("config_sha256") != src["execution_config_sha256"]
+            or job_terminal.get("candidate_ids") != [5] or job_terminal.get("status") != "completed"
+            or job_terminal.get("full_candidate_trajectory_complete") is not True
+            or consumed.get("summary_sha256") != src["job_summary_sha256"]
+            or consumed.get("terminal_sha256") != src["job_terminal_sha256"]
+            or consumed.get("source_manifest_sha256") != src["source_manifest_sha256"]):
+        raise ContractError("40318 manifest or terminal identity differs")
+    if (candidate_summary.get("job_id") != "40318" or candidate_summary.get("candidate_id") != 5
+            or candidate_summary.get("status") != "completed"
+            or candidate_summary.get("contract_sha256") != src["execution_config_sha256"]
+            or not _strict_json_equal(candidate_summary.get("seven_d_log10"), candidate["seven_d_log10"])
+            or identity.get("draw_index") != 942 or identity.get("material_volume_porosity_candidate") is not True
+            or not isinstance(records, list) or previous is None or previous + 1 >= len(records)
+            or records[previous + 1].get("artifact", {}).get("name") != "rpt500_batch_18"):
+        raise ContractError("40318 candidate5 identity or batch17-to-18 chronology differs")
+    provenance = forward.get("continuation_state_provenance", {})
+    if (wrapper.get("kind") != "accepted_rpt500_batch" or wrapper.get("name") != "rpt500_batch_17"
+            or record.get("status") != "completed" or record.get("accepted_for_continuation") is not True
+            or record.get("cycle_number") != 500 or record.get("full_rpt_protocol_complete") is not False
+            or batch.get("rpt_cycle") != 500 or batch.get("batch_index") != 17
+            or batch.get("mode_c_rate") != 0.1 or batch.get("kind") != "full_charge"
+            or provenance.get("batch_index") != 17 or provenance.get("next_m_cycle") is not None
+            or continuation.get("path") != Path(src["checkpoint_state"]).name
+            or continuation.get("sha256") != src["checkpoint_state_sha256"]
+            or continuation.get("bytes") != src["checkpoint_state_stat"]["size_bytes"]):
+        raise ContractError("40318 accepted batch17 checkpoint JSON differs")
+
+    state_path = _project_file(src["checkpoint_state"], "checkpoint_state")
+    try:
+        state_stat = state_path.stat()
+    except OSError as exc:
+        raise ContractError(f"cannot stat registered native state: {exc}") from exc
+    expected = src["checkpoint_state_stat"]
+    writer_hash = snapshot.get("source_code_sha256", {}).get(src["state_writer_code"])
+    if (not stat.S_ISREG(state_stat.st_mode) or state_stat.st_size != expected["size_bytes"]
+            or state_stat.st_mtime_ns != expected["mtime_ns"]
+            or writer_hash != src["state_writer_code_sha256"]):
+        raise ContractError("40318 native-state stat or writer identity differs; no state bytes were read")
+    return {
+        "loaded_contract_inputs": loaded, "candidate": candidate,
+        "candidate_identity": identity, "candidate_summary": candidate_summary,
+        "source_manifest": manifest, "job_summary": job_summary,
+        "job_terminal": job_terminal, "checkpoint_wrapper": wrapper,
+        "checkpoint_accepted_record": record,
+        "checkpoint_state_stat": {"size_bytes": state_stat.st_size, "mtime_ns": state_stat.st_mtime_ns},
+        "source": dict(src),
+    }
+
+
+def _require_ic_step_context_plan(
+    reference: Mapping[str, Any], target: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Resolve the registered protocol target and compare every named step."""
+    from degradation.joule_mj1_protocol import nominal_rpt_batch_plan
+
+    plan = nominal_rpt_batch_plan(500, reference)
+    batches = plan.get("batches")
+    if not isinstance(batches, list) or len(batches) <= target["batch_index"]:
+        raise ContractError("registered RPT500 plan does not contain batch18")
+    batch = batches[target["batch_index"]]
+    expected_identity = {
+        key: target[key] for key in (
+            "rpt_cycle", "batch_index", "mode_c_rate", "kind", "reference_id",
+        )
+    }
+    if (not isinstance(batch, Mapping)
+            or any(not _strict_json_equal(batch.get(key), value)
+                   for key, value in expected_identity.items())
+            or batch.get("soc_index") is not None
+            or batch.get("nominal_soc_target_pct") is not None
+            or not _strict_json_equal(batch.get("steps"), target["steps"])
+            or len(batch.get("steps", [])) != target["step_count"]):
+        raise ContractError("canonical RPT500 batch18 differs from the frozen IC step-context target")
+    return dict(batch)
+
+
+def _require_readable_stderr_fd(stderr_fd: int = 2) -> dict[str, int]:
+    """Verify FD2 is a readable regular file without moving its file offset."""
+    if isinstance(stderr_fd, bool) or not isinstance(stderr_fd, int) or stderr_fd < 0:
+        raise ContractError("stderr observer requires a valid file descriptor")
+    try:
+        original_stat = os.fstat(stderr_fd)
+    except OSError as exc:
+        raise ContractError("stderr FD2 is unavailable for read-only preflight") from exc
+    if not stat.S_ISREG(original_stat.st_mode):
+        raise ContractError("stderr FD2 must refer to a regular file, not a pipe or terminal")
+    read_fd = None
+    try:
+        read_fd = os.open(
+            f"/proc/self/fd/{stderr_fd}", os.O_RDONLY | getattr(os, "O_CLOEXEC", 0),
+        )
+        reopened_stat = os.fstat(read_fd)
+        if (reopened_stat.st_dev, reopened_stat.st_ino) != (
+            original_stat.st_dev, original_stat.st_ino,
+        ):
+            raise ContractError("read-only stderr FD2 handle does not identify the original file")
+    except OSError as exc:
+        raise ContractError("stderr FD2 cannot be reopened read-only for step-window capture") from exc
+    finally:
+        if read_fd is not None:
+            os.close(read_fd)
+    return {
+        "device": int(original_stat.st_dev),
+        "inode": int(original_stat.st_ino),
+        "initial_size_bytes": int(original_stat.st_size),
+    }
+
+
+def _publish_ic_step_context_record(output_dir: Path, record: Mapping[str, Any]) -> None:
+    """Append one observer record durably and mirror it to stdout."""
+    if (not isinstance(record, Mapping)
+            or record.get("schema") != "joule_mj1_idaklu_step_stderr.v1"
+            or record.get("event") not in ("started", "terminal")):
+        raise ContractError("IC step-context publisher received an unknown observer record")
+    line = json.dumps(_to_json_value(record), separators=(",", ":"), allow_nan=False) + "\n"
+    path = output_dir / "step_stderr.jsonl"
+    fd = os.open(
+        path,
+        os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_CLOEXEC", 0),
+        0o600,
+    )
+    try:
+        payload = line.encode("utf-8")
+        written = 0
+        while written < len(payload):
+            count = os.write(fd, payload[written:])
+            if count <= 0:
+                raise OSError("short write while persisting IC step-context record")
+            written += count
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    sys.stdout.write(line)
+    sys.stdout.flush()
+    try:
+        stdout_stat = os.fstat(sys.stdout.fileno())
+        if stat.S_ISREG(stdout_stat.st_mode):
+            os.fsync(sys.stdout.fileno())
+    except (AttributeError, OSError, ValueError):
+        # JSONL is the durable record when stdout is captured by a pipe or test harness.
+        pass
+
+
+def _ic_step_context_window_audit(
+    records: list[Mapping[str, Any]], callback_errors: list[str], target: Mapping[str, Any],
+) -> dict[str, Any]:
+    started: dict[int, Mapping[str, Any]] = {}
+    terminals: dict[int, Mapping[str, Any]] = {}
+    malformed: list[str] = list(callback_errors)
+    for record in records:
+        ordinal = record.get("call_ordinal")
+        if type(ordinal) is not int or ordinal <= 0:
+            malformed.append("observer record has no valid call ordinal")
+            continue
+        if record.get("event") == "started":
+            if ordinal in started:
+                malformed.append("duplicate started record for one call ordinal")
+            started[ordinal] = record
+        elif record.get("event") == "terminal":
+            if ordinal in terminals:
+                malformed.append("duplicate terminal record for one call ordinal")
+            terminals[ordinal] = record
+    identities = []
+    for ordinal, start in sorted(started.items()):
+        terminal = terminals.get(ordinal)
+        identity = start.get("callback_step_identity")
+        identities.append(identity)
+        if terminal is None:
+            malformed.append(f"call ordinal {ordinal} has no terminal record")
+            continue
+        if not _strict_json_equal(identity, terminal.get("callback_step_identity")):
+            malformed.append(f"call ordinal {ordinal} callback identities differ")
+        if not isinstance(identity, Mapping):
+            malformed.append(f"call ordinal {ordinal} has no callback step identity")
+            continue
+        step_index = identity.get("step_index")
+        if (type(step_index) is not int or not 0 <= step_index < target["step_count"]
+                or identity.get("phase") != target["steps"][step_index]["phase"]
+                or step_index != ordinal - 1):
+            malformed.append(f"call ordinal {ordinal} callback identity is outside the canonical step")
+        stderr = terminal.get("stderr")
+        if not isinstance(stderr, Mapping):
+            malformed.append(f"call ordinal {ordinal} has no stderr window metadata")
+        elif (stderr.get("capture_status") == "unavailable"
+                or stderr.get("capture_truncated") is not False
+                or stderr.get("association_scope") != "python_BaseSolver.step_call_window"
+                or type(stderr.get("start_offset")) is not int
+                or type(stderr.get("end_offset")) is not int
+                or stderr.get("native_ic_pattern_present") not in {
+                    "present", "not_observed", "unknown", "unknown_truncated",
+                }):
+            malformed.append(f"call ordinal {ordinal} stderr window is incomplete")
+    if set(terminals) != set(started):
+        malformed.append("started and terminal call ordinal sets differ")
+    expected_indices = set(range(target["step_count"]))
+    actual_indices = {
+        identity.get("step_index") for identity in identities if isinstance(identity, Mapping)
+        and type(identity.get("step_index")) is int
+    }
+    if actual_indices != expected_indices or len(identities) != target["step_count"]:
+        malformed.append("observed solver-step identities do not cover the two canonical steps exactly once")
+
+    windows = []
+    for ordinal, terminal in sorted(terminals.items()):
+        stderr = terminal.get("stderr")
+        windows.append({
+            "call_ordinal": ordinal,
+            "callback_step_identity": terminal.get("callback_step_identity"),
+            "step_status": terminal.get("step_status"),
+            "native_ic_pattern_present": (
+                stderr.get("native_ic_pattern_present")
+                if isinstance(stderr, Mapping) else "unknown"
+            ),
+            "capture_status": (
+                stderr.get("capture_status", "captured")
+                if isinstance(stderr, Mapping) else "unknown"
+            ),
+            "capture_truncated": (
+                stderr.get("capture_truncated")
+                if isinstance(stderr, Mapping) else None
+            ),
+            "association_scope": "python_BaseSolver.step_call_window",
+            "native_ic_call_count_observed": False,
+        })
+    complete = not malformed and len(started) == target["step_count"]
+    return {
+        "status": "complete_python_step_windows" if complete else "incomplete_python_step_windows",
+        "expected_solver_step_count": target["step_count"],
+        "started_record_count": len(started),
+        "terminal_record_count": len(terminals),
+        "paired_call_count": len(set(started) & set(terminals)),
+        "call_windows": windows,
+        "window_metadata_complete": complete,
+        "audit_errors": sorted(set(malformed)),
+        "association_scope": "python_BaseSolver.step_call_window",
+        "native_idacalcic_return_observed": False,
+        "native_ic_call_count_observed": False,
+        "historical_ic_call_or_cause_inferred": False,
+        "ic_pattern_absence_claimed": False,
+    }
+
+
+def _require_ic_step_context_checkpoint(checkpoint: Any, source: Mapping[str, Any]) -> None:
+    wrapper = source["checkpoint_wrapper"]
+    record = source["checkpoint_accepted_record"]
+    metadata = checkpoint.source_metadata
+    expected_source = source["source"]
+    provenance = record["forward"]["continuation_state_provenance"]
+    if (checkpoint.native_state_position != "saved_native_before_boundary_remap"
+            or not isinstance(checkpoint.state_handoff_cache, Mapping)
+            or not isinstance(checkpoint.provenance, Mapping)
+            or not _strict_json_equal(_to_json_value(checkpoint.provenance), provenance)
+            or not isinstance(metadata, Mapping)
+            or metadata.get("source_run") != "results/degradation_priors/joule_mj1_7d_simulation/40318"
+            or metadata.get("source_summary") != expected_source["checkpoint_record"]
+            or metadata.get("source_manifest") != expected_source["source_manifest"]
+            or metadata.get("source_state") != expected_source["checkpoint_state"]
+            or metadata.get("source_summary_sha256") != expected_source["checkpoint_record_sha256"]
+            or metadata.get("source_manifest_sha256") != expected_source["source_manifest_sha256"]
+            or metadata.get("source_state_sha256") != expected_source["checkpoint_state_sha256"]
+            or metadata.get("source_case") != expected_source["case_name"]
+            or metadata.get("source_cycle") != 500
+            or metadata.get("source_batch_index") != 17
+            or metadata.get("full_rpt_protocol_complete") is not False
+            or metadata.get("rpt_checkpoint_scope") != "protocol_batch"
+            or not math.isfinite(float(checkpoint.mechanical_lam_increment_mol))
+            or checkpoint.mechanical_lam_increment_mol < 0
+            or not _strict_json_equal(_to_json_value(wrapper.get("record")), _to_json_value(record))):
+        raise ContractError("loaded 40318 candidate5 batch17 checkpoint identity differs")
+
+
+def _ic_step_context_callback_identity_is_valid(
+    record: Mapping[str, Any], target: Mapping[str, Any],
+) -> tuple[bool, str | None]:
+    identity = record.get("callback_step_identity")
+    if not isinstance(identity, Mapping):
+        return False, "started observer record has no callback step identity"
+    step_index = identity.get("step_index")
+    if type(step_index) is not int or not 0 <= step_index < target["step_count"]:
+        return False, "started observer callback step index is outside the two-step target"
+    if identity.get("phase") != target["steps"][step_index]["phase"]:
+        return False, "started observer callback phase differs from the canonical step"
+    if record.get("call_ordinal") != step_index + 1:
+        return False, "started observer callback identity is not in canonical step order"
+    return True, None
+
+
+def _run_ic_step_context_batch(
+    *, contract: Mapping[str, Any], source: Mapping[str, Any],
+    fixed_inputs: Mapping[str, Any], parameter_candidate: Any, checkpoint: Any,
+    output_dir: Path, job_id: str, stderr_identity: Mapping[str, Any],
+) -> dict[str, Any]:
+    from degradation.joule_mj1_rpt import _negative_jtot_atol_audit_matches_batch
+    from degradation.joule_mj1_spatial_average import corrected_spatial_averages
+    from degradation.joule_mj1_wetted_domain_forward import JouleMj1WettedDomainForward
+
+    block, target = contract["ic_step_context"], contract["ic_step_context"]["target"]
+    batch = _require_ic_step_context_plan(fixed_inputs["reference"], target)
+    if batch["reference_id"] != source["checkpoint_accepted_record"]["batch"].get("reference_id"):
+        raise ContractError("source batch17 and target batch18 reference identities differ")
+    context_identity = {
+        "source_job_id": "40318", "candidate_id": 5,
+        "source_manifest_sha256": source["source"]["source_manifest_sha256"],
+        "source_record_sha256": source["source"]["checkpoint_record_sha256"],
+        "source_state_sha256_writer_declared": source["source"]["checkpoint_state_sha256"],
+        "target_rpt_cycle": 500, "target_batch_index": 18,
+        "run_job_id": job_id, "stderr_fd": 2,
+        "stderr_device": stderr_identity["device"],
+        "stderr_inode": stderr_identity["inode"],
+        "stderr_initial_size_bytes": stderr_identity["initial_size_bytes"],
+    }
+    records: list[Mapping[str, Any]] = []
+    callback_errors: list[str] = []
+    started_identities: dict[int, Any] = {}
+    step_log_path = output_dir / "step_stderr.jsonl"
+    if step_log_path.exists():
+        raise StorageFailure("IC step-context JSONL output already exists")
+    with step_log_path.open("x", encoding="utf-8") as handle:
+        handle.flush()
+        os.fsync(handle.fileno())
+
+    def publish(record: Mapping[str, Any]) -> None:
+        event, ordinal = record.get("event"), record.get("call_ordinal")
+        try:
+            _publish_ic_step_context_record(output_dir, record)
+        except Exception as exc:
+            records.append(dict(record))
+            callback_errors.append(f"{event} record persistence failed: {type(exc).__name__}: {exc}")
+            if event == "started":
+                raise StorageFailure("cannot persist the pre-step IC context record") from exc
+            return
+        records.append(dict(record))
+        if event == "started":
+            valid, reason = _ic_step_context_callback_identity_is_valid(record, target)
+            if type(ordinal) is not int or not 1 <= ordinal <= target["step_count"]:
+                valid, reason = False, "observer call ordinal exceeds the two-step target"
+            if valid and ordinal in started_identities:
+                valid, reason = False, "duplicate observer call ordinal"
+            if not valid:
+                callback_errors.append(reason or "invalid started observer identity")
+                raise ContractError(reason or "invalid started observer identity")
+            started_identities[ordinal] = record.get("callback_step_identity")
+        elif (type(ordinal) is not int or ordinal not in started_identities
+              or not _strict_json_equal(
+                  started_identities.get(ordinal), record.get("callback_step_identity"))):
+            callback_errors.append("terminal observer identity has no exact started-call match")
+
+    progress_counts = {"solver_step_started": 0, "solver_step_ended": 0}
+
+    def progress(event: Mapping[str, Any]) -> None:
+        kind = event.get("event")
+        if kind in progress_counts:
+            progress_counts[kind] += 1
+        if kind in {*progress_counts, "pybamm_experiment_solver_error"}:
+            print(json.dumps({**_to_json_value(event), "event": "ic_step_context_progress",
+                              "source_event": kind, "rpt_cycle": 500, "batch_index": 18},
+                             allow_nan=False), flush=True)
+
+    coupled, forward, failure = None, {}, None
+    try:
+        with corrected_spatial_averages():
+            runner = JouleMj1WettedDomainForward(
+                full_parameter_values=parameter_candidate.parameter_values,
+                log10_7d_parameters=parameter_candidate.seven_d_log10_values,
+                solver=fixed_inputs["solver_factory"](), handoff=checkpoint.handoff,
+                amount_tolerance_mol=fixed_inputs["amount_tolerance_mol"],
+                volume_tolerance_m3=fixed_inputs["volume_tolerance_m3"],
+                max_step_duration=fixed_inputs["max_step_duration"],
+                var_pts=fixed_inputs["var_pts"], progress_callback=progress,
+                capture_idaklu_failure_context=True, positive_current_candidate=True,
+                material_volume_porosity_candidate=True, negative_jtot_atol_a_m2=1e-10,
+                negative_jtot_atol_allow_cv=True, step_stderr_context=context_identity,
+                step_stderr_callback=publish,
+            )
+            coupled = runner.run_coupled_rpt_batch(
+                batch=batch, starting_solution=checkpoint.native_state,
+                starting_state_provenance=checkpoint.provenance,
+                boundary=checkpoint.boundary,
+                mechanical_lam_increment_mol=checkpoint.mechanical_lam_increment_mol,
+                ec_partial_molar_volume_m3_mol=fixed_inputs["ec_partial_molar_volume_m3_mol"],
+            )
+            if not isinstance(coupled, Mapping):
+                raise TypeError("IC step-context runner returned no coupled record")
+            forward = coupled.get("forward", {})
+    except StorageFailure:
+        raise
+    except Exception:
+        failure = traceback.format_exc()
+
+    audit = _ic_step_context_window_audit(records, callback_errors, target)
+    audit.update({
+        "source_job_id": "40318", "candidate_id": 5,
+        "source_manifest_sha256": source["source"]["source_manifest_sha256"],
+        "source_record_sha256": source["source"]["checkpoint_record_sha256"],
+        "target_batch": batch, "execution_scope": dict(block["scope"]),
+        "resource_proposal": dict(block["resource_proposal"]),
+        "stderr_fd_identity": dict(stderr_identity),
+    })
+    record = dict(coupled) if isinstance(coupled, Mapping) else {}
+    if isinstance(forward, Mapping):
+        record["forward"] = {
+            k: _to_json_value(v) for k, v in forward.items()
+            if k not in ("continuation_solution", "final_state")
+        }
+    else:
+        forward = {}
+    record.pop("continuation_solution", None)
+    record.pop("final_state", None)
+    record["batch"] = batch
+
+    phases = [step["phase"] for step in batch["steps"]]
+    step_results = forward.get("step_results") if isinstance(forward, Mapping) else None
+    steps_complete = (
+        isinstance(step_results, list) and len(step_results) == len(phases)
+        and all(isinstance(s, Mapping) and s.get("phase") == phases[i]
+                and s.get("event_completed") is True for i, s in enumerate(step_results))
+    )
+    jtot = getattr(locals().get("runner"), "negative_jtot_atol_audit", [])
+    jtot_ok = (
+        isinstance(jtot, list) and len(jtot) == target["step_count"]
+        and all(isinstance(a, Mapping) and a.get("step_index") == i
+                and a.get("phase") == phases[i] for i, a in enumerate(jtot))
+        and _negative_jtot_atol_audit_matches_batch(jtot, batch, 1e-10)
+    )
+    residual = record.get("whole_cell_lithium_balance_residual_mol")
+    provenance = forward.get("continuation_state_provenance", {}) if isinstance(forward, Mapping) else {}
+    physical = (
+        record.get("status") == "completed" and record.get("accepted_for_continuation") is True
+        and record.get("full_rpt_protocol_complete") is False
+        and record.get("boundary_update", {}).get("accepted") is True
+        and record.get("dryout_observables", {}).get("physical_state_valid") is True
+        and isinstance(residual, (int, float)) and not isinstance(residual, bool)
+        and math.isfinite(float(residual))
+        and abs(float(residual)) <= fixed_inputs["amount_tolerance_mol"]
+        and isinstance(forward, Mapping) and forward.get("status") == "completed"
+        and forward.get("cycle_number") == 500
+        and forward.get("phase") == "rpt_protocol_batch"
+        and forward.get("protocol_code") == "DMMMM"
+        and forward.get("material_volume_porosity_candidate") is True
+        and isinstance(provenance, Mapping)
+        and provenance.get("rpt_cycle") == 500 and provenance.get("batch_index") == 18
+        and provenance.get("mode_c_rate") == 0.1 and provenance.get("kind") == "full_discharge"
+        and provenance.get("reference_id") == batch["reference_id"]
+        and provenance.get("full_rpt_protocol_complete") is False
+        and provenance.get("next_m_cycle") is None
+        and forward.get("completed_event_count") == 2
+        and forward.get("all_named_events_completed") is True
+        and steps_complete and jtot_ok
+    )
+    accepted = physical
+    diagnostic_complete = audit["window_metadata_complete"]
+    status = ("completed_single_rpt_batch_with_step_context" if physical and diagnostic_complete else
+              "accepted_batch_ic_context_incomplete" if physical else
+              "original_physical_gate_rejected" if record.get("status") == "completed" else
+              str(record.get("status", "stopped_at_rpt_batch_exception")))
+    record["ic_step_context_acceptance"] = {
+        "original_physical_gates_passed": physical,
+        "python_step_windows_complete": diagnostic_complete,
+        "accepted_rpt_batch_count": int(accepted),
+        "next_m_cycle": None,
+    }
+
+    solver_error = forward.get("solver_error_event") if isinstance(forward, Mapping) else None
+    failure_context = solver_error.get("idaklu_failure_context") if isinstance(solver_error, Mapping) else None
+    sidecar, failure_context_error = None, None
+    if isinstance(failure_context, Mapping) and not _idaklu_failure_context_within_limits(failure_context):
+        failure_context_error = "captured y/yp sample exceeds the configured 512-entry bound"
+    elif isinstance(failure_context, Mapping):
+        path = output_dir / "idaklu_failure_context.json"
+        try:
+            _write_json_atomic(path, failure_context)
+        except Exception as exc:
+            original_error = f"{solver_error.get('exception_type')}: {solver_error.get('exception_message')}" if isinstance(solver_error, Mapping) else "original SolverError unavailable"
+            print(f"Original SolverError before returned-state sidecar failure: {original_error}", file=sys.stderr, flush=True)
+            raise StorageFailure(f"cannot persist bounded IDAKLU failure context: {exc}") from exc
+        sidecar = {"path": path.name, "sha256": _sha256(path), "bytes": path.stat().st_size}
+    compact_solver_error = _compact_failure_diagnostics(solver_error)
+    if compact_solver_error is _DROP_DIAGNOSTIC:
+        compact_solver_error = None
+
+    return {
+        "status": status, "purpose": "cell_1_candidate_ic_step_context", "job_id": job_id,
+        "candidate_id": 5, "candidate_role": "explicit_prior_draw",
+        "seven_d_log10": source["candidate"]["seven_d_log10"],
+        "rpt_protocol_attempts": 0, "rpt_batch_attempts": 1,
+        "rpt_step_attempts": audit["terminal_record_count"],
+        "rpt_step_completed_count": forward.get("completed_event_count", 0),
+        "m_cycle_attempts": 0, "accepted_rpt_batch_count": int(accepted),
+        "batch": batch, "record": _to_json_value(record),
+        "failure_traceback": failure or forward.get("failure_traceback"),
+        "solver_error_event": compact_solver_error,
+        "failure_context_sidecar": sidecar,
+        "failure_context_sidecar_error": failure_context_error,
+        "source_execution_snapshot": {
+            "job_id": "40318", "execution_config_sha256": source["source"]["execution_config_sha256"],
+            "source_manifest_sha256": source["source"]["source_manifest_sha256"],
+            "checkpoint_record_sha256": source["source"]["checkpoint_record_sha256"],
+            "candidate_id": 5, "seven_d_log10": source["candidate"]["seven_d_log10"],
+        },
+        "source_checkpoint": {
+            **checkpoint.source_metadata, "native_state_position": checkpoint.native_state_position,
+            "full_rpt_protocol_complete": False, "next_m_cycle": None,
+        },
+        "ic_step_context": {
+            "context_identity": context_identity,
+            "step_stderr_jsonl": {
+                "path": step_log_path.name, "sha256": _sha256(step_log_path),
+                "bytes": step_log_path.stat().st_size,
+            },
+            "step_stderr_association_audit": audit,
+            "diagnostic_complete": diagnostic_complete,
+            "physical_batch_accepted": physical,
+            "progress_started_count": progress_counts["solver_step_started"],
+            "progress_ended_count": progress_counts["solver_step_ended"],
+            "callback_errors": callback_errors,
+            "native_idacalcic_return_observed": False,
+            "recovery_or_causal_effect_established": False,
+            "historical_call_identified": False,
+            "source_matched": False, "full_rpt_protocol_complete": False,
+            "next_m_cycle": None, "parameter_truth_available": False,
+            "verdict_emitted": False, "likelihood_defined": False,
+            "dataset_ready_for_training": False, "training_authorized": False,
+        },
+        "positive_current_candidate": True, "material_volume_porosity_candidate": True,
+        "negative_jtot_atol_a_m2": 1e-10, "base_atol": 1e-12,
+        "source_matched": False, "full_rpt_protocol_complete": False,
+        "next_m_cycle": None, "parameter_truth_available": False,
+        "verdict_emitted": False, "likelihood_defined": False,
+        "dataset_ready_for_training": False, "posterior_training_authorized": False,
+        "retry_failed_batches": False, "replace_failed_batches": False,
+    }
+
+
+def _execute_ic_step_context(
+    contract: Mapping[str, Any], *, config_path: Path, output_dir: Path,
+    data_root: Path | None, results_root: Path | None,
+    environ: Mapping[str, str] | None = None,
+) -> int:
+    block = _ic_step_context_execution_gate(contract)
+    job_id = _require_slurm_scope(
+        {"resource_scope": block["resource_proposal"]},
+        os.environ if environ is None else environ,
+    )
+    stderr_identity = _require_readable_stderr_fd(stderr_fd=2)
+    source = preflight_ic_step_context_sources(contract, block=block)
+    loaded = source["loaded_contract_inputs"]
+    requested = output_dir if output_dir.name in {job_id, f"job-{job_id}"} else output_dir / job_id
+    readme = (
+        "# Candidate 5 IC step-context diagnostic\n\n"
+        "This separately authorized entry is limited to one registered RPT500 batch18 "
+        "attempt from the accepted candidate5 batch17 checkpoint. It records bounded "
+        "stderr byte windows around actual Python BaseSolver.step calls. Such a window "
+        "associates text with a Python call only; it does not expose native IC return "
+        "values, recovery, or cause. The run does not complete RPT500 or release M501.\n"
+    )
+    prepared, warnings = _prepare_output(
+        requested, job_id, results_root=results_root, readme_text=readme,
+    )
+    config_sha256 = _sha256(config_path)
+    _write_source_manifest(
+        prepared, contract, config_path=config_path, config_sha256=config_sha256,
+    )
+    for warning in warnings:
+        print(f"WARNING: {warning}", file=sys.stderr, flush=True)
+
+    try:
+        fixed_inputs = _build_fixed_inputs(
+            loaded, data_root=data_root, results_root=results_root,
+        )
+        _require_rpt_batch_diagnostic_fixed_identity(fixed_inputs, source)
+        solver_provenance = _attach_solver_factory(fixed_inputs, loaded)
+
+        from degradation.joule_mj1_checkpoint import load_coupled_checkpoint
+
+        src = source["source"]
+        checkpoint = load_coupled_checkpoint(
+            project_root=PROJECT_ROOT,
+            source_run=str(Path(src["source_manifest"]).parent),
+            source_summary=src["checkpoint_record"],
+            source_manifest=src["source_manifest"],
+            source_state=src["checkpoint_state"],
+            source_summary_sha256=src["checkpoint_record_sha256"],
+            source_manifest_sha256=src["source_manifest_sha256"],
+            source_state_sha256=src["checkpoint_state_sha256"],
+            case_name=src["case_name"],
+            completed_cycle=500,
+            batch_index=src["accepted_batch_index"],
+            amount_tolerance_mol=fixed_inputs["amount_tolerance_mol"],
+        )
+        _require_ic_step_context_checkpoint(checkpoint, source)
+
+        from degradation.joule_mj1_7d_fixed_parameters import (
+            build_joule_mj1_7d_fixed_parameter_candidate,
+        )
+        parameter_candidate = build_joule_mj1_7d_fixed_parameter_candidate(
+            eleven_d_draw=fixed_inputs["eleven_d_draw"],
+            mechanistic_state=fixed_inputs["mechanistic_state"],
+            reservoir_state=fixed_inputs["reservoir_state"],
+            seven_d_log10_values=source["candidate"]["seven_d_log10"],
+            seven_d_role=source["candidate"]["role"],
+            plating_state_scale_mol_m3=fixed_inputs["plating_state_scale_mol_m3"],
+            function_overrides=fixed_inputs["function_overrides"],
+        )
+        if (not parameter_candidate.parameter_keys_complete_for_audited_dfn
+                or parameter_candidate.draw_index != 942
+                or parameter_candidate.seven_d_role != "explicit_prior_draw"
+                or not _strict_json_equal(
+                    list(parameter_candidate.seven_d_log10_values),
+                    source["candidate"]["seven_d_log10"],
+                )):
+            raise ContractError("assembled candidate5 parameters differ from registered draw942")
+        result = _run_ic_step_context_batch(
+            contract=contract,
+            source=source,
+            fixed_inputs=fixed_inputs,
+            parameter_candidate=parameter_candidate,
+            checkpoint=checkpoint,
+            output_dir=prepared,
+            job_id=job_id,
+            stderr_identity=stderr_identity,
+        )
+        result["config_sha256"] = config_sha256
+        result["output_directory"] = str(prepared)
+        result["storage_warnings"] = warnings
+        result["solver_provenance"] = solver_provenance
+        result["ic_step_context"]["step_stderr_association_audit"]["audit_path"] = (
+            "step_stderr_association_audit.json"
+        )
+        _write_json_atomic(
+            prepared / "step_stderr_association_audit.json",
+            result["ic_step_context"]["step_stderr_association_audit"],
+        )
+        _write_json_atomic(prepared / "summary.json", result)
+        terminal = {
+            "job_id": job_id,
+            "candidate_id": 5,
+            "status": result["status"],
+            "terminal": True,
+            "rpt_protocol_attempts": result["rpt_protocol_attempts"],
+            "rpt_batch_attempts": result["rpt_batch_attempts"],
+            "rpt_step_attempts": result["rpt_step_attempts"],
+            "rpt_step_completed_count": result["rpt_step_completed_count"],
+            "m_cycle_attempts": 0,
+            "accepted_rpt_batch_count": result["accepted_rpt_batch_count"],
+            "step_context_diagnostic_complete": result["ic_step_context"]["diagnostic_complete"],
+            "python_step_windows_complete": result["ic_step_context"][
+                "step_stderr_association_audit"
+            ]["window_metadata_complete"],
+            "native_idacalcic_return_observed": False,
+        }
+        _write_json_atomic(prepared / "terminal.json", terminal)
+        print(json.dumps(_to_json_value(result), indent=2, allow_nan=False), flush=True)
+        return 0 if result["accepted_rpt_batch_count"] == 1 else 1
+    except Exception:
+        print(traceback.format_exc(), file=sys.stderr, flush=True)
+        raise
 
 
 def _require_slurm_scope(contract: Mapping[str, Any], environ: Mapping[str, str]) -> str:
@@ -2304,6 +3166,7 @@ def main(argv: list[str] | None = None) -> int:
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--rpt-batch-diagnostic", action="store_true")
     modes.add_argument("--candidate-trajectory-verification", action="store_true")
+    modes.add_argument("--ic-step-context", action="store_true")
     args = parser.parse_args(argv)
 
     # The disabled authority is checked before resolving or touching output and
@@ -2312,6 +3175,15 @@ def main(argv: list[str] | None = None) -> int:
         contract = _read_json(args.config, "simulation config")
         if not isinstance(contract, dict):
             raise ContractError("simulation config must be a JSON object")
+        if args.ic_step_context:
+            _ic_step_context_execution_gate(contract)
+            return _execute_ic_step_context(
+                contract,
+                config_path=args.config.resolve(),
+                output_dir=args.output_dir,
+                data_root=args.data_root,
+                results_root=args.results_root,
+            )
         if args.rpt_batch_diagnostic:
             _rpt_batch_diagnostic_execution_gate(contract)
             return _execute_rpt_batch_diagnostic(

@@ -41,6 +41,30 @@ def test_wetted_runner_forwards_optional_solver_progress_without_solving(monkeyp
     assert runner.volume_diagnostic is False
 
 
+def test_wetted_runner_passes_explicit_step_stderr_observer_without_solving(monkeypatch):
+    import degradation.joule_mj1_wetted_domain_forward as module
+    from degradation.joule_mj1_7d_forward import JouleMj1SevenDForward
+
+    solid = SolidLithiumInventory(.08, .07, 1e-4, 2e-4, 1e-6, 2e-6)
+    handoff = WettedDomainHandoff(1, 1, .005, .005, 4e-6, solid)
+    calls = []
+    monkeypatch.setattr(JouleMj1SevenDForward, "__init__", lambda self, **kwargs: calls.append(kwargs))
+    monkeypatch.setattr(module, "build_joule_mj1_wetted_domain_dfn", lambda: object())
+    monkeypatch.setattr(JouleMj1SevenDForward, "_wire_explicit_dead_lithium_state", lambda self: None)
+    context = {"candidate_id": 5, "rpt_cycle": 500, "batch_index": 18}
+    callback = lambda event: None
+
+    module.JouleMj1WettedDomainForward(
+        full_parameter_values={}, log10_7d_parameters=[], solver=object(),
+        handoff=handoff, amount_tolerance_mol=2e-9, volume_tolerance_m3=1e-11,
+        max_step_duration="48 hours", var_pts={}, step_stderr_context=context,
+        step_stderr_callback=callback,
+    )
+
+    assert calls[0]["step_stderr_context"] == context
+    assert calls[0]["step_stderr_callback"] is callback
+
+
 def test_volume_diagnostic_adds_only_named_variables_after_factory_before_wiring(monkeypatch):
     import degradation.joule_mj1_wetted_domain_forward as module
     from degradation.joule_mj1_7d_forward import JouleMj1SevenDForward

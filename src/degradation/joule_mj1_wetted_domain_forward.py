@@ -482,6 +482,8 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
         negative_jtot_atol_allow_cv=False,
         volume_diagnostic=False,
         material_volume_porosity_candidate=False,
+        step_stderr_context=None,
+        step_stderr_callback=None,
     ):
         if not isinstance(handoff, WettedDomainHandoff):
             raise TypeError("an explicit wetted-domain handoff is required")
@@ -498,12 +500,19 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
         for value in (amount_tolerance_mol, volume_tolerance_m3):
             if not math.isfinite(float(value)) or value <= 0:
                 raise ValueError("explicit positive numerical balance tolerances are required")
+        stderr_kwargs = {}
+        if step_stderr_context is not None or step_stderr_callback is not None:
+            stderr_kwargs = {
+                "step_stderr_context": step_stderr_context,
+                "step_stderr_callback": step_stderr_callback,
+            }
         super().__init__(
             full_parameter_values=full_parameter_values,
             log10_7d_parameters=log10_7d_parameters,
             solver=solver, max_step_duration=max_step_duration, var_pts=var_pts,
             progress_callback=progress_callback,
             capture_idaklu_failure_context=capture_idaklu_failure_context,
+            **stderr_kwargs,
         )
         if material_volume_porosity_candidate:
             self.model = build_joule_mj1_wetted_domain_dfn(

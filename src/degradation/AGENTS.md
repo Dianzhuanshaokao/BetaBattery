@@ -186,3 +186,5 @@ PyBaMM `y_slices` 可同时包含拼接父变量及分区子变量的合法别�
 通用`load_coupled_checkpoint`支持writer产生的`accepted_rpt100_batch`与`accepted_rpt200_batch`直接wrapper，kind/cycle/case/batch须对应；直接wrapper的相对state路径以其JSON父目录解析，全部显式路径与解析结果仍限制在source_run内。legacy attempts仍沿原规则解析。单批保持full_rpt_protocol_complete=false/next_m_cycle=None，不把RPT100部分态升级为M101起点；稀疏source manifest缺少job字段时保留缺失，外层来源门单独绑定job/candidate身份。
 
 RPT的`publish_progress`仅发布当前身份/状态/计数/current_batch及solver事件，省略累计batches/容量记录/汇总audit；失败保留当前失败记录与原traceback。完整返回和`on_accepted_batch`保持原结构，科学JSON/NPZ/state继续由原writer保存。该纯日志修改在40318终态后合入，组件测试不代表新DFN验收；40318原执行源码/结果保持历史快照。
+
+原生IC步骤文本关联由`joule_mj1_idaklu_diagnostic.py::observe_idaklu_step_stderr`提供，方法/代码批准为`call_3c8080f90f7f4733aafd4a6db6aa0e64`。26.4.3限定、serial作用域临时观察`BaseSolver.step`并完整恢复；只读同一regular stderr的64KiB窗口，不改变原FD位置/内容或solver控制。`step_stderr_context`/`step_stderr_callback`成对显式传入base/wetted runner，默认关闭；真实callback身份缺失保持None。started写入失败在原调用前退出，terminal写入失败不覆盖原结果/异常，诊断消费者须核对成对记录，不能据缺失/截断声称无IC错误。RPT500直接单批wrapper已纳入原loader的显式cycle/name/index路径，不提升full-RPT/M资格。代码/替身验收不授权真实状态加载或新求解，独立入口与预算以唯一仿真合同的`ic_step_context`为准。
