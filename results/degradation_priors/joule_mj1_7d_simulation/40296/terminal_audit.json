@@ -1,0 +1,79 @@
+{
+  "purpose": "candidate5_rpt100_batch9_diagnostic_closeout",
+  "job_id": "40296",
+  "execution_commit": "ad96e33",
+  "execution_config_sha256": "c880dbb29457492d3035260aad880197bc96c969432faf2eb9e6634559d152d7",
+  "scheduler": {
+    "state": "FAILED",
+    "exit_code": "1:0",
+    "node": "c9",
+    "allocated_cpus": 4,
+    "elapsed_seconds": 415,
+    "allocated_core_hours": 0.46111111111111114,
+    "start_time": "2026-11-02T15:11:36",
+    "end_time": "2026-11-02T15:18:31",
+    "timezone": "Asia/Shanghai"
+  },
+  "budget_closed": true,
+  "no_retry_or_resubmission": true,
+  "result": {
+    "status": "cycle_solver_failed",
+    "batch_attempts": 1,
+    "reported_step_attempts": 0,
+    "completed_steps": 0,
+    "accepted_batches": 0,
+    "m_cycles": 0,
+    "accepted_artifact": null,
+    "failed_active_phase": "rpt100_0p5c_soc_08_charge_to_reference_voltage",
+    "failure_message": "ContractError: batch9 solver start did not report a bounded step identity",
+    "solver_error_event": null,
+    "failure_context_sidecar": null
+  },
+  "diagnosis": {
+    "classification": "progress_observer_contract_error",
+    "producer": "src/degradation/joule_mj1_7d_forward.py::_make_solver_error_callback::_emit_progress",
+    "consumer": "scripts/joule_mj1_7d_simulate.py::_run_rpt_batch_diagnostic_batch::progress",
+    "missing_event_field": "step_index",
+    "metadata_index_already_computed": true,
+    "failure_before_first_native_step": true,
+    "evidence": "Installed PyBaMM26.4.3 simulation.py calls callbacks.on_step_start(logs) before solver.step. Saved traceback stops at that callback. The producer publishes phase/step_spec but omits its computed step_index, which the consumer requires.",
+    "original_rest1_failure_retested": false,
+    "voltage_precision_solver_effect_established": false,
+    "parameter_invalidity_established": false
+  },
+  "initial_alignment": {
+    "initial_solid_alignment_residual_mol": {
+      "negative_particles_mol": 0.0,
+      "positive_particles_mol": 0.0,
+      "planar_sei_mol": 0.0,
+      "crack_sei_mol": 0.0,
+      "plated_mol": 0.0,
+      "dead_mol": 0.0
+    },
+    "initial_liquid_alignment_residual_mol": 0.0,
+    "initial_pore_alignment_residual_m3": 8.470329472543003e-22
+  },
+  "artifacts": {
+    "summary.json": {
+      "sha256": "eba32ac9c834d3e98ceac1b34d744ae83f8ebf550195d92bf895846a9047b8ac",
+      "bytes": 17225
+    },
+    "terminal.json": {
+      "sha256": "853846bd8abab114b299d564d76d3ac12399ba2a9e5b9a17a8fe7272aa0561d5",
+      "bytes": 190
+    },
+    "source_manifest.json": {
+      "sha256": "16b86fc2de6c026a5ccef8b985ca0067706220bb1dc157d20d5e602456e56617",
+      "bytes": 22627
+    }
+  },
+  "qualification": {
+    "source_matched": false,
+    "full_rpt_protocol_complete": false,
+    "next_m_cycle": null,
+    "parameter_truth_available": false,
+    "verdict_emitted": false,
+    "dataset_ready_for_training": false,
+    "posterior_training_authorized": false
+  }
+}

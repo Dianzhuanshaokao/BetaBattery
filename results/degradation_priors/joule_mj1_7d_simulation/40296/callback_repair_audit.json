@@ -1,0 +1,73 @@
+{
+  "purpose": "progress_callback_step_index_repair_preparation",
+  "failure_job_id": "40296",
+  "failure_execution_config_sha256": "c880dbb29457492d3035260aad880197bc96c969432faf2eb9e6634559d152d7",
+  "repair_commit": "e567266",
+  "budget_closeout_commit": "55a242e",
+  "change": "Publish the existing step_metadata.step_index in progress events; no scientific or numerical control change.",
+  "changed_source_files": [
+    "src/degradation/joule_mj1_7d_forward.py"
+  ],
+  "frozen_execution_source_sha256": {
+    "src/degradation/joule_mj1_7d_forward.py": "f8d8fcf43f5a1c9d8aa05f6fc4a672ee3a651c090208491150fe4027d4bee9a2"
+  },
+  "prepared_source_code_sha256": {
+    "configs/cell_specs/lg_mj1_spec.py": "4050711abdc0eb02070724551bfe65c72e0468b01c6e60bd84386a21ece49e4e",
+    "scripts/joule_mj1_7d_rpt_diagnostic.py": "7d5b52f2e69a35ac1838e6ccc4a686e2f416db2ed58cce279185c04bba170942",
+    "scripts/joule_mj1_7d_rpt_pilot.py": "aefcb3d9d41b4d125e2e9d8b8c2263a92b59b4ad1355305b423b3a2cbd6b9ba6",
+    "scripts/joule_mj1_7d_simulate.py": "1192289e081651cfad356d07a51e2a4b0714a5de0a3cb703ebe4962a728671d5",
+    "slurm/joule_mj1_7d_simulate.sbatch": "72c48252ce267b7e0ceef335f100bc3d48f71775d29231399984011e44bbbedf",
+    "src/calibration/joule_mj1_7d_simulator.py": "cd94a333dee78f0eba217811a1f91d85f8d6c46c3d7d259e5947247797ece11e",
+    "src/degradation/joule_mj1_11d_input.py": "cd59f0adf5baa0db4065b02b16190fd600677fe5a108535ecfefde3a6b38ef46",
+    "src/degradation/joule_mj1_7d_comparison.py": "8d68ada57465b6605fcf34e617bfb96df33a02ffbfee859a129d97a3ff48c6b6",
+    "src/degradation/joule_mj1_7d_fixed_parameters.py": "f499bb41b4c40f63425a64ccf632dd4ef2bfeb7cb2d90a32cbb63e2c8e65e6e4",
+    "src/degradation/joule_mj1_7d_forward.py": "5dfaffc7af0cc527c2057e082ba7f5ecc77d23c552e8ab64fca2b50ecfe824f5",
+    "src/degradation/joule_mj1_ageing_observation.py": "b717c7d1c901d1d5e3f75004bdc5e120e2b1d7471c1b50188f1a5105c022964a",
+    "src/degradation/joule_mj1_checkpoint.py": "4ad169a98a58f7be4c2daee34beb0c4ccafadebaa50986c376b890ae3bba0315",
+    "src/degradation/joule_mj1_dryout.py": "c1c81ed91dec24698378d1cc883a9b9d63f66ae0e4ecefc953f55e7d8bd5ae80",
+    "src/degradation/joule_mj1_dryout_bridge.py": "1e843d850729d6bd7096b81c3318537dc451d9fde4e3d8252c5a9532d7260ecb",
+    "src/degradation/joule_mj1_dryout_observables.py": "953853ec8963a6b62eca0483c293ba798e1b8d55f63243a61fd2b0d16cbfc6bf",
+    "src/degradation/joule_mj1_idaklu_diagnostic.py": "b28f8a36bd9fe9011fb0fe4e29242f4e81dc9a80272be1e12e137ded8bc21432",
+    "src/degradation/joule_mj1_porosity.py": "0940177aba7d9505050ac98c35b8e4dc68ed932846b9efdcbbf2fcdb5a0b4c2a",
+    "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
+    "src/degradation/joule_mj1_protocol.py": "ec4d738144cdc525334b0784487ec6ac6b83243c5bbb83842b938be55e9045a0",
+    "src/degradation/joule_mj1_pulse_diagnostic.py": "1aba8231e33349c50e388e81b4b8599339d182c00711e36ab0b041ce2c75008d",
+    "src/degradation/joule_mj1_rpt.py": "daec93cfa15fe499b5c82b9711bee2650b259bc98f0f2a6ff0cc7472cf496df3",
+    "src/degradation/joule_mj1_spatial_average.py": "98974e4f34d80d6a7c0a1f861b69c847123b5fb5374fcbf46dcfd199b24a4336",
+    "src/degradation/joule_mj1_state_transfer.py": "ef17842c541936f4b8972370c7edd7a30c24dd8ce872380203c48b99c2339044",
+    "src/degradation/joule_mj1_trajectory.py": "3a4c170865009d997609c87dbe71355f4f440d88c4c335125f29105c03e1db6f",
+    "src/degradation/joule_mj1_wetted_domain.py": "ab5e2debc4f8214f8d50d405b9e76b59dea20886e83ba6eeed36e7dd3a533658",
+    "src/degradation/joule_mj1_wetted_domain_boundary.py": "9294e9d3c823a6b40d334e88afccf57cf03cbca0e847686e44fda454cee0332b",
+    "src/degradation/joule_mj1_wetted_domain_forward.py": "6c877b236d8ad9da36d32030115acf1d08c9b8c1d19cb4cc5be0cc055d69f8fb",
+    "src/degradation/joule_mj1_wetting.py": "360a4d2a19cbcdde0e92ba9018b101fa5a454ac7393ef224cbbc0d884706c76b",
+    "src/degradation/li2025_7d_parameters.py": "6d0632297fb11bf78b73b9ddfc4855fadb9f33fd4c2ab7809480a576f190bae6"
+  },
+  "preflight": {
+    "source_count": 29,
+    "json_source_and_candidate_identity_passed": true,
+    "native_state_loaded": false,
+    "actual_execution_gate_closed": true,
+    "new_model_constructed": false,
+    "new_solver_constructed": false,
+    "new_ic_or_integration": false
+  },
+  "checks": {
+    "python_compile_changed_files": "passed",
+    "forward_callback_red": "KeyError step_index reproduced before repair",
+    "forward_callback_green": "1 passed",
+    "forward_module": "46 passed",
+    "cli_module_initial": "25 passed; two failures were fixtures assuming method_approved=false after real approval",
+    "cli_modified_method_gate_fixtures": "2 passed after explicitly selecting synthetic unapproved method state",
+    "documentation_layout": "3 passed",
+    "git_diff_check": "passed"
+  },
+  "qualification": {
+    "new_numerical_budget_authorized": false,
+    "failure_40296_rewritten": false,
+    "rest1_solver_fix_established": false,
+    "full_rpt_protocol_complete": false,
+    "source_matched": false,
+    "dataset_ready_for_training": false,
+    "training_authorized": false
+  }
+}
