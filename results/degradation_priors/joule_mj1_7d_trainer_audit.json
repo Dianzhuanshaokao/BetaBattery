@@ -1,0 +1,196 @@
+{
+  "purpose": "joule_mj1_7d_dataset_trainer_artifact_component_audit",
+  "created_utc": "2026-11-02T14:19:13.338612+00:00",
+  "issue": "https://github.com/Dianzhuanshaokao/BetaBattery/issues/15",
+  "method_authorization": "call_3e9b7ac5c0b04a15a77c119edb7bebbb",
+  "status": "experimental_code_delivered_no_training_execution",
+  "entry_points": {
+    "freeze": "src/calibration/joule_mj1_7d_training.py::freeze_candidate_dataset",
+    "load_dataset": "src/calibration/joule_mj1_7d_training.py::load_frozen_candidate_dataset",
+    "train": "src/calibration/joule_mj1_7d_training.py::train_posterior",
+    "save_weights": "src/calibration/joule_mj1_7d_posterior.py::save_seven_d_posterior",
+    "load_weights": "src/calibration/joule_mj1_7d_posterior.py::load_seven_d_posterior"
+  },
+  "source_sha256": {
+    "src/calibration/joule_mj1_7d_training.py": "e0560a1c71e9e8238946917e237fa63486018073a94a1fde93824a08165a6c13",
+    "src/calibration/joule_mj1_7d_posterior.py": "cea12bb2e93b80702dd26ef153a666a41f3c998311332601581c214acf066241",
+    "tests/test_joule_mj1_7d_training.py": "e6df6fd2013c8ef1a59e02094f9b870da541819c926d3d4f771e3596793a980f",
+    "tests/test_joule_mj1_7d_posterior.py": "52c8259a11cb6a4327920e1d6c561cae5bdc40da6187b3858eabae95fe5fb65e",
+    "configs/joule_mj1_7d_training.json": "fe1a84887c783f69ac4ee317a44fca228651eb80f2d400726d3fca56e0541f4a"
+  },
+  "runtime": {
+    "environment": "pp",
+    "python": "3.11",
+    "packages": {
+      "torch": "2.11.0+cu128",
+      "sbi": "0.26.1",
+      "numpy": "2.3.5",
+      "pybamm": "26.4.3",
+      "pybammsolvers": "0.6.0"
+    }
+  },
+  "verified": [
+    "Physical candidate IDs partitioned before synthetic augmentation; noncontiguous IDs map to the proper frozen rows.",
+    "Single generator/prior/conditioning/source hashes, full 488D masks and explicit IID/completed/resolved-IC admission; source terminal/diagnostic and success-selection metadata retained.",
+    "Independent low/base/high scenario objects; fixed explicit Generator augmentation on synthetic predictions only; shared base Cholesky whitening.",
+    "NPE_C round-0 conditional NLL and Adam wiring checked with fakes; fixed epochs, all rows retained, exact per-row NLL, external validation never selects weights.",
+    "Progress fsync and failed-run traceback/completed-scenario retention verified using synthetic failure; no resume/retry.",
+    "Actual registered NSF CPU state_dict roundtrip with two training construction rows preserves fitted normalization and finite log_prob outputs; no posterior sample/log_prob calls.",
+    "Only tensor state_dict serialization, strict weights_only loading, file hashes, identity checks, no-overwrite and closed current inference gates."
+  ],
+  "checks": [
+    {
+      "command": "PYTHONPATH=src:. /home/zxsun/miniconda3/envs/pp/bin/python -m pytest tests/test_joule_mj1_7d_training.py -q",
+      "result": "30 passed",
+      "duration_seconds": 14.46
+    },
+    {
+      "command": "PYTHONPATH=src:. /home/zxsun/miniconda3/envs/pp/bin/python -m pytest tests/test_joule_mj1_7d_posterior.py -q",
+      "result": "17 passed",
+      "duration_seconds": 8.39,
+      "scope_note": "The real-NSF roundtrip test then changed to remove a shared-builder test stub; that final test was separately rerun through the full registered builder."
+    },
+    {
+      "command": "PYTHONPATH=src:. /home/zxsun/miniconda3/envs/pp/bin/python -m pytest tests/test_joule_mj1_7d_posterior.py::test_actual_registered_nsf_weights_roundtrip_on_cpu_without_training_or_sampling -q",
+      "result": "1 passed",
+      "duration_seconds": 10.15,
+      "unique_test_already_in_module_total": true
+    },
+    {
+      "check": "Post-implementation isolated old HEAD (60596e1) module replay of the new freeze-approval regression",
+      "result": "1 failed as expected: old module lacks freeze_candidate_dataset",
+      "pytest_exit_code": 1,
+      "source_verified_old_api_absent": true,
+      "current_workspace_source_swapped": false
+    },
+    {
+      "check": "Syntax and owned-file whitespace checks",
+      "result": "Passed in worker validation; final documentation/config checks recorded below after closeout."
+    }
+  ],
+  "unique_training_and_posterior_tests_passed": 47,
+  "test_process_limit": "New trainer tests were not executed before implementation. The old-HEAD failure is a retrospective regression control, not evidence of test-first development. An earlier invalid baseline attempt imported current source and is not counted.",
+  "executions": {
+    "real_optimizer_updates": 0,
+    "actual_training_runs": 0,
+    "new_dfn_constructions_or_evaluations": 0,
+    "new_ic_or_integrations": 0,
+    "real_posterior_sampling": 0,
+    "real_posterior_density_evaluations": 0,
+    "new_slurm_submissions": 0,
+    "actual_training_datasets_published": 0,
+    "scientific_weights_published": 0
+  },
+  "gates": {
+    "dataset_ready_for_training": false,
+    "training_execution": {
+      "approved": false,
+      "authorization": null,
+      "budget_consumed": false
+    },
+    "posterior_execution_authorized": false,
+    "new_dfn_or_ic_or_integration_authorized": false,
+    "dataset_policy": {
+      "approved": false,
+      "authorization": null,
+      "candidate_ids": null,
+      "train_candidate_ids": null,
+      "validation_candidate_ids": null,
+      "generator_fingerprint": null,
+      "admission_policy": null
+    },
+    "training_hyperparameters": {
+      "approved": false,
+      "authorization": null,
+      "augmentation_count": null,
+      "augmentation_seed": null,
+      "seed": null,
+      "learning_rate": null,
+      "batch_size": null,
+      "epochs": null,
+      "clip_max_norm": null,
+      "device": null
+    }
+  },
+  "limitations": [
+    "GPU execution and real NPE_C optimizer updates are unverified and unapproved.",
+    "Dataset count/split, augmentation/hyperparameters/device, admission/IC policy and independent training/posterior budgets remain pending.",
+    "40318 remains numerical fixed-point evidence; no automatic training admission or pooling with old generator recipes.",
+    "Working-error scales remain engineering assumptions; source_matched=false and 11D/hidden-state uncertainty is not propagated.",
+    "The API consumes its documented normalized candidate source manifest; no historical-layout adapter, training CLI or Slurm entry is introduced in this code-only phase."
+  ],
+  "cleanup": {
+    "new_library_modules": false,
+    "new_cli_or_slurm_entry": false,
+    "temporary_test_artifacts": "Pytest temporary directories / TemporaryDirectory only; no scientific dataset or weights published.",
+    "retained": "Two existing modules, matching formal tests, single existing statistical contract, scoped instructions and this compact audit.",
+    "preserved_user_work": [
+      "AGENTS.md",
+      "README.md",
+      "Workthrough.md",
+      "Achieve.md",
+      ".codex/config.toml deletion",
+      ".claude/"
+    ],
+    "retained_sizes_bytes": {
+      "src/calibration/joule_mj1_7d_training.py": 61493,
+      "src/calibration/joule_mj1_7d_posterior.py": 27551,
+      "tests/test_joule_mj1_7d_training.py": 34139,
+      "tests/test_joule_mj1_7d_posterior.py": 15458,
+      "configs/joule_mj1_7d_training.json": 8015
+    },
+    "results_inventory": [
+      {
+        "path": "results/degradation_priors/joule_mj1_7d_trainer_audit.json",
+        "purpose": "One compact component/contract/readiness evidence report; retain in Git",
+        "size_class": "small JSON, below 32 KiB"
+      },
+      {
+        "path": "results/degradation_priors/README.md",
+        "purpose": "Existing result navigation, one new entry; retain in Git",
+        "size_bytes": 22366
+      }
+    ],
+    "scripts_and_scratch": "No new or changed script/Slurm/scratch files; no historical simulation artifacts removed."
+  },
+  "source_matched": false,
+  "parameter_truth_available": false,
+  "verdict_emitted": false,
+  "seven_d_posterior_completed": false,
+  "final_checks": {
+    "syntax": "four modified Python files compile",
+    "documentation_layout": "3 passed in 0.04s",
+    "git_diff_check": "passed",
+    "new_local_audit_links": [
+      {
+        "document": "README.md",
+        "target": "results/degradation_priors/joule_mj1_7d_trainer_audit.json"
+      },
+      {
+        "document": "Workthrough.md",
+        "target": "results/degradation_priors/joule_mj1_7d_trainer_audit.json"
+      },
+      {
+        "document": "Achieve.md",
+        "target": "results/degradation_priors/joule_mj1_7d_trainer_audit.json"
+      },
+      {
+        "document": "configs/AGENTS.md",
+        "target": "../results/degradation_priors/joule_mj1_7d_trainer_audit.json"
+      },
+      {
+        "document": "src/calibration/AGENTS.md",
+        "target": "../../results/degradation_priors/joule_mj1_7d_trainer_audit.json"
+      },
+      {
+        "document": "results/degradation_priors/README.md",
+        "target": "joule_mj1_7d_trainer_audit.json"
+      }
+    ],
+    "scientific_config_fields": "Only development_stage/trainer_method/dataset_policy/training_hyperparameters changed versus baseline; prior/network/error/conditioning definitions preserved.",
+    "source_hashes": "5 matched",
+    "source_paths": "no user-home hardcodes or obsolete artifact-module import",
+    "naming": "stable semantic paths, no version or timestamp path components"
+  },
+  "implementation_commit": "d3e8d22fc210d708a3661fe1c15198180c4a6641"
+}

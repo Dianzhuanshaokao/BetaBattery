@@ -102,3 +102,5 @@ RPT100的11D联合posterior draw锚定有效电化学参数和`theta_n/theta_p`�
 - [7D conditional working-error component audit](joule_mj1_7d_working_error_audit.json): frozen covariance/sampler preparation at commit `c6c22a4`; three Gaussian discrepancy scenarios, not calibrated sensor noise.
 
 - [7D network and inference-interface audit](joule_mj1_7d_network_audit.json): approved nominal-R working proxy, fixed whitening, three CPU-built NSF networks and a gated single-scenario wrapper; no trained weights, training or real posterior execution.
+
+- [7D候选级冻结、trainer与工件接口审计](joule_mj1_7d_trainer_audit.json)：固定已批准误差/NSF定义，47项相关检查及最终真实NSF CPU权重往返通过；真实训练、物理新求解和后验抽样为0，数据准入/数值配方/执行预算保持待批准。
