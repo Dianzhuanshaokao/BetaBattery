@@ -1,11 +1,20 @@
-"""Component tests for the gated 7D posterior adapter; no trained posterior is loaded."""
+"""Component tests for the gated 7D posterior adapter and safe artifact roundtrip."""
+
+import json
+from copy import deepcopy
+from pathlib import Path
 
 import numpy as np
 import pytest
 import torch
 
 from calibration import joule_mj1_7d_training as training_module
-from calibration.joule_mj1_7d_posterior import JouleMj1SevenDPosterior
+from calibration import joule_mj1_7d_posterior as posterior_module
+from calibration.joule_mj1_7d_posterior import (
+    JouleMj1SevenDPosterior,
+    load_seven_d_posterior,
+    save_seven_d_posterior,
+)
 
 
 RAW_OBSERVATION = np.linspace(-0.25, 0.25, 488, dtype=np.float64)
@@ -264,3 +273,141 @@ def test_real_base_whitening_is_connected_through_wrapper_to_fake_posterior():
         rtol=1e-6,
         atol=1e-6,
     )
+
+
+def test_training_artifact_gate_requires_named_unconsumed_training_and_trainer_metadata():
+    config = json.loads(
+        (Path(__file__).resolve().parents[1] / "configs/joule_mj1_7d_training.json").read_text()
+    )
+    valid_metadata = {
+        "training_authorization": "training-ticket",
+        "method_authorization": "approved-method",
+        "epochs": 2,
+        "optimizer_steps": 4,
+    }
+
+    with pytest.raises(PermissionError, match="approved training_execution"):
+        posterior_module._validate_training_authorization(config, valid_metadata)
+
+    config["training_execution"] = {
+        "approved": True,
+        "authorization": "training-ticket",
+        "budget_consumed": False,
+    }
+    assert posterior_module._validate_training_authorization(config, valid_metadata) == "training-ticket"
+
+    config["training_execution"]["budget_consumed"] = True
+    with pytest.raises(PermissionError, match="unconsumed"):
+        posterior_module._validate_training_authorization(config, valid_metadata)
+
+    config["training_execution"]["budget_consumed"] = False
+    with pytest.raises(ValueError, match="matching training authorization"):
+        posterior_module._validate_training_authorization(
+            config, {**valid_metadata, "training_authorization": "other-ticket"}
+        )
+    with pytest.raises(ValueError, match="positive optimizer_steps"):
+        posterior_module._validate_training_authorization(
+            config, {**valid_metadata, "optimizer_steps": 0}
+        )
+
+
+def test_actual_registered_nsf_weights_roundtrip_on_cpu_without_training_or_sampling(
+    tmp_path, monkeypatch
+):
+    """Synthetic component fixture: real builder/state buffers, zero optimizer steps."""
+    pytest.importorskip("sbi")
+    config_path = Path(__file__).resolve().parents[1] / "configs/joule_mj1_7d_training.json"
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    # Training approval is present only to prove that it does not open inference.
+    config["training_execution"] = {
+        "approved": True,
+        "authorization": "test-fixture-only",
+        "budget_consumed": False,
+    }
+    config["posterior_execution_authorized"] = False
+    config["posterior_execution_authorization"] = None
+
+    working_error = training_module.build_working_error_model("base", config=config)
+    monkeypatch.setattr(
+        training_module,
+        "build_working_error_model",
+        lambda scenario="base", *, config=None: working_error,
+    )
+    # Stub only the publication gate: this fixture intentionally has no optimizer updates.
+    monkeypatch.setattr(
+        posterior_module,
+        "_validate_training_authorization",
+        lambda payload, trainer_metadata: "test-fixture-only",
+    )
+
+    theta = np.linspace(-1.0, 1.0, 20 * 7, dtype=np.float32).reshape(20, 7)
+    x = np.sin(np.arange(20 * 488, dtype=np.float32).reshape(20, 488) / 137.0)
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(193)
+        estimator = training_module.build_network_builder(config)(
+            torch.from_numpy(theta), torch.from_numpy(x)
+        )
+    estimator.eval()
+    probe_theta = torch.from_numpy(theta[:3].copy())
+    probe_x = torch.from_numpy(x[:3].copy())
+    with torch.no_grad():
+        expected = estimator.log_prob(probe_theta, probe_x)
+
+    output = tmp_path / "posterior_base"
+    save_seven_d_posterior(
+        output,
+        estimator=estimator,
+        scenario="base",
+        base_cholesky=working_error.cholesky,
+        construction_theta=theta,
+        construction_x=x,
+        dataset_manifest={"fixture_only": True},
+        trainer_metadata={
+            "training_authorization": "test-fixture-only",
+            "method_authorization": "component-only",
+            "epochs": 0,
+            "optimizer_steps": 0,
+            "train_candidate_ids": [],
+            "validation_candidate_ids": [],
+        },
+        config=config,
+    )
+
+    assert (output / "estimator_state.pt").is_file()
+    assert not (output / "posterior.pkl").exists()
+    assert np.load(output / "construction_theta.npy", allow_pickle=False).shape == (2, 7)
+    assert np.load(output / "construction_x.npy", allow_pickle=False).shape == (2, 488)
+    loaded = load_seven_d_posterior(output, config=config, device="cpu")
+    assert loaded.scenario == "base"
+    assert loaded.posterior_execution_authorized is False
+    assert loaded.posterior_execution_authorization is None
+    actual_estimator = loaded._posterior.posterior_estimator
+    assert actual_estimator.training is False
+    with torch.no_grad():
+        actual = actual_estimator.log_prob(probe_theta, probe_x)
+    torch.testing.assert_close(actual, expected, rtol=1e-6, atol=1e-6)
+    assert posterior_module._execution_policy(None) == (False, None)
+
+    mismatched_identity = deepcopy(config)
+    mismatched_identity["conditioning"]["draw_index"] += 1
+    with pytest.raises(ValueError, match="registered inference identity"):
+        load_seven_d_posterior(output, config=mismatched_identity, device="cpu")
+
+    state_path = output / "estimator_state.pt"
+    state_bytes = state_path.read_bytes()
+    state_path.write_bytes(state_bytes + b"\x00")
+    with pytest.raises(ValueError, match="file is missing or changed: estimator_state.pt"):
+        load_seven_d_posterior(output, config=config, device="cpu")
+
+    with pytest.raises(FileExistsError, match="refusing to overwrite"):
+        save_seven_d_posterior(
+            output,
+            estimator=estimator,
+            scenario="base",
+            base_cholesky=working_error.cholesky,
+            construction_theta=theta,
+            construction_x=x,
+            dataset_manifest={"fixture_only": True},
+            trainer_metadata={"fixture_only": True},
+            config=config,
+        )

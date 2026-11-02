@@ -1,6 +1,6 @@
 {
   "purpose": "joule_mj1_7d_conditional_training",
-  "development_stage": "network_interfaces_only",
+  "development_stage": "dataset_and_trainer_interfaces",
   "method_approved": true,
   "method_authorization": {
     "source": "Explicit user approval call_637a20644a314e6fa173d69a3890990d, 2026-11-02 Asia/Shanghai",
@@ -192,5 +192,36 @@
     "source_contract": "configs/joule_mj1_7d_observation.json",
     "scope": "Inference interface development only; retain registered axes/masks and actual SOC responses; no claim of measured operator matching."
   },
-  "posterior_execution_authorization": null
+  "posterior_execution_authorization": null,
+  "trainer_method": {
+    "approved": true,
+    "method_authorization": "Explicit user approval call_3e9b7ac5c0b04a15a77c119edb7bebbb, 2026-11-02 Asia/Shanghai",
+    "method": "NPE_C_round0_conditional_nll",
+    "optimizer": "Adam",
+    "epoch_policy": "fixed_last_epoch",
+    "validation_policy": "external_candidate_groups",
+    "scope": "Candidate-level freezing before synthetic noise augmentation, gated fixed-epoch trainer and weights/preprocessing save/load. Code, fake components and CPU construction/forward checks only; no optimizer updates, DFN/IC/integration, training or real posterior execution.",
+    "implemented": true
+  },
+  "dataset_policy": {
+    "approved": false,
+    "authorization": null,
+    "candidate_ids": null,
+    "train_candidate_ids": null,
+    "validation_candidate_ids": null,
+    "generator_fingerprint": null,
+    "admission_policy": null
+  },
+  "training_hyperparameters": {
+    "approved": false,
+    "authorization": null,
+    "augmentation_count": null,
+    "augmentation_seed": null,
+    "seed": null,
+    "learning_rate": null,
+    "batch_size": null,
+    "epochs": null,
+    "clip_max_norm": null,
+    "device": null
+  }
 }

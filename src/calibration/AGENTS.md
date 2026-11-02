@@ -4,7 +4,7 @@
 
 主线是 Joule LG_MJ1 25°C 的 SBI_0.1C：新 SNPE/NSF 识别名义100–500圈 RPT 的11D当前有效参数。不是调用旧1C权重得到新鲜BOL，也不是已识别7D ageing。
 
-`joule_mj1_7d_prior.py`另提供实验性7D Torch先验适配，仅复用唯一注册JSON及`load_li2025_7d_prior()`，供后续7D SBI接口使用；当前没有7D训练器、posterior或识别后闭环。此组件不改变本节11D已执行合同。
+`joule_mj1_7d_prior.py`另提供实验性7D Torch先验适配，仅复用唯一注册JSON及`load_li2025_7d_prior()`，供后续7D SBI接口使用；现有7D冻结数据、训练器和权重保存加载代码为experimental接口；尚无训练posterior或识别后闭环。此组件不改变本节11D已执行合同。
 
 用户call_16f310a18bfd4400b0d5c2072b5068b8批准单电芯7D首版固定条件目标和候选工厂/接口开发：固定RPT100 joint draw942与显式物理初态坐标，逐φ重算其派生库存，从同一参数锚点运行既有条件轨迹；不以基准候选的演化state替换新φ的初态。`joule_mj1_7d_simulator.py::simulate_cell_1_7d_candidate`已交付experimental单候选接口，输入为显式7D向量；每次公开builder重组参数后从RPT100锚点调用既有全窗轨迹与raw容量/R预测，不接收native/checkpoint。接口保留未模拟前缀、条件身份及未传播11D/h不确定性的标记，不选择采样设计或定义误差、R似然与网络。5项新增替身回归通过（并与既有comparison/trajectory共143项通过），0真实新模型/IC/积分；实际候选调用或训练仍须独立预算，不据此称posterior完成。
 
@@ -69,10 +69,10 @@ DFN耗时计算只经CPUcompute；结束预算不自动重跑。新增联合采�
 
 `joule_mj1_7d_observation.py::build_cell_1_7d_difference_observation`实现用户call_95042a95896b42c495e53f59586f903a批准的488维确定性差分，复用现有comparison核验source/模型轴与pulse资格，独立返回raw506和difference488、source/prediction/paired mask、Ah/ohm及reference/SOC元数据。当前源loader成功时三轴全可用，缺失源值拒绝；预测target或对应reference缺失时仅屏蔽实际依赖项。6项新增替身和既有comparison84项检查通过；对已完成四作业JSON的纯后处理覆盖506/488配对项且全部有限，未新增模型/solver/IC/积分。两表征不能叠加计分；该算子不生成noise/cov/loss，也不授予训练权限。工作差异与网络接口的后续授权见下文，40196原执行快照不改写。
 
-`joule_mj1_7d_training.py`的working-error准备已交付：`build_working_error_model()`生成488维float64四块DKDᵀ及可复用Cholesky，`WorkingErrorModel.sample()`显式消费调用方np.random.Generator；三幅度情景、无jitter/拟合残差选场景，测量校准/真实参数资格false。8项新增数学组件与6项既有观测检查通过，三情景实际Cholesky/复现/幅度平方缩放核验通过；该阶段不含网络/trainer/训练或posterior执行，后续接口范围见下段。文件名不代表训练器已实现，唯一统计合同为configs/joule_mj1_7d_training.json。
+`joule_mj1_7d_training.py`的working-error准备已交付：`build_working_error_model()`生成488维float64四块DKDᵀ及可复用Cholesky，`WorkingErrorModel.sample()`显式消费调用方np.random.Generator；三幅度情景、无jitter/拟合残差选场景，测量校准/真实参数资格false。8项新增数学组件与6项既有观测检查通过，三情景实际Cholesky/复现/幅度平方缩放核验通过；该历史工作误差阶段不含网络/trainer/训练或posterior执行，后续接口与trainer范围见下段。唯一统计合同为configs/joule_mj1_7d_training.json。
 
-用户call_3a5a5d3d8f3e44d18965aef45cb274fe已批准7D名义R工作代理、base协方差固定白化与SNPE-C/NSF接口开发；权威配方仍在`configs/joule_mj1_7d_training.json`。`joule_mj1_7d_training.py`负责误差/前处理与network builder，`joule_mj1_7d_posterior.py`负责显式情景的薄推断包装。source_matched=false，四块误差情景不混合；训练/真实后验调用必须独立授权，不能由网络构建或替身检查推导授权。
+用户call_3a5a5d3d8f3e44d18965aef45cb274fe已批准7D名义R工作代理、base协方差固定白化与SNPE-C/NSF接口开发；权威配方仍在`configs/joule_mj1_7d_training.json`。`joule_mj1_7d_training.py`负责误差/前处理与network builder；用户`call_3e9b7ac5c0b04a15a77c119edb7bebbb`另批准的候选级冻结/读取、NPE_C round-0条件NLL与Adam固定epoch trainer已交付，训练/验证先按候选ID分组再合成增广，末批不丢行，验证只记录且固定保留末轮权重。`joule_mj1_7d_posterior.py`负责显式情景包装及权重/前处理工件保存加载；严格加载state_dict与共享base因子，构造只保留两条训练行。失败训练保留逐epoch日志、原trace和已完成情景，不提供resume。source_matched=false，四块误差情景不混合；候选清单/准入、超参/设备与实际执行仍未批准；训练/真实后验调用必须独立授权，不能由网络构建或替身检查推导授权。验证及边界见[trainer接口审计](../../results/degradation_priors/joule_mj1_7d_trainer_audit.json)。
 
 ## 6. 7D闭环的当前缺口
 
-网络builder与推断包装不是训练器；当前没有7D优化器循环、冻结训练数据/候选级切分、已发布estimator或真实后验P2D闭环证据。训练规模/超参、失败选择目标及训练/后验/SBC/P2D执行范围仍须在唯一统计合同中确认，不能沿用11D训练预算。全程重验和后续训练应冻结同一数值规则；旧40196轨迹与修复截止值后的新结果不能静默混合。纯JSON/源码预检可在执行批准前读取来源元数据；CLI实际执行必须先过独立授权门，预检不读取native状态或构造/运行DFN。
+冻结/候选级切分、固定epoch优化器循环和工件保存加载代码现已交付，但尚未用于真实训练；当前没有准入通过的冻结训练集、已训练estimator或真实后验P2D闭环证据。训练规模/超参、失败选择目标及训练/后验/SBC/P2D执行范围仍须在唯一统计合同中确认，不能沿用11D训练预算。全程重验和后续训练应冻结同一数值规则；旧40196轨迹与修复截止值后的新结果不能静默混合。纯JSON/源码预检可在执行批准前读取来源元数据；CLI实际执行必须先过独立授权门，预检不读取native状态或构造/运行DFN。
