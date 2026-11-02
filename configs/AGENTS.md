@@ -236,7 +236,7 @@ M101独立39681已COMPLETED并关闭预算，当前authorization保留作历史�
 
 同一权威JSON的`material_porosity_candidate.to_rpt500`消费已关闭40113的完整RPT200，区别于旧to_rpt200的M101起点；执行合同摘要与预算关闭后canonical摘要分别冻结。复用既有参数/solver/protocol输入与唯一轨迹循环，范围为M201–500及RPT300/400/500，0M501；初始提案默认关闭，用户call_2f95448521cb4016a0a91376983aea6b随后独立批准同范围c9/4CPU/24h/no-requeue单次预算并提交40165，40165已COMPLETED完成300M/3RPT并关闭预算，execution=false且消费记录保留；不恢复任何旧预算。源码SHA与源侧车/末态身份须先验证，实际状态读取、模型/IC/积分仅限这次授权，首次失败停止、0M501/训练。
 
-`joule_mj1_7d_simulation.json`是固定条件多候选前向生产的唯一新合同，区别于旧两圈响应及已关闭的单众数接续：每个显式φ从同一RPT100 draw942/物理坐标锚点重新组装库存，复用既有400M＋5RPT循环。用户只确认固定条件目标和接口开发；用户call_1e8a1cc68fcc49a58d601f93c6eddd4c已独立批准所列8候选（众数对照＋seed7七个prior draw）、逐候选失败停止策略及c9/4CPU/24h/no-requeue单次预算，已唯一提交40196，execution=true、终态消费待登记；不复用旧预算。原prior/solver/物理门不变，raw容量/R与mask输出不定义R似然、噪声或训练配方，dataset_ready_for_training=false；训练仍未授权。
+`joule_mj1_7d_simulation.json`是固定条件多候选前向生产的唯一新合同，区别于旧两圈响应及已关闭的单众数接续：每个显式φ从同一RPT100 draw942/物理坐标锚点重新组装库存，复用既有400M＋5RPT循环。用户只确认固定条件目标和接口开发；用户call_1e8a1cc68fcc49a58d601f93c6eddd4c已独立批准所列8候选（众数对照＋seed7七个prior draw）、逐候选失败停止策略及c9/4CPU/24h/no-requeue单次预算，已唯一提交40196；该作业现COMPLETED/0:0，8候选终态、7完成/1数值失败，execution=false/budget_consumed=true并绑定执行快照和终态receipt，不复用未尝试余量。原prior/solver/物理门不变，raw容量/R与mask输出不定义R似然、噪声或训练配方，dataset_ready_for_training=false；训练仍未授权。
 
 `joule_mj1_7d_observation.json`是488维确定性差分表示的唯一方法合同，与前向生产合同分别负责表征与求解；用户call_95042a95896b42c495e53f59586f903a只批准独立后处理/合同/替身开发。固定reference/模式/SOC轴、Ah/ohm、source/模型mask与raw506互斥规则，不选择噪声/协方差/R likelihood或网络；训练与新数值执行授权均false。当前loader成功输出的源三轴均可用，非有限/缺失源输入拒绝，不伪造源值。
 

@@ -82,7 +82,7 @@
     "src/degradation/li2025_7d_parameters.py": "6d0632297fb11bf78b73b9ddfc4855fadb9f33fd4c2ab7809480a576f190bae6"
   },
   "no_retry_or_resubmission": true,
-  "budget_closed": false,
+  "budget_closed": true,
   "raw_outputs_in_git": false,
   "source_matched": false,
   "parameter_truth_available": false,
@@ -111,7 +111,9 @@
       1,
       2,
       3,
-      4
+      4,
+      6,
+      7
     ],
     "mode_control_ids": [
       0
@@ -120,7 +122,9 @@
       1,
       2,
       3,
-      4
+      4,
+      6,
+      7
     ],
     "accepted_M_per_candidate": 400,
     "accepted_RPT_batches_per_candidate": 172,
@@ -132,14 +136,16 @@
       1,
       2,
       3,
-      4
+      4,
+      6,
+      7
     ],
-    "job_budget_closed": false,
+    "job_budget_closed": true,
     "audit_reports": {
       "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_00_audit.json": "4c769ed87231345eee7664aea92a88e7f4c5ae64e1ee12740f33d46fc0232530",
       "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_00_observation_audit.json": "fdac3c690d8ba88edcbc5368c719f137af81b50b43f30fa7dd637b235220ab68",
-      "results/degradation_priors/joule_mj1_7d_simulation/40196/prior_candidates_observation_audit.json": "e53d6cf15536a395fc371694832188885310bca8d217c2e174331cefec88ec62",
-      "results/degradation_priors/joule_mj1_7d_simulation/40196/run_audit.json": "7167c9642139caca22ca46d0b671cd87e9e5525750196c3a3842c9abd21ba211"
+      "results/degradation_priors/joule_mj1_7d_simulation/40196/prior_candidates_observation_audit.json": "f1dc357546c0694508a4e96be245187b36f8a37c45f5566f66e6d9f1e23dc60e",
+      "results/degradation_priors/joule_mj1_7d_simulation/40196/run_audit.json": "2d6cea58dbfb55303bb27031ee2de745e3006305641b92e0f6d9d2bb7bce083a"
     },
     "descriptive_figure": {
       "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/completed_candidates_observations.png",
@@ -151,6 +157,7 @@
       {
         "candidate_id": 0,
         "role": "feasibility_seed",
+        "terminal_status": "completed",
         "claim_mtime_unix_s": 1793531104.8288367,
         "terminal_mtime_unix_s": 1793534046.9175181,
         "publication_interval_seconds": 2942.088681459427,
@@ -159,6 +166,7 @@
       {
         "candidate_id": 1,
         "role": "explicit_prior_draw",
+        "terminal_status": "completed",
         "claim_mtime_unix_s": 1793534046.9845176,
         "terminal_mtime_unix_s": 1793537630.460423,
         "publication_interval_seconds": 3583.475905418396,
@@ -167,6 +175,7 @@
       {
         "candidate_id": 2,
         "role": "explicit_prior_draw",
+        "terminal_status": "completed",
         "claim_mtime_unix_s": 1793537632.6624038,
         "terminal_mtime_unix_s": 1793541605.73001,
         "publication_interval_seconds": 3973.0676062107086,
@@ -175,108 +184,145 @@
       {
         "candidate_id": 3,
         "role": "explicit_prior_draw",
+        "terminal_status": "completed",
         "claim_mtime_unix_s": 1793541606.0690072,
         "terminal_mtime_unix_s": 1793545637.2130754,
         "publication_interval_seconds": 4031.1440682411194,
         "actual_cpu_seconds": null
+      },
+      {
+        "candidate_id": 4,
+        "role": "explicit_prior_draw",
+        "terminal_status": "completed",
+        "claim_mtime_unix_s": 1793545637.7220712,
+        "terminal_mtime_unix_s": 1793549676.1186526,
+        "publication_interval_seconds": 4038.3965814113617,
+        "actual_cpu_seconds": null
+      },
+      {
+        "candidate_id": 5,
+        "role": "explicit_prior_draw",
+        "terminal_status": "stopped_at_rpt_failure",
+        "claim_mtime_unix_s": 1793549677.0316446,
+        "terminal_mtime_unix_s": 1793549730.3271797,
+        "publication_interval_seconds": 53.29553508758545,
+        "actual_cpu_seconds": null
+      },
+      {
+        "candidate_id": 6,
+        "role": "explicit_prior_draw",
+        "terminal_status": "completed",
+        "claim_mtime_unix_s": 1793549730.7901757,
+        "terminal_mtime_unix_s": 1793553848.3341331,
+        "publication_interval_seconds": 4117.5439574718475,
+        "actual_cpu_seconds": null
+      },
+      {
+        "candidate_id": 7,
+        "role": "explicit_prior_draw",
+        "terminal_status": "completed",
+        "claim_mtime_unix_s": 1793553849.142126,
+        "terminal_mtime_unix_s": 1793558288.9741414,
+        "publication_interval_seconds": 4439.832015275955,
+        "actual_cpu_seconds": null
       }
     ],
-    "interval_semantics": "filesystem terminal mtime minus claim mtime; includes parameter/model setup, solve, prediction and I/O; not pure DFN or actual CPU usage",
-    "scope": "completed candidates0-3 only; no extrapolated training-cost guarantee"
+    "interval_semantics": "filesystem terminal mtime minus claim mtime, including parameter/model setup, solve, prediction and I/O; not pure DFN time or actual CPU usage",
+    "scope": "all eight fixed attempts; candidate5 is a partial failure, not a complete-trajectory cost benchmark"
   },
   "completed_candidate_storage_inventory": {
-    "scope": "completed candidates0-3 published files only; no running candidate4 or storage deletion",
     "rows": [
       {
         "candidate_id": 0,
-        "counts": {
-          "native_states": {
-            "files": 572,
-            "bytes": 5406229812
-          },
-          "trajectories": {
-            "files": 572,
-            "bytes": 37427274
-          },
-          "json_metadata": {
-            "files": 575,
-            "bytes": 20647358
-          },
-          "other": {
-            "files": 1,
-            "bytes": 322
-          }
-        },
-        "total_bytes": 5464304766
+        "status": "completed",
+        "all_bytes": 5464304766,
+        "native_state_bytes": 5406229812,
+        "trajectory_npz_bytes": 37427274,
+        "native_state_files": 572,
+        "trajectory_npz_files": 572,
+        "all_files": 1720,
+        "all_gib": 5.08903038315475
       },
       {
         "candidate_id": 1,
-        "counts": {
-          "native_states": {
-            "files": 572,
-            "bytes": 5387607359
-          },
-          "trajectories": {
-            "files": 572,
-            "bytes": 37125293
-          },
-          "json_metadata": {
-            "files": 575,
-            "bytes": 20650681
-          },
-          "other": {
-            "files": 1,
-            "bytes": 398
-          }
-        },
-        "total_bytes": 5445383731
+        "status": "completed",
+        "all_bytes": 5445383731,
+        "native_state_bytes": 5387607359,
+        "trajectory_npz_bytes": 37125293,
+        "native_state_files": 572,
+        "trajectory_npz_files": 572,
+        "all_files": 1720,
+        "all_gib": 5.07140879612416
       },
       {
         "candidate_id": 2,
-        "counts": {
-          "native_states": {
-            "files": 572,
-            "bytes": 5341976236
-          },
-          "trajectories": {
-            "files": 572,
-            "bytes": 36319406
-          },
-          "json_metadata": {
-            "files": 575,
-            "bytes": 20644332
-          },
-          "other": {
-            "files": 1,
-            "bytes": 395
-          }
-        },
-        "total_bytes": 5398940369
+        "status": "completed",
+        "all_bytes": 5398940369,
+        "native_state_bytes": 5341976236,
+        "trajectory_npz_bytes": 36319406,
+        "native_state_files": 572,
+        "trajectory_npz_files": 572,
+        "all_files": 1720,
+        "all_gib": 5.028155044652522
       },
       {
         "candidate_id": 3,
-        "counts": {
-          "native_states": {
-            "files": 572,
-            "bytes": 5448050526
-          },
-          "trajectories": {
-            "files": 572,
-            "bytes": 37444901
-          },
-          "json_metadata": {
-            "files": 575,
-            "bytes": 20639760
-          },
-          "other": {
-            "files": 1,
-            "bytes": 398
-          }
-        },
-        "total_bytes": 5506135585
+        "status": "completed",
+        "all_bytes": 5506135585,
+        "native_state_bytes": 5448050526,
+        "trajectory_npz_bytes": 37444901,
+        "native_state_files": 572,
+        "trajectory_npz_files": 572,
+        "all_files": 1720,
+        "all_gib": 5.127988369204104
+      },
+      {
+        "candidate_id": 4,
+        "status": "completed",
+        "all_bytes": 5471251334,
+        "native_state_bytes": 5413797468,
+        "trajectory_npz_bytes": 36802633,
+        "native_state_files": 572,
+        "trajectory_npz_files": 572,
+        "all_files": 1720,
+        "all_gib": 5.095499878749251
+      },
+      {
+        "candidate_id": 5,
+        "status": "stopped_at_rpt_failure",
+        "all_bytes": 83006386,
+        "native_state_bytes": 82355655,
+        "trajectory_npz_bytes": 235822,
+        "native_state_files": 9,
+        "trajectory_npz_files": 9,
+        "all_files": 31,
+        "all_gib": 0.07730572111904621
+      },
+      {
+        "candidate_id": 6,
+        "status": "completed",
+        "all_bytes": 6279730952,
+        "native_state_bytes": 6215881897,
+        "trajectory_npz_bytes": 43205929,
+        "native_state_files": 572,
+        "trajectory_npz_files": 572,
+        "all_files": 1720,
+        "all_gib": 5.84845519810915
+      },
+      {
+        "candidate_id": 7,
+        "status": "completed",
+        "all_bytes": 6343420907,
+        "native_state_bytes": 6280560645,
+        "trajectory_npz_bytes": 42204549,
+        "native_state_files": 572,
+        "trajectory_npz_files": 572,
+        "all_files": 1720,
+        "all_gib": 5.907771090976894
       }
     ],
-    "retention": "All accepted native states, trajectories and numerical encodings retained locally; only selected reports/index/figure in Git. No future training retention change is authorized."
+    "scope": "all eight fixed attempts; each candidate directory file stat only, no pickle reads",
+    "retention": "All states/arrays/logs retained locally; no cleanup of scientific artifacts authorized."
   },
   "failed_candidates": [
     {
@@ -290,7 +336,24 @@
       "retry_or_replacement": false,
       "raw_difference_future_paired_coverage": 0,
       "audit_path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_05_failure_audit.json",
-      "audit_sha256": "b9215542dcd4103aa6a45a75416240bb092d233491b98f858679fc6a03b3e87c"
+      "audit_sha256": "2c286cad21d46af3e1692093d8e74210c0734f3f354a7ba90984612d01a57d19"
     }
-  ]
+  ],
+  "scheduler_terminal": {
+    "state": "COMPLETED",
+    "exit_code": "0:0",
+    "partition": "CPUcompute",
+    "node": "c9",
+    "allocated_cpus": 4,
+    "elapsed_seconds": 27191,
+    "allocated_core_seconds": 108764,
+    "allocated_core_hours": 30.212222222222223,
+    "actual_total_cpu": null,
+    "max_rss": null,
+    "missing_accounting_note": "sacct TotalCPU=00:00:00 and blank MaxRSS do not establish zero CPU/memory usage."
+  },
+  "terminal_audit": {
+    "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/terminal_audit.json",
+    "sha256": "ace7aee31ff303052723f0b07dd1add40118f048dea0acf41a861ac153bc6239"
+  }
 }

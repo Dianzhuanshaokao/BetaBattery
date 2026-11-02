@@ -1,0 +1,130 @@
+{
+  "kind": "fixed_eight_candidate_terminal_and_budget_audit",
+  "job_id": "40196",
+  "scheduler": {
+    "state": "COMPLETED",
+    "exit_code": "0:0",
+    "partition": "CPUcompute",
+    "node": "c9",
+    "allocated_cpus": 4,
+    "elapsed_seconds": 27191,
+    "allocated_core_seconds": 108764,
+    "allocated_core_hours": 30.212222222222223,
+    "scheduler_reported_start": "2026-11-01T19:05:00",
+    "scheduler_reported_end": "2026-11-02T02:38:11",
+    "actual_cpu_seconds": null,
+    "max_rss": null,
+    "accounting_qualification": "TotalCPU=00:00:00 and blank MaxRSS do not establish zero usage."
+  },
+  "producer_status": "completed_with_candidate_failures",
+  "budget_closed": true,
+  "source": {
+    "execution_commit": "f36fe87af48d7aa8034a1c5e8ec335dbece04857",
+    "execution_config_sha256": "fe125a19680f0eaa58081e5a1179c00fab27d79fa8fd252329f566155a2eac69",
+    "canonical_closed_config_sha256": "9f5a5200ec40aea689488029801ba46ce8b5575338ad7580c347a473e38ddcec",
+    "source_manifest_sha256": "5695fb2602b122b95e79c8ef9d034b5b0e6004a09288c4676775fb0468488e06",
+    "job_summary_sha256": "2ca2e1f935354a9773e90fe25bf697efd5d9bac490cc9fe9347d3410f6c49fde",
+    "canonical_vs_snapshot_changed_keys": [
+      "execution_approved",
+      "budget_consumed",
+      "consumed_execution"
+    ],
+    "all_28_source_hashes_matched_at_budget_closure_before_precision_patch": true,
+    "runtime_public_idaklu_options_count": 36,
+    "runtime_options_and_versions_exactly_match_frozen_recipe": true,
+    "per_wrapper_solver_binary_fingerprint_recorded": false
+  },
+  "candidate_outcomes": {
+    "terminal_ids": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "complete_ids": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      6,
+      7
+    ],
+    "failed_ids": [
+      5
+    ],
+    "overall_completed_attempts": 7,
+    "overall_attempts": 8,
+    "iid_prior_completed_attempts": 6,
+    "iid_prior_attempts": 7,
+    "mode_control_is_iid": false,
+    "failure_classification": "numerical_solver_error_physical_root_cause_undetermined",
+    "failed_candidate_retried_or_replaced": false
+  },
+  "accepted_artifacts": {
+    "m_cycles": 2800,
+    "rpt_batches": 1213,
+    "state_npz_pairs": 4013,
+    "completed_candidate_records": 4004,
+    "failed_candidate_accepted_prefix_records": 9,
+    "named_accepted_steps": 21384,
+    "atol_maps": 21384,
+    "numeric_finite_arrays": 106920,
+    "strict_step_time_axes": 21384,
+    "pickle_deserializations": 0,
+    "audit_basis": "Reused prior accepted evidence plus new completed6/7 and failed5-prefix audits; no repeated0–4 array reads."
+  },
+  "artifact_audit_reports": {
+    "results/degradation_priors/joule_mj1_7d_simulation/40196/run_audit.json": "2d6cea58dbfb55303bb27031ee2de745e3006305641b92e0f6d9d2bb7bce083a",
+    "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_05_failure_audit.json": "2c286cad21d46af3e1692093d8e74210c0734f3f354a7ba90984612d01a57d19",
+    "results/degradation_priors/joule_mj1_7d_simulation/40196/prior_candidates_observation_audit.json": "f1dc357546c0694508a4e96be245187b36f8a37c45f5566f66e6d9f1e23dc60e"
+  },
+  "observations": {
+    "complete_candidate_ids": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      6,
+      7
+    ],
+    "raw_dimension": 506,
+    "difference_dimension": 488,
+    "all_complete_candidate_pairs_finite": true,
+    "candidate5_future_paired_count": 0,
+    "candidate5_missing_values_imputed": false,
+    "raw_and_difference_mutually_exclusive_for_inference": true,
+    "difference_references_outside_raw_target": 18,
+    "source_matched": false
+  },
+  "storage": {
+    "candidate_directory_bytes": 39992174030,
+    "retained_state_count": 4013,
+    "retained_trajectory_npz_count": 4013,
+    "scientific_artifacts_deleted": false,
+    "encoded_observation_npz_in_git": false
+  },
+  "closeout_checks": {
+    "closed_real_cli_exit_code": 2,
+    "closed_cli_rejected_before_input_model_output": true,
+    "closed_cli_output_created": false,
+    "producer_component_tests_passed": 11,
+    "test_fixture_adjustment": "Synthetic in-memory preflight sets its own unconsumed budget flag; canonical production authority remains closed. Added explicit stale-approval/consumed-budget regression.",
+    "new_dfn_ic_integration_or_training_during_closeout": 0
+  },
+  "qualification": {
+    "parameter_truth_available": false,
+    "verdict_emitted": false,
+    "source_matched": false,
+    "dataset_ready_for_training": false,
+    "seven_d_posterior_exists": false,
+    "success_selection_effect_unresolved": true,
+    "unused_budget_reusable": false,
+    "new_diagnostic_solve_or_training_requires_independent_approval": true
+  }
+}

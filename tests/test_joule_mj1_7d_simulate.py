@@ -52,6 +52,7 @@ def test_candidate_design_preserves_mode_control_and_explicit_prior_draws():
 def test_approved_memory_copy_passes_complete_json_and_sha_preflight_without_model_access():
     contract = json.loads(Path("configs/joule_mj1_7d_simulation.json").read_text())
     contract["execution_approved"] = True
+    contract["budget_consumed"] = False  # Synthetic in-memory preflight, no run.
     contract["authorization"] = {
         "source": "test-only synthetic approval",
         "scope": "JSON and source-byte validation only; no model or numerical execution",
@@ -66,6 +67,15 @@ def test_approved_memory_copy_passes_complete_json_and_sha_preflight_without_mod
     assert len(loaded["candidates"]) == 8
     assert loaded["solver_recipe"]["budget_consumed"]["slurm_job_id"] == "39262"
     assert loaded["base_pilot"]["draw_index"] == 942
+
+
+def test_consumed_budget_rejects_a_stale_execution_approval_before_input_access():
+    contract = {
+        "purpose": module.PURPOSE, "method_approved": True,
+        "execution_approved": True, "budget_consumed": True,
+    }
+    with pytest.raises(module.ContractError, match="already consumed"):
+        module._validate_global_contract(contract)
 
 
 def test_accepted_step_writer_uses_existing_artifact_kinds_and_names(monkeypatch, tmp_path):

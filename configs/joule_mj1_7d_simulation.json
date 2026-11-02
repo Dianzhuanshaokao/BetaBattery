@@ -5,12 +5,12 @@
     "source": "Explicit user approval call_16f310a18bfd4400b0d5c2072b5068b8, 2026-11-01 Asia/Shanghai",
     "scope": "Develop the fixed-conditional cell1 7D candidate factory/interface using draw942 and the registered physical-coordinate RPT100 anchor;reassemble each phi-dependent initial inventory and run the existing conditional trajectory independently. This proposed bounded8-case design is prepared for review only;new numerical execution,noise/R likelihood,network and training are not authorized."
   },
-  "execution_approved": true,
+  "execution_approved": false,
   "authorization": {
     "source": "Explicit user approval call_1e8a1cc68fcc49a58d601f93c6eddd4c, 2026-11-01 Asia/Shanghai",
     "scope": "One independent CPUcompute/c9/4CPU/24h/no-requeue run, maximum96 allocated core-hours. Fixed8 candidates: registered mode control and seed7 seven explicit prior draws; each independently reassembles the same RPT100 draw942/physical-coordinate anchor and attempts at most400M101-500 plus5RPT (RPT100 conditional tail20batches74steps; RPT200/300/400/500 each38batches144steps). Whole-job maximum3200M plus1376RPTbatches/5200RPTsteps. Includes original parameter/model factories,processing/discretisation,initial audits,state/boundary mapping,original calc_ic=true/IC/integration and accepted-state/trajectory persistence. Preserve original prior,material/positive-current candidates,OCP,publicIDAKLU36options/0.33,rtol1e-7,fivejtotatol1e-10/allotherraw1e-12,mesh,VLi ledger and original2e-9mol/1e-11m3 gates. First numerical/physical failure stops that candidate and records original diagnostics; continue only remaining fixed IDs. Storage/global configuration failures stop the job. No retry/refill,old-budget reuse,M501,private activation/compile,training or production switch. Raw capacity/R/masks only; no R likelihood or noise-model authorization,source_matched=false,unsimulated conditioning prefix retained; not7Dposterior or physical-truth acceptance."
   },
-  "budget_consumed": false,
+  "budget_consumed": true,
   "difference_from_existing_contracts": "Unlike the legacy two-M response snapshot and fixed-mode native-error-test checkpoint continuations,this authority defines independent explicit phi candidates starting at the same RPT100 physical-coordinate anchor and full raw trajectory/prediction production. It inherits existing physics,prior,protocol and solver sources;does not reuse evolved baseline states or any historical budget.",
   "fixed_condition_source": {
     "base_pilot_config": "configs/joule_mj1_7d_plating_scale_0p00001.json",
@@ -238,5 +238,40 @@
     "src/degradation/joule_mj1_wetted_domain_forward.py": "6c877b236d8ad9da36d32030115acf1d08c9b8c1d19cb4cc5be0cc055d69f8fb",
     "src/degradation/joule_mj1_wetting.py": "360a4d2a19cbcdde0e92ba9018b101fa5a454ac7393ef224cbbc0d884706c76b",
     "src/degradation/li2025_7d_parameters.py": "6d0632297fb11bf78b73b9ddfc4855fadb9f33fd4c2ab7809480a576f190bae6"
+  },
+  "consumed_execution": {
+    "job_id": "40196",
+    "scheduler_state": "COMPLETED",
+    "scheduler_exit_code": "0:0",
+    "producer_status": "completed_with_candidate_failures",
+    "execution_config_sha256": "fe125a19680f0eaa58081e5a1179c00fab27d79fa8fd252329f566155a2eac69",
+    "execution_commit": "f36fe87af48d7aa8034a1c5e8ec335dbece04857",
+    "source_manifest_path": "results/degradation_priors/joule_mj1_7d_simulation/40196/source_manifest.json",
+    "source_manifest_sha256": "5695fb2602b122b95e79c8ef9d034b5b0e6004a09288c4676775fb0468488e06",
+    "summary_path": "results/degradation_priors/joule_mj1_7d_simulation/40196/summary.json",
+    "summary_sha256": "2ca2e1f935354a9773e90fe25bf697efd5d9bac490cc9fe9347d3410f6c49fde",
+    "terminal_candidate_count": 8,
+    "completed_candidate_ids": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      6,
+      7
+    ],
+    "failed_candidate_ids": [
+      5
+    ],
+    "accepted_m_cycles": 2800,
+    "accepted_rpt_batches": 1213,
+    "elapsed_seconds": 27191,
+    "allocated_cpus": 4,
+    "allocated_core_seconds": 108764,
+    "allocated_core_hours": 30.212222222222223,
+    "actual_cpu_usage_available": false,
+    "max_rss_available": false,
+    "unused_scope_reusable": false,
+    "retry_or_replacement_permitted": false
   }
 }

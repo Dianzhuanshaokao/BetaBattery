@@ -1,29 +1,38 @@
 # Cell 1 fixed-condition 7D candidate production
 
-## Scope and status
+## Terminal state and budget
 
-**40196 remains RUNNING onCPUcompute/c9; candidates0–4 have terminal status completed; candidate5 stopped at RPT100 REST1 with a SolverError, and candidate6 is in progress.** Each completed candidate has400 accepted M cycles and172 accepted RPT batches/650 RPT steps. The completed set contains one mode control and four registered IID prior draws. Candidate5 remains a failed registered prior attempt; no retry or replacement occurred. The remaining IDs are covered by the same single approved budget.
+**40196 is COMPLETED/0:0 on CPUcompute/c9. All eight fixed IDs are terminal: seven complete trajectories and one numerical failure. The single budget is closed.** The producer summary is `completed_with_candidate_failures`; scheduler completion does not mean every candidate passed.
 
-The authority is [joule_mj1_7d_simulation.json](../../../configs/joule_mj1_7d_simulation.json), execution commit `f36fe87`; the producer is [joule_mj1_7d_simulate.py](../../../scripts/joule_mj1_7d_simulate.py). See [submission.json](submission.json). Storage fell back from `/data/lab` permission denial to project results. Each candidate starts afresh at the RPT100 draw942/physical-coordinate anchor; no retry/refill or historical budget reuse is permitted. The first candidate failure stops that candidate; global/storage failure stops the job. No M501 or training is authorized.
+| Candidate IDs | Role | Outcome |
+| --- | --- | --- |
+| 0 | Registered prior-mode control, not IID | 400 M cycles + 172 RPT batches/650 RPT steps |
+| 1–4, 6–7 | Six registered IID prior draws | Each completes 400 M cycles + 172 RPT batches/650 RPT steps |
+| 5 | Registered IID prior draw | Nine accepted RPT100 batches/34 steps, then REST1 SolverError; zero M |
 
-### Completed verification
+The observed completion count is 7/8 overall and 6/7 among IID prior attempts. This small pilot does not establish a general success probability. Failed ID5 was neither retried nor replaced, and no prior range was changed. Accepted totals are 2,800 M cycles and 1,213 RPT batches. The [terminal audit](40196/terminal_audit.json) combines scheduler, producer, artifact and budget evidence. [submission.json](submission.json) records the source, accounting, per-ID publication intervals and storage inventory.
 
-The [partial run audit](40196/run_audit.json) now covers completed candidates0–4:2860 accepted records,2000 M cycles,860 RPT batches/3250 RPT steps and15250 atol mappings. It reuses the completed candidate0 audit and validates candidates1–4. It does not audit failed candidate5 or running candidate6 or establish the whole-job terminal state.
+Authority: [joule_mj1_7d_simulation.json](../../../configs/joule_mj1_7d_simulation.json); producer: [joule_mj1_7d_simulate.py](../../../scripts/joule_mj1_7d_simulate.py). Execution commit `f36fe87` and execution configuration SHA `fe125a19680f0eaa58081e5a1179c00fab27d79fa8fd252329f566155a2eac69` remain frozen in [source_manifest.json](40196/source_manifest.json). The canonical contract now has `execution_approved=false`, `budget_consumed=true` and a terminal receipt. A real closed-CLI probe returned exit2 before input/model/output access; unused scope is not reusable.
 
-- [Candidate0 artifact audit](40196/candidate_00_audit.json):572 accepted records;148 earlier pairs reuse the frozen prefix audit and424 new state/NPZ pairs were newly hashed/read. All3050 step time axes/atol maps and registered gates pass within that combined evidence scope. Per-wrapper positive-current and RPT top-level material metadata gaps remain explicit.
-- [Candidate0 observation encoding](40196/candidate_00_observation_audit.json):raw506 and difference488 are finite and paired; five RPT capacity scalars exactly match the four-job mode reference. The claim-to-terminal file timestamp interval is2942s, a wall proxy including I/O, not actual CPU or pure DFN time.
-- [Prior candidates1–5 observation/initial-state audit](40196/prior_candidates_observation_audit.json):completed candidates1–4 produce finite paired506/488 views; failed candidate5 preserves missing predictions and masks. The fixed11D/h/reservoir coordinates match candidate0, while phi2 changes the initial planar/crack-SEI Li inventory inversely with its molar volume. This is a saved-output/source-formula check with no new model evaluation. The subsequent [partial run audit](40196/run_audit.json) also verifies all state/NPZ artifacts of candidates1–4.
+## Verification and observation coverage
 
-A [four-candidate response figure](40196/completed_candidates_observations.png) compares the completed mode control and prior draws1–3 with source differences. It shows M/RPT capacity changes and R changes at the nominal60% reference index; actualSOC remains a response. The figure is descriptive and has no posterior bands or calibrated error bars.
+- [Completed-candidate artifact audit](40196/run_audit.json) covers all seven complete trajectories:4,004 state/NPZ pairs,21,350 atol mappings/time axes and106,750 finite numeric arrays, reusing earlier verified candidates0–4 and incrementally auditing6/7. Combined with the failed-prefix audit, all4,013 accepted pairs/21,384 mappings and time axes are covered.
+- [Candidate0 artifact audit](40196/candidate_00_audit.json) combines the frozen148-pair prefix and424 newly audited pairs. Per-wrapper positive-current and RPT top-level material metadata gaps remain explicit.
+- [Candidate0 observation audit](40196/candidate_00_observation_audit.json) and [prior-candidate observation audit](40196/prior_candidates_observation_audit.json) verify finite paired raw506 and difference488 for all seven complete trajectories. Candidate5 future predictions remain NaN/masked, with no imputation.
+- The [candidate5 failure audit](40196/candidate_05_failure_audit.json) additionally verifies its nine accepted wrappers/NPZ,34 mappings/time axes and state-byte SHAs; the previously verified batch8 state SHA is reused without rereading its bytes.
 
-Encoded NPZ files remain local with SHA/roundtrip evidence in the reports. Raw native states, trajectories and logs are retained outside Git; only selected small audit/index/manifest files enter Git. The four completed candidates occupy5.03–5.13GiB each, mostly native states; these artifacts remain retained. The complete job budget is still open. Source matching, parameter truth, physical verdict, likelihood and training readiness remain false; these results do not establish a7D posterior.
+The [four-candidate response figure](40196/completed_candidates_observations.png) retains its original scope: control0 and prior draws1–3. It shows capacity/R differences and nominal60% R indices, with actualSOC retained as a response; it has no posterior intervals or calibrated error bars. It is not a figure of all eight attempts.
 
-## Accepted-prefix verification
+The [frozen prefix audit](40196/prefix_audit.json) remains a historical candidate0 prefix:100 M and48 RPT batches,148 artifact pairs. Its corrected baseline references and scope are preserved; no historical numerical artifact was rewritten.
 
-The [40196 prefix audit](40196/prefix_audit.json) freezes candidate0 at100 accepted M101–200 cycles,20 RPT100 batches and28 RPT200 batches. It verifies148 state/NPZ artifacts,3910 finite arrays and782 strict time axes/atol mappings under the original gates. This is a completed audit of that prefix, not a candidate/job terminal verdict. The report retains the missing explicit positive-current wrapper flag and material top-level RPT flag as provenance gaps; source wiring and180/181 layouts are recorded separately. Its selected baseline scalar comparison references were corrected and independently rechecked; no runtime artifact or physics setting changed.
+## Cost and retained data
 
-## First failed candidate
+Slurm elapsed time is27,191s (07:33:11), with4 allocated CPUs and108,764 allocated core-seconds (**30.2122 allocated core-hours**). `TotalCPU=00:00:00` and blankMaxRSS provide no valid actual CPU/RSS measurement. These allocated hours are not pure DFN CPU time or a training-cost guarantee.
 
-[Candidate5 original failure audit](40196/candidate_05_failure_audit.json) preserves the unique full traceback, last accepted batch8 checkpoint SHA and zero initial solid/liquid alignment residuals. Nine RPT100 batches/34 accepted steps precede batch9:CC completes, REST1 raises `IDA_ERR_FAIL`, then pulse/rest2 remain unattempted. Raw/difference future paired coverage is zero; NaN/mask retains missing predictions. This is a numerical solver error with physical root cause undetermined, not evidence that phi5 is physically impossible. The accepted prefix and failed attempt remain retained; the job continues under the approved per-candidate stop policy.
+Successful prior candidates have observed claim-to-terminal file intervals of approximately60–74minutes, including parameter/model setup, solves, prediction and I/O. Candidate5 fails after approximately53seconds and is not a full-trajectory cost sample. All eight candidate directories retain approximately40GB (decimal), mostly native state; the exact per-ID inventory is in the journal. No state, trajectory or log has been deleted. Large NPZ/state/log artifacts remain outside Git; only selected small reports, indices and provenance are versioned.
 
-A separate frozen-code precision finding rounds the declared3.900004V proxy to3.9V through `:g`. Isolated commit `6dc2a9f` preserves float round trips and passes78 component regressions, but is **not merged into the live run** and is not a claimed SolverError fix. New diagnostic solves require an independent budget.
+## Remaining scientific and implementation gaps
+
+All candidates start afresh from the same RPT100 draw942/physical-coordinate anchor, reassembling phi-dependent initial inventories. The RPT100 prefix remains unmodeled and `source_matched=false`; this is not measured-waveform replay, EOL validation or a7D posterior. A failed numerical solve is not proof of a physically impossible parameter. Using only successes would change the inference target and requires an explicit decision; current data are not marked training-ready.
+
+A source precision finding rounds the declared3.900004V proxy to3.9V via `:g`. Isolated commit `6dc2a9f` restores float round trips and has78 passing component regressions. It is pending integration after terminal audit and is not a claimed SolverError fix. No new diagnostic solve, retry, training or production switch is authorized by this closeout.
