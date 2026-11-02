@@ -399,10 +399,12 @@ def test_sbatch_pins_the_approved_cpu_resource_scope_without_running_it():
     assert "#SBATCH --time=24:00:00" in script
     assert "#SBATCH --no-requeue" in script
     assert '[[ "$1" == "--rpt-batch-diagnostic" ]]' in script
-    assert 'usage: $0 [--rpt-batch-diagnostic]' in script
+    assert '[[ "$1" == "--candidate-trajectory-verification" ]]' in script
+    assert 'usage: $0 [--rpt-batch-diagnostic|--candidate-trajectory-verification]' in script
     assert '"${diagnostic_args[@]}"' in script
     assert 'output_dir="/data/lab/simulation/BetaBattery/joule_mj1_7d_simulation/${SLURM_JOB_ID}"' in script
     assert 'output_dir="/data/lab/simulation/BetaBattery/joule_mj1_7d_rpt_batch_diagnostic/${SLURM_JOB_ID}"' in script
+    assert 'output_dir="/data/lab/simulation/BetaBattery/joule_mj1_7d_candidate_trajectory_verification/${SLURM_JOB_ID}"' in script
     executable_lines = "\n".join(
         line for line in script.splitlines() if not line.startswith("#SBATCH")
     )
@@ -1047,3 +1049,187 @@ def test_rpt_batch_diagnostic_fixed_identity_compares_typed_eleven_d_values():
     })
     with pytest.raises(module.ContractError, match="physical values"):
         module._require_rpt_batch_diagnostic_fixed_identity(fixed, source)
+
+
+def _candidate_trajectory_contract_with_current_source_hashes():
+    contract = json.loads(Path("configs/joule_mj1_7d_simulation.json").read_text())
+    contract["candidate_trajectory_verification"]["source_code_sha256"] = {
+        relative: module._sha256(module.PROJECT_ROOT / relative)
+        for relative in sorted(module._RPT_BATCH_DIAGNOSTIC_SOURCE_CODE)
+    }
+    return contract
+
+
+def test_candidate_trajectory_authority_is_separate_and_starts_closed():
+    contract = json.loads(Path("configs/joule_mj1_7d_simulation.json").read_text())
+    child = contract["candidate_trajectory_verification"]
+    assert contract["execution_approved"] is False
+    assert contract["budget_consumed"] is True
+    assert contract["rpt_batch_diagnostic"]["execution_approved"] is False
+    assert contract["rpt_batch_diagnostic"]["budget_consumed"] is True
+    assert child["method_approved"] is True
+    assert child["execution_approved"] is False
+    assert child["authorization"] is None
+    assert child["budget_consumed"] is False
+    assert child["scope"]["candidate_ids"] == [5]
+    assert child["scope"]["reuse_40305_state"] is False
+
+
+def test_candidate_trajectory_closed_cli_stops_before_source_or_output(
+    tmp_path, monkeypatch, capsys,
+):
+    contract = json.loads(Path("configs/joule_mj1_7d_simulation.json").read_text())
+    config_path = tmp_path / "closed.json"
+    config_path.write_text(json.dumps(contract))
+    output = tmp_path / "must-not-exist"
+    for name in (
+        "preflight_candidate_trajectory_verification_sources", "_project_file",
+        "_read_bound_source_json", "_validate_common_source_contract", "_sha256",
+        "_prepare_output", "_build_fixed_inputs",
+    ):
+        monkeypatch.setattr(
+            module, name,
+            lambda *_args, _name=name, **_kwargs: pytest.fail(f"closed gate reached {_name}"),
+        )
+
+    status = module.main([
+        "--config", str(config_path), "--output-dir", str(output),
+        "--candidate-trajectory-verification",
+    ])
+
+    assert status == 2
+    assert not output.exists()
+    assert "execution_approved" in capsys.readouterr().err
+
+
+def test_candidate_trajectory_modes_are_mutually_exclusive():
+    with pytest.raises(SystemExit) as error:
+        module.main([
+            "--config", "not-read.json", "--output-dir", "not-created",
+            "--candidate-trajectory-verification", "--rpt-batch-diagnostic",
+        ])
+    assert error.value.code == 2
+
+
+def test_candidate_trajectory_json_preflight_accepts_40305_without_pickle_reads(monkeypatch):
+    contract = _candidate_trajectory_contract_with_current_source_hashes()
+    original_open = Path.open
+
+    def guarded_open(path, *args, **kwargs):
+        if path.suffix == ".pkl":
+            pytest.fail("trajectory qualification read a native state pickle")
+        return original_open(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", guarded_open)
+    loaded = module.preflight_candidate_trajectory_verification_sources(contract)
+
+    assert loaded["candidate"]["candidate_id"] == 5
+    assert loaded["candidate"]["role"] == "explicit_prior_draw"
+    assert loaded["source_summary"]["rpt_batch_attempts"] == 1
+    assert loaded["source_summary"]["rpt_step_completed_count"] == 4
+    assert loaded["source_summary"]["record"]["forward"]["all_named_events_completed"] is True
+    assert "source_state" not in loaded["source"]
+
+
+def test_rpt_record_counts_are_aggregated_before_compaction():
+    steps = [{"kind": "rpt", "rpt_cycle": 100, "record": {
+        "accepted_batch_count": 20, "completed_step_count": 74,
+    }}]
+    for cycle in range(101, 501):
+        steps.append({"kind": "m_cycle", "cycle_number": cycle, "record": {}})
+        if cycle in {200, 300, 400, 500}:
+            steps.append({"kind": "rpt", "rpt_cycle": cycle, "record": {
+                "accepted_batch_count": 38, "completed_step_count": 144,
+            }})
+    raw = {"status": "completed", "steps": steps}
+
+    compact = module._compact_trajectory_with_rpt_record_counts(raw)
+
+    assert compact["accepted_rpt_batch_count"] == 172
+    assert compact["completed_rpt_step_count"] == 650
+    assert "record" not in compact["steps"][0]
+    assert raw["steps"][0]["record"]["accepted_batch_count"] == 20
+
+
+@pytest.mark.parametrize("complete, expected_status", [(True, 0), (False, 1)])
+def test_candidate_trajectory_runs_one_fresh_candidate5_and_preserves_incomplete_result(
+    tmp_path, monkeypatch, complete, expected_status,
+):
+    contract = json.loads(Path("configs/joule_mj1_7d_simulation.json").read_text())
+    block = contract["candidate_trajectory_verification"]
+    block.update({
+        "execution_approved": True,
+        "authorization": {"source": "synthetic test", "scope": "fake runner only"},
+    })
+    candidate = contract["candidate_design"]["candidates"][5]
+    loaded = {"candidates": contract["candidate_design"]["candidates"]}
+    source = {"candidate": candidate, "loaded_contract_inputs": loaded}
+    monkeypatch.setattr(
+        module, "preflight_candidate_trajectory_verification_sources",
+        lambda *_args, **_kwargs: source,
+    )
+    monkeypatch.setattr(module, "_build_fixed_inputs", lambda *_a, **_k: {
+        "eleven_d_draw": SimpleNamespace(cell_id=1, rpt_cycle=100, draw_index=942),
+        "positive_current_candidate": True,
+        "material_volume_porosity_candidate": True,
+        "negative_jtot_atol_a_m2": 1e-10,
+    })
+    monkeypatch.setattr(module, "_attach_solver_factory", lambda *_a, **_k: [])
+    calls = []
+
+    def fake_run(contract_arg, fixed_inputs, output, *, contract_sha256, job_id, candidates,
+                 aggregate_rpt_record_counts):
+        calls.append((fixed_inputs, [value["candidate_id"] for value in candidates], aggregate_rpt_record_counts))
+        case_dir = output / "candidate_05"
+        case_dir.mkdir()
+        trajectory = {
+            "full_cell_1_trajectory_complete": complete,
+            "completed_through_cycle": 500 if complete else 400,
+            "attempted_m_cycle_count": 400 if complete else 300,
+            "accepted_m_cycle_count": 400 if complete else 300,
+            "completed_rpt_cycle_count": 5 if complete else 4,
+            "accepted_rpt_batch_count": 172 if complete else 133,
+            "completed_rpt_step_count": 650 if complete else 500,
+        }
+        candidate_summary = {
+            "status": "completed" if complete else "stopped_at_rpt_failure",
+            "trajectory": trajectory,
+            "accepted_records": [None] * (572 if complete else 433),
+            "prediction": {"raw506": "kept", "difference488": "kept"},
+        }
+        (case_dir / "summary.json").write_text(json.dumps(candidate_summary))
+        (case_dir / "terminal.json").write_text(json.dumps({"status": candidate_summary["status"]}))
+        return {
+            "status": "completed" if complete else "completed_with_candidate_failures",
+            "candidate_count": 1, "terminal_candidate_count": 1,
+            "candidates": [{"candidate_id": 5}],
+        }
+
+    monkeypatch.setattr(module, "_run_fixed_candidates", fake_run)
+    job_id = "70051"
+    env = {
+        "SLURM_JOB_ID": job_id, "SLURM_JOB_PARTITION": "CPUcompute",
+        "SLURM_JOB_NODELIST": "c9", "SLURM_CPUS_PER_TASK": "4",
+        "SLURM_JOB_NUM_NODES": "1",
+    }
+    output_root = tmp_path / "run"
+
+    status = module._execute_candidate_trajectory_verification(
+        contract, config_path=Path("configs/joule_mj1_7d_simulation.json"),
+        output_dir=output_root, data_root=None, results_root=tmp_path / "results",
+        environ=env,
+    )
+
+    output = output_root / job_id
+    summary = json.loads((output / "summary.json").read_text())
+    preserved = json.loads((output / "candidate_05" / "summary.json").read_text())
+    assert status == expected_status
+    assert len(calls) == 1 and calls[0][1] == [5] and calls[0][2] is True
+    assert calls[0][0]["eleven_d_draw"].draw_index == 942
+    assert summary["candidate_count"] == 1
+    assert summary["candidate_trajectory_verification"]["reused_40305_native_state"] is False
+    assert summary["candidate_trajectory_verification"]["full_candidate_trajectory_complete"] is complete
+    assert preserved["prediction"] == {"raw506": "kept", "difference488": "kept"}
+    if not complete:
+        assert summary["status"] == "candidate_trajectory_incomplete"
+        assert preserved["status"] == "stopped_at_rpt_failure"

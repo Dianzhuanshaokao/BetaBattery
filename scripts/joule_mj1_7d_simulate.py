@@ -61,6 +61,23 @@ _RPT_BATCH_DIAGNOSTIC_SOURCE_CODE = frozenset(_REQUIRED_SOURCE_CODE | {
     "src/degradation/joule_mj1_wetting.py",
     "src/degradation/joule_mj1_idaklu_diagnostic.py",
 })
+_CANDIDATE_TRAJECTORY_SCOPE = {
+    "candidate_count": 1, "candidate_ids": [5], "candidate_role": "explicit_prior_draw",
+    "restart_from_original_rpt100_anchor": True, "reuse_40305_state": False,
+    "reassemble_phi_dependent_initial_inventory": True,
+    "first_m_cycle": 101, "last_m_cycle": 500, "m_cycle_attempts": 400,
+    "rpt_cycles": [100, 200, 300, 400, 500], "rpt100_batches": 20, "rpt100_steps": 74,
+    "rpt200_500_batches_per_rpt": 38, "rpt200_500_steps_per_rpt": 144,
+    "maximum_rpt_batch_attempts": 172, "maximum_rpt_step_attempts": 650,
+    "maximum_m_cycle_attempts": 400, "maximum_m501_attempts": 0,
+    "conditioned_prefix_not_simulated": True, "retry_failed_candidates": False,
+    "replace_failed_candidates": False, "stop_on_first_failure": True,
+    "posterior_training_authorized": False,
+}
+_CANDIDATE_TRAJECTORY_RESOURCES = {
+    "partition": "CPUcompute", "node": "c9", "cpus_per_task": 4,
+    "time_limit": "24:00:00", "requeue": False,
+}
 _DROP_DIAGNOSTIC = object()
 _DIAGNOSTIC_KEY_PARTS = (
     "status", "reason", "traceback", "exception", "reject", "accept",
@@ -791,6 +808,155 @@ def preflight_rpt_batch_diagnostic_sources(
     }
 
 
+def _candidate_trajectory_verification_block(contract: Mapping[str, Any]) -> Mapping[str, Any]:
+    if (contract.get("purpose") != PURPOSE or contract.get("method_approved") is not True
+            or contract.get("execution_approved") is not False
+            or contract.get("budget_consumed") is not True):
+        raise ContractError("the original eight-candidate contract must remain closed")
+    old_batch = contract.get("rpt_batch_diagnostic")
+    if (not isinstance(old_batch, Mapping) or old_batch.get("execution_approved") is not False
+            or old_batch.get("budget_consumed") is not True):
+        raise ContractError("the consumed RPT-batch diagnostic authority must remain closed")
+    block = contract.get("candidate_trajectory_verification")
+    fields = {
+        "purpose", "method_approved", "execution_approved", "authorization", "budget_consumed",
+        "source", "method", "scope", "resource_scope", "qualification", "source_code_sha256",
+    }
+    if (not isinstance(block, Mapping)
+            or set(block) not in (fields, fields | {"consumed_execution"})):
+        raise ContractError("candidate trajectory verification fields differ from the registered schema")
+    if (block.get("purpose") != "cell_1_candidate_trajectory_verification"
+            or type(block.get("method_approved")) is not bool
+            or type(block.get("execution_approved")) is not bool
+            or type(block.get("budget_consumed")) is not bool
+            or not isinstance(block.get("method"), str) or not block["method"].strip()):
+        raise ContractError("candidate trajectory verification authority identity differs")
+    source = block.get("source")
+    source_identity = {"job_id": "40305", "candidate_id": 5}
+    artifacts = ("source_manifest", "source_summary", "source_terminal")
+    if (not isinstance(source, Mapping)
+            or set(source) != set(source_identity) | {"execution_config_sha256"}
+            | {v for k in artifacts for v in (k, f"{k}_sha256")}
+            or any(source.get(k) != v for k, v in source_identity.items())):
+        raise ContractError("trajectory verification source must be the accepted 40305 candidate5 run")
+    config_sha = source.get("execution_config_sha256")
+    if (not isinstance(config_sha, str) or len(config_sha) != 64
+            or any(c not in "0123456789abcdef" for c in config_sha)):
+        raise ContractError("trajectory verification source config SHA-256 is invalid")
+    for key in artifacts:
+        path, digest = source[key], source[f"{key}_sha256"]
+        if (not isinstance(path, str) or not path or "\\" in path or "\x00" in path
+                or Path(path).is_absolute() or Path(path).as_posix() != path or ".." in Path(path).parts
+                or not isinstance(digest, str) or len(digest) != 64
+                or any(c not in "0123456789abcdef" for c in digest)):
+            raise ContractError(f"candidate trajectory {key} path or SHA is invalid")
+    if (not _strict_json_equal(block.get("scope"), _CANDIDATE_TRAJECTORY_SCOPE)
+            or not _strict_json_equal(block.get("resource_scope"), _CANDIDATE_TRAJECTORY_RESOURCES)
+            or not _strict_json_equal(block.get("qualification"), {
+                "source_matched": False, "parameter_truth_available": False,
+                "verdict_emitted": False, "dataset_ready_for_training": False,
+                "full_cell_1_trajectory_complete_on_success": True,
+            })
+            or not isinstance(block.get("source_code_sha256"), dict)):
+        raise ContractError("candidate trajectory scope, resources, or qualifications differ")
+    return block
+
+
+def _candidate_trajectory_verification_execution_gate(
+    contract: Mapping[str, Any],
+) -> Mapping[str, Any]:
+    block = _candidate_trajectory_verification_block(contract)
+    if block.get("method_approved") is not True:
+        raise ContractError("candidate trajectory verification method is not approved")
+    if block.get("execution_approved") is not True:
+        raise ContractError("candidate trajectory verification execution_approved requires independent authorization")
+    if block.get("budget_consumed") is not False:
+        raise ContractError("candidate trajectory verification budget is consumed or ambiguous")
+    authorization = block.get("authorization")
+    if (not isinstance(authorization, Mapping)
+            or not isinstance(authorization.get("source"), str) or not authorization["source"].strip()
+            or not isinstance(authorization.get("scope"), str) or not authorization["scope"].strip()):
+        raise ContractError("candidate trajectory verification authorization is required")
+    return block
+
+
+def preflight_candidate_trajectory_verification_sources(
+    contract: Mapping[str, Any] | None = None,
+    *, block: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    if contract is None:
+        contract = _read_json(PROJECT_ROOT / "configs/joule_mj1_7d_simulation.json", "simulation config")
+    if not isinstance(contract, Mapping):
+        raise ContractError("simulation config must be an object")
+    if block is None:
+        block = _candidate_trajectory_verification_block(contract)
+    loaded = _validate_common_source_contract(
+        contract, source_code_sha256=block["source_code_sha256"],
+        required_source_code=_RPT_BATCH_DIAGNOSTIC_SOURCE_CODE, exact_source_code=True,
+    )
+    source = block["source"]
+    manifest = _read_bound_source_json(source, "source_manifest")
+    summary = _read_bound_source_json(source, "source_summary")
+    terminal = _read_bound_source_json(source, "source_terminal")
+    phi = loaded["candidates"][5]["seven_d_log10"]
+    snapshot = manifest.get("contract_snapshot")
+    old_diag = snapshot.get("rpt_batch_diagnostic") if isinstance(snapshot, Mapping) else None
+    batch, record = summary.get("batch"), summary.get("record")
+    forward = record.get("forward") if isinstance(record, Mapping) else None
+    steps = forward.get("step_results") if isinstance(forward, Mapping) else None
+    expected = {
+        "rpt_cycle": 100, "batch_index": 9, "mode_c_rate": 0.5, "soc_index": 8,
+        "nominal_soc_target_pct": 60.0, "kind": "pulse_point",
+        "reference_id": "cell_1_fresh_first_logged_voltage",
+    }
+    canonical_steps = batch.get("steps") if isinstance(batch, Mapping) else None
+    if (manifest.get("purpose") != PURPOSE
+            or manifest.get("config_sha256") != source["execution_config_sha256"]
+            or not isinstance(snapshot, Mapping) or snapshot.get("execution_approved") is not False
+            or snapshot.get("budget_consumed") is not True
+            or not isinstance(old_diag, Mapping) or old_diag.get("execution_approved") is not True
+            or old_diag.get("budget_consumed") is not False
+            or old_diag.get("source", {}).get("job_id") != "40196"
+            or old_diag.get("source", {}).get("candidate_id") != 5
+            or summary.get("job_id") != "40305" or summary.get("config_sha256") != source["execution_config_sha256"]
+            or summary.get("status") != "completed_single_rpt_batch"
+            or summary.get("candidate_id") != 5 or summary.get("candidate_role") != "explicit_prior_draw"
+            or not _strict_json_equal(summary.get("seven_d_log10"), phi)
+            or summary.get("positive_current_candidate") is not True
+            or summary.get("material_volume_porosity_candidate") is not True
+            or summary.get("negative_jtot_atol_a_m2") != 1e-10
+            or summary.get("rpt_batch_attempts") != 1 or summary.get("rpt_step_attempts") != 4
+            or summary.get("rpt_step_completed_count") != 4 or summary.get("accepted_rpt_batch_count") != 1
+            or summary.get("m_cycle_attempts") != 0 or summary.get("full_rpt_protocol_complete") is not False
+            or summary.get("next_m_cycle") is not None
+            or not isinstance(batch, Mapping) or any(batch.get(k) != v for k, v in expected.items())
+            or not isinstance(canonical_steps, list) or len(canonical_steps) != 4
+            or any(not isinstance(x, Mapping) for x in canonical_steps)
+            or not isinstance(record, Mapping) or record.get("status") != "completed"
+            or record.get("accepted_for_continuation") is not True
+            or record.get("full_rpt_protocol_complete") is not False
+            or not isinstance(forward, Mapping) or forward.get("status") != "completed"
+            or forward.get("completed_event_count") != 4 or forward.get("all_named_events_completed") is not True
+            or not isinstance(steps, list) or len(steps) != 4
+            or any(not isinstance(x, Mapping) for x in steps)
+            or [x.get("phase") for x in steps] != [x.get("phase") for x in canonical_steps]
+            or any(not isinstance(x, Mapping) or x.get("event_completed") is not True for x in steps)
+            or terminal.get("candidate_id") != 5 or terminal.get("status") != summary.get("status")
+            or terminal.get("terminal") is not True or terminal.get("rpt_batch_attempts") != 1
+            or terminal.get("rpt_step_attempts") != 4 or terminal.get("accepted_rpt_batch_count") != 1
+            or terminal.get("m_cycle_attempts") != 0):
+        raise ContractError("40305 summary/terminal do not qualify the registered candidate5 batch9")
+    source_checkpoint = summary.get("source_checkpoint")
+    if (not isinstance(source_checkpoint, Mapping)
+            or source_checkpoint.get("source_run") != "results/degradation_priors/joule_mj1_7d_simulation/40196"
+            or source_checkpoint.get("source_batch_index") != 8
+            or source_checkpoint.get("full_rpt_protocol_complete") is not False):
+        raise ContractError("40305 batch9 evidence is not linked to candidate5 accepted batch8")
+    return {"loaded_contract_inputs": loaded, "candidate": loaded["candidates"][5],
+            "source_manifest": manifest, "source_summary": summary, "source_terminal": terminal,
+            "source": dict(source)}
+
+
 def _require_slurm_scope(contract: Mapping[str, Any], environ: Mapping[str, str]) -> str:
     resources = contract["resource_scope"]
     job_id = environ.get("SLURM_JOB_ID", "")
@@ -1167,8 +1333,6 @@ def _compact_trajectory(trajectory: Any) -> dict[str, Any]:
         "accepted_m_cycle_count": trajectory.get("accepted_m_cycle_count"),
         "attempted_rpt_cycle_count": trajectory.get("attempted_rpt_cycle_count"),
         "completed_rpt_cycle_count": trajectory.get("completed_rpt_cycle_count"),
-        "accepted_rpt_batch_count": trajectory.get("accepted_rpt_batch_count"),
-        "completed_rpt_step_count": trajectory.get("completed_rpt_step_count"),
         "steps": steps,
     }
     qualification_fields = (
@@ -1191,6 +1355,24 @@ def _compact_trajectory(trajectory: Any) -> dict[str, Any]:
     return compact
 
 
+def _compact_trajectory_with_rpt_record_counts(trajectory: Any) -> dict[str, Any]:
+    compact = _compact_trajectory(trajectory)
+    raw_steps = trajectory.get("steps", []) if isinstance(trajectory, Mapping) else []
+    rpt_steps = [step for step in raw_steps if isinstance(step, Mapping) and step.get("kind") == "rpt"]
+    counts = []
+    for step in rpt_steps:
+        record = step.get("record")
+        batches = record.get("accepted_batch_count") if isinstance(record, Mapping) else None
+        completed = record.get("completed_step_count") if isinstance(record, Mapping) else None
+        if (type(batches) is not int or batches < 0 or type(completed) is not int or completed < 0):
+            counts = []
+            break
+        counts.append((batches, completed))
+    compact["accepted_rpt_batch_count"] = sum(value[0] for value in counts) if len(counts) == len(rpt_steps) else None
+    compact["completed_rpt_step_count"] = sum(value[1] for value in counts) if len(counts) == len(rpt_steps) else None
+    return compact
+
+
 def _run_fixed_candidates(
     contract: Mapping[str, Any],
     fixed_inputs: Mapping[str, Any],
@@ -1199,6 +1381,7 @@ def _run_fixed_candidates(
     contract_sha256: str,
     job_id: str,
     candidates: list[dict[str, Any]] | None = None,
+    aggregate_rpt_record_counts: bool = False,
 ) -> dict[str, Any]:
     if candidates is None:
         candidates = _validate_candidate_design(
@@ -1326,7 +1509,10 @@ def _run_fixed_candidates(
                 "source_identity": _fixed_source_identity(fixed_inputs),
             },
             "candidate_identity": result.get("candidate_identity", {}),
-            "trajectory": _compact_trajectory(result.get("trajectory")),
+            "trajectory": (
+                _compact_trajectory_with_rpt_record_counts(result.get("trajectory"))
+                if aggregate_rpt_record_counts else _compact_trajectory(result.get("trajectory"))
+            ),
             "accepted_records": accepted_artifacts,
             "prediction": prediction,
             "comparison": comparison,
@@ -2007,13 +2193,117 @@ def _execute_rpt_batch_diagnostic(
         raise
 
 
+def _execute_candidate_trajectory_verification(
+    contract: Mapping[str, Any], *, config_path: Path, output_dir: Path,
+    data_root: Path | None, results_root: Path | None,
+    environ: Mapping[str, str] | None = None,
+) -> int:
+    block = _candidate_trajectory_verification_execution_gate(contract)
+    source = preflight_candidate_trajectory_verification_sources(contract, block=block)
+    loaded = source["loaded_contract_inputs"]
+    job_id = _require_slurm_scope(
+        {"resource_scope": block["resource_scope"]},
+        os.environ if environ is None else environ,
+    )
+    requested = output_dir if output_dir.name in {job_id, f"job-{job_id}"} else output_dir / job_id
+    readme = (
+        "# Candidate 5 full trajectory verification\n\n"
+        "This run restarts candidate 5 from the original cell-1 RPT100 draw-942 anchor, "
+        "reassembles its phi-dependent inventory, and uses the existing 100-500 trajectory "
+        "runner. The accepted 40305 RPT100 batch9 is qualification evidence only; its "
+        "native state is not consumed. This run contains one candidate ID and does not "
+        "authorize training or claim source matching.\n"
+    )
+    prepared, warnings = _prepare_output(
+        requested, job_id, results_root=results_root, readme_text=readme,
+    )
+    contract_sha = _sha256(config_path)
+    _write_source_manifest(prepared, contract, config_path=config_path, config_sha256=contract_sha)
+    for warning in warnings:
+        print(f"WARNING: {warning}", file=sys.stderr, flush=True)
+
+    try:
+        fixed_inputs = _build_fixed_inputs(loaded, data_root=data_root, results_root=results_root)
+        draw = fixed_inputs["eleven_d_draw"]
+        candidate = source["candidate"]
+        if (draw.cell_id != 1 or draw.rpt_cycle != 100 or draw.draw_index != 942
+                or candidate["candidate_id"] != 5 or candidate["role"] != "explicit_prior_draw"
+                or not _strict_json_equal(candidate["seven_d_log10"], loaded["candidates"][5]["seven_d_log10"])
+                or fixed_inputs["positive_current_candidate"] is not True
+                or fixed_inputs["material_volume_porosity_candidate"] is not True
+                or fixed_inputs["negative_jtot_atol_a_m2"] != 1e-10):
+            raise ContractError("candidate5 restart anchor or fixed candidate identity differs")
+        solver_provenance = _attach_solver_factory(fixed_inputs, loaded)
+        result = _run_fixed_candidates(
+            contract, fixed_inputs, prepared, contract_sha256=contract_sha,
+            job_id=job_id, candidates=[candidate], aggregate_rpt_record_counts=True,
+        )
+        if (result.get("candidate_count") != 1 or result.get("terminal_candidate_count") != 1
+                or len(result.get("candidates", [])) != 1
+                or result["candidates"][0].get("candidate_id") != 5):
+            raise ContractError("trajectory verification runner did not preserve the single-ID scope")
+        candidate_summary_path = prepared / "candidate_05" / "summary.json"
+        candidate_summary = _read_json(candidate_summary_path, "candidate5 trajectory summary")
+        trajectory = candidate_summary.get("trajectory", {})
+        observed_counts = {
+            "m_cycles": trajectory.get("accepted_m_cycle_count"),
+            "rpt_cycles": trajectory.get("completed_rpt_cycle_count"),
+            "rpt_batches": trajectory.get("accepted_rpt_batch_count"),
+            "rpt_steps": trajectory.get("completed_rpt_step_count"),
+            "accepted_artifact_records": len(candidate_summary.get("accepted_records", [])),
+        }
+        complete = (
+            candidate_summary.get("status") == "completed"
+            and trajectory.get("full_cell_1_trajectory_complete") is True
+            and trajectory.get("completed_through_cycle") == 500
+            and trajectory.get("attempted_m_cycle_count") == 400
+            and observed_counts == {
+                "m_cycles": 400, "rpt_cycles": 5, "rpt_batches": 172,
+                "rpt_steps": 650, "accepted_artifact_records": 572,
+            }
+        )
+        result["status"] = "completed" if complete else "candidate_trajectory_incomplete"
+        result["candidate_trajectory_verification"] = {
+            "candidate_id": 5, "restart_from_original_rpt100_anchor": True,
+            "reused_40305_native_state": False,
+            "source_40305": {
+                "source_manifest_sha256": block["source"]["source_manifest_sha256"],
+                "source_summary_sha256": block["source"]["source_summary_sha256"],
+                "source_terminal_sha256": block["source"]["source_terminal_sha256"],
+                "accepted_batch9_four_events": True,
+            },
+            "expected_counts": {"candidate_count": 1, "m_cycles": 400, "rpt_cycles": 5,
+                                "rpt_batches": 172, "rpt_steps": 650},
+            "observed_counts": observed_counts,
+            "full_candidate_trajectory_complete": complete,
+        }
+        result.update(
+            config_sha256=contract_sha, output_directory=str(prepared),
+            storage_warnings=warnings, solver_provenance=solver_provenance,
+            training_authorized=False,
+        )
+        _write_json_atomic(prepared / "summary.json", result)
+        _write_json_atomic(prepared / "terminal.json", {
+            "candidate_count": 1, "candidate_ids": [5], "status": result["status"],
+            "terminal": True, "full_candidate_trajectory_complete": complete,
+            **observed_counts,
+        })
+        print(json.dumps(_to_json_value(result), indent=2, allow_nan=False), flush=True)
+        return 0 if complete else 1
+    except Exception:
+        print(traceback.format_exc(), file=sys.stderr, flush=True)
+        raise
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, default=PROJECT_ROOT / "configs/joule_mj1_7d_simulation.json")
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--data-root", type=Path)
     parser.add_argument("--results-root", type=Path)
-    parser.add_argument("--rpt-batch-diagnostic", action="store_true")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--rpt-batch-diagnostic", action="store_true")
+    modes.add_argument("--candidate-trajectory-verification", action="store_true")
     args = parser.parse_args(argv)
 
     # The disabled authority is checked before resolving or touching output and
@@ -2025,6 +2315,14 @@ def main(argv: list[str] | None = None) -> int:
         if args.rpt_batch_diagnostic:
             _rpt_batch_diagnostic_execution_gate(contract)
             return _execute_rpt_batch_diagnostic(
+                contract,
+                config_path=args.config.resolve(),
+                output_dir=args.output_dir,
+                data_root=args.data_root,
+                results_root=args.results_root,
+            )
+        if args.candidate_trajectory_verification:
+            return _execute_candidate_trajectory_verification(
                 contract,
                 config_path=args.config.resolve(),
                 output_dir=args.output_dir,

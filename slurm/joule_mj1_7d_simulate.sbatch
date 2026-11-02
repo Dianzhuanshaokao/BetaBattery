@@ -25,8 +25,11 @@ output_dir="/data/lab/simulation/BetaBattery/joule_mj1_7d_simulation/${SLURM_JOB
 if (($# == 1)) && [[ "$1" == "--rpt-batch-diagnostic" ]]; then
     diagnostic_args=(--rpt-batch-diagnostic)
     output_dir="/data/lab/simulation/BetaBattery/joule_mj1_7d_rpt_batch_diagnostic/${SLURM_JOB_ID}"
+elif (($# == 1)) && [[ "$1" == "--candidate-trajectory-verification" ]]; then
+    diagnostic_args=(--candidate-trajectory-verification)
+    output_dir="/data/lab/simulation/BetaBattery/joule_mj1_7d_candidate_trajectory_verification/${SLURM_JOB_ID}"
 elif (($# != 0)); then
-    echo "usage: $0 [--rpt-batch-diagnostic]" >&2
+    echo "usage: $0 [--rpt-batch-diagnostic|--candidate-trajectory-verification]" >&2
     exit 2
 fi
 
