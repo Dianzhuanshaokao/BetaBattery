@@ -52,3 +52,7 @@ The [all-candidate observation inventory](40196/candidate_observation_inventory.
 ## Corrected single-batch verification — 40305
 
 User call_4817c677767744bf8f6cbfe2365bc518 approved a new independent CPUcompute/c9/4CPU/24h/no-requeue attempt, with the same accepted40196 batch8 and four-step batch9 scope. Approval snapshot `1d95425` changes only the diagnostic source hash for metadata repair `e567266`; the original phi/model/solver/tolerances/gates remain fixed. Submitted once as40305, first observed RUNNING at15:53:58 Asia/Shanghai. The [submission receipt](40305/submission.json) binds the actual manifest configuration. No numerical outcome has yet been verified;40296 remains failed and its budget is not reused.
+
+## Dataset recipe boundary
+
+A scalar audit of all34 registered Fresh cutoff proxies found31 changed by the old six-significant-digit formatter, with a maximum absolute voltage difference of5µV. Round-trip formatting preserves all34 registered floats; see the extended [precision audit](voltage_precision_audit.json). This small input change does not bound trajectory, R/capacity or posterior differences, and does not prove why REST1 failed. The seven complete40196 trajectories retain their legacy executed recipe; a corrected single-batch result does not certify them as corrected-recipe training samples or authorize silently pooling recipes. This audit performed no model construction, IC, integration or training.

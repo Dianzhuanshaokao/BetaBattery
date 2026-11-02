@@ -358,9 +358,11 @@
   },
   "post_closeout_precision_patch": {
     "path": "results/degradation_priors/joule_mj1_7d_simulation/voltage_precision_audit.json",
-    "sha256": "188e84c58cf528f17b57af7335a2b6a3b740b5bf593af48f8aca65d4d279b64a",
+    "sha256": "b3c25c0e692dee8316e0b5e87b7b8b60c3b26cefa8e4cbf44460392f6949963b",
     "commit": "e5fc3c0",
     "new_numerical_execution": false,
-    "executed_source_manifest_rewritten": false
+    "executed_source_manifest_rewritten": false,
+    "initial_integration_audit_sha256": "188e84c58cf528f17b57af7335a2b6a3b740b5bf593af48f8aca65d4d279b64a",
+    "supplement": "Scalar comparison of all34 registered proxies; original source integration and 40196 execution are unchanged."
   }
 }
