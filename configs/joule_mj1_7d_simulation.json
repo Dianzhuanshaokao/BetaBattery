@@ -409,12 +409,12 @@
   "candidate_trajectory_verification": {
     "purpose": "cell_1_candidate_trajectory_verification",
     "method_approved": true,
-    "execution_approved": true,
+    "execution_approved": false,
     "authorization": {
       "source": "Explicit user approval call_5dc056be01a34a70ae85529a8703943d, 2026-11-02 Asia/Shanghai",
       "scope": "One independent CPUcompute/c9/4CPU/24h/no-requeue run (maximum 96 allocated core-hours) of registered candidate5 only, reassembling the same phi5 from the original RPT100 draw942/physical-coordinate anchor. Maximum 400 M cycles 101-500 plus RPT100 conditional tail (20 batches/74 steps) and RPT200-500 (38 batches/144 steps each), total172 RPT batches/650 RPT steps. Include original model processing, per-cycle/batch mapping, IC and integration. Use corrected cutoff serialization throughout; retain prior/hidden-state assumptions/OCP/model/public IDAKLU36/tolerances/grid and original Li/volume gates. Stop at first failure, no retry/refill/old-budget reuse, no reading40196/40305 native states for continuation, no other candidate/M501/training/production switch; do not silently pool old and corrected numerical recipes as training data."
     },
-    "budget_consumed": false,
+    "budget_consumed": true,
     "source": {
       "job_id": "40305",
       "candidate_id": 5,
@@ -504,6 +504,35 @@
       "src/degradation/joule_mj1_wetted_domain_forward.py": "6c877b236d8ad9da36d32030115acf1d08c9b8c1d19cb4cc5be0cc055d69f8fb",
       "src/degradation/joule_mj1_wetting.py": "360a4d2a19cbcdde0e92ba9018b101fa5a454ac7393ef224cbbc0d884706c76b",
       "src/degradation/li2025_7d_parameters.py": "6d0632297fb11bf78b73b9ddfc4855fadb9f33fd4c2ab7809480a576f190bae6"
+    },
+    "consumed_execution": {
+      "job_id": "40318",
+      "execution_commit": "3dcef98",
+      "execution_config_sha256": "6af13d88734915d7aae4ce46524e836c816196801940fa64d2f8a01adb986c01",
+      "scheduler_state": "COMPLETED",
+      "scheduler_exit_code": "0:0",
+      "node": "c9",
+      "allocated_cpus": 4,
+      "elapsed_seconds": 5640,
+      "allocated_core_hours": 6.266666666666667,
+      "candidate_ids": [
+        5
+      ],
+      "m_cycles": 400,
+      "rpt_cycles": 5,
+      "rpt_batches": 172,
+      "rpt_steps": 650,
+      "accepted_artifact_records": 572,
+      "full_candidate_trajectory_complete": true,
+      "remaining_budget_reusable": false,
+      "training_authorized": false,
+      "production_switch_authorized": false,
+      "summary": "results/degradation_priors/joule_mj1_7d_simulation/40318/summary.json",
+      "summary_sha256": "eee9ba2943715b0843838704e29f70956a76e0c23020395531ea5d6a797e996c",
+      "terminal": "results/degradation_priors/joule_mj1_7d_simulation/40318/terminal.json",
+      "terminal_sha256": "2a947a926ffa0df7cc286b12dd1c6c577a4cb478b130a27e139c2d76301bcfd3",
+      "source_manifest": "results/degradation_priors/joule_mj1_7d_simulation/40318/source_manifest.json",
+      "source_manifest_sha256": "6d702e8999d2de047a285c4acb08fd71b6820da6a0d233ee37b7257141247f4d"
     }
   }
 }
