@@ -223,5 +223,32 @@
     "epochs": null,
     "clip_max_norm": null,
     "device": null
+  },
+  "training_release": {
+    "approved": false,
+    "authorization": null,
+    "execution_approved": false,
+    "refuse_unless_release_precheck": false,
+    "min_train_candidates": 32,
+    "min_validation_candidates": 8,
+    "max_validation_minus_train_nats": 5.0,
+    "early_stop_patience": 20,
+    "early_stop_patience_min": 5,
+    "early_stop_patience_max": 30,
+    "min_weight_decay": 0.0001,
+    "excluded_generator_fingerprints": [
+      "40196_legacy_voltage_format_g"
+    ],
+    "capacity_schedule": {
+      "reduced_below_train_candidates": 64,
+      "full_capacity_min_train_candidates": 128,
+      "reduced_hidden_features": 32,
+      "reduced_num_transforms": 3,
+      "reduced_embedding_num_hiddens": 32,
+      "full_hidden_features": 128,
+      "full_num_transforms": 5,
+      "full_embedding_num_hiddens": 128
+    },
+    "notes": "Engineering release gate only. Passing it does not set scientific_acceptance, parameter truth, or identifiability. Joule observations remain Joule-adapted. The registered fixed-last-epoch recipe stays the default until restore_best_validation_epoch, use_capacity_schedule, and refuse_unless_release_precheck are explicitly set on an approved hyperparameter block."
   }
 }

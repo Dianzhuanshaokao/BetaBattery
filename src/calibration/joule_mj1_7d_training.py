@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timezone
+import copy
 import hashlib
 import json
 import os
@@ -16,6 +17,14 @@ from types import MappingProxyType
 from typing import Any
 
 import numpy as np
+
+from calibration.joule_mj1_7d_training_release import (
+    enforce_training_release_precheck,
+    evaluate_training_release,
+    release_record_from_payload,
+    run_release_epoch_loop,
+    scheduled_network_recipe,
+)
 
 
 _CONFIG_PATH = Path(__file__).resolve().parents[2] / "configs/joule_mj1_7d_training.json"
@@ -360,44 +369,37 @@ def whiten_difference_observation(values, *, base_cholesky=None) -> np.ndarray:
     return whitened.astype(np.float32)
 
 
-def build_network_builder(config: Mapping | None = None):
-    """Return the registered SNPE-C/NSF builder for whitened difference vectors.
-
-    The caller must whiten ``x`` with the shared base factor before invoking the
-    returned builder. The sbi builder infers the seven-dimensional parameter
-    event from ``theta``; this wrapper rejects any other theta or x axis first.
-    """
-    payload = _read_config(config)
-    recipe = payload.get("network_recipe")
-    if not isinstance(recipe, Mapping) or recipe.get("approved") is not True:
-        raise ValueError("network recipe is not approved")
+def _network_interface_mismatch(recipe: Mapping, widths: tuple[int, int, int]) -> bool:
     embedding = recipe.get("embedding")
     preprocessing = recipe.get("preprocessing")
-    if (
+    expected_embedding = {
+        "kind": "fc", "input_dim": 488, "output_dim": 64,
+        "num_layers": 2, "num_hiddens": widths[2],
+    }
+    return (
         recipe.get("method") != "SNPE_C"
         or recipe.get("model") != "nsf"
         or recipe.get("parameter_count") != 7
         or recipe.get("z_score_theta") != "independent"
         or recipe.get("z_score_x") != "none"
-        or recipe.get("hidden_features") != 128
-        or recipe.get("num_transforms") != 5
+        or recipe.get("hidden_features") != widths[0]
+        or recipe.get("num_transforms") != widths[1]
         or recipe.get("num_bins") != 10
         or not isinstance(embedding, Mapping)
-        or dict(embedding) != {
-            "kind": "fc", "input_dim": 488, "output_dim": 64,
-            "num_layers": 2, "num_hiddens": 128,
-        }
+        or dict(embedding) != expected_embedding
         or not isinstance(preprocessing, Mapping)
         or dict(preprocessing) != {
             "kind": "base_cholesky_whitening", "factor_scenario": "base",
             "factor_dtype": "float64", "network_input_dtype": "float32",
             "shared_across_scenarios": True, "fit_to_real_residuals": False,
         }
-    ):
-        raise ValueError("network recipe differs from the registered whitened 7D NSF interface")
+    )
 
+
+def _builder_from_recipe(recipe: Mapping):
     from calibration.sbi_0p1c_posterior import build_network_builder as build_shared_builder
 
+    embedding = recipe["embedding"]
     spec = {
         "model": recipe["model"],
         "z_score_theta": recipe["z_score_theta"],
@@ -421,6 +423,24 @@ def build_network_builder(config: Mapping | None = None):
         return sbi_builder(theta, x)
 
     return checked_builder
+
+
+def build_network_builder(config: Mapping | None = None):
+    """Return the registered SNPE-C/NSF builder for whitened difference vectors.
+
+    The caller must whiten ``x`` with the shared base factor before invoking the
+    returned builder. The sbi builder infers the seven-dimensional parameter
+    event from ``theta``; this wrapper rejects any other theta or x axis first.
+    The registered widths stay 128/5. A smaller release schedule uses
+    ``scheduled_network_recipe`` and does not change this entry.
+    """
+    payload = _read_config(config)
+    recipe = payload.get("network_recipe")
+    if not isinstance(recipe, Mapping) or recipe.get("approved") is not True:
+        raise ValueError("network recipe is not approved")
+    if _network_interface_mismatch(recipe, (128, 5, 128)):
+        raise ValueError("network recipe differs from the registered whitened 7D NSF interface")
+    return _builder_from_recipe(recipe)
 
 
 def _read_training_payload(config=None) -> tuple[Mapping, Path | None]:
@@ -994,7 +1014,58 @@ def _train_epochs(inference, loader, train_theta, train_x, validation_theta, val
     return records
 
 
-def _fit_scenario(payload, scenario, train_theta, train_x, validation_theta, validation_x, *, on_epoch=None):
+def _run_restoring_epochs(inference, loader, train_theta, train_x, validation_theta, validation_x, *,
+                          epochs, batch_size, clip_max_norm, patience, on_epoch=None):
+    """Opt-in early stopping. The default fixed-last-epoch path does not call this."""
+    inference._round = 0
+    steps = len(loader)
+
+    def train_one_epoch():
+        import torch
+        from sbi.inference.trainers._contracts import LossArgsNPE
+
+        device = inference._device
+        loss_args = LossArgsNPE(
+            proposal=inference._prior,
+            calibration_kernel=lambda x: torch.ones([len(x)], device=device),
+            force_first_round_loss=False,
+        )
+        inference._neural_net.train()
+        inference._train_epoch(loader, clip_max_norm, loss_args)
+
+    def evaluate():
+        device = inference._device
+        return (
+            _conditional_nll(inference._neural_net, train_theta, train_x,
+                             device=device, batch_size=batch_size),
+            _conditional_nll(inference._neural_net, validation_theta, validation_x,
+                             device=device, batch_size=batch_size),
+        )
+
+    def capture_state():
+        return copy.deepcopy(inference._neural_net.state_dict())
+
+    def restore_state(state):
+        inference._neural_net.load_state_dict(state)
+
+    records, selected = run_release_epoch_loop(
+        train_one_epoch,
+        evaluate,
+        epochs=int(epochs),
+        patience=int(patience),
+        steps_per_epoch=steps,
+        capture_state=capture_state,
+        restore_state=restore_state,
+        on_epoch=on_epoch,
+    )
+    for index, record in enumerate(records):
+        record["selected_for_weights"] = index == selected
+    inference._neural_net.eval()
+    return records
+
+
+def _fit_scenario(payload, scenario, train_theta, train_x, validation_theta, validation_x, *,
+                  on_epoch=None, n_train_candidates=None):
     _training_gates(payload)
     import torch
     from sbi.inference import NPE_C
@@ -1007,7 +1078,17 @@ def _fit_scenario(payload, scenario, train_theta, train_x, validation_theta, val
     generator = torch.Generator(device=device)
     generator.manual_seed(int(hyper["seed"]))
     prior = JouleMj1SevenDPrior(generator=generator)
-    builder = build_network_builder(payload)
+    if hyper.get("use_capacity_schedule") is True:
+        if isinstance(n_train_candidates, bool) or not isinstance(n_train_candidates, int):
+            raise ValueError("use_capacity_schedule requires the distinct training-candidate count")
+        recipe = scheduled_network_recipe(payload["network_recipe"], n_train_candidates)
+        if recipe.get("approved") is not True or _network_interface_mismatch(recipe, (
+            recipe["hidden_features"], recipe["num_transforms"], recipe["embedding"]["num_hiddens"],
+        )):
+            raise ValueError("scheduled network recipe leaves the registered NSF interface")
+        builder = _builder_from_recipe(recipe)
+    else:
+        builder = build_network_builder(payload)
     inference = NPE_C(
         prior=prior,
         density_estimator=builder,
@@ -1019,22 +1100,36 @@ def _fit_scenario(payload, scenario, train_theta, train_x, validation_theta, val
     theta_tensor = torch.as_tensor(train_theta, dtype=torch.float32)
     x_tensor = torch.as_tensor(train_x, dtype=torch.float32)
     inference._neural_net = builder(theta_tensor, x_tensor).to(device)
+    adam_kwargs = {"lr": float(hyper["learning_rate"])}
+    if hyper.get("weight_decay") is not None:
+        adam_kwargs["weight_decay"] = float(hyper["weight_decay"])
     inference.optimizer = torch.optim.Adam(
-        list(inference._neural_net.parameters()), lr=float(hyper["learning_rate"])
+        list(inference._neural_net.parameters()), **adam_kwargs
     )
     loader = _training_loader(train_theta, x_tensor, int(hyper["batch_size"]))
-    records = _train_epochs(
-        inference,
-        loader,
-        train_theta,
-        train_x,
-        validation_theta,
-        validation_x,
-        epochs=int(hyper["epochs"]),
-        batch_size=min(int(hyper["batch_size"]), len(train_theta)),
-        clip_max_norm=float(hyper["clip_max_norm"]),
-        on_epoch=on_epoch,
-    )
+    batch_size = min(int(hyper["batch_size"]), len(train_theta))
+    if hyper.get("restore_best_validation_epoch") is True:
+        patience = hyper.get("early_stop_patience")
+        if isinstance(patience, bool) or not isinstance(patience, int) or not 5 <= patience <= 30:
+            raise ValueError("early_stop_patience must be an integer from 5 to 30")
+        records = _run_restoring_epochs(
+            inference, loader, train_theta, train_x, validation_theta, validation_x,
+            epochs=int(hyper["epochs"]), batch_size=batch_size,
+            clip_max_norm=float(hyper["clip_max_norm"]), patience=patience, on_epoch=on_epoch,
+        )
+    else:
+        records = _train_epochs(
+            inference,
+            loader,
+            train_theta,
+            train_x,
+            validation_theta,
+            validation_x,
+            epochs=int(hyper["epochs"]),
+            batch_size=batch_size,
+            clip_max_norm=float(hyper["clip_max_norm"]),
+            on_epoch=on_epoch,
+        )
     return inference._neural_net, records, len(loader)
 
 
@@ -1058,6 +1153,8 @@ def train_posterior(dataset_root, output_dir, *, config=None, on_epoch=None) -> 
     row_map = {int(candidate_id): index for index, candidate_id in enumerate(dataset["candidate_ids"])}
     train_rows = np.asarray([row_map[candidate_id] for candidate_id in policy["train_candidate_ids"]], dtype=np.int64)
     validation_rows = np.asarray([row_map[candidate_id] for candidate_id in policy["validation_candidate_ids"]], dtype=np.int64)
+    if hyper.get("refuse_unless_release_precheck") is True:
+        enforce_training_release_precheck(payload, policy, dataset["manifest"])
     stage = Path(tempfile.mkdtemp(prefix=f".{output_dir.name}.staging_", dir=output_dir.parent))
     readme = (
         "# Joule MJ1 7D conditional training artifact\n\n"
@@ -1095,6 +1192,12 @@ def train_posterior(dataset_root, output_dir, *, config=None, on_epoch=None) -> 
             network, epoch_records, steps_per_epoch = _fit_scenario(
                 payload, scenario, train_theta, train_x, validation_theta, validation_x,
                 on_epoch=report_epoch,
+                n_train_candidates=len(policy["train_candidate_ids"]),
+            )
+            restore = hyper.get("restore_best_validation_epoch") is True
+            selected = next(
+                (item for item in epoch_records if item.get("selected_for_weights") is True),
+                None,
             )
             metadata = {
                 "epochs": int(hyper["epochs"]),
@@ -1114,12 +1217,21 @@ def train_posterior(dataset_root, output_dir, *, config=None, on_epoch=None) -> 
                 "clip_max_norm": float(hyper["clip_max_norm"]),
                 "method_authorization": method["method_authorization"],
                 "training_authorization": payload["training_execution"]["authorization"],
-                "last_epoch_weights_kept": True,
+                "last_epoch_weights_kept": not restore,
                 "internal_split_used": False,
-                "early_stopping_used": False,
-                "best_validation_weights_selected": False,
+                "early_stopping_used": restore,
+                "best_validation_weights_selected": restore,
                 "real_observation_noise_added": False,
             }
+            if restore:
+                if selected is None:
+                    raise RuntimeError("early stopping did not mark a restored epoch")
+                metadata["selected_epoch"] = selected["epoch"]
+                metadata["selected_train_nll"] = selected["train_nll"]
+                metadata["selected_external_validation_nll"] = selected["external_validation_nll"]
+                metadata["early_stop_patience"] = int(hyper["early_stop_patience"])
+                if hyper.get("weight_decay") is not None:
+                    metadata["weight_decay"] = float(hyper["weight_decay"])
             from calibration.joule_mj1_7d_posterior import save_seven_d_posterior
 
             scenario_dir = stage / scenario
@@ -1158,6 +1270,36 @@ def train_posterior(dataset_root, output_dir, *, config=None, on_epoch=None) -> 
             "posterior_sampling_performed": False,
             "scientific_acceptance": False,
         }
+        if hyper.get("restore_best_validation_epoch") is True or hyper.get("refuse_unless_release_precheck") is True:
+            scenario_reports = []
+            for scenario_name in _SCENARIOS:
+                trainer_metadata = scenario_records[scenario_name]["trainer_metadata"]
+                scenario_record = release_record_from_payload(
+                    payload,
+                    policy,
+                    manifest=dataset["manifest"],
+                    selected_train_nll=trainer_metadata.get(
+                        "selected_train_nll", trainer_metadata["final_train_nll"]
+                    ),
+                    selected_validation_nll=trainer_metadata.get(
+                        "selected_external_validation_nll",
+                        trainer_metadata["external_validation_nll"],
+                    ),
+                )
+                scenario_reports.append({
+                    "scenario": scenario_name,
+                    **evaluate_training_release(scenario_record),
+                })
+            parent_manifest["training_release"] = {
+                "training_release_allowed": all(
+                    item["training_release_allowed"] for item in scenario_reports
+                ),
+                "scientific_acceptance": False,
+                "parameter_truth_available": False,
+                "verdict_emitted": False,
+                "dataset_identity": "joule_adapted",
+                "scenarios": scenario_reports,
+            }
         parent_manifest["files_sha256"] = {
             path.relative_to(stage).as_posix(): _sha256_file(path)
             for path in sorted(stage.rglob("*")) if path.is_file() and path.name != "training_manifest.json"
