@@ -2079,8 +2079,21 @@ def _require_rpt_batch_diagnostic_fixed_identity(
         raise ContractError("loaded candidate5 volume-function hypothesis differs from its frozen identity")
 
 
+# Nominal cell-1 RPT boundaries. RPT100 is the conditional anchor; 200–500 follow
+# each completed 100-cycle M block. RPT500 has no M501.
+_NOMINAL_RPT_COMPLETE_CYCLES = frozenset({100, 200, 300, 400, 500})
+
+
 def _persist_accepted_step(candidate_dir: Path, event: Mapping[str, Any], state: Any) -> dict[str, Any]:
-    """Persist one already accepted M/RPT step with the established writer."""
+    """Persist one accepted M cycle or RPT batch, or acknowledge RPT completion.
+
+    The trajectory callback contract is exactly ``m_cycle``, ``rpt_batch``, and
+    ``rpt_complete``. The first two are compact forward steps and use the
+    existing writer. ``rpt_complete`` is the aggregate protocol completion:
+    every accepted batch was already written, and the aggregate record has no
+    compact ``forward`` step, so no second artifact is stored. Any other kind
+    remains a contract error.
+    """
     kind = event.get("kind")
     cycle = event.get("cycle")
     if kind == "m_cycle":
@@ -2095,6 +2108,20 @@ def _persist_accepted_step(candidate_dir: Path, event: Mapping[str, Any], state:
             raise ContractError("accepted RPT-batch callback has an invalid identity")
         artifact_kind = f"accepted_rpt{cycle}_batch"
         name = f"rpt{cycle}_batch_{batch_index:02d}"
+    elif kind == "rpt_complete":
+        record = event.get("record")
+        if type(cycle) is not int or cycle not in _NOMINAL_RPT_COMPLETE_CYCLES:
+            raise ContractError("accepted RPT-complete callback has an invalid cycle")
+        if not isinstance(record, dict):
+            raise ContractError("accepted RPT-complete callback has no record")
+        if (record.get("rpt_cycle") != cycle
+                or record.get("full_rpt_protocol_complete") is not True):
+            raise ContractError("accepted RPT-complete callback is not a completed protocol")
+        return {
+            "kind": "rpt_complete_acknowledged",
+            "cycle": cycle,
+            "persisted_step_artifact": False,
+        }
     else:
         raise ContractError(f"unsupported accepted-step callback kind: {kind!r}")
 
@@ -2304,13 +2331,13 @@ def _run_fixed_candidates(
         storage_errors: list[Exception] = []
 
         def persist(event: Mapping[str, Any], state: Any) -> None:
-            if event.get("kind") == "rpt_complete":
-                return
             try:
                 artifact = _persist_accepted_step(case_dir, event, state)
             except (StorageFailure, ContractError) as exc:
                 storage_errors.append(exc)
                 raise
+            if isinstance(artifact, Mapping) and artifact.get("persisted_step_artifact") is False:
+                return
             accepted_artifacts.append({
                 "kind": artifact.get("kind") if isinstance(artifact, Mapping) else None,
                 "callback_kind": event.get("kind"),

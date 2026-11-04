@@ -71,6 +71,8 @@ def run_forward_draw(
         })
 
     def persist(event: Mapping[str, Any], state: Any) -> None:
+        # Shared persister: m_cycle and rpt_batch write step artifacts;
+        # rpt_complete is acknowledged. Unknown kinds still raise.
         simulate._persist_accepted_step(output_dir, event, state)
 
     result: dict[str, Any] | None = None
