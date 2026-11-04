@@ -112,6 +112,91 @@ def test_accepted_step_writer_uses_existing_artifact_kinds_and_names(monkeypatch
         module._persist_accepted_step(tmp_path, {"kind": "other"}, state)
 
 
+def _completed_rpt_record(cycle):
+    return {
+        "status": "completed",
+        "cell_id": 1,
+        "rpt_cycle": cycle,
+        "full_rpt_protocol_complete": True,
+        "accepted_batch_count": 20 if cycle == 100 else 38,
+        "completed_step_count": 74 if cycle == 100 else 144,
+        "source_matched": False,
+    }
+
+
+def _completion_event(cycle):
+    return {
+        "kind": "rpt_complete",
+        "cycle": cycle,
+        "record": _completed_rpt_record(cycle),
+        "source_matched": False,
+    }
+
+
+def _batch_event(cycle, batch_index):
+    return {
+        "kind": "rpt_batch",
+        "cycle": cycle,
+        "record": {
+            "forward": {"status": "completed"},
+            "batch": {"batch_index": batch_index},
+        },
+    }
+
+
+def _m_cycle_event(cycle):
+    return {
+        "kind": "m_cycle",
+        "cycle": cycle,
+        "record": {"forward": {"status": "completed"}},
+    }
+
+
+@pytest.mark.parametrize("cycle", [100, 200, 300, 400, 500])
+def test_rpt_complete_callback_is_acknowledged_without_a_second_step_artifact(cycle, tmp_path):
+    state = object()
+
+    artifact = module._persist_accepted_step(
+        tmp_path,
+        {
+            "kind": "rpt_complete",
+            "cycle": cycle,
+            "record": _completed_rpt_record(cycle),
+            "source_matched": False,
+        },
+        state,
+    )
+
+    assert artifact["kind"] == "rpt_complete_acknowledged"
+    assert artifact["cycle"] == cycle
+    assert artifact["persisted_step_artifact"] is False
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("event", [
+    {"kind": "rpt_complete", "cycle": 100, "record": {"rpt_cycle": 100}},
+    {"kind": "rpt_complete", "cycle": 100, "record": {
+        "rpt_cycle": 100, "full_rpt_protocol_complete": False,
+    }},
+    {"kind": "rpt_complete", "cycle": 100, "record": {
+        "rpt_cycle": 200, "full_rpt_protocol_complete": True,
+    }},
+    {"kind": "rpt_complete", "cycle": 101, "record": {
+        "rpt_cycle": 101, "full_rpt_protocol_complete": True,
+    }},
+    {"kind": "rpt_complete", "cycle": True, "record": {
+        "rpt_cycle": True, "full_rpt_protocol_complete": True,
+    }},
+    {"kind": "rpt_completed", "cycle": 500, "record": {
+        "rpt_cycle": 500, "full_rpt_protocol_complete": True,
+    }},
+])
+def test_incomplete_or_unknown_completion_callbacks_still_raise(event, tmp_path):
+    with pytest.raises(module.ContractError):
+        module._persist_accepted_step(tmp_path, event, object())
+    assert list(tmp_path.iterdir()) == []
+
+
 def test_source_manifest_snapshots_the_complete_contract(tmp_path):
     contract = json.loads(Path("configs/joule_mj1_7d_simulation.json").read_text())
     module._write_source_manifest(
@@ -363,6 +448,82 @@ def test_accepted_step_storage_error_stops_the_whole_job_even_if_runner_catches_
 
     assert calls == ["feasibility_seed"]
     assert not (output / "candidate_01").exists()
+
+
+def test_fixed_candidate_runner_forwards_rpt_complete_to_the_shared_persister(
+    tmp_path, monkeypatch,
+):
+    contract = json.loads(Path("configs/joule_mj1_7d_simulation.json").read_text())
+    written = []
+    kinds = []
+    original = module._persist_accepted_step
+
+    def spy(candidate_dir, event, state):
+        kinds.append(event.get("kind"))
+        return original(candidate_dir, event, state)
+
+    def fake_writer(output, kind, record, solved, name):
+        written.append((kind, name))
+        return {"kind": kind, "name": name}
+
+    def fake_simulator(**kwargs):
+        callback = kwargs["on_accepted_step"]
+        state = object()
+        callback(_batch_event(100, 19), state)
+        callback(_completion_event(100), state)
+        callback(_m_cycle_event(101), state)
+        callback(_completion_event(200), state)
+        callback(_batch_event(500, 37), state)
+        callback(_completion_event(500), state)
+        return {
+            "status": "completed",
+            "trajectory": {
+                "status": "completed",
+                "full_cell_1_trajectory_complete": True,
+                "steps": [],
+            },
+            "prediction": {},
+            "comparison": {},
+        }
+
+    monkeypatch.setattr(module, "_persist_accepted_step", spy)
+    monkeypatch.setattr(module, "simulate_cell_1_7d_candidate", fake_simulator)
+    monkeypatch.setitem(
+        sys.modules,
+        "scripts.joule_mj1_7d_rpt_pilot",
+        SimpleNamespace(_save_to_rpt200_acceptance=fake_writer),
+    )
+    output = tmp_path / "job-stub"
+    output.mkdir()
+
+    summary = module._run_fixed_candidates(
+        contract,
+        {"solver_factory": lambda: pytest.fail("runner constructed a solver")},
+        output,
+        contract_sha256="b" * 64,
+        job_id="stub",
+        candidates=[{
+            "candidate_id": 8,
+            "role": "explicit_prior_draw",
+            "seven_d_log10": [0.0] * 7,
+            "source": "test",
+        }],
+    )
+
+    terminal = json.loads((output / "candidate_08" / "terminal.json").read_text())
+    assert kinds == [
+        "rpt_batch", "rpt_complete", "m_cycle", "rpt_complete", "rpt_batch", "rpt_complete",
+    ]
+    assert written == [
+        ("accepted_rpt100_batch", "rpt100_batch_19"),
+        ("accepted_m_cycle", "m_cycle_101"),
+        ("accepted_rpt500_batch", "rpt500_batch_37"),
+    ]
+    assert terminal["accepted_record_count"] == 3
+    assert summary["failed_candidate_ids"] == []
+    assert summary["parameter_truth_available"] is False
+    assert summary["verdict_emitted"] is False
+    assert summary["dataset_ready_for_training"] is False
 
 
 def test_lab_storage_preflight_falls_back_before_any_candidate(tmp_path, monkeypatch):
