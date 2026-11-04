@@ -11,6 +11,7 @@ import numpy as np
 
 from degradation.joule_mj1_7d_forward import RPT100_EFFECTIVE_FULL_CHARGE_EVENT
 from degradation.joule_mj1_protocol import _validated_rpt_reference
+from degradation.joule_mj1_record_fields import nested_flag
 
 
 def _same_axis(observed: Mapping, predicted: Mapping, name: str) -> None:
@@ -309,9 +310,9 @@ def _residual(source, model, mask):
 def _accepted_capacity(record, *, rpt):
     if not isinstance(record, Mapping) or record.get("accepted_for_continuation") is not True:
         raise ValueError("only an accepted coupled result can become a prediction")
-    if record.get("dryout_observables", {}).get("physical_state_valid") is not True:
+    if not nested_flag(record, "dryout_observables", "physical_state_valid"):
         raise ValueError("prediction requires an accepted local physical state")
-    if record.get("boundary_update", {}).get("accepted") is not True:
+    if not nested_flag(record, "boundary_update", "accepted"):
         raise ValueError("prediction requires an accepted external boundary")
     forward = record["forward"]
     count = 2 if rpt else 6

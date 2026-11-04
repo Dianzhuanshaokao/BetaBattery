@@ -20,6 +20,9 @@ import sys
 import traceback
 from typing import Any, Mapping
 
+from degradation.joule_mj1_log_governor import ProgressLogGovernor
+from degradation.joule_mj1_record_fields import nested_flag
+
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 LAB_SIMULATION_ROOT = Path("/data/lab/simulation/BetaBattery")
@@ -65,6 +68,15 @@ _RPT_BATCH_DIAGNOSTIC_SOURCE_CODE = frozenset(_REQUIRED_SOURCE_CODE | {
 _IC_STEP_CONTEXT_SOURCE_CODE = frozenset(
     _RPT_BATCH_DIAGNOSTIC_SOURCE_CODE | {"scripts/joule_mj1_7d_rpt_pilot.py"}
 )
+_progress_governor: ProgressLogGovernor | None = None
+
+
+def _emit_progress(payload: Mapping[str, Any]) -> None:
+    """Print one progress event through the byte cap and identical-line collapse."""
+    global _progress_governor
+    if _progress_governor is None:
+        _progress_governor = ProgressLogGovernor()
+    _progress_governor.emit(payload)
 _CANDIDATE_TRAJECTORY_SCOPE = {
     "candidate_count": 1, "candidate_ids": [5], "candidate_role": "explicit_prior_draw",
     "restart_from_original_rpt100_anchor": True, "reuse_40305_state": False,
@@ -781,8 +793,8 @@ def preflight_rpt_batch_diagnostic_sources(
             or continuation.get("serialization") != "cloudpickle_trusted_local_pybamm_last_state"
             or continuation.get("round_trip_verified") is not True
             or continuation.get("state_position") != "completed_dfn_cycle_before_accepted_boundary_remap"
-            or record.get("boundary_update", {}).get("accepted") is not True
-            or record.get("dryout_observables", {}).get("physical_state_valid") is not True):
+            or not nested_flag(record, "boundary_update", "accepted")
+            or not nested_flag(record, "dryout_observables", "physical_state_valid")):
         raise ContractError("candidate5 batch8 checkpoint wrapper or accepted boundary differs")
     if not state_path.is_file():
         raise ContractError("candidate5 accepted batch8 state path is missing")
@@ -1515,9 +1527,13 @@ def _run_ic_step_context_batch(
         if kind in progress_counts:
             progress_counts[kind] += 1
         if kind in {*progress_counts, "pybamm_experiment_solver_error"}:
-            print(json.dumps({**_to_json_value(event), "event": "ic_step_context_progress",
-                              "source_event": kind, "rpt_cycle": 500, "batch_index": 18},
-                             allow_nan=False), flush=True)
+            _emit_progress({
+                **_to_json_value(event),
+                "event": "ic_step_context_progress",
+                "source_event": kind,
+                "rpt_cycle": 500,
+                "batch_index": 18,
+            })
 
     coupled, forward, failure = None, {}, None
     try:
@@ -1590,8 +1606,8 @@ def _run_ic_step_context_batch(
     physical = (
         record.get("status") == "completed" and record.get("accepted_for_continuation") is True
         and record.get("full_rpt_protocol_complete") is False
-        and record.get("boundary_update", {}).get("accepted") is True
-        and record.get("dryout_observables", {}).get("physical_state_valid") is True
+        and nested_flag(record, "boundary_update", "accepted")
+        and nested_flag(record, "dryout_observables", "physical_state_valid")
         and isinstance(residual, (int, float)) and not isinstance(residual, bool)
         and math.isfinite(float(residual))
         and abs(float(residual)) <= fixed_inputs["amount_tolerance_mol"]
@@ -2306,12 +2322,12 @@ def _run_fixed_candidates(
             })
 
         def progress(event: Mapping[str, Any]) -> None:
-            print(json.dumps({
+            _emit_progress({
                 "event": "candidate_progress",
                 "job_id": job_id,
                 "candidate_id": candidate_id,
                 **_to_json_value(event),
-            }, allow_nan=False), flush=True)
+            })
 
         arguments = dict(fixed_inputs)
         arguments.update({
@@ -2700,12 +2716,12 @@ def _run_rpt_batch_diagnostic_batch(
         if event.get("event") in {
             "solver_step_started", "solver_step_ended", "pybamm_experiment_solver_error",
         }:
-            print(json.dumps({
+            _emit_progress({
                 "event": "rpt_batch_diagnostic_progress",
                 "rpt_cycle": 100,
                 "batch_index": target["batch_index"],
                 **_to_json_value(event),
-            }, allow_nan=False), flush=True)
+            })
 
     failure_traceback = None
     coupled: dict[str, Any] | None = None
@@ -2804,8 +2820,8 @@ def _run_rpt_batch_diagnostic_batch(
             and record.get("full_rpt_protocol_complete") is False
             and isinstance(returned_batch, Mapping)
             and _strict_json_equal(_to_json_value(returned_batch), batch)
-            and record.get("boundary_update", {}).get("accepted") is True
-            and record.get("dryout_observables", {}).get("physical_state_valid") is True
+            and nested_flag(record, "boundary_update", "accepted")
+            and nested_flag(record, "dryout_observables", "physical_state_valid")
             and residual_ok
             and forward.get("status") == "completed"
             and forward.get("cell_id") == 1
