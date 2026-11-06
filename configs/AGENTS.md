@@ -4,6 +4,9 @@
 
 `joule_mj1_7d_rpt_failure_context.json`为39146后已获用户明确批准一次执行的独立合同，复用同一单批CLI/Slurm，另绑39146终态summary/时间异常SHA与原39065接受态；最多1批4步、0整场RPT/0M，科学字段不变。只有原时间ValueError发生后读取注册调用帧的safe窗口和Solution拼接两侧有界元数据；不修时间或改solver。39147已由用户批准operator_stop并核实CANCELLED，execution_approved=false、budget_consumed已登记；原summary保持取消前快照，不能当作job仍存活或SolverError。执行时合同由d71ab03保留，原三个预算均不可复用；用户另批准IDAKLU方法/代码开发，不授权新求解。
 
+
+`joule_mj1_7d_identification.json`为路线A的GP/MCMC反演合同：固定19维线性摘要（算子SHA 45b1aea6…）、GP与有界Metropolis设置、冻结数据集与训练配置路径；默认execution_approved=false，真实执行须独立具名授权。`joule_mj1_7d_series_resistance.json`登记观察级串联电阻12.85 mΩ（RPT100–400/0.1C/0.5C/17SOC共238点的source−model中位偏移，p10–p90 11.5–13.9，最大残差2.34 mΩ）：只用于绝对脉冲电阻比较，精确抵消于target−reference差分，不改488D摘要、冻结数据集或7D后验；不是DFN参数或7D后验维度，scientific_acceptance=false。
+
 ## 名义RPT方法与独立验证预算
 
 `joule_mj1_7d_native_error_test.json`为获批开发的隔离原生观测构建合同，固定三仓源commit、patch、工具和MKL GNU LP64候选库SHA。39276/39283/39289预算均关闭，当前39302及全部历史预算均关闭，build_approved=false；39289三阶段编译/链接及真实LAPACK检查完成，唯一导入检查失败且原子进程退出码未知，扩展未验收。入口保留真实链接检查、单次导入及退出码，输出按作业号隔离，不替换pp或宣称旧wheel等价。import_diagnostic子块的39295已SIGSEGV（−11）失败关闭，approved=false并登记独立budget_consumed；实际一次依赖检查/一次导入、0配置/编译/安装/DFN/IDASolve/IC/训练，原build预算保持关闭。native_backtrace子块的39299在inferior前因GDB8.2空白参数限制FAILED并关闭预算，approved=false；实际GDB1次、inferior/import0，27节点依赖/来源/工具SHA校验完成。接口修正将相同代码bytes改为run-owned脚本路径，不启shell，仍最多一inferior/import、32帧/线程，无continue/attach/重试；旧预算保持关闭。修正后39301已诊断COMPLETED并关闭预算，native_backtrace.approved=false；实际单inferior导入SIGSEGV，采栈成功不放行扩展/DFN。symbol_localization已获一次三阶段隔离构建/单次导入授权（c4/4CPU/4h/no-requeue）：只局部化审计登记12名，其余源码/patch/GNU9/MKL保持；旧39289已迁previous_builds关闭。39302已完成三阶段构建/静态验收/单次导入返回0，12名不再公开、其余33项导出集合及PyInit保留；build_approved=false并登记budget_consumed。原生误差采集及REST1未验收，不授权DFN/IC/训练，仍用同一合同。其他新增执行须独立批准，不复用历史预算。唯一证据见[原生观测入口](../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/README.md)。
