@@ -432,7 +432,7 @@ def build_network_builder(config: Mapping | None = None):
     returned builder. The sbi builder infers the seven-dimensional parameter
     event from ``theta``; this wrapper rejects any other theta or x axis first.
     The registered widths stay 128/5. A smaller release schedule uses
-    ``scheduled_network_recipe`` and does not change this entry.
+    ``build_trained_network_builder`` and does not change this entry.
     """
     payload = _read_config(config)
     recipe = payload.get("network_recipe")
@@ -440,6 +440,76 @@ def build_network_builder(config: Mapping | None = None):
         raise ValueError("network recipe is not approved")
     if _network_interface_mismatch(recipe, (128, 5, 128)):
         raise ValueError("network recipe differs from the registered whitened 7D NSF interface")
+    return _builder_from_recipe(recipe)
+
+
+def _train_candidate_ids(value) -> list[int] | None:
+    """Return a distinct candidate-id list, or None when the field is absent."""
+    if value is None:
+        return None
+    if not isinstance(value, list) or not value:
+        raise ValueError("use_capacity_schedule requires the distinct training-candidate count")
+    if any(type(item) is not int or item < 0 for item in value) or len(set(value)) != len(value):
+        raise ValueError("use_capacity_schedule requires distinct non-negative training-candidate ids")
+    return list(value)
+
+
+def _recorded_capacity_train_ids(payload: Mapping, trainer_metadata: Mapping | None) -> list[int] | None:
+    """Read the candidate ids that select a capacity-scheduled width.
+
+    The hashed training config is the primary record. Trainer metadata is the
+    same list written by ``train_posterior``. When both are present they must
+    name the same ids; the schedule uses that count and does not invent one.
+    """
+    policy = payload.get("dataset_policy")
+    config_ids = _train_candidate_ids(
+        policy.get("train_candidate_ids") if isinstance(policy, Mapping) else None
+    )
+    meta_ids = _train_candidate_ids(
+        trainer_metadata.get("train_candidate_ids") if isinstance(trainer_metadata, Mapping) else None
+    )
+    if config_ids is not None and meta_ids is not None and config_ids != meta_ids:
+        raise ValueError(
+            "capacity-schedule training-candidate ids differ between the saved "
+            "training config and trainer metadata"
+        )
+    return config_ids if config_ids is not None else meta_ids
+
+
+def build_trained_network_builder(
+    config: Mapping | None = None,
+    *,
+    n_train_candidates: int | None = None,
+    trainer_metadata: Mapping | None = None,
+):
+    """Return the NSF builder ``train_posterior`` fitted, including a capacity schedule.
+
+    ``build_network_builder`` remains the registered 128/5/128 entry. When
+    ``training_hyperparameters.use_capacity_schedule`` is true, widths come from
+    ``scheduled_network_recipe`` and the saved distinct training-candidate count.
+    Counts below 128 rebuild hidden/transforms/embedding 32/3/32. The top-level
+    recipe is not rewritten.
+    """
+    payload = _read_config(config)
+    hyper = payload.get("training_hyperparameters")
+    if not isinstance(hyper, Mapping) or hyper.get("use_capacity_schedule") is not True:
+        return build_network_builder(payload)
+    recorded_ids = _recorded_capacity_train_ids(payload, trainer_metadata)
+    if isinstance(n_train_candidates, bool) or not isinstance(n_train_candidates, int):
+        if recorded_ids is None:
+            raise ValueError("use_capacity_schedule requires the distinct training-candidate count")
+        n_train_candidates = len(recorded_ids)
+    elif n_train_candidates < 1:
+        raise ValueError("use_capacity_schedule requires the distinct training-candidate count")
+    elif recorded_ids is not None and len(recorded_ids) != n_train_candidates:
+        raise ValueError(
+            "capacity-schedule training-candidate count differs from the saved artifact"
+        )
+    recipe = scheduled_network_recipe(payload["network_recipe"], n_train_candidates)
+    if recipe.get("approved") is not True or _network_interface_mismatch(recipe, (
+        recipe["hidden_features"], recipe["num_transforms"], recipe["embedding"]["num_hiddens"],
+    )):
+        raise ValueError("scheduled network recipe leaves the registered NSF interface")
     return _builder_from_recipe(recipe)
 
 
@@ -1081,14 +1151,7 @@ def _fit_scenario(payload, scenario, train_theta, train_x, validation_theta, val
     if hyper.get("use_capacity_schedule") is True:
         if isinstance(n_train_candidates, bool) or not isinstance(n_train_candidates, int):
             raise ValueError("use_capacity_schedule requires the distinct training-candidate count")
-        recipe = scheduled_network_recipe(payload["network_recipe"], n_train_candidates)
-        if recipe.get("approved") is not True or _network_interface_mismatch(recipe, (
-            recipe["hidden_features"], recipe["num_transforms"], recipe["embedding"]["num_hiddens"],
-        )):
-            raise ValueError("scheduled network recipe leaves the registered NSF interface")
-        builder = _builder_from_recipe(recipe)
-    else:
-        builder = build_network_builder(payload)
+    builder = build_trained_network_builder(payload, n_train_candidates=n_train_candidates)
     inference = NPE_C(
         prior=prior,
         density_estimator=builder,
