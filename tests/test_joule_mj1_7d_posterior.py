@@ -411,3 +411,98 @@ def test_actual_registered_nsf_weights_roundtrip_on_cpu_without_training_or_samp
             trainer_metadata={"fixture_only": True},
             config=config,
         )
+
+
+def test_capacity_scheduled_reduced_nsf_loads_against_saved_full_recipe(tmp_path, monkeypatch):
+    """Job 40645 saved 32/3/32 weights while metadata kept the registered 128/5 recipe."""
+    pytest.importorskip("sbi")
+    from calibration.joule_mj1_7d_training_release import scheduled_network_recipe
+
+    config_path = Path(__file__).resolve().parents[1] / "configs/joule_mj1_7d_training.json"
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    train_ids = list(range(32))
+    config["training_execution"] = {
+        "approved": True,
+        "authorization": "test-fixture-only",
+        "budget_consumed": False,
+    }
+    config["posterior_execution_authorized"] = False
+    config["posterior_execution_authorization"] = None
+    config["training_hyperparameters"]["use_capacity_schedule"] = True
+    config["dataset_policy"]["train_candidate_ids"] = train_ids
+
+    working_error = training_module.build_working_error_model("base", config=config)
+    monkeypatch.setattr(
+        training_module,
+        "build_working_error_model",
+        lambda scenario="base", *, config=None: working_error,
+    )
+    monkeypatch.setattr(
+        posterior_module,
+        "_validate_training_authorization",
+        lambda payload, trainer_metadata: "test-fixture-only",
+    )
+
+    theta = np.linspace(-1.0, 1.0, 8 * 7, dtype=np.float32).reshape(8, 7)
+    x = np.sin(np.arange(8 * 488, dtype=np.float32).reshape(8, 488) / 137.0)
+    recipe = scheduled_network_recipe(config["network_recipe"], len(train_ids))
+    assert recipe["hidden_features"] == 32
+    assert recipe["num_transforms"] == 3
+    assert recipe["embedding"]["num_hiddens"] == 32
+    assert config["network_recipe"]["hidden_features"] == 128
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(40645)
+        estimator = training_module._builder_from_recipe(recipe)(
+            torch.from_numpy(theta), torch.from_numpy(x)
+        )
+    estimator.eval()
+    probe_theta = torch.from_numpy(theta[:3].copy())
+    probe_x = torch.from_numpy(x[:3].copy())
+    with torch.no_grad():
+        expected = estimator.log_prob(probe_theta, probe_x)
+
+    output = tmp_path / "posterior_base"
+    save_seven_d_posterior(
+        output,
+        estimator=estimator,
+        scenario="base",
+        base_cholesky=working_error.cholesky,
+        construction_theta=theta,
+        construction_x=x,
+        dataset_manifest={"fixture_only": True},
+        trainer_metadata={
+            "training_authorization": "test-fixture-only",
+            "method_authorization": "component-only",
+            "epochs": 0,
+            "optimizer_steps": 0,
+            "train_candidate_ids": train_ids,
+            "validation_candidate_ids": [],
+        },
+        config=config,
+    )
+    metadata = json.loads((output / "metadata.json").read_text(encoding="utf-8"))
+    saved_config = json.loads((output / "training_config.json").read_text(encoding="utf-8"))
+    assert metadata["network_recipe"]["hidden_features"] == 128
+    assert metadata["network_recipe"]["num_transforms"] == 5
+    assert metadata["network_recipe"]["embedding"]["num_hiddens"] == 128
+    assert saved_config["training_hyperparameters"]["use_capacity_schedule"] is True
+    assert saved_config["dataset_policy"]["train_candidate_ids"] == train_ids
+    assert saved_config["network_recipe"]["hidden_features"] == 128
+
+    loaded = load_seven_d_posterior(output, config=config, device="cpu")
+    actual_estimator = loaded._posterior.posterior_estimator
+    actual_state = actual_estimator.state_dict()
+    assert actual_estimator.training is False
+    assert not any("_transforms.7." in name for name in actual_state)
+    assert actual_state["net._transform._transforms.1.transform_net.initial_layer.weight"].shape[0] == 32
+    for name, value in estimator.state_dict().items():
+        assert actual_state[name].shape == value.shape
+    with torch.no_grad():
+        actual = actual_estimator.log_prob(probe_theta, probe_x)
+    torch.testing.assert_close(actual, expected, rtol=1e-6, atol=1e-6)
+    assert loaded.posterior_execution_authorized is False
+
+    metadata["trainer_metadata"]["train_candidate_ids"] = list(range(128))
+    (output / "metadata.json").write_text(json.dumps(metadata), encoding="utf-8")
+    with pytest.raises(ValueError, match="capacity-schedule"):
+        load_seven_d_posterior(output, config=config, device="cpu")

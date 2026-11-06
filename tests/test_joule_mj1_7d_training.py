@@ -269,6 +269,52 @@ def test_network_builder_adapts_registered_recipe_to_shared_sbi_builder(monkeypa
         builder(np.zeros((3, 7)), np.zeros((2, 488)))
 
 
+def test_trained_network_builder_uses_capacity_schedule_widths(monkeypatch):
+    received = []
+
+    def fake_generic_builder(spec):
+        received.append(dict(spec))
+        return lambda theta, x: object()
+
+    fake_module = ModuleType("calibration.sbi_0p1c_posterior")
+    fake_module.build_network_builder = fake_generic_builder
+    monkeypatch.setitem(sys.modules, "calibration.sbi_0p1c_posterior", fake_module)
+    config = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+    config["training_hyperparameters"] = dict(config["training_hyperparameters"])
+    config["training_hyperparameters"]["use_capacity_schedule"] = True
+    config["dataset_policy"] = dict(config["dataset_policy"])
+
+    for count, hidden, transforms, embedding_hiddens in (
+        (32, 32, 3, 32),
+        (64, 32, 3, 32),
+        (127, 32, 3, 32),
+        (128, 128, 5, 128),
+    ):
+        config["dataset_policy"]["train_candidate_ids"] = list(range(count))
+        training.build_trained_network_builder(config)
+        spec = received[-1]
+        assert spec["hidden_features"] == hidden
+        assert spec["num_transforms"] == transforms
+        assert spec["embedding"]["num_hiddens"] == embedding_hiddens
+        assert config["network_recipe"]["hidden_features"] == 128
+        assert config["network_recipe"]["num_transforms"] == 5
+
+    training.build_network_builder(config)
+    assert received[-1]["hidden_features"] == 128
+    assert received[-1]["num_transforms"] == 5
+    assert received[-1]["embedding"]["num_hiddens"] == 128
+
+    config["dataset_policy"]["train_candidate_ids"] = list(range(32))
+    with pytest.raises(ValueError, match="capacity-schedule"):
+        training.build_trained_network_builder(
+            config,
+            trainer_metadata={"train_candidate_ids": list(range(128))},
+        )
+    config["dataset_policy"]["train_candidate_ids"] = None
+    with pytest.raises(ValueError, match="distinct training-candidate count"):
+        training.build_trained_network_builder(config)
+
+
 def test_network_builder_rejects_unapproved_recipe_before_generic_builder(monkeypatch):
     config = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
     config["network_recipe"]["approved"] = False
@@ -669,7 +715,8 @@ def test_train_posterior_stages_three_scenarios_with_fake_fit_and_saver(tmp_path
     class FakeNetwork:
         pass
 
-    def fake_fit(payload, scenario, train_theta, train_x, validation_theta, validation_x, *, on_epoch=None):
+    def fake_fit(payload, scenario, train_theta, train_x, validation_theta, validation_x, *,
+                 on_epoch=None, n_train_candidates=None):
         fits.append((scenario, train_theta.copy(), train_x.copy(), validation_theta.copy(), validation_x.copy()))
         record = {"epoch": 1, "epochs": 2, "train_nll": 2.0, "external_validation_nll": 3.0,
                   "elapsed_seconds": 0.1, "optimizer_steps": 1}
@@ -721,7 +768,8 @@ def test_failed_training_retains_traceback_progress_and_completed_scenario(tmp_p
     class FakeNetwork:
         pass
 
-    def fake_fit(payload, scenario, train_theta, train_x, validation_theta, validation_x, *, on_epoch=None):
+    def fake_fit(payload, scenario, train_theta, train_x, validation_theta, validation_x, *,
+                 on_epoch=None, n_train_candidates=None):
         if scenario == "base":
             raise RuntimeError("synthetic second-scenario failure")
         record = {"epoch": 1, "epochs": 2, "train_nll": 2.0, "external_validation_nll": 3.0,

@@ -501,11 +501,15 @@ def load_seven_d_posterior(
     device: str | torch.device = "cpu",
     prior_generator: torch.Generator | None = None,
 ) -> JouleMj1SevenDPosterior:
-    """Rebuild the registered NSF, strictly load its weights, and return the gated wrapper.
+    """Rebuild the trained NSF, strictly load its weights, and return the gated wrapper.
 
-    Loading uses no sample or log-probability call. The current ``config`` is passed only
-    to the wrapper's posterior-execution gate; saved training approval never authorizes
-    inference by itself.
+    When the saved training config sets ``use_capacity_schedule``, the builder follows
+    ``scheduled_network_recipe`` for the distinct training-candidate count recorded in
+    that config and in ``trainer_metadata``. A 32-candidate artifact therefore reloads
+    the 32/3/32 weights even though the stored top-level ``network_recipe`` stays
+    128/5/128. Loading uses no sample or log-probability call. The current ``config``
+    is passed only to the wrapper's posterior-execution gate; saved training approval
+    never authorizes inference by itself.
     """
     directory = Path(output_dir)
     metadata = _read_json_file(directory / "metadata.json")
@@ -559,7 +563,10 @@ def load_seven_d_posterior(
     ):
         raise ValueError("posterior artifact dataset manifest changed")
 
-    from calibration.joule_mj1_7d_training import build_network_builder, build_working_error_model
+    from calibration.joule_mj1_7d_training import (
+        build_trained_network_builder,
+        build_working_error_model,
+    )
 
     registered_factor = build_working_error_model("base", config=runtime_config).cholesky
     factor = np.load(directory / "base_cholesky.npy", allow_pickle=False)
@@ -575,7 +582,13 @@ def load_seven_d_posterior(
         raise ValueError("posterior artifact construction tensor metadata differs")
 
     requested_device = torch.device(device)
-    builder = build_network_builder(saved_config)
+    trainer_metadata = metadata.get("trainer_metadata")
+    if trainer_metadata is not None and not isinstance(trainer_metadata, Mapping):
+        raise ValueError("posterior artifact trainer metadata must be a mapping")
+    builder = build_trained_network_builder(
+        saved_config,
+        trainer_metadata=trainer_metadata if isinstance(trainer_metadata, Mapping) else None,
+    )
     estimator = builder(torch.from_numpy(theta), torch.from_numpy(condition)).to(requested_device)
     try:
         resolved_device = next(estimator.parameters()).device
