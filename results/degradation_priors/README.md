@@ -104,3 +104,7 @@ RPT100的11D联合posterior draw锚定有效电化学参数和`theta_n/theta_p`�
 - [7D network and inference-interface audit](joule_mj1_7d_network_audit.json): approved nominal-R working proxy, fixed whitening, three CPU-built NSF networks and a gated single-scenario wrapper; no trained weights, training or real posterior execution.
 
 - [7D候选级冻结、trainer与工件接口审计](joule_mj1_7d_trainer_audit.json)：固定已批准误差/NSF定义，47项相关检查及最终真实NSF CPU权重往返通过；真实训练、物理新求解和后验抽样为0，数据准入/数值配方/执行预算保持待批准。
+
+- [cell 1 7D 候选前向批次](../joule_mj1_7d_candidate_campaign/README.md)：pilot 40519（回调合同缺陷，失败）、pilot 40542（candidate 8 完成 500 圈）与正式阵列 40543（candidate 8–47）已登记；正式阵列 28 完成 / 12 失败，失败在各 M 圈 `CC2` 或 RPT 准备步报 `IDA_ERR_FAIL`/`IDA_CONV_FAIL`。含作业元数据、逐候选已接受进度、日志映射与解读边界；无参数真值、无似然，不进入 7D posterior。
+
+- [7D 辨识 GP/MCMC 运行 40697](../joule_mj1_7d_identification/40697/README.md)：19 维固定摘要（SHA `45b1aea6…`）上的真实 cell-1 反演；GP 验证 RMSE/基线 0.441，MCMC 2,560 样本，后验均值/分位数已登记。`parameter_truth_available=false`；SEI 两维后验明显收窄（sd 比 0.10/0.32），dead-Li/plating/LAM 两维基本先验主导。后验 P2D 对比见 [任务 40697 前向索引](../joule_mj1_7d_posterior_forward/40697/README.md)：3 draw 中 2 个完成，RPT400/500 容量残差 −2.15σ/−2.73σ，后验均值 draw 在 M 循环数值失败；闭环成立但模型低估 RPT 容量衰减。

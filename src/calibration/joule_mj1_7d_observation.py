@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 import json
 from pathlib import Path
 
@@ -311,4 +311,85 @@ def build_cell_1_7d_difference_observation(
         "training_authorized": False,
         "new_numerical_execution_authorized": False,
         "excluded_channels": ("LLI", "LAM_NE", "LAM_PE"),
+    }
+
+
+def build_source_difference_488(observations: Mapping) -> dict:
+    """Build the source-side 488D difference from the frozen cell-1 snapshot.
+
+    The layout is identical to :func:`build_cell_1_7d_difference_observation`, but
+    only source values are used and no model prediction is required. This is the
+    observed vector for identification; the summary operator is applied on top.
+    """
+    if observations.get("kind") != "joule_mj1_cell_1_7d_candidate_observations":
+        raise ValueError("observations are not the frozen cell-1 7D snapshot")
+    cycling = observations.get("cycling_capacity")
+    rpt = observations.get("rpt_capacity")
+    pulse = observations.get("pulse_resistance")
+    if not all(isinstance(item, Mapping) for item in (cycling, rpt, pulse)):
+        raise ValueError("observations must contain cycling, rpt and pulse mappings")
+
+    cycles = np.asarray(cycling["cycle"], dtype=np.int64)
+    if cycles.tolist() != list(range(101, 501)):
+        raise ValueError("cycling cycles must be 101-500")
+    capacity = np.asarray(cycling["discharge_capacity_ah"], dtype=np.float64)
+    capacity_mask = np.asarray(cycling["available_mask"], dtype=bool)
+    if capacity.shape != (400,) or capacity_mask.shape != (400,):
+        raise ValueError("cycling capacity must have 400 entries")
+    if not np.all(np.isfinite(capacity[capacity_mask])):
+        raise ValueError("cycling capacity contains non-finite available entries")
+    m_capacity = capacity[1:] - capacity[0]
+    m_mask = capacity_mask[1:] & capacity_mask[0]
+
+    rpt_cycles = np.asarray(rpt["rpt_cycle"], dtype=np.int64)
+    if rpt_cycles.tolist() != [100, 200, 300, 400, 500]:
+        raise ValueError("RPT cycles must be 100, 200, 300, 400, 500")
+    rpt_capacity = np.asarray(rpt["discharge_capacity_ah"], dtype=np.float64)
+    rpt_mask_source = np.asarray(rpt["available_mask"], dtype=bool)
+    if rpt_capacity.shape != (5,) or rpt_mask_source.shape != (5,):
+        raise ValueError("RPT capacity must have five entries")
+    rpt_difference = rpt_capacity[1:] - rpt_capacity[0]
+    rpt_mask = rpt_mask_source[1:] & rpt_mask_source[0]
+
+    pulse_cycles = np.asarray(pulse["rpt_cycle"], dtype=np.int64)
+    modes = np.asarray(pulse["preparation_charge_c_rate"], dtype=np.float64)
+    resistance = np.asarray(pulse["resistance_ohm"], dtype=np.float64)
+    pulse_mask = np.asarray(pulse["available_mask"], dtype=bool)
+    if pulse_cycles.tolist() != [100, 200, 300, 400]:
+        raise ValueError("pulse RPT cycles must be 100, 200, 300, 400")
+    if not np.array_equal(modes, np.asarray([0.1, 0.5])):
+        raise ValueError("pulse preparation modes must be [0.1, 0.5]")
+    if resistance.shape != (4, 2, 17) or pulse_mask.shape != (4, 2, 17):
+        raise ValueError("pulse resistance must be (4, 2, 17)")
+    if not np.all(np.isfinite(resistance[pulse_mask])):
+        raise ValueError("pulse resistance contains non-finite available entries")
+
+    def pulse_block(mode_index: int, targets: Sequence[int], reference: int) -> tuple[np.ndarray, np.ndarray]:
+        target_rows = [int(np.flatnonzero(pulse_cycles == cycle)[0]) for cycle in targets]
+        reference_row = int(np.flatnonzero(pulse_cycles == reference)[0])
+        values = np.concatenate([
+            resistance[row, mode_index] - resistance[reference_row, mode_index]
+            for row in target_rows
+        ])
+        masks = np.concatenate([
+            pulse_mask[row, mode_index] & pulse_mask[reference_row, mode_index]
+            for row in target_rows
+        ])
+        return values, masks
+
+    pulse_0p5c, pulse_0p5c_mask = pulse_block(1, (200, 300, 400), 100)
+    pulse_0p1c, pulse_0p1c_mask = pulse_block(0, (300, 400), 200)
+    difference = np.concatenate([m_capacity, rpt_difference, pulse_0p5c, pulse_0p1c])
+    mask = np.concatenate([m_mask, rpt_mask, pulse_0p5c_mask, pulse_0p1c_mask])
+    if difference.shape != (488,) or mask.shape != (488,):
+        raise ValueError("source difference does not match the registered 488D layout")
+    return {
+        "difference_488": difference,
+        "mask_488": mask,
+        "source_matched": False,
+        "parameter_truth_available": False,
+        "verdict_emitted": False,
+        "likelihood_defined": False,
+        "rpt500_pulse_in_target": False,
+        "source_voltage_sample_is_verified_10s_endpoint": False,
     }

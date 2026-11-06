@@ -41,6 +41,21 @@ _PRIOR_CONFIG = "configs/mj1_li2025_7d_informative_prior.json"
 _OBSERVATION_CONFIG = "configs/joule_mj1_7d_observation.json"
 _SOURCE_OBSERVATION = "data/LG_MJ1/observations/cell_1_ageing_observations.json"
 _PROJECT_ROOT = _CONFIG_PATH.parents[1]
+_CHOLESKY_ATOL = 1e-12
+
+
+def _cholesky_matches(factor, registered) -> bool:
+    """Compare a stored Cholesky factor with the registered factor.
+
+    ``np.linalg.cholesky`` is deterministic on one machine but can differ by one
+    ULP across CPU/BLAS configurations. Exact equality would make an artifact
+    unloadable on another node, so the comparison uses the registered raw-data
+    absolute tolerance instead.
+    """
+    factor = np.asarray(factor)
+    if factor.shape != np.asarray(registered).shape:
+        return False
+    return bool(np.allclose(factor, registered, rtol=0.0, atol=_CHOLESKY_ATOL))
 _ARTIFACT_README = """# Joule MJ1 7D posterior weights
 
 This directory holds one scenario's conditional NSF tensor state and the provenance
@@ -411,18 +426,21 @@ def save_seven_d_posterior(
     dataset_bytes = _json_bytes(dict(dataset_manifest))
     trainer_bytes = _json_bytes(dict(trainer_metadata))
 
-    from calibration.joule_mj1_7d_training import build_network_builder, build_working_error_model
+    from calibration.joule_mj1_7d_training import (
+        build_network_builder,
+        build_working_error_model,
+        resolve_trained_network_recipe,
+    )
 
     build_network_builder(payload)
+    effective_recipe = resolve_trained_network_recipe(payload, trainer_metadata=trainer_metadata)
     prior_bytes, observation_bytes, prior_digest, observation_digest, source_digest = _registered_provenance(
         payload
     )
     registered_factor = build_working_error_model("base", config=payload).cholesky
     factor = np.asarray(base_cholesky, dtype=np.float64)
-    if factor.shape != (_OBSERVATION_DIMENSION, _OBSERVATION_DIMENSION) or not np.array_equal(
-        factor, registered_factor
-    ):
-        raise ValueError("base_cholesky must exactly equal the registered base-scenario factor")
+    if not _cholesky_matches(factor, registered_factor):
+        raise ValueError("base_cholesky must match the registered base-scenario factor")
     theta_array, x_array = _training_tensors(construction_theta, construction_x)
     state = _estimator_state(estimator)
 
@@ -457,6 +475,7 @@ def save_seven_d_posterior(
             "source_observation_snapshot_sha256": source_digest,
             "dataset_manifest_sha256": _sha256_bytes(dataset_bytes),
             "network_recipe": payload["network_recipe"],
+            "effective_network_recipe": effective_recipe,
             "construction": {
                 "theta_shape": list(theta_array.shape),
                 "x_shape": list(x_array.shape),
@@ -566,11 +585,12 @@ def load_seven_d_posterior(
     from calibration.joule_mj1_7d_training import (
         build_trained_network_builder,
         build_working_error_model,
+        resolve_trained_network_recipe,
     )
 
     registered_factor = build_working_error_model("base", config=runtime_config).cholesky
     factor = np.load(directory / "base_cholesky.npy", allow_pickle=False)
-    if factor.dtype != np.dtype(np.float64) or not np.array_equal(factor, registered_factor):
+    if factor.dtype != np.dtype(np.float64) or not _cholesky_matches(factor, registered_factor):
         raise ValueError("posterior artifact base factor differs from the registered base scenario")
     theta = np.load(directory / "construction_theta.npy", allow_pickle=False)
     condition = np.load(directory / "construction_x.npy", allow_pickle=False)
@@ -585,6 +605,15 @@ def load_seven_d_posterior(
     trainer_metadata = metadata.get("trainer_metadata")
     if trainer_metadata is not None and not isinstance(trainer_metadata, Mapping):
         raise ValueError("posterior artifact trainer metadata must be a mapping")
+    effective_recipe = resolve_trained_network_recipe(
+        saved_config,
+        trainer_metadata=trainer_metadata if isinstance(trainer_metadata, Mapping) else None,
+    )
+    recorded_effective = metadata.get("effective_network_recipe")
+    if recorded_effective is not None and recorded_effective != effective_recipe:
+        raise ValueError(
+            "posterior artifact effective network recipe differs from the saved config"
+        )
     builder = build_trained_network_builder(
         saved_config,
         trainer_metadata=trainer_metadata if isinstance(trainer_metadata, Mapping) else None,

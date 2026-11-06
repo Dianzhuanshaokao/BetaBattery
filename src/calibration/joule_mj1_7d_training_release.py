@@ -192,6 +192,14 @@ def evaluate_training_release(record: Mapping[str, Any]) -> dict[str, Any]:
     """Apply the precheck and the selected-epoch validation-gap cap."""
     precheck = release_precheck(record)
     reasons = list(precheck["reasons"])
+    if record.get("early_stopping_enabled") is True:
+        selected_epoch = record.get("selected_epoch")
+        if (
+            isinstance(selected_epoch, bool)
+            or not isinstance(selected_epoch, (int, np.integer))
+            or int(selected_epoch) < 2
+        ):
+            reasons.append("validation_improvement")
     train_nll = record.get("selected_train_nll")
     validation_nll = record.get("selected_validation_nll")
     gap = None
@@ -222,6 +230,7 @@ def release_record_from_payload(
     manifest: Mapping[str, Any] | None = None,
     selected_train_nll: float | None = None,
     selected_validation_nll: float | None = None,
+    selected_epoch: int | None = None,
 ) -> dict[str, Any]:
     """Build the gate record from the trainer contract and one loaded manifest."""
     hyper = payload.get("training_hyperparameters")
@@ -269,6 +278,7 @@ def release_record_from_payload(
         "embedding_num_hiddens": embedding_hiddens,
         "selected_train_nll": selected_train_nll,
         "selected_validation_nll": selected_validation_nll,
+        "selected_epoch": selected_epoch,
     }
 
 

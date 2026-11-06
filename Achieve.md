@@ -666,3 +666,24 @@ M153–199独立47M续接已获用户明确批准（2026-10-22），authorizatio
 该批收尾的JSON/实现与参考SHA、228个本地Markdown文件目标及diff-check通过，既有数值执行源码/输入未改；测试与2980B报告作为活跃回归/证据保留，没有待清理临时文件或额外数值预算。
 
 当前阻塞只读复核确认：工作区在复核前干净，38945为COMPLETED/0:0、47次已耗尽，squeue无本人活跃作业；名义RPT方法提案的开发/数值/训练批准仍false。该方法确认门已连续三轮未解除，独立参数回归已交付，剩余主线不能在未确认准备协议假设下推进；进入等待方法确认的blocked处理，不宣称完整7D闭环完成。没有新测试、仿真、目录或临时产物。
+
+## 2026-11-05 cell 1 7D 候选前向批次 40519/40542/40543
+
+本轮只补登记，不新增求解、测试或预算。新增[批次索引](results/joule_mj1_7d_candidate_campaign/README.md)，并把入口挂到[7D 来源审计索引](results/degradation_priors/README.md)。合同仍为 `configs/joule_mj1_7d_candidate_campaign.json`（`execution_approved=false`、`authorization=null`）；实际批准保存在仓库外本机路径 `/home/zxsun/betabattery_run_configs/`，经 `CAMPAIGN_CONFIG` 传入。
+
+- **40519**（pilot，candidate 8）：2026-11-04 14:37:42 提交，FAILED/1:07/c10。RPT100 全部 20 批接受后，持久化回调抛 `ContractError: unsupported accepted-step callback kind: 'rpt_complete'`；`b1185d8`（PR #22）补齐回调，原失败与 179 MiB 产物保留，不重跑。
+- **40542**（pilot，candidate 8）：2026-11-05 02:12:03 提交，COMPLETED/33:31/c11，500 圈全轨迹完成。
+- **40543**（正式阵列 `--array=8-47`）：2026-11-05 03:32:26 提交，03:32–06:08，**28 COMPLETED / 12 FAILED**。失败候选为 14/17/19/21/23/27/29/30/40/43/44/47，其中 8 个停止于日常 M 循环 `CC2`（0.5C→4.2 V）、4 个停止于 RPT 准备步（`rpt200_0p1c_soc_10_rest2`、`rpt200_0p1c_soc_12_charge_to_reference_voltage`、`rpt200_0p1c_full_discharge_cc_00`、`rpt400_0p5c_soc_11_rest1`），消息为 `IDA_ERR_FAIL`/`IDA_CONV_FAIL`。按 `one_attempt_no_refill` 记终态，不补抽、不回填轨迹。
+- 全部候选 `summary.json` 保持 `source_matched=false`、`parameter_truth_available=false`、`verdict_emitted=false`、`likelihood_defined=false`、`scientific_acceptance=false`。28 条完成轨迹是 7D 先验下的前向实现，不是参数真值、模型适用性或可辨识性证据，也不进入 7D posterior 或训练。
+- 本批**缺少**此前 7D 作业惯例的 `submission.json`/逐运行源码 SHA 清单；索引据作业时间与合入时间给出可核实的代码基线范围，并明确标注该 provenance 缺口。
+- 产物 40519 179 MiB、40542 5.2 GiB、40543 185 GiB，全部本机保留不入 Git；本轮只将索引纳入版本管理候选，未做清理，预算保持关闭。
+
+## 2026-11-06 7D 辨识与后验仿真对比闭环（路线 A）
+
+用户选择路线 A 并授权完成闭环。新增固定 **19 维线性物理摘要**（4 容量检查点 + 3 衰减斜率 + 4 RPT 容量 + 3 个 0.5C 脉冲均值 + 3 个 SOC 跨度 + 2 个 0.1C 脉冲均值，算子 SHA `45b1aea6…`）、逐维 GP 代理（constant×Matern2.5+white）与有界 Metropolis 采样器；`build_source_difference_488()` 从冻结 cell-1 快照生成 source-side 488D，避免用模型预测构造观测。GP 在 42 训练 / 8 验证候选上的验证 RMSE/基线为 **0.441**。
+
+- **辨识 40697**：CPUcompute/c7，COMPLETED/1:05；20,000 步、burn-in 5,000、thin 5，接受率 0.103，保留 2,560 样本。后验均值（log10）：D_SEI −18.190±0.064、Ω_SEI −4.416±0.040、k_dead −6.813±0.369、k_plating −9.609±0.385、LAM_PE −13.591±2.217、LAM_NE −11.505±2.074、k_cr −23.725±0.579。相对先验仅 SEI 两维明显收窄（sd 比 0.10/0.32），dead-Li/plating/LAM 两维基本先验主导。
+- **后验前向 40698**：3 个描述性 draw（均值、LAM_PE q10/q90 最近样本行），c7/4CPU；401/402 完成（53:29/53:48），均值 draw 400 在 M 循环报 `stopped_at_m_cycle_failure`。**后验均值不是可行 P2D 仿真点**。
+- **对比 40705**（首次 40701 因脚本对部分完成返回 1 被记为 FAILED，已修正）：19 维残差以 working-error 尺度计，RPT400/500 容量 **−2.15σ/−2.73σ**、0.5C 脉冲均值 RPT200 −1.76σ、连续容量 500 圈 −1.04σ，其余 |z|<1.5。闭环成立，但当前模型低估 RPT 容量衰减；只有 2 个完成 draw，“观测落在三点范围外”不等于 coverage 失败。
+- 同时修复：`resolve_trained_network_recipe()` 拒绝非法候选数；工件写 `effective_network_recipe`；Cholesky 比较改 `1e-12` 容差；释放门拒绝 `selected_epoch=1`。相关测试 79 项通过。
+- 全部产物保持 `source_matched=false`、`parameter_truth_available=false`、`verdict_emitted=false`、`scientific_acceptance=false`；无 SBC/P2D 验收。索引见 [辨识](results/joule_mj1_7d_identification/40697/README.md) 与 [后验前向](results/joule_mj1_7d_posterior_forward/40697/README.md)。12 个失败 draw 的仿真阶梯仍待实现（issue #28）。

@@ -63,8 +63,17 @@ def _passing_record():
         "embedding_num_hiddens": 32,
         "selected_train_nll": 1.0,
         "selected_validation_nll": 4.0,
+        "selected_epoch": 5,
     })
     return record
+
+
+def test_epoch_one_selection_fails_the_release_gate():
+    record = _passing_record()
+    record["selected_epoch"] = 1
+    report = evaluate_training_release(record)
+    assert report["training_release_allowed"] is False
+    assert "validation_improvement" in report["reasons"]
 
 
 def test_40511_base_pilot_fails_the_release_gate_for_size_stopping_and_gap():

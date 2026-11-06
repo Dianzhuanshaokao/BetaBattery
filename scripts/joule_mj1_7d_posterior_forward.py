@@ -1,0 +1,78 @@
+"""Run one selected posterior draw through the registered fresh-phi forward."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import sys
+
+import numpy as np
+
+from scripts.joule_mj1_7d_campaign import run_forward_draw
+from scripts.joule_mj1_7d_select_posterior_draws import AUTHORIZATION_REF
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--selection", type=Path, required=True)
+    parser.add_argument("--task-id", type=int, choices=(0, 1, 2), required=True)
+    parser.add_argument("--output-root", type=Path, required=True)
+    parser.add_argument(
+        "--simulation-config", type=Path, default=Path("configs/joule_mj1_7d_simulation.json")
+    )
+    args = parser.parse_args(argv)
+    selection = json.loads(args.selection.read_text(encoding="utf-8"))
+    if selection.get("authorization_ref") != AUTHORIZATION_REF:
+        raise PermissionError("posterior forward requires the closed-loop authorization")
+    if selection.get("selection_method") != "mean+quantiles_argmax_marginal_variance":
+        raise PermissionError("posterior draw selection method is not the registered one")
+    samples_path = Path(selection["samples_path"])
+    if _sha256(samples_path) != selection["samples_sha256"]:
+        raise ValueError("posterior samples changed after selection")
+    samples = np.load(samples_path, allow_pickle=False)
+    draw = selection["draws"][args.task_id]
+    vector = np.asarray(draw["seven_d_log10"], dtype=np.float64)
+    if vector.shape != (7,) or not np.isfinite(vector).all():
+        raise ValueError("selected posterior vector is invalid")
+    if draw["selection"] == "posterior_mean":
+        if not np.array_equal(vector, samples.mean(axis=0)):
+            raise ValueError("posterior mean draw is not the exact sample mean")
+    elif not np.array_equal(vector, samples[int(draw["sample_row"])]):
+        raise ValueError("quantile draw does not match its posterior sample row")
+
+    output = args.output_root / "forward" / f"candidate_{draw['candidate_id']}"
+    forward = {
+        "candidate_id": int(draw["candidate_id"]),
+        "seven_d_log10": vector.tolist(),
+        "generator_fingerprint": draw["generator_fingerprint"],
+        "seed_sequence": draw["seed_sequence"],
+    }
+    print(json.dumps({
+        "event": "posterior_forward_selected",
+        "candidate_id": forward["candidate_id"],
+        "selection": draw["selection"],
+        "sample_row": draw["sample_row"],
+        "authorization_ref": AUTHORIZATION_REF,
+        "scientific_acceptance": False,
+    }), flush=True)
+    return run_forward_draw(
+        forward,
+        output_dir=output,
+        data_root=Path("data"),
+        results_root=Path("results"),
+        simulation_config=args.simulation_config,
+    )
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -315,6 +315,17 @@ def test_trained_network_builder_uses_capacity_schedule_widths(monkeypatch):
         training.build_trained_network_builder(config)
 
 
+def test_trained_network_builder_rejects_invalid_candidate_count_types():
+    config = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+    config["training_hyperparameters"] = dict(config["training_hyperparameters"])
+    config["training_hyperparameters"]["use_capacity_schedule"] = True
+    config["dataset_policy"] = dict(config["dataset_policy"])
+    config["dataset_policy"]["train_candidate_ids"] = list(range(32))
+    for bad in (True, 7.5, "32"):
+        with pytest.raises(TypeError, match="n_train_candidates"):
+            training.build_trained_network_builder(config, n_train_candidates=bad)
+
+
 def test_network_builder_rejects_unapproved_recipe_before_generic_builder(monkeypatch):
     config = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
     config["network_recipe"]["approved"] = False

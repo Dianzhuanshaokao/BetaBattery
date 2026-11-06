@@ -476,6 +476,50 @@ def _recorded_capacity_train_ids(payload: Mapping, trainer_metadata: Mapping | N
     return config_ids if config_ids is not None else meta_ids
 
 
+def resolve_trained_network_recipe(
+    config: Mapping | None = None,
+    *,
+    n_train_candidates: int | None = None,
+    trainer_metadata: Mapping | None = None,
+) -> dict:
+    """Return the effective recipe ``train_posterior`` fitted.
+
+    The registered 128/5/128 recipe is returned unchanged unless
+    ``training_hyperparameters.use_capacity_schedule`` is true. In that case the
+    distinct training-candidate count comes from ``n_train_candidates`` or, when
+    omitted, from the saved training config / trainer metadata, and the width is
+    the registered capacity-scheduled recipe. An explicit non-integer count is
+    rejected instead of being replaced by the recorded count.
+    """
+    payload = _read_config(config)
+    hyper = payload.get("training_hyperparameters")
+    recipe = payload.get("network_recipe")
+    if not isinstance(recipe, Mapping):
+        raise ValueError("training payload is missing the network recipe")
+    if not isinstance(hyper, Mapping) or hyper.get("use_capacity_schedule") is not True:
+        return dict(recipe)
+    recorded_ids = _recorded_capacity_train_ids(payload, trainer_metadata)
+    if n_train_candidates is None:
+        if recorded_ids is None:
+            raise ValueError("use_capacity_schedule requires the distinct training-candidate count")
+        n_train_candidates = len(recorded_ids)
+    elif isinstance(n_train_candidates, bool) or not isinstance(n_train_candidates, int):
+        raise TypeError("n_train_candidates must be an integer or None")
+    elif n_train_candidates < 1:
+        raise ValueError("use_capacity_schedule requires the distinct training-candidate count")
+    elif recorded_ids is not None and len(recorded_ids) != n_train_candidates:
+        raise ValueError(
+            "capacity-schedule training-candidate count differs from the saved artifact"
+        )
+    scheduled = scheduled_network_recipe(recipe, n_train_candidates)
+    if scheduled.get("approved") is not True or _network_interface_mismatch(scheduled, (
+        scheduled["hidden_features"], scheduled["num_transforms"],
+        scheduled["embedding"]["num_hiddens"],
+    )):
+        raise ValueError("scheduled network recipe leaves the registered NSF interface")
+    return scheduled
+
+
 def build_trained_network_builder(
     config: Mapping | None = None,
     *,
@@ -488,28 +532,16 @@ def build_trained_network_builder(
     ``training_hyperparameters.use_capacity_schedule`` is true, widths come from
     ``scheduled_network_recipe`` and the saved distinct training-candidate count.
     Counts below 128 rebuild hidden/transforms/embedding 32/3/32. The top-level
-    recipe is not rewritten.
+    recipe is not rewritten; callers that persist artifacts write
+    ``resolve_trained_network_recipe`` separately.
     """
     payload = _read_config(config)
     hyper = payload.get("training_hyperparameters")
     if not isinstance(hyper, Mapping) or hyper.get("use_capacity_schedule") is not True:
         return build_network_builder(payload)
-    recorded_ids = _recorded_capacity_train_ids(payload, trainer_metadata)
-    if isinstance(n_train_candidates, bool) or not isinstance(n_train_candidates, int):
-        if recorded_ids is None:
-            raise ValueError("use_capacity_schedule requires the distinct training-candidate count")
-        n_train_candidates = len(recorded_ids)
-    elif n_train_candidates < 1:
-        raise ValueError("use_capacity_schedule requires the distinct training-candidate count")
-    elif recorded_ids is not None and len(recorded_ids) != n_train_candidates:
-        raise ValueError(
-            "capacity-schedule training-candidate count differs from the saved artifact"
-        )
-    recipe = scheduled_network_recipe(payload["network_recipe"], n_train_candidates)
-    if recipe.get("approved") is not True or _network_interface_mismatch(recipe, (
-        recipe["hidden_features"], recipe["num_transforms"], recipe["embedding"]["num_hiddens"],
-    )):
-        raise ValueError("scheduled network recipe leaves the registered NSF interface")
+    recipe = resolve_trained_network_recipe(
+        payload, n_train_candidates=n_train_candidates, trainer_metadata=trainer_metadata
+    )
     return _builder_from_recipe(recipe)
 
 
@@ -1348,6 +1380,7 @@ def train_posterior(dataset_root, output_dir, *, config=None, on_epoch=None) -> 
                         "selected_external_validation_nll",
                         trainer_metadata["external_validation_nll"],
                     ),
+                    selected_epoch=trainer_metadata.get("selected_epoch"),
                 )
                 scenario_reports.append({
                     "scenario": scenario_name,

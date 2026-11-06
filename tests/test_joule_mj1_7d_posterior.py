@@ -485,6 +485,9 @@ def test_capacity_scheduled_reduced_nsf_loads_against_saved_full_recipe(tmp_path
     assert metadata["network_recipe"]["hidden_features"] == 128
     assert metadata["network_recipe"]["num_transforms"] == 5
     assert metadata["network_recipe"]["embedding"]["num_hiddens"] == 128
+    assert metadata["effective_network_recipe"]["hidden_features"] == 32
+    assert metadata["effective_network_recipe"]["num_transforms"] == 3
+    assert metadata["effective_network_recipe"]["embedding"]["num_hiddens"] == 32
     assert saved_config["training_hyperparameters"]["use_capacity_schedule"] is True
     assert saved_config["dataset_policy"]["train_candidate_ids"] == train_ids
     assert saved_config["network_recipe"]["hidden_features"] == 128
@@ -506,3 +509,15 @@ def test_capacity_scheduled_reduced_nsf_loads_against_saved_full_recipe(tmp_path
     (output / "metadata.json").write_text(json.dumps(metadata), encoding="utf-8")
     with pytest.raises(ValueError, match="capacity-schedule"):
         load_seven_d_posterior(output, config=config, device="cpu")
+
+
+def test_cholesky_comparison_accepts_one_ulp_but_not_a_material_difference():
+    from calibration.joule_mj1_7d_posterior import _cholesky_matches
+
+    factor = np.eye(4, dtype=np.float64)
+    one_ulp = factor.copy()
+    one_ulp[0, 0] = np.nextafter(1.0, 2.0)
+    material = factor.copy()
+    material[0, 0] = 1.0 + 1e-6
+    assert _cholesky_matches(one_ulp, factor) is True
+    assert _cholesky_matches(material, factor) is False

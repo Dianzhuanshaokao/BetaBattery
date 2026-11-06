@@ -705,3 +705,31 @@ GPT-6-Luna-Max独立只读语义审阅已完成并结束：0.33→0.9放宽主�
 未来只提议原39065接受态→batch1一次/最多4步、0整场RPT/0M，39149/39150作历史参照而不重跑，不从失败末行启动；保留11D/7D/隐态/prior/网格/全部原门。实际10输入SHA、36参考options及唯一1键派生差异核查通过；当前未批准CLI退出1无输出。无新模型/solver构造、积分或Slurm；新增目录仅README，约4KB合同及索引保留，临时门核查目录自动删除。方法批准依据根§7单独询问，不把已批准静态审计扩大为solver变更或新预算。
 
 提案收尾核查325个本地Markdown文件目标及diff-check通过；新增合同3787字节、结果README3180字节保留。未改Python，不重复历史回归；无大数组/原生态复制或范围外清理，子代理已完成。
+
+## 当前任务：补全 7D 辨识与后验仿真对比闭环
+
+### 目标与范围
+
+按用户 2026-11-06 选择完成 7D 参数辨识与后验前向对比闭环：488D 观测降为固定 19 维物理摘要，GP 代理 + 有界 MCMC 反演真实 cell 1；选取后验均值/q10/q90 三个描述性 draw 做 P2D 前向，与真实 source 摘要对比。不新增 RPT，不改变注册 7D prior，不把曲线重合度当作参数真值或科学验收。
+
+### 已完成
+
+1. **训练/反演路线 A**：`joule_mj1_7d_summary.py`（19 维固定线性算子）、`joule_mj1_7d_gp.py`（逐维 GP + Metropolis）、`scripts/joule_mj1_7d_identify.py` 与 `configs/joule_mj1_7d_identification.json`；42/8 候选上 GP 验证 RMSE/基线 0.44。
+2. **真实观测摘要**：`build_source_difference_488()` 从冻结 cell-1 快照生成 source-side 488D，19 维摘要全部有效。
+3. **辨识运行 40697**：COMPLETED，2,560 样本；后验见 `results/joule_mj1_7d_identification/40697/README.md`。
+4. **代码缺陷修复**：非法 `n_train_candidates`、`effective_network_recipe`、Cholesky 容差、epoch-1 释放门。
+
+### 已完成（闭环）
+
+- 后验前向阵列 40698：2/3 draw 完成（401/402），均值 draw 400 在 M 循环数值失败。
+- 对比 40705：RPT400/500 容量残差 −2.15σ/−2.73σ，0.5C 脉冲均值 RPT200 −1.76σ，其余 |z|<1.5；闭环成立，模型低估 RPT 容量衰减。
+- 结果索引：`results/joule_mj1_7d_identification/40697/README.md`、`results/joule_mj1_7d_posterior_forward/40697/README.md`。
+
+### 待办
+
+- 12 个失败 draw 的仿真诊断已在 issue #28 登记授权，尚未实现数值阶梯。
+- 150–300 个成功候选的补充预算尚未提交。
+
+### 边界
+
+`parameter_truth_available=false`、`verdict_emitted=false`、`scientific_acceptance=false`；三 draw 只是描述性范围，不是 posterior coverage。
