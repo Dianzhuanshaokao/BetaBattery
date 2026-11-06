@@ -30,11 +30,9 @@
 | `joule_mj1_7d_simulation_comparison/` | 11D+7D vs 真实 cell 1 图表与读图说明 | 描述性 | [README](joule_mj1_7d_simulation_comparison/README.md) |
 | `joule_mj1_7d_forward_residual/` | Cursor t72 的 40671 后验前向残差（16 GB） | 描述性；基于 epoch-1 后验，不进入本索引结论 | 本机 |
 | `joule_mj1_7d_log_governor_smoke/` | 日志限流 smoke | 已完成 | — |
-| `diagnostics/cand14_cc2_repro/` | candidate 14 CC2 复现脚本 | 一次性诊断，无运行产物 | — |
 | `degradation_calibration/` | VITO 时代 aging exposure 结果 | legacy | — |
 | `joule_mj1/` | 早期 Joule 来源审计 | legacy | — |
 | `sbi_lg_mj1/`、`vito_mj1/` | 旧 SBI/VITO 结果 | legacy | — |
-| `all_pybamm_ocps.txt`、`marquis_ocp_inspection.txt`、`okane_ocp_inspection.txt` | OCP 检查文本 | 参考资料 | — |
 
 ## 已知边界
 
@@ -45,4 +43,6 @@
 
 ## 清理记录
 
-- 2026-11-06：删除空目录 `results/joule_mj1_7d_campaign/`（无文件、无消费者）。其余目录未删除、未移动；`results/joule_mj1_7d_forward_residual/` 属于并行 Cursor 会话，保留原状。
+- 2026-11-06：删除空目录 `results/joule_mj1_7d_campaign/`（无文件、无消费者）。
+- 2026-11-06：把未引用的 `all_pybamm_ocps.txt`、`marquis_ocp_inspection.txt`、`okane_inspection.txt` 和一次性诊断目录 `diagnostics/cand14_cc2_repro/` 移出 results，归档到 `scratch/results_cleanup_20261106/`（原路径与恢复方式见其 `origin.json`）；删除 Python 缓存、空目录 `diagnostics/`、`sbi_lg_mj1/milestones/`、`degradation_priors/li2025_zenodo_inputs/`。
+- 未动：`joule_mj1_7d_forward_residual/`（并行 Cursor 会话）、`joule_mj1_7d_candidate_campaign/40519/`（修复前 pilot 证据）、40645/40671 工件（#25 证据）、`degradation_priors/.../native_build/`（保留构建证据）。
