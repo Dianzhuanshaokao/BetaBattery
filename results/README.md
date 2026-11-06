@@ -23,8 +23,8 @@
 | `joule_mj1_7d_candidate_campaign/` | 40519/40542/40543/40614 先验候选前向与失败清单 | 已登记，预算关闭 | [README](joule_mj1_7d_candidate_campaign/README.md) |
 | `joule_mj1_7d_training_source/` | 40645 之前从 40543/40614 抽取的候选源 | 中间产物 | 见目录内 manifest |
 | `joule_mj1_7d_frozen_dataset/` | split A 冻结的 50 个完成候选 | 中间产物 | [split README](joule_mj1_7d_frozen_dataset/40543_40614_splitA/README.md) |
-| `joule_mj1_7d_training/` | 40645 训练工件（epoch 1 权重） | **不可用于科学结论**（#25） | 见 `40543_40614_splitA_t54/` |
-| `joule_mj1_7d_posterior_sample/` | 40671 从 epoch-1 工件抽样的 1000 样本 | **不可用于科学结论**（#25） | 见 `40645_base_t65/` |
+| `joule_mj1_7d_training/` | 40645 训练工件（epoch 1 权重） | **不可用于科学结论**（#25） | [README](joule_mj1_7d_training/40543_40614_splitA_t54/README.md) |
+| `joule_mj1_7d_posterior_sample/` | 40671 从 epoch-1 工件抽样的 1000 样本 | **不可用于科学结论**（#25） | [README](joule_mj1_7d_posterior_sample/40645_base_t65/README.md) |
 | `joule_mj1_7d_identification/` | 40697 真实 cell-1 GP/MCMC 反演 | experimental | [README](joule_mj1_7d_identification/40697/README.md) |
 | `joule_mj1_7d_posterior_forward/` | 40698 后验 P2D 前向 + 40705 对比 | experimental | [README](joule_mj1_7d_posterior_forward/40697/README.md) |
 | `joule_mj1_7d_simulation_comparison/` | 11D+7D vs 真实 cell 1 图表与读图说明 | 描述性 | [README](joule_mj1_7d_simulation_comparison/README.md) |
