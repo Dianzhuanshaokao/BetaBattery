@@ -1,0 +1,14 @@
+{
+  "purpose": "joule_mj1_7d_observation_series_resistance",
+  "series_resistance_ohm": 0.01285,
+  "estimator": "median(source - model) across RPT100-400, 0.1C/0.5C, 17 SOC, two completed posterior draws",
+  "sample_count": 238,
+  "p10_ohm": 0.01149,
+  "p90_ohm": 0.01393,
+  "max_abs_residual_ohm": 0.00234,
+  "source_matched": false,
+  "parameter_truth_available": false,
+  "verdict_emitted": false,
+  "scientific_acceptance": false,
+  "note": "Observation-level contact/tab series resistance. It cancels exactly in target-reference differences, so it does not enter the 19D summary likelihood and is not a DFN parameter or a 7D posterior dimension."
+}

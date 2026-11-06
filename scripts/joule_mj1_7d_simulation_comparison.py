@@ -19,6 +19,7 @@ from matplotlib.patches import Patch
 import numpy as np
 
 from calibration.joule_mj1_7d_observation import build_cell_1_7d_difference_observation
+from calibration.joule_mj1_7d_series_resistance import apply_series_resistance, load_series_resistance
 from degradation.joule_mj1_ageing_observation import (
     load_cell_1_7d_candidate_observations,
     load_cell_1_rpt_reference_voltages,
@@ -232,19 +233,33 @@ def plot_pulse(data: dict, output: Path) -> None:
     fig, axes = plt.subplots(1, 3, figsize=(11, 3.4), sharey=True)
     for axis, cycle in zip(axes, PULSE_CYCLES):
         row = int(np.flatnonzero(real_cycles == cycle)[0])
-        curves = [item["pulse"][PULSE_CYCLES.index(cycle), 1, :] for item in data["prior"]]
+        curves = [
+            apply_series_resistance(item["pulse"][PULSE_CYCLES.index(cycle), 1, :])
+            for item in data["prior"]
+        ]
         low, high = _band(curves)
         axis.fill_between(soc, low, high, color=PRIOR_FILL, alpha=0.65, linewidth=0)
         axis.plot(soc, np.nanmedian(curves, axis=0), color=PRIOR_LINE, linewidth=1.0, linestyle="--")
         axis.plot(soc, real[row, 1, :], color=REAL, linewidth=2.0, marker="o", markersize=4, label="real cell 1")
         for index, (color, item) in enumerate(zip(POSTERIOR, data["posterior"])):
-            axis.plot(soc, item["pulse"][PULSE_CYCLES.index(cycle), 1, :], color=color, linewidth=1.8, linestyle="-" if index == 0 else "--", label=item["label"])
+            axis.plot(
+                soc,
+                apply_series_resistance(item["pulse"][PULSE_CYCLES.index(cycle), 1, :]),
+                color=color,
+                linewidth=1.8,
+                linestyle="-" if index == 0 else "--",
+                label=item["label"],
+            )
         axis.set_title(f"RPT{cycle} 0.5C pulse")
         axis.set_xlabel("nominal SOC (%)")
         axis.grid(axis="y", alpha=0.6)
     axes[0].set_ylabel("pulse resistance (ohm)")
     axes[0].legend(loc="center left")
-    fig.suptitle("Pulse resistance vs SOC: real cell vs 11D+7D simulations", y=1.02)
+    series = load_series_resistance()["series_resistance_ohm"] * 1000.0
+    fig.suptitle(
+        f"Pulse resistance vs SOC: real cell vs 11D+7D simulations (+{series:.2f} mOhm model series term)",
+        y=1.02,
+    )
     fig.tight_layout()
     fig.savefig(output, dpi=180, bbox_inches="tight")
     plt.close(fig)
