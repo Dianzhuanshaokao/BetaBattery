@@ -5,6 +5,8 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+
+from project_paths import data_root as _data_root, results_root as _results_root
 import sys
 import traceback
 from typing import Any, Mapping
@@ -148,8 +150,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--scope", choices=("pilot", "formal"), required=True)
     parser.add_argument("--candidate-id", type=int)
     parser.add_argument("--execute", action="store_true")
-    parser.add_argument("--data-root", type=Path)
-    parser.add_argument("--results-root", type=Path)
+    parser.add_argument("--data-root", type=Path, default=_data_root())
+    parser.add_argument("--results-root", type=Path, default=_results_root())
     parser.add_argument("--simulation-config", type=Path, default=Path("configs/joule_mj1_7d_simulation.json"))
     args = parser.parse_args(argv)
     contract = json.loads(args.config.read_text(encoding="utf-8"))

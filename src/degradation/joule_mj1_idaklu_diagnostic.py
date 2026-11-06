@@ -532,34 +532,6 @@ def _snapshot(frame: Any, pybamm: Any, frames: int) -> dict[str, Any]:
         "raw_solution": {"flag": flag, **fields},
         "model": model_info,
     }
-    # Only the isolated observer build exposes this field. Installed production
-    # wheels and their historical failure summaries retain the existing shape.
-    try:
-        native = getattr(raw, "error_test_snapshot", None)
-        if native is not None:
-            from .joule_mj1_idas_error_test import summarize_idas_error_test
-
-            result["native_error_test"] = summarize_idas_error_test(
-                native, model_info, solution_flag=flag.get("value")
-            )
-    except Exception as error:
-        result["native_error_test"] = {
-            "status": "unavailable", "reason": "snapshot_access_failed", "error": _error(error)
-        }
-    trial_path = os.environ.get("BETABATTERY_IDAS_ERROR_TRIAL_PATH")
-    if trial_path:
-        # This function is reached only from the original SolverError frame.
-        # The reader pairs the file with this same-call native error snapshot.
-        try:
-            from .joule_mj1_idas_error_test import read_idas_corrected_trial
-
-            result["native_corrected_trial"] = read_idas_corrected_trial(trial_path, result)
-        except Exception as error:
-            result["native_corrected_trial"] = {
-                "status": "unavailable", "reason": "trial_observer_read_failed",
-                "error": _error(error), "physical_acceptance_checked": False,
-                "failed_Newton_state_claimed": False,
-            }
     return result
 
 

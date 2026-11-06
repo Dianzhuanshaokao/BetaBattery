@@ -5,6 +5,8 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+
+from project_paths import data_root as _data_root, results_root as _results_root
 import sys
 
 import numpy as np
@@ -36,8 +38,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--posterior-dir", type=Path)
     parser.add_argument("--observation", type=Path)
     parser.add_argument("--training-config", type=Path, default=Path("configs/joule_mj1_7d_training.json"))
-    parser.add_argument("--data-root", type=Path)
-    parser.add_argument("--results-root", type=Path)
+    parser.add_argument("--data-root", type=Path, default=_data_root())
+    parser.add_argument("--results-root", type=Path, default=_results_root())
     args = parser.parse_args(argv)
     contract = json.loads(args.config.read_text(encoding="utf-8"))
     if args.stage == "plan" and not args.execute:

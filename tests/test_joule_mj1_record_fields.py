@@ -39,4 +39,5 @@ def test_live_record_checks_no_longer_call_get_on_boundary_update():
     assert 'boundary_update", {}).get' not in simulate
     assert 'dryout_observables", {}).get' not in simulate
     assert 'boundary_update", {}).get' not in comparison
-    assert simulate.count('nested_flag(record, "boundary_update", "accepted")') == 3
+    assert simulate.count('nested_flag(record, "boundary_update", "accepted")') == 0
+    assert comparison.count('nested_flag(record, "boundary_update", "accepted")') == 1

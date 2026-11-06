@@ -6,6 +6,8 @@ import argparse
 import json
 from pathlib import Path
 
+from project_paths import data_root as _data_root
+
 import numpy as np
 
 from calibration.joule_mj1_7d_observation import (
@@ -46,9 +48,10 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--forward-root", type=Path, required=True)
     parser.add_argument("--selection", type=Path, required=True)
+    parser.add_argument("--data-root", type=Path, default=_data_root())
     parser.add_argument(
         "--observations", type=Path,
-        default=Path("data/LG_MJ1/observations/cell_1_ageing_observations.json"),
+        default=_data_root() / "LG_MJ1/observations/cell_1_ageing_observations.json",
     )
     parser.add_argument(
         "--observation-config", type=Path,

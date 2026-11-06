@@ -1,5 +1,9 @@
 # configs/ 配置合同目录
 
+## 2026-11-06 退役
+
+删除 `joule_mj1_7d_failure_equations.json`、`joule_mj1_7d_ocp_expression.json`、`joule_mj1_7d_rpt_diagnostic.json`、`joule_mj1_7d_rpt_failure_context.json`、`joule_mj1_7d_rpt_idaklu_failure_context.json`、`joule_mj1_7d_rpt_solver_comparison.json`、`joule_mj1_7d_expression_precision.json`、`joule_mj1_7d_rpt_nonlinear_probe.json`、`joule_mj1_7d_native_error_test.json`、`joule_mj1_7d_rpt_pilot.json`、`joule_mj1_7d_rpt_ocp_probe.json`、`joule_mj1_7d_returned_residual.json`；`joule_mj1_7d_simulation.json` 删除 `rpt_batch_diagnostic`、`candidate_trajectory_verification`、`ic_step_context` 三块。历史结果与索引保留。
+
 `joule_mj1_7d_rpt_diagnostic.json`是已获用户明确批准一次执行的独立单批合同：SHA绑定39065接受的batch0原生状态/终态summary/运行manifest，只推进batch1一次、最多4个计划步骤，0次整场RPT/0M，不重跑0.1C放电，不借旧预算。模型/prior/隐态/solver与库存门保持原定义；仅记录步骤callback及原时间校验抛错时的边界值，不修复时间，不重设NumPy随机状态。39146已终态失败且预算关闭：execution_approved=false并登记budget_consumed，实际仅1批/0整场RPT/0M；REST1捕获重复时间边界，后续两步未尝试、无接受状态。执行时批准合同由775521d保留，失败不重跑；原39065预算同样不可复用。
 
 `joule_mj1_7d_rpt_failure_context.json`为39146后已获用户明确批准一次执行的独立合同，复用同一单批CLI/Slurm，另绑39146终态summary/时间异常SHA与原39065接受态；最多1批4步、0整场RPT/0M，科学字段不变。只有原时间ValueError发生后读取注册调用帧的safe窗口和Solution拼接两侧有界元数据；不修时间或改solver。39147已由用户批准operator_stop并核实CANCELLED，execution_approved=false、budget_consumed已登记；原summary保持取消前快照，不能当作job仍存活或SolverError。执行时合同由d71ab03保留，原三个预算均不可复用；用户另批准IDAKLU方法/代码开发，不授权新求解。

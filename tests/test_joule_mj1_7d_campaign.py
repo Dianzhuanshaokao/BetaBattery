@@ -158,8 +158,8 @@ def test_campaign_persist_continues_after_rpt_complete_into_later_cycles(tmp_pat
 
     monkeypatch.setitem(
         sys.modules,
-        "scripts.joule_mj1_7d_rpt_pilot",
-        SimpleNamespace(_save_to_rpt200_acceptance=fake_writer),
+        "scripts.joule_mj1_7d_acceptance",
+        SimpleNamespace(save_to_rpt200_acceptance=fake_writer),
     )
     state = object()
     events = [
@@ -235,8 +235,8 @@ def test_campaign_persist_rejects_an_unknown_callback_kind(tmp_path, monkeypatch
 
     monkeypatch.setitem(
         sys.modules,
-        "scripts.joule_mj1_7d_rpt_pilot",
-        SimpleNamespace(_save_to_rpt200_acceptance=fake_writer),
+        "scripts.joule_mj1_7d_acceptance",
+        SimpleNamespace(save_to_rpt200_acceptance=fake_writer),
     )
 
     def simulator(**kwargs):

@@ -1,5 +1,9 @@
 # 退化与 P2D 模块规范（src/degradation/）
 
+## 2026-11-06 退役（native/IDAKLU 诊断链）
+
+已删除 degradation 侧 `joule_mj1_failure_equations.py`、`joule_mj1_ocp_expression.py`、`joule_mj1_idas_error_test.py`、`joule_mj1_idas_nonlinear_diagnostic.py`、`joule_mj1_time_diagnostic.py`、`joule_mj1_plating_projection.py` 及 patch/sha 文件。`joule_mj1_idaklu_diagnostic.py` 保留为主线 failure context，只移除 native reader 分支；Stage B-F/EOL 骨架不在本次范围。恢复：对退役提交的父提交执行 `git checkout <parent> -- <path>`。
+
 步骤观察与时间校验诊断状态experimental：forward的可选progress_callback区分forward圈号和PyBaMM日志圈号；进度事件发布同一日志映射得到的零基step_index、phase与step_spec，无法映射时三者保留None，不从猜测补造步骤身份；step-end不是命名事件/物理接受，原SolverError优先于observer故障。failure_step_diagnostic只使用可信callback活动步骤，不从缺失solution猜相位。`joule_mj1_time_diagnostic.py`限定PyBaMM26.4.3，只在原静态时间校验ValueError时生成有界、精确浮点诊断，退出恢复原descriptor，拒绝嵌套/并行；不排序、去重、改时间或solver。原ValueError后可额外扫描至多48层注册调用帧，捕获可用safe窗口标量/有界t_window与Solution.__add__两侧段数、dtype、首尾精确值及比较；缺失明确标识，不保留frame/native引用，正常积分路径不扫描。原safe循环配替身integrator及静态数组复现只证明可能的零进展路径，不证明39065/39146的实际dt或物理原因；真实诊断仍需独立预算。
 
 ## 1. 职责与实施边界

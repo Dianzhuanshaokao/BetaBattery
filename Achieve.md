@@ -688,3 +688,11 @@ M153–199独立47M续接已获用户明确批准（2026-10-22），authorizatio
 - 同时修复：`resolve_trained_network_recipe()` 拒绝非法候选数；工件写 `effective_network_recipe`；Cholesky 比较改 `1e-12` 容差；释放门拒绝 `selected_epoch=1`。相关测试 79 项通过。
 - 新增[可视化索引](results/joule_mj1_7d_simulation_comparison/README.md)：容量/RPT容量、5次RPT Q–V、ΔV、脉冲电阻绝对值与差分、19维残差、后验边际。关键差异：绝对脉冲电阻在 RPT100–400/0.1C/0.5C/17SOC 上恒定低 12.85 mΩ（p10–p90 11.5–13.9，max 残差 2.34）；已用观察级串联合同 `configs/joule_mj1_7d_series_resistance.json` 校正，精确抵消于 target−reference 差分，不改 488D 摘要、冻结数据或 7D 后验；差分后模型 +1–3 mΩ vs 实测 0–0.6 mΩ；Q–V 平台残差约 ±50 mV。results 顶层索引见 `results/README.md`。
 - 全部产物保持 `source_matched=false`、`parameter_truth_available=false`、`verdict_emitted=false`、`scientific_acceptance=false`；无 SBC/P2D 验收。索引见 [辨识](results/joule_mj1_7d_identification/40697/README.md) 与 [后验前向](results/joule_mj1_7d_posterior_forward/40697/README.md)。12 个失败 draw 的仿真阶梯仍待实现（issue #28）。
+
+## 2026-11-06 中等档退役：native/IDAKLU 诊断链与路径规范
+
+用户选择中等档清理 `src/calibration` 与 `src/degradation`。删除退役模块：`joule_mj1_failure_equations.py`、`joule_mj1_ocp_expression.py`、`joule_mj1_idas_error_test.py`、`joule_mj1_idas_nonlinear_diagnostic.py`、`joule_mj1_time_diagnostic.py`、`joule_mj1_plating_projection.py` 及 patch/sha；删除 scripts `joule_mj1_7d_failure_equations.py`、`joule_mj1_native_error_test_build.py`、`joule_mj1_7d_rpt_diagnostic.py`、`joule_mj1_7d_continue.py`、`joule_mj1_7d_rpt_pilot.py`；删除对应 10 个测试、5 个 sbatch 与 12 个 configs；`configs/joule_mj1_7d_simulation.json` 删除 `rpt_batch_diagnostic`、`candidate_trajectory_verification`、`ic_step_context` 三块及 simulation CLI 的三个诊断模式。结果与索引保留为历史证据。
+
+保留并抽取：`src/calibration/joule_mj1_7d_solver_recipe.py` 承接 IDAKLU 36-option 工厂；`scripts/joule_mj1_7d_acceptance.py` 承接 accepted-step 持久化；`joule_mj1_idaklu_diagnostic.py` 保留为主线 failure context，移除 native reader 分支。Stage B-F/EOL 骨架未动。
+
+路径规范：新增 `src/project_paths.py`；主线 CLI 统一 `--data-root`/`--results-root`，默认 `BETABATTERY_DATA_DIR`/`BETABATTERY_RESULTS_DIR`，否则项目内 `data/`、`results/`；`/data/lab` 硬编码默认移除，改由 `BETABATTERY_LAB_SIMULATION_ROOT` 或 `--lab-root` 显式提供。恢复任意退役文件：对其父提交执行 `git checkout <parent> -- <path>`。

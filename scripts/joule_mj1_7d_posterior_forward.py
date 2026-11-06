@@ -10,6 +10,8 @@ import sys
 
 import numpy as np
 
+from project_paths import data_root as _data_root, results_root as _results_root
+
 from scripts.joule_mj1_7d_campaign import run_forward_draw
 from scripts.joule_mj1_7d_select_posterior_draws import AUTHORIZATION_REF
 
@@ -30,6 +32,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--simulation-config", type=Path, default=Path("configs/joule_mj1_7d_simulation.json")
     )
+    parser.add_argument("--data-root", type=Path, default=_data_root())
+    parser.add_argument("--results-root", type=Path, default=_results_root())
     args = parser.parse_args(argv)
     selection = json.loads(args.selection.read_text(encoding="utf-8"))
     if selection.get("authorization_ref") != AUTHORIZATION_REF:
@@ -68,8 +72,8 @@ def main(argv: list[str] | None = None) -> int:
     return run_forward_draw(
         forward,
         output_dir=output,
-        data_root=Path("data"),
-        results_root=Path("results"),
+        data_root=args.data_root,
+        results_root=args.results_root,
         simulation_config=args.simulation_config,
     )
 

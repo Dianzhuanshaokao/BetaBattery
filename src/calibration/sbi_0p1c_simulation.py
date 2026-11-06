@@ -9,6 +9,8 @@ import importlib.metadata
 import json
 import os
 from pathlib import Path
+
+from project_paths import lab_root as _lab_root
 import shutil
 import tempfile
 import time
@@ -136,7 +138,8 @@ def prepare_simulations(config_path, budget_path, output_root):
         free = _probe_storage(output, budget["resources"]["minimum_free_gib_before_freeze"])
         fallback = False
     except OSError as error:
-        if not output.resolve().is_relative_to(Path("/data/lab")):
+        lab = _lab_root()
+        if lab is None or not output.resolve().is_relative_to(lab):
             raise
         results = Path(os.getenv("BETABATTERY_RESULTS_DIR", ROOT / "results"))
         output = results / "SBI_0.1C/simulations" / output.name

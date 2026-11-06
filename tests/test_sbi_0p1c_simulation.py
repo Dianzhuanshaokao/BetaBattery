@@ -40,7 +40,7 @@ def test_prepare_freezes_joint_prior_source_hashes_and_disjoint_shards(frozen):
     assert manifest["shards"] == [[0, 4], [4, 8], [8, 12]]
     assert manifest["simulation_started"] is False
     assert manifest["sampling"]["solver_success_conditioned"] is False
-    assert "src/calibration/sbi_0p1c_dfn_pilot.py" in manifest["source_sha256"]
+    assert "src/calibration/sbi_0p1c_simulation.py" in manifest["source_sha256"]
     assert not list(frozen.rglob("*.result.json"))
 
 
@@ -213,6 +213,7 @@ def test_lab_probe_failure_falls_back_before_any_forward(tmp_path, monkeypatch):
         return original(directory, minimum)
     monkeypatch.setattr(module, "_probe_storage", probe)
     monkeypatch.setenv("BETABATTERY_RESULTS_DIR", str(tmp_path / "results"))
+    monkeypatch.setenv("BETABATTERY_LAB_SIMULATION_ROOT", "/data/lab")
     with pytest.warns(RuntimeWarning, match="fallback"):
         report = prepare_simulations(BASE, path, Path("/data/lab/simulation/BetaBattery/run_fixture"))
     assert report["storage"]["lab_fallback_used"] is True

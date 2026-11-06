@@ -733,3 +733,9 @@ GPT-6-Luna-Max独立只读语义审阅已完成并结束：0.33→0.9放宽主�
 ### 边界
 
 `parameter_truth_available=false`、`verdict_emitted=false`、`scientific_acceptance=false`；三 draw 只是描述性范围，不是 posterior coverage。
+
+## 当前任务：src 中等档清理与输入/输出路径规范（2026-11-06）
+
+按用户选择执行中等档：退役 native/IDAKLU 诊断链（6 个 degradation 模块、5 个 scripts、10 个 tests、5 个 sbatch、12 个 configs），并从 simulation CLI/合同中移除 `rpt_batch_diagnostic`、`candidate_trajectory_verification`、`ic_step_context` 三个诊断模式。保留主候选仿真、checkpoint、wetted domain、11D/7D 主链与 Stage B-F 骨架；抽取 `joule_mj1_7d_solver_recipe.py` 与 `scripts/joule_mj1_7d_acceptance.py` 承接共享功能。结果与历史索引不改写。
+
+路径规范：新增 `src/project_paths.py`；主线 CLI 统一 `--data-root`/`--results-root`，默认 `BETABATTERY_DATA_DIR`/`BETABATTERY_RESULTS_DIR`，否则项目内 `data/`、`results/`；移除 `/data/lab` 硬编码默认，lab 根改为 `BETABATTERY_LAB_SIMULATION_ROOT` 或 `--lab-root`。退役清单与恢复方式见 `Achieve.md` 与局部 AGENTS。

@@ -95,7 +95,7 @@ Joule 规范化 Q–V 输入的来源、编码逻辑和维护方式见 [`data/LG
 
 ## 环境与用法
 
-Python 依赖和 pytest 的导入路径配置在 [`pyproject.toml`](pyproject.toml)。项目命令从仓库根目录运行，并设置 `PYTHONPATH=src:.`；集群环境、模块、Slurm 资源和数据路径规则见 [AGENTS.md §7](AGENTS.md#7-开发路径与-hpc-执行)。高耗时 DFN 模拟和模型训练经 Slurm 执行，不在登录节点运行。
+输入/输出根统一为：CLI 的 `--data-root`/`--results-root` 默认读 `BETABATTERY_DATA_DIR`/`BETABATTERY_RESULTS_DIR`，否则项目内 `data/`、`results/`；可选 lab 根用 `BETABATTERY_LAB_SIMULATION_ROOT` 或 `--lab-root`，不再硬编码 `/data/lab`。Python 依赖和 pytest 的导入路径配置在 [`pyproject.toml`](pyproject.toml)。项目命令从仓库根目录运行，并设置 `PYTHONPATH=src:.`；集群环境、模块、Slurm 资源和数据路径规则见 [AGENTS.md §7](AGENTS.md#7-开发路径与-hpc-执行)。高耗时 DFN 模拟和模型训练经 Slurm 执行，不在登录节点运行。
 
 查看 SBI 命令入口：
 

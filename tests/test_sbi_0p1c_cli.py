@@ -26,7 +26,7 @@ def portable_checkout(tmp_path):
              "configs/sbi_0p1c_real_split.json",
              "configs/sbi_0p1c_simulation.json", "configs/sbi_0p1c_training.json",
              "configs/mj1_li2025_7d_informative_prior.json",
-             "src/degradation/initialization.py"]
+             "src/degradation/initialization.py", "src/project_paths.py"]
     paths += [f"src/calibration/sbi_0p1c_{name}.py" for name in
               ("intake", "observation", "preparation", "prior", "initial_state", "diagnostics", "region_exploration",
                "split", "dfn_pilot", "simulation", "dataset", "posterior", "training", "posterior_eval")]
@@ -63,11 +63,11 @@ def test_real_register_and_prepare_cli_run_without_scratch_or_old_model(portable
     result = cli(root, "prepare", *arguments)
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout)["encoded_count"] == 2
-    before = (output / "observations/manifest.json").read_bytes()
+    before = (data / "observations/manifest.json").read_bytes()
     result = cli(root, "prepare", *arguments)
     assert result.returncode != 0
     assert "refusing to overwrite" in result.stderr
-    assert (output / "observations/manifest.json").read_bytes() == before
+    assert (data / "observations/manifest.json").read_bytes() == before
 
 
 def test_cli_requires_explicit_extraction_path_and_does_not_use_historical_default(portable_checkout, sources):

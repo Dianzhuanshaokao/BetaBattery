@@ -14,6 +14,8 @@ import hashlib
 import json
 from pathlib import Path
 import shutil
+
+from project_paths import data_root as _data_root, results_root as _results_root
 import tempfile
 
 import numpy as np
@@ -97,14 +99,23 @@ def _gp_validation(model, theta, summary, rows) -> dict:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, required=True)
-    parser.add_argument("--frozen-dataset", type=Path, required=True)
-    source = parser.add_mutually_exclusive_group(required=True)
+    parser.add_argument(
+        "--frozen-dataset", type=Path,
+        default=_results_root() / "joule_mj1_7d_frozen_dataset/40543_40614_splitA",
+    )
+    parser.add_argument("--data-root", type=Path, default=_data_root())
+    parser.add_argument("--results-root", type=Path, default=_results_root())
+    source = parser.add_mutually_exclusive_group()
     source.add_argument("--observed-summary", type=Path)
     source.add_argument("--observations", type=Path)
     parser.add_argument("--observed-mask", type=Path)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--execute", action="store_true")
     args = parser.parse_args(argv)
+    if args.observed_summary is None and args.observations is None:
+        args.observations = (
+            args.data_root / "LG_MJ1/observations/cell_1_ageing_observations.json"
+        )
 
     contract = json.loads(args.config.read_text(encoding="utf-8"))
     if not args.execute:

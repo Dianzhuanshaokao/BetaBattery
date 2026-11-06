@@ -11,6 +11,8 @@ import argparse
 import json
 from pathlib import Path
 
+from project_paths import data_root as _data_root, results_root as _results_root
+
 import matplotlib
 
 matplotlib.use("Agg")
@@ -26,6 +28,8 @@ from degradation.joule_mj1_ageing_observation import (
 )
 
 ROOT = Path(__file__).resolve().parents[1]
+DATA_ROOT = _data_root()
+RESULTS_ROOT = _results_root()
 REAL = "#2a78d6"
 POSTERIOR = ("#eb6834", "#1baf7a")
 PRIOR_FILL = "#d9d8d2"
@@ -59,7 +63,7 @@ plt.rcParams.update({
 
 def _campaign_summary(candidate_id: int) -> Path:
     job = "40543" if candidate_id < 48 else "40614"
-    return ROOT / "results/joule_mj1_7d_candidate_campaign" / job / f"candidate_{candidate_id:02d}"
+    return RESULTS_ROOT / "joule_mj1_7d_candidate_campaign" / job / f"candidate_{candidate_id:02d}"
 
 
 def _raw_prediction(summary, observations, reference_voltages, template):
@@ -103,7 +107,7 @@ def _band(curves):
 
 def _real_qv(cycle: int) -> tuple[np.ndarray, np.ndarray]:
     array = np.load(
-        ROOT / "data/LG_MJ1/observations/cell_1" / f"rpt_{cycle}" / "observation_qv.npy",
+        DATA_ROOT / "LG_MJ1/observations/cell_1" / f"rpt_{cycle}" / "observation_qv.npy",
         allow_pickle=False,
     ).astype(np.float64)
     return array[:, 0] * 3.5, array[:, 1] * 1.7 + 2.5
@@ -113,7 +117,7 @@ def _load() -> dict:
     observations = load_cell_1_7d_candidate_observations()
     reference_voltages = load_cell_1_rpt_reference_voltages()
     template = json.loads((ROOT / "configs/joule_mj1_7d_observation.json").read_text())
-    posterior_root = ROOT / "results/joule_mj1_7d_posterior_forward/40697/forward"
+    posterior_root = RESULTS_ROOT / "joule_mj1_7d_posterior_forward/40697/forward"
     posterior = []
     real_delta = None
     for candidate in (401, 402):
@@ -130,7 +134,7 @@ def _load() -> dict:
             "pulse_delta": np.asarray(diff["predicted_values"]["pulse_resistance_ohm"]),
             "directory": directory,
         })
-    ids = np.load(ROOT / "results/joule_mj1_7d_frozen_dataset/40543_40614_splitA/candidate_ids.npy")
+    ids = np.load(RESULTS_ROOT / "joule_mj1_7d_frozen_dataset/40543_40614_splitA/candidate_ids.npy")
     prior = []
     for candidate in ids:
         directory = _campaign_summary(int(candidate))
@@ -267,10 +271,10 @@ def plot_pulse(data: dict, output: Path) -> None:
 
 def plot_residuals(output: Path) -> None:
     payload = json.loads(
-        (ROOT / "results/joule_mj1_7d_posterior_forward/40697/residual/posterior_predictive.json").read_text()
+        (RESULTS_ROOT / "joule_mj1_7d_posterior_forward/40697/residual/posterior_predictive.json").read_text()
     )
     noise = np.asarray(
-        json.loads((ROOT / "results/joule_mj1_7d_identification/40697/summary.json").read_text())["noise_std"]
+        json.loads((RESULTS_ROOT / "joule_mj1_7d_identification/40697/summary.json").read_text())["noise_std"]
     )
     names = list(payload["per_feature"])
     z = []
@@ -297,7 +301,7 @@ def plot_residuals(output: Path) -> None:
 
 def plot_posterior_marginals(output: Path) -> None:
     samples = np.load(
-        ROOT / "results/joule_mj1_7d_identification/40697/posterior_samples_log10.npy",
+        RESULTS_ROOT / "joule_mj1_7d_identification/40697/posterior_samples_log10.npy",
         allow_pickle=False,
     )
     prior = json.loads((ROOT / "configs/mj1_li2025_7d_informative_prior.json").read_text())
@@ -391,11 +395,15 @@ def plot_pulse_delta(data: dict, output: Path) -> None:
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--data-root", type=Path, default=_data_root())
+    parser.add_argument("--results-root", type=Path, default=_results_root())
     parser.add_argument(
         "--output-dir", type=Path,
-        default=ROOT / "results/joule_mj1_7d_simulation_comparison",
+        default=_results_root() / "joule_mj1_7d_simulation_comparison",
     )
     args = parser.parse_args(argv)
+    global DATA_ROOT, RESULTS_ROOT
+    DATA_ROOT, RESULTS_ROOT = args.data_root, args.results_root
     args.output_dir.mkdir(parents=True, exist_ok=True)
     data = _load()
     plot_capacity(data, args.output_dir / "capacity_fade.png")

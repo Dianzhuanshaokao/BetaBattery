@@ -1,5 +1,9 @@
 # 校准模块规范（src/calibration/）
 
+## 2026-11-06 退役（native/IDAKLU 诊断链）
+
+calibration 侧未删除算法模块；退役的是 native/IDAKLU 诊断链的对外入口（rpt 诊断 CLI、rpt pilot、failure/OCP/IDAS 脚本与合同）。保留并新增 `joule_mj1_7d_solver_recipe.py`（从退役 rpt 诊断 CLI 抽出的 36-option IDAKLU 工厂）与 `scripts/joule_mj1_7d_acceptance.py`（accepted-step 持久化）；`joule_mj1_7d_calibration_flow.py`、GP/MCMC、摘要与串联电阻模块保留。恢复退役文件：对退役提交的父提交执行 `git checkout <parent> -- <path>`。
+
 ## 1. 当前职责与状态
 
 主线是 Joule LG_MJ1 25°C 的 SBI_0.1C：新 SNPE/NSF 识别名义100–500圈 RPT 的11D当前有效参数。不是调用旧1C权重得到新鲜BOL，也不是已识别7D ageing。
