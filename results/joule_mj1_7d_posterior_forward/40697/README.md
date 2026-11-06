@@ -51,6 +51,10 @@
 
 `source_matched=false`、`parameter_truth_available=false`、`verdict_emitted=false`、`scientific_acceptance=false`；无似然、无 SBC、无 P2D 验收。三个 draw 是描述性选点，不是 `select_p2d_replay_draws` 的 RNG 正式设计。
 
+## 可视化
+
+11D+7D 仿真 vs 真实 cell 1 的图与读图注意见 [可视化索引](../../joule_mj1_7d_simulation_comparison/README.md)：容量/RPT 容量、5 次 RPT Q–V、ΔV、脉冲电阻绝对值与差分、19 维残差、后验边际。
+
 ## 文件
 
 - `selection.json`：3 个 draw 的向量、选点规则、样本 SHA。

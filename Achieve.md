@@ -686,4 +686,5 @@ M153–199独立47M续接已获用户明确批准（2026-10-22），authorizatio
 - **后验前向 40698**：3 个描述性 draw（均值、LAM_PE q10/q90 最近样本行），c7/4CPU；401/402 完成（53:29/53:48），均值 draw 400 在 M 循环报 `stopped_at_m_cycle_failure`。**后验均值不是可行 P2D 仿真点**。
 - **对比 40705**（首次 40701 因脚本对部分完成返回 1 被记为 FAILED，已修正）：19 维残差以 working-error 尺度计，RPT400/500 容量 **−2.15σ/−2.73σ**、0.5C 脉冲均值 RPT200 −1.76σ、连续容量 500 圈 −1.04σ，其余 |z|<1.5。闭环成立，但当前模型低估 RPT 容量衰减；只有 2 个完成 draw，“观测落在三点范围外”不等于 coverage 失败。
 - 同时修复：`resolve_trained_network_recipe()` 拒绝非法候选数；工件写 `effective_network_recipe`；Cholesky 比较改 `1e-12` 容差；释放门拒绝 `selected_epoch=1`。相关测试 79 项通过。
+- 新增[可视化索引](results/joule_mj1_7d_simulation_comparison/README.md)：容量/RPT容量、5次RPT Q–V、ΔV、脉冲电阻绝对值与差分、19维残差、后验边际。关键差异：脉冲电阻绝对值模型低约11 mΩ（差分摘要抵消，不进入 likelihood）；差分后模型 +1–3 mΩ vs 实测 0–0.6 mΩ；Q–V 平台残差约 ±50 mV。
 - 全部产物保持 `source_matched=false`、`parameter_truth_available=false`、`verdict_emitted=false`、`scientific_acceptance=false`；无 SBC/P2D 验收。索引见 [辨识](results/joule_mj1_7d_identification/40697/README.md) 与 [后验前向](results/joule_mj1_7d_posterior_forward/40697/README.md)。12 个失败 draw 的仿真阶梯仍待实现（issue #28）。
