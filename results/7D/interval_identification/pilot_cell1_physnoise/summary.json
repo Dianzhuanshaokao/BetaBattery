@@ -1,0 +1,228 @@
+{
+  "mean": [
+    -18.498550476028402,
+    -4.344513136979085,
+    -6.455099406889594,
+    -10.029441818875044,
+    -12.26034414724223,
+    -12.498956351653925,
+    -23.63582586965997
+  ],
+  "std": [
+    0.3236138873849813,
+    0.06998899838439655,
+    0.40029495595670556,
+    0.28391038464905033,
+    1.3371322179752338,
+    2.609416989702875,
+    0.8650151423737935
+  ],
+  "q10": [
+    -18.932930701911772,
+    -4.431658635667428,
+    -7.010291955726413,
+    -10.383738428723907,
+    -14.099867189418836,
+    -15.703564163581568,
+    -24.73633862042541
+  ],
+  "q90": [
+    -18.124779649943054,
+    -4.244791489491775,
+    -5.979224525853103,
+    -9.608985837369305,
+    -10.539629152588954,
+    -8.65590348601637,
+    -22.448548085529776
+  ],
+  "parameter_names": [
+    "sei_lithium_diffusivity",
+    "inner_outer_sei_partial_molar_volume",
+    "dead_lithium_decay_constant",
+    "plating_rate_constant",
+    "positive_lam_rate",
+    "negative_lam_rate",
+    "negative_cracking_rate_factor"
+  ],
+  "sample_count": 500,
+  "parameter_truth_available": false,
+  "scientific_acceptance": false,
+  "q05": [
+    -19.051554014429236,
+    -4.446728387134654,
+    -7.145149934824471,
+    -10.442453859595147,
+    -14.57679002496406,
+    -16.085648028680566,
+    -24.815816369647294
+  ],
+  "q95": [
+    -18.07938035922147,
+    -4.228001900186012,
+    -5.836119804783682,
+    -9.517615251257444,
+    -10.067158497391674,
+    -8.415798056124968,
+    -22.205831920000982
+  ],
+  "q95_minus_q05_log10": [
+    0.9721736552077651,
+    0.2187264869486425,
+    1.3090301300407887,
+    0.9248386083377031,
+    4.509631527572386,
+    7.669849972555598,
+    2.609984449646312
+  ],
+  "range_within_one_decade": false,
+  "acceptance_rate": 0.6286666666666667,
+  "cell_id": 1,
+  "input": {
+    "intervals": [
+      [
+        200,
+        300
+      ],
+      [
+        300,
+        400
+      ],
+      [
+        400,
+        500
+      ]
+    ],
+    "feature_names": [
+      "rpt_capacity_delta",
+      "rpt_qv_v_start_00",
+      "rpt_qv_v_start_01",
+      "rpt_qv_v_start_02",
+      "rpt_qv_v_start_03",
+      "rpt_qv_v_start_04",
+      "rpt_qv_v_end_00",
+      "rpt_qv_v_end_01",
+      "rpt_qv_v_end_02",
+      "rpt_qv_v_end_03",
+      "rpt_qv_v_end_04",
+      "rpt_qv_dv_00",
+      "rpt_qv_dv_01",
+      "rpt_qv_dv_02",
+      "rpt_qv_dv_03",
+      "rpt_qv_dv_04",
+      "cycle_capacity_relative_00",
+      "cycle_capacity_relative_01",
+      "cycle_capacity_relative_02",
+      "cycle_capacity_relative_03",
+      "cycle_capacity_relative_04",
+      "interval_cycles",
+      "rpt_11d_start_00",
+      "rpt_11d_start_01",
+      "rpt_11d_start_02",
+      "rpt_11d_start_03",
+      "rpt_11d_start_04",
+      "rpt_11d_start_05",
+      "rpt_11d_start_06",
+      "rpt_11d_start_07",
+      "rpt_11d_start_08",
+      "rpt_11d_start_09",
+      "rpt_11d_start_10",
+      "rpt_11d_end_00",
+      "rpt_11d_end_01",
+      "rpt_11d_end_02",
+      "rpt_11d_end_03",
+      "rpt_11d_end_04",
+      "rpt_11d_end_05",
+      "rpt_11d_end_06",
+      "rpt_11d_end_07",
+      "rpt_11d_end_08",
+      "rpt_11d_end_09",
+      "rpt_11d_end_10",
+      "rpt_11d_delta_00",
+      "rpt_11d_delta_01",
+      "rpt_11d_delta_02",
+      "rpt_11d_delta_03",
+      "rpt_11d_delta_04",
+      "rpt_11d_delta_05",
+      "rpt_11d_delta_06",
+      "rpt_11d_delta_07",
+      "rpt_11d_delta_08",
+      "rpt_11d_delta_09",
+      "rpt_11d_delta_10"
+    ],
+    "feature_count": 55,
+    "training_rows": 153,
+    "candidate_count": 50,
+    "11d_parameters_included": true,
+    "simulated_support_low": [
+      -19.78717372583221,
+      -4.452283312363136,
+      -7.507700045527416,
+      -10.425868855209755,
+      -17.707575492926587,
+      -16.555869154848086,
+      -24.49739127475574
+    ],
+    "simulated_support_high": [
+      -17.175708491922443,
+      -4.014617194951599,
+      -5.803129395991504,
+      -8.660669192749596,
+      -8.390793703461853,
+      -8.234636621663732,
+      -20.1982754346661
+    ],
+    "between_rpt_full_qv_available": false,
+    "between_rpt_capacity_history_used": true
+  },
+  "validation": {
+    "kind": "surrogate_interval_reconstruction",
+    "note": "GP reconstruction error on the identified interval features; not a P2D closed-loop error.",
+    "intervals": [
+      {
+        "interval": [
+          200,
+          300
+        ],
+        "capacity_delta_rmse_ah": 0.01489735689940317,
+        "qv_rmse_v": 0.010636817351100262,
+        "cycle_relative_rmse": 0.008820576547143733,
+        "all_feature_rmse": 0.22445225369354396
+      },
+      {
+        "interval": [
+          300,
+          400
+        ],
+        "capacity_delta_rmse_ah": 0.014532270925728182,
+        "qv_rmse_v": 0.011520941562123894,
+        "cycle_relative_rmse": 0.00802044632721781,
+        "all_feature_rmse": 0.2382738021310348
+      },
+      {
+        "interval": [
+          400,
+          500
+        ],
+        "capacity_delta_rmse_ah": 0.015123063238391597,
+        "qv_rmse_v": 0.011922475209005164,
+        "cycle_relative_rmse": 0.009271800249794638,
+        "all_feature_rmse": 0.25512434247217586
+      }
+    ],
+    "criteria": {
+      "posterior_range_max_log10": 1.0,
+      "capacity_delta_rmse_ah_max": 0.02,
+      "qv_rmse_v_max": 0.03,
+      "cycle_relative_rmse_max": 0.01
+    },
+    "surrogate_validation_passed": true,
+    "p2d_closed_loop_validated": false
+  },
+  "acceptance": {
+    "posterior_range_within_one_decade": false,
+    "surrogate_validation_passed": true,
+    "p2d_closed_loop_validated": false
+  },
+  "verdict_emitted": false,
+  "simulated_support_sample_fraction": 0.678
+}

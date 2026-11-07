@@ -28,6 +28,8 @@ def _write_json(path: Path, payload) -> None:
 def _multi_interval_log_posterior(models, targets, noise_std, prior):
     targets = np.asarray(targets, dtype=np.float64)
     noise_std = np.asarray(noise_std, dtype=np.float64)
+    if noise_std.ndim == 1:
+        noise_std = np.tile(noise_std, (targets.shape[0], 1))
     if len(models) != len(targets) or noise_std.shape != targets.shape:
         raise ValueError("one GP model and noise vector are required for each target interval")
 
@@ -117,6 +119,8 @@ def main(argv=None) -> int:
     parser.add_argument("--burn-in", type=int, default=5000)
     parser.add_argument("--thin", type=int, default=5)
     parser.add_argument("--proposal-scale", type=float, default=0.03)
+    parser.add_argument("--noise-fraction", type=float, default=1.0,
+                        help="multiplier on the physical feature-noise scales")
     parser.add_argument("--seed", type=int, default=7)
     args = parser.parse_args(argv)
 
@@ -140,7 +144,19 @@ def main(argv=None) -> int:
         models.append(fit_gp(theta[rows], train_rows, seed=args.seed, restarts=0))
         feature_stds.append(np.std(train_rows, axis=0))
     feature_stds = np.asarray(feature_stds)
-    noise_std = np.maximum(0.05 * feature_stds, 1e-6)
+    physical_noise = np.empty(len(FEATURE_NAMES), dtype=np.float64)
+    for index, name in enumerate(FEATURE_NAMES):
+        if name == "rpt_capacity_delta":
+            physical_noise[index] = 0.01
+        elif name.startswith("rpt_qv"):
+            physical_noise[index] = 0.03
+        elif name.startswith("cycle_capacity_relative"):
+            physical_noise[index] = 0.01
+        elif name == "interval_cycles":
+            physical_noise[index] = 1e9
+        else:
+            physical_noise[index] = 0.5
+    noise_std = np.maximum(float(args.noise_fraction) * physical_noise, 1e-6)
     prior = load_prior()
     low, high = prior_bounds(prior)
     # The P2D forward has only been exercised on the successful candidate draws.
