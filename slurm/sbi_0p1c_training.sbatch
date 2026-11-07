@@ -43,7 +43,7 @@ export OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 OPENBLAS_NUM_THREADS=1
 # Defaults are the registered recipe; a short verification run overrides all three from the
 # sbatch command line (SBI_0P1C_TRAINING_EPOCHS) without editing this file, the same way the
 # simulation array is steered by --array/--nodelist overrides.
-training_config="${SBI_0P1C_TRAINING_CONFIG:-configs/sbi_0p1c_training.json}"
+training_config="${SBI_0P1C_TRAINING_CONFIG:-configs/sbi_0p1c_posterior.json}"
 output_dir="${SBI_0P1C_TRAINING_OUTPUT:-results/SBI_0.1C}"
 epoch_args=()
 if [[ -n "${SBI_0P1C_TRAINING_EPOCHS:-}" ]]; then
@@ -75,7 +75,7 @@ if command -v nvidia-smi &>/dev/null; then
 fi
 
 "${training_python}" -u scripts/run_sbi_0p1c_training.py \
-    --config configs/sbi_0p1c_physical_prior.json \
+    --config configs/sbi_0p1c_prior.json \
     --training-config "${training_config}" \
     --output-dir "${output_dir}" \
     "${epoch_args[@]+"${epoch_args[@]}"}"

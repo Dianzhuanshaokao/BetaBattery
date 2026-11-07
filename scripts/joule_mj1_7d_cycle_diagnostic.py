@@ -26,10 +26,10 @@ from scripts.joule_mj1_7d_response import (
 )
 
 
-SOURCE_BASE_CONFIG = "configs/joule_mj1_7d_plating_scale_0p00001.json"
-SOURCE_DOMAIN_CONTRACT = "configs/joule_mj1_7d_wetted_domain_pilot.json"
+SOURCE_BASE_CONFIG = "configs/internal/joule_mj1_7d_plating_scale_0p00001.json"
+SOURCE_DOMAIN_CONTRACT = "configs/internal/joule_mj1_7d_wetted_domain_pilot.json"
 SOURCE_TRAJECTORY_CONTRACT = "configs/joule_mj1_7d_bounded_trajectory.json"
-PRIOR_CONFIG = "configs/mj1_li2025_7d_informative_prior.json"
+PRIOR_CONFIG = "configs/internal/joule_mj1_7d_prior_margins.json"
 CASE_PLAN = (
     {"name": "original_solver", "max_step_decrease_count": 5},
     {"name": "extended_backtracking", "max_step_decrease_count": 10},

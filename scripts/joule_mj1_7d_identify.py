@@ -15,7 +15,7 @@ import json
 from pathlib import Path
 import shutil
 
-from project_paths import data_root as _data_root, results_root as _results_root
+from project_paths import data_root as _data_root, resolve_config_path, results_root as _results_root
 import tempfile
 
 import numpy as np
@@ -123,7 +123,7 @@ def main(argv: list[str] | None = None) -> int:
             args.data_root / "LG_MJ1/observations/cell_1_ageing_observations.json"
         )
 
-    contract = json.loads(args.config.read_text(encoding="utf-8"))
+    contract = json.loads(resolve_config_path(args.config).read_text(encoding="utf-8"))
     if args.rpt_cycle is None:
         feature_names = FEATURE_NAMES
         dimension = SUMMARY_DIMENSION
@@ -204,7 +204,7 @@ def main(argv: list[str] | None = None) -> int:
         restarts=int(gp_settings["restarts"]),
         seed=int(gp_settings["seed"]),
     )
-    training_contract = json.loads(Path(contract["data"]["training_config"]).read_text(encoding="utf-8"))
+    training_contract = json.loads(resolve_config_path(contract["data"]["training_config"]).read_text(encoding="utf-8"))
     working_error = build_working_error_model("base", config=training_contract)
     noise_std = np.sqrt(np.diag(summary_covariance(working_error.cholesky)))
     if selected_indices is not None:

@@ -45,7 +45,7 @@ fi
 export PYTHONPATH=src:.
 export OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 OPENBLAS_NUM_THREADS=1
 
-training_config="${SBI_0P1C_TRAINING_CONFIG:-configs/sbi_0p1c_training.json}"
+training_config="${SBI_0P1C_TRAINING_CONFIG:-configs/sbi_0p1c_posterior.json}"
 output_dir="${SBI_0P1C_EVAL_OUTPUT:-results/SBI_0.1C}"
 run_root="${SBI_0P1C_RUN_ROOT:-results/SBI_0.1C/training}"
 
@@ -83,7 +83,7 @@ fi
 
 "${BETABATTERY_PYTHON:-/home/zxsun/miniconda3/envs/pp/bin/python}" -u scripts/sbi_0p1c.py \
     evaluate-posterior \
-    --config configs/sbi_0p1c_physical_prior.json \
+    --config configs/sbi_0p1c_prior.json \
     --training-config "${training_config}" \
     --run-root "${run_root}" \
     --output-dir "${output_dir}" \

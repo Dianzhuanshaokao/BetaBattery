@@ -10,7 +10,7 @@ from configs.cell_specs import lg_mj1_spec as spec
 
 
 ROOT = Path(__file__).resolve().parents[1]
-CONFIG = load_config(ROOT / "configs/sbi_0p1c_physical_prior.json")
+CONFIG = load_config(ROOT / "configs/sbi_0p1c_prior.json")
 
 
 def coordinates():
@@ -132,7 +132,7 @@ def test_exploration_publishes_reproducible_pool_and_actual_representatives(regi
     import pandas as pd
 
     output = tmp_path / "run"
-    report = explore_regions(ROOT / "configs/sbi_0p1c_physical_prior.json", registered_curves,
+    report = explore_regions(ROOT / "configs/sbi_0p1c_prior.json", registered_curves,
                              output, count=32, seed=1, max_proposals=4096)
     assert report["new_forward_count"] == 0
     assert report["posterior_generated"] is False
@@ -147,7 +147,7 @@ def test_exploration_publishes_reproducible_pool_and_actual_representatives(regi
         assert row.voltage_rmse_v >= 0
         assert pool[row.pool_id, 7] == pytest.approx(row.eps_s_n)
     with pytest.raises(FileExistsError, match="overwrite"):
-        explore_regions(ROOT / "configs/sbi_0p1c_physical_prior.json", registered_curves,
+        explore_regions(ROOT / "configs/sbi_0p1c_prior.json", registered_curves,
                         output, count=32, seed=1, max_proposals=4096)
     assert np.array_equal(pool, np.load(output / "regions/pool_coordinates_11.npy"))
 
@@ -156,7 +156,7 @@ def test_exploration_rejects_changed_source_array_without_half_output(registered
     (registered_curves / "cell_1/rpt_100/observation_qv.npy").write_bytes(b"changed")
     output = tmp_path / "run"
     with pytest.raises(ValueError, match="observation.*changed"):
-        explore_regions(ROOT / "configs/sbi_0p1c_physical_prior.json", registered_curves,
+        explore_regions(ROOT / "configs/sbi_0p1c_prior.json", registered_curves,
                         output, count=32, seed=1, max_proposals=4096)
     assert not (output / "regions").exists()
     assert not list(output.glob(".*staging*"))

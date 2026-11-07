@@ -55,7 +55,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--observation-config", type=Path,
-        default=Path("configs/joule_mj1_7d_observation.json"),
+        default=Path("configs/internal/joule_mj1_7d_observation.json"),
     )
     parser.add_argument("--output-dir", type=Path, required=True)
     args = parser.parse_args(argv)

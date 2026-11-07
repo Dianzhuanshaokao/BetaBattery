@@ -1,9 +1,9 @@
 {
   "purpose": "cell_1_coupled_domain_seven_d_parameter_response_not_inference",
   "response_design": "configs/joule_mj1_7d_response.json",
-  "response_design_sha256": "dcfd5646c2e8f9430136f6c5a5d1a2517c3350aa6db72269002d5a370dc93a57",
-  "accessible_domain_contract": "configs/joule_mj1_7d_wetted_domain_pilot.json",
-  "accessible_domain_contract_sha256": "b24b3e30bba3bb2e17b7886fd345c9efccba0f70d2bb8cab74cbdebde4982ee2",
+  "response_design_sha256": "83e7acade2ff3f38f66c66f0dc2f32f043e8e767e0fb8765cf43305d22283110",
+  "accessible_domain_contract": "configs/internal/joule_mj1_7d_wetted_domain_pilot.json",
+  "accessible_domain_contract_sha256": "b49141cafe3e85d3cdce828acaa6ce0ab62954a51dfc9031dcc023fa21e47ee0",
   "maximum_rpt_discharge_attempts": 8,
   "maximum_m_cycle_attempts": 16,
   "execution_approved": false,

@@ -22,10 +22,10 @@ def portable_checkout(tmp_path):
     paths = ["scripts/sbi_0p1c.py", "scripts/run_sbi_0p1c_simulation.py", "scripts/run_sbi_0p1c_training.py",
              "slurm/sbi_0p1c_simulation.sbatch", "slurm/sbi_0p1c_training.sbatch",
              "configs/cell_specs/lg_mj1_spec.py",
-             "configs/sbi_0p1c.json", "configs/sbi_0p1c_physical_prior.json",
-             "configs/sbi_0p1c_real_split.json",
-             "configs/sbi_0p1c_simulation.json", "configs/sbi_0p1c_training.json",
-             "configs/mj1_li2025_7d_informative_prior.json",
+             "configs/internal/sbi_0p1c.json", "configs/sbi_0p1c_prior.json",
+             "configs/internal/sbi_0p1c_real_split.json",
+             "configs/sbi_0p1c_simulation.json", "configs/sbi_0p1c_posterior.json",
+             "configs/internal/joule_mj1_7d_prior_margins.json",
              "src/degradation/initialization.py", "src/project_paths.py"]
     paths += [f"src/calibration/sbi_0p1c_{name}.py" for name in
               ("intake", "observation", "preparation", "prior", "initial_state", "diagnostics", "region_exploration",
@@ -143,12 +143,12 @@ def test_pilot_cli_has_no_mandatory_author_source_or_vito_weight_dependency(tmp_
     spec = importlib.util.spec_from_file_location("pilot_cli", ROOT / "scripts/run_sbi_0p1c_dfn_pilot.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    config = json.loads((ROOT / "configs/sbi_0p1c.json").read_text())
+    config = json.loads((ROOT / "configs/internal/sbi_0p1c.json").read_text())
     config["prior"]["source_path"] = "scratch/absent/parameter_MJ1.py"
     monkeypatch.setattr(module, "load_config", lambda path: config)
     monkeypatch.setenv("SLURM_JOB_ID", "synthetic_test")
     monkeypatch.setenv("SLURMD_NODENAME", "c8")
-    monkeypatch.setattr(sys, "argv", ["pilot", "--config", str(ROOT / "configs/sbi_0p1c.json"),
+    monkeypatch.setattr(sys, "argv", ["pilot", "--config", str(ROOT / "configs/internal/sbi_0p1c.json"),
                                     "--data-root", str(tmp_path / "no_data"),
                                     "--output-dir", str(tmp_path / "run")])
     calls = []
@@ -183,11 +183,11 @@ def test_pilot_cli_rejects_approved_code_or_candidate_drift_before_forward(tmp_p
     spec = importlib.util.spec_from_file_location("pilot_integrity_cli", ROOT / "scripts/run_sbi_0p1c_dfn_pilot.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    pilot = json.loads((ROOT / "configs/sbi_0p1c_pilot.json").read_text())
+    pilot = json.loads((ROOT / "configs/internal/sbi_0p1c_pilot.json").read_text())
     pilot[field] = {} if field == "source_sha256" else "0" * 64
     path = tmp_path / "pilot.json"
     path.write_text(json.dumps(pilot))
-    monkeypatch.setattr(sys, "argv", ["pilot", "--config", str(ROOT / "configs/sbi_0p1c.json"),
+    monkeypatch.setattr(sys, "argv", ["pilot", "--config", str(ROOT / "configs/internal/sbi_0p1c.json"),
                                     "--pilot-config", str(path), "--data-root", str(tmp_path / "no_data"),
                                     "--output-dir", str(tmp_path / "run")])
     monkeypatch.setenv("SLURM_JOB_ID", "synthetic_test")
@@ -264,7 +264,7 @@ def test_train_posterior_cli_refuses_an_unauthorized_contract(portable_checkout)
     reading it here would have stopped testing the gate and started testing the calendar.
     """
     root = portable_checkout
-    contract = json.loads((root / "configs/sbi_0p1c_training.json").read_text())
+    contract = json.loads((root / "configs/sbi_0p1c_posterior.json").read_text())
     contract.update(approved=False, training_allowed=False, authorization=None)
     path = root / "unauthorized_training.json"
     path.write_text(json.dumps(contract))

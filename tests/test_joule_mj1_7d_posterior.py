@@ -277,7 +277,7 @@ def test_real_base_whitening_is_connected_through_wrapper_to_fake_posterior():
 
 def test_training_artifact_gate_requires_named_unconsumed_training_and_trainer_metadata():
     config = json.loads(
-        (Path(__file__).resolve().parents[1] / "configs/joule_mj1_7d_training.json").read_text()
+        (Path(__file__).resolve().parents[1] / "configs/joule_mj1_7d_posterior.json").read_text()
     )
     valid_metadata = {
         "training_authorization": "training-ticket",
@@ -316,7 +316,7 @@ def test_actual_registered_nsf_weights_roundtrip_on_cpu_without_training_or_samp
 ):
     """Synthetic component fixture: real builder/state buffers, zero optimizer steps."""
     pytest.importorskip("sbi")
-    config_path = Path(__file__).resolve().parents[1] / "configs/joule_mj1_7d_training.json"
+    config_path = Path(__file__).resolve().parents[1] / "configs/joule_mj1_7d_posterior.json"
     config = json.loads(config_path.read_text(encoding="utf-8"))
     # Training approval is present only to prove that it does not open inference.
     config["training_execution"] = {
@@ -418,7 +418,7 @@ def test_capacity_scheduled_reduced_nsf_loads_against_saved_full_recipe(tmp_path
     pytest.importorskip("sbi")
     from calibration.joule_mj1_7d_training_release import scheduled_network_recipe
 
-    config_path = Path(__file__).resolve().parents[1] / "configs/joule_mj1_7d_training.json"
+    config_path = Path(__file__).resolve().parents[1] / "configs/joule_mj1_7d_posterior.json"
     config = json.loads(config_path.read_text(encoding="utf-8"))
     train_ids = list(range(32))
     config["training_execution"] = {

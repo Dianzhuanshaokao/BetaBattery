@@ -16,7 +16,7 @@ import numpy as np
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_PRIOR_PATH = PROJECT_ROOT / "configs" / "mj1_li2025_7d_informative_prior.json"
+DEFAULT_PRIOR_PATH = PROJECT_ROOT / "configs" / "internal" / "joule_mj1_7d_prior_margins.json"
 DEFAULT_SOURCE_AUDIT_PATH = (
     PROJECT_ROOT / "results" / "degradation_priors" / "li2025_7d_source_audit.json"
 )

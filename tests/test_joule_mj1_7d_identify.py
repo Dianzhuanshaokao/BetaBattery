@@ -10,7 +10,7 @@ from calibration.joule_mj1_7d_summary import summarize, summarize_single_rpt
 from scripts.joule_mj1_7d_identify import main
 
 
-CONFIG = Path(__file__).resolve().parents[1] / "configs/joule_mj1_7d_identification.json"
+CONFIG = Path(__file__).resolve().parents[1] / "configs/internal/joule_mj1_7d_identification.json"
 
 
 def _dataset(root: Path, n: int = 40, seed: int = 1):

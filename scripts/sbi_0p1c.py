@@ -34,10 +34,10 @@ def main():
     parser.add_argument("action", choices=("register", "prepare", "prior", "explore", "split", "prepare-simulations",
                                            "collect-simulations", "train-posterior", "evaluate-posterior"))
     parser.add_argument("--data-root", type=Path, default=data_parent / "LG_MJ1")
-    parser.add_argument("--config", type=Path, default=root / "configs/sbi_0p1c_physical_prior.json")
-    parser.add_argument("--split-config", type=Path, default=root / "configs/sbi_0p1c_real_split.json")
+    parser.add_argument("--config", type=Path, default=root / "configs/sbi_0p1c_prior.json")
+    parser.add_argument("--split-config", type=Path, default=root / "configs/internal/sbi_0p1c_real_split.json")
     parser.add_argument("--simulation-config", type=Path, default=root / "configs/sbi_0p1c_simulation.json")
-    parser.add_argument("--training-config", type=Path, default=root / "configs/sbi_0p1c_training.json")
+    parser.add_argument("--training-config", type=Path, default=root / "configs/sbi_0p1c_posterior.json")
     parser.add_argument("--run-root", type=Path,
                         help="explicit frozen run: the simulation root for collect-simulations, the trained "
                              "posterior root for evaluate-posterior")

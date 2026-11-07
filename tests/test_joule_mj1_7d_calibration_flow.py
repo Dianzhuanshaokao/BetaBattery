@@ -86,15 +86,15 @@ def test_holdout_and_p2d_selection_are_reproducible_and_descriptive():
 
 
 def test_flow_plan_and_unapproved_execution_stop(tmp_path):
-    contract = json.loads(Path("configs/joule_mj1_7d_calibration_flow.json").read_text(encoding="utf-8"))
+    contract = json.loads(Path("configs/internal/joule_mj1_7d_calibration_flow.json").read_text(encoding="utf-8"))
     plan = flow_plan(contract)
     code = flow_main([
-        "--config", "configs/joule_mj1_7d_calibration_flow.json",
+        "--config", "configs/internal/joule_mj1_7d_calibration_flow.json",
         "--output-dir", str(tmp_path / "plan"),
         "--stage", "plan",
     ])
     refused = flow_main([
-        "--config", "configs/joule_mj1_7d_calibration_flow.json",
+        "--config", "configs/internal/joule_mj1_7d_calibration_flow.json",
         "--output-dir", str(tmp_path / "run"),
         "--stage", "sbc",
         "--execute",
@@ -117,7 +117,7 @@ def test_rank_cli_writes_supplied_arrays_without_execution(tmp_path):
     np.save(theta, np.zeros((2, 7)))
     np.save(samples, np.zeros((2, 3, 7)))
     code = flow_main([
-        "--config", "configs/joule_mj1_7d_calibration_flow.json",
+        "--config", "configs/internal/joule_mj1_7d_calibration_flow.json",
         "--output-dir", str(tmp_path / "ranks"),
         "--stage", "ranks",
         "--theta", str(theta),

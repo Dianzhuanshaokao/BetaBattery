@@ -321,11 +321,11 @@ def test_restore_path_uses_the_release_loop_and_not_the_fixed_last_epoch(monkeyp
 
 def test_default_training_contract_refuses_before_the_trainer(tmp_path):
     code = train_release_main([
-        "--config", "configs/joule_mj1_7d_training.json",
+        "--config", "configs/joule_mj1_7d_posterior.json",
         "--dataset-root", str(tmp_path / "dataset"),
         "--output-dir", str(tmp_path / "out"),
     ])
-    payload = json.loads(Path("configs/joule_mj1_7d_training.json").read_text(encoding="utf-8"))
+    payload = json.loads(Path("configs/joule_mj1_7d_posterior.json").read_text(encoding="utf-8"))
 
     assert code == 2
     assert payload["training_release"]["execution_approved"] is False

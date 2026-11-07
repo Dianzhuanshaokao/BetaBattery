@@ -40,8 +40,8 @@ def summary(manifest):
 def main():
     root = Path(__file__).resolve().parents[1]
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", type=Path, default=root / "configs/sbi_0p1c_physical_prior.json")
-    parser.add_argument("--training-config", type=Path, default=root / "configs/sbi_0p1c_training.json")
+    parser.add_argument("--config", type=Path, default=root / "configs/sbi_0p1c_prior.json")
+    parser.add_argument("--training-config", type=Path, default=root / "configs/sbi_0p1c_posterior.json")
     parser.add_argument("--output-dir", type=Path,
                         default=Path(os.getenv("BETABATTERY_RESULTS_DIR", root / "results")) / "SBI_0.1C")
     parser.add_argument("--epochs", type=int,

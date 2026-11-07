@@ -19,7 +19,7 @@ from pathlib import Path
 
 import numpy as np
 
-_DEFAULT_PATH = Path(__file__).resolve().parents[2] / "configs/joule_mj1_7d_series_resistance.json"
+_DEFAULT_PATH = Path(__file__).resolve().parents[2] / "configs/internal/joule_mj1_7d_series_resistance.json"
 
 
 def load_series_resistance(path=None) -> dict:

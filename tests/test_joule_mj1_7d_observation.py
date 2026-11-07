@@ -11,7 +11,7 @@ from calibration import joule_mj1_7d_observation as observation
 
 
 ROOT = Path(__file__).resolve().parents[1]
-CONFIG_PATH = ROOT / "configs/joule_mj1_7d_observation.json"
+CONFIG_PATH = ROOT / "configs/internal/joule_mj1_7d_observation.json"
 CHANNELS = (
     "cycling_discharge_capacity_ah",
     "rpt_discharge_capacity_ah",

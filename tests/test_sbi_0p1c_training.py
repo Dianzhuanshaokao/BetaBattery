@@ -28,7 +28,7 @@ def frozen_dataset(directory, *, count=16, train_count=13):
     survives, so the ids used here are the ones that leave gaps.
     """
     directory.mkdir(parents=True, exist_ok=True)
-    config = load_config(ROOT / "configs/sbi_0p1c_physical_prior.json")
+    config = load_config(ROOT / "configs/sbi_0p1c_prior.json")
     theta, _ = sample_prior(config, count, seed=3, max_proposals=200000)
     ids = np.arange(count, dtype=np.int64) * 7 + 3
     observations = np.random.default_rng(0).random((count, 100, 2)).astype(np.float32)
@@ -54,7 +54,7 @@ def dataset(tmp_path):
 
 
 def tiny_training_config(tmp_path, dataset, name="training_config.json", **overrides):
-    training = json.loads((ROOT / "configs/sbi_0p1c_training.json").read_text())
+    training = json.loads((ROOT / "configs/sbi_0p1c_posterior.json").read_text())
     training.update(dataset_root=str(dataset), dataset_manifest_sha256=digest(dataset / "manifest.json"),
                     dataset_files_sha256={f: digest(dataset / f) for f in DATASET_FILES},
                     approved=True, training_allowed=True, authorization="unit test, not a human sign-off")
@@ -69,7 +69,7 @@ def tiny_training_config(tmp_path, dataset, name="training_config.json", **overr
 
 def train(tmp_path, dataset, output="out", *, epochs=2, name="training_config.json", **overrides):
     config = tiny_training_config(tmp_path, dataset, name=name, **overrides)
-    return train_posterior(ROOT / "configs/sbi_0p1c_physical_prior.json", config, tmp_path / output,
+    return train_posterior(ROOT / "configs/sbi_0p1c_prior.json", config, tmp_path / output,
                            epochs=epochs), config
 
 
@@ -80,14 +80,14 @@ def test_training_refuses_unauthorized_configuration_before_touching_output(tmp_
     the registered one is authorized as of the 2026-10-13 sign-off. What is being tested is that a
     config without the triple is refused, and it is refused before any output exists.
     """
-    training = json.loads((ROOT / "configs/sbi_0p1c_training.json").read_text())
+    training = json.loads((ROOT / "configs/sbi_0p1c_posterior.json").read_text())
     training.update(dataset_root=str(dataset), dataset_manifest_sha256=digest(dataset / "manifest.json"),
                     dataset_files_sha256={f: digest(dataset / f) for f in DATASET_FILES},
                     approved=False, training_allowed=False, authorization=None)
     path = tmp_path / "unauthorized.json"
     path.write_text(json.dumps(training))
     with pytest.raises(ValueError, match="not authorized"):
-        train_posterior(ROOT / "configs/sbi_0p1c_physical_prior.json", path, tmp_path / "out")
+        train_posterior(ROOT / "configs/sbi_0p1c_prior.json", path, tmp_path / "out")
     assert not (tmp_path / "out").exists()
 
 
@@ -99,7 +99,7 @@ def test_the_registered_recipe_carries_the_sign_off_that_authorizes_it():
     makes launching it a deliberate act. If the file loses the triple, the sbatch fails in
     ``validate_training_config`` before a tensor is allocated.
     """
-    registered = json.loads((ROOT / "configs/sbi_0p1c_training.json").read_text())
+    registered = json.loads((ROOT / "configs/sbi_0p1c_posterior.json").read_text())
     assert registered["approved"] is True and registered["training_allowed"] is True
     assert registered["authorization_scope"] == "registered_recipe"
     authorization = registered["authorization"]
@@ -111,7 +111,7 @@ def test_the_registered_recipe_carries_the_sign_off_that_authorizes_it():
 def test_training_requires_a_named_authorizer(tmp_path, dataset):
     path = tiny_training_config(tmp_path, dataset, authorization="   ")
     with pytest.raises(ValueError, match="must name the human"):
-        train_posterior(ROOT / "configs/sbi_0p1c_physical_prior.json", path, tmp_path / "out")
+        train_posterior(ROOT / "configs/sbi_0p1c_prior.json", path, tmp_path / "out")
 
 
 @pytest.mark.parametrize("mutate,message", [
@@ -123,13 +123,13 @@ def test_training_requires_a_named_authorizer(tmp_path, dataset):
     (lambda t: t["training"].update(device="tpu"), "device must be"),
 ])
 def test_training_rejects_recipe_drift_before_any_epoch(tmp_path, dataset, mutate, message):
-    training = json.loads((ROOT / "configs/sbi_0p1c_training.json").read_text())
+    training = json.loads((ROOT / "configs/sbi_0p1c_posterior.json").read_text())
     training.update(dataset_root=str(dataset), approved=True, training_allowed=True, authorization="unit test")
     mutate(training)
     path = tmp_path / "drifted.json"
     path.write_text(json.dumps(training))
     with pytest.raises(ValueError, match=message):
-        train_posterior(ROOT / "configs/sbi_0p1c_physical_prior.json", path, tmp_path / "out")
+        train_posterior(ROOT / "configs/sbi_0p1c_prior.json", path, tmp_path / "out")
     assert not (tmp_path / "out").exists()
 
 
@@ -152,9 +152,9 @@ def test_training_runs_fixed_epochs_with_registered_drop_last_loader_and_publish
     assert len(report["train_loss_per_epoch"]) == 2 and all(np.isfinite(report["train_loss_per_epoch"]))
     assert report["real_cells_used_for_training"] is False and report["scientific_acceptance"] is False
     assert (run / "training_config.json").read_bytes() == (tmp_path / "training_config.json").read_bytes()
-    assert (run / "base_config.json").read_bytes() == (ROOT / "configs/sbi_0p1c_physical_prior.json").read_bytes()
+    assert (run / "base_config.json").read_bytes() == (ROOT / "configs/sbi_0p1c_prior.json").read_bytes()
     with pytest.raises(FileExistsError, match="refusing to overwrite"):
-        train_posterior(ROOT / "configs/sbi_0p1c_physical_prior.json", tmp_path / "training_config.json",
+        train_posterior(ROOT / "configs/sbi_0p1c_prior.json", tmp_path / "training_config.json",
                         tmp_path / "out")
 
 
@@ -164,7 +164,7 @@ def test_a_cuda_recipe_run_on_cpu_is_flagged_not_silently_accepted(tmp_path, dat
     training["training"]["device"] = "cuda"
     path = tmp_path / "cuda_recipe.json"
     path.write_text(json.dumps(training))
-    manifest = train_posterior(ROOT / "configs/sbi_0p1c_physical_prior.json", path, tmp_path / "out",
+    manifest = train_posterior(ROOT / "configs/sbi_0p1c_prior.json", path, tmp_path / "out",
                                device="cpu", epochs=1)
     report = json.loads((tmp_path / "out/training/training_report.json").read_text())
     assert report["config_device"] == "cuda" and report["device"] == "cpu"
@@ -218,7 +218,7 @@ def test_training_refuses_a_dataset_coordinate_outside_the_physical_region(tmp_p
     (dataset / "manifest.json").write_text(json.dumps(manifest, indent=2))
     config = tiny_training_config(tmp_path, dataset)
     with pytest.raises(ValueError, match="left the physical region"):
-        train_posterior(ROOT / "configs/sbi_0p1c_physical_prior.json", config, tmp_path / "out", epochs=1)
+        train_posterior(ROOT / "configs/sbi_0p1c_prior.json", config, tmp_path / "out", epochs=1)
     assert not (tmp_path / "out").exists()
 
 
@@ -227,7 +227,7 @@ def test_training_refuses_a_dataset_that_no_longer_matches_its_manifest(tmp_path
         handle.write(b" ")
     config = tiny_training_config(tmp_path, dataset)
     with pytest.raises(ValueError, match="frozen dataset file changed"):
-        train_posterior(ROOT / "configs/sbi_0p1c_physical_prior.json", config, tmp_path / "out")
+        train_posterior(ROOT / "configs/sbi_0p1c_prior.json", config, tmp_path / "out")
 
 
 def test_training_rejects_an_incomplete_or_selection_blind_dataset(tmp_path, dataset):
@@ -236,7 +236,7 @@ def test_training_rejects_an_incomplete_or_selection_blind_dataset(tmp_path, dat
     (dataset / "manifest.json").write_text(json.dumps(manifest))
     config = tiny_training_config(tmp_path, dataset)
     with pytest.raises(ValueError, match="success-conditioned"):
-        train_posterior(ROOT / "configs/sbi_0p1c_physical_prior.json", config, tmp_path / "out")
+        train_posterior(ROOT / "configs/sbi_0p1c_prior.json", config, tmp_path / "out")
 
 
 def test_dataset_root_resolves_relative_to_the_repository():
@@ -246,7 +246,7 @@ def test_dataset_root_resolves_relative_to_the_repository():
 
 def test_validator_accepts_the_registered_contract_without_training(tmp_path, dataset):
     config = tiny_training_config(tmp_path, dataset)
-    validate_training_config(ROOT / "configs/sbi_0p1c_physical_prior.json", json.loads(config.read_text()))
+    validate_training_config(ROOT / "configs/sbi_0p1c_prior.json", json.loads(config.read_text()))
 
 
 def test_train_flow_builds_a_fresh_estimator_without_touching_the_dataset_on_disk(tmp_path, dataset):
@@ -254,7 +254,7 @@ def test_train_flow_builds_a_fresh_estimator_without_touching_the_dataset_on_dis
 
     from calibration.sbi_0p1c_posterior import build_prior
 
-    config = load_config(ROOT / "configs/sbi_0p1c_physical_prior.json")
+    config = load_config(ROOT / "configs/sbi_0p1c_prior.json")
     training = json.loads(tiny_training_config(tmp_path, dataset).read_text())
     theta = np.random.default_rng(1).random((9, 11))
     x = np.random.default_rng(2).random((9, 200))
@@ -278,19 +278,19 @@ def test_a_smoke_authorization_cannot_cover_the_registered_recipe(tmp_path, data
     """A clearance to poke the cuda path for two epochs is not a clearance to run 200."""
     path = scoped_config(tmp_path, dataset, "smoke")
     with pytest.raises(ValueError, match="smoke"):
-        train_posterior(ROOT / "configs/sbi_0p1c_physical_prior.json", path, tmp_path / "out")
+        train_posterior(ROOT / "configs/sbi_0p1c_prior.json", path, tmp_path / "out")
     assert not (tmp_path / "out").exists()
 
 
 def test_a_smoke_authorization_covers_an_explicitly_short_run(tmp_path, dataset):
-    manifest = train_posterior(ROOT / "configs/sbi_0p1c_physical_prior.json",
+    manifest = train_posterior(ROOT / "configs/sbi_0p1c_prior.json",
                                scoped_config(tmp_path, dataset, "smoke"), tmp_path / "out", epochs=1)
     assert manifest["registered_recipe_deviations"] == ["epochs"]
 
 
 def test_the_smoke_authorization_stops_at_its_cap(tmp_path, dataset):
     """The boundary is pinned here on purpose: five epochs yes, six no."""
-    manifest = train_posterior(ROOT / "configs/sbi_0p1c_physical_prior.json",
+    manifest = train_posterior(ROOT / "configs/sbi_0p1c_prior.json",
                                scoped_config(tmp_path, dataset, "smoke"), tmp_path / "out", epochs=5)
     assert manifest["registered_recipe_deviations"] == ["epochs"]
 
@@ -300,7 +300,7 @@ def test_a_smoke_authorization_is_not_a_near_full_run(tmp_path, dataset, epochs)
     """Refusing only exactly max_num_epochs would leave 199 epochs of real training authorized."""
     path = scoped_config(tmp_path, dataset, "smoke")
     with pytest.raises(ValueError, match="smoke"):
-        train_posterior(ROOT / "configs/sbi_0p1c_physical_prior.json", path, tmp_path / "out", epochs=epochs)
+        train_posterior(ROOT / "configs/sbi_0p1c_prior.json", path, tmp_path / "out", epochs=epochs)
     assert not (tmp_path / "out").exists()
 
 
@@ -309,7 +309,7 @@ def test_a_nonpositive_epoch_override_is_refused_before_the_progress_directory_e
     """Otherwise the run dies inside train_flow and leaves a progress directory that blocks the retry."""
     path = tiny_training_config(tmp_path, dataset)
     with pytest.raises(ValueError, match="epochs must be positive"):
-        train_posterior(ROOT / "configs/sbi_0p1c_physical_prior.json", path, tmp_path / "out", epochs=epochs)
+        train_posterior(ROOT / "configs/sbi_0p1c_prior.json", path, tmp_path / "out", epochs=epochs)
     assert not (tmp_path / "out").exists()
 
 
@@ -330,7 +330,7 @@ def test_training_config_requires_a_known_authorization_scope(tmp_path, dataset,
     training["authorization_scope"] = value
     path.write_text(json.dumps(training))
     with pytest.raises(ValueError, match="authorization_scope"):
-        train_posterior(ROOT / "configs/sbi_0p1c_physical_prior.json", path, tmp_path / "out", epochs=1)
+        train_posterior(ROOT / "configs/sbi_0p1c_prior.json", path, tmp_path / "out", epochs=1)
 
 
 def train_with_checkpoint_interval(tmp_path, dataset, *, interval, epochs=3, output="out"):
@@ -338,7 +338,7 @@ def train_with_checkpoint_interval(tmp_path, dataset, *, interval, epochs=3, out
     training = json.loads(path.read_text())
     training["training"]["checkpoint_every_epochs"] = interval
     path.write_text(json.dumps(training))
-    return train_posterior(ROOT / "configs/sbi_0p1c_physical_prior.json", path, tmp_path / output, epochs=epochs)
+    return train_posterior(ROOT / "configs/sbi_0p1c_prior.json", path, tmp_path / output, epochs=epochs)
 
 
 def epoch_records(output):
@@ -415,7 +415,7 @@ def test_training_config_requires_a_positive_integer_checkpoint_interval(tmp_pat
     training["training"]["checkpoint_every_epochs"] = value
     path.write_text(json.dumps(training))
     with pytest.raises(ValueError, match="checkpoint_every_epochs"):
-        train_posterior(ROOT / "configs/sbi_0p1c_physical_prior.json", path, tmp_path / "out")
+        train_posterior(ROOT / "configs/sbi_0p1c_prior.json", path, tmp_path / "out")
 
 
 def test_the_progress_directory_stays_outside_the_published_run(tmp_path, dataset):
@@ -501,7 +501,7 @@ def test_source_hashes_describe_the_tree_training_started_from_not_the_one_it_en
         return result
 
     monkeypatch.setattr(training_module, "train_flow", edit_the_source_after_training)
-    train_posterior(ROOT / "configs/sbi_0p1c_physical_prior.json", tiny_training_config(tmp_path, dataset),
+    train_posterior(ROOT / "configs/sbi_0p1c_prior.json", tiny_training_config(tmp_path, dataset),
                     tmp_path / "out", epochs=1)
     report = json.loads((tmp_path / "out/training/training_report.json").read_text())
     assert report["source_sha256"]["src/fake_module.py"] == hashlib.sha256(
@@ -518,7 +518,7 @@ def test_a_run_whose_sources_never_moved_records_no_source_drift(tmp_path, datas
 def test_the_registered_training_config_carries_no_field_that_nothing_reads():
     """``validation.run_sbc`` and ``resources`` had no reader at all: a dead switch reads like a
     control that does something, and the sbatch file is the one place the resources really live."""
-    registered = json.loads((ROOT / "configs/sbi_0p1c_training.json").read_text())
+    registered = json.loads((ROOT / "configs/sbi_0p1c_posterior.json").read_text())
     assert "run_sbc" not in registered["validation"]
     assert "resources" not in registered
 

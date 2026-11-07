@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One real RPT curve inverted to 11D, then solved forward and overlaid. CPU only.
 #
-# Budget: configs/sbi_0p1c_real_identification.json -- development-split cell, 100 cycles, one
+# Budget: configs/internal/sbi_0p1c_real_identification.json -- development-split cell, 100 cycles, one
 # posterior mean plus two posterior draws, so three DFN solves under the same solver and fixed
 # constant-SEI physics the registered prior forwards use. Development is the piece the split
 # reserves for development; validation and test stay untouched for model selection and final
@@ -52,8 +52,8 @@ echo "Start:    $(date -Is)"
 echo "Run root: ${run_root}"
 
 "${python}" -u scripts/run_sbi_0p1c_real_identification.py \
-    --config configs/sbi_0p1c_real_identification.json \
-    --split-config configs/sbi_0p1c_real_split.json \
+    --config configs/internal/sbi_0p1c_real_identification.json \
+    --split-config configs/internal/sbi_0p1c_real_split.json \
     --run-root "${run_root}" \
     --output-dir results/SBI_0.1C \
     --accept-source-drift "${source_drift}"

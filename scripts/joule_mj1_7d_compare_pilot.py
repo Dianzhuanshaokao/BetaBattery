@@ -50,7 +50,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pilot-dir", type=Path, required=True)
     parser.add_argument("--data-root", type=Path, default=PROJECT_ROOT / "data")
-    parser.add_argument("--config", type=Path, default=PROJECT_ROOT / "configs/sbi_0p1c_physical_prior.json")
+    parser.add_argument("--config", type=Path, default=PROJECT_ROOT / "configs/sbi_0p1c_prior.json")
     args = parser.parse_args()
     pilot_dir = args.pilot_dir.resolve()
     report_path = pilot_dir / "rpt100_qv_comparison.json"

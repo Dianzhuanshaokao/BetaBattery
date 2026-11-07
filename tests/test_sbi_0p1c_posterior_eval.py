@@ -6,7 +6,7 @@ import pytest
 from calibration.sbi_0p1c_posterior_eval import (DIMENSION_NAMES, SBC_BINS, evaluate_posterior, verify_training_run)
 from test_sbi_0p1c_training import ROOT, digest, dataset, tiny_training_config
 
-CONFIG = ROOT / "configs/sbi_0p1c_physical_prior.json"
+CONFIG = ROOT / "configs/sbi_0p1c_prior.json"
 
 
 def trained_run(tmp_path, dataset, *, epochs=1):
@@ -173,7 +173,7 @@ def test_evaluation_never_writes_into_the_training_run(tmp_path, dataset):
 
 
 def test_registered_validation_block_declares_what_is_and_is_not_computed():
-    registered = json.loads((ROOT / "configs/sbi_0p1c_training.json").read_text())
+    registered = json.loads((ROOT / "configs/sbi_0p1c_posterior.json").read_text())
     validation = registered["validation"]
     assert validation["run_tarp"] is False and "run_tarp_note" in validation
     assert validation["num_samples"] == 1000

@@ -8,7 +8,7 @@ import pandas as pd
 from calibration.sbi_0p1c_observation import prepare_observations
 
 
-CONFIG = Path(__file__).resolve().parents[1] / "configs/sbi_0p1c.json"
+CONFIG = Path(__file__).resolve().parents[1] / "configs/internal/sbi_0p1c.json"
 
 
 def test_preparation_encodes_valid_qv_and_keeps_incomplete_record(tmp_path):

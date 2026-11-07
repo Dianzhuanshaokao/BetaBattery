@@ -14,7 +14,7 @@ from calibration.joule_mj1_7d_training import build_working_error_model
 
 
 ROOT = Path(__file__).resolve().parents[1]
-CONFIG_PATH = ROOT / "configs/joule_mj1_7d_training.json"
+CONFIG_PATH = ROOT / "configs/joule_mj1_7d_posterior.json"
 EXPECTED_BLOCKS = (
     ("m_capacity", 399, "Ah"),
     ("rpt_capacity", 4, "Ah"),

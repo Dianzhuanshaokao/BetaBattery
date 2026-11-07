@@ -12,7 +12,7 @@ from configs.cell_specs.lg_mj1_spec import anode_ocp_mj1, cathode_ocp_mj1
 
 
 ROOT = Path(__file__).resolve().parents[1]
-CONFIG_PATH = ROOT / "configs/sbi_0p1c_physical_prior.json"
+CONFIG_PATH = ROOT / "configs/sbi_0p1c_prior.json"
 
 
 def center(config):
@@ -55,7 +55,7 @@ def test_decode_rejects_joint_ocv_violations_but_keeps_historical_box_behavior()
     values[10] = 0
     with pytest.raises(ValueError, match="OCV"):
         decode_parameters(values, physical)
-    legacy = load_config(ROOT / "configs/sbi_0p1c.json")
+    legacy = load_config(ROOT / "configs/internal/sbi_0p1c.json")
     assert decode_parameters(values, legacy)[10] == 0
     values[10] = 0.3
     decoded = decode_parameters(values, physical)

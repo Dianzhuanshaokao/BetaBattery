@@ -1,8 +1,8 @@
 {
   "purpose": "cell_1_rpt100_m101_seven_d_parameter_response_not_inference",
-  "base_pilot_config": "configs/joule_mj1_7d_plating_scale_0p00001.json",
+  "base_pilot_config": "configs/internal/joule_mj1_7d_plating_scale_0p00001.json",
   "base_pilot_config_sha256": "d279b45344067768b90e3e9798b4539a8712963039da146125a6c891e8a1f396",
-  "prior_config": "configs/mj1_li2025_7d_informative_prior.json",
+  "prior_config": "configs/internal/joule_mj1_7d_prior_margins.json",
   "prior_config_sha256": "f18fd74d564aa27d0e9d28c75cbc87596f7792564404983d81d8bd2193356d6d",
   "perturbation_rule": "one_coordinate_at_a_time_midpoint_between_prior_mode_and_upper_bound_in_log10_space",
   "attempt_count": 8,

@@ -10,8 +10,23 @@
   "excluded_generator_fingerprints": [
     "40196_legacy_voltage_format_g"
   ],
-  "closed_candidate_ids": [0, 1, 2, 3, 4, 5, 6, 7],
-  "closed_jobs": [40196, 40305, 40318, 40341, 40511],
+  "closed_candidate_ids": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+  ],
+  "closed_jobs": [
+    40196,
+    40305,
+    40318,
+    40341,
+    40511
+  ],
   "attempt_policy": "one_attempt_no_refill",
   "continues_closed_budget_state": false,
   "anchor": {

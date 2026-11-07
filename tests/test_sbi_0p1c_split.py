@@ -12,7 +12,7 @@ from calibration.sbi_0p1c_split import prepare_real_split
 
 
 ROOT = Path(__file__).resolve().parents[1]
-CONFIG = ROOT / "configs/sbi_0p1c_real_split.json"
+CONFIG = ROOT / "configs/internal/sbi_0p1c_real_split.json"
 
 
 def digest(path):

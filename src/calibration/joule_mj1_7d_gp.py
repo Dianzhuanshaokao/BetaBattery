@@ -17,15 +17,17 @@ import math
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
+from project_paths import resolve_config_path
+
 import numpy as np
 
 
-_DEFAULT_PRIOR = Path(__file__).resolve().parents[2] / "configs/mj1_li2025_7d_informative_prior.json"
+_DEFAULT_PRIOR = Path(__file__).resolve().parents[2] / "configs/internal/joule_mj1_7d_prior_margins.json"
 
 
 def load_prior(path=None) -> list[dict]:
     """Load the registered 7D log10 triangular prior."""
-    source = Path(path) if path is not None else _DEFAULT_PRIOR
+    source = resolve_config_path(path) if path is not None else _DEFAULT_PRIOR
     payload = json.loads(source.read_text(encoding="utf-8"))
     if not isinstance(payload, list) or len(payload) != 7:
         raise ValueError("7D prior must contain seven registered margins")

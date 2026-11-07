@@ -116,7 +116,7 @@ def _real_qv(cycle: int) -> tuple[np.ndarray, np.ndarray]:
 def _load() -> dict:
     observations = load_cell_1_7d_candidate_observations()
     reference_voltages = load_cell_1_rpt_reference_voltages()
-    template = json.loads((ROOT / "configs/joule_mj1_7d_observation.json").read_text())
+    template = json.loads((ROOT / "configs/internal/joule_mj1_7d_observation.json").read_text())
     posterior_root = RESULTS_ROOT / "joule_mj1_7d_posterior_forward/40697/forward"
     posterior = []
     real_delta = None
@@ -304,7 +304,7 @@ def plot_posterior_marginals(output: Path) -> None:
         RESULTS_ROOT / "joule_mj1_7d_identification/40697/posterior_samples_log10.npy",
         allow_pickle=False,
     )
-    prior = json.loads((ROOT / "configs/mj1_li2025_7d_informative_prior.json").read_text())
+    prior = json.loads((ROOT / "configs/internal/joule_mj1_7d_prior_margins.json").read_text())
     fig, axes = plt.subplots(2, 4, figsize=(12, 5.2))
     axes = axes.ravel()
     for index, margin in enumerate(prior):

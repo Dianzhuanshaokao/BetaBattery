@@ -167,10 +167,10 @@ def _source_records():
     manifest = {
         "slurm_job_id": 38705,
         "source_sha256": {
-            "configs/joule_mj1_7d_plating_scale_0p00001.json": BASE_SHA,
-            "configs/joule_mj1_7d_wetted_domain_pilot.json": DOMAIN_SHA,
+            "configs/internal/joule_mj1_7d_plating_scale_0p00001.json": BASE_SHA,
+            "configs/internal/joule_mj1_7d_wetted_domain_pilot.json": DOMAIN_SHA,
             "configs/joule_mj1_7d_bounded_trajectory.json": SOURCE_SHA,
-            "configs/mj1_li2025_7d_informative_prior.json": prior_sha256,
+            "configs/internal/joule_mj1_7d_prior_margins.json": prior_sha256,
         },
     }
     return summary, manifest

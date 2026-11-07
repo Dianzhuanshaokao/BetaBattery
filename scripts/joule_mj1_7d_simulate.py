@@ -293,7 +293,7 @@ def _validate_common_source_contract(
 
     fixed = contract.get("fixed_condition_source")
     if (not isinstance(fixed, dict) or fixed.get("draw_index") != 942
-            or fixed.get("base_pilot_config") != "configs/joule_mj1_7d_plating_scale_0p00001.json"):
+            or fixed.get("base_pilot_config") != "configs/internal/joule_mj1_7d_plating_scale_0p00001.json"):
         raise ContractError("fixed RPT100 condition identity must remain draw 942")
     contracts = contract.get("source_contracts")
     required = (

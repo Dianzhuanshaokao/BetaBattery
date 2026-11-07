@@ -17,7 +17,7 @@ from calibration.sbi_0p1c_prior import domain_diagnostics, sample_prior
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / "configs/sbi_0p1c_closed_loop.json"
-BASE = json.loads((ROOT / "configs/sbi_0p1c_physical_prior.json").read_text())
+BASE = json.loads((ROOT / "configs/sbi_0p1c_prior.json").read_text())
 CHECKPOINTS = (100, 200, 300, 400, 500)
 ENCODED = {(1, 100): "D", (1, 200): "DM", (58, 100): "D", (70, 100): "D"}
 
@@ -162,7 +162,7 @@ def test_config_refuses_a_budget_that_names_a_different_base_contract(tmp_path):
 
 
 def test_config_keeps_the_frozen_solver_and_protocol_of_the_fixed_model(tmp_path):
-    pilot = json.loads((ROOT / "configs/sbi_0p1c_physical_pilot.json").read_text())
+    pilot = json.loads((ROOT / "configs/internal/sbi_0p1c_physical_pilot.json").read_text())
     config = load_config(CONFIG)
     assert config["solver"] == pilot["solver"]
     assert config["output_period_s"] == pilot["output_period_s"]

@@ -7,7 +7,7 @@ from calibration.sbi_0p1c_observation import encode_qv, load_config
 from calibration.sbi_0p1c_prior import decode_parameters
 
 
-CONFIG = Path(__file__).resolve().parents[1] / "configs/sbi_0p1c.json"
+CONFIG = Path(__file__).resolve().parents[1] / "configs/internal/sbi_0p1c.json"
 
 
 def test_full_qv_keeps_absolute_capacity_scale_and_unclipped_voltage():

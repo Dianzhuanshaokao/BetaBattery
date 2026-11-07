@@ -10,6 +10,8 @@ import hashlib
 import json
 import os
 from pathlib import Path
+
+from project_paths import resolve_config_path
 import tempfile
 import time
 import traceback
@@ -27,7 +29,7 @@ from calibration.joule_mj1_7d_training_release import (
 )
 
 
-_CONFIG_PATH = Path(__file__).resolve().parents[2] / "configs/joule_mj1_7d_training.json"
+_CONFIG_PATH = Path(__file__).resolve().parents[2] / "configs/joule_mj1_7d_posterior.json"
 _ROOT = _CONFIG_PATH.parents[1]
 _SCENARIOS = ("low", "base", "high")
 _FROZEN_FILES = (
@@ -698,7 +700,7 @@ def _contract_hashes(payload: Mapping) -> tuple[str, str]:
     if (prior_rel != "configs/mj1_li2025_7d_informative_prior.json"
             or observation_rel != "configs/joule_mj1_7d_observation.json"):
         raise ValueError("training requires the uniquely registered prior and observation contract paths")
-    prior_path, observation_path = _ROOT / prior_rel, _ROOT / observation_rel
+    prior_path, observation_path = resolve_config_path(_ROOT / prior_rel), resolve_config_path(_ROOT / observation_rel)
     if _sha256_file(prior_path) != prior_expected:
         raise ValueError("registered 7D prior file changed since the training contract was recorded")
     if _sha256_file(observation_path) != observation_expected:

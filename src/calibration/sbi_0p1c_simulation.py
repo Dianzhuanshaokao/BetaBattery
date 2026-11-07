@@ -34,8 +34,8 @@ TERMINAL = {"completed", "forward_failed", "interrupted", "configuration_error"}
 SOURCE_PATHS = (
     "src/calibration/sbi_0p1c_simulation.py", "src/calibration/sbi_0p1c_prior.py",
     "src/calibration/sbi_0p1c_observation.py", "src/degradation/initialization.py",
-    "configs/cell_specs/lg_mj1_spec.py", "configs/mj1_li2025_7d_informative_prior.json",
-    "configs/sbi_0p1c_real_split.json",
+    "configs/cell_specs/lg_mj1_spec.py", "configs/internal/joule_mj1_7d_prior_margins.json",
+    "configs/internal/sbi_0p1c_real_split.json",
     "scripts/run_sbi_0p1c_simulation.py", "slurm/sbi_0p1c_simulation.sbatch",
 )
 

@@ -37,8 +37,8 @@ from calibration.sbi_0p1c_split import _cell_owners
 
 
 ROOT = Path(__file__).resolve().parents[2]
-BASE_CONFIG = ROOT / "configs/sbi_0p1c_physical_prior.json"
-PILOT_CONFIG = ROOT / "configs/sbi_0p1c_physical_pilot.json"
+BASE_CONFIG = ROOT / "configs/sbi_0p1c_prior.json"
+PILOT_CONFIG = ROOT / "configs/internal/sbi_0p1c_physical_pilot.json"
 SCOPE = "real_observation_11d_identification_and_forward_overlay"
 FORWARD_LABELS = ("posterior_mean", "posterior_draw_low", "posterior_draw_high")
 SPREAD_DIMENSION = 10

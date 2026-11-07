@@ -10,7 +10,7 @@ from calibration.sbi_0p1c_simulation import ForwardModelFailure, prepare_simulat
 
 
 ROOT = Path(__file__).resolve().parents[1]
-BASE = ROOT / "configs/sbi_0p1c_physical_prior.json"
+BASE = ROOT / "configs/sbi_0p1c_prior.json"
 BUDGET = ROOT / "configs/sbi_0p1c_simulation.json"
 
 

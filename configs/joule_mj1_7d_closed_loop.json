@@ -1,0 +1,9 @@
+{
+  "purpose": "joule_mj1_7d_closed_loop",
+  "campaign": "configs/internal/joule_mj1_7d_candidate_campaign.json",
+  "flow": "configs/internal/joule_mj1_7d_calibration_flow.json",
+  "posterior_forward": "scripts/joule_mj1_7d_posterior_forward.py",
+  "posterior_compare": "scripts/joule_mj1_7d_posterior_compare.py",
+  "note": "Top-level closed-loop contract; campaign and flow blocks are internal and keep their original bytes.",
+  "scientific_acceptance": false
+}

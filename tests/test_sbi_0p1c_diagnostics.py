@@ -10,7 +10,7 @@ from calibration.sbi_0p1c_observation import encode_qv, load_config
 
 
 ROOT = Path(__file__).resolve().parents[1]
-CONFIG = load_config(ROOT / "configs/sbi_0p1c_physical_prior.json")
+CONFIG = load_config(ROOT / "configs/sbi_0p1c_prior.json")
 
 
 def test_inventory_is_a_variable_charge_ceiling_not_a_fixed_lithium_prior():

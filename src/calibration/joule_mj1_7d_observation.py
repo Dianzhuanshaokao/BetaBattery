@@ -14,7 +14,7 @@ from degradation.joule_mj1_7d_comparison import (
 )
 
 
-_CONFIG_PATH = Path(__file__).resolve().parents[2] / "configs/joule_mj1_7d_observation.json"
+_CONFIG_PATH = Path(__file__).resolve().parents[2] / "configs/internal/joule_mj1_7d_observation.json"
 _BLOCKS = (
     {"name": "m_capacity", "target_cycle_range_inclusive": [102, 500], "reference_cycle": 101, "count": 399, "unit": "Ah"},
     {"name": "rpt_capacity", "target_cycles": [200, 300, 400, 500], "reference_cycle": 100, "count": 4, "unit": "Ah"},

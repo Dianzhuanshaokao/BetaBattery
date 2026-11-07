@@ -45,8 +45,8 @@ def main():
     root = Path(__file__).resolve().parents[1]
     data_parent = Path(os.getenv("BETABATTERY_DATA_DIR", root / "data"))
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", type=Path, default=root / "configs/sbi_0p1c_real_identification.json")
-    parser.add_argument("--split-config", type=Path, default=root / "configs/sbi_0p1c_real_split.json")
+    parser.add_argument("--config", type=Path, default=root / "configs/internal/sbi_0p1c_real_identification.json")
+    parser.add_argument("--split-config", type=Path, default=root / "configs/internal/sbi_0p1c_real_split.json")
     parser.add_argument("--observation-root", type=Path,
                         default=data_parent / "LG_MJ1/observations")
     parser.add_argument("--run-root", type=Path,
@@ -54,7 +54,7 @@ def main():
                         / "SBI_0.1C/training")
     parser.add_argument("--output-dir", type=Path,
                         default=Path(os.getenv("BETABATTERY_RESULTS_DIR", root / "results")) / "SBI_0.1C")
-    parser.add_argument("--training-config", type=Path, default=root / "configs/sbi_0p1c_training.json")
+    parser.add_argument("--training-config", type=Path, default=root / "configs/sbi_0p1c_posterior.json")
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--accept-source-drift", action="append", metavar="NAME=RATIONALE",
                         help="accept that one tracked source file changed after the run published, with the "
@@ -66,7 +66,7 @@ def main():
         raise RuntimeError("the forward solve must run through Slurm, not on the login node")
 
     manifest, manifest_hash, source_verification = verify_training_run(
-        args.run_root, config_path=root / "configs/sbi_0p1c_physical_prior.json",
+        args.run_root, config_path=root / "configs/sbi_0p1c_prior.json",
         training_config_path=args.training_config,
         accepted_source_drift=_parse_drift_acceptances(args.accept_source_drift, parser))
     before = {name: sha256(root / name) for name in TRACKED_SOURCE}

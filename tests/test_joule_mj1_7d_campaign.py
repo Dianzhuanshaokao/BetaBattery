@@ -19,7 +19,7 @@ from scripts.joule_mj1_7d_campaign import run_forward_draw
 
 
 def _contract():
-    return json.loads(Path("configs/joule_mj1_7d_candidate_campaign.json").read_text(encoding="utf-8"))
+    return json.loads(Path("configs/internal/joule_mj1_7d_candidate_campaign.json").read_text(encoding="utf-8"))
 
 
 def test_plan_is_reproducible_and_starts_after_the_closed_ids():
@@ -62,7 +62,7 @@ def test_execution_refuses_before_the_runner():
 def test_cli_plan_does_not_execute_and_unapproved_execute_imports_no_pybamm(tmp_path, monkeypatch):
     plan_dir = tmp_path / "plan"
     code = campaign_main([
-        "--config", "configs/joule_mj1_7d_candidate_campaign.json",
+        "--config", "configs/internal/joule_mj1_7d_candidate_campaign.json",
         "--output-dir", str(plan_dir),
         "--scope", "pilot",
     ])
@@ -77,7 +77,7 @@ def test_cli_plan_does_not_execute_and_unapproved_execute_imports_no_pybamm(tmp_
     monkeypatch.setattr(builtins, "__import__", guarded)
     execute_dir = tmp_path / "execute"
     refused = campaign_main([
-        "--config", "configs/joule_mj1_7d_candidate_campaign.json",
+        "--config", "configs/internal/joule_mj1_7d_candidate_campaign.json",
         "--output-dir", str(execute_dir),
         "--scope", "pilot",
         "--candidate-id", "8",

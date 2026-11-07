@@ -22,10 +22,10 @@
   "maximum_m_cycle_attempts": 2,
   "maximum_rpt_discharge_attempts": 0,
   "replace_failed_candidates": false,
-  "base_pilot_config": "configs/joule_mj1_7d_plating_scale_0p00001.json",
+  "base_pilot_config": "configs/internal/joule_mj1_7d_plating_scale_0p00001.json",
   "base_pilot_config_sha256": "d279b45344067768b90e3e9798b4539a8712963039da146125a6c891e8a1f396",
-  "accessible_domain_contract": "configs/joule_mj1_7d_wetted_domain_pilot.json",
-  "accessible_domain_contract_sha256": "b24b3e30bba3bb2e17b7886fd345c9efccba0f70d2bb8cab74cbdebde4982ee2",
+  "accessible_domain_contract": "configs/internal/joule_mj1_7d_wetted_domain_pilot.json",
+  "accessible_domain_contract_sha256": "b49141cafe3e85d3cdce828acaa6ce0ab62954a51dfc9031dcc023fa21e47ee0",
   "spatial_average_backend": "upstream_5813_backport_for_26.4.3",
   "resource_scope": {
     "partition": "CPUcompute",

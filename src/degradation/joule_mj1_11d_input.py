@@ -40,7 +40,7 @@ def load_cell_1_100_cycle_11d_input(
     results_root = Path(
         results_root or os.getenv("BETABATTERY_RESULTS_DIR", PROJECT_ROOT / "results")
     )
-    config_path = Path(config_path or PROJECT_ROOT / "configs/sbi_0p1c_physical_prior.json")
+    config_path = Path(config_path or PROJECT_ROOT / "configs/sbi_0p1c_prior.json")
     posterior_root = results_root / "SBI_0.1C/parameter_trajectory_cell_1"
     metadata_path = posterior_root / "metadata.json"
     draws_path = posterior_root / "posterior_draws.npz"
@@ -57,7 +57,7 @@ def load_cell_1_100_cycle_11d_input(
         or metadata.get("rpt_cycles") != [100, 200, 300, 400, 500]
     ):
         raise ValueError("cell 1 posterior metadata has an unexpected identity or parameter meaning")
-    if _sha256(config_path) != metadata["source_sha256"]["configs/sbi_0p1c_physical_prior.json"]:
+    if _sha256(config_path) != metadata["source_sha256"]["configs/sbi_0p1c_prior.json"]:
         raise ValueError("11D SBI prior/observation contract changed")
     training_manifest = results_root / "SBI_0.1C/training/manifest.json"
     if _sha256(training_manifest) != metadata["training_manifest_sha256"]:

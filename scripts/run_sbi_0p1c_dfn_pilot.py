@@ -20,8 +20,8 @@ from calibration.sbi_0p1c_simulation import draw_candidates, run_pilot
 def main():
     root = Path(__file__).resolve().parents[1]
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", type=Path, default=root / "configs/sbi_0p1c_physical_prior.json")
-    parser.add_argument("--pilot-config", type=Path, default=root / "configs/sbi_0p1c_pilot.json")
+    parser.add_argument("--config", type=Path, default=root / "configs/sbi_0p1c_prior.json")
+    parser.add_argument("--pilot-config", type=Path, default=root / "configs/internal/sbi_0p1c_pilot.json")
     parser.add_argument("--data-root", type=Path,
                         default=Path(os.getenv("BETABATTERY_DATA_DIR", root / "data")))
     parser.add_argument("--output-dir", type=Path, required=True)
@@ -47,7 +47,7 @@ def main():
     old_model_hash = sha256(old_model) if old_model.exists() else None
     if old_model_hash is not None and old_model_hash != config["protected_pretrained_model_sha256"]:
         raise ValueError("protected 1C model hash changed")
-    degradation_prior = root / "configs/mj1_li2025_7d_informative_prior.json"
+    degradation_prior = root / "configs/internal/joule_mj1_7d_prior_margins.json"
     degradation_hash = sha256(degradation_prior)
     args.output_dir.parent.mkdir(parents=True, exist_ok=True)
     if shutil.disk_usage(args.output_dir.parent).free < 5 * 1024**3:

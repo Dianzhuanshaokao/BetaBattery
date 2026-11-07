@@ -53,9 +53,9 @@ def _validate_contract(config: dict[str, Any]) -> None:
         "maximum_rpt_discharge_attempts": 0,
         "retry_or_replace_failed_cycles": False,
         "stop_on_first_failure": True,
-        "base_pilot_config": "configs/joule_mj1_7d_plating_scale_0p00001.json",
-        "accessible_domain_contract": "configs/joule_mj1_7d_wetted_domain_pilot.json",
-        "prior_config": "configs/mj1_li2025_7d_informative_prior.json",
+        "base_pilot_config": "configs/internal/joule_mj1_7d_plating_scale_0p00001.json",
+        "accessible_domain_contract": "configs/internal/joule_mj1_7d_wetted_domain_pilot.json",
+        "prior_config": "configs/internal/joule_mj1_7d_prior_margins.json",
         "spatial_average_backend": "upstream_5813_backport_for_26.4.3",
         "solver_max_step_decrease_count": 5,
     }

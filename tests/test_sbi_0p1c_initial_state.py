@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def example():
-    config = load_config(ROOT / "configs/sbi_0p1c_physical_prior.json")
+    config = load_config(ROOT / "configs/sbi_0p1c_prior.json")
     coordinates = np.array([(p["low"] + p["high"]) / 2 for p in config["prior"]["parameters"]])
     return config, coordinates
 

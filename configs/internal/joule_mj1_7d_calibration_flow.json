@@ -19,6 +19,6 @@
   "scientific_acceptance": false,
   "dataset_identity": "joule_adapted",
   "source_matched": false,
-  "campaign_config": "configs/joule_mj1_7d_candidate_campaign.json",
+  "campaign_config": "configs/internal/joule_mj1_7d_candidate_campaign.json",
   "simulation_config": "configs/joule_mj1_7d_simulation.json"
 }

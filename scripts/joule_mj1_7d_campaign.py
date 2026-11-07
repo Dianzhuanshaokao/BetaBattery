@@ -6,7 +6,7 @@ import argparse
 import json
 from pathlib import Path
 
-from project_paths import data_root as _data_root, results_root as _results_root
+from project_paths import data_root as _data_root, resolve_config_path, results_root as _results_root
 import sys
 import traceback
 from typing import Any, Mapping
@@ -154,7 +154,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--results-root", type=Path, default=_results_root())
     parser.add_argument("--simulation-config", type=Path, default=Path("configs/joule_mj1_7d_simulation.json"))
     args = parser.parse_args(argv)
-    contract = json.loads(args.config.read_text(encoding="utf-8"))
+    contract = json.loads(resolve_config_path(args.config).read_text(encoding="utf-8"))
     if not args.execute:
         plan = plan_campaign(contract, args.scope)
         args.output_dir.mkdir(parents=True, exist_ok=True)

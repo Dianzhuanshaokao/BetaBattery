@@ -53,7 +53,7 @@ echo "Workers:  ${workers}"
 
 "${python}" -u scripts/run_sbi_0p1c_closed_loop.py \
     --config configs/sbi_0p1c_closed_loop.json \
-    --split-config configs/sbi_0p1c_real_split.json \
+    --split-config configs/internal/sbi_0p1c_real_split.json \
     --run-root "${run_root}" \
     --output-dir results/SBI_0.1C \
     --workers "${workers}" \

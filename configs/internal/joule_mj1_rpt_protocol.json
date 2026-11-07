@@ -5,7 +5,10 @@
   "posterior_training_authorized": false,
   "reference_id": "cell_1_fresh_first_logged_voltage",
   "reference_rule": "sha_verified_fresh_first_logged_row_per_charge_mode",
-  "mode_order_c_rate": [0.1, 0.5],
+  "mode_order_c_rate": [
+    0.1,
+    0.5
+  ],
   "source_matched": false,
   "controller_stop_event_verified": false,
   "source_sample_time_alignment_verified": false,

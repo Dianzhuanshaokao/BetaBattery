@@ -14,6 +14,8 @@ import hashlib
 import json
 import os
 from pathlib import Path
+
+from project_paths import resolve_config_path
 import shutil
 import tempfile
 
@@ -21,7 +23,7 @@ import numpy as np
 import torch
 
 
-_CONFIG_PATH = Path(__file__).resolve().parents[2] / "configs/joule_mj1_7d_training.json"
+_CONFIG_PATH = Path(__file__).resolve().parents[2] / "configs/joule_mj1_7d_posterior.json"
 _SCENARIOS = frozenset({"low", "base", "high"})
 _PARAMETER_DIMENSION = 7
 _OBSERVATION_DIMENSION = 488
@@ -303,8 +305,8 @@ def _load_config(config: Mapping | None) -> tuple[dict, bytes]:
 def _registered_provenance(payload: Mapping) -> tuple[bytes, bytes, str, str, str]:
     if payload.get("prior_config") != _PRIOR_CONFIG or payload.get("observation_contract") != _OBSERVATION_CONFIG:
         raise ValueError("7D artifact must use the registered prior and observation contracts")
-    prior_path = _PROJECT_ROOT / _PRIOR_CONFIG
-    observation_path = _PROJECT_ROOT / _OBSERVATION_CONFIG
+    prior_path = resolve_config_path(_PROJECT_ROOT / _PRIOR_CONFIG)
+    observation_path = resolve_config_path(_PROJECT_ROOT / _OBSERVATION_CONFIG)
     prior_bytes = prior_path.read_bytes()
     observation_bytes = observation_path.read_bytes()
     prior_digest = _sha256_bytes(prior_bytes)

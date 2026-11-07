@@ -12,8 +12,8 @@ from calibration.sbi_0p1c_observation import load_config
 
 
 ROOT = Path(__file__).resolve().parents[1]
-CONFIG = load_config(ROOT / "configs/sbi_0p1c.json")
-PILOT = json.loads((ROOT / "configs/sbi_0p1c_pilot.json").read_text())
+CONFIG = load_config(ROOT / "configs/internal/sbi_0p1c.json")
+PILOT = json.loads((ROOT / "configs/internal/sbi_0p1c_pilot.json").read_text())
 
 
 def test_64_original_candidates_are_reproducible_and_within_author_bounds():
@@ -90,7 +90,7 @@ def test_configuration_error_stops_remaining_candidates(tmp_path):
 def test_physical_prior_is_used_by_the_forward_entry_and_requires_its_own_budget():
     from calibration.sbi_0p1c_prior import domain_diagnostics, sample_prior
 
-    config = load_config(ROOT / "configs/sbi_0p1c_physical_prior.json")
+    config = load_config(ROOT / "configs/sbi_0p1c_prior.json")
     budget = dict(PILOT, approved=False, candidate_count=8, max_proposals=4096)
     with pytest.raises(ValueError, match="approved"):
         draw_candidates(config, budget)
@@ -158,8 +158,8 @@ def test_trace_diagnostics_agree_with_known_constant_discharge_charge():
 def test_registered_physical_pilot_freezes_the_confirmed_32_candidates_and_protocol():
     import hashlib
 
-    pilot = json.loads((ROOT / "configs/sbi_0p1c_physical_pilot.json").read_text())
-    config = load_config(ROOT / "configs/sbi_0p1c_physical_prior.json")
+    pilot = json.loads((ROOT / "configs/internal/sbi_0p1c_physical_pilot.json").read_text())
+    config = load_config(ROOT / "configs/sbi_0p1c_prior.json")
     assert pilot["approved"] is True
     assert pilot["candidate_count"] == 32
     assert pilot["seed"] == 1
@@ -178,7 +178,7 @@ def fixed_design():
     import hashlib
     from calibration.sbi_0p1c_prior import sample_prior
 
-    config = load_config(ROOT / "configs/sbi_0p1c_physical_prior.json")
+    config = load_config(ROOT / "configs/sbi_0p1c_prior.json")
     coordinates = sample_prior(config, 12, seed=12, max_proposals=4096)[0][::-1].copy()
     pilot = dict(PILOT, sampling="fixed_diagnostic_design", candidate_count=12,
                  candidate_coordinates=coordinates.tolist(), seed=12,

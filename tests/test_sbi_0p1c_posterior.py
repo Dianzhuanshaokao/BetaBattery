@@ -11,7 +11,7 @@ from calibration.sbi_0p1c_posterior import (CONDITION_CHUNK, Sbi0p1cPosterior, b
 from calibration.sbi_0p1c_prior import domain_diagnostics, sample_prior
 
 ROOT = __import__("pathlib").Path(__file__).resolve().parents[1]
-CONFIG_PATH = ROOT / "configs/sbi_0p1c_physical_prior.json"
+CONFIG_PATH = ROOT / "configs/sbi_0p1c_prior.json"
 SPEC = {
     "model": "nsf", "z_score_theta": "independent", "z_score_x": "none",
     "hidden_features": 16, "num_transforms": 2, "num_bins": 4,

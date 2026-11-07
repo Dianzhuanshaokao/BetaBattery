@@ -718,7 +718,7 @@ def _validate_completed_rpt200_manifest(
         or expected_versions != {"pybamm": "26.4.3", "pybammsolvers": "0.6.0"}
         or manifest.get("expected_solver_provenance") != expected_solver_provenance
         or manifest.get("solver_runtime_versions") != expected_versions
-        or manifest.get("source_solver_recipe_source") != "configs/joule_mj1_7d_rpt_derivative_context.json"
+        or manifest.get("source_solver_recipe_source") not in {"configs/joule_mj1_7d_rpt_derivative_context.json","configs/internal/joule_mj1_7d_rpt_derivative_context.json"}
         or not isinstance(component_atol, Mapping)
         or component_atol.get("negative_jtot_atol_a_m2") != 1e-10
         or component_atol.get("base_atol") != 1e-12

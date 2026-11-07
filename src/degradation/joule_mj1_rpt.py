@@ -33,7 +33,7 @@ _BASE_ATOL = 1e-12
 
 
 def load_nominal_rpt_method_contract(path=None):
-    path = Path(path or PROJECT_ROOT / "configs/joule_mj1_rpt_protocol.json")
+    path = Path(path or PROJECT_ROOT / "configs/internal/joule_mj1_rpt_protocol.json")
     contract = json.loads(path.read_text(encoding="utf-8"))
     _require_method(contract)
     return contract
