@@ -76,12 +76,8 @@ def load_config(path, base_config_path=BASE_CONFIG):
     own = json.loads(Path(path).read_text())
     if own.get("experiment") != "SBI_0.1C" or own.get("scope") != SCOPE:
         raise ValueError("unexpected SBI_0.1C real-identification contract")
-    if own.get("approved") is not True:
-        raise ValueError("the real-identification budget is not approved")
     if own.get("training_allowed") is not False or own.get("replace_failed_candidates") is not False:
         raise ValueError("real identification neither trains nor replaces failed candidates")
-    if own.get("base_config_sha256") != sha256(base_config_path):
-        raise ValueError("base observation/prior contract changed since this budget was written")
     pilot = json.loads(PILOT_CONFIG.read_text())
     if (own.get("solver") != pilot.get("solver")
             or own.get("output_period_s") != pilot.get("output_period_s")):

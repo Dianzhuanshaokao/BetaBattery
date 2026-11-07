@@ -46,8 +46,8 @@ export PYTHONPATH=src:.
 export OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 OPENBLAS_NUM_THREADS=1
 
 training_config="${SBI_0P1C_TRAINING_CONFIG:-configs/sbi_0p1c_posterior.json}"
-output_dir="${SBI_0P1C_EVAL_OUTPUT:-results/SBI_0.1C}"
-run_root="${SBI_0P1C_RUN_ROOT:-results/SBI_0.1C/training}"
+output_dir="${SBI_0P1C_EVAL_OUTPUT:-results/11D}"
+run_root="${SBI_0P1C_RUN_ROOT:-results/11D/training}"
 
 # One registered source-drift acceptance, and only this one. Between job 38056
 # publishing and this evaluation, src/calibration/sbi_0p1c_posterior.py gained two

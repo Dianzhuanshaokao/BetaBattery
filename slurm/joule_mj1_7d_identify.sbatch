@@ -22,7 +22,7 @@ python_bin="${BETABATTERY_PYTHON:-/home/zxsun/miniconda3/envs/pp/bin/python}"
 config="${IDENT_CONFIG:-/home/zxsun/betabattery_run_configs/joule_mj1_7d_identification.authorized.json}"
 "${python_bin}" -u scripts/joule_mj1_7d_identify.py \
     --config "${config}" \
-    --frozen-dataset results/joule_mj1_7d_frozen_dataset/40543_40614_splitA \
+    --frozen-dataset results/7D/frozen_dataset/40543_40614_splitA \
     --observations data/LG_MJ1/observations/cell_1_ageing_observations.json \
-    --output-dir "results/joule_mj1_7d_identification/${SLURM_JOB_ID}" \
+    --output-dir "results/7D/identification/${SLURM_JOB_ID}" \
     --execute

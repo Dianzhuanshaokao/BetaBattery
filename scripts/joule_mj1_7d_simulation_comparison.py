@@ -63,7 +63,7 @@ plt.rcParams.update({
 
 def _campaign_summary(candidate_id: int) -> Path:
     job = "40543" if candidate_id < 48 else "40614"
-    return RESULTS_ROOT / "joule_mj1_7d_candidate_campaign" / job / f"candidate_{candidate_id:02d}"
+    return RESULTS_ROOT / "7D/candidate_campaign" / job / f"candidate_{candidate_id:02d}"
 
 
 def _raw_prediction(summary, observations, reference_voltages, template):
@@ -117,7 +117,7 @@ def _load() -> dict:
     observations = load_cell_1_7d_candidate_observations()
     reference_voltages = load_cell_1_rpt_reference_voltages()
     template = json.loads((ROOT / "configs/internal/joule_mj1_7d_observation.json").read_text())
-    posterior_root = RESULTS_ROOT / "joule_mj1_7d_posterior_forward/40697/forward"
+    posterior_root = RESULTS_ROOT / "7D/posterior_forward/40697/forward"
     posterior = []
     real_delta = None
     for candidate in (401, 402):
@@ -134,7 +134,7 @@ def _load() -> dict:
             "pulse_delta": np.asarray(diff["predicted_values"]["pulse_resistance_ohm"]),
             "directory": directory,
         })
-    ids = np.load(RESULTS_ROOT / "joule_mj1_7d_frozen_dataset/40543_40614_splitA/candidate_ids.npy")
+    ids = np.load(RESULTS_ROOT / "7D/frozen_dataset/40543_40614_splitA/candidate_ids.npy")
     prior = []
     for candidate in ids:
         directory = _campaign_summary(int(candidate))
@@ -271,10 +271,10 @@ def plot_pulse(data: dict, output: Path) -> None:
 
 def plot_residuals(output: Path) -> None:
     payload = json.loads(
-        (RESULTS_ROOT / "joule_mj1_7d_posterior_forward/40697/residual/posterior_predictive.json").read_text()
+        (RESULTS_ROOT / "7D/posterior_forward/40697/residual/posterior_predictive.json").read_text()
     )
     noise = np.asarray(
-        json.loads((RESULTS_ROOT / "joule_mj1_7d_identification/40697/summary.json").read_text())["noise_std"]
+        json.loads((RESULTS_ROOT / "7D/identification/40697/summary.json").read_text())["noise_std"]
     )
     names = list(payload["per_feature"])
     z = []
@@ -301,7 +301,7 @@ def plot_residuals(output: Path) -> None:
 
 def plot_posterior_marginals(output: Path) -> None:
     samples = np.load(
-        RESULTS_ROOT / "joule_mj1_7d_identification/40697/posterior_samples_log10.npy",
+        RESULTS_ROOT / "7D/identification/40697/posterior_samples_log10.npy",
         allow_pickle=False,
     )
     prior = json.loads((ROOT / "configs/internal/joule_mj1_7d_prior_margins.json").read_text())

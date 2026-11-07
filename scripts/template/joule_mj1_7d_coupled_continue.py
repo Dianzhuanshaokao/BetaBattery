@@ -41,10 +41,10 @@ def _validate_contract(config: dict[str, Any]) -> None:
     if config.get("purpose") != PURPOSE:
         raise ValueError("continued trajectory purpose differs")
     expected = {
-        "source_run": "results/degradation_priors/cell_1_wetted_domain/cycle_diagnostic",
-        "source_summary": "results/degradation_priors/cell_1_wetted_domain/cycle_diagnostic/summary.json",
-        "source_manifest": "results/degradation_priors/cell_1_wetted_domain/cycle_diagnostic/source_manifest.json",
-        "source_state": "results/degradation_priors/cell_1_wetted_domain/cycle_diagnostic/original_solver_m152_state.pkl",
+        "source_run": "results/7D/degradation_priors/cell_1_wetted_domain/cycle_diagnostic",
+        "source_summary": "results/7D/degradation_priors/cell_1_wetted_domain/cycle_diagnostic/summary.json",
+        "source_manifest": "results/7D/degradation_priors/cell_1_wetted_domain/cycle_diagnostic/source_manifest.json",
+        "source_state": "results/7D/degradation_priors/cell_1_wetted_domain/cycle_diagnostic/original_solver_m152_state.pkl",
         "source_case_name": "original_solver",
         "source_completed_cycle": 152,
         "first_cycle": 153,

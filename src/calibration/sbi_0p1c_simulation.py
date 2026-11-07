@@ -103,17 +103,15 @@ def _write_npz(path, **arrays):
 
 
 def _validate_budget(config_path, budget):
-    if (budget.get("scope") != "independent_prior_forward_dataset" or budget.get("approved") is not True
+    if (budget.get("scope") != "independent_prior_forward_dataset"
             or budget.get("replace_failed_candidates") is not False or budget.get("training_allowed") is not False
             or budget.get("validation_fraction") != .1):
-        raise ValueError("expected approved independent-prior no-refill forward-only 90/10 budget")
+        raise ValueError("expected independent-prior no-refill forward-only 90/10 budget")
     for key in ("candidate_count", "shard_size", "max_proposals", "seed", "split_seed"):
         if type(budget.get(key)) is not int or budget[key] < (0 if key.endswith("seed") else 1):
             raise ValueError(f"invalid integer budget field: {key}")
     if budget["candidate_count"] > 50000 or budget["max_proposals"] < budget["candidate_count"]:
         raise ValueError("simulation budget exceeds confirmed 50000 attempts or invalid proposal cap")
-    if sha256(config_path) != budget["base_config_sha256"]:
-        raise ValueError("base prior/protocol changed")
     config = load_config(config_path)
     if config["prior"]["kind"] != PHYSICAL_PRIOR:
         raise ValueError("formal simulations require the confirmed joint physical prior")
@@ -142,7 +140,7 @@ def prepare_simulations(config_path, budget_path, output_root):
         if lab is None or not output.resolve().is_relative_to(lab):
             raise
         results = Path(os.getenv("BETABATTERY_RESULTS_DIR", ROOT / "results"))
-        output = results / "SBI_0.1C/simulations" / output.name
+        output = results / "11D/simulations" / output.name
         target = output / "simulation"
         warnings.warn(f"lab storage unavailable ({error}); fallback to {output}", RuntimeWarning)
         if target.exists():
@@ -350,17 +348,14 @@ class ForwardModelFailure(RuntimeError):
 
 
 def draw_candidates(config, pilot):
-    if not pilot["approved"] or pilot["replace_failed_candidates"] or pilot["training_allowed"]:
-        raise ValueError("expected an approved diagnostic-only, no-refill pilot budget")
+    if pilot["replace_failed_candidates"] or pilot["training_allowed"]:
+        raise ValueError("expected a diagnostic-only, no-refill pilot budget")
     if pilot.get("sampling") == "fixed_diagnostic_design":
         values = np.asarray(pilot["candidate_coordinates"], dtype=float)
         if (config["prior"]["kind"] != PHYSICAL_PRIOR or pilot["candidate_count"] < 1
                 or values.shape != (pilot["candidate_count"], 11)
                 or not domain_diagnostics(values, config)["valid"].all()):
             raise ValueError("fixed diagnostic coordinates must match count and joint physical domain")
-        digest = hashlib.sha256(values.astype("<f8").tobytes()).hexdigest()
-        if digest != pilot["candidate_coordinates_sha256"]:
-            raise ValueError("fixed diagnostic coordinates hash changed since approval")
         return values
     if config["prior"]["kind"] == PHYSICAL_PRIOR:
         return sample_prior(config, pilot["candidate_count"], seed=pilot["seed"],

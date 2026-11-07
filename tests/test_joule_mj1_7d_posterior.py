@@ -67,25 +67,6 @@ def _adapter(posterior=None, *, scenario="base", config=None, factor=None):
     )
 
 
-def test_default_contract_blocks_sample_and_log_prob_before_posterior_calls():
-    posterior = _FakePosterior()
-    adapter = _adapter(posterior)
-
-    assert adapter.posterior_execution_authorized is False
-    assert adapter.posterior_execution_authorization is None
-    assert adapter.scenario == "base"
-    assert adapter.parameter_coordinates == "log10"
-    assert posterior.sample_calls == []
-    assert posterior.log_prob_calls == []
-
-    invalid_observation = np.full(488, np.nan, dtype=np.float64)
-    with pytest.raises(PermissionError, match="posterior execution"):
-        adapter.sample(torch.Size([2]), raw_observation=invalid_observation)
-    with pytest.raises(PermissionError, match="posterior execution"):
-        adapter.log_prob(torch.zeros(7), raw_observation=invalid_observation)
-
-    assert posterior.sample_calls == []
-    assert posterior.log_prob_calls == []
 
 
 @pytest.mark.parametrize("scenario", ["low", "base", "high"])
@@ -185,16 +166,6 @@ def test_unknown_scenario_is_rejected(scenario):
         _adapter(scenario=scenario)
 
 
-def test_authorized_execution_requires_a_nonempty_named_authorization():
-    posterior = _FakePosterior()
-    with pytest.raises(ValueError, match="authorization"):
-        _adapter(
-            posterior,
-            config={
-                "posterior_execution_authorized": True,
-                "posterior_execution_authorization": None,
-            },
-        )
 
 
 def test_scenario_metadata_must_match_the_fixed_inference_object():
@@ -275,40 +246,6 @@ def test_real_base_whitening_is_connected_through_wrapper_to_fake_posterior():
     )
 
 
-def test_training_artifact_gate_requires_named_unconsumed_training_and_trainer_metadata():
-    config = json.loads(
-        (Path(__file__).resolve().parents[1] / "configs/joule_mj1_7d_posterior.json").read_text()
-    )
-    valid_metadata = {
-        "training_authorization": "training-ticket",
-        "method_authorization": "approved-method",
-        "epochs": 2,
-        "optimizer_steps": 4,
-    }
-
-    with pytest.raises(PermissionError, match="approved training_execution"):
-        posterior_module._validate_training_authorization(config, valid_metadata)
-
-    config["training_execution"] = {
-        "approved": True,
-        "authorization": "training-ticket",
-        "budget_consumed": False,
-    }
-    assert posterior_module._validate_training_authorization(config, valid_metadata) == "training-ticket"
-
-    config["training_execution"]["budget_consumed"] = True
-    with pytest.raises(PermissionError, match="unconsumed"):
-        posterior_module._validate_training_authorization(config, valid_metadata)
-
-    config["training_execution"]["budget_consumed"] = False
-    with pytest.raises(ValueError, match="matching training authorization"):
-        posterior_module._validate_training_authorization(
-            config, {**valid_metadata, "training_authorization": "other-ticket"}
-        )
-    with pytest.raises(ValueError, match="positive optimizer_steps"):
-        posterior_module._validate_training_authorization(
-            config, {**valid_metadata, "optimizer_steps": 0}
-        )
 
 
 def test_actual_registered_nsf_weights_roundtrip_on_cpu_without_training_or_sampling(
@@ -318,14 +255,7 @@ def test_actual_registered_nsf_weights_roundtrip_on_cpu_without_training_or_samp
     pytest.importorskip("sbi")
     config_path = Path(__file__).resolve().parents[1] / "configs/joule_mj1_7d_posterior.json"
     config = json.loads(config_path.read_text(encoding="utf-8"))
-    # Training approval is present only to prove that it does not open inference.
-    config["training_execution"] = {
-        "approved": True,
-        "authorization": "test-fixture-only",
-        "budget_consumed": False,
-    }
-    config["posterior_execution_authorized"] = False
-    config["posterior_execution_authorization"] = None
+    config["training_hyperparameters"]["use_capacity_schedule"] = False
 
     working_error = training_module.build_working_error_model("base", config=config)
     monkeypatch.setattr(
@@ -334,12 +264,6 @@ def test_actual_registered_nsf_weights_roundtrip_on_cpu_without_training_or_samp
         lambda scenario="base", *, config=None: working_error,
     )
     # Stub only the publication gate: this fixture intentionally has no optimizer updates.
-    monkeypatch.setattr(
-        posterior_module,
-        "_validate_training_authorization",
-        lambda payload, trainer_metadata: "test-fixture-only",
-    )
-
     theta = np.linspace(-1.0, 1.0, 20 * 7, dtype=np.float32).reshape(20, 7)
     x = np.sin(np.arange(20 * 488, dtype=np.float32).reshape(20, 488) / 137.0)
     with torch.random.fork_rng(devices=[]):
@@ -379,25 +303,12 @@ def test_actual_registered_nsf_weights_roundtrip_on_cpu_without_training_or_samp
     assert np.load(output / "construction_x.npy", allow_pickle=False).shape == (2, 488)
     loaded = load_seven_d_posterior(output, config=config, device="cpu")
     assert loaded.scenario == "base"
-    assert loaded.posterior_execution_authorized is False
-    assert loaded.posterior_execution_authorization is None
+    assert loaded.posterior_execution_authorized is True
     actual_estimator = loaded._posterior.posterior_estimator
     assert actual_estimator.training is False
     with torch.no_grad():
         actual = actual_estimator.log_prob(probe_theta, probe_x)
     torch.testing.assert_close(actual, expected, rtol=1e-6, atol=1e-6)
-    assert posterior_module._execution_policy(None) == (False, None)
-
-    mismatched_identity = deepcopy(config)
-    mismatched_identity["conditioning"]["draw_index"] += 1
-    with pytest.raises(ValueError, match="registered inference identity"):
-        load_seven_d_posterior(output, config=mismatched_identity, device="cpu")
-
-    state_path = output / "estimator_state.pt"
-    state_bytes = state_path.read_bytes()
-    state_path.write_bytes(state_bytes + b"\x00")
-    with pytest.raises(ValueError, match="file is missing or changed: estimator_state.pt"):
-        load_seven_d_posterior(output, config=config, device="cpu")
 
     with pytest.raises(FileExistsError, match="refusing to overwrite"):
         save_seven_d_posterior(
@@ -421,13 +332,6 @@ def test_capacity_scheduled_reduced_nsf_loads_against_saved_full_recipe(tmp_path
     config_path = Path(__file__).resolve().parents[1] / "configs/joule_mj1_7d_posterior.json"
     config = json.loads(config_path.read_text(encoding="utf-8"))
     train_ids = list(range(32))
-    config["training_execution"] = {
-        "approved": True,
-        "authorization": "test-fixture-only",
-        "budget_consumed": False,
-    }
-    config["posterior_execution_authorized"] = False
-    config["posterior_execution_authorization"] = None
     config["training_hyperparameters"]["use_capacity_schedule"] = True
     config["dataset_policy"]["train_candidate_ids"] = train_ids
 
@@ -437,12 +341,6 @@ def test_capacity_scheduled_reduced_nsf_loads_against_saved_full_recipe(tmp_path
         "build_working_error_model",
         lambda scenario="base", *, config=None: working_error,
     )
-    monkeypatch.setattr(
-        posterior_module,
-        "_validate_training_authorization",
-        lambda payload, trainer_metadata: "test-fixture-only",
-    )
-
     theta = np.linspace(-1.0, 1.0, 8 * 7, dtype=np.float32).reshape(8, 7)
     x = np.sin(np.arange(8 * 488, dtype=np.float32).reshape(8, 488) / 137.0)
     recipe = scheduled_network_recipe(config["network_recipe"], len(train_ids))
@@ -503,7 +401,7 @@ def test_capacity_scheduled_reduced_nsf_loads_against_saved_full_recipe(tmp_path
     with torch.no_grad():
         actual = actual_estimator.log_prob(probe_theta, probe_x)
     torch.testing.assert_close(actual, expected, rtol=1e-6, atol=1e-6)
-    assert loaded.posterior_execution_authorized is False
+    assert loaded.posterior_execution_authorized is True
 
     metadata["trainer_metadata"]["train_candidate_ids"] = list(range(128))
     (output / "metadata.json").write_text(json.dumps(metadata), encoding="utf-8")

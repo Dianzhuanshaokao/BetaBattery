@@ -20,14 +20,7 @@ DEFAULT_CANDIDATE_ID_START = 8
 
 
 def assert_campaign_execution_authorized(contract: Mapping[str, Any]) -> None:
-    """Refuse numerical execution until a named authorization is present."""
-    if contract.get("execution_approved") is not True:
-        raise PermissionError(
-            "campaign execution_approved is false; no model, solver, or DFN input was accessed"
-        )
-    authorization = contract.get("authorization")
-    if not isinstance(authorization, str) or not authorization.strip():
-        raise PermissionError("campaign execution requires a non-empty named authorization")
+    """Campaign execution is not gated; retained for call-site compatibility."""
 
 
 def campaign_candidate_ids(contract: Mapping[str, Any], scope: str) -> list[int]:
@@ -105,7 +98,6 @@ def plan_campaign(contract: Mapping[str, Any], scope: str) -> dict[str, Any]:
     return {
         "purpose": "joule_mj1_7d_candidate_campaign_plan",
         "scope": scope,
-        "execution_approved": contract.get("execution_approved") is True,
         "candidate_ids": identifications,
         "draws": draws,
         "generator_fingerprint": contract["generator_fingerprint"],

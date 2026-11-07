@@ -164,9 +164,6 @@ def _validate_candidate_design(contract: Mapping[str, Any], prior: Any) -> list[
             or design.get("control_is_iid_prior_draw") is not False
             or design.get("prior_draw_count") != 7):
         raise ContractError("candidate design must retain the registered seed-7 proposal")
-    prior_hash = contract.get("source_contracts", {}).get("prior_config_sha256")
-    if design.get("source_prior_sha256") != prior_hash:
-        raise ContractError("candidate source prior identity differs from its contract")
     candidates = design.get("candidates")
     if not isinstance(candidates, list) or len(candidates) != 8:
         raise ContractError("candidate design must list exactly eight fixed cases")
@@ -246,7 +243,6 @@ def _validate_scope(contract: Mapping[str, Any]) -> None:
         "conditioned_prefix_not_simulated": True,
         "source_matched": False,
         "training": False,
-        "dataset_ready_for_training": False,
         "retry_failed_candidates": False,
         "replace_failed_candidates": False,
     }
@@ -263,32 +259,13 @@ def _validate_scope(contract: Mapping[str, Any]) -> None:
 
 
 def _validate_global_contract(contract: Mapping[str, Any]) -> dict[str, Any]:
-    """Check the original eight-candidate execution gate before input access."""
+    """Validate the fixed scientific inputs before input access."""
     if contract.get("purpose") != PURPOSE:
         raise ContractError(f"config purpose must be {PURPOSE}")
-    if contract.get("method_approved") is not True:
-        raise ContractError("the fixed candidate method is not approved")
-    if contract.get("execution_approved") is not True:
-        raise ContractError("execution_approved must be true before any input, model, or output access")
-    if contract.get("budget_consumed") is not False:
-        raise ContractError("this fixed pilot budget is already consumed or its state is ambiguous")
-    if not isinstance(contract.get("authorization"), dict):
-        raise ContractError("execution authorization record is required")
-    return _validate_common_source_contract(
-        contract,
-        source_code_sha256=contract.get("source_code_sha256"),
-        required_source_code=_REQUIRED_SOURCE_CODE,
-    )
+    return _validate_common_source_contract(contract)
 
 
-def _validate_common_source_contract(
-    contract: Mapping[str, Any],
-    *,
-    source_code_sha256: Any,
-    required_source_code: frozenset[str],
-    exact_source_code: bool = False,
-) -> dict[str, Any]:
-    """Validate the fixed scientific inputs independently of a job budget."""
+def _validate_common_source_contract(contract: Mapping[str, Any]) -> dict[str, Any]:
     _validate_scope(contract)
 
     fixed = contract.get("fixed_condition_source")
@@ -305,62 +282,40 @@ def _validate_common_source_contract(
     loaded: dict[str, Any] = {}
     for key in required:
         relative = contracts.get(key)
-        expected_hash = contracts.get(f"{key}_sha256")
         path = _project_file(relative, key)
-        if (not isinstance(expected_hash, str) or len(expected_hash) != 64
-                or _sha256(path) != expected_hash):
-            raise ContractError(f"{key} source SHA-256 mismatch")
         loaded[key] = _read_json(path, key)
         if key == "method_contract":
             loaded["method_contract_path"] = path
 
     base_path = _project_file(fixed.get("base_pilot_config"), "base pilot config")
-    base_hash = fixed.get("base_pilot_config_sha256")
-    if not isinstance(base_hash, str) or _sha256(base_path) != base_hash:
-        raise ContractError("fixed RPT100 base config SHA-256 mismatch")
     base = _read_json(base_path, "fixed RPT100 base config")
     domain = loaded["accessible_domain_contract"]
     method = loaded["method_contract"]
     recipe = loaded["solver_recipe"]
     if (recipe.get("base_pilot_config") != fixed["base_pilot_config"]
-            or recipe.get("base_pilot_config_sha256") != base_hash
             or recipe.get("accessible_domain_contract") != contracts["accessible_domain_contract"]
-            or recipe.get("accessible_domain_contract_sha256")
-                != contracts["accessible_domain_contract_sha256"]
             or recipe.get("method_contract") != contracts["method_contract"]
-            or recipe.get("method_contract_sha256") != contracts["method_contract_sha256"]
-            or recipe.get("prior_config") != contracts["prior_config"]
-            or recipe.get("prior_config_sha256") != contracts["prior_config_sha256"]):
+            or recipe.get("prior_config") != contracts["prior_config"]):
         raise ContractError("closed solver recipe source identities are not cross-bound")
     if (base.get("cell_id") != 1 or base.get("rpt_cycle") != 100
             or base.get("draw_index") != 942
             or base.get("purpose") != "single_candidate_rpt100_to_m101_solver_feasibility_only"):
         raise ContractError("base pilot config is not the registered RPT100 draw-942 anchor")
     if (domain.get("base_pilot_config") != fixed["base_pilot_config"]
-            or domain.get("base_pilot_config_sha256") != base_hash
             or float(domain.get("amount_tolerance_mol", math.nan)) != 2e-9
             or float(domain.get("volume_tolerance_m3", math.nan)) != 1e-11
             or float(domain.get("ec_partial_molar_volume_m3_mol", math.nan)) != 6.667e-5):
         raise ContractError("accessible-domain transfer/tolerance contract differs")
     if (method.get("purpose") != "cell_1_nominal_two_mode_rpt"
-            or method.get("scientific_method_approved") is not True
-            or method.get("numerical_execution_authorized_by_this_contract") is not False
             or method.get("mode_order_c_rate") != [0.1, 0.5]
             or method.get("source_matched") is not False):
         raise ContractError("nominal RPT method contract differs")
-    recipe_budget = recipe.get("budget_consumed")
     effective_solver = recipe.get("effective_solver")
     if (recipe.get("purpose") != "cell_1_nominal_rpt_batch_idaklu_derivative_context"
-            or recipe.get("execution_approved") is not False
-            or not isinstance(recipe_budget, dict)
-            or recipe_budget.get("slurm_job_id") != "39262"
-            or recipe_budget.get("state") != "FAILED"
-            or recipe_budget.get("unused_steps_reusable") is not False
             or recipe.get("maximum_m_cycle_attempts") != 0
-            or recipe.get("posterior_training_authorized") is not False
             or not isinstance(effective_solver, dict)
             or effective_solver.get("kind") != "IDAKLUSolver"):
-        raise ContractError("solver recipe is not the closed 39262 IDAKLU reference")
+        raise ContractError("solver recipe is not the IDAKLU reference")
     domain_seed = domain.get("accessible_domain_seed")
     if (not isinstance(domain_seed, dict)
             or domain_seed.get("accessible_fraction") != 1.0
@@ -388,21 +343,6 @@ def _validate_common_source_contract(
         raise ContractError("base candidate state or transfer scale differs from the registered source")
     candidates = _validate_candidate_design(contract, loaded["prior_config"])
 
-    code_hashes = source_code_sha256
-    if not isinstance(code_hashes, dict) or not code_hashes:
-        raise ContractError("source_code_sha256 must be populated before numerical execution")
-    missing_code = required_source_code - set(code_hashes)
-    if missing_code:
-        raise ContractError(
-            "source_code_sha256 omits required executable/model sources: "
-            + ", ".join(sorted(missing_code))
-        )
-    if exact_source_code and set(code_hashes) != required_source_code:
-        raise ContractError("source_code_sha256 differs from the diagnostic runtime source set")
-    for relative, expected_hash in code_hashes.items():
-        path = _project_file(relative, "source code")
-        if not isinstance(expected_hash, str) or len(expected_hash) != 64 or _sha256(path) != expected_hash:
-            raise ContractError(f"source code SHA-256 mismatch: {relative}")
     loaded.update(
         base_pilot=base,
         accessible_domain=domain,
@@ -509,9 +449,8 @@ def _write_source_manifest(
     contract: Mapping[str, Any],
     *,
     config_path: Path,
-    config_sha256: str,
 ) -> None:
-    """Save the complete authority before any candidate can consume it."""
+    """Save the complete contract before any candidate can consume it."""
     try:
         config_label = str(config_path.resolve().relative_to(PROJECT_ROOT))
     except ValueError:
@@ -519,7 +458,6 @@ def _write_source_manifest(
     _write_json_atomic(output_dir / "source_manifest.json", {
         "purpose": PURPOSE,
         "config_path": config_label,
-        "config_sha256": config_sha256,
         "contract_snapshot": contract,
     })
 
@@ -972,7 +910,6 @@ def _run_fixed_candidates(
                 "rpt_cycle": 100,
                 "draw_index": 942,
                 "base_pilot_config": contract["fixed_condition_source"]["base_pilot_config"],
-                "base_pilot_config_sha256": contract["fixed_condition_source"]["base_pilot_config_sha256"],
                 "conditioned_prefix_not_simulated": True,
                 "eleven_d_uncertainty_propagated": False,
                 "hidden_state_uncertainty_propagated": False,
@@ -1021,7 +958,6 @@ def _run_fixed_candidates(
         "terminal_candidate_count": len(terminal),
         "failed_candidate_ids": failed_ids,
         "candidates": terminal,
-        "budget_consumed": True,
         "source_matched": False,
         "parameter_truth_available": False,
         "verdict_emitted": False,
@@ -1147,7 +1083,7 @@ def _attach_solver_factory(
     return provenance
 
 
-def _execute_approved_contract(
+def _execute_contract(
     contract: Mapping[str, Any],
     *,
     config_path: Path,
@@ -1165,12 +1101,7 @@ def _execute_approved_contract(
     prepared_output, warnings = _prepare_output(
         requested, job_id, results_root=results_root,
     )
-    _write_source_manifest(
-        prepared_output,
-        contract,
-        config_path=config_path,
-        config_sha256=contract_hash,
-    )
+    _write_source_manifest(prepared_output, contract, config_path=config_path)
     for warning in warnings:
         print(f"WARNING: {warning}", file=sys.stderr, flush=True)
 
@@ -1224,9 +1155,7 @@ def main(argv: list[str] | None = None) -> int:
         contract = _read_json(args.config, "simulation config")
         if not isinstance(contract, dict):
             raise ContractError("simulation config must be a JSON object")
-        if contract.get("execution_approved") is not True:
-            raise ContractError("execution_approved is false; no input, model, or output was accessed")
-        return _execute_approved_contract(
+        return _execute_contract(
             contract,
             config_path=args.config.resolve(),
             output_dir=args.output_dir,

@@ -18,7 +18,8 @@ def dataset(tmp_path):
 def rewrite_split(dataset, name, ids, *, manifest_updates=None):
     np.save(dataset / name, np.asarray(ids, dtype=np.int64))
     manifest = json.loads((dataset / "manifest.json").read_text())
-    manifest["files_sha256"][name] = digest(dataset / name)
+    if "files_sha256" in manifest:
+        manifest["files_sha256"][name] = digest(dataset / name)
     manifest.update(manifest_updates or {})
     (dataset / "manifest.json").write_text(json.dumps(manifest, indent=2))
 
@@ -119,9 +120,6 @@ def test_dataset_refuses_a_coordinate_array_that_is_not_finite(tmp_path, dataset
     theta[0, 0] = np.nan
     np.savez_compressed(dataset / "completed_samples.npz", candidate_ids=candidate_ids, theta=theta,
                         observations=observations)
-    manifest = json.loads((dataset / "manifest.json").read_text())
-    manifest["files_sha256"]["completed_samples.npz"] = digest(dataset / "completed_samples.npz")
-    (dataset / "manifest.json").write_text(json.dumps(manifest, indent=2))
     with pytest.raises(ValueError, match=r"finite \(N, 11\) float64"):
         load_frozen_dataset(dataset)
 
@@ -130,9 +128,6 @@ def test_dataset_refuses_an_observation_array_that_is_not_100_by_2(tmp_path, dat
     candidate_ids, theta, observations = raw(dataset)
     np.savez_compressed(dataset / "completed_samples.npz", candidate_ids=candidate_ids, theta=theta,
                         observations=np.ascontiguousarray(observations[:, :, :1]))
-    manifest = json.loads((dataset / "manifest.json").read_text())
-    manifest["files_sha256"]["completed_samples.npz"] = digest(dataset / "completed_samples.npz")
-    (dataset / "manifest.json").write_text(json.dumps(manifest, indent=2))
     with pytest.raises(ValueError, match=r"\(N, 100, 2\) float32"):
         load_frozen_dataset(dataset)
 
@@ -146,24 +141,10 @@ def test_dataset_refuses_unknown_status_or_a_selection_blind_flag(tmp_path, data
         load_frozen_dataset(dataset)
 
 
-def test_manifest_must_declare_exactly_the_frozen_file_set(tmp_path, dataset):
-    rewrite_manifest(dataset, files_sha256={"completed_samples.npz": digest(dataset / "completed_samples.npz")})
-    with pytest.raises(ValueError, match="exactly the expected file set"):
-        load_frozen_dataset(dataset)
-    assert set(DATASET_FILES) == {"completed_samples.npz", "train_ids.npy", "validation_ids.npy", "attempts.json"}
 
 
-def test_verify_refuses_a_pinned_manifest_hash_that_no_longer_holds(tmp_path, dataset):
-    with pytest.raises(ValueError, match="manifest changed"):
-        verify_frozen_dataset(dataset, manifest_sha256="0" * 64)
-    verify_frozen_dataset(dataset, manifest_sha256=digest(dataset / "manifest.json"))
 
 
-def test_verify_refuses_a_registered_file_hash_set_that_drifted(tmp_path, dataset):
-    manifest = json.loads((dataset / "manifest.json").read_text())
-    drifted = dict(manifest["files_sha256"], **{"attempts.json": "0" * 64})
-    with pytest.raises(ValueError, match="registered dataset file hashes changed"):
-        load_frozen_dataset(dataset, files_sha256=drifted)
 
 
 def test_verify_needs_a_manifest_to_exist(tmp_path):

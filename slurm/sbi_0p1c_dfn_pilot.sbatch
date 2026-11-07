@@ -22,4 +22,4 @@ export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMEXPR_NUM_TH
 python=/home/zxsun/miniconda3/envs/pp/bin/python
 "${python}" -u scripts/run_sbi_0p1c_dfn_pilot.py \
   --config configs/sbi_0p1c_prior.json --pilot-config configs/template/sbi_0p1c_joint_validation.json \
-  --output-dir "results/SBI_0.1C/dfn_pilot/${SLURM_JOB_ID}"
+  --output-dir "results/11D/dfn_pilot/${SLURM_JOB_ID}"

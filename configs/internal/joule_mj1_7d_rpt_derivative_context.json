@@ -1,20 +1,6 @@
 {
   "purpose": "cell_1_nominal_rpt_batch_idaklu_derivative_context",
-  "execution_approved": false,
-  "budget_consumed": {
-    "slurm_job_id": "39262",
-    "state": "FAILED",
-    "termination_kind": "solver_error",
-    "rpt_batch_attempts": 1,
-    "rpt_step_attempts": 2,
-    "rpt_protocol_attempts": 0,
-    "m_cycle_attempts": 0,
-    "accepted_batches": 0,
-    "paired_y_yp_last_row_captured": true,
-    "unused_steps_reusable": false,
-    "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_derivative_context/terminal_audit.json"
-  },
-  "source_run": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot",
+  "source_run": "results/7D/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot",
   "source_case_name": "base",
   "source_completed_cycle": 100,
   "source_batch_index": 0,
@@ -43,21 +29,9 @@
   "accessible_domain_contract": "configs/internal/joule_mj1_7d_wetted_domain_pilot.json",
   "method_contract": "configs/internal/joule_mj1_rpt_protocol.json",
   "prior_config": "configs/internal/joule_mj1_7d_prior_margins.json",
-  "source_summary": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/summary.json",
-  "source_manifest": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/source_manifest.json",
-  "source_state": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/rpt100_batch_0_state.pkl",
-  "base_pilot_config_sha256": "d279b45344067768b90e3e9798b4539a8712963039da146125a6c891e8a1f396",
-  "accessible_domain_contract_sha256": "b49141cafe3e85d3cdce828acaa6ce0ab62954a51dfc9031dcc023fa21e47ee0",
-  "method_contract_sha256": "1c195b4c5443aa8083b3d42b67264e808f1a2c30c835227ee0912eff0ef23a5c",
-  "prior_config_sha256": "f18fd74d564aa27d0e9d28c75cbc87596f7792564404983d81d8bd2193356d6d",
-  "source_summary_sha256": "dfd1efd4db377e791debe1c64e4f9912cd5a5dd1035feda41a5190da55691336",
-  "source_manifest_sha256": "6c0ca364e0751e8f5c64aa90fb274955dc5c8f82cacbac32615440e365bd712f",
-  "source_state_sha256": "422827c827e996ea6b6361a81039c0377430e56591afcb69f3b88342ac912843",
-  "execution_authorization": {
-    "source": "Explicit human approval, request_user_input_async call_22cf6140272c412a92703a2e43200006, 2026-10-24 Asia/Shanghai",
-    "scope": "One independent CPUcompute/4CPU/24h/no-requeue job from the same SHA-bound39065 batch0 accepted state;batch1 once,at most4 planned steps,0 full RPT,0 M. Preserve39150 default36 IDAKLU options,rtol1e-7/atol1e-12,11D/7D/hidden state,prior,mesh and all original gates including2e-9 mol. Execute original batch integration and existing consistent initialization only;after original SolverError read same returned-time y/yp last rows at most512 values each,without additional solve or residual evaluation/full-array copy. First failure stops;no time/state repair,tuning,retry,replacement,training or historical budget reuse. Returned row is not claimed to be failed Newton state,exact failure time or physical acceptance."
-  },
-  "scientific_method_approved": true,
+  "source_summary": "results/7D/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/summary.json",
+  "source_manifest": "results/7D/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/source_manifest.json",
+  "source_state": "results/7D/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/rpt100_batch_0_state.pkl",
   "scientific_method_approval": {
     "source": "explicit human approval in the current session",
     "scope": "IDAKLU method and code development only;no new numerical execution or training"
@@ -116,15 +90,11 @@
     "The Casadi max_step_decrease_count=5 is a reference-only setting with no IDAKLU equivalent."
   ],
   "time_failure_observer": "generic_solution_time_guard_active;casadi_safe_frame_not_applicable_for_idaklu",
-  "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_failure_context/terminal_audit.json",
-  "terminal_audit_sha256": "93266c4ffb3a12307914ea0c16a71429332eafc16181f29117fc987931b89e95",
-  "runtime_diagnostic": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_failure_context/runtime_diagnostic.json",
-  "runtime_diagnostic_sha256": "1179e97b75243a4560b9d8dd195ba53be87a9ff6d72aa2de83a6d0767d3e6858",
+  "terminal_audit": "results/7D/degradation_priors/cell_1_wetted_domain/nominal_rpt_failure_context/terminal_audit.json",
+  "runtime_diagnostic": "results/7D/degradation_priors/cell_1_wetted_domain/nominal_rpt_failure_context/runtime_diagnostic.json",
   "capture_idaklu_failure_context": true,
-  "previous_idaklu_terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_solver_comparison/terminal_audit.json",
-  "previous_idaklu_terminal_audit_sha256": "46a0fd8e6c6593b4a92b90fc06d203c7c571acc18c52ba97da1101845d3f5e18",
-  "previous_idaklu_summary": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_solver_comparison/summary.json",
-  "previous_idaklu_summary_sha256": "d686f184d5bab5308194c211980cdabffa23c58a15e33fd4de22e507328870fb",
+  "previous_idaklu_terminal_audit": "results/7D/degradation_priors/cell_1_wetted_domain/nominal_rpt_solver_comparison/terminal_audit.json",
+  "previous_idaklu_summary": "results/7D/degradation_priors/cell_1_wetted_domain/nominal_rpt_solver_comparison/summary.json",
   "derivative_context_scope": {
     "snapshot": "last_native_returned_y_and_yp_row_at_same_returned_time",
     "maximum_state_count": 512,
@@ -134,8 +104,6 @@
     "full_dae_residual_claimed": false,
     "root_cause_claimed": false
   },
-  "reference_idaklu_terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_idaklu_failure_context/terminal_audit.json",
-  "reference_expression_terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/terminal_audit.json",
-  "reference_idaklu_terminal_audit_sha256": "900db6eed1215b410234501a02fa81bbd3aa886e417c3236bc918ebcfcf53ea4",
-  "reference_expression_terminal_audit_sha256": "fbb19cfac0aa399598e10cf13b9bcad90430acc80de01f08e7334ccc5685b94c"
+  "reference_idaklu_terminal_audit": "results/7D/degradation_priors/cell_1_wetted_domain/nominal_rpt_idaklu_failure_context/terminal_audit.json",
+  "reference_expression_terminal_audit": "results/7D/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/terminal_audit.json"
 }

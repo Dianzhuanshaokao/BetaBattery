@@ -44,7 +44,7 @@ export OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 OPENBLAS_NUM_THREADS=1
 # sbatch command line (SBI_0P1C_TRAINING_EPOCHS) without editing this file, the same way the
 # simulation array is steered by --array/--nodelist overrides.
 training_config="${SBI_0P1C_TRAINING_CONFIG:-configs/sbi_0p1c_posterior.json}"
-output_dir="${SBI_0P1C_TRAINING_OUTPUT:-results/SBI_0.1C}"
+output_dir="${SBI_0P1C_TRAINING_OUTPUT:-results/11D}"
 epoch_args=()
 if [[ -n "${SBI_0P1C_TRAINING_EPOCHS:-}" ]]; then
     epoch_args=(--epochs "${SBI_0P1C_TRAINING_EPOCHS}")

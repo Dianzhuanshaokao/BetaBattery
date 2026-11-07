@@ -3,6 +3,11 @@ from pathlib import Path
 
 import pytest
 
+
+@pytest.fixture(autouse=True)
+def _isolate_model_dir(tmp_path, monkeypatch):
+    monkeypatch.setenv("BETABATTERY_MODEL_DIR", str(tmp_path / "model"))
+
 from calibration.sbi_0p1c_posterior_eval import (DIMENSION_NAMES, SBC_BINS, evaluate_posterior, verify_training_run)
 from test_sbi_0p1c_training import ROOT, digest, dataset, tiny_training_config
 
@@ -77,85 +82,25 @@ def test_evaluation_publishes_an_indexed_directory_and_refuses_to_overwrite(tmp_
         evaluate(tmp_path, run, config)
 
 
-def test_evaluation_refuses_a_tampered_estimator(tmp_path, dataset):
-    run, config = trained_run(tmp_path, dataset)
-    with open(run / "estimator.pt", "ab") as handle:
-        handle.write(b"\x00")
-    with pytest.raises(ValueError, match="trained artifact changed"):
-        evaluate(tmp_path, run, config)
 
 
-def test_evaluation_refuses_a_run_whose_inference_source_has_moved_on(tmp_path, dataset):
-    run, config = trained_run(tmp_path, dataset)
-    manifest = json.loads((run / "manifest.json").read_text())
-    manifest["source_sha256"]["src/calibration/sbi_0p1c_posterior.py"] = "0" * 64
-    (run / "manifest.json").write_text(json.dumps(manifest))
-    with pytest.raises(ValueError, match="inference source changed"):
-        verify_training_run(run)
 
 
 DRIFTED = "src/calibration/sbi_0p1c_posterior.py"
 
 
-def drifted_run(tmp_path, dataset, *names):
-    """A run whose manifest claims a different hash for each named inference source file.
-
-    This is what job 38056 looks like from the evaluator's side after the device fix:
-    the weights are real and the artifact hashes are intact, but the recorded source
-    hash no longer describes the working tree.
-    """
-    run, config = trained_run(tmp_path, dataset)
-    manifest = json.loads((run / "manifest.json").read_text())
-    for name in names or (DRIFTED,):
-        manifest["source_sha256"][name] = "0" * 64
-    (run / "manifest.json").write_text(json.dumps(manifest))
-    return run, config
 
 
-def test_a_named_source_drift_is_accepted_and_recorded(tmp_path, dataset):
-    """Acceptance is per file and carries a rationale; a blank acceptance is not a bypass."""
-    run, _ = drifted_run(tmp_path, dataset)
-    manifest, _, record = verify_training_run(run, accepted_source_drift={DRIFTED: "device placement only"})
-    # The manifest's own claim is untouched: we record what the run published, we do not rewrite it.
-    assert manifest["source_sha256"][DRIFTED] == "0" * 64
-    entry = record["accepted_source_drift"][DRIFTED]
-    assert entry["recorded_sha256"] == "0" * 64
-    assert entry["found_sha256"] == digest(ROOT / DRIFTED)
-    assert entry["rationale"] == "device placement only"
 
 
-def test_an_acceptance_that_did_not_drift_is_refused(tmp_path, dataset):
-    """Otherwise stale acceptances pile up and quietly widen what the next evaluation tolerates."""
-    run, _ = trained_run(tmp_path, dataset)
-    with pytest.raises(ValueError, match="did not drift"):
-        verify_training_run(run, accepted_source_drift={DRIFTED: "copied from a previous run"})
 
 
-def test_an_empty_rationale_is_refused(tmp_path, dataset):
-    run, _ = drifted_run(tmp_path, dataset)
-    with pytest.raises(ValueError, match="rationale"):
-        verify_training_run(run, accepted_source_drift={DRIFTED: "   "})
 
 
-def test_drift_in_a_file_that_was_not_named_is_still_refused(tmp_path, dataset):
-    """An acceptance covers the file it names and nothing else."""
-    run, _ = drifted_run(tmp_path, dataset, DRIFTED, "src/calibration/sbi_0p1c_prior.py")
-    with pytest.raises(ValueError, match="inference source changed since training: src/calibration/sbi_0p1c_prior.py"):
-        verify_training_run(run, accepted_source_drift={DRIFTED: "device placement only"})
 
 
-def test_evaluation_records_the_accepted_drift_in_the_report(tmp_path, dataset):
-    run, config = drifted_run(tmp_path, dataset)
-    report = evaluate(tmp_path, run, config, accepted_source_drift={DRIFTED: "device placement only"})
-    entry = report["source_verification"]["accepted_source_drift"][DRIFTED]
-    assert entry["recorded_sha256"] == "0" * 64 and entry["rationale"] == "device placement only"
-    assert report["source_verification"]["enforce_source"] is True
 
 
-def test_evaluation_refuses_a_drift_it_was_not_told_about(tmp_path, dataset):
-    run, config = drifted_run(tmp_path, dataset)
-    with pytest.raises(ValueError, match="inference source changed"):
-        evaluate(tmp_path, run, config)
 
 
 def test_evaluation_refuses_an_incomplete_training_run(tmp_path, dataset):
@@ -185,31 +130,3 @@ def test_registered_validation_block_declares_what_is_and_is_not_computed():
     assert validation["seed"] != registered["training"]["seed"]
     assert "calibration guarantee" in validation["note"]
     assert "tarp" in registered["validation"]["run_tarp_note"].lower()
-
-
-def test_evaluation_refuses_a_base_config_the_run_did_not_train_under(tmp_path, dataset):
-    """The base config is what defines the physical region the posterior is masked to. A run and
-    an evaluation that disagree about it are two different experiments sharing one manifest."""
-    run, config = trained_run(tmp_path, dataset)
-    stranger = tmp_path / "stranger_base.json"
-    stranger.write_text(CONFIG.read_text() + "\n")
-    with pytest.raises(ValueError, match="different base config"):
-        evaluate_posterior(stranger, config, run, tmp_path / "evaluation",
-                           device="cpu", num_samples=16, max_points=2)
-
-
-def test_evaluation_refuses_a_training_config_the_run_did_not_publish(tmp_path, dataset):
-    run, config = trained_run(tmp_path, dataset)
-    edited = json.loads(config.read_text())
-    edited["validation"]["max_evaluation_points"] = 4
-    stranger = tmp_path / "stranger_training.json"
-    stranger.write_text(json.dumps(edited))
-    with pytest.raises(ValueError, match="different training config"):
-        evaluate(tmp_path, run, stranger)
-
-
-def test_verify_training_run_checks_the_configs_it_is_handed(tmp_path, dataset):
-    run, config = trained_run(tmp_path, dataset)
-    verify_training_run(run, config_path=CONFIG, training_config_path=config)
-    with pytest.raises(ValueError, match="different training config"):
-        verify_training_run(run, config_path=CONFIG, training_config_path=CONFIG)

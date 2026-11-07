@@ -40,7 +40,6 @@ def validate_prior(config):
     expected = np.array(list(mj1.PARAMS_LOG.values()), dtype=float)
     expected[7, 1] = 1 - mj1.EPSE_N
     expected[8, 1] = 1 - mj1.EPSE_P
-    model_hash = hashlib.sha256(Path(mj1.__file__).read_bytes()).hexdigest()
     fixed_protocol = {"temperature_k": 298.15, "nominal_capacity_ah": mj1.CAPA_NOM,
                       "discharge_c_rate": 0.1, "discharge_current_a": 0.35,
                       "lower_voltage_v": mj1.V_CUT_LB, "upper_voltage_v": mj1.V_CUT_UB,
@@ -48,7 +47,6 @@ def validate_prior(config):
     if (prior["kind"] != PHYSICAL_PRIOR or prior.get("version") != 1
             or not np.array_equal(bounds, expected)
             or prior.get("ocv_bounds_v") != [mj1.V_CUT_LB, mj1.V_CUT_UB]
-            or prior.get("fixed_model_sha256") != model_hash
             or config.get("initial_state") != INITIAL_STATE
             or any(config["protocol"].get(key) != value for key, value in fixed_protocol.items())):
         raise ValueError("unexpected physical prior definition/version or fixed MJ1 model")

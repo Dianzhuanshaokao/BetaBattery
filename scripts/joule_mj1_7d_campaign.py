@@ -52,15 +52,7 @@ def run_forward_draw(
         return 2
     output_dir.mkdir(parents=True, exist_ok=True)
     sim_contract = json.loads(simulation_config.read_text(encoding="utf-8"))
-    code_hashes = {
-        relative: simulate._sha256(simulate.PROJECT_ROOT / relative)
-        for relative in simulate._REQUIRED_SOURCE_CODE
-    }
-    loaded = simulate._validate_common_source_contract(
-        sim_contract,
-        source_code_sha256=code_hashes,
-        required_source_code=simulate._REQUIRED_SOURCE_CODE,
-    )
+    loaded = simulate._validate_common_source_contract(sim_contract)
     fixed = simulate._build_fixed_inputs(loaded, data_root=data_root, results_root=results_root)
     provenance = simulate._attach_solver_factory(fixed, loaded)
     governor = ProgressLogGovernor()
@@ -163,7 +155,6 @@ def main(argv: list[str] | None = None) -> int:
             "event": "campaign_plan_written",
             "scope": args.scope,
             "candidate_ids": plan["candidate_ids"],
-            "execution_approved": plan["execution_approved"],
         }), flush=True)
         return 0
     if args.candidate_id is None:

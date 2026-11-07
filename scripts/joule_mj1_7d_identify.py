@@ -36,21 +36,11 @@ from calibration.joule_mj1_7d_summary import (
     SUMMARY_DIMENSION,
     single_rpt_feature_names,
     single_rpt_indices,
-    single_rpt_operator_sha256,
     summarize,
     summarize_single_rpt,
     summary_covariance,
-    summary_operator_sha256,
 )
 from calibration.joule_mj1_7d_training import build_working_error_model
-
-
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1 << 20), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def _write_json(path: Path, payload) -> None:
@@ -127,42 +117,27 @@ def main(argv: list[str] | None = None) -> int:
     if args.rpt_cycle is None:
         feature_names = FEATURE_NAMES
         dimension = SUMMARY_DIMENSION
-        selected_sha = summary_operator_sha256()
         selected_indices = None
     else:
         feature_names = single_rpt_feature_names(args.rpt_cycle)
         dimension = len(feature_names)
-        selected_sha = single_rpt_operator_sha256(args.rpt_cycle)
         selected_indices = list(single_rpt_indices(args.rpt_cycle))
     if not args.execute:
         print(json.dumps({
             "event": "identification_plan",
             "method": contract.get("method"),
-            "execution_approved": contract.get("execution_approved") is True,
             "summary_dimension": dimension,
             "rpt_cycle": args.rpt_cycle,
         }))
         return 0
-    if contract.get("execution_approved") is not True:
-        print("ERROR: identification execution_approved is false", flush=True)
-        return 2
-    authorization = contract.get("authorization")
-    if not isinstance(authorization, str) or not authorization.strip():
-        print("ERROR: identification requires a named authorization", flush=True)
-        return 2
-    if args.rpt_cycle is None and selected_sha != contract["summary"]["operator_sha256"]:
-        print("ERROR: summary operator differs from the registered contract", flush=True)
-        return 2
     output = args.output_dir
     if output.exists():
         print(f"ERROR: refusing to overwrite {output}", flush=True)
         return 2
 
-    observations_sha256 = None
     if args.observations is not None:
         from calibration.joule_mj1_7d_observation import build_source_difference_488
 
-        observations_sha256 = _sha256(args.observations)
         built = build_source_difference_488(json.loads(args.observations.read_text(encoding="utf-8")))
         if args.rpt_cycle is None:
             observed, observed_mask = summarize(built["difference_488"], built["mask_488"])
@@ -236,11 +211,9 @@ def main(argv: list[str] | None = None) -> int:
         _write_json(stage / "summary.json", {
             "purpose": "joule_mj1_7d_gp_identification",
             "method": "gp_mcmc",
-            "authorization": authorization,
             "posterior": summarize_samples(result["samples"], prior),
             "acceptance_rate": result["acceptance_rate"],
             "likelihood_approximation": result["likelihood_approximation"],
-            "summary_operator_sha256": selected_sha,
             "summary_dimension": dimension,
             "summary_features": list(feature_names),
             "rpt_cycle": args.rpt_cycle,
@@ -254,26 +227,12 @@ def main(argv: list[str] | None = None) -> int:
             "parameter_truth_available": False,
             "verdict_emitted": False,
             "scientific_acceptance": False,
-            "posterior_execution_authorized": True,
         })
         _write_json(stage / "provenance.json", {
-            "config_sha256": _sha256(args.config),
+            "config": str(args.config),
             "frozen_dataset": str(args.frozen_dataset),
-            "frozen_dataset_files_sha256": {
-                name: _sha256(args.frozen_dataset / name)
-                for name in (
-                    "candidate_ids.npy",
-                    "theta_log10.npy",
-                    "predicted_difference_488.npy",
-                    "train_candidate_ids.npy",
-                    "validation_candidate_ids.npy",
-                )
-            },
-            "observed_summary_sha256": (
-                observations_sha256 if observations_sha256 is not None
-                else _sha256(args.observed_summary)
-            ),
-            "observations_sha256": observations_sha256,
+            "observed_summary": str(args.observed_summary) if args.observed_summary is not None else None,
+            "observations": str(args.observations) if args.observations is not None else None,
             "summary_features": list(feature_names),
         })
         output.parent.mkdir(parents=True, exist_ok=True)

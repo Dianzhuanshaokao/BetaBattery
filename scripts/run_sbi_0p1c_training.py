@@ -31,7 +31,7 @@ def summary(manifest):
         "progress_directory": manifest["progress_directory"],
         "registered_recipe_reproduced": manifest["registered_recipe_reproduced"],
         "registered_recipe_deviations": manifest["registered_recipe_deviations"],
-        "files_sha256": manifest["files_sha256"],
+        "model": manifest["model"],
         "node": os.getenv("SLURMD_NODENAME", socket.gethostname()),
         "slurm_job_id": os.environ["SLURM_JOB_ID"],
     }
@@ -43,9 +43,10 @@ def main():
     parser.add_argument("--config", type=Path, default=root / "configs/sbi_0p1c_prior.json")
     parser.add_argument("--training-config", type=Path, default=root / "configs/sbi_0p1c_posterior.json")
     parser.add_argument("--output-dir", type=Path,
-                        default=Path(os.getenv("BETABATTERY_RESULTS_DIR", root / "results")) / "SBI_0.1C")
+                        default=Path(os.getenv("BETABATTERY_RESULTS_DIR", root / "results")) / "11D")
     parser.add_argument("--epochs", type=int,
                         help="short verification run only; recorded as a recipe deviation")
+    parser.add_argument("--model-dir", type=Path, default=root / "model/11D/SBI_0.1C")
     args = parser.parse_args()
     args.output_dir = validate_output_root(args.output_dir)
     if not os.getenv("SLURM_JOB_ID") or os.getenv("SLURM_JOB_PARTITION") != "GPUcompute":
@@ -54,7 +55,8 @@ def main():
 
     if not torch.cuda.is_available():
         raise RuntimeError("training requires a visible CUDA device; the registered recipe trains on 'cuda'")
-    manifest = train_posterior(args.config, args.training_config, args.output_dir, epochs=args.epochs)
+    manifest = train_posterior(args.config, args.training_config, args.output_dir,
+                               epochs=args.epochs, model_dir=args.model_dir)
     print(json.dumps(summary(manifest), indent=2), flush=True)
 
 

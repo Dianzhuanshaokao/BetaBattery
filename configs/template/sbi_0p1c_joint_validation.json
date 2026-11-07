@@ -1,14 +1,12 @@
 {
   "experiment": "SBI_0.1C",
   "scope": "full_finite_pool_backbone_frontier_cross_Rf_control_DFN_only",
-  "approved": true,
   "candidate_count": 45,
   "seed": null,
   "sampling": "fixed_diagnostic_design",
   "replace_failed_candidates": false,
   "training_allowed": false,
   "node": "c9",
-  "base_config_sha256": "be9d17a337ecd46fb7ad8c70f42bd79d798be7f62cc07d6b58a27a55b612289b",
   "solver": {
     "class": "CasadiSolver",
     "mode": "safe",
@@ -27,23 +25,7 @@
   "physical_horizon": "Each leg has the author's 3*t_sim upper horizon, t_sim=int(3700*Q_rated/I); reaching a duration limit is not completion.",
   "simulated_boundary_duplicates": "Keep complete raw CC/CV traces; omit only the shared CC end point from the encoding input when its capacity equals the CV start point. No experimental row is modified.",
   "prior_physical_warnings": "Joint mathematical domain enforced; loaded-voltage, current direction and signed charge remain independent diagnostics, not solver-success prior conditioning.",
-  "candidate_coordinates_sha256": "7c13d9f3506b6fab2e594864c08bb6dc0cf4161f332746f301ea3d21daaf1262",
   "candidate_hash_encoding": "float64_little_endian_C_order_raw_coordinates",
-  "source_sha256": {
-    "scripts/run_sbi_0p1c_dfn_pilot.py": "f5f20e19f25f67a37fb2f4468c7102b843ce4d41f1f9946b856b118f817a20fe",
-    "src/calibration/sbi_0p1c_dfn_pilot.py": "ea7dc35ee402ce50cf8c638d58938f37542484d319500a80333db25ade7fcada",
-    "src/calibration/sbi_0p1c_observation.py": "0070203f3e8e977cba110094b0d961df46a61718621079ee9c5bb7f399707045",
-    "src/calibration/sbi_0p1c_prior.py": "012ddd1fae52d987b0e11b3e54fb006b717b5e58d8ea04583dd37c5ed90ca359",
-    "src/calibration/sbi_0p1c_initial_state.py": "aa257ee9a2d3bc2ffdd95abe2ec89cf4c254dc24bb77ed74212f136e60ac47e3",
-    "src/degradation/initialization.py": "92663f2d41b2f1cd50ecd76ae4f32ab1221bab9414b8624daca9307adde0a013",
-    "configs/cell_specs/lg_mj1_spec.py": "4050711abdc0eb02070724551bfe65c72e0468b01c6e60bd84386a21ece49e4e"
-  },
-  "submission_script_sha256": "43665d0d878549067b6386cfb1e1ff39dc4231a74b3820a097655e393d5f3cc9",
-  "authorization": {
-    "recorded_utc": "2026-09-29T11:26:31.108878+00:00",
-    "user_confirmation": "\u6279\u51c6",
-    "scope": "45 exact new joint DFN points + reuse7 completed exact coordinates; no refill/replay, prior/loss/noise change, training, posterior or sample48"
-  },
   "resources": {
     "partition": "CPUcompute",
     "nodes": 1,
@@ -642,55 +624,44 @@
     ]
   ],
   "design_source": {
-    "proposal_path": "results/SBI_0.1C/joint_audit/qv_forward_consistency/joint_forward_proposal.json",
-    "proposal_sha256": "e9de1038f32e2e789e837621b04f1ea75876691beefbed656ad61eeb43c96967",
-    "execution_index_sha256": "58b06b820d5d2da0ca3c42e0f90b25c23cdedc1f9e9657430077260488624c0e",
-    "design_coordinates_sha256": "d935ec8ecd8ec0dccf55cfcbabd214f718d826cf706cab2d103a45f4fa01fe80",
-    "execution_coordinates_file_sha256": "e9f38139d4e9b00bddcdb4a55819f9960554656a53fdb0ddfbadcd81a039b89e",
+    "proposal_path": "results/11D/joint_audit/qv_forward_consistency/joint_forward_proposal.json",
     "design_point_count": 52,
     "reused_completed_count": 7,
     "reused_references": [
       {
         "design_id": 10,
         "job_id": 37256,
-        "sample_id": 15,
-        "observation_sha256": "27d79f88f6cbb11d893ac0435c2d99b738649b6a707dd25a6deb90c0f04dce64"
+        "sample_id": 15
       },
       {
         "design_id": 11,
         "job_id": 37256,
-        "sample_id": 29,
-        "observation_sha256": "ab19ecd9ef60248fa2fd9cde02afa17d278a4af03760bffa63d0c8c78f839847"
+        "sample_id": 29
       },
       {
         "design_id": 24,
         "job_id": 37256,
-        "sample_id": 0,
-        "observation_sha256": "aebf7cebebffe0f18e72b06a74655b794347a24079cec547e97c6521a55d828e"
+        "sample_id": 0
       },
       {
         "design_id": 25,
         "job_id": 37256,
-        "sample_id": 14,
-        "observation_sha256": "8cf512787a74a1490f355fd907c0db46a14cd9d069577d0ad4feded8d6bf974d"
+        "sample_id": 14
       },
       {
         "design_id": 32,
         "job_id": 37254,
-        "sample_id": 11,
-        "observation_sha256": "885ad2a2c1bbffaca88ea1c3a1958c80c200bcf54d25bf22dcb05e663b21123a"
+        "sample_id": 11
       },
       {
         "design_id": 48,
         "job_id": 37254,
-        "sample_id": 1,
-        "observation_sha256": "af6153cb78a2f0a04ff02c82fb5acbbc5b3854818b5a9d66f3c3ae8b3209a7cc"
+        "sample_id": 1
       },
       {
         "design_id": 50,
         "job_id": 37254,
-        "sample_id": 7,
-        "observation_sha256": "efaf70f33203acc149e82b2e9c75d3403d3225b4c03354175ce02a36c834d32a"
+        "sample_id": 7
       }
     ],
     "design": "26 unique nondominated backbones x2 validated transport blocks differing only in R_f",

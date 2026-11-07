@@ -36,7 +36,6 @@ def test_new_author_prior_does_not_copy_or_modify_the_old_pickle_support():
     decoded = decode_parameters(center, config)
     assert decoded[0] == pytest.approx(1e-13)
     assert decoded[7] == pytest.approx(0.65)
-    assert config["compute_budget"]["approved"] is False
     with pytest.raises(ValueError, match="prior"):
         center[10] = -0.01
         decode_parameters(center, config)

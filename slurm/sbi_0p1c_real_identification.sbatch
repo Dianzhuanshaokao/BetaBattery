@@ -36,7 +36,7 @@ export PYTHONPATH=src:.
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1
 
 python=/home/zxsun/miniconda3/envs/pp/bin/python
-run_root=results/SBI_0.1C/training
+run_root=results/11D/training
 
 # The same single registered source-drift acceptance the 2026-10-13 evaluation used, and only
 # this one: src/calibration/sbi_0p1c_posterior.py gained two sampling-wrapper fixes after job
@@ -55,7 +55,7 @@ echo "Run root: ${run_root}"
     --config configs/internal/sbi_0p1c_real_identification.json \
     --split-config configs/internal/sbi_0p1c_real_split.json \
     --run-root "${run_root}" \
-    --output-dir results/SBI_0.1C \
+    --output-dir results/11D \
     --accept-source-drift "${source_drift}"
 
 echo "Finish:   $(date -Is)"

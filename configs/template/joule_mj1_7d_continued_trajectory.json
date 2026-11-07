@@ -1,25 +1,9 @@
 {
   "purpose": "cell_1_coupled_domain_continued_trajectory",
-  "execution_approved": false,
-  "budget_consumed": {
-    "slurm_job_id": 38945,
-    "m_cycle_attempts": 47,
-    "accepted_m_cycles": 47,
-    "restart_saved_cycles": 47,
-    "rpt_attempts": 0,
-    "m200_attempts": 0,
-    "replacement_or_retry_attempts": 0,
-    "unused_m_attempts": 0,
-    "scheduler_status": "COMPLETED",
-    "closed_time_utc": "2026-10-22T06:26:59.661916+00:00"
-  },
-  "source_run": "results/degradation_priors/cell_1_wetted_domain/cycle_diagnostic",
-  "source_summary": "results/degradation_priors/cell_1_wetted_domain/cycle_diagnostic/summary.json",
-  "source_summary_sha256": "093d4bdc62f41bc08d82e8d03058a3632707f022e44fef37390126a663e3069e",
-  "source_manifest": "results/degradation_priors/cell_1_wetted_domain/cycle_diagnostic/source_manifest.json",
-  "source_manifest_sha256": "3a1384ac432e9068acb62f4a2861bb89929c2b7ec8748fb690c9f1804aef2622",
-  "source_state": "results/degradation_priors/cell_1_wetted_domain/cycle_diagnostic/original_solver_m152_state.pkl",
-  "source_state_sha256": "4f3680d42d2065937676faec6c26e3405a8f082509b3a015e8f3be675d986486",
+  "source_run": "results/7D/degradation_priors/cell_1_wetted_domain/cycle_diagnostic",
+  "source_summary": "results/7D/degradation_priors/cell_1_wetted_domain/cycle_diagnostic/summary.json",
+  "source_manifest": "results/7D/degradation_priors/cell_1_wetted_domain/cycle_diagnostic/source_manifest.json",
+  "source_state": "results/7D/degradation_priors/cell_1_wetted_domain/cycle_diagnostic/original_solver_m152_state.pkl",
   "source_case_name": "original_solver",
   "source_completed_cycle": 152,
   "first_cycle": 153,
@@ -29,11 +13,8 @@
   "retry_or_replace_failed_cycles": false,
   "stop_on_first_failure": true,
   "base_pilot_config": "configs/internal/joule_mj1_7d_plating_scale_0p00001.json",
-  "base_pilot_config_sha256": "d279b45344067768b90e3e9798b4539a8712963039da146125a6c891e8a1f396",
   "accessible_domain_contract": "configs/internal/joule_mj1_7d_wetted_domain_pilot.json",
-  "accessible_domain_contract_sha256": "b24b3e30bba3bb2e17b7886fd345c9efccba0f70d2bb8cab74cbdebde4982ee2",
   "prior_config": "configs/mj1_li2025_7d_informative_prior.json",
-  "prior_config_sha256": "f18fd74d564aa27d0e9d28c75cbc87596f7792564404983d81d8bd2193356d6d",
   "spatial_average_backend": "upstream_5813_backport_for_26.4.3",
   "solver_max_step_decrease_count": 5,
   "resource_scope": {
@@ -50,12 +31,5 @@
     "historical_budgets_reused": false
   },
   "budget_scope": "Proposed independent one-candidate continuation from the SHA-bound accepted original_solver M152 of job38708;at most47 distinct M attempts153..199,0RPT;stop on first solver/physical/inventory/program failure,no retry or replacement. Not a reuse of47 unspent attempts from38705 or of38708.",
-  "authorization_required": "Explicit human approval under root AGENTS section7 for this independent47M/0RPT CPUcompute4CPU24h run;implementation and readable checkpoints do not authorize execution.",
-  "authorization": {
-    "source": "explicit human structured reply approving this independent47M continuation",
-    "approved_date": "2026-10-22",
-    "scope": "one CPUcompute run from SHA-bound38708 original_solver M152;at most47 M attempts153..199,0RPT;4CPU24h;stop on first failure,no retry or replacement,noM200/RPT200/posterior",
-    "same_prior_11d_hidden_state_mesh_solver5_and_all_acceptance_gates": true,
-    "historical_budgets_reused": false
-  }
+  "authorization_required": "Explicit human approval under root AGENTS section7 for this independent47M/0RPT CPUcompute4CPU24h run;implementation and readable checkpoints do not authorize execution."
 }

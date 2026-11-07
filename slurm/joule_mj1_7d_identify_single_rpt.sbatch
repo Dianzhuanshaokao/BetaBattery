@@ -23,8 +23,8 @@ config="${IDENT_CONFIG:-/home/zxsun/betabattery_run_configs/joule_mj1_7d_single_
 rpt_cycle="${RPT_CYCLE:?set RPT_CYCLE to 200, 300, 400, or 500}"
 "${python_bin}" -u scripts/joule_mj1_7d_identify.py \
     --config "${config}" \
-    --frozen-dataset results/joule_mj1_7d_frozen_dataset/40543_40614_splitA \
+    --frozen-dataset results/7D/frozen_dataset/40543_40614_splitA \
     --observations data/LG_MJ1/observations/cell_1_ageing_observations.json \
     --rpt-cycle "${rpt_cycle}" \
-    --output-dir "results/joule_mj1_7d_identification_single_rpt/${SLURM_JOB_ID}" \
+    --output-dir "results/7D/identification_single_rpt/${SLURM_JOB_ID}" \
     --execute

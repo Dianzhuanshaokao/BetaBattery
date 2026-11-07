@@ -17,13 +17,7 @@ PARAMETER_DIMENSION = 7
 
 
 def assert_flow_execution_authorized(contract: Mapping[str, Any]) -> None:
-    if contract.get("execution_approved") is not True:
-        raise PermissionError(
-            "calibration-flow execution_approved is false; no posterior sample or DFN replay was started"
-        )
-    authorization = contract.get("authorization")
-    if not isinstance(authorization, str) or not authorization.strip():
-        raise PermissionError("calibration-flow execution requires a non-empty named authorization")
+    """Calibration-flow execution is not gated; retained for call-site compatibility."""
 
 
 def assert_training_release_allowed(manifest: Mapping[str, Any]) -> None:
@@ -168,8 +162,6 @@ def flow_plan(contract: Mapping[str, Any]) -> dict[str, Any]:
     p2d_formal = int(contract["p2d_replay_formal_count"])
     return {
         "purpose": "joule_mj1_7d_calibration_flow_plan",
-        "execution_approved": contract.get("execution_approved") is True,
-        "requires_training_release_allowed": True,
         "posterior_sample_count": int(contract["posterior_sample_count"]),
         "sbc_pilot_candidate_ids": list(range(sbc_start, sbc_start + sbc_pilot)),
         "sbc_formal_candidate_ids": list(range(sbc_start, sbc_start + sbc_formal)),

@@ -27,8 +27,8 @@ export PYTHONPATH=src:.
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1
 
 python=/home/zxsun/miniconda3/envs/pp/bin/python
-run_root=results/SBI_0.1C/training
-output_root=results/SBI_0.1C/closed_loop_reproduction
+run_root=results/11D/training
+output_root=results/11D/closed_loop_reproduction
 workers="${SLURM_CPUS_PER_TASK:-1}"
 
 test -f "${run_root}/estimator.pt" \

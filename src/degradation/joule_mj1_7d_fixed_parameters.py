@@ -22,7 +22,7 @@ import numpy as np
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_11D_CONFIG_PATH = PROJECT_ROOT / "configs" / "sbi_0p1c_physical_prior.json"
+DEFAULT_11D_CONFIG_PATH = PROJECT_ROOT / "configs" / "sbi_0p1c_prior.json"
 DEFAULT_TRANSFER_AUDIT_PATH = (
     PROJECT_ROOT / "results" / "degradation_priors" / "joule_mj1_7d_transfer_audit.json"
 )
@@ -667,7 +667,7 @@ def build_joule_mj1_7d_fixed_parameter_candidate(
         )
 
     context = _load_json(
-        PROJECT_ROOT / "results/degradation_priors/li2025_7d_source_audit.json",
+        PROJECT_ROOT / "results/7D/degradation_priors/li2025_7d_source_audit.json",
         "Li2025 7D source audit",
     )["frozen_25c_context"]
     put("SEI growth activation energy [J.mol-1]",

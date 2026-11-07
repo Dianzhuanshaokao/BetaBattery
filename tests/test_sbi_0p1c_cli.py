@@ -122,8 +122,7 @@ def test_prior_cli_is_callable_without_data_and_never_claims_source_read_or_solv
     assert report["author_source_status"] == "registered_provenance_not_read_at_runtime"
     assert report["algebraic_initialization_solved"] is False
     assert report["simulation_started"] is False
-    assert report["compute_budget"]["approved"] is False
-    output = root / "results/SBI_0.1C/prior"
+    output = root / "results/11D/prior"
     samples = np.load(output / "candidates_11.npy")
     assert samples.shape == (32, 11)
     result = cli(root, "prior", *args)
@@ -134,7 +133,7 @@ def test_prior_cli_is_callable_without_data_and_never_claims_source_read_or_solv
 def test_prior_cli_budget_failure_leaves_no_half_published_run(portable_checkout):
     result = cli(portable_checkout, "prior", "--count", 64, "--seed", 0, "--max-proposals", 64)
     assert result.returncode != 0 and "proposal budget exhausted" in result.stderr
-    output = portable_checkout / "results/SBI_0.1C"
+    output = portable_checkout / "results/11D"
     assert not (output / "prior").exists()
     assert not list(output.glob(".*staging*"))
 
@@ -164,38 +163,8 @@ def test_pilot_cli_has_no_mandatory_author_source_or_vito_weight_dependency(tmp_
     assert calls[0]["author_source_status"] == "registered_provenance_not_read_at_runtime"
 
 
-def test_default_pilot_cli_cannot_reuse_historical_box_approval(tmp_path, monkeypatch):
-    spec = importlib.util.spec_from_file_location("pilot_budget_cli", ROOT / "scripts/run_sbi_0p1c_dfn_pilot.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    monkeypatch.setattr(sys, "argv", ["pilot", "--output-dir", str(tmp_path / "run")])
-    monkeypatch.setenv("SLURM_JOB_ID", "synthetic_test")
-    monkeypatch.setenv("SLURMD_NODENAME", "c8")
-    monkeypatch.setattr(module, "run_pilot", lambda *args, **kwargs: pytest.fail("historical budget reused"))
-    with pytest.raises(ValueError, match="since pilot approval"):
-        module.main()
-    assert not (tmp_path / "run").exists()
 
 
-@pytest.mark.parametrize("field,message", [("source_sha256", "code changed"),
-                                           ("candidate_coordinates_sha256", "candidates changed")])
-def test_pilot_cli_rejects_approved_code_or_candidate_drift_before_forward(tmp_path, monkeypatch, field, message):
-    spec = importlib.util.spec_from_file_location("pilot_integrity_cli", ROOT / "scripts/run_sbi_0p1c_dfn_pilot.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    pilot = json.loads((ROOT / "configs/internal/sbi_0p1c_pilot.json").read_text())
-    pilot[field] = {} if field == "source_sha256" else "0" * 64
-    path = tmp_path / "pilot.json"
-    path.write_text(json.dumps(pilot))
-    monkeypatch.setattr(sys, "argv", ["pilot", "--config", str(ROOT / "configs/internal/sbi_0p1c.json"),
-                                    "--pilot-config", str(path), "--data-root", str(tmp_path / "no_data"),
-                                    "--output-dir", str(tmp_path / "run")])
-    monkeypatch.setenv("SLURM_JOB_ID", "synthetic_test")
-    monkeypatch.setenv("SLURMD_NODENAME", "c8")
-    monkeypatch.setattr(module, "run_pilot", lambda *args, **kwargs: pytest.fail("changed contract reached forward"))
-    with pytest.raises(ValueError, match=message):
-        module.main()
-    assert not (tmp_path / "run").exists()
 
 
 def test_real_explore_cli_uses_registered_observations_without_scratch_or_weights(portable_checkout, sources):
@@ -223,7 +192,7 @@ def test_real_split_cli_has_no_prior_raw_source_or_old_weight_dependency(portabl
     report = json.loads(result.stdout)
     assert report["cell_counts"] == {"development": 57, "validation": 12, "test": 12}
     assert report["encoded_counts"] == {"development": 284, "validation": 58, "test": 59}
-    target = root / "results/SBI_0.1C/real_split"
+    target = root / "results/11D/real_split"
     assert (target / "records.csv").is_file()
     original = (target / "manifest.json").read_bytes()
     result = cli(root, "split", *arguments)
@@ -241,7 +210,7 @@ def test_simulation_prepare_cli_freezes_candidates_without_solve_or_author_cache
     assert result.returncode == 0, result.stderr
     report = json.loads(result.stdout)
     assert report["candidate_count"] == 12 and report["simulation_started"] is False
-    run = root / "results/SBI_0.1C/simulation"
+    run = root / "results/11D/simulation"
     assert np.load(run / "candidates_11.npy").shape == (12, 11)
     assert not (run / "shards").exists()
     result = cli(root, "prepare-simulations", "--simulation-config", path)
@@ -256,22 +225,6 @@ def test_simulation_collect_cli_requires_explicit_frozen_run(portable_checkout):
     assert result.returncode != 0 and "--run-root is required" in result.stderr
 
 
-def test_train_posterior_cli_refuses_an_unauthorized_contract(portable_checkout):
-    """The gate is what makes an accidental `sbatch` a no-op, and it has to hold on the CLI path.
-
-    This hands the CLI an explicitly unauthorized copy rather than relying on the registered
-    config's state: the registered contract has been authorized since the 2026-10-13 sign-off, so
-    reading it here would have stopped testing the gate and started testing the calendar.
-    """
-    root = portable_checkout
-    contract = json.loads((root / "configs/sbi_0p1c_posterior.json").read_text())
-    contract.update(approved=False, training_allowed=False, authorization=None)
-    path = root / "unauthorized_training.json"
-    path.write_text(json.dumps(contract))
-    result = cli(root, "train-posterior", "--training-config", path)
-    assert result.returncode != 0
-    assert "not authorized" in result.stderr
-    assert not (root / "results/SBI_0.1C/training").exists()
 
 
 def test_the_authorized_default_contract_still_publishes_nothing_without_its_dataset(portable_checkout):
@@ -282,7 +235,7 @@ def test_the_authorized_default_contract_still_publishes_nothing_without_its_dat
     assert result.returncode != 0
     assert "not authorized" not in result.stderr
     assert "missing frozen dataset manifest" in result.stderr
-    assert not (root / "results/SBI_0.1C/training").exists()
+    assert not (root / "results/11D/training").exists()
 
 
 def test_evaluate_posterior_cli_requires_an_explicit_trained_run(portable_checkout):

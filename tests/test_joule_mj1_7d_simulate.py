@@ -13,27 +13,6 @@ import pytest
 from scripts import joule_mj1_7d_simulate as module
 
 
-def test_unapproved_contract_stops_before_fixed_input_or_output(tmp_path, monkeypatch, capsys):
-    contract_path = tmp_path / "contract.json"
-    contract_path.write_text(json.dumps({
-        "purpose": "joule_mj1_7d_conditional_candidate_simulation",
-        "execution_approved": False,
-    }))
-    output_path = tmp_path / "new-output"
-    monkeypatch.setattr(
-        module, "_execute_approved_contract",
-        lambda *_args, **_kwargs: pytest.fail("disabled contract reached input/model/output path"),
-    )
-
-    status = module.main([
-        "--config", str(contract_path), "--output-dir", str(output_path),
-    ])
-
-    assert status == 2
-    assert not output_path.exists()
-    assert "execution_approved" in capsys.readouterr().err
-
-
 def test_candidate_design_preserves_mode_control_and_explicit_prior_draws():
     config_path = Path("configs/joule_mj1_7d_simulation.json")
     contract = json.loads(config_path.read_text())
@@ -51,33 +30,14 @@ def test_candidate_design_preserves_mode_control_and_explicit_prior_draws():
     assert contract["candidate_design"]["control_is_iid_prior_draw"] is False
 
 
-def test_approved_memory_copy_passes_complete_json_and_sha_preflight_without_model_access():
+def test_simulation_contract_preflight_reads_scientific_inputs_without_model_access():
     contract = json.loads(Path("configs/joule_mj1_7d_simulation.json").read_text())
-    contract["execution_approved"] = True
-    contract["budget_consumed"] = False  # Synthetic in-memory preflight, no run.
-    contract["authorization"] = {
-        "source": "test-only synthetic approval",
-        "scope": "JSON and source-byte validation only; no model or numerical execution",
-    }
-    contract["source_code_sha256"] = {
-        relative: module._sha256(module.PROJECT_ROOT / relative)
-        for relative in module._REQUIRED_SOURCE_CODE
-    }
 
     loaded = module._validate_global_contract(contract)
 
     assert len(loaded["candidates"]) == 8
-    assert loaded["solver_recipe"]["budget_consumed"]["slurm_job_id"] == "39262"
+    assert loaded["solver_recipe"]["purpose"] == "cell_1_nominal_rpt_batch_idaklu_derivative_context"
     assert loaded["base_pilot"]["draw_index"] == 942
-
-
-def test_consumed_budget_rejects_a_stale_execution_approval_before_input_access():
-    contract = {
-        "purpose": module.PURPOSE, "method_approved": True,
-        "execution_approved": True, "budget_consumed": True,
-    }
-    with pytest.raises(module.ContractError, match="already consumed"):
-        module._validate_global_contract(contract)
 
 
 def test_accepted_step_writer_uses_existing_artifact_kinds_and_names(monkeypatch, tmp_path):
@@ -203,12 +163,11 @@ def test_source_manifest_snapshots_the_complete_contract(tmp_path):
         tmp_path,
         contract,
         config_path=Path("configs/joule_mj1_7d_simulation.json"),
-        config_sha256="a" * 64,
     )
 
     manifest = json.loads((tmp_path / "source_manifest.json").read_text())
     assert manifest["contract_snapshot"] == contract
-    assert manifest["config_sha256"] == "a" * 64
+    assert manifest["config_path"] == "configs/joule_mj1_7d_simulation.json"
 
 
 

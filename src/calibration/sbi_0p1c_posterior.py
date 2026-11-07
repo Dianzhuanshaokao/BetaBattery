@@ -13,6 +13,7 @@ so that is what is handed to ``sbi``; the exact physical region
 """
 
 import json
+import os
 from pathlib import Path
 
 import numpy as np
@@ -23,6 +24,7 @@ from calibration.sbi_0p1c_prior import domain_diagnostics, validate_prior
 
 ESTIMATOR_SPEC = "estimator_spec.json"
 ESTIMATOR_STATE = "estimator.pt"
+DEFAULT_MODEL_PATH = Path(__file__).resolve().parents[2] / "model" / "11D" / "SBI_0.1C" / "estimator.pt"
 DEFAULT_MAX_SAMPLING_TIME = 600.0
 
 # How many conditions one call into sbi's batched rejection sampler may carry.
@@ -266,13 +268,18 @@ class Sbi0p1cPosterior:
         torch.save(state, directory / ESTIMATOR_STATE)
 
     @classmethod
-    def load(cls, directory, config, *, device="cpu", **kwargs):
+    def load(cls, directory, config, *, device="cpu", model_path=None, **kwargs):
         from sbi.inference.posteriors.direct_posterior import DirectPosterior
 
         directory = Path(directory)
         spec = json.loads((directory / ESTIMATOR_SPEC).read_text())
         estimator = build_estimator(spec, device)
-        estimator.load_state_dict(torch.load(directory / ESTIMATOR_STATE, map_location=device, weights_only=True))
+        if model_path is None:
+            local = directory / ESTIMATOR_STATE
+            model_root = Path(os.environ.get("BETABATTERY_MODEL_DIR", DEFAULT_MODEL_PATH.parents[2]))
+            model_path = local if local.is_file() else model_root / "11D" / "SBI_0.1C" / ESTIMATOR_STATE
+        state_file = Path(model_path)
+        estimator.load_state_dict(torch.load(state_file, map_location=device, weights_only=True))
         estimator.eval()
         return cls(DirectPosterior(posterior_estimator=estimator, prior=build_prior(config, device)), config,
                    device=device, **kwargs)

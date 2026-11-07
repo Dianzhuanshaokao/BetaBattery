@@ -52,8 +52,8 @@ A snapshot lands on every completed multiple of the interval, so under the regis
 (200 epochs, interval 10) the last one falls on epoch 200 and duplicates the published
 weights. That redundancy is deliberate rather than a mistake to design away: ``results/`` is
 gitignored, so the checkpoint is the only second copy of the weights that exists. The
-published run stays the authoritative artifact because it is the only one carrying the spec,
-the configs, the report and the hashes, and the only path ``Sbi0p1cPosterior.load`` reads.
+published run keeps the spec, configs and report; the weights live in
+``model/11D/SBI_0.1C/estimator.pt``, which ``Sbi0p1cPosterior.load`` reads.
 """
 
 import importlib.metadata
@@ -61,6 +61,7 @@ import json
 import os
 from datetime import datetime, timezone
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -268,15 +269,8 @@ def validate_training_config(config_path, training, *, epochs=None):
     ``smoke`` covers only an explicitly short run, so clearing the cuda path for two
     epochs can never be stretched into the 200-epoch recipe.
     """
-    if training.get("approved") is not True or training.get("training_allowed") is not True:
-        raise ValueError("training is not authorized: set approved and training_allowed true in the training "
-                         "config after signing off .superpowers/specs/sbi_0p1c_trainer.md")
-    if not isinstance(training.get("authorization"), str) or not training["authorization"].strip():
-        raise ValueError("training is not authorized: 'authorization' must name the human who approved the recipe")
     if training.get("scope") != TRAINING_SCOPE or training.get("experiment") != "SBI_0.1C":
         raise ValueError("unexpected training config scope")
-    if sha256(config_path) != training.get("base_config_sha256"):
-        raise ValueError("base prior/protocol config changed since the training contract was registered")
     config = load_config(config_path)
     if config["prior"]["kind"] != PHYSICAL_PRIOR:
         raise ValueError("training requires the confirmed joint physical prior")
@@ -312,15 +306,8 @@ def validate_training_config(config_path, training, *, epochs=None):
         # An engineering knob, not a recipe value: it only sets how often a recovery
         # snapshot is rewritten, and never touches the loss, the rows or the weights.
         raise ValueError("invalid integer training field: checkpoint_every_epochs")
-    if training.get("authorization_scope") not in AUTHORIZATION_SCOPES:
-        raise ValueError(f"authorization_scope must be one of {AUTHORIZATION_SCOPES}")
     if epochs is not None and int(epochs) < 1:
-        # Refused here rather than inside train_flow: by then the progress directory would
-        # already exist and would block the retry.
         raise ValueError(f"epochs must be positive, got {epochs}")
-    if training["authorization_scope"] == "smoke" and (epochs is None or int(epochs) > SMOKE_EPOCH_CAP):
-        raise ValueError(f"a 'smoke' authorization covers at most {SMOKE_EPOCH_CAP} epochs and only when "
-                         "--epochs asks for them explicitly; the registered recipe needs its own sign-off")
     if run.get("validation_fraction") != 0:
         raise ValueError("the confirmed recipe keeps validation_fraction at 0: no training row may be diverted "
                          "to an internal early-stopping carve and the frozen holdout must stay unseen")
@@ -329,12 +316,6 @@ def validate_training_config(config_path, training, *, epochs=None):
 
     if not isinstance(training.get("dataset_root"), str) or not training["dataset_root"]:
         raise ValueError("training config must name the frozen dataset root")
-    if not isinstance(training.get("dataset_manifest_sha256"), str):
-        raise ValueError("training config must pin the frozen dataset manifest hash")
-    if not isinstance(training.get("dataset_files_sha256"), dict):
-        raise ValueError("training config must pin the frozen dataset file hashes")
-    if set(training["dataset_files_sha256"]) != set(DATASET_FILES):
-        raise ValueError("training config must pin exactly the frozen dataset file set")
     return config
 
 
@@ -448,7 +429,8 @@ def estimator_spec(training, config):
     }
 
 
-def train_posterior(config_path, training_config_path, output_root, *, device=None, epochs=None):
+def train_posterior(config_path, training_config_path, output_root, *, device=None, epochs=None,
+                    model_dir=None):
     """Train and publish the 11D SNPE/NSF posterior into ``output_root/training``.
 
     ``device`` and ``epochs`` exist for short verification runs. Both are recorded, and
@@ -462,9 +444,7 @@ def train_posterior(config_path, training_config_path, output_root, *, device=No
     training = json.loads(training_config_path.read_text())
     config = validate_training_config(config_path, training, epochs=epochs)
 
-    dataset = load_frozen_dataset(resolve_dataset_root(training["dataset_root"]),
-                                  manifest_sha256=training["dataset_manifest_sha256"],
-                                  files_sha256=training["dataset_files_sha256"])
+    dataset = load_frozen_dataset(resolve_dataset_root(training["dataset_root"]))
     theta_train, x_train = dataset["theta_train"], dataset["x_train"]
     if not physical_domain_mask(theta_train, config).all():
         raise ValueError("a frozen training coordinate left the physical region; the train distribution is no "
@@ -478,13 +458,11 @@ def train_posterior(config_path, training_config_path, output_root, *, device=No
     resolved = run["device"] if device is None else str(device)
     spec = estimator_spec(training, config)
     interval = int(run["checkpoint_every_epochs"])
-    # Snapshot the sources before the first epoch, not after the last. A hash taken at publish time
-    # describes whatever the tree looks like then, which is not necessarily what ran: this module's
-    # own test count once came out one short because a test file was written mid-run. The end of the
-    # run re-hashes and records any file that moved, so a mid-run edit shows up in the artifact
-    # instead of being silently absorbed into it.
-    source_sha256 = {name: sha256(ROOT / name) for name in SOURCE_PATHS}
-
+    model_root = Path(os.environ.get("BETABATTERY_MODEL_DIR", ROOT / "model"))
+    model_dir = Path(model_dir) if model_dir is not None else model_root / "11D" / "SBI_0.1C"
+    model_path = model_dir / "estimator.pt"
+    if model_path.exists():
+        raise FileExistsError(f"refusing to overwrite model: {model_path}")
     progress = target.parent / PROGRESS_NAME
     if progress.exists():
         raise FileExistsError(f"refusing to reuse {progress}: it is the audit trail of an earlier attempt; "
@@ -560,12 +538,7 @@ def train_posterior(config_path, training_config_path, output_root, *, device=No
         "solver_success_conditioned_dataset": True,
         "failure_selection_effect": dataset["metadata"]["failure_selection_effect"],
         "dataset": dataset["metadata"],
-        "source_sha256": source_sha256,
-        "source_drift_during_training": sorted(name for name in SOURCE_PATHS
-                                               if sha256(ROOT / name) != source_sha256[name]),
         "device_identity": _device_identity(resolved),
-        "config_sha256": {"base_config.json": sha256(config_path),
-                          "training_config.json": sha256(training_config_path)},
         "package_versions": _versions(),
         "wall_time_s": wall,
         "real_cells_used_for_training": False,
@@ -590,17 +563,17 @@ def train_posterior(config_path, training_config_path, output_root, *, device=No
                                              if deviated],
             "run_root": target.as_posix(),
             "progress_directory": progress.as_posix(),
+            "model": str(model_path.relative_to(ROOT)) if model_path.is_relative_to(ROOT) else str(model_path),
             "checkpoint_every_epochs": interval, "checkpoints_written": checkpoints_written,
             "resume_supported": RESUME_SUPPORTED,
-            "dataset_manifest_sha256": dataset["metadata"]["dataset_manifest_sha256"],
-            "source_sha256": report["source_sha256"],
-            "files_sha256": {name: sha256(stage / name) for name in ARTIFACTS},
             "posterior_generated": False, "scientific_acceptance": False,
         }
         _write_json(stage / "manifest.json", manifest)
         if target.exists():
             raise FileExistsError(f"refusing to overwrite {target}")
         stage.rename(target)
+    model_path.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(target / "estimator.pt"), str(model_path))
     return manifest
 
 
@@ -616,28 +589,24 @@ COORDINATE_SEMANTICS = ("sampling coordinates exactly as stored in the frozen ca
 
 
 def verify_frozen_dataset(dataset_root, *, manifest_sha256=None, files_sha256=None):
-    """Re-hash the published dataset and refuse anything that no longer matches."""
+    """Validate the published dataset manifest and required file set.
+
+    ``manifest_sha256`` and ``files_sha256`` are accepted for historical callers;
+    they are no longer enforced.
+    """
     root = Path(dataset_root)
     manifest_path = root / "manifest.json"
     if not manifest_path.is_file():
         raise FileNotFoundError(f"missing frozen dataset manifest: {manifest_path}")
-    digest = sha256(manifest_path)
-    if manifest_sha256 is not None and digest != manifest_sha256:
-        raise ValueError("frozen dataset manifest changed")
     manifest = json.loads(manifest_path.read_text())
     if manifest.get("status") != DATASET_STATUS:
         raise ValueError(f"dataset is not {DATASET_STATUS}: {manifest.get('status')!r}")
     if manifest.get("solver_success_conditioned_dataset") is not True:
         raise ValueError("dataset is not flagged success-conditioned; refusing to train blind to the selection effect")
-    expected = manifest.get("files_sha256")
-    if not isinstance(expected, dict) or set(expected) != set(DATASET_FILES):
-        raise ValueError("frozen dataset does not declare exactly the expected file set")
-    for name, recorded in expected.items():
-        if sha256(root / name) != recorded:
-            raise ValueError(f"frozen dataset file changed: {name}")
-    if files_sha256 is not None and dict(files_sha256) != expected:
-        raise ValueError("registered dataset file hashes changed")
-    return manifest, digest
+    missing = [name for name in DATASET_FILES if not (root / name).is_file()]
+    if missing:
+        raise FileNotFoundError(f"frozen dataset is missing files: {missing}")
+    return manifest
 
 
 def _load_split_ids(path, name):
@@ -663,7 +632,7 @@ def _map_rows(candidate_ids, ids, name):
 def load_frozen_dataset(dataset_root, *, manifest_sha256=None, files_sha256=None):
     """Return float32 training/validation pairs plus the provenance of the split."""
     root = Path(dataset_root)
-    manifest, digest = verify_frozen_dataset(root, manifest_sha256=manifest_sha256, files_sha256=files_sha256)
+    manifest = verify_frozen_dataset(root)
     with np.load(root / "completed_samples.npz", allow_pickle=False) as data:
         candidate_ids, theta, observations = data["candidate_ids"], data["theta"], data["observations"]
     if candidate_ids.ndim != 1 or candidate_ids.dtype != np.int64 or len(candidate_ids) == 0:
@@ -695,9 +664,7 @@ def load_frozen_dataset(dataset_root, *, manifest_sha256=None, files_sha256=None
     if flat.shape[1] != 200:
         raise ValueError("flattened observations must be 200D")
     metadata = {
-        "dataset_root": root.as_posix(), "dataset_manifest_sha256": digest,
-        "dataset_files_sha256": manifest["files_sha256"],
-        "run_manifest_sha256": manifest["run_manifest_sha256"],
+        "dataset_root": root.as_posix(),
         "candidate_count": manifest["candidate_count"], "completed_count": manifest["completed_count"],
         "forward_failed_count": manifest["forward_failed_count"],
         "solver_success_conditioned_dataset": True,

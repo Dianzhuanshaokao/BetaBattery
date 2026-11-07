@@ -54,7 +54,7 @@
 3. [`sbi_0p1c_observation.encode_qv`](../../../src/calibration/sbi_0p1c_observation.py) 检查 Q/V 为有限、等长的一维数据，且 Q 从 0 开始并严格递增；随后在源容量范围内均匀取 100 个 Q 点，对 V 做线性插值，并输出两通道：`Q_Ah/3.5` 与 `(V_V-2.5)/1.7`。结果转为 `float32`，不裁剪、不加噪声、不重建时间或电流，也不借 retention 表修补曲线。
 4. 有效曲线写为 `cell_<id>/rpt_<cycle>/observation_qv.npy`，每条记录都写报告；起点非零、容量复位或其它不符合完整 Q–V 合同的记录只留下拒绝原因。
 
-本快照 manifest 中的配置 SHA 对应 [`configs/sbi_0p1c.json`](../../../configs/sbi_0p1c.json)；其 observation/protocol 字段与当前 CLI 默认的 `configs/sbi_0p1c_physical_prior.json` 相同，编码所用点数、尺度和端点定义未变。`prepare` 默认把目录发布到 `--data-root/observations`（默认为 `data/LG_MJ1/observations`）；若目标已存在，会拒绝覆盖。`split`、`explore`、真实单曲线反演和全曲线闭环默认从该目录读取，也可以用 `--observation-root` 显式覆盖。以上准备与登记不运行 DFN、不训练 estimator、不抽 posterior。
+本快照 manifest 中的配置 SHA 对应 [`configs/sbi_0p1c.json`](../../../configs/sbi_0p1c.json)；其 observation/protocol 字段与当前 CLI 默认的 `configs/sbi_0p1c_prior.json` 相同，编码所用点数、尺度和端点定义未变。`prepare` 默认把目录发布到 `--data-root/observations`（默认为 `data/LG_MJ1/observations`）；若目标已存在，会拒绝覆盖。`split`、`explore`、真实单曲线反演和全曲线闭环默认从该目录读取，也可以用 `--observation-root` 显式覆盖。以上准备与登记不运行 DFN、不训练 estimator、不抽 posterior。
 
 ## 维护规则
 

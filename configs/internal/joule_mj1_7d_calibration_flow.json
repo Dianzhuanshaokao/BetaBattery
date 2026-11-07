@@ -1,7 +1,5 @@
 {
   "purpose": "joule_mj1_7d_calibration_flow",
-  "execution_approved": false,
-  "authorization": null,
   "posterior_sample_count": 1000,
   "sbc_seed": 1105,
   "sbc_pilot_simulations": 2,
@@ -11,7 +9,6 @@
   "p2d_replay_pilot_count": 1,
   "p2d_replay_formal_count": 3,
   "p2d_replay_candidate_id_start": 200,
-  "requires_training_release_allowed": true,
   "sbc_theta_is_simulation_label": true,
   "joule_parameter_truth_available": false,
   "parameter_truth_available": false,

@@ -2,26 +2,30 @@
   "schema_version": 1,
   "experiment": "SBI_0.1C",
   "scope": "real_observation_11d_identification_and_forward_overlay",
-  "approved": true,
   "confirmed_date": "2026-10-13",
   "training_allowed": false,
   "replace_failed_candidates": false,
-  "base_config_sha256": "be9d17a337ecd46fb7ad8c70f42bd79d798be7f62cc07d6b58a27a55b612289b",
-  "authorization": "2026-10-13 project-owner request: identify one real RPT discharge curve, forward the DFN at those parameters and overlay the result. Development split, 100 cycles, one posterior mean plus two posterior draws.",
   "identification": {
     "piece": "development",
     "nominal_checkpoint_cycles": 100,
     "selection_rule": "lowest cell id owned by the requested split piece that has an encoded record at the requested checkpoint; the curve is never inspected to choose it",
     "expected_cell_id": 1,
-    "posterior_run_root": "results/SBI_0.1C/training",
+    "posterior_run_root": "results/11D/training",
     "num_samples": 1000,
     "seed": 20261011,
     "device": "cpu"
   },
   "forwards": {
-    "labels": ["posterior_mean", "posterior_draw_low", "posterior_draw_high"],
+    "labels": [
+      "posterior_mean",
+      "posterior_draw_low",
+      "posterior_draw_high"
+    ],
     "spread_dimension": 10,
-    "quantiles": [0.1, 0.9],
+    "quantiles": [
+      0.1,
+      0.9
+    ],
     "spread_dimension_note": "theta_p_init, index 10. The published evaluation put this dimension first on every identification measure (posterior width 0.26x the truth spread, corr 0.94), so its quantiles are the honest way to show how much of the remaining spread the 0.1C curve can actually see."
   },
   "solver": {
@@ -30,7 +34,13 @@
     "rtol": 0.001,
     "atol": 0.001,
     "return_solution_if_failed_early": false,
-    "var_pts": {"x_n": 20, "x_s": 10, "x_p": 20, "r_n": 20, "r_p": 20}
+    "var_pts": {
+      "x_n": 20,
+      "x_s": 10,
+      "x_p": 20,
+      "r_n": 20,
+      "r_p": 20
+    }
   },
   "output_period_s": 2,
   "solver_provenance": "Copied verbatim from configs/sbi_0p1c_physical_pilot.json so the real-curve forwards run under exactly the solver, protocol and fixed constant-SEI physics the registered prior forwards use. Reusing the settings is not re-running that consumed budget.",

@@ -46,6 +46,6 @@ PYTHONPATH=src:. pytest tests/test_vito_*.py tests/test_mj1_dva.py \
 PYTHONPATH=src:. python scripts/data_processing/audit_vito_mj1_layout.py --data-root data/VITO_MJ1
 ```
 
-完整时序审计原由 `scripts/data_processing/audit_vito_rpt.py` 提供；重建入口原为 `scripts/data_processing/rebuild_vito_rpt.py`——两者均已退役。详细数据说明见 [data/AGENTS.md](../AGENTS.md)，历史审查结论保存在 `results/vito_mj1/` 的已提交小型报告中。
+完整时序审计原由 `scripts/data_processing/audit_vito_rpt.py` 提供；重建入口原为 `scripts/data_processing/rebuild_vito_rpt.py`——两者均已退役。详细数据说明见 [data/AGENTS.md](../AGENTS.md)，历史审查结论保存在 `results/legacy/vito_mj1/` 的已提交小型报告中。
 
 本次发布前相关回归 133 passed，当前 layout audit 为 ok=true；此前全时序审计保留 58,899,632 行的覆盖证据。本次未重新运行全部时序审计或重新反演标签。自动代码审核请求和 PR 状态以 GitHub 实际记录为准，测试通过不等于 PR 已获批准。

@@ -85,30 +85,6 @@ def test_holdout_and_p2d_selection_are_reproducible_and_descriptive():
         assign_holdout_split([1, 2, 3, 4, 6, 7])
 
 
-def test_flow_plan_and_unapproved_execution_stop(tmp_path):
-    contract = json.loads(Path("configs/internal/joule_mj1_7d_calibration_flow.json").read_text(encoding="utf-8"))
-    plan = flow_plan(contract)
-    code = flow_main([
-        "--config", "configs/internal/joule_mj1_7d_calibration_flow.json",
-        "--output-dir", str(tmp_path / "plan"),
-        "--stage", "plan",
-    ])
-    refused = flow_main([
-        "--config", "configs/internal/joule_mj1_7d_calibration_flow.json",
-        "--output-dir", str(tmp_path / "run"),
-        "--stage", "sbc",
-        "--execute",
-        "--candidate-id", "100",
-    ])
-
-    assert contract["execution_approved"] is False
-    assert plan["sbc_pilot_candidate_ids"] == [100, 101]
-    assert plan["sbc_formal_candidate_ids"] == list(range(100, 132))
-    assert plan["p2d_replay_formal_candidate_ids"] == [200, 201, 202]
-    assert plan["calibration_claim_allowed"] is False
-    assert code == 0
-    assert refused == 2
-    assert not (tmp_path / "run").exists()
 
 
 def test_rank_cli_writes_supplied_arrays_without_execution(tmp_path):

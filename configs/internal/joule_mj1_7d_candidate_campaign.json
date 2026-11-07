@@ -1,7 +1,5 @@
 {
   "purpose": "joule_mj1_7d_candidate_campaign",
-  "execution_approved": false,
-  "authorization": null,
   "campaign_seed": 1104,
   "candidate_id_start": 8,
   "pilot_candidate_count": 1,

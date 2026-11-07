@@ -1,14 +1,11 @@
 {
   "purpose": "joule_mj1_7d_gp_identification",
   "method": "gp_mcmc",
-  "execution_approved": false,
-  "authorization": null,
   "prior_config": "configs/mj1_li2025_7d_informative_prior.json",
   "observation_contract": "configs/joule_mj1_7d_observation.json",
   "summary": {
     "module": "calibration.joule_mj1_7d_summary",
     "dimension": 19,
-    "operator_sha256": "45b1aea6a5174a68700b1a688f37871b60472118760f4e5333c167a315bff1bd",
     "fixed_not_fitted": true,
     "feature_names": [
       "m_capacity_200",
@@ -49,7 +46,7 @@
     "measured_repeatability_available": false
   },
   "data": {
-    "frozen_dataset": "results/joule_mj1_7d_frozen_dataset/40543_40614_splitA",
+    "frozen_dataset": "results/7D/frozen_dataset/40543_40614_splitA",
     "training_config": "configs/joule_mj1_7d_training.json",
     "training_candidates_from": "dataset_policy.train_candidate_ids",
     "validation_candidates_from": "dataset_policy.validation_candidate_ids"

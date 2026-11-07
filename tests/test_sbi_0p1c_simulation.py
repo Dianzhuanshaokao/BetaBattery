@@ -44,7 +44,7 @@ def test_prepare_freezes_joint_prior_source_hashes_and_disjoint_shards(frozen):
     assert not list(frozen.rglob("*.result.json"))
 
 
-@pytest.mark.parametrize("field,value", [("approved", False), ("replace_failed_candidates", True),
+@pytest.mark.parametrize("field,value", [("replace_failed_candidates", True),
                                          ("training_allowed", True), ("validation_fraction", .2),
                                          ("shard_size", 0), ("candidate_count", 50001),
                                          ("scope", "DFN_forward_diagnostic_only")])
@@ -217,7 +217,7 @@ def test_lab_probe_failure_falls_back_before_any_forward(tmp_path, monkeypatch):
     with pytest.warns(RuntimeWarning, match="fallback"):
         report = prepare_simulations(BASE, path, Path("/data/lab/simulation/BetaBattery/run_fixture"))
     assert report["storage"]["lab_fallback_used"] is True
-    assert Path(report["run_root"]) == tmp_path / "results/SBI_0.1C/simulations/run_fixture/simulation"
+    assert Path(report["run_root"]) == tmp_path / "results/11D/simulations/run_fixture/simulation"
     assert not (Path(report["run_root"]) / "shards").exists()
 
 

@@ -38,10 +38,9 @@ def _load_config(config: Mapping | None) -> Mapping:
     if not isinstance(payload, Mapping):
         raise ValueError("observation config must be a mapping")
     required = dict(
-        purpose="joule_mj1_7d_difference_observation", method_approved=True,
-        new_numerical_execution_authorized=False, training_authorized=False,
+        purpose="joule_mj1_7d_difference_observation",
         noise_model_defined=False, covariance_defined=False, likelihood_defined=False,
-        dataset_ready_for_training=False, source_matched=False,
+        source_matched=False,
         default_representation="difference", mutually_exclusive_representations=True,
         raw_dimension=506, difference_dimension=488,
         rpt100_capacity_is_independent_target=False, rpt500_pulse_in_target=False,

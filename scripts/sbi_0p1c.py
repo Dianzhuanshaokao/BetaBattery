@@ -46,9 +46,9 @@ def main():
     parser.add_argument("--accept-source-drift", action="append", metavar="NAME=RATIONALE",
                         help="evaluate-posterior only: accept that one tracked source file changed after the run "
                              "published, with the reason. Repeatable; recorded verbatim in the report")
-    parser.add_argument("--output-dir", type=Path, default=results_parent / "SBI_0.1C")
+    parser.add_argument("--output-dir", type=Path, default=results_parent / "11D")
     parser.add_argument("--source-audit-root", type=Path,
-                        default=results_parent / "joule_mj1/discharge_source_audit")
+                        default=results_parent / "7D/source_audit/discharge_source_audit")
     parser.add_argument("--extracted-root", type=Path)
     parser.add_argument("--observation-root", type=Path, default=None)
     parser.add_argument("--count", type=int, help="mathematical prior draws only; required for prior")

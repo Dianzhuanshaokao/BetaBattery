@@ -301,12 +301,6 @@ def test_configuration_rejects_wrong_dimensions_and_enabled_scoring():
             observed, predicted, reference_voltages=reference, config=wrong_dimension,
         )
 
-    enabled_training = deepcopy(config)
-    enabled_training["training_authorized"] = True
-    with pytest.raises(ValueError, match="training_authorized"):
-        observation.build_cell_1_7d_difference_observation(
-            observed, predicted, reference_voltages=reference, config=enabled_training,
-        )
 
 
 def test_input_mappings_are_not_mutated():

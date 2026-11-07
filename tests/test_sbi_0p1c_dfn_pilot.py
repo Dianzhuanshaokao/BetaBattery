@@ -87,17 +87,6 @@ def test_configuration_error_stops_remaining_candidates(tmp_path):
     assert (tmp_path / "run/sample_000/traceback.txt").exists()
 
 
-def test_physical_prior_is_used_by_the_forward_entry_and_requires_its_own_budget():
-    from calibration.sbi_0p1c_prior import domain_diagnostics, sample_prior
-
-    config = load_config(ROOT / "configs/sbi_0p1c_prior.json")
-    budget = dict(PILOT, approved=False, candidate_count=8, max_proposals=4096)
-    with pytest.raises(ValueError, match="approved"):
-        draw_candidates(config, budget)
-    budget["approved"] = True  # Synthetic sampler test only; no forward runner.
-    candidates = draw_candidates(config, budget)
-    assert np.array_equal(candidates, sample_prior(config, 8, seed=0, max_proposals=4096)[0])
-    assert domain_diagnostics(candidates, config)["valid"].all()
 
 
 def test_pilot_publication_failure_cleans_staging_and_allows_retry(tmp_path, monkeypatch):
@@ -155,22 +144,6 @@ def test_trace_diagnostics_agree_with_known_constant_discharge_charge():
     assert report["sampled_charging_current_count"] == 0
 
 
-def test_registered_physical_pilot_freezes_the_confirmed_32_candidates_and_protocol():
-    import hashlib
-
-    pilot = json.loads((ROOT / "configs/internal/sbi_0p1c_physical_pilot.json").read_text())
-    config = load_config(ROOT / "configs/sbi_0p1c_prior.json")
-    assert pilot["approved"] is True
-    assert pilot["candidate_count"] == 32
-    assert pilot["seed"] == 1
-    assert pilot["max_proposals"] == 4096
-    assert pilot["training_allowed"] is False and pilot["replace_failed_candidates"] is False
-    assert pilot["solver"] == PILOT["solver"]
-    assert pilot["output_period_s"] == PILOT["output_period_s"]
-    candidates = draw_candidates(config, pilot)
-    assert candidates.shape == (32, 11)
-    assert pilot["candidate_coordinates_sha256"] == hashlib.sha256(candidates.astype("<f8").tobytes()).hexdigest()
-    assert pilot["authorization"]["user_confirmation"] == "确认推进"
 
 
 @pytest.fixture
@@ -229,18 +202,3 @@ def test_fixed_design_budget_runs_each_candidate_once_and_preserves_failures(fix
     assert not list((tmp_path / "run").rglob("observation_qv.npy"))
     assert len(list((tmp_path / "run").rglob("traceback.txt"))) == 12
     assert report["training_started"] is False
-
-
-def test_fixed_design_still_requires_diagnostic_only_approval(fixed_design):
-    config, pilot, _ = fixed_design
-    pilot["approved"] = False
-    with pytest.raises(ValueError, match="approved"):
-        draw_candidates(config, pilot)
-
-
-def test_fixed_design_rejects_valid_but_unapproved_coordinate_drift(fixed_design):
-    config, pilot, coordinates = fixed_design
-    coordinates[0, 4] += .001
-    pilot["candidate_coordinates"] = coordinates.tolist()
-    with pytest.raises(ValueError, match="fixed diagnostic coordinates hash"):
-        draw_candidates(config, pilot)

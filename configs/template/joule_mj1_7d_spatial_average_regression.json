@@ -1,9 +1,7 @@
 {
   "purpose": "cell_1_spatial_average_two_case_regression",
   "response_design": "configs/template/joule_mj1_7d_response.json",
-  "response_design_sha256": "83e7acade2ff3f38f66c66f0dc2f32f043e8e767e0fb8765cf43305d22283110",
   "accessible_domain_contract": "configs/internal/joule_mj1_7d_wetted_domain_pilot.json",
-  "accessible_domain_contract_sha256": "b49141cafe3e85d3cdce828acaa6ce0ab62954a51dfc9031dcc023fa21e47ee0",
   "attempt_count": 2,
   "case_names": [
     "base",
@@ -12,23 +10,6 @@
   "maximum_rpt_discharge_attempts": 2,
   "maximum_m_cycle_attempts": 4,
   "spatial_average_backend": "upstream_5813_backport_for_26.4.3",
-  "preceding_response_summary": "results/degradation_priors/cell_1_wetted_domain/parameter_response/summary.json",
-  "preceding_response_summary_sha256": "a46c0a6fbd62e93e8a75ce624ab68eb7853a5360646f9bd9f18f8029ac99cd4e",
-  "execution_approved": false,
-  "budget_scope": "distinct proposed two-case technical regression after upstream spatial-average correctness backport; no replacement under consumed job38703; prior/solver/physical states and balance tolerances unchanged",
-  "authorization": {
-    "source": "explicit human structured reply approving the two-case spatial-average correction regression",
-    "approved_date": "2026-10-21",
-    "scope": "one CPUcompute run: base and negative_lam_rate, at most 2 RPT100 discharges and 4 M cycles, 4 CPU, 24h, no replacement",
-    "prior_solver_states_and_balance_tolerances_unchanged": true,
-    "historical_budgets_reused": false
-  },
-  "budget_consumed": {
-    "slurm_job_id": 38704,
-    "fixed_candidate_attempts": 2,
-    "rpt_discharge_attempts": 2,
-    "m_cycle_attempts": 4,
-    "replacement_attempts": 0,
-    "closed_time_utc": "2026-10-21T08:55:36.949220+00:00"
-  }
+  "preceding_response_summary": "results/7D/degradation_priors/cell_1_wetted_domain/parameter_response/summary.json",
+  "budget_scope": "distinct proposed two-case technical regression after upstream spatial-average correctness backport; no replacement under consumed job38703; prior/solver/physical states and balance tolerances unchanged"
 }

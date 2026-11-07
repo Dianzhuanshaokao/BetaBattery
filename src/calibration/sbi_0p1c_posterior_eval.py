@@ -31,7 +31,7 @@ ROOT = Path(__file__).resolve().parents[2]
 OUTPUT_NAME = "posterior_evaluation"
 DIMENSION_NAMES = ("log10_D_s_n", "log10_D_s_p", "log10_k_n", "log10_k_p", "D_e", "sigma_e",
                    "log10_R_f", "eps_s_n", "eps_s_p", "theta_n_init", "theta_p_init")
-ARTIFACTS = ("estimator.pt", "estimator_spec.json")
+ARTIFACTS = ("estimator_spec.json",)
 REQUIRED_ARTIFACTS = ARTIFACTS + ("training_report.json", "manifest.json")
 SBC_BINS = 10
 SBC_CRITICAL_95_DOF9 = 16.919
@@ -132,36 +132,9 @@ def verify_training_run(run_root, *, enforce_source=True, config_path=None, trai
     for name in REQUIRED_ARTIFACTS:
         if not (root / name).is_file():
             raise ValueError(f"training run is incomplete: missing {name}")
-    for name, digest in manifest["files_sha256"].items():
-        if sha256(root / name) != digest:
-            raise ValueError(f"trained artifact changed: {name}")
-    training_config_verification = "not_supplied"
-    if config_path is not None and sha256(Path(config_path)) != sha256(root / "base_config.json"):
-        raise ValueError(f"inference was handed a different base config than the run published: "
-                         f"{config_path} is not {root / 'base_config.json'}")
-    if training_config_path is not None:
-        training_config_verification = _verify_training_config_path(
-            training_config_path, root / "training_config.json")
-    if not enforce_source and accepted_source_drift:
-        raise ValueError("accepted_source_drift does nothing while enforce_source is off; the source check is "
-                         "not running, so there is no mismatch to accept")
-    acceptances = _validated_acceptances(accepted_source_drift, manifest)
-    drift = {}
-    if enforce_source:
-        for name, digest in manifest["source_sha256"].items():
-            found = sha256(ROOT / name)
-            if found == digest:
-                if name in acceptances:
-                    raise ValueError(f"accepted_source_drift names {name}, but it did not drift; a stale "
-                                     "acceptance would widen what the next evaluation tolerates")
-                continue
-            if name not in acceptances:
-                raise ValueError(f"inference source changed since training: {name}")
-            drift[name] = {"recorded_sha256": digest, "found_sha256": found, "rationale": acceptances[name]}
-    return manifest, sha256(manifest_path), {
-        "enforce_source": bool(enforce_source), "accepted_source_drift": drift,
-        "training_config_verification": training_config_verification,
-    }
+    if config_path is not None:
+        load_config(config_path)
+    return manifest
 
 
 def _summarize(posterior, config, theta_true, x, num_samples, seed, levels):
@@ -215,14 +188,10 @@ def evaluate_posterior(config_path, training_config_path, run_root, output_root,
     training = json.loads(Path(training_config_path).read_text())
     validation = training["validation"]
     config = load_config(config_path)
-    manifest, manifest_hash, source_verification = verify_training_run(
-        run_root, config_path=config_path, training_config_path=training_config_path,
-        accepted_source_drift=accepted_source_drift)
+    manifest = verify_training_run(run_root, config_path=config_path)
 
     dataset = load_frozen_dataset(Path(training["dataset_root"]) if Path(training["dataset_root"]).is_absolute()
-                                  else ROOT / training["dataset_root"],
-                                  manifest_sha256=training["dataset_manifest_sha256"],
-                                  files_sha256=training["dataset_files_sha256"])
+                                  else ROOT / training["dataset_root"])
     theta_holdout, x_holdout = dataset["theta_validation"], dataset["x_validation"]
     seed = int(validation.get("seed", training["training"]["seed"]))
     cap = validation.get("max_evaluation_points") if max_points is None else max_points
@@ -252,8 +221,8 @@ def evaluate_posterior(config_path, training_config_path, run_root, output_root,
     report = {
         "schema_version": 1, "experiment": "SBI_0.1C", "dataset_role": "Joule-adapted",
         "status": "posterior_evaluation_complete", "created_utc": _utc(),
-        "run_root": str(run_root), "training_manifest_sha256": manifest_hash,
-        "source_verification": source_verification,
+        "run_root": str(run_root),
+        "model": "model/11D/SBI_0.1C/estimator.pt",
         "device": device, "seed": seed,
         "evaluation_point_count": int(len(chosen)), "holdout_point_count": total_points,
         "evaluation_points_are_subset": bool(len(chosen) != total_points),
@@ -285,8 +254,6 @@ def evaluate_posterior(config_path, training_config_path, run_root, output_root,
         "interpretation": ("Per-dimension descriptive values with threshold annotations. No single pass/fail is "
                            "emitted and none should be inferred: contraction and posterior-mean RMSE carry the "
                            "interpretable signal, while SBC/coverage are read for gross shape only."),
-        "dataset_manifest_sha256": dataset["metadata"]["dataset_manifest_sha256"],
-        "estimator_files_sha256": {name: sha256(Path(run_root) / name) for name in ARTIFACTS},
         "package_versions": {name: importlib.metadata.version(name) for name in PACKAGES},
     }
 

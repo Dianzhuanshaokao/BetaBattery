@@ -1,5 +1,7 @@
 # 退化与 P2D 模块规范（src/degradation/）
 
+> 2026-11-07 起：active 仿真/训练路径不再使用 SHA 绑定、审批字段或预算放行门；只保留物理有效性、有限性、库存和协议事件检查。仿真结果在 `results/7D/`，模型权重在 `model/7D/`。下文涉及“批准/授权/SHA 绑定”的历史描述按此更新理解。
+
 ## 2026-11-06 退役（native/IDAKLU 诊断链）
 
 已删除 degradation 侧 `joule_mj1_failure_equations.py`、`joule_mj1_ocp_expression.py`、`joule_mj1_idas_error_test.py`、`joule_mj1_idas_nonlinear_diagnostic.py`、`joule_mj1_time_diagnostic.py`、`joule_mj1_plating_projection.py` 及 patch/sha 文件。`joule_mj1_idaklu_diagnostic.py` 保留为主线 failure context，只移除 native reader 分支；Stage B-F/EOL 骨架不在本次范围。恢复：对退役提交的父提交执行 `git checkout <parent> -- <path>`。
@@ -8,28 +10,28 @@
 
 ## 1. 职责与实施边界
 
-`joule_mj1_failure_equations.py::audit_native_return_state`只接受26.4.3已离散模型、captured末返回行及显式输入；复用原诊断metadata，状态数、slice、scale/reference逐项匹配后才用关键字inputs求值。最多512状态/32变量，状态副本只读，不建模型、不调用solver。RHS是动态方程右端，yp未保存时ODE/完整DAE残差不可得；只描述原缩放代数块Jacobian，不设通过阈值。正式入口负责原四步模型重建及独立执行预算；接口/替身检查不证明真实求值成功，见[审计索引](../../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_equation_audit/README.md)。
+`joule_mj1_failure_equations.py::audit_native_return_state`只接受26.4.3已离散模型、captured末返回行及显式输入；复用原诊断metadata，状态数、slice、scale/reference逐项匹配后才用关键字inputs求值。最多512状态/32变量，状态副本只读，不建模型、不调用solver。RHS是动态方程右端，yp未保存时ODE/完整DAE残差不可得；只描述原缩放代数块Jacobian，不设通过阈值。正式入口负责原四步模型重建及独立执行预算；接口/替身检查不证明真实求值成功，见[审计索引](../../results/7D/degradation_priors/cell_1_wetted_domain/nominal_rpt_equation_audit/README.md)。
 
-`audit_native_expression_backends`复用该门，并要求同一39153参考的RHS/g/表面浓度精确相等，才在只读同一点比较已离散表达式的Symbol/CasADi值。命名inputs保持动态绑定，CasADi Function仅调用一次；两backend的sto分别核对高精度参照资格，缺失/形状不符/非有限值均不得标记完成。原生IDAKLU未被求值，完整DAE残差仍缺yp，差值不作物理门或根因证明。原静态CLI的新purpose及当前预算合同见[DFN表达式索引](../../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/README.md)。
+`audit_native_expression_backends`复用该门，并要求同一39153参考的RHS/g/表面浓度精确相等，才在只读同一点比较已离散表达式的Symbol/CasADi值。命名inputs保持动态绑定，CasADi Function仅调用一次；两backend的sto分别核对高精度参照资格，缺失/形状不符/非有限值均不得标记完成。原生IDAKLU未被求值，完整DAE残差仍缺yp，差值不作物理门或根因证明。原静态CLI的新purpose及当前预算合同见[DFN表达式索引](../../results/7D/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/README.md)。
 
-`joule_mj1_idaklu_diagnostic.py`为原SolverError后的有界只读摘要：锁定26.4.3的实际IDAKLU后处理代码对象，只读取traceback中仍可访问的原生字段、末返回状态与模型变量切片元信息，不patch安装库、不求解或修改状态。基础/派生forward默认关闭capture_idaklu_failure_context，只有显式诊断分支启用；摘要自身失败不覆盖原异常。当前实现对y与yp都仅保存同一末返回时刻的≤512项raw scaled值，不复制完整大数组；yp为空/缺失/形状不符时标明不可用，非有限项记null并保留计数，不补造导数或残差。39150仅保存yp元数据，旧产物保持不变；39262已配对保存同一返回点y/yp；该读取器仅记录；质量矩阵/残差由独立静态入口评价。raw scaled状态/导数、原生返回时刻与字段可用性不作为物理接受、失败Newton态或真实失败时刻证明；实际观测仍需独立预算，见[诊断索引](../../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_idaklu_failure_context/README.md)。
+`joule_mj1_idaklu_diagnostic.py`为原SolverError后的有界只读摘要：锁定26.4.3的实际IDAKLU后处理代码对象，只读取traceback中仍可访问的原生字段、末返回状态与模型变量切片元信息，不patch安装库、不求解或修改状态。基础/派生forward默认关闭capture_idaklu_failure_context，只有显式诊断分支启用；摘要自身失败不覆盖原异常。当前实现对y与yp都仅保存同一末返回时刻的≤512项raw scaled值，不复制完整大数组；yp为空/缺失/形状不符时标明不可用，非有限项记null并保留计数，不补造导数或残差。39150仅保存yp元数据，旧产物保持不变；39262已配对保存同一返回点y/yp；该读取器仅记录；质量矩阵/残差由独立静态入口评价。raw scaled状态/导数、原生返回时刻与字段可用性不作为物理接受、失败Newton态或真实失败时刻证明；实际观测仍需独立预算，见[诊断索引](../../results/7D/degradation_priors/cell_1_wetted_domain/nominal_rpt_idaklu_failure_context/README.md)。
 
-单批诊断CLI已有experimental的IDAKLU对照分支，方法/代码开发已获批准；实际单批执行仅限独立合同登记的用户批准范围。使用同一SHA接受态与物理合同，容差从绑定base读取；精确限定PyBaMM26.4.3/pybammsolvers0.6.0，空构造的默认options与独立JSON比较。保留通用Solution时间错误观察，Casadi safe调用帧不适用；算法、代数一致初值与输出采样差异显式记录。空构造和替身回归不证明真实五机理模型可积分、跨solver交接或整场RPT通过；入口、合同与边界见[对照索引](../../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_solver_comparison/README.md)。
+单批诊断CLI已有experimental的IDAKLU对照分支，方法/代码开发已获批准；实际单批执行仅限独立合同登记的用户批准范围。使用同一SHA接受态与物理合同，容差从绑定base读取；精确限定PyBaMM26.4.3/pybammsolvers0.6.0，空构造的默认options与独立JSON比较。保留通用Solution时间错误观察，Casadi safe调用帧不适用；算法、代数一致初值与输出采样差异显式记录。空构造和替身回归不证明真实五机理模型可积分、跨solver交接或整场RPT通过；入口、合同与边界见[对照索引](../../results/7D/degradation_priors/cell_1_wetted_domain/nominal_rpt_solver_comparison/README.md)。
 
-同一CLI的nonlinear_probe分支直接读取SHA绑定的参考manifest，先核对实际36项默认options及root/IC设置，再只传主积分系数0.9；其余35项、容差和物理输入保持，失败不放行状态。数值路径影响整批含首CC，不称精度等价或生产solver切换。方法批准与独立执行预算分开，入口和资格见[探针索引](../../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/README.md)。
+同一CLI的nonlinear_probe分支直接读取SHA绑定的参考manifest，先核对实际36项默认options及root/IC设置，再只传主积分系数0.9；其余35项、容差和物理输入保持，失败不放行状态。数值路径影响整批含首CC，不称精度等价或生产solver切换。方法批准与独立执行预算分开，入口和资格见[探针索引](../../results/7D/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/README.md)。
 
-当前配对y/yp诊断复用该CLI及原SolverError读取器，冻结默认IDAKLU选项，不评价残差或增加异常后的求解；独立合同默认不授权执行，见[当前导数观测索引](../../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_derivative_context/README.md)。原39150仅yp元数据、39155仅无yp的静态表达式结果，均不追补历史数组。
+当前配对y/yp诊断复用该CLI及原SolverError读取器，冻结默认IDAKLU选项，不评价残差或增加异常后的求解；独立合同默认不授权执行，见[当前导数观测索引](../../results/7D/degradation_priors/cell_1_wetted_domain/nominal_rpt_derivative_context/README.md)。原39150仅yp元数据、39155仅无yp的静态表达式结果，均不追补历史数组。
 
-`audit_native_returned_residuals`为当前静态返回态审计：严格配对y/yp与模型slice/scale/reference，读取实际离散mass_matrix.entries，使用完整yp计算F=[M_d@yp−rhs;g]，分别报告Symbol/CasADi及矩阵指纹。未知/非有限M、非零代数底行、错误布局或溢出均拒绝或标不完整，不默认单位阵或修状态；F是未加权返回样点描述，不是native IDA范数、失败Newton态或物理门。39263已有原185维返回点的实际M/F证据且预算关闭，完成标志只表示静态求值，不作为物理或native收敛验收；入口与独立预算见[当前残差索引](../../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_derivative_context/returned_residual_audit/README.md)。
+`audit_native_returned_residuals`为当前静态返回态审计：严格配对y/yp与模型slice/scale/reference，读取实际离散mass_matrix.entries，使用完整yp计算F=[M_d@yp−rhs;g]，分别报告Symbol/CasADi及矩阵指纹。未知/非有限M、非零代数底行、错误布局或溢出均拒绝或标不完整，不默认单位阵或修状态；F是未加权返回样点描述，不是native IDA范数、失败Newton态或物理门。39263已有原185维返回点的实际M/F证据且预算关闭，完成标志只表示静态求值，不作为物理或native收敛验收；入口与独立预算见[当前残差索引](../../results/7D/degradation_priors/cell_1_wetted_domain/nominal_rpt_derivative_context/returned_residual_audit/README.md)。
 
-`audit_ocp_expression_candidate`复用已有状态/metadata/M读取器，比较原式与候选的Symbol/CasADi RHS/g/三变量和同点未加权F，并给出CasADi的d(g)/d(raw_scaled_y_alg)差异；每模型各一次CasADi Function。原式Symbol须精确匹配39263，候选不得改变原slice/scale/reference或M；该块不是IDA完整Newton矩阵，不设atol/物理门。CLI负责常量原式/动态候选的构造来源，库不独立证明构造历史；入口、范围与独立静态预算见[对照索引](../../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/README.md)。
+`audit_ocp_expression_candidate`复用已有状态/metadata/M读取器，比较原式与候选的Symbol/CasADi RHS/g/三变量和同点未加权F，并给出CasADi的d(g)/d(raw_scaled_y_alg)差异；每模型各一次CasADi Function。原式Symbol须精确匹配39263，候选不得改变原slice/scale/reference或M；该块不是IDA完整Newton矩阵，不设atol/物理门。CLI负责常量原式/动态候选的构造来源，库不独立证明构造历史；入口、范围与独立静态预算见[对照索引](../../results/7D/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/README.md)。
 
-单批诊断的OCP候选分支复用同一forward/检查点/物理接受路径，只在参数副本中采用已审查的常量原式/动态稳定式；39065接受batch0为初态，39264保存点不参与积分续接。方法开发不授权新求解；包括原一致初值在内的单批计算须独立预算，单批完成也保持full_rpt_protocol_complete=false、next_m_cycle=None，见[单批索引](../../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/README.md)。
+单批诊断的OCP候选分支复用同一forward/检查点/物理接受路径，只在参数副本中采用已审查的常量原式/动态稳定式；39065接受batch0为初态，39264保存点不参与积分续接。方法开发不授权新求解；包括原一致初值在内的单批计算须独立预算，单批完成也保持full_rpt_protocol_complete=false、next_m_cycle=None，见[单批索引](../../results/7D/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/README.md)。
 
 `joule_mj1_idas_error_test.py`是隔离原生观测补丁的有界读取接口，当前方法/补丁/接口代码开发已获批准；39302隔离构建/静态导出门/唯一导入检查通过且预算关闭，新DFN/IDASolve/IC执行尚未授权。只读同一原生IDASolve调用的主状态误差测试快照，最多512状态；masked WRMS按完整状态数归一化，ee/ewt/ck与分量排名不是DAE残差或物理接受。原生返回flag与C++无进展保护可能改写的Solution.flag分开登记；未捕获向量时仍保留返回身份，不把−3单独解释为原生error-test。现有失败读取器仅在隔离构建提供error_test_snapshot时附加该字段，原安装版默认输出保持。39302已通过隔离构建和导入；同一原生观测合同的rpt_capture独立预算块继承关闭39262输入，现有RPT CLI显式私有扩展模式设置一次exec环境并核对实际加载来源，默认路径不启用捕获。组件/预检不证明实际采集或REST1通过，新DFN/IDASolve/IC仍须独立批准。
 
 
-`joule_mj1_idas_nonlinear_diagnostic.patch`与同名Python读取器是已批准开发、已完成39310/39352有界实际采集的C-only NLS观察组件。原39310/39352补丁仅叠加修改idas.c；当前获批的rate拒绝观测扩展涉及idas.c/idas_nls.c/idas_impl.h，IDAMem仅在私有尾部增加本次尝试的非拥有指针，公开ABI/头文件及原C++保持；IDANls返回后/Restore前有界复制，terminal同call一次结构化输出。读取器限制64KiB行和每缓冲区512项，绑定原生call/flag/状态数，缺失/重复/非有限值显式记录；不重建Newton态或评价残差/物理门。执行只由同一原生合同的nonlinear_diagnostic新预算门控制；构建/加载验收必须先于原单批调用，旧预算不恢复。详见[统一准备索引](../../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/README.md)。
+`joule_mj1_idas_nonlinear_diagnostic.patch`与同名Python读取器是已批准开发、已完成39310/39352有界实际采集的C-only NLS观察组件。原39310/39352补丁仅叠加修改idas.c；当前获批的rate拒绝观测扩展涉及idas.c/idas_nls.c/idas_impl.h，IDAMem仅在私有尾部增加本次尝试的非拥有指针，公开ABI/头文件及原C++保持；IDANls返回后/Restore前有界复制，terminal同call一次结构化输出。读取器限制64KiB行和每缓冲区512项，绑定原生call/flag/状态数，缺失/重复/非有限值显式记录；不重建Newton态或评价残差/物理门。执行只由同一原生合同的nonlinear_diagnostic新预算门控制；构建/加载验收必须先于原单批调用，旧预算不恢复。详见[统一准备索引](../../results/7D/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/README.md)。
 
 本包分两层，**活性等级完全不同，不要混用**。
 
@@ -43,7 +45,7 @@
 
 固定 `configs/cell_specs/lg_mj1_spec.py` 的 MJ1 OCP/几何，使用根 §3 的 11D 与联合物理域。snapshot 采用准平衡等效均匀 theta，不借 `initial_soc` 或 DVA 覆盖；0.1C CC-CV 只启用 constant SEI（总厚 5 nm 映射到 R_f），不标定 ageing。电势由 DFN 代数系统在放电电流下求解，不硬赋端电压、不补造充电/CV/静置历史。
 
-`joule_mj1_ocp_expression.py::anode_ocp_mj1_stable`是已获方法/代码开发批准的独立算术候选，读取原函数字面系数，精确合并可表示的常数和；有界指数余项保持同一实函数，不拟合或裁剪状态。原规格文件及默认OCP绑定不变。7项无DFN/solver检查覆盖Symbol求导及CasADi原生一二阶AD、零点、相邻浮点、向量/参数函数和饱和尾部。采样算术一致不证明全域浮点等价、未知Newton域或REST1根因；原正指数项溢出限制仍在。实际模型评价/求解须独立合同与预算，见[候选审计](../../results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/ocp_expression_audit.json)。
+`joule_mj1_ocp_expression.py::anode_ocp_mj1_stable`是已获方法/代码开发批准的独立算术候选，读取原函数字面系数，精确合并可表示的常数和；有界指数余项保持同一实函数，不拟合或裁剪状态。原规格文件及默认OCP绑定不变。7项无DFN/solver检查覆盖Symbol求导及CasADi原生一二阶AD、零点、相邻浮点、向量/参数函数和饱和尾部。采样算术一致不证明全域浮点等价、未知Newton域或REST1根因；原正指数项溢出限制仍在。实际模型评价/求解须独立合同与预算，见[候选审计](../../results/7D/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/ocp_expression_audit.json)。
 
 Casadi safe、`rtol=atol=1e-3`、`x_n=x_p=r_n=r_p=20`、`x_s=10` 是当前 0.1C 诊断配置。失败时不得补造曲线，也不得把时长上限当作完成；求解必须到达命名的电压/电流事件。耗时模拟须通过 Slurm 在 `CPUcompute` 运行。向 `/data/lab/simulation/BetaBattery` 写入大分片前，先检查目录创建、写探针和至少 5 GB 可用空间；检查失败时回退到 `results/`。
 
@@ -51,7 +53,7 @@ Casadi safe、`rtol=atol=1e-3`、`x_n=x_p=r_n=r_p=20`、`x_s=10` 是当前 0.1C 
 
 五机理保持 SEI、干涸/电解液损失、析锂/剥离/死锂、正负极 LAM、开裂/裂纹面 SEI；依据 Li et al. (2025)，DOI `10.1038/s41467-025-57968-3`、Zenodo `14995785`。7D prior、顺序和数值权威在根 §4 与 `configs/mj1_li2025_7d_informative_prior.json`。
 
-`li2025_7d_parameters.py` 是参数运行层：从唯一 JSON 读取 log10 三角边际，当前按独立边际抽样，提供显式 RNG、坐标编解码、已有 PyBaMM 键的严格赋值、25 °C 固定上下文及机理选项。死锂衰减和镀锂/剥离速率经 PyBaMM 26.4.3 O'Kane 函数桥接进入 DFN 所需键；这是明确的公式迁移假设，Li2025 定制实现等价与完整 MJ1 标定仍未验收。组件回归位于 `tests/test_li2025_7d_parameters.py`：18项覆盖严格键、显式SEI参考厚度和非众数参数依赖；三个桥接表达式与本机26.4.3官方函数的符号ID一致，见[桥接审计](../../results/degradation_priors/li2025_7d_parameter_bridge_audit.json)。这只验证公式/接口，不证明完整DFN等价、非25°C物理有效性或7D可辨识性。配置未登记参数相关结构；独立边际只实现现有 prior contract，不表示已完成 Joule 标定。此层不自动补齐 MJ1 ageing 参数或潜状态，forward技术运行由显式候选组装及结果索引另行登记，7D posterior仍未交付。
+`li2025_7d_parameters.py` 是参数运行层：从唯一 JSON 读取 log10 三角边际，当前按独立边际抽样，提供显式 RNG、坐标编解码、已有 PyBaMM 键的严格赋值、25 °C 固定上下文及机理选项。死锂衰减和镀锂/剥离速率经 PyBaMM 26.4.3 O'Kane 函数桥接进入 DFN 所需键；这是明确的公式迁移假设，Li2025 定制实现等价与完整 MJ1 标定仍未验收。组件回归位于 `tests/test_li2025_7d_parameters.py`：18项覆盖严格键、显式SEI参考厚度和非众数参数依赖；三个桥接表达式与本机26.4.3官方函数的符号ID一致，见[桥接审计](../../results/7D/degradation_priors/li2025_7d_parameter_bridge_audit.json)。这只验证公式/接口，不证明完整DFN等价、非25°C物理有效性或7D可辨识性。配置未登记参数相关结构；独立边际只实现现有 prior contract，不表示已完成 Joule 标定。此层不自动补齐 MJ1 ageing 参数或潜状态，forward技术运行由显式候选组装及结果索引另行登记，7D posterior仍未交付。
 
 `joule_mj1_7d_fixed_parameters.py`仅在显式11D joint draw、7D向量和100圈机理/储液状态下组装来源标注的迁移候选；`joule_mj1_7d_forward.py`执行单个M循环、明确时长的REST/脉冲及名义RPT子批次。旧`run_rpt_discharge_conditioning`只证明0.1C完整放电子段，`next_m_cycle=None`，不得用于新完整RPT续接。`joule_mj1_rpt.py::run_cell_1_nominal_rpt`使用SHA绑定的Fresh34个首行电压代理，按`joule_mj1_protocol.py`的两mode计划逐批守账：通常144步/38批；RPT100从已确认有效0.1C放电起点条件化，执行74步/20批，未执行的前缀必须显式标注。0.1C容量记录与最终两mode完成事件分开，完整成功后才放行下一M，RPT500无M501。模型SOC按官方充入量标签公式作为响应，不能强制等于老化源SOC；源首行停止事件与脉冲取样时刻仍未核实，source_matched保持false。方法批准不授权新求解，数值入口须另有独立预算。
 
@@ -73,17 +75,17 @@ Casadi safe、`rtol=atol=1e-3`、`x_n=x_p=r_n=r_p=20`、`x_s=10` 是当前 0.1C 
 
 `joule_mj1_dryout_bridge.py`从完成的单循环物理孔体积、液相Li、SEI/裂纹面损失及LAM/镀锂变化构造一次有独立候选余额的Li/EC/液量更新。`scripts/template/joule_mj1_7d_dryout_transport_pilot.py`和`..._continue.py`只在侧账与局部物理门接受后向下一圈传输DFN输入润湿比例，保存源/结果SHA、余额和精简状态。38667/38668分别核实RPT100→M101和M101→M102两个边界的Li/EC账及DFN液体体积交接；当前数值Li容许量`2e−9 mol`是实验性假设，不是测量噪声。该链仍未缩放嵌锂/SEI/镀锂反应有效面积或实现EC独立动力学。`scripts/template/joule_mj1_7d_response.py`的8次固定扰动证明七个坐标可进入短协议响应，但正极LAM/负极开裂对容量极弱，不能据此宣称可辨识或后验成立。
 
-`joule_mj1_lithium_balance.py`按RPT100锚点后的**增量**把活性颗粒、JR液相、外部储液、SEI、镀锂/死锂和非活性LAM锂池分账；不把100圈之前未知的非活性锂绝对库存置零。`results/degradation_priors/cell_1_dryout_transport_feedback/lithium_pool_audit.json`用已接受的RPT100/M101/M102账和源SHA登记相对总锂余额；若以后改变反应面积模型或侧账规则，须重新核验该平衡，不能复用旧数值。
+`joule_mj1_lithium_balance.py`按RPT100锚点后的**增量**把活性颗粒、JR液相、外部储液、SEI、镀锂/死锂和非活性LAM锂池分账；不把100圈之前未知的非活性锂绝对库存置零。`results/7D/degradation_priors/cell_1_dryout_transport_feedback/lithium_pool_audit.json`用已接受的RPT100/M101/M102账和源SHA登记相对总锂余额；若以后改变反应面积模型或侧账规则，须重新核验该平衡，不能复用旧数值。
 
 实验性润湿模型的`reaction_area_feedback=True`分支让主反应接口利用度、平面/裂纹面SEI的体积源及状态RHS、镀锂体积源使用同一润湿比例，保持plated→dead内部化学转移原式。`joule_mj1_7d_dryout_reaction_area_pilot.json`仅定义M101/M102各一次技术尝试；两圈的事件、局部状态与Li/EC/液量门已有技术证据，独立相对锂池审计位于对应结果目录。EC仍无独立动力学，初态/储液仍是迁移假设，不代表完整模型或后验验收。
 
-所选`interstitial-diffusion limited` SEI速率没有EC浓度的直接动力学项，与官方Li2025扫描笔记本一致；不得为了补“EC动力学缺口”改成另一SEI机理。EC消费/液量仍须守账。干涸模型尚缺固定几何下可达活性物质量及可达/干燥非活性固相锂的守恒交换；仅改变传输与反应面积不能证明已实现源模型有效宽度减少的容量作用。依据与边界见[EC作用范围审计](../../results/degradation_priors/ec_feedback_scope_audit.json)。
+所选`interstitial-diffusion limited` SEI速率没有EC浓度的直接动力学项，与官方Li2025扫描笔记本一致；不得为了补“EC动力学缺口”改成另一SEI机理。EC消费/液量仍须守账。干涸模型尚缺固定几何下可达活性物质量及可达/干燥非活性固相锂的守恒交换；仅改变传输与反应面积不能证明已实现源模型有效宽度减少的容量作用。依据与边界见[EC作用范围审计](../../results/7D/degradation_priors/ec_feedback_scope_audit.json)。
 
 `joule_mj1_wetted_domain.py`是独立的可达域组件：固定宽/高/厚度、额定容量与温度，以单一可达面积比例同时定义电流密度、颗粒容量及Li库存，不叠加旧传输孔隙率/接口利用度倍率。`SolidLithiumInventory`与`transfer_solid_to_dry_domain`记录锚点后的六个干燥固相Li增量池；不把未知的此前库存置零，不凭聚合量重建重新润湿。`initialise_wetted_domain_from_state`保留局部固相状态，对电解液εc作统一倍率以满足给定前后总量，并显式标注空间形状保持的混合假设。可达面积比例是外部库存更新给定的边界状态，不是第八个待识别坐标，7D prior保持原样。机械LAM增量仍另行记账。当前已接入循环边界与独立DFN批次；38697完成M101事件但边界拒绝；修正后38698完成M101/M102各六事件、局部状态及逐批库存门，完整机理等价与长期数值行为仍未验收。PyBaMM26.4.3的SEI/镀锂损失输出使用物理宽×高，当前构建器在聚合前仅将这些mol/Ah输出乘可达比例，保持局部浓度/RHS及固定几何；LAM已使用可达A_cc，不重复缩放。
 
 当前 `configs/cell_specs/lg_mj1_spec.py::get_base_params_mj1()` 是 11D BOL/快照底座，不含 7D 模型要求的 ageing keys 和所有固定裂纹/析锂力学参数。`build_li2025_7d_dfn` 由调用方显式提供完整 `ParameterValues`，遇缺少目标键会中止；不自动加载 M50/O’Kane/VITO 或旧 `degradation_config.json` 作为 MJ1 值。
 
-已核对 Li2025 官方参考脚本：其干涸机理在 `Fun_NC.py::Cal_new_con_Update` 中跨循环更新电解液储液区体积、浓度和有效几何，不能用 PyBaMM 的 `SEI porosity change` 选项代替。`li2025_7d_model_options()` 仅启用 PyBaMM 内置的相关反应/孔隙率子模型；完整五机理模型和100圈内部状态续接仍待建立。来源差距与小批提案见 [7D 迁移审计](../../results/degradation_priors/README.md)。
+已核对 Li2025 官方参考脚本：其干涸机理在 `Fun_NC.py::Cal_new_con_Update` 中跨循环更新电解液储液区体积、浓度和有效几何，不能用 PyBaMM 的 `SEI porosity change` 选项代替。`li2025_7d_model_options()` 仅启用 PyBaMM 内置的相关反应/孔隙率子模型；完整五机理模型和100圈内部状态续接仍待建立。来源差距与小批提案见 [7D 迁移审计](../../results/7D/degradation_priors/README.md)。
 
 以下是**权威规格**。旧骨架（曾删除、2026-10-13 回滚）须继续逐条对齐本规格；组件测试仅覆盖参数层，不能代替机理级守恒、不变量、参考数值或 Joule 条件验收：
 
@@ -91,7 +93,7 @@ Casadi safe、`rtol=atol=1e-3`、`x_n=x_p=r_n=r_p=20`、`x_s=10` 是当前 0.1C 
 - LAM 直接使用 PyBaMM `Positive/Negative electrode LAM constant proportional term [s-1]`，不使用旧 `[m.m-1]` 代理。
 - negative kcr（源参数律）注入**显式温度函数**，不保留硬编码裂纹常数，不随意重标单位。当前注册量为固定 25 °C 标量且没有裂纹活化能；适配器只实现 PyBaMM 温度函数接口，不外推 Arrhenius 斜率。
 - 25 °C 冻结 SEI 与负极扩散活化能。
-- 源/单位/哈希审计为 `results/degradation_priors/li2025_7d_source_audit.json`。
+- 源/单位/哈希审计为 `results/7D/degradation_priors/li2025_7d_source_audit.json`。
 - 缺物理变量不以常数伪造。
 
 Joule 的跨电芯共享/分层 7D 结构尚待确认，不能将旧"十颗 VITO 共享一组"扩展为 81 颗结论。11D RPT 有效参数与 7D ageing 参数不是同一个 posterior；DVA 只诊断不覆盖 eps_s/theta。
@@ -109,9 +111,9 @@ Joule 的跨电芯共享/分层 7D 结构尚待确认，不能将旧"十颗 VITO
 
 新增机理/状态续接按 TDD，先小批 forward 再预算确认。完成前检查参数单位/膜电阻/浓度初态/event/符号/lineage 与相关回归，不以模块存在或 legacy 单测通过宣称全寿命工厂已开发。文件状态和清理遵循根 §6。
 
-`joule_mj1_state_transfer.py::cache_physical_state`是新入口的物理状态缓存，按源inputs求数值scale/reference，并恢复独立/组合状态及空间元数据；不改写状态向量。旧CLI内同名私有逻辑保留为冻结历史运行依赖，新入口不再消费它。`joule_mj1_wetted_domain_boundary.py`只在原Li/EC侧账接受后收缩可达域，单独累计干燥孔与固相；`joule_mj1_wetted_domain_forward.py`复用命名协议事件，先对齐初态Li/孔量，再从映射初态新开批次，明示模型时钟归零。实际循环入口为`scripts/template/joule_mj1_7d_wetted_domain_pilot.py`，其结果索引见[可达域两圈验证](../../results/degradation_priors/cell_1_wetted_domain/coupled_cycles/README.md)；不能将代码存在视为运行验收。
+`joule_mj1_state_transfer.py::cache_physical_state`是新入口的物理状态缓存，按源inputs求数值scale/reference，并恢复独立/组合状态及空间元数据；不改写状态向量。旧CLI内同名私有逻辑保留为冻结历史运行依赖，新入口不再消费它。`joule_mj1_wetted_domain_boundary.py`只在原Li/EC侧账接受后收缩可达域，单独累计干燥孔与固相；`joule_mj1_wetted_domain_forward.py`复用命名协议事件，先对齐初态Li/孔量，再从映射初态新开批次，明示模型时钟归零。实际循环入口为`scripts/template/joule_mj1_7d_wetted_domain_pilot.py`，其结果索引见[可达域两圈验证](../../results/7D/degradation_priors/cell_1_wetted_domain/coupled_cycles/README.md)；不能将代码存在视为运行验收。
 
-`JouleMj1WettedDomainForward.run_coupled_m_cycle`为M循环的可复用完整接受入口：输入显式可达边界及锚点后的机械LAM增量，按事件→局部状态→Li/EC/体积侧账→相对全锂池门的顺序处理。失败保留诊断且`accepted_for_continuation=false`，去除原生`continuation_solution/final_state`；文件I/O、posterior和观测误差不属于该接口。原两圈CLI与八候选响应共用它。原平均实现的八候选及数学修复后的双候选均已有短协议运行证据，见[结果索引](../../results/degradation_priors/README.md)；修复后全八候选、长期行为与参数辨识仍未验收。
+`JouleMj1WettedDomainForward.run_coupled_m_cycle`为M循环的可复用完整接受入口：输入显式可达边界及锚点后的机械LAM增量，按事件→局部状态→Li/EC/体积侧账→相对全锂池门的顺序处理。失败保留诊断且`accepted_for_continuation=false`，去除原生`continuation_solution/final_state`；文件I/O、posterior和观测误差不属于该接口。原两圈CLI与八候选响应共用它。原平均实现的八候选及数学修复后的双候选均已有短协议运行证据，见[结果索引](../../results/7D/degradation_priors/README.md)；修复后全八候选、长期行为与参数辨识仍未验收。
 
 `run_coupled_rpt_discharge`与M共用同一个接受实现，所有调用均要求已准备的原生Solution，不能利用父类RPT100参数态特例跳过准备。RPT完整放电范围包含500，M续接锚点仍仅100–400，RPT500的next_m_cycle=None且M501拒绝。该入口不生成SOC准备历史或满充状态；当前只有替身组件证据，没有后续RPT实际运行证据。
 

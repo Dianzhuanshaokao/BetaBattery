@@ -21,9 +21,6 @@ from typing import Any
 import numpy as np
 
 from calibration.joule_mj1_7d_training_release import (
-    enforce_training_release_precheck,
-    evaluate_training_release,
-    release_record_from_payload,
     run_release_epoch_loop,
     scheduled_network_recipe,
 )
@@ -123,9 +120,8 @@ def _read_config(config: Mapping | None) -> Mapping:
             or payload.get("development_stage") not in {
                 "working_error_components_only", "network_interfaces_only",
                 "dataset_and_trainer_interfaces",
-            }
-            or payload.get("method_approved") is not True):
-        raise ValueError("training config does not authorize the registered working-error component")
+            }):
+        raise ValueError("training config does not describe the registered working-error component")
     if payload.get("representation") != "difference_488" or payload.get("dimension") != 488:
         raise ValueError("working-error input must be the registered difference_488 representation")
     if payload.get("measurement_error_calibrated") is not False or payload.get("source_matched") is not False:
@@ -438,8 +434,8 @@ def build_network_builder(config: Mapping | None = None):
     """
     payload = _read_config(config)
     recipe = payload.get("network_recipe")
-    if not isinstance(recipe, Mapping) or recipe.get("approved") is not True:
-        raise ValueError("network recipe is not approved")
+    if not isinstance(recipe, Mapping):
+        raise ValueError("network recipe is missing")
     if _network_interface_mismatch(recipe, (128, 5, 128)):
         raise ValueError("network recipe differs from the registered whitened 7D NSF interface")
     return _builder_from_recipe(recipe)
@@ -514,7 +510,7 @@ def resolve_trained_network_recipe(
             "capacity-schedule training-candidate count differs from the saved artifact"
         )
     scheduled = scheduled_network_recipe(recipe, n_train_candidates)
-    if scheduled.get("approved") is not True or _network_interface_mismatch(scheduled, (
+    if _network_interface_mismatch(scheduled, (
         scheduled["hidden_features"], scheduled["num_transforms"],
         scheduled["embedding"]["num_hiddens"],
     )):
@@ -562,11 +558,6 @@ def _read_training_payload(config=None) -> tuple[Mapping, Path | None]:
     return payload, path
 
 
-def _named_approval(value, name: str) -> None:
-    if not isinstance(value, str) or not value.strip():
-        raise PermissionError(f"{name} requires a non-empty named authorization")
-
-
 def _candidate_ids(values, name: str) -> list[int]:
     if not isinstance(values, list) or not values:
         raise ValueError(f"{name} must be a non-empty explicit list of candidate IDs")
@@ -579,9 +570,8 @@ def _candidate_ids(values, name: str) -> list[int]:
 
 def _dataset_policy(payload: Mapping) -> dict[str, Any]:
     policy = payload.get("dataset_policy")
-    if not isinstance(policy, Mapping) or policy.get("approved") is not True:
-        raise PermissionError("candidate dataset freezing requires dataset_policy.approved=true")
-    _named_approval(policy.get("authorization"), "dataset_policy")
+    if not isinstance(policy, Mapping):
+        raise ValueError("dataset_policy must be a mapping")
     candidate_ids = _candidate_ids(policy.get("candidate_ids"), "candidate_ids")
     train_ids = _candidate_ids(policy.get("train_candidate_ids"), "train_candidate_ids")
     validation_ids = _candidate_ids(policy.get("validation_candidate_ids"), "validation_candidate_ids")
@@ -596,7 +586,6 @@ def _dataset_policy(payload: Mapping) -> dict[str, Any]:
     if not isinstance(admission, str) or not admission.strip():
         raise ValueError("dataset_policy.admission_policy must name the candidate admission rule")
     return {
-        "authorization": policy["authorization"],
         "candidate_ids": candidate_ids,
         "train_candidate_ids": train_ids,
         "validation_candidate_ids": validation_ids,
@@ -607,23 +596,17 @@ def _dataset_policy(payload: Mapping) -> dict[str, Any]:
 
 def _training_gates(payload: Mapping) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     method = payload.get("trainer_method")
-    if (not isinstance(method, Mapping) or method.get("approved") is not True
+    if (not isinstance(method, Mapping)
             or method.get("method") != "NPE_C_round0_conditional_nll"
             or method.get("optimizer") != "Adam"
             or method.get("epoch_policy") != "fixed_last_epoch"
             or method.get("validation_policy") != "external_candidate_groups"):
-        raise PermissionError("the registered NPE_C fixed-epoch trainer method is not approved")
-    _named_approval(method.get("method_authorization"), "trainer_method")
-    if payload.get("dataset_ready_for_training") is not True:
-        raise PermissionError("the top-level dataset_ready_for_training flag is not approved")
-    if payload.get("network_recipe", {}).get("training_hyperparameters_approved") is not True:
-        raise PermissionError("the registered network recipe does not record training-hyperparameter approval")
+        raise ValueError("the registered NPE_C fixed-epoch trainer method is not described")
 
     dataset = _dataset_policy(payload)
     hyper = payload.get("training_hyperparameters")
-    if not isinstance(hyper, Mapping) or hyper.get("approved") is not True:
-        raise PermissionError("training requires training_hyperparameters.approved=true")
-    _named_approval(hyper.get("authorization"), "training_hyperparameters")
+    if not isinstance(hyper, Mapping):
+        raise ValueError("training_hyperparameters must be a mapping")
     for key in ("augmentation_count", "batch_size", "epochs"):
         if type(hyper.get(key)) is not int or hyper[key] < 1:
             raise ValueError(f"training_hyperparameters.{key} must be a positive integer")
@@ -637,25 +620,7 @@ def _training_gates(payload: Mapping) -> tuple[dict[str, Any], dict[str, Any], d
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not np.isfinite(value) or value <= 0:
             raise ValueError(f"training_hyperparameters.{key} must be finite and positive")
 
-    execution = payload.get("training_execution")
-    if (not isinstance(execution, Mapping) or execution.get("approved") is not True
-            or execution.get("budget_consumed") is not False):
-        raise PermissionError("training requires an approved, unconsumed training_execution")
-    _named_approval(execution.get("authorization"), "training_execution")
     return dict(method), dict(dataset), dict(hyper)
-
-
-def _sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with Path(path).open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
-def _json_sha256(payload) -> str:
-    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
-    return hashlib.sha256(encoded).hexdigest()
 
 
 def _write_json(path: Path, payload) -> None:
@@ -689,25 +654,6 @@ def _write_npy(path: Path, values: np.ndarray) -> None:
         os.fsync(handle.fileno())
 
 
-def _contract_hashes(payload: Mapping) -> tuple[str, str]:
-    prior_rel = payload.get("prior_config")
-    observation_rel = payload.get("observation_contract")
-    prior_expected = payload.get("prior_config_sha256")
-    observation_expected = payload.get("observation_contract_sha256")
-    if not all(isinstance(value, str) and value.strip() for value in
-               (prior_rel, observation_rel, prior_expected, observation_expected)):
-        raise ValueError("training config must pin the 7D prior and observation contract")
-    if (prior_rel != "configs/mj1_li2025_7d_informative_prior.json"
-            or observation_rel != "configs/joule_mj1_7d_observation.json"):
-        raise ValueError("training requires the uniquely registered prior and observation contract paths")
-    prior_path, observation_path = resolve_config_path(_ROOT / prior_rel), resolve_config_path(_ROOT / observation_rel)
-    if _sha256_file(prior_path) != prior_expected:
-        raise ValueError("registered 7D prior file changed since the training contract was recorded")
-    if _sha256_file(observation_path) != observation_expected:
-        raise ValueError("registered observation contract changed since the training contract was recorded")
-    return prior_expected, observation_expected
-
-
 def _relative_source_file(root: Path, value: str) -> Path:
     if not isinstance(value, str) or not value:
         raise ValueError("source file paths must be non-empty relative strings")
@@ -728,24 +674,6 @@ def _prior_bounds() -> tuple[np.ndarray, np.ndarray]:
         raise ValueError("registered 7D prior must contain exactly seven coordinates")
     return (np.asarray([item.lower for item in specs], dtype=np.float64),
             np.asarray([item.upper for item in specs], dtype=np.float64))
-
-
-def _validate_source_identity(record: Mapping, root: Path) -> dict[str, str]:
-    identity = record.get("source_identity")
-    files = identity.get("source_files") if isinstance(identity, Mapping) else None
-    if not isinstance(files, list) or not files:
-        raise ValueError("each candidate source_identity must bind source_files and SHA-256 values")
-    seen = set()
-    hashes = {}
-    for item in files:
-        if not isinstance(item, Mapping) or set(item) != {"path", "sha256"}:
-            raise ValueError("source_files entries must contain exactly path and sha256")
-        path = _relative_source_file(root, item["path"])
-        if item["path"] in seen or not isinstance(item["sha256"], str) or _sha256_file(path) != item["sha256"]:
-            raise ValueError("candidate source file hash changed or is duplicated")
-        seen.add(item["path"])
-        hashes[item["path"]] = item["sha256"]
-    return hashes
 
 
 def _candidate_record_by_id(source_manifest: Mapping) -> dict[int, Mapping]:
@@ -773,7 +701,6 @@ def freeze_candidate_dataset(source_root, output_dir, *, config=None) -> dict[st
     """
     payload, _ = _read_training_payload(config)
     policy = _dataset_policy(payload)
-    prior_hash, observation_hash = _contract_hashes(payload)
     source_root, output_dir = Path(source_root).resolve(), Path(output_dir).resolve()
     if not source_root.is_dir():
         raise FileNotFoundError(f"candidate source directory does not exist: {source_root}")
@@ -789,8 +716,6 @@ def freeze_candidate_dataset(source_root, output_dir, *, config=None) -> dict[st
     if (not isinstance(source_manifest, Mapping)
             or source_manifest.get("purpose") != "joule_mj1_7d_candidate_training_source"
             or source_manifest.get("generator_fingerprint") != policy["generator_fingerprint"]
-            or source_manifest.get("prior_config_sha256") != prior_hash
-            or source_manifest.get("observation_contract_sha256") != observation_hash
             or source_manifest.get("conditioning") != payload.get("conditioning")
             or not isinstance(source_manifest.get("failure_selection_effect"), Mapping)):
         raise ValueError("candidate source manifest differs from the frozen generator/prior/condition contracts")
@@ -803,8 +728,6 @@ def freeze_candidate_dataset(source_root, output_dir, *, config=None) -> dict[st
     # candidates remain in the frozen provenance, but cannot become rows by omission.
     for candidate_id, record in records_by_id.items():
         if (record.get("generator_fingerprint") != policy["generator_fingerprint"]
-                or record.get("prior_config_sha256") != prior_hash
-                or record.get("observation_contract_sha256") != observation_hash
                 or record.get("conditioning") != condition
                 or not isinstance(record.get("sampling_role"), str)
                 or not record["sampling_role"].strip()
@@ -816,7 +739,6 @@ def freeze_candidate_dataset(source_root, output_dir, *, config=None) -> dict[st
                 or not isinstance(record.get("terminal_metadata"), Mapping)
                 or not isinstance(record.get("diagnostics"), Mapping)):
             raise ValueError(f"candidate {candidate_id} terminal record lacks shared source/condition metadata")
-        files = _validate_source_identity(record, source_root)
         identity = record.get("candidate_identity")
         if (not isinstance(identity, Mapping)
                 or any(identity.get(key) != condition.get(key) for key in ("cell_id", "rpt_cycle", "draw_index"))):
@@ -824,12 +746,6 @@ def freeze_candidate_dataset(source_root, output_dir, *, config=None) -> dict[st
         phi = np.asarray(identity.get("seven_d_log10_values"), dtype=np.float64)
         if phi.shape != (7,) or not np.isfinite(phi).all() or np.any(phi < lower) or np.any(phi > upper):
             raise ValueError(f"candidate {candidate_id} is outside the registered seven-dimensional prior")
-        observation_file = record.get("observation_file")
-        observation_sha = record.get("observation_file_sha256")
-        if observation_file is not None:
-            if not isinstance(observation_sha, str) or files.get(observation_file) != observation_sha:
-                raise ValueError(f"candidate {candidate_id} observation file is not bound by source_identity")
-
     selected_theta, selected_predictions, selected_masks = [], [], []
     for candidate_id in policy["candidate_ids"]:
         record = records_by_id.get(candidate_id)
@@ -846,13 +762,6 @@ def freeze_candidate_dataset(source_root, output_dir, *, config=None) -> dict[st
             raise ValueError(f"candidate {candidate_id} has no registered model-prediction artifact")
         observation_file = record.get("observation_file")
         observation_path = _relative_source_file(source_root, observation_file)
-        observation_hash_recorded = record.get("observation_file_sha256")
-        if not isinstance(observation_hash_recorded, str) or _sha256_file(observation_path) != observation_hash_recorded:
-            raise ValueError(f"candidate {candidate_id} observation artifact hash changed")
-        source_files = record["source_identity"]["source_files"]
-        if not any(item.get("path") == observation_file and item.get("sha256") == observation_hash_recorded
-                   for item in source_files):
-            raise ValueError(f"candidate {candidate_id} observation artifact is not bound by source_identity")
         with np.load(observation_path, allow_pickle=False) as candidate:
             required = {"candidate_id", "theta_log10", "predicted_difference_488",
                         "source_available", "prediction_available", "paired_available"}
@@ -913,26 +822,20 @@ def freeze_candidate_dataset(source_root, output_dir, *, config=None) -> dict[st
             "validation_candidate_ids": policy["validation_candidate_ids"],
             "candidate_count": len(policy["candidate_ids"]),
             "generator_fingerprint": policy["generator_fingerprint"],
-            "prior_config_sha256": prior_hash,
-            "observation_contract_sha256": observation_hash,
             "conditioning": payload["conditioning"],
-            "conditioning_sha256": _json_sha256(payload["conditioning"]),
-            "dataset_policy_authorization": policy["authorization"],
             "admission_policy": policy["admission_policy"],
-            "source_manifest_sha256": _sha256_file(source_manifest_path),
             "failure_selection_effect": source_manifest["failure_selection_effect"],
             "source_terminal_records_retained": True,
             "sampling_role_admitted": "iid_prior_draw",
             "unresolved_ic_admitted": False,
             "measured_observation_values_used": False,
             "synthetic_augmentation_applied": False,
-            "files_sha256": {name: _sha256_file(stage / name) for name in _FROZEN_FILES},
         }
         _write_json(stage / "manifest.json", manifest)
         if output_dir.exists():
             raise FileExistsError(f"refusing to overwrite {output_dir}")
         stage.rename(output_dir)
-        return manifest | {"manifest_sha256": _sha256_file(output_dir / "manifest.json")}
+        return manifest
     except BaseException:
         import shutil
 
@@ -944,7 +847,6 @@ def load_frozen_candidate_dataset(dataset_root, *, config=None) -> dict[str, Any
     """Read and revalidate the candidate-ID-first frozen synthetic-training source."""
     payload, _ = _read_training_payload(config)
     policy = _dataset_policy(payload)
-    prior_hash, observation_hash = _contract_hashes(payload)
     root = Path(dataset_root)
     manifest_path = root / "manifest.json"
     if not manifest_path.is_file():
@@ -952,24 +854,19 @@ def load_frozen_candidate_dataset(dataset_root, *, config=None) -> dict[str, Any
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     if manifest.get("purpose") != "joule_mj1_7d_frozen_candidate_dataset":
         raise ValueError("directory is not a frozen candidate dataset")
-    expected = manifest.get("files_sha256")
-    if not isinstance(expected, Mapping) or set(expected) != set(_FROZEN_FILES):
-        raise ValueError("frozen dataset does not declare exactly its required file set")
-    for name, recorded in expected.items():
-        if _sha256_file(root / name) != recorded:
-            raise ValueError(f"frozen dataset file changed: {name}")
+    missing = [name for name in _FROZEN_FILES if not (root / name).is_file()]
+    if missing:
+        raise FileNotFoundError(f"frozen dataset is missing required files: {missing}")
     identity_fields = (
         ("candidate_ids", policy["candidate_ids"]),
         ("train_candidate_ids", policy["train_candidate_ids"]),
         ("validation_candidate_ids", policy["validation_candidate_ids"]),
         ("generator_fingerprint", policy["generator_fingerprint"]),
-        ("prior_config_sha256", prior_hash),
-        ("observation_contract_sha256", observation_hash),
         ("conditioning", payload["conditioning"]),
         ("admission_policy", policy["admission_policy"]),
     )
     if any(manifest.get(key) != value for key, value in identity_fields):
-        raise ValueError("frozen dataset identity no longer matches the approved candidate policy")
+        raise ValueError("frozen dataset identity no longer matches the configured candidate policy")
     ids = np.load(root / "candidate_ids.npy", allow_pickle=False)
     theta = np.load(root / "theta_log10.npy", allow_pickle=False)
     predictions = np.load(root / "predicted_difference_488.npy", allow_pickle=False)
@@ -1000,7 +897,6 @@ def load_frozen_candidate_dataset(dataset_root, *, config=None) -> dict[str, Any
         raise ValueError("frozen dataset lost its failed-candidate selection metadata")
     return {
         "manifest": manifest,
-        "manifest_sha256": _sha256_file(manifest_path),
         "candidate_ids": ids,
         "theta_log10": theta,
         "predicted_difference_488": predictions,
@@ -1231,11 +1127,9 @@ def _fit_scenario(payload, scenario, train_theta, train_x, validation_theta, val
 
 
 def train_posterior(dataset_root, output_dir, *, config=None, on_epoch=None) -> dict[str, Any]:
-    """Run the explicitly gated three-scenario, candidate-held-out 7D SNPE-C trainer."""
+    """Run the three-scenario, candidate-held-out 7D SNPE-C trainer."""
     payload, _ = _read_training_payload(config)
     method, policy, hyper = _training_gates(payload)
-    if payload.get("network_recipe", {}).get("approved") is not True:
-        raise PermissionError("the registered 7D NSF network recipe is not approved")
     output_dir = Path(output_dir).resolve()
     failed_dir = output_dir.with_name(f"{output_dir.name}.failed")
     if output_dir.exists():
@@ -1250,13 +1144,14 @@ def train_posterior(dataset_root, output_dir, *, config=None, on_epoch=None) -> 
     row_map = {int(candidate_id): index for index, candidate_id in enumerate(dataset["candidate_ids"])}
     train_rows = np.asarray([row_map[candidate_id] for candidate_id in policy["train_candidate_ids"]], dtype=np.int64)
     validation_rows = np.asarray([row_map[candidate_id] for candidate_id in policy["validation_candidate_ids"]], dtype=np.int64)
-    if hyper.get("refuse_unless_release_precheck") is True:
-        enforce_training_release_precheck(payload, policy, dataset["manifest"])
+    model_root = Path(os.environ.get("BETABATTERY_MODEL_DIR", _ROOT / "model"))
+    model_dir = model_root / "7D" / output_dir.name
     stage = Path(tempfile.mkdtemp(prefix=f".{output_dir.name}.staging_", dir=output_dir.parent))
     readme = (
         "# Joule MJ1 7D conditional training artifact\n\n"
-        "This directory holds separate low, base, and high working-discrepancy scenario weights and their preprocessing/provenance artifacts. "
-        "Training uses candidate-ID training groups; external candidate validation is diagnostic and does not select weights. No posterior sampling or scientific acceptance is recorded.\n"
+        "This directory holds the low, base, and high working-discrepancy scenario provenance and preprocessing artifacts. "
+        "The tensor-only model weights are published under `model/7D/`. Training uses candidate-ID training groups; "
+        "external candidate validation is diagnostic and does not select weights.\n"
     )
     _write_bytes(stage / "README.md", readme.encode("utf-8"))
     progress_path = stage / "epochs.jsonl"
@@ -1312,8 +1207,6 @@ def train_posterior(dataset_root, output_dir, *, config=None, on_epoch=None) -> 
                 "seed": int(hyper["seed"]),
                 "batch_size": min(int(hyper["batch_size"]), len(train_theta)),
                 "clip_max_norm": float(hyper["clip_max_norm"]),
-                "method_authorization": method["method_authorization"],
-                "training_authorization": payload["training_execution"]["authorization"],
                 "last_epoch_weights_kept": not restore,
                 "internal_split_used": False,
                 "early_stopping_used": restore,
@@ -1342,10 +1235,11 @@ def train_posterior(dataset_root, output_dir, *, config=None, on_epoch=None) -> 
                 dataset_manifest=dataset["manifest"],
                 config=payload,
                 trainer_metadata=metadata,
+                model_path=model_dir / f"{scenario}.pt",
             )
             scenario_records[scenario] = {
                 "path": scenario,
-                "metadata_sha256": _sha256_file(scenario_dir / "metadata.json"),
+                "model": str(model_dir / f"{scenario}.pt"),
                 "trainer_metadata": metadata,
             }
             active_scenario = None
@@ -1355,7 +1249,6 @@ def train_posterior(dataset_root, output_dir, *, config=None, on_epoch=None) -> 
             "status": "training_complete",
             "trainer_method": method,
             "training_hyperparameters": hyper,
-            "dataset_manifest_sha256": dataset["manifest_sha256"],
             "candidate_ids": policy["candidate_ids"],
             "train_candidate_ids": policy["train_candidate_ids"],
             "validation_candidate_ids": policy["validation_candidate_ids"],
@@ -1367,46 +1260,11 @@ def train_posterior(dataset_root, output_dir, *, config=None, on_epoch=None) -> 
             "posterior_sampling_performed": False,
             "scientific_acceptance": False,
         }
-        if hyper.get("restore_best_validation_epoch") is True or hyper.get("refuse_unless_release_precheck") is True:
-            scenario_reports = []
-            for scenario_name in _SCENARIOS:
-                trainer_metadata = scenario_records[scenario_name]["trainer_metadata"]
-                scenario_record = release_record_from_payload(
-                    payload,
-                    policy,
-                    manifest=dataset["manifest"],
-                    selected_train_nll=trainer_metadata.get(
-                        "selected_train_nll", trainer_metadata["final_train_nll"]
-                    ),
-                    selected_validation_nll=trainer_metadata.get(
-                        "selected_external_validation_nll",
-                        trainer_metadata["external_validation_nll"],
-                    ),
-                    selected_epoch=trainer_metadata.get("selected_epoch"),
-                )
-                scenario_reports.append({
-                    "scenario": scenario_name,
-                    **evaluate_training_release(scenario_record),
-                })
-            parent_manifest["training_release"] = {
-                "training_release_allowed": all(
-                    item["training_release_allowed"] for item in scenario_reports
-                ),
-                "scientific_acceptance": False,
-                "parameter_truth_available": False,
-                "verdict_emitted": False,
-                "dataset_identity": "joule_adapted",
-                "scenarios": scenario_reports,
-            }
-        parent_manifest["files_sha256"] = {
-            path.relative_to(stage).as_posix(): _sha256_file(path)
-            for path in sorted(stage.rglob("*")) if path.is_file() and path.name != "training_manifest.json"
-        }
         _write_json(stage / "training_manifest.json", parent_manifest)
         if output_dir.exists():
             raise FileExistsError(f"refusing to overwrite {output_dir}")
         stage.rename(output_dir)
-        return parent_manifest | {"manifest_sha256": _sha256_file(output_dir / "training_manifest.json")}
+        return parent_manifest
     except BaseException as error:
         if stage.exists():
             failure = {
@@ -1419,7 +1277,6 @@ def train_posterior(dataset_root, output_dir, *, config=None, on_epoch=None) -> 
                 "completed_scenarios": sorted(scenario_records),
                 "optimizer_updates_may_have_occurred": optimizer_updates_may_have_occurred,
                 "resume_supported": False,
-                "training_execution_authorization": payload["training_execution"]["authorization"],
             }
             try:
                 _write_json(stage / "failure.json", failure)

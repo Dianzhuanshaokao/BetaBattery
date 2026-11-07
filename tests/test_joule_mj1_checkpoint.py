@@ -1249,7 +1249,7 @@ def _accepted_m101_files(
         "material_volume_porosity_candidate" if material_volume_porosity_candidate
         else "positive_current_candidate")
     source_run = (
-        "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/"
+        "results/7D/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/"
         f"dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/{source_job_id}"
     )
     source_state = f"{source_run}/rpt100_batch_19_state.pkl"

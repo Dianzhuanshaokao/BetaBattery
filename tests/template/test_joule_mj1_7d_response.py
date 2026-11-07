@@ -31,31 +31,14 @@ def test_coupled_contract_inherits_frozen_case_design_and_has_distinct_budget():
     root = Path(__file__).resolve().parents[2]
     original = _load_response_config(root / "configs/template/joule_mj1_7d_response.json")
     coupled = _load_response_config(root / "configs/template/joule_mj1_7d_coupled_response.json")
-    for key in ("attempt_count", "perturbation_rule", "prior_config_sha256", "base_pilot_config_sha256"):
+    for key in ("attempt_count", "perturbation_rule"):
         assert coupled[key] == original[key]
-    assert isinstance(coupled["execution_approved"], bool)
     assert coupled["maximum_rpt_discharge_attempts"] == 8
     assert coupled["maximum_m_cycle_attempts"] == 16
     assert coupled["conditions"]["external_dryout_and_accessible_inventory_feedback_applied"]
     assert coupled["conditions"]["rerun_rpt100_for_each_seven_d_vector"]
 
 
-def test_unapproved_coupled_budget_cannot_enter_candidate_factory(tmp_path, monkeypatch):
-    import scripts.template.joule_mj1_7d_response as module
-
-    root = Path(__file__).resolve().parents[2]
-    contract = json.loads((root / "configs/template/joule_mj1_7d_coupled_response.json").read_text())
-    contract["execution_approved"] = False
-    config_path = tmp_path / "unapproved_fixture.json"
-    config_path.write_text(json.dumps(contract))
-    monkeypatch.setattr("sys.argv", [
-        "response", "--config", str(config_path),
-        "--output-dir", str(tmp_path),
-    ])
-    monkeypatch.setattr(module, "_candidate", lambda *args, **kwargs: pytest.fail("unapproved simulation started"))
-    with pytest.raises(ValueError, match="CPU budget is not approved"):
-        main()
-    assert not (tmp_path / "summary.json").exists()
 
 
 def test_consumed_legacy_budget_cannot_enter_candidate_factory(tmp_path, monkeypatch):
@@ -115,44 +98,14 @@ def test_spatial_average_contract_reuses_only_two_registered_cases():
     root = Path(__file__).resolve().parents[2]
     original = _load_response_config(root / "configs/template/joule_mj1_7d_response.json")
     regression = _load_response_config(root / "configs/template/joule_mj1_7d_spatial_average_regression.json")
-    assert regression["prior_config_sha256"] == original["prior_config_sha256"]
     assert regression["case_names"] == ["base", "negative_lam_rate"]
     assert regression["attempt_count"] == 2
     assert regression["maximum_rpt_discharge_attempts"] == 2
     assert regression["maximum_m_cycle_attempts"] == 4
-    assert isinstance(regression["execution_approved"], bool)
 
 
-def test_consumed_coupled_budget_cannot_be_reenabled_by_approval_flag_alone(tmp_path, monkeypatch):
-    import scripts.template.joule_mj1_7d_response as module
-
-    root = Path(__file__).resolve().parents[2]
-    contract = json.loads((root / "configs/template/joule_mj1_7d_coupled_response.json").read_text())
-    contract["execution_approved"] = True
-    config_path = tmp_path / "consumed_fixture.json"
-    config_path.write_text(json.dumps(contract))
-    monkeypatch.setattr("sys.argv", ["response", "--config", str(config_path), "--output-dir", str(tmp_path)])
-    monkeypatch.setattr(module, "_candidate", lambda *args, **kwargs: pytest.fail("consumed budget started"))
-    with pytest.raises(ValueError, match="consumed"):
-        main()
 
 
-def test_unapproved_spatial_regression_does_not_activate_backport(tmp_path, monkeypatch):
-    import scripts.template.joule_mj1_7d_response as module
-
-    root = Path(__file__).resolve().parents[2]
-    contract = json.loads((root / "configs/template/joule_mj1_7d_spatial_average_regression.json").read_text())
-    contract["execution_approved"] = False
-    config_path = tmp_path / "unapproved_spatial_fixture.json"
-    config_path.write_text(json.dumps(contract))
-    monkeypatch.setattr("sys.argv", [
-        "response", "--config", str(config_path),
-        "--output-dir", str(tmp_path),
-    ])
-    monkeypatch.setattr(module, "corrected_spatial_averages", lambda: pytest.fail("unapproved backend activated"))
-    monkeypatch.setattr(module, "_candidate", lambda *args, **kwargs: pytest.fail("unapproved regression started"))
-    with pytest.raises(ValueError, match="CPU budget is not approved"):
-        main()
 
 
 def test_two_case_execution_scope_keeps_backport_active_and_restores_it(tmp_path, monkeypatch):

@@ -1,13 +1,9 @@
 {
   "purpose": "cell_1_coupled_cycle_solver_diagnostic",
-  "execution_approved": false,
-  "source_run": "results/degradation_priors/cell_1_wetted_domain/bounded_trajectory",
-  "source_summary": "results/degradation_priors/cell_1_wetted_domain/bounded_trajectory/summary.json",
-  "source_summary_sha256": "8ca60ae45163c38b21ea5ad72f49f423bf186df8e19cca10dcf2f50b8e265532",
-  "source_manifest": "results/degradation_priors/cell_1_wetted_domain/bounded_trajectory/source_manifest.json",
-  "source_manifest_sha256": "f5576cadb1d970f2b7d8f369503e164b8a8b693ee4be31e7c2992669b9cb7acf",
-  "source_state": "results/degradation_priors/cell_1_wetted_domain/bounded_trajectory/base_m151_state.pkl",
-  "source_state_sha256": "a184290174ef9dea1fb0c316e2fc53444554bbc823013b4de7be993f397f9ba3",
+  "source_run": "results/7D/degradation_priors/cell_1_wetted_domain/bounded_trajectory",
+  "source_summary": "results/7D/degradation_priors/cell_1_wetted_domain/bounded_trajectory/summary.json",
+  "source_manifest": "results/7D/degradation_priors/cell_1_wetted_domain/bounded_trajectory/source_manifest.json",
+  "source_state": "results/7D/degradation_priors/cell_1_wetted_domain/bounded_trajectory/base_m151_state.pkl",
   "source_completed_cycle": 151,
   "cycle_number": 152,
   "case_name": "base",
@@ -23,9 +19,7 @@
   "maximum_rpt_discharge_attempts": 0,
   "replace_failed_candidates": false,
   "base_pilot_config": "configs/internal/joule_mj1_7d_plating_scale_0p00001.json",
-  "base_pilot_config_sha256": "d279b45344067768b90e3e9798b4539a8712963039da146125a6c891e8a1f396",
   "accessible_domain_contract": "configs/internal/joule_mj1_7d_wetted_domain_pilot.json",
-  "accessible_domain_contract_sha256": "b49141cafe3e85d3cdce828acaa6ce0ab62954a51dfc9031dcc023fa21e47ee0",
   "spatial_average_backend": "upstream_5813_backport_for_26.4.3",
   "resource_scope": {
     "partition": "CPUcompute",
@@ -41,24 +35,5 @@
     "no_m153_rpt_or_posterior": true
   },
   "authorization_required": "Explicit human approval under root AGENTS7 for2 independent M152 attempts and the5vs10 numerical control;not authorized by consumed38705 budget.",
-  "budget_scope": "Proposed fixed two-case solver diagnostic from acceptedM151;each case once independently,no replacement/retry or propagation;47 unused38705 M attempts remain closed.",
-  "authorization": {
-    "source": "explicit human structured reply approving the fixed2caseM152 diagnostic",
-    "approved_date": "2026-10-21",
-    "scope": "two independentM152 attempts from same acceptedM151;max_step_decrease_count5and10 only;0RPT,noM153,no replacement/extra rerun;CPUcompute4CPU24h",
-    "prior_physical_state_mesh_tolerances_and_other_solver_settings_unchanged": true,
-    "historical_budgets_reused": false
-  },
-  "budget_consumed": {
-    "slurm_job_id": 38708,
-    "fixed_case_attempts": 2,
-    "m_cycle_attempts": 2,
-    "rpt_attempts": 0,
-    "m153_attempts": 0,
-    "accepted_cases": 2,
-    "extra_rerun_or_replacement_attempts": 0,
-    "scheduler_status": "COMPLETED",
-    "old_m152_failure_reproduced": false,
-    "closed_time_utc": "2026-10-21T14:41:36.738598+00:00"
-  }
+  "budget_scope": "Proposed fixed two-case solver diagnostic from acceptedM151;each case once independently,no replacement/retry or propagation;47 unused38705 M attempts remain closed."
 }

@@ -53,7 +53,7 @@ def main():
                         default=Path(os.getenv("BETABATTERY_RESULTS_DIR", root / "results"))
                         / "SBI_0.1C/training")
     parser.add_argument("--output-dir", type=Path,
-                        default=Path(os.getenv("BETABATTERY_RESULTS_DIR", root / "results")) / "SBI_0.1C")
+                        default=Path(os.getenv("BETABATTERY_RESULTS_DIR", root / "results")) / "11D")
     parser.add_argument("--training-config", type=Path, default=root / "configs/sbi_0p1c_posterior.json")
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--accept-source-drift", action="append", metavar="NAME=RATIONALE",
@@ -65,32 +65,22 @@ def main():
     if not os.environ.get("SLURM_JOB_ID"):
         raise RuntimeError("the forward solve must run through Slurm, not on the login node")
 
-    manifest, manifest_hash, source_verification = verify_training_run(
-        args.run_root, config_path=root / "configs/sbi_0p1c_prior.json",
-        training_config_path=args.training_config,
-        accepted_source_drift=_parse_drift_acceptances(args.accept_source_drift, parser))
-    before = {name: sha256(root / name) for name in TRACKED_SOURCE}
+    manifest = verify_training_run(
+        args.run_root, config_path=root / "configs/sbi_0p1c_prior.json")
     metadata = {
         "slurm_job_id": os.environ["SLURM_JOB_ID"],
         "node": os.environ.get("SLURMD_NODENAME", socket.gethostname()).split(".")[0],
         "config_sha256": sha256(args.config), "split_config_sha256": sha256(args.split_config),
         "training_config_sha256": sha256(args.training_config),
-        "training_manifest_sha256": manifest_hash,
         "training_run_status": manifest.get("status"),
-        "source_verification": source_verification,
-        "source_sha256": before,
         "package_versions": {name: importlib.metadata.version(name) for name in PACKAGES},
     }
     print(json.dumps(metadata, indent=2), flush=True)
 
-    def verify_source_unchanged():
-        changed = [name for name, digest in before.items() if sha256(root / name) != digest]
-        if changed:
-            raise RuntimeError(f"inference source changed during the run: {changed}")
 
     report = identify_real_observation(
         args.config, args.split_config, args.observation_root, args.run_root, args.output_dir,
-        device=args.device, metadata=metadata, before_publish=verify_source_unchanged)
+        device=args.device, metadata=metadata)
     print(json.dumps(report, indent=2), flush=True)
 
 

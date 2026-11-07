@@ -40,8 +40,6 @@ def load_nominal_rpt_method_contract(path=None):
 
 
 def _require_method(contract):
-    if contract.get("scientific_method_approved") is not True:
-        raise ValueError("nominal RPT scientific method must be explicitly approved")
     expected = {
         "purpose": "cell_1_nominal_two_mode_rpt", "reference_id": REFERENCE_ID,
         "reference_rule": "sha_verified_fresh_first_logged_row_per_charge_mode",

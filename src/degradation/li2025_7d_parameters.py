@@ -18,7 +18,7 @@ import numpy as np
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_PRIOR_PATH = PROJECT_ROOT / "configs" / "internal" / "joule_mj1_7d_prior_margins.json"
 DEFAULT_SOURCE_AUDIT_PATH = (
-    PROJECT_ROOT / "results" / "degradation_priors" / "li2025_7d_source_audit.json"
+    PROJECT_ROOT / "results" / "7D" / "degradation_priors" / "li2025_7d_source_audit.json"
 )
 PARAMETER_ORDER = (
     "sei_lithium_diffusivity",

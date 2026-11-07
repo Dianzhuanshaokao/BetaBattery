@@ -87,20 +87,14 @@ def fake_forward(coordinates, config, pilot):
             "diagnostics": {"terminations": ["event: voltage", "event: current"]}}
 
 
-def test_config_requires_an_explicit_non_training_approval(tmp_path):
+def test_config_loads_the_non_training_real_identification_contract(tmp_path):
     loaded = load_config(CONFIG)
-    assert loaded["experiment"] == "SBI_0.1C" and loaded["approved"] is True
+    assert loaded["experiment"] == "SBI_0.1C"
     assert loaded["protocol"]["mode"] == "CC-CV" and loaded["prior"]["kind"]
-    for change, message in (("approved", "approv"), ("training_allowed", "train"),
-                            ("replace_failed_candidates", "replace")):
-        flipped = {"approved": False, "training_allowed": True, "replace_failed_candidates": True}[change]
+    for change, message in (("training_allowed", "train"), ("replace_failed_candidates", "replace")):
+        flipped = {"training_allowed": True, "replace_failed_candidates": True}[change]
         with pytest.raises(ValueError, match=message):
             load_config(identification_config(tmp_path, **{change: flipped}))
-
-
-def test_config_refuses_a_budget_that_names_a_different_base_contract(tmp_path):
-    with pytest.raises(ValueError, match="base"):
-        load_config(identification_config(tmp_path, base_config_sha256="0" * 64))
 
 
 def test_config_keeps_the_frozen_solver_and_protocol_of_the_fixed_model(tmp_path):

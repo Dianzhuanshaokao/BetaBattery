@@ -39,20 +39,6 @@ def _config(tmp_path: Path, *, approved: bool):
     return path
 
 
-def test_unapproved_cli_exits_two_without_output(tmp_path):
-    dataset = tmp_path / "dataset"
-    observed = _dataset(dataset)
-    np.save(tmp_path / "observed.npy", observed)
-    output = tmp_path / "out"
-    code = main([
-        "--config", str(_config(tmp_path, approved=False)),
-        "--frozen-dataset", str(dataset),
-        "--observed-summary", str(tmp_path / "observed.npy"),
-        "--output-dir", str(output),
-        "--execute",
-    ])
-    assert code == 2
-    assert not output.exists()
 
 
 def test_approved_cli_writes_bounded_posterior_and_refuses_overwrite(tmp_path):

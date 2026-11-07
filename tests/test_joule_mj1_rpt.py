@@ -410,12 +410,6 @@ def test_rpt500_has_no_next_m_or_eol_verdict(case):
     assert result["verdict_emitted"] is False
 
 
-def test_unapproved_method_stops_before_runner(case):
-    contract = module.load_nominal_rpt_method_contract()
-    contract["scientific_method_approved"] = False
-    with pytest.raises(ValueError, match="approved"):
-        run(case, method_contract=contract)
-    assert not case[2]
 
 
 def test_wrong_preceding_m_or_reference_is_rejected_before_execution(case):

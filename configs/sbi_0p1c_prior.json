@@ -36,7 +36,6 @@
   "prior": {
     "kind": "joint_uniform_conditioned_author_box",
     "role": "confirmed_physical_prior_static_development_no_forward_budget",
-    "source_sha256": "55143142b25f83142b31516f3d82b0fca338bdcddc1aa12f0482154c5aa72eb6",
     "source_commit": "53c8aee28fb7dc010af86dd451ca9ce11547eed1",
     "parameters": [
       {
@@ -109,8 +108,6 @@
     "note": "Geometry box restriction is equivalent to conditioning. Theta proposals remain joint; no clipping, fixed theta_p lower bound or solver-success conditioning.",
     "version": 1,
     "source_identifier": "author_parameter_MJ1.py@53c8aee28fb7dc010af86dd451ca9ce11547eed1",
-    "author_baseline_config_sha256": "3de1b7cec48d90f9d104815b3fc20de333fdefa873d2dd521c736755a45742e0",
-    "fixed_model_sha256": "4050711abdc0eb02070724551bfe65c72e0468b01c6e60bd84386a21ece49e4e",
     "ocv_bounds_v": [
       2.5,
       4.2
@@ -123,15 +120,12 @@
     "z_score_x": "structured"
   },
   "compute_budget": {
-    "approved": false,
     "num_simulations": null,
     "max_epochs": null,
-    "forward_approved": false,
     "candidate_count": null,
     "seed": null,
     "posterior_samples": null
   },
-  "protected_pretrained_model_sha256": "ded99f1454d14cca03414cf840b4e198915d74aa7d490a6b3b9dfa1522b68c54",
   "degradation_parameters_changed": false,
   "initial_state": {
     "kind": "quasi_equilibrium_effective_RPT_snapshot",

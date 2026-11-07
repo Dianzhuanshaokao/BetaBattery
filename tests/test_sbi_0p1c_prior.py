@@ -26,7 +26,6 @@ def test_versioned_prior_preserves_author_coordinates_and_has_no_compute_authori
     assert config["prior"]["parameters"][7]["high"] == 0.73
     assert config["prior"]["parameters"][8]["high"] == 0.64
     assert config["prior"]["parameters"][10]["low"] == 0
-    assert config["compute_budget"]["approved"] is False
     assert "source_path" not in config["prior"]
 
 

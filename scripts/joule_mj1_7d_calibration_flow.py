@@ -46,7 +46,7 @@ def main(argv: list[str] | None = None) -> int:
         plan = flow_plan(contract)
         args.output_dir.mkdir(parents=True, exist_ok=True)
         _write_json(args.output_dir / "calibration_flow_plan.json", plan)
-        print(json.dumps({"event": "calibration_flow_plan_written", "execution_approved": False}), flush=True)
+        print(json.dumps({"event": "calibration_flow_plan_written"}), flush=True)
         return 0
     if args.stage == "ranks":
         if args.theta is None or args.samples is None:
