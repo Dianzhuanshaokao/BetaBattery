@@ -1,0 +1,58 @@
+{
+  "selection_method": "minimum normalized interval-feature RMSE to cell 1 among completed candidates",
+  "candidate_id": 55,
+  "candidate_dir": "results/7D/candidate_campaign/40614/candidate_55",
+  "seven_d_log10": [
+    -18.04120943382532,
+    -4.333443108213237,
+    -7.162394985049799,
+    -9.502344370542005,
+    -15.867128477754541,
+    -11.302290432560493,
+    -22.15598532962388
+  ],
+  "status": "completed_500_cycles",
+  "rpt_validation": [
+    {
+      "rpt_cycle": 200,
+      "qv_rmse_v": 0.022645019694870712,
+      "max_abs_v": 0.08197122061693651,
+      "model_capacity_ah": 3.1195793546141326,
+      "real_capacity_ah": 3.138818085193634,
+      "capacity_relative_error": 0.006129291362966831
+    },
+    {
+      "rpt_cycle": 300,
+      "qv_rmse_v": 0.020028432362855734,
+      "max_abs_v": 0.06659074809581389,
+      "model_capacity_ah": 3.077204386917781,
+      "real_capacity_ah": 3.0980909764766693,
+      "capacity_relative_error": 0.006741761206328999
+    },
+    {
+      "rpt_cycle": 400,
+      "qv_rmse_v": 0.018793943865620957,
+      "max_abs_v": 0.05648732569260195,
+      "model_capacity_ah": 3.0438240053202574,
+      "real_capacity_ah": 3.062061071395874,
+      "capacity_relative_error": 0.005955813960073313
+    },
+    {
+      "rpt_cycle": 500,
+      "qv_rmse_v": 0.01798362508360085,
+      "max_abs_v": 0.04985555292259036,
+      "model_capacity_ah": 3.015295894344488,
+      "real_capacity_ah": 3.028213083744049,
+      "capacity_relative_error": 0.004265614420894894
+    }
+  ],
+  "rpt_qv_rmse_v_mean": 0.019862755251737065,
+  "max_capacity_relative_error": 0.006741761206328999,
+  "criteria": {
+    "rpt_qv_rmse_v_max": 0.03,
+    "capacity_relative_error_max": 0.01
+  },
+  "supported_p2d_baseline": true,
+  "parameter_truth_available": false,
+  "scientific_acceptance": false
+}

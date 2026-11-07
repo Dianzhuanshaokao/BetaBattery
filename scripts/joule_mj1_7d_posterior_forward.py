@@ -12,6 +12,7 @@ import numpy as np
 
 from project_paths import data_root as _data_root, results_root as _results_root
 
+from calibration.joule_mj1_7d_interval import simulated_support_bounds
 from scripts.joule_mj1_7d_campaign import run_forward_draw
 from scripts.joule_mj1_7d_select_posterior_draws import AUTHORIZATION_REF
 
@@ -48,6 +49,12 @@ def main(argv: list[str] | None = None) -> int:
     vector = np.asarray(draw["seven_d_log10"], dtype=np.float64)
     if vector.shape != (7,) or not np.isfinite(vector).all():
         raise ValueError("selected posterior vector is invalid")
+    support_low, support_high = simulated_support_bounds(Path(__file__).resolve().parents[1])
+    if np.any(vector < support_low) or np.any(vector > support_high):
+        raise ValueError(
+            "selected posterior draw is outside the completed-candidate simulation support; "
+            "refusing an unsupported P2D forward"
+        )
     if draw["selection"] == "posterior_mean":
         if not np.array_equal(vector, samples.mean(axis=0)):
             raise ValueError("posterior mean draw is not the exact sample mean")

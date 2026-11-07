@@ -233,6 +233,15 @@ def load_successful_candidates(project_root: Path = PROJECT_ROOT):
         yield theta, summary_path.parent, summary
 
 
+def simulated_support_bounds(project_root: Path = PROJECT_ROOT) -> tuple[np.ndarray, np.ndarray]:
+    """Return the per-coordinate min/max of completed candidate draws."""
+    thetas = [theta for theta, _directory, _summary in load_successful_candidates(project_root)]
+    if not thetas:
+        raise ValueError("no completed 7D candidate draws are available")
+    values = np.asarray(thetas, dtype=np.float64)
+    return values.min(axis=0), values.max(axis=0)
+
+
 def candidate_training_set(project_root: Path = PROJECT_ROOT, eleven_cache: Mapping | None = None):
     """Return theta, features and names for all available adjacent RPT intervals."""
     thetas, rows, intervals = [], [], []

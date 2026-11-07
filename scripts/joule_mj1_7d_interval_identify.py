@@ -143,6 +143,11 @@ def main(argv=None) -> int:
     noise_std = np.maximum(0.05 * feature_stds, 1e-6)
     prior = load_prior()
     low, high = prior_bounds(prior)
+    # The P2D forward has only been exercised on the successful candidate draws.
+    # Report that support but do not use a hard box: a hard box makes the
+    # posterior pile up on its boundary instead of representing the data.
+    support_low = theta.min(axis=0)
+    support_high = theta.max(axis=0)
     initial = np.asarray([float(item["center"]) for item in prior])
     log_posterior = _multi_interval_log_posterior(models, targets, noise_std, prior)
     samples, acceptance = _mcmc(
@@ -167,6 +172,8 @@ def main(argv=None) -> int:
             "training_rows": int(theta.shape[0]),
             "candidate_count": int(np.unique(theta, axis=0).shape[0]),
             "11d_parameters_included": bool(eleven_cache),
+            "simulated_support_low": support_low.tolist(),
+            "simulated_support_high": support_high.tolist(),
             "between_rpt_full_qv_available": False,
             "between_rpt_capacity_history_used": True,
         },
@@ -180,6 +187,8 @@ def main(argv=None) -> int:
         "verdict_emitted": False,
         "scientific_acceptance": False,
     })
+    inside_support = np.all((samples >= support_low) & (samples <= support_high), axis=1)
+    posterior["simulated_support_sample_fraction"] = float(inside_support.mean())
     posterior["acceptance"]["surrogate_validation_passed"] = posterior["validation"]["surrogate_validation_passed"]
 
     output.parent.mkdir(parents=True, exist_ok=True)
