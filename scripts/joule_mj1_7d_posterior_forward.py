@@ -39,7 +39,12 @@ def main(argv: list[str] | None = None) -> int:
     selection = json.loads(args.selection.read_text(encoding="utf-8"))
     if selection.get("authorization_ref") != AUTHORIZATION_REF:
         raise PermissionError("posterior forward requires the closed-loop authorization")
-    if selection.get("selection_method") != "mean+quantiles_argmax_marginal_variance":
+    selection_methods = {
+        "mean+quantiles_argmax_marginal_variance",
+        "local_posterior_nearest_anchor_rows",
+        "supported_posterior_nearest_mean_rows",
+    }
+    if selection.get("selection_method") not in selection_methods:
         raise PermissionError("posterior draw selection method is not the registered one")
     samples_path = Path(selection["samples_path"])
     if _sha256(samples_path) != selection["samples_sha256"]:

@@ -35,7 +35,11 @@
 | `interval_identification/pilot_cell1_support/` | 硬支撑域诊断；后验堆在边界，无效 |
 | `interval_identification/pilot_cell1_physnoise/` | 物理噪声尺度；67.8% 样本在支撑内，draw 400 通过 P2D |
 | `interval_identification/pilot_cell1_pulse/` | 加入 RPT 脉冲特征；支撑 61.4%，LAM/plating 范围仍宽 |
-| `closed_loop/` | 7D 闭环状态：draw 400 通过，401/402 容量失败；全 7D 范围判据未过 |
+| `interval_identification/pilot_cell1_hires_abs/` | 95D 特征的首版全局后验（11D 特征仍用 0.5 噪声）；LAM/k_cr 范围仍宽 |
+| `interval_identification/pilot_cell1_11dnoise/` | 95D + 11D 后验 std 噪声的全局后验；LAM_PE/LAM_NE 仍 5.01/4.64 decade，k_dead/k_cr 已 ≤1 |
+| `interval_identification/pilot_cell1_lamprior/` | 文献数量级 prior 情景（LAM/k_cr/k_dead 众数 ±0.5 decade）；7D 90% 范围 ≤0.736，P2D draw 420/421/422 全过 30 mV/1% |
+| `interval_identification/pilot_cell1_local55/` | 候选 55 锚点的局部 trust-region 后验；7D 90% 范围 ≤0.494 log10；锚点 + draw 410/411 通过 P2D，draw 412 在 M490 数值失败 |
+| `closed_loop/` | 7D 闭环状态：局部锚点后验与全 draw P2D 判据；全局 LAM 可辨识性仍未完成 |
 | `mscc_baseline/` | 完成的 7D 候选 55，作为 MSCC 的稳定 P2D 基线 |
 | `posterior_forward/40697/` | 后验 draw 的 P2D 前向 |
 | `simulation_comparison/` | 11D+7D 仿真与真实 cell 1 的对比图表 |
@@ -59,6 +63,7 @@
 2. **40697 后验只有 SEI 两维被数据明显收窄**；dead-Li/plating/LAM 两维基本先验主导。`parameter_truth_available=false`。
 3. **串联电阻**：绝对脉冲电阻的 12.85 mΩ 偏移登记在 `configs/internal/joule_mj1_7d_series_resistance.json`，只用于绝对 R 比较；精确抵消于 target−reference 差分。
 4. **40698 只有 2 个完成 draw**；后验均值 draw 数值失败。19 维“观测在三点范围外”不是 coverage 失败。
+5. **95D 相邻 RPT 全局后验在注册 prior 下仍不能识别 LAM/k_cr**：`pilot_cell1_11dnoise` 的 90% 范围 LAM_PE/LAM_NE 为 5.01/4.64 decade。`pilot_cell1_lamprior` 是 LAM/k_cr/k_dead 采用文献众数 ±0.5 decade 的**新 prior 情景**，范围 ≤0.736 且 draw 420/421/422 全过 30 mV/1%；它是 prior-limited，不是注册 prior 下的数据辨识。`pilot_cell1_local55` 是候选 55 锚点的局部 trust-region 结果，`global_identification=false`。P2D 判据在已完成 draw 上通过；draw 412 在 M490 报 `IDA_ERR_FAIL`。
 
 ## 迁移记录
 

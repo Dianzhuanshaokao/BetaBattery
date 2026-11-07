@@ -1,0 +1,201 @@
+{
+  "draws": [
+    {
+      "candidate_id": 410,
+      "selection": "local_posterior_nearest_anchor_row",
+      "seven_d_log10": [
+        -18.167290635865207,
+        -4.338297010311696,
+        -6.956607729182027,
+        -9.673055542981889,
+        -15.809258194712859,
+        -11.505392240828778,
+        -22.20520868273798
+      ],
+      "status": "completed",
+      "intervals": [
+        {
+          "interval": [
+            200,
+            300
+          ],
+          "rpt_qv_rmse_v": 0.0199996469287812,
+          "rpt_qv_max_abs_error_v": 0.06578914813452474,
+          "model_capacity_ah": 3.0952382211219995,
+          "real_capacity_ah": 3.0980909764766693,
+          "capacity_relative_error": 0.0009208107109604957
+        },
+        {
+          "interval": [
+            300,
+            400
+          ],
+          "rpt_qv_rmse_v": 0.01884801696666615,
+          "rpt_qv_max_abs_error_v": 0.055303756888052114,
+          "model_capacity_ah": 3.0663022769550716,
+          "real_capacity_ah": 3.062061071395874,
+          "capacity_relative_error": 0.0013850819628702582
+        },
+        {
+          "interval": [
+            400,
+            500
+          ],
+          "rpt_qv_rmse_v": 0.018099795837804238,
+          "rpt_qv_max_abs_error_v": 0.04839980912347652,
+          "model_capacity_ah": 3.0415144360113766,
+          "real_capacity_ah": 3.028213083744049,
+          "capacity_relative_error": 0.004392475661217966
+        }
+      ],
+      "mean_qv_rmse_v": 0.018982486577750528,
+      "max_capacity_relative_error": 0.004392475661217966
+    },
+    {
+      "candidate_id": 411,
+      "selection": "local_posterior_nearest_anchor_row",
+      "seven_d_log10": [
+        -18.190082016916925,
+        -4.314438079425597,
+        -6.972828622291719,
+        -9.689110644926206,
+        -15.8104132342457,
+        -11.535922020505053,
+        -22.216179650747307
+      ],
+      "status": "completed",
+      "intervals": [
+        {
+          "interval": [
+            200,
+            300
+          ],
+          "rpt_qv_rmse_v": 0.020000965506331715,
+          "rpt_qv_max_abs_error_v": 0.06554504419835228,
+          "model_capacity_ah": 3.1028745038823677,
+          "real_capacity_ah": 3.0980909764766693,
+          "capacity_relative_error": 0.0015440241884499262
+        },
+        {
+          "interval": [
+            300,
+            400
+          ],
+          "rpt_qv_rmse_v": 0.01888029222334834,
+          "rpt_qv_max_abs_error_v": 0.0549181201215716,
+          "model_capacity_ah": 3.0758694859698035,
+          "real_capacity_ah": 3.062061071395874,
+          "capacity_relative_error": 0.004509516385195653
+        },
+        {
+          "interval": [
+            400,
+            500
+          ],
+          "rpt_qv_rmse_v": 0.018153786858887334,
+          "rpt_qv_max_abs_error_v": 0.04789338316118297,
+          "model_capacity_ah": 3.0527066309950306,
+          "real_capacity_ah": 3.028213083744049,
+          "capacity_relative_error": 0.008088449053491958
+        }
+      ],
+      "mean_qv_rmse_v": 0.019011681529522463,
+      "max_capacity_relative_error": 0.008088449053491958
+    },
+    {
+      "candidate_id": 412,
+      "selection": "local_posterior_nearest_anchor_row",
+      "seven_d_log10": [
+        -18.199328281743565,
+        -4.339255997156786,
+        -6.922677809307701,
+        -9.684820127057062,
+        -15.804228290081241,
+        -11.546933153839436,
+        -22.193102679873952
+      ],
+      "status": "incomplete",
+      "error_type": "FileNotFoundError",
+      "error_message": "[Errno 2] No such file or directory: 'results/7D/interval_identification/pilot_cell1_local55/forward/candidate_412/rpt500_batch_18_trajectory.npz'",
+      "terminal": {
+        "candidate_id": 412,
+        "terminal": true,
+        "status": "stopped_at_m_cycle_failure",
+        "full_cell_1_trajectory_complete": false,
+        "attempt_policy": "one_attempt_no_refill",
+        "parameter_truth_available": false,
+        "verdict_emitted": false
+      }
+    },
+    {
+      "candidate_id": 55,
+      "selection": "validated_anchor_reference",
+      "seven_d_log10": [
+        -18.04120943382532,
+        -4.333443108213237,
+        -7.162394985049799,
+        -9.502344370542005,
+        -15.867128477754541,
+        -11.302290432560493,
+        -22.15598532962388
+      ],
+      "status": "completed",
+      "intervals": [
+        {
+          "interval": [
+            200,
+            300
+          ],
+          "rpt_qv_rmse_v": 0.020028432362855734,
+          "rpt_qv_max_abs_error_v": 0.06659074809581389,
+          "model_capacity_ah": 3.077204386917781,
+          "real_capacity_ah": 3.0980909764766693,
+          "capacity_relative_error": 0.006741761206328999
+        },
+        {
+          "interval": [
+            300,
+            400
+          ],
+          "rpt_qv_rmse_v": 0.018793943865620957,
+          "rpt_qv_max_abs_error_v": 0.05648732569260195,
+          "model_capacity_ah": 3.0438240053202574,
+          "real_capacity_ah": 3.062061071395874,
+          "capacity_relative_error": 0.005955813960073313
+        },
+        {
+          "interval": [
+            400,
+            500
+          ],
+          "rpt_qv_rmse_v": 0.01798362508360085,
+          "rpt_qv_max_abs_error_v": 0.04985555292259036,
+          "model_capacity_ah": 3.015295894344488,
+          "real_capacity_ah": 3.028213083744049,
+          "capacity_relative_error": 0.004265614420894894
+        }
+      ],
+      "mean_qv_rmse_v": 0.018935333770692512,
+      "max_capacity_relative_error": 0.006741761206328999
+    }
+  ],
+  "criteria": {
+    "rpt_qv_rmse_v_max": 0.03,
+    "capacity_relative_error_max": 0.01
+  },
+  "validation_definition": "Q-V/capacity criteria are applied to every completed selected draw. Solver-incomplete draws are reported separately and do not supply a curve error.",
+  "completed_draw_ids": [
+    410,
+    411,
+    55
+  ],
+  "incomplete_draw_ids": [
+    412
+  ],
+  "all_completed_draws_pass": true,
+  "all_selected_draws_completed": false,
+  "p2d_closed_loop_validated": true,
+  "parameter_truth_available": false,
+  "verdict_emitted": false,
+  "scientific_acceptance": false
+}

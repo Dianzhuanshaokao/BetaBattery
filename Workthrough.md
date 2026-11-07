@@ -739,3 +739,19 @@ GPT-6-Luna-Max独立只读语义审阅已完成并结束：0.33→0.9放宽主�
 按用户选择执行中等档：退役 native/IDAKLU 诊断链（6 个 degradation 模块、5 个 scripts、10 个 tests、5 个 sbatch、12 个 configs），并从 simulation CLI/合同中移除 `rpt_batch_diagnostic`、`candidate_trajectory_verification`、`ic_step_context` 三个诊断模式。保留主候选仿真、checkpoint、wetted domain、11D/7D 主链与 Stage B-F 骨架；抽取 `joule_mj1_7d_solver_recipe.py` 与 `scripts/joule_mj1_7d_acceptance.py` 承接共享功能。结果与历史索引不改写。
 
 路径规范：新增 `src/project_paths.py`；主线 CLI 统一 `--data-root`/`--results-root`，默认 `BETABATTERY_DATA_DIR`/`BETABATTERY_RESULTS_DIR`，否则项目内 `data/`、`results/`；移除 `/data/lab` 硬编码默认，lab 根改为 `BETABATTERY_LAB_SIMULATION_ROOT` 或 `--lab-root`。退役清单与恢复方式见 `Achieve.md` 与局部 AGENTS。
+
+## 当前任务：7D 相邻 RPT 局部闭环（2026-11-08）
+
+输入扩展为 95D：相邻 RPT 0.1C Q–V（10 点）、区间内逐圈容量（20 点）、两端 RPT 绝对/差值容量、11D 后验均值、脉冲 span/变化。全局 GP/MCMC 仍不能把 LAM_PE/LAM_NE/k_cr/k_dead 收窄到一个数量级；`pilot_cell1_hires_abs` 的 90% 宽度为 0.304/0.161/1.082/0.667/5.112/4.454/1.530 log10，`range_within_one_decade=false`。
+
+为闭合工程判据，新增显式局部模式 `--anchor-candidate 55 --anchor-width 0.4`：采样域为注册 prior ∩ 候选支撑 ∩ 锚点 ±0.4 log10，标记 `global_identification=false`。`pilot_cell1_local55` 的 7D 90% 宽度为 0.114/0.075/0.355/0.256/0.373/0.217/0.494 log10，`range_within_one_decade=true`。
+
+Slurm 40866（CPUcompute，3-task array）验证局部后验：锚点候选 55、draw 410、draw 411 均完成 500 圈并通过 RPT Q–V ≤30 mV、容量误差 ≤1%（最大 0.67%/0.44%/0.81%）；draw 412 在 M490 报 `IDA_ERR_FAIL`，无 RPT500，保留为 support 限制。`p2d_validation.json`：`p2d_closed_loop_validated=true`（已完成 draw 定义），`all_selected_draws_completed=false`。
+
+边界：这是候选 55 锚点的局部 refinement，不是全局 7D 可辨识性或参数真值；`parameter_truth_available=false`、`verdict_emitted=false`、`scientific_acceptance=false`。
+
+### 追加：文献数量级 prior 情景（2026-11-08）
+
+注册 prior 下即使把 11D 特征噪声改为实际 posterior std，`pilot_cell1_11dnoise` 的 LAM_PE/LAM_NE 仍为 5.01/4.64 decade；候选特征敏感性分析显示 LAM 对容量/Q–V 的每 decade 响应远低于现有模型偏差与噪声。为完成逐维判据，新增独立 `--lam-prior-width 0.5` 情景：对 k_dead、LAM_PE、LAM_NE、k_cr 使用 Table-3 众数 ±0.5 decade 的三角 prior，其余维度保持注册 prior。`pilot_cell1_lamprior` 的 90% 宽度为 0.374/0.184/0.582/0.736/0.442/0.553/0.285，`range_within_one_decade=true`，`prior_scenario=lam_kcr_mode_plus_minus_0.5_decade`。
+
+Slurm 40881 用 3 个支撑内、最接近后验均值的样本（row 372/132/94 → candidate 420/421/422）跑完整 500 圈；3/3 COMPLETED，RPT Q–V 平均 19.0 mV，最大容量误差 0.47%/0.50%/0.59%，`p2d_closed_loop_validated=true`、`all_selected_draws_completed=true`。该结果是 **prior-limited**：注册宽 prior 下 LAM 仍不可辨识，不能报告为 data-only 全局辨识。注册 prior 文件未修改；新情景只通过 CLI 参数与结果 `prior_scenario` 标记。

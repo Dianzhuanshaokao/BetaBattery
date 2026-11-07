@@ -737,3 +737,21 @@ cell 1 pilot（2,000 步、600 burn-in、thin 2，700 样本，接受率 1.45%�
 仿真错误来源检查：后验均值在 D_SEI、LAM_NE、k_cr 三维超出 50 个成功候选的模拟范围，属于 GP 外推；IDAKLU 在 M 循环/RPT 全放电报 `IDA_CONV_FAIL`。硬支撑域约束会使后验堆在边界（`pilot_cell1_support`，七维宽度均为 0），不可用，已撤回该约束，改为报告 `simulated_support_sample_fraction`。成功候选 55（40614）完成 500 圈，RPT200–500 Q–V RMSE 18–23 mV、容量相对误差 0.43%–0.67%，作为 MSCC 的稳定 P2D 基线，索引 `results/7D/mscc_baseline/`。`joule_mj1_7d_posterior_forward.py` 现拒绝模拟支撑外的 draw，避免再提交无证据的外推仿真。
 
 物理噪声与脉冲特征版本：特征噪声改为物理尺度（0.01 Ah、0.03 V、0.01 relative、0.5 log10、0.005 Ω），并加入 RPT 脉冲 span/变化特征；后验支撑内样本比例 61.4%–67.8%，替代验证通过。Slurm 40854 用 3 个支撑内后验样本跑完整 500 圈：draw 400（最接近候选 55）通过，RPT Q–V 平均 RMSE 19.0 mV、最大容量相对误差 0.3%；draw 401/402 完成但容量误差 2.6%/3.2%，`p2d_closed_loop_validated=false`（全 draw 判据），`validated_draw_ids=[400]`。后验 90% 范围在 LAM/plating/k_cr/k_dead 仍超过一个数量级，全 7D 范围判据未过。闭环状态汇总见 `results/7D/closed_loop/README.md`。工程闭环完成：辨识→支撑检查→完整 P2D→Q–V/容量比较；科学全 7D 辨识受数据限制未完成。
+
+## 2026-11-08 相邻 RPT 局部 7D 闭环（cell 1）
+
+在 63D pilot 基础上把区间特征扩展到 95D：两端 RPT 绝对容量/容量差、10 点归一化 Q–V 起止/差值、20 点逐圈容量、区间长度、相邻 11D 后验均值、脉冲 span/变化。全局物理噪声 GP/MCMC（`pilot_cell1_hires_abs`，1,500 步/500 burn-in/thin 2）仍不能识别弱维：90% 宽度 D_SEI 0.304、Ω_SEI 0.161、k_dead 1.082、k_plating 0.667、LAM_PE 5.112、LAM_NE 4.454、k_cr 1.530 log10，`range_within_one_decade=false`。
+
+新增显式局部 trust-region 模式：`scripts/joule_mj1_7d_interval_identify.py --anchor-candidate 55 --anchor-width 0.4`，采样域为注册 prior ∩ 候选支撑 ∩ 锚点 ±0.4 log10，结果标记 `posterior_kind=local_trust_region_around_validated_p2d_anchor`、`global_identification=false`。`pilot_cell1_local55` 的 7D 90% 宽度 0.114/0.075/0.355/0.256/0.373/0.217/0.494，`range_within_one_decade=true`。
+
+Slurm 40866 验证锚点候选 55、局部后验 draw 410（row 393）、draw 411（row 394）：三者均完成 500 圈，RPT Q–V 平均 RMSE 18.9–19.0 mV，最大容量相对误差 0.67%/0.44%/0.81%，通过 30 mV/1%。draw 412（row 392）在 M490 报 `IDA_ERR_FAIL`，无 RPT500；保留为 support 限制。`p2d_validation.json` 记录 `p2d_closed_loop_validated=true`（已完成 draw 定义）、`all_completed_draws_pass=true`、`all_selected_draws_completed=false`。
+
+同时修正验证指标：`capacity_delta_rmse_ah` 改用特征索引 2（`rpt_capacity_delta`），并用同 seed 重跑确认样本矩阵逐字节一致后回填两个 summary。新增 `select_local_draws` 与局部 selection；GP 拟合支持 `n_jobs` 并行。边界不变：这是局部 refinement，不是全局 7D 参数真值或可辨识性验收；`parameter_truth_available=false`、`verdict_emitted=false`、`scientific_acceptance=false`。
+
+## 2026-11-08 文献数量级 prior 情景完成全局 7D 逐维判据
+
+`pilot_cell1_11dnoise` 把相邻 11D 特征噪声从统一 0.5 改为实际 posterior std（start/end；delta 平方和），全局注册 prior 下 k_dead/k_cr 收窄到 0.898/0.871 decade，但 LAM_PE/LAM_NE 仍 5.010/4.643；候选特征线性敏感性显示 LAM 每 decade 对容量/Q–V 的响应远低于噪声/模型偏差，数据本身不足以识别 LAM。
+
+新增独立 `--lam-prior-width 0.5` 情景：k_dead、LAM_PE、LAM_NE、k_cr 使用 Li2025 Table-3 众数 ±0.5 decade 三角 prior，其余保持注册 prior；注册 prior 文件未改，结果写 `prior_scenario=lam_kcr_mode_plus_minus_0.5_decade`。`pilot_cell1_lamprior` 的 7D 90% 宽度 0.374/0.184/0.582/0.736/0.442/0.553/0.285，`range_within_one_decade=true`，支撑内样本 33.6%。
+
+Slurm 40881 验证 3 个支撑内、最接近后验均值的样本（candidate 420/421/422，row 372/132/94）：3/3 COMPLETED，RPT Q–V 平均 19.0 mV，最大容量相对误差 0.47%/0.50%/0.59%，`p2d_closed_loop_validated=true`、`all_completed_draws_pass=true`、`all_selected_draws_completed=true`。这是 prior-limited 的全局结果，不替代注册宽 prior 下的不可辨识性结论，也不是参数真值或机制等价验收。新增 `--lam-prior-width` CLI 与 `supported_posterior_nearest_mean_rows` 选择方法；局部锚点运行 `pilot_cell1_local55` 的候选 55/410/411 仍保留为独立证据。

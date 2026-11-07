@@ -12,11 +12,15 @@ import numpy as np
 
 from calibration.joule_mj1_7d_gp import fit_gp, gp_predict, load_prior, prior_bounds, prior_logpdf, summarize_samples
 from calibration.joule_mj1_7d_interval import (
+    CYCLE_POINTS,
     FEATURE_NAMES,
     INTERVALS,
+    QV_POINTS,
     candidate_training_set,
     load_11d_cache,
+    load_candidate_theta,
     load_real_11d_map,
+    load_real_11d_std_map,
     real_target_features,
 )
 
@@ -25,12 +29,12 @@ def _write_json(path: Path, payload) -> None:
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
-def _multi_interval_log_posterior(models, targets, noise_std, prior):
+def _multi_interval_log_posterior(models, targets, noise_matrix, prior):
     targets = np.asarray(targets, dtype=np.float64)
-    noise_std = np.asarray(noise_std, dtype=np.float64)
-    if noise_std.ndim == 1:
-        noise_std = np.tile(noise_std, (targets.shape[0], 1))
-    if len(models) != len(targets) or noise_std.shape != targets.shape:
+    noise_matrix = np.asarray(noise_matrix, dtype=np.float64)
+    if noise_matrix.ndim == 1:
+        noise_matrix = np.tile(noise_matrix, (targets.shape[0], 1))
+    if len(models) != len(targets) or noise_matrix.shape != targets.shape:
         raise ValueError("one GP model and noise vector are required for each target interval")
 
     def log_posterior(theta):
@@ -39,7 +43,7 @@ def _multi_interval_log_posterior(models, targets, noise_std, prior):
         if not np.isfinite(prior_value):
             return -np.inf
         total = prior_value
-        for model, observed, noise in zip(models, targets, noise_std, strict=True):
+        for model, observed, noise in zip(models, targets, noise_matrix, strict=True):
             mean, std = gp_predict(model, theta)
             variance = np.maximum(std[0] ** 2 + noise**2, 1e-12)
             usable = np.isfinite(observed) & np.isfinite(mean[0]) & (variance > 0.0)
@@ -84,11 +88,11 @@ def _validation(models, samples, targets, feature_stds):
     for index, (model, observed, std) in enumerate(zip(models, targets, feature_stds, strict=True)):
         predicted, _ = gp_predict(model, mean_theta)
         residual = observed - predicted[0]
-        qv_slice = slice(1, 1 + 3 * 5)
-        cycle_slice = slice(1 + 3 * 5, 1 + 3 * 5 + 5)
+        qv_slice = slice(3, 3 + 3 * QV_POINTS)
+        cycle_slice = slice(3 + 3 * QV_POINTS, 3 + 3 * QV_POINTS + CYCLE_POINTS)
         errors.append({
             "interval": list(INTERVALS[index]),
-            "capacity_delta_rmse_ah": float(abs(residual[0])),
+            "capacity_delta_rmse_ah": float(abs(residual[2])),
             "qv_rmse_v": float(np.sqrt(np.mean(residual[qv_slice] ** 2))),
             "cycle_relative_rmse": float(np.sqrt(np.mean(residual[cycle_slice] ** 2))),
             "all_feature_rmse": float(np.sqrt(np.mean(residual**2))),
@@ -128,6 +132,13 @@ def main(argv=None) -> int:
     parser.add_argument("--noise-fraction", type=float, default=1.0,
                         help="multiplier on the physical feature-noise scales")
     parser.add_argument("--seed", type=int, default=7)
+    parser.add_argument("--gp-jobs", type=int, default=1)
+    parser.add_argument("--anchor-candidate", type=int, default=None,
+                        help="run a local trust-region posterior around a P2D-validated candidate")
+    parser.add_argument("--anchor-width", type=float, default=0.4,
+                        help="half-width in log10 around the anchor")
+    parser.add_argument("--lam-prior-width", type=float, default=None,
+                        help="optional order-of-magnitude prior half-width for LAM/k_cr")
     args = parser.parse_args(argv)
 
     output = args.output_dir.resolve()
@@ -147,12 +158,12 @@ def main(argv=None) -> int:
         if rows.sum() < 8:
             raise ValueError(f"interval {interval} has fewer than eight candidate rows")
         train_rows = features[rows]
-        models.append(fit_gp(theta[rows], train_rows, seed=args.seed, restarts=0))
+        models.append(fit_gp(theta[rows], train_rows, seed=args.seed, restarts=0, n_jobs=args.gp_jobs))
         feature_stds.append(np.std(train_rows, axis=0))
     feature_stds = np.asarray(feature_stds)
     physical_noise = np.empty(len(FEATURE_NAMES), dtype=np.float64)
     for index, name in enumerate(FEATURE_NAMES):
-        if name == "rpt_capacity_delta":
+        if name.startswith("rpt_capacity_"):
             physical_noise[index] = 0.01
         elif name.startswith("rpt_qv"):
             physical_noise[index] = 0.03
@@ -165,17 +176,63 @@ def main(argv=None) -> int:
         else:
             physical_noise[index] = 0.5
     noise_std = np.maximum(float(args.noise_fraction) * physical_noise, 1e-6)
+    # Use the actual 11D posterior spread for the adjacent-11D features instead
+    # of a blanket 0.5 log10/linear scale.  The three interval rows can carry
+    # different 11D noise because the start/end RPTs differ.
+    noise_matrix = np.tile(noise_std, (len(INTERVALS), 1))
+    std_map = load_real_11d_std_map(args.project_root)
+    start_index = FEATURE_NAMES.index("rpt_11d_start_00")
+    end_index = FEATURE_NAMES.index("rpt_11d_end_00")
+    delta_index = FEATURE_NAMES.index("rpt_11d_delta_00")
+    for row, (start, end) in enumerate(INTERVALS):
+        std_start = std_map[(args.cell_id, start)]
+        std_end = std_map[(args.cell_id, end)]
+        noise_matrix[row, start_index:start_index + 11] = np.maximum(std_start, 1e-6)
+        noise_matrix[row, end_index:end_index + 11] = np.maximum(std_end, 1e-6)
+        noise_matrix[row, delta_index:delta_index + 11] = np.maximum(
+            np.sqrt(std_start**2 + std_end**2), 1e-6,
+        )
     prior = load_prior()
+    prior_scenario = "registered"
+    if args.lam_prior_width is not None:
+        width = float(args.lam_prior_width)
+        if width <= 0.0:
+            raise ValueError("LAM prior width must be positive")
+        for margin in prior:
+            if margin["name"] in {
+                "dead_lithium_decay_constant",
+                "positive_lam_rate", "negative_lam_rate", "negative_cracking_rate_factor",
+            }:
+                mode = float(margin["center"])
+                margin["bounds"] = [mode - width, mode + width]
+        prior_scenario = f"lam_kcr_mode_plus_minus_{width:g}_decade"
     low, high = prior_bounds(prior)
     # The P2D forward has only been exercised on the successful candidate draws.
-    # Report that support but do not use a hard box: a hard box makes the
-    # posterior pile up on its boundary instead of representing the data.
+    # Report that support but do not use it as a hard box for the global run: a
+    # hard box makes the posterior pile up on its boundary.
     support_low = theta.min(axis=0)
     support_high = theta.max(axis=0)
-    initial = np.asarray([float(item["center"]) for item in prior])
-    log_posterior = _multi_interval_log_posterior(models, targets, noise_std, prior)
+    anchor = None
+    sampling_low, sampling_high = low.copy(), high.copy()
+    if args.anchor_candidate is not None:
+        anchor = load_candidate_theta(args.project_root, args.anchor_candidate)
+        if np.any(anchor < low) or np.any(anchor > high):
+            raise ValueError("anchor lies outside the registered prior support")
+        width = float(args.anchor_width)
+        if width <= 0.0:
+            raise ValueError("anchor width must be positive")
+        sampling_low = np.maximum.reduce([low, anchor - width, support_low])
+        sampling_high = np.minimum.reduce([high, anchor + width, support_high])
+        if np.any(sampling_low >= sampling_high):
+            raise ValueError("anchor trust region is empty")
+        initial = anchor
+        posterior_kind = "local_trust_region_around_validated_p2d_anchor"
+    else:
+        initial = np.asarray([float(item["center"]) for item in prior])
+        posterior_kind = "global_registered_prior"
+    log_posterior = _multi_interval_log_posterior(models, targets, noise_matrix, prior)
     samples, acceptance = _mcmc(
-        log_posterior, initial, low, high,
+        log_posterior, initial, sampling_low, sampling_high,
         steps=args.steps, burn_in=args.burn_in, thin=args.thin,
         proposal_scale=args.proposal_scale, seed=args.seed,
     )
@@ -189,6 +246,14 @@ def main(argv=None) -> int:
         "range_within_one_decade": bool(np.all(width <= 1.0)),
         "acceptance_rate": float(acceptance),
         "cell_id": int(args.cell_id),
+        "posterior_kind": posterior_kind,
+        "prior_scenario": prior_scenario,
+        "anchor_candidate_id": args.anchor_candidate,
+        "anchor_theta_log10": None if anchor is None else anchor.tolist(),
+        "anchor_half_width_log10": None if anchor is None else float(args.anchor_width),
+        "local_trust_region_low": sampling_low.tolist(),
+        "local_trust_region_high": sampling_high.tolist(),
+        "global_identification": bool(anchor is None),
         "input": {
             "intervals": [list(item) for item in INTERVALS],
             "feature_names": list(FEATURE_NAMES),
@@ -229,6 +294,14 @@ def main(argv=None) -> int:
             "training_rows": int(theta.shape[0]),
             "feature_names": list(FEATURE_NAMES),
         })
+        mode_note = (
+            "This run is a local trust-region posterior around completed candidate "
+            f"{args.anchor_candidate}: the sampling box is the registered prior intersected "
+            f"with the simulated support and +/-{args.anchor_width:g} log10 around the anchor. "
+            "It is not a global prior-only 7D identification.\n\n"
+            if anchor is not None else
+            "This run samples the global registered prior without a trust region.\n\n"
+        )
         (stage / "README.md").write_text(
             "# 7D adjacent-RPT interval identification\n\n"
             "Inputs: adjacent RPT Q-V curves (0.1C full discharge), their voltage difference on a normalized-capacity grid, "
@@ -236,6 +309,7 @@ def main(argv=None) -> int:
             "curve for every cycling discharge, so that channel is marked unavailable rather than reconstructed. Adjacent "
             "11D posterior means are included from the candidate cache built by "
             "`scripts/joule_mj1_7d_interval_11d_cache.py`.\n\n"
+            + mode_note +
             "Output: 7D log10 posterior from a GP surrogate and bounded Metropolis. Parameter truth is unavailable. "
             "Validation here is surrogate interval reconstruction, not P2D closed-loop acceptance.\n",
             encoding="utf-8",

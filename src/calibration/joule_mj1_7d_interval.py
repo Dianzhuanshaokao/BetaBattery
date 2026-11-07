@@ -23,8 +23,8 @@ import numpy as np
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 RPT_CYCLES = (200, 300, 400, 500)
 INTERVALS = tuple(zip(RPT_CYCLES[:-1], RPT_CYCLES[1:], strict=True))
-QV_POINTS = 5
-CYCLE_POINTS = 5
+QV_POINTS = 10
+CYCLE_POINTS = 20
 ELEVEN_D_DIMENSION = 11
 NOMINAL_CAPACITY_AH = 3.5
 LOWER_VOLTAGE_V = 2.5
@@ -36,6 +36,8 @@ def _grid(n: int) -> np.ndarray:
 
 
 FEATURE_NAMES = (
+    "rpt_capacity_start",
+    "rpt_capacity_end",
     "rpt_capacity_delta",
     *(f"rpt_qv_v_start_{i:02d}" for i in range(QV_POINTS)),
     *(f"rpt_qv_v_end_{i:02d}" for i in range(QV_POINTS)),
@@ -158,6 +160,8 @@ def _assemble(cap_start, cap_end, qv_start, qv_end, cycle_curve, start, end,
     if pulse_start.shape != (2, 2) or pulse_end.shape != (2, 2):
         raise ValueError("pulse summaries must have shape (2 modes, 2 statistics)")
     values = [
+        float(cap_start),
+        float(cap_end),
         float(cap_end - cap_start),
         *qv_start,
         *qv_end,
@@ -240,6 +244,24 @@ def load_candidate_pulse(summary: Mapping) -> dict[int, np.ndarray]:
     return out
 
 
+def load_real_11d_std_map(project_root: Path) -> dict[tuple[int, int], np.ndarray]:
+    """Map (cell_id, RPT cycle) to the 11D posterior standard deviation."""
+    root = Path(project_root)
+    records = [
+        row for row in csv.DictReader((root / "data/LG_MJ1/observations/records.csv").open(newline=""))
+        if row["status"] == "encoded_not_inferred"
+    ]
+    with np.load(root / "results/11D/closed_loop/posterior_summary.npz", allow_pickle=False) as summary:
+        indices = np.asarray(summary["index"], dtype=np.int64)
+        stds = np.asarray(summary["posterior_std"], dtype=np.float64)
+    if len(records) != stds.shape[0] or indices.shape != (stds.shape[0],):
+        raise ValueError("11D posterior summary does not match the encoded record count")
+    return {
+        (int(records[index]["cell_id"]), int(records[index]["nominal_checkpoint_cycles"])): stds[index]
+        for index in indices
+    }
+
+
 def load_real_11d_map(project_root: Path) -> dict[tuple[int, int], np.ndarray]:
     """Map (cell_id, RPT cycle) to the 11D posterior mean from the closed loop."""
     root = Path(project_root)
@@ -307,6 +329,16 @@ def candidate_interval_feature(summary: Mapping, candidate_dir: Path, start: int
     return _assemble(cap_start, cap_end, qv_start, qv_end, curve, start, end,
                      eleven_start=eleven_start, eleven_end=eleven_end,
                      pulse_start=pulse_start, pulse_end=pulse_end)
+
+
+def load_candidate_theta(project_root: Path, candidate_id: int) -> np.ndarray:
+    """Return the registered 7D log10 vector for one completed candidate."""
+    for theta, directory, summary in load_successful_candidates(project_root):
+        if int(summary.get("candidate_id", -1)) == int(candidate_id):
+            return theta
+        if Path(directory).name == f"candidate_{int(candidate_id)}":
+            return theta
+    raise ValueError(f"completed 7D candidate {candidate_id} is not available")
 
 
 def load_successful_candidates(project_root: Path = PROJECT_ROOT):

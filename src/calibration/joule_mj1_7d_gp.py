@@ -72,6 +72,7 @@ def fit_gp(
     valid=None,
     seed: int = 0,
     restarts: int = 1,
+    n_jobs: int = 1,
 ) -> dict:
     """Fit one GP per valid summary dimension on candidate draws."""
     from sklearn.gaussian_process import GaussianProcessRegressor
@@ -95,16 +96,13 @@ def fit_gp(
     normalized = (theta - theta_mean) / theta_std
 
     models: list[dict | None] = []
-    for feature in range(dimension):
+    def fit_feature(feature):
         if not valid[feature]:
-            models.append(None)
-            continue
+            return None, False
         target = summary[:, feature]
         rows = np.isfinite(target)
         if rows.sum() < 8:
-            models.append(None)
-            valid[feature] = False
-            continue
+            return None, False
         y_mean = float(target[rows].mean())
         y_std = float(target[rows].std())
         y_std = y_std if y_std > 0.0 else 1.0
@@ -121,7 +119,16 @@ def fit_gp(
             random_state=int(seed),
         )
         gp.fit(normalized[rows], (target[rows] - y_mean) / y_std)
-        models.append({"gp": gp, "y_mean": y_mean, "y_std": y_std})
+        return {"gp": gp, "y_mean": y_mean, "y_std": y_std}, True
+
+    if int(n_jobs) == 1:
+        fitted = [fit_feature(feature) for feature in range(dimension)]
+    else:
+        from joblib import Parallel, delayed
+        fitted = Parallel(n_jobs=int(n_jobs))(delayed(fit_feature)(feature) for feature in range(dimension))
+    for feature, (model, keep_valid) in enumerate(fitted):
+        valid[feature] = bool(keep_valid)
+        models.append(model)
     return {
         "theta_mean": theta_mean,
         "theta_std": theta_std,

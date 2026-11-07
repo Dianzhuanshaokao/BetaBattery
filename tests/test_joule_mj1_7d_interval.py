@@ -35,17 +35,21 @@ def test_assembled_feature_has_registered_dimension_and_is_finite():
                                  pulse_start=pulse_start, pulse_end=pulse_end)
     assert feature.shape == (interval.FEATURE_DIMENSION,)
     assert np.isfinite(feature).all()
-    assert feature[0] == pytest.approx(-0.2)
+    assert feature[0] == pytest.approx(3.2)
     assert feature[1] == pytest.approx(3.0)
-    assert feature[1 + interval.QV_POINTS] == pytest.approx(2.95)
-    assert feature[1 + 3 * interval.QV_POINTS + interval.CYCLE_POINTS - 1] == pytest.approx(3.0 / 3.2)
-    eleven_delta_last = 1 + 3 * interval.QV_POINTS + interval.CYCLE_POINTS + 1 + 3 * interval.ELEVEN_D_DIMENSION - 1
+    assert feature[2] == pytest.approx(-0.2)
+    assert feature[3] == pytest.approx(3.0)
+    assert feature[3 + interval.QV_POINTS] == pytest.approx(2.95)
+    assert feature[3 + 3 * interval.QV_POINTS + interval.CYCLE_POINTS - 1] == pytest.approx(3.0 / 3.2)
+    eleven_delta_last = 3 + 3 * interval.QV_POINTS + interval.CYCLE_POINTS + 1 + 3 * interval.ELEVEN_D_DIMENSION - 1
     assert feature[eleven_delta_last] == pytest.approx(0.1)
     assert feature[-1] == pytest.approx(0.001)
 
 
 def test_feature_names_match_dimension():
     assert len(interval.FEATURE_NAMES) == interval.FEATURE_DIMENSION
-    assert interval.FEATURE_NAMES[0] == "rpt_capacity_delta"
+    assert interval.FEATURE_NAMES[:3] == (
+        "rpt_capacity_start", "rpt_capacity_end", "rpt_capacity_delta",
+    )
     assert "interval_cycles" in interval.FEATURE_NAMES
     assert interval.FEATURE_NAMES[-1] == "pulse_0p1c_mean_delta"

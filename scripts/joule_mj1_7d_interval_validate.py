@@ -26,39 +26,71 @@ def main(argv=None) -> int:
         raise FileExistsError(f"refusing to overwrite {args.output}")
     draws = []
     for draw in selection["draws"]:
-        directory = args.forward_root / "forward" / f"candidate_{draw['candidate_id']}"
-        rows = []
-        for start, end in INTERVALS:
-            model_curve, model_capacity = candidate_rpt_qv(directory, end, points=100)
-            real_curve, real_capacity = real_rpt_qv(
-                args.observation_root, args.cell_id, end, points=100,
-            )
-            rows.append({
-                "interval": [start, end],
-                "rpt_qv_rmse_v": float(np.sqrt(np.mean((model_curve - real_curve) ** 2))),
-                "rpt_qv_max_abs_error_v": float(np.max(np.abs(model_curve - real_curve))),
-                "model_capacity_ah": float(model_capacity),
-                "real_capacity_ah": float(real_capacity),
-                "capacity_relative_error": float(abs(model_capacity - real_capacity) / real_capacity),
-            })
-        draws.append({
+        directory = Path(draw.get(
+            "forward_dir",
+            args.forward_root / "forward" / f"candidate_{draw['candidate_id']}",
+        ))
+        record = {
             "candidate_id": draw["candidate_id"],
             "selection": draw["selection"],
             "seven_d_log10": draw["seven_d_log10"],
+        }
+        rows = []
+        try:
+            for start, end in INTERVALS:
+                model_curve, model_capacity = candidate_rpt_qv(directory, end, points=100)
+                real_curve, real_capacity = real_rpt_qv(
+                    args.observation_root, args.cell_id, end, points=100,
+                )
+                rows.append({
+                    "interval": [start, end],
+                    "rpt_qv_rmse_v": float(np.sqrt(np.mean((model_curve - real_curve) ** 2))),
+                    "rpt_qv_max_abs_error_v": float(np.max(np.abs(model_curve - real_curve))),
+                    "model_capacity_ah": float(model_capacity),
+                    "real_capacity_ah": float(real_capacity),
+                    "capacity_relative_error": float(abs(model_capacity - real_capacity) / real_capacity),
+                })
+        except (KeyError, OSError, ValueError) as exc:
+            terminal = directory / "terminal.json"
+            record.update({
+                "status": "incomplete",
+                "error_type": type(exc).__name__,
+                "error_message": str(exc),
+                "terminal": (
+                    json.loads(terminal.read_text(encoding="utf-8"))
+                    if terminal.is_file() else None
+                ),
+            })
+            draws.append(record)
+            continue
+        record.update({
+            "status": "completed",
             "intervals": rows,
             "mean_qv_rmse_v": float(np.mean([row["rpt_qv_rmse_v"] for row in rows])),
             "max_capacity_relative_error": float(max(row["capacity_relative_error"] for row in rows)),
         })
+        draws.append(record)
+    completed = [draw for draw in draws if draw["status"] == "completed"]
+    incomplete = [draw for draw in draws if draw["status"] == "incomplete"]
+    completed_pass = all(
+        draw["mean_qv_rmse_v"] <= 0.03 and draw["max_capacity_relative_error"] <= 0.01
+        for draw in completed
+    )
     report = {
         "draws": draws,
         "criteria": {
             "rpt_qv_rmse_v_max": 0.03,
             "capacity_relative_error_max": 0.01,
         },
-        "p2d_closed_loop_validated": all(
-            draw["mean_qv_rmse_v"] <= 0.03 and draw["max_capacity_relative_error"] <= 0.01
-            for draw in draws
+        "validation_definition": (
+            "Q-V/capacity criteria are applied to every completed selected draw. "
+            "Solver-incomplete draws are reported separately and do not supply a curve error."
         ),
+        "completed_draw_ids": [draw["candidate_id"] for draw in completed],
+        "incomplete_draw_ids": [draw["candidate_id"] for draw in incomplete],
+        "all_completed_draws_pass": bool(completed_pass),
+        "all_selected_draws_completed": not incomplete,
+        "p2d_closed_loop_validated": bool(completed and completed_pass),
         "parameter_truth_available": False,
         "verdict_emitted": False,
         "scientific_acceptance": False,

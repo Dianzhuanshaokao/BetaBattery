@@ -75,16 +75,51 @@ def select_draws(samples, *, seed: int = 1106) -> dict:
     }
 
 
+def select_local_draws(samples, anchor, *, count: int = 3, seed: int = 1106) -> dict:
+    """Select samples closest to a validated local anchor in max-norm."""
+    samples = np.asarray(samples, dtype=np.float64)
+    anchor = np.asarray(anchor, dtype=np.float64)
+    if samples.ndim != 2 or samples.shape[1] != 7 or len(samples) < count:
+        raise ValueError("posterior samples must have shape (n>=count, 7)")
+    if anchor.shape != (7,) or not np.isfinite(anchor).all():
+        raise ValueError("anchor must be a finite seven-vector")
+    distance = np.max(np.abs(samples - anchor), axis=1)
+    rows = np.argsort(distance, kind="stable")[:int(count)]
+    return {
+        "selection_method": "local_posterior_nearest_anchor_rows",
+        "anchor_theta_log10": anchor.tolist(),
+        "draws": [
+            {
+                "candidate_id": 410 + index,
+                "selection": "local_posterior_nearest_anchor_row",
+                "sample_row": int(row),
+                "seven_d_log10": samples[int(row)].tolist(),
+                "anchor_max_abs_distance_log10": float(distance[int(row)]),
+                "generator_fingerprint": "posterior_gp_mcmc_local_trust_region",
+                "seed_sequence": [seed, 410 + index],
+            }
+            for index, row in enumerate(rows)
+        ],
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--samples", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--authorization", required=True)
+    parser.add_argument("--anchor-theta", type=float, nargs=7, default=None)
+    parser.add_argument("--anchor-count", type=int, default=3)
     args = parser.parse_args(argv)
     if args.output.exists():
         raise FileExistsError(f"refusing to overwrite {args.output}")
     samples = np.load(args.samples, allow_pickle=False)
-    payload = select_draws(samples)
+    if args.anchor_theta is None:
+        payload = select_draws(samples)
+    else:
+        if args.anchor_count < 1:
+            raise ValueError("anchor count must be positive")
+        payload = select_local_draws(samples, args.anchor_theta, count=args.anchor_count)
     payload.update({
         "authorization": args.authorization,
         "authorization_ref": AUTHORIZATION_REF,
