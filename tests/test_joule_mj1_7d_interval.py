@@ -27,17 +27,20 @@ def test_resample_rejects_non_increasing_capacity():
 def test_assembled_feature_has_registered_dimension_and_is_finite():
     values = np.linspace(3.0, 3.4, interval.QV_POINTS)
     cycles = np.linspace(3.2, 3.0, interval.CYCLE_POINTS)
-    feature = interval._assemble(3.2, 3.0, values, values - 0.05, cycles, 200, 300)
+    eleven = np.linspace(-18.0, -7.0, interval.ELEVEN_D_DIMENSION)
+    feature = interval._assemble(3.2, 3.0, values, values - 0.05, cycles, 200, 300,
+                                 eleven_start=eleven, eleven_end=eleven + 0.1)
     assert feature.shape == (interval.FEATURE_DIMENSION,)
     assert np.isfinite(feature).all()
     assert feature[0] == pytest.approx(-0.2)
     assert feature[1] == pytest.approx(3.0)
     assert feature[1 + interval.QV_POINTS] == pytest.approx(2.95)
-    assert feature[-2] == pytest.approx(3.0 / 3.2)
-    assert feature[-1] == 100.0
+    assert feature[1 + 3 * interval.QV_POINTS + interval.CYCLE_POINTS - 1] == pytest.approx(3.0 / 3.2)
+    assert feature[-interval.ELEVEN_D_DIMENSION] == pytest.approx(0.1)
 
 
 def test_feature_names_match_dimension():
     assert len(interval.FEATURE_NAMES) == interval.FEATURE_DIMENSION
     assert interval.FEATURE_NAMES[0] == "rpt_capacity_delta"
-    assert interval.FEATURE_NAMES[-1] == "interval_cycles"
+    assert "interval_cycles" in interval.FEATURE_NAMES
+    assert interval.FEATURE_NAMES[-1] == "rpt_11d_delta_10"

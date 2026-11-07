@@ -25,6 +25,7 @@ RPT_CYCLES = (200, 300, 400, 500)
 INTERVALS = tuple(zip(RPT_CYCLES[:-1], RPT_CYCLES[1:], strict=True))
 QV_POINTS = 5
 CYCLE_POINTS = 5
+ELEVEN_D_DIMENSION = 11
 NOMINAL_CAPACITY_AH = 3.5
 LOWER_VOLTAGE_V = 2.5
 UPPER_VOLTAGE_V = 4.2
@@ -41,6 +42,9 @@ FEATURE_NAMES = (
     *(f"rpt_qv_dv_{i:02d}" for i in range(QV_POINTS)),
     *(f"cycle_capacity_relative_{i:02d}" for i in range(CYCLE_POINTS)),
     "interval_cycles",
+    *(f"rpt_11d_start_{i:02d}" for i in range(ELEVEN_D_DIMENSION)),
+    *(f"rpt_11d_end_{i:02d}" for i in range(ELEVEN_D_DIMENSION)),
+    *(f"rpt_11d_delta_{i:02d}" for i in range(ELEVEN_D_DIMENSION)),
 )
 FEATURE_DIMENSION = len(FEATURE_NAMES)
 
@@ -128,9 +132,19 @@ def real_cycle_curve(data_root: Path, cell_id: int, start: int, end: int, points
     return np.interp(_grid(points), (cycles[mask] - cycles[mask][0]) / (cycles[mask][-1] - cycles[mask][0]), values[mask])
 
 
-def _assemble(cap_start, cap_end, qv_start, qv_end, cycle_curve, start, end) -> np.ndarray:
+def _assemble(cap_start, cap_end, qv_start, qv_end, cycle_curve, start, end,
+              eleven_start=None, eleven_end=None) -> np.ndarray:
     if cap_start <= 0.0:
         raise ValueError("start RPT capacity must be positive")
+    if eleven_start is None and eleven_end is None:
+        eleven_start = np.full(ELEVEN_D_DIMENSION, np.nan)
+        eleven_end = np.full(ELEVEN_D_DIMENSION, np.nan)
+    elif eleven_start is None or eleven_end is None:
+        raise ValueError("both adjacent 11D vectors must be provided or both omitted")
+    eleven_start = np.asarray(eleven_start, dtype=np.float64)
+    eleven_end = np.asarray(eleven_end, dtype=np.float64)
+    if eleven_start.shape != (ELEVEN_D_DIMENSION,) or eleven_end.shape != (ELEVEN_D_DIMENSION,):
+        raise ValueError("adjacent 11D vectors must have shape (11,)")
     values = [
         float(cap_end - cap_start),
         *qv_start,
@@ -138,6 +152,9 @@ def _assemble(cap_start, cap_end, qv_start, qv_end, cycle_curve, start, end) -> 
         *(qv_end - qv_start),
         *(np.asarray(cycle_curve, dtype=np.float64) / cap_start),
         float(end - start),
+        *eleven_start,
+        *eleven_end,
+        *(eleven_end - eleven_start),
     ]
     vector = np.asarray(values, dtype=np.float64)
     if vector.shape != (FEATURE_DIMENSION,) or not np.isfinite(vector).all():
@@ -145,18 +162,62 @@ def _assemble(cap_start, cap_end, qv_start, qv_end, cycle_curve, start, end) -> 
     return vector
 
 
-def real_interval_feature(data_root: Path, observation_root: Path, cell_id: int, start: int, end: int) -> np.ndarray:
+def load_real_11d_map(project_root: Path) -> dict[tuple[int, int], np.ndarray]:
+    """Map (cell_id, RPT cycle) to the 11D posterior mean from the closed loop."""
+    root = Path(project_root)
+    records = [
+        row for row in csv.DictReader((root / "data/LG_MJ1/observations/records.csv").open(newline=""))
+        if row["status"] == "encoded_not_inferred"
+    ]
+    with np.load(root / "results/11D/closed_loop/posterior_summary.npz", allow_pickle=False) as summary:
+        indices = np.asarray(summary["index"], dtype=np.int64)
+        means = np.asarray(summary["posterior_mean"], dtype=np.float64)
+    if len(records) != means.shape[0] or indices.shape != (means.shape[0],):
+        raise ValueError("11D posterior summary does not match the encoded record count")
+    return {
+        (int(records[index]["cell_id"]), int(records[index]["nominal_checkpoint_cycles"])): means[index]
+        for index in indices
+    }
+
+
+def load_11d_cache(path: Path | None) -> dict[str, Mapping]:
+    if path is None:
+        return {}
+    payload = json.loads(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(payload, Mapping):
+        raise ValueError("11D candidate cache must be a JSON object")
+    return payload
+
+
+def real_interval_feature(data_root: Path, observation_root: Path, cell_id: int, start: int, end: int,
+                          eleven_map: Mapping | None = None) -> np.ndarray:
     qv_start, cap_start = real_rpt_qv(observation_root, cell_id, start)
     qv_end, cap_end = real_rpt_qv(observation_root, cell_id, end)
     curve = real_cycle_curve(data_root, cell_id, start, end)
-    return _assemble(cap_start, cap_end, qv_start, qv_end, curve, start, end)
+    eleven_start = eleven_end = None
+    if eleven_map is not None:
+        eleven_start = eleven_map[(cell_id, start)]
+        eleven_end = eleven_map[(cell_id, end)]
+    return _assemble(cap_start, cap_end, qv_start, qv_end, curve, start, end,
+                     eleven_start=eleven_start, eleven_end=eleven_end)
 
 
-def candidate_interval_feature(summary: Mapping, candidate_dir: Path, start: int, end: int) -> np.ndarray:
+def candidate_interval_feature(summary: Mapping, candidate_dir: Path, start: int, end: int,
+                               eleven_cache: Mapping | None = None) -> np.ndarray:
     qv_start, cap_start = candidate_rpt_qv(candidate_dir, start)
     qv_end, cap_end = candidate_rpt_qv(candidate_dir, end)
     curve = candidate_cycle_capacity(summary, start, end)
-    return _assemble(cap_start, cap_end, qv_start, qv_end, curve, start, end)
+    eleven_start = eleven_end = None
+    if eleven_cache is not None:
+        entry = eleven_cache.get(str(Path(candidate_dir).resolve()))
+        if entry is not None:
+            start_entry = entry.get("rpt", {}).get(str(start), {})
+            end_entry = entry.get("rpt", {}).get(str(end), {})
+            if "mean" in start_entry and "mean" in end_entry:
+                eleven_start = np.asarray(start_entry["mean"], dtype=np.float64)
+                eleven_end = np.asarray(end_entry["mean"], dtype=np.float64)
+    return _assemble(cap_start, cap_end, qv_start, qv_end, curve, start, end,
+                     eleven_start=eleven_start, eleven_end=eleven_end)
 
 
 def load_successful_candidates(project_root: Path = PROJECT_ROOT):
@@ -172,13 +233,14 @@ def load_successful_candidates(project_root: Path = PROJECT_ROOT):
         yield theta, summary_path.parent, summary
 
 
-def candidate_training_set(project_root: Path = PROJECT_ROOT):
+def candidate_training_set(project_root: Path = PROJECT_ROOT, eleven_cache: Mapping | None = None):
     """Return theta, features and names for all available adjacent RPT intervals."""
     thetas, rows, intervals = [], [], []
     for theta, directory, summary in load_successful_candidates(project_root):
         for start, end in INTERVALS:
             try:
-                feature = candidate_interval_feature(summary, directory, start, end)
+                feature = candidate_interval_feature(summary, directory, start, end,
+                                                     eleven_cache=eleven_cache)
             except (OSError, KeyError, ValueError):
                 continue
             thetas.append(theta)
@@ -189,8 +251,9 @@ def candidate_training_set(project_root: Path = PROJECT_ROOT):
     return np.asarray(thetas, dtype=np.float64), np.asarray(rows, dtype=np.float64), intervals
 
 
-def real_target_features(project_root: Path, cell_id: int):
+def real_target_features(project_root: Path, cell_id: int, eleven_map: Mapping | None = None):
     root = Path(project_root)
-    rows = [real_interval_feature(root / "data" / "LG_MJ1", root / "data" / "LG_MJ1" / "observations", cell_id, start, end)
+    rows = [real_interval_feature(root / "data" / "LG_MJ1", root / "data" / "LG_MJ1" / "observations",
+                                  cell_id, start, end, eleven_map=eleven_map)
             for start, end in INTERVALS]
     return np.asarray(rows, dtype=np.float64), list(INTERVALS)

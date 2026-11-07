@@ -729,3 +729,5 @@ M153–199独立47M续接已获用户明确批准（2026-10-22），authorizatio
 新增 `src/calibration/joule_mj1_7d_interval.py` 和 `scripts/joule_mj1_7d_interval_identify.py`：输入为相邻 RPT（200→300、300→400、400→500）的 0.1C 完整放电 Q–V 曲线、其归一化容量网格上的电压差、RPT 容量变化和 RPT 间逐圈容量历史；输出为 7D log10 后验。已核实发布数据没有逐圈完整 Q–V，因此未重建该通道；候选只保留 `rptN_batch_18_step_0` 的 0.1C 放电，早期误用 batch 0（充电段）已纠正。11D 参数暂未进入候选训练特征，因为候选级 11D 摘要未存储。
 
 cell 1 pilot（2,000 步、600 burn-in、thin 2，700 样本，接受率 1.45%）：七维 q95−q05 均 ≤0.46 decade，`range_within_one_decade=true`。替代验证 Q–V RMSE 约 9.5–10.3 mV，但 RPT 容量变化 RMSE 0.035–0.066 Ah、逐圈容量相对 RMSE 1.8%–2.4%，超过暂定 0.02 Ah/1% 判据，`surrogate_validation_passed=false`、`p2d_closed_loop_validated=false`。结果索引见 `results/7D/interval_identification/pilot_cell1/README.md`；未言科学验收。
+
+补充 11D 特征：`scripts/joule_mj1_7d_interval_11d_cache.py` 用 11D posterior 对 51 个候选的 204 条 RPT 0.1C 曲线各取 50 样本，均值和 std 缓存到 `results/7D/interval_identification/11d_cache.json`，0 错误；区间特征扩展为 55D（相邻 11D 均值、差值和原 22D）。同一 cell 1 pilot（1,500 步、500 burn-in、thin 2，500 样本，接受率 1.93%）：七维范围仍 ≤0.46 decade；Q–V RMSE 9.5–10.3 mV，容量变化 0.035–0.066 Ah、逐圈相对 1.8%–2.4%，判据仍未通过。11D 特征对均值和误差影响很小；索引 `results/7D/interval_identification/pilot_cell1_11d/README.md`。

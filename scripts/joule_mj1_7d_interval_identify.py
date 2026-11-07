@@ -15,6 +15,8 @@ from calibration.joule_mj1_7d_interval import (
     FEATURE_NAMES,
     INTERVALS,
     candidate_training_set,
+    load_11d_cache,
+    load_real_11d_map,
     real_target_features,
 )
 
@@ -109,6 +111,8 @@ def main(argv=None) -> int:
     parser.add_argument("--cell-id", type=int, default=1)
     parser.add_argument("--project-root", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--11d-cache", dest="eleven_d_cache", type=Path,
+                        default=Path(__file__).resolve().parents[1] / "results/7D/interval_identification/11d_cache.json")
     parser.add_argument("--steps", type=int, default=20000)
     parser.add_argument("--burn-in", type=int, default=5000)
     parser.add_argument("--thin", type=int, default=5)
@@ -120,8 +124,10 @@ def main(argv=None) -> int:
     if output.exists():
         print(f"ERROR: refusing to overwrite {output}")
         return 2
-    theta, features, interval_labels = candidate_training_set(args.project_root)
-    targets, target_intervals = real_target_features(args.project_root, args.cell_id)
+    eleven_cache = load_11d_cache(args.eleven_d_cache if args.eleven_d_cache.is_file() else None)
+    eleven_map = load_real_11d_map(args.project_root)
+    theta, features, interval_labels = candidate_training_set(args.project_root, eleven_cache)
+    targets, target_intervals = real_target_features(args.project_root, args.cell_id, eleven_map)
     if target_intervals != list(INTERVALS):
         raise ValueError("target intervals differ from the registered adjacent-RPT intervals")
 
@@ -160,7 +166,7 @@ def main(argv=None) -> int:
             "feature_count": len(FEATURE_NAMES),
             "training_rows": int(theta.shape[0]),
             "candidate_count": int(np.unique(theta, axis=0).shape[0]),
-            "11d_parameters_included": False,
+            "11d_parameters_included": bool(eleven_cache),
             "between_rpt_full_qv_available": False,
             "between_rpt_capacity_history_used": True,
         },
@@ -194,8 +200,9 @@ def main(argv=None) -> int:
             "# 7D adjacent-RPT interval identification\n\n"
             "Inputs: adjacent RPT Q-V curves (0.1C full discharge), their voltage difference on a normalized-capacity grid, "
             "per-cycle discharge capacity between the RPTs, and RPT capacities. The released Joule package has no full Q-V "
-            "curve for every cycling discharge, so that channel is marked unavailable rather than reconstructed. 11D posterior "
-            "parameters are not yet part of the training features because candidate-level 11D summaries are not stored.\n\n"
+            "curve for every cycling discharge, so that channel is marked unavailable rather than reconstructed. Adjacent "
+            "11D posterior means are included from the candidate cache built by "
+            "`scripts/joule_mj1_7d_interval_11d_cache.py`.\n\n"
             "Output: 7D log10 posterior from a GP surrogate and bounded Metropolis. Parameter truth is unavailable. "
             "Validation here is surrogate interval reconstruction, not P2D closed-loop acceptance.\n",
             encoding="utf-8",
