@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 
 from degradation import joule_mj1_checkpoint
-from scripts import joule_mj1_7d_coupled_continue as module
+from scripts.template import joule_mj1_7d_coupled_continue as module
 
 
 SHA_A = "a" * 64

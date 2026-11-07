@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from degradation.li2025_7d_parameters import PARAMETER_ORDER, load_li2025_7d_prior
-from scripts.joule_mj1_7d_response import _complete_summary, _fixed_cases, _load_response_config, main
+from scripts.template.joule_mj1_7d_response import _complete_summary, _fixed_cases, _load_response_config, main
 
 
 def test_fixed_cases_include_baseline_and_exactly_one_perturbation_per_coordinate():
@@ -28,9 +28,9 @@ def test_fixed_cases_include_baseline_and_exactly_one_perturbation_per_coordinat
 
 
 def test_coupled_contract_inherits_frozen_case_design_and_has_distinct_budget():
-    root = Path(__file__).resolve().parents[1]
-    original = _load_response_config(root / "configs/joule_mj1_7d_response.json")
-    coupled = _load_response_config(root / "configs/joule_mj1_7d_coupled_response.json")
+    root = Path(__file__).resolve().parents[2]
+    original = _load_response_config(root / "configs/template/joule_mj1_7d_response.json")
+    coupled = _load_response_config(root / "configs/template/joule_mj1_7d_coupled_response.json")
     for key in ("attempt_count", "perturbation_rule", "prior_config_sha256", "base_pilot_config_sha256"):
         assert coupled[key] == original[key]
     assert isinstance(coupled["execution_approved"], bool)
@@ -41,10 +41,10 @@ def test_coupled_contract_inherits_frozen_case_design_and_has_distinct_budget():
 
 
 def test_unapproved_coupled_budget_cannot_enter_candidate_factory(tmp_path, monkeypatch):
-    import scripts.joule_mj1_7d_response as module
+    import scripts.template.joule_mj1_7d_response as module
 
-    root = Path(__file__).resolve().parents[1]
-    contract = json.loads((root / "configs/joule_mj1_7d_coupled_response.json").read_text())
+    root = Path(__file__).resolve().parents[2]
+    contract = json.loads((root / "configs/template/joule_mj1_7d_coupled_response.json").read_text())
     contract["execution_approved"] = False
     config_path = tmp_path / "unapproved_fixture.json"
     config_path.write_text(json.dumps(contract))
@@ -59,11 +59,11 @@ def test_unapproved_coupled_budget_cannot_enter_candidate_factory(tmp_path, monk
 
 
 def test_consumed_legacy_budget_cannot_enter_candidate_factory(tmp_path, monkeypatch):
-    import scripts.joule_mj1_7d_response as module
+    import scripts.template.joule_mj1_7d_response as module
 
-    root = Path(__file__).resolve().parents[1]
+    root = Path(__file__).resolve().parents[2]
     monkeypatch.setattr("sys.argv", [
-        "response", "--config", str(root / "configs/joule_mj1_7d_response.json"),
+        "response", "--config", str(root / "configs/template/joule_mj1_7d_response.json"),
         "--output-dir", str(tmp_path),
     ])
     monkeypatch.setattr(module, "_candidate", lambda *args, **kwargs: pytest.fail("consumed simulation budget reused"))
@@ -84,10 +84,10 @@ def test_execution_exception_is_distinct_from_a_recorded_numerical_failure(attem
 
 
 def test_attempt_is_persisted_before_candidate_work(tmp_path, monkeypatch):
-    import scripts.joule_mj1_7d_response as module
+    import scripts.template.joule_mj1_7d_response as module
 
-    root = Path(__file__).resolve().parents[1]
-    contract = json.loads((root / "configs/joule_mj1_7d_coupled_response.json").read_text())
+    root = Path(__file__).resolve().parents[2]
+    contract = json.loads((root / "configs/template/joule_mj1_7d_coupled_response.json").read_text())
     contract["execution_approved"] = True  # Test fixture; all candidate work is replaced below.
     contract.pop("budget_consumed", None)
     config_path = tmp_path / "approved_fixture.json"
@@ -112,9 +112,9 @@ def test_attempt_is_persisted_before_candidate_work(tmp_path, monkeypatch):
 
 
 def test_spatial_average_contract_reuses_only_two_registered_cases():
-    root = Path(__file__).resolve().parents[1]
-    original = _load_response_config(root / "configs/joule_mj1_7d_response.json")
-    regression = _load_response_config(root / "configs/joule_mj1_7d_spatial_average_regression.json")
+    root = Path(__file__).resolve().parents[2]
+    original = _load_response_config(root / "configs/template/joule_mj1_7d_response.json")
+    regression = _load_response_config(root / "configs/template/joule_mj1_7d_spatial_average_regression.json")
     assert regression["prior_config_sha256"] == original["prior_config_sha256"]
     assert regression["case_names"] == ["base", "negative_lam_rate"]
     assert regression["attempt_count"] == 2
@@ -124,10 +124,10 @@ def test_spatial_average_contract_reuses_only_two_registered_cases():
 
 
 def test_consumed_coupled_budget_cannot_be_reenabled_by_approval_flag_alone(tmp_path, monkeypatch):
-    import scripts.joule_mj1_7d_response as module
+    import scripts.template.joule_mj1_7d_response as module
 
-    root = Path(__file__).resolve().parents[1]
-    contract = json.loads((root / "configs/joule_mj1_7d_coupled_response.json").read_text())
+    root = Path(__file__).resolve().parents[2]
+    contract = json.loads((root / "configs/template/joule_mj1_7d_coupled_response.json").read_text())
     contract["execution_approved"] = True
     config_path = tmp_path / "consumed_fixture.json"
     config_path.write_text(json.dumps(contract))
@@ -138,10 +138,10 @@ def test_consumed_coupled_budget_cannot_be_reenabled_by_approval_flag_alone(tmp_
 
 
 def test_unapproved_spatial_regression_does_not_activate_backport(tmp_path, monkeypatch):
-    import scripts.joule_mj1_7d_response as module
+    import scripts.template.joule_mj1_7d_response as module
 
-    root = Path(__file__).resolve().parents[1]
-    contract = json.loads((root / "configs/joule_mj1_7d_spatial_average_regression.json").read_text())
+    root = Path(__file__).resolve().parents[2]
+    contract = json.loads((root / "configs/template/joule_mj1_7d_spatial_average_regression.json").read_text())
     contract["execution_approved"] = False
     config_path = tmp_path / "unapproved_spatial_fixture.json"
     config_path.write_text(json.dumps(contract))
@@ -158,10 +158,10 @@ def test_unapproved_spatial_regression_does_not_activate_backport(tmp_path, monk
 def test_two_case_execution_scope_keeps_backport_active_and_restores_it(tmp_path, monkeypatch):
     import pybamm
     import pybamm.expression_tree.averages as averages
-    import scripts.joule_mj1_7d_response as module
+    import scripts.template.joule_mj1_7d_response as module
 
-    root = Path(__file__).resolve().parents[1]
-    config = json.loads((root / "configs/joule_mj1_7d_spatial_average_regression.json").read_text())
+    root = Path(__file__).resolve().parents[2]
+    config = json.loads((root / "configs/template/joule_mj1_7d_spatial_average_regression.json").read_text())
     config["execution_approved"] = True  # Mocked candidate factory, no numerical execution.
     config.pop("budget_consumed", None)
     config_path = tmp_path / "approved_regression_fixture.json"
@@ -190,7 +190,7 @@ def test_coupled_rejections_retain_only_accepted_metrics_and_partial_observation
     from dataclasses import dataclass, field
     from types import SimpleNamespace
 
-    import scripts.joule_mj1_7d_response as module
+    import scripts.template.joule_mj1_7d_response as module
 
     @dataclass
     class DryIncrement:
@@ -343,7 +343,7 @@ def test_coupled_rejections_retain_only_accepted_metrics_and_partial_observation
 
 
 def test_metric_difference_report_uses_common_cycles_and_lists_unavailable_base_keys():
-    import scripts.joule_mj1_7d_response as module
+    import scripts.template.joule_mj1_7d_response as module
 
     report = module._metric_difference_report(
         {"m101_capacity": 4.0, "m102_capacity": 8.0},

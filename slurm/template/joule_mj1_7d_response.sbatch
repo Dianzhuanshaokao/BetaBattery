@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#SBATCH --job-name=mj1_7d_dryout
+#SBATCH --job-name=mj1_7d_response
 #SBATCH --partition=CPUcompute
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
@@ -23,10 +23,10 @@ export PYTHONPATH=src:.
 export OMP_NUM_THREADS="${SLURM_CPUS_PER_TASK:-4}"
 
 if [[ $# -ne 2 ]]; then
-    echo "usage: sbatch slurm/joule_mj1_7d_dryout_transport_pilot.sbatch CONFIG OUTPUT_DIR" >&2
+    echo "usage: sbatch slurm/template/joule_mj1_7d_response.sbatch CONFIG OUTPUT_DIR" >&2
     exit 2
 fi
 
-"${BETABATTERY_PYTHON:-/home/zxsun/miniconda3/envs/pp/bin/python}" -u scripts/joule_mj1_7d_dryout_transport_pilot.py \
+"${BETABATTERY_PYTHON:-/home/zxsun/miniconda3/envs/pp/bin/python}" -u scripts/template/joule_mj1_7d_response.py \
     --config "$1" \
     --output-dir "$2"

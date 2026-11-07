@@ -18,10 +18,10 @@ from scripts.joule_mj1_7d_continue import (
     _cache_serialized_state_variables,
     _source_cycle_record,
 )
-from scripts.joule_mj1_7d_pilot import _candidate, _record, _save_solution, _sha256
+from scripts.template.joule_mj1_7d_pilot import _candidate, _record, _save_solution, _sha256
 
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
 def _publish_json(path: Path, data: dict) -> None:

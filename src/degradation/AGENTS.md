@@ -67,11 +67,11 @@ Casadi safe、`rtol=atol=1e-3`、`x_n=x_p=r_n=r_p=20`、`x_s=10` 是当前 0.1C 
 
 在数值scale`0.00001 mol/m³`的显式候选中，RPT100与M101–M105已在CPUcompute逐圈完成命名事件并通过保存轨迹的局部状态门；这不等于连续时间非负证明或7D识别。`--compact-checkpoint`只保存已完成循环的PyBaMM最后状态，不删本次每步事件/轨迹；38627/38628分别验证了提取与跨作业重载，检查点稳定在约7.3MiB。外部干涸账由`scripts/joule_mj1_7d_dryout_audit.py`读SHA绑定的旧结果做独立审计，尚未反馈到DFN。
 
-`scripts/joule_mj1_7d_rollout.py`在单个RPT区间内逐圈执行名义M协议，每圈保存事件、来源容量描述、局部状态门和独立精简检查点；任一失败停止，不跳过圈或跨越未执行的RPT边界。38629完成M106–M110，38630从其末态跨作业完成M111；仍属于同一单候选技术链，没有参数扰动、外部干涸反馈或真实脉冲R回验。
+`scripts/template/joule_mj1_7d_rollout.py`在单个RPT区间内逐圈执行名义M协议，每圈保存事件、来源容量描述、局部状态门和独立精简检查点；任一失败停止，不跳过圈或跨越未执行的RPT边界。38629完成M106–M110，38630从其末态跨作业完成M111；仍属于同一单候选技术链，没有参数扰动、外部干涸反馈或真实脉冲R回验。
 
 `joule_mj1_wetting.py`是实验性**传输部分**的干涸反馈：反应驱动孔体积以固定MJ1物理几何另存，边界润湿比例乘结构孔隙率形成液相填充体积分数供电解液浓度/Bruggeman传输使用；不把源脚本的有效宽度写入物理`Electrode width`。`JouleMj1SevenDForward(electrolyte_wetting_fraction=...)`仅对显式输入启用此模型。38631验证比例1与原DFN几乎重合、RPT100审计比例产生小容量响应；但该比例不是M111的已传播外部状态。反应有效面积、EC动力学和逐圈外部账尚未耦合，不能标为完整Li2025/MJ1干涸模型。
 
-`joule_mj1_dryout_bridge.py`从完成的单循环物理孔体积、液相Li、SEI/裂纹面损失及LAM/镀锂变化构造一次有独立候选余额的Li/EC/液量更新。`scripts/joule_mj1_7d_dryout_transport_pilot.py`和`..._continue.py`只在侧账与局部物理门接受后向下一圈传输DFN输入润湿比例，保存源/结果SHA、余额和精简状态。38667/38668分别核实RPT100→M101和M101→M102两个边界的Li/EC账及DFN液体体积交接；当前数值Li容许量`2e−9 mol`是实验性假设，不是测量噪声。该链仍未缩放嵌锂/SEI/镀锂反应有效面积或实现EC独立动力学。`scripts/joule_mj1_7d_response.py`的8次固定扰动证明七个坐标可进入短协议响应，但正极LAM/负极开裂对容量极弱，不能据此宣称可辨识或后验成立。
+`joule_mj1_dryout_bridge.py`从完成的单循环物理孔体积、液相Li、SEI/裂纹面损失及LAM/镀锂变化构造一次有独立候选余额的Li/EC/液量更新。`scripts/template/joule_mj1_7d_dryout_transport_pilot.py`和`..._continue.py`只在侧账与局部物理门接受后向下一圈传输DFN输入润湿比例，保存源/结果SHA、余额和精简状态。38667/38668分别核实RPT100→M101和M101→M102两个边界的Li/EC账及DFN液体体积交接；当前数值Li容许量`2e−9 mol`是实验性假设，不是测量噪声。该链仍未缩放嵌锂/SEI/镀锂反应有效面积或实现EC独立动力学。`scripts/template/joule_mj1_7d_response.py`的8次固定扰动证明七个坐标可进入短协议响应，但正极LAM/负极开裂对容量极弱，不能据此宣称可辨识或后验成立。
 
 `joule_mj1_lithium_balance.py`按RPT100锚点后的**增量**把活性颗粒、JR液相、外部储液、SEI、镀锂/死锂和非活性LAM锂池分账；不把100圈之前未知的非活性锂绝对库存置零。`results/degradation_priors/cell_1_dryout_transport_feedback/lithium_pool_audit.json`用已接受的RPT100/M101/M102账和源SHA登记相对总锂余额；若以后改变反应面积模型或侧账规则，须重新核验该平衡，不能复用旧数值。
 
@@ -109,7 +109,7 @@ Joule 的跨电芯共享/分层 7D 结构尚待确认，不能将旧"十颗 VITO
 
 新增机理/状态续接按 TDD，先小批 forward 再预算确认。完成前检查参数单位/膜电阻/浓度初态/event/符号/lineage 与相关回归，不以模块存在或 legacy 单测通过宣称全寿命工厂已开发。文件状态和清理遵循根 §6。
 
-`joule_mj1_state_transfer.py::cache_physical_state`是新入口的物理状态缓存，按源inputs求数值scale/reference，并恢复独立/组合状态及空间元数据；不改写状态向量。旧CLI内同名私有逻辑保留为冻结历史运行依赖，新入口不再消费它。`joule_mj1_wetted_domain_boundary.py`只在原Li/EC侧账接受后收缩可达域，单独累计干燥孔与固相；`joule_mj1_wetted_domain_forward.py`复用命名协议事件，先对齐初态Li/孔量，再从映射初态新开批次，明示模型时钟归零。实际循环入口为`scripts/joule_mj1_7d_wetted_domain_pilot.py`，其结果索引见[可达域两圈验证](../../results/degradation_priors/cell_1_wetted_domain/coupled_cycles/README.md)；不能将代码存在视为运行验收。
+`joule_mj1_state_transfer.py::cache_physical_state`是新入口的物理状态缓存，按源inputs求数值scale/reference，并恢复独立/组合状态及空间元数据；不改写状态向量。旧CLI内同名私有逻辑保留为冻结历史运行依赖，新入口不再消费它。`joule_mj1_wetted_domain_boundary.py`只在原Li/EC侧账接受后收缩可达域，单独累计干燥孔与固相；`joule_mj1_wetted_domain_forward.py`复用命名协议事件，先对齐初态Li/孔量，再从映射初态新开批次，明示模型时钟归零。实际循环入口为`scripts/template/joule_mj1_7d_wetted_domain_pilot.py`，其结果索引见[可达域两圈验证](../../results/degradation_priors/cell_1_wetted_domain/coupled_cycles/README.md)；不能将代码存在视为运行验收。
 
 `JouleMj1WettedDomainForward.run_coupled_m_cycle`为M循环的可复用完整接受入口：输入显式可达边界及锚点后的机械LAM增量，按事件→局部状态→Li/EC/体积侧账→相对全锂池门的顺序处理。失败保留诊断且`accepted_for_continuation=false`，去除原生`continuation_solution/final_state`；文件I/O、posterior和观测误差不属于该接口。原两圈CLI与八候选响应共用它。原平均实现的八候选及数学修复后的双候选均已有短协议运行证据，见[结果索引](../../results/degradation_priors/README.md)；修复后全八候选、长期行为与参数辨识仍未验收。
 

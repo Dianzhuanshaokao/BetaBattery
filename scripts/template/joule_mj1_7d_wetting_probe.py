@@ -17,7 +17,7 @@ from scripts.joule_mj1_7d_continue import (
     _cache_serialized_state_variables,
     _source_cycle_record,
 )
-from scripts.joule_mj1_7d_pilot import _candidate, _record, _sha256
+from scripts.template.joule_mj1_7d_pilot import _candidate, _record, _sha256
 
 
 def main() -> int:

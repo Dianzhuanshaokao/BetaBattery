@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts import joule_mj1_7d_cycle_diagnostic as module
+from scripts.template import joule_mj1_7d_cycle_diagnostic as module
 
 
 SOURCE_SHA = "1" * 64
@@ -169,7 +169,7 @@ def _source_records():
         "source_sha256": {
             "configs/internal/joule_mj1_7d_plating_scale_0p00001.json": BASE_SHA,
             "configs/internal/joule_mj1_7d_wetted_domain_pilot.json": DOMAIN_SHA,
-            "configs/joule_mj1_7d_bounded_trajectory.json": SOURCE_SHA,
+            "configs/template/joule_mj1_7d_bounded_trajectory.json": SOURCE_SHA,
             "configs/internal/joule_mj1_7d_prior_margins.json": prior_sha256,
         },
     }

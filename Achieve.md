@@ -514,7 +514,7 @@ Luna在elapsed22:36仍确认同一job RUNNING/c4，首个0.5C四步批次未终�
 
 **当前状态：首个求解作业在输入核验阶段失败，未产生DFN数值闭环。** [固定参数候选](/home/zxsun/BetaBattery/src/degradation/joule_mj1_7d_fixed_parameters.py)以一个哈希核验的100圈11D联合draw、显式7D向量及逐字段标注的机理/储液初态构建PyBaMM 26.4.3参数；[前向入口](/home/zxsun/BetaBattery/src/degradation/joule_mj1_7d_forward.py)要求先完成RPT100名义0.1C放电，再续接M101六步循环，并把PyBaMM默认零dead-lithium初值改成显式参数。[干涸状态账](/home/zxsun/BetaBattery/src/degradation/joule_mj1_dryout.py)保留独立Li/EC/体积账与有效润湿比例，但尚未反馈进DFN；不能据此声称五机理已闭环。
 
-- [pilot配置](/home/zxsun/BetaBattery/configs/joule_mj1_7d_pilot.json)选择后验draw 942和7D prior众数，仅作求解可行性种子；100圈SEI、镀锂/死锂、裂纹、储液区均为明确的迁移/敏感性假设，不是测量值。[运行入口](/home/zxsun/BetaBattery/scripts/joule_mj1_7d_pilot.py)与[结果目录](/home/zxsun/BetaBattery/results/degradation_priors/cell_1_pilot/README.md)拒绝覆盖并保留失败证据。
+- [pilot配置](/home/zxsun/BetaBattery/configs/template/joule_mj1_7d_pilot.json)选择后验draw 942和7D prior众数，仅作求解可行性种子；100圈SEI、镀锂/死锂、裂纹、储液区均为明确的迁移/敏感性假设，不是测量值。[运行入口](/home/zxsun/BetaBattery/scripts/template/joule_mj1_7d_pilot.py)与[结果目录](/home/zxsun/BetaBattery/results/degradation_priors/cell_1_pilot/README.md)拒绝覆盖并保留失败证据。
 - 作业**38584**在CPUcompute/c5运行`00:10:30`，终态`FAILED`、ExitCode`1:0`。失败于11D后验加载的逐元素解码断言，RPT/M事件分别完成`0/2`和`0/6`；[summary.json](/home/zxsun/BetaBattery/results/degradation_priors/cell_1_pilot/summary.json)保留完整traceback，提交源码SHA记录在同目录`source_manifest.json`。
 - 在CPUcompute以相同NumPy 2.3.5独立量化该差异：1000×11物理数组中276个log解码元素相差约一个float64 ULP，最大绝对差`1.3878e-17`、最大相对差`2.2157e-16`；登录节点上逐元素全等。已将加载门改为线性坐标精确一致、log坐标仅允许`8·eps(float64)`相对舍入差，仍保留来源文件SHA核验。只读核验作业38586已获节点，但因原设5分钟上限到时`TIMEOUT`、未返回结果；Slurm拒绝用户延长该活跃作业的时间。它不能证明修正失败。新作业38587随后使用独立的`cell_1_pilot/cpu_roundoff/`输出树和修正源码运行，38584证据未覆盖。
 - 38587在CPUcompute/c5终态`FAILED`，耗时`00:05:28`。输入与7D模型构造用时约9.07秒；`ParameterValues.process_model`阶段因缺 `Typical plated lithium concentration [mol.m-3]` 而失败，RPT事件`0/2`、M未运行，无轨迹。失败traceback保存在[`cpu_roundoff/summary.json`](/home/zxsun/BetaBattery/results/degradation_priors/cell_1_pilot/cpu_roundoff/summary.json)。本地PyBaMM26.4.3 `OKane2022.py` 将该键设为1000 mol/m³，用于镀锂状态变量缩放，并非100圈镀锂浓度。已把它作为显式数值迁移假设加入固定参数入口；无求解`process_model`与`Simulation.build`检查均通过。独立结果目录`parameter_processing/`的CPUcompute作业38588已提交并登记提交源码SHA，数值终态待核。
@@ -575,7 +575,7 @@ cell 1 7D候选观测快照：从SHA核验的官方raw retention和relaxation/DC
 
 可达域38698回归结果：CPUcompute/c5，4分36秒，COMPLETED/0；[两圈报告](results/degradation_priors/cell_1_wetted_domain/loss_output_regression/README.md)核实M101/M102各6/6事件及局部状态、侧账、全锂池逐批门通过。末端可达比例`0.9986513336/0.9981686806`，逐批反应Li残差`−1.61422e−9/−1.68961e−9 mol`；累计全锂池残差`+3.30383e−9 mol`明确保留。两个精简状态保存后经SHA/数组逐元素核对重载，20个源文件SHA及输入合同/原失败SHA一致。模拟容量`3.1570035353/3.1534009118 Ah`是单候选描述性结果，不是参数真值或拟合验收。Newton/linesearch、mxstep、插值warning仍在日志；原38697保持失败。仅小型summary、manifest和索引纳入Git，轨迹与检查点保留本机，未改动raw或清理保留证据。38694仍由轮询代理监控，7D posterior与完整目标未完成。
 
-耦合预测接口与响应适配：新增`run_coupled_m_cycle`统一接受门，原CLI与响应消费者已接入。59项相关检查通过（保留PyBaMM旧扩散率键提示）；使用38698真实检查点和原observables进行[耦合API回放](results/degradation_priors/cell_1_wetted_domain/loss_output_regression/coupled_api_replay.json)与[响应适配回放](results/degradation_priors/cell_1_wetted_domain/loss_output_regression/response_api_replay.json)，面积比例相同、Li余额差<1e−15 mol、容量重现。回放只做状态表达式计算并替换求解调用，不是新增DFN运行。新的八候选[耦合响应合同](configs/joule_mj1_7d_coupled_response.json)继承原设计，独立预算8次RPT+16次M未批准、未执行，拒绝门有回归检查；没有新增posterior/likelihood。未新建重复CLI、临时目录或需清理的脚本；正式检查与两份小型JSON回放保留，旧状态/轨迹未动。
+耦合预测接口与响应适配：新增`run_coupled_m_cycle`统一接受门，原CLI与响应消费者已接入。59项相关检查通过（保留PyBaMM旧扩散率键提示）；使用38698真实检查点和原observables进行[耦合API回放](results/degradation_priors/cell_1_wetted_domain/loss_output_regression/coupled_api_replay.json)与[响应适配回放](results/degradation_priors/cell_1_wetted_domain/loss_output_regression/response_api_replay.json)，面积比例相同、Li余额差<1e−15 mol、容量重现。回放只做状态表达式计算并替换求解调用，不是新增DFN运行。新的八候选[耦合响应合同](configs/template/joule_mj1_7d_coupled_response.json)继承原设计，独立预算8次RPT+16次M未批准、未执行，拒绝门有回归检查；没有新增posterior/likelihood。未新建重复CLI、临时目录或需清理的脚本；正式检查与两份小型JSON回放保留，旧状态/轨迹未动。
 
 执行保护补充：根据独立审阅封闭已耗尽38666的旧响应purpose，当前只允许继承设计的耦合入口进入批准门；程序异常以明确顶层状态和非零退出传播，正常固定候选的数值拒绝保留独立计数。拒绝的耦合结果不再携带原生续接Solution或final_state。新增保护检查后本轮63项相关检查通过；旧检查点回放保持其执行时源码SHA，未重标为新求解。没有提交新Slurm作业，新预算仍待用户按根规范§7确认。
 
@@ -599,11 +599,11 @@ cell 1 7D候选观测快照：从SHA核验的官方raw retention和relaxation/DC
 
 该来源审计的JSON解析、10项输入/raw SHA复查、38694的29项冻结源SHA、4份修改Markdown的101个本地文件链接及git diff --check均通过。首轮链接检查器未处理尖括号路径，修正检查器后通过；未改链接目标。仅新增审计及文档，没有重跑数值测试或DFN。
 
-耦合响应检查点留存：`scripts/joule_mj1_7d_response.py`在接受门后复用现有compact cloudpickle保存，核对SHA/重载数组/物理缓存并逐圈发布summary，拒绝周期/边界不保存，同名文件及孤儿检查点目录拒绝覆盖。保存的是边界映射前的DFN末态，记录仍携带已接受boundary_update、机械LAM和provenance，round_trip_verified不等于restart消费者验收。已有38698 M102原生状态的[无求解回放审计](results/degradation_priors/cell_1_wetted_domain/loss_output_regression/response_checkpoint_audit.json)核实186维末态逐元素相同、源SHA/数组未变及拒绝行为；临时约8MB检查点在/tmp内随回放清理，仅小型JSON保留。AST及CLI帮助核查通过，Luna完成只读语义审阅；本次未跑测试套件或新DFN，未证明完整生产者数值执行或实现restart consumer。38704旧产物无检查点，不能借本修复直接续跑或复用已耗尽预算。
+耦合响应检查点留存：`scripts/template/joule_mj1_7d_response.py`在接受门后复用现有compact cloudpickle保存，核对SHA/重载数组/物理缓存并逐圈发布summary，拒绝周期/边界不保存，同名文件及孤儿检查点目录拒绝覆盖。保存的是边界映射前的DFN末态，记录仍携带已接受boundary_update、机械LAM和provenance，round_trip_verified不等于restart消费者验收。已有38698 M102原生状态的[无求解回放审计](results/degradation_priors/cell_1_wetted_domain/loss_output_regression/response_checkpoint_audit.json)核实186维末态逐元素相同、源SHA/数组未变及拒绝行为；临时约8MB检查点在/tmp内随回放清理，仅小型JSON保留。AST及CLI帮助核查通过，Luna完成只读语义审阅；本次未跑测试套件或新DFN，未证明完整生产者数值执行或实现restart consumer。38704旧产物无检查点，不能借本修复直接续跑或复用已耗尽预算。
 
 该检查点改动的生产调用关键字、审计绑定源码SHA、38694的29项冻结源SHA、6份修改Markdown的169个本地目标和diff-check均核查通过；检查点回放JSON约2KB保留，临时状态已清理。模块规范同步了八候选/双候选已运行的状态与检查点的边界语义，未改变科学合同。
 
-长M区间入口准备：复用原响应CLI，新增固定base/1RPT/99M/101–199的独立purpose与[未批准合同](configs/joule_mj1_7d_bounded_trajectory.json)，沿用原科学数值与空间平均修复，固定在RPT200前停止。Luna只负责脚本并已结束；原八候选/双候选范围与预算门保留。主线程复核diff、合同SHA、JSON/AST及[实际未批准CLI拒绝](results/degradation_priors/cell_1_wetted_domain/bounded_trajectory/readiness_audit.json)，退出1且未写科学产物；没有新Slurm、数值运行或测试套件，不声称长区间已通过。新增目录仅README/小型准备审计，配置未授权执行；根索引与双文档已同步，原raw/轨迹/状态未改。
+长M区间入口准备：复用原响应CLI，新增固定base/1RPT/99M/101–199的独立purpose与[未批准合同](configs/template/joule_mj1_7d_bounded_trajectory.json)，沿用原科学数值与空间平均修复，固定在RPT200前停止。Luna只负责脚本并已结束；原八候选/双候选范围与预算门保留。主线程复核diff、合同SHA、JSON/AST及[实际未批准CLI拒绝](results/degradation_priors/cell_1_wetted_domain/bounded_trajectory/readiness_audit.json)，退出1且未写科学产物；没有新Slurm、数值运行或测试套件，不声称长区间已通过。新增目录仅README/小型准备审计，配置未授权执行；根索引与双文档已同步，原raw/轨迹/状态未改。
 
 固定基准长区间独立预算已获用户批准，授权来源/1RPT＋99M/4CPU/24h范围已登记；当前批准与7ed0f01准备阶段false合同分别保留，旧核查未改写。提交前模块和CPUcompute实时可用性已核实，尚未据此声称数值完成。
 
@@ -623,7 +623,7 @@ cell 1 7D候选观测快照：从SHA核验的官方raw retention和relaxation/DC
 
 38694终态已核实并保留[小型终态审计](results/degradation_priors/cell_1_pulse_whole_cell_handoff/terminal_audit.json)：24h TIMEOUT，无summary/trajectory，26行完整stderr与空stdout SHA保留，mode/phase及物理原因未知。预算耗尽，未重提，Luna监控已结束。原29项SHA终态后核查一致，随后将隔离callback补丁集成为9f64827；与已验证345a145两文件逐字相同，无新DFN，临时/tmp worktree在干净且无依赖后删除，可由提交恢复。根模块规范及结果索引已同步，不把原退出码0:0写成成功。
 
-M152独立诊断[入口](scripts/joule_mj1_7d_cycle_diagnostic.py)、[10项定向测试](tests/test_joule_mj1_7d_cycle_diagnostic.py)、[未批准合同](configs/joule_mj1_7d_cycle_diagnostic.json)和[提案索引](results/degradation_priors/cell_1_wetted_domain/cycle_diagnostic/README.md)已可审阅。先缺模块RED，再实现GREEN，保存异常的丢账回归亦RED→GREEN；通过py_compile与10项CPU替身检查，未运行DFN。读取实际M151的源SHA/资格、唯一prior和handoff重建、实际未批准CLI退出1且无科学输出的[准备核查](results/degradation_priors/cell_1_wetted_domain/cycle_diagnostic/readiness_audit.json)通过。源native与旧产物不改，新的两case只提议内部减步次数5/10，等待明确批准；新增目录只保留README/小型准备JSON，正式测试保留，无临时检出剩余或新数值预算消耗。
+M152独立诊断[入口](scripts/template/joule_mj1_7d_cycle_diagnostic.py)、[10项定向测试](tests/template/test_joule_mj1_7d_cycle_diagnostic.py)、[未批准合同](configs/template/joule_mj1_7d_cycle_diagnostic.json)和[提案索引](results/degradation_priors/cell_1_wetted_domain/cycle_diagnostic/README.md)已可审阅。先缺模块RED，再实现GREEN，保存异常的丢账回归亦RED→GREEN；通过py_compile与10项CPU替身检查，未运行DFN。读取实际M151的源SHA/资格、唯一prior和handoff重建、实际未批准CLI退出1且无科学输出的[准备核查](results/degradation_priors/cell_1_wetted_domain/cycle_diagnostic/readiness_audit.json)通过。源native与旧产物不改，新的两case只提议内部减步次数5/10，等待明确批准；新增目录只保留README/小型准备JSON，正式测试保留，无临时检出剩余或新数值预算消耗。
 
 用户已批准M152固定两case独立预算及5/10唯一数值控制，authorization已登记；模块和CPUcompute实时状态复核通过，尚未据此声称数值完成，旧38705/38694预算保持关闭。
 
@@ -637,7 +637,7 @@ M152诊断作业38708已终态：[报告/审计](results/degradation_priors/cell
 
 SOC充入量来源接口已交付：[loader](src/degradation/joule_mj1_ageing_observation.py)与正式测试保留fresh/RPT100–400每模式18项原增量及官方累计净量、行列/SHA和Ah推定单位依据，RPT500 NaN/false mask；原candidate字段/冻结JSON及模型准备假设未改。2项CPU检查先RED后GREEN，py_compile/diff-check通过，真实136个SOC/136个R与冻结JSON完全一致；[约10KB审计](results/degradation_priors/cell_1_pulse_probe/soc_charge_source_audit.json)核实累计式与输入SHA。原表没有逐事件时序，两个倍率的chronology仍未核实，不产出实测时间或升级R口径。新增仅正式测试/附加输出/小型审计，无新目录、raw副本、DFN或训练；测试临时数据已清理，Luna任务结束。
 
-M153–199独立续接准备已完成：[CLI](scripts/joule_mj1_7d_coupled_continue.py)、[正式回归](tests/test_joule_mj1_7d_coupled_continue.py)、[未批准合同](configs/joule_mj1_7d_continued_trajectory.json)、[Slurm入口](slurm/joule_mj1_7d_coupled_continue.sbatch)及[独立目录](results/degradation_priors/cell_1_wetted_domain/continued_trajectory/README.md)。从38708 original_solver/M152 SHA绑定原生态开始，最多47M/0RPT，到199或首次失败停止；保留原科学输入/solver5及门，旧预算不复用。先缺模块RED，13项CPU替身及py_compile通过，含保存异常不丢物理账、唯一周期case可由共享loader选择、物理接受/restart保存分账。真实准备核查6项源输入与4项安装backend SHA匹配，未批准CLI退出1且无summary/输出改写；不含反序列化、候选构造或DFN。module avail先核实后编写sbatch并过bash语法，diff-check通过。新目录只保留README/约4KB审计；正式代码/回归/合同保留，无临时数据或新数值预算消耗，Luna任务已结束；完整执行等待根§7独立预算批准。
+M153–199独立续接准备已完成：[CLI](scripts/template/joule_mj1_7d_coupled_continue.py)、[正式回归](tests/template/test_joule_mj1_7d_coupled_continue.py)、[未批准合同](configs/joule_mj1_7d_continued_trajectory.json)、[Slurm入口](slurm/template/joule_mj1_7d_coupled_continue.sbatch)及[独立目录](results/degradation_priors/cell_1_wetted_domain/continued_trajectory/README.md)。从38708 original_solver/M152 SHA绑定原生态开始，最多47M/0RPT，到199或首次失败停止；保留原科学输入/solver5及门，旧预算不复用。先缺模块RED，13项CPU替身及py_compile通过，含保存异常不丢物理账、唯一周期case可由共享loader选择、物理接受/restart保存分账。真实准备核查6项源输入与4项安装backend SHA匹配，未批准CLI退出1且无summary/输出改写；不含反序列化、候选构造或DFN。module avail先核实后编写sbatch并过bash语法，diff-check通过。新目录只保留README/约4KB审计；正式代码/回归/合同保留，无临时数据或新数值预算消耗，Luna任务已结束；完整执行等待根§7独立预算批准。
 
 本轮收尾的223个本地Markdown文件目标、三份小型审计JSON解析及绑定SHA核查通过。新增活跃模块/正式回归/独立未批准执行合同和sbatch保留；新增结果仅7.9KB消费审计、9.5KB源电量审计、4.3KB准备审计及索引。临时检查目录已自动清理，无raw/数组/原生状态副本遗留，未删除已有运行证据；所有Luna子任务完成。三批已提交5e5af5f/5e81f87/cd83694，续接准备单独提交，均Refs #15，无push或外部Issue写入。
 
@@ -701,3 +701,11 @@ M153–199独立47M续接已获用户明确批准（2026-10-22），authorizatio
 ## 2026-11-07 单 RPT 辨识（RPT400 + 逐圈容量历史）
 
 新增 `--rpt-cycle` 单 RPT 模式：从固定 19 维算子取子集（RPT200/300/400/500 分别 10/11/11/8 维），输入为逐圈容量历史 + 该 RPT 的容量/0.5C 脉冲均值/SOC 跨度/0.1C 脉冲均值；RPT100 锚点固定。GP 泛化到任意摘要维数。作业 40811（CPUcompute，0:38，2,559 样本，GP 验证 0.396）：SEI 两维仍明显收窄（sd 比 0.15/0.50），cracking 0.71；dead-Li/plating/LAM 两维 sd 比 0.86–0.94，仍先验主导。与 40697 相比均值几乎不变，额外 RPT 主要收紧 D_SEI/Ω_SEI/k_cr 约 26–35%。结论：一个 RPT + 逐圈容量历史可复现同一约束子空间，但不能辨识 LAM 分配或镀锂/dead-Li 动力学；仍为描述性条件后验。索引见 `results/joule_mj1_7d_identification_single_rpt/40811/README.md`。
+
+## 2026-11-07 配置合同收敛与探针隔离
+
+按用户要求把 11D/7D 有效合同各固定为 4 个顶层文件：11D 为 `sbi_0p1c_{simulation,prior,posterior,closed_loop}.json`，7D 为 `joule_mj1_7d_{simulation,prior,posterior,closed_loop}.json`。被冻结数据集/工件 SHA 绑定的字节块保留在 `configs/internal/`（15 个），历史路径由 `src/project_paths.resolve_config_path` 解析；`joule_mj1_7d_posterior.json` 与内部块中的旧路径字段未改写，避免破坏绑定。Stage B–F 的 `degradation_config.json`、`rl_lifecycle_config.json` 保持 `defined_not_implemented`。
+
+6 个探针合同（pilot、response、coupled_response、bounded_trajectory、cycle_diagnostic、spatial_average_regression）移入 `configs/template/`，该目录共 24 个历史/探针配置。对应 11 个探针脚本、3 个测试、10 个 Slurm 入口分别移入 `scripts/template/`、`tests/template/`、`slurm/template/`；新增 `src/template/README.md` 定义隔离规则。`scripts/joule_mj1_7d_evidence.py` 承接 `_record/_save_solution/_publish/_save_accepted_response_state`，使主线 `scripts/joule_mj1_7d_acceptance.py` 不再依赖探针脚本；active 代码经检索无 template 引用。
+
+`configs/AGENTS.md` 重写为顶层有效合同、internal 字节块、template 探针与命名/引用规则四层；根 `AGENTS.md` 增加 template 隔离规则。验证：全量 `pytest` **1109 passed**（196 s），`git diff --check` 通过；无新数值预算或科学结论。

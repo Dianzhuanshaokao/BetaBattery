@@ -1,6 +1,6 @@
 {
   "purpose": "cell_1_rpt100_to_m101_transport_wetting_feedback_feasibility",
-  "base_pilot_config": "configs/joule_mj1_7d_plating_scale_0p00001.json",
+  "base_pilot_config": "configs/internal/joule_mj1_7d_plating_scale_0p00001.json",
   "base_pilot_config_sha256": "d279b45344067768b90e3e9798b4539a8712963039da146125a6c891e8a1f396",
   "source_rpt100_run": "results/degradation_priors/cell_1_pilot/plating_scale_0p00001",
   "source_rpt100_summary_sha256": "0007915ca6cb5b40855b3237f1e09884a0833e688c148ec1ca753873cc539da2",

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#SBATCH --job-name=mj1_7d_pulse
+#SBATCH --job-name=mj1_7d_rollout
 #SBATCH --partition=CPUcompute
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
@@ -22,12 +22,14 @@ cd /home/zxsun/BetaBattery
 export PYTHONPATH=src:.
 export OMP_NUM_THREADS="${SLURM_CPUS_PER_TASK:-4}"
 
-if [[ $# -ne 3 ]]; then
-    echo "usage: sbatch slurm/joule_mj1_7d_pulse_probe.sbatch CONFIG DRYOUT_RUN OUTPUT_DIR" >&2
+if [[ $# -ne 5 ]]; then
+    echo "usage: sbatch slurm/template/joule_mj1_7d_rollout.sbatch FROM_RUN START_CYCLE STOP_CYCLE CONFIG OUTPUT_DIR" >&2
     exit 2
 fi
 
-"${BETABATTERY_PYTHON:-/home/zxsun/miniconda3/envs/pp/bin/python}" -u scripts/joule_mj1_7d_pulse_probe.py \
-    --config "$1" \
-    --dryout-run "$2" \
-    --output-dir "$3"
+"${BETABATTERY_PYTHON:-/home/zxsun/miniconda3/envs/pp/bin/python}" -u scripts/template/joule_mj1_7d_rollout.py \
+    --from-run "$1" \
+    --start-cycle "$2" \
+    --stop-cycle "$3" \
+    --config "$4" \
+    --output-dir "$5"

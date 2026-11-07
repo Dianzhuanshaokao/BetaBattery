@@ -19,15 +19,15 @@ from degradation.joule_mj1_checkpoint import (
 from degradation.joule_mj1_spatial_average import corrected_spatial_averages
 from degradation.joule_mj1_wetted_domain_forward import JouleMj1WettedDomainForward
 from degradation.li2025_7d_parameters import PARAMETER_ORDER, load_li2025_7d_prior
-from scripts.joule_mj1_7d_pilot import _candidate, _record, _sha256
-from scripts.joule_mj1_7d_response import (
+from scripts.template.joule_mj1_7d_pilot import _candidate, _record, _sha256
+from scripts.template.joule_mj1_7d_response import (
     _path_from_contract,
     _publish,
     _save_accepted_response_state,
 )
 
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 PURPOSE = "cell_1_coupled_domain_continued_trajectory"
 SOURCE_CASE_PLAN = (("original_solver", 5), ("extended_backtracking", 10))
 

@@ -18,8 +18,8 @@ from degradation.joule_mj1_checkpoint import (
 from degradation.li2025_7d_parameters import PARAMETER_ORDER, load_li2025_7d_prior
 from degradation.joule_mj1_wetted_domain_forward import JouleMj1WettedDomainForward
 from degradation.joule_mj1_spatial_average import corrected_spatial_averages
-from scripts.joule_mj1_7d_pilot import _candidate, _record, _sha256
-from scripts.joule_mj1_7d_response import (
+from scripts.template.joule_mj1_7d_pilot import _candidate, _record, _sha256
+from scripts.template.joule_mj1_7d_response import (
     _path_from_contract,
     _publish,
     _save_accepted_response_state,
@@ -28,7 +28,7 @@ from scripts.joule_mj1_7d_response import (
 
 SOURCE_BASE_CONFIG = "configs/internal/joule_mj1_7d_plating_scale_0p00001.json"
 SOURCE_DOMAIN_CONTRACT = "configs/internal/joule_mj1_7d_wetted_domain_pilot.json"
-SOURCE_TRAJECTORY_CONTRACT = "configs/joule_mj1_7d_bounded_trajectory.json"
+SOURCE_TRAJECTORY_CONTRACT = "configs/template/joule_mj1_7d_bounded_trajectory.json"
 PRIOR_CONFIG = "configs/internal/joule_mj1_7d_prior_margins.json"
 CASE_PLAN = (
     {"name": "original_solver", "max_step_decrease_count": 5},

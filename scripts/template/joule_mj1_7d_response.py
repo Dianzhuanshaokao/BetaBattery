@@ -36,10 +36,17 @@ from degradation.joule_mj1_wetted_domain_forward import (
     JouleMj1WettedDomainForward, WettedDomainHandoff, evaluate_wetted_initial_state,
 )
 from degradation.joule_mj1_spatial_average import corrected_spatial_averages
-from scripts.joule_mj1_7d_pilot import _candidate, _record, _save_solution, _sha256
+from scripts.joule_mj1_7d_evidence import (
+    publish as _publish,
+    record_step_arrays as _record,
+    save_accepted_response_state as _save_accepted_response_state,
+    save_solution as _save_solution,
+    sha256 as _sha256,
+)
+from scripts.template.joule_mj1_7d_pilot import _candidate
 
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
 def _path_from_contract(relative: str) -> Path:
@@ -47,12 +54,6 @@ def _path_from_contract(relative: str) -> Path:
     if not path.is_relative_to(PROJECT_ROOT):
         raise ValueError("response contract paths must stay inside the project")
     return path
-
-
-def _publish(path: Path, payload: dict) -> None:
-    pending = path.with_name(f".{path.name}.pending")
-    pending.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    os.replace(pending, path)
 
 
 def _discharge_capacity(step_results: list[dict], indices: tuple[int, ...]) -> float:
@@ -149,32 +150,6 @@ def _complete_summary(summary):
     summary["execution_error_attempt_count"] = errors
     summary["status"] = "fixed_attempts_terminal_with_execution_errors" if errors else "all_fixed_attempts_terminal"
     return 1 if errors else 0
-
-
-def _save_accepted_response_state(solved, record, output_dir, name):
-    """Persist the pre-remap DFN state only after the coupled acceptance gates."""
-    if (
-        record.get("accepted_for_continuation") is not True
-        or record.get("boundary_update", {}).get("accepted") is not True
-        or solved.get("status") != "completed"
-    ):
-        raise ValueError("only a completed, coupled-accepted cycle can produce a resume checkpoint")
-    info = _save_solution(solved["continuation_solution"], output_dir, name, compact=True)
-    record["continuation_state"] = {
-        **info,
-        "round_trip_verified": False,
-        "state_position": "completed_dfn_cycle_before_accepted_boundary_remap",
-    }
-    path = output_dir / info["path"]
-    if _sha256(path) != info["sha256"]:
-        raise ValueError("response checkpoint SHA differs after writing")
-    restored = cloudpickle.loads(path.read_bytes())
-    np.testing.assert_array_equal(
-        np.asarray(restored.y), np.asarray(solved["continuation_solution"].last_state.y),
-    )
-    record["state_handoff_cache"] = cache_physical_state(restored)
-    record["continuation_state"]["round_trip_verified"] = True
-    return restored
 
 
 def _run_coupled_cycles(

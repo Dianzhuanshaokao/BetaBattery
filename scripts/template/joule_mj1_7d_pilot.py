@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import argparse
-import cloudpickle
 from dataclasses import asdict
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -13,6 +11,12 @@ import time
 import traceback
 
 import numpy as np
+
+from scripts.joule_mj1_7d_evidence import (
+    record_step_arrays as _record,
+    save_solution as _save_solution,
+    sha256 as _sha256,
+)
 
 from degradation.joule_mj1_11d_input import load_cell_1_100_cycle_11d_input
 from degradation.joule_mj1_7d_fixed_parameters import (
@@ -31,15 +35,7 @@ from degradation.joule_mj1_7d_forward import (
 from degradation.joule_mj1_dryout_observables import extract_joule_mj1_dryout_observables
 
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-
-
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for block in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(block)
-    return digest.hexdigest()
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
 def _parameter_candidate(
@@ -125,52 +121,9 @@ def _candidate(
     return candidate, forward, bundle
 
 
-_SERIES = (
-    "time_s",
-    "terminal_voltage_v",
-    "current_a",
-    "discharge_capacity_ah",
-    "throughput_capacity_ah",
-)
-
-
-def _record(result: dict, name: str, arrays: dict[str, np.ndarray]) -> dict:
-    record = {key: value for key, value in result.items() if key not in ("final_state", "continuation_solution")}
-    compact_steps = []
-    for index, step in enumerate(record["step_results"]):
-        compact = dict(step)
-        for series in _SERIES:
-            values = compact.pop(series, None)
-            if values:
-                arrays[f"{name}_step_{index}_{series}"] = np.asarray(values, dtype=np.float64)
-        compact_steps.append(compact)
-    record["step_results"] = compact_steps
-    return record
-
-
-def _save_solution(solution, output_dir: Path, name: str, *, compact: bool = False) -> dict:
-    """Persist a trusted solved state, including MJ1 local parameter functions."""
-    path = output_dir / f"{name}_state.pkl"
-    if path.exists():
-        raise FileExistsError(f"continuation state already exists: {path}")
-    temporary = output_dir / f".{name}_state.pending"
-    with temporary.open("wb") as handle:
-        cloudpickle.dump(solution.last_state if compact else solution, handle)
-    os.replace(temporary, path)
-    return {
-        "path": path.name,
-        "sha256": _sha256(path),
-        "bytes": path.stat().st_size,
-        "serialization": (
-            "cloudpickle_trusted_local_pybamm_last_state"
-            if compact else "cloudpickle_trusted_local_pybamm_solution"
-        ),
-    }
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", type=Path, default=PROJECT_ROOT / "configs/joule_mj1_7d_pilot.json")
+    parser.add_argument("--config", type=Path, default=PROJECT_ROOT / "configs/template/joule_mj1_7d_pilot.json")
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--data-root", type=Path)
     parser.add_argument("--results-root", type=Path)

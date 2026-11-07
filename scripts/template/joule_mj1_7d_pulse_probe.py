@@ -18,7 +18,7 @@ from degradation.joule_mj1_pulse_diagnostic import run_nominal_rpt_pulse
 from degradation.joule_mj1_wetting import WETTING_INPUT
 from scripts.joule_mj1_7d_continue import _cache_serialized_state_variables
 from scripts.joule_mj1_7d_dryout_transport_pilot import _inside_project
-from scripts.joule_mj1_7d_pilot import _candidate, _sha256
+from scripts.template.joule_mj1_7d_pilot import _candidate, _sha256
 
 
 def main() -> int:

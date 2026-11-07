@@ -13,7 +13,7 @@ import numpy as np
 from calibration.sbi_0p1c_observation import encode_qv, load_config
 
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
 def _sha256(path: Path) -> str:

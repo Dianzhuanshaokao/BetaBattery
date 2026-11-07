@@ -19,10 +19,10 @@ from degradation.joule_mj1_dryout_bridge import (
 )
 from degradation.joule_mj1_dryout_observables import extract_joule_mj1_dryout_observables
 from scripts.joule_mj1_7d_continue import _cache_serialized_state_variables
-from scripts.joule_mj1_7d_pilot import _candidate, _record, _save_solution, _sha256
+from scripts.template.joule_mj1_7d_pilot import _candidate, _record, _save_solution, _sha256
 
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
 def _inside_project(relative: str) -> Path:

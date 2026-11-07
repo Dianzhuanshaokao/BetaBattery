@@ -30,6 +30,8 @@
 | `joule_mj1_7d_posterior.json` | GP/MCMC 辨识与训练合同（原 training；字节与工件 SHA 绑定） |
 | `joule_mj1_7d_closed_loop.json` | 候选批次、标定流程、后验前向/对比的顶层入口 |
 
+Stage B–F 的 `degradation_config.json`、`rl_lifecycle_config.json` 保留为 `defined_not_implemented` 入口，不属于 11D/7D 的四合同规则。
+
 ## 3. 内部块（`configs/internal/`）
 
 | 文件 | 绑定方 | 说明 |
@@ -50,11 +52,11 @@
 | `sbi_0p1c_physical_pilot.json` | 闭环验证 | 32 候选物理 pilot |
 | `sbi_0p1c_pilot.json` | 11D 历史 | 早期 pilot |
 
-内部块不得编辑；需要改内容时新建版本并重新冻结数据集/工件，不能就地改字节。
+内部块不得编辑；需要改内容时新建版本并重新冻结数据集/工件，不能就地改字节。字节绑定的 `joule_mj1_7d_posterior.json` 和内部块仍可能保留旧路径字段，运行时由 `src/project_paths.resolve_config_path` 解析到当前内部块；不要为了路径整洁改写被 SHA 绑定的字节。
 
 ## 4. `configs/template/`
 
-放以下三类，且只能被 `scripts/template/`、`tests/template/` 或历史复现脚本引用：
+放以下三类，且只能被 `scripts/template/`、`tests/template/`、`slurm/template/` 或历史复现脚本引用：
 
 1. 一次性探针：plating seed/scale、solver precision/scale、boundary precision、cycle diagnostic、dryout、wetting、response、coupled/continued、spatial average regression、accessible loss regression。
 2. 已关闭预算合同：`budget_consumed` 非空或 `execution_approved=false` 的历史运行。

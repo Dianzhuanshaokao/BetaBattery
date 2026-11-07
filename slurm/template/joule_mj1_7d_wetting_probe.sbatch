@@ -23,13 +23,13 @@ export PYTHONPATH=src:.
 export OMP_NUM_THREADS="${SLURM_CPUS_PER_TASK:-4}"
 
 if [[ $# -ne 4 && $# -ne 5 ]]; then
-    echo "usage: sbatch slurm/joule_mj1_7d_wetting_probe.sbatch FROM_RUN CONFIG RPT100_DRYOUT_AUDIT OUTPUT_DIR [--include-reaction-area]" >&2
+    echo "usage: sbatch slurm/template/joule_mj1_7d_wetting_probe.sbatch FROM_RUN CONFIG RPT100_DRYOUT_AUDIT OUTPUT_DIR [--include-reaction-area]" >&2
     exit 2
 fi
 
 command=(
     "${BETABATTERY_PYTHON:-/home/zxsun/miniconda3/envs/pp/bin/python}" -u
-    scripts/joule_mj1_7d_wetting_probe.py
+    scripts/template/joule_mj1_7d_wetting_probe.py
     --from-run "$1"
     --config "$2"
     --rpt100-dryout-audit "$3"
