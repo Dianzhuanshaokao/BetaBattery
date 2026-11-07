@@ -2,14 +2,11 @@
   "kind": "response_checkpoint_persistence_audit",
   "scope": "Replay only checkpoint persistence against existing accepted38698 M102 native state;no new ODE/DAE, no new accepted38704 state fabricated.",
   "implementation": {
-    "path": "scripts/joule_mj1_7d_response.py",
-    "sha256": "3bae44b17f019db5fefef2d0c65f5ba00cb122808aa35753b67ab5cfa6fbcae1"
+    "path": "scripts/joule_mj1_7d_response.py"
   },
   "source": {
     "summary": "results/degradation_priors/cell_1_wetted_domain/loss_output_regression/summary.json",
-    "summary_sha256": "4a718dcf0680fc98bdc39c3046fe776ac53e75d6512ecd328f77808817fd6a8e",
     "state_path": "results/degradation_priors/cell_1_wetted_domain/loss_output_regression/m102_state.pkl",
-    "state_sha256": "9d7e7c0303905294c4224dafef2a3b16b5184a159db026cbffd3b3a5ea36547f",
     "completed_cycle": 102
   },
   "verification": {

@@ -56,5 +56,6 @@
 
 ## 迁移记录
 
+- 2026-11-08：清理 `results/` 下 142,211 个 JSON 的历史 SHA 与审批字段，共移除 576,349 个键（`*_sha256`、`approved`、`authorization`、`budget_consumed`、`execution_approved`、`training_release` 等）；删除 4 个零字节 JSON。保留输入/输出路径、科学指标和失败记录。验证：0 个文件残留目标键，0 个 JSON 解析错误。清理日志在本机 `scratch/results_sha_cleanup_20261108/`。
 - 2026-11-07：`results/SBI_0.1C/` → `results/11D/`；`results/joule_mj1_7d_*/` → `results/7D/<去前缀>/`；`results/degradation_priors/`、`degradation_calibration/` → `results/7D/`；`VITO`/旧 SBI → `results/legacy/`。训练权重移到 `model/`。
 - 2026-11-06：清理空目录与未引用诊断文件，归档到 `scratch/results_cleanup_20261106/`。

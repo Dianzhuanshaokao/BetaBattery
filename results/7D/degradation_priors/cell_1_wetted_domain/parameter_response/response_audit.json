@@ -4,8 +4,6 @@
   "exit_code": "0:0",
   "elapsed": "00:14:22",
   "node": "c5",
-  "summary_sha256": "a46c0a6fbd62e93e8a75ce624ab68eb7853a5360646f9bd9f18f8029ac99cd4e",
-  "trajectory_sha256": "76bb2d5b15421e9b0fc3099204e1e9981b16b166f49bf92846b3e432c0e8e04c",
   "source_and_input_hashes_verified_before_budget_close": true,
   "run_source_commit": "21a3c4ce496f7a536d0543c9c281269d754a72ae",
   "fixed_case_vectors_verified": true,
@@ -662,7 +660,6 @@
   "posterior_generated": false,
   "upstream_average_audit": {
     "installed_pybamm_version": "26.4.3",
-    "installed_averages_file_sha256": "b0c79e3d76bf032b048ab6859561a08690091032a7b6b0e4a5cd2ff53bfec55d",
     "primary_issue": "https://github.com/pybamm-team/PyBaMM/issues/5810",
     "upstream_fix": "https://github.com/pybamm-team/PyBaMM/pull/5813",
     "manufactured_field": {
@@ -688,9 +685,6 @@
         "positive": true
       },
       "backend_restored_after_scope": true,
-      "source_sha256": {
-        "src/degradation/joule_mj1_spatial_average.py": "98974e4f34d80d6a7c0a1f861b69c847123b5fb5374fcbf46dcfd199b24a4336"
-      },
       "new_ode_solve_performed": false,
       "source_commit_after_verification": "2e224efa042390d6aee2b6473e88b22f5d90b83f"
     }

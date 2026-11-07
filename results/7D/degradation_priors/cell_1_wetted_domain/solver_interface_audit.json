@@ -6,7 +6,6 @@
   "bound_casadi_case": {
     "job_id": "39147",
     "base_config": "configs/joule_mj1_7d_plating_scale_0p00001.json",
-    "base_config_sha256": "d279b45344067768b90e3e9798b4539a8712963039da146125a6c891e8a1f396",
     "solver_config": {
       "kind": "CasadiSolver",
       "mode": "safe",
@@ -41,8 +40,7 @@
     "simulation_built": false,
     "consistent_initial_state_solved": false,
     "integrator_created": false,
-    "numerical_solver_calls": 0,
-    "native_extension_sha256": "ad0c47adf608fa764864ecdf90ae0f50e08548e6a297735dc2c5faabc643be2e"
+    "numerical_solver_calls": 0
   },
   "differences": {
     "step_control": "Casadi safe global-window halving and postprocessed event localization differs from direct IDA adaptive stepping and native root return",
@@ -92,11 +90,5 @@
   "files_modified_by_agent": [],
   "extra_ode_or_dae_calls": 0,
   "parameter_truth_available": false,
-  "verdict_emitted": false,
-  "installed_source_sha256": {
-    "solvers/casadi_solver.py": "fde73c2c8444259edd326b6dd2c1a8dc685f720f2036eb9254e04c13bf31d04e",
-    "solvers/idaklu_solver.py": "3bd68db698f1c7f8bb0ff52ee90b1443a914afb48ae26ce7b762d70344e0201d",
-    "solvers/base_solver.py": "465139140411ff61fc9cae08ce004bd605b0308f53dd94a0d7a73efc8d2b4700",
-    "experiment/step/base_step.py": "cff63e18b8d5010b45cede778cc856f7ea68887ed97dfadc10ac5496a3d384b5"
-  }
+  "verdict_emitted": false
 }

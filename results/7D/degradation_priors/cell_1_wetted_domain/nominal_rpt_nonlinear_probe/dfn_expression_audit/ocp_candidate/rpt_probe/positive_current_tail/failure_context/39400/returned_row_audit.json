@@ -1,6 +1,5 @@
 {
   "kind": "saved_return_row_scalar_metadata_audit",
-  "source_context_sha256": "04df971a6e100b8a6216a3f582f4e9ebc1d30c0ba814fecd1f868df49b1e6b15",
   "raw_solution_flag": -3,
   "flag_semantics": "public C++ Solution.flag observed by PyBaMM post-process;no independent nativeIDASolve terminal identity captured",
   "returned_y_count": 180,

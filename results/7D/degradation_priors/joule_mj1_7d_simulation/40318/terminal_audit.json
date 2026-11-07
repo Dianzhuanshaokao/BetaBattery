@@ -2,7 +2,6 @@
   "purpose": "fixed_candidate5_corrected_full_trajectory_closeout",
   "job_id": "40318",
   "execution_commit": "3dcef98",
-  "execution_config_sha256": "6af13d88734915d7aae4ce46524e836c816196801940fa64d2f8a01adb986c01",
   "scheduler": {
     "state": "COMPLETED",
     "exit_code": "0:0",
@@ -91,53 +90,40 @@
   },
   "bound_artifacts": {
     "source_manifest.json": {
-      "sha256": "6d702e8999d2de047a285c4acb08fd71b6820da6a0d233ee37b7257141247f4d",
       "bytes": 31339
     },
     "summary.json": {
-      "sha256": "eee9ba2943715b0843838704e29f70956a76e0c23020395531ea5d6a797e996c",
       "bytes": 4483
     },
     "terminal.json": {
-      "sha256": "2a947a926ffa0df7cc286b12dd1c6c577a4cb478b130a27e139c2d76301bcfd3",
       "bytes": 266
     },
     "submission.json": {
-      "sha256": "05975ebcd792c965aefb04834173c68e74e6225dd98ea1de1579c7ae4d132ee6",
       "bytes": 6299
     },
     "candidate_05/summary.json": {
-      "sha256": "dc46aa12c309704a8903260cee1321cc86685f958822306b13af8eb86ab901f6",
       "bytes": 469066
     },
     "candidate_05/terminal.json": {
-      "sha256": "2b1682696552c63460ca60bdea9f16c9dc26811c1658aeccd19db4f894b88cb2",
       "bytes": 101
     },
     "prefix_audit.json": {
-      "sha256": "3bef066a1e920708613f77468d9895e28d9f6935e3b2f914441fd712c7b6ec4a",
       "bytes": 20272
     },
     "candidate_05_audit.json": {
-      "sha256": "734692b7492948f9424df6d6d0738e7598429f8efd53d1f384c5db76fff1dcdb",
       "bytes": 9200
     },
     "candidate_05_observation.npz": {
-      "sha256": "9fa9864024f8050bacf952522f3f429ef170fa01b0eea9fb8834a40f2e6db9d8",
       "bytes": 22024
     },
     "candidate_observations.png": {
-      "sha256": "40b464e1d531790dd96f6e4551214861b091d2e90d040f61dfa58e05c1733e09",
       "bytes": 293501
     },
     "native_ic_diagnostic_audit.json": {
-      "sha256": "396b48d420b48b3f8fcb8e3f46576ef5fd71e4f86eae3ea2b1fa60fd16b59ca1",
       "bytes": 3462
     },
     "logging_patch_audit.json": {
-      "sha256": "51a8e64e65013fc771235ede67a1eb5559492840daf378b0c624f8ee14efda8b",
       "bytes": 2145
     }
-  },
-  "plot_observation_snapshot_sha256": "acaf5dbbdb46e4d72d707acb5907f8f5c6f0c9c56d5904fcd03df55ff319fe00"
+  }
 }

@@ -2,12 +2,6 @@
   "kind": "coupled response adapter replay from SHA-bound RPT100 and M101/M102 checkpoints; solver calls replaced by recorded forward payloads",
   "ode_or_algebraic_solver_executed": false,
   "status": "completed_physical_state_valid",
-  "source_summary_sha256": "4a718dcf0680fc98bdc39c3046fe776ac53e75d6512ecd328f77808817fd6a8e",
-  "rpt100_summary_sha256": "0007915ca6cb5b40855b3237f1e09884a0833e688c148ec1ca753873cc539da2",
-  "source_sha256": {
-    "scripts/joule_mj1_7d_response.py": "63c027f1ba8eb1a1c58047cd24a5993a2430d0736dd7752cfd88b618369e6e5a",
-    "src/degradation/joule_mj1_wetted_domain_forward.py": "1ce67e5397d002e139512cd48b21e87dcc817aec3c724adca2a6a62755650be1"
-  },
   "cycles": [
     {
       "cycle_number": 101,

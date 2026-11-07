@@ -26,9 +26,7 @@
     "accounting_qualification": "CPUTime is allocated time, not measured use; zero TotalCPU/blank MaxRSS are unavailable metrics"
   },
   "execution_commit": "526560017e7579cf62f439efdfa6e403a1c58b02",
-  "approved_config_sha256": "6702708907e8548bf3c3ae0f2d3ae244078ae84afd0e240604516f9d84660cd8",
   "submission_path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_derivative_context/returned_residual_submission.json",
-  "submission_sha256": "468424b06b5a0b8f792d7bddf2fb4e91065d84ff6fdb94fad497988b4804d2e6",
   "budget_closed": true,
   "unused_budget_reusable": false,
   "counts": {
@@ -81,7 +79,6 @@
       ],
       "nnz": 152,
       "representation": "sparse",
-      "fingerprint_sha256": "a48c040acfdbb76e47fb04c0812f5c13198e73217563592373985963c834a703",
       "fingerprint_algorithm": "sha256(shape_i64_le || dense_f64_le_c_order)",
       "algebraic_bottom_rows_zero": true,
       "differential_row_count": 152,
@@ -157,34 +154,27 @@
   },
   "artifacts": {
     "returned_residuals.json": {
-      "bytes": 100328,
-      "sha256": "bb5c3d605334a49c07a5df6f00e6dc13e0bd267254f185a331d2d9498b55067d"
+      "bytes": 100328
     },
     "summary.json": {
-      "bytes": 1236,
-      "sha256": "97693bd3b571db03eb1c683af76c97701379b9bebf2c2df596f2742daa6bc379"
+      "bytes": 1236
     },
     "source_manifest.json": {
-      "bytes": 20692,
-      "sha256": "c8069ef4bce838e9cbc4d381a6ea9c158b1a4fa9c6d4169384af5ce458b7d7e4"
+      "bytes": 20692
     },
     "execution_claim.json": {
-      "bytes": 104,
-      "sha256": "4d6178be1968104e5a90da197ef3766be0c0a12b4ef6a7ed2d61c05f5bf4eea3"
+      "bytes": 104
     },
     "numerical_method_source_review.json": {
-      "bytes": 6460,
-      "sha256": "3dd8d130b6ecf182f5c634946b1c4af78fcba8c242d0d278eda174cd354dce9d"
+      "bytes": 6460
     }
   },
   "logs": {
     "slurm_logs/mj1_7d_eq_audit-39263.out": {
-      "bytes": 0,
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      "bytes": 0
     },
     "slurm_logs/mj1_7d_eq_audit-39263.err": {
-      "bytes": 0,
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      "bytes": 0
     }
   },
   "qualifications": {

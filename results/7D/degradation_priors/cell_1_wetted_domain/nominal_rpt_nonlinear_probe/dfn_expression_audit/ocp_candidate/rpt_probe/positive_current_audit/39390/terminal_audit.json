@@ -55,11 +55,6 @@
     "production_solver_switched": false,
     "rest1_or_full_rpt_completed": false
   },
-  "artifacts_sha256": {
-    "summary.json": "d7b8f09a4063fd9a296db525c56272189d0207c3dc981c2944f5cc390cceb4ea",
-    "source_manifest.json": "217979b4f96a41fb7d19602fe11bd460a5d4fa1e492971eb64fba8c7b342f8ba",
-    "README.md": "47d2953b5e249918c9bb9bfea0d27c4268b06938f20b058d65af9c1aebc2d4dc"
-  },
   "retention": {
     "git_selected": [
       "README.md",

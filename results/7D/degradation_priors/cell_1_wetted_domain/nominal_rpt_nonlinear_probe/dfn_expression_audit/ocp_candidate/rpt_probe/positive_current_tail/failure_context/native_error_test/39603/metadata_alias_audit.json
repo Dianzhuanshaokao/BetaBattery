@@ -1,7 +1,6 @@
 {
   "kind": "captured_coordinate_alias_representation_audit",
   "new_model_constructions_or_equation_evaluations": 0,
-  "source_context_sha256": "82b3c1553f0eaf59cb5f7201639b67065e15e5e756978370a0139b0601057dab",
   "state_count": 180,
   "metadata_entries": 24,
   "coverage_min": 1,
@@ -120,7 +119,6 @@
   "duplicate_names": [],
   "installed_source": {
     "path": "/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/discretisations/discretisation.py",
-    "sha256": "85e739ae75244ee74594749627689ca028cf046d579625f9b49c424a5b6260a4",
     "version": "PyBaMM26.4.3",
     "lines": "363-416",
     "fact": "ConcatenationVariable child slices plus whole parent slice are both registered."

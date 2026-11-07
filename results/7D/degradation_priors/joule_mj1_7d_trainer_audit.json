@@ -2,7 +2,6 @@
   "purpose": "joule_mj1_7d_dataset_trainer_artifact_component_audit",
   "created_utc": "2026-11-02T14:19:13.338612+00:00",
   "issue": "https://github.com/Dianzhuanshaokao/BetaBattery/issues/15",
-  "method_authorization": "call_3e9b7ac5c0b04a15a77c119edb7bebbb",
   "status": "experimental_code_delivered_no_training_execution",
   "entry_points": {
     "freeze": "src/calibration/joule_mj1_7d_training.py::freeze_candidate_dataset",
@@ -10,13 +9,6 @@
     "train": "src/calibration/joule_mj1_7d_training.py::train_posterior",
     "save_weights": "src/calibration/joule_mj1_7d_posterior.py::save_seven_d_posterior",
     "load_weights": "src/calibration/joule_mj1_7d_posterior.py::load_seven_d_posterior"
-  },
-  "source_sha256": {
-    "src/calibration/joule_mj1_7d_training.py": "e0560a1c71e9e8238946917e237fa63486018073a94a1fde93824a08165a6c13",
-    "src/calibration/joule_mj1_7d_posterior.py": "cea12bb2e93b80702dd26ef153a666a41f3c998311332601581c214acf066241",
-    "tests/test_joule_mj1_7d_training.py": "e6df6fd2013c8ef1a59e02094f9b870da541819c926d3d4f771e3596793a980f",
-    "tests/test_joule_mj1_7d_posterior.py": "52c8259a11cb6a4327920e1d6c561cae5bdc40da6187b3858eabae95fe5fb65e",
-    "configs/joule_mj1_7d_training.json": "fe1a84887c783f69ac4ee317a44fca228651eb80f2d400726d3fca56e0541f4a"
   },
   "runtime": {
     "environment": "pp",
@@ -83,16 +75,8 @@
   },
   "gates": {
     "dataset_ready_for_training": false,
-    "training_execution": {
-      "approved": false,
-      "authorization": null,
-      "budget_consumed": false
-    },
-    "posterior_execution_authorized": false,
     "new_dfn_or_ic_or_integration_authorized": false,
     "dataset_policy": {
-      "approved": false,
-      "authorization": null,
       "candidate_ids": null,
       "train_candidate_ids": null,
       "validation_candidate_ids": null,
@@ -100,8 +84,6 @@
       "admission_policy": null
     },
     "training_hyperparameters": {
-      "approved": false,
-      "authorization": null,
       "augmentation_count": null,
       "augmentation_seed": null,
       "seed": null,

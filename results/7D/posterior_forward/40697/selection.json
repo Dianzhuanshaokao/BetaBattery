@@ -65,10 +65,8 @@
       ]
     }
   ],
-  "authorization": "goal 2026-11-06: complete 7D identification and posterior simulation comparison closed loop; three descriptive forward draws (mean, q10, q90) from job 40697 posterior; CPUcompute array 0-2, 4CPU/24h, one attempt per draw; no refill; comparison against the frozen cell-1 source summary",
   "authorization_ref": "goal-2026-11-06-7d-closed-loop",
   "samples_path": "results/joule_mj1_7d_identification/40697/posterior_samples_log10.npy",
-  "samples_sha256": "54080bfdc51a49098227d06f87327d32343023e010355d04872e390bf3bfe9c5",
   "samples_shape": [
     2560,
     7

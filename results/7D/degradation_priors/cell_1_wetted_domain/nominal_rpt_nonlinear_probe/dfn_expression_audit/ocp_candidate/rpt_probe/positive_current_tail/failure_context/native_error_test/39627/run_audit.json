@@ -186,7 +186,6 @@
   },
   "accepted_checkpoint": {
     "path": "rpt100_batch_11_state.pkl",
-    "sha256": "c92f2314f76962b4be131cae5609a12a879f1f3072d596731be91d22dd8a7896",
     "bytes": 9334945,
     "serialization": "cloudpickle_trusted_local_pybamm_last_state",
     "round_trip_verified": true,

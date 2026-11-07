@@ -258,7 +258,6 @@
                 "source": {
                   "record": "https://zenodo.org/records/14995785",
                   "member": "Reproduce_Li2024/Fun_NC.py::Cal_new_con_Update",
-                  "archive_sha256": "b97ec00f7e063ecfa8eb3b3f727a764381fb89fc95415a586cf4a87b04db20cc",
                   "source_lines": "277-455",
                   "equations": {
                     "ec_volume_m3": "(LLI_SEI + LLI_SEIcr) * VmolEC",
@@ -711,18 +710,6 @@
   "positive_current_probe": {
     "candidate_model_enabled": true,
     "static_reference_job_id": "39391",
-    "static_reference_input_sha256": {
-      "reference_static_report": "b962f4cff56f52241eecb74772e0da68b0e0a944d63059067a8a5dafebb087dd",
-      "reference_static_manifest": "b99d26801d6d83c5133cce9935165841da8c480530c6eac680f848f26694707a",
-      "reference_static_terminal_audit": "388d155667858a172a7347023c47873e970b078a808ea595eadb007b66fff52d"
-    },
-    "source_sha256": {
-      "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
-      "src/degradation/joule_mj1_wetted_domain.py": "ebe81f9033079c8c003f44d3a3e5444ef1d20c1fab42acab91016e2575efab12",
-      "src/degradation/joule_mj1_wetted_domain_forward.py": "2ab1bbbcf3a71428fcf61e9800b2d395759e9e18c4425bf999e0b3344e5d4c0a",
-      "scripts/joule_mj1_7d_rpt_diagnostic.py": "1aa406eb820abcfc53c7ff3f5d855ddf6edf2b123e76dbbf704db156d35fe301",
-      "slurm/joule_mj1_7d_rpt_diagnostic.sbatch": "c9ae7a49c838635d71ef955d3a0f3c26f80aa87aa95282f31daa8e086531b9b6"
-    },
     "expected_model_state_count": {
       "baseline": 185,
       "candidate": 180

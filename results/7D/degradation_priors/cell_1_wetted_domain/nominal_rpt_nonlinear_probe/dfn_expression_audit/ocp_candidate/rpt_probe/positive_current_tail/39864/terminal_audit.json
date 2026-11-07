@@ -2,7 +2,6 @@
   "kind": "bounded_M102_to_RPT200_terminal_audit",
   "job_id": "39864",
   "execution_commit": "a8a20d2",
-  "execution_config_sha256": "40da2efb431eb8e4616ecf37196fb0989c8fb4efb1e6d0bec9b1da8912053765",
   "slurm": {
     "state": "FAILED",
     "exit_code": "1:0",
@@ -35,13 +34,6 @@
   "failure_reason": [
     "solid_displacement_does_not_match_pore_volume_change"
   ],
-  "sha256": {
-    "summary.json": "0ce067eefcdf2019538b7bbe5a489b8380adb214a034ff15e0ba3acb3042fa98",
-    "source_manifest.json": "026e544c10f0cf0d3bb35fcd3f32545605f5c6fd742ed4638520704e94453b45",
-    "execution_claim.json": "9f3026376558daeb6a184e75652a08e468d827cd45b17b2626b3c7ab2ffb76d0",
-    "run_audit.json": "8143de6c0296cd440bf8bad2b969963e9c18b1bb78bd256a27f5b9b2da1137f4",
-    "volume_ledger_audit.json": "dfb8720a7d8dc4ba987a7c2d45f635044f11784539b06262a202c91072f5c989"
-  },
   "qualification": {
     "all99_M_accepted": true,
     "RPT200_complete": false,

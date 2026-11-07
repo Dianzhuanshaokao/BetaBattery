@@ -20,10 +20,6 @@
   "budget_closed": true,
   "source": {
     "execution_commit": "f36fe87af48d7aa8034a1c5e8ec335dbece04857",
-    "execution_config_sha256": "fe125a19680f0eaa58081e5a1179c00fab27d79fa8fd252329f566155a2eac69",
-    "canonical_closed_config_sha256": "9f5a5200ec40aea689488029801ba46ce8b5575338ad7580c347a473e38ddcec",
-    "source_manifest_sha256": "5695fb2602b122b95e79c8ef9d034b5b0e6004a09288c4676775fb0468488e06",
-    "job_summary_sha256": "2ca2e1f935354a9773e90fe25bf697efd5d9bac490cc9fe9347d3410f6c49fde",
     "canonical_vs_snapshot_changed_keys": [
       "execution_approved",
       "budget_consumed",

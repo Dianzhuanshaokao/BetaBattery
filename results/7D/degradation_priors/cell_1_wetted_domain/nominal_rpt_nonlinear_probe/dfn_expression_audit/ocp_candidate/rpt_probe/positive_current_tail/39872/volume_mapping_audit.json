@@ -1,8 +1,6 @@
 {
   "kind": "same_point_volume_mapping_audit",
   "source_job_id": "39872",
-  "source_summary_sha256": "67c16b55eff76be928943976f89e99eef2ffb3b1cf303d0ad44d4b9ea239b47d",
-  "source_record_sha256": "63341edece78b5779ea538897deab6a6e4c8dfd4d48d5953d6bdca4f717f79c4",
   "native_time_interval_s": [
     0.0,
     32384.086946374686

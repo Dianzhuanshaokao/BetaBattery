@@ -1,6 +1,4 @@
 {
-  "source_sha256": "dce625cd551625cc285dd75c512936997835ea25e64895ff11dd7ffb3aad9a81",
-  "trial_sha256": "e51e6e40f2769a03924458b39473983a81285c20bacc22d1b89ba5c3d9ff7892",
   "positive_and_RC": "fixed_to_each_existing_variant",
   "optimization_performed": false,
   "labels_published": false,

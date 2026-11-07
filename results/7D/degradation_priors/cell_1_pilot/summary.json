@@ -1,7 +1,6 @@
 {
   "status": "failed",
   "purpose": "single_candidate_rpt100_to_m101_solver_feasibility_only",
-  "config_sha256": "e52eeb949e6edf667df2a59cf886f78c3fac8c5a4955d32cbafbc4d170a9073a",
   "parameter_truth_available": false,
   "verdict_emitted": false,
   "full_five_mechanism_equivalence_claimed": false,

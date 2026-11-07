@@ -3,7 +3,6 @@
   "cell_id": 1,
   "requested_start_cycle": 106,
   "requested_stop_cycle": 110,
-  "config_sha256": "d279b45344067768b90e3e9798b4539a8712963039da146125a6c891e8a1f396",
   "source_run": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_pilot/m105_compact_reload",
   "cycles": [
     {
@@ -274,7 +273,6 @@
       },
       "continuation_state": {
         "path": "m106_state.pkl",
-        "sha256": "329f7c8bfcf422d6f371b661a3babbab4e2f734dffdf46df981bdf8522055785",
         "bytes": 7940544,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state"
       }
@@ -547,7 +545,6 @@
       },
       "continuation_state": {
         "path": "m107_state.pkl",
-        "sha256": "3c059189e9bfaa300a8c9ce78f9144746a0e4c02a518d8ee7b8d795edb0fbf1d",
         "bytes": 7940544,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state"
       }
@@ -820,7 +817,6 @@
       },
       "continuation_state": {
         "path": "m108_state.pkl",
-        "sha256": "cb49bccd1ed880c73a34e3fcfe7d160feb4e0d690b6fad37abb1536de345cfd6",
         "bytes": 7940544,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state"
       }
@@ -1093,7 +1089,6 @@
       },
       "continuation_state": {
         "path": "m109_state.pkl",
-        "sha256": "2ed4de1ed3f78a3cd42ed200619afcb67bddf3239e1e7e81941b99c0a4d66f12",
         "bytes": 7940544,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state"
       }
@@ -1366,7 +1361,6 @@
       },
       "continuation_state": {
         "path": "m110_state.pkl",
-        "sha256": "4e5162a90137e6ca593a27ac6b45cc842ef96b1743a5ffd3d05b8a743e6f7246",
         "bytes": 7940544,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state"
       }
@@ -1376,8 +1370,6 @@
   "rpt_diagnostic_run_inside_block": false,
   "parameter_truth_available": false,
   "verdict_emitted": false,
-  "source_summary_sha256": "2a2bc70d0e9ce93a511065e1109a16a9a689fe76a7107f1ad5a2f848a98c688b",
-  "source_state_sha256": "eb9a586fb40d55d7fb5edb662ca96cbbcea843e7eacfc3ab97dfdeea577cd4d9",
   "source_completed_cycle": 105,
   "source_state_serialization": "cloudpickle_trusted_local_pybamm_last_state",
   "initial_state_handoff": {
@@ -1388,7 +1380,6 @@
   },
   "input": {
     "draw_index": 942,
-    "posterior_sha256": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
     "seven_d_log10": [
       -18.008423,
       -4.282255,
@@ -1397,8 +1388,6 @@
       -17.525828,
       -8.546775,
       -24.276558
-    ],
-    "measured_capacity_source_sha256": "65db30d4fab145872052665a574b4a18b67b1ce56dd1f3c4cb3393facb109bfb"
-  },
-  "trajectories_sha256": "78fd0be41815b738c807deed04c12dd1769835b468ddb79a1c9eee8d74e6bf31"
+    ]
+  }
 }

@@ -1,10 +1,7 @@
 {
   "cell_id": 78,
-  "source_sha256": "dce625cd551625cc285dd75c512936997835ea25e64895ff11dd7ffb3aad9a81",
-  "rc_report_sha256": "eaadf1dea32d9da42e78a2f19bdfca1ab3e6e8c24e5e1479328ec06b87c5b1e1",
   "negative_ocp": "unchanged_local",
   "positive_ocp": "official_Fig2b_PCHIP",
-  "local_ocp_code_sha256": "4050711abdc0eb02070724551bfe65c72e0468b01c6e60bd84386a21ece49e4e",
   "assumptions": [
     "source_delithiation_branch_used_as_diagnostic_comparison_on_discharge",
     "same_frozen_RC_parameters_as_previous_trial",
@@ -25,9 +22,7 @@
         "duplicate_groups": 296,
         "max_duplicate_voltage_spread_v": 0.006487000000000354,
         "interpolation": "PCHIP_no_extrapolation",
-        "archive_sha256": "f76d875f2ff4afa6aa67b868f5764bd143683125961bf48d7989dc5d7c9a23ab",
         "member": "Fig2/Fig2b_Data1.txt",
-        "member_sha256": "ea659c08192d0984e8ad087622e9dbf8fe76bd18f5fa33e513801ddda740378f",
         "direction": "positive_delithiation",
         "scope": "diagnostic_trial_only",
         "publication_authorized": false
@@ -1950,9 +1945,7 @@
         "duplicate_groups": 296,
         "max_duplicate_voltage_spread_v": 0.006487000000000354,
         "interpolation": "PCHIP_no_extrapolation",
-        "archive_sha256": "f76d875f2ff4afa6aa67b868f5764bd143683125961bf48d7989dc5d7c9a23ab",
         "member": "Fig2/Fig2b_Data1.txt",
-        "member_sha256": "ea659c08192d0984e8ad087622e9dbf8fe76bd18f5fa33e513801ddda740378f",
         "direction": "positive_delithiation",
         "scope": "diagnostic_trial_only",
         "publication_authorized": false

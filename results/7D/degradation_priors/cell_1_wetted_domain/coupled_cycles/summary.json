@@ -421,7 +421,6 @@
             "source": {
               "record": "https://zenodo.org/records/14995785",
               "member": "Reproduce_Li2024/Fun_NC.py::Cal_new_con_Update",
-              "archive_sha256": "b97ec00f7e063ecfa8eb3b3f727a764381fb89fc95415a586cf4a87b04db20cc",
               "source_lines": "277-455",
               "equations": {
                 "ec_volume_m3": "(LLI_SEI + LLI_SEIcr) * VmolEC",
@@ -621,7 +620,6 @@
         "source": {
           "record": "https://zenodo.org/records/14995785",
           "member": "Reproduce_Li2024/Fun_NC.py::Cal_new_con_Update",
-          "archive_sha256": "b97ec00f7e063ecfa8eb3b3f727a764381fb89fc95415a586cf4a87b04db20cc",
           "source_lines": "277-455",
           "equations": {
             "ec_volume_m3": "(LLI_SEI + LLI_SEIcr) * VmolEC",
@@ -724,11 +722,6 @@
     "target_mixed_liquid_lithium_mol": 0.004994568000000016
   },
   "input": {
-    "contract_sha256": "b24b3e30bba3bb2e17b7886fd345c9efccba0f70d2bb8cab74cbdebde4982ee2",
-    "base_config_sha256": "d279b45344067768b90e3e9798b4539a8712963039da146125a6c891e8a1f396",
-    "source_rpt100_summary_sha256": "0007915ca6cb5b40855b3237f1e09884a0833e688c148ec1ca753873cc539da2",
-    "source_state_sha256": "5c212173fa1f4388c295d7eb02e705399409fecbe0a254e3b9abc539d06566c2",
-    "posterior_sha256": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
     "draw_index": 942,
     "seven_d_log10": [
       -18.008423,
@@ -753,6 +746,5 @@
         "r_p": 10
       }
     }
-  },
-  "trajectories_sha256": "95c67282af72a73fc5f36743074d0022f6e5f1daacdd89320bc775c0a486dcb0"
+  }
 }

@@ -1,19 +1,9 @@
 {
   "kind": "conditional_7d_network_interface_development_audit",
-  "method_authorization": "call_3a5a5d3d8f3e44d18965aef45cb274fe items 0 and 1",
   "contract_path": "configs/joule_mj1_7d_training.json",
-  "contract_sha256": "8cf8551e8a63ffb49ce995e7f5c7bdee601af37c1f0a9bdd0ddcb6fa2ad4f8a1",
   "scope": "Fixed base-Cholesky whitening, registered 488D-to-7D SNPE-C/NSF builder and single-scenario posterior wrapper; development and CPU-forward checks, no trained inference artifact.",
-  "source_code_sha256": {
-    "src/calibration/joule_mj1_7d_training.py": "b73da1959688d833c0bee459f80ddf5f17fce0f0adb4afc272d9fb039cf03389",
-    "src/calibration/joule_mj1_7d_posterior.py": "b6272b7118aff86453d32558a6a1bf9f9881831ca9fc82c3c33127239b344193",
-    "src/calibration/sbi_0p1c_posterior.py": "a422764462ff9937d4d4a6e03d0d85afb997f6124975d86a1d55beb7f157c434",
-    "tests/test_joule_mj1_7d_training.py": "5d47f565094204d03ee7ba4dd41a8007d244613e5ea1c4bad75a4d9d8938d7a2",
-    "tests/test_joule_mj1_7d_posterior.py": "1ece67766eebadf7fd32355971d4931431dc33372a5e830c70acd85a1e3b363a"
-  },
   "previous_working_error_preparation": {
     "path": "results/degradation_priors/joule_mj1_7d_working_error_audit.json",
-    "sha256": "d2d0ced34dd67d3ef6a904eeef3e29628d32b47fd96cd61865301a722fdf760a",
     "source_commit": "c6c22a4",
     "qualification": "Frozen earlier covariance/sampler preparation. Its source/config hashes identify that Git snapshot, not the current expanded interface source."
   },
@@ -112,8 +102,6 @@
       "posterior_samples": 0,
       "dfn_ic_integration": 0
     },
-    "cpu_probe_contract_sha256": "becb0b89a585be7330af74a853e516299e1219d0a5638f7376c4a4a809f44d15",
-    "cpu_probe_training_source_sha256": "b73da1959688d833c0bee459f80ddf5f17fce0f0adb4afc272d9fb039cf03389",
     "release_contract_change_after_cpu_probe": "network_recipe.implemented changed false to true after successful probe; initial authorization wording clarified as historical. Operative recipe, working error and execution gates unchanged.",
     "synthetic_whitening_recovery": {
       "input_shape": [
@@ -163,7 +151,6 @@
     "hidden_state_uncertainty_propagated": false,
     "dataset_ready_for_training": false,
     "training_authorized": false,
-    "posterior_execution_authorized": false,
     "optimizer_updates": 0,
     "new_dfn_ic_integration": 0,
     "real_posterior_samples": 0,

@@ -2,12 +2,6 @@
   "kind": "saved_39632_reservoir_transfer_arithmetic_audit",
   "source_job_id": "39632",
   "source_execution_commit": "d73a5fe",
-  "source_summary_sha256": "40d2df82113dc68f61191da57b70146871fd0fec33b3bed1dd72347c29e6412a",
-  "source_run_audit_sha256": "4ef55a0331f5a27800d03f284dc0a4b7df33b6add7efaeb897b3181d84745e3e",
-  "source_as_run_sha256": {
-    "src/degradation/joule_mj1_dryout.py": "fb1c73a200497ea0ff5bd985470ee5fcef2987db36fc8898dce025fb167aae06",
-    "src/degradation/joule_mj1_dryout_bridge.py": "545d4d5ac3bd64a1cc90ad512731184184c8a8cb4ec76082fe60e81051dcb581"
-  },
   "saved_point": {
     "reservoir_volume_before_m3": 1.2023497634578971e-11,
     "volume_added_m3": 1.2023497634578971e-11,
@@ -56,10 +50,6 @@
     "training": 0,
     "RPT_library_and_CLI_regressions_passed": 60,
     "total_current_checks_passed": 97
-  },
-  "corrected_source_sha256": {
-    "src/degradation/joule_mj1_dryout.py": "c1c81ed91dec24698378d1cc883a9b9d63f66ae0e4ecefc953f55e7d8bd5ae80",
-    "src/degradation/joule_mj1_dryout_bridge.py": "1e843d850729d6bd7096b81c3318537dc451d9fde4e3d8252c5a9532d7260ecb"
   },
   "corrected_source_commit": "65860e9"
 }

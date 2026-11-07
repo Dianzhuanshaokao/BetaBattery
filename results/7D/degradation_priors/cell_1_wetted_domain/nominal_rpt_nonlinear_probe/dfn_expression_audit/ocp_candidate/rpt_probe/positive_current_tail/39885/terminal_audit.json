@@ -18,9 +18,7 @@
   },
   "restarts": 0,
   "execution_commit": "74c406d",
-  "execution_config_sha256": "61f39241c16010a2ee9f8ec992bbfe6f2720d87f42da8a0e6318f8a3fce91e75",
   "execution_git_blob_sources_matched": 7,
-  "report_sha256": "65f4d5e1773a5227155c8440a9054fb05b4ef054e24f815c9fc18b5cc1869c84",
   "factory_attempts": 2,
   "completed_models": 2,
   "operations": {

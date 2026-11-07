@@ -2,7 +2,6 @@
   "scope": "selected_interstitial_SEI_and_dryout_model_boundary",
   "source_archive": {
     "url": "https://zenodo.org/records/14995785",
-    "sha256": "b97ec00f7e063ecfa8eb3b3f727a764381fb89fc95415a586cf4a87b04db20cc",
     "verified_by": "downloaded_to_memory_and_SHA_checked",
     "notebook_member": "Reproduce_Li2024/Get_Input_files.ipynb",
     "code_line_1based_after_concatenating_code_cells": [
@@ -19,7 +18,6 @@
     "package": "pybamm",
     "version": "26.4.3",
     "package_relative_path": "models/submodels/interface/sei/sei_growth.py",
-    "sha256": "b85a1ae62c6e024737ead714d3f0fb8134a8a7796a6fbe2fde6b75cd50e376f3",
     "interstitial_branch_lines": [
       179,
       183

@@ -124,8 +124,6 @@
   ],
   "input_sha_check_count": 8,
   "installed_backend_hash_and_versions_match": true,
-  "summary_sha256": "8ca60ae45163c38b21ea5ad72f49f423bf186df8e19cca10dcf2f50b8e265532",
-  "trajectory_sha256": "cf10ddc537bc21f7187aa206c8e03e9a70db8001b0acafe86dbd4215073b44bd",
   "actual_attempts": {
     "fixed_candidates": 1,
     "rpt_discharge": 1,
@@ -157,8 +155,6 @@
     "forward_failure_message": "NamedForwardEventError: ageing_cycle incomplete: 2/6 steps; events not reached=['CC2', 'CV2', 'discharge_CC', 'discharge_CV']",
     "forward_failure_traceback": "Traceback (most recent call last):\n  File \"/home/zxsun/BetaBattery/src/degradation/joule_mj1_7d_forward.py\", line 567, in _run\n    raise failure\ndegradation.joule_mj1_7d_forward.NamedForwardEventError: ageing_cycle incomplete: 2/6 steps; events not reached=['CC2', 'CV2', 'discharge_CC', 'discharge_CV']\n",
     "upstream_solver_error_from_stderr": "2026-10-21 18:25:17.729 - [ERROR] callbacks.on_experiment_error(235): Simulation error: Maximum number of decreased steps occurred at t=6236.429744118415 (final SolverError: 'Error in Function::call for 'F' [IdasInterface] at .../casadi/core/function.cpp:1466:\nError in Function::call for 'F' [IdasInterface] at .../casadi/core/function.cpp:362:\n.../casadi/interfaces/sundials/idas_interface.cpp:599: IDACalcIC returned \"IDA_LINESEARCH_FAIL\". Consult IDAS documentation.'). For a full solution try reducing dt_max (currently, dt_max=9.375) and/or reducing the size of the time steps or period of the experiment. Set `return_solution_if_failed_early=True` to return the solution object up to the point where failure occured.\n",
-    "stdout_sha256": "b712bd96ce01b571702fbbf895c698f683306bf1d5cccffb115fe064ef0b71d3",
-    "stderr_sha256": "28a93bc51b7a18f247064d8697a35288a535644e057727004c8b866c1c27156b",
     "native_failure_checkpoint_created": false,
     "state_after_failure_qualified_for_continuation": false,
     "physical_cause_established": false
@@ -183,7 +179,6 @@
       {
         "cycle": 101,
         "path": "base_m101_state.pkl",
-        "sha256": "f80dded34c1daf640f42ccb8798d96a245b1a733b1afa2d494f9b53b15cad8af",
         "bytes": 7993208,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -192,7 +187,6 @@
       {
         "cycle": 102,
         "path": "base_m102_state.pkl",
-        "sha256": "a37d5b607e50832d719be6c12e4df26e6510450c5bd9985c6ae95ad355b4c628",
         "bytes": 7993433,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -201,7 +195,6 @@
       {
         "cycle": 103,
         "path": "base_m103_state.pkl",
-        "sha256": "5b0a6a352215493c22a6c67ace23692e39c17856d01e3391208c619b731b4b51",
         "bytes": 7993433,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -210,7 +203,6 @@
       {
         "cycle": 104,
         "path": "base_m104_state.pkl",
-        "sha256": "95472751ff74bf8df0f515935080719650f4ae8c1249185df4fdd2358f33dde1",
         "bytes": 7993433,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -219,7 +211,6 @@
       {
         "cycle": 105,
         "path": "base_m105_state.pkl",
-        "sha256": "1b5ee2b7ec30a46f232b8cd3d1df3d309dc984fe90c8f9a1882916dece45758f",
         "bytes": 7993433,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -228,7 +219,6 @@
       {
         "cycle": 106,
         "path": "base_m106_state.pkl",
-        "sha256": "913fd9a8950e1729e05b1b8d939f6a3bbc5e2a8073fc3c9b68b0d6f6e2e1cdfb",
         "bytes": 7993432,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -237,7 +227,6 @@
       {
         "cycle": 107,
         "path": "base_m107_state.pkl",
-        "sha256": "b6626842f1144a7c9eab19dd61f1d862f16a29afa67679ca3c2081ddfa19ff2d",
         "bytes": 7993432,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -246,7 +235,6 @@
       {
         "cycle": 108,
         "path": "base_m108_state.pkl",
-        "sha256": "63e6304a168ab587715f819efa2b796e8a3ca21f5c445eccadc981562b9df4e1",
         "bytes": 7993433,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -255,7 +243,6 @@
       {
         "cycle": 109,
         "path": "base_m109_state.pkl",
-        "sha256": "767587c5e23fa9d42fd1e814977893eafb287d22101a56141c86e47176ae834b",
         "bytes": 7993433,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -264,7 +251,6 @@
       {
         "cycle": 110,
         "path": "base_m110_state.pkl",
-        "sha256": "48d36cacbbf971bde2b1c698d4bbb1e8c3ff6e7e16bc42b0b2f0ba6690fed60b",
         "bytes": 7993433,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -273,7 +259,6 @@
       {
         "cycle": 111,
         "path": "base_m111_state.pkl",
-        "sha256": "08d20f445d2e2495239c8eaf76c46f377a12bdeafbf5cf60e00073125d16caeb",
         "bytes": 7993433,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -282,7 +267,6 @@
       {
         "cycle": 112,
         "path": "base_m112_state.pkl",
-        "sha256": "5240e479fca72a85118ae6bc16b76f485cceb2cf888f85079dda8586044c2e5b",
         "bytes": 7993433,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -291,7 +275,6 @@
       {
         "cycle": 113,
         "path": "base_m113_state.pkl",
-        "sha256": "9868cfa507e84d5efaf218ebe790fcd12180e9fcb4488db636fc7768323c5a1b",
         "bytes": 7993433,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -300,7 +283,6 @@
       {
         "cycle": 114,
         "path": "base_m114_state.pkl",
-        "sha256": "aa220e127b9a70318826ffb5161f729efe4c5cccae84829b8eedc0a5e12cedff",
         "bytes": 7993433,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -309,7 +291,6 @@
       {
         "cycle": 115,
         "path": "base_m115_state.pkl",
-        "sha256": "e8be985c930d3a1416e36e0b55560deba00f83884a3a48216ba2745250b31bad",
         "bytes": 7993433,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -318,7 +299,6 @@
       {
         "cycle": 116,
         "path": "base_m116_state.pkl",
-        "sha256": "87dfde3b7f86a612b5e18c9fd1924249287ca57f0ba4cd8c8f8e9f37586a4d82",
         "bytes": 7993433,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -327,7 +307,6 @@
       {
         "cycle": 117,
         "path": "base_m117_state.pkl",
-        "sha256": "334457e8a715d4aebb70a683ee075a83207c7f8e535448c96dda89070a620d97",
         "bytes": 7993433,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -336,7 +315,6 @@
       {
         "cycle": 118,
         "path": "base_m118_state.pkl",
-        "sha256": "ca736a96fc147561ab057570aa045cec1890015a27305734380d6a5921a43dd7",
         "bytes": 7993433,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -345,7 +323,6 @@
       {
         "cycle": 119,
         "path": "base_m119_state.pkl",
-        "sha256": "de0c71c45d5364bb1a19ea3f79690cc9b43e98d2cded521cf6b16dedf7907af1",
         "bytes": 7993432,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -354,7 +331,6 @@
       {
         "cycle": 120,
         "path": "base_m120_state.pkl",
-        "sha256": "865f596ee3bc4f6b00f5d1e14daf28429e311bb52b8cc8f037b8114a9faa347b",
         "bytes": 7993433,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -363,7 +339,6 @@
       {
         "cycle": 121,
         "path": "base_m121_state.pkl",
-        "sha256": "3c9c299b1631459375f66d6ed7f1aa237d6ca7c60a3dc4f0ed76fa3a4ac854c1",
         "bytes": 7993432,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -372,7 +347,6 @@
       {
         "cycle": 122,
         "path": "base_m122_state.pkl",
-        "sha256": "6e6f990394f4f31cad11d6b7f8f4c57fd9fa01eba4c38eaa67181f03b3e79ccc",
         "bytes": 7993433,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -381,7 +355,6 @@
       {
         "cycle": 123,
         "path": "base_m123_state.pkl",
-        "sha256": "ef2253405652b9de75ac2fb38f397617c72575ea9638891614446f4fdb8cfad6",
         "bytes": 7993432,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -390,7 +363,6 @@
       {
         "cycle": 124,
         "path": "base_m124_state.pkl",
-        "sha256": "90aefbf4cbdb09a04fbe2dd2090606252683d9088d1dc5a30017d6b6c91dcd8a",
         "bytes": 7993433,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -399,7 +371,6 @@
       {
         "cycle": 125,
         "path": "base_m125_state.pkl",
-        "sha256": "75cdfdacbd51cbc26b33dfa104b87cfd52068c1daeb7fa9ac728b8b8060de0c9",
         "bytes": 7993433,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -408,7 +379,6 @@
       {
         "cycle": 126,
         "path": "base_m126_state.pkl",
-        "sha256": "8c0636f3040844a7ca152789145bb97467cede309ad18b86fccd6a3e41c30a63",
         "bytes": 7993433,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -417,7 +387,6 @@
       {
         "cycle": 127,
         "path": "base_m127_state.pkl",
-        "sha256": "2d97967ea98d11bdb07a367eb60b7ba399a558f932a8f8370e8e1b980b745bbf",
         "bytes": 7993433,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -426,7 +395,6 @@
       {
         "cycle": 128,
         "path": "base_m128_state.pkl",
-        "sha256": "8444e7e540c73477a4b8c4a425b1dff2a2acec063514023fb3a7b9afafbd96a5",
         "bytes": 7993432,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -435,7 +403,6 @@
       {
         "cycle": 129,
         "path": "base_m129_state.pkl",
-        "sha256": "66c7d0aab043f002d98beb236b414e175337f9fb1824f1f2b362629eaa0ba5a1",
         "bytes": 7993433,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -444,7 +411,6 @@
       {
         "cycle": 130,
         "path": "base_m130_state.pkl",
-        "sha256": "afbfc31ce94763364b2a99eb7288e1420e2fedc7311cf6975922ae417306394a",
         "bytes": 7993431,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -453,7 +419,6 @@
       {
         "cycle": 131,
         "path": "base_m131_state.pkl",
-        "sha256": "0f1496f6df56b62360c198a0393ca736a1519d1d0abf15d6fe1cc83b43a8f236",
         "bytes": 7993433,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -462,7 +427,6 @@
       {
         "cycle": 132,
         "path": "base_m132_state.pkl",
-        "sha256": "d9879ee8891989b95c9c864e89ad0d36b7fc669658f9772aff8fdba44c4b1b8f",
         "bytes": 7993433,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -471,7 +435,6 @@
       {
         "cycle": 133,
         "path": "base_m133_state.pkl",
-        "sha256": "e6fa26cd409461e85491d94ad38ef7924c23a0fb10e36788da05478dfda405bd",
         "bytes": 7993433,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -480,7 +443,6 @@
       {
         "cycle": 134,
         "path": "base_m134_state.pkl",
-        "sha256": "5f65522c4cd356a7d636876500991f8b92943708ef7bcf0f68d2c872ea719b55",
         "bytes": 7993433,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -489,7 +451,6 @@
       {
         "cycle": 135,
         "path": "base_m135_state.pkl",
-        "sha256": "c029ad7fab13956ac9a63b845246282de98bc3d81ebc1c56471644f7d829bd5c",
         "bytes": 7993433,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -498,7 +459,6 @@
       {
         "cycle": 136,
         "path": "base_m136_state.pkl",
-        "sha256": "4e5ea994115cc36a607c125836872f28a2e811283d6b315b10ac26f815159a6e",
         "bytes": 7993433,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -507,7 +467,6 @@
       {
         "cycle": 137,
         "path": "base_m137_state.pkl",
-        "sha256": "88ecd467a35eab51e95dee0793d25fd28835060d55640294ce418986caef0658",
         "bytes": 7993433,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -516,7 +475,6 @@
       {
         "cycle": 138,
         "path": "base_m138_state.pkl",
-        "sha256": "fd3a1f2efa360da6af6b61e39f66c5851319c8cb027b42c56f687ae31be01181",
         "bytes": 7993433,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -525,7 +483,6 @@
       {
         "cycle": 139,
         "path": "base_m139_state.pkl",
-        "sha256": "3ee7f25a720d2b650abbd1dddb43cae7649c9945dd723a34e7a8c16878e2c955",
         "bytes": 7993433,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -534,7 +491,6 @@
       {
         "cycle": 140,
         "path": "base_m140_state.pkl",
-        "sha256": "496ecba077cbca337b79a61e2218b9c4ba7d4616b582a14f3b6a6d42f2d5d250",
         "bytes": 7993433,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -543,7 +499,6 @@
       {
         "cycle": 141,
         "path": "base_m141_state.pkl",
-        "sha256": "6c9f123399a00ff4e3c23cb246c48c3c664a130ce09d4ce5b217ceb2cdddc5b0",
         "bytes": 7993433,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -552,7 +507,6 @@
       {
         "cycle": 142,
         "path": "base_m142_state.pkl",
-        "sha256": "f42ae2301d5809469f4aaae9020bc1bab4abbde2a7afe1776ff87f4898d7f4ab",
         "bytes": 7993433,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -561,7 +515,6 @@
       {
         "cycle": 143,
         "path": "base_m143_state.pkl",
-        "sha256": "4d8d01e93087a4d863ee5bf5b103c722161455fdccd3ea051088ff451164aad7",
         "bytes": 7993433,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -570,7 +523,6 @@
       {
         "cycle": 144,
         "path": "base_m144_state.pkl",
-        "sha256": "2546cd77426833d665b6a7e25509c8bf5201d3dc59f26ee9b757d58974e6e06f",
         "bytes": 7993433,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -579,7 +531,6 @@
       {
         "cycle": 145,
         "path": "base_m145_state.pkl",
-        "sha256": "b685b69084b30842c1a871e9b9fdd2f1e92dbf642b32f5bfe14c039790ec75ab",
         "bytes": 7993433,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -588,7 +539,6 @@
       {
         "cycle": 146,
         "path": "base_m146_state.pkl",
-        "sha256": "4330f988795219d1019b15c4cff2f47d5328d6fef988f35a60c4ddbd97221ddd",
         "bytes": 7993433,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -597,7 +547,6 @@
       {
         "cycle": 147,
         "path": "base_m147_state.pkl",
-        "sha256": "09247bc2d70858dd5214a58f89923ea9e422ce65ed21f8095a9ac79537addf6b",
         "bytes": 7993433,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -606,7 +555,6 @@
       {
         "cycle": 148,
         "path": "base_m148_state.pkl",
-        "sha256": "8434ca738043911e9ffec9ab78731a313c37f41a33f6311dfd4a3e26b4a41c9c",
         "bytes": 7993433,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -615,7 +563,6 @@
       {
         "cycle": 149,
         "path": "base_m149_state.pkl",
-        "sha256": "c83855b267990547327c04da03ce5b36c008b888c4ea8396c5664ef401226bca",
         "bytes": 7993433,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -624,7 +571,6 @@
       {
         "cycle": 150,
         "path": "base_m150_state.pkl",
-        "sha256": "85b8994d0fbbc10795e56c666c1e6af9c5aaf3d71f3af0b52d319e4861c5e99c",
         "bytes": 7993433,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -633,7 +579,6 @@
       {
         "cycle": 151,
         "path": "base_m151_state.pkl",
-        "sha256": "a184290174ef9dea1fb0c316e2fc53444554bbc823013b4de7be993f397f9ba3",
         "bytes": 8249964,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -666,14 +611,12 @@
   ],
   "post_run_execution_contract": {
     "path": "configs/joule_mj1_7d_bounded_trajectory.json",
-    "sha256": "1fb7312ac437fd5b1d27f256e9f0798ac4844112e36910a8c4c7ba5edcddcb15",
     "approval_closed": true,
     "scope": "Only execution_approved and budget_consumed changed;executed approved contract remains at source_commit."
   },
   "audit_warning_observed": "SciPy interpolation RuntimeWarning invalid value encountered in divide during independent final native-state cache read;state vector remained finite and elementwise unchanged. No ODE/DAE run.",
   "accepted_prefix_reporting_replay": {
     "implementation_path": "scripts/joule_mj1_7d_response.py",
-    "implementation_sha256": "27a35d6e2c3fdbf73e077b7b0a1ab11154603ffd89bff6e289e2e24e9e95ee6f",
     "source_summary_unchanged": true,
     "actual_candidate_status_preserved": "cycle_solver_failed",
     "accepted_capacity_prediction_count": 51,

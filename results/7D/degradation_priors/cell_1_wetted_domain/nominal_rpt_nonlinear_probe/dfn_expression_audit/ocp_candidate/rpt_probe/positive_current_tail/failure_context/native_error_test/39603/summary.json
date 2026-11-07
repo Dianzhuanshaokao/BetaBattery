@@ -34,8 +34,6 @@
     "corrected_trial_time_s": 2929.809829525303,
     "positive_current_candidate": true,
     "parameter_draw_index": 942,
-    "posterior_sha256": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
-    "observation_sha256": "9b3e7e04f8c5a8843bb9776dddf39086d15cc7fa8a0f9b65b8fcef033327eb1a",
     "var_pts": {
       "x_n": 5,
       "x_s": 3,

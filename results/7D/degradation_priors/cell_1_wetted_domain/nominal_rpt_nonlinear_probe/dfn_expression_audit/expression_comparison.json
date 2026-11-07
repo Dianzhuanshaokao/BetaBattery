@@ -1142,7 +1142,6 @@
   "precision_comparison": {
     "available": true,
     "source_path": "configs/cell_specs/lg_mj1_spec.py",
-    "source_sha256": "4050711abdc0eb02070724551bfe65c72e0468b01c6e60bd84386a21ece49e4e",
     "nodes": [
       {
         "node_index": 0,
@@ -1297,6 +1296,5 @@
     ]
   },
   "casadi_function_evaluation_count": 1,
-  "source_job_id": "39150",
-  "failure_context_sha256": "d78b5aad4f6fe4f47ba9929a7f3cc8c9ab68619da990cd9d76dc0cdc7234a6ae"
+  "source_job_id": "39150"
 }

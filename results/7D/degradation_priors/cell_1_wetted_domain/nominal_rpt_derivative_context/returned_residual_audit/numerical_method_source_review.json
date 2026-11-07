@@ -51,17 +51,14 @@
     "primary_sources": [
       {
         "url": "https://github.com/pybamm-team/pybammsolvers/blob/6134cd973b06498bd54d0399cb41fa84f9d493c9/src/pybammsolvers/idaklu.cpp",
-        "sha256": "a3cf4469803d782d78f938088887a987327bcd4dc21f899f5fd1e01236701a7f",
         "role": "public binding"
       },
       {
         "url": "https://github.com/pybamm-team/pybammsolvers/blob/6134cd973b06498bd54d0399cb41fa84f9d493c9/src/pybammsolvers/idaklu_source/IDAKLUSolverOpenMP.inl",
-        "sha256": "dcb881bac3ee99b29662fd2f1c67e7c80ab5706e83dcfb9994bed9f0f8844d94",
         "role": "negative return/output storage/stats"
       },
       {
         "url": "https://github.com/pybamm-team/pybammsolvers/blob/6134cd973b06498bd54d0399cb41fa84f9d493c9/src/pybammsolvers/idaklu_source/SolverLog.hpp",
-        "sha256": "9d9047ec32cbd49223df5919e5fda4717cb5b82f7f69c64027f49e6490c9cdb6",
         "role": "logger callable takes formatted timing/call-count strings only"
       },
       {
@@ -88,7 +85,6 @@
   },
   "same_real_ocp_expression_candidate": {
     "source_path": "configs/cell_specs/lg_mj1_spec.py",
-    "source_sha256": "4050711abdc0eb02070724551bfe65c72e0468b01c6e60bd84386a21ece49e4e",
     "fixed_coefficients_changed": false,
     "active_model_modified": false,
     "real_identities": [

@@ -6,22 +6,18 @@
   "scope_and_status": {
     "candidate_summary": {
       "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_00/summary.json",
-      "sha256": "a8775029984fa45f7731b410eb6de4fa41d5e348bb76bed9b8d0a92826ae28a4",
       "bytes": 469034,
       "status": "completed",
       "full_cell_1_trajectory_complete": true
     },
     "candidate_terminal": {
       "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_00/terminal.json",
-      "sha256": "d1b4602c769315fa3e000bd6018741f533d79abe1eb84a874a812d8fae891961",
       "status": "completed",
       "terminal": true,
       "accepted_record_count": 572
     },
     "candidate_claim": {
-      "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_00/.claim.json",
-      "sha256": "2d8c4f87b7a60b2acf5d82adfe274ee153963c67b93bf1b44dd123687fd9c0cd",
-      "contract_sha256": "fe125a19680f0eaa58081e5a1179c00fab27d79fa8fd252329f566155a2eac69"
+      "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_00/.claim.json"
     },
     "whole_job": {
       "status": "RUNNING; candidate_1 has started",
@@ -44,14 +40,10 @@
   "source_and_candidate_identity": {
     "source_manifest": {
       "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/source_manifest.json",
-      "sha256": "5695fb2602b122b95e79c8ef9d034b5b0e6004a09288c4676775fb0468488e06",
       "config_path": "configs/joule_mj1_7d_simulation.json",
-      "config_sha256": "fe125a19680f0eaa58081e5a1179c00fab27d79fa8fd252329f566155a2eac69",
       "contract_snapshot_matches_current_config": true
     },
     "source_execution_commit_reused_from_prefix_audit": "f36fe87af48d7aa8034a1c5e8ec335dbece04857",
-    "source_code_sha256_entries": 28,
-    "source_code_sha256_verification": "All 28 entries were already verified against the source commit and are reused from the immutable prefix audit; no Git operation was run in this audit.",
     "contract_and_claim_checks": {
       "claim_summary_manifest_contract_sha": true,
       "config_byte_sha_matches_manifest": true,
@@ -83,11 +75,7 @@
       "cell_id": 1,
       "rpt_cycle": 100,
       "draw_index": 942,
-      "base_pilot_config": "configs/joule_mj1_7d_plating_scale_0p00001.json",
-      "base_pilot_config_sha256": "d279b45344067768b90e3e9798b4539a8712963039da146125a6c891e8a1f396",
-      "posterior_draws_sha256": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
-      "observation_qv_sha256": "9b3e7e04f8c5a8843bb9776dddf39086d15cc7fa8a0f9b65b8fcef033327eb1a",
-      "registered_7d_prior_sha256": "f18fd74d564aa27d0e9d28c75cbc87596f7792564404983d81d8bd2193356d6d"
+      "base_pilot_config": "configs/joule_mj1_7d_plating_scale_0p00001.json"
     },
     "run_resources": {
       "partition": "CPUcompute",
@@ -162,7 +150,6 @@
   },
   "prefix_reuse": {
     "report_path": "results/degradation_priors/joule_mj1_7d_simulation/40196/prefix_audit.json",
-    "report_sha256": "dea6ca9d930fe734e6032b71aef43d1eedef9ea9b3dc74314bf43c452217a387",
     "reused_scope": {
       "wrappers": 148,
       "state_files": 148,
@@ -193,13 +180,11 @@
     "state_files": {
       "count": 424,
       "declared_bytes_match": 424,
-      "declared_sha256_match": 424,
       "pickle_deserialized": false
     },
     "trajectory_npz_files": {
       "count": 424,
       "declared_bytes_match": 424,
-      "declared_sha256_match": 424,
       "opened_with_allow_pickle_false": true,
       "arrays": 11340,
       "numeric_values": 4777025,
@@ -210,7 +195,7 @@
       "invalid_or_nonincreasing_time_axes": 0,
       "series_count_mismatches": 0,
       "time_axis_vs_named_step_mismatches": 0,
-      "minimum_positive_time_delta_s": 3.313016350148246e-8
+      "minimum_positive_time_delta_s": 3.313016350148246e-08
     },
     "named_steps": {
       "m_cycles": 300,
@@ -261,7 +246,7 @@
     }
   },
   "physical_gates": {
-    "amount_tolerance_mol": 2e-9,
+    "amount_tolerance_mol": 2e-09,
     "volume_tolerance_m3": 1e-11,
     "prefix_gate_failures_reused": 0,
     "new_424_gate_failures": {
@@ -302,7 +287,7 @@
     "numeric_values": 6381850,
     "time_axes": 3050,
     "strictly_increasing_time_axes": 3050,
-    "minimum_positive_time_delta_s": 3.336811885954562e-9,
+    "minimum_positive_time_delta_s": 3.336811885954562e-09,
     "boundary_updates_accepted": 572,
     "state_valid_records": 572,
     "source_matched": false,

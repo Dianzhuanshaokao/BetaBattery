@@ -2,7 +2,6 @@
   "kind": "fixed_batch11_private_native_error_terminal_audit",
   "slurm_job_id": "39408",
   "execution_commit": "c19bf1d",
-  "approved_config_sha256": "0885166ab557b2cb4caf490ba98368b8c2a350935869904d2eae22e3105272d4",
   "slurm": {
     "state": "FAILED",
     "exit_code": "1:0",
@@ -78,16 +77,6 @@
     "verdict_emitted": false,
     "full_RPT_or_next_M_released": false,
     "production_solver_switched": false
-  },
-  "artifacts_sha256": {
-    "README.md": "2da716171223114a0b72529edab469812e90f34b2746d797b769e33b607d01cb",
-    "execution_claim.json": "0936e64f65492a2030b564af7e29386d69426d13c6d30a465b1a5f7c892148d4",
-    "summary.json": "235fdc9d927ffc7e6c11f3cf6d8788e072c3f72f1a645376be256ed45ee5714a",
-    "source_manifest.json": "de53103d0342ffc0b245fc004749965364351817af2f352eed0c09411ea6aaf1",
-    "idaklu_failure_context.json": "f70e1defb6f5af5fd0e2429f7dddb8f0f5bea0928eddbaf7d026b629b89d4b29",
-    "local_trial_audit.json": "f7681a52a2d49d4189bc62bd2305a28b39000b28b11fea50f3966c850e77cbd7",
-    "cpp_stop_audit.json": "c53e976a6d5802120a49e2e039991708fc42f03250eee6732480e69b27b3b51a",
-    "trajectories.npz": "7aadcfaab668c4fe685b5be8630531e83535ceba306823d44229051ab6106e19"
   },
   "retention": {
     "git_selected": [

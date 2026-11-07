@@ -4,31 +4,20 @@
   "scope": "Source and consumer audit only; no ODE/DAE solve, source edits, measurement-clock reconstruction or likelihood.",
   "inputs": {
     "dcir_manifest": {
-      "path": "data/LG_MJ1/manifests/joule_mj1_cell_1_dcir.json",
-      "sha256": "b9880c2d22f82a7a796da57569cde6ac2aaa1946d24fc1f4e0c4d97577562ffc"
+      "path": "data/LG_MJ1/manifests/joule_mj1_cell_1_dcir.json"
     },
     "official_archive": {
-      "path": "data/LG_MJ1/raw/discharge/Rapid-pulse-diagnosis-and-prognosis-v1.0.4.zip",
-      "sha256": "dc3bd5840f442d99f41d073231ae7eb2abdcd32c96c32fa2a3bde498d91ec05a"
-    },
-    "official_member_sha256": {
-      "core/Process.py": "f7bbaa117c9c86e09ee0baa2cd415fa136313ec6926ee7a4964b2d6a15a9339a",
-      "core/Data.py": "6f1a52dfe325bff7e5a03a59551d7ef877575177d403d5cb48c9c36b677aefa0",
-      "scripts/DCIR_Extractor.py": "8ddd7573144b36819a1f97c1782eaf900722122dd237bf18245d216bed4c4a99",
-      "scripts/Pulse_Extractor.py": "8a0f960bfdc0e95fe703fa6c0e1db8be712f997b6bb15d570aab230b77886e94",
-      "scripts/Final_Pulse_Extractor.py": "9b1db697cb3f50fed83f0305e2c04d8332e53c6e66d57d735252d8730a5d879c"
+      "path": "data/LG_MJ1/raw/discharge/Rapid-pulse-diagnosis-and-prognosis-v1.0.4.zip"
     },
     "paper_pdf": {
       "path": "data/LG_MJ1/1-s2.0-S2542435126000279-mmc3.pdf",
-      "sha256": "920b86c8bbac7e2ec2945a2ca007f9c4836619e557877d7df687c6f562bf1bcd",
       "pages_one_based": [
         12,
         13
       ]
     },
     "frozen_observation_snapshot": {
-      "path": "data/LG_MJ1/observations/cell_1_ageing_observations.json",
-      "sha256": "acaf5dbbdb46e4d72d707acb5907f8f5c6f0c9c56d5904fcd03df55ff319fe00"
+      "path": "data/LG_MJ1/observations/cell_1_ageing_observations.json"
     }
   },
   "verified": {
@@ -99,7 +88,6 @@
     {
       "rpt_cycle": 0,
       "relative_path": "raw/relaxation data/F/RAW CSV/F_1.csv",
-      "sha256": "aa4dfd2039ad89921fdd0346f2fe9c502a9daef38bafcbd39bfd2d8ff8bf6bfb",
       "shape": [
         1502,
         35
@@ -176,7 +164,6 @@
     {
       "rpt_cycle": 100,
       "relative_path": "raw/relaxation data/D/RAW CSV/D_1.csv",
-      "sha256": "a09d39062ac0ac39596e6efb6c88ba30c3763b993f19bb5b1f41ff4050fa4e26",
       "shape": [
         1502,
         35
@@ -253,7 +240,6 @@
     {
       "rpt_cycle": 200,
       "relative_path": "raw/relaxation data/DM/RAW CSV/DM_1.csv",
-      "sha256": "b4d3b65bfa8d1456a4dfc784f9aa0d99ccbef36f1ada56be7c31dd3cec0d3a95",
       "shape": [
         1502,
         35
@@ -330,7 +316,6 @@
     {
       "rpt_cycle": 300,
       "relative_path": "raw/relaxation data/DMM/RAW CSV/DMM_1.csv",
-      "sha256": "3d1c50635d4ac772d473fd83f4279850f5ee2700290f428296ff828abe4db38d",
       "shape": [
         1502,
         35
@@ -407,7 +392,6 @@
     {
       "rpt_cycle": 400,
       "relative_path": "raw/relaxation data/DMMM/RAW CSV/DMMM_1.csv",
-      "sha256": "2cacd7a02b5a5c12f227ba5ddc55bfcdc28fa18f2ec80d343fc4ed73abc961d4",
       "shape": [
         1502,
         35
@@ -484,7 +468,6 @@
     {
       "rpt_cycle": 500,
       "relative_path": "raw/relaxation data/DMMMM/RAW CSV/DMMMM.csv",
-      "sha256": "3d60f48ddf254ebe34c372f5d3aba268de715118374330705c5f61c91033eef1",
       "shape": [
         1502,
         35

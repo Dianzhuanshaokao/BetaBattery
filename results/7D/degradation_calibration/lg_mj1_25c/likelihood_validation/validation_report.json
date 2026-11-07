@@ -20,8 +20,6 @@
   "student_t_dof": 4.0,
   "channel_weights": "equal after per-channel observed-count averaging",
   "source_manifest": "results/degradation_calibration/lg_mj1_25c/observation_manifest/manifest.json",
-  "source_manifest_sha256": "b76af3965a1bd57d63c56e39c6180bb40c3b46b66657774f50c7c2d99f2e7df3",
-  "source_observations_sha256": "fb170e930e758e83de2c9ce09f823b38fdff34b3787941514f0f5cf65e8f303f",
   "references": {
     "78": {
       "soh_pct": {

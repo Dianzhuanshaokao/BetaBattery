@@ -29,7 +29,6 @@
     "nls_iteration_status": "available"
   },
   "context_byte_identical_to_39303": true,
-  "context_sha256": "072993a6b3d99edafe3180690c70e183f3251ec736a2eaddca7acfdf0386bd1d",
   "context_reference": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39303/idaklu_failure_context.json",
   "new_model_evaluations": 0,
   "new_solver_calls": 0,

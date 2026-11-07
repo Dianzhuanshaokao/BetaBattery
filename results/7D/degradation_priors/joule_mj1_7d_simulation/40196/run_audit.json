@@ -14,7 +14,6 @@
       7
     ],
     "candidate_count": 7,
-    "candidate_0_reused_audit_sha256": "4c769ed87231345eee7664aea92a88e7f4c5ae64e1ee12740f33d46fc0232530",
     "candidate_0_native_state_or_npz_reread": false,
     "candidates_1_to_3_full_artifact_audit": true,
     "baseline_scalar_comparison_repeated": false,
@@ -31,7 +30,6 @@
     "candidate6_and_7_newly_audited": true,
     "candidate6_and_7_artifact_audit_complete": true,
     "all_job_candidate_ids_terminal": true,
-    "prior_0_to_4_report_sha256": "7167c9642139caca22ca46d0b671cd87e9e5525750196c3a3842c9abd21ba211",
     "reused_completed_candidate_ids": [
       0,
       1,
@@ -55,7 +53,6 @@
           4
         ],
         "new_candidate_id": 4,
-        "prior_report_sha256": "55d99a9b58915b6e3d25b08dcd7651e80cf3715e95ca49975b2dffccb3013aee",
         "prior_report_commit": "d6cd2bd"
       }
     ],
@@ -85,20 +82,13 @@
   },
   "source_contract": {
     "source_manifest_path": "results/degradation_priors/joule_mj1_7d_simulation/40196/source_manifest.json",
-    "source_manifest_sha256": "5695fb2602b122b95e79c8ef9d034b5b0e6004a09288c4676775fb0468488e06",
     "config_path": "configs/joule_mj1_7d_simulation.json",
-    "config_sha256": "fe125a19680f0eaa58081e5a1179c00fab27d79fa8fd252329f566155a2eac69",
     "contract_snapshot_matches_current_config": false,
     "source_commit_reused_from_candidate_00_prefix_audit": "f36fe87af48d7aa8034a1c5e8ec335dbece04857",
-    "source_code_sha256_entries": 28,
-    "source_code_sha256_verification": "Reused from candidate_00 prefix audit; no Git operation here.",
-    "prior_sha256": "f18fd74d564aa27d0e9d28c75cbc87596f7792564404983d81d8bd2193356d6d",
     "fixed_anchor": {
       "cell_id": 1,
       "rpt_cycle": 100,
-      "draw_index": 942,
-      "posterior_sha256": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
-      "observation_qv_sha256": "9b3e7e04f8c5a8843bb9776dddf39086d15cc7fa8a0f9b65b8fcef033327eb1a"
+      "draw_index": 942
     },
     "resource_scope": {
       "partition": "CPUcompute",
@@ -119,51 +109,12 @@
       "positive_current_builder_adapter_enforcement_reused_from_candidate_00_audit": true,
       "per_wrapper_positive_current_bool_absent": true
     },
-    "current_config_sha256": "9f5a5200ec40aea689488029801ba46ce8b5575338ad7580c347a473e38ddcec",
     "dynamic_fields_changed_after_execution": [
       "execution_approved",
       "budget_consumed",
       "consumed_execution"
     ],
-    "current_dynamic_config_state": {
-      "execution_approved": false,
-      "budget_consumed": true,
-      "consumed_execution": {
-        "job_id": "40196",
-        "scheduler_state": "COMPLETED",
-        "scheduler_exit_code": "0:0",
-        "producer_status": "completed_with_candidate_failures",
-        "execution_config_sha256": "fe125a19680f0eaa58081e5a1179c00fab27d79fa8fd252329f566155a2eac69",
-        "execution_commit": "f36fe87af48d7aa8034a1c5e8ec335dbece04857",
-        "source_manifest_path": "results/degradation_priors/joule_mj1_7d_simulation/40196/source_manifest.json",
-        "source_manifest_sha256": "5695fb2602b122b95e79c8ef9d034b5b0e6004a09288c4676775fb0468488e06",
-        "summary_path": "results/degradation_priors/joule_mj1_7d_simulation/40196/summary.json",
-        "summary_sha256": "2ca2e1f935354a9773e90fe25bf697efd5d9bac490cc9fe9347d3410f6c49fde",
-        "terminal_candidate_count": 8,
-        "completed_candidate_ids": [
-          0,
-          1,
-          2,
-          3,
-          4,
-          6,
-          7
-        ],
-        "failed_candidate_ids": [
-          5
-        ],
-        "accepted_m_cycles": 2800,
-        "accepted_rpt_batches": 1213,
-        "elapsed_seconds": 27191,
-        "allocated_cpus": 4,
-        "allocated_core_seconds": 108764,
-        "allocated_core_hours": 30.212222222222223,
-        "actual_cpu_usage_available": false,
-        "max_rss_available": false,
-        "unused_scope_reusable": false,
-        "retry_or_replacement_permitted": false
-      }
-    },
+    "current_dynamic_config_state": {},
     "static_contract_fields_match_manifest_snapshot": true,
     "execution_source_code_hashes_unchanged": true
   },
@@ -303,37 +254,30 @@
       ],
       "design_match": true,
       "claim": {
-        "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_00/.claim.json",
-        "sha256": "2d8c4f87b7a60b2acf5d82adfe274ee153963c67b93bf1b44dd123687fd9c0cd",
-        "contract_sha256": "fe125a19680f0eaa58081e5a1179c00fab27d79fa8fd252329f566155a2eac69"
+        "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_00/.claim.json"
       },
       "summary": {
         "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_00/summary.json",
-        "sha256": "a8775029984fa45f7731b410eb6de4fa41d5e348bb76bed9b8d0a92826ae28a4",
         "bytes": 469034,
         "status": "completed"
       },
       "terminal": {
         "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_00/terminal.json",
-        "sha256": "d1b4602c769315fa3e000bd6018741f533d79abe1eb84a874a812d8fae891961",
         "status": "completed",
         "accepted_record_count": 572
       },
       "audit_reference": {
-        "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_00_audit.json",
-        "sha256": "4c769ed87231345eee7664aea92a88e7f4c5ae64e1ee12740f33d46fc0232530"
+        "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_00_audit.json"
       },
       "audit": {
         "accepted_records": 572,
         "wrapper_count": 572,
         "state_files": {
           "count": 572,
-          "bytes_and_sha256_matched": 572,
           "pickle_deserialized": false
         },
         "npz_files": {
           "count": 572,
-          "bytes_and_sha256_matched": 572,
           "arrays": 15250,
           "numeric_values": 6381850,
           "nonnumeric_arrays": 0,
@@ -435,19 +379,15 @@
       ],
       "design_match": true,
       "claim": {
-        "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_01/.claim.json",
-        "sha256": "ea15f66e11e8e477b46b37fdda6cd5aada2f2e902bd7113976b41deb8a9833e1",
-        "contract_sha256": "fe125a19680f0eaa58081e5a1179c00fab27d79fa8fd252329f566155a2eac69"
+        "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_01/.claim.json"
       },
       "summary": {
         "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_01/summary.json",
-        "sha256": "f7bd69b798781604b5fa02d69583861e90b407605233a1193d43d269471f2c5c",
         "bytes": 469271,
         "status": "completed"
       },
       "terminal": {
         "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_01/terminal.json",
-        "sha256": "15a7888f66677696149ab6d83d9cf280cc229a791637dd51d51e688a53119670",
         "status": "completed",
         "accepted_record_count": 572
       },
@@ -458,13 +398,11 @@
         "state_files": {
           "count": 572,
           "declared_bytes_match": 572,
-          "declared_sha256_match": 572,
           "pickle_deserialized": false
         },
         "npz_files": {
           "count": 572,
           "declared_bytes_match": 572,
-          "declared_sha256_match": 572,
           "opened_with_allow_pickle_false": true,
           "arrays": 15250,
           "numeric_values": 6327310,
@@ -582,19 +520,15 @@
       ],
       "design_match": true,
       "claim": {
-        "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_02/.claim.json",
-        "sha256": "f34c571bab777cafb5bfa853cc2377d8ace64d8f88adbafb2484b355df7669cd",
-        "contract_sha256": "fe125a19680f0eaa58081e5a1179c00fab27d79fa8fd252329f566155a2eac69"
+        "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_02/.claim.json"
       },
       "summary": {
         "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_02/summary.json",
-        "sha256": "ead152808c363816c3947e1056b675b03628ec20d8f7168a3687ac4471e18e93",
         "bytes": 469055,
         "status": "completed"
       },
       "terminal": {
         "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_02/terminal.json",
-        "sha256": "389d26f5feb5b902c19b5aaeefc8b1bea105e68827a17f676d10d667f677cd5a",
         "status": "completed",
         "accepted_record_count": 572
       },
@@ -605,13 +539,11 @@
         "state_files": {
           "count": 572,
           "declared_bytes_match": 572,
-          "declared_sha256_match": 572,
           "pickle_deserialized": false
         },
         "npz_files": {
           "count": 572,
           "declared_bytes_match": 572,
-          "declared_sha256_match": 572,
           "opened_with_allow_pickle_false": true,
           "arrays": 15250,
           "numeric_values": 6168120,
@@ -729,19 +661,15 @@
       ],
       "design_match": true,
       "claim": {
-        "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_03/.claim.json",
-        "sha256": "c1e6857af1abc482ae4462e226431ae474f7b52f96e5462086d7c6954d07b1c3",
-        "contract_sha256": "fe125a19680f0eaa58081e5a1179c00fab27d79fa8fd252329f566155a2eac69"
+        "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_03/.claim.json"
       },
       "summary": {
         "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_03/summary.json",
-        "sha256": "88737667d815cb5d38e17b5cf0e39ac1d1bd7c3164070adf48de1e54b3641fa9",
         "bytes": 469074,
         "status": "completed"
       },
       "terminal": {
         "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_03/terminal.json",
-        "sha256": "dd36560f8cbd22324071838840c41a7443a53be8e36ba6484f1855e7402826d4",
         "status": "completed",
         "accepted_record_count": 572
       },
@@ -752,13 +680,11 @@
         "state_files": {
           "count": 572,
           "declared_bytes_match": 572,
-          "declared_sha256_match": 572,
           "pickle_deserialized": false
         },
         "npz_files": {
           "count": 572,
           "declared_bytes_match": 572,
-          "declared_sha256_match": 572,
           "opened_with_allow_pickle_false": true,
           "arrays": 15250,
           "numeric_values": 6393600,
@@ -876,19 +802,15 @@
       ],
       "design_match": true,
       "claim": {
-        "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_04/.claim.json",
-        "sha256": "5c929ed8f2da515365b6e0f20419ec40923c5c6501d5280c28116eca790c8ede",
-        "contract_sha256": "fe125a19680f0eaa58081e5a1179c00fab27d79fa8fd252329f566155a2eac69"
+        "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_04/.claim.json"
       },
       "summary": {
         "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_04/summary.json",
-        "sha256": "eb765058deca4a877cc7c3afe76189fdd0354db1eb9306e803d30513e834e9db",
         "bytes": 468922,
         "status": "completed"
       },
       "terminal": {
         "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_04/terminal.json",
-        "sha256": "1e6e59db6c1d7d5ba1aeed1f8831f1076af1b4f6123b4125e883b1e41f471ca9",
         "status": "completed",
         "accepted_record_count": 572
       },
@@ -899,13 +821,11 @@
         "state_files": {
           "count": 572,
           "declared_bytes_match": 572,
-          "declared_sha256_match": 572,
           "pickle_deserialized": false
         },
         "npz_files": {
           "count": 572,
           "declared_bytes_match": 572,
-          "declared_sha256_match": 572,
           "opened_with_allow_pickle_false": true,
           "arrays": 15250,
           "numeric_values": 6269690,
@@ -1023,19 +943,15 @@
       ],
       "design_match": true,
       "claim": {
-        "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_06/.claim.json",
-        "sha256": "357ee55ac554003a1a43884835722c11d9cc62683b531c3ab98015d2865d779b",
-        "contract_sha256": "fe125a19680f0eaa58081e5a1179c00fab27d79fa8fd252329f566155a2eac69"
+        "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_06/.claim.json"
       },
       "summary": {
         "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_06/summary.json",
-        "sha256": "8e12c08650aaf8f06f996d372a55b4b68b57080ab1dc2867e01ccc58132db2dd",
         "bytes": 468989,
         "status": "completed"
       },
       "terminal": {
         "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_06/terminal.json",
-        "sha256": "362939d21628b7d82464d2356dc72204027b11c4c455c5df0b17a7fe178d1f38",
         "status": "completed",
         "accepted_record_count": 572
       },
@@ -1046,13 +962,11 @@
         "state_files": {
           "count": 572,
           "declared_bytes_match": 572,
-          "declared_sha256_match": 572,
           "pickle_deserialized": false
         },
         "npz_files": {
           "count": 572,
           "declared_bytes_match": 572,
-          "declared_sha256_match": 572,
           "opened_with_allow_pickle_false": true,
           "arrays": 15250,
           "numeric_values": 7686120,
@@ -1169,19 +1083,15 @@
       ],
       "design_match": true,
       "claim": {
-        "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_07/.claim.json",
-        "sha256": "d5f34d13c07a64f3fcceba0fe66df1e03711a41959989cbe410a14730ebe3192",
-        "contract_sha256": "fe125a19680f0eaa58081e5a1179c00fab27d79fa8fd252329f566155a2eac69"
+        "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_07/.claim.json"
       },
       "summary": {
         "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_07/summary.json",
-        "sha256": "df0cba255a7a9c2ceb0f403df9f750d4316896f57e3dcd5c40c52d15398eb22a",
         "bytes": 468883,
         "status": "completed"
       },
       "terminal": {
         "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_07/terminal.json",
-        "sha256": "8f985f4826ce0f569ddd6b6bef446f21c2e8458c55add94d6ba18dca739e6d84",
         "status": "completed",
         "accepted_record_count": 572
       },
@@ -1192,13 +1102,11 @@
         "state_files": {
           "count": 572,
           "declared_bytes_match": 572,
-          "declared_sha256_match": 572,
           "pickle_deserialized": false
         },
         "npz_files": {
           "count": 572,
           "declared_bytes_match": 572,
-          "declared_sha256_match": 572,
           "opened_with_allow_pickle_false": true,
           "arrays": 15250,
           "numeric_values": 7634200,
@@ -1388,7 +1296,6 @@
     "other_files_modified": false,
     "git_modified": false
   },
-  "previous_partial_audit_sha256": "55d99a9b58915b6e3d25b08dcd7651e80cf3715e95ca49975b2dffccb3013aee",
   "previous_partial_audit_commit": "d6cd2bd",
   "aggregate_completed_candidates": {
     "completed_candidates": 7,
@@ -1445,12 +1352,9 @@
       "scheduler_state": "COMPLETED",
       "scheduler_exit_code": "0:0",
       "producer_status": "completed_with_candidate_failures",
-      "execution_config_sha256": "fe125a19680f0eaa58081e5a1179c00fab27d79fa8fd252329f566155a2eac69",
       "execution_commit": "f36fe87af48d7aa8034a1c5e8ec335dbece04857",
       "source_manifest_path": "results/degradation_priors/joule_mj1_7d_simulation/40196/source_manifest.json",
-      "source_manifest_sha256": "5695fb2602b122b95e79c8ef9d034b5b0e6004a09288c4676775fb0468488e06",
       "summary_path": "results/degradation_priors/joule_mj1_7d_simulation/40196/summary.json",
-      "summary_sha256": "2ca2e1f935354a9773e90fe25bf697efd5d9bac490cc9fe9347d3410f6c49fde",
       "terminal_candidate_count": 8,
       "completed_candidate_ids": [
         0,
@@ -1475,6 +1379,5 @@
       "unused_scope_reusable": false,
       "retry_or_replacement_permitted": false
     }
-  },
-  "previous_completed_candidates_partial_report_sha256": "7167c9642139caca22ca46d0b671cd87e9e5525750196c3a3842c9abd21ba211"
+  }
 }

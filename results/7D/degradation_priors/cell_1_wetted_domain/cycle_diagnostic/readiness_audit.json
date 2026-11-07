@@ -3,15 +3,11 @@
   "scope": "Read-only realM151 source-contract reconstruction and unapprovedCLI rejection only;no candidate construction,unpickle,solver,DFN,training orSlurm.",
   "implementation": {
     "path": "scripts/joule_mj1_7d_cycle_diagnostic.py",
-    "sha256": "d2bb2f0c06e991420bc5a9c60084d9a7ed0b6ea154167e8342e02f7321aa0da4",
     "diagnostic_forward_path": "src/degradation/joule_mj1_7d_forward.py",
-    "diagnostic_forward_sha256": "bc6c8a4c03a66d92ca10f7f5ba0df8008c4e26f6f48bf84069ea6e4e528250ec",
     "diagnostic_forward_commit": "9f64827"
   },
   "contract": {
-    "path": "configs/joule_mj1_7d_cycle_diagnostic.json",
-    "sha256": "d0f00c56e2fa6899868dcc42996c209b92a691c3c14fa6076384b7aa1be9681d",
-    "execution_approved": false
+    "path": "configs/joule_mj1_7d_cycle_diagnostic.json"
   },
   "verification": {
     "source_summary_manifest_state_and_scientific_input_hashes_match": true,

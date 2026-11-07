@@ -156,117 +156,75 @@
   "source_files": {
     "78": {
       "summary": "data/VITO_MJ1/cleaned/cell_78/summary.csv",
-      "summary_sha256": "2f2c8257f83ff72d74aa65aba46d3c8e91bc6f98e226e2c8469b7e7cf7ee2fc9",
       "metadata": "data/VITO_MJ1/cleaned/cell_78/metadata.json",
-      "metadata_sha256": "557b03f6f16e4b2db5dc210fd2c24dff08b6cd44dddd32b11aa83dbce0a405cd",
-      "raw_source_sha256": "dce625cd551625cc285dd75c512936997835ea25e64895ff11dd7ffb3aad9a81",
       "pre_first_ageing_runs": 0,
       "rpt_label_offset": 0,
-      "sbi_center": "results/sbi_lg_mj1/sbi_raw_flow_centers/20260922T154500Z/cell_78/center_11.npy",
-      "sbi_center_sha256": "fdf0e6c402c412f91bad0e954c6cb3d7a198a167e404f381c405067fa8ed2695"
+      "sbi_center": "results/sbi_lg_mj1/sbi_raw_flow_centers/20260922T154500Z/cell_78/center_11.npy"
     },
     "79": {
       "summary": "data/VITO_MJ1/cleaned/cell_79/summary.csv",
-      "summary_sha256": "482a069107edc9947342aba0db83d1d4fdb635b9d645d143fd9f1de9bc9d4c3b",
       "metadata": "data/VITO_MJ1/cleaned/cell_79/metadata.json",
-      "metadata_sha256": "aacc1e2dc24600f848ef189f242f672a742accc55abeaa18f37fed17c88b0931",
-      "raw_source_sha256": "f78906b7f31a812461bf3d6b4034e8b4f5b5b51d5ef3a7084aa4ea1ec136c8e5",
       "pre_first_ageing_runs": 0,
       "rpt_label_offset": 0,
-      "sbi_center": "results/sbi_lg_mj1/sbi_raw_flow_centers/20260922T154500Z/cell_79/center_11.npy",
-      "sbi_center_sha256": "9a67d1d2b7d69f078ceb26e311fca9cd2da3063c67b3abe43efd19314e485414"
+      "sbi_center": "results/sbi_lg_mj1/sbi_raw_flow_centers/20260922T154500Z/cell_79/center_11.npy"
     },
     "82": {
       "summary": "data/VITO_MJ1/cleaned/cell_82/summary.csv",
-      "summary_sha256": "d2f544d28b736f8e6329fc80892f9e573a9c48913b549892d1bcd50c00bec336",
       "metadata": "data/VITO_MJ1/cleaned/cell_82/metadata.json",
-      "metadata_sha256": "02cad81be49faa536ccd0cf63402ae04787650a9e5344fea7ef88ebdfe299346",
-      "raw_source_sha256": "d6b8d4d5f069205f7d883e455eae39c00826f2c68395a83032bba7968007b17f",
       "pre_first_ageing_runs": 0,
       "rpt_label_offset": 0,
-      "sbi_center": "results/sbi_lg_mj1/sbi_raw_flow_centers/20260922T154500Z/cell_82/center_11.npy",
-      "sbi_center_sha256": "5c6a0d450cafa758e94b5b4dd01a5be9b1cf1d510d3066fab479ba7df366b3d2"
+      "sbi_center": "results/sbi_lg_mj1/sbi_raw_flow_centers/20260922T154500Z/cell_82/center_11.npy"
     },
     "83": {
       "summary": "data/VITO_MJ1/cleaned/cell_83/summary.csv",
-      "summary_sha256": "a9b7a0188fc1d446a1f56119f847ac5a83ec965b296c68364e06225f2df50182",
       "metadata": "data/VITO_MJ1/cleaned/cell_83/metadata.json",
-      "metadata_sha256": "09ed43abbf8e66a918418dbd537c7225f4f98310eaa6a7042c0ba3c1dc634e2a",
-      "raw_source_sha256": "f5152dedf165b2e13532cf22f438998e878c9b41c08dce3ca3e31ab354111888",
       "pre_first_ageing_runs": 0,
       "rpt_label_offset": 0,
-      "sbi_center": "results/sbi_lg_mj1/sbi_raw_flow_centers/20260922T154500Z/cell_83/center_11.npy",
-      "sbi_center_sha256": "48e7be9ee6b1419049275f897d560700773db01122b05a8591581bc3e5517d8c"
+      "sbi_center": "results/sbi_lg_mj1/sbi_raw_flow_centers/20260922T154500Z/cell_83/center_11.npy"
     },
     "85": {
       "summary": "data/VITO_MJ1/cleaned/cell_85/summary.csv",
-      "summary_sha256": "aaae81282a8dae466b9dfcf0261741b9b1a1de6469cd0a92c844989a64915a57",
       "metadata": "data/VITO_MJ1/cleaned/cell_85/metadata.json",
-      "metadata_sha256": "1bd0acfc374dfae8bd9eb78002faccaede0e9cef24444ed877afea63e0861cc2",
-      "raw_source_sha256": "33212797e1c1f00c1eb4b7b3bf5a6173516d7fe63a8c5768adb221c7c8ad2653",
       "pre_first_ageing_runs": 0,
       "rpt_label_offset": 0,
-      "sbi_center": "results/sbi_lg_mj1/sbi_raw_flow_centers/20260922T154500Z/cell_85/center_11.npy",
-      "sbi_center_sha256": "38d5c21d94ade8b461c8c80301834f7a5721c5845c6e244bb524142f47888cc0"
+      "sbi_center": "results/sbi_lg_mj1/sbi_raw_flow_centers/20260922T154500Z/cell_85/center_11.npy"
     },
     "86": {
       "summary": "data/VITO_MJ1/cleaned/cell_86/summary.csv",
-      "summary_sha256": "667b0d2cc676d117b10693ae3df97f2a073c6a4802d6b1b8f919f6b8c78a7190",
       "metadata": "data/VITO_MJ1/cleaned/cell_86/metadata.json",
-      "metadata_sha256": "eb22e9285878e660372ed7b53f03a4cdb1d740a87a0eb3898c1e7c84cfff9033",
-      "raw_source_sha256": "ba5bde68b6470780dd0b40a3e110456bda2b657b32e50c06f03b2cb8297dd1d7",
       "pre_first_ageing_runs": 0,
       "rpt_label_offset": 0,
-      "sbi_center": "results/sbi_lg_mj1/sbi_raw_flow_centers/20260922T154500Z/cell_86/center_11.npy",
-      "sbi_center_sha256": "852e3d3914b04426a20d460039ec5195bbe5438ac0da27ecb3f2d8671d592e99"
+      "sbi_center": "results/sbi_lg_mj1/sbi_raw_flow_centers/20260922T154500Z/cell_86/center_11.npy"
     },
     "87": {
       "summary": "data/VITO_MJ1/cleaned/cell_87/summary.csv",
-      "summary_sha256": "b8d40ead1783830cd0f0ad979d75715352c4ba988e1b607cfde822a60163b8a3",
       "metadata": "data/VITO_MJ1/cleaned/cell_87/metadata.json",
-      "metadata_sha256": "2a30f881262d95cc1c70a1c7209a9554cd820b8206591faf7b97da7bf43d2af6",
-      "raw_source_sha256": "9200d4f1acce8fa9a3948b2caf300f1d2b6f2f38d57e70ddf044dec671d47516",
       "pre_first_ageing_runs": 0,
       "rpt_label_offset": 0,
-      "sbi_center": "results/sbi_lg_mj1/sbi_raw_flow_centers/20260922T154500Z/cell_87/center_11.npy",
-      "sbi_center_sha256": "8ab1cff4e6c8e7de5feb52b072b49bd7e65a144bbf55497d8d31be64bc8062f1"
+      "sbi_center": "results/sbi_lg_mj1/sbi_raw_flow_centers/20260922T154500Z/cell_87/center_11.npy"
     },
     "88": {
       "summary": "data/VITO_MJ1/cleaned/cell_88/summary.csv",
-      "summary_sha256": "3d586b092246d9e58621f1448a9a345c223f13b9cee21f78710215d3af18ce9a",
       "metadata": "data/VITO_MJ1/cleaned/cell_88/metadata.json",
-      "metadata_sha256": "8d3bd7f3bf09abbbc17b2491f5440ab11497127230a019585cdd3453a12ee404",
-      "raw_source_sha256": "fdadf4e8612a530ec3a13969443d8f2539e795c25286c890cd07b93bc9204425",
       "pre_first_ageing_runs": 0,
       "rpt_label_offset": 0,
-      "sbi_center": "results/sbi_lg_mj1/sbi_raw_flow_centers/20260922T154500Z/cell_88/center_11.npy",
-      "sbi_center_sha256": "eaeae08e4e59ef80928213f9b5583872fb47a6cd05f87858dc750bebee4d0109"
+      "sbi_center": "results/sbi_lg_mj1/sbi_raw_flow_centers/20260922T154500Z/cell_88/center_11.npy"
     },
     "89": {
       "summary": "data/VITO_MJ1/cleaned/cell_89/summary.csv",
-      "summary_sha256": "fe268f631a139fcdd46abe86e99ae4b0ddc30da6ab623997dae93198caa52932",
       "metadata": "data/VITO_MJ1/cleaned/cell_89/metadata.json",
-      "metadata_sha256": "921e10125ac37ef785e63c326458532ac1a87fa4f492bffa92e5fb967dbfcf41",
-      "raw_source_sha256": "0f053c442d677c62cef6047eac1ebd735d4c523869e119de5f8273d4407736ff",
       "pre_first_ageing_runs": 2777,
       "rpt_label_offset": 1,
-      "sbi_center": "results/sbi_lg_mj1/sbi_raw_flow_centers/20260922T154500Z/cell_89/center_11.npy",
-      "sbi_center_sha256": "b49de61618fd60b7abe374cb6d56fe2161f2fc83a009449dca85f070ea875d97"
+      "sbi_center": "results/sbi_lg_mj1/sbi_raw_flow_centers/20260922T154500Z/cell_89/center_11.npy"
     },
     "91": {
       "summary": "data/VITO_MJ1/cleaned/cell_91/summary.csv",
-      "summary_sha256": "08859565b376e71d8fa9e8428685bd5b1a4c5f90c161665df793cc404d98a0df",
       "metadata": "data/VITO_MJ1/cleaned/cell_91/metadata.json",
-      "metadata_sha256": "a5a58601dcdd2beb265278b703696267eeafa87890439ed13aa95cf62f46e8a3",
-      "raw_source_sha256": "dcc939bc5df12681df96d44e5a9807a61e95a1c620b088a3a22a05e317858a93",
       "pre_first_ageing_runs": 0,
       "rpt_label_offset": 0,
-      "sbi_center": "results/sbi_lg_mj1/sbi_raw_flow_centers/20260922T154500Z/cell_91/center_11.npy",
-      "sbi_center_sha256": "0cff9ec21e274ef97bf3823fa89478fbbb2dc8e74af6272e680f0b9282937f2a"
+      "sbi_center": "results/sbi_lg_mj1/sbi_raw_flow_centers/20260922T154500Z/cell_91/center_11.npy"
     }
   },
   "bol_summary": "results/sbi_lg_mj1/bol_comparison/20260923_cccv_run03/bol_summary.csv",
-  "bol_summary_sha256": "fa7ecff18be2cecd1637096b927be175e43464ea14795337129cd420c92dc17d",
-  "observations_csv": "observations.csv",
-  "observations_sha256": "fb170e930e758e83de2c9ce09f823b38fdff34b3787941514f0f5cf65e8f303f"
+  "observations_csv": "observations.csv"
 }

@@ -4,20 +4,13 @@
   "scope": "Candidates 1-4 and 6-7 completed; candidate 5 stopped at an RPT100 SolverError. Serialized summaries and batch-0 JSON only; deterministic array post-processing with masks; no new numerical work.",
   "source_identity": {
     "source_manifest_path": "results/degradation_priors/joule_mj1_7d_simulation/40196/source_manifest.json",
-    "source_manifest_sha256": "5695fb2602b122b95e79c8ef9d034b5b0e6004a09288c4676775fb0468488e06",
     "execution_config_path": "configs/joule_mj1_7d_simulation.json",
-    "execution_config_sha256": "fe125a19680f0eaa58081e5a1179c00fab27d79fa8fd252329f566155a2eac69",
-    "registered_execution_config_sha256": "fe125a19680f0eaa58081e5a1179c00fab27d79fa8fd252329f566155a2eac69",
     "observation_contract_path": "configs/joule_mj1_7d_observation.json",
-    "observation_contract_sha256": "ba6c5e88c406f679454014f88b4b1c33bc9191c7376a2ef255c94762a8036e3d",
     "observation_operator_path": "src/calibration/joule_mj1_7d_observation.py",
-    "observation_operator_sha256": "672cc5fa8b8267c437e078be688a79132d0dc99e9955c3a626c5841b5753cf7a",
     "source_observation_snapshot_path": "data/LG_MJ1/observations/cell_1_ageing_observations.json",
-    "source_observation_snapshot_sha256": "acaf5dbbdb46e4d72d707acb5907f8f5c6f0c9c56d5904fcd03df55ff319fe00",
     "reference_id": "cell_1_fresh_first_logged_voltage",
     "reference_source": {
       "relative_path": "raw/relaxation data/F/RAW CSV/F_1.csv",
-      "sha256": "aa4dfd2039ad89921fdd0346f2fe9c502a9daef38bafcbd39bfd2d8ff8bf6bfb",
       "row_zero_based": 0,
       "columns_zero_based_by_mode": {
         "0.1C": [
@@ -59,36 +52,6 @@
           34
         ]
       }
-    },
-    "simulation_source_code_sha256": {
-      "configs/cell_specs/lg_mj1_spec.py": "4050711abdc0eb02070724551bfe65c72e0468b01c6e60bd84386a21ece49e4e",
-      "scripts/joule_mj1_7d_rpt_diagnostic.py": "7d5b52f2e69a35ac1838e6ccc4a686e2f416db2ed58cce279185c04bba170942",
-      "scripts/joule_mj1_7d_rpt_pilot.py": "aefcb3d9d41b4d125e2e9d8b8c2263a92b59b4ad1355305b423b3a2cbd6b9ba6",
-      "scripts/joule_mj1_7d_simulate.py": "f3457441c7a0719d26234679bcefe0555a37c02816264ade198f7fdfb32477fa",
-      "slurm/joule_mj1_7d_simulate.sbatch": "e66d179049f337864d735e785911235ede31ccecd0b41c4452d6a9f301859613",
-      "src/calibration/joule_mj1_7d_simulator.py": "cd94a333dee78f0eba217811a1f91d85f8d6c46c3d7d259e5947247797ece11e",
-      "src/degradation/joule_mj1_11d_input.py": "cd59f0adf5baa0db4065b02b16190fd600677fe5a108535ecfefde3a6b38ef46",
-      "src/degradation/joule_mj1_7d_comparison.py": "8d68ada57465b6605fcf34e617bfb96df33a02ffbfee859a129d97a3ff48c6b6",
-      "src/degradation/joule_mj1_7d_fixed_parameters.py": "f499bb41b4c40f63425a64ccf632dd4ef2bfeb7cb2d90a32cbb63e2c8e65e6e4",
-      "src/degradation/joule_mj1_7d_forward.py": "0d19b08f8f1bf7d22b3b95c28ff75f3c5da16bc7eab5df83a1918476a7508965",
-      "src/degradation/joule_mj1_ageing_observation.py": "b717c7d1c901d1d5e3f75004bdc5e120e2b1d7471c1b50188f1a5105c022964a",
-      "src/degradation/joule_mj1_checkpoint.py": "4da9eb708362fb40a324e0a18f799b26e436a9597a069b678a1574924fb9d9e3",
-      "src/degradation/joule_mj1_dryout.py": "c1c81ed91dec24698378d1cc883a9b9d63f66ae0e4ecefc953f55e7d8bd5ae80",
-      "src/degradation/joule_mj1_dryout_bridge.py": "1e843d850729d6bd7096b81c3318537dc451d9fde4e3d8252c5a9532d7260ecb",
-      "src/degradation/joule_mj1_dryout_observables.py": "953853ec8963a6b62eca0483c293ba798e1b8d55f63243a61fd2b0d16cbfc6bf",
-      "src/degradation/joule_mj1_porosity.py": "0940177aba7d9505050ac98c35b8e4dc68ed932846b9efdcbbf2fcdb5a0b4c2a",
-      "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
-      "src/degradation/joule_mj1_protocol.py": "e3882d380507918951c02254fd2bb2283406be6e334df7c500b327e2fcb23534",
-      "src/degradation/joule_mj1_pulse_diagnostic.py": "1aba8231e33349c50e388e81b4b8599339d182c00711e36ab0b041ce2c75008d",
-      "src/degradation/joule_mj1_rpt.py": "daec93cfa15fe499b5c82b9711bee2650b259bc98f0f2a6ff0cc7472cf496df3",
-      "src/degradation/joule_mj1_spatial_average.py": "98974e4f34d80d6a7c0a1f861b69c847123b5fb5374fcbf46dcfd199b24a4336",
-      "src/degradation/joule_mj1_state_transfer.py": "ef17842c541936f4b8972370c7edd7a30c24dd8ce872380203c48b99c2339044",
-      "src/degradation/joule_mj1_trajectory.py": "3a4c170865009d997609c87dbe71355f4f440d88c4c335125f29105c03e1db6f",
-      "src/degradation/joule_mj1_wetted_domain.py": "ab5e2debc4f8214f8d50d405b9e76b59dea20886e83ba6eeed36e7dd3a533658",
-      "src/degradation/joule_mj1_wetted_domain_boundary.py": "9294e9d3c823a6b40d334e88afccf57cf03cbca0e847686e44fda454cee0332b",
-      "src/degradation/joule_mj1_wetted_domain_forward.py": "6c877b236d8ad9da36d32030115acf1d08c9b8c1d19cb4cc5be0cc055d69f8fb",
-      "src/degradation/joule_mj1_wetting.py": "360a4d2a19cbcdde0e92ba9018b101fa5a454ac7393ef224cbbc0d884706c76b",
-      "src/degradation/li2025_7d_parameters.py": "6d0632297fb11bf78b73b9ddfc4855fadb9f33fd4c2ab7809480a576f190bae6"
     }
   },
   "design_identity": {
@@ -242,10 +205,6 @@
       "accepted_RPT_batches": 172,
       "RPT_registered_steps": 650,
       "accepted_artifact_records": 572,
-      "candidate_summary_sha256": "f7bd69b798781604b5fa02d69583861e90b407605233a1193d43d269471f2c5c",
-      "candidate_terminal_sha256": "15a7888f66677696149ab6d83d9cf280cc229a791637dd51d51e688a53119670",
-      "claim_sha256": "ea15f66e11e8e477b46b37fdda6cd5aada2f2e902bd7113976b41deb8a9833e1",
-      "contract_sha256": "fe125a19680f0eaa58081e5a1179c00fab27d79fa8fd252329f566155a2eac69",
       "rep_coverage": {
         "raw_506": {
           "dimension": 506,
@@ -323,7 +282,6 @@
           "difference_paired_available"
         ],
         "roundtrip_all_arrays_equal": true,
-        "sha256": "89c395f954cbba37e178bd40c969fe5aa8f7f2ac87a646ca286d011daf02a41b",
         "bytes": 16569
       },
       "rpt100_conditioned_prefix_not_simulated": true,
@@ -357,10 +315,6 @@
       "accepted_RPT_batches": 172,
       "RPT_registered_steps": 650,
       "accepted_artifact_records": 572,
-      "candidate_summary_sha256": "ead152808c363816c3947e1056b675b03628ec20d8f7168a3687ac4471e18e93",
-      "candidate_terminal_sha256": "389d26f5feb5b902c19b5aaeefc8b1bea105e68827a17f676d10d667f677cd5a",
-      "claim_sha256": "f34c571bab777cafb5bfa853cc2377d8ace64d8f88adbafb2484b355df7669cd",
-      "contract_sha256": "fe125a19680f0eaa58081e5a1179c00fab27d79fa8fd252329f566155a2eac69",
       "rep_coverage": {
         "raw_506": {
           "dimension": 506,
@@ -438,7 +392,6 @@
           "difference_paired_available"
         ],
         "roundtrip_all_arrays_equal": true,
-        "sha256": "1a34477eb53db9fe68cff1127d283f61441ace3d21c8968b373b32b377581ec3",
         "bytes": 16873
       },
       "rpt100_conditioned_prefix_not_simulated": true,
@@ -472,10 +425,6 @@
       "accepted_RPT_batches": 172,
       "RPT_registered_steps": 650,
       "accepted_artifact_records": 572,
-      "candidate_summary_sha256": "88737667d815cb5d38e17b5cf0e39ac1d1bd7c3164070adf48de1e54b3641fa9",
-      "candidate_terminal_sha256": "dd36560f8cbd22324071838840c41a7443a53be8e36ba6484f1855e7402826d4",
-      "claim_sha256": "c1e6857af1abc482ae4462e226431ae474f7b52f96e5462086d7c6954d07b1c3",
-      "contract_sha256": "fe125a19680f0eaa58081e5a1179c00fab27d79fa8fd252329f566155a2eac69",
       "rep_coverage": {
         "raw_506": {
           "dimension": 506,
@@ -553,7 +502,6 @@
           "difference_paired_available"
         ],
         "roundtrip_all_arrays_equal": true,
-        "sha256": "feea88649d6b622eac02653e2e84a1c6013996a5605725b2cc0d71b6903274a2",
         "bytes": 16852
       },
       "rpt100_conditioned_prefix_not_simulated": true,
@@ -589,10 +537,6 @@
       "accepted_RPT_batches": 172,
       "RPT_registered_steps": 650,
       "accepted_artifact_records": 572,
-      "candidate_summary_sha256": "eb765058deca4a877cc7c3afe76189fdd0354db1eb9306e803d30513e834e9db",
-      "candidate_terminal_sha256": "1e6e59db6c1d7d5ba1aeed1f8831f1076af1b4f6123b4125e883b1e41f471ca9",
-      "claim_sha256": "5c929ed8f2da515365b6e0f20419ec40923c5c6501d5280c28116eca790c8ede",
-      "contract_sha256": "fe125a19680f0eaa58081e5a1179c00fab27d79fa8fd252329f566155a2eac69",
       "rep_coverage": {
         "raw_506": {
           "dimension": 506,
@@ -672,7 +616,6 @@
           "difference_paired_available"
         ],
         "roundtrip_all_arrays_equal": true,
-        "sha256": "5fd9ff53c2dc07c7469d181953aaec4916371847ba1f6d805c4ca4ea16dc4116",
         "bytes": 16365
       },
       "failure_context": null,
@@ -710,10 +653,6 @@
       "accepted_RPT_batches": 9,
       "RPT_registered_steps": 34,
       "accepted_artifact_records": 9,
-      "candidate_summary_sha256": "e3e5d1080889f86d81d01b33a9d6bf98095cc9767f854ca310f2a8e5db46a713",
-      "candidate_terminal_sha256": "1c2d756d0496146f9cba50d72da888cb01bcde9fdc2fd03b938829bcff30550d",
-      "claim_sha256": "1333320b1ebf251facf7f1174e68ad1205e82aa02aaaf8c7d002e482cce6895c",
-      "contract_sha256": "fe125a19680f0eaa58081e5a1179c00fab27d79fa8fd252329f566155a2eac69",
       "rep_coverage": {
         "raw_506": {
           "dimension": 506,
@@ -793,7 +732,6 @@
           "difference_paired_available"
         ],
         "roundtrip_all_arrays_equal": true,
-        "sha256": "9b2a300c25b9c6248887eeb4bde62991bd723f503657e6ea09376a4f22b49a47",
         "bytes": 9655
       },
       "failure_context": {
@@ -847,10 +785,6 @@
       "accepted_RPT_batches": 172,
       "RPT_registered_steps": 650,
       "accepted_artifact_records": 572,
-      "candidate_summary_sha256": "8e12c08650aaf8f06f996d372a55b4b68b57080ab1dc2867e01ccc58132db2dd",
-      "candidate_terminal_sha256": "362939d21628b7d82464d2356dc72204027b11c4c455c5df0b17a7fe178d1f38",
-      "claim_sha256": "357ee55ac554003a1a43884835722c11d9cc62683b531c3ab98015d2865d779b",
-      "contract_sha256": "fe125a19680f0eaa58081e5a1179c00fab27d79fa8fd252329f566155a2eac69",
       "rep_coverage": {
         "raw_506": {
           "dimension": 506,
@@ -930,7 +864,6 @@
           "difference_paired_available"
         ],
         "roundtrip_all_arrays_equal": true,
-        "sha256": "c179b6ebec8f21e2d7f66b8d916f2736ccc59e173190f7631b4246ebb4995fc6",
         "bytes": 16950
       },
       "failure_context": null,
@@ -968,10 +901,6 @@
       "accepted_RPT_batches": 172,
       "RPT_registered_steps": 650,
       "accepted_artifact_records": 572,
-      "candidate_summary_sha256": "df0cba255a7a9c2ceb0f403df9f750d4316896f57e3dcd5c40c52d15398eb22a",
-      "candidate_terminal_sha256": "8f985f4826ce0f569ddd6b6bef446f21c2e8458c55add94d6ba18dca739e6d84",
-      "claim_sha256": "d5f34d13c07a64f3fcceba0fe66df1e03711a41959989cbe410a14730ebe3192",
-      "contract_sha256": "fe125a19680f0eaa58081e5a1179c00fab27d79fa8fd252329f566155a2eac69",
       "rep_coverage": {
         "raw_506": {
           "dimension": 506,
@@ -1051,7 +980,6 @@
           "difference_paired_available"
         ],
         "roundtrip_all_arrays_equal": true,
-        "sha256": "8d97b204bddebdcbc9a567b28415d461287ad10646688a34a8a6f0a6d0a02f8f",
         "bytes": 15971
       },
       "failure_context": null,
@@ -1077,7 +1005,6 @@
       "reservoir_state": true,
       "initial_boundary": true
     },
-    "candidate_00_existing_observation_audit_sha256": "fdac3c690d8ba88edcbc5368c719f137af81b50b43f30fa7dd637b235220ab68",
     "mechanistic_state_and_reservoir_are_declared_transfer_hypotheses": true,
     "initial_inventory_policy": "reassemble_for_each_phi_from_fixed_physical_coordinates",
     "source_code_paths": [
@@ -1300,7 +1227,6 @@
   },
   "descriptive_figure": {
     "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/completed_candidates_observations.png",
-    "sha256": "eaa9330723f1600707a377fdbc40f1359d0971fd805f475db61bd205074719e0",
     "bytes": 297365,
     "candidate_ids": [
       0,
@@ -1316,12 +1242,6 @@
       2,
       3
     ],
-    "source_npz_sha256": {
-      "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_00_observation.npz": "a984170919e93082a0e3dd20a55fb0d6c7ce0f4c054baa4e3729cd4a81bcb4b0",
-      "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_01_observation.npz": "89c395f954cbba37e178bd40c969fe5aa8f7f2ac87a646ca286d011daf02a41b",
-      "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_02_observation.npz": "1a34477eb53db9fe68cff1127d283f61441ace3d21c8968b373b32b377581ec3",
-      "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_03_observation.npz": "feea88649d6b622eac02653e2e84a1c6013996a5605725b2cc0d71b6903274a2"
-    },
     "nominal_soc_reference_pct": 60,
     "pulse_soc_index_zero_based": 8,
     "r_display_unit": "mOhm; saved vectors remain ohm",
@@ -1356,11 +1276,8 @@
     "budget_closed": false
   },
   "previous_slurm_state_snapshot": "RUNNING (provided by parent; no Slurm query performed)",
-  "execution_approved": false,
   "budget_close_receipt": {
     "path": "configs/joule_mj1_7d_simulation.json::consumed_execution",
-    "current_config_sha256": "9f5a5200ec40aea689488029801ba46ce8b5575338ad7580c347a473e38ddcec",
-    "execution_config_sha256": "fe125a19680f0eaa58081e5a1179c00fab27d79fa8fd252329f566155a2eac69",
     "job_id": "40196",
     "scheduler_state": "COMPLETED",
     "scheduler_exit_code": "0:0",

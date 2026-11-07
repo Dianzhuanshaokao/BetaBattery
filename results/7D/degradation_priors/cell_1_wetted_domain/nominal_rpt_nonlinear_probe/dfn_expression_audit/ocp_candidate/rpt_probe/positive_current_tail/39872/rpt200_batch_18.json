@@ -350,7 +350,6 @@
         "source": {
           "record": "https://zenodo.org/records/14995785",
           "member": "Reproduce_Li2024/Fun_NC.py::Cal_new_con_Update",
-          "archive_sha256": "b97ec00f7e063ecfa8eb3b3f727a764381fb89fc95415a586cf4a87b04db20cc",
           "source_lines": "277-455",
           "equations": {
             "ec_volume_m3": "(LLI_SEI + LLI_SEIcr) * VmolEC",
@@ -741,7 +740,6 @@
   ],
   "trajectory": {
     "path": "rpt200_batch_18_trajectory.npz",
-    "sha256": "deb226912437527f3a1948c8a504f37518fc26cda29ca748d3c7de7078f1fa48",
     "series_count": 10
   }
 }

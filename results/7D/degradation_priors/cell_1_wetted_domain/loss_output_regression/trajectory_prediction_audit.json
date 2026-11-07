@@ -4,12 +4,10 @@
   "scope": "synthetic serialized trajectory fixtures,no physical model or numerical solve",
   "implementation": [
     {
-      "path": "src/degradation/joule_mj1_7d_comparison.py",
-      "sha256": "8d68ada57465b6605fcf34e617bfb96df33a02ffbfee859a129d97a3ff48c6b6"
+      "path": "src/degradation/joule_mj1_7d_comparison.py"
     },
     {
-      "path": "tests/test_joule_mj1_7d_comparison.py",
-      "sha256": "c5105bfaf2ed2ba434aa967cf57e8d667c03c465a44b1f0abe53ec3117995866"
+      "path": "tests/test_joule_mj1_7d_comparison.py"
     }
   ],
   "full_fixture_counts": {

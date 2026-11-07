@@ -79,31 +79,25 @@
   },
   "artifacts": {
     "equations.json": {
-      "bytes": 16643,
-      "sha256": "577380ac94b6676920b81fc3d6dff8d3feaf3e307d4ab24d9dc564be400d820d"
+      "bytes": 16643
     },
     "execution_claim.json": {
-      "bytes": 104,
-      "sha256": "bdabeeb67a1d89f9a9a6e50fa46b7cc3d75405277f0f3f3ceca04af91a5c1274"
+      "bytes": 104
     },
     "source_manifest.json": {
-      "bytes": 7142,
-      "sha256": "5e3fb6bf1746620bfc9f2b209e00d2282e26fde58395c3c1ad4b50f7de2c4577"
+      "bytes": 7142
     },
     "summary.json": {
-      "bytes": 874,
-      "sha256": "34c274d5504c9199351c734440360dd67dfb21e0c8a1ee7350d08dddf0f71ec4"
+      "bytes": 874
     }
   },
   "logs": {
     "slurm_logs/mj1_7d_eq_audit-39153.out": {
       "bytes": 0,
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "lines": 0
     },
     "slurm_logs/mj1_7d_eq_audit-39153.err": {
       "bytes": 0,
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "lines": 0
     }
   },
@@ -130,7 +124,6 @@
   },
   "arithmetic_interpretation": {
     "path": "interpretation_audit.json",
-    "sha256": "d02483b172d9b5c1c38244b4adabb512f387cd98db561ba924f95899e8421cef",
     "additional_model_evaluations": 0,
     "additional_solver_calls": 0
   }

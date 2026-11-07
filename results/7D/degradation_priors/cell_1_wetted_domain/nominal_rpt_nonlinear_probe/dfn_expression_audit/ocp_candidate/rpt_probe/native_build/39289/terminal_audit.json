@@ -2,13 +2,6 @@
   "kind": "native_error_test_build_terminal_audit",
   "slurm_job_id": "39289",
   "execution_commit": "9617f7a49c2d9c69cfa96dcfaeacee50183bbc8e",
-  "execution_input_sha256": {
-    "configs/joule_mj1_7d_native_error_test.json": "d3cba0fdc85d33d6f3397861425dcbe17cd90e904875fd5fa98430e844a63db3",
-    "scripts/joule_mj1_native_error_test_build.py": "fb76fb4b94ba1a2897823e78f9e376130d0f1241b1a2e7e8902619e0fbd45a62",
-    "slurm/joule_mj1_native_error_test_build.sbatch": "1a8613abf9f43a6412b1b87b9b03255cecc874d86bb6bc2122b62a4549874f71",
-    "src/degradation/joule_mj1_idas_error_test.patch": "6229d5c68d77cd95c296be98e758415d1e88449830d35db35e81241448fbf89a",
-    "src/degradation/joule_mj1_idas_error_test_sources.sha256": "3730e53ad3229258d5206bdacbbfff8034b46c8ae4a69b8060d13ca5d2c326ac"
-  },
   "execution_git_blobs_matched": true,
   "slurm": {
     "state": "FAILED",
@@ -73,78 +66,63 @@
   },
   "extension": {
     "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/python/pybammsolvers/idaklu.cpython-311-x86_64-linux-gnu.so",
-    "bytes": 578784,
-    "sha256": "5e2f0c47d87bed0d33759dcdd5444c89d9d86524c8c787d91e64db4474b62fea"
+    "bytes": 578784
   },
   "logs": {
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/logs/extension-import-property-check.log": {
       "bytes": 0,
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "retained_locally_not_in_git": true
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/logs/observer-patch.log": {
       "bytes": 0,
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "retained_locally_not_in_git": true
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/logs/pybammsolvers-build.log": {
       "bytes": 8349,
-      "sha256": "3d39e0911628fe66321006a54f178dff213804380057a012fe69ffc96237b0ad",
       "retained_locally_not_in_git": true
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/logs/pybammsolvers-configure.log": {
       "bytes": 6004,
-      "sha256": "5bc340ad1f55f4d882200740d800e96c4bb2c4688eb2f7642f759d13c530c382",
       "retained_locally_not_in_git": true
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/logs/suitesparse-build.log": {
       "bytes": 7739,
-      "sha256": "c78241117851429e1169d894d311bce30217e8a7b7daa8dca765af57768fbd7d",
       "retained_locally_not_in_git": true
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/logs/suitesparse-configure.log": {
       "bytes": 13859,
-      "sha256": "2ee986e5abde8f439295b88342f035ba51a7eed013e332fe7ad040f195dfde43",
       "retained_locally_not_in_git": true
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/logs/suitesparse-install.log": {
       "bytes": 13468,
-      "sha256": "efabd830d5b67b5510c6ccf8864ebbd68b41d61b00eed9d30c05db0b6c2ff790",
       "retained_locally_not_in_git": true
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/logs/sundials-build.log": {
       "bytes": 63082,
-      "sha256": "4a499eccb4964d15f74c7e54e407cb2344378ba7eca4ecde21bf9d54be145cb8",
       "retained_locally_not_in_git": true
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/logs/sundials-configure.log": {
       "bytes": 5991,
-      "sha256": "18910bc812cd7566c1ed3d9acabc4b011352f78fa49150c3ffc9e5349d61f437",
       "retained_locally_not_in_git": true
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/logs/sundials-install.log": {
       "bytes": 38449,
-      "sha256": "f1274a086a08b273308db60bd747b32c75ef3062ec90a16b2ffac7b9150025d4",
       "retained_locally_not_in_git": true
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/build/sundials/CMakeCache.txt": {
       "bytes": 49077,
-      "sha256": "f48df92ab637ea2095648ee226e39861e8ecc9e522f3d2d460c1512d4b6c9c25",
       "retained_locally_not_in_git": true
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/build/pybammsolvers/CMakeCache.txt": {
       "bytes": 31572,
-      "sha256": "5518a79e32c2dc444bcdcd46e87c5283d077acbfedc0f61d6bc5aba12b86a4b3",
       "retained_locally_not_in_git": true
     },
     "slurm_logs/mj1_native_build-39289.out": {
       "bytes": 0,
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "retained_locally_not_in_git": true
     },
     "slurm_logs/mj1_native_build-39289.err": {
       "bytes": 297,
-      "sha256": "fd68e2751a571eab426cf6e30c309707b0a46dbdc27e2637ce9b97aca6e45c0f",
       "retained_locally_not_in_git": true
     }
   },

@@ -9,16 +9,13 @@
     "core_version": "7.3.0",
     "binaries": {
       "extension": {
-        "package_relative_path": "pybammsolvers/idaklu.cpython-311-x86_64-linux-gnu.so",
-        "sha256": "ad0c47adf608fa764864ecdf90ae0f50e08548e6a297735dc2c5faabc643be2e"
+        "package_relative_path": "pybammsolvers/idaklu.cpython-311-x86_64-linux-gnu.so"
       },
       "sundials_core": {
-        "package_relative_path": "pybammsolvers.libs/libsundials_core-891a20a8.so.7.3.0",
-        "sha256": "10aa0b518519be3e8b6fc1efb32605c5cd616a3ba6d80fb8da84b2e355835f38"
+        "package_relative_path": "pybammsolvers.libs/libsundials_core-891a20a8.so.7.3.0"
       },
       "sundials_idas": {
-        "package_relative_path": "pybammsolvers.libs/libsundials_idas-7b9be8f7.so.6.3.0",
-        "sha256": "b60d5e689ef4359c14bd0977059715a3482b4667c7ed7e19aaf24c94d6143315"
+        "package_relative_path": "pybammsolvers.libs/libsundials_idas-7b9be8f7.so.6.3.0"
       }
     },
     "extension_needed_library_evidence": "readelf -d: bundled libsundials_core-891a20a8.so.7.3.0 and libsundials_idas-7b9be8f7.so.6.3.0",

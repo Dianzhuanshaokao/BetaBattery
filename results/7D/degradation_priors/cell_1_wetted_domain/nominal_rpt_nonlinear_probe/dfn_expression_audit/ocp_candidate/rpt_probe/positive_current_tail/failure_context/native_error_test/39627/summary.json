@@ -291,7 +291,6 @@
                 "source": {
                   "record": "https://zenodo.org/records/14995785",
                   "member": "Reproduce_Li2024/Fun_NC.py::Cal_new_con_Update",
-                  "archive_sha256": "b97ec00f7e063ecfa8eb3b3f727a764381fb89fc95415a586cf4a87b04db20cc",
                   "source_lines": "277-455",
                   "equations": {
                     "ec_volume_m3": "(LLI_SEI + LLI_SEIcr) * VmolEC",
@@ -688,7 +687,6 @@
           },
           "continuation_state": {
             "path": "rpt100_batch_11_state.pkl",
-            "sha256": "c92f2314f76962b4be131cae5609a12a879f1f3072d596731be91d22dd8a7896",
             "bytes": 9334945,
             "serialization": "cloudpickle_trusted_local_pybamm_last_state",
             "round_trip_verified": true,
@@ -810,27 +808,6 @@
     "expected_alg_count": 28,
     "expected_unchanged_atol_entries": 175,
     "source_failure_context": "positive_current_candidate.rpt_failure_context",
-    "source_failure_context_sha256": "7807c523b7e08fa8e4ab3400bf1cf5ea668109dd6e36e101b4f20216293bc21e",
-    "public_39400_execution_source_sha256": {
-      "scripts/joule_mj1_7d_rpt_diagnostic.py": "9b7c3e039313e2107c915424c0b297c9597933923434e0b3980db1d34195df5d",
-      "slurm/joule_mj1_7d_rpt_diagnostic.sbatch": "d7c3108c35526df4e2a16a9b877c66603cc53d3380f80ecd5168c12b3e2e3b00",
-      "src/degradation/joule_mj1_checkpoint.py": "1e17f430a40e12d8ca85b64be2567335944cc7df963db3c3766d8616f55b5a2c",
-      "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
-      "src/degradation/joule_mj1_wetted_domain.py": "ebe81f9033079c8c003f44d3a3e5444ef1d20c1fab42acab91016e2575efab12",
-      "src/degradation/joule_mj1_wetted_domain_forward.py": "582df8b7b475ad48b18c0c23f9c11caef8c87acc510abc93d4a7c1ddd3f8e8ba",
-      "src/degradation/joule_mj1_dryout_bridge.py": "545d4d5ac3bd64a1cc90ad512731184184c8a8cb4ec76082fe60e81051dcb581",
-      "src/degradation/joule_mj1_wetted_domain_boundary.py": "9294e9d3c823a6b40d334e88afccf57cf03cbca0e847686e44fda454cee0332b"
-    },
-    "source_code_sha256": {
-      "scripts/joule_mj1_7d_rpt_diagnostic.py": "7d5b52f2e69a35ac1838e6ccc4a686e2f416db2ed58cce279185c04bba170942",
-      "slurm/joule_mj1_7d_rpt_diagnostic.sbatch": "402683296bff7c4baf7b58a4b6778bae5d73226607e7ea238cac090a75278891",
-      "src/degradation/joule_mj1_checkpoint.py": "1e17f430a40e12d8ca85b64be2567335944cc7df963db3c3766d8616f55b5a2c",
-      "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
-      "src/degradation/joule_mj1_wetted_domain.py": "ebe81f9033079c8c003f44d3a3e5444ef1d20c1fab42acab91016e2575efab12",
-      "src/degradation/joule_mj1_wetted_domain_forward.py": "7eaa079b2e19ab888aa1421180481554f62553616aa7a035bf1b6372592bf54d",
-      "src/degradation/joule_mj1_dryout_bridge.py": "545d4d5ac3bd64a1cc90ad512731184184c8a8cb4ec76082fe60e81051dcb581",
-      "src/degradation/joule_mj1_wetted_domain_boundary.py": "9294e9d3c823a6b40d334e88afccf57cf03cbca0e847686e44fda454cee0332b"
-    },
     "source_batch_index": 10,
     "diagnostic_batch_index": 11,
     "negative_jtot_atol_audit": [

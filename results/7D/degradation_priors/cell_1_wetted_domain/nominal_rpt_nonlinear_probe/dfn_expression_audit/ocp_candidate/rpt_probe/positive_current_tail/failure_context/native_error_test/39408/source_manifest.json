@@ -2,10 +2,8 @@
   "stage": "before_first_numerical_attempt",
   "slurm_job_id": "39408",
   "git_head": "c19bf1dc4b4a60067daa3423e4155b269c5e1194",
-  "config_sha256": "0885166ab557b2cb4caf490ba98368b8c2a350935869904d2eae22e3105272d4",
   "reference_source": {
     "relative_path": "raw/relaxation data/F/RAW CSV/F_1.csv",
-    "sha256": "aa4dfd2039ad89921fdd0346f2fe9c502a9daef38bafcbd39bfd2d8ff8bf6bfb",
     "row_zero_based": 0,
     "columns_zero_based_by_mode": {
       "0.1C": [
@@ -48,74 +46,12 @@
       ]
     }
   },
-  "posterior_sha256": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
-  "observation_sha256": "9b3e7e04f8c5a8843bb9776dddf39086d15cc7fa8a0f9b65b8fcef033327eb1a",
-  "runtime_sources_sha256": {
-    "configs/cell_specs/__init__.py": "459059f25a0889ace1c114540c9928b2b3f470ef295558186e779d443e022479",
-    "configs/cell_specs/lg_mj1_spec.py": "4050711abdc0eb02070724551bfe65c72e0468b01c6e60bd84386a21ece49e4e",
-    "configs/joule_mj1_7d_plating_scale_0p00001.json": "d279b45344067768b90e3e9798b4539a8712963039da146125a6c891e8a1f396",
-    "configs/joule_mj1_7d_wetted_domain_pilot.json": "b24b3e30bba3bb2e17b7886fd345c9efccba0f70d2bb8cab74cbdebde4982ee2",
-    "configs/joule_mj1_rpt_protocol.json": "d604d1f2834ec932c9eb7b2fe2308d8477d1c58b3f449183a8acdbefcd5a55ad",
-    "configs/mj1_li2025_7d_informative_prior.json": "f18fd74d564aa27d0e9d28c75cbc87596f7792564404983d81d8bd2193356d6d",
-    "scripts/joule_mj1_7d_pilot.py": "d4c7ed9fd057bc1e4dd89e36a45daba98214f77e6b6ed5fcb64db6fce4084b5e",
-    "scripts/joule_mj1_7d_response.py": "27a35d6e2c3fdbf73e077b7b0a1ab11154603ffd89bff6e289e2e24e9e95ee6f",
-    "scripts/joule_mj1_7d_rpt_pilot.py": "bea57a4b0a3ba2d838128142466a2bc8d2b79e5254923ee87c7203246048bbdd",
-    "src/calibration/sbi_0p1c_closed_loop.py": "aa41bf5e108f76dcaff5bbe8f2f988735f3db9f821967739597cb9b7a3e9b1d7",
-    "src/calibration/sbi_0p1c_dataset.py": "4a722383d3cf6fea950a648ed92d84de78f544df313172ce8aa986f910bf1800",
-    "src/calibration/sbi_0p1c_dfn_pilot.py": "b53a9f3ddd62479da7b4752bf44a4fd66f6074fd42b54e4d14b88fae644cf7ff",
-    "src/calibration/sbi_0p1c_diagnostics.py": "c1300f6a71ad9a0fb18754b59f6935f96e723df493ee2f00fc1553598e9ddec9",
-    "src/calibration/sbi_0p1c_initial_state.py": "869a2b1a0328cc8f0ff2855167aa8e2ca8ec293dcca240263ca0f3337cb62581",
-    "src/calibration/sbi_0p1c_intake.py": "7daa94f55b64104eaeaac79afa2ac02a8cb80fe0f326d3880c522eaa9d38fc74",
-    "src/calibration/sbi_0p1c_observation.py": "e86ef5b3bd10cdb8c0c1ce2b6278ea5b916e860220a6df9102feb9cad82b1331",
-    "src/calibration/sbi_0p1c_posterior.py": "a422764462ff9937d4d4a6e03d0d85afb997f6124975d86a1d55beb7f157c434",
-    "src/calibration/sbi_0p1c_posterior_eval.py": "3ef245be0c7106e31104802812c4076683d003553c95fa5e4a6c042772ed17d2",
-    "src/calibration/sbi_0p1c_preparation.py": "8512310c0800da214d2d3b256c41dab95e24ebdf123887d768abc0e618bbcd64",
-    "src/calibration/sbi_0p1c_prior.py": "3e8def8c4df6d3fcdf0b7853019b1e0e9243abf62bf872098feb63c687f8425f",
-    "src/calibration/sbi_0p1c_real_identification.py": "9a145597ff6c93ac45e192ce8294ae03d2614577d7d22f4d1f7cac4a82fc751d",
-    "src/calibration/sbi_0p1c_region_exploration.py": "6d5967945aff903b09f2098d2bcaed23f6cbb4404fbbcb2d5686cd6f98c19d0c",
-    "src/calibration/sbi_0p1c_simulation.py": "f8b2c4bfdf11d19e78e0d204eb49c3156ebd5887f9b97117423d492a6da645b3",
-    "src/calibration/sbi_0p1c_split.py": "a98de3d1eef45b83e1a3f3624b9c45705fac119fef51570673c72b2832fd32f4",
-    "src/calibration/sbi_0p1c_training.py": "44d0af85ddf096982034c37894fb4750e8d4d601a68d36728dacc7b9a6cf11dd",
-    "src/degradation/joule_mj1_11d_input.py": "cd59f0adf5baa0db4065b02b16190fd600677fe5a108535ecfefde3a6b38ef46",
-    "src/degradation/joule_mj1_7d_comparison.py": "8d68ada57465b6605fcf34e617bfb96df33a02ffbfee859a129d97a3ff48c6b6",
-    "src/degradation/joule_mj1_7d_fixed_parameters.py": "f499bb41b4c40f63425a64ccf632dd4ef2bfeb7cb2d90a32cbb63e2c8e65e6e4",
-    "src/degradation/joule_mj1_7d_forward.py": "0d19b08f8f1bf7d22b3b95c28ff75f3c5da16bc7eab5df83a1918476a7508965",
-    "src/degradation/joule_mj1_ageing_observation.py": "b717c7d1c901d1d5e3f75004bdc5e120e2b1d7471c1b50188f1a5105c022964a",
-    "src/degradation/joule_mj1_checkpoint.py": "1e17f430a40e12d8ca85b64be2567335944cc7df963db3c3766d8616f55b5a2c",
-    "src/degradation/joule_mj1_dryout.py": "fb1c73a200497ea0ff5bd985470ee5fcef2987db36fc8898dce025fb167aae06",
-    "src/degradation/joule_mj1_dryout_bridge.py": "545d4d5ac3bd64a1cc90ad512731184184c8a8cb4ec76082fe60e81051dcb581",
-    "src/degradation/joule_mj1_dryout_observables.py": "953853ec8963a6b62eca0483c293ba798e1b8d55f63243a61fd2b0d16cbfc6bf",
-    "src/degradation/joule_mj1_failure_equations.py": "907df8cba940956544d057a4cee5e404fabfde98477af5701b9b138bf8cd44e1",
-    "src/degradation/joule_mj1_idaklu_diagnostic.py": "58b3127e4c2f753f55198a7f09f4a7629ceccd114823b32c5364475b1c1709dc",
-    "src/degradation/joule_mj1_idas_error_test.py": "3859b7175046f5f3119419dbe0d0a4f9a18e913eafbb5b62dbddff167538dc8f",
-    "src/degradation/joule_mj1_idas_nonlinear_diagnostic.py": "22e08949bf5094876e48d2a11c5ed1c656c32c6fcfd1a32be0456ee153284775",
-    "src/degradation/joule_mj1_lithium_balance.py": "1878161a506a9440c1d6b16eb5f6fab88b48f122ccce9e4653ab31904aa8e747",
-    "src/degradation/joule_mj1_ocp_expression.py": "6d973ce011673cdbc92ed8251c881dba274ccff176612543c4774cead35af85f",
-    "src/degradation/joule_mj1_plating_projection.py": "2f78dc1215ca4d62feea00d48c7530144d4d8388dead5d8e19970dcd0a6d90e7",
-    "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
-    "src/degradation/joule_mj1_protocol.py": "e3882d380507918951c02254fd2bb2283406be6e334df7c500b327e2fcb23534",
-    "src/degradation/joule_mj1_pulse_diagnostic.py": "1aba8231e33349c50e388e81b4b8599339d182c00711e36ab0b041ce2c75008d",
-    "src/degradation/joule_mj1_rpt.py": "151bc86d3405af022900f237f11d3d655b4c6147aff66effac5a4f0efa048686",
-    "src/degradation/joule_mj1_spatial_average.py": "98974e4f34d80d6a7c0a1f861b69c847123b5fb5374fcbf46dcfd199b24a4336",
-    "src/degradation/joule_mj1_state_transfer.py": "ef17842c541936f4b8972370c7edd7a30c24dd8ce872380203c48b99c2339044",
-    "src/degradation/joule_mj1_time_diagnostic.py": "f4cb4db7e35757cd4b156c140532e9c244474ddf9d1a3df31596a33a4ec9ffb5",
-    "src/degradation/joule_mj1_trajectory.py": "7d1fd96e6d05eaad516a01e5402c273ebf289aca2daeeec08c874ffbf13f6fc7",
-    "src/degradation/joule_mj1_wetted_domain.py": "ebe81f9033079c8c003f44d3a3e5444ef1d20c1fab42acab91016e2575efab12",
-    "src/degradation/joule_mj1_wetted_domain_boundary.py": "9294e9d3c823a6b40d334e88afccf57cf03cbca0e847686e44fda454cee0332b",
-    "src/degradation/joule_mj1_wetted_domain_forward.py": "582df8b7b475ad48b18c0c23f9c11caef8c87acc510abc93d4a7c1ddd3f8e8ba",
-    "src/degradation/joule_mj1_wetting.py": "360a4d2a19cbcdde0e92ba9018b101fa5a454ac7393ef224cbbc0d884706c76b",
-    "src/degradation/li2025_7d_parameters.py": "6d0632297fb11bf78b73b9ddfc4855fadb9f33fd4c2ab7809480a576f190bae6",
-    "scripts/joule_mj1_7d_rpt_diagnostic.py": "3d1a5313ee184f9212936170f7f13c0b0df7285cf336ec5babed29b28ed306a1"
-  },
   "purpose": "cell_1_positive_current_rpt_native_error_test",
   "source_checkpoint": {
     "source_run": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39394",
     "source_summary": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39394/summary.json",
     "source_manifest": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39394/source_manifest.json",
     "source_state": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39394/rpt100_batch_10_state.pkl",
-    "source_summary_sha256": "05fc094f94155c8f23d337dc789b8630d0769430ab40029335ecedb366f363ae",
-    "source_manifest_sha256": "baeebf6b57b7aad737e205a3f2a53b71eb46679b110385630ef0cbe77fd2e982",
-    "source_state_sha256": "cad82fce15a3a8d1e0bbedc995c4d13256775f730c7acb7dcbe6223284b39002",
     "source_git_head": "a5e9c2cba53ee2a74a3db5d6d879764630d53deb",
     "source_slurm_job_id": "39394",
     "source_summary_status": "stopped_at_rpt_failure",
@@ -761,187 +697,132 @@
     "cached_gaussian": 0.0
   },
   "numpy_rng_reset": false,
-  "installed_solution_sha256": "fdfed9c8a6be22859ed9dd43968189828abdbf9c26bd72122c65adaa939f9f91",
   "native_error_test_capture": {
     "purpose": "cell_1_nominal_rpt_batch_idaklu_native_error_test",
     "base_derivative_context_contract": "configs/joule_mj1_7d_rpt_derivative_context.json",
-    "base_derivative_context_contract_sha256": "f291dcd0130d5d440a597765cd4ea09d38659edfac7ba138f897c258aa81d56c",
     "build_manifest": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/build_manifest.json",
-    "build_manifest_sha256": "9bbdc1f22afddf2d7ac853f815ced23a715bdfbbac57e6188cec2f499db7d7fb",
     "export_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/export_audit.json",
-    "export_audit_sha256": "1c61cf1169e3f1d850dd52f119803cc6120041e334b86f45878a52c9a00db6bc",
     "import_check": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/import_check.json",
-    "import_check_sha256": "df62a12c2a4765d9d2c529a3b75969c042bf6baf83d26c4738085362daea7076",
     "terminal_audit": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/terminal_audit.json",
-    "terminal_audit_sha256": "5696bef72f40e6e97d71d61e2143a0d3e2695c230f2ff1a788d1a7308cc8ff77",
     "symbol_localization_policy": "localize_registered_zero_weak_abs_only",
     "files": [
       {
-        "path": "python/pybammsolvers/__init__.py",
-        "sha256": "d232ff67fddf1f81534226f7c193d53356d3d82de5bb04282d8f44d25d1a515c"
+        "path": "python/pybammsolvers/__init__.py"
       },
       {
-        "path": "python/pybammsolvers/version.py",
-        "sha256": "7080f58cb9c2fef8f8f0680c37a61bd4503726c43de73366087991604f131616"
+        "path": "python/pybammsolvers/version.py"
       },
       {
-        "path": "python/pybammsolvers/idaklu.cpython-311-x86_64-linux-gnu.so",
-        "sha256": "13b41e18c8b45b79e48ab67cf791a3392d69cc39f780b28d1baa7e63116d4e93"
+        "path": "python/pybammsolvers/idaklu.cpython-311-x86_64-linux-gnu.so"
       }
     ],
     "dependency_libraries_from_ldd_not_runtime_mapping": [
       {
-        "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix/lib/libamd.so.3.3.3",
-        "sha256": "ee0efe62789ecb387e45565fd10dcedf1c06c1055eef103552724e3c88741410"
+        "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix/lib/libamd.so.3.3.3"
       },
       {
-        "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix/lib/libbtf.so.2.3.2",
-        "sha256": "46080c7c6cb76da0be195e1ec1c8fcce376cdcf69e4278c2c54737fccb56b038"
+        "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix/lib/libbtf.so.2.3.2"
       },
       {
-        "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix/lib/libcolamd.so.3.3.4",
-        "sha256": "4d4af2d78114b9ace532199b22b0f34a591904eb511b77f09472b2da255efce9"
+        "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix/lib/libcolamd.so.3.3.4"
       },
       {
-        "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix/lib/libklu.so.2.3.5",
-        "sha256": "91d630348022df21e5dc7f31d1f316d7be1c226da1e1940bdf25b716846b11e8"
+        "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix/lib/libklu.so.2.3.5"
       },
       {
-        "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix/lib/libsuitesparseconfig.so.7.8.3",
-        "sha256": "6877316eed3247981c2a109358e3fd451b12d3b0ce706ee1942a3b10e4614133"
+        "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix/lib/libsuitesparseconfig.so.7.8.3"
       },
       {
-        "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix/lib/libsundials_core.so.7.3.0",
-        "sha256": "d4456677c3e0e697011ad6cbe02036436a4a349030ecdd44abfad0d5ecf7c30b"
+        "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix/lib/libsundials_core.so.7.3.0"
       },
       {
-        "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix/lib/libsundials_idas.so.6.3.0",
-        "sha256": "ebaef33aca90ed192bfb449b4f1e2899d92994a7b6a885f044a7e070903d5e3c"
+        "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix/lib/libsundials_idas.so.6.3.0"
       },
       {
-        "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix/lib/libsundials_nvecopenmp.so.7.3.0",
-        "sha256": "273d799c5b281744f40086867801d8c9e3a25fe9dc1e80115252db3948ce9412"
+        "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix/lib/libsundials_nvecopenmp.so.7.3.0"
       },
       {
-        "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix/lib/libsundials_nvecserial.so.7.3.0",
-        "sha256": "7d6415f1e587cd0dabc2dae4fc0ac27ff804bb114f2989e5bba195c0409e08a1"
+        "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix/lib/libsundials_nvecserial.so.7.3.0"
       },
       {
-        "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix/lib/libsundials_sunlinsoldense.so.5.3.0",
-        "sha256": "ab4a2f5de432a7b23c38b7cf5c8b89d6fa62f9c56e44bfe9fb976f45791e0745"
+        "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix/lib/libsundials_sunlinsoldense.so.5.3.0"
       },
       {
-        "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix/lib/libsundials_sunlinsolklu.so.5.3.0",
-        "sha256": "6b95d2f0cda09cce1fd26ffb171cb2d59d88af1c19d428790a83538f71851b50"
+        "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix/lib/libsundials_sunlinsolklu.so.5.3.0"
       },
       {
-        "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix/lib/libsundials_sunlinsollapackdense.so.5.3.0",
-        "sha256": "9acc0fe01ebd6493501ccbab0ddcb39b897665211f988320753cb455fbee913e"
+        "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix/lib/libsundials_sunlinsollapackdense.so.5.3.0"
       },
       {
-        "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix/lib/libsundials_sunlinsolspbcgs.so.5.3.0",
-        "sha256": "09314e9a1a983e7a2086f97ed9176890e371e69397096f429b97cebe93ca336e"
+        "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix/lib/libsundials_sunlinsolspbcgs.so.5.3.0"
       },
       {
-        "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix/lib/libsundials_sunmatrixdense.so.5.3.0",
-        "sha256": "614980898026ba9c6e057c73ede8612c85d61763fad76ed3b9057f1d6bfdfce9"
+        "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix/lib/libsundials_sunmatrixdense.so.5.3.0"
       },
       {
-        "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix/lib/libsundials_sunmatrixsparse.so.5.3.0",
-        "sha256": "4b09be05ac361e119ed0984ee122b6a399e82cd196d43d8c0ab3e4744e0aedec"
+        "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix/lib/libsundials_sunmatrixsparse.so.5.3.0"
       },
       {
-        "path": "/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/casadi/libcasadi.so.3.7",
-        "sha256": "106e2af1cabc576cdc86db3d1e844f0be6ed3a2beeb45a85565039a0253b010f"
+        "path": "/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/casadi/libcasadi.so.3.7"
       },
       {
-        "path": "/opt/pub/toolkits/intel/2020u4/compilers_and_libraries_2020.4.304/linux/mkl/lib/intel64_lin/libmkl_core.so",
-        "sha256": "efa527c4f22f9681cd62a4d1650469fdb04838e7f6106d455de249c6b5615366"
+        "path": "/opt/pub/toolkits/intel/2020u4/compilers_and_libraries_2020.4.304/linux/mkl/lib/intel64_lin/libmkl_core.so"
       },
       {
-        "path": "/opt/pub/toolkits/intel/2020u4/compilers_and_libraries_2020.4.304/linux/mkl/lib/intel64_lin/libmkl_gf_lp64.so",
-        "sha256": "e350bb11f7fed765adedbc1dbd209b42a2f3018f8728c65e07304205b638b876"
+        "path": "/opt/pub/toolkits/intel/2020u4/compilers_and_libraries_2020.4.304/linux/mkl/lib/intel64_lin/libmkl_gf_lp64.so"
       },
       {
-        "path": "/opt/pub/toolkits/intel/2020u4/compilers_and_libraries_2020.4.304/linux/mkl/lib/intel64_lin/libmkl_sequential.so",
-        "sha256": "1ea5f113d7721d1705417d48a76e98c98a813bafe5de7f1002b822d84a773e41"
+        "path": "/opt/pub/toolkits/intel/2020u4/compilers_and_libraries_2020.4.304/linux/mkl/lib/intel64_lin/libmkl_sequential.so"
       },
       {
-        "path": "/usr/lib64/libc-2.28.so",
-        "sha256": "5c09418382175429ac7da80007df08c718c3042a167de4e830f2e69c36719ecc"
+        "path": "/usr/lib64/libc-2.28.so"
       },
       {
-        "path": "/usr/lib64/libdl-2.28.so",
-        "sha256": "528aa72c6d201fcc1ccf8fbf9239699d609075ec17560cf86ff876fe64cc0707"
+        "path": "/usr/lib64/libdl-2.28.so"
       },
       {
-        "path": "/usr/lib64/libgcc_s-8-20200928.so.1",
-        "sha256": "840b5fa3238f4c21d6f09eb47d35ca3bd3d4e22451d1e4d38537a6e33433dd4d"
+        "path": "/usr/lib64/libgcc_s-8-20200928.so.1"
       },
       {
-        "path": "/usr/lib64/libgomp.so.1.0.0",
-        "sha256": "b8aa1a40120b1e100b5a3298a2eda24c637fb873bdf4f790ccc3b32d14d18a03"
+        "path": "/usr/lib64/libgomp.so.1.0.0"
       },
       {
-        "path": "/usr/lib64/libm-2.28.so",
-        "sha256": "7fabf3463ff9837841cfa5770ac8722fc78e50be028b5888bf1a954558b220e6"
+        "path": "/usr/lib64/libm-2.28.so"
       },
       {
-        "path": "/usr/lib64/libpthread-2.28.so",
-        "sha256": "5bf126c04e3cbbe03c4a69b4f3faa26ddc960442167224c1d4c277a0bd098e79"
+        "path": "/usr/lib64/libpthread-2.28.so"
       },
       {
         "path": "/usr/lib64/libstdc++.so.6.0.25",
-        "sha256": "48e46f4ee800d1e431e1380d8a43790d5e18efe3afb3c7c74923634629cb0558",
         "build_reference": {
-          "path": "/usr/lib64/libstdc++.so.6.0.28",
-          "sha256": "7659f54e3c81da58a830a7cdd526f0870f99eb61555e2e7e1292c70310e42566"
+          "path": "/usr/lib64/libstdc++.so.6.0.28"
         }
       }
     ],
     "execution_node": "c10",
     "runtime_cpp": {
-      "path": "/home/zxsun/miniconda3/envs/pp/lib/libstdc++.so.6.0.34",
-      "sha256": "9ac7e2ec283e4a4a9a1ffdf0a17d688ca90e7f9d020cb8f372af7fa5194618f0"
+      "path": "/home/zxsun/miniconda3/envs/pp/lib/libstdc++.so.6.0.34"
     },
     "wheel_binary_equivalence_verified": false,
     "method": "original OCP, original nonlinear_convergence_coefficient=0.33, frozen 36 IDAKLU options",
     "rpt_tail_native_error_test": {
       "purpose": "cell_1_positive_current_rpt_native_error_test",
       "native_idas_build_manifest": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/build_manifest.json",
-      "native_idas_build_manifest_sha256": "3306199bd489dfa8cd9da25615f938b6f1a73bdf7a48f771b6f30125f20dac86",
-      "native_idas_import_check_sha256": "fa0ac35e50f8d2cc92c3f8874c61803d547bc246607498f84fef929d7ac9221f",
-      "native_idas_terminal_audit_sha256": "5eac91768ebf6200df517bca3ce9dda02f4b68d989002b3f321c616e0ea4dd86",
       "native_idas_library": {
-        "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/prefix/lib/libsundials_idas.so.6.3.0",
-        "sha256": "0771873ec45b078884a35e21c4eb5ed613c1e0cd46ea873260543514efabb2ec"
+        "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/prefix/lib/libsundials_idas.so.6.3.0"
       },
       "public_reference_report": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/failure_context/39400/terminal_audit.json",
-      "public_reference_report_sha256": "39f523835f520168a9b33d36f7f5208e8cd7e5f475cf68d7a3f3e5aabad23b6a",
-      "public_39400_execution_source_sha256": {
-        "scripts/joule_mj1_7d_rpt_diagnostic.py": "9b7c3e039313e2107c915424c0b297c9597933923434e0b3980db1d34195df5d",
-        "slurm/joule_mj1_7d_rpt_diagnostic.sbatch": "d7c3108c35526df4e2a16a9b877c66603cc53d3380f80ecd5168c12b3e2e3b00",
-        "src/degradation/joule_mj1_checkpoint.py": "1e17f430a40e12d8ca85b64be2567335944cc7df963db3c3766d8616f55b5a2c",
-        "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
-        "src/degradation/joule_mj1_wetted_domain.py": "ebe81f9033079c8c003f44d3a3e5444ef1d20c1fab42acab91016e2575efab12",
-        "src/degradation/joule_mj1_wetted_domain_forward.py": "582df8b7b475ad48b18c0c23f9c11caef8c87acc510abc93d4a7c1ddd3f8e8ba",
-        "src/degradation/joule_mj1_dryout_bridge.py": "545d4d5ac3bd64a1cc90ad512731184184c8a8cb4ec76082fe60e81051dcb581",
-        "src/degradation/joule_mj1_wetted_domain_boundary.py": "9294e9d3c823a6b40d334e88afccf57cf03cbca0e847686e44fda454cee0332b"
-      },
       "wheel_binary_equivalence_verified": false
     },
-    "execution_contract_sha256": "0885166ab557b2cb4caf490ba98368b8c2a350935869904d2eae22e3105272d4",
     "runtime_loaded_files": {
       "python_executable": "/home/zxsun/miniconda3/envs/pp/bin/python3.11",
       "python_version": "3.11.15",
       "package_file": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/python/pybammsolvers/__init__.py",
       "extension_file": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/python/pybammsolvers/idaklu.cpython-311-x86_64-linux-gnu.so",
-      "extension_sha256": "13b41e18c8b45b79e48ab67cf791a3392d69cc39f780b28d1baa7e63116d4e93",
       "pybammsolvers_version": "0.6.0",
       "error_test_snapshot_property": true,
       "runtime_cpp": {
         "path": "/home/zxsun/miniconda3/envs/pp/lib/libstdc++.so.6.0.34",
-        "sha256": "9ac7e2ec283e4a4a9a1ffdf0a17d688ca90e7f9d020cb8f372af7fa5194618f0",
         "observed_in_proc_maps": true
       },
       "capture_environment": {
@@ -955,8 +836,7 @@
         "new_idas_observed": true,
         "original_private_dependencies_observed": true,
         "new_idas_library": {
-          "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/prefix/lib/libsundials_idas.so.6.3.0",
-          "sha256": "0771873ec45b078884a35e21c4eb5ed613c1e0cd46ea873260543514efabb2ec"
+          "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/prefix/lib/libsundials_idas.so.6.3.0"
         },
         "reused_private_libraries": [
           "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix/lib/libamd.so.3.3.3",
@@ -1064,21 +944,6 @@
     ],
     "casadi_max_step_decrease_count_applied": false
   },
-  "input_sha256": {
-    "base_pilot_config": "d279b45344067768b90e3e9798b4539a8712963039da146125a6c891e8a1f396",
-    "accessible_domain_contract": "b24b3e30bba3bb2e17b7886fd345c9efccba0f70d2bb8cab74cbdebde4982ee2",
-    "method_contract": "d604d1f2834ec932c9eb7b2fe2308d8477d1c58b3f449183a8acdbefcd5a55ad",
-    "prior_config": "f18fd74d564aa27d0e9d28c75cbc87596f7792564404983d81d8bd2193356d6d",
-    "source_summary": "dfd1efd4db377e791debe1c64e4f9912cd5a5dd1035feda41a5190da55691336",
-    "source_manifest": "6c0ca364e0751e8f5c64aa90fb274955dc5c8f82cacbac32615440e365bd712f",
-    "source_state": "422827c827e996ea6b6361a81039c0377430e56591afcb69f3b88342ac912843",
-    "terminal_audit": "93266c4ffb3a12307914ea0c16a71429332eafc16181f29117fc987931b89e95",
-    "runtime_diagnostic": "1179e97b75243a4560b9d8dd195ba53be87a9ff6d72aa2de83a6d0767d3e6858",
-    "previous_idaklu_terminal_audit": "46a0fd8e6c6593b4a92b90fc06d203c7c571acc18c52ba97da1101845d3f5e18",
-    "previous_idaklu_summary": "d686f184d5bab5308194c211980cdabffa23c58a15e33fd4de22e507328870fb",
-    "reference_idaklu_terminal_audit": "900db6eed1215b410234501a02fa81bbd3aa886e417c3236bc918ebcfcf53ea4",
-    "reference_expression_terminal_audit": "fbb19cfac0aa399598e10cf13b9bcad90430acc80de01f08e7334ccc5685b94c"
-  },
   "method_differences": [
     "IDA adaptive stepping differs from Casadi safe global-window halving and postprocessed event localization.",
     "calc_ic=true computes consistent initial state/derivative; the physical state mapping is retained but numerical initialization differs.",
@@ -1121,40 +986,8 @@
     "source_batch_index": 10,
     "diagnostic_batch_index": 11,
     "capture_idaklu_failure_context": true,
-    "native_idas_build_manifest_sha256": "3306199bd489dfa8cd9da25615f938b6f1a73bdf7a48f771b6f30125f20dac86",
-    "native_idas_import_check_sha256": "fa0ac35e50f8d2cc92c3f8874c61803d547bc246607498f84fef929d7ac9221f",
-    "native_idas_terminal_audit_sha256": "5eac91768ebf6200df517bca3ce9dda02f4b68d989002b3f321c616e0ea4dd86",
     "native_idas_library": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/prefix/lib/libsundials_idas.so.6.3.0",
     "public_reference_report": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/failure_context/39400/terminal_audit.json",
-    "public_reference_report_sha256": "39f523835f520168a9b33d36f7f5208e8cd7e5f475cf68d7a3f3e5aabad23b6a",
-    "public_39400_execution_source_sha256": {
-      "scripts/joule_mj1_7d_rpt_diagnostic.py": "9b7c3e039313e2107c915424c0b297c9597933923434e0b3980db1d34195df5d",
-      "slurm/joule_mj1_7d_rpt_diagnostic.sbatch": "d7c3108c35526df4e2a16a9b877c66603cc53d3380f80ecd5168c12b3e2e3b00",
-      "src/degradation/joule_mj1_checkpoint.py": "1e17f430a40e12d8ca85b64be2567335944cc7df963db3c3766d8616f55b5a2c",
-      "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
-      "src/degradation/joule_mj1_wetted_domain.py": "ebe81f9033079c8c003f44d3a3e5444ef1d20c1fab42acab91016e2575efab12",
-      "src/degradation/joule_mj1_wetted_domain_forward.py": "582df8b7b475ad48b18c0c23f9c11caef8c87acc510abc93d4a7c1ddd3f8e8ba",
-      "src/degradation/joule_mj1_dryout_bridge.py": "545d4d5ac3bd64a1cc90ad512731184184c8a8cb4ec76082fe60e81051dcb581",
-      "src/degradation/joule_mj1_wetted_domain_boundary.py": "9294e9d3c823a6b40d334e88afccf57cf03cbca0e847686e44fda454cee0332b"
-    },
-    "source_artifact_sha256": {
-      "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39394/summary.json": "05fc094f94155c8f23d337dc789b8630d0769430ab40029335ecedb366f363ae",
-      "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39394/source_manifest.json": "baeebf6b57b7aad737e205a3f2a53b71eb46679b110385630ef0cbe77fd2e982",
-      "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39394/terminal_audit.json": "4e9f0e0712d05149b1e8a4433b50ad75e4a4f290933ee805dc27740b8dbd5bbb",
-      "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39394/run_audit.json": "256b91d004abf530981c0395580d61accc92f3b38a67430870a8fab09fe266c2",
-      "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39394/checkpoint_read_audit.json": "cc2bd74f1f5c8bb828e26eabc992f03452bc731f702b3997c8a1c28b7d52af9d",
-      "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39394/rpt100_batch_10_state.pkl": "cad82fce15a3a8d1e0bbedc995c4d13256775f730c7acb7dcbe6223284b39002"
-    },
-    "source_code_sha256": {
-      "scripts/joule_mj1_7d_rpt_diagnostic.py": "3d1a5313ee184f9212936170f7f13c0b0df7285cf336ec5babed29b28ed306a1",
-      "slurm/joule_mj1_7d_rpt_diagnostic.sbatch": "94d2e6c1577b50d3791013da7a092d2b584291f9296cc9fd3ea149c1c0847d30",
-      "src/degradation/joule_mj1_checkpoint.py": "1e17f430a40e12d8ca85b64be2567335944cc7df963db3c3766d8616f55b5a2c",
-      "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
-      "src/degradation/joule_mj1_wetted_domain.py": "ebe81f9033079c8c003f44d3a3e5444ef1d20c1fab42acab91016e2575efab12",
-      "src/degradation/joule_mj1_wetted_domain_forward.py": "582df8b7b475ad48b18c0c23f9c11caef8c87acc510abc93d4a7c1ddd3f8e8ba",
-      "src/degradation/joule_mj1_dryout_bridge.py": "545d4d5ac3bd64a1cc90ad512731184184c8a8cb4ec76082fe60e81051dcb581",
-      "src/degradation/joule_mj1_wetted_domain_boundary.py": "9294e9d3c823a6b40d334e88afccf57cf03cbca0e847686e44fda454cee0332b"
-    },
     "source_matched": false,
     "public_39400_failure_reproduced": false,
     "wheel_binary_equivalence_verified": false,
@@ -1163,27 +996,10 @@
     "full_rpt_protocol_complete": false,
     "next_m_cycle": null,
     "source_failure_context_contract": "positive_current_candidate.rpt_failure_context",
-    "source_failure_context_sha256": "7807c523b7e08fa8e4ab3400bf1cf5ea668109dd6e36e101b4f20216293bc21e",
     "observer_recipe_contract": "configs/joule_mj1_7d_rpt_derivative_context.json",
-    "observer_recipe_contract_sha256": "f291dcd0130d5d440a597765cd4ea09d38659edfac7ba138f897c258aa81d56c",
     "historical_solver_inputs": {
       "purpose": "cell_1_nominal_rpt_batch_idaklu_derivative_context",
       "historical_recipe_job_id": "39262",
-      "input_sha256": {
-        "base_pilot_config": "d279b45344067768b90e3e9798b4539a8712963039da146125a6c891e8a1f396",
-        "accessible_domain_contract": "b24b3e30bba3bb2e17b7886fd345c9efccba0f70d2bb8cab74cbdebde4982ee2",
-        "method_contract": "d604d1f2834ec932c9eb7b2fe2308d8477d1c58b3f449183a8acdbefcd5a55ad",
-        "prior_config": "f18fd74d564aa27d0e9d28c75cbc87596f7792564404983d81d8bd2193356d6d",
-        "source_summary": "dfd1efd4db377e791debe1c64e4f9912cd5a5dd1035feda41a5190da55691336",
-        "source_manifest": "6c0ca364e0751e8f5c64aa90fb274955dc5c8f82cacbac32615440e365bd712f",
-        "source_state": "422827c827e996ea6b6361a81039c0377430e56591afcb69f3b88342ac912843",
-        "terminal_audit": "93266c4ffb3a12307914ea0c16a71429332eafc16181f29117fc987931b89e95",
-        "runtime_diagnostic": "1179e97b75243a4560b9d8dd195ba53be87a9ff6d72aa2de83a6d0767d3e6858",
-        "previous_idaklu_terminal_audit": "46a0fd8e6c6593b4a92b90fc06d203c7c571acc18c52ba97da1101845d3f5e18",
-        "previous_idaklu_summary": "d686f184d5bab5308194c211980cdabffa23c58a15e33fd4de22e507328870fb",
-        "reference_idaklu_terminal_audit": "900db6eed1215b410234501a02fa81bbd3aa886e417c3236bc918ebcfcf53ea4",
-        "reference_expression_terminal_audit": "fbb19cfac0aa399598e10cf13b9bcad90430acc80de01f08e7334ccc5685b94c"
-      },
       "effective_solver": {
         "kind": "IDAKLUSolver",
         "rtol": 1e-07,
@@ -1262,9 +1078,6 @@
       "source_summary": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39394/summary.json",
       "source_manifest": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39394/source_manifest.json",
       "source_state": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39394/rpt100_batch_10_state.pkl",
-      "source_summary_sha256": "05fc094f94155c8f23d337dc789b8630d0769430ab40029335ecedb366f363ae",
-      "source_manifest_sha256": "baeebf6b57b7aad737e205a3f2a53b71eb46679b110385630ef0cbe77fd2e982",
-      "source_state_sha256": "cad82fce15a3a8d1e0bbedc995c4d13256775f730c7acb7dcbe6223284b39002",
       "source_git_head": "a5e9c2cba53ee2a74a3db5d6d879764630d53deb",
       "source_slurm_job_id": "39394",
       "source_summary_status": "stopped_at_rpt_failure",

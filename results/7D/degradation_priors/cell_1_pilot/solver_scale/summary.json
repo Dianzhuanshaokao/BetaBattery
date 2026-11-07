@@ -1,7 +1,6 @@
 {
   "status": "physical_state_rejected",
   "purpose": "single_candidate_rpt100_to_m101_solver_feasibility_only",
-  "config_sha256": "aba57c7f4dcce8b51fb2d0fa28a2b64c85e79b37d3409a06d9dd3a2625f9827d",
   "parameter_truth_available": false,
   "verdict_emitted": false,
   "full_five_mechanism_equivalence_claimed": false,
@@ -13,8 +12,6 @@
   },
   "input": {
     "draw_index": 942,
-    "posterior_sha256": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
-    "observation_sha256": "9b3e7e04f8c5a8843bb9776dddf39086d15cc7fa8a0f9b65b8fcef033327eb1a",
     "seven_d_log10": [
       -18.008423,
       -4.282255,
@@ -143,7 +140,6 @@
   },
   "rpt100_state": {
     "path": "rpt100_state.pkl",
-    "sha256": "3385df5a6673502b593bc6161a78b5c103c82d8c2240f7232dfa49ed5b7280d9",
     "bytes": 21447101,
     "serialization": "cloudpickle_trusted_local_pybamm_solution"
   },
@@ -376,7 +372,6 @@
   },
   "m101_state": {
     "path": "m101_state.pkl",
-    "sha256": "42f21a886980e68a17900bb7258ab0a47bb6f46e04d2f62985d599ca70d1bec5",
     "bytes": 65683670,
     "serialization": "cloudpickle_trusted_local_pybamm_solution"
   },
@@ -449,6 +444,5 @@
     "external_reservoir_update_applied": false,
     "geometry_source": "configs/cell_specs/lg_mj1_spec.py fixed MJ1 area and thicknesses",
     "batch_scope": "one completed PyBaMM cycle"
-  },
-  "trajectories_sha256": "604c551c7d48ac73adea9937cff00d32df190f0dd25dbfcf780d6fb318bf69ec"
+  }
 }

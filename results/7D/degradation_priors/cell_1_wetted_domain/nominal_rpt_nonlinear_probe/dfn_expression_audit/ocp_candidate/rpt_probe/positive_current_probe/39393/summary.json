@@ -291,7 +291,6 @@
                 "source": {
                   "record": "https://zenodo.org/records/14995785",
                   "member": "Reproduce_Li2024/Fun_NC.py::Cal_new_con_Update",
-                  "archive_sha256": "b97ec00f7e063ecfa8eb3b3f727a764381fb89fc95415a586cf4a87b04db20cc",
                   "source_lines": "277-455",
                   "equations": {
                     "ec_volume_m3": "(LLI_SEI + LLI_SEIcr) * VmolEC",
@@ -687,7 +686,6 @@
           },
           "continuation_state": {
             "path": "rpt100_batch_1_state.pkl",
-            "sha256": "f246b41f899a9f12cc45f6c6c4dbfab67a04df45d70dbcace8ac703a4432fad4",
             "bytes": 8890870,
             "serialization": "cloudpickle_trusted_local_pybamm_last_state",
             "round_trip_verified": true,
@@ -795,26 +793,11 @@
   "positive_current_probe": {
     "candidate_model_enabled": true,
     "static_reference_job_id": "39391",
-    "static_reference_input_sha256": {
-      "reference_static_report": "b962f4cff56f52241eecb74772e0da68b0e0a944d63059067a8a5dafebb087dd",
-      "reference_static_manifest": "b99d26801d6d83c5133cce9935165841da8c480530c6eac680f848f26694707a",
-      "reference_static_terminal_audit": "388d155667858a172a7347023c47873e970b078a808ea595eadb007b66fff52d"
-    },
-    "source_sha256": {
-      "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
-      "src/degradation/joule_mj1_wetted_domain.py": "ebe81f9033079c8c003f44d3a3e5444ef1d20c1fab42acab91016e2575efab12",
-      "src/degradation/joule_mj1_wetted_domain_forward.py": "582df8b7b475ad48b18c0c23f9c11caef8c87acc510abc93d4a7c1ddd3f8e8ba",
-      "scripts/joule_mj1_7d_rpt_diagnostic.py": "e07400298ae18c0ce1ab26f547e63c8e33e4e39310b0285311f52368095bf1a3",
-      "slurm/joule_mj1_7d_rpt_diagnostic.sbatch": "c9ae7a49c838635d71ef955d3a0f3c26f80aa87aa95282f31daa8e086531b9b6",
-      "src/degradation/joule_mj1_dryout_bridge.py": "545d4d5ac3bd64a1cc90ad512731184184c8a8cb4ec76082fe60e81051dcb581",
-      "src/degradation/joule_mj1_wetted_domain_boundary.py": "9294e9d3c823a6b40d334e88afccf57cf03cbca0e847686e44fda454cee0332b"
-    },
     "metal_volume_method": "signed_net_plated_dead_times_model_v_li",
     "metal_volume_method_authorization": {
       "source": "Explicit user approval call_25474523d8e14a1da2286c423458a97b,2026-10-27 Asia/Shanghai",
       "scope": "Method/code development only. Pass existing model Lithium metal partial molar volume to boundary bridge;count signed net plated+dead molar change once in solid displacement. EC remains SEI/crack-SEI only. Preserve volume1e-11m3/Li2e-9mol gates,prior/physical state/kinetics/OCP/solver.0new DFN construction/evaluation/integration/IC/native compilation/training,no revised39392 verdict or fabricated continuation. Update contracts/source provenance;new numerical budget separately required."
     },
-    "static_forward_source_sha256": "2ab1bbbcf3a71428fcf61e9800b2d395759e9e18c4425bf999e0b3344e5d4c0a",
     "expected_model_state_count": {
       "baseline": 185,
       "candidate": 180

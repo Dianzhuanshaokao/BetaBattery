@@ -1,15 +1,5 @@
 {
-  "config_sha256": "e996db2c7d77851af6e24ab15bc47f3bbc0927af9a83c37b407e1e0caa829cb3",
   "frozen_dataset": "results/joule_mj1_7d_frozen_dataset/40543_40614_splitA",
-  "frozen_dataset_files_sha256": {
-    "candidate_ids.npy": "6f89a91f9445aaaf186dadbeaf470d2b556257934c49fda5d90d2c4ca9ba28c2",
-    "predicted_difference_488.npy": "65e231ab1af4abc43cf239fdefb89417619a925547c6bb207116803aba2323e9",
-    "theta_log10.npy": "f316847b20d866d1533e56d6f790c62ba153c611336293c407455e87f7522394",
-    "train_candidate_ids.npy": "ffd6c03af8b3a0271b0969ba86896a2bdd53f5d559f6597ba0e0e0c7135718c6",
-    "validation_candidate_ids.npy": "2b60d8bb322a7092becd912033ce7de65cf2ec8f3fcb20e5acb5408d5b5501f1"
-  },
-  "observations_sha256": "acaf5dbbdb46e4d72d707acb5907f8f5c6f0c9c56d5904fcd03df55ff319fe00",
-  "observed_summary_sha256": "acaf5dbbdb46e4d72d707acb5907f8f5c6f0c9c56d5904fcd03df55ff319fe00",
   "summary_features": [
     "m_capacity_200",
     "m_capacity_300",

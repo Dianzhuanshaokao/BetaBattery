@@ -3,8 +3,6 @@
   "created_time_utc": "2026-10-23T18:15:00.756573+00:00",
   "implementation_commit": "15acd754d9eabe4cebbf4812f323980faf11df86",
   "status": "code_verified_execution_unapproved",
-  "scientific_method_approved": true,
-  "execution_approved": false,
   "native_checkpoint_deserialized": false,
   "model_constructed": false,
   "integration_calls": 0,
@@ -12,119 +10,50 @@
   "slurm_submissions": 0,
   "inputs": {
     "base_pilot_config": {
-      "path": "configs/joule_mj1_7d_plating_scale_0p00001.json",
-      "sha256": "d279b45344067768b90e3e9798b4539a8712963039da146125a6c891e8a1f396"
+      "path": "configs/joule_mj1_7d_plating_scale_0p00001.json"
     },
     "accessible_domain_contract": {
-      "path": "configs/joule_mj1_7d_wetted_domain_pilot.json",
-      "sha256": "b24b3e30bba3bb2e17b7886fd345c9efccba0f70d2bb8cab74cbdebde4982ee2"
+      "path": "configs/joule_mj1_7d_wetted_domain_pilot.json"
     },
     "method_contract": {
-      "path": "configs/joule_mj1_rpt_protocol.json",
-      "sha256": "d604d1f2834ec932c9eb7b2fe2308d8477d1c58b3f449183a8acdbefcd5a55ad"
+      "path": "configs/joule_mj1_rpt_protocol.json"
     },
     "prior_config": {
-      "path": "configs/mj1_li2025_7d_informative_prior.json",
-      "sha256": "f18fd74d564aa27d0e9d28c75cbc87596f7792564404983d81d8bd2193356d6d"
+      "path": "configs/mj1_li2025_7d_informative_prior.json"
     },
     "source_summary": {
-      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/summary.json",
-      "sha256": "dfd1efd4db377e791debe1c64e4f9912cd5a5dd1035feda41a5190da55691336"
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/summary.json"
     },
     "source_manifest": {
-      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/source_manifest.json",
-      "sha256": "6c0ca364e0751e8f5c64aa90fb274955dc5c8f82cacbac32615440e365bd712f"
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/source_manifest.json"
     },
     "source_state": {
-      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/rpt100_batch_0_state.pkl",
-      "sha256": "422827c827e996ea6b6361a81039c0377430e56591afcb69f3b88342ac912843"
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/rpt100_batch_0_state.pkl"
     },
     "reference_idaklu_manifest": {
-      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_idaklu_failure_context/source_manifest.json",
-      "sha256": "5a500f483951753b695122c78cc5bda8c822507f4ecf3df714a4a6a9eca45012"
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_idaklu_failure_context/source_manifest.json"
     },
     "reference_terminal_audit": {
-      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_idaklu_failure_context/terminal_audit.json",
-      "sha256": "900db6eed1215b410234501a02fa81bbd3aa886e417c3236bc918ebcfcf53ea4"
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_idaklu_failure_context/terminal_audit.json"
     },
     "static_equation_audit": {
-      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_equation_audit/terminal_audit.json",
-      "sha256": "3516baf309113ff50fe3942b5fb0a81dfbf7a3685492c10cb6974b2f104050f2"
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_equation_audit/terminal_audit.json"
     }
-  },
-  "source_sha256": {
-    "scripts/joule_mj1_7d_rpt_diagnostic.py": "3fd3942b8e44792fd98bac744fc895c9489c48a7e58eb22c7175434c5fe448e2",
-    "tests/test_joule_mj1_7d_rpt_diagnostic.py": "30740631810e20f2d6693965261ba8f0b44d3db5422755914b1c7ef98c610411",
-    "src/degradation/joule_mj1_7d_comparison.py": "2c6921ed37a1c20a9b12a6199e5c6bf68a47cc7b9486480a1881952b9df77d87",
-    "tests/test_joule_mj1_7d_comparison.py": "97792295a6b9bdba46677d96900edd74c7a38be8f596b8ce2188b608275d1a3d",
-    "configs/joule_mj1_7d_rpt_nonlinear_probe.json": "7bfb56e4fa613a592e9bbe54ddf25ebbe2c9096f5fd5e3f4fc87880ba2b32d7f",
-    "slurm/joule_mj1_7d_rpt_diagnostic.sbatch": "06faf86ac025e6f8c603faca49f115cdcf98ece7f763ba178079119517d7399d"
   },
   "reference_runtime_source_comparison": {
     "reference_count": 50,
     "unchanged_count": 48,
     "registered_differences": {
       "src/degradation/joule_mj1_7d_comparison.py": {
-        "reference_sha256": "df7a9f59b034ae7863a12c4a7dd50ec793e3f0a285bcd3224c079a7226cef748",
-        "current_sha256": "2c6921ed37a1c20a9b12a6199e5c6bf68a47cc7b9486480a1881952b9df77d87",
         "reason": "Identity validation fix committed as 0d1fbd4; descriptive observation matching only, no DFN equations or parameters changed."
       },
       "scripts/joule_mj1_7d_rpt_diagnostic.py": {
-        "reference_sha256": "c839379a610ec3c1e1b6ed8b49481145b366d8beee21c24f4359e8e757646ef9",
-        "current_sha256": "3fd3942b8e44792fd98bac744fc895c9489c48a7e58eb22c7175434c5fe448e2",
         "reason": "Approved single-key diagnostic branch; existing physical builders and original scientific inputs unchanged."
       }
     }
   },
-  "inherited_input_sha256": {
-    "configs/joule_mj1_7d_plating_scale_0p00001.json": "d279b45344067768b90e3e9798b4539a8712963039da146125a6c891e8a1f396",
-    "configs/joule_mj1_7d_wetted_domain_pilot.json": "b24b3e30bba3bb2e17b7886fd345c9efccba0f70d2bb8cab74cbdebde4982ee2",
-    "configs/joule_mj1_rpt_protocol.json": "d604d1f2834ec932c9eb7b2fe2308d8477d1c58b3f449183a8acdbefcd5a55ad",
-    "configs/mj1_li2025_7d_informative_prior.json": "f18fd74d564aa27d0e9d28c75cbc87596f7792564404983d81d8bd2193356d6d",
-    "configs/sbi_0p1c_physical_prior.json": "be9d17a337ecd46fb7ad8c70f42bd79d798be7f62cc07d6b58a27a55b612289b",
-    "data/LG_MJ1/manifests/joule_discharge_verification.json": "2ea8aeaae88fea73493b182dce732edcaaf73f6118d70dba9a73fef612b4f793",
-    "data/LG_MJ1/manifests/joule_mj1_cell_1_dcir.json": "b9880c2d22f82a7a796da57569cde6ac2aaa1946d24fc1f4e0c4d97577562ffc",
-    "data/LG_MJ1/observations/cell_1/rpt_100/observation_qv.npy": "9b3e7e04f8c5a8843bb9776dddf39086d15cc7fa8a0f9b65b8fcef033327eb1a",
-    "data/LG_MJ1/observations/cell_1/rpt_100/report.json": "9cf2cd1122b4021832f9311f71cbea45feff8ab7a4c697ab2b7d3007050a8d37",
-    "data/LG_MJ1/observations/cell_1_ageing_observations.json": "acaf5dbbdb46e4d72d707acb5907f8f5c6f0c9c56d5904fcd03df55ff319fe00",
-    "data/LG_MJ1/raw/relaxation data/D/RAW CSV/D_1.csv": "a09d39062ac0ac39596e6efb6c88ba30c3763b993f19bb5b1f41ff4050fa4e26",
-    "data/LG_MJ1/raw/relaxation data/DM/RAW CSV/DM_1.csv": "b4d3b65bfa8d1456a4dfc784f9aa0d99ccbef36f1ada56be7c31dd3cec0d3a95",
-    "data/LG_MJ1/raw/relaxation data/DMM/RAW CSV/DMM_1.csv": "3d1c50635d4ac772d473fd83f4279850f5ee2700290f428296ff828abe4db38d",
-    "data/LG_MJ1/raw/relaxation data/DMMM/RAW CSV/DMMM_1.csv": "2cacd7a02b5a5c12f227ba5ddc55bfcdc28fa18f2ec80d343fc4ed73abc961d4",
-    "data/LG_MJ1/raw/relaxation data/DMMMM/RAW CSV/DMMMM.csv": "3d60f48ddf254ebe34c372f5d3aba268de715118374330705c5f61c91033eef1",
-    "data/LG_MJ1/raw/relaxation data/F/RAW CSV/F_1.csv": "aa4dfd2039ad89921fdd0346f2fe9c502a9daef38bafcbd39bfd2d8ff8bf6bfb",
-    "data/LG_MJ1/raw/retention/Retention.csv": "65db30d4fab145872052665a574b4a18b67b1ce56dd1f3c4cb3393facb109bfb",
-    "data/LG_MJ1/raw/retention/Retention_RPT.csv": "437f22c893df69671846f601e25be53fda2ffa33b733f0771be1fae8427792e2",
-    "results/SBI_0.1C/parameter_trajectory_cell_1/manifest.json": "2e06a20bec962eef2be7bc2505fcc171e81513b6712bc0dce69f6380e904bef4",
-    "results/SBI_0.1C/parameter_trajectory_cell_1/metadata.json": "f631b0da5ebd62aecd6dceeb1fc14d26a397686d2d386f7336022585a36f465f",
-    "results/SBI_0.1C/parameter_trajectory_cell_1/posterior_draws.npz": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
-    "results/SBI_0.1C/training/manifest.json": "562119d10f759701bc95f7a29556a7f48f41edf5b9183d13040eb55741b70286",
-    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_diagnostic/summary.json": "25c1df0910889f19a39c9578c9f217830ebfe7a779c8ae389033f97c2e736b08",
-    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_diagnostic/time_ordering_failure.json": "8bc9fac82461f46d5f0011ca191d27b2abe56cbf4e83b64e320777ec08b2a10f",
-    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_failure_context/runtime_diagnostic.json": "1179e97b75243a4560b9d8dd195ba53be87a9ff6d72aa2de83a6d0767d3e6858",
-    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_failure_context/terminal_audit.json": "93266c4ffb3a12307914ea0c16a71429332eafc16181f29117fc987931b89e95",
-    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/rpt100_batch_0_state.pkl": "422827c827e996ea6b6361a81039c0377430e56591afcb69f3b88342ac912843",
-    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/source_manifest.json": "6c0ca364e0751e8f5c64aa90fb274955dc5c8f82cacbac32615440e365bd712f",
-    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/summary.json": "dfd1efd4db377e791debe1c64e4f9912cd5a5dd1035feda41a5190da55691336",
-    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_solver_comparison/summary.json": "d686f184d5bab5308194c211980cdabffa23c58a15e33fd4de22e507328870fb",
-    "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_solver_comparison/terminal_audit.json": "46a0fd8e6c6593b4a92b90fc06d203c7c571acc18c52ba97da1101845d3f5e18",
-    "results/degradation_priors/joule_mj1_7d_transfer_audit.json": "993c9d157debca2f86def75107c5d55e32ca66cf529c812151e102a24dd44a58",
-    "results/degradation_priors/li2025_7d_source_audit.json": "8d957d658ea6ee584b44e3c80a6ed9d6eb8b61368b3be15d89d71bf85c162073"
-  },
-  "installed_pybamm_file_sha256": {
-    "callbacks.py": "b4ed373168a7eb9cfc5bbdec2aba38467733193ace5a06d68f317698a62b57af",
-    "experiment/step/base_step.py": "cff63e18b8d5010b45cede778cc856f7ea68887ed97dfadc10ac5496a3d384b5",
-    "expression_tree/averages.py": "b0c79e3d76bf032b048ab6859561a08690091032a7b6b0e4a5cd2ff53bfec55d",
-    "simulation/simulation.py": "79c1fcd58c73dc8942a485f9dbe84b30eb03d3d453ea6572d2738dda424e8108",
-    "solvers/base_solver.py": "465139140411ff61fc9cae08ce004bd605b0308f53dd94a0d7a73efc8d2b4700",
-    "solvers/casadi_algebraic_solver.py": "c79d0064bcc7837ac8d25a97b609a58da19229c3f8d2bc6f53a144b1d75d7d85",
-    "solvers/casadi_solver.py": "fde73c2c8444259edd326b6dd2c1a8dc685f720f2036eb9254e04c13bf31d04e",
-    "solvers/idaklu_solver.py": "3bd68db698f1c7f8bb0ff52ee90b1443a914afb48ae26ce7b762d70344e0201d",
-    "solvers/solution.py": "fdfed9c8a6be22859ed9dd43968189828abdbf9c26bd72122c65adaa939f9f91"
-  },
   "installed_pybammsolvers_binary": {
-    "filename": "idaklu.cpython-311-x86_64-linux-gnu.so",
-    "sha256": "ad0c47adf608fa764864ecdf90ae0f50e08548e6a297735dc2c5faabc643be2e"
+    "filename": "idaklu.cpython-311-x86_64-linux-gnu.so"
   },
   "package_versions": {
     "pybamm": "26.4.3",
@@ -200,8 +129,6 @@
       },
       "max_step_decrease_count_reference_only": 5
     },
-    "reference_idaklu_manifest_sha256": "5a500f483951753b695122c78cc5bda8c822507f4ecf3df714a4a6a9eca45012",
-    "reference_effective_options_sha256": "76477cbaaeca2c7a0b68fe18d2f9394deb4b7c90ce5e4f505e04bd843aebf3cc",
     "reference_options_match_empty_constructor_defaults": true,
     "changed_options": {
       "nonlinear_convergence_coefficient": {

@@ -2339,7 +2339,5 @@
   "accepted_boundary_batch_index": 10,
   "selected_step_number": 4,
   "step_start_time_s": 2015.323380668337,
-  "failure_context_sha256": "82b3c1553f0eaf59cb5f7201639b67065e15e5e756978370a0139b0601057dab",
-  "corrected_trial_sha256": "93c0fadbe1d6e6db18c90294c76f3df94073692a991502edab8aea17fbb05e69",
   "source_matched": false
 }

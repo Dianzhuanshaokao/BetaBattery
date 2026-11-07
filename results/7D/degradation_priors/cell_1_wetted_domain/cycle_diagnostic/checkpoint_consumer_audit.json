@@ -1,10 +1,6 @@
 {
   "kind": "coupled_checkpoint_consumer_no_solve_audit",
   "audited_at_utc": "2026-10-21T15:06:01.440263+00:00",
-  "source_sha256": {
-    "src/degradation/joule_mj1_checkpoint.py": "e470b4db588bb29e27f661ecd3836dac4d9f5c32d01aa760faf80c77c22686c7",
-    "scripts/joule_mj1_7d_cycle_diagnostic.py": "45f23f7a2c33204ce22192e779bd5c45c7094d83eba6dc03d4c761a9ef427528"
-  },
   "cases": [
     {
       "source": {
@@ -12,9 +8,6 @@
         "source_summary": "results/degradation_priors/cell_1_wetted_domain/bounded_trajectory/summary.json",
         "source_manifest": "results/degradation_priors/cell_1_wetted_domain/bounded_trajectory/source_manifest.json",
         "source_state": "results/degradation_priors/cell_1_wetted_domain/bounded_trajectory/base_m151_state.pkl",
-        "source_summary_sha256": "8ca60ae45163c38b21ea5ad72f49f423bf186df8e19cca10dcf2f50b8e265532",
-        "source_manifest_sha256": "f5576cadb1d970f2b7d8f369503e164b8a8b693ee4be31e7c2992669b9cb7acf",
-        "source_state_sha256": "a184290174ef9dea1fb0c316e2fc53444554bbc823013b4de7be993f397f9ba3",
         "source_git_head": "a5fe6a2b7f407b3f23c6244fca9e46cb47095991",
         "source_slurm_job_id": 38705,
         "source_summary_status": "all_fixed_attempts_terminal",
@@ -29,7 +22,6 @@
         186,
         1
       ],
-      "native_y_sha256": "15e661877865516b8f99137c096adba31b85cd2aa102030c19da6cb2e3ff4984",
       "source_fraction_before_pending_remap": 0.9899109171185592,
       "target_fraction_after_pending_remap": 0.9897989672183534,
       "boundary": {
@@ -87,9 +79,6 @@
         "source_summary": "results/degradation_priors/cell_1_wetted_domain/cycle_diagnostic/summary.json",
         "source_manifest": "results/degradation_priors/cell_1_wetted_domain/cycle_diagnostic/source_manifest.json",
         "source_state": "results/degradation_priors/cell_1_wetted_domain/cycle_diagnostic/original_solver_m152_state.pkl",
-        "source_summary_sha256": "093d4bdc62f41bc08d82e8d03058a3632707f022e44fef37390126a663e3069e",
-        "source_manifest_sha256": "3a1384ac432e9068acb62f4a2861bb89929c2b7ec8748fb690c9f1804aef2622",
-        "source_state_sha256": "4f3680d42d2065937676faec6c26e3405a8f082509b3a015e8f3be675d986486",
         "source_git_head": "c2d943a72d255c3238686546b3044323832544b5",
         "source_slurm_job_id": 38708,
         "source_summary_status": "all_fixed_cases_terminal",
@@ -104,7 +93,6 @@
         186,
         1
       ],
-      "native_y_sha256": "83397e598f3c6a8fc6b5f20b46b30db3ab75fe0ffec0c3e578f8676c539bff4e",
       "source_fraction_before_pending_remap": 0.9897989672183534,
       "target_fraction_after_pending_remap": 0.9896879924071422,
       "boundary": {

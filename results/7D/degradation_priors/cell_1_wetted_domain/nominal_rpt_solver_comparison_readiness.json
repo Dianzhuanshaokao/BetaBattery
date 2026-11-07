@@ -1,7 +1,6 @@
 {
   "purpose": "cell_1_idaklu_comparison_code_readiness",
   "status": "code_ready_execution_unapproved",
-  "execution_approved": false,
   "model_constructed": false,
   "native_checkpoint_deserialized": false,
   "numeric_calls": 0,
@@ -9,47 +8,32 @@
   "prior_changed": false,
   "inputs": {
     "base_pilot_config": {
-      "path": "configs/joule_mj1_7d_plating_scale_0p00001.json",
-      "sha256": "d279b45344067768b90e3e9798b4539a8712963039da146125a6c891e8a1f396"
+      "path": "configs/joule_mj1_7d_plating_scale_0p00001.json"
     },
     "accessible_domain_contract": {
-      "path": "configs/joule_mj1_7d_wetted_domain_pilot.json",
-      "sha256": "b24b3e30bba3bb2e17b7886fd345c9efccba0f70d2bb8cab74cbdebde4982ee2"
+      "path": "configs/joule_mj1_7d_wetted_domain_pilot.json"
     },
     "method_contract": {
-      "path": "configs/joule_mj1_rpt_protocol.json",
-      "sha256": "d604d1f2834ec932c9eb7b2fe2308d8477d1c58b3f449183a8acdbefcd5a55ad"
+      "path": "configs/joule_mj1_rpt_protocol.json"
     },
     "prior_config": {
-      "path": "configs/mj1_li2025_7d_informative_prior.json",
-      "sha256": "f18fd74d564aa27d0e9d28c75cbc87596f7792564404983d81d8bd2193356d6d"
+      "path": "configs/mj1_li2025_7d_informative_prior.json"
     },
     "source_summary": {
-      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/summary.json",
-      "sha256": "dfd1efd4db377e791debe1c64e4f9912cd5a5dd1035feda41a5190da55691336"
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/summary.json"
     },
     "source_manifest": {
-      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/source_manifest.json",
-      "sha256": "6c0ca364e0751e8f5c64aa90fb274955dc5c8f82cacbac32615440e365bd712f"
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/source_manifest.json"
     },
     "source_state": {
-      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/rpt100_batch_0_state.pkl",
-      "sha256": "422827c827e996ea6b6361a81039c0377430e56591afcb69f3b88342ac912843"
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/rpt100_batch_0_state.pkl"
     },
     "terminal_audit": {
-      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_failure_context/terminal_audit.json",
-      "sha256": "93266c4ffb3a12307914ea0c16a71429332eafc16181f29117fc987931b89e95"
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_failure_context/terminal_audit.json"
     },
     "runtime_diagnostic": {
-      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_failure_context/runtime_diagnostic.json",
-      "sha256": "1179e97b75243a4560b9d8dd195ba53be87a9ff6d72aa2de83a6d0767d3e6858"
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_failure_context/runtime_diagnostic.json"
     }
-  },
-  "source_sha256": {
-    "scripts/joule_mj1_7d_rpt_diagnostic.py": "78a4706b07ac80ece7589193fe8921eec561b3a07292e48ac3c5c50a5b0d483e",
-    "tests/test_joule_mj1_7d_rpt_diagnostic.py": "4ce3326cf6706bac4df85fa9e2abf0ca32591ab74fa1d211d985291c30b30031",
-    "configs/joule_mj1_7d_rpt_solver_comparison.json": "70b8507bb7264d0286b53670e35709207ad83dea3a85a654e71d873e67a3fee4",
-    "slurm/joule_mj1_7d_rpt_diagnostic.sbatch": "06faf86ac025e6f8c603faca49f115cdcf98ece7f763ba178079119517d7399d"
   },
   "effective_empty_solver": {
     "kind": "IDAKLUSolver",

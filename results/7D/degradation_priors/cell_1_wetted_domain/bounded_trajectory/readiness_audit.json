@@ -2,13 +2,10 @@
   "kind": "bounded_trajectory_readiness_audit",
   "scope": "Contract/hash/AST review and actual unapproved CLI rejection only;no approved execution,solver,backend numerical regression or Slurm submission.",
   "implementation": {
-    "path": "scripts/joule_mj1_7d_response.py",
-    "sha256": "a5f49b56afd03e1165793e1b69c4974602995bfc1549c42943190b57cd7c46e6"
+    "path": "scripts/joule_mj1_7d_response.py"
   },
   "contract": {
     "path": "configs/joule_mj1_7d_bounded_trajectory.json",
-    "sha256": "f1c2c1771738367a51d3588bc5a847f84b384f8c29141848d85f53c645d4d095",
-    "execution_approved": false,
     "fixed_candidate": "base",
     "rpt_attempt_cap": 1,
     "m_attempt_cap": 99,

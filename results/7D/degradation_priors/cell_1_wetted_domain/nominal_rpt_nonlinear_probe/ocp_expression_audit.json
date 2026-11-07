@@ -1,11 +1,6 @@
 {
   "kind": "cell_1_same_real_ocp_expression_arithmetic_audit",
   "created_at_utc": "2026-10-24T13:41:22.251442+00:00",
-  "method_authorization": {
-    "question_call": "call_7b04f704dcee4a00a2fc1e2c7bf4032b",
-    "answer": "批准等价表达式开发（推荐）",
-    "scope": "method/code and scalar/symbolic arithmetic only;no default binding,DFN evaluation,solver or training"
-  },
   "versions": {
     "pybamm": "26.4.3",
     "casadi": "3.7.2",
@@ -15,24 +10,20 @@
   "inputs": [
     {
       "path": "configs/cell_specs/lg_mj1_spec.py",
-      "sha256": "4050711abdc0eb02070724551bfe65c72e0468b01c6e60bd84386a21ece49e4e",
       "bytes": 9806
     },
     {
       "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/expression_comparison.json",
-      "sha256": "4308ab62906398a8f21c19ceef8940a98b262aa633fd7c21041d14ab34fac022",
       "bytes": 37874
     }
   ],
   "implementation": [
     {
       "path": "src/degradation/joule_mj1_ocp_expression.py",
-      "sha256": "6d973ce011673cdbc92ed8251c881dba274ccff176612543c4774cead35af85f",
       "bytes": 3027
     },
     {
       "path": "tests/test_joule_mj1_ocp_expression.py",
-      "sha256": "a108c928304d06a8ab450eb5b7bd3e81b008c820f437b9f022089d774de43386",
       "bytes": 7710
     }
   ],

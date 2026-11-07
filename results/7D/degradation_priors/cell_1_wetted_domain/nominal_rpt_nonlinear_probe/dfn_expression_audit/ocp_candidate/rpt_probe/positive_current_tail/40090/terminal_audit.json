@@ -3,13 +3,6 @@
   "job_id": "40090",
   "execution_commit": "44df61cede57762d2209c3a58cf3c2a299327e31",
   "manifest_metadata_git_head": "5bca9d53d8f5df05b490915fcf4ad489f8625d34",
-  "execution_config_sha256": "e85ccaa946ecc9651d38cf3f3100281bc72267b82b4ec69ce8740d00e0122f00",
-  "execution_m101_contract_sha256": "ffd28be4e4f413084267b7163c39c400b856fec132dbc3530f861b9e05689b44",
-  "closed_m101_contract_sha256": "57ace6783645c48a198de4eb0b4c86e5b9e91a8741c57677c170aef47500ad65",
-  "authorization": {
-    "source": "Explicit user approval call_d7b2928608804c27b98453723a8dd74a, 2026-10-30 Asia/Shanghai",
-    "scope": "One independent CPUcompute/c9/4CPU/24h/no-requeue material-porosity M101 validation,max96 allocated core-hours. From39945 SHA-bound accepted batch19 state/ending boundary and completed-tail aggregate provenance,execute at most1M101 cycle/6registered steps including3CV,0RPT replay/0M102. Includes original state mapping/initial inventory audit,existing model factories/processing/discretisation,calc_ic=true/IC and this cycle integration. Preserve material and positive-current candidates,originalprior/parameters/hidden state/OCP/mesh,publicIDAKLU36options/0.33,rtol1e-7,fivejtotatol1e-10/allotherraw1e-12,VLi ledger and original1e-11m3/2e-9mol gates. c9 direct SSH preflight was inconclusive;require existing in-job node/environment/source gates before numerical work. First failure stops,no retries,replacements,state/time repair,tuning,clipping,private activation,compilation,training,production switch or historical-budget reuse. Success does not authorizeM102 orRPT200 and is not7Dposterior/physical validation."
-  },
   "slurm": {
     "state": "COMPLETED",
     "exit_code": "0:0",
@@ -48,7 +41,6 @@
     "batch_index": 19,
     "accepted_batches": 20,
     "completed_steps": 74,
-    "source_tail_contract_sha256": "1113e8f71b0d4ad4b50c663a0ace32a11a61abb8fd80c14a45864f5cd90e337d",
     "source_full_tail_provenance": {
       "cell_id": 1,
       "completed_cycle": 100,
@@ -73,13 +65,6 @@
       "source": "joule_mj1_rpt.run_cell_1_nominal_rpt",
       "material_volume_porosity_candidate": true
     }
-  },
-  "sha256": {
-    "summary.json": "4bcd440ee5d776fd26621897c96f1df56f5a578342ecf461da787f7760d99bee",
-    "source_manifest.json": "c56d51a4a32c9a7f6c5f6497d371d67042db7eb9a83ba1bd3e7f3601740f4406",
-    "execution_claim.json": "834be9b2abfedf2b20035e175197ad2d3b25f5445442f0a45633f0498cb0d1f5",
-    "run_audit.json": "5b5059fb751727dc8469cfcbf61a31c7036cd92d1ddaaaa6b62bfee2baf97111",
-    "trajectories.npz": "2c3d790076635750ff2344519c330f450e03d9aad3898e6e0b5ba5f9683c2940"
   },
   "acceptance": {
     "pure_material_M101_JSON_validator": "passed",
@@ -117,8 +102,6 @@
     },
     "state_artifact": {
       "path": "m101_state.pkl",
-      "sha256_recorded": "0289effd1f38f03b7fb76a959ecc3507466f324beaed1675357c774b699ba45b",
-      "sha256_actual": "0289effd1f38f03b7fb76a959ecc3507466f324beaed1675357c774b699ba45b",
       "bytes_recorded": 8879181,
       "bytes_actual": 8879181,
       "hash_matches": true,

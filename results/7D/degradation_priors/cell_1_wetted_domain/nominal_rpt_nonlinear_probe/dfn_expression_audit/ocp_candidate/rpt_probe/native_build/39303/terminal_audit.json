@@ -2,13 +2,6 @@
   "kind": "native_error_test_RPT_capture_terminal_audit",
   "slurm_job_id": "39303",
   "execution_commit": "4f4695e647faf29b3b4f9f49b7292d393bc3bac6",
-  "execution_input_sha256": {
-    "configs/joule_mj1_7d_native_error_test.json": "4d0977df1918cc48c9ee26adc7016d5751c7755cb16404ac9ac5045ab3d9b3eb",
-    "scripts/joule_mj1_7d_rpt_diagnostic.py": "db664e810a131261db5b47174cb41d43d5cb2faf6d9f13404f97d9bc08679e62",
-    "slurm/joule_mj1_7d_rpt_diagnostic.sbatch": "cef05dbba99d1775fc6136c7b45e4f41cfcf51c7f5d3bd268cb16156f9f86655",
-    "src/degradation/joule_mj1_idas_error_test.patch": "6229d5c68d77cd95c296be98e758415d1e88449830d35db35e81241448fbf89a",
-    "src/degradation/joule_mj1_idas_error_test.py": "3859b7175046f5f3119419dbe0d0a4f9a18e913eafbb5b62dbddff167538dc8f"
-  },
   "execution_git_blobs_matched": true,
   "slurm": {
     "state": "FAILED",
@@ -93,12 +86,10 @@
     "python_version": "3.11.15",
     "package_file": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/python/pybammsolvers/__init__.py",
     "extension_file": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/python/pybammsolvers/idaklu.cpython-311-x86_64-linux-gnu.so",
-    "extension_sha256": "13b41e18c8b45b79e48ab67cf791a3392d69cc39f780b28d1baa7e63116d4e93",
     "pybammsolvers_version": "0.6.0",
     "error_test_snapshot_property": true,
     "runtime_cpp": {
       "path": "/home/zxsun/miniconda3/envs/pp/lib/libstdc++.so.6.0.34",
-      "sha256": "9ac7e2ec283e4a4a9a1ffdf0a17d688ca90e7f9d020cb8f372af7fa5194618f0",
       "observed_in_proc_maps": true
     },
     "capture_environment": {
@@ -120,44 +111,34 @@
   },
   "artifacts": {
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39303/README.md": {
-      "bytes": 1435,
-      "sha256": "586ca35248555e9ba163120266ca642c24578f67df64717fc8e525224c3a4824"
+      "bytes": 1435
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39303/convergence_source_audit.json": {
-      "bytes": 5352,
-      "sha256": "1da3077a36ae442d37f237f81d90cfb826c29e27c008d6c06c9ebf45643919b6"
+      "bytes": 5352
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39303/execution_claim.json": {
-      "bytes": 110,
-      "sha256": "63d1fef11eb21f476200a9ece372f57f0242ee79748894f099cd8f15f2d70bd1"
+      "bytes": 110
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39303/idaklu_failure_context.json": {
-      "bytes": 24927,
-      "sha256": "072993a6b3d99edafe3180690c70e183f3251ec736a2eaddca7acfdf0386bd1d"
+      "bytes": 24927
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39303/returned_row_comparison.json": {
-      "bytes": 994,
-      "sha256": "0fe23523a49fcca2c81b1a63acfea24b65623f3afd690ea55cd32a45a53aa81f"
+      "bytes": 994
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39303/source_manifest.json": {
-      "bytes": 37220,
-      "sha256": "a612089c2df6d169fa9fa120f5aa6d654d52a09cdb7d350e913001271703496b"
+      "bytes": 37220
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39303/summary.json": {
-      "bytes": 58956,
-      "sha256": "5e233ee4699da97c2370d3798e30f5739c901c64a6c0e45a1657e517ba4e0da4"
+      "bytes": 58956
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39303/trajectories.npz": {
-      "bytes": 23974,
-      "sha256": "ba9a2d79b4d029eb604a845273f6918b922b820e53a4cbc00397df33ffb49e55"
+      "bytes": 23974
     },
     "slurm_logs/mj1_native_capture-39303.out": {
-      "bytes": 0,
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      "bytes": 0
     },
     "slurm_logs/mj1_native_capture-39303.err": {
-      "bytes": 740,
-      "sha256": "b4744434ae0d2f7efe1ef99723f92cec43250ed7e3fdab8a6c0d6f05b477e9ae"
+      "bytes": 740
     }
   },
   "qualifications": {

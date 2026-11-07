@@ -1,7 +1,6 @@
 {
   "actual_call_evidence": "capture/summary.json and source_manifest.json",
   "attempted": true,
-  "build_manifest_sha256": "2090a40dc3f0e0e6d52b61a42baafe19bf94d228cc7ba947ab2a6f2be903b018",
   "capture_output": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39310/capture",
   "capture_output_exists": true,
   "command": [
@@ -28,7 +27,5 @@
   "solver_api_called": null,
   "status": "failed",
   "stderr": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39310/logs/rpt-capture.err",
-  "stderr_sha256": "85b3552ab0d24865b387f82f529653e78c78b58d3ad73ff5c06ff90faaa03d51",
-  "stdout": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39310/logs/rpt-capture.out",
-  "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  "stdout": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39310/logs/rpt-capture.out"
 }

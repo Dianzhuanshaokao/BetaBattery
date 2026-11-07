@@ -5,36 +5,29 @@
   "code_commit": "0c0f2b3745460255c05158ddeae1a526821b2c63",
   "config": {
     "path": "configs/joule_mj1_7d_ocp_expression.json",
-    "sha256": "d72caeb195d5c5c9017406c656bd6500922107cdd31440aa4924236a7cf9dfaf",
     "bytes": 3360
   },
   "method_development_approved": true,
   "numerical_execution_approved": false,
-  "budget_consumed": false,
   "input_bindings": {
     "base_returned_residual_contract": {
       "path": "configs/joule_mj1_7d_returned_residual.json",
-      "sha256": "ffa01c00f2717a362d547f104e149b30bd3f35b03f149171a6772b2e9d1b3b1a",
       "bytes": 4846
     },
     "reference_returned_residuals": {
       "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_derivative_context/returned_residual_audit/returned_residuals.json",
-      "sha256": "bb5c3d605334a49c07a5df6f00e6dc13e0bd267254f185a331d2d9498b55067d",
       "bytes": 100328
     },
     "reference_returned_terminal_audit": {
       "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_derivative_context/returned_residual_audit/terminal_audit.json",
-      "sha256": "e7357373625480d1c6cce4332e681f6026bbfb99f456e33c21a25c1bc0ac9585",
       "bytes": 9172
     },
     "candidate_ocp_source": {
       "path": "src/degradation/joule_mj1_ocp_expression.py",
-      "sha256": "6d973ce011673cdbc92ed8251c881dba274ccff176612543c4774cead35af85f",
       "bytes": 3027
     },
     "reference_ocp_expression_audit": {
       "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/ocp_expression_audit.json",
-      "sha256": "fb6d0b742bcda5bb32cf3d9b040e64c4505dfcde45712c97765e4fe5716a097a",
       "bytes": 293867
     }
   },
@@ -139,27 +132,22 @@
   "code_sources": [
     {
       "path": "scripts/joule_mj1_7d_failure_equations.py",
-      "sha256": "fc5062b3c51c5e83e3fb255e5772af4ac2c029062fdc92e4919174df9b74eea5",
       "bytes": 73452
     },
     {
       "path": "src/degradation/joule_mj1_failure_equations.py",
-      "sha256": "a45fcdb8e253af6495c18b12fcc703150ee56e8fa86cd1fbac982ef92e7140e1",
       "bytes": 65609
     },
     {
       "path": "tests/test_joule_mj1_7d_failure_equations.py",
-      "sha256": "504f1803a56fe9d86c35e0d01b4dd7d754c2fb705146a7eba237547cee22a159",
       "bytes": 62556
     },
     {
       "path": "tests/test_joule_mj1_failure_equations.py",
-      "sha256": "17c2d0ca1790dc6a677b061b0d6536bf1767d5342b0d34c7568fd25b6895131e",
       "bytes": 38978
     },
     {
       "path": "slurm/joule_mj1_7d_failure_equations.sbatch",
-      "sha256": "f6bedb0b34cbc4b62a207ac61cab958427537c25293e2a65a1d64f953b5ad54f",
       "bytes": 951
     }
   ],

@@ -1,7 +1,6 @@
 {
   "cell_id": 78,
   "kind": "pickle_prior_center_baseline",
-  "center_sha256": null,
   "center_model_coordinates": [
     -13.0,
     -13.0,
@@ -17,7 +16,6 @@
   ],
   "input_binding": {
     "cell_id": 78,
-    "source_sha256": "dce625cd551625cc285dd75c512936997835ea25e64895ff11dd7ffb3aad9a81",
     "input_status": "prepared_from_canonical_measurements",
     "inference": {
       "measurement_id": 11,
@@ -65,7 +63,6 @@
     ],
     "posterior_predictive_status": "not_performed"
   },
-  "model_sha256": "ded99f1454d14cca03414cf840b4e198915d74aa7d490a6b3b9dfa1522b68c54",
   "pybamm_version": "26.4.3",
   "solver": "Casadi safe",
   "rtol": 0.001,
@@ -166,11 +163,6 @@
   ],
   "started_utc": "2026-09-23T01:27:40.614643+00:00",
   "slurm_job": "36988",
-  "source_sha256": {
-    "scripts/compare_mj1_bol.py": "15831dd6c56e757ca7594656de1133867907cd9009f8684c2e0d62b6b74f2630",
-    "src/degradation/initialization.py": "2c5bf2c93031af1cf5822fab3e1ab237b3b57ad61608d54422e93d2007726268",
-    "configs/cell_specs/lg_mj1_spec.py": "4050711abdc0eb02070724551bfe65c72e0468b01c6e60bd84386a21ece49e4e"
-  },
   "bol": {
     "status": "completed",
     "effective_capacity_ah": 3.1667731931347882,

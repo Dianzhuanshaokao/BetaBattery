@@ -27,8 +27,7 @@
     "installed_backend_files_verified": 4,
     "runtime_sources_matched_pre_submission": 46,
     "installed_solution_file_inspected_after_failure": {
-      "relative_to_pybamm": "solvers/solution.py",
-      "sha256": "fdfed9c8a6be22859ed9dd43968189828abdbf9c26bd72122c65adaa939f9f91"
+      "relative_to_pybamm": "solvers/solution.py"
     }
   },
   "budget_consumption": {
@@ -102,39 +101,30 @@
   },
   "artifacts": {
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/summary.json": {
-      "sha256": "dfd1efd4db377e791debe1c64e4f9912cd5a5dd1035feda41a5190da55691336",
       "bytes": 107842
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/source_manifest.json": {
-      "sha256": "6c0ca364e0751e8f5c64aa90fb274955dc5c8f82cacbac32615440e365bd712f",
       "bytes": 6448
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/trajectories.npz": {
-      "sha256": "4a97fd5c997bf5b8a886b79c213aa7bb14540a91dee6a5911389abdae2a9a5ba",
       "bytes": 12799
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/execution_claim.json": {
-      "sha256": "dc307653d2c2306599a4b5e71871df1467959ae2e7945267dd3be6d57d2c9c93",
       "bytes": 110
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/rpt100_batch_0_state.pkl": {
-      "sha256": "422827c827e996ea6b6361a81039c0377430e56591afcb69f3b88342ac912843",
       "bytes": 8004851
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/runtime_diagnostic.json": {
-      "sha256": "80343eed5c0c5e5425bd185c7a2f458091cbbb6353f8d557d9847cf7345613bb",
       "bytes": 2504
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_submission.json": {
-      "sha256": "56dbcf11b3de38b08141d5b27d19a4684771175588d4489916dfe9ff326924ad",
       "bytes": 10500
     },
     "slurm_logs/mj1_7d_rpt-39065.out": {
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "bytes": 0
     },
     "slurm_logs/mj1_7d_rpt-39065.err": {
-      "sha256": "43b4df10d94f74538ea6ac39cf53ef2706c331d4f8dd32cf2fb81e2027786693",
       "bytes": 3649
     }
   },
@@ -146,14 +136,10 @@
   "extra_ode_or_dae_calls_in_this_audit": 0,
   "posterior_training_executed": false,
   "configuration_closeout": {
-    "execution_approved": false,
-    "budget_consumed": true,
     "changed_fields": [
       "budget_consumed",
       "execution_approved"
     ],
-    "execution_contract_commit": "144df582e82f20a10be9d682e86d02a537060efa",
-    "execution_contract_sha256": "d8d65c8bcc71eeaec359b1b9414b8df27815217fff9c1d8ccff18a5b93f08458",
-    "closed_contract_sha256": "46232cc956afca1bcad350fb9859acaf03fc630111c0f1c8ca307dc3e662653e"
+    "execution_contract_commit": "144df582e82f20a10be9d682e86d02a537060efa"
   }
 }

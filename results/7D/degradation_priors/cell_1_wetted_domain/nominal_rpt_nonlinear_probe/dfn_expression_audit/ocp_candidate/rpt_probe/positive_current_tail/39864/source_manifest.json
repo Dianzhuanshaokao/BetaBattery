@@ -3,40 +3,22 @@
   "purpose": "cell_1_m101_to_rpt200_bounded_stage",
   "slurm_job_id": "39864",
   "git_head": "a8a20d2f4e309ecdd534e8ab4ed3f000765ab17a",
-  "config_sha256": "40da2efb431eb8e4616ecf37196fb0989c8fb4efb1e6d0bec9b1da8912053765",
-  "to_rpt200_contract_sha256": "5430b7725af06fffb7af44c61ec3a495c140653eb80c0e39eb8f081f02632340",
-  "method_authorization": {
-    "source": "Explicit user approval call_f058d95f7b724dff844ce0d434f0eefb, 2026-10-29 Asia/Shanghai",
-    "scope": "Develop the bounded accepted-M101 consumer and existing-loop orchestration for M102 through M200 (99 cycles), then one complete nominal RPT200 (38 batches/144 steps) from the native M200 state without resetting the RPT100 parameter anchor. Preserve positive-current candidate/public IDAKLU36/rtol1e-7, five jtot atol1e-10 and all other raw coordinates1e-12, original OCP/prior/hidden-state/V_Li/mesh/physical gates. Verify source39681 events, physical/boundary/inventory/component-atol audits and state identity before consumption; persist only accepted cycles/batches and propagate boundary/handoff/LAM. First failure stops,0M201/training/production switch. Contract/minimal entry/source gate/metadata/fake regressions only;0 real pickle reads,actual DFN construction/evaluation,IC/integration/compilation. Actual99M+RPT200 execution requires a separately approved numerical budget."
-  },
-  "execution_authorization": {
-    "source": "Explicit user approval call_ff76a61acdc94929a07953b286bd5f4e, 2026-10-29 Asia/Shanghai",
-    "scope": "One independent CPUcompute/c10/4CPU/24h/no-requeue bounded stage,max96 allocated core-hours. From SHA-bound39681 accepted M101 state,attempt M102 through M200 once,at most99M/594 registered steps;only after M200 accepts,run one complete nominal RPT200,at most38batches/144steps,from its native state without resetting the RPT100 parameter anchor. Includes checkpoint read,existing factories/processing/discretisation,per-cycle/batch state mapping and initial inventory audits,original calc_ic=true/IC and integration. Preserve positive-current candidate/publicIDAKLU36options/rtol1e-7,fivejtot atol1e-10 and every other rawcoordinate1e-12,originalOCP/prior/hiddenstate/mesh/V_Li ledger and1e-11m3/2e-9mol gates. Persist only accepted cycles/batches;first exception stops,no state/time repair,tuning,clipping,retry/replacement or historicalbudget reuse.0M201/private activation/compilation/training/production switch. Retain unmodeled RPT100 prefix/source_matched=false/not measured waveform replay/no7Dposterior completion qualification."
-  },
   "source_run": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39681",
-  "source_m101_contract_sha256": "ac8ad83a0b69c877186f3e6dc0d07f878e21736cc3b01f998c7bb815bc7f72cc",
-  "source_execution_config_sha256": "ba160ed40aecab06bbc2be02e2c42e558f28a38d8af07918de83796e6fd71a59",
-  "source_tail_contract_sha256": "75d680b3309a4a3f079254358cb86b4cd29cd0f9f61873a2ab932ade6362c59d",
   "source_artifacts": {
     "source_summary": {
-      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39681/summary.json",
-      "sha256": "c41374dfa92b2868b065ffa54577243e9a12bfb7166e0add1b13c46d8f98dd93"
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39681/summary.json"
     },
     "source_manifest": {
-      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39681/source_manifest.json",
-      "sha256": "40ae75fcd9934f946cdd06003a9c0d4240f5f95e15302d167e5bb1b05e0107a1"
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39681/source_manifest.json"
     },
     "source_run_audit": {
-      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39681/run_audit.json",
-      "sha256": "6d569ee4ff02180fe8029629ff35bd377561e21c9c4565ce81b9f35704347637"
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39681/run_audit.json"
     },
     "source_terminal_audit": {
-      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39681/terminal_audit.json",
-      "sha256": "1f31dda3e94a2b8b9375e7ec7f294a612c266db32042b69758dec21e5f5ee679"
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39681/terminal_audit.json"
     },
     "source_state": {
-      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39681/m101_state.pkl",
-      "sha256": "23cb26fae8a3b271e876556dba1c8c17197da5219cf9663d6f39a9d13a8f7a71"
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39681/m101_state.pkl"
     }
   },
   "source_validation": "json_only_accepted_m101_gate_passed",
@@ -45,9 +27,6 @@
     "source_summary": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39681/summary.json",
     "source_manifest": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39681/source_manifest.json",
     "source_state": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39681/m101_state.pkl",
-    "source_summary_sha256": "c41374dfa92b2868b065ffa54577243e9a12bfb7166e0add1b13c46d8f98dd93",
-    "source_manifest_sha256": "40ae75fcd9934f946cdd06003a9c0d4240f5f95e15302d167e5bb1b05e0107a1",
-    "source_state_sha256": "23cb26fae8a3b271e876556dba1c8c17197da5219cf9663d6f39a9d13a8f7a71",
     "source_git_head": "d84294b88fe4ff3ab51d1686bceb849d4fbad48c",
     "source_slurm_job_id": "39681",
     "source_summary_status": "completed_m101_technical_cycle",
@@ -57,7 +36,6 @@
     "source_state_position": "completed_dfn_cycle_before_accepted_boundary_remap",
     "source_protocol_code": "M"
   },
-  "source_checkpoint_record_sha256": "13d2addb0a6f2e3620bf320df3a1099e2d3e2aff88ea11915f433613794aa0e0",
   "source_m101_provenance": {
     "cell_id": 1,
     "completed_cycle": 101,
@@ -75,7 +53,6 @@
     "source": "joule_mj1_7d_forward.run_m_cycle"
   },
   "source_solver_recipe_source": "configs/joule_mj1_7d_rpt_derivative_context.json",
-  "source_solver_recipe_sha256": "f291dcd0130d5d440a597765cd4ea09d38659edfac7ba138f897c258aa81d56c",
   "expected_solver_provenance": {
     "kind": "IDAKLUSolver",
     "rtol": 1e-07,
@@ -148,21 +125,12 @@
     ],
     "casadi_max_step_decrease_count_applied": false
   },
-  "source_parameter_bundle_sha256": {
-    "posterior_sha256": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
-    "observation_sha256": "9b3e7e04f8c5a8843bb9776dddf39086d15cc7fa8a0f9b65b8fcef033327eb1a"
-  },
-  "parameter_bundle_sha256": {
-    "posterior_sha256": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
-    "observation_sha256": "9b3e7e04f8c5a8843bb9776dddf39086d15cc7fa8a0f9b65b8fcef033327eb1a"
-  },
   "reference_id": "cell_1_fresh_first_logged_voltage",
   "solver_runtime_versions": {
     "pybamm": "26.4.3",
     "pybammsolvers": "0.6.0"
   },
   "solver_recipe_source": "configs/joule_mj1_7d_rpt_derivative_context.json",
-  "solver_recipe_sha256": "f291dcd0130d5d440a597765cd4ea09d38659edfac7ba138f897c258aa81d56c",
   "component_atol": {
     "negative_jtot_atol_a_m2": 1e-10,
     "base_atol": 1e-12,
@@ -187,23 +155,5 @@
     "m201_attempts": 0,
     "training": 0,
     "production_solver_switched": false
-  },
-  "runtime_sources_sha256": {
-    "scripts/joule_mj1_7d_pilot.py": "d4c7ed9fd057bc1e4dd89e36a45daba98214f77e6b6ed5fcb64db6fce4084b5e",
-    "scripts/joule_mj1_7d_response.py": "27a35d6e2c3fdbf73e077b7b0a1ab11154603ffd89bff6e289e2e24e9e95ee6f",
-    "scripts/joule_mj1_7d_rpt_diagnostic.py": "7d5b52f2e69a35ac1838e6ccc4a686e2f416db2ed58cce279185c04bba170942",
-    "scripts/joule_mj1_7d_rpt_pilot.py": "e99a92e76e805beee6a03f6db022f366880c8c207207a1d9187e828efe420ac8",
-    "slurm/joule_mj1_7d_rpt_pilot.sbatch": "4b7f2c7cc8c2357482663e10da8209ec3b79f4f6a694459d6535b29baadbcac0",
-    "src/degradation/joule_mj1_7d_forward.py": "0d19b08f8f1bf7d22b3b95c28ff75f3c5da16bc7eab5df83a1918476a7508965",
-    "src/degradation/joule_mj1_checkpoint.py": "13a1517b385ee70916ad775bbce175cf8f1914a7a0c95dc38930d29bbe31ecd1",
-    "src/degradation/joule_mj1_dryout.py": "c1c81ed91dec24698378d1cc883a9b9d63f66ae0e4ecefc953f55e7d8bd5ae80",
-    "src/degradation/joule_mj1_dryout_bridge.py": "1e843d850729d6bd7096b81c3318537dc451d9fde4e3d8252c5a9532d7260ecb",
-    "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
-    "src/degradation/joule_mj1_protocol.py": "e3882d380507918951c02254fd2bb2283406be6e334df7c500b327e2fcb23534",
-    "src/degradation/joule_mj1_rpt.py": "0009d3ed03806c0bad9962c4af7f0b42a266b99545ae77d56add5b22ee5e4317",
-    "src/degradation/joule_mj1_trajectory.py": "86d9bda9b5bbf16b274a0339a11c3ae18743d99f9b7c7db5e304d98f54b4d296",
-    "src/degradation/joule_mj1_wetted_domain.py": "ebe81f9033079c8c003f44d3a3e5444ef1d20c1fab42acab91016e2575efab12",
-    "src/degradation/joule_mj1_wetted_domain_boundary.py": "9294e9d3c823a6b40d334e88afccf57cf03cbca0e847686e44fda454cee0332b",
-    "src/degradation/joule_mj1_wetted_domain_forward.py": "795bf5b03ea2738d30de562de56aac274ef784c20256e87432ab6355ccdaf70d"
   }
 }

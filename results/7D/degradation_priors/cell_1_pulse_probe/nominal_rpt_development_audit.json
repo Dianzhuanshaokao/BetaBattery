@@ -1,7 +1,6 @@
 {
   "purpose": "nominal_rpt_method_and_code_development_only",
   "recorded_time_utc": "2026-10-23T00:50:42.063504+00:00",
-  "method_approved": true,
   "new_numerical_budget_approved": false,
   "posterior_training_executed": false,
   "source_matched": false,
@@ -9,7 +8,6 @@
   "source_sample_time_alignment_verified": false,
   "reference_source": {
     "relative_path": "raw/relaxation data/F/RAW CSV/F_1.csv",
-    "sha256": "aa4dfd2039ad89921fdd0346f2fe9c502a9daef38bafcbd39bfd2d8ff8bf6bfb",
     "row_zero_based": 0,
     "columns_zero_based_by_mode": {
       "0.1C": [
@@ -110,20 +108,7 @@
       "crack_sei_mol": 3.2226064893324754e-08,
       "plated_mol": 6.46e-07,
       "dead_mol": 6.4599999999999995e-12
-    },
-    "initial_handoff_function_sha256": "7902bbbb8a0d8575ca511c0eae64b6567dec97a7f48dd6f650bba8ad1d33a5e8"
-  },
-  "current_code_and_contract_sha256": {
-    "src/degradation/joule_mj1_rpt.py": "a5edab116ca6411731c3c4814f0bcc5c48a6453508b7670ecc90f00fdf3d343a",
-    "src/degradation/joule_mj1_protocol.py": "e3882d380507918951c02254fd2bb2283406be6e334df7c500b327e2fcb23534",
-    "src/degradation/joule_mj1_ageing_observation.py": "b717c7d1c901d1d5e3f75004bdc5e120e2b1d7471c1b50188f1a5105c022964a",
-    "src/degradation/joule_mj1_7d_forward.py": "8e72d075c1a85adac358ec7c7d966d0e663a67052d2bfd7f8b0296bb42b1b411",
-    "src/degradation/joule_mj1_wetted_domain_forward.py": "34f23ba6f1353a4ecb2d988dba7393beb3af8075d06fdcf3c048e34adb83726d",
-    "src/degradation/joule_mj1_checkpoint.py": "1e17f430a40e12d8ca85b64be2567335944cc7df963db3c3766d8616f55b5a2c",
-    "src/degradation/joule_mj1_7d_comparison.py": "df7a9f59b034ae7863a12c4a7dd50ec793e3f0a285bcd3224c079a7226cef748",
-    "scripts/joule_mj1_7d_rpt_pilot.py": "dcc2c6c77e6360567fd79a567a32d20978d8a6ad19074c42fae73b0d60221c4c",
-    "configs/joule_mj1_rpt_protocol.json": "d604d1f2834ec932c9eb7b2fe2308d8477d1c58b3f449183a8acdbefcd5a55ad",
-    "configs/joule_mj1_7d_rpt_pilot.json": "5031686441d6fb70cd970234c94ff7fb9ad691e62a2a12ce99a11ae21493bdd7"
+    }
   },
   "historical_budgets_or_results_reused": false
 }

@@ -51,13 +51,6 @@
     "solver_executed": false
   },
   "pre_anchor_absolute_dry_inventory_known": false,
-  "source_sha256": {
-    "configs/joule_mj1_7d_plating_scale_0p00001.json": "d279b45344067768b90e3e9798b4539a8712963039da146125a6c891e8a1f396",
-    "results/degradation_priors/cell_1_pilot/plating_scale_0p00001/summary.json": "0007915ca6cb5b40855b3237f1e09884a0833e688c148ec1ca753873cc539da2",
-    "results/degradation_priors/cell_1_pilot/plating_scale_0p00001/rpt100_state.pkl": "5c212173fa1f4388c295d7eb02e705399409fecbe0a254e3b9abc539d06566c2",
-    "results/degradation_priors/cell_1_dryout_reaction_area_feedback/summary.json": "890ab351523b9d6499397bac749259a05a78830ee5af2d6b7561338f6402ffe8",
-    "src/degradation/joule_mj1_wetted_domain.py": "3d449cfc137822abd81c95ffdf4e385ea143555fbdfb23d9ee3fadcba7ff652e"
-  },
   "non_electrolyte_initial_condition_arrays_elementwise_unchanged": true,
   "non_electrolyte_initial_condition_array_count": 18,
   "non_electrolyte_initial_condition_scalar_count": 172

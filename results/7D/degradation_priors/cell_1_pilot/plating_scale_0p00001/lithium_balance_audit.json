@@ -1,9 +1,6 @@
 {
   "kind": "saved_state_lithium_balance_audit",
-  "source_summary_sha256": "0007915ca6cb5b40855b3237f1e09884a0833e688c148ec1ca753873cc539da2",
-  "source_config_sha256": "d279b45344067768b90e3e9798b4539a8712963039da146125a6c891e8a1f396",
   "rpt100": {
-    "state_sha256": "5c212173fa1f4388c295d7eb02e705399409fecbe0a254e3b9abc539d06566c2",
     "source_cycle_status": "completed",
     "lam_state_endpoints": {
       "negative_lam_lithium_loss_mol": {
@@ -25,7 +22,6 @@
     "physical_state_valid": true
   },
   "m101": {
-    "state_sha256": "25ef551b31e9da82ea71d6bb2acb86d3cb577fea41815f40f86e5623995c6f16",
     "source_cycle_status": "completed",
     "lam_state_endpoints": {
       "negative_lam_lithium_loss_mol": {

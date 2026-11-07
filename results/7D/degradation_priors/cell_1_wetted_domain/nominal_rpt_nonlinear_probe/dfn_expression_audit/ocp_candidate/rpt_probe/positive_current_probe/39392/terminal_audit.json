@@ -61,14 +61,6 @@
     "production_solver_switched": false,
     "full_domain_equivalence_claimed": false
   },
-  "artifacts_sha256": {
-    "README.md": "7d7f955707514a218a5eed49b88ee9f3937b232afafbd8ffcbf7e99e91b254a9",
-    "execution_claim.json": "43ddb7721f2848547d94fea694e2deed0010305c6445d8c949c605ad95af51f3",
-    "summary.json": "4a45e0db6fbcb1d3cfb926fe46e93cb857ae5d7f3d2155d89ed750d2cea62701",
-    "source_manifest.json": "fd07b85de9fb2dd05bca6823bd18debbacc63568e35fe4376c2615efcdd2b46f",
-    "boundary_volume_audit.json": "9e90d5ec7470778e618554f11dc0b61625709412f6f46204125b63719f90e27c",
-    "trajectories.npz": "f6622ae563f77e44c94c7f490910d31fd8a1d9d3a703c92d4e4a2889a50c8653"
-  },
   "retention": {
     "git_selected": [
       "README.md",

@@ -2,11 +2,6 @@
   "kind": "native_error_test_backtrace_terminal_audit",
   "slurm_job_id": "39301",
   "execution_commit": "bf188d70992d7725ac1dc735757d6073db86fcf1",
-  "execution_input_sha256": {
-    "configs/joule_mj1_7d_native_error_test.json": "03d1ca82544bbeef6fcfe22c7ae8de8c10bf3430806a8073861bd259807f5bbb",
-    "scripts/joule_mj1_native_error_test_build.py": "1e69c7f25582471deae917f6e9744574193117bd50c96f411816cc039ac3979a",
-    "slurm/joule_mj1_native_error_test_build.sbatch": "8fd67bb8bd7af1431087b4a667e3782a47433ac9ce49fd7d7ea69d15822c99c1"
-  },
   "execution_git_blobs_matched": true,
   "slurm": {
     "state": "COMPLETED",
@@ -68,7 +63,6 @@
   "script_adapter": {
     "source_code_bytes_preserved": true,
     "script_size_bytes": 882,
-    "script_sha256": "2fcf806bdfb669719fcba7476f71ea8a788557dfaa2ad08fff4cb58c95bdd8ad",
     "source_flags_preserved": true,
     "startup_with_shell": false
   },
@@ -88,28 +82,22 @@
   },
   "logs": {
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39301/native_backtrace.json": {
-      "bytes": 18547,
-      "sha256": "676a4fdc6eacf70a5e61a7ab4cc99d30b481582446797d0ff2e2a8c56b9abaf6"
+      "bytes": 18547
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39301/native_backtrace.log": {
-      "bytes": 39238,
-      "sha256": "270e3e2ee32ecc44faab8c4985bfdc23653b668f1a3ffa65e80e3e568fee0519"
+      "bytes": 39238
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39301/commands.gdb": {
-      "bytes": 1201,
-      "sha256": "0dbb8b220c148ddc2b59cf7c9c11b59944459da66b86dd8310800896f9306c07"
+      "bytes": 1201
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39301/import_check.py": {
-      "bytes": 882,
-      "sha256": "2fcf806bdfb669719fcba7476f71ea8a788557dfaa2ad08fff4cb58c95bdd8ad"
+      "bytes": 882
     },
     "slurm_logs/mj1_native_bt-39301.out": {
-      "bytes": 0,
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      "bytes": 0
     },
     "slurm_logs/mj1_native_bt-39301.err": {
-      "bytes": 0,
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      "bytes": 0
     }
   },
   "qualifications": {

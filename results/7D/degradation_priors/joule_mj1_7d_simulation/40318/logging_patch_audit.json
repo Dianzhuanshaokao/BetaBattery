@@ -17,10 +17,6 @@
     "integrated_two_files_equal_isolated_tested_bytes": true,
     "unchanged_tests_repeated_after_identical_merge": false
   },
-  "changed_files_sha256": {
-    "src/degradation/joule_mj1_rpt.py": "b8239c5425324ac313b4ead425062691cc999ac449ffbd2ca11ee3705ba0c7bb",
-    "tests/test_joule_mj1_rpt.py": "e5e9b2190153017aa60494d6ac9dc02851be8d54119f412e4e428ac7d564f080"
-  },
   "scope": {
     "current_identity_status_counters_solver_events_logged": true,
     "cumulative_history_and_aggregate_audit_removed_from_progress": true,

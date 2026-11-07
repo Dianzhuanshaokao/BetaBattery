@@ -16,12 +16,7 @@
     "scientific_state_modified": false
   },
   "input": {
-    "contract_sha256": "95e33453a00026c6cafe3b0539c6a00775eea0ba37662631ea16493459f5bd56",
-    "base_config_sha256": "d279b45344067768b90e3e9798b4539a8712963039da146125a6c891e8a1f396",
-    "source_summary_sha256": "890ab351523b9d6499397bac749259a05a78830ee5af2d6b7561338f6402ffe8",
-    "source_state_sha256": "9b42687d40c43eb25e03b0e20ba20f444d80ddc5bbada69cdfb0c9f145a3c9af",
     "source_completed_cycle": 101,
-    "posterior_sha256": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
     "draw_index": 942,
     "seven_d_log10": [
       -18.008423,
@@ -303,7 +298,6 @@
   "liquid_volume_start_alignment_residual_m3": 0.0,
   "continuation_state": {
     "path": "m102_state.pkl",
-    "sha256": "3e84af62a70f2bd9ac8aa2809efaf1ddad6de749468df71f7476978948ed3da7",
     "bytes": 8109571,
     "serialization": "cloudpickle_trusted_local_pybamm_last_state"
   },
@@ -311,7 +305,6 @@
     "simulated_capacity_ah": 3.157809517372725,
     "measured_capacity_ah": 3.18375,
     "difference_ah": -0.025940482627274886,
-    "source_sha256": "65db30d4fab145872052665a574b4a18b67b1ce56dd1f3c4cb3393facb109bfb",
     "verdict_emitted": false
   },
   "external_dryout": {
@@ -406,7 +399,6 @@
         "source": {
           "record": "https://zenodo.org/records/14995785",
           "member": "Reproduce_Li2024/Fun_NC.py::Cal_new_con_Update",
-          "archive_sha256": "b97ec00f7e063ecfa8eb3b3f727a764381fb89fc95415a586cf4a87b04db20cc",
           "source_lines": "277-455",
           "equations": {
             "ec_volume_m3": "(LLI_SEI + LLI_SEIcr) * VmolEC",
@@ -432,6 +424,5 @@
         "selected_source_test_v_policy": "record_only"
       }
     }
-  },
-  "trajectories_sha256": "061e300ebd8240968fdb1e150c4abd43a33a46ff32d23e078003d4bc2f28ff01"
+  }
 }

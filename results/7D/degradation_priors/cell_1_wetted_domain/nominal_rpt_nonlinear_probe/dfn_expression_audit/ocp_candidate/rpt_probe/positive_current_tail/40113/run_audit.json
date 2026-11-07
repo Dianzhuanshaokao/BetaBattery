@@ -37,164 +37,109 @@
   "execution_identity": {
     "config_git_blob_matches": true,
     "config_path": "configs/joule_mj1_7d_native_error_test.json",
-    "config_sha256_current_working_file": "da20282012e69ab8885bde3f35af950042d996c81e6ba0e93bb575d94c1708fa",
-    "config_sha256_execution_expected": "536a2239058f9d26a43d7b36fa0aef3a1b4bf1b01bbfa71d8c30e0247b279855",
-    "config_sha256_execution_git_blob": "536a2239058f9d26a43d7b36fa0aef3a1b4bf1b01bbfa71d8c30e0247b279855",
     "current_config_difference_context": "The execution config SHA is verified against the b110d81 Git blob and the frozen manifest. The current working JSON differs because the toRPT200 authority was closed after execution; this post-run closure state is not evidence of execution-input drift.",
     "current_git_head_observed": "835f34e53f8c6ca2918d2d804a52bce3e0742170",
     "current_working_config_matches_execution": false,
     "execution_git_commit": "b110d81164bb81d1f6d7ded3b26559fe96ce46be",
     "job_id": "40113",
     "manifest_git_head": "b110d81164bb81d1f6d7ded3b26559fe96ce46be",
-    "manifest_to_rpt200_contract_sha256": "40c13fe26a9034441e3acd7459a563ada8b3eed1266ed3fc33bca4cdac386f5b",
     "runtime_source_count": 23,
     "runtime_source_git_blob_audit": [
       {
         "matches": true,
-        "path": "configs/cell_specs/lg_mj1_spec.py",
-        "sha256_execution_git_blob": "4050711abdc0eb02070724551bfe65c72e0468b01c6e60bd84386a21ece49e4e",
-        "sha256_expected": "4050711abdc0eb02070724551bfe65c72e0468b01c6e60bd84386a21ece49e4e"
+        "path": "configs/cell_specs/lg_mj1_spec.py"
       },
       {
         "matches": true,
-        "path": "scripts/joule_mj1_7d_pilot.py",
-        "sha256_execution_git_blob": "1c0cadaf53d1a3ba13b90fbb57c849f5a53a1ebbb5c9486adcea45f622b513ac",
-        "sha256_expected": "1c0cadaf53d1a3ba13b90fbb57c849f5a53a1ebbb5c9486adcea45f622b513ac"
+        "path": "scripts/joule_mj1_7d_pilot.py"
       },
       {
         "matches": true,
-        "path": "scripts/joule_mj1_7d_response.py",
-        "sha256_execution_git_blob": "27a35d6e2c3fdbf73e077b7b0a1ab11154603ffd89bff6e289e2e24e9e95ee6f",
-        "sha256_expected": "27a35d6e2c3fdbf73e077b7b0a1ab11154603ffd89bff6e289e2e24e9e95ee6f"
+        "path": "scripts/joule_mj1_7d_response.py"
       },
       {
         "matches": true,
-        "path": "scripts/joule_mj1_7d_rpt_diagnostic.py",
-        "sha256_execution_git_blob": "7d5b52f2e69a35ac1838e6ccc4a686e2f416db2ed58cce279185c04bba170942",
-        "sha256_expected": "7d5b52f2e69a35ac1838e6ccc4a686e2f416db2ed58cce279185c04bba170942"
+        "path": "scripts/joule_mj1_7d_rpt_diagnostic.py"
       },
       {
         "matches": true,
-        "path": "scripts/joule_mj1_7d_rpt_pilot.py",
-        "sha256_execution_git_blob": "0ed539a019744def193d53058f02a9be52abc0d753b3dc899d0da0563ba32845",
-        "sha256_expected": "0ed539a019744def193d53058f02a9be52abc0d753b3dc899d0da0563ba32845"
+        "path": "scripts/joule_mj1_7d_rpt_pilot.py"
       },
       {
         "matches": true,
-        "path": "slurm/joule_mj1_7d_porosity_audit.sbatch",
-        "sha256_execution_git_blob": "bdb46720d6c7242fcc1179b26538c771d6924ff790455e80c2fb2d265b9d5ccb",
-        "sha256_expected": "bdb46720d6c7242fcc1179b26538c771d6924ff790455e80c2fb2d265b9d5ccb"
+        "path": "slurm/joule_mj1_7d_porosity_audit.sbatch"
       },
       {
         "matches": true,
-        "path": "slurm/joule_mj1_7d_rpt_pilot.sbatch",
-        "sha256_execution_git_blob": "dab943dd8eeb2dda78ea3a1b9fd5e490101d0c462b9bcabbe9b4770502c2891c",
-        "sha256_expected": "dab943dd8eeb2dda78ea3a1b9fd5e490101d0c462b9bcabbe9b4770502c2891c"
+        "path": "slurm/joule_mj1_7d_rpt_pilot.sbatch"
       },
       {
         "matches": true,
-        "path": "src/degradation/joule_mj1_11d_input.py",
-        "sha256_execution_git_blob": "cd59f0adf5baa0db4065b02b16190fd600677fe5a108535ecfefde3a6b38ef46",
-        "sha256_expected": "cd59f0adf5baa0db4065b02b16190fd600677fe5a108535ecfefde3a6b38ef46"
+        "path": "src/degradation/joule_mj1_11d_input.py"
       },
       {
         "matches": true,
-        "path": "src/degradation/joule_mj1_7d_fixed_parameters.py",
-        "sha256_execution_git_blob": "f499bb41b4c40f63425a64ccf632dd4ef2bfeb7cb2d90a32cbb63e2c8e65e6e4",
-        "sha256_expected": "f499bb41b4c40f63425a64ccf632dd4ef2bfeb7cb2d90a32cbb63e2c8e65e6e4"
+        "path": "src/degradation/joule_mj1_7d_fixed_parameters.py"
       },
       {
         "matches": true,
-        "path": "src/degradation/joule_mj1_7d_forward.py",
-        "sha256_execution_git_blob": "0d19b08f8f1bf7d22b3b95c28ff75f3c5da16bc7eab5df83a1918476a7508965",
-        "sha256_expected": "0d19b08f8f1bf7d22b3b95c28ff75f3c5da16bc7eab5df83a1918476a7508965"
+        "path": "src/degradation/joule_mj1_7d_forward.py"
       },
       {
         "matches": true,
-        "path": "src/degradation/joule_mj1_checkpoint.py",
-        "sha256_execution_git_blob": "65a0a9056946d22b788f6191e2a3171cfe75af53013b410578eb8f4f14658a26",
-        "sha256_expected": "65a0a9056946d22b788f6191e2a3171cfe75af53013b410578eb8f4f14658a26"
+        "path": "src/degradation/joule_mj1_checkpoint.py"
       },
       {
         "matches": true,
-        "path": "src/degradation/joule_mj1_dryout.py",
-        "sha256_execution_git_blob": "c1c81ed91dec24698378d1cc883a9b9d63f66ae0e4ecefc953f55e7d8bd5ae80",
-        "sha256_expected": "c1c81ed91dec24698378d1cc883a9b9d63f66ae0e4ecefc953f55e7d8bd5ae80"
+        "path": "src/degradation/joule_mj1_dryout.py"
       },
       {
         "matches": true,
-        "path": "src/degradation/joule_mj1_dryout_bridge.py",
-        "sha256_execution_git_blob": "1e843d850729d6bd7096b81c3318537dc451d9fde4e3d8252c5a9532d7260ecb",
-        "sha256_expected": "1e843d850729d6bd7096b81c3318537dc451d9fde4e3d8252c5a9532d7260ecb"
+        "path": "src/degradation/joule_mj1_dryout_bridge.py"
       },
       {
         "matches": true,
-        "path": "src/degradation/joule_mj1_porosity.py",
-        "sha256_execution_git_blob": "0940177aba7d9505050ac98c35b8e4dc68ed932846b9efdcbbf2fcdb5a0b4c2a",
-        "sha256_expected": "0940177aba7d9505050ac98c35b8e4dc68ed932846b9efdcbbf2fcdb5a0b4c2a"
+        "path": "src/degradation/joule_mj1_porosity.py"
       },
       {
         "matches": true,
-        "path": "src/degradation/joule_mj1_positive_current.py",
-        "sha256_execution_git_blob": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
-        "sha256_expected": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699"
+        "path": "src/degradation/joule_mj1_positive_current.py"
       },
       {
         "matches": true,
-        "path": "src/degradation/joule_mj1_protocol.py",
-        "sha256_execution_git_blob": "e3882d380507918951c02254fd2bb2283406be6e334df7c500b327e2fcb23534",
-        "sha256_expected": "e3882d380507918951c02254fd2bb2283406be6e334df7c500b327e2fcb23534"
+        "path": "src/degradation/joule_mj1_protocol.py"
       },
       {
         "matches": true,
-        "path": "src/degradation/joule_mj1_rpt.py",
-        "sha256_execution_git_blob": "daec93cfa15fe499b5c82b9711bee2650b259bc98f0f2a6ff0cc7472cf496df3",
-        "sha256_expected": "daec93cfa15fe499b5c82b9711bee2650b259bc98f0f2a6ff0cc7472cf496df3"
+        "path": "src/degradation/joule_mj1_rpt.py"
       },
       {
         "matches": true,
-        "path": "src/degradation/joule_mj1_spatial_average.py",
-        "sha256_execution_git_blob": "98974e4f34d80d6a7c0a1f861b69c847123b5fb5374fcbf46dcfd199b24a4336",
-        "sha256_expected": "98974e4f34d80d6a7c0a1f861b69c847123b5fb5374fcbf46dcfd199b24a4336"
+        "path": "src/degradation/joule_mj1_spatial_average.py"
       },
       {
         "matches": true,
-        "path": "src/degradation/joule_mj1_trajectory.py",
-        "sha256_execution_git_blob": "d3a9517f49f405e481514502658dba02aa4a8620798f14cc7e6663d3fbea18ce",
-        "sha256_expected": "d3a9517f49f405e481514502658dba02aa4a8620798f14cc7e6663d3fbea18ce"
+        "path": "src/degradation/joule_mj1_trajectory.py"
       },
       {
         "matches": true,
-        "path": "src/degradation/joule_mj1_wetted_domain.py",
-        "sha256_execution_git_blob": "ab5e2debc4f8214f8d50d405b9e76b59dea20886e83ba6eeed36e7dd3a533658",
-        "sha256_expected": "ab5e2debc4f8214f8d50d405b9e76b59dea20886e83ba6eeed36e7dd3a533658"
+        "path": "src/degradation/joule_mj1_wetted_domain.py"
       },
       {
         "matches": true,
-        "path": "src/degradation/joule_mj1_wetted_domain_boundary.py",
-        "sha256_execution_git_blob": "9294e9d3c823a6b40d334e88afccf57cf03cbca0e847686e44fda454cee0332b",
-        "sha256_expected": "9294e9d3c823a6b40d334e88afccf57cf03cbca0e847686e44fda454cee0332b"
+        "path": "src/degradation/joule_mj1_wetted_domain_boundary.py"
       },
       {
         "matches": true,
-        "path": "src/degradation/joule_mj1_wetted_domain_forward.py",
-        "sha256_execution_git_blob": "6c877b236d8ad9da36d32030115acf1d08c9b8c1d19cb4cc5be0cc055d69f8fb",
-        "sha256_expected": "6c877b236d8ad9da36d32030115acf1d08c9b8c1d19cb4cc5be0cc055d69f8fb"
+        "path": "src/degradation/joule_mj1_wetted_domain_forward.py"
       },
       {
         "matches": true,
-        "path": "src/degradation/li2025_7d_parameters.py",
-        "sha256_execution_git_blob": "6d0632297fb11bf78b73b9ddfc4855fadb9f33fd4c2ab7809480a576f190bae6",
-        "sha256_expected": "6d0632297fb11bf78b73b9ddfc4855fadb9f33fd4c2ab7809480a576f190bae6"
+        "path": "src/degradation/li2025_7d_parameters.py"
       }
     ],
     "runtime_source_git_blob_match_count": 23,
-    "runtime_source_git_blob_mismatches": [],
-    "source_closed_m101_contract_sha256": "57ace6783645c48a198de4eb0b4c86e5b9e91a8741c57677c170aef47500ad65",
-    "source_execution_config_sha256": "e85ccaa946ecc9651d38cf3f3100281bc72267b82b4ec69ce8740d00e0122f00",
-    "source_m101_contract_sha256_execution": "ffd28be4e4f413084267b7163c39c400b856fec132dbc3530f861b9e05689b44",
-    "source_tail_contract_sha256": "1113e8f71b0d4ad4b50c663a0ace32a11a61abb8fd80c14a45864f5cd90e337d",
-    "to_rpt200_contract_sha256": "40c13fe26a9034441e3acd7459a563ada8b3eed1266ed3fc33bca4cdac386f5b"
+    "runtime_source_git_blob_mismatches": []
   },
   "execution_result": {
     "accepted_artifact_counts": {
@@ -495,9 +440,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_102_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "1bdc8ea79f625cdf53d7c1bb868174efd867700ce5db24c288e74c76ad0d554e",
-        "sha256_expected": "1bdc8ea79f625cdf53d7c1bb868174efd867700ce5db24c288e74c76ad0d554e"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -523,8 +466,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_102_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "c14a6c22050222e8539282334ee30ec67e45af7d96d4ddb6243240d5c478ec47",
-        "sha256_expected": "c14a6c22050222e8539282334ee30ec67e45af7d96d4ddb6243240d5c478ec47",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -560,9 +501,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_103_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "1e03dad6f7f71a67d7e19fb6f7a82ef822bef8ac84fd4f701ef4aac1ebbad3aa",
-        "sha256_expected": "1e03dad6f7f71a67d7e19fb6f7a82ef822bef8ac84fd4f701ef4aac1ebbad3aa"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -588,8 +527,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_103_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "09ef3c5962cd0385247671d3332df3ebbafadebf4fe0c5fda7279742a443579e",
-        "sha256_expected": "09ef3c5962cd0385247671d3332df3ebbafadebf4fe0c5fda7279742a443579e",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -625,9 +562,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_104_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "ec1ca42fa14763576dc5f045364976b4dba282290aa179d095063928368ad566",
-        "sha256_expected": "ec1ca42fa14763576dc5f045364976b4dba282290aa179d095063928368ad566"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -653,8 +588,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_104_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "a87d13e2e14e1bae25a787bb79b4d1b5f633ae0f31af3f1175d0292f8c6e5629",
-        "sha256_expected": "a87d13e2e14e1bae25a787bb79b4d1b5f633ae0f31af3f1175d0292f8c6e5629",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -690,9 +623,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_105_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "d1793c3eab46cf38d7138eea0132b9a78eb85042dace961def3d82ab064170f2",
-        "sha256_expected": "d1793c3eab46cf38d7138eea0132b9a78eb85042dace961def3d82ab064170f2"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -718,8 +649,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_105_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "92c13fae6213446dc7627ac6819d5a1ff38897b7b3e37c649b283313527df5c2",
-        "sha256_expected": "92c13fae6213446dc7627ac6819d5a1ff38897b7b3e37c649b283313527df5c2",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -755,9 +684,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_106_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "7bc82aad904d1980357b1ffd20259434bbc9828a97edac0f12578ca11439ddde",
-        "sha256_expected": "7bc82aad904d1980357b1ffd20259434bbc9828a97edac0f12578ca11439ddde"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -783,8 +710,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_106_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "55f07deeafb8dbc29abfd9477eb336caa025aa8468c19e40110b16d363357bde",
-        "sha256_expected": "55f07deeafb8dbc29abfd9477eb336caa025aa8468c19e40110b16d363357bde",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -820,9 +745,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_107_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "4ac4fb6f01336d6abc2cc13913b48cecc3e6e1bbc3b91240089173e72c29a7cd",
-        "sha256_expected": "4ac4fb6f01336d6abc2cc13913b48cecc3e6e1bbc3b91240089173e72c29a7cd"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -848,8 +771,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_107_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "b68e80c7e3217176dcd8f7c150ff571e83872fda63a48bdf4cc3a4958ccf002f",
-        "sha256_expected": "b68e80c7e3217176dcd8f7c150ff571e83872fda63a48bdf4cc3a4958ccf002f",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -885,9 +806,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_108_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "43c9519353d53f7aef42cf2006be9921d6fc6029a4fdfbb15bdaf4531b5b65e5",
-        "sha256_expected": "43c9519353d53f7aef42cf2006be9921d6fc6029a4fdfbb15bdaf4531b5b65e5"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -913,8 +832,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_108_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "8c432fe82a7bb44166cbcf46da2bc1b24326cc0702cfdb3af1ec524ed02c1eeb",
-        "sha256_expected": "8c432fe82a7bb44166cbcf46da2bc1b24326cc0702cfdb3af1ec524ed02c1eeb",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -950,9 +867,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_109_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "9e9edbb1273b3230d4d7a5b20ee6c343702be360d2523cba5ab9fb5c99543080",
-        "sha256_expected": "9e9edbb1273b3230d4d7a5b20ee6c343702be360d2523cba5ab9fb5c99543080"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -978,8 +893,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_109_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "77d7284256e08e895ab207e5b0f117b54347714c2d3d56f6e7a9a498729f0464",
-        "sha256_expected": "77d7284256e08e895ab207e5b0f117b54347714c2d3d56f6e7a9a498729f0464",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -1015,9 +928,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_110_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "f3850fe746e6f58e35432a3ea9aebd96f292a9ac691d730346590667b9dc59b4",
-        "sha256_expected": "f3850fe746e6f58e35432a3ea9aebd96f292a9ac691d730346590667b9dc59b4"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -1043,8 +954,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_110_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "f103d0c187ef8b463516f9aba887fd194c770af8504c47c47f7cad4961c1f682",
-        "sha256_expected": "f103d0c187ef8b463516f9aba887fd194c770af8504c47c47f7cad4961c1f682",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -1080,9 +989,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_111_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "52aaa1c58801f804340e7bbea45fb136d4b2574421741ec5f213cc5bd662d9b8",
-        "sha256_expected": "52aaa1c58801f804340e7bbea45fb136d4b2574421741ec5f213cc5bd662d9b8"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -1108,8 +1015,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_111_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "8ce6abeca8c0380da17705554653f7804b9ba8d17c0a8ff9faedb3a9fe83a4bf",
-        "sha256_expected": "8ce6abeca8c0380da17705554653f7804b9ba8d17c0a8ff9faedb3a9fe83a4bf",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -1145,9 +1050,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_112_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "af2887d0ab9302d48d6cc93921daa9334af4d63d3960bda97afe215e57dbe1f9",
-        "sha256_expected": "af2887d0ab9302d48d6cc93921daa9334af4d63d3960bda97afe215e57dbe1f9"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -1173,8 +1076,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_112_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "a0857272edd4cfee1bc4ea69102a0992a0833ba90b54e268a936cae8ea2e5fd0",
-        "sha256_expected": "a0857272edd4cfee1bc4ea69102a0992a0833ba90b54e268a936cae8ea2e5fd0",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -1210,9 +1111,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_113_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "cdeff4644a555a227affadc3edeeaac0974790f46fa0e7d0f5b35e709b6d5029",
-        "sha256_expected": "cdeff4644a555a227affadc3edeeaac0974790f46fa0e7d0f5b35e709b6d5029"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -1238,8 +1137,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_113_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "dd7ff9081eeda8c68978345b03366f8ea27bce1cce9a071e2da47149539bebeb",
-        "sha256_expected": "dd7ff9081eeda8c68978345b03366f8ea27bce1cce9a071e2da47149539bebeb",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -1275,9 +1172,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_114_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "59d06a53587a7b7304a9b26c202ce3058b9c45f5b3b0b040702b00434b0ad56d",
-        "sha256_expected": "59d06a53587a7b7304a9b26c202ce3058b9c45f5b3b0b040702b00434b0ad56d"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -1303,8 +1198,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_114_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "85efdac997b783695991ab05bb14d30dcac7a288b91c54f513489ba8127ed698",
-        "sha256_expected": "85efdac997b783695991ab05bb14d30dcac7a288b91c54f513489ba8127ed698",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -1340,9 +1233,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_115_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "c32a9d10fb8d5bda86b26ab4580ae53a8d397d4a3bdc55ce15b2c63b04555194",
-        "sha256_expected": "c32a9d10fb8d5bda86b26ab4580ae53a8d397d4a3bdc55ce15b2c63b04555194"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -1368,8 +1259,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_115_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "c5d8c6a04ed22476debbfb92add9b6b7881a7f3e623b2614fa7b03f032edaa2d",
-        "sha256_expected": "c5d8c6a04ed22476debbfb92add9b6b7881a7f3e623b2614fa7b03f032edaa2d",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -1405,9 +1294,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_116_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "df45f0ad5a307ff3bc667c3dc2b807a6108357be9dc163d1450a5d580f436ef9",
-        "sha256_expected": "df45f0ad5a307ff3bc667c3dc2b807a6108357be9dc163d1450a5d580f436ef9"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -1433,8 +1320,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_116_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "34675fcc1531a6eb9e2511b1f49421945298d234907bcb470782a26c8b0defc9",
-        "sha256_expected": "34675fcc1531a6eb9e2511b1f49421945298d234907bcb470782a26c8b0defc9",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -1470,9 +1355,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_117_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "a13fc718cc7e7f564ce2c0224a072c36a33663072ccba41cffd75693f948fc11",
-        "sha256_expected": "a13fc718cc7e7f564ce2c0224a072c36a33663072ccba41cffd75693f948fc11"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -1498,8 +1381,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_117_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "e0c19cbb626856f4e4b1dcf7226d7b66ca026e5c17c3296869759dc31f358caf",
-        "sha256_expected": "e0c19cbb626856f4e4b1dcf7226d7b66ca026e5c17c3296869759dc31f358caf",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -1535,9 +1416,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_118_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "8160de23df15a5f21308917d1dee3f9fe853df4c23d370472d02311786c6ac63",
-        "sha256_expected": "8160de23df15a5f21308917d1dee3f9fe853df4c23d370472d02311786c6ac63"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -1563,8 +1442,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_118_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "4f6a4b58141fcb371e271923b6eee4df14c478e18c044d3808d202c3f2cc24a0",
-        "sha256_expected": "4f6a4b58141fcb371e271923b6eee4df14c478e18c044d3808d202c3f2cc24a0",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -1600,9 +1477,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_119_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "9709043b4615fb008096ea811669f8dfa489b996d8342a086d8c8d4b55a1e7a1",
-        "sha256_expected": "9709043b4615fb008096ea811669f8dfa489b996d8342a086d8c8d4b55a1e7a1"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -1628,8 +1503,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_119_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "de81f40d704e4a506b4dc54a980e6f0b2ce2efe7b93d25a1ab044a03285c895a",
-        "sha256_expected": "de81f40d704e4a506b4dc54a980e6f0b2ce2efe7b93d25a1ab044a03285c895a",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -1665,9 +1538,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_120_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "d0b972c14e45b3498227fcef7fcfa40169f2bd5f4f40327d449f6605d456e635",
-        "sha256_expected": "d0b972c14e45b3498227fcef7fcfa40169f2bd5f4f40327d449f6605d456e635"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -1693,8 +1564,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_120_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "468bc4be533109eb44266bfb73a18f9688e1cb6a308976071799e9525774e6b3",
-        "sha256_expected": "468bc4be533109eb44266bfb73a18f9688e1cb6a308976071799e9525774e6b3",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -1730,9 +1599,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_121_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "580eaad24998b179436906e45e346bcff41e7dbdf92982b4e9241b216db9a8cc",
-        "sha256_expected": "580eaad24998b179436906e45e346bcff41e7dbdf92982b4e9241b216db9a8cc"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -1758,8 +1625,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_121_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "9f455975afa704b3becae86c04ff2dfba82df16fe84a6efdf62b38b5dc6df87a",
-        "sha256_expected": "9f455975afa704b3becae86c04ff2dfba82df16fe84a6efdf62b38b5dc6df87a",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -1795,9 +1660,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_122_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "0ce84831ac69c563d66870e94b58c638996e9934c9d3965a3cdb42eb47a42836",
-        "sha256_expected": "0ce84831ac69c563d66870e94b58c638996e9934c9d3965a3cdb42eb47a42836"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -1823,8 +1686,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_122_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "f63594166ce17ea9fb4444a637b2a6a4aca333741ae8be195e04051ef3446423",
-        "sha256_expected": "f63594166ce17ea9fb4444a637b2a6a4aca333741ae8be195e04051ef3446423",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -1860,9 +1721,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_123_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "503e0f7f14b968477efd9a13cf97d8998e975639c963c667ed3744c7538151ca",
-        "sha256_expected": "503e0f7f14b968477efd9a13cf97d8998e975639c963c667ed3744c7538151ca"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -1888,8 +1747,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_123_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "cd92af04091e3845efdf2454cf3cdc68761091496cb32c072fea122635d24b46",
-        "sha256_expected": "cd92af04091e3845efdf2454cf3cdc68761091496cb32c072fea122635d24b46",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -1925,9 +1782,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_124_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "1b8b39f1056962b40c4ddf42d0a602afb4ff744531b09e22ca27603301761181",
-        "sha256_expected": "1b8b39f1056962b40c4ddf42d0a602afb4ff744531b09e22ca27603301761181"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -1953,8 +1808,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_124_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "8ab557a5c72ccb5d85b601278d024ffa527f1d98758635b8bc9e5ae402471973",
-        "sha256_expected": "8ab557a5c72ccb5d85b601278d024ffa527f1d98758635b8bc9e5ae402471973",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -1990,9 +1843,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_125_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "c3068b9f09b8043c8788db6fe0684487dd4b5e719278e43d495498a9900bb17c",
-        "sha256_expected": "c3068b9f09b8043c8788db6fe0684487dd4b5e719278e43d495498a9900bb17c"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -2018,8 +1869,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_125_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "098c5e3583f4a73b2e21427d04111696f925b87ba24b3893acc74585e3a83a01",
-        "sha256_expected": "098c5e3583f4a73b2e21427d04111696f925b87ba24b3893acc74585e3a83a01",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -2055,9 +1904,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_126_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "f5580af41056816092066f556c4e9447b6f0d568066b792621c2872f84b50092",
-        "sha256_expected": "f5580af41056816092066f556c4e9447b6f0d568066b792621c2872f84b50092"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -2083,8 +1930,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_126_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "5c8444c75b6d9ee83883b3604fa44a39e800d1d383b94ed09596fa4db4588f2e",
-        "sha256_expected": "5c8444c75b6d9ee83883b3604fa44a39e800d1d383b94ed09596fa4db4588f2e",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -2120,9 +1965,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_127_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "0be45722b3867c5e2b83b37f8690e6a533663c0a3e6175335709179453c8bf66",
-        "sha256_expected": "0be45722b3867c5e2b83b37f8690e6a533663c0a3e6175335709179453c8bf66"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -2148,8 +1991,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_127_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "b9ac69ed73b91a427f58deb10e73fa60df33bbceb33ed003aa977aeec3ddb289",
-        "sha256_expected": "b9ac69ed73b91a427f58deb10e73fa60df33bbceb33ed003aa977aeec3ddb289",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -2185,9 +2026,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_128_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "bdc61fe1a937576bd198f263092fde7a92f51e86fb8979ae2b258a5b83db2a55",
-        "sha256_expected": "bdc61fe1a937576bd198f263092fde7a92f51e86fb8979ae2b258a5b83db2a55"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -2213,8 +2052,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_128_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "a71aee8aa66bfef5744d96fbde96b0f0bdc7ca6969c54a4a2ae3ef08c2f76e17",
-        "sha256_expected": "a71aee8aa66bfef5744d96fbde96b0f0bdc7ca6969c54a4a2ae3ef08c2f76e17",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -2250,9 +2087,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_129_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "1d6c20034b3e7718ac7d5c8dcd93081db53a2afebd71edf3afd1b74a6493e5d2",
-        "sha256_expected": "1d6c20034b3e7718ac7d5c8dcd93081db53a2afebd71edf3afd1b74a6493e5d2"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -2278,8 +2113,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_129_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "8369d0272d709ea51e60f436709d4effa323083e72506bde9d83cdb5f4a44563",
-        "sha256_expected": "8369d0272d709ea51e60f436709d4effa323083e72506bde9d83cdb5f4a44563",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -2315,9 +2148,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_130_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "b7b3340e632a78f66e8b86df91ddb3a61fb14c29d8a98f25fe193d99ddafd139",
-        "sha256_expected": "b7b3340e632a78f66e8b86df91ddb3a61fb14c29d8a98f25fe193d99ddafd139"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -2343,8 +2174,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_130_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "edfcca0c0d1d4344c5493684a67de4e4f427cbad4b4ea60d5697826276c18450",
-        "sha256_expected": "edfcca0c0d1d4344c5493684a67de4e4f427cbad4b4ea60d5697826276c18450",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -2380,9 +2209,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_131_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "f587e723e3e54f1c3e9c58cd9f9d5adf6397c73256b3137144ed9c86b1a347ed",
-        "sha256_expected": "f587e723e3e54f1c3e9c58cd9f9d5adf6397c73256b3137144ed9c86b1a347ed"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -2408,8 +2235,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_131_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "e2fc8a50e78ac09ca2097dfcb79a3fd9c8b9fb3c07f0af623cc7f3b2efc65ee6",
-        "sha256_expected": "e2fc8a50e78ac09ca2097dfcb79a3fd9c8b9fb3c07f0af623cc7f3b2efc65ee6",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -2445,9 +2270,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_132_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "eacad6e81521303957e2a88d3bd1f280c0fe6c372176a074e1a753aedfc7560e",
-        "sha256_expected": "eacad6e81521303957e2a88d3bd1f280c0fe6c372176a074e1a753aedfc7560e"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -2473,8 +2296,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_132_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "3ae634aa5fbf3fbca4c0c6f0a2cb6c37777880ba5fcfd6b9c327e5219ec8ba8f",
-        "sha256_expected": "3ae634aa5fbf3fbca4c0c6f0a2cb6c37777880ba5fcfd6b9c327e5219ec8ba8f",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -2510,9 +2331,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_133_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "128ed2f7c427faba0a3cf570cf163c935653cd1ceb266f451d1e82424484ecb1",
-        "sha256_expected": "128ed2f7c427faba0a3cf570cf163c935653cd1ceb266f451d1e82424484ecb1"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -2538,8 +2357,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_133_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "12bc34ea6d45406c86476df6494840fb9d8429182c6eb3889f379510d1e663cf",
-        "sha256_expected": "12bc34ea6d45406c86476df6494840fb9d8429182c6eb3889f379510d1e663cf",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -2575,9 +2392,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_134_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "1d54f39a6de9c1cd988a3d12a2cf32c74ecdf68f2c506bdad9f60a871e40c9a9",
-        "sha256_expected": "1d54f39a6de9c1cd988a3d12a2cf32c74ecdf68f2c506bdad9f60a871e40c9a9"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -2603,8 +2418,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_134_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "5a6c0b65bfcad40e226ab99fb981e9af4a3b64f93b2a85025a75cc385f5f15c1",
-        "sha256_expected": "5a6c0b65bfcad40e226ab99fb981e9af4a3b64f93b2a85025a75cc385f5f15c1",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -2640,9 +2453,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_135_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "37608957cb6303936706949ad797f76e0180ae8271276717caf92c0ba867d6bd",
-        "sha256_expected": "37608957cb6303936706949ad797f76e0180ae8271276717caf92c0ba867d6bd"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -2668,8 +2479,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_135_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "e4afe2ca387a8ee2207680a2b24fa8ddcf51977c511c2d9d73282ca2e6f4da5d",
-        "sha256_expected": "e4afe2ca387a8ee2207680a2b24fa8ddcf51977c511c2d9d73282ca2e6f4da5d",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -2705,9 +2514,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_136_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "5473d4f462d72292a939ada865eded3aaced75c1609585344f5bdf0f61abc9ae",
-        "sha256_expected": "5473d4f462d72292a939ada865eded3aaced75c1609585344f5bdf0f61abc9ae"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -2733,8 +2540,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_136_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "a373aabfd5f6a867e5cd576500550a55677da0fafa1a33fd6b18a5b748a9022a",
-        "sha256_expected": "a373aabfd5f6a867e5cd576500550a55677da0fafa1a33fd6b18a5b748a9022a",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -2770,9 +2575,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_137_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "7818cf7d9433a8f1dbb25739b408af4425a2de3d027eded0cec0b0e151341d7e",
-        "sha256_expected": "7818cf7d9433a8f1dbb25739b408af4425a2de3d027eded0cec0b0e151341d7e"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -2798,8 +2601,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_137_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "d2679d0f75d15d59b9fdd81866654f266505da413b574bf21bc3ac787ef55f5a",
-        "sha256_expected": "d2679d0f75d15d59b9fdd81866654f266505da413b574bf21bc3ac787ef55f5a",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -2835,9 +2636,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_138_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "b584c95879f216d0840e8d72bbf26bdd136f835f4e3c5e03abf3cb0769672215",
-        "sha256_expected": "b584c95879f216d0840e8d72bbf26bdd136f835f4e3c5e03abf3cb0769672215"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -2863,8 +2662,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_138_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "51fc82e06daf0c224d7f9f7a2f8f400924597974dbb817a053155182b81a1931",
-        "sha256_expected": "51fc82e06daf0c224d7f9f7a2f8f400924597974dbb817a053155182b81a1931",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -2900,9 +2697,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_139_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "46b971219bfa8c25e9156ef1c58093704333563ae8fbe5197e3a48c237797a37",
-        "sha256_expected": "46b971219bfa8c25e9156ef1c58093704333563ae8fbe5197e3a48c237797a37"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -2928,8 +2723,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_139_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "7c3e97e3a39633da1ffe43316193a1552d4a006fc11c779c2e131a8b16b40b34",
-        "sha256_expected": "7c3e97e3a39633da1ffe43316193a1552d4a006fc11c779c2e131a8b16b40b34",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -2965,9 +2758,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_140_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "56646de40c34452ff878c9155f0ed17520e319cb14d32a6b1454bbb9b0dc187b",
-        "sha256_expected": "56646de40c34452ff878c9155f0ed17520e319cb14d32a6b1454bbb9b0dc187b"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -2993,8 +2784,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_140_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "57e02d6d07af845d2ec12354275b84ffecfd53ac7303e1e142a3bcfb24687f3c",
-        "sha256_expected": "57e02d6d07af845d2ec12354275b84ffecfd53ac7303e1e142a3bcfb24687f3c",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -3030,9 +2819,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_141_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "6ee903a70e276da3175c2f25d851f4831750a9b25fd4d3725bcc0e944c2a1c6d",
-        "sha256_expected": "6ee903a70e276da3175c2f25d851f4831750a9b25fd4d3725bcc0e944c2a1c6d"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -3058,8 +2845,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_141_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "6c8de7921932d9139bf009e61ef41e87e712d6f13880d7d7bbccb925b89a65f5",
-        "sha256_expected": "6c8de7921932d9139bf009e61ef41e87e712d6f13880d7d7bbccb925b89a65f5",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -3095,9 +2880,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_142_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "2e87ed8db1cb2caaf975e9419dddc0ca9037f768b810f0559bd184659298cd66",
-        "sha256_expected": "2e87ed8db1cb2caaf975e9419dddc0ca9037f768b810f0559bd184659298cd66"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -3123,8 +2906,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_142_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "c0b02ce7c24dd422cae4b4e0e44afee8db5393c493859203988242e71d4f3345",
-        "sha256_expected": "c0b02ce7c24dd422cae4b4e0e44afee8db5393c493859203988242e71d4f3345",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -3160,9 +2941,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_143_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "45b88efee44310b6eaa909c1ad1c413d7ae96cdcd42f62efe8516c54c6c7d171",
-        "sha256_expected": "45b88efee44310b6eaa909c1ad1c413d7ae96cdcd42f62efe8516c54c6c7d171"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -3188,8 +2967,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_143_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "247ed5109cc2d986c034dd1053665b529a8acbbf890efacf0239ece07b3e2704",
-        "sha256_expected": "247ed5109cc2d986c034dd1053665b529a8acbbf890efacf0239ece07b3e2704",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -3225,9 +3002,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_144_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "9b11639ec85167828112d8959e6eff009b8d00ed657d16275d18983866138bb2",
-        "sha256_expected": "9b11639ec85167828112d8959e6eff009b8d00ed657d16275d18983866138bb2"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -3253,8 +3028,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_144_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "1c0e2014c28e727e2fdd4071de5060efc5535200c16987200acf1f686f982aa6",
-        "sha256_expected": "1c0e2014c28e727e2fdd4071de5060efc5535200c16987200acf1f686f982aa6",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -3290,9 +3063,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_145_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "64520db794e33c50d0106d1a5c8b00190da702c748f0e20a4c455c4ce83168ed",
-        "sha256_expected": "64520db794e33c50d0106d1a5c8b00190da702c748f0e20a4c455c4ce83168ed"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -3318,8 +3089,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_145_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "e3e2467963ad599b8b8051a0418094a2facb144be91a7690bef6b65ede09d3c6",
-        "sha256_expected": "e3e2467963ad599b8b8051a0418094a2facb144be91a7690bef6b65ede09d3c6",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -3355,9 +3124,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_146_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "5eee46d008bfc73d1046d4db11fe300d783f2e9f8ff3ccd23d80315cb2a37e6a",
-        "sha256_expected": "5eee46d008bfc73d1046d4db11fe300d783f2e9f8ff3ccd23d80315cb2a37e6a"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -3383,8 +3150,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_146_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "98df0522cb33d81cb4e63286676cb2a8bb5a8f114aae959e21520df08b15e862",
-        "sha256_expected": "98df0522cb33d81cb4e63286676cb2a8bb5a8f114aae959e21520df08b15e862",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -3420,9 +3185,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_147_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "e360d9c7920a30cd2e6c535c878542f4fb3a5910f8e38a5cf9fb008128ed99e7",
-        "sha256_expected": "e360d9c7920a30cd2e6c535c878542f4fb3a5910f8e38a5cf9fb008128ed99e7"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -3448,8 +3211,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_147_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "71266ab78fc213a58c8c47c4f97acdd21bb87a934301a58b49c5812c82c998c4",
-        "sha256_expected": "71266ab78fc213a58c8c47c4f97acdd21bb87a934301a58b49c5812c82c998c4",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -3485,9 +3246,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_148_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "4a2a140bfa5a4ee272670ac47408a0845e9e5fb34ae8384045d0598b6f3952dc",
-        "sha256_expected": "4a2a140bfa5a4ee272670ac47408a0845e9e5fb34ae8384045d0598b6f3952dc"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -3513,8 +3272,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_148_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "1018753b46586f59fb177e7c8372d26e74224578375fed9e7e7eeadf5e2bbcd4",
-        "sha256_expected": "1018753b46586f59fb177e7c8372d26e74224578375fed9e7e7eeadf5e2bbcd4",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -3550,9 +3307,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_149_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "0a6311aa050ccdf75e88ec18cf0d5d51c3fa5bbcb4953053fffff47dc2bef10d",
-        "sha256_expected": "0a6311aa050ccdf75e88ec18cf0d5d51c3fa5bbcb4953053fffff47dc2bef10d"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -3578,8 +3333,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_149_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "11c1246a8d261a3c785092a2c50a7a1c925d164d037c4311eb56d8bf2bd1ef7a",
-        "sha256_expected": "11c1246a8d261a3c785092a2c50a7a1c925d164d037c4311eb56d8bf2bd1ef7a",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -3615,9 +3368,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_150_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "fd6e79e6a5ca3c58112468a38cc86ab5188b5ec67bf1e8278431a17d381a445b",
-        "sha256_expected": "fd6e79e6a5ca3c58112468a38cc86ab5188b5ec67bf1e8278431a17d381a445b"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -3643,8 +3394,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_150_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "7fa4f77321a175cd17a12cbb1376b26937f08168ee6c239e7b804292b9bc1635",
-        "sha256_expected": "7fa4f77321a175cd17a12cbb1376b26937f08168ee6c239e7b804292b9bc1635",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -3680,9 +3429,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_151_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "c1aed0934d8590cc837c7446d59b7d009d3ba0b25658129471c4ebbf99fc8c23",
-        "sha256_expected": "c1aed0934d8590cc837c7446d59b7d009d3ba0b25658129471c4ebbf99fc8c23"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -3708,8 +3455,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_151_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "43df3b43b32a7b7c8c475a4f4e12feab3c1782a1d2817e67f8191e0ac2076f03",
-        "sha256_expected": "43df3b43b32a7b7c8c475a4f4e12feab3c1782a1d2817e67f8191e0ac2076f03",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -3745,9 +3490,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_152_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "2a9a966df701b5501a8d6ecbb815b4d8e981f56e8732329247ec14e5d468aa9f",
-        "sha256_expected": "2a9a966df701b5501a8d6ecbb815b4d8e981f56e8732329247ec14e5d468aa9f"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -3773,8 +3516,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_152_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "eae3a62c0bd6d29ae897d368a40c4fedfe0670ce2c1ccdc9ff78376d9ed1735a",
-        "sha256_expected": "eae3a62c0bd6d29ae897d368a40c4fedfe0670ce2c1ccdc9ff78376d9ed1735a",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -3810,9 +3551,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_153_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "2fab9db8352c4ad3860c6435be507ef11f656ec7f160cc765ae52ccda334eb61",
-        "sha256_expected": "2fab9db8352c4ad3860c6435be507ef11f656ec7f160cc765ae52ccda334eb61"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -3838,8 +3577,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_153_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "8ae525c5fb9b1476ffcdfdcded6be3bb62a2197dd41c4057618cd89251614d6c",
-        "sha256_expected": "8ae525c5fb9b1476ffcdfdcded6be3bb62a2197dd41c4057618cd89251614d6c",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -3875,9 +3612,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_154_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "18e96b8a100bd52d4d9a3ef9bb677eb67aee09325c418e976713e3c6c2d614df",
-        "sha256_expected": "18e96b8a100bd52d4d9a3ef9bb677eb67aee09325c418e976713e3c6c2d614df"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -3903,8 +3638,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_154_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "b2edf93607a4a18719b13538cfaae6b603f409d62d5fd4e21c3e2b36288c59fa",
-        "sha256_expected": "b2edf93607a4a18719b13538cfaae6b603f409d62d5fd4e21c3e2b36288c59fa",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -3940,9 +3673,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_155_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "12f2d38540a4ec6b97103c788dc416368a4610a37e965e791c3e9b539bc0eab7",
-        "sha256_expected": "12f2d38540a4ec6b97103c788dc416368a4610a37e965e791c3e9b539bc0eab7"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -3968,8 +3699,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_155_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "4db0db7c9403d70413a37e8763337413524c6539877908202090f0f2cfa7ec9b",
-        "sha256_expected": "4db0db7c9403d70413a37e8763337413524c6539877908202090f0f2cfa7ec9b",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -4005,9 +3734,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_156_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "1d836bce55c534caa11185f824169df2b433720eeb228153c3f7003fa22f0cf1",
-        "sha256_expected": "1d836bce55c534caa11185f824169df2b433720eeb228153c3f7003fa22f0cf1"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -4033,8 +3760,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_156_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "bd1588f64052baee8203e92d4fb0665dc6c8e58f4f51788c2c319570e003ac89",
-        "sha256_expected": "bd1588f64052baee8203e92d4fb0665dc6c8e58f4f51788c2c319570e003ac89",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -4070,9 +3795,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_157_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "0b5acb8ca7e4c457b628d8216f052793012683243ab3860d5f67bfe544c727c2",
-        "sha256_expected": "0b5acb8ca7e4c457b628d8216f052793012683243ab3860d5f67bfe544c727c2"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -4098,8 +3821,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_157_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "81b28fd12769e67a15eb1374c5bb821e0ffcd2f00543666153a9aca181cf61bb",
-        "sha256_expected": "81b28fd12769e67a15eb1374c5bb821e0ffcd2f00543666153a9aca181cf61bb",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -4135,9 +3856,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_158_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "d175613da44edbdbb83f3a64d23cb857fdf19092bb2f60f05300e4b773b34693",
-        "sha256_expected": "d175613da44edbdbb83f3a64d23cb857fdf19092bb2f60f05300e4b773b34693"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -4163,8 +3882,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_158_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "79e839d2cc11916d494352ca57b926111e469872ae0be3eab8c2614163e69d49",
-        "sha256_expected": "79e839d2cc11916d494352ca57b926111e469872ae0be3eab8c2614163e69d49",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -4200,9 +3917,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_159_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "1e725d2e6f17472a370a15d3e7f695a526d96baf39744a8e296d9c0a07663b5c",
-        "sha256_expected": "1e725d2e6f17472a370a15d3e7f695a526d96baf39744a8e296d9c0a07663b5c"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -4228,8 +3943,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_159_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "c5da5608b66358a66fd59a0f9ac210b915a9aadf2e0a2325b19049a4e256dfcc",
-        "sha256_expected": "c5da5608b66358a66fd59a0f9ac210b915a9aadf2e0a2325b19049a4e256dfcc",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -4265,9 +3978,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_160_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "48b8f9cbfb6523c0f2d79fce2cdc59bb1995e585ada6c11bf7a203666bae5af1",
-        "sha256_expected": "48b8f9cbfb6523c0f2d79fce2cdc59bb1995e585ada6c11bf7a203666bae5af1"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -4293,8 +4004,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_160_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "55d465e5af0b43b0a0429a43a7b3229d8fe68f67970ba8877d8d0a5ea84fba18",
-        "sha256_expected": "55d465e5af0b43b0a0429a43a7b3229d8fe68f67970ba8877d8d0a5ea84fba18",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -4330,9 +4039,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_161_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "4603d630aaec9744e7175d5c063a9d3c05b968a3567ae84887c85251228dc14a",
-        "sha256_expected": "4603d630aaec9744e7175d5c063a9d3c05b968a3567ae84887c85251228dc14a"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -4358,8 +4065,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_161_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "964860fcacb729506ee2a3cfadc22705dc8f2ef92c773cb36f26ecfaa904c4f2",
-        "sha256_expected": "964860fcacb729506ee2a3cfadc22705dc8f2ef92c773cb36f26ecfaa904c4f2",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -4395,9 +4100,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_162_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "63e9d58d62878d4bef7b01600a9fd18a555d00733bc218b71e01b3543f481d83",
-        "sha256_expected": "63e9d58d62878d4bef7b01600a9fd18a555d00733bc218b71e01b3543f481d83"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -4423,8 +4126,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_162_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "fca715ff2dafc03b00c9cf0a36a773ce0bf232ac7a0e7d0af7a2d8447f90358f",
-        "sha256_expected": "fca715ff2dafc03b00c9cf0a36a773ce0bf232ac7a0e7d0af7a2d8447f90358f",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -4460,9 +4161,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_163_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "e49a209693b0c04d00708a16f76982307bcd9a81c5d5ca07dd929457703ffc94",
-        "sha256_expected": "e49a209693b0c04d00708a16f76982307bcd9a81c5d5ca07dd929457703ffc94"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -4488,8 +4187,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_163_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "55f092fdabdb7cfdc0184baef051576441befbd72d4137646193d23cfbff4d30",
-        "sha256_expected": "55f092fdabdb7cfdc0184baef051576441befbd72d4137646193d23cfbff4d30",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -4525,9 +4222,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_164_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "62e01f853922ff5a5870fc5c99ba05d07fec6c1711e02313773232a26ee3dcca",
-        "sha256_expected": "62e01f853922ff5a5870fc5c99ba05d07fec6c1711e02313773232a26ee3dcca"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -4553,8 +4248,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_164_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "1edadb48ce5adcb524ad81b1ec776b05378bea3b8dfa2de217d6d6587b4cb478",
-        "sha256_expected": "1edadb48ce5adcb524ad81b1ec776b05378bea3b8dfa2de217d6d6587b4cb478",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -4590,9 +4283,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_165_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "a778a8ff0916e982d0f176fb580113044ab5b6c6e1857a1a8c495f1d608a5c3a",
-        "sha256_expected": "a778a8ff0916e982d0f176fb580113044ab5b6c6e1857a1a8c495f1d608a5c3a"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -4618,8 +4309,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_165_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "b1a78570f4441760281178b86469d2661a5e677531ffec79151ef2d5c0fe8224",
-        "sha256_expected": "b1a78570f4441760281178b86469d2661a5e677531ffec79151ef2d5c0fe8224",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -4655,9 +4344,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_166_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "63ffbb1d5dc9bbb675919bfe19c41af8f6f695aed259a31aeebf5cbcb82e028a",
-        "sha256_expected": "63ffbb1d5dc9bbb675919bfe19c41af8f6f695aed259a31aeebf5cbcb82e028a"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -4683,8 +4370,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_166_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "0d52399437ce7d2e220103dd1f9d2ffbee33846e80c076f4438e4487e1e9785e",
-        "sha256_expected": "0d52399437ce7d2e220103dd1f9d2ffbee33846e80c076f4438e4487e1e9785e",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -4720,9 +4405,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_167_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "c767a175f14213fca0aa57caf88d776ff31629e6ba5bd7c1f0ea708464405dcd",
-        "sha256_expected": "c767a175f14213fca0aa57caf88d776ff31629e6ba5bd7c1f0ea708464405dcd"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -4748,8 +4431,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_167_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "6f64c8a3889bf702f2ae7b4ac65eecec40999c1a88a2d2ecc3f02fe1df9644a9",
-        "sha256_expected": "6f64c8a3889bf702f2ae7b4ac65eecec40999c1a88a2d2ecc3f02fe1df9644a9",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -4785,9 +4466,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_168_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "c11c9390eadd7f4244051d3aecf53e406973a7a89c03ce515cb02d1080a8d7f2",
-        "sha256_expected": "c11c9390eadd7f4244051d3aecf53e406973a7a89c03ce515cb02d1080a8d7f2"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -4813,8 +4492,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_168_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "7581f430e3f444b54fce76fa5eaa8f5545657e1eba92c0a8e04f91c79da16266",
-        "sha256_expected": "7581f430e3f444b54fce76fa5eaa8f5545657e1eba92c0a8e04f91c79da16266",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -4850,9 +4527,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_169_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "44cc89c0e9e42ee291c878a5a6f71314fa64bb920170398a521e9f969876e2b9",
-        "sha256_expected": "44cc89c0e9e42ee291c878a5a6f71314fa64bb920170398a521e9f969876e2b9"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -4878,8 +4553,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_169_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "4f9a56978a2ad9210b66698850ff6a6980dfe99c14822116531162be17d6ccea",
-        "sha256_expected": "4f9a56978a2ad9210b66698850ff6a6980dfe99c14822116531162be17d6ccea",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -4915,9 +4588,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_170_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "573e8022b53c59c9143189401bc6b37ea3c27afee01470056a1cb00f0ba82951",
-        "sha256_expected": "573e8022b53c59c9143189401bc6b37ea3c27afee01470056a1cb00f0ba82951"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -4943,8 +4614,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_170_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "19b2fd15b2b795f7f0ab7927b46536105d5bc941dbdc2522e7d921d2206c8af1",
-        "sha256_expected": "19b2fd15b2b795f7f0ab7927b46536105d5bc941dbdc2522e7d921d2206c8af1",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -4980,9 +4649,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_171_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "61c8273c8e8d8ade398fa81c56a4a18748a85573c938c3594f5a9d6eba570a26",
-        "sha256_expected": "61c8273c8e8d8ade398fa81c56a4a18748a85573c938c3594f5a9d6eba570a26"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -5008,8 +4675,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_171_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "a48be4ea78f18c8afb87143451004e506d872071d03c5788b9b8fdb01d20897c",
-        "sha256_expected": "a48be4ea78f18c8afb87143451004e506d872071d03c5788b9b8fdb01d20897c",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -5045,9 +4710,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_172_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "1743e2543b26007fa34755322054c75dce05c71f4a4f6b87fdb12cef351511f3",
-        "sha256_expected": "1743e2543b26007fa34755322054c75dce05c71f4a4f6b87fdb12cef351511f3"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -5073,8 +4736,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_172_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "dc0e046d7ce546965fece475413de6ed9a435608227d41f17a3c3fe8241ff9e7",
-        "sha256_expected": "dc0e046d7ce546965fece475413de6ed9a435608227d41f17a3c3fe8241ff9e7",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -5110,9 +4771,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_173_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "9bc0603353b78fea140926ee3d5f0de136c650937286b676b3c0a1099600d530",
-        "sha256_expected": "9bc0603353b78fea140926ee3d5f0de136c650937286b676b3c0a1099600d530"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -5138,8 +4797,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_173_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "eccd0c59cb6df57dac0c31d42f2337b4af9b571d9f899de8aaad7e9c158f14fe",
-        "sha256_expected": "eccd0c59cb6df57dac0c31d42f2337b4af9b571d9f899de8aaad7e9c158f14fe",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -5175,9 +4832,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_174_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "8f3d7ab52d3b45846c8872012f175adddd7501140fee97ec63bfb99b1ad943be",
-        "sha256_expected": "8f3d7ab52d3b45846c8872012f175adddd7501140fee97ec63bfb99b1ad943be"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -5203,8 +4858,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_174_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "3944d7e1262791ecf8a45be810aa3415973af22863605070b39f5fc0b79e7ad2",
-        "sha256_expected": "3944d7e1262791ecf8a45be810aa3415973af22863605070b39f5fc0b79e7ad2",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -5240,9 +4893,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_175_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "d0ae630b9bc5406ba71301746bb9c9c9ad47364f84f8eedc8bde11779e5d4498",
-        "sha256_expected": "d0ae630b9bc5406ba71301746bb9c9c9ad47364f84f8eedc8bde11779e5d4498"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -5268,8 +4919,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_175_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "2fb2aad1f45ed5a916d3d9aa4f7e5284f0ae30a9aa15ecfbfad77b9b368612d7",
-        "sha256_expected": "2fb2aad1f45ed5a916d3d9aa4f7e5284f0ae30a9aa15ecfbfad77b9b368612d7",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -5305,9 +4954,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_176_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "eadde45360fcd00e3b2ccae1e75d7fe2f4091b767ec8424636e7bdabc1a1a3fc",
-        "sha256_expected": "eadde45360fcd00e3b2ccae1e75d7fe2f4091b767ec8424636e7bdabc1a1a3fc"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -5333,8 +4980,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_176_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "422c3c47a13996ba1b0c179527c8d3171d15e05ac4db4be2b83dacabb0c03a9c",
-        "sha256_expected": "422c3c47a13996ba1b0c179527c8d3171d15e05ac4db4be2b83dacabb0c03a9c",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -5370,9 +5015,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_177_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "a67f5b3a159d191335b135660ff0c004141b5577b207022501b351abe5721400",
-        "sha256_expected": "a67f5b3a159d191335b135660ff0c004141b5577b207022501b351abe5721400"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -5398,8 +5041,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_177_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "bb36dc9eead111b6bf7de5cb25ba6cc6decb1f3efdff2bec86bdc423c41bcff1",
-        "sha256_expected": "bb36dc9eead111b6bf7de5cb25ba6cc6decb1f3efdff2bec86bdc423c41bcff1",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -5435,9 +5076,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_178_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "1e6a4b740cd2bfd2cf8abf813bb50518473b16ddc8235e0caa955984d8d7057f",
-        "sha256_expected": "1e6a4b740cd2bfd2cf8abf813bb50518473b16ddc8235e0caa955984d8d7057f"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -5463,8 +5102,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_178_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "04dbe56a9525db65ddb8fae4391cce5814439bf17bdbdd8de65858e266efe2c0",
-        "sha256_expected": "04dbe56a9525db65ddb8fae4391cce5814439bf17bdbdd8de65858e266efe2c0",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -5500,9 +5137,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_179_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "cce3ec3085631aca1f1f82fc3f2dab72c41e06b8c2c818805c85a7558424143c",
-        "sha256_expected": "cce3ec3085631aca1f1f82fc3f2dab72c41e06b8c2c818805c85a7558424143c"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -5528,8 +5163,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_179_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "92f39702a0a706c029cb90ce90d23026eb83c508f665e110dc535ab6a8b3316f",
-        "sha256_expected": "92f39702a0a706c029cb90ce90d23026eb83c508f665e110dc535ab6a8b3316f",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -5565,9 +5198,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_180_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "c26e9c22ef773269d641cc4e98e93b7eab89055d44dbd1cc8f06c753a3469082",
-        "sha256_expected": "c26e9c22ef773269d641cc4e98e93b7eab89055d44dbd1cc8f06c753a3469082"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -5593,8 +5224,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_180_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "28f100c7c3f06845a889ad86a5656cc1428df3eeba248fe740cf443636dc3430",
-        "sha256_expected": "28f100c7c3f06845a889ad86a5656cc1428df3eeba248fe740cf443636dc3430",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -5630,9 +5259,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_181_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "457a7e65840728bd90393f6fa733e2855b4e8a9d4a53a51ca65450277d6a5091",
-        "sha256_expected": "457a7e65840728bd90393f6fa733e2855b4e8a9d4a53a51ca65450277d6a5091"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -5658,8 +5285,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_181_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "cc958a8cc1a9d53807cd0c8397edc6b761f7202140030b38698d6a9219a8a0ee",
-        "sha256_expected": "cc958a8cc1a9d53807cd0c8397edc6b761f7202140030b38698d6a9219a8a0ee",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -5695,9 +5320,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_182_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "b3030371611302cf838d9d8f0ad93f1a2dda90d3ee833959f0ce2948d52449c1",
-        "sha256_expected": "b3030371611302cf838d9d8f0ad93f1a2dda90d3ee833959f0ce2948d52449c1"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -5723,8 +5346,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_182_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "f6bdc4cd0fe30850de61dd8ba0c5c324570c55e209f5b1462d801c40fa036f13",
-        "sha256_expected": "f6bdc4cd0fe30850de61dd8ba0c5c324570c55e209f5b1462d801c40fa036f13",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -5760,9 +5381,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_183_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "f2be885835b3714107d08af3b6891cc11411dffdcfbbf75394a82c19c6772141",
-        "sha256_expected": "f2be885835b3714107d08af3b6891cc11411dffdcfbbf75394a82c19c6772141"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -5788,8 +5407,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_183_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "b771f50b8ab51ff267b018c6549e0af722753e7aa36608136910c63c95784771",
-        "sha256_expected": "b771f50b8ab51ff267b018c6549e0af722753e7aa36608136910c63c95784771",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -5825,9 +5442,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_184_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "832f06cdbee17df76c436d58b512e939cdd3204b9557052c6a23455838034438",
-        "sha256_expected": "832f06cdbee17df76c436d58b512e939cdd3204b9557052c6a23455838034438"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -5853,8 +5468,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_184_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "c296e9ec9be72fb70829394eeec5767f24602de33d04e945d6fc2373f9c6f292",
-        "sha256_expected": "c296e9ec9be72fb70829394eeec5767f24602de33d04e945d6fc2373f9c6f292",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -5890,9 +5503,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_185_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "a5977e395e882e9c4af6ff8d09057953580a2e6a3c63033b73d2a8ae010c4f71",
-        "sha256_expected": "a5977e395e882e9c4af6ff8d09057953580a2e6a3c63033b73d2a8ae010c4f71"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -5918,8 +5529,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_185_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "b541f5c913e9415156206543359e149a06a97359f94732b30180838e80aa6800",
-        "sha256_expected": "b541f5c913e9415156206543359e149a06a97359f94732b30180838e80aa6800",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -5955,9 +5564,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_186_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "386610e6a7c44721b338c51de6975092c4c23f70dc0695c1390f6a25d576b3e9",
-        "sha256_expected": "386610e6a7c44721b338c51de6975092c4c23f70dc0695c1390f6a25d576b3e9"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -5983,8 +5590,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_186_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "087d17d7790431f784dd59de19040674079bf597b78db6dea55285134d8256e9",
-        "sha256_expected": "087d17d7790431f784dd59de19040674079bf597b78db6dea55285134d8256e9",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -6020,9 +5625,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_187_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "2265e219bc3ec826e89772840fcd935dd2478aaa850b42f7dec180daaba63758",
-        "sha256_expected": "2265e219bc3ec826e89772840fcd935dd2478aaa850b42f7dec180daaba63758"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -6048,8 +5651,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_187_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "e0b05d4451a10d96f82a9efb9fe58fdb85f162ea3905864ff7a304581158b8a5",
-        "sha256_expected": "e0b05d4451a10d96f82a9efb9fe58fdb85f162ea3905864ff7a304581158b8a5",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -6085,9 +5686,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_188_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "d2fe7ce8a882a251af5350042fb30d7bf66f75555d5e5a9386dabfbedd6f3a49",
-        "sha256_expected": "d2fe7ce8a882a251af5350042fb30d7bf66f75555d5e5a9386dabfbedd6f3a49"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -6113,8 +5712,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_188_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "a54f5feb63ad59c707ec64e7764feab189c478532057b75fccef0a8c88471801",
-        "sha256_expected": "a54f5feb63ad59c707ec64e7764feab189c478532057b75fccef0a8c88471801",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -6150,9 +5747,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_189_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "81fdb7068e2a078bae0d1c09eeb03c24ca73b62a4f3510e61a504294097b46dd",
-        "sha256_expected": "81fdb7068e2a078bae0d1c09eeb03c24ca73b62a4f3510e61a504294097b46dd"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -6178,8 +5773,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_189_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "1d28afb13e0a91ebf4373484b25afb60ad055ce6267e7e0ac89cf3b37aca470c",
-        "sha256_expected": "1d28afb13e0a91ebf4373484b25afb60ad055ce6267e7e0ac89cf3b37aca470c",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -6215,9 +5808,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_190_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "2e7d712f6bd80fcdb783c8c5d516855abbc3651c8be0d870e5c965e6aae9e706",
-        "sha256_expected": "2e7d712f6bd80fcdb783c8c5d516855abbc3651c8be0d870e5c965e6aae9e706"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -6243,8 +5834,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_190_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "3c60f6fac2d41385de6e494240d4364621217ec17705d9fc70540361f393fa21",
-        "sha256_expected": "3c60f6fac2d41385de6e494240d4364621217ec17705d9fc70540361f393fa21",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -6280,9 +5869,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_191_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "304a3a77c1d497edf53f74100fab84c773d52c9d3eb35d8f41030f1d90297820",
-        "sha256_expected": "304a3a77c1d497edf53f74100fab84c773d52c9d3eb35d8f41030f1d90297820"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -6308,8 +5895,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_191_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "a6b9f781130c2ac2ac6bac40143b06162932fa54609eb3b0dfbe07950f7e35d8",
-        "sha256_expected": "a6b9f781130c2ac2ac6bac40143b06162932fa54609eb3b0dfbe07950f7e35d8",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -6345,9 +5930,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_192_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "e9a819f1e61011424f2e9c6ea8de9566cffb3b44adc26b3a098390f5dd780b28",
-        "sha256_expected": "e9a819f1e61011424f2e9c6ea8de9566cffb3b44adc26b3a098390f5dd780b28"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -6373,8 +5956,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_192_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "1e6bf5d341485fca2dd32ce6b264fdb6e85b7fb3667a9115001d7bf919e0d36e",
-        "sha256_expected": "1e6bf5d341485fca2dd32ce6b264fdb6e85b7fb3667a9115001d7bf919e0d36e",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -6410,9 +5991,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_193_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "62319901d63892d03ef65a0918c6e97b2c03d2ef992fa40383a82e6ac9e5c725",
-        "sha256_expected": "62319901d63892d03ef65a0918c6e97b2c03d2ef992fa40383a82e6ac9e5c725"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -6438,8 +6017,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_193_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "46cd7f7c6387db2bf171990c7ad44908da220ba695a15e2c16107b409afbfb42",
-        "sha256_expected": "46cd7f7c6387db2bf171990c7ad44908da220ba695a15e2c16107b409afbfb42",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -6475,9 +6052,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_194_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "700596c0cdc07c36aa97e4874a863231c49923a78061a0e86f52dd1ce09e963a",
-        "sha256_expected": "700596c0cdc07c36aa97e4874a863231c49923a78061a0e86f52dd1ce09e963a"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -6503,8 +6078,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_194_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "84f63f5898027f97ab52bc2ec7b49337427aab9be0248742dfed06db4e308a76",
-        "sha256_expected": "84f63f5898027f97ab52bc2ec7b49337427aab9be0248742dfed06db4e308a76",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -6540,9 +6113,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_195_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "80e0f9b4634877656c11f43c1203c0f8c1b4bf65b022f30a06e731774a2aedf3",
-        "sha256_expected": "80e0f9b4634877656c11f43c1203c0f8c1b4bf65b022f30a06e731774a2aedf3"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -6568,8 +6139,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_195_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "3a030e9420a9bdb25627fbbf3b7476757c1044d9089967931c396352463ab020",
-        "sha256_expected": "3a030e9420a9bdb25627fbbf3b7476757c1044d9089967931c396352463ab020",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -6605,9 +6174,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_196_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "4dd8d745023e53d501fb8e1474a5ae5670df5bf381fe66d888c02bae1c7646d8",
-        "sha256_expected": "4dd8d745023e53d501fb8e1474a5ae5670df5bf381fe66d888c02bae1c7646d8"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -6633,8 +6200,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_196_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "847adbf37e94589b28ebd4c7b337aefc8c7b2cc1e2334b2805072c289c9d79fe",
-        "sha256_expected": "847adbf37e94589b28ebd4c7b337aefc8c7b2cc1e2334b2805072c289c9d79fe",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -6670,9 +6235,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_197_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "54446f066dfc3327c6974a46168a54f8087a1b9bece02fde909f0368b38ae1b1",
-        "sha256_expected": "54446f066dfc3327c6974a46168a54f8087a1b9bece02fde909f0368b38ae1b1"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -6698,8 +6261,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_197_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "020b8d335454d40bab6b00edefeee10352a7b704bc31a02460594cb9bbbc6043",
-        "sha256_expected": "020b8d335454d40bab6b00edefeee10352a7b704bc31a02460594cb9bbbc6043",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -6735,9 +6296,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_198_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "c159e202788256720da174ad575896d8d1bf1423fbaf9bfb456a789d9bcb2be2",
-        "sha256_expected": "c159e202788256720da174ad575896d8d1bf1423fbaf9bfb456a789d9bcb2be2"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -6763,8 +6322,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_198_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "c3f8f4bb971fc8c48e05e75291e4cc9cba47429c794166577bef1b7c5eee87e6",
-        "sha256_expected": "c3f8f4bb971fc8c48e05e75291e4cc9cba47429c794166577bef1b7c5eee87e6",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -6800,9 +6357,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_199_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "369d7ae0ee3032d862ae9c0db2de1e34cde583f0a3ffbc30f8e60e59e91c3531",
-        "sha256_expected": "369d7ae0ee3032d862ae9c0db2de1e34cde583f0a3ffbc30f8e60e59e91c3531"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -6828,8 +6383,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_199_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "42751010d1393f480cc48da43155c193cfcbbfd9f6450b6ca74c533aa3345c79",
-        "sha256_expected": "42751010d1393f480cc48da43155c193cfcbbfd9f6450b6ca74c533aa3345c79",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -6865,9 +6418,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_200_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "de4704a12bf7cca43941e727959b1c554153e4b362e9e6330d7dffb40b6b1794",
-        "sha256_expected": "de4704a12bf7cca43941e727959b1c554153e4b362e9e6330d7dffb40b6b1794"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -6893,8 +6444,6 @@
         "numeric_array_count": 30,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/m_cycle_200_trajectory.npz",
         "series_count_recorded": 30,
-        "sha256_actual": "8aa7ed6e561adba3a87b60d3c922b20b6c231dde7c5d38835880c07eb2ab3635",
-        "sha256_expected": "8aa7ed6e561adba3a87b60d3c922b20b6c231dde7c5d38835880c07eb2ab3635",
         "strictly_increasing_time_axis_count": 6,
         "time_axis_count": 6
       },
@@ -6930,9 +6479,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_00_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "4bf52badbe4424eab9a8dd0cbae0bdf6d0d64edce794d48a19821fd12b6ca7b3",
-        "sha256_expected": "4bf52badbe4424eab9a8dd0cbae0bdf6d0d64edce794d48a19821fd12b6ca7b3"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -6956,8 +6503,6 @@
         "numeric_array_count": 20,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_00_trajectory.npz",
         "series_count_recorded": 20,
-        "sha256_actual": "3512ce83f90061794c5be5f20eba86cc469460db1e1cc7f198b5a7ee973f6222",
-        "sha256_expected": "3512ce83f90061794c5be5f20eba86cc469460db1e1cc7f198b5a7ee973f6222",
         "strictly_increasing_time_axis_count": 4,
         "time_axis_count": 4
       },
@@ -6993,9 +6538,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_01_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "9afc44e319ed4ffe2868a2a68a45d06dc87630ef8d34e8ddb1ad4ac809877b81",
-        "sha256_expected": "9afc44e319ed4ffe2868a2a68a45d06dc87630ef8d34e8ddb1ad4ac809877b81"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -7019,8 +6562,6 @@
         "numeric_array_count": 20,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_01_trajectory.npz",
         "series_count_recorded": 20,
-        "sha256_actual": "0e6d4ae713c5ed6eabe44deb945a0c395f1cb0d9d3563ea0a080478ce345f7bd",
-        "sha256_expected": "0e6d4ae713c5ed6eabe44deb945a0c395f1cb0d9d3563ea0a080478ce345f7bd",
         "strictly_increasing_time_axis_count": 4,
         "time_axis_count": 4
       },
@@ -7056,9 +6597,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_02_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "f5003d96941aeffe12796b8f5672756d2b68142425d58045ca6eb93dc9465355",
-        "sha256_expected": "f5003d96941aeffe12796b8f5672756d2b68142425d58045ca6eb93dc9465355"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -7082,8 +6621,6 @@
         "numeric_array_count": 20,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_02_trajectory.npz",
         "series_count_recorded": 20,
-        "sha256_actual": "9d2ad0c3a6afe149e9e055e3401e56d7f064f1c576a204eb17d49bff3b10c674",
-        "sha256_expected": "9d2ad0c3a6afe149e9e055e3401e56d7f064f1c576a204eb17d49bff3b10c674",
         "strictly_increasing_time_axis_count": 4,
         "time_axis_count": 4
       },
@@ -7119,9 +6656,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_03_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "b8082e24a389e3137470d32e0cd02bd76aabb52501cf4353a58e2e5db3997bfa",
-        "sha256_expected": "b8082e24a389e3137470d32e0cd02bd76aabb52501cf4353a58e2e5db3997bfa"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -7145,8 +6680,6 @@
         "numeric_array_count": 20,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_03_trajectory.npz",
         "series_count_recorded": 20,
-        "sha256_actual": "d5b83fed03b09675af997f5832021afdeb8dd7901b3671c55d7c4397e61d3afc",
-        "sha256_expected": "d5b83fed03b09675af997f5832021afdeb8dd7901b3671c55d7c4397e61d3afc",
         "strictly_increasing_time_axis_count": 4,
         "time_axis_count": 4
       },
@@ -7182,9 +6715,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_04_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "8a219252b159e7b84b15cebbb97a9a878234b4d09cc4dd728eca91919379ea0c",
-        "sha256_expected": "8a219252b159e7b84b15cebbb97a9a878234b4d09cc4dd728eca91919379ea0c"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -7208,8 +6739,6 @@
         "numeric_array_count": 20,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_04_trajectory.npz",
         "series_count_recorded": 20,
-        "sha256_actual": "cba142d1d0fc4b282a350de7add4900f631fffbff1f15cbaabe542218b51424d",
-        "sha256_expected": "cba142d1d0fc4b282a350de7add4900f631fffbff1f15cbaabe542218b51424d",
         "strictly_increasing_time_axis_count": 4,
         "time_axis_count": 4
       },
@@ -7245,9 +6774,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_05_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "09f29024b812d407ba3c0cca2a19be2300521ed034f3645bb616a46ce1413b0c",
-        "sha256_expected": "09f29024b812d407ba3c0cca2a19be2300521ed034f3645bb616a46ce1413b0c"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -7271,8 +6798,6 @@
         "numeric_array_count": 20,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_05_trajectory.npz",
         "series_count_recorded": 20,
-        "sha256_actual": "40b9f4c9e0e134c500e1b0b362bfb0f12d7211f94e835f45d015610caaa9104f",
-        "sha256_expected": "40b9f4c9e0e134c500e1b0b362bfb0f12d7211f94e835f45d015610caaa9104f",
         "strictly_increasing_time_axis_count": 4,
         "time_axis_count": 4
       },
@@ -7308,9 +6833,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_06_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "a3b3e7e700b713f7293da94aaa46b0786e930a5a175217e89e490810de06be21",
-        "sha256_expected": "a3b3e7e700b713f7293da94aaa46b0786e930a5a175217e89e490810de06be21"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -7334,8 +6857,6 @@
         "numeric_array_count": 20,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_06_trajectory.npz",
         "series_count_recorded": 20,
-        "sha256_actual": "17f745a146ac2c427ddc3029cf5b763b86e1b062e5d5ba1465cea195fdbc95f0",
-        "sha256_expected": "17f745a146ac2c427ddc3029cf5b763b86e1b062e5d5ba1465cea195fdbc95f0",
         "strictly_increasing_time_axis_count": 4,
         "time_axis_count": 4
       },
@@ -7371,9 +6892,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_07_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "3a73361bfdbd687f463781578d13f525053bf08925ba48beaee77eaf952a6838",
-        "sha256_expected": "3a73361bfdbd687f463781578d13f525053bf08925ba48beaee77eaf952a6838"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -7397,8 +6916,6 @@
         "numeric_array_count": 20,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_07_trajectory.npz",
         "series_count_recorded": 20,
-        "sha256_actual": "9fe314c476909100961606d1f44ea8b6d07c8d569704f66ec096915bdb3b5fc7",
-        "sha256_expected": "9fe314c476909100961606d1f44ea8b6d07c8d569704f66ec096915bdb3b5fc7",
         "strictly_increasing_time_axis_count": 4,
         "time_axis_count": 4
       },
@@ -7434,9 +6951,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_08_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "a5935231add7b31016d61ded93d05bbb7aad9cf6be243ff3243c961ce6fb0b41",
-        "sha256_expected": "a5935231add7b31016d61ded93d05bbb7aad9cf6be243ff3243c961ce6fb0b41"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -7460,8 +6975,6 @@
         "numeric_array_count": 20,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_08_trajectory.npz",
         "series_count_recorded": 20,
-        "sha256_actual": "bee12a264761048cbcd69a89618c7ce3daeadfb7cc75b4214cd4d3be29320b7d",
-        "sha256_expected": "bee12a264761048cbcd69a89618c7ce3daeadfb7cc75b4214cd4d3be29320b7d",
         "strictly_increasing_time_axis_count": 4,
         "time_axis_count": 4
       },
@@ -7497,9 +7010,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_09_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "092ffbf225728008cab917f886ddf9cdf6f4cb20c22680f75b3c9084fb1ff6e3",
-        "sha256_expected": "092ffbf225728008cab917f886ddf9cdf6f4cb20c22680f75b3c9084fb1ff6e3"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -7523,8 +7034,6 @@
         "numeric_array_count": 20,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_09_trajectory.npz",
         "series_count_recorded": 20,
-        "sha256_actual": "591de7b5b00c89300382e190f3ad75c083475b2372de64ae2c2ed62c031565b9",
-        "sha256_expected": "591de7b5b00c89300382e190f3ad75c083475b2372de64ae2c2ed62c031565b9",
         "strictly_increasing_time_axis_count": 4,
         "time_axis_count": 4
       },
@@ -7560,9 +7069,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_10_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "96f0473b88883a0b94ccdc70b7036ddf070ae79f205f3c455930fab01812737a",
-        "sha256_expected": "96f0473b88883a0b94ccdc70b7036ddf070ae79f205f3c455930fab01812737a"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -7586,8 +7093,6 @@
         "numeric_array_count": 20,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_10_trajectory.npz",
         "series_count_recorded": 20,
-        "sha256_actual": "2867a6591de66bd6ed259137c39d8363663fb9fe7c6368038c45708caf60dcea",
-        "sha256_expected": "2867a6591de66bd6ed259137c39d8363663fb9fe7c6368038c45708caf60dcea",
         "strictly_increasing_time_axis_count": 4,
         "time_axis_count": 4
       },
@@ -7623,9 +7128,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_11_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "c6b15999d70b4147e70061227e0fe9eaf8eba9bc9b1ae3b879e23c8cfb378838",
-        "sha256_expected": "c6b15999d70b4147e70061227e0fe9eaf8eba9bc9b1ae3b879e23c8cfb378838"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -7649,8 +7152,6 @@
         "numeric_array_count": 20,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_11_trajectory.npz",
         "series_count_recorded": 20,
-        "sha256_actual": "7abffe4a396ecf4e25f0922bda860ad775af1a709732da790cb92ac51bfba318",
-        "sha256_expected": "7abffe4a396ecf4e25f0922bda860ad775af1a709732da790cb92ac51bfba318",
         "strictly_increasing_time_axis_count": 4,
         "time_axis_count": 4
       },
@@ -7686,9 +7187,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_12_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "4815db6883b45ee8857ab1bf34f77d6f6dfa97d89fb2cb9d8b55b57f5d1f49a3",
-        "sha256_expected": "4815db6883b45ee8857ab1bf34f77d6f6dfa97d89fb2cb9d8b55b57f5d1f49a3"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -7712,8 +7211,6 @@
         "numeric_array_count": 20,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_12_trajectory.npz",
         "series_count_recorded": 20,
-        "sha256_actual": "7de7aff587cfc8bdfa38d5bdd50d0289db04a8ac3dd4c692f071fa5c7c961fc2",
-        "sha256_expected": "7de7aff587cfc8bdfa38d5bdd50d0289db04a8ac3dd4c692f071fa5c7c961fc2",
         "strictly_increasing_time_axis_count": 4,
         "time_axis_count": 4
       },
@@ -7749,9 +7246,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_13_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "fd97fe5e66629f8723dc4c8cd5b20fa2395ca541b0a2e23941a2224e088f3134",
-        "sha256_expected": "fd97fe5e66629f8723dc4c8cd5b20fa2395ca541b0a2e23941a2224e088f3134"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -7775,8 +7270,6 @@
         "numeric_array_count": 20,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_13_trajectory.npz",
         "series_count_recorded": 20,
-        "sha256_actual": "0665d242f030dce099a7b69568f0c03f9746f8a7d525584898b3c8d39ed9e5ec",
-        "sha256_expected": "0665d242f030dce099a7b69568f0c03f9746f8a7d525584898b3c8d39ed9e5ec",
         "strictly_increasing_time_axis_count": 4,
         "time_axis_count": 4
       },
@@ -7812,9 +7305,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_14_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "02cf3f02679ac4de52273fd88434a9909f27f1afd97485b99a7f2ff188c0dbe2",
-        "sha256_expected": "02cf3f02679ac4de52273fd88434a9909f27f1afd97485b99a7f2ff188c0dbe2"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -7838,8 +7329,6 @@
         "numeric_array_count": 20,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_14_trajectory.npz",
         "series_count_recorded": 20,
-        "sha256_actual": "b8f36e5c2c0d1214d1d455e20621ac695d7b7f8d194375bbf7814adcf147badf",
-        "sha256_expected": "b8f36e5c2c0d1214d1d455e20621ac695d7b7f8d194375bbf7814adcf147badf",
         "strictly_increasing_time_axis_count": 4,
         "time_axis_count": 4
       },
@@ -7875,9 +7364,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_15_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "603f5a84460e45370cd092d89b28a6175a302d0daac03925f982bb2718ded318",
-        "sha256_expected": "603f5a84460e45370cd092d89b28a6175a302d0daac03925f982bb2718ded318"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -7901,8 +7388,6 @@
         "numeric_array_count": 20,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_15_trajectory.npz",
         "series_count_recorded": 20,
-        "sha256_actual": "bc9e137840adf99fe46493dadf7a0c509247624549226e462473df1b950446e3",
-        "sha256_expected": "bc9e137840adf99fe46493dadf7a0c509247624549226e462473df1b950446e3",
         "strictly_increasing_time_axis_count": 4,
         "time_axis_count": 4
       },
@@ -7938,9 +7423,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_16_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "480e10d8661e159fb846c1438b7e071b2f74f025704a1e5f2c9898b0fcd042ac",
-        "sha256_expected": "480e10d8661e159fb846c1438b7e071b2f74f025704a1e5f2c9898b0fcd042ac"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -7964,8 +7447,6 @@
         "numeric_array_count": 20,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_16_trajectory.npz",
         "series_count_recorded": 20,
-        "sha256_actual": "48320f70e53df4f0e0a66c75962fc9227baa7e66ac3e4fd170c65ada392fbb3d",
-        "sha256_expected": "48320f70e53df4f0e0a66c75962fc9227baa7e66ac3e4fd170c65ada392fbb3d",
         "strictly_increasing_time_axis_count": 4,
         "time_axis_count": 4
       },
@@ -8001,9 +7482,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_17_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "3ea8b0f863daaf6785336da93ca44eaf2c34bea090aa91d9fe00f72c76192180",
-        "sha256_expected": "3ea8b0f863daaf6785336da93ca44eaf2c34bea090aa91d9fe00f72c76192180"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -8025,8 +7504,6 @@
         "numeric_array_count": 10,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_17_trajectory.npz",
         "series_count_recorded": 10,
-        "sha256_actual": "5885e94acf762927de1068062d49b822f69a368408f647f671588a16471a7235",
-        "sha256_expected": "5885e94acf762927de1068062d49b822f69a368408f647f671588a16471a7235",
         "strictly_increasing_time_axis_count": 2,
         "time_axis_count": 2
       },
@@ -8062,9 +7539,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_18_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "de804ead640a023c97b8a83de022635fd34ff03e4eed22d62fc6d5652dfca63b",
-        "sha256_expected": "de804ead640a023c97b8a83de022635fd34ff03e4eed22d62fc6d5652dfca63b"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -8086,8 +7561,6 @@
         "numeric_array_count": 10,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_18_trajectory.npz",
         "series_count_recorded": 10,
-        "sha256_actual": "d1efb6cbfbc1f1d2761ffddefd1e133082e1b147528423367b38b548cbb838f3",
-        "sha256_expected": "d1efb6cbfbc1f1d2761ffddefd1e133082e1b147528423367b38b548cbb838f3",
         "strictly_increasing_time_axis_count": 2,
         "time_axis_count": 2
       },
@@ -8123,9 +7596,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_19_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "7039e6cf5122e34034efcd8fa7fdd8d588d4fc18ce4fe405d0decd8bab266995",
-        "sha256_expected": "7039e6cf5122e34034efcd8fa7fdd8d588d4fc18ce4fe405d0decd8bab266995"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -8149,8 +7620,6 @@
         "numeric_array_count": 20,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_19_trajectory.npz",
         "series_count_recorded": 20,
-        "sha256_actual": "a55129690f6291c4717ee3b9c32fbcbf39cf77067f6abd46511cb61a395f183b",
-        "sha256_expected": "a55129690f6291c4717ee3b9c32fbcbf39cf77067f6abd46511cb61a395f183b",
         "strictly_increasing_time_axis_count": 4,
         "time_axis_count": 4
       },
@@ -8186,9 +7655,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_20_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "617cac557ac75db2fe7db08ce40d6ae1942915ea72444583965d1ce710746927",
-        "sha256_expected": "617cac557ac75db2fe7db08ce40d6ae1942915ea72444583965d1ce710746927"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -8212,8 +7679,6 @@
         "numeric_array_count": 20,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_20_trajectory.npz",
         "series_count_recorded": 20,
-        "sha256_actual": "2d3dfb6432fb70cb96c4779b071111fa0637d925350e9dc140cf3e68094c4076",
-        "sha256_expected": "2d3dfb6432fb70cb96c4779b071111fa0637d925350e9dc140cf3e68094c4076",
         "strictly_increasing_time_axis_count": 4,
         "time_axis_count": 4
       },
@@ -8249,9 +7714,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_21_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "b2f22028502eac12709c932ec865c78d32d53424b3d631dbd265ac8ef712bb23",
-        "sha256_expected": "b2f22028502eac12709c932ec865c78d32d53424b3d631dbd265ac8ef712bb23"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -8275,8 +7738,6 @@
         "numeric_array_count": 20,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_21_trajectory.npz",
         "series_count_recorded": 20,
-        "sha256_actual": "6e1bdc55e9276d910315dc30b5cfeb742f056256c3ce035e73f2b19fe1597973",
-        "sha256_expected": "6e1bdc55e9276d910315dc30b5cfeb742f056256c3ce035e73f2b19fe1597973",
         "strictly_increasing_time_axis_count": 4,
         "time_axis_count": 4
       },
@@ -8312,9 +7773,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_22_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "8e080e4378e649b326d826e4a5d5bbcc7e46f8fefa1f9b3aefd80a5e527d0787",
-        "sha256_expected": "8e080e4378e649b326d826e4a5d5bbcc7e46f8fefa1f9b3aefd80a5e527d0787"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -8338,8 +7797,6 @@
         "numeric_array_count": 20,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_22_trajectory.npz",
         "series_count_recorded": 20,
-        "sha256_actual": "a2dc857b4dbd539d4a2c1b7380ece6513a73223581e3e1f0201ce8e52a575291",
-        "sha256_expected": "a2dc857b4dbd539d4a2c1b7380ece6513a73223581e3e1f0201ce8e52a575291",
         "strictly_increasing_time_axis_count": 4,
         "time_axis_count": 4
       },
@@ -8375,9 +7832,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_23_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "ddfa786d46b6ddc5dad064b61a3e4299f2cb4134516119c4fb9ef88acc168823",
-        "sha256_expected": "ddfa786d46b6ddc5dad064b61a3e4299f2cb4134516119c4fb9ef88acc168823"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -8401,8 +7856,6 @@
         "numeric_array_count": 20,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_23_trajectory.npz",
         "series_count_recorded": 20,
-        "sha256_actual": "2f55b2e013ef92d36d347b4d3f77da4c509aa836bdf167a0a960dd4cd45506df",
-        "sha256_expected": "2f55b2e013ef92d36d347b4d3f77da4c509aa836bdf167a0a960dd4cd45506df",
         "strictly_increasing_time_axis_count": 4,
         "time_axis_count": 4
       },
@@ -8438,9 +7891,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_24_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "bee93974fc9207eef21e93cd30f79e2723b3af2ea7a693b4bea1849102629d39",
-        "sha256_expected": "bee93974fc9207eef21e93cd30f79e2723b3af2ea7a693b4bea1849102629d39"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -8464,8 +7915,6 @@
         "numeric_array_count": 20,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_24_trajectory.npz",
         "series_count_recorded": 20,
-        "sha256_actual": "6eec7852a5358fa7c33e790aa020e3603424631657e3335862ae67d0ac42d07f",
-        "sha256_expected": "6eec7852a5358fa7c33e790aa020e3603424631657e3335862ae67d0ac42d07f",
         "strictly_increasing_time_axis_count": 4,
         "time_axis_count": 4
       },
@@ -8501,9 +7950,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_25_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "f3b4ca5bffb08b0f7af6d9db7bb754df94782a57781db7141e0266af9ceeb232",
-        "sha256_expected": "f3b4ca5bffb08b0f7af6d9db7bb754df94782a57781db7141e0266af9ceeb232"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -8527,8 +7974,6 @@
         "numeric_array_count": 20,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_25_trajectory.npz",
         "series_count_recorded": 20,
-        "sha256_actual": "d69ab5851d03f0cc36481186c629a93c9f60d7c3d968e9d501eadd32e11ce516",
-        "sha256_expected": "d69ab5851d03f0cc36481186c629a93c9f60d7c3d968e9d501eadd32e11ce516",
         "strictly_increasing_time_axis_count": 4,
         "time_axis_count": 4
       },
@@ -8564,9 +8009,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_26_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "68a4119320ecb2e734adc4f45ea10c699c67247fa12fd3c93d9aa3eb00dd5291",
-        "sha256_expected": "68a4119320ecb2e734adc4f45ea10c699c67247fa12fd3c93d9aa3eb00dd5291"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -8590,8 +8033,6 @@
         "numeric_array_count": 20,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_26_trajectory.npz",
         "series_count_recorded": 20,
-        "sha256_actual": "1608e8ad5ff45c2497faff7dbe13f7259952a2e4ce83b968926735b521bd7d5d",
-        "sha256_expected": "1608e8ad5ff45c2497faff7dbe13f7259952a2e4ce83b968926735b521bd7d5d",
         "strictly_increasing_time_axis_count": 4,
         "time_axis_count": 4
       },
@@ -8627,9 +8068,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_27_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "29fcf9a783c214d38d942005a88cf36eca7004edecdaa0f599cac69494fb98ff",
-        "sha256_expected": "29fcf9a783c214d38d942005a88cf36eca7004edecdaa0f599cac69494fb98ff"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -8653,8 +8092,6 @@
         "numeric_array_count": 20,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_27_trajectory.npz",
         "series_count_recorded": 20,
-        "sha256_actual": "7068bfc18214bd491915c5f24bfc3119e8d5aa1df64936720ae31f36fc4e13fc",
-        "sha256_expected": "7068bfc18214bd491915c5f24bfc3119e8d5aa1df64936720ae31f36fc4e13fc",
         "strictly_increasing_time_axis_count": 4,
         "time_axis_count": 4
       },
@@ -8690,9 +8127,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_28_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "dc80ed10e96fc4301683499fb2b46951be004f6eccf10efbd90070ce50bf3df6",
-        "sha256_expected": "dc80ed10e96fc4301683499fb2b46951be004f6eccf10efbd90070ce50bf3df6"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -8716,8 +8151,6 @@
         "numeric_array_count": 20,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_28_trajectory.npz",
         "series_count_recorded": 20,
-        "sha256_actual": "ae76c100f754620080138685c4562832e83a15e6fece6aa00b41ba37a9ada282",
-        "sha256_expected": "ae76c100f754620080138685c4562832e83a15e6fece6aa00b41ba37a9ada282",
         "strictly_increasing_time_axis_count": 4,
         "time_axis_count": 4
       },
@@ -8753,9 +8186,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_29_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "8c5c4aeced50cae5e0ea204a4da1eeae7d3dfd68b0786125d740857b9ae6abec",
-        "sha256_expected": "8c5c4aeced50cae5e0ea204a4da1eeae7d3dfd68b0786125d740857b9ae6abec"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -8779,8 +8210,6 @@
         "numeric_array_count": 20,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_29_trajectory.npz",
         "series_count_recorded": 20,
-        "sha256_actual": "ab1d73d9231d249784f268f7f6b19379c637cc874e507a576df3ea1415bc38cf",
-        "sha256_expected": "ab1d73d9231d249784f268f7f6b19379c637cc874e507a576df3ea1415bc38cf",
         "strictly_increasing_time_axis_count": 4,
         "time_axis_count": 4
       },
@@ -8816,9 +8245,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_30_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "e3eca464b2b0e38f4a44f1c8110ab39fabacae30a508495d58f17eca9deaecd0",
-        "sha256_expected": "e3eca464b2b0e38f4a44f1c8110ab39fabacae30a508495d58f17eca9deaecd0"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -8842,8 +8269,6 @@
         "numeric_array_count": 20,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_30_trajectory.npz",
         "series_count_recorded": 20,
-        "sha256_actual": "b6f125d1774a9237f22d7f3a357de2fdb7f766a1cad6ec5e43f70b34809056d7",
-        "sha256_expected": "b6f125d1774a9237f22d7f3a357de2fdb7f766a1cad6ec5e43f70b34809056d7",
         "strictly_increasing_time_axis_count": 4,
         "time_axis_count": 4
       },
@@ -8879,9 +8304,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_31_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "ce6ab36c0b30c6e6bc89b97973a861d6901c2abcae138838009b411d061b629a",
-        "sha256_expected": "ce6ab36c0b30c6e6bc89b97973a861d6901c2abcae138838009b411d061b629a"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -8905,8 +8328,6 @@
         "numeric_array_count": 20,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_31_trajectory.npz",
         "series_count_recorded": 20,
-        "sha256_actual": "3bd71e528b319991a2b4ab400fc961d0c0455462d2f29544903501854e041585",
-        "sha256_expected": "3bd71e528b319991a2b4ab400fc961d0c0455462d2f29544903501854e041585",
         "strictly_increasing_time_axis_count": 4,
         "time_axis_count": 4
       },
@@ -8942,9 +8363,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_32_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "ea9f7cabf49080c4bcf1e02b02c556efe746b8e817536bda766492180ee14638",
-        "sha256_expected": "ea9f7cabf49080c4bcf1e02b02c556efe746b8e817536bda766492180ee14638"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -8968,8 +8387,6 @@
         "numeric_array_count": 20,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_32_trajectory.npz",
         "series_count_recorded": 20,
-        "sha256_actual": "4bdac59551799213d37c49e53648298ed3887dbf8c1570d81827b18f6e95adc5",
-        "sha256_expected": "4bdac59551799213d37c49e53648298ed3887dbf8c1570d81827b18f6e95adc5",
         "strictly_increasing_time_axis_count": 4,
         "time_axis_count": 4
       },
@@ -9005,9 +8422,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_33_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "e030d72b081fddbbdf69e09a08eae3c6bc7f5302c7a67c5aae38d29fe7db2f79",
-        "sha256_expected": "e030d72b081fddbbdf69e09a08eae3c6bc7f5302c7a67c5aae38d29fe7db2f79"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -9031,8 +8446,6 @@
         "numeric_array_count": 20,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_33_trajectory.npz",
         "series_count_recorded": 20,
-        "sha256_actual": "2a7ebb6601a58ebc9aea2fec95d13c653daa3858133387dd4d30900669b2915d",
-        "sha256_expected": "2a7ebb6601a58ebc9aea2fec95d13c653daa3858133387dd4d30900669b2915d",
         "strictly_increasing_time_axis_count": 4,
         "time_axis_count": 4
       },
@@ -9068,9 +8481,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_34_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "60d5a8205096aa12c4efb5c5b5ea8a79cdda128f7d49a46c57d214a0d8050518",
-        "sha256_expected": "60d5a8205096aa12c4efb5c5b5ea8a79cdda128f7d49a46c57d214a0d8050518"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -9094,8 +8505,6 @@
         "numeric_array_count": 20,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_34_trajectory.npz",
         "series_count_recorded": 20,
-        "sha256_actual": "df93cc8c583c7f43c364de8ef015d344423b07639d020fd38c691903c6eff803",
-        "sha256_expected": "df93cc8c583c7f43c364de8ef015d344423b07639d020fd38c691903c6eff803",
         "strictly_increasing_time_axis_count": 4,
         "time_axis_count": 4
       },
@@ -9131,9 +8540,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_35_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "940543ebe39a67c42cfd30e38d3eb39c674c726f7fe49ed2c1124b208df539b6",
-        "sha256_expected": "940543ebe39a67c42cfd30e38d3eb39c674c726f7fe49ed2c1124b208df539b6"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -9157,8 +8564,6 @@
         "numeric_array_count": 20,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_35_trajectory.npz",
         "series_count_recorded": 20,
-        "sha256_actual": "354edf7d448a3df01851f1a5e9235e673e4f8ffa4af13c6a7c7b0ae0c6320eda",
-        "sha256_expected": "354edf7d448a3df01851f1a5e9235e673e4f8ffa4af13c6a7c7b0ae0c6320eda",
         "strictly_increasing_time_axis_count": 4,
         "time_axis_count": 4
       },
@@ -9194,9 +8599,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_36_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "ecb6c2aaf7bb7355d6c5d8e41f626e75f5e61204674ab254ca0441aa581ce0a2",
-        "sha256_expected": "ecb6c2aaf7bb7355d6c5d8e41f626e75f5e61204674ab254ca0441aa581ce0a2"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -9218,8 +8621,6 @@
         "numeric_array_count": 10,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_36_trajectory.npz",
         "series_count_recorded": 10,
-        "sha256_actual": "a8c4cbf6e10032ba6539db1fa27631e8cb1c44f7d0ec45d6e2e346fa182d956a",
-        "sha256_expected": "a8c4cbf6e10032ba6539db1fa27631e8cb1c44f7d0ec45d6e2e346fa182d956a",
         "strictly_increasing_time_axis_count": 2,
         "time_axis_count": 2
       },
@@ -9255,9 +8656,7 @@
         "deserialized_by_auditor": false,
         "hash_and_bytes_match": true,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_37_state.pkl",
-        "round_trip_verified_recorded": true,
-        "sha256_actual": "d180003df525166b0b8b45bcfeed65f0ebdbb8911707aa13b9818fdfb0b623bb",
-        "sha256_expected": "d180003df525166b0b8b45bcfeed65f0ebdbb8911707aa13b9818fdfb0b623bb"
+        "round_trip_verified_recorded": true
       },
       "status": "completed",
       "step_phases": [
@@ -9279,8 +8678,6 @@
         "numeric_array_count": 10,
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113/rpt200_batch_37_trajectory.npz",
         "series_count_recorded": 10,
-        "sha256_actual": "50512d1d5e13d26701d87dcefb5fb2fa003ddb7b3abe72e962c4a5081fc1f2bd",
-        "sha256_expected": "50512d1d5e13d26701d87dcefb5fb2fa003ddb7b3abe72e962c4a5081fc1f2bd",
         "strictly_increasing_time_axis_count": 2,
         "time_axis_count": 2
       },
@@ -9493,58 +8890,37 @@
   },
   "source_m101_identity": {
     "deserialized_by_this_auditor": false,
-    "m101_closed_contract_sha256": "57ace6783645c48a198de4eb0b4c86e5b9e91a8741c57677c170aef47500ad65",
     "m101_execution_contract_matches_40090_audit": true,
-    "m101_execution_contract_sha256": "ffd28be4e4f413084267b7163c39c400b856fec132dbc3530f861b9e05689b44",
     "m101_round_trip_verified_recorded_by_40090": true,
     "m101_source_state_bytes_actual": 8879181,
     "m101_source_state_bytes_match_40090_record": true,
     "m101_source_state_hashes_match": true,
-    "m101_source_state_sha256_actual": "0289effd1f38f03b7fb76a959ecc3507466f324beaed1675357c774b699ba45b",
-    "m101_source_state_sha256_recorded_values": {
-      "40090_run_audit_actual": "0289effd1f38f03b7fb76a959ecc3507466f324beaed1675357c774b699ba45b",
-      "40090_run_audit_recorded": "0289effd1f38f03b7fb76a959ecc3507466f324beaed1675357c774b699ba45b",
-      "40113_manifest_checkpoint": "0289effd1f38f03b7fb76a959ecc3507466f324beaed1675357c774b699ba45b",
-      "40113_source_artifact": "0289effd1f38f03b7fb76a959ecc3507466f324beaed1675357c774b699ba45b",
-      "40113_summary": "0289effd1f38f03b7fb76a959ecc3507466f324beaed1675357c774b699ba45b"
-    },
     "rpt100_tail_contract_matches_40090_chain": true,
-    "rpt100_tail_contract_sha256": "1113e8f71b0d4ad4b50c663a0ace32a11a61abb8fd80c14a45864f5cd90e337d",
     "source_40090_artifact_hash_chain": {
       "source_manifest": {
         "bytes_actual": 16061,
         "matches": true,
-        "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40090/source_manifest.json",
-        "sha256_actual": "c56d51a4a32c9a7f6c5f6497d371d67042db7eb9a83ba1bd3e7f3601740f4406",
-        "sha256_expected": "c56d51a4a32c9a7f6c5f6497d371d67042db7eb9a83ba1bd3e7f3601740f4406"
+        "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40090/source_manifest.json"
       },
       "source_run_audit": {
         "bytes_actual": 17314,
         "matches": true,
-        "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40090/run_audit.json",
-        "sha256_actual": "5b5059fb751727dc8469cfcbf61a31c7036cd92d1ddaaaa6b62bfee2baf97111",
-        "sha256_expected": "5b5059fb751727dc8469cfcbf61a31c7036cd92d1ddaaaa6b62bfee2baf97111"
+        "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40090/run_audit.json"
       },
       "source_state": {
         "bytes_actual": 8879181,
         "matches": true,
-        "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40090/m101_state.pkl",
-        "sha256_actual": "0289effd1f38f03b7fb76a959ecc3507466f324beaed1675357c774b699ba45b",
-        "sha256_expected": "0289effd1f38f03b7fb76a959ecc3507466f324beaed1675357c774b699ba45b"
+        "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40090/m101_state.pkl"
       },
       "source_summary": {
         "bytes_actual": 57349,
         "matches": true,
-        "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40090/summary.json",
-        "sha256_actual": "4bcd440ee5d776fd26621897c96f1df56f5a578342ecf461da787f7760d99bee",
-        "sha256_expected": "4bcd440ee5d776fd26621897c96f1df56f5a578342ecf461da787f7760d99bee"
+        "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40090/summary.json"
       },
       "source_terminal_audit": {
         "bytes_actual": 8515,
         "matches": true,
-        "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40090/terminal_audit.json",
-        "sha256_actual": "3c4b1b027226514348f5ec39b56b548d3f1ad23b90f534cd4be1bd98df63542d",
-        "sha256_expected": "3c4b1b027226514348f5ec39b56b548d3f1ad23b90f534cd4be1bd98df63542d"
+        "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40090/terminal_audit.json"
       }
     },
     "source_case": "M101",
@@ -9555,15 +8931,12 @@
       "source_git_head": "5bca9d53d8f5df05b490915fcf4ad489f8625d34",
       "source_manifest": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40090/source_manifest.json",
       "source_manifest_role": "source_run_manifest",
-      "source_manifest_sha256": "c56d51a4a32c9a7f6c5f6497d371d67042db7eb9a83ba1bd3e7f3601740f4406",
       "source_protocol_code": "M",
       "source_run": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40090",
       "source_slurm_job_id": "40090",
       "source_state": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40090/m101_state.pkl",
       "source_state_position": "completed_dfn_cycle_before_accepted_boundary_remap",
-      "source_state_sha256": "0289effd1f38f03b7fb76a959ecc3507466f324beaed1675357c774b699ba45b",
       "source_summary": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40090/summary.json",
-      "source_summary_sha256": "4bcd440ee5d776fd26621897c96f1df56f5a578342ecf461da787f7760d99bee",
       "source_summary_status": "completed_m101_technical_cycle"
     },
     "source_cycle": 101,
@@ -9581,9 +8954,7 @@
       "bytes_actual": 8623017,
       "deserialized_by_this_auditor": false,
       "matches": true,
-      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39945/rpt100_batch_19_state.pkl",
-      "sha256_actual": "2720b68994db23051af707920c4f7af32bd0f22790b602e900f76b7072a57bea",
-      "sha256_expected": "2720b68994db23051af707920c4f7af32bd0f22790b602e900f76b7072a57bea"
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39945/rpt100_batch_19_state.pkl"
     }
   },
   "source_run": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40090",

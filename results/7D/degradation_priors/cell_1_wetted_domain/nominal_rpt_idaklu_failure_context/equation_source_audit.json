@@ -3,11 +3,9 @@
   "status": "hypotheses_only_no_root_cause_verdict",
   "numeric_model_evaluations": 0,
   "ode_or_algebraic_solves": 0,
-  "source_capture_sha256": "d78b5aad4f6fe4f47ba9929a7f3cc8c9ab68619da990cd9d76dc0cdc7234a6ae",
   "conditional_11d_draw": {
     "rpt_cycle": 100,
     "draw_index": 942,
-    "posterior_sha256": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
     "physical_parameters": {
       "D_s_n": 2.4921272024488765e-15,
       "D_s_p": 2.8601854666772276e-11,
@@ -23,17 +21,6 @@
     }
   },
   "installed_pybamm_version": "26.4.3",
-  "installed_source_sha256": {
-    "models/submodels/particle_mechanics/base_mechanics.py": "65c81c9bb58a7d5233787136f3755c1695626fe6834f475141ba6ea36cb24af2",
-    "models/submodels/particle_mechanics/crack_propagation.py": "0c0b1a7557d6da7662633e38365cbe5d91529958375f4c3f02d38b02806fa299",
-    "models/submodels/active_material/loss_active_material.py": "55cb67045bd9e8f3e941afa71fa878b472e27646bd496377961f040d5771e85d",
-    "models/submodels/interface/kinetics/base_kinetics.py": "2aad9d406a9c66f99f736e260eb758e1c456777bcfd01ed8a1b9b655c2c3c55b",
-    "models/submodels/interface/kinetics/butler_volmer.py": "2671481c2f406dbd90e0e9f6c34573f3d8732db4b3e9e482aecfa1ccf1d03e10",
-    "models/submodels/interface/sei/sei_growth.py": "b85a1ae62c6e024737ead714d3f0fb8134a8a7796a6fbe2fde6b75cd50e376f3",
-    "models/submodels/interface/sei/sei_thickness.py": "d86e6f2caa874f8a03bc5d4c5f9645ba8189da1428db95e24939aae0ba15241c",
-    "models/submodels/interface/lithium_plating/plating.py": "e39d2d116272443ecfdcc44dff4fd4ee97400768ab206bce9280541a8497e739",
-    "parameters/lithium_ion_parameters.py": "d384db69c663a47a3993e33f19e12a23174de02dd71732c7b08e3167b16d14c2"
-  },
   "candidates": [
     {
       "topic": "distributed_SEI_film_and_total_current_algebraic_block",

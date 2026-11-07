@@ -2,7 +2,6 @@
   "purpose": "candidate5_rpt100_batch9_diagnostic_closeout",
   "job_id": "40296",
   "execution_commit": "ad96e33",
-  "execution_config_sha256": "c880dbb29457492d3035260aad880197bc96c969432faf2eb9e6634559d152d7",
   "scheduler": {
     "state": "FAILED",
     "exit_code": "1:0",
@@ -55,15 +54,12 @@
   },
   "artifacts": {
     "summary.json": {
-      "sha256": "eba32ac9c834d3e98ceac1b34d744ae83f8ebf550195d92bf895846a9047b8ac",
       "bytes": 17225
     },
     "terminal.json": {
-      "sha256": "853846bd8abab114b299d564d76d3ac12399ba2a9e5b9a17a8fe7272aa0561d5",
       "bytes": 190
     },
     "source_manifest.json": {
-      "sha256": "16b86fc2de6c026a5ccef8b985ca0067706220bb1dc157d20d5e602456e56617",
       "bytes": 22627
     }
   },

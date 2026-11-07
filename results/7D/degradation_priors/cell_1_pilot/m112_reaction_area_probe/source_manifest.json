@@ -1,17 +1,5 @@
 {
   "slurm_job_id": 38672,
   "submitted_source_time_utc": "2026-10-20T06:47:50.289613+00:00",
-  "git_head": "49c40c83d01afd881850314c9c9bd7215711a679",
-  "source_sha256": {
-    "configs/joule_mj1_7d_plating_scale_0p00001.json": "d279b45344067768b90e3e9798b4539a8712963039da146125a6c891e8a1f396",
-    "scripts/joule_mj1_7d_wetting_probe.py": "4aaaeae8e16012c21f4caaed71f644e1f2870410a801315e5f200ce13bb50fa7",
-    "scripts/joule_mj1_7d_continue.py": "d59c3cdd006ab331bf9fd980cc1a2ff5c428fb073067ffbc44471d33f25a0dfc",
-    "scripts/joule_mj1_7d_pilot.py": "d4c7ed9fd057bc1e4dd89e36a45daba98214f77e6b6ed5fcb64db6fce4084b5e",
-    "slurm/joule_mj1_7d_wetting_probe.sbatch": "cae8b4f0fb95d961184a0cfb84d1edbabe3a25ccf0305d0147f60b39638f194d",
-    "src/degradation/joule_mj1_wetting.py": "360a4d2a19cbcdde0e92ba9018b101fa5a454ac7393ef224cbbc0d884706c76b",
-    "src/degradation/joule_mj1_7d_forward.py": "52deb41b27d2acbd709dd054c1c1c1a817949d38c3e3c94f4e1ee3da721eabc1",
-    "src/degradation/joule_mj1_dryout_observables.py": "953853ec8963a6b62eca0483c293ba798e1b8d55f63243a61fd2b0d16cbfc6bf",
-    "results/degradation_priors/cell_1_pilot/m111_compact_resume/summary.json": "1361759283482f5d6ee55c0986f1c743d23856fc29fc8e76fe84a37e3fe3cdae",
-    "results/degradation_priors/cell_1_pilot/plating_scale_0p00001/dryout_accounting_audit.json": "07e0e415566afd629061ef138dac2c818aede066a27b4ba4620500f7bc6d1dc3"
-  }
+  "git_head": "49c40c83d01afd881850314c9c9bd7215711a679"
 }

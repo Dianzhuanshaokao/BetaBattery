@@ -4,34 +4,24 @@
   "scope": "read-only source-role review and reassembly of existing accepted M101..152;no new model execution or inference",
   "inputs": {
     "frozen_observations": {
-      "path": "data/LG_MJ1/observations/cell_1_ageing_observations.json",
-      "sha256": "acaf5dbbdb46e4d72d707acb5907f8f5c6f0c9c56d5904fcd03df55ff319fe00"
+      "path": "data/LG_MJ1/observations/cell_1_ageing_observations.json"
     },
     "bounded_summary": {
-      "path": "results/degradation_priors/cell_1_wetted_domain/bounded_trajectory/summary.json",
-      "sha256": "8ca60ae45163c38b21ea5ad72f49f423bf186df8e19cca10dcf2f50b8e265532"
+      "path": "results/degradation_priors/cell_1_wetted_domain/bounded_trajectory/summary.json"
     },
     "diagnostic_summary": {
-      "path": "results/degradation_priors/cell_1_wetted_domain/cycle_diagnostic/summary.json",
-      "sha256": "093d4bdc62f41bc08d82e8d03058a3632707f022e44fef37390126a663e3069e"
+      "path": "results/degradation_priors/cell_1_wetted_domain/cycle_diagnostic/summary.json"
     },
     "paper_pdf": {
       "path": "data/LG_MJ1/1-s2.0-S2542435126000279-mmc3.pdf",
-      "sha256": "920b86c8bbac7e2ec2945a2ca007f9c4836619e557877d7df687c6f562bf1bcd",
       "pages_one_based": [
         12,
         13
       ]
     },
     "official_archive": {
-      "path": "data/LG_MJ1/raw/discharge/Rapid-pulse-diagnosis-and-prognosis-v1.0.4.zip",
-      "sha256": "dc3bd5840f442d99f41d073231ae7eb2abdcd32c96c32fa2a3bde498d91ec05a"
+      "path": "data/LG_MJ1/raw/discharge/Rapid-pulse-diagnosis-and-prognosis-v1.0.4.zip"
     }
-  },
-  "implementation_sha256": {
-    "src/degradation/joule_mj1_ageing_observation.py": "fd993d43c4223401a484d319d629e8f596ce206b71be26889fce567c23e166dd",
-    "src/degradation/joule_mj1_7d_comparison.py": "98920ab864ec5a0c6ba941d0affe65b5f48213aa880c4a55234c40746516512f",
-    "scripts/joule_mj1_7d_pulse_probe.py": "0b7df9e9e88f9d10c6a99f0ad9d78d70effd0b535d61fc50dbbdb240191803cd"
   },
   "coverage_by_channel": {
     "cycling_discharge_capacity_ah": {
@@ -78,7 +68,6 @@
     "documented_fact": "Diagnostic measurement points are based on voltage corresponding to each SOC of the fresh cell;periodic RPT uses that diagnostic protocol.",
     "official_consumer_fact": {
       "member": "psalmschoi-Rapid-pulse-diagnosis-and-prognosis-c957e5f/core/Process.py",
-      "sha256": "f7bbaa117c9c86e09ee0baa2cd415fa136313ec6926ee7a4964b2d6a15a9339a",
       "function": "SOC_Data",
       "lines_one_based": [
         108,
@@ -106,14 +95,6 @@
   "inference_contract_ready": false,
   "fresh_reference_voltage_proxy_evidence": {
     "audited_at_utc": "2026-10-22T06:13:14.644442+00:00",
-    "source_csvs_sha256": {
-      "data/LG_MJ1/raw/relaxation data/F/RAW CSV/F_1.csv": "aa4dfd2039ad89921fdd0346f2fe9c502a9daef38bafcbd39bfd2d8ff8bf6bfb",
-      "data/LG_MJ1/raw/relaxation data/D/RAW CSV/D_1.csv": "a09d39062ac0ac39596e6efb6c88ba30c3763b993f19bb5b1f41ff4050fa4e26",
-      "data/LG_MJ1/raw/relaxation data/DM/RAW CSV/DM_1.csv": "b4d3b65bfa8d1456a4dfc784f9aa0d99ccbef36f1ada56be7c31dd3cec0d3a95",
-      "data/LG_MJ1/raw/relaxation data/DMM/RAW CSV/DMM_1.csv": "3d1c50635d4ac772d473fd83f4279850f5ee2700290f428296ff828abe4db38d",
-      "data/LG_MJ1/raw/relaxation data/DMMM/RAW CSV/DMMM_1.csv": "2cacd7a02b5a5c12f227ba5ddc55bfcdc28fa18f2ec80d343fc4ed73abc961d4",
-      "data/LG_MJ1/raw/relaxation data/DMMMM/RAW CSV/DMMMM.csv": "3d60f48ddf254ebe34c372f5d3aba268de715118374330705c5f61c91033eef1"
-    },
     "fresh_rest1_end_voltage_v_by_mode": [
       [
         3.635904,

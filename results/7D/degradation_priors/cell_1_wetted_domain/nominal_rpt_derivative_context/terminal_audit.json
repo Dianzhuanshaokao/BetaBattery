@@ -29,9 +29,7 @@
     "accounting_qualification": "CPUTime is allocated CPU seconds, not measured CPU use; zero/invalid/empty values not treated as actual zero"
   },
   "execution_commit": "61c548fc90ac33174fb6b789f47a46a230df5cef",
-  "approved_config_sha256": "64468a8459c6f1b91abf69934534595fa128c13d3504dd0819113bd68fe0ca14",
   "submission_path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_derivative_context_submission.json",
-  "submission_sha256": "b73badbe9c824d48a064524488f3282a22141d0bf649723083dcdfa1ade21fe2",
   "termination_kind": "solver_error",
   "budget_closed": true,
   "unused_steps_reusable": false,
@@ -81,7 +79,6 @@
       "nonfinite_count": 0,
       "minimum": -0.5117145707939998,
       "maximum": 1285571.2926377598,
-      "sha256": "f1be87a28ebd00502a7ab819bec8717de6b1d67585ac1f5eb115640068bda058",
       "saved_value_count": 185,
       "full_native_array_elements": 559039845,
       "full_native_array_shape": [
@@ -97,56 +94,46 @@
       "nonfinite_count": 0,
       "minimum": -16.610168863070292,
       "maximum": 50.31264558735172,
-      "sha256": "b707e7a875fcba20f51d8dca2d4615a42b703a1685051088a9aacd91cc3cf6fc",
       "saved_value_count": 185,
       "full_native_array_elements": 559039845,
       "full_native_array_shape": [
         559039845
       ]
     },
-    "full_native_arrays_saved": false,
-    "state_metadata_sha256": "545d098d055b9a34f93fe6631d0cafda6e980efc3750eeece94ec78c7011541f"
+    "full_native_arrays_saved": false
   },
   "comparison_to39150": {
     "job_id": "39150",
     "returned_time_exact_equal": true,
     "returned_time_hex_equal": true,
     "returned_sample_count_equal": true,
-    "saved_y_sha256_equal": true,
     "saved_y_values_exact_equal": true,
     "old_yp_values_saved": false,
     "wall_time_comparison": "39262 1159s/c4 versus39150 370s/c8; actual CPU/RSS unavailable, no performance-cause claim"
   },
   "artifacts": {
     "idaklu_failure_context.json": {
-      "bytes": 24701,
-      "sha256": "abbfe83e5488e3e3068f29aa94607b95b1322c75d923b16720fbdf247b32a119"
+      "bytes": 24701
     },
     "source_manifest.json": {
-      "bytes": 24903,
-      "sha256": "c02a1489b8428d600479e96cdfd0f417f32cdb4c3e3ff7f4b9fc2fdc9d10d5ec"
+      "bytes": 24903
     },
     "summary.json": {
-      "bytes": 55614,
-      "sha256": "f9a02f4b7314df8b61a7d7e4f2ddf6f860c41f651e8e0ebf471599a7e9c197bf"
+      "bytes": 55614
     },
     "execution_claim.json": {
-      "bytes": 110,
-      "sha256": "58b689f68550766f3534f21436f8360a49e77317b3f3f9ecb382a638c902e5b4"
+      "bytes": 110
     },
     "trajectories.npz": {
-      "bytes": 23974,
-      "sha256": "ba9a2d79b4d029eb604a845273f6918b922b820e53a4cbc00397df33ffb49e55"
+      "bytes": 23974
     }
   },
   "logs": {
     "slurm_logs/mj1_7d_rpt_diag-39262.out": {
-      "bytes": 0,
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      "bytes": 0
     },
     "slurm_logs/mj1_7d_rpt_diag-39262.err": {
-      "bytes": 578,
-      "sha256": "5ee19f746d25982e1d782fb60077dd2c17d1f9ce93d48287db7403485ae41168"
+      "bytes": 578
     }
   },
   "qualifications": {

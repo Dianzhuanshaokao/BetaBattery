@@ -1,7 +1,5 @@
 {
   "kind": "same_call_corrected_trial_metadata_and_array_audit",
-  "source_context_sha256": "82b3c1553f0eaf59cb5f7201639b67065e15e5e756978370a0139b0601057dab",
-  "raw_trial_sha256": "93c0fadbe1d6e6db18c90294c76f3df94073692a991502edab8aea17fbb05e69",
   "state_count": 180,
   "same_call_id": 1189,
   "all_call_ids_match": true,

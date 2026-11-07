@@ -3,9 +3,7 @@
   "observed_at_utc": "2026-10-21T09:49:25.759612+00:00",
   "slurm_job_id": 38705,
   "scope": "Read-only first2 accepted native checkpoints and JSON handoff reconstruction while job runs;no model build,ODE/DAE or new budget.",
-  "observed_mutable_summary_sha256": "259c9782735534e049f7d32e874c4e8978ad6e9a284df9bef2034b93cdbd91a5",
   "summary_hash_scope": "point-in-time read;summary will change as job progresses",
-  "source_manifest_sha256": "f5576cadb1d970f2b7d8f369503e164b8a8b693ee4be31e7c2992669b9cb7acf",
   "source_and_input_sha_checks_passed": 35,
   "audited_cycles": [
     101,
@@ -15,7 +13,6 @@
     {
       "completed_cycle": 101,
       "state_path": "base_m101_state.pkl",
-      "state_sha256": "f80dded34c1daf640f42ccb8798d96a245b1a733b1afa2d494f9b53b15cad8af",
       "state_shape": [
         186,
         1
@@ -45,7 +42,6 @@
     {
       "completed_cycle": 102,
       "state_path": "base_m102_state.pkl",
-      "state_sha256": "a37d5b607e50832d719be6c12e4df26e6510450c5bd9985c6ae95ad355b4c628",
       "state_shape": [
         186,
         1

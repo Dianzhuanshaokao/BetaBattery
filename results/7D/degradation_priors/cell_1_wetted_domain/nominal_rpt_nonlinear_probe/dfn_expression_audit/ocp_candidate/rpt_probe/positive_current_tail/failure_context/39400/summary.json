@@ -503,8 +503,7 @@
                       "finite_count": 180,
                       "nonfinite_count": 0,
                       "minimum": -0.3197467288443543,
-                      "maximum": 2008760.0906791135,
-                      "sha256": "9873ff5cbb3fe67b8ac95099551c6c9f8a84568a1c79f55d53e5b1c49b611d0e"
+                      "maximum": 2008760.0906791135
                     },
                     "last_state_reason": "captured"
                   },
@@ -707,8 +706,7 @@
                       "finite_count": 180,
                       "nonfinite_count": 0,
                       "minimum": -53.354879589648164,
-                      "maximum": 10.007726160412423,
-                      "sha256": "7522269b1750bce8b53aaa7a42cc95f9724a51c445919867806e8760a8c423ae"
+                      "maximum": 10.007726160412423
                     },
                     "last_state_reason": "captured"
                   },
@@ -1376,26 +1374,6 @@
       "full_dae_residual_claimed": false,
       "root_cause_claimed": false
     },
-    "source_artifact_sha256": {
-      "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39394/summary.json": "05fc094f94155c8f23d337dc789b8630d0769430ab40029335ecedb366f363ae",
-      "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39394/source_manifest.json": "baeebf6b57b7aad737e205a3f2a53b71eb46679b110385630ef0cbe77fd2e982",
-      "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39394/terminal_audit.json": "4e9f0e0712d05149b1e8a4433b50ad75e4a4f290933ee805dc27740b8dbd5bbb",
-      "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39394/run_audit.json": "256b91d004abf530981c0395580d61accc92f3b38a67430870a8fab09fe266c2",
-      "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39394/checkpoint_read_audit.json": "cc2bd74f1f5c8bb828e26eabc992f03452bc731f702b3997c8a1c28b7d52af9d",
-      "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39394/rpt100_batch_10_state.pkl": "cad82fce15a3a8d1e0bbedc995c4d13256775f730c7acb7dcbe6223284b39002"
-    },
-    "source_code_sha256": {
-      "scripts/joule_mj1_7d_rpt_diagnostic.py": "9b7c3e039313e2107c915424c0b297c9597933923434e0b3980db1d34195df5d",
-      "slurm/joule_mj1_7d_rpt_diagnostic.sbatch": "d7c3108c35526df4e2a16a9b877c66603cc53d3380f80ecd5168c12b3e2e3b00",
-      "src/degradation/joule_mj1_checkpoint.py": "1e17f430a40e12d8ca85b64be2567335944cc7df963db3c3766d8616f55b5a2c",
-      "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
-      "src/degradation/joule_mj1_wetted_domain.py": "ebe81f9033079c8c003f44d3a3e5444ef1d20c1fab42acab91016e2575efab12",
-      "src/degradation/joule_mj1_wetted_domain_forward.py": "582df8b7b475ad48b18c0c23f9c11caef8c87acc510abc93d4a7c1ddd3f8e8ba",
-      "src/degradation/joule_mj1_dryout_bridge.py": "545d4d5ac3bd64a1cc90ad512731184184c8a8cb4ec76082fe60e81051dcb581",
-      "src/degradation/joule_mj1_wetted_domain_boundary.py": "9294e9d3c823a6b40d334e88afccf57cf03cbca0e847686e44fda454cee0332b"
-    },
-    "target_source_posterior_sha256": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
-    "target_source_observation_sha256": "9b3e7e04f8c5a8843bb9776dddf39086d15cc7fa8a0f9b65b8fcef033327eb1a",
     "source_matched": false,
     "full_rpt_protocol_complete": false,
     "next_m_cycle": null

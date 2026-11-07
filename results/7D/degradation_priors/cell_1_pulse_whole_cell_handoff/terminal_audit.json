@@ -18,13 +18,10 @@
     "summary_available": false,
     "trajectories_available": false,
     "stdout_bytes": 0,
-    "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "stderr_bytes": 1647,
     "stderr_lines": 26,
-    "stderr_sha256": "90644445e106ce3a50ab521cf87b4be17a595c17165ee7dbb9eb315a4be917c4",
     "stderr_complete_text": "Newton/Linesearch algorithm failed to converge.\n/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/scipy/interpolate/_interpolate.py:501: RuntimeWarning: invalid value encountered in divide\n  slope = (y_hi - y_lo) / (x_hi - x_lo)[:, None]\nNewton/Linesearch algorithm failed to converge.\nAt t = 186.171, , mxstep steps taken before reaching tout.\nAt t = 65.6347, , mxstep steps taken before reaching tout.\nAt t = 69.1083, , mxstep steps taken before reaching tout.\nAt t = 61.7676, , mxstep steps taken before reaching tout.\nAt t = 2.38839, , mxstep steps taken before reaching tout.\nAt t = 4.10898, , mxstep steps taken before reaching tout.\nAt t = 1.45298, , mxstep steps taken before reaching tout.\nAt t = 1.94758, , mxstep steps taken before reaching tout.\nAt t = 4.24864, , mxstep steps taken before reaching tout.\nAt t = 0.976161, , mxstep steps taken before reaching tout.\nAt t = 0.75551, , mxstep steps taken before reaching tout.\nAt t = 0.3657, , mxstep steps taken before reaching tout.\nAt t = 0.280837, , mxstep steps taken before reaching tout.\nAt t = 0.139268, , mxstep steps taken before reaching tout.\nAt t = 0.069432, , mxstep steps taken before reaching tout.\nAt t = 0.0310107, , mxstep steps taken before reaching tout.\nAt t = 0.0164886, , mxstep steps taken before reaching tout.\nAt t = 0.0085181, , mxstep steps taken before reaching tout.\nAt t = 0.00358452, , mxstep steps taken before reaching tout.\nAt t = 0.00203784, , mxstep steps taken before reaching tout.\nAt t = 0.00107699, , mxstep steps taken before reaching tout.\nslurmstepd: error: *** JOB 38694 ON c4 CANCELLED AT 2026-10-21T21:59:18 DUE TO TIME LIMIT ***\n"
   },
-  "source_manifest_sha256": "93be1a3ea45691799cdc0da7cae8b719822d22b476c3ed6d17dd55ea9665e986",
   "source_freeze": {
     "all29_source_SHA_checked_before_post_run_patch": true,
     "post_run_diagnostic_patch": "9f64827",

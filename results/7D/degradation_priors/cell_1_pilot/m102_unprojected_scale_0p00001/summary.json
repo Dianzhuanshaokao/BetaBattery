@@ -3,15 +3,11 @@
   "cell_id": 1,
   "requested_cycle": 102,
   "from_run": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_pilot/plating_scale_0p00001",
-  "config_sha256": "d279b45344067768b90e3e9798b4539a8712963039da146125a6c891e8a1f396",
   "parameter_truth_available": false,
   "verdict_emitted": false,
   "external_dryout_update_applied": false,
   "input": {
     "draw_index": 942,
-    "posterior_sha256": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
-    "source_summary_sha256": "0007915ca6cb5b40855b3237f1e09884a0833e688c148ec1ca753873cc539da2",
-    "source_state_sha256": "25ef551b31e9da82ea71d6bb2acb86d3cb577fea41815f40f86e5623995c6f16",
     "seven_d_log10": [
       -18.008423,
       -4.282255,
@@ -189,7 +185,6 @@
   },
   "continuation_state": {
     "path": "m102_state.pkl",
-    "sha256": "5e943a848d66a9ef936accf69daa236a575bb5c13b1699e83acda2a482001707",
     "bytes": 114863219,
     "serialization": "cloudpickle_trusted_local_pybamm_solution"
   },
@@ -297,8 +292,6 @@
     "simulated_capacity_ah": 3.1578319183969117,
     "measured_capacity_ah": 3.18375,
     "difference_ah": -0.025918081603088172,
-    "source_sha256": "65db30d4fab145872052665a574b4a18b67b1ce56dd1f3c4cb3393facb109bfb",
     "verdict_emitted": false
-  },
-  "trajectories_sha256": "99a5d425d7271cbdcf7455de7e134fc33668b1d9b8b86267efe9749047bbb2be"
+  }
 }

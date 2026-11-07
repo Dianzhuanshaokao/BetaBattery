@@ -2,7 +2,6 @@
   "kind": "corrected_trial_capture_terminal_audit",
   "slurm_job_id": "39486",
   "execution_commit": "5c68605fcf8e51a12bb503ed1ed15cb0fe39436e",
-  "approved_config_sha256": "5b694d819ab41a2c53c976e03dbf3a88ca9feb4b111c5136338393705c09fff0",
   "slurm": {
     "state": "FAILED",
     "exit_code": "1:0",
@@ -80,19 +79,6 @@
     "samecall_and_trial_metadata_and_vectors_matched": true,
     "new_model_or_equation_evaluations_during_capture_audit": 0,
     "closed_capture_gate_regression_passed": 1
-  },
-  "artifacts_sha256": {
-    "README.md": "7f11b475e083032c079ade83ab68224b45e0d67c0f4ef2b202c63e6dedd711d0",
-    "execution_claim.json": "3c52af33e05e60e6d3035612b08d34e9f6f992c5bcccaa8daf958d54ffb98828",
-    "run_audit.json": "c2b9bf809a67c479ccff8bcd4828f39f65feb548d53b550f26aa9b5532029d1f",
-    "source_manifest.json": "2bae5a03e223c80b8ffecb6eb363f94a2d9803d948275311aa6957bb29b30e98",
-    "idaklu_failure_context.json": "82b3c1553f0eaf59cb5f7201639b67065e15e5e756978370a0139b0601057dab",
-    "trial_capture_audit.json": "4a45382bf847f497392a551124db382883ff393b285fe128b755593cfd8c7c28"
-  },
-  "local_only_sha256": {
-    "summary.json": "a78a16d3a76c3c5ea84e6decbf7b1da1dcacb7fdf67e57675568fa4e2ef3e335",
-    "idas_corrected_trial.json": "93c0fadbe1d6e6db18c90294c76f3df94073692a991502edab8aea17fbb05e69",
-    "trajectories.npz": "7aadcfaab668c4fe685b5be8630531e83535ceba306823d44229051ab6106e19"
   },
   "retention": "Git: compact reports/manifest/context only. Local: originalsummary/rawtrial/NPZ/logs retained. No acceptedpickle;no historicalrun/source caches changed."
 }

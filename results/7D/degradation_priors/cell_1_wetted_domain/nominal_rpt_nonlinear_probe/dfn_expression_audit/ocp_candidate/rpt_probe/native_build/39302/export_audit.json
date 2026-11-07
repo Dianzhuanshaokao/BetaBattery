@@ -1,7 +1,6 @@
 {
   "audit": {
-    "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39301/native_linkage_audit.json",
-    "sha256": "2669ea078782945f88c3d0d182a6a7e16715eba4de331079d45d8cec0b41b1d2"
+    "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39301/native_linkage_audit.json"
   },
   "candidate_readelf": {
     "command": [
@@ -34,12 +33,10 @@
   "physical_acceptance": false,
   "policy": "localize_registered_zero_weak_abs_only",
   "readelf": {
-    "path": "/usr/bin/readelf",
-    "sha256": "323dac8823f999eb98c1e00ef0b7644c2c167bcd28bbec0a80b48b04311aec36"
+    "path": "/usr/bin/readelf"
   },
   "reference_extension": {
-    "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/python/pybammsolvers/idaklu.cpython-311-x86_64-linux-gnu.so",
-    "sha256": "5e2f0c47d87bed0d33759dcdd5444c89d9d86524c8c787d91e64db4474b62fea"
+    "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/python/pybammsolvers/idaklu.cpython-311-x86_64-linux-gnu.so"
   },
   "reference_readelf": {
     "command": [
@@ -502,7 +499,6 @@
     "_ZNSt6vectorIdSaIdEE14_M_fill_insertEN9__gnu_cxx17__normal_iteratorIPdS1_EEmRKd"
   ],
   "version_script": {
-    "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/native_exports.map",
-    "sha256": "5392500853e02ca8452bf6fcc1e0dc6dd2e7f1bb246fed9af3f0ed303d609445"
+    "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/native_exports.map"
   }
 }

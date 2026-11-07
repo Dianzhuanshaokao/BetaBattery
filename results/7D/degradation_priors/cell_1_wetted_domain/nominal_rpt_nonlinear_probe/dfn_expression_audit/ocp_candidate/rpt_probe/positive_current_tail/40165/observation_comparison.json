@@ -21,9 +21,6 @@
         "scope": "RPT100 conditional tail",
         "status": "completed_rpt100_tail",
         "execution_commit": "f72e92c19610bff7952646bb6febe8a5c842a129",
-        "execution_config_sha256": "c1e423b3ecc5aa7b59cb2f244fbb4ec86a8dad672aae6b58dbd80da5a076495f",
-        "execution_contract_sha256": "c1e423b3ecc5aa7b59cb2f244fbb4ec86a8dad672aae6b58dbd80da5a076495f",
-        "closed_input_contract_sha256": "75d680b3309a4a3f079254358cb86b4cd29cd0f9f61873a2ab932ade6362c59d",
         "slurm_state": "COMPLETED",
         "exit_code": "0:0",
         "budget_closed": true,
@@ -35,22 +32,12 @@
           ],
           "RPT_batches": 20,
           "RPT_named_steps": 74
-        },
-        "artifact_sha256": {
-          "summary.json": "27dab1f08395561ef1cb10bc33d96b05d420fc7e816863601b3f1e044f81bd4e",
-          "source_manifest.json": "aa595f81f0a3b0bf9737bc205a1bd32171506291234190125c17aa4e7efa5440",
-          "execution_claim.json": "993991ee261a31effd97e578ca73ae777c66be119a42fc7538fc73f17de86b43",
-          "run_audit.json": "76bcc2cf3ea7490ec4446460b5b1ca5a9461e41ff2f78b513d7e005dba1b8149",
-          "terminal_audit.json": "a7a2134217e20ae3d5482d3a463075a0486be16710a95268ad400a443c68d3dc"
         }
       },
       "40090": {
         "scope": "M101",
         "status": "completed_m101_technical_cycle",
         "execution_commit": "44df61cede57762d2209c3a58cf3c2a299327e31",
-        "execution_config_sha256": "e85ccaa946ecc9651d38cf3f3100281bc72267b82b4ec69ce8740d00e0122f00",
-        "execution_contract_sha256": "ffd28be4e4f413084267b7163c39c400b856fec132dbc3530f861b9e05689b44",
-        "closed_contract_sha256": "57ace6783645c48a198de4eb0b4c86e5b9e91a8741c57677c170aef47500ad65",
         "slurm_state": "COMPLETED",
         "exit_code": "0:0",
         "budget_closed": true,
@@ -64,13 +51,6 @@
           "M_named_steps": 6,
           "RPT_protocol_attempts": 0
         },
-        "artifact_sha256": {
-          "summary.json": "4bcd440ee5d776fd26621897c96f1df56f5a578342ecf461da787f7760d99bee",
-          "source_manifest.json": "c56d51a4a32c9a7f6c5f6497d371d67042db7eb9a83ba1bd3e7f3601740f4406",
-          "execution_claim.json": "834be9b2abfedf2b20035e175197ad2d3b25f5445442f0a45633f0498cb0d1f5",
-          "run_audit.json": "5b5059fb751727dc8469cfcbf61a31c7036cd92d1ddaaaa6b62bfee2baf97111",
-          "terminal_audit.json": "3c4b1b027226514348f5ec39b56b548d3f1ad23b90f534cd4be1bd98df63542d"
-        },
         "source_job_id": "39945",
         "source_run": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39945"
       },
@@ -78,9 +58,6 @@
         "scope": "M102–200 plus RPT200",
         "status": "completed_to_rpt200",
         "execution_commit": "b110d81164bb81d1f6d7ded3b26559fe96ce46be",
-        "execution_config_sha256": "536a2239058f9d26a43d7b36fa0aef3a1b4bf1b01bbfa71d8c30e0247b279855",
-        "execution_contract_sha256": "40c13fe26a9034441e3acd7459a563ada8b3eed1266ed3fc33bca4cdac386f5b",
-        "closed_contract_sha256": "8b5aab3b263a5b6566061feef7f4712e0138d11e5f1f0ba0f2cc332de015050e",
         "slurm_state": "COMPLETED",
         "exit_code": "0:0",
         "budget_closed": true,
@@ -98,13 +75,6 @@
           "RPT_batches": 38,
           "RPT_registered_steps": 144
         },
-        "artifact_sha256": {
-          "summary.json": "9c16e146ffeff862dd59f446d733667059874250a3d6801a8508006cae270944",
-          "source_manifest.json": "ad0ea637759e5f7ef2a6d270492a6246a6dbc5aced9afd88b6f41d5a8d2398e7",
-          "execution_claim.json": "878b06706552f3cd5fdf05f4c30681d35153e3be2aedf62983f0b11cc9b71473",
-          "run_audit.json": "85a7ee0619751b4c38edf5416088b9005695f46c5de15622562fb7b2bae469d1",
-          "terminal_audit.json": "23cdd99ad387872771c59d8b4df4218c792e5139a52af5d65327f081bd1b6742"
-        },
         "source_job_id": "40090",
         "source_run": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40090"
       },
@@ -112,9 +82,6 @@
         "scope": "M201–500 plus RPT300/400/500",
         "status": "completed_post_rpt200_segment",
         "execution_commit": "a292f7ffebc962ba90e4225f3aa7c05e528657c0",
-        "execution_config_sha256": "6ad97aa7b6391c80e6425f6092da63c1b6b8f0ccac468d23ff566c5d921d90e1",
-        "execution_contract_sha256": "9ed8d11a0a5ed11280a6ed657737193e0b5443b3cd988714fd34ce692dbbd7dc",
-        "closed_contract_sha256": "fa629301acccf8316e83262dfaa87dcdccf6d3ea95ac326c831c59c2e457652b",
         "manifest_git_head": null,
         "terminal_manifest_git_head": null,
         "source_manifest_material_volume_porosity_candidate_field_present": false,
@@ -141,48 +108,18 @@
           "RPT_timed_CC_pulse_steps": 102,
           "M501_attempts": 0
         },
-        "artifact_sha256": {
-          "summary.json": "420508560be15494b756243338bafac13638bd292799533351a4516566e33e2c",
-          "source_manifest.json": "02ddc5c00e9d2fb68a27f64553786203a2af372da95311f9fe6a00b94684a833",
-          "execution_claim.json": "4d699997c4507699061f5c808aa50caeec6aac4ff23199db1738164daed9f929",
-          "run_audit.json": "7338c56084254bf273a104af41ce8c51c492d2d386a9bcdc8b96888e6cc36ea3",
-          "terminal_audit.json": "ba47d4c719739b4554e0b6f17687b728712a80dd53a7b4a40f81cb9af370c6ff"
-        },
         "source_job_id": "40113",
         "source_run": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40113"
       }
     },
     "upstream_json_sha_chain_verified": true,
-    "source_state_sha256_byte_only": [
-      {
-        "job": "39945",
-        "file": "rpt100_batch_19_state.pkl",
-        "sha256": "2720b68994db23051af707920c4f7af32bd0f22790b602e900f76b7072a57bea",
-        "deserialized": false
-      },
-      {
-        "job": "40090",
-        "file": "m101_state.pkl",
-        "sha256": "0289effd1f38f03b7fb76a959ecc3507466f324beaed1675357c774b699ba45b",
-        "deserialized": false
-      },
-      {
-        "job": "40113",
-        "file": "rpt200_batch_37_state.pkl",
-        "sha256": "d180003df525166b0b8b45bcfeed65f0ebdbb8911707aa13b9818fdfb0b623bb",
-        "deserialized": false
-      }
-    ],
     "initial_state_anchor": {
       "draw_index": 942,
-      "summary_sha256": "131b549146af7dccdc9a0b47e899d11adff434e970475ee433732318a79ae557",
-      "report_sha256": "2ee9cc9b5331e95b49e11862212c4a301915c84adc02ef95f5b78a05959fe01a",
       "state_equal_acceptance_claimed": false
     },
     "posterior_draw": {
       "draw_index": 942,
       "cycle": 100,
-      "posterior_sha256": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
       "parameter_names": [
         "D_s_n",
         "D_s_p",
@@ -235,17 +172,10 @@
         -8.546775,
         -24.276558
       ],
-      "draw_config_sha256": "d279b45344067768b90e3e9798b4539a8712963039da146125a6c891e8a1f396",
-      "prior_config_sha256": "f18fd74d564aa27d0e9d28c75cbc87596f7792564404983d81d8bd2193356d6d",
       "matches_prior_centers_exactly": true
-    },
-    "parameter_bundle_sha256": {
-      "posterior_sha256": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
-      "observation_sha256": "9b3e7e04f8c5a8843bb9776dddf39086d15cc7fa8a0f9b65b8fcef033327eb1a"
     },
     "parameter_bundle_same_in_all_four_jobs": true,
     "solver_recipe": {
-      "sha256": "f291dcd0130d5d440a597765cd4ea09d38659edfac7ba138f897c258aa81d56c",
       "kind": "IDAKLUSolver",
       "rtol": 1e-07,
       "base_atol": 1e-12,
@@ -258,37 +188,13 @@
       "negative_jtot_component_atol_a_m2": 1e-10,
       "component_atol_changes_error_control": true
     },
-    "fixed_model_source_sha256": {
-      "configs/cell_specs/lg_mj1_spec.py": "4050711abdc0eb02070724551bfe65c72e0468b01c6e60bd84386a21ece49e4e",
-      "src/degradation/joule_mj1_11d_input.py": "cd59f0adf5baa0db4065b02b16190fd600677fe5a108535ecfefde3a6b38ef46",
-      "src/degradation/joule_mj1_7d_fixed_parameters.py": "f499bb41b4c40f63425a64ccf632dd4ef2bfeb7cb2d90a32cbb63e2c8e65e6e4",
-      "src/degradation/joule_mj1_7d_forward.py": "0d19b08f8f1bf7d22b3b95c28ff75f3c5da16bc7eab5df83a1918476a7508965",
-      "src/degradation/joule_mj1_porosity.py": "0940177aba7d9505050ac98c35b8e4dc68ed932846b9efdcbbf2fcdb5a0b4c2a",
-      "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
-      "src/degradation/joule_mj1_protocol.py": "e3882d380507918951c02254fd2bb2283406be6e334df7c500b327e2fcb23534",
-      "src/degradation/joule_mj1_rpt.py": "daec93cfa15fe499b5c82b9711bee2650b259bc98f0f2a6ff0cc7472cf496df3",
-      "src/degradation/joule_mj1_wetted_domain.py": "ab5e2debc4f8214f8d50d405b9e76b59dea20886e83ba6eeed36e7dd3a533658",
-      "src/degradation/joule_mj1_wetted_domain_boundary.py": "9294e9d3c823a6b40d334e88afccf57cf03cbca0e847686e44fda454cee0332b",
-      "src/degradation/joule_mj1_dryout.py": "c1c81ed91dec24698378d1cc883a9b9d63f66ae0e4ecefc953f55e7d8bd5ae80",
-      "src/degradation/joule_mj1_dryout_bridge.py": "1e843d850729d6bd7096b81c3318537dc451d9fde4e3d8252c5a9532d7260ecb",
-      "src/degradation/li2025_7d_parameters.py": "6d0632297fb11bf78b73b9ddfc4855fadb9f33fd4c2ab7809480a576f190bae6"
-    },
-    "wetted_domain_forward_sha256": {
-      "39945": "576abbfa45160b0449e038719822ac3014cb0bb2658335f396918e8b2095f59d",
-      "40090": "6c877b236d8ad9da36d32030115acf1d08c9b8c1d19cb4cc5be0cc055d69f8fb",
-      "40113": "6c877b236d8ad9da36d32030115acf1d08c9b8c1d19cb4cc5be0cc055d69f8fb",
-      "40165": "6c877b236d8ad9da36d32030115acf1d08c9b8c1d19cb4cc5be0cc055d69f8fb"
-    },
     "identity_metadata_gaps": [
       "39945 batch-level candidate flag absent; aggregate, manifest and 74-step model audit identify material candidate.",
       "40090 M101 top-level candidate flag absent; forward and continuation provenance flag are true.",
       "40165 source_manifest lacks git_head and material candidate fields; current summary and all 303 trajectory step records identify material candidate."
     ],
     "execution_40165": {
-      "execution_contract_sha256": "9ed8d11a0a5ed11280a6ed657737193e0b5443b3cd988714fd34ce692dbbd7dc",
-      "closed_contract_sha256": "fa629301acccf8316e83262dfaa87dcdccf6d3ea95ac326c831c59c2e457652b",
       "execution_commit": "a292f7ffebc962ba90e4225f3aa7c05e528657c0",
-      "execution_config_sha256": "6ad97aa7b6391c80e6425f6092da63c1b6b8f0ccac468d23ff566c5d921d90e1",
       "budget_closed": true,
       "unused_budget_reusable": false,
       "manifest_git_head_present": false,
@@ -308,29 +214,21 @@
           {
             "artifact": "source_summary",
             "path": "39945/summary.json",
-            "recorded_sha256": "27dab1f08395561ef1cb10bc33d96b05d420fc7e816863601b3f1e044f81bd4e",
-            "actual_sha256": "27dab1f08395561ef1cb10bc33d96b05d420fc7e816863601b3f1e044f81bd4e",
             "matches": true
           },
           {
             "artifact": "source_manifest",
             "path": "39945/source_manifest.json",
-            "recorded_sha256": "aa595f81f0a3b0bf9737bc205a1bd32171506291234190125c17aa4e7efa5440",
-            "actual_sha256": "aa595f81f0a3b0bf9737bc205a1bd32171506291234190125c17aa4e7efa5440",
             "matches": true
           },
           {
             "artifact": "source_run_audit",
             "path": "39945/run_audit.json",
-            "recorded_sha256": "76bcc2cf3ea7490ec4446460b5b1ca5a9461e41ff2f78b513d7e005dba1b8149",
-            "actual_sha256": "76bcc2cf3ea7490ec4446460b5b1ca5a9461e41ff2f78b513d7e005dba1b8149",
             "matches": true
           },
           {
             "artifact": "source_terminal_audit",
             "path": "39945/terminal_audit.json",
-            "recorded_sha256": "a7a2134217e20ae3d5482d3a463075a0486be16710a95268ad400a443c68d3dc",
-            "actual_sha256": "a7a2134217e20ae3d5482d3a463075a0486be16710a95268ad400a443c68d3dc",
             "matches": true
           }
         ],
@@ -344,29 +242,21 @@
           {
             "artifact": "source_summary",
             "path": "40090/summary.json",
-            "recorded_sha256": "4bcd440ee5d776fd26621897c96f1df56f5a578342ecf461da787f7760d99bee",
-            "actual_sha256": "4bcd440ee5d776fd26621897c96f1df56f5a578342ecf461da787f7760d99bee",
             "matches": true
           },
           {
             "artifact": "source_manifest",
             "path": "40090/source_manifest.json",
-            "recorded_sha256": "c56d51a4a32c9a7f6c5f6497d371d67042db7eb9a83ba1bd3e7f3601740f4406",
-            "actual_sha256": "c56d51a4a32c9a7f6c5f6497d371d67042db7eb9a83ba1bd3e7f3601740f4406",
             "matches": true
           },
           {
             "artifact": "source_run_audit",
             "path": "40090/run_audit.json",
-            "recorded_sha256": "5b5059fb751727dc8469cfcbf61a31c7036cd92d1ddaaaa6b62bfee2baf97111",
-            "actual_sha256": "5b5059fb751727dc8469cfcbf61a31c7036cd92d1ddaaaa6b62bfee2baf97111",
             "matches": true
           },
           {
             "artifact": "source_terminal_audit",
             "path": "40090/terminal_audit.json",
-            "recorded_sha256": "3c4b1b027226514348f5ec39b56b548d3f1ad23b90f534cd4be1bd98df63542d",
-            "actual_sha256": "3c4b1b027226514348f5ec39b56b548d3f1ad23b90f534cd4be1bd98df63542d",
             "matches": true
           }
         ],
@@ -380,36 +270,26 @@
           {
             "artifact": "source_summary",
             "path": "40113/summary.json",
-            "recorded_sha256": "9c16e146ffeff862dd59f446d733667059874250a3d6801a8508006cae270944",
-            "actual_sha256": "9c16e146ffeff862dd59f446d733667059874250a3d6801a8508006cae270944",
             "matches": true
           },
           {
             "artifact": "source_manifest",
             "path": "40113/source_manifest.json",
-            "recorded_sha256": "ad0ea637759e5f7ef2a6d270492a6246a6dbc5aced9afd88b6f41d5a8d2398e7",
-            "actual_sha256": "ad0ea637759e5f7ef2a6d270492a6246a6dbc5aced9afd88b6f41d5a8d2398e7",
             "matches": true
           },
           {
             "artifact": "source_run_audit",
             "path": "40113/run_audit.json",
-            "recorded_sha256": "85a7ee0619751b4c38edf5416088b9005695f46c5de15622562fb7b2bae469d1",
-            "actual_sha256": "85a7ee0619751b4c38edf5416088b9005695f46c5de15622562fb7b2bae469d1",
             "matches": true
           },
           {
             "artifact": "source_terminal_audit",
             "path": "40113/terminal_audit.json",
-            "recorded_sha256": "23cdd99ad387872771c59d8b4df4218c792e5139a52af5d65327f081bd1b6742",
-            "actual_sha256": "23cdd99ad387872771c59d8b4df4218c792e5139a52af5d65327f081bd1b6742",
             "matches": true
           },
           {
             "artifact": "source_final_batch_artifact",
             "path": "40113/rpt200_batch_37.json",
-            "recorded_sha256": "b48714dbfec045152f519cd2f9799ed8e1e173fc3d5da9488ff1a604e2df954c",
-            "actual_sha256": "b48714dbfec045152f519cd2f9799ed8e1e173fc3d5da9488ff1a604e2df954c",
             "matches": true
           }
         ],
@@ -551,7 +431,6 @@
     "reference_id": "cell_1_fresh_first_logged_voltage",
     "reference_source": {
       "path": "raw/relaxation data/F/RAW CSV/F_1.csv",
-      "sha256": "aa4dfd2039ad89921fdd0346f2fe9c502a9daef38bafcbd39bfd2d8ff8bf6bfb",
       "row_zero_based": 0,
       "interpretation": "Fresh first-logged voltage nominal proxy; acquisition event unverified."
     },

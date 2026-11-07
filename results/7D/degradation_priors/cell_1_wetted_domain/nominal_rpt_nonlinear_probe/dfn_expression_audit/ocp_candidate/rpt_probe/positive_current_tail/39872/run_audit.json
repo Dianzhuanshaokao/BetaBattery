@@ -44,7 +44,6 @@
   "reaction_Li_residual_mol": -1.6346814310161384e-14,
   "trajectory": {
     "path": "rpt200_batch_18_trajectory.npz",
-    "sha256": "deb226912437527f3a1948c8a504f37518fc26cda29ca748d3c7de7078f1fa48",
     "bytes": 32476,
     "finite_arrays": 10,
     "strictly_increasing_time_arrays": 2

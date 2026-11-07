@@ -1192,7 +1192,6 @@
         "positive primary lithium plating": "pybamm.models.submodels.interface.lithium_plating.no_plating.NoPlating",
         "total interface": "pybamm.models.submodels.interface.total_interfacial_current.TotalInterfacialCurrent"
       },
-      "porosity_expression_sha256": "77933ff19da96f2b3635afc3f4374c2ae94f93592ba0f719c95ec605531461e6",
       "expression_node_count": 1143
     },
     "material": {
@@ -2382,7 +2381,6 @@
         "positive primary lithium plating": "pybamm.models.submodels.interface.lithium_plating.no_plating.NoPlating",
         "total interface": "pybamm.models.submodels.interface.total_interfacial_current.TotalInterfacialCurrent"
       },
-      "porosity_expression_sha256": "dd3c74119b950d51a98eceb0a583ec1a5bacaa3e2aa067c7420514cb3d53f9a3",
       "expression_node_count": 1152
     }
   },

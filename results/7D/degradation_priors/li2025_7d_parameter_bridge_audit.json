@@ -2,16 +2,9 @@
   "kind": "registered_7d_parameter_bridge_component_audit",
   "audited_at_utc": "2026-10-22T06:42:20.976107+00:00",
   "scope": "registered adapter interface and symbol-level O Kane law comparison only;no model solve,change of scientific transfer assumptions or source-DFN equivalence claim",
-  "source_sha256": {
-    "src/degradation/li2025_7d_parameters.py": "6d0632297fb11bf78b73b9ddfc4855fadb9f33fd4c2ab7809480a576f190bae6",
-    "tests/test_li2025_7d_parameters.py": "bb0e3bdb4a66a65e17615078c96fc3abb29aa0c1b3f6a22d9b4016d3ea37ed38",
-    "configs/mj1_li2025_7d_informative_prior.json": "f18fd74d564aa27d0e9d28c75cbc87596f7792564404983d81d8bd2193356d6d",
-    "results/degradation_priors/li2025_7d_source_audit.json": "8d957d658ea6ee584b44e3c80a6ed9d6eb8b61368b3be15d89d71bf85c162073"
-  },
   "reference": {
     "pybamm_version": "26.4.3",
     "package_relative_file": "input/parameters/lithium_ion/OKane2022.py",
-    "sha256": "561c05aaee976979e9e1022daa0595c04a3f834d644ea0abe3546919e362883f",
     "scope": "same installed26.4.3 formula set already named in the registered transfer audit"
   },
   "direct_symbolic_comparisons": [

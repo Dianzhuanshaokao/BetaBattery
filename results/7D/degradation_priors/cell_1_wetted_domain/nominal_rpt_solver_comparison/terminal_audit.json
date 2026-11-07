@@ -35,8 +35,7 @@
     "installed_pybamm_files": 9,
     "pybammsolvers_binary_match": true,
     "runtime_sources": 49,
-    "all_match": true,
-    "runtime_config_sha256": "28938bbede94cfde0b4e909863cef87f0b33c88311d53cffbb02f284d7804fe4"
+    "all_match": true
   },
   "failure": {
     "type": "SolverError",
@@ -75,31 +74,25 @@
   },
   "artifacts": {
     "execution_claim.json": {
-      "bytes": 110,
-      "sha256": "667c9b550cb1182021c26a3ad8c2382727638e799257630a17ef1b116c86ee07"
+      "bytes": 110
     },
     "source_manifest.json": {
-      "bytes": 24222,
-      "sha256": "4d2c593d9f9254422c5e3149a2ddfa743dfede7cbb1f2aad97e4daf25882b89c"
+      "bytes": 24222
     },
     "summary.json": {
-      "bytes": 17578,
-      "sha256": "d686f184d5bab5308194c211980cdabffa23c58a15e33fd4de22e507328870fb"
+      "bytes": 17578
     },
     "trajectories.npz": {
-      "bytes": 23974,
-      "sha256": "ba9a2d79b4d029eb604a845273f6918b922b820e53a4cbc00397df33ffb49e55"
+      "bytes": 23974
     }
   },
   "logs": {
     "slurm_logs/mj1_7d_rpt_diag-39149.out": {
       "bytes": 0,
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "lines": 0
     },
     "slurm_logs/mj1_7d_rpt_diag-39149.err": {
       "bytes": 578,
-      "sha256": "435d00f278186da2fc51de7849fe6cc6f4f2fa8385b7f362a886e312742b8a0a",
       "lines": 4
     }
   },
@@ -110,7 +103,6 @@
       ],
       "dtype": "float64",
       "all_finite": true,
-      "array_sha256": "4b44bf98a37ded5e1d601aec3d53e8d28a83e86da19d32703e5578345f3d9918",
       "minimum": 0.0,
       "maximum": 2888.6627013349507
     },
@@ -120,7 +112,6 @@
       ],
       "dtype": "float64",
       "all_finite": true,
-      "array_sha256": "8daa90b1fa07e46e56461a6c95f193ed206e797b9925ef7e71d67ba2ceb5ef2e",
       "minimum": 2.6969367846176286,
       "maximum": 3.7390100000000004
     },
@@ -130,7 +121,6 @@
       ],
       "dtype": "float64",
       "all_finite": true,
-      "array_sha256": "c76e5b4416f43012f4a3b090b8718c2ae1239ce31821ca888c52d8d989bfb032",
       "minimum": -1.75,
       "maximum": -1.75
     },
@@ -140,7 +130,6 @@
       ],
       "dtype": "float64",
       "all_finite": true,
-      "array_sha256": "ff30974164fc1e5eb6b1b3b62fd637d91a67549f18db0cd741ae376f865a04b5",
       "minimum": 1.780512883612582,
       "maximum": 3.184723918983706
     },
@@ -150,7 +139,6 @@
       ],
       "dtype": "float64",
       "all_finite": true,
-      "array_sha256": "0621b2b030dba85ece6ed76ea82208636c0bb29596653b866e5c1257463517a3",
       "minimum": 3.184723918983706,
       "maximum": 4.5889349543548414
     }

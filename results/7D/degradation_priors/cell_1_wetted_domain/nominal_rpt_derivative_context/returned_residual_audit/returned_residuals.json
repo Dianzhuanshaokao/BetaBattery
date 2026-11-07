@@ -1131,7 +1131,6 @@
     ],
     "nnz": 152,
     "representation": "sparse",
-    "fingerprint_sha256": "a48c040acfdbb76e47fb04c0812f5c13198e73217563592373985963c834a703",
     "fingerprint_algorithm": "sha256(shape_i64_le || dense_f64_le_c_order)",
     "algebraic_bottom_rows_zero": true,
     "differential_row_count": 152,
@@ -3758,7 +3757,6 @@
     "precision_comparison": {
       "available": true,
       "source_path": "configs/cell_specs/lg_mj1_spec.py",
-      "source_sha256": "4050711abdc0eb02070724551bfe65c72e0468b01c6e60bd84386a21ece49e4e",
       "nodes": [
         {
           "node_index": 0,
@@ -3932,7 +3930,5 @@
   "verdict_emitted": false,
   "source_matched": false,
   "state_modified": false,
-  "source_job_id": "39262",
-  "returned_failure_context_sha256": "abbfe83e5488e3e3068f29aa94607b95b1322c75d923b16720fbdf247b32a119",
-  "reference_expression_comparison_sha256": "4308ab62906398a8f21c19ceef8940a98b262aa633fd7c21041d14ab34fac022"
+  "source_job_id": "39262"
 }

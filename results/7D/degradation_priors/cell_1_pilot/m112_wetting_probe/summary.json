@@ -15,7 +15,6 @@
         "source_model_name": "Doyle-Fuller-Newman model",
         "scientific_state_modified": false
       },
-      "posterior_sha256": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
       "draw_index": 942,
       "forward": {
         "status": "completed",
@@ -292,7 +291,6 @@
         "source_model_name": "Doyle-Fuller-Newman model",
         "scientific_state_modified": false
       },
-      "posterior_sha256": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
       "draw_index": 942,
       "forward": {
         "status": "completed",
@@ -572,7 +570,6 @@
         "source_model_name": "Doyle-Fuller-Newman model",
         "scientific_state_modified": false
       },
-      "posterior_sha256": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
       "draw_index": 942,
       "forward": {
         "status": "completed",
@@ -847,20 +844,14 @@
   },
   "input": {
     "source_completed_cycle": 111,
-    "source_summary_sha256": "1361759283482f5d6ee55c0986f1c743d23856fc29fc8e76fe84a37e3fe3cdae",
-    "source_state_sha256": "68346ae96cfe388adadba2a7891cc9a42fc9da6e8414ebafc8271692ba243372",
-    "config_sha256": "d279b45344067768b90e3e9798b4539a8712963039da146125a6c891e8a1f396",
-    "rpt100_dryout_audit_sha256": "07e0e415566afd629061ef138dac2c818aede066a27b4ba4620500f7bc6d1dc3",
     "rpt100_audited_wetting_fraction": 0.9993969301313719,
     "wetting_is_current_m111_state": false,
     "wetting_source_interpretation": "RPT100 accepted ledger output, deliberately not propagated through M101-M111; model-form response probe only",
-    "target_cycle": 112,
-    "measured_capacity_source_sha256": "65db30d4fab145872052665a574b4a18b67b1ce56dd1f3c4cb3393facb109bfb"
+    "target_cycle": 112
   },
   "capacity_response_vs_base_ah": {
     "base": 0.0,
     "wetted_full": -1.2746697031218446e-09,
     "wetted_rpt100_fraction": -4.825652290652016e-06
-  },
-  "trajectories_sha256": "1b1b48d19b2cb40412978cd83c59007845df1c734abab3f466b883b09431c723"
+  }
 }

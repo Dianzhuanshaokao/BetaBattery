@@ -454,7 +454,6 @@
             "source": {
               "record": "https://zenodo.org/records/14995785",
               "member": "Reproduce_Li2024/Fun_NC.py::Cal_new_con_Update",
-              "archive_sha256": "b97ec00f7e063ecfa8eb3b3f727a764381fb89fc95415a586cf4a87b04db20cc",
               "source_lines": "277-455",
               "equations": {
                 "ec_volume_m3": "(LLI_SEI + LLI_SEIcr) * VmolEC",
@@ -568,7 +567,6 @@
       },
       "continuation_state": {
         "path": "m101_state.pkl",
-        "sha256": "294045a474456d8ec998d3e604a6ced74d04576a7aff138805b00cee944aa84d",
         "bytes": 8046309,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state"
       },
@@ -576,7 +574,6 @@
         "simulated_capacity_ah": 3.157003535299897,
         "measured_capacity_ah": 3.186629,
         "difference_ah": -0.029625464700103077,
-        "source_sha256": "65db30d4fab145872052665a574b4a18b67b1ce56dd1f3c4cb3393facb109bfb",
         "verdict_emitted": false
       },
       "simulated_elapsed_since_rpt100_discharge_end_s": 12641.391319216846,
@@ -1033,7 +1030,6 @@
             "source": {
               "record": "https://zenodo.org/records/14995785",
               "member": "Reproduce_Li2024/Fun_NC.py::Cal_new_con_Update",
-              "archive_sha256": "b97ec00f7e063ecfa8eb3b3f727a764381fb89fc95415a586cf4a87b04db20cc",
               "source_lines": "277-455",
               "equations": {
                 "ec_volume_m3": "(LLI_SEI + LLI_SEIcr) * VmolEC",
@@ -1147,7 +1143,6 @@
       },
       "continuation_state": {
         "path": "m102_state.pkl",
-        "sha256": "9d7e7c0303905294c4224dafef2a3b16b5184a159db026cbffd3b3a5ea36547f",
         "bytes": 8046535,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state"
       },
@@ -1155,7 +1150,6 @@
         "simulated_capacity_ah": 3.153400911767262,
         "measured_capacity_ah": 3.18375,
         "difference_ah": -0.030349088232737742,
-        "source_sha256": "65db30d4fab145872052665a574b4a18b67b1ce56dd1f3c4cb3393facb109bfb",
         "verdict_emitted": false
       },
       "simulated_elapsed_since_rpt100_discharge_end_s": 25160.783626120094,
@@ -1171,9 +1165,7 @@
   "technical_regression": {
     "purpose": "cell_1_accessible_loss_output_regression",
     "pilot_contract": "configs/joule_mj1_7d_wetted_domain_pilot.json",
-    "pilot_contract_sha256": "b24b3e30bba3bb2e17b7886fd345c9efccba0f70d2bb8cab74cbdebde4982ee2",
     "preceding_run_summary": "results/degradation_priors/cell_1_wetted_domain/coupled_cycles/summary.json",
-    "preceding_run_summary_sha256": "413eec5f62d5b38aaf468d711f7d983c865dd0c114ad34326acac8dc0979ebe2",
     "maximum_m_cycle_attempts": 2,
     "replace_failed_attempts": false,
     "stop_on_failure": true,
@@ -1302,7 +1294,6 @@
         "source": {
           "record": "https://zenodo.org/records/14995785",
           "member": "Reproduce_Li2024/Fun_NC.py::Cal_new_con_Update",
-          "archive_sha256": "b97ec00f7e063ecfa8eb3b3f727a764381fb89fc95415a586cf4a87b04db20cc",
           "source_lines": "277-455",
           "equations": {
             "ec_volume_m3": "(LLI_SEI + LLI_SEIcr) * VmolEC",
@@ -1405,11 +1396,6 @@
     "target_mixed_liquid_lithium_mol": 0.004994568000000016
   },
   "input": {
-    "contract_sha256": "20148bdb1527afe433c2a044d36a80e027fdf71f3ea0761e50d0993a1d1995b7",
-    "base_config_sha256": "d279b45344067768b90e3e9798b4539a8712963039da146125a6c891e8a1f396",
-    "source_rpt100_summary_sha256": "0007915ca6cb5b40855b3237f1e09884a0833e688c148ec1ca753873cc539da2",
-    "source_state_sha256": "5c212173fa1f4388c295d7eb02e705399409fecbe0a254e3b9abc539d06566c2",
-    "posterior_sha256": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
     "draw_index": 942,
     "seven_d_log10": [
       -18.008423,
@@ -1434,6 +1420,5 @@
         "r_p": 10
       }
     }
-  },
-  "trajectories_sha256": "d08aa536df0639763ea59b80e90922f6cf56e26c964826654da917195c0fadf1"
+  }
 }

@@ -2,7 +2,6 @@
   "status": "descriptive_qv_comparison_only",
   "cell_id": 1,
   "rpt_cycle": 100,
-  "pilot_summary_sha256": "aec5930b7068327edfac37540fbd8b6c8ca697f9ea3fa603fc7aafa8de4a1674",
   "simulated_qv_points": 549,
   "simulated_discharge_capacity_ah": 3.1849356275280796,
   "measured_discharge_capacity_ah": 3.1947100162506104,

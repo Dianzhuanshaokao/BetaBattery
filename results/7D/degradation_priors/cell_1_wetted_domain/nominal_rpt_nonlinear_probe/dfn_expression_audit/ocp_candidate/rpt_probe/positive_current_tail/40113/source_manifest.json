@@ -3,40 +3,22 @@
   "purpose": "cell_1_m101_to_rpt200_bounded_stage",
   "slurm_job_id": "40113",
   "git_head": "b110d81164bb81d1f6d7ded3b26559fe96ce46be",
-  "config_sha256": "536a2239058f9d26a43d7b36fa0aef3a1b4bf1b01bbfa71d8c30e0247b279855",
-  "to_rpt200_contract_sha256": "40c13fe26a9034441e3acd7459a563ada8b3eed1266ed3fc33bca4cdac386f5b",
-  "method_authorization": {
-    "source": "Explicit user approval call_1e8e4f0adad0465c9b3d92daa83c8491, 2026-10-30 Asia/Shanghai",
-    "scope": "Develop the material-volume-porosity candidate M101 continuation and bounded M102-M200/RPT200 source chain using the completed 39945 material tail. Preserve the existing prior, parameter anchor, hidden state, OCP, public IDAKLU36 options, component atol and physical gates; keep production defaults disabled. Add only explicit CLI routing, source qualification, metadata identity and fake regressions. No real pickle deserialization, actual DFN construction/evaluation, IC/integration, compilation or training. Numerical execution requires separate authorization; do not reuse the 39945 tail budget or legacy 39681 M101 output."
-  },
-  "execution_authorization": {
-    "source": "Explicit user approval call_ee21206f9a1440ca8514bd09aee40f4d, 2026-10-30 Asia/Shanghai",
-    "scope": "One independent CPUcompute/c9/4CPU/24h/no-requeue material-porosity bounded stage,max96 allocated core-hours. From SHA-bound40090 accepted M101 native state/ending boundary/handoff,execute M102-M200 once:99cycles/594registered steps. Only after M200 is accepted,execute one complete nominalRPT200 from its native state:38batches/144steps. Includes existing checkpoint read,model factories/processing/discretisation,each cycle/batch original state mapping/initial inventory audit,calc_ic=true/IC and integration. Preserve material and positive-current candidates,originalprior/parameters/hidden state/OCP/mesh/publicIDAKLU36options/0.33,rtol1e-7,fivejtotatol1e-10/allotherraw1e-12,VLi ledger and original1e-11m3/2e-9mol gates. First failure stops;no tuning,state/time repair,clipping,retry,replacement,historical-budget reuse,RPT100 rerun,M201,private activation,compilation,training or production switch. Retain unsimulated conditioned prefix/source_matched=false/not measured-waveform replay/no7Dposterior or physical verdict."
-  },
   "source_run": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40090",
-  "source_m101_contract_sha256": "ffd28be4e4f413084267b7163c39c400b856fec132dbc3530f861b9e05689b44",
-  "source_execution_config_sha256": "e85ccaa946ecc9651d38cf3f3100281bc72267b82b4ec69ce8740d00e0122f00",
-  "source_tail_contract_sha256": "1113e8f71b0d4ad4b50c663a0ace32a11a61abb8fd80c14a45864f5cd90e337d",
   "source_artifacts": {
     "source_summary": {
-      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40090/summary.json",
-      "sha256": "4bcd440ee5d776fd26621897c96f1df56f5a578342ecf461da787f7760d99bee"
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40090/summary.json"
     },
     "source_manifest": {
-      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40090/source_manifest.json",
-      "sha256": "c56d51a4a32c9a7f6c5f6497d371d67042db7eb9a83ba1bd3e7f3601740f4406"
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40090/source_manifest.json"
     },
     "source_run_audit": {
-      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40090/run_audit.json",
-      "sha256": "5b5059fb751727dc8469cfcbf61a31c7036cd92d1ddaaaa6b62bfee2baf97111"
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40090/run_audit.json"
     },
     "source_terminal_audit": {
-      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40090/terminal_audit.json",
-      "sha256": "3c4b1b027226514348f5ec39b56b548d3f1ad23b90f534cd4be1bd98df63542d"
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40090/terminal_audit.json"
     },
     "source_state": {
-      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40090/m101_state.pkl",
-      "sha256": "0289effd1f38f03b7fb76a959ecc3507466f324beaed1675357c774b699ba45b"
+      "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40090/m101_state.pkl"
     }
   },
   "source_validation": "json_only_material_m101_gate_passed",
@@ -45,9 +27,6 @@
     "source_summary": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40090/summary.json",
     "source_manifest": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40090/source_manifest.json",
     "source_state": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40090/m101_state.pkl",
-    "source_summary_sha256": "4bcd440ee5d776fd26621897c96f1df56f5a578342ecf461da787f7760d99bee",
-    "source_manifest_sha256": "c56d51a4a32c9a7f6c5f6497d371d67042db7eb9a83ba1bd3e7f3601740f4406",
-    "source_state_sha256": "0289effd1f38f03b7fb76a959ecc3507466f324beaed1675357c774b699ba45b",
     "source_git_head": "5bca9d53d8f5df05b490915fcf4ad489f8625d34",
     "source_slurm_job_id": "40090",
     "source_summary_status": "completed_m101_technical_cycle",
@@ -58,7 +37,6 @@
     "source_protocol_code": "M",
     "material_volume_porosity_candidate": true
   },
-  "source_checkpoint_record_sha256": "0b7971122ec96bb285f49caa77302bf638e7795419eb1abd7f0d3a45ba2db430",
   "source_m101_provenance": {
     "cell_id": 1,
     "completed_cycle": 101,
@@ -78,7 +56,6 @@
     "material_volume_porosity_candidate": true
   },
   "source_solver_recipe_source": "configs/joule_mj1_7d_rpt_derivative_context.json",
-  "source_solver_recipe_sha256": "f291dcd0130d5d440a597765cd4ea09d38659edfac7ba138f897c258aa81d56c",
   "expected_solver_provenance": {
     "kind": "IDAKLUSolver",
     "rtol": 1e-07,
@@ -151,21 +128,12 @@
     ],
     "casadi_max_step_decrease_count_applied": false
   },
-  "source_parameter_bundle_sha256": {
-    "posterior_sha256": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
-    "observation_sha256": "9b3e7e04f8c5a8843bb9776dddf39086d15cc7fa8a0f9b65b8fcef033327eb1a"
-  },
-  "parameter_bundle_sha256": {
-    "posterior_sha256": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
-    "observation_sha256": "9b3e7e04f8c5a8843bb9776dddf39086d15cc7fa8a0f9b65b8fcef033327eb1a"
-  },
   "reference_id": "cell_1_fresh_first_logged_voltage",
   "solver_runtime_versions": {
     "pybamm": "26.4.3",
     "pybammsolvers": "0.6.0"
   },
   "solver_recipe_source": "configs/joule_mj1_7d_rpt_derivative_context.json",
-  "solver_recipe_sha256": "f291dcd0130d5d440a597765cd4ea09d38659edfac7ba138f897c258aa81d56c",
   "component_atol": {
     "negative_jtot_atol_a_m2": 1e-10,
     "base_atol": 1e-12,
@@ -191,33 +159,6 @@
     "training": 0,
     "production_solver_switched": false
   },
-  "runtime_sources_sha256": {
-    "configs/cell_specs/lg_mj1_spec.py": "4050711abdc0eb02070724551bfe65c72e0468b01c6e60bd84386a21ece49e4e",
-    "scripts/joule_mj1_7d_pilot.py": "1c0cadaf53d1a3ba13b90fbb57c849f5a53a1ebbb5c9486adcea45f622b513ac",
-    "scripts/joule_mj1_7d_response.py": "27a35d6e2c3fdbf73e077b7b0a1ab11154603ffd89bff6e289e2e24e9e95ee6f",
-    "scripts/joule_mj1_7d_rpt_diagnostic.py": "7d5b52f2e69a35ac1838e6ccc4a686e2f416db2ed58cce279185c04bba170942",
-    "scripts/joule_mj1_7d_rpt_pilot.py": "0ed539a019744def193d53058f02a9be52abc0d753b3dc899d0da0563ba32845",
-    "slurm/joule_mj1_7d_porosity_audit.sbatch": "bdb46720d6c7242fcc1179b26538c771d6924ff790455e80c2fb2d265b9d5ccb",
-    "slurm/joule_mj1_7d_rpt_pilot.sbatch": "dab943dd8eeb2dda78ea3a1b9fd5e490101d0c462b9bcabbe9b4770502c2891c",
-    "src/degradation/joule_mj1_11d_input.py": "cd59f0adf5baa0db4065b02b16190fd600677fe5a108535ecfefde3a6b38ef46",
-    "src/degradation/joule_mj1_7d_fixed_parameters.py": "f499bb41b4c40f63425a64ccf632dd4ef2bfeb7cb2d90a32cbb63e2c8e65e6e4",
-    "src/degradation/joule_mj1_7d_forward.py": "0d19b08f8f1bf7d22b3b95c28ff75f3c5da16bc7eab5df83a1918476a7508965",
-    "src/degradation/joule_mj1_checkpoint.py": "65a0a9056946d22b788f6191e2a3171cfe75af53013b410578eb8f4f14658a26",
-    "src/degradation/joule_mj1_dryout.py": "c1c81ed91dec24698378d1cc883a9b9d63f66ae0e4ecefc953f55e7d8bd5ae80",
-    "src/degradation/joule_mj1_dryout_bridge.py": "1e843d850729d6bd7096b81c3318537dc451d9fde4e3d8252c5a9532d7260ecb",
-    "src/degradation/joule_mj1_porosity.py": "0940177aba7d9505050ac98c35b8e4dc68ed932846b9efdcbbf2fcdb5a0b4c2a",
-    "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
-    "src/degradation/joule_mj1_protocol.py": "e3882d380507918951c02254fd2bb2283406be6e334df7c500b327e2fcb23534",
-    "src/degradation/joule_mj1_rpt.py": "daec93cfa15fe499b5c82b9711bee2650b259bc98f0f2a6ff0cc7472cf496df3",
-    "src/degradation/joule_mj1_spatial_average.py": "98974e4f34d80d6a7c0a1f861b69c847123b5fb5374fcbf46dcfd199b24a4336",
-    "src/degradation/joule_mj1_trajectory.py": "d3a9517f49f405e481514502658dba02aa4a8620798f14cc7e6663d3fbea18ce",
-    "src/degradation/joule_mj1_wetted_domain.py": "ab5e2debc4f8214f8d50d405b9e76b59dea20886e83ba6eeed36e7dd3a533658",
-    "src/degradation/joule_mj1_wetted_domain_boundary.py": "9294e9d3c823a6b40d334e88afccf57cf03cbca0e847686e44fda454cee0332b",
-    "src/degradation/joule_mj1_wetted_domain_forward.py": "6c877b236d8ad9da36d32030115acf1d08c9b8c1d19cb4cc5be0cc055d69f8fb",
-    "src/degradation/li2025_7d_parameters.py": "6d0632297fb11bf78b73b9ddfc4855fadb9f33fd4c2ab7809480a576f190bae6"
-  },
   "material_volume_porosity_candidate": true,
-  "source_case": "material_volume_porosity_candidate",
-  "source_material_m101_contract_sha256": "ffd28be4e4f413084267b7163c39c400b856fec132dbc3530f861b9e05689b44",
-  "source_closed_m101_contract_sha256": "57ace6783645c48a198de4eb0b4c86e5b9e91a8741c57677c170aef47500ad65"
+  "source_case": "material_volume_porosity_candidate"
 }

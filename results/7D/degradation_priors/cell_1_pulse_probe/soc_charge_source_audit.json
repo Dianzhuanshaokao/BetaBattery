@@ -2,30 +2,22 @@
   "kind": "cell_1_soc_charge_source_interface_audit",
   "audited_at_utc": "2026-10-21T15:10:20.187923+00:00",
   "scope": "source charge extraction only; no simulated preparation, event clock, solve or likelihood",
-  "implementation_sha256": {
-    "src/degradation/joule_mj1_ageing_observation.py": "fd993d43c4223401a484d319d629e8f596ce206b71be26889fce567c23e166dd",
-    "tests/test_joule_mj1_ageing_observation.py": "9b021a9bb8a3c1cfea19e54420d5458aa75ecd2e6968018ed4c88fcf785c10ed"
-  },
   "inputs": {
     "dcir_manifest": {
-      "path": "data/LG_MJ1/manifests/joule_mj1_cell_1_dcir.json",
-      "sha256": "b9880c2d22f82a7a796da57569cde6ac2aaa1946d24fc1f4e0c4d97577562ffc"
+      "path": "data/LG_MJ1/manifests/joule_mj1_cell_1_dcir.json"
     },
     "official_archive": {
-      "path": "data/LG_MJ1/raw/discharge/Rapid-pulse-diagnosis-and-prognosis-v1.0.4.zip",
-      "sha256": "dc3bd5840f442d99f41d073231ae7eb2abdcd32c96c32fa2a3bde498d91ec05a"
+      "path": "data/LG_MJ1/raw/discharge/Rapid-pulse-diagnosis-and-prognosis-v1.0.4.zip"
     },
     "paper_pdf": {
       "path": "data/LG_MJ1/1-s2.0-S2542435126000279-mmc3.pdf",
-      "sha256": "920b86c8bbac7e2ec2945a2ca007f9c4836619e557877d7df687c6f562bf1bcd",
       "pages_one_based": [
         12,
         13
       ]
     },
     "frozen_observation_snapshot": {
-      "path": "data/LG_MJ1/observations/cell_1_ageing_observations.json",
-      "sha256": "acaf5dbbdb46e4d72d707acb5907f8f5c6f0c9c56d5904fcd03df55ff319fe00"
+      "path": "data/LG_MJ1/observations/cell_1_ageing_observations.json"
     }
   },
   "source_charge_provenance": {
@@ -33,37 +25,31 @@
       {
         "rpt_cycle": 0,
         "relative_path": "raw/relaxation data/F/RAW CSV/SOC_F.csv",
-        "sha256": "fdb39ae8076c355b34339d31a6c74ad24666d37bd3c5c482102aee917ea186b9",
         "available": true
       },
       {
         "rpt_cycle": 100,
         "relative_path": "raw/relaxation data/D/RAW CSV/SOC_D.csv",
-        "sha256": "c49dd8841f256fc1ce691882ebd1f81915e69526ad9ffb422bba7f811636c6c0",
         "available": true
       },
       {
         "rpt_cycle": 200,
         "relative_path": "raw/relaxation data/DM/RAW CSV/SOC_2.5%_DM.csv",
-        "sha256": "ad3b745ad0fb407836c3174b4ff784871bb74bcc59beae5c4c90a7db95ae45d7",
         "available": true
       },
       {
         "rpt_cycle": 300,
         "relative_path": "raw/relaxation data/DMM/RAW CSV/SOC_2.5%_DMM.csv",
-        "sha256": "4622a3f21cd0f3044ec0cc4d1059c8d902858922e611c8cae6a35f3127ed7fbd",
         "available": true
       },
       {
         "rpt_cycle": 400,
         "relative_path": "raw/relaxation data/DMMM/RAW CSV/SOC_2.5%_DMMM.csv",
-        "sha256": "3fee88c246799ea149cb399777bf0c926047fd6e58ca2693eb562dab6e1d215d",
         "available": true
       },
       {
         "rpt_cycle": 500,
         "relative_path": null,
-        "sha256": null,
         "available": false
       }
     ],

@@ -1,6 +1,5 @@
 {
   "kind": "compact_uniform_rpt100_tail39394_run_audit",
-  "source_summary_sha256": "05fc094f94155c8f23d337dc789b8630d0769430ab40029335ecedb366f363ae",
   "status": "stopped_at_rpt_failure",
   "protocol_attempts": 1,
   "attempted_batches": 12,
@@ -22,7 +21,6 @@
       "rejection_reasons": [],
       "continuation_state": {
         "path": "rpt100_batch_0_state.pkl",
-        "sha256": "d2b0140203dc12313ee676e91e6b0aac0990ffb1888c3b5fc6e2fafc7b86173a",
         "bytes": 8305109,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -41,7 +39,6 @@
       "rejection_reasons": [],
       "continuation_state": {
         "path": "rpt100_batch_1_state.pkl",
-        "sha256": "fd1088f15a7e39bf5090fa926a8ecaadf3bec04ebfd33a981631a5e84e7a0a41",
         "bytes": 8911390,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -60,7 +57,6 @@
       "rejection_reasons": [],
       "continuation_state": {
         "path": "rpt100_batch_2_state.pkl",
-        "sha256": "707e48284467a0e65de51fbe03d5de06fe0340fe43a580446274e9e3053247b1",
         "bytes": 9230992,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -79,7 +75,6 @@
       "rejection_reasons": [],
       "continuation_state": {
         "path": "rpt100_batch_3_state.pkl",
-        "sha256": "4d2a60b006790399504784d08e3f9a6e2f6cb6a920f137ebeec1a52923bb3262",
         "bytes": 9005536,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -98,7 +93,6 @@
       "rejection_reasons": [],
       "continuation_state": {
         "path": "rpt100_batch_4_state.pkl",
-        "sha256": "42299f0ec50b19978039c2c4e351cb4b883afa5fc3791f2d448791f6b58dda57",
         "bytes": 8993824,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -117,7 +111,6 @@
       "rejection_reasons": [],
       "continuation_state": {
         "path": "rpt100_batch_5_state.pkl",
-        "sha256": "7ded18910cad59ba9cd32a78a90a54acfd140955fda23ffe79260d58d6f5ab59",
         "bytes": 9239776,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -136,7 +129,6 @@
       "rejection_reasons": [],
       "continuation_state": {
         "path": "rpt100_batch_6_state.pkl",
-        "sha256": "478b447181037c641c51b748c0434fb9d2ed26d5c97acfbbc0724474811c409f",
         "bytes": 9078736,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -155,7 +147,6 @@
       "rejection_reasons": [],
       "continuation_state": {
         "path": "rpt100_batch_7_state.pkl",
-        "sha256": "422557d6a699cc9fa713fb9f2b4a72a4db1d0cf6b879118bf40cd09722c65ea3",
         "bytes": 9043600,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -174,7 +165,6 @@
       "rejection_reasons": [],
       "continuation_state": {
         "path": "rpt100_batch_8_state.pkl",
-        "sha256": "f4acb6c0bce34d046a972c1d2ce634fcc20cf1563d1b8ed2f28076839987255d",
         "bytes": 9488636,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -193,7 +183,6 @@
       "rejection_reasons": [],
       "continuation_state": {
         "path": "rpt100_batch_9_state.pkl",
-        "sha256": "29c83c98bdec6fbe7a7b378e7cd06935fe6e020a6839c3ea5037caa41cf15f6f",
         "bytes": 9752176,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -212,7 +201,6 @@
       "rejection_reasons": [],
       "continuation_state": {
         "path": "rpt100_batch_10_state.pkl",
-        "sha256": "cad82fce15a3a8d1e0bbedc995c4d13256775f730c7acb7dcbe6223284b39002",
         "bytes": 9485728,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,

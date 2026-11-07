@@ -1,7 +1,5 @@
 {
   "kind": "sbi_raw_flow_center",
-  "model_sha256": "ded99f1454d14cca03414cf840b4e198915d74aa7d490a6b3b9dfa1522b68c54",
-  "input_sha256": "a5a11dc920e5d09e6fc15bcb62efb0e10db022ceedb9ff2dca1cf64e915093ed",
   "draw_count": 1024,
   "seed": 0,
   "center_method": "coordinatewise_median",

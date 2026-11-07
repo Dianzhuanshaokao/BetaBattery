@@ -1,7 +1,6 @@
 {
   "status": "failed",
   "purpose": "single_candidate_rpt100_to_m101_solver_feasibility_only",
-  "config_sha256": "e52eeb949e6edf667df2a59cf886f78c3fac8c5a4955d32cbafbc4d170a9073a",
   "parameter_truth_available": false,
   "verdict_emitted": false,
   "full_five_mechanism_equivalence_claimed": false,
@@ -12,8 +11,6 @@
   },
   "input": {
     "draw_index": 942,
-    "posterior_sha256": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
-    "observation_sha256": "9b3e7e04f8c5a8843bb9776dddf39086d15cc7fa8a0f9b65b8fcef033327eb1a",
     "seven_d_log10": [
       -18.008423,
       -4.282255,
@@ -141,6 +138,5 @@
     "failure_traceback": null
   },
   "exception": "AttributeError: Can't pickle local object 'get_base_params_mj1.<locals>.anode_exchange_current_density'",
-  "traceback": "Traceback (most recent call last):\n  File \"/home/zxsun/BetaBattery/scripts/joule_mj1_7d_pilot.py\", line 198, in main\n    summary[\"rpt100_state\"] = _save_solution(\n                              ^^^^^^^^^^^^^^^\n  File \"/home/zxsun/BetaBattery/scripts/joule_mj1_7d_pilot.py\", line 136, in _save_solution\n    solution.save(str(temporary))\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/solution.py\", line 66, in save\n    pickle.dump(self, f, pickle.HIGHEST_PROTOCOL)\nAttributeError: Can't pickle local object 'get_base_params_mj1.<locals>.anode_exchange_current_density'\n",
-  "trajectories_sha256": "dc2048d5ff0f246361e249434756315be007a2d303251e02a0b04e649a84861a"
+  "traceback": "Traceback (most recent call last):\n  File \"/home/zxsun/BetaBattery/scripts/joule_mj1_7d_pilot.py\", line 198, in main\n    summary[\"rpt100_state\"] = _save_solution(\n                              ^^^^^^^^^^^^^^^\n  File \"/home/zxsun/BetaBattery/scripts/joule_mj1_7d_pilot.py\", line 136, in _save_solution\n    solution.save(str(temporary))\n  File \"/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybamm/solvers/solution.py\", line 66, in save\n    pickle.dump(self, f, pickle.HIGHEST_PROTOCOL)\nAttributeError: Can't pickle local object 'get_base_params_mj1.<locals>.anode_exchange_current_density'\n"
 }

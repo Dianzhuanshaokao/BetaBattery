@@ -353,8 +353,6 @@
       ]
     }
   ],
-  "source_tail_contract_sha256": "75d680b3309a4a3f079254358cb86b4cd29cd0f9f61873a2ab932ade6362c59d",
-  "source_execution_config_sha256": "8c289d0f03f35a4c016da62c2e0234b5626140a2479ffbb3da9ad846975b59c7",
   "source_job_id": "39640",
   "source_batch_index": 19,
   "source_full_tail_provenance": {
@@ -745,7 +743,6 @@
                 "source": {
                   "record": "https://zenodo.org/records/14995785",
                   "member": "Reproduce_Li2024/Fun_NC.py::Cal_new_con_Update",
-                  "archive_sha256": "b97ec00f7e063ecfa8eb3b3f727a764381fb89fc95415a586cf4a87b04db20cc",
                   "source_lines": "277-455",
                   "equations": {
                     "ec_volume_m3": "(LLI_SEI + LLI_SEIcr) * VmolEC",
@@ -1421,7 +1418,6 @@
           },
           "continuation_state": {
             "path": "m101_state.pkl",
-            "sha256": "23cb26fae8a3b271e876556dba1c8c17197da5219cf9663d6f39a9d13a8f7a71",
             "bytes": 8851762,
             "serialization": "cloudpickle_trusted_local_pybamm_last_state",
             "round_trip_verified": true,

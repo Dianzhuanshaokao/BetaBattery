@@ -11,7 +11,6 @@
     "joule_protocol_pdf": {
       "doi": "10.1016/j.joule.2026.102343",
       "relative_path": "data/LG_MJ1/1-s2.0-S2542435126000279-mmc3.pdf",
-      "sha256": "920b86c8bbac7e2ec2945a2ca007f9c4836619e557877d7df687c6f562bf1bcd",
       "locations": [
         "Methods PDF page 12",
         "Table S1 PDF pages 44-46",
@@ -24,7 +23,6 @@
     },
     "li2025_supplement": {
       "url": "https://static-content.springer.com/esm/art%3A10.1038%2Fs41467-025-57968-3/MediaObjects/41467_2025_57968_MOESM1_ESM.pdf",
-      "sha256": "a9442673b913821ca06cd43ceea4e6ee95b7653021bdcf5311fd6666b0f777ab",
       "locations": [
         "Supplementary Table 6",
         "Supplementary Table 8",
@@ -34,7 +32,6 @@
     },
     "li2025_reference_scripts": {
       "url": "https://zenodo.org/records/14995785",
-      "sha256": "b97ec00f7e063ecfa8eb3b3f727a764381fb89fc95415a586cf4a87b04db20cc",
       "locations": [
         "Reproduce_Li2024/readme.md",
         "Get_Input_files.ipynb cells 2 and 14",
@@ -600,7 +597,6 @@
   },
   "zenodo_script_review": {
     "record_url": "https://zenodo.org/records/14995785",
-    "scripts_archive_sha256_from_prior_audit": "b97ec00f7e063ecfa8eb3b3f727a764381fb89fc95415a586cf4a87b04db20cc",
     "official_preview_files": [
       "Reproduce_Li2024/Fun_NC.py",
       "Reproduce_Li2024/Get_Input_files.ipynb",
@@ -627,7 +623,6 @@
     ]
   },
   "li2025_dryout_source_equation_audit": {
-    "source_zip_sha256": "b97ec00f7e063ecfa8eb3b3f727a764381fb89fc95415a586cf4a87b04db20cc",
     "source_member": "Reproduce_Li2024/Fun_NC.py::Cal_new_con_Update",
     "source_lines": "277-455 in published script archive",
     "verified_equations": {

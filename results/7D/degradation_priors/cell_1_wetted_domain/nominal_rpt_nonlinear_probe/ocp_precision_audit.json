@@ -6,7 +6,6 @@
     "method": "delegated read-only analytic derivatives and pure-arithmetic dense grid/secant cross-check,not PyBaMM evaluate or solve",
     "grid_points_per_interval": 200001,
     "source_path": "configs/cell_specs/lg_mj1_spec.py",
-    "source_sha256": "4050711abdc0eb02070724551bfe65c72e0468b01c6e60bd84386a21ece49e4e",
     "negative_function": "anode_ocp_mj1",
     "negative_sto_range_approx": [
       0.31911,
@@ -39,9 +38,7 @@
       "mpmath": "1.3.0"
     },
     "source_path": "configs/cell_specs/lg_mj1_spec.py",
-    "source_sha256": "4050711abdc0eb02070724551bfe65c72e0468b01c6e60bd84386a21ece49e4e",
     "reference_saved_row_equations_path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_equation_audit/equations.json",
-    "reference_saved_row_equations_sha256": "577380ac94b6676920b81fc3d6dff8d3feaf3e307d4ab24d9dc564be400d820d",
     "reference_job": "39153",
     "mpmath_decimal_digits": 100,
     "coefficient_and_input_conversion": "Python float constants and sto converted to mpmath at their exact binary values;no decimal coefficient substitution.",

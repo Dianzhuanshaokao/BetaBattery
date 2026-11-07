@@ -1,6 +1,5 @@
 {
   "acceptance_rate": 0.1027,
-  "authorization": "goal 2026-11-06: complete the 7D identification and posterior simulation comparison closed loop; local CPU GP/MCMC identification on frozen split-A candidates and the frozen cell-1 source summary; no new DFN in this step",
   "gp_validation": {
     "mean_rmse_over_baseline": 0.440572316397767,
     "per_feature": {
@@ -218,10 +217,8 @@
       0.5786137491993583
     ]
   },
-  "posterior_execution_authorized": true,
   "purpose": "joule_mj1_7d_gp_identification",
   "scientific_acceptance": false,
   "source_matched": false,
-  "summary_operator_sha256": "45b1aea6a5174a68700b1a688f37871b60472118760f4e5333c167a315bff1bd",
   "verdict_emitted": false
 }

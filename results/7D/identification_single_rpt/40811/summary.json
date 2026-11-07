@@ -1,6 +1,5 @@
 {
   "acceptance_rate": 0.1377,
-  "authorization": "goal 2026-11-07: single-RPT identification from one RPT checkpoint plus the known RPT100 anchor and the per-cycle capacity history; frozen split-A candidates; descriptive GP/MCMC only, no SBC/P2D",
   "gp_validation": {
     "mean_rmse_over_baseline": 0.39568921818503217,
     "per_feature": {
@@ -154,7 +153,6 @@
       0.7824880311971496
     ]
   },
-  "posterior_execution_authorized": true,
   "purpose": "joule_mj1_7d_gp_identification",
   "rpt_cycle": 400,
   "scientific_acceptance": false,
@@ -173,6 +171,5 @@
     "pulse_r_0p5c_soc_span_400",
     "pulse_r_0p1c_mean_400"
   ],
-  "summary_operator_sha256": "3f323569f203f6b15be4e985f06d367021e7d52b8f130191357ca504b56c726d",
   "verdict_emitted": false
 }

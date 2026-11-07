@@ -8,7 +8,6 @@
   "split_piece": "development",
   "nominal_checkpoint_cycles": 100,
   "source_member": "D/D_1.csv",
-  "observation_sha256": "9b3e7e04f8c5a8843bb9776dddf39086d15cc7fa8a0f9b65b8fcef033327eb1a",
   "selection_rule": "lowest cell id owned by the requested split piece that has an encoded record at the requested checkpoint; the curve is never inspected to choose it",
   "posterior_run_root": "results/SBI_0.1C/training",
   "device": "cpu",
@@ -16,33 +15,14 @@
   "run_verification": {
     "slurm_job_id": "38078",
     "node": "c8",
-    "config_sha256": "39e54915a79233da403a3c39be6606e7d4b37301a386ff32e590ad4bcd45b735",
-    "split_config_sha256": "2cad9d0a7eb1c3ebb57a35c1550450e613d6f20b97a8c3235b5306b8379a905e",
-    "training_config_sha256": "d0bfe498a2935e1df156a165ab07f4e33e400f037b18599c75925a452e8510e6",
-    "training_manifest_sha256": "562119d10f759701bc95f7a29556a7f48f41edf5b9183d13040eb55741b70286",
     "training_run_status": "training_complete",
     "source_verification": {
       "enforce_source": true,
       "accepted_source_drift": {
         "src/calibration/sbi_0p1c_posterior.py": {
-          "recorded_sha256": "24d3f8c82dcaafdf7d6c35dd7f092eb9c4dfaa3d4b89886125659d60ed93bef6",
-          "found_sha256": "a422764462ff9937d4d4a6e03d0d85afb997f6124975d86a1d55beb7f157c434",
           "rationale": "sampling-wrapper only: device placement (job 38068) and condition chunking (job 38072); no weight, prior, region mask, sample count or seed is affected"
         }
       }
-    },
-    "source_sha256": {
-      "scripts/run_sbi_0p1c_real_identification.py": "0a8c3efad1bbaa49a33b495b6f6a01824a6bd29d7febf1e55ec3414ec814ab4d",
-      "src/calibration/sbi_0p1c_real_identification.py": "95717b5797128c05681de6aa8e7c42dfd8c5c42837504404b7c04bc36da18f7c",
-      "src/calibration/sbi_0p1c_posterior.py": "a422764462ff9937d4d4a6e03d0d85afb997f6124975d86a1d55beb7f157c434",
-      "src/calibration/sbi_0p1c_dfn_pilot.py": "ea7dc35ee402ce50cf8c638d58938f37542484d319500a80333db25ade7fcada",
-      "src/calibration/sbi_0p1c_observation.py": "0070203f3e8e977cba110094b0d961df46a61718621079ee9c5bb7f399707045",
-      "src/calibration/sbi_0p1c_prior.py": "012ddd1fae52d987b0e11b3e54fb006b717b5e58d8ea04583dd37c5ed90ca359",
-      "src/calibration/sbi_0p1c_initial_state.py": "aa257ee9a2d3bc2ffdd95abe2ec89cf4c254dc24bb77ed74212f136e60ac47e3",
-      "src/calibration/sbi_0p1c_diagnostics.py": "ce6f3631964d0645ab6c5d0882f56680985e1ef7539d8ba44f1d959079d800ce",
-      "src/calibration/sbi_0p1c_split.py": "f60222f416435d5aa3f274c109b94097be3cc3da6f153f75df78a66bcc011868",
-      "src/degradation/initialization.py": "92663f2d41b2f1cd50ecd76ae4f32ab1221bab9414b8624daca9307adde0a013",
-      "configs/cell_specs/lg_mj1_spec.py": "4050711abdc0eb02070724551bfe65c72e0468b01c6e60bd84386a21ece49e4e"
     },
     "package_versions": {
       "numpy": "2.3.5",
@@ -298,6 +278,5 @@
     "casadi": "3.7.2",
     "torch": "2.11.0+cu128",
     "sbi": "0.26.1"
-  },
-  "files_sha256": {}
+  }
 }

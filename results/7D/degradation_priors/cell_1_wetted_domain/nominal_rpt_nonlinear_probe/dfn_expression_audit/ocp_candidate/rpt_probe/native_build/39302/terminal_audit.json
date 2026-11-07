@@ -2,13 +2,6 @@
   "kind": "native_error_test_localized_export_build_terminal_audit",
   "slurm_job_id": "39302",
   "execution_commit": "9c04f63445fb5216419504053dbb9c5d24a02cb0",
-  "execution_input_sha256": {
-    "configs/joule_mj1_7d_native_error_test.json": "1c52f4476fd0762f306cd47bc76de541ccff7c367a463876d64cbef6d70a9abf",
-    "scripts/joule_mj1_native_error_test_build.py": "e7b42fdfbe8c6e2fd30bd4b51656d9799dc73108174d67cbbfa3173f9899645d",
-    "slurm/joule_mj1_native_error_test_build.sbatch": "8fd67bb8bd7af1431087b4a667e3782a47433ac9ce49fd7d7ea69d15822c99c1",
-    "src/degradation/joule_mj1_idas_error_test.patch": "6229d5c68d77cd95c296be98e758415d1e88449830d35db35e81241448fbf89a",
-    "src/degradation/joule_mj1_idas_error_test_sources.sha256": "3730e53ad3229258d5206bdacbbfff8034b46c8ae4a69b8060d13ca5d2c326ac"
-  },
   "execution_git_blobs_matched": true,
   "slurm": {
     "state": "COMPLETED",
@@ -107,8 +100,7 @@
     "old39289_GOT_binding_observed": false
   },
   "extension": {
-    "path": "python/pybammsolvers/idaklu.cpython-311-x86_64-linux-gnu.so",
-    "sha256": "13b41e18c8b45b79e48ab67cf791a3392d69cc39f780b28d1baa7e63116d4e93"
+    "path": "python/pybammsolvers/idaklu.cpython-311-x86_64-linux-gnu.so"
   },
   "qualifications": {
     "native_extension_import_verified": true,
@@ -121,89 +113,68 @@
   "interpretation": "The targeted export candidate passes static acceptance and import;this supports the export-interposition explanation for the old import crash,but the old process GOT binding was not observed. It does not diagnose REST1 or validate observer vectors or DFN.",
   "logs": {
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/build_manifest.json": {
-      "bytes": 52259,
-      "sha256": "9bbdc1f22afddf2d7ac853f815ced23a715bdfbbac57e6188cec2f499db7d7fb"
+      "bytes": 52259
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/export_audit.json": {
-      "bytes": 18341,
-      "sha256": "1c61cf1169e3f1d850dd52f119803cc6120041e334b86f45878a52c9a00db6bc"
+      "bytes": 18341
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/import_check.json": {
-      "bytes": 2561,
-      "sha256": "df62a12c2a4765d9d2c529a3b75969c042bf6baf83d26c4738085362daea7076"
+      "bytes": 2561
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/native_exports.map": {
-      "bytes": 808,
-      "sha256": "5392500853e02ca8452bf6fcc1e0dc6dd2e7f1bb246fed9af3f0ed303d609445"
+      "bytes": 808
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/loader_binding_excerpt.log": {
-      "bytes": 358,
-      "sha256": "ea47b347a4379dcf1e7500f0b97d7f570ea0b6426a4f72d9cb8913915686a436"
+      "bytes": 358
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/logs/candidate-dynsym.log": {
-      "bytes": 39330,
-      "sha256": "944dd4cd547ce7034f2a6a79caa33ecebaceee82c34255f8e0d2d7f262b4a376"
+      "bytes": 39330
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/logs/candidate-import-loader.log": {
-      "bytes": 14432653,
-      "sha256": "d818d3b558d7dd509d56f9e1f0750cf627a8d77f6eac48506ad3b3a12e98dc07"
+      "bytes": 14432653
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/logs/observer-patch.log": {
-      "bytes": 0,
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      "bytes": 0
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/logs/pybammsolvers-build.log": {
-      "bytes": 8349,
-      "sha256": "c67a0313e0884e83acd5df4e17141b9727f765d98b6bdac702299e2b0f90cb47"
+      "bytes": 8349
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/logs/pybammsolvers-configure.log": {
-      "bytes": 6004,
-      "sha256": "af7e572c2891260ede30e144755393165d69e8ae0adf98a2532a45c88f52b1e3"
+      "bytes": 6004
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/logs/reference-dynsym.log": {
-      "bytes": 40772,
-      "sha256": "aea7d27f61ee49a3912fa5df4a735fd14fd6e015ac30cf31653d8f10c3e86eef"
+      "bytes": 40772
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/logs/suitesparse-build.log": {
-      "bytes": 7739,
-      "sha256": "e720ec223a3da4c570dbea772fb288e7c297c4dadde288f42d2f28bdc480a856"
+      "bytes": 7739
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/logs/suitesparse-configure.log": {
-      "bytes": 13859,
-      "sha256": "7bfd158ed9c0165a763b5835373de1c66e73d722c3e8d2260467324a41c33a40"
+      "bytes": 13859
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/logs/suitesparse-install.log": {
-      "bytes": 13468,
-      "sha256": "01afca10edbac876ca75f942cb77cc02a31a3fab73658a14c535183948a250df"
+      "bytes": 13468
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/logs/sundials-build.log": {
-      "bytes": 63082,
-      "sha256": "a4fdedd2054e51286e3909a75159a1fb1e568917e0fb40c48de7b49e59ff3335"
+      "bytes": 63082
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/logs/sundials-configure.log": {
-      "bytes": 5991,
-      "sha256": "e86e2dcbc5f567f7631be8baf0775b5b7f25ea7a6f7cf017d2337fc5bf7ca5e1"
+      "bytes": 5991
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/logs/sundials-install.log": {
-      "bytes": 38449,
-      "sha256": "a0077d12fb97db2b46d08c54ce9b24dbe372c6c3e7ccc902826e2ae1226e1d5a"
+      "bytes": 38449
     },
     "slurm_logs/mj1_native_export-39302.out": {
-      "bytes": 0,
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      "bytes": 0
     },
     "slurm_logs/mj1_native_export-39302.err": {
-      "bytes": 0,
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      "bytes": 0
     }
   },
   "retention": "Keep full source/build/private libraries,14MB raw loader log and historical runs locally;track only selected small manifests/audits/excerpt/map. Original pp and39289 remain.",
   "closed_cli_refused_without_output": true,
   "retained_output_size_reported": "415M (du -sh)",
   "original_artifact_preservation": {
-    "39289_extension_sha256": "5e2f0c47d87bed0d33759dcdd5444c89d9d86524c8c787d91e64db4474b62fea",
     "39289_matches_previous_record": true,
-    "current_pp_extension_sha256": "ad0c47adf608fa764864ecdf90ae0f50e08548e6a297735dc2c5faabc643be2",
     "pp_pre_run_digest_available": false,
     "pp_not_installed_or_modified_by_build": "manifest installed_into_pp=false;all output under isolated39302;not a before/after digest comparison"
   },

@@ -2,7 +2,6 @@
   "kind": "metal_volume_candidate_revalidation_terminal_audit",
   "slurm_job_id": "39393",
   "execution_commit": "fb9d3e9f8bf666bef7f5ba63ed2fc7f10b38a5d9",
-  "approved_config_sha256": "92d3f834d649e92c3686ca4af90bb3c35cce531ae8cc34d887e46bd744c51166",
   "slurm": {
     "state": "COMPLETED",
     "exit_code": "0:0",
@@ -45,7 +44,6 @@
   },
   "continuation_state": {
     "path": "rpt100_batch_1_state.pkl",
-    "sha256": "f246b41f899a9f12cc45f6c6c4dbfab67a04df45d70dbcace8ac703a4432fad4",
     "bytes": 8890870,
     "serialization": "cloudpickle_trusted_local_pybamm_last_state",
     "round_trip_verified": true,
@@ -79,15 +77,6 @@
     "production_solver_switched": false,
     "full_domain_equivalence_claimed": false,
     "exact_initial_spatial_state_mapping_claimed": false
-  },
-  "artifacts_sha256": {
-    "README.md": "ac21098a174f4347d4aae33e856b0bff9a109e3417343f09ab56a178eadf92b5",
-    "execution_claim.json": "af063bd18d3acbff79721c9ac0785887c79ba83d63a72b656bb6524cc82e5e05",
-    "summary.json": "08ff5811cb9e17f19d12a3bd70abc94d463d22238ee9389a100f59226a7ca3d5",
-    "source_manifest.json": "4e789cd7e775ecba0f8f7fcea575de8bc41738f9f63ca303e24a758b618294c1",
-    "checkpoint_read_audit.json": "8e4fa2f04c3b0b7f0b61a07620757cdfccb390a8040af3df8153c3e84da3f261",
-    "trajectories.npz": "f6622ae563f77e44c94c7f490910d31fd8a1d9d3a703c92d4e4a2889a50c8653",
-    "rpt100_batch_1_state.pkl": "f246b41f899a9f12cc45f6c6c4dbfab67a04df45d70dbcace8ac703a4432fad4"
   },
   "retention": {
     "git_selected": [

@@ -2,7 +2,6 @@
   "kind": "corrected_trial_C_only_build_terminal_audit",
   "slurm_job_id": "39449",
   "execution_commit": "065825d5e264495b5730b6e7e27e8f07695d2447",
-  "approved_config_sha256": "a04e7c2a48daef7f55e58199cdb9a699fc6cfe7f589d77764b2288385b49aaab",
   "slurm": {
     "state": "COMPLETED",
     "exit_code": "0:0",
@@ -55,12 +54,10 @@
   },
   "build_manifest": {
     "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39449/build_manifest.json",
-    "sha256": "dcfa8d7a81be2abc6146f83ebef9a9461673be580c6c69b6f92f471bbbf99f77",
     "status": "built_static_exports_matched"
   },
   "static_public_export_audit": {
     "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39449/logs/static_public_export_audit.json",
-    "sha256": "f29b10b4039c2fdb95606976d3be7406d517555dd61948f487cda5f70ba21217",
     "accepted": true,
     "reference_count": 525,
     "candidate_count": 525,
@@ -69,26 +66,13 @@
   },
   "published_library": {
     "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39449/prefix/lib/libsundials_idas.so.6.3.0",
-    "sha256": "ead7ea33e5b7e4674f0daf35eb18c4492296555f4f88d4c85e8bcd938c3cfe15",
     "bytes": 375128
   },
   "source_sha_verified": {
-    "src/idas/idas.c": {
-      "base_sha256": "57b5feee21c76ce87301660354f8b62220e5c541521e76507d923da5e8210230",
-      "patched_sha256": "67d4b4ab7053e016ce61653b2e81e90a77d852efb4cfea74a06b6ff72309bedd"
-    },
-    "src/idas/idas_impl.h": {
-      "base_sha256": "6f8ab1ef48196d7004cef411c334f634fbe74982d701127f818166e948d777ed",
-      "patched_sha256": "fd94ed7804b9f5d0d54d6bf2e486074e79af9ce341f35cdb7787c1d405e8bcae"
-    },
-    "src/idas/idas_io.c": {
-      "base_sha256": "5683b44ce039ea353abc4c3c5058c3e8ef36fba29fd48af74ec0816f8223456c",
-      "patched_sha256": "c339f0f3ea098ebb94d4371b7500200924ef78ffd046b6b83cdf564526d12a5f"
-    },
-    "src/idas/idas_nls.c": {
-      "base_sha256": "3b6447807c5b94c1c921fc011cf7bb52e0af8f8c68b6b96c80c966f694e7de91",
-      "patched_sha256": "74e403f605de59e28f7a142eb5f17cd89754a5d2c3fe757af8efa3c86288f68e"
-    }
+    "src/idas/idas.c": {},
+    "src/idas/idas_impl.h": {},
+    "src/idas/idas_io.c": {},
+    "src/idas/idas_nls.c": {}
   },
   "qualification": {
     "cpp_builds": 0,
@@ -131,14 +115,5 @@
       "prefix": 375160,
       "logs": 302174
     }
-  },
-  "artifacts_sha256": {
-    "README.md": "1173b6240665687cdc2116be5aecd61534e81235d64db5bddab103b92e3e436e",
-    "build_manifest.json": "dcfa8d7a81be2abc6146f83ebef9a9461673be580c6c69b6f92f471bbbf99f77",
-    "logs/static_public_export_audit.json": "f29b10b4039c2fdb95606976d3be7406d517555dd61948f487cda5f70ba21217"
-  },
-  "local_logs_sha256": {
-    "logs/sundials-configure.log": "6e096cce9b370669425a3e7a51c20c2d2aec5b2ccdbc5816e2a490cfa57c6837",
-    "logs/sundials-idas-build.log": "7e2fe4090cf55516996d8cd86d0e8df89729ba7600d37d9911826e5ef1717c3f"
   }
 }

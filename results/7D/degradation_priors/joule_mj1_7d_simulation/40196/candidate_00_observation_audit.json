@@ -4,11 +4,6 @@
   "candidate_id": 0,
   "candidate_role": "feasibility_seed",
   "iid_prior_draw": false,
-  "candidate_summary_sha256": "a8775029984fa45f7731b410eb6de4fa41d5e348bb76bed9b8d0a92826ae28a4",
-  "candidate_terminal_sha256": "d1b4602c769315fa3e000bd6018741f533d79abe1eb84a874a812d8fae891961",
-  "source_manifest_sha256": "5695fb2602b122b95e79c8ef9d034b5b0e6004a09288c4676775fb0468488e06",
-  "observation_operator_sha256": "672cc5fa8b8267c437e078be688a79132d0dc99e9955c3a626c5841b5753cf7a",
-  "observation_contract_sha256": "ba6c5e88c406f679454014f88b4b1c33bc9191c7376a2ef255c94762a8036e3d",
   "candidate_completed": true,
   "accepted_M_cycles": 400,
   "accepted_RPT_batches": 172,
@@ -56,7 +51,6 @@
   },
   "output_npz": {
     "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_00_observation.npz",
-    "sha256": "a984170919e93082a0e3dd20a55fb0d6c7ce0f4c054baa4e3729cd4a81bcb4b0",
     "bytes": 16810,
     "roundtrip_all_arrays_equal": true,
     "array_count": 11
@@ -78,7 +72,6 @@
   "raw_and_difference_are_mutually_exclusive": true,
   "reference_capacity_comparison": {
     "reference_report_path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40165/observation_comparison.json",
-    "reference_report_sha256": "8bbf8772babbbead711a0f8d6c33f2970a7cfc866fb15293c5fc9012dd5f3655",
     "rows": [
       {
         "rpt_cycle": 100,

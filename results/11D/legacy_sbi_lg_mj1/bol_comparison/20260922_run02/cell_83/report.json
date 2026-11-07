@@ -1,7 +1,6 @@
 {
   "cell_id": 83,
   "kind": "sbi_raw_flow_center",
-  "center_sha256": "48e7be9ee6b1419049275f897d560700773db01122b05a8591581bc3e5517d8c",
   "center_model_coordinates": [
     -14.032857894897461,
     -14.057195663452148,
@@ -17,7 +16,6 @@
   ],
   "input_binding": {
     "cell_id": 83,
-    "source_sha256": "f5152dedf165b2e13532cf22f438998e878c9b41c08dce3ca3e31ab354111888",
     "input_status": "prepared_from_canonical_measurements",
     "inference": {
       "measurement_id": 11,
@@ -65,7 +63,6 @@
     ],
     "posterior_predictive_status": "not_performed"
   },
-  "model_sha256": "ded99f1454d14cca03414cf840b4e198915d74aa7d490a6b3b9dfa1522b68c54",
   "pybamm_version": "26.4.3",
   "solver": "Casadi safe",
   "rtol": 0.001,
@@ -160,11 +157,6 @@
   ],
   "started_utc": "2026-09-22T08:23:57.379297+00:00",
   "slurm_job": "36965",
-  "source_sha256": {
-    "scripts/compare_mj1_bol.py": "81c33fb2a33eba987b4f6695aef53749bdda733b0ddcd44d62f92355c608230c",
-    "src/degradation/initialization.py": "35cfbe923b6919b50735a3070c5e0e22699c7d5a3137b21abc8504da20f0ae5b",
-    "configs/cell_specs/lg_mj1_spec.py": "4050711abdc0eb02070724551bfe65c72e0468b01c6e60bd84386a21ece49e4e"
-  },
   "bol": {
     "status": "completed",
     "effective_capacity_ah": 3.0755477524227928,

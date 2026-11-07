@@ -3,7 +3,6 @@
   "cell_id": 1,
   "requested_cycle": 102,
   "from_run": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_pilot/solver_precision",
-  "config_sha256": "e381ca660f3d20b9db5a1371ddea62b52811ac9d5a5d953c8ed739525dacd76e",
   "parameter_truth_available": false,
   "verdict_emitted": false,
   "external_dryout_update_applied": false,
@@ -35,15 +34,11 @@
   },
   "projected_source_state": {
     "path": "projected_m101_state.pkl",
-    "sha256": "a3787cd768d71ecb3b7e357245d4a2c5a132847060ef77e940c6661c8c07f1d6",
     "bytes": 65711083,
     "serialization": "cloudpickle_trusted_local_pybamm_solution"
   },
   "input": {
     "draw_index": 942,
-    "posterior_sha256": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
-    "source_summary_sha256": "adec87bce643beab0371950e99d2a971f65751a3fa0f16007ea9117d1bb3d835",
-    "source_state_sha256": "b45efb6f72998875411c4b77507364abaaf50f80af10ad1c11948e18c681b24f",
     "seven_d_log10": [
       -18.008423,
       -4.282255,

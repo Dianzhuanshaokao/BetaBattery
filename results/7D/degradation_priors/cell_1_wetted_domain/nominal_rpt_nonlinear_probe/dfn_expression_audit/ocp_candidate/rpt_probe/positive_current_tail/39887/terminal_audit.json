@@ -10,9 +10,7 @@
   "max_rss": null,
   "accounting_note": "sacct TotalCPU00:00:00/emptyMaxRSS do not establish zero actual CPU or memory.",
   "execution_commit": "2ff7df8",
-  "execution_config_sha256": "20d2feb3bcc60360571cb939064ad85b51c277e1d54368c3e11de7bda53e0e6c",
   "execution_git_blob_sources_verified": 15,
-  "report_sha256": "2ee9cc9b5331e95b49e11862212c4a301915c84adc02ef95f5b78a05959fe01a",
   "source_graph_job": "39885",
   "resources": {
     "partition": "CPUcompute",

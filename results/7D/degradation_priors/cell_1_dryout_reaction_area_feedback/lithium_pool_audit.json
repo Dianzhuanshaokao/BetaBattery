@@ -3,12 +3,6 @@
   "parameter_truth_available": false,
   "verdict_emitted": false,
   "absolute_pre_anchor_inactive_lam_known": false,
-  "source_sha256": {
-    "results/degradation_priors/cell_1_pilot/plating_scale_0p00001/summary.json": "0007915ca6cb5b40855b3237f1e09884a0833e688c148ec1ca753873cc539da2",
-    "results/degradation_priors/cell_1_dryout_reaction_area_feedback/summary.json": "890ab351523b9d6499397bac749259a05a78830ee5af2d6b7561338f6402ffe8",
-    "results/degradation_priors/cell_1_dryout_reaction_area_feedback/m102/summary.json": "82b4ae59b1eb20506a4e3276e3d1f88ecb4f1a005a5ac9861101e40493a22639",
-    "src/degradation/joule_mj1_lithium_balance.py": "1878161a506a9440c1d6b16eb5f6fab88b48f122ccce9e4653ab31904aa8e747"
-  },
   "batches": {
     "rpt100": {
       "particle_lithium_change_mol": -6.167849058072439e-05,

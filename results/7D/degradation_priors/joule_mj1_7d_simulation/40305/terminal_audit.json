@@ -2,7 +2,6 @@
   "purpose": "candidate5_rpt100_batch9_corrected_diagnostic_closeout",
   "job_id": "40305",
   "execution_commit": "1d95425",
-  "execution_config_sha256": "ee175b6529df48ba7211e981a68286f20248bf3acca940abebb8e4c03b13f952",
   "scheduler": {
     "state": "COMPLETED",
     "exit_code": "0:0",
@@ -78,27 +77,21 @@
   },
   "artifacts": {
     "summary.json": {
-      "sha256": "ef60f541d302f599aa5986c155b4ecc58da4db5ca1adabb4a398eed9e7af2a41",
       "bytes": 45329
     },
     "terminal.json": {
-      "sha256": "1a269bfb9bd6a5c51310c79dd020b23272a950f4b13b203eee5e887fc643f5fd",
       "bytes": 197
     },
     "source_manifest.json": {
-      "sha256": "edffc433494c2a92df9832cbd573bd1b31411759e9f6adf57c05a59e6a9d79b6",
       "bytes": 22719
     },
     "rpt100_batch_09.json": {
-      "sha256": "e90442a4b65d7c11d8f66d2af68b2fc32442b37d61c95017c0d31d6c99ffe281",
       "bytes": 34918
     },
     "rpt100_batch_09_trajectory.npz": {
-      "sha256": "05a2ebd2bd9518fbcf04ac5859d05b28016bfdd43a29856a1d5ecbf70828c12b",
       "bytes": 26249
     },
     "rpt100_batch_09_state.pkl": {
-      "sha256": "4f625281c6b0f582598d481d32c9b0838bc7390d48eb69b8a91513b55864730d",
       "bytes": 9613946
     }
   },

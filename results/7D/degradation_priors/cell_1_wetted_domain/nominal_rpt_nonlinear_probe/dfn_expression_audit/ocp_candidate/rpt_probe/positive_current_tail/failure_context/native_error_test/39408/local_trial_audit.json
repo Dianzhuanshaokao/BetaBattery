@@ -1,6 +1,5 @@
 {
   "kind": "private_local_rejected_trial_scalar_audit",
-  "source_context_sha256": "f70e1defb6f5af5fd0e2429f7dddb8f0f5bea0928eddbaf7d026b629b89d4b29",
   "native_terminal_flag": 0,
   "outer_solution_flag": -3,
   "flags_match": false,

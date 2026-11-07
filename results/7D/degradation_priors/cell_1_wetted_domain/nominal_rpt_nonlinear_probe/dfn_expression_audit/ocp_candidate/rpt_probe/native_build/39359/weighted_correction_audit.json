@@ -1,6 +1,5 @@
 {
   "kind": "saved_rate_rejection_arithmetic_audit",
-  "source_record_sha256": "3a072c35e722ad6416e416ecaa55564e2b7f59a27c844979187108bba6011cfe",
   "new_model_or_residual_evaluations": 0,
   "new_solver_calls": 0,
   "state_count": 185,

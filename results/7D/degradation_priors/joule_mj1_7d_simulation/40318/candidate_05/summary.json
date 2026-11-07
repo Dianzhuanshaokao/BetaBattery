@@ -19,7 +19,6 @@
     "rpt_cycle": 100,
     "draw_index": 942,
     "base_pilot_config": "configs/joule_mj1_7d_plating_scale_0p00001.json",
-    "base_pilot_config_sha256": "d279b45344067768b90e3e9798b4539a8712963039da146125a6c891e8a1f396",
     "conditioned_prefix_not_simulated": true,
     "eleven_d_uncertainty_propagated": false,
     "hidden_state_uncertainty_propagated": false,
@@ -42,10 +41,7 @@
           "theta_n_init",
           "theta_p_init"
         ],
-        "source_member": "D/D_1.csv",
-        "posterior_sha256": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
-        "observation_sha256": "9b3e7e04f8c5a8843bb9776dddf39086d15cc7fa8a0f9b65b8fcef033327eb1a",
-        "training_manifest_sha256": "562119d10f759701bc95f7a29556a7f48f41edf5b9183d13040eb55741b70286"
+        "source_member": "D/D_1.csv"
       },
       "mechanistic_state": {
         "initial_inner_sei_thickness_m": 2.4335302879275017e-09,
@@ -114,7 +110,6 @@
       "plating_state_scale_mol_m3": 1e-05,
       "reference_source": {
         "relative_path": "raw/relaxation data/F/RAW CSV/F_1.csv",
-        "sha256": "aa4dfd2039ad89921fdd0346f2fe9c502a9daef38bafcbd39bfd2d8ff8bf6bfb",
         "row_zero_based": 0,
         "columns_zero_based_by_mode": {
           "0.1C": [
@@ -207,9 +202,6 @@
       0.19516582787036896
     ],
     "source_member": "D/D_1.csv",
-    "posterior_sha256": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
-    "observation_sha256": "9b3e7e04f8c5a8843bb9776dddf39086d15cc7fa8a0f9b65b8fcef033327eb1a",
-    "training_manifest_sha256": "562119d10f759701bc95f7a29556a7f48f41edf5b9183d13040eb55741b70286",
     "seven_d_role": "explicit_prior_draw",
     "seven_d_log10_values": [
       -18.660816365238162,
@@ -16900,6 +16892,5 @@
   "parameter_truth_available": false,
   "verdict_emitted": false,
   "likelihood_defined": false,
-  "dataset_ready_for_training": false,
-  "contract_sha256": "6af13d88734915d7aae4ce46524e836c816196801940fa64d2f8a01adb986c01"
+  "dataset_ready_for_training": false
 }

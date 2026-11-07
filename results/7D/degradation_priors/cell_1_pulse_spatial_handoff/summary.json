@@ -36,11 +36,6 @@
     }
   },
   "input": {
-    "config_sha256": "95e33453a00026c6cafe3b0539c6a00775eea0ba37662631ea16493459f5bd56",
-    "base_config_sha256": "d279b45344067768b90e3e9798b4539a8712963039da146125a6c891e8a1f396",
-    "source_rpt100_summary_sha256": "0007915ca6cb5b40855b3237f1e09884a0833e688c148ec1ca753873cc539da2",
-    "source_rpt100_state_sha256": "5c212173fa1f4388c295d7eb02e705399409fecbe0a254e3b9abc539d06566c2",
-    "accepted_dryout_summary_sha256": "890ab351523b9d6499397bac749259a05a78830ee5af2d6b7561338f6402ffe8",
     "model_rpt100_capacity_ah": 3.1847239141292945,
     "fixed_wetting_fraction": 0.9993969301313719,
     "fixed_mode_attempts": 2,

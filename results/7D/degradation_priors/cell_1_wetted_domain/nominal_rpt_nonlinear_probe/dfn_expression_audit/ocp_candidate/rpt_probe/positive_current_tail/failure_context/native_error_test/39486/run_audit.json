@@ -6,9 +6,6 @@
     "source_summary": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39394/summary.json",
     "source_manifest": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39394/source_manifest.json",
     "source_state": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39394/rpt100_batch_10_state.pkl",
-    "source_summary_sha256": "05fc094f94155c8f23d337dc789b8630d0769430ab40029335ecedb366f363ae",
-    "source_manifest_sha256": "baeebf6b57b7aad737e205a3f2a53b71eb46679b110385630ef0cbe77fd2e982",
-    "source_state_sha256": "cad82fce15a3a8d1e0bbedc995c4d13256775f730c7acb7dcbe6223284b39002",
     "source_git_head": "a5e9c2cba53ee2a74a3db5d6d879764630d53deb",
     "source_slurm_job_id": "39394",
     "source_summary_status": "stopped_at_rpt_failure",
@@ -223,8 +220,5 @@
   "parameter_truth_available": false,
   "verdict_emitted": false,
   "full_rpt_protocol_complete": false,
-  "next_m_cycle": null,
-  "raw_summary_sha256": "a78a16d3a76c3c5ea84e6decbf7b1da1dcacb7fdf67e57675568fa4e2ef3e335",
-  "raw_trial_sha256": "93c0fadbe1d6e6db18c90294c76f3df94073692a991502edab8aea17fbb05e69",
-  "context_sha256": "82b3c1553f0eaf59cb5f7201639b67065e15e5e756978370a0139b0601057dab"
+  "next_m_cycle": null
 }

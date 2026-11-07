@@ -22,7 +22,6 @@
     "input_source_manifest_path": "results/degradation_priors/cell_1_wetted_domain/bounded_trajectory/source_manifest.json",
     "input_manifest_SHA_matches_summary": true,
     "own_run_manifest_path": "results/degradation_priors/cell_1_wetted_domain/cycle_diagnostic/source_manifest.json",
-    "own_run_manifest_sha256": "3a1384ac432e9068acb62f4a2861bb89929c2b7ec8748fb690c9f1804aef2622",
     "manifest_fields_role": "Summary source_manifest_sha256 identifies input38705 manifest,not own38708 provenance manifest;both distinct paths correctly match."
   },
   "actual_budget": {
@@ -32,8 +31,6 @@
     "m153_attempts": 0,
     "extra_rerun_or_replacement": 0
   },
-  "summary_sha256": "093d4bdc62f41bc08d82e8d03058a3632707f022e44fef37390126a663e3069e",
-  "trajectory_sha256": "53c084c2f3a4e70f171e72ddfc547ecf6877ac57a41a5f6aa2f8a959a0c04f6a",
   "saved_steps_checked": 12,
   "finite_shape_time_and_endpoint_checked_arrays": 60,
   "cases": [
@@ -49,7 +46,6 @@
       "solver_error_event": null,
       "state": {
         "path": "original_solver_m152_state.pkl",
-        "sha256": "4f3680d42d2065937676faec6c26e3405a8f082509b3a015e8f3be675d986486",
         "bytes": 8249955,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -73,7 +69,6 @@
       "solver_error_event": null,
       "state": {
         "path": "extended_backtracking_m152_state.pkl",
-        "sha256": "8bf6a59a2d86e1202e95f1a90cfb46378d0397c4c8cae8b1a92c79ee6cf9997f",
         "bytes": 8249955,
         "serialization": "cloudpickle_trusted_local_pybamm_last_state",
         "round_trip_verified": true,
@@ -124,9 +119,7 @@
   },
   "logs": {
     "stdout_bytes": 0,
-    "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "stderr_bytes": 1115,
-    "stderr_sha256": "93e041505e4a6e6bbf21e1aeb02c76ee5d72795d1a070bc7378bafc5702ae1c4",
     "stderr_lines": 19,
     "warnings_retained": true
   },
@@ -1739,7 +1732,6 @@
   },
   "post_run_contract": {
     "path": "configs/joule_mj1_7d_cycle_diagnostic.json",
-    "sha256": "334c0eed6e8bdd91b79b64c23db6ded1c217998d5eecac4eea0f7ccfaac25f63",
     "approval_closed": true,
     "executed_contract_at_source_commit": true
   },

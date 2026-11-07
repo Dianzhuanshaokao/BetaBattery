@@ -220,7 +220,6 @@
     {
       "batch_index": 0,
       "path": "rpt100_batch_0_state.pkl",
-      "sha256": "cdc1364e4e402ae0db7dd73087b2575595bf639e0e70dab9ef19e376badbc7a0",
       "bytes": 8303654,
       "serialization": "cloudpickle_trusted_local_pybamm_last_state",
       "round_trip_verified": true,
@@ -229,7 +228,6 @@
     {
       "batch_index": 1,
       "path": "rpt100_batch_1_state.pkl",
-      "sha256": "39648224e6a06bc51a0f305378b099e95182cc23df4b356ff5a1e4db428296b8",
       "bytes": 9325718,
       "serialization": "cloudpickle_trusted_local_pybamm_last_state",
       "round_trip_verified": true,
@@ -238,7 +236,6 @@
     {
       "batch_index": 2,
       "path": "rpt100_batch_2_state.pkl",
-      "sha256": "74f4e71ccc9747d90c52a76ac06086a96be9e0883742bdfd30e20a7da1e7f513",
       "bytes": 9071432,
       "serialization": "cloudpickle_trusted_local_pybamm_last_state",
       "round_trip_verified": true,
@@ -247,7 +244,6 @@
     {
       "batch_index": 3,
       "path": "rpt100_batch_3_state.pkl",
-      "sha256": "76de093d0004af5e782c37541215aa295f332087c4b217c03f91c64f2caed599",
       "bytes": 8936744,
       "serialization": "cloudpickle_trusted_local_pybamm_last_state",
       "round_trip_verified": true,
@@ -256,7 +252,6 @@
     {
       "batch_index": 4,
       "path": "rpt100_batch_4_state.pkl",
-      "sha256": "fcaf3e54ba75a333ed39af4bf94d265125437e152b1ef891127c164d04534484",
       "bytes": 9226616,
       "serialization": "cloudpickle_trusted_local_pybamm_last_state",
       "round_trip_verified": true,

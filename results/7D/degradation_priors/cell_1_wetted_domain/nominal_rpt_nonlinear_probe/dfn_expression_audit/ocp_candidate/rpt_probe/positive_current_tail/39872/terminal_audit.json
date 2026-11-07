@@ -2,7 +2,6 @@
   "kind": "rpt200_volume_context_terminal_audit",
   "job_id": "39872",
   "execution_commit": "9a8b63b",
-  "execution_config_sha256": "4b6245ea45417c279a8878637dc3538d64dce4dfbaac30b139e1ee00b2bac287",
   "slurm": {
     "state": "FAILED",
     "exit_code": "1:0",
@@ -29,14 +28,6 @@
   "termination_kind": "cycle_boundary_rejected",
   "method_delivered_read_only_fields": 32,
   "physical_boundary_accepted": false,
-  "sha256": {
-    "summary.json": "67c16b55eff76be928943976f89e99eef2ffb3b1cf303d0ad44d4b9ea239b47d",
-    "rpt200_batch_18.json": "63341edece78b5779ea538897deab6a6e4c8dfd4d48d5953d6bdca4f717f79c4",
-    "source_manifest.json": "81977fe24b7b54226cda4013832f578e2160ce7754ef83a5c786165c1a122a4d",
-    "execution_claim.json": "1e7cabacae75ad334426aaad00453321424d344a15845c40a785a60f99dd86e9",
-    "run_audit.json": "a92f4f3190c4780f1678d2d2a92a9fceaaf0610e7156627cd11ec3423478a8d5",
-    "volume_mapping_audit.json": "c52c684dcd948844ebc6c8ae21b0a36c8b64eb6413e66e3d91c411f84c3238fd"
-  },
   "retention": {
     "git_selected": [
       "README.md",

@@ -2,7 +2,6 @@
   "kind": "negative_current_trial_static_terminal_audit",
   "slurm_job_id": "39603",
   "execution_commit": "7a56d1ed9146e6858eb3cfa7e48128439a382470",
-  "approved_config_sha256": "c95a6e1b8f965e1cc61a5e81c578df51fba5b08298da95dbb98408031f35fa3e",
   "slurm": {
     "state": "FAILED",
     "exit_code": "1:0",
@@ -88,12 +87,6 @@
     "verdict_emitted": false,
     "full_RPT_or_M_released": false,
     "state_transformed": false
-  },
-  "artifacts_sha256": {
-    "README.md": "315ef76ef8c4fc221c8169a4a2ccc40e85be21b688f2eb93022f9b3ae303f790",
-    "summary.json": "4a94af54136597a4af30ac81cfb43bf61a159e8b57f1e1e95808d9e3433eb496",
-    "source_manifest.json": "062d0fc4b78018a242ca282dd7dca1c374bbb7c56626e501cecd74938751c66e",
-    "metadata_alias_audit.json": "70b213eca17a6821b37864dfaa26647ef912e4bf5d029fb19ce9b969db214ddf"
   },
   "retention": "Smallreports retained;emptySlurmstdout/stderr local;no model/pointdata fabricated;no oldruntime/source/caches removed.",
   "original_summary_and_source_manifest_modified": false,

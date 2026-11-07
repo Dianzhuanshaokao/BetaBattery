@@ -2,7 +2,6 @@
   "kind": "negative_current_trial_static_terminal_audit",
   "job_id": "39626",
   "execution_commit": "0270c4cd834e73b8fe717da0ab4b070fdb596136",
-  "execution_config_sha256": "ffeaf8dbf71d5539e48a8839c4d398f7b7b195aa192d293c144a68bfa416fed6",
   "slurm": {
     "state": "COMPLETED",
     "exit_code": "0:0",
@@ -18,10 +17,6 @@
   },
   "budget_closed": true,
   "unused_budget_reusable": false,
-  "authorization": {
-    "source": "Explicit user approval call_46212fac42fa40d5b0358f334c5926b8, 2026-10-28 Asia/Shanghai",
-    "scope": "One new independent CPUcompute/c10/4CPU/1h/no-requeue static audit, at most 4 allocated core-hours. Reconstruct the original batch11 four-step graph once from the same SHA-bound 39394 accepted batch10 ending boundary; evaluate only the 39486 REST2 corrected trial. Preserve 180/152/28 and exact full coordinate/equation-row matching, allow matching aliases and require index-union coverage without gaps. Evaluate only Symbol/CasADi algebraic g, 18 negative reaction/film variables, and a 5x180 AD Jacobian in original coordinates. Preserve parameters, prior, OCP, mesh, and state. Zero integration, IC/algebraic solves, IDASolve, private runtime activation, compilation, training, RHS, M, full DAE F or state perturbation. First exception stops; no state/time repair, tuning, retry or reuse of 39603/other historical budgets. Preserve old failure; descriptive only, no RPT/M/production release."
-  },
   "approved_scope_limits": {
     "reconstruction_attempts": 1,
     "selected_step_evaluations": 1,
@@ -68,11 +63,6 @@
     "state_projections": 0,
     "state_truncations": 0,
     "state_reorderings": 0
-  },
-  "sha256": {
-    "summary.json": "fdb0c6be8be7ce58062384536a8ce006e4707c622b8b4d9fcf8670432ecfc998",
-    "source_manifest.json": "5113b6c82304c8c088536b90dc06970d2d0257de0d6d67aa3be14dc2c79ac6aa",
-    "negative_current_trial_audit.json": "f143bf8a3584a78720b3857c1ef57bfcb10e675c32f9331a41c45548978736f4"
   },
   "static_evidence": {
     "coordinates_and_equation_rows_matched": true,

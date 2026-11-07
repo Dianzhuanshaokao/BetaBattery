@@ -9,7 +9,6 @@
   ],
   "submission_response": "40196",
   "execution_commit": "f36fe87af48d7aa8034a1c5e8ec335dbece04857",
-  "execution_config_sha256": "fe125a19680f0eaa58081e5a1179c00fab27d79fa8fd252329f566155a2eac69",
   "authorization_source": "call_1e8a1cc68fcc49a58d601f93c6eddd4c",
   "resource_scope": {
     "partition": "CPUcompute",
@@ -51,36 +50,6 @@
   },
   "first_observed_state": "RUNNING",
   "state_observation_delegated_to": "GPT-6-Luna-Max",
-  "source_code_sha256": {
-    "configs/cell_specs/lg_mj1_spec.py": "4050711abdc0eb02070724551bfe65c72e0468b01c6e60bd84386a21ece49e4e",
-    "scripts/joule_mj1_7d_rpt_diagnostic.py": "7d5b52f2e69a35ac1838e6ccc4a686e2f416db2ed58cce279185c04bba170942",
-    "scripts/joule_mj1_7d_rpt_pilot.py": "aefcb3d9d41b4d125e2e9d8b8c2263a92b59b4ad1355305b423b3a2cbd6b9ba6",
-    "scripts/joule_mj1_7d_simulate.py": "f3457441c7a0719d26234679bcefe0555a37c02816264ade198f7fdfb32477fa",
-    "slurm/joule_mj1_7d_simulate.sbatch": "e66d179049f337864d735e785911235ede31ccecd0b41c4452d6a9f301859613",
-    "src/calibration/joule_mj1_7d_simulator.py": "cd94a333dee78f0eba217811a1f91d85f8d6c46c3d7d259e5947247797ece11e",
-    "src/degradation/joule_mj1_11d_input.py": "cd59f0adf5baa0db4065b02b16190fd600677fe5a108535ecfefde3a6b38ef46",
-    "src/degradation/joule_mj1_7d_comparison.py": "8d68ada57465b6605fcf34e617bfb96df33a02ffbfee859a129d97a3ff48c6b6",
-    "src/degradation/joule_mj1_7d_fixed_parameters.py": "f499bb41b4c40f63425a64ccf632dd4ef2bfeb7cb2d90a32cbb63e2c8e65e6e4",
-    "src/degradation/joule_mj1_7d_forward.py": "0d19b08f8f1bf7d22b3b95c28ff75f3c5da16bc7eab5df83a1918476a7508965",
-    "src/degradation/joule_mj1_ageing_observation.py": "b717c7d1c901d1d5e3f75004bdc5e120e2b1d7471c1b50188f1a5105c022964a",
-    "src/degradation/joule_mj1_checkpoint.py": "4da9eb708362fb40a324e0a18f799b26e436a9597a069b678a1574924fb9d9e3",
-    "src/degradation/joule_mj1_dryout.py": "c1c81ed91dec24698378d1cc883a9b9d63f66ae0e4ecefc953f55e7d8bd5ae80",
-    "src/degradation/joule_mj1_dryout_bridge.py": "1e843d850729d6bd7096b81c3318537dc451d9fde4e3d8252c5a9532d7260ecb",
-    "src/degradation/joule_mj1_dryout_observables.py": "953853ec8963a6b62eca0483c293ba798e1b8d55f63243a61fd2b0d16cbfc6bf",
-    "src/degradation/joule_mj1_porosity.py": "0940177aba7d9505050ac98c35b8e4dc68ed932846b9efdcbbf2fcdb5a0b4c2a",
-    "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
-    "src/degradation/joule_mj1_protocol.py": "e3882d380507918951c02254fd2bb2283406be6e334df7c500b327e2fcb23534",
-    "src/degradation/joule_mj1_pulse_diagnostic.py": "1aba8231e33349c50e388e81b4b8599339d182c00711e36ab0b041ce2c75008d",
-    "src/degradation/joule_mj1_rpt.py": "daec93cfa15fe499b5c82b9711bee2650b259bc98f0f2a6ff0cc7472cf496df3",
-    "src/degradation/joule_mj1_spatial_average.py": "98974e4f34d80d6a7c0a1f861b69c847123b5fb5374fcbf46dcfd199b24a4336",
-    "src/degradation/joule_mj1_state_transfer.py": "ef17842c541936f4b8972370c7edd7a30c24dd8ce872380203c48b99c2339044",
-    "src/degradation/joule_mj1_trajectory.py": "3a4c170865009d997609c87dbe71355f4f440d88c4c335125f29105c03e1db6f",
-    "src/degradation/joule_mj1_wetted_domain.py": "ab5e2debc4f8214f8d50d405b9e76b59dea20886e83ba6eeed36e7dd3a533658",
-    "src/degradation/joule_mj1_wetted_domain_boundary.py": "9294e9d3c823a6b40d334e88afccf57cf03cbca0e847686e44fda454cee0332b",
-    "src/degradation/joule_mj1_wetted_domain_forward.py": "6c877b236d8ad9da36d32030115acf1d08c9b8c1d19cb4cc5be0cc055d69f8fb",
-    "src/degradation/joule_mj1_wetting.py": "360a4d2a19cbcdde0e92ba9018b101fa5a454ac7393ef224cbbc0d884706c76b",
-    "src/degradation/li2025_7d_parameters.py": "6d0632297fb11bf78b73b9ddfc4855fadb9f33fd4c2ab7809480a576f190bae6"
-  },
   "no_retry_or_resubmission": true,
   "budget_closed": true,
   "raw_outputs_in_git": false,
@@ -96,7 +65,6 @@
   "first_progress_observation": "candidate0 completed20RPT100batches and entered M cycles; candidate1-7 not yet started",
   "prefix_audit": {
     "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/prefix_audit.json",
-    "sha256": "dea6ca9d930fe734e6032b71aef43d1eedef9ea9b3dc74314bf43c452217a387",
     "candidate_id": 0,
     "M101_200_accepted": 100,
     "RPT100_batches": 20,
@@ -148,8 +116,7 @@
       "results/degradation_priors/joule_mj1_7d_simulation/40196/run_audit.json": "2d6cea58dbfb55303bb27031ee2de745e3006305641b92e0f6d9d2bb7bce083a"
     },
     "descriptive_figure": {
-      "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/completed_candidates_observations.png",
-      "sha256": "eaa9330723f1600707a377fdbc40f1359d0971fd805f475db61bd205074719e0"
+      "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/completed_candidates_observations.png"
     }
   },
   "completed_candidate_wall_interval_proxies": {
@@ -335,8 +302,7 @@
       "classification": "numerical_solver_error_physical_root_cause_undetermined",
       "retry_or_replacement": false,
       "raw_difference_future_paired_coverage": 0,
-      "audit_path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_05_failure_audit.json",
-      "audit_sha256": "2c286cad21d46af3e1692093d8e74210c0734f3f354a7ba90984612d01a57d19"
+      "audit_path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_05_failure_audit.json"
     }
   ],
   "scheduler_terminal": {
@@ -353,16 +319,13 @@
     "missing_accounting_note": "sacct TotalCPU=00:00:00 and blank MaxRSS do not establish zero CPU/memory usage."
   },
   "terminal_audit": {
-    "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/terminal_audit.json",
-    "sha256": "ace7aee31ff303052723f0b07dd1add40118f048dea0acf41a861ac153bc6239"
+    "path": "results/degradation_priors/joule_mj1_7d_simulation/40196/terminal_audit.json"
   },
   "post_closeout_precision_patch": {
     "path": "results/degradation_priors/joule_mj1_7d_simulation/voltage_precision_audit.json",
-    "sha256": "b3c25c0e692dee8316e0b5e87b7b8b60c3b26cefa8e4cbf44460392f6949963b",
     "commit": "e5fc3c0",
     "new_numerical_execution": false,
     "executed_source_manifest_rewritten": false,
-    "initial_integration_audit_sha256": "188e84c58cf528f17b57af7335a2b6a3b740b5bf593af48f8aca65d4d279b64a",
     "supplement": "Scalar comparison of all34 registered proxies; original source integration and 40196 execution are unchanged."
   }
 }

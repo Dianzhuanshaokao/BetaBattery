@@ -4,9 +4,6 @@
   "status": "cycle_boundary_rejected",
   "source_run": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39864",
   "source_summary": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39864/rpt200_batch_17.json",
-  "source_summary_sha256": "f635ee48cb5d06f3352c8ae61490598df31d91726a32f202d2df8889faf234e6",
-  "source_state_sha256": "8b4a1ad01d412eb90f502ea5b74d0b08cbf80145dd9a3cb6fc4f57aedb375560",
-  "source_execution_config_sha256": "40da2efb431eb8e4616ecf37196fb0989c8fb4efb1e6d0bec9b1da8912053765",
   "source_validation": "json_only_closed_39864_accepted_rpt200_batch17",
   "source_batch_index": 17,
   "source_matched": false,
@@ -371,8 +368,7 @@
     }
   },
   "attempt": {
-    "record": "rpt200_batch_18.json",
-    "record_sha256": "63341edece78b5779ea538897deab6a6e4c8dfd4d48d5953d6bdca4f717f79c4"
+    "record": "rpt200_batch_18.json"
   },
   "accepted_for_continuation": false
 }

@@ -1,11 +1,5 @@
 {
   "kind": "relative_whole_cell_lithium_pools_since_rpt100_anchor",
-  "source_sha256": {
-    "configs/joule_mj1_7d_plating_scale_0p00001.json": "d279b45344067768b90e3e9798b4539a8712963039da146125a6c891e8a1f396",
-    "results/degradation_priors/cell_1_pilot/plating_scale_0p00001/summary.json": "0007915ca6cb5b40855b3237f1e09884a0833e688c148ec1ca753873cc539da2",
-    "results/degradation_priors/cell_1_dryout_transport_feedback/summary.json": "3db1abe2f8862f316cb5fc5e0429e21dd2eda4c93532d22e7936fd1129e2a2c1",
-    "results/degradation_priors/cell_1_dryout_transport_feedback/m102/summary.json": "661567f5e84cf3d9ee6945ae292065b64742eaba7b472cd8d40a4fcd8529ce1c"
-  },
   "absolute_pre_rpt100_inactive_lam_inventory_known": false,
   "phases": {
     "rpt100": {

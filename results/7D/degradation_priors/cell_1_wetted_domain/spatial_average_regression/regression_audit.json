@@ -6,8 +6,6 @@
   "node": "c5",
   "run_source_commit": "567c9ab7752297ff1a570da83e48248c58d60de9",
   "source_and_input_sha_verified_before_budget_close": true,
-  "summary_sha256": "0bcfd9c55b7bb6f993398d2ea7394a69f6cb37409e08458ba207658aa1a54d50",
-  "trajectory_sha256": "59946127a4980f6f26b1f56dbba6fc6e1803fde7bbf284102fa574d251a62d30",
   "attempts": 2,
   "rpt_discharges": 2,
   "m_cycles": 4,

@@ -1,7 +1,6 @@
 {
   "cell_id": 82,
   "kind": "sbi_raw_flow_center",
-  "center_sha256": "5c6a0d450cafa758e94b5b4dd01a5be9b1cf1d510d3066fab479ba7df366b3d2",
   "center_model_coordinates": [
     -14.367958068847656,
     -13.87138557434082,
@@ -17,7 +16,6 @@
   ],
   "input_binding": {
     "cell_id": 82,
-    "source_sha256": "d6b8d4d5f069205f7d883e455eae39c00826f2c68395a83032bba7968007b17f",
     "input_status": "prepared_from_canonical_measurements",
     "inference": {
       "measurement_id": 11,
@@ -65,7 +63,6 @@
     ],
     "posterior_predictive_status": "not_performed"
   },
-  "model_sha256": "ded99f1454d14cca03414cf840b4e198915d74aa7d490a6b3b9dfa1522b68c54",
   "pybamm_version": "26.4.3",
   "solver": "Casadi safe",
   "rtol": 0.001,
@@ -146,11 +143,6 @@
   ],
   "started_utc": "2026-09-22T08:23:57.174656+00:00",
   "slurm_job": "36964",
-  "source_sha256": {
-    "scripts/compare_mj1_bol.py": "81c33fb2a33eba987b4f6695aef53749bdda733b0ddcd44d62f92355c608230c",
-    "src/degradation/initialization.py": "35cfbe923b6919b50735a3070c5e0e22699c7d5a3137b21abc8504da20f0ae5b",
-    "configs/cell_specs/lg_mj1_spec.py": "4050711abdc0eb02070724551bfe65c72e0468b01c6e60bd84386a21ece49e4e"
-  },
   "bol": {
     "status": "error",
     "error": "degradation.initialization.InitializationGateError: charge_to_90pct ended before its coulomb target; voltage cannot substitute for SOC"

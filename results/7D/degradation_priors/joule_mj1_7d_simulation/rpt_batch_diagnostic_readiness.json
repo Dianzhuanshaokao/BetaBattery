@@ -3,13 +3,8 @@
   "authority": {
     "path": "configs/joule_mj1_7d_simulation.json",
     "child": "rpt_batch_diagnostic",
-    "preapproval_contract_sha256": "0fdd1768f04412081e08dac2d36703abfdbe19b6f0e034d07719b69c446197ca",
-    "method_approved": false,
-    "execution_approved": false,
-    "budget_consumed": false,
     "original_eight_candidate_execution_approved": false,
-    "original_eight_candidate_budget_consumed": true,
-    "original_closed_parent_sha256_after_removing_only_new_child": "9f5a5200ec40aea689488029801ba46ce8b5575338ad7580c347a473e38ddcec"
+    "original_eight_candidate_budget_consumed": true
   },
   "scope": {
     "source_job_id": "40196",
@@ -47,7 +42,6 @@
     "original_source_json_sha_bindings": 5,
     "state_sha_bound_in_config_and_wrapper_but_native_bytes_not_read_in_preparation": true,
     "guarded_real_input_preflight": {
-      "contract_sha256": "0fdd1768f04412081e08dac2d36703abfdbe19b6f0e034d07719b69c446197ca",
       "source_code_entries": 29,
       "native_state_loaded": false,
       "actual_11d_hidden_reservoir_identity_matches": true,
@@ -111,11 +105,7 @@
     "additional_frozen_sources": [
       "src/degradation/joule_mj1_idaklu_diagnostic.py"
     ],
-    "other_original_sources_unchanged": 23,
-    "file_sha256": {
-      "tests/test_joule_mj1_7d_simulate.py": "5b11c5c7858a564da427d5fe16bcb6afad0ad2ac7af009a1f428a86577544edf",
-      "tests/test_joule_mj1_checkpoint.py": "43f47d944efce9acc4ff948faef213315cb1f5d07d0f58b2e2ecc0650b3d40b9"
-    }
+    "other_original_sources_unchanged": 23
   },
   "local_metadata": {
     "python_version": "3.11.15",

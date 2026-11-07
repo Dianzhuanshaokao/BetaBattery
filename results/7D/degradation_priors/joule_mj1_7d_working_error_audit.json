@@ -1,12 +1,6 @@
 {
   "kind": "conditional_7d_working_error_component_preparation",
-  "method_authorization": "call_637a20644a314e6fa173d69a3890990d",
   "contract_path": "configs/joule_mj1_7d_training.json",
-  "contract_sha256": "3531f9656efb4f83506fe40c3050b7cd75a441fac3bdf12194f5be14d4ebef1d",
-  "source_code_sha256": {
-    "src/calibration/joule_mj1_7d_training.py": "72f70c60ac99e5e942c89e6b0c7d54fe9188eddb1df9e686af875813c88f9829",
-    "tests/test_joule_mj1_7d_training.py": "411f02fe9a9b16b9b3adc4f524dcab99238afa16c1ef672d5e8819028142d432"
-  },
   "checks": {
     "syntax_passed": true,
     "new_component_tests_passed": 8,
@@ -166,7 +160,6 @@
   "network_implemented": false,
   "trainer_implemented": false,
   "training_authorized": false,
-  "posterior_execution_authorized": false,
   "source_matched": false,
   "parameter_truth_available": false,
   "verdict_emitted": false,

@@ -2,7 +2,6 @@
   "status": "completed_with_candidate_failures",
   "purpose": "joule_mj1_7d_conditional_candidate_simulation",
   "job_id": "40196",
-  "config_sha256": "fe125a19680f0eaa58081e5a1179c00fab27d79fa8fd252329f566155a2eac69",
   "candidate_count": 8,
   "terminal_candidate_count": 8,
   "failed_candidate_ids": [
@@ -58,7 +57,6 @@
       "summary": "candidate_07/summary.json"
     }
   ],
-  "budget_consumed": true,
   "source_matched": false,
   "parameter_truth_available": false,
   "verdict_emitted": false,

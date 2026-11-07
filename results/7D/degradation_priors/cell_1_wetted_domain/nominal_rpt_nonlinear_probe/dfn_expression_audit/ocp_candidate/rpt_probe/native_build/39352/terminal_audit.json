@@ -2,16 +2,6 @@
   "kind": "C_only_IDAS_iteration_metadata_joint_terminal_audit",
   "slurm_job_id": "39352",
   "execution_commit": "832fbce24e8b0cfc4c1b8a08b17eb6428469b798",
-  "execution_input_sha256": {
-    "configs/joule_mj1_7d_native_error_test.json": "40c680d94950b9c9f0b9e83158b619427916091adc1f6fe8b517624b26b1e34e",
-    "scripts/joule_mj1_native_error_test_build.py": "386c10253f61c42f35eafe719d472a52956ce56ba22cac4ad43aa8b1b107c07a",
-    "scripts/joule_mj1_7d_rpt_diagnostic.py": "8715113872e20b36a039e7814341380cf7174d78205b264435145fef3e50afa2",
-    "slurm/joule_mj1_native_error_test_build.sbatch": "fc493966967391dee7fae4328e148c63c31033bd754a761fb448446d3f915efc",
-    "src/degradation/joule_mj1_idas_nonlinear_diagnostic.patch": "bb3b4078040cda7d4ba373552ce9ff4ef3cd5b6dd0d094255750974112976b7c",
-    "src/degradation/joule_mj1_idas_nonlinear_diagnostic.py": "c7fa6125b00848b527ea9014eca1d718d72e1f71509dc64c6bad505fc0fae1cc",
-    "src/degradation/joule_mj1_idas_error_test.patch": "6229d5c68d77cd95c296be98e758415d1e88449830d35db35e81241448fbf89a",
-    "src/degradation/joule_mj1_idas_error_test_sources.sha256": "3730e53ad3229258d5206bdacbbfff8034b46c8ae4a69b8060d13ca5d2c326ac"
-  },
   "execution_Git_blob_SHA_matched": true,
   "current_config_closed_after_execution": true,
   "slurm": {
@@ -57,13 +47,11 @@
   },
   "new_IDAS_library": {
     "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39352/prefix/lib/libsundials_idas.so.6.3.0",
-    "sha256": "ed373f048b080b3883c1c7874253173b287137aa4251eade516909f7daaf443e",
     "soname": "libsundials_idas.so.6",
     "soname_link": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39352/prefix/lib/libsundials_idas.so.6"
   },
   "original_CPP": {
-    "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/python/pybammsolvers/idaklu.cpython-311-x86_64-linux-gnu.so",
-    "sha256": "13b41e18c8b45b79e48ab67cf791a3392d69cc39f780b28d1baa7e63116d4e93"
+    "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/python/pybammsolvers/idaklu.cpython-311-x86_64-linux-gnu.so"
   },
   "failure": {
     "event": "pybamm_experiment_solver_error",
@@ -138,40 +126,31 @@
   "algorithmic_branch": "idaNlsConvTest rate cutoff;not max40;source-qualified,not direct rate recomputation",
   "artifacts": {
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39352/README.md": {
-      "bytes": 1909,
-      "sha256": "11db01ec74ded8bc70632267b6af1ead04c9916f284b3394e203cdd642d6fea2"
+      "bytes": 1909
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39352/build_manifest.json": {
-      "bytes": 36473,
-      "sha256": "8dbb3d61880ead30a40780dc819ea327d6fecbc793f96b36482c501d7f028763"
+      "bytes": 36473
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39352/rpt_capture.json": {
-      "bytes": 2257,
-      "sha256": "0c0c8e35dbbb24f91c944451cf8efab1f8a8b7e86f5490f6b0c79f22bb0367f9"
+      "bytes": 2257
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39352/buffer_comparison.json": {
-      "bytes": 1214,
-      "sha256": "158fc7bf07dc0346449b8b721494a81d96d213e60957e3b80b262c4fb6b5854a"
+      "bytes": 1214
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39352/iteration_source_audit.json": {
-      "bytes": 5249,
-      "sha256": "6eccf7e01d0f237a7d7fe0d0be62812940e38720e581c774c63d36bbf18b05b7"
+      "bytes": 5249
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39352/capture/source_manifest.json": {
-      "bytes": 51330,
-      "sha256": "358890aed333541cd44e89dc37ac8266bb94f9a0edc61550144967f348a9db0f"
+      "bytes": 51330
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39352/capture/idas_nonlinear_failure.json": {
-      "bytes": 15183,
-      "sha256": "469013b6a0a222e634224d908c020173e1b93e73fbf494e6e8beaf9bdbda2392"
+      "bytes": 15183
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39352/capture/summary.json": {
-      "bytes": 90464,
-      "sha256": "e9375ff193855018bb7fb6f0a0baf20eee35699955b8372d34ab4e050ccab052"
+      "bytes": 90464
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39352/logs/rpt-capture.err": {
-      "bytes": 12887,
-      "sha256": "dcb59e71aa9b8c85e7e4845d8b63c22c5e9839846b09398aad187272d0964b66"
+      "bytes": 12887
     }
   },
   "actual_runtime_mapping": {
@@ -179,12 +158,10 @@
     "python_version": "3.11.15",
     "package_file": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/python/pybammsolvers/__init__.py",
     "extension_file": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/python/pybammsolvers/idaklu.cpython-311-x86_64-linux-gnu.so",
-    "extension_sha256": "13b41e18c8b45b79e48ab67cf791a3392d69cc39f780b28d1baa7e63116d4e93",
     "pybammsolvers_version": "0.6.0",
     "error_test_snapshot_property": true,
     "runtime_cpp": {
       "path": "/home/zxsun/miniconda3/envs/pp/lib/libstdc++.so.6.0.34",
-      "sha256": "9ac7e2ec283e4a4a9a1ffdf0a17d688ca90e7f9d020cb8f372af7fa5194618f0",
       "observed_in_proc_maps": true
     },
     "capture_environment": {
@@ -198,8 +175,7 @@
       "new_idas_observed": true,
       "original_private_dependencies_observed": true,
       "new_idas_library": {
-        "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39352/prefix/lib/libsundials_idas.so.6.3.0",
-        "sha256": "ed373f048b080b3883c1c7874253173b287137aa4251eade516909f7daaf443e"
+        "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39352/prefix/lib/libsundials_idas.so.6.3.0"
       },
       "reused_private_libraries": [
         "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix/lib/libamd.so.3.3.3",

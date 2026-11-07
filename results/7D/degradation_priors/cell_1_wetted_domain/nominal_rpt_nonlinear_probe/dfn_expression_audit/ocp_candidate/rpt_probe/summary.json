@@ -469,8 +469,7 @@
                       "finite_count": 185,
                       "nonfinite_count": 0,
                       "minimum": -0.508794463764349,
-                      "maximum": 1288123.549259806,
-                      "sha256": "55f850338c8e7a7df5a01c0399e5cacf4ab84f4d7539da3f713f5263a31fa69c"
+                      "maximum": 1288123.549259806
                     },
                     "last_state_reason": "captured"
                   },
@@ -678,8 +677,7 @@
                       "finite_count": 185,
                       "nonfinite_count": 0,
                       "minimum": -5.272350591369351,
-                      "maximum": 58.1307513045207,
-                      "sha256": "d383f4e94e589bd29396f27b5b870be8aed0e252e14a888f74490a3b19b8141b"
+                      "maximum": 58.1307513045207
                     },
                     "last_state_reason": "captured"
                   },
@@ -1365,10 +1363,5 @@
     "completed_cycle": 100,
     "batch_index": 0,
     "full_rpt_protocol_complete": false
-  },
-  "reference_static_input_sha256": {
-    "reference_ocp_static_contract": "79f88ee520f2247e8cc6351ea7455fb1be964ba7b8bca49a0f38d5344edf1e0b",
-    "reference_ocp_static_report": "dcb5546c2f3640ed68419956f750b800021b02413581d8953556b26bd45ecd07",
-    "reference_ocp_static_terminal_audit": "adaaefde16ad6b27ffad2e412cc87d9da67bef9a85b05350250e50ba3fbcfd46"
   }
 }

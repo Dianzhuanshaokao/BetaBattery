@@ -1,8 +1,6 @@
 {
   "kind": "cell_1_native_failure_state_coordinate_decode_audit",
   "source_snapshot": "idaklu_failure_context.json",
-  "source_sha256": "d78b5aad4f6fe4f47ba9929a7f3cc8c9ab68619da990cd9d76dc0cdc7234a6ae",
-  "source_sha256_algorithm": "SHA-256 of original captured JSON bytes",
   "pybamm_version": "26.4.3",
   "conversion_contract": {
     "formula": "coordinate = reference + scale * raw_scaled_state",
@@ -15,14 +13,6 @@
     "only_available_finite_numeric_factors_used": true,
     "no_symbolic_evaluation": true,
     "no_model_construction_or_solver_calls": true
-  },
-  "installed_source_sha256": {
-    "expression_tree/variable.py": "26a0970048c74bb121c8464e64aaa598162788c8557202d985582d586664da9f",
-    "expression_tree/state_vector.py": "4b30291a39bd24f6e4c63f04e0c929ebf578d5d07d6efdb1b452645f2d7dd61c",
-    "expression_tree/concatenations.py": "dbf476772cce2ac2131a68e685492d83b74b2d1f0775fceb3ebb581f232d12d6",
-    "discretisations/discretisation.py": "85e739ae75244ee74594749627689ca028cf046d579625f9b49c424a5b6260a4",
-    "parameters/parameter_substitutor.py": "364c8f8a0ae67aa2ea28ee442775036020e45634c43eaa35d36c98c6cebdd22d",
-    "simulation/base_simulation.py": "5ed0b147ef8b8b461f1b757cec488e61218af68ba060840dc58a62d8ce8fc673"
   },
   "native_returned_state_count": 185,
   "all_last_raw_state_values_finite": true,

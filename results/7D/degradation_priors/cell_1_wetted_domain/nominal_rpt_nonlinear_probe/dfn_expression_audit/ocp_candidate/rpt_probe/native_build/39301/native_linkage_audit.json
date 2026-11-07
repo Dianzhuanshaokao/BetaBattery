@@ -4,23 +4,19 @@
   "scope": "read-only ELF/disassembly/source review;no linker/compiler/native/GDB/inferior run",
   "input_files": {
     "extension": {
-      "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/python/pybammsolvers/idaklu.cpython-311-x86_64-linux-gnu.so",
-      "sha256": "5e2f0c47d87bed0d33759dcdd5444c89d9d86524c8c787d91e64db4474b62fea"
+      "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/python/pybammsolvers/idaklu.cpython-311-x86_64-linux-gnu.so"
     },
     "installed_reference_wheel": {
-      "path": "/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybammsolvers/idaklu.cpython-311-x86_64-linux-gnu.so",
-      "sha256": "ad0c47adf608fa764864ecdf90ae0f50e08548e6a297735dc2c5faabc643be2e"
+      "path": "/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybammsolvers/idaklu.cpython-311-x86_64-linux-gnu.so"
     },
     "actual_mapped_cpp_runtime": {
       "path": "/home/zxsun/miniconda3/envs/pp/lib/libstdc++.so.6.0.34",
-      "sha256": "9ac7e2ec283e4a4a9a1ffdf0a17d688ca90e7f9d020cb8f372af7fa5194618f0",
       "conda_package": "libstdcxx",
       "version": "15.2.0",
       "build": "h39759b7_8"
     },
     "original_build_ninja": {
-      "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/build/pybammsolvers/build.ninja",
-      "sha256": "6a4199a62d333cbd7f096f24b31c67a82aae757d6b6682a7bc2814e43216a172"
+      "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/build/pybammsolvers/build.ninja"
     }
   },
   "fault_callsite": {
@@ -191,11 +187,9 @@
   "proposed_candidate_not_authorized": {
     "method": "Use the existing three-stage isolated build pipeline with the same source/patch/GNU9/MKL flags;add an anonymous GNU ld script localizing only the12 registered zeroWEAKABS names at extension linking",
     "version_script": "{\n  local:\n    _ZNSt15basic_stringbufIcSt11char_traitsIcESaIcEED1Ev;\n    _ZNSt6vectorIxSaIxEE14_M_fill_insertEN9__gnu_cxx17__normal_iteratorIPxS1_EEmRKx;\n    _ZNSt6vectorIbSaIbEE14_M_fill_insertESt13_Bit_iteratormb;\n    _ZNSs12_S_constructIPcEES0_T_S1_RKSaIcESt20forward_iterator_tag;\n    _ZNSt6vectorIiSaIiEE17_M_default_appendEm;\n    _ZNSt6vectorIxSaIxEE17_M_default_appendEm;\n    _ZNSt6vectorISsSaISsEE17_M_realloc_insertIJSsEEEvN9__gnu_cxx17__normal_iteratorIPSsS1_EEDpOT_;\n    _ZNSt6vectorISsSaISsEE7reserveEm;\n    _ZNSt15basic_stringbufIcSt11char_traitsIcESaIcEED0Ev;\n    _ZNSt6vectorIPKdSaIS1_EE17_M_default_appendEm;\n    _ZNSt6vectorIiSaIiEE17_M_realloc_insertIJiEEEvN9__gnu_cxx17__normal_iteratorIPiS1_EEDpOT_;\n    _ZNSt6vectorIdSaIdEE14_M_fill_insertEN9__gnu_cxx17__normal_iteratorIPdS1_EEmRKd;\n};\n",
-    "version_script_sha256": "5392500853e02ca8452bf6fcc1e0dc6dd2e7f1bb246fed9af3f0ed303d609445",
     "original_link_command_as_ninja_metadata_only": ": && /opt/ohpc/pub/compiler/gcc/9.3.0/bin/g++ -fPIC -Werror=vla -O3 -DNDEBUG  -flto=auto -shared  -o /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/python/pybammsolvers/idaklu.cpython-311-x86_64-linux-gnu.so CMakeFiles/idaklu.dir/src/pybammsolvers/idaklu.cpp.o CMakeFiles/idaklu.dir/src/pybammsolvers/idaklu_source/IDAKLUSolver.cpp.o CMakeFiles/idaklu.dir/src/pybammsolvers/idaklu_source/IDAKLUSolverGroup.cpp.o CMakeFiles/idaklu.dir/src/pybammsolvers/idaklu_source/IDAKLUSolverOpenMP_solvers.cpp.o CMakeFiles/idaklu.dir/src/pybammsolvers/idaklu_source/IdakluJax.cpp.o CMakeFiles/idaklu.dir/src/pybammsolvers/idaklu_source/common.cpp.o CMakeFiles/idaklu.dir/src/pybammsolvers/idaklu_source/Solution.cpp.o CMakeFiles/idaklu.dir/src/pybammsolvers/idaklu_source/observe.cpp.o CMakeFiles/idaklu.dir/src/pybammsolvers/idaklu_source/Options.cpp.o CMakeFiles/idaklu.dir/src/pybammsolvers/idaklu_source/Expressions/Casadi/CasadiFunctions.cpp.o -L/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/casadi -Wl,-rpath,\"\\$ORIGIN/../casadi\"  /home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/casadi/libcasadi.so.3.7  /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_core.so  /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_idas.so  /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_sunlinsolklu.so  /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_sunlinsoldense.so  /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_sunlinsolspbcgs.so  /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_sunlinsollapackdense.so  /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_sunmatrixsparse.so  /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_nvecserial.so  /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsundials_nvecopenmp.so  /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/prefix/lib/libsuitesparseconfig.so  -ldl  /opt/ohpc/pub/compiler/gcc/9.3.0/lib64/libgomp.so  /lib64/libpthread.so && cd /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/build/pybammsolvers && /usr/bin/strip /home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39289/python/pybammsolvers/idaklu.cpython-311-x86_64-linux-gnu.so",
     "link_driver": {
-      "path": "/opt/ohpc/pub/compiler/gcc/9.3.0/bin/g++",
-      "sha256": "fb19dddaacb687e6bfb006c568353b3332c0cf4e1090c2e6a9aa674b87fa43e7"
+      "path": "/opt/ohpc/pub/compiler/gcc/9.3.0/bin/g++"
     },
     "original_dynamic_rpath_lines": [
       "0x000000000000000f (RPATH)              Library rpath: [$ORIGIN/../casadi]"
@@ -213,19 +207,7 @@
     "linker_scope_primary_source": "https://sourceware.org/binutils/docs/ld/VERSION.html",
     "source_scope": "Current GNU ld manual describes anonymous-node local scope;candidate has not been tested with actual GNU9 toolchain",
     "reference_lto_objects": {
-      "count": 10,
-      "sha256": {
-        "build/pybammsolvers/CMakeFiles/idaklu.dir/src/pybammsolvers/idaklu.cpp.o": "99eeaaf0c71e5d3aae32bb0f319e3502846c6a295cec9ca4064bfc6734be5e7f",
-        "build/pybammsolvers/CMakeFiles/idaklu.dir/src/pybammsolvers/idaklu_source/IDAKLUSolver.cpp.o": "4450789a1f9f4138291776a14543d9c8f572411867c16b1cd08f6896712380ce",
-        "build/pybammsolvers/CMakeFiles/idaklu.dir/src/pybammsolvers/idaklu_source/IDAKLUSolverGroup.cpp.o": "a15f67a35142732435edc83a45f36bb233d8a2961e0d84ed4da556e31c4fe90b",
-        "build/pybammsolvers/CMakeFiles/idaklu.dir/src/pybammsolvers/idaklu_source/IDAKLUSolverOpenMP_solvers.cpp.o": "dee2f94178c52891d1dde43de5f3ba1669553cf3e5bd4541e3e3ba5c65e77e40",
-        "build/pybammsolvers/CMakeFiles/idaklu.dir/src/pybammsolvers/idaklu_source/IdakluJax.cpp.o": "4d8c2678a16bcd17f1d6209b350c329c6858d828ce5aef99c62a52880e3c2f77",
-        "build/pybammsolvers/CMakeFiles/idaklu.dir/src/pybammsolvers/idaklu_source/common.cpp.o": "403e230270352c77ff835bde60f1d09f52902232bd582d8c4ec632c45b08a833",
-        "build/pybammsolvers/CMakeFiles/idaklu.dir/src/pybammsolvers/idaklu_source/Solution.cpp.o": "d10c9ba0ecca97faa9f9c87e08787be9a9bc7768cba4f80df82261bde48397cb",
-        "build/pybammsolvers/CMakeFiles/idaklu.dir/src/pybammsolvers/idaklu_source/observe.cpp.o": "ed5504bc6a6b4284a21db0b023cd0d7fcba35dd96296166bbbe439c31c6c2a69",
-        "build/pybammsolvers/CMakeFiles/idaklu.dir/src/pybammsolvers/idaklu_source/Options.cpp.o": "e7f7325b43d3a558ccd7b783235019999b35a3fb650bb4a7fbc80ef7a4fde7a7",
-        "build/pybammsolvers/CMakeFiles/idaklu.dir/src/pybammsolvers/idaklu_source/Expressions/Casadi/CasadiFunctions.cpp.o": "4181680401dc85a5315123cc4d47f5d856a1096a9ab509a0163319de56497ebd"
-      }
+      "count": 10
     },
     "maximum_allocated_core_hours": 16,
     "original_ld_version_observed_on_c4": "GNU ld2.30-93.el8",

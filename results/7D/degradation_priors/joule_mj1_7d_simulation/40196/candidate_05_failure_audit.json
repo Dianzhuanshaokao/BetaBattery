@@ -15,8 +15,6 @@
   "status": "stopped_at_rpt_failure",
   "classification": "numerical_solver_error_physical_root_cause_undetermined",
   "physical_parameter_invalidity_proved": false,
-  "summary_sha256": "e3e5d1080889f86d81d01b33a9d6bf98095cc9767f854ca310f2a8e5db46a713",
-  "terminal_sha256": "1c2d756d0496146f9cba50d72da888cb01bcde9fdc2fd03b938829bcff30550d",
   "accepted_rpt_batches": 9,
   "accepted_rpt_steps": 34,
   "accepted_m_cycles": 0,
@@ -48,9 +46,7 @@
   },
   "last_accepted_checkpoint": {
     "wrapper_path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_05/rpt100_batch_08.json",
-    "wrapper_sha256": "6f86a7573d1889d633006dc09b316a91cce8cf441a27a4009b27b3a2282bea7a",
     "state_path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_05/rpt100_batch_08_state.pkl",
-    "state_sha256": "7ce812d9eaab7e0d7b4680cb1242b6126b5472a059bdfdec49cd4d5ea25a96bb",
     "state_bytes": 9447033,
     "state_bytes_hash_verified": true,
     "pickle_deserialized": false
@@ -119,7 +115,6 @@
       {
         "batch_index": 0,
         "wrapper_path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_05/rpt100_batch_00.json",
-        "wrapper_sha256": "d72acac3d22d27ed5e96ae027031a8723eef9cf9be0dd1b80a094d6d4e39c770",
         "artifact_kind": "accepted_rpt100_batch",
         "artifact_name": "rpt100_batch_00",
         "accepted_for_continuation": true,
@@ -181,11 +176,9 @@
             "mapping_valid": true
           }
         ],
-        "state_sha256": "ead4bfc7bcce1e1343c9d145335bfb69e3144086b493a9b51701701988d65abb",
         "state_bytes": 8431206,
         "state_sha_evidence": "state bytes freshly SHA-256 verified; never deserialized",
         "npz_path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_05/rpt100_batch_00_trajectory.npz",
-        "npz_sha256": "f7a414c19dce4da255f1f35b01161a90b0fba7fc7224e9072d6f5120cc49de65",
         "npz_bytes": 40383,
         "npz_array_count": 10,
         "npz_arrays_numeric_finite": true,
@@ -216,7 +209,6 @@
       {
         "batch_index": 1,
         "wrapper_path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_05/rpt100_batch_01.json",
-        "wrapper_sha256": "9a8c006d891e716c9320845f548e6c0544ef4d2553f4c773246f2978dae897d0",
         "artifact_kind": "accepted_rpt100_batch",
         "artifact_name": "rpt100_batch_01",
         "accepted_for_continuation": true,
@@ -326,11 +318,9 @@
             "mapping_valid": true
           }
         ],
-        "state_sha256": "c3e709e28f298ceb6b60c4dc3ae791ae97c99a84ef628ac85e30d7ba3f0830bd",
         "state_bytes": 9007404,
         "state_sha_evidence": "state bytes freshly SHA-256 verified; never deserialized",
         "npz_path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_05/rpt100_batch_01_trajectory.npz",
-        "npz_sha256": "bf03324a22deb6b500a1a908b37a5fd3633d0c690d58f6be25d599bcbd93a661",
         "npz_bytes": 36408,
         "npz_array_count": 20,
         "npz_arrays_numeric_finite": true,
@@ -381,7 +371,6 @@
       {
         "batch_index": 2,
         "wrapper_path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_05/rpt100_batch_02.json",
-        "wrapper_sha256": "6bcf93eaa2696e21de3708dddcac6a88694631c92716dc768ed6f99f2171aa00",
         "artifact_kind": "accepted_rpt100_batch",
         "artifact_name": "rpt100_batch_02",
         "accepted_for_continuation": true,
@@ -491,11 +480,9 @@
             "mapping_valid": true
           }
         ],
-        "state_sha256": "d2a587d5fd466382897565fff991d61c70195f5a6fcde88ce63d8a2371681336",
         "state_bytes": 9195226,
         "state_sha_evidence": "state bytes freshly SHA-256 verified; never deserialized",
         "npz_path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_05/rpt100_batch_02_trajectory.npz",
-        "npz_sha256": "c07125530ade7444374523641395676a78dbb2b0ba46769e67d898c7c861f170",
         "npz_bytes": 22640,
         "npz_array_count": 20,
         "npz_arrays_numeric_finite": true,
@@ -546,7 +533,6 @@
       {
         "batch_index": 3,
         "wrapper_path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_05/rpt100_batch_03.json",
-        "wrapper_sha256": "66391456cc3a5996b505dac481a291a4dd867cb74a083590fa5d823163b4e1a9",
         "artifact_kind": "accepted_rpt100_batch",
         "artifact_name": "rpt100_batch_03",
         "accepted_for_continuation": true,
@@ -656,11 +642,9 @@
             "mapping_valid": true
           }
         ],
-        "state_sha256": "f024d733a79596ddf9a7da144c376d5a4771b1677fd239c4a892ba56b4e7af30",
         "state_bytes": 9101530,
         "state_sha_evidence": "state bytes freshly SHA-256 verified; never deserialized",
         "npz_path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_05/rpt100_batch_03_trajectory.npz",
-        "npz_sha256": "fa2119e8bb2756ce223316f9e055d21fb6090610c3babb5271700cd91e5442a6",
         "npz_bytes": 21797,
         "npz_array_count": 20,
         "npz_arrays_numeric_finite": true,
@@ -711,7 +695,6 @@
       {
         "batch_index": 4,
         "wrapper_path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_05/rpt100_batch_04.json",
-        "wrapper_sha256": "0c116bcb1bcc8ccffd39a3035dd7e99c37e9ef230160b94945707592d151868f",
         "artifact_kind": "accepted_rpt100_batch",
         "artifact_name": "rpt100_batch_04",
         "accepted_for_continuation": true,
@@ -821,11 +804,9 @@
             "mapping_valid": true
           }
         ],
-        "state_sha256": "14f9ca58d284f389221b4d6d8960d78f43f37654cc14df841522343bd342d769",
         "state_bytes": 9294778,
         "state_sha_evidence": "state bytes freshly SHA-256 verified; never deserialized",
         "npz_path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_05/rpt100_batch_04_trajectory.npz",
-        "npz_sha256": "f49e5397caeb5b03a5c3acaa15198a3cfab836cc2a4d306cd1b076a29ca42c86",
         "npz_bytes": 22155,
         "npz_array_count": 20,
         "npz_arrays_numeric_finite": true,
@@ -876,7 +857,6 @@
       {
         "batch_index": 5,
         "wrapper_path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_05/rpt100_batch_05.json",
-        "wrapper_sha256": "882700ba97673b72bf9533b0c00bd13758265a27ddea40936b26aa32b57f9d21",
         "artifact_kind": "accepted_rpt100_batch",
         "artifact_name": "rpt100_batch_05",
         "accepted_for_continuation": true,
@@ -986,11 +966,9 @@
             "mapping_valid": true
           }
         ],
-        "state_sha256": "3b2718c2f117355a102c4781de52c4acf888ad45139d40f71000768c7834e502",
         "state_bytes": 9168874,
         "state_sha_evidence": "state bytes freshly SHA-256 verified; never deserialized",
         "npz_path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_05/rpt100_batch_05_trajectory.npz",
-        "npz_sha256": "4b612e95222023f368bf29f232ab548797deb01169c0378053104c5b4439a335",
         "npz_bytes": 21940,
         "npz_array_count": 20,
         "npz_arrays_numeric_finite": true,
@@ -1041,7 +1019,6 @@
       {
         "batch_index": 6,
         "wrapper_path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_05/rpt100_batch_06.json",
-        "wrapper_sha256": "477a0cfaedf9df1fcbc7241b3b9eeafa0aab436541c06a97260617cf9e67915a",
         "artifact_kind": "accepted_rpt100_batch",
         "artifact_name": "rpt100_batch_06",
         "accepted_for_continuation": true,
@@ -1151,11 +1128,9 @@
             "mapping_valid": true
           }
         ],
-        "state_sha256": "3adc291cf16fce88f17d5116d838b519e95fa94cec429f5e845b4ea54799d38c",
         "state_bytes": 9517306,
         "state_sha_evidence": "state bytes freshly SHA-256 verified; never deserialized",
         "npz_path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_05/rpt100_batch_06_trajectory.npz",
-        "npz_sha256": "abbadc65804aaea456a21e524b5a7e8f04a9936be207e3460ea9ef7a086d26e1",
         "npz_bytes": 23805,
         "npz_array_count": 20,
         "npz_arrays_numeric_finite": true,
@@ -1206,7 +1181,6 @@
       {
         "batch_index": 7,
         "wrapper_path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_05/rpt100_batch_07.json",
-        "wrapper_sha256": "478f6cebbcf9b1f927f65aa4a5ffc8903793442eb71aee5ffe6013f1051134de",
         "artifact_kind": "accepted_rpt100_batch",
         "artifact_name": "rpt100_batch_07",
         "accepted_for_continuation": true,
@@ -1316,11 +1290,9 @@
             "mapping_valid": true
           }
         ],
-        "state_sha256": "6cfa7bfb25cfcd99f8eda89b54a3cc0df3da6f93b32db6324cf09634b43b80e5",
         "state_bytes": 9192298,
         "state_sha_evidence": "state bytes freshly SHA-256 verified; never deserialized",
         "npz_path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_05/rpt100_batch_07_trajectory.npz",
-        "npz_sha256": "407a0c16c5e492e0d6f4dcb52649d9418ae3e928ea0822ccca740799fe6142a3",
         "npz_bytes": 22864,
         "npz_array_count": 20,
         "npz_arrays_numeric_finite": true,
@@ -1371,7 +1343,6 @@
       {
         "batch_index": 8,
         "wrapper_path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_05/rpt100_batch_08.json",
-        "wrapper_sha256": "6f86a7573d1889d633006dc09b316a91cce8cf441a27a4009b27b3a2282bea7a",
         "artifact_kind": "accepted_rpt100_batch",
         "artifact_name": "rpt100_batch_08",
         "accepted_for_continuation": true,
@@ -1481,11 +1452,9 @@
             "mapping_valid": true
           }
         ],
-        "state_sha256": "7ce812d9eaab7e0d7b4680cb1242b6126b5472a059bdfdec49cd4d5ea25a96bb",
         "state_bytes": 9447033,
         "state_sha_evidence": "reused prior verified batch-8 SHA evidence; state bytes not reread",
         "npz_path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_05/rpt100_batch_08_trajectory.npz",
-        "npz_sha256": "53c2ad8575593cdacb6a69a7c4bfbf7d96b35597cac0e9a899a0dc193edad894",
         "npz_bytes": 23830,
         "npz_array_count": 20,
         "npz_arrays_numeric_finite": true,
@@ -1538,7 +1507,6 @@
       {
         "batch_index": 0,
         "state_path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_05/rpt100_batch_00_state.pkl",
-        "state_sha256": "ead4bfc7bcce1e1343c9d145335bfb69e3144086b493a9b51701701988d65abb",
         "state_bytes": 8431206,
         "hash_verified": true,
         "pickle_deserialized": false,
@@ -1547,7 +1515,6 @@
       {
         "batch_index": 1,
         "state_path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_05/rpt100_batch_01_state.pkl",
-        "state_sha256": "c3e709e28f298ceb6b60c4dc3ae791ae97c99a84ef628ac85e30d7ba3f0830bd",
         "state_bytes": 9007404,
         "hash_verified": true,
         "pickle_deserialized": false,
@@ -1556,7 +1523,6 @@
       {
         "batch_index": 2,
         "state_path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_05/rpt100_batch_02_state.pkl",
-        "state_sha256": "d2a587d5fd466382897565fff991d61c70195f5a6fcde88ce63d8a2371681336",
         "state_bytes": 9195226,
         "hash_verified": true,
         "pickle_deserialized": false,
@@ -1565,7 +1531,6 @@
       {
         "batch_index": 3,
         "state_path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_05/rpt100_batch_03_state.pkl",
-        "state_sha256": "f024d733a79596ddf9a7da144c376d5a4771b1677fd239c4a892ba56b4e7af30",
         "state_bytes": 9101530,
         "hash_verified": true,
         "pickle_deserialized": false,
@@ -1574,7 +1539,6 @@
       {
         "batch_index": 4,
         "state_path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_05/rpt100_batch_04_state.pkl",
-        "state_sha256": "14f9ca58d284f389221b4d6d8960d78f43f37654cc14df841522343bd342d769",
         "state_bytes": 9294778,
         "hash_verified": true,
         "pickle_deserialized": false,
@@ -1583,7 +1547,6 @@
       {
         "batch_index": 5,
         "state_path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_05/rpt100_batch_05_state.pkl",
-        "state_sha256": "3b2718c2f117355a102c4781de52c4acf888ad45139d40f71000768c7834e502",
         "state_bytes": 9168874,
         "hash_verified": true,
         "pickle_deserialized": false,
@@ -1592,7 +1555,6 @@
       {
         "batch_index": 6,
         "state_path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_05/rpt100_batch_06_state.pkl",
-        "state_sha256": "3adc291cf16fce88f17d5116d838b519e95fa94cec429f5e845b4ea54799d38c",
         "state_bytes": 9517306,
         "hash_verified": true,
         "pickle_deserialized": false,
@@ -1601,7 +1563,6 @@
       {
         "batch_index": 7,
         "state_path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_05/rpt100_batch_07_state.pkl",
-        "state_sha256": "6cfa7bfb25cfcd99f8eda89b54a3cc0df3da6f93b32db6324cf09634b43b80e5",
         "state_bytes": 9192298,
         "hash_verified": true,
         "pickle_deserialized": false,
@@ -1610,7 +1571,6 @@
       {
         "batch_index": 8,
         "state_path": "results/degradation_priors/joule_mj1_7d_simulation/40196/candidate_05/rpt100_batch_08_state.pkl",
-        "state_sha256": "7ce812d9eaab7e0d7b4680cb1242b6126b5472a059bdfdec49cd4d5ea25a96bb",
         "state_bytes": 9447033,
         "hash_verified": true,
         "pickle_deserialized": false,
@@ -1632,9 +1592,6 @@
     "end": "2026-11-02T02:38:11"
   },
   "candidate_failure_did_not_stop_job": true,
-  "final_job_summary_sha256": "2ca2e1f935354a9773e90fe25bf697efd5d9bac490cc9fe9347d3410f6c49fde",
-  "source_manifest_sha256": "5695fb2602b122b95e79c8ef9d034b5b0e6004a09288c4676775fb0468488e06",
-  "source_config_sha256": "fe125a19680f0eaa58081e5a1179c00fab27d79fa8fd252329f566155a2eac69",
   "all_candidates_terminal": true,
   "failed_candidate_ids": [
     5

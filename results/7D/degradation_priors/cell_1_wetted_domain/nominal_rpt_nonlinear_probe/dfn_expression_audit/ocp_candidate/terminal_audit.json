@@ -23,9 +23,6 @@
     "accounting_qualification": "CPUTime is allocated time;zero TotalCPU/blank MaxRSS do not establish actual zero use"
   },
   "execution_commit": "a515811248b6c35160abe02e14434e541a90b87e",
-  "approved_config_sha256": "fadc8f3a7c0d4390c004acc154d15b14e177ee761e9612269870e5a3d88c3912",
-  "closed_config_sha256": "79f88ee520f2247e8cc6351ea7455fb1be964ba7b8bca49a0f38d5344edf1e0b",
-  "submission_sha256": "b40020417555263b9bb2c2db00e729551ae63af4dcc5f4f91c600c95cc353523",
   "budget_closed": true,
   "unused_budget_reusable": false,
   "counts": {
@@ -78,9 +75,6 @@
       "slice_count": 25
     },
     "mass_matrix": {
-      "baseline_fingerprint_sha256": "a48c040acfdbb76e47fb04c0812f5c13198e73217563592373985963c834a703",
-      "candidate_fingerprint_sha256": "a48c040acfdbb76e47fb04c0812f5c13198e73217563592373985963c834a703",
-      "reference_fingerprint_sha256": "a48c040acfdbb76e47fb04c0812f5c13198e73217563592373985963c834a703",
       "baseline_matches_candidate": true,
       "baseline_matches_reference": true,
       "shape": [
@@ -483,30 +477,24 @@
   },
   "artifacts": {
     "summary.json": {
-      "bytes": 2206,
-      "sha256": "60363ca539d31b237aa4398708bacd45999ffefcb9a2429d32959f574932277e"
+      "bytes": 2206
     },
     "ocp_expression_candidate_audit.json": {
-      "bytes": 13117,
-      "sha256": "dcb5546c2f3640ed68419956f750b800021b02413581d8953556b26bd45ecd07"
+      "bytes": 13117
     },
     "source_manifest.json": {
-      "bytes": 20147,
-      "sha256": "abbc83afcde03ce76d44afbcc9f07cf05572919aea25c374f21f2fd2007c64b3"
+      "bytes": 20147
     },
     "execution_claim.json": {
-      "bytes": 104,
-      "sha256": "21d314adc70227979668564dbe98a9d38ef6667bc82ea5b19f6f951bd4abf715"
+      "bytes": 104
     }
   },
   "logs": {
     "slurm_logs/mj1_7d_eq_audit-39264.out": {
-      "bytes": 0,
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      "bytes": 0
     },
     "slurm_logs/mj1_7d_eq_audit-39264.err": {
-      "bytes": 271,
-      "sha256": "dd1c9fcd4e842eb51949ffb14aeeca1ab160807c9346831fa58694975b97ddf1"
+      "bytes": 271
     }
   },
   "warning": "PyBaMM ParameterValues.update check_already_exists deprecation only;no traceback",

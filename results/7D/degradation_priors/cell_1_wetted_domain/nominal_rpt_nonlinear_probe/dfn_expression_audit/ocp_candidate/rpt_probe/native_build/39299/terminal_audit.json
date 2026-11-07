@@ -2,11 +2,6 @@
   "kind": "native_error_test_backtrace_terminal_audit",
   "slurm_job_id": "39299",
   "execution_commit": "836f60d9eea94e7089284a1f967d5795cbb1f006",
-  "execution_input_sha256": {
-    "configs/joule_mj1_7d_native_error_test.json": "933a8667674da0737c69feb6f73f2f20e7602f30767c69b4698295ddbe9230df",
-    "scripts/joule_mj1_native_error_test_build.py": "7cbafac7f0f0572ec9106c7d14362710b1377f857ed39ea6c8d8d3b5fd423b96",
-    "slurm/joule_mj1_native_error_test_build.sbatch": "8fd67bb8bd7af1431087b4a667e3782a47433ac9ce49fd7d7ea69d15822c99c1"
-  },
   "execution_git_blobs_matched": true,
   "slurm": {
     "state": "FAILED",
@@ -80,24 +75,19 @@
   },
   "logs": {
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39299/native_backtrace.json": {
-      "bytes": 18478,
-      "sha256": "eea98c3d8725663c5b03dd3038dfd13b13957c52a74c9987b0e10816cf261c31"
+      "bytes": 18478
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39299/native_backtrace.log": {
-      "bytes": 288,
-      "sha256": "583ea1cf177cb2f498e96f0fdb8bbc82c02d0878d261b5219d2d4255ae577ba7"
+      "bytes": 288
     },
     "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39299/commands.gdb": {
-      "bytes": 1201,
-      "sha256": "0dbb8b220c148ddc2b59cf7c9c11b59944459da66b86dd8310800896f9306c07"
+      "bytes": 1201
     },
     "slurm_logs/mj1_native_bt-39299.out": {
-      "bytes": 0,
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      "bytes": 0
     },
     "slurm_logs/mj1_native_bt-39299.err": {
-      "bytes": 283,
-      "sha256": "ea5488939f3c40a4889c767265fece83d5788de6559d59f4aacdd684ace768a6"
+      "bytes": 283
     }
   },
   "qualifications": {

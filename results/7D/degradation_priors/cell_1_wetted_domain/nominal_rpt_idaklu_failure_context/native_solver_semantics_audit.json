@@ -7,7 +7,6 @@
   "reference_sources": [
     {
       "url": "https://github.com/pybamm-team/pybammsolvers/blob/6134cd973b06498bd54d0399cb41fa84f9d493c9/src/pybammsolvers/idaklu_source/IDAKLUSolverOpenMP.inl",
-      "sha256": "dcb881bac3ee99b29662fd2f1c67e7c80ab5706e83dcfb9994bed9f0f8844d94",
       "lines": {
         "solver_options": [
           139,
@@ -29,7 +28,6 @@
     },
     {
       "url": "https://github.com/pybamm-team/pybammsolvers/blob/6134cd973b06498bd54d0399cb41fa84f9d493c9/src/pybammsolvers/idaklu_source/NoProgressGuard.hpp",
-      "sha256": "dd065f5c448a966cb1a7f54e77f47b9ec4533cf4170c722f4a85871b8b9973ba",
       "lines": [
         14,
         59
@@ -42,7 +40,6 @@
   ],
   "run_evidence": {
     "path": "idaklu_failure_context.json",
-    "sha256": "d78b5aad4f6fe4f47ba9929a7f3cc8c9ab68619da990cd9d76dc0cdc7234a6ae",
     "native_returned_samples": 3021837,
     "native_flag": -4,
     "max_num_steps": 100000,

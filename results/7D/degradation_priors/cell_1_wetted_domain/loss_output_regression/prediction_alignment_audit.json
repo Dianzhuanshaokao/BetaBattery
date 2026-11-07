@@ -1,12 +1,6 @@
 {
   "kind": "source-axis alignment of accepted recorded coupled predictions; no new simulation",
   "ode_or_algebraic_solver_executed": false,
-  "source_summary_sha256": "4a718dcf0680fc98bdc39c3046fe776ac53e75d6512ecd328f77808817fd6a8e",
-  "source_rpt100_summary_sha256": "0007915ca6cb5b40855b3237f1e09884a0833e688c148ec1ca753873cc539da2",
-  "source_sha256": {
-    "src/degradation/joule_mj1_7d_comparison.py": "98920ab864ec5a0c6ba941d0affe65b5f48213aa880c4a55234c40746516512f"
-  },
-  "reference_observation_snapshot_sha256": "acaf5dbbdb46e4d72d707acb5907f8f5c6f0c9c56d5904fcd03df55ff319fe00",
   "default_full_comparison_rejection": "complete predictions are required for the full comparison",
   "prediction": {
     "cell_id": 1,
@@ -3355,11 +3349,6 @@
       "pulse_resistance_ohm": 0
     },
     "json_serializable_without_nonfinite_placeholders": true,
-    "source_sha256": {
-      "scripts/joule_mj1_7d_response.py": "5024f04db50b554bed7a781d049275e7ed6368bd5acaef81d238983b38832884",
-      "src/degradation/joule_mj1_wetted_domain_forward.py": "8c8065270c7a21fe5701488a16f45f4637ab84186b32afd02f2527731ea1e279",
-      "src/degradation/joule_mj1_7d_comparison.py": "98920ab864ec5a0c6ba941d0affe65b5f48213aa880c4a55234c40746516512f"
-    },
     "source_commit_after_verification": "3cec1ea1bfa019fbed9da30fcdff144045836147"
   },
   "source_commit_after_verification": "3cec1ea1bfa019fbed9da30fcdff144045836147"

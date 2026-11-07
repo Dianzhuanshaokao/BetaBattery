@@ -95,7 +95,6 @@
   },
   "source_control_flow": {
     "relative_installed_source": "solvers/casadi_solver.py",
-    "sha256": "fde73c2c8444259edd326b6dd2c1a8dc685f720f2036eb9254e04c13bf31d04e",
     "window_setup_lines": "236-255",
     "retry_cap_update_lines": "278-305",
     "addition_and_time_update_lines": "313-319",
@@ -112,35 +111,27 @@
     "version": "0.4.2",
     "wheel_url": "https://files.pythonhosted.org/packages/f9/34/dd7d3c763a00b7b965e25a5eab0acd1a345dbaf0f45fffe595278873a1c0/py_spy-0.4.2-py2.py3-none-manylinux_2_5_x86_64.manylinux1_x86_64.whl",
     "wheel_filename_metadata_only": "py_spy-0.4.2-py2.py3-none-manylinux_2_5_x86_64.manylinux1_x86_64.whl",
-    "wheel_sha256": "aeb0323409199c785f730645e9f4bb7a7b9ca2c481f2c331a55642b5d13fa52f",
-    "binary_sha256": "9b4d1f39b2a47ae44f4c6a46f615dcc0287d7755beba5065f32391951e07d594",
     "binary_bytes": 8079336,
     "prepared_time_utc": "2026-10-23T11:28:49.657808+00:00",
     "installed_into_environment": false
   },
   "raw_artifacts": {
     "operator_stack.json": {
-      "sha256": "56ba336eb478acc4079978c240cfbf38c335e11a2ae797f089080984bce94147",
       "bytes": 55255
     },
     "operator_stack.stderr.txt": {
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "bytes": 0
     },
     "operator_stack_manifest.json": {
-      "sha256": "546cff1667bf140bb16ea9fc3d55b35a6f8bec660fb77f207498509459f1d92c",
       "bytes": 657
     },
     "operator_stack_followup.json": {
-      "sha256": "c10e16a1c6caed46fa6bb9d2e7be156162f7f6f9cccb89b5e7d4ffe566c5dccd",
       "bytes": 58750
     },
     "operator_stack_followup.stderr.txt": {
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "bytes": 0
     },
     "operator_stack_followup_manifest.json": {
-      "sha256": "2aa330ea543f34735663a4394732c31ba9fc128edb69efdf50278500620d472f",
       "bytes": 648
     }
   },

@@ -646,6 +646,5 @@
   "verdict_emitted": false,
   "state_modified": false,
   "source_job_id": "39150",
-  "source_matched": false,
-  "failure_context_sha256": "d78b5aad4f6fe4f47ba9929a7f3cc8c9ab68619da990cd9d76dc0cdc7234a6ae"
+  "source_matched": false
 }

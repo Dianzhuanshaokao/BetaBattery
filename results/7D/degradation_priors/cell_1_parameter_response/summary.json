@@ -1,9 +1,6 @@
 {
   "status": "all_fixed_attempts_terminal",
   "purpose": "cell_1_rpt100_m101_seven_d_parameter_response_not_inference",
-  "response_config_sha256": "dcfd5646c2e8f9430136f6c5a5d1a2517c3350aa6db72269002d5a370dc93a57",
-  "base_config_sha256": "d279b45344067768b90e3e9798b4539a8712963039da146125a6c891e8a1f396",
-  "prior_sha256": "f18fd74d564aa27d0e9d28c75cbc87596f7792564404983d81d8bd2193356d6d",
   "planned_attempt_count": 8,
   "replace_failed_candidates": false,
   "selection_by_real_curve_residual": false,
@@ -27,8 +24,6 @@
       "status": "completed_physical_state_valid",
       "input": {
         "draw_index": 942,
-        "posterior_sha256": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
-        "observation_sha256": "9b3e7e04f8c5a8843bb9776dddf39086d15cc7fa8a0f9b65b8fcef033327eb1a",
         "seven_d_role": "feasibility_seed"
       },
       "rpt100": {
@@ -499,8 +494,6 @@
       "status": "completed_physical_state_valid",
       "input": {
         "draw_index": 942,
-        "posterior_sha256": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
-        "observation_sha256": "9b3e7e04f8c5a8843bb9776dddf39086d15cc7fa8a0f9b65b8fcef033327eb1a",
         "seven_d_role": "feasibility_seed"
       },
       "rpt100": {
@@ -983,8 +976,6 @@
       "status": "completed_physical_state_valid",
       "input": {
         "draw_index": 942,
-        "posterior_sha256": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
-        "observation_sha256": "9b3e7e04f8c5a8843bb9776dddf39086d15cc7fa8a0f9b65b8fcef033327eb1a",
         "seven_d_role": "feasibility_seed"
       },
       "rpt100": {
@@ -1467,8 +1458,6 @@
       "status": "completed_physical_state_valid",
       "input": {
         "draw_index": 942,
-        "posterior_sha256": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
-        "observation_sha256": "9b3e7e04f8c5a8843bb9776dddf39086d15cc7fa8a0f9b65b8fcef033327eb1a",
         "seven_d_role": "feasibility_seed"
       },
       "rpt100": {
@@ -1951,8 +1940,6 @@
       "status": "completed_physical_state_valid",
       "input": {
         "draw_index": 942,
-        "posterior_sha256": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
-        "observation_sha256": "9b3e7e04f8c5a8843bb9776dddf39086d15cc7fa8a0f9b65b8fcef033327eb1a",
         "seven_d_role": "feasibility_seed"
       },
       "rpt100": {
@@ -2435,8 +2422,6 @@
       "status": "completed_physical_state_valid",
       "input": {
         "draw_index": 942,
-        "posterior_sha256": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
-        "observation_sha256": "9b3e7e04f8c5a8843bb9776dddf39086d15cc7fa8a0f9b65b8fcef033327eb1a",
         "seven_d_role": "feasibility_seed"
       },
       "rpt100": {
@@ -2919,8 +2904,6 @@
       "status": "completed_physical_state_valid",
       "input": {
         "draw_index": 942,
-        "posterior_sha256": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
-        "observation_sha256": "9b3e7e04f8c5a8843bb9776dddf39086d15cc7fa8a0f9b65b8fcef033327eb1a",
         "seven_d_role": "feasibility_seed"
       },
       "rpt100": {
@@ -3403,8 +3386,6 @@
       "status": "completed_physical_state_valid",
       "input": {
         "draw_index": 942,
-        "posterior_sha256": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
-        "observation_sha256": "9b3e7e04f8c5a8843bb9776dddf39086d15cc7fa8a0f9b65b8fcef033327eb1a",
         "seven_d_role": "feasibility_seed"
       },
       "rpt100": {
@@ -3873,6 +3854,5 @@
     }
   ],
   "terminal_attempt_count": 8,
-  "physical_valid_attempt_count": 8,
-  "trajectories_sha256": "1f953f1d06287274ae0bc1caa3692ae632630dd68ee461ef64e82b56cfab330f"
+  "physical_valid_attempt_count": 8
 }

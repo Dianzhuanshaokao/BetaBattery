@@ -66,12 +66,6 @@
     "complete_rpt_claimed": false,
     "state_modified": false
   },
-  "artifacts_sha256": {
-    "summary.json": "3ee9c3c74cdde31d0d7bb61dcbaa0b2e255854ecb4d736eec36fe0dbf1d63ac6",
-    "source_manifest.json": "b99d26801d6d83c5133cce9935165841da8c480530c6eac680f848f26694707a",
-    "README.md": "a596340ada9aa8648d29420b9e4c80eef5ac80d61d89ea2ad6ba5b4485290ecf",
-    "positive_current_audit.json": "b962f4cff56f52241eecb74772e0da68b0e0a944d63059067a8a5dafebb087dd"
-  },
   "retention": {
     "git_selected": [
       "README.md",

@@ -190,34 +190,27 @@
     "trajectory_arrays": 0,
     "artifacts": {
       "summary.json": {
-        "sha256": "25c1df0910889f19a39c9578c9f217830ebfe7a779c8ae389033f97c2e736b08",
         "bytes": 15921
       },
       "source_manifest.json": {
-        "sha256": "b491054e884fdadf6e3d5aa1ea02dea85c78a16980bcb35a1e7d2757e41431b4",
         "bytes": 19267
       },
       "time_ordering_failure.json": {
-        "sha256": "8bc9fac82461f46d5f0011ca191d27b2abe56cbf4e83b64e320777ec08b2a10f",
         "bytes": 2980
       },
       "trajectories.npz": {
-        "sha256": "8739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d85",
         "bytes": 22
       },
       "execution_claim.json": {
-        "sha256": "53ab1d34b750285b358956a269c81a78ec4134bae0653d7d6a0c8ec7e85fcf4c",
         "bytes": 110
       }
     },
     "logs": {
       "slurm_logs/mj1_7d_rpt_diag-39146.err": {
-        "sha256": "e81ed58fe27a7f64cde1b90f00de481eb539c355e8c901fe1746ff582717559e",
         "bytes": 3533,
         "lines": 57
       },
       "slurm_logs/mj1_7d_rpt_diag-39146.out": {
-        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
         "bytes": 0,
         "lines": 0
       }
@@ -244,6 +237,5 @@
   "budget_closed": true,
   "parameter_truth_available": false,
   "verdict_emitted": false,
-  "closed_configuration_sha256": "2476fca480aa06321be29f45e64968b13ae9bc763f7aad6267d434ac4bbad5dd",
   "execution_config_restore_commit": "775521d"
 }

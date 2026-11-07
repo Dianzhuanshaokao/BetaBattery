@@ -24,12 +24,6 @@
     "other_26_frozen_physical_sources_unchanged": true,
     "new_model_solver_ic_integration_or_training": 0
   },
-  "source_sha256": {
-    "src/degradation/joule_mj1_7d_forward.py": "f8d8fcf43f5a1c9d8aa05f6fc4a672ee3a651c090208491150fe4027d4bee9a2",
-    "src/degradation/joule_mj1_protocol.py": "ec4d738144cdc525334b0784487ec6ac6b83243c5bbb83842b938be55e9045a0",
-    "tests/test_joule_mj1_7d_forward.py": "e071316e02ab2a0f95c12f6609bdcf73bbfa133c3be1dac02a9ecbac1b83b805",
-    "tests/test_joule_mj1_protocol.py": "b8ff77b93c1ce7a2a1d7f44452c9ce7f8c6ab5a84cd0138e3cf2d5285db00495"
-  },
   "qualification": {
     "failure_cause_proved": false,
     "rest1_fixed_by_integration_proved": false,
@@ -47,7 +41,6 @@
     "scope": "All 34 registered cell1 Fresh voltage proxies, scalar formatting only; independent of live 40305 results.",
     "source": {
       "relative_path": "raw/relaxation data/F/RAW CSV/F_1.csv",
-      "sha256": "aa4dfd2039ad89921fdd0346f2fe9c502a9daef38bafcbd39bfd2d8ff8bf6bfb",
       "row_zero_based": 0,
       "columns_zero_based_by_mode": {
         "0.1C": [

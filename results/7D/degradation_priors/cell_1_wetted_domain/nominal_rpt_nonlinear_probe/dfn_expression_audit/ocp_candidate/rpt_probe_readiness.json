@@ -5,128 +5,102 @@
   "code_commit": "b68f6ec5c801b54584970c2b9366a66f59502d50",
   "config": {
     "path": "configs/joule_mj1_7d_rpt_ocp_probe.json",
-    "bytes": 1568,
-    "sha256": "6c159519b7b84e345625d5ba2c6307067ca0c75b69288b97b39ed9b2b815d16a"
+    "bytes": 1568
   },
-  "execution_approved": false,
-  "budget_consumed": false,
   "input_bindings": {
     "base_pilot_config": {
       "path": "configs/joule_mj1_7d_plating_scale_0p00001.json",
-      "bytes": 4041,
-      "sha256": "d279b45344067768b90e3e9798b4539a8712963039da146125a6c891e8a1f396"
+      "bytes": 4041
     },
     "accessible_domain_contract": {
       "path": "configs/joule_mj1_7d_wetted_domain_pilot.json",
-      "bytes": 2076,
-      "sha256": "b24b3e30bba3bb2e17b7886fd345c9efccba0f70d2bb8cab74cbdebde4982ee2"
+      "bytes": 2076
     },
     "method_contract": {
       "path": "configs/joule_mj1_rpt_protocol.json",
-      "bytes": 1145,
-      "sha256": "d604d1f2834ec932c9eb7b2fe2308d8477d1c58b3f449183a8acdbefcd5a55ad"
+      "bytes": 1145
     },
     "prior_config": {
       "path": "configs/mj1_li2025_7d_informative_prior.json",
-      "bytes": 2429,
-      "sha256": "f18fd74d564aa27d0e9d28c75cbc87596f7792564404983d81d8bd2193356d6d"
+      "bytes": 2429
     },
     "source_summary": {
       "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/summary.json",
-      "bytes": 107842,
-      "sha256": "dfd1efd4db377e791debe1c64e4f9912cd5a5dd1035feda41a5190da55691336"
+      "bytes": 107842
     },
     "source_manifest": {
       "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/source_manifest.json",
-      "bytes": 6448,
-      "sha256": "6c0ca364e0751e8f5c64aa90fb274955dc5c8f82cacbac32615440e365bd712f"
+      "bytes": 6448
     },
     "source_state": {
       "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/rpt100_batch_0_state.pkl",
-      "bytes": 8004851,
-      "sha256": "422827c827e996ea6b6361a81039c0377430e56591afcb69f3b88342ac912843"
+      "bytes": 8004851
     },
     "terminal_audit": {
       "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_failure_context/terminal_audit.json",
-      "bytes": 3648,
-      "sha256": "93266c4ffb3a12307914ea0c16a71429332eafc16181f29117fc987931b89e95"
+      "bytes": 3648
     },
     "runtime_diagnostic": {
       "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_failure_context/runtime_diagnostic.json",
-      "bytes": 6914,
-      "sha256": "1179e97b75243a4560b9d8dd195ba53be87a9ff6d72aa2de83a6d0767d3e6858"
+      "bytes": 6914
     },
     "previous_idaklu_terminal_audit": {
       "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_solver_comparison/terminal_audit.json",
-      "bytes": 6943,
-      "sha256": "46a0fd8e6c6593b4a92b90fc06d203c7c571acc18c52ba97da1101845d3f5e18"
+      "bytes": 6943
     },
     "previous_idaklu_summary": {
       "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_solver_comparison/summary.json",
-      "bytes": 17578,
-      "sha256": "d686f184d5bab5308194c211980cdabffa23c58a15e33fd4de22e507328870fb"
+      "bytes": 17578
     },
     "reference_idaklu_terminal_audit": {
       "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_idaklu_failure_context/terminal_audit.json",
-      "bytes": 8151,
-      "sha256": "900db6eed1215b410234501a02fa81bbd3aa886e417c3236bc918ebcfcf53ea4"
+      "bytes": 8151
     },
     "reference_expression_terminal_audit": {
       "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/terminal_audit.json",
-      "bytes": 6925,
-      "sha256": "fbb19cfac0aa399598e10cf13b9bcad90430acc80de01f08e7334ccc5685b94c"
+      "bytes": 6925
     },
     "base_derivative_context_contract": {
       "path": "configs/joule_mj1_7d_rpt_derivative_context.json",
-      "bytes": 8042,
-      "sha256": "f291dcd0130d5d440a597765cd4ea09d38659edfac7ba138f897c258aa81d56c"
+      "bytes": 8042
     },
     "reference_ocp_static_contract": {
       "path": "configs/joule_mj1_7d_ocp_expression.json",
-      "bytes": 4868,
-      "sha256": "79f88ee520f2247e8cc6351ea7455fb1be964ba7b8bca49a0f38d5344edf1e0b"
+      "bytes": 4868
     },
     "reference_ocp_static_report": {
       "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/ocp_expression_candidate_audit.json",
-      "bytes": 13117,
-      "sha256": "dcb5546c2f3640ed68419956f750b800021b02413581d8953556b26bd45ecd07"
+      "bytes": 13117
     },
     "reference_ocp_static_terminal_audit": {
       "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/terminal_audit.json",
-      "bytes": 18047,
-      "sha256": "adaaefde16ad6b27ffad2e412cc87d9da67bef9a85b05350250e50ba3fbcfd46"
+      "bytes": 18047
     }
   },
   "source_bindings": [
     {
       "path": "scripts/joule_mj1_7d_rpt_diagnostic.py",
-      "bytes": 68898,
-      "sha256": "729ece30b8213411fabb7b5a39fc4afe51879c0abffda3bd385bcbfbc37305ee"
+      "bytes": 68898
     },
     {
       "path": "scripts/joule_mj1_7d_failure_equations.py",
-      "bytes": 73452,
-      "sha256": "fc5062b3c51c5e83e3fb255e5772af4ac2c029062fdc92e4919174df9b74eea5"
+      "bytes": 73452
     },
     {
       "path": "src/degradation/joule_mj1_ocp_expression.py",
-      "bytes": 3027,
-      "sha256": "6d973ce011673cdbc92ed8251c881dba274ccff176612543c4774cead35af85f"
+      "bytes": 3027
     },
     {
       "path": "slurm/joule_mj1_7d_rpt_diagnostic.sbatch",
-      "bytes": 952,
-      "sha256": "06faf86ac025e6f8c603faca49f115cdcf98ece7f763ba178079119517d7399d"
+      "bytes": 952
     },
     {
       "path": "tests/test_joule_mj1_7d_rpt_diagnostic.py",
-      "bytes": 67985,
-      "sha256": "0daf2154a3b0308d4a954c76c49fe2df3c9bbc3caa3285420b90cbb634414c7e"
+      "bytes": 67985
     },
     {
       "path": "tests/test_joule_mj1_7d_failure_equations.py",
-      "bytes": 63593,
-      "sha256": "4ea56d5e4077edbaf23528cb5303469e5df3f7fed07585f8c835347d4940d786"
+      "bytes": 63593
     }
   ],
   "preflight": {
@@ -159,7 +133,6 @@
     "sole_registered_source_change": "scripts/joule_mj1_7d_rpt_diagnostic.py,explicit current_probe_source_sha256",
     "fresh_reference": {
       "id": "cell_1_fresh_first_logged_voltage",
-      "source_sha256": "aa4dfd2039ad89921fdd0346f2fe9c502a9daef38bafcbd39bfd2d8ff8bf6bfb",
       "source_matched": false,
       "batch1_plan_verified_step_count": 4,
       "mode_c_rate": 0.5,

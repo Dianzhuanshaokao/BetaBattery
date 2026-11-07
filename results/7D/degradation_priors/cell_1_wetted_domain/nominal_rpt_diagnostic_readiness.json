@@ -2,7 +2,6 @@
   "kind": "single_batch_diagnostic_readiness",
   "recorded_time_utc": "2026-10-23T06:16:51.079289+00:00",
   "isolated_worktree_relative": "scratch/rpt_step_progress",
-  "execution_approved": false,
   "numerical_job_submitted": true,
   "original_39065_budget_closed_in_both_working_trees": true,
   "verification": {
@@ -38,9 +37,6 @@
     "source_summary": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/summary.json",
     "source_manifest": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/source_manifest.json",
     "source_state": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_pilot/rpt100_batch_0_state.pkl",
-    "source_summary_sha256": "dfd1efd4db377e791debe1c64e4f9912cd5a5dd1035feda41a5190da55691336",
-    "source_manifest_sha256": "6c0ca364e0751e8f5c64aa90fb274955dc5c8f82cacbac32615440e365bd712f",
-    "source_state_sha256": "422827c827e996ea6b6361a81039c0377430e56591afcb69f3b88342ac912843",
     "source_git_head": "cdb43c9d8f0904468141137ae987ec468b9f1fe5",
     "source_slurm_job_id": "39065",
     "source_summary_status": "stopped_at_rpt_failure",
@@ -56,7 +52,6 @@
   "candidate_draw_index": 942,
   "reference_source": {
     "relative_path": "raw/relaxation data/F/RAW CSV/F_1.csv",
-    "sha256": "aa4dfd2039ad89921fdd0346f2fe9c502a9daef38bafcbd39bfd2d8ff8bf6bfb",
     "row_zero_based": 0,
     "columns_zero_based_by_mode": {
       "0.1C": [
@@ -98,16 +93,6 @@
         34
       ]
     }
-  },
-  "isolated_code_and_contract_sha256": {
-    "src/degradation/joule_mj1_7d_forward.py": "848364c35aca3fd45330ec506dc708a3b98e1801821800721a3f65465c692606",
-    "src/degradation/joule_mj1_wetted_domain_forward.py": "94f465b94360f4515b6a07c946349cf27c35e9f9e1d208f0329b35bd99c16597",
-    "src/degradation/joule_mj1_rpt.py": "9fee6be836ffd243e82237a2be61e227dd9d92c1d5a2ee975118879e4d67735c",
-    "src/degradation/joule_mj1_time_diagnostic.py": "237d2f03ce4be1b9640f1c1b4f03b410a82f7787355151ff53503412176834c6",
-    "scripts/joule_mj1_7d_rpt_pilot.py": "0d3693aae3790f44ad8ead2f97da7e781f88c050ed8bf14ed84786f5d66e381b",
-    "scripts/joule_mj1_7d_rpt_diagnostic.py": "16031f220153e6e7dac15036e2e4b379560d0c45d31be77def565ba0b78666ca",
-    "slurm/joule_mj1_7d_rpt_diagnostic.sbatch": "06faf86ac025e6f8c603faca49f115cdcf98ece7f763ba178079119517d7399d",
-    "configs/joule_mj1_7d_rpt_diagnostic.json": "90bf290da7994c59af58870120d3f9e5f65519dba642ca6f3402a3d0cef0469e"
   },
   "verification_snapshot": {
     "main_git_head": "f190a4d4a6558ec51d9a9ed697b48f73468db39b",
@@ -151,13 +136,5 @@
     "remaining_ignored_files_were_only_python_and_pytest_caches": true,
     "branch_retained": "codex/rpt-step-progress",
     "historical_run_data_states_and_logs_preserved": true
-  },
-  "execution_authorization": {
-    "source_commit": "775521d",
-    "slurm_job_id": "39146",
-    "status": "terminal_failed_budget_closed",
-    "historical_verification_snapshot_preserved": true,
-    "authorization_only_config_change_from_verified_contract": true,
-    "budget_consumed": true
   }
 }

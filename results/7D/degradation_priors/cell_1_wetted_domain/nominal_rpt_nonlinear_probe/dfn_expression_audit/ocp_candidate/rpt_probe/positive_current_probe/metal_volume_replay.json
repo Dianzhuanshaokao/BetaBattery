@@ -1,12 +1,6 @@
 {
   "kind": "approved_metal_volume_saved_scalar_ledger_replay",
   "source_run": "39392",
-  "source_artifacts_sha256": {
-    "summary.json": "4a45e0db6fbcb1d3cfb926fe46e93cb857ae5d7f3d2155d89ed750d2cea62701",
-    "source_manifest.json": "fd07b85de9fb2dd05bca6823bd18debbacc63568e35fe4376c2615efcdd2b46f",
-    "terminal_audit.json": "7db7e231ab99fe3d0ae4087370ad1c33d9364a7b47e05a3e19417a4e49fe6a5b",
-    "boundary_volume_audit.json": "9e90d5ec7470778e618554f11dc0b61625709412f6f46204125b63719f90e27c"
-  },
   "method_approval": "call_25474523d8e14a1da2286c423458a97b",
   "historical_bridge_commit": "f2b93ba",
   "historical_recomputed_acceptance": false,
@@ -60,7 +54,6 @@
     "jelly_roll_lithium_concentration_after_reaction_mol_m3": 1201.4704578428095,
     "jelly_roll_ec_concentration_after_reaction_mol_m3": 4528.217990401715
   },
-  "new_bridge_sha256": "545d4d5ac3bd64a1cc90ad512731184184c8a8cb4ec76082fe60e81051dcb581",
   "new_model_constructions_or_evaluations": 0,
   "new_integration_or_IC_solves": 0,
   "pickle_reads": 0,

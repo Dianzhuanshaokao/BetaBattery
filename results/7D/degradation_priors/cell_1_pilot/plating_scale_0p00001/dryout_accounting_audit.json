@@ -1,9 +1,5 @@
 {
   "kind": "external_dryout_accounting_audit_without_dfn_feedback",
-  "source_summary_sha256": "0007915ca6cb5b40855b3237f1e09884a0833e688c148ec1ca753873cc539da2",
-  "source_config_sha256": "d279b45344067768b90e3e9798b4539a8712963039da146125a6c891e8a1f396",
-  "source_lithium_audit_sha256": "32eac05fad7834d159a7cd96f4566cfa32148a436f74218c70f7852672bdba70",
-  "source_model_script_archive_sha256": "b97ec00f7e063ecfa8eb3b3f727a764381fb89fc95415a586cf4a87b04db20cc",
   "source_ec_molar_volume": {
     "value_m3_mol": 6.667e-05,
     "reference": "https://static-content.springer.com/esm/art%3A10.1038%2Fs41467-025-57968-3/MediaObjects/41467_2025_57968_MOESM1_ESM.pdf",

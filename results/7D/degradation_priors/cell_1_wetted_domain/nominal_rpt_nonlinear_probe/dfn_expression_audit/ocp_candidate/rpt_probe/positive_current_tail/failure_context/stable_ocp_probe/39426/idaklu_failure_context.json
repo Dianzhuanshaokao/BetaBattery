@@ -259,8 +259,7 @@
         "finite_count": 180,
         "nonfinite_count": 0,
         "minimum": -0.3360375352440673,
-        "maximum": 2030116.2926002126,
-        "sha256": "1f961719eee7deafeb50de3e06e87fe60d90b2d4766a6ae5af4b55e5a7be3e90"
+        "maximum": 2030116.2926002126
       },
       "last_state_reason": "captured"
     },
@@ -463,8 +462,7 @@
         "finite_count": 180,
         "nonfinite_count": 0,
         "minimum": -92.06639834645587,
-        "maximum": 0.7895483227273339,
-        "sha256": "a2109277ad91037f321a887e5d370af98842fdd748600e1f0e0822872e745ee2"
+        "maximum": 0.7895483227273339
       },
       "last_state_reason": "captured"
     },

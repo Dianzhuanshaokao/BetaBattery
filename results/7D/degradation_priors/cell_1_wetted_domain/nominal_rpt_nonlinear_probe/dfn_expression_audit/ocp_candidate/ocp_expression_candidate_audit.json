@@ -28,9 +28,6 @@
     "slice_count": 25
   },
   "mass_matrix": {
-    "baseline_fingerprint_sha256": "a48c040acfdbb76e47fb04c0812f5c13198e73217563592373985963c834a703",
-    "candidate_fingerprint_sha256": "a48c040acfdbb76e47fb04c0812f5c13198e73217563592373985963c834a703",
-    "reference_fingerprint_sha256": "a48c040acfdbb76e47fb04c0812f5c13198e73217563592373985963c834a703",
     "baseline_matches_candidate": true,
     "baseline_matches_reference": true,
     "shape": [
@@ -445,8 +442,6 @@
   "source_matched": false,
   "state_modified": false,
   "source_job_id": "39263",
-  "reference_returned_residuals_sha256": "bb5c3d605334a49c07a5df6f00e6dc13e0bd267254f185a331d2d9498b55067d",
-  "candidate_ocp_source_sha256": "6d973ce011673cdbc92ed8251c881dba274ccff176612543c4774cead35af85f",
   "constant_ocp_evaluation": "original",
   "state_dependent_ocp_evaluation": "stable_equivalent_candidate"
 }

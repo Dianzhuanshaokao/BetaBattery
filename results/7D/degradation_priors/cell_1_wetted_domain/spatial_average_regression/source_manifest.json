@@ -1,46 +1,6 @@
 {
   "git_head": "567c9ab7752297ff1a570da83e48248c58d60de9",
   "source_snapshot_time_utc": "2026-10-21T08:41:39.278823+00:00",
-  "source_sha256": {
-    "configs/joule_mj1_7d_response.json": "dcfd5646c2e8f9430136f6c5a5d1a2517c3350aa6db72269002d5a370dc93a57",
-    "configs/joule_mj1_7d_wetted_domain_pilot.json": "b24b3e30bba3bb2e17b7886fd345c9efccba0f70d2bb8cab74cbdebde4982ee2",
-    "configs/joule_mj1_7d_plating_scale_0p00001.json": "d279b45344067768b90e3e9798b4539a8712963039da146125a6c891e8a1f396",
-    "configs/mj1_li2025_7d_informative_prior.json": "f18fd74d564aa27d0e9d28c75cbc87596f7792564404983d81d8bd2193356d6d",
-    "configs/cell_specs/lg_mj1_spec.py": "4050711abdc0eb02070724551bfe65c72e0468b01c6e60bd84386a21ece49e4e",
-    "scripts/joule_mj1_7d_response.py": "bfaea1e5da574d592e0a659f93b09079aa96991b016cf23d8431cc81399a9b59",
-    "scripts/joule_mj1_7d_pilot.py": "d4c7ed9fd057bc1e4dd89e36a45daba98214f77e6b6ed5fcb64db6fce4084b5e",
-    "slurm/joule_mj1_7d_response.sbatch": "7f6293fc8e880d124ca39dac8f872dd9ffc918b7156b17acb68d85e5f4324084",
-    "src/degradation/joule_mj1_7d_forward.py": "52deb41b27d2acbd709dd054c1c1c1a817949d38c3e3c94f4e1ee3da721eabc1",
-    "src/degradation/joule_mj1_7d_fixed_parameters.py": "f499bb41b4c40f63425a64ccf632dd4ef2bfeb7cb2d90a32cbb63e2c8e65e6e4",
-    "src/degradation/joule_mj1_11d_input.py": "cd59f0adf5baa0db4065b02b16190fd600677fe5a108535ecfefde3a6b38ef46",
-    "src/degradation/li2025_7d_parameters.py": "6d0632297fb11bf78b73b9ddfc4855fadb9f33fd4c2ab7809480a576f190bae6",
-    "src/degradation/joule_mj1_protocol.py": "5349cea4adf44a8b0384d5479d84dbc01322eac28077544d1c9d6f9463217bf8",
-    "src/degradation/joule_mj1_wetted_domain.py": "34e06aabe9eca2fc1d9d6154327e7e3893af0e03c23c78c69fc34ec8b5546d62",
-    "src/degradation/joule_mj1_wetted_domain_boundary.py": "f7265ac436d20b2f8a0f87f5e9e2da014f74b3e2b4f06dbc61a29723e15ce634",
-    "src/degradation/joule_mj1_wetted_domain_forward.py": "8c8065270c7a21fe5701488a16f45f4637ab84186b32afd02f2527731ea1e279",
-    "src/degradation/joule_mj1_state_transfer.py": "ef17842c541936f4b8972370c7edd7a30c24dd8ce872380203c48b99c2339044",
-    "src/degradation/joule_mj1_dryout.py": "fb1c73a200497ea0ff5bd985470ee5fcef2987db36fc8898dce025fb167aae06",
-    "src/degradation/joule_mj1_dryout_bridge.py": "c9dfda57b3f8a5043b1b03f0dbe0274f15a2a60f084ab3c46e8d48af18eeef88",
-    "src/degradation/joule_mj1_dryout_observables.py": "953853ec8963a6b62eca0483c293ba798e1b8d55f63243a61fd2b0d16cbfc6bf",
-    "src/degradation/joule_mj1_ageing_observation.py": "d6ed486f3a2c7903b6214177c2ddb349b02a0b104cfc6ae982564e704c665783",
-    "src/degradation/joule_mj1_7d_comparison.py": "98920ab864ec5a0c6ba941d0affe65b5f48213aa880c4a55234c40746516512f",
-    "data/LG_MJ1/observations/cell_1_ageing_observations.json": "acaf5dbbdb46e4d72d707acb5907f8f5c6f0c9c56d5904fcd03df55ff319fe00",
-    "data/LG_MJ1/manifests/joule_mj1_cell_1_dcir.json": "b9880c2d22f82a7a796da57569cde6ac2aaa1946d24fc1f4e0c4d97577562ffc",
-    "data/LG_MJ1/manifests/joule_discharge_verification.json": "2ea8aeaae88fea73493b182dce732edcaaf73f6118d70dba9a73fef612b4f793",
-    "configs/joule_mj1_7d_spatial_average_regression.json": "ea4ecffd440d44f2e853834ba3c84afde66f607f446b92ac63971517ea4c3688",
-    "src/degradation/joule_mj1_spatial_average.py": "98974e4f34d80d6a7c0a1f861b69c847123b5fb5374fcbf46dcfd199b24a4336"
-  },
-  "input_artifact_sha256": {
-    "configs/sbi_0p1c_physical_prior.json": "be9d17a337ecd46fb7ad8c70f42bd79d798be7f62cc07d6b58a27a55b612289b",
-    "results/degradation_priors/joule_mj1_7d_transfer_audit.json": "993c9d157debca2f86def75107c5d55e32ca66cf529c812151e102a24dd44a58",
-    "results/SBI_0.1C/parameter_trajectory_cell_1/metadata.json": "f631b0da5ebd62aecd6dceeb1fc14d26a397686d2d386f7336022585a36f465f",
-    "results/SBI_0.1C/parameter_trajectory_cell_1/manifest.json": "2e06a20bec962eef2be7bc2505fcc171e81513b6712bc0dce69f6380e904bef4",
-    "results/SBI_0.1C/parameter_trajectory_cell_1/posterior_draws.npz": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
-    "results/SBI_0.1C/training/manifest.json": "562119d10f759701bc95f7a29556a7f48f41edf5b9183d13040eb55741b70286",
-    "data/LG_MJ1/observations/cell_1/rpt_100/observation_qv.npy": "9b3e7e04f8c5a8843bb9776dddf39086d15cc7fa8a0f9b65b8fcef033327eb1a",
-    "data/LG_MJ1/observations/cell_1/rpt_100/report.json": "9cf2cd1122b4021832f9311f71cbea45feff8ab7a4c697ab2b7d3007050a8d37",
-    "results/degradation_priors/cell_1_wetted_domain/parameter_response/summary.json": "a46c0a6fbd62e93e8a75ce624ab68eb7853a5360646f9bd9f18f8029ac99cd4e"
-  },
   "planned_cases": [
     "base",
     "negative_lam_rate"
@@ -54,19 +14,15 @@
     "time_limit": "24h"
   },
   "spatial_average_backend": "upstream_5813_backport_for_26.4.3",
-  "pybamm_installed_averages_sha256": "b0c79e3d76bf032b048ab6859561a08690091032a7b6b0e4a5cd2ff53bfec55d",
   "package_versions": {
     "pybamm": "26.4.3",
     "casadi": "3.7.2",
     "numpy": "2.3.5"
   },
-  "authorization": "explicit human structured reply approving two-case regression on 2026-10-21",
   "historical_budgets_reused": false,
   "posterior_training_authorized": false,
   "slurm_job_id": 38704,
   "post_run_execution_contract": {
-    "sha256": "701d039a93b12f6f693d76a814cdb0eb188467a28192bda1032ce1d7ff7571f2",
-    "scope": "approval closed after verified terminal; executed snapshot remains at run_source_commit",
-    "budget_consumed": true
+    "scope": "approval closed after verified terminal; executed snapshot remains at run_source_commit"
   }
 }

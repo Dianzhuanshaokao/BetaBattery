@@ -2,7 +2,6 @@
   "status": "completed",
   "purpose": "joule_mj1_7d_conditional_candidate_simulation",
   "job_id": "40318",
-  "config_sha256": "6af13d88734915d7aae4ce46524e836c816196801940fa64d2f8a01adb986c01",
   "candidate_count": 1,
   "terminal_candidate_count": 1,
   "failed_candidate_ids": [],
@@ -14,7 +13,6 @@
       "summary": "candidate_05/summary.json"
     }
   ],
-  "budget_consumed": true,
   "source_matched": false,
   "parameter_truth_available": false,
   "verdict_emitted": false,
@@ -26,9 +24,6 @@
     "restart_from_original_rpt100_anchor": true,
     "reused_40305_native_state": false,
     "source_40305": {
-      "source_manifest_sha256": "edffc433494c2a92df9832cbd573bd1b31411759e9f6adf57c05a59e6a9d79b6",
-      "source_summary_sha256": "ef60f541d302f599aa5986c155b4ecc58da4db5ca1adabb4a398eed9e7af2a41",
-      "source_terminal_sha256": "1a269bfb9bd6a5c51310c79dd020b23272a950f4b13b203eee5e887fc643f5fd",
       "accepted_batch9_four_events": true
     },
     "expected_counts": {

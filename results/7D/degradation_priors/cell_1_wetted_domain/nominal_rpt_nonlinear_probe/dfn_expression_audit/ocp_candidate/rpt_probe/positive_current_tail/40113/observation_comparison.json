@@ -25,22 +25,8 @@
       -24.276558
     ],
     "seven_d_prior_centers_match": true,
-    "draw_config_sha256": "d279b45344067768b90e3e9798b4539a8712963039da146125a6c891e8a1f396",
-    "prior_config_sha256": "f18fd74d564aa27d0e9d28c75cbc87596f7792564404983d81d8bd2193356d6d",
-    "posterior_sha256": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
-    "observation_sha256": "9b3e7e04f8c5a8843bb9776dddf39086d15cc7fa8a0f9b65b8fcef033327eb1a",
     "parameter_bundle_same_in_40090_and_40113": true,
     "material_volume_porosity_candidate": true,
-    "material_porosity_source_sha256_by_job": {
-      "39945": "0940177aba7d9505050ac98c35b8e4dc68ed932846b9efdcbbf2fcdb5a0b4c2a",
-      "40090": "0940177aba7d9505050ac98c35b8e4dc68ed932846b9efdcbbf2fcdb5a0b4c2a",
-      "40113": "0940177aba7d9505050ac98c35b8e4dc68ed932846b9efdcbbf2fcdb5a0b4c2a"
-    },
-    "material_candidate_rpt_tail_contract_sha256": "1113e8f71b0d4ad4b50c663a0ace32a11a61abb8fd80c14a45864f5cd90e337d",
-    "m101_contract_sha256": "ffd28be4e4f413084267b7163c39c400b856fec132dbc3530f861b9e05689b44",
-    "closed_m101_contract_sha256": "57ace6783645c48a198de4eb0b4c86e5b9e91a8741c57677c170aef47500ad65",
-    "to_rpt200_contract_sha256": "40c13fe26a9034441e3acd7459a563ada8b3eed1266ed3fc33bca4cdac386f5b",
-    "solver_recipe_sha256": "f291dcd0130d5d440a597765cd4ea09d38659edfac7ba138f897c258aa81d56c",
     "solver_provenance_identical": true,
     "solver_kind": "IDAKLUSolver",
     "solver_rtol": 1e-07,
@@ -54,145 +40,72 @@
         "consumer_job": "40090",
         "artifact": "source_summary",
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39945/summary.json",
-        "recorded_sha256": "27dab1f08395561ef1cb10bc33d96b05d420fc7e816863601b3f1e044f81bd4e",
-        "actual_sha256": "27dab1f08395561ef1cb10bc33d96b05d420fc7e816863601b3f1e044f81bd4e",
         "matches": true
       },
       {
         "consumer_job": "40090",
         "artifact": "source_manifest",
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39945/source_manifest.json",
-        "recorded_sha256": "aa595f81f0a3b0bf9737bc205a1bd32171506291234190125c17aa4e7efa5440",
-        "actual_sha256": "aa595f81f0a3b0bf9737bc205a1bd32171506291234190125c17aa4e7efa5440",
         "matches": true
       },
       {
         "consumer_job": "40090",
         "artifact": "source_run_audit",
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39945/run_audit.json",
-        "recorded_sha256": "76bcc2cf3ea7490ec4446460b5b1ca5a9461e41ff2f78b513d7e005dba1b8149",
-        "actual_sha256": "76bcc2cf3ea7490ec4446460b5b1ca5a9461e41ff2f78b513d7e005dba1b8149",
         "matches": true
       },
       {
         "consumer_job": "40090",
         "artifact": "source_terminal_audit",
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39945/terminal_audit.json",
-        "recorded_sha256": "a7a2134217e20ae3d5482d3a463075a0486be16710a95268ad400a443c68d3dc",
-        "actual_sha256": "a7a2134217e20ae3d5482d3a463075a0486be16710a95268ad400a443c68d3dc",
         "matches": true
       },
       {
         "consumer_job": "40090",
         "artifact": "source_state",
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39945/rpt100_batch_19_state.pkl",
-        "status": "metadata_only_not_opened",
-        "recorded_sha256": "2720b68994db23051af707920c4f7af32bd0f22790b602e900f76b7072a57bea"
+        "status": "metadata_only_not_opened"
       },
       {
         "consumer_job": "40113",
         "artifact": "source_summary",
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40090/summary.json",
-        "recorded_sha256": "4bcd440ee5d776fd26621897c96f1df56f5a578342ecf461da787f7760d99bee",
-        "actual_sha256": "4bcd440ee5d776fd26621897c96f1df56f5a578342ecf461da787f7760d99bee",
         "matches": true
       },
       {
         "consumer_job": "40113",
         "artifact": "source_manifest",
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40090/source_manifest.json",
-        "recorded_sha256": "c56d51a4a32c9a7f6c5f6497d371d67042db7eb9a83ba1bd3e7f3601740f4406",
-        "actual_sha256": "c56d51a4a32c9a7f6c5f6497d371d67042db7eb9a83ba1bd3e7f3601740f4406",
         "matches": true
       },
       {
         "consumer_job": "40113",
         "artifact": "source_run_audit",
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40090/run_audit.json",
-        "recorded_sha256": "5b5059fb751727dc8469cfcbf61a31c7036cd92d1ddaaaa6b62bfee2baf97111",
-        "actual_sha256": "5b5059fb751727dc8469cfcbf61a31c7036cd92d1ddaaaa6b62bfee2baf97111",
         "matches": true
       },
       {
         "consumer_job": "40113",
         "artifact": "source_terminal_audit",
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40090/terminal_audit.json",
-        "recorded_sha256": "3c4b1b027226514348f5ec39b56b548d3f1ad23b90f534cd4be1bd98df63542d",
-        "actual_sha256": "3c4b1b027226514348f5ec39b56b548d3f1ad23b90f534cd4be1bd98df63542d",
         "matches": true
       },
       {
         "consumer_job": "40113",
         "artifact": "source_state",
         "path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/40090/m101_state.pkl",
-        "status": "metadata_only_not_opened",
-        "recorded_sha256": "0289effd1f38f03b7fb76a959ecc3507466f324beaed1675357c774b699ba45b"
+        "status": "metadata_only_not_opened"
       }
     ],
-    "summary_manifest_audit_sha256_and_bytes": {
-      "39945": {
-        "summary.json": {
-          "sha256": "27dab1f08395561ef1cb10bc33d96b05d420fc7e816863601b3f1e044f81bd4e",
-          "bytes": 1838369
-        },
-        "source_manifest.json": {
-          "sha256": "aa595f81f0a3b0bf9737bc205a1bd32171506291234190125c17aa4e7efa5440",
-          "bytes": 17214
-        },
-        "run_audit.json": {
-          "sha256": "76bcc2cf3ea7490ec4446460b5b1ca5a9461e41ff2f78b513d7e005dba1b8149",
-          "bytes": 37282
-        },
-        "terminal_audit.json": {
-          "sha256": "a7a2134217e20ae3d5482d3a463075a0486be16710a95268ad400a443c68d3dc",
-          "bytes": 9053
-        }
-      },
-      "40090": {
-        "summary.json": {
-          "sha256": "4bcd440ee5d776fd26621897c96f1df56f5a578342ecf461da787f7760d99bee",
-          "bytes": 57349
-        },
-        "source_manifest.json": {
-          "sha256": "c56d51a4a32c9a7f6c5f6497d371d67042db7eb9a83ba1bd3e7f3601740f4406",
-          "bytes": 16061
-        },
-        "run_audit.json": {
-          "sha256": "5b5059fb751727dc8469cfcbf61a31c7036cd92d1ddaaaa6b62bfee2baf97111",
-          "bytes": 17314
-        },
-        "terminal_audit.json": {
-          "sha256": "3c4b1b027226514348f5ec39b56b548d3f1ad23b90f534cd4be1bd98df63542d",
-          "bytes": 8515
-        }
-      },
-      "40113": {
-        "summary.json": {
-          "sha256": "9c16e146ffeff862dd59f446d733667059874250a3d6801a8508006cae270944",
-          "bytes": 7740152
-        },
-        "source_manifest.json": {
-          "sha256": "ad0ea637759e5f7ef2a6d270492a6246a6dbc5aced9afd88b6f41d5a8d2398e7",
-          "bytes": 13917
-        },
-        "run_audit.json": {
-          "sha256": "85a7ee0619751b4c38edf5416088b9005695f46c5de15622562fb7b2bae469d1",
-          "bytes": 410051
-        }
-      }
-    },
     "accepted_json_inventory": {
       "m_cycle_json_files": 99,
       "rpt200_batch_json_files": 38,
       "total_json_files": 137,
       "total_bytes": 4840970,
-      "derived_sorted_path_sha256_digest": "7ea7e45fa2529856562bf21459cd5092c721f3f5faf8cb18c0ae20df1c4d732c",
       "records_match_summary_aggregate": true
     },
     "pickle_or_npz_opened": false,
     "checkpoint_sha_metadata_only": {
-      "39945_state_recorded_sha256": "2720b68994db23051af707920c4f7af32bd0f22790b602e900f76b7072a57bea",
-      "40090_state_recorded_sha256": "0289effd1f38f03b7fb76a959ecc3507466f324beaed1675357c774b699ba45b",
       "state_bytes_read_or_rehashed": false
     },
     "m101_record_identity_fields": {
@@ -906,7 +819,6 @@
     "reference_id": "cell_1_fresh_first_logged_voltage",
     "reference_source": {
       "relative_path": "raw/relaxation data/F/RAW CSV/F_1.csv",
-      "sha256": "aa4dfd2039ad89921fdd0346f2fe9c502a9daef38bafcbd39bfd2d8ff8bf6bfb",
       "row_zero_based": 0,
       "columns_zero_based_by_mode": {
         "0.1C": [
@@ -948,23 +860,6 @@
           34
         ]
       }
-    },
-    "capacity_source_sha256": {
-      "cycling": "65db30d4fab145872052665a574b4a18b67b1ce56dd1f3c4cb3393facb109bfb",
-      "rpt": "437f22c893df69671846f601e25be53fda2ffa33b733f0771be1fae8427792e2"
-    },
-    "pulse_source_sha256": {
-      "raw/relaxation data/F/RAW CSV/F_1.csv": "aa4dfd2039ad89921fdd0346f2fe9c502a9daef38bafcbd39bfd2d8ff8bf6bfb",
-      "raw/relaxation data/F/RAW CSV/SOC_F.csv": "fdb39ae8076c355b34339d31a6c74ad24666d37bd3c5c482102aee917ea186b9",
-      "raw/relaxation data/D/RAW CSV/D_1.csv": "a09d39062ac0ac39596e6efb6c88ba30c3763b993f19bb5b1f41ff4050fa4e26",
-      "raw/relaxation data/D/RAW CSV/SOC_D.csv": "c49dd8841f256fc1ce691882ebd1f81915e69526ad9ffb422bba7f811636c6c0",
-      "raw/relaxation data/DM/RAW CSV/DM_1.csv": "b4d3b65bfa8d1456a4dfc784f9aa0d99ccbef36f1ada56be7c31dd3cec0d3a95",
-      "raw/relaxation data/DM/RAW CSV/SOC_2.5%_DM.csv": "ad3b745ad0fb407836c3174b4ff784871bb74bcc59beae5c4c90a7db95ae45d7",
-      "raw/relaxation data/DMM/RAW CSV/DMM_1.csv": "3d1c50635d4ac772d473fd83f4279850f5ee2700290f428296ff828abe4db38d",
-      "raw/relaxation data/DMM/RAW CSV/SOC_2.5%_DMM.csv": "4622a3f21cd0f3044ec0cc4d1059c8d902858922e611c8cae6a35f3127ed7fbd",
-      "raw/relaxation data/DMMM/RAW CSV/DMMM_1.csv": "2cacd7a02b5a5c12f227ba5ddc55bfcdc28fa18f2ec80d343fc4ed73abc961d4",
-      "raw/relaxation data/DMMM/RAW CSV/SOC_2.5%_DMMM.csv": "3fee88c246799ea149cb399777bf0c926047fd6e58ca2693eb562dab6e1d215d",
-      "raw/relaxation data/DMMMM/RAW CSV/DMMMM.csv": "3d60f48ddf254ebe34c372f5d3aba268de715118374330705c5f61c91033eef1"
     },
     "actual_soc_is_response_not_matching_constraint": true,
     "source_pulse_sample_elapsed_time_verified": false,

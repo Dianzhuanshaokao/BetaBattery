@@ -13,10 +13,6 @@
     "scientific_state_modified": false
   },
   "input": {
-    "contract_sha256": "ced32a286da4b99f5eaac4465afb128cb295974e6deba4016acd92e3ad0d5c3e",
-    "base_config_sha256": "d279b45344067768b90e3e9798b4539a8712963039da146125a6c891e8a1f396",
-    "source_summary_sha256": "0007915ca6cb5b40855b3237f1e09884a0833e688c148ec1ca753873cc539da2",
-    "source_rpt100_state_sha256": "5c212173fa1f4388c295d7eb02e705399409fecbe0a254e3b9abc539d06566c2",
     "seven_d_log10": [
       -18.008423,
       -4.282255,
@@ -31,7 +27,6 @@
     "amount_tolerance_mol": 2e-09,
     "volume_tolerance_m3": 1e-11,
     "initial_state_and_reservoir_are_transfer_hypotheses": true,
-    "posterior_sha256": "30a5056069400f349e7cc5a7bd73b7c63e6db0448ad6b433f5c128bda14bf494",
     "candidate_parameter_keys_complete": true
   },
   "rpt100_external_dryout": {
@@ -126,7 +121,6 @@
         "source": {
           "record": "https://zenodo.org/records/14995785",
           "member": "Reproduce_Li2024/Fun_NC.py::Cal_new_con_Update",
-          "archive_sha256": "b97ec00f7e063ecfa8eb3b3f727a764381fb89fc95415a586cf4a87b04db20cc",
           "source_lines": "277-455",
           "equations": {
             "ec_volume_m3": "(LLI_SEI + LLI_SEIcr) * VmolEC",
@@ -420,7 +414,6 @@
   "m101_liquid_volume_start_alignment_residual_m3": 8.470329472543003e-22,
   "m101_state": {
     "path": "m101_state.pkl",
-    "sha256": "0fdc3336180d923c2efc95bddeae13822c26f53db8276900654a198d8b5fdff7",
     "bytes": 8071240,
     "serialization": "cloudpickle_trusted_local_pybamm_last_state"
   },
@@ -428,7 +421,6 @@
     "simulated_capacity_ah": 3.1589806791225126,
     "measured_capacity_ah": 3.186629,
     "difference_ah": -0.027648320877487365,
-    "source_sha256": "65db30d4fab145872052665a574b4a18b67b1ce56dd1f3c4cb3393facb109bfb",
     "verdict_emitted": false
   },
   "m101_external_dryout": {
@@ -523,7 +515,6 @@
         "source": {
           "record": "https://zenodo.org/records/14995785",
           "member": "Reproduce_Li2024/Fun_NC.py::Cal_new_con_Update",
-          "archive_sha256": "b97ec00f7e063ecfa8eb3b3f727a764381fb89fc95415a586cf4a87b04db20cc",
           "source_lines": "277-455",
           "equations": {
             "ec_volume_m3": "(LLI_SEI + LLI_SEIcr) * VmolEC",
@@ -549,6 +540,5 @@
         "selected_source_test_v_policy": "record_only"
       }
     }
-  },
-  "trajectories_sha256": "ae02eb92ecdb6504f4c49e9c2744459833ed451777bc74d49653ca4cacf6bcf7"
+  }
 }

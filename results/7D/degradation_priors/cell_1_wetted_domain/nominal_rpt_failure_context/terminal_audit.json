@@ -42,46 +42,36 @@
   },
   "artifacts": {
     "summary.json": {
-      "sha256": "021a0eb3907969f6b83316d549614074e53fb1ccef645bf5ea23c2aa58118f73",
       "bytes": 2550
     },
     "source_manifest.json": {
-      "sha256": "a78bb13504f6fcd3d62cefd5115d9b2244b91cc3620764a6152ae0c173e511cc",
       "bytes": 19757
     },
     "execution_claim.json": {
-      "sha256": "4a6d316a53ea1cd012c119e280a3157d60dcb267936eed68a1aa0f851711d8b7",
       "bytes": 110
     },
     "runtime_diagnostic.json": {
-      "sha256": "1179e97b75243a4560b9d8dd195ba53be87a9ff6d72aa2de83a6d0767d3e6858",
       "bytes": 6914
     },
     "operator_stack.json": {
-      "sha256": "56ba336eb478acc4079978c240cfbf38c335e11a2ae797f089080984bce94147",
       "bytes": 55255
     },
     "operator_stack_manifest.json": {
-      "sha256": "546cff1667bf140bb16ea9fc3d55b35a6f8bec660fb77f207498509459f1d92c",
       "bytes": 657
     },
     "operator_stack_followup.json": {
-      "sha256": "c10e16a1c6caed46fa6bb9d2e7be156162f7f6f9cccb89b5e7d4ffe566c5dccd",
       "bytes": 58750
     },
     "operator_stack_followup_manifest.json": {
-      "sha256": "2aa330ea543f34735663a4394732c31ba9fc128edb69efdf50278500620d472f",
       "bytes": 648
     }
   },
   "logs": {
     "slurm_logs/mj1_7d_rpt_diag-39147.out": {
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "bytes": 0,
       "lines": 0
     },
     "slurm_logs/mj1_7d_rpt_diag-39147.err": {
-      "sha256": "9ccf61e6689e3ee5fbdb80067b1645d007b80a3eaa2a364fae13ed812e26097f",
       "bytes": 3149,
       "lines": 51
     }
@@ -99,6 +89,5 @@
   "unused_steps_reusable": false,
   "parameter_truth_available": false,
   "verdict_emitted": false,
-  "closed_config_sha256": "a92410a1708f6e8310e24dc1d11701498bcbc64dbe09bf64ba469b116106c94a",
   "execution_config_restore_commit": "d71ab03"
 }

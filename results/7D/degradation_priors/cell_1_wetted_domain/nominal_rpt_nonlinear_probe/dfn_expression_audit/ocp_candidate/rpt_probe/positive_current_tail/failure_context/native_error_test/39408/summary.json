@@ -503,8 +503,7 @@
                       "finite_count": 180,
                       "nonfinite_count": 0,
                       "minimum": -0.3197467288443543,
-                      "maximum": 2008760.0906791135,
-                      "sha256": "9873ff5cbb3fe67b8ac95099551c6c9f8a84568a1c79f55d53e5b1c49b611d0e"
+                      "maximum": 2008760.0906791135
                     },
                     "last_state_reason": "captured"
                   },
@@ -707,8 +706,7 @@
                       "finite_count": 180,
                       "nonfinite_count": 0,
                       "minimum": -53.354879589648164,
-                      "maximum": 10.007726160412423,
-                      "sha256": "7522269b1750bce8b53aaa7a42cc95f9724a51c445919867806e8760a8c423ae"
+                      "maximum": 10.007726160412423
                     },
                     "last_state_reason": "captured"
                   },
@@ -3220,11 +3218,6 @@
   "native_error_test_capture": {
     "enabled": true,
     "base_derivative_context_contract": "configs/joule_mj1_7d_rpt_derivative_context.json",
-    "base_derivative_context_contract_sha256": "f291dcd0130d5d440a597765cd4ea09d38659edfac7ba138f897c258aa81d56c",
-    "build_manifest_sha256": "9bbdc1f22afddf2d7ac853f815ced23a715bdfbbac57e6188cec2f499db7d7fb",
-    "export_audit_sha256": "1c61cf1169e3f1d850dd52f119803cc6120041e334b86f45878a52c9a00db6bc",
-    "import_check_sha256": "df62a12c2a4765d9d2c529a3b75969c042bf6baf83d26c4738085362daea7076",
-    "terminal_audit_sha256": "5696bef72f40e6e97d71d61e2143a0d3e2695c230f2ff1a788d1a7308cc8ff77",
     "symbol_localization_policy": "localize_registered_zero_weak_abs_only",
     "method": "original OCP, original nonlinear_convergence_coefficient=0.33, frozen 36 IDAKLU options",
     "runtime_loaded_files": {
@@ -3232,12 +3225,10 @@
       "python_version": "3.11.15",
       "package_file": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/python/pybammsolvers/__init__.py",
       "extension_file": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/python/pybammsolvers/idaklu.cpython-311-x86_64-linux-gnu.so",
-      "extension_sha256": "13b41e18c8b45b79e48ab67cf791a3392d69cc39f780b28d1baa7e63116d4e93",
       "pybammsolvers_version": "0.6.0",
       "error_test_snapshot_property": true,
       "runtime_cpp": {
         "path": "/home/zxsun/miniconda3/envs/pp/lib/libstdc++.so.6.0.34",
-        "sha256": "9ac7e2ec283e4a4a9a1ffdf0a17d688ca90e7f9d020cb8f372af7fa5194618f0",
         "observed_in_proc_maps": true
       },
       "capture_environment": {
@@ -3251,8 +3242,7 @@
         "new_idas_observed": true,
         "original_private_dependencies_observed": true,
         "new_idas_library": {
-          "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/prefix/lib/libsundials_idas.so.6.3.0",
-          "sha256": "0771873ec45b078884a35e21c4eb5ed613c1e0cd46ea873260543514efabb2ec"
+          "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/prefix/lib/libsundials_idas.so.6.3.0"
         },
         "reused_private_libraries": [
           "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix/lib/libamd.so.3.3.3",
@@ -3277,32 +3267,16 @@
     "native_idas": {
       "purpose": "cell_1_positive_current_rpt_native_error_test",
       "native_idas_build_manifest": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/build_manifest.json",
-      "native_idas_build_manifest_sha256": "3306199bd489dfa8cd9da25615f938b6f1a73bdf7a48f771b6f30125f20dac86",
-      "native_idas_import_check_sha256": "fa0ac35e50f8d2cc92c3f8874c61803d547bc246607498f84fef929d7ac9221f",
-      "native_idas_terminal_audit_sha256": "5eac91768ebf6200df517bca3ce9dda02f4b68d989002b3f321c616e0ea4dd86",
       "native_idas_library": {
-        "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/prefix/lib/libsundials_idas.so.6.3.0",
-        "sha256": "0771873ec45b078884a35e21c4eb5ed613c1e0cd46ea873260543514efabb2ec"
+        "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/prefix/lib/libsundials_idas.so.6.3.0"
       },
       "public_reference_report": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/failure_context/39400/terminal_audit.json",
-      "public_reference_report_sha256": "39f523835f520168a9b33d36f7f5208e8cd7e5f475cf68d7a3f3e5aabad23b6a",
-      "public_39400_execution_source_sha256": {
-        "scripts/joule_mj1_7d_rpt_diagnostic.py": "9b7c3e039313e2107c915424c0b297c9597933923434e0b3980db1d34195df5d",
-        "slurm/joule_mj1_7d_rpt_diagnostic.sbatch": "d7c3108c35526df4e2a16a9b877c66603cc53d3380f80ecd5168c12b3e2e3b00",
-        "src/degradation/joule_mj1_checkpoint.py": "1e17f430a40e12d8ca85b64be2567335944cc7df963db3c3766d8616f55b5a2c",
-        "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
-        "src/degradation/joule_mj1_wetted_domain.py": "ebe81f9033079c8c003f44d3a3e5444ef1d20c1fab42acab91016e2575efab12",
-        "src/degradation/joule_mj1_wetted_domain_forward.py": "582df8b7b475ad48b18c0c23f9c11caef8c87acc510abc93d4a7c1ddd3f8e8ba",
-        "src/degradation/joule_mj1_dryout_bridge.py": "545d4d5ac3bd64a1cc90ad512731184184c8a8cb4ec76082fe60e81051dcb581",
-        "src/degradation/joule_mj1_wetted_domain_boundary.py": "9294e9d3c823a6b40d334e88afccf57cf03cbca0e847686e44fda454cee0332b"
-      },
       "wheel_binary_equivalence_verified": false,
       "runtime_loaded_files": {
         "new_idas_observed": true,
         "original_private_dependencies_observed": true,
         "new_idas_library": {
-          "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/prefix/lib/libsundials_idas.so.6.3.0",
-          "sha256": "0771873ec45b078884a35e21c4eb5ed613c1e0cd46ea873260543514efabb2ec"
+          "path": "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/prefix/lib/libsundials_idas.so.6.3.0"
         },
         "reused_private_libraries": [
           "/home/zxsun/BetaBattery/results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39302/prefix/lib/libamd.so.3.3.3",
@@ -3331,40 +3305,8 @@
     "source_batch_index": 10,
     "diagnostic_batch_index": 11,
     "capture_idaklu_failure_context": true,
-    "native_idas_build_manifest_sha256": "3306199bd489dfa8cd9da25615f938b6f1a73bdf7a48f771b6f30125f20dac86",
-    "native_idas_import_check_sha256": "fa0ac35e50f8d2cc92c3f8874c61803d547bc246607498f84fef929d7ac9221f",
-    "native_idas_terminal_audit_sha256": "5eac91768ebf6200df517bca3ce9dda02f4b68d989002b3f321c616e0ea4dd86",
     "native_idas_library": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/native_build/39359/prefix/lib/libsundials_idas.so.6.3.0",
     "public_reference_report": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/failure_context/39400/terminal_audit.json",
-    "public_reference_report_sha256": "39f523835f520168a9b33d36f7f5208e8cd7e5f475cf68d7a3f3e5aabad23b6a",
-    "public_39400_execution_source_sha256": {
-      "scripts/joule_mj1_7d_rpt_diagnostic.py": "9b7c3e039313e2107c915424c0b297c9597933923434e0b3980db1d34195df5d",
-      "slurm/joule_mj1_7d_rpt_diagnostic.sbatch": "d7c3108c35526df4e2a16a9b877c66603cc53d3380f80ecd5168c12b3e2e3b00",
-      "src/degradation/joule_mj1_checkpoint.py": "1e17f430a40e12d8ca85b64be2567335944cc7df963db3c3766d8616f55b5a2c",
-      "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
-      "src/degradation/joule_mj1_wetted_domain.py": "ebe81f9033079c8c003f44d3a3e5444ef1d20c1fab42acab91016e2575efab12",
-      "src/degradation/joule_mj1_wetted_domain_forward.py": "582df8b7b475ad48b18c0c23f9c11caef8c87acc510abc93d4a7c1ddd3f8e8ba",
-      "src/degradation/joule_mj1_dryout_bridge.py": "545d4d5ac3bd64a1cc90ad512731184184c8a8cb4ec76082fe60e81051dcb581",
-      "src/degradation/joule_mj1_wetted_domain_boundary.py": "9294e9d3c823a6b40d334e88afccf57cf03cbca0e847686e44fda454cee0332b"
-    },
-    "source_artifact_sha256": {
-      "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39394/summary.json": "05fc094f94155c8f23d337dc789b8630d0769430ab40029335ecedb366f363ae",
-      "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39394/source_manifest.json": "baeebf6b57b7aad737e205a3f2a53b71eb46679b110385630ef0cbe77fd2e982",
-      "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39394/terminal_audit.json": "4e9f0e0712d05149b1e8a4433b50ad75e4a4f290933ee805dc27740b8dbd5bbb",
-      "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39394/run_audit.json": "256b91d004abf530981c0395580d61accc92f3b38a67430870a8fab09fe266c2",
-      "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39394/checkpoint_read_audit.json": "cc2bd74f1f5c8bb828e26eabc992f03452bc731f702b3997c8a1c28b7d52af9d",
-      "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit/ocp_candidate/rpt_probe/positive_current_tail/39394/rpt100_batch_10_state.pkl": "cad82fce15a3a8d1e0bbedc995c4d13256775f730c7acb7dcbe6223284b39002"
-    },
-    "source_code_sha256": {
-      "scripts/joule_mj1_7d_rpt_diagnostic.py": "3d1a5313ee184f9212936170f7f13c0b0df7285cf336ec5babed29b28ed306a1",
-      "slurm/joule_mj1_7d_rpt_diagnostic.sbatch": "94d2e6c1577b50d3791013da7a092d2b584291f9296cc9fd3ea149c1c0847d30",
-      "src/degradation/joule_mj1_checkpoint.py": "1e17f430a40e12d8ca85b64be2567335944cc7df963db3c3766d8616f55b5a2c",
-      "src/degradation/joule_mj1_positive_current.py": "6c58e87ece5bcce7bf5b7293a411ba5e1e17a5135c3fbf650c2aae6d3c815699",
-      "src/degradation/joule_mj1_wetted_domain.py": "ebe81f9033079c8c003f44d3a3e5444ef1d20c1fab42acab91016e2575efab12",
-      "src/degradation/joule_mj1_wetted_domain_forward.py": "582df8b7b475ad48b18c0c23f9c11caef8c87acc510abc93d4a7c1ddd3f8e8ba",
-      "src/degradation/joule_mj1_dryout_bridge.py": "545d4d5ac3bd64a1cc90ad512731184184c8a8cb4ec76082fe60e81051dcb581",
-      "src/degradation/joule_mj1_wetted_domain_boundary.py": "9294e9d3c823a6b40d334e88afccf57cf03cbca0e847686e44fda454cee0332b"
-    },
     "source_matched": false,
     "public_39400_failure_reproduced": false,
     "wheel_binary_equivalence_verified": false,

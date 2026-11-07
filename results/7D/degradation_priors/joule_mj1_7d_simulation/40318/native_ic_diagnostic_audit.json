@@ -1,12 +1,10 @@
 {
   "purpose": "postrun_readonly_native_ic_diagnostic_audit",
   "job_id": "40318",
-  "stderr_sha256": "e6dff599c96533e72e88d09659b44189b71164dc3275ab4f3cbba74bc6d4bc3b",
   "stderr_original_text": "WARNING: lab storage unavailable; using project results fallback: [Errno 13] Permission denied: '/data/lab/simulation'\n/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/scipy/interpolate/_interpolate.py:501: RuntimeWarning: invalid value encountered in divide\n  slope = (y_hi - y_lo) / (x_hi - x_lo)[:, None]\n[ERROR][rank 0][/project/sundials/src/idas/idas_ic.c:1410][IDAICFailFlag] The linesearch algorithm failed: step too small or too many backtracks.\n",
   "current_installed_extension_static_evidence": {
     "path": "/home/zxsun/miniconda3/envs/pp/lib/python3.11/site-packages/pybammsolvers/idaklu.cpython-311-x86_64-linux-gnu.so",
     "bytes": 658569,
-    "sha256": "ad0c47adf608fa764864ecdf90ae0f50e08548e6a297735dc2c5faabc643be2e",
     "distribution_version": "0.6.0",
     "record_entry": "pybammsolvers/idaklu.cpython-311-x86_64-linux-gnu.so,sha256=rQxHrfYI-nZIZOzfkK4PUOCFSOail3NdwsX6q8ZDvi4,658569",
     "IDACalcIC_symbol": "undefined dynamic symbol, resolved through PLT",

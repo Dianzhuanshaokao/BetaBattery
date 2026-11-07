@@ -100,30 +100,24 @@
   "strict_time_order": true,
   "artifacts": {
     "summary.json": {
-      "bytes": 18381,
-      "sha256": "2824a17f80294cb6533f7fdba9de8a6683a06de31c3d8e69fddb799f8a6d294e"
+      "bytes": 18381
     },
     "source_manifest.json": {
-      "bytes": 25425,
-      "sha256": "9e12d4c669a0b7c2a81c2dadb76fd05eadeee38ff5ea997b699ad2d6fd58bf56"
+      "bytes": 25425
     },
     "execution_claim.json": {
-      "bytes": 110,
-      "sha256": "4952ca329db3435ed4902c970bd1a067b2dad9a720f082ff14bf07401d1f49b0"
+      "bytes": 110
     },
     "trajectories.npz": {
-      "bytes": 23222,
-      "sha256": "15431aa1a16cda92026bdbe8ccbcdf54717559aaf525cc6abdf5c9f670f11aeb"
+      "bytes": 23222
     }
   },
   "logs": {
     "slurm_logs/mj1_7d_rpt_diag-39154.out": {
-      "bytes": 0,
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      "bytes": 0
     },
     "slurm_logs/mj1_7d_rpt_diag-39154.err": {
-      "bytes": 578,
-      "sha256": "1805cd394c168a9f2dca8f748f183068aa22c43daf4d69205449d391b05bd113"
+      "bytes": 578
     }
   },
   "reference_comparison": {
@@ -133,8 +127,6 @@
     "other_option_count_preserved": 35,
     "separate_ic_coefficient": 0.0033,
     "coefficient_scope": "whole batch including first CC",
-    "reference_summary_sha256": "c7f17b9c42050f25ea0b713e963a4e9b1a095ecd825a1774cefe378a2bbf1d77",
-    "reference_native_log_sha256": "64aebf84d9a6b1b2ff73da182e73ed4e57d9b9f10dc01eb5a1c3fbcdabc33219",
     "reference_first_cc_array_shapes": {
       "rpt100_batch_1_step_0_time_s": {
         "shape": [
@@ -201,7 +193,6 @@
     "targeted_regression_tests": "107 passed;includes actual39154 consumed-contract rejection before runtime,inputs,checkpoint,candidate and output.",
     "syntax": "pp py_compile of the changed test file passed",
     "production_source_changed_after_run": false,
-    "test_source_sha256": "651268ad4e90dfad5953be26a779237192ca8ab2c36c38f17877661354930f24",
     "new_dfn_or_ic_solves": 0,
     "documentation_closeout": {
       "local_file_targets": 215,
@@ -236,7 +227,6 @@
   },
   "structural_source_audit": {
     "path": "ocp_precision_audit.json",
-    "sha256": "c0a1838580d94cfbde2a7bce09ee499a5f3c2ff261d2c3b66a73f76560b2803b",
     "scalar_arithmetic_case_count": 55,
     "dfn_or_ic_solves": 0,
     "root_cause_proven": false

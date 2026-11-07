@@ -25,9 +25,7 @@
     "accounting_qualification": "TotalCPU zero placeholder and blank MaxRSS are not proof of zero resource use"
   },
   "execution_commit": "53d3584818965f843fde92ee14bbd710f3af7f0d",
-  "approved_config_sha256": "f21a3d52377a51bbc51f94ce9ed13dc7a989c1adbbd6d6eec9ae4ac97d4707ca",
   "submission_path": "results/degradation_priors/cell_1_wetted_domain/nominal_rpt_nonlinear_probe/dfn_expression_audit_submission.json",
-  "submission_sha256": "cc155e6f33ebdde310156d3d589db3ba2c8972a615286fb960eabe2f47c110ad",
   "budget_closed": true,
   "unused_budget_reusable": false,
   "counts": {
@@ -110,30 +108,24 @@
   },
   "artifacts": {
     "expression_comparison.json": {
-      "bytes": 37874,
-      "sha256": "4308ab62906398a8f21c19ceef8940a98b262aa633fd7c21041d14ab34fac022"
+      "bytes": 37874
     },
     "summary.json": {
-      "bytes": 945,
-      "sha256": "2c7e83b80ec7ca99e5b5ec1c4dd4dd6e6ea2c3e1474e279d1390bd41c39ee068"
+      "bytes": 945
     },
     "execution_claim.json": {
-      "bytes": 104,
-      "sha256": "6b64ff2fb33b8a50c18a84e569235466904fe552ce39b7b72800b6dfec1d7f1d"
+      "bytes": 104
     },
     "source_manifest.json": {
-      "bytes": 14699,
-      "sha256": "925534067c06f26ce7c758080efca9c604fe517c6216cba8e4cc09fd95e8ac4e"
+      "bytes": 14699
     }
   },
   "logs": {
     "slurm_logs/mj1_7d_eq_audit-39155.out": {
-      "bytes": 0,
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      "bytes": 0
     },
     "slurm_logs/mj1_7d_eq_audit-39155.err": {
-      "bytes": 0,
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      "bytes": 0
     }
   },
   "qualifications": {

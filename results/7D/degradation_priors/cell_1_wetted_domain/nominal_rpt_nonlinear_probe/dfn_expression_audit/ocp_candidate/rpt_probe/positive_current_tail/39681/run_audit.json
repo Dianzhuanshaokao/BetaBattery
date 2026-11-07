@@ -5,11 +5,6 @@
   "status": "completed_m101_technical_cycle",
   "source_RPT_job": "39640",
   "source_batch_index": 19,
-  "source_summary_sha256": "bc1eb53170544d5e83a4be093129065ec6d8e8f76aecb8f1d8e4820658e60d58",
-  "source_manifest_sha256": "18ab617eeb9c810cbcaac397434c9fe4b7902546b870735fddb05928d5b7cb55",
-  "source_state_sha256": "7d8dc279f651cfc0117db3cac7994256b3240a99868b6bace83a321977c2ece1",
-  "source_tail_closed_object_canonical_sha256": "75d680b3309a4a3f079254358cb86b4cd29cd0f9f61873a2ab932ade6362c59d",
-  "source_RPT_execution_config_sha256": "8c289d0f03f35a4c016da62c2e0234b5626140a2479ffbb3da9ad846975b59c7",
   "source_full_tail_provenance": {
     "cell_id": 1,
     "completed_cycle": 100,
@@ -780,7 +775,6 @@
   },
   "accepted_checkpoint": {
     "path": "m101_state.pkl",
-    "sha256": "23cb26fae8a3b271e876556dba1c8c17197da5219cf9663d6f39a9d13a8f7a71",
     "bytes": 8851762,
     "serialization": "cloudpickle_trusted_local_pybamm_last_state",
     "round_trip_verified": true,

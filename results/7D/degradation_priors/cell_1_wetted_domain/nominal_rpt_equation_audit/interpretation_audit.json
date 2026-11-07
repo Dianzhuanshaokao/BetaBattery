@@ -1,8 +1,6 @@
 {
   "kind": "cell_1_saved_row_interpretation_arithmetic_audit",
   "scope": "arithmetic on existing saved reports and registered coefficients;no model construction,evaluation or solver",
-  "equations_sha256": "577380ac94b6676920b81fc3d6dff8d3feaf3e307d4ab24d9dc564be400d820d",
-  "native_snapshot_sha256": "d78b5aad4f6fe4f47ba9929a7f3cc8c9ab68619da990cd9d76dc0cdc7234a6ae",
   "constants": {
     "F_c_mol": 96485.33212331001,
     "R_j_mol_k": 8.31446261815324,

@@ -4,12 +4,6 @@
   "model_construction_or_evaluation": 0,
   "integration_or_IC_solves": 0,
   "pickle_reads": 0,
-  "runtime_source_sha256": {
-    "src/degradation/joule_mj1_dryout_bridge.py": "c9dfda57b3f8a5043b1b03f0dbe0274f15a2a60f084ab3c46e8d48af18eeef88",
-    "src/degradation/joule_mj1_dryout.py": "fb1c73a200497ea0ff5bd985470ee5fcef2987db36fc8898dce025fb167aae06",
-    "src/degradation/joule_mj1_wetted_domain_forward.py": "2ab1bbbcf3a71428fcf61e9800b2d395759e9e18c4425bf999e0b3344e5d4c0a",
-    "src/degradation/joule_mj1_7d_fixed_parameters.py": "f499bb41b4c40f63425a64ccf632dd4ef2bfeb7cb2d90a32cbb63e2c8e65e6e4"
-  },
   "runtime_sources_match_saved_manifest": {
     "src/degradation/joule_mj1_dryout_bridge.py": true,
     "src/degradation/joule_mj1_dryout.py": true,
@@ -17,10 +11,6 @@
     "src/degradation/joule_mj1_7d_fixed_parameters.py": true
   },
   "upstream_version": "26.4.3",
-  "upstream_source_sha256": {
-    "pybamm/models/submodels/porosity/reaction_driven_porosity.py": "5a2996903a09083796e878e7d261caae198db4a4cc6fa38b8dd9c68047c78cc5",
-    "pybamm/models/submodels/interface/lithium_plating/base_plating.py": "598ab607036183a91c2650024397c973c3c4c155fd6af77f296fc92b818f6c68"
-  },
   "source_findings": [
     "PyBaMM reaction-driven porosity includes both plated-lithium and dead-lithium thickness in L_tot.",
     "PyBaMM BasePlating uses V_bar_Li to convert both concentrations to thickness;Loss of lithium to plating [mol] includes plated plus dead lithium.",
@@ -29,7 +19,6 @@
   ],
   "parameter_source": {
     "path": "results/degradation_priors/joule_mj1_7d_transfer_audit.json",
-    "sha256": "993c9d157debca2f86def75107c5d55e32ca66cf529c812151e102a24dd44a58",
     "field": "li2025_reference_fixed_values.table_8_negative_sei_and_electrolyte.lithium_metal_partial_molar_volume_m3_mol",
     "PyBaMM_key": "Lithium metal partial molar volume [m3.mol-1]",
     "value_m3_mol": 1.3e-05,

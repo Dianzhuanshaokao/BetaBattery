@@ -4,7 +4,6 @@
   "slurm_job_id": 38945,
   "scope": "inflight observation;not a terminal audit,numerical failure diagnosis or budget closure",
   "execution_source_git_head": "bcfc487ae5fb5e6b5cc2436b94d1be5792647409",
-  "runtime_manifest_sha256": "c6bfd3404fa7dee0dcd3298025e08c6132f8acfe0f0c7d7f150dbc81446db869",
   "frozen_project_sources_verified": 32,
   "frozen_inputs_verified": 11,
   "node_process_snapshots": {
@@ -88,7 +87,6 @@
   },
   "subsequent_progress_snapshot": {
     "observed_at_utc": "2026-10-22T05:55:22.562767+00:00",
-    "summary_sha256_at_read": "a40d5b5ba53a6403c66a10798cf9fdf0dcab87689aa7265fee9a13194a2d38f3",
     "summary_status": "in_progress",
     "cycle_attempt_records_at_read": 8,
     "actual_forward_started_records_at_read": 7,
@@ -99,60 +97,51 @@
         "cycle": 153,
         "completed_event_count": 6,
         "whole_cell_lithium_balance_residual_mol": -4.782285678572862e-13,
-        "checkpoint_sha256": "89fb2e2df91dcfd1fa32fa0372bca3b65020dbf76192b2da890e3064bd6b5c0f",
         "checkpoint_bytes": 8249952
       },
       {
         "cycle": 154,
         "completed_event_count": 6,
         "whole_cell_lithium_balance_residual_mol": -4.826694599557868e-13,
-        "checkpoint_sha256": "62785309be30ad50513b1fccf0410ed89c7c22aa40c252c0dd9fbf3366ed77db",
         "checkpoint_bytes": 8249952
       },
       {
         "cycle": 155,
         "completed_event_count": 6,
         "whole_cell_lithium_balance_residual_mol": -5.424549698318515e-13,
-        "checkpoint_sha256": "f8b51710401784e6e115b88551d6874d1b17c974d3b036685861a59944e14330",
         "checkpoint_bytes": 8249952
       },
       {
         "cycle": 156,
         "completed_event_count": 6,
         "whole_cell_lithium_balance_residual_mol": -3.5091374250839635e-13,
-        "checkpoint_sha256": "60389bcd27f53ea444159713608a195aa4627315e2b19b0e8d0eb5567e344b7f",
         "checkpoint_bytes": 8249952
       },
       {
         "cycle": 157,
         "completed_event_count": 6,
         "whole_cell_lithium_balance_residual_mol": -4.2299497238218464e-13,
-        "checkpoint_sha256": "00870584ad2cd2645386ac6f4e1d3b4d11be33fbf82cbb204378830c85436212",
         "checkpoint_bytes": 8249952
       },
       {
         "cycle": 158,
         "completed_event_count": 6,
         "whole_cell_lithium_balance_residual_mol": -5.150879722748414e-13,
-        "checkpoint_sha256": "ff0a986087a1313a3f59fa1f4fd201c5ea5192acca42a7df26cc12497519ced1",
         "checkpoint_bytes": 8249952
       },
       {
         "cycle": 159,
         "completed_event_count": 6,
         "whole_cell_lithium_balance_residual_mol": -4.856948176978904e-13,
-        "checkpoint_sha256": "57e3047113b87d497792984d91563a42c6a3a2c04d920a75453f0de9ccfb275b",
         "checkpoint_bytes": 8249951
       }
     ],
     "logs": {
       "slurm_logs/mj1_7d_continue-38945.out": {
-        "bytes": 0,
-        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        "bytes": 0
       },
       "slurm_logs/mj1_7d_continue-38945.err": {
-        "bytes": 2228,
-        "sha256": "d3c1ab913fc0bdf222e7b04a225de2500b19319b4043c142cbdce25bb053b1ec"
+        "bytes": 2228
       }
     },
     "all_file_hashes_are_inflight_snapshots": true,
