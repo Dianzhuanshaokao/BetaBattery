@@ -61,3 +61,33 @@ def test_projected_working_error_covariance_is_symmetric_and_psd():
     assert np.allclose(covariance, covariance.T)
     eigenvalues = np.linalg.eigvalsh(covariance)
     assert eigenvalues.min() >= -1e-12 * max(1.0, eigenvalues.max())
+
+
+def test_single_rpt_summary_is_a_row_subset_of_the_19d_operator():
+    full_values, full_valid = summary.summarize(_difference())
+    for cycle in (200, 300, 400, 500):
+        names = summary.single_rpt_feature_names(cycle)
+        indices = list(summary.single_rpt_indices(cycle))
+        values, valid = summary.summarize_single_rpt(_difference(), rpt_cycle=cycle)
+        assert values.shape == (len(names),)
+        assert np.array_equal(values, full_values[indices])
+        assert np.array_equal(valid, full_valid[indices])
+        operator = summary.single_rpt_operator(cycle)
+        assert operator.shape == (len(names), 488)
+        assert np.array_equal(operator, summary.summary_operator()[indices])
+        assert summary.single_rpt_operator_sha256(cycle) == summary.single_rpt_operator_sha256(cycle)
+
+
+def test_single_rpt_missing_pulse_invalidates_only_that_rpt_features():
+    vector = _difference()
+    mask = np.ones(488, dtype=bool)
+    # RPT400 0.5C block starts at 403 + 17*2; drop one SOC entry there.
+    mask[403 + 34] = False
+    vector[403 + 34] = np.nan
+    values, valid = summary.summarize_single_rpt(vector, mask, rpt_cycle=400)
+    names = summary.single_rpt_feature_names(400)
+    status = dict(zip(names, valid))
+    assert not status["pulse_r_0p5c_mean_400"]
+    assert not status["pulse_r_0p5c_soc_span_400"]
+    assert status["pulse_r_0p1c_mean_400"]
+    assert status["m_capacity_200"]

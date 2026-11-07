@@ -1,0 +1,178 @@
+{
+  "acceptance_rate": 0.1377,
+  "authorization": "goal 2026-11-07: single-RPT identification from one RPT checkpoint plus the known RPT100 anchor and the per-cycle capacity history; frozen split-A candidates; descriptive GP/MCMC only, no SBC/P2D",
+  "gp_validation": {
+    "mean_rmse_over_baseline": 0.39568921818503217,
+    "per_feature": {
+      "m_capacity_200": {
+        "baseline_rmse": 0.040845767573410574,
+        "ratio": 0.11322834621707611,
+        "rmse": 0.004624898712304353
+      },
+      "m_capacity_300": {
+        "baseline_rmse": 0.06215003266500107,
+        "ratio": 0.21017435693594347,
+        "rmse": 0.01306234314891448
+      },
+      "m_capacity_400": {
+        "baseline_rmse": 0.07846831240174329,
+        "ratio": 0.28291033620112344,
+        "rmse": 0.022199496642711977
+      },
+      "m_capacity_500": {
+        "baseline_rmse": 0.0922328377837666,
+        "ratio": 0.42141774981625013,
+        "rmse": 0.038868554958002136
+      },
+      "m_capacity_slope_200_300": {
+        "baseline_rmse": 0.0002134810185802786,
+        "ratio": 0.2718861042052584,
+        "rmse": 5.804252246356233e-05
+      },
+      "m_capacity_slope_300_400": {
+        "baseline_rmse": 0.00016380511363267247,
+        "ratio": 1.1597697703984657,
+        "rmse": 0.00018997621902785915
+      },
+      "m_capacity_slope_400_500": {
+        "baseline_rmse": 0.00013848676405499324,
+        "ratio": 0.3781096902146065,
+        "rmse": 5.23631874556568e-05
+      },
+      "pulse_r_0p1c_mean_400": {
+        "baseline_rmse": 0.0009066317610075301,
+        "ratio": 0.16387522954072348,
+        "rmse": 0.00014857448794401934
+      },
+      "pulse_r_0p5c_mean_400": {
+        "baseline_rmse": 0.0018452502421988102,
+        "ratio": 0.1614470159706987,
+        "rmse": 0.00029791014532220693
+      },
+      "pulse_r_0p5c_soc_span_400": {
+        "baseline_rmse": 0.00010793470424829958,
+        "ratio": 0.6982406263793377,
+        "rmse": 7.536439550240126e-05
+      },
+      "rpt_capacity_400": {
+        "baseline_rmse": 0.08189853938430955,
+        "ratio": 0.4915221741558702,
+        "rmse": 0.04025494813836599
+      }
+    },
+    "validation_candidates": 8
+  },
+  "likelihood_approximation": "diagonal_gp_plus_working_error",
+  "method": "gp_mcmc",
+  "noise_std": [
+    0.014091959346172897,
+    0.014141798134367946,
+    0.014142133349772462,
+    0.01414213560840914,
+    0.00014094410615566122,
+    0.00014094410615566122,
+    0.0001409441061556612,
+    0.013785593433959499,
+    0.0008322390917502682,
+    0.001724881509975163,
+    0.0007938921580822024
+  ],
+  "observed_mask": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+  ],
+  "observed_summary": [
+    -0.06557600000000008,
+    -0.10597000000000012,
+    -0.1441539999999999,
+    -0.17917000000000005,
+    -0.0004039400000000004,
+    -0.00038183999999999766,
+    -0.0003501600000000016,
+    -0.13264900000000024,
+    0.0008135126050420302,
+    0.0005555238095237858,
+    0.0011907563025210209
+  ],
+  "parameter_truth_available": false,
+  "posterior": {
+    "mean": [
+      -18.183007046460432,
+      -4.3782749570037165,
+      -6.764018663499017,
+      -9.628193267171696,
+      -14.25340333504257,
+      -11.285672180419906,
+      -23.536265451350705
+    ],
+    "parameter_names": [
+      "sei_lithium_diffusivity",
+      "inner_outer_sei_partial_molar_volume",
+      "dead_lithium_decay_constant",
+      "plating_rate_constant",
+      "positive_lam_rate",
+      "negative_lam_rate",
+      "negative_cracking_rate_factor"
+    ],
+    "parameter_truth_available": false,
+    "q10": [
+      -18.297872073884136,
+      -4.453699082705636,
+      -7.211752364570375,
+      -10.149249060910638,
+      -16.973133946787783,
+      -14.091163325409426,
+      -24.384631377278534
+    ],
+    "q90": [
+      -18.055942092526543,
+      -4.292809631678713,
+      -6.229845702797115,
+      -9.10190295640959,
+      -11.262819036176868,
+      -8.907107324252197,
+      -22.404001044069723
+    ],
+    "sample_count": 2559,
+    "scientific_acceptance": false,
+    "std": [
+      0.09469830547819834,
+      0.061894441289609,
+      0.37389063909162656,
+      0.3923976336904174,
+      2.135925846433618,
+      1.9734786324326057,
+      0.7824880311971496
+    ]
+  },
+  "posterior_execution_authorized": true,
+  "purpose": "joule_mj1_7d_gp_identification",
+  "rpt_cycle": 400,
+  "scientific_acceptance": false,
+  "source_matched": false,
+  "summary_dimension": 11,
+  "summary_features": [
+    "m_capacity_200",
+    "m_capacity_300",
+    "m_capacity_400",
+    "m_capacity_500",
+    "m_capacity_slope_200_300",
+    "m_capacity_slope_300_400",
+    "m_capacity_slope_400_500",
+    "rpt_capacity_400",
+    "pulse_r_0p5c_mean_400",
+    "pulse_r_0p5c_soc_span_400",
+    "pulse_r_0p1c_mean_400"
+  ],
+  "summary_operator_sha256": "3f323569f203f6b15be4e985f06d367021e7d52b8f130191357ca504b56c726d",
+  "verdict_emitted": false
+}

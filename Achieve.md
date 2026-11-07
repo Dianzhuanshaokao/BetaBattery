@@ -696,3 +696,8 @@ M153–199独立47M续接已获用户明确批准（2026-10-22），authorizatio
 保留并抽取：`src/calibration/joule_mj1_7d_solver_recipe.py` 承接 IDAKLU 36-option 工厂；`scripts/joule_mj1_7d_acceptance.py` 承接 accepted-step 持久化；`joule_mj1_idaklu_diagnostic.py` 保留为主线 failure context，移除 native reader 分支。Stage B-F/EOL 骨架未动。
 
 路径规范：新增 `src/project_paths.py`；主线 CLI 统一 `--data-root`/`--results-root`，默认 `BETABATTERY_DATA_DIR`/`BETABATTERY_RESULTS_DIR`，否则项目内 `data/`、`results/`；`/data/lab` 硬编码默认移除，改由 `BETABATTERY_LAB_SIMULATION_ROOT` 或 `--lab-root` 显式提供。恢复任意退役文件：对其父提交执行 `git checkout <parent> -- <path>`。
+
+
+## 2026-11-07 单 RPT 辨识（RPT400 + 逐圈容量历史）
+
+新增 `--rpt-cycle` 单 RPT 模式：从固定 19 维算子取子集（RPT200/300/400/500 分别 10/11/11/8 维），输入为逐圈容量历史 + 该 RPT 的容量/0.5C 脉冲均值/SOC 跨度/0.1C 脉冲均值；RPT100 锚点固定。GP 泛化到任意摘要维数。作业 40811（CPUcompute，0:38，2,559 样本，GP 验证 0.396）：SEI 两维仍明显收窄（sd 比 0.15/0.50），cracking 0.71；dead-Li/plating/LAM 两维 sd 比 0.86–0.94，仍先验主导。与 40697 相比均值几乎不变，额外 RPT 主要收紧 D_SEI/Ω_SEI/k_cr 约 26–35%。结论：一个 RPT + 逐圈容量历史可复现同一约束子空间，但不能辨识 LAM 分配或镀锂/dead-Li 动力学；仍为描述性条件后验。索引见 `results/joule_mj1_7d_identification_single_rpt/40811/README.md`。

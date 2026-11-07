@@ -32,8 +32,13 @@ from calibration.joule_mj1_7d_gp import (
 )
 from calibration.joule_mj1_7d_summary import (
     FEATURE_NAMES,
+    SINGLE_RPT_CYCLES,
     SUMMARY_DIMENSION,
+    single_rpt_feature_names,
+    single_rpt_indices,
+    single_rpt_operator_sha256,
     summarize,
+    summarize_single_rpt,
     summary_covariance,
     summary_operator_sha256,
 )
@@ -72,13 +77,13 @@ def _load_dataset(directory: Path) -> dict:
     }
 
 
-def _gp_validation(model, theta, summary, rows) -> dict:
+def _gp_validation(model, theta, summary, rows, feature_names) -> dict:
     mean, _ = gp_predict(model, theta[rows])
     truth = summary[rows]
     finite = np.isfinite(truth) & np.isfinite(mean)
     per_feature = {}
     ratios = []
-    for dimension, name in enumerate(FEATURE_NAMES):
+    for dimension, name in enumerate(feature_names):
         usable = finite[:, dimension]
         if usable.sum() < 2:
             per_feature[name] = None
@@ -109,6 +114,7 @@ def main(argv: list[str] | None = None) -> int:
     source.add_argument("--observed-summary", type=Path)
     source.add_argument("--observations", type=Path)
     parser.add_argument("--observed-mask", type=Path)
+    parser.add_argument("--rpt-cycle", type=int, choices=SINGLE_RPT_CYCLES)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--execute", action="store_true")
     args = parser.parse_args(argv)
@@ -118,12 +124,23 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     contract = json.loads(args.config.read_text(encoding="utf-8"))
+    if args.rpt_cycle is None:
+        feature_names = FEATURE_NAMES
+        dimension = SUMMARY_DIMENSION
+        selected_sha = summary_operator_sha256()
+        selected_indices = None
+    else:
+        feature_names = single_rpt_feature_names(args.rpt_cycle)
+        dimension = len(feature_names)
+        selected_sha = single_rpt_operator_sha256(args.rpt_cycle)
+        selected_indices = list(single_rpt_indices(args.rpt_cycle))
     if not args.execute:
         print(json.dumps({
             "event": "identification_plan",
             "method": contract.get("method"),
             "execution_approved": contract.get("execution_approved") is True,
-            "summary_dimension": SUMMARY_DIMENSION,
+            "summary_dimension": dimension,
+            "rpt_cycle": args.rpt_cycle,
         }))
         return 0
     if contract.get("execution_approved") is not True:
@@ -133,8 +150,7 @@ def main(argv: list[str] | None = None) -> int:
     if not isinstance(authorization, str) or not authorization.strip():
         print("ERROR: identification requires a named authorization", flush=True)
         return 2
-    registered_sha = contract["summary"]["operator_sha256"]
-    if summary_operator_sha256() != registered_sha:
+    if args.rpt_cycle is None and selected_sha != contract["summary"]["operator_sha256"]:
         print("ERROR: summary operator differs from the registered contract", flush=True)
         return 2
     output = args.output_dir
@@ -148,18 +164,23 @@ def main(argv: list[str] | None = None) -> int:
 
         observations_sha256 = _sha256(args.observations)
         built = build_source_difference_488(json.loads(args.observations.read_text(encoding="utf-8")))
-        observed, observed_mask = summarize(built["difference_488"], built["mask_488"])
+        if args.rpt_cycle is None:
+            observed, observed_mask = summarize(built["difference_488"], built["mask_488"])
+        else:
+            observed, observed_mask = summarize_single_rpt(
+                built["difference_488"], built["mask_488"], rpt_cycle=args.rpt_cycle
+            )
     else:
         observed = np.load(args.observed_summary, allow_pickle=False).astype(np.float64)
         if args.observed_mask is None:
             observed_mask = np.isfinite(observed)
         else:
             observed_mask = np.load(args.observed_mask, allow_pickle=False).astype(bool)
-    if observed.shape != (SUMMARY_DIMENSION,):
-        print(f"ERROR: observed summary must have shape ({SUMMARY_DIMENSION},)", flush=True)
+    if observed.shape != (dimension,):
+        print(f"ERROR: observed summary must have shape ({dimension},)", flush=True)
         return 2
-    if observed_mask.shape != (SUMMARY_DIMENSION,):
-        print(f"ERROR: observed mask must have shape ({SUMMARY_DIMENSION},)", flush=True)
+    if observed_mask.shape != (dimension,):
+        print(f"ERROR: observed mask must have shape ({dimension},)", flush=True)
         return 2
     observed_mask = observed_mask & np.isfinite(observed)
 
@@ -170,6 +191,8 @@ def main(argv: list[str] | None = None) -> int:
         [index[int(candidate)] for candidate in dataset["validation_ids"]], dtype=np.int64
     )
     summary = np.asarray([summarize(row)[0] for row in dataset["difference"]])
+    if selected_indices is not None:
+        summary = summary[:, selected_indices]
     if not np.all(np.isfinite(summary[train_rows])):
         print("ERROR: training summaries contain non-finite features", flush=True)
         return 2
@@ -184,6 +207,8 @@ def main(argv: list[str] | None = None) -> int:
     training_contract = json.loads(Path(contract["data"]["training_config"]).read_text(encoding="utf-8"))
     working_error = build_working_error_model("base", config=training_contract)
     noise_std = np.sqrt(np.diag(summary_covariance(working_error.cholesky)))
+    if selected_indices is not None:
+        noise_std = noise_std[selected_indices]
 
     prior = load_prior(contract["prior_config"])
     log_posterior = make_log_posterior(
@@ -215,12 +240,15 @@ def main(argv: list[str] | None = None) -> int:
             "posterior": summarize_samples(result["samples"], prior),
             "acceptance_rate": result["acceptance_rate"],
             "likelihood_approximation": result["likelihood_approximation"],
-            "summary_operator_sha256": registered_sha,
+            "summary_operator_sha256": selected_sha,
+            "summary_dimension": dimension,
+            "summary_features": list(feature_names),
+            "rpt_cycle": args.rpt_cycle,
             "observed_summary": observed.tolist(),
             "observed_mask": observed_mask.tolist(),
             "noise_std": noise_std.tolist(),
             "gp_validation": _gp_validation(
-                model, dataset["theta"], summary, validation_rows
+                model, dataset["theta"], summary, validation_rows, feature_names
             ),
             "source_matched": False,
             "parameter_truth_available": False,
@@ -246,7 +274,7 @@ def main(argv: list[str] | None = None) -> int:
                 else _sha256(args.observed_summary)
             ),
             "observations_sha256": observations_sha256,
-            "summary_features": list(FEATURE_NAMES),
+            "summary_features": list(feature_names),
         })
         output.parent.mkdir(parents=True, exist_ok=True)
         stage.rename(output)

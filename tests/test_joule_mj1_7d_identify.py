@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 
 from calibration.joule_mj1_7d_gp import load_prior, prior_bounds
-from calibration.joule_mj1_7d_summary import summarize
+from calibration.joule_mj1_7d_summary import summarize, summarize_single_rpt
 from scripts.joule_mj1_7d_identify import main
 
 
@@ -77,3 +77,26 @@ def test_approved_cli_writes_bounded_posterior_and_refuses_overwrite(tmp_path):
     assert summary["scientific_acceptance"] is False
     assert summary["likelihood_approximation"] == "diagonal_gp_plus_working_error"
     assert main(arguments) == 2
+
+
+def test_single_rpt_cli_uses_the_registered_subset(tmp_path):
+    dataset = tmp_path / "dataset"
+    observed_19 = _dataset(dataset)
+    difference = np.load(dataset / "predicted_difference_488.npy")[0]
+    observed, _ = summarize_single_rpt(difference, rpt_cycle=400)
+    np.save(tmp_path / "observed.npy", observed)
+    output = tmp_path / "out"
+    code = main([
+        "--config", str(_config(tmp_path, approved=True)),
+        "--frozen-dataset", str(dataset),
+        "--observed-summary", str(tmp_path / "observed.npy"),
+        "--rpt-cycle", "400",
+        "--output-dir", str(output),
+        "--execute",
+    ])
+    assert code == 0
+    payload = json.loads((output / "summary.json").read_text(encoding="utf-8"))
+    assert payload["rpt_cycle"] == 400
+    assert payload["summary_dimension"] == 11
+    assert "rpt_capacity_400" in payload["summary_features"]
+    assert "rpt_capacity_200" not in payload["summary_features"]

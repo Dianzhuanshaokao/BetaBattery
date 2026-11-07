@@ -26,6 +26,7 @@
 | `joule_mj1_7d_training/` | 40645 训练工件（epoch 1 权重） | **不可用于科学结论**（#25） | [README](joule_mj1_7d_training/40543_40614_splitA_t54/README.md) |
 | `joule_mj1_7d_posterior_sample/` | 40671 从 epoch-1 工件抽样的 1000 样本 | **不可用于科学结论**（#25） | [README](joule_mj1_7d_posterior_sample/40645_base_t65/README.md) |
 | `joule_mj1_7d_identification/` | 40697 真实 cell-1 GP/MCMC 反演 | experimental | [README](joule_mj1_7d_identification/40697/README.md) |
+| `joule_mj1_7d_identification_single_rpt/` | 40811 单 RPT400 + 逐圈容量历史反演 | experimental | [README](joule_mj1_7d_identification_single_rpt/40811/README.md) |
 | `joule_mj1_7d_posterior_forward/` | 40698 后验 P2D 前向 + 40705 对比 | experimental | [README](joule_mj1_7d_posterior_forward/40697/README.md) |
 | `joule_mj1_7d_simulation_comparison/` | 11D+7D vs 真实 cell 1 图表与读图说明 | 描述性 | [README](joule_mj1_7d_simulation_comparison/README.md) |
 | `joule_mj1_7d_forward_residual/` | Cursor t72 的 40671 后验前向残差（16 GB） | 描述性；基于 epoch-1 后验，不进入本索引结论 | 本机 |

@@ -1,8 +1,8 @@
-"""GP surrogate and random-walk Metropolis for the fixed 19D 7D summary.
+"""GP surrogate and random-walk Metropolis for a fixed 7D summary.
 
 The registered 7D prior is a product of independent log10 triangular marginals.
 The forward simulation is expensive, so a Gaussian-process surrogate is fitted
-on the successful candidate draws and their fixed 19D summaries. The posterior
+on the successful candidate draws and their fixed summary vectors. The posterior
 is evaluated with a random-walk Metropolis sampler in log10 coordinates.
 
 The surrogate is an approximation and the likelihood treats summary dimensions
@@ -79,28 +79,29 @@ def fit_gp(
     summary = np.asarray(summary, dtype=np.float64)
     if theta.ndim != 2 or theta.shape[1] != 7:
         raise ValueError("theta must have shape (n, 7)")
-    if summary.shape != (theta.shape[0], 19):
-        raise ValueError("summary must have shape (n, 19)")
+    if summary.ndim != 2 or summary.shape[0] != theta.shape[0]:
+        raise ValueError("summary must have shape (n, d)")
+    dimension = int(summary.shape[1])
     if valid is None:
         valid = np.all(np.isfinite(summary), axis=0)
     valid = np.array(valid, dtype=bool, copy=True)
-    if valid.shape != (19,):
-        raise ValueError("valid must have shape (19,)")
+    if valid.shape != (dimension,):
+        raise ValueError("valid must match the summary dimension")
     theta_mean = theta.mean(axis=0)
     theta_std = theta.std(axis=0)
     theta_std[theta_std == 0.0] = 1.0
     normalized = (theta - theta_mean) / theta_std
 
     models: list[dict | None] = []
-    for dimension in range(19):
-        if not valid[dimension]:
+    for feature in range(dimension):
+        if not valid[feature]:
             models.append(None)
             continue
-        target = summary[:, dimension]
+        target = summary[:, feature]
         rows = np.isfinite(target)
         if rows.sum() < 8:
             models.append(None)
-            valid[dimension] = False
+            valid[feature] = False
             continue
         y_mean = float(target[rows].mean())
         y_std = float(target[rows].std())
@@ -124,6 +125,7 @@ def fit_gp(
         "theta_std": theta_std,
         "models": models,
         "valid": valid,
+        "dimension": dimension,
         "n_train": int(theta.shape[0]),
         "kernel": "constant*matern2.5+white",
     }
@@ -137,14 +139,15 @@ def gp_predict(model: Mapping, theta) -> tuple[np.ndarray, np.ndarray]:
     if values.shape[1] != 7:
         raise ValueError("theta must have seven coordinates")
     normalized = (values - model["theta_mean"]) / model["theta_std"]
-    mean = np.full((values.shape[0], 19), np.nan)
-    std = np.full((values.shape[0], 19), np.nan)
-    for dimension, entry in enumerate(model["models"]):
+    dimension = len(model["models"])
+    mean = np.full((values.shape[0], dimension), np.nan)
+    std = np.full((values.shape[0], dimension), np.nan)
+    for feature, entry in enumerate(model["models"]):
         if entry is None:
             continue
         mu, sigma = entry["gp"].predict(normalized, return_std=True)
-        mean[:, dimension] = mu * entry["y_std"] + entry["y_mean"]
-        std[:, dimension] = sigma * entry["y_std"]
+        mean[:, feature] = mu * entry["y_std"] + entry["y_mean"]
+        std[:, feature] = sigma * entry["y_std"]
     return mean, std
 
 
@@ -160,11 +163,13 @@ def make_log_posterior(
     observed = np.asarray(observed, dtype=np.float64)
     observed_valid = np.asarray(observed_valid, dtype=bool)
     noise_std = np.asarray(noise_std, dtype=np.float64)
-    if observed.shape != (19,) or observed_valid.shape != (19,) or noise_std.shape != (19,):
-        raise ValueError("observed, mask and noise must have shape (19,)")
+    if observed.ndim != 1 or observed_valid.shape != observed.shape or noise_std.shape != observed.shape:
+        raise ValueError("observed, mask and noise must share one summary dimension")
+    dimension = int(observed.shape[0])
+    minimum = min(7, dimension)
     active = observed_valid & np.isfinite(observed) & model["valid"]
-    if active.sum() < 7:
-        raise ValueError("fewer than seven identifiable summary dimensions")
+    if active.sum() < minimum:
+        raise ValueError("fewer than the minimum identifiable summary dimensions")
 
     def log_posterior(theta):
         theta = np.asarray(theta, dtype=np.float64)
@@ -174,7 +179,7 @@ def make_log_posterior(
         mean, std = gp_predict(model, theta)
         variance = std[0] ** 2 + noise_std**2
         usable = active & np.isfinite(mean[0]) & (variance > 0.0)
-        if usable.sum() < 7:
+        if usable.sum() < minimum:
             return -np.inf
         residual = observed[usable] - mean[0, usable]
         log_likelihood = -0.5 * np.sum(

@@ -60,5 +60,20 @@
     "scientific_acceptance": false,
     "source_matched": false
   },
-  "notes": "GP surrogate on the fixed 19D linear summary of the registered 488D difference. Likelihood treats summary dimensions as independent after the working-error projection; this is an approximation, not an exact likelihood. No real curve may be used to fit the summary operator or GP hyperparameters beyond the registered simulation candidates."
+  "notes": "GP surrogate on the fixed 19D linear summary of the registered 488D difference. Likelihood treats summary dimensions as independent after the working-error projection; this is an approximation, not an exact likelihood. No real curve may be used to fit the summary operator or GP hyperparameters beyond the registered simulation candidates.",
+  "single_rpt": {
+    "cycles": [
+      200,
+      300,
+      400,
+      500
+    ],
+    "feature_counts": {
+      "200": 10,
+      "300": 11,
+      "400": 11,
+      "500": 8
+    },
+    "note": "One RPT checkpoint plus the per-cycle capacity history and the fixed RPT100 anchor; RPT500 has no pulse resistance and RPT200 has no 0.1C pulse."
+  }
 }

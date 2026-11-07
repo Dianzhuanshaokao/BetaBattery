@@ -159,3 +159,65 @@ def summary_operator_sha256() -> str:
 
 
 SUMMARY_OPERATOR_SHA256 = summary_operator_sha256()
+
+
+# --- Single-RPT subset -------------------------------------------------------
+# The capacity history is read from the per-cycle series, so it does not require
+# an RPT. The chosen RPT contributes its capacity and (where the frozen layout
+# has them) its pulse resistance features. RPT500 has no pulse resistance in the
+# source contract and therefore cannot support the pulse subset.
+_SINGLE_RPT_FEATURES = {
+    200: (
+        "m_capacity_200", "m_capacity_300", "m_capacity_400", "m_capacity_500",
+        "m_capacity_slope_200_300", "m_capacity_slope_300_400", "m_capacity_slope_400_500",
+        "rpt_capacity_200",
+        "pulse_r_0p5c_mean_200", "pulse_r_0p5c_soc_span_200",
+    ),
+    300: (
+        "m_capacity_200", "m_capacity_300", "m_capacity_400", "m_capacity_500",
+        "m_capacity_slope_200_300", "m_capacity_slope_300_400", "m_capacity_slope_400_500",
+        "rpt_capacity_300",
+        "pulse_r_0p5c_mean_300", "pulse_r_0p5c_soc_span_300", "pulse_r_0p1c_mean_300",
+    ),
+    400: (
+        "m_capacity_200", "m_capacity_300", "m_capacity_400", "m_capacity_500",
+        "m_capacity_slope_200_300", "m_capacity_slope_300_400", "m_capacity_slope_400_500",
+        "rpt_capacity_400",
+        "pulse_r_0p5c_mean_400", "pulse_r_0p5c_soc_span_400", "pulse_r_0p1c_mean_400",
+    ),
+    500: (
+        "m_capacity_200", "m_capacity_300", "m_capacity_400", "m_capacity_500",
+        "m_capacity_slope_200_300", "m_capacity_slope_300_400", "m_capacity_slope_400_500",
+        "rpt_capacity_500",
+    ),
+}
+SINGLE_RPT_CYCLES = tuple(sorted(_SINGLE_RPT_FEATURES))
+
+
+def single_rpt_feature_names(rpt_cycle: int) -> tuple[str, ...]:
+    if rpt_cycle not in _SINGLE_RPT_FEATURES:
+        raise ValueError(f"RPT {rpt_cycle} has no registered single-RPT summary")
+    return _SINGLE_RPT_FEATURES[rpt_cycle]
+
+
+def single_rpt_indices(rpt_cycle: int) -> tuple[int, ...]:
+    names = single_rpt_feature_names(rpt_cycle)
+    return tuple(FEATURE_NAMES.index(name) for name in names)
+
+
+def single_rpt_operator(rpt_cycle: int) -> np.ndarray:
+    """Return the rows of the 19D operator used by one RPT checkpoint."""
+    return summary_operator()[list(single_rpt_indices(rpt_cycle))]
+
+
+def summarize_single_rpt(difference, mask=None, *, rpt_cycle: int):
+    """Project one 488D difference onto the single-RPT subset."""
+    values, valid = summarize(difference, mask)
+    indices = list(single_rpt_indices(rpt_cycle))
+    return values[indices], valid[indices]
+
+
+def single_rpt_operator_sha256(rpt_cycle: int) -> str:
+    import hashlib
+
+    return hashlib.sha256(np.ascontiguousarray(single_rpt_operator(rpt_cycle)).tobytes()).hexdigest()

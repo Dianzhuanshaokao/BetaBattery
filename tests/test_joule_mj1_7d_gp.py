@@ -84,3 +84,13 @@ def test_mcmc_stays_inside_support_and_returns_diagnostics():
     summary = gp.summarize_samples(samples, prior)
     assert summary["parameter_truth_available"] is False
     assert summary["sample_count"] == len(samples)
+
+
+def test_gp_supports_a_ten_dimension_summary():
+    theta, summary, _, _, _, _ = _toy_data()
+    subset = summary[:, :10]
+    model = gp.fit_gp(theta, subset, restarts=0, seed=5)
+    mean, std = gp.gp_predict(model, theta)
+    assert mean.shape == (len(theta), 10)
+    assert std.shape == (len(theta), 10)
+    assert model["dimension"] == 10
