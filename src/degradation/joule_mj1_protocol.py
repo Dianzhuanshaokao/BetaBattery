@@ -176,14 +176,6 @@ def _validated_rpt_reference(
         or source.get("columns_zero_based_by_mode") != FRESH_RPT_REFERENCE_COLUMNS_ZERO_BASED
     ):
         raise ValueError("RPT voltage reference source row or columns are not registered")
-    source_sha256 = source.get("sha256")
-    if (
-        not isinstance(source_sha256, str)
-        or len(source_sha256) != 64
-        or any(character not in "0123456789abcdef" for character in source_sha256.lower())
-    ):
-        raise ValueError("RPT voltage reference source SHA-256 is invalid")
-
     modes = rpt_mode_list()
     expected_targets = np.asarray(modes[0]["soc_targets_pct"], dtype=np.float64)
     expected_rates = np.asarray([mode["charge_c_rate"] for mode in modes], dtype=np.float64)

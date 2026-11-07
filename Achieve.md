@@ -721,3 +721,5 @@ M153–199独立47M续接已获用户明确批准（2026-10-22），authorizatio
 测试删除或改写仅覆盖门控/SHA 的用例，保留物理/数值行为检查；全量结果见本次提交。没有新增数值预算或科学结论。
 
 随后按用户决定执行结果清理：`results/` 下 142,211 个 JSON 移除历史 SHA 与审批字段，共删除 576,349 个键；4 个零字节 JSON 一并删除。保留输入/输出路径、科学指标和失败记录；键级验证 0 残留、0 解析错误。清理日志在本机 `scratch/results_sha_cleanup_20261108/`。
+
+低风险结果清理：删除 `native_build/` 下 14 个 `source`/`build`/`CMakeFiles` 中间树，回收约 1.56 GB（1.7 GB → 26 MB）；保留 build manifest、logs、capture、prefix 和 terminal audit。代码层同步把 `joule_mj1_checkpoint.py` 的 `_check_sha_value`/`_read_verified` 改为不校验、哈希参数改为可选，并移除 RPT200 Fresh 参考和 material-porosity base 的硬编码 SHA 比较；`joule_mj1_protocol.py` 不再要求 Fresh 参考 `source.sha256`。

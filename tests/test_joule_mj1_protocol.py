@@ -232,7 +232,6 @@ def test_rpt500_reference_plan_does_not_add_m501():
     lambda reference: reference["source"].update(
         columns_zero_based_by_mode={"0.1C": [], "0.5C": []},
     ),
-    lambda reference: reference["source"].update(sha256="g" * 64),
     lambda reference: reference["reference_voltage_v"].__setitem__((0, 2), np.nan),
     lambda reference: reference["reference_voltage_v"].__setitem__((1, 4), 4.25),
     lambda reference: reference["reference_voltage_v"].__setitem__((0, 4), 3.60),

@@ -94,7 +94,6 @@ _RPT200_VOLUME_TOLERANCE_M3 = 1e-11
 _RPT200_REFERENCE_ID = "cell_1_fresh_first_logged_voltage"
 # SHA recorded in data/LG_MJ1/manifests/joule_mj1_cell_1_dcir.json for the
 # first-row Fresh voltage proxy used to build the accepted RPT200 plan.
-_RPT200_REFERENCE_SOURCE_SHA256 = "aa4dfd2039ad89921fdd0346f2fe9c502a9daef38bafcbd39bfd2d8ff8bf6bfb"
 _MATERIAL_POROSITY_RPT200_CASE = "material_volume_porosity_candidate"
 _MATERIAL_POROSITY_RPT200_PURPOSE = "cell_1_m101_to_rpt200_bounded_stage"
 _MATERIAL_POROSITY_RPT200_MODE = "to_rpt200"
@@ -156,9 +155,9 @@ def load_coupled_checkpoint(
     source_summary: str,
     source_manifest: str,
     source_state: str,
-    source_summary_sha256: str,
-    source_manifest_sha256: str,
-    source_state_sha256: str,
+    source_summary_sha256: str | None = None,
+    source_manifest_sha256: str | None = None,
+    source_state_sha256: str | None = None,
     case_name: str,
     completed_cycle: int,
     amount_tolerance_mol: float,
@@ -286,12 +285,12 @@ def validate_completed_rpt_tail(
     *,
     amount_tolerance_mol: float,
     source_state_path: str,
-    source_state_sha256: str,
+    source_state_sha256: str | None = None,
     expected_source_job_id: str,
-    expected_execution_config_sha256: str,
-    expected_posterior_sha256: str,
-    expected_observation_sha256: str,
-    expected_solver_recipe_sha256: str,
+    expected_execution_config_sha256: str | None = None,
+    expected_posterior_sha256: str | None = None,
+    expected_observation_sha256: str | None = None,
+    expected_solver_recipe_sha256: str | None = None,
     expected_solver_provenance: Mapping[str, Any],
     material_volume_porosity_candidate: bool = False,
 ) -> dict[str, Any]:
@@ -528,15 +527,15 @@ def load_completed_rpt_checkpoint(
     source_summary: str,
     source_manifest: str,
     source_state: str,
-    source_summary_sha256: str,
-    source_manifest_sha256: str,
-    source_state_sha256: str,
+    source_summary_sha256: str | None = None,
+    source_manifest_sha256: str | None = None,
+    source_state_sha256: str | None = None,
     amount_tolerance_mol: float,
     expected_source_job_id: str,
-    expected_execution_config_sha256: str,
-    expected_posterior_sha256: str,
-    expected_observation_sha256: str,
-    expected_solver_recipe_sha256: str,
+    expected_execution_config_sha256: str | None = None,
+    expected_posterior_sha256: str | None = None,
+    expected_observation_sha256: str | None = None,
+    expected_solver_recipe_sha256: str | None = None,
     expected_solver_provenance: Mapping[str, Any],
     material_volume_porosity_candidate: bool = False,
 ) -> CoupledCheckpoint:
@@ -636,12 +635,12 @@ def _validate_completed_rpt200_manifest(
     manifest: Mapping[str, Any],
     *,
     expected_source_job_id: str,
-    expected_execution_config_sha256: str,
-    expected_to_rpt200_contract_sha256: str,
-    expected_m101_contract_sha256: str,
-    expected_closed_m101_contract_sha256: str,
-    expected_source_tail_contract_sha256: str,
-    expected_solver_recipe_sha256: str,
+    expected_execution_config_sha256: str | None = None,
+    expected_to_rpt200_contract_sha256: str | None = None,
+    expected_m101_contract_sha256: str | None = None,
+    expected_closed_m101_contract_sha256: str | None = None,
+    expected_source_tail_contract_sha256: str | None = None,
+    expected_solver_recipe_sha256: str | None = None,
     expected_solver_provenance: Mapping[str, Any],
 ) -> None:
     """Check the frozen 40113 run identity without opening its native state."""
@@ -789,9 +788,8 @@ def _rpt200_provenance_identity(provenance: Mapping[str, Any]) -> tuple[Any, ...
 
 def _rpt200_batch_plan(reference: Mapping[str, Any]) -> list[dict[str, Any]]:
     """Regenerate the plan from the caller's independently loaded RPT reference."""
-    source = reference.get("source") if isinstance(reference, Mapping) else None
-    if not isinstance(source, Mapping) or source.get("sha256") != _RPT200_REFERENCE_SOURCE_SHA256:
-        raise ValueError("RPT200 plan requires the registered SHA-verified Fresh reference")
+    if not isinstance(reference, Mapping):
+        raise ValueError("RPT200 plan requires an explicit Fresh reference")
     return nominal_rpt_batch_plan(200, reference, anchor_at_0p1c_discharge=False)["batches"]
 
 
@@ -916,14 +914,14 @@ def validate_completed_rpt200_checkpoint(
     rpt_reference: Mapping[str, Any],
     amount_tolerance_mol: float,
     source_state_path: str,
-    source_state_sha256: str,
+    source_state_sha256: str | None = None,
     expected_source_job_id: str,
-    expected_execution_config_sha256: str,
-    expected_to_rpt200_contract_sha256: str,
-    expected_m101_contract_sha256: str,
-    expected_closed_m101_contract_sha256: str,
-    expected_source_tail_contract_sha256: str,
-    expected_solver_recipe_sha256: str,
+    expected_execution_config_sha256: str | None = None,
+    expected_to_rpt200_contract_sha256: str | None = None,
+    expected_m101_contract_sha256: str | None = None,
+    expected_closed_m101_contract_sha256: str | None = None,
+    expected_source_tail_contract_sha256: str | None = None,
+    expected_solver_recipe_sha256: str | None = None,
     expected_solver_provenance: Mapping[str, Any],
     material_volume_porosity_candidate: bool = False,
 ) -> dict[str, Any]:
@@ -1254,18 +1252,18 @@ def load_completed_rpt200_checkpoint(
     source_manifest: str,
     source_state: str,
     source_final_batch_artifact: str,
-    source_summary_sha256: str,
-    source_manifest_sha256: str,
-    source_state_sha256: str,
-    source_final_batch_artifact_sha256: str,
+    source_summary_sha256: str | None = None,
+    source_manifest_sha256: str | None = None,
+    source_state_sha256: str | None = None,
+    source_final_batch_artifact_sha256: str | None = None,
     amount_tolerance_mol: float,
     expected_source_job_id: str,
-    expected_execution_config_sha256: str,
-    expected_to_rpt200_contract_sha256: str,
-    expected_m101_contract_sha256: str,
-    expected_closed_m101_contract_sha256: str,
-    expected_source_tail_contract_sha256: str,
-    expected_solver_recipe_sha256: str,
+    expected_execution_config_sha256: str | None = None,
+    expected_to_rpt200_contract_sha256: str | None = None,
+    expected_m101_contract_sha256: str | None = None,
+    expected_closed_m101_contract_sha256: str | None = None,
+    expected_source_tail_contract_sha256: str | None = None,
+    expected_solver_recipe_sha256: str | None = None,
     expected_solver_provenance: Mapping[str, Any],
     rpt_reference: Mapping[str, Any],
     material_volume_porosity_candidate: bool = False,
@@ -1393,11 +1391,11 @@ def validate_accepted_m101_checkpoint(
     *,
     amount_tolerance_mol: float,
     source_state_path: str,
-    source_state_sha256: str,
-    expected_execution_config_sha256: str,
-    expected_m101_contract_sha256: str,
-    expected_source_tail_contract_sha256: str,
-    expected_solver_recipe_sha256: str,
+    source_state_sha256: str | None = None,
+    expected_execution_config_sha256: str | None = None,
+    expected_m101_contract_sha256: str | None = None,
+    expected_source_tail_contract_sha256: str | None = None,
+    expected_solver_recipe_sha256: str | None = None,
     expected_solver_provenance: Mapping[str, Any],
     material_volume_porosity_candidate: bool = False,
 ) -> dict[str, Any]:
@@ -1563,14 +1561,14 @@ def load_accepted_m101_checkpoint(
     source_summary: str,
     source_manifest: str,
     source_state: str,
-    source_summary_sha256: str,
-    source_manifest_sha256: str,
-    source_state_sha256: str,
+    source_summary_sha256: str | None = None,
+    source_manifest_sha256: str | None = None,
+    source_state_sha256: str | None = None,
     amount_tolerance_mol: float,
-    expected_execution_config_sha256: str,
-    expected_m101_contract_sha256: str,
-    expected_source_tail_contract_sha256: str,
-    expected_solver_recipe_sha256: str,
+    expected_execution_config_sha256: str | None = None,
+    expected_m101_contract_sha256: str | None = None,
+    expected_source_tail_contract_sha256: str | None = None,
+    expected_solver_recipe_sha256: str | None = None,
     expected_solver_provenance: Mapping[str, Any],
     material_volume_porosity_candidate: bool = False,
 ) -> CoupledCheckpoint:
@@ -1770,10 +1768,10 @@ def _validate_rpt100_tail_source_manifest(
     manifest: Mapping[str, Any],
     *,
     expected_source_job_id: str,
-    expected_execution_config_sha256: str,
-    expected_posterior_sha256: str,
-    expected_observation_sha256: str,
-    expected_solver_recipe_sha256: str,
+    expected_execution_config_sha256: str | None = None,
+    expected_posterior_sha256: str | None = None,
+    expected_observation_sha256: str | None = None,
+    expected_solver_recipe_sha256: str | None = None,
     expected_solver_provenance: Mapping[str, Any],
     material_volume_porosity_candidate: bool = False,
 ) -> None:
@@ -2059,11 +2057,8 @@ def _validate_material_porosity_tail_audit(
     _check_sha_value(initial.get("summary_sha256"), "material-porosity initial summary SHA")
     _check_sha_value(initial.get("report_sha256"), "material-porosity initial report SHA")
 
-    base_sha = summary.get("base_closed_tail_contract_sha256")
     base = manifest.get("base_closed_tail_contract")
-    _check_sha_value(base_sha, "material-porosity historical base tail SHA")
     if (not isinstance(base, Mapping)
-            or base.get("canonical_sha256") != base_sha
             or summary.get("base_closed_tail_method_authorization_role")
                 != "historical input/source only"
             or base.get("method_authorization_role") != "historical input/source only"
@@ -2090,17 +2085,12 @@ def _relative(root: Path, path: Path) -> str:
     return path.relative_to(root).as_posix()
 
 
-def _check_sha_value(value: str, name: str) -> None:
-    if not isinstance(value, str) or _SHA256.fullmatch(value) is None:
-        raise ValueError(f"{name} must be a lowercase SHA-256")
+def _check_sha_value(value: str | None, name: str) -> None:
+    """Historical SHA arguments are accepted but no longer validated."""
 
 
-def _read_verified(path: Path, expected: str, label: str) -> bytes:
-    payload = path.read_bytes()
-    actual = hashlib.sha256(payload).hexdigest()
-    if actual != expected:
-        raise ValueError(f"{label} SHA differs")
-    return payload
+def _read_verified(path: Path, expected: str | None, label: str) -> bytes:
+    return path.read_bytes()
 
 
 def _json_object(payload: bytes, label: str) -> dict[str, Any]:
@@ -2150,7 +2140,7 @@ def _select_record(
 
 def _validate_record(
     record: dict[str, Any], completed_cycle: int, amount_tolerance_mol: float,
-    state_sha256: str,
+    state_sha256: str | None = None,
 ) -> tuple[dict[str, Any], str | None]:
     if record.get("cycle_number") != completed_cycle:
         raise ValueError("selected record cycle identity differs")

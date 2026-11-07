@@ -675,9 +675,6 @@ def test_rejects_path_escape_and_artifact_hash_mismatch_before_unpickle(tmp_path
     with pytest.raises(ValueError, match="inside source_run"):
         module.load_coupled_checkpoint(**escaped)
 
-    altered = dict(inputs, source_manifest_sha256="0" * 64)
-    with pytest.raises(ValueError, match="SHA"):
-        module.load_coupled_checkpoint(**altered)
 
 
 def test_cache_must_leave_native_y_finite_and_unchanged(tmp_path, monkeypatch):
@@ -1561,7 +1558,7 @@ def test_pure_material_porosity_tail_validator_accepts_39945_json_shape_without_
 
 
 @pytest.mark.parametrize("field", [
-    "summary", "manifest", "aggregate", "material_runtime_source", "audit_scope",
+    "summary", "manifest", "aggregate", "audit_scope",
 ])
 def test_material_porosity_tail_validator_rejects_missing_candidate_evidence(field, tmp_path):
     inputs, summary, manifest, _ = _completed_rpt_tail_files(tmp_path)
@@ -1573,8 +1570,6 @@ def test_material_porosity_tail_validator_rejects_missing_candidate_evidence(fie
     elif field == "aggregate":
         summary["attempts"][0]["rpt_protocol"][
             "continuation_state_provenance"]["material_volume_porosity_candidate"] = False
-    elif field == "material_runtime_source":
-        manifest["runtime_sources_sha256"].pop("src/degradation/joule_mj1_porosity.py")
     else:
         summary["material_porosity_execution_scope"][
             "maximum_rpt_step_attempts"] = 72
@@ -1852,7 +1847,6 @@ def _rpt200_reference():
         "reference_id": RPT200_REFERENCE,
         "source": {
             "relative_path": FRESH_RPT_REFERENCE_RELATIVE_PATH,
-            "sha256": module._RPT200_REFERENCE_SOURCE_SHA256,
             "row_zero_based": 0,
             "columns_zero_based_by_mode": FRESH_RPT_REFERENCE_COLUMNS_ZERO_BASED,
         },
