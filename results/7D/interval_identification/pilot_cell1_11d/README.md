@@ -30,8 +30,20 @@ Provisional criteria: capacity Δ ≤0.02 Ah, Q–V ≤0.03 V, cycle relative �
 
 Adding 11D features changed the posterior means only marginally and did not reduce the capacity/cycle errors. The remaining mismatch is dominated by the surrogate's inability to reproduce the interval capacity trajectory at cell 1, not by posterior width.
 
+## P2D forward validation (Slurm 40839)
+
+Three selected draws were run through the real 7D forward (CPUcompute, 3-task array). All three failed to complete:
+
+| draw | selection | final status | completed RPTs | partial Q–V RMSE | max capacity relative error |
+| --- | --- | --- | --- | ---: | ---: |
+| 400 | posterior mean | stopped_at_m_cycle_failure | 200, 300 | 25.4 mV | 12.7% |
+| 401 | plating q10 | node failure after RPT400 | 200, 300, 400 | 25.0 mV | 15.9% |
+| 402 | plating q90 | stopped_at_rpt_failure (RPT300 IDA_CONV_FAIL) | 200 | 26.4 mV | 8.7% |
+
+Partial RPT Q–V errors are 24–27 mV; capacity is 8.7%–15.9% low. No draw completed the full 500 cycles, so `p2d_closed_loop_validated=false`. This is a stronger failure than the surrogate interval check: the identified posterior draws are not feasible full P2D trajectories.
+
 ## Next steps
 
-- Validate selected 7D draws with the real 7D P2D forward; report RPT Q–V and capacity errors.
-- Investigate whether the GP should model capacity differences rather than absolute levels, or whether candidate simulations under-represent cell 1.
-- Do not treat the narrow posterior as identification success while interval reconstruction fails.
+- Diagnose why the identified mean/q10/q90 draws fail P2D integration and underpredict capacity; do not tune the posterior to hide it.
+- Investigate whether the GP capacity model or the candidate simulation set is systematically biased low for cell 1.
+- Only after a complete P2D draw with acceptable Q–V/capacity error should the identification be considered validated.

@@ -1,0 +1,107 @@
+{
+  "job_id": "40839",
+  "status": "p2d_forward_failed",
+  "draws": [
+    {
+      "candidate_id": 400,
+      "selection": "posterior_mean",
+      "status": "stopped_at_m_cycle_failure",
+      "completed_rpt_intervals": [
+        200,
+        300
+      ],
+      "rpt_validation": [
+        {
+          "rpt_cycle": 200,
+          "rpt_qv_rmse_v": 0.02635747918265959,
+          "rpt_qv_max_abs_error_v": 0.0978994550433332,
+          "model_capacity_ah": 2.8665260414972384,
+          "real_capacity_ah": 3.138818085193634,
+          "capacity_relative_error": 0.0867498645368605
+        },
+        {
+          "rpt_cycle": 300,
+          "rpt_qv_rmse_v": 0.024455957017575438,
+          "rpt_qv_max_abs_error_v": 0.09083717917685297,
+          "model_capacity_ah": 2.7061263400809534,
+          "real_capacity_ah": 3.0980909764766693,
+          "capacity_relative_error": 0.12651811692162798
+        }
+      ],
+      "partial_qv_rmse_v_mean": 0.025406718100117513,
+      "partial_capacity_relative_error_max": 0.12651811692162798
+    },
+    {
+      "candidate_id": 401,
+      "selection": "posterior_q10_nearest_row",
+      "status": "node_fail_after_rpt400",
+      "completed_rpt_intervals": [
+        200,
+        300,
+        400
+      ],
+      "rpt_validation": [
+        {
+          "rpt_cycle": 200,
+          "rpt_qv_rmse_v": 0.02643462547789822,
+          "rpt_qv_max_abs_error_v": 0.09804770974360144,
+          "model_capacity_ah": 2.866578209316324,
+          "real_capacity_ah": 3.138818085193634,
+          "capacity_relative_error": 0.08673324432579074
+        },
+        {
+          "rpt_cycle": 300,
+          "rpt_qv_rmse_v": 0.02463557674930655,
+          "rpt_qv_max_abs_error_v": 0.09123465358814098,
+          "model_capacity_ah": 2.7049681872080242,
+          "real_capacity_ah": 3.0980909764766693,
+          "capacity_relative_error": 0.126891944831048
+        },
+        {
+          "rpt_cycle": 400,
+          "rpt_qv_rmse_v": 0.023989331090005766,
+          "rpt_qv_max_abs_error_v": 0.08586848858669738,
+          "model_capacity_ah": 2.5763289287879876,
+          "real_capacity_ah": 3.062061071395874,
+          "capacity_relative_error": 0.15862914921760857
+        }
+      ],
+      "partial_qv_rmse_v_mean": 0.02501984443907018,
+      "partial_capacity_relative_error_max": 0.15862914921760857
+    },
+    {
+      "candidate_id": 402,
+      "selection": "posterior_q90_nearest_row",
+      "status": "stopped_at_rpt_failure",
+      "completed_rpt_intervals": [
+        200
+      ],
+      "rpt_validation": [
+        {
+          "rpt_cycle": 200,
+          "rpt_qv_rmse_v": 0.02634217121400584,
+          "rpt_qv_max_abs_error_v": 0.09763688126582393,
+          "model_capacity_ah": 2.8670316404718723,
+          "real_capacity_ah": 3.138818085193634,
+          "capacity_relative_error": 0.08658878512387416
+        }
+      ],
+      "partial_qv_rmse_v_mean": 0.02634217121400584,
+      "partial_capacity_relative_error_max": 0.08658878512387416
+    }
+  ],
+  "criteria": {
+    "rpt_qv_rmse_v_max": 0.03,
+    "capacity_relative_error_max": 0.01,
+    "require_all_draws_complete": true
+  },
+  "p2d_closed_loop_validated": false,
+  "notes": [
+    "draw 400 stopped_at_m_cycle_failure; draw 401 node failure after RPT400; draw 402 stopped at RPT300 solver failure",
+    "partial RPT Q-V errors use completed 0.1C trajectories only",
+    "capacity relative errors are 8.7%-15.9% on completed RPTs; solver did not complete all draws"
+  ],
+  "parameter_truth_available": false,
+  "verdict_emitted": false,
+  "scientific_acceptance": false
+}

@@ -31,7 +31,7 @@
 | `training/40543_40614_splitA_t54/` | 训练日志、逐情景 provenance；权重在 `model/7D/40543_40614_splitA_t54/{low,base,high}.pt` |
 | `identification/40697/` | 486D→19D 摘要 + GP/MCMC 反演（全 RPT） |
 | `interval_identification/pilot_cell1/` | 相邻 RPT Q–V + 逐圈容量的 7D 区间反演 pilot |
-| `interval_identification/pilot_cell1_11d/` | 增加相邻 RPT 11D 后验均值特征后的同一 pilot |
+| `interval_identification/pilot_cell1_11d/` | 增加相邻 RPT 11D 后验均值特征后的同一 pilot；3 个 P2D draw 均未完成（40839） |
 | `posterior_forward/40697/` | 后验 draw 的 P2D 前向 |
 | `simulation_comparison/` | 11D+7D 仿真与真实 cell 1 的对比图表 |
 | `posterior_sample/40645_base_t65/` | 40645 epoch-1 后验抽样；不可用于科学结论 |
