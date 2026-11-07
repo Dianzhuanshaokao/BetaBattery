@@ -42,7 +42,13 @@ def _multi_interval_log_posterior(models, targets, noise_std, prior):
         for model, observed, noise in zip(models, targets, noise_std, strict=True):
             mean, std = gp_predict(model, theta)
             variance = np.maximum(std[0] ** 2 + noise**2, 1e-12)
-            total -= 0.5 * float(np.sum(np.log(2.0 * np.pi * variance) + (observed - mean[0]) ** 2 / variance))
+            usable = np.isfinite(observed) & np.isfinite(mean[0]) & (variance > 0.0)
+            if usable.sum() < 1:
+                return -np.inf
+            residual = observed[usable] - mean[0, usable]
+            total -= 0.5 * float(np.sum(
+                np.log(2.0 * np.pi * variance[usable]) + residual**2 / variance[usable]
+            ))
         return total
 
     return log_posterior
@@ -154,6 +160,8 @@ def main(argv=None) -> int:
             physical_noise[index] = 0.01
         elif name == "interval_cycles":
             physical_noise[index] = 1e9
+        elif name.startswith("pulse_"):
+            physical_noise[index] = 0.005
         else:
             physical_noise[index] = 0.5
     noise_std = np.maximum(float(args.noise_fraction) * physical_noise, 1e-6)
