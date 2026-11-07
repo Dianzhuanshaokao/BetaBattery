@@ -723,3 +723,9 @@ M153–199独立47M续接已获用户明确批准（2026-10-22），authorizatio
 随后按用户决定执行结果清理：`results/` 下 142,211 个 JSON 移除历史 SHA 与审批字段，共删除 576,349 个键；4 个零字节 JSON 一并删除。保留输入/输出路径、科学指标和失败记录；键级验证 0 残留、0 解析错误。清理日志在本机 `scratch/results_sha_cleanup_20261108/`。
 
 低风险结果清理：删除 `native_build/` 下 14 个 `source`/`build`/`CMakeFiles` 中间树，回收约 1.56 GB（1.7 GB → 26 MB）；保留 build manifest、logs、capture、prefix 和 terminal audit。代码层同步把 `joule_mj1_checkpoint.py` 的 `_check_sha_value`/`_read_verified` 改为不校验、哈希参数改为可选，并移除 RPT200 Fresh 参考和 material-porosity base 的硬编码 SHA 比较；`joule_mj1_protocol.py` 不再要求 Fresh 参考 `source.sha256`。
+
+## 2026-11-08 相邻 RPT 区间 7D 辨识 pilot
+
+新增 `src/calibration/joule_mj1_7d_interval.py` 和 `scripts/joule_mj1_7d_interval_identify.py`：输入为相邻 RPT（200→300、300→400、400→500）的 0.1C 完整放电 Q–V 曲线、其归一化容量网格上的电压差、RPT 容量变化和 RPT 间逐圈容量历史；输出为 7D log10 后验。已核实发布数据没有逐圈完整 Q–V，因此未重建该通道；候选只保留 `rptN_batch_18_step_0` 的 0.1C 放电，早期误用 batch 0（充电段）已纠正。11D 参数暂未进入候选训练特征，因为候选级 11D 摘要未存储。
+
+cell 1 pilot（2,000 步、600 burn-in、thin 2，700 样本，接受率 1.45%）：七维 q95−q05 均 ≤0.46 decade，`range_within_one_decade=true`。替代验证 Q–V RMSE 约 9.5–10.3 mV，但 RPT 容量变化 RMSE 0.035–0.066 Ah、逐圈容量相对 RMSE 1.8%–2.4%，超过暂定 0.02 Ah/1% 判据，`surrogate_validation_passed=false`、`p2d_closed_loop_validated=false`。结果索引见 `results/7D/interval_identification/pilot_cell1/README.md`；未言科学验收。

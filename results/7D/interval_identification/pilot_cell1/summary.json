@@ -1,0 +1,176 @@
+{
+  "mean": [
+    -17.00806283412796,
+    -4.321696745033316,
+    -7.456405382355412,
+    -10.476537904270051,
+    -17.67677311582526,
+    -8.049718462094686,
+    -24.731511085604808
+  ],
+  "std": [
+    0.007602249792857421,
+    0.008704086825175216,
+    0.08580327798577538,
+    0.15562775710078838,
+    0.15952620580774593,
+    0.0559945342136058,
+    0.09393279811074581
+  ],
+  "q10": [
+    -17.015658070012222,
+    -4.33922652437614,
+    -7.502688834580503,
+    -10.560699675639988,
+    -17.761896491303876,
+    -8.065134110347831,
+    -24.916323300589394
+  ],
+  "q90": [
+    -17.00387084726598,
+    -4.316148256363051,
+    -7.282631576733216,
+    -10.168341668783091,
+    -17.351510247629985,
+    -8.023629538694884,
+    -24.668700465122665
+  ],
+  "parameter_names": [
+    "sei_lithium_diffusivity",
+    "inner_outer_sei_partial_molar_volume",
+    "dead_lithium_decay_constant",
+    "plating_rate_constant",
+    "positive_lam_rate",
+    "negative_lam_rate",
+    "negative_cracking_rate_factor"
+  ],
+  "sample_count": 700,
+  "parameter_truth_available": false,
+  "scientific_acceptance": false,
+  "q05": [
+    -17.025997966683544,
+    -4.33922652437614,
+    -7.503578742161703,
+    -10.560699675639988,
+    -17.761896491303876,
+    -8.193226097449298,
+    -24.916323300589394
+  ],
+  "q95": [
+    -17.00387084726598,
+    -4.316148256363051,
+    -7.282631576733216,
+    -10.101754610371769,
+    -17.351510247629985,
+    -8.023629538694884,
+    -24.668700465122665
+  ],
+  "q95_minus_q05_log10": [
+    0.022127119417564955,
+    0.023078268013088987,
+    0.2209471654284867,
+    0.4589450652682192,
+    0.41038624367389076,
+    0.1695965587544137,
+    0.24762283546672847
+  ],
+  "range_within_one_decade": true,
+  "acceptance_rate": 0.0145,
+  "cell_id": 1,
+  "input": {
+    "intervals": [
+      [
+        200,
+        300
+      ],
+      [
+        300,
+        400
+      ],
+      [
+        400,
+        500
+      ]
+    ],
+    "feature_names": [
+      "rpt_capacity_delta",
+      "rpt_qv_v_start_00",
+      "rpt_qv_v_start_01",
+      "rpt_qv_v_start_02",
+      "rpt_qv_v_start_03",
+      "rpt_qv_v_start_04",
+      "rpt_qv_v_end_00",
+      "rpt_qv_v_end_01",
+      "rpt_qv_v_end_02",
+      "rpt_qv_v_end_03",
+      "rpt_qv_v_end_04",
+      "rpt_qv_dv_00",
+      "rpt_qv_dv_01",
+      "rpt_qv_dv_02",
+      "rpt_qv_dv_03",
+      "rpt_qv_dv_04",
+      "cycle_capacity_relative_00",
+      "cycle_capacity_relative_01",
+      "cycle_capacity_relative_02",
+      "cycle_capacity_relative_03",
+      "cycle_capacity_relative_04",
+      "interval_cycles"
+    ],
+    "feature_count": 22,
+    "training_rows": 153,
+    "candidate_count": 50,
+    "11d_parameters_included": false,
+    "between_rpt_full_qv_available": false,
+    "between_rpt_capacity_history_used": true
+  },
+  "validation": {
+    "kind": "surrogate_interval_reconstruction",
+    "note": "GP reconstruction error on the identified interval features; not a P2D closed-loop error.",
+    "intervals": [
+      {
+        "interval": [
+          200,
+          300
+        ],
+        "capacity_delta_rmse_ah": 0.06596040487876309,
+        "qv_rmse_v": 0.009468406509776081,
+        "cycle_relative_rmse": 0.02418559005604971,
+        "all_feature_rmse": 0.019794684400205615
+      },
+      {
+        "interval": [
+          300,
+          400
+        ],
+        "capacity_delta_rmse_ah": 0.041385336865086206,
+        "qv_rmse_v": 0.010021604585871004,
+        "cycle_relative_rmse": 0.019229550193933336,
+        "all_feature_rmse": 0.01517790332848581
+      },
+      {
+        "interval": [
+          400,
+          500
+        ],
+        "capacity_delta_rmse_ah": 0.034933341175845525,
+        "qv_rmse_v": 0.010255972097613591,
+        "cycle_relative_rmse": 0.018116231646797525,
+        "all_feature_rmse": 0.014204835966086904
+      }
+    ],
+    "criteria": {
+      "posterior_range_max_log10": 1.0,
+      "capacity_delta_rmse_ah_max": 0.02,
+      "qv_rmse_v_max": 0.03,
+      "cycle_relative_rmse_max": 0.01
+    },
+    "surrogate_validation_passed": false,
+    "p2d_closed_loop_validated": false
+  },
+  "acceptance": {
+    "posterior_range_within_one_decade": true,
+    "surrogate_validation_passed": false,
+    "p2d_closed_loop_validated": false
+  },
+  "verdict_emitted": false
+}
