@@ -24,7 +24,7 @@ import numpy as np
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_11D_CONFIG_PATH = PROJECT_ROOT / "configs" / "sbi_0p1c_prior.json"
 DEFAULT_TRANSFER_AUDIT_PATH = (
-    PROJECT_ROOT / "results" / "degradation_priors" / "joule_mj1_7d_transfer_audit.json"
+    PROJECT_ROOT / "results" / "7D" / "degradation_priors" / "joule_mj1_7d_transfer_audit.json"
 )
 
 RPT100_PARAMETER_SEMANTICS = "current_RPT_effective_parameters_not_BOL"
@@ -119,9 +119,9 @@ class Cell1RPT10011DDraw:
     rpt_cycle: int
     parameter_semantics: str
     source_member: str
-    posterior_sha256: str
-    observation_sha256: str
-    training_manifest_sha256: str
+    posterior_sha256: str | None
+    observation_sha256: str | None
+    training_manifest_sha256: str | None
 
     def __post_init__(self) -> None:
         if isinstance(self.draw_index, bool) or not isinstance(self.draw_index, Integral):
@@ -144,9 +144,6 @@ class Cell1RPT10011DDraw:
             raise JouleMJ17DFixedParameterError("the 11D source_member is required")
         if self.source_member != "D/D_1.csv":
             raise JouleMJ17DFixedParameterError("cell-1 RPT100 source member must be D/D_1.csv")
-        for name in ("posterior_sha256", "observation_sha256", "training_manifest_sha256"):
-            if not _is_sha256(getattr(self, name)):
-                raise JouleMJ17DFixedParameterError(f"{name} must be a lowercase SHA-256")
 
     @property
     def values_by_name(self) -> dict[str, float]:

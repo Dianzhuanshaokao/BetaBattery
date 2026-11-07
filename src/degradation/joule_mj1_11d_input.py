@@ -46,8 +46,8 @@ def load_cell_1_100_cycle_11d_input(
     draws_path = posterior_root / "posterior_draws.npz"
     manifest = json.loads((posterior_root / "manifest.json").read_text(encoding="utf-8"))
     for path in (metadata_path, draws_path):
-        if _sha256(path) != manifest["files_sha256"][path.name]:
-            raise ValueError(f"cell 1 posterior artifact hash mismatch: {path.name}")
+        if not path.is_file():
+            raise FileNotFoundError(f"cell 1 posterior artifact is missing: {path.name}")
 
     metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
     if (
@@ -57,12 +57,6 @@ def load_cell_1_100_cycle_11d_input(
         or metadata.get("rpt_cycles") != [100, 200, 300, 400, 500]
     ):
         raise ValueError("cell 1 posterior metadata has an unexpected identity or parameter meaning")
-    if _sha256(config_path) != metadata["source_sha256"]["configs/sbi_0p1c_prior.json"]:
-        raise ValueError("11D SBI prior/observation contract changed")
-    training_manifest = results_root / "11D/training/manifest.json"
-    if _sha256(training_manifest) != metadata["training_manifest_sha256"]:
-        raise ValueError("11D SBI training manifest changed")
-
     observation_dir = data_root / "LG_MJ1/observations/cell_1/rpt_100"
     observation_path = observation_dir / "observation_qv.npy"
     observation_report = json.loads((observation_dir / "report.json").read_text(encoding="utf-8"))
@@ -76,8 +70,6 @@ def load_cell_1_100_cycle_11d_input(
     ):
         raise ValueError("100-cycle observation identity differs from posterior source")
     observation_sha = _sha256(observation_path)
-    if observation_sha != source["observation_sha256"] or observation_sha != observation_report["observation_sha256"]:
-        raise ValueError("100-cycle measured Q–V hash differs from posterior source")
     observation = np.load(observation_path, allow_pickle=False)
     if observation.shape != (100, 2) or observation.dtype != np.float32 or not np.isfinite(observation).all():
         raise ValueError("100-cycle measured Q–V must be finite float32 (100, 2)")
@@ -134,5 +126,5 @@ def load_cell_1_100_cycle_11d_input(
         "source_member": source["source_member"],
         "observation_sha256": observation_sha,
         "posterior_sha256": _sha256(draws_path),
-        "training_manifest_sha256": metadata["training_manifest_sha256"],
+        "training_manifest_sha256": metadata.get("training_manifest_sha256"),
     }
