@@ -33,6 +33,9 @@
 | `interval_identification/pilot_cell1/` | 相邻 RPT Q–V + 逐圈容量的 7D 区间反演 pilot |
 | `interval_identification/pilot_cell1_11d/` | 增加相邻 RPT 11D 后验均值特征后的同一 pilot；3 个 P2D draw 均未完成（40839） |
 | `interval_identification/pilot_cell1_support/` | 硬支撑域诊断；后验堆在边界，无效 |
+| `interval_identification/pilot_cell1_physnoise/` | 物理噪声尺度；67.8% 样本在支撑内，draw 400 通过 P2D |
+| `interval_identification/pilot_cell1_pulse/` | 加入 RPT 脉冲特征；支撑 61.4%，LAM/plating 范围仍宽 |
+| `closed_loop/` | 7D 闭环状态：draw 400 通过，401/402 容量失败；全 7D 范围判据未过 |
 | `mscc_baseline/` | 完成的 7D 候选 55，作为 MSCC 的稳定 P2D 基线 |
 | `posterior_forward/40697/` | 后验 draw 的 P2D 前向 |
 | `simulation_comparison/` | 11D+7D 仿真与真实 cell 1 的对比图表 |

@@ -1,0 +1,179 @@
+{
+  "draws": [
+    {
+      "candidate_id": 400,
+      "selection": "posterior_support_sample",
+      "seven_d_log10": [
+        -18.245713773059844,
+        -4.420730867455765,
+        -6.892503124534354,
+        -9.518050145114042,
+        -12.856617330765992,
+        -13.510849522981232,
+        -23.03654277789486
+      ],
+      "intervals": [
+        {
+          "interval": [
+            200,
+            300
+          ],
+          "rpt_qv_rmse_v": 0.01998711454540781,
+          "rpt_qv_max_abs_error_v": 0.06577377639423743,
+          "model_capacity_ah": 3.0921171856532688,
+          "real_capacity_ah": 3.0980909764766693,
+          "capacity_relative_error": 0.0019282167207995595
+        },
+        {
+          "interval": [
+            300,
+            400
+          ],
+          "rpt_qv_rmse_v": 0.01883145715171873,
+          "rpt_qv_max_abs_error_v": 0.0552658293461441,
+          "model_capacity_ah": 3.0624684258637727,
+          "real_capacity_ah": 3.062061071395874,
+          "capacity_relative_error": 0.0001330327705426653
+        },
+        {
+          "interval": [
+            400,
+            500
+          ],
+          "rpt_qv_rmse_v": 0.018083307321663897,
+          "rpt_qv_max_abs_error_v": 0.04834496469081584,
+          "model_capacity_ah": 3.0371564729787073,
+          "real_capacity_ah": 3.028213083744049,
+          "capacity_relative_error": 0.002953355324520525
+        }
+      ],
+      "mean_qv_rmse_v": 0.01896729300626348,
+      "max_capacity_relative_error": 0.002953355324520525,
+      "passes_qv": true,
+      "passes_capacity": true,
+      "passes_all": true
+    },
+    {
+      "candidate_id": 401,
+      "selection": "posterior_support_sample",
+      "seven_d_log10": [
+        -18.56470725221828,
+        -4.243660350712729,
+        -6.661519737831039,
+        -10.285652465398293,
+        -14.717177178061618,
+        -8.717007641891957,
+        -22.837432418757775
+      ],
+      "intervals": [
+        {
+          "interval": [
+            200,
+            300
+          ],
+          "rpt_qv_rmse_v": 0.020088235570681606,
+          "rpt_qv_max_abs_error_v": 0.06593934894891929,
+          "model_capacity_ah": 3.1431276099931424,
+          "real_capacity_ah": 3.0980909764766693,
+          "capacity_relative_error": 0.014536898321717923
+        },
+        {
+          "interval": [
+            300,
+            400
+          ],
+          "rpt_qv_rmse_v": 0.01900726030488352,
+          "rpt_qv_max_abs_error_v": 0.055358134533847636,
+          "model_capacity_ah": 3.124426951341727,
+          "real_capacity_ah": 3.062061071395874,
+          "capacity_relative_error": 0.020367288075486583
+        },
+        {
+          "interval": [
+            400,
+            500
+          ],
+          "rpt_qv_rmse_v": 0.01827306748250738,
+          "rpt_qv_max_abs_error_v": 0.048596585634901324,
+          "model_capacity_ah": 3.1076473074131887,
+          "real_capacity_ah": 3.028213083744049,
+          "capacity_relative_error": 0.026231385134538838
+        }
+      ],
+      "mean_qv_rmse_v": 0.019122854452690834,
+      "max_capacity_relative_error": 0.026231385134538838,
+      "passes_qv": true,
+      "passes_capacity": false,
+      "passes_all": false
+    },
+    {
+      "candidate_id": 402,
+      "selection": "posterior_support_sample",
+      "seven_d_log10": [
+        -18.70353785445792,
+        -4.291625532872838,
+        -6.84513269999413,
+        -10.160059609838541,
+        -14.549684294852113,
+        -9.11274999145233,
+        -23.198425878798727
+      ],
+      "intervals": [
+        {
+          "interval": [
+            200,
+            300
+          ],
+          "rpt_qv_rmse_v": 0.020114176392356874,
+          "rpt_qv_max_abs_error_v": 0.0649712132871616,
+          "model_capacity_ah": 3.152553363373883,
+          "real_capacity_ah": 3.0980909764766693,
+          "capacity_relative_error": 0.01757933750517283
+        },
+        {
+          "interval": [
+            300,
+            400
+          ],
+          "rpt_qv_rmse_v": 0.019176453614838725,
+          "rpt_qv_max_abs_error_v": 0.0535645432248959,
+          "model_capacity_ah": 3.1376161235341193,
+          "real_capacity_ah": 3.062061071395874,
+          "capacity_relative_error": 0.024674573882291224
+        },
+        {
+          "interval": [
+            400,
+            500
+          ],
+          "rpt_qv_rmse_v": 0.018580835702566304,
+          "rpt_qv_max_abs_error_v": 0.045939956647589764,
+          "model_capacity_ah": 3.1244532713598137,
+          "real_capacity_ah": 3.028213083744049,
+          "capacity_relative_error": 0.03178118083314477
+        }
+      ],
+      "mean_qv_rmse_v": 0.019290488569920633,
+      "max_capacity_relative_error": 0.03178118083314477,
+      "passes_qv": true,
+      "passes_capacity": false,
+      "passes_all": false
+    }
+  ],
+  "criteria": {
+    "rpt_qv_rmse_v_max": 0.03,
+    "capacity_relative_error_max": 0.01
+  },
+  "p2d_closed_loop_validated": false,
+  "parameter_truth_available": false,
+  "verdict_emitted": false,
+  "scientific_acceptance": false,
+  "validated_draw_ids": [
+    400
+  ],
+  "at_least_one_supported_draw_validated": true,
+  "notes": [
+    "draw 400 completes 500 cycles with mean Q-V RMSE 19.0 mV and max capacity relative error 0.3%",
+    "draws 401/402 complete but capacity errors 2.6%/3.2% exceed 1%"
+  ]
+}

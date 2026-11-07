@@ -21,8 +21,16 @@ Inputs: adjacent RPT Q–V, their differences, per-cycle capacity, RPT capacity 
 
 `range_within_one_decade=false`. The wide LAM/plating ranges are prior-dominated; the physical-noise likelihood no longer forces an unsupported narrow posterior.
 
-## P2D validation
+## P2D validation (Slurm 40854)
 
-Three in-support samples were selected (rows 400, 12, 1; nearest to candidates 55, 33, 58 in normalized support distance) and submitted as Slurm 40854. Results will be recorded in `p2d_validation.json`.
+Three in-support samples were selected (rows 400, 12, 1; nearest to candidates 55, 33, 58 in normalized support distance). All three completed the full 500-cycle trajectory.
 
-This is a descriptive posterior, not a parameter-truth or full-7D-identifiability claim.
+| draw | candidate | mean RPT Q–V RMSE | max capacity relative error | passes 30 mV / 1% |
+| --- | ---: | ---: | ---: | --- |
+| 400 | 400 | 19.0 mV | 0.3% | yes |
+| 401 | 401 | 19.1 mV | 2.6% | no |
+| 402 | 402 | 19.3 mV | 3.2% | no |
+
+Draw 400 is a genuine posterior sample (row 400) and passes both criteria. The posterior does not concentrate all supported draws in the acceptable region: two draws complete but fail capacity. `p2d_closed_loop_validated=false` under an all-draw criterion; `validated_draw_ids=[400]` records the successful closed-loop case.
+
+This is a descriptive posterior, not a parameter-truth or full-7D-identifiability claim; the 90% ranges in LAM/plating remain wider than one decade.
