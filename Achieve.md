@@ -755,3 +755,9 @@ Slurm 40866 验证锚点候选 55、局部后验 draw 410（row 393）、draw 41
 新增独立 `--lam-prior-width 0.5` 情景：k_dead、LAM_PE、LAM_NE、k_cr 使用 Li2025 Table-3 众数 ±0.5 decade 三角 prior，其余保持注册 prior；注册 prior 文件未改，结果写 `prior_scenario=lam_kcr_mode_plus_minus_0.5_decade`。`pilot_cell1_lamprior` 的 7D 90% 宽度 0.374/0.184/0.582/0.736/0.442/0.553/0.285，`range_within_one_decade=true`，支撑内样本 33.6%。
 
 Slurm 40881 验证 3 个支撑内、最接近后验均值的样本（candidate 420/421/422，row 372/132/94）：3/3 COMPLETED，RPT Q–V 平均 19.0 mV，最大容量相对误差 0.47%/0.50%/0.59%，`p2d_closed_loop_validated=true`、`all_completed_draws_pass=true`、`all_selected_draws_completed=true`。这是 prior-limited 的全局结果，不替代注册宽 prior 下的不可辨识性结论，也不是参数真值或机制等价验收。新增 `--lam-prior-width` CLI 与 `supported_posterior_nearest_mean_rows` 选择方法；局部锚点运行 `pilot_cell1_local55` 的候选 55/410/411 仍保留为独立证据。
+
+## 2026-11-08 11D/7D 结果可视化
+
+新增 `scripts/joule_mj1_results_visualization.py` 与两组图集。11D：`11d_parameter_sensitivity.png`（七 transport 维 endpoint DFN 响应）、`11d_prior_posterior_ranges.png`（11 维 prior box 与 RPT100/500 posterior 10–90%）、`11d_closed_loop_p2d.png`（401 曲线 Q–V/容量残差与 1:1）。7D：`7d_parameter_sensitivity.png`（RPT100→M101 one-at-a-time 容量响应）、`7d_prior_posterior_ranges.png`（注册/文献/局部 posterior 5–95%）、`7d_closed_loop_p2d.png`（order-prior draw 420/421/422 的 Q–V、容量误差、衰减）。
+
+图只读现有结果，不启动新 DFN/P2D。边界：11D endpoint 响应不是局部导数且只覆盖七 transport 维；11D 无参数真值；7D 注册 prior 的 LAM 仍不可辨识，文献数量级 prior 情景为 prior-limited；局部 run 的 draw 412 在 M490 失败。README 分别位于 `results/11D/visualization/`、`results/7D/visualization/`。

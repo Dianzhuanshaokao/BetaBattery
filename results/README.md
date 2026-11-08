@@ -49,6 +49,15 @@
 | `source_audit/` | 早期 Joule 来源审计 |
 | `log_governor_smoke/` | 日志限流 smoke |
 
+## 可视化
+
+| 域 | 图集 | 内容 |
+| --- | --- | --- |
+| 11D | [`11D/visualization/`](11D/visualization/README.md) | 七维 transport endpoint 敏感度、11 维 prior/posterior 范围、401 曲线闭环 P2D 残差 |
+| 7D | [`7D/visualization/`](7D/visualization/README.md) | 7D one-at-a-time P2D 敏感度、prior/posterior 范围、order-prior P2D 闭环 |
+
+图由 `scripts/joule_mj1_results_visualization.py` 从现有结果只读生成，不启动新的 DFN/P2D 作业。
+
 ## 模型
 
 | 模型 | 路径 | 状态 |

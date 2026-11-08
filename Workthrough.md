@@ -755,3 +755,12 @@ Slurm 40866（CPUcompute，3-task array）验证局部后验：锚点候选 55�
 注册 prior 下即使把 11D 特征噪声改为实际 posterior std，`pilot_cell1_11dnoise` 的 LAM_PE/LAM_NE 仍为 5.01/4.64 decade；候选特征敏感性分析显示 LAM 对容量/Q–V 的每 decade 响应远低于现有模型偏差与噪声。为完成逐维判据，新增独立 `--lam-prior-width 0.5` 情景：对 k_dead、LAM_PE、LAM_NE、k_cr 使用 Table-3 众数 ±0.5 decade 的三角 prior，其余维度保持注册 prior。`pilot_cell1_lamprior` 的 90% 宽度为 0.374/0.184/0.582/0.736/0.442/0.553/0.285，`range_within_one_decade=true`，`prior_scenario=lam_kcr_mode_plus_minus_0.5_decade`。
 
 Slurm 40881 用 3 个支撑内、最接近后验均值的样本（row 372/132/94 → candidate 420/421/422）跑完整 500 圈；3/3 COMPLETED，RPT Q–V 平均 19.0 mV，最大容量误差 0.47%/0.50%/0.59%，`p2d_closed_loop_validated=true`、`all_selected_draws_completed=true`。该结果是 **prior-limited**：注册宽 prior 下 LAM 仍不可辨识，不能报告为 data-only 全局辨识。注册 prior 文件未修改；新情景只通过 CLI 参数与结果 `prior_scenario` 标记。
+
+## 当前任务：11D/7D 结果可视化（2026-11-08）
+
+新增 `scripts/joule_mj1_results_visualization.py`，从现有结果只读生成两组图集：
+
+- `results/11D/visualization/`：七维 transport endpoint 敏感度、11 维注册 prior 与 cell 1 RPT100/RPT500 posterior 范围、401 曲线闭环 P2D 残差。
+- `results/7D/visualization/`：RPT100→M101 的 7D one-at-a-time P2D 容量响应、7D 注册/文献/局部 posterior 范围、order-prior draw 420/421/422 的 Q–V/容量/衰减。
+
+未提交新的 P2D 作业；使用现有 37256、11D closed_loop、7D parameter response、40881/40866 结果。图中明确标注 endpoint response 不是局部导数、无参数真值、order-prior 范围为 prior-limited。
