@@ -1,8 +1,8 @@
 """Explicit Li2025-to-MJ1 fixed-parameter candidate for conditional 7D work.
 
-This builder starts from one verified cell-1 / RPT100 11D joint draw. It
-requires callers to provide the unknown RPT100 degradation and reservoir
-states, and an explicit 7D vector. Table values are transfer hypotheses, not
+The generic builder starts from one verified cell/RPT 11D draw (usually an SBI
+posterior mean; no parameter truth). It requires callers to provide the
+unknown degradation and reservoir states, and an explicit 7D vector. Table values are transfer hypotheses, not
 MJ1 truth. It returns PyBaMM 26.4.3 ParameterValues together with provenance
 and missing-key diagnostics; it does not solve a model or propagate the RPT
 state to cycle 101.
@@ -108,8 +108,13 @@ class JouleMJ17DFixedParameterError(ValueError):
 
 
 @dataclass(frozen=True)
-class Cell1RPT10011DDraw:
-    """One draw selected from the hash-verified cell-1 / RPT100 11D posterior."""
+class CellRPT11DDraw:
+    """One 11D effective-parameter draw at an arbitrary cell/RPT checkpoint.
+
+    The draw is a conditional SBI summary, not a parameter truth.  The
+    generic class deliberately does not require cell 1, RPT100, draw 942 or a
+    D/D_1.csv source; those checks belong to the legacy cell-1 adapter below.
+    """
 
     draw_index: int
     draw_count: int
@@ -132,8 +137,10 @@ class Cell1RPT10011DDraw:
             raise JouleMJ17DFixedParameterError("draw_count must be an integer")
         if self.draw_count <= 0 or self.draw_index >= self.draw_count:
             raise JouleMJ17DFixedParameterError("draw_index must identify one available posterior draw")
-        if self.cell_id != 1 or self.rpt_cycle != 100:
-            raise JouleMJ17DFixedParameterError("the 11D draw must identify cell 1 / RPT100")
+        if isinstance(self.cell_id, bool) or not isinstance(self.cell_id, Integral) or self.cell_id <= 0:
+            raise JouleMJ17DFixedParameterError("cell_id must be a positive integer")
+        if self.rpt_cycle not in (100, 200, 300, 400, 500):
+            raise JouleMJ17DFixedParameterError("rpt_cycle must be one of 100/200/300/400/500")
         if self.parameter_semantics != RPT100_PARAMETER_SEMANTICS:
             raise JouleMJ17DFixedParameterError("the 11D draw must be an RPT-effective snapshot")
         if self.parameter_names != _EXPECTED_11D_NAMES or len(self.physical_values) != 11:
@@ -142,13 +149,21 @@ class Cell1RPT10011DDraw:
             raise JouleMJ17DFixedParameterError("the 11D draw must contain only finite values")
         if not self.source_member:
             raise JouleMJ17DFixedParameterError("the 11D source_member is required")
-        if self.source_member != "D/D_1.csv":
-            raise JouleMJ17DFixedParameterError("cell-1 RPT100 source member must be D/D_1.csv")
 
     @property
     def values_by_name(self) -> dict[str, float]:
         return dict(zip(self.parameter_names, self.physical_values, strict=True))
 
+
+class Cell1RPT10011DDraw(CellRPT11DDraw):
+    """Legacy strict view for the registered cell-1 / RPT100 draw-942 path."""
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if self.cell_id != 1 or self.rpt_cycle != 100:
+            raise JouleMJ17DFixedParameterError("the legacy 11D draw must identify cell 1 / RPT100")
+        if self.source_member != "D/D_1.csv":
+            raise JouleMJ17DFixedParameterError("cell-1 RPT100 source member must be D/D_1.csv")
 
 @dataclass(frozen=True)
 class RPT100MechanisticInitialState:
@@ -329,6 +344,73 @@ class JouleMJ17DFixedParameterCandidate:
     def full_ageing_workflow_ready(self) -> bool:
         """The candidate does not replace PyBaMM's zero dead-Li initial condition or run dry-out."""
         return False
+
+
+
+def load_cell_rpt_11d_draw(
+    project_root: str | Path,
+    cell_id: int,
+    rpt_cycle: int,
+    *,
+    summary_path: str | Path | None = None,
+    records_path: str | Path | None = None,
+) -> CellRPT11DDraw:
+    """Build a generic SBI 11D draw for any cell/RPT from the closed-loop mean.
+
+    The closed-loop posterior summary stores the mean in sampling coordinates.
+    This helper converts log10 coordinates back to physical values.  It is a
+    point summary, not a posterior sample; callers must record that limitation.
+    """
+    import csv
+
+    root = Path(project_root)
+    records_file = Path(records_path or root / "data/LG_MJ1/observations/records.csv")
+    summary_file = Path(summary_path or root / "results/11D/closed_loop/posterior_summary.npz")
+    records = [
+        row for row in csv.DictReader(records_file.open(newline=""))
+        if row["status"] == "encoded_not_inferred"
+    ]
+    with np.load(summary_file, allow_pickle=False) as summary:
+        indices = np.asarray(summary["index"], dtype=np.int64)
+        means = np.asarray(summary["posterior_mean"], dtype=np.float64)
+    if len(records) != means.shape[0] or indices.shape != (means.shape[0],):
+        raise JouleMJ17DFixedParameterError("11D posterior summary does not match records")
+    matches = [
+        position for position, record in enumerate(records)
+        if int(record["cell_id"]) == int(cell_id)
+        and int(record["nominal_checkpoint_cycles"]) == int(rpt_cycle)
+    ]
+    if len(matches) != 1:
+        raise JouleMJ17DFixedParameterError(
+            f"expected one encoded 11D record for cell {cell_id} / RPT{rpt_cycle}"
+        )
+    record = records[matches[0]]
+    row = int(np.where(indices == matches[0])[0][0]) if np.any(indices == matches[0]) else None
+    if row is None:
+        raise JouleMJ17DFixedParameterError("11D summary has no row for the requested record")
+    config = json.loads(DEFAULT_11D_CONFIG_PATH.read_text(encoding="utf-8"))
+    parameters = config["prior"]["parameters"]
+    if tuple(item["name"] for item in parameters) != _EXPECTED_11D_CONFIG_NAMES:
+        raise JouleMJ17DFixedParameterError("11D prior names/order changed")
+    physical = []
+    for item, coordinate in zip(parameters, means[row], strict=True):
+        value = float(coordinate)
+        if item["log10"]:
+            value = 10.0 ** value
+        physical.append(value)
+    return CellRPT11DDraw(
+        draw_index=0,
+        draw_count=1,
+        parameter_names=_EXPECTED_11D_NAMES,
+        physical_values=tuple(physical),
+        cell_id=int(cell_id),
+        rpt_cycle=int(rpt_cycle),
+        parameter_semantics=RPT100_PARAMETER_SEMANTICS,
+        source_member=str(record["source_member"]),
+        posterior_sha256=None,
+        observation_sha256=None,
+        training_manifest_sha256=None,
+    )
 
 
 def select_cell_1_100_cycle_11d_draw(
@@ -527,7 +609,7 @@ def _table_value_map(audit: Mapping[str, Any]) -> dict[str, tuple[Any, str, str]
 
 def build_joule_mj1_7d_fixed_parameter_candidate(
     *,
-    eleven_d_draw: Cell1RPT10011DDraw,
+    eleven_d_draw: CellRPT11DDraw,
     mechanistic_state: RPT100MechanisticInitialState,
     reservoir_state: RPT100ReservoirState,
     seven_d_log10_values: Sequence[float] | Mapping[str, float],
@@ -550,8 +632,8 @@ def build_joule_mj1_7d_fixed_parameter_candidate(
         load_li2025_7d_prior,
     )
 
-    if not isinstance(eleven_d_draw, Cell1RPT10011DDraw):
-        raise JouleMJ17DFixedParameterError("one selected cell-1 / RPT100 draw is required")
+    if not isinstance(eleven_d_draw, CellRPT11DDraw):
+        raise JouleMJ17DFixedParameterError("one selected cell/RPT 11D draw is required")
     if not isinstance(mechanistic_state, RPT100MechanisticInitialState):
         raise JouleMJ17DFixedParameterError("explicit RPT100 mechanistic state is required")
     if not isinstance(reservoir_state, RPT100ReservoirState):
@@ -604,7 +686,7 @@ def build_joule_mj1_7d_fixed_parameter_candidate(
     for draw_name, targets in draw_to_parameter.items():
         for key in targets:
             put(
-                key, parameters[key], "verified cell-1 / RPT100 11D joint draw",
+                key, parameters[key], "verified cell/RPT 11D joint draw",
                 "Joule_adapted_effective_parameter",
                 "The theta concentration is for the RPT100 discharge start; R_f remains the 5 nm effective-film mapping.",
                 eleven_d_parameter=draw_name, physical_value=draw[draw_name],
@@ -757,7 +839,9 @@ def build_joule_mj1_7d_fixed_parameter_candidate(
 
     field_sources = dict(mechanistic_state.field_provenance) | dict(reservoir_state.field_provenance)
     conditioning = {
-        "role": "cell_1_RPT100_full_0p1C_discharge_start", "draw_index": eleven_d_draw.draw_index,
+        "role": "cell_rpt_effective_discharge_start",
+        "cell_id": eleven_d_draw.cell_id, "rpt_cycle": eleven_d_draw.rpt_cycle,
+        "draw_index": eleven_d_draw.draw_index,
         "theta_n_init": draw["theta_n_init"], "theta_p_init": draw["theta_p_init"],
         "initial_dead_lithium_concentration_mol_m3": mechanistic_state.initial_dead_lithium_concentration_mol_m3,
         "dead_lithium_parameter_values_override_present": True,

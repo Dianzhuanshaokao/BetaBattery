@@ -241,3 +241,17 @@ def test_rpt_plan_rejects_wrong_reference_identity_axis_or_voltage_domain(mutati
     mutation(reference)
     with pytest.raises(ValueError):
         protocol.nominal_rpt_batch_plan(100, reference)
+
+
+def test_generic_stage_list_uses_each_cell_history():
+    blocks = protocol.cell_stage_list("DMMMD", 7, start_cycle=101, end_cycle=500)
+    assert [block["protocol_code"] for block in blocks] == ["M", "M", "M", "D"]
+    assert [block["cell_id"] for block in blocks] == [7, 7, 7, 7]
+    assert blocks[0]["first_cycle"] == 101 and blocks[-1]["last_cycle"] == 500
+    assert blocks[0]["cycle_steps"][0]["c_rate"] == 0.5
+    assert blocks[-1]["cycle_steps"][0]["c_rate"] == 2.0
+
+
+def test_generic_stage_list_rejects_bad_history():
+    with pytest.raises(ValueError, match="five M/D/H"):
+        protocol.cell_stage_list("DMMMX", 1)

@@ -74,12 +74,21 @@ def cycle_step_list(protocol_code: str) -> list[dict[str, Any]]:
     ]
 
 
-def cell_1_stage_list(start_cycle: int = 1, end_cycle: int = 500) -> list[dict[str, Any]]:
-    """Return cell 1's DMMMM blocks, clipped to an inclusive cycle range.
-
-    For a 100-cycle SBI conditional starting point, call with
-    ``start_cycle=101``. The returned 101-500 blocks are all protocol M.
-    """
+def cell_stage_list(
+    protocol_code_history: str,
+    cell_id: int,
+    start_cycle: int = 1,
+    end_cycle: int = 500,
+) -> list[dict[str, Any]]:
+    """Return generic cell stage blocks for a five-letter M/D/H history."""
+    if (
+        not isinstance(protocol_code_history, str)
+        or len(protocol_code_history) != 5
+        or any(code not in FIRST_CHARGE for code in protocol_code_history)
+    ):
+        raise ValueError("protocol_code_history must be five M/D/H codes")
+    if isinstance(cell_id, bool) or not isinstance(cell_id, int) or cell_id <= 0:
+        raise ValueError("cell_id must be a positive integer")
     if (
         isinstance(start_cycle, bool)
         or isinstance(end_cycle, bool)
@@ -89,7 +98,7 @@ def cell_1_stage_list(start_cycle: int = 1, end_cycle: int = 500) -> list[dict[s
     ):
         raise ValueError("cycle range must satisfy 1 <= start_cycle <= end_cycle <= 500")
     blocks: list[dict[str, Any]] = []
-    for stage_index, code in enumerate(CELL_1_STAGE_CODES, start=1):
+    for stage_index, code in enumerate(protocol_code_history, start=1):
         published_first = 100 * (stage_index - 1) + 1
         published_last = 100 * stage_index
         first = max(start_cycle, published_first)
@@ -98,7 +107,7 @@ def cell_1_stage_list(start_cycle: int = 1, end_cycle: int = 500) -> list[dict[s
             continue
         blocks.append(
             {
-                "cell_id": 1,
+                "cell_id": cell_id,
                 "stage_index": stage_index,
                 "first_cycle": first,
                 "last_cycle": last,
@@ -112,6 +121,11 @@ def cell_1_stage_list(start_cycle: int = 1, end_cycle: int = 500) -> list[dict[s
             }
         )
     return blocks
+
+
+def cell_1_stage_list(start_cycle: int = 1, end_cycle: int = 500) -> list[dict[str, Any]]:
+    """Legacy wrapper for the registered cell-1 DMMMM history."""
+    return cell_stage_list("DMMMM", 1, start_cycle=start_cycle, end_cycle=end_cycle)
 
 
 def rpt_mode_list() -> list[dict[str, Any]]:

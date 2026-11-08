@@ -275,3 +275,25 @@ def test_failed_trajectory_is_preserved_and_delegated_to_prefix_prediction_build
     assert result["source_matched"] is False
     assert result["parameter_truth_available"] is False
     assert result["verdict_emitted"] is False
+
+
+def test_generic_11d_draw_accepts_non_cell_one_checkpoint():
+    from degradation.joule_mj1_7d_fixed_parameters import CellRPT11DDraw
+
+    draw = CellRPT11DDraw(
+        draw_index=0,
+        draw_count=1,
+        parameter_names=(
+            "D_s_n", "D_s_p", "k_n", "k_p", "D_e", "sigma_e", "R_f",
+            "eps_s_n", "eps_s_p", "theta_n_init", "theta_p_init",
+        ),
+        physical_values=(1e-13, 1e-13, 1e-5, 1e-5, 1.0, 1.0, 1e-3, .6, .55, .6, .2),
+        cell_id=7,
+        rpt_cycle=200,
+        parameter_semantics="current_RPT_effective_parameters_not_BOL",
+        source_member="DM/DM_7.csv",
+        posterior_sha256=None,
+        observation_sha256=None,
+        training_manifest_sha256=None,
+    )
+    assert draw.cell_id == 7 and draw.rpt_cycle == 200
