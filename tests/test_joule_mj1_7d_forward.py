@@ -576,7 +576,7 @@ def test_rpt500_is_a_discharge_checkpoint_but_not_an_m_continuation_checkpoint()
     assert RPT_CONDITIONING_CYCLES == (100, 200, 300, 400)
     assert RPT_DISCHARGE_CYCLES == (100, 200, 300, 400, 500)
     assert FIRST_M_CYCLE_BY_RPT == {100: 101, 200: 201, 300: 301, 400: 401}
-    with pytest.raises(ValueError, match="preceding completed M cycle"):
+    with pytest.raises(ValueError, match="preceding completed"):
         _m_cycle_start_provenance({
             "cell_id": 1,
             "completed_cycle": 500,
@@ -1215,4 +1215,24 @@ def test_step_stderr_settings_are_validated_before_model_construction(context, c
         JouleMj1SevenDForward(
             full_parameter_values={}, log10_7d_parameters=[], solver=None,
             step_stderr_context=context, step_stderr_callback=callback,
+        )
+
+
+def test_m_cycle_start_provenance_accepts_generic_cell_and_stage_code():
+    from degradation.joule_mj1_7d_forward import _m_cycle_start_provenance
+
+    provenance = {
+        "cell_id": 7,
+        "completed_cycle": 152,
+        "completed_event": "m_cycle_complete",
+        "protocol_code": "D",
+        "state_kind": "pybamm_solution",
+        "source": "explicit completed generic D cycle",
+    }
+    assert _m_cycle_start_provenance(
+        provenance, 153, cell_id=7, protocol_code="D", history_code="DMDMH",
+    ) == provenance
+    with pytest.raises(ValueError, match="explicit cell PyBaMM Solution"):
+        _m_cycle_start_provenance(
+            provenance, 153, cell_id=8, protocol_code="D", history_code="DMDMH",
         )

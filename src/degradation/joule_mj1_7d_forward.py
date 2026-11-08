@@ -290,11 +290,18 @@ def _rpt_full_charge_solution_provenance(value: Any, rpt_cycle: int) -> dict[str
     return dict(value)
 
 
-def _m_cycle_start_provenance(value: Any, cycle_number: int) -> dict[str, Any]:
+def _m_cycle_start_provenance(
+    value: Any,
+    cycle_number: int,
+    *,
+    cell_id: int = CELL_ID,
+    protocol_code: str = "M",
+    history_code: str = PROTOCOL_CODE,
+) -> dict[str, Any]:
     if not isinstance(value, Mapping):
         raise ValueError("explicit M-cycle starting-state provenance is required")
-    if value.get("cell_id") != CELL_ID or value.get("state_kind") != PYBAMM_SOLUTION_STATE_KIND:
-        raise ValueError("M-cycle start must be an explicit cell 1 PyBaMM Solution")
+    if value.get("cell_id") != cell_id or value.get("state_kind") != PYBAMM_SOLUTION_STATE_KIND:
+        raise ValueError("M-cycle start must be an explicit cell PyBaMM Solution")
     previous_cycle = value.get("completed_cycle")
     if isinstance(previous_cycle, bool) or not isinstance(previous_cycle, (int, np.integer)):
         raise ValueError("starting-state completed_cycle must be an integer")
@@ -312,7 +319,7 @@ def _m_cycle_start_provenance(value: Any, cycle_number: int) -> dict[str, Any]:
             raise ValueError(f"RPT{previous_cycle} state can start M cycle {expected_next}, not {cycle_number}")
         if (
             value.get("completed_event") != f"rpt{previous_cycle}_two_mode_protocol_complete"
-            or value.get("protocol_code") != PROTOCOL_CODE
+            or value.get("protocol_code") != history_code
             or value.get("full_rpt_protocol_complete") is not True
             or value.get("completed_mode_rates") != _RPT_MODE_RATES
             or value.get("next_m_cycle") != expected_next
@@ -340,9 +347,9 @@ def _m_cycle_start_provenance(value: Any, cycle_number: int) -> dict[str, Any]:
     elif (
         previous_cycle != cycle_number - 1
         or value.get("completed_event") != M_CYCLE_COMPLETE_EVENT
-        or value.get("protocol_code") != "M"
+        or value.get("protocol_code") != protocol_code
     ):
-        raise ValueError(f"cycle {cycle_number} must continue from the preceding completed M cycle")
+        raise ValueError(f"cycle {cycle_number} must continue from the preceding completed cycle")
     _provenance_text(value, "source", "M-cycle starting-state provenance")
     return dict(value)
 
@@ -688,25 +695,33 @@ class JouleMj1SevenDForward:
         cycle_number: int,
         starting_solution: Any,
         starting_state_provenance: Mapping[str, Any],
+        cell_id: int = CELL_ID,
+        protocol_code: str = "M",
+        history_code: str = PROTOCOL_CODE,
     ) -> dict[str, Any]:
-        """Run exactly one nominal M cycle in cell 1's 101–500 interval."""
+        """Run one nominal 100-cycle ageing code (M/D/H) in a cell interval."""
         cycle_number = _cycle_number(
             cycle_number, range(M_CYCLE_RANGE[0], M_CYCLE_RANGE[1] + 1), "cycle_number"
         )
         self._require_solution(starting_solution, "starting_solution")
-        provenance = _m_cycle_start_provenance(starting_state_provenance, cycle_number)
+        provenance = _m_cycle_start_provenance(
+            starting_state_provenance, cycle_number,
+            cell_id=cell_id, protocol_code=protocol_code, history_code=history_code,
+        )
 
         from degradation.joule_mj1_protocol import cycle_step_list
 
-        specs = cycle_step_list("M")
+        if protocol_code not in ("M", "D", "H"):
+            raise ValueError("protocol_code must be M, D or H")
+        specs = cycle_step_list(protocol_code)
         phases = tuple(spec["phase"] for spec in specs)
         if phases != _M_CYCLE_PHASES:
-            raise RuntimeError("published M-cycle phase contract changed")
+            raise RuntimeError("published cycle phase contract changed")
         completion = {
-            "cell_id": CELL_ID,
+            "cell_id": cell_id,
             "completed_cycle": cycle_number,
             "completed_event": M_CYCLE_COMPLETE_EVENT,
-            "protocol_code": "M",
+            "protocol_code": protocol_code,
             "state_kind": PYBAMM_SOLUTION_STATE_KIND,
             "source": "joule_mj1_7d_forward.run_m_cycle",
         }
@@ -714,7 +729,7 @@ class JouleMj1SevenDForward:
             key="m_cycle",
             phase="ageing_cycle",
             cycle_number=cycle_number,
-            protocol_code="M",
+            protocol_code=protocol_code,
             specs=specs,
             starting_solution=starting_solution,
             starting_state_provenance=provenance,

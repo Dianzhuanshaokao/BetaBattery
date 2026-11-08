@@ -599,7 +599,8 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
     def run_coupled_m_cycle(
         self, *, cycle_number, starting_solution, starting_state_provenance,
         boundary: AccessibleDomainBoundary, mechanical_lam_increment_mol: float,
-        ec_partial_molar_volume_m3_mol: float,
+        ec_partial_molar_volume_m3_mol: float, protocol_code="M",
+        cell_id=1, history_code="DMMMM",
     ) -> dict:
         """Run one M cycle and accept its complete mass handoff atomically.
 
@@ -614,6 +615,9 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
                 cycle_number=cycle_number,
                 starting_solution=starting_solution,
                 starting_state_provenance=starting_state_provenance,
+                cell_id=cell_id,
+                protocol_code=protocol_code,
+                history_code=history_code,
             ),
             boundary=boundary,
             mechanical_lam_increment_mol=mechanical_lam_increment_mol,
