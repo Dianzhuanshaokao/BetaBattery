@@ -764,3 +764,137 @@ Slurm 40881 用 3 个支撑内、最接近后验均值的样本（row 372/132/94
 - `results/7D/visualization/`：RPT100→M101 的 7D one-at-a-time P2D 容量响应、7D 注册/文献/局部 posterior 范围、order-prior draw 420/421/422 的 Q–V/容量/衰减。
 
 未提交新的 P2D 作业；使用现有 37256、11D closed_loop、7D parameter response、40881/40866 结果。图中明确标注 endpoint response 不是局部导数、无参数真值、order-prior 范围为 prior-limited。
+
+## 当前任务：相邻 RPT 7D 主线与 identity 参数化（2026-11-08）
+
+目标：以每个 cell 的每个相邻 RPT 区间为单位，用起点 11D SBI 等效状态和 M/D/H 协议生成 100 圈 7D 候选轨迹；后续训练通用条件模型，输出该区间 7D，逐 cell/区间用终点 Q–V 与容量闭环验证。11D 无真值，只作初态/特征。
+
+本轮范围：参数化 RPT 与 trajectory 的 cell、协议历史和起点 RPT；新增最薄的区间 pilot 入口，复用现有 DFN/隐态/solver，先跑 cell 2 RPT400→500（DMMMD 的 D 区间）100 圈。候选采用现有注册 7D 众数作技术控制，不作为辨识结果。Fresh 参考使用本电芯 F_2，初态取已存 11D posterior mean；未观测机理隐态沿用显式迁移假设。
+
+阶段与验证：先新增非 cell-1、非 RPT100 和 D/H 测试复现硬编码；再实现并跑相关组件回归；最后提交单个 CPUcompute pilot，记录实际终态、终点 Q–V/容量误差或完整失败信息。不引入强绑定、SHA、审批/预算门或额外防御性验证，不扩展到训练/全量计算。全部 cell/区间通过是后续总任务完成条件，本 pilot 不替代它。
+
+阶段进展：RPT 计划/批次、forward 返回身份、trajectory 的起点与循环协议已参数化；旧 cell-1 名称保留为同一实现的兼容入口。新增 cell 2 D 与 cell 3 H 的 RPT400→500 编排回归及完整 CC-CV 指标检查。相关 366 项组件回归通过；共享 RPT 合同消费者的 21 项回归通过。语法编译、Slurm bash 语法、配置 JSON 解析、根 README/新区间索引链接与 diff-check 已通过。
+
+实际运行：Slurm 40957 已提交 CPUcompute，分配 c5、4 CPU、24h；cell 2 RPT400 条件尾段已完成并进入 D401–500。输出 `results/7D/interval_pilot/40957/`，最终 COMPLETED/0:0，耗时 13分59秒。未提交训练、批量候选或其他 cell 区间。
+
+起点诊断（只读本次已接受 RPT400 CC+CV）：Q–V RMSE 28.55 mV，模拟容量 3.215924 Ah，观测容量 3.059632 Ah，容量相对误差 5.108%。这说明当前 SBI posterior mean + 显式机理隐态组合已有起点重放偏差；尚未分离原因，不把后续终点误差全部归因于 7D。保持原参数和 30 mV/1% 比较阈值完成 pilot，不据此调参或补跑。
+
+本轮完成：40957 完成 D401–500 全部 100 圈（每圈六步事件），RPT400 条件尾段 20批/74步、RPT500 完整 38批/144步。终点完整 CC-CV Q–V RMSE 27.10 mV（通过30 mV），容量 3.214448 vs 3.020289 Ah，相对误差6.428%（未通过1%）。区间模拟容量下降1.476 mAh，观测下降39.343 mAh。数值路径完成，当前候选未通过曲线/容量联合标准，不修改阈值或自动补跑。通用条件模型与全 cell/区间验证仍为后续范围。
+
+清理：本轮 /tmp 中四个一次性编辑脚本已删除；无新增 scratch 依赖。新区间结果共321文件、约15.6 MiB，含158份逐步JSON与158份NPZ及输入/进度/终态/README，全部保留复现；现有可视化删除及.claude改动保持。
+
+
+## 当前任务：7D区间辨识并行开发与执行交接（2026-11-08）
+
+用户确认容量开发阈值10%、Q–V30mV，并将误差来自SBI作为继续开发的工作依据。用户指定GPT-6-Luna-Ultra；当前工具/本地模型清单的Luna最高档为max，经用户明确选择后改用GPT-6-Luna / max。主会话仅中转与决策，代码实现/必要验证交给执行者。
+
+工作树：`.claude/worktrees/7d_interval_data`负责完整cell/相邻区间目录、433D条件、独立候选及数据集；`7d_interval_model`负责通用7D条件模型、训练/反演接口；`7d_interval_validation`负责10%开发判据、逐区间比较和全范围汇总。三个执行者已启动，均有本地AGENTS角色/任务/所有权。保留旧7d-closed-loop。工作树从当前源码和未提交改动初始化，主工作区与原有用户改动未重置。
+
+接口决定：x维度433=两端100×2 Q–V row-major展平400+容量2+两端11D采样坐标22+三段协议数值9；theta_log10为N×7。固定100圈放metadata，整cell split复用既有57/12/12。模拟端点11D来自其模拟Q–V的SBI或显式提供，不借实测终点。仅终点用30mV/10%判据；起点和容量变化量保留诊断；全量complete须所有81cell×4预期区间完成并逐项通过。
+
+阶段：接口/所有权先协调；各worktree实现及相关组件验证；主会话中转交付与未决选择后安排整合。禁止新数值批次、正式训练、SHA、审批门或擅改prior/solver；实际训练数据与数值范围需在具体交付后明确，不把组件测试当训练完成。
+
+模型执行者核对现有合同后，主会话决定复用既有SNPE-C/NSF方法：固定hidden128/5 transforms/10 bins、64D embedding，Adam batch32/lr1e-3/weight_decay1e-4/clip5，200 epochs、seed1106，validation-best/20 patience；不启用旧小样本capacity schedule。新区间块使用动态F=433与仅development训练split的x标准化，不套用488D Cholesky，不新增观测噪声/增广。主输出posterior draws，每行一个7D向量；mean只作诊断摘要，不自动当作P2D已验证参数。split标签统一development/validation/test。此为主会话对既有配方的复用决定，实际代码与组件验证由Luna执行者交付；未启动正式训练。
+
+## 2026-11-08 相邻区间模型/数据/验证并行交接状态
+
+- 共享7D区间模型代码与train/infer入口已进入主工作区，状态为experimental；特征轴按数据索引定义，433D条件为两端完整Q–V、容量、11D特征及协议数值参数。模型worktree的45项组件检查通过，明确为worktree结果；未训练、无权重、无真实区间posterior。数据侧`interval_index.json`将作为权威manifest，模型loader兼容关系仍在核对。
+- 验证库/CLI已进入主工作区。11项验证检查在验证worktree通过；根工作区又增加了`excluded`状态汇总用例，并把`ready`（仅输入可用）与已完成轨迹分开，因此这些root改动尚未执行最终联合检查。CLI只接受显式选中的`forward_dir`，实际由CC/CV完整step与命名事件核完成性。
+- 当前catalog快照为324个expected keys（81×4），320 ready、4 excluded。cell 67/74/75/78的100→200因RPT100 `capacity_reset`/`nonzero_capacity_start` 且无有效11D起点excluded；四项保留在完整expected范围，ready不等于候选运行完成。数据/campaign/pilot最终实现和整合尚未结束。
+- 共享开发阈值固定在closed_loop合同：终点Q–V RMSE≤30mV、容量相对误差≤10%；起点偏差与区间容量变化误差保留报告；原1%结果不改写。用户将SBI初态误差作为本轮继续工作的前提，但40957只呈现起终点偏差，没有新误差分解实验。
+- 只读重评40957：终点27.098594mV/6.428491%，起点容量偏差5.108211%；模拟/观测容量变化−1.476408/−39.342940mAh，变化差37.866533mAh。单项通过开发阈值不等于7D参数真值或全范围完成。
+- 当前只完成根README/AGENTS、calibration/configs局部规范、model README和双文档的状态记录；没有正式训练、新Slurm数值作业或全324候选闭环。最终相关源码编译、联合pytest、完整index CLI/配置/链接/diff检查待data/campaign/pilot整合完成后统一执行。
+
+### 最新整合状态（2026-11-08）
+
+数据侧 `src/calibration/joule_mj1_7d_interval_dataset.py`、campaign/pilot CLI与Slurm入口已整合到主根；其主根相关回归11项通过（含旧 interval_validate 测试），代码/脚本/配置检查已由主会话确认，无真实DFN、SBI或训练。本轮实际全量 catalog 尚未生成在主根中，只有接口所定义的324项 expected_keys / 320 ready / 4 excluded catalog 快照。
+
+当前 `interval_index.json` 是数据集权威manifest，含`feature_names`与`dataset.row_order`；NPZ包含`theta_log10`、`x`、cell/start/end、candidate_id、split。区间`status=ready`只说明输入可用，候选数值状态在`candidates`，`forward_dir`必须由调用方显式选择。验证器已按此语义更新；4个excluded原因和key保留。模型执行者仍在核对实际writer→loader读入和默认索引名，确认后开始主根相关源码编译、联合pytest与CLI/full-index后处理联测。
+
+### 主根最终相关验证收尾（2026-11-08）
+
+- 主根相关源码编译、两个interval SBATCH语法检查、4份JSON解析、5个CLI `--help`及所属路径`git diff --check`均通过；13个定向测试模块 **236 passed/10.27s**。
+- 临时全范围CLI联测保留324个expected keys、4个excluded，只显式选择40957作为cell2/400→500的一个forward。该区间通过开发判据；汇总为completed=1、passed=1、missing=323、excluded=4，`all_cells_intervals_complete=false`。
+- 临时index/报告已自动清理；40957原产物未修改。仍无正式区间数据集、模型训练/权重或全域数值验证。链接检查见245项本地链接中的23处预存历史断链，均指向已退役文件，本轮保留。
+
+
+## 正式P2D与模型训练：已授权及usage-limit中断历史（2026-11-08，额度已恢复）
+
+用户已批准正式P2D仿真和模型训练，并确认首批每个可用区间8个候选：320×8=2560次固定尝试，失败不补抽；完整目录仍为324，4个源缺失区间保留。容量开发阈值10%、Q–V30mV、既有7D prior与interval_model训练配方不变。初期采用已测4CPU/task、全局并发上限32；约19h仅为单D区间14min基线的粗略推算，M/H、单核速度、内存调度及排队尚未验证，不作保证。
+
+三个GPT-6-Luna/max执行者均遭服务端usage limit而停止。用户明确选择保留Luna/max、待额度恢复后继续，不切换模型；主会话仍仅负责中转与决策。此次执行授权与2560规模在后续继续时有效，不再重复请求批准。当前没有设置自动唤醒/自动重试；正式2560阵列及模型训练作业尚未提交。
+
+已核实/保留的进度：
+
+- data执行者完成只读审计：ready320的split为development227/validation46/test47，协议M108/D108/H104。旧cell1的40-candidate正式计划和8-candidate设计不是本次区间规模。新批次规划/注册prior抽样/array任务表尚待完成；正式prior采样可沿用已登记seed7，不混入mode控制冒充IID。
+- model执行者已在其worktree写入`summarize_simulated_endpoint_11d(posterior, observation_qv, num_samples=1000)`和`slurm/joule_mj1_7d_interval_train.sbatch`；尚未整合主目录，且本轮新改动未完成验证。复用原11D权重和closed_loop的1000-draw算术mean/总体std口径，输入为完整CC-CV的100×2编码。worker按20261011+task_id设seed；有限均值不新增物理域准入门。SBI失败独立记录feature失败，保留P2D产物、不重跑100圈。
+- GPU只读实测：c1 RTX3080Ti 12GiB，CC8.6，driver570.133.07；pp环境torch2.11.0+cu128、runtime12.8、CUDA可用，GPU极小tensor加法通过。沿用pp wheel自带runtime，不强行加载cuda/11.5。模块gnu9/9.3.0、Miniforge/3、cuda/11.5已查到；恢复时仍实时核对资源。
+- validation执行者已完成接口审计，query/selected-draw导出新CLI尚未落地。最小链为P2D候选→模拟终点SBI→collect→训练→真实query→固定实际posterior draw_index0→独立P2D验证候选→原324范围汇总。后验验证候选不collect回训练集；原dataset/index不受selection overlay覆盖。
+
+恢复后的执行顺序：先续接三个worktree并核对部分修改；完成/验证批次表、自动端点SBI和训练/闭环薄入口。实际检查Slurm MaxArraySize、SelectType/内存策略和全局并发，修正campaign.sbatch基于spooled BASH_SOURCE求根目录的问题，使用提交目录或明确项目根。正式大产物写/data/lab/simulation/BetaBattery前做创建/写探针/空间检查，失败回退results并告警；按单D参考本批约40GiB/82万文件，实际以观测为准。先跑正式plan内M/D/H各一个任务核验完整链，记录Elapsed/TotalCPU/MaxRSS，已终态ID不重跑；继续余项并按Slurm依赖衔接收集、训练和后验闭环。没有新审批字段、SHA、源码绑定或额外预算放行门。
+
+### 当前续接状态（2026-11-08）
+
+用户已恢复GPT-6-Luna/max执行；2560候选范围/失败不补抽的授权持续有效。B已完成c1 GPU兼容、小型真实endpoint-SBI/draw检查及训练wrapper；没有正式训练artifact。A正在形成2560 task plan/worker并先执行M/D/H初始任务，尚无完整dataset.npz/collect job ID。C在验证worktree完成真实query编码（320×433，4 unavailable/excluded）和 draw_index=0 candidate spec/selection overlay接口，14项定向测试通过；不做posterior采样或P2D。正式链的Slurm依赖由主会话在A/B路径齐备后对接，当前未提交全阵列或训练。
+
+## 2026-11-08 正式授权续接：真实query与posterior候选接口
+
+- 用户已批准正式训练/P2D和320个ready区间×8=2560固定候选、失败不补抽；324 expected/4 excluded与10%/30mV规则不变。quota等待为历史状态，GPT-6-Luna/max现已恢复。
+- validation worktree新增并已整合query/selection薄入口：从原`interval_index.json`、真实起终完整Q–V/容量及已存11D endpoint summaries构造433D inference-only query与row_order；将明确selected key的真实posterior `draw_index=0`导出为A `run-candidate`可读spec和selection overlay。posterior候选根隔离，不调用collect，不回写index/dataset。默认expected scope仍来自324-key源index，缺失/4 excluded不计pass。
+- worktree定向测试14 passed；真实catalog只读query smoke得到320×433查询特征、4 unavailable/excluded，在临时目录运行并自动清理，未执行模型posterior sampling、P2D、训练或Slurm提交。主根对应14项回归及真实query验证待本轮整合检查。
+- 当前依赖链由A完成2560 task plan/array任务（初始M/D/H任务正在准备）、B负责endpoint-SBI和GPU训练wrapper、C负责query/spec/summary；collect→train→query/infer→draw0 P2D→324汇总由主会话串接Slurm依赖，不新增重复scheduler。
+
+## 2026-11-08 正式区间训练/P2D接续与query闭环实现
+
+用户已恢复GPT-6-Luna/max，320×8=2560固定训练候选/失败不补抽与正式训练/P2D授权持续有效。A已生成正式task plan `results/7D/interval_campaign/formal_seed7_8_per_interval/candidate_plan.{json,npz}`：324 expected、320 ready/4 excluded；task split dev/val/test=1816/368/376，M/D/H=864/864/832，代表任务ID M0/D56/H88；剩余2557分为1001+1001+555数组chunk，chunk依赖afterany。plan当前submission列表为空，B将先提交3个协议代表任务；未产生candidate输出或dataset.npz。
+
+存储预检实际检测到`/data/lab/simulation/BetaBattery`解析到节点根文件系统，plan选择`results/`回退；results可用约20.7TB，预估全批原始candidate约47.1GB加5GB reserve（只为计划估算）。实际挂载/compute共享可见性以后续实测为准。训练依赖`collect`成功后`afterok`，GPU train wrapper由B负责；推荐提交时`--nodelist=c1`是本批实测兼容建议，不固化为通用默认。
+
+C的`joule_mj1_7d_interval_closed_loop.py`已增加`query`和`select-draws`：真实observed endpoint Q–V/capacity及起终11D summary→433D inference-only features/row_order；selected keys导出draw_index0的实际posterior candidate_spec、独立P2D candidate root和validation overlay。与A task row一致，候选ID=query_row、task_id=query_row、within-interval=0；不使用posterior mean/残差，不collect回训练集。验证CLI的`--selection` overlay不改原index，仍由原expected_keys (324)决定范围；未选ready保持missing，excluded保留原因。
+
+代码主根已整合；worktree新增closed-loop测试共14项通过、Python编译通过。实际只读catalog query smoke在TemporaryDirectory生成320×433输入与4条unavailable/excluded，不运行模型推理、训练或P2D，临时文件已清理。当前待A task runner接收posterior specs的正式数组对接，候选完成后collect→train→真实query/infer draw0→独立posterior P2D→全324汇总按Slurm依赖串接。当前没有正式job ID或训练artifact。
+
+## 2026-11-08 数据campaign正式plan与首批worker诊断
+
+campaign/dataset Python实现、关联测试与`interval_campaign`配置已同步主根。正式plan路径为`results/7D/interval_campaign/formal_seed7_8_per_interval/`，没有重建或重抽：324 expected、320 ready/4 excluded、2560任务、注册prior seed7、协议M/D/H=864/864/832、split dev/val/test=1816/368/376。代表task ID为M0、D56、H88；剩余2557按MaxArraySize分为1001/1001/555，afterany串接，单块并发上限32。`collect --plan candidate_plan.json`按task table显式读取各候选目录，避免遍历大型step目录；既有index可原子更新，既有`dataset.npz`才需要`--overwrite`。
+
+存储检查发现`/data/lab/simulation/BetaBattery`在登录节点解析到`/` root filesystem，计划预检后回退至共享`results/`；空间检查通过。主根相关测试19 passed（含既有interval验证兼容），py_compile、配置JSON、campaign CLI帮助及scoped diff-check通过；data worktree新增/关联测试17 passed。
+
+job 41006/M0和41007/D56已经终态FAILED，停在accepted起点RPT callback，`accepted_cycle_count=0`。原轨迹数组复核为完整CC/CV、各段Q严格递增，只有共享event点ΔQ=−4.440892098500626e−16 Ah（一ULP）；旧Q–V callback把该roundoff抛回P2D编排。已新增`concatenate_cc_cv_discharge_steps`，只对|ΔQ|≤1e−12 Ah的相邻共享点去重并记录boundary元数据；更大跳变/段内非单调仍返回诊断失败。pilot改为先持久化accepted NPZ，再隔离QV比较错误，端点SBI特征失败不会重跑100圈。对0/56已保存数组只读后处理Q–V比较可完成，两个task未重跑。job 41008/H88在最后查看时仍RUNNING并使用启动时旧代码；不热改。array job 41009–41011已按afterany链提交、等待三条首任务依赖；尚未收集dataset或训练。
+
+
+## 2026-11-09 相邻区间 posterior 诊断结论
+
+GPT-6-Luna/max 完成只读核查并记录在[区间 posterior 诊断索引](results/7D/interval_posterior/formal_seed7/README.md)。已确认 11D producer 按 cell/RPT 排序编号，而区间 builder 按 `records.csv` 原始 encoded 行序匹配 NPZ index，导致 320 个 ready 起点中 319 个使用了其他 cell/RPT 的 11D 坐标；唯一正确映射为 cell 1/RPT100→200。当前 38 个执行失败或判据未通过项中有 37 个受错源影响；该错误与具体 IDA 故障或误差超标之间的因果关系尚未由修正后运行验证，现有 316 项指标只代表本次错配输入下的历史输出，不能据此证明 SBI 初态本身有误。此次只更新记录，未改代码、summary、权重，也未提交新 P2D 或训练作业；后续应先修正普通 cell/RPT 身份映射，再评估是否需要重算。
+
+## 当前任务：修正版缺失 RPT full-discharge batch 与 Q–V 偏差诊断
+
+目标已完成：三项最终状态均为`FileNotFoundError`（所需0.1C full-discharge batch found 0），不是阈值失败；已沿RPT plan、solver named event、accepted-batch writer到reader筛选条件确认缺batch链，路径/命名/读取合同正常。IDA日志记录上游中断事件；未发现可确认更深物理根因的残差证据。24项终点Q–V误差已按同一100点归一化容量网格，对照同源11D重放、7D起点和7D终点分析；精简结论和数值表见[corrected posterior诊断索引](results/7D/interval_posterior/formal_seed7_corrected/README.md)。
+
+修正版320 ready起点均已按source_member与旧11D posterior mean对齐；summary为317 completed（293 pass、24 Q–V fail）、3 execution fail、4 excluded，4 excluded仍属于324 expected。11D残差中位36.95mV、7D起点RMSE中位36.99mV、区间变化残差RMS中位10.06mV；24项容量均通过10%。缺batch更深的IDA物理/残差根因没有现存证据确认，不能归因于SBI。期间仅读取既有代码、运行记录和数组；未运行仿真、训练、采样或新增P2D，未改源码、配置或科学产物。本轮未创建临时文件，无清理项。
+
+## 当前任务：7D闭环验证可视化
+
+已完成：新增唯一绘图CLI `scripts/joule_mj1_7d_interval_visualize.py`，从corrected run已有summary、candidate Q–V与同源11D重放生成3 PNG和3页PDF；根README/本run README已加入最小用法、split分母与图表索引。只读核对了四象限231/3/62/21及三个实际protocol示例；独立查看图像确认范围、单位、阈值、失败/excluded标示、来源标签与完整CC–CV示例正确。CLI `py_compile`/`--help`和默认路径出图由plot worker验证，PDF为3页。本轮无新P2D、训练或sampling；两代理无系统temp文件，worker已清理由py_compile生成的`.pyc`；原数据/summary/轨迹/日志/权重保留，未删除旧visualization以外的任何产物。
+
+## 当前任务：results 冗余候选盘点与保留决策
+
+阶段：只读盘点`results/7D`、`results/11D`及必要`results/legacy`的目录用途、体量、文件统计和代码/权重/软硬链接依赖；之后汇报“标准必留 / 确证重复或废弃临时副本 / 独一历史科学证据”分类及候选清理路径。清单经主会话协调前不删除或移动；不触碰模型权重、data/raw、slurm_logs、scratch或旧worktrees。后续依序为小批执行、标准入口验证与索引/文档收束。
+
+## 当前任务：11D/7D 标准链清理（2026-11-09）
+
+### 目标与范围
+
+按用户确认的“彻底”范围收束 11D/7D 标准链：删除旧 7D GP/MCMC 线的脚本、src 模块、测试、Slurm、合同与结果；删除 11D 旧探索结果；只保留 11D 四合同入口与 7D 区间链入口。保留 Stage B–F 骨架与历史证据索引。
+
+### 阶段
+
+1. **代码/配置收束 — 已完成。** 7D 标准入口为 `scripts/joule_mj1_7d_interval_{campaign,pilot,train,infer,closed_loop,validate,visualize}.py`；campaign 直接调用 `calibration.joule_mj1_7d_interval_runner.run_interval_candidate`，不再依赖 pilot 脚本。删除旧 7D GP/MCMC 模块 10 个、脚本 17 个、测试 11 个、Slurm 15 个及 5 个 `configs/internal` 合同。`compileall` 通过。
+2. **结果清理 — 已完成。** 按 `scratch/results_cleanup_20261109/deleted_paths.txt` 删除旧 7D 探索线与 11D 旧探索；保留 corrected 区间链、`interval_pilot`、`degradation_priors`、`source_audit` 及 11D 标准证据。`results/README.md` 与 `results/11D/README.md` 已更新。
+3. **验证与同步 — 进行中。** 定向区间链测试在隔离 worktree 运行；通过后提交并同步主工作区。
+
+### 完成标准
+
+- 标准链代码不引用已删除模块或 `configs/template/`；`git diff --check` 通过。
+- 结果索引只列保留目录；删除路径有清单与恢复方式（`git checkout <parent> -- <path>`，结果不可恢复）。
+- 不重跑 P2D、训练或 posterior；不修改科学参数与 prior。

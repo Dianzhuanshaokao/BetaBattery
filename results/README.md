@@ -2,12 +2,16 @@
 
 `results/` 保存仿真工步与科学运行结果；默认由 Git 忽略，只有显式选择的小型索引、报告和图表纳入版本管理。模型文件单独放在项目根 `model/`，不在此目录复制。
 
+## 2026-11-09 清理
+
+按用户确认的“彻底”范围删除旧 7D GP/MCMC 探索线与 11D 旧探索产物：`candidate_campaign`、`interval_identification`、`posterior_forward`、`forward_residual`、`training_source`、`frozen_dataset`、`training`、`identification`、`posterior_sample`、`identification_single_rpt`、`closed_loop`、`mscc_baseline`、`simulation_comparison`、`degradation_calibration`、`log_governor_smoke`、`interval_campaign/formal_seed7_8_per_interval`、`interval_posterior/formal_seed7`，以及 `results/11D` 的 `legacy_sbi_lg_mj1`、`dfn_pilot`、`training.progress`、`region_exploration`、`diagnostics`、`joint_audit`、`transport_bounds`、`physical_prior`、`latest_pilot_*.json`；模型侧删除 `model/7D/joule_mj1_7d_interval_model`、`model/7D/invalid_epoch1_40511`、`model/7D/40543_40614_splitA_t54`。删除清单在 `scratch/results_cleanup_20261109/deleted_paths.txt`。保留的 11D 标准证据为 `simulations/`、`training/`、`posterior_evaluation/`、`real_identification/`、`closed_loop/`、`closed_loop_reproduction/`、`splits/`、`source_semantics/`、`inputs/`、`parameter_trajectory_cell_1/`；保留的 7D 标准证据为 `interval_pilot/`、`interval_campaign/formal_seed7_8_per_interval_corrected/`、`interval_posterior/formal_seed7_corrected/`、`degradation_priors/`、`source_audit/`。
+
 ## 目录布局
 
 | 目录 | 用途 |
 | --- | --- |
-| `11D/` | 11D SBI_0.1C 主线：输入、DFN 仿真、训练、posterior 评估、闭环 |
-| `7D/` | 7D cell 1 链路：候选前向、冻结数据、训练、辨识、后验前向、对比图表 |
+| `11D/` | 11D SBI_0.1C 初态来源：输入、DFN 仿真、训练、posterior 评估、闭环 |
+| `7D/` | 7D 区间辨识与历史 cell-1 链路：候选前向、冻结数据、训练、辨识、后验前向、对比图表 |
 | `legacy/` | 退役的 VITO / 早期 SBI 证据，仅供历史追溯 |
 
 ### 11D
@@ -18,61 +22,31 @@
 | `simulations/` | 50,000 次尝试的候选观测与失败记录 |
 | `training/` | 200D→11D SNPE/NSF 训练报告、配置和 spec；权重在 `model/11D/SBI_0.1C/estimator.pt` |
 | `posterior_evaluation/` | 验证集逐维描述量；使用 `model/11D/SBI_0.1C/estimator.pt` |
-| `real_identification/`、`closed_loop/` | 真实曲线反演与 401 条闭环；输入来自 `data/LG_MJ1/observations/` |
-| `splits/`、`source_semantics/`、`physical_prior/`、`diagnostics/` | 切分、来源语义、先验与诊断记录 |
-| `legacy_sbi_lg_mj1/` | 旧 SBI 探索结果 |
+| `real_identification/`、`closed_loop/`、`closed_loop_reproduction/` | 真实曲线反演、401 条闭环及其独立复现；输入来自 `data/LG_MJ1/observations/` |
+| `splits/`、`source_semantics/`、`inputs/`、`parameter_trajectory_cell_1/` | 切分、来源语义、来源登记与 cell 1 参数轨迹 |
 
 ### 7D
 
 | 子目录 | 配对信息 |
 | --- | --- |
-| `candidate_campaign/` | 40519/40542/40543/40614 候选前向与失败清单；输入为 7D 先验 + RPT100 锚点 |
-| `training_source/`、`frozen_dataset/` | 从候选前向抽取的训练源与 split A 冻结数据（42 train / 8 validation） |
-| `training/40543_40614_splitA_t54/` | 训练日志、逐情景 provenance；权重在 `model/7D/40543_40614_splitA_t54/{low,base,high}.pt` |
-| `identification/40697/` | 486D→19D 摘要 + GP/MCMC 反演（全 RPT） |
-| `interval_identification/pilot_cell1/` | 相邻 RPT Q–V + 逐圈容量的 7D 区间反演 pilot |
-| `interval_identification/pilot_cell1_11d/` | 增加相邻 RPT 11D 后验均值特征后的同一 pilot；3 个 P2D draw 均未完成（40839） |
-| `interval_identification/pilot_cell1_support/` | 硬支撑域诊断；后验堆在边界，无效 |
-| `interval_identification/pilot_cell1_physnoise/` | 物理噪声尺度；67.8% 样本在支撑内，draw 400 通过 P2D |
-| `interval_identification/pilot_cell1_pulse/` | 加入 RPT 脉冲特征；支撑 61.4%，LAM/plating 范围仍宽 |
-| `interval_identification/pilot_cell1_hires_abs/` | 95D 特征的首版全局后验（11D 特征仍用 0.5 噪声）；LAM/k_cr 范围仍宽 |
-| `interval_identification/pilot_cell1_11dnoise/` | 95D + 11D 后验 std 噪声的全局后验；LAM_PE/LAM_NE 仍 5.01/4.64 decade，k_dead/k_cr 已 ≤1 |
-| `interval_identification/pilot_cell1_lamprior/` | 文献数量级 prior 情景（LAM/k_cr/k_dead 众数 ±0.5 decade）；7D 90% 范围 ≤0.736，P2D draw 420/421/422 全过 30 mV/1% |
-| `interval_identification/pilot_cell1_local55/` | 候选 55 锚点的局部 trust-region 后验；7D 90% 范围 ≤0.494 log10；锚点 + draw 410/411 通过 P2D，draw 412 在 M490 数值失败 |
-| `closed_loop/` | 7D 闭环状态：局部锚点后验与全 draw P2D 判据；全局 LAM 可辨识性仍未完成 |
-| `mscc_baseline/` | 完成的 7D 候选 55，作为 MSCC 的稳定 P2D 基线 |
-| `posterior_forward/40697/` | 后验 draw 的 P2D 前向 |
-| `simulation_comparison/` | 11D+7D 仿真与真实 cell 1 的对比图表 |
-| `posterior_sample/40645_base_t65/` | 40645 epoch-1 后验抽样；不可用于科学结论 |
-| `forward_residual/` | Cursor 40671 后验前向残差；描述性 |
-| `degradation_priors/` | Li2025 7D 来源审计、RPT/IDAKLU 诊断与可达域证据 |
-| `source_audit/` | 早期 Joule 来源审计 |
-| `log_governor_smoke/` | 日志限流 smoke |
-
-## 可视化
-
-| 域 | 图集 | 内容 |
-| --- | --- | --- |
-| 11D | [`11D/visualization/`](11D/visualization/README.md) | 七维 transport endpoint 敏感度、11 维 prior/posterior 范围、401 曲线闭环 P2D 残差 |
-| 7D | [`7D/visualization/`](7D/visualization/README.md) | 7D one-at-a-time P2D 敏感度、prior/posterior 范围、order-prior P2D 闭环 |
-
-图由 `scripts/joule_mj1_results_visualization.py` 从现有结果只读生成，不启动新的 DFN/P2D 作业。
+| [`interval_pilot/`](7D/interval_pilot/README.md) | 逐 cell / 相邻 RPT 100 圈 pilot：起点 SBI 初态 + M/D/H，终点完整 CC-CV Q–V/容量 |
+| `interval_campaign/formal_seed7_8_per_interval_corrected/` | 当前 320 ready 区间各 8 候选的训练源、`interval_index.json` 与 `dataset.npz`；权重在 `model/7D/joule_mj1_7d_interval_model_corrected/` |
+| `interval_posterior/formal_seed7_corrected/` | 观测 query、draw_index=0 的独立 P2D 验证、324 项汇总与三张闭环图 |
+| `degradation_priors/` | Li2025 7D 来源审计、参数响应、可达域与历史诊断证据 |
+| `source_audit/` | Joule 来源审计（`sbi_0p1c.py` 默认来源审计根） |
 
 ## 模型
 
 | 模型 | 路径 | 状态 |
 | --- | --- | --- |
 | 11D SNPE/NSF | `model/11D/SBI_0.1C/estimator.pt` | 可用；`Sbi0p1cPosterior.load` 默认加载 |
-| 7D NSF low/base/high | `model/7D/40543_40614_splitA_t54/{low,base,high}.pt` | 40645 epoch-1；**不可用于科学结论**（#25） |
-| 7D epoch-1 40511 | `model/7D/invalid_epoch1_40511/{low,base,high}.pt` | **不可用于科学结论**（#25） |
+| 7D 共享区间模型（corrected） | `model/7D/joule_mj1_7d_interval_model_corrected/estimator_state.pt` | 2540 行、best epoch 8；无 7D 参数真值 |
 
 ## 已知边界
 
-1. **40645/40671 是 epoch-1 工件**：best validation 在第 1 轮，不能用于 SBC/P2D 或科学结论；见 [#25](https://github.com/Dianzhuanshaokao/BetaBattery/issues/25)。
-2. **40697 后验只有 SEI 两维被数据明显收窄**；dead-Li/plating/LAM 两维基本先验主导。`parameter_truth_available=false`。
-3. **串联电阻**：绝对脉冲电阻的 12.85 mΩ 偏移登记在 `configs/internal/joule_mj1_7d_series_resistance.json`，只用于绝对 R 比较；精确抵消于 target−reference 差分。
-4. **40698 只有 2 个完成 draw**；后验均值 draw 数值失败。19 维“观测在三点范围外”不是 coverage 失败。
-5. **95D 相邻 RPT 全局后验在注册 prior 下仍不能识别 LAM/k_cr**：`pilot_cell1_11dnoise` 的 90% 范围 LAM_PE/LAM_NE 为 5.01/4.64 decade。`pilot_cell1_lamprior` 是 LAM/k_cr/k_dead 采用文献众数 ±0.5 decade 的**新 prior 情景**，范围 ≤0.736 且 draw 420/421/422 全过 30 mV/1%；它是 prior-limited，不是注册 prior 下的数据辨识。`pilot_cell1_local55` 是候选 55 锚点的局部 trust-region 结果，`global_identification=false`。P2D 判据在已完成 draw 上通过；draw 412 在 M490 报 `IDA_ERR_FAIL`。
+1. **7D 无参数真值**：`interval_posterior/formal_seed7_corrected` 的 293/320 通过只是开发判据，不证明 7D 参数正确或可辨识。
+2. **全范围尚未逐项通过**：4 excluded、3 执行失败、24 项终点 Q–V 超 30 mV 仍保留；4 excluded 计入 324 预期范围。
+3. **11D 描述性证据**：真实曲线没有 11D 参数真值，posterior、真实反演与闭环重合度不构成模型适用性或可辨识性验收。
 
 ## 迁移记录
 

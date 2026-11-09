@@ -2,6 +2,8 @@
 
 本目录保存0.1C MJ1 Q–V SBI结果。2026-09-28用户已将Joule data/LG_MJ1提升为主开发对象，VITO退为后线；原1C模型/VITO BOL保持原样。科学合同以根AGENTS/README为准，本目录保留历史运行证据。
 
+> 2026-11-09 清理：按用户确认的彻底范围删除 `legacy_sbi_lg_mj1/`、`dfn_pilot/`、`training.progress/`、`region_exploration/`、`diagnostics/`、`joint_audit/`、`transport_bounds/`、`physical_prior/`、`latest_pilot_*.json`。保留 `simulations/`、`training/`、`posterior_evaluation/`、`real_identification/`、`closed_loop/`、`closed_loop_reproduction/`、`splits/`、`source_semantics/`、`inputs/`、`parameter_trajectory_cell_1/` 作为标准证据。下文历史段落仍描述已删除的运行，其路径不再解析。
+
 - 数据角色：`Joule-adapted`，不是 Joule 外部盲验证。
 - 目标：名义 100–500 圈 RPT 的当前有效 11D 参数，不称为 BOL；7D 退化参数不变。
 - 已确认观测：完整 CC-CV，100 点双通道 `[Q_Ah/3.5,(V-2.5)/1.7]`、float32，源容量均匀取点并线性插值，不裁剪、不伪造时间、不加实验噪声。
