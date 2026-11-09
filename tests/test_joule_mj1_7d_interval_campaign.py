@@ -178,8 +178,10 @@ def test_array_submission_chunks_with_offsets_and_afterany_dependency(tmp_path, 
     monkeypatch.setattr(campaign, "_slurm_array_task_limit", lambda: 2)
     submitted = []
 
-    def fake_sbatch(*, export, array_expression=None, dependency=None, script_path=None):
-        submitted.append({"array": array_expression, "dependency": dependency})
+    def fake_sbatch(*, export, array_expression=None, dependency=None,
+                    dependency_type="afterok", script_path=None):
+        submitted.append({"array": array_expression, "dependency": dependency,
+                          "dependency_type": dependency_type})
         return str(100 + len(submitted))
 
     monkeypatch.setattr(campaign, "_submit_sbatch", fake_sbatch)
