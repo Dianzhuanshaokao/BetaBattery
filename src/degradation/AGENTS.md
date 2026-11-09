@@ -1,6 +1,15 @@
 # 退化与 P2D 模块规范（src/degradation/）
 
+## 当前主线：相邻 RPT 区间 7D（2026-11-08）
+
+按根 AGENTS 的逐 cell/相邻 RPT 区间路线开发：11D SBI 为无真值初态/特征，M/D/H 为当前协议，每个候选独立跑 100 圈，终点比较完整 CC-CV Q–V 与容量。全部 cell/区间完成且通过后才完成总任务。禁止强绑定、SHA、门禁和过度防御性开发/验证；下文历史流程不再作为当前要求。
+
+通用执行入口为 `joule_mj1_rpt.run_nominal_rpt`、`joule_mj1_trajectory.run_nominal_trajectory(start_rpt_cycle=...)`、`calibration.joule_mj1_7d_simulator.simulate_interval_candidate` 和 `calibration.joule_mj1_7d_interval_runner.run_interval_candidate`。正式区间 campaign 从 `scripts/joule_mj1_7d_interval_campaign.py run-candidate/run-task` 调用 source runner；`scripts/joule_mj1_7d_interval_pilot.py` 是同一 runner 的独立 CLI wrapper。旧 cell-1 名称为兼容入口，特殊 RPT200 检查点接口仍限历史 cell-1 路线。现有固定机理隐态/储液池属于显式迁移假设；通用条件模型尚未训练，当前不把 cell-1 GP 结果推广到全部电芯。
+
+
 > 2026-11-07 起：active 仿真/训练路径不再使用 SHA 绑定、审批字段或预算放行门；只保留物理有效性、有限性、库存和协议事件检查。仿真结果在 `results/7D/`，模型权重在 `model/7D/`。下文涉及“批准/授权/SHA 绑定”的历史描述按此更新理解。
+
+> 2026-11-09 标准链收束：本文提到的旧 7D 审计/干涸/比较 CLI（`scripts/joule_mj1_7d_{identify,lithium_audit,dryout_audit,continue,simulate,posterior_*,campaign,calibration_flow,evidence,acceptance,observation_manifest,select_posterior_draws,train,simulation_comparison,interval_identify,interval_11d_cache}.py`）已随旧线删除；对应库函数、历史结果与本文记录保留。标准区间链见 `calibration.joule_mj1_7d_interval_runner` 与 `scripts/joule_mj1_7d_interval_{campaign,pilot,train,infer,closed_loop,validate,visualize}.py`。
 
 ## 2026-11-06 退役（native/IDAKLU 诊断链）
 
@@ -61,13 +70,13 @@ Casadi safe、`rtol=atol=1e-3`、`x_n=x_p=r_n=r_p=20`、`x_s=10` 是当前 0.1C 
 
 共享checkpoint读取器允许显式选择RPT的batch_index，但单批末态只具有技术续接资格，不能单独证明整场RPT完成；当前整场完成后的M交接由同一进程的完整编排完成。历史单mode→M技术链的源码/证据保留，不重标为新协议。`joule_mj1_dryout.py`为外部Li/EC/液量账的保守变体，未直接改写固定电极宽度。上述模块仍属实验性；组件检查、参数键齐全、初态已注入或单循环求解成功，均不能替代完整机理等价、7D识别和101–500圈闭环。
 
-`joule_mj1_dryout_observables.py` 只从已完成的一段DFN Solution提取孔隙率、Li库存、总锂/副反应损失及SEI/裂纹面、正负极LAM损失，并报告库存与机理账残差；残差暂不设为科学通过门。`scripts/joule_mj1_7d_lithium_audit.py`能从已有SHA核验Solution的状态向量补读LAM并审计旧结果。PyBaMM当前模型没有动态EC物质量，不能从其轨迹伪造溶剂账。多循环拼接Solution须先选出一个完整cycle再交给该入口，避免把RPT与M的增量混算。
+`joule_mj1_dryout_observables.py` 只从已完成的一段DFN Solution提取孔隙率、Li库存、总锂/副反应损失及SEI/裂纹面、正负极LAM损失，并报告库存与机理账残差；残差暂不设为科学通过门。旧 `scripts/joule_mj1_7d_lithium_audit.py`（已删除）能从已有SHA核验Solution的状态向量补读LAM并审计旧结果。PyBaMM当前模型没有动态EC物质量，不能从其轨迹伪造溶剂账。多循环拼接Solution须先选出一个完整cycle再交给该入口，避免把RPT与M的增量混算。
 
 `joule_mj1_plating_projection.py` 是**仅用于数值续接诊断**的显式近零投影：要求原保存轨迹的全时空镀锂越零和最后状态转移锂量都低于调用方上限；将末态负镀锂节点投到零时，从同一负极网格节点的“孔隙率×电解液浓度”状态等量扣锂并核验局部锂账。原始轨迹/状态文件保持不变，另存投影副本和转移残差。38621/38622历史作业使用的是修改前仅记录加锂量、不扣电解液的非守恒版本，其源码SHA在各自manifest中；不得用新代码改称历史运行守恒。任一投影分支都不能冒充未修正五机理P2D的物理验收，或掩盖本周期历史轨迹的越零。
 
 `scripts/joule_mj1_7d_continue.py` 对可信SHA绑定的保存状态，从离散向量、变量切片和scale/reference重建有名物理初值，绕开跨进程反序列化后PyBaMM延迟变量查找失败。38622证明该交接可完成M102六事件，但M102新出现局部负镀锂状态，仍按物理门拒绝传播。
 
-在数值scale`0.00001 mol/m³`的显式候选中，RPT100与M101–M105已在CPUcompute逐圈完成命名事件并通过保存轨迹的局部状态门；这不等于连续时间非负证明或7D识别。`--compact-checkpoint`只保存已完成循环的PyBaMM最后状态，不删本次每步事件/轨迹；38627/38628分别验证了提取与跨作业重载，检查点稳定在约7.3MiB。外部干涸账由`scripts/joule_mj1_7d_dryout_audit.py`读SHA绑定的旧结果做独立审计，尚未反馈到DFN。
+在数值scale`0.00001 mol/m³`的显式候选中，RPT100与M101–M105已在CPUcompute逐圈完成命名事件并通过保存轨迹的局部状态门；这不等于连续时间非负证明或7D识别。`--compact-checkpoint`只保存已完成循环的PyBaMM最后状态，不删本次每步事件/轨迹；38627/38628分别验证了提取与跨作业重载，检查点稳定在约7.3MiB。外部干涸账由旧 `scripts/joule_mj1_7d_dryout_audit.py`（已删除）读SHA绑定的旧结果做独立审计，尚未反馈到DFN。
 
 `scripts/template/joule_mj1_7d_rollout.py`在单个RPT区间内逐圈执行名义M协议，每圈保存事件、来源容量描述、局部状态门和独立精简检查点；任一失败停止，不跳过圈或跨越未执行的RPT边界。38629完成M106–M110，38630从其末态跨作业完成M111；仍属于同一单候选技术链，没有参数扰动、外部干涸反馈或真实脉冲R回验。
 

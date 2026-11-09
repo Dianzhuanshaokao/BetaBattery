@@ -1,310 +1,61 @@
 {
   "purpose": "joule_mj1_7d_conditional_training",
-  "development_stage": "dataset_and_trainer_interfaces",
-  "prior_config": "configs/mj1_li2025_7d_informative_prior.json",
-  "observation_contract": "configs/joule_mj1_7d_observation.json",
-  "conditioning": {
-    "cell_id": 1,
-    "protocol_code": "DMMMM",
-    "rpt_cycle": 100,
-    "draw_index": 942,
-    "eleven_d_uncertainty_propagated": false,
-    "hidden_state_uncertainty_propagated": false,
-    "initial_inventory_policy": "reassemble_for_each_phi_from_fixed_physical_coordinates"
-  },
-  "representation": "difference_488",
-  "dimension": 488,
-  "working_error": {
-    "distribution": "gaussian",
-    "interpretation": "direct_conditional_working_model_discrepancy_given_D0_not_calibrated_sensor_noise",
-    "mean": 0.0,
-    "cross_block_independence_assumed": true,
-    "covariance_construction": "block_diag(D_i @ K_i @ D_i.T)",
-    "kernel": "amplitude_squared_times_exponential_l1_distance",
-    "scenarios": {
-      "low": {
-        "amplitude_multiplier": 0.5
-      },
-      "base": {
-        "amplitude_multiplier": 1.0
-      },
-      "high": {
-        "amplitude_multiplier": 2.0
-      }
+  "interval_model": {
+    "purpose": "joule_mj1_7d_shared_interval_model",
+    "status": "experimental",
+    "prior_contract": "configs/joule_mj1_7d_prior.json",
+    "parameter_coordinates": "log10",
+    "conditioning_contract": {
+      "feature_names_source": "manifest.feature_names",
+      "input_dimension": "dynamic_from_manifest",
+      "group_key": "cell_id",
+      "training_split": "development",
+      "validation_split": "validation",
+      "test_split": "test",
+      "interval_cycles": 100
     },
-    "blocks": [
-      {
-        "name": "m_capacity",
-        "dimension": 399,
-        "unit": "Ah",
-        "base_amplitude": 0.01,
-        "cycle_length": 20.0,
-        "source_cycle_range_inclusive": [
-          101,
-          500
-        ],
-        "reference_cycle": 101,
-        "target_cycle_range_inclusive": [
-          102,
-          500
-        ]
-      },
-      {
-        "name": "rpt_capacity",
-        "dimension": 4,
-        "unit": "Ah",
-        "base_amplitude": 0.01,
-        "cycle_length": 100.0,
-        "source_cycles": [
-          100,
-          200,
-          300,
-          400,
-          500
-        ],
-        "reference_cycle": 100,
-        "target_cycles": [
-          200,
-          300,
-          400,
-          500
-        ]
-      },
-      {
-        "name": "pulse_r_0p5c",
-        "dimension": 51,
-        "unit": "ohm",
-        "base_amplitude": 0.001,
-        "cycle_length": 100.0,
-        "soc_length_percentage_points": 10.0,
-        "preparation_charge_c_rate": 0.5,
-        "source_cycles": [
-          100,
-          200,
-          300,
-          400
-        ],
-        "reference_cycle": 100,
-        "target_cycles": [
-          200,
-          300,
-          400
-        ],
-        "nominal_soc_range_percentage_points": [
-          40.0,
-          80.0
-        ],
-        "nominal_soc_step_percentage_points": 2.5
-      },
-      {
-        "name": "pulse_r_0p1c",
-        "dimension": 34,
-        "unit": "ohm",
-        "base_amplitude": 0.001,
-        "cycle_length": 100.0,
-        "soc_length_percentage_points": 10.0,
-        "preparation_charge_c_rate": 0.1,
-        "source_cycles": [
-          200,
-          300,
-          400
-        ],
-        "reference_cycle": 200,
-        "target_cycles": [
-          300,
-          400
-        ],
-        "nominal_soc_range_percentage_points": [
-          40.0,
-          80.0
-        ],
-        "nominal_soc_step_percentage_points": 2.5
-      }
-    ],
-    "jitter": 0.0,
-    "fit_scales_from_real_residuals": false,
-    "select_best_scenario_by_real_residual": false,
-    "report_all_scenarios": true,
-    "rpt100_capacity_is_independent_target": false,
-    "reference_error_caveat": "D K D.T defines a chosen conditional model-discrepancy law. It is not inferred sensor covariance and is not a derivation from the joint measurement errors of D0,Q100 and future measurements."
-  },
-  "measurement_error_calibrated": false,
-  "source_matched": false,
-  "parameter_truth_available": false,
-  "verdict_emitted": false,
-  "network_recipe": {
-    "implemented": true,
-    "method": "SNPE_C",
-    "model": "nsf",
-    "parameter_count": 7,
-    "z_score_theta": "independent",
-    "z_score_x": "none",
-    "hidden_features": 128,
-    "num_transforms": 5,
-    "num_bins": 10,
-    "embedding": {
-      "kind": "fc",
-      "input_dim": 488,
-      "output_dim": 64,
-      "num_layers": 2,
-      "num_hiddens": 128
+    "network_recipe": {
+      "method": "SNPE_C",
+      "model": "nsf",
+      "parameter_count": 7,
+      "z_score_theta": "independent",
+      "z_score_x": "none",
+      "hidden_features": 128,
+      "num_transforms": 5,
+      "num_bins": 10,
+      "embedding_input_dim": "manifest.feature_names",
+      "embedding_output_dim": 64,
+      "embedding_num_layers": 2,
+      "embedding_num_hiddens": 128,
+      "x_preprocessing": "development_mean_std"
     },
-    "preprocessing": {
-      "kind": "base_cholesky_whitening",
-      "factor_scenario": "base",
-      "factor_dtype": "float64",
-      "network_input_dtype": "float32",
-      "shared_across_scenarios": true,
-      "fit_to_real_residuals": false
+    "trainer_method": {
+      "method": "NPE_C_round0_conditional_nll",
+      "optimizer": "Adam",
+      "loss": "-log q(theta_log10 | x_interval)",
+      "validation_policy": "external_cell_groups_select_best_weights",
+      "parameter_truth_available": false
     },
-    "scenario_policy": "separate_inference_objects_for_low_base_high; no pooling or selecting by real residuals",
-    "scope": "Builder, fixed coordinate transform and inference wrapper, fake-component checks and small CPU construction/forward checks only. No optimizer update, training, DFN, IC, integration or real posterior sampling.",
-    "training_hyperparameters_approved": true
-  },
-  "new_dfn_or_ic_or_integration_authorized": false,
-  "posterior_execution_authorized": false,
-  "data_split_policy": "candidate_level_before_any_noise_augmentation; actual fraction/seed pending recipe approval",
-  "failed_candidate_policy": "retain_original_terminal_records_and_success_selection_effect; do_not_silently_refill_or_filter_by_real_residual",
-  "mode_control_is_iid_prior_sample": false,
-  "r_observation_operator": {
-    "kind": "nominal_2c_10s_model_resistance_as_working_observation_proxy",
-    "difference_dimension": 85,
-    "source_matched": false,
-    "source_sample_time_verified": false,
-    "actual_soc_alignment_verified": false,
-    "source_contract": "configs/joule_mj1_7d_observation.json",
-    "scope": "Inference interface development only; retain registered axes/masks and actual SOC responses; no claim of measured operator matching."
-  },
-  "trainer_method": {
-    "method": "NPE_C_round0_conditional_nll",
-    "optimizer": "Adam",
-    "epoch_policy": "fixed_last_epoch",
-    "validation_policy": "external_candidate_groups",
-    "scope": "Candidate-level freezing before synthetic noise augmentation, gated fixed-epoch trainer and weights/preprocessing save/load. Code, fake components and CPU construction/forward checks only; no optimizer updates, DFN/IC/integration, training or real posterior execution.",
-    "implemented": true
-  },
-  "dataset_policy": {
-    "candidate_ids": [
-      8,
-      9,
-      10,
-      11,
-      12,
-      13,
-      15,
-      16,
-      18,
-      20,
-      22,
-      24,
-      25,
-      26,
-      28,
-      31,
-      32,
-      33,
-      34,
-      35,
-      36,
-      37,
-      38,
-      39,
-      41,
-      42,
-      45,
-      46,
-      48,
-      49,
-      51,
-      52,
-      53,
-      54,
-      55,
-      56,
-      57,
-      58,
-      60,
-      61,
-      62,
-      63,
-      64,
-      65,
-      66,
-      67,
-      68,
-      69,
-      70,
-      71
-    ],
-    "train_candidate_ids": [
-      8,
-      9,
-      10,
-      11,
-      12,
-      13,
-      15,
-      16,
-      20,
-      24,
-      26,
-      28,
-      32,
-      33,
-      34,
-      35,
-      36,
-      37,
-      38,
-      39,
-      41,
-      42,
-      45,
-      46,
-      48,
-      49,
-      52,
-      53,
-      56,
-      57,
-      58,
-      60,
-      61,
-      62,
-      63,
-      64,
-      66,
-      67,
-      68,
-      69,
-      70,
-      71
-    ],
-    "validation_candidate_ids": [
-      18,
-      22,
-      25,
-      31,
-      51,
-      54,
-      55,
-      65
-    ],
-    "generator_fingerprint": "cell1_rpt100_draw942_fresh_phi_no_native_continuation",
-    "admission_policy": "Only explicitly planned IID prior draws from campaigns 40543 (seed 1104) and 40614 (seed 1105) whose terminal and summary records are completed with full cell-1 trajectory, verified fixed draw-942 parameter-value initial conditions (state_kind=parameter_values_initial_conditions, complete_7d_initial_conditions=true), finite initial inventory/pore audit and initial alignment residuals within the registered 2e-9 mol and 1e-11 m3 tolerances. Require complete finite 488D float64 predicted_difference and true source/prediction/paired masks. Failed terminal IDs remain as provenance only; no DFN, rerun, refill or training."
-  },
-  "training_hyperparameters": {
-    "use_capacity_schedule": true,
-    "restore_best_validation_epoch": true,
-    "early_stop_patience": 20,
-    "weight_decay": 0.0001,
-    "device": "cuda",
-    "epochs": 200,
-    "batch_size": 32,
-    "learning_rate": 0.001,
-    "clip_max_norm": 5.0,
-    "augmentation_count": 20,
-    "augmentation_seed": 20261106,
-    "seed": 1106
+    "training_hyperparameters": {
+      "epochs": 200,
+      "batch_size": 32,
+      "learning_rate": 0.001,
+      "weight_decay": 0.0001,
+      "clip_max_norm": 5.0,
+      "restore_best_validation_epoch": true,
+      "early_stop_patience": 20,
+      "seed": 1106,
+      "device": "cuda"
+    },
+    "x_noise_augmentation": false,
+    "working_error": null,
+    "artifact_output": "model/7D/",
+    "inference_output": "posterior_draws_in_log10_coordinates",
+    "posterior_mean_role": "diagnostic_summary_only",
+    "no_claims": [
+      "real_cells_have_7d_parameter_truth",
+      "posterior_mean_is_parameter_truth",
+      "curve_fit_is_model_or_identifiability_acceptance"
+    ]
   }
 }

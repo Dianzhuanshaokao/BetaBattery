@@ -1,9 +1,31 @@
 {
   "purpose": "joule_mj1_7d_closed_loop",
-  "campaign": "configs/internal/joule_mj1_7d_candidate_campaign.json",
-  "flow": "configs/internal/joule_mj1_7d_calibration_flow.json",
-  "posterior_forward": "scripts/joule_mj1_7d_posterior_forward.py",
-  "posterior_compare": "scripts/joule_mj1_7d_posterior_compare.py",
-  "note": "Top-level closed-loop contract; campaign and flow blocks are internal and keep their original bytes.",
-  "scientific_acceptance": false
+  "interval_validation": {
+    "purpose": "development_validation_of_every_expected_cell_adjacent_rpt_interval",
+    "qv_points": 100,
+    "criteria_apply_to": "ending_rpt_only",
+    "thresholds": {
+      "qv_rmse_v_max": 0.03,
+      "capacity_relative_error_max": 0.1
+    },
+    "report_start_endpoint_deviation": true,
+    "report_interval_capacity_change_error": true,
+    "completion_rule": "every_explicit_expected_interval_is_present_completed_and_individually_passes",
+    "full_scope": {
+      "cell_id_min": 1,
+      "cell_id_max": 81,
+      "cell_count": 81,
+      "rpt_cycles": [
+        100,
+        200,
+        300,
+        400,
+        500
+      ],
+      "adjacent_interval_count_per_cell": 4,
+      "expected_key_count": 324
+    },
+    "parameter_truth_available": false,
+    "scientific_acceptance": false
+  }
 }

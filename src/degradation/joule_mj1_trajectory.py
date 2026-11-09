@@ -1,4 +1,4 @@
-"""Same-process orchestration of cell 1's nominal RPT/M trajectory.
+"""Same-process orchestration of a cell's nominal RPT/ageing trajectory.
 
 This module only sequences the registered single-RPT and single-M accepted
 forward calls. It does not build/select a candidate, infer hidden states, grant
@@ -39,7 +39,7 @@ from degradation.joule_mj1_wetted_domain_forward import (
 )
 from degradation.joule_mj1_wetted_domain_boundary import AccessibleDomainBoundary
 from degradation.joule_mj1_protocol import (
-    cell_1_stage_list,
+    cell_stage_list,
     cycle_step_list,
     nominal_rpt_batch_plan,
 )
@@ -99,13 +99,16 @@ def _last_state(solution: Any) -> Any:
 def _rpt_is_complete(
     result: Mapping[str, Any], rpt_cycle: int, reference_id: str,
     *, material_volume_porosity_candidate: bool = False,
+    cell_id: int = 1, history_code: str = PROTOCOL_CODE,
+    anchor_at_0p1c_discharge: bool | None = None,
 ) -> bool:
-    batches, steps = (20, 74) if rpt_cycle == 100 else (38, 144)
+    anchor = rpt_cycle == 100 if anchor_at_0p1c_discharge is None else anchor_at_0p1c_discharge
+    batches, steps = (20, 74) if anchor else (38, 144)
     provenance = result.get("continuation_state_provenance")
     expected_next = rpt_cycle + 1 if rpt_cycle < 500 else None
     return bool(
         result.get("status") == "completed"
-        and result.get("cell_id") == 1
+        and result.get("cell_id") == cell_id
         and result.get("rpt_cycle") == rpt_cycle
         and result.get("reference_id") == reference_id
         and result.get("full_rpt_protocol_complete") is True
@@ -115,7 +118,7 @@ def _rpt_is_complete(
         and result.get("final_boundary") is not None
         and result.get("final_handoff") is not None
         and isinstance(provenance, Mapping)
-        and provenance.get("cell_id") == 1
+        and provenance.get("cell_id") == cell_id
         and provenance.get("completed_cycle") == rpt_cycle
         and provenance.get("rpt_cycle") == rpt_cycle
         and provenance.get("reference_id") == reference_id
@@ -128,11 +131,11 @@ def _rpt_is_complete(
         and provenance.get("completed_step_count") == steps
         and "next_m_cycle" in provenance
         and provenance.get("next_m_cycle") == expected_next
-        and provenance.get("conditioned_prefix_not_simulated") is (rpt_cycle == 100)
+        and provenance.get("conditioned_prefix_not_simulated") is anchor
         and provenance.get("scope") == (
-            "conditioned_rpt100_tail" if rpt_cycle == 100 else "full_nominal_rpt"
+            f"conditioned_rpt{rpt_cycle}_tail" if anchor else "full_nominal_rpt"
         )
-        and provenance.get("protocol_code") == PROTOCOL_CODE
+        and provenance.get("protocol_code") == history_code
         and provenance.get("state_kind") == PYBAMM_SOLUTION_STATE_KIND
         and provenance.get("source_matched") is False
         and isinstance(provenance.get("source"), str)
@@ -163,6 +166,7 @@ def _material_candidate_identity_matches(
 def _m_cycle_is_accepted(
     result: Mapping[str, Any], cycle_number: int, amount_tolerance_mol: float,
     material_volume_porosity_candidate: bool = False,
+    *, cell_id: int = 1, protocol_code: str = "M",
 ) -> bool:
     forward = result.get("forward")
     if not isinstance(forward, Mapping):
@@ -179,7 +183,7 @@ def _m_cycle_is_accepted(
         provenance, material_volume_porosity_candidate, allow_missing=True,
     ):
         return False
-    expected_phases = [step["phase"] for step in cycle_step_list("M")]
+    expected_phases = [step["phase"] for step in cycle_step_list(protocol_code)]
     step_results = forward.get("step_results")
     return bool(
         result.get("status") == "completed"
@@ -187,10 +191,10 @@ def _m_cycle_is_accepted(
         and isinstance(boundary_update, Mapping)
         and boundary_update.get("accepted") is True
         and forward.get("status") == "completed"
-        and forward.get("cell_id") == 1
+        and forward.get("cell_id") == cell_id
         and forward.get("cycle_number") == cycle_number
         and forward.get("phase") == "ageing_cycle"
-        and forward.get("protocol_code") == "M"
+        and forward.get("protocol_code") == protocol_code
         and forward.get("completed_event_count") == len(expected_phases)
         and forward.get("all_named_events_completed") is True
         and isinstance(step_results, list)
@@ -199,10 +203,10 @@ def _m_cycle_is_accepted(
         and all(step.get("event_completed") is True for step in step_results if isinstance(step, Mapping))
         and forward.get("continuation_solution") is not None
         and isinstance(provenance, Mapping)
-        and provenance.get("cell_id") == 1
+        and provenance.get("cell_id") == cell_id
         and provenance.get("completed_cycle") == cycle_number
         and provenance.get("completed_event") == M_CYCLE_COMPLETE_EVENT
-        and provenance.get("protocol_code") == "M"
+        and provenance.get("protocol_code") == protocol_code
         and provenance.get("state_kind") == PYBAMM_SOLUTION_STATE_KIND
         and isinstance(provenance.get("source"), str)
         and bool(provenance["source"].strip())
@@ -311,10 +315,12 @@ def _bounded_m_cycle_is_accepted(
     volume_tolerance_m3: float,
     component_atol_a_m2: float,
     material_volume_porosity_candidate: bool = False,
+    *, cell_id: int = 1, protocol_code: str = "M",
 ) -> bool:
     if not _m_cycle_is_accepted(
         result, cycle_number, amount_tolerance_mol,
         material_volume_porosity_candidate=material_volume_porosity_candidate,
+        cell_id=cell_id, protocol_code=protocol_code,
     ):
         return False
     if not _volume_boundary_audit_is_accepted(
@@ -323,7 +329,7 @@ def _bounded_m_cycle_is_accepted(
         return False
     audit = result.get("negative_jtot_atol_audit")
     return _component_atol_audit_matches_steps(
-        audit, cycle_step_list("M"), component_atol_a_m2,
+        audit, cycle_step_list(protocol_code), component_atol_a_m2,
     )
 
 
@@ -331,6 +337,7 @@ def _rpt_is_complete_with_component_atol(
     result: Mapping[str, Any], rpt_cycle: int, reference: Mapping[str, Any],
     material_volume_porosity_candidate: bool = False,
     component_atol_a_m2: float = _NEGATIVE_JTOT_ATOL_A_M2,
+    *, anchor_at_0p1c_discharge: bool | None = None,
 ) -> bool:
     reference_id = reference.get("reference_id")
     if not isinstance(reference_id, str) or not reference_id:
@@ -338,10 +345,13 @@ def _rpt_is_complete_with_component_atol(
     if not _rpt_is_complete(
         result, rpt_cycle, reference_id,
         material_volume_porosity_candidate=material_volume_porosity_candidate,
+        cell_id=reference["cell_id"], history_code=reference["protocol_code"],
+        anchor_at_0p1c_discharge=anchor_at_0p1c_discharge,
     ):
         return False
     plan = nominal_rpt_batch_plan(
-        rpt_cycle, reference, anchor_at_0p1c_discharge=rpt_cycle == 100,
+        rpt_cycle, reference, anchor_at_0p1c_discharge=(rpt_cycle == 100 if anchor_at_0p1c_discharge is None
+                                   else anchor_at_0p1c_discharge),
     )
     expected_batches = plan.get("batches")
     attempts = result.get("batches")
@@ -409,7 +419,7 @@ def _clear_bounded_continuation(result: dict[str, Any]) -> None:
         result.pop(key, None)
 
 
-def run_cell_1_nominal_trajectory(
+def run_nominal_trajectory(
     *,
     reference: Mapping[str, Any],
     starting_state_provenance: Mapping[str, Any] | None = None,
@@ -426,6 +436,7 @@ def run_cell_1_nominal_trajectory(
     method_contract: Mapping[str, Any] | None = None,
     observed: Mapping[str, Any] | None = None,
     end_cycle: int = 500,
+    start_rpt_cycle: int = 100,
     completed_rpt200_checkpoint: Any | None = None,
     positive_current_candidate: bool = False,
     material_volume_porosity_candidate: bool = False,
@@ -433,18 +444,12 @@ def run_cell_1_nominal_trajectory(
     on_accepted_step: Callable[[Mapping[str, Any], Any], None] | None = None,
     publish_progress: Callable[[Mapping[str, Any]], None] | None = None,
 ) -> dict[str, Any]:
-    """Run the RPT100 tail or the explicit post-RPT200 cell-1 segment.
+    """Run M/D/H blocks from this cell's SBI state at ``start_rpt_cycle``.
 
-    M cycles and RPTs use the existing physical entry points. Cell-1 stage
-    metadata determines where each full RPT follows its M block. The caller
-    supplies one fixed 11D/7D candidate, hidden-state anchor, solver, mesh and
-    balance tolerances. A supplied RPT200 checkpoint is expected to have
-    passed a separate JSON-only source gate and starts only cycles 201–500.
-
-    A failed RPT/M cycle stops the schedule. Its result contains accepted and
-    rejected evidence only; a native continuation state is returned only when
-    the requested endpoint completed successfully. Callbacks may persist an
-    accepted native state, but they do not authorize a numerical run.
+    The cell and five-stage history come from ``reference``. Each RPT follows
+    its completed cycling block; failures retain evidence without returning a
+    continuation state. The optional RPT200 checkpoint remains a legacy cell-1
+    entry. All other starts use a freshly assembled parameter-state anchor.
     """
     if isinstance(end_cycle, bool) or not isinstance(end_cycle, int) or not 101 <= end_cycle <= 500:
         raise ValueError("end_cycle must be an integer from 101 through 500")
@@ -473,7 +478,12 @@ def run_cell_1_nominal_trajectory(
     if publish_progress is not None and not callable(publish_progress):
         raise TypeError("publish_progress must be callable")
 
+    cell_id, history_code = reference.get("cell_id", 1), reference.get("protocol_code", PROTOCOL_CODE)
+    if start_rpt_cycle not in (100, 200, 300, 400) or end_cycle <= start_rpt_cycle:
+        raise ValueError("start_rpt_cycle must precede end_cycle at a recorded RPT")
     resume_from_rpt200 = completed_rpt200_checkpoint is not None
+    if resume_from_rpt200 and (cell_id != 1 or history_code != PROTOCOL_CODE):
+        raise ValueError("legacy RPT200 checkpoint only applies to cell 1 DMMMM")
     if resume_from_rpt200:
         if end_cycle != 500:
             raise ValueError("an RPT200 checkpoint may only start the registered cycle-500 segment")
@@ -566,23 +576,21 @@ def run_cell_1_nominal_trajectory(
             raise ValueError("mechanical_lam_increment_mol must be finite and nonnegative")
         starting_solution = None
         starting_handoff = None
-        start_cycle = 101
+        start_cycle = start_rpt_cycle + 1
 
     seven_d = _freeze_log10_7d(log10_7d_parameters)
-    schedule = cell_1_stage_list(start_cycle=start_cycle, end_cycle=end_cycle)
-    if not schedule or any(block["protocol_code"] != "M" for block in schedule):
-        raise RuntimeError("cell-1 continuation schedule must contain nominal M cycles")
+    schedule = cell_stage_list(history_code, cell_id, start_cycle=start_cycle, end_cycle=end_cycle)
 
     result: dict[str, Any] = {
         "status": "running",
-        "cell_id": 1,
-        "protocol_code": PROTOCOL_CODE,
+        "cell_id": cell_id,
+        "protocol_code": history_code,
         "start_event": (
             "rpt200_two_mode_protocol_complete"
-            if resume_from_rpt200 else RPT100_EFFECTIVE_FULL_CHARGE_EVENT
+            if resume_from_rpt200 else f"rpt{start_rpt_cycle}_effective_full_charge_state"
         ),
         "starting_state_provenance": _public_value(starting_state_provenance),
-        "starting_completed_cycle": 200 if resume_from_rpt200 else 100,
+        "starting_completed_cycle": 200 if resume_from_rpt200 else start_rpt_cycle,
         "end_cycle": end_cycle,
         "seven_d_log10_parameters": list(seven_d),
         "steps": [],
@@ -703,11 +711,14 @@ def run_cell_1_nominal_trajectory(
                 rpt, rpt_cycle, reference,
                 material_volume_porosity_candidate=material_volume_porosity_candidate,
                 component_atol_a_m2=negative_jtot_atol_a_m2,
+                anchor_at_0p1c_discharge=anchor,
             )
         else:
             step["accepted_for_continuation"] = _rpt_is_complete(
                 rpt, rpt_cycle, str(reference.get("reference_id", "")),
                 material_volume_porosity_candidate=material_volume_porosity_candidate,
+                cell_id=cell_id, history_code=history_code,
+                anchor_at_0p1c_discharge=anchor,
             )
         if not step["accepted_for_continuation"]:
             result["status"] = "stopped_at_rpt_failure"
@@ -733,9 +744,9 @@ def run_cell_1_nominal_trajectory(
     try:
         with corrected_spatial_averages():
             if not resume_from_rpt200:
-                # RPT100's effective 0.1C discharge start is the conditional
+                # The effective 0.1C discharge start is the conditional
                 # anchor; its unobserved preceding prefix is not made up.
-                if not run_rpt(100, anchor=True):
+                if not run_rpt(start_rpt_cycle, anchor=True):
                     return result
 
             for block in schedule:
@@ -773,7 +784,11 @@ def run_cell_1_nominal_trajectory(
                             runner_kwargs["negative_jtot_atol_a_m2"] = negative_jtot_atol_a_m2
                             runner_kwargs["negative_jtot_atol_allow_cv"] = True
                         runner = JouleMj1WettedDomainForward(**runner_kwargs)
+                        cycle_identity = ({} if (cell_id, history_code) == (1, PROTOCOL_CODE)
+                                          else dict(cell_id=cell_id, history_code=history_code,
+                                                    protocol_code=block["protocol_code"]))
                         coupled = runner.run_coupled_m_cycle(
+                            **cycle_identity,
                             cycle_number=cycle_number,
                             starting_solution=state_now,
                             starting_state_provenance=dict(provenance_now),
@@ -799,6 +814,7 @@ def run_cell_1_nominal_trajectory(
                                 volume_tolerance_m3,
                                 negative_jtot_atol_a_m2,
                                 material_volume_porosity_candidate,
+                                cell_id=cell_id, protocol_code=block["protocol_code"],
                             )
                         else:
                             step["accepted_for_continuation"] = _m_cycle_is_accepted(
@@ -806,6 +822,7 @@ def run_cell_1_nominal_trajectory(
                                 cycle_number,
                                 amount_tolerance_mol,
                                 material_volume_porosity_candidate=material_volume_porosity_candidate,
+                                cell_id=cell_id, protocol_code=block["protocol_code"],
                             )
                         if not step["accepted_for_continuation"]:
                             result["status"] = "stopped_at_m_cycle_failure"
@@ -863,7 +880,8 @@ def run_cell_1_nominal_trajectory(
 
         result["status"] = "completed"
         result["full_cell_1_trajectory_complete"] = (
-            not resume_from_rpt200
+            cell_id == 1 and start_rpt_cycle == 100
+            and not resume_from_rpt200
             and end_cycle == 500
             and result["completed_through_cycle"] == 500
             and result["steps"][-1].get("kind") == "rpt"
@@ -905,6 +923,10 @@ def run_cell_1_nominal_trajectory(
             except Exception:
                 pass
         return result
+
+
+# Compatibility name; no separate implementation.
+run_cell_1_nominal_trajectory = run_nominal_trajectory
 
 
 def run_cell_1_to_rpt200(

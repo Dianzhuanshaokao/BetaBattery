@@ -168,11 +168,11 @@ def _validated_rpt_reference(
     cell_id = reference.get("cell_id")
     if (
         isinstance(cell_id, bool)
-        or cell_id != 1
-        or reference.get("protocol_code") != "DMMMM"
-        or reference.get("reference_id") != FRESH_RPT_REFERENCE_ID
+        or not isinstance(cell_id, int) or cell_id <= 0
+        or reference.get("reference_id") != f"cell_{cell_id}_fresh_first_logged_voltage"
     ):
-        raise ValueError("RPT voltage reference identity is not the registered cell-1 Fresh proxy")
+        raise ValueError("RPT voltage reference identity is not the requested cell Fresh proxy")
+    cell_stage_list(reference.get("protocol_code"), cell_id)
     if reference.get("source_matched") is not False:
         raise ValueError("unverified Fresh reference must keep source_matched=false")
     if reference.get("controller_stop_event_verified") is not False:
@@ -184,7 +184,7 @@ def _validated_rpt_reference(
     if not isinstance(source, Mapping):
         raise ValueError("RPT voltage reference provenance is required")
     if (
-        source.get("relative_path") != FRESH_RPT_REFERENCE_RELATIVE_PATH
+        source.get("relative_path") != f"raw/relaxation data/F/RAW CSV/F_{cell_id}.csv"
         or isinstance(source.get("row_zero_based"), bool)
         or source.get("row_zero_based") != 0
         or source.get("columns_zero_based_by_mode") != FRESH_RPT_REFERENCE_COLUMNS_ZERO_BASED
@@ -236,8 +236,6 @@ def nominal_rpt_batch_plan(
         raise ValueError("rpt_cycle must be one of 100, 200, 300, 400, or 500")
     if not isinstance(anchor_at_0p1c_discharge, bool):
         raise ValueError("anchor_at_0p1c_discharge must be boolean")
-    if anchor_at_0p1c_discharge and rpt_cycle != 100:
-        raise ValueError("only RPT100 may use the 0.1C discharge anchor")
     targets, charge_c_rates, reference_voltages = _validated_rpt_reference(reference)
     modes = rpt_mode_list()
     batches: list[dict[str, Any]] = []
@@ -251,6 +249,8 @@ def nominal_rpt_batch_plan(
         batches.append(
             {
                 "rpt_cycle": rpt_cycle,
+                "cell_id": reference["cell_id"],
+                "history_code": reference["protocol_code"],
                 "batch_index": len(batches),
                 "mode_c_rate": float(charge_c_rates[mode_index]),
                 "kind": kind,
@@ -258,7 +258,7 @@ def nominal_rpt_batch_plan(
                 "nominal_soc_target_pct": (
                     None if soc_index is None else float(targets[soc_index])
                 ),
-                "reference_id": FRESH_RPT_REFERENCE_ID,
+                "reference_id": reference["reference_id"],
                 "steps": steps,
             }
         )
@@ -329,7 +329,7 @@ def nominal_rpt_batch_plan(
 
     return {
         "rpt_cycle": rpt_cycle,
-        "reference_id": FRESH_RPT_REFERENCE_ID,
+        "reference_id": reference["reference_id"],
         "reference_source": dict(reference["source"]),
         "anchor_at_0p1c_discharge": anchor_at_0p1c_discharge,
         "source_matched": False,

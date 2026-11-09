@@ -243,3 +243,42 @@ def _boundary_matches_reservoir_anchor(
             for actual, wanted in expected)
         and boundary.dry_solid_increment == SolidLithiumInventory(0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
     )
+
+
+def simulate_interval_candidate(*, eleven_d_draw, end_rpt_cycle, log10_7d_values,
+                                mechanistic_state, reservoir_state, function_overrides,
+                                plating_state_scale_mol_m3, **trajectory_inputs):
+    """Run one adjacent interval from its own SBI state, with no parameter truth.
+
+    Hidden mechanism/reservoir coordinates remain caller-supplied hypotheses.
+    Each candidate is assembled afresh; no evolved cell-1 state is substituted.
+    """
+    from degradation.joule_mj1_trajectory import run_nominal_trajectory
+
+    start = eleven_d_draw.rpt_cycle
+    if end_rpt_cycle != start + 100:
+        raise ValueError("an adjacent RPT interval must span 100 cycles")
+    reference = trajectory_inputs["reference"]
+    if reference["cell_id"] != eleven_d_draw.cell_id:
+        raise ValueError("SBI initial state and Fresh reference must identify the same cell")
+    candidate = build_joule_mj1_7d_fixed_parameter_candidate(
+        eleven_d_draw=eleven_d_draw, mechanistic_state=mechanistic_state,
+        reservoir_state=reservoir_state, seven_d_log10_values=log10_7d_values,
+        seven_d_role="explicit_prior_draw", function_overrides=function_overrides,
+        plating_state_scale_mol_m3=plating_state_scale_mol_m3,
+    )
+    return run_nominal_trajectory(
+        start_rpt_cycle=start, end_cycle=end_rpt_cycle,
+        starting_state_provenance={
+            "cell_id": eleven_d_draw.cell_id, "rpt_cycle": start,
+            "completed_event": f"rpt{start}_effective_full_charge_state",
+            "state_kind": PARAMETER_VALUES_STATE_KIND,
+            "state_semantics": f"rpt{start}_effective_state_plus_explicit_7d_degradation_initial_conditions",
+            "complete_7d_initial_conditions": True,
+            "source": eleven_d_draw.source_member + "; SBI posterior mean, not truth",
+        },
+        full_parameter_values=candidate.parameter_values,
+        log10_7d_parameters=log10_7d_values,
+        mechanical_lam_increment_mol=0.0,
+        **trajectory_inputs,
+    )

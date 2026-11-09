@@ -371,3 +371,29 @@ def load_cell_1_7d_candidate_observations(*, data_root: str | Path | None = None
         "likelihood_defined": False,
         "model_side_matching_pulse_diagnostic_available": False,
     }
+
+
+def load_rpt_reference_voltages(cell_id: int, history_code: str, *, data_root=None) -> dict:
+    """Read this cell's Fresh first-row proxy without a hash/approval dependency."""
+    from degradation.joule_mj1_protocol import _validated_rpt_reference
+
+    root = Path(data_root or os.getenv("BETABATTERY_DATA_DIR", PROJECT_ROOT / "data"))
+    relative = f"raw/relaxation data/F/RAW CSV/F_{cell_id}.csv"
+    with (root / "LG_MJ1" / relative).open(newline="", encoding="utf-8-sig") as handle:
+        row = next(csv.reader(handle))
+    reference = {
+        "cell_id": cell_id, "protocol_code": history_code,
+        "reference_id": f"cell_{cell_id}_fresh_first_logged_voltage",
+        "nominal_soc_targets_pct": np.arange(40.0, 80.1, 2.5),
+        "charge_c_rates": np.array([.1, .5]),
+        "reference_voltage_v": np.asarray([
+            [float(value) for value in row[1:18]],
+            [float(value) for value in row[18:35]],
+        ]),
+        "source": {"relative_path": relative, "row_zero_based": 0,
+                   "columns_zero_based_by_mode": {
+                       "0.1C": list(range(1, 18)), "0.5C": list(range(18, 35))}},
+        "source_matched": False, "controller_stop_event_verified": False,
+    }
+    _validated_rpt_reference(reference)
+    return reference

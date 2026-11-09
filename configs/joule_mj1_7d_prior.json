@@ -1,8 +1,5 @@
 {
   "purpose": "joule_mj1_7d_prior",
   "prior_margins": "configs/internal/joule_mj1_7d_prior_margins.json",
-  "observation_contract": "configs/internal/joule_mj1_7d_observation.json",
-  "series_resistance": "configs/internal/joule_mj1_7d_series_resistance.json",
-  "note": "Top-level prior contract. The three internal blocks are byte-identical SHA-bound evidence; active code resolves them through this entry.",
-  "scientific_acceptance": false
+  "note": "The registered Li et al. 7D prior ranges and modes are defined in prior_margins."
 }

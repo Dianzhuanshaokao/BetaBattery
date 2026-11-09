@@ -111,18 +111,18 @@ def case(monkeypatch):
                               "discharge_capacity_change_ah": q,
                               "end_voltage_v": 3.5 if pulse else 3.7,
                               "start_time_s": 0, "end_time_s": spec.get("duration_s", 100)})
-            provenance = {"cell_id": 1, "completed_cycle": batch["rpt_cycle"],
+            provenance = {"cell_id": batch.get("cell_id", 1), "completed_cycle": batch["rpt_cycle"],
                           "rpt_cycle": batch["rpt_cycle"], "batch_index": batch["batch_index"],
                           "mode_c_rate": batch["mode_c_rate"], "kind": batch["kind"],
-                          "reference_id": batch["reference_id"], "protocol_code": "DMMMM",
+                          "reference_id": batch["reference_id"], "protocol_code": batch.get("history_code", "DMMMM"),
                           "completed_event": f"rpt{batch['rpt_cycle']}_batch_complete",
                           "state_kind": "pybamm_solution", "source": "fake runner",
                           "source_matched": False, "full_rpt_protocol_complete": False,
                           "next_m_cycle": None}
             state = SimpleNamespace(batch_index=batch["batch_index"])
             state.last_state = state
-            f = {"status": "completed" if accepted else "failed", "cell_id": 1,
-                 "cycle_number": batch["rpt_cycle"], "protocol_code": "DMMMM",
+            f = {"status": "completed" if accepted else "failed", "cell_id": batch.get("cell_id", 1),
+                 "cycle_number": batch["rpt_cycle"], "protocol_code": batch.get("history_code", "DMMMM"),
                  "batch": batch, "phase": "rpt_protocol_batch", "step_results": steps,
                  "scope": "single_rpt_batch", "full_rpt_protocol_complete": False,
                  "completed_event_count": len(steps) if accepted else 0,
@@ -692,3 +692,42 @@ def test_progress_failure_snapshot_retains_current_rejected_batch_record(case):
     assert failure_progress["current_batch_record"]["forward"][
         "solver_error_event"]["message"] == "raw solver error"
     assert "batches" not in failure_progress
+
+
+@pytest.mark.parametrize("cycle", [100, 200, 400])
+def test_non_cell1_reference_and_arbitrary_rpt_anchor(cycle):
+    ref = reference()
+    ref.update(cell_id=2, protocol_code="DMMMD",
+               reference_id="cell_2_fresh_first_logged_voltage")
+    ref["source"]["relative_path"] = "raw/relaxation data/F/RAW CSV/F_2.csv"
+    plan = module.nominal_rpt_batch_plan(cycle, ref, anchor_at_0p1c_discharge=True)
+    assert plan["batch_count"] == 20 and plan["step_count"] == 74
+    assert plan["reference_id"] == ref["reference_id"]
+    assert all(b["reference_id"] == ref["reference_id"] for b in plan["batches"])
+    provenance = {
+        "cell_id": 2, "rpt_cycle": cycle,
+        "completed_event": f"rpt{cycle}_effective_full_charge_state",
+        "state_kind": "parameter_values_initial_conditions",
+        "state_semantics": f"rpt{cycle}_effective_state_plus_explicit_7d_degradation_initial_conditions",
+        "complete_7d_initial_conditions": True, "source": "SBI summary, no truth",
+    }
+    module._incoming_state(cycle, True, None, provenance, cell_id=2, history_code="DMMMD")
+
+
+def test_cell2_rpt400_anchor_completes_with_actual_identity(case):
+    ref = reference()
+    ref.update(cell_id=2, protocol_code="DMMMD", reference_id="cell_2_fresh_first_logged_voltage")
+    ref["source"]["relative_path"] = "raw/relaxation data/F/RAW CSV/F_2.csv"
+    provenance = {"cell_id": 2, "rpt_cycle": 400,
+        "completed_event": "rpt400_effective_full_charge_state",
+        "state_kind": "parameter_values_initial_conditions",
+        "state_semantics": "rpt400_effective_state_plus_explicit_7d_degradation_initial_conditions",
+        "complete_7d_initial_conditions": True, "source": "cell2 SBI mean"}
+    result = run(case, cycle=400, anchor=True, reference=ref, starting_state_provenance=provenance)
+    assert result["status"] == "completed"
+    assert result["cell_id"] == 2
+    assert result["completed_step_count"] == 74
+    p = result["continuation_state_provenance"]
+    assert p["cell_id"] == 2 and p["protocol_code"] == "DMMMD"
+    assert p["scope"] == "conditioned_rpt400_tail" and p["next_m_cycle"] == 401
+    assert all(row["cell_id"] == 2 for row in result["pulse_diagnostics"])

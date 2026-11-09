@@ -1,9 +1,6 @@
 {
-  "purpose": "cell_1_nominal_two_mode_rpt",
-  "numerical_execution_authorized_by_this_contract": false,
-  "posterior_training_authorized": false,
-  "reference_id": "cell_1_fresh_first_logged_voltage",
-  "reference_rule": "sha_verified_fresh_first_logged_row_per_charge_mode",
+  "purpose": "joule_mj1_nominal_two_mode_rpt",
+  "reference_rule": "fresh_first_logged_row_per_charge_mode",
   "mode_order_c_rate": [
     0.1,
     0.5
@@ -13,6 +10,6 @@
   "source_sample_time_alignment_verified": false,
   "model_soc_role": "charge_normalized_response_not_forced_to_aged_source_soc",
   "m_handoff_rule": "two_mode_protocol_complete_only",
-  "rpt100_anchor_rule": "effective_11d_state_at_0p1c_discharge_start_then_complete_0p5c_mode",
+  "rpt_anchor_rule": "effective_11d_state_at_0p1c_discharge_start_then_complete_0p5c_mode",
   "rpt500_next_m_cycle": null
 }

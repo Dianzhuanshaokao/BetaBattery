@@ -297,3 +297,31 @@ def test_generic_11d_draw_accepts_non_cell_one_checkpoint():
         training_manifest_sha256=None,
     )
     assert draw.cell_id == 7 and draw.rpt_cycle == 200
+
+
+def test_interval_adapter_assembles_each_cell_rpt_state(monkeypatch):
+    from types import SimpleNamespace
+    from degradation import joule_mj1_trajectory
+    from calibration import joule_mj1_7d_simulator as module
+
+    calls = []
+    builds = []
+    def build(**kwargs):
+        builds.append(kwargs)
+        return SimpleNamespace(parameter_values=object())
+    monkeypatch.setattr(module, "build_joule_mj1_7d_fixed_parameter_candidate", build)
+    monkeypatch.setattr(joule_mj1_trajectory, "run_nominal_trajectory",
+                        lambda **kwargs: calls.append(kwargs) or {"status": "completed"})
+    for cell, code in ((2, "DMMMD"), (3, "DMMMH")):
+        draw = SimpleNamespace(cell_id=cell, rpt_cycle=400, source_member=f"{code[:4]}/curve.csv")
+        result = module.simulate_interval_candidate(
+            eleven_d_draw=draw, end_rpt_cycle=500, log10_7d_values=[-1]*7,
+            mechanistic_state=object(), reservoir_state=object(), function_overrides={},
+            plating_state_scale_mol_m3=1e-5,
+            reference={"cell_id": cell, "protocol_code": code})
+        assert result["status"] == "completed"
+        assert calls[-1]["start_rpt_cycle"] == 400
+        assert calls[-1]["starting_state_provenance"]["cell_id"] == cell
+        assert calls[-1]["starting_state_provenance"]["completed_event"] == "rpt400_effective_full_charge_state"
+        assert builds[-1]["eleven_d_draw"] is draw
+    assert calls[0]["full_parameter_values"] is not calls[1]["full_parameter_values"]

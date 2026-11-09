@@ -188,5 +188,54 @@
     "cpus_per_task": 4,
     "time_limit": "24:00:00",
     "requeue": false
+  },
+  "interval_pilot": {
+    "cell_id": 2,
+    "start_rpt_cycle": 400,
+    "end_rpt_cycle": 500,
+    "protocol_history": "DMMMD",
+    "seven_d_log10": [
+      -18.008423,
+      -4.282255,
+      -7.0,
+      -10.0,
+      -17.525828,
+      -8.546775,
+      -24.276558
+    ],
+    "candidate_role": "registered_prior_mode_technical_control_not_inferred",
+    "initial_state": "stored_11d_posterior_mean_not_truth",
+    "hidden_state": "existing_explicit_mechanistic_and_reservoir_transfer_hypothesis",
+    "qv_rmse_v_max": 0.03,
+    "capacity_relative_error_max": 0.1
+  },
+  "interval_campaign": {
+    "purpose": "formal_adjacent_rpt_7d_candidate_campaign",
+    "candidate_count_per_ready_interval": 8,
+    "candidate_source": "registered_li2025_7d_log10_triangular_prior",
+    "seed": 7,
+    "task_order": "cell_id, start_rpt_cycle, candidate_within_interval",
+    "failure_policy": "fixed_attempts_no_refill; preserve P2D and endpoint feature status separately",
+    "endpoint_11d_summary": {
+      "samples": 1000,
+      "seed_base": 20261011,
+      "device": "cpu",
+      "failure_policy": "retain_completed_P2D; do_not_rerun"
+    },
+    "resource_scope": {
+      "partition": "CPUcompute",
+      "cpus_per_task": 4,
+      "global_array_concurrency": 32,
+      "array_chunk_limit": "query_live_MaxArraySize",
+      "chunk_dependency": "afterany",
+      "memory_request": "omitted"
+    },
+    "storage_estimate": {
+      "reference_job": "40957",
+      "baseline_mib_per_candidate": 15.6,
+      "validation_candidate_count": 320,
+      "validation_baseline_mib_per_candidate": 15.6,
+      "free_space_reserve_gib": 5.0
+    }
   }
 }

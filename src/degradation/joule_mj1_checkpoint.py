@@ -2231,6 +2231,7 @@ def _validate_record(
 
 def _validate_rpt_batch_record(
     record: dict[str, Any], forward: dict[str, Any], completed_cycle: int,
+    *, cell_id: int = 1, history_code: str = PROTOCOL_CODE,
 ) -> str:
     if (
         forward.get("scope") != "single_rpt_batch"
@@ -2288,10 +2289,10 @@ def _validate_rpt_batch_record(
     provenance = forward.get("continuation_state_provenance")
     if (
         not isinstance(provenance, dict)
-        or provenance.get("cell_id") != 1
+        or provenance.get("cell_id") != cell_id
         or provenance.get("rpt_cycle") != completed_cycle
         or provenance.get("completed_event") != f"rpt{completed_cycle}_batch_complete"
-        or provenance.get("protocol_code") != PROTOCOL_CODE
+        or provenance.get("protocol_code") != history_code
         or provenance.get("state_kind") != "pybamm_solution"
         or not isinstance(provenance.get("source"), str)
         or not provenance["source"].strip()

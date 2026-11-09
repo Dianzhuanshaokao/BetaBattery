@@ -1,14 +1,38 @@
 # 校准模块规范（src/calibration/）
 
+## 当前主线：相邻 RPT 区间 7D（2026-11-08）
+
+按根 AGENTS 的逐 cell/相邻 RPT 区间路线开发：11D SBI 为无真值初态/特征，M/D/H 为当前协议，每个候选独立跑 100 圈，终点比较完整 CC-CV Q–V 与容量。全部 cell/区间完成且通过后才完成总任务。禁止强绑定、SHA、门禁和过度防御性开发/验证；下文历史流程不再作为当前要求。
+
+通用执行入口为 `joule_mj1_rpt.run_nominal_rpt`、`joule_mj1_trajectory.run_nominal_trajectory(start_rpt_cycle=...)`、`calibration.joule_mj1_7d_simulator.simulate_interval_candidate` 与 `calibration.joule_mj1_7d_interval_runner.run_interval_candidate`。正式 campaign 用 `scripts/joule_mj1_7d_interval_campaign.py run-candidate/run-task` 分派候选；`scripts/joule_mj1_7d_interval_pilot.py` 保留为调用同一 source runner 的独立兼容 CLI。旧 cell-1 名称为兼容入口，特殊 RPT200 检查点接口仍限历史 cell-1 路线。现有固定机理隐态/储液池属于显式迁移假设；区间条件模型状态见下文，不把 cell-1 GP 结果推广到全部电芯。
+
+### 相邻区间模型、数据与闭环状态
+
+- `joule_mj1_7d_interval_model.py` 与 `scripts/joule_mj1_7d_interval_train.py`/`joule_mj1_7d_interval_infer.py` 提供实验性 7D 条件模型接口；特征轴由dataset index定义，当前合同为两端完整Q–V、容量、两端11D特征和协议数值参数。用户已授权正式训练，但代码状态仍为`experimental`，没有区间训练权重或真实区间posterior。
+- `joule_mj1_7d_interval_validation.py` 与 `scripts/joule_mj1_7d_interval_validate.py --index` 实现区间比较。`configs/joule_mj1_7d_closed_loop.json` 的开发阈值只作用于终点：Q–V RMSE≤30mV、容量相对误差≤10%；起点偏差与区间容量变化误差单列。旧1%历史结果保持原样。只有显式 expected keys 精确覆盖81×4并且每个预期项完成且逐项通过，才可标记全范围完成。
+- `scripts/joule_mj1_7d_interval_closed_loop.py query` 从权威`interval_index.json`构造inference-only实测433D query（含起终点Q–V/capacity/11D和协议），保留query_row及不可query原因；`select-draws`只使用调用方显式列出的keys和真实posterior样本，首轮固定draw_index=0，并导出与campaign `candidate_spec`字段兼容的JSON及`selected_draws.json` overlay。后验candidate输出根与训练candidate根分开，禁止collect回训练集。该CLI不训练/推理模型，也不提交P2D任务。
+- 当前 catalog 快照为324个expected keys、320 `ready`、4 `excluded`；`ready`仅代表输入可用，数值候选状态在 `candidates`。`forward_dir`只有显式选中后才提供，验证时仍检查实际完整CC-CV step和命名事件。4条excluded为cell67/74/75/78的100→200区间，RPT100有`capacity_reset`/`nonzero_capacity_start`且无可用11D起点，需保留原因并作为未完成项计入全范围。data/campaign/pilot代码已整合；模型loader现使用`interval_index.json`并读取索引特征轴。相关主根检查236项通过，但无正式候选campaign/pilot结果，完整324区间尚未数值完成。
+- 模型worktree报告的45项及验证worktree的11项均为各自隔离工作树中的组件检查；不等同主根整合后的联合回归。主根最终定向联合检查待data/campaign/pilot整合后运行。
+
+
 > 2026-11-07 起：active 训练/仿真路径不再使用 SHA 绑定、审批字段、`execution_approved`、`budget_consumed`、`training_release_allowed` 等门控；只保留物理有效性、有限性、库存和协议事件检查。训练结果在 `results/11D/`、`results/7D/`，模型权重在 `model/11D/`、`model/7D/`。下文涉及“批准/授权/SHA 绑定”的历史描述按此更新理解；具体历史运行仍可在 `Achieve.md` 查阅。
+
+## 2026-11-09 标准链收束
+
+calibration 只保留 11D SBI 与相邻 RPT 区间 7D 标准链：
+
+- 11D：`sbi_0p1c_observation`、`sbi_0p1c_prior`、`sbi_0p1c_simulation`、`sbi_0p1c_training`、`sbi_0p1c_posterior`、`sbi_0p1c_posterior_eval`、`sbi_0p1c_split`、`sbi_0p1c_region_exploration`、`sbi_0p1c_real_identification`、`sbi_0p1c_closed_loop`；`intake`/`preparation`/`initial_state`/`dfn_pilot`/`diagnostics`/`dataset` 仅保留兼容转发。
+- 7D：`joule_mj1_7d_prior`、`joule_mj1_7d_interval`、`joule_mj1_7d_interval_dataset`、`joule_mj1_7d_interval_model`、`joule_mj1_7d_interval_runner`、`joule_mj1_7d_interval_validation`、`joule_mj1_7d_simulator`。
+
+旧 GP/MCMC 路线（`joule_mj1_7d_gp`、`joule_mj1_7d_summary`、`joule_mj1_7d_training`、`joule_mj1_7d_posterior`、`joule_mj1_7d_calibration_flow`、`joule_mj1_7d_campaign`、`joule_mj1_7d_observation`、`joule_mj1_7d_series_resistance`、`joule_mj1_7d_solver_recipe`、`joule_mj1_7d_training_release`）及其脚本、测试、Slurm 与合同已删除。恢复方式：对删除提交的父提交执行 `git checkout <parent> -- <path>`。下文历史段落仍描述旧流程，其入口文件已不在当前树内。
 
 ## 2026-11-06 退役（native/IDAKLU 诊断链）
 
-calibration 侧未删除算法模块；退役的是 native/IDAKLU 诊断链的对外入口（rpt 诊断 CLI、rpt pilot、failure/OCP/IDAS 脚本与合同）。保留并新增 `joule_mj1_7d_solver_recipe.py`（从退役 rpt 诊断 CLI 抽出的 36-option IDAKLU 工厂）与 `scripts/joule_mj1_7d_acceptance.py`（accepted-step 持久化）；`joule_mj1_7d_calibration_flow.py`、GP/MCMC、摘要与串联电阻模块保留。恢复退役文件：对退役提交的父提交执行 `git checkout <parent> -- <path>`。
+退役的是 native/IDAKLU 诊断链的对外入口（rpt 诊断 CLI、rpt pilot、failure/OCP/IDAS 脚本与合同）。当时保留的 `joule_mj1_7d_solver_recipe.py` 与 `scripts/joule_mj1_7d_acceptance.py` 已在 2026-11-09 随旧 7D 线一并删除。恢复退役文件：对退役提交的父提交执行 `git checkout <parent> -- <path>`。
 
 ## 1. 当前职责与状态
 
-主线是 Joule LG_MJ1 25°C 的 SBI_0.1C：新 SNPE/NSF 识别名义100–500圈 RPT 的11D当前有效参数。不是调用旧1C权重得到新鲜BOL，也不是已识别7D ageing。
+当前主线是 Joule LG_MJ1 25°C 的区间 7D；SBI_0.1C 的 SNPE/NSF 提供名义100–500圈 RPT 的11D有效参数初态。不是调用旧1C权重得到新鲜BOL，也不是已识别7D ageing。
 
 `joule_mj1_7d_prior.py`另提供实验性7D Torch先验适配，仅复用唯一注册JSON及`load_li2025_7d_prior()`，供后续7D SBI接口使用；现有7D冻结数据、训练器和权重保存加载代码为experimental接口；尚无训练posterior或识别后闭环。此组件不改变本节11D已执行合同。
 
@@ -71,7 +95,7 @@ VITO 的 1C 模型、raw-flow BOL、masked likelihood、exposure 及 DVA 的**�
 
 DFN耗时计算只经CPUcompute；结束预算不自动重跑。新增联合采样应测试顺序/分布/几何/OCV域/可复现性与解码，不能只测shape。命名、状态、及时清理继承根AGENTS，不积累重复CLI或一次性审查测试。
 
-固定条件候选前向入口为`scripts/joule_mj1_7d_simulate.py`，唯一合同`configs/joule_mj1_7d_simulation.json`。父8候选运行40196已终态并关闭预算；`rpt_batch_diagnostic`的40305只验收candidate5的一批四步，亦已关闭，不放行完整候选。`candidate_trajectory_verification`复用同一adapter/轨迹循环，只从原RPT100锚点重新组装已登记candidate5，0旧状态续接，新范围的默认门关闭；用户随后call_5dc056批准的40318已完成固定点并关闭预算，原授权保留但执行门关闭；同job编码已终态后补齐，不恢复父/40305预算或自动成为训练集。未关联的原生IC诊断仍需在数据准入政策中处理。claim、接受态/NPZ、raw容量/R/mask与失败诊断沿原writer保留；候选失败不重试或补抽，存储/全局异常停止。运行状态、预算与源码准备证据见[唯一结果索引](../../results/7D/degradation_priors/joule_mj1_7d_simulation/README.md)，不从旧授权推断新执行权限。
+（已退役，2026-11-09 删除）固定条件候选前向入口原为`scripts/joule_mj1_7d_simulate.py`，唯一合同`configs/joule_mj1_7d_simulation.json`。父8候选运行40196已终态并关闭预算；`rpt_batch_diagnostic`的40305只验收candidate5的一批四步，亦已关闭，不放行完整候选。`candidate_trajectory_verification`复用同一adapter/轨迹循环，只从原RPT100锚点重新组装已登记candidate5，0旧状态续接，新范围的默认门关闭；用户随后call_5dc056批准的40318已完成固定点并关闭预算，原授权保留但执行门关闭；同job编码已终态后补齐，不恢复父/40305预算或自动成为训练集。未关联的原生IC诊断仍需在数据准入政策中处理。claim、接受态/NPZ、raw容量/R/mask与失败诊断沿原writer保留；候选失败不重试或补抽，存储/全局异常停止。运行状态、预算与源码准备证据见[唯一结果索引](../../results/7D/degradation_priors/joule_mj1_7d_simulation/README.md)，不从旧授权推断新执行权限。
 
 `joule_mj1_7d_observation.py::build_cell_1_7d_difference_observation`实现用户call_95042a95896b42c495e53f59586f903a批准的488维确定性差分，复用现有comparison核验source/模型轴与pulse资格，独立返回raw506和difference488、source/prediction/paired mask、Ah/ohm及reference/SOC元数据。当前源loader成功时三轴全可用，缺失源值拒绝；预测target或对应reference缺失时仅屏蔽实际依赖项。6项新增替身和既有comparison84项检查通过；对已完成四作业JSON的纯后处理覆盖506/488配对项且全部有限，未新增模型/solver/IC/积分。两表征不能叠加计分；该算子不生成noise/cov/loss，也不授予训练权限。工作差异与网络接口的后续授权见下文，40196原执行快照不改写。
 
@@ -79,7 +103,7 @@ DFN耗时计算只经CPUcompute；结束预算不自动重跑。新增联合采�
 
 用户call_3a5a5d3d8f3e44d18965aef45cb274fe已批准7D名义R工作代理、base协方差固定白化与SNPE-C/NSF接口开发；权威配方仍在`configs/joule_mj1_7d_posterior.json`。`joule_mj1_7d_training.py`负责误差/前处理与network builder；用户`call_3e9b7ac5c0b04a15a77c119edb7bebbb`另批准的候选级冻结/读取、NPE_C round-0条件NLL与Adam固定epoch trainer已交付，训练/验证先按候选ID分组再合成增广，末批不丢行，验证只记录且固定保留末轮权重。`joule_mj1_7d_posterior.py`负责显式情景包装及权重/前处理工件保存加载；严格加载state_dict与共享base因子，构造只保留两条训练行。保存的顶层 `network_recipe` 保持注册的 128/5/128；`resolve_trained_network_recipe()` 是容量调度宽度的唯一解析入口（少于 128 个候选时为 32/3/32），显式传入非整数 `n_train_candidates` 直接报错，不再静默回退。工件 metadata 同时写入 `effective_network_recipe`，加载时与配置重算值比对；旧工件缺少该字段时按配置与 trainer metadata 重建。base Cholesky 比较使用 `1e-12` 绝对容差而不是逐位相等，因为跨节点/BLAS 可差 1 ULP。释放门新增 `validation_improvement`：启用 early stopping 时，选中 epoch 必须 ≥2，否则 `training_release_allowed=false`。失败训练保留逐epoch日志、原trace和已完成情景，不提供resume。source_matched=false，四块误差情景不混合；候选清单/准入、超参/设备与实际执行仍未批准；训练/真实后验调用必须独立授权，不能由网络构建或替身检查推导授权。验证及边界见[trainer接口审计](../../results/7D/degradation_priors/joule_mj1_7d_trainer_audit.json)。
 
-## 5a. 7D 辨识路线 A：固定摘要 + GP/MCMC
+## 5a. 已退役：7D 辨识路线 A（固定摘要 + GP/MCMC，2026-11-09 删除）
 
 `joule_mj1_7d_summary.py`把注册的488D差分投影为固定19维线性摘要（容量检查点/斜率、RPT容量、0.5C脉冲均值与SOC跨度、0.1C脉冲均值）。算子无自由参数、不在真实曲线上拟合；working-error协方差按同一线性算子精确投影。缺失通道只使接触它的特征失效，不污染其他特征。`joule_mj1_7d_gp.py`在训练候选上拟合逐维GP（constant×Matern2.5+white），用有界随机游走Metropolis在log10先验支撑内采样；似然按对角GP方差+投影working-error方差处理，明确登记为近似而非精确likelihood。`scripts/joule_mj1_7d_identify.py`接受外部19维摘要或`--observations`（由`build_source_difference_488`从冻结cell-1快照生成source-side 488D差分），不读取真实曲线拟合超参；合同`configs/joule_mj1_7d_identification.json`默认`execution_approved=false`。2026-11-06在40543+40614的42训练/8验证候选上只读核查：GP验证RMSE/基线均值0.40（19维中17维优于基线）。闭环后验仿真对比由`scripts/joule_mj1_7d_select_posterior_draws.py`（均值+q10/q90最近样本行）、`scripts/joule_mj1_7d_posterior_forward.py`（复用`run_forward_draw`）与`scripts/joule_mj1_7d_posterior_compare.py`（预测488D→19D摘要对比）组成；三draw只是描述性范围，不是posterior coverage。单RPT模式（`--rpt-cycle`）复用同一GP/MCMC，输入为逐圈容量历史加该RPT的容量/脉冲子集；40811（RPT400，11维）显示SEI两维仍收窄（sd比0.15/0.50），LAM/plating仍先验主导。
 

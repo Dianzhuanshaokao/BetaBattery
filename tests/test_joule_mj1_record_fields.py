@@ -33,11 +33,11 @@ def test_nested_flag_reads_dataclass_and_mapping_records():
 
 
 def test_live_record_checks_no_longer_call_get_on_boundary_update():
-    simulate = Path("scripts/joule_mj1_7d_simulate.py").read_text(encoding="utf-8")
+    runner = Path("src/calibration/joule_mj1_7d_interval_runner.py").read_text(encoding="utf-8")
     comparison = Path("src/degradation/joule_mj1_7d_comparison.py").read_text(encoding="utf-8")
 
-    assert 'boundary_update", {}).get' not in simulate
-    assert 'dryout_observables", {}).get' not in simulate
+    assert 'boundary_update", {}).get' not in runner
+    assert 'dryout_observables", {}).get' not in runner
     assert 'boundary_update", {}).get' not in comparison
-    assert simulate.count('nested_flag(record, "boundary_update", "accepted")') == 0
+    assert runner.count('nested_flag(record, "boundary_update", "accepted")') == 0
     assert comparison.count('nested_flag(record, "boundary_update", "accepted")') == 1

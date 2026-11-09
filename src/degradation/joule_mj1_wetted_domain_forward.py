@@ -683,17 +683,20 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
         """
         from degradation.joule_mj1_7d_forward import _rpt100_parameter_state_provenance
 
-        provenance = _rpt100_parameter_state_provenance(starting_state_provenance)
-        if (starting_solution is not None or batch["rpt_cycle"] != 100
-                or batch["batch_index"] != 0 or batch["mode_c_rate"] != .1
+        cycle = batch["rpt_cycle"]
+        cell_id = batch.get("cell_id", 1)
+        history_code = batch.get("history_code", "DMMMM")
+        provenance = _rpt100_parameter_state_provenance(
+            starting_state_provenance, cell_id=cell_id, rpt_cycle=cycle)
+        if (starting_solution is not None or batch["batch_index"] != 0 or batch["mode_c_rate"] != .1
                 or batch["kind"] != "full_discharge" or len(batch["steps"]) != 2):
             raise ValueError("RPT100 parameter anchor must be the initial 0.1C discharge")
         if self.handoff.source_fraction != 1 or self.handoff.target_fraction != 1:
             raise ValueError("RPT100 parameter anchor requires its registered fraction-one origin")
         completion = {
-            "cell_id": 1, "completed_cycle": 100, "rpt_cycle": 100,
-            "completed_event": "rpt100_batch_complete", "state_kind": "pybamm_solution",
-            "protocol_code": "DMMMM", "batch_index": 0, "mode_c_rate": .1,
+            "cell_id": cell_id, "completed_cycle": cycle, "rpt_cycle": cycle,
+            "completed_event": f"rpt{cycle}_batch_complete", "state_kind": "pybamm_solution",
+            "protocol_code": history_code, "batch_index": 0, "mode_c_rate": .1,
             "kind": "full_discharge", "reference_id": batch["reference_id"],
             "source_matched": False,
             "next_m_cycle": None, "full_rpt_protocol_complete": False,
@@ -704,8 +707,8 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
             self._parameter_anchor_active = True
             try:
                 forward = self._run(
-                    key="rpt100_parameter_anchor", phase="rpt_protocol_batch",
-                    cycle_number=100, protocol_code="DMMMM", specs=batch["steps"],
+                    key=f"rpt{cycle}_parameter_anchor", phase="rpt_protocol_batch",
+                    cycle_number=cycle, protocol_code=history_code, specs=batch["steps"],
                     starting_solution=None, starting_state_provenance=provenance,
                     completion_provenance=completion,
                 )
@@ -715,7 +718,7 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
                 self._parameter_anchor_active = False
 
         result = _run_coupled_boundary_cycle(
-            self, cycle_number=100, rpt_cycle=100, forward_call=call, boundary=boundary,
+            self, cycle_number=cycle, rpt_cycle=cycle, forward_call=call, boundary=boundary,
             mechanical_lam_increment_mol=mechanical_lam_increment_mol,
             ec_partial_molar_volume_m3_mol=ec_partial_molar_volume_m3_mol,
         )

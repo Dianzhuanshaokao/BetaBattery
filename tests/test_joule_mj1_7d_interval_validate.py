@@ -38,3 +38,23 @@ def test_validation_counts_only_completed_draws_in_error_criterion(tmp_path, mon
     assert report["all_completed_draws_pass"] is True
     assert report["all_selected_draws_completed"] is False
     assert report["p2d_closed_loop_validated"] is True
+
+
+def test_interval_pilot_endpoint_includes_cv_capacity_and_voltage(tmp_path):
+    from calibration.joule_mj1_7d_interval_runner import endpoint_comparison
+
+    directory = tmp_path / "cell_2/rpt_500"
+    directory.mkdir(parents=True)
+    q = np.linspace(0, 3.5, 100)
+    v = 4.2 - 1.7 * q / 3.5
+    np.save(directory / "observation_qv.npy", np.column_stack((q / 3.5, (v - 2.5) / 1.7)))
+    steps = [
+        {"discharge_capacity_ah": [5, 6.5, 8], "terminal_voltage_v": [4.2, 4.2-1.7*1.5/3.5, 4.2-1.7*3/3.5]},
+        {"discharge_capacity_ah": [8, 8.25, 8.5], "terminal_voltage_v": [4.2-1.7*3/3.5, 4.2-1.7*3.25/3.5, 2.5]},
+    ]
+    report = endpoint_comparison(steps, tmp_path, 2, 500,
+        {"qv_rmse_v_max": .03, "capacity_relative_error_max": .01})
+    assert report["qv_scope"] == "full_cc_cv"
+    assert report["model_capacity_ah"] == 3.5
+    assert report["rpt_qv_rmse_v"] < 1e-12
+    assert report["passes_curve_criteria"] is True

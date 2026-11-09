@@ -20,6 +20,8 @@ from pathlib import Path
 
 import numpy as np
 
+from calibration.joule_mj1_7d_interval_dataset import ordered_encoded_records
+
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 RPT_CYCLES = (200, 300, 400, 500)
 INTERVALS = tuple(zip(RPT_CYCLES[:-1], RPT_CYCLES[1:], strict=True))
@@ -247,10 +249,9 @@ def load_candidate_pulse(summary: Mapping) -> dict[int, np.ndarray]:
 def load_real_11d_std_map(project_root: Path) -> dict[tuple[int, int], np.ndarray]:
     """Map (cell_id, RPT cycle) to the 11D posterior standard deviation."""
     root = Path(project_root)
-    records = [
-        row for row in csv.DictReader((root / "data/LG_MJ1/observations/records.csv").open(newline=""))
-        if row["status"] == "encoded_not_inferred"
-    ]
+    records = ordered_encoded_records(
+        list(csv.DictReader((root / "data/LG_MJ1/observations/records.csv").open(newline="")))
+    )
     with np.load(root / "results/11D/closed_loop/posterior_summary.npz", allow_pickle=False) as summary:
         indices = np.asarray(summary["index"], dtype=np.int64)
         stds = np.asarray(summary["posterior_std"], dtype=np.float64)
@@ -265,10 +266,9 @@ def load_real_11d_std_map(project_root: Path) -> dict[tuple[int, int], np.ndarra
 def load_real_11d_map(project_root: Path) -> dict[tuple[int, int], np.ndarray]:
     """Map (cell_id, RPT cycle) to the 11D posterior mean from the closed loop."""
     root = Path(project_root)
-    records = [
-        row for row in csv.DictReader((root / "data/LG_MJ1/observations/records.csv").open(newline=""))
-        if row["status"] == "encoded_not_inferred"
-    ]
+    records = ordered_encoded_records(
+        list(csv.DictReader((root / "data/LG_MJ1/observations/records.csv").open(newline="")))
+    )
     with np.load(root / "results/11D/closed_loop/posterior_summary.npz", allow_pickle=False) as summary:
         indices = np.asarray(summary["index"], dtype=np.int64)
         means = np.asarray(summary["posterior_mean"], dtype=np.float64)

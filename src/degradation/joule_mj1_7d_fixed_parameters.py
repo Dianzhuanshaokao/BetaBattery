@@ -366,10 +366,13 @@ def load_cell_rpt_11d_draw(
     root = Path(project_root)
     records_file = Path(records_path or root / "data/LG_MJ1/observations/records.csv")
     summary_file = Path(summary_path or root / "results/11D/closed_loop/posterior_summary.npz")
-    records = [
-        row for row in csv.DictReader(records_file.open(newline=""))
-        if row["status"] == "encoded_not_inferred"
-    ]
+    records = sorted(
+        (
+            row for row in csv.DictReader(records_file.open(newline=""))
+            if row["status"] == "encoded_not_inferred"
+        ),
+        key=lambda row: (int(row["cell_id"]), int(row["nominal_checkpoint_cycles"])),
+    )
     with np.load(summary_file, allow_pickle=False) as summary:
         indices = np.asarray(summary["index"], dtype=np.int64)
         means = np.asarray(summary["posterior_mean"], dtype=np.float64)

@@ -33,22 +33,6 @@
     "rule": "per-dimension mean of every curve's posterior mean; if that pooled point leaves the joint physical domain, the individual posterior mean nearest to it (Euclidean, first index on ties) is used instead and the substitution is recorded",
     "rationale": "The summary exists to say what the model does, not just what the best curve does. One shared parameter set solved over the same 401 curves is the zero-order control: without it, a small median RMS cannot be separated from a prior that already reproduces most curves. The baseline is derived from this run's own posterior means, so it adds no fit, no prior and no budget."
   },
-  "solver": {
-    "class": "CasadiSolver",
-    "mode": "safe",
-    "rtol": 0.001,
-    "atol": 0.001,
-    "return_solution_if_failed_early": false,
-    "var_pts": {
-      "x_n": 20,
-      "x_s": 10,
-      "x_p": 20,
-      "r_n": 20,
-      "r_p": 20
-    }
-  },
-  "output_period_s": 2,
-  "solver_provenance": "Copied verbatim from configs/sbi_0p1c_physical_pilot.json and identical to configs/sbi_0p1c_real_identification.json, so every corpus forward runs under exactly the solver, protocol and fixed constant-SEI physics the registered prior forwards use. Reusing the settings is not re-running that consumed budget.",
   "resources": {
     "partition": "CPUcompute",
     "nodes": 1,

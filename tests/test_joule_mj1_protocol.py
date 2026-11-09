@@ -207,11 +207,11 @@ def test_rpt100_anchor_plan_keeps_only_point_one_discharge_and_full_point_five_m
 
 
 @pytest.mark.parametrize("cycle", [200, 300, 400, 500])
-def test_only_rpt100_accepts_zero_point_one_c_discharge_anchor(cycle):
-    with pytest.raises(ValueError, match="RPT100|anchor"):
-        protocol.nominal_rpt_batch_plan(
-            cycle, _fresh_reference(), anchor_at_0p1c_discharge=True,
-        )
+def test_any_rpt_accepts_explicit_zero_point_one_c_discharge_anchor(cycle):
+    plan = protocol.nominal_rpt_batch_plan(
+        cycle, _fresh_reference(), anchor_at_0p1c_discharge=True,
+    )
+    assert plan["batch_count"] == 20 and plan["step_count"] == 74
 
 
 def test_rpt500_reference_plan_does_not_add_m501():
@@ -223,7 +223,7 @@ def test_rpt500_reference_plan_does_not_add_m501():
 @pytest.mark.parametrize("mutation", [
     lambda reference: reference.update(reference_id="other"),
     lambda reference: reference.update(cell_id=2),
-    lambda reference: reference.update(protocol_code="MMMMM"),
+    lambda reference: reference.update(protocol_code="INVALID"),
     lambda reference: reference.update(nominal_soc_targets_pct=np.arange(41.0, 81.1, 2.5)),
     lambda reference: reference.update(source_matched=True),
     lambda reference: reference.update(controller_stop_event_verified=True),

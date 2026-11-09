@@ -266,3 +266,15 @@ def test_fresh_reference_voltage_loader_rejects_source_sha_drift(tmp_path):
 
     with pytest.raises(ValueError, match="source hash mismatch"):
         observation.load_cell_1_rpt_reference_voltages(data_root=data_root)
+
+
+def test_generic_fresh_reference_reads_requested_cell_without_sha_binding(tmp_path):
+    root = tmp_path / "LG_MJ1/raw/relaxation data/F/RAW CSV"
+    root.mkdir(parents=True)
+    values = ["0"] + [str(v) for v in np.linspace(3.6, 4, 17)] + [str(v) for v in np.linspace(3.7, 4.1, 17)]
+    _write_csv(root / "F_2.csv", [values])
+    reference = observation.load_rpt_reference_voltages(2, "DMMMD", data_root=tmp_path)
+    assert reference["cell_id"] == 2 and reference["protocol_code"] == "DMMMD"
+    assert reference["source"]["relative_path"].endswith("F_2.csv")
+    assert "sha256" not in reference["source"]
+    np.testing.assert_allclose(reference["reference_voltage_v"][0], np.linspace(3.6, 4, 17))

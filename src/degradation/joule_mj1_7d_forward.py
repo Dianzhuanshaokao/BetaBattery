@@ -257,15 +257,15 @@ def _provenance_text(record: Mapping[str, Any], key: str, label: str) -> None:
         raise ValueError(f"{label}.{key} must be a non-empty string")
 
 
-def _rpt100_parameter_state_provenance(value: Any) -> dict[str, Any]:
+def _rpt100_parameter_state_provenance(value: Any, *, cell_id: int = CELL_ID, rpt_cycle: int = 100) -> dict[str, Any]:
     if not isinstance(value, Mapping):
         raise ValueError("explicit RPT100 effective full-charge state provenance is required")
     required = {
-        "cell_id": CELL_ID,
-        "rpt_cycle": 100,
-        "completed_event": RPT100_EFFECTIVE_FULL_CHARGE_EVENT,
+        "cell_id": cell_id,
+        "rpt_cycle": rpt_cycle,
+        "completed_event": f"rpt{rpt_cycle}_effective_full_charge_state",
         "state_kind": PARAMETER_VALUES_STATE_KIND,
-        "state_semantics": RPT100_EFFECTIVE_STATE_SEMANTICS,
+        "state_semantics": f"rpt{rpt_cycle}_effective_state_plus_explicit_7d_degradation_initial_conditions",
         "complete_7d_initial_conditions": True,
     }
     if any(value.get(key) != expected for key, expected in required.items()):
@@ -309,9 +309,9 @@ def _m_cycle_start_provenance(
 
     if previous_cycle in RPT_CONDITIONING_CYCLES:
         expected_next = FIRST_M_CYCLE_BY_RPT[previous_cycle]
-        is_conditioned_anchor = previous_cycle == 100
+        is_conditioned_anchor = value.get("conditioned_prefix_not_simulated") is True
         expected_scope = (
-            "conditioned_rpt100_tail" if is_conditioned_anchor else "full_nominal_rpt"
+            f"conditioned_rpt{previous_cycle}_tail" if is_conditioned_anchor else "full_nominal_rpt"
         )
         expected_step_count = 74 if is_conditioned_anchor else 144
         expected_batch_count = 20 if is_conditioned_anchor else 38
@@ -402,29 +402,33 @@ def _rpt_batch_start_provenance(
     _provenance_text(value, "source", "RPT batch starting-state provenance")
     cycle = int(batch["rpt_cycle"])
     batch_index = int(batch["batch_index"])
-    if value.get("cell_id") != CELL_ID or value.get("state_kind") != PYBAMM_SOLUTION_STATE_KIND:
+    cell_id = batch.get("cell_id", CELL_ID)
+    history_code = batch.get("history_code", PROTOCOL_CODE)
+    if value.get("cell_id") != cell_id or value.get("state_kind") != PYBAMM_SOLUTION_STATE_KIND:
         raise ValueError("RPT batch start must be an explicit cell 1 PyBaMM Solution")
 
     anchor_discharge = (
-        cycle == 100
-        and batch_index == 0
+        batch_index == 0
         and batch.get("kind") == "full_discharge"
         and batch.get("mode_c_rate") == 0.1
     )
     if anchor_discharge:
-        return _rpt_full_charge_solution_provenance(value, cycle)
+        if (value.get("rpt_cycle") != cycle
+                or value.get("completed_event") != f"rpt{cycle}_full_charge_after_soc_pulses"):
+            raise ValueError("RPT anchor must identify the matching full-charge state")
+        return dict(value)
     if batch_index == 0:
         if (
             value.get("completed_cycle") != cycle
             or value.get("completed_event") != M_CYCLE_COMPLETE_EVENT
-            or value.get("protocol_code") != "M"
+            or value.get("protocol_code") != history_code[cycle // 100 - 1]
         ):
             raise ValueError(f"RPT{cycle} batch 0 must start from the completed M{cycle} state")
     elif (
         value.get("rpt_cycle") != cycle
         or value.get("completed_cycle") != cycle
         or value.get("completed_event") != f"rpt{cycle}_batch_complete"
-        or value.get("protocol_code") != PROTOCOL_CODE
+        or value.get("protocol_code") != history_code
         or value.get("batch_index") != batch_index - 1
         or value.get("reference_id") != batch["reference_id"]
         or value.get("full_rpt_protocol_complete") is not False
@@ -655,11 +659,11 @@ class JouleMj1SevenDForward:
         rpt_cycle = batch["rpt_cycle"]
         batch_index = batch["batch_index"]
         completion = {
-            "cell_id": CELL_ID,
+            "cell_id": batch.get("cell_id", CELL_ID),
             "completed_cycle": rpt_cycle,
             "rpt_cycle": rpt_cycle,
             "completed_event": f"rpt{rpt_cycle}_batch_complete",
-            "protocol_code": PROTOCOL_CODE,
+            "protocol_code": batch.get("history_code", PROTOCOL_CODE),
             "state_kind": PYBAMM_SOLUTION_STATE_KIND,
             "source": "joule_mj1_7d_forward.run_rpt_batch",
             "scope": "single_rpt_batch",
@@ -675,7 +679,7 @@ class JouleMj1SevenDForward:
             key=f"rpt{rpt_cycle}_batch_{batch_index}",
             phase="rpt_protocol_batch",
             cycle_number=rpt_cycle,
-            protocol_code=PROTOCOL_CODE,
+            protocol_code=batch.get("history_code", PROTOCOL_CODE),
             specs=batch["steps"],
             starting_solution=starting_solution,
             starting_state_provenance=provenance,
@@ -1229,7 +1233,7 @@ class JouleMj1SevenDForward:
 
         result = {
             "status": "completed" if completed else "failed",
-            "cell_id": CELL_ID,
+            "cell_id": completion_provenance.get("cell_id", CELL_ID),
             "cycle_number": cycle_number,
             "phase": phase,
             "protocol_code": protocol_code,

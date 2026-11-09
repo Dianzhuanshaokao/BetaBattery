@@ -131,12 +131,12 @@ def trajectory_harness(monkeypatch):
     def full_rpt_cycle(kwargs, cycle):
         plan = module.nominal_rpt_batch_plan(
             cycle, kwargs["reference"],
-            anchor_at_0p1c_discharge=cycle == 100 and kwargs.get("anchor_at_0p1c_discharge", False),
+            anchor_at_0p1c_discharge=kwargs.get("anchor_at_0p1c_discharge", False),
         )
         if options["fail_rpt_cycle"] == cycle:
             return {
                 "status": "cycle_solver_failed",
-                "cell_id": 1,
+                "cell_id": kwargs["reference"]["cell_id"],
                 "rpt_cycle": cycle,
                 "reference_id": kwargs["reference"]["reference_id"],
                 "accepted_batch_count": 1,
@@ -153,15 +153,15 @@ def trajectory_harness(monkeypatch):
             if options["bad_rpt_audit_cycle"] == cycle and batch["batch_index"] == 0:
                 audit[0]["variable_name"] = "incorrect negative-jtot identity"
             forward = {
-                "status": "completed", "cell_id": 1, "cycle_number": cycle,
-                "phase": "rpt_protocol_batch", "protocol_code": "DMMMM",
+                "status": "completed", "cell_id": kwargs["reference"]["cell_id"], "cycle_number": cycle,
+                "phase": "rpt_protocol_batch", "protocol_code": kwargs["reference"]["protocol_code"],
                 "step_results": [{"phase": s["phase"], "event_completed": True} for s in batch["steps"]],
                 "completed_event_count": len(batch["steps"]), "all_named_events_completed": True,
             }
             batch_provenance = {
-                "cell_id": 1, "completed_cycle": cycle,
+                "cell_id": kwargs["reference"]["cell_id"], "completed_cycle": cycle,
                 "completed_event": f"rpt{cycle}_batch_complete", "state_kind": PYBAMM_SOLUTION_STATE_KIND,
-                "protocol_code": "DMMMM", "source": "fake RPT200 batch",
+                "protocol_code": kwargs["reference"]["protocol_code"], "source": "fake RPT200 batch",
             }
             if material_candidate and not options["omit_rpt_material_identity"]:
                 forward["material_volume_porosity_candidate"] = True
@@ -193,23 +193,23 @@ def trajectory_harness(monkeypatch):
             accepted_steps += len(batch["steps"])
 
         completion = {
-            "cell_id": 1, "completed_cycle": cycle, "rpt_cycle": cycle,
+            "cell_id": kwargs["reference"]["cell_id"], "completed_cycle": cycle, "rpt_cycle": cycle,
             "completed_event": f"rpt{cycle}_two_mode_protocol_complete",
             "full_rpt_protocol_complete": True, "completed_mode_rates": [0.1, 0.5],
             "next_m_cycle": cycle + 1 if cycle < 500 else None,
             "state_kind": PYBAMM_SOLUTION_STATE_KIND,
-            "protocol_code": "DMMMM", "reference_id": kwargs["reference"]["reference_id"],
+            "protocol_code": kwargs["reference"]["protocol_code"], "reference_id": kwargs["reference"]["reference_id"],
             "source_matched": False, "expected_step_count": plan["step_count"],
             "completed_step_count": accepted_steps, "expected_batch_count": len(plan["batches"]),
             "completed_batch_count": len(plan["batches"]),
-            "conditioned_prefix_not_simulated": cycle == 100,
-            "scope": "conditioned_rpt100_tail" if cycle == 100 else "full_nominal_rpt",
+            "conditioned_prefix_not_simulated": kwargs["anchor_at_0p1c_discharge"],
+            "scope": f"conditioned_rpt{cycle}_tail" if kwargs["anchor_at_0p1c_discharge"] else "full_nominal_rpt",
             "source": "fake complete nominal RPT",
         }
         if material_candidate and not options["omit_rpt_material_identity"]:
             completion["material_volume_porosity_candidate"] = True
         return {
-            "status": "completed", "cell_id": 1, "rpt_cycle": cycle,
+            "status": "completed", "cell_id": kwargs["reference"]["cell_id"], "rpt_cycle": cycle,
             "reference_id": kwargs["reference"]["reference_id"],
             "full_rpt_protocol_complete": True,
             "accepted_batch_count": len(plan["batches"]),
@@ -229,10 +229,11 @@ def trajectory_harness(monkeypatch):
         cycle = kwargs["rpt_cycle"]
         events.append(("rpt", cycle))
         rpt_calls.append(kwargs)
-        if cycle == 100:
+        if kwargs.get("anchor_at_0p1c_discharge"):
             assert kwargs["starting_solution"] is None
             assert kwargs["anchor_at_0p1c_discharge"] is True
-            assert kwargs["starting_state_provenance"] == initial_provenance()
+            if cycle == 100:
+                assert kwargs["starting_state_provenance"] == initial_provenance()
         else:
             assert kwargs["starting_solution"].name == f"M{cycle}"
             assert kwargs["starting_state_provenance"]["completed_cycle"] == cycle
@@ -242,9 +243,10 @@ def trajectory_harness(monkeypatch):
                 assert kwargs["starting_state_provenance"]["material_volume_porosity_candidate"] is True
         if kwargs.get("negative_jtot_atol_a_m2") is not None:
             assert kwargs["positive_current_candidate"] is True
-            assert kwargs["starting_solution"].name == f"M{cycle}"
-            assert kwargs["boundary"].name == f"after-M{cycle}"
-            assert kwargs["handoff"].name == f"handoff-M{cycle}"
+            if not kwargs.get("anchor_at_0p1c_discharge"):
+                assert kwargs["starting_solution"].name == f"M{cycle}"
+                assert kwargs["boundary"].name == f"after-M{cycle}"
+                assert kwargs["handoff"].name == f"handoff-M{cycle}"
             return full_rpt_cycle(kwargs, cycle)
 
         if options["fail_rpt_cycle"] == cycle:
@@ -262,7 +264,7 @@ def trajectory_harness(monkeypatch):
                 "final_handoff": Token("rejected-rpt-handoff"),
             }
 
-        if cycle == 100:
+        if kwargs.get("anchor_at_0p1c_discharge"):
             assert kwargs["boundary"] is initial_boundary
             assert kwargs["handoff"] is None
             assert kwargs["mechanical_lam_increment_mol"] == 0.0
@@ -358,10 +360,10 @@ def trajectory_harness(monkeypatch):
                     "forward": {"status": "failed", "continuation_solution": FakeState("rejected-m")},
                 }
             provenance = {
-                "cell_id": 1,
+                "cell_id": kwargs.get("cell_id", 1),
                 "completed_cycle": cycle,
                 "completed_event": M_CYCLE_COMPLETE_EVENT,
-                "protocol_code": "M",
+                "protocol_code": kwargs.get("protocol_code", "M"),
                 "state_kind": PYBAMM_SOLUTION_STATE_KIND,
                 "source": f"test M{cycle}",
             }
@@ -370,7 +372,7 @@ def trajectory_harness(monkeypatch):
             ]:
                 provenance["material_volume_porosity_candidate"] = True
             if self.kwargs.get("negative_jtot_atol_a_m2") is not None:
-                self.negative_jtot_atol_audit = jtot_atol_audit(cycle_step_list("M"), "m_cycle")
+                self.negative_jtot_atol_audit = jtot_atol_audit(cycle_step_list(kwargs.get("protocol_code", "M")), "m_cycle")
                 if options["bad_m_audit_cycle"] == cycle:
                     self.negative_jtot_atol_audit[0]["variable_name"] = "incorrect state identity"
             coupled = {
@@ -387,13 +389,13 @@ def trajectory_harness(monkeypatch):
                 "whole_cell_lithium_balance_residual_mol": 0.0,
                 "forward": {
                     "status": "completed",
-                    "cell_id": 1,
+                    "cell_id": kwargs.get("cell_id", 1),
                     "cycle_number": cycle,
                     "phase": "ageing_cycle",
-                    "protocol_code": "M",
+                    "protocol_code": kwargs.get("protocol_code", "M"),
                     "step_results": [
                         {"phase": spec["phase"], "event_completed": True}
-                        for spec in cycle_step_list("M")
+                        for spec in cycle_step_list(kwargs.get("protocol_code", "M"))
                     ],
                     "completed_event_count": 6,
                     "all_named_events_completed": True,
@@ -1148,3 +1150,30 @@ def test_missing_rpt_material_identity_rejects_without_releasing_continuation(
     assert result["accepted_rpt_batch_count"] == 0
     assert result["steps"][-1]["accepted_batches"] == []
     assert "continuation_solution" not in result
+
+
+@pytest.mark.parametrize("cell,history", [(2, "DMMMD"), (3, "DMMMH")])
+def test_non_cell1_100_cycle_interval_from_rpt400(trajectory_harness, cell, history):
+    h = trajectory_harness
+    ref = rpt200_reference()
+    ref.update(cell_id=cell, protocol_code=history,
+               reference_id=f"cell_{cell}_fresh_first_logged_voltage")
+    ref["source"]["relative_path"] = f"raw/relaxation data/F/RAW CSV/F_{cell}.csv"
+    provenance = initial_provenance()
+    provenance.update(cell_id=cell, rpt_cycle=400,
+        completed_event="rpt400_effective_full_charge_state",
+        state_semantics="rpt400_effective_state_plus_explicit_7d_degradation_initial_conditions")
+    result = run(h, end_cycle=500, start_rpt_cycle=400, reference=ref,
+        starting_state_provenance=provenance, positive_current_candidate=True,
+        material_volume_porosity_candidate=True, negative_jtot_atol_a_m2=1e-10)
+    assert result["status"] == "completed", result.get("failure")
+    assert result["cell_id"] == cell and result["protocol_code"] == history
+    assert result["accepted_m_cycle_count"] == 100
+    assert result["completed_through_cycle"] == 500
+    assert [row[1]["cycle_number"] for row in h["m_calls"]] == list(range(401, 501))
+    assert all(row[1]["cell_id"] == cell and row[1]["protocol_code"] == history[-1]
+               for row in h["m_calls"])
+    assert [call["rpt_cycle"] for call in h["rpt_calls"]] == [400, 500]
+    assert h["rpt_calls"][0]["starting_solution"] is None
+    assert h["rpt_calls"][1]["starting_solution"].name == "M500"
+    assert result["continuation_state_provenance"]["next_m_cycle"] is None
