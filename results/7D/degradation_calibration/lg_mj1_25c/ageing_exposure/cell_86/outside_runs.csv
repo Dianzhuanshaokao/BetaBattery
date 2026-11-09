@@ -1,1 +1,0 @@
-window,interval_index,measurement_id,source_row_start,source_row_end,timestamp_start_s,timestamp_end_s,measurement_role,current_median_a,trace_row_count,measurement_span_s,max_sample_gap_s,charge_ah,discharge_ah
