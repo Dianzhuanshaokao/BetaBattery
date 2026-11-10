@@ -413,15 +413,20 @@ def _plot(result: Mapping[str, Any], output_dir: Path) -> None:
     cycle = result.get("mscc_cycle")
     if cycle:
         fig, axes = plt.subplots(2, 1, figsize=(8, 6), sharex=True)
+        offset = 0.0
         for trace in cycle.get("trajectory", []):
             step = trace.get("step_result") or {}
             t = step.get("time_s")
             v = step.get("terminal_voltage_v")
             i = step.get("current_a")
-            if t is not None and v is not None:
-                axes[0].plot(np.asarray(t) + float(trace.get("model_time_s", 0.0)), v, label=trace.get("phase"))
-            if t is not None and i is not None:
-                axes[1].plot(np.asarray(t) + float(trace.get("model_time_s", 0.0)), i, label=trace.get("phase"))
+            if t is None:
+                continue
+            t = np.asarray(t, dtype=float) + offset
+            offset = float(t[-1]) if t.size else offset
+            if v is not None:
+                axes[0].plot(t, v, label=trace.get("phase"))
+            if i is not None:
+                axes[1].plot(t, i, label=trace.get("phase"))
         axes[0].set_ylabel("terminal voltage [V]")
         axes[1].set_ylabel("current [A]")
         axes[1].set_xlabel("model time [s]")
