@@ -1,5 +1,13 @@
 # 退化与 P2D 模块规范（src/degradation/）
 
+## 终点状态映射接口要求
+
+`joule_mj1_endpoint_state.NativeEndpointContext.from_engine`只读携带原生对象、边界/LAM/handoff、SOC/时钟、固定7D和SEI参考量；原生Solution不复制或推进，来源元数据不认证状态可续接。`EndpointStateMappingRequest`分开携带11维采样坐标与物理值；`apply_endpoint_state_mapping`要求显式mapper，缺失时抛`EndpointStateMappingUnavailable`，不默认恒等或均匀化。
+
+`project_particle_fields`只处理明确的`(x,)`活性分数、`(x,r)`浓度和轴向/径向体积权重。按根§5.1比例缩放eps_s、用新权重计算常数浓度偏移，保留相对活性分布和浓度梯度；越界候选不可应用，不裁剪。输出只包含建议数组和颗粒锂前后/差额，不冒充原生Solution或完整库存一致化。真实网格提取、同域handoff、IC写回、SEI/孔隙/电解液派生场和DAE初始化须由明确的模型适配实现，不因数组投影成功而自动视为具备这些能力。
+
+2026-11-10 已交付真实原生状态适配组件：`joule_mj1_endpoint_initial_state`从源Solution的`y_slices`提取`(x,)`/`(x,r)`字段，调用`project_particle_fields`，只写回正负极活性物质体积分数和颗粒浓度四个IC，继承其余状态，并用IDAKLU `calculate_consistent_state`构造t=0原生Solution；库存前后与颗粒锂差额单列。`joule_mj1_endpoint_state`新增`EndpointCheckpoint`保存/读取和`NativeEndpointContext.from_rpt_checkpoint`（放电前SOC锚点为`None`）。RPT入口新增0.1C满充`on_full_charge_state`保存点、`completed_model_time_s`，并允许`explicit_endpoint_state_correction`进入anchor分支。MSCC引擎新增`from_rpt_endpoint`和`prepare_from_rpt_endpoint`（只执行0.5C充到10% SOC）。这些组件的回归只证明接口/数组/状态装配；从保存checkpoint出发的真实7D DFN积分、终点条件11D posterior训练/推断和实际RPT200 tail运行仍未验证，不能把组件测试当作物理校正或参数辨识验收。
+
 ## 当前主线：相邻 RPT 区间 7D（2026-11-08）
 
 按根 AGENTS 的逐 cell/相邻 RPT 区间路线开发：11D SBI 为无真值初态/特征，M/D/H 为当前协议，每个候选独立跑 100 圈，终点比较完整 CC-CV Q–V 与容量。全部 cell/区间完成且通过后才完成总任务。禁止强绑定、SHA、门禁和过度防御性开发/验证；下文历史流程不再作为当前要求。
@@ -8,9 +16,9 @@
 
 ## MSCC 引擎接口
 
-`joule_mj1_mscc.JouleMj1MSCCEngine`只消费调用方已组装的11D/7D候选、显式`AccessibleDomainBoundary`、IDAKLU solver factory和网格/守恒容差；它不选择posterior输入或补造机理隐态。`prepare()`按根§5.1先0.1C CC-CV放电至2.5V/0.175A，随后以额定3.5Ah、0.5C充至10%；低压终点是SOC零锚。`run_cycle(action)`按10→20→40→60→80%四段CC、4.2V尾段CC-CV及1C回10%执行；SOC使用有符号Discharge capacity积分/3.5Ah。动作先达到4.2V、命名事件缺失或物理/边界门失败均保留真实终止和失败信息，不把时长上限视作完成。
+`joule_mj1_mscc.JouleMj1MSCCEngine`只消费调用方已组装的11D/7D候选、显式`AccessibleDomainBoundary`、IDAKLU solver factory和网格/守恒容差；它不选择posterior输入或补造机理隐态。`prepare()`按根§5.1先0.1C CC-CV放电至2.5V/0.175A，随后以额定3.5Ah、0.5C充至10%；低压终点是SOC零锚。`run_cycle(action)`按10→20→40→60→80%四段CC、到达80%或4.2V后恒压至0.175A，再1C回10%。分段造成的库存对副反应差额先记录，整圈合计仍用原`amount_tolerance_mol`拒绝；单段的电解液、体积和其余边界门不放宽。SOC使用有符号Discharge capacity积分/3.5Ah。命名事件缺失或物理/边界门失败均保留真实终止和失败信息，不把时长上限视作完成。
 
-`fork()`共享已准备的只读PyBaMM native state，但分支各自持有solver runner、访问域handoff和退化/时间账；各分支的P2D状态不回写。活性模型固定298.15K，并复用物质体积孔隙率、正极current候选、负极jtot分量容差`1e-10 A·m⁻²`及`corrected_spatial_averages`。`EngineResult`只暴露五个实际可提取观测及单位、当前调用轨迹/时间/退化增量和终止原因；原生Solution留在引擎内。组件回归不证明真实DFN可积分，实际求解证据由MSCC运行索引维护。
+`fork()`复制当前引擎状态：原生解只作下一步只读起点，并保留边界、机械 LAM、待应用 handoff、SOC 零点、电量计量和累计时间。分支不回写主状态。热续接不把新的 `theta` 或 `eps_s` 写回浓度场。原生空间分布和全部机理/账本状态按既有续接保留，不调用额外均匀化或theta/eps_s校正算子。`R_f` 按 `rho=R_f/5 nm` 进入电阻率；死锂衰减参考厚度使用组装时的 `Initial SEI thickness [m]`，热续接不把后来的厚度写回该参数。电解液初值满足 `N_e=c_e,0 V_e`。可访问子域内部满液，干区只记在域缩小、干孔和干区固体账中。活性模型固定298.15K，并复用物质体积孔隙率、正极current候选、负极jtot分量容差`1e-10 A·m⁻²`及`corrected_spatial_averages`。`EngineResult`只暴露五个实际可提取观测及单位、当前调用轨迹/时间/退化增量和终止原因；原生Solution留在引擎内。组件回归不证明真实DFN可积分，实际求解证据由MSCC运行索引维护。
 
 
 > 2026-11-07 起：active 仿真/训练路径不再使用 SHA 绑定、审批字段或预算放行门；只保留物理有效性、有限性、库存和协议事件检查。仿真结果在 `results/7D/`，模型权重在 `model/7D/`。下文涉及“批准/授权/SHA 绑定”的历史描述按此更新理解。

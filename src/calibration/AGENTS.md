@@ -1,5 +1,13 @@
 # 校准模块规范（src/calibration/）
 
+## 终点RPT条件SBI接口要求
+
+`joule_mj1_endpoint_sbi.EndpointRPTCondition`只封装完整CC-CV的float32 `(100,2)`观测与`NativeEndpointContext`，不复制原生物理上下文。观测通道按`[Q_Ah/3.5,(V-2.5)/1.7]`，源Q均匀取点，不加噪声或裁剪。
+
+`decode_endpoint_11d_candidate`复用注册域检查并区分完整11维采样坐标和命名物理值；`build_endpoint_state_mapping_request`完整传递全部坐标，不静默固定theta/eps_s，不调用旧snapshot或estimator来代替新条件后验。源身份/相位是上下文声明，接口包装不证明实测Q=0事件或来源匹配。映射、物理前向、训练与后验工件的资格须分别记录，不能以请求成功或组件测试充当物理校正结果。
+
+2026-11-10 退化侧已交付真实PyBaMM初值适配与MSCC接续入口（见`src/degradation/AGENTS.md`的终点状态映射节）；校准侧仍没有终点条件的11D posterior训练或推断，本轮适配器只接收调用方显式给出的完整11D候选，不生成新的条件后验，也不把Q–V重合度当作参数真值。
+
 ## 当前主线：相邻 RPT 区间 7D（2026-11-08）
 
 按根 AGENTS 的逐 cell/相邻 RPT 区间路线开发：11D SBI 为无真值初态/特征，M/D/H 为当前协议，每个候选独立跑 100 圈，终点比较完整 CC-CV Q–V 与容量。全部 cell/区间完成且通过后才完成总任务。禁止强绑定、SHA、门禁和过度防御性开发/验证；下文历史流程不再作为当前要求。
