@@ -1,0 +1,17 @@
+# 端点条件 11D SBI 5000-epoch 预算诊断（47041）
+
+同一 47033 数据集（104/12）、200D Q–V 输入、CPU/seed 0；5000 epochs 用于判断 47039 的验证差距是否由 epoch 预算不足造成。结论：不是；延长训练只会加重过拟合。
+
+| 量 | 47039（2000 ep） | 47041（5000 ep） |
+| --- | ---: | ---: |
+| final train loss | -16.789 | -27.892 |
+| train pairwise NLL | -17.765 | -28.771 |
+| validation pairwise NLL | 30.928 | 63.562 |
+| train−validation gap | 48.69 | 92.33 |
+| raw flow 样本全维在 prior box 内（200 draws） | 0.775 | 0.880 |
+| 全物理域内比例 | 0.755 | 0.865 |
+| `sample((4,), x=...)` | 成功 | 成功 |
+
+前 2000 epoch 的损失与 47039 完全一致（最大差 0.0）；之后训练 NLL 继续下降、验证 NLL 上升。瓶颈是 104 行训练数据，不是 epoch 预算。200 个候选中有 84 个前向失败，扩大到 1000 个候选预计得到约 500–600 个成功样本；47040 已按此提交。
+
+`parameter_truth_available=false`、`scientific_acceptance=false`；本目录只记录预算诊断，不构成参数真值或可辨识性结论。
