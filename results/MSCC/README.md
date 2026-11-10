@@ -13,8 +13,12 @@
 | 47033 端点SBI先验数据 | RPT200 checkpoint；200个注册11D先验候选；每候选只跑0.1C完整放电 | 116 completed / 84 forward_failed / 0 mapping/配置错误；104 train/12 validation；51:32；未训练 | [说明](endpoint_sbi_prior_200_47033/README.md)、[manifest](endpoint_sbi_prior_200_47033/manifest.json) |
 | 47032 端点SBI smoke | RPT200 checkpoint；RPT100后验均值+11轴小扰动；每个候选只跑0.1C完整放电 | 12/12 completed，0 failed；10 train/2 validation；224D适配器读入 (10,224)/(2,224)；不训练、不是正式后验 | [说明](endpoint_sbi_smoke_47032/README.md)、[manifest](endpoint_sbi_smoke_47032/manifest.json) |
 | 47031 长跑验证 | 47030 checkpoint；校正后 RPT200 tail + 0.5C 到 10%；3 圈示例动作表 | 3/3 completed、失败0、未尝试0、无违规；逐圈 SOC 10%、电压约3.2916–3.2917 V；非策略/EOL结论 | [运行说明](47031/README.md)、[summary](47031/continuation_summary.json)、[plots](47031/plots/) |
+| 47035 端点SBI训练 smoke（修复前） | 47033 数据集；200D Q–V + 23D 原始条件块；5 epochs/CPU/seed 0 | pre-fix：training_complete；104/12；final loss 200.10；223D 保存/加载/log-prob 通过；非可用 posterior | [说明](endpoint_sbi_train_smoke_47035/README.md)、[报告](endpoint_sbi_train_smoke_47035/training_report.json) |
+| 47036 端点SBI注册预算（修复前） | 同上；注册 200 epochs/CPU/seed 0 | pre-fix：training_complete；200 步；final loss 91.50；采样仍在 prior box 外 | [说明](endpoint_sbi_train_registered_47036/README.md)、[报告](endpoint_sbi_train_registered_47036/training_report.json) |
+| 47037 端点SBI 2000-epoch 诊断（修复前） | 同上；2000 epochs/CPU/seed 0 | pre-fix：training_complete；final loss 43.23；训练 NLL 45.8 / 验证 49.7；原始样本 100% 在 box 外 | [说明](endpoint_sbi_train_diagnostic_47037/README.md)、[报告](endpoint_sbi_train_diagnostic_47037/training_report.json) |
+| 47039 端点SBI 200D 修复 | 47033 数据集；整列 NaN 与零方差条件列丢弃（23 常量 + 1 NaN），输入 200D；2000 epochs/CPU/seed 0 | training_complete；train NLL -17.77 / validation 30.93；原始样本 82% 在 box 内，拒绝采样成功；104 行上过拟合，7/11 维无单曲线签名 | [说明](endpoint_sbi_train_fixed_47039/README.md)、[报告](endpoint_sbi_train_fixed_47039/training_report.json)、[spec](endpoint_sbi_train_fixed_47039/estimator_spec.json) |
 
-47011旧summary把未尝试数重复统计为72；本轮按100个周期索引核实实际为36，CLI已补回归修复，原summary不改写。47012计数与逐圈文件一致。
+47011旧summary把未尝试数重复统计为72；本轮按100个周期索引核实实际为36，CLI已补回归修复，原summary不改写。47012计数与逐圈文件一致。47038 是修复前的 20000-epoch 诊断，在根因定位后取消，无发布产物；不再保留其权重或结论。
 
 47013终态由`summary.json`核实：`expected/attempted/completed_cycle_count=1000`，`failed_cycle_count=0`，`not_attempted_count=0`，`preparation_status=completed`。它只覆盖cell 1、单一动作`[1.5,1,0.75,0.5]`、固定7D均值和既有隐态/边界假设；不表示EOL、多动作稳定性或参数重新辨识，也不把长时漂移线性外推为确定失败点。
 
