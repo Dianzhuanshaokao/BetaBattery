@@ -26,6 +26,9 @@ DEFAULT_11D_CONFIG_PATH = PROJECT_ROOT / "configs" / "sbi_0p1c_prior.json"
 DEFAULT_TRANSFER_AUDIT_PATH = (
     PROJECT_ROOT / "results" / "7D" / "degradation_priors" / "joule_mj1_7d_transfer_audit.json"
 )
+DEFAULT_SOURCE_AUDIT_PATH = (
+    PROJECT_ROOT / "results" / "7D" / "degradation_priors" / "li2025_7d_source_audit.json"
+)
 
 RPT100_PARAMETER_SEMANTICS = "current_RPT_effective_parameters_not_BOL"
 _ALLOWED_STATE_STATUS = frozenset(
@@ -474,6 +477,10 @@ def _load_json(path: Path, label: str) -> dict[str, Any]:
     return result
 
 
+def _load_source_audit_context(path: str | Path = DEFAULT_SOURCE_AUDIT_PATH) -> dict[str, Any]:
+    return _load_json(Path(path), "Li2025 7D source audit")["frozen_25c_context"]
+
+
 def _is_sha256(value: Any) -> bool:
     if not isinstance(value, str) or len(value) != 64:
         return False
@@ -622,6 +629,7 @@ def build_joule_mj1_7d_fixed_parameter_candidate(
     plating_state_scale_mol_m3: float = 1000.0,
     function_overrides: Mapping[str, PyBaMMFunctionHypothesis] | None = None,
     transfer_audit_path: str | Path = DEFAULT_TRANSFER_AUDIT_PATH,
+    source_audit_path: str | Path = DEFAULT_SOURCE_AUDIT_PATH,
 ) -> JouleMJ17DFixedParameterCandidate:
     """Build ParameterValues and report actual PyBaMM parameter-key gaps.
 
@@ -750,10 +758,7 @@ def build_joule_mj1_7d_fixed_parameter_candidate(
             "No graphite-only default is inserted; explicit source/rationale is required.",
         )
 
-    context = _load_json(
-        PROJECT_ROOT / "results/7D/degradation_priors/li2025_7d_source_audit.json",
-        "Li2025 7D source audit",
-    )["frozen_25c_context"]
+    context = _load_source_audit_context(source_audit_path)
     put("SEI growth activation energy [J.mol-1]",
         float(context["sei_growth_activation_energy_j_per_mol"]),
         "li2025_7d_source_audit.json::frozen_25c_context", "frozen_25C_transfer_context",
