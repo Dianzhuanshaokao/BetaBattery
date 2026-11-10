@@ -19,7 +19,7 @@
 | 47039 端点SBI 200D 修复 | 47033 数据集；整列 NaN 与零方差条件列丢弃（23 常量 + 1 NaN），输入 200D；2000 epochs/CPU/seed 0 | training_complete；train NLL -17.77 / validation 30.93；原始样本 82% 在 box 内，拒绝采样成功；104 行上过拟合，7/11 维无单曲线签名 | [说明](endpoint_sbi_train_fixed_47039/README.md)、[报告](endpoint_sbi_train_fixed_47039/training_report.json)、[spec](endpoint_sbi_train_fixed_47039/estimator_spec.json) |
 | 47041 端点SBI 5000-epoch 预算 | 同上；5000 epochs/CPU/seed 0 | training_complete；train NLL -28.77 / validation 63.56（差距从 48.7 增至 92.3）；原始样本 88% 在 box 内；延长训练加重过拟合，瓶颈是 104 行 | [说明](endpoint_sbi_train_budget5000_47041/README.md)、[报告](endpoint_sbi_train_budget5000_47041/training_report.json) |
 
-47011旧summary把未尝试数重复统计为72；本轮按100个周期索引核实实际为36，CLI已补回归修复，原summary不改写。47012计数与逐圈文件一致。47038 是修复前的 20000-epoch 诊断，在根因定位后取消，无发布产物；不再保留其权重或结论。47040 是扩大到 1000 个先验候选的数据集作业（同 checkpoint/7D/协议，`prior` 模式）；47042 已按 `afterok:47040` 排队、以 5000 epochs 训练该数据集。两者完成前不补写结果计数或结论。
+47011旧summary把未尝试数重复统计为72；本轮按100个周期索引核实实际为36，CLI已补回归修复，原summary不改写。47012计数与逐圈文件一致。47038 是修复前的 20000-epoch 诊断，在根因定位后取消，无发布产物；不再保留其权重或结论。47040 是扩大到 1000 个先验候选的数据集作业（同 checkpoint/7D/协议，`prior` 模式）；47042（5000 epochs）与47043（2000 epochs）已按 `afterok:47040` 排队训练同一数据集，事后按validation NLL选择。完成前不补写结果计数或结论。
 
 47013终态由`summary.json`核实：`expected/attempted/completed_cycle_count=1000`，`failed_cycle_count=0`，`not_attempted_count=0`，`preparation_status=completed`。它只覆盖cell 1、单一动作`[1.5,1,0.75,0.5]`、固定7D均值和既有隐态/边界假设；不表示EOL、多动作稳定性或参数重新辨识，也不把长时漂移线性外推为确定失败点。
 
