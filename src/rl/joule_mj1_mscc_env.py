@@ -137,6 +137,8 @@ class JouleMj1MSCCEnv(gym.Env):
         super().reset(seed=seed)
         if options not in (None, {}):
             raise ValueError("reset options are not supported")
+        # The first reset prepares once and caches that engine. Later resets fork
+        # the cache. The Gym seed does not replace the physical hidden state.
 
         if self._master_engine is None:
             try:

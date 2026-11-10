@@ -32,6 +32,17 @@ def test_cycle_lithium_identity_sums_opposite_segment_residuals():
     assert mscc_cycle_lithium_identity_residual_mol(traces) == pytest.approx(1.6e-11)
 
 
+def test_cycle_lithium_identity_rejects_nonfinite_residual():
+    traces = [
+        {"dryout_observables": {"lithium_balance_diagnostics_mol": {
+            "inventory_vs_side_reactions_plus_lam_residual": float("nan"),
+        }}},
+    ]
+
+    with pytest.raises(ValueError, match="nonfinite"):
+        mscc_cycle_lithium_identity_residual_mol(traces)
+
+
 def test_action_uses_four_rated_capacity_c_rates():
     action = validate_mscc_action([0.5, 0.5, 1.5, 1.0])
 

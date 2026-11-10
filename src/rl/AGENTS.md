@@ -65,7 +65,8 @@ PYTHONPATH=src pytest tests/test_lifecycle_env.py \
 - `action` 是 `[C1,C2,C3,C4]`，范围分别为 `[0.5,2]`、`[0.5,2]`、`[0.5,1.5]`、`[0.5,1]`。一次 `step` 完成整个四段 MSCC 充电及 1C 放电回 10%；完成态原生 P2D 状态可续接到下一个 step。
 - 观测固定为五个有单位的标量：`soc_fraction`（1）、`terminal_voltage_v`（V）、`current_a`（A，充电为正、放电为负）、`model_time_s`（s，从 RPT100 初态累计）及 `temperature_k`（K，等温 298.15）。任何字段缺失、无效或单位不符时不得补零：step 返回上一条有效观测并显式截断或结束，reset 准备失败时抛出包含失败上下文的异常。
 - reward 恒为 `0`，info 中必须包含 `reward_enabled: false`。info 保留引擎原始结果、轨迹、充电时间、退化量、违规与 traceback；缺失退化/privileged 量不能填 0 冒充观测。环境不构造 10D belief、趋势或 6D privileged 向量。
-- `protocol_infeasible`（80% SOC 前触及 4.2 V）以 `terminated=True` 返回；solver/物理状态/边界拒绝以 `truncated=True` 返回。显式 `max_episode_steps` 只表示人工截断；当前环境不声称 EOL 证据。结束后必须 reset 才能继续。
+- `protocol_infeasible` 只用于准备阶段在 10% SOC 前触及 4.2 V，或 1C 回 10% 时先触及 2.5 V。80% SOC 前触及 4.2 V 不是不可行，引擎应转入恒压。solver/物理状态/边界拒绝以 `truncated=True` 返回。显式 `max_episode_steps` 只表示人工截断；当前环境不声称 EOL 证据。结束后必须 reset 才能继续。
+- 首次 `reset` 准备一次并缓存引擎；此后 `reset` 从该准备态 `fork`。Gymnasium seed 不更换物理隐态，环境也不另收隐态向量。五维观测是部分观测，不是完整退化状态；后续 Actor 不直接接收隐态包。
 - 本环境是当前最小物理接口。上文 `LifecycleState[10]` belief、SafetyShield、SAC 与旧环境测试属于后续目标或历史接口，不得作为本环境的输入、缺失值填充值或已实现能力。
 
 组件接口测试在 `tests/test_joule_mj1_mscc_env.py`；组件替身只核验 Gymnasium 接口，不证明真实 P2D 物理运行。真实运行与协议验真由独立验证入口负责。

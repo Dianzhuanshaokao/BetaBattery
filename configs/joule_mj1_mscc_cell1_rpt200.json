@@ -1,0 +1,117 @@
+{
+  "schema_version": 1,
+  "purpose": "cell1_rpt200_mscc_study",
+  "source": {
+    "dataset_role": "Joule-adapted",
+    "cell_id": 1,
+    "rpt_cycle": 200,
+    "source_member": "DM/DM_1.csv",
+    "initial_state": {
+      "summary_path": "11D/closed_loop/posterior_summary.npz",
+      "records_path": "LG_MJ1/observations/records.csv",
+      "statistic": "posterior_mean",
+      "coordinate_system": "registered_sampling_coordinates",
+      "cell_id": 1,
+      "rpt_cycle": 200,
+      "source_member": "DM/DM_1.csv"
+    },
+    "degradation": {
+      "parameter_source": "interval_posterior_mean",
+      "candidate_role": "interval_posterior_mean",
+      "start_rpt_cycle": 100,
+      "end_rpt_cycle": 200,
+      "applicable_rpt_cycle": 200,
+      "parameter_coordinates": "log10",
+      "parameter_order": [
+        "sei_lithium_diffusivity",
+        "inner_outer_sei_partial_molar_volume",
+        "dead_lithium_decay_constant",
+        "plating_rate_constant",
+        "positive_lam_rate",
+        "negative_lam_rate",
+        "negative_cracking_rate_factor"
+      ],
+      "theta_log10": [
+        -17.84878198814392,
+        -4.417028759479523,
+        -6.632404381275177,
+        -9.869258611679077,
+        -14.198035718917847,
+        -9.753960348129272,
+        -22.991705774307253
+      ],
+      "posterior_sample_count": 1000,
+      "posterior_seed": 1106,
+      "identification": "precomputed mean of 1000 log10 samples from the trained shared interval posterior conditioned on cell 1 RPT100 and RPT200 features; explicit coordinates in this config are authoritative"
+    },
+    "hidden_state_hypotheses": {
+      "mechanistic_state_and_reservoir_config": "configs/internal/joule_mj1_7d_plating_scale_0p00001.json",
+      "boundary_and_tolerances_config": "configs/internal/joule_mj1_7d_wetted_domain_pilot.json",
+      "mechanistic_state_source_fields": ["mechanistic_state", "reservoir_state", "plating_state_scale_mol_m3"],
+      "boundary_source_fields": ["accessible_domain_seed", "amount_tolerance_mol", "volume_tolerance_m3", "ec_partial_molar_volume_m3_mol"],
+      "negative_volume_change_hypothesis": "PyBaMM OKane2022 Ai2020 source-transfer hypothesis",
+      "mechanical_lam_increment_mol": 0.0,
+      "mechanical_lam_increment_status": "explicit_anchor_not_integrated_from_rpt100_to_rpt200",
+      "status": "kinetic_parameters_are_interval_posterior_mean_hidden_state_is_explicit_hypothesis"
+    },
+    "li2025_source_audit_path": "7D/degradation_priors/li2025_7d_source_audit.json",
+    "solver": {
+      "kind": "IDAKLUSolver",
+      "transfer_audit_path": "7D/degradation_priors/joule_mj1_7d_transfer_audit.json",
+      "settings_source": "configs/internal/joule_mj1_7d_plating_scale_0p00001.json",
+      "settings_field": "solver",
+      "var_pts_source": "configs/internal/joule_mj1_7d_plating_scale_0p00001.json",
+      "var_pts_field": "solver.var_pts",
+      "negative_jtot_atol_a_m2": 1e-10
+    }
+  },
+  "protocol": {
+    "rated_capacity_ah": 3.5,
+    "temperature_k": 298.15,
+    "preparation_discharge": {
+      "c_rate": 0.1,
+      "cutoff_voltage_v": 2.5,
+      "cv_voltage_v": 2.5,
+      "cv_cutoff_current_a": 0.175
+    },
+    "preparation_charge": {
+      "c_rate": 0.5,
+      "target_soc": 0.1
+    },
+    "soc_boundaries": [0.1, 0.2, 0.4, 0.6, 0.8],
+    "c_rate_min": [0.5, 0.5, 0.5, 0.5],
+    "c_rate_max": [2.0, 2.0, 1.5, 1.0],
+    "post_charge_tail": {
+      "switch_to_cv": "soc_80pct_or_voltage_4p2v",
+      "cutoff_voltage_v": 4.2,
+      "cv_cutoff_current_a": 0.175
+    },
+    "pre_80_soc_cutoff_voltage_v": 4.2,
+    "post_cycle_discharge": {
+      "c_rate": 1.0,
+      "target_soc": 0.1
+    },
+    "rest_between_stages_s": 0.0,
+    "current_sign_convention": "charge_positive_discharge_negative"
+  },
+  "environment": {
+    "reward": 0.0,
+    "reward_enabled": false
+  },
+  "validation": {
+    "prepare_count": 1,
+    "branches": [
+      {
+        "name": "action_1p5_1_0p75_0p5",
+        "action": [1.5, 1.0, 0.75, 0.5],
+        "cycles": 1000
+      }
+    ],
+    "fixed_attempts_no_retry_or_replacement": true,
+    "parameter_truth_available": false,
+    "scientific_verdict_enabled": false,
+    "training": false,
+    "surrogate": false,
+    "rul": false
+  }
+}
