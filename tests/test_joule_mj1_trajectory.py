@@ -1177,3 +1177,16 @@ def test_non_cell1_100_cycle_interval_from_rpt400(trajectory_harness, cell, hist
     assert h["rpt_calls"][0]["starting_solution"] is None
     assert h["rpt_calls"][1]["starting_solution"].name == "M500"
     assert result["continuation_state_provenance"]["next_m_cycle"] is None
+
+
+def test_rpt200_passes_full_charge_checkpoint_hook(trajectory_harness):
+    h = trajectory_harness
+    seen = []
+
+    def save(payload):
+        seen.append(payload)
+
+    run_to_rpt200(h, on_full_charge_state=save)
+
+    rpt = next(call for call in h["rpt_calls"] if call["rpt_cycle"] == 200)
+    assert rpt["on_full_charge_state"] is save

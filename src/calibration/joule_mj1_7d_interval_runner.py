@@ -233,11 +233,20 @@ def run_interval_candidate(config, *, output_dir, data_dir, results_dir):
         if event["event"] in ("m_cycle_completed", "rpt_completed"):
             publish(output_dir / "progress.json", event)
 
+    checkpoint_dir = output_dir / "endpoint_full_charge"
+
+    def save_full_charge_state(payload):
+        from degradation.joule_mj1_endpoint_state import save_endpoint_checkpoint
+
+        save_endpoint_checkpoint(checkpoint_dir, payload)
+
     with NativeIcStderrThrottle(fd=2):
         trajectory = simulate_interval_candidate(
             eleven_d_draw=draw, end_rpt_cycle=end, log10_7d_values=pilot["seven_d_log10"],
             mechanistic_state=state, reservoir_state=reservoir,
             plating_state_scale_mol_m3=base["plating_state_scale_mol_m3"],
+            seven_d_role=pilot.get("candidate_role", "explicit_prior_draw"),
+            on_full_charge_state=save_full_charge_state,
             function_overrides={"Negative electrode volume change": PyBaMMFunctionHypothesis(
                 graphite_volume_change_Ai2020, "PyBaMM OKane2022 Ai2020",
                 "source_transfer_hypothesis", "Existing explicit volume-change transfer hypothesis.")},

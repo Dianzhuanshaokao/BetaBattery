@@ -60,4 +60,5 @@
 - [RPT入口](src/degradation/joule_mj1_rpt.py)新增0.1C满充`on_full_charge_state`保存点与`completed_model_time_s`，anchor门接受显式校正状态；[MSCC引擎](src/degradation/joule_mj1_mscc.py)新增`from_rpt_endpoint`与只做0.5C充到10% SOC的`prepare_from_rpt_endpoint`；[终点编排](src/degradation/joule_mj1_endpoint_initial_state.py)新增RPT200 tail运行与Q–V诊断。
 - 组件验证：Task 1 18项、Task 2 25项（含7D回归）、Task 3 23项、Task 4 32项、Task 5 93项（RPT+轨迹）、Task 6 57项（引擎+CLI+环境）、Task 7 85项联合回归，均通过；没有新的P2D积分、训练或posterior数据。
 - 复审修复：0.1C满充保存点改写为anchor事件并保留原batch事件；per-batch gate只在anchor批次接受显式校正；校正provenance保留material/positive candidate身份和完整11D/7D身份；终点编排按校正后audit重建handoff颗粒Li并更新电解液/孔隙目标。新增真实粗网格7D DFN构建/离散/IDAKLU一致初值组件测试（需`BETABATTERY_REAL_MODEL_TESTS=1`，不积分时间），实测通过。
-- 未验证：从已保存checkpoint出发的实际RPT200 tail/DAE求解、终点条件11D posterior训练/推断。Q–V诊断不构成参数真值、模型适用性或可辨识性验收；实际运行前仍需显式给出完整11D候选和源checkpoint。
+- 2026-11-11 实际求解验证：作业47026从RPT100 11D后验均值+100→200区间后验均值7D跑完100圈M和完整RPT200，保存RPT200 0.1C满充checkpoint；作业47030完成eps_s/theta校正、RPT200 tail、0.5C到10% SOC和一圈MSCC，全部completed、无违规。校正颗粒锂合计+1.162e-3 mol，SEI/裂纹/镀锂/死锂差额0；校正Q–V电压RMSE 31.97 mV、容量相对误差1.52%；interval RPT200 RMSE 31.16 mV。可视化在[plots](results/MSCC/endpoint_rpt200_interval_mean/interval/plots/)，详细数值见[运行说明](results/MSCC/endpoint_rpt200_interval_mean/README.md)。
+- 剩余未验证：终点条件11D posterior训练/推断；两次Q–V RMSE均略高于30 mV开发阈值，不能记为逐项通过；单cell/单动作/单区间，无EOL、多动作稳定性或热安全结论。

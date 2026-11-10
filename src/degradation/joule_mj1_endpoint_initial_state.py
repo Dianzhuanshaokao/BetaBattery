@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from copy import deepcopy
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 import math
 from types import MappingProxyType
 from typing import Any, ClassVar
@@ -30,6 +30,7 @@ from degradation.joule_mj1_wetted_domain import (
     ACCESSIBLE_DOMAIN_INPUT,
     SolidLithiumInventory,
 )
+from degradation.joule_mj1_wetted_domain_boundary import AccessibleDomainBoundary
 from degradation.joule_mj1_wetted_domain_forward import (
     WettedDomainHandoff,
     evaluate_wetted_initial_state,
@@ -583,6 +584,7 @@ def build_endpoint_corrected_state(
         "rpt_cycle": context.rpt_cycle,
         "completed_event": context.source_phase,
         "state_kind": "explicit_endpoint_state_correction",
+        "source": "joule_mj1_endpoint_initial_state.build_endpoint_corrected_state",
         "source_state_kind": context.source_status,
         "material_volume_porosity_candidate": source_material,
         "positive_current_candidate": source_positive,
@@ -660,6 +662,8 @@ def _endpoint_qv_diagnostic(steps: Any, observation_qv: Any) -> dict[str, Any]:
             "status": "completed",
             "model_capacity_ah": float(capacity[-1]),
             "encoded_qv_rmse": rmse,
+            "model_encoded_qv": model.tolist(),
+            "observed_encoded_qv": observed.tolist(),
             "passes_curve_criteria": False,
             "note": "diagnostic_not_acceptance",
         }
@@ -727,18 +731,30 @@ def run_endpoint_rpt_and_prepare(
                 "dead_mol",
             )
         }
-        corrected_handoff_delta["electrolyte_lithium_mol"] = float(
-            audit["electrolyte_lithium_mol"]
-        ) - handoff.target_liquid_lithium_mol
-        corrected_handoff_delta["pore_volume_m3"] = float(
-            audit["accessible_pore_volume_m3"]
-        ) - handoff.target_pore_volume_m3
+        corrected_liquid = float(audit["electrolyte_lithium_mol"])
+        corrected_pore = float(audit["accessible_pore_volume_m3"])
+        corrected_handoff_delta["electrolyte_lithium_mol"] = (
+            corrected_liquid - handoff.target_liquid_lithium_mol
+        )
+        corrected_handoff_delta["pore_volume_m3"] = (
+            corrected_pore - handoff.target_pore_volume_m3
+        )
+        boundary = rpt_kwargs.get("boundary")
+        if not isinstance(boundary, AccessibleDomainBoundary):
+            raise TypeError("rpt_run_kwargs['boundary'] must be an AccessibleDomainBoundary")
+        corrected_local = replace(
+            boundary.local,
+            pore_volume_m3=corrected_pore,
+            jelly_roll_liquid_volume_m3=corrected_pore,
+            jelly_roll_lithium_mol=corrected_liquid,
+        )
+        rpt_kwargs["boundary"] = replace(boundary, local=corrected_local)
         rpt_kwargs["handoff"] = WettedDomainHandoff(
             source_fraction=handoff.source_fraction,
             target_fraction=handoff.target_fraction,
-            source_liquid_lithium_mol=float(audit["electrolyte_lithium_mol"]),
-            target_liquid_lithium_mol=float(audit["electrolyte_lithium_mol"]),
-            target_pore_volume_m3=float(audit["accessible_pore_volume_m3"]),
+            source_liquid_lithium_mol=corrected_liquid,
+            target_liquid_lithium_mol=corrected_liquid,
+            target_pore_volume_m3=corrected_pore,
             target_solid_lithium=corrected_solid,
         )
     rpt_kwargs.update(
@@ -755,6 +771,7 @@ def run_endpoint_rpt_and_prepare(
             "failure_message": rpt.get("failure_message"),
             "rpt": rpt,
             "corrected": corrected,
+            "corrected_handoff_delta": corrected_handoff_delta,
         }
     try:
         anchor = float(

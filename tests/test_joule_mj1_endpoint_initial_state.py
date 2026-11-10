@@ -518,12 +518,20 @@ def test_consistent_solution_rejects_state_size_mismatch(monkeypatch):
 
 def test_endpoint_orchestration_rebuilds_handoff_particle_fields(monkeypatch):
     from contextlib import nullcontext
+    from degradation.joule_mj1_dryout_bridge import DryoutBoundary
     from degradation.joule_mj1_wetted_domain import SolidLithiumInventory
+    from degradation.joule_mj1_wetted_domain_boundary import AccessibleDomainBoundary
     from degradation.joule_mj1_wetted_domain_forward import WettedDomainHandoff
     import degradation.joule_mj1_endpoint_initial_state as module
 
     source_solid = SolidLithiumInventory(0.1, 0.2, 0.01, 0.002, 0.003, 0.004)
     handoff = WettedDomainHandoff(1.0, 1.0, 1.0, 1.0, 1e-6, source_solid)
+    boundary = AccessibleDomainBoundary(
+        1.0,
+        0.0,
+        DryoutBoundary(1e-6, 1e-6, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0),
+        SolidLithiumInventory(0, 0, 0, 0, 0, 0),
+    )
     corrected = SimpleNamespace(
         solution=object(),
         provenance={"source_model_time_s": 0.0},
@@ -584,7 +592,7 @@ def test_endpoint_orchestration_rebuilds_handoff_particle_fields(monkeypatch):
         ),
         accessible_fraction=1.0,
         reference={},
-        rpt_run_kwargs={"handoff": handoff, "boundary": object()},
+        rpt_run_kwargs={"handoff": handoff, "boundary": boundary},
         engine_kwargs={"candidate": object()},
     )
 

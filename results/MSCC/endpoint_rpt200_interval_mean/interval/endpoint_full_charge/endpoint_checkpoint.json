@@ -1,0 +1,68 @@
+{
+  "cell_id": 1,
+  "rpt_cycle": 200,
+  "batch": {
+    "rpt_cycle": 200,
+    "cell_id": 1,
+    "history_code": "DMMMM",
+    "batch_index": 17,
+    "mode_c_rate": 0.1,
+    "kind": "full_charge",
+    "soc_index": null,
+    "nominal_soc_target_pct": null,
+    "reference_id": "cell_1_fresh_first_logged_voltage",
+    "steps": [
+      {
+        "phase": "rpt200_0p1c_full_charge_cc_00",
+        "control": "CC",
+        "direction": "charge",
+        "c_rate": 0.1,
+        "nominal_current_a": 0.35000000000000003,
+        "until_voltage_v": 4.2,
+        "termination_kind": "event"
+      },
+      {
+        "phase": "rpt200_0p1c_full_charge_cv_01",
+        "control": "CV",
+        "direction": "charge",
+        "voltage_v": 4.2,
+        "until_current_c_rate": 0.05,
+        "nominal_cutoff_current_a": 0.17500000000000002,
+        "termination_kind": "event"
+      }
+    ]
+  },
+  "provenance": {
+    "cell_id": 1,
+    "completed_cycle": 200,
+    "rpt_cycle": 200,
+    "completed_event": "rpt200_full_charge_after_soc_pulses",
+    "protocol_code": "DMMMM",
+    "state_kind": "pybamm_solution",
+    "source": "joule_mj1_7d_forward.run_rpt_batch",
+    "scope": "single_rpt_batch",
+    "full_rpt_protocol_complete": false,
+    "batch_index": 17,
+    "mode_c_rate": 0.1,
+    "kind": "full_charge",
+    "reference_id": "cell_1_fresh_first_logged_voltage",
+    "source_matched": false,
+    "next_m_cycle": null,
+    "material_volume_porosity_candidate": true,
+    "batch_completed_event": "rpt200_batch_complete",
+    "positive_current_candidate": true
+  },
+  "mechanical_lam_increment_mol": 2.776416417978332e-08,
+  "model_time_s": 66985.89685096098,
+  "seven_d_log10_values": [
+    -17.84878198814392,
+    -4.417028759479523,
+    -6.632404381275177,
+    -9.869258611679077,
+    -14.198035718917847,
+    -9.753960348129272,
+    -22.991705774307253
+  ],
+  "sei_reference_thickness_m": 4.867060575855003e-09,
+  "state_serialization": "cloudpickle_trusted_local_pybamm_last_state"
+}

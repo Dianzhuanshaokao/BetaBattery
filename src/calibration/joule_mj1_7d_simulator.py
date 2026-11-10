@@ -247,7 +247,9 @@ def _boundary_matches_reservoir_anchor(
 
 def simulate_interval_candidate(*, eleven_d_draw, end_rpt_cycle, log10_7d_values,
                                 mechanistic_state, reservoir_state, function_overrides,
-                                plating_state_scale_mol_m3, **trajectory_inputs):
+                                plating_state_scale_mol_m3,
+                                seven_d_role="explicit_prior_draw",
+                                on_full_charge_state=None, **trajectory_inputs):
     """Run one adjacent interval from its own SBI state, with no parameter truth.
 
     Hidden mechanism/reservoir coordinates remain caller-supplied hypotheses.
@@ -264,7 +266,7 @@ def simulate_interval_candidate(*, eleven_d_draw, end_rpt_cycle, log10_7d_values
     candidate = build_joule_mj1_7d_fixed_parameter_candidate(
         eleven_d_draw=eleven_d_draw, mechanistic_state=mechanistic_state,
         reservoir_state=reservoir_state, seven_d_log10_values=log10_7d_values,
-        seven_d_role="explicit_prior_draw", function_overrides=function_overrides,
+        seven_d_role=seven_d_role, function_overrides=function_overrides,
         plating_state_scale_mol_m3=plating_state_scale_mol_m3,
     )
     return run_nominal_trajectory(
@@ -280,5 +282,6 @@ def simulate_interval_candidate(*, eleven_d_draw, end_rpt_cycle, log10_7d_values
         full_parameter_values=candidate.parameter_values,
         log10_7d_parameters=log10_7d_values,
         mechanical_lam_increment_mol=0.0,
+        on_full_charge_state=on_full_charge_state,
         **trajectory_inputs,
     )

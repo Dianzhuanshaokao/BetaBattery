@@ -442,6 +442,7 @@ def run_nominal_trajectory(
     material_volume_porosity_candidate: bool = False,
     negative_jtot_atol_a_m2: float | None = None,
     on_accepted_step: Callable[[Mapping[str, Any], Any], None] | None = None,
+    on_full_charge_state: Callable[[Mapping[str, Any]], None] | None = None,
     publish_progress: Callable[[Mapping[str, Any]], None] | None = None,
 ) -> dict[str, Any]:
     """Run M/D/H blocks from this cell's SBI state at ``start_rpt_cycle``.
@@ -475,6 +476,8 @@ def run_nominal_trajectory(
         raise TypeError("solver_factory must be callable")
     if on_accepted_step is not None and not callable(on_accepted_step):
         raise TypeError("on_accepted_step must be callable")
+    if on_full_charge_state is not None and not callable(on_full_charge_state):
+        raise TypeError("on_full_charge_state must be callable")
     if publish_progress is not None and not callable(publish_progress):
         raise TypeError("publish_progress must be callable")
 
@@ -679,6 +682,8 @@ def run_nominal_trajectory(
                 on_accepted_batch=accepted_batch,
                 publish_progress=batch_progress,
             )
+            if on_full_charge_state is not None:
+                rpt_kwargs["on_full_charge_state"] = on_full_charge_state
             if positive_current_candidate:
                 rpt_kwargs["positive_current_candidate"] = True
             if material_volume_porosity_candidate:
@@ -950,6 +955,7 @@ def run_cell_1_to_rpt200(
     observed: Mapping[str, Any] | None = None,
     on_accepted_m_cycle: Callable[[Mapping[str, Any], Any], None] | None = None,
     on_accepted_rpt_batch: Callable[[Mapping[str, Any], Any], None] | None = None,
+    on_full_charge_state: Callable[[Mapping[str, Any]], None] | None = None,
     publish_progress: Callable[[Mapping[str, Any]], None] | None = None,
 ) -> dict[str, Any]:
     """Continue a qualified M101 state through M200 and the full RPT200.
@@ -962,6 +968,8 @@ def run_cell_1_to_rpt200(
     """
     if type(material_volume_porosity_candidate) is not bool:
         raise TypeError("material_volume_porosity_candidate must be a bool")
+    if on_full_charge_state is not None and not callable(on_full_charge_state):
+        raise TypeError("on_full_charge_state must be callable")
     if (
         isinstance(starting_state_provenance, Mapping)
         and starting_state_provenance.get("material_volume_porosity_candidate") is True
@@ -1252,6 +1260,8 @@ def run_cell_1_to_rpt200(
                     observed=observed,
                     on_accepted_batch=accepted_rpt_batch,
                     publish_progress=rpt_progress,
+                    **({"on_full_charge_state": on_full_charge_state}
+                       if on_full_charge_state is not None else {}),
                 )
             except Exception as exc:
                 rpt_step["status"] = "execution_error"
