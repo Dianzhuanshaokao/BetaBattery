@@ -234,3 +234,110 @@ def test_projection_rejects_theta_offset_out_of_concentration_bounds():
                 "particle_radius_m": 3e-6,
             },
         )
+
+
+from degradation.joule_mj1_endpoint_initial_state import (
+    EndpointCorrectedState,
+    build_consistent_endpoint_solution,
+    write_particle_initial_conditions,
+)
+
+
+def test_write_particle_initial_conditions_replaces_only_four_vectors():
+    model, solution, _, expected_n, expected_p = _toy_model_and_solution()
+    eps_n = next(v for v in model.variables.values() if v.name == EPS_N_NAME)
+    eps_p = next(v for v in model.variables.values() if v.name == EPS_P_NAME)
+    cs_n = next(v for v in model.variables.values() if v.name == CS_N_NAME)
+    cs_p = next(v for v in model.variables.values() if v.name == CS_P_NAME)
+    untouched = pybamm.Scalar(123.0)
+    model.initial_conditions = {
+        eps_n: pybamm.Scalar(0.5),
+        eps_p: pybamm.Scalar(0.5),
+        cs_n: pybamm.Scalar(1.0),
+        cs_p: pybamm.Scalar(1.0),
+        pybamm.Variable("untouched", domain="negative electrode"): untouched,
+    }
+
+    class Projection:
+        eps_s_after = np.array([0.6, 0.6, 0.6])
+        c_s_after_mol_m3 = expected_n
+
+    class PositiveProjection:
+        eps_s_after = np.array([0.55, 0.55])
+        c_s_after_mol_m3 = expected_p
+
+    write_particle_initial_conditions(model, Projection(), PositiveProjection())
+
+    assert np.asarray(model.initial_conditions[cs_n].evaluate()).reshape(-1).tolist() == [
+        0.0, 1.0, 2.0, 3.0, 4.0, 5.0,
+    ]
+    assert np.asarray(model.initial_conditions[cs_p].evaluate()).reshape(-1).tolist() == [
+        0.0, 1.0, 2.0, 3.0, 4.0, 5.0,
+    ]
+    assert np.asarray(model.initial_conditions[eps_n].evaluate()).reshape(-1).tolist() == [0.6, 0.6, 0.6]
+    assert model.initial_conditions[
+        next(v for v in model.initial_conditions if v.name == "untouched")
+    ] is untouched
+
+
+def test_consistent_solution_uses_solver_consistent_state_and_finite_values(monkeypatch):
+    import degradation.joule_mj1_endpoint_initial_state as module
+
+    monkeypatch.setattr(module, "cache_physical_state", lambda solution: None)
+
+    class BuiltModel:
+        pass
+
+    class Solver:
+        def set_up(self, model):
+            self.set_up_model = model
+
+        def calculate_consistent_state(self, model, time, inputs):
+            assert model is self.set_up_model
+            assert time == 0.0
+            return [np.array([[1.0], [2.0]])]
+
+    class Solution:
+        def __init__(self, *args, **kwargs):
+            self.args = args
+            self.kwargs = kwargs
+
+    built = BuiltModel()
+    solver = Solver()
+    solution = build_consistent_endpoint_solution(
+        built,
+        parameter_values=object(),
+        solver=solver,
+        var_pts={"x_n": 3},
+        inputs={"fraction": 0.9},
+        simulation_factory=lambda model, **kwargs: type(
+            "Simulation", (), {"build": lambda self: built}
+        )(),
+        solution_factory=Solution,
+    )
+
+    assert solver.set_up_model is built
+    assert solution.args[1][0].tolist() == [[1.0], [2.0]]
+    assert solution.kwargs["check_solution"] is False
+
+
+def test_consistent_solution_rejects_nonfinite_state():
+    class Solver:
+        def set_up(self, model):
+            pass
+
+        def calculate_consistent_state(self, model, time, inputs):
+            return [np.array([[np.nan]])]
+
+    with pytest.raises(ValueError, match="finite"):
+        build_consistent_endpoint_solution(
+            object(),
+            parameter_values=object(),
+            solver=Solver(),
+            var_pts={"x_n": 3},
+            inputs={"fraction": 0.9},
+            simulation_factory=lambda model, **kwargs: type(
+                "Simulation", (), {"build": lambda self: object()}
+            )(),
+            solution_factory=lambda *a, **k: None,
+        )

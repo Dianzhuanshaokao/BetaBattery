@@ -9,9 +9,11 @@ later task. All extraction uses PyBaMM's own state vector and mesh ordering.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from copy import deepcopy
+from dataclasses import asdict, dataclass, field
 import math
-from typing import Any
+from types import MappingProxyType
+from typing import Any, ClassVar
 
 import numpy as np
 
@@ -20,6 +22,8 @@ from degradation.joule_mj1_endpoint_state import (
     EndpointStateMappingRequest,
     project_particle_fields,
 )
+from degradation.joule_mj1_state_transfer import cache_physical_state
+from degradation.joule_mj1_wetted_domain import ACCESSIBLE_DOMAIN_INPUT
 
 
 EPS_N_NAME = "Negative electrode active material volume fraction"
@@ -272,3 +276,262 @@ def project_native_particle_fields(
         geometry=positive_geometry,
     )
     return negative, positive
+
+
+@dataclass(frozen=True)
+class EndpointCorrectedState:
+    """Correction payload with a real t=0 native Solution.
+
+    The two projections are array-only records; the Solution is the actual
+    corrected native state. Its provenance distinguishes it from a thermal
+    continuation and from a solved RPT batch.
+    """
+
+    solution: Any = field(repr=False, compare=False)
+    mapping: tuple[EndpointParticleFieldProjection, EndpointParticleFieldProjection] = field(
+        repr=False, compare=False
+    )
+    inventories_before: Mapping[str, float]
+    inventories_after: Mapping[str, float]
+    delta_particle_lithium_mol: float
+    provenance: Mapping[str, Any]
+    state_kind: ClassVar[str] = "explicit_endpoint_state_correction"
+
+    def __post_init__(self) -> None:
+        if self.solution is None:
+            raise ValueError("corrected endpoint state requires a native Solution")
+        if not isinstance(self.mapping, tuple) or len(self.mapping) != 2:
+            raise ValueError("corrected endpoint state requires both electrode projections")
+        for name in ("inventories_before", "inventories_after"):
+            values = getattr(self, name)
+            if not isinstance(values, Mapping):
+                raise TypeError(f"{name} must be a mapping")
+            for key, value in values.items():
+                if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(
+                    float(value)
+                ):
+                    raise ValueError(f"{name}[{key!r}] must be finite")
+            object.__setattr__(self, name, MappingProxyType(dict(values)))
+        if isinstance(self.delta_particle_lithium_mol, bool) or not math.isfinite(
+            float(self.delta_particle_lithium_mol)
+        ):
+            raise ValueError("delta_particle_lithium_mol must be finite")
+        object.__setattr__(
+            self, "delta_particle_lithium_mol", float(self.delta_particle_lithium_mol)
+        )
+        if not isinstance(self.provenance, Mapping):
+            raise TypeError("provenance must be a mapping")
+        object.__setattr__(self, "provenance", MappingProxyType(deepcopy(dict(self.provenance))))
+
+
+def _find_initial_condition(target_model: Any, name: str) -> Any:
+    matches = [
+        variable
+        for variable in target_model.initial_conditions
+        if getattr(variable, "name", None) == name
+    ]
+    if len(matches) != 1:
+        raise ValueError(f"target model must expose exactly one {name!r} initial condition")
+    return matches[0]
+
+
+def write_particle_initial_conditions(
+    target_model: Any,
+    negative: Any,
+    positive: Any,
+) -> None:
+    """Replace only the four corrected particle/active-material ICs."""
+    import pybamm
+
+    entries = (
+        (EPS_N_NAME, negative.eps_s_after, False),
+        (EPS_P_NAME, positive.eps_s_after, False),
+        (CS_N_NAME, negative.c_s_after_mol_m3, True),
+        (CS_P_NAME, positive.c_s_after_mol_m3, True),
+    )
+    resolved = []
+    for name, values, is_concentration in entries:
+        variable = _find_initial_condition(target_model, name)
+        array = np.asarray(values, dtype=np.float64)
+        if not np.isfinite(array).all():
+            raise ValueError(f"{name} corrected initial condition is nonfinite")
+        flat = array.reshape(-1, 1, order="C")
+        resolved.append((variable, pybamm.Vector(flat)))
+    for variable, expression in resolved:
+        target_model.initial_conditions[variable] = expression
+
+
+def build_consistent_endpoint_solution(
+    target_model: Any,
+    *,
+    parameter_values: Any,
+    solver: Any,
+    var_pts: Mapping[str, int],
+    inputs: Mapping[str, Any],
+    simulation_factory: Any = None,
+    solution_factory: Any = None,
+) -> Any:
+    """Build a t=0 Solution whose algebraic state is IDAKLU-consistent."""
+    import pybamm
+
+    simulation_factory = pybamm.Simulation if simulation_factory is None else simulation_factory
+    solution_factory = pybamm.Solution if solution_factory is None else solution_factory
+    simulation = simulation_factory(
+        target_model, parameter_values=parameter_values, solver=solver, var_pts=var_pts
+    )
+    built_model = simulation.build()
+    solver.set_up(built_model)
+    states = solver.calculate_consistent_state(built_model, 0.0, [dict(inputs)])
+    if not states:
+        raise ValueError("consistent initial-state calculation returned no state")
+    y0 = np.asarray(states[0], dtype=np.float64)
+    if y0.ndim == 1:
+        y0 = y0[:, None]
+    if y0.ndim != 2 or not np.isfinite(y0).all():
+        raise ValueError("consistent initial state must be finite and two dimensional")
+    solution = solution_factory(
+        [np.array([0.0])],
+        [y0],
+        [built_model],
+        [dict(inputs)],
+        check_solution=False,
+    )
+    cache_physical_state(solution)
+    return solution
+
+
+def _last_scalar(solution: Any, name: str) -> float:
+    values = np.asarray(solution[name].entries, dtype=np.float64).reshape(-1)
+    if not values.size or not np.isfinite(values).all():
+        raise ValueError(f"native solution variable {name!r} is missing or nonfinite")
+    return float(values[-1])
+
+
+def _parameter_scalar(parameter_values: Any, name: str) -> float:
+    try:
+        value = parameter_values[name]
+    except (KeyError, TypeError) as exc:
+        raise ValueError(f"endpoint model parameters lack {name!r}") from exc
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"endpoint model parameter {name!r} must be a scalar")
+    value = float(value)
+    if not math.isfinite(value):
+        raise ValueError(f"endpoint model parameter {name!r} must be finite")
+    return value
+
+
+def build_endpoint_corrected_state(
+    request: EndpointStateMappingRequest,
+    *,
+    forward: Any,
+    accessible_fraction: float,
+    inputs: Mapping[str, Any] | None = None,
+) -> EndpointCorrectedState:
+    """Map one native full-charge endpoint into a consistent corrected state."""
+    if not isinstance(request, EndpointStateMappingRequest):
+        raise TypeError("request must be an EndpointStateMappingRequest")
+    source = request.native_context.native_solution
+    if not getattr(source, "all_models", None) or not getattr(source, "all_ys", None):
+        raise ValueError("native endpoint context does not contain a solved Solution")
+    source_inputs = source.all_inputs[-1]
+    if isinstance(source_inputs, Mapping) and ACCESSIBLE_DOMAIN_INPUT in source_inputs:
+        raw_fraction = source_inputs[ACCESSIBLE_DOMAIN_INPUT]
+        source_fraction = float(raw_fraction.item() if hasattr(raw_fraction, "item") else raw_fraction)
+        if not math.isclose(source_fraction, float(accessible_fraction), rel_tol=0.0, abs_tol=1e-12):
+            raise ValueError("source accessible-domain fraction differs from the requested fraction")
+    elif not math.isclose(float(accessible_fraction), 1.0, rel_tol=0.0, abs_tol=1e-12):
+        raise ValueError("an original full-domain source must use accessible_fraction=1")
+
+    native = extract_native_particle_fields(source, target_model=forward.model)
+    parameter_values = forward.parameter_values
+    negative_geometry = {
+        "c_s_max_mol_m3": _parameter_scalar(
+            parameter_values, "Maximum concentration in negative electrode [mol.m-3]"
+        ),
+        "eps_s_upper": 1.0 - _parameter_scalar(parameter_values, "Negative electrode porosity"),
+        "geometric_area_m2": _parameter_scalar(
+            parameter_values, "Electrode height [m]"
+        ) * _parameter_scalar(parameter_values, "Electrode width [m]"),
+        "accessible_fraction": float(accessible_fraction),
+        "electrode_thickness_m": _parameter_scalar(parameter_values, "Negative electrode thickness [m]"),
+        "particle_radius_m": _parameter_scalar(parameter_values, "Negative particle radius [m]"),
+    }
+    positive_geometry = {
+        "c_s_max_mol_m3": _parameter_scalar(
+            parameter_values, "Maximum concentration in positive electrode [mol.m-3]"
+        ),
+        "eps_s_upper": 1.0 - _parameter_scalar(parameter_values, "Positive electrode porosity"),
+        "geometric_area_m2": _parameter_scalar(
+            parameter_values, "Electrode height [m]"
+        ) * _parameter_scalar(parameter_values, "Electrode width [m]"),
+        "accessible_fraction": float(accessible_fraction),
+        "electrode_thickness_m": _parameter_scalar(parameter_values, "Positive electrode thickness [m]"),
+        "particle_radius_m": _parameter_scalar(parameter_values, "Positive particle radius [m]"),
+    }
+    negative, positive = project_native_particle_fields(
+        native,
+        request,
+        negative_geometry=negative_geometry,
+        positive_geometry=positive_geometry,
+    )
+
+    target_model = forward.model
+    cache_physical_state(source.last_state)
+    target_model.set_initial_conditions_from(
+        source.last_state,
+        inputs={ACCESSIBLE_DOMAIN_INPUT: float(accessible_fraction)},
+    )
+    write_particle_initial_conditions(target_model, negative, positive)
+    solution_inputs = {ACCESSIBLE_DOMAIN_INPUT: float(accessible_fraction)}
+    if inputs:
+        solution_inputs.update(dict(inputs))
+    solution = build_consistent_endpoint_solution(
+        target_model,
+        parameter_values=parameter_values,
+        solver=forward.solver,
+        var_pts=forward.var_pts,
+        inputs=solution_inputs,
+    )
+
+    from degradation.joule_mj1_wetted_domain_forward import extract_wetted_solid_lithium
+
+    before = asdict(
+        extract_wetted_solid_lithium(source.last_state, lithium_per_sei_mole=2.0)
+    )
+    before["electrolyte_lithium_mol"] = _last_scalar(
+        source.last_state, "Total lithium in electrolyte [mol]"
+    )
+    after = asdict(extract_wetted_solid_lithium(solution, lithium_per_sei_mole=2.0))
+    after["electrolyte_lithium_mol"] = _last_scalar(
+        solution, "Total lithium in electrolyte [mol]"
+    )
+    delta = (
+        after["negative_particles_mol"]
+        + after["positive_particles_mol"]
+        - before["negative_particles_mol"]
+        - before["positive_particles_mol"]
+    )
+    context = request.native_context
+    provenance = {
+        "cell_id": context.cell_id,
+        "rpt_cycle": context.rpt_cycle,
+        "completed_event": context.source_phase,
+        "state_kind": "explicit_endpoint_state_correction",
+        "source_state_kind": context.source_status,
+        "mapping_name": "endpoint_constant_offset_particle_projection",
+        "seven_d_log10_values": list(context.seven_d_log10_values),
+        "sei_reference_thickness_m": context.sei_reference_thickness_m,
+        "source_model_time_s": context.model_time_s,
+        "delta_particle_lithium_mol": delta,
+        "inventories_before": before,
+        "inventories_after": after,
+        "parameter_truth_available": False,
+    }
+    return EndpointCorrectedState(
+        solution=solution,
+        mapping=(negative, positive),
+        inventories_before=before,
+        inventories_after=after,
+        delta_particle_lithium_mol=delta,
+        provenance=provenance,
+    )
