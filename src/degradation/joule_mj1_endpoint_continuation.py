@@ -1,0 +1,754 @@
+"""Multi-cycle MSCC continuation from a saved corrected RPT200 endpoint.
+
+This module owns the reusable long-run orchestration that the single-cycle
+47030 validation did not provide:
+
+1. load one ``EndpointCheckpoint`` and its pre-discharge
+   ``NativeEndpointContext``;
+2. assemble the existing endpoint correction target through the caller's
+   explicit 11D request plus one fixed 11D/7D candidate;
+3. run the RPT200 tail and the 0.5C preparation exactly once;
+4. run a caller-supplied per-cycle ``[C1, C2, C3, C4]`` schedule, writing one
+   JSON record per cycle and stopping at the first failure.
+
+The native solution, boundary, pending handoff, SOC anchor, model time and
+mechanical LAM stay in the engine; every per-cycle record snapshots them.
+Nothing here retries, replaces a candidate, samples a posterior, or emits a
+scientific verdict. The real P2D solve is supplied by
+``joule_mj1_endpoint_initial_state.run_endpoint_rpt_and_prepare``; these
+components do not by themselves demonstrate long-run physical validation.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from enum import Enum
+from numbers import Real
+from pathlib import Path
+import json
+import math
+import os
+import traceback
+from typing import Any
+
+import numpy as np
+
+from degradation.joule_mj1_mscc import validate_mscc_action
+
+
+DEFAULT_CYCLE_PREFIX = "mscc_cycle"
+RPT_TAIL_FILENAME = "rpt200_tail.json"
+PREPARATION_FILENAME = "preparation.json"
+SUMMARY_FILENAME = "continuation_summary.json"
+SEVEN_D_DIMENSION = 7
+
+
+@dataclass(frozen=True)
+class ContinuationTarget:
+    """One corrected endpoint target ready for the RPT tail and MSCC engine.
+
+    ``request`` is the complete 11D endpoint mapping request, ``forward`` is
+    the corrected same-domain P2D forward, and the two kwargs mappings carry
+    the explicit RPT-tail and engine assembly inputs. ``candidate`` is the
+    fixed endpoint 11D/7D candidate built from the request.
+    """
+
+    request: Any
+    forward: Any
+    accessible_fraction: float
+    reference: Mapping[str, Any]
+    rpt_run_kwargs: Mapping[str, Any]
+    engine_kwargs: Mapping[str, Any]
+    candidate: Any = None
+
+
+# ---------------------------------------------------------------------------
+# Action schedule
+# ---------------------------------------------------------------------------
+
+
+def normalize_action_schedule(
+    actions: Sequence[Sequence[float]],
+) -> tuple[tuple[float, float, float, float], ...]:
+    """Validate an explicit per-cycle four-rate schedule with the MSCC bounds."""
+    if isinstance(actions, (str, bytes)):
+        raise ValueError("action schedule must be a sequence of four-rate actions")
+    try:
+        entries = tuple(actions)
+    except TypeError as exc:
+        raise ValueError("action schedule must be a sequence of four-rate actions") from exc
+    if not entries:
+        raise ValueError("action schedule must contain at least one cycle")
+    return tuple(validate_mscc_action(entry) for entry in entries)
+
+
+def load_action_schedule(
+    config: Mapping[str, Any],
+) -> tuple[tuple[float, float, float, float], ...]:
+    """Read the explicit per-cycle action list from one long-run config block."""
+    block = config.get("action_schedule")
+    if not isinstance(block, Mapping):
+        raise ValueError("config must define an action_schedule mapping")
+    actions = block.get("actions")
+    if actions is None:
+        raise ValueError("action_schedule must contain explicit per-cycle actions")
+    schedule = normalize_action_schedule(actions)
+    cycles = block.get("cycles")
+    if cycles is not None:
+        if isinstance(cycles, bool) or not isinstance(cycles, int) or cycles <= 0:
+            raise ValueError("action_schedule.cycles must be a positive integer")
+        if cycles != len(schedule):
+            raise ValueError(
+                "action_schedule.cycles must equal the number of explicit actions"
+            )
+    return schedule
+
+
+# ---------------------------------------------------------------------------
+# Checkpoint/context loading
+# ---------------------------------------------------------------------------
+
+
+def _default_checkpoint_loader(path: str | Path) -> Any:
+    from degradation.joule_mj1_endpoint_state import load_endpoint_checkpoint
+
+    return load_endpoint_checkpoint(path)
+
+
+def _default_context_factory(checkpoint: Any) -> Any:
+    from degradation.joule_mj1_endpoint_state import NativeEndpointContext
+
+    return NativeEndpointContext.from_rpt_checkpoint(checkpoint)
+
+
+def load_endpoint_continuation_context(
+    checkpoint_path: str | Path,
+    *,
+    checkpoint_loader: Callable[[str | Path], Any] | None = None,
+    context_factory: Callable[[Any], Any] | None = None,
+) -> tuple[Any, Any]:
+    """Load one full-charge checkpoint and its pre-discharge native context.
+
+    The checkpoint is read locally and trusted by the caller. A pre-discharge
+    full-charge checkpoint must not already carry an SOC zero anchor; that
+    anchor is established by the following 0.1C complete discharge.
+    """
+    loader = checkpoint_loader or _default_checkpoint_loader
+    factory = context_factory or _default_context_factory
+    path = Path(checkpoint_path)
+    checkpoint = loader(path)
+    context = factory(checkpoint)
+    anchor = getattr(context, "soc_zero_anchor_discharge_capacity_ah", None)
+    if anchor is not None:
+        raise ValueError(
+            "a full-charge endpoint context must not already carry an SOC anchor"
+        )
+    return checkpoint, context
+
+
+# ---------------------------------------------------------------------------
+# Target assembly
+# ---------------------------------------------------------------------------
+
+
+def _finite_seven_d(values: Sequence[float]) -> tuple[float, ...]:
+    if isinstance(values, (str, bytes)):
+        raise ValueError("seven_d_log10_values must contain seven finite log10 values")
+    try:
+        seven_d = tuple(float(value) for value in values)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(
+            "seven_d_log10_values must contain seven finite log10 values"
+        ) from exc
+    if len(seven_d) != SEVEN_D_DIMENSION or not all(math.isfinite(v) for v in seven_d):
+        raise ValueError("seven_d_log10_values must contain seven finite log10 values")
+    return seven_d
+
+
+def _default_candidate_builder(**kwargs: Any) -> Any:
+    from degradation.joule_mj1_7d_fixed_parameters import (
+        build_endpoint_fixed_parameter_candidate,
+    )
+
+    return build_endpoint_fixed_parameter_candidate(**kwargs)
+
+
+def prepare_endpoint_targets(
+    *,
+    request: Any,
+    source_parameter_values: Any,
+    seven_d_log10_values: Sequence[float],
+    seven_d_role: str,
+    sei_reference_thickness_m: float,
+    accessible_fraction: float,
+    reference: Mapping[str, Any],
+    rpt_run_kwargs: Mapping[str, Any],
+    engine_kwargs: Mapping[str, Any],
+    forward_factory: Callable[[Any, tuple[float, ...]], Any],
+    candidate_builder: Callable[..., Any] | None = None,
+) -> ContinuationTarget:
+    """Build the fixed 11D/7D endpoint candidate and its corrected forward.
+
+    The existing endpoint correction itself is executed by
+    ``run_endpoint_rpt_and_prepare`` after this target is assembled. This
+    function only replaces the 11D/7D keys on the caller's source parameter
+    set, builds the target forward once from those parameters, and injects the
+    candidate into the RPT-tail and engine assembly inputs. It does not solve,
+    retry, or normalize anything.
+    """
+    seven_d = _finite_seven_d(seven_d_log10_values)
+    builder = candidate_builder or _default_candidate_builder
+    candidate = builder(
+        source_parameter_values=source_parameter_values,
+        sampling_parameter_names=tuple(request.sampling_parameter_names),
+        physical_parameters_by_name=dict(request.physical_parameters_by_name),
+        seven_d_log10_values=seven_d,
+        seven_d_role=str(seven_d_role),
+        sei_reference_thickness_m=float(sei_reference_thickness_m),
+    )
+    if candidate is None:
+        raise ValueError("endpoint candidate builder returned no candidate")
+    forward = forward_factory(candidate.parameter_values, seven_d)
+    tail_kwargs = dict(rpt_run_kwargs)
+    tail_kwargs["full_parameter_values"] = candidate.parameter_values
+    tail_kwargs["log10_7d_parameters"] = seven_d
+    engine = dict(engine_kwargs)
+    engine["candidate"] = candidate
+    return ContinuationTarget(
+        request=request,
+        forward=forward,
+        accessible_fraction=float(accessible_fraction),
+        reference=dict(reference),
+        rpt_run_kwargs=tail_kwargs,
+        engine_kwargs=engine,
+        candidate=candidate,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Engine-state snapshots and JSON files
+# ---------------------------------------------------------------------------
+
+
+def _optional_number(value: Any) -> float | None:
+    if value is None or isinstance(value, (bool, np.bool_)):
+        return None
+    if isinstance(value, Real):
+        return float(value)
+    return None
+
+
+def engine_state_snapshot(engine: Any) -> dict[str, Any]:
+    """Snapshot the continuation accounting that must survive each cycle.
+
+    Missing attributes are recorded as ``None`` rather than guessed. The real
+    engine exposes all of them; toy engines in component tests may not.
+    """
+    boundary = getattr(engine, "boundary", None)
+    handoff = getattr(engine, "_pending_handoff", None)
+    return {
+        "soc_zero_anchor_discharge_capacity_ah": _optional_number(
+            getattr(engine, "_zero_anchor_discharge_capacity_ah", None)
+        ),
+        "model_time_s": _optional_number(getattr(engine, "_model_time_s", None)),
+        "boundary_accessible_fraction": _optional_number(
+            getattr(boundary, "accessible_fraction", None)
+        ),
+        "pending_handoff_source_fraction": _optional_number(
+            getattr(handoff, "source_fraction", None)
+        ),
+        "pending_handoff_target_fraction": _optional_number(
+            getattr(handoff, "target_fraction", None)
+        ),
+        "mechanical_lam_increment_mol": _optional_number(
+            getattr(engine, "mechanical_lam_increment_mol", None)
+        ),
+    }
+
+
+def _jsonable(value: Any) -> Any:
+    from dataclasses import asdict, is_dataclass
+
+    if hasattr(value, "as_record") and callable(value.as_record):
+        return _jsonable(value.as_record())
+    if is_dataclass(value) and not isinstance(value, type):
+        return _jsonable(asdict(value))
+    if isinstance(value, Mapping):
+        return {str(key): _jsonable(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_jsonable(item) for item in value]
+    if isinstance(value, np.ndarray):
+        return _jsonable(value.tolist())
+    if isinstance(value, np.generic):
+        return _jsonable(value.item())
+    if isinstance(value, Path):
+        return str(value)
+    if isinstance(value, Enum):
+        return value.value
+    if isinstance(value, float) and not math.isfinite(value):
+        return {"nonfinite_value": str(value)}
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return value
+    raise TypeError(f"unsupported continuation value type: {type(value).__name__}")
+
+
+def write_json_atomic(path: str | Path, payload: Any) -> None:
+    """Write one JSON artifact atomically under its final name."""
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    pending = target.with_name(f".{target.name}.pending")
+    pending.write_text(
+        json.dumps(_jsonable(payload), ensure_ascii=False, indent=2, allow_nan=False)
+        + "\n",
+        encoding="utf-8",
+    )
+    os.replace(pending, target)
+
+
+def _result_record(result: Any) -> dict[str, Any]:
+    if hasattr(result, "as_record") and callable(result.as_record):
+        record = result.as_record()
+    elif isinstance(result, Mapping):
+        record = dict(result)
+    else:
+        raise TypeError("engine result must expose as_record() or be a mapping")
+    if not isinstance(record, Mapping):
+        raise TypeError("engine result record must be a mapping")
+    return dict(record)
+
+
+def _cycle_path(output_dir: Path, prefix: str, cycle_number: int) -> Path:
+    return output_dir / f"{prefix}_{cycle_number:03d}.json"
+
+
+# ---------------------------------------------------------------------------
+# Per-cycle schedule
+# ---------------------------------------------------------------------------
+
+
+def run_mscc_cycle_schedule(
+    engine: Any,
+    action_schedule: Sequence[Sequence[float]],
+    *,
+    output_dir: str | Path,
+    cycle_prefix: str = DEFAULT_CYCLE_PREFIX,
+    cycle_number_start: int = 1,
+    writer: Callable[[str | Path, Any], None] | None = None,
+) -> dict[str, Any]:
+    """Run one explicit action sequence, stopping at the first failure.
+
+    Each attempt writes one JSON record containing the action, the engine
+    result, the per-call degradation increment, and a snapshot of the SOC
+    anchor, model time, boundary, pending handoff and mechanical LAM. Remaining
+    planned cycles are written as ``not_attempted``; nothing is retried or
+    substituted.
+    """
+    schedule = normalize_action_schedule(action_schedule)
+    if (
+        isinstance(cycle_number_start, bool)
+        or not isinstance(cycle_number_start, int)
+        or cycle_number_start <= 0
+    ):
+        raise ValueError("cycle_number_start must be a positive integer")
+    output = Path(output_dir)
+    output.mkdir(parents=True, exist_ok=True)
+    write = writer or write_json_atomic
+
+    entries: list[dict[str, Any]] = []
+    summary_cycles: list[dict[str, Any]] = []
+    attempted = 0
+    completed = 0
+    failed = 0
+    first_failure: dict[str, Any] | None = None
+    stop_reason: str | None = None
+
+    for index, action in enumerate(schedule):
+        cycle_number = cycle_number_start + index
+        path = _cycle_path(output, cycle_prefix, cycle_number)
+        if stop_reason is not None:
+            entry = {
+                "cycle_number": cycle_number,
+                "action": [float(value) for value in action],
+                "status": "not_attempted",
+                "reason": stop_reason,
+                "result_path": path.name,
+                "engine_state": None,
+            }
+            write(path, entry)
+            summary_cycles.append(
+                {
+                    "cycle_number": cycle_number,
+                    "action": entry["action"],
+                    "status": entry["status"],
+                    "reason": entry["reason"],
+                    "result_path": entry["result_path"],
+                }
+            )
+            continue
+
+        attempted += 1
+        try:
+            record = _result_record(engine.run_cycle(action))
+        except Exception as exc:
+            record = {
+                "status": "exception",
+                "terminal_reason": "engine_cycle_exception",
+                "failure_message": f"{type(exc).__name__}: {exc}",
+                "traceback": traceback.format_exc(),
+            }
+        entry = {
+            "cycle_number": cycle_number,
+            "action": [float(value) for value in action],
+            "status": record.get("status"),
+            "terminal_reason": record.get("terminal_reason"),
+            "degradation": record.get("degradation"),
+            "failure_message": record.get("failure_message"),
+            "traceback": record.get("traceback"),
+            "engine_state": engine_state_snapshot(engine),
+            "result": record,
+            "result_path": path.name,
+        }
+        write(path, entry)
+        summary_cycles.append(
+            {
+                "cycle_number": cycle_number,
+                "action": entry["action"],
+                "status": entry["status"],
+                "terminal_reason": entry["terminal_reason"],
+                "degradation": entry["degradation"],
+                "result_path": entry["result_path"],
+            }
+        )
+        if entry["status"] == "completed":
+            completed += 1
+            continue
+        failed += 1
+        stop_reason = "prior_cycle_did_not_complete"
+        first_failure = {
+            "cycle_number": cycle_number,
+            "action": entry["action"],
+            "status": entry["status"],
+            "terminal_reason": entry["terminal_reason"],
+            "failure_message": record.get("failure_message"),
+            "traceback": record.get("traceback"),
+            "result_path": path.name,
+        }
+
+    return {
+        "status": "completed" if failed == 0 else "cycle_failed",
+        "expected_cycles": len(schedule),
+        "attempted_cycles": attempted,
+        "completed_cycles": completed,
+        "failed_cycles": failed,
+        "not_attempted_cycles": len(schedule) - attempted,
+        "first_failure": first_failure,
+        "cycles": summary_cycles,
+        "final_engine_state": engine_state_snapshot(engine),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Full continuation chain
+# ---------------------------------------------------------------------------
+
+
+def _default_chain_runner(*args: Any, **kwargs: Any) -> Mapping[str, Any]:
+    from degradation.joule_mj1_endpoint_initial_state import (
+        run_endpoint_rpt_and_prepare,
+    )
+
+    return run_endpoint_rpt_and_prepare(*args, **kwargs)
+
+
+def _context_record(context: Any) -> dict[str, Any]:
+    seven_d = getattr(context, "seven_d_log10_values", ())
+    return {
+        "cell_id": getattr(context, "cell_id", None),
+        "rpt_cycle": getattr(context, "rpt_cycle", None),
+        "source_phase": getattr(context, "source_phase", None),
+        "source_status": getattr(context, "source_status", None),
+        "model_time_s": _optional_number(getattr(context, "model_time_s", None)),
+        "seven_d_log10_values": [float(value) for value in tuple(seven_d or ())],
+        "sei_reference_thickness_m": _optional_number(
+            getattr(context, "sei_reference_thickness_m", None)
+        ),
+        "soc_zero_anchor_discharge_capacity_ah": _optional_number(
+            getattr(context, "soc_zero_anchor_discharge_capacity_ah", None)
+        ),
+        "parameter_truth_available": False,
+    }
+
+
+def _compact_corrected(corrected: Any) -> dict[str, Any] | None:
+    if corrected is None:
+        return None
+    return {
+        "state_kind": getattr(corrected, "state_kind", None),
+        "delta_particle_lithium_mol": _optional_number(
+            getattr(corrected, "delta_particle_lithium_mol", None)
+        ),
+        "inventories_before": _jsonable(
+            getattr(corrected, "inventories_before", None)
+        ),
+        "inventories_after": _jsonable(
+            getattr(corrected, "inventories_after", None)
+        ),
+        "provenance": _jsonable(getattr(corrected, "provenance", None)),
+    }
+
+
+def _compact_rpt_record(workflow: Mapping[str, Any]) -> dict[str, Any]:
+    rpt = workflow.get("rpt")
+    if not isinstance(rpt, Mapping):
+        rpt = {}
+    return {
+        "status": workflow.get("status"),
+        "failure_message": workflow.get("failure_message"),
+        "anchor_discharge_capacity_ah": _optional_number(workflow.get("anchor")),
+        "model_time_s": _optional_number(workflow.get("model_time_s")),
+        "qv_diagnostic": _jsonable(workflow.get("qv_diagnostic")),
+        "corrected": _compact_corrected(workflow.get("corrected")),
+        "corrected_handoff_delta": _jsonable(
+            workflow.get("corrected_handoff_delta")
+        ),
+        "rpt_status": rpt.get("status"),
+        "rpt_completed_model_time_s": _optional_number(
+            rpt.get("completed_model_time_s")
+        ),
+        "rpt_failure_message": rpt.get("failure_message"),
+        "parameter_truth_available": False,
+    }
+
+
+def _write_not_attempted_cycles(
+    output_dir: Path,
+    schedule: tuple[tuple[float, float, float, float], ...],
+    *,
+    reason: str,
+    writer: Callable[[str | Path, Any], None],
+) -> list[dict[str, Any]]:
+    entries = []
+    for index, action in enumerate(schedule):
+        cycle_number = index + 1
+        path = _cycle_path(output_dir, DEFAULT_CYCLE_PREFIX, cycle_number)
+        entry = {
+            "cycle_number": cycle_number,
+            "action": [float(value) for value in action],
+            "status": "not_attempted",
+            "reason": reason,
+            "result_path": path.name,
+            "engine_state": None,
+        }
+        writer(path, entry)
+        entries.append(
+            {
+                "cycle_number": cycle_number,
+                "action": entry["action"],
+                "status": entry["status"],
+                "reason": reason,
+                "result_path": path.name,
+            }
+        )
+    return entries
+
+
+def _base_summary(
+    context: Any,
+    schedule: tuple[tuple[float, float, float, float], ...],
+) -> dict[str, Any]:
+    return {
+        "status": "running",
+        "purpose": "endpoint_long_run_multi_cycle_mscc",
+        "checkpoint": _context_record(context),
+        "action_schedule": [list(action) for action in schedule],
+        "expected_cycles": len(schedule),
+        "attempted_cycles": 0,
+        "completed_cycles": 0,
+        "failed_cycles": 0,
+        "not_attempted_cycles": 0,
+        "rpt_tail_status": "not_attempted",
+        "preparation_status": "not_attempted",
+        "anchor_discharge_capacity_ah": None,
+        "model_time_s": None,
+        "cycles": [],
+        "first_failure": None,
+        "final_engine_state": None,
+        "parameter_truth_available": False,
+        "scientific_verdict_enabled": False,
+        "long_run_physical_validation": False,
+    }
+
+
+def run_continuation_from_context(
+    checkpoint: Any,
+    context: Any,
+    *,
+    target: ContinuationTarget,
+    action_schedule: Sequence[Sequence[float]],
+    output_dir: str | Path,
+    chain_runner: Callable[..., Mapping[str, Any]] | None = None,
+    writer: Callable[[str | Path, Any], None] | None = None,
+) -> dict[str, Any]:
+    """Run the RPT200 tail, 0.5C preparation and one explicit MSCC schedule.
+
+    The chain runner is the only scientific step: it applies the existing
+    endpoint correction and runs the RPT200 tail. If it fails, the engine is
+    never prepared and no cycle is attempted. If preparation fails, no cycle
+    is attempted. Every branch writes a summary and never retries.
+    """
+    if not isinstance(target, ContinuationTarget):
+        raise TypeError("target must be a ContinuationTarget")
+    schedule = normalize_action_schedule(action_schedule)
+    output = Path(output_dir)
+    output.mkdir(parents=True, exist_ok=True)
+    write = writer or write_json_atomic
+    chain = chain_runner or _default_chain_runner
+    summary = _base_summary(context, schedule)
+
+    try:
+        workflow = chain(
+            target.request,
+            forward=target.forward,
+            accessible_fraction=target.accessible_fraction,
+            reference=target.reference,
+            rpt_run_kwargs=dict(target.rpt_run_kwargs),
+            engine_kwargs=dict(target.engine_kwargs),
+        )
+    except Exception as exc:
+        tail_record = {
+            "status": "exception",
+            "failure_message": f"{type(exc).__name__}: {exc}",
+            "traceback": traceback.format_exc(),
+            "parameter_truth_available": False,
+        }
+        write(output / RPT_TAIL_FILENAME, tail_record)
+        summary.update(
+            status="rpt_failed",
+            rpt_tail_status="exception",
+            first_failure={
+                "status": "exception",
+                "failure_message": tail_record["failure_message"],
+                "traceback": tail_record["traceback"],
+            },
+        )
+        summary["cycles"] = _write_not_attempted_cycles(
+            output, schedule, reason="rpt_tail_failed", writer=write
+        )
+        summary["not_attempted_cycles"] = len(schedule)
+        write(output / SUMMARY_FILENAME, summary)
+        return summary
+
+    tail_record = _compact_rpt_record(workflow)
+    write(output / RPT_TAIL_FILENAME, tail_record)
+    summary["rpt_tail_status"] = tail_record["status"]
+    summary["anchor_discharge_capacity_ah"] = tail_record[
+        "anchor_discharge_capacity_ah"
+    ]
+    summary["model_time_s"] = tail_record["model_time_s"]
+    if tail_record["status"] != "completed":
+        summary["status"] = "rpt_failed"
+        summary["first_failure"] = {
+            "status": tail_record["status"],
+            "failure_message": tail_record["failure_message"],
+            "traceback": None,
+        }
+        summary["cycles"] = _write_not_attempted_cycles(
+            output, schedule, reason="rpt_tail_failed", writer=write
+        )
+        summary["not_attempted_cycles"] = len(schedule)
+        write(output / SUMMARY_FILENAME, summary)
+        return summary
+
+    engine = workflow.get("engine")
+    if engine is None:
+        summary["status"] = "rpt_failed"
+        summary["first_failure"] = {
+            "status": "missing_engine",
+            "failure_message": "RPT tail completed without an MSCC engine",
+            "traceback": None,
+        }
+        summary["cycles"] = _write_not_attempted_cycles(
+            output, schedule, reason="rpt_tail_failed", writer=write
+        )
+        summary["not_attempted_cycles"] = len(schedule)
+        write(output / SUMMARY_FILENAME, summary)
+        return summary
+
+    try:
+        prepared = _result_record(engine.prepare_from_rpt_endpoint())
+    except Exception as exc:
+        prepared = {
+            "status": "exception",
+            "failure_message": f"{type(exc).__name__}: {exc}",
+            "traceback": traceback.format_exc(),
+        }
+    write(output / PREPARATION_FILENAME, prepared)
+    summary["preparation_status"] = prepared.get("status")
+    if prepared.get("status") != "completed":
+        summary["status"] = "preparation_failed"
+        summary["first_failure"] = {
+            "status": prepared.get("status"),
+            "failure_message": prepared.get("failure_message"),
+            "traceback": prepared.get("traceback"),
+        }
+        summary["cycles"] = _write_not_attempted_cycles(
+            output, schedule, reason="preparation_failed", writer=write
+        )
+        summary["not_attempted_cycles"] = len(schedule)
+        write(output / SUMMARY_FILENAME, summary)
+        return summary
+
+    cycle_summary = run_mscc_cycle_schedule(
+        engine,
+        schedule,
+        output_dir=output,
+        writer=write,
+    )
+    summary.update(
+        status=(
+            "completed" if cycle_summary["status"] == "completed" else "cycle_failed"
+        ),
+        attempted_cycles=cycle_summary["attempted_cycles"],
+        completed_cycles=cycle_summary["completed_cycles"],
+        failed_cycles=cycle_summary["failed_cycles"],
+        not_attempted_cycles=cycle_summary["not_attempted_cycles"],
+        first_failure=cycle_summary["first_failure"],
+        cycles=cycle_summary["cycles"],
+        final_engine_state=cycle_summary["final_engine_state"],
+    )
+    write(output / SUMMARY_FILENAME, summary)
+    return summary
+
+
+def run_endpoint_continuation(
+    *,
+    checkpoint_path: str | Path,
+    output_dir: str | Path,
+    action_schedule: Sequence[Sequence[float]],
+    assemble: Callable[[Any, Any], ContinuationTarget],
+    checkpoint_loader: Callable[[str | Path], Any] | None = None,
+    context_factory: Callable[[Any], Any] | None = None,
+    chain_runner: Callable[..., Mapping[str, Any]] | None = None,
+    writer: Callable[[str | Path, Any], None] | None = None,
+) -> dict[str, Any]:
+    """Load a checkpoint, assemble one corrected target, and run the schedule."""
+    if not callable(assemble):
+        raise TypeError("assemble must be a callable target builder")
+    checkpoint, context = load_endpoint_continuation_context(
+        checkpoint_path,
+        checkpoint_loader=checkpoint_loader,
+        context_factory=context_factory,
+    )
+    target = assemble(checkpoint, context)
+    if not isinstance(target, ContinuationTarget):
+        raise TypeError("assemble must return a ContinuationTarget")
+    return run_continuation_from_context(
+        checkpoint,
+        context,
+        target=target,
+        action_schedule=action_schedule,
+        output_dir=output_dir,
+        chain_runner=chain_runner,
+        writer=writer,
+    )
