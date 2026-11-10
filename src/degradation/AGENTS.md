@@ -6,6 +6,12 @@
 
 通用执行入口为 `joule_mj1_rpt.run_nominal_rpt`、`joule_mj1_trajectory.run_nominal_trajectory(start_rpt_cycle=...)`、`calibration.joule_mj1_7d_simulator.simulate_interval_candidate` 和 `calibration.joule_mj1_7d_interval_runner.run_interval_candidate`。正式区间 campaign 从 `scripts/joule_mj1_7d_interval_campaign.py run-candidate/run-task` 调用 source runner；`scripts/joule_mj1_7d_interval_pilot.py` 是同一 runner 的独立 CLI wrapper。旧 cell-1 名称为兼容入口，特殊 RPT200 检查点接口仍限历史 cell-1 路线。现有固定机理隐态/储液池属于显式迁移假设；通用条件模型尚未训练，当前不把 cell-1 GP 结果推广到全部电芯。
 
+## MSCC 引擎接口
+
+`joule_mj1_mscc.JouleMj1MSCCEngine`只消费调用方已组装的11D/7D候选、显式`AccessibleDomainBoundary`、IDAKLU solver factory和网格/守恒容差；它不选择posterior输入或补造机理隐态。`prepare()`按根§5.1先0.1C CC-CV放电至2.5V/0.175A，随后以额定3.5Ah、0.5C充至10%；低压终点是SOC零锚。`run_cycle(action)`按10→20→40→60→80%四段CC、4.2V尾段CC-CV及1C回10%执行；SOC使用有符号Discharge capacity积分/3.5Ah。动作先达到4.2V、命名事件缺失或物理/边界门失败均保留真实终止和失败信息，不把时长上限视作完成。
+
+`fork()`共享已准备的只读PyBaMM native state，但分支各自持有solver runner、访问域handoff和退化/时间账；各分支的P2D状态不回写。活性模型固定298.15K，并复用物质体积孔隙率、正极current候选、负极jtot分量容差`1e-10 A·m⁻²`及`corrected_spatial_averages`。`EngineResult`只暴露五个实际可提取观测及单位、当前调用轨迹/时间/退化增量和终止原因；原生Solution留在引擎内。组件回归不证明真实DFN可积分，实际求解证据由MSCC运行索引维护。
+
 
 > 2026-11-07 起：active 仿真/训练路径不再使用 SHA 绑定、审批字段或预算放行门；只保留物理有效性、有限性、库存和协议事件检查。仿真结果在 `results/7D/`，模型权重在 `model/7D/`。下文涉及“批准/授权/SHA 绑定”的历史描述按此更新理解。
 
