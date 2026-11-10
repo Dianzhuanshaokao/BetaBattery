@@ -430,23 +430,25 @@ def test_protocol_contract_records_the_fixed_mscc_endpoints():
 
 
 
-def _endpoint_engine(monkeypatch=None):
+def _endpoint_engine(*, include_candidate_draw=True, include_source_member=True):
     from degradation.joule_mj1_dryout_bridge import DryoutBoundary
     from degradation.joule_mj1_wetted_domain import SolidLithiumInventory
     from degradation.joule_mj1_wetted_domain_boundary import AccessibleDomainBoundary
     from degradation.joule_mj1_mscc import JouleMj1MSCCEngine
 
-    candidate = SimpleNamespace(
-        parameter_values={
+    candidate_fields = {
+        "parameter_values": {
             "Ambient temperature [K]": 298.15,
             "Nominal cell capacity [A.h]": 3.5,
         },
-        seven_d_log10_values=(-18.0, -4.2, -7.0, -10.0, -17.5, -8.5, -24.0),
-        seven_d_role="interval_posterior_mean",
-        draw_index=-1,
-        model_keys_verified=True,
-        missing_model_keys=(),
-    )
+        "seven_d_log10_values": (-18.0, -4.2, -7.0, -10.0, -17.5, -8.5, -24.0),
+        "seven_d_role": "interval_posterior_mean",
+        "model_keys_verified": True,
+        "missing_model_keys": (),
+    }
+    if include_candidate_draw:
+        candidate_fields["draw_index"] = -1
+    candidate = SimpleNamespace(**candidate_fields)
     boundary = AccessibleDomainBoundary(
         accessible_fraction=1.0,
         dry_pore_volume_m3=0.0,
@@ -464,6 +466,15 @@ def _endpoint_engine(monkeypatch=None):
     )
     state = object()
     handoff = object()
+    provenance = {
+        "cell_id": 1,
+        "rpt_cycle": 200,
+        "completed_event": "rpt200_two_mode_protocol_complete",
+        "state_kind": "pybamm_solution",
+        "source": "test",
+    }
+    if include_source_member:
+        provenance["source_member"] = "DM/DM_1.csv"
     engine = JouleMj1MSCCEngine.from_rpt_endpoint(
         candidate=candidate,
         native_state=state,
@@ -472,13 +483,7 @@ def _endpoint_engine(monkeypatch=None):
         pending_handoff=handoff,
         zero_anchor_discharge_capacity_ah=2.0,
         model_time_s=1234.5,
-        state_provenance={
-            "cell_id": 1,
-            "rpt_cycle": 200,
-            "completed_event": "rpt200_two_mode_protocol_complete",
-            "state_kind": "pybamm_solution",
-            "source": "test",
-        },
+        state_provenance=provenance,
         solver_factory=lambda: object(),
         var_pts={"x_n": 5},
         amount_tolerance_mol=1e-9,
@@ -499,6 +504,44 @@ def test_engine_from_rpt_endpoint_sets_native_state_anchor_and_provenance():
     assert engine._prepared is False
     assert engine._prepare_attempted is False
     assert engine._state_provenance["completed_event"] == "rpt200_two_mode_protocol_complete"
+
+
+def test_engine_from_rpt_endpoint_preserves_source_status_and_candidate_identity():
+    engine, _, _ = _endpoint_engine()
+
+    assert engine.input_source["source_status"] == "pybamm_solution"
+    assert engine.input_source["source_state_kind"] == "pybamm_solution"
+    assert engine.input_source["eleven_d_draw_index"] == -1
+    assert engine.input_source["source_member"] == "DM/DM_1.csv"
+    assert engine.input_source["cell_id"] == 1
+    assert engine.input_source["rpt_cycle"] == 200
+    assert engine.input_source["source_event"] == "rpt200_two_mode_protocol_complete"
+    assert engine.input_source["seven_d_role"] == "interval_posterior_mean"
+    assert engine.input_source["parameter_truth_available"] is False
+
+
+def test_endpoint_engine_result_records_the_same_input_provenance():
+    engine, _, _ = _endpoint_engine()
+
+    record = engine._result(
+        status="completed",
+        phase="preparation",
+        terminal_reason="prepared_at_10pct_soc",
+    ).as_record()
+
+    assert record["source"]["source_status"] == "pybamm_solution"
+    assert record["source"]["eleven_d_draw_index"] == -1
+    assert record["source"]["source_member"] == "DM/DM_1.csv"
+
+
+def test_endpoint_engine_does_not_fabricate_absent_candidate_or_source_identity():
+    engine, _, _ = _endpoint_engine(
+        include_candidate_draw=False, include_source_member=False
+    )
+
+    assert engine.input_source["source_status"] == "pybamm_solution"
+    assert "eleven_d_draw_index" not in engine.input_source
+    assert "source_member" not in engine.input_source
 
 
 def test_prepare_from_rpt_endpoint_runs_only_0p5c_charge_to_10pct(monkeypatch):

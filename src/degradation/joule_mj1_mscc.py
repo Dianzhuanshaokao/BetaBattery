@@ -457,11 +457,20 @@ class JouleMj1MSCCEngine:
             "cell_id": state_provenance.get("cell_id"),
             "rpt_cycle": rpt_cycle,
             "source_state_kind": state_provenance.get("state_kind"),
+            "source_status": state_provenance.get(
+                "source_status", state_provenance["state_kind"]
+            ),
             "source_event": expected_event,
             "seven_d_role": getattr(candidate, "seven_d_role", None),
             "seven_d_source": dict(engine.seven_d_source),
             "parameter_truth_available": False,
         }
+        draw_index = getattr(candidate, "draw_index", None)
+        if draw_index is not None:
+            engine.input_source["eleven_d_draw_index"] = draw_index
+        source_member = state_provenance.get("source_member")
+        if source_member is not None:
+            engine.input_source["source_member"] = source_member
         return engine
 
     def fork(self) -> "JouleMj1MSCCEngine":
