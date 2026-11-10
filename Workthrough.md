@@ -877,9 +877,9 @@ GPT-6-Luna/max 完成只读核查并记录在[区间 posterior 诊断索引](res
 
 已完成：新增唯一绘图CLI `scripts/joule_mj1_7d_interval_visualize.py`，从corrected run已有summary、candidate Q–V与同源11D重放生成3 PNG和3页PDF；根README/本run README已加入最小用法、split分母与图表索引。只读核对了四象限231/3/62/21及三个实际protocol示例；独立查看图像确认范围、单位、阈值、失败/excluded标示、来源标签与完整CC–CV示例正确。CLI `py_compile`/`--help`和默认路径出图由plot worker验证，PDF为3页。本轮无新P2D、训练或sampling；两代理无系统temp文件，worker已清理由py_compile生成的`.pyc`；原数据/summary/轨迹/日志/权重保留，未删除旧visualization以外的任何产物。
 
-## 当前任务：results 冗余候选盘点与保留决策
+## results 冗余候选盘点与保留决策（2026-11-10 收尾）
 
-阶段：只读盘点`results/7D`、`results/11D`及必要`results/legacy`的目录用途、体量、文件统计和代码/权重/软硬链接依赖；之后汇报“标准必留 / 确证重复或废弃临时副本 / 独一历史科学证据”分类及候选清理路径。清单经主会话协调前不删除或移动；不触碰模型权重、data/raw、slurm_logs、scratch或旧worktrees。后续依序为小批执行、标准入口验证与索引/文档收束。
+阶段：已完成本轮只读保留复核。清理范围以用户确认的 `scratch/results_cleanup_20261109/deleted_paths.txt` 为准；corrected campaign/posterior、模型权重及 11D closed-loop 输入均保留。没有遍历大型 trajectory 树或扩大清理范围。
 
 ## 当前任务：11D/7D 标准链清理（2026-11-09）
 
@@ -891,7 +891,11 @@ GPT-6-Luna/max 完成只读核查并记录在[区间 posterior 诊断索引](res
 
 1. **代码/配置收束 — 已完成。** 7D 标准入口为 `scripts/joule_mj1_7d_interval_{campaign,pilot,train,infer,closed_loop,validate,visualize}.py`；campaign 直接调用 `calibration.joule_mj1_7d_interval_runner.run_interval_candidate`，不再依赖 pilot 脚本。删除旧 7D GP/MCMC 模块 10 个、脚本 17 个、测试 11 个、Slurm 15 个及 5 个 `configs/internal` 合同。`compileall` 通过。
 2. **结果清理 — 已完成。** 按 `scratch/results_cleanup_20261109/deleted_paths.txt` 删除旧 7D 探索线与 11D 旧探索；保留 corrected 区间链、`interval_pilot`、`degradation_priors`、`source_audit` 及 11D 标准证据。`results/README.md` 与 `results/11D/README.md` 已更新。
-3. **验证与同步 — 进行中。** 定向区间链测试在隔离 worktree 运行；通过后提交并同步主工作区。
+3. **标准入口检查与记录 — 已完成。** 8 个顶层标准 JSON 均可解析；`git diff --check`、13 个相关 Slurm 脚本的 `bash -n`、7 个 7D interval CLI 的 `--help` 均通过。定向 pytest 等待 191.82 秒后仍未开始测试，因 I/O 等待被中断；11D CLI help 也在等待后中断，这两项均没有可报告的通过结果。未运行 P2D、训练或 posterior sampling。
+4. **结果复核 — 已完成。** 标准 11D/7D 权重及 corrected campaign、posterior summary 和图表存在；11D `closed_loop/metrics.csv`、`posterior_summary.npz`、`simulated_qv.npz` 保留为 7D 输入。corrected summary 为 324 expected = 293 pass + 24 Q–V fail + 3 execution fail + 4 excluded；容量阈值 10%、Q–V 阈值 30 mV。全范围仍未通过，不能据此声称 7D 参数真值或科学验收完成。
+5. **本地分支处理 — 按用户 2026-11-10 要求执行。** 用户要求将本分支本地合入 `master`；本次不包含远程 push。
+
+训练入口可通过 `BETABATTERY_INTERVAL_MODEL_OUTPUT` 显式指定新的运行目录；其通用默认名不影响已保留的 corrected 模型加载。`src/project_paths.py` 保留指向已删除配置的旧兼容映射，但当前标准 CLI 未使用该解析器，不构成标准配置依赖断裂。
 
 ### 完成标准
 
