@@ -109,9 +109,10 @@ def _incoming_state(rpt_cycle, anchor, state, provenance, *, cell_id=1, history_
     if state is None:
         raise ValueError("an explicit native incoming RPT state is required")
     if anchor:
+        allowed_kinds = {"pybamm_solution", "explicit_endpoint_state_correction"}
         if (provenance.get("cell_id") != cell_id or provenance.get("rpt_cycle") != rpt_cycle
                 or provenance.get("completed_event") != f"rpt{rpt_cycle}_full_charge_after_soc_pulses"
-                or provenance.get("state_kind") != "pybamm_solution"):
+                or provenance.get("state_kind") not in allowed_kinds):
             raise ValueError("incoming native RPT anchor must identify its full-charge state")
     elif (provenance.get("cell_id") != cell_id or provenance.get("completed_cycle") != rpt_cycle
           or provenance.get("completed_event") != "m_cycle_complete"
@@ -291,7 +292,7 @@ def run_nominal_rpt(
     material_volume_porosity_candidate: bool = False,
     negative_jtot_atol_a_m2: float | None = None,
     method_contract=None, observed=None,
-    on_accepted_batch=None, publish_progress=None,
+    on_accepted_batch=None, on_full_charge_state=None, publish_progress=None,
 ):
     """Execute every required batch once; only whole success releases a next M.
 
@@ -315,6 +316,8 @@ def run_nominal_rpt(
     _require_method(method_contract if method_contract is not None else load_nominal_rpt_method_contract())
     plan = nominal_rpt_batch_plan(rpt_cycle, reference, anchor_at_0p1c_discharge=anchor_at_0p1c_discharge)
     _validate_observed_soc(observed, reference)
+    if on_full_charge_state is not None and not callable(on_full_charge_state):
+        raise TypeError("on_full_charge_state must be callable")
     cell_id, history_code = reference["cell_id"], reference["protocol_code"]
     _incoming_state(rpt_cycle, anchor_at_0p1c_discharge, starting_solution,
                     starting_state_provenance, cell_id=cell_id, history_code=history_code)
@@ -326,6 +329,7 @@ def run_nominal_rpt(
         "anchor_at_0p1c_discharge": anchor_at_0p1c_discharge,
         "material_volume_porosity_candidate": material_volume_porosity_candidate,
         "batches": [], "accepted_batch_count": 0, "completed_step_count": 0,
+        "completed_model_time_s": 0.0,
         "continuation_state_provenance": None, "pulse_diagnostics": [],
         "capacity_observation_record": None,
         "solver_progress": None,
@@ -451,6 +455,33 @@ def run_nominal_rpt(
                 boundary, handoff = rebuild_boundary_and_handoff(record)
                 lam = record["mechanical_lam_increment_mol"]
                 provenance = dict(solved["continuation_state_provenance"])
+                step_seconds = sum(
+                    float(step["end_time_s"]) - float(step["start_time_s"])
+                    for step in solved["step_results"]
+                )
+                result["completed_model_time_s"] += step_seconds
+                if (
+                    on_full_charge_state is not None
+                    and batch["kind"] == "full_charge"
+                    and batch["mode_c_rate"] == 0.1
+                ):
+                    on_full_charge_state({
+                        "rpt_cycle": rpt_cycle,
+                        "cell_id": cell_id,
+                        "batch": dict(batch),
+                        "solution": state,
+                        "boundary": boundary,
+                        "handoff": handoff,
+                        "mechanical_lam_increment_mol": lam,
+                        "provenance": dict(provenance),
+                        "model_time_s": result["completed_model_time_s"],
+                        "seven_d_log10_values": tuple(
+                            float(value) for value in log10_7d_parameters
+                        ),
+                        "sei_reference_thickness_m": float(
+                            full_parameter_values["Initial SEI thickness [m]"]
+                        ),
+                    })
                 if batch["kind"] == "full_discharge" and batch["mode_c_rate"] == .1:
                     result["capacity_observation_record"] = attempt
                 publish(result)

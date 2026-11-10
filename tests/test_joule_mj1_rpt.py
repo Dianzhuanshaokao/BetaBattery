@@ -731,3 +731,89 @@ def test_cell2_rpt400_anchor_completes_with_actual_identity(case):
     assert p["cell_id"] == 2 and p["protocol_code"] == "DMMMD"
     assert p["scope"] == "conditioned_rpt400_tail" and p["next_m_cycle"] == 401
     assert all(row["cell_id"] == 2 for row in result["pulse_diagnostics"])
+
+
+def test_full_charge_hook_fires_once_after_the_0p1c_full_charge(case):
+    seen = []
+    result = run(
+        case,
+        on_full_charge_state=lambda payload: seen.append(payload),
+        full_parameter_values={"Initial SEI thickness [m]": 4.867e-9},
+    )
+
+    assert result["status"] == "completed"
+    assert len(seen) == 1
+    payload = seen[0]
+    assert payload["cell_id"] == 1
+    assert payload["rpt_cycle"] == 200
+    assert payload["batch"]["kind"] == "full_charge"
+    assert payload["batch"]["mode_c_rate"] == 0.1
+    assert payload["mechanical_lam_increment_mol"] == pytest.approx(0.0002)
+    assert payload["model_time_s"] > 0
+    assert payload["seven_d_log10_values"] == (0.0,) * 7
+    assert payload["sei_reference_thickness_m"] == pytest.approx(4.867e-9)
+    assert payload["solution"] is payload["solution"].last_state
+    assert result["completed_model_time_s"] == pytest.approx(
+        sum(
+            step["end_time_s"] - step["start_time_s"]
+            for batch in result["batches"]
+            for step in batch["forward"]["step_results"]
+        )
+    )
+
+
+def test_anchor_gate_accepts_explicit_endpoint_correction_for_matching_event(case):
+    boundary, handoff, calls, opts = case
+    provenance = {
+        "cell_id": 1,
+        "rpt_cycle": 200,
+        "completed_event": "rpt200_full_charge_after_soc_pulses",
+        "state_kind": "explicit_endpoint_state_correction",
+        "source": "endpoint correction",
+    }
+    result = run(
+        case,
+        cycle=200,
+        anchor=True,
+        starting_solution=object(),
+        starting_state_provenance=provenance,
+    )
+    assert result["status"] == "completed"
+    assert len(calls) == 20
+
+
+def test_anchor_gate_rejects_wrong_event_or_state_kind(case):
+    boundary, handoff, _, _ = case
+    for provenance in (
+        {
+            "cell_id": 1,
+            "rpt_cycle": 200,
+            "completed_event": "rpt200_two_mode_protocol_complete",
+            "state_kind": "explicit_endpoint_state_correction",
+        },
+        {
+            "cell_id": 1,
+            "rpt_cycle": 200,
+            "completed_event": "rpt200_full_charge_after_soc_pulses",
+            "state_kind": "parameter_values_initial_conditions",
+        },
+    ):
+        with pytest.raises(ValueError, match="full-charge state"):
+            module.run_nominal_rpt(
+                rpt_cycle=200,
+                reference=reference(),
+                starting_solution=object(),
+                starting_state_provenance=provenance,
+                boundary=boundary,
+                handoff=handoff,
+                mechanical_lam_increment_mol=0,
+                full_parameter_values={},
+                log10_7d_parameters=[0] * 7,
+                solver_factory=lambda: object(),
+                max_step_duration="48 hours",
+                var_pts={"x_n": 5},
+                amount_tolerance_mol=2e-9,
+                volume_tolerance_m3=1e-11,
+                ec_partial_molar_volume_m3_mol=6e-5,
+                anchor_at_0p1c_discharge=True,
+            )
