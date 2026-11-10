@@ -27,6 +27,31 @@ TEMPERATURE_K = 298.15
 NEGATIVE_JTOT_ATOL_A_M2 = 1e-10
 MSCC_SOC_TARGETS = (0.2, 0.4, 0.6, 0.8)
 MSCC_ACTION_BOUNDS = ((0.5, 2.0), (0.5, 2.0), (0.5, 1.5), (0.5, 1.0))
+
+
+def mscc_cycle_lithium_identity_residual_mol(traces: Sequence[Mapping[str, Any]]) -> float:
+    """Sum one MSCC cycle's segment lithium-identity residuals.
+
+    Charge and return segments are separate P2D batches. Their PyBaMM inventory
+    versus side-reaction gaps are opposite in sign and are judged together.
+    """
+    total = 0.0
+    for trace in traces:
+        observed = trace.get("dryout_observables")
+        if not isinstance(observed, Mapping):
+            continue
+        diagnostics = observed.get("lithium_balance_diagnostics_mol")
+        if not isinstance(diagnostics, Mapping):
+            continue
+        value = diagnostics.get("inventory_vs_side_reactions_plus_lam_residual")
+        if isinstance(value, bool) or not isinstance(value, Real):
+            raise ValueError("MSCC lithium-identity residual must be a real number")
+        total += float(value)
+    if not math.isfinite(total):
+        raise ValueError("MSCC cycle lithium-identity residual is nonfinite")
+    return total
+
+
 MSCC_PROTOCOL = {
     "nominal_capacity_ah": 3.5,
     "temperature_k": 298.15,
@@ -43,10 +68,9 @@ MSCC_PROTOCOL = {
         "stage_targets_soc_fraction": MSCC_SOC_TARGETS,
         "action_bounds_c_rate": MSCC_ACTION_BOUNDS,
         "pre_80_voltage_cutoff_v": 4.2,
-        "tail_cc_c_rate_action_index": 3,
-        "tail_cv_voltage_v": 4.2,
-        "tail_cv_cutoff_current_a": 0.175,
-        "maximum_soc_fraction": 0.9,
+        "cv_voltage_v": 4.2,
+        "cv_cutoff_current_a": 0.175,
+        "cv_stop": "current_below_0p05c",
     },
     "return_discharge": {
         "c_rate": 1.0,
@@ -329,7 +353,9 @@ class JouleMj1MSCCEngine:
         missing = [name for name in required if not hasattr(candidate, name)]
         if missing:
             raise TypeError(f"candidate is missing registered fixed-parameter fields: {missing}")
-        if candidate.seven_d_role not in ("explicit_prior_draw", "posterior_validation_draw"):
+        if candidate.seven_d_role not in (
+            "explicit_prior_draw", "posterior_validation_draw", "interval_posterior_mean"
+        ):
             raise ValueError("candidate must use an explicit registered 7D posterior/prior draw")
         if candidate.model_keys_verified is not True or tuple(candidate.missing_model_keys):
             raise ValueError("candidate must have complete audited model parameter keys")
@@ -354,12 +380,97 @@ class JouleMj1MSCCEngine:
             "seven_d_source": dict(engine.seven_d_source),
             "parameter_truth_available": False,
         }
-        if engine.input_source["cell_id"] != 1 or engine.input_source["rpt_cycle"] != 100:
-            raise ValueError("MSCC baseline requires the cell 1 / RPT100 effective 11D state")
+        if engine.input_source["cell_id"] != 1 or engine.input_source["rpt_cycle"] not in (100, 200):
+            raise ValueError("MSCC requires the cell 1 RPT100 or RPT200 effective 11D state")
+        return engine
+
+    @classmethod
+    def from_rpt_endpoint(
+        cls,
+        *,
+        candidate: Any,
+        native_state: Any,
+        boundary: Any,
+        mechanical_lam_increment_mol: float,
+        pending_handoff: Any,
+        zero_anchor_discharge_capacity_ah: float,
+        model_time_s: float,
+        state_provenance: Mapping[str, Any],
+        solver_factory: Callable[[], Any],
+        var_pts: Mapping[str, int],
+        amount_tolerance_mol: float,
+        volume_tolerance_m3: float,
+        ec_partial_molar_volume_m3_mol: float,
+        max_step_duration: str | float = "48 hours",
+        seven_d_source: Mapping[str, Any] | None = None,
+        progress_callback: Callable[[Mapping[str, Any]], None] | None = None,
+    ) -> "JouleMj1MSCCEngine":
+        """Start from a completed RPT protocol endpoint without re-preparing.
+
+        The caller owns the native endpoint state, the SOC zero anchor from
+        the 0.1C complete discharge, the boundary/handoff, and the model time.
+        The first preparation step is a 0.5C charge to 10% SOC, not another
+        0.1C discharge.
+        """
+        if native_state is None or pending_handoff is None:
+            raise ValueError("RPT endpoint entry requires a native state and pending handoff")
+        if not isinstance(boundary, AccessibleDomainBoundary):
+            raise TypeError("an explicit MJ1 accessible-domain boundary is required")
+        if not isinstance(state_provenance, Mapping):
+            raise TypeError("state_provenance must be a mapping")
+        rpt_cycle = state_provenance.get("rpt_cycle")
+        if isinstance(rpt_cycle, bool) or not isinstance(rpt_cycle, int) or rpt_cycle <= 0:
+            raise ValueError("state_provenance must identify a positive rpt_cycle")
+        if state_provenance.get("state_kind") != "pybamm_solution":
+            raise ValueError("RPT endpoint state_provenance must be a pybamm_solution")
+        expected_event = f"rpt{rpt_cycle}_two_mode_protocol_complete"
+        if state_provenance.get("completed_event") != expected_event:
+            raise ValueError("RPT endpoint state_provenance must identify the completed protocol")
+        anchor = float(zero_anchor_discharge_capacity_ah)
+        if not math.isfinite(anchor):
+            raise ValueError("zero_anchor_discharge_capacity_ah must be finite")
+        model_time = float(model_time_s)
+        if not math.isfinite(model_time) or model_time < 0:
+            raise ValueError("model_time_s must be finite and nonnegative")
+        engine = cls(
+            candidate=candidate,
+            boundary=boundary,
+            mechanical_lam_increment_mol=mechanical_lam_increment_mol,
+            solver_factory=solver_factory,
+            var_pts=var_pts,
+            amount_tolerance_mol=amount_tolerance_mol,
+            volume_tolerance_m3=volume_tolerance_m3,
+            ec_partial_molar_volume_m3_mol=ec_partial_molar_volume_m3_mol,
+            max_step_duration=max_step_duration,
+            seven_d_source=seven_d_source,
+            progress_callback=progress_callback,
+        )
+        engine._state = native_state
+        engine._state_provenance = dict(state_provenance)
+        engine._pending_handoff = pending_handoff
+        engine._zero_anchor_discharge_capacity_ah = anchor
+        engine._model_time_s = model_time
+        engine._prepared = False
+        engine._prepare_attempted = False
+        engine._observation = None
+        engine.input_source = {
+            "cell_id": state_provenance.get("cell_id"),
+            "rpt_cycle": rpt_cycle,
+            "source_state_kind": state_provenance.get("state_kind"),
+            "source_event": expected_event,
+            "seven_d_role": getattr(candidate, "seven_d_role", None),
+            "seven_d_source": dict(engine.seven_d_source),
+            "parameter_truth_available": False,
+        }
         return engine
 
     def fork(self) -> "JouleMj1MSCCEngine":
-        """Return an independent branch from the current prepared native state."""
+        """Return an independent branch from the current prepared engine state.
+
+        The branch keeps the native solution, boundary, mechanical LAM, pending
+        domain handoff, SOC zero anchor, capacity meter and accumulated times.
+        The native solution is only a read-only starting state for the next solve.
+        """
         if not self._prepared or self._state is None:
             raise RuntimeError("prepare the engine before creating an independent action branch")
         branch = copy(self)
@@ -453,6 +564,47 @@ class JouleMj1MSCCEngine:
             raise ValueError("SOC termination requires charge or discharge direction")
         return pybamm.step.CustomTermination(name, event_function)
 
+    def _tail_cv_spec(self) -> dict[str, Any]:
+        """Hold 4.2 V until the current falls below 0.05C."""
+        return {
+            "phase": "cv_4p2v_until_0p05c",
+            "control": "CV",
+            "direction": "charge",
+            "voltage_v": 4.2,
+            "current_cutoff_a": 0.175,
+            "terminations": [],
+        }
+
+    def _cycle_checkpoint(self) -> dict[str, Any]:
+        return {
+            "state": self._state,
+            "state_provenance": None if self._state_provenance is None else dict(self._state_provenance),
+            "pending_handoff": self._pending_handoff,
+            "boundary": self.boundary,
+            "lam": self.mechanical_lam_increment_mol,
+            "degradation": deepcopy(self._degradation),
+            "call_degradation": deepcopy(self._call_degradation),
+            "model_time_s": self._model_time_s,
+            "mscc_charge_time_s": self._mscc_charge_time_s,
+            "trajectory_length": len(self._trajectory),
+            "call_trajectory_length": len(self._call_trajectory),
+            "observation": None if self._observation is None else dict(self._observation),
+        }
+
+    def _restore_cycle_checkpoint(self, checkpoint: Mapping[str, Any]) -> None:
+        self._state = checkpoint["state"]
+        self._state_provenance = checkpoint["state_provenance"]
+        self._pending_handoff = checkpoint["pending_handoff"]
+        self.boundary = checkpoint["boundary"]
+        self.mechanical_lam_increment_mol = checkpoint["lam"]
+        self._degradation = checkpoint["degradation"]
+        self._call_degradation = checkpoint["call_degradation"]
+        self._model_time_s = checkpoint["model_time_s"]
+        self._mscc_charge_time_s = checkpoint["mscc_charge_time_s"]
+        del self._trajectory[checkpoint["trajectory_length"]:]
+        del self._call_trajectory[checkpoint["call_trajectory_length"]:]
+        self._observation = checkpoint["observation"]
+
     def _handoff(self):
         if self._state is None:
             from degradation.joule_mj1_wetted_domain_forward import WettedDomainHandoff
@@ -517,14 +669,19 @@ class JouleMj1MSCCEngine:
     def _run_segment(
         self,
         *,
-        spec: Mapping[str, Any],
+        spec: Mapping[str, Any] | None = None,
+        specs: Sequence[Mapping[str, Any]] | None = None,
         group: str,
-    ) -> tuple[str, str, dict[str, Any] | None, str | None, str | None]:
-        """Run one named P2D segment and accept its physical boundary handoff."""
+        reaction_lithium_identity_policy: str = "reject",
+    ) -> tuple[str, str, Any, str | None, str | None]:
+        """Run one named P2D segment, or one continued tail, and accept its handoff."""
         from degradation.joule_mj1_spatial_average import corrected_spatial_averages
         from degradation.joule_mj1_wetted_domain_forward import _run_coupled_boundary_cycle
 
-        phase = str(spec["phase"])
+        if (spec is None) == (specs is None):
+            raise ValueError("provide exactly one of spec or specs")
+        spec_list = [spec] if spec is not None else list(specs)
+        phase = str(spec_list[0]["phase"] if len(spec_list) == 1 else "mscc_tail_cc_cv")
         cycle_number = max(1, self._cycles_completed + 1)
         source_provenance = self._state_provenance
         if source_provenance is None:
@@ -573,7 +730,7 @@ class JouleMj1MSCCEngine:
                     phase="mscc_protocol",
                     cycle_number=cycle_number,
                     protocol_code="MSCC",
-                    specs=[spec],
+                    specs=spec_list,
                     starting_solution=self._state,
                     starting_state_provenance=source_provenance,
                     completion_provenance=completion_provenance,
@@ -587,44 +744,53 @@ class JouleMj1MSCCEngine:
                     boundary=self.boundary,
                     mechanical_lam_increment_mol=self.mechanical_lam_increment_mol,
                     ec_partial_molar_volume_m3_mol=self.ec_partial_molar_volume_m3_mol,
+                    reaction_lithium_identity_policy=reaction_lithium_identity_policy,
                 )
         except Exception as exc:
             message = f"{type(exc).__name__}: {exc}"
             return "solver_failure", "engine_step_exception", None, message, traceback.format_exc()
 
         forward = coupled.get("forward", {})
-        step_results = forward.get("step_results", [])
-        step = step_results[0] if len(step_results) == 1 else None
-        trace = self._plain_record({key: value for key, value in coupled.items() if key != "forward"})
-        trace.update(
-            {
-                "phase": phase,
-                "group": group,
-                "step_result": self._plain_record(step) if step is not None else None,
-                "forward_status": forward.get("status"),
-                "failure_message": forward.get("failure_message"),
-                "solver_error_event": self._plain_record(forward.get("solver_error_event")),
-            }
-        )
-        if coupled.get("status") != "completed":
-            self._trajectory.append(trace)
-            self._call_trajectory.append(trace)
-            if coupled.get("status") == "cycle_solver_failed":
+        step_results = list(forward.get("step_results", []))
+        traces = []
+        for index, one_spec in enumerate(spec_list):
+            one_step = step_results[index] if index < len(step_results) else None
+            trace = self._plain_record({key: value for key, value in coupled.items() if key != "forward"})
+            trace.update(
+                {
+                    "phase": one_spec["phase"],
+                    "group": group,
+                    "step_result": self._plain_record(one_step) if one_step is not None else None,
+                    "forward_status": forward.get("status"),
+                    "failure_message": forward.get("failure_message"),
+                    "solver_error_event": self._plain_record(forward.get("solver_error_event")),
+                }
+            )
+            traces.append((trace, one_step))
+        returned = step_results if specs is not None else (step_results[0] if len(step_results) == 1 else None)
+        if coupled.get("status") != "completed" or len(step_results) != len(spec_list):
+            for trace, one_step in traces:
+                if one_step is not None:
+                    trace["termination_kind"] = one_step.get("termination_kind")
+                    trace["termination_event_name"] = one_step.get("termination_event_name")
+                self._trajectory.append(trace)
+                self._call_trajectory.append(trace)
+            if coupled.get("status") == "cycle_solver_failed" or len(step_results) != len(spec_list):
                 return (
                     "solver_failure",
                     "named_event_or_solver_failure",
-                    step,
+                    returned,
                     forward.get("failure_message"),
                     forward.get("failure_traceback"),
                 )
             if coupled.get("status") == "cycle_physical_state_rejected":
-                return "physical_state_rejected", "physical_state_gate_rejected", step, None, None
+                return "physical_state_rejected", "physical_state_gate_rejected", returned, None, None
             reasons = coupled.get("rejection_reasons")
             boundary_update = coupled.get("boundary_update")
             if boundary_update is not None:
                 reasons = getattr(boundary_update, "rejection_reasons", reasons)
-            trace["rejection_reasons"] = self._plain_record(reasons or ())
-            return "boundary_rejected", "mass_or_boundary_acceptance_rejected", step, None, None
+            traces[-1][0]["rejection_reasons"] = self._plain_record(reasons or ())
+            return "boundary_rejected", "mass_or_boundary_acceptance_rejected", returned, None, None
 
         self._state = forward["continuation_solution"]
         self._state_provenance = dict(forward["continuation_state_provenance"])
@@ -644,38 +810,37 @@ class JouleMj1MSCCEngine:
         for name, value in losses.items():
             call_group[name] = float(call_group.get(name, 0.0)) + float(value)
         self._degradation["mechanical_lam_increment_mol"] = self.mechanical_lam_increment_mol
-        trace.update(
-            {
-                "dryout_observables": self._plain_record(observed),
-                "boundary_update": self._plain_record(boundary_update),
-                "mechanical_lam_increment_mol": self.mechanical_lam_increment_mol,
-                "whole_cell_lithium_balance_residual_mol": coupled.get(
-                    "whole_cell_lithium_balance_residual_mol"
-                ),
-            }
-        )
-        self._trajectory.append(trace)
-        self._call_trajectory.append(trace)
-
-        if step is None:
-            return "solver_failure", "missing_named_step_result", None, None, None
-        duration = float(step["end_time_s"] - step["start_time_s"])
-        self._model_time_s += duration
-        if group == "preparation":
-            self._preparation_time_s += duration
-        elif group == "mscc_charge":
-            self._mscc_charge_time_s += duration
-        elif group == "return_discharge":
-            self._return_discharge_time_s += duration
-        if self._zero_anchor_discharge_capacity_ah is not None:
-            self._observation = self._observation_from_step(
-                step, model_time_s=self._model_time_s
-            )
-        termination_kind = step.get("termination_kind")
-        termination_name = step.get("termination_event_name")
-        trace["termination_kind"] = termination_kind
-        trace["termination_event_name"] = termination_name
-        return "completed", "named_termination_event_reached", step, None, None
+        for index, (trace, step) in enumerate(traces):
+            if step is None:
+                return "solver_failure", "missing_named_step_result", returned, None, None
+            if index == len(traces) - 1:
+                trace.update(
+                    {
+                        "dryout_observables": self._plain_record(observed),
+                        "boundary_update": self._plain_record(boundary_update),
+                        "mechanical_lam_increment_mol": self.mechanical_lam_increment_mol,
+                        "whole_cell_lithium_balance_residual_mol": coupled.get(
+                            "whole_cell_lithium_balance_residual_mol"
+                        ),
+                    }
+                )
+            duration = float(step["end_time_s"] - step["start_time_s"])
+            self._model_time_s += duration
+            if group == "preparation":
+                self._preparation_time_s += duration
+            elif group == "mscc_charge":
+                self._mscc_charge_time_s += duration
+            elif group == "return_discharge":
+                self._return_discharge_time_s += duration
+            if self._zero_anchor_discharge_capacity_ah is not None:
+                self._observation = self._observation_from_step(
+                    step, model_time_s=self._model_time_s
+                )
+            trace["termination_kind"] = step.get("termination_kind")
+            trace["termination_event_name"] = step.get("termination_event_name")
+            self._trajectory.append(trace)
+            self._call_trajectory.append(trace)
+        return "completed", "named_termination_event_reached", returned, None, None
 
     def _fail_result(
         self,
@@ -812,6 +977,70 @@ class JouleMj1MSCCEngine:
                 failure_traceback=traceback.format_exc(),
             )
 
+    def prepare_from_rpt_endpoint(self) -> EngineResult:
+        """Charge 0.5C from the RPT endpoint to the 10% SOC preparation state."""
+        if self._prepare_attempted or self._prepared:
+            raise RuntimeError("endpoint preparation is a one-time operation for each branch")
+        self._prepare_attempted = True
+        self._call_trajectory = []
+        self._call_degradation = {}
+        self._call_lam_start = self.mechanical_lam_increment_mol
+        if self._terminal:
+            raise RuntimeError("cannot prepare a terminal endpoint branch")
+        try:
+            recharge_target = self._soc_termination_from_anchor(
+                "preparation_recharge_cc", 0.1, "charge"
+            )
+            recharge_spec = {
+                "phase": "preparation_recharge_cc_to_10pct_soc",
+                "control": "CC",
+                "direction": "charge",
+                "c_rate": 0.5,
+                "terminations": [recharge_target],
+                "upper_voltage_v": 4.2,
+            }
+            status, reason, step, message, trace = self._run_segment(
+                spec=recharge_spec, group="preparation"
+            )
+            if status != "completed":
+                return self._fail_result(
+                    status=status,
+                    phase=recharge_spec["phase"],
+                    reason=reason,
+                    message=message,
+                    failure_traceback=trace,
+                )
+            charge_time = float(step["end_time_s"] - step["start_time_s"])
+            if step.get("termination_kind") == "VoltageTermination":
+                return self._fail_result(
+                    status="protocol_infeasible",
+                    phase=recharge_spec["phase"],
+                    reason="4.2v_reached_before_preparation_10pct_soc",
+                    violations=("preparation_recharge_voltage_limit",),
+                    charge_time_s=charge_time,
+                )
+            if step.get("termination_kind") != "CustomTermination":
+                return self._fail_result(
+                    status="solver_failure",
+                    phase=recharge_spec["phase"],
+                    reason="preparation_10pct_soc_event_not_reached",
+                )
+            self._prepared = True
+            return self._result(
+                status="completed",
+                phase="preparation",
+                terminal_reason="prepared_at_10pct_soc",
+                charge_time_s=charge_time,
+            )
+        except Exception as exc:
+            return self._fail_result(
+                status="solver_failure",
+                phase="preparation",
+                reason="preparation_engine_exception",
+                message=f"{type(exc).__name__}: {exc}",
+                failure_traceback=traceback.format_exc(),
+            )
+
     def run_cycle(self, action: Sequence[float]) -> EngineResult:
         """Run one MSCC charge and the 1C discharge back to 10% SOC."""
         if not self._prepared:
@@ -826,6 +1055,7 @@ class JouleMj1MSCCEngine:
         discharge_time_start = self._return_discharge_time_s
         cycle_number = self._cycles_completed + 1
         try:
+            voltage_limited = False
             for phase, start, stop, rate, nominal_current in mscc_charge_schedule(rates):
                 soc_event = self._soc_termination_from_anchor(
                     f"mscc_{phase}", stop, "charge"
@@ -841,8 +1071,10 @@ class JouleMj1MSCCEngine:
                     "target_soc_fraction": stop,
                     "nominal_current_a": nominal_current,
                 }
+                checkpoint = self._cycle_checkpoint()
                 status, reason, step, message, trace = self._run_segment(
-                    spec=spec, group="mscc_charge"
+                    spec=spec, group="mscc_charge",
+                    reaction_lithium_identity_policy="record",
                 )
                 elapsed_charge = self._mscc_charge_time_s - charge_time_start
                 if status != "completed":
@@ -852,12 +1084,44 @@ class JouleMj1MSCCEngine:
                         charge_time_s=elapsed_charge, mscc_charge_time_s=elapsed_charge,
                     )
                 if step.get("termination_kind") == "VoltageTermination":
-                    return self._fail_result(
-                        status="protocol_infeasible", phase=phase,
-                        reason=f"4.2v_reached_before_{int(stop * 100)}pct_soc",
-                        violations=("voltage_limit_before_80pct_soc",),
-                        charge_time_s=elapsed_charge, mscc_charge_time_s=elapsed_charge,
+                    self._restore_cycle_checkpoint(checkpoint)
+                    voltage_spec = {
+                        "phase": phase,
+                        "control": "CC",
+                        "direction": "charge",
+                        "c_rate": rate,
+                        "terminations": [],
+                        "upper_voltage_v": 4.2,
+                        "start_soc_fraction": start,
+                        "nominal_current_a": nominal_current,
+                    }
+                    cv_spec = self._tail_cv_spec()
+                    status, reason, tail_steps, message, trace = self._run_segment(
+                        specs=[voltage_spec, cv_spec], group="mscc_charge",
+                        reaction_lithium_identity_policy="record",
                     )
+                    elapsed_charge = self._mscc_charge_time_s - charge_time_start
+                    if status != "completed":
+                        return self._fail_result(
+                            status=status, phase=phase, reason=reason,
+                            message=message, failure_traceback=trace,
+                            charge_time_s=elapsed_charge, mscc_charge_time_s=elapsed_charge,
+                        )
+                    cc_step, cv_step = tail_steps
+                    if cc_step.get("termination_kind") != "VoltageTermination":
+                        return self._fail_result(
+                            status="solver_failure", phase=phase,
+                            reason="early_4p2v_cc_event_not_reached",
+                            charge_time_s=elapsed_charge, mscc_charge_time_s=elapsed_charge,
+                        )
+                    if cv_step.get("termination_kind") != "CurrentTermination":
+                        return self._fail_result(
+                            status="solver_failure", phase=cv_spec["phase"],
+                            reason="cv_0p05c_cutoff_not_reached",
+                            charge_time_s=elapsed_charge, mscc_charge_time_s=elapsed_charge,
+                        )
+                    voltage_limited = True
+                    break
                 if step.get("termination_kind") != "CustomTermination":
                     return self._fail_result(
                         status="solver_failure", phase=phase,
@@ -865,64 +1129,25 @@ class JouleMj1MSCCEngine:
                         charge_time_s=elapsed_charge, mscc_charge_time_s=elapsed_charge,
                     )
 
-            tail_target = self._soc_termination_from_anchor(
-                "mscc_tail_cc", 0.9, "charge"
-            )
-            tail_spec = {
-                "phase": "tail_cc_to_4p2v_or_90pct_soc",
-                "control": "CC",
-                "direction": "charge",
-                "c_rate": rates[3],
-                "terminations": [tail_target],
-                "upper_voltage_v": 4.2,
-                "start_soc_fraction": 0.8,
-                "target_soc_fraction": 0.9,
-            }
-            status, reason, step, message, trace = self._run_segment(
-                spec=tail_spec, group="mscc_charge"
-            )
-            elapsed_charge = self._mscc_charge_time_s - charge_time_start
-            if status != "completed":
-                return self._fail_result(
-                    status=status, phase=tail_spec["phase"], reason=reason,
-                    message=message, failure_traceback=trace,
-                    charge_time_s=elapsed_charge, mscc_charge_time_s=elapsed_charge,
-                )
-            if step.get("termination_kind") == "VoltageTermination":
-                tail_cv_spec = {
-                    "phase": "tail_cv_to_0p175a_or_90pct_soc",
-                    "control": "CV",
-                    "direction": "charge",
-                    "voltage_v": 4.2,
-                    "current_cutoff_a": 0.175,
-                    "terminations": [self._soc_termination_from_anchor(
-                        "mscc_tail_cv", 0.9, "charge"
-                    )],
-                }
-                status, reason, cv_step, message, trace = self._run_segment(
-                    spec=tail_cv_spec, group="mscc_charge"
+            if not voltage_limited:
+                cv_spec = self._tail_cv_spec()
+                status, reason, step, message, trace = self._run_segment(
+                    spec=cv_spec, group="mscc_charge",
+                    reaction_lithium_identity_policy="record",
                 )
                 elapsed_charge = self._mscc_charge_time_s - charge_time_start
                 if status != "completed":
                     return self._fail_result(
-                        status=status, phase=tail_cv_spec["phase"], reason=reason,
+                        status=status, phase=cv_spec["phase"], reason=reason,
                         message=message, failure_traceback=trace,
                         charge_time_s=elapsed_charge, mscc_charge_time_s=elapsed_charge,
                     )
-                if cv_step.get("termination_kind") not in (
-                    "CurrentTermination", "CustomTermination"
-                ):
+                if step.get("termination_kind") != "CurrentTermination":
                     return self._fail_result(
-                        status="solver_failure", phase=tail_cv_spec["phase"],
-                        reason="tail_cv_stop_event_not_reached",
+                        status="solver_failure", phase=cv_spec["phase"],
+                        reason="cv_0p05c_cutoff_not_reached",
                         charge_time_s=elapsed_charge, mscc_charge_time_s=elapsed_charge,
                     )
-            elif step.get("termination_kind") != "CustomTermination":
-                return self._fail_result(
-                    status="solver_failure", phase=tail_spec["phase"],
-                    reason="tail_cc_stop_event_not_reached",
-                    charge_time_s=elapsed_charge, mscc_charge_time_s=elapsed_charge,
-                )
 
             charge_time = self._mscc_charge_time_s - charge_time_start
             discharge_target = self._soc_termination_from_anchor(
@@ -938,7 +1163,8 @@ class JouleMj1MSCCEngine:
                 "target_soc_fraction": 0.1,
             }
             status, reason, step, message, trace = self._run_segment(
-                spec=discharge_spec, group="return_discharge"
+                spec=discharge_spec, group="return_discharge",
+                reaction_lithium_identity_policy="record",
             )
             return_time = self._return_discharge_time_s - discharge_time_start
             if status != "completed":
@@ -960,6 +1186,18 @@ class JouleMj1MSCCEngine:
                 return self._fail_result(
                     status="solver_failure", phase=discharge_spec["phase"],
                     reason="return_10pct_soc_event_not_reached",
+                    charge_time_s=charge_time, mscc_charge_time_s=charge_time,
+                    return_discharge_time_s=return_time,
+                )
+            identity_residual = mscc_cycle_lithium_identity_residual_mol(self._call_trajectory)
+            if abs(identity_residual) > self.amount_tolerance_mol:
+                return self._fail_result(
+                    status="boundary_rejected", phase="mscc_cycle",
+                    reason="cycle_lithium_identity_residual_exceeds_tolerance",
+                    message=(
+                        "MSCC cycle lithium-identity residual "
+                        f"{identity_residual} mol exceeds {self.amount_tolerance_mol} mol"
+                    ),
                     charge_time_s=charge_time, mscc_charge_time_s=charge_time,
                     return_discharge_time_s=return_time,
                 )

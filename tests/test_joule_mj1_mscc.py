@@ -11,10 +11,25 @@ from degradation.joule_mj1_mscc import (
     OBSERVATION_UNITS,
     SOC_CAPACITY_AH,
     mscc_charge_schedule,
+    mscc_cycle_lithium_identity_residual_mol,
     protocol_current_a,
     soc_fraction_from_discharge_capacity,
     validate_mscc_action,
 )
+
+
+def test_cycle_lithium_identity_sums_opposite_segment_residuals():
+    traces = [
+        {"phase": "cc_10_20"},
+        {"dryout_observables": {"lithium_balance_diagnostics_mol": {
+            "inventory_vs_side_reactions_plus_lam_residual": -1.99e-9,
+        }}},
+        {"dryout_observables": {"lithium_balance_diagnostics_mol": {
+            "inventory_vs_side_reactions_plus_lam_residual": 2.006e-9,
+        }}},
+    ]
+
+    assert mscc_cycle_lithium_identity_residual_mol(traces) == pytest.approx(1.6e-11)
 
 
 def test_action_uses_four_rated_capacity_c_rates():
@@ -284,15 +299,232 @@ def test_boundary_update_builds_asymmetric_native_state_handoff():
     assert handoff.target_pore_volume_m3 == 0.8e-6
 
 
+def _prepared_engine():
+    from degradation.joule_mj1_mscc import JouleMj1MSCCEngine
+
+    engine = object.__new__(JouleMj1MSCCEngine)
+    engine._prepared = True
+    engine._terminal = False
+    engine._prepare_attempted = True
+    engine._mscc_charge_time_s = 0.0
+    engine._return_discharge_time_s = 0.0
+    engine._preparation_time_s = 0.0
+    engine._cycles_completed = 0
+    engine.mechanical_lam_increment_mol = 0.0
+    engine._zero_anchor_discharge_capacity_ah = 3.5
+    engine._observation = None
+    engine._call_trajectory = []
+    engine._call_degradation = {}
+    engine._degradation = {}
+    engine._trajectory = []
+    engine._model_time_s = 0.0
+    engine._state = None
+    engine._state_provenance = None
+    engine._pending_handoff = None
+    engine.boundary = None
+    engine.input_source = {}
+    engine.amount_tolerance_mol = 2e-9
+    return engine
+
+
+def test_voltage_before_80pct_soc_enters_cv_and_skips_later_cc():
+    engine = _prepared_engine()
+    calls = []
+
+    def run_segment(spec=None, specs=None, group=None, **kwargs):
+        assert kwargs["reaction_lithium_identity_policy"] == "record"
+        calls.append(spec if specs is None else list(specs))
+        if specs is not None:
+            return "completed", "cv", [
+                {"termination_kind": "VoltageTermination"},
+                {"termination_kind": "CurrentTermination"},
+            ], None, None
+        if spec["phase"] == "cc_40_60":
+            return "completed", "voltage", {"termination_kind": "VoltageTermination"}, None, None
+        return "completed", "soc", {"termination_kind": "CustomTermination"}, None, None
+
+    engine._run_segment = run_segment
+    result = engine.run_cycle((2.0, 2.0, 1.5, 1.0))
+
+    phases = []
+    for call in calls:
+        if isinstance(call, list):
+            phases.extend(item["phase"] for item in call)
+        else:
+            phases.append(call["phase"])
+    assert result.status == "completed"
+    assert result.terminal_reason != "4.2v_reached_before_60pct_soc"
+    assert "cc_60_80" not in phases
+    assert "tail_cc_to_4p2v" not in phases
+    cv_call = next(call for call in calls if isinstance(call, list))
+    assert [item["phase"] for item in cv_call] == [
+        "cc_40_60",
+        "cv_4p2v_until_0p05c",
+    ]
+    assert cv_call[0]["terminations"] == []
+    assert cv_call[0]["upper_voltage_v"] == 4.2
+    assert cv_call[1]["control"] == "CV"
+    assert cv_call[1]["voltage_v"] == 4.2
+    assert cv_call[1]["current_cutoff_a"] == 0.175
+    assert cv_call[1]["terminations"] == []
+    assert phases[-1] == "return_discharge_1c_to_10pct_soc"
+
+
+def test_four_cc_stages_then_cv_until_0p05c_without_soc_cap():
+    engine = _prepared_engine()
+    seen = []
+
+    def run_segment(spec=None, specs=None, group=None, **kwargs):
+        assert kwargs["reaction_lithium_identity_policy"] == "record"
+        if specs is not None:
+            raise AssertionError("80% SOC does not add another constant-current tail")
+        seen.append(spec)
+        if spec["control"] == "CV":
+            return "completed", "current", {"termination_kind": "CurrentTermination"}, None, None
+        return "completed", "soc", {"termination_kind": "CustomTermination"}, None, None
+
+    engine._run_segment = run_segment
+    result = engine.run_cycle((1.5, 1.0, 0.75, 0.5))
+    phases = [spec["phase"] for spec in seen]
+
+    assert result.status == "completed"
+    assert phases == [
+        "cc_10_20",
+        "cc_20_40",
+        "cc_40_60",
+        "cc_60_80",
+        "cv_4p2v_until_0p05c",
+        "return_discharge_1c_to_10pct_soc",
+    ]
+    assert [seen[i]["c_rate"] for i in range(4)] == [1.5, 1.0, 0.75, 0.5]
+    assert [seen[i]["target_soc_fraction"] for i in range(4)] == [0.2, 0.4, 0.6, 0.8]
+    cv = seen[4]
+    assert cv["terminations"] == []
+    assert cv["voltage_v"] == 4.2
+    assert cv["current_cutoff_a"] == 0.175
+
+
 def test_protocol_contract_records_the_fixed_mscc_endpoints():
     from degradation.joule_mj1_mscc import MSCC_PROTOCOL
 
     assert MSCC_PROTOCOL["nominal_capacity_ah"] == 3.5
     assert MSCC_PROTOCOL["temperature_k"] == 298.15
     assert MSCC_PROTOCOL["charge"]["stage_targets_soc_fraction"] == (0.2, 0.4, 0.6, 0.8)
-    assert MSCC_PROTOCOL["charge"]["maximum_soc_fraction"] == 0.9
+    assert MSCC_PROTOCOL["charge"]["cv_cutoff_current_a"] == 0.175
+    assert "maximum_soc_fraction" not in MSCC_PROTOCOL["charge"]
     assert MSCC_PROTOCOL["return_discharge"] == {
         "c_rate": 1.0,
         "target_soc_fraction": 0.1,
     }
 
+
+
+def _endpoint_engine(monkeypatch=None):
+    from degradation.joule_mj1_dryout_bridge import DryoutBoundary
+    from degradation.joule_mj1_wetted_domain import SolidLithiumInventory
+    from degradation.joule_mj1_wetted_domain_boundary import AccessibleDomainBoundary
+    from degradation.joule_mj1_mscc import JouleMj1MSCCEngine
+
+    candidate = SimpleNamespace(
+        parameter_values={
+            "Ambient temperature [K]": 298.15,
+            "Nominal cell capacity [A.h]": 3.5,
+        },
+        seven_d_log10_values=(-18.0, -4.2, -7.0, -10.0, -17.5, -8.5, -24.0),
+        seven_d_role="interval_posterior_mean",
+        draw_index=-1,
+        model_keys_verified=True,
+        missing_model_keys=(),
+    )
+    boundary = AccessibleDomainBoundary(
+        accessible_fraction=1.0,
+        dry_pore_volume_m3=0.0,
+        local=DryoutBoundary(
+            pore_volume_m3=1e-6,
+            jelly_roll_liquid_volume_m3=1e-6,
+            reservoir_volume_m3=0.0,
+            jelly_roll_lithium_mol=1e-3,
+            jelly_roll_ec_mol=1e-3,
+            reservoir_lithium_mol=0.0,
+            reservoir_ec_mol=0.0,
+            effective_wetted_fraction=1.0,
+        ),
+        dry_solid_increment=SolidLithiumInventory(0, 0, 0, 0, 0, 0),
+    )
+    state = object()
+    handoff = object()
+    engine = JouleMj1MSCCEngine.from_rpt_endpoint(
+        candidate=candidate,
+        native_state=state,
+        boundary=boundary,
+        mechanical_lam_increment_mol=2.5e-7,
+        pending_handoff=handoff,
+        zero_anchor_discharge_capacity_ah=2.0,
+        model_time_s=1234.5,
+        state_provenance={
+            "cell_id": 1,
+            "rpt_cycle": 200,
+            "completed_event": "rpt200_two_mode_protocol_complete",
+            "state_kind": "pybamm_solution",
+            "source": "test",
+        },
+        solver_factory=lambda: object(),
+        var_pts={"x_n": 5},
+        amount_tolerance_mol=1e-9,
+        volume_tolerance_m3=1e-11,
+        ec_partial_molar_volume_m3_mol=6.667e-5,
+    )
+    return engine, state, handoff
+
+
+def test_engine_from_rpt_endpoint_sets_native_state_anchor_and_provenance():
+    engine, state, handoff = _endpoint_engine()
+
+    assert engine._state is state
+    assert engine._pending_handoff is handoff
+    assert engine._zero_anchor_discharge_capacity_ah == 2.0
+    assert engine._model_time_s == 1234.5
+    assert engine.mechanical_lam_increment_mol == 2.5e-7
+    assert engine._prepared is False
+    assert engine._prepare_attempted is False
+    assert engine._state_provenance["completed_event"] == "rpt200_two_mode_protocol_complete"
+
+
+def test_prepare_from_rpt_endpoint_runs_only_0p5c_charge_to_10pct(monkeypatch):
+    engine, _, _ = _endpoint_engine()
+    calls = []
+
+    def fake_run_segment(*, spec, group, **kwargs):
+        calls.append((dict(spec), group))
+        step = {
+            "termination_kind": "CustomTermination",
+            "termination_event_name": "preparation_10pct_soc",
+            "discharge_capacity_ah": np.array([1.65]),
+            "end_time_s": 100.0,
+            "start_time_s": 0.0,
+            "current_a": np.array([-1.75]),
+            "terminal_voltage_v": np.array([3.6]),
+        }
+        return "completed", "named_termination_event_reached", step, None, None
+
+    monkeypatch.setattr(engine, "_run_segment", fake_run_segment)
+    engine._observation = {
+        "soc_fraction": 0.0,
+        "terminal_voltage_v": 2.5,
+        "current_a": 0.0,
+        "model_time_s": 1234.5,
+        "temperature_k": 298.15,
+    }
+
+    result = engine.prepare_from_rpt_endpoint()
+
+    assert result.status == "completed"
+    assert len(calls) == 1
+    spec, group = calls[0]
+    assert group == "preparation"
+    assert spec["control"] == "CC"
+    assert spec["direction"] == "charge"
+    assert spec["c_rate"] == 0.5
+    assert len(spec["terminations"]) == 1
+    assert engine._prepared is True
+    assert engine._prepare_attempted is True
