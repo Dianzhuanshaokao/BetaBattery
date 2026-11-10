@@ -4,23 +4,25 @@ What this module does
 ---------------------
 The registered SBI_0.1C estimator consumes one 200D observation per row: the
 row-major flattened ``(100, 2)`` float32 CC-CV Q-V encoding. Endpoint-conditioned
-rows additionally carry the fixed 24D native-condition feature vector produced by
-``joule_mj1_endpoint_sbi_dataset``.
+rows additionally carry the registered native-condition feature vector produced
+by ``joule_mj1_endpoint_sbi_dataset``.
 
 This adapter concatenates those two blocks in one documented order::
 
-    x = [ Q-V 200D (row-major over (100, 2)) | condition features 24D ]
+    x = [ Q-V 200D (row-major over (100, 2)) | effective condition features ]
 
-giving a 224D float32 estimator input per row. The 11D theta axis, the split,
-and the SNPE/NSF round-0 recipe are inherited unchanged. The measured endpoint
-Q-V retained by the dataset is *not* a training observation.
+giving a ``200 + condition_dim`` float32 estimator input per row. The 11D theta
+axis, the split, and the SNPE/NSF round-0 recipe are inherited unchanged. The
+measured endpoint Q-V retained by the dataset is *not* a training observation.
 
 What this module does not do
 ----------------------------
 It does not train a flow, sample a posterior, choose a likelihood/noise model,
 run PyBaMM/P2D, or decide a training budget. It also never fills missing
-condition features: the dataset may legitimately carry NaN (for example an
-unavailable SOC-zero anchor), and those values are passed through and counted.
+condition features: a column that is NaN for every row is undefined (for
+example an unavailable SOC-zero anchor) and is dropped before assembly, while a
+partially missing column is rejected rather than zero-filled, interpolated or
+borrowed.
 
 The old ``simulation_dataset_complete`` manifest belongs to the independent-prior
 SBI_0.1C dataset and is rejected here; its observation is 200D and has no
@@ -54,10 +56,6 @@ ENDPOINT_OBSERVATION_DIM = QV_OBSERVATION_DIM + CONDITION_DIM
 # ``sbi_0p1c_training.DATASET_STATUS``; repeated here so the adapter does not
 # import the torch/sbi training module just to reject the old manifest.
 SBI_0P1C_200D_DATASET_STATUS = "simulation_dataset_complete"
-INPUT_ASSEMBLY = (
-    "row-major flattened (100, 2) CC-CV Q-V (200D) followed by the 24D "
-    "native-condition features in CONDITION_FEATURE_NAMES order"
-)
 
 
 def _positive_int(value: Any, name: str) -> int:
@@ -70,12 +68,14 @@ def _positive_int(value: Any, name: str) -> int:
 
 
 def build_endpoint_training_inputs(dataset, *, prior_config: Mapping[str, Any]) -> dict[str, Any]:
-    """Return 224D endpoint-conditioned ``(theta, x)`` train/validation pairs.
+    """Return endpoint-conditioned ``(theta, x)`` train/validation pairs.
 
     ``dataset`` must be a published :class:`EndpointSbiDataset`. The returned
-    ``x`` blocks are ``[200D Q-V | 24D condition features]`` in that order.
-    The theta copies are float32 for the existing trainer, but their physical
-    domain is checked in float64 before any conversion.
+    ``x`` blocks are ``[200D Q-V | effective condition features]`` in that
+    order; an all-NaN condition column is dropped, so the width is
+    ``200 + condition_dim``. The theta copies are float32 for the existing
+    trainer, but their physical domain is checked in float64 before any
+    conversion.
     """
     if isinstance(dataset, Mapping):
         if dataset.get("status") == SBI_0P1C_200D_DATASET_STATUS:
@@ -142,6 +142,25 @@ def build_endpoint_training_inputs(dataset, *, prior_config: Mapping[str, Any]) 
         raise ValueError(f"condition_features must have shape {(count, CONDITION_DIM)}")
     if np.isinf(features).any():
         raise ValueError("condition_features may be finite or NaN, never infinite")
+    nan_mask = np.isnan(features)
+    all_nan = nan_mask.all(axis=0)
+    partial_nan = nan_mask.any(axis=0) & ~all_nan
+    if partial_nan.any():
+        raise ValueError(
+            "condition_features contain a partially missing column; the NaN policy "
+            "only permits dropping a column that is undefined for every row, never "
+            "zero-filling, interpolating or borrowing"
+        )
+    effective_names = tuple(
+        name for name, drop in zip(condition_names, all_nan, strict=True) if not drop
+    )
+    dropped_names = tuple(
+        name for name, drop in zip(condition_names, all_nan, strict=True) if drop
+    )
+    if not effective_names:
+        raise ValueError("all native-condition features are undefined; no condition remains")
+    features = np.ascontiguousarray(features[:, ~all_nan], dtype=np.float64)
+    effective_condition_dim = len(effective_names)
 
     theta = np.asarray(dataset.sampling_coordinates, dtype=np.float64)
     if theta.shape != (count, 11) or not np.isfinite(theta).all():
@@ -185,14 +204,15 @@ def build_endpoint_training_inputs(dataset, *, prior_config: Mapping[str, Any]) 
     x_all = np.ascontiguousarray(
         np.concatenate((flat, condition32), axis=1), dtype=np.float32
     )
-    if x_all.shape != (count, ENDPOINT_OBSERVATION_DIM):
+    effective_input_dim = QV_OBSERVATION_DIM + effective_condition_dim
+    if x_all.shape != (count, effective_input_dim):
         raise ValueError("assembled endpoint input has the wrong width")
+    if not np.isfinite(x_all).all():
+        raise ValueError(
+            "condition features contain a non-finite value after dropping "
+            "undefined columns; no fill is permitted"
+        )
 
-    nan_mask = np.isnan(features)
-    nan_counts = {
-        name: int(nan_mask[:, index].sum())
-        for index, name in enumerate(condition_names)
-    }
     adapter_metadata = {
         "adapter": "joule_mj1_endpoint_sbi_training",
         "dataset_status": status,
@@ -208,15 +228,20 @@ def build_endpoint_training_inputs(dataset, *, prior_config: Mapping[str, Any]) 
         "observation_shape": list(ENDPOINT_OBSERVATION_SHAPE),
         "observation_dtype": "float32",
         "observation_dim": QV_OBSERVATION_DIM,
-        "condition_dim": CONDITION_DIM,
-        "condition_feature_names": list(condition_names),
-        "input_dim": ENDPOINT_OBSERVATION_DIM,
-        "input_assembly": INPUT_ASSEMBLY,
-        "condition_feature_nan_counts": nan_counts,
-        "condition_feature_nan_total": int(nan_mask.sum()),
+        "condition_dim": effective_condition_dim,
+        "condition_feature_names": list(effective_names),
+        "dropped_condition_features": list(dropped_names),
+        "input_dim": effective_input_dim,
+        "input_assembly": (
+            "row-major flattened (100, 2) CC-CV Q-V (200D) followed by the "
+            f"{effective_condition_dim}D effective native-condition features in "
+            "CONDITION_FEATURE_NAMES order"
+        ),
+        "condition_feature_nan_total": 0,
         "condition_feature_nan_policy": (
-            "NaN values are retained as-is; missing native-condition values are not "
-            "zero-filled, interpolated or borrowed"
+            "a condition column that is NaN for every row is dropped as undefined; "
+            "a partially missing column is rejected; no zero-fill, interpolation or "
+            "borrowing is used"
         ),
         "physics_domain_checked": True,
         "measured_condition_qv_used_for_training": False,
@@ -237,27 +262,34 @@ def build_endpoint_training_inputs(dataset, *, prior_config: Mapping[str, Any]) 
         ),
         "train_ids": train_ids.copy(),
         "validation_ids": validation_ids.copy(),
-        "condition_feature_names": condition_names,
+        "condition_feature_names": effective_names,
+        "condition_dim": effective_condition_dim,
+        "dropped_condition_features": dropped_names,
         "metadata": adapter_metadata,
     }
 
 
 def build_endpoint_network_spec(
-    base_spec: Mapping[str, Any], *, condition_dim: int = CONDITION_DIM
+    base_spec: Mapping[str, Any], *, condition_dim: int | None = None
 ) -> dict[str, Any]:
-    """Adapt the registered SNPE/NSF spec to the 224D endpoint observation.
+    """Adapt the registered SNPE/NSF spec to the endpoint observation width.
 
+    ``condition_dim`` is the effective native-condition width after undefined
+    (all-NaN) columns are dropped, so the input is ``200 + condition_dim``D.
     The base mapping is copied, never mutated. Only the observation width fields
     change: the FC embedding input and the recorded ``observation_dim``. The
     flow width/depth, z-scoring and theta parameter count are inherited.
     """
     if not isinstance(base_spec, Mapping):
         raise TypeError("base_spec must be a mapping")
+    if condition_dim is None:
+        condition_dim = CONDITION_DIM
     condition_dim = _positive_int(condition_dim, "condition_dim")
-    if condition_dim != CONDITION_DIM:
+    if condition_dim > CONDITION_DIM:
         raise ValueError(
-            f"condition_dim must equal the registered {CONDITION_DIM}D native-condition layout"
+            f"condition_dim cannot exceed the registered {CONDITION_DIM}D layout"
         )
+    input_dim = QV_OBSERVATION_DIM + condition_dim
     embedding = base_spec.get("embedding")
     if not isinstance(embedding, Mapping):
         raise ValueError("base_spec must declare the FC observation embedding")
@@ -288,20 +320,24 @@ def build_endpoint_network_spec(
 
     spec = dict(base_spec)
     spec["embedding"] = dict(embedding)
-    spec["embedding"]["input_dim"] = ENDPOINT_OBSERVATION_DIM
-    spec["observation_dim"] = ENDPOINT_OBSERVATION_DIM
-    spec["condition_dim"] = CONDITION_DIM
-    spec["input_assembly"] = INPUT_ASSEMBLY
+    spec["embedding"]["input_dim"] = input_dim
+    spec["observation_dim"] = input_dim
+    spec["condition_dim"] = condition_dim
+    spec["input_assembly"] = (
+        "row-major flattened (100, 2) CC-CV Q-V (200D) followed by the "
+        f"{condition_dim}D effective native-condition features in "
+        "CONDITION_FEATURE_NAMES order"
+    )
     return spec
 
 
 def build_endpoint_network_builder(spec: Mapping[str, Any]):
-    """Return the existing sbi network builder configured for 224D input.
+    """Return the existing sbi network builder configured for the endpoint width.
 
     This only constructs the estimator closure; it performs no training. The
     builder is the same ``calibration.sbi_0p1c_posterior.build_network_builder``
     used by the registered SBI_0.1C recipe, with the FC embedding widened to
-    224D by :func:`build_endpoint_network_spec`.
+    ``200 + condition_dim`` by :func:`build_endpoint_network_spec`.
     """
     if not isinstance(spec, Mapping):
         raise TypeError("spec must be a mapping")
@@ -311,14 +347,22 @@ def build_endpoint_network_builder(spec: Mapping[str, Any]):
     if embedding.get("kind") != "fc":
         raise ValueError(f"unsupported embedding kind: {embedding.get('kind')!r}")
     observation_dim = spec.get("observation_dim")
-    if observation_dim != ENDPOINT_OBSERVATION_DIM:
+    condition_dim = spec.get("condition_dim")
+    if (
+        isinstance(condition_dim, (bool, np.bool_))
+        or not isinstance(condition_dim, Integral)
+        or not 1 <= int(condition_dim) <= CONDITION_DIM
+    ):
+        raise ValueError("spec must record a valid effective condition_dim")
+    expected_dim = QV_OBSERVATION_DIM + int(condition_dim)
+    if observation_dim != expected_dim:
         raise ValueError(
-            f"the endpoint network builder requires observation_dim={ENDPOINT_OBSERVATION_DIM}"
+            f"the endpoint network builder requires observation_dim={expected_dim}"
         )
     if embedding.get("input_dim") != observation_dim:
         raise ValueError(
-            f"the endpoint network builder requires embedding input_dim="
-            f"{ENDPOINT_OBSERVATION_DIM}"
+            "the endpoint network builder requires embedding input_dim="
+            f"{expected_dim}"
         )
     from calibration.sbi_0p1c_posterior import build_network_builder
 

@@ -3,18 +3,18 @@
 What this module does
 ---------------------
 It is the remaining code path after the endpoint dataset factory
-(``joule_mj1_endpoint_sbi_dataset``) and the 224D input adapter
+(``joule_mj1_endpoint_sbi_dataset``) and the endpoint input adapter
 (``joule_mj1_endpoint_sbi_training``): it trains the same SNPE/NSF estimator on
-the documented 224D input::
+the documented input::
 
-    x = [ Q-V 200D (row-major over (100, 2)) | native-condition features 24D ]
+    x = [ Q-V 200D (row-major over (100, 2)) | effective condition features ]
 
 The 11D ``theta`` axis, the seeded 90/10 split, and the round-0 SNPE-C objective
 are inherited unchanged. The registered SBI_0.1C recipe in
 ``configs/sbi_0p1c_posterior.json`` is read, never edited: the flow width/depth,
 learning rate, batch size, clip norm, epoch count and seed are reused, and the
 only geometric change is that :func:`build_endpoint_network_spec` widens the FC
-embedding from 200D to 224D.
+embedding from 200D to ``200 + condition_dim``.
 
 What this module does not do
 ----------------------------
@@ -33,12 +33,13 @@ Publication
 The run root appears only after the final epoch returns: artifacts are written to
 a staging directory and renamed into place, and an existing run root is never
 overwritten. A non-finite training input or loss is rejected rather than filled
-or clipped; the adapter's NaN policy (retain, never zero-fill) is preserved.
+or clipped; the adapter's NaN policy (drop an all-NaN condition column, reject a
+partially missing one, never zero-fill) is preserved.
 
 Sampling
 --------
 :class:`EndpointSbiPosterior` is a thin region-aware wrapper around sbi's
-``DirectPosterior`` for the 224D condition. Every condition is dimension-checked
+``DirectPosterior`` for the endpoint condition. Every condition is dimension-checked
 before it reaches the flow, exactly one ``log_prob`` value is returned per
 ``(theta, x)`` pair, and the registered joint physical region (box AND geometry
 AND joint OCV) is applied as a post-filter, never as clipping.
@@ -60,9 +61,7 @@ import numpy as np
 
 from calibration.joule_mj1_endpoint_sbi_dataset import EndpointSbiDataset
 from calibration.joule_mj1_endpoint_sbi_training import (
-    CONDITION_DIM,
     ENDPOINT_OBSERVATION_DIM,
-    INPUT_ASSEMBLY,
     QV_OBSERVATION_DIM,
     build_endpoint_network_builder,
     build_endpoint_network_spec,
@@ -167,24 +166,23 @@ def load_registered_training_recipe(
 
 
 def build_endpoint_estimator_spec(
-    base_spec: Mapping[str, Any], *, prior_config: Mapping[str, Any]
+    base_spec: Mapping[str, Any], *, prior_config: Mapping[str, Any],
+    condition_dim: int | None = None,
 ) -> dict[str, Any]:
-    """Return the 224D estimator spec that ``endpoint.pt`` was trained under.
+    """Return the endpoint-width estimator spec that ``endpoint.pt`` was trained under.
 
     The flow width/depth and z-scoring come from ``base_spec`` through
     :func:`build_endpoint_network_spec`. Only the observation width changes; the
     11D sampling bounds are recorded so a loader can rebuild the same prior.
     """
-    spec = build_endpoint_network_spec(base_spec)
+    spec = build_endpoint_network_spec(base_spec, condition_dim=condition_dim)
     spec["parameter_count"] = 11
     spec["sampling_bounds"] = validate_prior(prior_config).tolist()
-    spec["condition_dim"] = CONDITION_DIM
-    spec["input_assembly"] = INPUT_ASSEMBLY
     return spec
 
 
 def build_endpoint_estimator(spec: Mapping[str, Any], *, device: str = "cpu"):
-    """Rebuild the 224D flow from its spec, then let the caller load the weights.
+    """Rebuild the endpoint flow from its spec, then let the caller load the weights.
 
     The probe values are throwaway: the z-scoring buffers travel in the state
     dict and overwrite them on load. The result is a reconstruction template
@@ -192,15 +190,18 @@ def build_endpoint_estimator(spec: Mapping[str, Any], *, device: str = "cpu"):
     """
     if not isinstance(spec, Mapping):
         raise TypeError("spec must be a mapping")
-    if spec.get("observation_dim") != ENDPOINT_OBSERVATION_DIM:
+    observation_dim = spec.get("observation_dim")
+    if isinstance(observation_dim, bool) or not isinstance(observation_dim, int):
+        raise ValueError("the endpoint estimator requires an integer observation_dim")
+    if not 201 <= int(observation_dim) <= ENDPOINT_OBSERVATION_DIM:
         raise ValueError(
-            f"the endpoint estimator requires observation_dim={ENDPOINT_OBSERVATION_DIM}"
+            f"the endpoint estimator requires 201..{ENDPOINT_OBSERVATION_DIM} features"
         )
     import torch
 
     builder = build_endpoint_network_builder(spec)
     probe_theta = torch.zeros(2, 11, dtype=torch.float32)
-    probe_x = torch.zeros(2, ENDPOINT_OBSERVATION_DIM, dtype=torch.float32)
+    probe_x = torch.zeros(2, int(observation_dim), dtype=torch.float32)
     return builder(probe_theta, probe_x).to(device)
 
 
@@ -247,17 +248,18 @@ def train_endpoint_posterior(
     training: Mapping[str, Any] | None = None,
     on_epoch: Callable[[dict[str, Any]], None] | None = None,
 ) -> dict[str, Any]:
-    """Train the 224D -> 11D endpoint-conditioned posterior and publish it atomically.
+    """Train the endpoint -> 11D posterior and publish it atomically.
 
     ``base_spec`` is the registered flow block (``configs/sbi_0p1c_posterior.json``
-    ``flow``); it is widened to 224D, never mutated. ``training`` defaults to the
+    ``flow``); it is widened to the effective endpoint width, never mutated.
+    ``training`` defaults to the
     registered SBI_0.1C ``training`` block. ``epochs`` overrides the recipe's
     ``max_num_epochs`` and ``device``/``seed`` override the caller-selected run
     values; all three are recorded. No authorization gate, hash binding or
     acceptance verdict is added.
 
     Returns the published training report. The artifact directory contains
-    ``estimator.pt`` (state dict), ``estimator_spec.json`` (224D spec),
+    ``estimator.pt`` (state dict), ``estimator_spec.json`` (endpoint-width spec),
     ``training_report.json`` and ``manifest.json``.
     """
     if not isinstance(dataset, EndpointSbiDataset):
@@ -290,12 +292,15 @@ def train_endpoint_posterior(
         inputs["x_validation"]
     ).all():
         raise ValueError(
-            "endpoint training input contains non-finite condition features; the "
-            "dataset NaN policy must be resolved explicitly before training (never "
-            "zero-filled, interpolated or borrowed)"
+            "endpoint training input contains a non-finite value; the adapter "
+            "drops only all-NaN condition columns and permits no fill, "
+            "interpolation or borrowing"
         )
 
-    estimator_spec = build_endpoint_estimator_spec(base_spec, prior_config=prior_config)
+    condition_dim = int(inputs["condition_dim"])
+    estimator_spec = build_endpoint_estimator_spec(
+        base_spec, prior_config=prior_config, condition_dim=condition_dim
+    )
     run = dict(recipe)
     run["max_num_epochs"] = planned_epochs
     run["seed"] = resolved_seed
@@ -352,8 +357,9 @@ def train_endpoint_posterior(
         "input_assembly": adapter_metadata["input_assembly"],
         "input_dim": int(adapter_metadata["input_dim"]),
         "observation_dim": QV_OBSERVATION_DIM,
-        "condition_dim": CONDITION_DIM,
+        "condition_dim": condition_dim,
         "condition_feature_names": list(adapter_metadata["condition_feature_names"]),
+        "dropped_condition_features": list(adapter_metadata["dropped_condition_features"]),
         "condition_feature_nan_total": int(
             adapter_metadata["condition_feature_nan_total"]
         ),
@@ -422,9 +428,10 @@ def _pairwise_log_density(log_density):
 
 
 class EndpointSbiPosterior:
-    """Region-aware sampler for the 224D endpoint-conditioned estimator.
+    """Region-aware sampler for the endpoint-conditioned estimator.
 
-    The condition is validated as exactly 224D before every call into the flow.
+    The condition is validated against the published estimator width before
+    every call into the flow.
     The 11D sampling box is delegated to sbi; the joint physical region
     (``D_geom`` and ``D_OCV``) is applied here as a mask. Nothing is clipped.
     """
@@ -437,14 +444,19 @@ class EndpointSbiPosterior:
         device: str | None = None,
         overdraw: float = 4.0,
         max_rounds: int = 64,
-        observation_dim: int = ENDPOINT_OBSERVATION_DIM,
+        observation_dim: int | None = None,
     ) -> None:
         import torch
 
-        if observation_dim != ENDPOINT_OBSERVATION_DIM:
+        if observation_dim is None:
+            observation_dim = ENDPOINT_OBSERVATION_DIM
+        if (
+            isinstance(observation_dim, bool)
+            or not isinstance(observation_dim, int)
+            or not 201 <= observation_dim <= ENDPOINT_OBSERVATION_DIM
+        ):
             raise ValueError(
-                f"the endpoint posterior requires {ENDPOINT_OBSERVATION_DIM}D input, "
-                f"got {observation_dim}D"
+                f"the endpoint posterior requires 201..{ENDPOINT_OBSERVATION_DIM}D input"
             )
         if not isinstance(prior_config, Mapping):
             raise TypeError("prior_config must be a mapping")
@@ -476,25 +488,28 @@ class EndpointSbiPosterior:
 
         if x is None:
             raise ValueError(
-                "the endpoint posterior requires the explicit 224D condition x; "
+                "the endpoint posterior requires an explicit condition x; "
                 "there is no default endpoint condition"
             )
         tensor = torch.as_tensor(x, dtype=torch.float32)
         if tensor.ndim == 1:
-            if tensor.shape[0] != ENDPOINT_OBSERVATION_DIM:
+            if tensor.shape[0] != self.observation_dim:
                 raise ValueError(
-                    f"endpoint condition must have {ENDPOINT_OBSERVATION_DIM} features, "
+                    f"endpoint condition must have {self.observation_dim} features, "
                     f"got {tensor.shape[0]}"
                 )
         elif tensor.ndim == 2:
-            if tensor.shape[1] != ENDPOINT_OBSERVATION_DIM:
+            if tensor.shape[1] != self.observation_dim:
                 raise ValueError(
-                    f"endpoint condition must have {ENDPOINT_OBSERVATION_DIM} features, "
+                    f"endpoint condition must have {self.observation_dim} features, "
                     f"got {tensor.shape[1]}"
                 )
         else:
-            raise ValueError("endpoint condition must be (224,) or (batch, 224)")
-        return tensor.reshape(-1, ENDPOINT_OBSERVATION_DIM).to(self._device)
+            raise ValueError(
+                f"endpoint condition must be ({self.observation_dim},) or "
+                f"(batch, {self.observation_dim})"
+            )
+        return tensor.reshape(-1, self.observation_dim).to(self._device)
 
     def _mask(self, draws):
         import torch
@@ -542,7 +557,7 @@ class EndpointSbiPosterior:
         max_sampling_time: float | None = DEFAULT_MAX_SAMPLING_TIME,
         show_progress_bars: bool = False,
     ):
-        """Draw ``sample_shape`` region-valid samples per 224D condition row."""
+        """Draw ``sample_shape`` region-valid samples per endpoint condition row."""
         import torch
 
         shape = tuple(sample_shape)
@@ -554,7 +569,7 @@ class EndpointSbiPosterior:
         x = self._reshape_x(x)
         columns = x.shape[0]
         if columns < 1:
-            raise ValueError("at least one 224D condition row is required")
+            raise ValueError("at least one endpoint condition row is required")
         pools: list[list[Any]] = [[] for _ in range(columns)]
         drawn = kept = 0
         for _ in range(self._max_rounds):
@@ -594,10 +609,10 @@ class EndpointSbiPosterior:
         max_sampling_time: float | None = DEFAULT_MAX_SAMPLING_TIME,
         show_progress_bars: bool = False,
     ):
-        """Draw ``sample_shape`` samples for one explicit 224D condition; no P2D."""
+        """Draw ``sample_shape`` samples for one explicit endpoint condition; no P2D."""
         if x is None:
             raise ValueError(
-                "the endpoint posterior requires the explicit 224D condition x; "
+                "the endpoint posterior requires an explicit condition x; "
                 "there is no default endpoint condition"
             )
         shape = tuple(sample_shape) if not isinstance(sample_shape, int) else (sample_shape,)
@@ -658,14 +673,19 @@ class EndpointSbiPosterior:
         model_path: str | Path | None = None,
         **kwargs: Any,
     ) -> "EndpointSbiPosterior":
-        """Rebuild and load one published 224D endpoint estimator."""
+        """Rebuild and load one published endpoint estimator."""
         import torch
         from sbi.inference.posteriors.direct_posterior import DirectPosterior
 
         directory = Path(directory)
         spec = json.loads((directory / "estimator_spec.json").read_text(encoding="utf-8"))
-        if spec.get("observation_dim") != ENDPOINT_OBSERVATION_DIM:
-            raise ValueError("published estimator spec is not a 224D endpoint estimator")
+        observation_dim = spec.get("observation_dim")
+        if (
+            isinstance(observation_dim, bool)
+            or not isinstance(observation_dim, int)
+            or not 201 <= observation_dim <= ENDPOINT_OBSERVATION_DIM
+        ):
+            raise ValueError("published estimator spec has an invalid observation_dim")
         estimator = build_endpoint_estimator(spec, device=device)
         state_file = (
             Path(model_path) if model_path is not None else directory / "estimator.pt"
@@ -683,5 +703,6 @@ class EndpointSbiPosterior:
             ),
             prior_config,
             device=device,
+            observation_dim=observation_dim,
             **kwargs,
         )

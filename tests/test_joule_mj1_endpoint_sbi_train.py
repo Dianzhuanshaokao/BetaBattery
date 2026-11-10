@@ -275,7 +275,7 @@ def test_refuses_to_overwrite_an_existing_run_root(prior_config, tmp_path, monke
     assert sorted(path.name for path in output.iterdir()) == ["keep.txt"]
 
 
-def test_rejects_non_finite_condition_features_without_filling(
+def test_rejects_partially_missing_condition_features_without_filling(
     prior_config, tmp_path, monkeypatch
 ):
     features = _condition_features(8)
@@ -284,7 +284,7 @@ def test_rejects_non_finite_condition_features_without_filling(
     captured: dict = {}
     _install_fake_train_flow(monkeypatch, captured)
 
-    with pytest.raises(ValueError, match="non-finite"):
+    with pytest.raises(ValueError, match="partially missing"):
         train_endpoint_posterior(
             dataset,
             prior_config=prior_config,
@@ -325,7 +325,7 @@ def test_load_roundtrip_and_224d_dimension_validation(prior_config, tmp_path, mo
         posterior.estimator_log_prob(theta, x[:, :QV_OBSERVATION_DIM])
     with pytest.raises(ValueError, match="224"):
         posterior.log_prob(theta, x[:, :QV_OBSERVATION_DIM])
-    with pytest.raises(ValueError, match="explicit 224D condition"):
+    with pytest.raises(ValueError, match="explicit condition x"):
         posterior.sample()
 
     spec = json.loads((output / "estimator_spec.json").read_text())
@@ -334,7 +334,7 @@ def test_load_roundtrip_and_224d_dimension_validation(prior_config, tmp_path, mo
     broken.mkdir()
     (broken / "estimator.pt").write_bytes((output / "estimator.pt").read_bytes())
     (broken / "estimator_spec.json").write_text(json.dumps(spec))
-    with pytest.raises(ValueError, match="224D"):
+    with pytest.raises(ValueError, match="observation_dim"):
         EndpointSbiPosterior.load(broken, prior_config, device="cpu")
 
 
