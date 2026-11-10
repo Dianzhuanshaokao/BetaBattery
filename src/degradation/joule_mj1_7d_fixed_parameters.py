@@ -34,7 +34,9 @@ _ALLOWED_STATE_STATUS = frozenset(
 _ALLOWED_FUNCTION_STATUS = frozenset(
     {"measured_MJ1", "replayed_from_MJ1_history", "source_transfer_hypothesis", "profile_candidate"}
 )
-_ALLOWED_7D_ROLE = frozenset({"feasibility_seed", "explicit_prior_draw"})
+_ALLOWED_7D_ROLE = frozenset(
+    {"feasibility_seed", "explicit_prior_draw", "posterior_validation_draw"}
+)
 
 _EXPECTED_11D_NAMES = (
     "D_s_n",
