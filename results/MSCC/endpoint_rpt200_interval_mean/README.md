@@ -68,8 +68,8 @@ Q–V 判据是开发诊断：interval RPT200 RMSE 31.16 mV、校正后 31.97 mV
 
 ## 证据文件
 
-- [validation_summary.json](interval/validation_summary.json)：两阶段状态、校正库存、Q–V 诊断、准备和 MSCC 结果。
-- [summary.json](interval/summary.json)：interval 100 圈与 RPT200 比较。
+- [validation_summary_small.json](validation_summary_small.json)：两阶段状态、校正库存、Q–V 诊断、准备和 MSCC 结果。
+- [summary.json](interval/summary.json)（本地完整 summary）：interval 100 圈与 RPT200 比较。
 - [endpoint_checkpoint.json](interval/endpoint_full_charge/endpoint_checkpoint.json) 与 `native_state.pkl`：RPT200 0.1C 满充原生 checkpoint。
 - 逐圈 JSON/NPZ 与完整 solver 日志保留在本目录和 `slurm_logs/`。
 
