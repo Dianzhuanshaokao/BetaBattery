@@ -56,5 +56,16 @@ PYTHONPATH=src pytest tests/test_lifecycle_env.py \
   tests/test_asymmetric_sac.py \
   tests/test_rl_training_smoke.py tests/test_rl.py -v
 ```
-
 测试必须覆盖 50/50 sampler、三套 reward、RPT 排除、proposal/execution 双动作、终止/截断和最小动作不安全路径。
+
+## 7. 最小 Joule-MJ1 MSCC 环境
+
+当前最小环境入口为 `rl.joule_mj1_mscc_env.JouleMj1MSCCEnv`。生产调用必须显式注入真实 `JouleMj1MSCCEngine`，或传入无参 `engine_factory`；环境不加载默认代理、经验转移、旧工厂状态或猜测的退化隐态。配置和数据输入由调用方按当前候选合同组装。可注入已准备的 `prepared_engine` 与其原始 `preparation_result`，用于多个动作从同一 native 准备态分叉。
+
+- `action` 是 `[C1,C2,C3,C4]`，范围分别为 `[0.5,2]`、`[0.5,2]`、`[0.5,1.5]`、`[0.5,1]`。一次 `step` 完成整个四段 MSCC 充电及 1C 放电回 10%；完成态原生 P2D 状态可续接到下一个 step。
+- 观测固定为五个有单位的标量：`soc_fraction`（1）、`terminal_voltage_v`（V）、`current_a`（A，充电为正、放电为负）、`model_time_s`（s，从 RPT100 初态累计）及 `temperature_k`（K，等温 298.15）。任何字段缺失、无效或单位不符时不得补零：step 返回上一条有效观测并显式截断或结束，reset 准备失败时抛出包含失败上下文的异常。
+- reward 恒为 `0`，info 中必须包含 `reward_enabled: false`。info 保留引擎原始结果、轨迹、充电时间、退化量、违规与 traceback；缺失退化/privileged 量不能填 0 冒充观测。环境不构造 10D belief、趋势或 6D privileged 向量。
+- `protocol_infeasible`（80% SOC 前触及 4.2 V）以 `terminated=True` 返回；solver/物理状态/边界拒绝以 `truncated=True` 返回。显式 `max_episode_steps` 只表示人工截断；当前环境不声称 EOL 证据。结束后必须 reset 才能继续。
+- 本环境是当前最小物理接口。上文 `LifecycleState[10]` belief、SafetyShield、SAC 与旧环境测试属于后续目标或历史接口，不得作为本环境的输入、缺失值填充值或已实现能力。
+
+组件接口测试在 `tests/test_joule_mj1_mscc_env.py`；组件替身只核验 Gymnasium 接口，不证明真实 P2D 物理运行。真实运行与协议验真由独立验证入口负责。
