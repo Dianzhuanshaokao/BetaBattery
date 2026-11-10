@@ -752,6 +752,10 @@ def test_full_charge_hook_fires_once_after_the_0p1c_full_charge(case):
     assert payload["model_time_s"] > 0
     assert payload["seven_d_log10_values"] == (0.0,) * 7
     assert payload["sei_reference_thickness_m"] == pytest.approx(4.867e-9)
+    assert payload["provenance"]["completed_event"] == "rpt200_full_charge_after_soc_pulses"
+    assert payload["provenance"]["batch_completed_event"] == "rpt200_batch_complete"
+    assert payload["provenance"]["material_volume_porosity_candidate"] is False
+    assert payload["provenance"]["positive_current_candidate"] is False
     assert payload["solution"] is payload["solution"].last_state
     assert result["completed_model_time_s"] == pytest.approx(
         sum(
@@ -817,3 +821,63 @@ def test_anchor_gate_rejects_wrong_event_or_state_kind(case):
                 ec_partial_molar_volume_m3_mol=6e-5,
                 anchor_at_0p1c_discharge=True,
             )
+
+
+def test_full_charge_checkpoint_round_trip_reaches_anchor_gate(case, tmp_path):
+    from degradation.joule_mj1_endpoint_state import (
+        NativeEndpointContext,
+        load_endpoint_checkpoint,
+        save_endpoint_checkpoint,
+    )
+    from degradation.joule_mj1_rpt import _incoming_state
+
+    seen = []
+    run(
+        case,
+        on_full_charge_state=lambda payload: seen.append(payload),
+        full_parameter_values={"Initial SEI thickness [m]": 4.867e-9},
+    )
+    assert len(seen) == 1
+
+    path = save_endpoint_checkpoint(tmp_path / "endpoint", seen[0])
+    checkpoint = load_endpoint_checkpoint(path)
+    context = NativeEndpointContext.from_rpt_checkpoint(checkpoint)
+
+    assert context.source_phase == "rpt200_full_charge_after_soc_pulses"
+    _incoming_state(
+        200,
+        True,
+        context.native_solution,
+        context.source_state_provenance,
+        cell_id=1,
+        history_code="DMMMM",
+    )
+
+
+def test_rpt_batch_start_gate_accepts_explicit_correction_for_anchor_batch():
+    from degradation.joule_mj1_7d_forward import _rpt_batch_start_provenance
+
+    batch = {
+        "rpt_cycle": 200,
+        "batch_index": 0,
+        "kind": "full_discharge",
+        "mode_c_rate": 0.1,
+        "cell_id": 1,
+        "history_code": "DMMMM",
+        "reference_id": "cell_1_fresh_first_logged_voltage",
+    }
+    provenance = {
+        "cell_id": 1,
+        "rpt_cycle": 200,
+        "completed_event": "rpt200_full_charge_after_soc_pulses",
+        "state_kind": "explicit_endpoint_state_correction",
+        "source": "corrected endpoint",
+    }
+
+    assert _rpt_batch_start_provenance(provenance, batch)["state_kind"] == (
+        "explicit_endpoint_state_correction"
+    )
+
+    non_anchor = dict(batch, batch_index=1, kind="pulse_point")
+    with pytest.raises(ValueError):
+        _rpt_batch_start_provenance(provenance, non_anchor)

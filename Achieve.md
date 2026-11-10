@@ -59,4 +59,5 @@
 - [终点状态契约](src/degradation/joule_mj1_endpoint_state.py)新增`EndpointCheckpoint`保存/读取、`NativeEndpointContext.from_rpt_checkpoint`（放电前SOC锚点为`None`）；校正状态类型固定为`explicit_endpoint_state_correction`。
 - [RPT入口](src/degradation/joule_mj1_rpt.py)新增0.1C满充`on_full_charge_state`保存点与`completed_model_time_s`，anchor门接受显式校正状态；[MSCC引擎](src/degradation/joule_mj1_mscc.py)新增`from_rpt_endpoint`与只做0.5C充到10% SOC的`prepare_from_rpt_endpoint`；[终点编排](src/degradation/joule_mj1_endpoint_initial_state.py)新增RPT200 tail运行与Q–V诊断。
 - 组件验证：Task 1 18项、Task 2 25项（含7D回归）、Task 3 23项、Task 4 32项、Task 5 93项（RPT+轨迹）、Task 6 57项（引擎+CLI+环境）、Task 7 85项联合回归，均通过；没有新的P2D积分、训练或posterior数据。
-- 未验证：从已保存checkpoint出发的真实7D DFN积分、实际RPT200 tail运行、终点条件11D posterior训练/推断。Q–V诊断不构成参数真值、模型适用性或可辨识性验收；实际运行前仍需显式给出完整11D候选和源checkpoint。
+- 复审修复：0.1C满充保存点改写为anchor事件并保留原batch事件；per-batch gate只在anchor批次接受显式校正；校正provenance保留material/positive candidate身份和完整11D/7D身份；终点编排按校正后audit重建handoff颗粒Li并更新电解液/孔隙目标。新增真实粗网格7D DFN构建/离散/IDAKLU一致初值组件测试（需`BETABATTERY_REAL_MODEL_TESTS=1`，不积分时间），实测通过。
+- 未验证：从已保存checkpoint出发的实际RPT200 tail/DAE求解、终点条件11D posterior训练/推断。Q–V诊断不构成参数真值、模型适用性或可辨识性验收；实际运行前仍需显式给出完整11D候选和源checkpoint。

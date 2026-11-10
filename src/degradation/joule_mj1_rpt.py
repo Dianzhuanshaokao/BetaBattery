@@ -465,6 +465,19 @@ def run_nominal_rpt(
                     and batch["kind"] == "full_charge"
                     and batch["mode_c_rate"] == 0.1
                 ):
+                    checkpoint_provenance = dict(provenance)
+                    checkpoint_provenance["batch_completed_event"] = checkpoint_provenance.get(
+                        "completed_event"
+                    )
+                    checkpoint_provenance["completed_event"] = (
+                        f"rpt{rpt_cycle}_full_charge_after_soc_pulses"
+                    )
+                    checkpoint_provenance["material_volume_porosity_candidate"] = bool(
+                        material_volume_porosity_candidate
+                    )
+                    checkpoint_provenance["positive_current_candidate"] = bool(
+                        positive_current_candidate
+                    )
                     on_full_charge_state({
                         "rpt_cycle": rpt_cycle,
                         "cell_id": cell_id,
@@ -473,7 +486,7 @@ def run_nominal_rpt(
                         "boundary": boundary,
                         "handoff": handoff,
                         "mechanical_lam_increment_mol": lam,
-                        "provenance": dict(provenance),
+                        "provenance": checkpoint_provenance,
                         "model_time_s": result["completed_model_time_s"],
                         "seven_d_log10_values": tuple(
                             float(value) for value in log10_7d_parameters

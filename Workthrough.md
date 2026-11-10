@@ -9,7 +9,7 @@
 - 首期接口及数组组件已交付：两个新模块与两个测试已从各自owner工作树精准同步到主根，主根联合28项通过、0skip，四文件编译与格式检查通过。全部11轴进入真实请求类型；无新P2D/训练、无stage/commit。
 - 用户已确认映射：eps_s按比例缩放原生空间分布至目标体积加权均值；theta以按新eps权重求得的常数浓度偏移实现，保留梯度，越界不可应用且不clip。其他Li池物质量保留，SEI厚度/孔隙体积/c_e允许按现有本构变化，Lref/7D/冻结几何不刷新。
 - 2026-11-10 已接线：真实Solution的`(x,)`/`(x,r)`提取、粒子场投影、四个初值写回、IDAKLU一致y0与t=0原生Solution、库存差额、RPT 0.1C满充checkpoint保存点、anchor门接受`explicit_endpoint_state_correction`、MSCC `from_rpt_endpoint`/`prepare_from_rpt_endpoint`和终点RPT200 tail编排。组件测试与验证范围见[Achieve](Achieve.md)。
-- 仍未完成：终点条件11D posterior训练/推断；从已保存checkpoint出发的真实7D DFN积分；实际RPT200 tail运行。Q–V诊断不是验收，11D候选仍须显式传入。
+- 已验证：真实粗网格7D DFN构建/离散/IDAKLU一致初值组件检查通过（不积分时间）；checkpoint事件、per-batch anchor gate、candidate身份和handoff重建已修复并回归。仍未完成：终点条件11D posterior训练/推断；从已保存checkpoint出发的实际RPT200 tail/DAE求解。Q–V诊断不是验收，11D候选仍须显式传入。
 
 ## MSCC长期仿真跟进与开发
 

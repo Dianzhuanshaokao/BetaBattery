@@ -1005,3 +1005,24 @@ def test_coupled_forward_reads_registered_metal_volume_and_passes_it_to_boundary
         _run_coupled(coupled_case)
 
     assert captured["lithium_metal_partial_molar_volume_m3_mol"] == pytest.approx(7.5e-6)
+
+
+def test_wetted_runner_records_positive_current_candidate_identity(monkeypatch):
+    import degradation.joule_mj1_wetted_domain_forward as module
+    from degradation.joule_mj1_7d_forward import JouleMj1SevenDForward
+
+    solid = SolidLithiumInventory(.08, .07, 1e-4, 2e-4, 1e-6, 2e-6)
+    handoff = WettedDomainHandoff(1, 1, .005, .005, 4e-6, solid)
+    monkeypatch.setattr(JouleMj1SevenDForward, "__init__", lambda self, **kwargs: None)
+    monkeypatch.setattr(module, "build_joule_mj1_wetted_domain_dfn", lambda **kwargs: object())
+    monkeypatch.setattr(JouleMj1SevenDForward, "_wire_explicit_dead_lithium_state", lambda self: None)
+
+    runner = module.JouleMj1WettedDomainForward(
+        full_parameter_values={}, log10_7d_parameters=[], solver=object(),
+        handoff=handoff, amount_tolerance_mol=2e-9, volume_tolerance_m3=1e-11,
+        max_step_duration="48 hours", var_pts={},
+        positive_current_candidate=True,
+        material_volume_porosity_candidate=False,
+    )
+
+    assert runner.positive_current_candidate is True

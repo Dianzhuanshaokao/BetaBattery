@@ -404,14 +404,17 @@ def _rpt_batch_start_provenance(
     batch_index = int(batch["batch_index"])
     cell_id = batch.get("cell_id", CELL_ID)
     history_code = batch.get("history_code", PROTOCOL_CODE)
-    if value.get("cell_id") != cell_id or value.get("state_kind") != PYBAMM_SOLUTION_STATE_KIND:
-        raise ValueError("RPT batch start must be an explicit cell 1 PyBaMM Solution")
-
     anchor_discharge = (
         batch_index == 0
         and batch.get("kind") == "full_discharge"
         and batch.get("mode_c_rate") == 0.1
     )
+    allowed_kinds = {PYBAMM_SOLUTION_STATE_KIND}
+    if anchor_discharge:
+        allowed_kinds.add("explicit_endpoint_state_correction")
+    if value.get("cell_id") != cell_id or value.get("state_kind") not in allowed_kinds:
+        raise ValueError("RPT batch start must be an explicit cell 1 PyBaMM Solution")
+
     if anchor_discharge:
         if (value.get("rpt_cycle") != cycle
                 or value.get("completed_event") != f"rpt{cycle}_full_charge_after_soc_pulses"):

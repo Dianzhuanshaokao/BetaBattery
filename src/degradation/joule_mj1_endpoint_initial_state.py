@@ -24,8 +24,17 @@ from degradation.joule_mj1_endpoint_state import (
 )
 from degradation.joule_mj1_mscc import JouleMj1MSCCEngine
 from degradation.joule_mj1_rpt import run_nominal_rpt
+from degradation.joule_mj1_spatial_average import corrected_spatial_averages
 from degradation.joule_mj1_state_transfer import cache_physical_state
-from degradation.joule_mj1_wetted_domain import ACCESSIBLE_DOMAIN_INPUT
+from degradation.joule_mj1_wetted_domain import (
+    ACCESSIBLE_DOMAIN_INPUT,
+    SolidLithiumInventory,
+)
+from degradation.joule_mj1_wetted_domain_forward import (
+    WettedDomainHandoff,
+    evaluate_wetted_initial_state,
+    extract_wetted_solid_lithium,
+)
 
 
 EPS_N_NAME = "Negative electrode active material volume fraction"
@@ -126,10 +135,20 @@ def _physical_state(source_solution: Any, variable: Any, state_slice: slice) -> 
     return physical
 
 
-def _mesh_sizes(model: Any, electrode: str, particle: str) -> tuple[int, int]:
+def _model_mesh(model: Any) -> Any:
     mesh = getattr(model, "mesh", None)
     if mesh is None:
+        discretisation = getattr(
+            getattr(model, "symbol_processor", None), "discretisation", None
+        )
+        mesh = getattr(discretisation, "mesh", None)
+    if mesh is None:
         raise ValueError("source model has no mesh")
+    return mesh
+
+
+def _mesh_sizes(model: Any, electrode: str, particle: str) -> tuple[int, int]:
+    mesh = _model_mesh(model)
     try:
         return int(mesh[electrode].npts), int(mesh[particle].npts)
     except (KeyError, AttributeError, TypeError) as exc:
@@ -140,6 +159,7 @@ def extract_native_particle_fields(
     source_solution: Any,
     *,
     target_model: Any,
+    expected_var_pts: Mapping[str, int] | None = None,
 ) -> NativeParticleFields:
     """Read the four native particle fields without changing the source state.
 
@@ -179,6 +199,19 @@ def extract_native_particle_fields(
 
     n_x_n, n_r_n = _mesh_sizes(source_model, "negative electrode", "negative particle")
     n_x_p, n_r_p = _mesh_sizes(source_model, "positive electrode", "positive particle")
+    if expected_var_pts is not None:
+        if not isinstance(expected_var_pts, Mapping):
+            raise TypeError("expected_var_pts must be a mapping")
+        for key, actual in (
+            ("x_n", n_x_n),
+            ("x_p", n_x_p),
+            ("r_n", n_r_n),
+            ("r_p", n_r_p),
+        ):
+            if key in expected_var_pts and int(expected_var_pts[key]) != actual:
+                raise ValueError(
+                    f"source mesh {key} does not match expected var_pts[{key}]"
+                )
 
     eps_n = _physical_state(source_solution, eps_n_var, eps_n_slice)
     eps_p = _physical_state(source_solution, eps_p_var, eps_p_slice)
@@ -189,7 +222,7 @@ def extract_native_particle_fields(
     if cs_n.size != n_x_n * n_r_n or cs_p.size != n_x_p * n_r_p:
         raise ValueError("source concentration state size does not match the particle mesh")
 
-    mesh = source_model.mesh
+    mesh = _model_mesh(source_model)
     return NativeParticleFields(
         negative_eps_s=eps_n,
         positive_eps_s=eps_p,
@@ -382,7 +415,13 @@ def build_consistent_endpoint_solution(
         target_model, parameter_values=parameter_values, solver=solver, var_pts=var_pts
     )
     built_model = simulation.build()
-    solver.set_up(built_model)
+    if built_model is None:
+        built_model = getattr(simulation, "built_model", None)
+    if built_model is None:
+        raise ValueError("simulation build did not produce a discretised model")
+    if hasattr(solver, "root_method") and getattr(solver, "root_method") is None:
+        raise ValueError("consistent initial-state calculation requires a root method")
+    solver.set_up(built_model, inputs=dict(inputs))
     states = solver.calculate_consistent_state(built_model, 0.0, [dict(inputs)])
     if not states:
         raise ValueError("consistent initial-state calculation returned no state")
@@ -391,11 +430,14 @@ def build_consistent_endpoint_solution(
         y0 = y0[:, None]
     if y0.ndim != 2 or not np.isfinite(y0).all():
         raise ValueError("consistent initial state must be finite and two dimensional")
+    expected_size = getattr(built_model, "len_rhs_and_alg", None)
+    if expected_size is not None and y0.size != int(expected_size):
+        raise ValueError("consistent initial state size does not match the model state count")
     solution = solution_factory(
         [np.array([0.0])],
         [y0],
         [built_model],
-        [dict(inputs)],
+        dict(inputs),
         check_solution=False,
     )
     cache_physical_state(solution)
@@ -428,6 +470,7 @@ def build_endpoint_corrected_state(
     forward: Any,
     accessible_fraction: float,
     inputs: Mapping[str, Any] | None = None,
+    seven_d_role: str | None = None,
 ) -> EndpointCorrectedState:
     """Map one native full-charge endpoint into a consistent corrected state."""
     if not isinstance(request, EndpointStateMappingRequest):
@@ -435,6 +478,23 @@ def build_endpoint_corrected_state(
     source = request.native_context.native_solution
     if not getattr(source, "all_models", None) or not getattr(source, "all_ys", None):
         raise ValueError("native endpoint context does not contain a solved Solution")
+    source_provenance = request.native_context.source_state_provenance
+    source_material = source_provenance.get("material_volume_porosity_candidate", False)
+    if type(source_material) is not bool:
+        raise ValueError("source material-volume porosity identity must be a bool")
+    target_material = getattr(forward, "material_volume_porosity_candidate", False)
+    if target_material is not source_material:
+        raise ValueError(
+            "source and target material_volume_porosity_candidate identities must match"
+        )
+    source_positive = source_provenance.get("positive_current_candidate")
+    if source_positive is not None:
+        if type(source_positive) is not bool:
+            raise ValueError("source positive-current candidate identity must be a bool")
+        if source_positive is not bool(getattr(forward, "positive_current_candidate", False)):
+            raise ValueError(
+                "source and target positive_current_candidate identities must match"
+            )
     source_inputs = source.all_inputs[-1]
     if isinstance(source_inputs, Mapping) and ACCESSIBLE_DOMAIN_INPUT in source_inputs:
         raw_fraction = source_inputs[ACCESSIBLE_DOMAIN_INPUT]
@@ -444,7 +504,11 @@ def build_endpoint_corrected_state(
     elif not math.isclose(float(accessible_fraction), 1.0, rel_tol=0.0, abs_tol=1e-12):
         raise ValueError("an original full-domain source must use accessible_fraction=1")
 
-    native = extract_native_particle_fields(source, target_model=forward.model)
+    native = extract_native_particle_fields(
+        source,
+        target_model=forward.model,
+        expected_var_pts=forward.var_pts,
+    )
     parameter_values = forward.parameter_values
     negative_geometry = {
         "c_s_max_mol_m3": _parameter_scalar(
@@ -495,8 +559,6 @@ def build_endpoint_corrected_state(
         inputs=solution_inputs,
     )
 
-    from degradation.joule_mj1_wetted_domain_forward import extract_wetted_solid_lithium
-
     before = asdict(
         extract_wetted_solid_lithium(source.last_state, lithium_per_sei_mole=2.0)
     )
@@ -514,16 +576,33 @@ def build_endpoint_corrected_state(
         - before["positive_particles_mol"]
     )
     context = request.native_context
+    from degradation.li2025_7d_parameters import decode_li2025_7d
+
     provenance = {
         "cell_id": context.cell_id,
         "rpt_cycle": context.rpt_cycle,
         "completed_event": context.source_phase,
         "state_kind": "explicit_endpoint_state_correction",
         "source_state_kind": context.source_status,
+        "material_volume_porosity_candidate": source_material,
+        "positive_current_candidate": source_positive,
         "mapping_name": "endpoint_constant_offset_particle_projection",
+        "sampling_parameter_names": list(request.sampling_parameter_names),
+        "sampling_coordinates_11d": list(request.sampling_coordinates_11d),
+        "physical_parameters_by_name": dict(request.physical_parameters_by_name),
         "seven_d_log10_values": list(context.seven_d_log10_values),
+        "seven_d_physical_values": dict(decode_li2025_7d(context.seven_d_log10_values)),
+        "seven_d_role": seven_d_role,
         "sei_reference_thickness_m": context.sei_reference_thickness_m,
         "source_model_time_s": context.model_time_s,
+        "source_model_identity": {
+            "state_kind": context.source_status,
+            "completed_event": context.source_phase,
+            "material_volume_porosity_candidate": source_material,
+            "positive_current_candidate": source_positive,
+        },
+        "mechanical_lam_increment_mol": context.mechanical_lam_increment_mol,
+        "mechanical_lam_status": "source_checkpoint_scalar_not_reidentified",
         "delta_particle_lithium_mol": delta,
         "inventories_before": before,
         "inventories_after": after,
@@ -603,15 +682,65 @@ def run_endpoint_rpt_and_prepare(
     function does not retry, replace candidates, or treat the Q-V diagnostic
     as acceptance.
     """
+    candidate = engine_kwargs.get("candidate")
     corrected = build_endpoint_corrected_state(
         request,
         forward=forward,
         accessible_fraction=accessible_fraction,
+        seven_d_role=getattr(candidate, "seven_d_role", None),
     )
     duplicates = sorted(set(rpt_run_kwargs) & _ENDPOINT_EXPLICIT_RPT_KEYS)
     if duplicates:
         raise ValueError(f"rpt_run_kwargs may not override explicit keys: {duplicates}")
     rpt_kwargs = dict(rpt_run_kwargs)
+    corrected_handoff_delta = None
+    handoff = rpt_kwargs.get("handoff")
+    if handoff is not None:
+        if not isinstance(handoff, WettedDomainHandoff):
+            raise TypeError("rpt_run_kwargs['handoff'] must be a WettedDomainHandoff")
+        with corrected_spatial_averages():
+            audit = evaluate_wetted_initial_state(
+                forward.model,
+                forward.parameter_values,
+                forward.solver,
+                forward.var_pts,
+                fraction=float(accessible_fraction),
+            )
+        source_solid = handoff.target_solid_lithium
+        audit_solid = audit["solid_lithium_mol"]
+        corrected_solid = SolidLithiumInventory(
+            negative_particles_mol=float(audit_solid["negative_particles_mol"]),
+            positive_particles_mol=float(audit_solid["positive_particles_mol"]),
+            planar_sei_mol=source_solid.planar_sei_mol,
+            crack_sei_mol=source_solid.crack_sei_mol,
+            plated_mol=source_solid.plated_mol,
+            dead_mol=source_solid.dead_mol,
+        )
+        corrected_handoff_delta = {
+            name: float(getattr(corrected_solid, name) - getattr(source_solid, name))
+            for name in (
+                "negative_particles_mol",
+                "positive_particles_mol",
+                "planar_sei_mol",
+                "crack_sei_mol",
+                "plated_mol",
+                "dead_mol",
+            )
+        }
+        corrected_handoff_delta["electrolyte_lithium_mol"] = float(
+            audit["electrolyte_lithium_mol"]
+        ) - handoff.target_liquid_lithium_mol
+        corrected_handoff_delta["pore_volume_m3"] = float(
+            audit["accessible_pore_volume_m3"]
+        ) - handoff.target_pore_volume_m3
+        rpt_kwargs["handoff"] = WettedDomainHandoff(
+            source_fraction=handoff.source_fraction,
+            target_fraction=handoff.target_fraction,
+            source_liquid_lithium_mol=float(audit["electrolyte_lithium_mol"]),
+            target_liquid_lithium_mol=float(audit["electrolyte_lithium_mol"]),
+            target_pore_volume_m3=float(audit["accessible_pore_volume_m3"]),
+            target_solid_lithium=corrected_solid,
+        )
     rpt_kwargs.update(
         rpt_cycle=200,
         reference=reference,
@@ -662,4 +791,5 @@ def run_endpoint_rpt_and_prepare(
         "anchor": anchor,
         "model_time_s": model_time_s,
         "qv_diagnostic": qv_diagnostic,
+        "corrected_handoff_delta": corrected_handoff_delta,
     }

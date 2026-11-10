@@ -314,8 +314,11 @@ def extract_wetted_solid_lithium(solution, *, lithium_per_sei_mole: float) -> So
 def _run_coupled_boundary_cycle(
     runner, *, cycle_number, forward_call, boundary, mechanical_lam_increment_mol,
     ec_partial_molar_volume_m3_mol, rpt_cycle=None,
+    reaction_lithium_identity_policy: str = "reject",
 ) -> dict:
     """Apply the shared physical and inventory acceptance gates to one batch."""
+    if reaction_lithium_identity_policy not in ("reject", "record"):
+        raise ValueError("reaction_lithium_identity_policy must be reject or record")
     if not isinstance(boundary, AccessibleDomainBoundary):
         raise TypeError("an explicit accessible boundary is required")
     lam_before = float(mechanical_lam_increment_mol)
@@ -379,6 +382,7 @@ def _run_coupled_boundary_cycle(
         ec_partial_molar_volume_m3_mol=ec_volume,
         amount_tolerance_mol=runner.amount_tolerance_mol,
         volume_tolerance_m3=runner.volume_tolerance_m3,
+        reaction_lithium_identity_policy=reaction_lithium_identity_policy,
     )
     result["boundary_update"] = transition
     if not transition.accepted:
@@ -393,7 +397,10 @@ def _run_coupled_boundary_cycle(
         - _total_lithium(handoff.target_solid_lithium, boundary, lam_before)
     )
     result["whole_cell_lithium_balance_residual_mol"] = residual
-    if not math.isfinite(residual) or abs(residual) > runner.amount_tolerance_mol:
+    if not math.isfinite(residual) or (
+        reaction_lithium_identity_policy == "reject"
+        and abs(residual) > runner.amount_tolerance_mol
+    ):
         result["status"] = "whole_cell_lithium_balance_rejected"
         return result
     result.update({
@@ -537,6 +544,7 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
         self.handoff = handoff
         self.amount_tolerance_mol = float(amount_tolerance_mol)
         self.volume_tolerance_m3 = float(volume_tolerance_m3)
+        self.positive_current_candidate = bool(positive_current_candidate)
         self._wetting_inputs = {ACCESSIBLE_DOMAIN_INPUT: handoff.target_fraction}
         self.volume_diagnostic = volume_diagnostic
         self.material_volume_porosity_candidate = material_volume_porosity_candidate
