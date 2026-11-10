@@ -1,0 +1,325 @@
+"""Training-input adapter for the endpoint-conditioned 11D SBI dataset.
+
+What this module does
+---------------------
+The registered SBI_0.1C estimator consumes one 200D observation per row: the
+row-major flattened ``(100, 2)`` float32 CC-CV Q-V encoding. Endpoint-conditioned
+rows additionally carry the fixed 24D native-condition feature vector produced by
+``joule_mj1_endpoint_sbi_dataset``.
+
+This adapter concatenates those two blocks in one documented order::
+
+    x = [ Q-V 200D (row-major over (100, 2)) | condition features 24D ]
+
+giving a 224D float32 estimator input per row. The 11D theta axis, the split,
+and the SNPE/NSF round-0 recipe are inherited unchanged. The measured endpoint
+Q-V retained by the dataset is *not* a training observation.
+
+What this module does not do
+----------------------------
+It does not train a flow, sample a posterior, choose a likelihood/noise model,
+run PyBaMM/P2D, or decide a training budget. It also never fills missing
+condition features: the dataset may legitimately carry NaN (for example an
+unavailable SOC-zero anchor), and those values are passed through and counted.
+
+The old ``simulation_dataset_complete`` manifest belongs to the independent-prior
+SBI_0.1C dataset and is rejected here; its observation is 200D and has no
+native-condition block.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from numbers import Integral
+from typing import Any
+
+import numpy as np
+
+from calibration.joule_mj1_endpoint_sbi import (
+    ENDPOINT_OBSERVATION_DTYPE,
+    ENDPOINT_OBSERVATION_SHAPE,
+)
+from calibration.joule_mj1_endpoint_sbi_dataset import (
+    CONDITION_FEATURE_NAMES,
+    ENDPOINT_SBI_DATASET_STATUS,
+    ENDPOINT_SBI_EXPERIMENT,
+    EndpointSbiDataset,
+)
+from calibration.sbi_0p1c_prior import domain_diagnostics, validate_prior
+
+
+QV_OBSERVATION_DIM = 200
+CONDITION_DIM = len(CONDITION_FEATURE_NAMES)
+ENDPOINT_OBSERVATION_DIM = QV_OBSERVATION_DIM + CONDITION_DIM
+# ``sbi_0p1c_training.DATASET_STATUS``; repeated here so the adapter does not
+# import the torch/sbi training module just to reject the old manifest.
+SBI_0P1C_200D_DATASET_STATUS = "simulation_dataset_complete"
+INPUT_ASSEMBLY = (
+    "row-major flattened (100, 2) CC-CV Q-V (200D) followed by the 24D "
+    "native-condition features in CONDITION_FEATURE_NAMES order"
+)
+
+
+def _positive_int(value: Any, name: str) -> int:
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, Integral):
+        raise ValueError(f"{name} must be a positive integer")
+    result = int(value)
+    if result < 1:
+        raise ValueError(f"{name} must be a positive integer")
+    return result
+
+
+def build_endpoint_training_inputs(dataset, *, prior_config: Mapping[str, Any]) -> dict[str, Any]:
+    """Return 224D endpoint-conditioned ``(theta, x)`` train/validation pairs.
+
+    ``dataset`` must be a published :class:`EndpointSbiDataset`. The returned
+    ``x`` blocks are ``[200D Q-V | 24D condition features]`` in that order.
+    The theta copies are float32 for the existing trainer, but their physical
+    domain is checked in float64 before any conversion.
+    """
+    if isinstance(dataset, Mapping):
+        if dataset.get("status") == SBI_0P1C_200D_DATASET_STATUS:
+            raise ValueError(
+                "the 200D SBI_0.1C simulation_dataset_complete manifest is not an "
+                "endpoint-conditioned dataset"
+            )
+        raise TypeError("dataset must be an EndpointSbiDataset, not a mapping")
+    if not isinstance(dataset, EndpointSbiDataset):
+        raise TypeError("dataset must be an EndpointSbiDataset")
+    if not isinstance(prior_config, Mapping):
+        raise TypeError("prior_config must be a mapping")
+    validate_prior(prior_config)
+    registered_names = tuple(
+        parameter["name"] for parameter in prior_config["prior"]["parameters"]
+    )
+
+    metadata = dataset.metadata
+    if not isinstance(metadata, Mapping):
+        raise TypeError("dataset metadata must be a mapping")
+    status = metadata.get("status")
+    if status == SBI_0P1C_200D_DATASET_STATUS:
+        raise ValueError(
+            "the 200D SBI_0.1C simulation_dataset_complete manifest is not an "
+            "endpoint-conditioned dataset"
+        )
+    if status != ENDPOINT_SBI_DATASET_STATUS:
+        raise ValueError(
+            f"dataset manifest status {status!r} is not "
+            f"{ENDPOINT_SBI_DATASET_STATUS!r}"
+        )
+    if metadata.get("experiment") != ENDPOINT_SBI_EXPERIMENT:
+        raise ValueError("dataset manifest does not declare the endpoint SBI experiment")
+
+    candidate_ids = np.asarray(dataset.candidate_ids)
+    if (
+        candidate_ids.ndim != 1
+        or candidate_ids.size < 1
+        or candidate_ids.dtype != np.int64
+    ):
+        raise ValueError("candidate_ids must be a non-empty one-dimensional int64 array")
+    if np.any(np.diff(candidate_ids) <= 0):
+        raise ValueError("candidate_ids must be strictly increasing")
+    count = int(candidate_ids.size)
+
+    observations = np.asarray(dataset.observations)
+    if observations.shape != (count, *ENDPOINT_OBSERVATION_SHAPE):
+        raise ValueError(f"observations must have shape {(count, *ENDPOINT_OBSERVATION_SHAPE)}")
+    if observations.dtype != ENDPOINT_OBSERVATION_DTYPE:
+        raise ValueError("observations must be float32")
+    if not np.isfinite(observations).all():
+        raise ValueError("observations must contain only finite values")
+
+    condition_names = tuple(dataset.condition_feature_names)
+    if condition_names != CONDITION_FEATURE_NAMES:
+        raise ValueError(
+            "condition_feature_names do not match the registered 24D native-condition order"
+        )
+    try:
+        features = np.asarray(dataset.condition_features, dtype=np.float64)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("condition_features must be a numeric array") from exc
+    if features.shape != (count, CONDITION_DIM):
+        raise ValueError(f"condition_features must have shape {(count, CONDITION_DIM)}")
+    if np.isinf(features).any():
+        raise ValueError("condition_features may be finite or NaN, never infinite")
+
+    theta = np.asarray(dataset.sampling_coordinates, dtype=np.float64)
+    if theta.shape != (count, 11) or not np.isfinite(theta).all():
+        raise ValueError("sampling_coordinates must be a finite (N, 11) array")
+    parameter_names = tuple(dataset.parameter_names)
+    if parameter_names != registered_names:
+        raise ValueError("dataset theta axis does not match the registered 11D prior order")
+    manifest_names = metadata.get("parameter_names")
+    if manifest_names is not None and tuple(manifest_names) != registered_names:
+        raise ValueError("dataset manifest parameter_names do not match the registered 11D prior")
+
+    train_ids = np.asarray(dataset.train_ids)
+    validation_ids = np.asarray(dataset.validation_ids)
+    for name, ids in (("train_ids", train_ids), ("validation_ids", validation_ids)):
+        if ids.ndim != 1 or ids.dtype != np.int64:
+            raise ValueError(f"{name} must be a one-dimensional int64 array")
+        if ids.size < 1:
+            raise ValueError(
+                f"{name} must be non-empty; the endpoint training adapter needs both "
+                "a train and a validation split"
+            )
+    if np.intersect1d(train_ids, validation_ids).size:
+        raise ValueError("train and validation candidate IDs overlap")
+
+    train_rows = dataset.train_rows()
+    validation_rows = dataset.validation_rows()
+    for split_name, rows in (
+        ("training", train_rows),
+        ("validation", validation_rows),
+    ):
+        domain = domain_diagnostics(theta[rows], prior_config)
+        if not domain["valid"].all():
+            raise ValueError(
+                f"endpoint {split_name} theta left the registered 11D physical domain"
+            )
+
+    flat = np.ascontiguousarray(
+        observations.reshape(count, QV_OBSERVATION_DIM), dtype=np.float32
+    )
+    condition32 = np.ascontiguousarray(features, dtype=np.float32)
+    x_all = np.ascontiguousarray(
+        np.concatenate((flat, condition32), axis=1), dtype=np.float32
+    )
+    if x_all.shape != (count, ENDPOINT_OBSERVATION_DIM):
+        raise ValueError("assembled endpoint input has the wrong width")
+
+    nan_mask = np.isnan(features)
+    nan_counts = {
+        name: int(nan_mask[:, index].sum())
+        for index, name in enumerate(condition_names)
+    }
+    adapter_metadata = {
+        "adapter": "joule_mj1_endpoint_sbi_training",
+        "dataset_status": status,
+        "dataset_experiment": metadata.get("experiment"),
+        "candidate_count": count,
+        "train_count": int(train_ids.size),
+        "validation_count": int(validation_ids.size),
+        "parameter_names": list(registered_names),
+        "theta_axis": (
+            "11D registered sampling coordinates; train/validation copies are "
+            "float32 and the physical domain is checked in float64"
+        ),
+        "observation_shape": list(ENDPOINT_OBSERVATION_SHAPE),
+        "observation_dtype": "float32",
+        "observation_dim": QV_OBSERVATION_DIM,
+        "condition_dim": CONDITION_DIM,
+        "condition_feature_names": list(condition_names),
+        "input_dim": ENDPOINT_OBSERVATION_DIM,
+        "input_assembly": INPUT_ASSEMBLY,
+        "condition_feature_nan_counts": nan_counts,
+        "condition_feature_nan_total": int(nan_mask.sum()),
+        "condition_feature_nan_policy": (
+            "NaN values are retained as-is; missing native-condition values are not "
+            "zero-filled, interpolated or borrowed"
+        ),
+        "physics_domain_checked": True,
+        "measured_condition_qv_used_for_training": False,
+        "measured_condition_qv_is_not_training_x": True,
+        "parameter_truth_available": False,
+        "posterior_generated": False,
+        "training_started": False,
+        "scientific_acceptance": False,
+    }
+    return {
+        "theta_train": np.ascontiguousarray(theta[train_rows], dtype=np.float32),
+        "x_train": np.ascontiguousarray(x_all[train_rows], dtype=np.float32),
+        "theta_validation": np.ascontiguousarray(
+            theta[validation_rows], dtype=np.float32
+        ),
+        "x_validation": np.ascontiguousarray(
+            x_all[validation_rows], dtype=np.float32
+        ),
+        "train_ids": train_ids.copy(),
+        "validation_ids": validation_ids.copy(),
+        "condition_feature_names": condition_names,
+        "metadata": adapter_metadata,
+    }
+
+
+def build_endpoint_network_spec(
+    base_spec: Mapping[str, Any], *, condition_dim: int = CONDITION_DIM
+) -> dict[str, Any]:
+    """Adapt the registered SNPE/NSF spec to the 224D endpoint observation.
+
+    The base mapping is copied, never mutated. Only the observation width fields
+    change: the FC embedding input and the recorded ``observation_dim``. The
+    flow width/depth, z-scoring and theta parameter count are inherited.
+    """
+    if not isinstance(base_spec, Mapping):
+        raise TypeError("base_spec must be a mapping")
+    condition_dim = _positive_int(condition_dim, "condition_dim")
+    if condition_dim != CONDITION_DIM:
+        raise ValueError(
+            f"condition_dim must equal the registered {CONDITION_DIM}D native-condition layout"
+        )
+    embedding = base_spec.get("embedding")
+    if not isinstance(embedding, Mapping):
+        raise ValueError("base_spec must declare the FC observation embedding")
+    if embedding.get("kind") != "fc":
+        raise ValueError(f"unsupported embedding kind: {embedding.get('kind')!r}")
+    base_input = embedding.get("input_dim")
+    if (
+        isinstance(base_input, (bool, np.bool_))
+        or not isinstance(base_input, Integral)
+        or int(base_input) != QV_OBSERVATION_DIM
+    ):
+        raise ValueError(
+            "base_spec must consume the registered 200D flattened Q-V encoding"
+        )
+    base_observation = base_spec.get("observation_dim", base_input)
+    if base_observation != QV_OBSERVATION_DIM:
+        raise ValueError(
+            "base_spec observation_dim must be the registered 200D Q-V dimension"
+        )
+    if base_spec.get("z_score_x", "none") != "none":
+        raise ValueError("the registered SNPE/NSF recipe requires z_score_x='none'")
+    if base_spec.get("z_score_theta", "independent") != "independent":
+        raise ValueError(
+            "the registered SNPE/NSF recipe requires z_score_theta='independent'"
+        )
+    if base_spec.get("parameter_count", 11) != 11:
+        raise ValueError("the endpoint adapter retains the registered 11D theta axis")
+
+    spec = dict(base_spec)
+    spec["embedding"] = dict(embedding)
+    spec["embedding"]["input_dim"] = ENDPOINT_OBSERVATION_DIM
+    spec["observation_dim"] = ENDPOINT_OBSERVATION_DIM
+    spec["condition_dim"] = CONDITION_DIM
+    spec["input_assembly"] = INPUT_ASSEMBLY
+    return spec
+
+
+def build_endpoint_network_builder(spec: Mapping[str, Any]):
+    """Return the existing sbi network builder configured for 224D input.
+
+    This only constructs the estimator closure; it performs no training. The
+    builder is the same ``calibration.sbi_0p1c_posterior.build_network_builder``
+    used by the registered SBI_0.1C recipe, with the FC embedding widened to
+    224D by :func:`build_endpoint_network_spec`.
+    """
+    if not isinstance(spec, Mapping):
+        raise TypeError("spec must be a mapping")
+    embedding = spec.get("embedding")
+    if not isinstance(embedding, Mapping):
+        raise ValueError("spec must declare the FC observation embedding")
+    if embedding.get("kind") != "fc":
+        raise ValueError(f"unsupported embedding kind: {embedding.get('kind')!r}")
+    observation_dim = spec.get("observation_dim")
+    if observation_dim != ENDPOINT_OBSERVATION_DIM:
+        raise ValueError(
+            f"the endpoint network builder requires observation_dim={ENDPOINT_OBSERVATION_DIM}"
+        )
+    if embedding.get("input_dim") != observation_dim:
+        raise ValueError(
+            f"the endpoint network builder requires embedding input_dim="
+            f"{ENDPOINT_OBSERVATION_DIM}"
+        )
+    from calibration.sbi_0p1c_posterior import build_network_builder
+
+    return build_network_builder(spec)
