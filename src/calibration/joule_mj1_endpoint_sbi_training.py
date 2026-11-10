@@ -20,9 +20,11 @@ What this module does not do
 It does not train a flow, sample a posterior, choose a likelihood/noise model,
 run PyBaMM/P2D, or decide a training budget. It also never fills missing
 condition features: a column that is NaN for every row is undefined (for
-example an unavailable SOC-zero anchor) and is dropped before assembly, while a
-partially missing column is rejected rather than zero-filled, interpolated or
-borrowed.
+example an unavailable SOC-zero anchor), a zero-variance column carries no
+conditioning information, and both are dropped before assembly. A partially
+missing column is rejected rather than zero-filled, interpolated or borrowed.
+The effective condition width may therefore be zero, leaving the registered
+200D Q-V encoding as the whole input.
 
 The old ``simulation_dataset_complete`` manifest belongs to the independent-prior
 SBI_0.1C dataset and is rejected here; its observation is 200D and has no
@@ -67,15 +69,24 @@ def _positive_int(value: Any, name: str) -> int:
     return result
 
 
+def _nonnegative_int(value: Any, name: str) -> int:
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, Integral):
+        raise ValueError(f"{name} must be a non-negative integer")
+    result = int(value)
+    if result < 0:
+        raise ValueError(f"{name} must be a non-negative integer")
+    return result
+
+
 def build_endpoint_training_inputs(dataset, *, prior_config: Mapping[str, Any]) -> dict[str, Any]:
     """Return endpoint-conditioned ``(theta, x)`` train/validation pairs.
 
     ``dataset`` must be a published :class:`EndpointSbiDataset`. The returned
     ``x`` blocks are ``[200D Q-V | effective condition features]`` in that
-    order; an all-NaN condition column is dropped, so the width is
-    ``200 + condition_dim``. The theta copies are float32 for the existing
-    trainer, but their physical domain is checked in float64 before any
-    conversion.
+    order. An all-NaN or zero-variance condition column is dropped, so the
+    width is ``200 + condition_dim`` and may be exactly 200D. The theta copies
+    are float32 for the existing trainer, but their physical domain is checked
+    in float64 before any conversion.
     """
     if isinstance(dataset, Mapping):
         if dataset.get("status") == SBI_0P1C_200D_DATASET_STATUS:
@@ -151,15 +162,28 @@ def build_endpoint_training_inputs(dataset, *, prior_config: Mapping[str, Any]) 
             "only permits dropping a column that is undefined for every row, never "
             "zero-filling, interpolating or borrowing"
         )
+    # A column that is zero-variance (within float noise) carries no conditioning
+    # information. Keeping it with raw values would let a huge constant offset
+    # dominate an unnormalised embedding; drop it rather than fill or normalise.
+    drop = all_nan.copy()
+    constant = np.zeros_like(all_nan)
+    if (~drop).any():
+        values = features[:, ~drop]
+        scale = np.max(np.abs(values), axis=0)
+        spread = np.ptp(values, axis=0)
+        constant[~drop] = spread <= 1e-12 * np.maximum(1.0, scale)
+        drop |= constant
     effective_names = tuple(
-        name for name, drop in zip(condition_names, all_nan, strict=True) if not drop
+        name for name, keep in zip(condition_names, ~drop, strict=True) if keep
+    )
+    constant_names = tuple(
+        name for name, is_constant in zip(condition_names, constant, strict=True)
+        if is_constant
     )
     dropped_names = tuple(
-        name for name, drop in zip(condition_names, all_nan, strict=True) if drop
+        name for name, is_dropped in zip(condition_names, drop, strict=True) if is_dropped
     )
-    if not effective_names:
-        raise ValueError("all native-condition features are undefined; no condition remains")
-    features = np.ascontiguousarray(features[:, ~all_nan], dtype=np.float64)
+    features = np.ascontiguousarray(features[:, ~drop], dtype=np.float64)
     effective_condition_dim = len(effective_names)
 
     theta = np.asarray(dataset.sampling_coordinates, dtype=np.float64)
@@ -231,17 +255,25 @@ def build_endpoint_training_inputs(dataset, *, prior_config: Mapping[str, Any]) 
         "condition_dim": effective_condition_dim,
         "condition_feature_names": list(effective_names),
         "dropped_condition_features": list(dropped_names),
+        "constant_condition_features": list(constant_names),
         "input_dim": effective_input_dim,
         "input_assembly": (
-            "row-major flattened (100, 2) CC-CV Q-V (200D) followed by the "
-            f"{effective_condition_dim}D effective native-condition features in "
-            "CONDITION_FEATURE_NAMES order"
+            "row-major flattened (100, 2) CC-CV Q-V (200D)"
+            + (
+                f" followed by the {effective_condition_dim}D effective "
+                "native-condition features in CONDITION_FEATURE_NAMES order"
+                if effective_condition_dim
+                else "; the native-condition block was dropped because every "
+                "column is undefined or zero-variance"
+            )
         ),
         "condition_feature_nan_total": 0,
-        "condition_feature_nan_policy": (
+        "condition_feature_nan_total_before_drop": int(nan_mask.sum()),
+        "condition_feature_drop_policy": (
             "a condition column that is NaN for every row is dropped as undefined; "
-            "a partially missing column is rejected; no zero-fill, interpolation or "
-            "borrowing is used"
+            "a zero-variance column (within float tolerance) is dropped because it "
+            "carries no conditioning information; a partially missing column is "
+            "rejected; no zero-fill, interpolation or borrowing is used"
         ),
         "physics_domain_checked": True,
         "measured_condition_qv_used_for_training": False,
@@ -265,6 +297,7 @@ def build_endpoint_training_inputs(dataset, *, prior_config: Mapping[str, Any]) 
         "condition_feature_names": effective_names,
         "condition_dim": effective_condition_dim,
         "dropped_condition_features": dropped_names,
+        "constant_condition_features": constant_names,
         "metadata": adapter_metadata,
     }
 
@@ -275,7 +308,8 @@ def build_endpoint_network_spec(
     """Adapt the registered SNPE/NSF spec to the endpoint observation width.
 
     ``condition_dim`` is the effective native-condition width after undefined
-    (all-NaN) columns are dropped, so the input is ``200 + condition_dim``D.
+    (all-NaN or zero-variance) columns are dropped, so the input is
+    ``200 + condition_dim``D and may be exactly 200D.
     The base mapping is copied, never mutated. Only the observation width fields
     change: the FC embedding input and the recorded ``observation_dim``. The
     flow width/depth, z-scoring and theta parameter count are inherited.
@@ -284,7 +318,7 @@ def build_endpoint_network_spec(
         raise TypeError("base_spec must be a mapping")
     if condition_dim is None:
         condition_dim = CONDITION_DIM
-    condition_dim = _positive_int(condition_dim, "condition_dim")
+    condition_dim = _nonnegative_int(condition_dim, "condition_dim")
     if condition_dim > CONDITION_DIM:
         raise ValueError(
             f"condition_dim cannot exceed the registered {CONDITION_DIM}D layout"
@@ -324,9 +358,14 @@ def build_endpoint_network_spec(
     spec["observation_dim"] = input_dim
     spec["condition_dim"] = condition_dim
     spec["input_assembly"] = (
-        "row-major flattened (100, 2) CC-CV Q-V (200D) followed by the "
-        f"{condition_dim}D effective native-condition features in "
-        "CONDITION_FEATURE_NAMES order"
+        "row-major flattened (100, 2) CC-CV Q-V (200D)"
+        + (
+            f" followed by the {condition_dim}D effective native-condition "
+            "features in CONDITION_FEATURE_NAMES order"
+            if condition_dim
+            else "; the native-condition block was dropped because every "
+            "column is undefined or zero-variance"
+        )
     )
     return spec
 
@@ -351,7 +390,7 @@ def build_endpoint_network_builder(spec: Mapping[str, Any]):
     if (
         isinstance(condition_dim, (bool, np.bool_))
         or not isinstance(condition_dim, Integral)
-        or not 1 <= int(condition_dim) <= CONDITION_DIM
+        or not 0 <= int(condition_dim) <= CONDITION_DIM
     ):
         raise ValueError("spec must record a valid effective condition_dim")
     expected_dim = QV_OBSERVATION_DIM + int(condition_dim)

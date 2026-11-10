@@ -193,9 +193,9 @@ def build_endpoint_estimator(spec: Mapping[str, Any], *, device: str = "cpu"):
     observation_dim = spec.get("observation_dim")
     if isinstance(observation_dim, bool) or not isinstance(observation_dim, int):
         raise ValueError("the endpoint estimator requires an integer observation_dim")
-    if not 201 <= int(observation_dim) <= ENDPOINT_OBSERVATION_DIM:
+    if not 200 <= int(observation_dim) <= ENDPOINT_OBSERVATION_DIM:
         raise ValueError(
-            f"the endpoint estimator requires 201..{ENDPOINT_OBSERVATION_DIM} features"
+            f"the endpoint estimator requires 200..{ENDPOINT_OBSERVATION_DIM} features"
         )
     import torch
 
@@ -453,10 +453,10 @@ class EndpointSbiPosterior:
         if (
             isinstance(observation_dim, bool)
             or not isinstance(observation_dim, int)
-            or not 201 <= observation_dim <= ENDPOINT_OBSERVATION_DIM
+            or not 200 <= observation_dim <= ENDPOINT_OBSERVATION_DIM
         ):
             raise ValueError(
-                f"the endpoint posterior requires 201..{ENDPOINT_OBSERVATION_DIM}D input"
+                f"the endpoint posterior requires 200..{ENDPOINT_OBSERVATION_DIM}D input"
             )
         if not isinstance(prior_config, Mapping):
             raise TypeError("prior_config must be a mapping")
@@ -683,7 +683,7 @@ class EndpointSbiPosterior:
         if (
             isinstance(observation_dim, bool)
             or not isinstance(observation_dim, int)
-            or not 201 <= observation_dim <= ENDPOINT_OBSERVATION_DIM
+            or not 200 <= observation_dim <= ENDPOINT_OBSERVATION_DIM
         ):
             raise ValueError("published estimator spec has an invalid observation_dim")
         estimator = build_endpoint_estimator(spec, device=device)

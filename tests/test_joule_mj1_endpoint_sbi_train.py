@@ -275,6 +275,32 @@ def test_refuses_to_overwrite_an_existing_run_root(prior_config, tmp_path, monke
     assert sorted(path.name for path in output.iterdir()) == ["keep.txt"]
 
 
+def test_trains_and_loads_a_200d_input_when_all_condition_columns_are_constant(
+    prior_config, tmp_path, monkeypatch
+):
+    dataset = _dataset(
+        prior_config,
+        condition_features=np.zeros((8, CONDITION_DIM), dtype=np.float64),
+    )
+    dataset, output, captured, report = _train(
+        prior_config, tmp_path, monkeypatch, dataset=dataset
+    )
+
+    assert captured["x"].shape == (7, QV_OBSERVATION_DIM)
+    assert captured["spec"]["observation_dim"] == QV_OBSERVATION_DIM
+    assert captured["spec"]["condition_dim"] == 0
+    assert report["condition_dim"] == 0
+    assert report["input_dim"] == QV_OBSERVATION_DIM
+
+    posterior = EndpointSbiPosterior.load(output, prior_config, device="cpu")
+    assert posterior.observation_dim == QV_OBSERVATION_DIM
+    theta = dataset.sampling_coordinates[dataset.train_rows()][:3].astype(np.float32)
+    x = dataset.observations[dataset.train_rows()][:3].reshape(3, QV_OBSERVATION_DIM)
+    log_prob = posterior.estimator_log_prob(theta, x)
+    assert tuple(log_prob.shape) == (3,)
+    assert np.isfinite(log_prob.detach().numpy()).all()
+
+
 def test_rejects_partially_missing_condition_features_without_filling(
     prior_config, tmp_path, monkeypatch
 ):

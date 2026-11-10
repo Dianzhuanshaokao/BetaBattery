@@ -310,6 +310,37 @@ def test_all_nan_condition_column_is_dropped_not_filled(prior_config):
     assert metadata["condition_feature_nan_total"] == 0
 
 
+def test_constant_condition_column_is_dropped_not_scaled(prior_config):
+    features = _condition_features(4)
+    features[:, 6] = 7.0
+    dataset = _dataset(prior_config, condition_features=features)
+    inputs = build_endpoint_training_inputs(dataset, prior_config=prior_config)
+
+    dropped_name = CONDITION_FEATURE_NAMES[6]
+    assert inputs["dropped_condition_features"] == (dropped_name,)
+    assert inputs["constant_condition_features"] == (dropped_name,)
+    assert inputs["condition_dim"] == CONDITION_DIM - 1
+    assert inputs["x_train"].shape == (3, QV_OBSERVATION_DIM + CONDITION_DIM - 1)
+    assert inputs["metadata"]["constant_condition_features"] == [dropped_name]
+
+
+def test_all_constant_condition_features_leave_the_200d_qv_input(prior_config):
+    features = np.zeros((4, CONDITION_DIM), dtype=np.float64)
+    dataset = _dataset(prior_config, condition_features=features)
+    inputs = build_endpoint_training_inputs(dataset, prior_config=prior_config)
+
+    assert inputs["condition_dim"] == 0
+    assert inputs["condition_feature_names"] == ()
+    assert set(inputs["dropped_condition_features"]) == set(CONDITION_FEATURE_NAMES)
+    assert inputs["x_train"].shape == (3, QV_OBSERVATION_DIM)
+    np.testing.assert_array_equal(
+        inputs["x_train"],
+        dataset.observations[dataset.train_rows()].reshape(3, QV_OBSERVATION_DIM),
+    )
+    assert inputs["metadata"]["input_dim"] == QV_OBSERVATION_DIM
+    assert "dropped" in inputs["metadata"]["input_assembly"]
+
+
 def test_network_spec_adapts_to_224_without_mutating_the_base():
     base = _base_flow_spec()
     original = copy.deepcopy(base)
@@ -359,7 +390,7 @@ def test_network_spec_preserves_registered_recipe_fields():
     assert spec["observation_dim"] == 224
 
 
-@pytest.mark.parametrize("condition_dim", [0, 25])
+@pytest.mark.parametrize("condition_dim", [-1, 25])
 def test_network_spec_rejects_wrong_condition_dim(condition_dim):
     with pytest.raises(ValueError, match="condition_dim"):
         build_endpoint_network_spec(_base_flow_spec(), condition_dim=condition_dim)
@@ -372,6 +403,15 @@ def test_network_spec_accepts_a_dropped_condition_column():
     assert spec["observation_dim"] == QV_OBSERVATION_DIM + CONDITION_DIM - 1
     assert spec["embedding"]["input_dim"] == QV_OBSERVATION_DIM + CONDITION_DIM - 1
     assert f"{CONDITION_DIM - 1}D" in spec["input_assembly"]
+
+
+def test_network_spec_accepts_zero_condition_dim():
+    spec = build_endpoint_network_spec(_base_flow_spec(), condition_dim=0)
+
+    assert spec["condition_dim"] == 0
+    assert spec["observation_dim"] == QV_OBSERVATION_DIM
+    assert spec["embedding"]["input_dim"] == QV_OBSERVATION_DIM
+    assert "dropped" in spec["input_assembly"]
 
 
 def test_network_spec_rejects_wrong_embedding_or_base_width():
@@ -403,7 +443,16 @@ def test_network_builder_accepts_a_dropped_condition_width(prior_config):
     _assert_builder_accepts(prior_config, drop_condition_column=True)
 
 
-def _assert_builder_accepts(prior_config, *, drop_condition_column: bool):
+def test_network_builder_accepts_the_200d_input(prior_config):
+    _assert_builder_accepts(prior_config, drop_all_condition_columns=True)
+
+
+def _assert_builder_accepts(
+    prior_config,
+    *,
+    drop_condition_column: bool = False,
+    drop_all_condition_columns: bool = False,
+):
     import torch
 
     base = _base_flow_spec()
@@ -414,7 +463,12 @@ def _assert_builder_accepts(prior_config, *, drop_condition_column: bool):
         num_bins=4,
         embedding=dict(base["embedding"], output_dim=8, num_hiddens=16),
     )
-    condition_dim = CONDITION_DIM - 1 if drop_condition_column else CONDITION_DIM
+    if drop_all_condition_columns:
+        condition_dim = 0
+    elif drop_condition_column:
+        condition_dim = CONDITION_DIM - 1
+    else:
+        condition_dim = CONDITION_DIM
     spec = build_endpoint_network_spec(tiny, condition_dim=condition_dim)
     builder = build_endpoint_network_builder(spec)
 
@@ -423,6 +477,11 @@ def _assert_builder_accepts(prior_config, *, drop_condition_column: bool):
         features = dataset.condition_features.copy()
         features[:, 5] = np.nan
         dataset = _dataset(prior_config, condition_features=features)
+    elif drop_all_condition_columns:
+        dataset = _dataset(
+            prior_config,
+            condition_features=np.zeros((4, CONDITION_DIM), dtype=np.float64),
+        )
     inputs = build_endpoint_training_inputs(dataset, prior_config=prior_config)
     theta = torch.as_tensor(inputs["theta_train"], dtype=torch.float32)
     x = torch.as_tensor(inputs["x_train"], dtype=torch.float32)
