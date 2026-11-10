@@ -60,6 +60,10 @@
 
 Q–V 判据是开发诊断：interval RPT200 RMSE 31.16 mV、校正后 31.97 mV，均略高于 30 mV 开发阈值；容量相对误差均低于 10%。因此本次是“链路实际完成”，不是 Q–V 逐项通过或参数真值。
 
+## Q–V 误差诊断
+
+只读分解见 [qv_diagnostic.md](qv_diagnostic.md)：31.97 mV 不是容量/起点偏置主导（常数偏置仅占 MSE 3.1%），主导项是末端膝部/中压平台的局部形状错配（`x≥0.85` 占 MSE 78.97%）；端点校正把容量误差 52.6→47.6 mAh，但 RMSE 31.16→31.97 mV。结论保持 `passes_curve_criteria: false`，不据此调 11D/7D/prior/端点映射，也不事后放宽 30 mV。
+
 ## 可视化
 
 - [RPT200 校正 Q–V 诊断](interval/plots/rpt200_qv_diagnostic.png)
