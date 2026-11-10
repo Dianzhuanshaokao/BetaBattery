@@ -38,7 +38,7 @@ _ALLOWED_FUNCTION_STATUS = frozenset(
     {"measured_MJ1", "replayed_from_MJ1_history", "source_transfer_hypothesis", "profile_candidate"}
 )
 _ALLOWED_7D_ROLE = frozenset(
-    {"feasibility_seed", "explicit_prior_draw", "posterior_validation_draw"}
+    {"feasibility_seed", "explicit_prior_draw", "posterior_validation_draw", "interval_posterior_mean"}
 )
 
 _EXPECTED_11D_NAMES = (
@@ -54,6 +54,32 @@ _EXPECTED_11D_NAMES = (
     "theta_n_init",
     "theta_p_init",
 )
+_DRAW_TO_PARAMETER = {
+    "eps_s_n": ("Negative electrode active material volume fraction",),
+    "eps_s_p": ("Positive electrode active material volume fraction",),
+    "theta_n_init": ("Initial concentration in negative electrode [mol.m-3]",),
+    "theta_p_init": ("Initial concentration in positive electrode [mol.m-3]",),
+    "R_f": ("SEI resistivity [Ohm.m]",),
+    "D_s_n": ("Negative electrode diffusivity [m2.s-1]",),
+    "D_s_p": ("Positive electrode diffusivity [m2.s-1]",),
+    "k_n": ("Negative electrode exchange-current density [A.m-2]",),
+    "k_p": ("Positive electrode exchange-current density [A.m-2]",),
+    "D_e": ("Electrolyte diffusivity [m2.s-1]",),
+    "sigma_e": ("Electrolyte conductivity [S.m-1]",),
+}
+_ENDPOINT_PRIOR_TO_SHORT = {
+    "D_s_n [m2/s]": "D_s_n",
+    "D_s_p [m2/s]": "D_s_p",
+    "k_n [(A/m2)(mol/m3)^(-1.5)]": "k_n",
+    "k_p [(A/m2)(mol/m3)^(-1.5)]": "k_p",
+    "D_e": "D_e",
+    "sigma_e": "sigma_e",
+    "R_f [ohm*m^2]": "R_f",
+    "eps_s_n": "eps_s_n",
+    "eps_s_p": "eps_s_p",
+    "theta_n_init": "theta_n_init",
+    "theta_p_init": "theta_p_init",
+}
 _EXPECTED_11D_CONFIG_NAMES = (
     "D_s_n [m2/s]",
     "D_s_p [m2/s]",
@@ -683,19 +709,7 @@ def build_joule_mj1_7d_fixed_parameter_candidate(
         parameters[key] = value
         provenance[key] = ParameterValueProvenance(source, status, note, **extra)
 
-    draw_to_parameter = {
-        "eps_s_n": ("Negative electrode active material volume fraction",),
-        "eps_s_p": ("Positive electrode active material volume fraction",),
-        "theta_n_init": ("Initial concentration in negative electrode [mol.m-3]",),
-        "theta_p_init": ("Initial concentration in positive electrode [mol.m-3]",),
-        "R_f": ("SEI resistivity [Ohm.m]",),
-        "D_s_n": ("Negative electrode diffusivity [m2.s-1]",),
-        "D_s_p": ("Positive electrode diffusivity [m2.s-1]",),
-        "k_n": ("Negative electrode exchange-current density [A.m-2]",),
-        "k_p": ("Positive electrode exchange-current density [A.m-2]",),
-        "D_e": ("Electrolyte diffusivity [m2.s-1]",),
-        "sigma_e": ("Electrolyte conductivity [S.m-1]",),
-    }
+    draw_to_parameter = _DRAW_TO_PARAMETER
     for draw_name, targets in draw_to_parameter.items():
         for key in targets:
             put(
@@ -791,7 +805,9 @@ def build_joule_mj1_7d_fixed_parameter_candidate(
     for key in ("Dead lithium decay rate [s-1]", "Exchange-current density for plating [A.m-2]",
                 "Exchange-current density for stripping [A.m-2]", "Negative electrode cracking rate"):
         parameters[key] = None
-    parameters = apply_li2025_7d_parameters(parameters, vector)
+    parameters = apply_li2025_7d_parameters(
+        parameters, vector, source_audit_path=source_audit_path
+    )
     if any(value is None for value in parameters.values()):
         raise JouleMJ17DFixedParameterError("a required 7D function bridge was not populated")
     mapped_functions = {
@@ -875,6 +891,158 @@ def build_joule_mj1_7d_fixed_parameter_candidate(
         rpt100_conditioning_state=conditioning, reservoir_state=reservoir_state,
         warnings=tuple(warnings), pybamm_version=pybamm_version,
         dead_lithium_model_initial_condition_applied=False, model_ready=False,
+    )
+
+
+@dataclass(frozen=True)
+class EndpointFixedParameterCandidate:
+    """Endpoint-correction parameters: new 11D keys and fixed interval 7D.
+
+    This is not an RPT100 candidate: it has no RPT100 mechanistic state,
+    reservoir state, or draw index. The source ParameterValues remain the
+    owner of all fixed geometry, OCP, and transferred mechanistic values.
+    """
+
+    parameter_values: Any
+    parameter_provenance: Mapping[str, ParameterValueProvenance]
+    seven_d_log10_values: tuple[float, ...]
+    seven_d_values: Mapping[str, float]
+    seven_d_role: str
+    source_parameter_values: Any
+    sei_reference_thickness_m: float
+
+    def __post_init__(self) -> None:
+        vector = tuple(_finite_real(value, "seven_d_log10_values") for value in self.seven_d_log10_values)
+        if len(vector) != 7:
+            raise JouleMJ17DFixedParameterError(
+                "endpoint candidate must retain all seven log10 coordinates"
+            )
+        reference = _finite_real(self.sei_reference_thickness_m, "sei_reference_thickness_m")
+        if reference <= 0:
+            raise JouleMJ17DFixedParameterError("sei_reference_thickness_m must be positive")
+        object.__setattr__(self, "seven_d_log10_values", vector)
+        object.__setattr__(self, "sei_reference_thickness_m", reference)
+
+
+def build_endpoint_fixed_parameter_candidate(
+    *,
+    source_parameter_values: Any,
+    sampling_parameter_names: Sequence[str],
+    physical_parameters_by_name: Mapping[str, float],
+    seven_d_log10_values: Sequence[float],
+    seven_d_role: str,
+    sei_reference_thickness_m: float,
+) -> EndpointFixedParameterCandidate:
+    """Copy one endpoint source parameter set and replace explicit 11D/7D keys.
+
+    The source must already be a completed candidate's ParameterValues. This
+    function does not rebuild the mechanistic state, reservoir, geometry, or
+    OCP values, and it never refreshes the source ``L_SEI,ref``.
+    """
+    from configs.cell_specs.lg_mj1_spec import get_base_params_mj1
+    from degradation.li2025_7d_parameters import apply_li2025_7d_parameters
+
+    names = tuple(sampling_parameter_names)
+    if len(names) != 11 or names != _EXPECTED_11D_CONFIG_NAMES:
+        raise JouleMJ17DFixedParameterError(
+            "endpoint 11D candidate must retain all eleven registered names/order"
+        )
+    if not isinstance(physical_parameters_by_name, Mapping):
+        raise JouleMJ17DFixedParameterError("physical_parameters_by_name must be a mapping")
+    if set(physical_parameters_by_name) != set(names):
+        raise JouleMJ17DFixedParameterError(
+            "physical_parameters_by_name must use the same complete eleven names"
+        )
+    physical_values = [
+        _finite_real(physical_parameters_by_name[name], name) for name in names
+    ]
+    _validate_11d_physical_draw(physical_values)
+    short_values = {
+        _ENDPOINT_PRIOR_TO_SHORT[name]: value
+        for name, value in zip(names, physical_values, strict=True)
+    }
+
+    if not hasattr(source_parameter_values, "copy") or not hasattr(
+        source_parameter_values, "update"
+    ):
+        raise JouleMJ17DFixedParameterError(
+            "source_parameter_values must be a copyable PyBaMM ParameterValues"
+        )
+    updated = source_parameter_values.copy()
+    try:
+        source_lsei = _finite_real(
+            source_parameter_values["Initial SEI thickness [m]"],
+            "Initial SEI thickness [m]",
+        )
+    except (KeyError, TypeError) as exc:
+        raise JouleMJ17DFixedParameterError(
+            "source ParameterValues lacks Initial SEI thickness [m]"
+        ) from exc
+    requested_lsei = _finite_real(sei_reference_thickness_m, "sei_reference_thickness_m")
+    if not math.isclose(source_lsei, requested_lsei, rel_tol=0.0, abs_tol=1e-15):
+        raise JouleMJ17DFixedParameterError(
+            "endpoint L_SEI,ref differs from the source SEI thickness"
+        )
+
+    base_order = (
+        "D_s_n", "D_s_p", "k_n", "k_p", "D_e", "sigma_e", "R_f",
+        "eps_s_n", "eps_s_p", "theta_n_init", "theta_p_init",
+    )
+    derived = get_base_params_mj1([short_values[name] for name in base_order])
+    vector, physical_7d, specs = _load_seven_d_vector(seven_d_log10_values, seven_d_role)
+
+    missing: list[str] = []
+    for targets in _DRAW_TO_PARAMETER.values():
+        for key in targets:
+            if key not in source_parameter_values:
+                missing.append(key)
+    for spec in specs:
+        for key in spec.targets:
+            if key not in source_parameter_values:
+                missing.append(key)
+    if missing:
+        raise JouleMJ17DFixedParameterError(
+            f"source ParameterValues is missing endpoint target keys: {sorted(set(missing))}"
+        )
+
+    for targets in _DRAW_TO_PARAMETER.values():
+        for key in targets:
+            updated[key] = derived[key]
+    updated = apply_li2025_7d_parameters(updated, vector)
+    if not math.isclose(
+        float(updated["Initial SEI thickness [m]"]), source_lsei, rel_tol=0.0, abs_tol=1e-15
+    ):
+        raise JouleMJ17DFixedParameterError(
+            "applying the fixed 7D vector changed the source L_SEI,ref"
+        )
+
+    provenance: dict[str, ParameterValueProvenance] = {}
+    for short_name, targets in _DRAW_TO_PARAMETER.items():
+        for key in targets:
+            provenance[key] = ParameterValueProvenance(
+                "explicit endpoint 11D candidate",
+                "Joule_adapted_effective_parameter",
+                "Endpoint correction input; not a new parameter-truth identification.",
+                eleven_d_parameter=short_name,
+                physical_value=short_values[short_name],
+            )
+    for spec in specs:
+        for key in spec.targets:
+            provenance[key] = ParameterValueProvenance(
+                "explicit interval posterior mean",
+                "interval_posterior_mean",
+                "Fixed 7D coefficient inherited from the adjacent-RPT interval result.",
+                seven_d_parameter=spec.name,
+            )
+
+    return EndpointFixedParameterCandidate(
+        parameter_values=updated,
+        parameter_provenance=provenance,
+        seven_d_log10_values=tuple(float(value) for value in vector),
+        seven_d_values=dict(physical_7d),
+        seven_d_role=seven_d_role,
+        source_parameter_values=source_parameter_values,
+        sei_reference_thickness_m=source_lsei,
     )
 
 
