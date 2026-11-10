@@ -1,45 +1,24 @@
-# AlphaLIB（BetaBattery）工程规范
+# BetaBattery MSCC 引擎开发规范
 
-本文件只定义 BetaBattery 项目范围内的数据边界、科学参数、强类型合同、实现状态和本地开发/HPC 规则；跨项目协作流程遵循全局 `AGENTS.md`。根 `README.md` 面向项目概览、目录、环境/用法和文档入口；逐作业结果以 `results/11D/README.md` 为准，清理/迁移历史保存在 `Achieve.md`。当前主线为 **JOULE LG INR18650-MJ1、25°C 的相邻 RPT 区间 7D 参数辨识**。11D SBI 为初态与特征来源；Stage B–F 保留为后续范围。
+本文件定义 MSCC 开发分支的科学合同、接口边界和工程要求。项目概览与技术路线见 [README.md](README.md)；当前任务见 [Workthrough.md](Workthrough.md)；成果与验证见 [Achieve.md](Achieve.md)。作业、训练和逐曲线结果由对应 results 索引维护，不写入本文件。
 
-## 1. 主线与数据边界
+## 1. 项目范围与基本要求
 
-- 项目主线为 JOULE 提供的 LG INR18650-MJ1、25 °C 数据，入口 `data/LG_MJ1/`；当前研究任务为每个 cell、每个相邻 RPT 区间的 7D 参数辨识；完整 CC-CV Q–V 的 11D SBI 只提供起点有效初态和端点特征。根 README 维护实施状态摘要，逐作业证据见 `results/11D/README.md`。
-- Joule 数据已参与开发，称为 `Joule-adapted`，不得再称同一数据集的外部盲验证。真实电芯按整电芯划分；闭环曲线没有 11D 参数真值，曲线拟合不能作为参数真值、模型适用性或可辨识性验收。
-- `data/VITO_MJ1/` 是后线证据库：保留数据、来源身份和结果，不移入 Joule、不覆盖，也不把两来源同编号电芯视为同一实体。其旧生产者/消费者代码已退役，退役清单和恢复点见 [Achieve 历史记录](Achieve.md#2026-10-13-joule-实现退役记录)。
-- VITO 45 °C、Oxford/Kokam、LG M50T、XJTU、Pouches 等不是当前默认输入或参数源；旧代码默认值属于迁移差距，不反向定义主线。
-- 7D prior 的坐标转换和 PyBaMM 参数适配已有实验性组件实现及测试；完整 MJ1 ageing 参数集、Joule 五通道观测、训练后的共享 interval posterior、全寿命数据工厂与 Stage B–F 验证仍未验收。Stage B–F 相关骨架不代表已实现。cell2/RPT400→500 pilot已完成为开发证据；用户随后正式授权每个320个ready区间各8个候选（2560固定尝试、失败不补抽）及模型训练/P2D验证，4个excluded key继续留在324范围。
-
-### 当前开发路线与限制（2026-11-08）
-
-1. 对每个 cell、每个相邻 RPT 区间，使用该 cell 起点 RPT 的 11D SBI 等效状态和区间 M/D/H 协议。11D 无参数真值，只作为初态；每个区间独立初始化，不以 cell 1 的演化态代替其他 cell/RPT。
-2. 每个 7D 候选从起点 RPT 跑 100 圈到终点 RPT。RPT 与 trajectory 的 cell、协议历史、起终点和 Fresh 参考必须可参数化；未知机理隐态/储液池使用显式假设，不能称为由 11D 完整恢复。
-3. 用户已授权训练通用条件模型：输入端点 Q–V、容量、11D 特征与协议参数，输出该区间 7D 向量。当前433D模型接口为experimental，尚无正式interval权重或posterior；协议当前为 M/D/H，后续替换为多阶段恒流充电；尚未开发的模型/特征不得标为已实现。
-4. 验证从同一 cell 起点 11D 初态按同一区间协议跑 100 圈，比较终点完整 CC-CV Q–V 与容量误差。必须全部 cell/区间完成并逐项通过才算总任务完成；失败/缺测单列，不能仅以已完成子集或平均误差替代。曲线通过不等于 7D 参数真值。
-5. **禁止强绑定、SHA、门禁以及过度防御性的开发和验证行为。** 不新增源码/工件哈希、历史作业身份绑定、审批字段、预算放行门、复杂预检或替身验收层；使用普通参数、明确路径、必要测试和实际运行证据。保留求解失败、非有限值、物理有效性和协议是否实际完成的必要判断。历史记录中的 SHA/审批/门控描述只解释历史，不约束当前开发。
-
-### 最新正式执行授权与恢复约定
-
-2026-11-08用户已批准正式P2D仿真和模型训练，首批320个可用区间各8候选，共2560固定尝试、失败不补抽。原324范围/4排除项保留，容量10%与Q–V30mV不变。该新授权取代历史“本轮不运行新P2D/训练”的限制，不新增批准字段或预算门。执行模型仍为用户确认的GPT-6-Luna/max；此前usage-limit暂停现已恢复，继续续接各owner工作树与已确认范围，不切换模型。A已生成candidate_plan与array分块；代表M/D/H task提交由B负责，训练由B wrapper负责，训练artifact与完整campaign结果尚未完成。主会话只中转决策，不把plan或接口检查当作正式训练/P2D完成。
-
-### 当前执行安排与开发判据
-
-用户已指定：按“SBI初态误差”作为本轮开发依据继续7D主线；这是用户确认的工作前提，既有40957只直接展示起点/终点重放偏差，未新增误差分解实验。容量相对误差开发阈值已由用户选择从1%放宽至10%，Q–V仍为30mV；保留原始误差、起点偏差和区间容量变化量，历史1%产物不改写。开发标准通过不等于参数真值。用户已批准正式P2D仿真与模型训练，首批320个ready区间各8个固定尝试（共2560，失败不补抽）；4个excluded区间留在expected324中并以missing/incomplete汇总，不予替补。实际训练和P2D阵列尚未完成，按候选→SBI endpoint features→collect→train→观测query→实际posterior draw_index0→独立P2D→全324汇总的依赖链续接。draw选择使用真实样本，不用posterior mean或拟合残差选优；后验验证candidate root与训练candidate root分离。
-
-主会话仅负责信息中转、接口协调和决策；实现及测试交给GPT-6-Luna / max（用户明确确认的执行型号与档位）。隔离工作树及职责见[本地worktree索引](.claude/worktrees/README.md)，该入口为本机执行工作区，不随clone交付；必要结果仍在本文件、README和双文档登记。分工为区间数据/候选工厂、通用条件模型、闭环验证。既有7d-closed-loop旧工作树保留，不覆盖。执行者不撤销其他人的工作，只修改所属文件；接口变化由主会话中转。正式P2D/训练已获明确授权，不重复询问授权；候选规模、失败策略和依赖顺序固定如上，尚无正式任务提交/训练结果。
-
-本轮入口为 `scripts/joule_mj1_7d_interval_pilot.py`，配置为 `configs/joule_mj1_7d_simulation.json` 的 `interval_pilot`；结果见 [区间 pilot 索引](results/7D/interval_pilot/README.md)。
-
-数据/campaign/pilot代码与入口已整合；A的正式plan登记81×4=324个预期相邻区间、320项`ready`、4项`excluded`，并生成2560任务表。`ready`只表示端点输入可用，不表示100圈候选数值完成；候选状态在候选记录中，只有调用方显式提供`forward_dir`才交给验证器核查JSON/NPZ与命名事件。4个excluded key（cell 67/74/75/78的RPT100→200）因RPT100 `capacity_reset`/`nonzero_capacity_start`、没有可用11D起点而保留未完成原因，仍属于324项预期范围。模型loader现使用`interval_index.json`作为特征轴/数据行权威manifest。主根前期236项及本轮validation/query定向14项检查通过；实际candidate outputs/collect/training artifact/P2D结果尚未完成，不能按plan或可用子集宣称全范围完成。
+- 以 JOULE LG INR18650-MJ1、25 °C 为数据基础，结合 11D 等效初态与 7D 退化参数构建 MSCC（多阶段恒流充电）仿真及强化学习环境。11D 初态、7D 动力学和控制协议的职责须分开定义。
+- 接受均质模型与真实电芯之间存在差距；真实 Q–V 的逐项拟合不作为 MSCC 开发前置条件。仍须记录模型假设、求解失败和适用范围，不把差距笼统当作具体数值故障的根因。
+- Joule 数据已参与开发，统一称为 `Joule-adapted`；真实电芯按整电芯划分，不追溯称外部盲验证。曲线拟合不能证明 11D/7D 参数真值、模型适用性或可辨识性。
+- `data/LG_MJ1/` 为主数据入口；`data/VITO_MJ1/` 保持独立来源身份，不能合并同编号电芯或迁入 Joule。VITO 45 °C、Oxford/Kokam、LG M50T、XJTU、Pouches 不作为默认参数源。
+- 区间辨识须使用本 cell、本 RPT 的 11D 起点及相应协议；不得跨电芯借用演化态。MSCC 使用的未知机理隐态、储液池和准备状态须显式标注假设，不声称由 11D 完整恢复。
+- **禁止强绑定、SHA、门禁及过度防御性开发。** 不新增源码/工件哈希、历史作业身份绑定、审批字段、预算放行门或复杂替身验收层；使用普通参数、明确路径、必要测试和实际运行证据。保留求解失败、非有限值、物理有效性及协议完成判断。
 
 ## 2. 数据证据与输入合同
 
 1. 官方主数据为 Mendeley `10.17632/p5vbbytz3x.1`；discharge 分卷来自 Zenodo `10.5281/zenodo.17844207` / 官方代码 v1.0.4。记录公开来源、源成员路径与 cell/RPT 身份；原始文件只读，不引入 SHA 绑定。
-2. 当前 discharge 包有 405 条 Q–V：81 颗 × 名义 100/200/300/400/500 圈。没有 fresh/F 完整 Q–V；fresh 容量/松弛资料不能冒充 BOL 放电曲线。
+2. Joule discharge 数据范围为 405 条 Q–V：81 颗 × 名义 100/200/300/400/500 圈。没有 fresh/F 完整 Q–V；fresh 容量/松弛资料不能冒充 BOL 放电曲线。
 3. Q–V CSV 没有实测 I、时间、Step、温度字段。retention 是逐圈总容量，松弛表是局部时间/电压，不是完整 ageing 电流历史。不由容量/0.35 A、行号或名义协议生成“实测时间”，不拼成精确寿命轨迹。
-4. 当前采用完整 CC-CV 的 `(100,2)`、`float32` 观测：源 Q 从 0 到末端均匀取 100 点，在线性 Q 轴插值 V，通道为 `[Q_Ah/3.5,(V_V-2.5)/1.7]`；网络显式展平 200D。不按自身容量归一化、不裁剪电压、不给实测加噪声。
-5. 四条缺起点/容量复位曲线只保留源记录与未编码原因，不修剪拼接；当前区间 catalog 将对应 cell 67/74/75/78 的100→200区间列为 `excluded`，原因是 RPT100 `capacity_reset`/`nonzero_capacity_start` 且无可用11D起点；这些key仍留在预期全范围中。三条 retention 差异保留备注，使用该曲线自身 Q–V，不借表值补齐。缺失 LLI/LAM 不填零、不插值、不前向保持、不跨 RPT/电芯借用。
-6. `data/LG_MJ1/cleaned/` 现有历史清洗器包含规则赋电流、合成累计时钟和估算 throughput，并截掉部分第二组松弛尾段；不作为标准 SBI/真实长期时钟入口，不自动重写该目录。Joule 清洗 schema 的重建需独立确认。
+4. 完整 CC-CV 编码须采用 `(100,2)`、`float32` 观测：源 Q 从 0 到末端均匀取 100 点，在线性 Q 轴插值 V，通道为 `[Q_Ah/3.5,(V_V-2.5)/1.7]`；网络显式展平 200D。不按自身容量归一化、不裁剪电压、不给实测加噪声。
+5. 缺起点/容量复位曲线须保留源记录与未编码原因，不修剪拼接。cell 67/74/75/78 的100→200区间因 RPT100 `capacity_reset`/`nonzero_capacity_start` 且无可用11D起点，须标为 `excluded` 并保留在预期全范围中。retention 差异须保留备注，使用曲线自身 Q–V，不借表值补齐。缺失 LLI/LAM 不填零、不插值、不前向保持、不跨 RPT/电芯借用。
+6. `data/LG_MJ1/cleaned/` 不作为标准 SBI 或真实长期时钟入口；规则赋电流、合成时钟、估算 throughput 或裁尾产物不能冒充实测。不得自动重写该目录，重建清洗 schema 须独立确认。
 7. 数据电流符号为充电正、放电负；PyBaMM 边界显式转换。Joule 的 2C、10 s 脉冲与 VITO 的首个有效 1C、30 s 脉冲不是同一 R 定义；Joule adapter 必须保留 SOC、准备倍率、静置、端点和 source ID 后再比较。
 
 ## 3. 11D SBI 与固定物理模型
@@ -56,7 +35,7 @@
 
 ### 3.2 顺序、坐标与范围
 
-以下是已确认的训练目标 prior；旧 `configs/sbi_0p1c.json` 保留为作者独立 box 基线，不就地改为新 prior；历史证据见结果索引。
+训练目标使用物理 prior；`configs/internal/sbi_0p1c.json` 仅作为作者独立 box 基线，不就地覆盖。
 
 | 顺序 | 坐标 | 采样坐标 | 作者基线范围 | 已确认物理 prior 范围 |
 | --- | --- | --- | --- | --- |
@@ -94,13 +73,13 @@
 
 #### 真实电芯评价与证据边界
 
-- `configs/sbi_0p1c_real_split.json` 冻结整电芯 57/12/12 开发/验证/测试划分；同一电芯的所有 RPT 始终同组。真实曲线不是有 11D 参数真值的训练对，也不能追溯称作盲测。
+- `configs/internal/sbi_0p1c_real_split.json` 冻结整电芯 57/12/12 开发/验证/测试划分；同一电芯的所有 RPT 始终同组。真实曲线不是有 11D 参数真值的训练对，也不能追溯称作盲测。
 - posterior 评估、单曲线反演与全量闭环是描述性证据。无参数真值时不得据曲线重合度声称参数正确、模型适用性或 11D 可辨识性；这类报告必须保持 `parameter_truth_available: false`、`verdict_emitted: false`。
 - Q–V 原始记录缺少实测时间、电流及可靠阶段字段；RPT 准备/静置和 Q=0 首行事件未完全确认。不得从容量、名义倍率、行号拼接精确寿命波形，不将 Q=0 解释为 OCV，也不将没有误差模型写成“实测无噪声”。来源和实际结果见 [SBI_0.1C 结果索引](results/11D/README.md)。
 
 ### 3.4 循环工况与 RPT 对齐 Joule MJ1 原文
 
-仿真中的老化循环和 RPT 必须使用 Kim et al., Joule 10, 102343 (2026) 的原文协议，DOI `10.1016/j.joule.2026.102343`，数据集 Mendeley DOI `10.17632/p5vbbytz3x.1`。已发表测试在恒温箱中保持 25 °C（Methods，印刷第 11 页 / PDF 第 12 页）。额定容量 3.5 Ah。本条不把名义协议对齐写成 `scientific_acceptance: true`，也不新增数值预算。
+用于 Joule 数据对照的老化循环和 RPT 必须使用 Kim et al., Joule 10, 102343 (2026) 的原文协议，DOI `10.1016/j.joule.2026.102343`，数据集 Mendeley DOI `10.17632/p5vbbytz3x.1`。已发表测试在恒温箱中保持 25 °C（Methods，印刷第 11 页 / PDF 第 12 页）。额定容量 3.5 Ah。本条不把名义协议对齐写成 `scientific_acceptance: true`；MSCC 控制协议另遵循 §5。
 
 循环充电是两段 CC–CV。Methods 先设计九种首段：恒流 0.5C、1C 或 2C，截止电压 3.8 V、3.9 V 或 4.0 V，再恒压到 0.1C。81 颗电芯数据集只保留三个代表（Table S19，PDF 第 57 页；Table S1，PDF 第 44–46 页）：M 为 0.5C→3.8 V，D 为 2C→3.9 V，H 为 2C→4.0 V。1C 首段只属于这九种筛选设计，不是这 81 条序列的工况代码。第二段为 0.5C 恒流到 4.2 V，恒压到 0.05C。放电为 1C CC–CV 到 2.5 V，截止电流 0.1C。cell 1 的五段为 DMMMM。RPT 每 100 圈一次。
 
@@ -110,13 +89,9 @@ RPT 在 40%–80% SOC、步长 2.5%（17 点）取点，截止电压用新鲜电
 
 ## 4. 7D 退化机理与信息先验
 
-保持 `configs/mj1_li2025_7d_informative_prior.json` 的 7D prior 不变，不因换数据集而改维度/数值。机理为 SEI、干涸/电解液损失、析锂-剥离-死锂、正负极 LAM、颗粒开裂/裂纹面 SEI；依据 Li et al. (2025)，DOI `10.1038/s41467-025-57968-3`、Zenodo `14995785`。
+`configs/mj1_li2025_7d_informative_prior.json` 是 7D prior 的权威来源，不因数据集或控制协议变化而改维度、顺序或数值。机理覆盖 SEI、干涸/电解液损失、析锂/剥离/死锂、正负极 LAM、颗粒开裂及裂纹面 SEI；依据 Li et al. (2025)，DOI `10.1038/s41467-025-57968-3`、Zenodo `14995785`。
 
-`src/calibration/joule_mj1_7d_prior.py`为同一注册prior的实验性Torch接口，密度针对log10坐标，调用者显式提供Generator；不重新登记数值/相关性。CPU接口验证范围与精度边界见[校准模块规范](src/calibration/AGENTS.md)。
-
-本节同时约束 `src/degradation/` 的参数律实现（LAM 比例项、负极 kcr 温度函数、25 °C 活化能冻结等）。`src/degradation/li2025_7d_parameters.py` 已提供 prior 抽样/坐标转换、严格 PyBaMM 键映射和机理选项；对应组件测试不等同于完整 MJ1 ageing DFN、Joule 标定或 posterior 验收。当前 `get_base_params_mj1()` 仍是 11D BOL 参数底座，缺少老化模型所需键及若干固定力学/析锂参数；不得从 M50/O’Kane、VITO 或旧工厂默认值自动补齐。相关工厂/EOL 模块仍无活跃回归测试或 Joule 运行证据；7D 老化参数与 11D RPT 有效参数不是同一个后验。退役与恢复沿革见 [Achieve 历史记录](Achieve.md#2026-10-13-joule-实现退役记录)。
-
-所有正参数在 log10 坐标采用有限支撑三角分布，Table-3 五耦合 best-fit 为众数（不是均值），`Full_Exp2_NC_SA` LHS 扫描边界为端点：
+所有正参数在 log10 坐标采用有限支撑三角分布，Table-3 五耦合 best-fit 为众数而非均值，`Full_Exp2_NC_SA` LHS 边界为端点：
 
 | 顺序 | 参数 | log10 下界 | log10 众数 | log10 上界 |
 | --- | --- | ---: | ---: | ---: |
@@ -128,33 +103,46 @@ RPT 在 40%–80% SOC、步长 2.5%（17 点）取点，截止电压用新鲜电
 | 6 | negative LAM proportional term [s⁻¹] | -18 | -8.546775 | -8 |
 | 7 | negative cracking kcr（源参数律） | -25 | -24.276558 | -20 |
 
-- LAM 直接使用 PyBaMM `Positive/Negative electrode LAM constant proportional term [s-1]`，不使用旧 `[m.m-1]` 代理；negative kcr 注入显式温度函数，不保留硬编码裂纹常数，不随意重标单位。
-- 25°C 冻结 SEI 与负极扩散活化能。源/单位审计为 `results/7D/degradation_priors/li2025_7d_source_audit.json`。
-- Joule 的跨电芯共享/分层 7D 结构尚待确认，不能直接将旧“十颗 VITO 共享一组”扩展为 81 颗结论。11D RPT 有效参数与 7D ageing 参数不是同一个 posterior；DVA 不覆盖 SBI eps_s/theta。
-- 目标观测顺序保持 `[SOH,R,LLI,LAM_NE,LAM_PE]`，每通道独立 mask，仅在存在且来源合格时参与 loss。`data/LG_MJ1/observations/cell_1_ageing_observations.json`已冻结cell 1的逐圈容量、RPT容量与RPT100–400实际SOC对齐的源定义脉冲电阻部分通道；LLI/LAM为缺测mask，RPT500电阻排除，脉冲选中电压样点不是已核实的10秒末端。该快照不定义模型同口径R、误差尺度或7D likelihood。既有 VITO Student-t（ν=4、reference 对齐、逐通道尺度/等权）属于后线实现，不直接迁移为Joule科学合同。
-- 名义 M/D/H 协议可支撑明确标注假设的前向研究，不是公开的连续 ageing waveform。RPT 准备状态、静置、日历时间及其退化未复原前，不称为真实长期精确重放/已识别 7D。最终候选须回到真实 P2D 验证。
-- 名义RPT电压代理方法合同为`configs/internal/joule_mj1_rpt_protocol.json`：用已核验的Fresh两倍率各17个首行电压作CC截止代理，实际SOC保留为响应；通常两mode144步，区间起点RPT从有效0.1C放电起点执行剩余74步，未执行前缀显式标注。0.1C容量观测与整场完成后M续接分开，旧单mode放电或单批检查点不得放行下一M。source_matched及停止/取样事件资格保持false；该方法仅覆盖代码开发，不新增数值预算或训练。
+- prior 抽样与坐标转换共用登记值；Torch 密度针对 log10 坐标，调用者显式提供 Generator，不另加物理坐标 Jacobian 或未经确认的相关结构。
+- LAM 使用 PyBaMM `Positive/Negative electrode LAM constant proportional term [s-1]`，不用旧 `[m.m-1]` 代理。负极 kcr 注入显式温度函数，不硬编码裂纹常数或擅自重标单位；25 °C 冻结 SEI 与负极扩散活化能。
+- MJ1 ageing 所需的固定力学、析锂参数及初态假设须注明来源，不从 M50/O’Kane、VITO 或旧工厂默认值自动补齐。11D RPT 有效参数与 7D ageing 参数不是同一 posterior，DVA 不覆盖 SBI eps_s/theta。
+- 跨电芯共享/分层结构须依据目标任务单独定义，不将 VITO 十颗共享结构直接外推至 Joule。
+- 观测顺序为 `[SOH,R,LLI,LAM_NE,LAM_PE]`，每通道独立 mask；缺测 LLI/LAM 不置零、不插值、不前向保持、不跨 RPT/电芯借值。脉冲电阻须保留 SOC、准备倍率、静置、端点及来源，取样时刻未经核实不得称为10秒末端值。VITO Student-t 误差模型不直接迁作 Joule likelihood。
+- 名义 M/D/H 仅支撑标明假设的前向研究，不作为公开连续 ageing waveform；未知 RPT 准备、静置、日历时间及退化不假定已知或为零。后验候选须通过实际 P2D 验证，代理拟合不替代前向证据。
+- 区间条件模型的特征轴和数据行映射以 `interval_index.json` 为准。后验验证选实际样本 `draw_index=0`，不用 posterior mean 或真实曲线残差选优；验证候选根与训练候选根分离，不能 collect 回训练集。
+- 相邻区间评价须保留81×4=324项预期范围，excluded 与失败不移出分母；终点完整 CC–CV Q–V RMSE≤30 mV、容量相对误差≤10%为开发判据，起点偏差与区间容量变化误差另列。只有全部预期区间完成且逐项通过，才可称该批全范围通过；这不构成参数真值，也不作为 MSCC 开发前置条件。
+- 名义 RPT 电压代理遵循 `configs/internal/joule_mj1_rpt_protocol.json`：Fresh 两倍率各17个首行电压作 CC 截止代理，实际 SOC 作为响应；通常两 mode 共144步，区间起点从有效0.1C放电初态执行剩余74步，未执行前缀显式标注。0.1C容量观测与完整 RPT 完成分开；必须完成整场 RPT 才可续接 M，source_matched 与停止/取样事件资格不擅自升级。
+- PyBaMM 26.4.3 的空间平均修正在项目内 `src/degradation/joule_mj1_spatial_average.py::corrected_spatial_averages` 实现，不编辑安装环境。区间仿真沿用既定 IDAKLU、分量容差和物质体积孔隙率；不得借接口重构改变 solver 或物理模型。
 
-安装版 PyBaMM 26.4.3 的空间平均问题使用项目内 `src/degradation/joule_mj1_spatial_average.py::corrected_spatial_averages` 修正；不编辑安装环境。当前区间入口复用现有 7D 固定参数、物质体积孔隙率、IDAKLU 与分量容差，不新增 solver 或物理模型选择。历史诊断与运行证据保留在 [7D 来源索引](results/7D/degradation_priors/README.md) 和 `Achieve.md`，不再作为新开发的流程门。
+## 5. MSCC 与强化学习目标合同
 
-## 5. 后续 Stage B–F 目标合同（尚非 JOULE 完成结果）
+### 5.1 基础引擎与环境要求
 
-以下为跨模块目标合同；实现或启动训练前须完成科学选择确认、测试和证据登记：
+- 引擎必须执行真实 MJ1 11D + 7D P2D，不调用旧工厂的0.74 Ah、等长分段、经验退化、伪初始化或无权重代理作为替代。
+- SOC 以额定3.5 Ah计量：实际0.1C CC–CV放电至2.5 V/0.175 A的终态定义为计量零点，累计净充入电量除以3.5 Ah。倍率电流也按3.5 Ah换算；不得用实测或模拟容量重新归一化SOC，不将11D放电初态直接标为100% SOC。
+- 准备过程由11D有效初态与显式7D隐态执行完整0.1C放电，再以0.5C充到10%。每轮MSCC后以1C放电回10%，不额外静置。所有准备/放电过程的时间、状态与退化单独记账，不修改或重建均匀化学计量比。
+- 四段动作与CC/CV边界沿用下述合同；80%前触及4.2 V须报告协议不可行，达到时长上限或求解错误不记作完成。两种动作可以从同一准备态独立分叉；各分支连续保持原生P2D状态，禁止分叉回写。
+- 使用25°C等温模型及既定7D物理和solver设置。温度结果只能解释为等温条件，不宣称热安全验证。
+- 最小Gymnasium环境须提供reset/step、真实可提取的观测、状态续接、终止/截断、完整轨迹与失败信息。reward明确为0，并标明奖励未启用；输出原始充电时间、退化及违规信息，不引入尚无有效权重的belief、SafetyShield、SAC、代理或RUL。
+- 缺失的电阻/特权量不得填0冒充物理观测；观测含义、单位、可用性与计量基准须在接口中明确。不能把10D belief或未来21D代理合同冒充首版环境已经恢复的状态。
+- CLI、配置和Slurm负责显式选择11D来源、7D向量、动作及输出位置；重复运行拒绝覆盖。实际验证保留成功、不可行、求解失败及未尝试阶段，不自动重试或更换候选。
 
-**本节是目标合同，仓库内的骨架代码尚未验收。** `src/{control,lifecycle,rl,rul_prediction,transition_model,twin}/` 与 `src/degradation/` 的工厂/EOL 模块目前没有相应回归测试或 Joule 运行证据，`src/evaluation/`、对应 scripts/slurm 入口也未实现。重启任一 Stage 须先确认本节合同，按 §7 的 RED→GREEN 重建测试和入口；不得因模块文件存在就视为实现完成，也不得把旧 VITO 设计或数值当作 Joule 结论。
+### 5.2 后续学习与控制合同
+
+本节规定引擎、环境及后续 Stage B–F 的目标接口和评价要求。MSCC 控制协议与 Joule 数据采集协议必须区分；代码、数据和验证须按以下合同对齐，不凭骨架或历史运行宣称实现完成。热阈值、时间尺度、数据规模等未冻结科学选择须在对应开发任务中明确。
 
 - P2D 状态为 9D：`[SOH,R,T,throughput,LLI,LAM_NE,LAM_PE,SOH_trend,R_trend]`；Actor 信念为 10D，即九维均值加 `uncertainty_score`；另行保存 9D `belief_std`。信念分数为各维标准差除以当前主线训练集的 q95−q05 后取 RMS，不能直接平均不同单位。
 - 动作 4D=`[C1,C2,C3,C4]`，SOC 10→20→40→60→80%，ΔSOC=`[.10,.20,.20,.20]`，Cmin=`[.5,.5,.5,.5]`，Cmax=`[2,2,1.5,1]`。80% 后 I≤C4 到 4.2 V 再 CV，90% SOC 或 0.175 A 先到即停；80% 前到 4.2 V 不可行。此控制协议不是 Joule 数据采集协议。
 - 特权观测为 6D：`[negative_electrode_potential_v,delta_l_sei,cs_surf_ne,cs_surf_pe,delta_phi_e,delta_temp_core_surf]`。端电压须≤4.2 V，负极电位须≥0 V（相对于 Li/Li+）；旧 `eta_plating` 只可出现在显式迁移层。
 - 代理输出为 21D，即 ΔP2D 状态 9D、诊断量 3D、风险量 3D 和特权观测 6D；不把不确定度设为第 22 个目标。LLI/LAM 增量须非负；没有有效权重时不得退回经验公式。
-- 完整 P2D 主干/反事实按父轨迹 70/15/15 切分，分叉不回写、不泄漏；验证 1/10/100/250 步 rollout。旧 VITO 的六层、6000 主干/120000 分叉是后线设计，不自动套用 Joule；新规模、M/D/H 分层及激励方案待确认。
+- 完整 P2D 主干/反事实按父轨迹 70/15/15 切分，分叉不回写、不泄漏；验证 1/10/100/250 步 rollout。旧 VITO 的六层、6000 主干/120000 分叉是后线设计，不自动套用 Joule；规模、M/D/H 分层及激励方案须单独确认。
 - 真实 RPT/真实 P2D 锚点才能更新 belief，代理不能自造观测。未来完整执行的 RPT 时间/退化单独记账；未知源 RPT 退化不假定已知或为零。
 - SafetyShield 保持热/电压/负极电位 99% 联合机会约束；时间单侧 t_10→90≤τ_max。Joule/P2D 1C 基线、热阈值及尺度须确认后冻结，不借用 VITO 数值。最小动作仍不安全时先 0 A 暂停/再估计，仍无解则 no_safe_fast_charge；目标干预率<5%、无常态无解、P2D false-safe=0。
 - SAC 保留三套权重：balanced（.5,.5）、life-first（.7,.3）、time-first（.3,.7）。奖励为相对寿命损失和充电时间的负加权和，安全代价单独计算。`s_life`/`s_time` 只从当前主线 P2D 1C 训练集计算；每个 batch 含 50% P2D 离线样本和 50% 代理模型在线样本，并明确记录样本来源。
 - RUL 通过重复执行候选动作并进行粒子模拟，估计达到 80% SOH 的剩余寿命，并抽样使用 P2D 验证；禁止采用线性 `(SOH-80)/ΔSOH` 外推。Actor 输入为 14D、teacher 输入为 20D。只有人工截断时使用尾部价值 `V_tail`，不把它混入即时奖励。`H=N_ref`、`γ=clip(1-1/N_ref,.995,.9995)`；`N_ref` 必须有合格 EOL 证据，不能把 Joule 的 500 圈终点当作 EOL；`r_EOL` 为可行单圈代价的负 q99。令 `h=H-t`、`n=min(RUL,h)`，则 `V_tail=E[r_alive_bar(1-γ^n)/(1-γ)+1_(n<h)γ^n r_EOL(1-γ^(h-n))/(1-γ)]`；正常达到 H 时该值为 0。
 - Stage F 比较六种策略：0.5C CC-CV、1C CC-CV、无约束 SAC，以及 balanced/life-first/time-first 三种安全 SAC。统一终止边界，报告寿命、时间、Pareto、安全性、shield 介入、false-safe、保真度和策略排序；保留三种安全策略，默认依据 P2D Pareto 前沿膝点选择。
 
-## 6. 文件命名、功能状态与及时清理
+## 6. 文件组织与文档维护
 
 ### 6.1 最小且一致的文件结构
 
@@ -166,7 +154,7 @@ RPT 在 40%–80% SOC、步长 2.5%（17 点）取点，截止电压用新鲜电
 
 ### 6.2 功能状态与防止过度编辑
 
-- README 维护 `implemented / experimental / defined_not_implemented / planned / legacy` 状态及代码/证据入口。未开发功能不能因有空目录、类名、伪实现或旧数据测试就标为完成。
+- 功能状态和验证范围写入 `Achieve.md` 或结果索引；`AGENTS.md` 只放项目要求，根 `README.md` 只放概览、路线、目录与用法。未开发功能不能因目录、类名或骨架存在就标为完成。
 - 同一功能只有一份权威合同与入口；局部 AGENTS 只定义模块边界，不复制长运行历史。废弃入口明确 legacy，不继续和新入口双向维护。
 - 不为未来可能需求扩建泛化框架、配置开关或重复文档；先交付当前最小可验证功能。改动必须关联当前任务/失败证据；范围外的问题先登记，不能顺手覆盖用户工作。
 - 状态变化、接口/物理合同变化同步根双文档与受影响局部规范；已确定但代码未实现的差距必须可见。
@@ -176,20 +164,23 @@ RPT 在 40%–80% SOC、步长 2.5%（17 点）取点，截止电压用新鲜电
 - 每轮检查本轮新增/修改的 scripts、tests、results、scratch：列清路径、用途、状态、依赖、体量与保留/归档/删除决定；不要等到目录不可导航才清理。
 - tests 只保留活跃行为或明确 legacy 回归；重复/撤回的临时测试在确认依赖后收束。一次性审查代码不积累成长期 CLI。
 - results 保留每个有效检查点的一份索引、可审阅报告和必要数值证据；失败运行保留可诊断原因，不重复复制 raw/相同数组。历史快照标明时间/状态，不冒充 latest 结论。
-- scratch 不是稳定运行依赖；已结束任务的临时文件应在无依赖且可恢复的前提下及时清理。作者源码 SHA 仅作登记 provenance，不再要求运行时读取；解包输入须显式 `--extracted-root`，不读取历史 verification 中的本机路径。本机历史解包缓存仍承载真实源输入，未批准删除或新建永久解包布局。
+- scratch 不是稳定运行依赖；已结束任务的临时文件应在无依赖且可恢复的前提下及时清理。作者源码 SHA 仅作登记 provenance，不得作为运行时强绑定要求；解包输入须显式 `--extracted-root`，不读取历史 verification 中的本机路径。删除或重布置解包缓存前须确认源输入依赖，不按文件名推定可删除。
 - 清理须先完成只读清单与依赖核查，再按已确认范围小批归档或删除并登记原路径。禁止对工作区根、raw、全部 results/scratch 或未知用户文件做递归清除。
 - 清理后验证引用、适用测试与 Git diff；说明删/移了什么及恢复方式。清理授权限于明确范围。
 
-### 6.4 已退役实现的状态
+### 6.4 兼容与退役要求
 
-Joule/VITO 旧流程的生产者、消费者和回归测试已退役。按用户决定，Stage B–F 骨架模块作为后续开发入口予以恢复；其状态仍为 `defined_not_implemented`，没有对应回归测试或 Joule 验证。不能因为模块或历史结果文件仍存在，就认定功能已实现。完整退役清单、恢复参考和历史数量见 [Achieve 退役记录](Achieve.md#2026-10-13-joule-实现退役记录)。
+- 退役代码不作为默认输入或活跃入口；恢复前按适用合同重新验证，不将旧数据集的结果迁为 Joule 结论。
+- 退役与恢复的逐文件历史通过 Git 查询；运行证据由 results 索引维护，根文档不重复保存清单和时间线。
+- `Workthrough.md` 只保留当前任务的目标、步骤和未决事项；`Achieve.md` 只保留仍有用途的成果入口、验证范围与限制。及时移除过时流水，不为精简文档新建平行历史副本。
 
 ### 6.5 结果保留与清理
 
-`results/` 按领域分为 `11D/`、`7D/` 和 `legacy/`；训练/仿真运行各占一个子目录，配对信息写在该目录 README。训练后的模型文件统一放在项目根 `model/11D/`、`model/7D/`，`results/` 不复制权重。`results/` 运行产物默认由 Git 忽略，小型索引和报告可显式纳入版本管理；Joule Q–V 编码输入在 `data/LG_MJ1/observations/`。已清除的 Stage B–F/Pouches 旧结果见 [Achieve 结果清理记录](Achieve.md#2026-10-14-结果清理)。不得删除保留的模拟轨迹或历史证据。
+`results/` 按领域分为 `11D/`、`7D/` 和 `legacy/`；训练/仿真运行各占一个子目录，配对信息写在该目录 README。训练后的模型文件统一放在项目根 `model/11D/`、`model/7D/`，`results/` 不复制权重。`results/` 运行产物默认由 Git 忽略，小型索引和报告可显式纳入版本管理；Joule Q–V 编码输入在 `data/LG_MJ1/observations/`。不得删除保留的模拟轨迹或历史证据。
 
 ## 7. 开发、路径与 HPC 执行
 
+- 分支实现与测试由 GPT-6-Luna、max 推理档位执行，主会话负责接口协调、整合与决策。各执行者只修改所属路径，保留其他人的改动；不得擅自更换执行模型。
 - 科学模型、prior、状态/动作、噪声/loss、切分、solver 等关键选择须用户确认；已确认的 §3/§4 合同不得被历史实现覆盖。需要子代理先获用户明确许可。
 - 计算/数据工程严格 RED→GREEN→REFACTOR；错误诊断读取完整 traceback，失败不造值。完成前运行相关测试、diff-check 与文档一致性检索；结果须区分本次验证/历史证据。
 - 修改前检查分支、工作区和索引；保留用户未提交改动，禁止破坏性 Git。提交显式列路径，排除无关修改；push/Issue 外部写入另行授权。
@@ -204,16 +195,11 @@ Joule/VITO 旧流程的生产者、消费者和回归测试已退役。按用户
 
 | 文档 | 用途 | 链接 |
 | --- | --- | --- |
-| 项目概览与用法 | 当前状态、主线入口和结果导航 | [README.md](README.md) |
-| 11D 初态来源 | SBI运行、指标、限制和保留证据 | [results/11D/README.md](results/11D/README.md) |
-| 7D 区间 pilot | 参数化入口与非cell-1 100圈实测比较 | [results/7D/interval_pilot/README.md](results/7D/interval_pilot/README.md) |
-| 配置规范 | 配置职责和科学参数 | [configs/AGENTS.md](configs/AGENTS.md) |
-| 数据边界 | 数据集身份、摄取和存储规则 | [data/AGENTS.md](data/AGENTS.md) |
-| SBI 校准模块 | SBI 实现边界和验证状态 | [src/calibration/AGENTS.md](src/calibration/AGENTS.md) |
-| 当前工作记录 | 当前任务目标、阶段和未决事项 | [Workthrough.md](Workthrough.md) |
-| 已核实成果 | 当前任务交付物和验证情况 | [Achieve.md](Achieve.md) |
-
-
-## Shared 11D/7D standard-cleanup worktree
-
-This ignored local worktree is a snapshot of the main-root source/config state for the 11D/7D standard-call cleanup. It preserves the confirmed 11D and 7D scientific contracts and the Stage B–F skeleton. Do not copy data, model weights, results, logs, caches, or other worktrees here. Source owner scope: `src/`, `scripts/`, `slurm/`, `tests/`, `src/calibration/AGENTS.md`, and `src/degradation/AGENTS.md`. Configuration files belong to the configuration owner; results documentation belongs to the results owner. Synchronize only explicitly owned paths to the main root.
+| 项目说明 | 项目概览、技术路线、目录与用法 | [README.md](README.md) |
+| 配置要求 | 配置职责与科学参数 | [configs/AGENTS.md](configs/AGENTS.md) |
+| 数据要求 | 数据集身份、摄取与存储 | [data/AGENTS.md](data/AGENTS.md) |
+| 校准要求 | 11D/7D 校准模块边界 | [src/calibration/AGENTS.md](src/calibration/AGENTS.md) |
+| 退化要求 | DFN、循环与 RPT 模块边界 | [src/degradation/AGENTS.md](src/degradation/AGENTS.md) |
+| 结果索引 | 运行产物与证据入口 | [results/README.md](results/README.md) |
+| 当前任务 | 目标、步骤与未决事项 | [Workthrough.md](Workthrough.md) |
+| 成果摘要 | 交付物、验证范围与限制 | [Achieve.md](Achieve.md) |
