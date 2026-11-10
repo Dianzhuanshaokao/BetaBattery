@@ -310,6 +310,134 @@ def test_boundary_update_builds_asymmetric_native_state_handoff():
     assert handoff.target_pore_volume_m3 == 0.8e-6
 
 
+def _unprepared_engine():
+    from degradation.joule_mj1_mscc import JouleMj1MSCCEngine
+
+    engine = object.__new__(JouleMj1MSCCEngine)
+    engine._prepare_attempted = False
+    engine._prepared = False
+    engine._terminal = False
+    engine._zero_anchor_discharge_capacity_ah = None
+    engine._observation = None
+    engine._model_time_s = 0.0
+    engine._preparation_time_s = 0.0
+    engine._mscc_charge_time_s = 0.0
+    engine._return_discharge_time_s = 0.0
+    engine._trajectory = []
+    engine._call_trajectory = []
+    engine._call_degradation = {}
+    engine._degradation = {}
+    engine.mechanical_lam_increment_mol = 0.0
+    engine._call_lam_start = 0.0
+    engine.amount_tolerance_mol = 2e-9
+    engine.input_source = {}
+    return engine
+
+
+def _preparation_step(phase, termination_kind, *, discharge_capacity_ah=3.4):
+    return {
+        "termination_kind": termination_kind,
+        "termination_event_name": f"{phase}_event",
+        "discharge_capacity_ah": np.array([discharge_capacity_ah]),
+        "end_time_s": 100.0,
+        "start_time_s": 0.0,
+        "current_a": np.array([-0.175]),
+        "terminal_voltage_v": np.array([2.5]),
+    }
+
+
+_PREPARATION_TERMINATIONS = {
+    "preparation_discharge_cc_to_2p5v": "VoltageTermination",
+    "preparation_discharge_cv_to_0p175a": "CurrentTermination",
+    "preparation_recharge_cc_to_10pct_soc": "CustomTermination",
+}
+
+
+def test_prepare_runs_0p1c_cc_cv_discharge_then_0p5c_recharge_to_10pct(monkeypatch):
+    engine = _unprepared_engine()
+    calls = []
+
+    def fake_run_segment(*, spec, group, **kwargs):
+        calls.append((dict(spec), group))
+        step = _preparation_step(
+            spec["phase"], _PREPARATION_TERMINATIONS[spec["phase"]]
+        )
+        engine._trajectory.append({"phase": spec["phase"], "step_result": step})
+        return "completed", "named_termination_event_reached", step, None, None
+
+    monkeypatch.setattr(engine, "_run_segment", fake_run_segment)
+
+    result = engine.prepare()
+
+    assert result.status == "completed"
+    assert result.terminal_reason == "prepared_at_10pct_soc"
+    assert result.charge_time_s == pytest.approx(100.0)
+    assert engine._prepared is True
+    assert engine._prepare_attempted is True
+    assert engine._zero_anchor_discharge_capacity_ah == pytest.approx(3.4)
+    assert [group for _, group in calls] == ["preparation"] * 3
+    cc_discharge, cv_discharge, recharge = [spec for spec, _ in calls]
+    assert (cc_discharge["control"], cc_discharge["direction"]) == ("CC", "discharge")
+    assert cc_discharge["c_rate"] == 0.1
+    assert cc_discharge["lower_voltage_v"] == 2.5
+    assert cc_discharge["terminations"] == []
+    assert (cv_discharge["control"], cv_discharge["direction"]) == ("CV", "discharge")
+    assert cv_discharge["voltage_v"] == 2.5
+    assert cv_discharge["current_cutoff_a"] == 0.175
+    assert (recharge["control"], recharge["direction"]) == ("CC", "charge")
+    assert recharge["c_rate"] == 0.5
+    assert recharge["upper_voltage_v"] == 4.2
+    assert [type(event).__name__ for event in recharge["terminations"]] == [
+        "CustomTermination"
+    ]
+    assert "preparation_recharge_cc" in recharge["terminations"][0].name
+
+
+@pytest.mark.parametrize(
+    "phase, bad_kind, status, reason",
+    [
+        (
+            "preparation_discharge_cc_to_2p5v",
+            "CustomTermination",
+            "solver_failure",
+            "discharge_cc_voltage_event_not_reached",
+        ),
+        (
+            "preparation_discharge_cv_to_0p175a",
+            "VoltageTermination",
+            "solver_failure",
+            "discharge_cv_current_event_not_reached",
+        ),
+        (
+            "preparation_recharge_cc_to_10pct_soc",
+            "VoltageTermination",
+            "protocol_infeasible",
+            "4.2v_reached_before_preparation_10pct_soc",
+        ),
+    ],
+)
+def test_prepare_requires_the_named_preparation_events(
+    monkeypatch, phase, bad_kind, status, reason
+):
+    engine = _unprepared_engine()
+    kinds = dict(_PREPARATION_TERMINATIONS)
+    kinds[phase] = bad_kind
+
+    def fake_run_segment(*, spec, group, **kwargs):
+        step = _preparation_step(spec["phase"], kinds[spec["phase"]])
+        engine._trajectory.append({"phase": spec["phase"], "step_result": step})
+        return "completed", "named_termination_event_reached", step, None, None
+
+    monkeypatch.setattr(engine, "_run_segment", fake_run_segment)
+
+    result = engine.prepare()
+
+    assert result.status == status
+    assert result.terminal_reason == reason
+    assert engine._prepared is False
+    assert engine._terminal is True
+
+
 def _prepared_engine():
     from degradation.joule_mj1_mscc import JouleMj1MSCCEngine
 
@@ -413,6 +541,65 @@ def test_four_cc_stages_then_cv_until_0p05c_without_soc_cap():
     assert cv["terminations"] == []
     assert cv["voltage_v"] == 4.2
     assert cv["current_cutoff_a"] == 0.175
+
+
+def _run_cycle_with_identity_residuals(
+    monkeypatch, *, charge_residual_mol, return_residual_mol
+):
+    engine = _prepared_engine()
+
+    def fake_run_segment(*, spec, group, **kwargs):
+        if spec["phase"] == "return_discharge_1c_to_10pct_soc":
+            residual = return_residual_mol
+            termination = "CustomTermination"
+        elif spec["control"] == "CV":
+            residual = charge_residual_mol
+            termination = "CurrentTermination"
+        else:
+            residual = charge_residual_mol
+            termination = "CustomTermination"
+        engine._call_trajectory.append(
+            {
+                "phase": spec["phase"],
+                "dryout_observables": {
+                    "lithium_balance_diagnostics_mol": {
+                        "inventory_vs_side_reactions_plus_lam_residual": residual,
+                    }
+                },
+            }
+        )
+        step = {"termination_kind": termination}
+        return "completed", "named_termination_event_reached", step, None, None
+
+    monkeypatch.setattr(engine, "_run_segment", fake_run_segment)
+    return engine, engine.run_cycle((1.0, 1.0, 1.0, 1.0))
+
+
+def test_run_cycle_accepts_opposite_segment_residuals_inside_cycle_tolerance(monkeypatch):
+    # Five charge batches at +5e-10 and one return batch at -1e-9 sum to 1.5e-9.
+    engine, result = _run_cycle_with_identity_residuals(
+        monkeypatch, charge_residual_mol=5e-10, return_residual_mol=-1e-9
+    )
+
+    assert result.status == "completed"
+    assert result.terminal_reason == "mscc_charge_and_return_discharge_complete"
+    assert engine._cycles_completed == 1
+    assert engine._terminal is False
+
+
+def test_run_cycle_rejects_cycle_signed_residual_above_engine_tolerance(monkeypatch):
+    # Five charge batches at +1e-9 and one return batch at -1e-9 sum to 4e-9.
+    engine, result = _run_cycle_with_identity_residuals(
+        monkeypatch, charge_residual_mol=1e-9, return_residual_mol=-1e-9
+    )
+
+    assert result.status == "boundary_rejected"
+    assert result.terminal_reason == "cycle_lithium_identity_residual_exceeds_tolerance"
+    assert "mol exceeds" in result.failure_message
+    assert engine._cycles_completed == 0
+    assert engine._terminal is True
+    with pytest.raises(RuntimeError, match="terminal"):
+        engine.run_cycle((1.0, 1.0, 1.0, 1.0))
 
 
 def test_protocol_contract_records_the_fixed_mscc_endpoints():

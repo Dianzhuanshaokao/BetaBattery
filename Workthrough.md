@@ -35,6 +35,7 @@
 ### 待继续
 
 - 分支累计诊断与缺失覆盖回归已完成；后续新运行将保存这些汇总，历史运行仍使用本轮只读核查记录。
+- 2026-11-11 审计后已实现并提交：`branch_cumulative_ledger`（逐批/逐圈/分支累计，只记录不新增阈值）与 `from_rpt_endpoint` 的 `source_status`/`eleven_d_draw_index`/`source_member` 保留；49项MSCC测试通过。审计建议的 study-config 额外门禁（prepare_count/verdict flags）与AGENTS §1冲突，明确不采纳。真实`prepare()`、cycle identity集成和env物理/边界拒绝路径的测试已补齐（8个新用例，MSCC三文件72项通过）；无生产代码改动。
 - 用户已通过对话框明确确认新增一次1000圈。沿用47012的RPT200同源11D初态、已保存的100→200 log10后验均值和动作[1.5,1,0.75,0.5]，另做一次准备后连续1000圈，不重抽后验、不改变物理/solver/逐圈容差，失败停止、不自动重跑。
 - RPT200入口已支持正整数循环数并兼容旧purpose，显式均值不再抽样；CLI22项、编译/bash/module检查通过。47013已在CPUcompute/c8（4CPU、24h、no-requeue）完成：1000/1000圈、失败0、未尝试0、准备完成，输出`results/MSCC/47013`；终态见summary与结果索引。
 - 100圈/1000圈成功仅覆盖当前cell、初态、固定7D均值和单一动作，不代表EOL、多动作或更长时间稳定性已经验证；不线性外推当前漂移作为根因或确定失败时点。

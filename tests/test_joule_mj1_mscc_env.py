@@ -360,6 +360,39 @@ def test_solver_failure_is_truncated_and_keeps_last_valid_observation_and_traceb
     assert engine.prepare_calls == 1
 
 
+@pytest.mark.parametrize(
+    "status, terminal_reason",
+    [
+        ("physical_state_rejected", "physical_state_gate_rejected"),
+        ("boundary_rejected", "mass_or_boundary_acceptance_rejected"),
+    ],
+)
+def test_physical_and_boundary_rejection_truncate_with_their_real_category(
+    status, terminal_reason
+):
+    result = make_result(
+        status=status,
+        terminal_reason=terminal_reason,
+        observation=None,
+    )
+    env = JouleMj1MSCCEnv(engine=FakeEngine(cycle_results=[result]))
+    initial, _ = env.reset(seed=19)
+
+    observation, reward, terminated, truncated, info = env.step(
+        np.asarray([1.0, 1.0, 1.0, 1.0], dtype=np.float32)
+    )
+
+    assert reward == 0.0
+    assert terminated is False
+    assert truncated is True
+    assert info["failure_category"] == status
+    assert info["terminal_reason"] == terminal_reason
+    assert info["observation_error"]
+    assert info["engine_result"] is result
+    assert info["eol_evidence"] is False
+    assert observation == initial
+
+
 def test_completed_cycle_with_missing_required_observation_truncates_at_last_valid():
     result = make_result(
         observation=make_observation(omit=("current_a",)),
