@@ -10,6 +10,7 @@
 - 用户已确认映射：eps_s按比例缩放原生空间分布至目标体积加权均值；theta以按新eps权重求得的常数浓度偏移实现，保留梯度，越界不可应用且不clip。其他Li池物质量保留，SEI厚度/孔隙体积/c_e允许按现有本构变化，Lref/7D/冻结几何不刷新。
 - 2026-11-10 已接线：真实Solution的`(x,)`/`(x,r)`提取、粒子场投影、四个初值写回、IDAKLU一致y0与t=0原生Solution、库存差额、RPT 0.1C满充checkpoint保存点、anchor门接受`explicit_endpoint_state_correction`、MSCC `from_rpt_endpoint`/`prepare_from_rpt_endpoint`和终点RPT200 tail编排。组件测试与验证范围见[Achieve](Achieve.md)。
 - 已验证：真实粗网格7D DFN构建/离散/IDAKLU一致初值组件检查通过（不积分时间）；checkpoint事件、per-batch anchor gate、candidate身份和handoff重建已修复并回归。
+- 2026-11-11 并行开发：新增端点条件 SBI 数据工厂（15 项测试）和长跑/多动作入口（16 项测试）；47031 从同一校正 checkpoint 连续 3 圈示例动作，3/3 completed、无违规。Q–V 误差只读分解见[qv_diagnostic.md](results/MSCC/endpoint_rpt200_interval_mean/qv_diagnostic.md)，30 mV 判据保持未通过、未调参。
 - 2026-11-11 实际求解验证 47026/47030 完成：47026 从 RPT100 11D 后验均值 + 100→200 区间7D均值跑完 100 圈 M 和完整 RPT200，保存 RPT200 0.1C 满充 checkpoint；47030 完成显式 eps_s/theta 校正、RPT200 tail、0.5C 到 10% SOC 和一帧 MSCC 单圈，均 completed、无违规。校正 Q–V 电压 RMSE 31.97 mV、容量相对误差 1.52%；interval RPT200 RMSE 31.16 mV。两者均略高于 30 mV 开发阈值，故是链路实际完成与诊断，不是 Q–V 逐项通过。仍未完成：终点条件 11D posterior 训练/推断、EOL/多动作/长期外推。证据见[MSCC索引](results/MSCC/README.md)和[运行说明](results/MSCC/endpoint_rpt200_interval_mean/README.md)。
 
 ## MSCC长期仿真跟进与开发
