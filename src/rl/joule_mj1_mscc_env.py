@@ -183,9 +183,10 @@ class JouleMj1MSCCEnv(gym.Env):
         self._cycle_index = 0
         self._episode_results = [self._prepared_result]
         self._done = False
-        info = self._result_info(self._prepared_result, phase="preparation")
+        info = self._result_info(self._prepared_result)
         info.update(
             {
+                "environment_phase": "preparation",
                 "reward_enabled": False,
                 "observation_units": dict(OBSERVATION_UNITS),
                 "current_sign_convention": "charge_positive_discharge_negative",
@@ -210,13 +211,15 @@ class JouleMj1MSCCEnv(gym.Env):
             self._done = True
             trace = traceback_module.format_exc()
             info = {
-                "phase": "mscc_cycle",
+                "phase": None,
+                "environment_phase": "mscc_cycle",
                 "cycle_index": self._cycle_index + 1,
                 "action_c_rates": c_rates.copy(),
                 "reward_enabled": False,
                 "failure_category": "engine_exception",
                 "error": f"{type(exc).__name__}: {exc}",
-                "traceback": trace,
+                "failure_message": f"{type(exc).__name__}: {exc}",
+                "failure_traceback": trace,
                 "observation_error": None,
                 "eol_evidence": False,
                 "observation_units": dict(OBSERVATION_UNITS),
@@ -232,9 +235,10 @@ class JouleMj1MSCCEnv(gym.Env):
             observation = self._copy_observation(self._last_observation)
             observation_error = str(exc)
 
-        info = self._result_info(result, phase="mscc_cycle")
+        info = self._result_info(result)
         info.update(
             {
+                "environment_phase": "mscc_cycle",
                 "cycle_index": self._cycle_index + 1,
                 "action_c_rates": c_rates.copy(),
                 "reward_enabled": False,
@@ -328,8 +332,10 @@ class JouleMj1MSCCEnv(gym.Env):
         status = cls._status(result)
         if status != _COMPLETED:
             reason = cls._field(result, "terminal_reason")
-            failure_trace = cls._field(result, "traceback")
+            failure_message = cls._field(result, "failure_message")
+            failure_trace = cls._field(result, "failure_traceback")
             details = f"; reason={reason}" if reason is not None else ""
+            details += f"; message={failure_message}" if failure_message else ""
             details += f"; traceback={failure_trace}" if failure_trace else ""
             raise RuntimeError(
                 f"engine preparation failed with status {status}{details}"
@@ -337,23 +343,24 @@ class JouleMj1MSCCEnv(gym.Env):
 
     @classmethod
     def _observation_from_result(cls, result: Any) -> dict[str, np.ndarray]:
-        observation = cls._field(result, "observation")
-        if observation is None:
-            raise ValueError("engine result has no observation")
-        values = cls._field(observation, "value")
-        mask = cls._field(observation, "mask")
-        units = cls._field(observation, "units")
+        values = cls._field(result, "observation")
+        units = cls._field(result, "observation_units")
         if not isinstance(values, Mapping):
-            raise TypeError("engine observation.value must be a field mapping")
-        if not isinstance(mask, Mapping):
-            raise TypeError("engine observation.mask must be a field mapping")
+            raise TypeError("engine result observation must be a field mapping")
         if not isinstance(units, Mapping):
-            raise TypeError("engine observation.units must be a field mapping")
+            raise TypeError("engine result observation_units must be a field mapping")
+        if set(values) != set(_OBSERVATION_FIELDS):
+            missing = sorted(set(_OBSERVATION_FIELDS) - set(values))
+            extra = sorted(set(values) - set(_OBSERVATION_FIELDS))
+            raise ValueError(
+                f"engine observation fields differ from the five-field contract; "
+                f"missing={missing}, extra={extra}"
+            )
+        if dict(units) != OBSERVATION_UNITS:
+            raise ValueError("engine observation units differ from the five-field contract")
 
         output: dict[str, np.ndarray] = {}
         for key in _OBSERVATION_FIELDS:
-            if key not in values or not bool(mask.get(key, False)):
-                raise ValueError(f"required observation field {key!r} is unavailable")
             if units.get(key) != OBSERVATION_UNITS[key]:
                 raise ValueError(
                     f"observation field {key!r} must use unit "
@@ -383,17 +390,22 @@ class JouleMj1MSCCEnv(gym.Env):
         return output
 
     @classmethod
-    def _result_info(cls, result: Any, *, phase: str) -> dict[str, Any]:
+    def _result_info(cls, result: Any) -> dict[str, Any]:
         """Expose engine diagnostics without filling or renaming their values."""
         return {
-            "phase": phase,
             "status": cls._status(result),
+            "phase": cls._field(result, "phase"),
             "terminal_reason": cls._field(result, "terminal_reason"),
             "charge_time_s": cls._field(result, "charge_time_s"),
+            "preparation_time_s": cls._field(result, "preparation_time_s"),
+            "mscc_charge_time_s": cls._field(result, "mscc_charge_time_s"),
+            "return_discharge_time_s": cls._field(result, "return_discharge_time_s"),
             "degradation": cls._field(result, "degradation"),
             "degradation_units": cls._field(result, "degradation_units"),
             "violations": cls._field(result, "violations"),
             "trajectory": cls._field(result, "trajectory"),
-            "traceback": cls._field(result, "traceback"),
+            "failure_message": cls._field(result, "failure_message"),
+            "failure_traceback": cls._field(result, "failure_traceback"),
+            "source": cls._field(result, "source"),
             "engine_result": result,
         }

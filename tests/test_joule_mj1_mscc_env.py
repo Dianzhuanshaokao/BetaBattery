@@ -15,10 +15,11 @@ OBSERVATION_UNITS = {
     "model_time_s": "s",
     "temperature_k": "K",
 }
+_DEFAULT_OBSERVATION = object()
 
 
 def make_observation(*, soc=0.1, voltage=3.5, current=1.75, time=100.0, temperature=298.15,
-                     mask=None, omit=()):
+                     omit=()):
     values = {
         "soc_fraction": soc,
         "terminal_voltage_v": voltage,
@@ -26,35 +27,47 @@ def make_observation(*, soc=0.1, voltage=3.5, current=1.75, time=100.0, temperat
         "model_time_s": time,
         "temperature_k": temperature,
     }
-    units = {key: value for key, value in OBSERVATION_UNITS.items() if key not in omit}
-    values = {key: value for key, value in values.items() if key not in omit}
-    return SimpleNamespace(
-        value=values,
-        mask={key: True for key in values} if mask is None else mask,
-        units=units,
-    )
+    return {key: value for key, value in values.items() if key not in omit}
 
 
 def make_result(
     *,
     status="completed",
-    observation=None,
+    observation=_DEFAULT_OBSERVATION,
     terminal_reason=None,
     charge_time_s=3600.0,
+    preparation_time_s=0.0,
+    mscc_charge_time_s=0.0,
+    return_discharge_time_s=0.0,
     degradation=None,
     violations=None,
     traceback=None,
     trajectory=None,
+    phase="mscc_cycle",
+    failure_message=None,
+    source=None,
 ):
+    if observation is _DEFAULT_OBSERVATION:
+        observation = make_observation()
+    observation_units = dict(OBSERVATION_UNITS)
     return SimpleNamespace(
         status=status,
+        phase=phase,
         terminal_reason=terminal_reason,
-        observation=make_observation() if observation is None else observation,
+        observation=observation,
+        observation_units=observation_units,
         trajectory=[{"time_s": 100.0}] if trajectory is None else trajectory,
         charge_time_s=charge_time_s,
+        preparation_time_s=preparation_time_s,
+        mscc_charge_time_s=mscc_charge_time_s,
+        return_discharge_time_s=return_discharge_time_s,
         degradation={"lli_mol": 1e-6} if degradation is None else degradation,
+        degradation_units={"lli_mol": "mol"},
         violations={"over_voltage": False} if violations is None else violations,
+        failure_message=failure_message,
         traceback=traceback,
+        failure_traceback=traceback,
+        source={"cell_id": 1, "rpt_cycle": 100} if source is None else source,
     )
 
 
@@ -139,9 +152,13 @@ def test_reset_seed_reinitializes_gymnasium_rng():
 def test_action_contract_and_cycle_outputs_keep_raw_engine_evidence():
     result = make_result(
         charge_time_s=4123.5,
+        preparation_time_s=12.0,
+        mscc_charge_time_s=4123.5,
+        return_discharge_time_s=905.0,
         degradation={"lli_mol": 2e-6, "soh_fraction": 0.997},
         violations={"over_voltage": False, "negative_electrode_potential": False},
         trajectory=[{"time_s": 101.0}, {"time_s": 4124.5}],
+        source={"cell_id": 1, "rpt_cycle": 100, "draw_index": 0},
     )
     engine = FakeEngine(cycle_results=[result])
     env = JouleMj1MSCCEnv(engine=engine)
@@ -160,13 +177,20 @@ def test_action_contract_and_cycle_outputs_keep_raw_engine_evidence():
     assert terminated is False
     assert truncated is False
     assert info["reward_enabled"] is False
+    assert info["phase"] == "mscc_cycle"
+    assert info["environment_phase"] == "mscc_cycle"
     assert info["charge_time_s"] == 4123.5
+    assert info["preparation_time_s"] == 12.0
+    assert info["mscc_charge_time_s"] == 4123.5
+    assert info["return_discharge_time_s"] == 905.0
     assert info["degradation"] == {"lli_mol": 2e-6, "soh_fraction": 0.997}
+    assert info["degradation_units"] == {"lli_mol": "mol"}
     assert info["violations"] == {
         "over_voltage": False,
         "negative_electrode_potential": False,
     }
     assert info["trajectory"] == [{"time_s": 101.0}, {"time_s": 4124.5}]
+    assert info["source"] == {"cell_id": 1, "rpt_cycle": 100, "draw_index": 0}
     np.testing.assert_array_equal(engine.actions, [])
 
 
@@ -207,6 +231,78 @@ def test_engine_factory_is_called_once_across_episode_resets():
     assert engine.prepare_calls == 1
 
 
+def test_real_engine_result_flat_observation_contract_without_pybamm_run():
+    from degradation.joule_mj1_mscc import EngineResult
+
+    prepared_values = make_observation(soc=0.1, voltage=3.4, current=1.75, time=500.0)
+    cycle_values = make_observation(soc=0.1, voltage=3.5, current=-3.5, time=1500.0)
+    prepared_result = EngineResult(
+        status="completed",
+        phase="prepare",
+        terminal_reason="prepare_complete",
+        observation=prepared_values,
+        observation_units=OBSERVATION_UNITS,
+        charge_time_s=360.0,
+        preparation_time_s=7200.0,
+        source={"cell_id": 1, "rpt_cycle": 100},
+    )
+    cycle_result = EngineResult(
+        status="completed",
+        phase="mscc_cycle",
+        terminal_reason="cycle_complete",
+        observation=cycle_values,
+        observation_units=OBSERVATION_UNITS,
+        charge_time_s=4123.5,
+        mscc_charge_time_s=4123.5,
+        return_discharge_time_s=905.0,
+        degradation={"lli_mol": 2e-6},
+        degradation_units={"lli_mol": "mol"},
+        violations=(),
+        source={"cell_id": 1, "rpt_cycle": 100, "draw_index": 0},
+    )
+    failure_result = EngineResult(
+        status="solver_failure",
+        phase="cc_60_80",
+        terminal_reason="solver_error",
+        observation=None,
+        observation_units=OBSERVATION_UNITS,
+        failure_message="registered event did not complete",
+        traceback="PyBaMM SolverError: registered event failed",
+        source={"cell_id": 1, "rpt_cycle": 100, "draw_index": 0},
+    )
+    engine = FakeEngine(cycle_results=[cycle_result, failure_result])
+    env = JouleMj1MSCCEnv(
+        prepared_engine=engine,
+        preparation_result=prepared_result,
+    )
+
+    initial, reset_info = env.reset(seed=21)
+    observation, reward, terminated, truncated, info = env.step(
+        np.asarray([1.0, 1.0, 1.0, 1.0], dtype=np.float32)
+    )
+
+    assert initial["soc_fraction"] == np.float32(0.1)
+    assert reset_info["preparation_time_s"] == 7200.0
+    assert observation["model_time_s"] == np.float32(1500.0)
+    assert reward == 0.0
+    assert terminated is False
+    assert truncated is False
+    assert info["phase"] == "mscc_cycle"
+    assert info["mscc_charge_time_s"] == 4123.5
+    assert info["return_discharge_time_s"] == 905.0
+    assert info["source"]["draw_index"] == 0
+
+    last_valid, _, terminated, truncated, failure_info = env.step(
+        np.asarray([1.0, 1.0, 1.0, 1.0], dtype=np.float32)
+    )
+    assert last_valid == observation
+    assert terminated is False
+    assert truncated is True
+    assert failure_info["failure_category"] == "solver_failure"
+    assert failure_info["failure_message"] == "registered event did not complete"
+    assert failure_info["failure_traceback"] == "PyBaMM SolverError: registered event failed"
+
+
 def test_protocol_infeasible_is_terminated_and_reports_real_event():
     terminal = make_observation(soc=0.75, voltage=4.2, current=2.0, time=2000.0)
     result = make_result(
@@ -237,7 +333,7 @@ def test_solver_failure_is_truncated_and_keeps_last_valid_observation_and_traceb
         cycle_results=[
             make_result(
                 status="solver_failure",
-                observation=make_observation(omit=("terminal_voltage_v",)),
+                observation=None,
                 traceback="PyBaMM SolverError: event failed",
             )
         ]
@@ -253,7 +349,7 @@ def test_solver_failure_is_truncated_and_keeps_last_valid_observation_and_traceb
     assert terminated is False
     assert truncated is True
     assert info["failure_category"] == "solver_failure"
-    assert info["traceback"] == "PyBaMM SolverError: event failed"
+    assert info["failure_traceback"] == "PyBaMM SolverError: event failed"
     assert info["observation_error"]
     assert observation == initial
     assert info["eol_evidence"] is False
@@ -315,8 +411,10 @@ def test_invalid_action_is_rejected_without_advancing_engine():
 def test_failed_preparation_raises_with_failure_context_and_no_fake_state():
     result = make_result(
         status="solver_failure",
-        observation=make_observation(omit=("terminal_voltage_v",)),
-        traceback="prepare failed at initial event",
+        observation=None,
+        failure_message="prepare failed at initial event",
+        traceback="prepare failure trace",
+        phase="prepare",
     )
     env = JouleMj1MSCCEnv(engine=FakeEngine(prepare_result=result))
 
@@ -324,6 +422,7 @@ def test_failed_preparation_raises_with_failure_context_and_no_fake_state():
         env.reset(seed=11)
 
     assert "prepare failed at initial event" in str(exc_info.value)
+    assert "prepare failure trace" in str(exc_info.value)
     assert env.last_observation is None
     assert env.episode_results == ()
 
@@ -368,5 +467,5 @@ def test_step_exception_is_a_truncated_transition_with_traceback():
     assert terminated is False
     assert truncated is True
     assert info["failure_category"] == "engine_exception"
-    assert "native solver exception" in info["traceback"]
+    assert "native solver exception" in info["failure_traceback"]
     assert observation == env.last_observation
