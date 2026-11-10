@@ -63,6 +63,7 @@ Q–V 判据是开发诊断：interval RPT200 RMSE 31.16 mV、校正后 31.97 mV
 ## 可视化
 
 - [RPT200 校正 Q–V 诊断](interval/plots/rpt200_qv_diagnostic.png)
+- [RPT200 interval 0.1C Q–V](interval/plots/rpt200_interval_qv.png)
 - [100→200 逐圈容量与充电时间](interval/plots/interval_cycle_capacity_time.png)
 - [MSCC 单圈电压/电流](interval/plots/mscc_cycle_voltage_current.png)
 
