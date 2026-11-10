@@ -341,3 +341,108 @@ def test_consistent_solution_rejects_nonfinite_state():
             )(),
             solution_factory=lambda *a, **k: None,
         )
+
+
+def test_endpoint_rpt_orchestration_uses_anchor_plan_and_engine_entry(monkeypatch):
+    import degradation.joule_mj1_endpoint_initial_state as module
+
+    corrected = SimpleNamespace(
+        solution=object(),
+        provenance={
+            "cell_id": 1,
+            "rpt_cycle": 200,
+            "completed_event": "rpt200_full_charge_after_soc_pulses",
+            "state_kind": "explicit_endpoint_state_correction",
+            "source_model_time_s": 1000.0,
+        },
+    )
+    observed = []
+
+    def fake_corrected(request, *, forward, accessible_fraction, inputs=None):
+        observed.append(("corrected", accessible_fraction))
+        return corrected
+
+    rpt_record = {
+        "status": "completed",
+        "batches": [{
+            "forward": {"step_results": [
+                {"discharge_capacity_ah": np.array([0.1, 0.2]), "terminal_voltage_v": np.array([3.6, 3.5])},
+                {"discharge_capacity_ah": np.array([0.2, 0.3]), "terminal_voltage_v": np.array([3.5, 3.4])},
+            ]},
+        }],
+        "continuation_solution": object(),
+        "final_boundary": object(),
+        "final_handoff": object(),
+        "mechanical_lam_increment_mol": 2.5e-7,
+        "completed_model_time_s": 500.0,
+        "continuation_state_provenance": {
+            "cell_id": 1, "rpt_cycle": 200,
+            "completed_event": "rpt200_two_mode_protocol_complete",
+            "state_kind": "pybamm_solution",
+        },
+    }
+
+    def fake_rpt(**kwargs):
+        observed.append(("rpt", kwargs["anchor_at_0p1c_discharge"], kwargs["rpt_cycle"]))
+        return rpt_record
+
+    engine = object()
+
+    def fake_engine(**kwargs):
+        observed.append(("engine", kwargs["zero_anchor_discharge_capacity_ah"], kwargs["model_time_s"]))
+        return engine
+
+    monkeypatch.setattr(module, "build_endpoint_corrected_state", fake_corrected)
+    monkeypatch.setattr(module, "run_nominal_rpt", fake_rpt)
+    monkeypatch.setattr(module.JouleMj1MSCCEngine, "from_rpt_endpoint", staticmethod(fake_engine))
+
+    result = module.run_endpoint_rpt_and_prepare(
+        SimpleNamespace(observation_qv=np.zeros((100, 2), dtype=np.float32)),
+        forward=object(),
+        accessible_fraction=0.9,
+        reference={},
+        rpt_run_kwargs={"boundary": object()},
+        engine_kwargs={"candidate": object()},
+    )
+
+    assert result["status"] == "completed"
+    assert observed == [
+        ("corrected", 0.9),
+        ("rpt", True, 200),
+        ("engine", pytest.approx(0.3), pytest.approx(1500.0)),
+    ]
+    assert result["engine"] is engine
+    assert result["anchor"] == pytest.approx(0.3)
+    assert result["qv_diagnostic"]["status"] == "completed"
+
+
+def test_endpoint_rpt_orchestration_stops_on_rpt_failure(monkeypatch):
+    import degradation.joule_mj1_endpoint_initial_state as module
+
+    monkeypatch.setattr(
+        module, "build_endpoint_corrected_state",
+        lambda *a, **k: SimpleNamespace(solution=object(), provenance={
+            "source_model_time_s": 0.0,
+        }),
+    )
+    monkeypatch.setattr(module, "run_nominal_rpt", lambda **k: {
+        "status": "cycle_solver_failed",
+        "failure_message": "raw solver error",
+        "batches": [],
+    })
+    monkeypatch.setattr(
+        module.JouleMj1MSCCEngine, "from_rpt_endpoint",
+        staticmethod(lambda **k: pytest.fail("engine must not be built after RPT failure")),
+    )
+
+    result = module.run_endpoint_rpt_and_prepare(
+        object(),
+        forward=object(),
+        accessible_fraction=1.0,
+        reference={},
+        rpt_run_kwargs={},
+        engine_kwargs={},
+    )
+
+    assert result["status"] == "rpt_failed"
+    assert result["failure_message"] == "raw solver error"

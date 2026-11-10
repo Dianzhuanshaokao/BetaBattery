@@ -22,6 +22,8 @@ from degradation.joule_mj1_endpoint_state import (
     EndpointStateMappingRequest,
     project_particle_fields,
 )
+from degradation.joule_mj1_mscc import JouleMj1MSCCEngine
+from degradation.joule_mj1_rpt import run_nominal_rpt
 from degradation.joule_mj1_state_transfer import cache_physical_state
 from degradation.joule_mj1_wetted_domain import ACCESSIBLE_DOMAIN_INPUT
 
@@ -535,3 +537,129 @@ def build_endpoint_corrected_state(
         delta_particle_lithium_mol=delta,
         provenance=provenance,
     )
+
+
+_ENDPOINT_EXPLICIT_RPT_KEYS = frozenset(
+    {
+        "rpt_cycle",
+        "reference",
+        "starting_solution",
+        "starting_state_provenance",
+        "anchor_at_0p1c_discharge",
+    }
+)
+_ENDPOINT_EXPLICIT_ENGINE_KEYS = frozenset(
+    {
+        "native_state",
+        "boundary",
+        "mechanical_lam_increment_mol",
+        "pending_handoff",
+        "zero_anchor_discharge_capacity_ah",
+        "model_time_s",
+        "state_provenance",
+    }
+)
+
+
+def _endpoint_qv_diagnostic(steps: Any, observation_qv: Any) -> dict[str, Any]:
+    try:
+        from calibration.joule_mj1_7d_interval import resample_qv
+        from calibration.joule_mj1_7d_interval_dataset import (
+            concatenate_cc_cv_discharge_steps,
+        )
+
+        capacity, voltage, _ = concatenate_cc_cv_discharge_steps(steps)
+        capacity = np.asarray(capacity, dtype=np.float64) - float(capacity[0])
+        if capacity[-1] <= 0:
+            raise ValueError("endpoint Q-V diagnostic has no positive capacity")
+        voltage_grid = resample_qv(capacity, voltage, points=100)
+        q_grid = np.linspace(0.0, float(capacity[-1]), 100) / 3.5
+        model = np.column_stack((q_grid, (voltage_grid - 2.5) / 1.7))
+        observed = np.asarray(observation_qv, dtype=np.float64)
+        rmse = float(np.sqrt(np.mean((model - observed) ** 2)))
+        return {
+            "status": "completed",
+            "model_capacity_ah": float(capacity[-1]),
+            "encoded_qv_rmse": rmse,
+            "passes_curve_criteria": False,
+            "note": "diagnostic_not_acceptance",
+        }
+    except Exception as exc:
+        return {"status": "failed", "error_type": type(exc).__name__, "error": str(exc)}
+
+
+def run_endpoint_rpt_and_prepare(
+    request: EndpointStateMappingRequest,
+    *,
+    forward: Any,
+    accessible_fraction: float,
+    reference: Mapping[str, Any],
+    rpt_run_kwargs: Mapping[str, Any],
+    engine_kwargs: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Correct one RPT200 full-charge state, run the tail, and build the engine.
+
+    The caller supplies the target forward and all numerical inputs. This
+    function does not retry, replace candidates, or treat the Q-V diagnostic
+    as acceptance.
+    """
+    corrected = build_endpoint_corrected_state(
+        request,
+        forward=forward,
+        accessible_fraction=accessible_fraction,
+    )
+    duplicates = sorted(set(rpt_run_kwargs) & _ENDPOINT_EXPLICIT_RPT_KEYS)
+    if duplicates:
+        raise ValueError(f"rpt_run_kwargs may not override explicit keys: {duplicates}")
+    rpt_kwargs = dict(rpt_run_kwargs)
+    rpt_kwargs.update(
+        rpt_cycle=200,
+        reference=reference,
+        starting_solution=corrected.solution,
+        starting_state_provenance=corrected.provenance,
+        anchor_at_0p1c_discharge=True,
+    )
+    rpt = run_nominal_rpt(**rpt_kwargs)
+    if rpt.get("status") != "completed":
+        return {
+            "status": "rpt_failed",
+            "failure_message": rpt.get("failure_message"),
+            "rpt": rpt,
+            "corrected": corrected,
+        }
+    try:
+        anchor = float(
+            rpt["batches"][0]["forward"]["step_results"][-1]["discharge_capacity_ah"][-1]
+        )
+    except (KeyError, IndexError, TypeError, ValueError) as exc:
+        raise ValueError("RPT endpoint tail has no finite 0.1C discharge anchor") from exc
+    if not math.isfinite(anchor):
+        raise ValueError("RPT endpoint tail has no finite 0.1C discharge anchor")
+    model_time_s = float(corrected.provenance["source_model_time_s"]) + float(
+        rpt.get("completed_model_time_s", 0.0)
+    )
+    duplicates = sorted(set(engine_kwargs) & _ENDPOINT_EXPLICIT_ENGINE_KEYS)
+    if duplicates:
+        raise ValueError(f"engine_kwargs may not override explicit keys: {duplicates}")
+    engine = JouleMj1MSCCEngine.from_rpt_endpoint(
+        native_state=rpt["continuation_solution"],
+        boundary=rpt["final_boundary"],
+        mechanical_lam_increment_mol=rpt["mechanical_lam_increment_mol"],
+        pending_handoff=rpt["final_handoff"],
+        zero_anchor_discharge_capacity_ah=anchor,
+        model_time_s=model_time_s,
+        state_provenance=rpt["continuation_state_provenance"],
+        **dict(engine_kwargs),
+    )
+    qv_diagnostic = _endpoint_qv_diagnostic(
+        rpt["batches"][0]["forward"]["step_results"], request.observation_qv
+    )
+    return {
+        "status": "completed",
+        "corrected": corrected,
+        "rpt": rpt,
+        "engine": engine,
+        "anchor": anchor,
+        "model_time_s": model_time_s,
+        "qv_diagnostic": qv_diagnostic,
+    }
