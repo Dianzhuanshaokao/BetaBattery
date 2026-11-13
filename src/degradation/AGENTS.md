@@ -6,7 +6,7 @@
 
 `project_particle_fields`只处理明确的`(x,)`活性分数、`(x,r)`浓度和轴向/径向体积权重。按根§5.1比例缩放eps_s、用新权重计算常数浓度偏移，保留相对活性分布和浓度梯度；越界候选不可应用，不裁剪。输出只包含建议数组和颗粒锂前后/差额，不冒充原生Solution或完整库存一致化。真实网格提取、同域handoff、IC写回、SEI/孔隙/电解液派生场和DAE初始化须由明确的模型适配实现，不因数组投影成功而自动视为具备这些能力。
 
-2026-11-10 已交付真实原生状态适配组件：`joule_mj1_endpoint_initial_state`从源Solution的`y_slices`提取`(x,)`/`(x,r)`字段，调用`project_particle_fields`，只写回正负极活性物质体积分数和颗粒浓度四个IC，继承其余状态，并用IDAKLU `calculate_consistent_state`构造t=0原生Solution；库存前后与颗粒锂差额单列。`joule_mj1_endpoint_state`新增`EndpointCheckpoint`保存/读取和`NativeEndpointContext.from_rpt_checkpoint`（放电前SOC锚点为`None`）。RPT入口新增0.1C满充`on_full_charge_state`保存点、`completed_model_time_s`，并允许`explicit_endpoint_state_correction`进入anchor分支。MSCC引擎新增`from_rpt_endpoint`和`prepare_from_rpt_endpoint`（只执行0.5C充到10% SOC）。这些组件的回归证明接口/数组/状态装配。2026-11-10 复审修复：保存点把0.1C满充事件改写为`rpt{N}_full_charge_after_soc_pulses`并保留原batch事件；per-batch provenance gate只在anchor批次接受`explicit_endpoint_state_correction`；校正provenance保留material/positive candidate身份；终点编排用校正后audit重建handoff的颗粒Li并更新电解液/孔隙目标。另有一次真实粗网格7D DFN构建/离散/IDAKLU一致初值组件检查（不积分时间）通过。实际RPT200 tail求解、完整DAE续接和终点条件11D posterior仍未运行，不能把组件测试当作物理校正或参数辨识验收。
+真实初值适配由`joule_mj1_endpoint_initial_state`负责：先将源Solution应用既有accepted handoff，再提取颗粒字段并投影正负极活性物质体积分数及颗粒浓度四个IC，继承其余状态，以IDAKLU `calculate_consistent_state`构造一次一致初值。raw源库存、accepted-handoff基准与candidate投影差额分别记账；后续runner使用target→target identity handoff，不重复转移。checkpoint保存点须区分0.1C满充、放电结束与整场RPT结束，保留原batch事件与11D/7D及物理候选来源。显式校正后handoff须使用校正audit中的颗粒锂、电解液和孔隙体积目标；已有放电零点的端点进入MSCC准备时只执行0.5C到10%。数组、模型装配、一致初值与实际积分验证分别记录；运行状态见[成果摘要](../../Achieve.md)和[MSCC结果索引](../../results/MSCC/README.md)，不得由组件测试推断物理验收或参数真值。
 
 ## 当前主线：相邻 RPT 区间 7D（2026-11-08）
 

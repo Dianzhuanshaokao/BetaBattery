@@ -14,8 +14,8 @@ def test_docs_has_no_planning_tool_directories():
 
 def test_superpowers_override_is_documented_in_root_contract():
     text=(ROOT/'AGENTS.md').read_text()
-    assert '`docs/` **只存放与项目相关的文献**' in text
-    assert '.superpowers/plans/' in text and '.superpowers/specs/' in text
+    assert 'docs仅文献' in text
+    assert '.superpowers为本机忽略区' in text
 
 
 def test_literature_directory_is_not_blanket_ignored():

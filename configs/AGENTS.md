@@ -1,16 +1,16 @@
 # configs/ 配置合同目录
 
-本目录只放运行合同，不放结果、日志或一次性脚本。11D 与 7D 各有四个顶层标准入口：仿真、先验、后验、闭环验证。配置不使用 SHA 绑定、审批字段或预算放行门；科学参数、路径和必要的物理检查保留。
+本目录只放运行合同，不放结果、日志或一次性脚本。11D 与 7D 各有四个顶层标准入口：仿真、先验、后验、闭环验证；MSCC 保留固定六圈验证和 cell 1 / RPT200 连续研究配置。配置不使用 SHA 绑定、审批字段或预算放行门；科学参数、路径和必要的物理检查保留。
 
 ## 1. 目录结构
 
 | 目录 | 职责 | 规则 |
 | --- | --- | --- |
-| `configs/` 顶层 | 11D/7D 各四个标准入口 | 标准 CLI 使用这些路径；科学参数变更须有相应记录 |
+| `configs/` 顶层 | 11D/7D 各四个标准入口及 MSCC 固定运行合同 | 标准 CLI 使用这些路径；科学参数变更须有相应记录 |
 | `configs/internal/` | 标准入口需要的共享子合同 | 只保留当前运行链依赖的先验边际、RPT 方法、固定初态和边界条件等 |
 | `configs/template/` | 探针、历史输入及 Stage B–F 后续骨架配置 | 当前 11D/7D 标准 CLI 不引用；保留有后续骨架依赖或唯一复现价值的文件 |
 
-## 2. 有效合同（8 个）
+## 2. 11D/7D 标准合同（8 个）
 
 ### 11D（SBI_0.1C）
 
@@ -33,6 +33,36 @@
 `interval_model` 使用 dataset `interval_index.json` 中的动态特征轴。`interval_validation` 对完整 CC-CV 终点使用 Q–V RMSE ≤30 mV、容量相对误差 ≤10%；起点偏差和区间容量变化量只作诊断。完整范围为 81×4=324 个 expected keys；ready/excluded 是输入状态，不等于候选前向已完成。逐作业状态与证据见 `results/README.md` 和相应运行索引。
 
 Stage B–F 的 `degradation_config.json`、`rl_lifecycle_config.json` 保留为 `defined_not_implemented` 入口，不属于 11D/7D 的四合同规则。
+
+### MSCC 固定验证配置
+
+| 文件 | 职责 |
+| --- | --- |
+| `joule_mj1_mscc.json` | cell 1 / RPT100 的固定两动作六循环真实 P2D 验证；使用一次共享准备态、最小 Gymnasium 环境和禁用的零 reward |
+| `joule_mj1_mscc_cell1_rpt200.json` | 从 cell 1 / RPT200 11D posterior mean 和 RPT100→RPT200 7D posterior log10 mean 连续运行单动作研究；循环数由配置指定正整数，当前合同为1000圈 |
+
+该合同与 11D/7D 标准仿真、先验、后验、闭环配置分别维护。`source.initial_state` 通过 `data-root` 的 observation records 与 `results-root/11D/closed_loop/posterior_summary.npz` 选择 cell 1 / RPT100 的 11D posterior mean。cell 1 在 RPT100 之前没有 BOL 或更早的完整 Q–V，不存在终于 RPT100 的相邻区间，因此 `source.degradation` 使用已登记三角先验的众数，角色为 `explicit_prior_draw`，不加载 RPT100→RPT200 的区间后验。11D 与 7D 仍须同属 Joule cell 1 / RPT100 的起点身份，不依据结果拟合残差选择参数。
+
+`source.hidden_state_hypotheses` 只显式引用现有 7D 隐态/储液池和 wetted boundary 假设；`source.li2025_source_audit_path` 与 `source.solver.transfer_audit_path` 从显式 `results-root` 读取固定参数来源记录，`source.solver` 继续引用当前 IDAKLU 设置。它们不另立 prior 或改变求解器/本构。`protocol` 记录额定容量、准备、MSCC 边界、倍率范围、尾段 CC–CV 和返回放电；`validation` 固定一份准备态、动作 `[1,1,1,1]` 与 `[1.5,1,0.75,0.5]`，各运行三圈，失败不重试/替换。
+
+标准入口为 `scripts/joule_mj1_mscc.py` 与 `slurm/joule_mj1_mscc.sbatch`。数据和结果目录由 `--data-root`、`--results-root`、`--output-dir` 显式给出；配置内的项目相对隐藏态/solver 路径相对于代码根解析。新运行目录拒绝覆盖，包含一次准备、逐 branch/cycle 原始轨迹及失败 traceback。
+
+RPT200 配置把七个 `theta_log10`、`posterior_sample_count` 和 `posterior_seed` 显式保存在配置中，运行时直接使用 theta 向量；样本数和 seed 只记录来源，不作为运行门。运行时不采样后验、不训练，也不要求读取历史运行目录。`cycles` 必须是正整数；每次运行只做一次准备态和一个 `[1.5,1,0.75,0.5]` branch，失败即停止，跨圈原生状态连续。配置中的 `purpose` 使用稳定研究名，同时兼容原 `cell1_rpt200_mscc_100cycles` 元数据。入口仍为 `scripts/joule_mj1_mscc.py`，CPU执行文件为 `slurm/joule_mj1_mscc_cell1_rpt200.sbatch`。
+
+### 共享跨cell终点SBI合同
+
+[joule_mj1_endpoint_sbi_shared.json](joule_mj1_endpoint_sbi_shared.json)是共享终点条件模型的专用合同，引用既有11D prior、NSF/training recipe和固定MJ1物理定义，不复制权威参数值。它定义本次同RPT200满充相位、完整原生微分物理状态/固定7D/参考/边界条件、训练cell等权缩放、整cell合成分组与固定尝试/更新次数。cell roster和每cell 7D spec以该配置为准；source checkpoint与pool数据根由普通显式路径传入，不绑定历史作业或源码hash。
+
+2000指optimizer updates而不是2000次遍历所有train rows；共享trainer须精确计数，保留原Adam/loss/batch/clip，条件变换仅fit训练cell。配置存在不代表训练/泛化完成；实际产物与验证见[成果](../Achieve.md)及[MSCC索引](../results/MSCC/README.md)。
+
+### Joule老化与RPT语义
+
+来自Joule DOI `10.1016/j.joule.2026.102343` Methods/S13/S19，25°C、3.5Ah；名义协议不等于连续实测波形。
+
+- M/D/H首段分别为0.5C→3.8V、2C→3.9V、2C→4.0V，CV至0.1C；再0.5C→4.2V/CV至0.05C；1C放电至2.5V/CV至0.1C，每100圈RPT。1C首段仅属原九种筛选设计，非81颗的协议代码；cell1历史DMMMM。
+- RPT依S13按0.1C、0.5C分模式整段执行：各模式先40–80% SOC、步长2.5%的17点，Rest1分别10/30min、2C放电脉冲10s、Rest2 20min；随后该模式满充/满放，0.1C模式CV截止0.05C、0.5C模式0.2C。不改成每SOC交替两倍率。
+- Fresh首行电压作CC截止代理，实际SOC为响应；通常两mode共144步，区间起点执行剩余74步且标注未执行前缀。代理资格见`internal/joule_mj1_rpt_protocol.json`，不擅自升级source_matched或停止/取样事件资格。单批或0.1C容量观测不等于整场RPT完成，整场完成才续M。
+- 已发表数据温度25°C；10/40°C补测沿用协议，但不称论文已发表数据。放电前额外静置及Q=0事件未知，不补造。
 
 ## 3. 标准运行链依赖
 
@@ -60,7 +90,7 @@ template 配置仅在没有活跃消费者、不是唯一历史复现输入且�
 ## 5. 命名与变更规则
 
 - 有效合同命名：`<domain>_<responsibility>.json`，例如 `joule_mj1_7d_prior.json`；禁止日期/时间戳、`new`、`final`、`tmp`、`v2` 后缀。
-- 领域固定为 `sbi_0p1c` 与 `joule_mj1_7d`；职责固定为 `simulation`、`prior`、`posterior`、`closed_loop`。
+- 11D/7D 标准领域固定为 `sbi_0p1c` 与 `joule_mj1_7d`；职责固定为 `simulation`、`prior`、`posterior`、`closed_loop`。MSCC 仅有上述固定验证合同 `joule_mj1_mscc.json`，不据此扩展通用运行矩阵。
 - 新增有效合同前先确认它不能归入已有四类；否则只更新对应文件。
 - active 代码只能引用顶层有效合同或 `configs/internal/` 块；不得引用 `configs/template/`。
 - 修改顶层合同的科学字段须在变更说明和结果 README 中记录，并同步 `README.md`、`Achieve.md` 与相关结果索引。

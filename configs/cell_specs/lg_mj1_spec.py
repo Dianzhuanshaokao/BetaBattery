@@ -196,6 +196,10 @@ def get_base_params_mj1(params=None):
         'Electrolyte diffusivity [m2.s-1]': electrolyte_diffusivity,
         'Cation transference number': T_0_PLUS,
         'Thermodynamic factor': 2,
+        # R_f is the equivalent film resistance at the 5 nm reference thickness.
+        # rho_SEI,eff = R_f / 5 nm. The film term is R_f * L_SEI / 5 nm, so it
+        # equals R_f only when the actual SEI thickness is 5 nm. Do not read R_f
+        # as the resistance of the current thickness or as an identified resistivity.
         'SEI resistivity [Ohm.m]': params[6] / (5e-9),
         'Initial inner SEI thickness [m]': 2.5e-9,
         'Initial outer SEI thickness [m]': 2.5e-9,

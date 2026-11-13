@@ -6,7 +6,13 @@
 
 `decode_endpoint_11d_candidate`复用注册域检查并区分完整11维采样坐标和命名物理值；`build_endpoint_state_mapping_request`完整传递全部坐标，不静默固定theta/eps_s，不调用旧snapshot或estimator来代替新条件后验。源身份/相位是上下文声明，接口包装不证明实测Q=0事件或来源匹配。映射、物理前向、训练与后验工件的资格须分别记录，不能以请求成功或组件测试充当物理校正结果。
 
-2026-11-10 退化侧已交付真实PyBaMM初值适配与MSCC接续入口（见`src/degradation/AGENTS.md`的终点状态映射节）。2026-11-11 校准侧已交付端点条件SBI数据工厂、真实0.1C runner、训练适配器和trainer/sampler代码。47033先验数据集104/12训练；条件特征中整列NaN或零方差（该单cell/RPT上23列常量）按未定义丢弃、部分缺失拒绝、不填零/插值/标准化，输入回到200D Q–V。47035–47037是修复前223D失败诊断；47039（2000 epochs）train NLL -17.77、validation 30.93，82%原始样本在prior box内且拒绝采样成功，但104行上过拟合，单条0.1C Q–V对11维中7个传输/动力学维无可用签名，仍不是可辨识11D后验。适配器只接收调用方显式给出的完整11D候选，不把Q–V重合度当作参数真值。
+端点数据工厂、0.1C runner、训练适配器和trainer/sampler遵循同一完整11D候选合同。条件特征整列未定义或零方差时丢弃，部分缺失拒绝，不填零、插值或静默改变标准化；所有条件列被丢弃时输入为200D Q–V，只能解释为固定endpoint下的后验。训练损失、完整训练集NLL、验证集逐对NLL及抽样域诊断分别报告。评价不得据曲线重合度声称参数真值或可辨识性，不能根据真实残差挑候选。功能状态、预算比较及运行证据统一见[成果摘要](../../Achieve.md)与[MSCC结果索引](../../results/MSCC/README.md)，本文件不维护进度副本。
+
+## 共享跨cell终点SBI边界
+
+共享模型使用同相位原生微分状态物理场、固定7D/参考量及边界/外账条件，不以24D总量摘要冒充完整原生态。原生数值按variable scale/reference还原，不把镀锂数值scale当物理浓度；代数变量由候选DAE一致化重算。cell/RPT/source用于分组和provenance，不能作为连续物理ID输入。完整条件轴须随工件保存，实际布局由真实checkpoint核验，不能仅凭模型名称推定。
+
+条件mean/std仅由训练cell等权拟合并冻结，QV编码和11D目标顺序不变；validation/test/query禁止fit预处理、补缺测或clip。训练恒定字段在新context变化须报告不支持，不能默默删除差异来声称泛化。合成数据按整cell分组，所有预期endpoint与失败/未尝试保留；同endpoint独立test不能复用已参与训练/选模的数据，不按pool-local candidate ID判断独立性。科学选择与当前运行状态分别见[Workthrough](../../Workthrough.md)及[Achieve](../../Achieve.md)。
 
 ## 当前主线：相邻 RPT 区间 7D（2026-11-08）
 
