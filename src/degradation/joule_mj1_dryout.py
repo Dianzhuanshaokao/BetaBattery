@@ -122,6 +122,7 @@ class JouleMj1DryoutBatch:
     volume_tolerance_m3: float
     amount_tolerance_mol: float
     source_test_v_policy: Literal["record_only", "reject_outside_tolerance"]
+    reaction_lithium_identity_policy: Literal["reject", "record"] = "reject"
 
 
 @dataclass(frozen=True)
@@ -237,6 +238,8 @@ def _input_errors(batch: JouleMj1DryoutBatch) -> list[str]:
         "reject_outside_tolerance",
     ):
         errors.append("unsupported_source_test_v_policy")
+    if batch.reaction_lithium_identity_policy not in ("reject", "record"):
+        errors.append("unsupported_reaction_lithium_identity_policy")
     for name in (
         "pore_volume_before_m3",
         "pore_volume_after_m3",
@@ -436,7 +439,10 @@ def update_joule_mj1_dryout(
     reasons: list[str] = []
     amount_tol = float(batch.amount_tolerance_mol)
     volume_tol = float(batch.volume_tolerance_m3)
-    if abs(reaction_li_residual) > amount_tol:
+    if (
+        batch.reaction_lithium_identity_policy == "reject"
+        and abs(reaction_li_residual) > amount_tol
+    ):
         reasons.append("reaction_lithium_amount_balance_failed")
     if abs(reaction_ec_residual) > amount_tol:
         reasons.append("reaction_ec_amount_balance_failed")

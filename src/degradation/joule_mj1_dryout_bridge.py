@@ -75,6 +75,7 @@ def advance_dryout_boundary(
     ec_partial_molar_volume_m3_mol: float,
     amount_tolerance_mol: float,
     volume_tolerance_m3: float,
+    reaction_lithium_identity_policy: str = "reject",
 ) -> tuple[JouleMj1DryoutBatch, JouleMj1DryoutUpdate]:
     """Check one source-backed reaction stage and independent mixing candidate.
 
@@ -177,5 +178,6 @@ def advance_dryout_boundary(
         volume_tolerance_m3=volume_tolerance_m3,
         amount_tolerance_mol=amount_tolerance_mol,
         source_test_v_policy="record_only",
+        reaction_lithium_identity_policy=reaction_lithium_identity_policy,
     )
     return batch, update_joule_mj1_dryout(batch)

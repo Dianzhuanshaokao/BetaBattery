@@ -525,16 +525,19 @@ def test_endpoint_orchestration_rebuilds_handoff_particle_fields(monkeypatch):
     import degradation.joule_mj1_endpoint_initial_state as module
 
     source_solid = SolidLithiumInventory(0.1, 0.2, 0.01, 0.002, 0.003, 0.004)
-    handoff = WettedDomainHandoff(1.0, 1.0, 1.0, 1.0, 1e-6, source_solid)
+    handoff = WettedDomainHandoff(0.9, 0.8, 1.0, 1.1, 1e-6, source_solid)
     boundary = AccessibleDomainBoundary(
-        1.0,
-        0.0,
-        DryoutBoundary(1e-6, 1e-6, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0),
-        SolidLithiumInventory(0, 0, 0, 0, 0, 0),
+        0.8,
+        3e-8,
+        DryoutBoundary(1e-6, 1e-6, 2e-8, 1.1, 0.75, 0.2, 0.3, 1.0),
+        SolidLithiumInventory(0.01, 0.02, 0.001, 0.0002, 0.0003, 0.0004),
     )
     corrected = SimpleNamespace(
         solution=object(),
-        provenance={"source_model_time_s": 0.0},
+        provenance={
+            "source_model_time_s": 0.0,
+            "initialization_semantics": "accepted_handoff_then_particle_projection",
+        },
     )
     rpt_record = {
         "status": "completed",
@@ -554,6 +557,7 @@ def test_endpoint_orchestration_rebuilds_handoff_particle_fields(monkeypatch):
         },
     }
     captured = []
+    captured_boundaries = []
 
     def fake_corrected(request, *, forward, accessible_fraction, inputs=None, seven_d_role=None):
         return corrected
@@ -574,6 +578,7 @@ def test_endpoint_orchestration_rebuilds_handoff_particle_fields(monkeypatch):
 
     def fake_rpt(**kwargs):
         captured.append(kwargs["handoff"])
+        captured_boundaries.append(kwargs["boundary"])
         return rpt_record
 
     def fake_engine(**kwargs):
@@ -590,13 +595,15 @@ def test_endpoint_orchestration_rebuilds_handoff_particle_fields(monkeypatch):
         forward=SimpleNamespace(
             model=object(), parameter_values={}, solver=object(), var_pts={}
         ),
-        accessible_fraction=1.0,
+        accessible_fraction=0.8,
         reference={},
         rpt_run_kwargs={"handoff": handoff, "boundary": boundary},
         engine_kwargs={"candidate": object()},
     )
 
     carried = captured[0]
+    assert carried.source_fraction == pytest.approx(0.8)
+    assert carried.target_fraction == pytest.approx(0.8)
     assert carried.target_solid_lithium.negative_particles_mol == pytest.approx(0.11)
     assert carried.target_solid_lithium.positive_particles_mol == pytest.approx(0.21)
     assert carried.target_solid_lithium.planar_sei_mol == pytest.approx(0.01)
@@ -606,15 +613,35 @@ def test_endpoint_orchestration_rebuilds_handoff_particle_fields(monkeypatch):
     assert carried.source_liquid_lithium_mol == pytest.approx(1.2)
     assert carried.target_liquid_lithium_mol == pytest.approx(1.2)
     assert carried.target_pore_volume_m3 == pytest.approx(2e-6)
+    assert captured_boundaries[0].local.jelly_roll_ec_mol == pytest.approx(0.75)
+    assert captured_boundaries[0].local.reservoir_lithium_mol == pytest.approx(0.2)
+    assert captured_boundaries[0].local.reservoir_ec_mol == pytest.approx(0.3)
+    assert captured_boundaries[0].dry_solid_increment == boundary.dry_solid_increment
     assert result["corrected_handoff_delta"]["negative_particles_mol"] == pytest.approx(0.01)
     assert result["corrected_handoff_delta"]["positive_particles_mol"] == pytest.approx(0.01)
-    assert result["corrected_handoff_delta"]["electrolyte_lithium_mol"] == pytest.approx(0.2)
+    assert result["corrected_handoff_delta"]["electrolyte_lithium_mol"] == pytest.approx(0.1)
     assert result["corrected_handoff_delta"]["pore_volume_m3"] == pytest.approx(1e-6)
+    assert result["accepted_handoff"]["source_fraction"] == pytest.approx(0.9)
+    assert result["accepted_handoff"]["target_fraction"] == pytest.approx(0.8)
+    assert result["accepted_handoff"]["source_liquid_lithium_mol"] == pytest.approx(1.0)
+    assert result["accepted_handoff"]["target_liquid_lithium_mol"] == pytest.approx(1.1)
+    assert result["candidate_projection_delta"] == result["corrected_handoff_delta"]
+    assert result["initialization_semantics"] == "accepted_handoff_then_particle_projection"
 
 
-def _corrected_state_fixture(material_candidate=True, positive_candidate=True):
+def _corrected_state_fixture(
+    material_candidate=True,
+    positive_candidate=True,
+    source_fraction=0.9,
+    target_fraction=0.8,
+    source_liquid=1.0,
+    target_liquid=0.8,
+):
     from degradation.joule_mj1_endpoint_state import NativeEndpointContext
-    from degradation.joule_mj1_wetted_domain import SolidLithiumInventory
+    from degradation.joule_mj1_dryout_bridge import DryoutBoundary
+    from degradation.joule_mj1_wetted_domain import ACCESSIBLE_DOMAIN_INPUT, SolidLithiumInventory
+    from degradation.joule_mj1_wetted_domain_boundary import AccessibleDomainBoundary
+    from degradation.joule_mj1_wetted_domain_forward import WettedDomainHandoff
 
     names = (
         "D_s_n", "D_s_p", "k_n", "k_p", "D_e", "sigma_e", "R_f",
@@ -629,7 +656,23 @@ def _corrected_state_fixture(material_candidate=True, positive_candidate=True):
         last_state=SimpleNamespace(marker="last"),
         all_models=[object()],
         all_ys=[np.zeros((1, 1))],
-        all_inputs=[{}],
+        all_inputs=[{ACCESSIBLE_DOMAIN_INPUT: source_fraction}],
+    )
+    source_solid = SolidLithiumInventory(0.1, 0.2, 0.01, 0.002, 0.003, 0.004)
+    target_solid = SolidLithiumInventory(0.09, 0.18, 0.009, 0.0018, 0.0027, 0.0036)
+    handoff = WettedDomainHandoff(
+        source_fraction=source_fraction,
+        target_fraction=target_fraction,
+        source_liquid_lithium_mol=source_liquid,
+        target_liquid_lithium_mol=target_liquid,
+        target_pore_volume_m3=8e-7,
+        target_solid_lithium=target_solid,
+    )
+    boundary = AccessibleDomainBoundary(
+        target_fraction,
+        2e-8,
+        DryoutBoundary(8e-7, 8e-7, 2e-8, target_liquid, 8e-4, 0.02, 2e-5, 1.0),
+        SolidLithiumInventory(0.01, 0.02, 0.001, 0.0002, 0.0003, 0.0004),
     )
     context = NativeEndpointContext(
         cell_id=1,
@@ -638,9 +681,9 @@ def _corrected_state_fixture(material_candidate=True, positive_candidate=True):
         source_status="pybamm_solution",
         source_member=None,
         native_solution=source,
-        boundary=object(),
+        boundary=boundary,
         mechanical_lam_increment_mol=2.5e-7,
-        pending_handoff=object(),
+        pending_handoff=handoff,
         soc_zero_anchor_discharge_capacity_ah=None,
         model_time_s=1000.0,
         seven_d_log10_values=(-18.0, -4.2, -7.0, -10.0, -17.5, -8.5, -24.0),
@@ -701,6 +744,7 @@ def _corrected_state_fixture(material_candidate=True, positive_candidate=True):
 
 def _patch_corrected_state_dependencies(monkeypatch):
     import degradation.joule_mj1_endpoint_initial_state as module
+    from degradation.joule_mj1_wetted_domain import SolidLithiumInventory
 
     monkeypatch.setattr(module, "extract_native_particle_fields", lambda *a, **k: object())
     monkeypatch.setattr(
@@ -712,6 +756,26 @@ def _patch_corrected_state_dependencies(monkeypatch):
         ),
     )
     monkeypatch.setattr(module, "cache_physical_state", lambda solution: None)
+    monkeypatch.setattr(
+        module,
+        "initialise_wetted_domain_from_state",
+        lambda model, source, **kwargs: {
+            "fraction_before": kwargs["fraction_before"],
+            "fraction_after": kwargs["fraction_after"],
+            "liquid_lithium_before_mol": kwargs["liquid_lithium_before_mol"],
+            "liquid_lithium_after_mol": kwargs["liquid_lithium_after_mol"],
+            "source_state_vectors_modified": False,
+        },
+        raising=False,
+    )
+    monkeypatch.setattr(module, "write_particle_initial_conditions", lambda *a, **k: None)
+    monkeypatch.setattr(
+        module,
+        "extract_wetted_solid_lithium",
+        lambda *a, **k: SolidLithiumInventory(
+            0.09, 0.18, 0.009, 0.0018, 0.0027, 0.0036
+        ),
+    )
     monkeypatch.setattr(module, "build_consistent_endpoint_solution", lambda *a, **k: SimpleNamespace())
     monkeypatch.setattr(module, "_last_scalar", lambda *a, **k: 1.0)
 
@@ -728,7 +792,7 @@ def test_corrected_state_provenance_retains_candidate_and_parameter_identity(mon
     corrected = module.build_endpoint_corrected_state(
         request,
         forward=forward,
-        accessible_fraction=1.0,
+        accessible_fraction=0.8,
         seven_d_role="interval_posterior_mean",
     )
 
@@ -745,6 +809,8 @@ def test_corrected_state_provenance_retains_candidate_and_parameter_identity(mon
     assert provenance["seven_d_role"] == "interval_posterior_mean"
     assert provenance["mechanical_lam_increment_mol"] == pytest.approx(2.5e-7)
     assert provenance["state_kind"] == "explicit_endpoint_state_correction"
+    assert corrected.provenance["domain_initialisation"]["fraction_before"] == pytest.approx(0.9)
+    assert corrected.provenance["domain_initialisation"]["fraction_after"] == pytest.approx(0.8)
 
 
 def test_corrected_state_rejects_material_candidate_mismatch(monkeypatch):
@@ -758,8 +824,168 @@ def test_corrected_state_rejects_material_candidate_mismatch(monkeypatch):
         module.build_endpoint_corrected_state(
             request,
             forward=forward,
-            accessible_fraction=1.0,
+            accessible_fraction=0.8,
         )
+
+
+def test_corrected_state_applies_accepted_handoff_before_projection_and_preserves_source(monkeypatch):
+    import degradation.joule_mj1_endpoint_initial_state as module
+    from degradation.joule_mj1_wetted_domain import SolidLithiumInventory
+
+    request, forward, _ = _corrected_state_fixture()
+    source = request.native_context.native_solution
+    source_inputs_before = dict(source.all_inputs[-1])
+    source_y_before = source.all_ys[-1].copy()
+    calls = []
+    corrected_solution = SimpleNamespace(marker="corrected")
+    raw_solid = SolidLithiumInventory(0.1, 0.2, 0.01, 0.002, 0.003, 0.004)
+    projected_solid = SolidLithiumInventory(0.08, 0.17, 0.009, 0.0018, 0.0027, 0.0036)
+
+    monkeypatch.setattr(module, "cache_physical_state", lambda solution: calls.append("cache"))
+
+    def fake_handoff(model, source_solution, **kwargs):
+        calls.append("handoff")
+        assert model is forward.model
+        assert source_solution is source.last_state
+        assert kwargs == {
+            "fraction_before": 0.9,
+            "fraction_after": 0.8,
+            "liquid_lithium_before_mol": 1.0,
+            "liquid_lithium_after_mol": 0.8,
+        }
+        return {
+            "fraction_before": 0.9,
+            "fraction_after": 0.8,
+            "electrolyte_concentration_multiplier": (0.8 / 1.0) * (0.9 / 0.8),
+            "source_state_vectors_modified": False,
+        }
+
+    def fake_extract(*args, **kwargs):
+        calls.append("extract")
+        return object()
+
+    def fake_project(*args, **kwargs):
+        calls.append("project")
+        return (
+            SimpleNamespace(eps_s_after=np.array([0.6]), c_s_after_mol_m3=np.array([[1.0]])),
+            SimpleNamespace(eps_s_after=np.array([0.55]), c_s_after_mol_m3=np.array([[2.0]])),
+        )
+
+    def fake_write(*args, **kwargs):
+        calls.append("write_particle_ics")
+
+    def fake_consistent(*args, **kwargs):
+        calls.append("consistent_t0")
+        return corrected_solution
+
+    def fake_solid(solution, **kwargs):
+        return raw_solid if solution is source.last_state else projected_solid
+
+    def fake_liquid(solution, name):
+        return 1.0 if solution is source.last_state else 0.85
+
+    monkeypatch.setattr(module, "initialise_wetted_domain_from_state", fake_handoff, raising=False)
+    monkeypatch.setattr(module, "extract_native_particle_fields", fake_extract)
+    monkeypatch.setattr(module, "project_native_particle_fields", fake_project)
+    monkeypatch.setattr(module, "write_particle_initial_conditions", fake_write)
+    monkeypatch.setattr(module, "build_consistent_endpoint_solution", fake_consistent)
+    monkeypatch.setattr(module, "extract_wetted_solid_lithium", fake_solid)
+    monkeypatch.setattr(module, "_last_scalar", fake_liquid)
+
+    corrected = module.build_endpoint_corrected_state(
+        request,
+        forward=forward,
+        accessible_fraction=0.8,
+        seven_d_role="posterior_validation_draw",
+    )
+
+    assert calls == ["cache", "handoff", "extract", "project", "write_particle_ics", "consistent_t0"]
+    assert source.all_inputs[-1] == source_inputs_before
+    np.testing.assert_array_equal(source.all_ys[-1], source_y_before)
+    assert corrected.solution is corrected_solution
+    # This field remains the raw source snapshot for the existing 24D condition contract.
+    assert corrected.inventories_before["negative_particles_mol"] == pytest.approx(0.1)
+    assert corrected.provenance["inventories_after_handoff_before_projection"]["negative_particles_mol"] == pytest.approx(0.09)
+    assert corrected.provenance["inventories_after_handoff_before_projection"]["accessible_pore_volume_m3"] == pytest.approx(8e-7)
+    assert corrected.provenance["source_to_handoff_delta"]["electrolyte_lithium_mol"] == pytest.approx(-0.2)
+    assert corrected.provenance["candidate_projection_delta"]["negative_particles_mol"] == pytest.approx(-0.01)
+    assert corrected.provenance["candidate_projection_delta"]["electrolyte_lithium_mol"] == pytest.approx(0.05)
+    assert corrected.delta_particle_lithium_mol == pytest.approx(-0.02)
+    assert corrected.provenance["initialization_semantics"] == "accepted_handoff_then_particle_projection"
+
+
+def test_same_fraction_handoff_still_applies_nonidentity_liquid_mix(monkeypatch):
+    import degradation.joule_mj1_endpoint_initial_state as module
+
+    request, forward, _ = _corrected_state_fixture(
+        source_fraction=0.8,
+        target_fraction=0.8,
+        source_liquid=1.0,
+        target_liquid=1.1,
+    )
+    _patch_corrected_state_dependencies(monkeypatch)
+    observed = []
+
+    def record_handoff(model, source, **kwargs):
+        observed.append(dict(kwargs))
+        return {"electrolyte_concentration_multiplier": 1.1}
+
+    monkeypatch.setattr(module, "initialise_wetted_domain_from_state", record_handoff)
+    corrected = module.build_endpoint_corrected_state(
+        request,
+        forward=forward,
+        accessible_fraction=0.8,
+    )
+
+    assert observed == [{
+        "fraction_before": 0.8,
+        "fraction_after": 0.8,
+        "liquid_lithium_before_mol": 1.0,
+        "liquid_lithium_after_mol": 1.1,
+    }]
+    assert corrected.provenance["accepted_handoff"]["source_fraction"] == pytest.approx(0.8)
+    assert corrected.provenance["accepted_handoff"]["target_fraction"] == pytest.approx(0.8)
+    assert corrected.provenance["accepted_handoff"]["source_liquid_lithium_mol"] == pytest.approx(1.0)
+    assert corrected.provenance["accepted_handoff"]["target_liquid_lithium_mol"] == pytest.approx(1.1)
+
+
+def test_corrected_state_accepts_only_the_target_accessible_fraction_input(monkeypatch):
+    import degradation.joule_mj1_endpoint_initial_state as module
+    from degradation.joule_mj1_wetted_domain import ACCESSIBLE_DOMAIN_INPUT
+
+    request, forward, _ = _corrected_state_fixture()
+    _patch_corrected_state_dependencies(monkeypatch)
+    corrected = module.build_endpoint_corrected_state(
+        request,
+        forward=forward,
+        accessible_fraction=0.8,
+        inputs={ACCESSIBLE_DOMAIN_INPUT: 0.8},
+    )
+    assert corrected.solution is not None
+
+
+def test_corrected_state_rejects_conflicting_accessible_fraction_input_before_mapping(monkeypatch):
+    import degradation.joule_mj1_endpoint_initial_state as module
+    from degradation.joule_mj1_wetted_domain import ACCESSIBLE_DOMAIN_INPUT
+
+    request, forward, _ = _corrected_state_fixture()
+    _patch_corrected_state_dependencies(monkeypatch)
+    initializer_calls = []
+    monkeypatch.setattr(
+        module,
+        "initialise_wetted_domain_from_state",
+        lambda *args, **kwargs: initializer_calls.append((args, kwargs)),
+    )
+
+    with pytest.raises(ValueError, match="accessible-domain input conflicts"):
+        module.build_endpoint_corrected_state(
+            request,
+            forward=forward,
+            accessible_fraction=0.8,
+            inputs={ACCESSIBLE_DOMAIN_INPUT: 0.75},
+        )
+
+    assert initializer_calls == []
 
 
 @pytest.mark.skipif(
@@ -776,10 +1002,14 @@ def test_real_coarse_model_corrected_state_is_consistent():
     from degradation.joule_mj1_wetted_domain import (
         ACCESSIBLE_DOMAIN_INPUT,
         SolidLithiumInventory,
+        transfer_solid_to_dry_domain,
     )
+    from degradation.joule_mj1_dryout_bridge import DryoutBoundary
+    from degradation.joule_mj1_wetted_domain_boundary import AccessibleDomainBoundary
     from degradation.joule_mj1_wetted_domain_forward import (
         JouleMj1WettedDomainForward,
         WettedDomainHandoff,
+        extract_wetted_solid_lithium,
     )
 
     root = Path(__file__).resolve().parents[1]
@@ -793,17 +1023,20 @@ def test_real_coarse_model_corrected_state_is_consistent():
         results_root=root / "results",
     )
     engine = factory()
-    boundary = engine.boundary
-    handoff = WettedDomainHandoff(
-        source_fraction=boundary.accessible_fraction,
-        target_fraction=boundary.accessible_fraction,
-        source_liquid_lithium_mol=boundary.local.jelly_roll_lithium_mol,
-        target_liquid_lithium_mol=boundary.local.jelly_roll_lithium_mol,
-        target_pore_volume_m3=boundary.local.pore_volume_m3,
-        target_solid_lithium=SolidLithiumInventory(0, 0, 0, 0, 0, 0),
+    source_boundary = engine.boundary
+    source_fraction = source_boundary.accessible_fraction
+    target_fraction = source_fraction * 0.98
+    source_solid = SolidLithiumInventory(0, 0, 0, 0, 0, 0)
+    source_handoff = WettedDomainHandoff(
+        source_fraction=source_fraction,
+        target_fraction=source_fraction,
+        source_liquid_lithium_mol=source_boundary.local.jelly_roll_lithium_mol,
+        target_liquid_lithium_mol=source_boundary.local.jelly_roll_lithium_mol,
+        target_pore_volume_m3=source_boundary.local.pore_volume_m3,
+        target_solid_lithium=source_solid,
     )
 
-    def make_forward():
+    def make_forward(handoff):
         return JouleMj1WettedDomainForward(
             full_parameter_values=engine.parameter_values,
             log10_7d_parameters=engine.log10_7d_parameters,
@@ -817,15 +1050,62 @@ def test_real_coarse_model_corrected_state_is_consistent():
             material_volume_porosity_candidate=True,
         )
 
-    source_forward = make_forward()
+    source_forward = make_forward(source_handoff)
     source_solution = build_consistent_endpoint_solution(
         source_forward.model,
         parameter_values=source_forward.parameter_values,
         solver=source_forward.solver,
         var_pts=source_forward.var_pts,
-        inputs={ACCESSIBLE_DOMAIN_INPUT: boundary.accessible_fraction},
+        inputs={ACCESSIBLE_DOMAIN_INPUT: source_boundary.accessible_fraction},
     )
-    target_forward = make_forward()
+    source_input_before = dict(source_solution.all_inputs[-1])
+    source_y_before = source_solution.all_ys[-1].copy()
+    source_liquid = float(
+        source_solution["Total lithium in electrolyte [mol]"].entries[-1]
+    )
+    target_liquid = source_liquid * 0.99
+    source_fraction_value = source_solution.all_inputs[-1][ACCESSIBLE_DOMAIN_INPUT]
+    source_fraction = float(
+        source_fraction_value.item()
+        if hasattr(source_fraction_value, "item")
+        else source_fraction_value
+    )
+    source_wet_solid = extract_wetted_solid_lithium(
+        source_solution.last_state, lithium_per_sei_mole=2.0
+    )
+    transfer = transfer_solid_to_dry_domain(
+        source_wet_solid,
+        source_boundary.dry_solid_increment,
+        fraction_before=source_fraction,
+        fraction_after=target_fraction,
+    )
+    target_pore = source_boundary.local.pore_volume_m3 * (target_fraction / source_fraction)
+    target_handoff = WettedDomainHandoff(
+        source_fraction=source_fraction,
+        target_fraction=target_fraction,
+        source_liquid_lithium_mol=source_liquid,
+        target_liquid_lithium_mol=target_liquid,
+        target_pore_volume_m3=target_pore,
+        target_solid_lithium=transfer.wetted,
+    )
+    target_boundary = AccessibleDomainBoundary(
+        accessible_fraction=target_fraction,
+        dry_pore_volume_m3=source_boundary.dry_pore_volume_m3
+        + source_boundary.local.pore_volume_m3 - target_pore,
+        local=DryoutBoundary(
+            pore_volume_m3=target_pore,
+            jelly_roll_liquid_volume_m3=target_pore,
+            reservoir_volume_m3=max(source_boundary.local.reservoir_volume_m3, 1e-9),
+            jelly_roll_lithium_mol=target_liquid,
+            jelly_roll_ec_mol=source_boundary.local.jelly_roll_ec_mol,
+            reservoir_lithium_mol=source_boundary.local.reservoir_lithium_mol
+            + source_liquid - target_liquid,
+            reservoir_ec_mol=source_boundary.local.reservoir_ec_mol,
+            effective_wetted_fraction=1.0,
+        ),
+        dry_solid_increment=transfer.dry_increment,
+    )
+    target_forward = make_forward(target_handoff)
     parameters = source_forward.parameter_values
     eps_n = float(parameters["Negative electrode active material volume fraction"])
     eps_p = float(parameters["Positive electrode active material volume fraction"])
@@ -853,9 +1133,9 @@ def test_real_coarse_model_corrected_state_is_consistent():
         source_status="pybamm_solution",
         source_member=None,
         native_solution=source_solution.last_state,
-        boundary=boundary,
+        boundary=target_boundary,
         mechanical_lam_increment_mol=0.0,
-        pending_handoff=handoff,
+        pending_handoff=target_handoff,
         soc_zero_anchor_discharge_capacity_ah=None,
         model_time_s=0.0,
         seven_d_log10_values=engine.log10_7d_parameters,
@@ -881,12 +1161,37 @@ def test_real_coarse_model_corrected_state_is_consistent():
     corrected = build_endpoint_corrected_state(
         request,
         forward=target_forward,
-        accessible_fraction=boundary.accessible_fraction,
+        accessible_fraction=target_fraction,
         seven_d_role="interval_posterior_mean",
     )
 
     assert corrected.solution is not None
     assert np.isfinite(corrected.delta_particle_lithium_mol)
+    assert source_solution.all_inputs[-1] == source_input_before
+    np.testing.assert_array_equal(source_solution.all_ys[-1], source_y_before)
+    corrected_fraction_value = corrected.solution.all_inputs[-1][ACCESSIBLE_DOMAIN_INPUT]
+    corrected_fraction = float(
+        corrected_fraction_value.item()
+        if hasattr(corrected_fraction_value, "item")
+        else corrected_fraction_value
+    )
+    source_fraction_after_value = source_solution.all_inputs[-1][ACCESSIBLE_DOMAIN_INPUT]
+    source_fraction_after = float(
+        source_fraction_after_value.item()
+        if hasattr(source_fraction_after_value, "item")
+        else source_fraction_after_value
+    )
+    assert corrected_fraction == pytest.approx(target_fraction)
+    assert source_fraction_after == pytest.approx(source_fraction)
+    assert corrected.provenance["domain_initialisation"]["fraction_before"] == pytest.approx(
+        source_fraction
+    )
+    assert corrected.provenance["domain_initialisation"]["fraction_after"] == pytest.approx(
+        target_fraction
+    )
+    assert corrected.provenance["domain_initialisation"][
+        "electrolyte_concentration_multiplier"
+    ] == pytest.approx((target_liquid / source_liquid) * (source_fraction / target_fraction))
     assert corrected.provenance["material_volume_porosity_candidate"] is True
     assert corrected.provenance["positive_current_candidate"] is True
     assert corrected.provenance["sampling_coordinates_11d"] == list(request.sampling_coordinates_11d)
@@ -926,3 +1231,79 @@ def test_consistent_solution_uses_simulation_built_model_attribute(monkeypatch):
 
     assert solver.set_up_model is built
     assert solution.args[2][0] is built
+
+
+def test_endpoint_rpt_orchestration_propagates_non_200_rpt_cycle(monkeypatch):
+    import degradation.joule_mj1_endpoint_initial_state as module
+
+    observed = []
+    rpt_record = {
+        "status": "completed",
+        "batches": [
+            {
+                "forward": {
+                    "step_results": [
+                        {
+                            "discharge_capacity_ah": [0.0, 0.15, 0.30],
+                            "terminal_voltage_v": [4.2, 3.6, 2.5],
+                        }
+                    ]
+                }
+            }
+        ],
+        "continuation_solution": object(),
+        "final_boundary": object(),
+        "final_handoff": object(),
+        "mechanical_lam_increment_mol": 2.5e-7,
+        "completed_model_time_s": 500.0,
+        "continuation_state_provenance": {
+            "cell_id": 8,
+            "rpt_cycle": 300,
+            "completed_event": "rpt300_two_mode_protocol_complete",
+            "state_kind": "pybamm_solution",
+        },
+    }
+
+    monkeypatch.setattr(
+        module,
+        "build_endpoint_corrected_state",
+        lambda req, **k: SimpleNamespace(
+            solution=object(),
+            provenance={"source_model_time_s": 1000.0, "rpt_cycle": 300},
+        ),
+    )
+
+    def fake_rpt(**kwargs):
+        observed.append(kwargs["rpt_cycle"])
+        return rpt_record
+
+    monkeypatch.setattr(module, "run_nominal_rpt", fake_rpt)
+    monkeypatch.setattr(
+        module.JouleMj1MSCCEngine,
+        "from_rpt_endpoint",
+        staticmethod(lambda **k: "engine-300"),
+    )
+
+    result = module.run_endpoint_rpt_and_prepare(
+        SimpleNamespace(
+            native_context=SimpleNamespace(rpt_cycle=300),
+            observation_qv=np.zeros((100, 2), dtype=np.float32),
+        ),
+        forward=object(),
+        accessible_fraction=0.9,
+        reference={},
+        rpt_run_kwargs={"boundary": object()},
+        engine_kwargs={"candidate": object()},
+    )
+
+    assert result["status"] == "completed"
+    assert result["engine"] == "engine-300"
+    assert observed == [300]
+
+    summary_no_obs = module.compute_0p1c_qv_summary(
+        rpt_record["batches"][0]["forward"]["step_results"], None
+    )
+    assert summary_no_obs["status"] == "completed"
+    assert summary_no_obs["model_capacity_ah"] == pytest.approx(0.30)
+    assert summary_no_obs["encoded_qv_rmse"] is None
+    assert summary_no_obs["observed_encoded_qv"] is None

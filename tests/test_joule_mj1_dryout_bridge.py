@@ -285,7 +285,34 @@ def test_zero_reservoir_draw_preserves_existing_reservoir_amounts():
     assert batch.reservoir_ec_after_candidate_mol == 0.25
 
 
-def test_negative_initial_reservoir_amount_still_fails_closed():
+def test_segment_lithium_identity_gap_is_recorded_and_still_rejected_by_default():
+    boundary, observables = _case(
+        net_plated_dead_lithium_mol=0.0,
+        pore_after=0.875,
+        reservoir_volume=0.0,
+    )
+    start, end = observables["endpoint_values"]["electrolyte_lithium_mol"]
+    observables["endpoint_values"]["electrolyte_lithium_mol"] = (start, end + 3e-9)
+
+    _, rejected = _advance(
+        boundary,
+        observables,
+        lithium_metal_partial_molar_volume_m3_mol=1.0,
+        amount_tolerance_mol=1e-9,
+    )
+    _, recorded = _advance(
+        boundary,
+        observables,
+        lithium_metal_partial_molar_volume_m3_mol=1.0,
+        amount_tolerance_mol=1e-9,
+        reaction_lithium_identity_policy="record",
+    )
+
+    assert rejected.accepted is False
+    assert rejected.rejection_reasons == ("reaction_lithium_amount_balance_failed",)
+    assert recorded.accepted is True
+    assert recorded.state is not None
+    assert recorded.diagnostics["reaction_lithium_balance_residual_mol"] == pytest.approx(-3e-9)
     boundary, observables = _case(
         net_plated_dead_lithium_mol=0.0,
         pore_after=0.875,

@@ -119,6 +119,7 @@ def advance_accessible_domain_boundary(
     ec_partial_molar_volume_m3_mol: float,
     amount_tolerance_mol: float,
     volume_tolerance_m3: float,
+    reaction_lithium_identity_policy: str = "reject",
 ) -> AccessibleDomainBoundaryUpdate:
     """Advance one explicit boundary without rescaling its domain ledger twice.
 
@@ -141,6 +142,7 @@ def advance_accessible_domain_boundary(
             ec_partial_molar_volume_m3_mol=ec_partial_molar_volume_m3_mol,
             amount_tolerance_mol=amount_tolerance_mol,
             volume_tolerance_m3=volume_tolerance_m3,
+            reaction_lithium_identity_policy=reaction_lithium_identity_policy,
         )
     except (AttributeError, KeyError, TypeError, ValueError, OverflowError) as exc:
         source_li = _source_end_liquid_lithium(observables)

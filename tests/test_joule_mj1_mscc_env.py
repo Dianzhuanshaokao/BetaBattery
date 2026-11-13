@@ -502,3 +502,75 @@ def test_step_exception_is_a_truncated_transition_with_traceback():
     assert info["failure_category"] == "engine_exception"
     assert "native solver exception" in info["failure_traceback"]
     assert observation == env.last_observation
+
+
+def test_env_prepares_endpoint_only_engine_via_prepare_from_rpt_endpoint():
+    class _EndpointOnlyEngineAdapter:
+        def __init__(self, inner):
+            self._inner = inner
+            self.endpoint_prepare_calls = 0
+
+        def __getattr__(self, name):
+            if name == "prepare":
+                raise AttributeError(name)
+            return getattr(self._inner, name)
+
+        def prepare_from_rpt_endpoint(self):
+            self.endpoint_prepare_calls += 1
+            return self._inner.prepare()
+
+        def fork(self):
+            return _EndpointOnlyEngineAdapter(self._inner.fork())
+
+    inner = FakeEngine()
+    inner.input_source = {"cell_id": 8, "rpt_cycle": 200, "source_status": "endpoint"}
+    adapter = _EndpointOnlyEngineAdapter(inner)
+    env = JouleMj1MSCCEnv(engine_factory=lambda: adapter)
+
+    obs, info = env.reset()
+    assert isinstance(obs, dict) and len(obs) == 5
+    assert adapter.endpoint_prepare_calls == 1
+
+    next_obs, reward, terminated, truncated, step_info = env.step([0.5, 0.5, 0.5, 0.5])
+    assert isinstance(next_obs, dict) and len(next_obs) == 5
+    assert reward == 0.0
+    assert not terminated and not truncated
+    assert isinstance(step_info, dict) and step_info
+
+    reset_obs, _ = env.reset()
+    assert isinstance(reset_obs, dict) and len(reset_obs) == 5
+    assert adapter.endpoint_prepare_calls == 1
+
+
+def test_env_dispatches_from_rpt_endpoint_engine_without_running_prepare():
+    class _DualMethodEndpointEngine(FakeEngine):
+        def __init__(self):
+            super().__init__()
+            self._preparation_mode = "endpoint_0p5c"
+            self.full_prepare_calls = 0
+            self.endpoint_prepare_calls = 0
+
+        def prepare(self):
+            self.full_prepare_calls += 1
+            raise AssertionError("full prepare() must not be called for endpoint_0p5c engine")
+
+        def prepare_from_rpt_endpoint(self):
+            self.endpoint_prepare_calls += 1
+            return super().prepare()
+
+        def fork(self):
+            cloned = super().fork()
+            cloned._preparation_mode = self._preparation_mode
+            return cloned
+
+    engine = _DualMethodEndpointEngine()
+    engine.input_source = {"cell_id": 8, "rpt_cycle": 200}
+    env = JouleMj1MSCCEnv(engine=engine)
+
+    obs, _ = env.reset()
+    assert isinstance(obs, dict) and len(obs) == 5
+    assert engine.full_prepare_calls == 0
+    assert engine.endpoint_prepare_calls == 1
+
+    _, _, terminated, truncated, _ = env.step([0.5, 0.5, 0.5, 0.5])
+    assert not terminated and not truncated

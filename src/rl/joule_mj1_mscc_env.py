@@ -148,7 +148,13 @@ class JouleMj1MSCCEnv(gym.Env):
                     candidate_engine = self._configured_engine
                 if candidate_engine is None:
                     raise RuntimeError("engine factory returned None")
-                preparation = candidate_engine.prepare()
+                if getattr(candidate_engine, "_preparation_mode", None) == "endpoint_0p5c" or (
+                    not hasattr(candidate_engine, "prepare")
+                    and hasattr(candidate_engine, "prepare_from_rpt_endpoint")
+                ):
+                    preparation = candidate_engine.prepare_from_rpt_endpoint()
+                else:
+                    preparation = candidate_engine.prepare()
                 self._require_completed_preparation(preparation)
                 prepared_observation = self._observation_from_result(preparation)
             except Exception as exc:

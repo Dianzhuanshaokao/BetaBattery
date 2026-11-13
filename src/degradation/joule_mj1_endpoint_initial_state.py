@@ -29,6 +29,7 @@ from degradation.joule_mj1_state_transfer import cache_physical_state
 from degradation.joule_mj1_wetted_domain import (
     ACCESSIBLE_DOMAIN_INPUT,
     SolidLithiumInventory,
+    initialise_wetted_domain_from_state,
 )
 from degradation.joule_mj1_wetted_domain_boundary import AccessibleDomainBoundary
 from degradation.joule_mj1_wetted_domain_forward import (
@@ -319,8 +320,10 @@ class EndpointCorrectedState:
     """Correction payload with a real t=0 native Solution.
 
     The two projections are array-only records; the Solution is the actual
-    corrected native state. Its provenance distinguishes it from a thermal
-    continuation and from a solved RPT batch.
+    corrected native state. ``inventories_before`` keeps the raw-source
+    snapshot used by the fixed native-condition feature contract. The accepted
+    handoff target and candidate projection baseline are recorded separately
+    in provenance.
     """
 
     solution: Any = field(repr=False, compare=False)
@@ -445,6 +448,102 @@ def build_consistent_endpoint_solution(
     return solution
 
 
+def rebuild_endpoint_candidate_target_state(
+    boundary: AccessibleDomainBoundary,
+    handoff: WettedDomainHandoff,
+    *,
+    accessible_fraction: float,
+    audit: Mapping[str, Any],
+) -> tuple[WettedDomainHandoff, AccessibleDomainBoundary, dict[str, float], dict[str, Any]]:
+    """Rebind candidate inventories at the already-applied handoff target.
+
+    The original source-to-target handoff is retained as separate evidence.
+    The returned handoff is identity on the target domain because the endpoint
+    initial-state builder has already applied the checkpoint handoff before
+    projection.
+    """
+    if not isinstance(boundary, AccessibleDomainBoundary):
+        raise TypeError("endpoint target boundary must be an AccessibleDomainBoundary")
+    if not isinstance(handoff, WettedDomainHandoff):
+        raise TypeError("endpoint source handoff must be a WettedDomainHandoff")
+    target_fraction = float(accessible_fraction)
+    if not math.isclose(
+        boundary.accessible_fraction, handoff.target_fraction, rel_tol=0.0, abs_tol=1e-12
+    ) or not math.isclose(
+        target_fraction, boundary.accessible_fraction, rel_tol=0.0, abs_tol=1e-12
+    ):
+        raise ValueError("endpoint target fraction differs from the accepted boundary/handoff")
+
+    audit_solid = audit["solid_lithium_mol"]
+    target_solid = handoff.target_solid_lithium
+    candidate_solid = SolidLithiumInventory(
+        negative_particles_mol=float(audit_solid["negative_particles_mol"]),
+        positive_particles_mol=float(audit_solid["positive_particles_mol"]),
+        planar_sei_mol=target_solid.planar_sei_mol,
+        crack_sei_mol=target_solid.crack_sei_mol,
+        plated_mol=target_solid.plated_mol,
+        dead_mol=target_solid.dead_mol,
+    )
+    candidate_liquid = float(audit["electrolyte_lithium_mol"])
+    candidate_pore = float(audit["accessible_pore_volume_m3"])
+    if not math.isfinite(candidate_liquid) or candidate_liquid <= 0.0:
+        raise ValueError("candidate electrolyte lithium must be finite and positive")
+    if not math.isfinite(candidate_pore) or candidate_pore <= 0.0:
+        raise ValueError("candidate accessible pore volume must be finite and positive")
+
+    candidate_projection_delta = {
+        name: float(getattr(candidate_solid, name) - getattr(target_solid, name))
+        for name in (
+            "negative_particles_mol",
+            "positive_particles_mol",
+            "planar_sei_mol",
+            "crack_sei_mol",
+            "plated_mol",
+            "dead_mol",
+        )
+    }
+    candidate_projection_delta["electrolyte_lithium_mol"] = (
+        candidate_liquid - float(handoff.target_liquid_lithium_mol)
+    )
+    candidate_projection_delta["pore_volume_m3"] = (
+        candidate_pore - float(handoff.target_pore_volume_m3)
+    )
+
+    target_boundary_state = {
+        "accessible_fraction": float(boundary.accessible_fraction),
+        "dry_pore_volume_m3": float(boundary.dry_pore_volume_m3),
+        "local": asdict(boundary.local),
+        "dry_solid_increment": asdict(boundary.dry_solid_increment),
+    }
+    accepted_handoff = {
+        "source_fraction": float(handoff.source_fraction),
+        "target_fraction": float(handoff.target_fraction),
+        "source_liquid_lithium_mol": float(handoff.source_liquid_lithium_mol),
+        "target_liquid_lithium_mol": float(handoff.target_liquid_lithium_mol),
+        "target_pore_volume_m3": float(handoff.target_pore_volume_m3),
+        "target_solid_lithium": asdict(handoff.target_solid_lithium),
+        "target_boundary": target_boundary_state,
+    }
+    candidate_boundary = replace(
+        boundary,
+        local=replace(
+            boundary.local,
+            pore_volume_m3=candidate_pore,
+            jelly_roll_liquid_volume_m3=candidate_pore,
+            jelly_roll_lithium_mol=candidate_liquid,
+        ),
+    )
+    identity_handoff = WettedDomainHandoff(
+        source_fraction=target_fraction,
+        target_fraction=target_fraction,
+        source_liquid_lithium_mol=candidate_liquid,
+        target_liquid_lithium_mol=candidate_liquid,
+        target_pore_volume_m3=candidate_pore,
+        target_solid_lithium=candidate_solid,
+    )
+    return identity_handoff, candidate_boundary, candidate_projection_delta, accepted_handoff
+
+
 def _last_scalar(solution: Any, name: str) -> float:
     values = np.asarray(solution[name].entries, dtype=np.float64).reshape(-1)
     if not values.size or not np.isfinite(values).all():
@@ -473,7 +572,7 @@ def build_endpoint_corrected_state(
     inputs: Mapping[str, Any] | None = None,
     seven_d_role: str | None = None,
 ) -> EndpointCorrectedState:
-    """Map one native full-charge endpoint into a consistent corrected state."""
+    """Apply accepted endpoint handoff, then project and initialize one candidate."""
     if not isinstance(request, EndpointStateMappingRequest):
         raise TypeError("request must be an EndpointStateMappingRequest")
     source = request.native_context.native_solution
@@ -496,18 +595,60 @@ def build_endpoint_corrected_state(
             raise ValueError(
                 "source and target positive_current_candidate identities must match"
             )
+    context = request.native_context
+    handoff = context.pending_handoff
+    boundary = context.boundary
+    if not isinstance(handoff, WettedDomainHandoff):
+        raise TypeError("native endpoint context must carry an explicit pending handoff")
+    if not isinstance(boundary, AccessibleDomainBoundary):
+        raise TypeError("native endpoint context must carry an explicit accessible boundary")
+    if not math.isclose(
+        boundary.accessible_fraction, handoff.target_fraction, rel_tol=0.0, abs_tol=1e-12
+    ) or not math.isclose(
+        float(accessible_fraction), boundary.accessible_fraction, rel_tol=0.0, abs_tol=1e-12
+    ):
+        raise ValueError("requested endpoint fraction differs from accepted boundary/handoff target")
+    if inputs is not None and ACCESSIBLE_DOMAIN_INPUT in inputs:
+        override = inputs[ACCESSIBLE_DOMAIN_INPUT]
+        if isinstance(override, (bool, np.bool_)):
+            raise ValueError(
+                "corrected-state accessible-domain input conflicts with accepted handoff target"
+            )
+        try:
+            override_fraction = float(override.item() if hasattr(override, "item") else override)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError(
+                "corrected-state accessible-domain input conflicts with accepted handoff target"
+            ) from exc
+        if not math.isfinite(override_fraction) or not math.isclose(
+            override_fraction, float(accessible_fraction), rel_tol=0.0, abs_tol=1e-12
+        ):
+            raise ValueError(
+                "corrected-state accessible-domain input conflicts with accepted handoff target"
+            )
+
     source_inputs = source.all_inputs[-1]
     if isinstance(source_inputs, Mapping) and ACCESSIBLE_DOMAIN_INPUT in source_inputs:
         raw_fraction = source_inputs[ACCESSIBLE_DOMAIN_INPUT]
         source_fraction = float(raw_fraction.item() if hasattr(raw_fraction, "item") else raw_fraction)
-        if not math.isclose(source_fraction, float(accessible_fraction), rel_tol=0.0, abs_tol=1e-12):
-            raise ValueError("source accessible-domain fraction differs from the requested fraction")
-    elif not math.isclose(float(accessible_fraction), 1.0, rel_tol=0.0, abs_tol=1e-12):
-        raise ValueError("an original full-domain source must use accessible_fraction=1")
+        if not math.isclose(source_fraction, handoff.source_fraction, rel_tol=0.0, abs_tol=1e-12):
+            raise ValueError("source accessible-domain fraction differs from pending handoff source")
+    elif not math.isclose(handoff.source_fraction, 1.0, rel_tol=0.0, abs_tol=1e-12):
+        raise ValueError("an original full-domain source must use pending handoff source fraction 1")
 
+    target_model = forward.model
+    cache_physical_state(source.last_state)
+    domain_initialisation = initialise_wetted_domain_from_state(
+        target_model,
+        source.last_state,
+        fraction_before=handoff.source_fraction,
+        fraction_after=handoff.target_fraction,
+        liquid_lithium_before_mol=handoff.source_liquid_lithium_mol,
+        liquid_lithium_after_mol=handoff.target_liquid_lithium_mol,
+    )
     native = extract_native_particle_fields(
         source,
-        target_model=forward.model,
+        target_model=target_model,
         expected_var_pts=forward.var_pts,
     )
     parameter_values = forward.parameter_values
@@ -542,16 +683,9 @@ def build_endpoint_corrected_state(
         positive_geometry=positive_geometry,
     )
 
-    target_model = forward.model
-    cache_physical_state(source.last_state)
-    target_model.set_initial_conditions_from(
-        source.last_state,
-        inputs={ACCESSIBLE_DOMAIN_INPUT: float(accessible_fraction)},
-    )
     write_particle_initial_conditions(target_model, negative, positive)
-    solution_inputs = {ACCESSIBLE_DOMAIN_INPUT: float(accessible_fraction)}
-    if inputs:
-        solution_inputs.update(dict(inputs))
+    solution_inputs = {} if inputs is None else dict(inputs)
+    solution_inputs[ACCESSIBLE_DOMAIN_INPUT] = float(accessible_fraction)
     solution = build_consistent_endpoint_solution(
         target_model,
         parameter_values=parameter_values,
@@ -570,18 +704,38 @@ def build_endpoint_corrected_state(
     after["electrolyte_lithium_mol"] = _last_scalar(
         solution, "Total lithium in electrolyte [mol]"
     )
+    target_inventories = asdict(handoff.target_solid_lithium)
+    target_inventories["electrolyte_lithium_mol"] = float(
+        handoff.target_liquid_lithium_mol
+    )
+    target_inventories["accessible_pore_volume_m3"] = float(
+        handoff.target_pore_volume_m3
+    )
+    source_to_handoff_delta = {
+        name: float(target_inventories[name] - before[name])
+        for name in target_inventories
+        if name in before
+    }
+    source_to_handoff_delta["accessible_fraction"] = float(
+        handoff.target_fraction - handoff.source_fraction
+    )
+    candidate_projection_delta = {
+        name: float(after[name] - target_inventories[name])
+        for name in after
+        if name in target_inventories
+    }
     delta = (
         after["negative_particles_mol"]
         + after["positive_particles_mol"]
-        - before["negative_particles_mol"]
-        - before["positive_particles_mol"]
+        - float(handoff.target_solid_lithium.negative_particles_mol)
+        - float(handoff.target_solid_lithium.positive_particles_mol)
     )
-    context = request.native_context
     from degradation.li2025_7d_parameters import decode_li2025_7d
 
     provenance = {
         "cell_id": context.cell_id,
         "rpt_cycle": context.rpt_cycle,
+        "initialization_semantics": "accepted_handoff_then_particle_projection",
         "completed_event": context.source_phase,
         "state_kind": "explicit_endpoint_state_correction",
         "source": "joule_mj1_endpoint_initial_state.build_endpoint_corrected_state",
@@ -605,6 +759,24 @@ def build_endpoint_corrected_state(
         },
         "mechanical_lam_increment_mol": context.mechanical_lam_increment_mol,
         "mechanical_lam_status": "source_checkpoint_scalar_not_reidentified",
+        "domain_initialisation": dict(domain_initialisation),
+        "accepted_handoff": {
+            "source_fraction": float(handoff.source_fraction),
+            "target_fraction": float(handoff.target_fraction),
+            "source_liquid_lithium_mol": float(handoff.source_liquid_lithium_mol),
+            "target_liquid_lithium_mol": float(handoff.target_liquid_lithium_mol),
+            "target_pore_volume_m3": float(handoff.target_pore_volume_m3),
+            "target_solid_lithium": asdict(handoff.target_solid_lithium),
+            "target_boundary": {
+                "accessible_fraction": float(boundary.accessible_fraction),
+                "dry_pore_volume_m3": float(boundary.dry_pore_volume_m3),
+                "local": asdict(boundary.local),
+                "dry_solid_increment": asdict(boundary.dry_solid_increment),
+            },
+        },
+        "inventories_after_handoff_before_projection": dict(target_inventories),
+        "source_to_handoff_delta": source_to_handoff_delta,
+        "candidate_projection_delta": candidate_projection_delta,
         "delta_particle_lithium_mol": delta,
         "inventories_before": before,
         "inventories_after": after,
@@ -642,7 +814,11 @@ _ENDPOINT_EXPLICIT_ENGINE_KEYS = frozenset(
 )
 
 
-def _endpoint_qv_diagnostic(steps: Any, observation_qv: Any) -> dict[str, Any]:
+def compute_0p1c_qv_summary(
+    steps: Any,
+    observation_qv: Any | None = None,
+) -> dict[str, Any]:
+    """Extract normalized 0.1C capacity and 100-point Q-V summary from discharge steps."""
     try:
         from calibration.joule_mj1_7d_interval import resample_qv
         from calibration.joule_mj1_7d_interval_dataset import (
@@ -656,19 +832,27 @@ def _endpoint_qv_diagnostic(steps: Any, observation_qv: Any) -> dict[str, Any]:
         voltage_grid = resample_qv(capacity, voltage, points=100)
         q_grid = np.linspace(0.0, float(capacity[-1]), 100) / 3.5
         model = np.column_stack((q_grid, (voltage_grid - 2.5) / 1.7))
-        observed = np.asarray(observation_qv, dtype=np.float64)
-        rmse = float(np.sqrt(np.mean((model - observed) ** 2)))
+        rmse: float | None = None
+        observed_list: list[list[float]] | None = None
+        if observation_qv is not None:
+            observed = np.asarray(observation_qv, dtype=np.float64)
+            rmse = float(np.sqrt(np.mean((model - observed) ** 2)))
+            observed_list = observed.tolist()
         return {
             "status": "completed",
             "model_capacity_ah": float(capacity[-1]),
             "encoded_qv_rmse": rmse,
             "model_encoded_qv": model.tolist(),
-            "observed_encoded_qv": observed.tolist(),
+            "observed_encoded_qv": observed_list,
             "passes_curve_criteria": False,
             "note": "diagnostic_not_acceptance",
         }
     except Exception as exc:
         return {"status": "failed", "error_type": type(exc).__name__, "error": str(exc)}
+
+
+def _endpoint_qv_diagnostic(steps: Any, observation_qv: Any) -> dict[str, Any]:
+    return compute_0p1c_qv_summary(steps, observation_qv)
 
 
 def run_endpoint_rpt_and_prepare(
@@ -680,7 +864,7 @@ def run_endpoint_rpt_and_prepare(
     rpt_run_kwargs: Mapping[str, Any],
     engine_kwargs: Mapping[str, Any],
 ) -> dict[str, Any]:
-    """Correct one RPT200 full-charge state, run the tail, and build the engine.
+    """Correct one RPT full-charge state, run the tail, and build the engine.
 
     The caller supplies the target forward and all numerical inputs. This
     function does not retry, replace candidates, or treat the Q-V diagnostic
@@ -693,15 +877,24 @@ def run_endpoint_rpt_and_prepare(
         accessible_fraction=accessible_fraction,
         seven_d_role=getattr(candidate, "seven_d_role", None),
     )
+    native_context = getattr(request, "native_context", None)
+    rpt_cycle = getattr(native_context, "rpt_cycle", None)
+    if rpt_cycle is None:
+        rpt_cycle = corrected.provenance.get("rpt_cycle", 200)
+    rpt_cycle = int(rpt_cycle)
     duplicates = sorted(set(rpt_run_kwargs) & _ENDPOINT_EXPLICIT_RPT_KEYS)
     if duplicates:
         raise ValueError(f"rpt_run_kwargs may not override explicit keys: {duplicates}")
     rpt_kwargs = dict(rpt_run_kwargs)
-    corrected_handoff_delta = None
+    candidate_projection_delta = None
+    accepted_handoff = None
     handoff = rpt_kwargs.get("handoff")
     if handoff is not None:
         if not isinstance(handoff, WettedDomainHandoff):
             raise TypeError("rpt_run_kwargs['handoff'] must be a WettedDomainHandoff")
+        boundary = rpt_kwargs.get("boundary")
+        if not isinstance(boundary, AccessibleDomainBoundary):
+            raise TypeError("rpt_run_kwargs['boundary'] must be an AccessibleDomainBoundary")
         with corrected_spatial_averages():
             audit = evaluate_wetted_initial_state(
                 forward.model,
@@ -710,55 +903,18 @@ def run_endpoint_rpt_and_prepare(
                 forward.var_pts,
                 fraction=float(accessible_fraction),
             )
-        source_solid = handoff.target_solid_lithium
-        audit_solid = audit["solid_lithium_mol"]
-        corrected_solid = SolidLithiumInventory(
-            negative_particles_mol=float(audit_solid["negative_particles_mol"]),
-            positive_particles_mol=float(audit_solid["positive_particles_mol"]),
-            planar_sei_mol=source_solid.planar_sei_mol,
-            crack_sei_mol=source_solid.crack_sei_mol,
-            plated_mol=source_solid.plated_mol,
-            dead_mol=source_solid.dead_mol,
-        )
-        corrected_handoff_delta = {
-            name: float(getattr(corrected_solid, name) - getattr(source_solid, name))
-            for name in (
-                "negative_particles_mol",
-                "positive_particles_mol",
-                "planar_sei_mol",
-                "crack_sei_mol",
-                "plated_mol",
-                "dead_mol",
+        corrected_handoff, corrected_boundary, candidate_projection_delta, accepted_handoff = (
+            rebuild_endpoint_candidate_target_state(
+                boundary,
+                handoff,
+                accessible_fraction=float(accessible_fraction),
+                audit=audit,
             )
-        }
-        corrected_liquid = float(audit["electrolyte_lithium_mol"])
-        corrected_pore = float(audit["accessible_pore_volume_m3"])
-        corrected_handoff_delta["electrolyte_lithium_mol"] = (
-            corrected_liquid - handoff.target_liquid_lithium_mol
         )
-        corrected_handoff_delta["pore_volume_m3"] = (
-            corrected_pore - handoff.target_pore_volume_m3
-        )
-        boundary = rpt_kwargs.get("boundary")
-        if not isinstance(boundary, AccessibleDomainBoundary):
-            raise TypeError("rpt_run_kwargs['boundary'] must be an AccessibleDomainBoundary")
-        corrected_local = replace(
-            boundary.local,
-            pore_volume_m3=corrected_pore,
-            jelly_roll_liquid_volume_m3=corrected_pore,
-            jelly_roll_lithium_mol=corrected_liquid,
-        )
-        rpt_kwargs["boundary"] = replace(boundary, local=corrected_local)
-        rpt_kwargs["handoff"] = WettedDomainHandoff(
-            source_fraction=handoff.source_fraction,
-            target_fraction=handoff.target_fraction,
-            source_liquid_lithium_mol=corrected_liquid,
-            target_liquid_lithium_mol=corrected_liquid,
-            target_pore_volume_m3=corrected_pore,
-            target_solid_lithium=corrected_solid,
-        )
+        rpt_kwargs["boundary"] = corrected_boundary
+        rpt_kwargs["handoff"] = corrected_handoff
     rpt_kwargs.update(
-        rpt_cycle=200,
+        rpt_cycle=rpt_cycle,
         reference=reference,
         starting_solution=corrected.solution,
         starting_state_provenance=corrected.provenance,
@@ -771,7 +927,10 @@ def run_endpoint_rpt_and_prepare(
             "failure_message": rpt.get("failure_message"),
             "rpt": rpt,
             "corrected": corrected,
-            "corrected_handoff_delta": corrected_handoff_delta,
+            "initialization_semantics": corrected.provenance.get("initialization_semantics"),
+            "accepted_handoff": accepted_handoff,
+            "candidate_projection_delta": candidate_projection_delta,
+            "corrected_handoff_delta": candidate_projection_delta,
         }
     try:
         anchor = float(
@@ -808,5 +967,8 @@ def run_endpoint_rpt_and_prepare(
         "anchor": anchor,
         "model_time_s": model_time_s,
         "qv_diagnostic": qv_diagnostic,
-        "corrected_handoff_delta": corrected_handoff_delta,
+        "initialization_semantics": corrected.provenance.get("initialization_semantics"),
+        "accepted_handoff": accepted_handoff,
+        "candidate_projection_delta": candidate_projection_delta,
+        "corrected_handoff_delta": candidate_projection_delta,
     }

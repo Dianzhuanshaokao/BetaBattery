@@ -1,11 +1,15 @@
+import json
+
 import numpy as np
 import pytest
 
 from degradation.li2025_7d_parameters import (
     PARAMETER_ORDER,
     Li2025SevenDParameterError,
+    _load_frozen_activation_energies,
     apply_li2025_7d_parameters,
     build_li2025_7d_dfn,
+    build_li2025_7d_parameter_updates,
     decode_li2025_7d,
     encode_li2025_7d,
     li2025_7d_model_options,
@@ -105,6 +109,57 @@ def test_parameter_application_is_copying_strict_and_uses_registered_targets():
     assert callable(updated["Exchange-current density for plating [A.m-2]"])
     assert callable(updated["Exchange-current density for stripping [A.m-2]"])
     assert updated["Initial SEI thickness [m]"] == 2.5e-9
+
+
+def test_parameter_application_accepts_an_explicit_source_audit_path(tmp_path):
+    source_path = tmp_path / "li2025_7d_source_audit.json"
+    source_path.write_text(
+        json.dumps(
+            {
+                "frozen_25c_context": {
+                    "sei_growth_activation_energy_j_per_mol": 4321.0,
+                    "negative_solid_diffusivity_activation_energy_j_per_mol": 23456.0,
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(TypeError):
+        _load_frozen_activation_energies(source_path)
+    loaded = _load_frozen_activation_energies(source_audit_path=source_path)
+    assert loaded["SEI growth activation energy [J.mol-1]"] == 4321.0
+    assert loaded["Negative electrode diffusivity activation energy [J.mol-1]"] == 23456.0
+
+    mapping = _complete_mapping_fixture()
+    mode = _mode_vector()
+    with pytest.raises(TypeError):
+        build_li2025_7d_parameter_updates(mapping, mode, source_path)
+    updates = build_li2025_7d_parameter_updates(
+        mapping, mode, source_audit_path=source_path
+    )
+    assert updates["SEI growth activation energy [J.mol-1]"] == 4321.0
+    assert updates["Negative particle diffusivity activation energy [J.mol-1]"] == 23456.0
+
+    with pytest.raises(TypeError):
+        apply_li2025_7d_parameters(mapping, mode, source_path)
+    updated = apply_li2025_7d_parameters(
+        mapping,
+        mode,
+        source_audit_path=source_path,
+    )
+
+    assert updated["SEI growth activation energy [J.mol-1]"] == 4321.0
+    assert updated["Negative particle diffusivity activation energy [J.mol-1]"] == 23456.0
+
+    with pytest.raises(TypeError):
+        build_li2025_7d_dfn(mapping, mode, source_path)
+    with pytest.raises(Li2025SevenDParameterError, match="missing_audit"):
+        build_li2025_7d_dfn(
+            mapping,
+            mode,
+            source_audit_path=tmp_path / "missing_audit.json",
+        )
 
 
 def test_registered_gamma_and_plating_bridges_keep_their_explicit_dependencies():

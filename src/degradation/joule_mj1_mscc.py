@@ -380,8 +380,13 @@ class JouleMj1MSCCEngine:
             "seven_d_source": dict(engine.seven_d_source),
             "parameter_truth_available": False,
         }
-        if engine.input_source["cell_id"] != 1 or engine.input_source["rpt_cycle"] not in (100, 200):
-            raise ValueError("MSCC requires the cell 1 RPT100 or RPT200 effective 11D state")
+        cls._require_positive_int(
+            engine.input_source["cell_id"],
+            message="MSCC requires a positive integer cell_id (RPT100 or RPT200 effective 11D state)",
+        )
+        if engine.input_source["rpt_cycle"] not in (100, 200):
+            raise ValueError("MSCC requires the RPT100 or RPT200 effective 11D state")
+        engine._preparation_mode = "full"
         return engine
 
     @classmethod
@@ -445,6 +450,10 @@ class JouleMj1MSCCEngine:
             seven_d_source=seven_d_source,
             progress_callback=progress_callback,
         )
+        cell_id = cls._require_positive_int(
+            state_provenance.get("cell_id"),
+            message="RPT endpoint state_provenance must include a positive integer cell_id",
+        )
         engine._state = native_state
         engine._state_provenance = dict(state_provenance)
         engine._pending_handoff = pending_handoff
@@ -452,9 +461,10 @@ class JouleMj1MSCCEngine:
         engine._model_time_s = model_time
         engine._prepared = False
         engine._prepare_attempted = False
+        engine._preparation_mode = "endpoint_0p5c"
         engine._observation = None
         engine.input_source = {
-            "cell_id": state_provenance.get("cell_id"),
+            "cell_id": cell_id,
             "rpt_cycle": rpt_cycle,
             "source_state_kind": state_provenance.get("state_kind"),
             "source_status": state_provenance.get(
@@ -682,6 +692,7 @@ class JouleMj1MSCCEngine:
         specs: Sequence[Mapping[str, Any]] | None = None,
         group: str,
         reaction_lithium_identity_policy: str = "reject",
+        batch_phase: str | None = None,
     ) -> tuple[str, str, Any, str | None, str | None]:
         """Run one named P2D segment, or one continued tail, and accept its handoff."""
         from degradation.joule_mj1_spatial_average import corrected_spatial_averages
@@ -690,21 +701,36 @@ class JouleMj1MSCCEngine:
         if (spec is None) == (specs is None):
             raise ValueError("provide exactly one of spec or specs")
         spec_list = [spec] if spec is not None else list(specs)
-        phase = str(spec_list[0]["phase"] if len(spec_list) == 1 else "mscc_tail_cc_cv")
+        phase = (
+            str(batch_phase)
+            if batch_phase is not None
+            else str(spec_list[0]["phase"] if len(spec_list) == 1 else "mscc_tail_cc_cv")
+        )
         cycle_number = max(1, self._cycles_completed + 1)
         source_provenance = self._state_provenance
+        input_source = getattr(self, "input_source", None)
+        cell_id = self._resolve_positive_metadata(
+            "cell_id", source_provenance, input_source, default=1
+        )
+        rpt_cycle = self._resolve_positive_metadata(
+            "rpt_cycle", source_provenance, input_source, default=100
+        )
         if source_provenance is None:
             source_provenance = {
-                "cell_id": 1,
-                "rpt_cycle": 100,
-                "completed_event": "rpt100_effective_full_charge_state",
+                "cell_id": cell_id,
+                "rpt_cycle": rpt_cycle,
+                "completed_event": f"rpt{rpt_cycle}_effective_full_charge_state",
                 "state_kind": "parameter_values_initial_conditions",
-                "state_semantics": "rpt100_effective_state_plus_explicit_7d_degradation_initial_conditions",
+                "state_semantics": (
+                    f"rpt{rpt_cycle}_effective_state_plus_explicit_7d_degradation_initial_conditions"
+                ),
                 "complete_7d_initial_conditions": True,
-                "source": "cell 1 / RPT100 11D effective posterior mean and explicit 7D draw",
+                "source": (
+                    f"cell {cell_id} / RPT{rpt_cycle} 11D effective posterior mean and explicit 7D draw"
+                ),
             }
         completion_provenance = {
-            "cell_id": 1,
+            "cell_id": cell_id,
             "completed_cycle": cycle_number,
             "completed_event": f"mscc_{phase}_complete",
             "protocol_code": "MSCC",
@@ -762,9 +788,21 @@ class JouleMj1MSCCEngine:
         forward = coupled.get("forward", {})
         step_results = list(forward.get("step_results", []))
         traces = []
+        batch_ledger_keys = (
+            "dryout_observables",
+            "boundary_update",
+            "mechanical_lam_increment_mol",
+            "whole_cell_lithium_balance_residual_mol",
+        )
         for index, one_spec in enumerate(spec_list):
             one_step = step_results[index] if index < len(step_results) else None
-            trace = self._plain_record({key: value for key, value in coupled.items() if key != "forward"})
+            # Batch-level ledger diagnostics belong only on the terminal step trace.
+            excluded_keys = {"forward"}
+            if index < len(spec_list) - 1:
+                excluded_keys.update(batch_ledger_keys)
+            trace = self._plain_record(
+                {key: value for key, value in coupled.items() if key not in excluded_keys}
+            )
             trace.update(
                 {
                     "phase": one_spec["phase"],
@@ -877,8 +915,32 @@ class JouleMj1MSCCEngine:
             failure_traceback=failure_traceback,
         )
 
+    @staticmethod
+    def _is_positive_int(value: Any) -> bool:
+        """Return True when *value* is a strictly positive non-bool integer."""
+        return not isinstance(value, bool) and isinstance(value, int) and value > 0
+
+    @classmethod
+    def _require_positive_int(cls, value: Any, *, message: str) -> int:
+        """Validate a strictly positive non-bool integer identifier."""
+        if not cls._is_positive_int(value):
+            raise ValueError(message)
+        return value
+
+    @classmethod
+    def _resolve_positive_metadata(cls, key: str, *sources: Any, default: int) -> int:
+        """Return the first positive non-bool integer under *key* from *sources*."""
+        for source in sources:
+            if isinstance(source, Mapping):
+                value = source.get(key)
+                if cls._is_positive_int(value):
+                    return value
+        return default
+
     def prepare(self) -> EngineResult:
         """Run RPT100 low-voltage preparation and establish the 10% SOC state."""
+        if getattr(self, "_preparation_mode", "full") == "endpoint_0p5c":
+            return self.prepare_from_rpt_endpoint()
         if self._prepare_attempted:
             raise RuntimeError("preparation is a one-time operation for each engine branch")
         self._prepare_attempted = True
@@ -1231,6 +1293,232 @@ class JouleMj1MSCCEngine:
                 charge_time_s=elapsed_charge,
                 mscc_charge_time_s=elapsed_charge,
                 return_discharge_time_s=self._return_discharge_time_s - discharge_time_start,
+            )
+
+    def _run_diagnostic_pair(
+        self,
+        *,
+        specs: Sequence[Mapping[str, Any]],
+        batch_phase: str,
+        failure_status: str,
+        cc_reason: str,
+        cv_reason: str,
+    ) -> tuple[list[Mapping[str, Any]] | None, dict[str, Any] | None, float]:
+        """Run one CC+CV 0.1C diagnostic batch and validate both step terminations."""
+        status, reason, steps, message, trace = self._run_segment(
+            specs=specs,
+            group="endpoint_0p1c_diagnostic",
+            reaction_lithium_identity_policy="record",
+            batch_phase=batch_phase,
+        )
+        elapsed_s = 0.0
+        if isinstance(steps, Sequence):
+            elapsed_s = float(
+                sum(
+                    float(item["end_time_s"] - item["start_time_s"])
+                    for item in steps
+                    if isinstance(item, Mapping) and "end_time_s" in item and "start_time_s" in item
+                )
+            )
+        if status != "completed":
+            return None, {
+                "status": failure_status,
+                "terminal_reason": reason,
+                "failure_message": message,
+                "traceback": trace,
+            }, elapsed_s
+        if not isinstance(steps, Sequence) or len(steps) != 2:
+            return None, {
+                "status": failure_status,
+                "terminal_reason": f"{batch_phase}_incomplete_step_results",
+                "failure_message": f"expected 2 steps in {batch_phase}, got {0 if steps is None else len(steps)}",
+                "traceback": None,
+            }, elapsed_s
+        cc_step, cv_step = steps
+        if cc_step.get("termination_kind") != "VoltageTermination":
+            return None, {
+                "status": failure_status,
+                "terminal_reason": cc_reason,
+                "failure_message": f"unexpected CC termination_kind: {cc_step.get('termination_kind')!r}",
+                "traceback": None,
+            }, elapsed_s
+        if cv_step.get("termination_kind") != "CurrentTermination":
+            return None, {
+                "status": failure_status,
+                "terminal_reason": cv_reason,
+                "failure_message": f"unexpected CV termination_kind: {cv_step.get('termination_kind')!r}",
+                "traceback": None,
+            }, elapsed_s
+        return list(steps), None, elapsed_s
+
+    def run_0p1c_capacity_qv_diagnostic(
+        self,
+        *,
+        observation_qv: Any | None = None,
+        anchor_discharge_capacity_ah: float | None = None,
+    ) -> dict[str, Any]:
+        """Measure post-MSCC 0.1C full-charge + 0.1C full-discharge capacity and Q-V."""
+        from degradation.joule_mj1_endpoint_initial_state import compute_0p1c_qv_summary
+
+        if self._terminal:
+            raise RuntimeError("cannot run 0.1C diagnostic on a terminal MSCC engine branch")
+        if not self._prepared or self._state is None:
+            raise RuntimeError("prepare the MSCC engine before running the 0.1C diagnostic")
+        self._call_trajectory = []
+        self._call_degradation = {}
+        self._call_lam_start = self.mechanical_lam_increment_mol
+        anchor_ref = (
+            float(anchor_discharge_capacity_ah)
+            if anchor_discharge_capacity_ah is not None
+            else (
+                None
+                if self._zero_anchor_discharge_capacity_ah is None
+                else float(self._zero_anchor_discharge_capacity_ah)
+            )
+        )
+
+        charge_specs = (
+            {
+                "phase": "endpoint_0p1c_charge_cc_to_4p2v",
+                "control": "CC",
+                "direction": "charge",
+                "c_rate": 0.1,
+                "upper_voltage_v": 4.2,
+                "terminations": [],
+            },
+            {
+                **self._tail_cv_spec(),
+                "phase": "endpoint_0p1c_charge_cv_to_0p175a",
+            },
+        )
+        discharge_specs = (
+            {
+                "phase": "endpoint_0p1c_discharge_cc_to_2p5v",
+                "control": "CC",
+                "direction": "discharge",
+                "c_rate": 0.1,
+                "lower_voltage_v": 2.5,
+                "terminations": [],
+            },
+            {
+                "phase": "endpoint_0p1c_discharge_cv_to_0p175a",
+                "control": "CV",
+                "direction": "discharge",
+                "voltage_v": 2.5,
+                "current_cutoff_a": 0.175,
+                "terminations": [],
+            },
+        )
+
+        charge_time_s = 0.0
+        discharge_time_s = 0.0
+
+        def _failure_payload(
+            *,
+            status: str,
+            terminal_reason: str,
+            failure_message: str | None = None,
+            failure_traceback: str | None = None,
+            qv_summary: Mapping[str, Any] | None = None,
+        ) -> dict[str, Any]:
+            return {
+                "status": status,
+                "phase": "endpoint_0p1c_diagnostic",
+                "terminal_reason": terminal_reason,
+                "failure_message": failure_message,
+                "traceback": failure_traceback,
+                "cycles_completed_at_measurement": int(self._cycles_completed),
+                "model_time_s": float(self._model_time_s),
+                "charge_time_s": charge_time_s,
+                "discharge_time_s": discharge_time_s,
+                "discharge_capacity_ah": None,
+                "nominal_soh": None,
+                "soh_vs_anchor": None,
+                "anchor_discharge_capacity_ah": anchor_ref,
+                "qv_summary": qv_summary,
+                "trajectory": list(deepcopy(self._call_trajectory)),
+                "source_matched": False,
+                "parameter_truth_available": False,
+                "verdict_emitted": False,
+            }
+
+        try:
+            _, charge_failure, charge_time_s = self._run_diagnostic_pair(
+                specs=charge_specs,
+                batch_phase="endpoint_0p1c_charge",
+                failure_status="charge_failed",
+                cc_reason="endpoint_0p1c_charge_cc_cutoff_not_reached",
+                cv_reason="endpoint_0p1c_charge_cv_cutoff_not_reached",
+            )
+            if charge_failure is not None:
+                return _failure_payload(
+                    status=charge_failure["status"],
+                    terminal_reason=charge_failure["terminal_reason"],
+                    failure_message=charge_failure["failure_message"],
+                    failure_traceback=charge_failure["traceback"],
+                )
+
+            discharge_steps, discharge_failure, discharge_time_s = self._run_diagnostic_pair(
+                specs=discharge_specs,
+                batch_phase="endpoint_0p1c_discharge",
+                failure_status="discharge_failed",
+                cc_reason="endpoint_0p1c_discharge_cc_cutoff_not_reached",
+                cv_reason="endpoint_0p1c_discharge_cv_cutoff_not_reached",
+            )
+            if discharge_failure is not None:
+                return _failure_payload(
+                    status=discharge_failure["status"],
+                    terminal_reason=discharge_failure["terminal_reason"],
+                    failure_message=discharge_failure["failure_message"],
+                    failure_traceback=discharge_failure["traceback"],
+                )
+
+            qv_summary = compute_0p1c_qv_summary(discharge_steps, observation_qv)
+            if qv_summary.get("status") != "completed":
+                return _failure_payload(
+                    status="qv_extraction_failed",
+                    terminal_reason="qv_summary_extraction_failed",
+                    failure_message=qv_summary.get("error"),
+                    qv_summary=qv_summary,
+                )
+
+            capacity_ah = float(qv_summary["model_capacity_ah"])
+            return {
+                "status": "completed",
+                "phase": "endpoint_0p1c_diagnostic",
+                "terminal_reason": "endpoint_0p1c_charge_and_discharge_complete",
+                "cycles_completed_at_measurement": int(self._cycles_completed),
+                "model_time_s": float(self._model_time_s),
+                "charge_time_s": charge_time_s,
+                "discharge_time_s": discharge_time_s,
+                "discharge_capacity_ah": capacity_ah,
+                "nominal_soh": capacity_ah / SOC_CAPACITY_AH,
+                "soh_vs_anchor": (
+                    capacity_ah / anchor_ref
+                    if anchor_ref is not None and anchor_ref > 0
+                    else None
+                ),
+                "anchor_discharge_capacity_ah": anchor_ref,
+                "qv_summary": qv_summary,
+                "degradation": {
+                    **deepcopy(self._call_degradation),
+                    "mechanical_lam_increment_mol": (
+                        self.mechanical_lam_increment_mol - self._call_lam_start
+                    ),
+                },
+                "degradation_units": dict(DEGRADATION_UNITS),
+                "trajectory": list(deepcopy(self._call_trajectory)),
+                "failure_message": None,
+                "source_matched": False,
+                "parameter_truth_available": False,
+                "verdict_emitted": False,
+            }
+        except Exception as exc:
+            return _failure_payload(
+                status="exception",
+                terminal_reason="endpoint_0p1c_diagnostic_exception",
+                failure_message=f"{type(exc).__name__}: {exc}",
+                failure_traceback=traceback.format_exc(),
             )
 
 

@@ -40,6 +40,7 @@ from degradation.joule_mj1_mscc import validate_mscc_action
 DEFAULT_CYCLE_PREFIX = "mscc_cycle"
 RPT_TAIL_FILENAME = "rpt200_tail.json"
 PREPARATION_FILENAME = "preparation.json"
+TERMINAL_DIAGNOSTIC_FILENAME = "endpoint_0p1c_diagnostic.json"
 SUMMARY_FILENAME = "continuation_summary.json"
 SEVEN_D_DIMENSION = 7
 
@@ -589,16 +590,22 @@ def run_continuation_from_context(
     output_dir: str | Path,
     chain_runner: Callable[..., Mapping[str, Any]] | None = None,
     writer: Callable[[str | Path, Any], None] | None = None,
+    run_terminal_0p1c_diagnostic: bool = False,
+    terminal_0p1c_observation_qv: Any | None = None,
+    rpt_tail_filename: str = RPT_TAIL_FILENAME,
 ) -> dict[str, Any]:
-    """Run the RPT200 tail, 0.5C preparation and one explicit MSCC schedule.
+    """Run the RPT tail, 0.5C preparation, MSCC schedule, and optional 0.1C check.
 
     The chain runner is the only scientific step: it applies the existing
-    endpoint correction and runs the RPT200 tail. If it fails, the engine is
+    endpoint correction and runs the RPT tail. If it fails, the engine is
     never prepared and no cycle is attempted. If preparation fails, no cycle
     is attempted. Every branch writes a summary and never retries.
     """
     if not isinstance(target, ContinuationTarget):
         raise TypeError("target must be a ContinuationTarget")
+    tail_filename = str(rpt_tail_filename)
+    if not tail_filename or Path(tail_filename).name != tail_filename:
+        raise ValueError(f"rpt_tail_filename must be a bare filename: {rpt_tail_filename!r}")
     schedule = normalize_action_schedule(action_schedule)
     output = Path(output_dir)
     output.mkdir(parents=True, exist_ok=True)
@@ -622,7 +629,7 @@ def run_continuation_from_context(
             "traceback": traceback.format_exc(),
             "parameter_truth_available": False,
         }
-        write(output / RPT_TAIL_FILENAME, tail_record)
+        write(output / tail_filename, tail_record)
         summary.update(
             status="rpt_failed",
             rpt_tail_status="exception",
@@ -640,7 +647,7 @@ def run_continuation_from_context(
         return summary
 
     tail_record = _compact_rpt_record(workflow)
-    write(output / RPT_TAIL_FILENAME, tail_record)
+    write(output / tail_filename, tail_record)
     summary["rpt_tail_status"] = tail_record["status"]
     summary["anchor_discharge_capacity_ah"] = tail_record[
         "anchor_discharge_capacity_ah"
@@ -717,6 +724,55 @@ def run_continuation_from_context(
         cycles=cycle_summary["cycles"],
         final_engine_state=cycle_summary["final_engine_state"],
     )
+    if run_terminal_0p1c_diagnostic and summary["status"] == "completed":
+        try:
+            diag = _jsonable(
+                engine.run_0p1c_capacity_qv_diagnostic(
+                    observation_qv=terminal_0p1c_observation_qv,
+                    anchor_discharge_capacity_ah=summary.get(
+                        "anchor_discharge_capacity_ah"
+                    ),
+                )
+            )
+        except Exception as exc:
+            diag = {
+                "status": "exception",
+                "failure_message": f"{type(exc).__name__}: {exc}",
+                "traceback": traceback.format_exc(),
+                "source_matched": False,
+                "parameter_truth_available": False,
+                "verdict_emitted": False,
+            }
+        write(output / TERMINAL_DIAGNOSTIC_FILENAME, diag)
+        qv_block = diag.get("qv_summary")
+        summary["terminal_0p1c_diagnostic"] = {
+            "status": diag.get("status"),
+            "terminal_reason": diag.get("terminal_reason"),
+            "discharge_capacity_ah": diag.get("discharge_capacity_ah"),
+            "nominal_soh": diag.get("nominal_soh"),
+            "soh_vs_anchor": diag.get("soh_vs_anchor"),
+            "encoded_qv_rmse": (
+                qv_block.get("encoded_qv_rmse")
+                if isinstance(qv_block, Mapping)
+                else None
+            ),
+            "charge_time_s": diag.get("charge_time_s"),
+            "discharge_time_s": diag.get("discharge_time_s"),
+            "model_time_s": diag.get("model_time_s"),
+            "result_path": TERMINAL_DIAGNOSTIC_FILENAME,
+            "source_matched": False,
+            "parameter_truth_available": False,
+            "verdict_emitted": False,
+        }
+        summary["post_0p1c_diagnostic_engine_state"] = engine_state_snapshot(engine)
+        if diag.get("status") != "completed":
+            summary["status"] = "diagnostic_failed"
+            summary["first_failure"] = {
+                "status": diag.get("status"),
+                "failure_message": diag.get("failure_message"),
+                "traceback": diag.get("traceback"),
+                "result_path": TERMINAL_DIAGNOSTIC_FILENAME,
+            }
     write(output / SUMMARY_FILENAME, summary)
     return summary
 
@@ -731,6 +787,9 @@ def run_endpoint_continuation(
     context_factory: Callable[[Any], Any] | None = None,
     chain_runner: Callable[..., Mapping[str, Any]] | None = None,
     writer: Callable[[str | Path, Any], None] | None = None,
+    run_terminal_0p1c_diagnostic: bool = False,
+    terminal_0p1c_observation_qv: Any | None = None,
+    rpt_tail_filename: str = RPT_TAIL_FILENAME,
 ) -> dict[str, Any]:
     """Load a checkpoint, assemble one corrected target, and run the schedule."""
     if not callable(assemble):
@@ -751,4 +810,7 @@ def run_endpoint_continuation(
         output_dir=output_dir,
         chain_runner=chain_runner,
         writer=writer,
+        run_terminal_0p1c_diagnostic=run_terminal_0p1c_diagnostic,
+        terminal_0p1c_observation_qv=terminal_0p1c_observation_qv,
+        rpt_tail_filename=rpt_tail_filename,
     )

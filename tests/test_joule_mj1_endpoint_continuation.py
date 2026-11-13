@@ -652,3 +652,81 @@ def test_long_run_config_rejects_a_verdict_or_absolute_checkpoint(tmp_path):
     absolute_path.write_text(json.dumps(absolute), encoding="utf-8")
     with pytest.raises(ValueError, match="results_relative_path"):
         cli.load_config(absolute_path)
+
+
+def test_run_continuation_runs_optional_terminal_0p1c_diagnostic(tmp_path):
+    import numpy as np
+
+    module = _module()
+
+    class _DiagEngine(_FakeEngine):
+        def __init__(self):
+            super().__init__()
+            self.diag_calls = []
+
+        def run_0p1c_capacity_qv_diagnostic(
+            self, *, observation_qv=None, anchor_discharge_capacity_ah=None
+        ):
+            self.diag_calls.append(
+                {
+                    "has_obs": observation_qv is not None,
+                    "anchor": anchor_discharge_capacity_ah,
+                }
+            )
+            self._model_time_s += 3600.0
+            return {
+                "status": "completed",
+                "phase": "endpoint_0p1c_diagnostic",
+                "discharge_capacity_ah": 3.05,
+                "nominal_soh": 3.05 / 3.5,
+                "soh_vs_anchor": 3.05 / float(anchor_discharge_capacity_ah),
+                "anchor_discharge_capacity_ah": float(anchor_discharge_capacity_ah),
+                "charge_time_s": 1800.0,
+                "discharge_time_s": 1800.0,
+                "model_time_s": self._model_time_s,
+                "qv_summary": {
+                    "status": "completed",
+                    "model_capacity_ah": 3.05,
+                    "encoded_qv_rmse": 0.012,
+                },
+                "source_matched": False,
+                "parameter_truth_available": False,
+                "verdict_emitted": False,
+            }
+
+    engine = _DiagEngine()
+    chain = _fake_chain(engine)
+    context = SimpleNamespace(
+        cell_id=8,
+        rpt_cycle=300,
+        source_phase="rpt300_full_charge_after_soc_pulses",
+        source_status="pybamm_solution",
+        model_time_s=70000.0,
+        soc_zero_anchor_discharge_capacity_ah=None,
+        seven_d_log10_values=(-18.0,) * 7,
+        sei_reference_thickness_m=4.8e-9,
+    )
+    summary = module.run_continuation_from_context(
+        _FakeCheckpoint(),
+        context,
+        target=_fake_target(),
+        action_schedule=((1.5, 1.0, 0.75, 0.5),),
+        output_dir=tmp_path,
+        chain_runner=chain,
+        run_terminal_0p1c_diagnostic=True,
+        terminal_0p1c_observation_qv=np.zeros((100, 2), dtype=np.float32),
+        rpt_tail_filename="rpt300_tail.json",
+    )
+
+    assert len(engine.diag_calls) == 1
+    assert engine.diag_calls[0]["has_obs"] is True
+    assert engine.diag_calls[0]["anchor"] == 3.0
+    assert (tmp_path / "rpt300_tail.json").is_file()
+    assert (tmp_path / module.TERMINAL_DIAGNOSTIC_FILENAME).is_file()
+    assert summary["status"] == "completed"
+    assert summary["final_engine_state"]["model_time_s"] == 1600.0
+    assert summary["post_0p1c_diagnostic_engine_state"]["model_time_s"] == 5200.0
+    assert summary["terminal_0p1c_diagnostic"]["status"] == "completed"
+    assert summary["terminal_0p1c_diagnostic"]["discharge_capacity_ah"] == 3.05
+    assert summary["terminal_0p1c_diagnostic"]["encoded_qv_rmse"] == 0.012
+    assert summary["terminal_0p1c_diagnostic"]["source_matched"] is False

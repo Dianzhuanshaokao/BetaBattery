@@ -769,3 +769,557 @@ def test_prepare_from_rpt_endpoint_runs_only_0p5c_charge_to_10pct(monkeypatch):
     assert len(spec["terminations"]) == 1
     assert engine._prepared is True
     assert engine._prepare_attempted is True
+
+
+def test_from_candidate_accepts_non_one_cell_id_and_rejects_invalid_cell_id():
+    import copy
+    import dataclasses
+    from degradation.joule_mj1_mscc import JouleMj1MSCCEngine
+
+    ep, _, _ = _endpoint_engine()
+    candidate = ep.candidate
+    if dataclasses.is_dataclass(candidate):
+        valid_candidate = dataclasses.replace(
+            candidate,
+            rpt100_conditioning_state={"cell_id": 8, "rpt_cycle": 200},
+        )
+    else:
+        valid_candidate = copy.copy(candidate)
+        valid_candidate.rpt100_conditioning_state = {"cell_id": 8, "rpt_cycle": 200}
+
+    engine = JouleMj1MSCCEngine.from_candidate(
+        candidate=valid_candidate,
+        boundary=ep.boundary,
+        mechanical_lam_increment_mol=ep.mechanical_lam_increment_mol,
+        solver_factory=ep.solver_factory,
+        var_pts=ep.var_pts,
+        amount_tolerance_mol=ep.amount_tolerance_mol,
+        volume_tolerance_m3=ep.volume_tolerance_m3,
+        ec_partial_molar_volume_m3_mol=ep.ec_partial_molar_volume_m3_mol,
+    )
+    assert engine.input_source["cell_id"] == 8
+    assert engine.input_source["rpt_cycle"] == 200
+
+    for bad_cell_id in (0, -2, True, None, "8"):
+        if dataclasses.is_dataclass(candidate):
+            bad_candidate = dataclasses.replace(
+                candidate,
+                rpt100_conditioning_state={"cell_id": bad_cell_id, "rpt_cycle": 100},
+            )
+        else:
+            bad_candidate = copy.copy(candidate)
+            bad_candidate.rpt100_conditioning_state = {"cell_id": bad_cell_id, "rpt_cycle": 100}
+        with pytest.raises(ValueError, match="cell_id|positive|RPT100|RPT200"):
+            JouleMj1MSCCEngine.from_candidate(
+                candidate=bad_candidate,
+                boundary=ep.boundary,
+                mechanical_lam_increment_mol=ep.mechanical_lam_increment_mol,
+                solver_factory=ep.solver_factory,
+                var_pts=ep.var_pts,
+                amount_tolerance_mol=ep.amount_tolerance_mol,
+                volume_tolerance_m3=ep.volume_tolerance_m3,
+                ec_partial_molar_volume_m3_mol=ep.ec_partial_molar_volume_m3_mol,
+            )
+
+
+def test_from_rpt_endpoint_accepts_non_one_cell_id_and_prepare_delegates(monkeypatch):
+    from degradation.joule_mj1_mscc import JouleMj1MSCCEngine
+
+    ep, state, handoff = _endpoint_engine()
+    bad_prov = dict(ep._state_provenance)
+    bad_prov["cell_id"] = 0
+    with pytest.raises(ValueError, match="cell_id"):
+        JouleMj1MSCCEngine.from_rpt_endpoint(
+            native_state=state,
+            boundary=ep.boundary,
+            mechanical_lam_increment_mol=ep.mechanical_lam_increment_mol,
+            pending_handoff=handoff,
+            zero_anchor_discharge_capacity_ah=ep._zero_anchor_discharge_capacity_ah,
+            model_time_s=ep._model_time_s,
+            state_provenance=bad_prov,
+            candidate=ep.candidate,
+            solver_factory=ep.solver_factory,
+            var_pts=ep.var_pts,
+            amount_tolerance_mol=ep.amount_tolerance_mol,
+            volume_tolerance_m3=ep.volume_tolerance_m3,
+            ec_partial_molar_volume_m3_mol=ep.ec_partial_molar_volume_m3_mol,
+        )
+
+    prov_cell8 = dict(ep._state_provenance)
+    prov_cell8["cell_id"] = 8
+    prov_cell8["rpt_cycle"] = 200
+    prov_cell8["completed_event"] = "rpt200_two_mode_protocol_complete"
+    engine = JouleMj1MSCCEngine.from_rpt_endpoint(
+        native_state=state,
+        boundary=ep.boundary,
+        mechanical_lam_increment_mol=ep.mechanical_lam_increment_mol,
+        pending_handoff=handoff,
+        zero_anchor_discharge_capacity_ah=ep._zero_anchor_discharge_capacity_ah,
+        model_time_s=ep._model_time_s,
+        state_provenance=prov_cell8,
+        candidate=ep.candidate,
+        solver_factory=ep.solver_factory,
+        var_pts=ep.var_pts,
+        amount_tolerance_mol=ep.amount_tolerance_mol,
+        volume_tolerance_m3=ep.volume_tolerance_m3,
+        ec_partial_molar_volume_m3_mol=ep.ec_partial_molar_volume_m3_mol,
+    )
+    assert engine.input_source["cell_id"] == 8
+    assert engine.input_source["rpt_cycle"] == 200
+    assert getattr(engine, "_preparation_mode", None) == "endpoint_0p5c"
+
+    called = {"count": 0}
+    sentinel = object()
+
+    def _spy_endpoint_prep(self):
+        called["count"] += 1
+        return sentinel
+
+    monkeypatch.setattr(JouleMj1MSCCEngine, "prepare_from_rpt_endpoint", _spy_endpoint_prep)
+    assert engine.prepare() is sentinel
+    assert called["count"] == 1
+
+
+def test_run_segment_merged_batch_deduplicates_ledger_and_propagates_cell_id(monkeypatch):
+    import copy
+    import dataclasses
+    import degradation.joule_mj1_mscc as mscc_mod
+    from degradation.joule_mj1_mscc import JouleMj1MSCCEngine
+
+    ep, state, handoff = _endpoint_engine()
+    prov_cell8 = dict(ep._state_provenance)
+    prov_cell8["cell_id"] = 8
+    prov_cell8["rpt_cycle"] = 200
+    prov_cell8["completed_event"] = "rpt200_two_mode_protocol_complete"
+    engine = JouleMj1MSCCEngine.from_rpt_endpoint(
+        native_state=state,
+        boundary=ep.boundary,
+        mechanical_lam_increment_mol=ep.mechanical_lam_increment_mol,
+        pending_handoff=handoff,
+        zero_anchor_discharge_capacity_ah=ep._zero_anchor_discharge_capacity_ah,
+        model_time_s=ep._model_time_s,
+        state_provenance=prov_cell8,
+        candidate=ep.candidate,
+        solver_factory=ep.solver_factory,
+        var_pts=ep.var_pts,
+        amount_tolerance_mol=ep.amount_tolerance_mol,
+        volume_tolerance_m3=ep.volume_tolerance_m3,
+        ec_partial_molar_volume_m3_mol=ep.ec_partial_molar_volume_m3_mol,
+    )
+    engine.amount_tolerance_mol = 1e-4
+
+    captured_provenances = []
+
+    class _DummyForward:
+        def __init__(self, *args, **kwargs):
+            self.args = args
+            self.kwargs = kwargs
+
+        def _wire_explicit_dead_lithium_state(self):
+            return None
+
+        def _run(self, **kwargs):
+            captured_provenances.append(
+                {
+                    "source_provenance": copy.deepcopy(kwargs.get("starting_state_provenance")),
+                    "completion_provenance": copy.deepcopy(kwargs.get("completion_provenance")),
+                }
+            )
+            return {
+                "status": "completed",
+                "failure_message": None,
+                "solver_error_event": None,
+                "continuation_solution": state,
+                "continuation_state_provenance": dict(kwargs["completion_provenance"]),
+                "step_results": [
+                    {
+                        "phase": "cc_stage_1_to_4p2v",
+                        "termination_kind": "event",
+                        "termination_event_name": "upper_voltage_cutoff_v",
+                        "start_time_s": 0.0,
+                        "end_time_s": 100.0,
+                        "discharge_capacity_ah": [-0.35, -0.70],
+                        "terminal_voltage_v": [3.8, 4.2],
+                        "current_a": [1.75, 1.75],
+                    },
+                    {
+                        "phase": "cv_4p2v",
+                        "termination_kind": "event",
+                        "termination_event_name": "cv_cutoff_current_a",
+                        "start_time_s": 100.0,
+                        "end_time_s": 300.0,
+                        "discharge_capacity_ah": [-0.70, -2.45],
+                        "terminal_voltage_v": [4.2, 4.2],
+                        "current_a": [1.75, 0.175],
+                    },
+                ][: len(kwargs["specs"])],
+            }
+
+    import degradation.joule_mj1_wetted_domain_forward as wetted_mod
+
+    @dataclasses.dataclass
+    class _DummySolidTransfer:
+        wetted: object = dataclasses.field(
+            default_factory=lambda: wetted_mod.SolidLithiumInventory(
+                negative_particles_mol=0.1,
+                positive_particles_mol=0.1,
+                planar_sei_mol=0.0,
+                crack_sei_mol=0.0,
+                plated_mol=0.0,
+                dead_mol=0.0,
+            )
+        )
+
+    @dataclasses.dataclass
+    class _DummyBoundaryUpdate:
+        accepted: bool = True
+        state: object = ep.boundary
+        solid_transfer: object = dataclasses.field(default_factory=_DummySolidTransfer)
+        source_dfn_end_liquid_lithium_mol: float = float(ep.boundary.local.jelly_roll_lithium_mol)
+        target_mixed_liquid_lithium_mol: float = float(ep.boundary.local.jelly_roll_lithium_mol)
+        dryout_triggered: bool = False
+        accessible_fraction: float = 1.0
+        rejection_reasons: tuple = ()
+
+    def _fake_coupled_cycle(*args, **kwargs):
+        forward = kwargs["forward_call"]()
+        return {
+            "status": "completed",
+            "dryout_observables": {
+                "accessible_fraction": 1.0,
+                "accessible_pore_volume_m3": float(ep.boundary.local.pore_volume_m3),
+                "electrolyte_lithium_mol": float(ep.boundary.local.jelly_roll_lithium_mol),
+                "end_accessible_electrolyte_lithium_mol": float(ep.boundary.local.jelly_roll_lithium_mol),
+                "end_accessible_pore_volume_m3": float(ep.boundary.local.pore_volume_m3),
+                "loss_increments_mol": {},
+                "lithium_balance_diagnostics_mol": {
+                    "inventory_vs_side_reactions_plus_lam_residual": 8e-5,
+                },
+                "end_solid_lithium_mol": {
+                    "negative_particles_mol": 0.1,
+                    "positive_particles_mol": 0.1,
+                    "planar_sei_mol": 0.0,
+                    "crack_sei_mol": 0.0,
+                    "plated_mol": 0.0,
+                    "dead_mol": 0.0,
+                },
+            },
+            "boundary_update": _DummyBoundaryUpdate(),
+            "final_boundary": ep.boundary,
+            "final_handoff": handoff,
+            "mechanical_lam_increment_mol": 0.0,
+            "whole_cell_lithium_balance_residual_mol": 8e-5,
+            "forward": forward,
+        }
+
+    monkeypatch.setattr(mscc_mod, "_MSCCWettedDomainForward", _DummyForward)
+    monkeypatch.setattr(wetted_mod, "_run_coupled_boundary_cycle", _fake_coupled_cycle)
+
+    voltage_spec = {
+        "phase": "cc_stage_1_to_4p2v",
+        "step_text": "Charge at 0.5C until 4.2 V",
+        "termination_event": "upper_voltage_cutoff_v",
+    }
+    cv_spec = {
+        "phase": "cv_4p2v",
+        "step_text": "Hold at 4.2 V until 0.175 A",
+        "termination_event": "cv_cutoff_current_a",
+    }
+    segment_result = engine._run_segment(
+        specs=[voltage_spec, cv_spec],
+        group="mscc_charge",
+        reaction_lithium_identity_policy="record",
+    )
+
+    assert len(captured_provenances) == 1
+    assert captured_provenances[0]["source_provenance"]["cell_id"] == 8
+    assert captured_provenances[0]["completion_provenance"]["cell_id"] == 8
+    assert segment_result[0] == "completed", segment_result
+
+    traces = engine._call_trajectory
+    assert len(traces) == 2
+    for key in (
+        "dryout_observables",
+        "boundary_update",
+        "mechanical_lam_increment_mol",
+        "whole_cell_lithium_balance_residual_mol",
+    ):
+        assert key not in traces[0]
+        assert key in traces[1]
+
+    residual = mscc_mod.mscc_cycle_lithium_identity_residual_mol(traces)
+    assert abs(residual - 8e-5) < 1e-12
+
+    def _failed_coupled_cycle(*args, **kwargs):
+        res = _fake_coupled_cycle(*args, **kwargs)
+        res["status"] = "cycle_solver_failed"
+        res["forward"]["status"] = "solver_failed"
+        res["forward"]["failure_message"] = "synthetic_failure"
+        return res
+
+    monkeypatch.setattr(wetted_mod, "_run_coupled_boundary_cycle", _failed_coupled_cycle)
+    engine._call_trajectory = []
+    fail_result = engine._run_segment(
+        specs=[voltage_spec, cv_spec],
+        group="mscc_charge",
+        reaction_lithium_identity_policy="record",
+    )
+    assert fail_result[0] == "solver_failure"
+    assert len(engine._call_trajectory) == 2
+    for key in (
+        "dryout_observables",
+        "boundary_update",
+        "mechanical_lam_increment_mol",
+        "whole_cell_lithium_balance_residual_mol",
+    ):
+        assert key not in engine._call_trajectory[0]
+        assert key in engine._call_trajectory[1]
+    assert abs(mscc_mod.mscc_cycle_lithium_identity_residual_mol(engine._call_trajectory) - 8e-5) < 1e-12
+
+    if dataclasses.is_dataclass(ep.candidate):
+        cand8 = dataclasses.replace(
+            ep.candidate,
+            rpt100_conditioning_state={"cell_id": 8, "rpt_cycle": 200},
+        )
+    else:
+        cand8 = copy.copy(ep.candidate)
+        cand8.rpt100_conditioning_state = {"cell_id": 8, "rpt_cycle": 200}
+    cand_engine = JouleMj1MSCCEngine.from_candidate(
+        candidate=cand8,
+        boundary=ep.boundary,
+        mechanical_lam_increment_mol=ep.mechanical_lam_increment_mol,
+        solver_factory=ep.solver_factory,
+        var_pts=ep.var_pts,
+        amount_tolerance_mol=ep.amount_tolerance_mol,
+        volume_tolerance_m3=ep.volume_tolerance_m3,
+        ec_partial_molar_volume_m3_mol=ep.ec_partial_molar_volume_m3_mol,
+    )
+    assert getattr(cand_engine, "_state_provenance", None) is None
+    cand_engine._zero_anchor_discharge_capacity_ah = 3.5
+    monkeypatch.setattr(cand_engine, "_handoff", lambda: handoff)
+    monkeypatch.setattr(wetted_mod, "_run_coupled_boundary_cycle", _fake_coupled_cycle)
+    before_cand_calls = len(captured_provenances)
+    cand_res = cand_engine._run_segment(
+        specs=[cv_spec],
+        group="mscc_charge",
+        reaction_lithium_identity_policy="record",
+    )
+    assert len(captured_provenances) == before_cand_calls + 1, cand_res
+    assert cand_res[0] == "completed", cand_res
+    assert captured_provenances[-1]["source_provenance"]["cell_id"] == 8
+    assert captured_provenances[-1]["source_provenance"]["rpt_cycle"] == 200
+    assert captured_provenances[-1]["completion_provenance"]["cell_id"] == 8
+
+
+def test_run_0p1c_capacity_qv_diagnostic_measures_post_mscc_capacity_without_bumping_cycles(monkeypatch):
+    import copy
+    import dataclasses
+    import math
+    import degradation.joule_mj1_wetted_domain_forward as wetted_mod
+    from degradation.joule_mj1_mscc import JouleMj1MSCCEngine, SOC_CAPACITY_AH
+
+    ep, state, handoff = _endpoint_engine()
+    prov_cell8 = dict(ep._state_provenance)
+    prov_cell8["cell_id"] = 8
+    prov_cell8["rpt_cycle"] = 200
+    prov_cell8["completed_event"] = "rpt200_two_mode_protocol_complete"
+    engine = JouleMj1MSCCEngine.from_rpt_endpoint(
+        native_state=state,
+        boundary=ep.boundary,
+        mechanical_lam_increment_mol=ep.mechanical_lam_increment_mol,
+        pending_handoff=handoff,
+        zero_anchor_discharge_capacity_ah=3.30,
+        model_time_s=1000.0,
+        state_provenance=prov_cell8,
+        candidate=ep.candidate,
+        solver_factory=ep.solver_factory,
+        var_pts=ep.var_pts,
+        amount_tolerance_mol=ep.amount_tolerance_mol,
+        volume_tolerance_m3=ep.volume_tolerance_m3,
+        ec_partial_molar_volume_m3_mol=ep.ec_partial_molar_volume_m3_mol,
+    )
+    engine._prepared = True
+    engine._cycles_completed = 5
+    recorded_calls = []
+
+    class _DiagForward:
+        def __init__(self, *args, **kwargs):
+            self.kwargs = kwargs
+
+        def _run(self, **kwargs):
+            recorded_calls.append(
+                {
+                    "key": kwargs["key"],
+                    "specs": copy.deepcopy(kwargs["specs"]),
+                    "completion_phase": kwargs["completion_provenance"]["phase"],
+                }
+            )
+            if kwargs["specs"][0]["direction"] == "charge":
+                return {
+                    "status": "completed",
+                    "failure_message": None,
+                    "solver_error_event": None,
+                    "continuation_solution": state,
+                    "continuation_state_provenance": dict(kwargs["completion_provenance"]),
+                    "step_results": [
+                        {
+                            "phase": kwargs["specs"][0]["phase"],
+                            "termination_kind": "VoltageTermination",
+                            "termination_event_name": "4.2 V",
+                            "start_time_s": 0.0,
+                            "end_time_s": 5000.0,
+                            "discharge_capacity_ah": [-0.30, -3.10],
+                            "terminal_voltage_v": [3.0, 4.2],
+                            "current_a": [-0.35, -0.35],
+                        },
+                        {
+                            "phase": kwargs["specs"][1]["phase"],
+                            "termination_kind": "CurrentTermination",
+                            "termination_event_name": "0.175 A",
+                            "start_time_s": 5000.0,
+                            "end_time_s": 5400.0,
+                            "discharge_capacity_ah": [-3.10, -3.15],
+                            "terminal_voltage_v": [4.2, 4.2],
+                            "current_a": [-0.35, -0.175],
+                        },
+                    ],
+                }
+            return {
+                "status": "completed",
+                "failure_message": None,
+                "solver_error_event": None,
+                "continuation_solution": state,
+                "continuation_state_provenance": dict(kwargs["completion_provenance"]),
+                "step_results": [
+                    {
+                        "phase": kwargs["specs"][0]["phase"],
+                        "termination_kind": "VoltageTermination",
+                        "termination_event_name": "2.5 V",
+                        "start_time_s": 5400.0,
+                        "end_time_s": 36000.0,
+                        "discharge_capacity_ah": [0.0, 1.50, 3.00],
+                        "terminal_voltage_v": [4.2, 3.65, 2.5],
+                        "current_a": [0.35, 0.35, 0.35],
+                    },
+                    {
+                        "phase": kwargs["specs"][1]["phase"],
+                        "termination_kind": "CurrentTermination",
+                        "termination_event_name": "0.175 A",
+                        "start_time_s": 36000.0,
+                        "end_time_s": 36600.0,
+                        "discharge_capacity_ah": [3.00, 3.10, 3.15],
+                        "terminal_voltage_v": [2.5, 2.5, 2.5],
+                        "current_a": [0.35, 0.20, 0.175],
+                    },
+                ],
+            }
+
+    @dataclasses.dataclass
+    class _Solid:
+        wetted: object = dataclasses.field(
+            default_factory=lambda: wetted_mod.SolidLithiumInventory(0.1, 0.1, 0.0, 0.0, 0.0, 0.0)
+        )
+
+    @dataclasses.dataclass
+    class _BoundaryUpdate:
+        accepted: bool = True
+        state: object = ep.boundary
+        solid_transfer: object = dataclasses.field(default_factory=_Solid)
+        source_dfn_end_liquid_lithium_mol: float = float(ep.boundary.local.jelly_roll_lithium_mol)
+        target_mixed_liquid_lithium_mol: float = float(ep.boundary.local.jelly_roll_lithium_mol)
+        dryout_triggered: bool = False
+        accessible_fraction: float = 1.0
+        rejection_reasons: tuple = ()
+
+    def _coupled(*args, **kwargs):
+        assert kwargs["reaction_lithium_identity_policy"] == "record"
+        fwd = kwargs["forward_call"]()
+        return {
+            "status": "completed",
+            "dryout_observables": {
+                "accessible_fraction": 1.0,
+                "accessible_pore_volume_m3": float(ep.boundary.local.pore_volume_m3),
+                "loss_increments_mol": {"sei_mol": 1e-6},
+            },
+            "boundary_update": _BoundaryUpdate(),
+            "mechanical_lam_increment_mol": 0.0,
+            "whole_cell_lithium_balance_residual_mol": 0.0,
+            "forward": fwd,
+        }
+
+    import degradation.joule_mj1_mscc as mscc_mod
+
+    monkeypatch.setattr(mscc_mod, "_MSCCWettedDomainForward", _DiagForward)
+    monkeypatch.setattr(wetted_mod, "_run_coupled_boundary_cycle", _coupled)
+    monkeypatch.setattr(engine, "_handoff", lambda: handoff)
+
+    obs = np.zeros((100, 2), dtype=np.float32)
+    diag = engine.run_0p1c_capacity_qv_diagnostic(observation_qv=obs)
+
+    assert diag["status"] == "completed", diag
+    assert engine._cycles_completed == 5
+    assert [c["completion_phase"] for c in recorded_calls] == [
+        "endpoint_0p1c_charge",
+        "endpoint_0p1c_discharge",
+    ]
+    assert [s["c_rate"] for s in recorded_calls[0]["specs"] if "c_rate" in s] == [0.1]
+    assert [s["c_rate"] for s in recorded_calls[1]["specs"] if "c_rate" in s] == [0.1]
+    assert diag["status"] == "completed"
+    assert diag["cycles_completed_at_measurement"] == 5
+    assert diag["discharge_capacity_ah"] == pytest.approx(3.15)
+    assert diag["nominal_soh"] == pytest.approx(3.15 / SOC_CAPACITY_AH)
+    assert diag["soh_vs_anchor"] == pytest.approx(3.15 / 3.30)
+    assert np.asarray(diag["qv_summary"]["model_encoded_qv"]).shape == (100, 2)
+    assert math.isfinite(diag["qv_summary"]["encoded_qv_rmse"])
+    assert diag["source_matched"] is False
+    assert diag["parameter_truth_available"] is False
+    assert diag["verdict_emitted"] is False
+
+
+def test_run_0p1c_capacity_qv_diagnostic_reports_charge_termination_failure(monkeypatch):
+    import degradation.joule_mj1_mscc as mscc_mod
+    from degradation.joule_mj1_mscc import JouleMj1MSCCEngine
+
+    ep, state, handoff = _endpoint_engine()
+    engine = JouleMj1MSCCEngine.from_rpt_endpoint(
+        native_state=state,
+        boundary=ep.boundary,
+        mechanical_lam_increment_mol=ep.mechanical_lam_increment_mol,
+        pending_handoff=handoff,
+        zero_anchor_discharge_capacity_ah=3.30,
+        model_time_s=1000.0,
+        state_provenance={
+            "cell_id": 8,
+            "rpt_cycle": 200,
+            "completed_event": "rpt200_two_mode_protocol_complete",
+            "state_kind": "pybamm_solution",
+        },
+        candidate=ep.candidate,
+        solver_factory=ep.solver_factory,
+        var_pts=ep.var_pts,
+        amount_tolerance_mol=ep.amount_tolerance_mol,
+        volume_tolerance_m3=ep.volume_tolerance_m3,
+        ec_partial_molar_volume_m3_mol=ep.ec_partial_molar_volume_m3_mol,
+    )
+    engine._prepared = True
+    engine._cycles_completed = 3
+
+    monkeypatch.setattr(
+        engine,
+        "_run_segment",
+        lambda **kwargs: (
+            "completed",
+            "named_termination_event_reached",
+            [
+                {"termination_kind": "VoltageTermination", "start_time_s": 0.0, "end_time_s": 10.0},
+                {"termination_kind": "VoltageTermination", "start_time_s": 10.0, "end_time_s": 20.0},
+            ],
+            None,
+            None,
+        ),
+    )
+
+    diag = engine.run_0p1c_capacity_qv_diagnostic()
+    assert diag["status"] == "charge_failed"
+    assert diag["terminal_reason"] == "endpoint_0p1c_charge_cv_cutoff_not_reached"
+    assert engine._cycles_completed == 3

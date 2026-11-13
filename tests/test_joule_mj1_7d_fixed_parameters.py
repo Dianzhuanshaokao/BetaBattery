@@ -108,7 +108,26 @@ def _endpoint_source_parameters():
     return pybamm.ParameterValues(values)
 
 
-def test_endpoint_parameter_builder_updates_only_11d_and_7d_and_preserves_lsei_ref():
+@pytest.mark.parametrize(
+    ("role", "expected_source", "expected_status", "expected_note"),
+    [
+        (
+            "interval_posterior_mean",
+            "explicit interval posterior mean",
+            "interval_posterior_mean",
+            "Fixed 7D coefficient inherited from the adjacent-RPT interval result.",
+        ),
+        (
+            "posterior_validation_draw",
+            "explicit interval posterior validation draw",
+            "posterior_validation_draw",
+            "Fixed 7D coefficient from the actual adjacent-RPT posterior validation draw; not an interval mean.",
+        ),
+    ],
+)
+def test_endpoint_parameter_builder_updates_only_11d_and_7d_and_preserves_lsei_ref(
+    role, expected_source, expected_status, expected_note
+):
     source = _endpoint_source_parameters()
     original = source.copy()
     candidate = build_endpoint_fixed_parameter_candidate(
@@ -127,12 +146,19 @@ def test_endpoint_parameter_builder_updates_only_11d_and_7d_and_preserves_lsei_r
             "theta_n_init": 0.7, "theta_p_init": 0.2,
         },
         seven_d_log10_values=(-18.0, -4.2, -7.0, -10.0, -17.5, -8.5, -24.0),
-        seven_d_role="interval_posterior_mean",
+        seven_d_role=role,
         sei_reference_thickness_m=4.867e-9,
     )
 
     assert isinstance(candidate, EndpointFixedParameterCandidate)
-    assert candidate.seven_d_role == "interval_posterior_mean"
+    assert candidate.seven_d_role == role
+    from degradation.li2025_7d_parameters import load_li2025_7d_prior
+
+    first_target = load_li2025_7d_prior()[0].targets[0]
+    provenance = candidate.parameter_provenance[first_target]
+    assert provenance.source == expected_source
+    assert provenance.status == expected_status
+    assert provenance.note == expected_note
     assert candidate.sei_reference_thickness_m == pytest.approx(4.867e-9)
     assert candidate.parameter_values["Initial SEI thickness [m]"] == pytest.approx(4.867e-9)
     assert candidate.parameter_values["Negative electrode thickness [m]"] == pytest.approx(85e-6)

@@ -109,10 +109,14 @@ def load_li2025_7d_prior(
     return tuple(specs)
 
 
-def _load_frozen_activation_energies() -> dict[str, float]:
+def _load_frozen_activation_energies(
+    *,
+    source_audit_path: str | Path | None = None,
+) -> dict[str, float]:
     """Load the registered 25 °C context values from the source audit."""
+    path = DEFAULT_SOURCE_AUDIT_PATH if source_audit_path is None else Path(source_audit_path)
     try:
-        payload = json.loads(DEFAULT_SOURCE_AUDIT_PATH.read_text(encoding="utf-8"))
+        payload = json.loads(path.read_text(encoding="utf-8"))
         context = payload["frozen_25c_context"]
         values = {
             "SEI growth activation energy [J.mol-1]": float(
@@ -235,9 +239,11 @@ def _negative_cracking_rate_function(rate: float):
 def _li2025_dead_lithium_decay_rate(sei_thickness):
     """Adapt gamma0 to PyBaMM's SEI-limited dead-lithium decay input.
 
-    This is PyBaMM's O'Kane relation: gamma = gamma0 * L_sei,0 / L_sei.
-    The caller supplies the reference initial SEI thickness; this adapter does
-    not select or infer an MJ1 ageing initial state.
+    This is PyBaMM's O'Kane relation: gamma = gamma0 * L_sei,ref / L_sei.
+    ``Initial SEI thickness [m]`` is that reference. It also supplies the
+    assembled initial thickness, so replacing it with a later thickness changes
+    the kinetics even when the seven log10 coefficients stay fixed. Continuation
+    must keep the reference used when those coefficients were identified.
     """
     import pybamm
 
@@ -269,6 +275,8 @@ def _li2025_stripping_exchange_current_density(
 def build_li2025_7d_parameter_updates(
     parameter_values: Any,
     log10_values: Sequence[float] | Mapping[str, float],
+    *,
+    source_audit_path: str | Path | None = None,
 ) -> dict[str, Any]:
     """Build strict, existing-key-only PyBaMM updates for a 7D vector.
 
@@ -328,7 +336,9 @@ def build_li2025_7d_parameter_updates(
         raise Li2025SevenDParameterError(
             "7D MJ1 reference requires an existing Ambient temperature [K] key"
         )
-    frozen_energies = _load_frozen_activation_energies()
+    frozen_energies = _load_frozen_activation_energies(
+        source_audit_path=source_audit_path
+    )
     for fixed_name, aliases in FROZEN_PARAMETER_ALIASES.items():
         matches = [name for name in aliases if name in available]
         if fixed_name == "Ambient temperature [K]" and not matches:
@@ -354,9 +364,13 @@ def build_li2025_7d_parameter_updates(
 def apply_li2025_7d_parameters(
     parameter_values: Any,
     log10_values: Sequence[float] | Mapping[str, float],
+    *,
+    source_audit_path: str | Path | None = None,
 ):
     """Return a copied parameter set with the seven values and fixed context applied."""
-    updates = build_li2025_7d_parameter_updates(parameter_values, log10_values)
+    updates = build_li2025_7d_parameter_updates(
+        parameter_values, log10_values, source_audit_path=source_audit_path
+    )
     if isinstance(parameter_values, dict):
         updated = dict(parameter_values)
         updated.update(updates)
@@ -371,6 +385,8 @@ def apply_li2025_7d_parameters(
 def build_li2025_7d_dfn(
     parameter_values: Any,
     log10_values: Sequence[float] | Mapping[str, float],
+    *,
+    source_audit_path: str | Path | None = None,
 ):
     """Build the degradation-enabled DFN structure and copied parameter values.
 
@@ -384,7 +400,9 @@ def build_li2025_7d_dfn(
     """
     import pybamm
 
-    updated_values = apply_li2025_7d_parameters(parameter_values, log10_values)
+    updated_values = apply_li2025_7d_parameters(
+        parameter_values, log10_values, source_audit_path=source_audit_path
+    )
     model = pybamm.lithium_ion.DFN(options=li2025_7d_model_options())
     canonical_values = (
         updated_values

@@ -100,22 +100,38 @@ def _write_probe(directory: Path) -> None:
 
 
 def _choose_candidate_root(
-    *, output_dir: Path, results_root_path: Path, lab_root_path: Path,
+    *, output_dir: Path, results_root_path: Path, lab_root_path: Path | None,
     required_free_bytes: int, explicit_root: Path | None = None,
 ) -> tuple[Path, dict[str, Any]]:
     """Prefer shared lab storage when mounted and healthy; otherwise use results."""
     output_dir = output_dir.expanduser().resolve()
     results_root_path = results_root_path.expanduser().resolve()
-    lab_root_path = lab_root_path.expanduser().resolve()
     fallback_root = output_dir / "candidates"
-    preferred_root = explicit_root or (
+    if explicit_root:
+        return explicit_root.resolve(), {
+            "storage_root": "explicit",
+            "warning": None,
+        }
+    if not lab_root_path:
+        fallback_root.mkdir(parents=True, exist_ok=True)
+        _write_probe(fallback_root)
+        usage = shutil.disk_usage(fallback_root)
+        return fallback_root.resolve(), {
+            "storage_root": "results",
+            "mount": None,
+            "free_bytes_at_preflight": usage.free,
+            "required_free_bytes": required_free_bytes,
+            "warning": None,
+        }
+    lab_root_path = lab_root_path.expanduser().resolve()
+    preferred_root = (
         lab_root_path / "7D" / "interval_campaign" / output_dir.name / "candidates"
     )
     warning = None
     try:
         mount = _findmnt(lab_root_path)
         if (mount is None or mount[0] == "/") and preferred_root.is_relative_to(lab_root_path):
-            raise OSError("/data/lab/simulation/BetaBattery resolves to the node root filesystem")
+            raise OSError(f"{lab_root_path} resolves to the node root filesystem")
         usage = shutil.disk_usage(lab_root_path)
         if usage.free < required_free_bytes:
             raise OSError(
@@ -324,9 +340,8 @@ def plan_candidates(args: argparse.Namespace) -> int:
     reserve_bytes = int(float(campaign_config["storage_estimate"]["free_space_reserve_gib"]) * (1024 ** 3))
     projected_bytes = int((total * baseline_mib + validation_count * validation_mib) * (1024 ** 2))
     required_free_bytes = projected_bytes + reserve_bytes
-    lab_root_path = (
-        args.lab_root or lab_root() or Path("/data/lab/simulation/BetaBattery")
-    ).expanduser().resolve()
+    lab_root_raw = args.lab_root or lab_root()
+    lab_root_path = lab_root_raw.expanduser().resolve() if lab_root_raw else None
     results_root_path = args.results_root.expanduser().resolve()
     candidate_root, storage = _choose_candidate_root(
         output_dir=output_dir,

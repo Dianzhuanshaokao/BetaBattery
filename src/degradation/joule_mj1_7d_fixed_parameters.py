@@ -1028,10 +1028,25 @@ def build_endpoint_fixed_parameter_candidate(
             )
     for spec in specs:
         for key in spec.targets:
+            if seven_d_role == "interval_posterior_mean":
+                source = "explicit interval posterior mean"
+                note = "Fixed 7D coefficient inherited from the adjacent-RPT interval result."
+            elif seven_d_role == "posterior_validation_draw":
+                source = "explicit interval posterior validation draw"
+                note = (
+                    "Fixed 7D coefficient from the actual adjacent-RPT posterior validation "
+                    "draw; not an interval mean."
+                )
+            else:
+                source = f"explicit 7D {seven_d_role}"
+                note = (
+                    f"Fixed 7D coefficient supplied with role {seven_d_role}; "
+                    "not inferred from the 11D candidate."
+                )
             provenance[key] = ParameterValueProvenance(
-                "explicit interval posterior mean",
-                "interval_posterior_mean",
-                "Fixed 7D coefficient inherited from the adjacent-RPT interval result.",
+                source,
+                seven_d_role,
+                note,
                 seven_d_parameter=spec.name,
             )
 
