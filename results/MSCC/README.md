@@ -140,12 +140,13 @@ prior-only NLL为6.25136，Monte Carlo标准误约0.06594（1000个作者box候�
 | 47078 + 47105，12个原生source | 每cell本身的RPT100 11D summary mean、100→200实际7D draw0；100 M与完整RPT200均完成，保留同相位满充bundle | [source索引](endpoint_shared_native/native_checkpoint_index.json)、[说明](endpoint_shared_native/README.md) |
 | 原12000批次 | 4池各1000尝试，共3840成功/160失败；其余5失败/3取消，缺ledger的actual未知。共同handoff顺序错误已确认，旧4池全部只作pre-fix诊断，不训练 | [说明](endpoint_shared_prior_1000/README.md)、[attempt审计](endpoint_shared_prior_1000/attempt_audit.json)、[handoff审计](endpoint_shared_prior_1000/handoff_audit.json)、[preflight](endpoint_shared_prior_1000/shared_preflight_report.json) |
 | 47180，修复后12×2诊断 | 24 started/terminal：10接受、13两事件完成后boundary rejected、1 CC一致态solver failed；失败不补抽，不collect训练 | [说明](endpoint_handoff_diagnostic/README.md)、[逐点索引](endpoint_handoff_diagnostic/submission_index.json) |
+| 47442，结构化12×2复跑 | 新目录复现：10完成/13 `reaction_lithium_amount_balance_failed`/1 consistent-state失败；已定位为PyBaMM固相平均之积协方差漂移 | [说明](endpoint_handoff_diagnostic_structured/README.md) |
 
 修复顺序为accepted handoff→eps_s/theta颗粒投影→一次DAE一致化，随后使用target identity handoff。旧cell1 source也不是完整identity，因此47030/47031、47033/47040、47042/47045、47047/47048及47071/47077只描述修复前endpoint路径，不能迁作修复后的物理适配或泛化证据。47012/47013使用独立的旧快照初始化路径，其长期执行证据保留既有范围。
 
-47180接受点为cell8/33/47/22/43各2，whole-cell Li残差最大绝对值6.95756e-11 mol；13个边界拒绝均完成CC 2.5V与CV 0.175A事件，但精确拒绝理由和相关残差未持久化，根因未知。cell60 candidate0在CC一致态求解失败，CV未尝试。14失败点的H/P与t0库存没有保存，不补造；后续代码已增加结构化失败量和runner前t0摘要，未重放旧点。
+47180接受点为cell8/33/47/22/43各2，whole-cell Li残差最大绝对值6.95756e-11 mol。随后于[47442](endpoint_handoff_diagnostic_structured/README.md)启用结构化失败账本在同一12×2先验采样上复跑：全部13个`cycle_boundary_rejected`均唯一报告`reaction_lithium_amount_balance_failed`（`rxn_res` `1.471e-08`–`1.177e-07 mol` > `2e-09 mol`，EC/混合残差均为`~1e-18 mol`/0）；经12个checkpoint空间极差对照及`cell 77 cand 0`实算核验，残差精确等于PyBaMM `"Total lithium in negative electrode [mol]"`（$V_n\langle\varepsilon_{s,n}\rangle\langle c_{s,n}\rangle$）漏记的$\Delta(V_n(\langle\varepsilon_{s,n}c_{s,n}\rangle-\langle\varepsilon_{s,n}\rangle\langle c_{s,n}\rangle))$协方差漂移（`+5.015175064e-08 mol`，扣减后余量`-1.479e-16 mol`）。`cell 60 cand 0`属极端先验抽样（`theta_n_init=0.869366`、`D_s_p=3.319e-16`）在`cc_00`的CasADi一致态初始化失败（`0.0668939 > 1e-06`）。
 
-5个小池和7个.progress是正式诊断证据，均保留；其中train/validation IDs仅为单endpoint文件schema，不能拿来训练或选模。当前24次新预算已用完，未提交新全量数据、共享训练或额外重放。下一次数值范围须明确；完整188D条件/388D模型接口存在不代表跨cell校准通过。
+5个小池和7个.progress是正式诊断证据，均保留；其中train/validation IDs仅为单endpoint文件schema，不能拿来训练或选模。未修改物理/容差重跑全量数据，待确认采用精确空间积分$\langle\varepsilon_{s,n}c_{s,n}\rangle$方案后再决定修复重验与`12×1000`/共享训练范围；完整188D条件/388D模型接口存在不代表跨cell校准通过。
 
 ## 任意相邻RPT热加载MSCC真实仿真验证（47423）
 
