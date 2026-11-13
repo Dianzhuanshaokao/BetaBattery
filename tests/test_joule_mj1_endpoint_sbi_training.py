@@ -391,8 +391,8 @@ def test_network_spec_preserves_registered_recipe_fields():
 
 
 @pytest.mark.parametrize("condition_dim", [-1, 25])
-def test_network_spec_rejects_wrong_condition_dim(condition_dim):
-    with pytest.raises(ValueError, match="condition_dim"):
+def test_network_spec_rejects_invalid_or_unnamed_condition_axis(condition_dim):
+    with pytest.raises(ValueError, match="condition"):
         build_endpoint_network_spec(_base_flow_spec(), condition_dim=condition_dim)
 
 
@@ -428,11 +428,65 @@ def test_network_spec_rejects_wrong_embedding_or_base_width():
         build_endpoint_network_spec(None)
 
 
-def test_network_builder_rejects_a_non_224_spec():
+def test_network_builder_rejects_an_embedding_width_mismatch():
     spec = build_endpoint_network_spec(_base_flow_spec())
     bad = dict(spec, embedding=dict(spec["embedding"], input_dim=QV_OBSERVATION_DIM))
-    with pytest.raises(ValueError, match="224"):
+    with pytest.raises(ValueError, match="input_dim"):
         build_endpoint_network_builder(bad)
+
+
+def test_network_builder_accepts_388d_full_native_feature_axis():
+    import torch
+
+    base = _base_flow_spec()
+    base.update({"hidden_features": 8, "num_transforms": 2, "num_bins": 4})
+    base["embedding"].update({"output_dim": 8, "num_hiddens": 8})
+    names = tuple(f"native_differential_state.state[{index}]" for index in range(188))
+    units = tuple("1" for _ in names)
+    blocks = ({"name": "native_differential_state", "start": 0, "stop": 188},)
+    spec = build_endpoint_network_spec(
+        base,
+        condition_dim=188,
+        condition_feature_names=names,
+        condition_feature_units=units,
+        condition_blocks=blocks,
+        condition_schema="full_native_endpoint_v1",
+    )
+    theta = torch.zeros((2, 11), dtype=torch.float32)
+    x = torch.zeros((2, 388), dtype=torch.float32)
+
+    estimator = build_endpoint_network_builder(spec)(theta, x)
+
+    assert spec["observation_dim"] == 388
+    assert spec["condition_dim"] == 188
+    assert tuple(estimator.log_prob(theta, x).shape) == (1, 2)
+
+
+def test_network_spec_and_builder_accept_named_full_native_188d_condition():
+    import torch
+
+    names = tuple(f"native_differential_state.state[{index}]" for index in range(188))
+    units = tuple("1" for _ in names)
+    blocks = ({"name": "native_differential_state", "start": 0, "stop": 188},)
+    base = _base_flow_spec()
+    spec = build_endpoint_network_spec(
+        base,
+        condition_dim=188,
+        condition_feature_names=names,
+        condition_feature_units=units,
+        condition_blocks=blocks,
+        condition_schema="full_native_endpoint_v1",
+    )
+
+    assert spec["observation_dim"] == QV_OBSERVATION_DIM + 188 == 388
+    assert spec["embedding"]["input_dim"] == 388
+    assert spec["condition_feature_names"] == list(names)
+    assert spec["condition_schema"] == "full_native_endpoint_v1"
+    builder = build_endpoint_network_builder(spec)
+    theta = torch.zeros((2, 11), dtype=torch.float32)
+    x = torch.zeros((2, 388), dtype=torch.float32)
+    estimator = builder(theta, x)
+    assert tuple(estimator.log_prob(theta, x).shape) == (1, 2)
 
 
 def test_network_builder_accepts_the_224d_flattened_input(prior_config):

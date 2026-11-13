@@ -1,0 +1,203 @@
+{
+  "schema_version": 1,
+  "experiment": "SBI_endpoint_shared_full_native",
+  "status": "defined_pending_pool_inputs",
+  "source_contracts": {
+    "prior": "configs/sbi_0p1c_prior.json",
+    "training_recipe": "configs/sbi_0p1c_posterior.json",
+    "fixed_physics": "configs/cell_specs/lg_mj1_spec.py",
+    "source_11d_interval_index": "results/7D/interval_campaign/formal_seed7_8_per_interval_corrected/interval_index.json",
+    "source_7d_candidate_root": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs"
+  },
+  "expected_initialization_semantics": "accepted_handoff_then_particle_projection",
+  "scope": {
+    "target_rpt_cycle": 200,
+    "source_rpt_cycle": 100,
+    "source_phase": "rpt200_full_charge_after_soc_pulses",
+    "temperature_k": 298.15,
+    "attempts_per_endpoint": 1000,
+    "sampling_mode": "registered_p_phys",
+    "candidate_seed_policy": "1000 + cell_id",
+    "candidate_seed_base": 1000,
+    "fixed_attempts_no_retry_or_replacement": true
+  },
+  "cell_groups": {
+    "train": [8, 21, 33, 47, 60, 77],
+    "validation": [12, 38, 73],
+    "test": [22, 43, 66],
+    "group_key": "cell_id",
+    "all_rpt_endpoints_of_a_cell_stay_in_one_group": true
+  },
+  "cell_endpoints": [
+    {
+      "cell_id": 8,
+      "group": "train",
+      "protocol_code": "M",
+      "protocol_history": "DMMHD",
+      "source_11d_role": "posterior_summary_mean_at_start_rpt",
+      "source_7d_role": "posterior_validation_draw",
+      "source_7d_draw_index": 0,
+      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_8_rpt_100_200_draw_0.json"
+    },
+    {
+      "cell_id": 21,
+      "group": "train",
+      "protocol_code": "M",
+      "protocol_history": "DMHMH",
+      "source_11d_role": "posterior_summary_mean_at_start_rpt",
+      "source_7d_role": "posterior_validation_draw",
+      "source_7d_draw_index": 0,
+      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_21_rpt_100_200_draw_0.json"
+    },
+    {
+      "cell_id": 33,
+      "group": "train",
+      "protocol_code": "D",
+      "protocol_history": "DDMDH",
+      "source_11d_role": "posterior_summary_mean_at_start_rpt",
+      "source_7d_role": "posterior_validation_draw",
+      "source_7d_draw_index": 0,
+      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_33_rpt_100_200_draw_0.json"
+    },
+    {
+      "cell_id": 47,
+      "group": "train",
+      "protocol_code": "D",
+      "protocol_history": "DDHMD",
+      "source_11d_role": "posterior_summary_mean_at_start_rpt",
+      "source_7d_role": "posterior_validation_draw",
+      "source_7d_draw_index": 0,
+      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_47_rpt_100_200_draw_0.json"
+    },
+    {
+      "cell_id": 60,
+      "group": "train",
+      "protocol_code": "H",
+      "protocol_history": "DHMDH",
+      "source_11d_role": "posterior_summary_mean_at_start_rpt",
+      "source_7d_role": "posterior_validation_draw",
+      "source_7d_draw_index": 0,
+      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_60_rpt_100_200_draw_0.json"
+    },
+    {
+      "cell_id": 77,
+      "group": "train",
+      "protocol_code": "H",
+      "protocol_history": "DHHDD",
+      "source_11d_role": "posterior_summary_mean_at_start_rpt",
+      "source_7d_role": "posterior_validation_draw",
+      "source_7d_draw_index": 0,
+      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_77_rpt_100_200_draw_0.json"
+    },
+    {
+      "cell_id": 12,
+      "group": "validation",
+      "protocol_code": "M",
+      "protocol_history": "DMDMH",
+      "source_11d_role": "posterior_summary_mean_at_start_rpt",
+      "source_7d_role": "posterior_validation_draw",
+      "source_7d_draw_index": 0,
+      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_12_rpt_100_200_draw_0.json"
+    },
+    {
+      "cell_id": 38,
+      "group": "validation",
+      "protocol_code": "D",
+      "protocol_history": "DDDMD",
+      "source_11d_role": "posterior_summary_mean_at_start_rpt",
+      "source_7d_role": "posterior_validation_draw",
+      "source_7d_draw_index": 0,
+      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_38_rpt_100_200_draw_0.json"
+    },
+    {
+      "cell_id": 73,
+      "group": "validation",
+      "protocol_code": "H",
+      "protocol_history": "DHHMM",
+      "source_11d_role": "posterior_summary_mean_at_start_rpt",
+      "source_7d_role": "posterior_validation_draw",
+      "source_7d_draw_index": 0,
+      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_73_rpt_100_200_draw_0.json"
+    },
+    {
+      "cell_id": 22,
+      "group": "test",
+      "protocol_code": "M",
+      "protocol_history": "DMHDM",
+      "source_11d_role": "posterior_summary_mean_at_start_rpt",
+      "source_7d_role": "posterior_validation_draw",
+      "source_7d_draw_index": 0,
+      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_22_rpt_100_200_draw_0.json"
+    },
+    {
+      "cell_id": 43,
+      "group": "test",
+      "protocol_code": "D",
+      "protocol_history": "DDDHM",
+      "source_11d_role": "posterior_summary_mean_at_start_rpt",
+      "source_7d_role": "posterior_validation_draw",
+      "source_7d_draw_index": 0,
+      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_43_rpt_100_200_draw_0.json"
+    },
+    {
+      "cell_id": 66,
+      "group": "test",
+      "protocol_code": "H",
+      "protocol_history": "DHDMH",
+      "source_11d_role": "posterior_summary_mean_at_start_rpt",
+      "source_7d_role": "posterior_validation_draw",
+      "source_7d_draw_index": 0,
+      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_66_rpt_100_200_draw_0.json"
+    }
+  ],
+  "condition_representation": {
+    "kind": "full_native_endpoint_v1",
+    "source_module": "calibration.joule_mj1_endpoint_sbi_condition",
+    "raw_dimension": 188,
+    "blocks": [
+      {"name": "native_differential_state", "dimension": 152},
+      {"name": "seven_d_log10_values", "dimension": 7},
+      {"name": "sei_reference_thickness_m", "dimension": 1},
+      {"name": "mechanical_lam_increment_mol", "dimension": 1},
+      {"name": "boundary_slots", "dimension": 16},
+      {"name": "handoff_slots", "dimension": 11}
+    ],
+    "feature_names_units_shapes_source": "EndpointNativeCondition emitted by the registered condition module",
+    "scaler": "fit_endpoint_condition_scaler",
+    "scaler_fit_scope": "unique condition rows from training cells only; each training cell has equal total weight",
+    "constant_column_policy": "center to zero and scale by one; transform raises unsupported if a query differs from a training-constant column",
+    "validation_test_transform": "frozen training-cell mean/std; no refit"
+  },
+  "training": {
+    "base_recipe": "configs/sbi_0p1c_posterior.json",
+    "updates": 2000,
+    "update_unit": "one optimizer update per minibatch",
+    "seed": 0,
+    "device": "cpu",
+    "batch_sampling": "registered batch size with shuffled SubsetRandomSampler permutations and drop_last; stop exactly at updates",
+    "pass_accounting": "record complete data passes, partial-pass batches, and total rows presented",
+    "batch_size": "from base recipe",
+    "learning_rate": "from base recipe",
+    "clip_max_norm": "from base recipe",
+    "loss": "registered round-0 SNPE-C conditional NLL",
+    "theta_dimension": 11,
+    "theta_standardization": "registered independent z_score_theta",
+    "qv_dimension": 200,
+    "qv_encoding_and_standardization": "registered QV encoding; z_score_x=none",
+    "condition_dimension": 188,
+    "network_input_dimension": 388,
+    "only_condition_block_is_scaled": true,
+    "split_group_key": "cell_id",
+    "validation_test_rows_do_not_fit_scaler": true,
+    "test_rows_do_not_select_model_or_epoch": true
+  },
+  "pool_inputs": {
+    "dataset_roots": "explicit CLI --pool CELL_ID=DATASET_ROOT entries; each root uses the registered EndpointSbiDataset schema",
+    "native_checkpoints": "explicit CLI --native-checkpoint CELL_ID=CHECKPOINT_JSON entries; native_state.pkl is colocated",
+    "composition_artifact": "per-pool source paths, local candidate row mapping, endpoint key, cell group, and attempt status/counts only; source arrays are not copied",
+    "missing_pool_policy": "retain expected 1000 attempts and not_attempted status; do not fabricate attempts or refills",
+    "terminal_requirement": "all 12 endpoint pools terminal and source context validated before training"
+  },
+  "model_artifact_root": "model/11D/endpoint_sbi_shared_cross_cell_12cell",
+  "results_root": "results/MSCC/endpoint_sbi_shared_cross_cell_12cell"
+}

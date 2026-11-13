@@ -1,9 +1,9 @@
-"""Train a short endpoint-conditioned SBI smoke posterior from a saved dataset.
+"""Train an endpoint-conditioned SBI posterior from a saved dataset.
 
-This CLI is a thin wrapper around ``joule_mj1_endpoint_sbi_train``. It is for
-code-path validation only: the registered 200-epoch recipe is reused, but the
-caller must pass a short ``--epochs`` explicitly. It does not choose a formal
-dataset, likelihood, or scientific acceptance criterion.
+This CLI is a thin wrapper around ``joule_mj1_endpoint_sbi_train``. It uses the
+registered SNPE/NSF recipe with the caller-selected dataset, output directory,
+epoch count, device and seed. The resulting posterior does not imply parameter
+truth or scientific acceptance.
 """
 
 from __future__ import annotations

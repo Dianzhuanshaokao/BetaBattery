@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -12,6 +14,7 @@ from calibration.joule_mj1_endpoint_sbi_dataset import (
     EndpointForwardFailure,
     EndpointSbiCandidate,
     EndpointSbiDatasetError,
+    EndpointSbiProgressLedger,
     build_endpoint_sbi_candidate,
     build_endpoint_sbi_dataset,
     load_endpoint_sbi_dataset,
@@ -23,10 +26,182 @@ from degradation.joule_mj1_endpoint_state import (
     EndpointStateProjectionInfeasible,
     NativeEndpointContext,
 )
+from scripts.joule_mj1_endpoint_sbi_dataset import _generate_candidates
+from scripts import joule_mj1_endpoint_sbi_dataset as endpoint_dataset_cli
 
 
 SEVEN_D = (-18.0, -4.2, -7.0, -10.0, -17.5, -8.5, -24.0)
 SEI_REFERENCE_M = 4.867e-9
+
+
+def test_cli_endpoint_candidate_inputs_select_cell_query_and_role():
+    from types import SimpleNamespace
+
+    calls = []
+    observation = np.ones((100, 2), dtype=np.float32)
+    validation = SimpleNamespace(
+        _observed_qv=lambda data_dir, *, cell_id, rpt_cycle: (
+            calls.append((data_dir, cell_id, rpt_cycle)) or observation
+        )
+    )
+    candidate_spec = {
+        "cell_id": 22,
+        "end_rpt_cycle": 200,
+        "theta_log10": list(SEVEN_D),
+        "candidate_role": "posterior_validation_draw",
+    }
+    context = SimpleNamespace(
+        cell_id=22,
+        rpt_cycle=200,
+        seven_d_log10_values=SEVEN_D,
+    )
+    checkpoint_metadata = {
+        "cell_id": 22,
+        "rpt_cycle": 200,
+        "seven_d_log10_values": list(SEVEN_D),
+    }
+
+    resolved_observation, seven_d, seven_d_role, rpt_cycle = (
+        endpoint_dataset_cli._endpoint_candidate_inputs(
+            validation,
+            Path("/shared/data"),
+            candidate_spec,
+            context,
+            checkpoint_metadata,
+        )
+    )
+
+    assert calls == [(Path("/shared/data"), 22, 200)]
+    assert resolved_observation is observation
+    assert seven_d == SEVEN_D
+    assert seven_d_role == "posterior_validation_draw"
+    assert rpt_cycle == 200
+
+
+def test_cli_resolves_shared_endpoint_entry_and_per_cell_prior_seed(tmp_path):
+    from scripts import joule_mj1_endpoint_sbi_dataset as dataset_cli
+
+    cohort_path = tmp_path / "shared.json"
+    cohort_path.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "source_contracts": {"source_11d_interval_index": "index/intervals.json"},
+                "scope": {
+                    "target_rpt_cycle": 200,
+                    "source_rpt_cycle": 100,
+                    "attempts_per_endpoint": 1000,
+                    "sampling_mode": "registered_p_phys",
+                    "candidate_seed_policy": "1000 + cell_id",
+                    "fixed_attempts_no_retry_or_replacement": True,
+                },
+                "cell_groups": {"train": [8], "validation": [], "test": []},
+                "cell_endpoints": [
+                    {
+                        "cell_id": 8,
+                        "group": "train",
+                        "protocol_code": "M",
+                        "protocol_history": "DMMHD",
+                        "source_11d_role": "posterior_summary_mean_at_start_rpt",
+                        "source_7d_role": "posterior_validation_draw",
+                        "source_7d_draw_index": 0,
+                        "source_7d_spec_path": "selection/cell_8_draw_0.json",
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    candidate_spec_path = tmp_path / "selection/cell_8_draw_0.json"
+    candidate_spec_path.parent.mkdir()
+    candidate_spec_path.write_text(
+        json.dumps({
+            "cell_id": 8,
+            "start_rpt_cycle": 100,
+            "end_rpt_cycle": 200,
+            "candidate_role": "posterior_validation_draw",
+            "draw_index": 0,
+            "protocol_code": "M",
+            "protocol_history": "DMMHD",
+            "initial_11d_source": "posterior_summary_mean_at_start_rpt",
+            "theta_log10": [-18.0] * 7,
+        }),
+        encoding="utf-8",
+    )
+
+    entry = dataset_cli._resolve_shared_endpoint_task(
+        cohort_path, 0, project_root=tmp_path
+    )
+
+    assert entry["cell_id"] == 8
+    assert entry["group"] == "train"
+    assert entry["candidate_count"] == 1000
+    assert entry["sampling_mode"] == "prior"
+    assert entry["prior_seed"] == 1008
+    assert entry["source_rpt_cycle"] == 100
+    assert entry["rpt_cycle"] == 200
+    assert entry["source_7d_role"] == "posterior_validation_draw"
+    assert entry["candidate_spec_path"] == (tmp_path / "selection/cell_8_draw_0.json").resolve()
+    assert entry["interval_index_path"] == (tmp_path / "index/intervals.json").resolve()
+    candidate_spec = json.loads(candidate_spec_path.read_text(encoding="utf-8"))
+    assert dataset_cli._validate_shared_endpoint_candidate_spec(entry, candidate_spec) is None
+
+
+@pytest.mark.parametrize("candidate_count", [3, 24])
+def test_cli_local_candidate_generation_returns_candidates_and_no_prior_report(
+    monkeypatch, candidate_count
+):
+    from calibration import joule_mj1_endpoint_sbi_dataset as dataset_factory
+
+    def make_candidate(candidate_id, coordinates, *, prior_config):
+        return SimpleNamespace(candidate_id=candidate_id)
+
+    monkeypatch.setattr(dataset_factory, "build_endpoint_sbi_candidate", make_candidate)
+    prior_config = {"prior": {"parameters": [{"low": 0.0, "high": 1.0}] * 11}}
+
+    candidates, prior_report = _generate_candidates(
+        prior_config,
+        (0.5,) * 11,
+        candidate_count,
+        sampling_mode="local",
+    )
+
+    assert len(candidates) == min(candidate_count, 23)
+    assert [candidate.candidate_id for candidate in candidates] == list(range(len(candidates)))
+    assert prior_report is None
+
+
+def test_cli_prior_candidate_generation_preserves_sampler_report(monkeypatch):
+    from calibration import joule_mj1_endpoint_sbi_dataset as dataset_factory
+    from calibration import sbi_0p1c_prior
+
+    report = {"seed": 17, "accepted": 2}
+    sampled = np.full((2, 11), 0.5)
+    sampler_calls = []
+
+    def sample_prior(prior_config, count, *, seed):
+        sampler_calls.append((count, seed))
+        return sampled, report
+
+    def make_candidate(candidate_id, coordinates, *, prior_config):
+        return SimpleNamespace(candidate_id=candidate_id)
+
+    monkeypatch.setattr(sbi_0p1c_prior, "sample_prior", sample_prior)
+    monkeypatch.setattr(dataset_factory, "build_endpoint_sbi_candidate", make_candidate)
+    prior_config = {"prior": {"parameters": [{"low": 0.0, "high": 1.0}] * 11}}
+
+    candidates, prior_report = _generate_candidates(
+        prior_config,
+        (0.5,) * 11,
+        2,
+        sampling_mode="prior",
+        prior_seed=17,
+    )
+
+    assert len(candidates) == 2
+    assert [candidate.candidate_id for candidate in candidates] == [0, 1]
+    assert prior_report is report
+    assert sampler_calls == [(2, 17)]
 
 
 def _valid_coordinates(offset: float = 0.0) -> np.ndarray:
@@ -410,3 +585,356 @@ def test_writer_and_loader_round_trip(condition, prior_config, harness, tmp_path
 
     with pytest.raises(FileExistsError):
         save_endpoint_sbi_dataset(dataset, root)
+
+
+def test_progress_ledger_survives_unhandled_process_termination(tmp_path):
+    import os
+    import subprocess
+
+    project_root = Path(__file__).resolve().parents[1]
+    output_root = tmp_path / "abrupt_dataset"
+    code = """
+import os
+import sys
+from pathlib import Path
+from calibration.joule_mj1_endpoint_sbi_dataset import EndpointSbiCandidate, EndpointSbiProgressLedger
+
+ledger = EndpointSbiProgressLedger(Path(sys.argv[1]))
+candidate = EndpointSbiCandidate(
+    candidate_id=4,
+    sampling_coordinates_11d=(0.0,) * 11,
+    physical_parameters_by_name={f"p{i}": float(i + 1) for i in range(11)},
+)
+ledger.candidate_started(candidate, parameter_names=tuple(f"p{i}" for i in range(11)))
+os._exit(139)
+"""
+    env = os.environ.copy()
+    env["PYTHONPATH"] = f"{project_root / 'src'}:{project_root}"
+    result = subprocess.run(
+        ["/home/zxsun/miniconda3/envs/pp/bin/python", "-c", code, str(output_root)],
+        cwd=project_root,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+
+    assert result.returncode == 139
+    attempts_path = output_root.with_name("abrupt_dataset.progress") / "attempts.jsonl"
+    rows = [json.loads(line) for line in attempts_path.read_text(encoding="utf-8").splitlines()]
+    assert rows[-1]["event"] == "candidate_started"
+    assert rows[-1]["candidate_id"] == 4
+    assert not any(row["event"] == "candidate_terminal" for row in rows)
+    assert not (attempts_path.parent / "failure_report.json").exists()
+
+
+def test_dataset_builder_journals_every_terminal_and_cleans_only_after_verified_publish(
+    condition, prior_config, harness, monkeypatch, tmp_path
+):
+    import calibration.joule_mj1_endpoint_sbi_dataset as dataset_module
+
+    def state_builder(request, *, forward, accessible_fraction, inputs=None, seven_d_role=None):
+        if forward.marker == "forward-2":
+            raise EndpointStateProjectionInfeasible("stub mapping failure")
+        return harness.corrected
+
+    monkeypatch.setattr(dataset_module, "build_endpoint_corrected_state", state_builder)
+    harness.runner_failures[1] = EndpointForwardFailure("stub solver failure")
+    semantics = "accepted_handoff_then_particle_projection"
+    harness.corrected.provenance["initialization_semantics"] = semantics
+
+    def runner(request):
+        result = harness.runner(request)
+        result["initialization_semantics"] = semantics
+        result["diagnostics"]["initialization_semantics"] = semantics
+        return result
+
+    output_root = tmp_path / "endpoint_dataset"
+    ledger = EndpointSbiProgressLedger(output_root)
+    candidates = [
+        _candidate(prior_config, 0),
+        _candidate(prior_config, 1, 0.01),
+        _candidate(prior_config, 2, 0.06),
+    ]
+
+    dataset = build_endpoint_sbi_dataset(
+        condition,
+        candidates,
+        prior_config=prior_config,
+        forward_factory=harness.forward_factory,
+        runner=runner,
+        accessible_fraction=0.9,
+        progress_ledger=ledger,
+    )
+    progress_rows = [
+        json.loads(line)
+        for line in ledger.attempts_path.read_text(encoding="utf-8").splitlines()
+    ]
+    terminals = [row for row in progress_rows if row["event"] == "candidate_terminal"]
+    assert [row["status"] for row in terminals] == [
+        "completed", "forward_failed", "state_mapping_failed"
+    ]
+    assert terminals[0]["training_row"]["observation_qv_shape"] == [100, 2]
+    assert terminals[0]["training_row"]["sampling_coordinates_11d"] == list(
+        candidates[0].sampling_coordinates_11d
+    )
+    assert terminals[0]["training_row"]["diagnostics"]["initialization_semantics"] == semantics
+    assert terminals[0]["training_row"]["diagnostics"]["corrected_state"][
+        "initialization_semantics"
+    ] == semantics
+    assert any(
+        value is None for value in terminals[0]["training_row"]["condition_features"]
+    )
+    assert "stub solver failure" in terminals[1]["attempt"]["traceback"]
+    assert terminals[1]["attempt"]["initialization_semantics"] == semantics
+    assert dataset.metadata["initialization_semantics"] == semantics
+
+    save_endpoint_sbi_dataset(dataset, output_root)
+    (output_root / "smoke_summary.json").write_text(
+        json.dumps({
+            "status": "completed",
+            "candidate_count_generated": len(candidates),
+            "success_count": dataset.success_count,
+            "metadata": dict(dataset.metadata),
+        }),
+        encoding="utf-8",
+    )
+    assert json.loads((output_root / "manifest.json").read_text())[
+        "initialization_semantics"
+    ] == semantics
+    assert json.loads((output_root / "smoke_summary.json").read_text())["metadata"][
+        "initialization_semantics"
+    ] == semantics
+    ledger.publish_verified(expected_candidate_count=len(candidates))
+
+    assert output_root.is_dir()
+    assert not output_root.with_name("endpoint_dataset.progress").exists()
+
+
+def test_forward_failure_persists_actual_handoff_t0_and_runner_detail(condition, prior_config, harness, tmp_path):
+    accepted_handoff = {
+        "source_fraction": 0.91,
+        "target_fraction": 0.9,
+        "target_liquid_lithium_mol": 3.2,
+        "target_pore_volume_m3": 4.1e-6,
+    }
+    source_to_handoff_delta = {"electrolyte_lithium_mol": -1.2e-8}
+    candidate_projection_delta = {"negative_particles_mol": 2.3e-8}
+    domain_initialisation = {"source_state_audit": {"accessible_fraction": 0.91}}
+    harness.corrected.provenance.update({
+        "domain_initialisation": domain_initialisation,
+        "accepted_handoff": accepted_handoff,
+        "source_to_handoff_delta": source_to_handoff_delta,
+        "candidate_projection_delta": candidate_projection_delta,
+    })
+    failure_detail = {
+        "coupled_status": "cycle_boundary_rejected",
+        "accepted_for_continuation": False,
+        "boundary_update": {
+            "rejection_reasons": ["stub inventory mismatch"],
+            "residuals": {"electrolyte_lithium_mol": None},
+        },
+        "dryout_observables": {"physical_state_valid": True, "pore_volume_m3": [4.1e-6, 4.0e-6]},
+        "step_event_summary": [
+            {"expected": {"phase": "CC"}, "step_result": {"event_completed": True}},
+            {"expected": {"phase": "CV"}, "step_result": {"event_completed": True}},
+        ],
+    }
+
+    def fail_at_boundary(request):
+        raise EndpointForwardFailure(
+            "stub coupled boundary rejection", failure_detail=failure_detail
+        )
+
+    ledger = EndpointSbiProgressLedger(tmp_path / "failed_endpoint")
+    with pytest.raises(EndpointSbiDatasetError) as raised:
+        build_endpoint_sbi_dataset(
+            condition,
+            [_candidate(prior_config, 0)],
+            prior_config=prior_config,
+            forward_factory=harness.forward_factory,
+            runner=fail_at_boundary,
+            accessible_fraction=0.9,
+            progress_ledger=ledger,
+        )
+
+    attempt = raised.value.attempts[0]
+    assert attempt["status"] == "forward_failed"
+    assert attempt["error"] == "stub coupled boundary rejection"
+    assert attempt["failure_detail"] == failure_detail
+    t0 = attempt["corrected_state_t0_summary"]
+    assert t0["domain_initialisation"] == domain_initialisation
+    assert t0["accepted_handoff"] == accepted_handoff
+    assert t0["source_to_handoff_delta"] == source_to_handoff_delta
+    assert t0["candidate_projection_delta"] == candidate_projection_delta
+
+    ledger.record_failure(
+        raised.value,
+        traceback_text="stub dataset traceback",
+        attempts=raised.value.attempts,
+    )
+    ledger.close()
+    progress_root = ledger.progress_root
+    events = [
+        json.loads(line)
+        for line in (progress_root / "attempts.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
+    terminal = next(row for row in events if row["event"] == "candidate_terminal")
+    assert terminal["status"] == "forward_failed"
+    assert terminal["attempt"]["failure_detail"] == failure_detail
+    assert terminal["attempt"]["corrected_state_t0_summary"]["accepted_handoff"] == accepted_handoff
+
+
+def test_cli_records_zero_success_failure_before_reraising(monkeypatch, prior_config, tmp_path):
+    import sys
+
+    output_root = tmp_path / "endpoint_dataset"
+    candidate = _candidate(prior_config, 0)
+    attempt = {
+        "candidate_id": 0,
+        "status": "forward_failed",
+        "sampling_coordinates_11d": list(candidate.sampling_coordinates_11d),
+        "physical_parameters_by_name": dict(candidate.physical_parameters_by_name),
+        "error": "stub solver failure",
+        "traceback": "Traceback (most recent call last):\\nRuntimeError: stub solver failure\\n",
+    }
+
+    def fail_without_success(args, *, progress_ledger):
+        progress_ledger.candidate_started(
+            candidate, parameter_names=tuple(f"theta_{index}" for index in range(11))
+        )
+        progress_ledger.candidate_terminal(
+            attempt, parameter_names=tuple(f"theta_{index}" for index in range(11))
+        )
+        raise EndpointSbiDatasetError(
+            "no endpoint SBI candidate completed; no training dataset exists",
+            attempts=[attempt],
+        )
+
+    monkeypatch.setattr(endpoint_dataset_cli, "_run_dataset", fail_without_success)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "joule_mj1_endpoint_sbi_dataset.py",
+            "--output-dir", str(output_root),
+            "--data-root", str(tmp_path / "data"),
+            "--results-root", str(tmp_path / "results"),
+        ],
+    )
+
+    with pytest.raises(EndpointSbiDatasetError, match="no endpoint SBI candidate completed"):
+        endpoint_dataset_cli.main()
+
+    progress_root = output_root.with_name("endpoint_dataset.progress")
+    report = json.loads((progress_root / "failure_report.json").read_text(encoding="utf-8"))
+    events = [
+        json.loads(line)
+        for line in (progress_root / "attempts.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
+    assert report["completed_count"] == 0
+    assert report["initialization_semantics"] is None
+    assert report["terminal_status_counts"] == {"forward_failed": 1}
+    assert events[-1]["event"] == "run_failed"
+    assert not output_root.exists()
+
+
+def test_cli_records_pre_candidate_configuration_failure(monkeypatch, tmp_path):
+    import sys
+
+    output_root = tmp_path / "endpoint_dataset"
+
+    def fail_configuration(args, *, progress_ledger):
+        raise ValueError("stub input configuration failure")
+
+    monkeypatch.setattr(endpoint_dataset_cli, "_run_dataset", fail_configuration)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "joule_mj1_endpoint_sbi_dataset.py",
+            "--output-dir", str(output_root),
+            "--data-root", str(tmp_path / "data"),
+            "--results-root", str(tmp_path / "results"),
+        ],
+    )
+
+    with pytest.raises(ValueError, match="stub input configuration failure"):
+        endpoint_dataset_cli.main()
+
+    progress_root = output_root.with_name("endpoint_dataset.progress")
+    report = json.loads((progress_root / "failure_report.json").read_text(encoding="utf-8"))
+    events = [
+        json.loads(line)
+        for line in (progress_root / "attempts.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
+    assert report["exception_type"] == "ValueError"
+    assert report["candidate_started_count"] == 0
+    assert report["candidate_terminal_count"] == 0
+    assert report["initialization_semantics"] is None
+    assert events[-1]["event"] == "run_failed"
+
+
+def test_cli_dry_run_does_not_create_progress(monkeypatch, tmp_path):
+    import sys
+
+    output_root = tmp_path / "endpoint_dataset"
+    seen = []
+
+    def dry_run(args, *, progress_ledger):
+        seen.append(progress_ledger)
+        return 0
+
+    monkeypatch.setattr(endpoint_dataset_cli, "_run_dataset", dry_run)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "joule_mj1_endpoint_sbi_dataset.py",
+            "--output-dir", str(output_root),
+            "--data-root", str(tmp_path / "data"),
+            "--results-root", str(tmp_path / "results"),
+            "--dry-run",
+        ],
+    )
+
+    assert endpoint_dataset_cli.main() == 0
+    assert seen == [None]
+    assert not output_root.exists()
+    assert not output_root.with_name("endpoint_dataset.progress").exists()
+
+
+@pytest.mark.parametrize("existing_kind", ["output", "progress"])
+def test_cli_rejects_duplicate_output_before_running(monkeypatch, tmp_path, existing_kind):
+    import sys
+
+    output_root = tmp_path / "endpoint_dataset"
+    existing_path = (
+        output_root
+        if existing_kind == "output"
+        else output_root.with_name("endpoint_dataset.progress")
+    )
+    existing_path.mkdir()
+    monkeypatch.setattr(
+        endpoint_dataset_cli,
+        "_run_dataset",
+        lambda args, *, progress_ledger: pytest.fail("existing output reached dataset runner"),
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "joule_mj1_endpoint_sbi_dataset.py",
+            "--output-dir", str(output_root),
+            "--data-root", str(tmp_path / "data"),
+            "--results-root", str(tmp_path / "results"),
+        ],
+    )
+
+    expected_error = (
+        "refusing existing endpoint SBI dataset output"
+        if existing_kind == "output"
+        else "refusing existing endpoint SBI progress"
+    )
+    with pytest.raises(FileExistsError, match=expected_error):
+        endpoint_dataset_cli.main()

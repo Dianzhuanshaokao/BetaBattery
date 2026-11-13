@@ -150,6 +150,7 @@ def _corrected_state() -> SimpleNamespace:
             "rpt_cycle": 200,
             "completed_event": "rpt200_full_charge_after_soc_pulses",
             "state_kind": "explicit_endpoint_state_correction",
+            "initialization_semantics": "accepted_handoff_then_particle_projection",
             "material_volume_porosity_candidate": True,
             "positive_current_candidate": True,
             "source_model_time_s": 66985.89685096098,
@@ -160,12 +161,28 @@ def _corrected_state() -> SimpleNamespace:
 def _step_results() -> list[dict]:
     return [
         {
+            "phase": "RPT_discharge_CC",
+            "control": "CC",
+            "direction": "discharge",
+            "expected_termination": "2.5 V",
+            "actual_termination": "2.5 V",
+            "event_completed": True,
+            "time_s": np.linspace(0.0, 900.0, 40),
             "discharge_capacity_ah": np.linspace(0.0, 1.5, 40),
-            "terminal_voltage_v": np.linspace(4.1, 3.0, 40),
+            "terminal_voltage_v": np.linspace(4.1, 2.5, 40),
+            "current_a": np.full(40, 0.35),
         },
         {
+            "phase": "RPT_discharge_CV",
+            "control": "CV",
+            "direction": "discharge",
+            "expected_termination": "0.175 A",
+            "actual_termination": "0.175 A",
+            "event_completed": True,
+            "time_s": np.linspace(900.0, 1200.0, 40),
             "discharge_capacity_ah": np.linspace(1.5, 3.0, 40),
             "terminal_voltage_v": np.linspace(3.0, 2.5, 40),
+            "current_a": np.linspace(0.35, 0.175, 40),
         },
     ]
 
@@ -239,7 +256,7 @@ def _request(*, boundary=None, handoff=None, corrected=None, forward=None):
         corrected_state=corrected,
         forward=forward,
         candidate=candidate,
-        accessible_fraction=1.0,
+        accessible_fraction=float(boundary.accessible_fraction),
         rpt_cycle=200,
         seven_d_log10_values=SEVEN_D,
     )
@@ -305,6 +322,18 @@ def test_runner_runs_only_the_batch_zero_0p1c_full_discharge(fake_audit):
     assert batch["steps"][0]["direction"] == "discharge"
     assert batch["steps"][1]["control"] == "CV"
     assert batch["steps"][1]["direction"] == "discharge"
+    event_summary = result["diagnostics"]["step_event_summary"]
+    assert len(event_summary) == 2
+    assert event_summary[0]["expected"]["until_voltage_v"] == pytest.approx(2.5)
+    assert event_summary[0]["step_result"]["phase"] == "RPT_discharge_CC"
+    assert event_summary[0]["step_result"]["actual_termination"] == "2.5 V"
+    assert event_summary[0]["step_result"]["event_completed"] is True
+    assert event_summary[0]["step_result"]["last_point"]["terminal_voltage_v"] == pytest.approx(2.5)
+    assert event_summary[0]["step_result"]["last_point"]["current_a"] == pytest.approx(0.35)
+    assert event_summary[1]["expected"]["nominal_cutoff_current_a"] == pytest.approx(0.175)
+    assert event_summary[1]["step_result"]["actual_termination"] == "0.175 A"
+    assert event_summary[1]["step_result"]["event_completed"] is True
+    assert event_summary[1]["step_result"]["last_point"]["current_a"] == pytest.approx(0.175)
     assert call["starting_solution"] is request.corrected_state.solution
     assert call["starting_state_provenance"] is request.corrected_state.provenance
     assert call["mechanical_lam_increment_mol"] == pytest.approx(0.0)
@@ -312,7 +341,23 @@ def test_runner_runs_only_the_batch_zero_0p1c_full_discharge(fake_audit):
 
 
 def test_runner_rebuilds_handoff_and_boundary_from_the_corrected_state(fake_audit):
-    request = _request()
+    from degradation.joule_mj1_dryout_bridge import DryoutBoundary
+
+    boundary = AccessibleDomainBoundary(
+        0.8,
+        3e-8,
+        DryoutBoundary(1e-6, 1e-6, 2e-8, 1.1, 0.75, 0.2, 0.3, 1.0),
+        SolidLithiumInventory(0.01, 0.02, 0.001, 0.0002, 0.0003, 0.0004),
+    )
+    accepted_handoff = WettedDomainHandoff(
+        source_fraction=0.9,
+        target_fraction=0.8,
+        source_liquid_lithium_mol=1.0,
+        target_liquid_lithium_mol=1.1,
+        target_pore_volume_m3=1e-6,
+        target_solid_lithium=_solid(),
+    )
+    request = _request(boundary=boundary, handoff=accepted_handoff)
     forward = request.forward
 
     result = _run(request)
@@ -323,20 +368,34 @@ def test_runner_rebuilds_handoff_and_boundary_from_the_corrected_state(fake_audi
     assert boundary.local.jelly_roll_liquid_volume_m3 == pytest.approx(2.0e-6)
     assert boundary.local.jelly_roll_lithium_mol == pytest.approx(1.2)
     handoff = forward.handoff
+    assert handoff.source_fraction == pytest.approx(0.8)
+    assert handoff.target_fraction == pytest.approx(0.8)
     assert handoff.target_solid_lithium.negative_particles_mol == pytest.approx(0.11)
     assert handoff.target_solid_lithium.positive_particles_mol == pytest.approx(0.21)
     assert handoff.target_solid_lithium.planar_sei_mol == pytest.approx(0.01)
     assert handoff.target_solid_lithium.crack_sei_mol == pytest.approx(0.002)
     assert handoff.target_solid_lithium.plated_mol == pytest.approx(0.003)
     assert handoff.target_solid_lithium.dead_mol == pytest.approx(0.004)
+    assert handoff.source_liquid_lithium_mol == pytest.approx(1.2)
     assert handoff.target_liquid_lithium_mol == pytest.approx(1.2)
     assert handoff.target_pore_volume_m3 == pytest.approx(2.0e-6)
     delta = result["corrected_handoff_delta"]
     assert delta["negative_particles_mol"] == pytest.approx(0.01)
     assert delta["positive_particles_mol"] == pytest.approx(0.01)
-    assert delta["electrolyte_lithium_mol"] == pytest.approx(0.2)
+    assert delta["electrolyte_lithium_mol"] == pytest.approx(0.1)
     assert delta["pore_volume_m3"] == pytest.approx(1.0e-6)
-    assert fake_audit[0][4] == pytest.approx(1.0)
+    assert result["accepted_handoff"]["source_fraction"] == pytest.approx(0.9)
+    assert result["accepted_handoff"]["target_fraction"] == pytest.approx(0.8)
+    assert result["accepted_handoff"]["source_liquid_lithium_mol"] == pytest.approx(1.0)
+    assert result["accepted_handoff"]["target_liquid_lithium_mol"] == pytest.approx(1.1)
+    assert result["candidate_projection_delta"] == delta
+    assert result["initialization_semantics"] == "accepted_handoff_then_particle_projection"
+    assert boundary.local.jelly_roll_ec_mol == pytest.approx(0.75)
+    assert call["boundary"].local.jelly_roll_ec_mol == pytest.approx(0.75)
+    assert call["boundary"].local.reservoir_lithium_mol == pytest.approx(0.2)
+    assert call["boundary"].local.reservoir_ec_mol == pytest.approx(0.3)
+    assert call["boundary"].dry_solid_increment == boundary.dry_solid_increment
+    assert fake_audit[0][4] == pytest.approx(0.8)
 
 
 def test_runner_retains_accepted_observable_and_lithium_evidence(fake_audit):
@@ -345,10 +404,12 @@ def test_runner_retains_accepted_observable_and_lithium_evidence(fake_audit):
     result = _run(request)
 
     diagnostics = result["diagnostics"]
+    assert diagnostics["initialization_semantics"] == "accepted_handoff_then_particle_projection"
     assert diagnostics["accepted_for_continuation"] is True
     assert diagnostics["boundary_update_accepted"] is True
     assert diagnostics["physical_state_valid"] is True
     assert diagnostics["whole_cell_lithium_balance_residual_mol"] == pytest.approx(1.0e-12)
+    assert diagnostics["candidate_projection_delta"] == result["candidate_projection_delta"]
     assert diagnostics["step_count"] == 2
     assert diagnostics["mode_c_rate"] == pytest.approx(0.1)
     assert diagnostics["source_matched"] is False
@@ -358,7 +419,34 @@ def test_runner_retains_accepted_observable_and_lithium_evidence(fake_audit):
 
 
 def test_runner_raises_endpoint_forward_failure_for_non_completed_batch(fake_audit):
-    coupled = _completed_coupled(status="cycle_solver_failed", accepted=False)
+    coupled = _completed_coupled(
+        status="cycle_solver_failed", accepted=False, step_results=_step_results()[:1]
+    )
+    coupled["boundary_update"] = {
+        "accepted": False,
+        "rejection_reasons": ["whole_cell_lithium_balance_failed"],
+        "source_dfn_end_liquid_lithium_mol": 0.9,
+        "target_mixed_liquid_lithium_mol": 0.8,
+        "diagnostics": {"volume_residual_m3": 2e-12, "liquid_residual_mol": 3e-9},
+        "external_batch": {
+            "jelly_roll_lithium_after_reaction_before_mixing_mol": 0.9,
+            "pore_volume_after_m3": 1.1e-6,
+        },
+        "external_update": {
+            "accepted": False,
+            "rejection_reasons": ["whole_cell_lithium_balance_failed"],
+            "diagnostics": {"post_reservoir_lithium_candidate_residual_mol": 3e-9},
+            "state": {"jelly_roll_lithium_mol": 0.8, "jelly_roll_ec_mol": 0.7},
+        },
+        "solid_transfer": None,
+    }
+    coupled["dryout_observables"] = {
+        "physical_state_valid": False,
+        "physical_state_rejection_reasons": ["negative_concentration"],
+        "pore_volume_m3": [1.2e-6, 1.1e-6],
+        "loss_increments_mol": {"sei_lithium_loss_mol": 1e-7},
+        "endpoint_values": {"electrolyte_lithium_mol": [0.9, 0.8]},
+    }
     request = _request(forward=_FakeForward(_checkpoint_handoff(_checkpoint_boundary()), coupled=coupled))
 
     with pytest.raises(EndpointForwardFailure, match="did not complete") as error:
@@ -366,6 +454,24 @@ def test_runner_raises_endpoint_forward_failure_for_non_completed_batch(fake_aud
 
     message = str(error.value)
     assert "cycle_solver_failed" in message
+    assert "step_event_summary" in message
+    assert "RPT_discharge_CC" in message
+    assert "actual_termination': None" in message
+    detail = error.value.failure_detail
+    assert detail["boundary_update"]["rejection_reasons"] == [
+        "whole_cell_lithium_balance_failed"
+    ]
+    assert detail["boundary_update"]["diagnostics"]["volume_residual_m3"] == pytest.approx(2e-12)
+    assert detail["boundary_update"]["external_batch"][
+        "jelly_roll_lithium_after_reaction_before_mixing_mol"
+    ] == pytest.approx(0.9)
+    assert detail["boundary_update"]["external_update"]["state"][
+        "jelly_roll_lithium_mol"
+    ] == pytest.approx(0.8)
+    assert detail["dryout_observables"]["physical_state_rejection_reasons"] == [
+        "negative_concentration"
+    ]
+    assert detail["step_event_summary"][1]["step_result"]["actual_termination"] is None
     assert len(request.forward.calls) == 1, "a failed batch must not be retried"
 
 

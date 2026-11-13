@@ -51,7 +51,7 @@ import json
 import math
 import os
 import tempfile
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timezone
 from numbers import Integral, Real
 from pathlib import Path
@@ -62,6 +62,8 @@ import numpy as np
 from calibration.joule_mj1_endpoint_sbi_dataset import EndpointSbiDataset
 from calibration.joule_mj1_endpoint_sbi_training import (
     ENDPOINT_OBSERVATION_DIM,
+    FULL_NATIVE_CONDITION_DIM,
+    FULL_NATIVE_CONDITION_SCHEMA,
     QV_OBSERVATION_DIM,
     build_endpoint_network_builder,
     build_endpoint_network_spec,
@@ -168,6 +170,10 @@ def load_registered_training_recipe(
 def build_endpoint_estimator_spec(
     base_spec: Mapping[str, Any], *, prior_config: Mapping[str, Any],
     condition_dim: int | None = None,
+    condition_feature_names: Sequence[str] | None = None,
+    condition_feature_units: Sequence[str] | None = None,
+    condition_blocks: Sequence[Mapping[str, Any]] | None = None,
+    condition_schema: str | None = None,
 ) -> dict[str, Any]:
     """Return the endpoint-width estimator spec that ``endpoint.pt`` was trained under.
 
@@ -175,7 +181,14 @@ def build_endpoint_estimator_spec(
     :func:`build_endpoint_network_spec`. Only the observation width changes; the
     11D sampling bounds are recorded so a loader can rebuild the same prior.
     """
-    spec = build_endpoint_network_spec(base_spec, condition_dim=condition_dim)
+    spec = build_endpoint_network_spec(
+        base_spec,
+        condition_dim=condition_dim,
+        condition_feature_names=condition_feature_names,
+        condition_feature_units=condition_feature_units,
+        condition_blocks=condition_blocks,
+        condition_schema=condition_schema,
+    )
     spec["parameter_count"] = 11
     spec["sampling_bounds"] = validate_prior(prior_config).tolist()
     return spec
@@ -193,10 +206,28 @@ def build_endpoint_estimator(spec: Mapping[str, Any], *, device: str = "cpu"):
     observation_dim = spec.get("observation_dim")
     if isinstance(observation_dim, bool) or not isinstance(observation_dim, int):
         raise ValueError("the endpoint estimator requires an integer observation_dim")
-    if not 200 <= int(observation_dim) <= ENDPOINT_OBSERVATION_DIM:
-        raise ValueError(
-            f"the endpoint estimator requires 200..{ENDPOINT_OBSERVATION_DIM} features"
-        )
+    if int(observation_dim) < 200:
+        raise ValueError("the endpoint estimator requires at least the registered 200D Q-V input")
+    condition_dim = spec.get("condition_dim", int(observation_dim) - QV_OBSERVATION_DIM)
+    if isinstance(condition_dim, bool) or not isinstance(condition_dim, int) or int(
+        observation_dim
+    ) != QV_OBSERVATION_DIM + int(condition_dim):
+        raise ValueError("endpoint estimator observation_dim does not match condition_dim")
+    if spec.get("condition_schema") == FULL_NATIVE_CONDITION_SCHEMA:
+        names = tuple(spec.get("condition_feature_names", ()))
+        units = tuple(spec.get("condition_feature_units", ()))
+        scaler = spec.get("condition_scaler")
+        if (
+            int(condition_dim) != FULL_NATIVE_CONDITION_DIM
+            or len(names) != FULL_NATIVE_CONDITION_DIM
+            or len(units) != FULL_NATIVE_CONDITION_DIM
+            or not isinstance(scaler, Mapping)
+            or tuple(scaler.get("field_names", ())) != names
+            or tuple(scaler.get("field_units", ())) != units
+            or scaler.get("blocks") != spec.get("condition_blocks")
+            or scaler.get("condition_dimension") != FULL_NATIVE_CONDITION_DIM
+        ):
+            raise ValueError("full-native estimator schema does not match its frozen condition scaler")
     import torch
 
     builder = build_endpoint_network_builder(spec)
@@ -453,11 +484,9 @@ class EndpointSbiPosterior:
         if (
             isinstance(observation_dim, bool)
             or not isinstance(observation_dim, int)
-            or not 200 <= observation_dim <= ENDPOINT_OBSERVATION_DIM
+            or observation_dim < 200
         ):
-            raise ValueError(
-                f"the endpoint posterior requires 200..{ENDPOINT_OBSERVATION_DIM}D input"
-            )
+            raise ValueError("the endpoint posterior requires at least the registered 200D Q-V input")
         if not isinstance(prior_config, Mapping):
             raise TypeError("prior_config must be a mapping")
         self._posterior = posterior
@@ -683,7 +712,7 @@ class EndpointSbiPosterior:
         if (
             isinstance(observation_dim, bool)
             or not isinstance(observation_dim, int)
-            or not 200 <= observation_dim <= ENDPOINT_OBSERVATION_DIM
+            or observation_dim < 200
         ):
             raise ValueError("published estimator spec has an invalid observation_dim")
         estimator = build_endpoint_estimator(spec, device=device)

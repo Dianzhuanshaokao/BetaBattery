@@ -33,7 +33,7 @@ native-condition block.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from numbers import Integral
 from typing import Any
 
@@ -55,6 +55,9 @@ from calibration.sbi_0p1c_prior import domain_diagnostics, validate_prior
 QV_OBSERVATION_DIM = 200
 CONDITION_DIM = len(CONDITION_FEATURE_NAMES)
 ENDPOINT_OBSERVATION_DIM = QV_OBSERVATION_DIM + CONDITION_DIM
+# The 24D scalar summary belongs to the legacy single-endpoint dataset adapter.
+FULL_NATIVE_CONDITION_DIM = 188
+FULL_NATIVE_CONDITION_SCHEMA = "full_native_endpoint_v1"
 # ``sbi_0p1c_training.DATASET_STATUS``; repeated here so the adapter does not
 # import the torch/sbi training module just to reject the old manifest.
 SBI_0P1C_200D_DATASET_STATUS = "simulation_dataset_complete"
@@ -76,6 +79,53 @@ def _nonnegative_int(value: Any, name: str) -> int:
     if result < 0:
         raise ValueError(f"{name} must be a non-negative integer")
     return result
+
+
+def _validate_condition_axis(
+    condition_dim: int,
+    *,
+    names: Sequence[str] | None,
+    units: Sequence[str] | None,
+    blocks: Sequence[Mapping[str, Any]] | None,
+    schema: str | None,
+) -> None:
+    if names is not None:
+        names = tuple(names)
+        if (
+            len(names) != condition_dim
+            or any(not isinstance(name, str) or not name for name in names)
+            or len(set(names)) != condition_dim
+        ):
+            raise ValueError("condition_feature_names must uniquely name every condition axis")
+    if units is not None:
+        units = tuple(units)
+        if len(units) != condition_dim or any(not isinstance(unit, str) or not unit for unit in units):
+            raise ValueError("condition_feature_units must name every condition axis")
+    if blocks is not None:
+        blocks = tuple(blocks)
+        if any(not isinstance(block, Mapping) for block in blocks):
+            raise ValueError("condition_blocks must be a sequence of mappings")
+        for block in blocks:
+            if not isinstance(block.get("name"), str) or not block["name"]:
+                raise ValueError("condition_blocks require nonempty names")
+            start, stop = block.get("start"), block.get("stop")
+            if (
+                isinstance(start, bool) or not isinstance(start, Integral)
+                or isinstance(stop, bool) or not isinstance(stop, Integral)
+                or int(start) < 0 or int(stop) <= int(start) or int(stop) > condition_dim
+            ):
+                raise ValueError("condition_blocks must carry valid [start, stop) ranges")
+
+    if condition_dim > CONDITION_DIM:
+        if condition_dim != FULL_NATIVE_CONDITION_DIM or schema != FULL_NATIVE_CONDITION_SCHEMA:
+            raise ValueError("expanded condition axes require the registered 188D full-native schema")
+        if names is None or units is None or not blocks:
+            raise ValueError("the 188D full-native schema requires names, units, and block metadata")
+    elif schema == FULL_NATIVE_CONDITION_SCHEMA:
+        if condition_dim != FULL_NATIVE_CONDITION_DIM:
+            raise ValueError("full_native_endpoint_v1 requires exactly 188 condition axes")
+        if names is None or units is None or not blocks:
+            raise ValueError("the 188D full-native schema requires names, units, and block metadata")
 
 
 def build_endpoint_training_inputs(dataset, *, prior_config: Mapping[str, Any]) -> dict[str, Any]:
@@ -303,13 +353,19 @@ def build_endpoint_training_inputs(dataset, *, prior_config: Mapping[str, Any]) 
 
 
 def build_endpoint_network_spec(
-    base_spec: Mapping[str, Any], *, condition_dim: int | None = None
+    base_spec: Mapping[str, Any], *, condition_dim: int | None = None,
+    condition_feature_names: Sequence[str] | None = None,
+    condition_feature_units: Sequence[str] | None = None,
+    condition_blocks: Sequence[Mapping[str, Any]] | None = None,
+    condition_schema: str | None = None,
 ) -> dict[str, Any]:
     """Adapt the registered SNPE/NSF spec to the endpoint observation width.
 
-    ``condition_dim`` is the effective native-condition width after undefined
-    (all-NaN or zero-variance) columns are dropped, so the input is
-    ``200 + condition_dim``D and may be exactly 200D.
+    Legacy single-endpoint calls may pass the effective 24D-summary width after
+    undefined/constant columns are dropped. Full-native shared models pass the
+    separately registered 188D feature names, units, blocks and schema. In both
+    cases the estimator input is ``200 + condition_dim``; the Q-V block itself
+    remains unchanged.
     The base mapping is copied, never mutated. Only the observation width fields
     change: the FC embedding input and the recorded ``observation_dim``. The
     flow width/depth, z-scoring and theta parameter count are inherited.
@@ -319,10 +375,12 @@ def build_endpoint_network_spec(
     if condition_dim is None:
         condition_dim = CONDITION_DIM
     condition_dim = _nonnegative_int(condition_dim, "condition_dim")
-    if condition_dim > CONDITION_DIM:
-        raise ValueError(
-            f"condition_dim cannot exceed the registered {CONDITION_DIM}D layout"
-        )
+    names = None if condition_feature_names is None else tuple(condition_feature_names)
+    units = None if condition_feature_units is None else tuple(condition_feature_units)
+    blocks = None if condition_blocks is None else tuple(condition_blocks)
+    _validate_condition_axis(
+        condition_dim, names=names, units=units, blocks=blocks, schema=condition_schema
+    )
     input_dim = QV_OBSERVATION_DIM + condition_dim
     embedding = base_spec.get("embedding")
     if not isinstance(embedding, Mapping):
@@ -357,6 +415,14 @@ def build_endpoint_network_spec(
     spec["embedding"]["input_dim"] = input_dim
     spec["observation_dim"] = input_dim
     spec["condition_dim"] = condition_dim
+    if names is not None:
+        spec["condition_feature_names"] = list(names)
+    if units is not None:
+        spec["condition_feature_units"] = list(units)
+    if blocks is not None:
+        spec["condition_blocks"] = [dict(block) for block in blocks]
+    if condition_schema is not None:
+        spec["condition_schema"] = condition_schema
     spec["input_assembly"] = (
         "row-major flattened (100, 2) CC-CV Q-V (200D)"
         + (
@@ -367,6 +433,11 @@ def build_endpoint_network_spec(
             "column is undefined or zero-variance"
         )
     )
+    if condition_schema == FULL_NATIVE_CONDITION_SCHEMA:
+        spec["input_assembly"] = (
+            "registered row-major Q-V 200D followed by the frozen train-cell-"
+            "standardized full-native 188D condition block"
+        )
     return spec
 
 
@@ -376,7 +447,9 @@ def build_endpoint_network_builder(spec: Mapping[str, Any]):
     This only constructs the estimator closure; it performs no training. The
     builder is the same ``calibration.sbi_0p1c_posterior.build_network_builder``
     used by the registered SBI_0.1C recipe, with the FC embedding widened to
-    ``200 + condition_dim`` by :func:`build_endpoint_network_spec`.
+    ``200 + condition_dim`` by :func:`build_endpoint_network_spec`. A 188D
+    full-native condition is accepted only with its named schema/axis metadata;
+    the legacy 200D/224D artifacts remain valid.
     """
     if not isinstance(spec, Mapping):
         raise TypeError("spec must be a mapping")
@@ -390,9 +463,16 @@ def build_endpoint_network_builder(spec: Mapping[str, Any]):
     if (
         isinstance(condition_dim, (bool, np.bool_))
         or not isinstance(condition_dim, Integral)
-        or not 0 <= int(condition_dim) <= CONDITION_DIM
+        or int(condition_dim) < 0
     ):
-        raise ValueError("spec must record a valid effective condition_dim")
+        raise ValueError("spec must record a nonnegative condition_dim")
+    _validate_condition_axis(
+        int(condition_dim),
+        names=spec.get("condition_feature_names"),
+        units=spec.get("condition_feature_units"),
+        blocks=spec.get("condition_blocks"),
+        schema=spec.get("condition_schema"),
+    )
     expected_dim = QV_OBSERVATION_DIM + int(condition_dim)
     if observation_dim != expected_dim:
         raise ValueError(

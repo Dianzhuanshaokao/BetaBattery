@@ -45,6 +45,7 @@ caller supplies the RPT200 0.1C CC-CV runner and owns the actual solve.
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from copy import deepcopy
 from dataclasses import dataclass, field
@@ -53,6 +54,7 @@ import math
 from numbers import Integral, Real
 import os
 from pathlib import Path
+import shutil
 import tempfile
 import time
 import traceback
@@ -130,6 +132,17 @@ TERMINAL_STATUSES = frozenset(
 class EndpointForwardFailure(RuntimeError):
     """One candidate's injected RPT200 0.1C forward runner did not complete."""
 
+    def __init__(
+        self,
+        message: str,
+        *,
+        failure_detail: Mapping[str, Any] | None = None,
+    ):
+        super().__init__(message)
+        self.failure_detail = (
+            None if failure_detail is None else deepcopy(failure_detail)
+        )
+
 
 class EndpointSbiDatasetError(RuntimeError):
     """A configuration/mapping error stopped the dataset before publication."""
@@ -137,6 +150,273 @@ class EndpointSbiDatasetError(RuntimeError):
     def __init__(self, message: str, *, attempts: Sequence[Mapping[str, Any]]):
         super().__init__(message)
         self.attempts = tuple(attempts)
+
+
+def _progress_json_value(value: Any) -> Any:
+    """Convert row values to JSON, representing undefined numeric features as null."""
+    if isinstance(value, np.ndarray):
+        return _progress_json_value(value.tolist())
+    if isinstance(value, np.generic):
+        return _progress_json_value(value.item())
+    if isinstance(value, Path):
+        return str(value)
+    if isinstance(value, Mapping):
+        return {str(key): _progress_json_value(item) for key, item in value.items()}
+    if isinstance(value, (tuple, list)):
+        return [_progress_json_value(item) for item in value]
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return value
+    return str(value)
+
+
+class EndpointSbiProgressLedger:
+    """Durable per-candidate journal for one not-yet-published dataset target."""
+
+    def __init__(self, output_root: str | Path):
+        self.output_root = Path(output_root).expanduser().resolve()
+        self.progress_root = self.output_root.with_name(self.output_root.name + ".progress")
+        if self.output_root.exists() or self.output_root.is_symlink():
+            raise FileExistsError(
+                f"refusing existing endpoint SBI dataset output: {self.output_root}"
+            )
+        if self.progress_root.exists() or self.progress_root.is_symlink():
+            raise FileExistsError(
+                f"refusing existing endpoint SBI progress: {self.progress_root}"
+            )
+
+        self.output_root.parent.mkdir(parents=True, exist_ok=True)
+        self.progress_root.mkdir(exist_ok=False)
+        (self.progress_root / "README.md").write_text(
+            "# Incomplete endpoint SBI dataset run\n\n"
+            "`attempts.jsonl` records each candidate start and terminal result. Completed rows "
+            "include the encoded Q-V and condition declaration; failures retain their traceback. "
+            "The directory is kept after failure or process termination and is not resumed or "
+            "retried automatically. The CLI removes this run's progress directory only after "
+            "the final dataset files have been published and checked.\n",
+            encoding="utf-8",
+        )
+        self.attempts_path = self.progress_root / "attempts.jsonl"
+        self._stream = self.attempts_path.open("x", encoding="utf-8", buffering=1)
+        self._closed = False
+        self._started_ids: list[int] = []
+        self._terminal_statuses: dict[int, str] = {}
+        self._last_terminal_id: int | None = None
+        self._append(
+            {
+                "event": "run_started",
+                "output_root": self.output_root,
+                "progress_root": self.progress_root,
+            }
+        )
+
+    def _append(self, record: Mapping[str, Any]) -> None:
+        if self._closed:
+            raise RuntimeError("endpoint SBI progress ledger is closed")
+        line = json.dumps(
+            _progress_json_value(record),
+            ensure_ascii=False,
+            allow_nan=False,
+            separators=(",", ":"),
+        )
+        self._stream.write(line + "\n")
+        self._stream.flush()
+        os.fsync(self._stream.fileno())
+
+    def record_context(self, context: Mapping[str, Any]) -> None:
+        """Persist CLI inputs and the fixed native declaration before candidate work."""
+        self._append({"event": "run_context", "context": context})
+
+    def candidate_started(
+        self,
+        candidate: EndpointSbiCandidate,
+        *,
+        parameter_names: Sequence[str],
+    ) -> None:
+        candidate_id = int(candidate.candidate_id)
+        if candidate_id in self._started_ids:
+            raise ValueError(f"candidate {candidate_id} was already started in this run")
+        self._append(
+            {
+                "event": "candidate_started",
+                "candidate_id": candidate_id,
+                "sampling_coordinate_names": list(parameter_names),
+                "sampling_coordinates_11d": list(candidate.sampling_coordinates_11d),
+                "physical_parameters_by_name": dict(candidate.physical_parameters_by_name),
+            }
+        )
+        self._started_ids.append(candidate_id)
+
+    def candidate_terminal(
+        self,
+        attempt: Mapping[str, Any],
+        *,
+        parameter_names: Sequence[str],
+        sample: EndpointSbiSample | None = None,
+        native_condition: Mapping[str, Any] | None = None,
+    ) -> None:
+        candidate_id = _nonnegative_int(attempt.get("candidate_id"), "candidate_id")
+        status = attempt.get("status")
+        if candidate_id not in self._started_ids:
+            raise ValueError(f"candidate {candidate_id} has no durable start event")
+        if candidate_id in self._terminal_statuses:
+            raise ValueError(f"candidate {candidate_id} already has a terminal event")
+        if status not in TERMINAL_STATUSES:
+            raise ValueError(f"candidate {candidate_id} has nonterminal status {status!r}")
+        if status == "completed" and sample is None:
+            raise ValueError("completed candidates must persist their encoded training row")
+
+        record: dict[str, Any] = {
+            "event": "candidate_terminal",
+            "candidate_id": candidate_id,
+            "status": status,
+            "attempt": dict(attempt),
+        }
+        if sample is not None:
+            record["training_row"] = {
+                "candidate_id": int(sample.candidate_id),
+                "sampling_coordinate_names": list(parameter_names),
+                "sampling_coordinates_11d": list(sample.sampling_coordinates_11d),
+                "physical_parameters_by_name": dict(sample.physical_parameters_by_name),
+                "observation_qv_shape": list(sample.observation_qv.shape),
+                "observation_qv_dtype": sample.observation_qv.dtype.name,
+                "observation_qv": sample.observation_qv,
+                "condition_feature_names": list(CONDITION_FEATURE_NAMES),
+                "condition_features": sample.condition_features,
+                "native_condition": native_condition,
+                "diagnostics": dict(sample.diagnostics),
+            }
+        self._append(record)
+        self._terminal_statuses[candidate_id] = str(status)
+        self._last_terminal_id = candidate_id
+
+    def record_failure(
+        self,
+        error: BaseException,
+        *,
+        traceback_text: str,
+        attempts: Sequence[Mapping[str, Any]] = (),
+    ) -> None:
+        attempt_status_counts = Counter(
+            str(attempt.get("status", "missing")) for attempt in attempts
+        )
+        initialization_semantics_values = []
+        for attempt in attempts:
+            value = attempt.get("initialization_semantics")
+            if value is not None and value not in initialization_semantics_values:
+                initialization_semantics_values.append(value)
+        report = {
+            "status": "failed",
+            "output_root": self.output_root,
+            "exception_type": type(error).__name__,
+            "error": str(error),
+            "traceback": traceback_text,
+            "exception_attempt_record_count": len(attempts),
+            "exception_attempt_status_counts": dict(sorted(attempt_status_counts.items())),
+            "initialization_semantics": (
+                initialization_semantics_values[0]
+                if len(initialization_semantics_values) == 1
+                else None
+            ),
+            "initialization_semantics_observed_values": initialization_semantics_values,
+            "candidate_started_count": len(self._started_ids),
+            "last_candidate_started_id": (
+                self._started_ids[-1] if self._started_ids else None
+            ),
+            "candidate_terminal_count": len(self._terminal_statuses),
+            "attempted_terminal_count": len(self._terminal_statuses),
+            "last_candidate_terminal_id": self._last_terminal_id,
+            "terminal_status_counts": dict(
+                sorted(Counter(self._terminal_statuses.values()).items())
+            ),
+            "completed_count": sum(
+                status == "completed" for status in self._terminal_statuses.values()
+            ),
+            "started_without_terminal_ids": [
+                candidate_id
+                for candidate_id in self._started_ids
+                if candidate_id not in self._terminal_statuses
+            ],
+            "terminal_unknown_note": (
+                "A started ID without a terminal ledger row has unknown final status; it is not a success."
+            ),
+            "attempt_ledger": self.attempts_path.name,
+        }
+        self._append(
+            {
+                "event": "run_failed",
+                "exception_type": type(error).__name__,
+                "error": str(error),
+                "candidate_started_count": len(self._started_ids),
+                "candidate_terminal_count": len(self._terminal_statuses),
+            }
+        )
+        _write_json(self.progress_root / "failure_report.json", report)
+
+    def publish_verified(self, *, expected_candidate_count: int) -> None:
+        """Check the final dataset against the journal, then remove this run's staging."""
+        expected = _positive_int(expected_candidate_count, "expected_candidate_count")
+        manifest_path = self.output_root / "manifest.json"
+        attempts_path = self.output_root / "attempts.json"
+        samples_path = self.output_root / "completed_samples.npz"
+        summary_path = self.output_root / "smoke_summary.json"
+        if not all(path.is_file() for path in (manifest_path, attempts_path, samples_path, summary_path)):
+            raise RuntimeError("published endpoint SBI dataset is missing required output files")
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        attempts = json.loads(attempts_path.read_text(encoding="utf-8"))
+        summary = json.loads(summary_path.read_text(encoding="utf-8"))
+        if (
+            manifest.get("status") != ENDPOINT_SBI_DATASET_STATUS
+            or manifest.get("candidate_count") != expected
+            or len(attempts) != expected
+            or summary.get("status") != "completed"
+            or summary.get("candidate_count_generated") != expected
+        ):
+            raise RuntimeError("published endpoint SBI dataset counts or status do not verify")
+        attempt_by_id = {
+            _nonnegative_int(row.get("candidate_id"), "candidate_id"): row.get("status")
+            for row in attempts
+        }
+        if len(attempt_by_id) != expected:
+            raise RuntimeError("published attempts contain duplicate or missing candidate IDs")
+        with np.load(samples_path, allow_pickle=False) as samples:
+            completed_ids = [int(value) for value in samples["candidate_ids"].tolist()]
+        expected_completed_ids = sorted(
+            candidate_id
+            for candidate_id, status in attempt_by_id.items()
+            if status == "completed"
+        )
+        if sorted(completed_ids) != expected_completed_ids:
+            raise RuntimeError("published sample IDs do not match completed attempt rows")
+        if (
+            summary.get("success_count") != len(expected_completed_ids)
+            or manifest.get("completed_count") != len(expected_completed_ids)
+        ):
+            raise RuntimeError("published completed-row counts do not verify")
+
+        ledger_path = self.attempts_path
+        terminal_rows = []
+        for line in ledger_path.read_text(encoding="utf-8").splitlines():
+            event = json.loads(line)
+            if event.get("event") == "candidate_terminal":
+                terminal_rows.append(event)
+        ledger_statuses = {
+            int(event["candidate_id"]): event["status"] for event in terminal_rows
+        }
+        if ledger_statuses != attempt_by_id or len(self._started_ids) != expected:
+            raise RuntimeError("published attempts do not match the durable candidate ledger")
+
+        self.close()
+        shutil.rmtree(self.progress_root)
+
+    def close(self) -> None:
+        if self._closed:
+            return
+        self._stream.flush()
+        os.fsync(self._stream.fileno())
+        self._stream.close()
+        self._closed = True
 
 
 def _finite_real(value: Any, name: str) -> float:
@@ -672,6 +952,7 @@ def build_endpoint_sbi_dataset(
     rpt_cycle: int = DEFAULT_RPT_CYCLE,
     validation_fraction: float = DEFAULT_VALIDATION_FRACTION,
     split_seed: int = 0,
+    progress_ledger: EndpointSbiProgressLedger | None = None,
 ) -> EndpointSbiDataset:
     """Build success-only endpoint-conditioned rows from explicit 11D candidates.
 
@@ -738,7 +1019,23 @@ def build_endpoint_sbi_dataset(
     native_condition: dict[str, Any] | None = None
     condition_feature_template: np.ndarray | None = None
 
+    def record_attempt(
+        attempt: dict[str, Any], *, sample: EndpointSbiSample | None = None
+    ) -> None:
+        attempts.append(attempt)
+        if progress_ledger is not None:
+            progress_ledger.candidate_terminal(
+                attempt,
+                parameter_names=parameter_names,
+                sample=sample,
+                native_condition=native_condition,
+            )
+
     for candidate in candidate_list:
+        if progress_ledger is not None:
+            progress_ledger.candidate_started(
+                candidate, parameter_names=parameter_names
+            )
         started = time.perf_counter()
         attempt = _attempt_record(candidate, status="pending", elapsed_s=0.0)
         try:
@@ -755,7 +1052,7 @@ def build_endpoint_sbi_dataset(
                 traceback=traceback.format_exc(),
             )
             attempt["elapsed_s"] = time.perf_counter() - started
-            attempts.append(attempt)
+            record_attempt(attempt)
             raise EndpointSbiDatasetError(
                 "endpoint SBI candidate setup failed; dataset not published", attempts=attempts
             ) from exc
@@ -775,7 +1072,7 @@ def build_endpoint_sbi_dataset(
                 traceback=traceback.format_exc(),
             )
             attempt["elapsed_s"] = time.perf_counter() - started
-            attempts.append(attempt)
+            record_attempt(attempt)
             continue
         except Exception as exc:
             attempt.update(
@@ -784,10 +1081,18 @@ def build_endpoint_sbi_dataset(
                 traceback=traceback.format_exc(),
             )
             attempt["elapsed_s"] = time.perf_counter() - started
-            attempts.append(attempt)
+            record_attempt(attempt)
             raise EndpointSbiDatasetError(
                 "endpoint state mapping failed; dataset not published", attempts=attempts
             ) from exc
+
+        corrected_provenance = getattr(corrected, "provenance", None)
+        if isinstance(corrected_provenance, Mapping) and "initialization_semantics" in corrected_provenance:
+            attempt["initialization_semantics"] = corrected_provenance[
+                "initialization_semantics"
+            ]
+        corrected_diagnostics = _corrected_state_diagnostics(corrected)
+        attempt["corrected_state_t0_summary"] = corrected_diagnostics
 
         runner_request = EndpointRPTRunnerRequest(
             mapping_request=request,
@@ -807,8 +1112,10 @@ def build_endpoint_sbi_dataset(
                 error=str(exc),
                 traceback=traceback.format_exc(),
             )
+            if exc.failure_detail is not None:
+                attempt["failure_detail"] = exc.failure_detail
             attempt["elapsed_s"] = time.perf_counter() - started
-            attempts.append(attempt)
+            record_attempt(attempt)
             continue
         except Exception as exc:
             attempt.update(
@@ -817,7 +1124,7 @@ def build_endpoint_sbi_dataset(
                 traceback=traceback.format_exc(),
             )
             attempt["elapsed_s"] = time.perf_counter() - started
-            attempts.append(attempt)
+            record_attempt(attempt)
             raise EndpointSbiDatasetError(
                 "injected endpoint RPT runner raised a configuration error", attempts=attempts
             ) from exc
@@ -829,10 +1136,16 @@ def build_endpoint_sbi_dataset(
                 traceback=None,
             )
             attempt["elapsed_s"] = time.perf_counter() - started
-            attempts.append(attempt)
+            record_attempt(attempt)
             raise EndpointSbiDatasetError(
                 "injected endpoint RPT runner returned a non-mapping result", attempts=attempts
             )
+        runner_diagnostics = result.get("diagnostics")
+        initialization_semantics = result.get("initialization_semantics")
+        if initialization_semantics is None and isinstance(runner_diagnostics, Mapping):
+            initialization_semantics = runner_diagnostics.get("initialization_semantics")
+        if initialization_semantics is not None:
+            attempt["initialization_semantics"] = initialization_semantics
         if result.get("status") != "completed":
             attempt.update(
                 status="forward_failed",
@@ -845,7 +1158,7 @@ def build_endpoint_sbi_dataset(
                 traceback=None,
             )
             attempt["elapsed_s"] = time.perf_counter() - started
-            attempts.append(attempt)
+            record_attempt(attempt)
             continue
         if "step_results" not in result:
             attempt.update(
@@ -854,7 +1167,7 @@ def build_endpoint_sbi_dataset(
                 traceback=None,
             )
             attempt["elapsed_s"] = time.perf_counter() - started
-            attempts.append(attempt)
+            record_attempt(attempt)
             raise EndpointSbiDatasetError(
                 "injected endpoint RPT runner result has no step_results", attempts=attempts
             )
@@ -870,7 +1183,7 @@ def build_endpoint_sbi_dataset(
                 traceback=traceback.format_exc(),
             )
             attempt["elapsed_s"] = time.perf_counter() - started
-            attempts.append(attempt)
+            record_attempt(attempt)
             continue
 
         inventories_before = getattr(corrected, "inventories_before", None)
@@ -881,7 +1194,7 @@ def build_endpoint_sbi_dataset(
                 traceback=None,
             )
             attempt["elapsed_s"] = time.perf_counter() - started
-            attempts.append(attempt)
+            record_attempt(attempt)
             raise EndpointSbiDatasetError(
                 "corrected state lacks native inventories", attempts=attempts
             )
@@ -905,7 +1218,7 @@ def build_endpoint_sbi_dataset(
                 traceback=traceback.format_exc(),
             )
             attempt["elapsed_s"] = time.perf_counter() - started
-            attempts.append(attempt)
+            record_attempt(attempt)
             raise EndpointSbiDatasetError(
                 "native endpoint condition features are invalid", attempts=attempts
             ) from exc
@@ -919,13 +1232,12 @@ def build_endpoint_sbi_dataset(
                 traceback=None,
             )
             attempt["elapsed_s"] = time.perf_counter() - started
-            attempts.append(attempt)
+            record_attempt(attempt)
             raise EndpointSbiDatasetError(
                 "one endpoint dataset must have one fixed native condition", attempts=attempts
             )
         assert condition_feature_template is not None
 
-        corrected_diagnostics = _corrected_state_diagnostics(corrected)
         runner_diagnostics = result.get("diagnostics") or {}
         if not isinstance(runner_diagnostics, Mapping):
             attempt.update(
@@ -934,29 +1246,29 @@ def build_endpoint_sbi_dataset(
                 traceback=None,
             )
             attempt["elapsed_s"] = time.perf_counter() - started
-            attempts.append(attempt)
+            record_attempt(attempt)
             raise EndpointSbiDatasetError(
                 "runner diagnostics must be a mapping", attempts=attempts
             )
         sample_diagnostics = {
+            "initialization_semantics": attempt.get("initialization_semantics"),
             "corrected_state": corrected_diagnostics,
             "cc_cv_concatenation": concatenation,
             "runner_diagnostics": dict(runner_diagnostics),
         }
-        samples.append(
-            EndpointSbiSample(
-                candidate_id=candidate.candidate_id,
-                sampling_coordinates_11d=candidate.sampling_coordinates_11d,
-                physical_parameters_by_name=candidate.physical_parameters_by_name,
-                observation_qv=observation,
-                condition_features=condition_feature_template.copy(),
-                diagnostics=sample_diagnostics,
-            )
+        sample = EndpointSbiSample(
+            candidate_id=candidate.candidate_id,
+            sampling_coordinates_11d=candidate.sampling_coordinates_11d,
+            physical_parameters_by_name=candidate.physical_parameters_by_name,
+            observation_qv=observation,
+            condition_features=condition_feature_template.copy(),
+            diagnostics=sample_diagnostics,
         )
+        samples.append(sample)
         diagnostics.append(sample_diagnostics)
         attempt.update(status="completed", diagnostics=dict(runner_diagnostics))
         attempt["elapsed_s"] = time.perf_counter() - started
-        attempts.append(attempt)
+        record_attempt(attempt, sample=sample)
 
     if not samples or native_condition is None or condition_feature_template is None:
         raise EndpointSbiDatasetError(
@@ -993,10 +1305,22 @@ def build_endpoint_sbi_dataset(
     validation_ids = np.asarray(permutation[train_count:], dtype=np.int64)
 
     statuses = [attempt["status"] for attempt in attempts]
+    semantics_values = [
+        item.get("initialization_semantics") for item in diagnostics_array
+    ]
+    known_semantics = [value for value in semantics_values if value is not None]
+    initialization_semantics = (
+        known_semantics[0]
+        if known_semantics
+        and len(known_semantics) == len(semantics_values)
+        and all(value == known_semantics[0] for value in known_semantics)
+        else None
+    )
     metadata = {
         "experiment": ENDPOINT_SBI_EXPERIMENT,
         "dataset_role": "Joule-adapted",
         "status": ENDPOINT_SBI_DATASET_STATUS,
+        "initialization_semantics": initialization_semantics,
         "candidate_count": len(candidate_list),
         "completed_count": len(samples),
         "forward_failed_count": statuses.count("forward_failed"),
@@ -1090,6 +1414,21 @@ def _corrected_state_diagnostics(corrected: Any) -> dict[str, Any]:
     if isinstance(provenance, Mapping):
         diagnostics["mapping_name"] = provenance.get("mapping_name")
         diagnostics["mapping_source"] = provenance.get("source")
+        for name in (
+            "initialization_semantics",
+            "source_model_time_s",
+            "source_model_identity",
+            "mechanical_lam_increment_mol",
+            "mechanical_lam_status",
+            "sei_reference_thickness_m",
+            "domain_initialisation",
+            "accepted_handoff",
+            "inventories_after_handoff_before_projection",
+            "source_to_handoff_delta",
+            "candidate_projection_delta",
+        ):
+            if name in provenance:
+                diagnostics[name] = provenance[name]
     return diagnostics
 
 

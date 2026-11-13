@@ -1,11 +1,8 @@
-"""Build a small endpoint-conditioned 11D SBI dataset from the saved RPT200 checkpoint.
+"""Build an endpoint-conditioned 11D SBI dataset from a saved RPT200 checkpoint.
 
-This CLI is the executable bridge between the dataset factory, the real 0.1C
-runner, and the saved corrected endpoint checkpoint. It does not train a
-posterior and does not choose a candidate posterior: the caller supplies a
-small deterministic neighbourhood around the RPT100 posterior mean for a
-code-path smoke dataset. A formal endpoint SBI dataset needs an explicit
-sampling/budget decision.
+The caller provides a candidate sampling mode and count. The CLI connects the
+dataset factory, fixed-endpoint runner, and native checkpoint; it does not train
+or select a posterior model.
 """
 
 from __future__ import annotations
@@ -47,7 +44,7 @@ def _publish(path: Path, payload: Any) -> None:
     os.replace(pending, path)
 
 
-def _generate_candidates(prior_config, mean_coordinates, count):
+def _generate_candidates(prior_config, mean_coordinates, count, *, sampling_mode="local", prior_seed=0):
     from calibration.joule_mj1_endpoint_sbi_dataset import build_endpoint_sbi_candidate
 
     parameters = prior_config["prior"]["parameters"]
@@ -71,48 +68,168 @@ def _generate_candidates(prior_config, mean_coordinates, count):
         candidate_id += 1
         return True
 
+    if sampling_mode == "prior":
+        from calibration.sbi_0p1c_prior import sample_prior
+
+        sampled, report = sample_prior(prior_config, count, seed=prior_seed)
+        for row in sampled:
+            add(row)
+        return tuple(candidates), report
+    if sampling_mode != "local":
+        raise ValueError("sampling_mode must be local or prior")
     add(coords)
     for axis, parameter in enumerate(parameters):
         low, high = float(parameter["low"]), float(parameter["high"])
         delta = 0.003 * (high - low)
         for sign in (1.0, -1.0):
             if len(candidates) >= count:
-                return tuple(candidates)
+                return tuple(candidates), None
             values = coords.copy()
             values[axis] += sign * delta
             if low <= values[axis] <= high:
                 add(values)
-    return tuple(candidates)
+    return tuple(candidates), None
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", type=Path, default=PROJECT_ROOT / "configs/joule_mj1_7d_simulation.json")
-    parser.add_argument(
-        "--checkpoint",
-        type=Path,
-        default=PROJECT_ROOT
-        / "results/MSCC/endpoint_rpt200_interval_mean/interval/endpoint_full_charge/endpoint_checkpoint.json",
-    )
-    parser.add_argument("--candidate-spec", type=Path, default=PROJECT_ROOT / "configs/joule_mj1_endpoint_interval_candidate.json")
-    parser.add_argument(
-        "--interval-index",
-        type=Path,
-        default=PROJECT_ROOT
-        / "results/7D/interval_campaign/formal_seed7_8_per_interval_corrected/interval_index.json",
-    )
-    parser.add_argument("--output-dir", type=Path, required=True)
-    parser.add_argument("--data-root", type=Path, required=True)
-    parser.add_argument("--results-root", type=Path, required=True)
-    parser.add_argument("--candidate-count", type=int, default=12)
-    parser.add_argument("--dry-run", action="store_true")
-    args = parser.parse_args()
+def _endpoint_candidate_inputs(validation, data_dir, candidate_spec, context, checkpoint_metadata):
+    """Resolve the endpoint Q-V query and preserve the candidate's fixed 7D role."""
+    cell_id = candidate_spec.get("cell_id")
+    rpt_cycle = candidate_spec.get("end_rpt_cycle")
+    if (
+        isinstance(cell_id, bool)
+        or not isinstance(cell_id, int)
+        or isinstance(rpt_cycle, bool)
+        or not isinstance(rpt_cycle, int)
+        or rpt_cycle != 200
+    ):
+        raise ValueError("endpoint SBI dataset candidates must identify an integer cell / RPT200")
+    if (context.cell_id, context.rpt_cycle) != (cell_id, rpt_cycle):
+        raise ValueError("native checkpoint context does not match the endpoint candidate")
+    if (checkpoint_metadata["cell_id"], checkpoint_metadata["rpt_cycle"]) != (
+        cell_id,
+        rpt_cycle,
+    ):
+        raise ValueError("checkpoint metadata does not match the endpoint candidate")
 
-    from calibration.joule_mj1_endpoint_sbi import (
-        EndpointRPTCondition,
-        build_endpoint_state_mapping_request,
+    seven_d = tuple(float(value) for value in candidate_spec["theta_log10"])
+    checkpoint_seven_d = tuple(
+        float(value) for value in checkpoint_metadata["seven_d_log10_values"]
     )
+    native_seven_d = tuple(float(value) for value in context.seven_d_log10_values)
+    if (
+        len(seven_d) != 7
+        or not np.isfinite(np.asarray(seven_d, dtype=np.float64)).all()
+        or seven_d != checkpoint_seven_d
+        or seven_d != native_seven_d
+    ):
+        raise ValueError("candidate 7D vector must match the fixed native checkpoint 7D")
+    seven_d_role = candidate_spec.get("candidate_role")
+    if not isinstance(seven_d_role, str) or not seven_d_role.strip():
+        raise ValueError("candidate spec must declare its seven_d role")
+    observation = validation._observed_qv(
+        data_dir, cell_id=cell_id, rpt_cycle=rpt_cycle
+    )
+    return observation, seven_d, seven_d_role, rpt_cycle
+
+
+def _resolve_shared_endpoint_task(
+    cohort_config_path: str | Path,
+    task_index: int,
+    *,
+    project_root: str | Path = PROJECT_ROOT,
+) -> dict[str, Any]:
+    """Resolve one cell entry from the registered 12-cell endpoint cohort."""
+    config = _load_json(cohort_config_path)
+    scope = config.get("scope")
+    entries = config.get("cell_endpoints")
+    groups = config.get("cell_groups")
+    if not isinstance(scope, Mapping) or not isinstance(entries, list) or not isinstance(groups, Mapping):
+        raise ValueError("shared endpoint config must define scope, cell_endpoints, and cell_groups")
+    if (
+        scope.get("target_rpt_cycle") != 200
+        or scope.get("attempts_per_endpoint") != 1000
+        or scope.get("sampling_mode") != "registered_p_phys"
+        or scope.get("candidate_seed_policy") != "1000 + cell_id"
+        or scope.get("fixed_attempts_no_retry_or_replacement") is not True
+    ):
+        raise ValueError("shared endpoint scope differs from the confirmed fixed 1000-attempt prior plan")
+    if isinstance(task_index, bool) or not isinstance(task_index, int) or not 0 <= task_index < len(entries):
+        raise ValueError("shared endpoint task index is outside cell_endpoints")
+
+    entry = entries[task_index]
+    if not isinstance(entry, Mapping):
+        raise ValueError("shared endpoint entry must be an object")
+    cell_id = entry.get("cell_id")
+    group = entry.get("group")
+    if isinstance(cell_id, bool) or not isinstance(cell_id, int) or cell_id < 1:
+        raise ValueError("shared endpoint cell_id must be a positive integer")
+    if not isinstance(group, str) or group not in groups:
+        raise ValueError(f"shared endpoint cell {cell_id} has an unknown group")
+    group_cells = groups[group]
+    if not isinstance(group_cells, list) or group_cells.count(cell_id) != 1:
+        raise ValueError(f"shared endpoint cell {cell_id} does not occur once in group {group!r}")
+    if entry.get("source_7d_role") != "posterior_validation_draw" or entry.get(
+        "source_7d_draw_index"
+    ) != 0:
+        raise ValueError(f"shared endpoint cell {cell_id} must use declared 7D draw_index=0")
+    seed_policy = str(scope["candidate_seed_policy"])
+    if seed_policy != "1000 + cell_id":
+        raise ValueError("shared endpoint seed policy must remain 1000 + cell_id")
+
+    root = Path(project_root).expanduser().resolve()
+    spec_path = Path(entry["source_7d_spec_path"]).expanduser()
+    if not spec_path.is_absolute():
+        spec_path = root / spec_path
+    interval_path = Path(config["source_contracts"]["source_11d_interval_index"]).expanduser()
+    if not interval_path.is_absolute():
+        interval_path = root / interval_path
+    return {
+        "cell_id": cell_id,
+        "group": group,
+        "protocol_code": str(entry["protocol_code"]),
+        "protocol_history": str(entry["protocol_history"]),
+        "source_11d_role": str(entry["source_11d_role"]),
+        "source_rpt_cycle": int(scope["source_rpt_cycle"]),
+        "source_7d_role": str(entry["source_7d_role"]),
+        "source_7d_draw_index": int(entry["source_7d_draw_index"]),
+        "candidate_spec_path": spec_path.resolve(),
+        "interval_index_path": interval_path.resolve(),
+        "candidate_count": int(scope["attempts_per_endpoint"]),
+        "sampling_mode": "prior",
+        "prior_seed": 1000 + cell_id,
+        "rpt_cycle": int(scope["target_rpt_cycle"]),
+    }
+
+
+def _validate_shared_endpoint_candidate_spec(endpoint, candidate_spec) -> None:
+    """Match one per-cell draw-0 candidate spec to its shared-cohort entry."""
+    identity = (
+        candidate_spec.get("cell_id"),
+        candidate_spec.get("start_rpt_cycle"),
+        candidate_spec.get("end_rpt_cycle"),
+    )
+    expected_identity = (
+        endpoint["cell_id"], endpoint["source_rpt_cycle"], endpoint["rpt_cycle"]
+    )
+    if identity != expected_identity:
+        raise ValueError(f"candidate spec identity {identity} differs from cohort {expected_identity}")
+    if (
+        candidate_spec.get("candidate_role") != endpoint["source_7d_role"]
+        or candidate_spec.get("draw_index") != endpoint["source_7d_draw_index"]
+        or candidate_spec.get("protocol_code") != endpoint["protocol_code"]
+        or candidate_spec.get("protocol_history") != endpoint["protocol_history"]
+        or candidate_spec.get("initial_11d_source") != endpoint["source_11d_role"]
+    ):
+        raise ValueError("candidate spec roles/protocol differ from the shared endpoint config")
+    seven_d = np.asarray(candidate_spec.get("theta_log10"), dtype=np.float64)
+    if seven_d.shape != (7,) or not np.isfinite(seven_d).all():
+        raise ValueError("shared endpoint candidate spec must contain seven finite 7D coordinates")
+
+
+def _run_dataset(args, *, progress_ledger=None) -> int:
+    from calibration.joule_mj1_endpoint_sbi import EndpointRPTCondition
     from calibration.joule_mj1_endpoint_sbi_dataset import (
+        CONDITION_FEATURE_NAMES,
         build_endpoint_sbi_dataset,
         save_endpoint_sbi_dataset,
     )
@@ -149,13 +266,24 @@ def main() -> int:
     })
     effective_config["interval_pilot"] = pilot
     hidden = validation._hidden_inputs(effective_config, data_dir=data_dir, results_dir=results_dir)
-    checkpoint = load_endpoint_checkpoint(args.checkpoint.expanduser().resolve())
+    checkpoint_path = args.checkpoint.expanduser().resolve()
+    expected_cell_id = int(spec["cell_id"])
+    expected_rpt_cycle = int(spec["end_rpt_cycle"])
+    checkpoint_metadata = validation._validate_endpoint_checkpoint_metadata(
+        checkpoint_path,
+        expected_cell_id=expected_cell_id,
+        expected_rpt_cycle=expected_rpt_cycle,
+    )
+    checkpoint = load_endpoint_checkpoint(checkpoint_path)
     context = NativeEndpointContext.from_rpt_checkpoint(checkpoint)
-    observed = validation._observed_qv(data_dir)
+    validation._validate_endpoint_checkpoint_context(context, checkpoint_metadata)
+    observed, seven_d, seven_d_role, rpt_cycle = _endpoint_candidate_inputs(
+        validation, data_dir, spec, context, checkpoint_metadata
+    )
     condition = EndpointRPTCondition(observation_qv=observed, native_context=context)
     prior_config = _load_json(PROJECT_ROOT / "configs/sbi_0p1c_prior.json")
     base_candidate = validation._interval_candidate(
-        effective_config, hidden, tuple(float(v) for v in spec["theta_log10"])
+        effective_config, hidden, seven_d, seven_d_role=seven_d_role
     )
     interval_entry = validation._interval_entry(
         _load_json(args.interval_index.expanduser().resolve()),
@@ -166,7 +294,10 @@ def main() -> int:
     mean_coordinates = tuple(
         float(value) for value in interval_entry["initial_11d"]["sampling_coordinates"]
     )
-    candidates = _generate_candidates(prior_config, mean_coordinates, args.candidate_count)
+    candidates, prior_report = _generate_candidates(
+        prior_config, mean_coordinates, args.candidate_count,
+        sampling_mode=args.sampling_mode, prior_seed=args.prior_seed,
+    )
     if len(candidates) < 2:
         raise ValueError("candidate generation produced fewer than two in-domain candidates")
     if args.dry_run:
@@ -174,22 +305,73 @@ def main() -> int:
             "status": "dry_run",
             "candidate_count": len(candidates),
             "candidate_ids": [c.candidate_id for c in candidates],
-            "checkpoint": str(args.checkpoint),
+            "sampling_mode": args.sampling_mode,
+            "prior_report": prior_report,
+            "checkpoint": str(checkpoint_path),
+            "cell_id": int(context.cell_id),
+            "rpt_cycle": int(context.rpt_cycle),
+            "seven_d_log10": list(seven_d),
+            "seven_d_role": seven_d_role,
             "output_dir": str(output_dir),
         }, indent=2, default=str))
         return 0
-    seven_d = tuple(float(value) for value in spec["theta_log10"])
+
+    if progress_ledger is not None:
+        progress_ledger.record_context({
+            "requested_candidate_count": int(args.candidate_count),
+            "generated_candidate_count": len(candidates),
+            "sampling_mode": args.sampling_mode,
+            "prior_seed": int(args.prior_seed),
+            "prior_report": prior_report,
+            "config_path": args.config,
+            "candidate_spec_path": args.candidate_spec,
+            "checkpoint_path": checkpoint_path,
+            "interval_index_path": args.interval_index,
+            "data_root": data_dir,
+            "results_root": results_dir,
+            "cell_id": int(context.cell_id),
+            "rpt_cycle": int(context.rpt_cycle),
+            "seven_d_log10_values": list(seven_d),
+            "seven_d_role": seven_d_role,
+            "accessible_fraction": float(checkpoint.boundary.accessible_fraction),
+            "condition_feature_names": list(CONDITION_FEATURE_NAMES),
+            "undefined_condition_feature_encoding": "JSON null; never replaced by zero",
+            "native_context_declaration": {
+                "source_phase": context.source_phase,
+                "source_status": context.source_status,
+                "source_member": context.source_member,
+                "model_time_s": float(context.model_time_s),
+                "soc_zero_anchor_discharge_capacity_ah": (
+                    None
+                    if context.soc_zero_anchor_discharge_capacity_ah is None
+                    else float(context.soc_zero_anchor_discharge_capacity_ah)
+                ),
+                "mechanical_lam_increment_mol": float(context.mechanical_lam_increment_mol),
+                "sei_reference_thickness_m": float(context.sei_reference_thickness_m),
+                "seven_d_log10_values": list(context.seven_d_log10_values),
+                "source_state_provenance": dict(context.source_state_provenance),
+                "source_identity_verified": False,
+                "measured_q0_event_verified": False,
+            },
+        })
+
     solver_config = hidden["solver_config"]
     domain = hidden["domain"]
     source_lsei = float(base_candidate.parameter_values["Initial SEI thickness [m]"])
 
     def forward_factory(candidate):
+        print(json.dumps({
+            "event": "candidate_started",
+            "cell_id": int(context.cell_id),
+            "rpt_cycle": int(context.rpt_cycle),
+            "candidate_id": int(candidate.candidate_id),
+        }, separators=(",", ":")), flush=True)
         endpoint_candidate = build_endpoint_fixed_parameter_candidate(
             source_parameter_values=base_candidate.parameter_values,
             sampling_parameter_names=tuple(candidate.physical_parameters_by_name),
             physical_parameters_by_name=dict(candidate.physical_parameters_by_name),
             seven_d_log10_values=seven_d,
-            seven_d_role="interval_posterior_mean",
+            seven_d_role=seven_d_role,
             sei_reference_thickness_m=source_lsei,
         )
         return JouleMj1WettedDomainForward(
@@ -208,7 +390,7 @@ def main() -> int:
         )
 
     def runner(request):
-        return run_endpoint_rpt200_0p1c_batch(
+        result = run_endpoint_rpt200_0p1c_batch(
             request,
             reference=hidden["reference"],
             solver_factory=hidden["solver_factory"],
@@ -222,6 +404,15 @@ def main() -> int:
             material_volume_porosity_candidate=True,
             negative_jtot_atol_a_m2=1e-10,
         )
+        print(json.dumps({
+            "event": "runner_returned",
+            "cell_id": int(context.cell_id),
+            "rpt_cycle": int(context.rpt_cycle),
+            "candidate_id": int(request.candidate_id),
+            "runner_status": str(result.get("status", "unknown")),
+            "note": "runner result only; final dataset attempt status is in attempts.json",
+        }, separators=(",", ":")), flush=True)
+        return result
 
     dataset = build_endpoint_sbi_dataset(
         condition,
@@ -230,10 +421,11 @@ def main() -> int:
         forward_factory=forward_factory,
         runner=runner,
         accessible_fraction=float(checkpoint.boundary.accessible_fraction),
-        seven_d_role="interval_posterior_mean",
-        rpt_cycle=200,
+        seven_d_role=seven_d_role,
+        rpt_cycle=rpt_cycle,
         validation_fraction=0.1,
         split_seed=0,
+        progress_ledger=progress_ledger,
     )
     save_endpoint_sbi_dataset(dataset, output_dir)
     summary = {
@@ -246,11 +438,71 @@ def main() -> int:
         "attempts": list(dataset.attempts),
         "metadata": dict(dataset.metadata),
         "candidate_spec": spec,
-        "checkpoint": str(args.checkpoint),
+        "sampling_mode": args.sampling_mode,
+        "prior_report": prior_report,
+        "checkpoint": str(checkpoint_path),
     }
     _publish(output_dir / "smoke_summary.json", summary)
+    if progress_ledger is not None:
+        progress_ledger.publish_verified(expected_candidate_count=len(candidates))
     print(json.dumps({k: summary[k] for k in ("status", "success_count", "train_count", "validation_count")}))
     return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--config", type=Path, default=PROJECT_ROOT / "configs/joule_mj1_7d_simulation.json")
+    parser.add_argument(
+        "--checkpoint",
+        type=Path,
+        default=PROJECT_ROOT
+        / "results/MSCC/endpoint_rpt200_interval_mean/interval/endpoint_full_charge/endpoint_checkpoint.json",
+    )
+    parser.add_argument("--candidate-spec", type=Path, default=PROJECT_ROOT / "configs/joule_mj1_endpoint_interval_candidate.json")
+    parser.add_argument(
+        "--interval-index",
+        type=Path,
+        default=PROJECT_ROOT
+        / "results/7D/interval_campaign/formal_seed7_8_per_interval_corrected/interval_index.json",
+    )
+    parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--data-root", type=Path, required=True)
+    parser.add_argument("--results-root", type=Path, required=True)
+    parser.add_argument("--candidate-count", type=int, default=12)
+    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--sampling-mode", choices=("local", "prior"), default="local")
+    parser.add_argument("--prior-seed", type=int, default=0)
+    args = parser.parse_args()
+
+    if args.dry_run:
+        return _run_dataset(args, progress_ledger=None)
+
+    from calibration.joule_mj1_endpoint_sbi_dataset import EndpointSbiProgressLedger
+
+    output_dir = args.output_dir.expanduser().resolve()
+    ledger = EndpointSbiProgressLedger(output_dir)
+    try:
+        ledger.record_context({
+            "requested_candidate_count": int(args.candidate_count),
+            "sampling_mode": args.sampling_mode,
+            "prior_seed": int(args.prior_seed),
+            "config_path": args.config,
+            "candidate_spec_path": args.candidate_spec,
+            "checkpoint_path": args.checkpoint,
+            "interval_index_path": args.interval_index,
+            "data_root": args.data_root,
+            "results_root": args.results_root,
+        })
+        return _run_dataset(args, progress_ledger=ledger)
+    except BaseException as exc:
+        ledger.record_failure(
+            exc,
+            traceback_text=traceback.format_exc(),
+            attempts=getattr(exc, "attempts", ()),
+        )
+        raise
+    finally:
+        ledger.close()
 
 
 if __name__ == "__main__":

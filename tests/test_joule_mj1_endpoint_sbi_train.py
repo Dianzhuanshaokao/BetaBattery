@@ -17,6 +17,8 @@ from calibration.joule_mj1_endpoint_sbi_train import (
     ARTIFACT_NAMES,
     TRAINING_SCOPE,
     EndpointSbiPosterior,
+    build_endpoint_estimator,
+    build_endpoint_estimator_spec,
     load_registered_training_recipe,
     train_endpoint_posterior,
 )
@@ -324,7 +326,7 @@ def test_rejects_partially_missing_condition_features_without_filling(
     assert not (tmp_path / "endpoint_training").exists()
 
 
-def test_load_roundtrip_and_224d_dimension_validation(prior_config, tmp_path, monkeypatch):
+def test_load_roundtrip_and_legacy_224d_width_validation(prior_config, tmp_path, monkeypatch):
     _, output, _, _ = _train(prior_config, tmp_path, monkeypatch)
     posterior = EndpointSbiPosterior.load(output, prior_config, device="cpu")
     assert posterior.observation_dim == ENDPOINT_OBSERVATION_DIM
@@ -362,6 +364,98 @@ def test_load_roundtrip_and_224d_dimension_validation(prior_config, tmp_path, mo
     (broken / "estimator_spec.json").write_text(json.dumps(spec))
     with pytest.raises(ValueError, match="observation_dim"):
         EndpointSbiPosterior.load(broken, prior_config, device="cpu")
+
+
+def test_shared_full_native_388d_model_load_roundtrip(prior_config, tmp_path):
+    import torch
+
+    names = tuple(f"native_differential_state.state[{index}]" for index in range(188))
+    units = tuple("1" for _ in names)
+    blocks = [{"name": "native_differential_state", "start": 0, "stop": 188}]
+    spec = build_endpoint_estimator_spec(
+        TINY_BASE_SPEC,
+        prior_config=prior_config,
+        condition_dim=188,
+        condition_feature_names=names,
+        condition_feature_units=units,
+        condition_blocks=blocks,
+        condition_schema="full_native_endpoint_v1",
+    )
+    spec["condition_scaler"] = {
+        "schema_version": 1,
+        "condition_dimension": 188,
+        "field_names": list(names),
+        "field_units": list(units),
+        "blocks": blocks,
+        "mean": [0.0] * 188,
+        "std": [1.0] * 188,
+        "scale": [1.0] * 188,
+        "constant_columns": [],
+        "training_cell_ids": [8, 21, 33, 47, 60, 77],
+        "layout_signature": {"schema_version": 1},
+    }
+    model_dir = tmp_path / "full_native_model"
+    model_dir.mkdir()
+    estimator = build_endpoint_estimator(spec, device="cpu")
+    torch.save(estimator.state_dict(), model_dir / "estimator.pt")
+    (model_dir / "estimator_spec.json").write_text(json.dumps(spec))
+
+    posterior = EndpointSbiPosterior.load(model_dir, prior_config, device="cpu")
+    theta = torch.as_tensor(np.stack([BASE_COORDINATES, BASE_COORDINATES]), dtype=torch.float32)
+    x = torch.zeros((2, 388), dtype=torch.float32)
+    log_prob = posterior.estimator_log_prob(theta, x)
+
+    assert posterior.observation_dim == 388
+    assert tuple(log_prob.shape) == (2,)
+    assert torch.isfinite(log_prob).all()
+
+
+def test_shared_full_native_388d_spec_loads_without_changing_theta_axis(
+    prior_config, tmp_path
+):
+    import torch
+
+    names = tuple(f"native_differential_state.state[{index}]" for index in range(188))
+    units = tuple("1" for _ in names)
+    blocks = ({"name": "native_differential_state", "start": 0, "stop": 188},)
+    spec = build_endpoint_estimator_spec(
+        TINY_BASE_SPEC,
+        prior_config=prior_config,
+        condition_dim=188,
+        condition_feature_names=names,
+        condition_feature_units=units,
+        condition_blocks=blocks,
+        condition_schema="full_native_endpoint_v1",
+    )
+    scaler = {
+        "schema_version": 1,
+        "condition_dimension": 188,
+        "field_names": list(names),
+        "field_units": list(units),
+        "blocks": [dict(blocks[0])],
+        "mean": [0.0] * 188,
+        "std": [1.0] * 188,
+        "scale": [1.0] * 188,
+        "constant_columns": [],
+        "training_cell_ids": [8, 21, 33, 47, 60, 77],
+        "layout_signature": {},
+    }
+    spec["condition_scaler"] = scaler
+    model_dir = tmp_path / "shared_full_native"
+    model_dir.mkdir()
+    estimator = build_endpoint_estimator(spec, device="cpu")
+    torch.save(estimator.state_dict(), model_dir / "estimator.pt")
+    (model_dir / "estimator_spec.json").write_text(json.dumps(spec))
+
+    posterior = EndpointSbiPosterior.load(model_dir, prior_config, device="cpu")
+    theta = torch.as_tensor(np.stack([BASE_COORDINATES, BASE_COORDINATES]), dtype=torch.float32)
+    x = torch.zeros((2, 388), dtype=torch.float32)
+    values = posterior.estimator_log_prob(theta, x)
+
+    assert posterior.observation_dim == 388
+    assert spec["condition_dim"] == 188
+    assert tuple(values.shape) == (2,)
+    assert torch.isfinite(values).all()
 
 
 class _FakeEstimator:

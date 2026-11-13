@@ -8,12 +8,13 @@ and executes that single coupled batch from the corrected native state. It does
 not run the 0.5C mode, the 17 pulse points or the remaining 74-step tail; those
 are irrelevant to the endpoint 0.1C Q-V observation.
 
-The checkpoint's pending handoff and boundary describe the state *before* the
-explicit eps_s/theta projection. The projection changes particle inventories
-(and, through eps_s, the accessible pore volume), so this runner re-evaluates
-the corrected model's initial inventories and rebinds the supplied forward's
-handoff plus the passed boundary to those corrected totals. Without that
-rebinding the coupled inventory gates would reject the corrected state.
+The endpoint state builder applies the checkpoint's accepted source-to-target
+handoff before the explicit eps_s/theta projection. The projection changes
+particle inventories (and, through eps_s, the accessible pore volume), so this
+runner re-evaluates the target-domain initial inventories and rebinds the
+forward to a target-domain identity handoff plus a candidate boundary. The
+original accepted handoff is retained separately in diagnostics and is not
+applied a second time.
 
 What is real and what is injected
 ---------------------------------
@@ -30,7 +31,7 @@ forward and fake audit, so no PyBaMM model is built or solved there.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import replace
+from dataclasses import asdict, is_dataclass
 import math
 from numbers import Real
 from typing import Any
@@ -44,7 +45,9 @@ from calibration.joule_mj1_endpoint_sbi_dataset import (
 from degradation.joule_mj1_7d_forward import _duration_guard
 from degradation.joule_mj1_protocol import nominal_rpt_batch_plan
 from degradation.joule_mj1_spatial_average import corrected_spatial_averages
-from degradation.joule_mj1_wetted_domain import SolidLithiumInventory
+from degradation.joule_mj1_endpoint_initial_state import (
+    rebuild_endpoint_candidate_target_state,
+)
 from degradation.joule_mj1_wetted_domain_boundary import AccessibleDomainBoundary
 from degradation.joule_mj1_wetted_domain_forward import (
     WettedDomainHandoff,
@@ -190,8 +193,8 @@ def _corrected_wetted_state(
     *,
     solver_factory: Any,
     var_pts: Mapping[str, int],
-) -> tuple[WettedDomainHandoff, AccessibleDomainBoundary, dict[str, float]]:
-    """Rebuild the checkpoint handoff/boundary for the corrected inventories."""
+) -> tuple[WettedDomainHandoff, AccessibleDomainBoundary, dict[str, float], dict[str, Any]]:
+    """Rebind an already-mapped target state without replaying the source handoff."""
     context = request.mapping_request.native_context
     checkpoint_handoff = context.pending_handoff
     checkpoint_boundary = context.boundary
@@ -212,58 +215,175 @@ def _corrected_wetted_state(
             dict(var_pts),
             fraction=float(request.accessible_fraction),
         )
-    audit_solid = audit["solid_lithium_mol"]
-    checkpoint_solid = checkpoint_handoff.target_solid_lithium
-    corrected_solid = SolidLithiumInventory(
-        negative_particles_mol=float(audit_solid["negative_particles_mol"]),
-        positive_particles_mol=float(audit_solid["positive_particles_mol"]),
-        planar_sei_mol=checkpoint_solid.planar_sei_mol,
-        crack_sei_mol=checkpoint_solid.crack_sei_mol,
-        plated_mol=checkpoint_solid.plated_mol,
-        dead_mol=checkpoint_solid.dead_mol,
-    )
-    corrected_liquid = _positive_real(
-        audit["electrolyte_lithium_mol"], "corrected electrolyte lithium"
-    )
-    corrected_pore = _positive_real(
-        audit["accessible_pore_volume_m3"], "corrected accessible pore volume"
-    )
-    delta = {
-        name: float(getattr(corrected_solid, name) - getattr(checkpoint_solid, name))
-        for name in (
-            "negative_particles_mol",
-            "positive_particles_mol",
-            "planar_sei_mol",
-            "crack_sei_mol",
-            "plated_mol",
-            "dead_mol",
-        )
-    }
-    delta["electrolyte_lithium_mol"] = (
-        corrected_liquid - float(checkpoint_handoff.target_liquid_lithium_mol)
-    )
-    delta["pore_volume_m3"] = (
-        corrected_pore - float(checkpoint_handoff.target_pore_volume_m3)
+    return rebuild_endpoint_candidate_target_state(
+        checkpoint_boundary,
+        checkpoint_handoff,
+        accessible_fraction=float(request.accessible_fraction),
+        audit=audit,
     )
 
-    corrected_boundary = replace(
-        checkpoint_boundary,
-        local=replace(
-            checkpoint_boundary.local,
-            pore_volume_m3=corrected_pore,
-            jelly_roll_liquid_volume_m3=corrected_pore,
-            jelly_roll_lithium_mol=corrected_liquid,
+
+def _step_event_summary(
+    batch: Mapping[str, Any], forward: Any
+) -> list[dict[str, Any]]:
+    """Project each named step's actual event fields and final observed point."""
+    raw_steps = forward.get("step_results") if isinstance(forward, Mapping) else None
+    steps = list(raw_steps) if _is_sequence(raw_steps) else []
+    summary = []
+    for index, spec in enumerate(batch["steps"]):
+        step = steps[index] if index < len(steps) and isinstance(steps[index], Mapping) else {}
+        last_point = {}
+        for key in ("time_s", "terminal_voltage_v", "current_a"):
+            values = step.get(key)
+            try:
+                array = np.asarray(values, dtype=np.float64).reshape(-1)
+                last = float(array[-1]) if array.size else None
+            except (TypeError, ValueError, OverflowError):
+                last = None
+            if last is not None and not math.isfinite(last):
+                last = None
+            last_point[key] = last
+
+        event_completed = step.get("event_completed")
+        step_target = step.get("target")
+        summary.append({
+            "step_index": index,
+            "expected": {
+                "phase": spec.get("phase"),
+                "control": spec.get("control"),
+                "direction": spec.get("direction"),
+                "c_rate": spec.get("c_rate"),
+                "until_voltage_v": spec.get("until_voltage_v"),
+                "voltage_v": spec.get("voltage_v"),
+                "until_current_c_rate": spec.get("until_current_c_rate"),
+                "nominal_current_a": spec.get("nominal_current_a"),
+                "nominal_cutoff_current_a": spec.get("nominal_cutoff_current_a"),
+            },
+            "step_result": {
+                "phase": step.get("phase") if isinstance(step.get("phase"), str) else None,
+                "control": step.get("control") if isinstance(step.get("control"), str) else None,
+                "direction": step.get("direction") if isinstance(step.get("direction"), str) else None,
+                "target": dict(step_target) if isinstance(step_target, Mapping) else None,
+                "expected_termination": (
+                    step.get("expected_termination")
+                    if isinstance(step.get("expected_termination"), str)
+                    else None
+                ),
+                "actual_termination": (
+                    step.get("actual_termination")
+                    if isinstance(step.get("actual_termination"), str)
+                    else None
+                ),
+                "event_completed": (
+                    bool(event_completed)
+                    if isinstance(event_completed, (bool, np.bool_))
+                    else None
+                ),
+                "execution_status": (
+                    step.get("execution_status")
+                    if isinstance(step.get("execution_status"), str)
+                    else None
+                ),
+                "last_point": last_point,
+            },
+        })
+    return summary
+
+
+def _ledger_record(value: Any) -> dict[str, Any] | None:
+    """Copy one explicit dry-out ledger record without serializing native states."""
+    if isinstance(value, Mapping):
+        return dict(value)
+    if is_dataclass(value) and not isinstance(value, type):
+        return asdict(value)
+    return None
+
+
+def _field(value: Any, name: str, default: Any = None) -> Any:
+    if isinstance(value, Mapping):
+        return value.get(name, default)
+    return getattr(value, name, default)
+
+
+def _boundary_update_detail(coupled: Any) -> dict[str, Any] | None:
+    """Project accepted boundary ledgers/residuals only; never include a Solution."""
+    update = _field(coupled, "boundary_update")
+    if update is None:
+        return None
+    external_update = _field(update, "external_update")
+    external_state = _field(external_update, "state")
+    return {
+        "accepted": _field(update, "accepted"),
+        "rejection_reasons": list(_field(update, "rejection_reasons", ()) or ()),
+        "source_dfn_end_liquid_lithium_mol": _field(
+            update, "source_dfn_end_liquid_lithium_mol"
         ),
-    )
-    corrected_handoff = WettedDomainHandoff(
-        source_fraction=checkpoint_handoff.source_fraction,
-        target_fraction=checkpoint_handoff.target_fraction,
-        source_liquid_lithium_mol=corrected_liquid,
-        target_liquid_lithium_mol=corrected_liquid,
-        target_pore_volume_m3=corrected_pore,
-        target_solid_lithium=corrected_solid,
-    )
-    return corrected_handoff, corrected_boundary, delta
+        "target_mixed_liquid_lithium_mol": _field(
+            update, "target_mixed_liquid_lithium_mol"
+        ),
+        "diagnostics": dict(_field(update, "diagnostics", {}) or {}),
+        "external_batch": _ledger_record(_field(update, "external_batch")),
+        "external_update": (
+            None
+            if external_update is None
+            else {
+                "accepted": _field(external_update, "accepted"),
+                "rejection_reasons": list(
+                    _field(external_update, "rejection_reasons", ()) or ()
+                ),
+                "diagnostics": dict(_field(external_update, "diagnostics", {}) or {}),
+                "state": _ledger_record(external_state),
+            }
+        ),
+        "solid_transfer": _ledger_record(_field(update, "solid_transfer")),
+    }
+
+
+def _dryout_observables_detail(coupled: Any) -> dict[str, Any] | None:
+    """Copy the existing compact endpoint observables and balance ledgers."""
+    observables = _field(coupled, "dryout_observables")
+    if not isinstance(observables, Mapping):
+        return None
+    summary = {
+        key: observables.get(key)
+        for key in (
+            "physical_state_valid",
+            "physical_state_rejection_reasons",
+            "pore_volume_scope",
+            "porosity_semantics",
+            "mechanism_balance_claimed",
+            "lithium_amounts_scaled_again",
+            "external_reservoir_update_applied",
+        )
+        if key in observables
+    }
+    for key in (
+        "pore_volume_m3",
+        "liquid_filled_pore_volume_m3",
+        "physical_total_pore_volume_m3",
+        "dry_pore_volume_m3",
+        "time_interval_s",
+    ):
+        if key in observables:
+            summary[key] = observables[key]
+    for key in ("loss_increments_mol", "lithium_balance_diagnostics_mol"):
+        if isinstance(observables.get(key), Mapping):
+            summary[key] = dict(observables[key])
+    endpoint = observables.get("endpoint_values")
+    if isinstance(endpoint, Mapping):
+        summary["endpoint_values"] = {
+            key: endpoint[key]
+            for key in (
+                "negative_porosity",
+                "separator_porosity",
+                "positive_porosity",
+                "electrolyte_lithium_mol",
+                "particle_lithium_mol",
+                "total_lithium_lost_mol",
+            )
+            if key in endpoint
+        }
+    return summary
 
 
 def _failure_detail(*, batch: Mapping[str, Any], coupled: Any) -> dict[str, Any]:
@@ -294,6 +414,20 @@ def _failure_detail(*, batch: Mapping[str, Any], coupled: Any) -> dict[str, Any]
         "forward_failure_message": (
             forward.get("failure_message") if isinstance(forward, Mapping) else None
         ),
+        "forward_failure_traceback": (
+            forward.get("failure_traceback") if isinstance(forward, Mapping) else None
+        ),
+        "failure_step_diagnostic": (
+            forward.get("failure_step_diagnostic")
+            if isinstance(forward, Mapping)
+            else None
+        ),
+        "solver_error_event": (
+            forward.get("solver_error_event") if isinstance(forward, Mapping) else None
+        ),
+        "step_event_summary": _step_event_summary(batch, forward),
+        "boundary_update": _boundary_update_detail(coupled),
+        "dryout_observables": _dryout_observables_detail(coupled),
         "whole_cell_lithium_balance_residual_mol": (
             float(residual)
             if isinstance(residual, Real)
@@ -364,7 +498,8 @@ def _require_completed_batch(
         raise EndpointForwardFailure(
             "endpoint RPT200 0.1C full-discharge batch did not complete: "
             + "; ".join(reasons)
-            + f"; detail={detail!r}"
+            + f"; detail={detail!r}",
+            failure_detail=detail,
         )
     return forward["step_results"], detail
 
@@ -468,7 +603,7 @@ def run_endpoint_rpt200_0p1c_batch(
     )
     batch = _batch_zero_0p1c_discharge(plan)
 
-    corrected_handoff, corrected_boundary, handoff_delta = _corrected_wetted_state(
+    corrected_handoff, corrected_boundary, projection_delta, accepted_handoff = _corrected_wetted_state(
         request, solver_factory=solver_factory, var_pts=var_pts
     )
     request.forward.handoff = corrected_handoff
@@ -497,6 +632,9 @@ def run_endpoint_rpt200_0p1c_batch(
     diagnostics = {
         "batch_index": int(batch["batch_index"]),
         "rpt_cycle": int(batch["rpt_cycle"]),
+        "initialization_semantics": request.corrected_state.provenance.get(
+            "initialization_semantics"
+        ),
         "mode_c_rate": float(batch["mode_c_rate"]),
         "kind": batch["kind"],
         "reference_id": batch["reference_id"],
@@ -516,7 +654,10 @@ def run_endpoint_rpt200_0p1c_batch(
         "boundary_update_accepted": bool(
             getattr(coupled.get("boundary_update"), "accepted", False)
         ),
-        "corrected_handoff_delta": handoff_delta,
+        "accepted_handoff": accepted_handoff,
+        "candidate_projection_delta": projection_delta,
+        "corrected_handoff_delta": projection_delta,
+        "step_event_summary": _step_event_summary(batch, forward),
         "observables": _observables_summary(observables),
         "accessible_fraction": float(request.accessible_fraction),
         "material_volume_porosity_candidate": material_volume_porosity_candidate,
@@ -532,11 +673,17 @@ def run_endpoint_rpt200_0p1c_batch(
     }
     return {
         "status": "completed",
+        "initialization_semantics": request.corrected_state.provenance.get(
+            "initialization_semantics"
+        ),
         "step_results": step_results,
         "diagnostics": diagnostics,
         "accepted_for_continuation": True,
         "whole_cell_lithium_balance_residual_mol": float(
             coupled["whole_cell_lithium_balance_residual_mol"]
         ),
-        "corrected_handoff_delta": handoff_delta,
+        "accepted_handoff": accepted_handoff,
+        "candidate_projection_delta": projection_delta,
+        "corrected_handoff_delta": projection_delta,
+        "step_event_summary": _step_event_summary(batch, forward),
     }
