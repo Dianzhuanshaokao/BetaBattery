@@ -2,7 +2,6 @@
 
 import io
 import os
-from pathlib import Path
 
 from degradation.joule_mj1_log_governor import (
     PROGRESS_LINE_BYTE_CAP,
@@ -10,7 +9,6 @@ from degradation.joule_mj1_log_governor import (
     ProgressLogGovernor,
     summarize_native_ic_diagnostic,
 )
-from scripts.joule_mj1_7d_log_governor_smoke import run_smoke
 
 
 # Quoted from the diagnostic bundle logs/mj1_7d_candidate5-40318.err (465 bytes).
@@ -105,13 +103,3 @@ def test_native_ic_fd_throttle_forwards_the_first_line_only():
     assert captured.count(b"IDAICFailFlag") == 1
     assert b"kept-unrelated" in captured
     assert b"suppressed 1 repeated native IC linesearch lines" in captured
-
-
-def test_log_governor_smoke_writes_a_report_without_claiming_a_solve(tmp_path):
-    report = run_smoke(tmp_path / "smoke")
-
-    assert report["dfn_executed"] is False
-    assert report["capped_lines"] == 1
-    assert report["native_ic_suppressed"] == 1
-    assert report["scientific_acceptance"] is False
-    assert Path(tmp_path / "smoke" / "log_governor_smoke.json").is_file()

@@ -29,10 +29,14 @@
 - [training_report.json](training_report.json)
 - [estimator_spec.json](estimator_spec.json)（`observation_dim=200`、`condition_dim=0`）
 - [manifest.json](manifest.json)
-- `estimator.pt`（仅本机结果目录，不进入 Git）
+- `estimator.pt`（训练时生成，已按授权清理；不进入 Git）
 
 ## 边界
 
 - `parameter_truth_available=false`、`scientific_acceptance=false`、`verdict_emitted=false`。
 - 47035–47037 是修复前的 223D 条件块运行，只保留为失败诊断；不应再用其权重。
 - 200D 输入意味着该数据集的 endpoint 条件不携带可学习的条件信号；跨 endpoint 的条件化尚未训练。
+
+## 工件清理状态
+
+2026-11-11 按本轮授权清理删除原训练权重 `estimator.pt`（2,437,335 bytes）。本目录保留训练报告、规格和 manifest；manifest 的 `artifacts` 字段是运行时清单，不代表权重当前仍在目录中。权重不受 Git 跟踪，无法从 Git 精确恢复；如需重建，可用保留的 47033 数据集和本报告记录的 2000 epochs / seed 0 重新训练，生成结果不保证逐字节一致。
