@@ -171,24 +171,29 @@ def _progress_json_value(value: Any) -> Any:
     return str(value)
 
 
+DEFAULT_CRASH_RECOVERY_SEMANTICS = "accepted_handoff_then_particle_projection"
+ABRUPT_CRASH_ERROR_MESSAGE = (
+    "native solver process terminated abruptly without terminal event (e.g. SIGSEGV)"
+)
+
+
 class EndpointSbiProgressLedger:
     """Durable per-candidate journal for one not-yet-published dataset target."""
 
     def __init__(self, output_root: str | Path):
-        self.output_root = Path(output_root).expanduser().resolve()
-        self.progress_root = self.output_root.with_name(self.output_root.name + ".progress")
-        if self.output_root.exists() or self.output_root.is_symlink():
+        resolved_output, progress_root = self._resolve_roots(output_root)
+        if resolved_output.exists() or resolved_output.is_symlink():
             raise FileExistsError(
-                f"refusing existing endpoint SBI dataset output: {self.output_root}"
+                f"refusing existing endpoint SBI dataset output: {resolved_output}"
             )
-        if self.progress_root.exists() or self.progress_root.is_symlink():
+        if progress_root.exists() or progress_root.is_symlink():
             raise FileExistsError(
-                f"refusing existing endpoint SBI progress: {self.progress_root}"
+                f"refusing existing endpoint SBI progress: {progress_root}"
             )
 
-        self.output_root.parent.mkdir(parents=True, exist_ok=True)
-        self.progress_root.mkdir(exist_ok=False)
-        (self.progress_root / "README.md").write_text(
+        resolved_output.parent.mkdir(parents=True, exist_ok=True)
+        progress_root.mkdir(exist_ok=False)
+        (progress_root / "README.md").write_text(
             "# Incomplete endpoint SBI dataset run\n\n"
             "`attempts.jsonl` records each candidate start and terminal result. Completed rows "
             "include the encoded Q-V and condition declaration; failures retain their traceback. "
@@ -197,12 +202,15 @@ class EndpointSbiProgressLedger:
             "the final dataset files have been published and checked.\n",
             encoding="utf-8",
         )
-        self.attempts_path = self.progress_root / "attempts.jsonl"
-        self._stream = self.attempts_path.open("x", encoding="utf-8", buffering=1)
-        self._closed = False
-        self._started_ids: list[int] = []
-        self._terminal_statuses: dict[int, str] = {}
-        self._last_terminal_id: int | None = None
+        attempts_path = progress_root / "attempts.jsonl"
+        stream = attempts_path.open("x", encoding="utf-8", buffering=1)
+        self._init_common(
+            output_root=resolved_output,
+            progress_root=progress_root,
+            attempts_path=attempts_path,
+            stream=stream,
+            recovered_mode=False,
+        )
         self._append(
             {
                 "event": "run_started",
@@ -210,6 +218,214 @@ class EndpointSbiProgressLedger:
                 "progress_root": self.progress_root,
             }
         )
+
+    @staticmethod
+    def _resolve_roots(output_root: str | Path) -> tuple[Path, Path]:
+        resolved = Path(output_root).expanduser().resolve()
+        return resolved, resolved.with_name(resolved.name + ".progress")
+
+    def _init_common(
+        self,
+        *,
+        output_root: Path,
+        progress_root: Path,
+        attempts_path: Path,
+        stream: Any,
+        recovered_mode: bool,
+    ) -> None:
+        self.output_root = output_root
+        self.progress_root = progress_root
+        self.attempts_path = attempts_path
+        self._stream = stream
+        self._closed = False
+        self._started_ids: list[int] = []
+        self._terminal_statuses: dict[int, str] = {}
+        self._last_terminal_id: int | None = None
+        self._recovered_mode = recovered_mode
+        self.recovered_entries: dict[int, dict[str, Any]] = {}
+        self.recovered_native_condition: dict[str, Any] | None = None
+        self.recovered_condition_features: np.ndarray | None = None
+
+    @classmethod
+    def open_for_crash_recovery(
+        cls,
+        output_root: str | Path,
+        *,
+        default_initialization_semantics: str | None = DEFAULT_CRASH_RECOVERY_SEMANTICS,
+    ) -> EndpointSbiProgressLedger:
+        """Open an abrupt-crash `.progress` journal without retrying the crashed candidate."""
+        resolved_output, progress_root = cls._resolve_roots(output_root)
+        if resolved_output.exists() or resolved_output.is_symlink():
+            raise FileExistsError(
+                f"refusing existing endpoint SBI dataset output: {resolved_output}"
+            )
+        if not progress_root.is_dir():
+            raise FileNotFoundError(
+                f"missing endpoint SBI progress directory: {progress_root}"
+            )
+        attempts_path = progress_root / "attempts.jsonl"
+        if not attempts_path.is_file():
+            raise FileNotFoundError(
+                f"missing endpoint SBI attempt ledger: {attempts_path}"
+            )
+        failure_report = progress_root / "failure_report.json"
+        if failure_report.exists():
+            raise RuntimeError(
+                f"refusing crash recovery when {failure_report.name} exists in {progress_root}"
+            )
+
+        started_events: dict[int, dict[str, Any]] = {}
+        started_ids: list[int] = []
+        terminal_statuses: dict[int, str] = {}
+        last_terminal_id: int | None = None
+        recovered_entries: dict[int, dict[str, Any]] = {}
+        observed_semantics: set[str] = set()
+        recovered_native_condition: dict[str, Any] | None = None
+        recovered_condition_features: np.ndarray | None = None
+
+        raw_lines = [
+            line
+            for line in attempts_path.read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        ]
+        if not raw_lines:
+            raise RuntimeError(f"empty endpoint SBI attempt ledger: {attempts_path}")
+
+        for line in raw_lines:
+            record = json.loads(line)
+            event = record.get("event")
+            if event == "run_failed":
+                raise RuntimeError(
+                    f"refusing crash recovery after run_failed event in {attempts_path}"
+                )
+            if event == "candidate_started":
+                candidate_id = _nonnegative_int(record.get("candidate_id"), "candidate_id")
+                if candidate_id in started_events:
+                    raise RuntimeError(f"duplicate candidate_started for {candidate_id}")
+                started_events[candidate_id] = record
+                started_ids.append(candidate_id)
+            elif event == "candidate_terminal":
+                candidate_id = _nonnegative_int(record.get("candidate_id"), "candidate_id")
+                status = str(record.get("status", ""))
+                if candidate_id not in started_events:
+                    raise RuntimeError(
+                        f"candidate_terminal without candidate_started for {candidate_id}"
+                    )
+                if candidate_id in terminal_statuses:
+                    raise RuntimeError(f"duplicate candidate_terminal for {candidate_id}")
+                if status not in TERMINAL_STATUSES:
+                    raise RuntimeError(f"nonterminal status {status!r} in ledger")
+                attempt = dict(record.get("attempt") or {})
+                semantics = attempt.get("initialization_semantics")
+                if isinstance(semantics, str) and semantics:
+                    observed_semantics.add(semantics)
+                sample: EndpointSbiSample | None = None
+                if status == "completed":
+                    row = record.get("training_row")
+                    if not isinstance(row, Mapping):
+                        raise RuntimeError(
+                            f"completed row {candidate_id} lacks training_row in {attempts_path}"
+                        )
+                    obs = np.asarray(row["observation_qv"], dtype=np.float32)
+                    cond_feats = np.asarray(
+                        [
+                            math.nan if value is None else float(value)
+                            for value in row["condition_features"]
+                        ],
+                        dtype=np.float64,
+                    )
+                    sample = EndpointSbiSample(
+                        candidate_id=candidate_id,
+                        sampling_coordinates_11d=row["sampling_coordinates_11d"],
+                        physical_parameters_by_name=row["physical_parameters_by_name"],
+                        observation_qv=obs,
+                        condition_features=cond_feats,
+                        diagnostics=row["diagnostics"],
+                    )
+                    row_native = row.get("native_condition")
+                    if row_native is not None:
+                        native_dict = dict(row_native)
+                        if recovered_native_condition is None:
+                            recovered_native_condition = native_dict
+                            recovered_condition_features = cond_feats.copy()
+                        elif native_dict != recovered_native_condition:
+                            raise RuntimeError(
+                                "recovered native_condition changed between completed rows"
+                            )
+                terminal_statuses[candidate_id] = status
+                last_terminal_id = candidate_id
+                recovered_entries[candidate_id] = {
+                    "attempt": attempt,
+                    "sample": sample,
+                }
+
+        unclosed = [cid for cid in started_ids if cid not in terminal_statuses]
+        if len(unclosed) > 1:
+            raise RuntimeError(
+                f"cannot recover ledger with multiple unclosed starts: {unclosed}"
+            )
+        if len(unclosed) == 1 and unclosed[0] != started_ids[-1]:
+            raise RuntimeError(
+                f"unclosed candidate_started {unclosed[0]} is not trailing start {started_ids[-1]}"
+            )
+
+        stream = attempts_path.open("a", encoding="utf-8", buffering=1)
+        ledger = cls.__new__(cls)
+        ledger._init_common(
+            output_root=resolved_output,
+            progress_root=progress_root,
+            attempts_path=attempts_path,
+            stream=stream,
+            recovered_mode=True,
+        )
+        ledger._started_ids = started_ids
+        ledger._terminal_statuses = terminal_statuses
+        ledger._last_terminal_id = last_terminal_id
+        ledger.recovered_entries = recovered_entries
+        ledger.recovered_native_condition = recovered_native_condition
+        ledger.recovered_condition_features = recovered_condition_features
+
+        closed_crashed_id: int | None = None
+        if unclosed:
+            closed_crashed_id = unclosed[0]
+            started_rec = started_events[closed_crashed_id]
+            inferred_semantics = (
+                next(iter(observed_semantics))
+                if len(observed_semantics) == 1
+                else default_initialization_semantics
+            )
+            crash_attempt = {
+                "candidate_id": closed_crashed_id,
+                "status": "forward_failed",
+                "sampling_coordinates_11d": list(started_rec["sampling_coordinates_11d"]),
+                "physical_parameters_by_name": dict(
+                    started_rec["physical_parameters_by_name"]
+                ),
+                "elapsed_s": None,
+                "initialization_semantics": inferred_semantics,
+                "error": ABRUPT_CRASH_ERROR_MESSAGE,
+                "traceback": None,
+            }
+            ledger.candidate_terminal(
+                crash_attempt,
+                parameter_names=started_rec["sampling_coordinate_names"],
+            )
+            ledger.recovered_entries[closed_crashed_id] = {
+                "attempt": crash_attempt,
+                "sample": None,
+            }
+
+        ledger._append(
+            {
+                "event": "crash_recovery_resumed",
+                "recovered_terminal_count": len(ledger._terminal_statuses),
+                "recovered_completed_count": sum(
+                    status == "completed" for status in ledger._terminal_statuses.values()
+                ),
+                "closed_crashed_candidate_id": closed_crashed_id,
+            }
+        )
+        return ledger
 
     def _append(self, record: Mapping[str, Any]) -> None:
         if self._closed:
@@ -226,7 +442,8 @@ class EndpointSbiProgressLedger:
 
     def record_context(self, context: Mapping[str, Any]) -> None:
         """Persist CLI inputs and the fixed native declaration before candidate work."""
-        self._append({"event": "run_context", "context": context})
+        event = "recovery_context" if self._recovered_mode else "run_context"
+        self._append({"event": event, "context": context})
 
     def candidate_started(
         self,
@@ -1019,6 +1236,37 @@ def build_endpoint_sbi_dataset(
     native_condition: dict[str, Any] | None = None
     condition_feature_template: np.ndarray | None = None
 
+    recovered_entries: Mapping[int, Mapping[str, Any]] = {}
+    if progress_ledger is not None and getattr(progress_ledger, "recovered_entries", None):
+        recovered_entries = progress_ledger.recovered_entries
+        candidate_by_id = {candidate.candidate_id: candidate for candidate in candidate_list}
+        for cid, recovered in recovered_entries.items():
+            target = candidate_by_id.get(cid)
+            if target is None:
+                raise EndpointSbiDatasetError(
+                    f"recovered candidate {cid} is absent from candidate list",
+                    attempts=attempts,
+                )
+            rec_attempt = recovered["attempt"]
+            if (
+                tuple(float(v) for v in rec_attempt["sampling_coordinates_11d"])
+                != target.sampling_coordinates_11d
+                or {
+                    str(k): float(v)
+                    for k, v in rec_attempt["physical_parameters_by_name"].items()
+                }
+                != dict(target.physical_parameters_by_name)
+            ):
+                raise EndpointSbiDatasetError(
+                    f"recovered candidate {cid} coordinates differ from candidate list",
+                    attempts=attempts,
+                )
+        if getattr(progress_ledger, "recovered_native_condition", None) is not None:
+            native_condition = dict(progress_ledger.recovered_native_condition)
+            condition_feature_template = np.array(
+                progress_ledger.recovered_condition_features, dtype=np.float64, copy=True
+            )
+
     def record_attempt(
         attempt: dict[str, Any], *, sample: EndpointSbiSample | None = None
     ) -> None:
@@ -1032,6 +1280,14 @@ def build_endpoint_sbi_dataset(
             )
 
     for candidate in candidate_list:
+        recovered_entry = recovered_entries.get(candidate.candidate_id)
+        if recovered_entry is not None:
+            attempts.append(dict(recovered_entry["attempt"]))
+            recovered_sample = recovered_entry.get("sample")
+            if recovered_sample is not None:
+                samples.append(recovered_sample)
+                diagnostics.append(recovered_sample.diagnostics)
+            continue
         if progress_ledger is not None:
             progress_ledger.candidate_started(
                 candidate, parameter_names=parameter_names

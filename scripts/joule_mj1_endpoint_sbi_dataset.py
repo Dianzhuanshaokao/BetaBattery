@@ -473,6 +473,15 @@ def main() -> int:
     parser.add_argument("--results-root", type=Path, required=True)
     parser.add_argument("--candidate-count", type=int, default=12)
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument(
+        "--recover-crashed-progress",
+        action="store_true",
+        help=(
+            "Explicitly reopen an existing .progress directory after an abrupt native "
+            "process crash (without failure_report.json), mark any trailing unclosed "
+            "candidate_started as forward_failed, and continue from the next candidate."
+        ),
+    )
     parser.add_argument("--sampling-mode", choices=("local", "prior"), default="local")
     parser.add_argument("--prior-seed", type=int, default=0)
     args = parser.parse_args()
@@ -483,7 +492,10 @@ def main() -> int:
     from calibration.joule_mj1_endpoint_sbi_dataset import EndpointSbiProgressLedger
 
     output_dir = args.output_dir.expanduser().resolve()
-    ledger = EndpointSbiProgressLedger(output_dir)
+    if args.recover_crashed_progress:
+        ledger = EndpointSbiProgressLedger.open_for_crash_recovery(output_dir)
+    else:
+        ledger = EndpointSbiProgressLedger(output_dir)
     try:
         ledger.record_context({
             "requested_candidate_count": int(args.candidate_count),

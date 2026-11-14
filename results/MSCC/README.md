@@ -131,7 +131,7 @@ prior-only NLL为6.25136，Monte Carlo标准误约0.06594（1000个作者box候�
 
 独立test池内93/11仅保留原单endpoint数据格式，全部104成功行用于test，不得collect进训练或重新选模；失败96仍计200分母。成功NLL受solver选择条件化，prior-only未建模该选择，差值仅描述；结果未证明跨cell或真实参数正确。
 
-用户已确认共享完整原生条件、仅训练cell等权缩放、同RPT200跨cell、6/3/3组别与每endpoint1000次（共12000）及2000更新。具体名单/源7D actual draw0和执行进度见[Workthrough](../../Workthrough.md)；正式配置/接口已交付，但当前没有共享权重或跨cell校准通过结论。
+用户已确认共享完整原生条件、仅训练cell等权缩放、同RPT200跨cell、6/3/3组别与每endpoint1000次（共12000）及2000更新。具体名单/源7D actual draw0见[共享配置](../../configs/joule_mj1_endpoint_sbi_shared.json)；修复后12×1000数据池与47593共享模型实际训练/评估结论见下节。
 
 ## 共享source、初始化修复与24次诊断
 
@@ -141,12 +141,14 @@ prior-only NLL为6.25136，Monte Carlo标准误约0.06594（1000个作者box候�
 | 原12000批次 | 4池各1000尝试，共3840成功/160失败；其余5失败/3取消，缺ledger的actual未知。共同handoff顺序错误已确认，旧4池全部只作pre-fix诊断，不训练 | [说明](endpoint_shared_prior_1000/README.md)、[attempt审计](endpoint_shared_prior_1000/attempt_audit.json)、[handoff审计](endpoint_shared_prior_1000/handoff_audit.json)、[preflight](endpoint_shared_prior_1000/shared_preflight_report.json) |
 | 47180，修复后12×2诊断 | 24 started/terminal：10接受、13两事件完成后boundary rejected、1 CC一致态solver failed；失败不补抽，不collect训练 | [说明](endpoint_handoff_diagnostic/README.md)、[逐点索引](endpoint_handoff_diagnostic/submission_index.json) |
 | 47442，结构化12×2复跑 | 新目录复现：10完成/13 `reaction_lithium_amount_balance_failed`/1 consistent-state失败；已定位为PyBaMM固相平均之积协方差漂移 | [说明](endpoint_handoff_diagnostic_structured/README.md) |
+| 47541 / 47565 / 47566 / 47570，空间积12×1000池 | 固相积分修复后全量12×1000固定尝试：11,630完成 / 370前向失败 / 0映射或配置错误；含3起原生SIGSEGV断点恢复 | [12池说明](endpoint_shared_prior_1000_spatial_product/README.md) |
+| 47593，共享388D→11D训练与评估 | COMPLETED/0:0（00:03:20，c4）；2000 updates；train NLL 1.4944，val 66.8873，test 49.7800，prior 6.0572；仅描述性跨cell基线 | [结果说明](endpoint_sbi_shared_cross_cell_12cell/README.md)、[模型说明](../../model/11D/endpoint_sbi_shared_cross_cell_12cell/README.md) |
 
 修复顺序为accepted handoff→eps_s/theta颗粒投影→一次DAE一致化，随后使用target identity handoff。旧cell1 source也不是完整identity，因此47030/47031、47033/47040、47042/47045、47047/47048及47071/47077只描述修复前endpoint路径，不能迁作修复后的物理适配或泛化证据。47012/47013使用独立的旧快照初始化路径，其长期执行证据保留既有范围。
 
 47180接受点为cell8/33/47/22/43各2，whole-cell Li残差最大绝对值6.95756e-11 mol。随后于[47442](endpoint_handoff_diagnostic_structured/README.md)启用结构化失败账本在同一12×2先验采样上复跑：全部13个`cycle_boundary_rejected`均唯一报告`reaction_lithium_amount_balance_failed`（`rxn_res` `1.471e-08`–`1.177e-07 mol` > `2e-09 mol`，EC/混合残差均为`~1e-18 mol`/0）；经12个checkpoint空间极差对照及`cell 77 cand 0`实算核验，残差精确等于PyBaMM `"Total lithium in negative electrode [mol]"`（$V_n\langle\varepsilon_{s,n}\rangle\langle c_{s,n}\rangle$）漏记的$\Delta(V_n(\langle\varepsilon_{s,n}c_{s,n}\rangle-\langle\varepsilon_{s,n}\rangle\langle c_{s,n}\rangle))$协方差漂移（`+5.015175064e-08 mol`，扣减后余量`-1.479e-16 mol`）。`cell 60 cand 0`属极端先验抽样（`theta_n_init=0.869366`、`D_s_p=3.319e-16`）在`cc_00`的CasADi一致态初始化失败（`0.0668939 > 1e-06`）。
 
-5个小池和7个.progress是正式诊断证据，均保留；其中train/validation IDs仅为单endpoint文件schema，不能拿来训练或选模。未修改物理/容差重跑全量数据，待确认采用精确空间积分$\langle\varepsilon_{s,n}c_{s,n}\rangle$方案后再决定修复重验与`12×1000`/共享训练范围；完整188D条件/388D模型接口存在不代表跨cell校准通过。
+47180/47442的5个小池和7个`.progress`作为pre-spatial-fix诊断证据保留；在`ef8e7c4`采用精确空间积$\langle\varepsilon_{s,n}c_{s,n}\rangle$及作用域化`corrected_spatial_averages`后，于独立新目录[endpoint_shared_prior_1000_spatial_product](endpoint_shared_prior_1000_spatial_product/README.md)完成全量12×1000生产与`47593`共享训练。
 
 ## 任意相邻RPT热加载MSCC真实仿真验证（47423）
 
@@ -154,3 +156,14 @@ prior-only NLL为6.25136，Monte Carlo标准误约0.06594（1000个作者box候�
 
 - 输入与初始化：加载 [cell8 RPT200 checkpoint](endpoint_shared_native/cell_8/interval/endpoint_full_charge/endpoint_checkpoint.json)（保留 `L_SEI,ref=4.867060575855003e-09 m`），采用 `cell_8` RPT200 11D 闭环物理参数、`results/7D/interval_posterior/formal_seed7_corrected` 查询行 `29`（`DMMHD`、`M`、`development`）经 [model/7D](../../model/7D/joule_mj1_7d_interval_model_corrected/artifact.json) 实时采样 1000 次（seed 1106）所得 7D 后验均值（标注 `posterior_mean_role="diagnostic_summary_only"`、`parameter_truth_available=false`、`verdict_emitted=false`）。先执行 accepted handoff→颗粒投影→一次 DAE 一致化，再完成 [RPT200 tail](47423/rpt200_tail.json)（`anchor_discharge_capacity_ah=3.147211 Ah`，编码 Q–V RMSE `0.012673`）与 `0.5C` 至 `10%` SOC 准备。
 - 100 圈 MSCC 与终点诊断：连续执行 100 圈 `[1.5, 1.0, 0.75, 0.5]`，100/100 `completed`、0 失败、0 非有限值；SOC 零点保持 `3.147211 Ah`，`model_time_s` 单调递增至 `844278.29 s`，`boundary_accessible_fraction` 由 `0.979705` 降至 `0.977794`，100 圈合计 `mechanical_lam_increment_mol = 1.6590e-08 mol`（累计总增至 `1.7116e-08 mol`），600 个分段全池锂残差最大绝对值 `2.7121e-09 mol`、100 圈带符号和 `−1.3720e-09 mol`。随后在 [endpoint_0p1c_diagnostic.json](47423/endpoint_0p1c_diagnostic.json) 完成 0.1C 满充+满放诊断，实测模拟放电容量 `3.120205 Ah`（`nominal_soh=0.891487`，`soh_vs_anchor=0.991419`，`post_0p1c` 可访问比例 `0.977465`），与真实 `cell_8/rpt_300`（`observed_end_capacity_ah=3.092233 Ah`）编码 Q–V RMSE 为 `0.011641`；因仿真采用合成 MSCC 动作而非真实 `M` 协议，`source_matched=false`，仅作跨协议参考诊断。
+
+## 空间积修复后 12×1000 先验池与共享 388D 训练（47541–47593）
+
+在固相空间积 $\langle\varepsilon_{s,n}c_{s,n}\rangle$ 与作用域化 `corrected_spatial_averages` 修复（`ef8e7c4`）及未放松 `amount_tolerance_mol = 2e-09 mol` 条件下，独立生产 [12 池先验数据集](endpoint_shared_prior_1000_spatial_product/README.md) 并完成共享模型 [47593](endpoint_sbi_shared_cross_cell_12cell/README.md)（权重见[模型索引](../../model/11D/endpoint_sbi_shared_cross_cell_12cell/README.md)）：
+
+- **12×1000 先验池**：Slurm 数组 `47541` 直接完成 `9/12`；`cell_22`（`47541_9`，`11:0` @ `cid=859`）、`cell_12`（`47541_6`，`11:0` @ `cid=529`）、`cell_21`（`47541_1`，`11:0` @ `cid=667`）均由原生 SUNDIALS `SIGSEGV`（无 `failure_report.json`）触发，经 `--recover-crashed-progress` 将尾部单条 `candidate_started` 闭环记为 `forward_failed`（不重抽、不替换）后由 `47565_9`（`00:13:48`）、`47566_6`（`02:47:09`）与 `47570_1`（`05:06:20`）`COMPLETED/0:0`。总计 `12,000` 次固定尝试，完成 `11,630`（`96.92%`）、`forward_failed 370`、`state_mapping_failed 0`、`configuration_error 0`、无残留 `.progress`，已检样本 `effective_wetted_fraction == 1.0`；旧 pre-fix 目录 [endpoint_shared_prior_1000](endpoint_shared_prior_1000/README.md) 保持隔离不复用。
+  - 按组统计：训练集 `6` 池（cells `8, 21, 33, 47, 60, 77`）`5,823 / 6,000`；验证集 `3` 池（`12, 38, 73`）`2,892 / 3,000`；测试集 `3` 池（`22, 43, 66`）`2,915 / 3,000`。
+- **共享 388D→11D 训练与分组评估（`47593`）**：修复共享流水线 3 处发布前缺陷（`load_query_provenance` `source_qv_path` 关键字、`_SingleBatchLoader`、`prepare_shared_inputs` 的 `cell_groups` 键；前置失败作业 `47581`/`47586`/`47589` 均未发布部分输出）后，`47593` 于 `c4` `COMPLETED/0:0`（`00:03:20`）。`200D Q–V + 训练cell等权标准化 188D`，精确 `2000` 次 Adam 更新（`batch_size=256`，`seed=0`，CPU，`first_update_loss=8.653481` → `last_update_loss=1.541270`）。
+  - 冻结模型成对 NLL：`train`（`5,823`）均值 `1.4944`（打乱基线 `50.8452`）；`validation`（`2,892`）均值 `66.8873`（打乱 `68.7391`；`cell_12: 71.8196`, `cell_38: 52.5651`, `cell_73: 75.8180`）；`test`（`2,915`）均值 `49.7800`（打乱 `57.8838`；`cell_22: 39.5604`, `cell_43: 68.0556`, `cell_66: 41.8056`）；`prior_only_baseline` `6.0572`（`SE=0.0741`，`154/1000` 联合物理域）。
+  - 验证/测试 query 原始 flow 采样（每电芯 `1000` 次、`finite=1.0`）联合域命中比例：validation（`cell_12: 0.869`, `cell_38: 0.571`, `cell_73: 0.489`），test（`cell_22: 0.750`, `cell_43: 0.884`, `cell_66: 0.868`）。
+  - 边界与结论：6 颗训练电芯上显著收敛且在 `validation`/`test` 整体低于条件打乱基线，但未见电芯 NLL 显著劣于训练电芯及无选择条件化的先验基线，`parameter_truth_available=false`、`scientific_acceptance=false`、`verdict_emitted=false`。

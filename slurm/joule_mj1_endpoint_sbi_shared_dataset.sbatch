@@ -195,17 +195,41 @@ spec = _load_json(Path(sys.argv[3]))
 _validate_shared_endpoint_candidate_spec(entry, spec)
 PY
 
-"${python_bin}" -u scripts/joule_mj1_endpoint_sbi_dataset.py \
-    --config "${code_root}/configs/joule_mj1_7d_simulation.json" \
-    --candidate-spec "${candidate_spec}" \
-    --checkpoint "${checkpoint_path}" \
-    --interval-index "${interval_index}" \
-    --output-dir "${output_dir}" \
-    --data-root "${source_root}/data" \
-    --results-root "${source_root}/results" \
-    --candidate-count "${candidate_count}" \
-    --sampling-mode "${sampling_mode}" \
-    --prior-seed "${prior_seed}"
+recover_flag=()
+max_crash_attempts=1
+if [[ "${BETABATTERY_RECOVER_CRASHED_PROGRESS:-0}" == "1" ]]; then
+    recover_flag=(--recover-crashed-progress)
+    max_crash_attempts=3
+fi
+
+attempt_num=1
+while true; do
+    set +e
+    "${python_bin}" -u scripts/joule_mj1_endpoint_sbi_dataset.py \
+        --config "${code_root}/configs/joule_mj1_7d_simulation.json" \
+        --candidate-spec "${candidate_spec}" \
+        --checkpoint "${checkpoint_path}" \
+        --interval-index "${interval_index}" \
+        --output-dir "${output_dir}" \
+        --data-root "${source_root}/data" \
+        --results-root "${source_root}/results" \
+        --candidate-count "${candidate_count}" \
+        --sampling-mode "${sampling_mode}" \
+        --prior-seed "${prior_seed}" \
+        "${recover_flag[@]}"
+    dataset_rc=$?
+    set -e
+    if [[ "${dataset_rc}" -eq 0 ]]; then
+        break
+    fi
+    if [[ "${BETABATTERY_RECOVER_CRASHED_PROGRESS:-0}" == "1" && "${dataset_rc}" -eq 139 && "${attempt_num}" -lt "${max_crash_attempts}" && ! -e "${output_dir}" && -f "${output_dir}.progress/attempts.jsonl" && ! -e "${output_dir}.progress/failure_report.json" ]]; then
+        printf '%s\n' "crash recovery attempt ${attempt_num} hit SIGSEGV (139); reopening abrupt-crash ledger without retrying failed candidate" >&2
+        attempt_num=$((attempt_num + 1))
+        recover_flag=(--recover-crashed-progress)
+        continue
+    fi
+    exit "${dataset_rc}"
+done
 
 "${python_bin}" - "${output_dir}" "${group}" "${candidate_spec}" \
     "${checkpoint_path}" "${native_state_path}" "${interval_index}" \

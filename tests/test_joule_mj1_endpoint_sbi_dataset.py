@@ -938,3 +938,283 @@ def test_cli_rejects_duplicate_output_before_running(monkeypatch, tmp_path, exis
     )
     with pytest.raises(FileExistsError, match=expected_error):
         endpoint_dataset_cli.main()
+
+
+def test_crash_recovery_closes_abrupt_sigsegv_start_and_finishes_remaining_candidates(
+    condition, prior_config, harness, monkeypatch, tmp_path
+):
+    import os
+    import subprocess
+    import sys
+
+    project_root = Path(__file__).resolve().parents[1]
+    output_root = tmp_path / "crashed_pool"
+    candidates = [_candidate(prior_config, index, 0.002 * index) for index in range(4)]
+
+    # Phase 1: child process completes 0..1, starts candidate 2, and terminates via os._exit(139) (SIGSEGV).
+    coords_json = json.dumps([list(c.sampling_coordinates_11d) for c in candidates])
+    code = """
+import json, os, sys
+from pathlib import Path
+from types import SimpleNamespace
+import numpy as np
+from calibration.joule_mj1_endpoint_sbi import EndpointRPTCondition
+import calibration.joule_mj1_endpoint_sbi_dataset as ds
+from calibration.sbi_0p1c_observation import load_config
+from degradation.joule_mj1_endpoint_state import EndpointCheckpoint, NativeEndpointContext
+
+output_root = Path(sys.argv[1])
+coords_list = json.loads(sys.argv[2])
+prior_config = load_config("configs/sbi_0p1c_prior.json")
+candidates = [ds.build_endpoint_sbi_candidate(i, c, prior_config=prior_config) for i, c in enumerate(coords_list)]
+seven_d = (-18.0, -4.2, -7.0, -10.0, -17.5, -8.5, -24.0)
+context = NativeEndpointContext(
+    cell_id=22,
+    rpt_cycle=200,
+    source_phase="rpt200_full_charge_after_soc_pulses",
+    source_status="accepted_native_terminal_state",
+    source_member="DM/DM_22.csv",
+    native_solution=object(),
+    boundary=object(),
+    mechanical_lam_increment_mol=0.0,
+    pending_handoff=object(),
+    soc_zero_anchor_discharge_capacity_ah=None,
+    model_time_s=1000.0,
+    seven_d_log10_values=seven_d,
+    sei_reference_thickness_m=4.867e-9,
+    source_state_provenance={
+        "cell_id": 22, "rpt_cycle": 200,
+        "completed_event": "rpt200_full_charge_after_soc_pulses",
+        "state_kind": "accepted_native_terminal_state",
+        "material_volume_porosity_candidate": True,
+        "positive_current_candidate": True,
+    },
+    source_input_metadata={"source_member": "DM/DM_22.csv"},
+)
+qv = np.column_stack((np.linspace(0.0, 0.9, 100, dtype=np.float32), np.linspace(1.0, 0.0, 100, dtype=np.float32)))
+cond = EndpointRPTCondition(observation_qv=qv, native_context=context)
+before = {name: 1.0 + i for i, name in enumerate(ds.NATIVE_INVENTORY_NAMES)}
+after = {name: 2.0 + i for i, name in enumerate(ds.NATIVE_INVENTORY_NAMES)}
+corrected = SimpleNamespace(
+    solution=object(),
+    inventories_before=before,
+    inventories_after=after,
+    delta_particle_lithium_mol=0.0,
+    state_kind="explicit_endpoint_state_correction",
+    provenance={
+        "mapping_name": "fake", "source": "test",
+        "initialization_semantics": "accepted_handoff_then_particle_projection",
+    },
+)
+ds.build_endpoint_corrected_state = lambda *a, **kw: corrected
+def runner(req):
+    if req.candidate_id == 2:
+        os._exit(139)
+    return {
+        "status": "completed",
+        "initialization_semantics": "accepted_handoff_then_particle_projection",
+        "step_results": [
+            {"discharge_capacity_ah": np.linspace(0.0, 1.5, 40), "terminal_voltage_v": np.linspace(4.1, 3.0, 40)},
+            {"discharge_capacity_ah": np.linspace(1.5, 3.0, 40), "terminal_voltage_v": np.linspace(3.0, 2.5, 40)},
+        ],
+        "diagnostics": {"initialization_semantics": "accepted_handoff_then_particle_projection"},
+    }
+ledger = ds.EndpointSbiProgressLedger(output_root)
+ds.build_endpoint_sbi_dataset(
+    cond,
+    candidates,
+    prior_config=prior_config,
+    forward_factory=lambda c: SimpleNamespace(marker=f"forward-{c.candidate_id}"),
+    runner=runner,
+    accessible_fraction=0.9,
+    progress_ledger=ledger,
+)
+"""
+    env = os.environ.copy()
+    env["PYTHONPATH"] = f"{project_root / 'src'}:{project_root}"
+    proc = subprocess.run(
+        [sys.executable, "-c", code, str(output_root), coords_json],
+        cwd=project_root,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert proc.returncode == 139
+
+    # Without crash-recovery flag/constructor, existing progress must still be refused.
+    with pytest.raises(FileExistsError, match="refusing existing endpoint SBI progress"):
+        EndpointSbiProgressLedger(output_root)
+
+    # Phase 2: recover crashed ledger, close candidate 2 as forward_failed, and execute only candidate 3.
+    semantics = "accepted_handoff_then_particle_projection"
+    harness.corrected.provenance["initialization_semantics"] = semantics
+    executed_ids = []
+
+    def resume_forward_factory(cand):
+        executed_ids.append(cand.candidate_id)
+        return harness.forward_factory(cand)
+
+    def resume_runner(request):
+        res = harness.runner(request)
+        res["initialization_semantics"] = semantics
+        res["diagnostics"]["initialization_semantics"] = semantics
+        return res
+
+    # Reconstruct matching 4-candidate condition with the same native_context inventories and semantics.
+    resumed_context = NativeEndpointContext(
+        cell_id=22,
+        rpt_cycle=200,
+        source_phase="rpt200_full_charge_after_soc_pulses",
+        source_status="accepted_native_terminal_state",
+        source_member="DM/DM_22.csv",
+        native_solution=object(),
+        boundary=object(),
+        mechanical_lam_increment_mol=0.0,
+        pending_handoff=object(),
+        soc_zero_anchor_discharge_capacity_ah=None,
+        model_time_s=1000.0,
+        seven_d_log10_values=SEVEN_D,
+        sei_reference_thickness_m=SEI_REFERENCE_M,
+        source_state_provenance={
+            "cell_id": 22,
+            "rpt_cycle": 200,
+            "completed_event": "rpt200_full_charge_after_soc_pulses",
+            "state_kind": "accepted_native_terminal_state",
+            "material_volume_porosity_candidate": True,
+            "positive_current_candidate": True,
+        },
+        source_input_metadata={"source_member": "DM/DM_22.csv"},
+    )
+    resumed_condition = EndpointRPTCondition(
+        observation_qv=_condition_qv(), native_context=resumed_context
+    )
+
+    recovered_ledger = EndpointSbiProgressLedger.open_for_crash_recovery(output_root)
+    assert recovered_ledger._terminal_statuses == {
+        0: "completed",
+        1: "completed",
+        2: "forward_failed",
+    }
+
+    dataset = build_endpoint_sbi_dataset(
+        resumed_condition,
+        candidates,
+        prior_config=prior_config,
+        forward_factory=resume_forward_factory,
+        runner=resume_runner,
+        accessible_fraction=0.9,
+        progress_ledger=recovered_ledger,
+    )
+
+    assert executed_ids == [3]
+    assert dataset.candidate_ids.tolist() == [0, 1, 3]
+    assert [attempt["status"] for attempt in dataset.attempts] == [
+        "completed",
+        "completed",
+        "forward_failed",
+        "completed",
+    ]
+    assert "SIGSEGV" in dataset.attempts[2]["error"]
+    assert dataset.metadata["completed_count"] == 3
+    assert dataset.metadata["forward_failed_count"] == 1
+    assert dataset.metadata["initialization_semantics"] == semantics
+
+    save_endpoint_sbi_dataset(dataset, output_root)
+    (output_root / "smoke_summary.json").write_text(
+        json.dumps(
+            {
+                "status": "completed",
+                "candidate_count_generated": len(candidates),
+                "success_count": dataset.success_count,
+                "metadata": dict(dataset.metadata),
+            }
+        ),
+        encoding="utf-8",
+    )
+    recovered_ledger.publish_verified(expected_candidate_count=4)
+    assert output_root.is_dir()
+    assert not output_root.with_name("crashed_pool.progress").exists()
+
+
+def test_open_for_crash_recovery_refuses_failure_report_or_run_failed_event(tmp_path):
+    report_pool = tmp_path / "failed_report_pool"
+    report_ledger = EndpointSbiProgressLedger(report_pool)
+    report_ledger.record_failure(RuntimeError("boom"), traceback_text="tb", attempts=())
+    report_ledger.close()
+    assert report_pool.with_name("failed_report_pool.progress").joinpath("failure_report.json").is_file()
+
+    with pytest.raises(RuntimeError):
+        EndpointSbiProgressLedger.open_for_crash_recovery(report_pool)
+
+    event_pool = tmp_path / "run_failed_event_pool"
+    event_ledger = EndpointSbiProgressLedger(event_pool)
+    event_ledger.record_failure(RuntimeError("boom"), traceback_text="tb", attempts=())
+    event_ledger.close()
+    event_pool.with_name("run_failed_event_pool.progress").joinpath("failure_report.json").unlink()
+
+    with pytest.raises(RuntimeError):
+        EndpointSbiProgressLedger.open_for_crash_recovery(event_pool)
+
+
+def test_cli_recover_crashed_progress_uses_open_for_crash_recovery(
+    prior_config, monkeypatch, tmp_path
+):
+    import sys
+    import scripts.joule_mj1_endpoint_sbi_dataset as endpoint_dataset_cli
+
+    output_dir = tmp_path / "cli_crash_pool"
+    seed_ledger = EndpointSbiProgressLedger(output_dir)
+    parameter_names = tuple(p["name"] for p in prior_config["prior"]["parameters"])
+    seed_ledger.candidate_started(
+        _candidate(prior_config, 0, 0.0), parameter_names=parameter_names
+    )
+    seed_ledger.close()
+
+    orig_init = EndpointSbiProgressLedger.__init__
+    orig_open_recovery = EndpointSbiProgressLedger.open_for_crash_recovery
+    init_calls = []
+    recovery_calls = []
+
+    def tracked_init(self, out_root, *args, **kwargs):
+        init_calls.append(Path(out_root).resolve())
+        return orig_init(self, out_root, *args, **kwargs)
+
+    @classmethod
+    def tracked_open_recovery(cls, out_root, *args, **kwargs):
+        recovery_calls.append(Path(out_root).resolve())
+        return orig_open_recovery.__func__(cls, out_root, *args, **kwargs)
+
+    captured = {}
+
+    def fake_run_dataset(args, *, progress_ledger):
+        captured["recover_flag"] = args.recover_crashed_progress
+        captured["ledger"] = progress_ledger
+        return 0
+
+    monkeypatch.setattr(EndpointSbiProgressLedger, "__init__", tracked_init)
+    monkeypatch.setattr(
+        EndpointSbiProgressLedger, "open_for_crash_recovery", tracked_open_recovery
+    )
+    monkeypatch.setattr(endpoint_dataset_cli, "_run_dataset", fake_run_dataset)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "joule_mj1_endpoint_sbi_dataset.py",
+            "--output-dir",
+            str(output_dir),
+            "--data-root",
+            str(tmp_path / "data"),
+            "--results-root",
+            str(tmp_path / "results"),
+            "--recover-crashed-progress",
+        ],
+    )
+
+    rc = endpoint_dataset_cli.main()
+    assert rc == 0
+    assert captured["recover_flag"] is True
+    assert isinstance(captured["ledger"], EndpointSbiProgressLedger)
+    assert recovery_calls == [output_dir.resolve()]
+    assert init_calls == []

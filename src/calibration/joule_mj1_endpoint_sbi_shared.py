@@ -361,6 +361,7 @@ def _load_ready_pool(
             f"cell {cell_id} smoke_summary checkpoint path differs from the explicit native checkpoint"
         )
     dataset = load_endpoint_sbi_dataset(dataset_root)
+    attempts = tuple(dataset.attempts)
     if dataset.metadata.get("initialization_semantics") != expected_initialization_semantics:
         raise SharedEndpointInputError(
             f"cell {cell_id} manifest does not record the accepted initialization semantics"
@@ -391,7 +392,6 @@ def _load_ready_pool(
             raise SharedEndpointInputError(
                 f"cell {cell_id} successful row lacks compatible corrected-state/runner semantics"
             )
-    attempts = tuple(dataset.attempts)
     if len(attempts) != expected_attempts or int(dataset.metadata.get("candidate_count", -1)) != expected_attempts:
         raise SharedEndpointInputError(f"cell {cell_id} attempt count differs from the configured fixed pool")
     attempt_ids = [int(attempt["candidate_id"]) for attempt in attempts]
@@ -512,7 +512,7 @@ def _load_ready_pool(
     query_provenance = load_query_provenance(
         dataset,
         dataset_root=dataset_root,
-        source_observation_path=source_observation,
+        source_qv_path=source_observation,
         source_report_path=source_observation.with_name("report.json"),
     )
 
@@ -898,6 +898,7 @@ def prepare_shared_inputs(
         "pool_status_counts": status_counts,
         "pool_records": records,
         "attempts_by_group": attempts_by_group,
+        "cell_groups": dict(groups),
         "train_cell_ids": list(groups["train"]),
         "validation_cell_ids": list(groups["validation"]),
         "test_cell_ids": list(groups["test"]),
@@ -1048,6 +1049,20 @@ def _exact_update_batches(loader: Iterable[Any], updates: int):
         yield batch
 
 
+class _SingleBatchLoader:
+    """Wrap one minibatch with the ``len``/``iter``/``batch_size`` contract of a DataLoader."""
+
+    def __init__(self, batch: Any, batch_size: int) -> None:
+        self._batch = batch
+        self.batch_size = int(batch_size)
+
+    def __len__(self) -> int:
+        return 1
+
+    def __iter__(self):
+        return iter((self._batch,))
+
+
 def _run_exact_update_loop(
     inference: Any,
     loader: Iterable[Any],
@@ -1067,7 +1082,13 @@ def _run_exact_update_loop(
     losses: list[float] = []
     for batch in _exact_update_batches(loader, updates):
         inference._neural_net.train()
-        loss = float(inference._train_epoch([batch], clip_max_norm, loss_args))
+        loss = float(
+            inference._train_epoch(
+                _SingleBatchLoader(batch, actual_batch_size),
+                clip_max_norm,
+                loss_args,
+            )
+        )
         if not math.isfinite(loss):
             raise ValueError("shared NPE-C update produced a nonfinite loss")
         losses.append(loss)

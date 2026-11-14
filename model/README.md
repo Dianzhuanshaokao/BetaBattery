@@ -11,16 +11,17 @@
 
 `estimator.pt` 的权重取自训练第 200 轮的 `network_state_dict`，与最终发布权重一致；原 `results/11D/training/estimator.pt` 在 2026-11-07 目录迁移时移入本目录。
 
-## 11D（固定endpoint Q–V条件后验）
+## 11D（固定endpoint与共享388D条件后验）
 
 | 工件 | 配套材料与加载 |
 | --- | --- |
+| [47593，共享12-cell 388D模型](11D/endpoint_sbi_shared_cross_cell_12cell/README.md) | 200D Q–V + 训练cell等权标准化188D完整原生条件（2000次Adam更新、seed 0、CPU）；spec同目录，训练/分组评估报告与输入索引在[对应结果目录](../results/MSCC/endpoint_sbi_shared_cross_cell_12cell/README.md) |
 | [47042，5000次更新](11D/endpoint_sbi_epochs_five_thousand_47042/README.md) | 唯一`estimator.pt`已从results移动到此；spec/report仍在[原结果目录](../results/MSCC/endpoint_sbi_train_formal1000_47042/README.md)，用`EndpointSbiPosterior.load(result_dir, prior_config, model_path=weight_path)`显式加载 |
 | [47045，2000次更新](11D/endpoint_sbi_epochs_two_thousand_47045/README.md) | 权重、spec及完整训练报告同目录，使用`EndpointSbiPosterior.load(model_dir, prior_config)` |
 
-两者使用47040的同一477/54切分、200D Q–V及完整11D目标；本配方每epoch为一次Adam更新，不代表完整遍历训练行。评价与后验候选闭环由[MSCC结果索引](../results/MSCC/README.md)维护，不以训练完成声明参数真值、可辨识性或科学验收。被清理的47039/47041旧诊断权重不恢复为默认模型。
+`47593`（`endpoint_sbi_shared_cross_cell_12cell`）基于固相空间积修复后的12×1000池（`11,630 / 12,000`成功：`train 5,823 / validation 2,892 / test 2,915`）训练，按`EndpointSbiPosterior.load(model_dir, prior_config)`加载并在推理前经`spec["condition_scaler"]`标准化188D条件；其在训练cell上pairwise NLL为`1.4944`，而跨cell未见电芯`validation 66.8873`、`test 49.7800`仍差于先验基线`6.0572`，仅作为修复后跨cell共享基线，不构成科学验收或参数真值结论。
 
-两份endpoint权重训练于handoff初始化顺序修复之前，仅保留为旧forward的描述性工件；不能用于声称修复后原生初值适配或跨cell校准通过。当前尚无共享388D endpoint模型权重。上节标准`SBI_0.1C`恒定SEI快照模型是独立入口，未使用这条endpoint handoff映射。
+旧`47042`/`47045`使用47040的同一477/54切分、200D Q–V及完整11D目标，训练于handoff初始化顺序修复与空间积修复之前，仅保留为旧forward的描述性工件，不能用于声称修复后原生初值适配或跨cell校准通过。上节标准`SBI_0.1C`恒定SEI快照模型是独立入口，未使用endpoint handoff映射。
 
 ## 7D（相邻 RPT 区间共享模型，experimental）
 
