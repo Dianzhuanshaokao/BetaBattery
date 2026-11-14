@@ -20,6 +20,7 @@ from typing import Any, Mapping
 import numpy as np
 
 from project_paths import PROJECT_ROOT, data_root, results_root
+from degradation.joule_mj1_spatial_average import corrected_spatial_averages
 
 
 MSCC_ACTION = (1.5, 1.0, 0.75, 0.5)
@@ -491,20 +492,21 @@ def _run_continuation_stage(
         ),
     )
     solver_config = hidden["solver_config"]
-    target_forward = JouleMj1WettedDomainForward(
-        full_parameter_values=endpoint_candidate.parameter_values,
-        log10_7d_parameters=seven_d,
-        solver=hidden["solver_factory"](),
-        handoff=checkpoint.pending_handoff,
-        amount_tolerance_mol=float(hidden["domain"]["amount_tolerance_mol"]),
-        volume_tolerance_m3=float(hidden["domain"]["volume_tolerance_m3"]),
-        max_step_duration=solver_config["max_step_duration"],
-        var_pts=solver_config["var_pts"],
-        positive_current_candidate=True,
-        material_volume_porosity_candidate=True,
-        negative_jtot_atol_a_m2=1e-10,
-        negative_jtot_atol_allow_cv=True,
-    )
+    with corrected_spatial_averages():
+        target_forward = JouleMj1WettedDomainForward(
+            full_parameter_values=endpoint_candidate.parameter_values,
+            log10_7d_parameters=seven_d,
+            solver=hidden["solver_factory"](),
+            handoff=checkpoint.pending_handoff,
+            amount_tolerance_mol=float(hidden["domain"]["amount_tolerance_mol"]),
+            volume_tolerance_m3=float(hidden["domain"]["volume_tolerance_m3"]),
+            max_step_duration=solver_config["max_step_duration"],
+            var_pts=solver_config["var_pts"],
+            positive_current_candidate=True,
+            material_volume_porosity_candidate=True,
+            negative_jtot_atol_a_m2=1e-10,
+            negative_jtot_atol_allow_cv=True,
+        )
     rpt_kwargs = {
         "boundary": checkpoint.boundary,
         "handoff": checkpoint.pending_handoff,

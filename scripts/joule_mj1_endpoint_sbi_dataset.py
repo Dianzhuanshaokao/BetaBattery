@@ -18,6 +18,7 @@ from typing import Any, Mapping
 import numpy as np
 
 from project_paths import PROJECT_ROOT
+from degradation.joule_mj1_spatial_average import corrected_spatial_averages
 
 
 def _load_validation_module():
@@ -374,36 +375,38 @@ def _run_dataset(args, *, progress_ledger=None) -> int:
             seven_d_role=seven_d_role,
             sei_reference_thickness_m=source_lsei,
         )
-        return JouleMj1WettedDomainForward(
-            full_parameter_values=endpoint_candidate.parameter_values,
-            log10_7d_parameters=seven_d,
-            solver=hidden["solver_factory"](),
-            handoff=checkpoint.pending_handoff,
-            amount_tolerance_mol=float(domain["amount_tolerance_mol"]),
-            volume_tolerance_m3=float(domain["volume_tolerance_m3"]),
-            max_step_duration=solver_config["max_step_duration"],
-            var_pts=solver_config["var_pts"],
-            positive_current_candidate=True,
-            material_volume_porosity_candidate=True,
-            negative_jtot_atol_a_m2=1e-10,
-            negative_jtot_atol_allow_cv=True,
-        )
+        with corrected_spatial_averages():
+            return JouleMj1WettedDomainForward(
+                full_parameter_values=endpoint_candidate.parameter_values,
+                log10_7d_parameters=seven_d,
+                solver=hidden["solver_factory"](),
+                handoff=checkpoint.pending_handoff,
+                amount_tolerance_mol=float(domain["amount_tolerance_mol"]),
+                volume_tolerance_m3=float(domain["volume_tolerance_m3"]),
+                max_step_duration=solver_config["max_step_duration"],
+                var_pts=solver_config["var_pts"],
+                positive_current_candidate=True,
+                material_volume_porosity_candidate=True,
+                negative_jtot_atol_a_m2=1e-10,
+                negative_jtot_atol_allow_cv=True,
+            )
 
     def runner(request):
-        result = run_endpoint_rpt200_0p1c_batch(
-            request,
-            reference=hidden["reference"],
-            solver_factory=hidden["solver_factory"],
-            amount_tolerance_mol=float(domain["amount_tolerance_mol"]),
-            volume_tolerance_m3=float(domain["volume_tolerance_m3"]),
-            ec_partial_molar_volume_m3_mol=float(domain["ec_partial_molar_volume_m3_mol"]),
-            max_step_duration=solver_config["max_step_duration"],
-            var_pts=solver_config["var_pts"],
-            mechanical_lam_increment_mol=checkpoint.mechanical_lam_increment_mol,
-            positive_current_candidate=True,
-            material_volume_porosity_candidate=True,
-            negative_jtot_atol_a_m2=1e-10,
-        )
+        with corrected_spatial_averages():
+            result = run_endpoint_rpt200_0p1c_batch(
+                request,
+                reference=hidden["reference"],
+                solver_factory=hidden["solver_factory"],
+                amount_tolerance_mol=float(domain["amount_tolerance_mol"]),
+                volume_tolerance_m3=float(domain["volume_tolerance_m3"]),
+                ec_partial_molar_volume_m3_mol=float(domain["ec_partial_molar_volume_m3_mol"]),
+                max_step_duration=solver_config["max_step_duration"],
+                var_pts=solver_config["var_pts"],
+                mechanical_lam_increment_mol=checkpoint.mechanical_lam_increment_mol,
+                positive_current_candidate=True,
+                material_volume_porosity_candidate=True,
+                negative_jtot_atol_a_m2=1e-10,
+            )
         print(json.dumps({
             "event": "runner_returned",
             "cell_id": int(context.cell_id),

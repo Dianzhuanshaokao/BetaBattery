@@ -7,17 +7,35 @@ update; callers must supply the external EC ledger separately.
 
 from __future__ import annotations
 
+import math
+from typing import Any
+
 import numpy as np
 
 from configs.cell_specs.lg_mj1_spec import AREA, L_N, L_P, L_S
+from degradation.joule_mj1_wetted_domain import ACCESSIBLE_DOMAIN_INPUT
 
+
+_ELECTRODE_SOLID_SPECS: dict[str, tuple[str, str, float, str]] = {
+    "negative": (
+        "Negative electrode active material volume fraction",
+        "R-averaged negative particle concentration [mol.m-3]",
+        float(L_N),
+        "negative electrode",
+    ),
+    "positive": (
+        "Positive electrode active material volume fraction",
+        "R-averaged positive particle concentration [mol.m-3]",
+        float(L_P),
+        "positive electrode",
+    ),
+}
 
 _VARIABLES = {
     "negative_porosity": "X-averaged negative electrode porosity",
     "separator_porosity": "X-averaged separator porosity",
     "positive_porosity": "X-averaged positive electrode porosity",
     "electrolyte_lithium_mol": "Total lithium in electrolyte [mol]",
-    "particle_lithium_mol": "Total lithium in particles [mol]",
     "total_lithium_lost_mol": "Total lithium lost [mol]",
     "side_reaction_lithium_loss_mol": "Total lithium lost to side reactions [mol]",
     "planar_sei_lithium_loss_mol": "Loss of lithium to negative SEI [mol]",
@@ -41,6 +59,193 @@ _PHYSICAL_POROSITY = {
     "separator_porosity": "X-averaged physical separator porosity",
     "positive_porosity": "X-averaged physical positive electrode porosity",
 }
+
+
+def _normalized_axial_weights(
+    n_x: int,
+    *candidates: Any,
+    submesh_name: str | None = None,
+    model: Any = None,
+) -> np.ndarray:
+    """Return normalized positive axial weights from mesh d_edges or uniform fallback."""
+    if n_x < 1:
+        raise ValueError(f"axial spatial profile requires n_x >= 1, got {n_x}")
+    for candidate in candidates:
+        mesh = getattr(candidate, "mesh", candidate)
+        d_edges = getattr(mesh, "d_edges", None)
+        if d_edges is None:
+            continue
+        weights = np.asarray(d_edges, dtype=np.float64).reshape(-1)
+        if weights.shape != (n_x,):
+            continue
+        if not np.isfinite(weights).all() or np.any(weights <= 0.0):
+            raise ValueError(
+                f"axial subcell weights d_edges for {submesh_name!r} must be finite and positive"
+            )
+        return weights / float(np.sum(weights))
+    default_submesh_types = getattr(model, "default_submesh_types", None)
+    if (
+        submesh_name
+        and isinstance(default_submesh_types, dict)
+        and submesh_name in default_submesh_types
+    ):
+        import pybamm
+
+        submesh_type = default_submesh_types[submesh_name]
+        submesh_cls = getattr(submesh_type, "submesh_type", submesh_type)
+        is_uniform = getattr(submesh_cls, "__name__", "") == "Uniform1DSubMesh" or (
+            isinstance(submesh_cls, type)
+            and issubclass(submesh_cls, pybamm.Uniform1DSubMesh)
+        )
+        if not is_uniform:
+            raise ValueError(
+                f"Non-uniform submesh for {submesh_name!r} requires explicit mesh.d_edges weights"
+            )
+    return np.full(n_x, 1.0 / float(n_x), dtype=np.float64)
+
+
+def integrate_electrode_solid_lithium_mol(
+    eps_s: Any,
+    c_s_rav: Any,
+    *,
+    domain: str,
+    accessible_fraction: float = 1.0,
+    weights: Any = None,
+) -> np.ndarray:
+    """Integrate V_d * <eps_s(x,t) * c_s_rav(x,t)> across axial subcells."""
+    if domain not in _ELECTRODE_SOLID_SPECS:
+        raise ValueError(f"unknown electrode domain {domain!r}")
+    fraction = float(accessible_fraction)
+    if not math.isfinite(fraction) or not 0.0 < fraction <= 1.0:
+        raise ValueError(
+            f"accessible_fraction must be in (0, 1], got {accessible_fraction!r}"
+        )
+    _, _, thickness, _ = _ELECTRODE_SOLID_SPECS[domain]
+    eps_arr = np.asarray(eps_s, dtype=np.float64)
+    c_arr = np.asarray(c_s_rav, dtype=np.float64)
+    if eps_arr.ndim == 1:
+        eps_arr = eps_arr.reshape(-1, 1)
+    if c_arr.ndim == 1:
+        c_arr = c_arr.reshape(-1, 1)
+    if eps_arr.ndim != 2 or c_arr.ndim != 2 or eps_arr.shape != c_arr.shape:
+        raise ValueError(
+            f"spatial profile shape mismatch for {domain!r}: {eps_arr.shape} vs {c_arr.shape}"
+        )
+    n_x, n_t = eps_arr.shape
+    if n_x < 1 or n_t < 1:
+        raise ValueError(f"empty spatial profile for {domain!r}: {eps_arr.shape}")
+    if not np.isfinite(eps_arr).all() or not np.isfinite(c_arr).all():
+        raise ValueError(f"nonfinite spatial solid profile for {domain!r}")
+    if weights is None:
+        norm_weights = np.full(n_x, 1.0 / float(n_x), dtype=np.float64)
+    else:
+        norm_weights = np.asarray(weights, dtype=np.float64).reshape(-1)
+        if (
+            norm_weights.shape != (n_x,)
+            or not np.isfinite(norm_weights).all()
+            or np.any(norm_weights <= 0.0)
+        ):
+            raise ValueError(f"invalid axial weights for {domain!r}")
+        norm_weights = norm_weights / float(np.sum(norm_weights))
+    return float(AREA) * thickness * fraction * (norm_weights @ (eps_arr * c_arr))
+
+
+def _solution_accessible_fraction(
+    solution: Any, explicit_fraction: float | None = None
+) -> float:
+    if explicit_fraction is not None:
+        fraction = float(explicit_fraction)
+        if not math.isfinite(fraction) or not 0.0 < fraction <= 1.0:
+            raise ValueError(
+                f"accessible_fraction must be in (0, 1], got {explicit_fraction!r}"
+            )
+        return fraction
+    all_inputs = getattr(solution, "all_inputs", None) or ()
+    input_fractions = [
+        float(np.asarray(entry[ACCESSIBLE_DOMAIN_INPUT]).item())
+        for entry in all_inputs
+        if isinstance(entry, dict) and ACCESSIBLE_DOMAIN_INPUT in entry
+    ]
+    if input_fractions:
+        first = input_fractions[0]
+        if any(not math.isfinite(val) or not 0.0 < val <= 1.0 for val in input_fractions):
+            raise ValueError("solution has nonfinite or out-of-range accessible-domain fraction")
+        if any(not math.isclose(val, first, rel_tol=0.0, abs_tol=1e-12) for val in input_fractions):
+            raise ValueError("accessible fraction changed inside a constant-domain batch")
+        return first
+    try:
+        raw_frac = solution[ACCESSIBLE_DOMAIN_INPUT]
+        entries = getattr(raw_frac, "entries", getattr(raw_frac, "data", raw_frac))
+        values = np.asarray(entries, dtype=np.float64).reshape(-1)
+    except (KeyError, TypeError, AttributeError, ValueError):
+        return 1.0
+    if not values.size:
+        return 1.0
+    if not np.isfinite(values).all() or not 0.0 < float(values[0]) <= 1.0:
+        raise ValueError("solution has no valid accessible-domain fraction")
+    if not np.allclose(values, values[0], rtol=0.0, abs_tol=1e-12):
+        raise ValueError("accessible fraction changed inside a constant-domain batch")
+    return float(values[0])
+
+
+def _read_solution_spatial_variable(
+    solution: Any, variable_name: str
+) -> tuple[Any, np.ndarray]:
+    var_obj = None
+    raw = None
+    try:
+        var_obj = solution[variable_name]
+        raw = getattr(var_obj, "entries", None)
+        if raw is None:
+            raw = getattr(var_obj, "data", var_obj)
+    except (KeyError, TypeError, AttributeError):
+        data_map = getattr(solution, "data", None)
+        if isinstance(data_map, dict) and variable_name in data_map:
+            var_obj = (getattr(solution, "_variables", None) or {}).get(variable_name)
+            raw = data_map[variable_name]
+    if raw is None:
+        raise ValueError(f"7D DFN lacks spatial observable {variable_name!r}")
+    arr = np.asarray(raw, dtype=np.float64)
+    if arr.ndim == 1:
+        arr = arr.reshape(-1, 1)
+    elif arr.ndim != 2:
+        raise ValueError(
+            f"spatial observable {variable_name!r} expected 1D/2D array, got shape {arr.shape}"
+        )
+    if arr.size < 1 or not np.isfinite(arr).all():
+        raise ValueError(f"spatial observable {variable_name!r} is incomplete or nonfinite")
+    return var_obj, arr
+
+
+def extract_solution_electrode_solid_lithium_mol(
+    solution: Any,
+    domain: str,
+    *,
+    accessible_fraction: float | None = None,
+) -> np.ndarray:
+    """Extract V_d * <eps_s * c_s_rav> time series from a PyBaMM solution or state snapshot."""
+    if domain not in _ELECTRODE_SOLID_SPECS:
+        raise ValueError(f"unknown electrode domain {domain!r}")
+    eps_name, c_rav_name, _, submesh_name = _ELECTRODE_SOLID_SPECS[domain]
+    eps_var, eps_arr = _read_solution_spatial_variable(solution, eps_name)
+    c_rav_var, c_arr = _read_solution_spatial_variable(solution, c_rav_name)
+    fraction = _solution_accessible_fraction(solution, accessible_fraction)
+    all_models = getattr(solution, "all_models", None) or ()
+    model = all_models[-1] if all_models else None
+    weights = _normalized_axial_weights(
+        eps_arr.shape[0],
+        c_rav_var,
+        eps_var,
+        submesh_name=submesh_name,
+        model=model,
+    )
+    return integrate_electrode_solid_lithium_mol(
+        eps_arr,
+        c_arr,
+        domain=domain,
+        accessible_fraction=fraction,
+        weights=weights,
+    )
 
 
 def _ends(solution, variable_name: str) -> tuple[float, float]:
@@ -89,6 +294,16 @@ def extract_joule_mj1_dryout_observables(solution) -> dict:
     if has_separate_physical_porosity:
         requested.update(_PHYSICAL_POROSITY)
     values = {name: _ends(batch, key) for name, key in requested.items()}
+    particle_series = (
+        extract_solution_electrode_solid_lithium_mol(batch, "negative")
+        + extract_solution_electrode_solid_lithium_mol(batch, "positive")
+    )
+    if particle_series.size < 2 or not np.isfinite(particle_series).all():
+        raise ValueError("dry-out observable 'particle_lithium_mol' is incomplete or nonfinite")
+    values["particle_lithium_mol"] = (
+        float(particle_series[0]),
+        float(particle_series[-1]),
+    )
     liquid_porosity = {
         name: _ends(batch, _VARIABLES[name])
         for name in _PHYSICAL_POROSITY

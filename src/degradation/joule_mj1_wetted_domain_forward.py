@@ -10,7 +10,14 @@ import numpy as np
 
 from configs.cell_specs.lg_mj1_spec import AREA, L_N, L_P, L_S
 from degradation.joule_mj1_7d_forward import JouleMj1SevenDForward
-from degradation.joule_mj1_dryout_observables import extract_joule_mj1_dryout_observables
+from degradation.joule_mj1_dryout_observables import (
+    _ELECTRODE_SOLID_SPECS,
+    _normalized_axial_weights,
+    extract_joule_mj1_dryout_observables,
+    extract_solution_electrode_solid_lithium_mol,
+    integrate_electrode_solid_lithium_mol,
+)
+from degradation.joule_mj1_spatial_average import corrected_spatial_averages
 from degradation.joule_mj1_wetted_domain import (
     ACCESSIBLE_DOMAIN_INPUT,
     SolidLithiumInventory,
@@ -285,11 +292,18 @@ def extract_wetted_domain_observables(solution, *, dry_pore_volume_m3: float) ->
     )
 
 
-def _solid_amounts(reader, *, fraction: float, lithium_per_sei_mole: float) -> SolidLithiumInventory:
+def _solid_amounts(
+    negative_particles_mol: float,
+    positive_particles_mol: float,
+    reader,
+    *,
+    fraction: float,
+    lithium_per_sei_mole: float,
+) -> SolidLithiumInventory:
     volume = AREA * L_N * fraction
     return SolidLithiumInventory(
-        reader("Total lithium in negative electrode [mol]"),
-        reader("Total lithium in positive electrode [mol]"),
+        negative_particles_mol,
+        positive_particles_mol,
         volume * lithium_per_sei_mole * reader("X-averaged negative SEI concentration [mol.m-3]"),
         volume * lithium_per_sei_mole * reader("X-averaged negative SEI on cracks concentration [mol.m-3]"),
         volume * reader("X-averaged negative lithium plating concentration [mol.m-3]"),
@@ -301,6 +315,7 @@ def extract_wetted_solid_lithium(solution, *, lithium_per_sei_mole: float) -> So
     z_sei = float(lithium_per_sei_mole)
     if not math.isfinite(z_sei) or z_sei <= 0:
         raise ValueError("explicit positive Li/SEI stoichiometry is required")
+    fraction = _fraction_from_solution(solution)
 
     def last(name):
         values = np.asarray(solution[name].entries, dtype=float).reshape(-1)
@@ -308,7 +323,23 @@ def extract_wetted_solid_lithium(solution, *, lithium_per_sei_mole: float) -> So
             raise ValueError(f"nonfinite solid inventory variable {name}")
         return float(values[-1])
 
-    return _solid_amounts(last, fraction=_fraction_from_solution(solution), lithium_per_sei_mole=z_sei)
+    neg_particles_mol = float(
+        extract_solution_electrode_solid_lithium_mol(
+            solution, "negative", accessible_fraction=fraction
+        )[-1]
+    )
+    pos_particles_mol = float(
+        extract_solution_electrode_solid_lithium_mol(
+            solution, "positive", accessible_fraction=fraction
+        )[-1]
+    )
+    return _solid_amounts(
+        neg_particles_mol,
+        pos_particles_mol,
+        last,
+        fraction=fraction,
+        lithium_per_sei_mole=z_sei,
+    )
 
 
 def _run_coupled_boundary_cycle(
@@ -427,8 +458,11 @@ def evaluate_wetted_initial_state(model, parameter_values, solver, var_pts, *, f
     if not math.isclose(area, AREA, rel_tol=0, abs_tol=1e-15):
         raise ValueError("fixed MJ1 physical area differs")
     inputs = {ACCESSIBLE_DOMAIN_INPUT: float(fraction)}
-    simulation = pybamm.Simulation(model, parameter_values=parameter_values, solver=solver, var_pts=var_pts)
-    simulation.build(inputs=inputs)
+    with corrected_spatial_averages():
+        simulation = pybamm.Simulation(
+            model, parameter_values=parameter_values, solver=solver, var_pts=var_pts
+        )
+        simulation.build(inputs=inputs)
     built = simulation.built_model
     state = np.asarray(built.concatenated_initial_conditions.evaluate(inputs=inputs)).reshape(-1, 1)
 
@@ -438,7 +472,51 @@ def evaluate_wetted_initial_state(model, parameter_values, solver, var_pts, *, f
             raise ValueError(f"mapped initial variable {name} is nonfinite")
         return float(value)
 
-    solid = _solid_amounts(read, fraction=fraction, lithium_per_sei_mole=float(parameter_values["Ratio of lithium moles to SEI moles"]))
+    def read_spatial_solid_mol(domain: str) -> float:
+        eps_name, c_rav_name, _, submesh_name = _ELECTRODE_SOLID_SPECS[domain]
+        eps_var = built.get_processed_variable_or_event(eps_name)
+        c_rav_var = built.get_processed_variable_or_event(c_rav_name)
+        eps_vals = np.asarray(
+            eps_var.evaluate(t=0, y=state, inputs=inputs), dtype=np.float64
+        )
+        c_vals = np.asarray(
+            c_rav_var.evaluate(t=0, y=state, inputs=inputs), dtype=np.float64
+        )
+        if eps_vals.ndim == 1:
+            eps_vals = eps_vals.reshape(-1, 1)
+        if c_vals.ndim == 1:
+            c_vals = c_vals.reshape(-1, 1)
+        sim_mesh = getattr(simulation, "mesh", None)
+        mesh_domain = (
+            sim_mesh[submesh_name]
+            if sim_mesh is not None and submesh_name in sim_mesh
+            else None
+        )
+        weights = _normalized_axial_weights(
+            eps_vals.shape[0],
+            c_rav_var,
+            eps_var,
+            mesh_domain,
+            submesh_name=submesh_name,
+            model=built,
+        )
+        return float(
+            integrate_electrode_solid_lithium_mol(
+                eps_vals,
+                c_vals,
+                domain=domain,
+                accessible_fraction=fraction,
+                weights=weights,
+            )[-1]
+        )
+
+    solid = _solid_amounts(
+        read_spatial_solid_mol("negative"),
+        read_spatial_solid_mol("positive"),
+        read,
+        fraction=fraction,
+        lithium_per_sei_mole=float(parameter_values["Ratio of lithium moles to SEI moles"]),
+    )
     pore = fraction * AREA * (
         L_N * read("X-averaged negative electrode porosity")
         + L_S * read("X-averaged separator porosity")
@@ -513,34 +591,35 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
                 "step_stderr_context": step_stderr_context,
                 "step_stderr_callback": step_stderr_callback,
             }
-        super().__init__(
-            full_parameter_values=full_parameter_values,
-            log10_7d_parameters=log10_7d_parameters,
-            solver=solver, max_step_duration=max_step_duration, var_pts=var_pts,
-            progress_callback=progress_callback,
-            capture_idaklu_failure_context=capture_idaklu_failure_context,
-            **stderr_kwargs,
-        )
-        if material_volume_porosity_candidate:
-            self.model = build_joule_mj1_wetted_domain_dfn(
-                positive_current_candidate=positive_current_candidate,
-                material_volume_porosity_candidate=True,
+        with corrected_spatial_averages():
+            super().__init__(
+                full_parameter_values=full_parameter_values,
+                log10_7d_parameters=log10_7d_parameters,
+                solver=solver, max_step_duration=max_step_duration, var_pts=var_pts,
+                progress_callback=progress_callback,
+                capture_idaklu_failure_context=capture_idaklu_failure_context,
+                **stderr_kwargs,
             )
-        elif positive_current_candidate:
-            self.model = build_joule_mj1_wetted_domain_dfn(
-                positive_current_candidate=True
-            )
-        else:
-            self.model = build_joule_mj1_wetted_domain_dfn()
-        if volume_diagnostic:
-            from degradation.joule_mj1_volume_observation import (
-                add_volume_diagnostic_variables,
-            )
+            if material_volume_porosity_candidate:
+                self.model = build_joule_mj1_wetted_domain_dfn(
+                    positive_current_candidate=positive_current_candidate,
+                    material_volume_porosity_candidate=True,
+                )
+            elif positive_current_candidate:
+                self.model = build_joule_mj1_wetted_domain_dfn(
+                    positive_current_candidate=True
+                )
+            else:
+                self.model = build_joule_mj1_wetted_domain_dfn()
+            if volume_diagnostic:
+                from degradation.joule_mj1_volume_observation import (
+                    add_volume_diagnostic_variables,
+                )
 
-            self.model = add_volume_diagnostic_variables(
-                self.model, handoff.target_fraction,
-            )
-        self._wire_explicit_dead_lithium_state()
+                self.model = add_volume_diagnostic_variables(
+                    self.model, handoff.target_fraction,
+                )
+            self._wire_explicit_dead_lithium_state()
         self.handoff = handoff
         self.amount_tolerance_mol = float(amount_tolerance_mol)
         self.volume_tolerance_m3 = float(volume_tolerance_m3)
@@ -779,7 +858,8 @@ class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
         self._steps.clear()
         execution = dict(kwargs)
         execution["starting_solution"] = None
-        result = super()._run(**execution)
+        with corrected_spatial_averages():
+            result = super()._run(**execution)
         result.update({
             "model_form": "fully_wetted_accessible_domain_with_external_dry_pools",
             "accessible_domain_fraction": h.target_fraction,

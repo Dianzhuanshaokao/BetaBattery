@@ -415,10 +415,11 @@ def build_consistent_endpoint_solution(
 
     simulation_factory = pybamm.Simulation if simulation_factory is None else simulation_factory
     solution_factory = pybamm.Solution if solution_factory is None else solution_factory
-    simulation = simulation_factory(
-        target_model, parameter_values=parameter_values, solver=solver, var_pts=var_pts
-    )
-    built_model = simulation.build()
+    with corrected_spatial_averages():
+        simulation = simulation_factory(
+            target_model, parameter_values=parameter_values, solver=solver, var_pts=var_pts
+        )
+        built_model = simulation.build()
     if built_model is None:
         built_model = getattr(simulation, "built_model", None)
     if built_model is None:

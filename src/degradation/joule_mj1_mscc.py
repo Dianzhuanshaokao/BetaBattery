@@ -741,37 +741,37 @@ class JouleMj1MSCCEngine:
         }
 
         try:
-            runner = _MSCCWettedDomainForward(
-                full_parameter_values=self.parameter_values,
-                log10_7d_parameters=self.log10_7d_parameters,
-                solver=self.solver_factory(),
-                handoff=self._handoff(),
-                amount_tolerance_mol=self.amount_tolerance_mol,
-                volume_tolerance_m3=self.volume_tolerance_m3,
-                max_step_duration=self.max_step_duration,
-                var_pts=self.var_pts,
-                progress_callback=self.progress_callback,
-                positive_current_candidate=True,
-                negative_jtot_atol_a_m2=NEGATIVE_JTOT_ATOL_A_M2,
-                negative_jtot_atol_allow_cv=True,
-                material_volume_porosity_candidate=True,
-            )
-            if self._state is None:
-                runner._parameter_anchor_active = True
-
-            def forward_call():
-                return runner._run(
-                    key=phase,
-                    phase="mscc_protocol",
-                    cycle_number=cycle_number,
-                    protocol_code="MSCC",
-                    specs=spec_list,
-                    starting_solution=self._state,
-                    starting_state_provenance=source_provenance,
-                    completion_provenance=completion_provenance,
-                )
-
             with corrected_spatial_averages():
+                runner = _MSCCWettedDomainForward(
+                    full_parameter_values=self.parameter_values,
+                    log10_7d_parameters=self.log10_7d_parameters,
+                    solver=self.solver_factory(),
+                    handoff=self._handoff(),
+                    amount_tolerance_mol=self.amount_tolerance_mol,
+                    volume_tolerance_m3=self.volume_tolerance_m3,
+                    max_step_duration=self.max_step_duration,
+                    var_pts=self.var_pts,
+                    progress_callback=self.progress_callback,
+                    positive_current_candidate=True,
+                    negative_jtot_atol_a_m2=NEGATIVE_JTOT_ATOL_A_M2,
+                    negative_jtot_atol_allow_cv=True,
+                    material_volume_porosity_candidate=True,
+                )
+                if self._state is None:
+                    runner._parameter_anchor_active = True
+
+                def forward_call():
+                    return runner._run(
+                        key=phase,
+                        phase="mscc_protocol",
+                        cycle_number=cycle_number,
+                        protocol_code="MSCC",
+                        specs=spec_list,
+                        starting_solution=self._state,
+                        starting_state_provenance=source_provenance,
+                        completion_provenance=completion_provenance,
+                    )
+
                 coupled = _run_coupled_boundary_cycle(
                     runner,
                     cycle_number=cycle_number,

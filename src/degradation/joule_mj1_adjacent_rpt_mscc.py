@@ -34,6 +34,7 @@ from degradation.joule_mj1_endpoint_continuation import (
     write_json_atomic,
 )
 from degradation.joule_mj1_mscc import validate_mscc_action
+from degradation.joule_mj1_spatial_average import corrected_spatial_averages
 
 
 VALID_RPT_CYCLES = (100, 200, 300, 400, 500)
@@ -639,20 +640,21 @@ def _build_default_target_assembler(
         )
 
         def forward_factory(parameter_values, seven_d_values):
-            return JouleMj1WettedDomainForward(
-                full_parameter_values=parameter_values,
-                log10_7d_parameters=seven_d_values,
-                solver=solver_factory(),
-                handoff=checkpoint.pending_handoff,
-                amount_tolerance_mol=float(domain_cfg["amount_tolerance_mol"]),
-                volume_tolerance_m3=float(domain_cfg["volume_tolerance_m3"]),
-                max_step_duration=solver_cfg["max_step_duration"],
-                var_pts=solver_cfg["var_pts"],
-                positive_current_candidate=True,
-                material_volume_porosity_candidate=True,
-                negative_jtot_atol_a_m2=1e-10,
-                negative_jtot_atol_allow_cv=True,
-            )
+            with corrected_spatial_averages():
+                return JouleMj1WettedDomainForward(
+                    full_parameter_values=parameter_values,
+                    log10_7d_parameters=seven_d_values,
+                    solver=solver_factory(),
+                    handoff=checkpoint.pending_handoff,
+                    amount_tolerance_mol=float(domain_cfg["amount_tolerance_mol"]),
+                    volume_tolerance_m3=float(domain_cfg["volume_tolerance_m3"]),
+                    max_step_duration=solver_cfg["max_step_duration"],
+                    var_pts=solver_cfg["var_pts"],
+                    positive_current_candidate=True,
+                    material_volume_porosity_candidate=True,
+                    negative_jtot_atol_a_m2=1e-10,
+                    negative_jtot_atol_allow_cv=True,
+                )
 
         rpt_run_kwargs = {
             "boundary": checkpoint.boundary,

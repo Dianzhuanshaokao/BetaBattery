@@ -43,6 +43,7 @@ from calibration.joule_mj1_endpoint_sbi_dataset import (
     EndpointRPTRunnerRequest,
 )
 from degradation.joule_mj1_7d_forward import _duration_guard
+from degradation.joule_mj1_spatial_average import corrected_spatial_averages
 from degradation.joule_mj1_protocol import nominal_rpt_batch_plan
 from degradation.joule_mj1_spatial_average import corrected_spatial_averages
 from degradation.joule_mj1_endpoint_initial_state import (
@@ -609,14 +610,15 @@ def run_endpoint_rpt200_0p1c_batch(
     request.forward.handoff = corrected_handoff
 
     try:
-        coupled = request.forward.run_coupled_rpt_batch(
-            batch=batch,
-            starting_solution=request.corrected_state.solution,
-            starting_state_provenance=request.corrected_state.provenance,
-            boundary=corrected_boundary,
-            mechanical_lam_increment_mol=lam,
-            ec_partial_molar_volume_m3_mol=ec_volume,
-        )
+        with corrected_spatial_averages():
+            coupled = request.forward.run_coupled_rpt_batch(
+                batch=batch,
+                starting_solution=request.corrected_state.solution,
+                starting_state_provenance=request.corrected_state.provenance,
+                boundary=corrected_boundary,
+                mechanical_lam_increment_mol=lam,
+                ec_partial_molar_volume_m3_mol=ec_volume,
+            )
     except Exception as exc:
         raise EndpointForwardFailure(
             "endpoint RPT200 0.1C full-discharge batch raised "
