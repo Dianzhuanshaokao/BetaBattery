@@ -878,6 +878,10 @@ def test_shared_whitened_regularized_ablation_and_target_adapt_variants_roundtri
     assert train_rep["updates"]["lr_schedule"] == "cosine"
     assert train_rep["updates"]["condition_noise_std"] == pytest.approx(0.25)
     assert train_rep["updates"]["condition_dropout_prob"] == pytest.approx(0.2)
+    shared_readme = (model_dir / "README.md").read_text(encoding="utf-8")
+    assert "observation_dim=203" in shared_readme
+    assert "projected_native_endpoint_v1" in shared_readme
+    assert "188D native endpoint condition" not in shared_readme
 
     # Test selective embedding-only FT with internal early-stopping split
     ft_rep = shared.finetune_endpoint_posterior_on_target_cell(
@@ -904,6 +908,9 @@ def test_shared_whitened_regularized_ablation_and_target_adapt_variants_roundtri
     )
     assert ft_rep["adapt_mode"] == "finetune"
     assert ft_rep["adapt_layers"] == "embedding_only"
+    ft_readme = (tmp_path / "ft_emb_m" / "README.md").read_text(encoding="utf-8")
+    assert "adapt_layers=embedding_only" in ft_readme
+    assert "cell_22" in ft_readme
     assert ft_rep["adapt_fit_count"] == 8
     assert ft_rep["adapt_internal_val_count"] == 2
     assert set(ft_rep["adapt_fit_candidate_ids"]).isdisjoint(set(ft_rep["adapt_internal_val_candidate_ids"]))

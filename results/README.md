@@ -6,7 +6,7 @@
 
 按用户确认的探索与早期 `results` 清理范围共释放约 `51.88 GiB`（`30,979` 文件）：
 - **`results/7D/degradation_priors/`**：仅删除 `16,769` 个未跟踪早期 `cell-1` 探测与诊断缓存文件（约 `50.60 GiB`），完整保留全部 `482` 个 Git 跟踪文件（含 `li2025_7d_source_audit.json`、`joule_mj1_7d_transfer_audit.json`、`tests/test_joule_mj1_porosity.py` 所引 `39872/summary.json` 及审计索引）。
-- **`results/MSCC/` 与 `model/11D/`**：清理修复前单芯早期产物（`47011`、`47031`、`endpoint_sbi_prior_200_47033`、`endpoint_sbi_train_fixed_47039`、`endpoint_sbi_prior_1000_47040`、`endpoint_sbi_train_budget5000_47041`、`endpoint_sbi_train_formal1000_47042`、`endpoint_sbi_evaluation`、`endpoint_sbi_prior_200_47071`、`endpoint_sbi_generalization_200`、`endpoint_rpt200_endpoint_draw0_47048`、`endpoint_condition_schema.json`、`endpoint_inventory.json`、`endpoint_shared_prior_1000`、`endpoint_handoff_diagnostic*`）与旧单芯模型 `47042`/`47045`（跟踪元数据与旧权重追溯见 Git 历史）；裁剪 `endpoint_sbi_deepened/` 下 `206+206` 个淘汰中间网格/微调目录（保留 zero-shot 优胜 `stage1b_svd2_w_n015_d01`、3 种子 × 3 测试芯微调优胜 `stage3_emb_full_n150_seed*_cell_*` 与 21 组 `p2d_replay/`）；**保留**活跃依赖 `endpoint_rpt200_interval_mean/`、科研保留区 `kaiti_sensitivity/` 与 `scratch/kaiti_figs/`，及全部正式基线与深化结果（`47012/47013/47423`、`endpoint_shared_native`、`endpoint_shared_prior_1000_spatial_product`、`47593`、`47605`、`47606`、`47609/47610`、`47650/47651`）。
+- **`results/MSCC/` 与 `model/11D/`**：清理修复前单芯早期产物（`47011`、`47031`、`endpoint_sbi_prior_200_47033`、`endpoint_sbi_train_fixed_47039`、`endpoint_sbi_prior_1000_47040`、`endpoint_sbi_train_budget5000_47041`、`endpoint_sbi_train_formal1000_47042`、`endpoint_sbi_evaluation`、`endpoint_sbi_prior_200_47071`、`endpoint_sbi_generalization_200`、`endpoint_rpt200_endpoint_draw0_47048`、`endpoint_condition_schema.json`、`endpoint_inventory.json`、`endpoint_shared_prior_1000`、`endpoint_handoff_diagnostic*`）与旧模型 `47042`/`47045` 及被深化系列取代的 6 组 `47593`/`47605` 权重（`endpoint_sbi_shared_cross_cell_12cell` / `endpoint_sbi_shared_ablation_*`，追溯见 Git 历史）；裁剪 `endpoint_sbi_deepened/` 下 `206+206` 个淘汰中间网格/微调目录（保留 zero-shot 优胜 `stage1b_svd2_w_n015_d01`、3 种子 × 3 测试芯微调优胜 `stage3_emb_full_n150_seed*_cell_*` 与 21 组 `p2d_replay/`）；**保留**活跃依赖 `endpoint_rpt200_interval_mean/`、科研保留区 `kaiti_sensitivity/` 与 `scratch/kaiti_figs/`，及全部正式基线与深化结果（`47012/47013/47423`、`endpoint_shared_native`、`endpoint_shared_prior_1000_spatial_product`、`47593`、`47605`、`47606`、`47609/47610`、`47650/47651`）。
 - **过期日志、临时目录与 `template/`**：删除 `<47400` 非引用 `slurm_logs/`（`12,458` 文件、`475.39 MiB`，保留 `44044_{48,102,132}` / `37206` / `38229` 文档引用与全部 `>=47400` 日志共 `349` 项）、`sbi-logs/`、`scratch/mj1_author_source.gsMH8l/`、`.claude/` 及已验证无活跃消费者的 `{scripts,slurm,tests,configs,src}/template/`。
 
 ## 2026-11-09 清理
@@ -45,10 +45,14 @@
 
 ## 模型
 
+完整发布清单、微调参数与使用示例见 [`model/README.md`](../model/README.md)：
+
 | 模型 | 路径 | 状态 |
 | --- | --- | --- |
-| 11D SNPE/NSF | `model/11D/SBI_0.1C/estimator.pt` | 可用；`Sbi0p1cPosterior.load` 默认加载 |
-| 7D 共享区间模型（corrected） | `model/7D/joule_mj1_7d_interval_model_corrected/estimator_state.pt` | 2540 行、best epoch 8；无 7D 参数真值 |
+| 11D SNPE/NSF（`SBI_0.1C`） | `model/11D/SBI_0.1C/estimator.pt` | 可用；`Sbi0p1cPosterior.load` 默认加载 |
+| 11D 端点 Zero-Shot（`stage1b_svd2_w_n015_d01`） | `model/11D/endpoint_sbi_deepened/stage1b_svd2_w_n015_d01/` | 202D（200D Q–V + 白化 SVD-2）；盲测 NLL `1.5232`、P2D `35.54 mV`；推荐基模型 |
+| 11D 端点目标微调（`stage3_emb_full_n150`） | `model/11D/endpoint_sbi_deepened/stage3_emb_full_n150_seed{0,1,2}_cell_{22,43,66}/` | 仅微调 `_embedding_net`（`34,240` 参数）；盲测 `1.3306±0.0479`、P2D `33.15 mV`（`std 4.94 mV`） |
+| 7D 共享区间模型（corrected） | `model/7D/joule_mj1_7d_interval_model_corrected/estimator_state.pt` | 2540 行、best epoch 8；仅 M/D/H，严禁直接用于 MSCC |
 
 ## 已知边界
 

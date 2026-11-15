@@ -94,4 +94,4 @@ MSCC 固定验证入口为 [scripts/joule_mj1_mscc.py](scripts/joule_mj1_mscc.py
 | 退化模块要求 | 参数和P2D模块边界 | [src/degradation/AGENTS.md](src/degradation/AGENTS.md) |
 | 强化学习要求 | 环境及后续学习边界 | [src/rl/AGENTS.md](src/rl/AGENTS.md) |
 | 结果索引 | 11D/7D输入和运行证据 | [results/README.md](results/README.md) |
-| 模型索引 | 权重组织与加载材料 | [model/README.md](model/README.md) |
+| 模型说明 | 模型发布清单、微调指南与加载推理说明 | [model/README.md](model/README.md) |

@@ -1,44 +1,204 @@
-# model/ 模型文件
+# model/ 模型发布、微调与使用说明
 
-训练后的模型权重集中放在这里，便于推理和后续开发；训练日志、逐轮损失、配置快照仍在 `results/` 对应训练目录。
+本目录统一保存项目已发布的模型权重与推理规格，不与 `results/` 重复存放权重；训练日志、逐轮损失与独立评价报告位于对应的 `results/` 目录。任何现有模型目录均冻结只读，重新训练或微调须写入新的独立目录。
 
-## 11D（SBI_0.1C）
+---
 
-| 文件 | 说明 | 加载 |
-| --- | --- | --- |
-| `11D/SBI_0.1C/estimator.pt` | 200D→11D SNPE/NSF 权重 | `Sbi0p1cPosterior.load(results/11D/training, config)` 默认读取 |
-| `results/11D/training/estimator_spec.json` | 网络结构 | 与权重配套 |
+## 1. 当前发布清单（2026-11-16 更新）
 
-`estimator.pt` 的权重取自训练第 200 轮的 `network_state_dict`，与最终发布权重一致；原 `results/11D/training/estimator.pt` 在 2026-11-07 目录迁移时移入本目录。
+### 1.1 11D 与端点条件模型（`model/11D/`）
 
-## 11D（固定endpoint与共享388D条件后验）
+| 模型工件 | 条件与结构 | 已验证表现（`parameter_truth_available=false`） | 角色 / 加载入口 |
+| --- | --- | --- | --- |
+| [`11D/SBI_0.1C/estimator.pt`](11D/SBI_0.1C/estimator.pt) | `200D` 展平 `Q–V` → `11D` SNPE/NSF；恒定 `5 nm` SEI 快照、无 7D 演化；结构在 [`estimator_spec.json`](../results/11D/training/estimator_spec.json) | 57/12/12 整芯切分；401 条 11D 描述性闭环与 M/D/H 起点基准 | **标准 `0.1C` 快照基线**；`Sbi0p1cPosterior.load(...)` 默认加载 |
+| [`11D/endpoint_sbi_deepened/stage1b_svd2_w_n015_d01/`](11D/endpoint_sbi_deepened/stage1b_svd2_w_n015_d01/README.md) | `202D`（`200D Q–V` + `projected_native_endpoint_v1` `2D` 白化 SVD-2，`std<=1e-10` 屏蔽）；训练加噪 `0.15` + dropout `0.1` + cosine LR + `wd=1e-4` | **Zero-shot**：`train=0.9888`、`val=1.4365`、盲测 `test=1.5232`（打乱 `48.0378`、先验 `6.0572`）；raw 物理域 `val 0.832–0.885` / `test 0.848–0.868`；真实 `0.1C RPT200` P2D 回放测试集均方差 `35.54 mV`（中位 `30.23 mV`，容量误差 `0.0655 Ah`） | **当前推荐 RPT200 Zero-Shot 主发布模型**；`EndpointSbiPosterior.load(...)` |
+| [`11D/endpoint_sbi_deepened/stage3_emb_full_n150_seed0_cell_22/`](11D/endpoint_sbi_deepened/stage3_emb_full_n150_seed0_cell_22/README.md)（共 9 份：`seed{0,1,2}` × `cell_{22,43,66}`） | 基于 `stage1b_svd2_w_n015_d01` 冻结条件投影与流主干，仅微调 `_embedding_net`（`34,240 / 598,144` 参数）；每芯互斥 `N=150` 前向样本 × `80` 步 cosine 微调 | 3 种子 × 3 测试芯盲测 held-out NLL **`1.3306±0.0479`**（单芯均 `1.3345 / 1.2706 / 1.3866`）；`seed=0` P2D 回放均值 **`33.15 mV`**（中位 `30.46 mV`，**`std=4.94 mV`**，`26.11–40.83 mV`，`prop_phys=1.000`，容量误差 `0.0727 Ah`） | **当前目标电芯小样本微调优胜示例**；同流程可迁移至新目标电芯 |
 
-| 工件 | 配套材料与加载 |
-| --- | --- |
-| [47593，共享12-cell 388D模型](11D/endpoint_sbi_shared_cross_cell_12cell/README.md) | 200D Q–V + 训练cell等权标准化188D完整原生条件（2000次Adam更新、seed 0、CPU）；spec同目录，训练/分组评估报告与输入索引在[对应结果目录](../results/MSCC/endpoint_sbi_shared_cross_cell_12cell/README.md) |
-| [47605，188D噪声阈值消融](11D/endpoint_sbi_shared_ablation_noise_floor_188d/README.md) | 同12×1000池（2000次更新，CUDA），新增 `std <= 1e-10` 近常量屏蔽（`near_const=6`）；val/test NLL 由 `66.89/49.78` 降至 `23.60/27.28`，结果见[消融结果](../results/MSCC/endpoint_sbi_shared_ablation_noise_floor_188d/README.md) |
-| [47605，SVD秩-5条件投影消融](11D/endpoint_sbi_shared_ablation_svd_rank5/README.md) | 同12×1000池（2000次更新，CUDA），近常量屏蔽后经训练集 SVD rank-5 投影（`condition_dim=5`）；val/test NLL 降至 `12.1337/13.4604`，结果见[消融结果](../results/MSCC/endpoint_sbi_shared_ablation_svd_rank5/README.md) |
-| 47605，测试电芯150样本微调（`cell_22/43/66`） | 基于 `svd_rank5` 在各测试电芯互斥 150 条合成样本微调 80 步（[cell_22](11D/endpoint_sbi_shared_ablation_svd_rank5_ft_cell_22/README.md)、[cell_43](11D/endpoint_sbi_shared_ablation_svd_rank5_ft_cell_43/README.md)、[cell_66](11D/endpoint_sbi_shared_ablation_svd_rank5_ft_cell_66/README.md)）；held-out NLL 分别降至 `2.2361 / 2.5221 / 2.4877`，非参数真值结论 |
-| `47683–47695`，端点深化系列（`11D/endpoint_sbi_deepened/`） | 含 zero-shot 优胜冻结模型 [stage1b_svd2_w_n015_d01](../results/MSCC/endpoint_sbi_deepened/stage1b_svd2_w_n015_d01/evaluation_report.json)（白化 SVD 秩-2 + 条件噪声 `0.15` + dropout `0.1`，`val=1.4365 / test=1.5232`、测试芯 `0.1C` 回放均值 `35.54 mV`）及 3 种子 × 3 测试芯微调优胜 `stage3_emb_full_n150_seed{0,1,2}_cell_{22,43,66}`（`N=150` `embedding_only` 测试集 `1.3306±0.0479`、P2D 回放均值 `33.15 mV`、`std 4.94 mV`）；完整实验与 P2D 回放证据见 [MSCC结果索引](../results/MSCC/README.md) |
+> 说明：端点深化系列仅依据验证电芯 `[12, 38, 73]` 选定配方并冻结，盲测电芯 `[22, 43, 66]` 不参与任何训练或选模。完整 NLL 报告与 21 组 P2D 回放详情见 [stage1b 评价](../results/MSCC/endpoint_sbi_deepened/stage1b_svd2_w_n015_d01/evaluation_report.json)、[cell_22 微调报告](../results/MSCC/endpoint_sbi_deepened/stage3_emb_full_n150_seed0_cell_22/finetune_report.json) 与 [MSCC 结果索引](../results/MSCC/README.md)。
 
-`47593`（`endpoint_sbi_shared_cross_cell_12cell`）基于固相空间积修复后的12×1000池（`11,630 / 12,000`成功：`train 5,823 / validation 2,892 / test 2,915`）训练，按`EndpointSbiPosterior.load(model_dir, prior_config)`加载并在推理前经`spec["condition_scaler"]`标准化188D条件；其在训练cell上pairwise NLL为`1.4944`，而跨cell未见电芯`validation 66.8873`、`test 49.7800`仍差于先验基线`6.0572`，仅作为修复后跨cell共享基线，不构成科学验收或参数真值结论。
+### 1.2 7D 区间模型（`model/7D/`）
 
-2026-11-16 清理删除了修复前旧 200D 单芯诊断权重 `endpoint_sbi_epochs_five_thousand_47042` / `endpoint_sbi_epochs_two_thousand_47045`（曾纳入 Git，恢复见提交历史）以及 `endpoint_sbi_deepened/` 中 `206` 个淘汰中间网格/微调目录（仅保留优胜 `stage1b_svd2_w_n015_d01` 与 `stage3_emb_full_n150_seed*_cell_*`）。标准 `SBI_0.1C` 恒定 SEI 快照模型是独立入口，未使用 endpoint handoff 映射。
+| 模型工件 | 条件与结构 | 已验证表现与适用范围 | 角色 / 加载入口 |
+| --- | --- | --- | --- |
+| [`7D/joule_mj1_7d_interval_model_corrected/`](7D/joule_mj1_7d_interval_model_corrected/artifact.json) | `433D` 动态区间特征（`x_scaler.npz` + `artifact.json`）→ `7D log10` SNPE-C/NSF；按整芯切分 `2,540` 行合成样本，在 `best_epoch=8`（共 `28` epoch）恢复最优验证权重 | `best_validation_nll=5.0792`、`test_nll=5.0738`；**仅覆盖名义 M/D/H 恒流老化区间**（用于 [`joule_mj1_adjacent_rpt_mscc.py`](../scripts/joule_mj1_adjacent_rpt_mscc.py) 读取源 M/D/H 区间后验） | `load_interval_posterior(...)`；**严禁直接作为 MSCC 协议后验** |
 
-## 7D（相邻 RPT 区间共享模型，experimental）
+> MSCC 7D 边界：Cluster `47606`/`47609`/`47610` 已证实 25 °C MSCC 外部观测下仅两维 SEI 可辨识、5 维弱退化仍先验主导（`SNR <= 0.036`）。依据 [MSCC 7D 契约](../src/calibration/joule_mj1_7d_mscc_interval_contract.md) §5.2，Track B 全局 `model/7D/joule_mj1_7d_mscc_interval_model/` 保持冻结未发布；MSCC 在线同化请使用 Track A SEI 2D 粒子滤波 [`scripts/joule_mj1_mscc_track_a.py`](../scripts/joule_mj1_mscc_track_a.py)。
 
-| 文件 | 说明 | 状态 |
-| --- | --- | --- |
-| `7D/joule_mj1_7d_interval_model_corrected/estimator_state.pt` | 修复 source 对齐后的共享 SNPE-C/NSF 区间模型 | 2540 行、best epoch 8；无 7D 参数真值，**不用于宣称参数正确** |
+### 1.3 已淘汰与删除的旧模型（清理归档）
 
-2026-11-09 清理删除了旧 GP/MCMC 线的 `7D/40543_40614_splitA_t54/{low,base,high}.pt`、`7D/invalid_epoch1_40511/{low,base,high}.pt` 与未修正的 `7D/joule_mj1_7d_interval_model/`。前两组权重曾纳入 Git，恢复：`git checkout <parent> -- <path>`；未修正的 `joule_mj1_7d_interval_model/` 未纳入 Git，不可恢复。
+- **2026-11-16 第二批清理（已删除旧跨芯/消融端点权重，共 `~16 MiB` / 6 目录）**：移除被 `stage1b_svd2_w_n015_d01` 与 `stage3_emb_full_n150` 全面替代的早期 `47593`/`47605` 目录：
+  - `model/11D/endpoint_sbi_shared_cross_cell_12cell`（`47593` 原生 188D 基线：`val=66.8873 / test=49.7800`）
+  - `model/11D/endpoint_sbi_shared_ablation_noise_floor_188d`（`47605` 188D 近常量屏蔽：`val=23.6016 / test=27.2817`）
+  - `model/11D/endpoint_sbi_shared_ablation_svd_rank5`（`47605` 未白化 SVD 秩-5：`val=12.1337 / test=13.4604`，P2D `68.38 mV`）
+  - `model/11D/endpoint_sbi_shared_ablation_svd_rank5_ft_cell_{22,43,66}`（`47605` 秩-5 微调；已被 `stage3_emb_full_n150` 替代）
+  - 对应 `results/MSCC/` 下的评价报告 JSON 与说明文档继续保留为历史消融证据；如需追溯旧 `.pt` 权重，可通过删除提交的父提交执行 `git checkout <parent> -- model/11D/<old_dir>` 恢复。
+- **2026-11-16 第一批清理**：删除修复前单芯 200D 模型 `endpoint_sbi_epochs_five_thousand_47042`、`endpoint_sbi_epochs_two_thousand_47045` 与 `endpoint_sbi_deepened/` 下 `206` 个中间消融/微调网格目录；`results/11D/training/` 的旧复制权重也已于 2026-11-07 迁至 `model/11D/SBI_0.1C/`。
+- **2026-11-09 清理**：删除旧 GP/MCMC 与未修正 7D 目录 `7D/40543_40614_splitA_t54/`、`7D/invalid_epoch1_40511/` 与未入库的 `7D/joule_mj1_7d_interval_model/`。
 
-### 加载
+---
 
-`calibration.joule_mj1_7d_interval_model.load_interval_posterior(...)` 读取 `estimator_state.pt` 与 `x_scaler.npz`；`construction_theta.npy`/`construction_x.npy` 只用于重建网络结构。当前条件特征轴由权威 `interval_index.json` 的 `feature_names` 决定，`artifact.json` 记录训练参数与数据行数。
+## 2. 发布规范与工件结构
 
-## 约定
+### 2.1 目录与防覆盖约束
 
-- 模型文件只在这里保留一份；`results/` 的训练目录不复制权重。
-- 新训练运行写 `model/<domain>/<run>/`，运行名与 `results/<domain>/training/<run>/` 一致。
-- 不覆盖已有模型；需要重训时使用新的运行名。
+1. **单一副本**：权重仅保存在 `model/<domain>/<model_name>/`，对应训练报告、逐组评价与输入索引位于 `results/<domain>/...`。
+2. **原子发布与禁覆盖**：发布 CLI 通过临时 staging 目录完成 `estimator.pt`、`estimator_spec.json` 与 `README.md` 写入后再原子重命名；目标模型目录或结果目录只要任一已存在即直接拒绝（`FileExistsError`），`47593` 冻结路径与基础预训练目录亦禁止覆写。
+3. **分组与变换冻结**：所有标准化均值/标准差（`condition_scaler`）与白化 SVD 投影矩阵（`condition_projector`）**仅在训练电芯等权条件行上拟合**，验证/测试/查询电芯严禁重拟合、裁剪或外推修正；若遇到训练集常量列在新电芯发生偏离，推理期会主动抛出 `EndpointConditionUnsupported`。
+
+### 2.2 端点模型工件结构（`estimator.pt` + `estimator_spec.json`）
+
+每个端点发布目录均包含三个标准文件：
+
+- `estimator.pt`：PyTorch `state_dict`（由 `torch.load(..., weights_only=True)` 加载，内含独立 `z_score_theta` 缓冲区）。
+- `estimator_spec.json`：完整架构与条件自描述清单，核心字段包括：
+  - 流与嵌入配置：`method="SNPE"`, `model="nsf"`, `hidden_features=128`, `num_transforms=5`, `num_bins=10`, `embedding={kind:"fc", input_dim:202, output_dim:64, num_layers:2, num_hiddens:128}`, `z_score_theta="independent"`, `z_score_x="none"`。
+  - 坐标与先验：`parameter_count=11`，`sampling_bounds`（注册 11D 顺序见 [`configs/sbi_0p1c_prior.json`](../configs/sbi_0p1c_prior.json)：`D_s_n`, `D_s_p`, `k_n`, `k_p`, `D_e`, `sigma_e`, `R_f`, `eps_s_n`, `eps_s_p`, `theta_n_init`, `theta_p_init`）。
+  - 冻结条件变换：`observation_dim=202`、`condition_dim=2`、`condition_schema="projected_native_endpoint_v1"`、`condition_scaler`（188D 原生物理条件布局签名、字段名/单位、`near_constant_std_threshold=1e-10` 屏蔽掩码与训练电芯均值/标准差）及 `condition_projector`（SVD 投影矩阵 `projection_matrix`、白化 `whiten=true` 与 `component_scales`）。
+  - 微调溯源（仅微调模型）：`finetune_provenance` 记录 `base_model_dir`、`adapt_mode`、`adapt_layers`、`target_cell_id`、`adapt_budget`、`updates`、`learning_rate`、`weight_anchor`、`weight_decay`、`lr_schedule`、`seed`、`condition_scaler_refitted=false`。
+- `README.md`：由发布脚本依据 `estimator_spec.json` 与报告自动生成的模型卡。
+
+---
+
+## 3. 训练与目标电芯微调指南
+
+统一 CLI 入口为 [`scripts/joule_mj1_endpoint_sbi_shared.py`](../scripts/joule_mj1_endpoint_sbi_shared.py)（Slurm 参考：[`slurm/joule_mj1_endpoint_sbi_deepening_stage1b.sbatch`](../slurm/joule_mj1_endpoint_sbi_deepening_stage1b.sbatch) 与 [`slurm/joule_mj1_endpoint_sbi_deepening_stage3.sbatch`](../slurm/joule_mj1_endpoint_sbi_deepening_stage3.sbatch)）。
+
+### 3.1 发布新的跨电芯 Zero-Shot 基模型
+
+以 [`configs/joule_mj1_endpoint_sbi_shared.json`](../configs/joule_mj1_endpoint_sbi_shared.json) 为群体合同，使用白化 SVD 秩-2 + 条件微扰（`stage1b_svd2_w_n015_d01` 配方）从头训练并原子发布：
+
+```bash
+PYTHONPATH=src:. python -u scripts/joule_mj1_endpoint_sbi_shared.py \
+  --config configs/joule_mj1_endpoint_sbi_shared.json \
+  --data-root data \
+  --condition-mode svd \
+  --condition-rank 2 \
+  --condition-whiten \
+  --near-constant-std-threshold 1e-10 \
+  --condition-noise-std 0.15 \
+  --condition-dropout-prob 0.1 \
+  --weight-decay 1e-4 \
+  --lr-schedule cosine \
+  --device cuda \
+  --model-dir model/11D/endpoint_sbi_deepened/<new_base_name> \
+  --output-dir results/MSCC/endpoint_sbi_deepened/<new_base_name> \
+  --train \
+  --pool 8=results/MSCC/endpoint_shared_prior_1000_spatial_product/cell_8 \
+  --native-checkpoint 8=results/MSCC/endpoint_shared_native/cell_8/interval/endpoint_full_charge/endpoint_checkpoint.json \
+  ... # 依次传入全部 12 颗 train/validation/test 电芯的 --pool 与 --native-checkpoint
+```
+
+> 若仅验证配置与 12 池完整性而不训练，省略 `--train` 即可输出预检状态；测试组电芯不参与 `condition_scaler`/`condition_projector` 拟合、梯度更新或模型选择。
+
+### 3.2 对新目标电芯进行小样本微调（推荐配方 `emb_full`）
+
+当已有目标电芯同相位 RPT 原生检查点与少量（推荐 `N=150`）互不重叠的合成前向数据时，**推荐冻结 `stage1b_svd2_w_n015_d01` 的条件投影、流主干与 `condition_scaler`，仅微调 `_embedding_net`（`34,240` 参数）**：
+
+```bash
+PYTHONPATH=src:. python -u scripts/joule_mj1_endpoint_sbi_shared.py \
+  --finetune-base-model model/11D/endpoint_sbi_deepened/stage1b_svd2_w_n015_d01 \
+  --target-cell-id <CELL_ID> \
+  --target-dataset <PATH_TO_TARGET_POOL> \
+  --target-checkpoint <PATH_TO_ENDPOINT_CHECKPOINT_JSON> \
+  --adapt-mode finetune \
+  --adapt-layers embedding_only \
+  --adapt-budget 150 \
+  --updates 80 \
+  --batch-size 32 \
+  --learning-rate 1e-4 \
+  --weight-anchor 1e-3 \
+  --weight-decay 1e-4 \
+  --lr-schedule cosine \
+  --seed 0 \
+  --device cuda \
+  --model-dir model/11D/endpoint_sbi_deepened/<new_ft_model_dir> \
+  --output-dir results/MSCC/endpoint_sbi_deepened/<new_ft_results_dir>
+```
+
+等价 Python API 位于 [`finetune_endpoint_posterior_on_target_cell`](../src/calibration/joule_mj1_endpoint_sbi_shared.py#L2078)：
+
+- 若未单独传 `eval_dataset`，`target_dataset` 必须严格多于 `adapt_budget` 行（前 `adapt_budget` 行用于自适应，其余严格互斥样本用于评估）。
+- **切忌在小样本（`N<=150`）下微调全网（`--adapt-layers all`）或从头训练（`--adapt-mode from_scratch`）**：Stage-3 实验表明，`N=50/150` 下全网微调或从头训练均严重过拟合并显著劣于 zero-shot（P2D 回放退化至 `86.56 mV`，而 `emb_full N=150` 稳定在 `33.15 mV`）。
+
+---
+
+## 4. 模型加载与推理使用说明
+
+### 4.1 端点 11D 后验加载与条件抽样（`stage1b_svd2_w_n015_d01` / `stage3_emb_full_*`）
+
+推理时须完成五步：加载 `EndpointSbiPosterior` → 读取 `estimator_spec.json` 重建条件变换器 → 提取同相位 `NativeEndpointContext` 原生条件 → 拼接 `[200D Q–V | 2D projected condition]` → 执行联合物理域拒绝采样（`Physical Domain Mask`，不做参数裁剪）。
+
+```python
+import json
+from pathlib import Path
+import numpy as np
+import torch
+
+from calibration.joule_mj1_endpoint_sbi_condition import extract_endpoint_native_condition
+from calibration.joule_mj1_endpoint_sbi_evaluation import bounded_posterior_draws
+from calibration.joule_mj1_endpoint_sbi_shared import _condition_transformer_from_spec
+from calibration.joule_mj1_endpoint_sbi_train import EndpointSbiPosterior
+from calibration.sbi_0p1c_observation import load_config as load_prior_config
+from degradation.joule_mj1_endpoint_state import NativeEndpointContext, load_endpoint_checkpoint
+
+model_dir = Path("model/11D/endpoint_sbi_deepened/stage1b_svd2_w_n015_d01")
+prior_config = load_prior_config("configs/sbi_0p1c_prior.json")
+spec = json.loads((model_dir / "estimator_spec.json").read_text(encoding="utf-8"))
+
+# 1. 重建后验与冻结的条件变换器（EndpointConditionProjector / EndpointConditionScaler）
+posterior = EndpointSbiPosterior.load(model_dir, prior_config, device="cpu")
+transformer = _condition_transformer_from_spec(spec)
+
+# 2. 提取同一 RPT 满充检查点的原生 188D 条件并投影至 2D（或完整 188D）
+checkpoint = load_endpoint_checkpoint(
+    "results/MSCC/endpoint_shared_native/cell_22/interval/endpoint_full_charge/endpoint_checkpoint.json"
+)
+native_condition = extract_endpoint_native_condition(NativeEndpointContext.from_rpt_checkpoint(checkpoint))
+cond_vec = np.asarray(transformer.transform(native_condition), dtype=np.float32)  # shape=(2,)
+
+# 3. 与已注册 (100, 2) float32 实测 0.1C 放电 Q-V 编码拼接成 202D 查询向量
+measured_qv = np.zeros((100, 2), dtype=np.float32)  # 替换为 [Q_Ah/3.5, (V-2.5)/1.7]
+query_x = np.concatenate((measured_qv.reshape(200), cond_vec), axis=0).astype(np.float32)
+
+# 4. 联合物理域拒绝抽样（作者 box ∩ 几何孔隙 ∩ 联合 OCV）
+draws, rejection_report = bounded_posterior_draws(posterior, query_x, count=5, seed=0, max_time_s=600.0)
+# 或直接使用 posterior.sample((5,), x=torch.as_tensor(query_x), reject_outside_prior=True)
+```
+
+> **重要警告**：`build_endpoint_estimator(spec)` 与 `build_estimator(spec)` 仅用全零张量初始化流结构供 `load_state_dict` 覆盖使用，**严禁直接对其返回的未加载网络调用抽样**。
+
+### 4.2 真实 `0.1C RPT200` P2D 闭环回放（CLI）
+
+将发布的端点后验抽样经 `accepted handoff -> eps/theta 颗粒投影 -> 一次 DAE 一致化 -> 0.1C 放电` 直接在真实 P2D 模型上验证电压 RMSE 与容量误差：
+
+```bash
+PYTHONPATH=src:. python -u scripts/joule_mj1_endpoint_posterior_replay.py \
+  --model-dir model/11D/endpoint_sbi_deepened/stage1b_svd2_w_n015_d01 \
+  --cell-id 22 \
+  --draw-count 5 \
+  --draw-seed 0 \
+  --output-dir results/MSCC/p2d_replay_custom/cell_22
+```
+
+### 4.3 其他常驻模型加载与入口
+
+1. **标准 `0.1C` 快照 11D 模型（`model/11D/SBI_0.1C/`）**：
+   ```python
+   from calibration.sbi_0p1c_observation import load_config
+   from calibration.sbi_0p1c_posterior import Sbi0p1cPosterior
+
+   config = load_config("configs/sbi_0p1c_prior.json")
+   posterior = Sbi0p1cPosterior.load("results/11D/training", config, device="cpu")
+   # 默认读取 results/11D/training/estimator_spec.json 与 model/11D/SBI_0.1C/estimator.pt
+   ```
+   配套闭环验证入口为 [`scripts/sbi_0p1c.py`](../scripts/sbi_0p1c.py) 与 [`scripts/joule_mj1_7d_interval_campaign.py`](../scripts/joule_mj1_7d_interval_campaign.py)。
+
+2. **7D M/D/H 共享区间模型（`model/7D/joule_mj1_7d_interval_model_corrected/`）**：
+   ```python
+   from calibration.joule_mj1_7d_interval_model import load_interval_posterior
+
+   interval_posterior = load_interval_posterior("model/7D/joule_mj1_7d_interval_model_corrected", device="cpu")
+   ```
+   - `x_scaler.npz` 保存训练发展集特征轴 `feature_names`（`433` 维），`construction_theta.npy` / `construction_x.npy` 仅作网络重建占位。
+   - **M/D/H 相邻区间热加载 MSCC 入口**：[`scripts/joule_mj1_adjacent_rpt_mscc.py`](../scripts/joule_mj1_adjacent_rpt_mscc.py) 默认加载此模型对上一轮 M/D/H 区间推断 7D 起点参数。
+   - **MSCC 在线 SEI 2D 同化入口**：请使用 [`scripts/joule_mj1_mscc_track_a.py`](../scripts/joule_mj1_mscc_track_a.py)（基于 `JouleMj1SevenDPrior` 32 粒子 2D Liu-West 更新，冻结 5 维弱退化先验，不误用 M/D/H 全局权重）。

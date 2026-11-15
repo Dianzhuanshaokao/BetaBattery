@@ -1836,7 +1836,8 @@ def train_and_evaluate_shared(
         "verdict_emitted": False,
         "training_method_note": (
             "Round-0 NPE_C._train_epoch loss and Adam update are unchanged; each update consumes one "
-            "minibatch from the registered shuffled/drop_last loader, stopping at exactly 2000 updates."
+            f"minibatch from the registered shuffled/drop_last loader, stopping at exactly "
+            f"{int(update_stats['updates_planned'])} updates."
         ),
     }
     evaluation_report = {
@@ -1855,7 +1856,7 @@ def train_and_evaluate_shared(
         "limitations": [
             "Each theta/QV pair is a synthetic successful forward; all failed attempts remain in the pool denominators.",
             "The split is by whole cell; per-cell NLL remains success-conditioned and descriptive.",
-            "The 188D input is the declared full-native differential state plus fixed context blocks; candidate 7D role and cell/group identity remain metadata, not added continuous input.",
+            "The raw 188D context is the declared full-native differential state plus fixed context blocks; candidate 7D role and cell/group identity remain metadata, not added continuous input.",
             "The real measured QV query source flags remain unverified; this report does not establish parameter truth or calibrated real-cell intervals.",
             "TARP is unsupported for the region-masked physical posterior; no SBC/coverage verdict or threshold is emitted.",
         ],
@@ -1869,6 +1870,80 @@ def train_and_evaluate_shared(
         evaluation_report=evaluation_report,
         input_index=_serialize_pool_index(prepared),
         update_losses=update_losses,
+    )
+
+
+def _render_shared_model_readme(
+    estimator_spec: Mapping[str, Any],
+    training_report: Mapping[str, Any],
+) -> str:
+    """Render an accurate model card from the frozen spec and training report."""
+    obs_dim = int(estimator_spec["observation_dim"])
+    cond_dim = int(estimator_spec.get("condition_dim", obs_dim - QV_OBSERVATION_DIM))
+    cond_schema = str(estimator_spec.get("condition_schema", FULL_NATIVE_CONDITION_SCHEMA))
+    cond_transform = str(
+        estimator_spec.get("condition_input_transform")
+        or ("projected condition block" if cond_schema == PROJECTED_NATIVE_CONDITION_SCHEMA else "scaled 188D condition block")
+    )
+    updates = training_report.get("updates", {})
+    planned = int(updates.get("updates_planned", training_report.get("update_loss_count", 0)))
+    lr_schedule = updates.get("lr_schedule", "constant")
+    weight_decay = updates.get("weight_decay", 0.0)
+    noise_std = updates.get("condition_noise_std", 0.0)
+    dropout_prob = updates.get("condition_dropout_prob", 0.0)
+    param_count = updates.get("trainable_parameter_count", "unknown")
+    return (
+        f"# Shared endpoint SBI model ({cond_schema})\n\n"
+        f"- **Input**: `observation_dim={obs_dim}` (`{QV_OBSERVATION_DIM}D` flattened `Q-V` + `{cond_dim}D` condition)\n"
+        f"- **Condition transform**: `{cond_transform}` (fit on training cells only; frozen in `estimator_spec.json`)\n"
+        f"- **Training**: `{planned}` round-0 SNPE-C updates, `lr_schedule={lr_schedule}`, "
+        f"`weight_decay={weight_decay}`, `condition_noise_std={noise_std}`, "
+        f"`condition_dropout_prob={dropout_prob}`, `trainable_parameter_count={param_count}`; "
+        "no test rows used for training or model selection.\n"
+        "- **Usage & Fine-Tuning**: load via `EndpointSbiPosterior.load(model_dir, prior_config)` "
+        "and `_condition_transformer_from_spec(spec)`; see `model/README.md`.\n"
+        "- **Scientific boundary**: `parameter_truth_available=false`, "
+        "`scientific_acceptance=false`, `verdict_emitted=false`.\n"
+    )
+
+
+def _render_finetune_model_readme(
+    finetuned_spec: Mapping[str, Any],
+    report: Mapping[str, Any],
+) -> str:
+    """Render an accurate model card for a target-cell adapted endpoint model."""
+    prov = finetuned_spec.get("finetune_provenance", {})
+    obs_dim = int(finetuned_spec["observation_dim"])
+    cond_dim = int(finetuned_spec.get("condition_dim", obs_dim - QV_OBSERVATION_DIM))
+    cond_schema = str(finetuned_spec.get("condition_schema", FULL_NATIVE_CONDITION_SCHEMA))
+    updates = report.get("updates", {})
+    before_mean = report.get("before_finetuning", {}).get("pairwise_nll", {}).get("mean")
+    after_mean = report.get("after_finetuning", {}).get("pairwise_nll", {}).get("mean")
+    nll_note = (
+        f"{before_mean:.4f} -> {after_mean:.4f}"
+        if isinstance(before_mean, (int, float)) and isinstance(after_mean, (int, float))
+        else "recorded in finetune_report.json"
+    )
+    base_raw = str(prov.get("base_model_dir", report.get("base_model_dir", "")))
+    try:
+        base_display = Path(base_raw).resolve().relative_to(PROJECT_ROOT).as_posix()
+    except ValueError:
+        base_display = base_raw
+    return (
+        f"# Target-cell fine-tuned endpoint SBI model (cell_{int(report['target_cell_id'])})\n\n"
+        f"- **Base model**: `{base_display}`\n"
+        f"- **Input**: `observation_dim={obs_dim}` (`{QV_OBSERVATION_DIM}D` `Q-V` + `{cond_dim}D` `{cond_schema}`, condition transform frozen)\n"
+        f"- **Adaptation**: `adapt_mode={report['adapt_mode']}`, `adapt_layers={report['adapt_layers']}`, "
+        f"`adapt_budget={report['adapt_example_count']}` (`eval_example_count={report['eval_example_count']}`), "
+        f"`updates={prov.get('updates')}`, `lr={prov.get('learning_rate')}`, "
+        f"`lr_schedule={prov.get('lr_schedule')}`, `weight_anchor={prov.get('weight_anchor')}`, "
+        f"`weight_decay={prov.get('weight_decay')}`, `seed={prov.get('seed')}`, "
+        f"`trainable_parameter_count={updates.get('trainable_parameter_count', 'unknown')}`\n"
+        f"- **Held-out pairwise NLL (before -> after)**: `{nll_note}`\n"
+        "- **Usage**: load via `EndpointSbiPosterior.load(model_dir, prior_config)` and "
+        "`_condition_transformer_from_spec(spec)`; see `model/README.md`.\n"
+        "- **Scientific boundary**: `parameter_truth_available=false`, "
+        "`scientific_acceptance=false`, `verdict_emitted=false`.\n"
     )
 
 
@@ -1893,12 +1968,7 @@ def _publish_shared_run(
                 os.fsync(stream.fileno())
             _write_json(model_stage / "estimator_spec.json", estimator_spec)
             (model_stage / "README.md").write_text(
-                "# Shared full-native endpoint SBI model\n\n"
-                "This 11D NSF consumes the registered 200D Q-V block followed by the "
-                "train-cell-scaled 188D native endpoint condition. The 188D field names, "
-                "units, layout and frozen scaler are in `estimator_spec.json`. The weights "
-                "are from one 2000-optimizer-update round-0 SNPE-C run; no test rows were "
-                "used for training or model selection.\n",
+                _render_shared_model_readme(estimator_spec, training_report),
                 encoding="utf-8",
             )
             _write_json(result_stage / "shared_input_index.json", input_index)
@@ -2238,8 +2308,7 @@ def finetune_endpoint_posterior_on_target_cell(
                 os.fsync(stream.fileno())
             _write_json(model_stage / "estimator_spec.json", finetuned_spec)
             (model_stage / "README.md").write_text(
-                f"# Target-cell fine-tuned endpoint SBI model (cell_{int(target_cell_id)})\n\n"
-                "Adapted from a frozen cross-cell shared endpoint posterior with condition transform frozen.\n",
+                _render_finetune_model_readme(finetuned_spec, report),
                 encoding="utf-8",
             )
             _write_json(result_stage / "finetune_report.json", report)
