@@ -209,8 +209,8 @@ def audit_eol_shards(
         "trajectory_count": expected_total,
         "row_count": row_count,
         "stratum_counts": {f"{key[0]:.2f}K/{key[1]}": value for key, value in sorted(strata.items())},
-        "eta_plating_negative_count": eta_negative,
-        "eta_plating_nonnegative_count": eta_nonnegative,
+        "negative_electrode_potential_v_negative_count": eta_negative,
+        "negative_electrode_potential_v_nonnegative_count": eta_nonnegative,
         "original_failure_count": original_failures,
         "original_failure_rate": failure_rate,
     }

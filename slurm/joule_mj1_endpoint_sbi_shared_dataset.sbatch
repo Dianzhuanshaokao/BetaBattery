@@ -17,7 +17,7 @@ code_root="${SLURM_SUBMIT_DIR:?submit from the BetaBattery checkout}"
 source_root="${BETABATTERY_SOURCE_ROOT:-/home/zxsun/BetaBattery}"
 cohort_config="${BETABATTERY_ENDPOINT_SHARED_CONFIG:-${code_root}/configs/joule_mj1_endpoint_sbi_shared.json}"
 native_root="${BETABATTERY_ENDPOINT_NATIVE_ROOT:-${source_root}/results/MSCC/endpoint_shared_native}"
-pool_root="${BETABATTERY_ENDPOINT_SHARED_OUTPUT_ROOT:-${source_root}/results/MSCC/endpoint_shared_prior_1000}"
+pool_root="${BETABATTERY_ENDPOINT_SHARED_OUTPUT_ROOT:-${source_root}/results/MSCC/endpoint_shared_prior_1000_spatial_product}"
 cd "${code_root}"
 mkdir -p slurm_logs
 

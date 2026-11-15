@@ -618,3 +618,331 @@ def test_prepare_shared_inputs_and_serialize_pool_index_publish_roundtrip(monkey
     assert (output_dir / "shared_input_index.json").is_file()
     assert (output_dir / "training_report.json").is_file()
     assert (output_dir / "evaluation_report.json").is_file()
+
+
+def test_shared_ablation_svd_projection_and_target_cell_finetune_roundtrip(monkeypatch, tmp_path):
+    from dataclasses import replace
+    from types import SimpleNamespace
+
+    from calibration.joule_mj1_endpoint_sbi_condition import (
+        extract_endpoint_native_condition,
+    )
+    from calibration.joule_mj1_endpoint_sbi_training import (
+        PROJECTED_NATIVE_CONDITION_SCHEMA,
+    )
+    from calibration.sbi_0p1c_observation import load_config
+    from calibration.sbi_0p1c_prior import sample_prior
+    from tests.test_joule_mj1_endpoint_sbi_condition import _context
+
+    base_config = shared.load_shared_config(
+        PROJECT_ROOT / "configs/joule_mj1_endpoint_sbi_shared.json"
+    )
+    ablation_config = {
+        **base_config,
+        "experiment": "SBI_endpoint_shared_ablation",
+        "condition_projection": {"mode": "svd", "rank": 3},
+        "training": {
+            **base_config["training"],
+            "updates": 4,
+            "seed": 0,
+            "device": "cpu",
+            "training_batch_size": 32,
+        },
+        "model_artifact_root": str(tmp_path / "ablation_model"),
+        "results_root": str(tmp_path / "ablation_results"),
+    }
+    assert shared.load_shared_config_dict(ablation_config)["condition_projection"]["rank"] == 3
+
+    prior_config = load_config("configs/sbi_0p1c_prior.json")
+    param_names = tuple(item["name"] for item in prior_config["prior"]["parameters"])
+    theta_draws, _ = sample_prior(prior_config, 20, seed=7)
+    rng = np.random.default_rng(11)
+
+    pools_by_cell = {}
+    for idx, entry in enumerate(ablation_config["cell_endpoints"]):
+        cell_id = int(entry["cell_id"])
+        group = entry["group"]
+        base_cond = extract_endpoint_native_condition(
+            _context(cell_id=cell_id, state_offset=float(cell_id) * 0.25)
+        )
+        vals = base_cond.values.copy()
+        vals[10] += float((idx + 1) ** 2) * 0.01
+        vals[165] += float(np.sin(idx + 1)) * 1e-4
+        cond = replace(base_cond, values=vals)
+        qv = rng.normal(0.0, 0.05, size=(20, 100, 2)).astype(np.float32)
+        ds = SimpleNamespace(
+            parameter_names=param_names,
+            sampling_coordinates=theta_draws.astype(np.float64),
+            observations=qv,
+            candidate_ids=np.arange(20, dtype=np.int64),
+            measured_condition_qv=np.zeros((100, 2), dtype=np.float32),
+        )
+        pools_by_cell[cell_id] = {
+            "cell_id": cell_id,
+            "group": group,
+            "status": "completed",
+            "actual_attempt_count": 1000,
+            "success_count": 20,
+            "initialization_semantics": ablation_config["expected_initialization_semantics"],
+            "dataset": ds,
+            "native_condition": cond,
+        }
+
+    monkeypatch.setattr(
+        shared,
+        "summarize_shared_pool_status",
+        lambda *a, **k: {"status": "pool_metadata_compatible"},
+    )
+    monkeypatch.setattr(
+        shared,
+        "_read_start_11d_source",
+        lambda _cfg, _entry: {"sampling_coordinates": theta_draws[0].tolist()},
+    )
+    monkeypatch.setattr(
+        shared,
+        "_load_ready_pool",
+        lambda cell_id, entry, root, checkpoint, **kwargs: pools_by_cell[int(cell_id)],
+    )
+
+    roots = {int(ep["cell_id"]): tmp_path / f"cell_{ep['cell_id']}" for ep in ablation_config["cell_endpoints"]}
+    ckpts = {int(ep["cell_id"]): tmp_path / f"ckpt_{ep['cell_id']}.json" for ep in ablation_config["cell_endpoints"]}
+    prepared = shared.prepare_shared_inputs(ablation_config, dataset_roots=roots, checkpoint_paths=ckpts)
+    assert prepared["status"] == "inputs_ready"
+    assert prepared["report"]["condition_dimension"] == 3
+    assert prepared["report"]["network_input_dimension"] == 203
+    assert prepared["groups"]["train"]["x"].shape[1] == 203
+
+    model_dir = tmp_path / "ablation_model"
+    results_dir = tmp_path / "ablation_results"
+    config_file = tmp_path / "ablation_config.json"
+    config_file.write_text(json.dumps(ablation_config), encoding="utf-8")
+    # Also make training batch size small enough for tiny unit test rows if needed via override.
+    res = shared.train_and_evaluate_shared(
+        prepared,
+        ablation_config,
+        config_path=config_file,
+        model_dir=model_dir,
+        output_dir=results_dir,
+        diagnostic_samples=8,
+        max_sampling_time_s=30.0,
+    )
+    assert res["updates"] == 4
+    spec = json.loads((model_dir / "estimator_spec.json").read_text(encoding="utf-8"))
+    assert spec["condition_schema"] == PROJECTED_NATIVE_CONDITION_SCHEMA
+    assert spec["observation_dim"] == 203
+    assert spec["condition_dim"] == 3
+    assert "condition_projector" in spec
+
+    # Now fine-tune on held-out test cell 22 with budget=10 and evaluate on disjoint 10 rows.
+    ft_model_dir = tmp_path / "ft_cell22_model"
+    ft_results_dir = tmp_path / "ft_cell22_results"
+    ft_report = shared.finetune_endpoint_posterior_on_target_cell(
+        base_model_dir=model_dir,
+        target_cell_id=22,
+        target_dataset=pools_by_cell[22]["dataset"],
+        target_condition=pools_by_cell[22]["native_condition"],
+        output_model_dir=ft_model_dir,
+        output_results_dir=ft_results_dir,
+        adapt_budget=10,
+        updates=3,
+        batch_size=5,
+        learning_rate=1e-4,
+        weight_anchor=1e-3,
+        seed=0,
+        device="cpu",
+        diagnostic_samples=8,
+        max_sampling_time_s=30.0,
+    )
+    assert ft_report["adapt_example_count"] == 10
+    assert ft_report["eval_example_count"] == 10
+    assert set(ft_report["adapt_candidate_ids"]).isdisjoint(set(ft_report["eval_candidate_ids"]))
+    assert "before_finetuning" in ft_report and "after_finetuning" in ft_report
+    assert (ft_model_dir / "estimator.pt").is_file()
+    assert (ft_results_dir / "finetune_report.json").is_file()
+    with pytest.raises(FileExistsError):
+        shared.finetune_endpoint_posterior_on_target_cell(
+            base_model_dir=model_dir,
+            target_cell_id=22,
+            target_dataset=pools_by_cell[22]["dataset"],
+            target_condition=pools_by_cell[22]["native_condition"],
+            output_model_dir=ft_model_dir,
+            output_results_dir=tmp_path / "ft_dup_results",
+            adapt_budget=10,
+            updates=2,
+            batch_size=5,
+        )
+
+
+def test_shared_cli_rejects_ablation_without_explicit_independent_output_dirs():
+    with pytest.raises(ValueError, match="independent --model-dir and --output-dir"):
+        shared_cli.main([
+            "--config", str(PROJECT_ROOT / "configs/joule_mj1_endpoint_sbi_shared.json"),
+            "--condition-mode", "svd",
+            "--condition-rank", "5",
+            "--train",
+        ])
+
+
+def test_shared_whitened_regularized_ablation_and_target_adapt_variants_roundtrip(monkeypatch, tmp_path):
+    from dataclasses import replace
+    from types import SimpleNamespace
+
+    from calibration.joule_mj1_endpoint_sbi_condition import extract_endpoint_native_condition
+    from calibration.sbi_0p1c_observation import load_config
+    from calibration.sbi_0p1c_prior import sample_prior
+    from tests.test_joule_mj1_endpoint_sbi_condition import _context
+
+    base_config = shared.load_shared_config(PROJECT_ROOT / "configs/joule_mj1_endpoint_sbi_shared.json")
+    cli_args = shared_cli.parser().parse_args([
+        "--condition-mode", "svd",
+        "--condition-rank", "3",
+        "--condition-whiten",
+        "--weight-decay", "1e-3",
+        "--lr-schedule", "cosine",
+        "--condition-noise-std", "0.25",
+        "--condition-dropout-prob", "0.2",
+        "--updates", "4",
+        "--seed", "2",
+        "--device", "cpu",
+        "--batch-size", "32",
+        "--train",
+        "--model-dir", str(tmp_path / "m"),
+        "--output-dir", str(tmp_path / "r"),
+    ])
+    ablation_config = shared.load_shared_config_dict(
+        shared_cli._apply_ablation_overrides(base_config, cli_args)
+    )
+    assert ablation_config["condition_projection"]["whiten"] is True
+    assert ablation_config["training"]["weight_decay"] == pytest.approx(1e-3)
+    assert ablation_config["training"]["lr_schedule"] == "cosine"
+    assert ablation_config["training"]["condition_noise_std"] == pytest.approx(0.25)
+    assert ablation_config["training"]["condition_dropout_prob"] == pytest.approx(0.2)
+    assert ablation_config["training"]["seed"] == 2
+
+    prior_config = load_config("configs/sbi_0p1c_prior.json")
+    param_names = tuple(item["name"] for item in prior_config["prior"]["parameters"])
+    theta_draws, _ = sample_prior(prior_config, 20, seed=13)
+    rng = np.random.default_rng(19)
+    pools_by_cell = {}
+    for idx, entry in enumerate(ablation_config["cell_endpoints"]):
+        cell_id = int(entry["cell_id"])
+        base_cond = extract_endpoint_native_condition(_context(cell_id=cell_id, state_offset=float(cell_id) * 0.25))
+        vals = base_cond.values.copy()
+        vals[10] += float((idx + 1) ** 2) * 0.01
+        vals[165] += float(np.sin(idx + 1)) * 1e-4
+        ds = SimpleNamespace(
+            parameter_names=param_names,
+            sampling_coordinates=theta_draws.astype(np.float64),
+            observations=rng.normal(0.0, 0.05, size=(20, 100, 2)).astype(np.float32),
+            candidate_ids=np.arange(20, dtype=np.int64),
+            measured_condition_qv=np.zeros((100, 2), dtype=np.float32),
+        )
+        pools_by_cell[cell_id] = {
+            "cell_id": cell_id,
+            "group": entry["group"],
+            "status": "completed",
+            "actual_attempt_count": 1000,
+            "success_count": 20,
+            "initialization_semantics": ablation_config["expected_initialization_semantics"],
+            "dataset": ds,
+            "native_condition": replace(base_cond, values=vals),
+        }
+
+    monkeypatch.setattr(shared, "summarize_shared_pool_status", lambda *a, **k: {"status": "pool_metadata_compatible"})
+    monkeypatch.setattr(shared, "_read_start_11d_source", lambda _cfg, _entry: {"sampling_coordinates": theta_draws[0].tolist()})
+    monkeypatch.setattr(shared, "_load_ready_pool", lambda cell_id, entry, root, checkpoint, **kwargs: pools_by_cell[int(cell_id)])
+
+    roots = {int(ep["cell_id"]): tmp_path / f"cell_{ep['cell_id']}" for ep in ablation_config["cell_endpoints"]}
+    ckpts = {int(ep["cell_id"]): tmp_path / f"ckpt_{ep['cell_id']}.json" for ep in ablation_config["cell_endpoints"]}
+    prepared = shared.prepare_shared_inputs(ablation_config, dataset_roots=roots, checkpoint_paths=ckpts)
+    assert prepared["status"] == "inputs_ready"
+    assert prepared["projector"].whiten is True
+    train_cond = prepared["groups"]["train"]["x"][:, 200:]
+    np.testing.assert_allclose(np.std(train_cond, axis=0, ddof=0), np.ones(3), atol=1e-4)
+
+    model_dir = tmp_path / "m"
+    results_dir = tmp_path / "r"
+    config_file = tmp_path / "ablation.json"
+    config_file.write_text(json.dumps(ablation_config), encoding="utf-8")
+    shared.train_and_evaluate_shared(
+        prepared,
+        ablation_config,
+        config_path=config_file,
+        model_dir=model_dir,
+        output_dir=results_dir,
+        diagnostic_samples=8,
+        max_sampling_time_s=30.0,
+    )
+    train_rep = json.loads((results_dir / "training_report.json").read_text(encoding="utf-8"))
+    assert train_rep["updates"]["weight_decay"] == pytest.approx(1e-3)
+    assert train_rep["updates"]["lr_schedule"] == "cosine"
+    assert train_rep["updates"]["condition_noise_std"] == pytest.approx(0.25)
+    assert train_rep["updates"]["condition_dropout_prob"] == pytest.approx(0.2)
+
+    # Test selective embedding-only FT with internal early-stopping split
+    ft_rep = shared.finetune_endpoint_posterior_on_target_cell(
+        base_model_dir=model_dir,
+        target_cell_id=22,
+        target_dataset=pools_by_cell[22]["dataset"],
+        target_condition=pools_by_cell[22]["native_condition"],
+        output_model_dir=tmp_path / "ft_emb_m",
+        output_results_dir=tmp_path / "ft_emb_r",
+        adapt_budget=10,
+        updates=6,
+        batch_size=4,
+        learning_rate=1e-4,
+        weight_anchor=1e-3,
+        weight_decay=1e-3,
+        lr_schedule="cosine",
+        adapt_layers="embedding_only",
+        internal_val_fraction=0.2,
+        early_stopping_eval_interval=2,
+        seed=1,
+        device="cpu",
+        diagnostic_samples=8,
+        max_sampling_time_s=30.0,
+    )
+    assert ft_rep["adapt_mode"] == "finetune"
+    assert ft_rep["adapt_layers"] == "embedding_only"
+    assert ft_rep["adapt_fit_count"] == 8
+    assert ft_rep["adapt_internal_val_count"] == 2
+    assert set(ft_rep["adapt_fit_candidate_ids"]).isdisjoint(set(ft_rep["adapt_internal_val_candidate_ids"]))
+    assert set(ft_rep["adapt_candidate_ids"]).isdisjoint(set(ft_rep["eval_candidate_ids"]))
+    assert ft_rep["updates"]["early_stopping"]["enabled"] is True
+    assert ft_rep["updates"]["trainable_parameter_count"] < 100000
+
+    # Test from_scratch baseline on the same adapt budget
+    fs_rep = shared.finetune_endpoint_posterior_on_target_cell(
+        base_model_dir=model_dir,
+        target_cell_id=22,
+        target_dataset=pools_by_cell[22]["dataset"],
+        target_condition=pools_by_cell[22]["native_condition"],
+        output_model_dir=tmp_path / "fs_m",
+        output_results_dir=tmp_path / "fs_r",
+        adapt_budget=10,
+        updates=4,
+        batch_size=4,
+        learning_rate=1e-4,
+        adapt_mode="from_scratch",
+        seed=1,
+        device="cpu",
+        diagnostic_samples=8,
+        max_sampling_time_s=30.0,
+    )
+    assert fs_rep["adapt_mode"] == "from_scratch"
+    assert (tmp_path / "fs_m" / "estimator.pt").is_file()
+
+    with pytest.raises(ValueError, match="from_scratch"):
+        shared.finetune_endpoint_posterior_on_target_cell(
+            base_model_dir=model_dir,
+            target_cell_id=22,
+            target_dataset=pools_by_cell[22]["dataset"],
+            target_condition=pools_by_cell[22]["native_condition"],
+            output_model_dir=tmp_path / "bad_m",
+            output_results_dir=tmp_path / "bad_r",
+            adapt_budget=10,
+            updates=2,
+            batch_size=4,
+            adapt_mode="from_scratch",
+            weight_anchor=1e-3,
+        )

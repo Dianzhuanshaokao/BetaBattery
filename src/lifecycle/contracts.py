@@ -5,6 +5,29 @@ from dataclasses import dataclass
 from typing import Any
 
 
+P2D_STATE_KEYS: tuple[str, ...] = (
+    "soh",
+    "resistance_ohm",
+    "temperature_k",
+    "throughput_ah",
+    "lli_pct",
+    "lam_ne_pct",
+    "lam_pe_pct",
+    "soh_trend",
+    "resistance_trend",
+)
+LIFECYCLE_STATE_KEYS: tuple[str, ...] = (*P2D_STATE_KEYS, "uncertainty_score")
+PRIVILEGED_OBS_KEYS: tuple[str, ...] = (
+    "negative_electrode_potential_v",
+    "delta_l_sei",
+    "cs_surf_ne",
+    "cs_surf_pe",
+    "delta_phi_e",
+    "delta_temp_core_surf",
+)
+PRIVILEGED_LEGACY_SCHEMA_VERSION = "legacy_v1"
+
+
 @dataclass(frozen=True)
 class LifecycleContext:
     ambient_temperature_k: float
@@ -142,16 +165,17 @@ class UncertaintyBundle:
 @dataclass
 class PrivilegedObservations:
     """6-dimensional privileged micro-electrochemical observations for Asymmetric Critic.
-    
+
     Adheres to AlphaLIB specifications:
-    - eta_plating: Negative electrode solid-electrolyte interface plating overpotential (V).
+    - negative_electrode_potential_v: Negative electrode solid-electrolyte interface potential vs Li/Li+ (V).
     - delta_l_sei: SEI film local growth increment (m).
     - cs_surf_ne: Negative electrode active material particle surface Li concentration (mol/m^3).
     - cs_surf_pe: Positive electrode active material particle surface Li concentration (mol/m^3).
     - delta_phi_e: Electrolyte phase ohmic polarization voltage drop (V).
     - delta_temp_core_surf: Core-to-surface internal temperature difference (K).
     """
-    eta_plating: float
+
+    negative_electrode_potential_v: float
     delta_l_sei: float
     cs_surf_ne: float
     cs_surf_pe: float
@@ -160,7 +184,7 @@ class PrivilegedObservations:
 
     def to_dict(self) -> dict[str, float]:
         return {
-            "eta_plating": float(self.eta_plating),
+            "negative_electrode_potential_v": float(self.negative_electrode_potential_v),
             "delta_l_sei": float(self.delta_l_sei),
             "cs_surf_ne": float(self.cs_surf_ne),
             "cs_surf_pe": float(self.cs_surf_pe),
@@ -170,7 +194,7 @@ class PrivilegedObservations:
 
     def to_array(self) -> list[float]:
         return [
-            float(self.eta_plating),
+            float(self.negative_electrode_potential_v),
             float(self.delta_l_sei),
             float(self.cs_surf_ne),
             float(self.cs_surf_pe),
@@ -180,8 +204,37 @@ class PrivilegedObservations:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> PrivilegedObservations:
+        if "eta_plating" in data:
+            raise ValueError(
+                "Legacy privileged field 'eta_plating' is forbidden in new serialization; "
+                "use PrivilegedObservations.migrate_legacy_dict(data, schema_version='legacy_v1')."
+            )
         return cls(
-            eta_plating=_safe_float(data.get("eta_plating"), 0.0),
+            negative_electrode_potential_v=_safe_float(
+                data.get("negative_electrode_potential_v"), 0.0
+            ),
+            delta_l_sei=_safe_float(data.get("delta_l_sei"), 0.0),
+            cs_surf_ne=_safe_float(data.get("cs_surf_ne"), 0.0),
+            cs_surf_pe=_safe_float(data.get("cs_surf_pe"), 0.0),
+            delta_phi_e=_safe_float(data.get("delta_phi_e"), 0.0),
+            delta_temp_core_surf=_safe_float(data.get("delta_temp_core_surf"), 0.0),
+        )
+
+    @classmethod
+    def migrate_legacy_dict(
+        cls,
+        data: dict[str, Any],
+        *,
+        schema_version: str,
+    ) -> PrivilegedObservations:
+        if schema_version != PRIVILEGED_LEGACY_SCHEMA_VERSION:
+            raise ValueError(
+                f"Unsupported legacy privileged schema_version={schema_version!r}; "
+                f"expected {PRIVILEGED_LEGACY_SCHEMA_VERSION!r}."
+            )
+        value = data.get("negative_electrode_potential_v", data.get("eta_plating"))
+        return cls(
+            negative_electrode_potential_v=_safe_float(value, 0.0),
             delta_l_sei=_safe_float(data.get("delta_l_sei"), 0.0),
             cs_surf_ne=_safe_float(data.get("cs_surf_ne"), 0.0),
             cs_surf_pe=_safe_float(data.get("cs_surf_pe"), 0.0),
@@ -193,7 +246,7 @@ class PrivilegedObservations:
     def from_array(cls, arr: Any) -> PrivilegedObservations:
         arr_list = list(arr)
         return cls(
-            eta_plating=float(arr_list[0]) if len(arr_list) > 0 else 0.0,
+            negative_electrode_potential_v=float(arr_list[0]) if len(arr_list) > 0 else 0.0,
             delta_l_sei=float(arr_list[1]) if len(arr_list) > 1 else 0.0,
             cs_surf_ne=float(arr_list[2]) if len(arr_list) > 2 else 0.0,
             cs_surf_pe=float(arr_list[3]) if len(arr_list) > 3 else 0.0,

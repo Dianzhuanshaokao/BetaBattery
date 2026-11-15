@@ -74,7 +74,9 @@ def audit_transition_arrays(
     temp_unique = _unique_count(diagnostics[:, 1])
     time_unique = _unique_count(diagnostics[:, 0])
     if eta_unique < 2:
-        raise ValueError("eta_plating safety channel is constant; dataset is not physically informative")
+        raise ValueError(
+            "negative_electrode_potential_v safety channel is constant; dataset is not physically informative"
+        )
     if temp_unique < 2:
         raise ValueError("temperature safety channel is constant; dataset is not physically informative")
     if time_unique < 2:
@@ -87,11 +89,11 @@ def audit_transition_arrays(
         "privileged_dim": 6,
         "action_min": actions.min(axis=0).tolist(),
         "action_max": actions.max(axis=0).tolist(),
-        "eta_plating_min": float(priv_obs[:, 0].min()),
-        "eta_plating_max": float(priv_obs[:, 0].max()),
-        "eta_plating_unique_count": eta_unique,
-        "eta_plating_negative_count": int(np.count_nonzero(priv_obs[:, 0] < 0.0)),
-        "eta_plating_nonnegative_count": int(np.count_nonzero(priv_obs[:, 0] >= 0.0)),
+        "negative_electrode_potential_v_min": float(priv_obs[:, 0].min()),
+        "negative_electrode_potential_v_max": float(priv_obs[:, 0].max()),
+        "negative_electrode_potential_v_unique_count": eta_unique,
+        "negative_electrode_potential_v_negative_count": int(np.count_nonzero(priv_obs[:, 0] < 0.0)),
+        "negative_electrode_potential_v_nonnegative_count": int(np.count_nonzero(priv_obs[:, 0] >= 0.0)),
         "temperature_min_k": float(diagnostics[:, 1].min()),
         "temperature_max_k": float(diagnostics[:, 1].max()),
         "temperature_unique_count": temp_unique,

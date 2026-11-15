@@ -129,10 +129,15 @@ def extract_zhang_discovery_features(
     }
 
     if priv_obs_dict is not None:
-        eta_plating = float(priv_obs_dict.get("eta_plating", 0.05))
+        if "eta_plating" in priv_obs_dict:
+            raise ValueError(
+                "Legacy privileged field 'eta_plating' is forbidden; use 'negative_electrode_potential_v' "
+                "or migrate explicitly via PrivilegedObservations.migrate_legacy_dict."
+            )
+        neg_potential_v = float(priv_obs_dict.get("negative_electrode_potential_v", 0.05))
         feats.update({
-            "eta_plating": eta_plating,
-            "plating_severity": float(max(0.0, -eta_plating)),  # positive when plating occurs
+            "negative_electrode_potential_v": neg_potential_v,
+            "plating_severity": float(max(0.0, -neg_potential_v)),  # positive when plating occurs
             "delta_l_sei": float(priv_obs_dict.get("delta_l_sei", 0.0)),
             "cs_surf_ne": float(priv_obs_dict.get("cs_surf_ne", 0.0)),
             "cs_surf_pe": float(priv_obs_dict.get("cs_surf_pe", 0.0)),
@@ -209,7 +214,10 @@ def build_composite_rul_features(
         if priv_obs_features is None:
             raise ValueError("Critic mode requested but priv_obs_features is None.")
         if isinstance(priv_obs_features, Mapping):
-            priv_arr = np.array(list(priv_obs_features.values()), dtype=np.float32)
+            from lifecycle.contracts import PRIVILEGED_OBS_KEYS, PrivilegedObservations
+
+            priv_obj = PrivilegedObservations.from_dict(dict(priv_obs_features))
+            priv_arr = np.array([getattr(priv_obj, k) for k in PRIVILEGED_OBS_KEYS], dtype=np.float32)
         elif hasattr(priv_obs_features, "to_array"):
             priv_arr = np.array(priv_obs_features.to_array(), dtype=np.float32)
         else:

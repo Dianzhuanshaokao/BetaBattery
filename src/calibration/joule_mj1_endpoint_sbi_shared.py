@@ -15,16 +15,20 @@ import numpy as np
 
 from calibration.joule_mj1_endpoint_sbi_condition import (
     CONDITION_SCHEMA_VERSION,
+    DEFAULT_NEAR_CONSTANT_STD_THRESHOLD,
     EXPECTED_CONDITION_DIMENSION,
+    EndpointConditionProjector,
     EndpointConditionScaler,
     EndpointConditionUnsupported,
     EndpointNativeCondition,
     extract_endpoint_native_condition,
+    fit_endpoint_condition_projector,
     fit_endpoint_condition_scaler,
 )
 from calibration.joule_mj1_endpoint_sbi_dataset import load_endpoint_sbi_dataset
 from calibration.joule_mj1_endpoint_sbi_training import (
     FULL_NATIVE_CONDITION_SCHEMA,
+    PROJECTED_NATIVE_CONDITION_SCHEMA,
     QV_OBSERVATION_DIM,
 )
 from degradation.joule_mj1_endpoint_state import (
@@ -36,17 +40,22 @@ from degradation.joule_mj1_endpoint_state import (
 EXPECTED_INPUT_DIMENSION = QV_OBSERVATION_DIM + EXPECTED_CONDITION_DIMENSION
 EXPECTED_SOURCE_PHASE = "rpt200_full_charge_after_soc_pulses"
 EXPECTED_INITIALIZATION_SEMANTICS = "accepted_handoff_then_particle_projection"
+EXPERIMENT_FULL_NATIVE = "SBI_endpoint_shared_full_native"
+EXPERIMENT_ABLATION = "SBI_endpoint_shared_ablation"
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
+FROZEN_SHARED_MODEL_DIR = (PROJECT_ROOT / "model/11D/endpoint_sbi_shared_cross_cell_12cell").resolve()
+FROZEN_SHARED_RESULTS_DIR = (PROJECT_ROOT / "results/MSCC/endpoint_sbi_shared_cross_cell_12cell").resolve()
 
 
 class SharedEndpointInputError(ValueError):
     """One pool or context cannot enter the frozen 12-cell shared model."""
 
 
-def load_shared_config(path: str | Path) -> dict[str, Any]:
-    config = json.loads(Path(path).read_text(encoding="utf-8"))
-    if config.get("experiment") != "SBI_endpoint_shared_full_native":
-        raise ValueError("not the registered shared full-native endpoint config")
+def load_shared_config_dict(payload: Mapping[str, Any]) -> dict[str, Any]:
+    config = dict(payload)
+    experiment = config.get("experiment")
+    if experiment not in {EXPERIMENT_FULL_NATIVE, EXPERIMENT_ABLATION}:
+        raise ValueError("not a registered shared endpoint config")
     if config.get("expected_initialization_semantics") != EXPECTED_INITIALIZATION_SEMANTICS:
         raise ValueError("shared config must describe accepted handoff then particle projection semantics")
     cells = config.get("cell_endpoints")
@@ -71,6 +80,45 @@ def load_shared_config(path: str | Path) -> dict[str, Any]:
     if any(group_by_cell.get(int(entry["cell_id"])) != entry.get("group") for entry in cells):
         raise ValueError("cell_endpoints group declarations differ from the frozen cell_groups")
     return config
+
+
+def load_shared_config(path: str | Path) -> dict[str, Any]:
+    return load_shared_config_dict(json.loads(Path(path).read_text(encoding="utf-8")))
+
+
+def _condition_projection_settings(config: Mapping[str, Any]) -> dict[str, Any]:
+    raw = config.get("condition_projection")
+    if raw is None:
+        return {
+            "explicit": False,
+            "mode": "identity",
+            "rank": None,
+            "whiten": False,
+            "near_constant_std_threshold": DEFAULT_NEAR_CONSTANT_STD_THRESHOLD,
+        }
+    if not isinstance(raw, Mapping):
+        raise ValueError("condition_projection must be a mapping")
+    mode = str(raw.get("mode", "identity"))
+    if mode not in ("identity", "svd"):
+        raise ValueError(f"unsupported condition_projection mode: {mode!r}")
+    rank = raw.get("rank")
+    if rank is not None and (isinstance(rank, bool) or not isinstance(rank, int) or rank < 1):
+        raise ValueError("condition_projection.rank must be a positive integer or null")
+    whiten = raw.get("whiten", False)
+    if not isinstance(whiten, bool):
+        raise ValueError("condition_projection.whiten must be a boolean")
+    if whiten and mode != "svd":
+        raise ValueError("condition_projection.whiten requires mode='svd'")
+    threshold = float(raw.get("near_constant_std_threshold", DEFAULT_NEAR_CONSTANT_STD_THRESHOLD))
+    if not math.isfinite(threshold) or threshold < 0.0:
+        raise ValueError("near_constant_std_threshold must be finite and non-negative")
+    return {
+        "explicit": True,
+        "mode": mode,
+        "rank": None if rank is None else int(rank),
+        "whiten": whiten,
+        "near_constant_std_threshold": threshold,
+    }
 
 
 def parse_cell_paths(items: Sequence[str] | None, *, name: str) -> dict[int, Path]:
@@ -930,12 +978,31 @@ def prepare_shared_inputs(
         if not domain["valid"].all():
             raise SharedEndpointInputError(f"cell {cell_id} successful candidates leave the registered p_phys domain")
     train_conditions = [pools[cell_id]["native_condition"] for cell_id in train_cell_ids]
+    proj_settings = _condition_projection_settings(config)
     try:
-        scaler = fit_endpoint_condition_scaler(
-            train_conditions, training_cell_ids=train_cell_ids
-        )
+        scaler_kwargs: dict[str, Any] = {"training_cell_ids": train_cell_ids}
+        if proj_settings["near_constant_std_threshold"] != DEFAULT_NEAR_CONSTANT_STD_THRESHOLD:
+            scaler_kwargs["near_constant_std_threshold"] = proj_settings["near_constant_std_threshold"]
+        scaler = fit_endpoint_condition_scaler(train_conditions, **scaler_kwargs)
+        if proj_settings["mode"] == "svd":
+            projector: EndpointConditionProjector | None = fit_endpoint_condition_projector(
+                scaler,
+                train_conditions,
+                mode="svd",
+                rank=proj_settings["rank"],
+                whiten=bool(proj_settings.get("whiten", False)),
+            )
+            transformer: Any = projector
+            condition_dim = projector.output_dim
+            condition_schema = PROJECTED_NATIVE_CONDITION_SCHEMA
+        else:
+            projector = None
+            transformer = scaler
+            condition_dim = EXPECTED_CONDITION_DIMENSION
+            condition_schema = FULL_NATIVE_CONDITION_SCHEMA
+        expected_input_dim = QV_OBSERVATION_DIM + condition_dim
         scaled_conditions = {
-            cell_id: scaler.transform(pool["native_condition"])
+            cell_id: transformer.transform(pool["native_condition"])
             for cell_id, pool in pools.items()
         }
     except EndpointConditionUnsupported as exc:
@@ -955,8 +1022,10 @@ def prepare_shared_inputs(
             qv = np.ascontiguousarray(dataset.observations.reshape(-1, QV_OBSERVATION_DIM), dtype=np.float32)
             native = np.repeat(scaled_conditions[cell_id][None, :], len(theta), axis=0)
             x = np.ascontiguousarray(np.concatenate((qv, native), axis=1), dtype=np.float32)
-            if x.shape != (len(theta), EXPECTED_INPUT_DIMENSION):
-                raise SharedEndpointInputError(f"cell {cell_id} did not assemble the fixed 388D input")
+            if x.shape != (len(theta), expected_input_dim):
+                raise SharedEndpointInputError(
+                    f"cell {cell_id} did not assemble the fixed {expected_input_dim}D input"
+                )
             theta_parts.append(theta)
             x_parts.append(x)
             for row, candidate_id in enumerate(np.asarray(dataset.candidate_ids, dtype=np.int64)):
@@ -984,14 +1053,17 @@ def prepare_shared_inputs(
         }
 
     scaler_payload = scaler.to_dict()
+    projector_payload = None if projector is None else projector.to_dict()
     report.update({
         "status": "inputs_ready",
         "success_count_by_group": {
             group: int(group_inputs[group]["theta"].shape[0])
             for group in ("train", "validation", "test")
         },
-        "condition_dimension": int(scaler_payload["condition_dimension"]),
-        "network_input_dimension": EXPECTED_INPUT_DIMENSION,
+        "condition_dimension": int(condition_dim),
+        "condition_schema": condition_schema,
+        "condition_projection": proj_settings,
+        "network_input_dimension": int(expected_input_dim),
         "condition_scaler_training_cell_ids": list(scaler_payload["training_cell_ids"]),
         "condition_scaler_fit_on_candidate_rows": False,
         "validation_test_rows_used_to_fit_scaler": False,
@@ -1004,6 +1076,11 @@ def prepare_shared_inputs(
         "groups": group_inputs,
         "scaler": scaler,
         "scaler_payload": scaler_payload,
+        "projector": projector,
+        "projector_payload": projector_payload,
+        "condition_dim": int(condition_dim),
+        "input_dim": int(expected_input_dim),
+        "condition_schema": condition_schema,
         "row_mapping": row_mapping,
     }
 
@@ -1063,6 +1140,91 @@ class _SingleBatchLoader:
         return iter((self._batch,))
 
 
+SUPPORTED_LR_SCHEDULES = ("constant", "cosine")
+SUPPORTED_TRAINABLE_SCOPES = ("all", "embedding_only", "flow_only")
+SUPPORTED_ADAPT_MODES = ("finetune", "from_scratch")
+
+
+def _select_trainable_parameters(neural_net: Any, trainable_scope: str) -> list[Any]:
+    """Configure ``requires_grad`` for ``all``, ``embedding_only``, or ``flow_only`` updates."""
+    if trainable_scope not in SUPPORTED_TRAINABLE_SCOPES:
+        raise ValueError(f"unsupported trainable_scope: {trainable_scope!r}")
+    all_params = list(neural_net.parameters())
+    if trainable_scope == "all":
+        for param in all_params:
+            param.requires_grad_(True)
+        return all_params
+    embedding = getattr(getattr(neural_net, "net", None), "_embedding_net", None)
+    if embedding is None:
+        raise ValueError("selective layer training requires neural_net.net._embedding_net")
+    embedding_ids = {id(param) for param in embedding.parameters()}
+    want_embedding = trainable_scope == "embedding_only"
+    selected: list[Any] = []
+    for param in all_params:
+        keep = (id(param) in embedding_ids) if want_embedding else (id(param) not in embedding_ids)
+        param.requires_grad_(keep)
+        if keep:
+            selected.append(param)
+    if not selected:
+        raise ValueError(f"no trainable parameters selected for trainable_scope={trainable_scope!r}")
+    return selected
+
+
+def _augment_condition_batch(
+    batch: Sequence[Any],
+    *,
+    aug_generator: Any,
+    condition_noise_std: float,
+    condition_dropout_prob: float,
+) -> tuple[Any, Any, Any]:
+    """Perturb only the appended condition slice during training updates."""
+    import torch
+
+    theta_b, x_b, masks_b = batch
+    if x_b.shape[1] <= QV_OBSERVATION_DIM:
+        raise ValueError("condition augmentation requires a non-empty appended condition slice")
+    cond = x_b[:, QV_OBSERVATION_DIM:].clone()
+    if condition_noise_std > 0.0:
+        noise = torch.randn(cond.shape, generator=aug_generator, dtype=cond.dtype)
+        cond = cond + float(condition_noise_std) * noise.to(cond.device)
+    if condition_dropout_prob > 0.0:
+        keep_mask = (
+            torch.rand((cond.shape[0], 1), generator=aug_generator, dtype=cond.dtype)
+            >= float(condition_dropout_prob)
+        ).to(device=cond.device, dtype=cond.dtype)
+        cond = cond * keep_mask
+    x_aug = torch.cat((x_b[:, :QV_OBSERVATION_DIM], cond), dim=1)
+    return theta_b, x_aug, masks_b
+
+
+def _mean_eval_loss(
+    inference: Any,
+    val_theta: Any,
+    val_x: Any,
+    val_masks: Any,
+    *,
+    loss_args: Any,
+) -> float:
+    """Evaluate exact mean NLL on an internal validation tensor without gradients."""
+    import torch
+
+    total_sum = 0.0
+    total_count = int(len(val_theta))
+    inference._neural_net.eval()
+    with torch.no_grad():
+        for start in range(0, total_count, 512):
+            stop = min(start + 512, total_count)
+            losses = inference._get_losses(
+                batch=(val_theta[start:stop], val_x[start:stop], val_masks[start:stop]),
+                loss_args=loss_args,
+            )
+            total_sum += float(losses.sum().detach().item())
+    mean_val = total_sum / float(total_count)
+    if not math.isfinite(mean_val):
+        raise ValueError("internal validation NLL evaluation produced a nonfinite value")
+    return mean_val
+
+
 def _run_exact_update_loop(
     inference: Any,
     loader: Iterable[Any],
@@ -1071,30 +1233,135 @@ def _run_exact_update_loop(
     clip_max_norm: float,
     loss_args: Any,
     training_example_count: int,
-) -> tuple[list[float], dict[str, int]]:
-    """Run exactly one ``_train_epoch`` call per optimizer minibatch."""
+    weight_anchor: float = 0.0,
+    anchor_params: Sequence[Any] | None = None,
+    trainable_params: Sequence[Any] | None = None,
+    scheduler: Any = None,
+    condition_noise_std: float = 0.0,
+    condition_dropout_prob: float = 0.0,
+    seed: int = 0,
+    validation_theta: np.ndarray | None = None,
+    validation_x: np.ndarray | None = None,
+    eval_interval: int = 5,
+) -> tuple[list[float], dict[str, Any]]:
+    """Run exactly one optimizer update per minibatch, with optional regularization/early stop."""
     if training_example_count < 1:
         raise ValueError("training_example_count must be positive")
+    if weight_anchor < 0.0 or not math.isfinite(weight_anchor):
+        raise ValueError("weight_anchor must be finite and non-negative")
+    if condition_noise_std < 0.0 or not math.isfinite(condition_noise_std):
+        raise ValueError("condition_noise_std must be finite and non-negative")
+    if not math.isfinite(condition_dropout_prob) or not (0.0 <= condition_dropout_prob < 1.0):
+        raise ValueError("condition_dropout_prob must be in [0.0, 1.0)")
+    if (validation_theta is None) != (validation_x is None):
+        raise ValueError("validation_theta and validation_x must both be provided or omitted")
+    if eval_interval < 1:
+        raise ValueError("eval_interval must be positive")
     batches_per_pass = len(loader)  # type: ignore[arg-type]
     if batches_per_pass < 1:
         raise ValueError("training loader has no full minibatch")
     actual_batch_size = int(loader.batch_size)  # type: ignore[attr-defined]
     losses: list[float] = []
-    for batch in _exact_update_batches(loader, updates):
-        inference._neural_net.train()
-        loss = float(
-            inference._train_epoch(
-                _SingleBatchLoader(batch, actual_batch_size),
-                clip_max_norm,
-                loss_args,
-            )
+    use_custom_loop = (
+        weight_anchor > 0.0
+        or scheduler is not None
+        or condition_noise_std > 0.0
+        or condition_dropout_prob > 0.0
+        or trainable_params is not None
+        or validation_theta is not None
+    )
+    early_stop_summary: dict[str, Any] | None = None
+    if use_custom_loop:
+        import torch
+        from torch.nn.utils import clip_grad_norm_
+
+        clip_params = list(inference._neural_net.parameters()) if trainable_params is None else list(trainable_params)
+        if weight_anchor > 0.0 and anchor_params is None:
+            raise ValueError("anchor_params is required when weight_anchor > 0")
+        aug_generator = (
+            torch.Generator(device="cpu").manual_seed(int(seed) + 9973)
+            if (condition_noise_std > 0.0 or condition_dropout_prob > 0.0)
+            else None
         )
-        if not math.isfinite(loss):
-            raise ValueError("shared NPE-C update produced a nonfinite loss")
-        losses.append(loss)
+        val_tensors = None
+        best_val_loss = math.inf
+        best_update = 0
+        best_state_dict: dict[str, Any] | None = None
+        val_history: list[dict[str, Any]] = []
+        if validation_theta is not None and validation_x is not None:
+            val_th_t = torch.as_tensor(np.ascontiguousarray(validation_theta), dtype=torch.float32)
+            val_x_t = torch.as_tensor(np.ascontiguousarray(validation_x), dtype=torch.float32)
+            val_mask_t = torch.ones((len(val_th_t), 1), dtype=torch.bool)
+            val_tensors = (val_th_t, val_x_t, val_mask_t)
+            best_val_loss = _mean_eval_loss(inference, *val_tensors, loss_args=loss_args)
+            best_state_dict = {k: v.detach().cpu().clone() for k, v in inference._neural_net.state_dict().items()}
+            val_history.append({"update": 0, "val_nll": float(best_val_loss)})
+
+        for step_idx, batch in enumerate(_exact_update_batches(loader, updates), start=1):
+            if aug_generator is not None:
+                batch = _augment_condition_batch(
+                    batch,
+                    aug_generator=aug_generator,
+                    condition_noise_std=condition_noise_std,
+                    condition_dropout_prob=condition_dropout_prob,
+                )
+            inference._neural_net.train()
+            inference.optimizer.zero_grad()
+            nll = torch.mean(inference._get_losses(batch=batch, loss_args=loss_args))
+            if weight_anchor > 0.0:
+                penalty = sum(
+                    ((param - ref.to(param.device)) ** 2).sum()
+                    for param, ref in zip(clip_params, anchor_params, strict=True)
+                )
+                total = nll + 0.5 * float(weight_anchor) * penalty
+            else:
+                total = nll
+            loss = float(total.detach().item())
+            if not math.isfinite(loss):
+                raise ValueError("regularized NPE-C update produced a nonfinite loss")
+            total.backward()
+            clip_grad_norm_(clip_params, max_norm=clip_max_norm)
+            inference.optimizer.step()
+            if scheduler is not None:
+                scheduler.step()
+            losses.append(loss)
+            if val_tensors is not None and (step_idx % eval_interval == 0 or step_idx == updates):
+                val_nll = _mean_eval_loss(inference, *val_tensors, loss_args=loss_args)
+                val_history.append({"update": int(step_idx), "val_nll": float(val_nll)})
+                if val_nll < best_val_loss:
+                    best_val_loss = val_nll
+                    best_update = step_idx
+                    best_state_dict = {
+                        k: v.detach().cpu().clone() for k, v in inference._neural_net.state_dict().items()
+                    }
+        if best_state_dict is not None:
+            inference._neural_net.load_state_dict(
+                {k: v.to(inference._device) for k, v in best_state_dict.items()}
+            )
+            early_stop_summary = {
+                "enabled": True,
+                "best_update": int(best_update),
+                "best_internal_val_nll": float(best_val_loss),
+                "initial_internal_val_nll": float(val_history[0]["val_nll"]),
+                "final_internal_val_nll": float(val_history[-1]["val_nll"]),
+                "history": val_history,
+            }
+    else:
+        for batch in _exact_update_batches(loader, updates):
+            inference._neural_net.train()
+            loss = float(
+                inference._train_epoch(
+                    _SingleBatchLoader(batch, actual_batch_size),
+                    clip_max_norm,
+                    loss_args,
+                )
+            )
+            if not math.isfinite(loss):
+                raise ValueError("shared NPE-C update produced a nonfinite loss")
+            losses.append(loss)
     inference._neural_net.eval()
     full_passes, partial_batches = divmod(len(losses), batches_per_pass)
-    return losses, {
+    stats: dict[str, Any] = {
         "updates_planned": int(updates),
         "updates_completed": len(losses),
         "optimizer_steps": len(losses),
@@ -1106,6 +1373,9 @@ def _run_exact_update_loop(
         "rows_dropped_per_full_pass": int(training_example_count - batches_per_pass * actual_batch_size),
         "rows_presented_total": int(len(losses) * actual_batch_size),
     }
+    if early_stop_summary is not None:
+        stats["early_stopping"] = early_stop_summary
+    return losses, stats
 
 
 def train_shared_flow_updates(
@@ -1118,6 +1388,16 @@ def train_shared_flow_updates(
     updates: int,
     seed: int,
     device: str = "cpu",
+    initial_state_dict: Mapping[str, Any] | None = None,
+    weight_anchor: float = 0.0,
+    weight_decay: float = 0.0,
+    lr_schedule: str = "constant",
+    condition_noise_std: float = 0.0,
+    condition_dropout_prob: float = 0.0,
+    trainable_scope: str = "all",
+    validation_theta: np.ndarray | None = None,
+    validation_x: np.ndarray | None = None,
+    eval_interval: int = 5,
 ) -> tuple[Any, list[float], dict[str, Any]]:
     """Use registered NPE_C round-0 updates, stopping after exactly ``updates`` batches."""
     import torch
@@ -1126,14 +1406,37 @@ def train_shared_flow_updates(
     from calibration.joule_mj1_endpoint_sbi_training import build_endpoint_network_builder
     from calibration.sbi_0p1c_training import _all_rows_loader, _noop_tracker
 
-    if device != "cpu":
-        raise ValueError("the shared model run uses the registered CPU execution choice")
+    if device not in ("cpu", "cuda"):
+        raise ValueError("device must be 'cpu' or 'cuda'")
+    if weight_decay < 0.0 or not math.isfinite(weight_decay):
+        raise ValueError("weight_decay must be finite and non-negative")
+    if lr_schedule not in SUPPORTED_LR_SCHEDULES:
+        raise ValueError(f"unsupported lr_schedule: {lr_schedule!r}")
+    if trainable_scope not in SUPPORTED_TRAINABLE_SCOPES:
+        raise ValueError(f"unsupported trainable_scope: {trainable_scope!r}")
+    expected_x_dim = int(spec.get("observation_dim", EXPECTED_INPUT_DIMENSION))
     theta = np.asarray(theta, dtype=np.float32)
     x = np.asarray(x, dtype=np.float32)
-    if theta.ndim != 2 or theta.shape[1] != 11 or x.shape != (len(theta), EXPECTED_INPUT_DIMENSION):
-        raise ValueError("shared training inputs must be matching (N,11) and (N,388) arrays")
+    if theta.ndim != 2 or theta.shape[1] != 11 or x.shape != (len(theta), expected_x_dim):
+        raise ValueError(
+            f"shared training inputs must be matching (N,11) and (N,{expected_x_dim}) arrays"
+        )
     if not np.isfinite(theta).all() or not np.isfinite(x).all():
         raise ValueError("shared training inputs must be finite")
+    if validation_theta is not None or validation_x is not None:
+        if validation_theta is None or validation_x is None:
+            raise ValueError("validation_theta and validation_x must both be provided or omitted")
+        validation_theta = np.asarray(validation_theta, dtype=np.float32)
+        validation_x = np.asarray(validation_x, dtype=np.float32)
+        if (
+            validation_theta.ndim != 2
+            or validation_theta.shape[1] != 11
+            or validation_x.shape != (len(validation_theta), expected_x_dim)
+            or len(validation_theta) < 1
+        ):
+            raise ValueError("internal validation arrays must have non-empty matching (N,11) and (N,D) shapes")
+        if not np.isfinite(validation_theta).all() or not np.isfinite(validation_x).all():
+            raise ValueError("internal validation arrays must be finite")
     if updates < 1 or seed < 0:
         raise ValueError("updates and seed must be positive/non-negative")
     batch_size = int(training_recipe["training_batch_size"])
@@ -1154,9 +1457,30 @@ def train_shared_flow_updates(
         show_progress_bars=False,
     )
     inference._neural_net = builder(theta_tensor, x_tensor).to(device)
+    if initial_state_dict is not None:
+        inference._neural_net.load_state_dict(initial_state_dict)
+    use_custom_scope = trainable_scope != "all"
+    optim_params = (
+        _select_trainable_parameters(inference._neural_net, trainable_scope)
+        if use_custom_scope
+        else list(inference._neural_net.parameters())
+    )
+    anchor_params = (
+        [param.detach().clone() for param in optim_params]
+        if weight_anchor > 0.0
+        else None
+    )
     inference._round = 0
-    inference.optimizer = torch.optim.Adam(
-        list(inference._neural_net.parameters()), lr=learning_rate
+    if weight_decay > 0.0:
+        inference.optimizer = torch.optim.AdamW(optim_params, lr=learning_rate, weight_decay=float(weight_decay))
+    else:
+        inference.optimizer = torch.optim.Adam(optim_params, lr=learning_rate)
+    scheduler = (
+        torch.optim.lr_scheduler.CosineAnnealingLR(
+            inference.optimizer, T_max=int(updates), eta_min=0.1 * learning_rate
+        )
+        if lr_schedule == "cosine"
+        else None
     )
     loader = _all_rows_loader(theta_tensor, x_tensor, batch_size)
     loss_args = LossArgsNPE(
@@ -1164,21 +1488,52 @@ def train_shared_flow_updates(
         calibration_kernel=lambda values: torch.ones([len(values)], device=inference._device),
         force_first_round_loss=False,
     )
-    losses, update_stats = _run_exact_update_loop(
-        inference,
-        loader,
-        updates=updates,
-        clip_max_norm=clip_max_norm,
-        loss_args=loss_args,
-        training_example_count=len(theta),
-    )
+    try:
+        losses, update_stats = _run_exact_update_loop(
+            inference,
+            loader,
+            updates=updates,
+            clip_max_norm=clip_max_norm,
+            loss_args=loss_args,
+            training_example_count=len(theta),
+            weight_anchor=weight_anchor,
+            anchor_params=anchor_params,
+            trainable_params=optim_params if use_custom_scope else None,
+            scheduler=scheduler,
+            condition_noise_std=condition_noise_std,
+            condition_dropout_prob=condition_dropout_prob,
+            seed=seed,
+            validation_theta=validation_theta,
+            validation_x=validation_x,
+            eval_interval=eval_interval,
+        )
+    finally:
+        for param in inference._neural_net.parameters():
+            param.requires_grad_(True)
+    loss_terms = ["registered round-0 SNPE-C conditional NLL"]
+    if weight_anchor > 0.0:
+        loss_terms.append("quadratic weight anchor")
+    if weight_decay > 0.0:
+        loss_terms.append("AdamW weight decay")
+    if condition_noise_std > 0.0:
+        loss_terms.append("condition Gaussian noise")
+    if condition_dropout_prob > 0.0:
+        loss_terms.append("condition dropout")
     return inference._neural_net, losses, {
         **update_stats,
-        "training_batch_size": int(training_recipe["training_batch_size"]),
+        "training_batch_size": batch_size,
+        "learning_rate": learning_rate,
+        "weight_anchor": float(weight_anchor),
+        "weight_decay": float(weight_decay),
+        "lr_schedule": lr_schedule,
+        "condition_noise_std": float(condition_noise_std),
+        "condition_dropout_prob": float(condition_dropout_prob),
+        "trainable_scope": trainable_scope,
+        "trainable_parameter_count": int(sum(p.numel() for p in optim_params)),
         "last_update_loss": losses[-1],
         "seed": int(seed),
         "device": device,
-        "loss": "registered round-0 SNPE-C conditional NLL",
+        "loss": " + ".join(loss_terms),
     }
 
 
@@ -1270,6 +1625,25 @@ def _write_json(path: Path, payload: Any) -> None:
     os.replace(temporary, path)
 
 
+def _guard_independent_outputs(
+    model_dir: Path,
+    output_dir: Path,
+    *,
+    base_model_dir: Path | None = None,
+) -> tuple[Path, Path]:
+    resolved_model = Path(model_dir).expanduser().resolve()
+    resolved_output = Path(output_dir).expanduser().resolve()
+    if resolved_model == FROZEN_SHARED_MODEL_DIR or resolved_output == FROZEN_SHARED_RESULTS_DIR:
+        raise FileExistsError("refusing to overwrite the frozen published 47593 shared artifacts")
+    if base_model_dir is not None and resolved_model == Path(base_model_dir).expanduser().resolve():
+        raise FileExistsError("refusing to overwrite the base pretrained model directory")
+    if resolved_model == resolved_output:
+        raise ValueError("model_dir and output_dir must be distinct directories")
+    if resolved_model.exists() or resolved_output.exists():
+        raise FileExistsError(f"refusing existing shared model/results path: {resolved_model}, {resolved_output}")
+    return resolved_model, resolved_output
+
+
 def train_and_evaluate_shared(
     prepared: Mapping[str, Any],
     config: Mapping[str, Any],
@@ -1281,7 +1655,7 @@ def train_and_evaluate_shared(
     diagnostic_samples: int | None = None,
     max_sampling_time_s: float = 600.0,
 ) -> dict[str, Any]:
-    """Train the frozen shared model once, evaluate frozen val/test groups, and publish artifacts."""
+    """Train a cross-cell shared endpoint model, evaluate frozen val/test groups, and publish."""
     import torch
     from sbi.inference.posteriors.direct_posterior import DirectPosterior
 
@@ -1305,17 +1679,9 @@ def train_and_evaluate_shared(
         for record in prepared["report"].get("pool_records", ())
     ):
         raise ValueError("shared training inputs do not all report the registered initialization semantics")
-    if model_dir is None:
-        model_dir = _resolve_project_path(config["model_artifact_root"])
-    else:
-        model_dir = Path(model_dir).expanduser().resolve()
-    if output_dir is None:
-        output_dir = _resolve_project_path(config["results_root"])
-    else:
-        output_dir = Path(output_dir).expanduser().resolve()
-    model_dir, output_dir = Path(model_dir), Path(output_dir)
-    if model_dir.exists() or output_dir.exists():
-        raise FileExistsError(f"refusing existing shared model/results path: {model_dir}, {output_dir}")
+    model_dir = _resolve_project_path(config["model_artifact_root"]) if model_dir is None else Path(model_dir)
+    output_dir = _resolve_project_path(config["results_root"]) if output_dir is None else Path(output_dir)
+    model_dir, output_dir = _guard_independent_outputs(model_dir, output_dir)
 
     recipe_path = _resolve_project_path(config["source_contracts"]["training_recipe"])
     prior_path = _resolve_project_path(config["source_contracts"]["prior"])
@@ -1326,26 +1692,64 @@ def train_and_evaluate_shared(
     updates = int(training_config["updates"])
     seed = int(training_config["seed"])
     device = str(training_config["device"])
-    if updates != 2000 or seed != 0 or device != "cpu":
-        raise ValueError("shared training config must retain the confirmed 2000-update/seed-0/CPU choice")
+    if config.get("experiment") == EXPERIMENT_FULL_NATIVE:
+        if updates != 2000 or seed != 0 or device != "cpu":
+            raise ValueError("shared training config must retain the confirmed 2000-update/seed-0/CPU choice")
+        weight_decay = 0.0
+        lr_schedule = "constant"
+        condition_noise_std = 0.0
+        condition_dropout_prob = 0.0
+    else:
+        for override_key in ("training_batch_size", "learning_rate", "clip_max_norm"):
+            if isinstance(training_config.get(override_key), (int, float)) and not isinstance(
+                training_config.get(override_key), bool
+            ):
+                recipe_training[override_key] = training_config[override_key]
+        weight_decay = float(training_config.get("weight_decay", 0.0))
+        lr_schedule = str(training_config.get("lr_schedule", "constant"))
+        condition_noise_std = float(training_config.get("condition_noise_std", 0.0))
+        condition_dropout_prob = float(training_config.get("condition_dropout_prob", 0.0))
 
     scaler = prepared["scaler"]
     scaler_payload = dict(prepared["scaler_payload"])
+    projector = prepared.get("projector")
+    projector_payload = prepared.get("projector_payload")
+    if projector is not None and projector_payload is not None:
+        condition_dim = int(projector.output_dim)
+        condition_schema = PROJECTED_NATIVE_CONDITION_SCHEMA
+        cond_names = projector.field_names
+        cond_units = projector.field_units
+        cond_blocks = projector_payload["blocks"]
+    else:
+        condition_dim = EXPECTED_CONDITION_DIMENSION
+        condition_schema = FULL_NATIVE_CONDITION_SCHEMA
+        cond_names = scaler.field_names
+        cond_units = scaler.field_units
+        cond_blocks = scaler_payload["blocks"]
+    expected_input_dim = QV_OBSERVATION_DIM + condition_dim
     spec = build_endpoint_estimator_spec(
         recipe["flow"],
         prior_config=prior_config,
-        condition_dim=EXPECTED_CONDITION_DIMENSION,
-        condition_feature_names=scaler.field_names,
-        condition_feature_units=scaler.field_units,
-        condition_blocks=scaler_payload["blocks"],
-        condition_schema=FULL_NATIVE_CONDITION_SCHEMA,
+        condition_dim=condition_dim,
+        condition_feature_names=cond_names,
+        condition_feature_units=cond_units,
+        condition_blocks=cond_blocks,
+        condition_schema=condition_schema,
     )
     spec["condition_scaler"] = scaler_payload
+    if projector_payload is not None:
+        spec["condition_projector"] = dict(projector_payload)
     spec["condition_layout_signature"] = scaler_payload["layout_signature"]
-    spec["condition_input_transform"] = "training-cell equal-weight mean/std; QV block unchanged"
-    spec["input_assembly"] = "registered QV200 followed by standardized full-native condition188"
-    if spec.get("observation_dim") != EXPECTED_INPUT_DIMENSION:
-        raise ValueError("shared estimator must preserve the 388D QV plus full-native layout")
+    if projector is not None:
+        proj_tag = f"{projector.mode}{'_whitened' if projector.whiten else ''}({condition_dim}D)"
+        spec["condition_input_transform"] = (
+            f"training-cell equal-weight mean/std + {proj_tag}; QV block unchanged"
+        )
+    else:
+        spec["condition_input_transform"] = "training-cell equal-weight mean/std; QV block unchanged"
+    spec["input_assembly"] = f"registered QV200 followed by frozen {condition_schema}({condition_dim}D)"
+    if spec.get("observation_dim") != expected_input_dim:
+        raise ValueError(f"shared estimator must preserve the {expected_input_dim}D QV plus condition layout")
 
     prior = build_prior(prior_config, device)
     train_inputs = prepared["groups"]["train"]
@@ -1358,6 +1762,10 @@ def train_and_evaluate_shared(
         updates=updates,
         seed=seed,
         device=device,
+        weight_decay=weight_decay,
+        lr_schedule=lr_schedule,
+        condition_noise_std=condition_noise_std,
+        condition_dropout_prob=condition_dropout_prob,
     )
     direct = DirectPosterior(
         posterior_estimator=network,
@@ -1367,7 +1775,7 @@ def train_and_evaluate_shared(
         direct,
         prior_config,
         device=device,
-        observation_dim=EXPECTED_INPUT_DIMENSION,
+        observation_dim=expected_input_dim,
     )
 
     validation_recipe = recipe.get("validation", {})
@@ -1514,3 +1922,334 @@ def _publish_shared_run(
         "results_dir": output_dir.as_posix(),
         "updates": len(update_losses),
     }
+
+
+def _condition_transformer_from_spec(spec: Mapping[str, Any]):
+    if isinstance(spec.get("condition_projector"), Mapping):
+        return EndpointConditionProjector.from_dict(spec["condition_projector"])
+    if isinstance(spec.get("condition_scaler"), Mapping):
+        return EndpointConditionScaler.from_dict(spec["condition_scaler"])
+    raise EndpointConditionUnsupported("estimator spec does not carry a frozen condition scaler or projector")
+
+
+def _assemble_cell_observations(
+    dataset: Any,
+    condition_vector: np.ndarray,
+    *,
+    expected_input_dim: int,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    theta = np.asarray(dataset.sampling_coordinates, dtype=np.float32)
+    qv = np.ascontiguousarray(np.asarray(dataset.observations, dtype=np.float32).reshape(-1, QV_OBSERVATION_DIM))
+    candidate_ids = np.asarray(dataset.candidate_ids, dtype=np.int64)
+    if theta.ndim != 2 or theta.shape[1] != 11 or len(qv) != len(theta) or candidate_ids.shape != (len(theta),):
+        raise ValueError("target dataset arrays must share matching (N,11), (N,100,2), and (N,) shapes")
+    cond = np.asarray(condition_vector, dtype=np.float32).reshape(-1)
+    repeated = np.repeat(cond[None, :], len(theta), axis=0)
+    x = np.ascontiguousarray(np.concatenate((qv, repeated), axis=1), dtype=np.float32)
+    if x.shape != (len(theta), expected_input_dim) or not np.isfinite(theta).all() or not np.isfinite(x).all():
+        raise ValueError("assembled target-cell observations must be finite and match observation_dim")
+    query_qv = np.asarray(dataset.measured_condition_qv, dtype=np.float32).reshape(QV_OBSERVATION_DIM)
+    query_x = np.ascontiguousarray(np.concatenate((query_qv, cond)).astype(np.float32))
+    if not np.isfinite(query_x).all():
+        raise ValueError("target-cell measured query vector contains nonfinite entries")
+    return theta, x, candidate_ids, query_x
+
+
+def _evaluate_target_slice(
+    posterior: Any,
+    *,
+    theta: np.ndarray,
+    x: np.ndarray,
+    candidate_ids: np.ndarray,
+    query_x: np.ndarray,
+    prior_config: Mapping[str, Any],
+    author_prior: Mapping[str, Any],
+    prior_nll: float,
+    seed: int,
+    diagnostic_samples: int,
+    max_sampling_time_s: float,
+) -> dict[str, Any]:
+    from calibration.joule_mj1_endpoint_sbi_evaluation import (
+        _nll_summary,
+        pairwise_negative_log_density,
+        raw_posterior_domain_report,
+        shuffled_condition_pairs,
+    )
+
+    paired = pairwise_negative_log_density(
+        posterior, theta=theta, observations=x, candidate_ids=candidate_ids
+    )
+    shuffled_ids, shuffled_x = shuffled_condition_pairs(theta, x, candidate_ids, seed=seed + 1)
+    shuffled = pairwise_negative_log_density(
+        posterior,
+        theta=theta,
+        observations=shuffled_x,
+        candidate_ids=candidate_ids,
+        condition_candidate_ids=shuffled_ids,
+    )
+    query_domain = raw_posterior_domain_report(
+        posterior,
+        query_x,
+        author_config=dict(author_prior),
+        registered_config=dict(prior_config),
+        count=int(diagnostic_samples),
+        seed=seed + 101,
+        max_time_s=max_sampling_time_s,
+    )
+    return {
+        "count": int(len(theta)),
+        "pairwise_nll": _nll_summary(paired),
+        "condition_shuffled_baseline": {"seed": int(seed + 1), **_nll_summary(shuffled)},
+        "prior_only_baseline": {"mean_negative_log_density": float(prior_nll), "count": int(len(theta))},
+        "query_posterior_domain": query_domain,
+    }
+
+
+def finetune_endpoint_posterior_on_target_cell(
+    *,
+    base_model_dir: str | Path,
+    target_cell_id: int,
+    target_dataset: Any,
+    target_condition: EndpointNativeCondition,
+    output_model_dir: str | Path,
+    output_results_dir: str | Path,
+    adapt_budget: int = 150,
+    eval_dataset: Any | None = None,
+    updates: int = 80,
+    batch_size: int = 32,
+    learning_rate: float = 1e-4,
+    weight_anchor: float = 0.0,
+    weight_decay: float = 0.0,
+    lr_schedule: str = "constant",
+    adapt_layers: str = "all",
+    adapt_mode: str = "finetune",
+    internal_val_fraction: float = 0.0,
+    early_stopping_eval_interval: int = 5,
+    condition_noise_std: float = 0.0,
+    clip_max_norm: float = 21.0,
+    seed: int = 0,
+    device: str = "cpu",
+    prior_config_path: str | Path = "configs/sbi_0p1c_prior.json",
+    diagnostic_samples: int = 1000,
+    max_sampling_time_s: float = 600.0,
+) -> dict[str, Any]:
+    """Adapt or train from scratch on a small disjoint target-cell budget."""
+    import torch
+    from sbi.inference.posteriors.direct_posterior import DirectPosterior
+
+    from calibration.joule_mj1_endpoint_sbi_evaluation import estimate_raw_prior_domain
+    from calibration.joule_mj1_endpoint_sbi_train import EndpointSbiPosterior, build_endpoint_estimator
+    from calibration.sbi_0p1c_observation import load_config as load_prior_config
+    from calibration.sbi_0p1c_posterior import build_prior
+
+    base_dir = Path(base_model_dir).expanduser().resolve()
+    out_model_dir, out_results_dir = _guard_independent_outputs(
+        Path(output_model_dir), Path(output_results_dir), base_model_dir=base_dir
+    )
+    if adapt_budget < 1 or updates < 1 or batch_size < 1 or learning_rate <= 0.0 or clip_max_norm <= 0.0 or seed < 0:
+        raise ValueError("fine-tuning budget, updates, batch_size, lr, clip_norm must be positive and seed >= 0")
+    if adapt_mode not in SUPPORTED_ADAPT_MODES:
+        raise ValueError(f"unsupported adapt_mode: {adapt_mode!r}")
+    if adapt_layers not in SUPPORTED_TRAINABLE_SCOPES:
+        raise ValueError(f"unsupported adapt_layers: {adapt_layers!r}")
+    if adapt_mode == "from_scratch" and (weight_anchor > 0.0 or adapt_layers != "all"):
+        raise ValueError("from_scratch adapt_mode cannot be combined with weight_anchor or selective adapt_layers")
+    if not math.isfinite(internal_val_fraction) or not (0.0 <= internal_val_fraction < 0.5):
+        raise ValueError("internal_val_fraction must be in [0.0, 0.5)")
+    if early_stopping_eval_interval < 1:
+        raise ValueError("early_stopping_eval_interval must be positive")
+
+    base_spec = _read_json(base_dir / "estimator_spec.json")
+    transformer = _condition_transformer_from_spec(base_spec)
+    cond_vec = np.asarray(transformer.transform(target_condition), dtype=np.float32)
+    expected_input_dim = int(base_spec["observation_dim"])
+    if int(target_condition.cell_id) != int(target_cell_id):
+        raise ValueError("target_condition.cell_id must match target_cell_id")
+    if cond_vec.shape != (expected_input_dim - QV_OBSERVATION_DIM,):
+        raise ValueError("transformed target condition width disagrees with base estimator spec")
+
+    theta_all, x_all, ids_all, query_x = _assemble_cell_observations(
+        target_dataset, cond_vec, expected_input_dim=expected_input_dim
+    )
+    if eval_dataset is None:
+        if len(theta_all) <= adapt_budget:
+            raise ValueError("target_dataset must have strictly more rows than adapt_budget for disjoint evaluation")
+        adapt_theta, adapt_x, adapt_ids = theta_all[:adapt_budget], x_all[:adapt_budget], ids_all[:adapt_budget]
+        eval_theta, eval_x, eval_ids = theta_all[adapt_budget:], x_all[adapt_budget:], ids_all[adapt_budget:]
+    else:
+        if len(theta_all) < adapt_budget:
+            raise ValueError("target_dataset has fewer rows than adapt_budget")
+        adapt_theta, adapt_x, adapt_ids = theta_all[:adapt_budget], x_all[:adapt_budget], ids_all[:adapt_budget]
+        eval_theta, eval_x, eval_ids, _ = _assemble_cell_observations(
+            eval_dataset, cond_vec, expected_input_dim=expected_input_dim
+        )
+    if not set(adapt_ids.tolist()).isdisjoint(set(eval_ids.tolist())):
+        raise ValueError("adaptation and evaluation candidate_ids must be strictly disjoint")
+
+    if internal_val_fraction > 0.0:
+        if len(adapt_theta) < 2:
+            raise ValueError("internal_val_fraction > 0 requires at least 2 adaptation rows")
+        n_val = max(1, int(round(len(adapt_theta) * float(internal_val_fraction))))
+        if n_val >= len(adapt_theta):
+            n_val = len(adapt_theta) - 1
+        perm = np.random.default_rng(int(seed) + 4099).permutation(len(adapt_theta))
+        train_idx, val_idx = perm[:-n_val], perm[-n_val:]
+        fit_theta, fit_x, fit_ids = adapt_theta[train_idx], adapt_x[train_idx], adapt_ids[train_idx]
+        val_theta, val_x, val_ids = adapt_theta[val_idx], adapt_x[val_idx], adapt_ids[val_idx]
+    else:
+        fit_theta, fit_x, fit_ids = adapt_theta, adapt_x, adapt_ids
+        val_theta, val_x, val_ids = None, None, np.empty((0,), dtype=np.int64)
+    effective_batch_size = min(int(batch_size), len(fit_theta))
+
+    prior_config = load_prior_config(_resolve_project_path(prior_config_path))
+    author_prior = _read_json(_resolve_project_path("configs/internal/sbi_0p1c.json"))
+    prior_report = estimate_raw_prior_domain(
+        author_prior, prior_config, sample_count=1000, seed=int(seed) + 17
+    )
+    prior_nll = float(prior_report["prior_only_negative_log_density"])
+
+    state_dict = torch.load(base_dir / "estimator.pt", map_location=device, weights_only=True)
+    base_net = build_endpoint_estimator(base_spec, device=device)
+    base_net.load_state_dict(state_dict)
+    base_net.eval()
+    before_posterior = EndpointSbiPosterior(
+        DirectPosterior(posterior_estimator=base_net, prior=build_prior(prior_config, device)),
+        prior_config,
+        device=device,
+        observation_dim=expected_input_dim,
+    )
+    before_eval = _evaluate_target_slice(
+        before_posterior,
+        theta=eval_theta,
+        x=eval_x,
+        candidate_ids=eval_ids,
+        query_x=query_x,
+        prior_config=prior_config,
+        author_prior=author_prior,
+        prior_nll=prior_nll,
+        seed=int(seed) + int(target_cell_id),
+        diagnostic_samples=diagnostic_samples,
+        max_sampling_time_s=max_sampling_time_s,
+    )
+
+    finetuned_spec = dict(base_spec)
+    finetuned_spec["finetune_provenance"] = {
+        "base_model_dir": base_dir.as_posix(),
+        "adapt_mode": adapt_mode,
+        "adapt_layers": adapt_layers,
+        "target_cell_id": int(target_cell_id),
+        "adapt_budget": int(len(adapt_theta)),
+        "adapt_fit_count": int(len(fit_theta)),
+        "adapt_internal_val_count": int(len(val_ids)),
+        "internal_val_fraction": float(internal_val_fraction),
+        "early_stopping_eval_interval": int(early_stopping_eval_interval),
+        "updates": int(updates),
+        "batch_size": int(effective_batch_size),
+        "learning_rate": float(learning_rate),
+        "weight_anchor": float(weight_anchor),
+        "weight_decay": float(weight_decay),
+        "lr_schedule": lr_schedule,
+        "condition_noise_std": float(condition_noise_std),
+        "seed": int(seed),
+        "condition_scaler_refitted": False,
+    }
+    adapted_net, adapt_losses, update_stats = train_shared_flow_updates(
+        finetuned_spec,
+        build_prior(prior_config, device),
+        fit_theta,
+        fit_x,
+        training_recipe={
+            "training_batch_size": int(effective_batch_size),
+            "learning_rate": float(learning_rate),
+            "clip_max_norm": float(clip_max_norm),
+        },
+        updates=updates,
+        seed=seed,
+        device=device,
+        initial_state_dict=None if adapt_mode == "from_scratch" else state_dict,
+        weight_anchor=weight_anchor,
+        weight_decay=weight_decay,
+        lr_schedule=lr_schedule,
+        condition_noise_std=condition_noise_std,
+        trainable_scope=adapt_layers,
+        validation_theta=val_theta,
+        validation_x=val_x,
+        eval_interval=early_stopping_eval_interval,
+    )
+    after_posterior = EndpointSbiPosterior(
+        DirectPosterior(posterior_estimator=adapted_net, prior=build_prior(prior_config, device)),
+        prior_config,
+        device=device,
+        observation_dim=expected_input_dim,
+    )
+    after_eval = _evaluate_target_slice(
+        after_posterior,
+        theta=eval_theta,
+        x=eval_x,
+        candidate_ids=eval_ids,
+        query_x=query_x,
+        prior_config=prior_config,
+        author_prior=author_prior,
+        prior_nll=prior_nll,
+        seed=int(seed) + int(target_cell_id) + 500,
+        diagnostic_samples=diagnostic_samples,
+        max_sampling_time_s=max_sampling_time_s,
+    )
+
+    before_mean = float(before_eval["pairwise_nll"]["mean"])
+    after_mean = float(after_eval["pairwise_nll"]["mean"])
+    report = {
+        "schema_version": 1,
+        "experiment": "SBI_endpoint_target_cell_finetune",
+        "dataset_role": "Joule-adapted synthetic target-cell forwards",
+        "base_model_dir": base_dir.as_posix(),
+        "output_model_dir": out_model_dir.as_posix(),
+        "adapt_mode": adapt_mode,
+        "adapt_layers": adapt_layers,
+        "target_cell_id": int(target_cell_id),
+        "condition_scaler_refitted": False,
+        "adapt_example_count": int(len(adapt_theta)),
+        "adapt_fit_count": int(len(fit_theta)),
+        "adapt_internal_val_count": int(len(val_ids)),
+        "eval_example_count": int(len(eval_theta)),
+        "adapt_candidate_ids": [int(v) for v in adapt_ids.tolist()],
+        "adapt_fit_candidate_ids": [int(v) for v in fit_ids.tolist()],
+        "adapt_internal_val_candidate_ids": [int(v) for v in val_ids.tolist()],
+        "eval_candidate_ids": [int(v) for v in eval_ids.tolist()],
+        "updates": update_stats,
+        "first_adapt_loss": float(adapt_losses[0]),
+        "last_adapt_loss": float(adapt_losses[-1]),
+        "before_finetuning": before_eval,
+        "after_finetuning": after_eval,
+        "eval_nll_delta_after_minus_before": after_mean - before_mean,
+        "parameter_truth_available": False,
+        "scientific_acceptance": False,
+        "verdict_emitted": False,
+    }
+    out_model_dir.parent.mkdir(parents=True, exist_ok=True)
+    out_results_dir.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=f".{out_model_dir.name}_staging_", dir=out_model_dir.parent) as model_tmp:
+        with tempfile.TemporaryDirectory(prefix=f".{out_results_dir.name}_staging_", dir=out_results_dir.parent) as result_tmp:
+            model_stage = Path(model_tmp)
+            result_stage = Path(result_tmp)
+            with (model_stage / "estimator.pt").open("wb") as stream:
+                torch.save(adapted_net.state_dict(), stream)
+                stream.flush()
+                os.fsync(stream.fileno())
+            _write_json(model_stage / "estimator_spec.json", finetuned_spec)
+            (model_stage / "README.md").write_text(
+                f"# Target-cell fine-tuned endpoint SBI model (cell_{int(target_cell_id)})\n\n"
+                "Adapted from a frozen cross-cell shared endpoint posterior with condition transform frozen.\n",
+                encoding="utf-8",
+            )
+            _write_json(result_stage / "finetune_report.json", report)
+            (result_stage / "README.md").write_text(
+                f"# Target-cell fine-tuning evaluation (cell_{int(target_cell_id)})\n\n"
+                "Descriptive before/after evaluation on disjoint held-out target-cell rows.\n",
+                encoding="utf-8",
+            )
+            if out_model_dir.exists() or out_results_dir.exists():
+                raise FileExistsError(f"refusing existing target fine-tune output: {out_model_dir}, {out_results_dir}")
+            model_stage.rename(out_model_dir)
+            result_stage.rename(out_results_dir)
+    return report

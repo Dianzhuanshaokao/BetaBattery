@@ -58,6 +58,7 @@ ENDPOINT_OBSERVATION_DIM = QV_OBSERVATION_DIM + CONDITION_DIM
 # The 24D scalar summary belongs to the legacy single-endpoint dataset adapter.
 FULL_NATIVE_CONDITION_DIM = 188
 FULL_NATIVE_CONDITION_SCHEMA = "full_native_endpoint_v1"
+PROJECTED_NATIVE_CONDITION_SCHEMA = "projected_native_endpoint_v1"
 # ``sbi_0p1c_training.DATASET_STATUS``; repeated here so the adapter does not
 # import the torch/sbi training module just to reject the old manifest.
 SBI_0P1C_200D_DATASET_STATUS = "simulation_dataset_complete"
@@ -116,7 +117,12 @@ def _validate_condition_axis(
             ):
                 raise ValueError("condition_blocks must carry valid [start, stop) ranges")
 
-    if condition_dim > CONDITION_DIM:
+    if schema == PROJECTED_NATIVE_CONDITION_SCHEMA:
+        if condition_dim < 1 or condition_dim > FULL_NATIVE_CONDITION_DIM:
+            raise ValueError("projected_native_endpoint_v1 requires 1 <= condition_dim <= 188")
+        if names is None or units is None or not blocks:
+            raise ValueError("projected_native_endpoint_v1 requires names, units, and block metadata")
+    elif condition_dim > CONDITION_DIM:
         if condition_dim != FULL_NATIVE_CONDITION_DIM or schema != FULL_NATIVE_CONDITION_SCHEMA:
             raise ValueError("expanded condition axes require the registered 188D full-native schema")
         if names is None or units is None or not blocks:
@@ -437,6 +443,11 @@ def build_endpoint_network_spec(
         spec["input_assembly"] = (
             "registered row-major Q-V 200D followed by the frozen train-cell-"
             "standardized full-native 188D condition block"
+        )
+    elif condition_schema == PROJECTED_NATIVE_CONDITION_SCHEMA:
+        spec["input_assembly"] = (
+            "registered row-major Q-V 200D followed by the frozen train-cell-"
+            f"projected {condition_dim}D native condition block"
         )
     return spec
 

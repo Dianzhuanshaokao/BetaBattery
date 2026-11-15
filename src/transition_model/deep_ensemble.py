@@ -8,6 +8,16 @@ import torch
 import torch.nn as nn
 import torch.optim as optim
 
+from lifecycle.contracts import LIFECYCLE_STATE_KEYS
+from transition_model.model import (
+    CANONICAL_OUTPUT_DIM,
+    LEGACY_22D_KEEP_INDICES,
+    LEGACY_22D_SCHEMA_VERSION,
+    migrate_legacy_22d_targets,
+    prepare_21d_targets,
+    unpack_21d_prediction,
+)
+
 if TYPE_CHECKING:
     from lifecycle.contracts import LifecycleAction, LifecycleState
     from transition_model.model import TransitionOutput
@@ -16,7 +26,7 @@ if TYPE_CHECKING:
 class SingleMLPModel(nn.Module):
     """Single Multi-Layer Perceptron member within the Deep Ensemble."""
 
-    def __init__(self, input_dim: int = 21, hidden_dim: int = 128, output_dim: int = 16):
+    def __init__(self, input_dim: int = 21, hidden_dim: int = 128, output_dim: int = CANONICAL_OUTPUT_DIM):
         super().__init__()
         self.input_dim = input_dim
         self.output_dim = output_dim
@@ -47,25 +57,14 @@ class DeepEnsembleTransitionModel:
       Ensemble variance/standard deviation quantifies epistemic uncertainty.
     """
 
-    _state_keys = [
-        "soh",
-        "resistance_ohm",
-        "temperature_k",
-        "throughput_ah",
-        "lli_pct",
-        "lam_ne_pct",
-        "lam_pe_pct",
-        "soh_trend",
-        "resistance_trend",
-        "uncertainty_score",
-    ]
+    _state_keys = list(LIFECYCLE_STATE_KEYS)
 
     def __init__(
         self,
         num_models: int = 5,
         hidden_dim: int = 128,
         input_dim: int = 21,
-        output_dim: int = 22,
+        output_dim: int = CANONICAL_OUTPUT_DIM,
         device: str | torch.device = "cpu",
         config: dict[str, Any] | None = None,
         weights_path: str | Path | None = None,
@@ -152,17 +151,15 @@ class DeepEnsembleTransitionModel:
             if len(args) > 4:
                 priv_obs = args[4]
 
-        if priv_obs is None or np.asarray(priv_obs).ndim != 2 or np.asarray(priv_obs).shape[1] != 6:
-            raise ValueError("DeepEnsembleTransitionModel requires six privileged physics targets")
+        states_input, targets = prepare_21d_targets(
+            states=states,
+            next_states=next_states,
+            diagnostics=diagnostics,
+            risks=risks,
+            priv_obs=priv_obs,
+        )
 
-        # Targets: 10 state deltas + 3 diagnostics + 3 risks + (6 priv_obs if available)
-        state_deltas = next_states - states
-        target_list = [state_deltas, diagnostics, risks]
-        if priv_obs is not None and priv_obs.shape[1] == 6:
-            target_list.append(priv_obs)
-        targets = np.concatenate(target_list, axis=1)
-
-        features = self._extract_features(states, actions, contexts)
+        features = self._extract_features(states_input, actions, contexts)
         n_samples, feat_dim = features.shape
         target_dim = targets.shape[1]
         if feat_dim != self.input_dim or target_dim != self.output_dim:
@@ -288,68 +285,13 @@ class DeepEnsembleTransitionModel:
         )
 
         mean_pred, std_pred = self.predict_ensemble(state_vec, action_vec, context_vec)
-        mean_pred = mean_pred[0]
-        std_pred = std_pred[0]
-
-        # Delta increments for 10 state channels
-        delta_s = mean_pred[:10]
-        next_state_vec = state_vec[0] + delta_s
-
-        # Monotonic capacity degradation & resistance growth constraints
-        curr_soh = float(state.get("soh", 100.0))
-        next_state_vec[0] = min(curr_soh, max(0.0, float(next_state_vec[0])))
-        curr_r = float(state.get("resistance_ohm", 0.03))
-        next_state_vec[1] = max(curr_r, float(next_state_vec[1]))
-        next_state_vec[2] = max(273.15, float(next_state_vec[2]))  # Temperature K
-        next_state_vec[3] = max(float(state.get("throughput_ah", 0.0)), float(next_state_vec[3]))
-        for idx in range(4, 7):
-            next_state_vec[idx] = max(0.0, float(next_state_vec[idx]))
-
-        # Normalized epistemic uncertainty score
-        uncertainty_score = float(np.mean(std_pred[:10]))
-        next_state_vec[9] = uncertainty_score
-
-        next_state = {k: float(next_state_vec[idx]) for idx, k in enumerate(self._state_keys)}
-
-        diagnostics = {
-            "charging_time": max(0.1, float(mean_pred[10])),
-            "temperature_k": float(mean_pred[11]),
-            "t_max_k": float(mean_pred[11]),
-            "voltage_proxy_v": float(np.clip(mean_pred[12], 2.5, 4.35)),
-            "avg_c_rate": float(np.mean(c_rates)),
-            "i_cut_a": i_cut,
-        }
-        if len(mean_pred) < 22:
-            raise RuntimeError(
-                "DeepEnsembleTransitionModel requires a 22-channel physics checkpoint "
-                "with explicit privileged observations"
-            )
-        eta_plating = float(mean_pred[16])
-        plating_risk = float(np.clip(mean_pred[14], 0.0, 1.0))
-
-        risks = {
-            "life_damage": max(0.0, float(mean_pred[13])),
-            "plating_risk": plating_risk,
-            "thermal_risk": float(np.clip(mean_pred[15], 0.0, 1.0)),
-        }
-        uncertainty = {k: float(std_pred[idx]) for idx, k in enumerate(self._state_keys)}
-
-        # Microscopic privileged observations from 22-channel physics supervision
-        priv_obs = {
-            "eta_plating": float(mean_pred[16]),
-            "delta_l_sei": float(max(0.0, mean_pred[17])),
-            "cs_surf_ne": float(max(0.0, mean_pred[18])),
-            "cs_surf_pe": float(max(0.0, mean_pred[19])),
-            "delta_phi_e": float(max(0.0, mean_pred[20])),
-            "delta_temp_core_surf": float(max(0.0, mean_pred[21])),
-        }
-
-        return TransitionOutput(
-            next_state=next_state,
-            diagnostics=diagnostics,
-            risks=risks,
-            uncertainty=uncertainty,
-            priv_obs=priv_obs,
+        return unpack_21d_prediction(
+            state=state,
+            state_vec=state_vec,
+            c_rates=c_rates,
+            i_cut=i_cut,
+            mean_pred=mean_pred[0],
+            std_pred=std_pred[0],
         )
 
     def step_contract(
@@ -383,24 +325,40 @@ class DeepEnsembleTransitionModel:
         }
         torch.save(payload, save_path)
 
-    def load_weights(self, path: str | Path) -> None:
-        """Load ensemble model weights and normalization stats from disk."""
+    def _load_payload(self, path: str | Path) -> dict[str, Any]:
         try:
-            payload = torch.load(path, map_location=self.device, weights_only=False)
+            return torch.load(path, map_location=self.device, weights_only=False)
         except TypeError:
-            payload = torch.load(path, map_location=self.device)
+            return torch.load(path, map_location=self.device)
+
+    def _apply_payload_metadata(self, payload: dict[str, Any], *, target_output_dim: int) -> None:
         self.num_models = int(payload["num_models"])
         self.hidden_dim = int(payload["hidden_dim"])
         self.input_dim = int(payload["input_dim"])
-        self.output_dim = int(payload["output_dim"])
+        self.output_dim = int(target_output_dim)
         self.input_mean = np.asarray(payload["input_mean"], dtype=float)
         self.input_std = np.asarray(payload["input_std"], dtype=float)
-        self.target_mean = np.asarray(payload["target_mean"], dtype=float)
-        self.target_std = np.asarray(payload["target_std"], dtype=float)
         checkpoint_config = dict(payload.get("config", {}))
         runtime_config = dict(self.config)
         self.config = checkpoint_config
         self.config.update(runtime_config)
+
+    def load_weights(self, path: str | Path) -> None:
+        """Load canonical 21-channel ensemble model weights and normalization stats from disk."""
+        payload = self._load_payload(path)
+        ckpt_dim = int(payload["output_dim"])
+        if ckpt_dim == 22:
+            raise ValueError(
+                "Legacy 22-channel ensemble checkpoint detected; migrate explicitly via "
+                f"load_legacy_22d_weights(path, schema_version={LEGACY_22D_SCHEMA_VERSION!r})."
+            )
+        if ckpt_dim != CANONICAL_OUTPUT_DIM:
+            raise ValueError(
+                f"Expected {CANONICAL_OUTPUT_DIM}-channel ensemble checkpoint, got output_dim={ckpt_dim}."
+            )
+        self._apply_payload_metadata(payload, target_output_dim=CANONICAL_OUTPUT_DIM)
+        self.target_mean = np.asarray(payload["target_mean"], dtype=float)
+        self.target_std = np.asarray(payload["target_std"], dtype=float)
 
         self.models = [
             SingleMLPModel(input_dim=self.input_dim, hidden_dim=self.hidden_dim, output_dim=self.output_dim).to(self.device)
@@ -408,5 +366,41 @@ class DeepEnsembleTransitionModel:
         ]
         for model, state_dict in zip(self.models, payload["models"]):
             model.load_state_dict(state_dict)
+
+        self.is_fitted = True
+
+    def load_legacy_22d_weights(self, path: str | Path, *, schema_version: str) -> None:
+        """Explicitly migrate and load a legacy 22-channel ensemble checkpoint into 21D layout."""
+        if schema_version != LEGACY_22D_SCHEMA_VERSION:
+            raise ValueError(
+                f"Unsupported legacy schema_version={schema_version!r}; "
+                f"expected {LEGACY_22D_SCHEMA_VERSION!r}."
+            )
+        payload = self._load_payload(path)
+        ckpt_dim = int(payload["output_dim"])
+        if ckpt_dim != 22:
+            raise ValueError(
+                f"load_legacy_22d_weights requires output_dim=22, got output_dim={ckpt_dim}."
+            )
+        keep_idx = list(LEGACY_22D_KEEP_INDICES)
+        self._apply_payload_metadata(payload, target_output_dim=CANONICAL_OUTPUT_DIM)
+        self.target_mean = np.asarray(payload["target_mean"], dtype=float)[keep_idx]
+        self.target_std = np.asarray(payload["target_std"], dtype=float)[keep_idx]
+
+        self.models = [
+            SingleMLPModel(input_dim=self.input_dim, hidden_dim=self.hidden_dim, output_dim=self.output_dim).to(self.device)
+            for _ in range(self.num_models)
+        ]
+        keep_tensor = torch.as_tensor(keep_idx, dtype=torch.long, device=self.device)
+        for model, raw_state_dict in zip(self.models, payload["models"]):
+            migrated_sd = {}
+            for key, tensor in raw_state_dict.items():
+                if key.endswith(".weight") and tensor.ndim == 2 and tensor.shape[0] == 22:
+                    migrated_sd[key] = tensor.index_select(0, keep_tensor)
+                elif key.endswith(".bias") and tensor.ndim == 1 and tensor.shape[0] == 22:
+                    migrated_sd[key] = tensor.index_select(0, keep_tensor)
+                else:
+                    migrated_sd[key] = tensor
+            model.load_state_dict(migrated_sd)
 
         self.is_fitted = True

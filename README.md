@@ -25,7 +25,7 @@
 ## 参数来源与结果解释
 
 - RPT100没有前一相邻RPT区间，动力学可用注册三角先验众数作为明确标注的技术控制；不能把100→200后验当作RPT100之前已经识别的历史参数。
-- 从某次 RPT 向未来仿真时，先辨识 7D，再在固定 7D、机理初态和边界假设下做 11 维终点 SBI，然后换入新协议。`R_f` 是 5 nm 参考厚度下的等效膜电阻。恒定 SEI 快照的旧 11D 不能代替这个新前向模型下的后验。log10 后验均值不同于物理参数均值，也不同于先验众数。
+- 从某次 RPT 向未来仿真时，物理因果链先恢复并继承上一 RPT 的真实原生电化学状态与当期有效 **11D 状态**（或在尚未启用 11D 条件推理的相邻区间按已冻结有效 11D 起点接续），再在此既有历史基础上辨识 **7D 退化参数**，随后按新工况协议（如 MSCC）前向推演。`R_f` 是 5 nm 参考厚度下的等效膜电阻。在已采集 MJ1 离线数据上可联合历史训练 11D/7D 摊销模型，但在真实电芯在线运行时仅在每次 RPT 完成后按实测更新辨识器（见 [#29](https://github.com/Dianzhuanshaokao/BetaBattery/issues/29) 与[接口契约](src/calibration/joule_mj1_7d_mscc_interval_contract.md)）。恒定 SEI 快照的旧 11D 不能代替新前向模型下的后验。log10 后验均值不同于物理参数均值，也不同于先验众数。
 - SEI厚度、裂纹几何、初始镀锂/死锂、储液池、润湿/干池及机械LAM账本初值属于另设机理隐态假设，不是11D/7D后验附带辨识出的状态。热续接保留原生`c_s(x,r)`、活性物质体积分数字段及机理/账本状态，不将新theta重新写成均匀浓度场；已有原生终态可以直接作为新协议的续接起点。终点SBI的结果应用方式须与该状态保留边界区分。
 - 显式端点映射将eps_s按比例缩放至候选体积加权均值，再按新权重对颗粒浓度加常数偏移，实现目标theta且保留原浓度梯度。其他锂池物质量保持，SEI厚度、孔隙体积及电解液浓度按现有本构一致变化，7D与L_SEI,ref不刷新；越界不裁剪。数学数组投影与原生模型适配的验证范围须分开说明。
 - 初始物理镀锂浓度与`plating_state_scale_mol_m3`分别表示物理种子和数值尺度；solver、容差、网格与模型时长上限属于求解设置。复用内部配置的部分字段时，以实际工厂构造和运行inputs记录解释后端。
@@ -74,6 +74,11 @@ MSCC 固定验证入口为 [scripts/joule_mj1_mscc.py](scripts/joule_mj1_mscc.py
 | 冻结模型的独立same-endpoint test | [joule_mj1_endpoint_sbi_generalization.py](scripts/joule_mj1_endpoint_sbi_generalization.py) |
 | 固定切分NLL、采样诊断及真实Q–V draw0导出 | [joule_mj1_endpoint_sbi_evaluate.py](scripts/joule_mj1_endpoint_sbi_evaluate.py) |
 | 后验候选的独立checkpoint验证 | [joule_mj1_endpoint_validation.py](scripts/joule_mj1_endpoint_validation.py) |
+| 共享跨 cell 原生条件 388D→11D 全链入口 | [joule_mj1_endpoint_sbi_shared.py](scripts/joule_mj1_endpoint_sbi_shared.py)、[数据CPU脚本](slurm/joule_mj1_endpoint_sbi_shared_dataset.sbatch)、[P2D回放CLI](scripts/joule_mj1_endpoint_posterior_replay.py) |
+| MSCC Track A SEI 2D 粒子滤波闭环 | [joule_mj1_mscc_track_a.py](scripts/joule_mj1_mscc_track_a.py)、[数组CPU脚本](slurm/joule_mj1_mscc_track_a_array.sbatch)、[汇总脚本](slurm/joule_mj1_mscc_track_a_aggregate.sbatch) |
+| 任意相邻 RPT（200→300 等）7D+MSCC 热加载续接 | [joule_mj1_adjacent_rpt_mscc.py](scripts/joule_mj1_adjacent_rpt_mscc.py)（实现于 [src](src/degradation/joule_mj1_adjacent_rpt_mscc.py)） |
+| 单端点长期 MSCC 连续运行入口 | [joule_mj1_endpoint_long_run.py](scripts/joule_mj1_endpoint_long_run.py)、[CPU脚本](slurm/joule_mj1_endpoint_long_run.sbatch) |
+| MSCC 专属 7D 区间辨识与 Twin/预检接口契约（前置与 30–50 预检脚手架已落地） | [joule_mj1_7d_mscc_interval_contract.md](src/calibration/joule_mj1_7d_mscc_interval_contract.md) |
 
 共享跨cell试验配置见[专用合同](configs/joule_mj1_endpoint_sbi_shared.json)：原生微分状态按scale/reference还原，连续条件只用训练cell等权fit的冻结变换，cell身份仅作group/provenance。共享模型的代码与实际运行状态见[成果摘要](Achieve.md)。
 
@@ -85,7 +90,6 @@ MSCC 固定验证入口为 [scripts/joule_mj1_mscc.py](scripts/joule_mj1_mscc.py
 | --- | --- | --- |
 | 分支要求 | 科学合同、接口和工程规则 | [AGENTS.md](AGENTS.md) |
 | 当前任务 | 开发步骤、依赖和未决事项 | [Workthrough.md](Workthrough.md) |
-| 本地执行工作区 | 忽略的worktree入口，仅供本机开发使用 | [.claude/worktrees/README.md](.claude/worktrees/README.md) |
 | 成果摘要 | 交付物、实测证据和限制 | [Achieve.md](Achieve.md) |
 | 退化模块要求 | 参数和P2D模块边界 | [src/degradation/AGENTS.md](src/degradation/AGENTS.md) |
 | 强化学习要求 | 环境及后续学习边界 | [src/rl/AGENTS.md](src/rl/AGENTS.md) |

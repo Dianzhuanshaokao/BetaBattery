@@ -69,8 +69,8 @@ def load_config(path, base_config_path=BASE_CONFIG):
     """Validate the identification budget and merge it onto the base observation/prior contract.
 
     The base contract stays the single authority for the protocol, prior and fixed physics.
-    Solver settings are repeated in this budget for provenance, then checked against the
-    registered physical pilot before any forwards can run.
+    Solver and output period default from the registered physical pilot, and any explicit
+    override must match it before any forwards can run.
     """
     base_config_path = Path(base_config_path)
     own = json.loads(Path(path).read_text())
@@ -79,13 +79,18 @@ def load_config(path, base_config_path=BASE_CONFIG):
     if own.get("training_allowed") is not False or own.get("replace_failed_candidates") is not False:
         raise ValueError("real identification neither trains nor replaces failed candidates")
     pilot = json.loads(PILOT_CONFIG.read_text())
-    if (own.get("solver") != pilot.get("solver")
-            or own.get("output_period_s") != pilot.get("output_period_s")):
+    if (("solver" in own and own["solver"] != pilot.get("solver"))
+            or ("output_period_s" in own and own["output_period_s"] != pilot.get("output_period_s"))):
         raise ValueError("solver and output period must match the registered physical-pilot contract")
     forwards = own["forwards"]
     if tuple(forwards["labels"]) != FORWARD_LABELS or forwards["spread_dimension"] != SPREAD_DIMENSION:
         raise ValueError("forward labels or spread dimension changed")
-    return {**load_base_config(base_config_path), **own}
+    return {
+        **load_base_config(base_config_path),
+        "solver": pilot.get("solver"),
+        "output_period_s": pilot.get("output_period_s"),
+        **own,
+    }
 
 
 def _registered_record(root, cell_id, cycle):

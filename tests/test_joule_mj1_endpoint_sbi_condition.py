@@ -11,8 +11,10 @@ from calibration.joule_mj1_endpoint_sbi_condition import (
     EXPECTED_ALGEBRAIC_STATE_DIMENSION,
     EXPECTED_CONDITION_DIMENSION,
     EXPECTED_DIFFERENTIAL_STATE_DIMENSION,
+    EndpointConditionProjector,
     EndpointConditionUnsupported,
     extract_endpoint_native_condition,
+    fit_endpoint_condition_projector,
     fit_endpoint_condition_scaler,
 )
 from degradation.joule_mj1_dryout_bridge import DryoutBoundary
@@ -359,3 +361,113 @@ def test_cell_specific_state_scales_are_unscaled_but_not_bound_into_layout():
     fitted_mean = scaler.mean.copy()
     scaler.transform(cell_b)
     np.testing.assert_array_equal(scaler.mean, fitted_mean)
+
+
+def test_scaler_floors_near_constant_solver_noise_without_breaking_queries_or_legacy():
+    contexts = []
+    # Reproduce 0 < std <= 1e-10 solver noise in col 2 while col 165 has real 1e-9 scale.
+    offsets = (0.0, 1.0e-13, 5.0e-13)
+    phys_offsets = (0.0, 1.5e-9, 3.0e-9)
+    for cell_id, noise, phys in zip((8, 21, 33), offsets, phys_offsets, strict=True):
+        base = extract_endpoint_native_condition(_context(cell_id=cell_id, state_offset=cell_id))
+        values = base.values.copy()
+        values[2] = 2.0e-8 + noise
+        values[165] = 1.0e-7 + phys
+        contexts.append(replace(base, values=values))
+
+    scaler = fit_endpoint_condition_scaler(contexts, training_cell_ids=(8, 21, 33))
+    assert not bool(scaler.constant_mask[2])
+    assert bool(scaler.near_constant_mask[2])
+    assert not bool(scaler.near_constant_mask[165])
+    assert scaler.scale[2] == 1.0
+    assert scaler.std[2] == pytest.approx(np.std(2.0e-8 + np.asarray(offsets), ddof=0))
+    assert scaler.scale[165] == pytest.approx(scaler.std[165])
+
+    heldout_vals = contexts[0].values.copy()
+    heldout_vals[2] = 2.0e-8 + 6.0e-12
+    heldout = replace(
+        contexts[0],
+        values=heldout_vals,
+        context_metadata={**dict(contexts[0].context_metadata), "cell_id": 38},
+    )
+    z = scaler.transform(heldout)
+    assert abs(float(z[2])) < 1e-9
+
+    restored = type(scaler).from_dict(scaler.to_dict())
+    assert contexts[0].field_names[2] in restored.near_constant_columns
+    np.testing.assert_array_equal(restored.scale, scaler.scale)
+
+    legacy_payload = scaler.to_dict()
+    legacy_payload.pop("near_constant_columns", None)
+    legacy_payload.pop("near_constant_std_threshold", None)
+    legacy_restored = type(scaler).from_dict(legacy_payload)
+    assert legacy_restored.near_constant_columns == ()
+    np.testing.assert_array_equal(legacy_restored.scale, scaler.scale)
+
+
+def test_condition_projector_fits_train_cell_svd_rank_without_bypassing_constant_checks():
+    contexts = [
+        extract_endpoint_native_condition(_context(cell_id=cell, state_offset=cell))
+        for cell in (8, 21, 33, 47)
+    ]
+    scaler = fit_endpoint_condition_scaler(contexts, training_cell_ids=(8, 21, 33, 47))
+    # 4 centered training cells span at most rank 3, so rank=10 caps cleanly at <= 3.
+    projector = fit_endpoint_condition_projector(
+        scaler, contexts, mode="svd", rank=10
+    )
+    assert isinstance(projector, EndpointConditionProjector)
+    assert projector.output_dim <= 3
+    assert len(projector.field_names) == projector.output_dim
+    assert projector.projection_matrix.shape == (projector.output_dim, EXPECTED_CONDITION_DIMENSION)
+    np.testing.assert_allclose(
+        projector.projection_matrix @ projector.projection_matrix.T,
+        np.eye(projector.output_dim),
+        atol=1e-10,
+    )
+
+    projected = projector.transform(contexts[1])
+    assert projected.shape == (projector.output_dim,)
+    assert projected.dtype == np.float32
+
+    # Constant feature guard from wrapped scaler stays active after projection.
+    const_idx = contexts[0].field_names.index("seven_d_log10_0")
+    shifted_vals = contexts[0].values.copy()
+    shifted_vals[const_idx] += 0.25
+    with pytest.raises(EndpointConditionUnsupported, match="constant training feature"):
+        projector.transform(replace(contexts[0], values=shifted_vals))
+
+    roundtrip = EndpointConditionProjector.from_dict(projector.to_dict())
+    np.testing.assert_array_equal(roundtrip.transform(contexts[2]), projector.transform(contexts[2]))
+
+    identity = fit_endpoint_condition_projector(scaler, contexts, mode="identity")
+    assert identity.output_dim == EXPECTED_CONDITION_DIMENSION
+    np.testing.assert_array_equal(identity.transform(contexts[0]), scaler.transform(contexts[0]))
+
+
+def test_condition_projector_whitening_unit_train_variance_and_roundtrip():
+    contexts = [
+        extract_endpoint_native_condition(_context(cell_id=cell, state_offset=cell * 1.7))
+        for cell in (8, 21, 33, 47)
+    ]
+    scaler = fit_endpoint_condition_scaler(contexts, training_cell_ids=(8, 21, 33, 47))
+    whitened = fit_endpoint_condition_projector(scaler, contexts, mode="svd", rank=3, whiten=True)
+    assert whitened.whiten is True
+    assert whitened.component_scales is not None
+    assert len(whitened.component_scales) == whitened.output_dim
+    # Orthonormal SVD rows remain intact while output transforms are unit training std.
+    np.testing.assert_allclose(
+        whitened.projection_matrix @ whitened.projection_matrix.T,
+        np.eye(whitened.output_dim),
+        atol=1e-10,
+    )
+    train_proj = np.stack([whitened.transform(c) for c in contexts], axis=0)
+    np.testing.assert_allclose(np.mean(train_proj, axis=0), np.zeros(whitened.output_dim), atol=1e-5)
+    np.testing.assert_allclose(np.std(train_proj, axis=0, ddof=0), np.ones(whitened.output_dim), atol=1e-5)
+
+    roundtrip = EndpointConditionProjector.from_dict(whitened.to_dict())
+    assert roundtrip.whiten is True
+    assert roundtrip.component_scales == whitened.component_scales
+    np.testing.assert_array_equal(roundtrip.transform(contexts[2]), whitened.transform(contexts[2]))
+
+    with pytest.raises(EndpointConditionUnsupported, match="mode='svd'"):
+        fit_endpoint_condition_projector(scaler, contexts, mode="identity", whiten=True)

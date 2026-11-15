@@ -711,6 +711,11 @@ def _build_default_target_assembler(
             forward_factory=forward_factory,
         )
 
+    recorded_solver_cfg = {
+        **{k: v for k, v in solver_cfg.items() if k != "mode"},
+        "kind": "IDAKLUSolver",
+        "configured_base_solver": dict(solver_cfg),
+    }
     return assemble, {
         "draw_start_11d": {
             "cell_id": cell_id,
@@ -719,7 +724,7 @@ def _build_default_target_assembler(
             "physical_values": [float(v) for v in draw_start.physical_values],
         },
         "reference_id": reference.get("reference_id"),
-        "solver": solver_cfg,
+        "solver": recorded_solver_cfg,
     }
 
 

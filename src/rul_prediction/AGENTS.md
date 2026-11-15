@@ -35,11 +35,8 @@ r_EOL是当前主线可行P2D单圈代价的负q99，不能沿用VITO。只有�
 
 ## 6. 验证
 
-**⚠ 2026-10-13：下列测试已随前 Joule 实现退役，命令不可执行。** 本包的骨架代码同日回滚保留，但**无测试、无 Joule 证据**；重建须按根 `AGENTS.md` §5/§6.4 补回测试。原文保留以登记当时的验证方式。
+`features.py` 已对齐 `negative_electrode_potential_v` 与 14D/20D 输入契约并由 `tests/test_lifecycle_contracts.py` 验证拒绝未迁移 `eta_plating`；下列 repeated-action RUL 标签/模型测试及 Joule RUL 权重仍待上游全寿命轨迹生成后重建：
 
 ```bash
-PYTHONPATH=src pytest tests/test_rul.py \
-  tests/test_action_conditioned_rul.py -v
+PYTHONPATH=src:. python -m pytest tests/test_lifecycle_contracts.py -q
 ```
-
-测试必须覆盖 repeated-action 标签、P2D 抽检、Actor/teacher 隔离、吸收 EOL 项、人工截断和正常 H 的零尾值。

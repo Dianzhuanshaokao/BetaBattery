@@ -344,7 +344,7 @@ def _simulate_with_pybamm(
     delta_temp_core_surf = float(max(0.0, t_max_k - state.temperature_k))
 
     priv_obs = {
-        "eta_plating": eta_min,
+        "negative_electrode_potential_v": eta_min,
         "delta_l_sei": delta_l_sei,
         "cs_surf_ne": cs_surf_ne,
         "cs_surf_pe": cs_surf_pe,
@@ -608,7 +608,13 @@ class TransitionDatasetFactory:
             if has_priv:
                 p = item.priv_obs or {}
                 priv_obs_list.append([
-                    float(p.get("eta_plating", 0.0)),
+                    float(p["negative_electrode_potential_v"])
+                    if "negative_electrode_potential_v" in p
+                    else (
+                        float(PrivilegedObservations.from_dict(p).negative_electrode_potential_v)
+                        if "eta_plating" in p
+                        else 0.0
+                    ),
                     float(p.get("delta_l_sei", 0.0)),
                     float(p.get("cs_surf_ne", 0.0)),
                     float(p.get("cs_surf_pe", 0.0)),

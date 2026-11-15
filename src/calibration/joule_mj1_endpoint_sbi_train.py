@@ -64,6 +64,7 @@ from calibration.joule_mj1_endpoint_sbi_training import (
     ENDPOINT_OBSERVATION_DIM,
     FULL_NATIVE_CONDITION_DIM,
     FULL_NATIVE_CONDITION_SCHEMA,
+    PROJECTED_NATIVE_CONDITION_SCHEMA,
     QV_OBSERVATION_DIM,
     build_endpoint_network_builder,
     build_endpoint_network_spec,
@@ -228,6 +229,23 @@ def build_endpoint_estimator(spec: Mapping[str, Any], *, device: str = "cpu"):
             or scaler.get("condition_dimension") != FULL_NATIVE_CONDITION_DIM
         ):
             raise ValueError("full-native estimator schema does not match its frozen condition scaler")
+    elif spec.get("condition_schema") == PROJECTED_NATIVE_CONDITION_SCHEMA:
+        names = tuple(spec.get("condition_feature_names", ()))
+        units = tuple(spec.get("condition_feature_units", ()))
+        projector = spec.get("condition_projector")
+        if (
+            int(condition_dim) < 1
+            or int(condition_dim) > FULL_NATIVE_CONDITION_DIM
+            or len(names) != int(condition_dim)
+            or len(units) != int(condition_dim)
+            or not isinstance(projector, Mapping)
+            or projector.get("output_dim") != int(condition_dim)
+            or tuple(projector.get("field_names", ())) != names
+            or tuple(projector.get("field_units", ())) != units
+            or projector.get("blocks") != spec.get("condition_blocks")
+            or not isinstance(projector.get("scaler"), Mapping)
+        ):
+            raise ValueError("projected-native estimator schema does not match its frozen condition projector")
     import torch
 
     builder = build_endpoint_network_builder(spec)

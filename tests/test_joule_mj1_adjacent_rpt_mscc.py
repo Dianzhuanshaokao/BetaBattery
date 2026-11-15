@@ -612,6 +612,9 @@ def test_build_default_target_assembler_uses_start_rpt_11d_and_preserves_lsei_re
     target = assemble(ckpt, ctx)
     assert meta["draw_start_11d"]["cell_id"] == 8
     assert meta["draw_start_11d"]["rpt_cycle"] == 200
+    assert meta["solver"]["kind"] == "IDAKLUSolver"
+    assert "mode" not in meta["solver"]
+    assert meta["solver"]["configured_base_solver"]["kind"] == "CasadiSolver"
     assert len(forward_inits) == 1
     assert tuple(target.candidate.seven_d_log10_values) == pytest.approx(tuple(target_7d))
     assert target.candidate.parameter_values["Initial SEI thickness [m]"] == pytest.approx(lsei_ref)

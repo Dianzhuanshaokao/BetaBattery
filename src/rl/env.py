@@ -98,6 +98,10 @@ class LifecycleBatteryChargingEnv(gym.Env):
             posterior_std_floor=float(self.config["twin"].get("posterior_std_floor", 1e-4)),
             residual_model=residual_model,
             rng_seed=int(self.config["twin"].get("rng_seed", 0)),
+            n_particles=int(self.config["twin"].get("n_particles", 256)),
+            observation_noise=self.config["twin"].get("observation_noise"),
+            uncertainty_scales=self.config["twin"].get("uncertainty_scales"),
+            uncertainty_scales_version=self.config["twin"].get("uncertainty_scales_version"),
         )
         self.transition_model = ProbabilisticTransitionModel(self.config["transition_model"])
         self.safety_shield = SafetyShield(self.config["constraints"])
@@ -125,9 +129,26 @@ class LifecycleBatteryChargingEnv(gym.Env):
 
     def _state_to_obs(self, state: dict[str, float], std: dict[str, float]) -> np.ndarray:
         values = [float(state[k]) for k in self._state_keys]
-        # expose an aggregate uncertainty in the last slot
-        values[-1] = float(np.mean([std.get(k, 0.0) for k in self._state_keys]))
+        values[-1] = float(self.twin.compute_uncertainty_score(std))
         return np.asarray(values, dtype=np.float32)
+
+    def assimilate_real_observation(
+        self,
+        observation: dict[str, float],
+        *,
+        observation_source: str = "real_rpt",
+        observation_std: dict[str, float] | None = None,
+    ):
+        """Assimilate a genuine RPT or real P2D anchor observation into the digital twin belief."""
+        if self.belief is None:
+            raise RuntimeError("Cannot assimilate observation before LifecycleBatteryChargingEnv.reset()")
+        self.belief = self.twin.update(
+            self.belief,
+            observation,
+            observation_source=observation_source,
+            observation_std=observation_std,
+        )
+        return self.belief
 
     def reset(self, seed=None, options=None):
         super().reset(seed=seed)
@@ -141,7 +162,7 @@ class LifecycleBatteryChargingEnv(gym.Env):
         self.history = []
 
         initial_priv = PrivilegedObservations(
-            eta_plating=0.0,
+            negative_electrode_potential_v=0.0,
             delta_l_sei=0.0,
             cs_surf_ne=12000.0,
             cs_surf_pe=22000.0,
@@ -188,12 +209,16 @@ class LifecycleBatteryChargingEnv(gym.Env):
         else:
             raise RuntimeError(
                 "Transition model did not provide micro-physical privileged observations. "
-                "AlphaLIB requires data-driven transition models with full 22-channel physics outputs."
+                "AlphaLIB requires data-driven transition models with full 21-channel physics outputs."
             )
         self._current_priv_obs = np.asarray(priv_obj.to_array(), dtype=np.float32)
 
-        prediction = self.twin.predict(self.belief, proposed_next_mean=transition.next_state)
-        self.belief = self.twin.update(prediction, observation=transition.next_state)
+        # Surrogate rollout only propagates twin uncertainty via predict(); never assimilate surrogate outputs as real RPT observations.
+        self.belief = self.twin.predict(
+            self.belief,
+            proposed_next_mean=transition.next_state,
+            proposed_next_std=transition.uncertainty,
+        )
         self.current_step += 1
 
         obs = self._state_to_obs(self.belief.mean, self.belief.std)

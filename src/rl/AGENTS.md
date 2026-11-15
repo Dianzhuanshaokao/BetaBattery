@@ -20,9 +20,9 @@ Joule源RPT为名义每100圈，不把旧约250圈写作已证实源间隔。RPT
 - 每个 batch 固定包含 50% P2D 离线样本和 50% 代理模型在线样本，并明确标记样本来源。
 - 投影后的动作用于环境转移；Actor 另使用归一化投影距离作为辅助损失。
 
-## 3. 三套预注册奖励
+## 3. 三套预注册奖励（Stage E–F 后续合同；当前 `JouleMj1MSCCEnv` `reward=0` 且禁用）
 
-相对寿命损失和相对 10→90% 充电时间分别采用：
+相对寿命损失和相对充电时间（对应单圈 MSCC 从 10% SOC 至 CV `0.175 A` 结束，无 `90% SOC` 截止）分别采用：
 
 - balanced `(0.5,0.5)`；
 - life-first `(0.7,0.3)`；
@@ -30,7 +30,7 @@ Joule源RPT为名义每100圈，不把旧约250圈写作已证实源间隔。RPT
 
 `s_life/s_time` 只从当前Joule/P2D 1C train split估计并冻结，不能沿用VITO；安全代价不揉入这两个权重。三套策略独立训练/保存，默认由P2D Pareto膝点选择。
 
-$$r_t=-\left(w_{life}\frac{\Delta life_t}{s_{life}}+w_{time}\frac{t_{10\rightarrow90,t}}{s_{time}}\right).$$
+$$r_t=-\left(w_{life}\frac{\Delta life_t}{s_{life}}+w_{time}\frac{t_{charge,t}}{s_{time}}\right).$$
 
 ## 4. 视野与终止
 

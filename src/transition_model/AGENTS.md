@@ -14,13 +14,13 @@
 - 环境温度与物理 discharge descriptors；
 - 必要的历史/趋势上下文。
 
-动作分段为 10–20、20–40、40–60、60–80% SOC，范围 `[0.5,0.5,0.5,0.5]` 到 `[2.0,2.0,1.5,1.0]`；CV 截止为 90% SOC 或 0.175 A 先到。
+动作分段为 10–20、20–40、40–60、60–80% SOC，范围 `[0.5,0.5,0.5,0.5]` 到 `[2.0,2.0,1.5,1.0]`；到达 `80%` SOC 或提前触及 `4.2 V` 即转 `4.2 V` CV 至 `0.175 A`（无 `90% SOC` 截止，与根 `AGENTS.md §5.1` 对齐；本目录代理模块尚未按新 MSCC 协议实现）。
 
 ## 3. 21 维输出合同
 
 $$y=[\Delta p2d\_state_9, diagnostics_3, risks_3, privileged_6]\in\mathbb R^{21}.$$
 
-- diagnostics：10→90% 充电时间、峰值温度、峰值端电压。
+- diagnostics：单圈 MSCC 充电时间（10%→CV 至 `0.175 A` 结束，非 10→90%）、峰值温度、峰值端电压。
 - risks：单步寿命损失、负极电位/析锂风险、热风险。
 - privileged 顺序为 `negative_electrode_potential_v, delta_l_sei, cs_surf_ne, cs_surf_pe, delta_phi_e, delta_temp_core_surf`。
 - `LLI/LAM_NE/LAM_PE` 的预测增量必须非负。
@@ -41,10 +41,8 @@ $$y=[\Delta p2d\_state_9, diagnostics_3, risks_3, privileged_6]\in\mathbb R^{21}
 
 ## 6. 验证
 
-**⚠ 2026-10-13：下列测试已随前 Joule 实现退役，命令不可执行。** 本包的骨架代码同日回滚保留，但**无测试、无 Joule 证据**；重建须按根 `AGENTS.md` §5/§6.4 补回测试。原文保留以登记当时的验证方式。
+`21D` 规范布局、`LLI/LAM` 非负解包及显式 `load_legacy_22d_weights(..., schema_version="legacy_22d_v1")`（拒绝直接加载未迁移 22D 权重）已落地并通过 `tests/test_lifecycle_contracts.py` 回归测试；下列全量代理训练/多步 rollout 套件（`tests/test_transition_model.py` 等）及真实 Joule 全寿命数据权重仍待后续 P2D 数据产出后重建：
 
 ```bash
-PYTHONPATH=src pytest tests/test_transition_model.py \
-  tests/test_surrogate_transition_model.py \
-  tests/test_deep_ensemble_transition_model.py -v
+PYTHONPATH=src:. python -m pytest tests/test_lifecycle_contracts.py -q
 ```

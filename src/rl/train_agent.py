@@ -52,7 +52,7 @@ def extract_privileged_features(info: dict[str, Any], priv_dim: int = 6) -> np.n
     life_damage = float(risks.get("life_damage", 0.0))
 
     # Aligned 6-dim physical privileged features:
-    # [eta_plating, delta_l_sei, cs_surf_ne, cs_surf_pe, delta_phi_e, delta_temp_core_surf]
+    # [negative_electrode_potential_v, delta_l_sei, cs_surf_ne, cs_surf_pe, delta_phi_e, delta_temp_core_surf]
     features = [
         float(-0.05 * plating_risk),
         float(life_damage * 1e-4),

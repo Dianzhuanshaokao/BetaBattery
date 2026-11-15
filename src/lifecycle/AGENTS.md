@@ -23,7 +23,7 @@ class LifecycleAction:
     c_rate_4: float  # 60-80% SOC
 ```
 
-`Cmin=[0.5,0.5,0.5,0.5]`，`Cmax=[2.0,2.0,1.5,1.0]`，`ΔSOC=[0.10,0.20,0.20,0.20]`。80% 后以 `I<=C4` 到 4.2 V 再 CV，90% SOC 或 0.175 A 先到即停。
+`Cmin=[0.5,0.5,0.5,0.5]`，`Cmax=[2.0,2.0,1.5,1.0]`，`ΔSOC=[0.10,0.20,0.20,0.20]`；到达 `80%` SOC 或提前触及 `4.2 V` 即转 `4.2 V` CV 至 `0.175 A`（无 `90% SOC` 截止，见根 `AGENTS.md §5.1`）。
 
 ### `PrivilegedObservations`：6 维
 
@@ -61,10 +61,10 @@ class PrivilegedObservations:
 
 ## 4. 验证
 
-**⚠ 2026-10-13：下列测试已随前 Joule 实现退役，命令不可执行。** 本包的骨架代码同日回滚保留，但**无测试、无 Joule 证据**；重建须按根 `AGENTS.md` §5/§6.4 补回测试。原文保留以登记当时的验证方式。
+`tests/test_lifecycle_contracts.py` 已重建实现（验证字段顺序、`negative_electrode_potential_v`、显式 `migrate_legacy_dict(..., schema_version="legacy_v1")`、拒绝直接反序列化旧 `eta_plating`、21D 输出合同迁移及 `LifecycleBatteryChargingEnv.step` 不调用 `twin.update`；尚未有已验收的 Joule 全寿命训练轨迹）：
 
 ```bash
-PYTHONPATH=src pytest tests/test_lifecycle_contracts.py -v
+PYTHONPATH=src:. python -m pytest tests/test_lifecycle_contracts.py -q
 ```
 
-测试必须断言字段顺序、形状、单位、往返转换、旧字段迁移，以及 proposed/executed 动作不会混淆。
+后续扩展仍需确保 proposed/executed 动作不会混淆。

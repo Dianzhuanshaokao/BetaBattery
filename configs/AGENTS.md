@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | `configs/` 顶层 | 11D/7D 各四个标准入口及 MSCC 固定运行合同 | 标准 CLI 使用这些路径；科学参数变更须有相应记录 |
 | `configs/internal/` | 标准入口需要的共享子合同 | 只保留当前运行链依赖的先验边际、RPT 方法、固定初态和边界条件等 |
-| `configs/template/` | 探针、历史输入及 Stage B–F 后续骨架配置 | 当前 11D/7D 标准 CLI 不引用；保留有后续骨架依赖或唯一复现价值的文件 |
+| `configs/template/` | 已清理（2026-11-16） | 原探针与历史回归模板及配套 `scripts/tests/slurm/src/template/` 已移除；追溯见 Git 历史 |
 
 ## 2. 11D/7D 标准合同（8 个）
 
@@ -40,6 +40,8 @@ Stage B–F 的 `degradation_config.json`、`rl_lifecycle_config.json` 保留为
 | --- | --- |
 | `joule_mj1_mscc.json` | cell 1 / RPT100 的固定两动作六循环真实 P2D 验证；使用一次共享准备态、最小 Gymnasium 环境和禁用的零 reward |
 | `joule_mj1_mscc_cell1_rpt200.json` | 从 cell 1 / RPT200 11D posterior mean 和 RPT100→RPT200 7D posterior log10 mean 连续运行单动作研究；循环数由配置指定正整数，当前合同为1000圈 |
+| `joule_mj1_endpoint_interval_candidate.json` | cell 1 100→200 区间 7D `interval_posterior_mean` 示例候选规格（`candidate_id=9000`），供端点连续运行/数据集/验证脚手架默认引用 |
+| `joule_mj1_endpoint_long_run.json` | 从 `cell 1 / RPT200` 端点检查点触发多圈 MSCC 连续运行的研究配置（与 `scripts/joule_mj1_endpoint_long_run.py` 配对） |
 
 该合同与 11D/7D 标准仿真、先验、后验、闭环配置分别维护。`source.initial_state` 通过 `data-root` 的 observation records 与 `results-root/11D/closed_loop/posterior_summary.npz` 选择 cell 1 / RPT100 的 11D posterior mean。cell 1 在 RPT100 之前没有 BOL 或更早的完整 Q–V，不存在终于 RPT100 的相邻区间，因此 `source.degradation` 使用已登记三角先验的众数，角色为 `explicit_prior_draw`，不加载 RPT100→RPT200 的区间后验。11D 与 7D 仍须同属 Joule cell 1 / RPT100 的起点身份，不依据结果拟合残差选择参数。
 
@@ -73,19 +75,13 @@ RPT200 配置把七个 `theta_log10`、`posterior_sample_count` 和 `posterior_s
 - 7D 三角 prior 的范围、众数和参数顺序由 `internal/joule_mj1_7d_prior_margins.json` 唯一定义；`joule_mj1_7d_prior.json` 只指向该块，不重复数值。
 - 区间 pilot/campaign 使用 `internal/joule_mj1_7d_plating_scale_0p00001.json` 中登记的显式隐藏态与 solver 基础设置、`internal/joule_mj1_7d_wetted_domain_pilot.json` 中的边界假设/容差，以及 `internal/joule_mj1_rpt_protocol.json` 中的名义 RPT 方法。
 - 区间 RPT Fresh 参考电压从 `data/LG_MJ1/raw/relaxation data/F/RAW CSV/F_<cell>.csv` 首行读取并记录来源行/列。cell-1 旧观测比较还使用 `data/LG_MJ1/manifests/joule_mj1_cell_1_dcir.json`；该manifest与raw来源不是配置副本，不在本目录清理。
-- Stage B–F 尚未验收的配置入口 `degradation_config.json`、`rl_lifecycle_config.json` 及其后续模板保留，不属于当前 11D/7D 标准闭包。
+- Stage B–F 尚未验收的配置入口 `degradation_config.json`、`rl_lifecycle_config.json` 保留于顶层 `configs/`，不属于当前 11D/7D 标准闭包。
 
-旧模块可通过 `src/project_paths.resolve_config_path` 解析历史配置名。新代码和标准 CLI 应直接引用实际存在的标准路径；旧路径兼容映射只为既有 artifact/provenance 使用，不新增依赖。
+旧模块可通过 [project_paths.py](../src/project_paths.py) 中的 `resolve_config_path` 解析历史配置名。新代码和标准 CLI 应直接引用实际存在的标准路径；旧路径兼容映射只为既有 artifact/provenance 使用，不新增依赖。遗留无引用的 `slurm/sbi_0p1c_dfn_pilot.sbatch` 已按阶段四授权清理（`scripts/run_sbi_0p1c_dfn_pilot.py` 保留并由 CLI 测试覆盖）。
 
-## 4. `configs/template/`
+## 4. `configs/template/` 清理与恢复
 
-放以下三类，且只能被 `scripts/template/`、`tests/template/`、`slurm/template/` 或历史复现脚本引用：
-
-1. 一次性探针：plating seed/scale、solver precision/scale、boundary precision、cycle diagnostic、dryout、wetting、response、coupled/continued、spatial average regression、accessible loss regression。
-2. 已结束的历史运行合同。
-3. legacy/Stage B-F 旧配置：`calibration_spec`、`rl_config`、`route_a_gate2b_eol_6000`、`rpt_long`、`rpt_short`、`posterior_sampling_config`。
-
-template 配置仅在没有活跃消费者、不是唯一历史复现输入且不服务于保留的 Stage B–F 骨架时才可归档或删除；恢复方式见 `Achieve.md` 或 Git 历史。
+经依赖核查确认零活跃消费者后，`configs/template/` 先清理 16 个旧探针/旧阶段 JSON，继而于 2026-11-16 随 `scripts/template/`、`tests/template/`、`slurm/template/`、`src/template/` 一并清空移除（历史 8 个复现配置：6 个 `joule_mj1_7d_*.json` 与 `sbi_0p1c_joint_validation.json`、`posterior_sampling_config.json`）。若需追溯或恢复历史探针模板，请在提交前对应父提交执行 `git checkout <parent> -- configs/template/`。
 
 ## 5. 命名与变更规则
 

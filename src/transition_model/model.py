@@ -6,8 +6,126 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
+from lifecycle.contracts import LIFECYCLE_STATE_KEYS, P2D_STATE_KEYS
+
 if TYPE_CHECKING:
     from lifecycle.contracts import LifecycleAction, LifecycleState
+
+
+CANONICAL_OUTPUT_DIM = 21
+LEGACY_22D_SCHEMA_VERSION = "legacy_22d_v1"
+LEGACY_22D_KEEP_INDICES: tuple[int, ...] = (*range(9), *range(10, 22))
+
+
+def migrate_legacy_22d_targets(targets: np.ndarray, *, schema_version: str) -> np.ndarray:
+    """Drop deprecated channel 9 (delta uncertainty_score) from legacy 22D targets."""
+    if schema_version != LEGACY_22D_SCHEMA_VERSION:
+        raise ValueError(
+            f"Unsupported legacy target schema_version={schema_version!r}; "
+            f"expected {LEGACY_22D_SCHEMA_VERSION!r}."
+        )
+    arr = np.asarray(targets)
+    if arr.ndim != 2 or arr.shape[1] != 22:
+        raise ValueError(f"Expected 2D array with 22 target columns, got shape {arr.shape}")
+    return arr[:, LEGACY_22D_KEEP_INDICES]
+
+
+def prepare_21d_targets(
+    states: np.ndarray,
+    next_states: np.ndarray,
+    diagnostics: np.ndarray,
+    risks: np.ndarray,
+    priv_obs: np.ndarray | None,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Build normalized 10D input state matrix and canonical 21D regression targets."""
+    if priv_obs is None or np.asarray(priv_obs).ndim != 2 or np.asarray(priv_obs).shape[1] != 6:
+        raise ValueError("Transition training requires six privileged physics targets")
+    states_arr = np.asarray(states, dtype=np.float64)
+    next_states_arr = np.asarray(next_states, dtype=np.float64)
+    if states_arr.shape[1] not in (9, 10) or next_states_arr.shape[1] not in (9, 10):
+        raise ValueError(
+            f"Expected 9 or 10 state columns, got states={states_arr.shape}, next_states={next_states_arr.shape}"
+        )
+    state_deltas = next_states_arr[:, :9] - states_arr[:, :9]
+    states_input = (
+        np.column_stack([states_arr, np.zeros(len(states_arr), dtype=np.float64)])
+        if states_arr.shape[1] == 9
+        else states_arr
+    )
+    targets = np.concatenate(
+        [
+            state_deltas,
+            np.asarray(diagnostics, dtype=np.float64),
+            np.asarray(risks, dtype=np.float64),
+            np.asarray(priv_obs, dtype=np.float64),
+        ],
+        axis=1,
+    )
+    return states_input, targets
+
+
+def unpack_21d_prediction(
+    state: dict[str, float],
+    state_vec: np.ndarray,
+    c_rates: np.ndarray,
+    i_cut: float,
+    mean_pred: np.ndarray,
+    std_pred: np.ndarray,
+) -> TransitionOutput:
+    """Decode canonical 21D mean/std predictions into a physically constrained TransitionOutput."""
+    n_out = len(mean_pred)
+    if n_out == 22:
+        raise ValueError(
+            "Legacy 22-channel transition output detected; use explicit versioned migration "
+            f"(schema_version={LEGACY_22D_SCHEMA_VERSION!r})."
+        )
+    if n_out != CANONICAL_OUTPUT_DIM:
+        raise RuntimeError(
+            f"Transition model checkpoint must expose {CANONICAL_OUTPUT_DIM} physics targets, got {n_out}"
+        )
+
+    flat_state = np.asarray(state_vec, dtype=float).reshape(-1)
+    next_p2d = flat_state[:9] + np.asarray(mean_pred[:9], dtype=float)
+    next_p2d[0] = min(float(state.get("soh", flat_state[0])), max(0.0, float(next_p2d[0])))
+    next_p2d[1] = max(float(state.get("resistance_ohm", flat_state[1])), float(next_p2d[1]))
+    next_p2d[2] = max(273.15, float(next_p2d[2]))
+    next_p2d[3] = max(0.0, float(state.get("throughput_ah", flat_state[3])), float(next_p2d[3]))
+    for idx, key in ((4, "lli_pct"), (5, "lam_ne_pct"), (6, "lam_pe_pct")):
+        next_p2d[idx] = max(0.0, float(state.get(key, flat_state[idx])), float(next_p2d[idx]))
+
+    std_9 = np.maximum(np.asarray(std_pred[:9], dtype=float), 0.0)
+    next_state = {key: float(next_p2d[idx]) for idx, key in enumerate(P2D_STATE_KEYS)}
+    next_state["uncertainty_score"] = float(np.sqrt(np.mean(std_9 * std_9)))
+
+    diagnostics = {
+        "charging_time": max(0.1, float(mean_pred[9])),
+        "temperature_k": max(273.15, float(mean_pred[10])),
+        "t_max_k": max(273.15, float(mean_pred[10])),
+        "voltage_proxy_v": float(np.clip(mean_pred[11], 2.5, 4.35)),
+        "avg_c_rate": float(np.mean(c_rates)),
+        "i_cut_a": float(i_cut),
+    }
+    risks = {
+        "life_damage": max(0.0, float(mean_pred[12])),
+        "plating_risk": float(np.clip(mean_pred[13], 0.0, 1.0)),
+        "thermal_risk": float(np.clip(mean_pred[14], 0.0, 1.0)),
+    }
+    uncertainty = {key: float(std_9[idx]) for idx, key in enumerate(P2D_STATE_KEYS)}
+    priv_obs = {
+        "negative_electrode_potential_v": float(mean_pred[15]),
+        "delta_l_sei": float(max(0.0, mean_pred[16])),
+        "cs_surf_ne": float(max(0.0, mean_pred[17])),
+        "cs_surf_pe": float(max(0.0, mean_pred[18])),
+        "delta_phi_e": float(max(0.0, mean_pred[19])),
+        "delta_temp_core_surf": float(max(0.0, mean_pred[20])),
+    }
+    return TransitionOutput(
+        next_state=next_state,
+        diagnostics=diagnostics,
+        risks=risks,
+        uncertainty=uncertainty,
+        priv_obs=priv_obs,
+    )
 
 
 @dataclass
@@ -149,19 +267,15 @@ class ProbabilisticTransitionModel:
             if len(args) > 4:
                 priv_obs = args[4]
 
-        if priv_obs is None or np.asarray(priv_obs).ndim != 2 or np.asarray(priv_obs).shape[1] != 6:
-            raise ValueError("Surrogate training requires six privileged physics targets")
+        states_input, targets = prepare_21d_targets(
+            states=states,
+            next_states=next_states,
+            diagnostics=diagnostics,
+            risks=risks,
+            priv_obs=priv_obs,
+        )
 
-        # Delta increments for the 10 state channels
-        state_deltas = next_states - states
-
-        # Concatenate targets: 10 state_deltas + 3 diagnostics + 3 risks + (6 priv_obs if present)
-        target_list = [state_deltas, diagnostics, risks]
-        if priv_obs is not None and priv_obs.shape[1] == 6:
-            target_list.append(priv_obs)
-        targets = np.concatenate(target_list, axis=1)
-
-        X = self._extract_features(states, actions, contexts)
+        X = self._extract_features(states_input, actions, contexts)
         n_samples, n_features = X.shape
 
         # Closed-form Ridge regression: W = (X^T X + lambda I)^(-1) X^T (Y - mean_Y)
@@ -210,9 +324,60 @@ class ProbabilisticTransitionModel:
             return
 
         data = np.load(path)
-        self.weights = np.asarray(data["weights"], dtype=float)
-        self.bias = np.asarray(data["bias"], dtype=float)
-        self.residual_std = np.asarray(data["residual_std"], dtype=float)
+        weights = np.asarray(data["weights"], dtype=float)
+        bias = np.asarray(data["bias"], dtype=float)
+        residual_std = np.asarray(data["residual_std"], dtype=float)
+        if weights.ndim != 2 or weights.shape[1] == 22:
+            raise ValueError(
+                "Legacy 22-channel surrogate checkpoint detected; migrate explicitly via "
+                f"load_legacy_22d_weights(path, schema_version={LEGACY_22D_SCHEMA_VERSION!r})."
+            )
+        if weights.shape[1] != CANONICAL_OUTPUT_DIM or bias.shape != (CANONICAL_OUTPUT_DIM,):
+            raise ValueError(
+                f"Expected {CANONICAL_OUTPUT_DIM}-channel surrogate checkpoint, "
+                f"got weights={weights.shape}, bias={bias.shape}."
+            )
+        self.weights = weights
+        self.bias = bias
+        self.residual_std = residual_std
+        self.is_fitted = True
+        self.backend = "surrogate"
+
+    def load_legacy_22d_weights(self, path: str | Path, *, schema_version: str) -> None:
+        """Explicitly migrate and load a legacy 22-channel surrogate/ensemble checkpoint."""
+        if schema_version != LEGACY_22D_SCHEMA_VERSION:
+            raise ValueError(
+                f"Unsupported legacy schema_version={schema_version!r}; "
+                f"expected {LEGACY_22D_SCHEMA_VERSION!r}."
+            )
+        str_path = str(path)
+        if (
+            self.backend == "deep_ensemble"
+            or "ensemble" in str_path.lower()
+            or str_path.endswith(".pt")
+            or str_path.endswith(".pth")
+        ):
+            from transition_model.deep_ensemble import DeepEnsembleTransitionModel
+
+            if not hasattr(self, "ensemble") or self.ensemble is None:
+                self.ensemble = DeepEnsembleTransitionModel(config=self.config)
+            self.ensemble.load_legacy_22d_weights(path, schema_version=schema_version)
+            self.is_fitted = True
+            self.backend = "deep_ensemble"
+            return
+
+        data = np.load(path)
+        weights = np.asarray(data["weights"], dtype=float)
+        bias = np.asarray(data["bias"], dtype=float)
+        residual_std = np.asarray(data["residual_std"], dtype=float)
+        if weights.ndim != 2 or weights.shape[1] != 22:
+            raise ValueError(
+                f"load_legacy_22d_weights requires a 22-channel checkpoint, got weights shape {weights.shape}."
+            )
+        keep = list(LEGACY_22D_KEEP_INDICES)
+        self.weights = weights[:, keep]
+        self.bias = bias[keep]
+        self.residual_std = residual_std[keep]
         self.is_fitted = True
         self.backend = "surrogate"
 
@@ -228,7 +393,7 @@ class ProbabilisticTransitionModel:
 
         # 1. If surrogate backend is active and fitted, use learned model with residual state increment
         if self.backend == "surrogate" and self.is_fitted and self.weights is not None and self.bias is not None:
-            state_vec = np.array([float(state.get(k, 0.0)) for k in self._state_keys], dtype=float)
+            state_vec = np.array([float(state.get(k, 0.0)) for k in LIFECYCLE_STATE_KEYS], dtype=float)
             context_vec = np.asarray(
                 [[float(context.get("ambient_temperature_k", state.get("temperature_k", 298.15)))]],
                 dtype=float,
@@ -240,51 +405,18 @@ class ProbabilisticTransitionModel:
                     "ambient-temperature context; retrain the surrogate on contexts [N,1]"
                 )
             pred = (feat @ self.weights + self.bias).flatten()
-
-            # Delta increments for 10 state channels
-            delta_pred = pred[:10]
-            next_state_vec = state_vec + delta_pred
-
-            # Physical clipping and monotonic decay on SOH
-            next_state_vec[0] = min(float(state.get("soh", 100.0)), max(0.0, float(next_state_vec[0])))
-            next_state_vec[1] = max(float(state.get("resistance_ohm", 0.03)), float(next_state_vec[1]))
-
-            next_state = {k: float(next_state_vec[idx]) for idx, k in enumerate(self._state_keys)}
-            diagnostics = {
-                "charging_time": max(0.1, float(pred[10])),
-                "t_max_k": max(290.0, float(pred[11])),
-                "voltage_proxy_v": float(pred[12]),
-                "temperature_k": max(290.0, float(pred[11])),
-                "avg_c_rate": float(np.mean(c_rates)),
-                "i_cut_a": i_cut,
-            }
-            risks = {
-                "life_damage": max(0.0, float(pred[13])),
-                "plating_risk": float(np.clip(pred[14], 0.0, 1.0)),
-                "thermal_risk": float(np.clip(pred[15], 0.0, 1.0)),
-            }
-            uncertainty = {
-                k: float(self.residual_std[idx]) if self.residual_std is not None else 0.01
-                for idx, k in enumerate(self._state_keys)
-            }
-            if len(pred) < 22:
-                raise RuntimeError(
-                    "Surrogate checkpoint must expose 22 physics targets, including 6 privileged observations"
-                )
-            priv_obs = {
-                "eta_plating": float(pred[16]),
-                "delta_l_sei": float(max(0.0, pred[17])),
-                "cs_surf_ne": float(max(0.0, pred[18])),
-                "cs_surf_pe": float(max(0.0, pred[19])),
-                "delta_phi_e": float(max(0.0, pred[20])),
-                "delta_temp_core_surf": float(max(0.0, pred[21])),
-            }
-            return TransitionOutput(
-                next_state=next_state,
-                diagnostics=diagnostics,
-                risks=risks,
-                uncertainty=uncertainty,
-                priv_obs=priv_obs,
+            std_pred = (
+                np.asarray(self.residual_std, dtype=float)
+                if self.residual_std is not None
+                else np.full(len(pred), 0.01, dtype=float)
+            )
+            return unpack_21d_prediction(
+                state=state,
+                state_vec=state_vec,
+                c_rates=c_rates,
+                i_cut=i_cut,
+                mean_pred=pred,
+                std_pred=std_pred,
             )
 
         # 2. Analytical empirical fallback has been completely removed from AlphaLIB

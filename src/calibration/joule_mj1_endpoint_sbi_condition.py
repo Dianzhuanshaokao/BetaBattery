@@ -30,6 +30,8 @@ EXPECTED_DIFFERENTIAL_STATE_DIMENSION = 152
 EXPECTED_ALGEBRAIC_STATE_DIMENSION = 29
 EXPECTED_CONDITION_DIMENSION = 188
 CONDITION_SCHEMA_VERSION = 1
+DEFAULT_NEAR_CONSTANT_STD_THRESHOLD = 1e-10
+SUPPORTED_PROJECTION_MODES = ("identity", "svd")
 
 _UNIT_SUFFIX = re.compile(r"\[([^\]]+)\]$")
 _SEVEN_D_NAMES = tuple(f"seven_d_log10_{index}" for index in range(7))
@@ -767,6 +769,10 @@ class EndpointConditionScaler:
     scale: np.ndarray = field(repr=False)
     constant_mask: np.ndarray = field(repr=False)
     layout_signature: Mapping[str, Any] = field(repr=False)
+    near_constant_mask: np.ndarray | None = field(default=None, repr=False)
+    near_constant_std_threshold: float = field(
+        default=DEFAULT_NEAR_CONSTANT_STD_THRESHOLD, repr=False
+    )
 
     def __post_init__(self) -> None:
         names = tuple(self.field_names)
@@ -782,6 +788,19 @@ class EndpointConditionScaler:
         constant = np.asarray(self.constant_mask, dtype=bool).copy()
         if constant.shape != (EXPECTED_CONDITION_DIMENSION,):
             raise EndpointConditionUnsupported("scaler constant mask must be 188D")
+        if self.near_constant_mask is None:
+            near_constant = np.zeros(EXPECTED_CONDITION_DIMENSION, dtype=bool)
+        else:
+            near_constant = np.asarray(self.near_constant_mask, dtype=bool).copy()
+        if near_constant.shape != (EXPECTED_CONDITION_DIMENSION,):
+            raise EndpointConditionUnsupported("scaler near_constant mask must be 188D")
+        if np.any(constant & near_constant):
+            raise EndpointConditionUnsupported("features cannot be both exact constant and near-constant")
+        if isinstance(self.near_constant_std_threshold, (bool, np.bool_)):
+            raise EndpointConditionUnsupported("near_constant_std_threshold must be non-negative float")
+        threshold = float(self.near_constant_std_threshold)
+        if not math.isfinite(threshold) or threshold < 0.0:
+            raise EndpointConditionUnsupported("near_constant_std_threshold must be finite and non-negative")
         if not np.all(arrays["scale"] > 0):
             raise EndpointConditionUnsupported("effective scaler divisor must be positive")
         if len(names) != EXPECTED_CONDITION_DIMENSION or len(units) != EXPECTED_CONDITION_DIMENSION:
@@ -791,11 +810,14 @@ class EndpointConditionScaler:
         if not isinstance(self.layout_signature, Mapping):
             raise TypeError("scaler layout_signature must be a mapping")
         constant.setflags(write=False)
+        near_constant.setflags(write=False)
         object.__setattr__(self, "field_names", names)
         object.__setattr__(self, "field_units", units)
         object.__setattr__(self, "blocks", tuple(self.blocks))
         object.__setattr__(self, "training_cell_ids", ids)
         object.__setattr__(self, "constant_mask", constant)
+        object.__setattr__(self, "near_constant_mask", near_constant)
+        object.__setattr__(self, "near_constant_std_threshold", threshold)
         object.__setattr__(self, "layout_signature", MappingProxyType(dict(self.layout_signature)))
         for name, values in arrays.items():
             object.__setattr__(self, name, values)
@@ -805,6 +827,16 @@ class EndpointConditionScaler:
         return tuple(
             name for name, constant in zip(self.field_names, self.constant_mask, strict=True)
             if bool(constant)
+        )
+
+    @property
+    def near_constant_columns(self) -> tuple[str, ...]:
+        return tuple(
+            name
+            for name, near_constant in zip(
+                self.field_names, self.near_constant_mask, strict=True
+            )
+            if bool(near_constant)
         )
 
     @property
@@ -847,10 +879,13 @@ class EndpointConditionScaler:
             "std": self.std.tolist(),
             "scale": self.scale.tolist(),
             "constant_columns": list(self.constant_columns),
+            "near_constant_columns": list(self.near_constant_columns),
+            "near_constant_std_threshold": float(self.near_constant_std_threshold),
             "layout_signature": _jsonable(self.layout_signature, name="layout_signature"),
             "query_policy": (
                 "apply frozen training-cell transform; do not refit, clip, or drop columns; "
-                "an exactly constant training feature only accepts its fitted value"
+                "an exactly constant training feature only accepts its fitted value; "
+                "solver-noise near-constant columns use unit scale without rejecting small perturbations"
             ),
         }
 
@@ -864,6 +899,17 @@ class EndpointConditionScaler:
         constant_names = set(payload.get("constant_columns", ()))
         if not constant_names.issubset(set(names)):
             raise EndpointConditionUnsupported("constant scaler fields are outside the feature schema")
+        near_constant_names = set(payload.get("near_constant_columns", ()))
+        if not near_constant_names.issubset(set(names)):
+            raise EndpointConditionUnsupported("near-constant scaler fields are outside the feature schema")
+        default_threshold = (
+            DEFAULT_NEAR_CONSTANT_STD_THRESHOLD
+            if "near_constant_columns" in payload or "near_constant_std_threshold" in payload
+            else 0.0
+        )
+        raw_threshold = payload.get("near_constant_std_threshold", default_threshold)
+        if isinstance(raw_threshold, (bool, np.bool_)):
+            raise EndpointConditionUnsupported("near_constant_std_threshold must be numeric")
         return cls(
             field_names=names,
             field_units=tuple(payload.get("field_units", ())),
@@ -873,6 +919,8 @@ class EndpointConditionScaler:
             std=np.asarray(payload.get("std"), dtype=np.float64),
             scale=np.asarray(payload.get("scale"), dtype=np.float64),
             constant_mask=np.asarray([name in constant_names for name in names], dtype=bool),
+            near_constant_mask=np.asarray([name in near_constant_names for name in names], dtype=bool),
+            near_constant_std_threshold=float(raw_threshold),
             layout_signature=payload.get("layout_signature", {}),
         )
 
@@ -897,12 +945,13 @@ def _layout_json(value: Mapping[str, Any]) -> str:
     return json.dumps(_jsonable(value, name="layout_signature"), sort_keys=True, separators=(",", ":"))
 
 
-def fit_endpoint_condition_scaler(
+def _ordered_training_conditions(
     training_conditions: Sequence[EndpointNativeCondition],
     *,
     training_cell_ids: Sequence[int],
-) -> EndpointConditionScaler:
-    """Fit mean/std from exactly one RPT200 context per training cell."""
+    reference_condition: EndpointNativeCondition | EndpointConditionScaler | None = None,
+) -> tuple[tuple[int, ...], tuple[EndpointNativeCondition, ...]]:
+    """Validate and sort one unique RPT200 native context per declared training cell."""
     if isinstance(training_conditions, (str, bytes)):
         raise TypeError("training_conditions must contain native context records")
     conditions = tuple(training_conditions)
@@ -931,8 +980,8 @@ def fit_endpoint_condition_scaler(
             "training conditions must match exactly the declared training cell IDs"
         )
     ordered = tuple(sorted(conditions, key=lambda condition: condition.cell_id))
-    reference = ordered[0]
-    for condition in ordered[1:]:
+    reference = ordered[0] if reference_condition is None else reference_condition
+    for condition in ordered:
         if (
             condition.field_names != reference.field_names
             or condition.field_units != reference.field_units
@@ -941,13 +990,33 @@ def fit_endpoint_condition_scaler(
             raise EndpointConditionUnsupported(
                 "training cells do not share the fixed phase/grid/candidate layout"
             )
+    return cell_ids, ordered
+
+
+def fit_endpoint_condition_scaler(
+    training_conditions: Sequence[EndpointNativeCondition],
+    *,
+    training_cell_ids: Sequence[int],
+    near_constant_std_threshold: float = DEFAULT_NEAR_CONSTANT_STD_THRESHOLD,
+) -> EndpointConditionScaler:
+    """Fit mean/std from exactly one RPT200 context per training cell."""
+    if isinstance(near_constant_std_threshold, (bool, np.bool_)):
+        raise EndpointConditionUnsupported("near_constant_std_threshold must be a non-negative float")
+    threshold = float(near_constant_std_threshold)
+    if not math.isfinite(threshold) or threshold < 0.0:
+        raise EndpointConditionUnsupported("near_constant_std_threshold must be finite and non-negative")
+    cell_ids, ordered = _ordered_training_conditions(
+        training_conditions, training_cell_ids=training_cell_ids
+    )
+    reference = ordered[0]
 
     cell_values = np.stack([condition.values for condition in ordered], axis=0)
     mean = np.mean(cell_values, axis=0, dtype=np.float64)
     std = np.std(cell_values, axis=0, ddof=0, dtype=np.float64)
     constant = np.all(cell_values == cell_values[0], axis=0)
+    near_constant = (~constant) & (std <= threshold)
     mean[constant] = cell_values[0, constant]
-    scale = np.where(constant, 1.0, std)
+    scale = np.where(constant | near_constant, 1.0, std)
     if not np.isfinite(mean).all() or not np.isfinite(std).all() or not np.isfinite(scale).all():
         raise EndpointConditionUnsupported("train-cell scaler statistics are nonfinite")
     if np.any(scale <= 0):
@@ -974,4 +1043,210 @@ def fit_endpoint_condition_scaler(
         scale=scale,
         constant_mask=constant,
         layout_signature=reference.layout_signature,
+        near_constant_mask=near_constant,
+        near_constant_std_threshold=threshold,
+    )
+
+
+@dataclass(frozen=True)
+class EndpointConditionProjector:
+    """Frozen train-cell-only linear projection built strictly on ``EndpointConditionScaler``."""
+
+    mode: str
+    rank: int | None
+    scaler: EndpointConditionScaler
+    field_names: tuple[str, ...]
+    field_units: tuple[str, ...]
+    blocks: tuple[EndpointConditionBlock, ...]
+    projection_matrix: np.ndarray = field(repr=False)
+    singular_values: tuple[float, ...] = ()
+    whiten: bool = False
+    component_scales: tuple[float, ...] | None = None
+
+    def __post_init__(self) -> None:
+        if self.mode not in SUPPORTED_PROJECTION_MODES:
+            raise EndpointConditionUnsupported(f"unsupported condition projection mode: {self.mode!r}")
+        if not isinstance(self.scaler, EndpointConditionScaler):
+            raise TypeError("scaler must be an EndpointConditionScaler")
+        if not isinstance(self.whiten, (bool, np.bool_)):
+            raise TypeError("whiten must be a boolean")
+        whiten = bool(self.whiten)
+        matrix = np.asarray(self.projection_matrix, dtype=np.float64).copy()
+        if (
+            matrix.ndim != 2
+            or matrix.shape[1] != EXPECTED_CONDITION_DIMENSION
+            or matrix.shape[0] < 1
+            or matrix.shape[0] > EXPECTED_CONDITION_DIMENSION
+            or not np.isfinite(matrix).all()
+        ):
+            raise EndpointConditionUnsupported("projection_matrix must have finite (k, 188) shape")
+        names = tuple(self.field_names)
+        units = tuple(self.field_units)
+        if len(names) != matrix.shape[0] or len(units) != matrix.shape[0] or len(set(names)) != len(names):
+            raise EndpointConditionUnsupported("projected condition feature names/units must match output_dim")
+        scales: tuple[float, ...] | None = None
+        if self.component_scales is not None:
+            raw_scales = np.asarray(self.component_scales, dtype=np.float64).reshape(-1)
+            if raw_scales.shape != (matrix.shape[0],) or not np.isfinite(raw_scales).all() or np.any(raw_scales <= 0.0):
+                raise EndpointConditionUnsupported("component_scales must be finite positive floats matching output_dim")
+            scales = tuple(float(v) for v in raw_scales)
+        if whiten and self.mode != "svd":
+            raise EndpointConditionUnsupported("whitening is only supported for SVD condition projections")
+        if whiten and scales is None:
+            raise EndpointConditionUnsupported("whitened condition projector requires positive component_scales")
+        matrix.setflags(write=False)
+        object.__setattr__(self, "field_names", names)
+        object.__setattr__(self, "field_units", units)
+        object.__setattr__(self, "blocks", tuple(self.blocks))
+        object.__setattr__(self, "projection_matrix", matrix)
+        object.__setattr__(self, "singular_values", tuple(float(v) for v in self.singular_values))
+        object.__setattr__(self, "whiten", whiten)
+        object.__setattr__(self, "component_scales", scales)
+
+    @property
+    def output_dim(self) -> int:
+        return int(self.projection_matrix.shape[0])
+
+    @property
+    def training_cell_ids(self) -> tuple[int, ...]:
+        return self.scaler.training_cell_ids
+
+    @property
+    def layout_signature(self) -> Mapping[str, Any]:
+        return self.scaler.layout_signature
+
+    def transform(self, condition: EndpointNativeCondition) -> np.ndarray:
+        z = np.asarray(self.scaler.transform(condition), dtype=np.float64)
+        if self.mode == "identity":
+            return np.asarray(z, dtype=np.float32)
+        projected = z @ self.projection_matrix.T
+        if self.component_scales is not None:
+            projected = projected / np.asarray(self.component_scales, dtype=np.float64)
+        if not np.isfinite(projected).all():
+            raise EndpointConditionUnsupported("projected native condition is nonfinite")
+        return np.asarray(projected, dtype=np.float32)
+
+    def to_dict(self) -> dict[str, Any]:
+        payload = {
+            "schema_version": CONDITION_SCHEMA_VERSION,
+            "mode": self.mode,
+            "rank": self.rank,
+            "output_dim": self.output_dim,
+            "training_cell_ids": list(self.training_cell_ids),
+            "field_names": list(self.field_names),
+            "field_units": list(self.field_units),
+            "blocks": [block.to_dict() for block in self.blocks],
+            "projection_matrix": self.projection_matrix.tolist(),
+            "singular_values": list(self.singular_values),
+            "scaler": self.scaler.to_dict(),
+        }
+        if self.whiten:
+            payload["whiten"] = True
+        if self.component_scales is not None:
+            payload["component_scales"] = list(self.component_scales)
+        return payload
+
+    @classmethod
+    def from_dict(cls, payload: Mapping[str, Any]) -> "EndpointConditionProjector":
+        if not isinstance(payload, Mapping):
+            raise TypeError("projector payload must be a mapping")
+        if payload.get("schema_version") != CONDITION_SCHEMA_VERSION:
+            raise EndpointConditionUnsupported("unsupported condition projector schema version")
+        raw_scales = payload.get("component_scales")
+        return cls(
+            mode=str(payload["mode"]),
+            rank=None if payload.get("rank") is None else int(payload["rank"]),
+            scaler=EndpointConditionScaler.from_dict(payload["scaler"]),
+            field_names=tuple(payload["field_names"]),
+            field_units=tuple(payload["field_units"]),
+            blocks=tuple(_block_from_dict(item) for item in payload["blocks"]),
+            projection_matrix=np.asarray(payload["projection_matrix"], dtype=np.float64),
+            singular_values=tuple(float(v) for v in payload.get("singular_values", ())),
+            whiten=bool(payload.get("whiten", False)),
+            component_scales=None if raw_scales is None else tuple(float(v) for v in raw_scales),
+        )
+
+
+def fit_endpoint_condition_projector(
+    scaler: EndpointConditionScaler,
+    training_conditions: Sequence[EndpointNativeCondition],
+    *,
+    mode: str = "svd",
+    rank: int | None = None,
+    whiten: bool = False,
+) -> EndpointConditionProjector:
+    """Fit a low-rank SVD or identity projection strictly from frozen training cells."""
+    if not isinstance(scaler, EndpointConditionScaler):
+        raise TypeError("scaler must be an EndpointConditionScaler")
+    if mode not in SUPPORTED_PROJECTION_MODES:
+        raise EndpointConditionUnsupported(f"unsupported condition projection mode: {mode!r}")
+    if not isinstance(whiten, (bool, np.bool_)):
+        raise TypeError("whiten must be a boolean")
+    whiten_flag = bool(whiten)
+    _, ordered = _ordered_training_conditions(
+        training_conditions,
+        training_cell_ids=scaler.training_cell_ids,
+        reference_condition=scaler,
+    )
+    if mode == "identity":
+        if whiten_flag:
+            raise EndpointConditionUnsupported("whitening requires mode='svd'")
+        if rank is not None and (isinstance(rank, (bool, np.bool_)) or int(rank) != EXPECTED_CONDITION_DIMENSION):
+            raise EndpointConditionUnsupported("identity projection requires rank=None or 188")
+        return EndpointConditionProjector(
+            mode="identity",
+            rank=None,
+            scaler=scaler,
+            field_names=scaler.field_names,
+            field_units=scaler.field_units,
+            blocks=scaler.blocks,
+            projection_matrix=np.eye(EXPECTED_CONDITION_DIMENSION, dtype=np.float64),
+            singular_values=(),
+        )
+
+    if rank is not None:
+        if isinstance(rank, (bool, np.bool_)) or not isinstance(rank, (int, np.integer)) or int(rank) < 1:
+            raise EndpointConditionUnsupported("SVD rank must be a positive integer or None")
+        requested_rank: int | None = int(rank)
+    else:
+        requested_rank = None
+
+    z_train = np.stack([np.asarray(scaler.transform(cond), dtype=np.float64) for cond in ordered], axis=0)
+    _, singular_values, vt = np.linalg.svd(z_train, full_matrices=False)
+    tol = max(1e-12, 1e-10 * float(singular_values[0])) if len(singular_values) and singular_values[0] > 0 else 1e-12
+    numerical_rank = int(np.sum(singular_values > tol))
+    if numerical_rank < 1:
+        raise EndpointConditionUnsupported("training cell conditions have zero numerical rank under SVD")
+    keep = numerical_rank if requested_rank is None else min(requested_rank, numerical_rank)
+    basis = np.array(vt[:keep, :], dtype=np.float64, copy=True)
+    for idx in range(keep):
+        anchor = int(np.argmax(np.abs(basis[idx])))
+        if basis[idx, anchor] < 0.0:
+            basis[idx] *= -1.0
+    component_scales: tuple[float, ...] | None = None
+    if whiten_flag:
+        projected_train = z_train @ basis.T
+        stds = np.std(projected_train, axis=0, ddof=0)
+        component_scales = tuple(float(v) for v in np.maximum(stds, 1e-12))
+    names = tuple(f"condition_svd_{index}" for index in range(keep))
+    units = ("1",) * keep
+    block = EndpointConditionBlock(
+        name="projected_native_svd",
+        start=0,
+        stop=keep,
+        shape=(keep,),
+        unit="1",
+        source="fit_endpoint_condition_projector(svd_whitened)" if whiten_flag else "fit_endpoint_condition_projector(svd)",
+    )
+    return EndpointConditionProjector(
+        mode="svd",
+        rank=requested_rank,
+        scaler=scaler,
+        field_names=names,
+        field_units=units,
+        blocks=(block,),
+        projection_matrix=basis,
+        singular_values=tuple(float(v) for v in singular_values),
+        whiten=whiten_flag,
+        component_scales=component_scales,
     )

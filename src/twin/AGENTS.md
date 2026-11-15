@@ -9,7 +9,7 @@
 ## 2. 后验结构
 
 - 11D参数：每颗电芯/RPT有效参数posterior；fresh/BOL初始化需独立来源依据，层级汇总方案待确认。
-- 退化参数：固定 7D 信息先验；Joule 跨电芯共享/分层结构尚待确认，目前没有已识别的后验。
+- 退化参数：采用 `7D` 先验（[7D prior](../../configs/joule_mj1_7d_prior.json)）；M/D/H 恒流老化区间已有实验性 7D 条件后验（见 `model/7D/joule_mj1_7d_interval_model_corrected/`），但 **MSCC 协议专属 7D 区间后验与跨电芯分层结构尚未建立**。
 - 每个物理循环重新从 posterior 采样，保留样本 lineage 与随机种子。
 - 本征与退化参数必须分开序列化，防止 DVA 覆盖 `eps_s/theta`。
 
@@ -30,16 +30,14 @@
 
 ## 5. 路径
 
-- 当前输入：`data/LG_MJ1/observations/` 的编码观测与 `results/11D/` 的forward诊断（尚无posterior）；将来的Joule7D输入须单独登记。
+- 当前输入：`data/LG_MJ1/observations/` 编码观测、`results/11D/` 与 `results/MSCC/` 前向/后验诊断，以及 `results/7D/interval_posterior/` 实验性 M/D/H 7D 区间后验；`TwinEstimator` 与 `ResidualModel` 已落地粒子似然加权、非负 LLI/LAM 传播、真实 RPT 门控与单调锚点钳位，并通过 [TrackAClosedLoopCoordinator](../calibration/joule_mj1_mscc_track_a.py) 接入仅收缩两维 SEI（冻结 5 维弱先验库）的 Track A 区间更新；集群 `47650_[0-31] + 47651` 已完成 `cell_8` RPT200→300 `real_p2d_anchor` 32 粒子 100 圈实景 P2D 锚点同化验证（[track_a_summary](../../results/MSCC/track_a_cell8_200_300_p2d_anchor/track_a_summary.json)）；真实 MJ1 硬件多圈实测数据与硬件噪声/实测 `q95-q05` 尺度标定尚待接入（`parameter_truth_available=false`、`noise_calibrated_from_hardware=false`）。
 - 后续结果写入 `results/twin/joule_mj1/`，包含后验、信念尺度、RPT 更新和残差检查点；旧 `lg_mj1_25c` 结果仍属于 VITO 后线。
 - 禁止默认读取 `sbi_Pouches`、Oxford 或 Kokam 产物。
 
 ## 6. 验证
 
-**⚠ 2026-10-13：下列测试已随前 Joule 实现退役，命令不可执行。** 本包的骨架代码同日回滚保留，但**无测试、无 Joule 证据**；重建须按根 `AGENTS.md` §5/§6.4 补回测试。原文保留以登记当时的验证方式。
+`tests/test_twin_posterior.py` 与 `tests/test_joule_mj1_mscc_track_a.py` 覆盖合成/离线单元回归（`TwinEstimator` 正交零均值传播、非负递增、`surrogate`/`unspecified` 拒收、RPT 单调锚点、离群粒子再生、9 维 `q95-q05` 归一化和含 RNG 序列化，以及 `TrackAClosedLoopCoordinator` 与仅有界 2D SEI 收缩），`47650/47651` 另给出 `real_p2d_anchor` 实算 P2D 联调闭环证据（尚未接入真实 MJ1 硬件多圈实测同化与 `q95-q05` 实测标定）：
 
 ```bash
-PYTHONPATH=src pytest tests/test_twin_posterior.py -v
+PYTHONPATH=src:. python -m pytest tests/test_twin_posterior.py tests/test_joule_mj1_mscc_track_a.py -q
 ```
-
-测试必须覆盖每圈重采样、非负传播、RPT 单调锚点、无观测时不自校正、九维尺度归一化和可复现序列化。

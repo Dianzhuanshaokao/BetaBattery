@@ -15,7 +15,7 @@ set -euo pipefail
 code_root="${SLURM_SUBMIT_DIR:?submit from the BetaBattery checkout}"
 source_root="${BETABATTERY_SOURCE_ROOT:-/home/zxsun/BetaBattery}"
 shared_config="${BETABATTERY_ENDPOINT_SHARED_CONFIG:-${code_root}/configs/joule_mj1_endpoint_sbi_shared.json}"
-pool_root="${BETABATTERY_ENDPOINT_SHARED_POOL_ROOT:-${source_root}/results/MSCC/endpoint_shared_prior_1000}"
+pool_root="${BETABATTERY_ENDPOINT_SHARED_POOL_ROOT:-${source_root}/results/MSCC/endpoint_shared_prior_1000_spatial_product}"
 native_root="${BETABATTERY_ENDPOINT_NATIVE_ROOT:-${source_root}/results/MSCC/endpoint_shared_native}"
 model_dir="${BETABATTERY_ENDPOINT_SHARED_MODEL_DIR:-${source_root}/model/11D/endpoint_sbi_shared_cross_cell_12cell}"
 output_dir="${BETABATTERY_ENDPOINT_SHARED_OUTPUT_DIR:-${source_root}/results/MSCC/endpoint_sbi_shared_cross_cell_12cell}"

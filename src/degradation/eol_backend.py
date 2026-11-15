@@ -243,7 +243,7 @@ def extract_physical_cycle_result(
         thermal_risk=float(np.clip((t_max - 313.15) / 20.0, 0.0, 1.0)),
     )
     privileged_obs = PrivilegedObservations(
-        eta_plating=eta_min,
+        negative_electrode_potential_v=eta_min,
         delta_l_sei=_mean_increment(sei),
         cs_surf_ne=_final_mean(cs_ne),
         cs_surf_pe=_final_mean(cs_pe),

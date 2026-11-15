@@ -589,8 +589,10 @@ def raw_posterior_domain_report(posterior: EndpointSbiPosterior, observation: An
     if values.shape != (posterior.observation_dim,) or not np.isfinite(values).all():
         raise ValueError("raw posterior query must be finite and match the trained input dimension")
     torch.manual_seed(seed)
+    target_device = getattr(posterior, "device", "cpu")
     raw = posterior._posterior.sample_batched(
-        (count,), torch.as_tensor(values.reshape(1, posterior.observation_dim)),
+        (count,),
+        torch.as_tensor(values.reshape(1, posterior.observation_dim)).to(target_device),
         reject_outside_prior=False, max_sampling_time=max_time_s,
         return_partial_on_timeout=False, show_progress_bars=False,
     )

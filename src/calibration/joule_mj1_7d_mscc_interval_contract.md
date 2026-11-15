@@ -1,6 +1,6 @@
 # Joule MJ1 实测 MSCC 工况 + 终点 RPT 观测 7D 区间特征合同（设计草案）
 
-> **状态声明**：`status = design_draft_not_implemented`。本文件为已确认路线图的设计与接口合同草案，**不代表已训练模型权重**，**不替代或覆盖** [M/D/H 共享 7D 区间模型](../../model/7D/joule_mj1_7d_interval_model_corrected/artifact.json)，且**未消费任何新增 P2D 仿真或训练预算**；所有代码、配置与模型文件均未改动。
+> **状态声明**：`status = precheck_complete_track_b_frozen_track_a_verified`。`TwinEstimator.update` 粒子似然、`negative_electrode_potential_v` / `21D` 合同迁移、30–50 样本可辨识性预检脚手架（[joule_mj1_mscc_7d_precheck.py](joule_mj1_mscc_7d_precheck.py)）及实测 P2D 预检对比（5 圈 `47606` 与单核并行 100 圈 `47609/47610`，均 `39/40` 完成）均已产出并触发 §5.2 Track B 冻结门控，同时 Track A SEI 2D 实景 P2D 锚点 32 粒子 100 圈同化闭环（`47650_[0-31] + 47651`）已验证；**MSCC 专属全局 7D 区间数据集与共享模型权重（`model/7D/joule_mj1_7d_mscc_interval_model/`）依据 §5.2 保持冻结未产出**，**不替代或覆盖** [M/D/H 共享 7D 区间模型](../../model/7D/joule_mj1_7d_interval_model_corrected/artifact.json)。
 
 ---
 
@@ -26,7 +26,7 @@
 | 终点热加载入口 | `from_rpt_endpoint` 为 `JouleMj1MSCCEngine` 的 `@classmethod`；[JouleMj1MSCCEnv](../rl/joule_mj1_mscc_env.py) 在 `reset()` 中检测 `_preparation_mode == "endpoint_0p5c"` 或 `prepare_from_rpt_endpoint()` | [Workthrough.md](../../Workthrough.md) 曾写作 `JouleMj1MSCCEnv.from_rpt_endpoint` | 合同绑定 `JouleMj1MSCCEngine.from_rpt_endpoint` 与环境适配逻辑 |
 | MSCC 充电 CV 截止 | `MSCC_PROTOCOL` 为 10→20→40→60→80% SOC 四段 CC，达到 80% SOC 或提前达 `4.2 V` 即转 `4.2 V` CV 至 `0.175 A`（`current_below_0p05c`），**无 90% SOC 截止** | [transition_model/AGENTS.md](../transition_model/AGENTS.md) 与 [lifecycle/AGENTS.md](../lifecycle/AGENTS.md) 仍留有旧 `90% SOC` 截止描述 | 以 [根规范 §5.1](../../AGENTS.md#51-基础引擎) 与 `MSCC_PROTOCOL` 为准 |
 | 7D 区间权重盘上状态 | [model/7D/joule_mj1_7d_interval_model_corrected/](../../model/7D/joule_mj1_7d_interval_model_corrected/artifact.json) 已存在于盘上（仅覆盖 M/D/H 名义协议） | [calibration/AGENTS.md](AGENTS.md) 第 25 行仍保留“没有区间训练权重”历史表述 | 明确 M/D/H 权重已存在但仅限 M/D/H，不得直接用于 MSCC |
-| Twin 更新与 21D/特权字段 | [TwinEstimator.update](../twin/posterior.py) 当前为对角 Kalman + `ResidualModel` 占位；[contracts.py](../lifecycle/contracts.py) 与 `env.py` 仍使用 `eta_plating`；[deep_ensemble.py](../transition_model/deep_ensemble.py) 当前为旧输出布局，尚未迁移至 `21D` | [twin/AGENTS.md](../twin/AGENTS.md) 要求粒子似然且不收窄 std；[lifecycle/AGENTS.md](../lifecycle/AGENTS.md) 禁止新序列化用 `eta_plating`，要求 `negative_electrode_potential_v` 与 21D 合同 | Track A/B 落地前须按合同完成接口对齐，不直接复用占位或旧字段 |
+| Twin 更新与 21D/特权字段 | [TwinEstimator.update](../twin/posterior.py) 已重建为真实 RPT 粒子似然加权+系统重采样+单调锚点钳位；[contracts.py](../lifecycle/contracts.py)、[env.py](../rl/env.py)、[deep_ensemble.py](../transition_model/deep_ensemble.py) 与 `rul_prediction/features.py` 已迁移至 `negative_electrode_potential_v` 与 `21D` 合同并拒绝未迁移 `eta_plating`/`22D` | 原草案登记时代码尚为 Kalman + EMA 占位及旧 `eta_plating`/22D 布局 | 前置接口已对齐并通过 [test_twin_posterior.py](../../tests/test_twin_posterior.py) 与 [test_lifecycle_contracts.py](../../tests/test_lifecycle_contracts.py)；实测全寿命数据与权重仍待后续产出 |
 
 ---
 
@@ -170,8 +170,12 @@
 - **与 `transition_model` 21D 轨迹共生成及切分对齐**：
   - 遵循 [src/transition_model/AGENTS.md](../transition_model/AGENTS.md) 与 [src/rl/AGENTS.md](../rl/AGENTS.md) 的 **70/15/15 父轨迹 / 整电芯切分**（反事实分叉严格跟随父电芯/父轨迹所属 split，严禁跨 split 泄露）；
   - 每条共生成轨迹除输出 `transition_model` 所需的 `p2d_state[9]`、`action_proposed[4]`/`action_executed[4]` 与 21D 目标 $[\Delta p2d\_state_9, diagnostics_3, risks_3, privileged_6]$ 外，在区段起止节点同步生成 0.1C RPT 诊断观测与第 3.2 节 MSCC 外部过程汇总特征；**只有第 3 节定义的外部可观测量进入 7D 模型特征 `x`**，21D 中的 `privileged_6` 与内部退化账本严禁进入 7D 模型输入 `x`。
+- **物理因果顺序、离线联合训练与在线 RPT 门控三区分（紧接上述特征提取规则）**：
+  - **物理因果链**：MSCC 引擎先由当前 11D 辨识给出有效参数摘要并从上游历史热续接还原原生场/储液状态（若存在 Fresh 均匀简化假设，该偏差严格归属 11D 状态辨识范围、不由 7D 参数吸收覆盖）；随后在该接续初态与上游历史上辨识 7D 退化参数；最后给定 `[C1..C4]` 协议执行 7D 前向 MSCC 推演。
+  - **离线 MJ1 联合训练**：在既有 MJ1 数据集上，Track B 可使用上游真实历史状态联合训练条件 11D 辨识器，并以接续 MSCC/区间前向终点的可观测残差指导 7D 辨识器与目标电芯少量样本微调；训练阶段 `end_11d` 必须由同源仿真终点 Q–V 计算，不得混入实测泄露。
+  - **在线实测电芯更新律**：对新电芯做在线推演时，MSCC 周期内**严禁**根据单圈预测或部分过程数据刷新 11D/7D 辨识模型；只能在**最新一次完整 RPT 完成后**，用该次真实 RPT 的终点 0.1C Q–V 与锚点同步更新 11D 摘要（`end_11d`）及 7D 后验。
 - **兼容可变动作的特征编码候选**：
-  - 保留既有有效区间锚点骨架：`start_qv` (200D) + `end_qv` (200D) + `start_capacity_ah`/`end_capacity_ah` (2D) + `start_11d` (11D) + `end_11d` (11D，训练为仿真终点 Q–V 的 11D SBI 摘要，实测推理为实测终点 Q–V 的 11D SBI 摘要)；
+  - 保留既有有效区间锚点骨架：`start_qv` (200D) + `end_qv` (200D) + `start_capacity_ah`/`end_capacity_ah` (2D) + `start_11d` (11D) + `end_11d` (11D，离线 Track B 训练严格来自仿真终点 Q–V 的 11D SBI 摘要；实测在线推演仅在完整 RPT 完成后由实测终点 Q–V 的 11D SBI 摘要刷新)；
   - 以**可变动作与 MSCC 过程特征块**替代 M/D/H 的 9D 固定协议块（不再使用 `PROTOCOL_PARAMETER_NAMES`）：编码 `[C1..C4]` 均值/标准差/极值/总变差、`cycle_count_completed`、`early_cv_trigger_fraction` 与 `early_cv_stage_counts[4]`、`mscc_charge_time_s`/`cv_time_s`/`return_discharge_time_s`/`v_peak_v`/`v_end_return_v` 统计与斜率、可选（带严格 `(rate, SOC, rest, source)` 核验与掩码的）起止脉冲 `R` 特征及显式 `missing_telemetry_mask`；
   - 标准化器 `IntervalFeatureScaler` **仅在 `development` split 上等权拟合后冻结**，不引入 `validation`/`test` 或实测查询拟合，不在训练期对异常输入静默 `clip` 掩盖；若实测 query 中出现训练期恒定字段发生变化（如不同额定标称协议），须显式报错/标注 `unsupported`，不得静默删差推理。
 
@@ -179,7 +183,7 @@
 
 ## 5. 低成本小样本可辨识性预检协议（30–50 样本门控）
 
-在批准大规模 Track B（`model/7D/joule_mj1_7d_mscc_interval_model/`）或高通量 P2D MSCC 数据工厂预算之前，必须先通过一项独立审批的小样本（`30–50` 样本）可辨识性预检门控。**本草案仅定义该门控规格，当前未执行任何预检仿真。**
+在批准大规模 Track B（`model/7D/joule_mj1_7d_mscc_interval_model/`）或高通量 P2D MSCC 数据工厂预算之前，必须先通过一项独立审批的小样本（`30–50` 样本）可辨识性预检门控。**40 样本 5 圈（`47606`，[5c摘要](../../results/MSCC/mscc_7d_precheck_40/precheck_summary.json)）与单核并行 100 圈（`47609/47610`，[100c摘要](../../results/MSCC/mscc_7d_precheck_40_100c/precheck_summary.json)）两轮真实 P2D 预检均已完成（均 `39/40` 完成、`sensitivity_ruler_only=true`、`parameter_truth_available=false`、`verdict_emitted=false`）**：即使在 100 圈 RPT 长度下，仅 SEI 两维达到 `SNR ≈ 1..1.55`，其余 5 个非 SEI 退化维仍 >99.95% 先验主导且 `positive_lam_rate=0`（详见 [results/MSCC/README.md](../../results/MSCC/README.md)）。依据 §5.2 判据，Track B 7D 训练集继续保持冻结（No-Go）。
 
 ### 5.1 预检实验矩阵（30–50 组 `(start_state, theta_7d, [C1..C4])`）
 

@@ -28,8 +28,8 @@ def portable_checkout(tmp_path):
              "configs/internal/joule_mj1_7d_prior_margins.json",
              "src/degradation/initialization.py", "src/project_paths.py"]
     paths += [f"src/calibration/sbi_0p1c_{name}.py" for name in
-              ("intake", "observation", "preparation", "prior", "initial_state", "diagnostics", "region_exploration",
-               "split", "dfn_pilot", "simulation", "dataset", "posterior", "training", "posterior_eval")]
+              ("observation", "prior", "region_exploration",
+               "split", "simulation", "posterior", "training", "posterior_eval")]
     for relative in paths:
         target = root / relative
         target.parent.mkdir(parents=True, exist_ok=True)
