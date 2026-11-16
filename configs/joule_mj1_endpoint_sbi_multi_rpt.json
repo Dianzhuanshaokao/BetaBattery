@@ -1,0 +1,542 @@
+{
+  "schema_version": 1,
+  "experiment": "SBI_endpoint_shared_ablation",
+  "title": "12-cell multi-RPT (200/300/400) conditional 11D SBI model",
+  "expected_initialization_semantics": "accepted_handoff_then_particle_projection",
+  "source_contracts": {
+    "prior": "configs/sbi_0p1c_prior.json",
+    "training_recipe": "configs/sbi_0p1c_posterior.json",
+    "fixed_physics": "configs/cell_specs/lg_mj1_spec.py",
+    "source_11d_interval_index": "results/7D/interval_campaign/formal_seed7_8_per_interval_corrected/interval_index.json",
+    "source_7d_candidate_root": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs"
+  },
+  "scope": {
+    "target_rpt_cycles": [
+      200,
+      300,
+      400
+    ],
+    "attempts_per_endpoint": 1000,
+    "sampling_mode": "registered_p_phys",
+    "candidate_seed_base": 1000,
+    "candidate_seed_policy": "1000 + cell_id + 100000 * (target_rpt_cycle // 100 - 2)",
+    "fixed_attempts_no_retry_or_replacement": true
+  },
+  "cell_groups": {
+    "train": [
+      8,
+      21,
+      33,
+      47,
+      60,
+      77
+    ],
+    "validation": [
+      12,
+      38,
+      73
+    ],
+    "test": [
+      22,
+      43,
+      66
+    ],
+    "group_key": "cell_id",
+    "all_rpt_endpoints_of_a_cell_stay_in_one_group": true
+  },
+  "condition_representation": {
+    "kind": "full_native_endpoint_v1",
+    "source_module": "calibration.joule_mj1_endpoint_sbi_condition",
+    "raw_dimension": 188,
+    "blocks": [
+      {
+        "name": "native_differential_state",
+        "dimension": 152
+      },
+      {
+        "name": "seven_d_log10_values",
+        "dimension": 7
+      },
+      {
+        "name": "sei_reference_thickness_m",
+        "dimension": 1
+      },
+      {
+        "name": "mechanical_lam_increment_mol",
+        "dimension": 1
+      },
+      {
+        "name": "boundary_slots",
+        "dimension": 16
+      },
+      {
+        "name": "handoff_slots",
+        "dimension": 11
+      }
+    ],
+    "feature_names_units_shapes_source": "EndpointNativeCondition emitted by the registered condition module",
+    "scaler": "fit_endpoint_condition_scaler",
+    "scaler_fit_scope": "unique condition rows from training cells only; each training cell has equal total weight",
+    "constant_column_policy": "center to zero and scale by one; transform raises unsupported if a query differs from a training-constant column",
+    "validation_test_transform": "frozen training-cell mean/std; no refit",
+    "allowed_source_phases": [
+      "rpt200_full_charge_after_soc_pulses",
+      "rpt300_full_charge_after_soc_pulses",
+      "rpt400_full_charge_after_soc_pulses"
+    ]
+  },
+  "condition_projection": {
+    "mode": "svd",
+    "rank": 4,
+    "whiten": true,
+    "near_constant_std_threshold": 1e-10
+  },
+  "training": {
+    "updates": 2000,
+    "seed": 0,
+    "device": "cuda",
+    "training_batch_size": 256,
+    "learning_rate": 0.0005,
+    "clip_max_norm": 5.0,
+    "weight_decay": 0.0001,
+    "lr_schedule": "cosine",
+    "condition_noise_std": 0.15,
+    "condition_dropout_prob": 0.1
+  },
+  "model_artifact_root": "model/11D/endpoint_sbi_multi_rpt_deepened",
+  "results_root": "results/MSCC/endpoint_sbi_multi_rpt_deepened",
+  "cell_endpoints": [
+    {
+      "cell_id": 8,
+      "group": "train",
+      "source_rpt_cycle": 100,
+      "target_rpt_cycle": 200,
+      "protocol_code": "M",
+      "protocol_history": "DMMHD",
+      "source_11d_role": "posterior_summary_mean_at_start_rpt",
+      "source_7d_role": "posterior_validation_draw",
+      "source_7d_draw_index": 0,
+      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_8_rpt_100_200_draw_0.json"
+    },
+    {
+      "cell_id": 8,
+      "group": "train",
+      "source_rpt_cycle": 200,
+      "target_rpt_cycle": 300,
+      "protocol_code": "M",
+      "protocol_history": "DMMHD",
+      "source_11d_role": "posterior_summary_mean_at_start_rpt",
+      "source_7d_role": "posterior_validation_draw",
+      "source_7d_draw_index": 0,
+      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_8_rpt_200_300_draw_0.json"
+    },
+    {
+      "cell_id": 8,
+      "group": "train",
+      "source_rpt_cycle": 300,
+      "target_rpt_cycle": 400,
+      "protocol_code": "H",
+      "protocol_history": "DMMHD",
+      "source_11d_role": "posterior_summary_mean_at_start_rpt",
+      "source_7d_role": "posterior_validation_draw",
+      "source_7d_draw_index": 0,
+      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_8_rpt_300_400_draw_0.json"
+    },
+    {
+      "cell_id": 21,
+      "group": "train",
+      "source_rpt_cycle": 100,
+      "target_rpt_cycle": 200,
+      "protocol_code": "M",
+      "protocol_history": "DMHMH",
+      "source_11d_role": "posterior_summary_mean_at_start_rpt",
+      "source_7d_role": "posterior_validation_draw",
+      "source_7d_draw_index": 0,
+      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_21_rpt_100_200_draw_0.json"
+    },
+    {
+      "cell_id": 21,
+      "group": "train",
+      "source_rpt_cycle": 200,
+      "target_rpt_cycle": 300,
+      "protocol_code": "H",
+      "protocol_history": "DMHMH",
+      "source_11d_role": "posterior_summary_mean_at_start_rpt",
+      "source_7d_role": "posterior_validation_draw",
+      "source_7d_draw_index": 0,
+      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_21_rpt_200_300_draw_0.json"
+    },
+    {
+      "cell_id": 21,
+      "group": "train",
+      "source_rpt_cycle": 300,
+      "target_rpt_cycle": 400,
+      "protocol_code": "M",
+      "protocol_history": "DMHMH",
+      "source_11d_role": "posterior_summary_mean_at_start_rpt",
+      "source_7d_role": "posterior_validation_draw",
+      "source_7d_draw_index": 0,
+      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_21_rpt_300_400_draw_0.json"
+    },
+    {
+      "cell_id": 33,
+      "group": "train",
+      "source_rpt_cycle": 100,
+      "target_rpt_cycle": 200,
+      "protocol_code": "D",
+      "protocol_history": "DDMDH",
+      "source_11d_role": "posterior_summary_mean_at_start_rpt",
+      "source_7d_role": "posterior_validation_draw",
+      "source_7d_draw_index": 0,
+      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_33_rpt_100_200_draw_0.json"
+    },
+    {
+      "cell_id": 33,
+      "group": "train",
+      "source_rpt_cycle": 200,
+      "target_rpt_cycle": 300,
+      "protocol_code": "M",
+      "protocol_history": "DDMDH",
+      "source_11d_role": "posterior_summary_mean_at_start_rpt",
+      "source_7d_role": "posterior_validation_draw",
+      "source_7d_draw_index": 0,
+      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_33_rpt_200_300_draw_0.json"
+    },
+    {
+      "cell_id": 33,
+      "group": "train",
+      "source_rpt_cycle": 300,
+      "target_rpt_cycle": 400,
+      "protocol_code": "D",
+      "protocol_history": "DDMDH",
+      "source_11d_role": "posterior_summary_mean_at_start_rpt",
+      "source_7d_role": "posterior_validation_draw",
+      "source_7d_draw_index": 0,
+      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_33_rpt_300_400_draw_0.json"
+    },
+    {
+      "cell_id": 47,
+      "group": "train",
+      "source_rpt_cycle": 100,
+      "target_rpt_cycle": 200,
+      "protocol_code": "D",
+      "protocol_history": "DDHMD",
+      "source_11d_role": "posterior_summary_mean_at_start_rpt",
+      "source_7d_role": "posterior_validation_draw",
+      "source_7d_draw_index": 0,
+      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_47_rpt_100_200_draw_0.json"
+    },
+    {
+      "cell_id": 47,
+      "group": "train",
+      "source_rpt_cycle": 200,
+      "target_rpt_cycle": 300,
+      "protocol_code": "H",
+      "protocol_history": "DDHMD",
+      "source_11d_role": "posterior_summary_mean_at_start_rpt",
+      "source_7d_role": "posterior_validation_draw",
+      "source_7d_draw_index": 0,
+      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_47_rpt_200_300_draw_0.json"
+    },
+    {
+      "cell_id": 47,
+      "group": "train",
+      "source_rpt_cycle": 300,
+      "target_rpt_cycle": 400,
+      "protocol_code": "M",
+      "protocol_history": "DDHMD",
+      "source_11d_role": "posterior_summary_mean_at_start_rpt",
+      "source_7d_role": "posterior_validation_draw",
+      "source_7d_draw_index": 0,
+      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_47_rpt_300_400_draw_0.json"
+    },
+    {
+      "cell_id": 60,
+      "group": "train",
+      "source_rpt_cycle": 100,
+      "target_rpt_cycle": 200,
+      "protocol_code": "H",
+      "protocol_history": "DHMDH",
+      "source_11d_role": "posterior_summary_mean_at_start_rpt",
+      "source_7d_role": "posterior_validation_draw",
+      "source_7d_draw_index": 0,
+      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_60_rpt_100_200_draw_0.json"
+    },
+    {
+      "cell_id": 60,
+      "group": "train",
+      "source_rpt_cycle": 200,
+      "target_rpt_cycle": 300,
+      "protocol_code": "M",
+      "protocol_history": "DHMDH",
+      "source_11d_role": "posterior_summary_mean_at_start_rpt",
+      "source_7d_role": "posterior_validation_draw",
+      "source_7d_draw_index": 0,
+      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_60_rpt_200_300_draw_0.json"
+    },
+    {
+      "cell_id": 60,
+      "group": "train",
+      "source_rpt_cycle": 300,
+      "target_rpt_cycle": 400,
+      "protocol_code": "D",
+      "protocol_history": "DHMDH",
+      "source_11d_role": "posterior_summary_mean_at_start_rpt",
+      "source_7d_role": "posterior_validation_draw",
+      "source_7d_draw_index": 0,
+      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_60_rpt_300_400_draw_0.json"
+    },
+    {
+      "cell_id": 77,
+      "group": "train",
+      "source_rpt_cycle": 100,
+      "target_rpt_cycle": 200,
+      "protocol_code": "H",
+      "protocol_history": "DHHDD",
+      "source_11d_role": "posterior_summary_mean_at_start_rpt",
+      "source_7d_role": "posterior_validation_draw",
+      "source_7d_draw_index": 0,
+      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_77_rpt_100_200_draw_0.json"
+    },
+    {
+      "cell_id": 77,
+      "group": "train",
+      "source_rpt_cycle": 200,
+      "target_rpt_cycle": 300,
+      "protocol_code": "H",
+      "protocol_history": "DHHDD",
+      "source_11d_role": "posterior_summary_mean_at_start_rpt",
+      "source_7d_role": "posterior_validation_draw",
+      "source_7d_draw_index": 0,
+      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_77_rpt_200_300_draw_0.json"
+    },
+    {
+      "cell_id": 77,
+      "group": "train",
+      "source_rpt_cycle": 300,
+      "target_rpt_cycle": 400,
+      "protocol_code": "D",
+      "protocol_history": "DHHDD",
+      "source_11d_role": "posterior_summary_mean_at_start_rpt",
+      "source_7d_role": "posterior_validation_draw",
+      "source_7d_draw_index": 0,
+      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_77_rpt_300_400_draw_0.json"
+    },
+    {
+      "cell_id": 12,
+      "group": "validation",
+      "source_rpt_cycle": 100,
+      "target_rpt_cycle": 200,
+      "protocol_code": "M",
+      "protocol_history": "DMDMH",
+      "source_11d_role": "posterior_summary_mean_at_start_rpt",
+      "source_7d_role": "posterior_validation_draw",
+      "source_7d_draw_index": 0,
+      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_12_rpt_100_200_draw_0.json"
+    },
+    {
+      "cell_id": 12,
+      "group": "validation",
+      "source_rpt_cycle": 200,
+      "target_rpt_cycle": 300,
+      "protocol_code": "D",
+      "protocol_history": "DMDMH",
+      "source_11d_role": "posterior_summary_mean_at_start_rpt",
+      "source_7d_role": "posterior_validation_draw",
+      "source_7d_draw_index": 0,
+      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_12_rpt_200_300_draw_0.json"
+    },
+    {
+      "cell_id": 12,
+      "group": "validation",
+      "source_rpt_cycle": 300,
+      "target_rpt_cycle": 400,
+      "protocol_code": "M",
+      "protocol_history": "DMDMH",
+      "source_11d_role": "posterior_summary_mean_at_start_rpt",
+      "source_7d_role": "posterior_validation_draw",
+      "source_7d_draw_index": 0,
+      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_12_rpt_300_400_draw_0.json"
+    },
+    {
+      "cell_id": 38,
+      "group": "validation",
+      "source_rpt_cycle": 100,
+      "target_rpt_cycle": 200,
+      "protocol_code": "D",
+      "protocol_history": "DDDMD",
+      "source_11d_role": "posterior_summary_mean_at_start_rpt",
+      "source_7d_role": "posterior_validation_draw",
+      "source_7d_draw_index": 0,
+      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_38_rpt_100_200_draw_0.json"
+    },
+    {
+      "cell_id": 38,
+      "group": "validation",
+      "source_rpt_cycle": 200,
+      "target_rpt_cycle": 300,
+      "protocol_code": "D",
+      "protocol_history": "DDDMD",
+      "source_11d_role": "posterior_summary_mean_at_start_rpt",
+      "source_7d_role": "posterior_validation_draw",
+      "source_7d_draw_index": 0,
+      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_38_rpt_200_300_draw_0.json"
+    },
+    {
+      "cell_id": 38,
+      "group": "validation",
+      "source_rpt_cycle": 300,
+      "target_rpt_cycle": 400,
+      "protocol_code": "M",
+      "protocol_history": "DDDMD",
+      "source_11d_role": "posterior_summary_mean_at_start_rpt",
+      "source_7d_role": "posterior_validation_draw",
+      "source_7d_draw_index": 0,
+      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_38_rpt_300_400_draw_0.json"
+    },
+    {
+      "cell_id": 73,
+      "group": "validation",
+      "source_rpt_cycle": 100,
+      "target_rpt_cycle": 200,
+      "protocol_code": "H",
+      "protocol_history": "DHHMM",
+      "source_11d_role": "posterior_summary_mean_at_start_rpt",
+      "source_7d_role": "posterior_validation_draw",
+      "source_7d_draw_index": 0,
+      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_73_rpt_100_200_draw_0.json"
+    },
+    {
+      "cell_id": 73,
+      "group": "validation",
+      "source_rpt_cycle": 200,
+      "target_rpt_cycle": 300,
+      "protocol_code": "H",
+      "protocol_history": "DHHMM",
+      "source_11d_role": "posterior_summary_mean_at_start_rpt",
+      "source_7d_role": "posterior_validation_draw",
+      "source_7d_draw_index": 0,
+      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_73_rpt_200_300_draw_0.json"
+    },
+    {
+      "cell_id": 73,
+      "group": "validation",
+      "source_rpt_cycle": 300,
+      "target_rpt_cycle": 400,
+      "protocol_code": "M",
+      "protocol_history": "DHHMM",
+      "source_11d_role": "posterior_summary_mean_at_start_rpt",
+      "source_7d_role": "posterior_validation_draw",
+      "source_7d_draw_index": 0,
+      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_73_rpt_300_400_draw_0.json"
+    },
+    {
+      "cell_id": 22,
+      "group": "test",
+      "source_rpt_cycle": 100,
+      "target_rpt_cycle": 200,
+      "protocol_code": "M",
+      "protocol_history": "DMHDM",
+      "source_11d_role": "posterior_summary_mean_at_start_rpt",
+      "source_7d_role": "posterior_validation_draw",
+      "source_7d_draw_index": 0,
+      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_22_rpt_100_200_draw_0.json"
+    },
+    {
+      "cell_id": 22,
+      "group": "test",
+      "source_rpt_cycle": 200,
+      "target_rpt_cycle": 300,
+      "protocol_code": "H",
+      "protocol_history": "DMHDM",
+      "source_11d_role": "posterior_summary_mean_at_start_rpt",
+      "source_7d_role": "posterior_validation_draw",
+      "source_7d_draw_index": 0,
+      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_22_rpt_200_300_draw_0.json"
+    },
+    {
+      "cell_id": 22,
+      "group": "test",
+      "source_rpt_cycle": 300,
+      "target_rpt_cycle": 400,
+      "protocol_code": "D",
+      "protocol_history": "DMHDM",
+      "source_11d_role": "posterior_summary_mean_at_start_rpt",
+      "source_7d_role": "posterior_validation_draw",
+      "source_7d_draw_index": 0,
+      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_22_rpt_300_400_draw_0.json"
+    },
+    {
+      "cell_id": 43,
+      "group": "test",
+      "source_rpt_cycle": 100,
+      "target_rpt_cycle": 200,
+      "protocol_code": "D",
+      "protocol_history": "DDDHM",
+      "source_11d_role": "posterior_summary_mean_at_start_rpt",
+      "source_7d_role": "posterior_validation_draw",
+      "source_7d_draw_index": 0,
+      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_43_rpt_100_200_draw_0.json"
+    },
+    {
+      "cell_id": 43,
+      "group": "test",
+      "source_rpt_cycle": 200,
+      "target_rpt_cycle": 300,
+      "protocol_code": "D",
+      "protocol_history": "DDDHM",
+      "source_11d_role": "posterior_summary_mean_at_start_rpt",
+      "source_7d_role": "posterior_validation_draw",
+      "source_7d_draw_index": 0,
+      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_43_rpt_200_300_draw_0.json"
+    },
+    {
+      "cell_id": 43,
+      "group": "test",
+      "source_rpt_cycle": 300,
+      "target_rpt_cycle": 400,
+      "protocol_code": "H",
+      "protocol_history": "DDDHM",
+      "source_11d_role": "posterior_summary_mean_at_start_rpt",
+      "source_7d_role": "posterior_validation_draw",
+      "source_7d_draw_index": 0,
+      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_43_rpt_300_400_draw_0.json"
+    },
+    {
+      "cell_id": 66,
+      "group": "test",
+      "source_rpt_cycle": 100,
+      "target_rpt_cycle": 200,
+      "protocol_code": "H",
+      "protocol_history": "DHDMH",
+      "source_11d_role": "posterior_summary_mean_at_start_rpt",
+      "source_7d_role": "posterior_validation_draw",
+      "source_7d_draw_index": 0,
+      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_66_rpt_100_200_draw_0.json"
+    },
+    {
+      "cell_id": 66,
+      "group": "test",
+      "source_rpt_cycle": 200,
+      "target_rpt_cycle": 300,
+      "protocol_code": "D",
+      "protocol_history": "DHDMH",
+      "source_11d_role": "posterior_summary_mean_at_start_rpt",
+      "source_7d_role": "posterior_validation_draw",
+      "source_7d_draw_index": 0,
+      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_66_rpt_200_300_draw_0.json"
+    },
+    {
+      "cell_id": 66,
+      "group": "test",
+      "source_rpt_cycle": 300,
+      "target_rpt_cycle": 400,
+      "protocol_code": "M",
+      "protocol_history": "DHDMH",
+      "source_11d_role": "posterior_summary_mean_at_start_rpt",
+      "source_7d_role": "posterior_validation_draw",
+      "source_7d_draw_index": 0,
+      "source_7d_spec_path": "results/7D/interval_posterior/formal_seed7_corrected/selection/candidate_specs/cell_66_rpt_300_400_draw_0.json"
+    }
+  ]
+}
