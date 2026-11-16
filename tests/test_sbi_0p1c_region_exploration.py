@@ -4,8 +4,8 @@ import numpy as np
 import pybamm
 import pytest
 
-from calibration.sbi_0p1c_region_exploration import backbone_profiles, rank_backbones, explore_regions
-from calibration.sbi_0p1c_observation import load_config
+from identification_11d.sbi_0p1c_region_exploration import backbone_profiles, rank_backbones, explore_regions
+from data_processing.mj1_raw_qv import load_config
 from configs.cell_specs import lg_mj1_spec as spec
 
 
@@ -100,8 +100,8 @@ def test_ranking_preserves_voltage_residual_without_a_free_offset_or_clipping():
 def registered_curves(tmp_path):
     import json
     import pandas as pd
-    from calibration.sbi_0p1c_observation import sha256
-    from calibration.sbi_0p1c_observation import encode_qv
+    from data_processing.mj1_raw_qv import sha256
+    from data_processing.mj1_raw_qv import encode_qv
 
     root = tmp_path / "observations"
     root.mkdir()

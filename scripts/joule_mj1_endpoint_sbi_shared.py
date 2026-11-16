@@ -21,16 +21,18 @@ def _rooted(path: Path) -> Path:
     return path.expanduser().resolve() if path.is_absolute() else (PROJECT_ROOT / path).resolve()
 
 
-def _cell_values(items: list[str] | None, *, name: str) -> dict[int, str]:
-    values: dict[int, str] = {}
+def _cell_values(items: list[str] | None, *, name: str) -> dict[int | tuple[int, int], str]:
+    from identification_11d.endpoint_shared import parse_endpoint_key
+
+    values: dict[int | tuple[int, int], str] = {}
     for item in items or []:
         if "=" not in item:
-            raise ValueError(f"{name} entries must use CELL_ID=VALUE")
+            raise ValueError(f"{name} entries must use CELL_ID=VALUE or CELL_ID@RPT=VALUE")
         cell_text, value = item.split("=", 1)
-        cell_id = int(cell_text)
-        if cell_id < 1 or not value or cell_id in values:
+        key = parse_endpoint_key(cell_text)
+        if not value or key in values:
             raise ValueError(f"invalid or duplicate {name} entry {item!r}")
-        values[cell_id] = value
+        values[key] = value
     return values
 
 
@@ -100,26 +102,62 @@ def parser() -> argparse.ArgumentParser:
     return result
 
 
-def _resolved_paths(config: dict[str, Any], args: argparse.Namespace) -> tuple[dict[int, Path], dict[int, Path]]:
-    from calibration.joule_mj1_endpoint_sbi_shared import parse_cell_paths
+def _resolved_paths(
+    config: dict[str, Any], args: argparse.Namespace
+) -> tuple[dict[int | tuple[int, int], Path], dict[int | tuple[int, int], Path]]:
+    from identification_11d.endpoint_shared import (
+        _endpoint_key,
+        _entry_rpt_cycles,
+        _is_multi_rpt_config,
+        parse_cell_paths,
+    )
 
-    cells = [int(item["cell_id"]) for item in config["cell_endpoints"]]
+    multi_rpt = _is_multi_rpt_config(config)
+    expected_keys = {
+        _endpoint_key(
+            int(item["cell_id"]),
+            _entry_rpt_cycles(config, item)[1],
+            multi_rpt=multi_rpt,
+        )
+        for item in config["cell_endpoints"]
+    }
+    pool_root = _rooted(args.pool_root)
+    native_root = _rooted(args.native_root)
     if args.pool:
         pools = parse_cell_paths(args.pool, name="--pool")
+    elif not multi_rpt:
+        pools = {int(item["cell_id"]): pool_root / f"cell_{int(item['cell_id'])}" for item in config["cell_endpoints"]}
     else:
-        pool_root = _rooted(args.pool_root)
-        pools = {cell_id: pool_root / f"cell_{cell_id}" for cell_id in cells}
+        pools = {}
+        for item in config["cell_endpoints"]:
+            cid = int(item["cell_id"])
+            _, tgt_rpt = _entry_rpt_cycles(config, item)
+            pools[(cid, tgt_rpt)] = (
+                pool_root / f"cell_{cid}"
+                if tgt_rpt == 200
+                else pool_root / "multi_rpt" / f"rpt_{tgt_rpt}" / f"cell_{cid}"
+            )
     if args.native_checkpoint:
         checkpoints = parse_cell_paths(args.native_checkpoint, name="--native-checkpoint")
-    else:
-        native_root = _rooted(args.native_root)
+    elif not multi_rpt:
         checkpoints = {
-            cell_id: native_root / f"cell_{cell_id}/interval/endpoint_full_charge/endpoint_checkpoint.json"
-            for cell_id in cells
+            int(item["cell_id"]): native_root
+            / f"cell_{int(item['cell_id'])}/interval/endpoint_full_charge/endpoint_checkpoint.json"
+            for item in config["cell_endpoints"]
         }
-    unexpected = (set(pools) | set(checkpoints)) - set(cells)
+    else:
+        checkpoints = {}
+        for item in config["cell_endpoints"]:
+            cid = int(item["cell_id"])
+            _, tgt_rpt = _entry_rpt_cycles(config, item)
+            checkpoints[(cid, tgt_rpt)] = (
+                native_root / f"cell_{cid}/interval/endpoint_full_charge/endpoint_checkpoint.json"
+                if tgt_rpt == 200
+                else native_root / "multi_rpt" / f"rpt_{tgt_rpt}" / f"cell_{cid}/interval/endpoint_full_charge/endpoint_checkpoint.json"
+            )
+    unexpected = (set(pools) | set(checkpoints)) - expected_keys
     if unexpected:
-        raise ValueError(f"pool/checkpoint paths name cells outside the frozen cohort: {sorted(unexpected)}")
+        raise ValueError(f"pool/checkpoint paths name endpoints outside the configured cohort: {sorted(unexpected)}")
     return pools, checkpoints
 
 
@@ -182,10 +220,10 @@ def _apply_ablation_overrides(config: dict[str, Any], args: argparse.Namespace) 
 
 
 def _run_finetune_cli(args: argparse.Namespace) -> int:
-    from calibration.joule_mj1_endpoint_sbi_condition import extract_endpoint_native_condition
-    from calibration.joule_mj1_endpoint_sbi_dataset import load_endpoint_sbi_dataset
-    from calibration.joule_mj1_endpoint_sbi_shared import finetune_endpoint_posterior_on_target_cell
-    from degradation.joule_mj1_endpoint_state import NativeEndpointContext, load_endpoint_checkpoint
+    from identification_11d.endpoint_condition import extract_endpoint_native_condition
+    from identification_11d.endpoint_dataset import load_endpoint_sbi_dataset
+    from identification_11d.endpoint_shared import finetune_endpoint_posterior_on_target_cell
+    from mscc_simulation.endpoint_state import NativeEndpointContext, load_endpoint_checkpoint
 
     if args.target_cell_id is None or args.target_cell_id < 1:
         raise ValueError("--finetune-base-model requires a valid --target-cell-id")
@@ -249,7 +287,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
     if args.finetune_base_model is not None:
         return _run_finetune_cli(args)
-    from calibration.joule_mj1_endpoint_sbi_shared import (
+    from identification_11d.endpoint_shared import (
         load_shared_config,
         load_shared_config_dict,
         prepare_shared_inputs,

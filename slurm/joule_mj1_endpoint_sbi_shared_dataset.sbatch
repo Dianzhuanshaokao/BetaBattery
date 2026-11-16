@@ -69,20 +69,26 @@ sampling_mode="${endpoint_fields[11]}"
 prior_seed="${endpoint_fields[12]}"
 rpt_cycle="${endpoint_fields[13]}"
 
-if [[ "${sampling_mode}" != "prior" || "${candidate_count}" != "1000" || "${rpt_cycle}" != "200" ]]; then
-    printf '%s\n' "shared endpoint task differs from the fixed RPT200/1000/prior contract" >&2
+if [[ "${sampling_mode}" != "prior" || "${candidate_count}" != "1000" || ! "${rpt_cycle}" =~ ^(200|300|400|500)$ ]]; then
+    printf '%s\n' "shared endpoint task differs from the fixed RPT>=200/1000/prior contract" >&2
     exit 2
 fi
 
-output_dir="${pool_root}/cell_${cell_id}"
-checkpoint_path="${native_root}/cell_${cell_id}/interval/endpoint_full_charge/endpoint_checkpoint.json"
-native_state_path="${native_root}/cell_${cell_id}/interval/endpoint_full_charge/native_state.pkl"
+if [[ "${rpt_cycle}" == "200" ]]; then
+    output_dir="${pool_root}/cell_${cell_id}"
+    checkpoint_path="${native_root}/cell_${cell_id}/interval/endpoint_full_charge/endpoint_checkpoint.json"
+    native_state_path="${native_root}/cell_${cell_id}/interval/endpoint_full_charge/native_state.pkl"
+else
+    output_dir="${pool_root}/multi_rpt/rpt_${rpt_cycle}/cell_${cell_id}"
+    checkpoint_path="${native_root}/multi_rpt/rpt_${rpt_cycle}/cell_${cell_id}/interval/endpoint_full_charge/endpoint_checkpoint.json"
+    native_state_path="${native_root}/multi_rpt/rpt_${rpt_cycle}/cell_${cell_id}/interval/endpoint_full_charge/native_state.pkl"
+fi
 observation_path="${source_root}/data/LG_MJ1/observations/cell_${cell_id}/rpt_${rpt_cycle}/observation_qv.npy"
 if [[ -e "${output_dir}" ]]; then
     printf '%s\n' "refusing existing shared endpoint pool: ${output_dir}" >&2
     exit 2
 fi
-mkdir -p "${pool_root}"
+mkdir -p "$(dirname "${output_dir}")"
 
 "${python_bin}" - "${pool_root}" "${cohort_config}" <<'PY'
 import json
@@ -206,7 +212,7 @@ attempt_num=1
 while true; do
     set +e
     "${python_bin}" -u scripts/joule_mj1_endpoint_sbi_dataset.py \
-        --config "${code_root}/configs/joule_mj1_7d_simulation.json" \
+        --config "${code_root}/configs/mscc_simulation.json" \
         --candidate-spec "${candidate_spec}" \
         --checkpoint "${checkpoint_path}" \
         --interval-index "${interval_index}" \

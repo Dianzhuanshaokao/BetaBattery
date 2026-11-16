@@ -13,20 +13,20 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from calibration.joule_mj1_endpoint_sbi_dataset import (
+from identification_11d.endpoint_dataset import (
     EndpointForwardFailure,
     EndpointRPTRunnerRequest,
     EndpointSbiCandidate,
 )
-from calibration.joule_mj1_endpoint_sbi_runner import run_endpoint_rpt200_0p1c_batch
-from degradation.joule_mj1_dryout_bridge import DryoutBoundary
-from degradation.joule_mj1_endpoint_state import (
+from identification_11d.endpoint_runner import run_endpoint_rpt200_0p1c_batch
+from mscc_simulation.dryout_bridge import DryoutBoundary
+from mscc_simulation.endpoint_state import (
     EndpointStateMappingRequest,
     NativeEndpointContext,
 )
-from degradation.joule_mj1_wetted_domain import SolidLithiumInventory
-from degradation.joule_mj1_wetted_domain_boundary import AccessibleDomainBoundary
-from degradation.joule_mj1_wetted_domain_forward import WettedDomainHandoff
+from mscc_simulation.wetted_domain import SolidLithiumInventory
+from mscc_simulation.wetted_domain_boundary import AccessibleDomainBoundary
+from mscc_simulation.wetted_domain_forward import WettedDomainHandoff
 
 
 SEVEN_D = (-17.84878198814392, -4.417028759479523, -6.632404381275177,
@@ -264,7 +264,7 @@ def _request(*, boundary=None, handoff=None, corrected=None, forward=None):
 
 @pytest.fixture
 def fake_audit(monkeypatch):
-    import calibration.joule_mj1_endpoint_sbi_runner as runner_module
+    import identification_11d.endpoint_runner as runner_module
 
     calls = []
 
@@ -341,7 +341,7 @@ def test_runner_runs_only_the_batch_zero_0p1c_full_discharge(fake_audit):
 
 
 def test_runner_rebuilds_handoff_and_boundary_from_the_corrected_state(fake_audit):
-    from degradation.joule_mj1_dryout_bridge import DryoutBoundary
+    from mscc_simulation.dryout_bridge import DryoutBoundary
 
     boundary = AccessibleDomainBoundary(
         0.8,
@@ -492,7 +492,7 @@ def test_runner_rejects_physically_invalid_observables(fake_audit):
 
 
 def test_runner_requires_batch_zero_to_be_the_two_step_0p1c_discharge(monkeypatch, fake_audit):
-    import calibration.joule_mj1_endpoint_sbi_runner as runner_module
+    import identification_11d.endpoint_runner as runner_module
 
     monkeypatch.setattr(
         runner_module,

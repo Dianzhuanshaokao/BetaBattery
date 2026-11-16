@@ -7,9 +7,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from calibration.sbi_0p1c_observation import sha256
-from calibration.sbi_0p1c_prior import domain_diagnostics, sample_prior
-from calibration.sbi_0p1c_real_identification import (
+from data_processing.mj1_raw_qv import sha256
+from identification_11d.sbi_0p1c_prior import domain_diagnostics, sample_prior
+from identification_11d.sbi_0p1c_real_identification import (
     FORWARD_LABELS, SPREAD_DIMENSION, identify, identify_real_observation, load_config, posterior_sampler,
     overlap_report, run_forwards, select_observation)
 
@@ -98,7 +98,7 @@ def test_config_loads_the_non_training_real_identification_contract(tmp_path):
 
 
 def test_config_keeps_the_frozen_solver_and_protocol_of_the_fixed_model(tmp_path):
-    pilot = json.loads((ROOT / "configs/internal/sbi_0p1c_physical_pilot.json").read_text())
+    pilot = json.loads((ROOT / "configs/sbi_0p1c_simulation.json").read_text())
     config = load_config(CONFIG)
     assert config["solver"] == pilot["solver"]
     assert config["output_period_s"] == pilot["output_period_s"]
@@ -189,7 +189,7 @@ def test_identification_refuses_draws_that_are_not_region_valid(tmp_path):
 
 
 def test_identification_refuses_a_posterior_mean_that_leaves_the_region(tmp_path, monkeypatch):
-    import calibration.sbi_0p1c_real_identification as module
+    import identification_11d.sbi_0p1c_real_identification as module
 
     draws, real = in_domain_draws(), domain_diagnostics
 
@@ -278,7 +278,7 @@ def test_source_validation_failure_does_not_publish_identification(tmp_path):
 
 def test_registered_seed_reproduces_posterior_draws(tmp_path, monkeypatch):
     import torch
-    import calibration.sbi_0p1c_posterior as posterior_module
+    import identification_11d.sbi_0p1c_posterior as posterior_module
 
     class RandomPosterior:
         @classmethod

@@ -4,7 +4,7 @@ import numpy as np
 import pybamm
 import pytest
 
-from degradation.joule_mj1_wetting import (
+from mscc_simulation.wetting import (
     WETTING_INPUT,
     build_joule_mj1_transport_wetting_dfn,
     require_wetting_fraction,

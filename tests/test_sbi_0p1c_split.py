@@ -8,7 +8,7 @@ from collections import Counter
 import numpy as np
 import pytest
 
-from calibration.sbi_0p1c_split import prepare_real_split
+from data_processing.split import prepare_real_split
 
 
 ROOT = Path(__file__).resolve().parents[1]

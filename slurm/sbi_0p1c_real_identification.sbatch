@@ -39,9 +39,9 @@ python=/home/zxsun/miniconda3/envs/pp/bin/python
 run_root=results/11D/training
 
 # The same single registered source-drift acceptance the 2026-10-13 evaluation used, and only
-# this one: src/calibration/sbi_0p1c_posterior.py gained two sampling-wrapper fixes after job
+# this one: src/identification_11d/sbi_0p1c_posterior.py gained two sampling-wrapper fixes after job
 # 38056 published. Neither touches a weight, so the posterior read here is 38056's.
-source_drift='src/calibration/sbi_0p1c_posterior.py=sampling-wrapper only: device placement (job 38068) and condition chunking (job 38072); no weight, prior, region mask, sample count or seed is affected'
+source_drift='src/identification_11d/sbi_0p1c_posterior.py=sampling-wrapper only: device placement (job 38068) and condition chunking (job 38072); no weight, prior, region mask, sample count or seed is affected'
 
 test -f "${run_root}/estimator.pt" \
     || { echo "FATAL: no published training run at ${run_root}"; exit 1; }
@@ -51,7 +51,7 @@ echo "Node:     ${SLURMD_NODENAME:-$(hostname)}"
 echo "Start:    $(date -Is)"
 echo "Run root: ${run_root}"
 
-"${python}" -u scripts/run_sbi_0p1c_real_identification.py \
+"${python}" -u scripts/sbi_0p1c.py real-identify \
     --config configs/internal/sbi_0p1c_real_identification.json \
     --split-config configs/internal/sbi_0p1c_real_split.json \
     --run-root "${run_root}" \

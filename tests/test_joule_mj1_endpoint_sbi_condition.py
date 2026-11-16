@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from calibration.joule_mj1_endpoint_sbi_condition import (
+from identification_11d.endpoint_condition import (
     EXPECTED_ALGEBRAIC_STATE_DIMENSION,
     EXPECTED_CONDITION_DIMENSION,
     EXPECTED_DIFFERENTIAL_STATE_DIMENSION,
@@ -17,11 +17,11 @@ from calibration.joule_mj1_endpoint_sbi_condition import (
     fit_endpoint_condition_projector,
     fit_endpoint_condition_scaler,
 )
-from degradation.joule_mj1_dryout_bridge import DryoutBoundary
-from degradation.joule_mj1_endpoint_state import NativeEndpointContext
-from degradation.joule_mj1_wetted_domain import SolidLithiumInventory
-from degradation.joule_mj1_wetted_domain_boundary import AccessibleDomainBoundary
-from degradation.joule_mj1_wetted_domain_forward import WettedDomainHandoff
+from mscc_simulation.dryout_bridge import DryoutBoundary
+from mscc_simulation.endpoint_state import NativeEndpointContext
+from mscc_simulation.wetted_domain import SolidLithiumInventory
+from mscc_simulation.wetted_domain_boundary import AccessibleDomainBoundary
+from mscc_simulation.wetted_domain_forward import WettedDomainHandoff
 
 
 RPT200_PHASE = "rpt200_full_charge_after_soc_pulses"
@@ -176,12 +176,21 @@ def _handoff():
     )
 
 
-def _context(cell_id=8, *, model=None, state_offset=0.0, phase=RPT200_PHASE, boundary=None, handoff=None):
+def _context(
+    cell_id=8,
+    *,
+    rpt_cycle=200,
+    model=None,
+    state_offset=0.0,
+    phase=RPT200_PHASE,
+    boundary=None,
+    handoff=None,
+):
     model = _NativeModel() if model is None else model
     solution = _Solution(model, state_offset=state_offset)
     return NativeEndpointContext(
         cell_id=cell_id,
-        rpt_cycle=200,
+        rpt_cycle=rpt_cycle,
         source_phase=phase,
         source_status="pybamm_solution",
         source_member=f"D/D_{cell_id}.csv",
@@ -195,7 +204,7 @@ def _context(cell_id=8, *, model=None, state_offset=0.0, phase=RPT200_PHASE, bou
         sei_reference_thickness_m=4.867e-9,
         source_state_provenance={
             "cell_id": cell_id,
-            "rpt_cycle": 200,
+            "rpt_cycle": rpt_cycle,
             "completed_event": phase,
             "state_kind": "pybamm_solution",
             "protocol_code": "DMMMM",
@@ -203,7 +212,7 @@ def _context(cell_id=8, *, model=None, state_offset=0.0, phase=RPT200_PHASE, bou
             "material_volume_porosity_candidate": True,
             "positive_current_candidate": True,
         },
-        source_input_metadata={"cell_id": cell_id, "rpt_cycle": 200},
+        source_input_metadata={"cell_id": cell_id, "rpt_cycle": rpt_cycle},
     )
 
 
@@ -471,3 +480,94 @@ def test_condition_projector_whitening_unit_train_variance_and_roundtrip():
 
     with pytest.raises(EndpointConditionUnsupported, match="mode='svd'"):
         fit_endpoint_condition_projector(scaler, contexts, mode="identity", whiten=True)
+
+
+def test_multi_rpt_condition_scaler_and_projector_preserve_single_phase_default_and_cell_equal_weights():
+    from identification_11d.endpoint_condition import MULTI_RPT_SOURCE_PHASES
+
+    assert MULTI_RPT_SOURCE_PHASES == (
+        "rpt200_full_charge_after_soc_pulses",
+        "rpt300_full_charge_after_soc_pulses",
+        "rpt400_full_charge_after_soc_pulses",
+    )
+
+    # Legacy default extraction MUST still reject non-RPT200 phases.
+    ctx_300 = _context(cell_id=8, rpt_cycle=300, phase="rpt300_full_charge_after_soc_pulses", state_offset=10.0)
+    with pytest.raises(EndpointConditionUnsupported, match="phase"):
+        extract_endpoint_native_condition(ctx_300)
+
+    # Disallowed phases (e.g. rpt500 or post-discharge) must still be rejected even with multi-RPT phases.
+    ctx_500 = _context(cell_id=8, rpt_cycle=500, phase="rpt500_full_charge_after_soc_pulses", state_offset=20.0)
+    with pytest.raises(EndpointConditionUnsupported, match="phase"):
+        extract_endpoint_native_condition(ctx_500, allowed_source_phases=MULTI_RPT_SOURCE_PHASES)
+
+    # Cell 8 has 3 RPT endpoints (200, 300, 400); Cell 21 has 2 (200, 300).
+    # Each training cell must still carry equal total weight (0.5 each) in scaler mean/std.
+    c8_200 = extract_endpoint_native_condition(
+        _context(cell_id=8, rpt_cycle=200, phase=MULTI_RPT_SOURCE_PHASES[0], state_offset=1.0),
+        allowed_source_phases=MULTI_RPT_SOURCE_PHASES,
+    )
+    c8_300 = extract_endpoint_native_condition(
+        _context(cell_id=8, rpt_cycle=300, phase=MULTI_RPT_SOURCE_PHASES[1], state_offset=2.0),
+        allowed_source_phases=MULTI_RPT_SOURCE_PHASES,
+    )
+    c8_400 = extract_endpoint_native_condition(
+        _context(cell_id=8, rpt_cycle=400, phase=MULTI_RPT_SOURCE_PHASES[2], state_offset=3.0),
+        allowed_source_phases=MULTI_RPT_SOURCE_PHASES,
+    )
+    c21_200 = extract_endpoint_native_condition(
+        _context(cell_id=21, rpt_cycle=200, phase=MULTI_RPT_SOURCE_PHASES[0], state_offset=10.0),
+        allowed_source_phases=MULTI_RPT_SOURCE_PHASES,
+    )
+    c21_300 = extract_endpoint_native_condition(
+        _context(cell_id=21, rpt_cycle=300, phase=MULTI_RPT_SOURCE_PHASES[1], state_offset=20.0),
+        allowed_source_phases=MULTI_RPT_SOURCE_PHASES,
+    )
+
+    contexts = [c8_200, c8_300, c8_400, c21_200, c21_300]
+    scaler = fit_endpoint_condition_scaler(
+        contexts,
+        training_cell_ids=(8, 21),
+        allowed_source_phases=MULTI_RPT_SOURCE_PHASES,
+    )
+    # Equal weight across cells: cell 8 mean = (1+2+3)/3 = 2.0; cell 21 mean = (10+20)/2 = 15.0; overall mean = 8.5.
+    weights = np.array([1.0 / 6.0, 1.0 / 6.0, 1.0 / 6.0, 0.25, 0.25], dtype=np.float64)
+    vals = np.array([c.values[0] for c in contexts], dtype=np.float64)
+    expected_mean = float(np.sum(weights * vals))
+    expected_std = float(np.sqrt(np.sum(weights * (vals - expected_mean) ** 2)))
+    assert scaler.mean[0] == pytest.approx(expected_mean)
+    assert scaler.std[0] == pytest.approx(expected_std)
+    assert scaler.allowed_source_phases == MULTI_RPT_SOURCE_PHASES
+
+    # Transform succeeds across RPT200/300/400, rejects RPT500.
+    z_400 = scaler.transform(c8_400)
+    assert z_400.shape == (EXPECTED_CONDITION_DIMENSION,)
+    bad_500 = replace(
+        c8_400,
+        layout_signature={**dict(c8_400.layout_signature), "source_phase": "rpt500_full_charge_after_soc_pulses"},
+        context_metadata={**dict(c8_400.context_metadata), "rpt_cycle": 500},
+    )
+    with pytest.raises(EndpointConditionUnsupported, match="phase|layout"):
+        scaler.transform(bad_500)
+
+    # Duplicate (cell_id, rpt_cycle) must be rejected.
+    with pytest.raises(EndpointConditionUnsupported, match="duplicate"):
+        fit_endpoint_condition_scaler(
+            [c8_200, c8_200, c21_200],
+            training_cell_ids=(8, 21),
+            allowed_source_phases=MULTI_RPT_SOURCE_PHASES,
+        )
+
+    # Projector + serialization roundtrip.
+    projector = fit_endpoint_condition_projector(
+        scaler,
+        contexts,
+        mode="svd",
+        rank=2,
+        whiten=True,
+    )
+    restored = EndpointConditionProjector.from_dict(projector.to_dict())
+    assert restored.scaler.allowed_source_phases == MULTI_RPT_SOURCE_PHASES
+    np.testing.assert_array_equal(restored.transform(c8_400), projector.transform(c8_400))
+    with pytest.raises(EndpointConditionUnsupported, match="phase|layout"):
+        restored.transform(bad_500)

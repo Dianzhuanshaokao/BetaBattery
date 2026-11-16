@@ -7,13 +7,13 @@ from types import MappingProxyType
 import numpy as np
 import pytest
 
-from calibration.joule_mj1_endpoint_sbi_dataset import (
+from identification_11d.endpoint_dataset import (
     CONDITION_FEATURE_NAMES,
     ENDPOINT_SBI_DATASET_STATUS,
     ENDPOINT_SBI_EXPERIMENT,
     EndpointSbiDataset,
 )
-from calibration.joule_mj1_endpoint_sbi_training import (
+from identification_11d.endpoint_training import (
     ENDPOINT_OBSERVATION_DIM,
     QV_OBSERVATION_DIM,
     SBI_0P1C_200D_DATASET_STATUS,
@@ -21,8 +21,8 @@ from calibration.joule_mj1_endpoint_sbi_training import (
     build_endpoint_network_spec,
     build_endpoint_training_inputs,
 )
-from calibration.sbi_0p1c_observation import load_config
-from calibration.sbi_0p1c_prior import decode_parameters
+from data_processing.mj1_raw_qv import load_config
+from identification_11d.sbi_0p1c_prior import decode_parameters
 
 
 ROOT = Path(__file__).resolve().parents[1]

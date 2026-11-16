@@ -8,12 +8,12 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from calibration.sbi_0p1c_closed_loop import (
+from identification_11d.sbi_0p1c_closed_loop import (
     FORWARD_LABELS, PIECES, SPREAD_DIMENSION, aggregate, baseline_coordinates, curve_metrics,
     enumerate_observations, headline, load_config, metric_rows, protocol_of, run_closed_loop,
     run_solves, sample_curves, select_forward_coordinates)
-from calibration.sbi_0p1c_observation import sha256
-from calibration.sbi_0p1c_prior import domain_diagnostics, sample_prior
+from data_processing.mj1_raw_qv import sha256
+from identification_11d.sbi_0p1c_prior import domain_diagnostics, sample_prior
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / "configs/sbi_0p1c_closed_loop.json"
@@ -156,7 +156,7 @@ def test_config_loads_the_non_training_closed_loop_contract(tmp_path):
 
 
 def test_config_keeps_the_frozen_solver_and_protocol_of_the_fixed_model(tmp_path):
-    pilot = json.loads((ROOT / "configs/internal/sbi_0p1c_physical_pilot.json").read_text())
+    pilot = json.loads((ROOT / "configs/sbi_0p1c_simulation.json").read_text())
     config = load_config(CONFIG)
     assert config["solver"] == pilot["solver"]
     assert config["output_period_s"] == pilot["output_period_s"]
@@ -307,7 +307,7 @@ def test_baseline_uses_the_pooled_posterior_mean_when_it_is_region_valid(tmp_pat
 
 
 def test_baseline_falls_back_to_the_nearest_curve_mean_and_says_so(tmp_path, monkeypatch):
-    import calibration.sbi_0p1c_closed_loop as module
+    import identification_11d.sbi_0p1c_closed_loop as module
 
     config = load_config(CONFIG)
     means = np.vstack([in_domain_draws(config, shift=shift).mean(axis=0) for shift in (0.0, 1e-5)])

@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-import calibration.joule_mj1_endpoint_sbi_shared as shared
+import identification_11d.endpoint_shared as shared
 from project_paths import PROJECT_ROOT
 from scripts import joule_mj1_endpoint_sbi_shared as shared_cli
 
@@ -201,17 +201,17 @@ def test_load_ready_pool_verifies_initialization_semantics_without_unbound_attem
 ):
     from types import SimpleNamespace
 
-    from calibration.joule_mj1_endpoint_sbi_condition import (
+    from identification_11d.endpoint_condition import (
         EXPECTED_CONDITION_DIMENSION,
     )
-    from calibration.joule_mj1_endpoint_sbi_training import FULL_NATIVE_CONDITION_SCHEMA
-    from calibration.joule_mj1_endpoint_sbi_dataset import (
+    from identification_11d.endpoint_training import FULL_NATIVE_CONDITION_SCHEMA
+    from identification_11d.endpoint_dataset import (
         CONDITION_FEATURE_NAMES,
         NATIVE_INVENTORY_NAMES,
         EndpointSbiDataset,
         save_endpoint_sbi_dataset,
     )
-    from calibration.sbi_0p1c_observation import load_config
+    from data_processing.mj1_raw_qv import load_config
 
     prior_config = load_config("configs/sbi_0p1c_prior.json")
     param_names = tuple(item["name"] for item in prior_config["prior"]["parameters"])
@@ -406,19 +406,19 @@ def test_load_ready_pool_verifies_initialization_semantics_without_unbound_attem
 def test_train_shared_flow_updates_runs_real_npe_c_and_evaluator():
     from sbi.inference.posteriors.direct_posterior import DirectPosterior
 
-    from calibration.joule_mj1_endpoint_sbi_evaluation import (
+    from identification_11d.endpoint_evaluation import (
         estimate_raw_prior_domain,
         raw_posterior_domain_report,
     )
-    from calibration.joule_mj1_endpoint_sbi_train import (
+    from identification_11d.endpoint_train import (
         EndpointSbiPosterior,
         build_endpoint_estimator_spec,
         load_registered_training_recipe,
     )
-    from calibration.joule_mj1_endpoint_sbi_training import FULL_NATIVE_CONDITION_SCHEMA
-    from calibration.sbi_0p1c_observation import load_config
-    from calibration.sbi_0p1c_posterior import build_prior
-    from calibration.sbi_0p1c_prior import sample_prior
+    from identification_11d.endpoint_training import FULL_NATIVE_CONDITION_SCHEMA
+    from data_processing.mj1_raw_qv import load_config
+    from identification_11d.sbi_0p1c_posterior import build_prior
+    from identification_11d.sbi_0p1c_prior import sample_prior
 
     prior_config = load_config("configs/sbi_0p1c_prior.json")
     author_prior = load_config("configs/internal/sbi_0p1c.json")
@@ -501,14 +501,14 @@ def test_train_shared_flow_updates_runs_real_npe_c_and_evaluator():
 def test_prepare_shared_inputs_and_serialize_pool_index_publish_roundtrip(monkeypatch, tmp_path):
     from types import SimpleNamespace
 
-    from calibration.joule_mj1_endpoint_sbi_train import (
+    from identification_11d.endpoint_train import (
         build_endpoint_estimator_spec,
         load_registered_training_recipe,
     )
-    from calibration.joule_mj1_endpoint_sbi_training import FULL_NATIVE_CONDITION_SCHEMA
-    from calibration.sbi_0p1c_observation import load_config
-    from calibration.sbi_0p1c_posterior import build_prior
-    from calibration.sbi_0p1c_prior import sample_prior
+    from identification_11d.endpoint_training import FULL_NATIVE_CONDITION_SCHEMA
+    from data_processing.mj1_raw_qv import load_config
+    from identification_11d.sbi_0p1c_posterior import build_prior
+    from identification_11d.sbi_0p1c_prior import sample_prior
 
     config = shared.load_shared_config(
         PROJECT_ROOT / "configs/joule_mj1_endpoint_sbi_shared.json"
@@ -624,14 +624,14 @@ def test_shared_ablation_svd_projection_and_target_cell_finetune_roundtrip(monke
     from dataclasses import replace
     from types import SimpleNamespace
 
-    from calibration.joule_mj1_endpoint_sbi_condition import (
+    from identification_11d.endpoint_condition import (
         extract_endpoint_native_condition,
     )
-    from calibration.joule_mj1_endpoint_sbi_training import (
+    from identification_11d.endpoint_training import (
         PROJECTED_NATIVE_CONDITION_SCHEMA,
     )
-    from calibration.sbi_0p1c_observation import load_config
-    from calibration.sbi_0p1c_prior import sample_prior
+    from data_processing.mj1_raw_qv import load_config
+    from identification_11d.sbi_0p1c_prior import sample_prior
     from tests.test_joule_mj1_endpoint_sbi_condition import _context
 
     base_config = shared.load_shared_config(
@@ -787,9 +787,9 @@ def test_shared_whitened_regularized_ablation_and_target_adapt_variants_roundtri
     from dataclasses import replace
     from types import SimpleNamespace
 
-    from calibration.joule_mj1_endpoint_sbi_condition import extract_endpoint_native_condition
-    from calibration.sbi_0p1c_observation import load_config
-    from calibration.sbi_0p1c_prior import sample_prior
+    from identification_11d.endpoint_condition import extract_endpoint_native_condition
+    from data_processing.mj1_raw_qv import load_config
+    from identification_11d.sbi_0p1c_prior import sample_prior
     from tests.test_joule_mj1_endpoint_sbi_condition import _context
 
     base_config = shared.load_shared_config(PROJECT_ROOT / "configs/joule_mj1_endpoint_sbi_shared.json")
@@ -953,3 +953,258 @@ def test_shared_whitened_regularized_ablation_and_target_adapt_variants_roundtri
             adapt_mode="from_scratch",
             weight_anchor=1e-3,
         )
+
+
+def test_multi_rpt_shared_config_paths_scaler_projector_and_training_roundtrip(monkeypatch, tmp_path):
+    from dataclasses import replace
+    from types import SimpleNamespace
+
+    from identification_11d.endpoint_condition import (
+        MULTI_RPT_SOURCE_PHASES,
+        extract_endpoint_native_condition,
+    )
+    from identification_11d.endpoint_training import (
+        PROJECTED_NATIVE_CONDITION_SCHEMA,
+    )
+    from data_processing.mj1_raw_qv import load_config
+    from identification_11d.sbi_0p1c_prior import sample_prior
+    from tests.test_joule_mj1_endpoint_sbi_condition import _context
+
+    assert shared.parse_cell_paths(["8=/a", "12=/b"], name="--pool") == {
+        8: Path("/a"),
+        12: Path("/b"),
+    }
+    assert shared.parse_cell_paths(["8@200=/a", "8@300=/b"], name="--pool") == {
+        (8, 200): Path("/a"),
+        (8, 300): Path("/b"),
+    }
+
+    base_config = shared.load_shared_config(
+        PROJECT_ROOT / "configs/joule_mj1_endpoint_sbi_shared.json"
+    )
+    multi_entries = []
+    for base_ep in base_config["cell_endpoints"]:
+        for src_rpt, tgt_rpt in ((100, 200), (200, 300), (300, 400)):
+            multi_entries.append({
+                **base_ep,
+                "source_rpt_cycle": src_rpt,
+                "target_rpt_cycle": tgt_rpt,
+            })
+
+    multi_config = {
+        **base_config,
+        "experiment": "SBI_endpoint_shared_ablation",
+        "scope": {
+            **base_config["scope"],
+            "target_rpt_cycles": [200, 300, 400],
+            "candidate_seed_policy": "1000 + cell_id + 100000 * (target_rpt_cycle // 100 - 2)",
+        },
+        "cell_endpoints": multi_entries,
+        "condition_projection": {"mode": "svd", "rank": 3, "whiten": True},
+        "training": {
+            **base_config["training"],
+            "updates": 4,
+            "seed": 0,
+            "device": "cpu",
+            "training_batch_size": 32,
+        },
+        "model_artifact_root": str(tmp_path / "multi_model"),
+        "results_root": str(tmp_path / "multi_results"),
+    }
+    loaded_cfg = shared.load_shared_config_dict(multi_config)
+    assert len(loaded_cfg["cell_endpoints"]) == 36
+
+    dup_cfg = {**multi_config, "cell_endpoints": [*multi_entries, multi_entries[0]]}
+    with pytest.raises(ValueError, match="unique"):
+        shared.load_shared_config_dict(dup_cfg)
+
+    prior_config = load_config("configs/sbi_0p1c_prior.json")
+    param_names = tuple(item["name"] for item in prior_config["prior"]["parameters"])
+    theta_draws, _ = sample_prior(prior_config, 20, seed=7)
+    rng = np.random.default_rng(17)
+
+    pools_by_key = {}
+    for idx, entry in enumerate(multi_entries):
+        cell_id = int(entry["cell_id"])
+        rpt_cycle = int(entry["target_rpt_cycle"])
+        base_cond = extract_endpoint_native_condition(
+            _context(
+                cell_id=cell_id,
+                rpt_cycle=rpt_cycle,
+                state_offset=float(cell_id) * 0.25 + float(rpt_cycle) * 1e-3,
+            ),
+            allowed_source_phases=MULTI_RPT_SOURCE_PHASES,
+        )
+        vals = base_cond.values.copy()
+        vals[10] += float((idx + 1) ** 2) * 0.005
+        vals[165] += float(np.sin(idx + 1)) * 1e-4
+        cond = replace(base_cond, values=vals)
+        qv = rng.normal(0.0, 0.05, size=(20, 100, 2)).astype(np.float32)
+        ds = SimpleNamespace(
+            parameter_names=param_names,
+            sampling_coordinates=theta_draws.astype(np.float64),
+            observations=qv,
+            candidate_ids=np.arange(20, dtype=np.int64),
+            measured_condition_qv=np.zeros((100, 2), dtype=np.float32),
+        )
+        pools_by_key[(cell_id, rpt_cycle)] = {
+            "cell_id": cell_id,
+            "rpt_cycle": rpt_cycle,
+            "group": entry["group"],
+            "status": "completed",
+            "actual_attempt_count": 1000,
+            "success_count": 20,
+            "initialization_semantics": multi_config["expected_initialization_semantics"],
+            "dataset": ds,
+            "native_condition": cond,
+        }
+
+    monkeypatch.setattr(
+        shared,
+        "summarize_shared_pool_status",
+        lambda *a, **k: {"status": "pool_metadata_compatible"},
+    )
+    monkeypatch.setattr(
+        shared,
+        "_read_start_11d_source",
+        lambda _cfg, _entry: {"sampling_coordinates": theta_draws[0].tolist()},
+    )
+    monkeypatch.setattr(
+        shared,
+        "_load_ready_pool",
+        lambda cell_id, entry, root, checkpoint, **kwargs: pools_by_key[
+            (int(cell_id), int(entry["target_rpt_cycle"]))
+        ],
+    )
+
+    roots = {
+        (int(ep["cell_id"]), int(ep["target_rpt_cycle"])): tmp_path / f"cell_{ep['cell_id']}_rpt{ep['target_rpt_cycle']}"
+        for ep in multi_entries
+    }
+    ckpts = {
+        (int(ep["cell_id"]), int(ep["target_rpt_cycle"])): tmp_path / f"ckpt_{ep['cell_id']}_rpt{ep['target_rpt_cycle']}.json"
+        for ep in multi_entries
+    }
+    prepared = shared.prepare_shared_inputs(multi_config, dataset_roots=roots, checkpoint_paths=ckpts)
+    assert prepared["status"] == "inputs_ready"
+    assert prepared["report"]["expected_endpoint_count"] == 36
+    assert prepared["scaler"].allowed_source_phases == MULTI_RPT_SOURCE_PHASES
+    assert (22, 300) in prepared["groups"]["test"]["query_inputs"]
+
+    model_dir = tmp_path / "multi_model"
+    results_dir = tmp_path / "multi_results"
+    config_file = tmp_path / "multi_config.json"
+    config_file.write_text(json.dumps(multi_config), encoding="utf-8")
+    res = shared.train_and_evaluate_shared(
+        prepared,
+        multi_config,
+        config_path=config_file,
+        model_dir=model_dir,
+        output_dir=results_dir,
+        diagnostic_samples=8,
+        max_sampling_time_s=30.0,
+    )
+    assert res["updates"] == 4
+    spec = json.loads((model_dir / "estimator_spec.json").read_text(encoding="utf-8"))
+    assert spec["condition_schema"] == PROJECTED_NATIVE_CONDITION_SCHEMA
+    assert spec["condition_dim"] == 3
+    transformer = shared._condition_transformer_from_spec(spec)
+    assert transformer.allowed_source_phases == MULTI_RPT_SOURCE_PHASES
+    eval_report = json.loads((results_dir / "evaluation_report.json").read_text(encoding="utf-8"))
+    assert "22@300" in eval_report["group_evaluations"]["test"]["by_endpoint"]
+    assert "22@300" in eval_report["raw_posterior_domain_by_query_cell"]["test"]
+
+    inferred_300 = shared.infer_endpoint_conditional_11d(
+        context=_context(cell_id=22, rpt_cycle=300, state_offset=22.0 * 0.25 + 0.3),
+        observation_qv=np.zeros((100, 2), dtype=np.float32),
+        model_dir=model_dir,
+        prior_config=prior_config,
+        mode="draw",
+        draw_count=4,
+        draw_index=0,
+        seed=13,
+        max_sampling_time_s=30.0,
+    )
+    assert inferred_300["eleven_d_source"] == "conditional_sbi"
+    assert inferred_300["eleven_d_mode"] == "draw"
+    assert len(inferred_300["sampling_coordinates_11d"]) == 11
+    assert inferred_300["parameter_truth_available"] is False
+    assert inferred_300["verdict_emitted"] is False
+
+
+def test_infer_endpoint_conditional_11d_enforces_phase_and_decodes(tmp_path):
+    from identification_11d.endpoint_condition import (
+        EndpointConditionUnsupported,
+        extract_endpoint_native_condition,
+        fit_endpoint_condition_scaler,
+    )
+    from data_processing.mj1_raw_qv import load_config as load_prior_config
+    from identification_11d.sbi_0p1c_posterior import physical_domain_mask
+    from identification_11d.sbi_0p1c_prior import sample_prior
+    from tests.test_joule_mj1_endpoint_sbi_condition import _context
+
+    prior_cfg = load_prior_config("configs/sbi_0p1c_prior.json")
+    valid_draws, _ = sample_prior(prior_cfg, 4, seed=42)
+    assert physical_domain_mask(valid_draws, prior_cfg).all()
+
+    cond_a = extract_endpoint_native_condition(_context(cell_id=8, rpt_cycle=200, state_offset=0.1))
+    cond_b = extract_endpoint_native_condition(_context(cell_id=21, rpt_cycle=200, state_offset=0.2))
+    scaler = fit_endpoint_condition_scaler(
+        [cond_a, cond_b],
+        training_cell_ids=[8, 21],
+        near_constant_std_threshold=1e-10,
+    )
+    assert scaler.allowed_source_phases is None
+
+    single_model = tmp_path / "single_rpt_model"
+    single_model.mkdir(parents=True)
+    scaler_dict = scaler.to_dict()
+    cond_dim = int(scaler_dict["condition_dimension"])
+    spec = {
+        "observation_dim": 200 + cond_dim,
+        "condition_dim": cond_dim,
+        "condition_scaler": scaler_dict,
+    }
+    (single_model / "estimator_spec.json").write_text(json.dumps(spec), encoding="utf-8")
+
+    # Rejects RPT300 context on a single-RPT200 model with EndpointConditionUnsupported.
+    with pytest.raises(EndpointConditionUnsupported):
+        shared.infer_endpoint_conditional_11d(
+            context=_context(
+                cell_id=8,
+                rpt_cycle=300,
+                phase="rpt300_full_charge_after_soc_pulses",
+                state_offset=0.1,
+            ),
+            observation_qv=np.zeros((100, 2), dtype=np.float32),
+            model_dir=single_model,
+            prior_config=prior_cfg,
+            posterior_loader=lambda *a, **k: object(),
+            draw_sampler=lambda *a, **k: (valid_draws, {"status": "bounded_rejection_complete"}),
+        )
+
+    # Rejects bounded rejection failure without fabricating fallback coordinates.
+    with pytest.raises(RuntimeError, match="bounded sampling failed"):
+        shared.infer_endpoint_conditional_11d(
+            context=_context(cell_id=8, rpt_cycle=200, state_offset=0.1),
+            observation_qv=np.zeros((100, 2), dtype=np.float32),
+            model_dir=single_model,
+            prior_config=prior_cfg,
+            posterior_loader=lambda *a, **k: object(),
+            draw_sampler=lambda *a, **k: (np.empty((0, 11)), {"status": "bounded_rejection_failed"}),
+        )
+
+    out = shared.infer_endpoint_conditional_11d(
+        context=_context(cell_id=8, rpt_cycle=200, state_offset=0.1),
+        observation_qv=np.zeros((100, 2), dtype=np.float32),
+        model_dir=single_model,
+        prior_config=prior_cfg,
+        mode="draw",
+        draw_count=4,
+        draw_index=1,
+        posterior_loader=lambda *a, **k: object(),
+        draw_sampler=lambda *a, **k: (valid_draws, {"status": "bounded_rejection_complete"}),
+    )
+    assert out["eleven_d_source"] == "conditional_sbi"
+    assert out["sampling_coordinates_11d"] == pytest.approx(valid_draws[1].tolist())
+    assert len(out["physical_values"]) == 11

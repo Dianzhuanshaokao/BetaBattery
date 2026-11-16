@@ -19,21 +19,24 @@ ROOT = Path(__file__).resolve().parents[1]
 @pytest.fixture
 def portable_checkout(tmp_path):
     root = tmp_path / "checkout"
-    paths = ["scripts/sbi_0p1c.py", "scripts/run_sbi_0p1c_simulation.py", "scripts/run_sbi_0p1c_training.py",
+    paths = ["scripts/sbi_0p1c.py",
              "slurm/sbi_0p1c_simulation.sbatch", "slurm/sbi_0p1c_training.sbatch",
              "configs/cell_specs/lg_mj1_spec.py",
              "configs/internal/sbi_0p1c.json", "configs/sbi_0p1c_prior.json",
              "configs/internal/sbi_0p1c_real_split.json",
              "configs/sbi_0p1c_simulation.json", "configs/sbi_0p1c_posterior.json",
              "configs/internal/joule_mj1_7d_prior_margins.json",
-             "src/degradation/initialization.py", "src/project_paths.py"]
-    paths += [f"src/calibration/sbi_0p1c_{name}.py" for name in
-              ("observation", "prior", "region_exploration",
-               "split", "simulation", "posterior", "training", "posterior_eval")]
+             "src/project_paths.py",
+             "src/data_processing/__init__.py", "src/data_processing/mj1_raw_qv.py",
+             "src/data_processing/split.py", "src/data_processing/qv_features.py"]
+    paths += [f"src/identification_11d/{name}.py" for name in
+              ("bol_initialization", "sbi_0p1c_prior", "sbi_0p1c_region_exploration",
+               "sbi_0p1c_simulation", "sbi_0p1c_posterior", "sbi_0p1c_training", "sbi_0p1c_posterior_eval")]
     for relative in paths:
         target = root / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / relative, target)
+    (root / "src/identification_11d/__init__.py").write_text("")
     assert not (root / "scratch").exists()
     assert not (root / "data/VITO_MJ1").exists()
     return root
@@ -139,15 +142,19 @@ def test_prior_cli_budget_failure_leaves_no_half_published_run(portable_checkout
 
 
 def test_pilot_cli_has_no_mandatory_author_source_or_vito_weight_dependency(tmp_path, monkeypatch):
-    spec = importlib.util.spec_from_file_location("pilot_cli", ROOT / "scripts/run_sbi_0p1c_dfn_pilot.py")
+    spec = importlib.util.spec_from_file_location("pilot_cli", ROOT / "scripts/sbi_0p1c.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     config = json.loads((ROOT / "configs/internal/sbi_0p1c.json").read_text())
     config["prior"]["source_path"] = "scratch/absent/parameter_MJ1.py"
+    pilot_cfg = tmp_path / "pilot.json"
+    pilot_cfg.write_text(json.dumps({"candidate_count": 4, "seed": 0, "node": "c8"}))
     monkeypatch.setattr(module, "load_config", lambda path: config)
+    monkeypatch.setattr(module, "draw_candidates", lambda cfg, p: np.zeros((4, 11)))
     monkeypatch.setenv("SLURM_JOB_ID", "synthetic_test")
     monkeypatch.setenv("SLURMD_NODENAME", "c8")
-    monkeypatch.setattr(sys, "argv", ["pilot", "--config", str(ROOT / "configs/internal/sbi_0p1c.json"),
+    monkeypatch.setattr(sys, "argv", ["sbi_0p1c", "pilot", "--config", str(ROOT / "configs/internal/sbi_0p1c.json"),
+                                    "--pilot-config", str(pilot_cfg),
                                     "--data-root", str(tmp_path / "no_data"),
                                     "--output-dir", str(tmp_path / "run")])
     calls = []
@@ -258,7 +265,7 @@ def test_training_cli_exposes_only_recorded_short_runs_for_verification(portable
 @pytest.mark.parametrize("job,partition", [("", "GPUcompute"), ("synthetic", "CPUcompute")])
 def test_training_worker_cli_requires_real_gpu_slurm_context(tmp_path, job, partition):
     env = dict(os.environ, PYTHONPATH=f"{ROOT / 'src'}:{ROOT}", SLURM_JOB_ID=job, SLURM_JOB_PARTITION=partition)
-    result = subprocess.run([sys.executable, str(ROOT / "scripts/run_sbi_0p1c_training.py"),
+    result = subprocess.run([sys.executable, str(ROOT / "scripts/sbi_0p1c.py"), "train",
                             "--output-dir", str(tmp_path / "absent")],
                             env=env, text=True, capture_output=True)
     assert result.returncode != 0 and "requires Slurm on GPUcompute" in result.stderr
@@ -267,19 +274,19 @@ def test_training_worker_cli_requires_real_gpu_slurm_context(tmp_path, job, part
 @pytest.mark.parametrize("job,partition", [("", "CPUcompute"), ("synthetic", "GPUcompute")])
 def test_simulation_worker_cli_requires_real_cpu_slurm_context(tmp_path, job, partition):
     env = dict(os.environ, PYTHONPATH=f"{ROOT / 'src'}:{ROOT}", SLURM_JOB_ID=job, SLURM_JOB_PARTITION=partition)
-    result = subprocess.run([sys.executable, str(ROOT / "scripts/run_sbi_0p1c_simulation.py"),
+    result = subprocess.run([sys.executable, str(ROOT / "scripts/sbi_0p1c.py"), "run-shard",
                              "--run-root", str(tmp_path / "absent"), "--shard-id", "0"],
                             env=env, text=True, capture_output=True)
     assert result.returncode != 0 and "requires Slurm on CPUcompute" in result.stderr
 
 
 def test_simulation_worker_passes_explicit_shard_and_runtime_to_engine(tmp_path, monkeypatch):
-    spec = importlib.util.spec_from_file_location("simulation_worker_cli", ROOT / "scripts/run_sbi_0p1c_simulation.py")
+    spec = importlib.util.spec_from_file_location("simulation_worker_cli", ROOT / "scripts/sbi_0p1c.py")
     module = importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
     monkeypatch.setenv("SLURM_JOB_ID", "synthetic")
     monkeypatch.setenv("SLURM_JOB_PARTITION", "CPUcompute")
     monkeypatch.setenv("SLURMD_NODENAME", "synthetic_node")
-    monkeypatch.setattr(sys, "argv", ["worker", "--run-root", str(tmp_path), "--shard-id", "7"])
+    monkeypatch.setattr(sys, "argv", ["sbi_0p1c", "run-shard", "--run-root", str(tmp_path), "--shard-id", "7"])
     calls = []
     def fake(root, shard, runtime):
         calls.append((root, shard, runtime))

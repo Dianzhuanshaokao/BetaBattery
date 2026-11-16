@@ -13,7 +13,7 @@ SRC_DIR = ROOT / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
-from calibration.joule_mj1_mscc_7d_precheck import (
+from identification_7d.mscc_precheck import (
     DEFAULT_OBS_NOISE_SCALES,
     FORBIDDEN_ORACLE_FIELDS,
     OBSERVABLE_NAMES,
@@ -22,8 +22,8 @@ from calibration.joule_mj1_mscc_7d_precheck import (
     generate_mscc_7d_precheck_design,
     run_mscc_7d_precheck,
 )
-from degradation.joule_mj1_mscc import MSCC_ACTION_BOUNDS
-from degradation.li2025_7d_parameters import PARAMETER_ORDER, load_li2025_7d_prior
+from mscc_simulation.mscc_engine import MSCC_ACTION_BOUNDS
+from identification_7d.prior import PARAMETER_ORDER, load_li2025_7d_prior
 
 
 class _FakeEngine:
@@ -422,8 +422,8 @@ def test_real_engine_record_schema_and_builder_assembly(monkeypatch: pytest.Monk
         )
 
     # Exercise _default_real_engine_builder wiring up to the solver call without running PyBaMM solve.
-    from calibration.joule_mj1_mscc_7d_precheck import _default_real_engine_builder
-    import degradation.joule_mj1_endpoint_continuation as cont_mod
+    from identification_7d.mscc_precheck import _default_real_engine_builder
+    import mscc_simulation.endpoint_continuation as cont_mod
 
     class _DummyEngine:
         def __init__(self) -> None:
@@ -454,15 +454,15 @@ def test_real_engine_record_schema_and_builder_assembly(monkeypatch: pytest.Monk
         sample,
         data_dir=ROOT / "data",
         results_dir=ROOT / "results",
-        simulation_config_path=ROOT / "configs" / "joule_mj1_7d_simulation.json",
+        simulation_config_path=ROOT / "configs" / "mscc_simulation.json",
         eleven_d_prior_config_path=ROOT / "configs" / "sbi_0p1c_prior.json",
     )
     assert engine is dummy_engine
     assert dummy_engine.prepared is True
     assert captured["kwargs"]["engine_kwargs"]["seven_d_source"]["role"] == "feasibility_seed"
 
-    import degradation.joule_mj1_adjacent_rpt_mscc as adj_mod
-    import degradation.joule_mj1_endpoint_state as state_mod
+    import mscc_simulation.arbitrary_rpt_runner as adj_mod
+    import mscc_simulation.endpoint_state as state_mod
 
     explicit_ckpt = tmp_path / "explicit_rpt200_checkpoint.json"
     explicit_ckpt.write_text("{}", encoding="utf-8")
@@ -484,7 +484,7 @@ def test_real_engine_record_schema_and_builder_assembly(monkeypatch: pytest.Monk
         sample_explicit,
         data_dir=ROOT / "data",
         results_dir=ROOT / "results",
-        simulation_config_path=ROOT / "configs" / "joule_mj1_7d_simulation.json",
+        simulation_config_path=ROOT / "configs" / "mscc_simulation.json",
         eleven_d_prior_config_path=ROOT / "configs" / "sbi_0p1c_prior.json",
     )
     assert engine_explicit is dummy_engine
@@ -493,7 +493,7 @@ def test_real_engine_record_schema_and_builder_assembly(monkeypatch: pytest.Monk
 
 def test_sharded_prepare_worker_aggregate_matches_sequential_and_cli_modes(tmp_path: Path, capsys: Any) -> None:
     import importlib.util
-    from calibration.joule_mj1_mscc_7d_precheck import (
+    from identification_7d.mscc_precheck import (
         aggregate_mscc_7d_precheck,
         prepare_mscc_7d_precheck_design,
         run_mscc_7d_precheck_sample,

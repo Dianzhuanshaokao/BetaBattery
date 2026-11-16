@@ -5,15 +5,33 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from calibration.sbi_0p1c_simulation import (
+from identification_11d.sbi_0p1c_simulation import (
     ForwardModelFailure, build_experiment, combine_steps, draw_candidates, protocol_spec, run_pilot,
 )
-from calibration.sbi_0p1c_observation import load_config
+from data_processing.mj1_raw_qv import load_config
 
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = load_config(ROOT / "configs/internal/sbi_0p1c.json")
-PILOT = json.loads((ROOT / "configs/internal/sbi_0p1c_pilot.json").read_text())
+PILOT = {
+    "experiment": "SBI_0.1C",
+    "scope": "DFN_forward_diagnostic_only",
+    "candidate_count": 64,
+    "seed": 0,
+    "sampling": "numpy_default_rng_independent_uniform_in_model_coordinates",
+    "replace_failed_candidates": False,
+    "training_allowed": False,
+    "node": "c8",
+    "solver": {
+        "class": "CasadiSolver",
+        "mode": "safe",
+        "rtol": 0.001,
+        "atol": 0.001,
+        "return_solution_if_failed_early": False,
+        "var_pts": {"x_n": 20, "x_s": 10, "x_p": 20, "r_n": 20, "r_p": 20},
+    },
+    "output_period_s": 2,
+}
 
 
 def test_64_original_candidates_are_reproducible_and_within_author_bounds():
@@ -110,7 +128,7 @@ def test_pilot_publication_failure_cleans_staging_and_allows_retry(tmp_path, mon
 
 
 def test_trace_diagnostics_use_signed_project_current_without_filtering_or_mutation():
-    from calibration.sbi_0p1c_simulation import trace_diagnostics
+    from identification_11d.sbi_0p1c_simulation import trace_diagnostics
 
     trace = pd.DataFrame({"phase": ["cc", "cc", "cv", "cv"],
                           "time_s": [0, 3600, 3600, 3602],
@@ -131,7 +149,7 @@ def test_trace_diagnostics_use_signed_project_current_without_filtering_or_mutat
 
 
 def test_trace_diagnostics_agree_with_known_constant_discharge_charge():
-    from calibration.sbi_0p1c_simulation import trace_diagnostics
+    from identification_11d.sbi_0p1c_simulation import trace_diagnostics
 
     trace = pd.DataFrame({"phase": ["cc", "cc", "cv", "cv"],
                           "time_s": [0, 3600, 3600, 7200],
@@ -149,7 +167,7 @@ def test_trace_diagnostics_agree_with_known_constant_discharge_charge():
 @pytest.fixture
 def fixed_design():
     import hashlib
-    from calibration.sbi_0p1c_prior import sample_prior
+    from identification_11d.sbi_0p1c_prior import sample_prior
 
     config = load_config(ROOT / "configs/sbi_0p1c_prior.json")
     coordinates = sample_prior(config, 12, seed=12, max_proposals=4096)[0][::-1].copy()
@@ -160,7 +178,7 @@ def fixed_design():
 
 
 def test_fixed_design_uses_exact_ordered_coordinates_without_prior_resampling(fixed_design, monkeypatch):
-    import calibration.sbi_0p1c_simulation as module
+    import identification_11d.sbi_0p1c_simulation as module
 
     config, pilot, expected = fixed_design
     monkeypatch.setattr(module, "sample_prior", lambda *a, **k: pytest.fail("fixed design was resampled"))

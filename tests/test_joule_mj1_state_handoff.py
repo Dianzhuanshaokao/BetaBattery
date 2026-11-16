@@ -6,7 +6,7 @@ import numpy as np
 import pybamm
 import pytest
 
-from degradation.joule_mj1_state_transfer import cache_physical_state
+from mscc_simulation.state_transfer import cache_physical_state
 
 
 @pytest.mark.parametrize("reference", [0, 7])

@@ -8,14 +8,14 @@ import pybamm
 import pytest
 
 from configs.cell_specs.lg_mj1_spec import get_base_params_mj1
-from degradation.joule_mj1_wetted_domain import (
+from mscc_simulation.wetted_domain import (
     ACCESSIBLE_DOMAIN_INPUT,
     SolidLithiumInventory,
     build_joule_mj1_wetted_domain_dfn,
     initialise_wetted_domain_from_state,
     transfer_solid_to_dry_domain,
 )
-from degradation.li2025_7d_parameters import li2025_7d_model_options
+from identification_7d.prior import li2025_7d_model_options
 
 
 @pytest.fixture(scope="module")
@@ -139,8 +139,8 @@ def test_nonphysical_inventory_cannot_enter_dry_pool(value):
 
 def _install_fake_wetted_builder_for_porosity(monkeypatch):
     """Install an unprocessed fake DFN to check factory candidate wiring."""
-    import degradation.joule_mj1_wetted_domain as wetted_domain
-    import degradation.li2025_7d_parameters as seven_d_parameters
+    import mscc_simulation.wetted_domain as wetted_domain
+    import identification_7d.prior as seven_d_parameters
 
     events = []
 
@@ -217,7 +217,7 @@ def _install_fake_wetted_builder_for_porosity(monkeypatch):
 
 
 def _fake_material_porosity_module(monkeypatch, replace):
-    module = ModuleType("degradation.joule_mj1_porosity")
+    module = ModuleType("mscc_simulation.porosity")
     module.replace_material_volume_porosity_submodel = replace
     monkeypatch.setitem(sys.modules, module.__name__, module)
 
@@ -286,7 +286,7 @@ def test_material_volume_porosity_candidate_combines_with_positive_current_candi
     monkeypatch,
 ):
     wetted_domain, events = _install_fake_wetted_builder_for_porosity(monkeypatch)
-    import degradation.joule_mj1_positive_current as positive_current
+    import mscc_simulation.positive_current as positive_current
 
     def replace_positive(model):
         model.submodels["positive primary interface"] = SimpleNamespace(
@@ -320,7 +320,7 @@ def test_material_volume_porosity_candidate_combines_with_positive_current_candi
 
 
 def test_domain_handoff_preserves_solid_states_and_maps_liquid_amount():
-    from degradation.joule_mj1_state_transfer import cache_physical_state
+    from mscc_simulation.state_transfer import cache_physical_state
 
     solid = pybamm.Variable("probe solid concentration")
     electrolyte = pybamm.Variable("Porosity times concentration [mol.m-3]", scale=1000)

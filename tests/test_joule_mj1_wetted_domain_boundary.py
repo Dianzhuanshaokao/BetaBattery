@@ -2,9 +2,9 @@
 
 import pytest
 
-from degradation.joule_mj1_dryout_bridge import DryoutBoundary
-from degradation.joule_mj1_wetted_domain import SolidLithiumInventory
-from degradation.joule_mj1_wetted_domain_boundary import (
+from mscc_simulation.dryout_bridge import DryoutBoundary
+from mscc_simulation.wetted_domain import SolidLithiumInventory
+from mscc_simulation.wetted_domain_boundary import (
     AccessibleDomainBoundary,
     advance_accessible_domain_boundary,
 )

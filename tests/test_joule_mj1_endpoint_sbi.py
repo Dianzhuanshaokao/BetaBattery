@@ -6,12 +6,12 @@ import sys
 import numpy as np
 import pytest
 
-from calibration.joule_mj1_endpoint_sbi import (
+from identification_11d.endpoint_sbi import (
     EndpointRPTCondition,
     decode_endpoint_11d_candidate,
     build_endpoint_state_mapping_request,
 )
-from calibration.sbi_0p1c_observation import load_config
+from data_processing.mj1_raw_qv import load_config
 
 
 @pytest.fixture
@@ -162,9 +162,9 @@ def test_mapping_request_carries_all_axes_context_and_condition_without_mapping(
         def __init__(self, **kwargs):
             self.__dict__.update(kwargs)
 
-    endpoint_state = ModuleType("degradation.joule_mj1_endpoint_state")
+    endpoint_state = ModuleType("mscc_simulation.endpoint_state")
     endpoint_state.EndpointStateMappingRequest = RequestCapture
-    monkeypatch.setitem(sys.modules, "degradation.joule_mj1_endpoint_state", endpoint_state)
+    monkeypatch.setitem(sys.modules, "mscc_simulation.endpoint_state", endpoint_state)
 
     condition = EndpointRPTCondition(
         observation_qv=_qv(),
@@ -193,7 +193,7 @@ def test_mapping_request_carries_all_axes_context_and_condition_without_mapping(
 
 
 def test_real_endpoint_state_request_type_receives_complete_candidate_and_context(prior_config):
-    endpoint_state = pytest.importorskip("degradation.joule_mj1_endpoint_state")
+    endpoint_state = pytest.importorskip("mscc_simulation.endpoint_state")
     context = endpoint_state.NativeEndpointContext(
         cell_id=1,
         rpt_cycle=200,

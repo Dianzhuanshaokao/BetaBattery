@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from calibration.sbi_0p1c_observation import prepare_observations
+from data_processing.mj1_raw_qv import prepare_observations
 
 
 CONFIG = Path(__file__).resolve().parents[1] / "configs/internal/sbi_0p1c.json"

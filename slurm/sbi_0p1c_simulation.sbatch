@@ -21,5 +21,5 @@ fi
 export PYTHONPATH=src:.
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1
 simulation_python="${BETABATTERY_PYTHON:-/home/zxsun/miniconda3/envs/pp/bin/python}"
-"${simulation_python}" -u scripts/run_sbi_0p1c_simulation.py \
+"${simulation_python}" -u scripts/sbi_0p1c.py run-shard \
     --run-root "${SBI_0P1C_SIMULATION_ROOT}" --shard-id "${SLURM_ARRAY_TASK_ID}"

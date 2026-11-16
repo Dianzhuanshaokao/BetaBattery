@@ -6,7 +6,7 @@ import argparse
 import json
 from pathlib import Path
 
-from calibration.joule_mj1_mscc_track_a import (
+from identification_7d.mscc_track_a import (
     aggregate_track_a_update,
     prepare_track_a_ensemble,
     run_track_a_interval,
@@ -23,7 +23,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--output-dir", required=True, help="Target directory for design, particle shards, and checkpoint.")
     parser.add_argument("--cell-id", type=int, default=8, help="Joule cell identifier (default: 8).")
-    parser.add_argument("--start-rpt", type=int, default=200, help="Start RPT cycle >= 200 (default: 200).")
+    parser.add_argument("--start-rpt", type=int, default=200, help="Start RPT cycle >= 0 (default: 200).")
     parser.add_argument("--end-rpt", type=int, default=300, help="Adjacent end RPT cycle (default: 300).")
     parser.add_argument(
         "--action",

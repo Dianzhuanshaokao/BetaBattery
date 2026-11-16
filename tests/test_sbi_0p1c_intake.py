@@ -6,7 +6,7 @@ import zlib
 import pandas as pd
 import pytest
 
-from calibration.sbi_0p1c_observation import register_inputs
+from data_processing.mj1_raw_qv import register_inputs
 
 
 @pytest.fixture

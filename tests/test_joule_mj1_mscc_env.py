@@ -232,7 +232,7 @@ def test_engine_factory_is_called_once_across_episode_resets():
 
 
 def test_real_engine_result_flat_observation_contract_without_pybamm_run():
-    from degradation.joule_mj1_mscc import EngineResult
+    from mscc_simulation.mscc_engine import EngineResult
 
     prepared_values = make_observation(soc=0.1, voltage=3.4, current=1.75, time=500.0)
     cycle_values = make_observation(soc=0.1, voltage=3.5, current=-3.5, time=1500.0)

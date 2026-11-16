@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from degradation.joule_mj1_7d_forward import JouleMj1SevenDForward
+from mscc_simulation.ageing_forward import JouleMj1SevenDForward
 
 
 class _FakeEmptySolution:
@@ -134,7 +134,7 @@ def _fresh_reference():
 
 
 def test_rpt100_keeps_its_explicit_parameter_state_start_contract():
-    from degradation.joule_mj1_7d_forward import (
+    from mscc_simulation.ageing_forward import (
         PARAMETER_VALUES_STATE_KIND,
         RPT100_EFFECTIVE_FULL_CHARGE_EVENT,
         RPT100_EFFECTIVE_STATE_SEMANTICS,
@@ -193,7 +193,7 @@ def test_rpt_discharge_accepts_only_explicit_full_charge_after_pulses_and_sets_n
 
 
 def test_run_rpt_batch_records_named_batch_without_releasing_m():
-    from degradation.joule_mj1_protocol import nominal_rpt_batch_plan
+    from mscc_simulation.rpt_protocol import nominal_rpt_batch_plan
 
     runner, _ = _runner(lambda **kwargs: None)
     calls = []
@@ -247,7 +247,7 @@ def test_run_rpt_batch_records_named_batch_without_releasing_m():
 
 
 def test_run_rpt_batch_requires_native_solution_and_sequential_provenance():
-    from degradation.joule_mj1_protocol import nominal_rpt_batch_plan
+    from mscc_simulation.rpt_protocol import nominal_rpt_batch_plan
 
     runner, _ = _runner(lambda **kwargs: None)
     runner._run = lambda **kwargs: pytest.fail("invalid batch start must stop before execution")
@@ -289,7 +289,7 @@ def test_run_rpt_batch_requires_native_solution_and_sequential_provenance():
 
 
 def test_rpt100_anchor_batch_requires_native_full_charge_solution():
-    from degradation.joule_mj1_protocol import nominal_rpt_batch_plan
+    from mscc_simulation.rpt_protocol import nominal_rpt_batch_plan
 
     runner, _ = _runner(lambda **kwargs: None)
     calls = []
@@ -396,7 +396,7 @@ def test_make_steps_builds_named_duration_rest_and_discharge_pulse():
 
 
 def test_make_steps_accepts_the_nominal_protocol_batch_shape():
-    from degradation.joule_mj1_protocol import nominal_rpt_batch_plan
+    from mscc_simulation.rpt_protocol import nominal_rpt_batch_plan
 
     runner, _ = _runner(lambda **kwargs: None)
     runner.max_step_duration = "48 hours"
@@ -419,7 +419,7 @@ def test_make_steps_accepts_the_nominal_protocol_batch_shape():
 
 @pytest.mark.parametrize("source_voltage_v", [3.900004, 3.912345])
 def test_make_steps_preserves_source_voltage_cutoff_precision(source_voltage_v):
-    from degradation.joule_mj1_protocol import cycle_step_list
+    from mscc_simulation.rpt_protocol import cycle_step_list
 
     runner, _ = _runner(lambda **kwargs: None)
     runner.max_step_duration = "48 hours"
@@ -566,7 +566,7 @@ def test_later_rpt_discharge_rejects_unqualified_full_charge_state(field, value)
 
 
 def test_rpt500_is_a_discharge_checkpoint_but_not_an_m_continuation_checkpoint():
-    from degradation.joule_mj1_7d_forward import (
+    from mscc_simulation.ageing_forward import (
         FIRST_M_CYCLE_BY_RPT,
         RPT_CONDITIONING_CYCLES,
         RPT_DISCHARGE_CYCLES,
@@ -599,7 +599,7 @@ def test_rpt500_is_a_discharge_checkpoint_but_not_an_m_continuation_checkpoint()
     (100, 101), (200, 201), (300, 301), (400, 401),
 ])
 def test_m_cycle_requires_full_two_mode_rpt_completion(rpt_cycle, next_cycle):
-    from degradation.joule_mj1_7d_forward import _m_cycle_start_provenance
+    from mscc_simulation.ageing_forward import _m_cycle_start_provenance
 
     accepted = _two_mode_rpt_completion_provenance(rpt_cycle)
     assert _m_cycle_start_provenance(accepted, next_cycle) == accepted
@@ -620,7 +620,7 @@ def test_m_cycle_requires_full_two_mode_rpt_completion(rpt_cycle, next_cycle):
 
 
 def test_m_cycle_continuation_from_prior_m_cycle_keeps_its_existing_contract():
-    from degradation.joule_mj1_7d_forward import (
+    from mscc_simulation.ageing_forward import (
         M_CYCLE_COMPLETE_EVENT,
         _m_cycle_start_provenance,
     )
@@ -687,7 +687,7 @@ def test_experiment_solver_error_callback_preserves_error_logs_and_stops_continu
 
 
 def test_idaklu_failure_context_capture_is_opt_in_and_keeps_original_error(monkeypatch):
-    import degradation.joule_mj1_idaklu_diagnostic as diagnostic
+    import mscc_simulation.idaklu_diagnostic as diagnostic
 
     partial = _FakeSolution([object(), object()])
     calls = []
@@ -731,7 +731,7 @@ def test_idaklu_failure_context_capture_is_opt_in_and_keeps_original_error(monke
 
 
 def test_idaklu_failure_context_default_false_does_not_call_helper(monkeypatch):
-    import degradation.joule_mj1_idaklu_diagnostic as diagnostic
+    import mscc_simulation.idaklu_diagnostic as diagnostic
 
     def unexpected_call(*args, **kwargs):
         pytest.fail("default forward path must not call the IDAKLU snapshot helper")
@@ -761,7 +761,7 @@ def test_idaklu_failure_context_default_false_does_not_call_helper(monkeypatch):
 
 
 def test_idaklu_failure_context_error_is_secondary_to_original_solver_error(monkeypatch):
-    import degradation.joule_mj1_idaklu_diagnostic as diagnostic
+    import mscc_simulation.idaklu_diagnostic as diagnostic
 
     def fail_snapshot(*args, **kwargs):
         raise LookupError("diagnostic lookup failed")
@@ -1157,7 +1157,7 @@ def test_solver_error_step_number_takes_priority_over_active_start_if_unmapped()
 
 def test_step_stderr_observer_uses_live_callback_identity_and_restores_scope(monkeypatch):
     from contextlib import contextmanager
-    from degradation import joule_mj1_idaklu_diagnostic as diagnostic
+    from mscc_simulation import idaklu_diagnostic as diagnostic
 
     calls = {}
     events = []
@@ -1200,7 +1200,7 @@ def test_step_stderr_observer_uses_live_callback_identity_and_restores_scope(mon
 
 
 def test_step_stderr_observer_is_not_entered_by_default(monkeypatch):
-    from degradation import joule_mj1_idaklu_diagnostic as diagnostic
+    from mscc_simulation import idaklu_diagnostic as diagnostic
 
     monkeypatch.setattr(diagnostic, "observe_idaklu_step_stderr", lambda *args, **kwargs: pytest.fail(
         "default forward must not enable stderr observation"
@@ -1219,7 +1219,7 @@ def test_step_stderr_settings_are_validated_before_model_construction(context, c
 
 
 def test_m_cycle_start_provenance_accepts_generic_cell_and_stage_code():
-    from degradation.joule_mj1_7d_forward import _m_cycle_start_provenance
+    from mscc_simulation.ageing_forward import _m_cycle_start_provenance
 
     provenance = {
         "cell_id": 7,

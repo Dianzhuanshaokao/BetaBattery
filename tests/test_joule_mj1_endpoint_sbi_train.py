@@ -6,14 +6,14 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-import calibration.joule_mj1_endpoint_sbi_train as endpoint_train
-from calibration.joule_mj1_endpoint_sbi_dataset import (
+import identification_11d.endpoint_train as endpoint_train
+from identification_11d.endpoint_dataset import (
     CONDITION_FEATURE_NAMES,
     ENDPOINT_SBI_DATASET_STATUS,
     ENDPOINT_SBI_EXPERIMENT,
     EndpointSbiDataset,
 )
-from calibration.joule_mj1_endpoint_sbi_train import (
+from identification_11d.endpoint_train import (
     ARTIFACT_NAMES,
     TRAINING_SCOPE,
     EndpointSbiPosterior,
@@ -22,13 +22,13 @@ from calibration.joule_mj1_endpoint_sbi_train import (
     load_registered_training_recipe,
     train_endpoint_posterior,
 )
-from calibration.joule_mj1_endpoint_sbi_training import (
+from identification_11d.endpoint_training import (
     CONDITION_DIM,
     ENDPOINT_OBSERVATION_DIM,
     QV_OBSERVATION_DIM,
 )
-from calibration.sbi_0p1c_observation import load_config
-from calibration.sbi_0p1c_prior import decode_parameters, domain_diagnostics
+from data_processing.mj1_raw_qv import load_config
+from identification_11d.sbi_0p1c_prior import decode_parameters, domain_diagnostics
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -150,7 +150,7 @@ def _install_fake_train_flow(monkeypatch, captured: dict):
     def fake_train_flow(spec, prior, theta, x, run, *, device, epochs=None, on_epoch=None):
         import torch
 
-        from calibration.joule_mj1_endpoint_sbi_training import build_endpoint_network_builder
+        from identification_11d.endpoint_training import build_endpoint_network_builder
 
         captured["spec"] = spec
         captured["theta"] = np.array(theta, copy=True)

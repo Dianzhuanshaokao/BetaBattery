@@ -13,7 +13,7 @@
 
 ## cell 1 7D 候选观测
 
-[`cell_1_ageing_observations.json`](cell_1_ageing_observations.json)由[`scripts/joule_mj1_7d_observation_manifest.py`](../../../scripts/joule_mj1_7d_observation_manifest.py)调用SHA校验的[`joule_mj1_ageing_observation.py`](../../../src/degradation/joule_mj1_ageing_observation.py)从`raw/retention`和原始relaxation/DCIR源确定性导出。它保存：
+[`cell_1_ageing_observations.json`](cell_1_ageing_observations.json)为从`raw/retention`和原始relaxation/DCIR源确定性导出的只读观测快照（历史上由 `joule_mj1_7d_observation_manifest.py` / `joule_mj1_ageing_observation.py` 生成，对应脚本已归档至 Git 历史）。它保存：
 
 - 101–500圈400个逐圈放电容量；100、200、300、400、500圈5个RPT容量。两种容量来源与基线分开。
 - RPT100–400的2种准备倍率×17个实际SOC点的源定义`(V_pre−V_pulse)/7 A`，共`4×2×17`个电阻；RPT500因缺SOC辅助表且官方抽取未覆盖而排除。
@@ -49,12 +49,12 @@
 
 入口是 [`scripts/sbi_0p1c.py`](../../../scripts/sbi_0p1c.py)：
 
-1. `register` 调用 [`sbi_0p1c_intake.register_inputs`](../../../src/calibration/sbi_0p1c_intake.py)。它读取 LG_MJ1 来源验证清单和 discharge source audit，核对归档分卷大小/SHA、成员 CRC/SHA、cell/RPT 唯一身份和异常备注；结果 intake manifest 与 `records.csv` 写入指定 `--output-dir/inputs`，不改写源数据。
-2. `prepare` 调用 [`sbi_0p1c_preparation.prepare_observations`](../../../src/calibration/sbi_0p1c_preparation.py)。它校验 intake manifest 和记录表哈希，要求显式的 `--extracted-root`，逐条确认 source member 位于解包根下且 SHA 与登记值一致，再读取 CSV 的 Q/V 两列。
-3. [`sbi_0p1c_observation.encode_qv`](../../../src/calibration/sbi_0p1c_observation.py) 检查 Q/V 为有限、等长的一维数据，且 Q 从 0 开始并严格递增；随后在源容量范围内均匀取 100 个 Q 点，对 V 做线性插值，并输出两通道：`Q_Ah/3.5` 与 `(V_V-2.5)/1.7`。结果转为 `float32`，不裁剪、不加噪声、不重建时间或电流，也不借 retention 表修补曲线。
+1. `register` 调用 [`mj1_raw_qv.register_inputs`](../../../src/data_processing/mj1_raw_qv.py)。它读取 LG_MJ1 来源验证清单和 discharge source audit，核对归档分卷大小/SHA、成员 CRC/SHA、cell/RPT 唯一身份和异常备注；结果 intake manifest 与 `records.csv` 写入指定 `--output-dir/inputs`，不改写源数据。
+2. `prepare` 调用 [`mj1_raw_qv.prepare_observations`](../../../src/data_processing/mj1_raw_qv.py)。它校验 intake manifest 和记录表哈希，要求显式的 `--extracted-root`，逐条确认 source member 位于解包根下且 SHA 与登记值一致，再读取 CSV 的 Q/V 两列。
+3. [`qv_features.encode_qv`](../../../src/data_processing/qv_features.py) 检查 Q/V 为有限、等长的一维数据，且 Q 从 0 开始并严格递增；随后在源容量范围内均匀取 100 个 Q 点，对 V 做线性插值，并输出两通道：`Q_Ah/3.5` 与 `(V_V-2.5)/1.7`。结果转为 `float32`，不裁剪、不加噪声、不重建时间或电流，也不借 retention 表修补曲线。
 4. 有效曲线写为 `cell_<id>/rpt_<cycle>/observation_qv.npy`，每条记录都写报告；起点非零、容量复位或其它不符合完整 Q–V 合同的记录只留下拒绝原因。
 
-本快照 manifest 中的配置 SHA 对应 [`configs/sbi_0p1c.json`](../../../configs/sbi_0p1c.json)；其 observation/protocol 字段与当前 CLI 默认的 `configs/sbi_0p1c_prior.json` 相同，编码所用点数、尺度和端点定义未变。`prepare` 默认把目录发布到 `--data-root/observations`（默认为 `data/LG_MJ1/observations`）；若目标已存在，会拒绝覆盖。`split`、`explore`、真实单曲线反演和全曲线闭环默认从该目录读取，也可以用 `--observation-root` 显式覆盖。以上准备与登记不运行 DFN、不训练 estimator、不抽 posterior。
+本快照 manifest 中的配置 SHA 对应历史基础配置 [`configs/internal/sbi_0p1c.json`](../../../configs/internal/sbi_0p1c.json)；其 observation/protocol 字段与当前 CLI 默认的 [`configs/sbi_0p1c_prior.json`](../../../configs/sbi_0p1c_prior.json) 相同，编码所用点数、尺度和端点定义未变。`prepare` 默认把目录发布到 `--data-root/observations`（默认为 `data/LG_MJ1/observations`）；若目标已存在，会拒绝覆盖。`split`、`explore`、真实单曲线反演和全曲线闭环默认从该目录读取，也可以用 `--observation-root` 显式覆盖。以上准备与登记不运行 DFN、不训练 estimator、不抽 posterior。
 
 ## 维护规则
 

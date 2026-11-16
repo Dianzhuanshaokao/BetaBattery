@@ -6,7 +6,7 @@ import numpy as np
 import pybamm
 import pytest
 
-from degradation.joule_mj1_volume_observation import (
+from mscc_simulation.volume_observation import (
     _DIAGNOSTIC_VARIABLES,
     add_volume_diagnostic_variables,
     extract_volume_diagnostic,
@@ -147,7 +147,7 @@ def test_positive_sei_none_uses_zero_initial_reference_not_negative_reference():
 
 
 def test_pp_lithium_ion_parameter_symbol_hierarchy_is_phase_scoped():
-    from degradation.li2025_7d_parameters import li2025_7d_model_options
+    from identification_7d.prior import li2025_7d_model_options
 
     options = pybamm.BatteryModelOptions(li2025_7d_model_options())
     parameters = pybamm.LithiumIonParameters(options)

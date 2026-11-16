@@ -4,7 +4,7 @@ from dataclasses import replace
 
 import pytest
 
-from degradation.joule_mj1_dryout_bridge import DryoutBoundary, advance_dryout_boundary
+from mscc_simulation.dryout_bridge import DryoutBoundary, advance_dryout_boundary
 
 
 def _case(*, net_plated_dead_lithium_mol, pore_after, reservoir_volume):

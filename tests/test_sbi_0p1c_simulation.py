@@ -5,8 +5,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from calibration.sbi_0p1c_prior import domain_diagnostics
-from calibration.sbi_0p1c_simulation import ForwardModelFailure, prepare_simulations, run_shard, collect_simulations
+from identification_11d.sbi_0p1c_prior import domain_diagnostics
+from identification_11d.sbi_0p1c_simulation import ForwardModelFailure, prepare_simulations, run_shard, collect_simulations
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -40,7 +40,7 @@ def test_prepare_freezes_joint_prior_source_hashes_and_disjoint_shards(frozen):
     assert manifest["shards"] == [[0, 4], [4, 8], [8, 12]]
     assert manifest["simulation_started"] is False
     assert manifest["sampling"]["solver_success_conditioned"] is False
-    assert "src/calibration/sbi_0p1c_simulation.py" in manifest["source_sha256"]
+    assert "src/identification_11d/sbi_0p1c_simulation.py" in manifest["source_sha256"]
     assert not list(frozen.rglob("*.result.json"))
 
 
@@ -167,7 +167,7 @@ def test_all_failed_run_has_empty_arrays_without_fake_curves(frozen):
 
 
 def test_io_failure_never_replays_a_claimed_forward(frozen, monkeypatch):
-    import calibration.sbi_0p1c_simulation as module
+    import identification_11d.sbi_0p1c_simulation as module
     calls = []
     original = module._write_npz
     monkeypatch.setattr(module, "_write_npz", lambda *a, **kw: (_ for _ in ()).throw(OSError("synthetic disk error")))
@@ -190,7 +190,7 @@ def test_same_shard_cannot_be_run_concurrently(frozen):
 
 
 def test_prepare_refuses_existing_run_and_storage_failure(tmp_path, monkeypatch):
-    import calibration.sbi_0p1c_simulation as module
+    import identification_11d.sbi_0p1c_simulation as module
     budget = json.loads(BUDGET.read_text());budget.update(candidate_count=2, max_proposals=4096)
     path = tmp_path / "budget.json";path.write_text(json.dumps(budget))
     prepare_simulations(BASE, path, tmp_path / "run")
@@ -203,7 +203,7 @@ def test_prepare_refuses_existing_run_and_storage_failure(tmp_path, monkeypatch)
 
 
 def test_lab_probe_failure_falls_back_before_any_forward(tmp_path, monkeypatch):
-    import calibration.sbi_0p1c_simulation as module
+    import identification_11d.sbi_0p1c_simulation as module
     budget = json.loads(BUDGET.read_text());budget.update(candidate_count=2, max_proposals=4096)
     path = tmp_path / "budget.json";path.write_text(json.dumps(budget))
     original = module._probe_storage
@@ -231,7 +231,7 @@ def test_invalid_observation_aborts_instead_of_emitting_wrong_training_shape(fro
 
 
 def test_lost_terminal_commit_keeps_artifact_but_never_promotes_or_retries_it(frozen, monkeypatch):
-    import calibration.sbi_0p1c_simulation as module
+    import identification_11d.sbi_0p1c_simulation as module
     original = module._write_json
     calls = []
     def lose_terminal(path, data):

@@ -9,18 +9,18 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from degradation.joule_mj1_wetted_domain import SolidLithiumInventory
-from degradation.joule_mj1_wetted_domain_forward import (
+from mscc_simulation.wetted_domain import SolidLithiumInventory
+from mscc_simulation.wetted_domain_forward import (
     JouleMj1WettedDomainForward, WettedDomainHandoff, scope_wetted_domain_observables,
 )
-from degradation.joule_mj1_dryout_bridge import DryoutBoundary
-from degradation.joule_mj1_wetted_domain_boundary import AccessibleDomainBoundary
+from mscc_simulation.dryout_bridge import DryoutBoundary
+from mscc_simulation.wetted_domain_boundary import AccessibleDomainBoundary
 
 
 @pytest.mark.parametrize("capture_context", [False, True])
 def test_wetted_runner_forwards_optional_solver_progress_without_solving(monkeypatch, capture_context):
-    import degradation.joule_mj1_wetted_domain_forward as module
-    from degradation.joule_mj1_7d_forward import JouleMj1SevenDForward
+    import mscc_simulation.wetted_domain_forward as module
+    from mscc_simulation.ageing_forward import JouleMj1SevenDForward
     solid = SolidLithiumInventory(.08, .07, 1e-4, 2e-4, 1e-6, 2e-6)
     handoff = WettedDomainHandoff(1, 1, .005, .005, 4e-6, solid)
     calls = []
@@ -42,8 +42,8 @@ def test_wetted_runner_forwards_optional_solver_progress_without_solving(monkeyp
 
 
 def test_wetted_runner_passes_explicit_step_stderr_observer_without_solving(monkeypatch):
-    import degradation.joule_mj1_wetted_domain_forward as module
-    from degradation.joule_mj1_7d_forward import JouleMj1SevenDForward
+    import mscc_simulation.wetted_domain_forward as module
+    from mscc_simulation.ageing_forward import JouleMj1SevenDForward
 
     solid = SolidLithiumInventory(.08, .07, 1e-4, 2e-4, 1e-6, 2e-6)
     handoff = WettedDomainHandoff(1, 1, .005, .005, 4e-6, solid)
@@ -66,8 +66,8 @@ def test_wetted_runner_passes_explicit_step_stderr_observer_without_solving(monk
 
 
 def test_volume_diagnostic_adds_only_named_variables_after_factory_before_wiring(monkeypatch):
-    import degradation.joule_mj1_wetted_domain_forward as module
-    from degradation.joule_mj1_7d_forward import JouleMj1SevenDForward
+    import mscc_simulation.wetted_domain_forward as module
+    from mscc_simulation.ageing_forward import JouleMj1SevenDForward
 
     solid = SolidLithiumInventory(.08, .07, 1e-4, 2e-4, 1e-6, 2e-6)
     handoff = WettedDomainHandoff(1, .8, .005, .005, 4e-6, solid)
@@ -82,7 +82,7 @@ def test_volume_diagnostic_adds_only_named_variables_after_factory_before_wiring
         JouleMj1SevenDForward, "_wire_explicit_dead_lithium_state",
         lambda self: calls.append(("wire", self.model)),
     )
-    volume_module = ModuleType("degradation.joule_mj1_volume_observation")
+    volume_module = ModuleType("mscc_simulation.volume_observation")
     volume_module.add_volume_diagnostic_variables = lambda built_model, fraction: calls.append(
         ("add_volume_diagnostic", built_model, fraction)
     ) or built_model
@@ -105,8 +105,8 @@ def test_volume_diagnostic_adds_only_named_variables_after_factory_before_wiring
 
 @pytest.mark.parametrize("value", [None, 1, "true"])
 def test_volume_diagnostic_flag_requires_bool(monkeypatch, value):
-    import degradation.joule_mj1_wetted_domain_forward as module
-    from degradation.joule_mj1_7d_forward import JouleMj1SevenDForward
+    import mscc_simulation.wetted_domain_forward as module
+    from mscc_simulation.ageing_forward import JouleMj1SevenDForward
 
     solid = SolidLithiumInventory(.08, .07, 1e-4, 2e-4, 1e-6, 2e-6)
     handoff = WettedDomainHandoff(1, 1, .005, .005, 4e-6, solid)
@@ -123,8 +123,8 @@ def test_volume_diagnostic_flag_requires_bool(monkeypatch, value):
 
 
 def test_wetted_runner_accepts_explicit_negative_jtot_atol_candidate(monkeypatch):
-    import degradation.joule_mj1_wetted_domain_forward as module
-    from degradation.joule_mj1_7d_forward import JouleMj1SevenDForward
+    import mscc_simulation.wetted_domain_forward as module
+    from mscc_simulation.ageing_forward import JouleMj1SevenDForward
 
     solid = SolidLithiumInventory(.08, .07, 1e-4, 2e-4, 1e-6, 2e-6)
     handoff = WettedDomainHandoff(1, 1, .005, .005, 4e-6, solid)
@@ -148,8 +148,8 @@ def test_wetted_runner_accepts_explicit_negative_jtot_atol_candidate(monkeypatch
 def test_material_porosity_candidate_preserves_positive_current_candidate(
     monkeypatch, positive_current_candidate,
 ):
-    import degradation.joule_mj1_wetted_domain_forward as module
-    from degradation.joule_mj1_7d_forward import JouleMj1SevenDForward
+    import mscc_simulation.wetted_domain_forward as module
+    from mscc_simulation.ageing_forward import JouleMj1SevenDForward
 
     solid = SolidLithiumInventory(.08, .07, 1e-4, 2e-4, 1e-6, 2e-6)
     handoff = WettedDomainHandoff(1, .8, .005, .005, 4e-6, solid)
@@ -177,8 +177,8 @@ def test_material_porosity_candidate_preserves_positive_current_candidate(
 
 
 def test_material_porosity_candidate_flag_requires_bool(monkeypatch):
-    import degradation.joule_mj1_wetted_domain_forward as module
-    from degradation.joule_mj1_7d_forward import JouleMj1SevenDForward
+    import mscc_simulation.wetted_domain_forward as module
+    from mscc_simulation.ageing_forward import JouleMj1SevenDForward
 
     solid = SolidLithiumInventory(.08, .07, 1e-4, 2e-4, 1e-6, 2e-6)
     handoff = WettedDomainHandoff(1, 1, .005, .005, 4e-6, solid)
@@ -196,8 +196,8 @@ def test_material_porosity_candidate_flag_requires_bool(monkeypatch):
 
 
 def _material_identity_run_case(monkeypatch, *, material_candidate, starting_provenance):
-    import degradation.joule_mj1_wetted_domain_forward as module
-    from degradation.joule_mj1_7d_forward import JouleMj1SevenDForward
+    import mscc_simulation.wetted_domain_forward as module
+    from mscc_simulation.ageing_forward import JouleMj1SevenDForward
 
     solid = SolidLithiumInventory(.08, .07, 1e-4, 2e-4, 1e-6, 2e-6)
     handoff = WettedDomainHandoff(1, .9, .005, .005, 4e-6, solid)
@@ -366,7 +366,7 @@ def _explicit_atol_runner(simulation, *, candidate=1e-10, solver_atol=1e-12, all
 
 
 def test_negative_jtot_atol_is_applied_per_step_before_solver_setup(monkeypatch):
-    from degradation.joule_mj1_7d_forward import JouleMj1SevenDForward
+    from mscc_simulation.ageing_forward import JouleMj1SevenDForward
 
     shared_model = _negative_jtot_atol_model()
     second_model = _negative_jtot_atol_model()
@@ -409,7 +409,7 @@ def test_negative_jtot_atol_is_applied_per_step_before_solver_setup(monkeypatch)
 
 
 def test_negative_jtot_atol_expands_registered_scalar_when_model_has_no_array(monkeypatch):
-    from degradation.joule_mj1_7d_forward import JouleMj1SevenDForward
+    from mscc_simulation.ageing_forward import JouleMj1SevenDForward
 
     model = _negative_jtot_atol_model()
     del model.atol
@@ -428,7 +428,7 @@ def test_negative_jtot_atol_expands_registered_scalar_when_model_has_no_array(mo
 
 
 def test_cv_aware_negative_jtot_atol_maps_181_state_current_and_jtot_identity(monkeypatch):
-    from degradation.joule_mj1_7d_forward import JouleMj1SevenDForward
+    from mscc_simulation.ageing_forward import JouleMj1SevenDForward
 
     model = _negative_jtot_atol_model(
         atol=None, state_count=181, alg_count=29,
@@ -459,7 +459,7 @@ def test_cv_aware_negative_jtot_atol_maps_181_state_current_and_jtot_identity(mo
 
 
 def test_cv_aware_mode_keeps_original_180_state_layout(monkeypatch):
-    from degradation.joule_mj1_7d_forward import JouleMj1SevenDForward
+    from mscc_simulation.ageing_forward import JouleMj1SevenDForward
 
     model = _negative_jtot_atol_model()
     simulation = _FakeBuiltModelSimulation([model])
@@ -476,7 +476,7 @@ def test_cv_aware_mode_keeps_original_180_state_layout(monkeypatch):
 
 
 def test_default_mode_rejects_181_state_cv_layout(monkeypatch):
-    from degradation.joule_mj1_7d_forward import JouleMj1SevenDForward
+    from mscc_simulation.ageing_forward import JouleMj1SevenDForward
 
     model = _negative_jtot_atol_model(
         state_count=181, alg_count=29,
@@ -507,7 +507,7 @@ def test_default_mode_rejects_181_state_cv_layout(monkeypatch):
 def test_cv_aware_mode_rejects_unregistered_181_state_mappings(
     monkeypatch, model_changes, message,
 ):
-    from degradation.joule_mj1_7d_forward import JouleMj1SevenDForward
+    from mscc_simulation.ageing_forward import JouleMj1SevenDForward
 
     defaults = {
         "state_count": 181,
@@ -529,7 +529,7 @@ def test_cv_aware_mode_rejects_unregistered_181_state_mappings(
 
 
 def test_default_negative_jtot_atol_path_does_not_wrap_or_change_models(monkeypatch):
-    from degradation.joule_mj1_7d_forward import JouleMj1SevenDForward
+    from mscc_simulation.ageing_forward import JouleMj1SevenDForward
 
     model = _negative_jtot_atol_model()
     original_atol = model.atol.copy()
@@ -561,7 +561,7 @@ def test_default_negative_jtot_atol_path_does_not_wrap_or_change_models(monkeypa
 def test_negative_jtot_atol_rejects_incompatible_mapping_or_base(
     monkeypatch, model_changes, solver_atol, message,
 ):
-    from degradation.joule_mj1_7d_forward import JouleMj1SevenDForward
+    from mscc_simulation.ageing_forward import JouleMj1SevenDForward
 
     model = _negative_jtot_atol_model(**model_changes)
     simulation = _FakeBuiltModelSimulation([model])
@@ -577,8 +577,8 @@ def test_negative_jtot_atol_rejects_incompatible_mapping_or_base(
 
 @pytest.mark.parametrize("candidate", [0.0, -1e-10, float("nan"), float("inf"), True])
 def test_negative_jtot_atol_candidate_requires_positive_finite_scalar(monkeypatch, candidate):
-    import degradation.joule_mj1_wetted_domain_forward as module
-    from degradation.joule_mj1_7d_forward import JouleMj1SevenDForward
+    import mscc_simulation.wetted_domain_forward as module
+    from mscc_simulation.ageing_forward import JouleMj1SevenDForward
 
     solid = SolidLithiumInventory(.08, .07, 1e-4, 2e-4, 1e-6, 2e-6)
     handoff = WettedDomainHandoff(1, 1, .005, .005, 4e-6, solid)
@@ -597,8 +597,8 @@ def test_negative_jtot_atol_candidate_requires_positive_finite_scalar(monkeypatc
 
 @pytest.mark.parametrize("liquid_error,volume_error", [(0., 0.), (3e-9, 0.), (0., 2e-11)])
 def test_registered_parameter_anchor_keeps_initial_inventory_gates(monkeypatch, liquid_error, volume_error):
-    import degradation.joule_mj1_wetted_domain_forward as module
-    from degradation.joule_mj1_7d_forward import JouleMj1SevenDForward
+    import mscc_simulation.wetted_domain_forward as module
+    from mscc_simulation.ageing_forward import JouleMj1SevenDForward
     solid = SolidLithiumInventory(.08, .07, 1e-4, 2e-4, 1e-6, 2e-6)
     runner = object.__new__(JouleMj1WettedDomainForward)
     runner.handoff = WettedDomainHandoff(1, 1, .005, .005, 4e-6, solid)
@@ -678,7 +678,7 @@ def test_handoff_rejects_nonfinite_amounts_and_unresolved_rewetting(changes):
 
 @pytest.fixture
 def coupled_case(monkeypatch):
-    import degradation.joule_mj1_wetted_domain_forward as module
+    import mscc_simulation.wetted_domain_forward as module
 
     solid = SolidLithiumInventory(.08, .07, 1e-4, 2e-4, 1e-6, 2e-6)
     boundary = AccessibleDomainBoundary(
@@ -855,7 +855,7 @@ def test_coupled_rpt_provenance_failure_never_starts_the_batch(coupled_case):
 
 
 def test_coupled_rpt100_rejects_parameter_state_without_native_solution(coupled_case):
-    from degradation.joule_mj1_7d_forward import (
+    from mscc_simulation.ageing_forward import (
         PARAMETER_VALUES_STATE_KIND,
         RPT100_EFFECTIVE_FULL_CHARGE_EVENT,
         RPT100_EFFECTIVE_STATE_SEMANTICS,
@@ -901,7 +901,7 @@ def test_coupled_rpt_rejects_each_acceptance_gate_without_native_continuation(
     elif gate == "boundary":
         observed["loss_increments_mol"]["planar_sei_lithium_loss_mol"] = -.2
     else:
-        import degradation.joule_mj1_wetted_domain_forward as module
+        import mscc_simulation.wetted_domain_forward as module
         bad_solid = replace(runner.handoff.target_solid_lithium, planar_sei_mol=.3)
         monkeypatch.setattr(module, "extract_wetted_solid_lithium", lambda *args, **kwargs: bad_solid)
 
@@ -917,7 +917,7 @@ def test_coupled_rpt_rejects_each_acceptance_gate_without_native_continuation(
 def test_volume_diagnostic_is_retained_when_original_physical_volume_gate_rejects(
     coupled_case, monkeypatch,
 ):
-    import degradation.joule_mj1_wetted_domain_forward as module
+    import mscc_simulation.wetted_domain_forward as module
 
     runner, _, observed, forward, _ = coupled_case
     runner.volume_diagnostic = True
@@ -928,7 +928,7 @@ def test_volume_diagnostic_is_retained_when_original_physical_volume_gate_reject
         module, "extract_wetted_domain_observables",
         lambda *args, **kwargs: extraction_order.append("base_observables") or deepcopy(observed),
     )
-    volume_module = ModuleType("degradation.joule_mj1_volume_observation")
+    volume_module = ModuleType("mscc_simulation.volume_observation")
     volume_module.extract_volume_diagnostic = lambda candidate: (
         extraction_order.append(("volume_diagnostic", candidate))
         or {"toy_model_volume": 3.0, "solution_identity": id(candidate)}
@@ -961,7 +961,7 @@ def test_coupled_cycle_rejects_each_gate_without_continuation(coupled_case, monk
     elif gate == "boundary":
         observed["loss_increments_mol"]["planar_sei_lithium_loss_mol"] = -.2
     else:
-        import degradation.joule_mj1_wetted_domain_forward as module
+        import mscc_simulation.wetted_domain_forward as module
         bad_solid = replace(runner.handoff.target_solid_lithium, planar_sei_mol=.3)
         monkeypatch.setattr(module, "extract_wetted_solid_lithium", lambda *args, **kwargs: bad_solid)
     result = _run_coupled(coupled_case)
@@ -992,7 +992,7 @@ def test_coupled_cycle_boundary_must_match_mapped_handoff(coupled_case):
 def test_coupled_forward_reads_registered_metal_volume_and_passes_it_to_boundary(
     coupled_case, monkeypatch
 ):
-    import degradation.joule_mj1_wetted_domain_forward as module
+    import mscc_simulation.wetted_domain_forward as module
 
     captured = {}
 
@@ -1008,8 +1008,8 @@ def test_coupled_forward_reads_registered_metal_volume_and_passes_it_to_boundary
 
 
 def test_wetted_runner_records_positive_current_candidate_identity(monkeypatch):
-    import degradation.joule_mj1_wetted_domain_forward as module
-    from degradation.joule_mj1_7d_forward import JouleMj1SevenDForward
+    import mscc_simulation.wetted_domain_forward as module
+    from mscc_simulation.ageing_forward import JouleMj1SevenDForward
 
     solid = SolidLithiumInventory(.08, .07, 1e-4, 2e-4, 1e-6, 2e-6)
     handoff = WettedDomainHandoff(1, 1, .005, .005, 4e-6, solid)
@@ -1026,3 +1026,19 @@ def test_wetted_runner_records_positive_current_candidate_identity(monkeypatch):
     )
 
     assert runner.positive_current_candidate is True
+
+
+def test_build_registered_idaklu_solver_uses_tight_casadi_algebraic_root_tolerances():
+    import pybamm
+    import mscc_simulation.wetted_domain_forward as module
+
+    solver = module.build_registered_idaklu_solver(rtol=1e-7, atol=1e-12)
+    baseline = pybamm.IDAKLUSolver(rtol=1e-7, atol=1e-12)
+
+    assert isinstance(solver, pybamm.IDAKLUSolver)
+    assert solver.rtol == pytest.approx(1e-7)
+    assert solver.atol == pytest.approx(1e-12)
+    assert solver.options == baseline.options
+    assert isinstance(solver.root_method, pybamm.CasadiAlgebraicSolver)
+    assert solver.root_method.tol == pytest.approx(1e-10)
+    assert solver.root_method.step_tol == pytest.approx(1e-12)

@@ -18,17 +18,13 @@ from typing import Any, Mapping
 import numpy as np
 
 from project_paths import PROJECT_ROOT
-from degradation.joule_mj1_spatial_average import corrected_spatial_averages
+from mscc_simulation.spatial_average import corrected_spatial_averages
 
 
 def _load_validation_module():
-    path = PROJECT_ROOT / "scripts/joule_mj1_endpoint_validation.py"
-    spec = importlib.util.spec_from_file_location("endpoint_validation_helpers", path)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"cannot load {path}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    import identification_11d.endpoint_dataset as helpers
+
+    return helpers
 
 
 def _load_json(path: str | Path) -> dict[str, Any]:
@@ -46,7 +42,7 @@ def _publish(path: Path, payload: Any) -> None:
 
 
 def _generate_candidates(prior_config, mean_coordinates, count, *, sampling_mode="local", prior_seed=0):
-    from calibration.joule_mj1_endpoint_sbi_dataset import build_endpoint_sbi_candidate
+    from identification_11d.endpoint_dataset import build_endpoint_sbi_candidate
 
     parameters = prior_config["prior"]["parameters"]
     if len(parameters) != 11:
@@ -70,7 +66,7 @@ def _generate_candidates(prior_config, mean_coordinates, count, *, sampling_mode
         return True
 
     if sampling_mode == "prior":
-        from calibration.sbi_0p1c_prior import sample_prior
+        from identification_11d.sbi_0p1c_prior import sample_prior
 
         sampled, report = sample_prior(prior_config, count, seed=prior_seed)
         for row in sampled:
@@ -101,9 +97,11 @@ def _endpoint_candidate_inputs(validation, data_dir, candidate_spec, context, ch
         or not isinstance(cell_id, int)
         or isinstance(rpt_cycle, bool)
         or not isinstance(rpt_cycle, int)
-        or rpt_cycle != 200
+        or cell_id < 1
+        or rpt_cycle < 200
+        or rpt_cycle % 100 != 0
     ):
-        raise ValueError("endpoint SBI dataset candidates must identify an integer cell / RPT200")
+        raise ValueError("endpoint SBI dataset candidates must identify an integer cell / RPT>=200")
     if (context.cell_id, context.rpt_cycle) != (cell_id, rpt_cycle):
         raise ValueError("native checkpoint context does not match the endpoint candidate")
     if (checkpoint_metadata["cell_id"], checkpoint_metadata["rpt_cycle"]) != (
@@ -146,12 +144,18 @@ def _resolve_shared_endpoint_task(
     groups = config.get("cell_groups")
     if not isinstance(scope, Mapping) or not isinstance(entries, list) or not isinstance(groups, Mapping):
         raise ValueError("shared endpoint config must define scope, cell_endpoints, and cell_groups")
+    multi_rpt = "target_rpt_cycles" in scope
+    allowed_seed_policies = {
+        "1000 + cell_id",
+        "1000 + cell_id + 100000 * (target_rpt_cycle // 100 - 2)",
+    }
+    seed_policy = str(scope.get("candidate_seed_policy", ""))
     if (
-        scope.get("target_rpt_cycle") != 200
-        or scope.get("attempts_per_endpoint") != 1000
+        scope.get("attempts_per_endpoint") != 1000
         or scope.get("sampling_mode") != "registered_p_phys"
-        or scope.get("candidate_seed_policy") != "1000 + cell_id"
+        or seed_policy not in allowed_seed_policies
         or scope.get("fixed_attempts_no_retry_or_replacement") is not True
+        or (not multi_rpt and (scope.get("target_rpt_cycle") != 200 or seed_policy != "1000 + cell_id"))
     ):
         raise ValueError("shared endpoint scope differs from the confirmed fixed 1000-attempt prior plan")
     if isinstance(task_index, bool) or not isinstance(task_index, int) or not 0 <= task_index < len(entries):
@@ -173,9 +177,30 @@ def _resolve_shared_endpoint_task(
         "source_7d_draw_index"
     ) != 0:
         raise ValueError(f"shared endpoint cell {cell_id} must use declared 7D draw_index=0")
-    seed_policy = str(scope["candidate_seed_policy"])
-    if seed_policy != "1000 + cell_id":
-        raise ValueError("shared endpoint seed policy must remain 1000 + cell_id")
+
+    source_rpt_raw = entry.get("source_rpt_cycle", scope.get("source_rpt_cycle"))
+    target_rpt_raw = entry.get("target_rpt_cycle", scope.get("target_rpt_cycle"))
+    if (
+        isinstance(source_rpt_raw, bool)
+        or not isinstance(source_rpt_raw, int)
+        or isinstance(target_rpt_raw, bool)
+        or not isinstance(target_rpt_raw, int)
+        or target_rpt_raw < 200
+        or target_rpt_raw % 100 != 0
+        or source_rpt_raw != target_rpt_raw - 100
+    ):
+        raise ValueError(f"shared endpoint entry {cell_id} has invalid adjacent RPT cycles")
+    if multi_rpt:
+        allowed_cycles = scope.get("target_rpt_cycles")
+        if not isinstance(allowed_cycles, list) or target_rpt_raw not in allowed_cycles:
+            raise ValueError(f"shared endpoint target_rpt_cycle={target_rpt_raw} not in target_rpt_cycles")
+    elif seed_policy == "1000 + cell_id" and target_rpt_raw != 200:
+        raise ValueError("1000 + cell_id policy applies only to target_rpt_cycle=200")
+    prior_seed = (
+        1000 + cell_id
+        if seed_policy == "1000 + cell_id"
+        else 1000 + cell_id + 100000 * (target_rpt_raw // 100 - 2)
+    )
 
     root = Path(project_root).expanduser().resolve()
     spec_path = Path(entry["source_7d_spec_path"]).expanduser()
@@ -190,15 +215,15 @@ def _resolve_shared_endpoint_task(
         "protocol_code": str(entry["protocol_code"]),
         "protocol_history": str(entry["protocol_history"]),
         "source_11d_role": str(entry["source_11d_role"]),
-        "source_rpt_cycle": int(scope["source_rpt_cycle"]),
+        "source_rpt_cycle": int(source_rpt_raw),
         "source_7d_role": str(entry["source_7d_role"]),
         "source_7d_draw_index": int(entry["source_7d_draw_index"]),
         "candidate_spec_path": spec_path.resolve(),
         "interval_index_path": interval_path.resolve(),
         "candidate_count": int(scope["attempts_per_endpoint"]),
         "sampling_mode": "prior",
-        "prior_seed": 1000 + cell_id,
-        "rpt_cycle": int(scope["target_rpt_cycle"]),
+        "prior_seed": int(prior_seed),
+        "rpt_cycle": int(target_rpt_raw),
     }
 
 
@@ -228,21 +253,21 @@ def _validate_shared_endpoint_candidate_spec(endpoint, candidate_spec) -> None:
 
 
 def _run_dataset(args, *, progress_ledger=None) -> int:
-    from calibration.joule_mj1_endpoint_sbi import EndpointRPTCondition
-    from calibration.joule_mj1_endpoint_sbi_dataset import (
+    from identification_11d.endpoint_sbi import EndpointRPTCondition
+    from identification_11d.endpoint_dataset import (
         CONDITION_FEATURE_NAMES,
         build_endpoint_sbi_dataset,
         save_endpoint_sbi_dataset,
     )
-    from calibration.joule_mj1_endpoint_sbi_runner import run_endpoint_rpt200_0p1c_batch
-    from degradation.joule_mj1_7d_fixed_parameters import (
+    from identification_11d.endpoint_runner import run_endpoint_rpt200_0p1c_batch
+    from identification_7d.fixed_parameters import (
         build_endpoint_fixed_parameter_candidate,
     )
-    from degradation.joule_mj1_endpoint_state import (
+    from mscc_simulation.endpoint_state import (
         NativeEndpointContext,
         load_endpoint_checkpoint,
     )
-    from degradation.joule_mj1_wetted_domain_forward import JouleMj1WettedDomainForward
+    from mscc_simulation.wetted_domain_forward import JouleMj1WettedDomainForward
 
     output_dir = args.output_dir.expanduser().resolve()
     data_dir = args.data_root.expanduser().resolve()
@@ -251,10 +276,13 @@ def _run_dataset(args, *, progress_ledger=None) -> int:
         raise FileExistsError(f"refusing existing endpoint SBI dataset output: {output_dir}")
 
     config = _load_json(args.config)
-    spec = _load_json(args.candidate_spec)
+    spec_path = args.candidate_spec
+    if spec_path is None:
+        raise ValueError("--candidate-spec is required for endpoint SBI dataset generation")
+    spec = _load_json(spec_path)
     validation = _load_validation_module()
     effective_config = dict(config)
-    pilot = dict(effective_config["interval_pilot"])
+    pilot = dict(effective_config.get("interval_pilot", {}))
     pilot.update({
         "candidate_id": int(spec["candidate_id"]),
         "cell_id": int(spec["cell_id"]),
@@ -454,14 +482,14 @@ def _run_dataset(args, *, progress_ledger=None) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", type=Path, default=PROJECT_ROOT / "configs/joule_mj1_7d_simulation.json")
+    parser.add_argument("--config", type=Path, default=PROJECT_ROOT / "configs/mscc_simulation.json")
     parser.add_argument(
         "--checkpoint",
         type=Path,
         default=PROJECT_ROOT
         / "results/MSCC/endpoint_rpt200_interval_mean/interval/endpoint_full_charge/endpoint_checkpoint.json",
     )
-    parser.add_argument("--candidate-spec", type=Path, default=PROJECT_ROOT / "configs/joule_mj1_endpoint_interval_candidate.json")
+    parser.add_argument("--candidate-spec", type=Path, default=None)
     parser.add_argument(
         "--interval-index",
         type=Path,
@@ -489,7 +517,7 @@ def main() -> int:
     if args.dry_run:
         return _run_dataset(args, progress_ledger=None)
 
-    from calibration.joule_mj1_endpoint_sbi_dataset import EndpointSbiProgressLedger
+    from identification_11d.endpoint_dataset import EndpointSbiProgressLedger
 
     output_dir = args.output_dir.expanduser().resolve()
     if args.recover_crashed_progress:

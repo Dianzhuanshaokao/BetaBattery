@@ -74,6 +74,6 @@
 | --- | --- | --- |
 | 配置 | 数值权威入口、运行合同 | [configs/AGENTS.md](configs/AGENTS.md) |
 | 数据 | 来源、摄取与语义 | [data/AGENTS.md](data/AGENTS.md)、[Joule](data/LG_MJ1/AGENTS.md)、[VITO](data/VITO_MJ1/AGENTS.md) |
-| 校准/退化 | 模块边界与状态适配 | [校准](src/calibration/AGENTS.md)、[退化](src/degradation/AGENTS.md) |
+| 数据/辨识/仿真 | 核心四域与配置边界 | [configs/AGENTS.md](configs/AGENTS.md)、[data/AGENTS.md](data/AGENTS.md) |
 | 后续学习 | belief/代理/安全/RL/RUL | [twin](src/twin/AGENTS.md)、[代理](src/transition_model/AGENTS.md)、[control](src/control/AGENTS.md)、[RL](src/rl/AGENTS.md)、[RUL](src/rul_prediction/AGENTS.md) |
 | 结果 | 科学运行与复现证据 | [results/README.md](results/README.md) |

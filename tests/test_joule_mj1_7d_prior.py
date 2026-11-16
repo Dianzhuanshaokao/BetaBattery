@@ -5,9 +5,9 @@ import pytest
 import torch
 from scipy.stats import triang
 
-import calibration.joule_mj1_7d_prior as prior_module
-from calibration.joule_mj1_7d_prior import JouleMj1SevenDPrior
-from degradation.li2025_7d_parameters import load_li2025_7d_prior
+import identification_7d.prior as prior_module
+from identification_7d.prior import JouleMj1SevenDPrior
+from identification_7d.prior import load_li2025_7d_prior
 
 
 def _prior(seed=17):

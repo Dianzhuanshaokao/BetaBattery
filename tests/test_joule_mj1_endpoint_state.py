@@ -3,7 +3,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from degradation.joule_mj1_endpoint_state import (
+from mscc_simulation.endpoint_state import (
     EndpointStateMappingRequest,
     EndpointStateMappingResult,
     EndpointStateMappingUnavailable,
@@ -299,7 +299,7 @@ from pathlib import Path
 from types import SimpleNamespace
 import json
 
-from degradation.joule_mj1_endpoint_state import (
+from mscc_simulation.endpoint_state import (
     EndpointCheckpoint,
     load_endpoint_checkpoint,
     save_endpoint_checkpoint,

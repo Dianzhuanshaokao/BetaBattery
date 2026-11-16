@@ -9,9 +9,9 @@ import pybamm
 import pytest
 
 from configs.cell_specs.lg_mj1_spec import AREA, L_N, L_P, L_S
-from degradation.joule_mj1_dryout_observables import extract_joule_mj1_dryout_observables
-from degradation.joule_mj1_wetted_domain import ACCESSIBLE_DOMAIN_INPUT, SolidLithiumInventory
-from degradation.joule_mj1_wetted_domain_forward import (
+from mscc_simulation.dryout_observables import extract_joule_mj1_dryout_observables
+from mscc_simulation.wetted_domain import ACCESSIBLE_DOMAIN_INPUT, SolidLithiumInventory
+from mscc_simulation.wetted_domain_forward import (
     JouleMj1WettedDomainForward,
     WettedDomainHandoff,
     evaluate_wetted_initial_state,
@@ -316,30 +316,100 @@ def test_nonuniform_subcell_weights_used_across_all_three_extractors(monkeypatch
 
 
 def test_wetted_domain_forward_builds_exact_spatial_averages_without_outer_context():
-    import json
     from pathlib import Path
+    import pybamm
     import pybamm.expression_tree.averages as averages
-    from degradation.joule_mj1_mscc_inputs import build_mscc_engine_factory
+    from pybamm.input.parameters.lithium_ion.OKane2022 import graphite_volume_change_Ai2020
+
+    from data_processing.mj1_raw_qv import load_config as load_prior_config
+    from identification_11d.sbi_0p1c_prior import sample_prior
+    from identification_7d.fixed_parameters import (
+        PyBaMMFunctionHypothesis,
+        RPT100MechanisticInitialState,
+        RPT100ReservoirState,
+        build_joule_mj1_7d_fixed_parameter_candidate,
+    )
+    from identification_7d.prior import load_li2025_7d_prior
+    from mscc_simulation.arbitrary_rpt_runner import _build_cell_rpt_11d_draw_from_coords
+    from mscc_simulation.config import load_mscc_runtime_config
+    from mscc_simulation.dryout_bridge import DryoutBoundary
+    from mscc_simulation.rpt_protocol import _initial_handoff
+    from mscc_simulation.wetted_domain import SolidLithiumInventory
+    from mscc_simulation.wetted_domain_boundary import AccessibleDomainBoundary
+    from mscc_simulation.wetted_domain_forward import JouleMj1WettedDomainForward
 
     root = Path(__file__).resolve().parents[1]
-    config = json.loads((root / "configs" / "joule_mj1_mscc_cell1_rpt200.json").read_text(encoding="utf-8"))
-    factory, _ = build_mscc_engine_factory(
-        config,
-        project_root=root,
-        data_root=root / "data",
-        results_root=root / "results",
+    sim_cfg, base_cfg, domain_cfg, _ = load_mscc_runtime_config(root=root)
+    prior_cfg = load_prior_config(root / "configs/sbi_0p1c_prior.json")
+    coords_11d = sample_prior(prior_cfg, 1, seed=0)[0][0]
+    draw = _build_cell_rpt_11d_draw_from_coords(
+        coords=coords_11d,
+        prior_config=prior_cfg,
+        cell_id=1,
+        rpt_cycle=0,
+        protocol_history="MSCC",
+        summary_meta={"summary_role": "prior_sample"},
     )
-    engine = factory()
-    handoff = engine._handoff()
+    mech = RPT100MechanisticInitialState(
+        **base_cfg["mechanistic_state"]["values"],
+        source_status=base_cfg["mechanistic_state"]["source_status"],
+        field_provenance=base_cfg["mechanistic_state"]["field_provenance"],
+    )
+    res = RPT100ReservoirState(
+        **base_cfg["reservoir_state"]["values"],
+        source_status=base_cfg["reservoir_state"]["source_status"],
+        field_provenance=base_cfg["reservoir_state"]["field_provenance"],
+    )
+    seven_d = [float(s.mode) for s in load_li2025_7d_prior()]
+    candidate = build_joule_mj1_7d_fixed_parameter_candidate(
+        eleven_d_draw=draw,
+        mechanistic_state=mech,
+        reservoir_state=res,
+        seven_d_log10_values=seven_d,
+        seven_d_role="explicit_prior_draw",
+        plating_state_scale_mol_m3=base_cfg["plating_state_scale_mol_m3"],
+        function_overrides={
+            "Negative electrode volume change": PyBaMMFunctionHypothesis(
+                graphite_volume_change_Ai2020,
+                "PyBaMM OKane2022 Ai2020",
+                "source_transfer_hypothesis",
+                "Existing explicit volume-change transfer hypothesis.",
+            )
+        },
+    )
+    seed_cfg = domain_cfg["accessible_domain_seed"]
+    boundary = AccessibleDomainBoundary(
+        float(seed_cfg["accessible_fraction"]),
+        float(seed_cfg["dry_pore_volume_m3"]),
+        DryoutBoundary.from_seed(base_cfg["reservoir_state"]["values"]),
+        SolidLithiumInventory(**seed_cfg["dry_solid_increment_mol"]),
+    )
+    solver_cfg = sim_cfg["solver"]
+
+    def solver_factory():
+        return pybamm.IDAKLUSolver(rtol=float(solver_cfg["rtol"]), atol=float(solver_cfg["atol"]))
+
+    handoff = _initial_handoff(
+        full_parameter_values=candidate.parameter_values,
+        log10_7d_parameters=seven_d,
+        solver_factory=solver_factory,
+        max_step_duration=solver_cfg["max_step_duration"],
+        var_pts=solver_cfg["var_pts"],
+        boundary=boundary,
+        amount_tolerance_mol=float(domain_cfg["amount_tolerance_mol"]),
+        volume_tolerance_m3=float(domain_cfg["volume_tolerance_m3"]),
+        positive_current_candidate=True,
+        material_volume_porosity_candidate=True,
+    )
     fwd = JouleMj1WettedDomainForward(
-        full_parameter_values=engine.parameter_values,
-        log10_7d_parameters=engine.log10_7d_parameters,
-        solver=engine.solver_factory(),
+        full_parameter_values=candidate.parameter_values,
+        log10_7d_parameters=seven_d,
+        solver=solver_factory(),
         handoff=handoff,
-        amount_tolerance_mol=engine.amount_tolerance_mol,
-        volume_tolerance_m3=engine.volume_tolerance_m3,
-        max_step_duration=engine.max_step_duration,
-        var_pts=engine.var_pts,
+        amount_tolerance_mol=float(domain_cfg["amount_tolerance_mol"]),
+        volume_tolerance_m3=float(domain_cfg["volume_tolerance_m3"]),
+        max_step_duration=solver_cfg["max_step_duration"],
+        var_pts=solver_cfg["var_pts"],
         positive_current_candidate=True,
         material_volume_porosity_candidate=True,
     )

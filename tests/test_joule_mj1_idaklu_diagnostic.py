@@ -9,8 +9,8 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from degradation import joule_mj1_idaklu_diagnostic as idaklu_diagnostic
-from degradation.joule_mj1_idaklu_diagnostic import summarize_idaklu_failure
+from mscc_simulation import idaklu_diagnostic as idaklu_diagnostic
+from mscc_simulation.idaklu_diagnostic import summarize_idaklu_failure
 
 
 class FakeSolverError(Exception):

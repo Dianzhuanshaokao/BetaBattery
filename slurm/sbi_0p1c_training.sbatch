@@ -74,7 +74,7 @@ if command -v nvidia-smi &>/dev/null; then
     nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader || true
 fi
 
-"${training_python}" -u scripts/run_sbi_0p1c_training.py \
+"${training_python}" -u scripts/sbi_0p1c.py train \
     --config configs/sbi_0p1c_prior.json \
     --training-config "${training_config}" \
     --output-dir "${output_dir}" \

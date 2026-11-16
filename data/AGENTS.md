@@ -7,9 +7,8 @@
 - Joule 的 81 颗电芯数据已用于当前 SBI_0.1C 开发，结果属于 Joule-adapted，不再视为同一数据集的外部盲验证。论文 DOI 为 10.1016/j.joule.2026.102343，主数据 DOI 为 10.17632/p5vbbytz3x.1，官方软件及放电数据 DOI 为 10.5281/zenodo.17844207。
 - VITO/4TU 25°C 的清洗和已发布标签保持冻结；45°C 非当前主线。来源 10.4121/13739296.v1，十颗 78/79/82/83/85/86/87/88/89/91。
 - 同为 MJ1 或相同 cell 数字不能跨来源复用身份、标签、容量 reference 或测量 ID。
-- Oxford/Kokam、M50T、XJTU、Pouches 等保留历史回归数据，不作为主线默认。Oxford/Kokam 的**处理代码**已于 2026-10-13 退役（`process_oxford_kokam.py`、`src/degradation/ocv_fitting.py`、`src/calibration/oxford_cp_window_comparison.py` 及其测试），raw/cleaned 数据仍在盘上但不再有仓库内处理入口。
-- VITO 的**摄取/处理代码**同样已于 2026-10-13 退役：`src/data_ingestion/` 的 8 个 `vito_*.py`（`vito_rpt`、`vito_columns`、`vito_dva_publication` 等；`mj1_ocp_source_audit.py` 与 `vito_manifest.py` 因骨架回滚连带保留）与 `scripts/data_processing/*` 删除，清洗产物（`cleaned/cell_<id>/` 八文件、29 条 DVA 标签）保持冻结可用。
-- 各非主线数据目录的**处理脚本**同轮删除：`data/VITO_MJ1/process_vito_4tu.py`（此前已断链）、`data/Oxford_Kokam/download_oxford_kokam.py`、`data/LG_M50T/{download,process}_lg_m50.py`、`data/Pouches/process_pouches.py`、`data/XJTU/process_xjtu.py`。raw/cleaned 数据全部保留。**未动**：`data/LG_MJ1/process_lg_mj1.py`（主线数据集清洗器，是 `cleaned/` 的 provenance，根 §2.6 保护）与 `data/Pouches/raw/Parquet_analysis.py`（当前工作树 `data/Pouches/raw/` 下该历史脚本已不存在，需历史追溯见 Git 记录）。`data/experimental_{summary,traces}_sample.csv` 两个由已删 `generate_sample_data.py` 写出的**虚构合成数据**已删除（未跟踪，不可恢复）。逐组清单见根 §6.4。
+- Oxford/Kokam、M50T、XJTU、Pouches 等保留历史回归数据，不作为主线默认。Oxford/Kokam 与 VITO 的历史摄取/处理源码（含早先的 `process_oxford_kokam.py` 与旧包 `src/data_ingestion/`、`calibration`/`degradation` 早期脚本，现已整理重组为 `src/data_processing/` 等四大核心域）已退役归档至 Git 历史，raw/cleaned 产物流失保护并保持只读可用。
+- 各非主线数据目录的**处理脚本**同轮删除：`data/VITO_MJ1/process_vito_4tu.py`、`data/Oxford_Kokam/download_oxford_kokam.py`、`data/LG_M50T/{download,process}_lg_m50.py`、`data/Pouches/process_pouches.py`、`data/XJTU/process_xjtu.py`。raw/cleaned 数据全部保留。**保留**：`data/LG_MJ1/process_lg_mj1.py`（主线数据集清洗器，位于仓库工作区）。逐组清单见根 §6.4。
 
 ## 2. 下载、校验与只读边界
 

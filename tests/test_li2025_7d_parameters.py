@@ -3,7 +3,7 @@ import json
 import numpy as np
 import pytest
 
-from degradation.li2025_7d_parameters import (
+from identification_7d.prior import (
     PARAMETER_ORDER,
     Li2025SevenDParameterError,
     _load_frozen_activation_energies,

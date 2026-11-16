@@ -6,7 +6,7 @@ import argparse
 import json
 from pathlib import Path
 
-from calibration.joule_mj1_mscc_7d_precheck import (
+from identification_7d.mscc_precheck import (
     aggregate_mscc_7d_precheck,
     prepare_mscc_7d_precheck_design,
     run_mscc_7d_precheck,

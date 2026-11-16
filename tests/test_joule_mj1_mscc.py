@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from degradation.joule_mj1_mscc import (
+from mscc_simulation.mscc_engine import (
     EngineResult,
     OBSERVATION_UNITS,
     SOC_CAPACITY_AH,
@@ -107,10 +107,10 @@ def test_engine_result_has_fixed_observation_and_explicit_units():
 
 
 def test_candidate_factory_preserves_input_lineage_and_forks_without_advancing_parent():
-    from degradation.joule_mj1_mscc import JouleMj1MSCCEngine
-    from degradation.joule_mj1_dryout_bridge import DryoutBoundary
-    from degradation.joule_mj1_wetted_domain import SolidLithiumInventory
-    from degradation.joule_mj1_wetted_domain_boundary import AccessibleDomainBoundary
+    from mscc_simulation.mscc_engine import JouleMj1MSCCEngine
+    from mscc_simulation.dryout_bridge import DryoutBoundary
+    from mscc_simulation.wetted_domain import SolidLithiumInventory
+    from mscc_simulation.wetted_domain_boundary import AccessibleDomainBoundary
 
     candidate = SimpleNamespace(
         parameter_values={
@@ -175,7 +175,7 @@ def test_candidate_factory_preserves_input_lineage_and_forks_without_advancing_p
 def test_mscc_step_builder_keeps_soc_and_voltage_events_named():
     import pybamm
 
-    from degradation.joule_mj1_mscc import _MSCCWettedDomainForward
+    from mscc_simulation.mscc_engine import _MSCCWettedDomainForward
 
     runner = object.__new__(_MSCCWettedDomainForward)
     runner.pybamm = pybamm
@@ -225,7 +225,7 @@ def test_mscc_step_builder_keeps_soc_and_voltage_events_named():
 def test_multi_event_evidence_accepts_only_the_named_event(termination):
     import pybamm
 
-    from degradation.joule_mj1_mscc import _MSCCWettedDomainForward
+    from mscc_simulation.mscc_engine import _MSCCWettedDomainForward
 
     runner = object.__new__(_MSCCWettedDomainForward)
     runner.pybamm = pybamm
@@ -271,10 +271,10 @@ def test_multi_event_evidence_accepts_only_the_named_event(termination):
 
 
 def test_boundary_update_builds_asymmetric_native_state_handoff():
-    from degradation.joule_mj1_mscc import JouleMj1MSCCEngine
-    from degradation.joule_mj1_dryout_bridge import DryoutBoundary
-    from degradation.joule_mj1_wetted_domain import SolidLithiumInventory
-    from degradation.joule_mj1_wetted_domain_boundary import AccessibleDomainBoundary
+    from mscc_simulation.mscc_engine import JouleMj1MSCCEngine
+    from mscc_simulation.dryout_bridge import DryoutBoundary
+    from mscc_simulation.wetted_domain import SolidLithiumInventory
+    from mscc_simulation.wetted_domain_boundary import AccessibleDomainBoundary
 
     zero_solid = SolidLithiumInventory(0, 0, 0, 0, 0, 0)
     old_boundary = SimpleNamespace(accessible_fraction=1.0)
@@ -311,7 +311,7 @@ def test_boundary_update_builds_asymmetric_native_state_handoff():
 
 
 def _unprepared_engine():
-    from degradation.joule_mj1_mscc import JouleMj1MSCCEngine
+    from mscc_simulation.mscc_engine import JouleMj1MSCCEngine
 
     engine = object.__new__(JouleMj1MSCCEngine)
     engine._prepare_attempted = False
@@ -439,7 +439,7 @@ def test_prepare_requires_the_named_preparation_events(
 
 
 def _prepared_engine():
-    from degradation.joule_mj1_mscc import JouleMj1MSCCEngine
+    from mscc_simulation.mscc_engine import JouleMj1MSCCEngine
 
     engine = object.__new__(JouleMj1MSCCEngine)
     engine._prepared = True
@@ -603,7 +603,7 @@ def test_run_cycle_rejects_cycle_signed_residual_above_engine_tolerance(monkeypa
 
 
 def test_protocol_contract_records_the_fixed_mscc_endpoints():
-    from degradation.joule_mj1_mscc import MSCC_PROTOCOL
+    from mscc_simulation.mscc_engine import MSCC_PROTOCOL
 
     assert MSCC_PROTOCOL["nominal_capacity_ah"] == 3.5
     assert MSCC_PROTOCOL["temperature_k"] == 298.15
@@ -618,10 +618,10 @@ def test_protocol_contract_records_the_fixed_mscc_endpoints():
 
 
 def _endpoint_engine(*, include_candidate_draw=True, include_source_member=True):
-    from degradation.joule_mj1_dryout_bridge import DryoutBoundary
-    from degradation.joule_mj1_wetted_domain import SolidLithiumInventory
-    from degradation.joule_mj1_wetted_domain_boundary import AccessibleDomainBoundary
-    from degradation.joule_mj1_mscc import JouleMj1MSCCEngine
+    from mscc_simulation.dryout_bridge import DryoutBoundary
+    from mscc_simulation.wetted_domain import SolidLithiumInventory
+    from mscc_simulation.wetted_domain_boundary import AccessibleDomainBoundary
+    from mscc_simulation.mscc_engine import JouleMj1MSCCEngine
 
     candidate_fields = {
         "parameter_values": {
@@ -774,7 +774,7 @@ def test_prepare_from_rpt_endpoint_runs_only_0p5c_charge_to_10pct(monkeypatch):
 def test_from_candidate_accepts_non_one_cell_id_and_rejects_invalid_cell_id():
     import copy
     import dataclasses
-    from degradation.joule_mj1_mscc import JouleMj1MSCCEngine
+    from mscc_simulation.mscc_engine import JouleMj1MSCCEngine
 
     ep, _, _ = _endpoint_engine()
     candidate = ep.candidate
@@ -823,7 +823,7 @@ def test_from_candidate_accepts_non_one_cell_id_and_rejects_invalid_cell_id():
 
 
 def test_from_rpt_endpoint_accepts_non_one_cell_id_and_prepare_delegates(monkeypatch):
-    from degradation.joule_mj1_mscc import JouleMj1MSCCEngine
+    from mscc_simulation.mscc_engine import JouleMj1MSCCEngine
 
     ep, state, handoff = _endpoint_engine()
     bad_prov = dict(ep._state_provenance)
@@ -883,8 +883,8 @@ def test_from_rpt_endpoint_accepts_non_one_cell_id_and_prepare_delegates(monkeyp
 def test_run_segment_merged_batch_deduplicates_ledger_and_propagates_cell_id(monkeypatch):
     import copy
     import dataclasses
-    import degradation.joule_mj1_mscc as mscc_mod
-    from degradation.joule_mj1_mscc import JouleMj1MSCCEngine
+    import mscc_simulation.mscc_engine as mscc_mod
+    from mscc_simulation.mscc_engine import JouleMj1MSCCEngine
 
     ep, state, handoff = _endpoint_engine()
     prov_cell8 = dict(ep._state_provenance)
@@ -955,7 +955,7 @@ def test_run_segment_merged_batch_deduplicates_ledger_and_propagates_cell_id(mon
                 ][: len(kwargs["specs"])],
             }
 
-    import degradation.joule_mj1_wetted_domain_forward as wetted_mod
+    import mscc_simulation.wetted_domain_forward as wetted_mod
 
     @dataclasses.dataclass
     class _DummySolidTransfer:
@@ -1115,8 +1115,8 @@ def test_run_0p1c_capacity_qv_diagnostic_measures_post_mscc_capacity_without_bum
     import copy
     import dataclasses
     import math
-    import degradation.joule_mj1_wetted_domain_forward as wetted_mod
-    from degradation.joule_mj1_mscc import JouleMj1MSCCEngine, SOC_CAPACITY_AH
+    import mscc_simulation.wetted_domain_forward as wetted_mod
+    from mscc_simulation.mscc_engine import JouleMj1MSCCEngine, SOC_CAPACITY_AH
 
     ep, state, handoff = _endpoint_engine()
     prov_cell8 = dict(ep._state_provenance)
@@ -1247,7 +1247,7 @@ def test_run_0p1c_capacity_qv_diagnostic_measures_post_mscc_capacity_without_bum
             "forward": fwd,
         }
 
-    import degradation.joule_mj1_mscc as mscc_mod
+    import mscc_simulation.mscc_engine as mscc_mod
 
     monkeypatch.setattr(mscc_mod, "_MSCCWettedDomainForward", _DiagForward)
     monkeypatch.setattr(wetted_mod, "_run_coupled_boundary_cycle", _coupled)
@@ -1277,8 +1277,8 @@ def test_run_0p1c_capacity_qv_diagnostic_measures_post_mscc_capacity_without_bum
 
 
 def test_run_0p1c_capacity_qv_diagnostic_reports_charge_termination_failure(monkeypatch):
-    import degradation.joule_mj1_mscc as mscc_mod
-    from degradation.joule_mj1_mscc import JouleMj1MSCCEngine
+    import mscc_simulation.mscc_engine as mscc_mod
+    from mscc_simulation.mscc_engine import JouleMj1MSCCEngine
 
     ep, state, handoff = _endpoint_engine()
     engine = JouleMj1MSCCEngine.from_rpt_endpoint(
@@ -1323,3 +1323,218 @@ def test_run_0p1c_capacity_qv_diagnostic_reports_charge_termination_failure(monk
     assert diag["status"] == "charge_failed"
     assert diag["terminal_reason"] == "endpoint_0p1c_charge_cv_cutoff_not_reached"
     assert engine._cycles_completed == 3
+
+
+def test_run_nominal_rpt_and_export_checkpoint_stages_and_persists_only_on_full_completion(
+    monkeypatch, tmp_path
+):
+    import numpy as np
+    from mscc_simulation.mscc_engine import JouleMj1MSCCEngine
+    from mscc_simulation.endpoint_state import (
+        NativeEndpointContext,
+        load_endpoint_checkpoint,
+    )
+    import mscc_simulation.endpoint_initial_state as init_mod
+
+    ep, state, handoff = _endpoint_engine()
+    engine = JouleMj1MSCCEngine.from_rpt_endpoint(
+        native_state=state,
+        boundary=ep.boundary,
+        mechanical_lam_increment_mol=ep.mechanical_lam_increment_mol,
+        pending_handoff=handoff,
+        zero_anchor_discharge_capacity_ah=3.30,
+        model_time_s=1000.0,
+        state_provenance={
+            "cell_id": 8,
+            "rpt_cycle": 200,
+            "completed_event": "rpt200_two_mode_protocol_complete",
+            "state_kind": "pybamm_solution",
+        },
+        candidate=ep.candidate,
+        solver_factory=ep.solver_factory,
+        var_pts=ep.var_pts,
+        amount_tolerance_mol=ep.amount_tolerance_mol,
+        volume_tolerance_m3=ep.volume_tolerance_m3,
+        ec_partial_molar_volume_m3_mol=ep.ec_partial_molar_volume_m3_mol,
+    )
+    engine._prepared = True
+    engine._cycles_completed = 100
+    engine._state_provenance = {
+        "cell_id": 8,
+        "completed_cycle": 100,
+        "completed_event": "mscc_return_discharge_1c_to_10pct_soc_complete",
+        "protocol_code": "MSCC",
+        "state_kind": "pybamm_solution",
+        "source": "joule_mj1_mscc.JouleMj1MSCCEngine",
+    }
+
+    monkeypatch.setattr(
+        init_mod,
+        "compute_0p1c_qv_summary",
+        lambda steps, obs: {
+            "status": "completed",
+            "model_capacity_ah": 3.08,
+            "encoded_qv_rmse": 0.015,
+            "model_encoded_qv": [[0.0, 1.0]] * 100,
+            "observed_encoded_qv": None,
+            "passes_curve_criteria": False,
+            "note": "diagnostic_not_acceptance",
+        },
+    )
+
+    rpt_calls = []
+
+    def fake_run_nominal_rpt(**kwargs):
+        rpt_calls.append(kwargs)
+        cb = kwargs["on_full_charge_state"]
+        cb({
+            "rpt_cycle": 300,
+            "cell_id": 8,
+            "batch": {"rpt_cycle": 300, "cell_id": 8, "batch_index": 17, "kind": "full_charge", "mode_c_rate": 0.1},
+            "solution": {"mock_solution": "rpt300_full_charge"},
+            "boundary": ep.boundary,
+            "handoff": handoff,
+            "mechanical_lam_increment_mol": ep.mechanical_lam_increment_mol + 1e-8,
+            "provenance": {
+                "cell_id": 8,
+                "rpt_cycle": 300,
+                "completed_event": "rpt300_full_charge_after_soc_pulses",
+                "state_kind": "pybamm_solution",
+                "upstream_protocol_mode": "mscc_interval",
+                "incoming_protocol_code": "MSCC",
+                "source": "joule_mj1_7d_forward.run_rpt_batch",
+            },
+            "model_time_s": 5000.0,
+            "seven_d_log10_values": tuple(float(v) for v in ep.log10_7d_parameters),
+            "sei_reference_thickness_m": float(
+                ep.parameter_values.get("Initial SEI thickness [m]", 5e-9)
+            ),
+        })
+        assert not (tmp_path / "rpt300_ckpt" / "endpoint_checkpoint.json").exists()
+        return {
+            "status": "completed",
+            "full_rpt_protocol_complete": True,
+            "completed_model_time_s": 12000.0,
+            "continuation_solution": state,
+            "final_boundary": ep.boundary,
+            "final_handoff": handoff,
+            "mechanical_lam_increment_mol": ep.mechanical_lam_increment_mol + 2e-8,
+            "continuation_state_provenance": {
+                "cell_id": 8,
+                "rpt_cycle": 300,
+                "completed_event": "rpt300_two_mode_protocol_complete",
+                "state_kind": "pybamm_solution",
+                "upstream_protocol_mode": "mscc_interval",
+                "incoming_protocol_code": "MSCC",
+            },
+            "capacity_observation_record": {"forward": {"step_results": [{"dummy": True}]}},
+            "pulse_diagnostics": [{"soc_index": 1, "mode_c_rate": 0.1}],
+        }
+
+    import mscc_simulation.rpt_protocol as rpt_mod
+    monkeypatch.setattr(rpt_mod, "run_nominal_rpt", fake_run_nominal_rpt)
+
+    out = engine.run_nominal_rpt_and_export_checkpoint(
+        rpt_cycle=300,
+        reference={"cell_id": 8, "protocol_code": "DMMHD", "reference_id": "cell_8_fresh_first_logged_voltage"},
+        method_contract={"reference_rule": "fresh_first_logged_row_per_charge_mode"},
+        checkpoint_dir=tmp_path / "rpt300_ckpt",
+        observation_qv=np.zeros((100, 2), dtype=np.float32),
+    )
+
+    assert len(rpt_calls) == 1
+    assert rpt_calls[0]["incoming_protocol_mode"] == "mscc_interval"
+    assert rpt_calls[0]["anchor_at_0p1c_discharge"] is False
+    assert out["status"] == "completed"
+    assert out["full_rpt_protocol_complete"] is True
+    assert out["checkpoint_exported"] is True
+    assert out["model_time_s"] == pytest.approx(13000.0)
+    assert out["discharge_capacity_ah"] == pytest.approx(3.08)
+    assert out["soh_vs_anchor"] == pytest.approx(3.08 / 3.30)
+    assert out["source_matched"] is False
+    assert out["parameter_truth_available"] is False
+    assert out["verdict_emitted"] is False
+    assert engine._terminal is True
+
+    ckpt = load_endpoint_checkpoint(tmp_path / "rpt300_ckpt" / "endpoint_checkpoint.json")
+    ctx = NativeEndpointContext.from_rpt_checkpoint(ckpt)
+    assert ctx.cell_id == 8
+    assert ctx.rpt_cycle == 300
+    assert ctx.source_phase == "rpt300_full_charge_after_soc_pulses"
+    assert ctx.model_time_s == pytest.approx(6000.0)
+    assert ctx.source_state_provenance["upstream_protocol_mode"] == "mscc_interval"
+
+
+def test_run_nominal_rpt_and_export_checkpoint_does_not_persist_partial_rpt_failure(
+    monkeypatch, tmp_path
+):
+    from mscc_simulation.mscc_engine import JouleMj1MSCCEngine
+    import mscc_simulation.rpt_protocol as rpt_mod
+
+    ep, state, handoff = _endpoint_engine()
+    engine = JouleMj1MSCCEngine.from_rpt_endpoint(
+        native_state=state,
+        boundary=ep.boundary,
+        mechanical_lam_increment_mol=ep.mechanical_lam_increment_mol,
+        pending_handoff=handoff,
+        zero_anchor_discharge_capacity_ah=3.30,
+        model_time_s=1000.0,
+        state_provenance={
+            "cell_id": 8,
+            "rpt_cycle": 200,
+            "completed_event": "rpt200_two_mode_protocol_complete",
+            "state_kind": "pybamm_solution",
+        },
+        candidate=ep.candidate,
+        solver_factory=ep.solver_factory,
+        var_pts=ep.var_pts,
+        amount_tolerance_mol=ep.amount_tolerance_mol,
+        volume_tolerance_m3=ep.volume_tolerance_m3,
+        ec_partial_molar_volume_m3_mol=ep.ec_partial_molar_volume_m3_mol,
+    )
+    engine._prepared = True
+    engine._cycles_completed = 100
+    engine._state_provenance = {
+        "cell_id": 8,
+        "completed_cycle": 100,
+        "completed_event": "mscc_return_discharge_1c_to_10pct_soc_complete",
+        "protocol_code": "MSCC",
+        "state_kind": "pybamm_solution",
+        "source": "joule_mj1_mscc.JouleMj1MSCCEngine",
+    }
+
+    def fail_mid_rpt(**kwargs):
+        kwargs["on_full_charge_state"]({
+            "rpt_cycle": 300,
+            "cell_id": 8,
+            "batch": {"rpt_cycle": 300, "cell_id": 8, "batch_index": 17, "kind": "full_charge", "mode_c_rate": 0.1},
+            "solution": state,
+            "boundary": ep.boundary,
+            "handoff": handoff,
+            "mechanical_lam_increment_mol": 0.0,
+            "provenance": {"completed_event": "rpt300_full_charge_after_soc_pulses", "state_kind": "pybamm_solution"},
+            "model_time_s": 5000.0,
+            "seven_d_log10_values": tuple(float(v) for v in ep.log10_7d_parameters),
+            "sei_reference_thickness_m": float(
+                ep.parameter_values.get("Initial SEI thickness [m]", 5e-9)
+            ),
+        })
+        return {
+            "status": "cycle_solver_failed",
+            "full_rpt_protocol_complete": False,
+            "failure_message": "batch 22 failed",
+            "completed_model_time_s": 6000.0,
+        }
+
+    monkeypatch.setattr(rpt_mod, "run_nominal_rpt", fail_mid_rpt)
+    out = engine.run_nominal_rpt_and_export_checkpoint(
+        rpt_cycle=300,
+        reference={"cell_id": 8, "protocol_code": "DMMHD", "reference_id": "cell_8_fresh_first_logged_voltage"},
+        method_contract={"reference_rule": "fresh_first_logged_row_per_charge_mode"},
+        checkpoint_dir=tmp_path / "rpt300_ckpt_failed",
+    )
+    assert out["status"] == "cycle_solver_failed"
+    assert out["full_rpt_protocol_complete"] is False
+    assert out["checkpoint_exported"] is False
+    assert out["checkpoint_path"] is None
+    assert not (tmp_path / "rpt300_ckpt_failed" / "endpoint_checkpoint.json").exists()

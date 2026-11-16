@@ -7,8 +7,8 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from calibration.joule_mj1_endpoint_sbi import EndpointRPTCondition
-from calibration.joule_mj1_endpoint_sbi_dataset import (
+from identification_11d.endpoint_sbi import EndpointRPTCondition
+from identification_11d.endpoint_dataset import (
     CONDITION_FEATURE_NAMES,
     NATIVE_INVENTORY_NAMES,
     EndpointForwardFailure,
@@ -20,8 +20,8 @@ from calibration.joule_mj1_endpoint_sbi_dataset import (
     load_endpoint_sbi_dataset,
     save_endpoint_sbi_dataset,
 )
-from calibration.sbi_0p1c_observation import load_config
-from degradation.joule_mj1_endpoint_state import (
+from data_processing.mj1_raw_qv import load_config
+from mscc_simulation.endpoint_state import (
     EndpointCheckpoint,
     EndpointStateProjectionInfeasible,
     NativeEndpointContext,
@@ -151,7 +151,7 @@ def test_cli_resolves_shared_endpoint_entry_and_per_cell_prior_seed(tmp_path):
 def test_cli_local_candidate_generation_returns_candidates_and_no_prior_report(
     monkeypatch, candidate_count
 ):
-    from calibration import joule_mj1_endpoint_sbi_dataset as dataset_factory
+    from identification_11d import endpoint_dataset as dataset_factory
 
     def make_candidate(candidate_id, coordinates, *, prior_config):
         return SimpleNamespace(candidate_id=candidate_id)
@@ -172,8 +172,8 @@ def test_cli_local_candidate_generation_returns_candidates_and_no_prior_report(
 
 
 def test_cli_prior_candidate_generation_preserves_sampler_report(monkeypatch):
-    from calibration import joule_mj1_endpoint_sbi_dataset as dataset_factory
-    from calibration import sbi_0p1c_prior
+    from identification_11d import endpoint_dataset as dataset_factory
+    from identification_11d import sbi_0p1c_prior
 
     report = {"seed": 17, "accepted": 2}
     sampled = np.full((2, 11), 0.5)
@@ -326,7 +326,7 @@ class _Harness:
 
 @pytest.fixture
 def harness(monkeypatch):
-    import calibration.joule_mj1_endpoint_sbi_dataset as dataset_module
+    import identification_11d.endpoint_dataset as dataset_module
 
     harness = _Harness()
     monkeypatch.setattr(dataset_module, "build_endpoint_corrected_state", harness.state_builder)
@@ -484,7 +484,7 @@ def test_native_condition_retains_fixed_7d_hidden_state_and_source_flags(conditi
 
 
 def test_failures_are_retained_and_excluded_from_success_only_rows(condition, prior_config, harness, monkeypatch):
-    import calibration.joule_mj1_endpoint_sbi_dataset as dataset_module
+    import identification_11d.endpoint_dataset as dataset_module
 
     def state_builder(request, *, forward, accessible_fraction, inputs=None, seven_d_role=None):
         if request.sampling_coordinates_11d[0] > -12.95:
@@ -597,7 +597,7 @@ def test_progress_ledger_survives_unhandled_process_termination(tmp_path):
 import os
 import sys
 from pathlib import Path
-from calibration.joule_mj1_endpoint_sbi_dataset import EndpointSbiCandidate, EndpointSbiProgressLedger
+from identification_11d.endpoint_dataset import EndpointSbiCandidate, EndpointSbiProgressLedger
 
 ledger = EndpointSbiProgressLedger(Path(sys.argv[1]))
 candidate = EndpointSbiCandidate(
@@ -631,7 +631,7 @@ os._exit(139)
 def test_dataset_builder_journals_every_terminal_and_cleans_only_after_verified_publish(
     condition, prior_config, harness, monkeypatch, tmp_path
 ):
-    import calibration.joule_mj1_endpoint_sbi_dataset as dataset_module
+    import identification_11d.endpoint_dataset as dataset_module
 
     def state_builder(request, *, forward, accessible_fraction, inputs=None, seven_d_role=None):
         if forward.marker == "forward-2":
@@ -958,10 +958,10 @@ import json, os, sys
 from pathlib import Path
 from types import SimpleNamespace
 import numpy as np
-from calibration.joule_mj1_endpoint_sbi import EndpointRPTCondition
-import calibration.joule_mj1_endpoint_sbi_dataset as ds
-from calibration.sbi_0p1c_observation import load_config
-from degradation.joule_mj1_endpoint_state import EndpointCheckpoint, NativeEndpointContext
+from identification_11d.endpoint_sbi import EndpointRPTCondition
+import identification_11d.endpoint_dataset as ds
+from data_processing.mj1_raw_qv import load_config
+from mscc_simulation.endpoint_state import EndpointCheckpoint, NativeEndpointContext
 
 output_root = Path(sys.argv[1])
 coords_list = json.loads(sys.argv[2])
@@ -1218,3 +1218,90 @@ def test_cli_recover_crashed_progress_uses_open_for_crash_recovery(
     assert isinstance(captured["ledger"], EndpointSbiProgressLedger)
     assert recovery_calls == [output_dir.resolve()]
     assert init_calls == []
+
+
+def test_multi_rpt_candidate_inputs_and_shared_task_resolution_and_provenance(
+    prior_config, condition, harness, tmp_path
+):
+    from dataclasses import replace
+    import scripts.joule_mj1_endpoint_sbi_dataset as dataset_cli
+
+    # 1) build_endpoint_sbi_dataset records dynamic observation_source per rpt_cycle
+    ctx_300 = replace(
+        condition.native_context,
+        cell_id=8,
+        rpt_cycle=300,
+        source_phase="rpt300_full_charge_after_soc_pulses",
+    )
+    cond_300 = EndpointRPTCondition(
+        observation_qv=condition.observation_qv, native_context=ctx_300
+    )
+    cands = [_candidate(prior_config, 0, 0.0), _candidate(prior_config, 1, 0.05)]
+    ds_300 = _build(cond_300, cands, prior_config, harness, rpt_cycle=300)
+    assert ds_300.metadata["observation_source"] == "caller_injected_RPT300_0.1C_CC_CV_model_forward"
+
+    # 2) _endpoint_candidate_inputs accepts RPT300/RPT400 alongside RPT200
+    data_dir = tmp_path / "data"
+    obs_path = data_dir / "LG_MJ1/observations/cell_8/rpt_300/observation_qv.npy"
+    obs_path.parent.mkdir(parents=True)
+    expected_qv = _condition_qv()
+    np.save(obs_path, expected_qv)
+    fake_validation = SimpleNamespace(
+        _observed_qv=lambda root, *, cell_id, rpt_cycle: np.load(
+            Path(root) / f"LG_MJ1/observations/cell_{cell_id}/rpt_{rpt_cycle}/observation_qv.npy"
+        )
+    )
+    cand_spec = {
+        "cell_id": 8,
+        "end_rpt_cycle": 300,
+        "theta_log10": list(SEVEN_D),
+        "candidate_role": "posterior_validation_draw",
+    }
+    ckpt_meta = {
+        "cell_id": 8,
+        "rpt_cycle": 300,
+        "seven_d_log10_values": SEVEN_D,
+    }
+    obs, seven_d, role, rpt = dataset_cli._endpoint_candidate_inputs(
+        fake_validation, data_dir, cand_spec, ctx_300, ckpt_meta
+    )
+    np.testing.assert_array_equal(obs, expected_qv)
+    assert seven_d == SEVEN_D
+    assert role == "posterior_validation_draw"
+    assert rpt == 300
+
+    # 3) _resolve_shared_endpoint_task supports multi-RPT seed policy
+    multi_cfg = {
+        "scope": {
+            "target_rpt_cycles": [200, 300, 400],
+            "attempts_per_endpoint": 1000,
+            "sampling_mode": "registered_p_phys",
+            "candidate_seed_policy": "1000 + cell_id + 100000 * (target_rpt_cycle // 100 - 2)",
+            "fixed_attempts_no_retry_or_replacement": True,
+        },
+        "source_contracts": {"source_11d_interval_index": "results/7D/index.json"},
+        "cell_groups": {"train": [8], "validation": [], "test": []},
+        "cell_endpoints": [
+            {
+                "cell_id": 8,
+                "group": "train",
+                "protocol_code": "DMMHD",
+                "protocol_history": "DMMHD",
+                "source_11d_role": "posterior_summary_mean",
+                "source_rpt_cycle": src_rpt,
+                "target_rpt_cycle": tgt_rpt,
+                "source_7d_role": "posterior_validation_draw",
+                "source_7d_draw_index": 0,
+                "source_7d_spec_path": f"results/spec_{src_rpt}_{tgt_rpt}.json",
+            }
+            for src_rpt, tgt_rpt in ((100, 200), (200, 300), (300, 400))
+        ],
+    }
+    cfg_path = tmp_path / "multi_shared.json"
+    cfg_path.write_text(json.dumps(multi_cfg), encoding="utf-8")
+    ep200 = dataset_cli._resolve_shared_endpoint_task(cfg_path, 0, project_root=tmp_path)
+    ep300 = dataset_cli._resolve_shared_endpoint_task(cfg_path, 1, project_root=tmp_path)
+    ep400 = dataset_cli._resolve_shared_endpoint_task(cfg_path, 2, project_root=tmp_path)
+    assert ep200["prior_seed"] == 1008 and ep200["rpt_cycle"] == 200
+    assert ep300["prior_seed"] == 101008 and ep300["rpt_cycle"] == 300
+    assert ep400["prior_seed"] == 201008 and ep400["rpt_cycle"] == 400

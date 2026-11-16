@@ -38,9 +38,9 @@ run_root=results/11D/training
 workers="${SLURM_CPUS_PER_TASK:-1}"
 
 # The same single registered source-drift acceptance the 2026-10-13 evaluation and job 38078 used,
-# and only this one: src/calibration/sbi_0p1c_posterior.py gained two sampling-wrapper fixes after
+# and only this one: src/identification_11d/sbi_0p1c_posterior.py gained two sampling-wrapper fixes after
 # job 38056 published. Neither touches a weight, so the posterior read here is 38056's.
-source_drift='src/calibration/sbi_0p1c_posterior.py=sampling-wrapper only: device placement (job 38068) and condition chunking (job 38072); no weight, prior, region mask, sample count or seed is affected'
+source_drift='src/identification_11d/sbi_0p1c_posterior.py=sampling-wrapper only: device placement (job 38068) and condition chunking (job 38072); no weight, prior, region mask, sample count or seed is affected'
 
 test -f "${run_root}/estimator.pt" \
     || { echo "FATAL: no published training run at ${run_root}"; exit 1; }
@@ -51,7 +51,7 @@ echo "Start:    $(date -Is)"
 echo "Run root: ${run_root}"
 echo "Workers:  ${workers}"
 
-"${python}" -u scripts/run_sbi_0p1c_closed_loop.py \
+"${python}" -u scripts/sbi_0p1c.py closed-loop \
     --config configs/sbi_0p1c_closed_loop.json \
     --split-config configs/internal/sbi_0p1c_real_split.json \
     --run-root "${run_root}" \

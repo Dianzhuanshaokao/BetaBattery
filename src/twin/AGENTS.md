@@ -30,7 +30,7 @@
 
 ## 5. 路径
 
-- 当前输入：`data/LG_MJ1/observations/` 编码观测、`results/11D/` 与 `results/MSCC/` 前向/后验诊断，以及 `results/7D/interval_posterior/` 实验性 M/D/H 7D 区间后验；`TwinEstimator` 与 `ResidualModel` 已落地粒子似然加权、非负 LLI/LAM 传播、真实 RPT 门控与单调锚点钳位，并通过 [TrackAClosedLoopCoordinator](../calibration/joule_mj1_mscc_track_a.py) 接入仅收缩两维 SEI（冻结 5 维弱先验库）的 Track A 区间更新；集群 `47650_[0-31] + 47651` 已完成 `cell_8` RPT200→300 `real_p2d_anchor` 32 粒子 100 圈实景 P2D 锚点同化验证（[track_a_summary](../../results/MSCC/track_a_cell8_200_300_p2d_anchor/track_a_summary.json)）；真实 MJ1 硬件多圈实测数据与硬件噪声/实测 `q95-q05` 尺度标定尚待接入（`parameter_truth_available=false`、`noise_calibrated_from_hardware=false`）。
+- 当前输入：`data/LG_MJ1/observations/` 编码观测、`results/11D/` 与 `results/MSCC/` 前向/后验诊断；`TwinEstimator` 与 `ResidualModel` 已落地粒子似然加权、非负 LLI/LAM 传播、真实 RPT 门控与单调锚点钳位，并通过 [TrackAClosedLoopCoordinator](../identification_7d/mscc_track_a.py) 接入仅收缩两维 SEI（冻结 5 维弱先验库）的 Track A 区间更新；集群 `47650_[0-31] + 47651` 已完成 `cell_8` RPT200→300 `real_p2d_anchor` 32 粒子 100 圈实景 P2D 锚点同化验证（[track_a_summary](../../results/MSCC/track_a_cell8_200_300_p2d_anchor/track_a_summary.json)）；真实 MJ1 硬件多圈实测数据与硬件噪声/实测 `q95-q05` 尺度标定尚待接入（`parameter_truth_available=false`、`noise_calibrated_from_hardware=false`）。
 - 后续结果写入 `results/twin/joule_mj1/`，包含后验、信念尺度、RPT 更新和残差检查点；旧 `lg_mj1_25c` 结果仍属于 VITO 后线。
 - 禁止默认读取 `sbi_Pouches`、Oxford 或 Kokam 产物。
 

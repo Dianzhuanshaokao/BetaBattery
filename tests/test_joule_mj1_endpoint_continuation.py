@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def _module():
-    from degradation import joule_mj1_endpoint_continuation as module
+    from mscc_simulation import endpoint_continuation as module
 
     return module
 
@@ -604,9 +604,9 @@ def test_prepare_endpoint_targets_rejects_a_wrong_seven_d_length():
 def _cli_module():
     import importlib.util
 
-    path = ROOT / "scripts/joule_mj1_endpoint_long_run.py"
+    path = ROOT / "scripts/joule_mj1_adjacent_rpt_mscc.py"
     spec = importlib.util.spec_from_file_location(
-        "joule_mj1_endpoint_long_run_cli", path
+        "joule_mj1_adjacent_rpt_mscc_cli", path
     )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -614,44 +614,46 @@ def _cli_module():
 
 
 def test_long_run_config_defines_an_explicit_disabled_schedule():
-    cli = _cli_module()
-    config = cli.load_config(ROOT / "configs/joule_mj1_endpoint_long_run.json")
+    import mscc_simulation.arbitrary_rpt_runner as runner_mod
 
-    schedule = cli.load_action_schedule(config)
+    config = json.loads((ROOT / "configs/mscc_simulation.json").read_text(encoding="utf-8"))
+    schedule = runner_mod.load_action_schedule(
+        {
+            "action_schedule": {
+                "actions": [
+                    [1.5, 1.0, 0.75, 0.5],
+                    [1.5, 1.0, 0.75, 0.5],
+                    [1.0, 1.0, 1.0, 1.0],
+                ]
+            }
+        }
+    )
 
     assert schedule == (
         (1.5, 1.0, 0.75, 0.5),
         (1.5, 1.0, 0.75, 0.5),
         (1.0, 1.0, 1.0, 1.0),
     )
-    assert config["validation"]["fixed_attempts_no_retry_or_replacement"] is True
-    assert config["validation"]["parameter_truth_available"] is False
-    assert config["validation"]["long_run_physical_validation"] is False
-    assert config["checkpoint"]["cell_id"] == 1
-    assert config["checkpoint"]["rpt_cycle"] == 200
+    assert config["truth_available"] is False
+    assert config["scientific_verdict_enabled"] is False
+    assert config["protocol"]["cv_voltage_v"] == pytest.approx(4.2)
+    assert config["protocol"]["cv_cutoff_a"] == pytest.approx(0.175)
+    assert config["source_contracts"]["method_contract"] == "configs/internal/joule_mj1_rpt_protocol.json"
 
 
 def test_long_run_config_rejects_a_verdict_or_absolute_checkpoint(tmp_path):
     cli = _cli_module()
-    base = json.loads(
-        (ROOT / "configs/joule_mj1_endpoint_long_run.json").read_text(encoding="utf-8")
-    )
+    import mscc_simulation.arbitrary_rpt_runner as runner_mod
 
-    verdict = dict(base)
-    verdict["validation"] = dict(base["validation"])
-    verdict["validation"]["long_run_physical_validation"] = True
-    verdict_path = tmp_path / "verdict.json"
-    verdict_path.write_text(json.dumps(verdict), encoding="utf-8")
-    with pytest.raises(ValueError, match="long_run_physical_validation"):
-        cli.load_config(verdict_path)
+    bad_schedule_path = tmp_path / "bad_schedule.json"
+    bad_schedule_path.write_text(json.dumps({"not_action_schedule": []}), encoding="utf-8")
+    with pytest.raises(ValueError, match="action_schedule"):
+        cli._load_schedule_json(bad_schedule_path)
 
-    absolute = dict(base)
-    absolute["checkpoint"] = dict(base["checkpoint"])
-    absolute["checkpoint"]["results_relative_path"] = "/abs/checkpoint.json"
-    absolute_path = tmp_path / "absolute.json"
-    absolute_path.write_text(json.dumps(absolute), encoding="utf-8")
-    with pytest.raises(ValueError, match="results_relative_path"):
-        cli.load_config(absolute_path)
+    with pytest.raises(ValueError, match="must be within"):
+        runner_mod.load_action_schedule(
+            {"action_schedule": {"actions": [[3.0, 1.0, 0.75, 0.5]]}}
+        )
 
 
 def test_run_continuation_runs_optional_terminal_0p1c_diagnostic(tmp_path):
@@ -730,3 +732,84 @@ def test_run_continuation_runs_optional_terminal_0p1c_diagnostic(tmp_path):
     assert summary["terminal_0p1c_diagnostic"]["discharge_capacity_ah"] == 3.05
     assert summary["terminal_0p1c_diagnostic"]["encoded_qv_rmse"] == 0.012
     assert summary["terminal_0p1c_diagnostic"]["source_matched"] is False
+
+
+def test_run_continuation_exports_terminal_nominal_rpt_checkpoint(tmp_path):
+    module = _module()
+
+    class _RptEngine(_FakeEngine):
+        def __init__(self):
+            super().__init__()
+            self.rpt_calls = []
+
+        def run_nominal_rpt_and_export_checkpoint(
+            self,
+            *,
+            rpt_cycle,
+            reference,
+            method_contract,
+            checkpoint_dir=None,
+            observation_qv=None,
+            anchor_discharge_capacity_ah=None,
+        ):
+            self.rpt_calls.append({
+                "rpt_cycle": rpt_cycle,
+                "checkpoint_dir": str(checkpoint_dir),
+                "anchor": anchor_discharge_capacity_ah,
+            })
+            self._model_time_s += 12000.0
+            ckpt_file = tmp_path / "endpoint_full_charge" / "endpoint_checkpoint.json"
+            ckpt_file.parent.mkdir(parents=True, exist_ok=True)
+            ckpt_file.write_text("{}", encoding="utf-8")
+            return {
+                "status": "completed",
+                "phase": "endpoint_nominal_rpt",
+                "rpt_cycle": int(rpt_cycle),
+                "full_rpt_protocol_complete": True,
+                "checkpoint_exported": True,
+                "checkpoint_path": str(ckpt_file),
+                "discharge_capacity_ah": 3.09,
+                "nominal_soh": 3.09 / 3.5,
+                "soh_vs_anchor": 3.09 / float(anchor_discharge_capacity_ah),
+                "anchor_discharge_capacity_ah": float(anchor_discharge_capacity_ah),
+                "model_time_s": self._model_time_s,
+                "qv_summary": {"status": "completed", "model_capacity_ah": 3.09, "encoded_qv_rmse": 0.011},
+                "source_matched": False,
+                "parameter_truth_available": False,
+                "verdict_emitted": False,
+            }
+
+    engine = _RptEngine()
+    chain = _fake_chain(engine)
+    context = SimpleNamespace(
+        cell_id=8,
+        rpt_cycle=200,
+        source_phase="rpt200_full_charge_after_soc_pulses",
+        source_status="pybamm_solution",
+        model_time_s=70000.0,
+        soc_zero_anchor_discharge_capacity_ah=None,
+        seven_d_log10_values=(-18.0,) * 7,
+        sei_reference_thickness_m=4.8e-9,
+    )
+    summary = module.run_continuation_from_context(
+        _FakeCheckpoint(),
+        context,
+        target=_fake_target(),
+        action_schedule=((1.5, 1.0, 0.75, 0.5),),
+        output_dir=tmp_path,
+        chain_runner=chain,
+        run_terminal_nominal_rpt=True,
+        terminal_rpt_cycle=300,
+        terminal_rpt_reference={"reference_id": "ref"},
+        terminal_rpt_method_contract={"reference_rule": "rule"},
+        terminal_checkpoint_dir=tmp_path / "endpoint_full_charge",
+        rpt_tail_filename="rpt200_tail.json",
+    )
+    assert len(engine.rpt_calls) == 1
+    assert engine.rpt_calls[0]["rpt_cycle"] == 300
+    assert (tmp_path / module.TERMINAL_NOMINAL_RPT_FILENAME).is_file()
+    assert summary["status"] == "completed"
+    assert summary["terminal_nominal_rpt"]["checkpoint_exported"] is True
+    assert summary["terminal_nominal_rpt"]["full_rpt_protocol_complete"] is True
+    assert summary["terminal_nominal_rpt"]["discharge_capacity_ah"] == 3.09
+    assert summary["terminal_nominal_rpt"]["source_matched"] is False

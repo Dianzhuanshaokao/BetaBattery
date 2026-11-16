@@ -8,7 +8,7 @@ import pytest
 def _isolate_model_dir(tmp_path, monkeypatch):
     monkeypatch.setenv("BETABATTERY_MODEL_DIR", str(tmp_path / "model"))
 
-from calibration.sbi_0p1c_posterior_eval import (DIMENSION_NAMES, SBC_BINS, evaluate_posterior, verify_training_run)
+from identification_11d.sbi_0p1c_posterior_eval import (DIMENSION_NAMES, SBC_BINS, evaluate_posterior, verify_training_run)
 from test_sbi_0p1c_training import ROOT, digest, dataset, tiny_training_config
 
 CONFIG = ROOT / "configs/sbi_0p1c_prior.json"
@@ -16,7 +16,7 @@ CONFIG = ROOT / "configs/sbi_0p1c_prior.json"
 
 def trained_run(tmp_path, dataset, *, epochs=1):
     config = tiny_training_config(tmp_path, dataset)
-    from calibration.sbi_0p1c_training import train_posterior
+    from identification_11d.sbi_0p1c_training import train_posterior
 
     train_posterior(CONFIG, config, tmp_path / "out", device="cpu", epochs=epochs)
     return tmp_path / "out/training", config
@@ -86,7 +86,7 @@ def test_evaluation_publishes_an_indexed_directory_and_refuses_to_overwrite(tmp_
 
 
 
-DRIFTED = "src/calibration/sbi_0p1c_posterior.py"
+DRIFTED = "src/identification_11d/sbi_0p1c_posterior.py"
 
 
 

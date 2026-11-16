@@ -1,4 +1,4 @@
-"""Unit and workflow tests for generic adjacent-RPT 7D+MSCC continuation."""
+"""Unit and workflow tests for arbitrary-RPT Mode A / Mode B / M-D-H MSCC continuation."""
 
 from __future__ import annotations
 
@@ -6,16 +6,20 @@ import importlib.util
 import json
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import numpy as np
 import pytest
 
+from data_processing.mj1_raw_qv import load_external_rpt_qv
+from identification_11d.endpoint_condition import EndpointConditionUnsupported
+from mscc_simulation.mscc_protocol import mdh_to_mscc_action, resolve_mscc_action
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def _module():
-    import degradation.joule_mj1_adjacent_rpt_mscc as module
+    import mscc_simulation.arbitrary_rpt_runner as module
 
     return module
 
@@ -28,30 +32,29 @@ def _cli_module():
     return module
 
 
-def test_validate_adjacent_rpt_pair_accepts_200_300_400_and_rejects_invalid():
+def test_validate_adjacent_rpt_pair_supports_arbitrary_milestones_and_rejects_invalid():
     module = _module()
 
+    assert module.validate_adjacent_rpt_pair(8, 0, 100) == (8, 0, 100)
+    assert module.validate_adjacent_rpt_pair(8, 100, 200) == (8, 100, 200)
+    assert module.validate_adjacent_rpt_pair(8, 150, 250) == (8, 150, 250)
     assert module.validate_adjacent_rpt_pair(8, 200, 300) == (8, 200, 300)
-    assert module.validate_adjacent_rpt_pair(1, 300, 400) == (1, 300, 400)
     assert module.validate_adjacent_rpt_pair(77, 400, 500) == (77, 400, 500)
 
-    with pytest.raises(ValueError, match="RPT100"):
-        module.validate_adjacent_rpt_pair(8, 100, 200)
-    with pytest.raises(ValueError, match="adjacent"):
-        module.validate_adjacent_rpt_pair(8, 200, 400)
+    with pytest.raises(ValueError, match="start_rpt_cycle"):
+        module.validate_adjacent_rpt_pair(8, -1, 100)
+    with pytest.raises(ValueError, match="exceed"):
+        module.validate_adjacent_rpt_pair(8, 200, 200)
     with pytest.raises(ValueError, match="cell_id"):
         module.validate_adjacent_rpt_pair(0, 200, 300)
     with pytest.raises(ValueError, match="cell_id"):
         module.validate_adjacent_rpt_pair(True, 200, 300)
 
 
-def test_expand_action_schedule_repeats_single_action_and_enforces_bounds():
+def test_expand_action_schedule_and_mdh_rewriting():
     module = _module()
 
-    repeated = module.expand_action_schedule(
-        action=(1.5, 1.0, 0.75, 0.5),
-        cycles=100,
-    )
+    repeated = module.expand_action_schedule(action=(1.5, 1.0, 0.75, 0.5), cycles=100)
     assert len(repeated) == 100
     assert repeated[0] == (1.5, 1.0, 0.75, 0.5)
     assert repeated[-1] == (1.5, 1.0, 0.75, 0.5)
@@ -61,6 +64,15 @@ def test_expand_action_schedule_repeats_single_action_and_enforces_bounds():
     )
     assert explicit == ((1.5, 1.0, 0.75, 0.5), (1.0, 1.0, 1.0, 1.0))
 
+    d_action, d_meta = mdh_to_mscc_action("D")
+    assert d_action == (2.0, 2.0, 0.5, 0.5)
+    assert d_meta["source_protocol"] == "D"
+    assert d_meta["exact_waveform_match"] is False
+    h_action, _ = resolve_mscc_action(mdh_protocol="h")
+    assert h_action == (2.0, 2.0, 1.5, 0.5)
+    m_action, _ = resolve_mscc_action(mdh_protocol="M")
+    assert m_action == (0.5, 0.5, 0.5, 0.5)
+
     with pytest.raises(ValueError):
         module.expand_action_schedule(action=(2.5, 1.0, 0.75, 0.5), cycles=10)
     with pytest.raises(ValueError):
@@ -68,11 +80,39 @@ def test_expand_action_schedule_repeats_single_action_and_enforces_bounds():
             action=(1.5, 1.0, 0.75, 0.5),
             action_schedule=((1.0, 1.0, 1.0, 1.0),),
         )
+    with pytest.raises(ValueError):
+        resolve_mscc_action(action=(1.0, 1.0, 1.0, 1.0), mdh_protocol="D")
 
 
-def test_resolve_endpoint_checkpoint_path_supports_shared_and_cell1_and_errors_when_missing(
-    tmp_path,
-):
+def test_load_external_rpt_qv_supports_csv_npy_npz_json(tmp_path):
+    q_ah = np.linspace(0.0, 3.35, 50)
+    v_v = np.linspace(4.19, 2.50, 50)
+
+    csv_path = tmp_path / "rpt_mah.csv"
+    csv_path.write_text(
+        "capacity_ah,voltage_v\n"
+        + "\n".join(f"{q * 1000.0:.6f},{v:.6f}" for q, v in zip(q_ah, v_v)),
+        encoding="utf-8",
+    )
+    enc_csv, meta_csv = load_external_rpt_qv(csv_path, capacity_unit="auto")
+    assert enc_csv.shape == (100, 2) and enc_csv.dtype == np.float32
+    assert meta_csv["capacity_unit_applied"] == "mAh_to_Ah"
+    assert enc_csv[-1, 0] == pytest.approx(3.35 / 3.5, rel=1e-4)
+
+    npz_path = tmp_path / "rpt.npz"
+    np.savez(npz_path, capacity_ah=q_ah, voltage_v=v_v)
+    enc_npz, meta_npz = load_external_rpt_qv(npz_path, capacity_unit="ah")
+    assert np.allclose(enc_csv, enc_npz, atol=1e-5)
+    assert meta_npz["capacity_unit_applied"] == "Ah"
+
+    json_path = tmp_path / "rpt.json"
+    json_path.write_text(json.dumps({"encoded_qv": enc_csv.tolist()}), encoding="utf-8")
+    enc_json, meta_json = load_external_rpt_qv(json_path)
+    assert np.allclose(enc_json, enc_csv)
+    assert meta_json["input_format"] == "encoded_100x2"
+
+
+def test_resolve_endpoint_checkpoint_path_supports_shared_and_arbitrary_and_errors(tmp_path):
     module = _module()
     results_dir = tmp_path / "results"
 
@@ -83,542 +123,374 @@ def test_resolve_endpoint_checkpoint_path_supports_shared_and_cell1_and_errors_w
     cell8_ckpt.parent.mkdir(parents=True, exist_ok=True)
     cell8_ckpt.write_text("{}", encoding="utf-8")
 
-    cell1_ckpt = (
-        results_dir
-        / "MSCC/endpoint_rpt200_interval_mean/interval/endpoint_full_charge/endpoint_checkpoint.json"
-    )
-    cell1_ckpt.parent.mkdir(parents=True, exist_ok=True)
-    cell1_ckpt.write_text("{}", encoding="utf-8")
+    cell15_ckpt = results_dir / "MSCC/cell_15/rpt_150/endpoint_checkpoint.json"
+    cell15_ckpt.parent.mkdir(parents=True, exist_ok=True)
+    cell15_ckpt.write_text("{}", encoding="utf-8")
 
     assert (
-        module.resolve_endpoint_checkpoint_path(
-            results_dir=results_dir, cell_id=8, start_rpt_cycle=200
-        )
+        module.resolve_endpoint_checkpoint_path(results_dir=results_dir, cell_id=8, start_rpt_cycle=200)
         == cell8_ckpt.resolve()
     )
     assert (
-        module.resolve_endpoint_checkpoint_path(
-            results_dir=results_dir, cell_id=1, start_rpt_cycle=200
-        )
-        == cell1_ckpt.resolve()
+        module.resolve_endpoint_checkpoint_path(results_dir=results_dir, cell_id=15, start_rpt_cycle=150)
+        == cell15_ckpt.resolve()
     )
-    with pytest.raises(FileNotFoundError, match="cell 9"):
-        module.resolve_endpoint_checkpoint_path(
-            results_dir=results_dir, cell_id=9, start_rpt_cycle=200
-        )
-    with pytest.raises(FileNotFoundError, match="RPT300"):
-        module.resolve_endpoint_checkpoint_path(
-            results_dir=results_dir, cell_id=8, start_rpt_cycle=300
-        )
-
-    explicit = tmp_path / "custom_rpt300_ckpt.json"
-    explicit.write_text("{}", encoding="utf-8")
     assert (
         module.resolve_endpoint_checkpoint_path(
-            results_dir=results_dir,
-            cell_id=8,
-            start_rpt_cycle=300,
-            checkpoint_path=explicit,
+            results_dir=results_dir, cell_id=9, start_rpt_cycle=200, allow_missing=True
         )
-        == explicit.resolve()
+        is None
     )
+    with pytest.raises(FileNotFoundError, match="cell 9"):
+        module.resolve_endpoint_checkpoint_path(results_dir=results_dir, cell_id=9, start_rpt_cycle=200)
 
 
-def test_load_interval_metadata_and_feature_reads_cached_and_falls_back_cleanly(tmp_path):
+def test_validate_checkpoint_for_adjacent_rpt_checks_identity():
     module = _module()
-    results_dir = tmp_path / "results"
-    data_dir = tmp_path / "data"
-    posterior_dir = results_dir / "7D/posterior"
-    (posterior_dir / "queries").mkdir(parents=True, exist_ok=True)
+    good = SimpleNamespace(cell_id=8, rpt_cycle=150)
+    module.validate_checkpoint_for_adjacent_rpt(good, cell_id=8, start_rpt_cycle=150)
 
-    index_path = results_dir / "interval_index.json"
-    index_payload = {
-        "intervals": [
-            {
-                "cell_id": 8,
-                "start_rpt_cycle": 200,
-                "end_rpt_cycle": 300,
-                "status": "ready",
-                "split": "development",
-                "protocol_code": "M",
-                "protocol_history": "DMMHD",
-                "initial_11d": {"sampling_coordinates": [float(i) for i in range(11)]},
-                "start_observation": {
-                    "observation_path": "cell_8/rpt_200/observation_qv.npy",
-                    "capacity_ah": 3.22,
-                },
-                "observed_end_observation": {
-                    "observation_path": "cell_8/rpt_300/observation_qv.npy",
-                    "capacity_ah": 3.12,
-                },
-                "protocol": {"protocol_code": "M"},
-            }
-        ]
-    }
-    index_path.write_text(json.dumps(index_payload), encoding="utf-8")
-
-    expected_feat = np.linspace(-1.0, 1.0, 433, dtype=np.float32)
-    np.save(posterior_dir / "queries/features.npy", expected_feat[None, :])
-    (posterior_dir / "queries/query_manifest.json").write_text(
-        json.dumps(
-            {
-                "row_order": [
-                    {
-                        "cell_id": 8,
-                        "start_rpt_cycle": 200,
-                        "end_rpt_cycle": 300,
-                        "query_row": 0,
-                        "protocol_code": "M",
-                        "protocol_history": "DMMHD",
-                    }
-                ]
-            }
-        ),
-        encoding="utf-8",
-    )
-
-    cached = module.load_interval_metadata_and_feature(
-        cell_id=8,
-        start_rpt_cycle=200,
-        end_rpt_cycle=300,
-        query_dir=posterior_dir,
-        interval_index_path=index_path,
-        data_dir=data_dir,
-        results_dir=results_dir,
-    )
-    assert cached["feature_source"] == "cached_query_features"
-    assert cached["protocol_history"] == "DMMHD"
-    np.testing.assert_allclose(cached["feature"], expected_feat)
-
-    # Remove cached query dir and verify clean on-the-fly encoder path.
-    (posterior_dir / "queries/features.npy").unlink()
-    (posterior_dir / "queries/query_manifest.json").unlink()
-    obs_root = data_dir / "LG_MJ1/observations"
-    for rpt in (200, 300):
-        p = obs_root / f"cell_8/rpt_{rpt}/observation_qv.npy"
-        p.parent.mkdir(parents=True, exist_ok=True)
-        np.save(p, np.zeros((100, 2), dtype=np.float32))
-    fallback_feat = np.full(433, 0.25, dtype=np.float32)
-
-    computed = module.load_interval_metadata_and_feature(
-        cell_id=8,
-        start_rpt_cycle=200,
-        end_rpt_cycle=300,
-        query_dir=posterior_dir,
-        interval_index_path=index_path,
-        data_dir=data_dir,
-        results_dir=results_dir,
-        feature_encoder=lambda **kwargs: fallback_feat,
-        end_11d_loader=lambda **kwargs: np.zeros(11, dtype=np.float64),
-    )
-    assert computed["feature_source"] == "encoded_interval_features_on_the_fly"
-    np.testing.assert_allclose(computed["feature"], fallback_feat)
+    with pytest.raises(ValueError, match="cell_id"):
+        module.validate_checkpoint_for_adjacent_rpt(SimpleNamespace(cell_id=9, rpt_cycle=150), cell_id=8, start_rpt_cycle=150)
+    with pytest.raises(ValueError, match="start_rpt_cycle"):
+        module.validate_checkpoint_for_adjacent_rpt(SimpleNamespace(cell_id=8, rpt_cycle=200), cell_id=8, start_rpt_cycle=150)
 
 
-def test_infer_adjacent_rpt_seven_d_supports_posterior_mean_and_draw_with_seed(tmp_path):
+def test_run_mscc_mode_a_arbitrary_rpt_and_terminal_rpt_export(tmp_path):
     module = _module()
-    feat = np.zeros(433, dtype=np.float32)
-    samples = np.array(
-        [
-            [-18.0, -4.4, -6.6, -9.8, -13.9, -9.7, -23.0],
-            [-18.2, -4.3, -6.7, -9.9, -14.0, -9.8, -23.1],
-        ],
-        dtype=np.float64,
-    )
-    mean_vec = samples.mean(axis=0)
-
-    def fake_loader(path, *, device="cpu", prior_generator=None):
-        return ("posterior", str(path), device)
-
-    def fake_predictor(posterior, x, *, num_samples):
-        assert num_samples == 100
-        return {
-            "samples": samples,
-            "posterior_mean": mean_vec,
-            "posterior_mean_role": "diagnostic_summary_only",
-            "parameter_coordinates": "log10",
-        }
-
-    res_mean = module.infer_adjacent_rpt_seven_d(
-        feature=feat,
-        posterior_dir=tmp_path,
-        seven_d_mode="posterior_mean",
-        num_samples=100,
-        seed=1106,
-        posterior_loader=fake_loader,
-        predictor=fake_predictor,
-    )
-    assert res_mean["seven_d_role"] == "interval_posterior_mean"
-    assert res_mean["posterior_mean_role"] == "diagnostic_summary_only"
-    assert res_mean["seven_d_log10"] == pytest.approx(mean_vec.tolist())
-    assert res_mean["parameter_truth_available"] is False
-    assert res_mean["verdict_emitted"] is False
-
-    res_draw = module.infer_adjacent_rpt_seven_d(
-        feature=feat,
-        posterior_dir=tmp_path,
-        seven_d_mode="draw",
-        num_samples=100,
-        seed=1106,
-        draw_index=1,
-        posterior_loader=fake_loader,
-        predictor=fake_predictor,
-    )
-    assert res_draw["seven_d_role"] == "posterior_validation_draw"
-    assert res_draw["posterior_mean_role"] is None
-    assert res_draw["seven_d_log10"] == pytest.approx(samples[1].tolist())
-
-
-def test_infer_adjacent_rpt_seven_d_handles_batched_predict_interval_posterior_output(tmp_path):
-    module = _module()
-    feat = np.zeros(433, dtype=np.float32)
-    samples = np.array(
-        [
-            [
-                [-18.0, -4.4, -6.6, -9.8, -13.9, -9.7, -23.0],
-                [-18.2, -4.3, -6.7, -9.9, -14.0, -9.8, -23.1],
-            ]
-        ],
-        dtype=np.float64,
-    )
-    mean_vec = samples.mean(axis=1)
-
-    res = module.infer_adjacent_rpt_seven_d(
-        feature=feat,
-        posterior_dir=tmp_path,
-        seven_d_mode="posterior_mean",
-        num_samples=2,
-        seed=1106,
-        posterior_loader=lambda path, *, device="cpu", prior_generator=None: ("p",),
-        predictor=lambda posterior, x, *, num_samples: {
-            "samples": samples,
-            "posterior_mean": mean_vec,
-            "posterior_mean_role": "diagnostic_summary_only",
-            "parameter_coordinates": "log10",
-        },
-    )
-    assert res["accepted_sample_count"] == 2
-    assert res["seven_d_log10"] == pytest.approx(mean_vec[0].tolist())
-
-
-def test_validate_checkpoint_allows_updated_target_7d_and_enforces_identity():
-    module = _module()
-    checkpoint_with_attrs = SimpleNamespace(cell_id=8, rpt_cycle=200)
-    checkpoint_with_maps = SimpleNamespace(
-        metadata={"cell_id": 8, "rpt_cycle": 200},
-        provenance={"cell_id": 8, "rpt_cycle": 200},
-    )
-    context = SimpleNamespace(
-        cell_id=8,
-        rpt_cycle=200,
-        source_phase="rpt200_full_charge_after_soc_pulses",
-        source_status="pybamm_solution",
-        soc_zero_anchor_discharge_capacity_ah=None,
-        seven_d_log10_values=(-18.0,) * 7,
-        sei_reference_thickness_m=4.867060575855003e-09,
-    )
-
-    module.validate_checkpoint_for_adjacent_rpt(
-        checkpoint_with_attrs, context, cell_id=8, start_rpt_cycle=200
-    )
-    module.validate_checkpoint_for_adjacent_rpt(
-        checkpoint_with_maps, context, cell_id=8, start_rpt_cycle=200
-    )
-
-    conflicting_ckpt = SimpleNamespace(
-        metadata={"cell_id": 8, "rpt_cycle": 200},
-        provenance={"cell_id": 9, "rpt_cycle": 200},
-    )
-    with pytest.raises(ValueError, match="disagree|does not match"):
-        module.validate_checkpoint_for_adjacent_rpt(
-            conflicting_ckpt, context, cell_id=8, start_rpt_cycle=200
-        )
-
-    bad_ctx = SimpleNamespace(**vars(context))
-    bad_ctx.rpt_cycle = 300
-    with pytest.raises(ValueError, match="cell 8 / RPT200"):
-        module.validate_checkpoint_for_adjacent_rpt(
-            checkpoint_with_maps, bad_ctx, cell_id=8, start_rpt_cycle=200
-        )
-
-    anchor_ctx = SimpleNamespace(**vars(context))
-    anchor_ctx.soc_zero_anchor_discharge_capacity_ah = 3.2
-    with pytest.raises(ValueError, match="SOC zero anchor"):
-        module.validate_checkpoint_for_adjacent_rpt(
-            checkpoint_with_maps, anchor_ctx, cell_id=8, start_rpt_cycle=200
-        )
-
-
-def test_run_adjacent_rpt_mscc_orchestrates_end_to_end_and_refuses_overwrite(tmp_path):
-    module = _module()
-    out_dir = tmp_path / "run_out"
+    out_dir = tmp_path / "run_mode_a"
     data_dir = tmp_path / "data"
     results_dir = tmp_path / "results"
 
-    for rpt, val in ((200, 0.2), (300, 0.3)):
+    for rpt, val in ((150, 0.2), (250, 0.3)):
         p = data_dir / f"LG_MJ1/observations/cell_8/rpt_{rpt}/observation_qv.npy"
         p.parent.mkdir(parents=True, exist_ok=True)
         np.save(p, np.full((100, 2), val, dtype=np.float32))
-    ckpt_path = (
-        results_dir
-        / "MSCC/endpoint_shared_native/cell_8/interval/endpoint_full_charge/endpoint_checkpoint.json"
-    )
+    f8_csv = data_dir / "LG_MJ1/raw/relaxation data/F/RAW CSV/F_8.csv"
+    f8_csv.parent.mkdir(parents=True, exist_ok=True)
+    v_mode0 = np.linspace(3.55, 4.08, 17)
+    v_mode1 = np.linspace(3.60, 4.12, 17)
+    f8_row = ["0.0"] + [f"{v:.4f}" for v in v_mode0] + [f"{v:.4f}" for v in v_mode1]
+    f8_csv.write_text(",".join(f8_row) + "\n", encoding="utf-8")
+    ckpt_path = results_dir / "MSCC/cell_8/rpt_150/endpoint_checkpoint.json"
     ckpt_path.parent.mkdir(parents=True, exist_ok=True)
     ckpt_path.write_text("{}", encoding="utf-8")
 
-    upstream_7d = (-18.1, -4.3, -6.5, -9.9, -14.0, -9.6, -23.2)
-    target_7d = (-18.0, -4.4, -6.6, -9.8, -13.9, -9.7, -23.0)
-    lsei_ref = 4.867060575855003e-09
-
     checkpoint = SimpleNamespace(
         cell_id=8,
-        rpt_cycle=200,
+        rpt_cycle=150,
         boundary=SimpleNamespace(accessible_fraction=0.98),
         pending_handoff=object(),
         mechanical_lam_increment_mol=1.0e-7,
     )
     context = SimpleNamespace(
         cell_id=8,
-        rpt_cycle=200,
-        source_phase="rpt200_full_charge_after_soc_pulses",
+        rpt_cycle=150,
+        source_phase="rpt150_full_charge_after_soc_pulses",
         source_status="pybamm_solution",
         soc_zero_anchor_discharge_capacity_ah=None,
-        seven_d_log10_values=upstream_7d,
-        sei_reference_thickness_m=lsei_ref,
+        seven_d_log10_values=(-18.1, -4.3, -6.5, -9.9, -14.0, -9.6, -23.2),
+        sei_reference_thickness_m=4.867060575855003e-09,
     )
-
     captured = {}
 
-    def fake_cont(**kwargs):
+    def fake_cont(ckpt, ctx, *, target, **kwargs):
+        captured["target"] = target
         captured["cont_kwargs"] = kwargs
-        target = kwargs["assemble"](checkpoint, context)
-        captured["assembled_target"] = target
-        return {"status": "completed", "completed_cycles": 3}
+        return {"status": "completed", "completed_cycles": 100}
 
-    summary = module.run_adjacent_rpt_mscc(
+    summary = module.run_mscc_from_rpt(
         cell_id=8,
-        start_rpt_cycle=200,
-        end_rpt_cycle=300,
+        start_rpt_cycle=150,
+        cycles=100,
         action=(1.5, 1.0, 0.75, 0.5),
-        cycles=3,
         output_dir=out_dir,
         data_dir=data_dir,
         results_dir=results_dir,
-        run_terminal_0p1c=True,
-        metadata_loader=lambda **kw: {
-            "protocol_history": "DMMHD",
-            "protocol_code": "M",
-            "split": "development",
-            "feature_source": "cached_query_features",
-            "query_row": 29,
-            "start_observation_capacity_ah": 3.22,
-            "observed_end_capacity_ah": 3.12,
-            "feature": np.zeros(433, dtype=np.float32),
-        },
-        seven_d_inferer=lambda **kw: {
-            "seven_d_log10": list(target_7d),
-            "seven_d_role": "interval_posterior_mean",
-            "posterior_mean_role": "diagnostic_summary_only",
-            "num_samples": 1000,
-            "seed": 1106,
-            "parameter_truth_available": False,
-            "verdict_emitted": False,
-        },
-        target_assembler=lambda **kw: SimpleNamespace(kind="target"),
+        seven_d_inferer=lambda: {"seven_d_log10": [-18.0, -4.4, -6.6, -9.8, -13.9, -9.7, -23.0], "seven_d_role": "track_a"},
+        target_assembler=lambda c, k: SimpleNamespace(kind="mode_a_target"),
         checkpoint_loader=lambda p: checkpoint,
         context_factory=lambda c: context,
         continuation_runner=fake_cont,
     )
-
     assert summary["status"] == "completed"
-    inputs_doc = json.loads((out_dir / "inputs.json").read_text(encoding="utf-8"))
-    assert inputs_doc["cell_id"] == 8
-    assert inputs_doc["start_rpt_cycle"] == 200
-    assert inputs_doc["end_rpt_cycle"] == 300
-    assert inputs_doc["checkpoint_upstream_seven_d_log10"] == list(upstream_7d)
-    assert inputs_doc["target_interval_seven_d_log10"] == list(target_7d)
-    assert inputs_doc["parameter_truth_available"] is False
-    assert inputs_doc["verdict_emitted"] is False
-    assert len(inputs_doc["action_schedule"]["actions"]) == 3
-
-    ck = captured["cont_kwargs"]
-    assert ck["run_terminal_0p1c_diagnostic"] is True
-    assert ck["rpt_tail_filename"] == "rpt200_tail.json"
-    assert ck["terminal_0p1c_observation_qv"].shape == (100, 2)
-    assert np.allclose(ck["terminal_0p1c_observation_qv"], 0.3)
+    assert summary["initialization_mode"] == "native_checkpoint"
+    assert summary["start_rpt_cycle"] == 150
+    assert summary["end_rpt_cycle"] == 250
+    assert captured["cont_kwargs"]["run_terminal_nominal_rpt"] is True
+    assert captured["cont_kwargs"]["terminal_rpt_cycle"] == 250
+    assert Path(captured["cont_kwargs"]["terminal_checkpoint_dir"]) == (out_dir / "rpt_250_checkpoint").resolve()
 
     with pytest.raises(FileExistsError):
-        module.run_adjacent_rpt_mscc(
-            cell_id=8,
-            start_rpt_cycle=200,
-            end_rpt_cycle=300,
-            action=(1.5, 1.0, 0.75, 0.5),
-            cycles=3,
-            output_dir=out_dir,
-            data_dir=data_dir,
-            results_dir=results_dir,
+        module.run_mscc_from_rpt(
+            cell_id=8, start_rpt_cycle=150, cycles=100, action=(1.5, 1.0, 0.75, 0.5),
+            output_dir=out_dir, data_dir=data_dir, results_dir=results_dir,
         )
 
 
-def test_cli_dry_run_validates_inputs_without_running_solver(tmp_path, monkeypatch, capsys):
-    cli = _cli_module()
+def test_run_mscc_mode_b_cold_external_qv_and_mdh_rewrite(tmp_path):
     module = _module()
-
-    called = {"cont": False}
-    monkeypatch.setattr(
-        module,
-        "load_interval_metadata_and_feature",
-        lambda **kw: {
-            "protocol_history": "DMMHD",
-            "protocol_code": "M",
-            "split": "development",
-            "feature_source": "cached_query_features",
-            "query_row": 29,
-            "start_observation_capacity_ah": 3.22,
-            "observed_end_capacity_ah": 3.12,
-            "feature": np.zeros(433, dtype=np.float32),
-        },
+    q_ah = np.linspace(0.0, 3.4, 30)
+    v_v = np.linspace(4.18, 2.51, 30)
+    qv_csv = tmp_path / "external_bol.csv"
+    qv_csv.write_text(
+        "capacity_ah,voltage_v\n" + "\n".join(f"{q:.6f},{v:.6f}" for q, v in zip(q_ah, v_v)),
+        encoding="utf-8",
     )
-    monkeypatch.setattr(
-        module,
-        "infer_adjacent_rpt_seven_d",
-        lambda **kw: {
-            "seven_d_log10": [-18.0, -4.4, -6.6, -9.8, -13.9, -9.7, -23.0],
-            "seven_d_role": "interval_posterior_mean",
-            "posterior_mean_role": "diagnostic_summary_only",
-            "num_samples": 1000,
-            "seed": 1106,
+
+    from data_processing.mj1_raw_qv import build_custom_rpt_reference_proxy, load_config as load_prior_config
+    from identification_11d.sbi_0p1c_prior import sample_prior
+
+    fake_coords = sample_prior(load_prior_config(ROOT / "configs/sbi_0p1c_prior.json"), 1, seed=3)[0][0].tolist()
+    called = {"snapshot": False}
+
+    def fake_snapshot_11d(**kwargs):
+        called["snapshot"] = True
+        assert kwargs["observation_qv"].shape == (100, 2)
+        return {
+            "eleven_d_source": "snapshot_0p1c",
+            "eleven_d_mode": "draw",
+            "summary_role": "snapshot_posterior_draw",
+            "sampling_coordinates_11d": fake_coords,
+        }
+
+    # Missing F_99.csv without explicit rpt_reference must refuse rather than substituting F_1.csv
+    with pytest.raises(FileNotFoundError):
+        module.run_mscc_from_rpt(
+            cell_id=99,
+            start_rpt_cycle=0,
+            cycles=100,
+            mdh_protocol="D",
+            external_qv_input=qv_csv,
+            eleven_d_inferer=fake_snapshot_11d,
+            seven_d_source="prior_mode",
+            dry_run=True,
+            data_dir=tmp_path / "data",
+            results_dir=tmp_path / "results",
+        )
+
+    explicit_ref = build_custom_rpt_reference_proxy(
+        cell_id=99,
+        protocol_code="D",
+        reference_voltage_v=np.vstack([np.linspace(3.55, 4.08, 17), np.linspace(3.60, 4.12, 17)]),
+    )
+    dry = module.run_mscc_from_rpt(
+        cell_id=99,
+        start_rpt_cycle=0,
+        cycles=100,
+        mdh_protocol="D",
+        external_qv_input=qv_csv,
+        rpt_reference=explicit_ref,
+        eleven_d_inferer=fake_snapshot_11d,
+        seven_d_source="prior_mode",
+        dry_run=True,
+        data_dir=tmp_path / "data",
+        results_dir=tmp_path / "results",
+    )
+    assert called["snapshot"] is True
+    assert dry["status"] == "dry_run_ready"
+    assert dry["initialization_mode"] == "cold_qv"
+    assert dry["eleven_d_source"] == "snapshot_0p1c"
+    assert dry["mscc_protocol_adaptation"]["source_protocol"] == "D"
+    assert dry["action_first"] == [2.0, 2.0, 0.5, 0.5]
+    assert dry["action_schedule_length"] == 100
+    assert dry["terminal_rpt_cycle"] == 100
+
+
+def test_build_default_target_assembler_conditional_11d_and_strict_rejection(monkeypatch, tmp_path):
+    module = _module()
+    import mscc_simulation.wetted_domain_forward as wetted_mod
+    from data_processing.mj1_raw_qv import load_config as load_prior_config
+    from identification_11d.sbi_0p1c_prior import sample_prior
+    from mscc_simulation.endpoint_state import NativeEndpointContext
+
+    monkeypatch.setattr(wetted_mod, "JouleMj1WettedDomainForward", lambda *a, **kw: SimpleNamespace(kind="dummy_fwd"))
+
+    fake_coords = sample_prior(load_prior_config(ROOT / "configs/sbi_0p1c_prior.json"), 1, seed=7)[0][0].tolist()
+    called = {"11d": False}
+
+    def fake_11d_inferer(**kwargs):
+        called["11d"] = True
+        assert kwargs["allow_any_full_charge_cycle"] is True
+        return {
+            "eleven_d_source": "conditional_sbi",
+            "eleven_d_mode": "draw",
+            "summary_role": "bounded_posterior_draw",
+            "model_dir": str((tmp_path / "m11d").resolve()),
+            "sampling_coordinates_11d": list(fake_coords),
             "parameter_truth_available": False,
             "verdict_emitted": False,
-        },
+        }
+
+    ctx = NativeEndpointContext(
+        cell_id=8,
+        rpt_cycle=150,
+        source_phase="rpt150_full_charge_after_soc_pulses",
+        source_status="pybamm_solution",
+        source_member="MSCC",
+        native_solution=object(),
+        boundary=SimpleNamespace(accessible_fraction=0.98),
+        mechanical_lam_increment_mol=1.0e-7,
+        pending_handoff=object(),
+        soc_zero_anchor_discharge_capacity_ah=None,
+        model_time_s=95000.0,
+        seven_d_log10_values=(-18.0,) * 7,
+        sei_reference_thickness_m=4.867060575855003e-09,
+        source_state_provenance={"material_volume_porosity_candidate": True, "positive_current_candidate": True},
+        source_input_metadata={},
     )
-
-    def _fail_if_called(**kw):
-        called["cont"] = True
-        raise AssertionError("dry-run must not invoke continuation runner")
-
-    monkeypatch.setattr(module, "run_endpoint_continuation", _fail_if_called)
-
-    ckpt = tmp_path / "ckpt.json"
-    ckpt.write_text("{}", encoding="utf-8")
-    code = cli.main(
-        [
-            "--cell-id",
-            "8",
-            "--start-rpt",
-            "200",
-            "--end-rpt",
-            "300",
-            "--action",
-            "1.5",
-            "1.0",
-            "0.75",
-            "0.5",
-            "--cycles",
-            "100",
-            "--checkpoint",
-            str(ckpt),
-            "--run-terminal-0p1c",
-            "--dry-run",
-        ]
+    ckpt = SimpleNamespace(
+        cell_id=8, rpt_cycle=150, boundary=ctx.boundary, pending_handoff=ctx.pending_handoff,
+        mechanical_lam_increment_mol=ctx.mechanical_lam_increment_mol,
     )
-    assert code == 0
-    assert called["cont"] is False
-    out = json.loads(capsys.readouterr().out)
-    assert out["status"] == "dry_run_ready"
-    assert out["cell_id"] == 8
-    assert out["start_rpt_cycle"] == 200
-    assert out["end_rpt_cycle"] == 300
-    assert out["cycles"] == 100
+    qv = np.stack(
+        [np.linspace(0.0, 0.9, 100), np.linspace(1.0, 0.0, 100)], axis=1
+    ).astype(np.float32)
 
-
-def test_build_default_target_assembler_uses_start_rpt_11d_and_preserves_lsei_ref(
-    monkeypatch,
-):
-    module = _module()
-    import degradation.joule_mj1_wetted_domain_forward as wetted_mod
-
-    forward_inits = []
-
-    class _DummyForward:
-        def __init__(self, *args, **kwargs):
-            forward_inits.append(kwargs)
-
-    monkeypatch.setattr(wetted_mod, "JouleMj1WettedDomainForward", _DummyForward)
-
-    target_7d = [
-        -18.01833702278137,
-        -4.4027090091705325,
-        -6.657411282539368,
-        -9.8571558675766,
-        -13.915469250679017,
-        -9.742993221282958,
-        -23.060670337677003,
-    ]
     assemble, meta = module._build_default_target_assembler(
         root=ROOT,
         data_dir=ROOT / "data",
         results_dir=ROOT / "results",
-        simulation_config_path=ROOT / "configs/joule_mj1_7d_simulation.json",
+        simulation_config_path=ROOT / "configs/mscc_simulation.json",
         prior_config_path=ROOT / "configs/sbi_0p1c_prior.json",
         cell_id=8,
-        start_rpt_cycle=200,
-        end_rpt_cycle=300,
-        protocol_history="DMMHD",
+        start_rpt_cycle=150,
+        end_rpt_cycle=250,
+        protocol_history="MSCC",
         seven_d_info={
-            "seven_d_log10": target_7d,
+            "seven_d_log10": [-18.0, -4.4, -6.6, -9.8, -13.9, -9.7, -23.0],
             "seven_d_mode": "posterior_mean",
-            "seven_d_role": "interval_posterior_mean",
-            "posterior_mean_role": "diagnostic_summary_only",
-            "num_samples": 1000,
+            "seven_d_role": "track_a_sei2d_posterior_mean",
+            "num_samples": 32,
             "seed": 1106,
-            "posterior_dir": str(ROOT / "results/7D/interval_posterior/formal_seed7_corrected"),
         },
+        eleven_d_source="conditional_sbi",
+        eleven_d_model_dir=tmp_path / "m11d",
+        eleven_d_inferer=fake_11d_inferer,
+        start_observation_qv=qv,
+        context=ctx,
     )
-
-    from degradation.joule_mj1_endpoint_state import NativeEndpointContext
-
-    lsei_ref = 4.867060575855003e-09
-    boundary_stub = SimpleNamespace(accessible_fraction=0.99)
-    handoff_stub = object()
-    ckpt = SimpleNamespace(
-        cell_id=8,
-        rpt_cycle=200,
-        boundary=boundary_stub,
-        pending_handoff=handoff_stub,
-        mechanical_lam_increment_mol=1.2e-7,
-    )
-    ctx = NativeEndpointContext(
-        cell_id=8,
-        rpt_cycle=200,
-        source_phase="rpt200_full_charge_after_soc_pulses",
-        source_status="pybamm_solution",
-        source_member="DM/DM_8.csv",
-        native_solution=object(),
-        boundary=boundary_stub,
-        mechanical_lam_increment_mol=1.2e-7,
-        pending_handoff=handoff_stub,
-        soc_zero_anchor_discharge_capacity_ah=None,
-        model_time_s=65000.0,
-        seven_d_log10_values=(-18.5,) * 7,
-        sei_reference_thickness_m=lsei_ref,
-        source_state_provenance={
-            "material_volume_porosity_candidate": True,
-            "positive_current_candidate": True,
-        },
-        source_input_metadata={},
-    )
-
     target = assemble(ckpt, ctx)
-    assert meta["draw_start_11d"]["cell_id"] == 8
-    assert meta["draw_start_11d"]["rpt_cycle"] == 200
-    assert meta["solver"]["kind"] == "IDAKLUSolver"
-    assert "mode" not in meta["solver"]
-    assert meta["solver"]["configured_base_solver"]["kind"] == "CasadiSolver"
-    assert len(forward_inits) == 1
-    assert tuple(target.candidate.seven_d_log10_values) == pytest.approx(tuple(target_7d))
-    assert target.candidate.parameter_values["Initial SEI thickness [m]"] == pytest.approx(lsei_ref)
-    assert target.engine_kwargs["seven_d_source"]["start_rpt_cycle"] == 200
-    assert target.engine_kwargs["seven_d_source"]["end_rpt_cycle"] == 300
-    assert target.engine_kwargs["seven_d_source"]["parameter_truth_available"] is False
+    assert called["11d"] is True
+    assert list(target.request.sampling_coordinates_11d) == pytest.approx(fake_coords)
 
+    with pytest.raises(EndpointConditionUnsupported):
+        module._build_default_target_assembler(
+            root=ROOT,
+            data_dir=ROOT / "data",
+            results_dir=ROOT / "results",
+            simulation_config_path=ROOT / "configs/mscc_simulation.json",
+            prior_config_path=ROOT / "configs/sbi_0p1c_prior.json",
+            cell_id=8,
+            start_rpt_cycle=150,
+            end_rpt_cycle=250,
+            protocol_history="MSCC",
+            seven_d_info={"seven_d_log10": [-18.0] * 7, "seven_d_mode": "posterior_mean", "seven_d_role": "track_a_sei2d_posterior_mean"},
+            eleven_d_source="conditional_sbi",
+            eleven_d_model_dir=tmp_path / "m11d",
+            eleven_d_inferer=lambda **kw: (_ for _ in ()).throw(EndpointConditionUnsupported("bad phase")),
+            start_observation_qv=qv,
+            context=ctx,
+        )
+
+
+def test_cli_dry_run_supports_mdh_and_external_qv(tmp_path, monkeypatch, capsys):
+    cli = _cli_module()
+    q_ah = np.linspace(0.0, 3.2, 20)
+    v_v = np.linspace(4.15, 2.52, 20)
+    qv_csv = tmp_path / "ext_qv.csv"
+    qv_csv.write_text(
+        "capacity_ah,voltage_v\n" + "\n".join(f"{q:.6f},{v:.6f}" for q, v in zip(q_ah, v_v)),
+        encoding="utf-8",
+    )
+
+    from data_processing.mj1_raw_qv import load_config as load_prior_config
+    from identification_11d.sbi_0p1c_prior import sample_prior
+    import mscc_simulation.arbitrary_rpt_runner as runner
+
+    fake_coords = sample_prior(load_prior_config(ROOT / "configs/sbi_0p1c_prior.json"), 1, seed=5)[0][0].tolist()
+    orig = runner.run_mscc_from_rpt
+
+    def _patched(**kw):
+        kw["eleven_d_info"] = {"sampling_coordinates_11d": fake_coords, "eleven_d_source": "snapshot_0p1c"}
+        return orig(**kw)
+
+    monkeypatch.setattr(runner, "run_mscc_from_rpt", _patched)
+    rc = cli.main(
+        [
+            "--cell-id", "42",
+            "--start-rpt", "0",
+            "--cycles", "100",
+            "--mdh-protocol", "H",
+            "--external-qv", str(qv_csv),
+            "--seven-d-source", "prior_mode",
+            "--dry-run",
+        ]
+    )
+
+    assert rc == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["status"] == "dry_run_ready"
+    assert payload["initialization_mode"] == "cold_qv"
+    assert payload["action_first"] == [2.0, 2.0, 1.5, 0.5]
+    assert payload["start_rpt_cycle"] == 0
+    assert payload["end_rpt_cycle"] == 100
+
+
+def test_run_mscc_mode_b_non_dry_run_wires_candidate_and_bol_chain(tmp_path, monkeypatch):
+    module = _module()
+    from data_processing.mj1_raw_qv import build_custom_rpt_reference_proxy, load_config as load_prior_config
+    from identification_11d.sbi_0p1c_prior import sample_prior
+    import mscc_simulation.rpt_protocol as rpt_proto
+    from mscc_simulation.wetted_domain import SolidLithiumInventory
+    from mscc_simulation.wetted_domain_forward import WettedDomainHandoff
+
+    fake_coords = sample_prior(load_prior_config(ROOT / "configs/sbi_0p1c_prior.json"), 1, seed=9)[0][0].tolist()
+    qv = np.stack([np.linspace(0.0, 0.9, 100), np.linspace(1.0, 0.0, 100)], axis=1).astype(np.float32)
+    explicit_ref = build_custom_rpt_reference_proxy(
+        cell_id=77,
+        protocol_code="D",
+        reference_voltage_v=np.vstack([np.linspace(3.55, 4.08, 17), np.linspace(3.60, 4.12, 17)]),
+    )
+    monkeypatch.setattr(
+        rpt_proto,
+        "_initial_handoff",
+        lambda **kw: WettedDomainHandoff(1.0, 1.0, 1.0e-3, 1.0e-3, 4.0e-6, SolidLithiumInventory(0, 0, 0, 0, 0, 0)),
+    )
+
+    seen: dict[str, Any] = {}
+
+    def fake_cont(ckpt, ctx, *, target, chain_runner=None, **kwargs):
+        assert ckpt is None
+        assert isinstance(target.request.physical_parameters_by_name, dict)
+        assert len(target.request.physical_parameters_by_name) == 11
+        seen["params"] = dict(target.request.physical_parameters_by_name)
+        seen["has_chain_runner"] = callable(chain_runner)
+        seen["candidate"] = target.candidate
+        return {"status": "completed", "completed_cycles": 5}
+
+    out_dir = tmp_path / "mode_b_run"
+    summary = module.run_mscc_from_rpt(
+        cell_id=77,
+        start_rpt_cycle=0,
+        cycles=5,
+        mdh_protocol="D",
+        initialization_mode="cold_qv",
+        start_observation_qv=qv,
+        rpt_reference=explicit_ref,
+        eleven_d_info={
+            "eleven_d_source": "snapshot_0p1c",
+            "eleven_d_mode": "draw",
+            "sampling_coordinates_11d": fake_coords,
+        },
+        seven_d_source="prior_mode",
+        output_dir=out_dir,
+        data_dir=tmp_path / "data",
+        results_dir=tmp_path / "results",
+        continuation_runner=fake_cont,
+    )
+    assert summary["status"] == "completed"
+    assert summary["initialization_mode"] == "cold_qv"
+    assert seen["has_chain_runner"] is True
+    assert len(seen["params"]) == 11
+    assert (out_dir / "adjacent_rpt_mscc_summary.json").is_file()

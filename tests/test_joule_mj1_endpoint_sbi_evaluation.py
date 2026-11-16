@@ -7,9 +7,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-import calibration.joule_mj1_endpoint_sbi_evaluation as evaluation
-from calibration.sbi_0p1c_observation import load_config
-from scripts import joule_mj1_endpoint_sbi_evaluate as evaluation_cli
+import identification_11d.endpoint_evaluation as evaluation
+from data_processing.mj1_raw_qv import load_config
 
 
 BASE_COORDINATES = np.asarray(
@@ -229,137 +228,6 @@ def test_observation_match_reports_exact_equality_and_does_not_upgrade_event():
     assert different["max_abs_diff"] == pytest.approx(1e-4, abs=2e-7)
 
 
-def test_cli_accepts_real_adapter_shape_without_top_level_input_dim(monkeypatch, tmp_path):
-    import calibration.joule_mj1_endpoint_sbi_dataset as dataset_module
-    import calibration.joule_mj1_endpoint_sbi_evaluation as evaluation_module
-    import calibration.joule_mj1_endpoint_sbi_train as train_module
-    import calibration.joule_mj1_endpoint_sbi_training as training_module
-
-    train_ids = np.arange(477, dtype=np.int64)
-    validation_ids = np.arange(477, 531, dtype=np.int64)
-    dataset = type(
-        "Dataset",
-        (),
-        {
-            "success_count": 531,
-            "train_count": 477,
-            "validation_count": 54,
-            "metadata": {"candidate_count": 1000},
-            "native_condition": {"cell_id": 1, "rpt_cycle": 200},
-            "train_ids": train_ids,
-            "validation_ids": validation_ids,
-            "measured_condition_qv": np.zeros((100, 2), dtype=np.float32),
-        },
-    )()
-    inputs = {
-        "theta_train": np.zeros((477, 11), dtype=np.float32),
-        "x_train": np.zeros((477, 200), dtype=np.float32),
-        "theta_validation": np.zeros((54, 11), dtype=np.float32),
-        "x_validation": np.zeros((54, 200), dtype=np.float32),
-        "train_ids": train_ids,
-        "validation_ids": validation_ids,
-        "condition_dim": 0,
-        "metadata": {"input_dim": 200},
-    }
-    monkeypatch.setattr(dataset_module, "load_endpoint_sbi_dataset", lambda _: dataset)
-    monkeypatch.setattr(training_module, "build_endpoint_training_inputs", lambda *a, **k: inputs)
-
-    query = {
-        "cell_id": 1,
-        "rpt_cycle": 200,
-        "source_identity_verified": False,
-        "measured_q0_event_verified": False,
-        "source_matched": False,
-    }
-    monkeypatch.setattr(evaluation_module, "load_query_provenance", lambda *a, **k: query)
-    monkeypatch.setattr(
-        evaluation_module,
-        "estimate_raw_prior_domain",
-        lambda *a, **k: {"prior_only_negative_log_density": 1.0},
-    )
-    monkeypatch.setattr(evaluation_module, "bounded_prior_rejection_report", lambda *a, **k: {})
-    monkeypatch.setattr(
-        evaluation_module,
-        "evaluate_model_pairwise_nll",
-        lambda *a, **k: {
-            "training": {"pairwise_nll": {"mean": 2.0}},
-            "validation": {"pairwise_nll": {"mean": 1.0}},
-        },
-    )
-    monkeypatch.setattr(
-        evaluation_module,
-        "raw_posterior_domain_report",
-        lambda *a, **k: {"status": "raw_flow_samples_complete"},
-    )
-    monkeypatch.setattr(
-        evaluation_module,
-        "bounded_posterior_draws",
-        lambda *a, **k: (
-            np.zeros((2, 11)),
-            {"status": "bounded_rejection_complete"},
-        ),
-    )
-    monkeypatch.setattr(
-        evaluation_module,
-        "build_draw0_candidate_document",
-        lambda *a, **k: {"purpose": "endpoint_rpt200_qv_conditioned_11d_candidate"},
-    )
-    published = {}
-    monkeypatch.setattr(
-        evaluation_module,
-        "publish_evaluation",
-        lambda path, report, candidate: published.update(
-            {"path": path, "report": report, "candidate": candidate}
-        ),
-    )
-    monkeypatch.setattr(
-        train_module.EndpointSbiPosterior,
-        "load",
-        classmethod(lambda cls, *a, **k: object()),
-    )
-
-    model_args = []
-    weight_args = []
-    for name in ("first", "second"):
-        artifact = tmp_path / name
-        artifact.mkdir()
-        weight = artifact / "estimator.pt"
-        weight.touch()
-        (artifact / "estimator_spec.json").write_text(
-            json.dumps({"observation_dim": 200, "parameter_count": 11})
-        )
-        (artifact / "training_report.json").write_text(
-            json.dumps(
-                {
-                    "train_ids": train_ids.tolist(),
-                    "validation_ids": validation_ids.tolist(),
-                    "epochs": 2,
-                    "seed": 0,
-                    "steps_per_epoch": 1,
-                    "optimizer_steps": 2,
-                    "rows_per_epoch": 256,
-                    "final_train_loss": 3.0,
-                }
-            )
-        )
-        model_args.extend(["--model", f"{name}={artifact}"])
-        weight_args.extend(["--weights", f"{name}={weight}"])
-    output_dir = tmp_path / "evaluation"
-    argv = [
-        "--output-dir", str(output_dir),
-        "--prior-config", str(ROOT / "configs/sbi_0p1c_prior.json"),
-        "--author-prior-config", str(ROOT / "configs/internal/sbi_0p1c.json"),
-        *model_args,
-        *weight_args,
-    ]
-
-    status = evaluation_cli.main(argv)
-
-    assert status == 0
-    assert published["report"]["dataset"]["input_dim"] == 200
-    assert published["candidate"]["purpose"] == "endpoint_rpt200_qv_conditioned_11d_candidate"
-
-
 def _fixed_endpoint_dataset(candidate_ids, theta, observation_offset, attempts, context):
     observations = np.zeros((len(candidate_ids), 100, 2), dtype=np.float32)
     observations[:, :, 0] = np.linspace(0.0, 0.9, 100, dtype=np.float32)[None, :]
@@ -527,7 +395,7 @@ def test_corrected_forward_vs_legacy_missing_semantics_is_not_scored():
 
 
 def test_real_handoff_diagnostic_documents_mismatch_against_legacy_reference():
-    from calibration.joule_mj1_endpoint_sbi_dataset import load_endpoint_sbi_dataset
+    from identification_11d.endpoint_dataset import load_endpoint_sbi_dataset
 
     diagnostic_root = ROOT / "results/MSCC/endpoint_handoff_diagnostic/cell_8"
     reference_root = ROOT / "results/MSCC/endpoint_sbi_prior_1000_47040"
@@ -568,10 +436,7 @@ def test_real_handoff_diagnostic_documents_mismatch_against_legacy_reference():
 def test_generalization_cli_keeps_test_out_of_training_and_model_selection(
     monkeypatch, tmp_path
 ):
-    from scripts import joule_mj1_endpoint_sbi_generalization as generalization_cli
-    import calibration.joule_mj1_endpoint_sbi_dataset as dataset_module
-    import calibration.joule_mj1_endpoint_sbi_evaluation as evaluation_module
-    import calibration.joule_mj1_endpoint_sbi_train as train_module
+    import identification_11d.endpoint_evaluation as evaluation_module
 
     context = {
         "cell_id": 1,
@@ -597,71 +462,30 @@ def test_generalization_cli_keeps_test_out_of_training_and_model_selection(
         [0, 1, 2], reference_theta, 0.2,
         _attempts(reference_theta, ["completed"] * 3), context,
     )
-    test_root = tmp_path / "new_test"
-    reference_root = tmp_path / "reference"
-    test_root.mkdir()
-    reference_root.mkdir()
-    (test_root / "smoke_summary.json").write_text(json.dumps({
-        "status": "completed",
-        "candidate_count_requested": 4,
-        "candidate_count_generated": 4,
-        "sampling_mode": "prior",
-        "prior_report": {"seed": 1},
-    }))
-    monkeypatch.setattr(
-        dataset_module,
-        "load_endpoint_sbi_dataset",
-        lambda path: test if Path(path) == test_root else reference,
-    )
     query = {
         "cell_id": 1, "rpt_cycle": 200,
         "source_identity_verified": False,
         "measured_q0_event_verified": False,
         "source_matched": False,
     }
-    monkeypatch.setattr(evaluation_module, "load_query_provenance", lambda *a, **k: query)
-    monkeypatch.setattr(
-        evaluation_module, "estimate_raw_prior_domain",
-        lambda *a, **k: {"prior_only_negative_log_density": 6.25},
+    selected_model = {
+        "name": "epochs_2000",
+        "epochs": 2000,
+        "validation_negative_log_density": 13.55,
+        "input_contract": {"observation_dimension": 200, "condition_dimension": 0},
+        "forward_scope_note": "Evaluated against the historical reference forward semantics only.",
+    }
+    report = evaluation_module.evaluate_fixed_endpoint_test(
+        _Linear200LogDensity(),
+        test,
+        reference,
+        prior_report={"prior_only_negative_log_density": 6.25},
+        query_provenance=query,
+        selected_model=selected_model,
+        shuffle_seed=0,
+        raw_posterior_domain={"status": "raw_flow_samples_complete"},
     )
-    monkeypatch.setattr(
-        evaluation_module, "raw_posterior_domain_report",
-        lambda *a, **k: {"status": "raw_flow_samples_complete"},
-    )
-    monkeypatch.setattr(
-        train_module.EndpointSbiPosterior,
-        "load",
-        classmethod(lambda cls, *a, **k: _Linear200LogDensity()),
-    )
-    model_dir = tmp_path / "selected_2000"
-    model_dir.mkdir()
-    (model_dir / "estimator.pt").touch()
-    (model_dir / "estimator_spec.json").write_text(
-        json.dumps({"parameter_count": 11, "observation_dim": 200, "condition_dim": 0})
-    )
-    selection_report = tmp_path / "selection.json"
-    selection_report.write_text(json.dumps({
-        "dataset": {"root": str(reference_root)},
-        "selected_model": {
-            "name": "epochs_2000",
-            "artifact_dir": str(model_dir),
-            "weight_path": str(model_dir / "estimator.pt"),
-            "epochs": 2000,
-            "validation_negative_log_density": 13.55,
-        }
-    }))
-    monkeypatch.setattr(generalization_cli, "SELECTION_REPORT", selection_report)
-    output = tmp_path / "test_evaluation"
 
-    code = generalization_cli.main([
-        "--test-dataset", str(test_root),
-        "--prior-config", str(ROOT / "configs/sbi_0p1c_prior.json"),
-        "--author-prior-config", str(ROOT / "configs/internal/sbi_0p1c.json"),
-        "--output-dir", str(output),
-    ])
-
-    assert code == 0
-    report = json.loads((output / "evaluation_report.json").read_text())
     assert report["status"] == "independent_test_complete"
     assert report["forward_semantics_comparison"]["status"] == "unverified_both_missing"
     assert report["selected_model"]["input_contract"]["observation_dimension"] == 200

@@ -50,7 +50,7 @@ output_dir="${SBI_0P1C_EVAL_OUTPUT:-results/11D}"
 run_root="${SBI_0P1C_RUN_ROOT:-results/11D/training}"
 
 # One registered source-drift acceptance, and only this one. Between job 38056
-# publishing and this evaluation, src/calibration/sbi_0p1c_posterior.py gained two
+# publishing and this evaluation, src/identification_11d/sbi_0p1c_posterior.py gained two
 # fixes to the sampling wrapper, both found by failed evaluation jobs: tensors now
 # move to the estimator's device (job 38068), and the conditions handed to sbi's
 # batched rejection sampler are now chunked (job 38072, which otherwise spends its
@@ -61,7 +61,7 @@ run_root="${SBI_0P1C_RUN_ROOT:-results/11D/training}"
 # weights (device_identity records deterministic_algorithms false), which is a
 # larger change to the result than the drift itself. verify_training_run records
 # this verbatim in the report and still refuses any other drifted file.
-source_drift='src/calibration/sbi_0p1c_posterior.py=sampling-wrapper only: device placement (job 38068) and condition chunking (job 38072); no weight, prior, region mask, sample count or seed is affected'
+source_drift='src/identification_11d/sbi_0p1c_posterior.py=sampling-wrapper only: device placement (job 38068) and condition chunking (job 38072); no weight, prior, region mask, sample count or seed is affected'
 
 echo "Job ID:   ${SLURM_JOB_ID}"
 echo "Node:     ${SLURMD_NODENAME:-$(hostname)}"

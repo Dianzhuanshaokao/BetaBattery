@@ -1,0 +1,117 @@
+{
+  "schema_version": 1,
+  "purpose": "joule_mj1_arbitrary_rpt_mscc_runtime_contract",
+  "temperature_k": 298.15,
+  "nominal_capacity_ah": 3.5,
+  "mechanistic_state": {
+    "source_status": "transfer_hypothesis",
+    "plating_state_scale_mol_m3": 1e-05,
+    "values": {
+      "initial_inner_sei_thickness_m": 2.4335302879275017e-09,
+      "initial_outer_sei_thickness_m": 2.4335302879275017e-09,
+      "initial_sei_on_cracks_thickness_m": 5e-13,
+      "initial_plated_lithium_concentration_mol_m3": 0.1,
+      "initial_dead_lithium_concentration_mol_m3": 1e-06,
+      "initial_electrolyte_concentration_mol_m3": 1200.0,
+      "negative_crack_length_m": 2e-08,
+      "negative_crack_width_m": 1.5e-08,
+      "negative_crack_density_per_m2": 3180000000000000.0
+    },
+    "field_provenance": {
+      "initial_inner_sei_thickness_m": "R_f/rho_SEI split equally; rho_SEI=2e5 ohm m Li2025 Table 8; initial transfer hypothesis",
+      "initial_outer_sei_thickness_m": "R_f/rho_SEI split equally; rho_SEI=2e5 ohm m Li2025 Table 8; initial transfer hypothesis",
+      "initial_sei_on_cracks_thickness_m": "PyBaMM OKane2022 reference seed, not measured",
+      "initial_plated_lithium_concentration_mol_m3": "explicit 0.1 mol/m3 positive sensitivity seed to avoid zero-state undershoot",
+      "initial_dead_lithium_concentration_mol_m3": "explicit positive sensitivity seed",
+      "initial_electrolyte_concentration_mol_m3": "MJ1 11D effective snapshot electrolyte reference",
+      "negative_crack_length_m": "Li2025 Table 9 M50T initial reference seed",
+      "negative_crack_width_m": "Li2025 Table 9 M50T initial reference seed",
+      "negative_crack_density_per_m2": "Li2025 Table 9 M50T initial reference seed"
+    }
+  },
+  "reservoir_state": {
+    "source_status": "transfer_hypothesis",
+    "values": {
+      "jelly_roll_electrolyte_volume_m3": 4.16214e-06,
+      "jelly_roll_lithium_mol": 0.004994568,
+      "jelly_roll_ec_mol": 0.01890027774,
+      "external_reservoir_volume_m3": 0.0,
+      "external_reservoir_lithium_mol": 0.0,
+      "external_reservoir_ec_mol": 0.0,
+      "effective_wetted_fraction": 1.0
+    },
+    "field_provenance": {
+      "jelly_roll_electrolyte_volume_m3": "MJ1 fixed geometry times nominal porosity",
+      "jelly_roll_lithium_mol": "1200 mol/m3 times jelly-roll electrolyte volume",
+      "jelly_roll_ec_mol": "Li2025 Table 8 EC concentration 4541 mol/m3 times jelly-roll electrolyte volume",
+      "external_reservoir_volume_m3": "zero-excess boundary of Li2025 Table 8 reference ratio 1.0",
+      "external_reservoir_lithium_mol": "zero external volume boundary",
+      "external_reservoir_ec_mol": "zero external volume boundary",
+      "effective_wetted_fraction": "fully wetted baseline before continuation evolution"
+    }
+  },
+  "wetted_domain": {
+    "ec_partial_molar_volume_m3_mol": 6.667e-05,
+    "ec_stoichiometry": "one_EC_mole_per_SEI_lithium_mole_for_planar_and_crack_SEI",
+    "sei_solid_volume_rule": "half_SEI_mole_per_SEI_lithium_mole",
+    "plated_lithium_solid_volume_rule": "source_commented_out_zero",
+    "amount_tolerance_mol": 2e-09,
+    "volume_tolerance_m3": 1e-11,
+    "accessible_domain_seed": {
+      "accessible_fraction": 1.0,
+      "dry_pore_volume_m3": 0.0,
+      "dry_solid_increment_mol": {
+        "negative_particles_mol": 0.0,
+        "positive_particles_mol": 0.0,
+        "planar_sei_mol": 0.0,
+        "crack_sei_mol": 0.0,
+        "plated_mol": 0.0,
+        "dead_mol": 0.0
+      }
+    }
+  },
+  "solver": {
+    "kind": "IDAKLUSolver",
+    "mode": "registered",
+    "rtol": 1e-07,
+    "atol": 1e-12,
+    "registered_algebraic_root_tol": 1e-10,
+    "registered_algebraic_root_step_tol": 1e-12,
+    "negative_jtot_atol_a_m2": 1e-10,
+    "max_step_duration": "48 hours",
+    "var_pts": {
+      "x_n": 5,
+      "x_s": 3,
+      "x_p": 5,
+      "r_n": 10,
+      "r_p": 10
+    }
+  },
+  "protocol": {
+    "default_cycles": 100,
+    "soc_stages_pct": [10.0, 20.0, 40.0, 60.0, 80.0],
+    "action_bounds": {
+      "min": [0.5, 0.5, 0.5, 0.5],
+      "max": [2.0, 2.0, 1.5, 1.0]
+    },
+    "cv_voltage_v": 4.2,
+    "cv_cutoff_a": 0.175,
+    "return_discharge_c_rate": 1.0,
+    "mdh_to_mscc_actions": {
+      "M": [0.5, 0.5, 0.5, 0.5],
+      "D": [2.0, 2.0, 0.5, 0.5],
+      "H": [2.0, 2.0, 1.5, 0.5]
+    }
+  },
+  "source_contracts": {
+    "prior_config": "configs/internal/joule_mj1_7d_prior_margins.json",
+    "eleven_d_prior_config": "configs/sbi_0p1c_prior.json",
+    "method_contract": "configs/internal/joule_mj1_rpt_protocol.json",
+    "default_conditional_11d_model": "model/11D/endpoint_sbi_multi_rpt_deepened",
+    "default_snapshot_11d_model": "model/11D/SBI_0.1C",
+    "split_config": "configs/internal/sbi_0p1c_real_split.json"
+  },
+  "negative_volume_change_function": "PyBaMM26.4.3_OKane2022_graphite_volume_change_Ai2020_transfer_hypothesis",
+  "truth_available": false,
+  "scientific_verdict_enabled": false
+}

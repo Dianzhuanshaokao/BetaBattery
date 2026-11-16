@@ -1,8 +1,8 @@
 import numpy as np
 import pytest
 
-import degradation.joule_mj1_7d_fixed_parameters as fixed_parameters
-from degradation.joule_mj1_7d_fixed_parameters import _load_seven_d_vector
+import identification_7d.fixed_parameters as fixed_parameters
+from identification_7d.fixed_parameters import _load_seven_d_vector
 
 
 def test_fixed_candidate_builder_accepts_actual_posterior_validation_draw_role():
@@ -58,14 +58,14 @@ def test_candidate_builder_accepts_keyword_only_source_audit_path(tmp_path):
 
 
 import pybamm
-from degradation.joule_mj1_7d_fixed_parameters import (
+from identification_7d.fixed_parameters import (
     EndpointFixedParameterCandidate,
     build_endpoint_fixed_parameter_candidate,
 )
 
 
 def _endpoint_source_parameters():
-    from degradation.li2025_7d_parameters import load_li2025_7d_prior
+    from identification_7d.prior import load_li2025_7d_prior
 
     values = {
         "Ambient temperature [K]": 298.15,
@@ -152,7 +152,7 @@ def test_endpoint_parameter_builder_updates_only_11d_and_7d_and_preserves_lsei_r
 
     assert isinstance(candidate, EndpointFixedParameterCandidate)
     assert candidate.seven_d_role == role
-    from degradation.li2025_7d_parameters import load_li2025_7d_prior
+    from identification_7d.prior import load_li2025_7d_prior
 
     first_target = load_li2025_7d_prior()[0].targets[0]
     provenance = candidate.parameter_provenance[first_target]

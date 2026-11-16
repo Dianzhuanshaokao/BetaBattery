@@ -108,8 +108,9 @@ def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--model-dir", type=Path, required=True)
     p.add_argument("--cell-id", type=int, required=True)
+    p.add_argument("--rpt-cycle", type=int, default=200)
     p.add_argument("--output-dir", type=Path, required=True)
-    p.add_argument("--config", type=Path, default=Path("configs/joule_mj1_7d_simulation.json"))
+    p.add_argument("--config", type=Path, default=Path("configs/mscc_simulation.json"))
     p.add_argument("--shared-config", type=Path, default=Path("configs/joule_mj1_endpoint_sbi_shared.json"))
     p.add_argument("--pool-dir", type=Path, default=None)
     p.add_argument("--checkpoint", type=Path, default=None)
@@ -123,20 +124,24 @@ def parser() -> argparse.ArgumentParser:
     return p
 
 
-def _resolve_cell_entry(shared_config: Mapping[str, Any], cell_id: int) -> dict[str, Any]:
+def _resolve_cell_entry(
+    shared_config: Mapping[str, Any], cell_id: int, *, rpt_cycle: int = 200
+) -> dict[str, Any]:
     for entry in shared_config.get("cell_endpoints", []):
-        if int(entry["cell_id"]) == int(cell_id):
+        if int(entry["cell_id"]) == int(cell_id) and int(
+            entry.get("target_rpt_cycle", 200)
+        ) == int(rpt_cycle):
             return dict(entry)
-    raise ValueError(f"cell_id={cell_id} not found in shared cohort config")
+    raise ValueError(f"cell_id={cell_id} rpt_cycle={rpt_cycle} not found in shared cohort config")
 
 
 def run_replay(args: argparse.Namespace) -> dict[str, Any]:
     import torch
     from sbi.inference.posteriors.direct_posterior import DirectPosterior
 
-    from calibration.joule_mj1_endpoint_sbi import EndpointRPTCondition
-    from calibration.joule_mj1_endpoint_sbi_condition import extract_endpoint_native_condition
-    from calibration.joule_mj1_endpoint_sbi_dataset import (
+    from identification_11d.endpoint_sbi import EndpointRPTCondition
+    from identification_11d.endpoint_condition import extract_endpoint_native_condition
+    from identification_11d.endpoint_dataset import (
         EndpointForwardFailure,
         EndpointRPTRunnerRequest,
         EndpointStateProjectionInfeasible,
@@ -146,39 +151,53 @@ def run_replay(args: argparse.Namespace) -> dict[str, Any]:
         build_endpoint_state_mapping_request,
         load_endpoint_sbi_dataset,
     )
-    from calibration.joule_mj1_endpoint_sbi_evaluation import (
+    from identification_11d.endpoint_evaluation import (
         _CountingPosterior,
         bounded_posterior_draws,
     )
-    from calibration.joule_mj1_endpoint_sbi_runner import run_endpoint_rpt200_0p1c_batch
-    from calibration.joule_mj1_endpoint_sbi_shared import _condition_transformer_from_spec
-    from calibration.joule_mj1_endpoint_sbi_train import build_endpoint_estimator
-    from calibration.sbi_0p1c_observation import load_config as load_prior_config
-    from calibration.sbi_0p1c_posterior import build_prior
-    from degradation.joule_mj1_7d_fixed_parameters import build_endpoint_fixed_parameter_candidate
-    from degradation.joule_mj1_endpoint_state import NativeEndpointContext, load_endpoint_checkpoint
-    from degradation.joule_mj1_spatial_average import corrected_spatial_averages
-    from degradation.joule_mj1_wetted_domain_forward import JouleMj1WettedDomainForward
+    from identification_11d.endpoint_runner import run_endpoint_rpt200_0p1c_batch
+    from identification_11d.endpoint_shared import _condition_transformer_from_spec
+    from identification_11d.endpoint_train import build_endpoint_estimator
+    from data_processing.mj1_raw_qv import load_config as load_prior_config
+    from identification_11d.sbi_0p1c_posterior import build_prior
+    from identification_7d.fixed_parameters import build_endpoint_fixed_parameter_candidate
+    from mscc_simulation.endpoint_state import NativeEndpointContext, load_endpoint_checkpoint
+    from mscc_simulation.spatial_average import corrected_spatial_averages
+    from mscc_simulation.wetted_domain_forward import JouleMj1WettedDomainForward
 
-    if args.draw_count < 1 or args.draw_seed < 0 or args.cell_id < 1:
-        raise ValueError("cell_id >= 1, draw_count >= 1, and draw_seed >= 0 required")
+    rpt_cycle_req = int(args.rpt_cycle)
+    if args.draw_count < 1 or args.draw_seed < 0 or args.cell_id < 1 or rpt_cycle_req < 200:
+        raise ValueError("cell_id >= 1, rpt_cycle >= 200, draw_count >= 1, and draw_seed >= 0 required")
     model_dir = _rooted(args.model_dir)
     output_dir = _rooted(args.output_dir)
     if (output_dir / "replay_summary.json").exists():
         raise FileExistsError(f"refusing existing replay summary in {output_dir}")
 
     shared_cfg = _load_json(_rooted(args.shared_config))
-    cell_entry = _resolve_cell_entry(shared_cfg, int(args.cell_id))
-    pool_dir = (
-        _rooted(args.pool_dir)
-        if args.pool_dir is not None
-        else (PROJECT_ROOT / f"results/MSCC/endpoint_shared_prior_1000_spatial_product/cell_{args.cell_id}").resolve()
-    )
-    checkpoint_path = (
-        _rooted(args.checkpoint)
-        if args.checkpoint is not None
-        else (PROJECT_ROOT / f"results/MSCC/endpoint_shared_native/cell_{args.cell_id}/interval/endpoint_full_charge/endpoint_checkpoint.json").resolve()
-    )
+    cell_entry = _resolve_cell_entry(shared_cfg, int(args.cell_id), rpt_cycle=rpt_cycle_req)
+    if args.pool_dir is not None:
+        pool_dir = _rooted(args.pool_dir)
+    elif rpt_cycle_req == 200:
+        pool_dir = (
+            PROJECT_ROOT / f"results/MSCC/endpoint_shared_prior_1000_spatial_product/cell_{args.cell_id}"
+        ).resolve()
+    else:
+        pool_dir = (
+            PROJECT_ROOT
+            / f"results/MSCC/endpoint_shared_prior_1000_spatial_product/multi_rpt/rpt_{rpt_cycle_req}/cell_{args.cell_id}"
+        ).resolve()
+    if args.checkpoint is not None:
+        checkpoint_path = _rooted(args.checkpoint)
+    elif rpt_cycle_req == 200:
+        checkpoint_path = (
+            PROJECT_ROOT
+            / f"results/MSCC/endpoint_shared_native/cell_{args.cell_id}/interval/endpoint_full_charge/endpoint_checkpoint.json"
+        ).resolve()
+    else:
+        checkpoint_path = (
+            PROJECT_ROOT
+            / f"results/MSCC/endpoint_shared_native/multi_rpt/rpt_{rpt_cycle_req}/cell_{args.cell_id}/interval/endpoint_full_charge/endpoint_checkpoint.json"
+        ).resolve()
     candidate_spec_path = (
         _rooted(args.candidate_spec)
         if args.candidate_spec is not None
@@ -190,7 +209,12 @@ def run_replay(args: argparse.Namespace) -> dict[str, Any]:
     transformer = _condition_transformer_from_spec(spec)
     checkpoint = load_endpoint_checkpoint(checkpoint_path)
     context = NativeEndpointContext.from_rpt_checkpoint(checkpoint)
-    native_condition = extract_endpoint_native_condition(context)
+    allowed_phases = getattr(transformer, "allowed_source_phases", None)
+    native_condition = (
+        extract_endpoint_native_condition(context)
+        if allowed_phases is None
+        else extract_endpoint_native_condition(context, allowed_source_phases=allowed_phases)
+    )
     cond_vec = np.asarray(transformer.transform(native_condition), dtype=np.float32)
 
     pool_ds = load_endpoint_sbi_dataset(pool_dir)
@@ -222,7 +246,7 @@ def run_replay(args: argparse.Namespace) -> dict[str, Any]:
     config = _load_json(_rooted(args.config))
     cand_spec = _load_json(candidate_spec_path)
     effective_config = dict(config)
-    pilot = dict(effective_config["interval_pilot"])
+    pilot = dict(effective_config.get("interval_pilot", {}))
     pilot.update({
         "candidate_id": int(cand_spec["candidate_id"]),
         "cell_id": int(cand_spec["cell_id"]),
@@ -238,7 +262,7 @@ def run_replay(args: argparse.Namespace) -> dict[str, Any]:
     results_dir = _rooted(args.results_root)
     hidden = validation._hidden_inputs(effective_config, data_dir=data_dir, results_dir=results_dir)
     checkpoint_metadata = validation._validate_endpoint_checkpoint_metadata(
-        checkpoint_path, expected_cell_id=int(args.cell_id), expected_rpt_cycle=200
+        checkpoint_path, expected_cell_id=int(args.cell_id), expected_rpt_cycle=rpt_cycle_req
     )
     validation._validate_endpoint_checkpoint_context(context, checkpoint_metadata)
     observed, seven_d, seven_d_role, rpt_cycle = dataset_cli._endpoint_candidate_inputs(
@@ -357,9 +381,10 @@ def run_replay(args: argparse.Namespace) -> dict[str, Any]:
     payload = {
         "schema_version": 1,
         "experiment": "SBI_endpoint_0p1c_posterior_predictive_replay",
-        "dataset_role": "Joule-adapted real RPT200 posterior-predictive 0.1C check",
+        "dataset_role": f"Joule-adapted real RPT{rpt_cycle} posterior-predictive 0.1C check",
         "model_dir": model_dir.as_posix(),
         "cell_id": int(args.cell_id),
+        "rpt_cycle": int(rpt_cycle),
         "draw_seed": int(args.draw_seed),
         "bounded_sampling": rejection_report,
         "summary": summary,

@@ -28,28 +28,22 @@ def lab_root(value=None) -> Path | None:
 
 _ALIASES = {
     "mj1_li2025_7d_informative_prior.json": "configs/internal/joule_mj1_7d_prior_margins.json",
-    "joule_mj1_7d_observation.json": "configs/internal/joule_mj1_7d_observation.json",
-    "joule_mj1_7d_series_resistance.json": "configs/internal/joule_mj1_7d_series_resistance.json",
-    "joule_mj1_7d_training.json": "configs/joule_mj1_7d_posterior.json",
-    "joule_mj1_7d_identification.json": "configs/internal/joule_mj1_7d_identification.json",
-    "joule_mj1_7d_candidate_campaign.json": "configs/internal/joule_mj1_7d_candidate_campaign.json",
-    "joule_mj1_7d_calibration_flow.json": "configs/internal/joule_mj1_7d_calibration_flow.json",
-    "joule_mj1_7d_plating_scale_0p00001.json": "configs/internal/joule_mj1_7d_plating_scale_0p00001.json",
-    "joule_mj1_7d_wetted_domain_pilot.json": "configs/internal/joule_mj1_7d_wetted_domain_pilot.json",
+    "joule_mj1_7d_simulation.json": "configs/mscc_simulation.json",
+    "joule_mj1_7d_plating_scale_0p00001.json": "configs/mscc_simulation.json",
+    "joule_mj1_7d_wetted_domain_pilot.json": "configs/mscc_simulation.json",
     "joule_mj1_rpt_protocol.json": "configs/internal/joule_mj1_rpt_protocol.json",
-    "joule_mj1_7d_rpt_derivative_context.json": "configs/internal/joule_mj1_7d_rpt_derivative_context.json",
     "sbi_0p1c_physical_prior.json": "configs/sbi_0p1c_prior.json",
     "sbi_0p1c_training.json": "configs/sbi_0p1c_posterior.json",
     "sbi_0p1c.json": "configs/internal/sbi_0p1c.json",
     "sbi_0p1c_real_split.json": "configs/internal/sbi_0p1c_real_split.json",
     "sbi_0p1c_real_identification.json": "configs/internal/sbi_0p1c_real_identification.json",
-    "sbi_0p1c_physical_pilot.json": "configs/internal/sbi_0p1c_physical_pilot.json",
-    "sbi_0p1c_pilot.json": "configs/internal/sbi_0p1c_pilot.json",
+    "sbi_0p1c_physical_pilot.json": "configs/sbi_0p1c_simulation.json",
+    "sbi_0p1c_pilot.json": "configs/sbi_0p1c_simulation.json",
 }
 
 
 def resolve_config_path(path):
-    """Resolve a historical config name to its internal block when needed."""
+    """Resolve a historical config name to its active config contract."""
     candidate = Path(path)
     if candidate.is_file():
         return candidate

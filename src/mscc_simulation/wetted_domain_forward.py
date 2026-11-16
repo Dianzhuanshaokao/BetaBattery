@@ -1,0 +1,914 @@
+"""Named 7D DFN batches restarted from conserved accessible-domain states."""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+import math
+from typing import Any, Mapping
+
+import numpy as np
+
+from configs.cell_specs.lg_mj1_spec import AREA, L_N, L_P, L_S
+from mscc_simulation.ageing_forward import JouleMj1SevenDForward
+from mscc_simulation.dryout_observables import (
+    _ELECTRODE_SOLID_SPECS,
+    _normalized_axial_weights,
+    extract_joule_mj1_dryout_observables,
+    extract_solution_electrode_solid_lithium_mol,
+    integrate_electrode_solid_lithium_mol,
+)
+from mscc_simulation.spatial_average import corrected_spatial_averages
+from mscc_simulation.wetted_domain import (
+    ACCESSIBLE_DOMAIN_INPUT,
+    SolidLithiumInventory,
+    build_joule_mj1_wetted_domain_dfn,
+    initialise_wetted_domain_from_state,
+)
+from mscc_simulation.wetted_domain_boundary import (
+    AccessibleDomainBoundary, advance_accessible_domain_boundary,
+)
+
+
+_NEGATIVE_JTOT_VARIABLE = "Total negative electrode interfacial current density variable [A.m-2]"
+_CV_CURRENT_VARIABLE = "Current variable [A]"
+_NEGATIVE_JTOT_BASE_ATOL = 1e-12
+_NEGATIVE_JTOT_STATE_INDICES = tuple(range(152, 157))
+REGISTERED_ALGEBRAIC_ROOT_TOL = 1e-10
+REGISTERED_ALGEBRAIC_ROOT_STEP_TOL = 1e-12
+
+
+def build_registered_idaklu_solver(
+    *,
+    rtol: float,
+    atol: float,
+    root_tol: float | None = None,
+    root_step_tol: float | None = None,
+):
+    """Build the registered IDAKLUSolver without relaxed step-0 root tolerances.
+
+    PyBaMM's default ``CasadiAlgebraicSolver(tol=1e-6, step_tol=1e-4)`` can stop
+    step-0 consistent-IC calculation early after switching currents/phases
+    when ``|dz| < 1e-4``, leaving algebraic residuals ~1e-7 that trigger
+    ``IDACalcIC`` / ``IDA_ERR_FAIL`` on tightly coupled plating endpoints.
+    Using ``tol=1e-10, step_tol=1e-12`` tightens consistent-IC convergence well
+    below the default ``1e-6 / 1e-4`` thresholds without hitting float64 residual
+    noise floors, while keeping IDAKLU tolerances, options, and DAE physics
+    completely unchanged.
+    """
+    import pybamm
+
+    solver = pybamm.IDAKLUSolver(rtol=float(rtol), atol=float(atol))
+    solver.root_method = pybamm.CasadiAlgebraicSolver(
+        tol=REGISTERED_ALGEBRAIC_ROOT_TOL if root_tol is None else float(root_tol),
+        step_tol=(
+            REGISTERED_ALGEBRAIC_ROOT_STEP_TOL if root_step_tol is None else float(root_step_tol)
+        ),
+    )
+    return solver
+
+
+def _positive_finite_atol_candidate(value: Any) -> float:
+    if isinstance(value, (bool, np.bool_)) or not isinstance(
+        value, (int, float, np.integer, np.floating)
+    ):
+        raise TypeError("negative_jtot_atol_a_m2 must be a positive finite scalar")
+    result = float(value)
+    if not math.isfinite(result) or result <= 0:
+        raise ValueError("negative_jtot_atol_a_m2 must be a positive finite scalar")
+    return result
+
+
+def _constant_scalar_value(value: Any, *, label: str) -> float:
+    try:
+        raw = value.evaluate() if callable(getattr(value, "evaluate", None)) else value
+        array = np.asarray(raw, dtype=np.float64)
+    except (TypeError, ValueError, RuntimeError) as exc:
+        raise ValueError(f"negative-jtot {label} must evaluate to a scalar") from exc
+    if array.size != 1:
+        raise ValueError(f"negative-jtot {label} must evaluate to a scalar")
+    result = float(array.reshape(-1)[0])
+    if not math.isfinite(result):
+        raise ValueError(f"negative-jtot {label} must be finite")
+    return result
+
+
+def _named_state_slices(y_slices, *, variable_name: str, state_count: int):
+    matches = []
+    indices = set()
+    for variable, slices in y_slices.items():
+        if getattr(variable, "name", None) != variable_name:
+            continue
+        if not isinstance(slices, (list, tuple)) or not slices:
+            raise ValueError(f"{variable_name!r} has no discretised y_slices")
+        ranges = []
+        for state_slice in slices:
+            if not isinstance(state_slice, slice):
+                raise ValueError(f"{variable_name!r} y_slices contain a non-slice mapping")
+            start, stop, step = state_slice.start, state_slice.stop, state_slice.step
+            if (
+                isinstance(start, bool) or not isinstance(start, (int, np.integer))
+                or isinstance(stop, bool) or not isinstance(stop, (int, np.integer))
+                or step not in (None, 1)
+                or start < 0 or stop < start or stop > state_count
+            ):
+                raise ValueError(f"{variable_name!r} y_slices contain an invalid state range")
+            ranges.append([int(start), int(stop)])
+            indices.update(range(int(start), int(stop)))
+        matches.append((variable, ranges))
+    return matches, tuple(sorted(indices))
+
+
+def _negative_jtot_state_mapping(model, *, allow_cv: bool = False) -> dict[str, Any]:
+    rhs_count = getattr(model, "len_rhs", None)
+    alg_count = getattr(model, "len_alg", None)
+    state_count = getattr(model, "len_rhs_and_alg", None)
+    counts = (rhs_count, alg_count, state_count)
+    if any(isinstance(value, bool) or not isinstance(value, (int, np.integer)) for value in counts):
+        raise ValueError("negative-jtot atol requires discretised 180-state model dimensions")
+    rhs_count, alg_count, state_count = map(int, counts)
+    if rhs_count != 152:
+        raise ValueError("negative-jtot atol requires 152 differential states")
+    if allow_cv:
+        if state_count not in (180, 181) or alg_count != state_count - rhs_count:
+            raise ValueError("CV-aware negative-jtot atol requires 180 or 181 states with matching algebraic count")
+    elif (rhs_count, alg_count, state_count) != (152, 28, 180):
+        raise ValueError("negative-jtot atol requires 180 states split as 152 differential + 28 algebraic")
+
+    y_slices = getattr(model, "y_slices", None)
+    if not isinstance(y_slices, Mapping):
+        raise ValueError("negative-jtot atol requires discretised model y_slices")
+    matches, indices = _named_state_slices(
+        y_slices, variable_name=_NEGATIVE_JTOT_VARIABLE, state_count=state_count
+    )
+    if not matches:
+        raise ValueError("negative-jtot state identity is absent from discretised y_slices")
+    aliases = []
+    for variable, ranges in matches:
+        scale = _constant_scalar_value(getattr(variable, "scale", None), label="scale")
+        reference = _constant_scalar_value(getattr(variable, "reference", None), label="reference")
+        if scale != 1.0 or reference != 0.0:
+            raise ValueError("negative-jtot state must have scale 1 and reference 0")
+        aliases.append({
+            "class": type(variable).__name__,
+            "ranges": ranges,
+            "scale": scale,
+            "reference": reference,
+        })
+    if (
+        len(indices) != 5
+        or indices != tuple(range(indices[0], indices[0] + 5))
+        or indices[0] < rhs_count
+        or indices[-1] >= state_count
+    ):
+        raise ValueError("negative-jtot state identity must map to five contiguous algebraic indices")
+
+    cv_aliases, cv_indices = _named_state_slices(
+        y_slices, variable_name=_CV_CURRENT_VARIABLE, state_count=state_count
+    )
+    if not allow_cv and indices != _NEGATIVE_JTOT_STATE_INDICES:
+        raise ValueError("negative-jtot state identity must map exactly to indices 152:157")
+    if allow_cv and state_count == 180:
+        if cv_indices:
+            raise ValueError("180-state CV-aware model unexpectedly contains a Current variable state")
+        if indices != _NEGATIVE_JTOT_STATE_INDICES:
+            raise ValueError("180-state CV-aware model must map negative-jtot to indices 152:157")
+    elif allow_cv:
+        if len(cv_indices) != 1 or cv_indices[0] < rhs_count or cv_indices[0] >= state_count:
+            raise ValueError("181-state CV model must map one algebraic Current variable [A] state")
+        if cv_indices[0] in indices:
+            raise ValueError("CV Current variable [A] state overlaps negative-jtot state indices")
+        if len(cv_aliases) == 0:
+            raise ValueError("181-state CV model has no Current variable [A] identity")
+
+    return {
+        "state_count": state_count,
+        "rhs_count": rhs_count,
+        "alg_count": alg_count,
+        "state_indices": list(indices),
+        "variable_name": _NEGATIVE_JTOT_VARIABLE,
+        "variable_aliases": aliases,
+        "scale": 1.0,
+        "reference": 0.0,
+        "cv_current_variable_name": _CV_CURRENT_VARIABLE,
+        "cv_current_state_indices": list(cv_indices),
+        "cv_current_variable_aliases": [
+            {"class": type(variable).__name__, "ranges": ranges}
+            for variable, ranges in cv_aliases
+        ],
+    }
+
+
+def _solver_base_atol(solver) -> float:
+    value = getattr(solver, "atol", None)
+    result = _constant_scalar_value(value, label="base solver atol")
+    if result != _NEGATIVE_JTOT_BASE_ATOL:
+        raise ValueError("negative-jtot atol requires the registered scalar solver atol=1e-12")
+    return result
+
+
+def _install_negative_jtot_atol(
+    model, *, solver, candidate: float, allow_cv: bool = False, previous=None,
+) -> dict[str, Any]:
+    mapping = _negative_jtot_state_mapping(model, allow_cv=allow_cv)
+    _solver_base_atol(solver)
+    current = getattr(model, "atol", None)
+    state_count = mapping["state_count"]
+    if previous is not None:
+        if previous["model"] is not model or previous["candidate"] != candidate:
+            raise RuntimeError("negative-jtot atol model cache identity changed")
+        if not isinstance(current, np.ndarray) or not np.array_equal(current, previous["applied_atol"]):
+            raise ValueError("model.atol changed after the negative-jtot candidate was applied")
+        baseline = previous["baseline_atol"]
+        initial_source = previous["initial_source"]
+        applied = previous["applied_atol"]
+    else:
+        initial_source = "model.atol"
+        if current is None:
+            baseline_value = _solver_base_atol(solver)
+            baseline = np.full(state_count, baseline_value, dtype=np.float64)
+            initial_source = "solver.atol"
+        else:
+            if not isinstance(current, np.ndarray):
+                raise ValueError("discretised model.atol must be a numpy ndarray")
+            if current.ndim != 1 or current.shape != (state_count,):
+                raise ValueError(f"model.atol must have shape ({state_count},)")
+            if not np.issubdtype(current.dtype, np.number):
+                raise ValueError("model.atol must contain numeric values")
+            baseline = np.asarray(current, dtype=np.float64).copy()
+        if baseline.shape != (state_count,) or not np.isfinite(baseline).all():
+            raise ValueError(f"base model atol must be a finite {state_count}-entry array")
+        if not np.all(baseline == _NEGATIVE_JTOT_BASE_ATOL):
+            raise ValueError("every base model atol entry must equal 1e-12")
+        applied = baseline.copy()
+        applied[np.asarray(mapping["state_indices"], dtype=np.int64)] = candidate
+        model.atol = applied
+
+    return {
+        **mapping,
+        "negative_jtot_atol_allow_cv": allow_cv,
+        "initial_source": initial_source,
+        "base_atol": _NEGATIVE_JTOT_BASE_ATOL,
+        "negative_jtot_atol_a_m2": candidate,
+        "unchanged_count": state_count - 5,
+        "cv_current_atol_values": [
+            float(baseline[index]) for index in mapping["cv_current_state_indices"]
+        ],
+        "applied_before_solver_setup": True,
+        "model_atol_values_at_state_indices": applied[
+            np.asarray(mapping["state_indices"], dtype=np.int64)
+        ].tolist(),
+        "_cache": {
+            "model": model,
+            "candidate": candidate,
+            "baseline_atol": baseline,
+            "applied_atol": applied.copy(),
+            "initial_source": initial_source,
+        },
+    }
+
+
+def _total_lithium(solid, boundary, mechanical_lam_increment_mol):
+    return (
+        sum(asdict(solid).values()) + sum(asdict(boundary.dry_solid_increment).values())
+        + boundary.local.jelly_roll_lithium_mol + boundary.local.reservoir_lithium_mol
+        + mechanical_lam_increment_mol
+    )
+
+
+def scope_wetted_domain_observables(
+    observables: Mapping[str, Any], *, accessible_fraction: float, dry_pore_volume_m3: float,
+) -> dict:
+    """Convert the extractor's full-area pore formula to the current wet domain.
+
+    DFN Li amounts and loss increments already use accessible area. Only the
+    pore formula, computed with fixed AREA by the original extractor, changes.
+    """
+    fraction, dry = float(accessible_fraction), float(dry_pore_volume_m3)
+    if not math.isfinite(fraction) or not 0 < fraction <= 1 or not math.isfinite(dry) or dry < 0:
+        raise ValueError("invalid accessible fraction or dry pore volume")
+    if observables.get("pore_volume_scope") is not None or observables.get("liquid_filled_pore_volume_m3") is not None:
+        raise ValueError("pore scope was already changed or belongs to the earlier wetting model")
+    reference = tuple(map(float, observables["pore_volume_m3"]))
+    if len(reference) != 2 or not all(math.isfinite(v) and v > 0 for v in reference):
+        raise ValueError("two positive pore-volume endpoints are required")
+    wet = tuple(fraction * v for v in reference)
+    result = dict(observables)
+    result.update({
+        "full_area_reference_pore_volume_m3": reference,
+        "pore_volume_m3": wet,
+        "liquid_filled_pore_volume_m3": wet,
+        "physical_total_pore_volume_m3": tuple(dry + v for v in wet),
+        "pore_volume_scope": "accessible_domain_only",
+        "dry_pore_volume_m3": dry,
+        "accessible_domain_fraction": fraction,
+        "porosity_semantics": "fully_wetted_accessible_domain_with_separate_dry_pores",
+        "lithium_amounts_scaled_again": False,
+    })
+    return result
+
+
+def _fraction_from_solution(solution) -> float:
+    values = np.asarray(solution[ACCESSIBLE_DOMAIN_INPUT].entries, dtype=float).reshape(-1)
+    if not values.size or not np.isfinite(values).all() or not 0 < values[0] <= 1:
+        raise ValueError("solution has no valid accessible-domain fraction")
+    if not np.allclose(values, values[0], rtol=0, atol=1e-12):
+        raise ValueError("accessible fraction changed inside a constant-domain batch")
+    return float(values[0])
+
+
+def extract_wetted_domain_observables(solution, *, dry_pore_volume_m3: float) -> dict:
+    return scope_wetted_domain_observables(
+        extract_joule_mj1_dryout_observables(solution),
+        accessible_fraction=_fraction_from_solution(solution),
+        dry_pore_volume_m3=dry_pore_volume_m3,
+    )
+
+
+def _solid_amounts(
+    negative_particles_mol: float,
+    positive_particles_mol: float,
+    reader,
+    *,
+    fraction: float,
+    lithium_per_sei_mole: float,
+) -> SolidLithiumInventory:
+    volume = AREA * L_N * fraction
+    return SolidLithiumInventory(
+        negative_particles_mol,
+        positive_particles_mol,
+        volume * lithium_per_sei_mole * reader("X-averaged negative SEI concentration [mol.m-3]"),
+        volume * lithium_per_sei_mole * reader("X-averaged negative SEI on cracks concentration [mol.m-3]"),
+        volume * reader("X-averaged negative lithium plating concentration [mol.m-3]"),
+        volume * reader("X-averaged negative dead lithium concentration [mol.m-3]"),
+    )
+
+
+def extract_wetted_solid_lithium(solution, *, lithium_per_sei_mole: float) -> SolidLithiumInventory:
+    z_sei = float(lithium_per_sei_mole)
+    if not math.isfinite(z_sei) or z_sei <= 0:
+        raise ValueError("explicit positive Li/SEI stoichiometry is required")
+    fraction = _fraction_from_solution(solution)
+
+    def last(name):
+        values = np.asarray(solution[name].entries, dtype=float).reshape(-1)
+        if not values.size or not np.isfinite(values).all():
+            raise ValueError(f"nonfinite solid inventory variable {name}")
+        return float(values[-1])
+
+    neg_particles_mol = float(
+        extract_solution_electrode_solid_lithium_mol(
+            solution, "negative", accessible_fraction=fraction
+        )[-1]
+    )
+    pos_particles_mol = float(
+        extract_solution_electrode_solid_lithium_mol(
+            solution, "positive", accessible_fraction=fraction
+        )[-1]
+    )
+    return _solid_amounts(
+        neg_particles_mol,
+        pos_particles_mol,
+        last,
+        fraction=fraction,
+        lithium_per_sei_mole=z_sei,
+    )
+
+
+def _run_coupled_boundary_cycle(
+    runner, *, cycle_number, forward_call, boundary, mechanical_lam_increment_mol,
+    ec_partial_molar_volume_m3_mol, rpt_cycle=None,
+    reaction_lithium_identity_policy: str = "reject",
+) -> dict:
+    """Apply the shared physical and inventory acceptance gates to one batch."""
+    if reaction_lithium_identity_policy not in ("reject", "record"):
+        raise ValueError("reaction_lithium_identity_policy must be reject or record")
+    if not isinstance(boundary, AccessibleDomainBoundary):
+        raise TypeError("an explicit accessible boundary is required")
+    lam_before = float(mechanical_lam_increment_mol)
+    ec_volume = float(ec_partial_molar_volume_m3_mol)
+    if not math.isfinite(lam_before) or lam_before < 0:
+        raise ValueError("mechanical LAM increment must be finite and nonnegative")
+    if not math.isfinite(ec_volume) or ec_volume <= 0:
+        raise ValueError("EC molar volume must be finite and positive")
+    handoff = runner.handoff
+    if (
+        abs(boundary.accessible_fraction - handoff.target_fraction) > 1e-12
+        or abs(boundary.local.jelly_roll_lithium_mol - handoff.target_liquid_lithium_mol)
+        > runner.amount_tolerance_mol
+        or abs(boundary.local.pore_volume_m3 - handoff.target_pore_volume_m3)
+        > runner.volume_tolerance_m3
+    ):
+        raise ValueError("cycle boundary differs from mapped handoff")
+
+    result = {
+        "cycle_number": cycle_number,
+        "handoff": asdict(handoff),
+        "status": "cycle_solver_failed",
+        "accepted_for_continuation": False,
+    }
+    if rpt_cycle is not None:
+        result["rpt_cycle"] = rpt_cycle
+    forward = forward_call()
+    result["forward"] = {
+        name: value for name, value in forward.items()
+        if name not in ("continuation_solution", "final_state")
+    }
+    if forward["status"] != "completed":
+        return result
+
+    solution = forward["continuation_solution"].cycles[-1]
+    observed = extract_wetted_domain_observables(
+        solution, dry_pore_volume_m3=boundary.dry_pore_volume_m3,
+    )
+    result["dryout_observables"] = observed
+    if getattr(runner, "volume_diagnostic", False):
+        from mscc_simulation.volume_observation import extract_volume_diagnostic
+
+        observed["volume_diagnostic"] = extract_volume_diagnostic(solution)
+    if not observed["physical_state_valid"]:
+        result["status"] = "cycle_physical_state_rejected"
+        return result
+    solid_end = extract_wetted_solid_lithium(
+        solution,
+        lithium_per_sei_mole=float(
+            runner.parameter_values["Ratio of lithium moles to SEI moles"]
+        ),
+    )
+    transition = advance_accessible_domain_boundary(
+        boundary, observed, solid_end,
+        sei_partial_molar_volume_m3_mol=float(
+            runner.parameter_values["SEI partial molar volume [m3.mol-1]"]
+        ),
+        lithium_metal_partial_molar_volume_m3_mol=(
+            runner.parameter_values["Lithium metal partial molar volume [m3.mol-1]"]
+        ),
+        ec_partial_molar_volume_m3_mol=ec_volume,
+        amount_tolerance_mol=runner.amount_tolerance_mol,
+        volume_tolerance_m3=runner.volume_tolerance_m3,
+        reaction_lithium_identity_policy=reaction_lithium_identity_policy,
+    )
+    result["boundary_update"] = transition
+    if not transition.accepted:
+        result["status"] = "cycle_boundary_rejected"
+        return result
+    lam_after = lam_before + sum(
+        observed["loss_increments_mol"][name]
+        for name in ("negative_lam_lithium_loss_mol", "positive_lam_lithium_loss_mol")
+    )
+    residual = (
+        _total_lithium(transition.solid_transfer.wetted, transition.state, lam_after)
+        - _total_lithium(handoff.target_solid_lithium, boundary, lam_before)
+    )
+    result["whole_cell_lithium_balance_residual_mol"] = residual
+    if not math.isfinite(residual) or (
+        reaction_lithium_identity_policy == "reject"
+        and abs(residual) > runner.amount_tolerance_mol
+    ):
+        result["status"] = "whole_cell_lithium_balance_rejected"
+        return result
+    result.update({
+        "status": "completed",
+        "accepted_for_continuation": True,
+        "mechanical_lam_increment_mol": lam_after,
+        "forward": forward,
+    })
+    return result
+
+
+def evaluate_wetted_initial_state(model, parameter_values, solver, var_pts, *, fraction: float) -> dict:
+    """Evaluate mapped initial expressions; no ODE or algebraic solve occurs."""
+    import pybamm
+
+    for key, expected in (
+        ("Negative electrode thickness [m]", L_N),
+        ("Separator thickness [m]", L_S),
+        ("Positive electrode thickness [m]", L_P),
+    ):
+        if not math.isclose(float(parameter_values[key]), expected, rel_tol=0, abs_tol=1e-15):
+            raise ValueError(f"fixed MJ1 geometry differs: {key}")
+    area = float(parameter_values["Electrode height [m]"]) * float(parameter_values["Electrode width [m]"])
+    if not math.isclose(area, AREA, rel_tol=0, abs_tol=1e-15):
+        raise ValueError("fixed MJ1 physical area differs")
+    inputs = {ACCESSIBLE_DOMAIN_INPUT: float(fraction)}
+    with corrected_spatial_averages():
+        simulation = pybamm.Simulation(
+            model, parameter_values=parameter_values, solver=solver, var_pts=var_pts
+        )
+        simulation.build(inputs=inputs)
+    built = simulation.built_model
+    state = np.asarray(built.concatenated_initial_conditions.evaluate(inputs=inputs)).reshape(-1, 1)
+
+    def read(name):
+        value = np.asarray(built.get_processed_variable_or_event(name).evaluate(t=0, y=state, inputs=inputs)).item()
+        if not math.isfinite(value):
+            raise ValueError(f"mapped initial variable {name} is nonfinite")
+        return float(value)
+
+    def read_spatial_solid_mol(domain: str) -> float:
+        eps_name, c_rav_name, _, submesh_name = _ELECTRODE_SOLID_SPECS[domain]
+        eps_var = built.get_processed_variable_or_event(eps_name)
+        c_rav_var = built.get_processed_variable_or_event(c_rav_name)
+        eps_vals = np.asarray(
+            eps_var.evaluate(t=0, y=state, inputs=inputs), dtype=np.float64
+        )
+        c_vals = np.asarray(
+            c_rav_var.evaluate(t=0, y=state, inputs=inputs), dtype=np.float64
+        )
+        if eps_vals.ndim == 1:
+            eps_vals = eps_vals.reshape(-1, 1)
+        if c_vals.ndim == 1:
+            c_vals = c_vals.reshape(-1, 1)
+        sim_mesh = getattr(simulation, "mesh", None)
+        mesh_domain = (
+            sim_mesh[submesh_name]
+            if sim_mesh is not None and submesh_name in sim_mesh
+            else None
+        )
+        weights = _normalized_axial_weights(
+            eps_vals.shape[0],
+            c_rav_var,
+            eps_var,
+            mesh_domain,
+            submesh_name=submesh_name,
+            model=built,
+        )
+        return float(
+            integrate_electrode_solid_lithium_mol(
+                eps_vals,
+                c_vals,
+                domain=domain,
+                accessible_fraction=fraction,
+                weights=weights,
+            )[-1]
+        )
+
+    solid = _solid_amounts(
+        read_spatial_solid_mol("negative"),
+        read_spatial_solid_mol("positive"),
+        read,
+        fraction=fraction,
+        lithium_per_sei_mole=float(parameter_values["Ratio of lithium moles to SEI moles"]),
+    )
+    pore = fraction * AREA * (
+        L_N * read("X-averaged negative electrode porosity")
+        + L_S * read("X-averaged separator porosity")
+        + L_P * read("X-averaged positive electrode porosity")
+    )
+    return {
+        "solid_lithium_mol": asdict(solid),
+        "electrolyte_lithium_mol": read("Total lithium in electrolyte [mol]"),
+        "accessible_pore_volume_m3": pore,
+        "fraction": fraction,
+        "ode_or_algebraic_solver_executed": False,
+    }
+
+
+@dataclass(frozen=True)
+class WettedDomainHandoff:
+    source_fraction: float
+    target_fraction: float
+    source_liquid_lithium_mol: float
+    target_liquid_lithium_mol: float
+    target_pore_volume_m3: float
+    target_solid_lithium: SolidLithiumInventory
+
+    def __post_init__(self):
+        for name in ("source_fraction", "target_fraction"):
+            value = float(getattr(self, name))
+            if not math.isfinite(value) or not 0 < value <= 1:
+                raise ValueError(f"{name} must be in (0, 1]")
+        if self.target_fraction > self.source_fraction:
+            raise ValueError("rewetting requires an explicit dry-state model")
+        for name in ("source_liquid_lithium_mol", "target_liquid_lithium_mol", "target_pore_volume_m3"):
+            value = float(getattr(self, name))
+            if not math.isfinite(value) or value <= 0:
+                raise ValueError(f"{name} must be finite and positive")
+        if not isinstance(self.target_solid_lithium, SolidLithiumInventory):
+            raise TypeError("an explicit target solid inventory is required")
+
+
+class JouleMj1WettedDomainForward(JouleMj1SevenDForward):
+    """Reuse named events with fresh batches initialized from a mass handoff."""
+
+    def __init__(
+        self, *, full_parameter_values, log10_7d_parameters, solver,
+        handoff: WettedDomainHandoff, amount_tolerance_mol: float,
+        volume_tolerance_m3: float, max_step_duration, var_pts, progress_callback=None,
+        capture_idaklu_failure_context=False, positive_current_candidate=False,
+        negative_jtot_atol_a_m2=None,
+        negative_jtot_atol_allow_cv=False,
+        volume_diagnostic=False,
+        material_volume_porosity_candidate=False,
+        step_stderr_context=None,
+        step_stderr_callback=None,
+    ):
+        if not isinstance(handoff, WettedDomainHandoff):
+            raise TypeError("an explicit wetted-domain handoff is required")
+        if type(volume_diagnostic) is not bool:
+            raise TypeError("volume_diagnostic must be a bool")
+        if type(material_volume_porosity_candidate) is not bool:
+            raise TypeError("material_volume_porosity_candidate must be a bool")
+        negative_jtot_atol_a_m2 = (
+            None if negative_jtot_atol_a_m2 is None
+            else _positive_finite_atol_candidate(negative_jtot_atol_a_m2)
+        )
+        if type(negative_jtot_atol_allow_cv) is not bool:
+            raise TypeError("negative_jtot_atol_allow_cv must be a bool")
+        for value in (amount_tolerance_mol, volume_tolerance_m3):
+            if not math.isfinite(float(value)) or value <= 0:
+                raise ValueError("explicit positive numerical balance tolerances are required")
+        stderr_kwargs = {}
+        if step_stderr_context is not None or step_stderr_callback is not None:
+            stderr_kwargs = {
+                "step_stderr_context": step_stderr_context,
+                "step_stderr_callback": step_stderr_callback,
+            }
+        with corrected_spatial_averages():
+            super().__init__(
+                full_parameter_values=full_parameter_values,
+                log10_7d_parameters=log10_7d_parameters,
+                solver=solver, max_step_duration=max_step_duration, var_pts=var_pts,
+                progress_callback=progress_callback,
+                capture_idaklu_failure_context=capture_idaklu_failure_context,
+                **stderr_kwargs,
+            )
+            if material_volume_porosity_candidate:
+                self.model = build_joule_mj1_wetted_domain_dfn(
+                    positive_current_candidate=positive_current_candidate,
+                    material_volume_porosity_candidate=True,
+                )
+            elif positive_current_candidate:
+                self.model = build_joule_mj1_wetted_domain_dfn(
+                    positive_current_candidate=True
+                )
+            else:
+                self.model = build_joule_mj1_wetted_domain_dfn()
+            if volume_diagnostic:
+                from mscc_simulation.volume_observation import (
+                    add_volume_diagnostic_variables,
+                )
+
+                self.model = add_volume_diagnostic_variables(
+                    self.model, handoff.target_fraction,
+                )
+            self._wire_explicit_dead_lithium_state()
+        self.handoff = handoff
+        self.amount_tolerance_mol = float(amount_tolerance_mol)
+        self.volume_tolerance_m3 = float(volume_tolerance_m3)
+        self.positive_current_candidate = bool(positive_current_candidate)
+        self._wetting_inputs = {ACCESSIBLE_DOMAIN_INPUT: handoff.target_fraction}
+        self.volume_diagnostic = volume_diagnostic
+        self.material_volume_porosity_candidate = material_volume_porosity_candidate
+        self.negative_jtot_atol_a_m2 = negative_jtot_atol_a_m2
+        self.negative_jtot_atol_allow_cv = negative_jtot_atol_allow_cv
+        self.negative_jtot_atol_audit = []
+
+    def _simulation(self, key, specs):
+        simulation = super()._simulation(key, specs)
+        if self.negative_jtot_atol_a_m2 is None:
+            return simulation
+        if getattr(simulation, "_negative_jtot_atol_hook_owner", None) is self:
+            return simulation
+        original_get_model = getattr(simulation, "_get_built_experiment_model", None)
+        if not callable(original_get_model):
+            raise RuntimeError(
+                "explicit negative-jtot atol requires the per-step built-model hook"
+            )
+
+        applied_models = {}
+        step_index = 0
+
+        def get_built_experiment_model(step):
+            nonlocal step_index
+            current_step_index = step_index
+            step_index += 1
+            if current_step_index >= len(specs):
+                raise RuntimeError("PyBaMM requested more built models than registered steps")
+            model = original_get_model(step)
+            cached = applied_models.get(id(model))
+            if cached is not None and cached["model"] is not model:
+                raise RuntimeError("negative-jtot atol model identity collision")
+            applied = _install_negative_jtot_atol(
+                model,
+                solver=self.solver,
+                candidate=self.negative_jtot_atol_a_m2,
+                allow_cv=self.negative_jtot_atol_allow_cv,
+                previous=cached,
+            )
+            applied_models[id(model)] = applied.pop("_cache")
+            self.negative_jtot_atol_audit.append({
+                "run_key": key,
+                "step_index": current_step_index,
+                "phase": getattr(step, "description", None) or specs[current_step_index]["phase"],
+                "model_name": getattr(model, "name", None),
+                "model_identity": id(model),
+                **applied,
+            })
+            return model
+
+        try:
+            simulation._get_built_experiment_model = get_built_experiment_model
+            simulation._negative_jtot_atol_hook_owner = self
+        except (AttributeError, TypeError) as exc:
+            raise RuntimeError(
+                "explicit negative-jtot atol cannot wrap the PyBaMM per-step model accessor"
+            ) from exc
+        return simulation
+
+    def run_coupled_m_cycle(
+        self, *, cycle_number, starting_solution, starting_state_provenance,
+        boundary: AccessibleDomainBoundary, mechanical_lam_increment_mol: float,
+        ec_partial_molar_volume_m3_mol: float, protocol_code="M",
+        cell_id=1, history_code="DMMMM",
+    ) -> dict:
+        """Run one M cycle and accept its complete mass handoff atomically.
+
+        Mechanical LAM and dry solids are increments since the caller's explicit
+        anchor. No observations, likelihood, file I/O or candidate selection are
+        involved. A rejected cycle retains diagnostics but is not continuable.
+        """
+        return _run_coupled_boundary_cycle(
+            self,
+            cycle_number=cycle_number,
+            forward_call=lambda: self.run_m_cycle(
+                cycle_number=cycle_number,
+                starting_solution=starting_solution,
+                starting_state_provenance=starting_state_provenance,
+                cell_id=cell_id,
+                protocol_code=protocol_code,
+                history_code=history_code,
+            ),
+            boundary=boundary,
+            mechanical_lam_increment_mol=mechanical_lam_increment_mol,
+            ec_partial_molar_volume_m3_mol=ec_partial_molar_volume_m3_mol,
+        )
+
+    def run_coupled_rpt_discharge(
+        self, *, rpt_cycle, starting_solution, starting_state_provenance,
+        boundary: AccessibleDomainBoundary, mechanical_lam_increment_mol: float,
+        ec_partial_molar_volume_m3_mol: float,
+    ) -> dict:
+        """Run and accept one later RPT's complete full-discharge handoff.
+
+        The inherited RPT entry validates the native PyBaMM full-charge state
+        and its after-SOC-pulses provenance before this accessible-domain batch
+        is started. The physical and Li/EC acceptance gates are shared with an
+        M cycle. RPT500 remains a terminal observation checkpoint.
+        """
+        if starting_solution is None:
+            raise TypeError(
+                "coupled RPT discharge requires an explicit native full-charge PyBaMM Solution"
+            )
+        return _run_coupled_boundary_cycle(
+            self,
+            cycle_number=rpt_cycle,
+            rpt_cycle=rpt_cycle,
+            forward_call=lambda: self.run_rpt_discharge_conditioning(
+                rpt_cycle=rpt_cycle,
+                starting_solution=starting_solution,
+                starting_state_provenance=starting_state_provenance,
+            ),
+            boundary=boundary,
+            mechanical_lam_increment_mol=mechanical_lam_increment_mol,
+            ec_partial_molar_volume_m3_mol=ec_partial_molar_volume_m3_mol,
+        )
+
+    def run_coupled_rpt_batch(
+        self, *, batch, starting_solution, starting_state_provenance,
+        boundary, mechanical_lam_increment_mol, ec_partial_molar_volume_m3_mol,
+    ):
+        """Accept one nominal RPT batch using exactly the M inventory gates."""
+        result = _run_coupled_boundary_cycle(
+            self, cycle_number=batch["rpt_cycle"], rpt_cycle=batch["rpt_cycle"],
+            forward_call=lambda: self.run_rpt_batch(
+                batch=batch, starting_solution=starting_solution,
+                starting_state_provenance=starting_state_provenance,
+            ),
+            boundary=boundary, mechanical_lam_increment_mol=mechanical_lam_increment_mol,
+            ec_partial_molar_volume_m3_mol=ec_partial_molar_volume_m3_mol,
+        )
+        result.update(batch=batch, scope="single_rpt_batch", full_rpt_protocol_complete=False)
+        return result
+
+    def run_coupled_rpt100_anchor(
+        self, *, batch, starting_solution, starting_state_provenance,
+        boundary, mechanical_lam_increment_mol, ec_partial_molar_volume_m3_mol,
+    ):
+        """Start RPT100 from its registered effective ParameterValues state.
+
+        This special initial batch has no native source to remap. It is still
+        subject to the same initial inventory and post-batch acceptance gates.
+        It does not establish a prepared source full-charge history.
+        """
+        from mscc_simulation.ageing_forward import _rpt100_parameter_state_provenance
+
+        cycle = batch["rpt_cycle"]
+        cell_id = batch.get("cell_id", 1)
+        history_code = batch.get("history_code", "DMMMM")
+        provenance = _rpt100_parameter_state_provenance(
+            starting_state_provenance, cell_id=cell_id, rpt_cycle=cycle)
+        if (starting_solution is not None or batch["batch_index"] != 0 or batch["mode_c_rate"] != .1
+                or batch["kind"] != "full_discharge" or len(batch["steps"]) != 2):
+            raise ValueError("RPT100 parameter anchor must be the initial 0.1C discharge")
+        if self.handoff.source_fraction != 1 or self.handoff.target_fraction != 1:
+            raise ValueError("RPT100 parameter anchor requires its registered fraction-one origin")
+        completion = {
+            "cell_id": cell_id, "completed_cycle": cycle, "rpt_cycle": cycle,
+            "completed_event": f"rpt{cycle}_batch_complete", "state_kind": "pybamm_solution",
+            "protocol_code": history_code, "batch_index": 0, "mode_c_rate": .1,
+            "kind": "full_discharge", "reference_id": batch["reference_id"],
+            "source_matched": False,
+            "next_m_cycle": None, "full_rpt_protocol_complete": False,
+            "source": "joule_mj1_wetted_domain_forward.run_coupled_rpt100_anchor",
+        }
+
+        def call():
+            self._parameter_anchor_active = True
+            try:
+                forward = self._run(
+                    key=f"rpt{cycle}_parameter_anchor", phase="rpt_protocol_batch",
+                    cycle_number=cycle, protocol_code=history_code, specs=batch["steps"],
+                    starting_solution=None, starting_state_provenance=provenance,
+                    completion_provenance=completion,
+                )
+                forward.update(batch=batch, scope="single_rpt_batch", full_rpt_protocol_complete=False)
+                return forward
+            finally:
+                self._parameter_anchor_active = False
+
+        result = _run_coupled_boundary_cycle(
+            self, cycle_number=cycle, rpt_cycle=cycle, forward_call=call, boundary=boundary,
+            mechanical_lam_increment_mol=mechanical_lam_increment_mol,
+            ec_partial_molar_volume_m3_mol=ec_partial_molar_volume_m3_mol,
+        )
+        result.update(batch=batch, scope="single_rpt_batch", full_rpt_protocol_complete=False)
+        return result
+
+    def _run(self, **kwargs):
+        source = kwargs["starting_solution"]
+        material_candidate = getattr(self, "material_volume_porosity_candidate", False)
+        if source is None:
+            if not getattr(self, "_parameter_anchor_active", False):
+                raise ValueError("accessible-domain execution requires an explicit source Solution")
+            mapping = {"kind": "registered_rpt100_parameter_initial_conditions",
+                       "native_state_remapped": False}
+        h = self.handoff
+        if source is not None:
+            starting_provenance = kwargs.get("starting_state_provenance")
+            if not isinstance(starting_provenance, Mapping):
+                raise TypeError("source Solution requires explicit starting-state provenance")
+            source_material_candidate = starting_provenance.get(
+                "material_volume_porosity_candidate", False,
+            )
+            if type(source_material_candidate) is not bool:
+                raise ValueError("source material-volume porosity identity must be a bool")
+            if source_material_candidate is not material_candidate:
+                raise ValueError(
+                    "source and forward material_volume_porosity_candidate identities must match"
+                )
+            mapping = initialise_wetted_domain_from_state(
+                self.model, source,
+                fraction_before=h.source_fraction, fraction_after=h.target_fraction,
+                liquid_lithium_before_mol=h.source_liquid_lithium_mol,
+                liquid_lithium_after_mol=h.target_liquid_lithium_mol,
+            )
+        audit = evaluate_wetted_initial_state(
+            self.model, self.parameter_values, self.solver, self.var_pts,
+            fraction=h.target_fraction,
+        )
+        differences = {
+            name: audit["solid_lithium_mol"][name] - value
+            for name, value in asdict(h.target_solid_lithium).items()
+        }
+        liquid_error = audit["electrolyte_lithium_mol"] - h.target_liquid_lithium_mol
+        volume_error = audit["accessible_pore_volume_m3"] - h.target_pore_volume_m3
+        if any(abs(v) > self.amount_tolerance_mol for v in [*differences.values(), liquid_error]):
+            raise ValueError("mapped solid or liquid Li differs from the accepted domain boundary")
+        if abs(volume_error) > self.volume_tolerance_m3:
+            raise ValueError("mapped accessible pore volume differs from the accepted boundary")
+        self._simulations.clear()
+        self._steps.clear()
+        execution = dict(kwargs)
+        execution["starting_solution"] = None
+        with corrected_spatial_averages():
+            result = super()._run(**execution)
+        result.update({
+            "model_form": "fully_wetted_accessible_domain_with_external_dry_pools",
+            "accessible_domain_fraction": h.target_fraction,
+            "source_model_time_s": float(source.t[-1]) if source is not None else None,
+            "model_time_reset_at_batch_start": True,
+            "starting_solution_history_concatenated": False,
+            "domain_initialisation": mapping,
+            "initial_state_audit": audit,
+            "initial_solid_alignment_residual_mol": differences,
+            "initial_liquid_alignment_residual_mol": liquid_error,
+            "initial_pore_alignment_residual_m3": volume_error,
+        })
+        if material_candidate:
+            result["material_volume_porosity_candidate"] = True
+            completion_provenance = result.get("continuation_state_provenance")
+            if isinstance(completion_provenance, Mapping):
+                completion_provenance = dict(completion_provenance)
+                completion_provenance["material_volume_porosity_candidate"] = True
+                result["continuation_state_provenance"] = completion_provenance
+        return result

@@ -4,8 +4,8 @@ import numpy as np
 import pybamm
 import pytest
 
-from calibration.sbi_0p1c_prior import snapshot_parameters, validate_initial_state
-from calibration.sbi_0p1c_observation import load_config
+from identification_11d.sbi_0p1c_prior import snapshot_parameters, validate_initial_state
+from data_processing.mj1_raw_qv import load_config
 from configs.cell_specs.lg_mj1_spec import CS_MAX_N, CS_MAX_P
 
 

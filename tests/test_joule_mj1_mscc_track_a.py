@@ -15,8 +15,8 @@ SRC_DIR = ROOT / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
-from calibration.joule_mj1_mscc_7d_precheck import OBSERVABLE_NAMES
-from calibration.joule_mj1_mscc_track_a import (
+from identification_7d.mscc_precheck import OBSERVABLE_NAMES
+from identification_7d.mscc_track_a import (
     DEFAULT_TRACK_A_SEI_OBSERVABLES,
     FIVE_D_CHANNEL_NAMES,
     IDENTIFIABLE_SEI_PARAMETER_NAMES,
@@ -29,7 +29,7 @@ from calibration.joule_mj1_mscc_track_a import (
     run_track_a_interval,
     run_track_a_particle,
 )
-from degradation.li2025_7d_parameters import PARAMETER_ORDER
+from identification_7d.prior import PARAMETER_ORDER
 from twin.posterior import TwinEstimator
 
 
@@ -665,3 +665,126 @@ def test_sharded_prepare_worker_aggregate_and_cli_smoke(tmp_path: Path) -> None:
     dry_payload = json.loads(proc.stdout)
     assert dry_payload["status"] == "dry_run"
     assert not dry_dir.exists()
+
+
+def test_infer_adjacent_rpt_track_a_seven_d_from_prior_and_checkpoint(tmp_path):
+    from types import SimpleNamespace
+
+    from identification_7d.mscc_precheck import extract_mscc_external_observables
+    from identification_7d.mscc_track_a import infer_adjacent_rpt_track_a_seven_d
+    from identification_7d.prior import DEFAULT_PRIOR_PATH, PARAMETER_ORDER, load_li2025_7d_prior
+
+    specs = {s.name: s for s in load_li2025_7d_prior(DEFAULT_PRIOR_PATH)}
+    weak_names = (
+        "dead_lithium_decay_constant",
+        "plating_rate_constant",
+        "positive_lam_rate",
+        "negative_lam_rate",
+        "negative_cracking_rate_factor",
+    )
+
+    from_prior = infer_adjacent_rpt_track_a_seven_d(
+        prior_config_path=DEFAULT_PRIOR_PATH,
+        seven_d_mode="posterior_mean",
+        weak_eval_policy="fixed_prior_mode",
+        n_particles=16,
+        seed=7,
+    )
+    assert from_prior["seven_d_source"] == "track_a"
+    assert from_prior["seven_d_source_kind"] == "track_a_registered_7d_prior"
+    assert from_prior["identifiable_subspace_only"] is True
+    assert from_prior["weak_dimensions_contracted"] is False
+    assert from_prior["noise_calibrated_from_hardware"] is False
+    assert from_prior["parameter_truth_available"] is False
+    assert from_prior["verdict_emitted"] is False
+    assert len(from_prior["seven_d_log10"]) == 7
+    for name in weak_names:
+        idx = PARAMETER_ORDER.index(name)
+        assert from_prior["seven_d_log10"][idx] == pytest.approx(specs[name].mode)
+
+    class _FakeInferEngine:
+        def __init__(self, theta_log10: np.ndarray):
+            self.obs = _synthetic_mscc_observables(np.asarray(theta_log10, dtype=float))
+            self.idx = 0
+
+        def run_cycle(self, action):
+            drift = float(self.obs["charge_time_drift_s"])
+            chg_s = float(self.obs["mean_charge_time_s"]) + (self.idx - 1) * 0.5 * drift
+            self.idx += 1
+            rec = {
+                "status": "completed",
+                "completed": True,
+                "termination_reason": "cycle_completed",
+                "charge_time_s": chg_s,
+                "mscc_charge_time_s": chg_s,
+                "return_discharge_time_s": float(self.obs["mean_return_discharge_time_s"]),
+                "early_cv_triggered": False,
+                "observation": {"terminal_voltage_v": float(self.obs["min_return_voltage_v"])},
+                "trajectory": [
+                    {
+                        "control": "CV",
+                        "phase": "cv",
+                        "duration_s": float(self.obs["cv_time_fraction"]) * chg_s,
+                        "termination_kind": "CurrentTermination",
+                    }
+                ],
+            }
+            return SimpleNamespace(
+                completed=True,
+                termination_reason="cycle_completed",
+                as_record=lambda: rec,
+            )
+
+        def run_0p1c_capacity_qv_diagnostic(self):
+            return {
+                "status": "completed",
+                "discharge_capacity_ah": float(self.obs["end_discharge_capacity_ah"]),
+                "charge_capacity_ah": float(self.obs["end_charge_capacity_ah"]),
+                "qv_summary": {"mean_v": 3.7, "std_v": 0.3},
+            }
+
+    run_dir = tmp_path / "track_a_run"
+    target_theta = np.array(
+        [
+            -17.45,
+            -4.12,
+            specs["dead_lithium_decay_constant"].mode,
+            specs["plating_rate_constant"].mode,
+            specs["positive_lam_rate"].mode,
+            specs["negative_lam_rate"].mode,
+            specs["negative_cracking_rate_factor"].mode,
+        ],
+        dtype=np.float64,
+    )
+    target_engine = _FakeInferEngine(target_theta)
+    target_obs = extract_mscc_external_observables(
+        cycle_records=[target_engine.run_cycle([1.0, 1.0, 1.0, 0.75]).as_record() for _ in range(3)],
+        end_0p1c_diagnostic=target_engine.run_0p1c_capacity_qv_diagnostic(),
+        start_capacity_ah=3.5,
+    )
+    run_track_a_interval(
+        output_dir=run_dir,
+        cell_id=8,
+        start_rpt_cycle=200,
+        end_rpt_cycle=300,
+        action=[1.0, 1.0, 1.0, 0.75],
+        cycles=3,
+        n_particles=16,
+        seed=17,
+        target_observation={"observation_source": "real_p2d_anchor", "observables": target_obs},
+        engine_builder=lambda sample: _FakeInferEngine(sample["theta_log10"]),
+    )
+
+    from_ckpt = infer_adjacent_rpt_track_a_seven_d(
+        track_a_checkpoint_path=run_dir / "track_a_checkpoint.json",
+        seven_d_mode="posterior_mean",
+        weak_eval_policy="fixed_prior_mode",
+    )
+    assert from_ckpt["seven_d_source"] == "track_a"
+    assert from_ckpt["seven_d_source_kind"] == "track_a_checkpoint"
+    assert from_ckpt["interval_count"] == 1
+    assert from_ckpt["noise_scales_version"] == "uncalibrated_fisher_ruler_fallback"
+    assert from_ckpt["noise_calibrated_from_hardware"] is False
+    for name in weak_names:
+        idx = PARAMETER_ORDER.index(name)
+        assert from_ckpt["seven_d_log10"][idx] == pytest.approx(specs[name].mode)

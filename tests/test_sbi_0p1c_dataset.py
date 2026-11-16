@@ -3,7 +3,7 @@ import json
 import numpy as np
 import pytest
 
-from calibration.sbi_0p1c_training import (COORDINATE_SEMANTICS, DATASET_FILES, OBSERVATION_FLATTEN_ORDER,
+from identification_11d.sbi_0p1c_training import (COORDINATE_SEMANTICS, DATASET_FILES, OBSERVATION_FLATTEN_ORDER,
                                           load_frozen_dataset, verify_frozen_dataset)
 from test_sbi_0p1c_training import digest, frozen_dataset
 

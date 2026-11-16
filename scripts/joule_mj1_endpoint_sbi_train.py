@@ -29,8 +29,8 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    from calibration.joule_mj1_endpoint_sbi_dataset import load_endpoint_sbi_dataset
-    from calibration.joule_mj1_endpoint_sbi_train import (
+    from identification_11d.endpoint_dataset import load_endpoint_sbi_dataset
+    from identification_11d.endpoint_train import (
         load_registered_training_recipe,
         train_endpoint_posterior,
     )

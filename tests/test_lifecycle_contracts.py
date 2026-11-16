@@ -13,8 +13,8 @@ SRC_DIR = ROOT / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
-from degradation.data_factory import SingleChargeOutcome, TransitionDatasetFactory
-from degradation.transition_audit import audit_transition_arrays
+from transition_model.data_factory import SingleChargeOutcome, TransitionDatasetFactory
+from transition_model.transition_audit import audit_transition_arrays
 from lifecycle.contracts import (
     LIFECYCLE_STATE_KEYS,
     P2D_STATE_KEYS,
