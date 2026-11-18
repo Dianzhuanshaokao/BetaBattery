@@ -313,6 +313,7 @@ class JouleMj1MSCCEngine:
         self._state_provenance: dict[str, Any] | None = None
         self._pending_handoff = None
         self._zero_anchor_discharge_capacity_ah: float | None = None
+        self._baseline_0p1c_discharge_capacity_ah: float | None = None
         self._model_time_s = 0.0
         self._preparation_time_s = 0.0
         self._mscc_charge_time_s = 0.0
@@ -1368,13 +1369,18 @@ class JouleMj1MSCCEngine:
         self._call_trajectory = []
         self._call_degradation = {}
         self._call_lam_start = self.mechanical_lam_increment_mol
+        baseline_cap = getattr(self, "_baseline_0p1c_discharge_capacity_ah", None)
         anchor_ref = (
             float(anchor_discharge_capacity_ah)
             if anchor_discharge_capacity_ah is not None
             else (
-                None
-                if self._zero_anchor_discharge_capacity_ah is None
-                else float(self._zero_anchor_discharge_capacity_ah)
+                float(baseline_cap)
+                if baseline_cap is not None
+                else (
+                    None
+                    if self._zero_anchor_discharge_capacity_ah is None
+                    else float(self._zero_anchor_discharge_capacity_ah)
+                )
             )
         )
 
@@ -1582,13 +1588,18 @@ class JouleMj1MSCCEngine:
                 f"endpoint checkpoint already exists: {target_ckpt_dir / _CHECKPOINT_METADATA_FILE}"
             )
 
+        baseline_cap = getattr(self, "_baseline_0p1c_discharge_capacity_ah", None)
         anchor_ref = (
             float(anchor_discharge_capacity_ah)
             if anchor_discharge_capacity_ah is not None
             else (
-                None
-                if self._zero_anchor_discharge_capacity_ah is None
-                else float(self._zero_anchor_discharge_capacity_ah)
+                float(baseline_cap)
+                if baseline_cap is not None
+                else (
+                    None
+                    if self._zero_anchor_discharge_capacity_ah is None
+                    else float(self._zero_anchor_discharge_capacity_ah)
+                )
             )
         )
         start_model_time_s = float(self._model_time_s)

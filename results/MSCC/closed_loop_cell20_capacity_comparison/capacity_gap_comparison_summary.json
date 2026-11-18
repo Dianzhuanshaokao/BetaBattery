@@ -1,0 +1,718 @@
+{
+  "schema_version": 1,
+  "purpose": "lg_mj1_rolling_closed_loop_capacity_gap_comparison",
+  "cell_id": 20,
+  "protocol_history": "DMHMD",
+  "real_trajectory": {
+    "0": {
+      "rpt_cycle": 0,
+      "capacity_ah": 3.383686,
+      "nominal_soh": 0.9667674285714286,
+      "has_qv_curve": false,
+      "source": "/home/zxsun/BetaBattery/data/LG_MJ1/raw/retention/Retention_RPT.csv",
+      "note": "fresh_retention_scalar_only_no_0p1c_qv"
+    },
+    "100": {
+      "rpt_cycle": 100,
+      "capacity_ah": 3.175937,
+      "retention_rpt_capacity_ah": 3.175937,
+      "nominal_soh": 0.9074105714285714,
+      "has_qv_curve": true,
+      "observation_qv_path": "/home/zxsun/BetaBattery/data/LG_MJ1/observations/cell_20/rpt_100/observation_qv.npy",
+      "report_path": "/home/zxsun/BetaBattery/data/LG_MJ1/observations/cell_20/rpt_100/report.json",
+      "source_member": "D/D_20.csv",
+      "quality_notes": []
+    },
+    "200": {
+      "rpt_cycle": 200,
+      "capacity_ah": 3.120237,
+      "retention_rpt_capacity_ah": 3.120237,
+      "nominal_soh": 0.8914962857142857,
+      "has_qv_curve": true,
+      "observation_qv_path": "/home/zxsun/BetaBattery/data/LG_MJ1/observations/cell_20/rpt_200/observation_qv.npy",
+      "report_path": "/home/zxsun/BetaBattery/data/LG_MJ1/observations/cell_20/rpt_200/report.json",
+      "source_member": "DM/DM_20.csv",
+      "quality_notes": []
+    },
+    "300": {
+      "rpt_cycle": 300,
+      "capacity_ah": 3.062745,
+      "retention_rpt_capacity_ah": 3.062745,
+      "nominal_soh": 0.87507,
+      "has_qv_curve": true,
+      "observation_qv_path": "/home/zxsun/BetaBattery/data/LG_MJ1/observations/cell_20/rpt_300/observation_qv.npy",
+      "report_path": "/home/zxsun/BetaBattery/data/LG_MJ1/observations/cell_20/rpt_300/report.json",
+      "source_member": "DMH/DMH_20.csv",
+      "quality_notes": []
+    },
+    "400": {
+      "rpt_cycle": 400,
+      "capacity_ah": 3.034768,
+      "retention_rpt_capacity_ah": 3.034768,
+      "nominal_soh": 0.8670765714285714,
+      "has_qv_curve": true,
+      "observation_qv_path": "/home/zxsun/BetaBattery/data/LG_MJ1/observations/cell_20/rpt_400/observation_qv.npy",
+      "report_path": "/home/zxsun/BetaBattery/data/LG_MJ1/observations/cell_20/rpt_400/report.json",
+      "source_member": "DMHM/DMHM_20.csv",
+      "quality_notes": []
+    },
+    "500": {
+      "rpt_cycle": 500,
+      "capacity_ah": 2.996445,
+      "retention_rpt_capacity_ah": 2.996445,
+      "nominal_soh": 0.8561271428571429,
+      "has_qv_curve": true,
+      "observation_qv_path": "/home/zxsun/BetaBattery/data/LG_MJ1/observations/cell_20/rpt_500/observation_qv.npy",
+      "report_path": "/home/zxsun/BetaBattery/data/LG_MJ1/observations/cell_20/rpt_500/report.json",
+      "source_member": "DMHMD/DMHMD.csv",
+      "quality_notes": []
+    }
+  },
+  "runs": [
+    {
+      "run_dir": "/home/zxsun/BetaBattery/results/MSCC/closed_loop_cell20_rpt100_500_hw",
+      "run_name": "closed_loop_cell20_rpt100_500_hw",
+      "start_rpt_cycle": 100,
+      "end_rpt_cycle": 500,
+      "rpt_cycles": [
+        100,
+        200,
+        300,
+        400,
+        500
+      ],
+      "initial_initialization_mode": "cold_qv",
+      "points": [
+        {
+          "rpt_cycle": 100,
+          "role": "initial_anchor",
+          "real_capacity_ah": 3.175937,
+          "sim_twin_capacity_ah": 3.198971570452137,
+          "gap_ah": 0.023034570452137082,
+          "rel_error_pct": 0.7252842374435351,
+          "track_a_mean_ah": null,
+          "track_a_q05_ah": null,
+          "track_a_q95_ah": null,
+          "voltage_rmse_mv": null
+        },
+        {
+          "rpt_cycle": 200,
+          "role": "endpoint_rpt",
+          "real_capacity_ah": 3.120237,
+          "sim_twin_capacity_ah": 3.2010944182481365,
+          "gap_ah": 0.08085741824813653,
+          "rel_error_pct": 2.5913870724607304,
+          "track_a_mean_ah": 3.1966376043400393,
+          "track_a_q05_ah": 3.1619152006637727,
+          "track_a_q95_ah": 3.2117448504944073,
+          "voltage_rmse_mv": 30.295356777095623
+        },
+        {
+          "rpt_cycle": 300,
+          "role": "endpoint_rpt",
+          "real_capacity_ah": 3.062745,
+          "sim_twin_capacity_ah": 3.268048179078313,
+          "gap_ah": 0.20530317907831286,
+          "rel_error_pct": 6.703241016745203,
+          "track_a_mean_ah": 3.26925155814921,
+          "track_a_q05_ah": 3.2681703168808727,
+          "track_a_q95_ah": 3.27653347398969,
+          "voltage_rmse_mv": 27.384102135823614
+        },
+        {
+          "rpt_cycle": 400,
+          "role": "endpoint_rpt",
+          "real_capacity_ah": 3.034768,
+          "sim_twin_capacity_ah": 3.053267955083924,
+          "gap_ah": 0.01849995508392377,
+          "rel_error_pct": 0.6096003082912357,
+          "track_a_mean_ah": 3.0538045904335656,
+          "track_a_q05_ah": 3.0532618983754136,
+          "track_a_q95_ah": 3.0544425931817574,
+          "voltage_rmse_mv": 77.20633513791587
+        },
+        {
+          "rpt_cycle": 500,
+          "role": "endpoint_rpt",
+          "real_capacity_ah": 2.996445,
+          "sim_twin_capacity_ah": 3.0651412232781206,
+          "gap_ah": 0.06869622327812053,
+          "rel_error_pct": 2.2925908294035273,
+          "track_a_mean_ah": 3.065943576572365,
+          "track_a_q05_ah": 3.065470166862132,
+          "track_a_q95_ah": 3.066488440460091,
+          "voltage_rmse_mv": 42.025789843014415
+        }
+      ],
+      "interval_metrics": [
+        {
+          "interval": [
+            100,
+            200
+          ],
+          "action_first": [
+            0.5,
+            0.5,
+            0.5,
+            0.5
+          ],
+          "action_cycles": 100,
+          "start_sim_capacity_ah": 3.198971570452137,
+          "end_sim_capacity_ah": 3.2010944182481365,
+          "real_end_capacity_ah": 3.120237,
+          "gap_ah": 0.08085741824813653,
+          "abs_gap_ah": 0.08085741824813653,
+          "rel_error_pct": 2.5913870724607304,
+          "voltage_rmse_mv": 30.295356777095623,
+          "track_a_ess": 1.08808262252629,
+          "track_a_did_resample": true,
+          "sei_diffusivity_mean_log10": -17.203045181800686,
+          "sei_molar_vol_mean_log10": -4.269024992411606,
+          "sei_quantiles_log10": {
+            "q05": [
+              -17.360094974117924,
+              -4.279122949260167
+            ],
+            "q50": [
+              -17.196816341321536,
+              -4.263869961947262
+            ],
+            "q95": [
+              -17.189163822457438,
+              -4.260460112108549
+            ]
+          },
+          "conditional_11d_status": "completed"
+        },
+        {
+          "interval": [
+            200,
+            300
+          ],
+          "action_first": [
+            2.0,
+            2.0,
+            1.5,
+            0.5
+          ],
+          "action_cycles": 100,
+          "start_sim_capacity_ah": 3.157872259546907,
+          "end_sim_capacity_ah": 3.268048179078313,
+          "real_end_capacity_ah": 3.062745,
+          "gap_ah": 0.20530317907831286,
+          "abs_gap_ah": 0.20530317907831286,
+          "rel_error_pct": 6.703241016745203,
+          "voltage_rmse_mv": 27.384102135823614,
+          "track_a_ess": 15.082135066919648,
+          "track_a_did_resample": true,
+          "sei_diffusivity_mean_log10": -17.177589458760576,
+          "sei_molar_vol_mean_log10": -4.258595011797687,
+          "sei_quantiles_log10": {
+            "q05": [
+              -17.20183528099491,
+              -4.2688581479669505
+            ],
+            "q50": [
+              -17.178829999172383,
+              -4.259045048057477
+            ],
+            "q95": [
+              -17.153450537430682,
+              -4.248933309499883
+            ]
+          },
+          "conditional_11d_status": "completed"
+        },
+        {
+          "interval": [
+            300,
+            400
+          ],
+          "action_first": [
+            0.5,
+            0.5,
+            0.5,
+            0.5
+          ],
+          "action_cycles": 100,
+          "start_sim_capacity_ah": 2.9680050007847436,
+          "end_sim_capacity_ah": 3.053267955083924,
+          "real_end_capacity_ah": 3.034768,
+          "gap_ah": 0.01849995508392377,
+          "abs_gap_ah": 0.01849995508392377,
+          "rel_error_pct": 0.6096003082912357,
+          "voltage_rmse_mv": 77.20633513791587,
+          "track_a_ess": 31.818747733625884,
+          "track_a_did_resample": false,
+          "sei_diffusivity_mean_log10": -17.178596517054654,
+          "sei_molar_vol_mean_log10": -4.258973611061342,
+          "sei_quantiles_log10": {
+            "q05": [
+              -17.211131576759673,
+              -4.272014856317376
+            ],
+            "q50": [
+              -17.17914536983385,
+              -4.2593283846577314
+            ],
+            "q95": [
+              -17.152245856109555,
+              -4.248284339825698
+            ]
+          },
+          "conditional_11d_status": "completed"
+        },
+        {
+          "interval": [
+            400,
+            500
+          ],
+          "action_first": [
+            2.0,
+            2.0,
+            0.5,
+            0.5
+          ],
+          "action_cycles": 100,
+          "start_sim_capacity_ah": 2.9438253819759956,
+          "end_sim_capacity_ah": 3.0651412232781206,
+          "real_end_capacity_ah": 2.996445,
+          "gap_ah": 0.06869622327812053,
+          "abs_gap_ah": 0.06869622327812053,
+          "rel_error_pct": 2.2925908294035273,
+          "voltage_rmse_mv": 42.025789843014415,
+          "track_a_ess": 29.161251599311665,
+          "track_a_did_resample": false,
+          "sei_diffusivity_mean_log10": -17.17492287330782,
+          "sei_molar_vol_mean_log10": -4.25749899766531,
+          "sei_quantiles_log10": {
+            "q05": [
+              -17.202158709410856,
+              -4.26873756143559
+            ],
+            "q50": [
+              -17.176740638404837,
+              -4.257915611988686
+            ],
+            "q95": [
+              -17.15190984954391,
+              -4.248183515017161
+            ]
+          },
+          "conditional_11d_status": "unsupported_phase"
+        }
+      ],
+      "endpoint_mae_ah": 0.09333919392212342,
+      "endpoint_rmse_ah": 0.11591886910270525,
+      "endpoint_max_abs_gap_ah": 0.20530317907831286
+    },
+    {
+      "run_dir": "/home/zxsun/BetaBattery/results/MSCC/closed_loop_cell20_rpt200_500_hw",
+      "run_name": "closed_loop_cell20_rpt200_500_hw",
+      "start_rpt_cycle": 200,
+      "end_rpt_cycle": 500,
+      "rpt_cycles": [
+        200,
+        300,
+        400,
+        500
+      ],
+      "initial_initialization_mode": "cold_qv",
+      "points": [
+        {
+          "rpt_cycle": 200,
+          "role": "initial_anchor",
+          "real_capacity_ah": 3.120237,
+          "sim_twin_capacity_ah": 3.1527060188634257,
+          "gap_ah": 0.03246901886342579,
+          "rel_error_pct": 1.0405946363505654,
+          "track_a_mean_ah": null,
+          "track_a_q05_ah": null,
+          "track_a_q95_ah": null,
+          "voltage_rmse_mv": null
+        },
+        {
+          "rpt_cycle": 300,
+          "role": "endpoint_rpt",
+          "real_capacity_ah": 3.062745,
+          "sim_twin_capacity_ah": 3.157696157729096,
+          "gap_ah": 0.09495115772909601,
+          "rel_error_pct": 3.1001979508282935,
+          "track_a_mean_ah": 3.1537361484675106,
+          "track_a_q05_ah": 3.121379568365646,
+          "track_a_q95_ah": 3.16779314835422,
+          "voltage_rmse_mv": 25.559058459591576
+        },
+        {
+          "rpt_cycle": 400,
+          "role": "endpoint_rpt",
+          "real_capacity_ah": 3.034768,
+          "sim_twin_capacity_ah": 3.2180955108994964,
+          "gap_ah": 0.18332751089949628,
+          "rel_error_pct": 6.0409069457532265,
+          "track_a_mean_ah": 3.2186890436996625,
+          "track_a_q05_ah": 3.2182871975422462,
+          "track_a_q95_ah": 3.2190108953659085,
+          "voltage_rmse_mv": 22.910010443874196
+        },
+        {
+          "rpt_cycle": 500,
+          "role": "endpoint_rpt",
+          "real_capacity_ah": 2.996445,
+          "sim_twin_capacity_ah": 3.0300935981664803,
+          "gap_ah": 0.03364859816648025,
+          "rel_error_pct": 1.122950635385607,
+          "track_a_mean_ah": 3.0309687317468303,
+          "track_a_q05_ah": 3.0306837934760513,
+          "track_a_q95_ah": 3.0311735708284546,
+          "voltage_rmse_mv": 66.88322095856893
+        }
+      ],
+      "interval_metrics": [
+        {
+          "interval": [
+            200,
+            300
+          ],
+          "action_first": [
+            2.0,
+            2.0,
+            1.5,
+            0.5
+          ],
+          "action_cycles": 100,
+          "start_sim_capacity_ah": 3.1527060188634257,
+          "end_sim_capacity_ah": 3.157696157729096,
+          "real_end_capacity_ah": 3.062745,
+          "gap_ah": 0.09495115772909601,
+          "abs_gap_ah": 0.09495115772909601,
+          "rel_error_pct": 3.1001979508282935,
+          "voltage_rmse_mv": 25.559058459591576,
+          "track_a_ess": 1.0165621945603394,
+          "track_a_did_resample": true,
+          "sei_diffusivity_mean_log10": -17.191853250878204,
+          "sei_molar_vol_mean_log10": -4.2643053728092255,
+          "sei_quantiles_log10": {
+            "q05": [
+              -17.34829093171029,
+              -4.278020459712875
+            ],
+            "q50": [
+              -17.190602717509567,
+              -4.263289885675641
+            ],
+            "q95": [
+              -17.189163822457438,
+              -4.260449421652377
+            ]
+          },
+          "conditional_11d_status": "completed"
+        },
+        {
+          "interval": [
+            300,
+            400
+          ],
+          "action_first": [
+            0.5,
+            0.5,
+            0.5,
+            0.5
+          ],
+          "action_cycles": 100,
+          "start_sim_capacity_ah": 3.110287235274178,
+          "end_sim_capacity_ah": 3.2180955108994964,
+          "real_end_capacity_ah": 3.034768,
+          "gap_ah": 0.18332751089949628,
+          "abs_gap_ah": 0.18332751089949628,
+          "rel_error_pct": 6.0409069457532265,
+          "voltage_rmse_mv": 22.910010443874196,
+          "track_a_ess": 26.78293305392256,
+          "track_a_did_resample": false,
+          "sei_diffusivity_mean_log10": -17.18678702001239,
+          "sei_molar_vol_mean_log10": -4.262176660874257,
+          "sei_quantiles_log10": {
+            "q05": [
+              -17.19687588394641,
+              -4.266435325641388
+            ],
+            "q50": [
+              -17.185934487879663,
+              -4.261817857222912
+            ],
+            "q95": [
+              -17.17455269990938,
+              -4.257063077085054
+            ]
+          },
+          "conditional_11d_status": "completed"
+        },
+        {
+          "interval": [
+            400,
+            500
+          ],
+          "action_first": [
+            2.0,
+            2.0,
+            0.5,
+            0.5
+          ],
+          "action_cycles": 100,
+          "start_sim_capacity_ah": 2.9479638755873956,
+          "end_sim_capacity_ah": 3.0300935981664803,
+          "real_end_capacity_ah": 2.996445,
+          "gap_ah": 0.03364859816648025,
+          "abs_gap_ah": 0.03364859816648025,
+          "rel_error_pct": 1.122950635385607,
+          "voltage_rmse_mv": 66.88322095856893,
+          "track_a_ess": 25.53517447911912,
+          "track_a_did_resample": false,
+          "sei_diffusivity_mean_log10": -17.18641548147535,
+          "sei_molar_vol_mean_log10": -4.262021587478746,
+          "sei_quantiles_log10": {
+            "q05": [
+              -17.195800935581605,
+              -4.2660570296847045
+            ],
+            "q50": [
+              -17.18575354060508,
+              -4.261697175629191
+            ],
+            "q95": [
+              -17.17383394539603,
+              -4.256802294303397
+            ]
+          },
+          "conditional_11d_status": "unsupported_phase"
+        }
+      ],
+      "endpoint_mae_ah": 0.10397575559835752,
+      "endpoint_rmse_ah": 0.12077103235084956,
+      "endpoint_max_abs_gap_ah": 0.18332751089949628
+    },
+    {
+      "run_dir": "/home/zxsun/BetaBattery/results/MSCC/closed_loop_cell20_rpt300_500_hw",
+      "run_name": "closed_loop_cell20_rpt300_500_hw",
+      "start_rpt_cycle": 300,
+      "end_rpt_cycle": 500,
+      "rpt_cycles": [
+        300,
+        400,
+        500
+      ],
+      "initial_initialization_mode": "cold_qv",
+      "points": [
+        {
+          "rpt_cycle": 300,
+          "role": "initial_anchor",
+          "real_capacity_ah": 3.062745,
+          "sim_twin_capacity_ah": 3.103359511176652,
+          "gap_ah": 0.040614511176651824,
+          "rel_error_pct": 1.3260820334912578,
+          "track_a_mean_ah": null,
+          "track_a_q05_ah": null,
+          "track_a_q95_ah": null,
+          "voltage_rmse_mv": null
+        },
+        {
+          "rpt_cycle": 400,
+          "role": "endpoint_rpt",
+          "real_capacity_ah": 3.034768,
+          "sim_twin_capacity_ah": 3.1143628144273827,
+          "gap_ah": 0.07959481442738259,
+          "rel_error_pct": 2.6227643901406164,
+          "track_a_mean_ah": 3.1093843806636916,
+          "track_a_q05_ah": 3.0724719227969124,
+          "track_a_q95_ah": 3.125706197292382,
+          "voltage_rmse_mv": 21.72663413874312
+        },
+        {
+          "rpt_cycle": 500,
+          "role": "endpoint_rpt",
+          "real_capacity_ah": 2.996445,
+          "sim_twin_capacity_ah": 3.1955223512913635,
+          "gap_ah": 0.1990773512913635,
+          "rel_error_pct": 6.643784594456547,
+          "track_a_mean_ah": 3.196912201190264,
+          "track_a_q05_ah": 3.1959306373503944,
+          "track_a_q95_ah": 3.197448402057039,
+          "voltage_rmse_mv": 22.805113161510853
+        }
+      ],
+      "interval_metrics": [
+        {
+          "interval": [
+            300,
+            400
+          ],
+          "action_first": [
+            0.5,
+            0.5,
+            0.5,
+            0.5
+          ],
+          "action_cycles": 100,
+          "start_sim_capacity_ah": 3.103359511176652,
+          "end_sim_capacity_ah": 3.1143628144273827,
+          "real_end_capacity_ah": 3.034768,
+          "gap_ah": 0.07959481442738259,
+          "abs_gap_ah": 0.07959481442738259,
+          "rel_error_pct": 2.6227643901406164,
+          "voltage_rmse_mv": 21.72663413874312,
+          "track_a_ess": 1.0597612557593339,
+          "track_a_did_resample": true,
+          "sei_diffusivity_mean_log10": -17.19871007777997,
+          "sei_molar_vol_mean_log10": -4.267183252256484,
+          "sei_quantiles_log10": {
+            "q05": [
+              -17.355412942669474,
+              -4.278685331183995
+            ],
+            "q50": [
+              -17.194353267038345,
+              -4.263639421296922
+            ],
+            "q95": [
+              -17.189163822457438,
+              -4.260455762133854
+            ]
+          },
+          "conditional_11d_status": "completed"
+        },
+        {
+          "interval": [
+            400,
+            500
+          ],
+          "action_first": [
+            2.0,
+            2.0,
+            0.5,
+            0.5
+          ],
+          "action_cycles": 100,
+          "start_sim_capacity_ah": 3.0965558222368395,
+          "end_sim_capacity_ah": 3.1955223512913635,
+          "real_end_capacity_ah": 2.996445,
+          "gap_ah": 0.1990773512913635,
+          "abs_gap_ah": 0.1990773512913635,
+          "rel_error_pct": 6.643784594456547,
+          "voltage_rmse_mv": 22.805113161510853,
+          "track_a_ess": 12.877839943223476,
+          "track_a_did_resample": true,
+          "sei_diffusivity_mean_log10": -17.17826728831213,
+          "sei_molar_vol_mean_log10": -4.258866849989216,
+          "sei_quantiles_log10": {
+            "q05": [
+              -17.198616950661517,
+              -4.2673837018955245
+            ],
+            "q50": [
+              -17.178756260977245,
+              -4.258625805690556
+            ],
+            "q95": [
+              -17.159249354515516,
+              -4.2513256419234935
+            ]
+          },
+          "conditional_11d_status": "unsupported_phase"
+        }
+      ],
+      "endpoint_mae_ah": 0.13933608285937304,
+      "endpoint_rmse_ah": 0.15160330847464118,
+      "endpoint_max_abs_gap_ah": 0.1990773512913635
+    },
+    {
+      "run_dir": "/home/zxsun/BetaBattery/results/MSCC/closed_loop_cell20_rpt400_500_hw",
+      "run_name": "closed_loop_cell20_rpt400_500_hw",
+      "start_rpt_cycle": 400,
+      "end_rpt_cycle": 500,
+      "rpt_cycles": [
+        400,
+        500
+      ],
+      "initial_initialization_mode": "cold_qv",
+      "points": [
+        {
+          "rpt_cycle": 400,
+          "role": "initial_anchor",
+          "real_capacity_ah": 3.034768,
+          "sim_twin_capacity_ah": 3.078055625758516,
+          "gap_ah": 0.04328762575851597,
+          "rel_error_pct": 1.426389950023065,
+          "track_a_mean_ah": null,
+          "track_a_q05_ah": null,
+          "track_a_q95_ah": null,
+          "voltage_rmse_mv": null
+        },
+        {
+          "rpt_cycle": 500,
+          "role": "endpoint_rpt",
+          "real_capacity_ah": 2.996445,
+          "sim_twin_capacity_ah": 3.0907220292410873,
+          "gap_ah": 0.09427702924108727,
+          "rel_error_pct": 3.1462960021321025,
+          "track_a_mean_ah": 3.0856634913440386,
+          "track_a_q05_ah": 3.046496299759534,
+          "track_a_q95_ah": 3.103544389682883,
+          "voltage_rmse_mv": 19.892734752855485
+        }
+      ],
+      "interval_metrics": [
+        {
+          "interval": [
+            400,
+            500
+          ],
+          "action_first": [
+            2.0,
+            2.0,
+            0.5,
+            0.5
+          ],
+          "action_cycles": 100,
+          "start_sim_capacity_ah": 3.078055625758516,
+          "end_sim_capacity_ah": 3.0907220292410873,
+          "real_end_capacity_ah": 2.996445,
+          "gap_ah": 0.09427702924108727,
+          "abs_gap_ah": 0.09427702924108727,
+          "rel_error_pct": 3.1462960021321025,
+          "voltage_rmse_mv": 19.892734752855485,
+          "track_a_ess": 1.0092986908827803,
+          "track_a_did_resample": true,
+          "sei_diffusivity_mean_log10": -17.190678754127283,
+          "sei_molar_vol_mean_log10": -4.263803523445568,
+          "sei_quantiles_log10": {
+            "q05": [
+              -17.34709194866185,
+              -4.277908450878756
+            ],
+            "q50": [
+              -17.189971696339573,
+              -4.263230929447684
+            ],
+            "q95": [
+              -17.189163822457438,
+              -4.260448327147851
+            ]
+          },
+          "conditional_11d_status": "unsupported_phase"
+        }
+      ],
+      "endpoint_mae_ah": 0.09427702924108727,
+      "endpoint_rmse_ah": 0.09427702924108727,
+      "endpoint_max_abs_gap_ah": 0.09427702924108727
+    }
+  ],
+  "figures": {
+    "rolling_capacity_comparison_png": "/home/zxsun/BetaBattery/results/MSCC/closed_loop_cell20_capacity_comparison/cell_20_rolling_capacity_comparison.png",
+    "qv_and_track_a_diagnostics_png": "/home/zxsun/BetaBattery/results/MSCC/closed_loop_cell20_capacity_comparison/cell_20_qv_and_track_a_diagnostics.png"
+  },
+  "noise_calibrated_from_hardware": false,
+  "track_b_status": "frozen",
+  "parameter_truth_available": false,
+  "verdict_emitted": false,
+  "scientific_acceptance": false
+}

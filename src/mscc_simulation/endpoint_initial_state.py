@@ -960,12 +960,21 @@ def run_endpoint_rpt_and_prepare(
     qv_diagnostic = _endpoint_qv_diagnostic(
         rpt["batches"][0]["forward"]["step_results"], request.observation_qv
     )
+    baseline_cap = (
+        float(qv_diagnostic["model_capacity_ah"])
+        if qv_diagnostic.get("status") == "completed"
+        and qv_diagnostic.get("model_capacity_ah") is not None
+        else float(anchor)
+    )
+    if hasattr(engine, "__dict__") or hasattr(type(engine), "_baseline_0p1c_discharge_capacity_ah"):
+        engine._baseline_0p1c_discharge_capacity_ah = baseline_cap
     return {
         "status": "completed",
         "corrected": corrected,
         "rpt": rpt,
         "engine": engine,
         "anchor": anchor,
+        "anchor_delta_capacity_ah": baseline_cap,
         "model_time_s": model_time_s,
         "qv_diagnostic": qv_diagnostic,
         "initialization_semantics": corrected.provenance.get("initialization_semantics"),
@@ -1069,12 +1078,21 @@ def run_bol_rpt_and_prepare(
     qv_diagnostic = _endpoint_qv_diagnostic(
         rpt["batches"][0]["forward"]["step_results"], observation_qv
     )
+    baseline_cap = (
+        float(qv_diagnostic["model_capacity_ah"])
+        if qv_diagnostic.get("status") == "completed"
+        and qv_diagnostic.get("model_capacity_ah") is not None
+        else float(anchor)
+    )
+    if hasattr(engine, "__dict__") or hasattr(type(engine), "_baseline_0p1c_discharge_capacity_ah"):
+        engine._baseline_0p1c_discharge_capacity_ah = baseline_cap
     return {
         "status": "completed",
         "corrected": None,
         "rpt": rpt,
         "engine": engine,
         "anchor": anchor,
+        "anchor_delta_capacity_ah": baseline_cap,
         "model_time_s": model_time_s,
         "qv_diagnostic": qv_diagnostic,
         "initialization_semantics": "bol_11d_snapshot_wetted_domain_anchor",

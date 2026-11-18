@@ -504,12 +504,17 @@ def _compact_rpt_record(workflow: Mapping[str, Any]) -> dict[str, Any]:
     rpt = workflow.get("rpt")
     if not isinstance(rpt, Mapping):
         rpt = {}
+    qv_diag = workflow.get("qv_diagnostic")
+    delta_cap = workflow.get("anchor_delta_capacity_ah")
+    if delta_cap is None and isinstance(qv_diag, Mapping):
+        delta_cap = qv_diag.get("model_capacity_ah")
     return {
         "status": workflow.get("status"),
         "failure_message": workflow.get("failure_message"),
         "anchor_discharge_capacity_ah": _optional_number(workflow.get("anchor")),
+        "anchor_delta_capacity_ah": _optional_number(delta_cap),
         "model_time_s": _optional_number(workflow.get("model_time_s")),
-        "qv_diagnostic": _jsonable(workflow.get("qv_diagnostic")),
+        "qv_diagnostic": _jsonable(qv_diag),
         "corrected": _compact_corrected(workflow.get("corrected")),
         "corrected_handoff_delta": _jsonable(
             workflow.get("corrected_handoff_delta")
@@ -668,6 +673,11 @@ def run_continuation_from_context(
     summary["anchor_discharge_capacity_ah"] = tail_record[
         "anchor_discharge_capacity_ah"
     ]
+    summary["baseline_0p1c_discharge_capacity_ah"] = (
+        tail_record["anchor_delta_capacity_ah"]
+        if tail_record.get("anchor_delta_capacity_ah") is not None
+        else tail_record["anchor_discharge_capacity_ah"]
+    )
     summary["model_time_s"] = tail_record["model_time_s"]
     if tail_record["status"] != "completed":
         summary["status"] = "rpt_failed"
@@ -745,8 +755,10 @@ def run_continuation_from_context(
             diag = _jsonable(
                 engine.run_0p1c_capacity_qv_diagnostic(
                     observation_qv=terminal_0p1c_observation_qv,
-                    anchor_discharge_capacity_ah=summary.get(
-                        "anchor_discharge_capacity_ah"
+                    anchor_discharge_capacity_ah=(
+                        summary.get("baseline_0p1c_discharge_capacity_ah")
+                        if summary.get("baseline_0p1c_discharge_capacity_ah") is not None
+                        else summary.get("anchor_discharge_capacity_ah")
                     ),
                 )
             )
@@ -798,8 +810,10 @@ def run_continuation_from_context(
                     method_contract=terminal_rpt_method_contract,
                     checkpoint_dir=terminal_checkpoint_dir,
                     observation_qv=terminal_nominal_rpt_qv,
-                    anchor_discharge_capacity_ah=summary.get(
-                        "anchor_discharge_capacity_ah"
+                    anchor_discharge_capacity_ah=(
+                        summary.get("baseline_0p1c_discharge_capacity_ah")
+                        if summary.get("baseline_0p1c_discharge_capacity_ah") is not None
+                        else summary.get("anchor_discharge_capacity_ah")
                     ),
                 )
             )

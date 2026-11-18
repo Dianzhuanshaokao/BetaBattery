@@ -813,3 +813,70 @@ def test_run_continuation_exports_terminal_nominal_rpt_checkpoint(tmp_path):
     assert summary["terminal_nominal_rpt"]["full_rpt_protocol_complete"] is True
     assert summary["terminal_nominal_rpt"]["discharge_capacity_ah"] == 3.09
     assert summary["terminal_nominal_rpt"]["source_matched"] is False
+
+
+def test_continuation_uses_delta_baseline_for_soh_vs_anchor_when_cumulative_offset_present(tmp_path):
+    module = _module()
+
+    class _OffsetRptEngine(_FakeEngine):
+        def run_nominal_rpt_and_export_checkpoint(
+            self,
+            *,
+            rpt_cycle,
+            reference,
+            method_contract,
+            checkpoint_dir=None,
+            observation_qv=None,
+            anchor_discharge_capacity_ah=None,
+        ):
+            ckpt_file = tmp_path / "endpoint_full_charge" / "endpoint_checkpoint.json"
+            ckpt_file.parent.mkdir(parents=True, exist_ok=True)
+            ckpt_file.write_text("{}", encoding="utf-8")
+            return {
+                "status": "completed",
+                "phase": "endpoint_nominal_rpt",
+                "rpt_cycle": int(rpt_cycle),
+                "full_rpt_protocol_complete": True,
+                "checkpoint_exported": True,
+                "checkpoint_path": str(ckpt_file),
+                "discharge_capacity_ah": 3.30,
+                "nominal_soh": 3.30 / 3.5,
+                "soh_vs_anchor": 3.30 / float(anchor_discharge_capacity_ah),
+                "anchor_discharge_capacity_ah": float(anchor_discharge_capacity_ah),
+                "qv_summary": {"status": "completed", "model_capacity_ah": 3.30},
+            }
+
+    engine = _OffsetRptEngine()
+
+    def _offset_chain(request, *, forward, accessible_fraction, reference, rpt_run_kwargs, engine_kwargs):
+        return {
+            "status": "completed",
+            "failure_message": None,
+            "engine": engine,
+            "anchor": 3.16,  # Raw cumulative state value including -0.19 Ah offset before batch 0
+            "anchor_delta_capacity_ah": 3.35,  # True 0.1C batch discharge capacity (capacity[-1] - capacity[0])
+            "model_time_s": 67000.0,
+            "qv_diagnostic": {"status": "completed", "model_capacity_ah": 3.35, "encoded_qv_rmse": 0.01},
+            "corrected": _fake_corrected(),
+            "corrected_handoff_delta": {"negative_particles_mol": 0.0},
+            "rpt": {"status": "completed", "completed_model_time_s": 14.0},
+        }
+
+    summary = module.run_continuation_from_context(
+        _FakeCheckpoint(),
+        _fake_context(),
+        target=_fake_target(),
+        action_schedule=((1.5, 1.0, 0.75, 0.5),),
+        output_dir=tmp_path,
+        chain_runner=_offset_chain,
+        run_terminal_nominal_rpt=True,
+        terminal_rpt_cycle=400,
+        terminal_rpt_reference={"reference_id": "ref"},
+        terminal_rpt_method_contract={"reference_rule": "rule"},
+        terminal_checkpoint_dir=tmp_path / "endpoint_full_charge",
+    )
+    assert summary["anchor_discharge_capacity_ah"] == 3.16
+    assert summary["baseline_0p1c_discharge_capacity_ah"] == 3.35
+    disk_rpt = _read(tmp_path / module.TERMINAL_NOMINAL_RPT_FILENAME)
+    assert disk_rpt["anchor_discharge_capacity_ah"] == 3.35
+    assert summary["terminal_nominal_rpt"]["soh_vs_anchor"] == pytest.approx(3.30 / 3.35)

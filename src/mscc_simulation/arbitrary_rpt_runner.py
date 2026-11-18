@@ -78,29 +78,35 @@ def validate_rpt_interval(
     cell_id: int,
     start_rpt_cycle: int,
     *,
-    cycles: int = 100,
+    cycles: int | None = None,
     end_rpt_cycle: int | None = None,
 ) -> tuple[int, int, int, int]:
-    """Validate arbitrary starting RPT cycle (>= 0) and cycle count (>= 1)."""
+    """Validate arbitrary starting RPT cycle (>= 0), end milestone, and cycle count (>= 1)."""
     cid = _require_non_bool_int(cell_id, name="cell_id")
     if cid <= 0:
         raise ValueError(f"cell_id must be a positive integer, got {cid!r}")
     start_rpt = _require_non_bool_int(start_rpt_cycle, name="start_rpt_cycle")
     if start_rpt < 0:
         raise ValueError(f"start_rpt_cycle must be >= 0, got {start_rpt!r}")
+    if cycles is not None:
+        n_cycles: int | None = _require_non_bool_int(cycles, name="cycles")
+        if n_cycles <= 0:
+            raise ValueError(f"cycles must be positive, got {n_cycles!r}")
+    else:
+        n_cycles = None
     if end_rpt_cycle is not None:
         end_rpt = _require_non_bool_int(end_rpt_cycle, name="end_rpt_cycle")
         if end_rpt <= start_rpt:
             raise ValueError(
                 f"end_rpt_cycle ({end_rpt}) must exceed start_rpt_cycle ({start_rpt})"
             )
-        n_cycles = end_rpt - start_rpt
+        if n_cycles is None:
+            n_cycles = end_rpt - start_rpt
     else:
-        n_cycles = _require_non_bool_int(cycles, name="cycles")
-        if n_cycles <= 0:
-            raise ValueError(f"cycles must be positive, got {n_cycles!r}")
+        if n_cycles is None:
+            n_cycles = 100
         end_rpt = start_rpt + n_cycles
-    return cid, start_rpt, end_rpt, n_cycles
+    return cid, start_rpt, end_rpt, int(n_cycles)
 
 
 def validate_adjacent_rpt_pair(
@@ -498,7 +504,13 @@ def _build_default_target_assembler(
         if eleven_d_model_dir is not None
         else (root / DEFAULT_CONDITIONAL_11D_MODEL_RELATIVE).resolve()
     )
-    resolved_protocol = protocol_history[-1] if protocol_history in ("M", "D", "H") else "MSCC"
+    resolved_protocol = (
+        protocol_history[min(max(int(end_rpt_cycle) // 100 - 1, 0), len(protocol_history) - 1)]
+        if isinstance(protocol_history, str)
+        and len(protocol_history) > 0
+        and all(ch in ("M", "D", "H") for ch in protocol_history)
+        else "MSCC"
+    )
     reference = _resolve_rpt_reference(
         cell_id=cell_id,
         protocol_code=resolved_protocol,
@@ -796,6 +808,209 @@ def _resolve_seven_d_parameters(
     )
 
 
+def build_mode_b_cold_qv_target(
+    *,
+    cell_id: int,
+    start_rpt_cycle: int,
+    end_rpt_cycle: int,
+    protocol_history: str,
+    start_observation_qv: Any,
+    eleven_d_coords: Sequence[float],
+    eleven_d_meta: Mapping[str, Any],
+    seven_d_info: Mapping[str, Any],
+    seven_d_source: str,
+    simulation_config_path: str | Path,
+    prior_config_path: str | Path,
+    data_dir: str | Path,
+    rpt_reference: Mapping[str, Any] | None = None,
+    root: str | Path | None = None,
+) -> tuple[ContinuationTarget, dict[str, Any]]:
+    """Build Mode B cold-Q-V ``ContinuationTarget`` + context/boundary kwargs without duplication."""
+    from types import SimpleNamespace
+
+    from data_processing.mj1_raw_qv import load_config as load_prior_config
+    from identification_7d.fixed_parameters import (
+        PyBaMMFunctionHypothesis,
+        RPT100MechanisticInitialState,
+        RPT100ReservoirState,
+        build_joule_mj1_7d_fixed_parameter_candidate,
+    )
+    from mscc_simulation.dryout_bridge import DryoutBoundary
+    from mscc_simulation.rpt_protocol import _initial_handoff, load_nominal_rpt_method_contract
+    from mscc_simulation.wetted_domain import SolidLithiumInventory
+    from mscc_simulation.wetted_domain_boundary import AccessibleDomainBoundary
+    from mscc_simulation.wetted_domain_forward import build_registered_idaklu_solver
+    from pybamm.input.parameters.lithium_ion.OKane2022 import graphite_volume_change_Ai2020
+
+    resolved_root = Path(root or PROJECT_ROOT).resolve()
+    sim_cfg, base_cfg, domain_cfg, _ = load_mscc_runtime_config(
+        Path(simulation_config_path).expanduser().resolve(), root=resolved_root
+    )
+    prior_cfg = load_prior_config(Path(prior_config_path).expanduser().resolve())
+    solver_cfg = dict(sim_cfg["solver"])
+    method_contract = load_nominal_rpt_method_contract(
+        resolved_root
+        / sim_cfg["source_contracts"].get("method_contract", "configs/internal/joule_mj1_rpt_protocol.json")
+    )
+    resolved_protocol = (
+        protocol_history[min(max(int(end_rpt_cycle) // 100 - 1, 0), len(protocol_history) - 1)]
+        if isinstance(protocol_history, str)
+        and len(protocol_history) > 0
+        and all(ch in ("M", "D", "H") for ch in protocol_history)
+        else "MSCC"
+    )
+    resolved_reference = _resolve_rpt_reference(
+        cell_id=int(cell_id),
+        protocol_code=resolved_protocol,
+        data_dir=Path(data_dir).expanduser().resolve(),
+        rpt_reference=rpt_reference,
+    )
+    obs_qv_arr = np.asarray(start_observation_qv, dtype=np.float32)
+
+    def solver_factory():
+        return build_registered_idaklu_solver(
+            rtol=float(solver_cfg["rtol"]),
+            atol=float(solver_cfg["atol"]),
+            root_tol=float(solver_cfg["registered_algebraic_root_tol"]),
+            root_step_tol=float(solver_cfg["registered_algebraic_root_step_tol"]),
+        )
+
+    eleven_d_draw = _build_cell_rpt_11d_draw_from_coords(
+        coords=np.asarray(eleven_d_coords, dtype=np.float64),
+        prior_config=prior_cfg,
+        cell_id=int(cell_id),
+        rpt_cycle=int(start_rpt_cycle),
+        protocol_history=protocol_history,
+        summary_meta=eleven_d_meta,
+    )
+    mech_state = RPT100MechanisticInitialState(
+        **base_cfg["mechanistic_state"]["values"],
+        source_status=base_cfg["mechanistic_state"]["source_status"],
+        field_provenance=base_cfg["mechanistic_state"]["field_provenance"],
+    )
+    res_state = RPT100ReservoirState(
+        **base_cfg["reservoir_state"]["values"],
+        source_status=base_cfg["reservoir_state"]["source_status"],
+        field_provenance=base_cfg["reservoir_state"]["field_provenance"],
+    )
+    function_overrides = {
+        "Negative electrode volume change": PyBaMMFunctionHypothesis(
+            function=graphite_volume_change_Ai2020,
+            source_reference="PyBaMM OKane2022 Ai2020",
+            status="source_transfer_hypothesis",
+            rationale=str(
+                sim_cfg.get(
+                    "negative_volume_change_function",
+                    "PyBaMM26.4.3_OKane2022_graphite_volume_change_Ai2020_transfer_hypothesis",
+                )
+            ),
+        )
+    }
+    seven_d_tuple = tuple(float(v) for v in seven_d_info["seven_d_log10"])
+    seven_d_role = str(seven_d_info["seven_d_role"])
+    candidate = build_joule_mj1_7d_fixed_parameter_candidate(
+        eleven_d_draw=eleven_d_draw,
+        mechanistic_state=mech_state,
+        reservoir_state=res_state,
+        seven_d_log10_values=seven_d_tuple,
+        seven_d_role=seven_d_role,
+        plating_state_scale_mol_m3=base_cfg["plating_state_scale_mol_m3"],
+        function_overrides=function_overrides,
+    )
+    seed_cfg = domain_cfg["accessible_domain_seed"]
+    local_dry = DryoutBoundary.from_seed(base_cfg["reservoir_state"]["values"])
+    boundary = AccessibleDomainBoundary(
+        accessible_fraction=float(seed_cfg["accessible_fraction"]),
+        dry_pore_volume_m3=float(seed_cfg["dry_pore_volume_m3"]),
+        local=local_dry,
+        dry_solid_increment=SolidLithiumInventory(**seed_cfg["dry_solid_increment_mol"]),
+    )
+    handoff = _initial_handoff(
+        full_parameter_values=candidate.parameter_values,
+        log10_7d_parameters=seven_d_tuple,
+        solver_factory=solver_factory,
+        max_step_duration=solver_cfg["max_step_duration"],
+        var_pts=solver_cfg["var_pts"],
+        boundary=boundary,
+        amount_tolerance_mol=float(domain_cfg["amount_tolerance_mol"]),
+        volume_tolerance_m3=float(domain_cfg["volume_tolerance_m3"]),
+        positive_current_candidate=True,
+        material_volume_porosity_candidate=True,
+    )
+    rpt_run_kwargs = {
+        "full_parameter_values": candidate.parameter_values,
+        "log10_7d_parameters": seven_d_tuple,
+        "boundary": boundary,
+        "handoff": handoff,
+        "mechanical_lam_increment_mol": 0.0,
+        "solver_factory": solver_factory,
+        "max_step_duration": solver_cfg["max_step_duration"],
+        "var_pts": solver_cfg["var_pts"],
+        "amount_tolerance_mol": float(domain_cfg["amount_tolerance_mol"]),
+        "volume_tolerance_m3": float(domain_cfg["volume_tolerance_m3"]),
+        "ec_partial_molar_volume_m3_mol": float(domain_cfg["ec_partial_molar_volume_m3_mol"]),
+        "positive_current_candidate": True,
+        "material_volume_porosity_candidate": True,
+        "negative_jtot_atol_a_m2": 1e-10,
+        "method_contract": method_contract,
+        "observed": None,
+    }
+    engine_kwargs = {
+        "candidate": candidate,
+        "solver_factory": solver_factory,
+        "var_pts": solver_cfg["var_pts"],
+        "amount_tolerance_mol": float(domain_cfg["amount_tolerance_mol"]),
+        "volume_tolerance_m3": float(domain_cfg["volume_tolerance_m3"]),
+        "ec_partial_molar_volume_m3_mol": float(domain_cfg["ec_partial_molar_volume_m3_mol"]),
+        "max_step_duration": solver_cfg["max_step_duration"],
+        "seven_d_source": {
+            "cell_id": int(cell_id),
+            "start_rpt_cycle": int(start_rpt_cycle),
+            "end_rpt_cycle": int(end_rpt_cycle),
+            "protocol_history": protocol_history,
+            "role": seven_d_role,
+            "seven_d_source": seven_d_info.get("seven_d_source", seven_d_source),
+            "seven_d_mode": seven_d_info.get("seven_d_mode", "registered_prior_mode"),
+            "parameter_truth_available": False,
+            "verdict_emitted": False,
+        },
+    }
+    dummy_context = {
+        "cell_id": int(cell_id),
+        "rpt_cycle": int(start_rpt_cycle),
+        "source_phase": f"rpt{int(start_rpt_cycle)}_cold_qv_snapshot",
+        "source_status": "cold_qv_initialization",
+        "model_time_s": 0.0,
+        "seven_d_log10_values": seven_d_tuple,
+        "sei_reference_thickness_m": float(candidate.parameter_values["Initial SEI thickness [m]"]),
+        "soc_zero_anchor_discharge_capacity_ah": None,
+    }
+    target = ContinuationTarget(
+        request=SimpleNamespace(
+            cell_id=int(cell_id),
+            rpt_cycle=int(start_rpt_cycle),
+            sampling_parameter_names=tuple(eleven_d_draw.parameter_names),
+            physical_parameters_by_name=dict(eleven_d_draw.values_by_name),
+            observation_qv=obs_qv_arr,
+        ),
+        forward=None,
+        accessible_fraction=float(boundary.accessible_fraction),
+        reference=dict(resolved_reference),
+        rpt_run_kwargs=rpt_run_kwargs,
+        engine_kwargs=engine_kwargs,
+        candidate=candidate,
+    )
+    return target, {
+        "boundary": boundary,
+        "handoff": handoff,
+        "candidate": candidate,
+        "reference": resolved_reference,
+        "method_contract": method_contract,
+        "dummy_context": dummy_context,
+        "observation_qv": obs_qv_arr,
+    }
+
+
 def _create_new_output_dir(output_dir: Path) -> Path:
     if output_dir.exists():
         raise FileExistsError(f"refusing to overwrite existing output directory: {output_dir}")
@@ -807,7 +1022,7 @@ def run_mscc_from_rpt(
     *,
     cell_id: int = 1,
     start_rpt_cycle: int = 0,
-    cycles: int = 100,
+    cycles: int | None = None,
     end_rpt_cycle: int | None = None,
     action: Sequence[float] | None = None,
     mdh_protocol: str | None = None,
@@ -890,8 +1105,15 @@ def run_mscc_from_rpt(
             f"seven_d_source must be one of {VALID_SEVEN_D_SOURCES}, got {seven_d_source!r}"
         )
 
+    if action_schedule is not None and len(action_schedule) == 0:
+        raise ValueError("action_schedule cannot be empty")
+    effective_cycles = (
+        len(action_schedule)
+        if (cycles is None and action_schedule is not None)
+        else cycles
+    )
     cid, start_rpt, end_rpt, n_cycles = validate_rpt_interval(
-        cell_id, start_rpt_cycle, cycles=cycles, end_rpt_cycle=end_rpt_cycle
+        cell_id, start_rpt_cycle, cycles=effective_cycles, end_rpt_cycle=end_rpt_cycle
     )
     schedule, protocol_meta = expand_action_schedule_with_meta(
         action=action,
@@ -1242,155 +1464,31 @@ def run_mscc_from_rpt(
     if dry_run:
         return planned_payload
 
-    from identification_7d.fixed_parameters import (
-        PyBaMMFunctionHypothesis,
-        RPT100MechanisticInitialState,
-        RPT100ReservoirState,
-        build_joule_mj1_7d_fixed_parameter_candidate,
-    )
-    from mscc_simulation.dryout_bridge import DryoutBoundary
-    from mscc_simulation.endpoint_initial_state import run_bol_rpt_and_prepare
-    from mscc_simulation.rpt_protocol import _initial_handoff
-    from mscc_simulation.wetted_domain import SolidLithiumInventory
-    from mscc_simulation.wetted_domain_boundary import AccessibleDomainBoundary
-    from mscc_simulation.wetted_domain_forward import build_registered_idaklu_solver
-    from pybamm.input.parameters.lithium_ion.OKane2022 import graphite_volume_change_Ai2020
-
-    def solver_factory():
-        return build_registered_idaklu_solver(
-            rtol=float(solver_cfg["rtol"]),
-            atol=float(solver_cfg["atol"]),
-            root_tol=float(solver_cfg["registered_algebraic_root_tol"]),
-            root_step_tol=float(solver_cfg["registered_algebraic_root_step_tol"]),
-        )
-
-    eleven_d_draw = _build_cell_rpt_11d_draw_from_coords(
-        coords=coords_11d,
-        prior_config=prior_cfg,
-        cell_id=cid,
-        rpt_cycle=start_rpt,
-        protocol_history=proto_meta["protocol_history"],
-        summary_meta=meta_11d,
-    )
-    mech_state = RPT100MechanisticInitialState(
-        **base_cfg["mechanistic_state"]["values"],
-        source_status=base_cfg["mechanistic_state"]["source_status"],
-        field_provenance=base_cfg["mechanistic_state"]["field_provenance"],
-    )
-    res_state = RPT100ReservoirState(
-        **base_cfg["reservoir_state"]["values"],
-        source_status=base_cfg["reservoir_state"]["source_status"],
-        field_provenance=base_cfg["reservoir_state"]["field_provenance"],
-    )
-    function_overrides = {
-        "Negative electrode volume change": PyBaMMFunctionHypothesis(
-            function=graphite_volume_change_Ai2020,
-            source_reference="PyBaMM OKane2022 Ai2020",
-            status="source_transfer_hypothesis",
-            rationale=str(
-                sim_cfg.get(
-                    "negative_volume_change_function",
-                    "PyBaMM26.4.3_OKane2022_graphite_volume_change_Ai2020_transfer_hypothesis",
-                )
-            ),
-        )
-    }
-    seven_d_tuple = tuple(float(v) for v in seven_d_info["seven_d_log10"])
-    seven_d_role = str(seven_d_info["seven_d_role"])
-    candidate = build_joule_mj1_7d_fixed_parameter_candidate(
-        eleven_d_draw=eleven_d_draw,
-        mechanistic_state=mech_state,
-        reservoir_state=res_state,
-        seven_d_log10_values=seven_d_tuple,
-        seven_d_role=seven_d_role,
-        plating_state_scale_mol_m3=base_cfg["plating_state_scale_mol_m3"],
-        function_overrides=function_overrides,
-    )
-    seed_cfg = domain_cfg["accessible_domain_seed"]
-    local_dry = DryoutBoundary.from_seed(base_cfg["reservoir_state"]["values"])
-    boundary = AccessibleDomainBoundary(
-        accessible_fraction=float(seed_cfg["accessible_fraction"]),
-        dry_pore_volume_m3=float(seed_cfg["dry_pore_volume_m3"]),
-        local=local_dry,
-        dry_solid_increment=SolidLithiumInventory(**seed_cfg["dry_solid_increment_mol"]),
-    )
-    handoff = _initial_handoff(
-        full_parameter_values=candidate.parameter_values,
-        log10_7d_parameters=seven_d_tuple,
-        solver_factory=solver_factory,
-        max_step_duration=solver_cfg["max_step_duration"],
-        var_pts=solver_cfg["var_pts"],
-        boundary=boundary,
-        amount_tolerance_mol=float(domain_cfg["amount_tolerance_mol"]),
-        volume_tolerance_m3=float(domain_cfg["volume_tolerance_m3"]),
-        positive_current_candidate=True,
-        material_volume_porosity_candidate=True,
-    )
-    rpt_run_kwargs = {
-        "full_parameter_values": candidate.parameter_values,
-        "log10_7d_parameters": seven_d_tuple,
-        "boundary": boundary,
-        "handoff": handoff,
-        "mechanical_lam_increment_mol": 0.0,
-        "solver_factory": solver_factory,
-        "max_step_duration": solver_cfg["max_step_duration"],
-        "var_pts": solver_cfg["var_pts"],
-        "amount_tolerance_mol": float(domain_cfg["amount_tolerance_mol"]),
-        "volume_tolerance_m3": float(domain_cfg["volume_tolerance_m3"]),
-        "ec_partial_molar_volume_m3_mol": float(domain_cfg["ec_partial_molar_volume_m3_mol"]),
-        "positive_current_candidate": True,
-        "material_volume_porosity_candidate": True,
-        "negative_jtot_atol_a_m2": 1e-10,
-        "method_contract": method_contract,
-        "observed": None,
-    }
-    engine_kwargs = {
-        "candidate": candidate,
-        "solver_factory": solver_factory,
-        "var_pts": solver_cfg["var_pts"],
-        "amount_tolerance_mol": float(domain_cfg["amount_tolerance_mol"]),
-        "volume_tolerance_m3": float(domain_cfg["volume_tolerance_m3"]),
-        "ec_partial_molar_volume_m3_mol": float(domain_cfg["ec_partial_molar_volume_m3_mol"]),
-        "max_step_duration": solver_cfg["max_step_duration"],
-        "seven_d_source": {
-            "cell_id": cid,
-            "start_rpt_cycle": start_rpt,
-            "end_rpt_cycle": end_rpt,
-            "protocol_history": proto_meta["protocol_history"],
-            "role": seven_d_role,
-            "seven_d_source": seven_d_info.get("seven_d_source", seven_d_source),
-            "seven_d_mode": seven_d_info.get("seven_d_mode", "registered_prior_mode"),
-            "parameter_truth_available": False,
-            "verdict_emitted": False,
-        },
-    }
-    dummy_context = {
-        "cell_id": cid,
-        "rpt_cycle": start_rpt,
-        "source_phase": f"rpt{start_rpt}_cold_qv_snapshot",
-        "source_status": "cold_qv_initialization",
-        "model_time_s": 0.0,
-        "seven_d_log10_values": seven_d_tuple,
-        "sei_reference_thickness_m": float(candidate.parameter_values["Initial SEI thickness [m]"]),
-        "soc_zero_anchor_discharge_capacity_ah": None,
-    }
     from types import SimpleNamespace
+    from mscc_simulation.endpoint_initial_state import run_bol_rpt_and_prepare
 
-    target = ContinuationTarget(
-        request=SimpleNamespace(
-            cell_id=cid,
-            rpt_cycle=start_rpt,
-            sampling_parameter_names=tuple(eleven_d_draw.parameter_names),
-            physical_parameters_by_name=dict(eleven_d_draw.values_by_name),
-            observation_qv=resolved_start_qv,
-        ),
-        forward=None,
-        accessible_fraction=float(boundary.accessible_fraction),
-        reference=dict(resolved_reference),
-        rpt_run_kwargs=rpt_run_kwargs,
-        engine_kwargs=engine_kwargs,
-        candidate=candidate,
+    target, mode_b_bundle = build_mode_b_cold_qv_target(
+        cell_id=cid,
+        start_rpt_cycle=start_rpt,
+        end_rpt_cycle=end_rpt,
+        protocol_history=proto_meta["protocol_history"],
+        start_observation_qv=resolved_start_qv,
+        eleven_d_coords=coords_11d,
+        eleven_d_meta=meta_11d,
+        seven_d_info=seven_d_info,
+        seven_d_source=seven_d_source,
+        simulation_config_path=sim_cfg_path,
+        prior_config_path=prior_cfg_path,
+        data_dir=data_path,
+        rpt_reference=resolved_reference,
+        root=root,
     )
+    dummy_context = mode_b_bundle["dummy_context"]
+    candidate = mode_b_bundle["candidate"]
+    boundary = mode_b_bundle["boundary"]
+    handoff = mode_b_bundle["handoff"]
+    rpt_run_kwargs = target.rpt_run_kwargs
+    engine_kwargs = target.engine_kwargs
 
     _create_new_output_dir(out_path)
     write_json_atomic(out_path / "run_manifest.json", planned_payload)
@@ -1404,7 +1502,7 @@ def run_mscc_from_rpt(
         chain_runner=lambda _req, **_kw: run_bol_rpt_and_prepare(
             cell_id=cid,
             rpt_cycle=start_rpt,
-            reference=resolved_reference,
+            reference=mode_b_bundle["reference"],
             observation_qv=resolved_start_qv,
             candidate=candidate,
             boundary=boundary,
@@ -1417,10 +1515,11 @@ def run_mscc_from_rpt(
         terminal_0p1c_observation_qv=terminal_0p1c_observation_qv,
         run_terminal_nominal_rpt=term_nominal,
         terminal_rpt_cycle=term_rpt_cycle if term_nominal else None,
-        terminal_rpt_reference=resolved_reference if term_nominal else None,
-        terminal_rpt_method_contract=method_contract if term_nominal else None,
+        terminal_rpt_reference=mode_b_bundle["reference"] if term_nominal else None,
+        terminal_rpt_method_contract=mode_b_bundle["method_contract"] if term_nominal else None,
         terminal_checkpoint_dir=term_ckpt_dir,
         terminal_nominal_rpt_qv=terminal_0p1c_observation_qv,
+        rpt_tail_filename=f"rpt{start_rpt}_tail.json",
     )
     final_summary = {
         **planned_payload,

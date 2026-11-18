@@ -494,3 +494,57 @@ def test_run_mscc_mode_b_non_dry_run_wires_candidate_and_bol_chain(tmp_path, mon
     assert seen["has_chain_runner"] is True
     assert len(seen["params"]) == 11
     assert (out_dir / "adjacent_rpt_mscc_summary.json").is_file()
+
+
+def test_run_mscc_from_rpt_allows_preflight_cycles_shorter_than_rpt_span(tmp_path):
+    module = _module()
+    from data_processing.mj1_raw_qv import build_custom_rpt_reference_proxy, load_config as load_prior_config
+    from identification_11d.sbi_0p1c_prior import sample_prior
+
+    assert module.validate_rpt_interval(20, 100, end_rpt_cycle=200) == (20, 100, 200, 100)
+    assert module.validate_rpt_interval(20, 100, end_rpt_cycle=200, cycles=2) == (20, 100, 200, 2)
+
+    fake_coords = sample_prior(load_prior_config(ROOT / "configs/sbi_0p1c_prior.json"), 1, seed=11)[0][0].tolist()
+    qv = np.stack([np.linspace(0.0, 0.9, 100), np.linspace(1.0, 0.0, 100)], axis=1).astype(np.float32)
+    explicit_ref = build_custom_rpt_reference_proxy(
+        cell_id=20,
+        protocol_code="H",
+        reference_voltage_v=np.vstack([np.linspace(3.55, 4.08, 17), np.linspace(3.60, 4.12, 17)]),
+    )
+    dry = module.run_mscc_from_rpt(
+        cell_id=20,
+        start_rpt_cycle=100,
+        end_rpt_cycle=200,
+        action_schedule=[[0.5, 0.5, 0.5, 0.5]],
+        initialization_mode="cold_qv",
+        start_observation_qv=qv,
+        rpt_reference=explicit_ref,
+        eleven_d_info={"eleven_d_source": "snapshot_0p1c", "eleven_d_mode": "draw", "sampling_coordinates_11d": fake_coords},
+        seven_d_source="prior_mode",
+        dry_run=True,
+        data_dir=tmp_path / "data",
+        results_dir=tmp_path / "results",
+    )
+    assert dry["status"] == "dry_run_ready"
+    assert dry["start_rpt_cycle"] == 100
+    assert dry["end_rpt_cycle"] == 200
+    assert dry["cycles"] == 1
+    assert dry["action_schedule_length"] == 1
+    assert dry["terminal_rpt_cycle"] == 200
+
+    with pytest.raises(ValueError, match="action_schedule length"):
+        module.run_mscc_from_rpt(
+            cell_id=20,
+            start_rpt_cycle=100,
+            end_rpt_cycle=200,
+            cycles=5,
+            action_schedule=[[0.5, 0.5, 0.5, 0.5]],
+            initialization_mode="cold_qv",
+            start_observation_qv=qv,
+            rpt_reference=explicit_ref,
+            eleven_d_info={"eleven_d_source": "snapshot_0p1c", "eleven_d_mode": "draw", "sampling_coordinates_11d": fake_coords},
+            seven_d_source="prior_mode",
+            dry_run=True,
+            data_dir=tmp_path / "data",
+            results_dir=tmp_path / "results",
+        )

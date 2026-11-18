@@ -10,7 +10,11 @@ from typing import Any
 from identification_7d.mscc_closed_loop import (
     DEFAULT_ANCHOR_ACTION,
     DEFAULT_CONDITIONAL_11D_MODEL_RELATIVE,
+    VALID_INITIAL_CHECKPOINT_MODES,
     VALID_OBSERVATION_QV_SOURCES,
+    VALID_TERMINAL_UNSUPPORTED_11D_POLICIES,
+    build_lg_mj1_hardware_interval_observations,
+    build_lg_mj1_mdh_interval_action_schedule,
     run_mscc_closed_loop_rolling,
 )
 
@@ -80,8 +84,13 @@ def build_parser() -> argparse.ArgumentParser:
         "--action",
         type=float,
         nargs=4,
-        default=list(DEFAULT_ANCHOR_ACTION),
+        default=None,
         help="Constant 4D MSCC C-rate vector [C1 C2 C3 C4].",
+    )
+    parser.add_argument(
+        "--use-cell-mdh-schedule",
+        action="store_true",
+        help="Rewrite the cell's registered LG MJ1 M/D/H protocol per interval onto 4D MSCC actions.",
     )
     parser.add_argument(
         "--cycles-per-interval",
@@ -91,6 +100,18 @@ def build_parser() -> argparse.ArgumentParser:
         help="Cycle count per interval (one scalar or one per interval; defaults to RPT spacing).",
     )
     parser.add_argument("--initial-checkpoint", type=str, default=None)
+    parser.add_argument(
+        "--initialization-mode",
+        choices=VALID_INITIAL_CHECKPOINT_MODES,
+        default="auto",
+        help="Initial interval mode: auto (native checkpoint if present, else Mode B cold Q-V), native_checkpoint, or cold_qv.",
+    )
+    parser.add_argument(
+        "--terminal-unsupported-11d-policy",
+        choices=VALID_TERMINAL_UNSUPPORTED_11D_POLICIES,
+        default="strict",
+        help="Terminal RPT 11D handling when end_rpt phase is outside conditional model support (e.g. RPT500): strict or snapshot_0p1c.",
+    )
     parser.add_argument(
         "--eleven-d-model-dir",
         type=str,
@@ -113,7 +134,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--observation-qv-source",
         choices=VALID_OBSERVATION_QV_SOURCES,
-        default="p2d_anchor_nominal_rpt",
+        default=None,
+    )
+    parser.add_argument(
+        "--lg-mj1-hardware-observations",
+        action="store_true",
+        help="Load real LG MJ1 0.1C RPT observations from data_dir (zero fabricated MSCC telemetry).",
     )
     parser.add_argument(
         "--anchor-7d-preset",
@@ -138,9 +164,26 @@ def main() -> int:
     if cycles_arg is not None and len(cycles_arg) == 1:
         cycles_arg = cycles_arg[0]
 
+    if args.lg_mj1_hardware_observations and args.target_observations_json is not None:
+        raise ValueError("specify at most one of --lg-mj1-hardware-observations or --target-observations-json")
+
+    obs_qv_source = (
+        args.observation_qv_source
+        if args.observation_qv_source is not None
+        else ("hardware_0p1c" if args.lg_mj1_hardware_observations else "p2d_anchor_nominal_rpt")
+    )
+    if args.lg_mj1_hardware_observations and obs_qv_source != "hardware_0p1c":
+        raise ValueError("--lg-mj1-hardware-observations requires observation_qv_source='hardware_0p1c'")
+
     target_obs = _load_json_if_given(args.target_observations_json)
     parsed_targets = None
-    if target_obs is not None:
+    if args.lg_mj1_hardware_observations:
+        parsed_targets = build_lg_mj1_hardware_interval_observations(
+            cell_id=args.cell_id,
+            rpt_cycles=args.rpt_cycles,
+            data_dir=args.data_dir,
+        )
+    elif target_obs is not None:
         raw_intervals = target_obs.get("intervals", target_obs)
         parsed_targets = {}
         for k, v in raw_intervals.items():
@@ -148,13 +191,31 @@ def main() -> int:
             parts = tuple(int(p.strip()) for p in k.split(sep))
             parsed_targets[parts] = v
 
+    if args.action is not None and args.use_cell_mdh_schedule:
+        raise ValueError("specify at most one of --action or --use-cell-mdh-schedule")
+
+    action_arg: Any = list(args.action) if args.action is not None else list(DEFAULT_ANCHOR_ACTION)
+    action_schedule_arg = None
+    mdh_rewrites_arg = None
+    if args.use_cell_mdh_schedule:
+        action_arg = None
+        action_schedule_arg, mdh_rewrites_arg = build_lg_mj1_mdh_interval_action_schedule(
+            cell_id=args.cell_id,
+            rpt_cycles=args.rpt_cycles,
+            cycles_per_interval=cycles_arg,
+            data_dir=args.data_dir,
+        )
+
     anchor_7d = _build_anchor_7d_info(args)
     result = run_mscc_closed_loop_rolling(
         cell_id=args.cell_id,
         rpt_cycles=args.rpt_cycles,
-        action=args.action,
+        action=action_arg,
+        action_schedule=action_schedule_arg,
         cycles_per_interval=cycles_arg,
         initial_checkpoint_path=args.initial_checkpoint,
+        initial_checkpoint_mode=args.initialization_mode,
+        terminal_unsupported_11d_policy=args.terminal_unsupported_11d_policy,
         eleven_d_model_dir=args.eleven_d_model_dir,
         eleven_d_mode=args.eleven_d_mode,
         eleven_d_draw_count=args.eleven_d_draw_count,
@@ -169,9 +230,10 @@ def main() -> int:
         n_particles=args.n_particles,
         seed=args.seed,
         parallel_workers=args.parallel_workers,
-        observation_qv_source=args.observation_qv_source,
+        observation_qv_source=obs_qv_source,
         target_interval_observations=parsed_targets,
         anchor_7d_info=anchor_7d,
+        mdh_protocol_rewrites=mdh_rewrites_arg,
         dry_run=args.dry_run,
     )
     print(json.dumps(result, ensure_ascii=False, indent=2, default=str))

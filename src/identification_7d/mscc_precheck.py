@@ -702,12 +702,15 @@ def _default_real_engine_builder(
     simulation_config_path: Path,
     eleven_d_prior_config_path: Path,
 ) -> Any:
-    """Build and prepare a real JouleMj1MSCCEngine for one precheck design sample."""
+    """Build and prepare a real JouleMj1MSCCEngine for one precheck/Track-A sample (Mode A or B)."""
     from mscc_simulation.arbitrary_rpt_runner import (
         _build_default_target_assembler,
+        build_mode_b_cold_qv_target,
+        load_observation_qv,
         resolve_endpoint_checkpoint_path,
     )
     from mscc_simulation.endpoint_continuation import _default_chain_runner
+    from mscc_simulation.endpoint_initial_state import run_bol_rpt_and_prepare
     from mscc_simulation.endpoint_state import (
         NativeEndpointContext,
         load_endpoint_checkpoint,
@@ -715,15 +718,9 @@ def _default_real_engine_builder(
 
     cell_id = int(sample["cell_id"])
     start_rpt = int(sample["start_rpt_cycle"])
-    end_rpt = start_rpt + 100
-    resolved_ckpt = resolve_endpoint_checkpoint_path(
-        results_dir=results_dir,
-        cell_id=cell_id,
-        start_rpt_cycle=start_rpt,
-        checkpoint_path=sample.get("checkpoint_path"),
-    )
-    checkpoint = load_endpoint_checkpoint(resolved_ckpt)
-    context = NativeEndpointContext.from_rpt_checkpoint(checkpoint)
+    end_rpt = int(sample.get("end_rpt_cycle", start_rpt + 100))
+    requested_11d_source = str(sample.get("eleven_d_source", "conditional_sbi"))
+    explicit_ckpt = sample.get("checkpoint_path")
     protocol_history = sample.get("protocol_history") or _load_interval_protocol_history(
         cell_id=cell_id,
         start_rpt_cycle=start_rpt,
@@ -741,32 +738,85 @@ def _default_real_engine_builder(
         "num_samples": 1,
         "seed": int(sample["sample_index"]),
     }
-    assemble_fn, _ = _build_default_target_assembler(
-        root=PROJECT_ROOT,
-        data_dir=data_dir,
-        results_dir=results_dir,
-        simulation_config_path=simulation_config_path,
-        prior_config_path=eleven_d_prior_config_path,
-        cell_id=cell_id,
-        start_rpt_cycle=start_rpt,
-        end_rpt_cycle=end_rpt,
-        protocol_history=protocol_history,
-        seven_d_info=seven_d_info,
-        eleven_d_source=str(sample.get("eleven_d_source", "conditional_sbi")),
-        eleven_d_model_dir=sample.get("eleven_d_model_dir"),
-        eleven_d_info=sample.get("eleven_d_info"),
-        start_observation_qv=sample.get("start_observation_qv"),
-        context=context,
-    )
-    target = assemble_fn(checkpoint, context)
-    workflow = _default_chain_runner(
-        target.request,
-        forward=target.forward,
-        accessible_fraction=target.accessible_fraction,
-        reference=target.reference,
-        rpt_run_kwargs=dict(target.rpt_run_kwargs),
-        engine_kwargs=dict(target.engine_kwargs),
-    )
+
+    if explicit_ckpt is None and requested_11d_source == "snapshot_0p1c":
+        obs_qv_raw = sample.get("start_observation_qv")
+        obs_qv = (
+            np.asarray(obs_qv_raw, dtype=np.float32)
+            if obs_qv_raw is not None
+            else load_observation_qv(data_dir, cell_id=cell_id, rpt_cycle=start_rpt)
+        )
+        info_11d = sample.get("eleven_d_info")
+        if info_11d is None or "sampling_coordinates_11d" not in info_11d:
+            from identification_11d.endpoint_shared import infer_snapshot_11d_from_qv
+
+            info_11d = infer_snapshot_11d_from_qv(
+                observation_qv=obs_qv,
+                model_dir=sample.get("eleven_d_model_dir"),
+                prior_config_path=eleven_d_prior_config_path,
+                seed=int(sample["sample_index"]) + 1106,
+            )
+        target, mode_b_bundle = build_mode_b_cold_qv_target(
+            cell_id=cell_id,
+            start_rpt_cycle=start_rpt,
+            end_rpt_cycle=end_rpt,
+            protocol_history=protocol_history,
+            start_observation_qv=obs_qv,
+            eleven_d_coords=info_11d["sampling_coordinates_11d"],
+            eleven_d_meta=info_11d,
+            seven_d_info=seven_d_info,
+            seven_d_source="track_a",
+            simulation_config_path=simulation_config_path,
+            prior_config_path=eleven_d_prior_config_path,
+            data_dir=data_dir,
+        )
+        workflow = run_bol_rpt_and_prepare(
+            cell_id=cell_id,
+            rpt_cycle=start_rpt,
+            reference=mode_b_bundle["reference"],
+            observation_qv=obs_qv,
+            candidate=mode_b_bundle["candidate"],
+            boundary=mode_b_bundle["boundary"],
+            handoff=mode_b_bundle["handoff"],
+            mechanical_lam_increment_mol=0.0,
+            rpt_run_kwargs=target.rpt_run_kwargs,
+            engine_kwargs=target.engine_kwargs,
+        )
+    else:
+        resolved_ckpt = resolve_endpoint_checkpoint_path(
+            results_dir=results_dir,
+            cell_id=cell_id,
+            start_rpt_cycle=start_rpt,
+            checkpoint_path=explicit_ckpt,
+        )
+        checkpoint = load_endpoint_checkpoint(resolved_ckpt)
+        context = NativeEndpointContext.from_rpt_checkpoint(checkpoint)
+        assemble_fn, _ = _build_default_target_assembler(
+            root=PROJECT_ROOT,
+            data_dir=data_dir,
+            results_dir=results_dir,
+            simulation_config_path=simulation_config_path,
+            prior_config_path=eleven_d_prior_config_path,
+            cell_id=cell_id,
+            start_rpt_cycle=start_rpt,
+            end_rpt_cycle=end_rpt,
+            protocol_history=protocol_history,
+            seven_d_info=seven_d_info,
+            eleven_d_source=requested_11d_source,
+            eleven_d_model_dir=sample.get("eleven_d_model_dir"),
+            eleven_d_info=sample.get("eleven_d_info"),
+            start_observation_qv=sample.get("start_observation_qv"),
+            context=context,
+        )
+        target = assemble_fn(checkpoint, context)
+        workflow = _default_chain_runner(
+            target.request,
+            forward=target.forward,
+            accessible_fraction=target.accessible_fraction,
+            reference=target.reference,
+            rpt_run_kwargs=dict(target.rpt_run_kwargs),
+            engine_kwargs=dict(target.engine_kwargs),
+        )
     if workflow.get("status") != "completed":
         raise RuntimeError(
             f"RPT tail preparation failed for cell {cell_id} RPT{start_rpt}: "
@@ -865,7 +915,9 @@ def _execute_precheck_sample(
                     cycle_records=cycle_records,
                     end_0p1c_diagnostic=diag,
                     start_capacity_ah=float(
-                        getattr(engine, "_zero_anchor_discharge_capacity_ah", 3.5) or 3.5
+                        getattr(engine, "_baseline_0p1c_discharge_capacity_ah", None)
+                        or getattr(engine, "_zero_anchor_discharge_capacity_ah", 3.5)
+                        or 3.5
                     ),
                 )
     except Exception as exc:

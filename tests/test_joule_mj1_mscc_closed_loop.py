@@ -769,3 +769,360 @@ def test_anchor_and_track_a_real_schema_compatibility(tmp_path: Path) -> None:
     assert agg_seen_payloads[0]["end_qv_mask"] is True
     assert agg_seen_payloads[0]["active_observables"] == list(obs1["active_observables"])
     assert seen_prep_resumes == [1]
+
+
+def test_lg_mj1_hardware_builders_cell_20_zero_fabricated_telemetry() -> None:
+    from identification_7d.mscc_closed_loop import (
+        build_lg_mj1_hardware_interval_observations,
+        build_lg_mj1_mdh_interval_action_schedule,
+        load_lg_mj1_real_rpt_trajectory,
+    )
+
+    traj = load_lg_mj1_real_rpt_trajectory(cell_id=20, data_dir="data")
+    assert traj["protocol_history"] == "DMHMD"
+    assert sorted(traj["rpts"].keys()) == [0, 100, 200, 300, 400, 500]
+    assert traj["rpts"][0]["has_qv_curve"] is False
+    assert traj["rpts"][100]["capacity_ah"] == pytest.approx(3.175937, abs=1e-5)
+    assert traj["rpts"][500]["capacity_ah"] == pytest.approx(2.996445, abs=1e-5)
+
+    obs_map = build_lg_mj1_hardware_interval_observations(
+        cell_id=20,
+        rpt_cycles=(100, 200, 300, 400, 500),
+        data_dir="data",
+    )
+    assert sorted(obs_map.keys()) == [(100, 200), (200, 300), (300, 400), (400, 500)]
+    for (s, e), entry in obs_map.items():
+        assert entry["observation_source"] == "real_rpt"
+        assert entry["full_rpt_protocol_complete"] is True
+        assert entry["end_qv_mask"] is True
+        assert entry["active_observables"] == ["end_discharge_capacity_ah"]
+        assert set(entry["observables"].keys()) == {"end_discharge_capacity_ah"}
+        assert entry["observables"]["end_discharge_capacity_ah"] == pytest.approx(traj["rpts"][e]["capacity_ah"])
+        assert "mean_charge_time_s" not in entry["observables"]
+
+    sched, rewrites = build_lg_mj1_mdh_interval_action_schedule(
+        cell_id=20,
+        rpt_cycles=(100, 200, 300, 400, 500),
+        cycles_per_interval=3,
+        data_dir="data",
+    )
+    # cell_20 = DMHMD -> stages 100..500 are M, H, M, D
+    assert [r["source_protocol"] for r in rewrites] == ["M", "H", "M", "D"]
+    assert all(r["exact_waveform_match"] is False for r in rewrites)
+    assert sched[0][0] == [0.5, 0.5, 0.5, 0.5]
+    assert sched[1][0] == [2.0, 2.0, 1.5, 0.5]
+    assert sched[2][0] == [0.5, 0.5, 0.5, 0.5]
+    assert sched[3][0] == [2.0, 2.0, 0.5, 0.5]
+
+
+def test_closed_loop_mode_b_cold_start_and_terminal_rpt500_snapshot_fallback(tmp_path: Path, monkeypatch) -> None:
+    from identification_7d.mscc_closed_loop import (
+        build_lg_mj1_hardware_interval_observations,
+        build_lg_mj1_mdh_interval_action_schedule,
+        run_mscc_closed_loop_rolling,
+        summarize_and_plot_rolling_capacity_gap,
+    )
+    from identification_7d.mscc_track_a import TrackAClosedLoopCoordinator, TrackASeiParticleFilter
+    import identification_11d.endpoint_shared as shared_11d
+
+    # Monkeypatch snapshot & conditional 11D inference to verify Mode B -> Mode A -> terminal RPT500 fallback.
+    snap_calls: list[dict] = []
+    cond_calls: list[int] = []
+
+    def fake_snapshot(*, observation_qv, seed, **kwargs):
+        snap_calls.append({"cap": float(observation_qv[-1, 0]) * 3.5, "seed": seed})
+        out = _dummy_11d_result(rpt_cycle=0, phase=None)
+        out["eleven_d_source"] = "snapshot_0p1c"
+        out["source_phase"] = None
+        return out
+
+    def fake_conditional(*, context, observation_qv, **kwargs):
+        cond_calls.append(int(context.rpt_cycle))
+        if int(context.rpt_cycle) >= 500:
+            raise EndpointConditionUnsupported("rpt500_full_charge_after_soc_pulses not in trained phases")
+        return _dummy_11d_result(rpt_cycle=int(context.rpt_cycle))
+
+    monkeypatch.setattr(shared_11d, "infer_snapshot_11d_from_qv", fake_snapshot)
+
+    def fake_ctx_loader(path: Path) -> SimpleNamespace:
+        d = json.loads(Path(path).read_text(encoding="utf-8"))
+        return _fake_context(int(d["cell_id"]), int(d["rpt_cycle"]))
+
+    fwd_modes: list[tuple[int, int, str, str]] = []
+
+    def fake_fwd(*, cell_id, start_rpt_cycle, end_rpt_cycle, checkpoint_path, initialization_mode, eleven_d_source, output_dir, **k):
+        fwd_modes.append((int(start_rpt_cycle), int(end_rpt_cycle), str(initialization_mode), str(eleven_d_source)))
+        out = Path(output_dir)
+        out.mkdir(parents=True, exist_ok=True)
+        ckpt_file = out / f"rpt_{int(end_rpt_cycle)}_checkpoint" / "endpoint_checkpoint.json"
+        ckpt_file.parent.mkdir(parents=True, exist_ok=True)
+        ckpt_file.write_text(json.dumps({"cell_id": int(cell_id), "rpt_cycle": int(end_rpt_cycle)}), encoding="utf-8")
+        # Write realistic rpt_tail.json and terminal_nominal_rpt.json Q-V curves.
+        sim_cap = 3.16 - 0.04 * (int(end_rpt_cycle) - 100) / 100.0
+        sim_qv = np.column_stack([
+            np.linspace(0.0, sim_cap / 3.5, 100),
+            np.linspace(0.95, 0.01, 100),
+        ])
+        (out / f"rpt{int(start_rpt_cycle)}_tail.json").write_text(
+            json.dumps({"qv_diagnostic": {"status": "completed", "model_capacity_ah": sim_cap + 0.03}}),
+            encoding="utf-8",
+        )
+        (out / "terminal_nominal_rpt.json").write_text(
+            json.dumps({
+                "status": "completed",
+                "discharge_capacity_ah": sim_cap,
+                "qv_summary": {"status": "completed", "model_capacity_ah": sim_cap, "model_encoded_qv": sim_qv.tolist()},
+            }),
+            encoding="utf-8",
+        )
+        return {
+            "status": "completed",
+            "cycle_records": [{"charge_time_s": 3600.0}],
+            "terminal_nominal_rpt": {
+                "status": "completed",
+                "full_rpt_protocol_complete": True,
+                "checkpoint_exported": True,
+                "checkpoint_path": str(ckpt_file),
+                "discharge_capacity_ah": sim_cap,
+                "nominal_soh": sim_cap / 3.5,
+                "soh_vs_anchor": sim_cap / (sim_cap + 0.03),
+            },
+        }
+
+    prep_sources: list[tuple[int, str, float | None]] = []
+
+    def fake_prep(*, output_dir, start_rpt_cycle, eleven_d_source, twin_init_soh, n_particles, **k):
+        prep_sources.append((int(start_rpt_cycle), str(eleven_d_source), twin_init_soh))
+        out = Path(output_dir)
+        out.mkdir(parents=True, exist_ok=True)
+        return {"status": "design_prepared", "n_particles": int(n_particles)}
+
+    holder = {}
+
+    def fake_agg(*, output_dir, target_observation):
+        out = Path(output_dir)
+        out.mkdir(parents=True, exist_ok=True)
+        if "coord" not in holder:
+            f = TrackASeiParticleFilter(n_particles=4, seed=11, observable_names=("end_discharge_capacity_ah",))
+            holder["coord"] = TrackAClosedLoopCoordinator(sei_filter=f, sei_belief=f.initialize())
+        coord = holder["coord"]
+        preds = [
+            {
+                "particle_index": i,
+                "status": "completed",
+                "y_obs": {"end_discharge_capacity_ah": target_observation["observables"]["end_discharge_capacity_ah"] - 0.02 + 0.01 * i},
+                "end_qv": target_observation["end_qv"],
+            }
+            for i in range(4)
+        ]
+        (out / "track_a_particles.json").write_text(json.dumps(preds), encoding="utf-8")
+        report = coord.assimilate_rpt_interval(
+            observed_observables=target_observation["observables"],
+            particle_predictions=preds,
+            observation_source=target_observation["observation_source"],
+            active_observables=target_observation["active_observables"],
+            end_qv=target_observation["end_qv"],
+            end_qv_mask=bool(target_observation["end_qv_mask"]),
+        )
+        ckpt_file = out / "track_a_checkpoint.json"
+        coord.save_checkpoint(ckpt_file)
+        return {"status": "updated", "checkpoint_path": str(ckpt_file), **report["sei_update"]}
+
+    obs_map = build_lg_mj1_hardware_interval_observations(
+        cell_id=20,
+        rpt_cycles=(100, 200, 300, 400, 500),
+        data_dir="data",
+    )
+    sched, rewrites = build_lg_mj1_mdh_interval_action_schedule(
+        cell_id=20,
+        rpt_cycles=(100, 200, 300, 400, 500),
+        cycles_per_interval=2,
+        data_dir="data",
+    )
+    run_100 = tmp_path / "run_start100"
+    summary = run_mscc_closed_loop_rolling(
+        cell_id=20,
+        rpt_cycles=(100, 200, 300, 400, 500),
+        action_schedule=sched,
+        cycles_per_interval=2,
+        initial_checkpoint_mode="auto",
+        terminal_unsupported_11d_policy="snapshot_0p1c",
+        eleven_d_model_dir=tmp_path / "mock_multi_rpt",
+        output_dir=run_100,
+        data_dir="data",
+        results_dir=tmp_path / "empty_results",
+        n_particles=4,
+        observation_qv_source="hardware_0p1c",
+        target_interval_observations=obs_map,
+        mdh_protocol_rewrites=rewrites,
+        context_loader=fake_ctx_loader,
+        eleven_d_inferrer=fake_conditional,
+        interval_forward_runner=fake_fwd,
+        track_a_preparer=fake_prep,
+        track_a_particle_runner=lambda **k: {"status": "completed"},
+        track_a_aggregator=fake_agg,
+    )
+    assert summary["status"] == "completed"
+    assert summary["initial_initialization_mode"] == "cold_qv"
+    assert summary["start_capacity_ah"] == pytest.approx(3.175937, rel=1e-4)
+    assert fwd_modes == [
+        (100, 200, "cold_qv", "snapshot_0p1c"),
+        (200, 300, "native_checkpoint", "conditional_sbi"),
+        (300, 400, "native_checkpoint", "conditional_sbi"),
+        (400, 500, "native_checkpoint", "conditional_sbi"),
+    ]
+    assert prep_sources[0][0] == 100 and prep_sources[0][1] == "snapshot_0p1c"
+    assert prep_sources[0][2] == pytest.approx(100.0 * 3.175937 / 3.5, abs=1e-3)
+    assert [s[1] for s in prep_sources[1:]] == ["conditional_sbi", "conditional_sbi", "conditional_sbi"]
+    # Initial RPT100 + terminal RPT500 fallback called snapshot_0p1c twice; 200, 300, 400, 500 tried conditional_sbi.
+    assert len(snap_calls) == 2
+    assert cond_calls == [200, 300, 400, 500]
+    assert [iv["conditional_11d_reidentification_status"] for iv in summary["intervals"]] == [
+        "completed",
+        "completed",
+        "completed",
+        "unsupported_phase",
+    ]
+    assert summary["intervals"][3]["post_gate_comparison"]["real_end_discharge_capacity_ah"] == pytest.approx(2.996445, abs=1e-5)
+
+    # Verify plotting utility renders clean PNG + summary + README from single or multiple runs.
+    viz_dir = tmp_path / "viz_cell20"
+    viz_summary = summarize_and_plot_rolling_capacity_gap(
+        cell_id=20,
+        run_dirs=[run_100],
+        output_dir=viz_dir,
+        data_dir="data",
+    )
+    assert (viz_dir / "cell_20_rolling_capacity_comparison.png").stat().st_size > 1000
+    assert (viz_dir / "cell_20_qv_and_track_a_diagnostics.png").stat().st_size > 1000
+    assert (viz_dir / "capacity_gap_comparison_summary.json").is_file()
+    assert (viz_dir / "README.md").is_file()
+    assert viz_summary["runs"][0]["start_rpt_cycle"] == 100
+
+    # Intermediate EndpointConditionUnsupported must STILL raise strictly even when terminal policy is snapshot_0p1c!
+    with pytest.raises(EndpointConditionUnsupported):
+        run_mscc_closed_loop_rolling(
+            cell_id=20,
+            rpt_cycles=(200, 300, 400),
+            cycles_per_interval=2,
+            terminal_unsupported_11d_policy="snapshot_0p1c",
+            eleven_d_model_dir=tmp_path / "single_rpt",
+            output_dir=tmp_path / "interm_fail",
+            data_dir="data",
+            results_dir=tmp_path / "empty_results",
+            n_particles=4,
+            observation_qv_source="hardware_0p1c",
+            target_interval_observations={
+                k: v for k, v in obs_map.items() if k in ((200, 300), (300, 400))
+            },
+            context_loader=fake_ctx_loader,
+            eleven_d_inferrer=lambda *, context, **k: (_ for _ in ()).throw(
+                EndpointConditionUnsupported("rpt300 rejected")
+            ),
+            interval_forward_runner=fake_fwd,
+            track_a_preparer=fake_prep,
+            track_a_particle_runner=lambda **k: {"status": "completed"},
+            track_a_aggregator=fake_agg,
+        )
+
+
+def test_default_real_engine_builder_supports_mode_b_cold_qv(monkeypatch) -> None:
+    from identification_7d.mscc_precheck import _default_real_engine_builder
+    from identification_7d.prior import DEFAULT_PRIOR_PATH, load_li2025_7d_prior
+    from data_processing.mj1_raw_qv import load_observation_qv
+    from identification_11d.sbi_0p1c_prior import sample_prior
+    from data_processing.mj1_raw_qv import load_config
+
+    prior_cfg = load_config(Path("configs/sbi_0p1c_prior.json"))
+    coords, _ = sample_prior(prior_cfg, 1, seed=42)
+    prior_7d = [float(s.mode) for s in load_li2025_7d_prior(DEFAULT_PRIOR_PATH)]
+    qv = load_observation_qv(Path("data"), cell_id=20, rpt_cycle=100)
+
+    class _FakeEng:
+        def prepare_from_rpt_endpoint(self):
+            return SimpleNamespace(status="completed")
+
+    seen: list[dict] = []
+
+    def _fake_bol_prepare(**kw):
+        seen.append(dict(kw))
+        return {"status": "completed", "engine": _FakeEng()}
+
+    monkeypatch.setattr("mscc_simulation.endpoint_initial_state.run_bol_rpt_and_prepare", _fake_bol_prepare)
+    monkeypatch.setattr(
+        "mscc_simulation.rpt_protocol._initial_handoff",
+        lambda **_k: "fake-handoff",
+    )
+    eng = _default_real_engine_builder(
+        {
+            "particle_index": 0,
+            "sample_index": 0,
+            "sample_role": "track_a_particle",
+            "cell_id": 20,
+            "start_rpt_cycle": 100,
+            "end_rpt_cycle": 200,
+            "checkpoint_path": None,
+            "theta_log10": prior_7d,
+            "eleven_d_source": "snapshot_0p1c",
+            "eleven_d_model_dir": None,
+            "eleven_d_info": {"sampling_coordinates_11d": coords[0].tolist(), "eleven_d_source": "snapshot_0p1c"},
+            "start_observation_qv": qv.tolist(),
+            "protocol_history": "DMHMD",
+        },
+        data_dir=Path("data"),
+        results_dir=Path("results"),
+        simulation_config_path=Path("configs/mscc_simulation.json"),
+        eleven_d_prior_config_path=Path("configs/sbi_0p1c_prior.json"),
+    )
+    assert isinstance(eng, _FakeEng)
+    assert len(seen) == 1
+    assert seen[0]["cell_id"] == 20
+    assert seen[0]["rpt_cycle"] == 100
+
+
+def test_extract_cycle_records_and_rpt_info_supports_run_mscc_from_rpt_nested_continuation(tmp_path: Path) -> None:
+    from identification_7d.mscc_closed_loop import _extract_cycle_records_and_rpt_info
+
+    fwd_dir = tmp_path / "nominal_forward"
+    fwd_dir.mkdir(parents=True, exist_ok=True)
+    cycle_file = fwd_dir / "mscc_cycle_001.json"
+    cycle_file.write_text(
+        json.dumps(
+            {
+                "cycle_number": 1,
+                "status": "completed",
+                "result": {
+                    "status": "completed",
+                    "charge_time_s": 3600.0,
+                    "observation": {"soc_fraction": 0.1, "terminal_voltage_v": 3.31, "temperature_k": 298.15},
+                    "trajectory": [],
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    (fwd_dir / "terminal_nominal_rpt.json").write_text(
+        json.dumps({"status": "completed", "discharge_capacity_ah": 3.21, "full_rpt_protocol_complete": True}),
+        encoding="utf-8",
+    )
+    summary = {
+        "status": "completed",
+        "cycles": 1,
+        "continuation": {
+            "status": "completed",
+            "baseline_0p1c_discharge_capacity_ah": 3.20,
+            "cycles": [{"cycle_number": 1, "status": "completed", "result_path": "mscc_cycle_001.json"}],
+            "terminal_nominal_rpt": {
+                "status": "completed",
+                "checkpoint_exported": True,
+                "checkpoint_path": str(fwd_dir / "rpt_200_checkpoint/endpoint_checkpoint.json"),
+                "discharge_capacity_ah": 3.21,
+            },
+        },
+    }
+    cycles, rpt_info = _extract_cycle_records_and_rpt_info(summary, interval_dir=fwd_dir)
+    assert len(cycles) == 1
+    assert cycles[0]["charge_time_s"] == 3600.0
+    assert rpt_info["checkpoint_exported"] is True
+    assert rpt_info["full_rpt_protocol_complete"] is True
+    assert rpt_info["discharge_capacity_ah"] == 3.21

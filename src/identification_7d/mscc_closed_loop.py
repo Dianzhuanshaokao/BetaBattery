@@ -30,6 +30,7 @@ Honest limitations preserved throughout:
 from __future__ import annotations
 
 from concurrent.futures import ProcessPoolExecutor
+import csv
 import json
 import math
 import os
@@ -38,6 +39,7 @@ from typing import Any, Callable, Mapping, Sequence
 
 import numpy as np
 
+from identification_11d.endpoint_condition import EndpointConditionUnsupported
 from project_paths import PROJECT_ROOT, data_root, results_root
 from twin.posterior import _validate_real_observation_source
 
@@ -45,6 +47,15 @@ VALID_OBSERVATION_QV_SOURCES: tuple[str, ...] = (
     "p2d_anchor_nominal_rpt",
     "hardware_0p1c",
     "explicit",
+)
+VALID_INITIAL_CHECKPOINT_MODES: tuple[str, ...] = (
+    "auto",
+    "native_checkpoint",
+    "cold_qv",
+)
+VALID_TERMINAL_UNSUPPORTED_11D_POLICIES: tuple[str, ...] = (
+    "strict",
+    "snapshot_0p1c",
 )
 DEFAULT_ANCHOR_ACTION: tuple[float, float, float, float] = (1.0, 1.0, 1.0, 0.75)
 DEFAULT_CONDITIONAL_11D_MODEL_RELATIVE = "model/11D/endpoint_sbi_multi_rpt_deepened"
@@ -66,6 +77,309 @@ def _json_safe(obj: Any) -> Any:
     if isinstance(obj, (list, tuple)):
         return [_json_safe(v) for v in obj]
     return obj
+
+
+def load_lg_mj1_real_rpt_trajectory(
+    *,
+    cell_id: int,
+    data_dir: str | Path | None = None,
+) -> dict[str, Any]:
+    """Load real LG MJ1 RPT0 retention scalar + RPT100..500 0.1C Q-V observations."""
+    cid = int(cell_id)
+    if cid <= 0:
+        raise ValueError(f"cell_id must be positive, got {cid!r}")
+    data_path = Path(data_dir or data_root()).expanduser().resolve()
+
+    protocol_history: str | None = None
+    retention_caps: dict[int, float] = {}
+    ret_rpt_path = data_path / "LG_MJ1/raw/retention/Retention_RPT.csv"
+    if ret_rpt_path.is_file():
+        with ret_rpt_path.open(newline="", encoding="utf-8-sig") as handle:
+            rows = list(csv.reader(handle))
+        if len(rows) >= 8:
+            header = [cell.strip() for cell in rows[0]]
+            if str(cid) in header:
+                col_idx = header.index(str(cid))
+                protocol_history = rows[1][col_idx].strip()
+                for row_idx, rpt_cycle in enumerate((0, 100, 200, 300, 400, 500), start=2):
+                    if row_idx < len(rows) and rows[row_idx][col_idx].strip():
+                        retention_caps[rpt_cycle] = float(rows[row_idx][col_idx])
+
+    records_path = data_path / "LG_MJ1/observations/records.csv"
+    source_members: dict[int, str] = {}
+    quality_notes: dict[int, Any] = {}
+    if records_path.is_file():
+        with records_path.open(newline="", encoding="utf-8") as handle:
+            for row in csv.DictReader(handle):
+                if int(row["cell_id"]) == cid:
+                    rpt = int(row["nominal_checkpoint_cycles"])
+                    source_members[rpt] = str(row["source_member"])
+                    quality_notes[rpt] = json.loads(row["quality_notes"])
+                    if protocol_history is None:
+                        parts = Path(row["source_member"]).parts
+                        if parts and len(parts[0]) == 5 and all(ch in ("M", "D", "H") for ch in parts[0]):
+                            protocol_history = parts[0]
+
+    from mscc_simulation.arbitrary_rpt_runner import load_observation_qv
+
+    rpts: dict[int, dict[str, Any]] = {}
+    if 0 in retention_caps:
+        rpts[0] = {
+            "rpt_cycle": 0,
+            "capacity_ah": float(retention_caps[0]),
+            "nominal_soh": float(retention_caps[0]) / 3.5,
+            "has_qv_curve": False,
+            "source": str(ret_rpt_path),
+            "note": "fresh_retention_scalar_only_no_0p1c_qv",
+        }
+    for rpt in (100, 200, 300, 400, 500):
+        obs_dir = data_path / f"LG_MJ1/observations/cell_{cid}/rpt_{rpt}"
+        qv_path = obs_dir / "observation_qv.npy"
+        report_path = obs_dir / "report.json"
+        if not qv_path.is_file():
+            continue
+        qv_arr = load_observation_qv(data_path, cell_id=cid, rpt_cycle=rpt)
+        cap_from_qv = float(qv_arr[-1, 0]) * 3.5
+        report_meta = json.loads(report_path.read_text(encoding="utf-8")) if report_path.is_file() else {}
+        cap_report = report_meta.get("endpoint_capacity_ah")
+        if protocol_history is None and report_meta.get("protocol_provenance", {}).get("history_code"):
+            protocol_history = str(report_meta["protocol_provenance"]["history_code"])
+        cap_val = float(cap_report) if cap_report is not None else cap_from_qv
+        if abs(cap_val - cap_from_qv) > 1e-4:
+            raise ValueError(
+                f"cell {cid} RPT{rpt}: qv end capacity {cap_from_qv:.6f} != report capacity {cap_val:.6f}"
+            )
+        rpts[rpt] = {
+            "rpt_cycle": rpt,
+            "capacity_ah": cap_val,
+            "retention_rpt_capacity_ah": retention_caps.get(rpt),
+            "nominal_soh": cap_val / 3.5,
+            "has_qv_curve": True,
+            "observation_qv_path": str(qv_path),
+            "report_path": str(report_path) if report_path.is_file() else None,
+            "source_member": source_members.get(rpt, report_meta.get("source_member")),
+            "quality_notes": quality_notes.get(rpt, report_meta.get("quality_notes", [])),
+        }
+    return {
+        "cell_id": cid,
+        "protocol_history": protocol_history,
+        "rpts": rpts,
+    }
+
+
+def build_lg_mj1_hardware_interval_observations(
+    *,
+    cell_id: int,
+    rpt_cycles: Sequence[int],
+    data_dir: str | Path | None = None,
+    start_observation_qv: Any | None = None,
+) -> dict[tuple[int, int], dict[str, Any]]:
+    """Build real LG MJ1 0.1C RPT observations per interval without fabricating MSCC telemetry."""
+    from mscc_simulation.arbitrary_rpt_runner import load_observation_qv
+
+    cycles = _validate_rpt_sequence(rpt_cycles)
+    data_path = Path(data_dir or data_root()).expanduser().resolve()
+    traj = load_lg_mj1_real_rpt_trajectory(cell_id=int(cell_id), data_dir=data_path)
+    rpts_meta = traj["rpts"]
+
+    if int(cycles[0]) == 0 and start_observation_qv is None:
+        raise ValueError(
+            "LG MJ1 lacks fresh (RPT0) 0.1C Q-V curves; pass explicit start_observation_qv "
+            "when starting at RPT0, or start at RPT100/200/300/400."
+        )
+
+    out: dict[tuple[int, int], dict[str, Any]] = {}
+    for start_rpt, end_rpt in zip(cycles[:-1], cycles[1:]):
+        if int(end_rpt) not in (100, 200, 300, 400, 500):
+            raise ValueError(
+                f"LG MJ1 hardware observations only cover end_rpt in (100..500), got {end_rpt!r}"
+            )
+        if int(end_rpt) not in rpts_meta or not rpts_meta[int(end_rpt)].get("has_qv_curve"):
+            raise FileNotFoundError(
+                f"missing LG MJ1 real 0.1C Q-V observation for cell {cell_id} RPT{end_rpt}"
+            )
+        end_qv = load_observation_qv(data_path, cell_id=int(cell_id), rpt_cycle=int(end_rpt))
+        end_cap_ah = float(rpts_meta[int(end_rpt)]["capacity_ah"])
+        if int(start_rpt) == 0:
+            if start_observation_qv is not None:
+                start_cap_ah = float(np.asarray(start_observation_qv, dtype=np.float32)[-1, 0]) * 3.5
+            else:
+                start_cap_ah = float(rpts_meta[0]["capacity_ah"])
+        elif int(start_rpt) in rpts_meta:
+            start_cap_ah = float(rpts_meta[int(start_rpt)]["capacity_ah"])
+        else:
+            start_qv = load_observation_qv(data_path, cell_id=int(cell_id), rpt_cycle=int(start_rpt))
+            start_cap_ah = float(start_qv[-1, 0]) * 3.5
+
+        # Strictly real hardware observables only: 0.1C end capacity & 0.1C Q-V curve.
+        # No fabricated MSCC charge times, CV fractions, or uncalibrated LLI/LAM/R.
+        out[(int(start_rpt), int(end_rpt))] = {
+            "observation_source": "real_rpt",
+            "full_rpt_protocol_complete": True,
+            "start_capacity_ah": float(start_cap_ah),
+            "end_discharge_capacity_ah": float(end_cap_ah),
+            "end_observation_qv": end_qv,
+            "end_qv_mask": True,
+            "active_observables": ["end_discharge_capacity_ah"],
+            "observables": {"end_discharge_capacity_ah": float(end_cap_ah)},
+            "observed_p2d_state": {"soh": float(100.0 * end_cap_ah / 3.5)},
+            "observed_p2d_std": {"soh": 0.25},
+        }
+    return out
+
+
+def build_lg_mj1_mdh_interval_action_schedule(
+    *,
+    cell_id: int,
+    rpt_cycles: Sequence[int],
+    cycles_per_interval: int | Sequence[int] | None = None,
+    data_dir: str | Path | None = None,
+) -> tuple[list[list[list[float]]], list[dict[str, Any]]]:
+    """Rewrite a real LG MJ1 cell's M/D/H protocol history onto per-interval MSCC schedules."""
+    from mscc_simulation.mscc_protocol import mdh_to_mscc_action
+
+    cycles = _validate_rpt_sequence(rpt_cycles)
+    pairs = list(zip(cycles[:-1], cycles[1:]))
+    data_path = Path(data_dir or data_root()).expanduser().resolve()
+    traj = load_lg_mj1_real_rpt_trajectory(cell_id=int(cell_id), data_dir=data_path)
+    history = traj.get("protocol_history")
+    if not isinstance(history, str) or len(history) != 5 or any(ch not in ("M", "D", "H") for ch in history):
+        raise ValueError(
+            f"cannot resolve 5-stage LG MJ1 M/D/H protocol_history for cell {cell_id}: {history!r}"
+        )
+
+    if isinstance(cycles_per_interval, (list, tuple)):
+        if len(cycles_per_interval) != len(pairs):
+            raise ValueError(
+                f"cycles_per_interval length {len(cycles_per_interval)} != {len(pairs)}"
+            )
+        counts = [int(v) for v in cycles_per_interval]
+    elif cycles_per_interval is None:
+        counts = [int(b - a) for a, b in pairs]
+    else:
+        counts = [int(cycles_per_interval)] * len(pairs)
+
+    schedules: list[list[list[float]]] = []
+    rewrites: list[dict[str, Any]] = []
+    for (start_rpt, end_rpt), count in zip(pairs, counts, strict=True):
+        if int(end_rpt) > 500 or int(end_rpt) - int(start_rpt) > 100 or (int(start_rpt) // 100 != (int(end_rpt) - 1) // 100):
+            raise ValueError(
+                f"interval ({start_rpt}, {end_rpt}) cannot be mapped cleanly to a single LG MJ1 protocol block in {history!r}"
+            )
+        stage_idx = int(end_rpt) // 100 - 1
+        code = history[stage_idx]
+        act, meta = mdh_to_mscc_action(code)
+        schedules.append([list(act) for _ in range(int(count))])
+        rewrites.append(
+            {
+                "interval": [int(start_rpt), int(end_rpt)],
+                "stage_index": int(stage_idx + 1),
+                "cycles": int(count),
+                "protocol_history": history,
+                **meta,
+            }
+        )
+    return schedules, rewrites
+
+
+def _extract_start_0p1c_capacity_ah(
+    fwd_summary: Mapping[str, Any],
+    *,
+    fwd_dir: Path,
+    start_rpt: int,
+) -> float | None:
+    tail_path = fwd_dir / f"rpt{int(start_rpt)}_tail.json"
+    if tail_path.is_file():
+        tail_payload = json.loads(tail_path.read_text(encoding="utf-8"))
+        qv_diag = tail_payload.get("qv_diagnostic")
+        if isinstance(qv_diag, Mapping) and qv_diag.get("model_capacity_ah") is not None:
+            return float(qv_diag["model_capacity_ah"])
+        if tail_payload.get("anchor_delta_capacity_ah") is not None:
+            return float(tail_payload["anchor_delta_capacity_ah"])
+    cont = fwd_summary.get("continuation")
+    if isinstance(cont, Mapping):
+        if cont.get("baseline_0p1c_discharge_capacity_ah") is not None:
+            return float(cont["baseline_0p1c_discharge_capacity_ah"])
+    return None
+
+
+def _extract_track_a_ensemble_capacity_summary(track_a_dir: Path, track_a_ckpt_path: Path) -> dict[str, float | int] | None:
+    particles_path = track_a_dir / "track_a_particles.json"
+    if not particles_path.is_file() or not track_a_ckpt_path.is_file():
+        return None
+    particles = json.loads(particles_path.read_text(encoding="utf-8"))
+    ckpt = json.loads(track_a_ckpt_path.read_text(encoding="utf-8"))
+    weights = np.asarray(ckpt.get("sei_belief", {}).get("sei_weights", []), dtype=np.float64)
+    caps: list[float] = []
+    valid_w: list[float] = []
+    for idx, rec in enumerate(particles):
+        if rec.get("status") != "completed":
+            continue
+        cap = (rec.get("y_obs") or {}).get("end_discharge_capacity_ah")
+        if cap is None or not math.isfinite(float(cap)):
+            continue
+        w = float(weights[idx]) if idx < weights.size else (1.0 / max(len(particles), 1))
+        caps.append(float(cap))
+        valid_w.append(max(w, 0.0))
+    if not caps:
+        return None
+    cap_arr = np.asarray(caps, dtype=np.float64)
+    w_arr = np.asarray(valid_w, dtype=np.float64)
+    if float(np.sum(w_arr)) <= 0.0:
+        w_arr = np.full_like(cap_arr, 1.0 / len(cap_arr))
+    else:
+        w_arr = w_arr / float(np.sum(w_arr))
+    mean = float(np.sum(w_arr * cap_arr))
+    var = float(np.sum(w_arr * np.square(cap_arr - mean)))
+    order = np.argsort(cap_arr)
+    s_vals = cap_arr[order]
+    s_w = w_arr[order]
+    mid_cdf = np.cumsum(s_w) - 0.5 * s_w
+    return {
+        "valid_particles": int(cap_arr.size),
+        "weighted_mean_ah": mean,
+        "weighted_std_ah": float(math.sqrt(max(var, 0.0))),
+        "weighted_q05_ah": float(np.interp(0.05, mid_cdf, s_vals)),
+        "weighted_q50_ah": float(np.interp(0.50, mid_cdf, s_vals)),
+        "weighted_q95_ah": float(np.interp(0.95, mid_cdf, s_vals)),
+        "unweighted_mean_ah": float(np.mean(cap_arr)),
+    }
+
+
+def _compute_post_gate_qv_metrics(
+    *,
+    fwd_dir: Path,
+    end_observation_qv: np.ndarray,
+    twin_end_cap_ah: float | None,
+) -> dict[str, float | None]:
+    real_cap_ah = float(end_observation_qv[-1, 0]) * 3.5
+    twin_gap = (
+        None
+        if twin_end_cap_ah is None or not math.isfinite(float(twin_end_cap_ah))
+        else float(twin_end_cap_ah) - real_cap_ah
+    )
+    twin_rel_pct = None if twin_gap is None else 100.0 * twin_gap / real_cap_ah
+
+    voltage_rmse_v: float | None = None
+    encoded_rmse: float | None = None
+    rpt_path = fwd_dir / "terminal_nominal_rpt.json"
+    if rpt_path.is_file():
+        rpt_payload = json.loads(rpt_path.read_text(encoding="utf-8"))
+        qv_raw = (rpt_payload.get("qv_summary") or {}).get("model_encoded_qv")
+        if qv_raw is not None:
+            model_qv = np.asarray(qv_raw, dtype=np.float64)
+            obs_qv = np.asarray(end_observation_qv, dtype=np.float64)
+            if model_qv.shape == (100, 2) and obs_qv.shape == (100, 2):
+                voltage_rmse_v = float(np.sqrt(np.mean(np.square(1.7 * (model_qv[:, 1] - obs_qv[:, 1])))))
+                encoded_rmse = float(np.sqrt(np.mean(np.square(model_qv - obs_qv))))
+    return {
+        "real_end_discharge_capacity_ah": real_cap_ah,
+        "twin_end_discharge_capacity_ah": (None if twin_end_cap_ah is None else float(twin_end_cap_ah)),
+        "twin_minus_real_ah": twin_gap,
+        "twin_relative_error_pct": twin_rel_pct,
+        "voltage_rmse_mv": None if voltage_rmse_v is None else 1000.0 * voltage_rmse_v,
+        "encoded_qv_rmse": encoded_rmse,
+    }
 
 
 def _write_json_atomic(path: Path, payload: Mapping[str, Any]) -> None:
@@ -161,10 +475,21 @@ def _extract_cycle_records_and_rpt_info(
     interval_dir: Path,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     raw_records = interval_summary.get("cycle_records")
+    cont = interval_summary.get("continuation")
+    cont_map: Mapping[str, Any] = cont if isinstance(cont, Mapping) else {}
     if isinstance(raw_records, Sequence) and not isinstance(raw_records, (str, bytes)):
         cycle_records = [dict(rec) for rec in raw_records]
     else:
         cycles_meta = interval_summary.get("cycles")
+        if not isinstance(cycles_meta, Sequence) or isinstance(cycles_meta, (str, bytes)):
+            cycles_meta = cont_map.get("cycles")
+        if not isinstance(cycles_meta, Sequence) or isinstance(cycles_meta, (str, bytes)):
+            cont_path = interval_dir / "continuation_summary.json"
+            if cont_path.is_file():
+                cont_disk = json.loads(cont_path.read_text(encoding="utf-8"))
+                if isinstance(cont_disk, Mapping):
+                    cont_map = cont_disk
+                    cycles_meta = cont_disk.get("cycles")
         if not isinstance(cycles_meta, Sequence) or isinstance(cycles_meta, (str, bytes)):
             raise RuntimeError("interval forward summary missing cycle records")
         cycle_records = []
@@ -183,7 +508,11 @@ def _extract_cycle_records_and_rpt_info(
                     continue
             cycle_records.append(dict(row))
 
-    rpt_info = dict(interval_summary.get("terminal_nominal_rpt") or {})
+    rpt_info = dict(
+        interval_summary.get("terminal_nominal_rpt")
+        or cont_map.get("terminal_nominal_rpt")
+        or {}
+    )
     rpt_json_path = interval_dir / "terminal_nominal_rpt.json"
     if rpt_json_path.is_file():
         disk_rpt = json.loads(rpt_json_path.read_text(encoding="utf-8"))
@@ -475,8 +804,13 @@ def generate_p2d_anchor_trajectory(
         qv_raw = (rpt_info.get("qv_summary") or {}).get("model_encoded_qv")
         end_qv = _validate_qv_array(qv_raw, label=f"anchor RPT{end_rpt} end_observation_qv")
 
-        if idx == 0 and raw_summary.get("anchor_discharge_capacity_ah") is not None:
-            start_cap_ah = float(raw_summary["anchor_discharge_capacity_ah"])
+        if idx == 0:
+            if raw_summary.get("baseline_0p1c_discharge_capacity_ah") is not None:
+                start_cap_ah = float(raw_summary["baseline_0p1c_discharge_capacity_ah"])
+            elif isinstance(raw_summary.get("continuation"), Mapping) and raw_summary["continuation"].get("baseline_0p1c_discharge_capacity_ah") is not None:
+                start_cap_ah = float(raw_summary["continuation"]["baseline_0p1c_discharge_capacity_ah"])
+            elif raw_summary.get("anchor_discharge_capacity_ah") is not None:
+                start_cap_ah = float(raw_summary["anchor_discharge_capacity_ah"])
         # Record start capacity before updating for the next interval; extract only external observables.
         observables = extract_mscc_external_observables(
             cycle_records=cycle_records,
@@ -659,6 +993,11 @@ def _resolve_initial_start_qv(
             "p2d_anchor_initial_observation_qv",
         )
     if observation_qv_source == "hardware_0p1c":
+        if int(first_rpt) == 0:
+            raise ValueError(
+                "LG MJ1 lacks fresh (RPT0) 0.1C Q-V curves; pass explicit start_observation_qv "
+                "or start from RPT100/200/300/400."
+            )
         return (
             load_observation_qv(data_dir, cell_id=int(cell_id), rpt_cycle=int(first_rpt)),
             f"lg_mj1_recorded_rpt{first_rpt}_qv",
@@ -686,6 +1025,8 @@ def run_mscc_closed_loop_rolling(
     action_schedule: Sequence[Sequence[Sequence[float]]] | None = None,
     cycles_per_interval: int | Sequence[int] | None = None,
     initial_checkpoint_path: str | Path | None = None,
+    initial_checkpoint_mode: str = "auto",
+    terminal_unsupported_11d_policy: str = "strict",
     eleven_d_model_dir: str | Path | None = None,
     eleven_d_prior_config_path: str | Path | None = None,
     eleven_d_mode: str = "draw",
@@ -712,6 +1053,7 @@ def run_mscc_closed_loop_rolling(
     anchor_11d_by_rpt: Mapping[int, Mapping[str, Any]] | None = None,
     anchor_7d_info: Mapping[str, Any] | None = None,
     init_twin_soh: float | None = None,
+    mdh_protocol_rewrites: Sequence[Mapping[str, Any]] | None = None,
     dry_run: bool = False,
     context_loader: Callable[[str | Path], Any] | None = None,
     eleven_d_inferrer: Callable[..., Mapping[str, Any]] | None = None,
@@ -743,6 +1085,19 @@ def run_mscc_closed_loop_rolling(
             f"observation_qv_source must be in {VALID_OBSERVATION_QV_SOURCES}, "
             f"got {observation_qv_source!r}"
         )
+    if initial_checkpoint_mode not in VALID_INITIAL_CHECKPOINT_MODES:
+        raise ValueError(
+            f"initial_checkpoint_mode must be in {VALID_INITIAL_CHECKPOINT_MODES}, "
+            f"got {initial_checkpoint_mode!r}"
+        )
+    if terminal_unsupported_11d_policy not in VALID_TERMINAL_UNSUPPORTED_11D_POLICIES:
+        raise ValueError(
+            f"terminal_unsupported_11d_policy must be in {VALID_TERMINAL_UNSUPPORTED_11D_POLICIES}, "
+            f"got {terminal_unsupported_11d_policy!r}"
+        )
+    if initial_checkpoint_mode == "cold_qv" and initial_checkpoint_path is not None:
+        raise ValueError("initial_checkpoint_path cannot be passed with initial_checkpoint_mode='cold_qv'")
+
     cid = int(cell_id)
     cycles = _validate_rpt_sequence(rpt_cycles)
     pairs = list(zip(cycles[:-1], cycles[1:]))
@@ -776,13 +1131,24 @@ def run_mscc_closed_loop_rolling(
         if simulation_config_path is not None
         else (root / DEFAULT_SIMULATION_CONFIG).resolve()
     )
-    resolved_init_ckpt = resolve_endpoint_checkpoint_path(
-        results_dir=results_path,
-        cell_id=cid,
-        start_rpt_cycle=int(cycles[0]),
-        checkpoint_path=initial_checkpoint_path,
-        allow_missing=(initial_checkpoint_path is None and (start_observation_qv is not None or int(cycles[0]) == 0)),
-    )
+    if initial_checkpoint_mode == "cold_qv":
+        resolved_init_ckpt = None
+    else:
+        allow_missing_ckpt = initial_checkpoint_mode == "auto" and (
+            initial_checkpoint_path is None
+            and (
+                observation_qv_source == "hardware_0p1c"
+                or start_observation_qv is not None
+                or int(cycles[0]) == 0
+            )
+        )
+        resolved_init_ckpt = resolve_endpoint_checkpoint_path(
+            results_dir=results_path,
+            cell_id=cid,
+            start_rpt_cycle=int(cycles[0]),
+            checkpoint_path=initial_checkpoint_path,
+            allow_missing=allow_missing_ckpt,
+        )
 
     # Validate observation source requirements before creating output directories or running solvers.
     if observation_qv_source == "hardware_0p1c":
@@ -809,9 +1175,13 @@ def run_mscc_closed_loop_rolling(
             "rpt_cycles": list(cycles),
             "interval_pairs": [list(p) for p in pairs],
             "cycles_per_interval": [len(s) for s in schedules],
-            "initial_checkpoint_path": str(resolved_init_ckpt),
+            "initial_checkpoint_mode": initial_checkpoint_mode,
+            "initial_initialization_mode": ("cold_qv" if resolved_init_ckpt is None else "native_checkpoint"),
+            "initial_checkpoint_path": (None if resolved_init_ckpt is None else str(resolved_init_ckpt)),
             "eleven_d_model_dir": str(resolved_11d_model),
+            "terminal_unsupported_11d_policy": terminal_unsupported_11d_policy,
             "observation_qv_source": observation_qv_source,
+            "mdh_protocol_rewrites": (None if mdh_protocol_rewrites is None else list(mdh_protocol_rewrites)),
             "n_particles": int(n_particles),
             "parallel_workers": int(parallel_workers),
             "noise_calibrated_from_hardware": False,
@@ -939,6 +1309,7 @@ def run_mscc_closed_loop_rolling(
             )
         )
     initial_11d = dict(current_11d)
+    initial_start_capacity_ah = float(current_qv[-1, 0]) * 3.5
     current_track_a_ckpt: Path | None = None
     completed_intervals: list[dict[str, Any]] = []
 
@@ -947,10 +1318,15 @@ def run_mscc_closed_loop_rolling(
             "status": status,
             "cell_id": cid,
             "rpt_cycles": list(cycles),
-            "initial_checkpoint_path": str(resolved_init_ckpt),
+            "initial_checkpoint_mode": initial_checkpoint_mode,
+            "initial_initialization_mode": ("cold_qv" if resolved_init_ckpt is None else "native_checkpoint"),
+            "initial_checkpoint_path": (None if resolved_init_ckpt is None else str(resolved_init_ckpt)),
             "eleven_d_model_dir": str(resolved_11d_model),
+            "terminal_unsupported_11d_policy": terminal_unsupported_11d_policy,
             "observation_qv_source": observation_qv_source,
             "start_qv_origin": start_qv_origin,
+            "start_capacity_ah": initial_start_capacity_ah,
+            "mdh_protocol_rewrites": (None if mdh_protocol_rewrites is None else list(mdh_protocol_rewrites)),
             "initial_eleven_d": initial_11d,
             "intervals": completed_intervals,
             "noise_calibrated_from_hardware": False,
@@ -968,6 +1344,9 @@ def run_mscc_closed_loop_rolling(
         interval_root = out_path / f"twin/interval_{start_rpt}_{end_rpt}"
         fwd_dir = interval_root / "nominal_forward"
         track_a_dir = interval_root / "track_a"
+        interval_init_mode = "cold_qv" if current_twin_ckpt is None else "native_checkpoint"
+        interval_11d_source = "snapshot_0p1c" if current_twin_ckpt is None else "conditional_sbi"
+        interval_11d_model_dir = None if current_twin_ckpt is None else resolved_11d_model
 
         # 1. Obtain current 7D vector (from prior at k=0, or Track A checkpoint at k>=1).
         seven_d_info = infer_adjacent_rpt_track_a_seven_d(
@@ -996,10 +1375,12 @@ def run_mscc_closed_loop_rolling(
             cell_id=cid,
             start_rpt_cycle=int(start_rpt),
             end_rpt_cycle=int(end_rpt),
+            cycles=len(schedules[idx]),
             action_schedule=[list(a) for a in schedules[idx]],
             checkpoint_path=current_twin_ckpt,
-            eleven_d_source=("snapshot_0p1c" if current_twin_ckpt is None else "conditional_sbi"),
-            eleven_d_model_dir=resolved_11d_model,
+            initialization_mode=interval_init_mode,
+            eleven_d_source=interval_11d_source,
+            eleven_d_model_dir=interval_11d_model_dir,
             eleven_d_mode=eleven_d_mode,
             eleven_d_draw_count=eleven_d_draw_count,
             eleven_d_draw_index=eleven_d_draw_index,
@@ -1041,14 +1422,14 @@ def run_mscc_closed_loop_rolling(
             coord.save_checkpoint(pre_agg_ckpt)
             resume_for_prep = pre_agg_ckpt
 
-        # 5. Prepare + run Track A particle ensemble conditioned on Twin's native checkpoint & 11D.
+        # 5. Prepare + run Track A particle ensemble conditioned on Twin's native checkpoint (or Mode B cold start) & 11D.
         inferred_init_soh = (
             float(init_twin_soh)
             if init_twin_soh is not None
             else (
                 100.0 * float(proto_meta["start_observation_capacity_ah"]) / 3.5
                 if proto_meta.get("start_observation_capacity_ah") is not None
-                else 90.0
+                else 100.0 * float(current_qv[-1, 0])
             )
         )
         prep_fn(
@@ -1065,8 +1446,8 @@ def run_mscc_closed_loop_rolling(
             prior_config_path=resolved_7d_prior,
             init_twin=(resume_for_prep is None),
             twin_init_soh=inferred_init_soh if resume_for_prep is None else None,
-            eleven_d_source="conditional_sbi",
-            eleven_d_model_dir=resolved_11d_model,
+            eleven_d_source=interval_11d_source,
+            eleven_d_model_dir=interval_11d_model_dir,
             eleven_d_info=current_11d,
             start_observation_qv=current_qv,
             protocol_history=proto_meta["protocol_history"],
@@ -1139,7 +1520,9 @@ def run_mscc_closed_loop_rolling(
         # (7b) Conditional 11D re-identification on Twin's newly exported end_rpt native checkpoint
         exported_twin_ckpt = gated_obs["twin_checkpoint_path"]
         next_context = ctx_loader(exported_twin_ckpt)
-        # Do NOT catch EndpointConditionUnsupported: single-RPT models must fail loudly on RPT300+.
+        # Strict on intermediate milestones: single-RPT models must fail loudly when continuing.
+        # At the terminal milestone only, opt-in terminal_unsupported_11d_policy='snapshot_0p1c'
+        # records unsupported conditional phase honestly and falls back to snapshot SBI_0.1C.
         reid_kwargs = dict(
             context=next_context,
             observation_qv=gated_obs["end_observation_qv"],
@@ -1151,7 +1534,29 @@ def run_mscc_closed_loop_rolling(
             seed=eleven_d_seed + idx + 1,
             device=eleven_d_device,
         )
-        next_11d = dict(infer_11d(**reid_kwargs))
+        is_terminal_interval = idx == (len(pairs) - 1)
+        cond_11d_status = "completed"
+        cond_11d_reason: str | None = None
+        try:
+            next_11d = dict(infer_11d(**reid_kwargs))
+        except EndpointConditionUnsupported as exc:
+            if not (is_terminal_interval and terminal_unsupported_11d_policy == "snapshot_0p1c"):
+                raise
+            cond_11d_status = "unsupported_phase"
+            cond_11d_reason = str(exc)
+            next_11d = dict(
+                infer_snapshot_11d_from_qv(
+                    observation_qv=gated_obs["end_observation_qv"],
+                    prior_config_path=resolved_11d_prior,
+                    mode=eleven_d_mode,
+                    draw_count=eleven_d_draw_count,
+                    draw_index=eleven_d_draw_index,
+                    seed=eleven_d_seed + idx + 1,
+                    device=eleven_d_device,
+                )
+            )
+            next_11d["conditional_11d_status"] = cond_11d_status
+            next_11d["conditional_11d_unsupported_reason"] = cond_11d_reason
 
         # Persist updated 11D summary onto the Track A coordinator checkpoint when present on disk.
         if next_track_a_ckpt.is_file():
@@ -1160,19 +1565,34 @@ def run_mscc_closed_loop_rolling(
                 "cell_id": cid,
                 "rpt_cycle": int(end_rpt),
                 "source_phase": str(next_11d.get("source_phase")),
+                "eleven_d_source": str(next_11d.get("eleven_d_source", "conditional_sbi")),
                 "sampling_coordinates_11d": next_11d.get("sampling_coordinates_11d"),
                 "physical_values": next_11d.get("physical_values"),
             }
             updated_coord.save_checkpoint(next_track_a_ckpt)
 
+        start_0p1c_cap = _extract_start_0p1c_capacity_ah(
+            fwd_summary, fwd_dir=fwd_dir, start_rpt=int(start_rpt)
+        )
+        post_gate_metrics = _compute_post_gate_qv_metrics(
+            fwd_dir=fwd_dir,
+            end_observation_qv=gated_obs["end_observation_qv"],
+            twin_end_cap_ah=twin_rpt_info.get("discharge_capacity_ah"),
+        )
+        ensemble_cap_summary = _extract_track_a_ensemble_capacity_summary(track_a_dir, next_track_a_ckpt)
+
         completed_intervals.append(
             {
                 "interval": [int(start_rpt), int(end_rpt)],
+                "initialization_mode": interval_init_mode,
+                "action_first": [float(v) for v in schedules[idx][0]],
+                "action_cycles": int(len(schedules[idx])),
                 "eleven_d_before": current_11d,
                 "seven_d_used": seven_d_info,
                 "twin_nominal_forward": {
                     "output_dir": str(fwd_dir),
                     "status": fwd_summary.get("status"),
+                    "start_0p1c_capacity_ah": start_0p1c_cap,
                     "discharge_capacity_ah": twin_rpt_info.get("discharge_capacity_ah"),
                     "nominal_soh": twin_rpt_info.get("nominal_soh"),
                     "soh_vs_anchor": twin_rpt_info.get("soh_vs_anchor"),
@@ -1182,7 +1602,11 @@ def run_mscc_closed_loop_rolling(
                 "exported_twin_checkpoint_path": str(exported_twin_ckpt),
                 "rpt_gate_passed": True,
                 "observation_source": gated_obs["observation_source"],
+                "post_gate_comparison": post_gate_metrics,
+                "track_a_ensemble_capacity_summary": ensemble_cap_summary,
                 "track_a_update": agg_report,
+                "conditional_11d_reidentification_status": cond_11d_status,
+                "conditional_11d_unsupported_reason": cond_11d_reason,
                 "eleven_d_after_reidentified": next_11d,
             }
         )
@@ -1204,3 +1628,461 @@ def run_mscc_closed_loop_rolling(
     )
     _write_json_atomic(summary_path, final_summary)
     return final_summary
+
+
+def _load_simulated_and_real_qv_curves(
+    interval_entry: Mapping[str, Any],
+    *,
+    cell_id: int,
+    data_dir: Path,
+) -> tuple[np.ndarray | None, np.ndarray | None]:
+    from mscc_simulation.arbitrary_rpt_runner import load_observation_qv
+
+    end_rpt = int(interval_entry["interval"][1])
+    real_qv: np.ndarray | None = None
+    try:
+        real_qv = load_observation_qv(data_dir, cell_id=int(cell_id), rpt_cycle=end_rpt)
+    except FileNotFoundError:
+        real_qv = None
+
+    sim_qv: np.ndarray | None = None
+    fwd_dir_raw = (interval_entry.get("twin_nominal_forward") or {}).get("output_dir")
+    if fwd_dir_raw:
+        rpt_file = Path(str(fwd_dir_raw)) / "terminal_nominal_rpt.json"
+        if rpt_file.is_file():
+            rpt_payload = json.loads(rpt_file.read_text(encoding="utf-8"))
+            raw = (rpt_payload.get("qv_summary") or {}).get("model_encoded_qv")
+            if raw is not None:
+                arr = np.asarray(raw, dtype=np.float64)
+                if arr.shape == (100, 2) and np.isfinite(arr).all():
+                    sim_qv = arr
+    return real_qv, sim_qv
+
+
+def summarize_and_plot_rolling_capacity_gap(
+    *,
+    cell_id: int,
+    run_dirs: Sequence[str | Path],
+    output_dir: str | Path,
+    data_dir: str | Path | None = None,
+) -> dict[str, Any]:
+    """Compare real LG MJ1 cell trajectory against rolling MSCC runs and plot in results/."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    cid = int(cell_id)
+    if not run_dirs:
+        raise ValueError("provide at least one completed closed-loop run directory")
+    data_path = Path(data_dir or data_root()).expanduser().resolve()
+    out_path = Path(output_dir).expanduser().resolve()
+    out_path.mkdir(parents=True, exist_ok=True)
+
+    real_traj = load_lg_mj1_real_rpt_trajectory(cell_id=cid, data_dir=data_path)
+    real_rpts: dict[int, dict[str, Any]] = real_traj["rpts"]
+    real_cap_by_rpt: dict[int, float] = {
+        int(k): float(v["capacity_ah"]) for k, v in real_rpts.items()
+    }
+
+    parsed_runs: list[dict[str, Any]] = []
+    for raw_dir in run_dirs:
+        rdir = Path(raw_dir).expanduser().resolve()
+        summary_file = rdir / "closed_loop_summary.json"
+        if not summary_file.is_file():
+            raise FileNotFoundError(f"closed_loop_summary.json not found in {rdir}")
+        payload = json.loads(summary_file.read_text(encoding="utf-8"))
+        if int(payload["cell_id"]) != cid:
+            raise ValueError(
+                f"run {rdir} cell_id={payload['cell_id']} != requested cell_id={cid}"
+            )
+        if payload.get("status") != "completed":
+            raise ValueError(
+                f"run {rdir} status={payload.get('status')!r} != 'completed'"
+            )
+        rpt_cycles = [int(v) for v in payload["rpt_cycles"]]
+        intervals = list(payload["intervals"])
+        if not intervals:
+            raise ValueError(f"run {rdir} contains no completed intervals")
+
+        first_int = intervals[0]
+        start_rpt = int(rpt_cycles[0])
+        start_sim_cap = (first_int.get("twin_nominal_forward") or {}).get("start_0p1c_capacity_ah")
+        if start_sim_cap is None:
+            fwd_dir = Path(str((first_int.get("twin_nominal_forward") or {}).get("output_dir", "")))
+            start_sim_cap = _extract_start_0p1c_capacity_ah(
+                {}, fwd_dir=fwd_dir, start_rpt=start_rpt
+            )
+
+        points: list[dict[str, Any]] = []
+        if start_sim_cap is not None and start_rpt in real_cap_by_rpt:
+            q_real_s = real_cap_by_rpt[start_rpt]
+            q_sim_s = float(start_sim_cap)
+            points.append(
+                {
+                    "rpt_cycle": start_rpt,
+                    "role": "initial_anchor",
+                    "real_capacity_ah": q_real_s,
+                    "sim_twin_capacity_ah": q_sim_s,
+                    "gap_ah": q_sim_s - q_real_s,
+                    "rel_error_pct": 100.0 * (q_sim_s - q_real_s) / q_real_s,
+                    "track_a_mean_ah": None,
+                    "track_a_q05_ah": None,
+                    "track_a_q95_ah": None,
+                    "voltage_rmse_mv": None,
+                }
+            )
+
+        interval_metrics: list[dict[str, Any]] = []
+        for entry in intervals:
+            s_rpt, e_rpt = int(entry["interval"][0]), int(entry["interval"][1])
+            twin_cap = (entry.get("twin_nominal_forward") or {}).get("discharge_capacity_ah")
+            post_comp = entry.get("post_gate_comparison") or {}
+            v_rmse_mv = post_comp.get("voltage_rmse_mv")
+            if v_rmse_mv is None and e_rpt in real_cap_by_rpt:
+                fwd_dir_raw = (entry.get("twin_nominal_forward") or {}).get("output_dir")
+                real_qv_e, sim_qv_e = _load_simulated_and_real_qv_curves(
+                    entry, cell_id=cid, data_dir=data_path
+                )
+                if real_qv_e is not None and sim_qv_e is not None:
+                    v_rmse_mv = 1000.0 * float(
+                        np.sqrt(np.mean(np.square(1.7 * (sim_qv_e[:, 1] - real_qv_e[:, 1]))))
+                    )
+            ens = entry.get("track_a_ensemble_capacity_summary")
+            if ens is None:
+                ta_ckpt = Path(str((entry.get("track_a_update") or {}).get("checkpoint_path", "")))
+                if ta_ckpt.is_file():
+                    ens = _extract_track_a_ensemble_capacity_summary(ta_ckpt.parent, ta_ckpt)
+            q_real_e = real_cap_by_rpt.get(e_rpt)
+            q_sim_e = None if twin_cap is None else float(twin_cap)
+            gap = (
+                None
+                if q_real_e is None or q_sim_e is None
+                else float(q_sim_e - q_real_e)
+            )
+            rel_pct = (
+                None if gap is None or q_real_e in (None, 0.0) else 100.0 * gap / float(q_real_e)
+            )
+            points.append(
+                {
+                    "rpt_cycle": e_rpt,
+                    "role": "endpoint_rpt",
+                    "real_capacity_ah": q_real_e,
+                    "sim_twin_capacity_ah": q_sim_e,
+                    "gap_ah": gap,
+                    "rel_error_pct": rel_pct,
+                    "track_a_mean_ah": None if ens is None else float(ens["weighted_mean_ah"]),
+                    "track_a_q05_ah": None if ens is None else float(ens["weighted_q05_ah"]),
+                    "track_a_q95_ah": None if ens is None else float(ens["weighted_q95_ah"]),
+                    "voltage_rmse_mv": v_rmse_mv,
+                }
+            )
+            ta_up = entry.get("track_a_update") or {}
+            sei_q = ta_up.get("exact_weighted_sei_quantiles") or {}
+            sei_mean = ta_up.get("exact_weighted_sei_mean") or [None, None]
+            interval_metrics.append(
+                {
+                    "interval": [s_rpt, e_rpt],
+                    "action_first": entry.get("action_first"),
+                    "action_cycles": entry.get("action_cycles"),
+                    "start_sim_capacity_ah": (
+                        (entry.get("twin_nominal_forward") or {}).get("start_0p1c_capacity_ah")
+                    ),
+                    "end_sim_capacity_ah": q_sim_e,
+                    "real_end_capacity_ah": q_real_e,
+                    "gap_ah": gap,
+                    "abs_gap_ah": None if gap is None else abs(gap),
+                    "rel_error_pct": rel_pct,
+                    "voltage_rmse_mv": v_rmse_mv,
+                    "track_a_ess": ta_up.get("ess"),
+                    "track_a_did_resample": ta_up.get("did_resample"),
+                    "sei_diffusivity_mean_log10": sei_mean[0],
+                    "sei_molar_vol_mean_log10": sei_mean[1],
+                    "sei_quantiles_log10": sei_q,
+                    "conditional_11d_status": entry.get("conditional_11d_reidentification_status", "completed"),
+                }
+            )
+
+        end_gaps = [abs(m["gap_ah"]) for m in interval_metrics if m["gap_ah"] is not None]
+        parsed_runs.append(
+            {
+                "run_dir": str(rdir),
+                "run_name": rdir.name,
+                "start_rpt_cycle": start_rpt,
+                "end_rpt_cycle": int(rpt_cycles[-1]),
+                "rpt_cycles": rpt_cycles,
+                "initial_initialization_mode": payload.get("initial_initialization_mode"),
+                "points": points,
+                "interval_metrics": interval_metrics,
+                "endpoint_mae_ah": (None if not end_gaps else float(np.mean(end_gaps))),
+                "endpoint_rmse_ah": (
+                    None if not end_gaps else float(np.sqrt(np.mean(np.square(end_gaps))))
+                ),
+                "endpoint_max_abs_gap_ah": (None if not end_gaps else float(np.max(end_gaps))),
+                "raw_intervals": intervals,
+            }
+        )
+
+    parsed_runs.sort(key=lambda item: (item["start_rpt_cycle"], -len(item["rpt_cycles"]), item["run_name"]))
+
+    # Figure 1: Main RPT-Capacity trajectory & signed gap plot across all start RPTs on same axes.
+    main_fig_path = out_path / f"cell_{cid}_rolling_capacity_comparison.png"
+    fig, (ax_cap, ax_gap) = plt.subplots(
+        2,
+        1,
+        figsize=(11.0, 8.2),
+        dpi=200,
+        sharex=True,
+        constrained_layout=True,
+        gridspec_kw={"height_ratios": [2.2, 1.15]},
+    )
+
+    real_qv_rpts = sorted(k for k, v in real_rpts.items() if v.get("has_qv_curve"))
+    real_qv_caps = [real_cap_by_rpt[k] for k in real_qv_rpts]
+    if 0 in real_cap_by_rpt and real_qv_rpts:
+        ax_cap.plot(
+            [0, real_qv_rpts[0]],
+            [real_cap_by_rpt[0], real_qv_caps[0]],
+            linestyle="--",
+            color="#555555",
+            linewidth=1.5,
+            zorder=2,
+        )
+        ax_cap.scatter(
+            [0],
+            [real_cap_by_rpt[0]],
+            facecolors="white",
+            edgecolors="#333333",
+            marker="D",
+            s=62,
+            linewidths=1.8,
+            zorder=4,
+            label=f"Real Cell {cid} RPT0 Fresh Retention (scalar only: {real_cap_by_rpt[0]:.3f} Ah)",
+        )
+    ax_cap.plot(
+        real_qv_rpts,
+        real_qv_caps,
+        color="#111111",
+        marker="s",
+        markersize=7.5,
+        linewidth=2.5,
+        zorder=5,
+        label=f"Real Cell {cid} ({real_traj.get('protocol_history') or 'LG_MJ1'}) 0.1C RPT Baseline",
+    )
+    for rx, ry in zip(real_qv_rpts, real_qv_caps):
+        ax_cap.annotate(
+            f"{ry:.3f}",
+            (rx, ry),
+            textcoords="offset points",
+            xytext=(0, -14),
+            ha="center",
+            fontsize=8.5,
+            color="#111111",
+            fontweight="bold",
+        )
+
+    palette = ("#1f77b4", "#d62728", "#2ca02c", "#9467bd", "#ff7f0e", "#17becf")
+    markers = ("o", "^", "D", "v", "P", "X")
+    ax_gap.axhline(0.0, color="#111111", linestyle="--", linewidth=1.3, zorder=1)
+
+    for run_i, run in enumerate(parsed_runs):
+        color = palette[run_i % len(palette)]
+        marker = markers[run_i % len(markers)]
+        pts = [p for p in run["points"] if p["sim_twin_capacity_ah"] is not None]
+        xs = [p["rpt_cycle"] for p in pts]
+        ys = [p["sim_twin_capacity_ah"] for p in pts]
+        gaps = [p["gap_ah"] for p in pts]
+        horizon_str = "->".join(str(c) for c in run["rpt_cycles"])
+        lbl = f"Start RPT{run['start_rpt_cycle']} ({horizon_str}, MAE={run['endpoint_mae_ah']:.3f} Ah)"
+        ax_cap.plot(
+            xs,
+            ys,
+            color=color,
+            marker=marker,
+            markersize=7.0 - 0.5 * min(run_i, 3),
+            linewidth=2.0,
+            alpha=0.92,
+            zorder=4,
+            label=lbl,
+        )
+        # Shade Track A weighted [q05, q95] ensemble capacity band at assimilated RPT milestones.
+        band_x = [p["rpt_cycle"] for p in pts if p["track_a_q05_ah"] is not None and p["track_a_q95_ah"] is not None]
+        band_lo = [p["track_a_q05_ah"] for p in pts if p["track_a_q05_ah"] is not None and p["track_a_q95_ah"] is not None]
+        band_hi = [p["track_a_q95_ah"] for p in pts if p["track_a_q05_ah"] is not None and p["track_a_q95_ah"] is not None]
+        if band_x:
+            if len(band_x) >= 2:
+                ax_cap.fill_between(band_x, band_lo, band_hi, color=color, alpha=0.14, zorder=2)
+            for bx, blo, bhi in zip(band_x, band_lo, band_hi):
+                ax_cap.plot([bx, bx], [blo, bhi], color=color, linewidth=1.2, alpha=0.65, zorder=3)
+
+        ax_gap.plot(
+            xs,
+            gaps,
+            color=color,
+            marker=marker,
+            markersize=6.5 - 0.5 * min(run_i, 3),
+            linewidth=1.8,
+            alpha=0.9,
+            zorder=3,
+            label=f"Start RPT{run['start_rpt_cycle']}",
+        )
+        for gx, gy, p in zip(xs, gaps, pts):
+            if p["role"] == "endpoint_rpt" and run_i == 0 and p["rel_error_pct"] is not None:
+                ax_gap.annotate(
+                    f"{gy:+.3f} Ah\n({p['rel_error_pct']:+.1f}%)",
+                    (gx, gy),
+                    textcoords="offset points",
+                    xytext=(0, 8 if gy >= 0 else -20),
+                    ha="center",
+                    fontsize=7.8,
+                    color=color,
+                )
+
+    ax_cap.set_ylabel("0.1C Discharge Capacity [Ah]", fontsize=11)
+    ax_cap.set_title(
+        f"LG MJ1 Cell {cid} ({real_traj.get('protocol_history') or ''}) Rolling Closed-Loop MSCC vs Real RPT Trajectory",
+        fontsize=12.5,
+        fontweight="bold",
+    )
+    ax_cap.grid(True, linestyle=":", alpha=0.55)
+    ax_cap.legend(loc="best", fontsize=8.5, frameon=True)
+
+    ax_gap.set_xlabel("RPT Cycle Number", fontsize=11)
+    ax_gap.set_ylabel("Capacity Gap\n(Q_sim - Q_real) [Ah]", fontsize=10.5)
+    all_ticks = sorted(set(real_rpts.keys()) | {p["rpt_cycle"] for r in parsed_runs for p in r["points"]})
+    ax_gap.set_xticks(all_ticks)
+    ax_gap.grid(True, linestyle=":", alpha=0.55)
+    ax_gap.legend(loc="best", fontsize=8.3, ncol=min(4, max(1, len(parsed_runs))), frameon=True)
+
+    fig.savefig(main_fig_path, bbox_inches="tight")
+    plt.close(fig)
+
+    # Figure 2: Endpoint 0.1C Q-V curve overlays (longest rolling run) + Track A SEI-2D assimilation diagnostics.
+    diag_fig_path = out_path / f"cell_{cid}_qv_and_track_a_diagnostics.png"
+    primary_run = max(parsed_runs, key=lambda r: (len(r["interval_metrics"]), -r["start_rpt_cycle"]))
+    primary_intervals = primary_run["raw_intervals"]
+    n_iv = len(primary_intervals)
+    n_cols = max(2, n_iv)
+    fig2 = plt.figure(figsize=(3.8 * n_cols, 7.2), dpi=180)
+    gs = fig2.add_gridspec(2, n_cols, hspace=0.35, wspace=0.28)
+    for i, entry in enumerate(primary_intervals):
+        ax_qv = fig2.add_subplot(gs[0, i])
+        e_rpt = int(entry["interval"][1])
+        real_qv_e, sim_qv_e = _load_simulated_and_real_qv_curves(
+            entry, cell_id=cid, data_dir=data_path
+        )
+        if real_qv_e is not None:
+            ax_qv.plot(
+                3.5 * real_qv_e[:, 0],
+                2.5 + 1.7 * real_qv_e[:, 1],
+                color="#111111",
+                linewidth=2.0,
+                label=f"Real RPT{e_rpt}",
+            )
+        if sim_qv_e is not None:
+            ax_qv.plot(
+                3.5 * sim_qv_e[:, 0],
+                2.5 + 1.7 * sim_qv_e[:, 1],
+                color="#1f77b4",
+                linestyle="--",
+                linewidth=1.8,
+                label=f"Twin RPT{e_rpt}",
+            )
+        m_row = primary_run["interval_metrics"][i]
+        v_str = f"{m_row['voltage_rmse_mv']:.1f} mV" if m_row["voltage_rmse_mv"] is not None else "n/a"
+        dq_str = f"{m_row['gap_ah']:+.3f} Ah" if m_row["gap_ah"] is not None else "n/a"
+        ax_qv.set_title(f"RPT{entry['interval'][0]}->{e_rpt}\nRMSE={v_str}, dQ={dq_str}", fontsize=9.5)
+        ax_qv.set_xlabel("Capacity [Ah]", fontsize=8.5)
+        if i == 0:
+            ax_qv.set_ylabel("Terminal Voltage [V]", fontsize=9.0)
+        ax_qv.grid(True, linestyle=":", alpha=0.5)
+        ax_qv.legend(loc="best", fontsize=7.5)
+
+    # Bottom row: SEI-2D parameter evolution and capacity error across ALL runs.
+    mid_col = max(1, n_cols // 2)
+    ax_sei = fig2.add_subplot(gs[1, :mid_col])
+    ax_ess = fig2.add_subplot(gs[1, mid_col:])
+    for run_i, run in enumerate(parsed_runs):
+        color = palette[run_i % len(palette)]
+        marker = markers[run_i % len(markers)]
+        xs = [m["interval"][1] for m in run["interval_metrics"]]
+        dsei = [m["sei_diffusivity_mean_log10"] for m in run["interval_metrics"]]
+        ess = [m["track_a_ess"] for m in run["interval_metrics"]]
+        if all(v is not None for v in dsei):
+            ax_sei.plot(xs, dsei, color=color, marker=marker, label=f"Start RPT{run['start_rpt_cycle']}")
+        if all(v is not None for v in ess):
+            ax_ess.plot(xs, ess, color=color, marker=marker, label=f"Start RPT{run['start_rpt_cycle']}")
+    ax_sei.set_title("Track A Posterior Mean: log10(sei_lithium_diffusivity)", fontsize=10)
+    ax_sei.set_xlabel("Assimilated RPT Cycle", fontsize=9)
+    ax_sei.set_ylabel("log10 Value", fontsize=9)
+    ax_sei.grid(True, linestyle=":", alpha=0.5)
+    ax_sei.legend(loc="best", fontsize=8)
+
+    ax_ess.set_title("Track A Particle Filter Effective Sample Size (ESS)", fontsize=10)
+    ax_ess.set_xlabel("Assimilated RPT Cycle", fontsize=9)
+    ax_ess.set_ylabel("ESS", fontsize=9)
+    ax_ess.grid(True, linestyle=":", alpha=0.5)
+    ax_ess.legend(loc="best", fontsize=8)
+
+    fig2.suptitle(
+        f"LG MJ1 Cell {cid}: Endpoint 0.1C Q-V Profiles & Track A SEI-2D Assimilation Diagnostics",
+        fontsize=11.5,
+        fontweight="bold",
+    )
+    fig2.savefig(diag_fig_path, bbox_inches="tight")
+    plt.close(fig2)
+
+    serializable_runs = [
+        {k: v for k, v in r.items() if k != "raw_intervals"}
+        for r in parsed_runs
+    ]
+    summary_payload = {
+        "schema_version": 1,
+        "purpose": "lg_mj1_rolling_closed_loop_capacity_gap_comparison",
+        "cell_id": cid,
+        "protocol_history": real_traj.get("protocol_history"),
+        "real_trajectory": real_rpts,
+        "runs": serializable_runs,
+        "figures": {
+            "rolling_capacity_comparison_png": str(main_fig_path),
+            "qv_and_track_a_diagnostics_png": str(diag_fig_path),
+        },
+        "noise_calibrated_from_hardware": False,
+        "track_b_status": "frozen",
+        "parameter_truth_available": False,
+        "verdict_emitted": False,
+        "scientific_acceptance": False,
+    }
+    summary_json_path = out_path / "capacity_gap_comparison_summary.json"
+    _write_json_atomic(summary_json_path, summary_payload)
+
+    md_lines = [
+        f"# LG MJ1 Cell {cid} ({real_traj.get('protocol_history') or ''}) 多起点滚动闭环容量对照",
+        "",
+        "- **注意**：M/D/H 协议已改写至 4D MSCC 充电包络（`exact_waveform_match=false`），观测噪声沿用未标定 `uncalibrated_fisher_ruler_fallback`（`noise_calibrated_from_hardware=false`），全局 Track B 继续冻结（`track_b_status=\"frozen\"`），不输出参数真值或科学通过判定（`parameter_truth_available=false`, `verdict_emitted=false`）。",
+        "",
+        "## 图表产物",
+        "",
+        f"- 主容量对比与差值图：[`{main_fig_path.name}`]({main_fig_path.name})",
+        f"- 终点 0.1C Q–V 与 Track A 诊断图：[`{diag_fig_path.name}`]({diag_fig_path.name})",
+        f"- 结构化数值摘要：[`{summary_json_path.name}`]({summary_json_path.name})",
+        "",
+        "## 各起点滚动仿真终点容量 vs 实测对比",
+        "",
+        "| 滚动起点 | 区间 | MSCC 动作 `[C1,C2,C3,C4]` | 实测容量 [Ah] | Twin 仿真 [Ah] | 偏差 `Q_sim - Q_real` [Ah] | 相对误差 [%] | 0.1C Q-V RMSE [mV] |",
+        "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    for run in serializable_runs:
+        for m in run["interval_metrics"]:
+            iv = f"RPT{m['interval'][0]}->{m['interval'][1]}"
+            act = str(m.get("action_first") or "")
+            q_r = "n/a" if m["real_end_capacity_ah"] is None else f"{m['real_end_capacity_ah']:.4f}"
+            q_s = "n/a" if m["end_sim_capacity_ah"] is None else f"{m['end_sim_capacity_ah']:.4f}"
+            gap = "n/a" if m["gap_ah"] is None else f"{m['gap_ah']:+.4f}"
+            rel = "n/a" if m["rel_error_pct"] is None else f"{m['rel_error_pct']:+.2f}%"
+            rmse = "n/a" if m["voltage_rmse_mv"] is None else f"{m['voltage_rmse_mv']:.2f}"
+            md_lines.append(
+                f"| Start RPT{run['start_rpt_cycle']} | {iv} | `{act}` | {q_r} | {q_s} | {gap} | {rel} | {rmse} |"
+            )
+    (out_path / "README.md").write_text("\n".join(md_lines) + "\n", encoding="utf-8")
+    return summary_payload

@@ -1433,7 +1433,11 @@ def _execute_particle_forward(
                 status = str(diag.get("status", "solver_failure"))
                 reason = str(diag.get("terminal_reason", "diagnostic_failed"))
             else:
-                start_cap = float(getattr(engine, "_zero_anchor_discharge_capacity_ah", 3.5) or 3.5)
+                start_cap = float(
+                    getattr(engine, "_baseline_0p1c_discharge_capacity_ah", None)
+                    or getattr(engine, "_zero_anchor_discharge_capacity_ah", 3.5)
+                    or 3.5
+                )
                 y_obs = extract_mscc_external_observables(
                     cycle_records=cycle_records,
                     end_0p1c_diagnostic=diag,
