@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import json
 from pathlib import Path
 
@@ -955,3 +956,418 @@ def test_eleven_d_seed_flag_forwards_and_rejects_mismatched_evidence(monkeypatch
     )
     assert info["seed"] == 1106
     assert resolved == ckpt_resolved
+
+
+# --- Issue #30 P1: canonical split, results-root priority, provenance, projections ---
+
+_SYNTHETIC_RPT_CAPACITY_AH = {100: 3.01, 200: 3.00, 300: 2.99, 400: 2.98, 500: 2.97}
+
+_EXPECTED_TEST_EXPOSURE = {
+    22: ["phase1_rpt200_observation_residual_search", "phase2_mscc_chain_and_mdh_checkpoints"],
+    43: ["phase2_mscc_chain_and_mdh_checkpoints"],
+    66: ["phase2_mscc_chain_and_mdh_checkpoints"],
+}
+
+
+def _registered_validation_cells() -> set[int]:
+    split = json.loads((ROOT / "configs/internal/sbi_0p1c_real_split.json").read_text(encoding="utf-8"))
+    return {int(value) for value in split["cell_ids"]["validation"]}
+
+
+def _synthetic_endpoint_roster(*, checkpointed_cells: set[int] | None = None) -> list[dict]:
+    from scripts.joule_mj1_mscc_capacity_acceptance import RPT_CYCLES, _canonical_cell_split
+
+    available_cells = set(checkpointed_cells or ())
+    rows: list[dict] = []
+    for cell in range(1, 82):
+        for rpt in RPT_CYCLES:
+            available = cell in available_cells
+            rows.append(
+                {
+                    "slug": f"joule_mj1_cell_{cell}_rpt_{rpt}",
+                    "split": "all",
+                    "cell_id": cell,
+                    "cell_split": _canonical_cell_split(cell),
+                    "rpt_cycle": rpt,
+                    "checkpoint_path": (
+                        f"/fixture/MSCC/cell_{cell}/rpt_{rpt}/endpoint_checkpoint.json"
+                        if available
+                        else None
+                    ),
+                    "checkpoint_status": "available" if available else "unavailable_checkpoint",
+                    "observation_status": "ready",
+                    "observation_qv_path": f"/fixture/obs/cell_{cell}_rpt_{rpt}.npy",
+                }
+            )
+    return rows
+
+
+def _write_endpoint_results(root: Path, roster: list[dict], *, cells: set[int]) -> None:
+    for entry in roster:
+        if int(entry["cell_id"]) not in cells:
+            continue
+        target = root / str(entry["slug"])
+        target.mkdir(parents=True, exist_ok=True)
+        (target / "endpoint_reload_result.json").write_text(
+            json.dumps(
+                {
+                    "cell_id": int(entry["cell_id"]),
+                    "rpt_cycle": int(entry["rpt_cycle"]),
+                    "status": "completed",
+                    "accepted": True,
+                    "reload_capacity_error_ah": 0.0,
+                }
+            ),
+            encoding="utf-8",
+        )
+
+
+def _synthetic_interval_roster(tmp_path: Path) -> list[dict]:
+    from scripts.joule_mj1_mscc_capacity_acceptance import _canonical_cell_split
+
+    obs = tmp_path / "synthetic_obs"
+    obs.mkdir(parents=True, exist_ok=True)
+    paths: dict[tuple[int, int], Path] = {}
+    for cell in range(1, 82):
+        for rpt, capacity in _SYNTHETIC_RPT_CAPACITY_AH.items():
+            path = obs / f"cell_{cell}_rpt_{rpt}.npy"
+            _write_qv(path, capacity)
+            paths[(cell, rpt)] = path
+    rows: list[dict] = []
+    for cell in range(1, 82):
+        for start in (100, 200, 300, 400):
+            end = start + 100
+            rows.append(
+                {
+                    "slug": f"joule_mj1_cell_{cell}_rpt_{start}_{end}",
+                    "split": "all",
+                    "cell_id": cell,
+                    "cell_split": _canonical_cell_split(cell),
+                    "protocol_source": "joule_mj1_real_rpt",
+                    "start_rpt_cycle": start,
+                    "end_rpt_cycle": end,
+                    "cycles": 100,
+                    "start_observation_qv_path": str(paths[(cell, start)]),
+                    "end_observation_qv_path": str(paths[(cell, end)]),
+                    "checkpoint_path": None,
+                }
+            )
+    return rows
+
+
+def _write_interval_results(root: Path, roster: list[dict], *, cells: set[int]) -> None:
+    for entry in roster:
+        if int(entry["cell_id"]) not in cells:
+            continue
+        start = int(entry["start_rpt_cycle"])
+        end = int(entry["end_rpt_cycle"])
+        q_start = _SYNTHETIC_RPT_CAPACITY_AH[start]
+        q_end = _SYNTHETIC_RPT_CAPACITY_AH[end]
+        _write_result(root / str(entry["slug"]), q_start=q_start, q_end=q_end, reload_q=q_start, q100=q_end)
+
+
+def test_endpoint_reload_uses_canonical_cell_split_and_rejects_conflicts(tmp_path: Path) -> None:
+    from scripts.joule_mj1_mscc_capacity_acceptance import run_one_endpoint_reload
+
+    conflicting = {
+        "slug": "joule_mj1_cell_22_rpt_500",
+        "cell_id": 22,
+        "rpt_cycle": 500,
+        "cell_split": "development",
+        "protocol_history": "MDHMM",
+        "observation_qv_path": str(tmp_path / "missing.npy"),
+        "checkpoint_path": None,
+    }
+    with pytest.raises(ValueError, match="does not match registered split"):
+        run_one_endpoint_reload(roster_entry=conflicting, output_dir=tmp_path / "reload")
+
+    canonical = {**conflicting, "cell_split": "test", "rpt_cycle": 100}
+    result = run_one_endpoint_reload(roster_entry=canonical, output_dir=tmp_path / "canonical")
+    assert result["status"] == "not_attempted_missing_observation"
+
+
+def test_endpoint_reload_validates_registered_split_when_field_is_absent(tmp_path: Path) -> None:
+    from scripts.joule_mj1_mscc_capacity_acceptance import run_one_endpoint_reload
+
+    row = {
+        "slug": "joule_mj1_cell_999_rpt_200",
+        "cell_id": 999,
+        "rpt_cycle": 200,
+        "observation_qv_path": str(tmp_path / "missing.npy"),
+        "checkpoint_path": None,
+    }
+    with pytest.raises(ValueError, match="not in the registered cell split"):
+        run_one_endpoint_reload(roster_entry=row, output_dir=tmp_path / "reload")
+
+
+def test_endpoint_aggregate_prefers_results_root_over_stale_roster_path(
+    monkeypatch, tmp_path: Path
+) -> None:
+    _install_checkpoint_fixture(monkeypatch)
+    roster = build_full_endpoint_roster()
+
+    stale_dir = tmp_path / "stale"
+    stale_dir.mkdir()
+    stale_result = stale_dir / "endpoint_reload_result.json"
+    stale_result.write_text(
+        json.dumps(
+            {
+                "status": "completed",
+                "accepted": True,
+                "reload_capacity_error_ah": 0.004,
+            }
+        ),
+        encoding="utf-8",
+    )
+    entry = next(row for row in roster if row["cell_id"] == 5 and row["rpt_cycle"] == 200)
+    entry["result_path"] = str(stale_result)
+
+    new_root = tmp_path / "selected_model"
+    new_dir = new_root / str(entry["slug"])
+    new_dir.mkdir(parents=True)
+    new_result = new_dir / "endpoint_reload_result.json"
+    new_result.write_text(
+        json.dumps(
+            {
+                "status": "capacity_failed",
+                "accepted": False,
+                "reload_capacity_error_ah": 0.009,
+            }
+        ),
+        encoding="utf-8",
+    )
+    stale_only = next(row for row in roster if row["cell_id"] == 6 and row["rpt_cycle"] == 200)
+    stale_only["result_path"] = str(stale_result)
+
+    summary = aggregate_endpoint_acceptance(roster=roster, results_root=new_root)
+    selected_row = next(
+        row for row in summary["rows"] if row["cell_id"] == 5 and row["rpt_cycle"] == 200
+    )
+    assert selected_row["status"] == "capacity_failed"
+    assert selected_row["accepted"] is False
+    assert selected_row["result_path"] == str(new_result.resolve())
+
+    unread_row = next(
+        row for row in summary["rows"] if row["cell_id"] == 6 and row["rpt_cycle"] == 200
+    )
+    assert unread_row["status"] == "not_attempted"
+    assert unread_row["accepted"] is False
+
+
+def test_checkpoint_provenance_classification() -> None:
+    from scripts.joule_mj1_mscc_capacity_acceptance import _classify_checkpoint_provenance
+
+    assert _classify_checkpoint_provenance(None) == "unavailable"
+    assert _classify_checkpoint_provenance("") == "unavailable"
+    cases = {
+        "MSCC/joule_mj1_phase2_mscc_chains/cell_1/interval_100_200/rpt_200_checkpoint/endpoint_checkpoint.json": "phase2_mscc_chain",
+        "MSCC/endpoint_shared_native/multi_rpt/rpt_300/cell_1/interval/endpoint_full_charge/endpoint_checkpoint.json": "mdh_multi_rpt",
+        "MSCC/endpoint_shared_native/cell_1/rpt_200/endpoint_checkpoint.json": "mdh_rpt200_legacy",
+        "MSCC/endpoint_rpt200_interval_mean/interval/endpoint_full_charge/endpoint_checkpoint.json": "mdh_rpt200_legacy",
+        "MSCC/registered_mscc_chains/cell_1/rpt_200/endpoint_checkpoint.json": "registered_mscc_chain",
+        "7D/interval_campaign/cell_1/rpt_200/endpoint_checkpoint.json": "other",
+    }
+    for path, expected in cases.items():
+        assert _classify_checkpoint_provenance(path) == expected
+
+
+def test_builders_record_checkpoint_provenance_class(monkeypatch) -> None:
+    from scripts.joule_mj1_mscc_capacity_acceptance import _classify_checkpoint_provenance
+
+    _install_checkpoint_fixture(monkeypatch)
+    endpoints = build_full_endpoint_roster()
+    intervals = build_full_interval_roster()
+    assert all("checkpoint_provenance_class" in row for row in endpoints + intervals)
+    assert all(
+        row["checkpoint_provenance_class"] == _classify_checkpoint_provenance(row["checkpoint_path"])
+        for row in endpoints + intervals
+    )
+    assert sum(row["checkpoint_provenance_class"] == "unavailable" for row in endpoints) == 270
+    assert sum(row["checkpoint_provenance_class"] == "other" for row in endpoints) == 135
+
+
+def test_aggregate_summaries_record_provenance_and_exposure(monkeypatch, tmp_path: Path) -> None:
+    from scripts.joule_mj1_mscc_capacity_acceptance import HISTORICAL_TEST_EXPOSURE
+
+    assert HISTORICAL_TEST_EXPOSURE == _EXPECTED_TEST_EXPOSURE
+    _install_checkpoint_fixture(monkeypatch)
+    endpoint_summary = aggregate_endpoint_acceptance(
+        roster=build_full_endpoint_roster(), results_root=tmp_path
+    )
+    expected_accounting = {
+        "zero_contact_cell_count": 9,
+        "historical_exposure_cell_count": 3,
+        "historical_exposure_cells": _EXPECTED_TEST_EXPOSURE,
+    }
+    assert endpoint_summary["test_exposure_accounting"] == expected_accounting
+    assert endpoint_summary["by_checkpoint_provenance"] == {"other": 135, "unavailable": 270}
+    stratified = endpoint_summary["stratified_metrics"]
+    assert stratified["rpt100_chain_origin_count"] == 81
+    assert stratified["named_missing_rpt100_observation_cells"] == [67, 74, 75, 78]
+    assert stratified["rpt200_500_attemptable"] == 135
+    assert stratified["rpt200_500_accepted"] == 0
+    assert stratified["rpt200_500_pass_rate"] == pytest.approx(0.0)
+
+    interval_summary = aggregate_acceptance(
+        roster=build_full_interval_roster(),
+        results_root=tmp_path,
+        resolution_ah=0.0,
+        project_cell_split="validation",
+    )
+    assert interval_summary["expected_key_count"] == 48
+    assert interval_summary["test_exposure_accounting"] == expected_accounting
+    assert interval_summary["by_checkpoint_provenance"] == {"other": 15, "unavailable": 33}
+    interval_stratified = interval_summary["stratified_metrics"]
+    assert interval_stratified["rpt100_chain_origin_intervals"] == 12
+    assert interval_stratified["completed_count"] == 0
+    assert interval_stratified["mae_mah"] is None
+    assert interval_stratified["lt5_hit_count"] == 0
+    assert interval_stratified["tail_ge66_count"] == 0
+
+
+def test_validation_endpoint_projection_rejects_missing_duplicate_and_foreign_keys(
+    tmp_path: Path,
+) -> None:
+    roster = _synthetic_endpoint_roster(checkpointed_cells=_registered_validation_cells())
+    missing = [row for row in roster if not (row["cell_id"] == 5 and row["rpt_cycle"] == 100)]
+    with pytest.raises(ValueError, match="validation endpoint"):
+        aggregate_endpoint_acceptance(roster=missing, results_root=tmp_path, split="validation")
+
+    duplicated = roster + [next(row for row in roster if row["cell_id"] == 5 and row["rpt_cycle"] == 100)]
+    with pytest.raises(ValueError, match="duplicate"):
+        aggregate_endpoint_acceptance(roster=duplicated, results_root=tmp_path, split="validation")
+
+
+def test_validation_interval_projection_rejects_missing_and_duplicate_keys(tmp_path: Path) -> None:
+    roster = _synthetic_interval_roster(tmp_path)
+    missing = [
+        row for row in roster if not (row["cell_id"] == 5 and row["start_rpt_cycle"] == 100)
+    ]
+    with pytest.raises(ValueError, match="validation interval"):
+        aggregate_acceptance(
+            roster=missing,
+            results_root=tmp_path / "results",
+            resolution_ah=0.0,
+            project_cell_split="validation",
+        )
+
+    duplicated = roster + [
+        next(row for row in roster if row["cell_id"] == 5 and row["start_rpt_cycle"] == 100)
+    ]
+    with pytest.raises(ValueError, match="duplicate"):
+        aggregate_acceptance(
+            roster=duplicated,
+            results_root=tmp_path / "results",
+            resolution_ah=0.0,
+            project_cell_split="validation",
+        )
+
+
+def test_projected_60_and_48_summaries_pass_and_fail_the_release_gate(tmp_path: Path) -> None:
+    from scripts.joule_mj1_mscc_capacity_acceptance import _require_test_release_artifacts
+
+    validation_cells = _registered_validation_cells()
+    model = tmp_path / "model"
+    model.mkdir()
+    (model / "estimator.pt").write_bytes(b"model")
+    (model / "estimator_spec.json").write_text("{}", encoding="utf-8")
+    results = tmp_path / "results"
+
+    endpoint_roster = _synthetic_endpoint_roster(checkpointed_cells=validation_cells)
+    _write_endpoint_results(results, endpoint_roster, cells=validation_cells)
+    reload_summary = aggregate_endpoint_acceptance(
+        roster=endpoint_roster,
+        results_root=results,
+        model_dir=model,
+        split="validation",
+    )
+    assert reload_summary["split"] == "validation"
+    assert reload_summary["total"] == 60
+    assert reload_summary["expected_key_count"] == 60
+    assert reload_summary["accepted"] == 60
+    assert reload_summary["release_ready"] is True
+    assert reload_summary["status"] == "complete"
+    assert reload_summary["diagnostic"] is False
+    assert reload_summary["stratified_metrics"]["rpt100_chain_origin_count"] == 12
+    assert reload_summary["stratified_metrics"]["rpt200_500_attemptable"] == 48
+    assert reload_summary["stratified_metrics"]["rpt200_500_accepted"] == 48
+
+    interval_roster = _synthetic_interval_roster(tmp_path)
+    _write_interval_results(results, interval_roster, cells=validation_cells)
+    forward_summary = aggregate_acceptance(
+        roster=interval_roster,
+        results_root=results,
+        resolution_ah=0.0,
+        model_dir=model,
+        project_cell_split="validation",
+    )
+    assert forward_summary["split"] == "validation"
+    assert forward_summary["total"] == 48
+    assert forward_summary["expected_key_count"] == 48
+    assert forward_summary["accepted"] == 48
+    assert forward_summary["release_ready"] is True
+    assert forward_summary["status"] == "complete"
+    assert forward_summary["diagnostic"] is False
+    stratified = forward_summary["stratified_metrics"]
+    assert stratified["rpt100_chain_origin_intervals"] == 12
+    assert stratified["completed_count"] == 48
+    assert stratified["mae_mah"] == pytest.approx(0.0, abs=1.0e-3)
+    assert stratified["median_abs_err_mah"] == pytest.approx(0.0, abs=1.0e-3)
+    assert stratified["lt5_hit_count"] == 48
+    assert stratified["lt5_hit_rate"] == pytest.approx(1.0)
+    assert stratified["tail_ge66_count"] == 0
+    assert stratified["tail_ge66_lt5_hit_count"] == 0
+
+    base: dict[str, dict] = {
+        "forward_validation": forward_summary,
+        "reload_validation": reload_summary,
+    }
+    paths: dict[str, Path] = {}
+    for name, payload in base.items():
+        path = tmp_path / f"{name}.json"
+        path.write_text(json.dumps(payload), encoding="utf-8")
+        paths[name] = path
+    _require_test_release_artifacts(release_artifacts=paths, model_dir=model)
+
+    def _missing_key(payload: dict) -> None:
+        payload["rows"].pop()
+
+    def _superset(payload: dict) -> None:
+        payload["rows"].append({**payload["rows"][0], "cell_id": 22})
+
+    def _test_row(payload: dict) -> None:
+        payload["rows"][0]["cell_id"] = 22
+
+    def _unaccepted_row(payload: dict) -> None:
+        payload["rows"][0]["accepted"] = False
+
+    def _uncompleted_row(payload: dict) -> None:
+        payload["rows"][0]["status"] = "failed"
+
+    def _diagnostic_row(payload: dict) -> None:
+        payload["rows"][0]["diagnostic"] = True
+
+    def _wrong_model(payload: dict) -> None:
+        payload["selected_model_dir"] = str((tmp_path / "other_model").resolve())
+
+    mutations = {
+        "missing_key": _missing_key,
+        "superset": _superset,
+        "test_row": _test_row,
+        "unaccepted_row": _unaccepted_row,
+        "uncompleted_row": _uncompleted_row,
+        "diagnostic_row": _diagnostic_row,
+        "wrong_model": _wrong_model,
+    }
+    for artifact_name in base:
+        for label, mutate in mutations.items():
+            payload = copy.deepcopy(base[artifact_name])
+            payload["status"] = "complete"
+            payload["release_ready"] = True
+            mutate(payload)
+            path = tmp_path / f"{artifact_name}_{label}.json"
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            mutated_paths = dict(paths)
+            mutated_paths[artifact_name] = path
+            with pytest.raises(RuntimeError):
+                _require_test_release_artifacts(release_artifacts=mutated_paths, model_dir=model)

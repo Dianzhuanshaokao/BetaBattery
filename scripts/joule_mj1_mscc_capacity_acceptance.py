@@ -50,6 +50,13 @@ EXPECTED_TEST_CELLS = {22, 43, 66}
 EXPECTED_INTERVALS["all"] = 81 * 4
 EXPECTED_ENDPOINTS = 81 * 5
 RPT_CYCLES = (100, 200, 300, 400, 500)
+NAMED_MISSING_RPT100_OBSERVATION_CELLS = (67, 74, 75, 78)
+STRATIFIED_TAIL_ERROR_AH = 0.066  # 66 mAh tail used by the D2:B distribution report
+HISTORICAL_TEST_EXPOSURE = {
+    22: ["phase1_rpt200_observation_residual_search", "phase2_mscc_chain_and_mdh_checkpoints"],
+    43: ["phase2_mscc_chain_and_mdh_checkpoints"],
+    66: ["phase2_mscc_chain_and_mdh_checkpoints"],
+}
 
 
 def results_root(value: str | Path | None = None) -> Path:
@@ -202,6 +209,46 @@ def _roster_cell_split(roster_entry: Mapping[str, Any]) -> str:
             f"registered split {cell_split!r} for cell {roster_entry['cell_id']}"
         )
     return cell_split
+
+
+def _classify_checkpoint_provenance(checkpoint_path: str | Path | None) -> str:
+    """Classify where a native endpoint checkpoint came from, for D5:A accounting."""
+    if checkpoint_path is None:
+        return "unavailable"
+    text = str(checkpoint_path).strip().replace("\\", "/")
+    if not text:
+        return "unavailable"
+    if "joule_mj1_phase2_mscc_chains" in text:
+        return "phase2_mscc_chain"
+    if "endpoint_shared_native/multi_rpt" in text:
+        return "mdh_multi_rpt"
+    if "endpoint_shared_native/cell_" in text or "endpoint_rpt200_interval_mean" in text:
+        return "mdh_rpt200_legacy"
+    if "registered_mscc_chains" in text:
+        return "registered_mscc_chain"
+    return "other"
+
+
+def _registered_cells_for_split(split: str) -> set[int]:
+    """Return one frozen split's cell ids from the registered whole-cell assignment."""
+    split_doc = _load_json("configs/internal/sbi_0p1c_real_split.json")
+    groups = split_doc.get("cell_ids")
+    if not isinstance(groups, Mapping) or split not in groups:
+        raise ValueError(f"registered split lacks a {split!r} cell group")
+    return {int(value) for value in groups[split]}
+
+
+def _test_exposure_accounting() -> dict[str, Any]:
+    """Report zero-contact vs historically exposed frozen test cells (D5:A)."""
+    test_cells = _registered_cells_for_split("test")
+    exposed = set(HISTORICAL_TEST_EXPOSURE)
+    return {
+        "zero_contact_cell_count": len(test_cells - exposed),
+        "historical_exposure_cell_count": len(exposed & test_cells),
+        "historical_exposure_cells": {
+            cell: list(events) for cell, events in sorted(HISTORICAL_TEST_EXPOSURE.items())
+        },
+    }
 
 
 def _full_interval_keyset() -> set[tuple[int, int, int]]:
@@ -395,6 +442,7 @@ def build_full_interval_roster(
                     "exact_waveform_match": False,
                     "checkpoint_path": None if checkpoint is None else _portable_path(checkpoint),
                     "checkpoint_status": "available" if checkpoint is not None else "unavailable_checkpoint",
+                    "checkpoint_provenance_class": _classify_checkpoint_provenance(checkpoint),
                     "result_path": None,
                     "start_observation_qv_path": _portable_path(start_actual),
                     "end_observation_qv_path": _portable_path(end_actual),
@@ -462,6 +510,7 @@ def build_full_endpoint_roster(
                     "observation_status": "ready" if qv_path.is_file() else "unavailable_observation",
                     "checkpoint_path": None if checkpoint is None else _portable_path(checkpoint),
                     "checkpoint_status": "available" if checkpoint is not None else "unavailable_checkpoint",
+                    "checkpoint_provenance_class": _classify_checkpoint_provenance(checkpoint),
                     "physical_observation_source": "Joule_LG_MJ1_0p1C_RPT",
                     "source_matched": False,
                     "parameter_truth_available": False,
@@ -1041,6 +1090,37 @@ def calibrate_resolution(
     }
 
 
+def _interval_stratified_metrics(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """Read-only D2:B distribution report over completed interval predictions."""
+    completed = [row for row in rows if row.get("status") == "completed"]
+    abs_errors_mah = [
+        abs(float(row["q_end_error_ah"])) * 1000.0
+        for row in completed
+        if row.get("q_end_error_ah") is not None
+    ]
+    scored = len(abs_errors_mah)
+    lt5_hit_count = sum(value < 5.0 for value in abs_errors_mah)
+    tail_ge66_count = sum(
+        value >= STRATIFIED_TAIL_ERROR_AH * 1000.0 for value in abs_errors_mah
+    )
+    return {
+        "rpt100_chain_origin_intervals": sum(
+            int(row["start_rpt_cycle"]) == 100 for row in rows
+        ),
+        "completed_count": len(completed),
+        "mae_mah": (sum(abs_errors_mah) / scored) if scored else None,
+        "median_abs_err_mah": (float(np.median(abs_errors_mah)) if scored else None),
+        "lt5_hit_count": lt5_hit_count,
+        "lt5_hit_rate": (lt5_hit_count / scored) if scored else None,
+        "tail_ge66_count": tail_ge66_count,
+        # Disjointness audit: a >=66 mAh tail row cannot also be a <5 mAh hit.
+        "tail_ge66_lt5_hit_count": sum(
+            STRATIFIED_TAIL_ERROR_AH * 1000.0 <= value < 5.0
+            for value in abs_errors_mah
+        ),
+    }
+
+
 def aggregate_acceptance(
     *,
     roster: Sequence[Mapping[str, Any]],
@@ -1049,6 +1129,7 @@ def aggregate_acceptance(
     release_artifacts: Mapping[str, str | Path] | None = None,
     model_dir: str | Path | None = None,
     diagnostic: bool = False,
+    project_cell_split: str | None = None,
 ) -> dict[str, Any]:
     split = str(roster[0]["split"]) if roster else "unknown"
     interval_keys = {
@@ -1057,15 +1138,43 @@ def aggregate_acceptance(
     }
     if len(interval_keys) != len(roster):
         raise ValueError("interval roster contains duplicate (cell,start,end) keys")
-    expected_keys = _full_interval_keyset() if split == "all" else interval_keys
-    if split == "all" and interval_keys != expected_keys:
-        missing_keys = sorted(expected_keys - interval_keys)
-        unexpected_keys = sorted(interval_keys - expected_keys)
-        raise ValueError(
-            "full interval roster key set differs from the registered 81×4 scope: "
-            f"missing={missing_keys[:8]} ({len(missing_keys)} total), "
-            f"unexpected={unexpected_keys[:8]} ({len(unexpected_keys)} total)"
-        )
+    if project_cell_split is not None:
+        if project_cell_split != "validation":
+            raise ValueError(f"unsupported projected cell split {project_cell_split!r}")
+        validation_cells = _registered_cells_for_split("validation")
+        expected_keys = {
+            (cell, start, start + 100)
+            for cell in validation_cells
+            for start in (100, 200, 300, 400)
+        }
+        selected = [row for row in roster if _roster_cell_split(row) == "validation"]
+        selected_keys = [
+            (int(row["cell_id"]), int(row["start_rpt_cycle"]), int(row["end_rpt_cycle"]))
+            for row in selected
+        ]
+        if len(selected_keys) != len(set(selected_keys)):
+            raise ValueError("validation interval projection contains duplicate keys")
+        missing_keys = sorted(expected_keys - set(selected_keys))
+        unexpected_keys = sorted(set(selected_keys) - expected_keys)
+        if missing_keys or unexpected_keys:
+            raise ValueError(
+                "validation interval projection key set differs from the registered 12×4 scope: "
+                f"missing={missing_keys[:8]} ({len(missing_keys)} total), "
+                f"unexpected={unexpected_keys[:8]} ({len(unexpected_keys)} total)"
+            )
+        roster = selected
+        interval_keys = expected_keys
+        split = "validation"
+    else:
+        expected_keys = _full_interval_keyset() if split == "all" else interval_keys
+        if split == "all" and interval_keys != expected_keys:
+            missing_keys = sorted(expected_keys - interval_keys)
+            unexpected_keys = sorted(interval_keys - expected_keys)
+            raise ValueError(
+                "full interval roster key set differs from the registered 81×4 scope: "
+                f"missing={missing_keys[:8]} ({len(missing_keys)} total), "
+                f"unexpected={unexpected_keys[:8]} ({len(unexpected_keys)} total)"
+            )
     cell_splits = {_roster_cell_split(row) for row in roster}
     if split == "test" or "test" in cell_splits:
         if diagnostic:
@@ -1074,7 +1183,16 @@ def aggregate_acceptance(
     rows: list[dict[str, Any]] = []
     for entry in roster:
         result_dir = entry.get("result_dir") or (Path(results_root) / str(entry["slug"]))
-        rows.append(score_capacity_series(roster_entry=entry, result_dir=result_dir, resolution_ah=resolution_ah, diagnostic=diagnostic))
+        scored = score_capacity_series(
+            roster_entry=entry,
+            result_dir=result_dir,
+            resolution_ah=resolution_ah,
+            diagnostic=diagnostic,
+        )
+        scored["checkpoint_provenance_class"] = _classify_checkpoint_provenance(
+            entry.get("checkpoint_path")
+        )
+        rows.append(scored)
     accepted = [row for row in rows if row.get("accepted") is True]
     accepted_keys = {
         (int(row["cell_id"]), int(row["start_rpt_cycle"]), int(row["end_rpt_cycle"]))
@@ -1087,12 +1205,14 @@ def aggregate_acceptance(
         }
         for source in sorted({str(row["protocol_source"]) for row in rows})
     }
+    by_provenance = Counter(str(row["checkpoint_provenance_class"]) for row in rows)
     key_coverage_complete = interval_keys == expected_keys
     release_ready = key_coverage_complete and accepted_keys == expected_keys
     return {
         "schema_version": 1,
         "status": "complete" if all(row.get("status") == "completed" for row in rows) else "incomplete",
         "split": split,
+        "diagnostic": bool(diagnostic),
         "total": len(rows),
         "expected_key_count": len(expected_keys),
         "key_coverage_status": "complete" if key_coverage_complete else "incomplete",
@@ -1102,6 +1222,9 @@ def aggregate_acceptance(
         "resolution_ah": float(resolution_ah),
         "selected_model_dir": None if model_dir is None else str(_rooted(model_dir)),
         "by_protocol_source": by_source,
+        "by_checkpoint_provenance": dict(sorted(by_provenance.items())),
+        "stratified_metrics": _interval_stratified_metrics(rows),
+        "test_exposure_accounting": _test_exposure_accounting(),
         "rows": rows,
         "parameter_truth_available": False,
         "verdict_emitted": False,
@@ -2053,7 +2176,7 @@ def run_one_endpoint_reload(
 
     cell_id = int(roster_entry["cell_id"])
     rpt_cycle = int(roster_entry["rpt_cycle"])
-    cell_split = str(roster_entry["cell_split"])
+    cell_split = _roster_cell_split(roster_entry)
     output_path = _rooted(output_dir)
     if output_path.exists() and not dry_run:
         raise FileExistsError(f"refusing existing endpoint reload output: {output_path}")
@@ -2209,13 +2332,35 @@ def aggregate_endpoint_acceptance(
     roster: Sequence[Mapping[str, Any]],
     results_root: str | Path,
     model_dir: str | Path | None = None,
+    split: str = "all",
 ) -> dict[str, Any]:
-    """Score all 405 endpoint reload keys without dropping unavailable or failed rows."""
+    """Score the 405 endpoint reload keys, or project exactly the 60 validation keys."""
+    if split not in ("all", "validation"):
+        raise ValueError(f"split must be 'all' or 'validation', got {split!r}")
+    if split == "validation":
+        validation_cells = _registered_cells_for_split("validation")
+        expected_keys = {(cell, rpt) for cell in validation_cells for rpt in RPT_CYCLES}
+        selected = [entry for entry in roster if _roster_cell_split(entry) == "validation"]
+        selected_keys = [(int(entry["cell_id"]), int(entry["rpt_cycle"])) for entry in selected]
+        if len(selected_keys) != len(set(selected_keys)):
+            raise ValueError("validation endpoint projection contains duplicate keys")
+        missing_keys = sorted(expected_keys - set(selected_keys))
+        unexpected_keys = sorted(set(selected_keys) - expected_keys)
+        if missing_keys or unexpected_keys:
+            raise ValueError(
+                "validation endpoint projection key set differs from the registered 12×5 scope: "
+                f"missing={missing_keys[:8]} ({len(missing_keys)} total), "
+                f"unexpected={unexpected_keys[:8]} ({len(unexpected_keys)} total)"
+            )
+        roster = selected
+    else:
+        expected_keys = _full_endpoint_keyset()
     rows: list[dict[str, Any]] = []
     for entry in roster:
         result_path = _rooted(
-            str(entry.get("result_path") or (Path(results_root) / str(entry["slug"]) / "endpoint_reload_result.json"))
+            Path(results_root) / str(entry["slug"]) / "endpoint_reload_result.json"
         )
+        checkpoint_path = entry.get("checkpoint_path")
         if entry.get("observation_status") != "ready":
             row_status = "unavailable_observation"
             result = None
@@ -2243,6 +2388,7 @@ def aggregate_endpoint_acceptance(
                 "status": row_status,
                 "result_path": str(result_path) if result is not None else None,
                 "diagnostic_result_paths": list(entry.get("diagnostic_result_paths", ())),
+                "checkpoint_provenance_class": _classify_checkpoint_provenance(checkpoint_path),
                 "reload_capacity_error_ah": error,
                 "accepted": accepted,
                 "parameter_truth_available": False,
@@ -2250,33 +2396,64 @@ def aggregate_endpoint_acceptance(
             }
         )
     keys = {(row["cell_id"], row["rpt_cycle"]) for row in rows}
-    if len(rows) != EXPECTED_ENDPOINTS or len(keys) != len(rows):
+    if len(keys) != len(rows):
+        raise ValueError("endpoint acceptance contains duplicate (cell,RPT) keys")
+    if split == "all":
+        if len(rows) != EXPECTED_ENDPOINTS:
+            raise ValueError(
+                "endpoint acceptance must retain 405 unique keys, "
+                f"found rows={len(rows)}, unique_keys={len(keys)}"
+            )
+        _assert_exact_keyset(keys, expected_keys, label="endpoint acceptance")
+    elif keys != expected_keys:
         raise ValueError(
-            "endpoint acceptance must retain 405 unique keys, "
-            f"found rows={len(rows)}, unique_keys={len(keys)}"
+            "validation endpoint projection key set differs from the registered 12×5 scope"
         )
-    _assert_exact_keyset(
-        keys,
-        _full_endpoint_keyset(),
-        label="endpoint acceptance",
-    )
     counts = Counter(str(row["status"]) for row in rows)
-    accepted = sum(row["accepted"] for row in rows)
+    accepted_count = sum(row["accepted"] for row in rows)
     all_attempted = all(
         row["status"] not in {"not_attempted", "unavailable_checkpoint", "unavailable_observation"}
         for row in rows
     )
+    by_provenance = Counter(str(row["checkpoint_provenance_class"]) for row in rows)
+    attemptable = 0
+    attemptable_accepted = 0
+    for entry, row in zip(roster, rows, strict=True):
+        if int(entry["rpt_cycle"]) < 200:
+            continue
+        if (
+            entry.get("observation_status", "ready") == "ready"
+            and entry.get("checkpoint_status", "available") == "available"
+        ):
+            attemptable += 1
+            attemptable_accepted += int(bool(row["accepted"]))
+    present_cells = {int(entry["cell_id"]) for entry in roster}
     return {
         "schema_version": 1,
         "status": "complete" if all_attempted else "incomplete",
         "key_coverage_status": "complete",
-        "split": "all",
+        "split": split,
+        "diagnostic": False,
         "total": len(rows),
-        "accepted": accepted,
-        "release_ready": accepted == EXPECTED_ENDPOINTS,
+        "expected_key_count": len(expected_keys),
+        "accepted": accepted_count,
+        "release_ready": accepted_count == len(expected_keys),
         "capacity_tolerance_ah": CAPACITY_TOLERANCE_AH,
         "selected_model_dir": None if model_dir is None else str(_rooted(model_dir)),
         "by_status": dict(sorted(counts.items())),
+        "by_checkpoint_provenance": dict(sorted(by_provenance.items())),
+        "stratified_metrics": {
+            "rpt100_chain_origin_count": sum(int(row["rpt_cycle"]) == 100 for row in rows),
+            "named_missing_rpt100_observation_cells": sorted(
+                set(NAMED_MISSING_RPT100_OBSERVATION_CELLS) & present_cells
+            ),
+            "rpt200_500_attemptable": attemptable,
+            "rpt200_500_accepted": attemptable_accepted,
+            "rpt200_500_pass_rate": (
+                attemptable_accepted / attemptable if attemptable else None
+            ),
+        },
+        "test_exposure_accounting": _test_exposure_accounting(),
         "rows": rows,
         "parameter_truth_available": False,
         "verdict_emitted": False,
@@ -2313,6 +2490,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     aggregate.add_argument("--reload-validation-summary", type=Path, default=None)
     aggregate.add_argument("--reload-test-summary", type=Path, default=None)
     aggregate.add_argument("--diagnostic", action="store_true")
+    aggregate.add_argument("--project-cell-split", choices=("validation",), default=None)
 
     run_one = sub.add_parser("run-one")
     run_one.add_argument("--roster", type=Path, required=True)
@@ -2349,6 +2527,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     aggregate_endpoints.add_argument("--results-root", type=Path, required=True)
     aggregate_endpoints.add_argument("--model-dir", type=Path, default=None)
     aggregate_endpoints.add_argument("--output", type=Path, required=True)
+    aggregate_endpoints.add_argument("--split", choices=("all", "validation"), default="all")
 
     prepare_fit_replay = sub.add_parser("prepare-fit-replay")
     prepare_fit_replay.add_argument("--roster", type=Path, required=True)
@@ -2445,9 +2624,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             roster=endpoints,
             results_root=args.results_root,
             model_dir=args.model_dir,
+            split=args.split,
         )
         _write_json(args.output, summary)
-        print(json.dumps({key: summary[key] for key in ("status", "total", "accepted", "release_ready", "by_status")}, indent=2))
+        print(json.dumps({key: summary[key] for key in ("split", "status", "total", "accepted", "release_ready", "by_status")}, indent=2))
         return 0
     if args.command == "prepare-fit-replay":
         roster_payload = _load_json(args.roster)
@@ -2619,6 +2799,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         release_artifacts=release_artifacts,
         model_dir=args.model_dir,
         diagnostic=args.diagnostic,
+        project_cell_split=args.project_cell_split,
     )
     _write_json(args.output, summary)
     print(json.dumps({k: summary[k] for k in ("split", "status", "total", "accepted", "release_ready", "by_protocol_source")}, indent=2))

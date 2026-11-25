@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import os
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any, Mapping, Sequence
@@ -9,6 +11,38 @@ import numpy as np
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def _shared_tree(name: str) -> Path:
+    """Resolve a shared tree (results/data) when running from an isolated worktree."""
+    configured = os.environ.get(f"BETABATTERY_{name.upper()}_DIR")
+    if configured:
+        return Path(configured).expanduser().resolve()
+    try:
+        common = subprocess.run(
+            ["git", "rev-parse", "--git-common-dir"],
+            cwd=ROOT,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return (ROOT / name).resolve()
+    common_path = Path(common)
+    if not common_path.is_absolute():
+        common_path = ROOT / common_path
+    shared = common_path.resolve().parent / name
+    return shared.resolve() if shared.exists() else (ROOT / name).resolve()
+
+
+def _shared_results_dir() -> Path:
+    return _shared_tree("results")
+
+
+def _shared_data_dir() -> Path:
+    return _shared_tree("data")
+
+
 SRC_DIR = ROOT / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
@@ -454,8 +488,8 @@ def test_real_engine_record_schema_and_builder_assembly(monkeypatch: pytest.Monk
     }
     engine = _default_real_engine_builder(
         sample,
-        data_dir=ROOT / "data",
-        results_dir=ROOT / "results",
+        data_dir=_shared_data_dir(),
+        results_dir=_shared_results_dir(),
         simulation_config_path=ROOT / "configs" / "mscc_simulation.json",
         eleven_d_prior_config_path=ROOT / "configs" / "sbi_0p1c_prior.json",
     )
@@ -471,7 +505,7 @@ def test_real_engine_record_schema_and_builder_assembly(monkeypatch: pytest.Monk
     seen_ckpt_paths: list[Path] = []
     orig_load = state_mod.load_endpoint_checkpoint
     default_rpt200_ckpt = adj_mod.resolve_endpoint_checkpoint_path(
-        results_dir=ROOT / "results",
+        results_dir=_shared_results_dir(),
         cell_id=8,
         start_rpt_cycle=200,
     )
@@ -484,8 +518,8 @@ def test_real_engine_record_schema_and_builder_assembly(monkeypatch: pytest.Monk
     sample_explicit = {**sample, "checkpoint_path": str(explicit_ckpt)}
     engine_explicit = _default_real_engine_builder(
         sample_explicit,
-        data_dir=ROOT / "data",
-        results_dir=ROOT / "results",
+        data_dir=_shared_data_dir(),
+        results_dir=_shared_results_dir(),
         simulation_config_path=ROOT / "configs" / "mscc_simulation.json",
         eleven_d_prior_config_path=ROOT / "configs" / "sbi_0p1c_prior.json",
     )
