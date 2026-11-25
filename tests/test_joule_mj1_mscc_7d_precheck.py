@@ -745,12 +745,66 @@ def test_conditional_predictor_reads_adjacent_protocol_and_only_cycle0(tmp_path:
     )
     assert predictor._cycle0_capacity(measurement) == pytest.approx(3.101)
 
-    draws_a = predictor._triangular_sample(prior, n_samples=128, seed=4)
-    draws_b = predictor._triangular_sample(prior, n_samples=128, seed=4)
+    nested = tmp_path / "nested_series.json"
+    nested.write_text(
+        '{"metadata":{"series":[{"cycle_number":0,"status":"completed",'
+        '"discharge_capacity_ah":3.9}]}}',
+        encoding="utf-8",
+    )
+    assert predictor._cycle0_capacity(nested) is None
+    for index, cycle_number in enumerate((False, 0.5)):
+        invalid_cycle = tmp_path / f"invalid_cycle_{index}.json"
+        invalid_cycle.write_text(
+            json.dumps({"series": [{"cycle_number": cycle_number, "status": "completed", "discharge_capacity_ah": 3.1}]}),
+            encoding="utf-8",
+        )
+        assert predictor._cycle0_capacity(invalid_cycle) is None
+
+    assert predictor._canonical_cell_split(1) == "development"
+    assert predictor._canonical_cell_split(5) == "validation"
+    assert predictor._canonical_cell_split(6) == "test"
+    model = {"parameters": [2.0, 2.0, 0.0, 0.0, 0.0], "inventory_exponent": 0.75}
+    context = {
+        "planar_sei_mol": 7.0e-4,
+        "source_protocol_code": "D",
+        "start_rpt_cycle": 300,
+    }
+    theta, _ = predictor._invert_response(model, context, 30.0, prior=prior)
     bounds = np.asarray([[item.lower, item.upper] for item in prior])
-    assert np.array_equal(draws_a, draws_b)
-    assert np.all(draws_a >= bounds[:, 0])
-    assert np.all(draws_a <= bounds[:, 1])
+    assert np.all(np.asarray(theta) >= bounds[:, 0])
+    assert np.all(np.asarray(theta) <= bounds[:, 1])
+    assert theta[2:] == pytest.approx([item.mode for item in prior[2:]])
+    ray = np.linspace(0.0, 1.0, 2001)
+    ray_index = int(np.argmin(np.abs((-17.45 + 0.445 * ray) - theta[0])))
+    assert theta[0] == pytest.approx(-17.45 + 0.445 * ray[ray_index])
+    assert theta[1] == pytest.approx(-4.15 - 0.370 * ray[ray_index])
+
+
+def test_conditional_predictor_rejects_noncanonical_pool_split(tmp_path: Path) -> None:
+    from scripts import joule_mj1_mscc_7d_conditional_predictor as predictor
+
+    diagnostic_root = tmp_path / "diagnostic"
+    pool_dir = diagnostic_root / "cell_5_rpt_200_n8_s44_seed0"
+    pool_dir.mkdir(parents=True)
+    interval = {
+        "cell_id": 5,
+        "cell_split": "validation",
+        "split": "validation",
+        "start_rpt_cycle": 200,
+    }
+    (pool_dir / "candidate_roster.json").write_text(
+        json.dumps({"cell_split": "development", "interval": interval}),
+        encoding="utf-8",
+    )
+    # This deliberately invalid JSON proves split rejection happens before the summary is opened.
+    (pool_dir / "fit_replay_summary.json").write_text("not json", encoding="utf-8")
+    with pytest.raises(ValueError, match="split label mismatch"):
+        predictor._load_response_training(
+            diagnostic_root,
+            endpoint_root=tmp_path,
+            reload_rows={},
+            intervals=[],
+        )
 
 
 def test_conditional_predictor_export_is_development_only_and_deterministic(tmp_path: Path) -> None:
@@ -904,6 +958,10 @@ def test_conditional_predictor_export_is_development_only_and_deterministic(tmp_
     assert posterior["terminal_observation_used"] is False
     assert posterior["fit_replay_only"] is False
     assert posterior["q0_source"] == "start_state_ridge_fallback"
+    assert posterior["sei_inventory_source"] == "synthetic_fallback"
+    assert posterior["planar_sei_mol"] == pytest.approx(0.0007 + 5e-8)
+    assert results[0]["predictor_spec"]["model"] == "joule_mj1_mscc_7d_conditional_predictor_v3"
+    assert results[0]["predictor_spec"]["development_training"]["p2d_response"]["loo_grouping"] == "cell_id"
     assert posterior["cell_id"] == 5 and posterior["start_rpt_cycle"] == 200
     assert not Path(validation_interval["end_observation_qv_path"]).exists()
     bounds = np.asarray([[item.lower, item.upper] for item in prior])
@@ -913,6 +971,8 @@ def test_conditional_predictor_export_is_development_only_and_deterministic(tmp_
     assert manifest["training_particle_count"] == 9
     assert all(row["cell_id"] in {1, 2, 3} for row in manifest["training_particles"])
     assert all(row["q0_ah"] > row["q100_ah"] for row in manifest["training_particles"])
+    for row in results[0]["posteriors"]:
+        assert np.allclose(np.asarray(row["theta_log10"])[2:], [item.mode for item in prior[2:]])
 
     for filename in ("predictor_spec.json", "training_particles_manifest.json"):
         assert (tmp_path / "model_first" / filename).read_bytes() == (tmp_path / "model_second" / filename).read_bytes()

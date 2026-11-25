@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import argparse
+from functools import lru_cache
 import json
 import math
+import os
 import re
 from pathlib import Path
 from typing import Any, Mapping, Sequence
@@ -18,6 +20,8 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 START_RPTS = (200, 300, 400)
 PROTOCOLS = ("M", "D", "H")
 RIDGE_ALPHAS = (0.1, 1.0, 10.0, 100.0)
+OBS_SHRINKAGE_WEIGHTS = (0.0, 0.15, 0.30)
+SEI_INVENTORY_REFERENCE_MOL = 7.0e-4
 
 
 def _read_json(path: Path) -> Any:
@@ -51,6 +55,44 @@ def _capacity_ah(qv_path: str | Path, *, base: Path = PROJECT_ROOT) -> float:
     return float(qv[-1, 0] * 3.5)
 
 
+@lru_cache(maxsize=1)
+def _canonical_cell_splits() -> dict[int, str]:
+    payload = _read_json(PROJECT_ROOT / "configs/internal/sbi_0p1c_real_split.json")
+    result: dict[int, str] = {}
+    for split, cell_ids in payload["cell_ids"].items():
+        for cell_id in cell_ids:
+            key = int(cell_id)
+            if key in result:
+                raise ValueError(f"cell_{key} occurs in multiple canonical splits")
+            result[key] = str(split)
+    return result
+
+
+def _canonical_cell_split(cell_id: int) -> str:
+    if type(cell_id) is not int:
+        raise TypeError("cell_id must be an int")
+    try:
+        return _canonical_cell_splits()[cell_id]
+    except KeyError as exc:
+        raise ValueError(f"cell_{cell_id} is absent from the canonical real-cell split") from exc
+
+
+def _validated_interval_split(interval: Mapping[str, Any], *, outer_split: str | None = None) -> str:
+    cell_id = int(interval["cell_id"])
+    canonical = _canonical_cell_split(cell_id)
+    labels = []
+    if "cell_split" in interval:
+        labels.append(interval["cell_split"])
+    split_label = interval.get("split")
+    if split_label in ("development", "validation", "test"):
+        labels.append(split_label)
+    if outer_split is not None:
+        labels.append(outer_split)
+    if any(str(label) != canonical for label in labels):
+        raise ValueError(f"split label mismatch for cell_{cell_id}: canonical={canonical!r}, labels={labels!r}")
+    return canonical
+
+
 def _previous_interval(
     row: Mapping[str, Any],
     intervals: Sequence[Mapping[str, Any]],
@@ -68,58 +110,101 @@ def _previous_interval(
     return matches[0] if matches else None
 
 
+def _read_json_string(stream: Any) -> str | None:
+    chars = ['"']
+    escaped = False
+    while True:
+        char = stream.read(1)
+        if not char:
+            return None
+        chars.append(char)
+        if escaped:
+            escaped = False
+        elif char == "\\":
+            escaped = True
+        elif char == '"':
+            return str(json.loads("".join(chars)))
+
+
+def _read_first_object(stream: Any) -> Mapping[str, Any] | None:
+    chars = ["{"]
+    depth = 1
+    in_string = False
+    escaped = False
+    while depth:
+        char = stream.read(1)
+        if not char:
+            return None
+        chars.append(char)
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+        elif char == '"':
+            in_string = True
+        elif char in "[{":
+            depth += 1
+        elif char in "]}":
+            depth -= 1
+    record = json.loads("".join(chars))
+    return record if isinstance(record, Mapping) else None
+
+
 def _read_first_series_object(path: Path) -> Mapping[str, Any] | None:
-    """Read only ``series[0]`` from a measurement JSON, without consuming later cycles."""
+    """Read top-level ``series[0]`` only, without consuming later cycles."""
     with path.open("r", encoding="utf-8") as stream:
-        token = '"series"'
-        window = ""
-        while True:
-            char = stream.read(1)
-            if not char:
-                return None
-            window = (window + char)[-len(token) :]
-            if window == token:
-                break
-        while True:
-            char = stream.read(1)
-            if not char:
-                return None
-            if char == "[":
-                break
-        while True:
-            char = stream.read(1)
-            if not char:
-                return None
-            if not char.isspace():
-                if char != "{":
-                    return None
-                break
-        chars = ["{"]
+        first = stream.read(1)
+        while first and first.isspace():
+            first = stream.read(1)
+        if first != "{":
+            return None
         depth = 1
-        in_string = False
-        escaped = False
         while depth:
             char = stream.read(1)
             if not char:
                 return None
-            chars.append(char)
-            if in_string:
-                if escaped:
-                    escaped = False
-                elif char == "\\":
-                    escaped = True
-                elif char == '"':
-                    in_string = False
-            elif char == '"':
-                in_string = True
-            elif char == "{":
+            if char == '"':
+                key = _read_json_string(stream)
+                if key is None:
+                    return None
+                after_token = stream.tell()
+                while True:
+                    next_char = stream.read(1)
+                    if not next_char or not next_char.isspace():
+                        break
+                if next_char == ":":
+                    if depth == 1 and key == "series":
+                        while True:
+                            next_char = stream.read(1)
+                            if not next_char or not next_char.isspace():
+                                break
+                        if next_char != "[":
+                            return None
+                        while True:
+                            next_char = stream.read(1)
+                            if not next_char or not next_char.isspace():
+                                break
+                        if next_char != "{":
+                            return None
+                        record = _read_first_object(stream)
+                        if (
+                            not isinstance(record, Mapping)
+                            or type(record.get("cycle_number")) is not int
+                            or record.get("cycle_number") != 0
+                        ):
+                            return None
+                        return record
+                else:
+                    stream.seek(after_token)
+                continue
+            if char in "[{":
                 depth += 1
-            elif char == "}":
+            elif char in "]}":
                 depth -= 1
-        record = json.loads("".join(chars))
-    if not isinstance(record, Mapping) or int(record.get("cycle_number", -1)) != 0:
-        return None
-    return record
+    return None
 
 
 def _cycle0_capacity(path: Path) -> float | None:
@@ -148,6 +233,66 @@ def _series_identity(summary_path: Path) -> tuple[int, int] | None:
     rpt = re.search(r"rpt[_-](\d+)", text)
     if cell and rpt:
         return int(cell.group(1)), int(rpt.group(1))
+    return None
+
+
+@lru_cache(maxsize=128)
+def _native_checkpoint_solid_lithium(checkpoint_path: str) -> dict[str, float]:
+    from mscc_simulation.endpoint_state import load_endpoint_checkpoint
+
+    checkpoint = load_endpoint_checkpoint(checkpoint_path)
+    solid = checkpoint.pending_handoff.target_solid_lithium
+    return {
+        name: float(getattr(solid, name))
+        for name in ("planar_sei_mol", "crack_sei_mol", "dead_mol")
+    }
+
+
+def _native_solid_lithium_inventory(
+    *,
+    cell_id: int,
+    start_rpt: int,
+    endpoint_root: Path,
+    endpoint_dir: Path,
+    checkpoint_path: str | Path | None,
+) -> dict[str, float] | None:
+    roots: list[Path] = []
+    configured_root = os.environ.get("BETABATTERY_RESULTS_DIR")
+    if configured_root:
+        roots.append(Path(configured_root).expanduser().resolve())
+    roots.extend(parent for parent in (endpoint_root, *endpoint_root.parents) if parent.name == "results")
+    roots = list(dict.fromkeys(roots))
+    checkpoint_paths: list[Path] = []
+    direct = endpoint_dir / "endpoint_checkpoint.json"
+    if not roots and checkpoint_path is None and not direct.is_file():
+        return None
+    from mscc_simulation.arbitrary_rpt_runner import resolve_endpoint_checkpoint_path
+
+    if checkpoint_path is not None:
+        explicit = resolve_endpoint_checkpoint_path(
+            results_dir=roots[0] if roots else PROJECT_ROOT / "results",
+            cell_id=cell_id,
+            start_rpt_cycle=start_rpt,
+            checkpoint_path=checkpoint_path,
+            allow_missing=True,
+        )
+        if explicit is not None:
+            checkpoint_paths.append(explicit)
+    if direct.is_file():
+        checkpoint_paths.append(direct)
+    if roots:
+        for results_root in roots:
+            path = resolve_endpoint_checkpoint_path(
+                results_dir=results_root,
+                cell_id=cell_id,
+                start_rpt_cycle=start_rpt,
+                allow_missing=True,
+            )
+            if path is not None:
+                checkpoint_paths.append(path)
+    for checkpoint_path in dict.fromkeys(checkpoint_paths):
+        if (checkpoint_path.parent / "native_state.pkl").is_file():
+            return _native_checkpoint_solid_lithium(str(checkpoint_path))
     return None
 
 
@@ -199,6 +344,21 @@ def _load_endpoint_context(
     delta = tail.get("corrected_handoff_delta") or {}
     if not isinstance(delta, Mapping):
         raise ValueError(f"RPT{start_rpt} start-state tail lacks corrected handoff deltas: {tail_path}")
+    solid_lithium = _native_solid_lithium_inventory(
+        cell_id=cell_id,
+        start_rpt=start_rpt,
+        endpoint_root=endpoint_root,
+        endpoint_dir=endpoint_dir,
+        checkpoint_path=inputs.get("checkpoint_path"),
+    )
+    sei_inventory_source = "native_checkpoint_solid_lithium"
+    if solid_lithium is None:
+        sei_inventory_source = "synthetic_fallback"
+        solid_lithium = {
+            "planar_sei_mol": SEI_INVENTORY_REFERENCE_MOL + float(delta.get("planar_sei_mol") or 0.0),
+            "crack_sei_mol": float(delta.get("crack_sei_mol") or 0.0),
+            "dead_mol": float(delta.get("dead_mol") or 0.0),
+        }
     prev = _previous_interval(row, intervals)
     context: dict[str, Any] = {
         "cell_id": cell_id,
@@ -214,42 +374,14 @@ def _load_endpoint_context(
             name: delta.get(name)
             for name in ("planar_sei_mol", "crack_sei_mol", "dead_mol")
         },
+        "solid_lithium_inventory_mol": solid_lithium,
+        "planar_sei_mol": float(solid_lithium["planar_sei_mol"]),
+        "sei_inventory_source": sei_inventory_source,
     }
     if reload_row is not None and reload_row.get("reload_capacity_error_ah") is not None:
         context["reload_error_mah"] = float(reload_row["reload_capacity_error_ah"]) * 1000.0
     context["q_start_ah"] = _capacity_ah(row["start_observation_qv_path"])
     return context
-
-
-def _state_feature_names() -> list[str]:
-    return [
-        "q_start_ah",
-        "reload_error_mah",
-        "anchor_discharge_capacity_ah",
-        "anchor_delta_capacity_ah",
-        "start_rpt_scaled",
-        *[f"coords11_{index}" for index in range(11)],
-        "handoff_delta_planar_sei_mol",
-        "handoff_delta_crack_sei_mol",
-        "handoff_delta_dead_mol",
-    ]
-
-
-def _state_features(context: Mapping[str, Any]) -> dict[str, float]:
-    values: dict[str, float] = {
-        "q_start_ah": _float_or_nan(context.get("q_start_ah")),
-        "reload_error_mah": _float_or_nan(context.get("reload_error_mah")),
-        "anchor_discharge_capacity_ah": _float_or_nan(context.get("anchor_discharge_capacity_ah")),
-        "anchor_delta_capacity_ah": _float_or_nan(context.get("anchor_delta_capacity_ah")),
-        "start_rpt_scaled": float(context.get("start_rpt_cycle", 0)) / 400.0,
-    }
-    coords = context.get("coords11") or []
-    for index in range(11):
-        values[f"coords11_{index}"] = _float_or_nan(coords[index] if index < len(coords) else None)
-    deltas = context.get("handoff_delta") or {}
-    for name in ("planar_sei_mol", "crack_sei_mol", "dead_mol"):
-        values[f"handoff_delta_{name}"] = _float_or_nan(deltas.get(name))
-    return values
 
 
 def _float_or_nan(value: Any) -> float:
@@ -345,159 +477,190 @@ def _obs_group(row: Mapping[str, Any]) -> tuple[str, int, str]:
 def _fit_obs_model(
     rows: Sequence[Mapping[str, Any]],
     *,
-    use_previous: bool,
-    use_cumulative: bool,
-    alpha: float,
+    shrinkage_weight: float,
 ) -> dict[str, Any]:
-    groups: dict[tuple[str, int, str], list[float]] = {}
-    prev_groups: dict[tuple[str, int], list[float]] = {}
-    stage_groups: dict[int, list[float]] = {}
-    for row in rows:
-        groups.setdefault(_obs_group(row), []).append(float(row["delta_q_obs_mah"]))
-        prev_groups.setdefault((str(row["previous_protocol_code"]), int(row["start_rpt_cycle"]) - 100), []).append(
-            float(row["delta_q_prev_mah"])
-        )
-        stage_groups.setdefault(int(row["start_rpt_cycle"]), []).append(float(row["q_start_ah"]))
-    baseline = {key: float(np.median(values)) for key, values in groups.items()}
-    prev_medians = {key: float(np.median(values)) for key, values in prev_groups.items()}
-    qstart_medians = {key: float(np.median(values)) for key, values in stage_groups.items()}
-    overall = float(np.median([float(row["delta_q_obs_mah"]) for row in rows]))
-    features: list[list[float]] = []
-    residuals: list[float] = []
-    for row in rows:
-        x: list[float] = []
-        if use_previous:
-            key = (str(row["previous_protocol_code"]), int(row["start_rpt_cycle"]) - 100)
-            x.append(float(row["delta_q_prev_mah"]) - prev_medians.get(key, float(row["delta_q_prev_mah"])))
-        if use_cumulative:
-            stage = int(row["start_rpt_cycle"])
-            x.append((3.20 - float(row["q_start_ah"])) * 1000.0 - (3.20 - qstart_medians[stage]) * 1000.0)
-        features.append(x)
-        residuals.append(float(row["delta_q_obs_mah"]) - baseline.get(_obs_group(row), overall))
-    ridge = None
-    if features and features[0]:
-        ridge = _ridge_fit(np.asarray(features), np.asarray(residuals), alpha, robust=True)
+    eligible = [
+        row
+        for row in rows
+        if math.isfinite(float(row["delta_q_obs_mah"])) and float(row["delta_q_obs_mah"]) < 66.0
+    ]
+    if not eligible:
+        raise ValueError("no non-rollover development intervals for observed-capacity model")
+    group_values: dict[tuple[str, int, str], list[float]] = {}
+    stage_values: dict[tuple[str, int], list[float]] = {}
+    previous_values: dict[tuple[str, int], list[float]] = {}
+    for row in eligible:
+        protocol, stage, previous_protocol = _obs_group(row)
+        value = float(row["delta_q_obs_mah"])
+        group_values.setdefault((protocol, stage, previous_protocol), []).append(value)
+        stage_values.setdefault((protocol, stage), []).append(value)
+        previous = float(row["delta_q_prev_mah"])
+        if math.isfinite(previous):
+            previous_values.setdefault((previous_protocol, stage - 100), []).append(previous)
+    group_medians = {key: float(np.median(values)) for key, values in group_values.items()}
+    stage_medians = {key: float(np.median(values)) for key, values in stage_values.items()}
+    previous_medians = {key: float(np.median(values)) for key, values in previous_values.items()}
+    overall = float(np.median([float(row["delta_q_obs_mah"]) for row in eligible]))
     return {
-        "baseline": baseline,
-        "prev_medians": prev_medians,
-        "qstart_medians": qstart_medians,
+        "group_medians": group_medians,
+        "stage_medians": stage_medians,
+        "previous_medians": previous_medians,
         "overall": overall,
-        "use_previous": use_previous,
-        "use_cumulative": use_cumulative,
-        "ridge": ridge,
-        "alpha": alpha,
+        "shrinkage_weight": float(shrinkage_weight),
+        "training_interval_count": len(eligible),
     }
 
 
 def _predict_obs(model: Mapping[str, Any], row: Mapping[str, Any]) -> float:
-    prediction = float(model["baseline"].get(_obs_group(row), model["overall"]))
-    if model["ridge"] is None:
-        return prediction
-    features: list[float] = []
-    if model["use_previous"]:
-        key = (str(row["previous_protocol_code"]), int(row["start_rpt_cycle"]) - 100)
-        previous = float(row["delta_q_prev_mah"])
-        features.append(previous - model["prev_medians"].get(key, previous))
-    if model["use_cumulative"]:
-        stage = int(row["start_rpt_cycle"])
-        qstart = float(row["q_start_ah"])
-        features.append((3.20 - qstart) * 1000.0 - (3.20 - model["qstart_medians"][stage]) * 1000.0)
-    return prediction + float(_ridge_predict(model["ridge"], np.asarray([features]))[0])
+    protocol, stage, previous_protocol = _obs_group(row)
+    stage_median = float(model["stage_medians"].get((protocol, stage), model["overall"]))
+    group_median = float(model["group_medians"].get((protocol, stage, previous_protocol), stage_median))
+    prediction = 0.5 * stage_median + 0.5 * group_median
+    previous = float(row.get("delta_q_prev_mah", float("nan")))
+    previous_key = (previous_protocol, stage - 100)
+    previous_median = model["previous_medians"].get(previous_key)
+    if previous_median is not None and math.isfinite(previous):
+        prediction += float(model["shrinkage_weight"]) * (previous - float(previous_median))
+    return prediction
+
+
+def _trimmed_mae(errors: Sequence[float], *, trim_fraction: float = 0.10) -> float:
+    values = np.sort(np.asarray(errors, dtype=np.float64))
+    if not len(values):
+        return float("inf")
+    trim = min(int(math.floor(len(values) * trim_fraction)), max(0, len(values) - 1))
+    return float(np.mean(values[: len(values) - trim]))
 
 
 def _select_obs_model(rows: Sequence[Mapping[str, Any]]) -> tuple[dict[str, Any], dict[str, Any]]:
     if not rows:
         raise ValueError("no usable development interval rows for observed-capacity model")
     cells = sorted({int(row["cell_id"]) for row in rows})
-    variants = ((False, False), (True, False), (True, True))
-    candidates: list[tuple[float, bool, bool, float]] = []
-    for use_previous, use_cumulative in variants:
-        for alpha in RIDGE_ALPHAS if (use_previous or use_cumulative) else (1.0,):
-            errors: list[float] = []
-            for cell in cells:
-                train = [row for row in rows if int(row["cell_id"]) != cell]
-                held = [row for row in rows if int(row["cell_id"]) == cell]
-                if not train or not held:
-                    continue
-                model = _fit_obs_model(
-                    train,
-                    use_previous=use_previous,
-                    use_cumulative=use_cumulative,
-                    alpha=alpha,
-                )
-                errors.extend(abs(_predict_obs(model, row) - float(row["delta_q_obs_mah"])) for row in held)
-            candidates.append((float(np.mean(errors)), use_previous, use_cumulative, alpha))
-    cv_mae, use_previous, use_cumulative, alpha = min(candidates, key=lambda item: (item[0], item[1], item[2], item[3]))
-    model = _fit_obs_model(rows, use_previous=use_previous, use_cumulative=use_cumulative, alpha=alpha)
+    candidates: list[tuple[float, float, float, float]] = []
+    for weight in OBS_SHRINKAGE_WEIGHTS:
+        errors: list[float] = []
+        for cell in cells:
+            train = [row for row in rows if int(row["cell_id"]) != cell]
+            held = [row for row in rows if int(row["cell_id"]) == cell]
+            if not train or not held:
+                continue
+            fold_model = _fit_obs_model(train, shrinkage_weight=weight)
+            errors.extend(abs(_predict_obs(fold_model, row) - float(row["delta_q_obs_mah"])) for row in held)
+        hit_rate = float(np.mean(np.asarray(errors) < 5.0)) if errors else 0.0
+        trimmed_mae = _trimmed_mae(errors)
+        candidates.append((hit_rate, trimmed_mae, float(np.mean(errors)) if errors else float("inf"), weight))
+    hit_rate, trimmed_mae, cv_mae, weight = min(candidates, key=lambda item: (-item[0], item[1], item[3]))
+    model = _fit_obs_model(rows, shrinkage_weight=weight)
     return model, {
-        "method": "stage_protocol_median_plus_huber_ridge_shrinkage",
-        "selected_features": [
-            name
-            for enabled, name in (
-                (use_previous, "delta_q_prev_minus_stage_protocol_median_mah"),
-                (use_cumulative, "(3.20-Q_start)_minus_stage_median_mah"),
-            )
-            if enabled
-        ],
-        "alpha": alpha,
+        "method": "stage_and_adjacent_protocol_medians_with_cell_loo_shrinkage",
+        "baseline": "0.5 * stage_median(proto,start_rpt) + 0.5 * group_median(proto,start_rpt,previous_proto)",
+        "shrinkage_weight": weight,
         "loo_cell_count": len(cells),
         "loo_cv_mae_mah": cv_mae,
-        "training_interval_count": len(rows),
+        "loo_cv_trimmed_mae_mah": trimmed_mae,
+        "loo_cv_lt5_hit_rate": hit_rate,
+        "training_interval_count": model["training_interval_count"],
     }
 
 
-def _response_raw_features(
+def _physical_response(
     theta: Sequence[float],
     context: Mapping[str, Any],
+    parameters: Sequence[float],
     *,
-    degree: int,
-    prior: Sequence[Any],
-) -> np.ndarray:
-    return _response_feature_matrix(np.asarray([theta], dtype=np.float64), context, degree=degree, prior=prior)[0]
-
-
-def _response_feature_matrix(
-    theta: np.ndarray,
-    context: Mapping[str, Any],
-    *,
-    degree: int,
-    prior: Sequence[Any],
-) -> np.ndarray:
+    inventory_exponent: float,
+) -> float:
+    log10_a, log10_b, c_d, c_h, c_rpt = (float(value) for value in parameters)
     theta = np.asarray(theta, dtype=np.float64)
-    center = np.asarray([item.mode for item in prior], dtype=np.float64)
-    half_range = np.asarray([(item.upper - item.lower) / 2.0 for item in prior], dtype=np.float64)
-    scaled = (theta - center) / half_range
-    parts = [scaled]
-    if degree >= 2:
-        sei_drive = scaled[:, 0] - scaled[:, 1]
-        parts.append(np.column_stack([sei_drive, sei_drive**2, scaled[:, 0] ** 2, scaled[:, 1] ** 2, scaled[:, 0] * scaled[:, 1]]))
-    if degree >= 3:
-        parts.append(scaled[:, 2:] ** 2)
-    state = _state_features(context)
-    state_values = np.asarray([state[name] for name in _state_feature_names()], dtype=np.float64)
-    categorical = []
-    for name, options in (
-        ("source_protocol_code", PROTOCOLS),
-        ("previous_protocol_code", PROTOCOLS),
-    ):
-        code = str(context.get(name, ""))
-        categorical.extend(float(code == option) for option in options)
-    stage = int(context.get("start_rpt_cycle", 0))
-    categorical.extend(float(stage == option) for option in START_RPTS)
-    repeated_state = np.broadcast_to(state_values, (len(theta), len(state_values)))
-    repeated_categorical = np.broadcast_to(np.asarray(categorical, dtype=np.float64), (len(theta), len(categorical)))
-    return np.column_stack([*parts, repeated_state, repeated_categorical])
+    if theta.shape != (7,):
+        raise ValueError("the physical SEI response requires seven log10 coordinates")
+    planar_sei_mol = float(context["planar_sei_mol"])
+    if not math.isfinite(planar_sei_mol) or planar_sei_mol <= 0:
+        raise ValueError("planar_sei_mol must be finite and positive")
+    d = float(theta[0]) + 17.0
+    v = float(theta[1]) + 4.2
+    l0 = (planar_sei_mol / SEI_INVENTORY_REFERENCE_MOL) ** inventory_exponent * 10.0 ** (0.5 * v)
+    protocol = str(context.get("source_protocol_code", ""))
+    log10_m = (
+        c_d * float(protocol == "D")
+        + c_h * float(protocol == "H")
+        + c_rpt * (int(context["start_rpt_cycle"]) - 300) / 100.0
+    )
+    growth = 10.0**log10_b * 10.0**log10_m * 10.0**d
+    return 10.0**log10_a * 10.0 ** (-v) * (math.sqrt(l0 * l0 + growth) - l0)
 
 
-def _fit_response_model(rows: Sequence[Mapping[str, Any]], *, degree: int, alpha: float, prior: Sequence[Any]) -> dict[str, Any]:
-    x = np.asarray([_response_raw_features(row["theta_log10"], row["context"], degree=degree, prior=prior) for row in rows])
-    y = np.asarray([float(row["dq_sim_mah"]) for row in rows], dtype=np.float64)
-    return _ridge_fit(x, y, alpha)
+def _fit_physical_parameters(
+    rows: Sequence[Mapping[str, Any]],
+    *,
+    inventory_exponent: float,
+) -> np.ndarray:
+    from scipy.optimize import least_squares
+
+    theta = [np.asarray(row["theta_log10"], dtype=np.float64) for row in rows]
+    contexts = [row["context"] for row in rows]
+    observed = np.asarray([float(row["dq_sim_mah"]) for row in rows], dtype=np.float64)
+
+    def residual(parameters: np.ndarray) -> np.ndarray:
+        predicted = np.asarray(
+            [
+                _physical_response(t, context, parameters, inventory_exponent=inventory_exponent)
+                for t, context in zip(theta, contexts, strict=True)
+            ],
+            dtype=np.float64,
+        )
+        return predicted - observed
+
+    fit = least_squares(
+        residual,
+        x0=np.asarray([2.0, 2.0, 0.0, 0.0, 0.0], dtype=np.float64),
+        bounds=(
+            np.asarray([-8.0, -8.0, -4.0, -4.0, -4.0]),
+            np.asarray([8.0, 8.0, 4.0, 4.0, 4.0]),
+        ),
+        loss="soft_l1",
+        f_scale=5.0,
+        max_nfev=2000,
+    )
+    if not fit.success or not np.isfinite(fit.x).all():
+        raise ValueError(f"physical SEI response fit failed: {fit.message}")
+    parameters = np.asarray(fit.x, dtype=np.float64)
+    lower = np.asarray([-8.0, -8.0, -4.0, -4.0, -4.0], dtype=np.float64)
+    upper = np.asarray([8.0, 8.0, 4.0, 4.0, 4.0], dtype=np.float64)
+
+    def objective(candidate: np.ndarray) -> float:
+        scaled = residual(candidate) / 5.0
+        return float(np.sum(np.sqrt(1.0 + scaled * scaled) - 1.0))
+
+    best_loss = objective(parameters)
+    steps = np.full(5, 0.1, dtype=np.float64)
+    while float(np.max(steps)) >= 1e-4:
+        improved = False
+        for index in range(len(parameters)):
+            candidates = []
+            for direction in (-1.0, 1.0):
+                candidate = parameters.copy()
+                candidate[index] = np.clip(candidate[index] + direction * steps[index], lower[index], upper[index])
+                if candidate[index] != parameters[index]:
+                    candidates.append((objective(candidate), candidate[index], candidate))
+            if candidates:
+                candidate_loss, _, candidate = min(candidates, key=lambda item: (item[0], item[1]))
+                if candidate_loss < best_loss - 1e-12:
+                    parameters = candidate
+                    best_loss = candidate_loss
+                    improved = True
+        if not improved:
+            steps *= 0.5
+    return parameters
 
 
-def _predict_response(model: Mapping[str, Any], theta: Sequence[float], context: Mapping[str, Any], *, degree: int, prior: Sequence[Any]) -> float:
-    x = _response_raw_features(theta, context, degree=degree, prior=prior)
-    return float(_ridge_predict(model, np.asarray([x]))[0])
+def _predict_response(model: Mapping[str, Any], theta: Sequence[float], context: Mapping[str, Any]) -> float:
+    return _physical_response(
+        theta,
+        context,
+        model["parameters"],
+        inventory_exponent=float(model["inventory_exponent"]),
+    )
 
 
 def _select_response_model(
@@ -507,62 +670,61 @@ def _select_response_model(
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     if not rows:
         raise ValueError("no usable development P2D training particles")
-    pools = sorted({str(row["pool_dir"]) for row in rows})
-    candidates: list[tuple[float, int, float]] = []
-    for degree in (1, 2, 3):
-        for alpha in RIDGE_ALPHAS:
-            pool_errors: list[float] = []
-            for pool in pools:
-                train = [row for row in rows if str(row["pool_dir"]) != pool]
-                held = [row for row in rows if str(row["pool_dir"]) == pool]
-                if not train or not held:
-                    continue
-                model = _fit_response_model(train, degree=degree, alpha=alpha, prior=prior)
-                errors: list[float] = []
-                for row in held:
-                    pred = _predict_response(model, row["theta_log10"], row["context"], degree=degree, prior=prior)
-                    errors.append(abs(pred - float(row["dq_sim_mah"])))
-                pool_errors.append(float(np.mean(errors)))
-            candidates.append((float(np.mean(pool_errors)), degree, alpha))
-    cv_mae, degree, alpha = min(candidates, key=lambda item: (item[0], item[1], item[2]))
-    model = _fit_response_model(rows, degree=degree, alpha=alpha, prior=prior)
-    return model, {
-        "method": "development_particle_ridge_response_surface",
-        "sei_growth_terms": ["(scaled_log10_D_sei-scaled_log10_V_sei)", "sei_drive_squared"],
-        "polynomial_degree": degree,
-        "alpha": alpha,
-        "loo_pool_count": len(pools),
-        "loo_grouping": "pool_dir",
-        "loo_cv_pool_mae_mah": cv_mae,
-        "training_particle_count": len(rows),
+    eligible = [
+        row
+        for row in rows
+        if math.isfinite(float(row["dq_sim_mah"])) and float(row["dq_sim_mah"]) >= 10.0
+    ]
+    if not eligible:
+        eligible = list(rows)
+    cells = sorted({int(row["cell_id"]) for row in eligible})
+    candidates: list[tuple[float, float, float, float]] = []
+    for inventory_exponent in (0.75, 1.0):
+        errors: list[float] = []
+        for cell in cells:
+            train = [row for row in eligible if int(row["cell_id"]) != cell]
+            held = [row for row in eligible if int(row["cell_id"]) == cell]
+            if not train or not held:
+                continue
+            parameters = _fit_physical_parameters(train, inventory_exponent=inventory_exponent)
+            model = {"parameters": parameters, "inventory_exponent": inventory_exponent}
+            errors.extend(abs(_predict_response(model, row["theta_log10"], row["context"]) - float(row["dq_sim_mah"])) for row in held)
+        hit_rate = float(np.mean(np.asarray(errors) < 5.0)) if errors else 0.0
+        trimmed_mae = _trimmed_mae(errors)
+        candidates.append((hit_rate, trimmed_mae, float(np.mean(errors)) if errors else float("inf"), inventory_exponent))
+    hit_rate, trimmed_mae, cv_mae, inventory_exponent = min(
+        candidates,
+        key=lambda item: (-item[0], item[1], item[3]),
+    )
+    parameters = _fit_physical_parameters(eligible, inventory_exponent=inventory_exponent)
+    model = {"parameters": parameters.tolist(), "inventory_exponent": inventory_exponent}
+    bounds = [[float(item.lower), float(item.upper)] for item in prior]
+    ray = {
+        "u_min": 0.0,
+        "u_max": 1.0,
+        "grid_points": 2001,
+        "theta0_log10_start_end": [-17.45, -17.005],
+        "theta1_log10_start_end": [-4.15, -4.52],
+        "auxiliary_coordinates": "registered_prior_modes",
+        "registered_bounds": bounds,
     }
-
-
-def _triangular_sample(prior: Sequence[Any], *, n_samples: int = 32768, seed: int = 762031) -> np.ndarray:
-    rng = np.random.default_rng(seed)
-    u = rng.random((n_samples, len(prior)))
-    values = np.empty_like(u)
-    for index, item in enumerate(prior):
-        lower, mode, upper = float(item.lower), float(item.mode), float(item.upper)
-        split = (mode - lower) / (upper - lower)
-        left = u[:, index] < split
-        values[left, index] = lower + np.sqrt(u[left, index] * (upper - lower) * (mode - lower))
-        values[~left, index] = upper - np.sqrt((1.0 - u[~left, index]) * (upper - lower) * (upper - mode))
-    return values
-
-
-def _triangular_log_density(theta: np.ndarray, prior: Sequence[Any]) -> np.ndarray:
-    log_density = np.zeros(len(theta), dtype=np.float64)
-    for index, item in enumerate(prior):
-        lower, mode, upper = float(item.lower), float(item.mode), float(item.upper)
-        x = theta[:, index]
-        density = np.where(
-            x <= mode,
-            2.0 * (x - lower) / ((upper - lower) * (mode - lower)),
-            2.0 * (upper - x) / ((upper - lower) * (upper - mode)),
-        )
-        log_density += np.log(np.maximum(density, 1e-300))
-    return log_density
+    return model, {
+        "method": "parabolic_sei_diffusion_growth",
+        "fit_method": "soft_l1_least_squares_with_deterministic_coordinate_search",
+        "equation": "10^log10_A * 10^-V * (sqrt(L0^2 + 10^log10_B * M * 10^D) - L0)",
+        "inventory_exponent": inventory_exponent,
+        "fitted_parameter_order": ["log10_A", "log10_B", "c_D", "c_H", "c_rpt"],
+        "fitted_parameters": {name: float(value) for name, value in zip(("log10_A", "log10_B", "c_D", "c_H", "c_rpt"), parameters, strict=True)},
+        "loo_grouping": "cell_id",
+        "loo_cell_count": len(cells),
+        "loo_cv_mae_mah": cv_mae,
+        "loo_cv_trimmed_mae_mah": trimmed_mae,
+        "loo_cv_lt5_hit_rate": hit_rate,
+        "training_particle_count": len(eligible),
+        "available_training_particle_count": len(rows),
+        "tail_filter": "dq_sim_mah >= 10.0; all development particles used only when no particle meets threshold",
+        "inverse_ray": ray,
+    }
 
 
 def _invert_response(
@@ -570,18 +732,17 @@ def _invert_response(
     context: Mapping[str, Any],
     target_dq_mah: float,
     *,
-    degree: int,
     prior: Sequence[Any],
 ) -> tuple[list[float], float]:
-    candidates = _triangular_sample(prior)
+    u = np.linspace(0.0, 1.0, 2001, dtype=np.float64)
+    candidates = np.broadcast_to(np.asarray([item.mode for item in prior], dtype=np.float64), (len(u), len(prior))).copy()
+    candidates[:, 0] = -17.45 + 0.445 * u
+    candidates[:, 1] = -4.15 - 0.370 * u
     bounds = np.asarray([[item.lower, item.upper] for item in prior], dtype=np.float64)
     if np.any(candidates < bounds[:, 0]) or np.any(candidates > bounds[:, 1]):
-        raise ValueError("inverse-search draw escaped the registered 7D prior support")
-    features = _response_feature_matrix(candidates, context, degree=degree, prior=prior)
-    responses = _ridge_predict(model, features)
-    abs_error = np.abs(responses - float(target_dq_mah))
-    log_density = _triangular_log_density(candidates, prior)
-    selected = min(range(len(candidates)), key=lambda index: (abs_error[index], -log_density[index], index))
+        raise ValueError("continuous inverse ray left the registered 7D prior support")
+    responses = np.asarray([_predict_response(model, theta, context) for theta in candidates], dtype=np.float64)
+    selected = int(np.argmin(np.abs(responses - float(target_dq_mah))))
     return candidates[selected].tolist(), float(responses[selected])
 
 
@@ -606,11 +767,11 @@ def _observed_training_rows(
     dev_rows = [
         row
         for row in intervals
-        if str(row.get("cell_split", row.get("split"))) == "development"
+        if _validated_interval_split(row) == "development"
         and int(row["start_rpt_cycle"]) in START_RPTS
     ]
     for row in intervals:
-        if str(row.get("cell_split", row.get("split"))) != "development":
+        if _validated_interval_split(row) != "development":
             continue
         key = (int(row["cell_id"]), int(row["start_rpt_cycle"]))
         if key not in capacities:
@@ -681,14 +842,15 @@ def _load_response_training(
     excluded = 0
     for pool_path in pool_paths:
         candidate_roster = _read_json(pool_path / "candidate_roster.json")
-        if candidate_roster.get("cell_split") != "development":
-            continue
         interval = candidate_roster.get("interval")
         if not isinstance(interval, Mapping):
             continue
+        split = _validated_interval_split(interval, outer_split=str(candidate_roster.get("cell_split", "")))
+        if split != "development":
+            continue
         if int(interval["start_rpt_cycle"]) not in START_RPTS:
             continue
-        # Validation/test fit summaries are never opened: split is checked first in candidate_roster.
+        # Canonical cell split is checked before any fit summary is opened.
         summary = _read_json(pool_path / "fit_replay_summary.json")
         cell_id = int(interval["cell_id"])
         start = int(interval["start_rpt_cycle"])
@@ -836,7 +998,7 @@ def _target_rows(
 ) -> list[dict[str, Any]]:
     targets = []
     for row in intervals:
-        if str(row.get("cell_split", row.get("split"))) != target_split:
+        if _validated_interval_split(row) != target_split:
             continue
         start = int(row["start_rpt_cycle"])
         if start not in START_RPTS:
@@ -973,12 +1135,12 @@ def fit_and_export(
             "delta_q_prev_mah": delta_prev,
         }
         dq_obs_mah = _predict_obs(obs_model, obs_row)
-        target_dq_sim_mah = float(q0_ah - q_start) * 1000.0 + float(dq_obs_mah)
+        q0_offset_mah = float(q0_ah - q_start) * 1000.0
+        target_dq_sim_mah = q0_offset_mah + float(dq_obs_mah)
         theta, dq_sim_mah = _invert_response(
             response_model,
             target["context"],
             target_dq_sim_mah,
-            degree=int(response_info["polynomial_degree"]),
             prior=prior,
         )
         bounds = [[float(item.lower), float(item.upper)] for item in prior]
@@ -995,7 +1157,7 @@ def fit_and_export(
             "action": [float(value) for value in interval["action"]],
             "theta_log10": [float(value) for value in theta],
             "parameter_source": "posterior_draw",
-            "posterior_source": "frozen_development_response_surface_inverse",
+            "posterior_source": "frozen_development_physical_sei_model_continuous_inverse",
             "inference_kind": "holdout_prediction",
             "seven_d_role": "holdout_frozen_prediction_draw",
             "terminal_observation_used": False,
@@ -1004,11 +1166,15 @@ def fit_and_export(
             "predicted_q0_ah": float(q0_ah),
             "q0_source": q0_source,
             "q0_source_path": q0_path,
+            "q0_offset_mah": float(q0_offset_mah),
             "predicted_delta_q_obs_mah": float(dq_obs_mah),
             "required_delta_q_sim_mah": float(target_dq_sim_mah),
             "predicted_delta_q_sim_mah": float(dq_sim_mah),
             "predicted_q100_ah": float(predicted_q100),
             "response_inverse_abs_error_mah": float(abs(dq_sim_mah - target_dq_sim_mah)),
+            "planar_sei_mol": float(target["context"]["planar_sei_mol"]),
+            "sei_inventory_source": target["context"]["sei_inventory_source"],
+            "inventory_exponent": float(response_model["inventory_exponent"]),
             "registered_7d_bounds": bounds,
             "parameter_truth_available": False,
             "verdict_emitted": False,
@@ -1043,14 +1209,14 @@ def fit_and_export(
     }
     spec = {
         "schema_version": 1,
-        "model": "joule_mj1_mscc_7d_conditional_predictor_v2",
+        "model": "joule_mj1_mscc_7d_conditional_predictor_v3",
         "target_split": target_split,
         "training_split": "development",
         "terminal_observation_used": False,
         "fit_replay_only": False,
         "development_training": {
-            "observed_delta_q": _select_obs_model(observed_rows)[1],
-            "p2d_response": _select_response_model(response_rows, prior=prior)[1],
+            "observed_delta_q": next(iter(obs_specs.values())) if obs_specs else _select_obs_model(observed_rows)[1],
+            "p2d_response": next(iter(response_specs.values())) if response_specs else _select_response_model(response_rows, prior=prior)[1],
             "p2d_particle_pool": pool_info,
             "q0_fallback": _fit_q0_model(cycle0_rows)[1],
         },
@@ -1063,9 +1229,8 @@ def fit_and_export(
             for row in (item["interval"] for item in targets)
         ],
         "protocol_history_note": "previous protocol is read from the same-cell roster row whose end_rpt_cycle equals target start_rpt_cycle; source_protocol_history is not indexed",
-        "state_feature_limitations": [
-            "endpoint rpt{start}_tail.json records corrected_handoff_delta, not absolute planar_sei_mol, crack_sei_mol, or dead_mol; the response fit uses only those named handoff deltas and the available coords11",
-        ],
+        "sei_inventory_source": "native checkpoint pending_handoff.target_solid_lithium; synthetic tests without native_state.pkl use the registered 0.0007 mol reference plus planar handoff delta",
+        "inverse_rule": "2001-point continuous ray over registered theta0/theta1 upper-tail coordinates; theta2..theta6 fixed to registered prior modes",
         "parameter_order": list(PARAMETER_ORDER),
         "registered_7d_bounds": [
             {"name": item.name, "lower": float(item.lower), "mode": float(item.mode), "upper": float(item.upper)}
