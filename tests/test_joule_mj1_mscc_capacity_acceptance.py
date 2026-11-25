@@ -1,0 +1,756 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from scripts.joule_mj1_mscc_capacity_acceptance import (
+    aggregate_endpoint_acceptance,
+    aggregate_acceptance,
+    build_full_endpoint_roster,
+    build_full_interval_roster,
+    build_interval_roster,
+    calibrate_resolution,
+    score_capacity_series,
+)
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _manifest(split: str) -> dict:
+    path = ROOT / f"results/MSCC/joule_mj1_phase2_ablation/eval_manifests/{split}_manifest.json"
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def test_build_interval_rosters_use_adjacent_manifest_endpoints() -> None:
+    validation = build_interval_roster(_manifest("validation"), split="validation")
+    test = build_interval_roster(_manifest("test"), split="test")
+    assert len(validation) == 27
+    assert len(test) == 18
+    assert {row["cell_id"] for row in test} == {22, 43, 66}
+    assert all(row["end_rpt_cycle"] == row["start_rpt_cycle"] + 100 for row in validation + test)
+    assert all(len(row["action"]) == 4 for row in validation + test)
+    assert sum(row["protocol_source"] == "mdh" for row in validation) == 9
+    assert sum(row["protocol_source"] == "mscc" for row in validation) == 18
+
+
+def test_build_full_joule_roster_preserves_missing_checkpoints_and_provenance() -> None:
+    roster = build_full_interval_roster()
+    assert len(roster) == 324
+    assert {row["cell_id"] for row in roster} == set(range(1, 82))
+    assert {row["start_rpt_cycle"] for row in roster} == {100, 200, 300, 400}
+    assert {row["cell_split"] for row in roster} == {"development", "validation", "test"}
+    assert {group: sum(row["cell_split"] == group for row in roster) for group in ("development", "validation", "test")} == {
+        "development": 57 * 4,
+        "validation": 12 * 4,
+        "test": 12 * 4,
+    }
+    assert all(row["end_rpt_cycle"] == row["start_rpt_cycle"] + 100 for row in roster)
+    assert all(row["cycles"] == 100 and len(row["action"]) == 4 for row in roster)
+    assert all(row["protocol_source"] == "joule_mj1_real_rpt" for row in roster)
+    assert all(row["protocol_code"] == "MSCC" for row in roster)
+    assert all(row["schedule_source"] == "registered_mdh_to_mscc_action" for row in roster)
+    assert all(row["exact_waveform_match"] is False for row in roster)
+    assert all(row["source_protocol_code"] in {"M", "D", "H"} for row in roster)
+    assert sum(row["checkpoint_path"] is not None for row in roster) == 108
+    assert sum(row["checkpoint_path"] is None for row in roster if row["start_rpt_cycle"] == 100) == 81
+    assert all(row["checkpoint_status"] == ("available" if row["checkpoint_path"] else "unavailable_checkpoint") for row in roster)
+    assert all(row["physical_observation_source"] == "Joule_LG_MJ1_0p1C_RPT" for row in roster)
+    assert sum(row["observation_status"] == "ready" for row in roster) == 320
+    assert sum(row["observation_status"] == "unavailable_observation" for row in roster) == 4
+    missing_obs = {
+        (row["cell_id"], row["start_rpt_cycle"], row["end_rpt_cycle"])
+        for row in roster
+        if row["observation_status"] == "unavailable_observation"
+    }
+    assert missing_obs == {(67, 100, 200), (74, 100, 200), (75, 100, 200), (78, 100, 200)}
+    assert all(
+        row["unavailable_observations"] == ["start_observation_qv"]
+        for row in roster
+        if row["observation_status"] == "unavailable_observation"
+    )
+
+
+def test_build_full_endpoint_roster_retains_missing_qv_and_checkpoint_keys() -> None:
+    roster = build_full_endpoint_roster()
+    assert len(roster) == 405
+    assert len({(row["cell_id"], row["rpt_cycle"]) for row in roster}) == 405
+    assert sum(row["checkpoint_path"] is not None for row in roster) == 135
+    assert {rpt: sum(row["checkpoint_path"] is not None and row["rpt_cycle"] == rpt for row in roster) for rpt in (100, 200, 300, 400, 500)} == {
+        100: 0,
+        200: 36,
+        300: 36,
+        400: 36,
+        500: 27,
+    }
+    missing_qv = {
+        (row["cell_id"], row["rpt_cycle"])
+        for row in roster
+        if row["observation_status"] == "unavailable_observation"
+    }
+    assert missing_qv == {(67, 100), (74, 100), (75, 100), (78, 100)}
+
+
+def test_endpoint_aggregate_retains_all_405_keys_and_missing_states(tmp_path: Path) -> None:
+    roster = build_full_endpoint_roster()
+    summary = aggregate_endpoint_acceptance(roster=roster, results_root=tmp_path)
+    assert summary["total"] == 405
+    assert sum(row["status"] == "not_attempted" for row in summary["rows"]) == 135
+    assert summary["by_status"] == {
+        "not_attempted": 135,
+        "unavailable_checkpoint": 266,
+        "unavailable_observation": 4,
+    }
+
+
+def test_endpoint_aggregate_rejects_a_wrong_405_key_set(tmp_path: Path) -> None:
+    roster = build_full_endpoint_roster()
+    roster[0] = {**roster[0], "cell_id": 999}
+    with pytest.raises(ValueError, match="key set differs"):
+        aggregate_endpoint_acceptance(roster=roster, results_root=tmp_path)
+
+
+def test_full_interval_aggregate_rejects_a_wrong_324_key_set(tmp_path: Path) -> None:
+    roster = build_full_interval_roster()
+    roster[0] = {**roster[0], "cell_id": 999}
+    with pytest.raises(ValueError, match="registered 81.*scope"):
+        aggregate_acceptance(roster=roster, results_root=tmp_path, resolution_ah=0.0)
+
+
+def test_fit_replay_defers_terminal_scoring_until_every_candidate_is_terminal(
+    monkeypatch, tmp_path: Path
+) -> None:
+    from scripts import joule_mj1_mscc_capacity_acceptance as acceptance
+
+    def fail_if_scored(**_kwargs):
+        raise AssertionError("terminal reference scoring ran before the fixed pool ended")
+
+    monkeypatch.setattr(acceptance, "score_capacity_series", fail_if_scored)
+    roster = {
+        "interval": {
+            "cell_id": 1,
+            "cell_split": "validation",
+            "start_rpt_cycle": 200,
+            "end_rpt_cycle": 300,
+            "action": [1.0, 1.0, 1.0, 0.75],
+            "cycles": 100,
+        },
+        "candidates": [
+            {
+                "candidate_id": 1200,
+                "theta_log10": [-18.0, -4.5, -7.0, -10.0, -16.0, -11.0, -22.0],
+            }
+        ],
+    }
+    summary = acceptance.aggregate_fit_replay_candidates(
+        candidate_roster=roster,
+        candidate_results_root=tmp_path / "candidates",
+        summary_output=tmp_path / "summary.json",
+        posterior_output=tmp_path / "posterior.json",
+    )
+
+    assert summary["candidate_pool_terminal"] is False
+    assert summary["posterior_status"] == "incomplete_candidate_pool"
+    assert summary["rows"][0]["status"] == "not_attempted"
+    assert (tmp_path / "summary.json").is_file()
+    assert not (tmp_path / "posterior.json").exists()
+
+
+def test_endpoint_reload_records_rpt100_without_native_checkpoint(tmp_path: Path) -> None:
+    from scripts.joule_mj1_mscc_capacity_acceptance import run_one_endpoint_reload
+
+    row = next(
+        entry
+        for entry in build_full_endpoint_roster()
+        if entry["cell_id"] == 1 and entry["rpt_cycle"] == 100
+    )
+    result = run_one_endpoint_reload(roster_entry=row, output_dir=tmp_path / "rpt100")
+    assert result["status"] == "not_attempted_missing_checkpoint"
+    assert result["checkpoint_path"] is None
+    assert (tmp_path / "rpt100" / "endpoint_reload_result.json").is_file()
+
+
+def _write_qv(path: Path, capacity_ah: float) -> None:
+    qv = np.zeros((100, 2), dtype=np.float32)
+    qv[:, 0] = np.linspace(0.0, capacity_ah / 3.5, 100)
+    qv[:, 1] = np.linspace(1.0, 0.0, 100)
+    np.save(path, qv)
+
+
+def _write_result(root: Path, *, q_start: float, q_end: float, reload_q: float, q100: float) -> None:
+    root.mkdir(parents=True)
+    series = [q_start - (q_start - q100) * i / 100.0 for i in range(101)]
+    measured = [
+        {"measurements": [{"status": "completed", "discharge_capacity_ah": value}]}
+        for value in series
+    ]
+    (root / "capacity_measurement_summary.json").write_text(
+        json.dumps({"status": "completed", "expected_points": 101, "series": measured}),
+        encoding="utf-8",
+    )
+    (root / "reload.json").write_text(json.dumps({"reload_capacity_ah": reload_q}), encoding="utf-8")
+    (root / "terminal_nominal_rpt.json").write_text(
+        json.dumps(
+            {
+                "status": "completed",
+                "full_rpt_protocol_complete": True,
+                "checkpoint_exported": True,
+                "discharge_capacity_ah": q_end,
+            }
+        ),
+        encoding="utf-8",
+    )
+
+
+def _row(tmp_path: Path) -> dict:
+    start = tmp_path / "start.npy"
+    end = tmp_path / "end.npy"
+    _write_qv(start, 3.0)
+    _write_qv(end, 2.99)
+    checkpoint = tmp_path / "native_endpoint_checkpoint.json"
+    checkpoint.write_text(
+        json.dumps({"cell_id": 1, "rpt_cycle": 200, "seven_d_log10_values": [-18.0, -4.5, -7.0, -10.0, -16.0, -11.0, -22.0]}),
+        encoding="utf-8",
+    )
+    return {
+        "slug": "mscc_cell_1_rpt_200_300",
+        "split": "validation",
+        "cell_id": 1,
+        "protocol_source": "mscc",
+        "start_rpt_cycle": 200,
+        "end_rpt_cycle": 300,
+        "cycles": 100,
+        "action": [1.0, 1.0, 1.0, 0.75],
+        "checkpoint_path": str(checkpoint),
+        "start_observation_qv_path": str(start),
+        "end_observation_qv_path": str(end),
+    }
+
+
+def _write_posterior(path: Path, row: dict, *, terminal_used: bool = True) -> Path:
+    path.write_text(
+        json.dumps(
+            {
+                "cell_id": row["cell_id"],
+                "start_rpt_cycle": row["start_rpt_cycle"],
+                "end_rpt_cycle": row["end_rpt_cycle"],
+                "action": row["action"],
+                "theta_log10": [-18.0, -4.5, -7.0, -10.0, -16.0, -11.0, -22.0],
+                "parameter_source": "posterior_draw",
+                "inference_kind": "same_interval_fit_replay" if terminal_used else "holdout_prediction",
+                "seven_d_role": "same_interval_fit_posterior_draw" if terminal_used else "holdout_frozen_prediction_draw",
+                "terminal_observation_used": terminal_used,
+                "draw_index": 0,
+            }
+        ),
+        encoding="utf-8",
+    )
+    return path
+
+
+def test_resolution_calibration_and_interval_scoring(tmp_path: Path) -> None:
+    duplicate_a = tmp_path / "a"
+    duplicate_b = tmp_path / "b"
+    _write_result(duplicate_a, q_start=3.0, q_end=2.99, reload_q=3.0, q100=2.99)
+    _write_result(duplicate_b, q_start=3.0002, q_end=2.99, reload_q=3.0002, q100=2.9902)
+    resolution = calibrate_resolution(mdh_dir=duplicate_a, mscc_dir=duplicate_b)
+    assert resolution["mdh"]["cycle_0"]["repeat_count"] == 1
+    assert resolution["resolution_ah"] == pytest.approx(0.0)
+
+    row = _row(tmp_path)
+    result = score_capacity_series(
+        roster_entry=row,
+        result_dir=duplicate_a,
+        resolution_ah=float(resolution["resolution_ah"]),
+    )
+    assert result["accepted"] is True
+    assert result["reload_pass"] is True
+    assert result["endpoint_pass"] is True
+    assert result["monotonic_pass"] is True
+    assert result["decreasing_pass"] is True
+
+
+def test_resolution_calibration_reads_summary_repeat_values(tmp_path: Path) -> None:
+    mdh_dir = tmp_path / "mdh"
+    mscc_dir = tmp_path / "mscc"
+    mdh_dir.mkdir()
+    mscc_dir.mkdir()
+    mdh_series = [
+        {"cycle_number": i, "discharge_capacity_values_ah": [3.1 - 0.001 * i, 3.1 - 0.001 * i]}
+        for i in range(101)
+    ]
+    mscc_series = [
+        {
+            "cycle_number": i,
+            "discharge_capacity_values_ah": (
+                [3.2, 3.20005] if i == 100 else [3.21 - 0.0001 * i, 3.21 - 0.0001 * i]
+            ),
+        }
+        for i in range(101)
+    ]
+    (mdh_dir / "capacity_measurement_summary.json").write_text(
+        json.dumps({"series": mdh_series}), encoding="utf-8"
+    )
+    (mscc_dir / "capacity_measurement_summary.json").write_text(
+        json.dumps({"series": mscc_series}), encoding="utf-8"
+    )
+    resolution = calibrate_resolution(mdh_dir=mdh_dir, mscc_dir=mscc_dir)
+    assert resolution["mdh"]["cycle_0"]["repeat_count"] == 2
+    assert resolution["mscc"]["cycle_100"]["repeat_count"] == 2
+    assert resolution["resolution_ah"] == pytest.approx(0.00005)
+
+
+def test_score_requires_complete_trace_and_strict_capacity_bound(tmp_path: Path) -> None:
+    row = _row(tmp_path)
+    incomplete = tmp_path / "incomplete"
+    incomplete.mkdir()
+    (incomplete / "capacity_series.json").write_text(json.dumps({"capacity_series": [3.0] * 101}), encoding="utf-8")
+    (incomplete / "reload.json").write_text(json.dumps({"reload_capacity_ah": 3.006}), encoding="utf-8")
+    (incomplete / "terminal_nominal_rpt.json").write_text(json.dumps({"discharge_capacity_ah": 2.99}), encoding="utf-8")
+    result = score_capacity_series(roster_entry=row, result_dir=incomplete, resolution_ah=1.0e-6)
+    assert result["reload_pass"] is False
+    assert result["decreasing_pass"] is False
+    assert result["accepted"] is False
+
+
+def test_score_rejects_terminal_mismatch_and_incomplete_rpt(tmp_path: Path) -> None:
+    row = _row(tmp_path)
+    result_dir = tmp_path / "terminal_mismatch"
+    _write_result(result_dir, q_start=3.0, q_end=2.99, reload_q=3.0, q100=2.99)
+    terminal = json.loads((result_dir / "terminal_nominal_rpt.json").read_text(encoding="utf-8"))
+    terminal["discharge_capacity_ah"] = 2.9900001
+    (result_dir / "terminal_nominal_rpt.json").write_text(json.dumps(terminal), encoding="utf-8")
+    result = score_capacity_series(roster_entry=row, result_dir=result_dir, resolution_ah=0.0)
+    assert result["q100_terminal_match"] is False
+    assert result["endpoint_pass"] is False
+    assert result["accepted"] is False
+
+    terminal["discharge_capacity_ah"] = 2.99
+    terminal["full_rpt_protocol_complete"] = False
+    (result_dir / "terminal_nominal_rpt.json").write_text(json.dumps(terminal), encoding="utf-8")
+    result = score_capacity_series(roster_entry=row, result_dir=result_dir, resolution_ah=0.0)
+    assert result["endpoint_pass"] is False
+
+    terminal["discharge_capacity_ah"] = 2.985
+    (result_dir / "terminal_nominal_rpt.json").write_text(json.dumps(terminal), encoding="utf-8")
+    reload = json.loads((result_dir / "reload.json").read_text(encoding="utf-8"))
+    reload["reload_capacity_ah"] = 3.0051
+    (result_dir / "reload.json").write_text(json.dumps(reload), encoding="utf-8")
+    result = score_capacity_series(roster_entry=row, result_dir=result_dir, resolution_ah=0.0)
+    assert result["reload_pass"] is False
+    assert result["endpoint_pass"] is False
+
+    from mscc_simulation.capacity_metrics import passes_capacity_tolerance
+
+    assert passes_capacity_tolerance(3.005, 3.0) is False
+
+
+def test_run_one_opens_only_start_qv_and_uses_fixed_draw_zero(monkeypatch, tmp_path: Path) -> None:
+    from scripts import joule_mj1_mscc_capacity_acceptance as acceptance
+
+    row = _row(tmp_path)
+    captured = {}
+
+    def fake_run(**kwargs):
+        captured.update(kwargs)
+        return {"status": "dry_run_ready"}
+
+    posterior_path = tmp_path / "seven_d_posterior.json"
+    posterior_path.write_text(
+        json.dumps(
+            {
+                "cell_id": 1,
+                "start_rpt_cycle": 200,
+                "end_rpt_cycle": 300,
+                "action": row["action"],
+                "theta_log10": [-18.0, -4.5, -7.0, -10.0, -16.0, -11.0, -22.0],
+                "parameter_source": "posterior_draw",
+                "inference_kind": "same_interval_fit_replay",
+                "seven_d_role": "same_interval_fit_posterior_draw",
+                "terminal_observation_used": True,
+                "draw_index": 0,
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr("mscc_simulation.arbitrary_rpt_runner.run_mscc_from_rpt", fake_run)
+    result = acceptance.run_one_interval(
+        roster_entry=row,
+        output_dir=tmp_path / "forward",
+        seven_d_posterior_path=posterior_path,
+        capacity_measurement_repeats=2,
+        diagnostic=True,
+    )
+    assert result["status"] == "dry_run_ready"
+    assert captured["start_rpt_cycle"] == 200
+    assert captured["end_rpt_cycle"] == 300
+    assert captured["cycles"] == 100
+    assert captured["action"] == tuple(row["action"])
+    assert "checkpoint_path" in captured
+    assert "initial_checkpoint_path" not in captured
+    assert captured["eleven_d_draw_count"] == 1
+    assert captured["eleven_d_seed"] == 0
+    assert captured["seed"] == 0
+    assert captured["seven_d_source"] == "explicit"
+    assert captured["seven_d_log10"] is None
+    assert captured["seven_d_inferer"]()["seven_d_role"] == "same_interval_fit_posterior_draw"
+    assert captured["run_terminal_nominal_rpt"] is True
+    assert captured["export_terminal_rpt_checkpoint"] is True
+    assert captured["stop_after_reload_capacity_check"] is False
+    assert captured["run_per_cycle_capacity_measurement"] is True
+    assert captured["capacity_measurement_repeats"] == 2
+    assert captured["require_reload_capacity_within_5mah"] is False
+    assert captured["protocol_metadata_only"] is True
+    assert "end_observation_qv" not in captured
+
+
+def test_run_one_refuses_existing_output_before_solver(monkeypatch, tmp_path: Path) -> None:
+    from scripts import joule_mj1_mscc_capacity_acceptance as acceptance
+
+    row = _row(tmp_path)
+    output_dir = tmp_path / "existing_forward"
+    output_dir.mkdir()
+    sentinel = output_dir / "sentinel.json"
+    sentinel.write_text("keep", encoding="utf-8")
+    posterior_path = _write_posterior(tmp_path / "posterior.json", row)
+
+    def fail_if_called(**_kwargs):
+        raise AssertionError("solver must not run for an existing output directory")
+
+    monkeypatch.setattr("mscc_simulation.arbitrary_rpt_runner.run_mscc_from_rpt", fail_if_called)
+    with pytest.raises(FileExistsError, match="existing interval output"):
+        acceptance.run_one_interval(
+            roster_entry=row,
+            output_dir=output_dir,
+            seven_d_posterior_path=posterior_path,
+            dry_run=False,
+        )
+    assert sentinel.read_text(encoding="utf-8") == "keep"
+
+
+def test_holdout_7d_posterior_must_not_use_terminal_observation(tmp_path: Path) -> None:
+    from scripts.joule_mj1_mscc_capacity_acceptance import _load_interval_seven_d_posterior
+
+    row = _row(tmp_path)
+    row["cell_split"] = "test"
+    leaked = _write_posterior(tmp_path / "leaked.json", row, terminal_used=True)
+    with pytest.raises(ValueError, match="terminal observation"):
+        _load_interval_seven_d_posterior(leaked, roster_entry=row)
+    held_out = _write_posterior(tmp_path / "held_out.json", row, terminal_used=False)
+    theta, metadata = _load_interval_seven_d_posterior(held_out, roster_entry=row)
+    assert len(theta) == 7
+    assert metadata["inference_kind"] == "holdout_prediction"
+    assert metadata["terminal_observation_used"] is False
+
+
+def test_run_one_rejects_unavailable_canonical_checkpoint(monkeypatch, tmp_path: Path) -> None:
+    from scripts import joule_mj1_mscc_capacity_acceptance as acceptance
+
+    row = _row(tmp_path)
+    row["split"] = "all"
+    row["cell_id"] = 81
+    row["start_rpt_cycle"] = 100
+    row["end_rpt_cycle"] = 200
+    row["checkpoint_path"] = None
+    with pytest.raises(FileNotFoundError, match="native start checkpoint"):
+        acceptance.run_one_interval(
+            roster_entry=row,
+            output_dir=tmp_path / "forward",
+            diagnostic=True,
+            dry_run=True,
+        )
+
+    captured = {}
+
+    def fake_run(**kwargs):
+        captured.update(kwargs)
+        return {"status": "dry_run_ready"}
+
+    monkeypatch.setattr("mscc_simulation.arbitrary_rpt_runner.run_mscc_from_rpt", fake_run)
+    override_ckpt = tmp_path / "override_checkpoint.json"
+    posterior_path = _write_posterior(tmp_path / "posterior.json", row)
+    result = acceptance.run_one_interval(
+        roster_entry=row,
+        output_dir=tmp_path / "forward",
+        checkpoint_path_override=override_ckpt,
+        seven_d_posterior_path=posterior_path,
+        diagnostic=True,
+        dry_run=True,
+    )
+    assert result["status"] == "dry_run_ready"
+    assert captured["checkpoint_path"] == override_ckpt.resolve()
+
+
+def test_all_roster_test_cell_consumes_cell_split_release_gate(tmp_path: Path) -> None:
+    from scripts import joule_mj1_mscc_capacity_acceptance as acceptance
+
+    row = _row(tmp_path)
+    row["split"] = "all"
+    row["cell_split"] = "test"
+    with pytest.raises(RuntimeError, match="requires"):
+        acceptance.run_one_interval(
+            roster_entry=row,
+            output_dir=tmp_path / "forward",
+            dry_run=True,
+            diagnostic=False,
+        )
+
+
+def test_validation_run_requires_independent_reload_artifact(monkeypatch, tmp_path: Path) -> None:
+    from scripts import joule_mj1_mscc_capacity_acceptance as acceptance
+
+    row = _row(tmp_path)
+    captured = {}
+
+    def fake_run(**kwargs):
+        captured.update(kwargs)
+        return {"status": "dry_run_ready"}
+
+    monkeypatch.setattr("mscc_simulation.arbitrary_rpt_runner.run_mscc_from_rpt", fake_run)
+    fit_replay_posterior = _write_posterior(tmp_path / "fit_posterior.json", row, terminal_used=True)
+    with pytest.raises(ValueError, match="non-diagnostic validation run requires a zero-leakage holdout_prediction"):
+        acceptance.run_one_interval(
+            roster_entry=row,
+            output_dir=tmp_path / "forward_rejected",
+            seven_d_posterior_path=fit_replay_posterior,
+            diagnostic=False,
+            dry_run=True,
+        )
+    posterior_path = _write_posterior(tmp_path / "posterior.json", row, terminal_used=False)
+    result = acceptance.run_one_interval(
+        roster_entry=row,
+        output_dir=tmp_path / "forward",
+        seven_d_posterior_path=posterior_path,
+        diagnostic=False,
+        dry_run=True,
+    )
+    assert result["status"] == "dry_run_ready"
+    assert captured["require_reload_capacity_within_5mah"] is True
+
+
+def test_official_score_rejects_persisted_diagnostic_result(tmp_path: Path) -> None:
+    row = _row(tmp_path)
+    result_dir = tmp_path / "diagnostic"
+    _write_result(result_dir, q_start=3.0, q_end=2.99, reload_q=3.0, q100=2.99)
+    (result_dir / "acceptance_metadata.json").write_text(
+        json.dumps({"diagnostic": True}), encoding="utf-8"
+    )
+    result = score_capacity_series(roster_entry=row, result_dir=result_dir, resolution_ah=0.0)
+    assert result["status"] == "diagnostic_result_rejected"
+    assert result["accepted"] is False
+
+    leaked_val = tmp_path / "leaked_val"
+    _write_result(leaked_val, q_start=3.0, q_end=2.99, reload_q=3.0, q100=2.99)
+    (leaked_val / "acceptance_metadata.json").write_text(
+        json.dumps(
+            {
+                "diagnostic": False,
+                "seven_d": {
+                    "inference_kind": "same_interval_fit_replay",
+                    "terminal_observation_used": True,
+                    "fit_replay_only": True,
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    leaked_score = score_capacity_series(roster_entry=row, result_dir=leaked_val, resolution_ah=0.0)
+    assert leaked_score["status"] == "terminal_conditioned_fit_replay_rejected"
+    assert leaked_score["accepted"] is False
+    diag_leaked_score = score_capacity_series(
+        roster_entry=row, result_dir=leaked_val, resolution_ah=0.0, diagnostic=True
+    )
+    assert diag_leaked_score["accepted"] is True
+
+    missing = tmp_path / "missing"
+    missing.mkdir()
+    result = score_capacity_series(roster_entry=row, result_dir=missing, resolution_ah=1.0e-6)
+    assert result["status"] == "missing_capacity_series"
+    assert result["accepted"] is False
+
+
+def test_holdout_requires_validation_release_gate(tmp_path: Path) -> None:
+    row = _row(tmp_path)
+    row["split"] = "test"
+    row["cell_id"] = 22
+    with pytest.raises(RuntimeError, match="requires"):
+        aggregate_acceptance(
+            roster=[row],
+            results_root=tmp_path,
+            resolution_ah=1.0e-6,
+            release_artifacts=None,
+        )
+    model = tmp_path / "model"
+    model.mkdir()
+    (model / "estimator.pt").write_bytes(b"model")
+    (model / "estimator_spec.json").write_text("{}", encoding="utf-8")
+    split = json.loads((ROOT / "configs/internal/sbi_0p1c_real_split.json").read_text(encoding="utf-8"))
+    validation_cells = split["cell_ids"]["validation"]
+    test_cells = split["cell_ids"]["test"]
+    artifact_rows = {
+        "forward_validation": [
+            {"cell_id": cell, "start_rpt_cycle": start, "end_rpt_cycle": start + 100}
+            for cell in validation_cells
+            for start in (100, 200, 300, 400)
+        ],
+        "reload_validation": [
+            {"cell_id": cell, "rpt_cycle": rpt}
+            for cell in validation_cells
+            for rpt in (100, 200, 300, 400, 500)
+        ],
+        "reload_test": [
+            {"cell_id": cell, "rpt_cycle": rpt}
+            for cell in test_cells
+            for rpt in (100, 200, 300, 400, 500)
+        ],
+    }
+    artifacts = {}
+    for name, rows in artifact_rows.items():
+        path = tmp_path / f"{name}.json"
+        path.write_text(
+            json.dumps(
+                {
+                    "status": "complete",
+                    "rows": rows,
+                    "model_dir": str(model),
+                }
+            ),
+            encoding="utf-8",
+        )
+        artifacts[name] = path
+    result_dir = tmp_path / row["slug"]
+    _write_result(result_dir, q_start=3.0, q_end=2.99, reload_q=3.0, q100=2.99)
+    summary = aggregate_acceptance(
+        roster=[row],
+        results_root=tmp_path,
+        resolution_ah=0.0,
+        release_artifacts=artifacts,
+        model_dir=model,
+    )
+    assert summary["selected_model_dir"] == str(model.resolve())
+    assert summary["rows"][0]["accepted"] is True
+
+
+def test_eleven_d_seed_flag_forwards_and_rejects_mismatched_evidence(monkeypatch, tmp_path: Path) -> None:
+    from scripts import joule_mj1_mscc_capacity_acceptance as acceptance
+
+    row = _row(tmp_path)
+    row["cell_split"] = "development"
+    row["split"] = "all"
+    roster_path = tmp_path / "roster.json"
+    roster_path.write_text(json.dumps({"intervals": [row]}), encoding="utf-8")
+    ep_roster_path = tmp_path / "endpoint_roster.json"
+    ep_roster_path.write_text(
+        json.dumps(
+            {
+                "endpoints": [
+                    {
+                        "slug": "cell1_rpt200",
+                        "cell_id": 1,
+                        "rpt_cycle": 200,
+                        "cell_split": "development",
+                        "protocol_history": "M",
+                        "checkpoint_path": str(row["checkpoint_path"]),
+                        "observation_qv_path": str(row["start_observation_qv_path"]),
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    posterior_path = _write_posterior(tmp_path / "posterior.json", row)
+    captured_calls: list[dict] = []
+
+    def fake_run(**kwargs):
+        captured_calls.append(dict(kwargs))
+        return {"status": "dry_run_ready"}
+
+    monkeypatch.setattr("mscc_simulation.arbitrary_rpt_runner.run_mscc_from_rpt", fake_run)
+    rc_one = acceptance.main(
+        [
+            "run-one",
+            "--roster",
+            str(roster_path),
+            "--index",
+            "0",
+            "--seven-d-posterior",
+            str(posterior_path),
+            "--eleven-d-seed",
+            "1106",
+            "--diagnostic",
+            "--dry-run",
+            "--output-dir",
+            str(tmp_path / "out_one"),
+        ]
+    )
+    rc_ep = acceptance.main(
+        [
+            "run-endpoint",
+            "--roster",
+            str(ep_roster_path),
+            "--index",
+            "0",
+            "--eleven-d-seed",
+            "1106",
+            "--dry-run",
+            "--output-dir",
+            str(tmp_path / "out_ep"),
+        ]
+    )
+    assert rc_one == 0 and rc_ep == 0
+    assert [call["eleven_d_seed"] for call in captured_calls] == [1106, 1106]
+
+    ckpt_resolved = tmp_path / "resolved_ckpt.json"
+    ckpt_resolved.write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(
+        "mscc_simulation.arbitrary_rpt_runner.resolve_endpoint_checkpoint_path",
+        lambda **_kw: ckpt_resolved,
+    )
+    model_dir = tmp_path / "model"
+    model_dir.mkdir()
+    (model_dir / "estimator.pt").write_bytes(b"pt")
+    (model_dir / "estimator_spec.json").write_text("{}", encoding="utf-8")
+    ev_dir = tmp_path / "ep_ev"
+    ev_dir.mkdir()
+    (ev_dir / "endpoint_reload_result.json").write_text(
+        json.dumps(
+            {
+                "cell_id": 1,
+                "rpt_cycle": 200,
+                "status": "completed",
+                "accepted": True,
+                "reload_capacity_error_ah": -0.001,
+                "checkpoint_path": str(ckpt_resolved),
+            }
+        ),
+        encoding="utf-8",
+    )
+    ev_dir_base = {
+        "draw_start_11d": {
+            "draw_index": 0,
+            "seed": 0,
+            "sampling_coordinates_11d": [0.0] * 11,
+            "model_dir": str(model_dir),
+            "summary_role": "bounded_posterior_draw",
+        }
+    }
+    (ev_dir / "inputs.json").write_text(json.dumps(ev_dir_base), encoding="utf-8")
+    row_fit = dict(row, source_protocol_history="MMMM", cell_split="development")
+    with pytest.raises(ValueError, match="seed 1106"):
+        acceptance._load_passing_11d_endpoint_draw(
+            ev_dir,
+            interval=row_fit,
+            expected_eleven_d_seed=1106,
+        )
+    ev_dir_base["draw_start_11d"]["seed"] = 1106
+    (ev_dir / "inputs.json").write_text(json.dumps(ev_dir_base), encoding="utf-8")
+    info, resolved = acceptance._load_passing_11d_endpoint_draw(
+        ev_dir,
+        interval=row_fit,
+        expected_eleven_d_seed=1106,
+    )
+    assert info["seed"] == 1106
+    assert resolved == ckpt_resolved
