@@ -26,6 +26,19 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--results-dir", default=None, help="Override results root.")
     parser.add_argument("--simulation-config", default=None, help="Optional 7D simulation config path.")
     parser.add_argument("--prior-config", default=None, help="Optional 7D prior margins path.")
+    parser.add_argument(
+        "--recovery-study",
+        action="store_true",
+        help="Use the fixed two-anchor 40x100 synthetic blind-recovery diagnostic.",
+    )
+    parser.add_argument(
+        "--anchor-cell-ids",
+        type=int,
+        nargs=2,
+        metavar=("CELL_A", "CELL_B"),
+        default=None,
+        help="Two distinct development cells for --recovery-study (default: 8 33).",
+    )
     mode_group = parser.add_mutually_exclusive_group()
     mode_group.add_argument("--dry-run", action="store_true", help="Print plan summary without executing P2D forwards.")
     mode_group.add_argument("--prepare-design", action="store_true", help="Write precheck_design.json for parallel array execution.")
@@ -46,6 +59,8 @@ def main(argv: list[str] | None = None) -> int:
             results_dir=args.results_dir,
             simulation_config_path=args.simulation_config,
             prior_config_path=args.prior_config,
+            recovery_study=args.recovery_study,
+            anchor_cell_ids=args.anchor_cell_ids,
         )
         print(json.dumps(payload, indent=2))
         return 0
@@ -79,6 +94,8 @@ def main(argv: list[str] | None = None) -> int:
         simulation_config_path=args.simulation_config,
         prior_config_path=args.prior_config,
         dry_run=args.dry_run,
+        recovery_study=args.recovery_study,
+        anchor_cell_ids=args.anchor_cell_ids,
     )
     print(json.dumps({k: v for k, v in report.items() if k != "sample_records"}, indent=2))
     return 0

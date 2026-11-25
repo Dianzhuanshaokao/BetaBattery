@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import math
+import traceback
 from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
 
@@ -153,6 +154,234 @@ def _load_development_cell_ids(split_path: Path) -> list[int]:
     if not isinstance(cell_ids, list) or not cell_ids:
         raise ValueError(f"Development cell_ids missing or empty in {split_path}")
     return [int(cid) for cid in cell_ids]
+
+
+def _validate_recovery_anchor_ids(
+    anchor_cell_ids: Sequence[int],
+    *,
+    split_path: Path,
+    results_dir: Path | None = None,
+    start_rpt_cycle: int = 200,
+) -> tuple[int, int]:
+    """Validate the two registered development cells used by the blind study."""
+    if len(anchor_cell_ids) != 2:
+        raise ValueError(
+            "recovery study requires exactly two distinct anchor cell IDs"
+        )
+    anchors = tuple(int(cid) for cid in anchor_cell_ids)
+    if len(set(anchors)) != 2:
+        raise ValueError("recovery study anchor cell IDs must be distinct")
+    development = set(_load_development_cell_ids(split_path))
+    outside = sorted(set(anchors) - development)
+    if outside:
+        raise ValueError(
+            f"recovery study anchors must belong to development split, got {outside}"
+        )
+    if results_dir is not None:
+        from mscc_simulation.arbitrary_rpt_runner import resolve_endpoint_checkpoint_path
+
+        missing: list[int] = []
+        for cid in anchors:
+            try:
+                resolve_endpoint_checkpoint_path(
+                    results_dir=results_dir,
+                    cell_id=cid,
+                    start_rpt_cycle=int(start_rpt_cycle),
+                    checkpoint_path=None,
+                )
+            except FileNotFoundError:
+                missing.append(cid)
+        if missing:
+            raise FileNotFoundError(
+                "recovery study native RPT checkpoints missing for development anchors "
+                f"{missing} at RPT{int(start_rpt_cycle)} under {results_dir}"
+            )
+    return anchors
+
+
+def _recovery_sample(
+    *,
+    sample_index: int,
+    anchor_cell_id: int,
+    anchor_index: int,
+    sample_role: str,
+    perturbed_param: str | None,
+    perturbed_param_index: int | None,
+    blind_draw_index: int | None,
+    action_regime: str,
+    action: Sequence[float],
+    theta: np.ndarray,
+    mode_vec: np.ndarray,
+    std_vec: np.ndarray,
+    specs: Sequence[TriangularLogParameter],
+    start_rpt_cycle: int,
+    cycles_per_run: int,
+) -> dict[str, Any]:
+    return {
+        "sample_index": int(sample_index),
+        "sample_role": sample_role,
+        "perturbed_param": perturbed_param,
+        "perturbed_param_index": perturbed_param_index,
+        "blind_draw_index": blind_draw_index,
+        "cell_id": int(anchor_cell_id),
+        "anchor_cell_id": int(anchor_cell_id),
+        "anchor_index": int(anchor_index),
+        "anchor_id": f"cell_{int(anchor_cell_id)}_rpt_{int(start_rpt_cycle)}",
+        "start_rpt_cycle": int(start_rpt_cycle),
+        "cycles_per_run": int(cycles_per_run),
+        "action_regime": action_regime,
+        "action": [float(v) for v in action],
+        "theta_log10": [float(v) for v in theta],
+        "theta_tilde": [float(v) for v in ((theta - mode_vec) / std_vec)],
+        "blind_truth_available": sample_role == "blind_prior_draw",
+        "observable_mask": {name: True for name in OBSERVABLE_NAMES},
+        "deployable_update_eligible": False,
+        "parameter_truth_available": False,
+        "verdict_emitted": False,
+    }
+
+
+def generate_mscc_7d_recovery_design(
+    *,
+    anchor_cell_ids: Sequence[int] = (8, 33),
+    seed: int = 2026,
+    cycles_per_run: int = 100,
+    start_rpt_cycle: int = 200,
+    split_path: str | Path | None = None,
+    prior_path: str | Path | None = None,
+) -> dict[str, Any]:
+    """Build the fixed two-anchor, 40-run 7D blind-recovery study.
+
+    Each registered native anchor receives one mode point, fourteen central
+    finite-difference points, and five independent in-prior blind draws.  The
+    same nominal-balanced action is used for every sample within an anchor.
+    The generated coordinates are known synthetic inputs for a diagnostic
+    recovery score.  They are never emitted as an operational parameter truth
+    or used to update the deployable 7D model.
+    """
+    if isinstance(cycles_per_run, bool) or not isinstance(cycles_per_run, int) or cycles_per_run <= 0:
+        raise ValueError("cycles_per_run must be a positive integer")
+    if isinstance(start_rpt_cycle, bool) or not isinstance(start_rpt_cycle, int) or start_rpt_cycle <= 0:
+        raise ValueError("start_rpt_cycle must be a positive integer")
+    resolved_split = Path(split_path) if split_path is not None else DEFAULT_SPLIT_PATH
+    resolved_prior = Path(prior_path) if prior_path is not None else DEFAULT_PRIOR_PATH
+    anchors = _validate_recovery_anchor_ids(anchor_cell_ids, split_path=resolved_split)
+    specs = load_li2025_7d_prior(resolved_prior)
+    mode_vec = np.asarray([float(spec.mode) for spec in specs], dtype=np.float64)
+    std_vec = np.asarray([_triangular_mean_and_std(spec)[1] for spec in specs], dtype=np.float64)
+    action_regime, anchor_action = MSCC_ACTION_REGIMES[1]
+    validate_mscc_action(anchor_action)
+    rng = np.random.default_rng(int(seed))
+    samples: list[dict[str, Any]] = []
+    sample_index = 0
+    for anchor_index, cell_id in enumerate(anchors):
+        samples.append(
+            _recovery_sample(
+                sample_index=sample_index,
+                anchor_cell_id=cell_id,
+                anchor_index=anchor_index,
+                sample_role="anchor",
+                perturbed_param=None,
+                perturbed_param_index=None,
+                blind_draw_index=None,
+                action_regime=action_regime,
+                action=anchor_action,
+                theta=mode_vec,
+                mode_vec=mode_vec,
+                std_vec=std_vec,
+                specs=specs,
+                start_rpt_cycle=start_rpt_cycle,
+                cycles_per_run=cycles_per_run,
+            )
+        )
+        sample_index += 1
+        for dim_idx, spec in enumerate(specs):
+            step_raw = 0.5 * std_vec[dim_idx]
+            step_plus = min(step_raw, 0.85 * max(float(spec.upper - spec.mode), 0.0))
+            step_minus = min(step_raw, 0.85 * max(float(spec.mode - spec.lower), 0.0))
+            for role, delta in (("fd_plus", step_plus), ("fd_minus", -step_minus)):
+                theta = mode_vec.copy()
+                theta[dim_idx] = float(np.clip(theta[dim_idx] + delta, spec.lower, spec.upper))
+                samples.append(
+                    _recovery_sample(
+                        sample_index=sample_index,
+                        anchor_cell_id=cell_id,
+                        anchor_index=anchor_index,
+                        sample_role=role,
+                        perturbed_param=spec.name,
+                        perturbed_param_index=dim_idx,
+                        blind_draw_index=None,
+                        action_regime=action_regime,
+                        action=anchor_action,
+                        theta=theta,
+                        mode_vec=mode_vec,
+                        std_vec=std_vec,
+                        specs=specs,
+                        start_rpt_cycle=start_rpt_cycle,
+                        cycles_per_run=cycles_per_run,
+                    )
+                )
+                sample_index += 1
+        for blind_index in range(5):
+            u = rng.uniform(0.0, 1.0, size=len(specs))
+            theta = np.asarray(
+                [
+                    float(_triangular_ppf(np.asarray([u[j]]), spec.lower, spec.mode, spec.upper)[0])
+                    for j, spec in enumerate(specs)
+                ],
+                dtype=np.float64,
+            )
+            samples.append(
+                _recovery_sample(
+                    sample_index=sample_index,
+                    anchor_cell_id=cell_id,
+                    anchor_index=anchor_index,
+                    sample_role="blind_prior_draw",
+                    perturbed_param=None,
+                    perturbed_param_index=None,
+                    blind_draw_index=blind_index,
+                    action_regime=action_regime,
+                    action=anchor_action,
+                    theta=theta,
+                    mode_vec=mode_vec,
+                    std_vec=std_vec,
+                    specs=specs,
+                    start_rpt_cycle=start_rpt_cycle,
+                    cycles_per_run=cycles_per_run,
+                )
+            )
+            sample_index += 1
+    return {
+        "schema_version": 1,
+        "purpose": "mscc_7d_blind_recovery_diagnostic",
+        "study_kind": "two_anchor_40x100_recovery",
+        "n_samples": len(samples),
+        "seed": int(seed),
+        "cycles_per_run": int(cycles_per_run),
+        "start_rpt_cycle": int(start_rpt_cycle),
+        "anchor_cell_ids": [int(cid) for cid in anchors],
+        "anchor_action_regime": action_regime,
+        "anchor_action": [float(v) for v in anchor_action],
+        "samples_per_anchor": 20,
+        "parameter_order": list(PARAMETER_ORDER),
+        "prior_specs": [
+            {
+                "name": spec.name,
+                "lower": float(spec.lower),
+                "mode": float(spec.mode),
+                "upper": float(spec.upper),
+                "prior_mean": float(_triangular_mean_and_std(spec)[0]),
+                "prior_std": float(_triangular_mean_and_std(spec)[1]),
+            }
+            for spec in specs
+        ],
+        "split_source": str(resolved_split),
+        "prior_source": str(resolved_prior),
+        "parameter_truth_available": False,
+        "verdict_emitted": False,
+        "deployable_update_eligible": False,
+        "samples": samples,
+    }
 
 
 def generate_mscc_7d_precheck_design(
@@ -521,11 +750,16 @@ def evaluate_mscc_7d_identifiability(
     prior_specs: Sequence[Mapping[str, Any]],
     obs_noise_scales: Mapping[str, float] | None = None,
     mdh_baseline_snr: Mapping[str, float] | None = None,
+    observable_names: Sequence[str] | None = None,
 ) -> dict[str, Any]:
     """Compute empirical Jacobian, Fisher matrix, SNR, CR bound ratio, and collinearity."""
+    selected_observables = tuple(observable_names or OBSERVABLE_NAMES)
+    unknown_observables = sorted(set(selected_observables) - set(OBSERVABLE_NAMES))
+    if unknown_observables:
+        raise ValueError(f"unknown observable names: {unknown_observables}")
     scales = dict(obs_noise_scales or DEFAULT_OBS_NOISE_SCALES)
-    noise_vec = np.array([max(float(scales[name]), 1e-12) for name in OBSERVABLE_NAMES], dtype=np.float64)
-    n_obs = len(OBSERVABLE_NAMES)
+    noise_vec = np.array([max(float(scales[name]), 1e-12) for name in selected_observables], dtype=np.float64)
+    n_obs = len(selected_observables)
     n_params = len(prior_specs)
     param_names = [str(spec["name"]) for spec in prior_specs]
 
@@ -561,8 +795,8 @@ def evaluate_mscc_7d_identifiability(
             rec_m = fd_minus_by_idx[j]
             dt = float(rec_p["theta_tilde"][j]) - float(rec_m["theta_tilde"][j])
             if abs(dt) > 1e-12:
-                yp = np.array([float(rec_p["y_obs"][name]) for name in OBSERVABLE_NAMES], dtype=np.float64)
-                ym = np.array([float(rec_m["y_obs"][name]) for name in OBSERVABLE_NAMES], dtype=np.float64)
+                yp = np.array([float(rec_p["y_obs"][name]) for name in selected_observables], dtype=np.float64)
+                ym = np.array([float(rec_m["y_obs"][name]) for name in selected_observables], dtype=np.float64)
                 jacobian[:, j] = (yp - ym) / dt
                 col_sources.append("central_fd")
                 continue
@@ -578,7 +812,7 @@ def evaluate_mscc_7d_identifiability(
         for group in by_regime.values():
             xs = np.array([rec["theta_tilde"] for rec in group], dtype=np.float64)
             ys = np.array(
-                [[float(rec["y_obs"][name]) for name in OBSERVABLE_NAMES] for rec in group],
+                [[float(rec["y_obs"][name]) for name in selected_observables] for rec in group],
                 dtype=np.float64,
             )
             x_rows.append(xs - np.mean(xs, axis=0, keepdims=True))
@@ -629,8 +863,8 @@ def evaluate_mscc_7d_identifiability(
 
     return {
         "sensitivity_ruler_only": True,
-        "observable_names": list(OBSERVABLE_NAMES),
-        "obs_noise_scales": {name: float(scales[name]) for name in OBSERVABLE_NAMES},
+        "observable_names": list(selected_observables),
+        "obs_noise_scales": {name: float(scales[name]) for name in selected_observables},
         "n_completed_used": int(len(completed)),
         "jacobian": jacobian.tolist(),
         "fisher_matrix": fisher.tolist(),
@@ -639,6 +873,210 @@ def evaluate_mscc_7d_identifiability(
         "condition_number": condition_number,
         "max_abs_offdiag_collinearity": max_abs_collinearity,
         "per_parameter": per_param,
+        "parameter_truth_available": False,
+        "verdict_emitted": False,
+    }
+
+
+def _triangular_logpdf(value: float, spec: TriangularLogParameter) -> float:
+    """Return the log density of one generated blind draw under its prior."""
+    x = float(value)
+    a, c, b = float(spec.lower), float(spec.mode), float(spec.upper)
+    if x < a or x > b or b <= a:
+        return float("-inf")
+    if x == c:
+        density = 2.0 / (b - a)
+    elif x < c:
+        density = 2.0 * (x - a) / ((b - a) * max(c - a, 1e-15))
+    else:
+        density = 2.0 * (b - x) / ((b - a) * max(b - c, 1e-15))
+    return float(math.log(max(density, 1e-300)))
+
+
+def evaluate_mscc_7d_blind_recovery(
+    sample_records: Sequence[Mapping[str, Any]],
+    *,
+    prior_specs: Sequence[Mapping[str, Any]],
+    obs_noise_scales: Mapping[str, float] | None = None,
+) -> dict[str, Any]:
+    """Score a synthetic blind recovery against the prior mode baseline.
+
+    The central-difference response of each native anchor is used as a local
+    diagnostic inverse.  This is deliberately a recovery ruler, not a fitted
+    deployable 7D model.  Generated blind coordinates remain diagnostic truth
+    metadata and do not change the project's parameter-truth contract.
+    """
+    scales = dict(obs_noise_scales or DEFAULT_OBS_NOISE_SCALES)
+    specs = [
+        TriangularLogParameter(
+            name=str(spec["name"]),
+            targets=(),
+            lower=float(spec["lower"]),
+            mode=float(spec["mode"]),
+            upper=float(spec["upper"]),
+        )
+        for spec in prior_specs
+    ]
+    by_anchor: dict[int, list[Mapping[str, Any]]] = {}
+    for record in sample_records:
+        by_anchor.setdefault(int(record["anchor_cell_id"]), []).append(record)
+
+    context_reports: list[dict[str, Any]] = []
+    all_draws: list[dict[str, Any]] = []
+
+    def available_names(record: Mapping[str, Any]) -> set[str]:
+        mask = record.get("observable_mask")
+        if isinstance(mask, Mapping):
+            return {name for name in OBSERVABLE_NAMES if bool(mask.get(name, False))}
+        if isinstance(mask, (list, tuple, set)):
+            return {name for name in OBSERVABLE_NAMES if name in mask}
+        return set(OBSERVABLE_NAMES)
+
+    for anchor_cell_id, records in sorted(by_anchor.items()):
+        completed = [r for r in records if r.get("status") == "completed" and r.get("y_obs") is not None]
+        anchor = next((r for r in completed if r.get("sample_role") == "anchor"), None)
+        plus = {
+            int(r["perturbed_param_index"]): r
+            for r in completed
+            if r.get("sample_role") == "fd_plus" and r.get("perturbed_param_index") is not None
+        }
+        minus = {
+            int(r["perturbed_param_index"]): r
+            for r in completed
+            if r.get("sample_role") == "fd_minus" and r.get("perturbed_param_index") is not None
+        }
+        blind = [r for r in completed if r.get("sample_role") == "blind_prior_draw"]
+        paired_indices = sorted(j for j in range(len(specs)) if j in plus and j in minus)
+        unavailable_indices = [j for j in range(len(specs)) if j not in paired_indices]
+        paired_records = [r for j in paired_indices for r in (plus[j], minus[j])]
+        required_records = [r for r in (anchor, *paired_records, *blind) if r is not None]
+        common_observables = tuple(
+            name
+            for name in OBSERVABLE_NAMES
+            if required_records and all(name in available_names(r) for r in required_records)
+        )
+        context: dict[str, Any] = {
+            "anchor_cell_id": anchor_cell_id,
+            "anchor_id": f"cell_{anchor_cell_id}_rpt_{int(records[0]['start_rpt_cycle'])}",
+            "status": "missing_anchor" if anchor is None else "no_complete_fd_pairs",
+            "completed_count": len(completed),
+            "blind_draw_count": len(blind),
+            "blind_draws": [],
+            "paired_parameter_indices": paired_indices,
+            "paired_parameters": [str(prior_specs[j]["name"]) for j in paired_indices],
+            "unavailable_parameter_indices": unavailable_indices,
+            "unavailable_parameters": [str(prior_specs[j]["name"]) for j in unavailable_indices],
+            "full_7d_complete": len(paired_indices) == len(specs) and anchor is not None,
+            "observable_names": list(common_observables),
+            "unsupported_observables": [
+                name for name in OBSERVABLE_NAMES if name not in common_observables
+            ],
+        }
+        if paired_indices and not common_observables:
+            context["status"] = "no_common_observables"
+        elif anchor is not None and paired_indices:
+            y0 = np.asarray([float(anchor["y_obs"][name]) for name in common_observables])
+            jac_columns: list[np.ndarray] = []
+            finite_difference_pairs: list[dict[str, Any]] = []
+            for j in paired_indices:
+                delta_theta_tilde = float(plus[j]["theta_tilde"][j]) - float(minus[j]["theta_tilde"][j])
+                jac_column = (
+                    np.asarray([float(plus[j]["y_obs"][name]) for name in common_observables])
+                    - np.asarray([float(minus[j]["y_obs"][name]) for name in common_observables])
+                ) / delta_theta_tilde
+                jac_columns.append(jac_column)
+                finite_difference_pairs.append(
+                    {
+                        "parameter_index": j,
+                        "parameter": str(prior_specs[j]["name"]),
+                        "delta_theta_tilde": delta_theta_tilde,
+                        "jacobian_column": [float(value) for value in jac_column],
+                    }
+                )
+            jac = np.column_stack(jac_columns)
+            selected_noise = np.asarray(
+                [max(float(scales[name]), 1e-12) for name in common_observables]
+            )
+            weighted_jac = jac / selected_noise[:, None]
+            context["status"] = "completed" if context["full_7d_complete"] else "partial_fd_pairs"
+            context["finite_difference_pairs"] = finite_difference_pairs
+            sub_prior_specs = [prior_specs[j] for j in paired_indices]
+            sub_records: list[dict[str, Any]] = []
+            for source in completed:
+                reduced = dict(source)
+                reduced["theta_tilde"] = [source["theta_tilde"][j] for j in paired_indices]
+                if source.get("perturbed_param_index") in paired_indices:
+                    reduced["perturbed_param_index"] = paired_indices.index(source["perturbed_param_index"])
+                else:
+                    reduced["perturbed_param_index"] = None
+                sub_records.append(reduced)
+            context["identifiability"] = evaluate_mscc_7d_identifiability(
+                sub_records,
+                prior_specs=sub_prior_specs,
+                obs_noise_scales=scales,
+                observable_names=common_observables,
+            )
+            context["identifiability"]["parameter_indices"] = paired_indices
+            for record in blind:
+                truth = np.asarray(record["theta_tilde"], dtype=np.float64)
+                truth_sub = truth[paired_indices]
+                dy = np.asarray(
+                    [float(record["y_obs"][name]) for name in common_observables]
+                ) - y0
+                estimate = np.linalg.lstsq(weighted_jac, dy / selected_noise, rcond=1e-8)[0]
+                prior_log_density = float(
+                    sum(_triangular_logpdf(float(value), spec) for value, spec in zip(record["theta_log10"], specs, strict=True))
+                )
+                score = {
+                    "sample_index": int(record["sample_index"]),
+                    "anchor_cell_id": anchor_cell_id,
+                    "blind_draw_index": int(record["blind_draw_index"]),
+                    "truth_in_prior": all(
+                        spec.lower <= float(value) <= spec.upper
+                        for value, spec in zip(record["theta_log10"], specs, strict=True)
+                    ),
+                    "prior_log_density": prior_log_density,
+                    "paired_parameter_indices": paired_indices,
+                    "unavailable_parameter_indices": unavailable_indices,
+                    "truth_mean_abs_prior_z": float(np.mean(np.abs(truth_sub))),
+                    "truth_max_abs_prior_z": float(np.max(np.abs(truth_sub))),
+                    "truth_theta_tilde": [float(value) for value in truth],
+                    "recovered_theta_tilde": [
+                        (float(estimate[paired_indices.index(j)]) if j in paired_indices else None)
+                        for j in range(len(specs))
+                    ],
+                    "recovered_theta_tilde_paired": [float(value) for value in estimate],
+                    "recovery_rmse_prior_units": float(np.sqrt(np.mean((estimate - truth_sub) ** 2))),
+                    "recovery_l2_error_prior_units": float(np.linalg.norm(estimate - truth_sub)),
+                    "prior_mode_l2_error_prior_units": float(np.linalg.norm(truth_sub)),
+                    "recovered_better_than_prior_mode": bool(
+                        np.linalg.norm(estimate - truth_sub) < np.linalg.norm(truth_sub)
+                    ),
+                    "diagnostic_only": True,
+                    "deployable_update_eligible": False,
+                }
+                context["blind_draws"].append(score)
+                all_draws.append(score)
+        context_reports.append(context)
+
+    completed_draws = [d for d in all_draws if d["truth_in_prior"]]
+    return {
+        "study_kind": "two_anchor_40x100_recovery",
+        "diagnostic_only": True,
+        "deployable_update_eligible": False,
+        "anchor_contexts": context_reports,
+        "identifiability_by_anchor": {
+            str(context["anchor_cell_id"]): context.get("identifiability")
+            for context in context_reports
+            if context.get("identifiability") is not None
+        },
+        "blind_draws": all_draws,
+        "blind_draw_count": len(all_draws),
+        "blind_draws_within_prior": len(completed_draws),
+        "blind_recovery_completion_rate": float(len(all_draws) / 10.0),
+        "recovered_better_than_prior_mode_count": int(
+            sum(bool(d["recovered_better_than_prior_mode"]) for d in all_draws)
+        ),
         "parameter_truth_available": False,
         "verdict_emitted": False,
     }
@@ -888,6 +1326,7 @@ def _execute_precheck_sample(
     cycles_per_run: int,
 ) -> dict[str, Any]:
     action = sample["action"]
+    failure_traceback: str | None = None
     try:
         engine = builder(sample)
         cycle_records: list[dict[str, Any]] = []
@@ -900,6 +1339,7 @@ def _execute_precheck_sample(
             if rec.get("status") != "completed":
                 terminal_status = str(rec.get("status", "solver_failure"))
                 terminal_reason = str(rec.get("terminal_reason", "cycle_failed"))
+                failure_traceback = rec.get("traceback")
                 break
 
         early_cv_any = any(_detect_early_cv_triggered(r) for r in cycle_records)
@@ -910,6 +1350,7 @@ def _execute_precheck_sample(
             if diag.get("status", "completed") != "completed":
                 terminal_status = str(diag.get("status", "solver_failure"))
                 terminal_reason = str(diag.get("terminal_reason", "diagnostic_failed"))
+                failure_traceback = diag.get("traceback")
             else:
                 y_obs = extract_mscc_external_observables(
                     cycle_records=cycle_records,
@@ -923,6 +1364,7 @@ def _execute_precheck_sample(
     except Exception as exc:
         terminal_status = "exception"
         terminal_reason = f"{type(exc).__name__}: {exc}"
+        failure_traceback = traceback.format_exc()
         early_cv_any = False
         y_obs = None
 
@@ -931,14 +1373,25 @@ def _execute_precheck_sample(
         "sample_role": sample["sample_role"],
         "perturbed_param": sample["perturbed_param"],
         "perturbed_param_index": sample["perturbed_param_index"],
+        "blind_draw_index": sample.get("blind_draw_index"),
         "cell_id": int(sample["cell_id"]),
+        "anchor_cell_id": int(sample.get("anchor_cell_id", sample["cell_id"])),
+        "anchor_index": sample.get("anchor_index"),
+        "anchor_id": sample.get("anchor_id"),
         "start_rpt_cycle": int(sample["start_rpt_cycle"]),
+        "cycles_per_run": int(cycles_per_run),
         "action_regime": sample["action_regime"],
         "action": list(sample["action"]),
         "theta_log10": list(sample["theta_log10"]),
         "theta_tilde": list(sample["theta_tilde"]),
+        "blind_truth_available": bool(sample.get("blind_truth_available", False)),
+        "observable_mask": dict(sample.get("observable_mask", {})),
+        "deployable_update_eligible": bool(sample.get("deployable_update_eligible", False)),
+        "parameter_truth_available": bool(sample.get("parameter_truth_available", False)),
+        "verdict_emitted": bool(sample.get("verdict_emitted", False)),
         "status": terminal_status,
         "terminal_reason": terminal_reason,
+        "failure_traceback": failure_traceback,
         "early_cv_triggered": bool(early_cv_any),
         "y_obs": y_obs,
     }
@@ -949,6 +1402,7 @@ def _assemble_precheck_report(
     design: Mapping[str, Any],
     sample_records: list[dict[str, Any]],
     obs_noise_scales: Mapping[str, float] | None = None,
+    missing_sample_indices: Sequence[int] = (),
 ) -> dict[str, Any]:
     status_counts: dict[str, int] = {}
     early_cv_count = 0
@@ -958,24 +1412,37 @@ def _assemble_precheck_report(
         if rec.get("early_cv_triggered"):
             early_cv_count += 1
 
-    identifiability = evaluate_mscc_7d_identifiability(
-        sample_records,
-        prior_specs=design["prior_specs"],
-        obs_noise_scales=obs_noise_scales,
-    )
+    if design.get("study_kind") == "two_anchor_40x100_recovery":
+        recovery = evaluate_mscc_7d_blind_recovery(
+            sample_records,
+            prior_specs=design["prior_specs"],
+            obs_noise_scales=obs_noise_scales,
+        )
+        identifiability = recovery["identifiability_by_anchor"]
+    else:
+        recovery = None
+        identifiability = evaluate_mscc_7d_identifiability(
+            sample_records,
+            prior_specs=design["prior_specs"],
+            obs_noise_scales=obs_noise_scales,
+        )
     completed_count = int(status_counts.get("completed", 0))
-    total_count = int(len(sample_records))
+    missing_indices = sorted(int(index) for index in missing_sample_indices)
+    total_count = int(design["n_samples"])
     counts = {
         "total": total_count,
+        "available": int(len(sample_records)),
         "completed": completed_count,
         "completion_rate": float(completed_count / max(total_count, 1)),
+        "missing": len(missing_indices),
+        "missing_sample_indices": missing_indices,
         "early_cv_triggered": int(early_cv_count),
         "early_cv_rate": float(early_cv_count / max(total_count, 1)),
         **status_counts,
     }
     return {
         "schema_version": 1,
-        "purpose": "mscc_7d_identifiability_precheck",
+        "purpose": design.get("purpose", "mscc_7d_identifiability_precheck"),
         "counts": counts,
         "identifiability": identifiability,
         "design_metadata": {
@@ -987,8 +1454,12 @@ def _assemble_precheck_report(
             "prior_source": design["prior_source"],
         },
         "sample_records": sample_records,
+        "missing_sample_indices": missing_indices,
+        "aggregation_status": "partial" if missing_indices else "complete",
+        "blind_recovery": recovery,
         "parameter_truth_available": False,
         "verdict_emitted": False,
+        "deployable_update_eligible": False,
     }
 
 
@@ -1006,6 +1477,8 @@ def prepare_mscc_7d_precheck_design(
     split_path: str | Path | None = None,
     discover_dev_cells: bool = True,
     candidate_cell_ids: Sequence[int] | None = None,
+    recovery_study: bool = False,
+    anchor_cell_ids: Sequence[int] | None = None,
 ) -> dict[str, Any]:
     """Generate and persist ``precheck_design.json`` for sharded 1-CPU array execution."""
     out_path = Path(output_dir).expanduser().resolve()
@@ -1031,14 +1504,31 @@ def prepare_mscc_7d_precheck_design(
         candidate_cell_ids=candidate_cell_ids,
         require_dev_checkpoints=discover_dev_cells,
     )
-    design = generate_mscc_7d_precheck_design(
-        n_samples=n_samples,
-        seed=seed,
-        cycles_per_run=cycles_per_run,
-        split_path=resolved_split,
-        prior_path=resolved_prior_cfg,
-        candidate_cell_ids=resolved_cells,
-    )
+    if recovery_study:
+        anchors = tuple(anchor_cell_ids or (8, 33))
+        _validate_recovery_anchor_ids(
+            anchors,
+            split_path=resolved_split,
+            results_dir=(_resolved_results if discover_dev_cells else None),
+            start_rpt_cycle=200,
+        )
+        design = generate_mscc_7d_recovery_design(
+            anchor_cell_ids=anchors,
+            seed=seed,
+            cycles_per_run=cycles_per_run,
+            start_rpt_cycle=200,
+            split_path=resolved_split,
+            prior_path=resolved_prior_cfg,
+        )
+    else:
+        design = generate_mscc_7d_precheck_design(
+            n_samples=n_samples,
+            seed=seed,
+            cycles_per_run=cycles_per_run,
+            split_path=resolved_split,
+            prior_path=resolved_prior_cfg,
+            candidate_cell_ids=resolved_cells,
+        )
     out_path.mkdir(parents=True, exist_ok=False)
     (out_path / "samples").mkdir(parents=True, exist_ok=True)
     write_json_atomic(out_path / "precheck_design.json", design)
@@ -1047,6 +1537,7 @@ def prepare_mscc_7d_precheck_design(
         "n_samples": design["n_samples"],
         "cycles_per_run": design["cycles_per_run"],
         "candidate_cell_ids": sorted({int(s["cell_id"]) for s in design["samples"]}),
+        "study_kind": design.get("study_kind", "standard_precheck"),
         "output_dir": str(out_path),
         "design_path": str(out_path / "precheck_design.json"),
         "parameter_order": design["parameter_order"],
@@ -1129,7 +1620,8 @@ def aggregate_mscc_7d_precheck(
         for idx in range(n_samples)
         if not (samples_dir / f"sample_{idx:03d}.json").is_file()
     ]
-    if missing:
+    recovery_study = design.get("study_kind") == "two_anchor_40x100_recovery"
+    if missing and not recovery_study:
         raise FileNotFoundError(
             f"Missing sharded precheck sample records ({len(missing)}/{n_samples}): {missing}"
         )
@@ -1137,11 +1629,13 @@ def aggregate_mscc_7d_precheck(
     sample_records = [
         json.loads((samples_dir / f"sample_{idx:03d}.json").read_text(encoding="utf-8"))
         for idx in range(n_samples)
+        if idx not in missing
     ]
     report = _assemble_precheck_report(
         design=design,
         sample_records=sample_records,
         obs_noise_scales=obs_noise_scales,
+        missing_sample_indices=missing,
     )
     write_json_atomic(samples_json, sample_records)
     write_json_atomic(summary_json, report)
@@ -1163,6 +1657,8 @@ def run_mscc_7d_precheck(
     eleven_d_prior_config_path: str | Path | None = None,
     split_path: str | Path | None = None,
     dry_run: bool = False,
+    recovery_study: bool = False,
+    anchor_cell_ids: Sequence[int] | None = None,
 ) -> dict[str, Any]:
     """Execute or dry-run the 30-50 sample MSCC 7D identifiability precheck."""
     out_path = Path(output_dir).expanduser().resolve()
@@ -1188,20 +1684,38 @@ def run_mscc_7d_precheck(
         require_dev_checkpoints=(engine_builder is None and not dry_run),
     )
 
-    design = generate_mscc_7d_precheck_design(
-        n_samples=n_samples,
-        seed=seed,
-        cycles_per_run=cycles_per_run,
-        split_path=resolved_split,
-        prior_path=resolved_prior_cfg,
-        candidate_cell_ids=candidate_cell_ids,
-    )
+    if recovery_study:
+        anchors = tuple(anchor_cell_ids or (8, 33))
+        _validate_recovery_anchor_ids(
+            anchors,
+            split_path=resolved_split,
+            results_dir=(resolved_results if engine_builder is None else None),
+            start_rpt_cycle=200,
+        )
+        design = generate_mscc_7d_recovery_design(
+            anchor_cell_ids=anchors,
+            seed=seed,
+            cycles_per_run=cycles_per_run,
+            start_rpt_cycle=200,
+            split_path=resolved_split,
+            prior_path=resolved_prior_cfg,
+        )
+    else:
+        design = generate_mscc_7d_precheck_design(
+            n_samples=n_samples,
+            seed=seed,
+            cycles_per_run=cycles_per_run,
+            split_path=resolved_split,
+            prior_path=resolved_prior_cfg,
+            candidate_cell_ids=candidate_cell_ids,
+        )
     if dry_run:
         return {
             "status": "dry_run_ready",
             "n_samples": design["n_samples"],
             "cycles_per_run": design["cycles_per_run"],
             "candidate_cell_ids": sorted({int(s["cell_id"]) for s in design["samples"]}),
+            "study_kind": design.get("study_kind", "standard_precheck"),
             "output_dir": str(out_path),
             "parameter_order": design["parameter_order"],
             "parameter_truth_available": False,
