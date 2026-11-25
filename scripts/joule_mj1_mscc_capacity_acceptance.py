@@ -1503,7 +1503,10 @@ def run_one_interval(
     roster_entry: Mapping[str, Any],
     output_dir: str | Path,
     eleven_d_model_dir: str | Path | None = None,
+    eleven_d_mode: str = "draw",
+    eleven_d_draw_count: int = 1,
     eleven_d_seed: int = 0,
+    eleven_d_seed_mode: str = "fixed",
     checkpoint_path_override: str | Path | None = None,
     seven_d_posterior_path: str | Path | None = None,
     fit_replay_prior_candidate_path: str | Path | None = None,
@@ -1611,10 +1614,11 @@ def run_one_interval(
         "initialization_mode": "native_checkpoint",
         "eleven_d_source": "conditional_sbi",
         "eleven_d_model_dir": None if eleven_d_model_dir is None else _rooted(eleven_d_model_dir),
-        "eleven_d_mode": "draw",
-        "eleven_d_draw_count": 1,
+        "eleven_d_mode": str(eleven_d_mode),
+        "eleven_d_draw_count": int(eleven_d_draw_count),
         "eleven_d_draw_index": 0,
         "eleven_d_seed": int(eleven_d_seed),
+        "eleven_d_seed_mode": str(eleven_d_seed_mode),
         "start_observation_qv": start_qv,
         "seven_d_source": "explicit",
         "seven_d_mode": seven_d_info["seven_d_mode"],
@@ -2169,7 +2173,10 @@ def run_one_endpoint_reload(
     roster_entry: Mapping[str, Any],
     output_dir: str | Path,
     eleven_d_model_dir: str | Path | None = None,
+    eleven_d_mode: str = "draw",
+    eleven_d_draw_count: int = 1,
     eleven_d_seed: int = 0,
+    eleven_d_seed_mode: str = "fixed",
     checkpoint_path_override: str | Path | None = None,
     dry_run: bool = False,
     release_artifacts: Mapping[str, str | Path] | None = None,
@@ -2251,10 +2258,11 @@ def run_one_endpoint_reload(
                 initialization_mode="native_checkpoint",
                 eleven_d_source="conditional_sbi",
                 eleven_d_model_dir=None if eleven_d_model_dir is None else _rooted(eleven_d_model_dir),
-                eleven_d_mode="draw",
-                eleven_d_draw_count=1,
+                eleven_d_mode=str(eleven_d_mode),
+                eleven_d_draw_count=int(eleven_d_draw_count),
                 eleven_d_draw_index=0,
                 eleven_d_seed=int(eleven_d_seed),
+                eleven_d_seed_mode=str(eleven_d_seed_mode),
                 start_observation_qv=start_qv,
                 seven_d_source="explicit",
                 seven_d_mode="explicit_vector",
@@ -2501,7 +2509,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     run_one.add_argument("--split", choices=tuple(EXPECTED_INTERVALS), default=None)
     run_one.add_argument("--output-dir", type=Path, required=True)
     run_one.add_argument("--eleven-d-model-dir", type=Path, default=None)
+    run_one.add_argument(
+        "--eleven-d-mode",
+        choices=("draw", "posterior_mean", "in_domain_medoid"),
+        default="draw",
+    )
+    run_one.add_argument("--eleven-d-draw-count", type=int, default=1)
     run_one.add_argument("--eleven-d-seed", type=int, default=0)
+    run_one.add_argument(
+        "--eleven-d-seed-mode",
+        choices=("fixed", "per_endpoint_hash"),
+        default="fixed",
+    )
     run_one.add_argument("--checkpoint-path", type=Path, default=None)
     run_one.add_argument("--seven-d-posterior", type=Path, default=None)
     run_one.add_argument("--n-particles", type=int, default=16)
@@ -2518,7 +2537,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     run_endpoint.add_argument("--index", type=int, required=True)
     run_endpoint.add_argument("--output-dir", type=Path, required=True)
     run_endpoint.add_argument("--eleven-d-model-dir", type=Path, default=None)
+    run_endpoint.add_argument(
+        "--eleven-d-mode",
+        choices=("draw", "posterior_mean", "in_domain_medoid"),
+        default="draw",
+    )
+    run_endpoint.add_argument("--eleven-d-draw-count", type=int, default=1)
     run_endpoint.add_argument("--eleven-d-seed", type=int, default=0)
+    run_endpoint.add_argument(
+        "--eleven-d-seed-mode",
+        choices=("fixed", "per_endpoint_hash"),
+        default="fixed",
+    )
     run_endpoint.add_argument("--checkpoint-path", type=Path, default=None)
     run_endpoint.add_argument("--forward-validation-summary", type=Path, default=None)
     run_endpoint.add_argument("--reload-validation-summary", type=Path, default=None)
@@ -2694,7 +2724,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             roster_entry=entry,
             output_dir=args.output_dir,
             eleven_d_model_dir=args.eleven_d_model_dir,
+            eleven_d_mode=args.eleven_d_mode,
+            eleven_d_draw_count=args.eleven_d_draw_count,
             eleven_d_seed=args.eleven_d_seed,
+            eleven_d_seed_mode=args.eleven_d_seed_mode,
             checkpoint_path_override=args.checkpoint_path,
             dry_run=args.dry_run,
             release_artifacts=release_artifacts or None,
@@ -2724,7 +2757,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             roster_entry=entry,
             output_dir=args.output_dir,
             eleven_d_model_dir=args.eleven_d_model_dir,
+            eleven_d_mode=args.eleven_d_mode,
+            eleven_d_draw_count=args.eleven_d_draw_count,
             eleven_d_seed=args.eleven_d_seed,
+            eleven_d_seed_mode=args.eleven_d_seed_mode,
             checkpoint_path_override=args.checkpoint_path,
             seven_d_posterior_path=args.seven_d_posterior,
             n_particles=args.n_particles,

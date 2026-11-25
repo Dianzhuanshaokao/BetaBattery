@@ -1407,3 +1407,54 @@ def test_interval_stratified_metrics_tracks_observed_rollover_tail_and_lt5_hits(
     assert metrics["tail_ge66_lt5_hit_count"] == 1
     assert metrics["mae_mah"] == pytest.approx((2.0 + 3.0 + 30.0) / 3.0)
     assert metrics["median_abs_err_mah"] == pytest.approx(3.0)
+
+
+def test_run_one_endpoint_reload_forwards_d1b_medoid_and_seed_mode(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import mscc_simulation.arbitrary_rpt_runner as runner_mod
+    from scripts.joule_mj1_mscc_capacity_acceptance import run_one_endpoint_reload
+
+    obs_path = tmp_path / "obs.npy"
+    np.save(obs_path, np.full((100, 2), 0.5, dtype=np.float32))
+    ckpt_path = tmp_path / "endpoint_checkpoint.json"
+    ckpt_path.write_text(
+        json.dumps({"seven_d_log10_values": [-18.0, -4.3, -7.0, -10.0, -17.5, -8.5, -24.2]}),
+        encoding="utf-8",
+    )
+    captured: dict[str, object] = {}
+
+    def _fake_runner(**kwargs: object) -> dict[str, object]:
+        captured.update(kwargs)
+        return {
+            "status": "hot_load_only_completed",
+            "continuation": {
+                "reload_capacity_observed_ah": 3.100,
+                "reload_capacity_model_ah": 3.101,
+                "reload_capacity_error_ah": 0.001,
+            },
+        }
+
+    monkeypatch.setattr(runner_mod, "run_mscc_from_rpt", _fake_runner)
+    entry = {
+        "slug": "joule_mj1_cell_1_rpt_200",
+        "cell_id": 1,
+        "cell_split": "development",
+        "rpt_cycle": 200,
+        "protocol_history": "DMMMM",
+        "source_protocol_code": "M",
+        "checkpoint_path": str(ckpt_path),
+        "observation_qv_path": str(obs_path),
+    }
+    res = run_one_endpoint_reload(
+        roster_entry=entry,
+        output_dir=tmp_path / "out",
+        eleven_d_mode="in_domain_medoid",
+        eleven_d_draw_count=64,
+        eleven_d_seed=0,
+        eleven_d_seed_mode="per_endpoint_hash",
+    )
+    assert res["accepted"] is True
+    assert captured["eleven_d_mode"] == "in_domain_medoid"
+    assert captured["eleven_d_draw_count"] == 64
+    assert captured["eleven_d_seed_mode"] == "per_endpoint_hash"
