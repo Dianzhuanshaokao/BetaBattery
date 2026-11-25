@@ -792,7 +792,9 @@ def score_capacity_series(
         simulation_artifacts = (
             "capacity_measurement_summary.json",
             "capacity_series.json",
+            "continuation_summary.json",
             "reload.json",
+            "hot_reload.json",
             "terminal_nominal_rpt.json",
             "adjacent_rpt_mscc_summary.json",
             "forward_status.json",
@@ -1163,7 +1165,7 @@ def _require_test_release_artifacts(
     ) -> dict[str, Any]:
         path = release_artifacts[name]
         payload = _load_json(path)
-        if payload.get("diagnostic") is True:
+        if "diagnostic" in payload and payload.get("diagnostic") is not False:
             raise RuntimeError(f"{name} artifact is diagnostic-only")
         if payload.get("status") != "complete":
             raise RuntimeError(f"{name} artifact is not complete")
@@ -1174,7 +1176,7 @@ def _require_test_release_artifacts(
         rows = _rows(payload, label=name)
         if any(
             row.get("accepted") is not True
-            or row.get("diagnostic") is True
+            or ("diagnostic" in row and row.get("diagnostic") is not False)
             or row.get("status") != "completed"
             for row in rows
         ):
@@ -1229,8 +1231,11 @@ def _load_interval_seven_d_posterior(
     """Load a keyed 7D posterior result and reject protocol or terminal leakage."""
     payload = _load_json(path)
     cell_split = _roster_cell_split(roster_entry)
+    payload_cell_split = payload.get("cell_split")
+    if payload_cell_split is not None and str(payload_cell_split) != cell_split:
+        raise ValueError("7D posterior cell_split does not match registered cell split")
     draw_index = payload.get("draw_index")
-    if isinstance(draw_index, bool) or draw_index != 0:
+    if type(draw_index) is not int or draw_index != 0:
         raise ValueError("7D posterior artifact must contain draw_index 0")
     expected_key = (
         int(roster_entry["cell_id"]),

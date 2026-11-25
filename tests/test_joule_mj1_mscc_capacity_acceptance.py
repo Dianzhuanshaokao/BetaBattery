@@ -495,7 +495,16 @@ def test_holdout_7d_posterior_must_not_use_terminal_observation(tmp_path: Path) 
 
 @pytest.mark.parametrize(
     "mutation",
-    ["boolean_draw_index", "nonzero_draw_index", "missing_fit_replay_only", "integer_fit_replay_only", "none_fit_replay_only", "out_of_support"],
+    [
+        "boolean_draw_index",
+        "nonzero_draw_index",
+        "float_draw_index",
+        "conflicting_cell_split",
+        "missing_fit_replay_only",
+        "integer_fit_replay_only",
+        "none_fit_replay_only",
+        "out_of_support",
+    ],
 )
 def test_holdout_7d_posterior_requires_fixed_draw_zero_and_registered_support(
     tmp_path: Path, mutation: str
@@ -509,6 +518,10 @@ def test_holdout_7d_posterior_requires_fixed_draw_zero_and_registered_support(
         payload["draw_index"] = True
     elif mutation == "nonzero_draw_index":
         payload["draw_index"] = 1
+    elif mutation == "float_draw_index":
+        payload["draw_index"] = 0.0
+    elif mutation == "conflicting_cell_split":
+        payload["cell_split"] = "test"
     elif mutation == "missing_fit_replay_only":
         payload.pop("fit_replay_only")
     elif mutation == "integer_fit_replay_only":
@@ -518,7 +531,11 @@ def test_holdout_7d_posterior_requires_fixed_draw_zero_and_registered_support(
     else:
         payload["theta_log10"][0] = -21.0
     payload_path.write_text(json.dumps(payload), encoding="utf-8")
-    match = "outside the registered 7D prior support" if mutation == "out_of_support" else "draw_index|fit_replay_only"
+    match = (
+        "outside the registered 7D prior support"
+        if mutation == "out_of_support"
+        else "cell_split|draw_index|fit_replay_only"
+    )
     with pytest.raises(ValueError, match=match):
         _load_interval_seven_d_posterior(payload_path, roster_entry=row)
 
@@ -689,6 +706,36 @@ def test_holdout_score_fails_closed_on_missing_or_malformed_metadata(
     assert result["accepted"] is False
 
 
+def test_validation_score_rejects_continuation_and_hot_reload_without_metadata(
+    tmp_path: Path,
+) -> None:
+    row = _row(tmp_path)
+    result_dir = tmp_path / "continuation_without_metadata"
+    result_dir.mkdir()
+    (result_dir / "continuation_summary.json").write_text(
+        json.dumps(
+            {
+                "status": "completed",
+                "capacity_series": [3.0 - 0.0001 * index for index in range(101)],
+            }
+        ),
+        encoding="utf-8",
+    )
+    (result_dir / "hot_reload.json").write_text(
+        json.dumps({"reload_capacity_ah": 3.0}), encoding="utf-8"
+    )
+
+    result = score_capacity_series(
+        roster_entry=row,
+        result_dir=result_dir,
+        resolution_ah=0.0,
+        diagnostic=False,
+    )
+
+    assert result["status"] == "missing_acceptance_metadata_rejected"
+    assert result["accepted"] is False
+
+
 def test_cell_split_is_canonical_and_rejects_unknown_or_mismatched_ids() -> None:
     from scripts.joule_mj1_mscc_capacity_acceptance import _canonical_cell_split, _roster_cell_split
 
@@ -768,9 +815,12 @@ def test_holdout_requires_validation_release_gate(tmp_path: Path) -> None:
     original = json.loads(artifacts["forward_validation"].read_text(encoding="utf-8"))
     invalid_artifacts = [
         ("release_ready", lambda payload: payload.pop("release_ready")),
+        ("payload_diagnostic_zero", lambda payload: payload.update(diagnostic=0)),
         ("row_accepted", lambda payload: payload["rows"][0].pop("accepted")),
         ("row_status", lambda payload: payload["rows"][0].update(status="forward_failed")),
         ("row_diagnostic", lambda payload: payload["rows"][0].update(diagnostic=True)),
+        ("row_diagnostic_integer", lambda payload: payload["rows"][0].update(diagnostic=1)),
+        ("row_diagnostic_string", lambda payload: payload["rows"][0].update(diagnostic="true")),
     ]
     for label, mutate in invalid_artifacts:
         invalid = json.loads(json.dumps(original))
