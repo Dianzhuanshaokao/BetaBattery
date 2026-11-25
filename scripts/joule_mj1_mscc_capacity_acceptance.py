@@ -27,6 +27,7 @@ import argparse
 import json
 import math
 import os
+import subprocess
 import traceback
 from collections import Counter
 from pathlib import Path
@@ -34,7 +35,7 @@ from typing import Any, Mapping, Sequence
 
 import numpy as np
 
-from project_paths import PROJECT_ROOT, data_root, results_root
+from project_paths import PROJECT_ROOT, data_root, results_root as _project_results_root
 from mscc_simulation.capacity_metrics import (
     CAPACITY_TOLERANCE_AH as CAPACITY_TOLERANCE_DECIMAL,
     capacity_error_ah,
@@ -49,6 +50,35 @@ EXPECTED_TEST_CELLS = {22, 43, 66}
 EXPECTED_INTERVALS["all"] = 81 * 4
 EXPECTED_ENDPOINTS = 81 * 5
 RPT_CYCLES = (100, 200, 300, 400, 500)
+
+
+def results_root(value: str | Path | None = None) -> Path:
+    """Resolve the shared results tree when running from an isolated worktree."""
+    if value is not None or os.environ.get("BETABATTERY_RESULTS_DIR"):
+        return _project_results_root(value)
+    local_results = PROJECT_ROOT / "results"
+    local_manifests = local_results / "MSCC/joule_mj1_phase2_ablation/eval_manifests"
+    if local_manifests.exists():
+        return local_results.resolve()
+    try:
+        common_dir_result = subprocess.run(
+            ["git", "rev-parse", "--git-common-dir"],
+            cwd=PROJECT_ROOT,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+    except (OSError, subprocess.CalledProcessError):
+        return _project_results_root()
+    common_dir = Path(common_dir_result.stdout.strip())
+    if not common_dir.is_absolute():
+        common_dir = PROJECT_ROOT / common_dir
+    shared_results = common_dir.resolve().parent / "results"
+    if shared_results.exists():
+        return shared_results.resolve()
+    if (local_results / "MSCC").exists():
+        return local_results.resolve()
+    return _project_results_root()
 
 
 def _rooted(path: str | Path) -> Path:
@@ -139,6 +169,39 @@ def _registered_cell_ids() -> set[int]:
             f"unexpected={unexpected[:8]} ({len(unexpected)} total)"
         )
     return cell_ids
+
+
+def _canonical_cell_split(cell_id: int) -> str:
+    """Resolve one cell's split from the registered whole-cell assignment."""
+    split_doc = _load_json("configs/internal/sbi_0p1c_real_split.json")
+    groups = split_doc.get("cell_ids")
+    expected_counts = {"development": 57, "validation": 12, "test": 12}
+    if not isinstance(groups, Mapping) or set(groups) != set(expected_counts):
+        raise ValueError("registered split must map development, validation, and test cell_ids")
+    split_for_cell: dict[int, str] = {}
+    for split, expected_count in expected_counts.items():
+        cell_ids = groups[split]
+        if not isinstance(cell_ids, Sequence) or isinstance(cell_ids, (str, bytes)) or len(cell_ids) != expected_count:
+            raise ValueError(f"registered {split} split must contain {expected_count} cells")
+        for value in cell_ids:
+            registered_cell_id = int(value)
+            if registered_cell_id in split_for_cell:
+                raise ValueError(f"registered split assigns cell {registered_cell_id} more than once")
+            split_for_cell[registered_cell_id] = split
+    try:
+        return split_for_cell[int(cell_id)]
+    except KeyError as exc:
+        raise ValueError(f"cell_id {cell_id} is not in the registered cell split") from exc
+
+
+def _roster_cell_split(roster_entry: Mapping[str, Any]) -> str:
+    cell_split = _canonical_cell_split(int(roster_entry["cell_id"]))
+    if "cell_split" in roster_entry and str(roster_entry["cell_split"]) != cell_split:
+        raise ValueError(
+            f"roster cell_split {roster_entry['cell_split']!r} does not match "
+            f"registered split {cell_split!r} for cell {roster_entry['cell_id']}"
+        )
+    return cell_split
 
 
 def _full_interval_keyset() -> set[tuple[int, int, int]]:
@@ -710,50 +773,62 @@ def score_capacity_series(
     if not math.isfinite(float(resolution_ah)) or float(resolution_ah) < 0:
         raise ValueError("resolution_ah must be finite and non-negative")
     root = _rooted(result_dir)
+    cell_split = _roster_cell_split(roster_entry)
     metadata_path = root / "acceptance_metadata.json"
+    rejection_base = {
+        "schema_version": 1,
+        "slug": str(roster_entry["slug"]),
+        "split": str(roster_entry["split"]),
+        "cell_id": int(roster_entry["cell_id"]),
+        "protocol_source": str(roster_entry["protocol_source"]),
+        "start_rpt_cycle": int(roster_entry["start_rpt_cycle"]),
+        "end_rpt_cycle": int(roster_entry["end_rpt_cycle"]),
+        "result_dir": str(root),
+        "accepted": False,
+        "parameter_truth_available": False,
+        "verdict_emitted": False,
+    }
+    if not diagnostic and cell_split in {"validation", "test"}:
+        simulation_artifacts = (
+            "capacity_measurement_summary.json",
+            "capacity_series.json",
+            "reload.json",
+            "terminal_nominal_rpt.json",
+            "adjacent_rpt_mscc_summary.json",
+            "forward_status.json",
+        )
+        if not metadata_path.is_file() and root.is_dir() and any(
+            (root / name).is_file() for name in simulation_artifacts
+        ):
+            return {
+                **rejection_base,
+                "status": "missing_acceptance_metadata_rejected",
+                "diagnostic": False,
+            }
     if metadata_path.is_file() and not diagnostic:
         metadata = _load_json(metadata_path)
         if metadata.get("diagnostic") is True:
             return {
-                "schema_version": 1,
-                "slug": str(roster_entry["slug"]),
-                "split": str(roster_entry["split"]),
-                "cell_id": int(roster_entry["cell_id"]),
-                "protocol_source": str(roster_entry["protocol_source"]),
-                "start_rpt_cycle": int(roster_entry["start_rpt_cycle"]),
-                "end_rpt_cycle": int(roster_entry["end_rpt_cycle"]),
-                "result_dir": str(root),
+                **rejection_base,
                 "status": "diagnostic_result_rejected",
-                "accepted": False,
                 "diagnostic": True,
-                "parameter_truth_available": False,
-                "verdict_emitted": False,
             }
-        cell_split = str(roster_entry.get("cell_split", roster_entry.get("split")))
-        seven_d_meta = metadata.get("seven_d") if isinstance(metadata.get("seven_d"), Mapping) else {}
-        if cell_split in {"validation", "test"} and (
-            metadata.get("fit_replay_candidate") is True
-            or seven_d_meta.get("terminal_observation_used") is True
-            or seven_d_meta.get("fit_replay_only") is True
-            or (
-                seven_d_meta.get("inference_kind") not in (None, "")
-                and seven_d_meta.get("inference_kind") != "holdout_prediction"
-            )
+        seven_d_meta = metadata.get("seven_d")
+        if cell_split in {"validation", "test"} and not (
+            metadata.get("diagnostic") is False
+            and metadata.get("fit_replay_candidate") is False
+            and isinstance(seven_d_meta, Mapping)
+            and seven_d_meta.get("inference_kind") == "holdout_prediction"
+            and seven_d_meta.get("seven_d_role") == "holdout_frozen_prediction_draw"
+            and isinstance(seven_d_meta.get("terminal_observation_used"), bool)
+            and seven_d_meta.get("terminal_observation_used") is False
+            and isinstance(seven_d_meta.get("fit_replay_only"), bool)
+            and seven_d_meta.get("fit_replay_only") is False
         ):
             return {
-                "schema_version": 1,
-                "slug": str(roster_entry["slug"]),
-                "split": str(roster_entry["split"]),
-                "cell_id": int(roster_entry["cell_id"]),
-                "protocol_source": str(roster_entry["protocol_source"]),
-                "start_rpt_cycle": int(roster_entry["start_rpt_cycle"]),
-                "end_rpt_cycle": int(roster_entry["end_rpt_cycle"]),
-                "result_dir": str(root),
+                **rejection_base,
                 "status": "terminal_conditioned_fit_replay_rejected",
-                "accepted": False,
                 "diagnostic": False,
-                "parameter_truth_available": False,
-                "verdict_emitted": False,
             }
     series = load_capacity_series(root)
     result: dict[str, Any] = {
@@ -989,7 +1064,8 @@ def aggregate_acceptance(
             f"missing={missing_keys[:8]} ({len(missing_keys)} total), "
             f"unexpected={unexpected_keys[:8]} ({len(unexpected_keys)} total)"
         )
-    if split == "test" or any(str(row.get("cell_split")) == "test" for row in roster):
+    cell_splits = {_roster_cell_split(row) for row in roster}
+    if split == "test" or "test" in cell_splits:
         if diagnostic:
             raise RuntimeError("diagnostic mode is allowed for validation only")
         _require_test_release_artifacts(release_artifacts=release_artifacts, model_dir=model_dir)
@@ -1089,7 +1165,20 @@ def _require_test_release_artifacts(
         payload = _load_json(path)
         if payload.get("diagnostic") is True:
             raise RuntimeError(f"{name} artifact is diagnostic-only")
+        if payload.get("status") != "complete":
+            raise RuntimeError(f"{name} artifact is not complete")
+        if payload.get("release_ready") is not True:
+            raise RuntimeError(f"{name} artifact is not release_ready")
+        if payload.get("accepted") != len(expected):
+            raise RuntimeError(f"{name} artifact accepted count does not match the expected key set")
         rows = _rows(payload, label=name)
+        if any(
+            row.get("accepted") is not True
+            or row.get("diagnostic") is True
+            or row.get("status") != "completed"
+            for row in rows
+        ):
+            raise RuntimeError(f"{name} artifact has incomplete, diagnostic, or unaccepted rows")
         actual = {key_fn(row, label=name) for row in rows}
         if len(actual) != len(rows):
             raise RuntimeError(f"{name} artifact contains duplicate keys")
@@ -1101,10 +1190,6 @@ def _require_test_release_artifacts(
                 f"missing={missing_keys[:8]} ({len(missing_keys)} total), "
                 f"unexpected={unexpected_keys[:8]} ({len(unexpected_keys)} total)"
             )
-        if payload.get("release_ready") is False:
-            raise RuntimeError(f"{name} artifact is not release_ready")
-        if any(row.get("accepted") is False for row in rows):
-            raise RuntimeError(f"{name} artifact has unaccepted rows")
         return payload
 
     artifact_payloads = {
@@ -1143,6 +1228,10 @@ def _load_interval_seven_d_posterior(
 ) -> tuple[tuple[float, ...], dict[str, Any]]:
     """Load a keyed 7D posterior result and reject protocol or terminal leakage."""
     payload = _load_json(path)
+    cell_split = _roster_cell_split(roster_entry)
+    draw_index = payload.get("draw_index")
+    if isinstance(draw_index, bool) or draw_index != 0:
+        raise ValueError("7D posterior artifact must contain draw_index 0")
     expected_key = (
         int(roster_entry["cell_id"]),
         int(roster_entry["start_rpt_cycle"]),
@@ -1180,8 +1269,20 @@ def _load_interval_seven_d_posterior(
     terminal_used = payload.get("terminal_observation_used")
     if not isinstance(terminal_used, bool):
         raise ValueError("7D posterior artifact must state terminal_observation_used")
-    fit_replay_only = bool(payload.get("fit_replay_only", inference_kind == "same_interval_fit_replay"))
-    cell_split = str(roster_entry.get("cell_split", roster_entry.get("split")))
+    must_be_zero_leakage = inference_kind == "holdout_prediction" or (
+        not diagnostic and cell_split in {"validation", "test"}
+    )
+    if must_be_zero_leakage:
+        fit_replay_only = payload.get("fit_replay_only")
+        if not isinstance(fit_replay_only, bool) or fit_replay_only is not False:
+            if cell_split == "validation" and not diagnostic:
+                raise ValueError(
+                    "non-diagnostic validation run requires a zero-leakage holdout_prediction "
+                    "with fit_replay_only explicitly false"
+                )
+            raise ValueError("holdout 7D posterior must explicitly set fit_replay_only to false")
+    else:
+        fit_replay_only = bool(payload.get("fit_replay_only", inference_kind == "same_interval_fit_replay"))
     if cell_split == "test" and (inference_kind != "holdout_prediction" or terminal_used or fit_replay_only):
         raise ValueError("whole-cell holdout cannot use a posterior conditioned on the terminal observation being scored")
     if cell_split == "validation" and not diagnostic and (
@@ -1196,6 +1297,11 @@ def _load_interval_seven_d_posterior(
     values = tuple(float(value) for value in theta)
     if not np.isfinite(np.asarray(values, dtype=np.float64)).all():
         raise ValueError("7D posterior contains a non-finite coordinate")
+    from identification_7d.prior import load_li2025_7d_prior
+
+    specs = load_li2025_7d_prior()
+    if any(value < spec.lower or value > spec.upper for value, spec in zip(values, specs, strict=True)):
+        raise ValueError("7D posterior coordinate is outside the registered 7D prior support")
     return values, {
         "path": str(_rooted(path)),
         "posterior_source": str(payload.get("posterior_source", "")),
@@ -1214,7 +1320,7 @@ def _load_fit_replay_prior_candidate(
     roster_entry: Mapping[str, Any],
 ) -> tuple[tuple[float, ...], dict[str, Any]]:
     """Load one fixed registered prior particle for a non-test fit replay."""
-    if str(roster_entry.get("cell_split", roster_entry.get("split"))) == "test":
+    if _roster_cell_split(roster_entry) == "test":
         raise ValueError("same-interval fit candidates cannot be run on whole-cell test endpoints")
     payload = _load_json(path)
     expected_key = (
@@ -1282,12 +1388,12 @@ def run_one_interval(
     Only the start Q-V is loaded before the solver. The end observation is
     consumed later by :func:`score_capacity_series` after output is persisted.
     """
+    cell_split = _roster_cell_split(roster_entry)
     output_path = _rooted(output_dir)
     if output_path.exists() and not dry_run:
         raise FileExistsError(f"refusing existing interval output: {output_path}")
     from mscc_simulation.arbitrary_rpt_runner import run_mscc_from_rpt
 
-    cell_split = str(roster_entry.get("cell_split", roster_entry.get("split")))
     if cell_split == "test" and diagnostic:
         raise ValueError("diagnostic mode is allowed for validation only")
     split = str(roster_entry.get("split"))
@@ -1587,8 +1693,6 @@ def run_fit_replay_candidate(
     dry_run: bool = False,
 ) -> dict[str, Any]:
     """Run one fixed 7D prior particle under the interval's actual MSCC action."""
-    from mscc_simulation.arbitrary_rpt_runner import run_mscc_from_rpt
-
     candidates = candidate_roster.get("candidates")
     if not isinstance(candidates, list) or not 0 <= int(candidate_index) < len(candidates):
         raise IndexError(f"candidate index {candidate_index} is outside the fixed proposal list")
@@ -1596,8 +1700,9 @@ def run_fit_replay_candidate(
     interval = candidate_roster.get("interval")
     if not isinstance(interval, Mapping):
         raise ValueError("fit candidate roster lacks its full interval record")
-    if str(interval.get("cell_split")) == "test":
+    if _roster_cell_split(interval) == "test":
         raise ValueError("terminal-conditioned fit candidates cannot run on whole-cell test intervals")
+    from mscc_simulation.arbitrary_rpt_runner import run_mscc_from_rpt
     theta = candidate.get("theta_log10")
     if not isinstance(theta, Sequence) or isinstance(theta, (str, bytes)) or len(theta) != 7:
         raise ValueError("fit candidate must contain seven fixed prior coordinates")
@@ -1708,7 +1813,7 @@ def aggregate_fit_replay_candidates(
     candidates = candidate_roster.get("candidates")
     if not isinstance(interval, Mapping) or not isinstance(candidates, list) or not candidates:
         raise ValueError("fit-replay candidate roster is incomplete")
-    if str(interval.get("cell_split")) == "test":
+    if _roster_cell_split(interval) == "test":
         raise ValueError("fit-replay posterior aggregation cannot consume whole-cell test endpoints")
     key = (int(interval["cell_id"]), int(interval["start_rpt_cycle"]), int(interval["end_rpt_cycle"]))
     results_root_path = _rooted(candidate_results_root)
@@ -2174,7 +2279,7 @@ def aggregate_endpoint_acceptance(
 
 
 def _manifest_default(split: str) -> Path:
-    return PROJECT_ROOT / "results/MSCC/joule_mj1_phase2_ablation/eval_manifests" / f"{split}_manifest.json"
+    return results_root() / "MSCC/joule_mj1_phase2_ablation/eval_manifests" / f"{split}_manifest.json"
 
 
 def main(argv: Sequence[str] | None = None) -> int:

@@ -13,6 +13,7 @@ from scripts.joule_mj1_mscc_capacity_acceptance import (
     build_full_interval_roster,
     build_interval_roster,
     calibrate_resolution,
+    results_root,
     score_capacity_series,
 )
 
@@ -21,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def _manifest(split: str) -> dict:
-    path = ROOT / f"results/MSCC/joule_mj1_phase2_ablation/eval_manifests/{split}_manifest.json"
+    path = results_root() / f"MSCC/joule_mj1_phase2_ablation/eval_manifests/{split}_manifest.json"
     return json.loads(path.read_text(encoding="utf-8"))
 
 
@@ -37,7 +38,19 @@ def test_build_interval_rosters_use_adjacent_manifest_endpoints() -> None:
     assert sum(row["protocol_source"] == "mscc" for row in validation) == 18
 
 
-def test_build_full_joule_roster_preserves_missing_checkpoints_and_provenance() -> None:
+def _install_checkpoint_fixture(monkeypatch) -> None:
+    def resolve(*, cell_id: int, start_rpt_cycle: int, **_kwargs) -> Path | None:
+        available = (
+            (start_rpt_cycle in (200, 300, 400) and cell_id <= 36)
+            or (start_rpt_cycle == 500 and cell_id <= 27)
+        )
+        return Path(f"/fixture/MSCC/cell_{cell_id}/rpt_{start_rpt_cycle}/endpoint_checkpoint.json") if available else None
+
+    monkeypatch.setattr("mscc_simulation.arbitrary_rpt_runner.resolve_endpoint_checkpoint_path", resolve)
+
+
+def test_build_full_joule_roster_preserves_missing_checkpoints_and_provenance(monkeypatch) -> None:
+    _install_checkpoint_fixture(monkeypatch)
     roster = build_full_interval_roster()
     assert len(roster) == 324
     assert {row["cell_id"] for row in roster} == set(range(1, 82))
@@ -74,7 +87,8 @@ def test_build_full_joule_roster_preserves_missing_checkpoints_and_provenance() 
     )
 
 
-def test_build_full_endpoint_roster_retains_missing_qv_and_checkpoint_keys() -> None:
+def test_build_full_endpoint_roster_retains_missing_qv_and_checkpoint_keys(monkeypatch) -> None:
+    _install_checkpoint_fixture(monkeypatch)
     roster = build_full_endpoint_roster()
     assert len(roster) == 405
     assert len({(row["cell_id"], row["rpt_cycle"]) for row in roster}) == 405
@@ -94,7 +108,8 @@ def test_build_full_endpoint_roster_retains_missing_qv_and_checkpoint_keys() -> 
     assert missing_qv == {(67, 100), (74, 100), (75, 100), (78, 100)}
 
 
-def test_endpoint_aggregate_retains_all_405_keys_and_missing_states(tmp_path: Path) -> None:
+def test_endpoint_aggregate_retains_all_405_keys_and_missing_states(monkeypatch, tmp_path: Path) -> None:
+    _install_checkpoint_fixture(monkeypatch)
     roster = build_full_endpoint_roster()
     summary = aggregate_endpoint_acceptance(roster=roster, results_root=tmp_path)
     assert summary["total"] == 405
@@ -131,7 +146,7 @@ def test_fit_replay_defers_terminal_scoring_until_every_candidate_is_terminal(
     monkeypatch.setattr(acceptance, "score_capacity_series", fail_if_scored)
     roster = {
         "interval": {
-            "cell_id": 1,
+            "cell_id": 5,
             "cell_split": "validation",
             "start_rpt_cycle": 200,
             "end_rpt_cycle": 300,
@@ -203,6 +218,21 @@ def _write_result(root: Path, *, q_start: float, q_end: float, reload_q: float, 
         ),
         encoding="utf-8",
     )
+    (root / "acceptance_metadata.json").write_text(
+        json.dumps(
+            {
+                "diagnostic": False,
+                "fit_replay_candidate": False,
+                "seven_d": {
+                    "inference_kind": "holdout_prediction",
+                    "seven_d_role": "holdout_frozen_prediction_draw",
+                    "terminal_observation_used": False,
+                    "fit_replay_only": False,
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
 
 
 def _row(tmp_path: Path) -> dict:
@@ -212,13 +242,13 @@ def _row(tmp_path: Path) -> dict:
     _write_qv(end, 2.99)
     checkpoint = tmp_path / "native_endpoint_checkpoint.json"
     checkpoint.write_text(
-        json.dumps({"cell_id": 1, "rpt_cycle": 200, "seven_d_log10_values": [-18.0, -4.5, -7.0, -10.0, -16.0, -11.0, -22.0]}),
+        json.dumps({"cell_id": 5, "rpt_cycle": 200, "seven_d_log10_values": [-18.0, -4.5, -7.0, -10.0, -16.0, -11.0, -22.0]}),
         encoding="utf-8",
     )
     return {
-        "slug": "mscc_cell_1_rpt_200_300",
+        "slug": "mscc_cell_5_rpt_200_300",
         "split": "validation",
-        "cell_id": 1,
+        "cell_id": 5,
         "protocol_source": "mscc",
         "start_rpt_cycle": 200,
         "end_rpt_cycle": 300,
@@ -243,6 +273,7 @@ def _write_posterior(path: Path, row: dict, *, terminal_used: bool = True) -> Pa
                 "inference_kind": "same_interval_fit_replay" if terminal_used else "holdout_prediction",
                 "seven_d_role": "same_interval_fit_posterior_draw" if terminal_used else "holdout_frozen_prediction_draw",
                 "terminal_observation_used": terminal_used,
+                "fit_replay_only": terminal_used,
                 "draw_index": 0,
             }
         ),
@@ -310,6 +341,21 @@ def test_score_requires_complete_trace_and_strict_capacity_bound(tmp_path: Path)
     (incomplete / "capacity_series.json").write_text(json.dumps({"capacity_series": [3.0] * 101}), encoding="utf-8")
     (incomplete / "reload.json").write_text(json.dumps({"reload_capacity_ah": 3.006}), encoding="utf-8")
     (incomplete / "terminal_nominal_rpt.json").write_text(json.dumps({"discharge_capacity_ah": 2.99}), encoding="utf-8")
+    (incomplete / "acceptance_metadata.json").write_text(
+        json.dumps(
+            {
+                "diagnostic": False,
+                "fit_replay_candidate": False,
+                "seven_d": {
+                    "inference_kind": "holdout_prediction",
+                    "seven_d_role": "holdout_frozen_prediction_draw",
+                    "terminal_observation_used": False,
+                    "fit_replay_only": False,
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
     result = score_capacity_series(roster_entry=row, result_dir=incomplete, resolution_ah=1.0e-6)
     assert result["reload_pass"] is False
     assert result["decreasing_pass"] is False
@@ -362,7 +408,7 @@ def test_run_one_opens_only_start_qv_and_uses_fixed_draw_zero(monkeypatch, tmp_p
     posterior_path.write_text(
         json.dumps(
             {
-                "cell_id": 1,
+                "cell_id": row["cell_id"],
                 "start_rpt_cycle": 200,
                 "end_rpt_cycle": 300,
                 "action": row["action"],
@@ -435,15 +481,46 @@ def test_holdout_7d_posterior_must_not_use_terminal_observation(tmp_path: Path) 
     from scripts.joule_mj1_mscc_capacity_acceptance import _load_interval_seven_d_posterior
 
     row = _row(tmp_path)
-    row["cell_split"] = "test"
+    row["cell_id"] = 22
+    row["split"] = "test"
     leaked = _write_posterior(tmp_path / "leaked.json", row, terminal_used=True)
-    with pytest.raises(ValueError, match="terminal observation"):
+    with pytest.raises(ValueError, match="terminal observation|fit_replay_only"):
         _load_interval_seven_d_posterior(leaked, roster_entry=row)
     held_out = _write_posterior(tmp_path / "held_out.json", row, terminal_used=False)
     theta, metadata = _load_interval_seven_d_posterior(held_out, roster_entry=row)
     assert len(theta) == 7
     assert metadata["inference_kind"] == "holdout_prediction"
     assert metadata["terminal_observation_used"] is False
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    ["boolean_draw_index", "nonzero_draw_index", "missing_fit_replay_only", "integer_fit_replay_only", "none_fit_replay_only", "out_of_support"],
+)
+def test_holdout_7d_posterior_requires_fixed_draw_zero_and_registered_support(
+    tmp_path: Path, mutation: str
+) -> None:
+    from scripts.joule_mj1_mscc_capacity_acceptance import _load_interval_seven_d_posterior
+
+    row = _row(tmp_path)
+    payload_path = _write_posterior(tmp_path / "posterior.json", row, terminal_used=False)
+    payload = json.loads(payload_path.read_text(encoding="utf-8"))
+    if mutation == "boolean_draw_index":
+        payload["draw_index"] = True
+    elif mutation == "nonzero_draw_index":
+        payload["draw_index"] = 1
+    elif mutation == "missing_fit_replay_only":
+        payload.pop("fit_replay_only")
+    elif mutation == "integer_fit_replay_only":
+        payload["fit_replay_only"] = 0
+    elif mutation == "none_fit_replay_only":
+        payload["fit_replay_only"] = None
+    else:
+        payload["theta_log10"][0] = -21.0
+    payload_path.write_text(json.dumps(payload), encoding="utf-8")
+    match = "outside the registered 7D prior support" if mutation == "out_of_support" else "draw_index|fit_replay_only"
+    with pytest.raises(ValueError, match=match):
+        _load_interval_seven_d_posterior(payload_path, roster_entry=row)
 
 
 def test_run_one_rejects_unavailable_canonical_checkpoint(monkeypatch, tmp_path: Path) -> None:
@@ -489,7 +566,7 @@ def test_all_roster_test_cell_consumes_cell_split_release_gate(tmp_path: Path) -
 
     row = _row(tmp_path)
     row["split"] = "all"
-    row["cell_split"] = "test"
+    row["cell_id"] = 22
     with pytest.raises(RuntimeError, match="requires"):
         acceptance.run_one_interval(
             roster_entry=row,
@@ -572,6 +649,57 @@ def test_official_score_rejects_persisted_diagnostic_result(tmp_path: Path) -> N
     assert result["accepted"] is False
 
 
+@pytest.mark.parametrize(("cell_id", "split"), [(5, "validation"), (22, "test")])
+@pytest.mark.parametrize(
+    "metadata_mutation",
+    ["missing_metadata", "missing_seven_d", "terminal_zero", "terminal_none"],
+)
+def test_holdout_score_fails_closed_on_missing_or_malformed_metadata(
+    tmp_path: Path, cell_id: int, split: str, metadata_mutation: str
+) -> None:
+    row = _row(tmp_path)
+    row["cell_id"] = cell_id
+    row["split"] = split
+    result_dir = tmp_path / f"{split}_{metadata_mutation}"
+    _write_result(result_dir, q_start=3.0, q_end=2.99, reload_q=3.0, q100=2.99)
+    metadata_path = result_dir / "acceptance_metadata.json"
+    if metadata_mutation == "missing_metadata":
+        metadata_path.unlink()
+    else:
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        if metadata_mutation == "missing_seven_d":
+            metadata.pop("seven_d")
+        elif metadata_mutation == "terminal_zero":
+            metadata["seven_d"]["terminal_observation_used"] = 0
+        else:
+            metadata["seven_d"]["terminal_observation_used"] = None
+        metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
+    result = score_capacity_series(
+        roster_entry=row,
+        result_dir=result_dir,
+        resolution_ah=0.0,
+        diagnostic=False,
+    )
+    expected_status = (
+        "missing_acceptance_metadata_rejected"
+        if metadata_mutation == "missing_metadata"
+        else "terminal_conditioned_fit_replay_rejected"
+    )
+    assert result["status"] == expected_status
+    assert result["accepted"] is False
+
+
+def test_cell_split_is_canonical_and_rejects_unknown_or_mismatched_ids() -> None:
+    from scripts.joule_mj1_mscc_capacity_acceptance import _canonical_cell_split, _roster_cell_split
+
+    assert _canonical_cell_split(5) == "validation"
+    assert _canonical_cell_split(22) == "test"
+    with pytest.raises(ValueError, match="not in the registered cell split"):
+        _canonical_cell_split(999)
+    with pytest.raises(ValueError, match="does not match registered split"):
+        _roster_cell_split({"cell_id": 5, "cell_split": "development"})
+
+
 def test_holdout_requires_validation_release_gate(tmp_path: Path) -> None:
     row = _row(tmp_path)
     row["split"] = "test"
@@ -592,17 +720,17 @@ def test_holdout_requires_validation_release_gate(tmp_path: Path) -> None:
     test_cells = split["cell_ids"]["test"]
     artifact_rows = {
         "forward_validation": [
-            {"cell_id": cell, "start_rpt_cycle": start, "end_rpt_cycle": start + 100}
+            {"cell_id": cell, "start_rpt_cycle": start, "end_rpt_cycle": start + 100, "accepted": True, "status": "completed"}
             for cell in validation_cells
             for start in (100, 200, 300, 400)
         ],
         "reload_validation": [
-            {"cell_id": cell, "rpt_cycle": rpt}
+            {"cell_id": cell, "rpt_cycle": rpt, "accepted": True, "status": "completed"}
             for cell in validation_cells
             for rpt in (100, 200, 300, 400, 500)
         ],
         "reload_test": [
-            {"cell_id": cell, "rpt_cycle": rpt}
+            {"cell_id": cell, "rpt_cycle": rpt, "accepted": True, "status": "completed"}
             for cell in test_cells
             for rpt in (100, 200, 300, 400, 500)
         ],
@@ -614,6 +742,8 @@ def test_holdout_requires_validation_release_gate(tmp_path: Path) -> None:
             json.dumps(
                 {
                     "status": "complete",
+                    "release_ready": True,
+                    "accepted": len(rows),
                     "rows": rows,
                     "model_dir": str(model),
                 }
@@ -633,13 +763,34 @@ def test_holdout_requires_validation_release_gate(tmp_path: Path) -> None:
     assert summary["selected_model_dir"] == str(model.resolve())
     assert summary["rows"][0]["accepted"] is True
 
+    from scripts.joule_mj1_mscc_capacity_acceptance import _require_test_release_artifacts
+
+    original = json.loads(artifacts["forward_validation"].read_text(encoding="utf-8"))
+    invalid_artifacts = [
+        ("release_ready", lambda payload: payload.pop("release_ready")),
+        ("row_accepted", lambda payload: payload["rows"][0].pop("accepted")),
+        ("row_status", lambda payload: payload["rows"][0].update(status="forward_failed")),
+        ("row_diagnostic", lambda payload: payload["rows"][0].update(diagnostic=True)),
+    ]
+    for label, mutate in invalid_artifacts:
+        invalid = json.loads(json.dumps(original))
+        mutate(invalid)
+        artifacts["forward_validation"].write_text(json.dumps(invalid), encoding="utf-8")
+        with pytest.raises(RuntimeError, match="complete|release_ready|accepted|incomplete|diagnostic"):
+            _require_test_release_artifacts(release_artifacts=artifacts, model_dir=model)
+    artifacts["forward_validation"].write_text(json.dumps(original), encoding="utf-8")
+
 
 def test_eleven_d_seed_flag_forwards_and_rejects_mismatched_evidence(monkeypatch, tmp_path: Path) -> None:
     from scripts import joule_mj1_mscc_capacity_acceptance as acceptance
 
     row = _row(tmp_path)
+    row["cell_id"] = 1
     row["cell_split"] = "development"
     row["split"] = "all"
+    checkpoint_payload = json.loads(Path(row["checkpoint_path"]).read_text(encoding="utf-8"))
+    checkpoint_payload["cell_id"] = 1
+    Path(row["checkpoint_path"]).write_text(json.dumps(checkpoint_payload), encoding="utf-8")
     roster_path = tmp_path / "roster.json"
     roster_path.write_text(json.dumps({"intervals": [row]}), encoding="utf-8")
     ep_roster_path = tmp_path / "endpoint_roster.json"
