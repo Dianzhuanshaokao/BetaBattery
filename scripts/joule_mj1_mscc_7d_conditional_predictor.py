@@ -742,14 +742,30 @@ def _select_retention_alpha(
     shrinkage_weight: float,
     alphas: Sequence[float] = RIDGE_ALPHAS,
 ) -> tuple[float, float]:
-    """Nested cell-LOO Ridge alpha selection inside one outer fold."""
+    """Nested cell-LOO Ridge alpha selection inside one outer fold.
+
+    Matches ``_fit_obs_model`` by fitting on non-rollover (``< 66 mAh``) rows
+    while evaluating held-out cells on all finite intervals so rollover rows
+    remain in the LOO denominator.
+    """
     cells = sorted({int(row["cell_id"]) for row in rows})
     scores: list[tuple[float, float]] = []
     for alpha in alphas:
         errors: list[float] = []
         for cell in cells:
-            train = [row for row in rows if int(row["cell_id"]) != cell]
-            held = [row for row in rows if int(row["cell_id"]) == cell]
+            train = [
+                row
+                for row in rows
+                if int(row["cell_id"]) != cell
+                and math.isfinite(float(row["delta_q_obs_mah"]))
+                and float(row["delta_q_obs_mah"]) < 66.0
+            ]
+            held = [
+                row
+                for row in rows
+                if int(row["cell_id"]) == cell
+                and math.isfinite(float(row["delta_q_obs_mah"]))
+            ]
             if not train or not held:
                 continue
             baseline_model = _fit_obs_model(train, shrinkage_weight=shrinkage_weight)
@@ -767,36 +783,48 @@ def _select_retention_obs_model(
     """Whole-cell nested LOO comparison of the strict-cutoff retention model.
 
     The outer LOO holds out every cell once. Inside each outer fold the Ridge
-    ``alpha`` is picked by an inner cell LOO, and the held-cell prediction is
-    compared against the pure-RPT median baseline fitted on the same fold.
+    ``alpha`` is picked by an inner cell LOO on non-rollover (``< 66 mAh``)
+    training rows, and every held-out cell is scored on ALL finite intervals
+    (including ``>= 66 mAh`` rollover rows) against the pure-RPT median baseline
+    fitted on the exact same fold so LOO denominators match ``_select_obs_model``.
     """
-    eligible = [
-        row
-        for row in rows
-        if math.isfinite(float(row["delta_q_obs_mah"])) and float(row["delta_q_obs_mah"]) < 66.0
-    ]
+    finite_rows = [row for row in rows if math.isfinite(float(row["delta_q_obs_mah"]))]
+    eligible = [row for row in finite_rows if float(row["delta_q_obs_mah"]) < 66.0]
     if not eligible:
         raise ValueError("no non-rollover development intervals for retention model")
-    rows = eligible
-    cells = sorted({int(row["cell_id"]) for row in rows})
+    cells = sorted({int(row["cell_id"]) for row in finite_rows})
     retention_errors: list[float] = []
     baseline_errors: list[float] = []
+    nonroll_ret_errors: list[float] = []
+    nonroll_base_errors: list[float] = []
+    roll_ret_errors: list[float] = []
+    roll_base_errors: list[float] = []
     for cell in cells:
-        train = [row for row in rows if int(row["cell_id"]) != cell]
-        held = [row for row in rows if int(row["cell_id"]) == cell]
-        if not train or not held:
+        train_all = [row for row in finite_rows if int(row["cell_id"]) != cell]
+        train_fit = [row for row in train_all if float(row["delta_q_obs_mah"]) < 66.0]
+        held = [row for row in finite_rows if int(row["cell_id"]) == cell]
+        if not train_fit or not held:
             continue
-        _, alpha = _select_retention_alpha(train, shrinkage_weight=shrinkage_weight)
-        baseline_model = _fit_obs_model(train, shrinkage_weight=shrinkage_weight)
-        retention_model = _fit_retention_obs_model(train, baseline_model=baseline_model, alpha=alpha)
+        _, alpha = _select_retention_alpha(train_all, shrinkage_weight=shrinkage_weight)
+        baseline_model = _fit_obs_model(train_fit, shrinkage_weight=shrinkage_weight)
+        retention_model = _fit_retention_obs_model(train_fit, baseline_model=baseline_model, alpha=alpha)
         for row in held:
-            baseline_errors.append(abs(_predict_obs(baseline_model, row) - float(row["delta_q_obs_mah"])))
-            retention_errors.append(abs(_predict_obs(retention_model, row) - float(row["delta_q_obs_mah"])))
+            obs_value = float(row["delta_q_obs_mah"])
+            base_err = abs(_predict_obs(baseline_model, row) - obs_value)
+            ret_err = abs(_predict_obs(retention_model, row) - obs_value)
+            baseline_errors.append(base_err)
+            retention_errors.append(ret_err)
+            if obs_value >= 66.0:
+                roll_base_errors.append(base_err)
+                roll_ret_errors.append(ret_err)
+            else:
+                nonroll_base_errors.append(base_err)
+                nonroll_ret_errors.append(ret_err)
     retention_mae = float(np.mean(retention_errors)) if retention_errors else float("inf")
     baseline_mae = float(np.mean(baseline_errors)) if baseline_errors else float("inf")
-    selected_cv, selected_alpha = _select_retention_alpha(rows, shrinkage_weight=shrinkage_weight)
-    baseline_model = _fit_obs_model(rows, shrinkage_weight=shrinkage_weight)
-    model = _fit_retention_obs_model(rows, baseline_model=baseline_model, alpha=selected_alpha)
+    selected_cv, selected_alpha = _select_retention_alpha(finite_rows, shrinkage_weight=shrinkage_weight)
+    baseline_model = _fit_obs_model(eligible, shrinkage_weight=shrinkage_weight)
+    model = _fit_retention_obs_model(eligible, baseline_model=baseline_model, alpha=selected_alpha)
     selected = retention_mae < baseline_mae
     info = {
         "method": "strict_cutoff_retention_ridge_on_rpt_median_baseline",
@@ -808,11 +836,16 @@ def _select_retention_obs_model(
         "loo_cell_count": len(cells),
         "loo_cv_mae_mah": retention_mae,
         "baseline_loo_cv_mae_mah": baseline_mae,
+        "non_rollover_lt66_loo_cv_mae_mah": float(np.mean(nonroll_ret_errors)) if nonroll_ret_errors else None,
+        "baseline_non_rollover_lt66_loo_cv_mae_mah": float(np.mean(nonroll_base_errors)) if nonroll_base_errors else None,
+        "rollover_ge66_loo_cv_mae_mah": float(np.mean(roll_ret_errors)) if roll_ret_errors else None,
+        "baseline_rollover_ge66_loo_cv_mae_mah": float(np.mean(roll_base_errors)) if roll_base_errors else None,
         "loo_cv_trimmed_mae_mah": _trimmed_mae(retention_errors),
         "loo_cv_lt5_hit_rate": float(np.mean(np.asarray(retention_errors) < 5.0)) if retention_errors else 0.0,
         "retention_model_selected": bool(selected),
         "shrinkage_weight": float(shrinkage_weight),
-        "training_interval_count": len(rows),
+        "training_interval_count": len(eligible),
+        "evaluation_interval_count": len(retention_errors),
         "retention_cutoff_rule": "cycle <= start_rpt_cycle",
         "retention_future_cycles_excluded": True,
     }

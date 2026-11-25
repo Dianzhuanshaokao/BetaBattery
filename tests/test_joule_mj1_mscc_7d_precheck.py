@@ -1411,12 +1411,20 @@ def test_retention_strict_cutoff_features_and_model_selection() -> None:
     assert info["retention_future_cycles_excluded"] is True
     assert info["retention_cutoff_rule"] == "cycle <= start_rpt_cycle"
     assert info["selected_alpha"] in predictor.RIDGE_ALPHAS
+    assert info["evaluation_interval_count"] == len(rows)
+    assert info["training_interval_count"] == sum(float(r["delta_q_obs_mah"]) < 66.0 for r in rows)
+    assert info["non_rollover_lt66_loo_cv_mae_mah"] is not None
+    assert info["rollover_ge66_loo_cv_mae_mah"] is not None
+    # Verify outer LOO baseline denominator matches _select_obs_model (includes >=66 mAh rollover rows).
+    base_model, base_info = predictor._select_obs_model(rows)
+    if base_model["shrinkage_weight"] == 0.15:
+        assert info["baseline_loo_cv_mae_mah"] == pytest.approx(base_info["loo_cv_mae_mah"], rel=1e-12, abs=1e-12)
     errors = [
         abs(predictor._predict_obs(model, row) - float(row["delta_q_obs_mah"]))
         for row in rows
         if float(row["delta_q_obs_mah"]) < 66.0
     ]
-    assert float(np.mean(errors)) < info["baseline_loo_cv_mae_mah"]
+    assert float(np.mean(errors)) < info["baseline_non_rollover_lt66_loo_cv_mae_mah"]
     # Round-trip through the frozen serialization used by export-frozen.
     restored = predictor._deserialize_obs_model(predictor._serialize_obs_model(model))
     assert predictor._predict_obs(restored, rows[0]) == pytest.approx(predictor._predict_obs(model, rows[0]), rel=0, abs=0)
